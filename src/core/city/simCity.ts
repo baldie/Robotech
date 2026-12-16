@@ -16,6 +16,7 @@ import { cityEntry, pickEntry, raidHall } from '../arrival/wall';
 import type { GrazeTuning } from '../collision/graze';
 import type { Box } from '../collision/proxy';
 import { pickDepotKind, pickRepair, withDepots } from '../depot/depots';
+import { pickDepotMast } from '../depot/mast';
 import { CITY_FLOOR, type Floor } from '../guardian/floor';
 import { boulevardZ, leadRoute } from '../guide/route';
 import { roamWorld, type RoamWorld } from '../guide/roam';
@@ -209,7 +210,9 @@ export function citySim(
 		// Closed doors where the roads meet the hold's walls (#863): standard, `?enddoors=off`.
 		endDoors: pickEndDoors(search),
 		placements: evacuation.cars.length ? [...dressing, ...evacuation.cars] : dressing,
-		stores
+		stores,
+		// The depots' masts (#1699): solid where they are drawn, gone with `?depotmast=off`.
+		masts: pickDepotMast(search)
 	});
 	// The UN Spacy's checkpoints at the road exits (#1211): standard (#1252), `sim`: solid to
 	// the pilot. Laid round everything the pilot meets already.
