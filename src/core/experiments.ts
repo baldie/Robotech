@@ -201,6 +201,20 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'One or two protoculture dolls a run sit just behind a second-floor window and glint through the glass while you are in the Veritech. In Battloid, Use punches through the window and grabs one, in a short cut from inside the room; any button skips it',
 		issue: 1483
 	}),
+	// `?bunkerfloor=marked|slabs` (render/city/hangarFloorTexture pickBunkerFloor): a `view` choice.
+	// The U.N. Spacy hangar's floor as today's flat grey, or textured in code (#1647).
+	choice({
+		param: 'bunkerfloor',
+		label: 'Bunker floor',
+		about:
+			"The U.N. Spacy hangar's floor. Flat: today's grey. Marked: concrete slabs with yellow bays, a walkway, stencilled bay numbers, tyre marks and oil stains. Slabs: the slabs and their joints only",
+		issue: 1647,
+		options: [
+			{ value: 'flat', label: 'Flat' },
+			{ value: 'marked', label: 'Marked' },
+			{ value: 'slabs', label: 'Slabs' }
+		]
+	}),
 	// `?midturn=off` (core/guide/midturn midturnEnabled): a `sim` switch. A foe deciding to turn
 	// round mid-street counts the street left to each end (#1150); this turns it by the ends alone.
 	choice({
