@@ -492,3 +492,17 @@ describe('stored picks on a locked device (#1597)', () => {
 		expect(experimentState(city, '?biome=city', stored).index).toBe(1);
 	});
 });
+
+describe('the livery colour (#1578)', () => {
+	it('offers the five seat colours, red first as today', () => {
+		const livery = EXPERIMENTS.find((e) => e.param === 'livery');
+		expect(livery?.kind).toBe('choice');
+		expect(livery?.options).toEqual([
+			{ value: null, label: 'Red' },
+			{ value: 'blue', label: 'Blue' },
+			{ value: 'green', label: 'Green' },
+			{ value: 'yellow', label: 'Yellow' },
+			{ value: 'purple', label: 'Purple' }
+		]);
+	});
+});

@@ -42,6 +42,9 @@ function pose(random: Random): Pose {
 	return {
 		tick: int(random, 100_000),
 		body: chance(random, 0.7) ? 'craft' : 'pilot',
+		form: pick(random, ['fighter', 'guardian', 'battloid'] as const),
+		progress: random(),
+		stand: chance(random, 0.5) ? random() : 0,
 		x: between(random, -3000, 3000),
 		y: between(random, 0, 800),
 		z: between(random, -3000, 3000),
