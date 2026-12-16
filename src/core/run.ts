@@ -4848,7 +4848,7 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
  * Guardian or Battloid or mid-transform, never once the run has ended.
  */
 function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep {
-	const press = input.missile?.() ?? false;
+	const press = !(input.missile?.() ?? false);
 	const { run } = step;
 	if (!run.missiles || !rules.missiles) return step;
 	const ready = missileReady(run);
