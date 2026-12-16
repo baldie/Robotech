@@ -503,11 +503,18 @@ import { rayDistance } from './core/world/occlusion';
 import { LAYER } from './core/world/layers';
 import { menuMayOpen } from './ui/settings/controller';
 import {
+	deviceExperiments,
 	EXPERIMENTS,
 	experimentSearch,
-	loadExperiments,
 	saveExperiments
 } from './core/experiments';
+import {
+	isUnlocked,
+	lockDevice,
+	readDevLink,
+	restartShown,
+	unlockFromLink
+} from './core/devDevice';
 import { mpTabsSearch, pickMpTabs } from './core/net/mpTabs';
 
 removeCdnDependencies();
@@ -515,7 +522,18 @@ removeCdnDependencies();
 // The link plus the menu's Experimental switches (#255): every picker reads
 // this, so a stored experiment reads as its link word (?biome=city), and a
 // word in the link still wins for the visit.
-const bootExperiments = loadExperiments(browserStore());
+// David's devices (#1597): `?dev=<phrase>` unlocks this device once. The word
+// leaves the address bar at once, right phrase or wrong; a new unlock reloads so
+// the title script and every picker see the flag. Locked, stored picks are ignored.
+const devLink = readDevLink(location.search);
+if (devLink.phrase !== null) {
+	history.replaceState(history.state, '', location.pathname + devLink.search + location.hash);
+	void unlockFromLink(devLink.phrase, browserStore()).then((now) => {
+		if (now) location.reload();
+	});
+}
+const deviceUnlocked = isUnlocked(browserStore());
+const bootExperiments = deviceExperiments(browserStore(), deviceUnlocked);
 // "Reload to apply" (#290) leaves a one-shot flag that reads as ?intro=0, so a
 // reload lands back in flight; consumed here, a later plain reload shows the title.
 // The multiplayer tracer (#1556, `?mptabs=on`) makes the page's own run a city visit with the waves off.
@@ -525,6 +543,14 @@ const search = mpTabsSearch(
 		consumeSkipIntroOnce(sessionStore())
 	)
 );
+// Multiplayer: the tracer (#1556) is the shared world today; Restart pass never shows in it (#1597).
+const sharedWorld = pickMpTabs(search);
+const resetButton = document.querySelector<HTMLButtonElement>('#reset')!;
+resetButton.hidden = !restartShown({
+	unlocked: deviceUnlocked,
+	multiplayer: sharedWorld,
+	replayDue: false
+});
 // The raid cut camera's push-in on the boss as she clears the hole (#1471); `?bosszoom=off`, `view`.
 const bossZoom = pickBossZoom(search);
 // The Use key is F, with its prompt in the centre (#920); `?usekey=old` puts
@@ -3251,7 +3277,7 @@ function reset(again = false) {
 	contact = false;
 	discardDelta = true;
 }
-document.querySelector('#reset')!.addEventListener('click', () => {
+resetButton.addEventListener('click', () => {
 	reset();
 	canvas.focus({ preventScroll: true });
 });
@@ -3349,6 +3375,12 @@ const menu = createSettingsMenu({
 		end: () => actOn({ kind: 'quit' })
 	},
 	experiments: {
+		unlocked: deviceUnlocked,
+		lock: () => {
+			lockDevice(browserStore());
+			markSkipIntroOnce(sessionStore());
+			location.reload();
+		},
 		registry: EXPERIMENTS,
 		search: location.search,
 		booted: bootExperiments,
@@ -5225,6 +5257,14 @@ engine.runRenderLoop(() => {
 		lockAt ? length(sub(lockAt, run.craft.position)) : null
 	);
 	miaScreen.update(down, input.device, retryDue());
+	// Restart pass (#1597): David's devices only, never in a shared world; a locked
+	// device shows it only while the ending prompt says to tap it.
+	const restart = restartShown({
+		unlocked: deviceUnlocked,
+		multiplayer: sharedWorld,
+		replayDue: canReplay(run)
+	});
+	if (resetButton.hidden === restart) resetButton.hidden = !restart;
 	// The waves (#447): the pips while the run goes on, the stamp after the boss.
 	const won = msSinceVictory(run.waves, rules.waves);
 	victoryScreen.update(victoryView());

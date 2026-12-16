@@ -415,3 +415,16 @@ export function needsReload(
 			experimentState(experiment, search, stored).index
 	);
 }
+
+/**
+ * What this device boots with (#1597): its stored picks when unlocked, none
+ * when locked, so a friend plays the shipped defaults and never keeps an old
+ * pick they cannot see. Words in the link still apply everywhere.
+ */
+export function deviceExperiments(
+	store: Store | null | undefined,
+	unlocked: boolean,
+	registry: readonly Experiment[] = EXPERIMENTS
+): StoredExperiments {
+	return unlocked ? loadExperiments(store, registry) : {};
+}

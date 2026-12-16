@@ -195,6 +195,17 @@ export const SCENARIOS: Record<string, Scenario> = {
 		frame: 16,
 		hud: true
 	},
+	'menu-lock': {
+		about:
+			"The menu tabbed down past the Experimental section's end, 'Lock this device' in view (#1597); with --locked, a friend's menu with no Experimental section",
+		query: 'intro=0',
+		steps: [
+			{ frame: 10, press: ['Escape'] },
+			{ frame: 12, press: Array.from({ length: 23 }, () => 'Tab') }
+		],
+		frame: 18,
+		hud: true
+	},
 	'breach-doors': {
 		about:
 			"The fighter's arrival through the end wall's doors (#1398): it flies in out of the space diorama's depth, from inside the hold looking up at the doorway",

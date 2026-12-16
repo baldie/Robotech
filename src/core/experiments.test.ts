@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	choice,
+	deviceExperiments,
 	EXPERIMENTS,
 	EXPERIMENTS_KEY,
 	experimentSearch,
@@ -472,6 +473,23 @@ describe('needsReload: the change waits for a reload', () => {
 	});
 	it('is false for a change the link overrides anyway', () => {
 		expect(needsReload('?biome=space', {}, { biome: 'city' }, registry)).toBe(false);
+	});
+});
+
+describe('stored picks on a locked device (#1597)', () => {
+	const registry = [city, pilot];
+	it('ignores stored picks when locked: the shipped defaults', () => {
+		expect(deviceExperiments(memory('{"biome":"city"}'), false, registry)).toEqual({});
+	});
+	it('keeps stored picks when unlocked', () => {
+		expect(deviceExperiments(memory('{"biome":"city"}'), true, registry)).toEqual({
+			biome: 'city'
+		});
+	});
+	it('still applies URL words when locked', () => {
+		const stored = deviceExperiments(memory('{"autopilot":"on"}'), false, registry);
+		expect(experimentSearch('?biome=city', stored, registry)).toBe('?biome=city');
+		expect(experimentState(city, '?biome=city', stored).index).toBe(1);
 	});
 });
 

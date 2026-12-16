@@ -925,6 +925,7 @@ Added with call 1's answer (#1546): Tower's assumptions on #1579, which David ma
 17. **With the server unreachable or no worlds, the row is one quiet line** ("Multiplayer offline" / "No worlds yet"); single player is never delayed.
 18. **On a phone the world buttons wrap under the launch line**, at most four visible and the rest scrolled.
 19. **Keyboard: Space still launches single player; Tab reaches each world button.**
+20. **Restart pass never shows in a shared world** (David, 2026-12-15, #1597), on an unlocked device or not. `restartShown` in `src/core/devDevice.ts` takes `multiplayer`, today the tracer's `?mptabs=on`; each phase that adds a shared world passes its own mode there.
 
 ## 13. Calls for David (all answered)
 

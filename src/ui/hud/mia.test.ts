@@ -34,6 +34,7 @@ describe('the MIA screen hides the HUD (#1286)', () => {
 						'music',
 						'sound',
 						'experiments-reload',
+						'experiments-lock',
 						'build',
 						'resume',
 						'crash-clear',
