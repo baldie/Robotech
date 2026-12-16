@@ -47,6 +47,8 @@ export interface WreckScorchLook {
 	readonly ember: readonly [RGB, RGB];
 	/** The city's haze: near (m), far (m), and how much at far. */
 	readonly hazeRange: RGB;
+	/** How much taller than wide each mark is drawn: 1 on the ground, more for a soot streak up a wall (#1710). */
+	readonly stretch?: number;
 }
 
 /**
@@ -69,7 +71,7 @@ const LIFT = 0.03;
 
 const f = (x: number) => x.toFixed(3);
 
-const VERTEX = /* glsl */ `
+const vertex = (stretch: number) => /* glsl */ `
 precision highp float;
 attribute vec3 position;
 attribute vec4 world0;
@@ -89,7 +91,7 @@ void main(void) {
 	vec3 t = world1.xyz;
 	vec3 n = world2.xyz;
 	vec3 b = cross(n, t);
-	vec2 local = position.xy * size;
+	vec2 local = position.xy * size * vec2(1.0, ${f(stretch)});
 	vec3 p = centre + n * ${f(LIFT)} + t * local.x + b * local.y;
 	float h = smoothstep(hazeRange.x, hazeRange.y, length(p - eye)) * hazeRange.z;
 	vCorner = position.xy;
@@ -164,12 +166,14 @@ export interface WreckScorchView {
 export function createWreckScorchView(
 	scene: Scene,
 	capacity: number,
-	look: WreckScorchLook
+	look: WreckScorchLook,
+	/** Its mesh's and material's name: a soot streak's own (#1710). */
+	name = 'wreckScorch'
 ): WreckScorchView {
 	const material = new ShaderMaterial(
-		'wreckScorch',
+		name,
 		scene,
-		{ vertexSource: VERTEX, fragmentSource: FRAGMENT },
+		{ vertexSource: vertex(look.stretch ?? 1), fragmentSource: FRAGMENT },
 		{
 			attributes: ['position', 'world0', 'world1', 'world2', 'world3'],
 			uniforms: [
@@ -198,7 +202,7 @@ export function createWreckScorchView(
 	material.setVector3('emberCool', v3(look.ember[1]));
 	material.setVector3('hazeRange', v3(look.hazeRange));
 
-	const mesh = new Mesh('wreckScorch', scene);
+	const mesh = new Mesh(name, scene);
 	const quad = new VertexData();
 	quad.positions = [-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0];
 	quad.indices = [0, 1, 2, 0, 2, 3];
