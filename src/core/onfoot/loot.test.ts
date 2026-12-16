@@ -275,3 +275,12 @@ describe('every pickup gets a beam (#840)', () => {
 		expect(new Set(ids).size).toBe(ids.length);
 	});
 });
+
+describe('no shield loot (#1517)', () => {
+	it('the radar has no blue-ring loot mark', async () => {
+		const { LOOT_KINDS, LOOT_LOOK } = await import('./loot');
+		expect(LOOT_KINDS as readonly string[]).not.toContain('shield');
+		expect(Object.keys(LOOT_LOOK)).not.toContain('shield');
+		expect(Object.values(LOOT_LOOK).some((l) => l.colour === '#3a8cff')).toBe(false);
+	});
+});

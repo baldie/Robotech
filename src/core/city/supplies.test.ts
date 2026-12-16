@@ -115,3 +115,17 @@ describe('the capture line-up (?supplies=lineup)', () => {
 		expect([fresh(), fresh()]).toEqual([2 ** 29, 2 ** 30]);
 	});
 });
+
+describe('Heavy Rocket crates and no shield pack (#1517)', () => {
+	it('the city has 6 dumbfire crates (3x), across seeds', () => {
+		expect(SUPPLIES.count.dumbfire).toBe(6);
+		for (const seed of [1, 2, 3, 4, 5])
+			expect(byKind(placeSupplies(city, open, seed), 'dumbfire')).toHaveLength(6);
+	});
+
+	it("no supply kind is 'shield', and none is ever placed", () => {
+		expect(SUPPLY_KINDS as readonly string[]).not.toContain('shield');
+		for (const seed of [1, 2, 3, 4, 5])
+			expect(placeSupplies(city, open, seed).map((s) => s.kind as string)).not.toContain('shield');
+	});
+});
