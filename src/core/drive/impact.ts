@@ -48,6 +48,18 @@ export function driveProps(
 	return out;
 }
 
+/**
+ * The share of its armour or health a solid body takes from a driven car
+ * run into it at `speed` m/s (#1510, `impacts.body`): none up to `from`,
+ * `share` at `at`, in a line between and past it. The parked Veritech takes
+ * it off its shield, an intruder off its health; the car takes the wall's
+ * crash rule (`DRIVE.crash`) in stepDrive.
+ */
+export function bodyHarm(speed: number, t: DriveTuning = DRIVE): number {
+	const k = t.impacts.body;
+	return speed <= k.from ? 0 : (k.share * (speed - k.from)) / (k.at - k.from);
+}
+
 /** Another car the driven one may meet this step: its id, its shape and where it stands now. */
 export interface NearCar {
 	readonly car: ParkedCar;
@@ -385,11 +397,4 @@ export function slideCars(
 		out = out.map((c) => (c.id === m.id ? next : c));
 	}
 	return out;
-}
-
-/** The share of its armour or health a solid body takes from a driven car run into it (#1510): a stub until it is built. */
-export function bodyHarm(speed: number, t: DriveTuning = DRIVE): number {
-	void speed;
-	void t;
-	return 0;
 }
