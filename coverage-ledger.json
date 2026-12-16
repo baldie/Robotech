@@ -30,6 +30,12 @@
 			"sha": "b882c9b4892e1055204b314689cc38d38ecada15",
 			"result": "1 filed (#1666), 0 dropped by verifier, 0 by gate",
 			"scans": 1
+		},
+		"on-foot": {
+			"at": "2026-12-16T11:22:54.893Z",
+			"sha": "1c5fa8cc87075398c3961aad31157aff80e69456",
+			"result": "2 filed (#1691, #1695), 0 dropped by verifier, 0 by gate; 1 sibling trigger added to #1679",
+			"scans": 1
 		}
 	}
 }
