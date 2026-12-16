@@ -41,9 +41,24 @@ A new push needs a new review. Every builder PR body states its `Built by:` line
 follow-ups and before new tickets; Tower starts each reviewer on Opus with
 `tools/autonomy/review-brief.md`, posting the usual follow-up lease on the PR
 first (a `pending` status also holds the slot for two hours). A cloud session
-cannot write statuses, so the app sets the record from the reviewer's comment.
-`failure` (changes requested) sends the PR to a follow-up. Waiting on review is
-not stuck. Reviewers read `docs/review/orientation.md`.
+cannot write statuses, so the merge sweep sets them from the reviewer's comment
+(#1635, `review-record.ts`, every 5 minutes as the app): the newest comment by
+`baldie` or the app whose first line is `Review of <sha7>:` then a bold Pass
+(or Changes requested) and which carries a `follow-up-done` marker sets
+`success` (or `failure`) on the head, linking the comment, only when `<sha7>` is
+the head. Anyone else's comments are ignored; a verdict status at least as new
+as the comment is left alone. `failure` (changes requested) sends the PR to a
+follow-up. Waiting on review is not stuck. Reviewers read
+`docs/review/orientation.md`.
+
+**Builders start their own reviewer** (#1635). Tower briefs every builder with
+`tools/autonomy/builder-brief.md` and gives its trigger the Agent tool. Once its
+PR is green and needs review, the builder sets the `rv-<pr>` follow-up lease
+and runs one fresh-context Opus reviewer subagent whose prompt is
+`review-brief.md`, filled in, and nothing else. It then leaves the PR alone
+unless the review requests changes: it fixes those once and pushes, and the new
+head goes through the normal flow. Dispatch's review slots still catch any PR
+whose builder did not.
 
 **Shot rule** (#1444, `tools/autonomy/shot-rule.ts`). A PR whose body closes
 (`Closes`/`Fixes`/`Resolves #n`) an issue labelled `bug` merges only once its
@@ -63,7 +78,7 @@ at once and its comment names the cause; a refresh that could not run gets a
 note and no label. Tower's queue sweep starts a follow-up for every PR labelled
 `stuck`, briefed with `tools/autonomy/follow-up-brief.md`.
 
-**Red main files a bug** (#1536, `red-main.ts`, run by the merge sweep; `tsx tools/autonomy/merge-sweep.ts --dry-run` previews it, writing nothing). A `failure` `ci` on main files one `bug`+`high` naming the merge, run and failing test; repeats and red PR runs of a test an open bug names comment there. Cancelled runs count for nothing; each run id is reported once.
+**Red main files a bug** (#1536, `red-main.ts`, run by the merge sweep; `tsx tools/autonomy/merge-sweep.ts --dry-run` previews it, writing nothing). A `failure` `ci` on main files one `bug`+`high` naming the merge, run and failing test; repeats and red PR runs of a test an open bug names comment there. Cancelled runs count for nothing; each run id is reported once. A red main run of a test that a bug (red-ci, or the owner's by hand naming the test's file and name) closed after that merge landed files nothing (#1655).
 
 ## Holds, follow-ups and worktrees
 

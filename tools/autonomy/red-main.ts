@@ -9,6 +9,11 @@
 // `<!-- red-ci-run: <id> -->` marker in the bug's body or comment, and the
 // test in a `<!-- red-ci-test: <key> -->` marker in the bug's body.
 //
+// A red main run of a test that a bug closed after that merge landed is
+// already fixed (#1655): the run tested the code before the fix, so it files
+// and comments nothing. The bug may be a closed red-ci bug (its marker) or one
+// filed by hand by the owner, naming the test's file and its name in prose.
+//
 // Failing test names come from the failed jobs' logs (`actions: read`); with no
 // log, the key is the failing job's name. Runs on plain Node (erasable
 // TypeScript); the merge-sweep types are imported as types only. The sweep
@@ -61,6 +66,25 @@ export interface RedBug {
 	body: string;
 }
 
+/** A closed `bug` by a trusted author or the repo owner, and when it closed. */
+export interface ClosedBug {
+	number: number;
+	body: string;
+	closedAt: string;
+}
+
+/**
+ * Whether a bug's body names a test key: its marker, or (filed by hand) the
+ * test's file and its last name both in the text. A job-name key matches only
+ * by marker, as any failure of that job would match it.
+ */
+export function namesTest(body: string, key: string): boolean {
+	if (testsNamedBy(body).includes(key)) return true;
+	if (key.startsWith('job: ')) return false;
+	const parts = key.split(' > ');
+	return body.includes(parts[0]!) && body.includes(parts[parts.length - 1]!);
+}
+
 export interface RedDeps {
 	repo: string;
 	now(): Date;
@@ -74,6 +98,8 @@ export interface RedDeps {
 	reportedRuns(since: Date): Promise<Set<number>>;
 	/** Open `bug` issues carrying a red-ci marker. */
 	openRedBugs(): Promise<RedBug[]>;
+	/** `bug` issues closed since then, by a trusted author or the repo owner (#1655). */
+	closedBugs(since: Date): Promise<ClosedBug[]>;
 	fileBug(title: string, body: string): Promise<number>;
 	comment(n: number, body: string): Promise<void>;
 }
@@ -202,7 +228,12 @@ export async function runRedCi(deps: RedDeps): Promise<RedAction[]> {
 	const since = new Date(now.getTime() - DAY_MS);
 	const reported = new Set(await deps.reportedRuns(since));
 	const bugs = [...(await deps.openRedBugs())];
+	const closed = await deps.closedBugs(since);
 	const actions: RedAction[] = [];
+
+	/** The closed bug that fixed `key` after a merge that landed at `landed`, if any (#1655). */
+	const fixedAfter = (key: string, landed: string) =>
+		closed.find((b) => Date.parse(b.closedAt) >= Date.parse(landed) && namesTest(b.body, key));
 
 	const known = (key: string) => bugs.find((b) => testsNamedBy(b.body).includes(key));
 	/** Comments on the known bugs; null (and nothing sent) when new tests must wait for the next sweep. */
@@ -233,8 +264,15 @@ export async function runRedCi(deps: RedDeps): Promise<RedAction[]> {
 	let filed = 0;
 	for (const c of firstParentChain(main.headSha, main.commits)) {
 		try {
-			const run = await redRun(deps, c.sha);
-			if (!run || reported.has(run.runId)) continue;
+			const red = await redRun(deps, c.sha);
+			if (!red || reported.has(red.runId)) continue;
+			const keys = red.keys.filter((k) => {
+				const fix = fixedAfter(k, c.date);
+				if (fix) deps.log(`red ci ${red.runId}: ${k} already fixed by #${fix.number}`);
+				return !fix;
+			});
+			if (keys.length === 0) continue;
+			const run = { ...red, keys };
 			const fresh = await commentKnown(
 				run,
 				`main at \`${c.sha.slice(0, 7)}\``,
@@ -326,6 +364,24 @@ export function redDeps(
 		return out;
 	}
 
+	const owner = base.repo.split('/')[0]!;
+	async function closedBugs(since: Date): Promise<ClosedBug[]> {
+		const out: ClosedBug[] = [];
+		for (let page = 1; page <= 10; page++) {
+			const rows = await api<(Issue & { closed_at?: string | null })[]>(
+				`/issues?labels=bug&state=closed&since=${since.toISOString()}&per_page=100&page=${page}`
+			);
+			for (const r of rows) {
+				const login = r.user?.login ?? null;
+				if (r.pull_request || !r.closed_at) continue;
+				if (!isTrustedAuthor(login) && login !== owner) continue;
+				out.push({ number: r.number, body: r.body ?? '', closedAt: r.closed_at });
+			}
+			if (rows.length < 100) break;
+		}
+		return out;
+	}
+
 	return {
 		repo: base.repo,
 		now: base.now,
@@ -369,6 +425,7 @@ export function redDeps(
 			return out;
 		},
 		openRedBugs,
+		closedBugs,
 		async fileBug(title, body) {
 			if (dryRun) {
 				base.log(`[dry-run] would file bug: ${title}\n${body}`);

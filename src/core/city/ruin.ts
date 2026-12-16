@@ -8,8 +8,14 @@
  * toughness by its size and goes through the same stages:
  *
  *   standing  hits break its glass and scorch it (#363, #414), as before;
- *   wounded   at WOUNDED of its toughness left, all its glass goes at once
- *             and smoke pours from the empty windows;
+ *             since #1632 it shows four damage stages on the way down
+ *             (DAMAGE_STAGES: light, medium, heavy, the last leg), each a
+ *             core event, the heavy stage and the last leg shaking it;
+ *   wounded   at RUIN_STAGES.wounded of its toughness left (the last leg;
+ *             RUIN.wounded with `?ruinfloor=off`), all its glass goes at
+ *             once and smoke pours from the empty windows;
+ *   (floor)   finished off in its last leg, it holds until the last leg is
+ *             RUIN_STAGES.floorS old (#1632): damage past it is wasted;
  *   rumbling  finished off, it rumbles and sheds dust for RUMBLE_S, the same
  *             for every building, so the player learns how long they have;
  *   fallen    it shudders and sinks into the ground for SINK_S (#581) under
@@ -98,6 +104,66 @@ export const RUIN = {
 
 export type RuinStage = 'standing' | 'wounded' | 'rumbling' | 'fallen';
 
+/**
+ * Four stages of visible damage by the share of toughness left (#1632, David:
+ * "we need multiple levels of visible damage to a building ... a boss is able
+ * to bring down a building in seconds"). Each is a core event carrying the
+ * building's id; render/city/ruinStageView draws its smoke and fire, main.ts
+ * its tremors.
+ */
+export const DAMAGE_STAGES = ['light', 'medium', 'heavy', 'lastLeg'] as const;
+export type DamageStage = (typeof DAMAGE_STAGES)[number];
+
+/**
+ * The tuning of #1632, one place. Pacing guesses, not yet seen by David
+ * (Taste.md): about twice the toughness, and the last leg holding at least
+ * `floorS` however hard it is hit, so a pilot on the roof has time to get off.
+ */
+export const RUIN_STAGES = {
+	/** Share of toughness left at or under which each stage starts. */
+	share: { light: 0.85, medium: 0.6, heavy: 0.35, lastLeg: 0.15 } satisfies Record<
+		DamageStage,
+		number
+	>,
+	/** Every building (a depot's bunker too, #1074: still as tough as its shed) this many times as tough. */
+	hpMul: 2,
+	/** Seconds the last leg holds at the least: damage past the floor in that time is wasted. */
+	floorS: 10,
+	/**
+	 * Share of toughness left at which a building is `wounded` (every window
+	 * gone, its offices wrecked, its lights out): the last leg's, not
+	 * RUIN.wounded's 45%. Windows are flavour now; the stages are the steps.
+	 */
+	wounded: 0.15,
+	/** Seconds between tremors, a seeded pick in each range: heavy, then (more often) the last leg. */
+	tremor: { heavy: [4.5, 7.5], lastLeg: [1.3, 2.4] } as const,
+	/**
+	 * A tremor felt inside or on the roof (main.ts, the graze jolt's metres of
+	 * aim): the heavy stage's, the last leg's. The rumble's nearest is 1.8.
+	 */
+	tremorShake: { heavy: 0.7, lastLeg: 1.1 },
+	/**
+	 * Dust sifting from the ceiling inside a hurt building, perpetually
+	 * (core/onfoot/ceilingDust): this shake every `every` seconds, by stage.
+	 */
+	dust: {
+		medium: { shake: 0.45, every: 2.4 },
+		heavy: { shake: 0.8, every: 1.4 },
+		lastLeg: { shake: 1.3, every: 0.8 }
+	},
+	/** The rubble burns longer, and smokes far longer, than before (#1632): seconds. */
+	burnS: 75,
+	smokeS: 300
+} as const;
+
+/** How a run's buildings take their damage. */
+export interface RuinOptions {
+	/** `sim`: twice the toughness and the last leg's floor (#1632); false is #454's buildings. */
+	readonly floor?: boolean;
+	/** `view` only: the rubble's longer fire and smoke (#1632). */
+	readonly longSmoke?: boolean;
+}
+
 /** After it falls: the pile burns, then only smokes, then is quiet. */
 export type RubblePhase = 'burning' | 'smoking' | 'quiet';
 
@@ -106,13 +172,23 @@ export interface RuinHealth {
 	readonly hp: number;
 	readonly max: number;
 	readonly stage: RuinStage;
+	/** Its damage stage (#1632), 0 untouched to 4 the last leg. */
+	readonly level?: number;
+	/** Share of toughness left at which it is `wounded`: RUIN.wounded, or the last leg's (#1632). */
+	readonly wounded?: number;
 }
 
 /** Something that changed this step. */
 export interface RuinEvent {
-	/** `fall` starts it sinking (#581); `settle`, SINK_S later, it is rubble. */
-	readonly kind: 'wounded' | 'rumble' | 'fall' | 'settle';
+	/**
+	 * `fall` starts it sinking (#581); `settle`, SINK_S later, it is rubble.
+	 * `stage`, a new damage stage (#1632, `stage` names it); `tremor`, the
+	 * building shaking in its heavy stage or last leg.
+	 */
+	readonly kind: 'wounded' | 'rumble' | 'fall' | 'settle' | 'stage' | 'tremor';
 	readonly building: number;
+	/** The stage it reached, on a `stage` event. */
+	readonly stage?: DamageStage;
 }
 
 /** A building's volume, m³: every part's plan by its height (a cylinder's ellipse). */
@@ -126,11 +202,40 @@ export function volumeOf(b: Building): number {
 }
 
 /** A building's toughness: by its size, a shop's tens to a tower's hundreds. */
-export function toughness(b: Building): number {
+export function toughness(b: Building, { mul = 1 }: { mul?: number } = {}): number {
 	// A depot's bunker (#1074): as tough as the shed it replaced, not its small blockhouse.
-	if (b.bunker) return b.bunker.hp;
+	if (b.bunker) return Math.round(b.bunker.hp * mul);
 	const [lo, hi] = RUIN.hp;
-	return Math.round(Math.min(hi, Math.max(lo, RUIN.hpScale * volumeOf(b) ** RUIN.hpPower)));
+	return Math.round(mul * Math.min(hi, Math.max(lo, RUIN.hpScale * volumeOf(b) ** RUIN.hpPower)));
+}
+
+/**
+ * The windows a hurt building burns from (#1632): `n` spots just off its
+ * walls, seeded by its city and id alone, so the same building burns in the
+ * same places every run.
+ */
+export function fireWindows(layout: CityLayout, id: number, n: number): Vec3[] {
+	const b = layout.buildings[id]!;
+	const rnd = seeded(ruinSeed(layout.seed, id) + 1632);
+	// Round its faces in turn from a seeded one, so every side burns somewhere.
+	const first = Math.floor(rnd() * 4);
+	const off = 0.5;
+	const out: Vec3[] = [];
+	for (let i = 0; i < n; i++) {
+		const p = b.parts[Math.floor(rnd() * b.parts.length)]!;
+		const side = (first + i) % 4;
+		const u = 0.1 + 0.8 * rnd();
+		const y = p.y0 + (p.y1 - p.y0) * (0.2 + 0.75 * rnd());
+		const x = side < 2 ? p.x0 + (p.x1 - p.x0) * u : side === 2 ? p.x0 - off : p.x1 + off;
+		const z = side >= 2 ? p.z0 + (p.z1 - p.z0) * u : side === 0 ? p.z0 - off : p.z1 + off;
+		out.push({ x, y, z });
+	}
+	return out;
+}
+
+/** Spots just off its top floor's windows (#1632): where its first smoke shows. */
+export function topWindows(layout: CityLayout, id: number, n: number): Vec3[] {
+	return wallSpots(layout, id, n, 0.82, 0.97, 0.5, 1633);
 }
 
 /** Its plan: every part's rect together. */
@@ -414,6 +519,24 @@ export function onBuilding(layout: CityLayout, id: number, at: Vec3, margin = 0.
 	);
 }
 
+/**
+ * Whether someone at `at` feels building `id`'s tremors (#1632): inside it or
+ * on its roof, within `over` m above its top (a pilot's feet 1, a machine more).
+ */
+export function feelsTremor(layout: CityLayout, id: number, at: Vec3, over = 1): boolean {
+	const b = layout.buildings[id];
+	if (!b) return false;
+	return b.parts.some(
+		(p) =>
+			at.x >= p.x0 &&
+			at.x <= p.x1 &&
+			at.z >= p.z0 &&
+			at.z <= p.z1 &&
+			at.y >= p.y0 - 0.5 &&
+			at.y <= p.y1 + over
+	);
+}
+
 /** Puts back what collapseBoxes or sinkBoxes changed. */
 export function restoreBoxes(was: readonly SavedBox[]): void {
 	for (const w of was) {
@@ -539,7 +662,7 @@ export const HITS_KEPT = 16;
 
 /**
  * The run's buildings: what each has left, and its stage. Times are seconds
- * on the caller's clock (main.ts: the frame's, frozen while paused).
+ * on the fixed step's clock (render/city/ruinView sums the steps, #813).
  */
 export class Ruins {
 	/** Each building's toughness: by its size (`base`), or more once toughened. */
@@ -554,6 +677,22 @@ export class Ruins {
 	/** Whether its sink is over and it is rubble (#581). */
 	private readonly settled: boolean[];
 	private readonly wound: boolean[];
+	/** Its damage stage (#1632): 0 untouched, 1..4 DAMAGE_STAGES. */
+	private readonly level: number[];
+	/** When its last leg started (#1632); -Infinity for not yet. */
+	private readonly lastLegAt: number[];
+	/** The floor waived for it (a capture's `?shotruin=`): finished off, it rumbles at once. */
+	private readonly waived: boolean[];
+	/** When its next tremor is due, and the seeded picks of its gaps (#1632). */
+	private readonly tremorAt: number[];
+	private readonly tremorRnd: (() => number)[];
+	/** The buildings in their heavy stage or last leg, standing: the ones that shake. */
+	private readonly shaking = new Set<number>();
+	/** Whether the floor and the doubled toughness are on (#1632, `?ruinfloor=off` sim). */
+	readonly floor: boolean;
+	private readonly longSmoke: boolean;
+	/** Share of toughness left at which a building is `wounded`. */
+	readonly woundedShare: number;
 	/** Where each building's hits landed this run, the first HITS_KEPT (#626). */
 	private readonly landed: Vec3[][];
 	/** Counts the runs: a new one (`reset`) puts every building back as it was. */
@@ -562,8 +701,15 @@ export class Ruins {
 	private pending: Pending[] = [];
 	private events: RuinEvent[] = [];
 
-	constructor(readonly layout: CityLayout) {
-		this.base = layout.buildings.map(toughness);
+	constructor(
+		readonly layout: CityLayout,
+		{ floor = true, longSmoke = true }: RuinOptions = {}
+	) {
+		this.floor = floor;
+		this.longSmoke = longSmoke;
+		this.woundedShare = floor ? RUIN_STAGES.wounded : RUIN.wounded;
+		const mul = floor ? RUIN_STAGES.hpMul : 1;
+		this.base = layout.buildings.map((b) => toughness(b, { mul }));
 		this.max = [...this.base];
 		this.hp = [...this.max];
 		this.tough = this.max.map(() => false);
@@ -571,6 +717,11 @@ export class Ruins {
 		this.fallAt = this.max.map(() => -Infinity);
 		this.settled = this.max.map(() => false);
 		this.wound = this.max.map(() => false);
+		this.level = this.max.map(() => 0);
+		this.lastLegAt = this.max.map(() => -Infinity);
+		this.waived = this.max.map(() => false);
+		this.tremorAt = this.max.map(() => Infinity);
+		this.tremorRnd = this.max.map((_, id) => this.tremorSeed(id));
 		this.landed = this.max.map(() => []);
 		layout.buildings.forEach((b, id) => {
 			const f = footprintOf(b);
@@ -673,6 +824,22 @@ export class Ruins {
 			}
 			this.pending = keep;
 		}
+		for (const id of this.shaking) {
+			if (this.rumbleAt[id]! > -Infinity) {
+				this.shaking.delete(id);
+				continue;
+			}
+			// Finished off in its last leg: it comes down once the floor has held.
+			if (this.hp[id]! <= 0 && this.floorOver(id, now)) {
+				this.startRumble(id, now);
+				this.shaking.delete(id);
+				continue;
+			}
+			if (now >= this.tremorAt[id]!) {
+				this.events.push({ kind: 'tremor', building: id });
+				this.tremorAt[id] = now + this.tremorGap(id);
+			}
+		}
 		this.rumbleAt.forEach((t, id) => {
 			if (t > -Infinity && this.fallAt[id] === -Infinity && now - t >= RUIN.rumbleS) {
 				this.fallAt[id] = t + RUIN.rumbleS;
@@ -694,15 +861,61 @@ export class Ruins {
 		const max = this.max[id]!;
 		const hp = Math.max(0, this.hp[id]! - damage);
 		this.hp[id] = hp;
-		if (!this.wound[id] && hp <= max * RUIN.wounded) {
+		// Its damage stages (#1632), each once and in order, however big the hit.
+		while (this.level[id]! < DAMAGE_STAGES.length) {
+			const stage = DAMAGE_STAGES[this.level[id]!]!;
+			if (hp > max * RUIN_STAGES.share[stage]) break;
+			this.level[id]!++;
+			this.events.push({ kind: 'stage', building: id, stage });
+			if (stage === 'lastLeg') this.lastLegAt[id] = now;
+			if (stage === 'heavy' || stage === 'lastLeg') {
+				this.shaking.add(id);
+				this.tremorAt[id] = Math.min(this.tremorAt[id]!, now + this.tremorGap(id));
+			}
+		}
+		if (!this.wound[id] && hp <= max * this.woundedShare) {
 			this.wound[id] = true;
 			this.events.push({ kind: 'wounded', building: id });
 		}
-		if (hp <= 0) {
-			this.rumbleAt[id] = now;
-			this.events.push({ kind: 'rumble', building: id });
-		}
+		if (hp <= 0 && this.floorOver(id, now)) this.startRumble(id, now);
 		return true;
+	}
+
+	private startRumble(id: number, now: number) {
+		this.rumbleAt[id] = now;
+		this.events.push({ kind: 'rumble', building: id });
+	}
+
+	/** Whether its last leg has held as long as the floor asks (#1632): always, with the floor off. */
+	private floorOver(id: number, now: number): boolean {
+		return !this.floor || this.waived[id]! || now - this.lastLegAt[id]! >= RUIN_STAGES.floorS;
+	}
+
+	private tremorSeed(id: number): () => number {
+		return seeded(ruinSeed(this.layout.seed, id) + 1632);
+	}
+
+	/** Seconds to its next tremor: a seeded pick in its stage's range. */
+	private tremorGap(id: number): number {
+		const [lo, hi] = RUIN_STAGES.tremor[this.level[id]! >= 4 ? 'lastLeg' : 'heavy'];
+		return lo + (hi - lo) * this.tremorRnd[id]!();
+	}
+
+	/** Its damage stage (#1632), or null while untouched. */
+	damageStage(id: number): DamageStage | null {
+		const n = this.level[id]!;
+		return n > 0 ? DAMAGE_STAGES[n - 1]! : null;
+	}
+
+	/** Seconds into its last leg (#1632), or null when not in it (or already coming down). */
+	lastLeg(id: number, now: number): number | null {
+		const t = this.lastLegAt[id]!;
+		return t > -Infinity && this.rumbleAt[id] === -Infinity ? now - t : null;
+	}
+
+	/** A capture's `?shotruin=` (sim, capture only): building `id` comes down as soon as it is finished off. */
+	waive(id: number): void {
+		this.waived[id] = true;
 	}
 
 	/** Where its hits have landed this run, the first HITS_KEPT, oldest first (#626). */
@@ -723,7 +936,13 @@ export class Ruins {
 
 	/** #193's read: what a building has left, and its stage. */
 	health(id: number): RuinHealth {
-		return { hp: this.hp[id]!, max: this.max[id]!, stage: this.stage(id) };
+		return {
+			hp: this.hp[id]!,
+			max: this.max[id]!,
+			stage: this.stage(id),
+			level: this.level[id]!,
+			wounded: this.woundedShare
+		};
 	}
 
 	/**
@@ -769,7 +988,10 @@ export class Ruins {
 		const t = this.fallAt[id]!;
 		if (t === -Infinity) return null;
 		const s = now - t;
-		return s < RUIN.burnS ? 'burning' : s < RUIN.smokeS ? 'smoking' : 'quiet';
+		const long = this.longSmoke;
+		const burn = long ? RUIN_STAGES.burnS : RUIN.burnS;
+		const smoke = long ? RUIN_STAGES.smokeS : RUIN.smokeS;
+		return s < burn ? 'burning' : s < smoke ? 'smoking' : 'quiet';
 	}
 
 	/** The buildings fallen so far. */
@@ -791,8 +1013,14 @@ export class Ruins {
 			this.fallAt[id] = -Infinity;
 			this.settled[id] = false;
 			this.wound[id] = false;
+			this.level[id] = 0;
+			this.lastLegAt[id] = -Infinity;
+			this.waived[id] = false;
+			this.tremorAt[id] = Infinity;
+			this.tremorRnd[id] = this.tremorSeed(id);
 			this.landed[id] = [];
 		});
+		this.shaking.clear();
 		this.runs++;
 		this.pending = [];
 		this.events = [];
@@ -805,5 +1033,25 @@ const key = (cx: number, cz: number) => (cx + 2048) * 4096 + (cz + 2048);
 export function pickRuins(search: string): boolean {
 	const raw = new URLSearchParams(search).get('buildings')?.trim().toLowerCase();
 	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
+	return !(raw === 'off' || raw === '0' || raw === 'false');
+}
+
+/**
+ * The last leg's floor and the doubled toughness (#1632, standard): `sim`, it
+ * changes the rules. `?ruinfloor=off` is the kill switch: #454's toughness and
+ * no floor.
+ */
+export function pickRuinFloor(search: string): boolean {
+	const raw = new URLSearchParams(search).get('ruinfloor')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
+}
+
+/**
+ * The four stages' smoke, fire and tremors, and the rubble's longer smoke
+ * (#1632, standard): `view`, it only looks. `?ruinstages=off` is the kill
+ * switch: today's look.
+ */
+export function pickRuinStages(search: string): boolean {
+	const raw = new URLSearchParams(search).get('ruinstages')?.trim().toLowerCase();
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }

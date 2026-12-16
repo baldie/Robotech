@@ -12,6 +12,7 @@
  * read off its own legs.
  */
 import type { Vec3 } from '../math';
+import type { Run } from '../run';
 
 export interface FootShakeTuning {
 	/** Aim offset (m) of a hit on a building right beside the pilot. */
@@ -146,4 +147,36 @@ export function pilotGroundShake(
 ): number {
 	if (driving) return 0;
 	return Math.max(footShakeOf(pilot, events), ...extra);
+}
+
+/**
+ * The world's own jolts (#1628), the ones that reach the camera outside the
+ * foot shake above: the Destroid strike's rounds landing (#927), an intruder's
+ * boom as it goes down (#797), a building rumbling (#581) or coming down, and a
+ * wave's rumble and breach (#447).
+ */
+export const WORLD_JOLTS = ['strike', 'down', 'rumble', 'collapse', 'wave'] as const;
+export type WorldJolt = (typeof WORLD_JOLTS)[number];
+
+/**
+ * Which of them still rock a car (#1628). David (#1498): "lasers hitting near
+ * the car shouldn't shake the ground". Taste call (pacing): a guess, not yet
+ * seen by David: blasts near you, however big, no longer rock a car; the city's
+ * big moments (a building falling, a wave breaking in) still do.
+ */
+export const CAR_FEELS: Readonly<Record<WorldJolt, boolean>> = {
+	strike: false,
+	down: false,
+	rumble: true,
+	collapse: true,
+	wave: true
+};
+
+/**
+ * The jolt of `kind` the camera takes this step: `amp`, or nothing when the
+ * pilot is sat in a car (#810) and a car does not feel it. It reads the drive
+ * off the run, so a call site cannot hand it the wrong one.
+ */
+export function worldJolt(run: Pick<Run, 'drive'>, kind: WorldJolt, amp: number): number {
+	return run.drive && !CAR_FEELS[kind] ? 0 : amp;
 }

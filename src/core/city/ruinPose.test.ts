@@ -31,6 +31,8 @@ describe('?shotruin= (#1315)', () => {
 			const ruins = new Ruins(layout);
 			const id = 3;
 			const at = wallPoint(layout, id)!;
+			// As main.ts does: past the last leg's floor (#1632) at once.
+			if (stage !== 'wounded') ruins.waive(id);
 			const n = roundsTo(ruins.health(id), stage);
 			for (let k = 0; k < n; k++) ruins.hit('round', at, 0);
 			ruins.step(0);
@@ -50,6 +52,7 @@ describe('?shotruin= (#1315)', () => {
 
 	it('falls and settles as ever once finished off', () => {
 		const ruins = new Ruins(layout);
+		ruins.waive(3);
 		const at = wallPoint(layout, 3)!;
 		for (let k = 0; k < roundsTo(ruins.health(3), 'rubble'); k++) ruins.hit('round', at, 0);
 		ruins.step(0);

@@ -24,7 +24,8 @@ import {
 	postsOf,
 	type CityWorld
 } from '../../core/world/city';
-import { pickRuins, ruinedWorld } from '../../core/city/ruin';
+import { pickRuinFloor, pickRuins, pickRuinStages, ruinedWorld } from '../../core/city/ruin';
+import { createRuinStageView, type RuinStageView } from './ruinStageView';
 import { createRuinKit, ruinPuffs, type RuinKit } from './ruinView';
 import { createFarDoorView, type FarDoorView } from './farDoorView';
 import { CeilingLights, pickLightsOut } from '../../core/city/ceilingLights';
@@ -238,6 +239,12 @@ export interface CityBiome {
 	 * left, its fall, its rubble. Null with `?buildings=off`: the city is built and drawn exactly as without it.
 	 */
 	readonly ruins: RuinKit | null;
+	/**
+	 * A hurt building's four damage stages, seen (#1632): smoke and fire from
+	 * its windows, its rubble's long column. Null with `?ruinstages=off` (view)
+	 * or the buildings' destruction off.
+	 */
+	readonly ruinStages: RuinStageView | null;
 	/**
 	 * Air conditioners on the walls (#1060, standard): a badly hurt building's
 	 * come loose and smash on the sidewalk. Null with `?acunits=off`, or with
@@ -608,9 +615,14 @@ export function loadCityBiome(
 					relief,
 					stores,
 					roofPlant: plantView,
-					prefabs
+					prefabs,
+					// #1632: the last leg's floor and twice the toughness (`?ruinfloor=off`, sim);
+					// the rubble's long smoke goes with the stages' look (`?ruinstages=off`, view).
+					options: { floor: pickRuinFloor(search), longSmoke: pickRuinStages(search) }
 				})
 			: null;
+	const ruinStages =
+		ruins && pickRuinStages(search) ? createRuinStageView(scene, layout, look, { lowPower }) : null;
 	// Ceiling dust (#806): only where the pilot can walk indoors.
 	const ceilingDust =
 		pickCeilingDust(search) && pickFoot(search)
@@ -663,6 +675,7 @@ export function loadCityBiome(
 			// The driven car's tailpipe (#1334).
 			...(drive?.meshes ?? []),
 			...(ruins?.meshes ?? []),
+			...(ruinStages?.meshes ?? []),
 			...(acUnits ? [acUnits.root] : []),
 			relief.root,
 			...(stores ? [stores.root] : []),
@@ -733,6 +746,7 @@ export function loadCityBiome(
 		glass,
 		breakables,
 		ruins,
+		ruinStages,
 		acUnits,
 		drive,
 		relief,

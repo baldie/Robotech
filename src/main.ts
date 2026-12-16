@@ -1,7 +1,7 @@
 import { removeCdnDependencies } from './render/decoders';
 import { Engine } from '@babylonjs/core/Engines/engine';
 import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
-import { advance, createAccumulator, frameDelta, STEP_MS } from './core/loop';
+import { advance, createAccumulator, STEP_MS } from './core/loop';
 import { defaultTuning } from './core/flight/model';
 import { defaultGrazeTuning } from './core/collision/graze';
 import { hullProxies } from './core/collision/sdf1b';
@@ -249,7 +249,13 @@ import { pickScorch, transformBurst, type Jet } from './core/exhaust/scorch';
 import type { BreakablesKit } from './render/city/breakablesView';
 import type { AcUnitView } from './render/city/acUnitView';
 import type { RuinKit } from './render/city/ruinView';
-import { footprintOf, onBuilding, type RuinEvent } from './core/city/ruin';
+import {
+	feelsTremor,
+	footprintOf,
+	onBuilding,
+	RUIN_STAGES,
+	type RuinEvent
+} from './core/city/ruin';
 import { joltOf } from './core/city/breakThrough';
 import { askStreet, fallenBox, streetCrossings, worldStepMs } from './core/worldStep';
 import type { GlassAudio } from './ui/glassAudio';
@@ -409,7 +415,7 @@ import { pickSpaceTransform } from './core/guardian/space';
 import { reachArm, reachLean } from './core/guardian/reach';
 import { createGuardianLoad } from './core/guardian/load';
 import { calmed, createShake, kick, settle } from './core/collision/shake';
-import { fallShake, pickFootShake, pilotGroundShake } from './core/onfoot/footShake';
+import { fallShake, pickFootShake, pilotGroundShake, worldJolt } from './core/onfoot/footShake';
 import { CEILING_DUST } from './core/onfoot/ceilingDust';
 import { buildingAt } from './core/city/interior';
 import { GAME_VARIANT, transformVariant } from './render/gameAssets';
@@ -419,9 +425,9 @@ import {
 	createHitStop,
 	defaultHitStopTuning,
 	hitStopFlash,
-	hitStopFrozen,
-	startHitStop,
-	tickHitStop
+	hitStopCatchUp,
+	screenFrame,
+	startHitStop
 } from './core/feel/hitstop';
 import { createImpactFrame } from './ui/hud/impactFrame';
 import { createMia } from './ui/hud/mia';
@@ -450,6 +456,11 @@ import { roomLanterns } from './render/city/roomLanterns';
 import { pickBlastDoors } from './core/audio/blastDoors';
 import { pickShieldSfx, shieldAbsorbed } from './core/audio/shield';
 import { createVictory, createWaveHud, victoryChoices, type VictoryView } from './ui/hud/waveHud';
+import { createBarrageAlert } from './ui/hud/barrageAlert';
+import { pickBarrageWarn, type BarrageView } from './core/beacon/barrage';
+import { CITY_FLOOR } from './core/guardian/floor';
+import type { BarrageRing } from './render/city/barrageRing';
+import type { BarrageSiren } from './ui/barrageSiren';
 import { canGoAgain, canGoEndless, msSinceVictory } from './core/waves/waves';
 import { pickStoreLook, type EconomyTuning } from './core/economy/economy';
 import { createStoreHud, storeChips, type StoreHudView } from './ui/hud/storeHud';
@@ -480,7 +491,6 @@ import {
 	miaFxClock,
 	miaFxScale,
 	miaInk,
-	miaSimScale,
 	msIntoMia,
 	MIA_TIMELINE,
 	pickCollapseShot,
@@ -1299,10 +1309,18 @@ const bigBoom = pickBigBoom(search)
 			};
 		})()
 	: null;
+/**
+ * The effects' clock (#1604): the run's alive; once MIA, the slow blow's, then
+ * the freeze's (core/death miaFxClock). Every boom is stamped on it and drawn
+ * on it, so one born in the slow blow (a car a round reaches after the killing
+ * blow, the city stepping at full rate) shows at once and plays slowly with the
+ * rest, rather than waiting on a birth the screen's clock never reaches.
+ */
+const fxNow = (): number => miaFxClock(run.death, run.clock, MIA_TIMELINE, collapseShotPlays());
 /** An explosion at `at` (#1303), the intruder's boom at its size: a small one on the hits' ring. */
 function boom(at: Vec3, kind: BoomKind & { size: number }) {
 	if (!bigBoom) return;
-	startBoom(kind.size < 0.5 ? bigBoom.small : bigBoom.booms, at, run.clock, kind);
+	startBoom(kind.size < 0.5 ? bigBoom.small : bigBoom.booms, at, fxNow(), kind);
 }
 /** Capture and test only: metres ahead of the eye to set off one boom (`?boomat=`), 0 for none. */
 let boomAt = Math.max(0, Number(new URLSearchParams(search).get('boomat')) || 0);
@@ -1316,11 +1334,11 @@ function intruderDown(at: Vec3) {
 	// Intruders down so far, for a headless check.
 	document.body.dataset['downed'] = String(Number(document.body.dataset['downed'] ?? 0) + 1);
 	if (!bigBoom) return;
-	startBoom(bigBoom.booms, at, run.clock);
+	startBoom(bigBoom.booms, at, fxNow());
 	const ear = bodyAt(run);
 	const d = Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z);
-	// Reduced motion quarters it where the jolt meets the view (#1435).
-	graze.jolt(boomShake(d, false));
+	// Reduced motion quarters it where the jolt meets the view (#1435). Not in a car (#1628).
+	graze.jolt(worldJolt(run, 'down', boomShake(d, false)));
 }
 /** `a` to `b`, `t` of the way. */
 function between(a: Vec3, b: Vec3, t: number): Vec3 {
@@ -1563,6 +1581,8 @@ const miaScreen = createMia(hud, () => {
 });
 // The waves (#447): a pip each on the HUD, and the victory stamp after the boss.
 const waveHud = createWaveHud(hud);
+// The barrage's alert (#1618): inside a building in the Destroid's red ring.
+const barrageAlert = createBarrageAlert(hud);
 // The endless-waves economy (#1616, Options > Experimental > Endless economy): the dolls,
 // the countdown and the depot's store; its layout is the card's choice (`view`).
 const storeHud = rules.economy
@@ -1665,6 +1685,34 @@ const impactFrame = createImpactFrame(document.body);
 // Hand-drawn speed lines at full boost (#270, kept by David 2026-12-09).
 const speedLines = createSpeedLines(hud);
 let hitStop = createHitStop();
+/** The eye of the last frame drawn before a hit-stop's hold (#1604), for the view to ease back from. */
+let heldEye: { eye: Vec3; target: Vec3; up: Vec3 } | null = null;
+/**
+ * The eye a frame draws through around a hit-stop (#1604): the live one, kept
+ * as the held eye while nothing holds; through the hold the held eye stays as
+ * it was; after it, `back` (hitStopCatchUp) of the way from the live eye to the
+ * held one, so the view makes up the sim's lead over a few frames, no jump.
+ */
+function caughtUp<V extends ChaseView>(live: V, back: number, holding: boolean): V {
+	if (holding) return live;
+	if (back <= 0 || !heldEye) {
+		heldEye = { eye: { ...live.eye }, target: { ...live.target }, up: { ...live.up } };
+		return live;
+	}
+	const mix = (p: Vec3, q: Vec3): Vec3 => ({
+		x: p.x + (q.x - p.x) * back,
+		y: p.y + (q.y - p.y) * back,
+		z: p.z + (q.z - p.z) * back
+	});
+	const up = mix(live.up, heldEye.up);
+	const n = Math.hypot(up.x, up.y, up.z) || 1;
+	return {
+		...live,
+		eye: mix(live.eye, heldEye.eye),
+		target: mix(live.target, heldEye.target),
+		up: { x: up.x / n, y: up.y / n, z: up.z / n }
+	};
+}
 const padReplay = createPadReplay();
 /**
  * What draws on foot (#222): the pilot, the inside of the building at hand,
@@ -2450,9 +2498,19 @@ function stepCity(ms: number) {
 				: shotRuin.building;
 		const at = wallPoint(layout, id);
 		const n = at ? roundsTo(ruins.health(id), shotRuin.stage) : 0;
+		// Past the last leg (#1632): it comes down at once, as the shot's clock expects.
+		if (
+			shotRuin.stage === 'rumbling' ||
+			shotRuin.stage === 'falling' ||
+			shotRuin.stage === 'rubble'
+		)
+			ruins.ruins.waive(id);
 		for (let k = 0; k < n; k++) ruins.hit('round', at!);
 	}
-	for (const e of ruins.step(ms, feet)) {
+	const stepped = ruins.step(ms, feet);
+	// The four damage stages' smoke and fire (#1632): render reacting to the step's events.
+	(arrivalCity?.city ?? city)?.ruinStages?.step(ms, stepped, ruins.ruins);
+	for (const e of stepped) {
 		if (e.kind === 'fall' && layout) {
 			const box = fallenBox(layout, e.building);
 			if (box) actOn({ kind: 'fell', building: e.building, box });
@@ -2526,8 +2584,12 @@ function shipShiver<V extends ChaseView | null>(v: V, s: number | null): V {
  * holes, scorch: none left in the air). Heard and seen at the frame, after
  * the step that changed it. Its settle, the swap to rubble, is the kit's alone.
  */
-function ruinEvent(kit: RuinKit, e: { kind: string; building: number }, ear: Vec3) {
-	if (e.kind === 'settle') return;
+function ruinEvent(kit: RuinKit, e: RuinEvent, ear: Vec3, feet: Vec3 | null) {
+	if (e.kind === 'settle' || e.kind === 'stage') return;
+	if (e.kind === 'tremor') {
+		tremor(kit, e.building, ear, feet);
+		return;
+	}
 	// A building rumbling or coming down (#581): no hit on the hull outside over it (#743).
 	if (e.kind === 'rumble' || e.kind === 'fall') shipCollapseAt = cityClock;
 	const at = kit.centre(e.building);
@@ -2539,7 +2601,8 @@ function ruinEvent(kit: RuinKit, e: { kind: string; building: number }, ear: Vec
 	if (e.kind === 'rumble') {
 		cityAudio?.hear([{ event: 'heavy', distance: d, force: 1 }]);
 		cityAudio?.prime('collapse');
-		const jolt = shieldTuning.downShake * Math.max(0, 0.6 - d / 300);
+		// A car feels it too (#1628): the city's big moments reach it.
+		const jolt = worldJolt(run, 'rumble', shieldTuning.downShake * Math.max(0, 0.6 - d / 300));
 		graze.jolt(jolt);
 		siftCeiling(jolt);
 		return;
@@ -2560,7 +2623,7 @@ function ruinEvent(kit: RuinKit, e: { kind: string; building: number }, ear: Vec
 		);
 	engineSound.film.buildingBlast(blastFalloff(d), 0);
 	cityAudio?.hear([{ event: 'collapse', distance: d, pan: alarmVoice(at, heardFrom()).pan }]);
-	const jolt = shieldTuning.downShake * Math.max(0.15, 1.3 - d / 150);
+	const jolt = worldJolt(run, 'collapse', shieldTuning.downShake * Math.max(0.15, 1.3 - d / 150));
 	graze.jolt(jolt);
 	siftCeiling(jolt);
 	// Every mark on its walls and roof goes with them (#581): nothing left in the air.
@@ -2572,6 +2635,27 @@ function ruinEvent(kit: RuinKit, e: { kind: string; building: number }, ear: Vec
 	// The pilot inside killed, and what stood in it gone, was the step's (core/worldStep buildingDown).
 	document.body.dataset['fallen'] = String(Number(document.body.dataset['fallen'] ?? 0) + 1);
 }
+/**
+ * A hurt building shaking (#1632): felt by anyone inside it or on its roof
+ * (never sat in a car, #1498), as the impact shake is, with dust off its
+ * ceilings; heard as a low groan nearby. With `?ruinstages=off` (view), none.
+ */
+function tremor(kit: RuinKit, id: number, ear: Vec3, feet: Vec3 | null) {
+	const here = arrivalCity?.city ?? city;
+	if (!here?.ruinStages) return;
+	const at = kit.centre(id);
+	const d = Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z);
+	cityAudio?.hear([{ event: 'heavy', distance: d, force: 0.35 }]);
+	if (run.drive) return;
+	// The pilot's feet on foot, else the machine (landed on the roof).
+	if (!feelsTremor(here.layout, id, feet ?? run.craft.position, feet ? 1 : 8)) return;
+	const last = kit.health(id).level === 4;
+	const jolt = RUIN_STAGES.tremorShake[last ? 'lastLeg' : 'heavy'];
+	graze.jolt(jolt * (prefersReducedMotion() ? 0.25 : 1));
+	siftCeiling(jolt * 1.6);
+}
+/** Seconds to the next sift inside a hurt building (#1632). */
+let stageDustIn = 0;
 /**
  * A headless check's line-up on the space intruder (#903, tools): the craft
  * `back` metres short of it, nose on it, so the next steps ram it. Dev and
@@ -2932,6 +3016,35 @@ let cutPlaying = false;
 let cutSkip = false;
 let beaconAudio: BeaconAudio | null = null;
 let beaconAudioAsked = false;
+/** The barrage's warning (#1618): the last step's view of it, and its ring and siren, loaded when first needed. */
+let barrageNow: BarrageView | null = null;
+const barragePick = pickBarrageWarn(search);
+let barrageRing: BarrageRing | null = null;
+let barrageSiren: BarrageSiren | null = null;
+let barrageAsked = false;
+/**
+ * The barrage's warning each frame (#1618): the red ring round the zone, the
+ * siren while it warns, the HUD alert for a pilot indoors in it. Each reacts
+ * to the last step's `barrage` only.
+ */
+function barrageFrame(ear: Ear | null, live: boolean) {
+	const view = live ? barrageNow : null;
+	if (view && !barrageAsked && barragePick !== 'off') {
+		barrageAsked = true;
+		void Promise.all([import('./render/city/barrageRing'), import('./ui/barrageSiren')])
+			.then(([ring, siren]) => {
+				barrageRing = ring.createBarrageRing(game.scene);
+				barrageSiren = siren.createBarrageSiren(engineSound, barragePick);
+			})
+			.catch((error: unknown) => console.error('The barrage warning could not load', error));
+	}
+	barrageRing?.frame(view, CITY_FLOOR, performance.now());
+	barrageSiren?.frame(view, ear);
+	const yaw = ear ? Math.atan2(ear.target.x - ear.eye.x, ear.target.z - ear.eye.z) : 0;
+	barrageAlert.update(view, yaw);
+	const said = view ? `${view.warn ? 'warn' : 'live'}:${barrageSiren?.playing ? 'siren' : ''}` : '';
+	if (document.body.dataset['barrage'] !== said) document.body.dataset['barrage'] = said;
+}
 /**
  * The targeting beacon and the Destroid strike (#927), each frame: the beacon
  * on its shelf, lying, in the fist or planted, its lamp; the Destroid on its
@@ -3266,6 +3379,7 @@ function reset(again = false) {
 	lean = 0;
 	accumulator = createAccumulator();
 	hitStop = createHitStop();
+	heldEye = null;
 	notice = quietNotice();
 	input.reset();
 	netClient.clear();
@@ -3309,6 +3423,7 @@ function reset(again = false) {
 	(arrivalCity?.city ?? city)?.breakables?.reset();
 	// Building destruction (#454): and every building stands again.
 	(arrivalCity?.city ?? city)?.ruins?.reset();
+	(arrivalCity?.city ?? city)?.ruinStages?.reset();
 	// Ceiling dust (#806): none left in the air.
 	(arrivalCity?.city ?? city)?.ceilingDust?.reset();
 	// The lanterns (#1056): every one still, and hung again.
@@ -3607,12 +3722,15 @@ function pixelAngle(): number {
 }
 engine.runRenderLoop(() => {
 	if (document.hidden) return;
-	// A hit-stop (#263) holds everything as the paused menu does, for an instant.
-	hitStop = tickHitStop(hitStop, engine.getDeltaTime());
-	// The bench's hold (#795, `?perf=hold`) freezes the run as a hit-stop does.
-	const frozen = hitStopFrozen(hitStop) || !!perf?.held;
+	// A hit-stop (#263) holds the player's screen for an instant: the last frame drawn
+	// stays up and the VFX hold, while the sim steps on at 60 Hz under it (#1604).
+	// The bench's hold (#795, `?perf=hold`) freezes the run, and the VFX with it.
 	// Paused: the scene still draws, frozen, behind the menu.
-	const dt = frameDelta(engine.getDeltaTime(), { paused: paused || frozen, discard: discardDelta });
+	const held = !!perf?.held;
+	const flags = { paused, held, discard: discardDelta };
+	const screen = screenFrame(hitStop, engine.getDeltaTime(), flags);
+	hitStop = screen.stop;
+	const { holdFrame, frozen, simMs: dt } = screen;
 	discardDelta = false;
 	if (!paused) input.pollFrame();
 	// A touch screen that is not a phone shows Battloid's button from its first touch.
@@ -3627,9 +3745,9 @@ engine.runRenderLoop(() => {
 	overlay?.pollPads(pads);
 	if (padRestart && !paused && canReplay(run)) reset();
 	else if (padRestart && !paused && retryDue()) reset(true);
-	// MIA (#460): the killing blow plays out slowly, then the frame holds.
-	const dying = rules.death ? msIntoMia(run.death, run.clock, collapseShotPlays()) : null;
-	accumulator = advance(accumulator, dt * miaSimScale(dying));
+	// MIA (#460): the killing blow plays out slowly on screen, then the frame holds;
+	// the sim runs at full rate under it (#1604), so the frame's time is the sim's.
+	accumulator = advance(accumulator, dt);
 	for (let i = 0; i < accumulator.steps; i++) {
 		const step = netClient.step(run, runInput, rules);
 		// The run over (#1590): its score's inputs, for the high scores (#1589) and the checks.
@@ -3648,6 +3766,8 @@ engine.runRenderLoop(() => {
 			input.recentre();
 		}
 		run = step.run;
+		// The barrage's warning (#1618): what the step said of it, for the ring, the siren and the alert.
+		barrageNow = step.barrage ?? null;
 		// The intruder's wake (#226, #1475): one fixed step of it, from the lead as stepped, on the run clock.
 		const waking = leadAlive(run.lead) ? run.lead : null;
 		if (waking)
@@ -4019,7 +4139,10 @@ engine.runRenderLoop(() => {
 				blastHit?.('dumbfire', at, 1, 0, false, 1, run.beacon?.planted?.building ?? -1);
 				const ear = bodyAt(run);
 				const d = Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z);
-				graze.jolt(shieldTuning.downShake * Math.max(0.15, 1.2 - d / 160));
+				// Not in a car (#1628): a blast near it is a lurch on foot, nothing in the seat.
+				graze.jolt(
+					worldJolt(run, 'strike', shieldTuning.downShake * Math.max(0.15, 1.2 - d / 160))
+				);
 			}
 		}
 		if (step.guardian && rules.guardian && guardianCode) {
@@ -4094,12 +4217,12 @@ engine.runRenderLoop(() => {
 		}
 		// The waves (#447): the hold's rumble warns, then the next wave comes in: through
 		// the doors high on the end wall (#594), which open for it (above); or, with
-		// `?entry=ceiling`, tearing through the ceiling.
+		// `?entry=ceiling`, tearing through the ceiling. Felt in a car too (#1628).
 		if (step.waves && rules.arrival) {
 			const { hole, half } = rules.arrival;
 			if (step.waves.rumble) {
 				engineSound.film.alarm();
-				graze.jolt(shieldTuning.downShake * 0.35);
+				graze.jolt(worldJolt(run, 'wave', shieldTuning.downShake * 0.35));
 			}
 			const blasted = run.raid?.scene && run.raid.holes[run.raid.scene.hole];
 			if (step.waves.breach !== null && blasted && blasted !== prev.raid?.holes.at(-1)) {
@@ -4116,9 +4239,9 @@ engine.runRenderLoop(() => {
 				for (const p of [on(-0.7, 0.3), on(0.6, -0.4), on(0.1, 0.8), on(-0.3, -0.7), on(0.8, 0.5)])
 					boom(p, { size: BOOM_SIZE.breachEdge });
 				engineSound.film.breachTorn();
-				graze.jolt(shieldTuning.downShake);
+				graze.jolt(worldJolt(run, 'wave', shieldTuning.downShake));
 			} else if (step.waves.breach !== null && throughWall(rules.arrival)) {
-				graze.jolt(shieldTuning.downShake * 0.2);
+				graze.jolt(worldJolt(run, 'wave', shieldTuning.downShake * 0.2));
 			} else if (step.waves.breach !== null) {
 				const below = (u: number, v: number) => ({
 					x: hole.x + u * half.x,
@@ -4130,7 +4253,7 @@ engine.runRenderLoop(() => {
 				for (const at of [below(-0.6, 0.2), below(0.5, -0.4), below(0.1, 0.7), below(-0.3, -0.6)])
 					boom(at, { size: BOOM_SIZE.breachEdge });
 				engineSound.film.breachTorn();
-				graze.jolt(shieldTuning.downShake);
+				graze.jolt(worldJolt(run, 'wave', shieldTuning.downShake));
 			}
 		}
 		// The destructible city moves on with the step (#813), after every hit it took:
@@ -4170,7 +4293,7 @@ engine.runRenderLoop(() => {
 				defaultHitStopTuning,
 				prefersReducedMotion()
 			);
-			break;
+			continue;
 		}
 		if (step.hit) {
 			// The shield absorbed it (#720): David's shield hit. Down, the hull took it: the warning alone.
@@ -4178,23 +4301,17 @@ engine.runRenderLoop(() => {
 			// The shield is down (#227): the hit lands hard. The run knocked the nose.
 			// Its damage warning sounds through step.alarm, above.
 			if (step.hit.down) graze.jolt(shieldTuning.downShake);
-			// A hard hit stops the world here (#263): the rest of this frame's
-			// steps are dropped, not caught up.
-			const before = hitStop;
+			// A hard hit holds the frame (#263), the screen's only (#1604): the steps run on.
 			hitStop = startHitStop(hitStop, step.hit, defaultHitStopTuning, prefersReducedMotion());
-			if (hitStop !== before) break;
 		}
 		// The kill is a hard hit too (#220 on #263): the ink frame.
-		if (step.gun?.events.includes('killed') || step.missiles?.events.includes('killed')) {
-			const before = hitStop;
+		if (step.gun?.events.includes('killed') || step.missiles?.events.includes('killed'))
 			hitStop = startHitStop(
 				hitStop,
 				{ strength: 1 },
 				defaultHitStopTuning,
 				prefersReducedMotion()
 			);
-			if (hitStop !== before) break;
-		}
 	}
 	const impact = hitStopFlash(hitStop);
 	impactFrame.show(impact);
@@ -4212,7 +4329,7 @@ engine.runRenderLoop(() => {
 	engineSound.hush(hushed);
 	shieldSound.hush(hushed);
 	const fxDt = dt * miaFxScale(down);
-	const fxClock = miaFxClock(run.death, run.clock, MIA_TIMELINE, collapseShotPlays());
+	const fxClock = fxNow();
 	inkPanel.set(miaInk(down));
 	// The arrival's city (#215): fetched as the craft crosses, built under the
 	// black, then entered; a failure offers the replay (core/arrival/flow).
@@ -4224,7 +4341,7 @@ engine.runRenderLoop(() => {
 	const pose = interpolatePose(run.craftBefore, run.craft, alpha);
 	// The impact frame inks the fighter; the bubble's flare would swallow it whole.
 	if (impact) shield?.reset();
-	else shield?.frame(pose.position, run.shield, run.clock);
+	else shield?.frame(pose.position, run.shield, fxClock);
 	// The pinpoint barrier (#265): from the launch press until first contact, whose beat is its own frame (#67).
 	barrier?.frame(
 		dt,
@@ -4326,7 +4443,8 @@ engine.runRenderLoop(() => {
 		run.cars,
 		run.drive && pilotNow ? { position: pilotNow.position, facing: pilotNow.facing } : null,
 		observerView.eye,
-		run.clock
+		// The effects' clock: the burning car plays slowly through MIA's slow blow (#1604).
+		fxClock
 	);
 	// ...and its idle (#810): the car's or the van's, climbing with its speed, into the red flooring
 	// it (#1393, the car record's boost); quiet paused, over or dead.
@@ -4553,7 +4671,7 @@ engine.runRenderLoop(() => {
 				model: foeModel(foe.role, pods)
 			});
 		}
-		foeShieldView.frame(lit, run.clock);
+		foeShieldView.frame(lit, fxClock);
 	}
 	// The wave's other foes (#447), each a copy of the intruder's model.
 	game.mission.escorts(
@@ -4978,7 +5096,8 @@ engine.runRenderLoop(() => {
 		// The pilot's feet (#531): inside a badly hurt building, smoke pools under the ceiling round them.
 		const feet = run.foot?.position ?? null;
 		ruins.frame(feet);
-		for (const e of ruinEvents) ruinEvent(ruins, e, eyeNow);
+		(arrivalCity?.city ?? city)?.ruinStages?.draw();
+		for (const e of ruinEvents) ruinEvent(ruins, e, eyeNow, feet);
 		// An air conditioner smashing on the sidewalk (#1060): its crunch from where it lands.
 		cityAudio?.hear((arrivalCity?.city ?? city)?.acUnits?.heard(eyeNow) ?? []);
 		// A round striking one (#1124): the car hit's spark, so every hit reads as one.
@@ -4993,6 +5112,19 @@ engine.runRenderLoop(() => {
 				siftCeiling(CEILING_DUST.rumble);
 			}
 		} else rumbleDustIn = 0;
+		// Inside a hurt building (#1632): dust sifts from its ceilings, perpetually, more as it worsens.
+		const level =
+			inside >= 0 && (arrivalCity?.city ?? city)?.ruinStages && ruins.ruins.standing(inside)
+				? (ruins.ruins.health(inside).level ?? 0)
+				: 0;
+		if (level >= 2 && !(frozen || paused)) {
+			const dust = RUIN_STAGES.dust[level >= 4 ? 'lastLeg' : level === 3 ? 'heavy' : 'medium'];
+			stageDustIn -= fxDt / 1000;
+			if (stageDustIn <= 0) {
+				stageDustIn = dust.every;
+				siftCeiling(dust.shake);
+			}
+		} else stageDustIn = 0;
 		if (import.meta.env.MODE !== 'production') {
 			(globalThis as { __robotechRuins?: RuinKit }).__robotechRuins = ruins;
 			// Where the machine stands, for a headless check to pick a building in view.
@@ -5045,6 +5177,7 @@ engine.runRenderLoop(() => {
 		cassetteFrame(seen?.eye ?? view.eye, seen, inCity && ended === null && !paused);
 		depotFrame(seen?.eye ?? view.eye, inCity && ended === null && !paused && down === null);
 		beaconFrame(seen?.eye ?? view.eye, seen, inCity && ended === null && !paused, alpha);
+		barrageFrame(seen, inCity && ended === null && !paused);
 		tramSoundFrame(seen, inCity && ended === null && !paused);
 	}
 	missileView.frame(run.missiles, alpha, frozen || paused ? 0 : fxDt, eyeNow, pixelAngle());
@@ -5108,7 +5241,12 @@ engine.runRenderLoop(() => {
 						footDrawn && seen === footDrawn ? HOLD_CLEARANCE.foot : HOLD_CLEARANCE.craft
 					)
 				: miaView(seen);
-		const drawn = shotCamView(alpha, pilotNow) ?? gated;
+		// After a hit-stop's held frame (#1604) the eye eases from the held view back onto the sim.
+		const drawn = caughtUp(
+			shotCamView(alpha, pilotNow) ?? gated,
+			hitStopCatchUp(hitStop),
+			holdFrame
+		);
 		// Window dolls (#1483): their glints and the dolls, faced to the eye that draws.
 		windowGlintFrame(drawn, frozen || paused ? 0 : fxDt, inCity);
 		// The battle over the skyline (#1013): in the city, tipped up over the roofs
@@ -5148,54 +5286,56 @@ engine.runRenderLoop(() => {
 		footStage?.see(footDrawn && seen === footDrawn ? drawn.eye : null, dt);
 		// The other windows' craft and names (#1556), drawn 100 ms behind the room's newest.
 		mpTabs?.draw(performance.now(), game.project);
-		game.render(
-			{
-				...pose,
-				orientation: leanOrientation(
-					pose.orientation,
-					wake ? lean + (prefersReducedMotion() ? 0 : wakeShiver(wake, run.clock)) : lean
-				)
-			},
-			drawn,
-			thrust,
-			run.gear && gearPose(run.gear.extension),
-			run.mode &&
-				rules.guardian &&
-				guardianCode && {
-					progress: run.mode.progress,
-					stand: run.mode.stand,
-					park: run.mode.park,
-					crouch: run.mode.crouch ?? 0,
-					// The left hand out to the opening (#701).
-					reach:
-						run.mode.reach && rules.guardian.tuning.reach
-							? {
-									amount: reachArm(run.mode.reach, rules.guardian.tuning.reach),
-									target: run.mode.reach.target.hand,
-									lean: reachLean(
-										run.mode.reach,
-										pose.position,
-										rotateVector(pose.orientation, { x: 0, y: 0, z: 1 }),
-										rules.guardian.tuning.reach
-									)
-								}
-							: null,
-					canopy: run.mode.canopy,
-					out: !!run.foot,
-					plume: guardianCode.core.footThrust(
-						run.mode,
-						run.boost,
-						run.craft.speed,
-						!!run.foot,
-						rules.guardian.tuning
-					),
-					gait: guardianCode.core.gait(run.mode, rules.guardian.tuning),
-					turn: bodyYaw
+		// A hit-stop's held frame (#1604): nothing draws, so the last frame stays up.
+		if (!holdFrame)
+			game.render(
+				{
+					...pose,
+					orientation: leanOrientation(
+						pose.orientation,
+						wake ? lean + (prefersReducedMotion() ? 0 : wakeShiver(wake, run.clock)) : lean
+					)
 				},
-			enginesLit,
-			// Not on the launch's deck move nor the way down into the city: their shots are composed.
-			seen === view && !run.intro && !run.arrival
-		);
+				drawn,
+				thrust,
+				run.gear && gearPose(run.gear.extension),
+				run.mode &&
+					rules.guardian &&
+					guardianCode && {
+						progress: run.mode.progress,
+						stand: run.mode.stand,
+						park: run.mode.park,
+						crouch: run.mode.crouch ?? 0,
+						// The left hand out to the opening (#701).
+						reach:
+							run.mode.reach && rules.guardian.tuning.reach
+								? {
+										amount: reachArm(run.mode.reach, rules.guardian.tuning.reach),
+										target: run.mode.reach.target.hand,
+										lean: reachLean(
+											run.mode.reach,
+											pose.position,
+											rotateVector(pose.orientation, { x: 0, y: 0, z: 1 }),
+											rules.guardian.tuning.reach
+										)
+									}
+								: null,
+						canopy: run.mode.canopy,
+						out: !!run.foot,
+						plume: guardianCode.core.footThrust(
+							run.mode,
+							run.boost,
+							run.craft.speed,
+							!!run.foot,
+							rules.guardian.tuning
+						),
+						gait: guardianCode.core.gait(run.mode, rules.guardian.tuning),
+						turn: bodyYaw
+					},
+				enginesLit,
+				// Not on the launch's deck move nor the way down into the city: their shots are composed.
+				seen === view && !run.intro && !run.arrival
+			);
 		// How much of the pilot and of the machine drew (#1090), for a headless check.
 		const shown = `${(footStage?.shown ?? 1).toFixed(2)}:${game.craftShown.toFixed(2)}`;
 		if (document.body.dataset['bodyShown'] !== shown) document.body.dataset['bodyShown'] = shown;

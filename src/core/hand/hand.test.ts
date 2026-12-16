@@ -153,3 +153,16 @@ describe('a dropped kit and its rack (#925)', () => {
 		for (let t = start; t < HAND.homeMs * 2; t += 50) expect(shownAt(d, t, false)).toBe(true);
 	});
 });
+
+describe('fallen homes outlive every change to the hand (#1691)', () => {
+	it('drop, pick up, forget and going home each keep homesDown', () => {
+		const down = { ...createHand(), homesDown: [7] };
+		const one = drop(down, { kind: 'tape' }, { x: 0, y: 0, z: 0 }, 0, 0);
+		expect(one.homesDown).toEqual([7]);
+		const two = drop(one, { kind: 'beacon' }, { x: 1, y: 0, z: 0 }, 0, 0);
+		expect(two.homesDown).toEqual([7]);
+		expect(pickUp(two, 0).homesDown).toEqual([7]);
+		expect(forget(two, 'tape').homesDown).toEqual([7]);
+		expect(itemsHome(two, HAND.homeMs, () => true).hand.homesDown).toEqual([7]);
+	});
+});
