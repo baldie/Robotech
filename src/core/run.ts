@@ -254,7 +254,6 @@ import { paneAt } from './guide/glassRounds';
 import { createGun, gunReady, type Aim, type GunState, type GunTuning, type Shot } from './gun/gun';
 import {
 	createHealth,
-	DAMAGE,
 	healthFraction,
 	hitMany,
 	INCOMING,
@@ -264,23 +263,14 @@ import {
 	type Tier
 } from './combat/damage';
 import type { FoeShieldTuning } from './combat/foeShield';
-import {
-	createMissiles,
-	missilesReady,
-	stepMissiles,
-	type Burst,
-	type MissileFoe,
-	type MissileState
-} from './missile/missile';
-import { backblast as backblastOn, blastHits, blastKillsPilot, DUMBFIRE } from './missile/dumbfire';
+import { createMissiles, missilesReady, type Burst, type MissileState } from './missile/missile';
+import { backblast as backblastOn, blastKillsPilot, DUMBFIRE } from './missile/dumbfire';
 import {
 	baseMeters,
 	loadBay,
 	PROTOCULTURE_TICKS,
 	raiseBars,
 	lowerBars,
-	salvoLoaded,
-	spendSalvo,
 	type Bay,
 	type Meters,
 	type MeterTuning
@@ -392,6 +382,7 @@ import {
 import { flightSeed } from './waves/flight';
 import { barraged, beaconNow, planting, strike, useBeacon } from './beacon/step';
 import { fire } from './gun/step';
+import { launch } from './missile/step';
 export { beaconNow, planting } from './beacon/step';
 
 export interface RunRules {
@@ -3507,7 +3498,7 @@ export function pickFoe(
  * is up and in sight, so a lock never slides to a foe nearer the nose; else
  * the one off the nose (`pickFoe`). A slot of foesOf, or null for none.
  */
-function lockFoe(run: Run, occluders: Occluders | null): number | null {
+export function lockFoe(run: Run, occluders: Occluders | null): number | null {
 	const lock = run.missiles?.lock;
 	if (lock?.locked && lock.on != null) {
 		const k = slotOf(allFoes(run), lock.on);
@@ -3515,15 +3506,6 @@ function lockFoe(run: Run, occluders: Occluders | null): number | null {
 		if (f && (!occluders || seen(occluders, run.craft.position, f.position))) return k;
 	}
 	return pickFoe(run, run.craft.position, forwardOf(run.craft), occluders);
-}
-
-/** Every foe up, by id (#1540): what a missile may home on or meet. */
-function missileFoes(run: Run): MissileFoe[] {
-	const out: MissileFoe[] = [];
-	foesOf(run).forEach((f, k) => {
-		if (f) out.push({ id: idOf(f, k), at: f.position });
-	});
-	return out;
 }
 
 /** How far short of a foe's middle a look may meet something and still see it, m: its own bulk. */
@@ -4577,112 +4559,6 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 		},
 		out.onParked
 	);
-}
-
-/**
- * The missiles (#221), after the craft and the intruder have moved: the lock
- * builds on the intruder off the nose, a press ripples a salvo out, and the
- * swarm flies. Only from the fighter, flown by the player: never on the
- * catapult's rails, the arrival's descent or the autopilot, never in
- * Guardian or Battloid or mid-transform, never once the run has ended.
- */
-function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep {
-	const press = input.missile?.() ?? false;
-	const { run } = step;
-	if (!run.missiles || !rules.missiles) return step;
-	const ready = missileReady(run);
-	const occluders = occludersOf(rules);
-	// The foe the lock holds, else the one off the nose it can see (#447: a wave
-	// has several; #971 S2, #1540); without waves, the lead.
-	const foe = run.lead ? lockFoe(run, occluders) : null;
-	const target = run.lead
-		? foe === null
-			? null
-			: foesOf(run)[foe]!.position
-		: missileTarget(run, occluders);
-	// Every foe up by id (#1540): each missile homes on its own, and bursts on what it meets.
-	const foes = run.lead ? missileFoes(run) : undefined;
-	const targetId = foe === null ? null : idOf(foesOf(run)[foe]!, foe);
-	// Counted (#442): a press with no salvo left in the bay does nothing.
-	const loaded = !run.meters || salvoLoaded(run.meters);
-	// What the bay holds (#445): salvos, or a dumbfire.
-	const load: Bay = run.meters?.bay ?? 'salvo';
-	const shot = stepMissiles(
-		run.missiles,
-		press && loaded,
-		ready,
-		run.craft,
-		{ occluders, target, load, targetId, ...(foes ? { foes } : {}) },
-		STEP_MS
-	);
-	let hitRun = run;
-	let events: readonly HitEvent[] = [];
-	const hull: Vec3[] = [];
-	const add = (more: readonly HitEvent[]) => {
-		events = events.length ? [...events, ...more] : more;
-	};
-	// Each foe hit turns to where the craft was as it fired (#1486).
-	const strike = (i: number, n: number, shooter: Vec3, damage: number = DAMAGE.missile) => {
-		const struck = applyHit(
-			hitRun,
-			{ victim: { kind: 'foe', index: i }, hits: n, damage, shooter },
-			rules
-		);
-		hitRun = struck.run;
-		add(struck.events);
-		if (struck.hull) hull.push(struck.at);
-	};
-	const wear = (n: number, damage: number = DAMAGE.missile) => {
-		const struck = applyHit(hitRun, { victim: { kind: 'intruder' }, hits: n, damage }, rules);
-		hitRun = struck.run;
-		add(struck.events);
-	};
-	// A dumbfire's burst on the target is its blast's, below, not a swarm hit.
-	const swarmHits = shot.hits - shot.bursts.filter((b) => b.dumb && b.onTarget).length;
-	if (swarmHits && run.lead) {
-		// Each on the foe it burst on (#1540), by id: never one in its old slot.
-		const on = new Map<number, { n: number; from: Vec3 }>();
-		for (const b of shot.bursts) {
-			if (!b.onTarget || b.dumb || b.foe === undefined) continue;
-			on.set(b.foe, { n: (on.get(b.foe)?.n ?? 0) + 1, from: b.from ?? run.craft.position });
-		}
-		for (const [id, { n, from }] of on) {
-			const i = slotOf(allFoes(hitRun), id);
-			if (i >= 0 && foesOf(hitRun)[i]) strike(i, n, from);
-		}
-	} else if (swarmHits) wear(swarmHits);
-	// A dumbfire's blast (#445): its own damage on every foe inside its radius
-	// it reaches (#971 S2: none behind a wall, a deck or a floor), on target or not.
-	for (const b of shot.bursts) {
-		if (!b.dumb) continue;
-		if (run.lead)
-			foesOf(hitRun).forEach((f, i) => {
-				const n = f ? blastHits(b.at, f.position, DUMBFIRE, occluders) : 0;
-				if (n) strike(i, n, b.from ?? run.craft.position, DAMAGE.dumbfire);
-			});
-		else {
-			const n = blastHits(b.at, target, DUMBFIRE, occluders);
-			if (n) wear(n, DAMAGE.dumbfire);
-		}
-	}
-	// Out of missiles (#989): one rule for every input and form, since each
-	// reaches here as the same one-shot press, read only while they may fire.
-	const empty = press && ready && !loaded;
-	if (!shot.launched && !shot.bursts.length && !shot.salvo && !empty) return step;
-	const meters = shot.salvo && run.meters ? spendSalvo(run.meters) : run.meters;
-	return {
-		...step,
-		run: hitRun === run && meters === run.meters ? run : { ...hitRun, meters },
-		missiles: {
-			launched: shot.launched,
-			salvo: shot.salvo,
-			load,
-			bursts: shot.bursts,
-			events,
-			...(hull.length ? { hull } : {}),
-			...(empty ? { empty: true as const } : {})
-		}
-	};
 }
 
 /**
