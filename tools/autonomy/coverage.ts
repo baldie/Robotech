@@ -26,8 +26,8 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { APP } from './app-token.ts';
 
-/** Open non-critical bugs at which a run files nothing (David, #1437 question 1). */
-export const BUG_CAP = 5;
+/** Open non-critical bugs at which a run files nothing (David, #1437 question 1; raised from 5 to 8 by David, 2026-12-16: fixes land in about 2.5 h, so 5 idled 2 of 9 runs). */
+export const BUG_CAP = 8;
 export const LEDGER_BRANCH = 'autonomy-ledger';
 export const LEDGER_FILE = 'coverage-ledger.json';
 export const CATALOG = resolve(import.meta.dirname, 'coverage-areas.json');
