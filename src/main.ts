@@ -4134,7 +4134,7 @@ engine.runRenderLoop(() => {
 	const pose = interpolatePose(run.craftBefore, run.craft, alpha);
 	// The impact frame inks the fighter; the bubble's flare would swallow it whole.
 	if (impact) shield?.reset();
-	else shield?.frame(pose.position, run.shield, run.clock);
+	else shield?.frame(pose.position, run.shield, fxClock);
 	// The pinpoint barrier (#265): from the launch press until first contact, whose beat is its own frame (#67).
 	barrier?.frame(
 		dt,
@@ -4236,7 +4236,8 @@ engine.runRenderLoop(() => {
 		run.cars,
 		run.drive && pilotNow ? { position: pilotNow.position, facing: pilotNow.facing } : null,
 		observerView.eye,
-		run.clock
+		// The effects' clock: the burning car plays slowly through MIA's slow blow (#1604).
+		fxClock
 	);
 	// ...and its idle (#810): the car's or the van's, climbing with its speed, into the red flooring
 	// it (#1393, the car record's boost); quiet paused, over or dead.
@@ -4461,7 +4462,7 @@ engine.runRenderLoop(() => {
 				model: foeModel(foe.role, pods)
 			});
 		}
-		foeShieldView.frame(lit, run.clock);
+		foeShieldView.frame(lit, fxClock);
 	}
 	// The wave's other foes (#447), each a copy of the intruder's model.
 	game.mission.escorts(
