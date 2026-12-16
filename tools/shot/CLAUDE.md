@@ -2,7 +2,7 @@
 
 Shot scenarios. The root `CLAUDE.md` and `CONSTITUTION.md` still apply.
 
-Other `npm run shot` flags: `--camera <target>,<dist>,<yaw>,<pitch>` aims the
+Other `npm run shot` flags: `--locked` shoots a friend's device (#1597; unlocked by default); `--camera <target>,<dist>,<yaw>,<pitch>` aims the
 eye; `--frames N` adds a strip; `--said beacon,foot` prints the page's data-*
 words; `--check` is the 5-frame timing check. `--list` names the moments (the
 Destroid's volley on marked pods, a building at each ruin stage, a flat's

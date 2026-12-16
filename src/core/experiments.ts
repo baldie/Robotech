@@ -71,18 +71,21 @@ export function choice(
 
 /** What ships behind the Experimental section. Everything is off by default. */
 export const EXPERIMENTS: readonly Experiment[] = [
-	// `?prompts=chips|plate` (ui/hud/chips pickPrompts; main.ts): a `view` choice. One design
-	// language for what you can press right now (#1480): round chips, centre and side alike.
+	// `?livery=blue|green|yellow|purple` (core/livery/livery pickLivery, render/city/pilotLivery):
+	// a `view` choice. The player's colour on the pilot's helmet stripe (#1578, #1550 A); the
+	// Veritech's parts follow after #1551.
 	choice({
-		param: 'prompts',
-		label: 'Input prompts',
+		param: 'livery',
+		label: 'Livery colour',
 		about:
-			'Two styles: cut-corner side panels and a centred cap. Chips: every press one round cap with its word, a hold ringed, tap over hold. Plates: the same chips, each word on a dark plate',
-		issue: 1480,
+			"Your multiplayer colour on the pilot's helmet stripe, seen in single player. Red is today's; the Veritech follows later",
+		issue: 1578,
 		options: [
-			{ value: 'two', label: 'Two styles' },
-			{ value: 'chips', label: 'Chips' },
-			{ value: 'plate', label: 'Chips on plates' }
+			{ value: 'red', label: 'Red' },
+			{ value: 'blue', label: 'Blue' },
+			{ value: 'green', label: 'Green' },
+			{ value: 'yellow', label: 'Yellow' },
+			{ value: 'purple', label: 'Purple' }
 		]
 	}),
 	// `?mptabs=on` (core/net/mpTabs pickMpTabs, render/mp/tabs): a `sim` switch. Multiplayer
@@ -397,4 +400,17 @@ export function needsReload(
 			experimentState(experiment, search, booted).index !==
 			experimentState(experiment, search, stored).index
 	);
+}
+
+/**
+ * What this device boots with (#1597): its stored picks when unlocked, none
+ * when locked, so a friend plays the shipped defaults and never keeps an old
+ * pick they cannot see. Words in the link still apply everywhere.
+ */
+export function deviceExperiments(
+	store: Store | null | undefined,
+	unlocked: boolean,
+	registry: readonly Experiment[] = EXPERIMENTS
+): StoredExperiments {
+	return unlocked ? loadExperiments(store, registry) : {};
 }

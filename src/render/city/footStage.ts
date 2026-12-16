@@ -71,6 +71,7 @@ import type { CityLook } from './looks';
 import { createPickupView, PICKUP_SLOTS, type PickupView } from './pickupView';
 import { createPilotView, type PilotPose, type PilotView } from './pilotView';
 import type { PilotModel } from '../../core/onfoot/pilotModel';
+import type { Livery } from '../../core/livery/livery';
 import {
 	BREATH_START,
 	easeMoving,
@@ -177,6 +178,8 @@ export interface FootStageOptions {
 	readonly lights?: CeilingLights | null;
 	/** Which model the pilot is drawn with (#649): David's TRELLIS pilot, or `?pilot=old`. */
 	readonly pilot?: PilotModel;
+	/** The player's colour on the pilot's helmet stripe (#1578): `?livery=`, red by default. */
+	readonly livery?: Livery;
 	/**
 	 * The use press presses the suit's radar button (#1158, core/onfoot/suitRadar)
 	 * when no lift's button takes it: `?radarzoom=off` is false, the press as #577 left it.
@@ -294,12 +297,14 @@ export function createFootStage(
 		farDoors = null,
 		lights = null,
 		pilot: pilotModel = 'trellis',
+		livery = 'red',
 		radarZoom = true
 	}: FootStageOptions = {}
 ): FootStage {
 	// Made with the stage, so the model is in by the time the pilot gets out (#421).
 	let pilotView: PilotView | null = createPilotView(scene, look, pilotModel, {
-		shadow: pilotShadow
+		shadow: pilotShadow,
+		livery
 	});
 	/** 0 on the ground .. 1 in the air, eased so a jump's take-off and landing never pop. */
 	let air = 0;
@@ -575,7 +580,7 @@ export function createFootStage(
 				near = cam.minZ;
 				cam.minZ = NEAR;
 			}
-			pilotView ??= createPilotView(scene, look, pilotModel, { shadow: pilotShadow });
+			pilotView ??= createPilotView(scene, look, pilotModel, { shadow: pilotShadow, livery });
 			// The ride (#465), stepped first: riding its shaft (#634), the car carries the pilot.
 			const r = liftDoors ? ride.step(dtMs) : null;
 			if (r && r.car !== null) rideY = r.car;

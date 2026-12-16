@@ -44,9 +44,8 @@ const PHONE_UP: Step[] = [
 ];
 
 /**
- * Input prompts (#1480): the same three moments on a desktop and a phone, for
- * each option of Options > Experimental > Input prompts (`--query prompts=chips`,
- * `prompts=plate`; `glyphs=pad` draws a pad's glyphs). On a phone a finger lands
+ * Input prompts (#1480, #1593 C): the same three moments on a desktop and a phone
+ * (`glyphs=pad` draws a pad's glyphs). On a phone a finger lands
  * and lifts first, so the HUD draws for touch.
  */
 const PROMPT_MOMENTS: Record<string, { about: string; query: string }> = {
@@ -93,6 +92,24 @@ const promptScenarios = (): Record<string, Scenario> =>
 		])
 	);
 
+/**
+ * The pilot's helmet stripe in each livery colour (#1578, Options > Experimental >
+ * Livery colour): out of the Veritech on the hangar's lift, close on the helmet.
+ */
+const liveryScenarios = (): Record<string, Scenario> =>
+	Object.fromEntries(
+		['red', 'blue', 'green', 'yellow', 'purple'].map((colour) => [
+			`livery-${colour}`,
+			{
+				about: `The pilot's helmet stripe in ${colour} (#1578, \`?livery=\`), close, out of the Veritech on the hangar's lift`,
+				query: `${SHOT_CITY}&at=chase&unhangar=on&shotlift=1&death=off&livery=${colour}`,
+				steps: [{ frame: 30, press: ['KeyF'] }],
+				frame: 60,
+				camera: 'pilot,2.2,~200,-8'
+			}
+		])
+	);
+
 export const SCENARIOS: Record<string, Scenario> = {
 	'window-glint': {
 		about:
@@ -118,6 +135,7 @@ export const SCENARIOS: Record<string, Scenario> = {
 		frame: 130
 	},
 	...promptScenarios(),
+	...liveryScenarios(),
 	'phone-look-up': {
 		about:
 			'A Battloid on a phone (#1472): the steer finger dragged up and held; the reticle high on the screen. phone-look-down is the same finger brought back down',
@@ -174,6 +192,17 @@ export const SCENARIOS: Record<string, Scenario> = {
 		query: 'intro=0&crashtest=run',
 		steps: [{ frame: 10, press: ['Escape'] }],
 		frame: 16,
+		hud: true
+	},
+	'menu-lock': {
+		about:
+			"The menu tabbed down past the Experimental section's end, 'Lock this device' in view (#1597); with --locked, a friend's menu with no Experimental section",
+		query: 'intro=0',
+		steps: [
+			{ frame: 10, press: ['Escape'] },
+			{ frame: 12, press: Array.from({ length: 23 }, () => 'Tab') }
+		],
+		frame: 18,
 		hud: true
 	},
 	'breach-doors': {
@@ -358,6 +387,24 @@ export const SCENARIOS: Record<string, Scenario> = {
 			"The U.N. Spacy hangar depot's bunker room by the repair kit, on foot (#1516): its walls, ceiling and floor drawn, not space and the street's underside",
 		query: `biome=city&cityseed=9&intro=0&at=chase&unhangar=on&death=off&shotpilot=-965:-4.5:-579:180`,
 		frame: 30,
+		hud: true
+	},
+	'victory-choice': {
+		about:
+			'The Victory choice (#1590): the boss down (`?wave=won`), the stamp, then Go for high score (Endless wave) or Fly again',
+		query: `${SHOT_CITY}&at=chase&wave=won`,
+		// 50 ms frames: the stamp lands at 1.6 s, the choice 0.9 s after (WAVES.victoryMs, promptMs).
+		frameMs: 50,
+		frame: 70,
+		hud: true
+	},
+	'endless-wave': {
+		about:
+			'An endless wave (#1590, `?wave=endless`): the fourth wave breaking in, the counter "Wave 4" in the pips\' place',
+		query: `${SHOT_CITY}&at=chase&wave=endless&death=off`,
+		// 100 ms frames: the rumble ends 4 s in, and the raid's cutscene is over by about 20 s.
+		frameMs: 100,
+		frame: 240,
 		hud: true
 	},
 	'car-lost': {
