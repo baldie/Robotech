@@ -91,6 +91,11 @@ export function liveryShift(livery: Livery): number {
 	return (((hue - RED_HUE) % 360) + 360) % 360;
 }
 
+/** A seat's colour (`#rrggbb`) as a livery (#1737). A typed stub: the TDD gate's test commit. */
+export function liveryOf(_hex: string): Livery {
+	return { hue: Number.NaN };
+}
+
 /** `rgb` in the livery's colour: its hue turned as red's would be, lightness and saturation kept. */
 export function recolour(rgb: Rgb, livery: Livery): Rgb {
 	const shift = liveryShift(livery);
