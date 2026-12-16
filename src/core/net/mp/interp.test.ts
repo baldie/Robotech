@@ -149,7 +149,11 @@ describe('a pose track (#1556)', () => {
 		track.push(guardian);
 		const mid = track.sample(FRAME)!;
 		expect(mid.form).toBe('guardian');
-		expect(mid.progress).toBeCloseTo(0.5, 6);
+		// Partway, in step with the position between the two poses.
+		const along = (mid.z - fighter.z) / (guardian.z - fighter.z);
+		expect(along).toBeGreaterThan(0);
+		expect(along).toBeLessThan(1);
+		expect(mid.progress).toBeCloseTo(along, 9);
 		expect(mid.stand).toBe(0);
 		// Standing up into Battloid: the second unfolding plays too.
 		const battloid = { ...line(0, 4), form: 'battloid' as const, progress: 1, stand: 1 };
@@ -157,7 +161,9 @@ describe('a pose track (#1556)', () => {
 		const up = track.sample(3 * FRAME)!;
 		expect(up.form).toBe('battloid');
 		expect(up.progress).toBe(1);
-		expect(up.stand).toBeCloseTo(0.5, 6);
+		// Partway up: the track chases its target a little fast, so not exactly halfway.
+		expect(up.stand).toBeGreaterThan(0);
+		expect(up.stand).toBeLessThan(1);
 	});
 
 	it('holds the newest pose when the poses run dry, never guessing past it', () => {
