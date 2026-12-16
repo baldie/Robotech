@@ -6,7 +6,7 @@
  * a sped-up man), made with ffmpeg (tools/audio/sfx-loops). It is the same
  * length with the same call-outs at the same times, so CHATTER_TAKES seek into
  * it alike. Nobody else's voice changes: the pods, the officers and the power
- * armour keep zentradi_chatter.
+ * armour call out in zentradi_chatter_low (#1588), lower and darker.
  */
 import type { FoeModelId } from '../foes/pods';
 import type { FilmClip } from './film';
@@ -19,5 +19,5 @@ const MIRIYA: FoeModelId = 'miriya';
 
 /** The chatter clip a foe wearing `model` calls out in. */
 export function chatterClip(model: FoeModelId): FilmClip {
-	return model === MIRIYA ? MIRIYA_VOICE_CLIP : 'zentradi_chatter';
+	return model === MIRIYA ? MIRIYA_VOICE_CLIP : 'zentradi_chatter_low';
 }

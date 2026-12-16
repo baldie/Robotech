@@ -65,6 +65,14 @@ export const KEYS = {
 	 */
 	jump: ['Space'],
 	crouch: ['KeyC'],
+	/**
+	 * The depot's store (#1616, Options > Experimental > Endless economy): on
+	 * foot at a depot in the countdown, 1 to 4 buy the beacon, Swarm Missiles,
+	 * Heavy Rockets and the max upgrade, in core/economy STORE_ITEMS order.
+	 */
+	buy: ['Digit1', 'Digit2', 'Digit3', 'Digit4'],
+	/** Ready (#1616): the countdown between waves ends now. N, for "next wave". */
+	ready: ['KeyN'],
 	/** Opens the settings menu and closes it again (#128). */
 	menu: ['Escape'],
 	/** Fly again, once the run has ended. */

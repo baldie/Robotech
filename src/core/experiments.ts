@@ -115,6 +115,21 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			"Open the game in two windows side by side: each sees the other's Veritech, tinted and named. A city visit with no waves; one pilot at a time (the window you clicked flies)",
 		issue: 1556
 	}),
+	// `?economy=row|list` (core/economy pickEconomy, pickStoreLook; ui/hud/storeHud): `sim`.
+	// The endless-waves economy (#1616): dolls are money, a countdown between waves, the U.N.
+	// Spacy depots sell in it. Row and list are the taste:ui card's two store layouts.
+	choice({
+		param: 'economy',
+		label: 'Endless economy',
+		about:
+			'Dolls become money: a countdown between waves, and at a depot 1-4 buy a beacon, missiles or a max upgrade; N is Ready',
+		issue: 1616,
+		options: [
+			{ value: 'off', label: 'Off' },
+			{ value: 'row', label: 'Store: chip row' },
+			{ value: 'list', label: 'Store: side list' }
+		]
+	}),
 	// `?aiedit=on` (core/ai/behaviourEdit aiEditEnabled, ui/aiEditor/panel): an AI button
 	// and the I key open the intruder's behaviour table over play.
 	toggle({

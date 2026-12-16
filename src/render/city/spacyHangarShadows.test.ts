@@ -9,6 +9,7 @@ import type { SpacyHangar } from '../../core/city/spacyHangar';
 import { spacyDress } from '../../core/city/spacyDress';
 import { createLift } from '../../core/spacy/lift';
 import { overlayKindOf } from '../coplanar';
+import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
 import { loadKit, proceduralSource, type KitItems } from './kitView';
 import { CITY_LOOK } from './looks';
 import {
@@ -23,6 +24,11 @@ import {
 vi.mock('./kitView', async (original) => ({
 	...(await original<typeof import('./kitView')>()),
 	loadKit: vi.fn()
+}));
+// The player's own glTF (veritech/slice) came in through here: the hall must never fetch it (#1602).
+vi.mock('@babylonjs/core/Loading/sceneLoader', async (original) => ({
+	...(await original<typeof import('@babylonjs/core/Loading/sceneLoader')>()),
+	LoadAssetContainerAsync: vi.fn(() => new Promise(() => {}))
 }));
 
 /** A unit cube's triangles, its foot on y = 0, centred on the origin on plan. */
@@ -61,6 +67,26 @@ describe("the hangar hall's shadow casters (#1489)", () => {
 			expect(casters.filter((p) => p.item === 'depotstores/generator').length).toBe(
 				h.veritechs.length
 			);
+		});
+
+	for (const seed of [1, 9])
+		it(`city ${seed}: each parked fighter is cho3dman's VF-1 kit on its rig, and casts (#1602)`, () => {
+			const h = cityLayout('?unhangar=on', seed).spacyHangar as SpacyHangar;
+			const casters = hallCasters(h);
+			const fighters = casters.filter((p) => p.item === 'parkedvf1/fighter');
+			expect(fighters.length).toBe(h.veritechs.length);
+			for (const v of h.veritechs)
+				expect(
+					fighters.some(
+						(p) =>
+							Math.hypot(p.x - v.x, p.z - v.z) < 1e-6 &&
+							p.y === v.y + SPACY_LOOK.rigHeight &&
+							p.yaw === v.yaw
+					),
+					`fighter on the rig at ${v.x}, ${v.z}`
+				).toBe(true);
+			// Never the player's own model, whatever is selected.
+			expect(casters.some((p) => p.item.startsWith('veritech'))).toBe(false);
 		});
 
 	it("drops a caster's silhouette flat on the floor, from its foot away from the light", () => {
@@ -128,7 +154,6 @@ describe('the hangar view draws its shadows once the models load (#1489)', () =>
 			])
 		);
 		vi.mocked(loadKit).mockResolvedValue(kit);
-		// lowPower: no Veritech model to fetch.
 		const view = createSpacyHangarView(scene, h, CITY_LOOK, { lowPower: true });
 		for (let i = 0; i < 5; i++) await Promise.resolve();
 		const shadows = scene.getMeshByName('Hangar: shadows');
@@ -148,4 +173,24 @@ describe('the hangar view draws its shadows once the models load (#1489)', () =>
 		scene.dispose();
 		engine.dispose();
 	});
+});
+
+// #1602: the parked fighters are their own kit, on a desktop and a phone alike, never the player's glTF.
+describe("the hangar's parked fighters (#1602)", () => {
+	for (const lowPower of [false, true])
+		it(`load the parkedvf1 kit and never veritech/slice${lowPower ? ', low power' : ''}`, async () => {
+			vi.mocked(loadKit).mockClear();
+			vi.mocked(LoadAssetContainerAsync).mockClear();
+			vi.mocked(loadKit).mockResolvedValue(new Map());
+			const engine = new NullEngine();
+			const scene = new Scene(engine);
+			const h = cityLayout('?unhangar=on', 5).spacyHangar as SpacyHangar;
+			const view = createSpacyHangarView(scene, h, CITY_LOOK, { lowPower });
+			for (let i = 0; i < 5; i++) await Promise.resolve();
+			expect(vi.mocked(loadKit).mock.calls.map((c) => c[1])).toContain('parkedvf1');
+			expect(LoadAssetContainerAsync).not.toHaveBeenCalled();
+			view.dispose();
+			scene.dispose();
+			engine.dispose();
+		});
 });

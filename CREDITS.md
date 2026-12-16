@@ -254,6 +254,26 @@ source is kept out of git (`assets/private/queadluun_miriya/`,
 The Queadluun-Rau is a design owned by Harmony Gold, Big West and Studio Nue;
 the licence above covers the model, not the design.
 
+### The U.N. Spacy hangar's parked fighters (#1602)
+
+| Model | Author | Licence | Source |
+|---|---|---|---|
+| "Macross/Robotech VF-1S Batt-Roid Fighter/Mech" (`public/assets/kits/parkedvf1/`) | cho3dman (https://sketchfab.com/cho3dman) | CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/) | https://sketchfab.com/3d-models/macrossrobotech-vf-1s-batt-roid-fightermech-2dcd665e09e847218ef3b71a3e89f350 |
+
+The game ships a **modified version** of the version without armour: posed
+in Fighter as the file rests (its clip is not played), its pilot and decals
+left out, simplified from about 147,000 triangles to 8,600, its blue trim
+repainted grey so it never wears the player's colours, its textures shrunk
+to 64 and restyled to the city's look, scaled to the VF-1's 14.23 m and stored
+as Draco. The source is committed as a Git LFS file
+(`assets/source/vf1_noarmor/veritech_no_armor.glb`); the game loads only the
+baked kit.
+
+> This work is based on "Macross/Robotech VF-1S Batt-Roid Fighter/Mech" (https://sketchfab.com/3d-models/macrossrobotech-vf-1s-batt-roid-fightermech-2dcd665e09e847218ef3b71a3e89f350) by cho3dman (https://sketchfab.com/cho3dman) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+The VF-1 Valkyrie is a design owned by Harmony Gold, Big West and Studio Nue;
+the licence above covers the model, not the design.
+
 ### Macross City's upgrade: the Low Poly Everything Bundle by EH98 (#1043)
 
 | Packs | Author | Licence | Source |
@@ -412,6 +432,7 @@ and the copyright lines stay in each file's name table.
 | Intruder alert, `intruder_alerted.ogg` (`assets/audio/sfx/`) | Supplied by David; source unknown | Unknown: David has not said where it came from or under what licence (#1007) | User-supplied Ogg Opus master (#1007), shipped untouched; the M4A is encoded from it by `npm run audio:sfx`. Plays when a Zentraedi hears or spots the pilot, replacing the synthesised sting; `?alertsfx=off` or `?newsfx=off` plays the sting instead |
 | Zentradi chatter, `zentradi_chatter.wav` (`assets/audio/sfx/`) | Supplied by David; source unknown | Unknown: David has not said where it came from or under what licence (#1257) | Cut from David's 30 s WAV with ffmpeg to six short call-outs, turned down 4 dB; the shipped OGG and M4A are encoded from that by `npm run audio:sfx`. Plays at an intruder calling to the others: spotting the pilot, the officer's callout, the boss's sweep |
 | Miriya's voice, `zentradi_chatter_miriya_b.wav` (`assets/audio/sfx/`) | Derived from David's Zentradi chatter above; source unknown | Unknown, as the chatter it comes from (#1257) | Pitch-shifted from David's chatter (#1257) with ffmpeg's rubberband for #1462: +5 semitones, formants raised 3 (David's pick, card #1568), brought back to the chatter's loudness. The shipped OGG and M4A are encoded from those by `npm run audio:sfx`. Only the final boss in Miriya's Queadluun-Rau calls out with it |
+| The Zentradi chatter every intruder but Miriya calls out in, `zentradi_chatter_low.wav` (`assets/audio/sfx/`) | Derived from David's Zentradi chatter above; source unknown | Unknown, as the chatter it comes from (#1257) | Pitch-shifted from David's chatter with ffmpeg's rubberband for #1588: -2 semitones, formants -1.5, a gentle -3 dB high shelf at 3 kHz, brought back to the chatter's loudness. The shipped OGG and M4A are encoded from it by `npm run audio:sfx`. Plays at an intruder calling to the others, in place of the original `zentradi_chatter.wav`, which stays as Miriya's source |
 | The pilot's indoor and metal footsteps, `footsteps_indoor.wav`, `footsteps_metal.wav` (`assets/audio/sfx/`) | Supplied by David; source unknown | Unknown: David has not said where they came from or under what licence (#1257) | Time-stretched with ffmpeg's atempo (pitch kept) to the concrete run's cadence, x1.0893 and x1.9524; the shipped OGG and M4A are encoded from those by `npm run audio:sfx`. Indoors on a building's floors, and on metal in a lift or tram car |
 | The machine's damage warning, `veritech_damage_warning.wav` (`assets/audio/sfx/`) | Supplied by David; source unknown | Unknown: David has not said where it came from or under what licence (#1269) | User-supplied WAV master (#1269); the shipped OGG and M4A are encoded from it by `npm run audio:sfx`, 3 dB down for codec headroom. Plays once, whole, at the first shield-down hit of a burst (or the hull falling to one hit from MIA, or a round at the parked Veritech), replacing the synthesised two-beep warning |
 | Drivable cars' sounds (`assets/audio/sfx/`): `car_door_slam`, `car_ignition_1`..`3`, `car_ignition_fail_1`, `car_ignition_fail_2`, `car_accelerate_1`, `car_accelerate_2`, `car_engine_sputtering_1`, `car_engine_sputtering_2`, `car_scrape_1`, `car_scrape_2`, `tire_squeal_1`, `tire_squeal_2` | Generated by David with ElevenLabs | Owned by David, no attribution required (per David) | User-supplied WAV masters (#810), brought in by `npm run audio:add`; the shipped OGG and M4A one-shots are encoded from them, silence trimmed, 4 dB down for codec headroom. Played from the car the pilot drives: getting in and out, the key, pulling away, a hard brake or slide, a scrape on a wall, the car dying |

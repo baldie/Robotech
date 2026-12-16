@@ -344,12 +344,14 @@ describe('the intruders’ chatter (#1257)', () => {
 		const out = hearFoes(FOE_SOUND_IDLE, 0, [call(-20, 30), call(5, 200)], ear, 1, still);
 		expect(out.plays).toHaveLength(1);
 		const play = out.plays[0]!;
-		expect(play.clip).toBe('zentradi_chatter');
+		expect(play.clip).toBe('zentradi_chatter_low');
 		// The nearer caller, on the left.
 		expect(play.pan).toBeLessThan(0);
 		expect(play.duration!).toBeLessThan(2.5);
 		for (const take of CHATTER_TAKES)
-			expect(take.from + take.seconds!).toBeLessThanOrEqual(FILM_CLIPS.zentradi_chatter.seconds);
+			expect(take.from + take.seconds!).toBeLessThanOrEqual(
+				FILM_CLIPS.zentradi_chatter_low.seconds
+			);
 	});
 
 	it('plays a call-out in the voice it was given (#1462), at the same take', () => {
