@@ -85,7 +85,13 @@ export function createLighting(
 		const key = new HemisphericLight('key', new Vector3(0.7, 1, -0.45), scene);
 		key.intensity = 1.1;
 		key.groundColor = new Color3(0.28, 0.31, 0.4);
-		return { look, shadows: null, shade: () => undefined, unshade: () => undefined, standIn: () => undefined };
+		return {
+			look,
+			shadows: null,
+			shade: () => undefined,
+			unshade: () => undefined,
+			standIn: () => undefined
+		};
 	}
 
 	const sun = new DirectionalLight('sun', toward(SUN_DIRECTION), scene);
@@ -116,7 +122,13 @@ export function createLighting(
 			)
 		: null;
 	if (!budget || !look.shadows)
-		return { look, shadows: null, shade: () => undefined, unshade: () => undefined, standIn: () => undefined };
+		return {
+			look,
+			shadows: null,
+			shade: () => undefined,
+			unshade: () => undefined,
+			standIn: () => undefined
+		};
 
 	const shadows = new CascadedShadowGenerator(budget.mapSize, sun);
 	shadows.numCascades = budget.cascades;

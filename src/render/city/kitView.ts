@@ -411,6 +411,13 @@ export type Hazard = (p: Placement) => number;
  */
 export type Hider = (p: Placement) => boolean;
 
+/** Whether the first `count` floats of `a` and `b` are the same. */
+function sameMatrices(a: Float32Array, b: Float32Array, count: number): boolean {
+	if (b.length < count) return false;
+	for (let i = 0; i < count; i++) if (a[i] !== b[i]) return false;
+	return true;
+}
+
 /** The shadow's own instances of an item (#334): its coarsest stand-in, within a shorter reach. */
 interface Caster {
 	readonly item: ItemRef;
@@ -419,6 +426,14 @@ interface Caster {
 	/** The item's placements, as the view's: a `replace` swaps them for both (#1650). */
 	fixed: Placement[];
 	buffer: Float32Array;
+	/**
+	 * The matrices last uploaded, and how many (-1: upload next time): an
+	 * unchanged frame uploads nothing, so the rig's #795 cache keeps its maps
+	 * (review of #1663; the beacon is placed fresh each frame, a parked
+	 * driven car posed the same).
+	 */
+	sent: Float32Array;
+	sentCount: number;
 }
 
 interface Group {
@@ -605,7 +620,15 @@ export class InstanceSet {
 			});
 			rig.cast(meshes);
 			casting(views);
-			this.casters.push({ item, reach, meshes, fixed, buffer });
+			this.casters.push({
+				item,
+				reach,
+				meshes,
+				fixed,
+				buffer,
+				sent: new Float32Array(0),
+				sentCount: -1
+			});
 		}
 	}
 
@@ -641,6 +664,7 @@ export class InstanceSet {
 			if (c.fixed.length * 16 > c.buffer.length) {
 				c.buffer = new Float32Array(c.fixed.length * 2 * 16);
 				for (const m of c.meshes) m.thinInstanceSetBuffer('matrix', c.buffer, 16, false);
+				c.sentCount = -1;
 			}
 		}
 	}
@@ -731,9 +755,15 @@ export class InstanceSet {
 				if (!poser || !poser(p, c.buffer, n)) placementMatrix(c.buffer, n, p);
 				n++;
 			}
+			const changed = n !== c.sentCount || !sameMatrices(c.buffer, c.sent, n * 16);
+			if (changed) {
+				if (c.sent.length < n * 16) c.sent = new Float32Array(c.buffer.length);
+				c.sent.set(c.buffer.subarray(0, n * 16));
+				c.sentCount = n;
+			}
 			for (const m of c.meshes) {
 				m.thinInstanceCount = n;
-				if (n > 0) m.thinInstanceBufferUpdated('matrix');
+				if (n > 0 && changed) m.thinInstanceBufferUpdated('matrix');
 				m.setEnabled(n > 0);
 			}
 		}

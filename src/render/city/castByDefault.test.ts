@@ -112,4 +112,53 @@ describe('kit items cast by default (#1650)', () => {
 		expect(shadowOptOut(tote)?.reason).toBe('perf');
 		set.dispose();
 	});
+
+	it('uploads a caster only when its matrices change, so the rig keeps its maps (review of #1663)', () => {
+		const { at, make } = setup();
+		const set = make([at(BEACON, 0)]);
+		const caster = rig.cast[0]!;
+		const uploads = vi.spyOn(caster, 'thinInstanceBufferUpdated');
+		const eye = new Vector3(0, 0, 0);
+		set.updateFixed(eye);
+		expect(uploads).toHaveBeenCalledTimes(1);
+		// The same placement placed again each frame, as strikeView does: nothing to upload.
+		set.replace([at(BEACON, 0)]);
+		set.updateFixed(eye);
+		set.updateFixed(eye);
+		expect(uploads).toHaveBeenCalledTimes(1);
+		// Moved: uploaded once more.
+		set.replace([at(BEACON, 5)]);
+		set.updateFixed(eye);
+		expect(uploads).toHaveBeenCalledTimes(2);
+		// One more instance with the first unchanged: uploaded.
+		set.replace([at(BEACON, 5), at(BEACON, 9)]);
+		set.updateFixed(eye);
+		expect(uploads).toHaveBeenCalledTimes(3);
+		set.dispose();
+	});
+
+	it("a posed caster (driveView's cars) uploads only when the poser moves it", () => {
+		const { at, make } = setup();
+		const set = make([at(TOTE, 0)]);
+		const caster = rig.cast[0]!;
+		const uploads = vi.spyOn(caster, 'thinInstanceBufferUpdated');
+		let x = 12;
+		set.setPoser((_p, out, i) => {
+			Matrix.Translation(x, 0, -30).copyToArray(out, i * 16);
+			return true;
+		});
+		const eye = new Vector3(0, 0, 0);
+		set.updateFixed(eye);
+		set.updateFixed(eye);
+		expect(uploads).toHaveBeenCalledTimes(1);
+		x = 13;
+		set.updateFixed(eye);
+		expect(uploads).toHaveBeenCalledTimes(2);
+		const where = Vector3.TransformCoordinates(
+			Vector3.Zero(),
+			Matrix.FromArray(caster.thinInstanceGetWorldMatrices()[0]!.asArray())
+		);
+		expect(where.x).toBeCloseTo(13);
+		set.dispose();
+	});
 });
