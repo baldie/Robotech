@@ -25,8 +25,8 @@ import { CRACK_CAP, CRACK_CAP_LOW_POWER } from '../guardian/hopCracks';
 import { ceilingDustCapacity } from '../onfoot/ceilingDust';
 import { createCarExhaust } from '../smoke/carExhaust';
 import { createCarSmoke } from '../smoke/carSmoke';
-import { stageSmokeCapacity } from '../smoke/stageSmoke';
-import { insideSmokeCapacity } from '../smoke/insideSmoke';
+import { STAGE_SMOKE, stageSmokeCapacity } from '../smoke/stageSmoke';
+import { INSIDE_SMOKE, insideSmokeCapacity } from '../smoke/insideSmoke';
 import { sootStreakCap } from './sootStreaks';
 
 /** Each pool as it is built in play, its most triangles at once: two a puff. */
@@ -70,6 +70,25 @@ describe('the effects’ slice of the city’s line (#519)', () => {
 				expect(n, pool).toBeLessThanOrEqual(fxShare(pool, lowPower));
 				expect(claimFx(pool, lowPower, n)).toBe(n);
 			}
+		});
+
+		it(`burns a last-leg building out of its windows and inside at once, with its soot, on ${tier}`, () => {
+			// #1710 moved the window fire onto real panes; #1709 lit the floors inside. Both fires
+			// draw at once on a last leg, each from its own share, beside the soot over the windows.
+			const t = lowPower ? 'lowPower' : 'desktop';
+			const fire = STAGE_SMOKE.fire;
+			const windowFire = 2 * fire.slots[t] * (fire.flame[t] + fire.smoke[t]);
+			const insideFire = 2 * (INSIDE_SMOKE.flame[t] + INSIDE_SMOKE.fireSmoke[t]);
+			const soot = 2 * sootStreakCap(lowPower);
+			expect(windowFire).toBeGreaterThan(0);
+			expect(insideFire).toBeGreaterThan(0);
+			expect(claimFx('buildingStages', lowPower, windowFire)).toBe(windowFire);
+			expect(claimFx('insideSmoke', lowPower, insideFire)).toBe(insideFire);
+			expect(claimFx('sootStreaks', lowPower, soot)).toBe(soot);
+			const shares = ['buildingStages', 'insideSmoke', 'sootStreaks'] as const;
+			const all = shares.reduce((n, pool) => n + fxShare(pool, lowPower), 0);
+			expect(windowFire + insideFire + soot).toBeLessThanOrEqual(all);
+			expect(fxSpent(lowPower)).toBeLessThanOrEqual(FX_BUDGET[t]);
 		});
 	}
 
