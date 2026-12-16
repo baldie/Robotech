@@ -80,6 +80,14 @@ export interface RunStart {
 	readonly stages: readonly StartStage[];
 }
 
+/** `?shotwrecks=` at most (#1497). Stub: the code lands in the next commit. */
+export const SHOT_WRECKS_MAX = 0;
+
+/** `?shotwrecks=N` (#1497). Stub: the code lands in the next commit. */
+export function shotWrecks(_search: string): number {
+	return 0;
+}
+
 /** The run `start` describes, under `rules`: the same build wherever it runs. */
 export function startRun(rules: RunRules, start: RunStart): Run {
 	let run = createRun(rules, start.from, start.speed);
