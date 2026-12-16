@@ -12,11 +12,13 @@
  * 40 m, the seeds' neighbours) so it shows down the street and from the air.
  *
  * Where it stands is worked out here, once, for the fittings that draw it
- * (render/city/depotView), the blue light (render/city/beacons) and the
- * shadow hull that casts it (render/city/shadowHull). Engine-free.
+ * (render/city/depotView), the blue light (render/city/beacons), the
+ * shadow hull that casts it (render/city/shadowHull) and the solid the world
+ * meets (#1699, `mastSolids`, core/world/city). Engine-free.
  *
  * Taste: colour-lighting, a guess not yet seen by David.
  */
+import { box, type Box } from '../collision/proxy';
 import type { Depot } from './depots';
 
 /** The mast's sizes, metres. */
@@ -97,8 +99,53 @@ export function mastRing(m: Mast, k: number): [number, number][] {
 	});
 }
 
-/** `?depotmast=off` takes the masts and their lights away (#1617), the kill switch: `view`, it only looks. */
+/**
+ * `?depotmast=off` takes the masts and their lights away (#1617), the kill
+ * switch: `sim`, their solids go with them (#1699), so nothing stands unseen.
+ */
 export function pickDepotMast(search: string): boolean {
 	const word = new URLSearchParams(search).get('depotmast')?.trim().toLowerCase();
 	return !(word === 'off' || word === '0' || word === 'false');
+}
+
+/** The mast's solid (#1699): this many boxes up the lattice, then one round the pole. */
+export const MAST_TIERS = 4;
+/** The pole's half width in the solid: render's pole (0.12) and a little for the light on it. */
+const POLE_HALF = 0.15;
+
+/**
+ * The mast as the world meets it (#1699): the craft flown into it, a round
+ * fired at it, the pilot on its roof. The lattice as `MAST_TIERS` stacked
+ * boxes, each round its triangle at its foot (one face to the street, the
+ * corner behind), so it is never thinner than drawn; then the pole to the
+ * light. Thin on purpose: a 44 m steel tower, not a wall.
+ */
+export function mastSolids(m: Mast, tiers = MAST_TIERS): Box[] {
+	const out: Box[] = [];
+	// Along the street-out axis the triangle runs from its back corner (R behind the middle) to its face (R/2 ahead).
+	const alongX = m.out.x !== 0;
+	for (let k = 0; k < tiers; k++) {
+		const side = m.foot + (m.headSide - m.foot) * (k / tiers);
+		const R = side / Math.sqrt(3);
+		const shift = -R / 4;
+		const deep = (3 * R) / 4,
+			wide = side / 2;
+		const y0 = m.y + ((m.head - m.y) * k) / tiers,
+			y1 = m.y + ((m.head - m.y) * (k + 1)) / tiers;
+		const cx = m.x + (alongX ? m.out.x * shift : 0),
+			cz = m.z + (alongX ? 0 : m.out.z * shift);
+		out.push(
+			box(
+				{ x: cx, y: (y0 + y1) / 2, z: cz },
+				{ x: alongX ? deep : wide, y: (y1 - y0) / 2, z: alongX ? wide : deep }
+			)
+		);
+	}
+	out.push(
+		box(
+			{ x: m.x, y: (m.head + m.light.y) / 2, z: m.z },
+			{ x: POLE_HALF, y: (m.light.y - m.head) / 2, z: POLE_HALF }
+		)
+	);
+	return out;
 }

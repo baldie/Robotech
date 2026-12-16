@@ -11,8 +11,8 @@ import type { Step } from '../visual/capture.ts';
 export const SHOT_CITY = 'biome=city&cityseed=5&intro=0';
 
 /**
- * A city with a White Dragon (#1318): in city 5 a repair depot takes its
- * building, so its scenes are of city 6.
+ * A city with a White Dragon (#1318): city 6's, whose scenes were shot before
+ * #1705 gave city 5 back its own (a repair depot had taken its building).
  */
 const DRAGON_CITY = 'biome=city&cityseed=6&intro=0';
 /** A city with every walk-in pre-built building in it (#1381): the shops row, the flats and city hall among them. */
