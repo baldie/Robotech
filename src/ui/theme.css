@@ -1576,9 +1576,13 @@ body[data-telemetry='boot'] #lock {
 #barrage-alert .arrow[hidden] {
 	display: none;
 }
-/* Heard, not seen (#1719): the headline once, as the alert appears. */
+/* Heard, not seen (#1719): the headline once, as the alert appears. Fixed
+   at the corner: left in the flow's place it would sit under the full-height
+   canvas and make the page a pixel taller. */
 .barrage-said {
-	position: absolute;
+	position: fixed;
+	top: 0;
+	left: 0;
 	width: 1px;
 	height: 1px;
 	overflow: hidden;
