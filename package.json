@@ -16,6 +16,7 @@
 		"check": "node node_modules/typescript7/bin/tsc --noEmit && node node_modules/typescript7/bin/tsc --noEmit -p tsconfig.tools.json",
 		"assets": "tsx tools/assets/run.ts",
 		"assets:verify": "tsx tools/assets/verify-committed.ts",
+		"assets:collision": "tsx tools/assets/prefab-collision.ts",
 		"lint": "prettier --check . && eslint . && node --no-warnings tools/decisions/unique.ts",
 		"format": "prettier --write .",
 		"test": "node tools/vitest.mjs run --passWithNoTests",
@@ -57,7 +58,7 @@
 		"@gltf-transform/core": "^4.5.1",
 		"@gltf-transform/extensions": "^4.5.1",
 		"@gltf-transform/functions": "^4.5.1",
-		"@types/node": "^22.20.7",
+		"@types/node": "^26.6.12",
 		"axe-core": "^4.14.1",
 		"draco3dgltf": "^1.5.9",
 		"eslint": "^10.4.0",
@@ -72,6 +73,6 @@
 		"typescript-eslint": "^8.59.4",
 		"typescript7": "npm:typescript@^7.0.2",
 		"vite": "^8.0.7",
-		"vitest": "^4.1.7"
+		"vitest": "^5.1.2"
 	}
 }

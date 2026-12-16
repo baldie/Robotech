@@ -159,7 +159,11 @@ const nullOr = (check: (x: unknown) => boolean) => (x: unknown) => x === null ||
 const shaped = (shape: Shape) => (x: unknown) => {
 	if (!isObject(x)) return false;
 	const keys = Object.keys(x);
-	return keys.length === Object.keys(shape).length && keys.every((k) => shape[k]?.(x[k]) ?? false);
+	// Own fields only: a key named for the prototype (`constructor`, `__proto__`) is no field (#1558).
+	return (
+		keys.length === Object.keys(shape).length &&
+		keys.every((k) => Object.hasOwn(shape, k) && shape[k]!(x[k]))
+	);
 };
 const press = (x: unknown) => (PRESSES as readonly unknown[]).includes(x);
 
@@ -236,7 +240,8 @@ const DOWN: Record<RoomDown['kind'], (x: unknown) => boolean> = {
 	roster: shaped({ kind: () => true, roster: isRoster }),
 	snap: shaped({
 		kind: () => true,
-		data: (x) => Array.isArray(x) && x.length <= 4096 && x.every(num)
+		data: (x) => Array.isArray(x) && x.length <= 4096 && x.every(num),
+		ack: nullOr(tick)
 	})
 };
 

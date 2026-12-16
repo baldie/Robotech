@@ -332,7 +332,7 @@ describe('the cost', () => {
 		// render/city/build.test: the heaviest of seeds 0-39 is 436,175 (desktop) and 232,561 (low power), with #670's hold dressing.
 		expect(436_175 + worstTriangles(false)).toBeLessThan(450_000);
 		expect(232_561 + worstTriangles(true)).toBeLessThan(300_000);
-		expect(worstTriangles(false)).toBe(9_560); // 64 glitter flakes to the loot beams (#556), 136 to the hold (#670), 48 to the wreck scorch (#788), 64 to the hop cracks (#804), 16 to the ceiling dust (#806), 24 to the car exhaust (#1334)
+		expect(worstTriangles(false)).toBe(9_464); // 64 glitter flakes to the loot beams (#556), 136 to the hold (#670), 48 to the wreck scorch (#788), 64 to the hop cracks (#804), 16 to the ceiling dust (#806), 24 to the car exhaust (#1334), 96 to the damaged cars’ smoke (#1497)
 		expect(worstTriangles(true)).toBe(5_256);
 	});
 });

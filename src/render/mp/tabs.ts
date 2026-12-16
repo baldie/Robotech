@@ -14,6 +14,7 @@
 import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
 import { Quaternion } from '@babylonjs/core/Maths/math.vector';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { Scene } from '@babylonjs/core/scene';
 import '@babylonjs/loaders/glTF/2.0/index.js';
 import { CRAFTS, PLAYER_CRAFT } from '../../core/craft';
@@ -36,7 +37,7 @@ import { createTransformView } from '../transform';
 import { watchLoad, type NoticeLine } from './loadNotice';
 import { createNameTags } from './nameTags';
 import { pickPipe } from './pipe';
-import { createRemoteSeats, tagLift, type CraftCopy } from './remoteCraft';
+import { castingCopy, createRemoteSeats, tagLift, type CraftCopy } from './remoteCraft';
 
 /** The legs at rest: a remote seat's walk does not cross the wire yet (#1644). */
 const STILL = { right: 0, left: 0, bob: 0 } as const;
@@ -141,7 +142,15 @@ function mountNameField(parent: HTMLElement): NoticeLine {
 	return notice;
 }
 
-export function startMpTabs(scene: Scene, hud: HTMLElement): MpTabs {
+/**
+ * Starts the tracer. `shade` lets a copy cast in the sun's cascades and take
+ * their shadows (scene.ts, lighting.shade), as the player's own craft does (#1645).
+ */
+export function startMpTabs(
+	scene: Scene,
+	hud: HTMLElement,
+	shade?: (meshes: readonly AbstractMesh[]) => void
+): MpTabs {
 	const notice = mountNameField(hud);
 	const link = openLink();
 	const client = link ? createMpClient(link, { name: storedName() }) : null;
@@ -182,24 +191,30 @@ export function startMpTabs(scene: Scene, hud: HTMLElement): MpTabs {
 			align.parent = root;
 			align.rotationQuaternion = new Quaternion(a.x, a.y, a.z, a.w);
 			for (const node of entries.rootNodes) node.parent = align;
-			return {
-				root,
-				meshes: root.getChildMeshes(),
-				...(forms && {
-					form: (progress: number, stand: number) => forms.pose(progress, STILL, stand)
-				}),
-				dispose() {
-					entries.dispose();
-					root.dispose();
-				}
-			};
+			// It casts as the player's craft does (#1645): the sun's cascades and the city's pass.
+			return castingCopy(
+				scene,
+				{
+					root,
+					meshes: root.getChildMeshes(),
+					...(forms && {
+						form: (progress: number, stand: number) => forms.pose(progress, STILL, stand)
+					}),
+					dispose() {
+						entries.dispose();
+						root.dispose();
+					}
+				},
+				shade
+			);
 		};
 	});
-	// The pilot on foot: the player's own generic U.N. Spacy pilot, helmet on, standing.
+	// The pilot on foot: the player's own generic U.N. Spacy pilot, helmet on, standing. A remote
+	// view (#1620, #1645): its own model load, its own shadow, never the local pilot's.
 	/** Whether a pilot's load is watched or has been: the notice says a failure once. */
 	let pilotWatched = false;
 	function makePilot(): CraftCopy {
-		const view = createPilotView(scene, CITY_LOOK, 'trellis', { shadow: false });
+		const view = createPilotView(scene, CITY_LOOK, 'trellis', { remote: true });
 		let gone = false;
 		if (!pilotWatched) {
 			pilotWatched = true;

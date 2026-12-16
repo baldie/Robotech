@@ -134,5 +134,14 @@ export type RoomDown =
 	| { readonly kind: 'refused'; readonly why: 'full' | 'version' | 'gone' }
 	/** Someone joined or left: the whole roster. */
 	| { readonly kind: 'roster'; readonly roster: readonly RosterEntry[] }
-	/** A snapshot, packed (core/net/mp/snap `encodeSnap`). */
-	| { readonly kind: 'snap'; readonly data: readonly number[] };
+	/**
+	 * A snapshot, packed (core/net/mp/snap `encodeSnap`), and `ack`: the
+	 * newest record tick this seat has sent that the room holds with every
+	 * record before it since the seat began (null before its first record).
+	 * The client repeats only records past it (spec section 4.3).
+	 */
+	| {
+			readonly kind: 'snap';
+			readonly data: readonly number[];
+			readonly ack: number | null;
+	  };

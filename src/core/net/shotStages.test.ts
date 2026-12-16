@@ -11,7 +11,7 @@ import * as onFoot from '../onfoot';
 import { stepRun, type Run, type RunInput, type RunRules } from '../run';
 import { buildCityRules } from './cityRules';
 import { cityRulesData, type GuardianCode } from '.';
-import { isRunStart, startRun } from './start';
+import { isRunStart, SHOT_WRECKS_MAX, shotWrecks, startRun } from './start';
 import { driveCues } from '../audio/drive';
 import { SHOT_HOLES_MAX, shotHoles } from '../waves/raid';
 
@@ -146,6 +146,54 @@ describe('the shot stages (#1315)', () => {
 		);
 		expect(startRun(walking, start).drive ?? null).toBeNull();
 		expect(isRunStart({ ...start, stages: [{ kind: 'drive' }] })).toBe(false);
+	});
+
+	it('leaves the cars round the craft hurt or dead for ?shotwrecks= (#1497)', () => {
+		expect(shotWrecks('?shotwrecks=6')).toBe(6);
+		expect(shotWrecks('?shotwrecks=99')).toBe(SHOT_WRECKS_MAX);
+		expect(shotWrecks('?shotwrecks=x')).toBe(0);
+		expect(shotWrecks('')).toBe(0);
+		const driving = buildCityRules(
+			cityRulesData(`${SEARCH}`, { seed: 5, lowPower: false, arrival: true }),
+			code
+		);
+		const start = {
+			from: 'chase' as const,
+			speed: 150,
+			stages: [{ kind: 'wrecks' as const, count: 3 }]
+		};
+		expect(isRunStart(start)).toBe(true);
+		const cars = startRun(driving, start).cars ?? [];
+		expect(cars).toHaveLength(3);
+		expect(cars.map((c) => c.dead)).toEqual([true, false, false]);
+		expect(cars[1]!.health).toBe(1);
+		expect(isRunStart({ ...start, stages: [{ kind: 'wrecks', count: 1.5 }] })).toBe(false);
+	});
+
+	it('seats the pilot in a car one hit in, or on its last hit (#1497)', () => {
+		const driving = buildCityRules(
+			cityRulesData(`${SEARCH}`, { seed: 5, lowPower: false, arrival: true }),
+			code
+		);
+		const at = (hurt: 'one' | 'last') => {
+			const start = {
+				from: 'chase' as const,
+				speed: 150,
+				stages: [{ kind: 'drive' as const, dying: false, hurt }]
+			};
+			expect(isRunStart(start)).toBe(true);
+			return startRun(driving, start).drive!;
+		};
+		const full = driving.drive!.tuning.classes[at('one').cls].health;
+		expect(at('one')).toMatchObject({ health: full - 1, dead: false });
+		expect(at('last')).toMatchObject({ health: 1, dead: false });
+		expect(
+			isRunStart({
+				from: 'chase',
+				speed: 0,
+				stages: [{ kind: 'drive', dying: false, hurt: 'two' }]
+			})
+		).toBe(false);
 	});
 });
 

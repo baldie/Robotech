@@ -622,7 +622,7 @@ const VENUE_ITEMS: Readonly<Record<VenuePiece, Omit<KitItem, 'id'>>> = {
  * outer walls' inner faces, from its floor to under its roof slab, in the
  * pack's metres. Whatever lies wholly in it is cut away.
  */
-const PREFAB_HOLLOW: Readonly<Partial<Record<PrefabId, NonNullable<KitItem['hollow']>>>> = {
+export const PREFAB_HOLLOW: Readonly<Partial<Record<PrefabId, NonNullable<KitItem['hollow']>>>> = {
 	// Walls 0.3 m thick round a 20 x 14 m plan; the roof slab from 7.98 m.
 	bank: { min: [-9.7, -0.01, -6.7], max: [9.7, 7.98, 6.7] },
 	// Its floor's marble to the walls' inner faces, 39.4 x 11.4 m; the roof slab from 9.5 m.
