@@ -130,16 +130,43 @@ export interface RemoteCaster {
 	remove(): void;
 }
 
-/** Every remote body that casts in this scene (#1645). */
+const remotes = new WeakMap<Scene, Set<RemoteCaster>>();
+
+/**
+ * Every remote body that casts in this scene (#1645). The city's shadow rig
+ * gathers them with the foes (city/foeCasters.ts); the sun's cascades take a
+ * remote Veritech through `lighting.shade` (render/mp/remoteCraft castingCopy).
+ */
 export function remoteCasters(scene: Scene): ReadonlySet<RemoteCaster> {
-	void scene;
-	return new Set();
+	let set = remotes.get(scene);
+	if (!set) remotes.set(scene, (set = new Set()));
+	return set;
 }
 
-/** Registers a remote body's meshes as a caster until it is removed (#1645). */
+/**
+ * Registers a remote body's meshes as a caster until it is removed (#1645).
+ * Unlike a foe it stays registered with no meshes: a pilot's come in later.
+ * A disposed mesh leaves at once.
+ */
 export function addRemoteCaster(scene: Scene, meshes: readonly AbstractMesh[] = []): RemoteCaster {
-	void [scene, meshes];
-	return { meshes: new Set(), add() {}, remove() {} };
+	const set = remoteCasters(scene) as Set<RemoteCaster>;
+	const caster: RemoteCaster = {
+		meshes: new Set(),
+		add(more) {
+			for (const mesh of more) {
+				if (mesh.isDisposed() || caster.meshes.has(mesh)) continue;
+				caster.meshes.add(mesh);
+				mesh.onDisposeObservable.addOnce(() => caster.meshes.delete(mesh));
+			}
+		},
+		remove() {
+			set.delete(caster);
+			caster.meshes.clear();
+		}
+	};
+	caster.add(meshes);
+	set.add(caster);
+	return caster;
 }
 
 const focuses = new WeakMap<

@@ -30,7 +30,7 @@ import { PILOT_JOINTS, PILOT_REST, pilotBody, type PilotJoint } from '../../core
 import type { PilotModel } from '../../core/onfoot/pilotModel';
 import type { Vec3 } from '../../core/math';
 import { contactShadow, FOOT_CONTACT } from '../../core/onfoot/shadow';
-import { setPilotCaster } from '../casters';
+import { addRemoteCaster, pilotCaster, setPilotCaster, type PilotCaster } from '../casters';
 import { coplanar } from '../coplanar';
 import { GAME_VARIANT, PILOT_FILE, PILOT_MODELS, variantRoot } from '../gameAssets';
 import { WORLD_GROUP } from '../groups';
@@ -308,7 +308,7 @@ export function createPilotView(
 	scene: Scene,
 	look: CityLook,
 	model: PilotModel = 'trellis',
-	{ shadow = true }: PilotViewOptions = {}
+	{ shadow = true, remote = false }: PilotViewOptions = {}
 ): PilotView {
 	const root = new TransformNode('Pilot', scene);
 	root.rotationQuaternion = Quaternion.Identity();
@@ -326,6 +326,14 @@ export function createPilotView(
 	const gripAt = new Vector3();
 	const gripLocal = new Vector3(GRIP.x, GRIP.y, GRIP.z);
 	const contact = shadow ? contactDisc(scene) : null;
+	/** Another player's pilot casts as a remote caster (#1645), its meshes added once built. */
+	const remoteCaster = shadow && remote ? addRemoteCaster(scene) : null;
+	/** What this view put in the scene's one pilot slot, if it holds it: only that is cleared (#1620). */
+	let owned: PilotCaster | null = null;
+	const release = () => {
+		if (owned && pilotCaster(scene) === owned) setPilotCaster(scene, null);
+		owned = null;
+	};
 	/** Counts the poses shown, each one that differs from the last (#935): the shadow map redraws on a change. */
 	let poseStamp = 0;
 	let lastPose: PilotPose | null = null;
@@ -369,6 +377,7 @@ export function createPilotView(
 			materials.set(part.slot, material);
 			meshes.push(mesh);
 		}
+		remoteCaster?.add(meshes);
 		// The loader's own meshes and their PBR materials are not drawn.
 		for (const m of from) {
 			m.material?.dispose();
@@ -390,8 +399,9 @@ export function createPilotView(
 		apply(wanted);
 	}
 
-	const preloaded = preloads.get(scene);
-	preloads.delete(scene);
+	// Another player's pilot loads its own (#1620): the preload is the local pilot's.
+	const preloaded = remote ? undefined : preloads.get(scene);
+	if (!remote) preloads.delete(scene);
 	if (preloaded && preloaded.model !== model)
 		void preloaded.load.then((c) => c.dispose()).catch(() => undefined);
 	const load = preloaded?.model === model ? preloaded.load : loadPilot(scene, model);
@@ -433,16 +443,19 @@ export function createPilotView(
 				contact.material.setFloat('alpha', under.alpha);
 			}
 		}
+		// A remote pilot casts through its remote caster: hidden, its meshes draw in no pass.
+		if (remoteCaster) return;
 		// Sat in a car (#1333, core's run.drive.seat), the car casts and the
 		// pilot does not (#1492): back on their feet, the shadow comes back.
 		if (!pose || pose.seat) {
 			lastPose = null;
-			setPilotCaster(scene, null);
+			release();
 			return;
 		}
 		if (!lastPose || !samePose(lastPose, pose)) poseStamp++;
 		lastPose = pose;
-		setPilotCaster(scene, { meshes, x: pose.x, y: pose.y, z: pose.z, pose: poseStamp });
+		owned = { meshes, x: pose.x, y: pose.y, z: pose.z, pose: poseStamp };
+		setPilotCaster(scene, owned);
 	}
 
 	function apply(pose: PilotPose | null) {
@@ -498,7 +511,9 @@ export function createPilotView(
 		dispose() {
 			disposed = true;
 			scene.onBeforeRenderObservable.remove(follow);
-			setPilotCaster(scene, null);
+			// Only its own shadow goes (#1620): never the local pilot's for a remote copy's.
+			remoteCaster?.remove();
+			release();
 			contact?.mesh.dispose();
 			contact?.material.dispose();
 			for (const m of meshes) m.dispose();

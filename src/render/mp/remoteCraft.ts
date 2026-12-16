@@ -15,6 +15,7 @@ import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import type { RemotePlayer } from '../../core/net/mp/client';
 import type { Pose, SeatBody } from '../../core/net/mp/messages';
+import { addRemoteCaster } from '../casters';
 import { tagWorld } from '../groups';
 
 /** One player's copy of a body: its pivot (posed in the flight frame) and the meshes to tint. */
@@ -113,6 +114,13 @@ export function castingCopy(
 	copy: CraftCopy,
 	shade?: (meshes: readonly AbstractMesh[]) => void
 ): CraftCopy {
-	void [scene, shade];
-	return copy;
+	shade?.(copy.meshes);
+	const caster = addRemoteCaster(scene, copy.meshes);
+	return {
+		...copy,
+		dispose() {
+			caster.remove();
+			copy.dispose();
+		}
+	};
 }
