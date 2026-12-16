@@ -85,6 +85,11 @@ function inside(b: Box, p: Vec3, skin = 0.02): boolean {
 	);
 }
 
+/** The top of box `b` (its yaw only) over `p`'s spot on plan, or -Infinity off its footprint. */
+function floorTop(b: Box, p: Vec3): number {
+	return inside(b, { ...p, y: b.center.y }, 0) ? b.center.y + b.half.y : -Infinity;
+}
+
 /** The kit in hand (#918), as from a depot's rack. */
 const holding = (run: Run): Run => ({
 	...run,
@@ -140,13 +145,52 @@ describe('an item dropped by a car the player moved (#1681)', () => {
 		expect(driveOffer(run, rules)).toBe('in');
 		run = step(run, { use: true }).run;
 		expect(run.drive?.id).toBe(id);
-		run = driveOff(run, 9);
-		const gone = carNow(car, run.cars);
-		expect(Math.hypot(gone.x - now.x, gone.z - now.z)).toBeGreaterThan(5);
+		const kit = (r: Run) => r.hand!.dropped.find((d) => d.item.kind === 'kit')!.at;
+		// Seated, the car not yet rolling: the roof still holds it up.
+		run = step(run).run;
+		expect(run.drive?.id).toBe(id);
+		expect(kit(run).y).toBeCloseTo(on.y, 3);
+		// Rolling away, the pilot still in it: the kit falls the tick the roof leaves (the review's case).
+		const d = run.drive!;
+		run = { ...run, drive: { ...d, vx: Math.sin(d.heading) * 9, vz: Math.cos(d.heading) * 9 } };
+		let fell = -1;
+		for (let i = 0; i < 120; i++) {
+			run = step(run).run;
+			const dr = run.drive!;
+			expect(dr.id).toBe(id);
+			const body = carBox(car, { ...now, x: dr.x, y: dr.y, z: dr.z, heading: dr.heading });
+			const under = Math.abs(floorTop(body, on) - on.y) < 0.05;
+			if (!under && fell < 0) {
+				fell = i;
+				expect(kit(run).y).toBeLessThan(0.5);
+			}
+			if (under) expect(kit(run).y).toBeCloseTo(on.y, 3);
+		}
+		expect(fell).toBeGreaterThanOrEqual(0);
+		expect(Math.hypot(run.drive!.x - now.x, run.drive!.z - now.z)).toBeGreaterThan(5);
+		expect(kit(run).y).toBeLessThan(0.5);
+		run = driveOff(run, 0);
 		// The kit lies on whatever is under where it lay, never in the air.
-		const lying = run.hand!.dropped.find((d) => d.item.kind === 'kit')!;
-		expect(Math.hypot(lying.at.x - on.x, lying.at.z - on.z)).toBeLessThan(0.01);
-		expect(lying.at.y).toBeLessThan(0.5);
+		const lying = kit(run);
+		expect(Math.hypot(lying.x - on.x, lying.z - on.z)).toBeLessThan(0.01);
+		expect(lying.y).toBeLessThan(0.5);
+	});
+
+	it('lifts an item onto a car shoved or parked over where it lay, never leaving it in the body', () => {
+		const { run: out, id } = parkedAway();
+		const car = drive.cars[id]!;
+		const now = carNow(car, out.cars);
+		// The kit put down on the street, then the car slid over it (as a shove or a parking leaves it).
+		let run = step(out, { drop: true }).run;
+		const at = run.hand!.dropped[0]!.at;
+		expect(at.y).toBeLessThan(0.5);
+		const over = { ...now, x: at.x, z: at.z };
+		run = { ...run, cars: [...(run.cars ?? []).filter((c) => c.id !== id), over] };
+		run = step(run).run;
+		const body = carBox(car, over as never);
+		const lying = run.hand!.dropped[0]!.at;
+		expect(inside(body, lying)).toBe(false);
+		expect(lying.y).toBeCloseTo(body.center.y + body.half.y, 1);
 	});
 
 	it('never lands inside the parked Veritech when the pilot faces its leg and drops', () => {
