@@ -227,10 +227,23 @@ export function readLedger(git: Git, remote = 'origin'): Ledger {
 	}
 }
 
+/** Areas whose entry differs between two ledgers. Pure. */
+export function changedAreas(before: Ledger, after: Ledger): string[] {
+	const names = new Set([...Object.keys(before.areas), ...Object.keys(after.areas)]);
+	return [...names].filter(
+		(n) => JSON.stringify(before.areas[n] ?? null) !== JSON.stringify(after.areas[n] ?? null)
+	);
+}
+
 /**
  * Writes the ledger with `update` applied as one commit on the ledger branch
  * and pushes it, creating the branch on first use. Re-reads and retries when
  * another run pushed first. Leaves the working tree and index alone.
+ *
+ * A stamp lands or throws (#1675): after the push it reads the branch back and
+ * throws unless every entry this update changed shows there as written. A push
+ * that exits 0 without reaching the branch (a proxy that swallows it, a push
+ * URL other than the fetch URL) never reports success.
  */
 export function writeLedger(
 	git: Git,
@@ -241,7 +254,8 @@ export function writeLedger(
 	const dir = mkdtempSync(join(tmpdir(), 'coverage-index-'));
 	try {
 		for (let attempt = 1; ; attempt++) {
-			const ledger = update(readLedger(git, remote));
+			const base = readLedger(git, remote);
+			const ledger = update(base);
 			let parent: string | null = null;
 			try {
 				parent = git(['rev-parse', '--verify', '--quiet', `${LEDGER_REF}^{commit}`]) || null;
@@ -267,10 +281,21 @@ export function writeLedger(
 			]);
 			try {
 				git(['push', '--quiet', remote, `${commit}:refs/heads/${LEDGER_BRANCH}`]);
-				return ledger;
 			} catch (e) {
 				if (attempt >= 4) throw e;
+				continue;
 			}
+			const back = readLedger(git, remote);
+			const lost = changedAreas(base, ledger).filter(
+				(n) => JSON.stringify(back.areas[n] ?? null) !== JSON.stringify(ledger.areas[n] ?? null)
+			);
+			if (lost.length > 0) {
+				throw new Error(
+					`push of ${commit.slice(0, 7)} exited 0 but did not land: ${remote}/${LEDGER_BRANCH} ` +
+						`does not show ${lost.join(', ')} as written`
+				);
+			}
+			return ledger;
 		}
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
