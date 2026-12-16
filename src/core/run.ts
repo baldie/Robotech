@@ -4715,6 +4715,9 @@ function watchWindowCut(run: Run, input: RunInput, rules: RunRules): RunStep {
 		drop: () => press(input.drop?.()),
 		exitTap: () => input.exitTap?.() ?? false,
 		skip: () => press(input.skip?.()),
+		// The store's presses too (#1704): each skips the cut and is spent on it, none banked for after.
+		buy: (item) => press(input.buy?.(item)),
+		ready: () => press(input.ready?.()),
 		...(input.foot ? { foot: () => input.foot!() } : {})
 	};
 	const still = frozen(run, seen);

@@ -890,6 +890,8 @@ function doorAt(
  * first of its model's own doorways (core/city/prefabs `PrefabEnter.back`)
  * that is clear of its stair core inside and has walkable ground outside, as
  * `backDoors` picks a generated building's, so none is a dead end (#1065).
+ * Where its core, as its stream draws it, crosses the way in from every one,
+ * the core is `turned` the other way when that clears one (#1742).
  * Chosen once on the city, so its inside (`openPrefabInterior`) and its shell
  * (render/city/build, which leaves that doorway's leaf out) read one record.
  * None with `deadEnds` (the kill switch). Last on the city: it reads the
@@ -904,16 +906,27 @@ export function withPrefabBackDoors(layout: CityLayout): CityLayout {
 		const proxy = openProxy(b);
 		const facets = facetsOf(proxy.parts[0]!, streetTest(layout));
 		// The frame its inside is planned in: the first draw of its own stream, as in interiorOf.
-		const { frame } = chooseFrame(proxy, seeded(interiorSeed(layout.seed, id)));
-		const door = placedDoorways(b).find((d) => {
-			const plan = doorAt(facets, d.at, d.width, d.top);
-			if (!plan) return false;
-			const f = facets[plan.facet]!;
-			// A step in and room to turn (2.4 m): the model's doorway stays where it is, so the
-			// cafe's side door, its one, faces its core 3.2 m in.
-			return approachClear(frame, f, plan.span, 2.4) && outsideClear(layout, id, f, plan.span);
-		});
-		if (door) made.set(id, { ...b, prefab: { ...b.prefab!, open: { ...open, back: [door] } } });
+		const frameOf = (c: Building) => chooseFrame(c, seeded(interiorSeed(layout.seed, id))).frame;
+		const clearIn = (frame: Frame) =>
+			placedDoorways(b).find((d) => {
+				const plan = doorAt(facets, d.at, d.width, d.top);
+				if (!plan) return false;
+				const f = facets[plan.facet]!;
+				// A step in and room to turn (2.4 m): the model's doorway stays where it is, so the
+				// cafe's side door, its one, faces its core 3.2 m in.
+				return approachClear(frame, f, plan.span, 2.4) && outsideClear(layout, id, f, plan.span);
+			});
+		const frame = frameOf(proxy);
+		const door = clearIn(frame);
+		if (door) {
+			made.set(id, { ...b, prefab: { ...b.prefab!, open: { ...open, back: [door] } } });
+			return;
+		}
+		// None clear (#1742): the core the other way, where it fits so and that clears one.
+		const turn = { ...open, turned: true as const };
+		const turned = frameOf({ ...proxy, prefab: { ...proxy.prefab!, open: turn } });
+		const other = turned.s !== frame.s ? clearIn(turned) : undefined;
+		if (other) made.set(id, { ...b, prefab: { ...b.prefab!, open: { ...turn, back: [other] } } });
 	});
 	if (!made.size) return layout;
 	return { ...layout, buildings: layout.buildings.map((b, id) => made.get(id) ?? b) };

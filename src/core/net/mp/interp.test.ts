@@ -140,6 +140,44 @@ describe('a pose track (#1556)', () => {
 		expect(on.x).toBeLessThan(24);
 	});
 
+	it('keeps the parked craft of a pilot on foot between poses (#1737)', () => {
+		const track = createPoseTrack({ delayMs: 0 });
+		const parked = {
+			form: 'guardian' as const,
+			progress: 1,
+			stand: 0,
+			x: 5,
+			y: 3,
+			z: 1,
+			qx: 0,
+			qy: 0,
+			qz: 0,
+			qw: 1
+		};
+		const walk = {
+			tick: 0,
+			body: 'pilot' as const,
+			form: 'fighter' as const,
+			progress: 0,
+			stand: 0,
+			x: 0,
+			y: 0,
+			z: 0,
+			qx: 0,
+			qy: 0,
+			qz: 0,
+			qw: 1,
+			parked
+		};
+		track.push(walk);
+		track.sample(0);
+		track.push({ ...walk, tick: 6, x: 6 });
+		const mid = track.sample(50)!;
+		expect(mid.x).toBeGreaterThan(0);
+		expect(mid.x).toBeLessThan(6);
+		expect(mid.parked).toEqual(parked);
+	});
+
 	it('plays a transform between poses rather than snapping to the newest (#1644)', () => {
 		const track = createPoseTrack({ delayMs: 0 });
 		const fighter = line(0, 0);

@@ -98,8 +98,9 @@ export function pickUse(
 		: { centre: offer, side: null };
 }
 
-/** The offers whose hold does something (the repair, #446): the ring is theirs. */
-export const holdOffer = (offer: ExitOffer) => offer === 'repair' || offer === 'inRepair';
+/** The offers whose hold does something (the repair, #446; the lift, #1730): the ring is theirs. */
+export const holdOffer = (offer: ExitOffer) =>
+	offer === 'repair' || offer === 'inRepair' || offer === 'lower' || offer === 'raise';
 
 /**
  * The prompt for this frame, or null (hidden): the glyph, the words, and the

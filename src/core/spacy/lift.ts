@@ -9,10 +9,13 @@
  *   the lift will not start; green while the machine stands still on the deck
  *   in Guardian (or a Fighter on its wheels, #674), the door open; yellow
  *   otherwise.
- * - Green, the Use button held (past a tap, core/input/tapHold) starts the
- *   deck down to the hall, or up from it. A tap gets out, as ever: only at
- *   the top (core/run). The ride runs to its stop once started, the machine
- *   held on the deck (`liftHold`); a new ride needs the button let go first.
+ * - Green, the Use button held (past a tap, core/input/tapHold) for the
+ *   Use's normal hold (#1730, `holdMs`, core/input/useHold: the repair's) starts
+ *   the deck down to the hall, or up from it; the ring round the Use chip
+ *   fills as it is held (`liftFill`), and letting go early cancels it. A tap
+ *   gets out, as ever: only at the top (core/run). The ride runs to its stop
+ *   once started, the machine held on the deck (`liftHold`); a new ride needs
+ *   the button let go first.
  *
  * - Down in the hall and stopped (#1490), the machine on the deck is parked:
  *   it does not walk, roll, turn or transform until the deck takes it back up
@@ -23,10 +26,13 @@
  */
 import type { Vec3 } from '../math';
 import { inSpacyHangar, type SpacyHangar } from '../city/spacyHangar';
+import { USE_HOLD_MS } from '../input/useHold';
 
 export const LIFT = {
 	/** The door slides open or shut over this, ms. */
 	doorMs: 1400,
+	/** The Use held this long past a tap starts a ride, ms: the Use's normal hold (#1730). */
+	holdMs: USE_HOLD_MS,
 	/** The deck's ride from the street to the hall's floor, ms. */
 	rideMs: 7000,
 	/** The door opens for a machine this close to the lift's middle on plan, m, on the street. */
@@ -56,10 +62,12 @@ export interface SpacyLift {
 	readonly rider: number;
 	/** The Use was held when the last ride started: no new ride until it is let go. */
 	readonly latched: boolean;
+	/** How long the Use has been held toward a ride, ms (#1730): 0 let go, or with the lift not ready. */
+	readonly heldMs: number;
 }
 
 export function createLift(): SpacyLift {
-	return { door: 0, deck: 0, ride: null, light: 'yellow', rider: 0, latched: false };
+	return { door: 0, deck: 0, ride: null, light: 'yellow', rider: 0, latched: false, heldMs: 0 };
 }
 
 const ease = (k: number) => k * k * (3 - 2 * k);
@@ -126,6 +134,7 @@ export function stepLift(
 	const wantOpen = near || lift.ride !== null || lift.deck > 0;
 	const door = Math.min(1, Math.max(0, lift.door + ((wantOpen ? 1 : -1) * dtMs) / t.doorMs));
 	let { deck, ride, rider, latched } = lift;
+	let heldMs = 0;
 	if (!sees.held) latched = false;
 	if (ride) {
 		deck = Math.min(1, Math.max(0, deck + ((ride === 'down' ? 1 : -1) * dtMs) / t.rideMs));
@@ -133,19 +142,27 @@ export function stepLift(
 	}
 	const ready =
 		!red && !ride && standing && sees.form && sees.speed < t.still && door >= 1 && !!sees.craft;
-	if (ready && sees.held && !latched) {
+	// The hold fills while held and ready; let go, or no longer ready, it empties.
+	if (ready && sees.held && !latched) heldMs = lift.heldMs + dtMs;
+	if (heldMs >= t.holdMs) {
 		ride = deck < 0.5 ? 'down' : 'up';
 		rider = sees.craft!.y - deckTop(h, deck);
 		latched = true;
+		heldMs = 0;
 	}
 	const light: LiftLight = red ? 'red' : ready || ride ? 'green' : 'yellow';
-	return { door, deck, ride, light, rider, latched };
+	return { door, deck, ride, light, rider, latched, heldMs };
 }
 
 /** Where the deck holds a riding machine this tick: its pivot's height, or null with no ride. */
 export function liftHold(h: SpacyHangar, lift: SpacyLift | null | undefined): number | null {
 	if (!lift?.ride) return null;
 	return deckTop(h, lift.deck) + lift.rider;
+}
+
+/** How far round the Use chip's ring is toward a ride, 0 to 1 (#1730): the HUD reads it. */
+export function liftFill(lift: SpacyLift | null | undefined, t: LiftTuning = LIFT): number {
+	return lift && !lift.ride ? Math.min(1, (lift.heldMs ?? 0) / t.holdMs) : 0;
 }
 
 /** What the Use button offers on the deck (the HUD's prompt): get out or ride, ride only, or nothing. */
