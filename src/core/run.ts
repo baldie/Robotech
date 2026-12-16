@@ -201,6 +201,7 @@ import {
 	type CutTuning
 } from './beacon/cutscene';
 import type { HatchSite } from './beacon/hatch';
+import { barrageView, warned, type BarrageTuning, type BarrageView } from './beacon/barrage';
 import {
 	beaconOffer,
 	createBeacon,
@@ -810,6 +811,12 @@ export interface RunRules {
 			readonly hatch: (at: Vec3, foes: readonly Vec3[]) => HatchSite | null;
 			readonly tuning: CutTuning;
 		} | null;
+		/**
+		 * The barrage's warning (#1618, core/beacon/barrage): the red ring, the
+		 * siren and the indoor alert, and the volley held to them. Absent or
+		 * null: today's strike, no warning (`?barragewarn=` off).
+		 */
+		readonly warn?: BarrageTuning | null;
 	} | null;
 	/**
 	 * The endless-waves economy (#1616, Options > Experimental): dolls are the
@@ -1224,6 +1231,12 @@ export interface RunStep {
 		readonly events?: readonly HitEvent[];
 	};
 	/**
+	 * The beacon's barrage this step (#1618, core/beacon/barrage), with its
+	 * warning on: the red ring's zone, the siren's start, the pilot's indoor
+	 * alert. Absent with the warning off, or no strike on.
+	 */
+	readonly barrage?: BarrageView;
+	/**
 	 * A Battloid's hand closed on a pickup this step (#701, guardian/reach):
 	 * the tape is taken here (`cassette`); protoculture is the city's to
 	 * collect (main.ts, core/onfoot/protoculture `take`).
@@ -1551,7 +1564,9 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 		rules
 	);
 	// The Destroid's strike (#927), before the player's guns: its rounds land, then theirs.
-	const step = rules.beacon ? strike(escorted, rules.beacon, rules, occludersOf(rules)) : escorted;
+	const step = rules.beacon
+		? barraged(strike(escorted, rules.beacon, rules, occludersOf(rules)), was.beacon, rules.beacon)
+		: escorted;
 	const fought = scavenge(
 		backblast(
 			reckon(launch(gunBroken(fire(step, input, rules, sight), rules), input, rules), rules),
@@ -2841,7 +2856,9 @@ function useBeacon(step: RunStep, offer: BeaconOffer, rules: RunRules): RunStep 
 	// Crouched, set down a step ahead on the same roof (#1255); blocked, at the feet.
 	const spot = plantSpot(walker, b.roofs, lyingWorld(run, rules), b.tuning);
 	const plain = plant(run.beacon, pilot, b.roofs, run.clock, post, b.tuning, spot);
-	const planted = hatch && b.cut ? withCut(plain, hatch, b.cut.tuning) : plain;
+	const cutIn = hatch && b.cut ? withCut(plain, hatch, b.cut.tuning) : plain;
+	// The barrage's warning (#1618): never shorter than its `warnMs` from the plant.
+	const planted = b.warn ? warned(cutIn, b.warn, b.tuning, b.cut?.tuning) : cutIn;
 	return planted === run.beacon
 		? step
 		: { ...step, run: { ...run, beacon: planted }, beacon: { planted: true } };
@@ -2979,6 +2996,29 @@ function strike(
 		run: { ...hitRun, beacon },
 		...(Object.keys(event).length ? { beacon: event } : {})
 	};
+}
+
+/**
+ * The barrage's warning this step (#1618, core/beacon/barrage), with it on:
+ * the red ring's zone after the strike's step, the siren's start the step
+ * the beacon went down (`before` the step's start), and the pilot's indoor
+ * alert. Read off the strike's own clock; nothing here changes the run.
+ */
+function barraged(step: RunStep, before: Beacon | null | undefined, rules: BeaconRules): RunStep {
+	if (!rules.warn) return step;
+	const { run } = step;
+	const { foot } = run;
+	const view = barrageView(
+		before,
+		run.beacon,
+		run.clock,
+		foot?.position ?? null,
+		rules.roofs,
+		rules.warn,
+		rules.tuning,
+		rules.cut?.tuning
+	);
+	return view ? { ...step, barrage: view } : step;
 }
 
 /**
@@ -3253,12 +3293,16 @@ function watchCut(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const used = input.exit?.() ?? false;
 	const skip = tapped || used;
 	const still = frozen(run, input, used);
-	const step = strike(
-		{ run: still, contact: null, hit: null },
-		rules.beacon!,
-		rules,
-		occludersOf(rules),
-		skip
+	const step = barraged(
+		strike(
+			{ run: still, contact: null, hit: null },
+			rules.beacon!,
+			rules,
+			occludersOf(rules),
+			skip
+		),
+		run.beacon,
+		rules.beacon!
 	);
 	// Each foe the rounds hit or bring down reports it (#1098), as under any weapon: its sparks, its fall.
 	return reported(still, step, rules);

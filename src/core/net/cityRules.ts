@@ -13,6 +13,7 @@
  * (core/net/server `city`), as Guardian's code is.
  */
 import { BEACON, beaconEnabled, destroidPost } from '../beacon/beacon';
+import { barrageWarn } from '../beacon/barrage';
 import { DESTROID_CUT, destroidCutOn } from '../beacon/cutscene';
 import { pickWindowDolls } from '../city/windowDolls';
 import { pickHatch, type HatchSite } from '../beacon/hatch';
@@ -411,7 +412,9 @@ function beaconRules(
 					},
 					tuning: DESTROID_CUT
 				}
-			: null
+			: null,
+		// The barrage's warning (#1618, Options > Experimental > Barrage warning): the ring, the siren, the alert.
+		warn: barrageWarn(data.search)
 	};
 }
 

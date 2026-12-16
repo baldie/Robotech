@@ -71,6 +71,22 @@ export function choice(
 
 /** What ships behind the Experimental section. Everything is off by default. */
 export const EXPERIMENTS: readonly Experiment[] = [
+	// `?barragewarn=alarm|wail` (core/beacon/barrage pickBarrageWarn, render/city/barrageRing,
+	// ui/barrageSiren, ui/hud/barrageAlert): `sim` (the volley held to the warning) and `view`
+	// (which siren). The beacon's Destroid barrage warns first (#1618): a red ring round the
+	// zone, a siren, and a HUD alert for a pilot inside a building in it.
+	choice({
+		param: 'barragewarn',
+		label: 'Barrage warning',
+		about:
+			"Planting the beacon sounds a siren and draws a red ring round the Destroid's strike zone; inside a building there, the HUD tells you to get out. Pick the siren",
+		issue: 1694,
+		options: [
+			{ value: 'off', label: 'Off' },
+			{ value: 'alarm', label: 'SDF-1 alarm' },
+			{ value: 'wail', label: 'SDF-1 alarm, slowed to a wail' }
+		]
+	}),
 	// `?livery=blue|green|yellow|purple` (core/livery/livery pickLivery, render/city/pilotLivery):
 	// a `view` choice. The player's colour on the pilot's helmet stripe (#1578, #1550 A); the
 	// Veritech's parts follow after #1551.
