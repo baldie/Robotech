@@ -212,9 +212,9 @@ export const SCENARIOS: Record<string, Scenario> = {
 	'landing-taxi': {
 		about: 'The fighter taxiing on the boulevard after landing, slow, turning wide (#1513)',
 		query: `${SHOT_CITY}&at=landing`,
-		frame: 420,
+		frame: 360,
 		steps: [...GEAR_THROTTLE, { frame: 300, down: ['KeyA'] }],
-		camera: 'craft,30,~210,12'
+		camera: 'craft,26,~120,6'
 	},
 	'window-landing': {
 		about:
