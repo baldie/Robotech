@@ -47,6 +47,7 @@ import {
 import type { Protoculture } from '../../core/onfoot/protoculture';
 import type { PlanPoly, RadarPlan } from '../../core/onfoot/radarPlan';
 import { approach } from '../../core/math';
+import type { PlayerAt } from '../../core/net/mp/radarMark';
 import {
 	easeRadarZoom,
 	radarFit,
@@ -477,7 +478,9 @@ export interface RadarHud {
 		/** The enemies standing (#654); none with `?radarfoes=off`. */
 		foes?: readonly FoeAt[],
 		/** The spare Veritech until the pilot is in it (#676); null with `?spareradar=off`. */
-		spare?: FoeAt | null
+		spare?: FoeAt | null,
+		/** The other players in multiplayer (#1592): a white ring each, their colour the dot. */
+		players?: readonly PlayerAt[]
 	): void;
 }
 
