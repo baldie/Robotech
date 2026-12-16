@@ -121,6 +121,7 @@ import { cityVolume, type HullVolume } from '../../core/camera/hull';
 import { pickPilotShadow } from '../../core/onfoot/shadow';
 import { createBayView, type BayView } from './bayView';
 import { createSpacyHangarView, type SpacyHangarView } from './spacyHangarView';
+import { pickBunkerFloor, type BunkerFloor } from './hangarFloorTexture';
 import type { Vec3 } from '../../core/math';
 import { pickCarAlarm } from '../../core/audio/carAlarm';
 import { pickHazards } from '../../core/city/hazards';
@@ -747,7 +748,7 @@ export function loadCityBiome(
 		depots,
 		loot: { show: loot.show, beams: loot.beams },
 		spare: spareKit(scene, () => spareBays(sim, lowPower), look),
-		spacy: spacyKit(scene, layout, look, lowPower)
+		spacy: spacyKit(scene, layout, look, lowPower, pickBunkerFloor(search))
 	};
 }
 
@@ -756,12 +757,13 @@ function spacyKit(
 	scene: Scene,
 	layout: CityLayout,
 	look: CityLook,
-	lowPower: boolean
+	lowPower: boolean,
+	floor: BunkerFloor
 ): CityBiome['spacy'] {
 	const hangar = layout.spacyHangar;
 	if (!hangar) return null;
 	let view: SpacyHangarView | null = null;
-	return { view: () => (view ??= createSpacyHangarView(scene, hangar, look, { lowPower })) };
+	return { view: () => (view ??= createSpacyHangarView(scene, hangar, look, { lowPower, floor })) };
 }
 
 /**
