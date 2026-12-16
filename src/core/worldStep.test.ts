@@ -216,8 +216,16 @@ describe('the destructible city on the fixed step (#813)', () => {
 		const down = buildingDown(inside, rules, layout, id);
 		expect(down.death.mia).not.toBeNull();
 		expect(down.death.mia!.afoot).toBe(true);
+		// The collapse death names the building that came down (#1518), for the outside shot.
+		expect(down.death.mia!.building).toBe(id);
 		// Death off: the pilot drops through its floors onto the pile instead.
 		expect(buildingDown(inside, noDeath, layout, id).death.mia).toBeNull();
+	});
+
+	it('a `fell` act that kills the pilot carries the building id onto the MIA (#1518)', () => {
+		const inside = afoot({ ...middle, y: 1 });
+		const act: RunAct = { kind: 'fell', building: id, box: fallenBox(layout, id)! };
+		expect(applyAct(inside, rules, act).death.mia).toMatchObject({ afoot: true, building: id });
 	});
 
 	it('spares the pilot outside it, or on its roof, and ignores a building not there', () => {

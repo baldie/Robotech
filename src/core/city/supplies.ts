@@ -206,8 +206,7 @@ export function placeSupplies(
 	const free = picks.slice();
 	const mine: Record<SupplyKind, Spot[]> = {
 		missiles: [...cached],
-		dumbfire: [],
-		shield: []
+		dumbfire: []
 	};
 	const all: [Spot, SupplyKind][] = cached.map((s): [Spot, SupplyKind] => [s, 'missiles']);
 	const order = SUPPLY_KINDS.slice();

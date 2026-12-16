@@ -227,7 +227,13 @@ import type { FootStage } from './render/city/footStage';
 import type { SupplyView } from './render/city/supplyView';
 import type { GlassKit } from './render/city/glassView';
 import type { WindowGlintView } from './render/city/windowGlintView';
-import { dollsShown, glintsNow, WINDOW_CUT, windowCutView } from './core/guardian/windowCut';
+import {
+	dollsShown,
+	glintsNow,
+	playsCutScenes,
+	WINDOW_CUT,
+	windowCutView
+} from './core/guardian/windowCut';
 import { CAMERA_NEAR } from './core/sdf1';
 import type { ScorchKit } from './render/city/scorchKit';
 import type { HoleKit } from './render/city/holeKit';
@@ -449,6 +455,7 @@ import {
 	cityRulesData,
 	createLoopback,
 	createNetClient,
+	shotWrecks,
 	spaceRulesData,
 	type RunAct,
 	type RunStart,
@@ -469,10 +476,13 @@ import {
 	miaFxScale,
 	miaInk,
 	miaSimScale,
-	msSinceMia,
+	msIntoMia,
+	MIA_TIMELINE,
+	pickCollapseShot,
 	pickDeath,
 	pickMiaTurn
 } from './core/death/death';
+import { collapseShot, type CollapseView } from './core/camera/collapseShot';
 import { createInkPanel } from './render/inkPanel';
 import { createFrameClock } from './render/frameClock';
 import { length, rotateVector, sub } from './core/math';
@@ -670,6 +680,13 @@ let muffleHome: { world: RoamRules['world']; building: number } | null = null;
 const shipHitsOn = pickShipHits(search);
 // The MIA camera turns to face the intruder whose shot killed you (#771, standard): `?miaturn=off` is its kill switch.
 const miaTurnOn = pickMiaTurn(search);
+// Killed by the building they were in coming down (#1518, standard: David asked for it), the camera
+// watches it fall from outside before the MIA screen. Its kill switch (view): `?collapseshot=off`.
+const collapseShotOn = pickCollapseShot(search);
+/** Whether a collapse death plays its shot (#1518): on, and in a world that plays cut scenes (#1599). */
+const collapseShotPlays = (): boolean => collapseShotOn && playsCutScenes(rules);
+/** The collapse shot's eye, made once per building (it is steady): `[layout, building, view]`. */
+let collapseEyeMade: [unknown, number, CollapseView | null] | null = null;
 // The chase camera pulls in at walls (#864, standard): `?camclip=off` is its kill switch.
 const camClipOn = pickCamClip(search);
 // The blast doors on the end wall sound as they open (#658, standard): `?doorsfx=off` is its kill switch.
@@ -1350,6 +1367,8 @@ let seekingSpare = false;
 let bayView: BayView | null = null;
 /** The U.N. Spacy hangar (#1258), made the first time a run has its lift. */
 let spacyView: SpacyHangarView | null = null;
+/** `?shotdrive=ram` (#1510): how far off the car's nose the parked Guardian's leg stands, m. */
+const SHOT_RAM_AHEAD = 30;
 /**
  * The capture and test poses a new run is staged with (core/net/start), in
  * the order they are applied: `?spare=bay` (#451), `?repairpose=` (#754,
@@ -1388,10 +1407,18 @@ function chaseStages(): StartStage[] {
 	// `?shotholes=N` (#1398, capture only; `view`): raid holes already blasted, space through them.
 	const holes = shotHoles(search);
 	if (holes) stages.push({ kind: 'holes', count: holes });
-	// `?shotdrive=whole|dying` (#810, capture only; `view`): at the wheel of the nearest car.
+	// `?shotdrive=whole|dying|hit|last|ram` (#810, #1497, capture only; `view`): at the wheel of
+	// the nearest car, whole, dying, one hit in, or on its last hit; `ram` (#1510), the parked
+	// Guardian across its way, a leg 30 m off its nose.
 	const shotDrive = new URLSearchParams(search).get('shotdrive');
 	if (shotDrive === 'whole' || shotDrive === 'dying')
 		stages.push({ kind: 'drive', dying: shotDrive === 'dying' });
+	else if (shotDrive === 'hit' || shotDrive === 'last')
+		stages.push({ kind: 'drive', dying: false, hurt: shotDrive === 'hit' ? 'one' : 'last' });
+	if (shotDrive === 'ram') stages.push({ kind: 'drive', dying: false, ahead: SHOT_RAM_AHEAD });
+	// `?shotwrecks=N` (#1497, capture and perf only; `view`): the cars round the craft hurt or dead.
+	const wrecks = shotWrecks(search);
+	if (wrecks) stages.push({ kind: 'wrecks', count: wrecks });
 	// `?shotlift=<0..1>` (#1478, capture only; `sim`): on the hangar's lift, that far down, riding on down.
 	const lift = pickShotLift(search);
 	if (lift !== null) stages.push({ kind: 'lift', deck: lift });
@@ -1478,7 +1505,7 @@ function retryDue(): boolean {
 	if (menu.open) return false;
 	// After the boss (#447): the victory stamp, then one press goes again.
 	if (canGoAgain(run.waves, rules.waves)) return true;
-	return !!rules.death && canRetry(run.death, run.clock, rules.death);
+	return !!rules.death && canRetry(run.death, run.clock, rules.death, collapseShotPlays());
 }
 // The MIA screen (#441): a tap on it goes again.
 const inkPanel = createInkPanel(game.scene);
@@ -2267,7 +2294,8 @@ function breakGlass(
 /**
  * A driven car's collisions (#1343, core/drive): the props it broke go down
  * as the street's breakables at the `ram` cause, the shop window it ran into
- * breaks, and a car it shoved hard sparks and clangs where they met. Core
+ * breaks, and a car it shoved hard sparks and clangs where they met, as one
+ * rammed hard into the parked Veritech or an intruder does (#1510). Core
  * decided all of it; this only hands it to the kits that draw and sound it.
  */
 function carRams(step: NonNullable<ReturnType<typeof stepRun>['drive']>['step']) {
@@ -2275,7 +2303,7 @@ function carRams(step: NonNullable<ReturnType<typeof stepRun>['drive']>['step'])
 	const street = breakablesNow();
 	for (const s of step.smashed ?? []) street?.hit('ram', s.at, s.strength);
 	if (step.ram) glassNow()?.hit('ram', step.ram.at, step.ram.strength);
-	for (const s of step.shoved ?? []) {
+	for (const s of [...(step.shoved ?? []), ...(step.struck ?? []).filter((b) => b.hard)]) {
 		graze.spark(s.at, CAR_BLAST.sparkSize);
 		const ear = earAt ?? s.at;
 		const distance = Math.hypot(s.at.x - ear.x, s.at.y - ear.y, s.at.z - ear.z);
@@ -3477,7 +3505,7 @@ engine.runRenderLoop(() => {
 	if (padRestart && !paused && canReplay(run)) reset();
 	else if (padRestart && !paused && retryDue()) reset(true);
 	// MIA (#460): the killing blow plays out slowly, then the frame holds.
-	const dying = rules.death ? msSinceMia(run.death, run.clock) : null;
+	const dying = rules.death ? msIntoMia(run.death, run.clock, collapseShotPlays()) : null;
 	accumulator = advance(accumulator, dt * miaSimScale(dying));
 	for (let i = 0; i < accumulator.steps; i++) {
 		const step = netClient.step(run, runInput, rules);
@@ -3978,7 +4006,7 @@ engine.runRenderLoop(() => {
 		}
 		// The destructible city moves on with the step (#813), after every hit it took:
 		// the glass due breaks, the cars due blow and the buildings due come down.
-		stepCity(worldStepMs(run, rules));
+		stepCity(worldStepMs(run, rules, collapseShotPlays()));
 		if (step.contact) graze.contact(step.contact);
 		// The damage warning (#1173, #1269, core/death/alarm): David's clip, once per
 		// burst on the sim clock, for a shield-down hit, the hull falling to one hit
@@ -4048,13 +4076,14 @@ engine.runRenderLoop(() => {
 		const kill = (globalThis as { __robotechKill?: Vec3 }).__robotechKill;
 		if (kill) actOn({ kind: 'kill', from: { x: kill.x, y: kill.y, z: kill.z } });
 	}
-	const down = rules.death ? msSinceMia(run.death, run.clock) : null;
+	// Into the MIA screen (#460), after a collapse's shot of the building coming down (#1518).
+	const down = rules.death ? msIntoMia(run.death, run.clock, collapseShotPlays()) : null;
 	// MIA silences the world (#637): the killing blow's explosion aside, until the next run.
 	const hushed = miaHushed(miaHushOn, down);
 	engineSound.hush(hushed);
 	shieldSound.hush(hushed);
 	const fxDt = dt * miaFxScale(down);
-	const fxClock = miaFxClock(run.death, run.clock);
+	const fxClock = miaFxClock(run.death, run.clock, MIA_TIMELINE, collapseShotPlays());
 	inkPanel.set(miaInk(down));
 	// The arrival's city (#215): fetched as the craft crosses, built under the
 	// black, then entered; a failure offers the replay (core/arrival/flow).
@@ -4207,6 +4236,25 @@ engine.runRenderLoop(() => {
 	// The Destroid's cutscene (#1030) under the same letterbox.
 	const windowEye = raidEye ? null : inHold(windowShot(alpha));
 	const cutEye = raidEye ?? inHold(destroidShot(alpha)) ?? windowEye;
+	// MIA under a collapsing building (#1518): the eye out on the street, watching it come down,
+	// held there under the MIA screen. Reads only the MIA's building (view).
+	const fallenOn = rules.death && collapseShotPlays() ? (run.death.mia?.building ?? null) : null;
+	const fallenLayout = cityNow?.layout ?? null;
+	if (fallenOn === null || !fallenLayout || !cityNow) collapseEyeMade = null;
+	else if (collapseEyeMade?.[0] !== fallenLayout || collapseEyeMade[1] !== fallenOn)
+		collapseEyeMade = [
+			fallenLayout,
+			fallenOn,
+			inHold(collapseShot(fallenLayout, fallenOn, holdOf(cityNow)))
+		];
+	const collapseEye = collapseEyeMade?.[2] ?? null;
+	{
+		// For the capture and the checks: the building the shot watches, and from where.
+		const e = collapseEye?.eye;
+		const said = e ? `${fallenOn}:${e.x.toFixed(0)}:${e.y.toFixed(0)}:${e.z.toFixed(0)}` : '';
+		if ((document.body.dataset['collapseShot'] ?? '') !== said)
+			document.body.dataset['collapseShot'] = said;
+	}
 	// The punch-in cut (#1483) is shot in a room: a near plane to suit, the lens's own after.
 	const wantNear = windowEye && cutEye === windowEye ? WINDOW_CUT.near : null;
 	if (wantNear !== windowNear) {
@@ -4857,7 +4905,12 @@ engine.runRenderLoop(() => {
 	// in ?interior='s debug look (#217), its free eye (held still: a step of 0).
 	{
 		const seen =
-			city?.interior?.view(0) ?? cutEye ?? tapeShot ?? (seat === null ? footView : null) ?? camera;
+			city?.interior?.view(0) ??
+			collapseEye ??
+			cutEye ??
+			tapeShot ??
+			(seat === null ? footView : null) ??
+			camera;
 		cassetteFrame(seen?.eye ?? view.eye, seen, inCity && ended === null && !paused);
 		depotFrame(seen?.eye ?? view.eye, inCity && ended === null && !paused && down === null);
 		beaconFrame(seen?.eye ?? view.eye, seen, inCity && ended === null && !paused, alpha);
@@ -4909,7 +4962,8 @@ engine.runRenderLoop(() => {
 		const footDrawn =
 			seat === null && !tapeShot ? shipShiver(footView && graze.shake(footView), shipHitS) : null;
 		const freeEye = city?.interior?.view(dt) ?? city?.kitViewer?.view(dt) ?? null;
-		const seen = freeEye ?? cutEye ?? (seat === null ? (tapeShot ?? footDrawn) : null) ?? view;
+		const seen =
+			freeEye ?? collapseEye ?? cutEye ?? (seat === null ? (tapeShot ?? footDrawn) : null) ?? view;
 		// The last gate (#1401): whatever eye draws the game, chase, orbit, look-back,
 		// foot, car, a transform's blend or a cut, keeps the lens's clearance inside the
 		// hold, pulled in toward what it frames. Each camera's own clip above eases it
@@ -4957,7 +5011,10 @@ engine.runRenderLoop(() => {
 		);
 		game.tiltBattle(skyTilt);
 		// The city's shadows centre on what a cutscene frames (#1244): a raid's wave lands far off.
-		const cutDrawn = seen === cutEye || (tapeShot !== null && seen === tapeShot);
+		const cutDrawn =
+			seen === cutEye ||
+			(collapseEye !== null && seen === collapseEye) ||
+			(tapeShot !== null && seen === tapeShot);
 		setShadowFocus(game.scene, cutDrawn ? drawn.target : null);
 		// Else on the pilot while out of the machine (#1512): the parked machine stays behind.
 		setPlayerFocus(game.scene, pilotNow?.position ?? null);

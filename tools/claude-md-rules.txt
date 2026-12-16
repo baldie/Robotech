@@ -69,6 +69,7 @@
 **Sweep worktrees**
 **Tag every new kill switch `sim` or `view`**
 **The TDD gate**
+**Two TypeScripts**
 **The edit loop.**
 **The input records and core events are #835's messages**
 **The merge sweeper runs on GitHub**

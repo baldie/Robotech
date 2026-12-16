@@ -24,6 +24,7 @@ import { WRECK_SCORCH_CAP, WRECK_SCORCH_CAP_LOW_POWER } from '../combat/wreckSco
 import { CRACK_CAP, CRACK_CAP_LOW_POWER } from '../guardian/hopCracks';
 import { ceilingDustCapacity } from '../onfoot/ceilingDust';
 import { createCarExhaust } from '../smoke/carExhaust';
+import { createCarSmoke } from '../smoke/carSmoke';
 
 /** Each pool as it is built in play, its most triangles at once: two a puff. */
 const built: Record<FxPool, (lowPower: boolean) => number> = {
@@ -41,7 +42,8 @@ const built: Record<FxPool, (lowPower: boolean) => number> = {
 	wreckScorch: (lowPower) => 2 * (lowPower ? WRECK_SCORCH_CAP_LOW_POWER : WRECK_SCORCH_CAP),
 	hopCracks: (lowPower) => 2 * (lowPower ? CRACK_CAP_LOW_POWER : CRACK_CAP),
 	ceilingDust: (lowPower) => 2 * ceilingDustCapacity(lowPower),
-	carExhaust: (lowPower) => 2 * createCarExhaust({ lowPower, rnd: seeded(1) }).capacity
+	carExhaust: (lowPower) => 2 * createCarExhaust({ lowPower, rnd: seeded(1) }).capacity,
+	carSmoke: (lowPower) => 2 * createCarSmoke({ lowPower, rnd: seeded(1) }).capacity
 };
 
 describe('the effects’ slice of the city’s line (#519)', () => {
@@ -89,7 +91,7 @@ describe('the effects’ slice of the city’s line (#519)', () => {
 		expect(low.line).toBe(LINE.lowPower);
 		expect(desktop.total).toBeLessThan(450_000);
 		expect(low.total).toBeLessThan(300_000);
-		expect(desktop.parts).toEqual({ city: 436_175, glass: 9_560, lobbies: 2_000, effects: 2_256 });
+		expect(desktop.parts).toEqual({ city: 436_175, glass: 9_464, lobbies: 2_000, effects: 2_352 });
 		expect(low.parts).toEqual({ city: 232_561, glass: 5_256, lobbies: 4_000, effects: 1_000 });
 	});
 });

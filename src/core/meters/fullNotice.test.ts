@@ -18,7 +18,7 @@ function run(frames: [clock: number, touching: Supply[]][], from: NoticeState = 
 
 describe('fullNotice (#868)', () => {
 	const box = crate(3, 'missiles');
-	const pack = crate(5, 'shield');
+	const pack = crate(5, 'dumbfire');
 
 	it('says nothing while nothing full is touched', () => {
 		expect(
@@ -75,7 +75,7 @@ describe('fullNotice (#868)', () => {
 			]).said
 		).toEqual([
 			[0, 'missiles'],
-			[later, 'shield']
+			[later, 'dumbfire']
 		]);
 	});
 
@@ -90,7 +90,7 @@ describe('fullNotice (#868)', () => {
 			]).said
 		).toEqual([
 			[0, 'missiles'],
-			[gap, 'shield']
+			[gap, 'dumbfire']
 		]);
 	});
 
@@ -126,7 +126,7 @@ describe('fullNotice (#868)', () => {
 			]).said
 		).toEqual([
 			[0, 'missiles'],
-			[gap + 100, 'shield']
+			[gap + 100, 'dumbfire']
 		]);
 	});
 });

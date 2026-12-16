@@ -19,6 +19,7 @@ import { tramPose, type TramPoseKind } from '../city/tramPose';
 import { placeFoes } from '../body/placeFoes';
 import { stageHoles } from '../waves/raid';
 import { placePilot } from '../onfoot/placePilot';
+import { heightAbove } from '../gear/gear';
 import { repairPose, type RepairPoseKind } from '../depot/pose';
 import { length, sub } from '../math';
 import { lookRotation } from '../mission/sequencer';
@@ -64,11 +65,34 @@ export type StartStage =
 	  }
 	/**
 	 * `?shotdrive=` (#810): the pilot in the drivable car nearest the craft,
-	 * `dying` with nothing left in it, so its first step kills it.
+	 * `dying` with nothing left in it, so its first step kills it; `hurt` (#1497)
+	 * one hit in, or down to its last. `ahead` (#1510, `?shotdrive=ram`): the
+	 * parked Guardian moved to stand across the car's way, a leg that many
+	 * metres off its nose.
 	 */
-	| { readonly kind: 'drive'; readonly dying: boolean }
+	| {
+			readonly kind: 'drive';
+			readonly dying: boolean;
+			readonly hurt?: 'one' | 'last';
+			readonly ahead?: number;
+	  }
 	/** `?shotlift=` (#1478): on the U.N. Spacy hangar's lift, `deck` of the way down, riding on down. */
-	| { readonly kind: 'lift'; readonly deck: number };
+	| { readonly kind: 'lift'; readonly deck: number }
+	/**
+	 * `?shotwrecks=` (#1497): the `count` drivable cars nearest the craft, past
+	 * the very nearest (the one `?shotdrive=` takes), left where they stand,
+	 * in turn dead, on their last hit and one hit in.
+	 */
+	| { readonly kind: 'wrecks'; readonly count: number };
+
+/** `?shotwrecks=` at most (#1497). */
+export const SHOT_WRECKS_MAX = 12;
+
+/** `?shotwrecks=N` (#1497, capture and perf only): how many hurt cars to stage, 0 for none. */
+export function shotWrecks(search: string): number {
+	const n = Number(new URLSearchParams(search).get('shotwrecks'));
+	return Number.isInteger(n) && n > 0 ? Math.min(n, SHOT_WRECKS_MAX) : 0;
+}
 
 /** How a new run starts: plain data, on the wire as the `start` message. */
 export interface RunStart {
@@ -106,11 +130,44 @@ function staged(r: Run, rules: RunRules, stage: StartStage): Run {
 			return stageHoles(r, rules.raid, rules.arrival, stage.count);
 		case 'pilot':
 			return placePilot(r, rules, stage.at, stage.yaw);
-		case 'drive':
-			return seatInCar(r, rules, stage.dying);
+		case 'drive': {
+			const seated = seatInCar(r, rules, stage.dying, stage.hurt);
+			return stage.ahead !== undefined ? parkAcross(seated, rules, stage.ahead) : seated;
+		}
 		case 'lift':
 			return liftPose(r, rules, stage.deck);
+		case 'wrecks':
+			return hurtCars(r, rules, stage.count);
 	}
+}
+
+/**
+ * `count` drivable cars round the craft hurt (#1497, for `npm run shot` and
+ * the perf bench): the nearest left alone for `?shotdrive=`, the next ones in
+ * turn dead, on their last hit and one hit in, each where it was parked.
+ */
+function hurtCars(r: Run, rules: RunRules, count: number): Run {
+	const kit = rules.drive;
+	if (!kit) return r;
+	const { x, z } = r.craft.position;
+	const near = [...kit.cars]
+		.sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z) || a.id - b.id)
+		.slice(1, 1 + count);
+	let cars = r.cars ?? [];
+	near.forEach((car, i) => {
+		const full = kit.tuning.classes[car.cls].health;
+		const health = i % 3 === 0 ? 0 : i % 3 === 1 ? 1 : full - 1;
+		cars = kit.code.withMoved(cars, {
+			id: car.id,
+			x: car.x,
+			y: car.y,
+			z: car.z,
+			heading: car.heading,
+			health,
+			dead: health <= 0
+		});
+	});
+	return { ...r, cars };
 }
 
 /**
@@ -119,7 +176,7 @@ function staged(r: Run, rules: RunRules, stage: StartStage): Run {
  * Dying: its health gone but not yet dead, so the first step's own drive
  * code kills it (the sputter, the coast, the dented look), as a crash would.
  */
-function seatInCar(r: Run, rules: RunRules, dying: boolean): Run {
+function seatInCar(r: Run, rules: RunRules, dying: boolean, hurt?: 'one' | 'last'): Run {
 	const kit = rules.drive;
 	if (!kit || !rules.foot) return r;
 	const { x, z } = r.craft.position;
@@ -130,7 +187,9 @@ function seatInCar(r: Run, rules: RunRules, dying: boolean): Run {
 	const out = placePilot(r, rules, { x: car.x, y: car.y, z: car.z }, car.heading);
 	if (!out.foot) return r;
 	const boarded = kit.code.boardCar({ car, runs: true }, out.cars, kit.tuning);
-	const d = dying ? { ...boarded, health: 0 } : boarded;
+	// Hurt (#1497): one foe's round in, or every one but the last.
+	const hits = hurt === 'one' ? 1 : hurt === 'last' ? Math.max(0, boarded.health - 1) : 0;
+	const d = dying ? { ...boarded, health: 0 } : kit.code.hitCar(boarded, hits).drive;
 	const pilot = kit.code.seatedPilot(
 		{ ...out.foot, yaw: d.heading, facing: d.heading },
 		d,
@@ -138,6 +197,34 @@ function seatInCar(r: Run, rules: RunRules, dying: boolean): Run {
 		rules.foot.tuning
 	);
 	return { ...out, foot: pilot, footBefore: pilot, drive: d };
+}
+
+/**
+ * The parked Guardian across the driven car's way (#1510, `?shotdrive=ram`,
+ * for `npm run shot`): facing across the street, its near leg `ahead` m
+ * off the car's nose on the car's line, its soles on the street there.
+ */
+function parkAcross(r: Run, rules: RunRules, ahead: number): Run {
+	const g = rules.guardian;
+	const d = r.drive;
+	if (!g || !d) return r;
+	const kit = rules.drive;
+	const hd = kit?.cars[d.id]?.hd ?? 2;
+	const nose = { x: Math.sin(d.heading), z: Math.cos(d.heading) };
+	const right = { x: Math.cos(d.heading), z: -Math.sin(d.heading) };
+	// The near shin (onfoot/shape GUARDIAN_PARTS) is 2.25 m to the machine's right and 0.5 m behind its pivot.
+	const along = hd + ahead + 1.1 + 2.25;
+	const x = d.x + nose.x * along + right.x * 0.5;
+	const z = d.z + nose.z * along + right.z * 0.5;
+	const drop = heightAbove(g.ground, { x, y: d.y + 40, z });
+	if (!Number.isFinite(drop)) return r;
+	const psi = d.heading + Math.PI / 2;
+	const craft = {
+		position: { x, y: d.y + 40 - drop + g.tuning.parkFootHeight, z },
+		orientation: { x: 0, y: Math.sin(psi / 2), z: 0, w: Math.cos(psi / 2) },
+		speed: 0
+	};
+	return { ...r, craft, craftBefore: craft };
 }
 
 /** The craft turned back toward the arrival's hole (#594), where it stands. */
@@ -219,9 +306,15 @@ function isStage(x: unknown): x is StartStage {
 		case 'holes':
 			return isFinite(x['count']) && Number.isInteger(x['count']);
 		case 'drive':
-			return typeof x['dying'] === 'boolean';
+			return (
+				typeof x['dying'] === 'boolean' &&
+				(x['hurt'] === undefined || x['hurt'] === 'one' || x['hurt'] === 'last') &&
+				(x['ahead'] === undefined || isFinite(x['ahead']))
+			);
 		case 'lift':
 			return isFinite(x['deck']);
+		case 'wrecks':
+			return Number.isInteger(x['count']) && (x['count'] as number) >= 0;
 		case 'pilot': {
 			const at = x['at'];
 			return (

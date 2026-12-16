@@ -639,7 +639,11 @@ export function loadCityBiome(
 		return breakables.isDown(p) ? 'dented' : 'whole';
 	};
 	const drive = drivable.length
-		? createDriveView(scene, look, drivable, breakables, { lowPower })
+		? createDriveView(scene, look, drivable, breakables, {
+				lowPower,
+				// A street car a hit crushed smokes as a dead one (#1497).
+				wrecked: (id) => carCondition(id) === 'dented'
+			})
 		: null;
 	const view: CityView = {
 		...shell,

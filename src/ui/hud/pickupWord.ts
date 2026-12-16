@@ -67,8 +67,7 @@ export function pickAnnounce(search: string): boolean {
  */
 export const SUPPLY_WORD: Readonly<Record<SupplyKind, string>> = {
 	missiles: '+Swarm Missiles',
-	dumbfire: '+1 Heavy Rocket',
-	shield: '+Shield'
+	dumbfire: '+1 Heavy Rocket'
 };
 
 /**
@@ -90,7 +89,8 @@ export function gainsLine(g: MaxGains): string {
 export const KIT_WORD = 'Repair kit: mend the hull';
 
 /** The bar a supply's word flies into: a dumbfire is the bay, the missiles' row. */
-export const supplyBar = (kind: SupplyKind): MeterKey => (kind === 'dumbfire' ? 'missiles' : kind);
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export const supplyBar = (_kind: SupplyKind): MeterKey => 'missiles';
 
 /**
  * Whether a supply left lying because its bar is full says so (#868, David):
@@ -110,8 +110,7 @@ export function pickFullMsg(search: string): boolean {
  */
 export const FULL_WORD: Readonly<Record<SupplyKind, string>> = {
 	missiles: 'Missile bays full',
-	dumbfire: 'Missile bays full',
-	shield: 'Shields full'
+	dumbfire: 'Missile bays full'
 };
 
 /**

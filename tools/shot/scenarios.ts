@@ -250,6 +250,31 @@ export const SCENARIOS: Record<string, Scenario> = {
 		frame: 30,
 		camera: 'pilot,10,~140,-25'
 	},
+	'car-hit': {
+		about:
+			'A driven car one hit in (#1497): a thin pale wisp from under its bonnet, the pilot at the wheel',
+		query: `${SHOT_CITY}&at=chase&shotdrive=hit&death=off`,
+		// 48 ms frames: two seconds of smoke built up.
+		frameMs: 48,
+		frame: 42,
+		camera: 'pilot,10,~140,-25'
+	},
+	'car-last-hit': {
+		about:
+			'A driven car on its last hit (#1497): thick grey smoke from under its bonnet, the pilot at the wheel',
+		query: `${SHOT_CITY}&at=chase&shotdrive=last&death=off`,
+		frameMs: 48,
+		frame: 42,
+		camera: 'pilot,10,~140,-25'
+	},
+	'car-dead-smoke': {
+		about:
+			'A driven car that died under the pilot (#1497): the dented wreck keeps pouring dark smoke from its bonnet',
+		query: `${SHOT_CITY}&at=chase&shotdrive=dying&death=off`,
+		frameMs: 48,
+		frame: 42,
+		camera: 'pilot,10,~140,-25'
+	},
 	'hangar-ride': {
 		about:
 			"Riding the U.N. Spacy hangar's lift down (#1258, #1478, `?shotlift=`): the Guardian on the deck a third of the way, the game's own eye in the shaft and the hall",
@@ -338,6 +363,17 @@ export const SCENARIOS: Record<string, Scenario> = {
 		frameMs: 250,
 		frame: 36,
 		camera: 'building:near,60,~0,-18'
+	},
+	'collapse-mia': {
+		about:
+			'MIA in a collapsing building (#1518): the pilot in a flat as its block is finished off; it rumbles, falls on them, and the camera watches from the street, then the MIA screen',
+		// The kitchen's block brought to its rumble on the first step: it falls 4 s on, the shot
+		// holds 4 s on it coming down, then the MIA screen's slow blow, ink and stamp.
+		query: `${SHOT_CITY}&at=chase&shotpilot=room:kitchen&shotruin=near:rumbling`,
+		// 250 ms frames (the most a frame feeds the core): 11 s on, the stamp landed.
+		frameMs: 250,
+		frame: 44,
+		hud: true
 	},
 	'flat-kitchen': {
 		about: "A furnished flat's kitchen (#1290) from the pilot's eyes",
@@ -701,6 +737,17 @@ export const SCENARIOS: Record<string, Scenario> = {
 		frame: 44,
 		// From the pavement side, level with where they meet.
 		camera: '876.7:0.7:520.6,11,200,-18'
+	},
+	'drive-veritech': {
+		about:
+			'A van floored into the parked Guardian across its way (#1510): it stops against the leg, never through it and never shoving it; a spark where they met, the shield flaring as both take the ram',
+		// The car nearest the craft (`?shotdrive=ram`), the Guardian's near leg 30 m off its nose.
+		query: `${SHOT_CITY}&at=chase&death=off&shotdrive=ram`,
+		frameMs: 48,
+		steps: [{ frame: 2, down: ['KeyW'] }],
+		frame: 84,
+		// The Guardian from in front, the car against its leg.
+		camera: 'craft,26,~180,-12'
 	},
 	'drive-turn': {
 		about:
