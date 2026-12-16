@@ -87,13 +87,54 @@ export function miaFxScale(ms: number | null, t: MiaTimeline = MIA_TIMELINE): nu
 	return ms < t.slowMs ? t.slowScale : 0;
 }
 
-/** The clock the effects read: the run's, held at the freeze once MIA. */
+/**
+ * The clock the effects read: the run's, held at the freeze once MIA. A
+ * collapse shot (#1518, `shot`: it plays) runs the world on through it, the
+ * building sinking and its dust, and the freeze comes with the MIA screen.
+ */
 export function miaFxClock(
 	death: DeathState,
 	clock: number,
-	t: MiaTimeline = MIA_TIMELINE
+	t: MiaTimeline = MIA_TIMELINE,
+	shot = false
 ): number {
-	return death.mia ? Math.min(clock, death.mia.atMs + t.slowMs) : clock;
+	const m = death.mia;
+	return m ? Math.min(clock, m.atMs + collapseShotMs(m, shot) + t.slowMs) : clock;
+}
+
+/**
+ * The collapse shot (#1518, David 2026-12-14: "when the building you're in
+ * comes down, show it from outside coming down and the MIA"). Killed by the
+ * building they were in coming down, the camera cuts outside and holds on it
+ * for `holdMs` of the run's clock, its whole fall (RUIN.sinkS, 3.5 s) and a
+ * beat, before the MIA screen starts. A pacing guess, not yet seen by David
+ * (Taste.md). The death itself is at the fall, as before: only what is seen
+ * between it and the MIA screen waits.
+ */
+export const COLLAPSE_SHOT = { holdMs: 4000 } as const;
+
+/** Run ms the collapse shot holds before the MIA screen: 0 for any other death, or with no shot. */
+export function collapseShotMs(mia: Mia | null, shot: boolean): number {
+	return shot && mia?.building !== undefined ? COLLAPSE_SHOT.holdMs : 0;
+}
+
+/** The building the collapse shot is watching at `clock`; null for none (alive, another death, past it). */
+export function collapseShotOf(death: DeathState, clock: number, shot: boolean): number | null {
+	const m = death.mia;
+	if (!m || m.building === undefined || clock - m.atMs >= collapseShotMs(m, shot)) return null;
+	return m.building;
+}
+
+/**
+ * Ms into the MIA screen (#460): `msSinceMia` less the collapse shot before
+ * it (#1518); null alive, and while the shot holds. Everything the MIA screen
+ * drives (the slow blow, the ink, the stamp, the hush, the retry) reads this.
+ */
+export function msIntoMia(death: DeathState, clock: number, shot: boolean): number | null {
+	const m = death.mia;
+	if (!m) return null;
+	const ms = clock - m.atMs - collapseShotMs(m, shot);
+	return ms < 0 ? null : ms;
 }
 
 /** How far the frame has drained to the inked panel, 0 to 1. */
@@ -125,6 +166,12 @@ export interface Mia {
 	 * the MIA camera to turn toward; null when nothing of the intruder's did it.
 	 */
 	readonly from: Vec3 | null;
+	/**
+	 * The building whose collapse killed the pilot inside it (#1518), for the
+	 * camera to watch it come down from outside before the MIA screen; absent
+	 * for every other death.
+	 */
+	readonly building?: number;
 }
 
 export interface DeathState {
@@ -163,15 +210,17 @@ export function hullStruck(
 	};
 }
 
-/** The pilot is hit on foot at `clock`: MIA at once. */
+/** The pilot is hit on foot at `clock`: MIA at once. `building`: brought down on them (#1518). */
 export function pilotKilled(
 	death: DeathState,
 	clock: number,
 	at: Vec3,
-	from: Vec3 | null = null
+	from: Vec3 | null = null,
+	building?: number
 ): DeathState {
 	if (death.mia) return death;
-	return { ...death, mia: { atMs: clock, afoot: true, at: { ...at }, from: from && { ...from } } };
+	const mia: Mia = { atMs: clock, afoot: true, at: { ...at }, from: from && { ...from } };
+	return { ...death, mia: building === undefined ? mia : { ...mia, building } };
 }
 
 /** Shortest distance from `p` to the segment `a`-`b`. */
@@ -339,9 +388,14 @@ export function msSinceMia(death: DeathState, clock: number): number | null {
 	return death.mia ? Math.max(0, clock - death.mia.atMs) : null;
 }
 
-/** One press retries once the stamp has landed. */
-export function canRetry(death: DeathState, clock: number, tuning: DeathTuning): boolean {
-	const ms = msSinceMia(death, clock);
+/** One press retries once the stamp has landed (after a collapse shot, `shot`, #1518). */
+export function canRetry(
+	death: DeathState,
+	clock: number,
+	tuning: DeathTuning,
+	shot = false
+): boolean {
+	const ms = msIntoMia(death, clock, shot);
 	return ms !== null && ms >= tuning.promptMs;
 }
 
@@ -349,6 +403,16 @@ export function canRetry(death: DeathState, clock: number, tuning: DeathTuning):
 export function pickMiaTurn(search: string): boolean {
 	const word = new URLSearchParams(search).get('miaturn')?.trim().toLowerCase();
 	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
+	return !(word === 'off' || word === '0' || word === 'false');
+}
+
+/**
+ * The collapse shot (#1518, standard: David asked for it): `?collapseshot=off`
+ * is its kill switch (`view`): straight to the MIA screen, as before. A world
+ * that plays no cut scenes (#1599, `playsCutScenes`) plays none either.
+ */
+export function pickCollapseShot(search: string): boolean {
+	const word = new URLSearchParams(search).get('collapseshot')?.trim().toLowerCase();
 	return !(word === 'off' || word === '0' || word === 'false');
 }
 

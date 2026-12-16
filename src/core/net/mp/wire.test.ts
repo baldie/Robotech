@@ -180,7 +180,9 @@ describe('the deep wire check refuses every bad shape (#1556, spec section 4.4)'
 			false
 		);
 		expect(isRoomDown({ kind: 'refused', why: 'because' })).toBe(false);
-		expect(isRoomDown({ kind: 'snap', data: [1, 0] })).toBe(true);
+		expect(isRoomDown({ kind: 'snap', data: [1, 0], ack: null })).toBe(true);
+		expect(isRoomDown({ kind: 'snap', data: [1, 0], ack: 12 })).toBe(true);
+		expect(isRoomDown({ kind: 'snap', data: [1, 0], ack: -1 })).toBe(false);
 		expect(
 			isRoomDown({
 				kind: 'welcome',

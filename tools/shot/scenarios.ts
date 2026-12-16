@@ -63,6 +63,11 @@ const PROMPT_MOMENTS: Record<string, { about: string; query: string }> = {
 		query: `${SHOT_CITY}&at=backtohull`
 	}
 };
+/** The throttle held down from the start to near idle (0.5 a second): the landing scenarios (#1513). */
+const GEAR_THROTTLE: Step[] = [
+	{ frame: 1, down: ['ArrowDown'] },
+	{ frame: 46, up: ['ArrowDown'] }
+];
 const LIFT: Step[] = [
 	{ frame: 12, touch: { x: 0.2, y: 0.25 } },
 	{ frame: 13, touch: 'up' }
@@ -198,10 +203,53 @@ export const SCENARIOS: Record<string, Scenario> = {
 		// City 5's first raid hole, on the +z wall, from 120 m off at 40 degrees.
 		camera: '-748:406:700,120,40,4'
 	},
+	// The fighter lands on its gear (#1513): `?at=landing` puts it low and slow down a
+	// boulevard lane, the gear down; the throttle held down to idle-ish, it sinks onto
+	// the street, rolls out to a taxi, and the stick turns it on the wide taxi radius.
+	'landing-approach': {
+		about: 'The fighter on approach down a boulevard lane, low and slow, its gear down (#1513)',
+		query: `${SHOT_CITY}&at=landing`,
+		frame: 100,
+		steps: GEAR_THROTTLE,
+		camera: 'craft,26,~150,8'
+	},
+	'landing-touchdown': {
+		about: 'The fighter touching down on its gear on the boulevard: no hit, the screech (#1513)',
+		query: `${SHOT_CITY}&at=landing`,
+		frame: 121,
+		steps: GEAR_THROTTLE,
+		camera: 'craft,24,~120,4'
+	},
+	'landing-taxi': {
+		about: 'The fighter taxiing on the boulevard after landing, slow, turning wide (#1513)',
+		query: `${SHOT_CITY}&at=landing`,
+		frame: 360,
+		steps: [...GEAR_THROTTLE, { frame: 300, down: ['KeyA'] }],
+		camera: 'craft,26,~120,6'
+	},
+	// A roof landing (#1630 review): `?at=landingroof` puts it slow just over a helipad
+	// roof's edge; it sets down on the roof, taxis on, and at the far edge drops off into
+	// flight under gravity rather than rolling on in mid-air at roof height.
+	'landing-roof': {
+		about:
+			'The fighter set down on a helipad roof on its gear, taxiing toward the far edge (#1630 review)',
+		query: `${SHOT_CITY}&at=landingroof`,
+		frame: 30,
+		steps: [GEAR_THROTTLE[0]!],
+		camera: 'craft,35,~150,-30'
+	},
+	'landing-roof-edge': {
+		about:
+			"Taxiing off the helipad roof's far edge: it drops into flight, never rolling on in mid-air (#1630 review)",
+		query: `${SHOT_CITY}&at=landingroof`,
+		frame: 104,
+		steps: GEAR_THROTTLE,
+		camera: 'craft,45,~150,-35'
+	},
 	'window-landing': {
 		about:
-			'Coming down toward the window wall (#1511): the fighter at 40 m flies down the boulevard and turns Guardian short of the glass, dropping to the esplanade, the eye riding it and looking out through the glass; with the Still option of card #1532 (`?skyhold=still`), a strip shows the battle holding still as the eye falls',
-		query: `${SHOT_CITY}&at=window&skyhold=still`,
+			'Coming down toward the window wall (#1511): the fighter at 40 m flies down the boulevard and turns Guardian short of the glass, dropping to the esplanade, the eye riding it and looking out through the glass; a strip shows the battle holding still as the eye falls',
+		query: `${SHOT_CITY}&at=window`,
 		frame: 200,
 		steps: [{ frame: 60, press: ['KeyX'] }],
 		// The craft's own eyes, looking down +x at the glass, a little up.
@@ -259,6 +307,31 @@ export const SCENARIOS: Record<string, Scenario> = {
 			"A driven car that died under the pilot (#810): the street's dented car, the pilot still at the wheel",
 		query: `${SHOT_CITY}&at=chase&shotdrive=dying&death=off`,
 		frame: 30,
+		camera: 'pilot,10,~140,-25'
+	},
+	'car-hit': {
+		about:
+			'A driven car one hit in (#1497): a thin pale wisp from under its bonnet, the pilot at the wheel',
+		query: `${SHOT_CITY}&at=chase&shotdrive=hit&death=off`,
+		// 48 ms frames: two seconds of smoke built up.
+		frameMs: 48,
+		frame: 42,
+		camera: 'pilot,10,~140,-25'
+	},
+	'car-last-hit': {
+		about:
+			'A driven car on its last hit (#1497): thick grey smoke from under its bonnet, the pilot at the wheel',
+		query: `${SHOT_CITY}&at=chase&shotdrive=last&death=off`,
+		frameMs: 48,
+		frame: 42,
+		camera: 'pilot,10,~140,-25'
+	},
+	'car-dead-smoke': {
+		about:
+			'A driven car that died under the pilot (#1497): the dented wreck keeps pouring dark smoke from its bonnet',
+		query: `${SHOT_CITY}&at=chase&shotdrive=dying&death=off`,
+		frameMs: 48,
+		frame: 42,
 		camera: 'pilot,10,~140,-25'
 	},
 	'hangar-ride': {
@@ -350,6 +423,17 @@ export const SCENARIOS: Record<string, Scenario> = {
 		frame: 36,
 		camera: 'building:near,60,~0,-18'
 	},
+	'collapse-mia': {
+		about:
+			'MIA in a collapsing building (#1518): the pilot in a flat as its block is finished off; it rumbles, falls on them, and the camera watches from the street, then the MIA screen',
+		// The kitchen's block brought to its rumble on the first step: it falls 4 s on, the shot
+		// holds 4 s on it coming down, then the MIA screen's slow blow, ink and stamp.
+		query: `${SHOT_CITY}&at=chase&shotpilot=room:kitchen&shotruin=near:rumbling`,
+		// 250 ms frames (the most a frame feeds the core): 11 s on, the stamp landed.
+		frameMs: 250,
+		frame: 44,
+		hud: true
+	},
 	'flat-kitchen': {
 		about: "A furnished flat's kitchen (#1290) from the pilot's eyes",
 		query: `${SHOT_CITY}&at=chase&shotpilot=room:kitchen`,
@@ -431,6 +515,29 @@ export const SCENARIOS: Record<string, Scenario> = {
 		query: `${SHOT_CITY}&at=chase&shotpilot=sealed:roof`,
 		frame: 24,
 		camera: 'pilot,6,~180,-20'
+	},
+	'baked-garage-ramp': {
+		about:
+			"Baked collision (#1525): the pilot walks up the parking garage's ramp from its ground floor to deck 2 (city 5's garage), on the wedges baked from its model. Add --frames for the climb",
+		query: `${SHOT_CITY}&at=chase&death=off&shotpilot=-225.46:0.25:549.6:0`,
+		frameMs: 100,
+		steps: [{ frame: 6, down: ['KeyW'] }],
+		frame: 70,
+		camera: 'pilot,5,~150,-18'
+	},
+	'baked-garage-deck': {
+		about:
+			"Baked collision (#1525): the pilot stood on the parking garage's deck 2, among its columns, beside the ramp lane's handrail (city 5's garage)",
+		query: `${SHOT_CITY}&at=chase&death=off&shotpilot=-229.5:3.55:566:90`,
+		frame: 24,
+		camera: 'pilot,6,~200,-15'
+	},
+	'baked-bank-roof': {
+		about:
+			"Baked collision (#1525): the pilot on the bank's roof, inside its parapet, at the roof's drawn height (city 5's bank; the hand-made box stood him on the parapet's top)",
+		query: `${SHOT_CITY}&at=chase&death=off&shotpilot=-391.5:8.27:-317.8:0`,
+		frame: 24,
+		camera: 'pilot,6,~160,-25'
 	},
 	'walkin-bank-street': {
 		about:

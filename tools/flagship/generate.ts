@@ -100,7 +100,7 @@ async function main(): Promise<void> {
 	for (const { name, mesh } of lods) {
 		const accessor = (
 			type: 'VEC3' | 'VEC2' | 'SCALAR',
-			array: Float32Array | Uint32Array | Uint16Array
+			array: Float32Array<ArrayBuffer> | Uint32Array<ArrayBuffer> | Uint16Array<ArrayBuffer>
 		) => doc.createAccessor().setType(type).setArray(array).setBuffer(buffer);
 		const vertices = mesh.positions.length / 3;
 		const indices =

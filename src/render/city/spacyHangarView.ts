@@ -47,6 +47,7 @@ import { modelRoot } from '../gameAssets';
 import { WORLD_GROUP } from '../groups';
 import { coplanar } from '../coplanar';
 import { rgb } from './geometry';
+import { standing } from './destroidStance';
 import { placementMatrix } from './kitFrame';
 import { InstanceSet, loadKit } from './kitView';
 import type { CityLook } from './looks';
@@ -464,9 +465,9 @@ function hallModel(h: SpacyHangar): Geometry {
  */
 export function hallCasters(h: SpacyHangar): Placement[] {
 	const out: Placement[] = [];
+	// Each part as it stands, its soles flat on the floor (#1648).
 	for (const d of h.destroids)
-		for (const item of DESTROID)
-			out.push({ item, x: d.x, y: d.y, z: d.z, yaw: d.yaw, scale: 1, prop: -1 });
+		for (const item of DESTROID) out.push(standing(item, d.x, d.y, d.z, d.yaw));
 	for (const v of h.veritechs) {
 		const fx = Math.sin(v.yaw),
 			fz = Math.cos(v.yaw);

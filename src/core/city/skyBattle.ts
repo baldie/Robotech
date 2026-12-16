@@ -29,19 +29,6 @@ export function pickSkyBattle(search: string): SkyBattle {
 	return raw === 'low' ? 'low' : 'high';
 }
 
-/**
- * How the battle re-seats from the city (#1511, an open card; `view`): 'reseat'
- * as shipped (heldTilt, easing, wherever the eye looks), or `?skyhold=still`
- * (cityTilt: never while any of the window can be on screen).
- */
-export type SkyHoldPolicy = 'reseat' | 'still';
-
-/** `?skyhold=still` holds the battle still while the window shows; anything else re-seats as shipped. */
-export function pickSkyHold(search: string): SkyHoldPolicy {
-	const raw = new URLSearchParams(search).get('skyhold')?.trim().toLowerCase();
-	return raw === 'still' ? 'still' : 'reseat';
-}
-
 const DEG = Math.PI / 180;
 
 export const SKY_BATTLE = {
