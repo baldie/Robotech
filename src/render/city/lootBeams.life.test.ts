@@ -95,7 +95,7 @@ describe('a loot beam lives only while its pickup does (#1400)', () => {
 		const proto = protoculture();
 		proto.placed.set(0, [{ id: 'p.0', x: 10, y: 0, z: 0 }]);
 		const run: LootRun = {
-			supplies: [crate(0, 5), crate(1, 6, 'shield')],
+			supplies: [crate(0, 5), crate(1, 6, 'dumbfire')],
 			repair: repair(),
 			beacon: beacon('shelf'),
 			hand: dropped(0, { kind: 'tape' }, { x: 20, y: 0, z: 0 })
@@ -201,7 +201,7 @@ describe('the list the beams and the radar read (#1400)', () => {
 	it('is the same only when every pickup is the same, where it was', () => {
 		expect(sameLoot([a], [{ ...a }])).toBe(true);
 		expect(sameLoot([a], [{ ...a, x: 9 }])).toBe(false);
-		expect(sameLoot([a], [{ ...a, kind: 'shield' }])).toBe(false);
+		expect(sameLoot([a], [{ ...a, kind: 'toolkit' }])).toBe(false);
 		expect(sameLoot([a], [{ ...a, inPlace: true }])).toBe(false);
 		expect(sameLoot([a], [])).toBe(false);
 	});

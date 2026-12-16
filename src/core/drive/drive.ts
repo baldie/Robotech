@@ -92,6 +92,13 @@ export interface CarImpacts {
 	/** The share of the impact's turning moment it takes (a little), and the most it turns, rad/s. */
 	readonly turn: number;
 	readonly spinMax: number;
+	/**
+	 * Into something that never gives way and takes harm (#1510: the parked
+	 * Veritech, an intruder): the share of its armour or health a ram takes,
+	 * nothing up to `from` m/s (parking up against it is free), `share` at
+	 * `at` m/s, rising in a line between and on past it.
+	 */
+	readonly body: { readonly from: number; readonly at: number; readonly share: number };
 }
 
 export interface DriveTuning {
@@ -184,7 +191,9 @@ export const DRIVE: DriveTuning = {
 		friction: 6,
 		spinDrag: 2.5,
 		turn: 0.6,
-		spinMax: 1.6
+		spinMax: 1.6,
+		// #1510's starting guesses (taste:pacing, not yet seen by David): a tenth at the small car's top.
+		body: { from: 8, at: 20, share: 0.1 }
 	},
 	boost: { accel: 1.7, top: 1.25, rise: 5, fall: 3 }
 };
@@ -548,6 +557,28 @@ export interface DriveEvent {
 	readonly ram?: { readonly at: Vec3; readonly speed: number; readonly strength: number };
 	/** The cars it shoved this step (#1343): where they touched, how hard, and whether that killed the struck car. */
 	readonly shoved?: readonly CarShove[];
+	/**
+	 * The solid bodies it ran into this step (#1510: the parked Veritech, an
+	 * intruder), by the key the run gave each: where it touched and how fast
+	 * it ran in (m/s). They stop it as a wall and never give way.
+	 */
+	readonly struck?: readonly BodyStrike[];
+}
+
+/** A solid body a driven car meets (#1510): it never gives way, and the run harms it by the impact. */
+export interface SolidBody {
+	/** The run's name for it: 0 the parked machine, else 1 + its foe's index. */
+	readonly key: number;
+	readonly boxes: readonly Box[];
+}
+
+/** A solid body a driven car ran into (#1510). */
+export interface BodyStrike {
+	readonly key: number;
+	readonly at: Vec3;
+	readonly speed: number;
+	/** At the smash speed or faster (CarImpacts `smash`): a spark and a clang where they met. */
+	readonly hard?: true;
 }
 
 /** A prop a driven car broke (#1343). */
@@ -639,6 +670,12 @@ export function stepDrive(
 		readonly props?: ReadonlyMap<Box, StreetProp> | null;
 		/** The ones broken already: no longer in the way. */
 		readonly smashed?: ReadonlySet<number> | null;
+		/**
+		 * The solid bodies in its way (#1510): the parked Veritech's fitted
+		 * solids, the intruders' bodies. Walls to it, never shoved, each
+		 * strike reported by its key.
+		 */
+		readonly bodies?: readonly SolidBody[] | null;
 	} = {}
 ): { drive: Drive; event: DriveEvent } {
 	const dt = dtMs / 1000;
@@ -724,6 +761,25 @@ export function stepDrive(
 		circles[0] = again[0]!;
 		circles[1] = again[1]!;
 	}
+	// The solid bodies (#1510): how fast it runs into each, before the push takes it out of them.
+	const struck: BodyStrike[] = [];
+	for (const body of street.bodies ?? []) {
+		let into = 0;
+		for (const b of body.boxes)
+			into = Math.max(into, intoBox(b, circles, vx, vz, d.y + t.kerb, d.y + car.h, radius) ?? 0);
+		if (into <= 0) continue;
+		const nose = { x: Math.sin(heading), z: Math.cos(heading) };
+		struck.push({
+			key: body.key,
+			at: { x: x + nose.x * car.hd, y: d.y + car.h * 0.5, z: z + nose.z * car.hd },
+			speed: into,
+			...(into >= t.impacts.smash ? { hard: true as const } : {})
+		});
+	}
+	// Walls to it: it stops against them by the walls' own rule, and they never give way.
+	const walls = street.bodies?.length
+		? [...boxes, ...street.bodies.flatMap((b) => b.boxes)]
+		: boxes;
 	// Streets and sidewalks only (drive/fence): a lawn, a stair, a lobby, kept off as softly as a kerb.
 	const fenced = fence?.near(x, z, car.hd + 2, d.y - 1, d.y + car.h + 1) ?? [];
 	let px = 0,
@@ -733,7 +789,7 @@ export function stepDrive(
 	let touch: { x: number; z: number } | null = null;
 	for (const c of circles) {
 		const was = { x: c.x, z: c.z };
-		pushClear(boxes, c, d.y + t.kerb, d.y + car.h, radius);
+		pushClear(walls, c, d.y + t.kerb, d.y + car.h, radius);
 		const wx = c.x - was.x,
 			wz = c.z - was.z;
 		const wl = Math.hypot(wx, wz);
@@ -773,7 +829,8 @@ export function stepDrive(
 				bump = into;
 				if (into > t.crash) health -= (into - t.crash) / t.crash;
 				// Hard into a wall (#1343): the shop window it meets breaks, a pane or two.
-				if (touch && into >= t.impacts.glass)
+				// A body it struck (#1510) is no shop window.
+				if (touch && into >= t.impacts.glass && !struck.length)
 					ram = {
 						at: { x: touch.x, y: d.y + car.h * 0.6, z: touch.z },
 						speed: into,
@@ -789,7 +846,7 @@ export function stepDrive(
 		if (Math.abs(off) < Math.PI / 2) heading += off * Math.min(1, dt * 4);
 	}
 	// The ground under the body: up a kerb or a ramp, down off one under gravity.
-	const ground = floorBelow(boxes, x, d.y + t.kerb, z);
+	const ground = floorBelow(walls, x, d.y + t.kerb, z);
 	let y = d.y;
 	let vy = d.vy;
 	if (Number.isFinite(ground) && ground >= y - 0.05) {
@@ -830,7 +887,8 @@ export function stepDrive(
 			...(brake ? { brake } : {}),
 			...(rev ? { rev: true } : {}),
 			...(smashed.length ? { smashed } : {}),
-			...(ram ? { ram } : {})
+			...(ram ? { ram } : {}),
+			...(struck.length ? { struck } : {})
 		}
 	};
 }

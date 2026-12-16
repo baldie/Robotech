@@ -224,6 +224,22 @@ export function pickSpareRadar(search: string): boolean {
 }
 
 /**
+ * The Veritech the radar marks while the pilot is out of it (#676, #1507): the
+ * spare staged at its bay, or the machine the pilot got out of, where it was
+ * left. Both are `run.craft` then, so one contact, the spare's kind and mark.
+ * Null when boarded, off (`?spareradar=off`), or no machine is left (MIA).
+ */
+export function veritechOnRadar(a: {
+	enabled: boolean;
+	onFoot: boolean;
+	seekingSpare: boolean;
+	mia: boolean;
+	craft: { x: number; y: number; z: number };
+}): FoeAt | null {
+	return a.enabled && a.onFoot && !a.mia ? a.craft : null;
+}
+
+/**
  * The kinds held on the edge at any distance, steady and silent (#998): every
  * kind loot ALWAYS_SHOWN names.
  */

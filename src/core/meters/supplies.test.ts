@@ -21,18 +21,16 @@ describe('picking one up', () => {
 
 	it('is wanted only while its bar is short of full, so a full bar leaves it lying', () => {
 		const m = baseMeters(METERS);
-		expect(supplyWanted('missiles', m, 1)).toBe(false);
-		expect(supplyWanted('missiles', { ...m, missiles: { level: 2, max: 3 } }, 1)).toBe(true);
-		expect(supplyWanted('shield', m, 1)).toBe(false);
-		expect(supplyWanted('shield', m, 0.6)).toBe(true);
+		expect(supplyWanted('missiles', m)).toBe(false);
+		expect(supplyWanted('missiles', { ...m, missiles: { level: 2, max: 3 } })).toBe(true);
 	});
 
 	it('is always wanted for the other kind of missile: taking it is the swap (#445)', () => {
 		const m = baseMeters(METERS);
-		expect(supplyWanted('missiles', m, 1)).toBe(false);
-		expect(supplyWanted('dumbfire', m, 1)).toBe(true);
+		expect(supplyWanted('missiles', m)).toBe(false);
+		expect(supplyWanted('dumbfire', m)).toBe(true);
 		const dumb = { ...m, bay: 'dumbfire' as const };
-		expect(supplyWanted('dumbfire', dumb, 1)).toBe(false);
-		expect(supplyWanted('missiles', dumb, 1)).toBe(true);
+		expect(supplyWanted('dumbfire', dumb)).toBe(false);
+		expect(supplyWanted('missiles', dumb)).toBe(true);
 	});
 });

@@ -18,12 +18,12 @@ describe('supplies around Macross City (#443)', () => {
 		for (const kind of SUPPLY_KINDS) expect(byKind(list, kind)).toHaveLength(SUPPLIES.count[kind]);
 	});
 
-	it('lays out no fuel (#1135): every pickup is a missile crate, a dumbfire or a shield pack', () => {
+	it('lays out no fuel (#1135): every pickup is a missile crate, or a dumbfire', () => {
 		expect(SUPPLY_KINDS as readonly string[]).not.toContain('fuel');
 		for (const seed of [1, 2, 3]) {
 			const kinds = new Set<string>(placeSupplies(city, open, seed).map((s) => s.kind));
 			expect(kinds.has('fuel')).toBe(false);
-			expect([...kinds].sort()).toEqual(['dumbfire', 'missiles', 'shield']);
+			expect([...kinds].sort()).toEqual(['dumbfire', 'missiles']);
 		}
 		const spawn = citySpawn(city, '?at=street');
 		expect(lineUp(city, spawn).map((s) => s.kind as string)).not.toContain('fuel');
@@ -49,7 +49,7 @@ describe('supplies around Macross City (#443)', () => {
 
 	it('spreads each kind across the city, not into one corner', () => {
 		const list = placeSupplies(city, open, 11);
-		for (const kind of ['missiles', 'shield'] as const) {
+		for (const kind of ['missiles', 'dumbfire'] as const) {
 			const xs = byKind(list, kind).map((s) => s.x);
 			expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(800);
 		}
@@ -91,7 +91,7 @@ describe('the capture line-up (?supplies=lineup)', () => {
 	it('puts one of each on the street ahead of the spawn', () => {
 		const spawn = citySpawn(city, '?at=street');
 		const list = lineUp(city, spawn);
-		expect(list.map((s) => s.kind)).toEqual(['missiles', 'dumbfire', 'shield']);
+		expect(list.map((s) => s.kind)).toEqual(['missiles', 'dumbfire']);
 		for (const s of list) {
 			expect(s.x - spawn.position.x).toBeGreaterThan(30);
 			expect(Math.abs(s.z - spawn.position.z)).toBeLessThan(10);
@@ -113,5 +113,19 @@ describe('the capture line-up (?supplies=lineup)', () => {
 		let i = 0;
 		const fresh = supplySeeds('', () => [0.25, 0.5][i++]!);
 		expect([fresh(), fresh()]).toEqual([2 ** 29, 2 ** 30]);
+	});
+});
+
+describe('Heavy Rocket crates and no shield pack (#1517)', () => {
+	it('the city has 6 dumbfire crates (3x), across seeds', () => {
+		expect(SUPPLIES.count.dumbfire).toBe(6);
+		for (const seed of [1, 2, 3, 4, 5])
+			expect(byKind(placeSupplies(city, open, seed), 'dumbfire')).toHaveLength(6);
+	});
+
+	it("no supply kind is 'shield', and none is ever placed", () => {
+		expect(SUPPLY_KINDS as readonly string[]).not.toContain('shield');
+		for (const seed of [1, 2, 3, 4, 5])
+			expect(placeSupplies(city, open, seed).map((s) => s.kind as string)).not.toContain('shield');
 	});
 });

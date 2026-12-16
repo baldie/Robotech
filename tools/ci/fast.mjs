@@ -21,7 +21,7 @@ const CACHE = 'node_modules/.cache';
 const TASKS = [
 	[
 		'typecheck (game)',
-		'node_modules/typescript/bin/tsc',
+		'node_modules/typescript7/bin/tsc',
 		'--noEmit',
 		'--incremental',
 		'--tsBuildInfoFile',
@@ -29,7 +29,7 @@ const TASKS = [
 	],
 	[
 		'typecheck (tools)',
-		'node_modules/typescript/bin/tsc',
+		'node_modules/typescript7/bin/tsc',
 		'--noEmit',
 		'-p',
 		'tsconfig.tools.json',
