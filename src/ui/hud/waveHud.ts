@@ -105,3 +105,16 @@ export function createVictory(parent: HTMLElement, onAgain: () => void) {
 		}
 	};
 }
+
+// The Victory choice (#1590): typed stubs, so the tests fail on their assertions first.
+export type VictoryChoiceId = 'endless' | 'next' | 'again';
+export interface VictoryChoice {
+	readonly id: VictoryChoiceId;
+	readonly label: string;
+}
+export function victoryChoices(_nextBiome: string | null): VictoryChoice[] {
+	return [];
+}
+export function waveCounter(_index: number): string {
+	return '';
+}

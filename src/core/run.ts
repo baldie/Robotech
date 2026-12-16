@@ -1149,6 +1149,8 @@ export interface RunStep {
 	};
 	/** The waves this step (#447): the rumble, the breach, a wave cleared, the win. */
 	readonly waves?: WaveEvents;
+	/** The run over (#1590): stub until the code commit. */
+	readonly over?: RunOver;
 	/** Minmei's cassette this step (#450): taken from the shelf, put on, or the stereo destroyed. */
 	readonly cassette?: {
 		readonly taken: boolean;
@@ -1189,6 +1191,15 @@ export interface RunStep {
 	 * flight/flyby): once per pass, for the whoosh. Absent: no pass.
 	 */
 	readonly flyby?: Flyby;
+}
+
+/** A run over (#1590): stub until the code commit. */
+export interface RunOver {
+	readonly why: 'mia' | 'quit';
+	readonly kills: number;
+	readonly ms: number;
+	readonly wave: number;
+	readonly endless: boolean;
 }
 
 /**

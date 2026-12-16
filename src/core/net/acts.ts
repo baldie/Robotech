@@ -28,6 +28,9 @@ export type RunAct =
 	 * the run drops its arrival and the replay prompt shows.
 	 */
 	| { readonly kind: 'strand' }
+	/** The Victory choice and End run (#1590): stubs until the code commit. */
+	| { readonly kind: 'endless' }
+	| { readonly kind: 'quit' }
 	// The capture and test probes (core/net/probes), never sent in play:
 	/** `?shieldprobe=1` (#796's card): `hits` full hits on the shield from ahead. */
 	| { readonly kind: 'shieldProbe'; readonly hits: number }
@@ -44,6 +47,8 @@ export const ACTS = [
 	'fell',
 	'suspend',
 	'strand',
+	'endless',
+	'quit',
 	'shieldProbe',
 	'ramCourse',
 	'transfix',
@@ -76,6 +81,9 @@ export function applyAct(run: Run, rules: RunRules, act: RunAct): Run {
 			return suspendRun(run);
 		case 'strand':
 			return strandRun(run);
+		case 'endless':
+		case 'quit':
+			return run;
 		case 'shieldProbe':
 			return shieldProbe(run, rules, act.hits);
 		case 'ramCourse':

@@ -11,7 +11,7 @@ import { buildCityRules } from '../net/cityRules';
 import { cityRulesData, type GuardianCode } from '../net';
 import { startRun } from '../net/start';
 import { STEP_MS } from '../loop';
-import { victorious } from '../waves/waves';
+import { canGoEndless, victorious } from '../waves/waves';
 import type { FootSurroundings } from '../onfoot/exit';
 import { carsWorld, stepDrive, withMoved, type CarSeat, type Drive, type MovedCar } from './drive';
 import { nearCars, shoveCars } from './impact';
@@ -195,6 +195,8 @@ describe('the car dies on the tick the victory stamp lands (#1585)', () => {
 		for (let i = 0; i < 60; i++) run = stepRun(run, still, rules).run;
 		expect(run.death.mia).not.toBeNull();
 		expect(victorious(run.waves, rules.waves)).toBe(false);
+		// One screen (#1590): no Victory choice under the MIA either.
+		expect(canGoEndless(run.waves, rules.waves)).toBe(false);
 	});
 
 	it('leaves a plain victory on the same tick unchanged', () => {

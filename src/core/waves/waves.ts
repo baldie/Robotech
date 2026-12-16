@@ -129,6 +129,9 @@ export type WaveTuning = Omit<typeof WAVES, 'lineup'> & {
 	 * rumbling, so the wave breaks in a few seconds after the stick is yours.
 	 */
 	readonly start?: number;
+	/** Endless waves (#1590): stub until the code commit. */
+	readonly endless?: boolean;
+	readonly won?: boolean;
 };
 
 /** A raid's break-in (#834): the hole blasted for the wave, its foes' entry, and the blast's wait. */
@@ -148,6 +151,15 @@ export interface Waves {
 	readonly phaseMs: number;
 	/** The wave's foes beyond its lead (core/run `lead`); down ones leave the list. */
 	readonly escorts: readonly Lead[];
+	/** Endless waves (#1590): stubs until the code commit. */
+	readonly endless?: Endless;
+	readonly kills?: number;
+	readonly quit?: true;
+	readonly over?: 'mia' | 'quit';
+}
+
+export interface Endless {
+	readonly seed: number;
 }
 
 /** What changed this step, for main.ts to draw and sound. */
@@ -164,7 +176,7 @@ export interface WaveEvents {
 
 export const NO_EVENTS: WaveEvents = { rumble: false, breach: null, cleared: null, won: false };
 
-export function createWaves(tuning?: WaveTuning): Waves {
+export function createWaves(tuning?: WaveTuning, _seed = 0): Waves {
 	const start = Math.min(tuning?.start ?? 0, (tuning?.lineup.length ?? 1) - 1);
 	if (start > 0) return { index: start - 1, phase: 'rumble', phaseMs: 0, escorts: [] };
 	return { index: 0, phase: 'fighting', phaseMs: 0, escorts: [] };
@@ -575,4 +587,25 @@ export function pickWaves(search: string): WaveTuning | null {
 	// `?wave=2` or `3` opens on that wave, for capture and debug.
 	const wave = Math.floor(Number(params.get('wave')));
 	return wave >= 2 && wave <= WAVES.lineup.length ? { ...WAVES, start: wave - 1 } : WAVES;
+}
+
+// Endless waves (#1590): typed stubs, so the tests fail on their assertions first.
+export const ENDLESS = { cap: 8, first: 4, officers: 2, officerEvery: 2 } as const;
+export function waveStrength(_slots: readonly Slot[]): number {
+	return 0;
+}
+export function endlessLineup(_k: number, _seed: number): Slot[] {
+	return [SLOTS.tactical, SLOTS.boss];
+}
+export function waveSlots(tuning: WaveTuning, index: number, _waves: Waves): readonly Slot[] {
+	return tuning.lineup[index] ?? [];
+}
+export function canGoEndless(
+	_waves: Waves | null,
+	_tuning: WaveTuning | null | undefined
+): boolean {
+	return false;
+}
+export function goEndless(waves: Waves, _seed: number): Waves | null {
+	return waves;
 }
