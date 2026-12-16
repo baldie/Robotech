@@ -5,7 +5,7 @@ import { HOMES, isHome } from './homes';
 import { ITEM_SIZES, ROOM_PIECES, ROOM_SHELL } from './kits';
 import { cityLayout } from './simCity';
 import { macrossCity } from './levels';
-import { furnishOfficeFloor, officeKits, planOfficeFloor } from './office';
+import { furnishOfficeFloor, officeKits, planOfficeFloor, planOfficeWithin } from './office';
 import { HOME_USES, isHomeFloor, roomItem } from './rooms';
 import {
 	checkDoorsReach,
@@ -148,5 +148,24 @@ describe('furnished flats (#1290)', () => {
 		const k = inside.floors.findIndex((f) => isHomeFloor(inside, f));
 		const fresh = createInteriors(city, 4).interiorFor(inside.id);
 		expect(planOfficeFloor(fresh, k).placements).toEqual(planOfficeFloor(inside, k).placements);
+	});
+});
+
+describe('a home floor planned a slice at a time (#1619)', () => {
+	it('a room a slice, never the whole floor in one: the same plan as at once', () => {
+		const city = macrossCity(5);
+		const fresh = createInteriors(city);
+		const again = createInteriors(city);
+		const id = city.buildings.findIndex((_, i) => {
+			const f = fresh.interiorFor(i).floors[1];
+			return !!f && isHomeFloor(fresh.interiorFor(i), f);
+		});
+		expect(id).toBeGreaterThanOrEqual(0);
+		const inside = fresh.interiorFor(id);
+		let slices = 1;
+		while (!planOfficeWithin(inside, 1, -Infinity)) slices++;
+		const rooms = planOfficeFloor(again.interiorFor(id), 1);
+		expect(slices).toBeGreaterThan(rooms.uses.size);
+		expect(furnishOfficeFloor(inside, 1)).toEqual(furnishOfficeFloor(again.interiorFor(id), 1));
 	});
 });

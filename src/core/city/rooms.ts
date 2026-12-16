@@ -103,6 +103,15 @@ const len = (p: XZ) => Math.hypot(p[0], p[1]);
 
 /** A floor's rooms, read off its site: each the box of the floor `roomOf` gives that name. */
 export function roomsOf(site: FloorSite): Room[] {
+	const steps = roomsOfSteps(site);
+	for (;;) {
+		const r = steps.next();
+		if (r.done) return r.value;
+	}
+}
+
+/** `roomsOf` a strip of the floor's samples a `next()` (#1619): the same rooms. */
+function* roomsOfSteps(site: FloorSite): Generator<void, Room[], void> {
 	const { floor, along, out } = site;
 	const as = floor.outline.map((p) => dot(p, along));
 	const bs = floor.outline.map((p) => dot(p, out));
@@ -110,7 +119,7 @@ export function roomsOf(site: FloorSite): Room[] {
 	const boxes = new Map<string, { a0: number; a1: number; b0: number; b1: number; n: number }>();
 	const s = ROOMS.sample;
 	const probe = (c: XZ): Footprint => ({ c, u: [1, 0], hw: 0.05, hd: 0.05 });
-	for (let a = Math.min(...as) + s / 2; a < Math.max(...as); a += s)
+	for (let a = Math.min(...as) + s / 2; a < Math.max(...as); a += s) {
 		for (let b = Math.min(...bs) + s / 2; b < Math.max(...bs); b += s) {
 			const c = at(a, b);
 			if (!site.fits(probe(c))) continue;
@@ -125,6 +134,8 @@ export function roomsOf(site: FloorSite): Room[] {
 				box.n++;
 			}
 		}
+		yield;
+	}
 	const rooms: Room[] = [];
 	const open = floor.plan === 'open';
 	for (const [id, box] of [...boxes].sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0))) {
@@ -209,16 +220,41 @@ function walled(
 	return covered > length * 0.6;
 }
 
+/** A floor's flats as planned: their placements, each room's use, the rooms. */
+export interface HomePlan {
+	placements: Placement[];
+	uses: Map<string, HomeUse>;
+	rooms: readonly Room[];
+}
+
 /** A floor's flats: their placements, and each room's use. */
 export function planHomeFloor(
 	inside: Interior,
 	k: number,
 	site: FloorSite,
 	forceUse?: HomeUse
-): { placements: Placement[]; uses: Map<string, HomeUse>; rooms: readonly Room[] } {
+): HomePlan {
+	const steps = planHomeFloorSteps(inside, k, site, forceUse);
+	for (;;) {
+		const r = steps.next();
+		if (r.done) return r.value;
+	}
+}
+
+/**
+ * `planHomeFloor` a room a `next()` (#1619), for work spread over frames
+ * (core/city/office planOfficeWithin): a floor of 15 rooms was one slice of
+ * up to 190 ms in Node. The same plan.
+ */
+export function* planHomeFloorSteps(
+	inside: Interior,
+	k: number,
+	site: FloorSite,
+	forceUse?: HomeUse
+): Generator<void, HomePlan, void> {
 	const floor = inside.floors[k]!;
 	const rnd = seeded(roomsSeed(inside.seed, k));
-	const rooms = roomsOf(site);
+	const rooms = yield* roomsOfSteps(site);
 	const uses = new Map<string, HomeUse>();
 	// Each flat has a living room, a kitchen and bedrooms: the uses taken in turn, from a seeded start.
 	const cycle: readonly HomeUse[] = ['living', 'kitchen', 'bedroom', 'bedroom'];
@@ -235,6 +271,7 @@ export function planHomeFloor(
 		if (use === 'kitchen') fit.kitchen();
 		else if (use === 'living') fit.living();
 		else fit.bedroom();
+		yield;
 	}
 	return { placements: out, uses, rooms };
 }

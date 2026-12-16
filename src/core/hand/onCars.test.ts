@@ -193,6 +193,41 @@ describe('an item dropped by a car the player moved (#1681)', () => {
 		expect(lying.y).toBeCloseTo(body.center.y + body.half.y, 1);
 	});
 
+	it('never lifts an item onto the car the pilot is driving over it', () => {
+		const { run: out, id } = parkedAway();
+		const car = drive.cars[id]!;
+		const now = carNow(car, out.cars);
+		// The kit put down on the street a few metres past the car's nose.
+		const ahead = car.hd + 4;
+		const spot = {
+			x: now.x + Math.sin(now.heading) * ahead,
+			y: now.y,
+			z: now.z + Math.cos(now.heading) * ahead
+		};
+		let run: Run = { ...out, foot: onFoot.createPilot(spot, now.heading) };
+		run = step(run).run;
+		run = step(run, { drop: true }).run;
+		const on = run.hand!.dropped[0]!.at;
+		expect(on.y).toBeLessThan(0.5);
+		// Back to the door, in, and over it at 9 m/s.
+		run = { ...run, foot: onFoot.createPilot(out.foot!.position, now.heading) };
+		run = step(run).run;
+		expect(driveOffer(run, rules)).toBe('in');
+		run = step(run, { use: true }).run;
+		expect(run.drive?.id).toBe(id);
+		const d = run.drive!;
+		run = { ...run, drive: { ...d, vx: Math.sin(d.heading) * 9, vz: Math.cos(d.heading) * 9 } };
+		let over = false;
+		for (let i = 0; i < 150; i++) {
+			run = step(run).run;
+			const body = carBox(car, parkCar(run.drive!));
+			if (floorTop(body, on) > -Infinity) over = true;
+			// Never up on the roof sliding under it: it stays on the street.
+			expect(run.hand!.dropped[0]!.at.y).toBeLessThan(0.5);
+		}
+		expect(over).toBe(true);
+	});
+
 	it('never lands inside the parked Veritech when the pilot faces its leg and drops', () => {
 		const { run: out } = parkedAway();
 		const solids = machineSolids(out.craft, out.mode!, rules.guardian!.tuning);

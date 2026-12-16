@@ -168,20 +168,29 @@ const RESTING = 0.02;
 /**
  * Where an item lying at `at` comes to rest once what held it up has gone
  * (#1681: the car it lay on driven off): straight down onto the highest face
- * under it, as far as `fall`. A solid now standing round it (a car shoved or
- * parked onto it) lifts it onto its top, at most `lift` up; a taller one (a
- * Battloid's leg, #1700) pushes it out past its side (`pushedOut`). Still held
- * up, or nothing under it at all: `at` itself (the same record).
+ * under it, as far as `fall`. A solid in `still` now standing round it (a
+ * car shoved or parked onto it) lifts it onto its top, at most `lift` up; a
+ * taller one (a Battloid's leg, #1700) pushes it out past its side
+ * (`pushedOut`). One only passing over it (the car being driven, a tram)
+ * does neither, so it never rides a roof sliding under it. Still held up, or
+ * nothing under it at all: `at` itself (the same record).
  */
-export function settled(at: Vec3, world: FootSurroundings, t: HandTuning = HAND): Vec3 {
+export function settled(
+	at: Vec3,
+	world: FootSurroundings,
+	t: HandTuning = HAND,
+	still: FootSurroundings = world
+): Vec3 {
 	const top = at.y + RESTING;
-	const near = world.near(at.x, at.z, 1, at.y - t.fall, at.y + t.lift + 1);
-	// Inside a solid: the boxes spanning it, their highest face over it within `lift`.
-	const round = near.filter((b) => b.center.y - b.half.y < top && b.center.y + b.half.y > top);
+	const near = world.near(at.x, at.z, 1, at.y - t.fall, top + 1);
+	// Inside a solid that stands still: the boxes spanning it, their highest face over it within `lift`.
+	const round = still
+		.near(at.x, at.z, 1, at.y - 1, at.y + t.lift + 1)
+		.filter((b) => b.center.y - b.half.y < top && b.center.y + b.half.y > top);
 	const roof = round.length ? floorBelow(round, at.x, at.y + t.lift, at.z) : -Infinity;
 	if (roof > top) return { ...at, y: roof };
 	// Taller than that (#1700: a Battloid's leg stood up over it): out past its nearest side.
-	const out = round.some((b) => holds(b, at.x, top, at.z)) ? pushedOut(at, world, t) : null;
+	const out = round.some((b) => holds(b, at.x, top, at.z)) ? pushedOut(at, still, world, t) : null;
 	if (out) return out;
 	const y = top - heightAbove(near, { ...at, y: top });
 	return Number.isFinite(y) && y < at.y - RESTING ? { ...at, y } : at;
@@ -216,14 +225,19 @@ const PUSH_REACH = 6;
 
 /**
  * An item lying at `at` that a solid too tall to lift it onto (`lift`) has come
- * to stand round (#1700: the Veritech's leg landed or stood up on it): pushed
+ * to stand round, in `still` (#1700: the Veritech's leg landed or stood up on it): pushed
  * out past the nearest side, of it or of the tall solids standing against it,
  * that leaves it in none of them, and dropped onto the face there, a step up
  * at most. Null when nothing too tall holds it, or nothing is under the spot.
  */
-function pushedOut(at: Vec3, world: FootSurroundings, t: HandTuning): Vec3 | null {
+function pushedOut(
+	at: Vec3,
+	still: FootSurroundings,
+	world: FootSurroundings,
+	t: HandTuning
+): Vec3 | null {
 	const top = at.y + RESTING;
-	const tall = world
+	const tall = still
 		.near(at.x, at.z, PUSH_REACH, top, top)
 		.filter((b) => b.center.y + b.half.y > at.y + t.lift && holds(b, b.center.x, top, b.center.z));
 	if (!tall.some((b) => holds(b, at.x, top, at.z))) return null;

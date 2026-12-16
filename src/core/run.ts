@@ -6125,6 +6125,19 @@ function drivenStreet(run: Run, rules: RunRules): FootSurroundings {
 }
 
 /**
+ * The street with only the cars that stand still (#1681 review): every car
+ * where it was left, the one being driven not at all, neither where it was
+ * left nor where it is.
+ */
+function parkedStreet(run: Run, rules: RunRules): FootSurroundings {
+	const kit = rules.foot;
+	const drive = rules.drive;
+	const d = run.drive;
+	if (!kit || !drive || !d) return streetWorld(run, rules);
+	return drive.code.carsWorld(kit.world, drive.cars, run.cars, d.id);
+}
+
+/**
  * The parked machine's fitted solids, as the pilot walks round them
  * (onfoot/shape machineSolids). A spare on its lift (#451) rises through
  * where the pilot stands: its legs shoulder them aside, but the parts that
@@ -6148,17 +6161,19 @@ const NOWHERE: FootSurroundings = { near: () => [] };
  * it is (`drivenStreet`), the parked machine (`standingSolids`) and the
  * trams' cars where they stand (#1016).
  * The drop's spot (`dropSpot`), the beacon's (`plantSpot`), and what a lying
- * item rests on (`settleLying`) all read it.
+ * item rests on (`settleLying`) all read it. Not `moving`: only what stands
+ * still (`parkedStreet`, the machine), what a solid come to stand round an
+ * item may lift it onto.
  */
-function lyingWorld(run: Run, rules: RunRules): FootSurroundings {
+function lyingWorld(run: Run, rules: RunRules, moving = true): FootSurroundings {
 	const kit = rules.foot;
 	if (!kit) return NOWHERE;
-	const street = drivenStreet(run, rules);
+	const street = moving ? drivenStreet(run, rules) : parkedStreet(run, rules);
 	const solids = run.mode && rules.guardian ? standingSolids(run, run.craft, run.mode, rules) : [];
 	const code = kit.code;
 	const line = kit.tram;
 	const trains =
-		line && kit.tramRide !== 'classic'
+		moving && line && kit.tramRide !== 'classic'
 			? code.tramFrame(line, run.clock / 1000, run.tramHolds ?? code.NO_HOLDS)
 			: null;
 	if (!solids.length && !trains) return street;
@@ -6180,17 +6195,19 @@ function lyingWorld(run: Run, rules: RunRules): FootSurroundings {
 /**
  * Every item lying dropped (#918) rests on what is under it now (#1681): one
  * left on a car's roof falls to the street once the car is driven off, one
- * on the parked machine's foot once it walks or flies away. Never raised;
- * the trams carry theirs first (`carryLying`).
+ * on the parked machine's foot once it walks or flies away. A car shoved or
+ * parked onto one lifts it onto its roof; the car being driven over one, or
+ * a tram, does not. The trams carry theirs first (`carryLying`).
  */
 function settleLying(step: RunStep, rules: RunRules): RunStep {
 	const { run } = step;
 	const hand = run.hand;
 	if (!hand?.dropped.length || !rules.foot) return step;
 	const world = lyingWorld(run, rules);
+	const still = lyingWorld(run, rules, false);
 	const t = rules.hand?.tuning;
 	const dropped = hand.dropped.map((d) => {
-		const at = settled(d.at, world, t);
+		const at = settled(d.at, world, t, still);
 		return at === d.at ? d : { ...d, at };
 	});
 	return dropped.some((d, i) => d !== hand.dropped[i])

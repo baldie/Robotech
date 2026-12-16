@@ -30,8 +30,7 @@ import {
 import type { InteriorStream } from '../../core/city/stream';
 import type { Vec3 } from '../../core/math';
 import { createRuinSmoke, ruinCede } from '../../core/smoke/ruinSmoke';
-import { pickupGuess } from '../../core/city/protoculture';
-import { scatterPickups } from '../../core/city/ruinContents';
+import { ruinPickups, scatterPickups } from '../../core/city/ruinContents';
 import { ceilingSpots } from '../../core/city/wreck';
 import { ReliefDamage, type ReliefRuinState } from '../../core/city/reliefRuin';
 import type { ReliefPiece } from '../../core/city/relief';
@@ -242,21 +241,8 @@ export function createRuinKit(
 	function scatter(id: number, shape: ReturnType<typeof rubbleShape>) {
 		const found = protoculture?.();
 		if (!found) return;
-		const own =
-			found.known(id) ??
-			pickupGuess(layout, id).map((f) => ({
-				id: `${id}.${f.floor}`,
-				kind: 'crystal' as const,
-				floor: f.floor
-			}));
-		found.scatter(
-			scatterPickups(
-				layout,
-				id,
-				shape,
-				own.filter((p) => !found.collected.has(p.id))
-			)
-		);
+		// Its window doll (#1619) among them, first: always thrown onto the pile.
+		found.scatter(scatterPickups(layout, id, shape, ruinPickups(layout, id, found)));
 	}
 
 	/** The pilot's feet inside building `id`, under its roof: not on it. */
