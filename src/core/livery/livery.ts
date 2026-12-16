@@ -96,7 +96,7 @@ export function recolour(rgb: Rgb, livery: Livery): Rgb {
 	const shift = liveryShift(livery);
 	if (shift === 0) return [rgb[0], rgb[1], rgb[2]];
 	const [h, s, l] = toHsl(rgb);
-	return fromHsl([h + shift, s, l * 0.5]);
+	return fromHsl([h + shift, s, l]);
 }
 
 /** Whether a texel of the pilot's atlas is the stripe: in the region, and red. */
