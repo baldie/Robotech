@@ -328,7 +328,7 @@ nav button:focus-visible::before,
 	-webkit-text-stroke: var(--ui-ink-width) var(--ui-ink);
 	paint-order: stroke fill;
 }
-/* Input prompts (#1480, Options > Experimental): one chip for every press. The
+/* Input prompts (#1480, #1593 C): one chip for every press. The
    centre's hold chip (#use-hold) is the radial's cap again; a dimmed chip
    ("can't yet") shows glyph and word at 45%. */
 #use-hold circle {
@@ -393,7 +393,7 @@ nav button:focus-visible::before,
 }
 /* Chips on plates (option C): each centred word on a dark plate, the panels'
    fill at 72% with an ink edge, so it reads over sky and street alike. */
-body[data-prompts='plate'] :is(#repair-radial, #use-hold) .say {
+body[data-prompts] :is(#repair-radial, #use-hold) .say {
 	padding: 0.3em 0.7em 0.3em 0.9em;
 	margin-left: -0.6rem;
 	background: rgb(4 21 11 / 0.72);
@@ -483,7 +483,7 @@ body[data-prompts='plate'] :is(#repair-radial, #use-hold) .say {
 }
 /* Plates (option C): the chip's word on the dark plate, the cap at its end. */
 :root:root
-	body[data-prompts='plate']
+	body[data-prompts]
 	:is(#transform, #battloid, #fire, #missile, #hop, #crouch, #exit, #drop, #drive) {
 	background: rgb(4 21 11 / 0.72);
 	border: 2px solid var(--ui-ink);

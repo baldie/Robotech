@@ -208,7 +208,6 @@ import {
 	bindChipPresses,
 	chipRadial,
 	glyphDevice,
-	pickPrompts,
 	transformChips,
 	useChips,
 	type ChipView
@@ -532,10 +531,10 @@ const bossZoom = pickBossZoom(search);
 const useScheme = pickUseKey(search);
 setUseKeyScheme(useScheme);
 document.body.dataset['usekey'] = useScheme;
-// Input prompts (#1480, Options > Experimental): one design language, or today's two.
-// `?usekey=old` keeps its own old look whatever this says.
-const prompts = useScheme === 'new' ? pickPrompts(search) : 'two';
-if (prompts !== 'two') document.body.dataset['prompts'] = prompts;
+// Input prompts (#1480, #1593 C): every press a round chip with its word on a plate, on
+// keyboard, pad and touch. `?usekey=old` keeps its own old look.
+const chips = useScheme === 'new';
+if (chips) document.body.dataset['prompts'] = 'plate';
 /** The device whose glyphs the HUD draws: the one in hand, or `?glyphs=` for a capture. */
 const hudDevice = () => glyphDevice(search, input.device);
 const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
@@ -1026,7 +1025,7 @@ const refocus = () => canvas.focus({ preventScroll: true });
 // Tap or hold (#315); on touch a tap, with Battloid its own button (#324): see ui/hud/transformButton.
 // Input prompts' chips (#1480): Transform's tap chip taps on release, and the
 // Battloid button is its hold chip, the X hold's own (let go early, nothing).
-if (prompts === 'two') {
+if (!chips) {
 	bindTransformButton(transformButton, input, refocus);
 	bindBattloidButton(battloidButton, input, refocus);
 } else {
@@ -1071,7 +1070,7 @@ function showBattloidButton() {
 	// As Transform's hold chip (#1480) on every device, under the tap chip.
 	const show =
 		guardianOffered &&
-		(prompts !== 'two' ? !transformButton.hidden : isPhone() || input.device === 'touch') &&
+		(chips ? !transformButton.hidden : isPhone() || input.device === 'touch') &&
 		modeShows(modeNow, 'battloid');
 	if (battloidButton.hidden === show) battloidButton.hidden = !show;
 }
@@ -2672,26 +2671,22 @@ const repairRadial = bindRepairRadial(
 );
 // On touch the prompt is the button (#920): a tap, or a hold to repair, as the key.
 const usePresses =
-	useScheme === 'new' && repairRadialEl && prompts === 'two'
-		? bindExitPresses(repairRadialEl, input)
-		: null;
+	useScheme === 'new' && repairRadialEl && !chips ? bindExitPresses(repairRadialEl, input) : null;
 // Input prompts (#1480): the hold's chip under the tap's, and both chips press as the key.
 const useHoldEl = document.querySelector<HTMLElement>('#use-hold');
-const useHold = bindRepairRadial(prompts !== 'two' ? useHoldEl : null);
+const useHold = bindRepairRadial(chips ? useHoldEl : null);
 let centreChips: ChipView[] = [];
 const useChipPresses = {
 	press: () => input.pressExit(),
 	hold: (on: boolean) => input.holdExit(on)
 };
-const chipPresses =
-	prompts === 'two'
-		? []
-		: [
-				repairRadialEl &&
-					bindChipPresses(repairRadialEl, () => centreChips[0]?.role ?? 'none', useChipPresses),
-				useHoldEl &&
-					bindChipPresses(useHoldEl, () => centreChips[1]?.role ?? 'none', useChipPresses)
-			];
+const chipPresses = !chips
+	? []
+	: [
+			repairRadialEl &&
+				bindChipPresses(repairRadialEl, () => centreChips[0]?.role ?? 'none', useChipPresses),
+			useHoldEl && bindChipPresses(useHoldEl, () => centreChips[1]?.role ?? 'none', useChipPresses)
+		];
 /** The Use prompt was up last frame (#920): hidden, it lets go of a finger it holds. */
 let useShown = false;
 /** David's repair sound (#754), fetched the first time a repair is on offer. */
@@ -3097,7 +3092,7 @@ function useFrame(offer: ExitOffer, fighter: boolean, drive: DriveOffer = null) 
 	const held = holdOffer(offer) && input.exitHeld();
 	const device = hudDevice();
 	labelThumbButtons(keyedButtons, device, fighter);
-	if (prompts !== 'two') return chipFrame(offer, drive, device, fill);
+	if (chips) return chipFrame(offer, drive, device, fill);
 	const view = useView(offer, device, held, fill);
 	repairRadial.show(view);
 	repairRadialEl?.classList.toggle('tap', !!view && input.device === 'touch');
@@ -4611,7 +4606,7 @@ engine.runRenderLoop(() => {
 	);
 	// The car's button (#810, #1383): beside a parked car on foot, Get in; in one, Get out (nothing while too fast, #1473).
 	// Input prompts (#1480): getting in is centred with the other context actions; getting out stays here.
-	driveButton.show(prompts !== 'two' && (drive === 'in' || drive === 'dead') ? null : drive);
+	driveButton.show(chips && (drive === 'in' || drive === 'dead') ? null : drive);
 	input.setArmed(armed, caps.input.map === 'flight');
 	// In space (#855) the click and Q fire it; the button is for touch, once
 	// the intruder is there, as the Missiles button waits: the first screen stays as it was.

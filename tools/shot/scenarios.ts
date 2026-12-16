@@ -44,9 +44,8 @@ const PHONE_UP: Step[] = [
 ];
 
 /**
- * Input prompts (#1480): the same three moments on a desktop and a phone, for
- * each option of Options > Experimental > Input prompts (`--query prompts=chips`,
- * `prompts=plate`; `glyphs=pad` draws a pad's glyphs). On a phone a finger lands
+ * Input prompts (#1480, #1593 C): the same three moments on a desktop and a phone
+ * (`glyphs=pad` draws a pad's glyphs). On a phone a finger lands
  * and lifts first, so the HUD draws for touch.
  */
 const PROMPT_MOMENTS: Record<string, { about: string; query: string }> = {
