@@ -1,6 +1,6 @@
 /**
  * The pilot's helmet stripe in the player's colour (#1578, #1550 A): the
- * shader side of core/multiplayer/livery (`onStripe`, `recolour`), which it
+ * shader side of core/livery/livery (`onStripe`, `recolour`), which it
  * mirrors. Red, today's colour, adds nothing, so the pilot's shader and every
  * single-player shot stay exactly as they were.
  */
@@ -10,14 +10,14 @@ import {
 	STRIPE_CHROMA,
 	STRIPE_HUE,
 	type Livery
-} from '../../core/multiplayer/livery';
+} from '../../core/livery/livery';
 
 const f = (v: number) => v.toFixed(4);
 
 /** Declarations and the `livery()` function the prop fragment calls under `LIVERY`. */
 export const LIVERY_GLSL = /* glsl */ `
 #ifdef LIVERY
-// How far red's hue turns, a fraction of a turn (core/multiplayer/livery liveryShift / 360).
+// How far red's hue turns, a fraction of a turn (core/livery/livery liveryShift / 360).
 uniform float liveryShift;
 float liveryChannel(float p, float q, float t) {
 	float k = fract(t);
