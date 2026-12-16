@@ -282,9 +282,7 @@ import {
 	cityTilt,
 	easeTilt,
 	glassInView,
-	heldTilt,
 	pickSkyBattle,
-	pickSkyHold,
 	screenReach,
 	skylineFor,
 	type SkyGaze,
@@ -813,8 +811,6 @@ let arrivalCity: ArrivalCity | null = startArriving
 arrivalCity?.show(true);
 /** The battle seen from the city (#1013, core/city/skyBattle): raised, or `?skybattle=low`. */
 const skyBattle = pickSkyBattle(search);
-/** How the city's battle re-seats (#1511): 'reseat' as shipped, or `?skyhold=still`. */
-const skyHold = pickSkyHold(search);
 /** The battle's tilt as last drawn; null before the first frame, which takes its target at once. */
 let skyTilt: number | null = null;
 /** The tilt the battle holds (#1234, #1511, core/city/skyBattle cityTilt); null on a cut, which takes it afresh. */
@@ -5001,7 +4997,7 @@ engine.runRenderLoop(() => {
 		// ahead of the eye, wherever it is; `?skybattle=low` keeps it on the
 		// horizon. It sits at infinity (#1234): it holds its tilt through the bob and
 		// the shake, and re-seats (easing) where the roofs or the sill would hide it.
-		// `?skyhold=still` (#1511, card #1532; `view`): it never re-seats while any of
+		// It holds still (#1511, card #1532 B): it never re-seats while any of
 		// the window can be on screen, only while the eye looks away, and then at once.
 		// Into or out of the city is a cut (under the arrival's black): it snaps.
 		if (inCity !== skyInCity) skyTilt = skyHeld = null;
@@ -5014,17 +5010,12 @@ engine.runRenderLoop(() => {
 			},
 			reach: screenReach(lens().fov, engine.getRenderWidth(), engine.getRenderHeight())
 		};
-		const skyStill = skyHold === 'still';
 		const skySky = inCity && cityNow && skyBattle === 'high' ? skylineFor(cityNow.layout) : null;
-		skyHeld = skySky
-			? skyStill
-				? cityTilt(skySky, drawn.eye, skyHeld, skyGaze)
-				: heldTilt(skySky, eyeNow, skyHeld)
-			: null;
+		skyHeld = skySky ? cityTilt(skySky, drawn.eye, skyHeld, skyGaze) : null;
 		skyTilt = easeTilt(
 			skyTilt,
 			skyHeld?.tilt ?? 0,
-			skyStill && !glassInView(skyGaze) ? Infinity : (frozen || paused ? 0 : fxDt) / 1000
+			!glassInView(skyGaze) ? Infinity : (frozen || paused ? 0 : fxDt) / 1000
 		);
 		game.tiltBattle(skyTilt);
 		// The city's shadows centre on what a cutscene frames (#1244): a raid's wave lands far off.
