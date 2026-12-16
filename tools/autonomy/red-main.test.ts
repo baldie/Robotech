@@ -3,11 +3,15 @@ import {
 	MAX_FILINGS,
 	code,
 	failedTestsIn,
+	failingRun,
+	redBugFor,
 	redDeps,
 	firstParentChain,
+	namesTest,
 	runRedCi,
 	testMarker,
 	trustedRunIds,
+	type ClosedBug,
 	type RedDeps
 } from './red-main.ts';
 import type { CheckRun, MainCommit, OpenPr } from './merge-sweep.ts';
@@ -37,6 +41,7 @@ interface World {
 	tests?: Record<string, string[]>;
 	reported?: number[];
 	bugs?: { number: number; body: string }[];
+	closed?: ClosedBug[];
 }
 
 function fake(w: World) {
@@ -53,6 +58,7 @@ function fake(w: World) {
 		failedTests: async (job) => w.tests?.[job.name] ?? [],
 		reportedRuns: async () => new Set(w.reported ?? []),
 		openRedBugs: async () => bugs,
+		closedBugs: async () => w.closed ?? [],
 		fileBug: async (title, body) => {
 			filed.push({ title, body });
 			bugs.push({ number: 900 + filed.length, body });
@@ -251,6 +257,79 @@ describe('review fixes', () => {
 	});
 });
 
+describe('a test a closed bug already fixed (#1655)', () => {
+	// #1535's shape: filed by hand, no markers, the test named in prose.
+	const handFiled = (closedAt: string): ClosedBug => ({
+		number: 1535,
+		closedAt,
+		body: '`src/core/haze.test.ts` > "haze" > **"fades"** fails some of the time.'
+	});
+
+	it('files nothing for an older red run of a test a bug closed after that merge', async () => {
+		const w = fake({
+			commits: [commit('old1234567')], // landed 10:00Z
+			runs: { old1234567: redMain(700) },
+			tests: { 'ci fast': [TEST] },
+			closed: [handFiled('2026-12-15T10:21:00Z')]
+		});
+		await runRedCi(w.deps);
+		expect(w.filed).toHaveLength(0);
+		expect(w.comments).toHaveLength(0);
+	});
+
+	it('counts a closed red-ci bug by its marker too', async () => {
+		const w = fake({
+			commits: [commit('old7654321')],
+			runs: { old7654321: redMain(701) },
+			tests: { 'ci fast': [TEST] },
+			closed: [{ number: 1649, closedAt: '2026-12-15T11:00:00Z', body: testMarker(TEST) }]
+		});
+		await runRedCi(w.deps);
+		expect(w.filed).toHaveLength(0);
+	});
+
+	it('still files when the test went red again after the bug closed', async () => {
+		const w = fake({
+			commits: [commit('new1234567')], // landed 10:00Z
+			runs: { new1234567: redMain(702) },
+			tests: { 'ci fast': [TEST] },
+			closed: [handFiled('2026-12-15T09:00:00Z')]
+		});
+		await runRedCi(w.deps);
+		expect(w.filed).toHaveLength(1);
+	});
+
+	it('files only the tests the closed bug does not name', async () => {
+		const w = fake({
+			commits: [commit('mix1234567')],
+			runs: { mix1234567: redMain(703) },
+			tests: { 'ci fast': [TEST, 'src/core/other.test.ts > other > breaks'] },
+			closed: [handFiled('2026-12-15T10:21:00Z')]
+		});
+		await runRedCi(w.deps);
+		expect(w.filed).toHaveLength(1);
+		expect(w.filed[0]!.body).not.toContain(testMarker(TEST));
+		expect(w.filed[0]!.body).toContain('other > breaks');
+	});
+
+	it('never matches a job-name key by prose, only by marker', async () => {
+		const w = fake({
+			commits: [commit('job1234567')],
+			runs: { job1234567: redMain(704) },
+			closed: [{ number: 9, closedAt: '2026-12-15T11:00:00Z', body: 'job: ci fast went red' }]
+		});
+		await runRedCi(w.deps);
+		expect(w.filed).toHaveLength(1);
+	});
+
+	it('needs the test name, not only its file', () => {
+		expect(namesTest('`src/core/haze.test.ts` broke', TEST)).toBe(false);
+		expect(namesTest('src/core/haze.test.ts: "fades" flakes', TEST)).toBe(true);
+		expect(namesTest('see src/core/haze.test.ts', 'src/core/haze.test.ts')).toBe(true);
+		expect(namesTest('job: ci fast', 'job: ci fast')).toBe(false);
+	});
+});
+
 describe('failedTestsIn', () => {
 	it('reads Vitest FAIL headers out of a timestamped, coloured job log', () => {
 		const log = [
@@ -312,6 +391,20 @@ describe('the REST adapter (redDeps), with fetch stubbed', () => {
 		expect(got.map((b) => b.number)).toEqual([6]);
 	});
 
+	it('reads closed bugs from the bot and the owner, never a stranger', async () => {
+		stub({
+			'/issues?labels=bug&state=closed': [
+				{ number: 1, user: stranger, body: TEST, closed_at: '2026-12-15T10:00:00Z' },
+				{ number: 2, user: bot, body: TEST, closed_at: '2026-12-15T10:00:00Z' },
+				{ number: 3, user: { login: 'baldie' }, body: TEST, closed_at: '2026-12-15T10:00:00Z' },
+				{ number: 4, user: bot, body: TEST, closed_at: '2026-12-15T10:00:00Z', pull_request: {} }
+			]
+		});
+		const got = await redDeps(base, 't').closedBugs(new Date(NOW.getTime() - 86_400_000));
+		expect(got.map((b) => b.number)).toEqual([2, 3]);
+		expect(got[0]!.closedAt).toBe('2026-12-15T10:00:00Z');
+	});
+
 	it('still knows a run commented on an open bug before the window', async () => {
 		stub({
 			'/issues?labels=bug&state=open': [{ number: 6, user: bot, body: testMarker(TEST) }],
@@ -338,5 +431,76 @@ describe('a run split across the cap', () => {
 		await runRedCi(w.deps);
 		expect(w.filed).toHaveLength(MAX_FILINGS);
 		expect(w.comments).toHaveLength(0);
+	});
+});
+
+// --- Holding merges on a red main (#1678) ----------------------------------
+
+describe('failingRun and redBugFor (#1678)', () => {
+	const failing = (keys: string[]) => keys;
+	it('lists every failing test of the latest red ci, past the filing cap of five', async () => {
+		const runs = [
+			check('ci', 'failure', 7),
+			check('ci fast', 'failure', 7),
+			check('ci build', 'success', 7)
+		];
+		const names = [
+			'a.test.ts > 1',
+			'b.test.ts > 2',
+			'c.test.ts > 3',
+			'd.test.ts > 4',
+			'e.test.ts > 5',
+			'f.test.ts > 6'
+		];
+		const run = await failingRun(
+			runs,
+			async () => failing(names),
+			() => {}
+		);
+		expect(run?.runId).toBe(7);
+		expect(run?.keys).toEqual(names);
+	});
+	it('is null for a green, running or only-cancelled ci', async () => {
+		const none = async () => [];
+		expect(await failingRun([check('ci', 'success', 7)], none, () => {})).toBeNull();
+		expect(await failingRun([check('ci', null, 7, 'in_progress')], none, () => {})).toBeNull();
+		expect(
+			await failingRun(
+				[check('ci', 'failure', 7), check('ci fast', 'cancelled', 7)],
+				none,
+				() => {}
+			)
+		).toBeNull();
+	});
+	it('keys a failed part with no readable log by its job name', async () => {
+		const runs = [check('ci', 'failure', 7), check('ci build', 'failure', 7)];
+		const run = await failingRun(
+			runs,
+			async () => {
+				throw new Error('403');
+			},
+			() => {}
+		);
+		expect(run?.keys).toEqual(['job: ci build']);
+	});
+
+	const bug = (number: number, keys: string[]) => ({
+		number,
+		body: `Red.\n${keys.map(testMarker).join('\n')}`
+	});
+	it('names the open red bug when every failing test is one it names', () => {
+		const bugs = [bug(1670, ['job: ci build', TEST, 'x.test.ts > y'])];
+		expect(redBugFor([TEST], bugs)).toBe(1670);
+		expect(redBugFor([TEST, 'job: ci build'], bugs)).toBe(1670);
+	});
+	it('is null when any failure is the PR’s own, or there are none', () => {
+		const bugs = [bug(1670, [TEST])];
+		expect(redBugFor([TEST, 'src/own.test.ts > mine'], bugs)).toBeNull();
+		expect(redBugFor(['job: ci lint'], bugs)).toBeNull();
+		expect(redBugFor([], bugs)).toBeNull();
+		expect(redBugFor([TEST], [])).toBeNull();
+	});
+	it('reads a test named only in prose as not named: a marker is the bug’s own record', () => {
+		expect(redBugFor([TEST], [{ number: 9, body: `Fails: ${TEST}` }])).toBeNull();
 	});
 });

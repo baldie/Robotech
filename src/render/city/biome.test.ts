@@ -6,6 +6,7 @@ import { cityProxies } from '../../core/city/biome';
 import { dressCity } from '../../core/city/dressing';
 import { evacuate } from '../../core/city/evacuation';
 import { cityLayout } from '../../core/city/simCity';
+import { TOWER_IDS } from '../../core/city/kits';
 import { macrossCity } from '../../core/city/levels';
 import { loadCityBiome } from './biome';
 
@@ -29,8 +30,15 @@ describe('loadCityBiome', () => {
 		const scene = new Scene(new NullEngine());
 		const city = loadCityBiome(scene, '?cityseed=3', { lowPower: true, graze: defaultGrazeTuning });
 		expect(city.seed).toBe(3);
-		// The UN Spacy depots stand in it (#446, standard since #605 A), the prefabs (#1295) and the landmark towers (#1294).
+		// The expected layout is the render path's own, so it cannot catch a city that lost its
+		// contents: assert the UN Spacy hangar (#1258), a depot (#446), a landmark tower (#1294) and
+		// an enterable prefab (#1381) stand in it, then that the proxies are those of this layout.
 		const layout = cityLayout('?cityseed=3', 3);
+		expect(layout.spacyHangar).toBeTruthy();
+		expect(layout.buildings.some((b) => b.depot)).toBe(true);
+		const towers: readonly string[] = TOWER_IDS;
+		expect(layout.buildings.some((b) => b.prefab && towers.includes(b.prefab.id))).toBe(true);
+		expect(layout.buildings.some((b) => b.prefab?.open)).toBe(true);
 		// The jam cars of the evacuation (#376) are boxes too.
 		const jam = evacuate(layout, { lowPower: true }, dressCity(layout, { lowPower: true })).cars;
 		expect(city.proxies).toEqual(cityProxies(layout, jam));

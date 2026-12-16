@@ -12,7 +12,8 @@ import {
 	itemsHome,
 	shownAt,
 	nearestDropped,
-	pickUp
+	pickUp,
+	settled
 } from './hand';
 
 // The street's top at y 0, and a kerb-high step and a wall to drop beside.
@@ -151,6 +152,48 @@ describe('a dropped kit and its rack (#925)', () => {
 		expect(last).toBeLessThanOrEqual(11);
 		// Never going home (its home down): never blinks.
 		for (let t = start; t < HAND.homeMs * 2; t += 50) expect(shownAt(d, t, false)).toBe(true);
+	});
+});
+
+describe('an item a solid comes to stand round (#1700)', () => {
+	const at = { x: 0, y: 0, z: 0 };
+
+	it('is pushed out past the nearest side of one too tall to lift it onto, onto the street', () => {
+		// A leg 7.6 m tall, its +x side 0.4 m from the item, its -x side 2.1 m.
+		const leg = box({ x: -0.85, y: 3.8, z: 0 }, { x: 1.25, y: 3.8, z: 1.4 });
+		const out = settled(at, world(leg));
+		expect(out.x).toBeGreaterThan(0.4);
+		expect(out.x).toBeLessThan(0.7);
+		expect(out.z).toBeCloseTo(0, 9);
+		expect(out.y).toBeCloseTo(0, 9);
+	});
+
+	it('is pushed on past a second solid that stands against the first', () => {
+		const leg = box({ x: -0.85, y: 3.8, z: 0 }, { x: 1.25, y: 3.8, z: 1.4 });
+		const next = box({ x: 1.0, y: 3.8, z: 0 }, { x: 0.6, y: 3.8, z: 3 });
+		const out = settled(at, world(leg, next));
+		for (const b of [leg, next])
+			expect(
+				Math.abs(out.x - b.center.x) < b.half.x && Math.abs(out.z - b.center.z) < b.half.z
+			).toBe(false);
+		expect(out.y).toBeCloseTo(0, 9);
+	});
+
+	it('is pushed past a side with a face under it, never off over a drop', () => {
+		// The leg's nearest side (+x) stands over a hole: no street there.
+		const leg = box({ x: -0.85, y: 3.8, z: 0 }, { x: 1.25, y: 3.8, z: 1.4 });
+		const ground = box({ x: -50, y: -30, z: 0 }, { x: 50, y: 30, z: 50 });
+		const out = settled(at, { near: () => [ground, leg] });
+		expect(out.x).toBeLessThanOrEqual(0);
+		expect(Math.abs(out.x - leg.center.x) < leg.half.x && Math.abs(out.z) < leg.half.z).toBe(false);
+		expect(out.y).toBeCloseTo(0, 9);
+	});
+
+	it('is left be under one standing clear over it, and lifted onto a car-high one as before', () => {
+		const table = box({ x: 0, y: 6, z: 0 }, { x: 2, y: 0.8, z: 2 });
+		expect(settled(at, world(table))).toBe(at);
+		const car = box({ x: 0, y: 0.7, z: 0 }, { x: 1, y: 0.7, z: 2.2 });
+		expect(settled(at, world(car)).y).toBeCloseTo(1.4, 9);
 	});
 });
 

@@ -249,7 +249,13 @@ import { pickScorch, transformBurst, type Jet } from './core/exhaust/scorch';
 import type { BreakablesKit } from './render/city/breakablesView';
 import type { AcUnitView } from './render/city/acUnitView';
 import type { RuinKit } from './render/city/ruinView';
-import { footprintOf, onBuilding, type RuinEvent } from './core/city/ruin';
+import {
+	feelsTremor,
+	footprintOf,
+	onBuilding,
+	RUIN_STAGES,
+	type RuinEvent
+} from './core/city/ruin';
 import { joltOf } from './core/city/breakThrough';
 import { askStreet, fallenBox, streetCrossings, worldStepMs } from './core/worldStep';
 import type { GlassAudio } from './ui/glassAudio';
@@ -2492,9 +2498,19 @@ function stepCity(ms: number) {
 				: shotRuin.building;
 		const at = wallPoint(layout, id);
 		const n = at ? roundsTo(ruins.health(id), shotRuin.stage) : 0;
+		// Past the last leg (#1632): it comes down at once, as the shot's clock expects.
+		if (
+			shotRuin.stage === 'rumbling' ||
+			shotRuin.stage === 'falling' ||
+			shotRuin.stage === 'rubble'
+		)
+			ruins.ruins.waive(id);
 		for (let k = 0; k < n; k++) ruins.hit('round', at!);
 	}
-	for (const e of ruins.step(ms, feet)) {
+	const stepped = ruins.step(ms, feet);
+	// The four damage stages' smoke and fire (#1632): render reacting to the step's events.
+	(arrivalCity?.city ?? city)?.ruinStages?.step(ms, stepped, ruins.ruins);
+	for (const e of stepped) {
 		if (e.kind === 'fall' && layout) {
 			const box = fallenBox(layout, e.building);
 			if (box) actOn({ kind: 'fell', building: e.building, box });
@@ -2568,8 +2584,12 @@ function shipShiver<V extends ChaseView | null>(v: V, s: number | null): V {
  * holes, scorch: none left in the air). Heard and seen at the frame, after
  * the step that changed it. Its settle, the swap to rubble, is the kit's alone.
  */
-function ruinEvent(kit: RuinKit, e: { kind: string; building: number }, ear: Vec3) {
-	if (e.kind === 'settle') return;
+function ruinEvent(kit: RuinKit, e: RuinEvent, ear: Vec3, feet: Vec3 | null) {
+	if (e.kind === 'settle' || e.kind === 'stage') return;
+	if (e.kind === 'tremor') {
+		tremor(kit, e.building, ear, feet);
+		return;
+	}
 	// A building rumbling or coming down (#581): no hit on the hull outside over it (#743).
 	if (e.kind === 'rumble' || e.kind === 'fall') shipCollapseAt = cityClock;
 	const at = kit.centre(e.building);
@@ -2615,6 +2635,27 @@ function ruinEvent(kit: RuinKit, e: { kind: string; building: number }, ear: Vec
 	// The pilot inside killed, and what stood in it gone, was the step's (core/worldStep buildingDown).
 	document.body.dataset['fallen'] = String(Number(document.body.dataset['fallen'] ?? 0) + 1);
 }
+/**
+ * A hurt building shaking (#1632): felt by anyone inside it or on its roof
+ * (never sat in a car, #1498), as the impact shake is, with dust off its
+ * ceilings; heard as a low groan nearby. With `?ruinstages=off` (view), none.
+ */
+function tremor(kit: RuinKit, id: number, ear: Vec3, feet: Vec3 | null) {
+	const here = arrivalCity?.city ?? city;
+	if (!here?.ruinStages) return;
+	const at = kit.centre(id);
+	const d = Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z);
+	cityAudio?.hear([{ event: 'heavy', distance: d, force: 0.35 }]);
+	if (run.drive) return;
+	// The pilot's feet on foot, else the machine (landed on the roof).
+	if (!feelsTremor(here.layout, id, feet ?? run.craft.position, feet ? 1 : 8)) return;
+	const last = kit.health(id).level === 4;
+	const jolt = RUIN_STAGES.tremorShake[last ? 'lastLeg' : 'heavy'];
+	graze.jolt(jolt * (prefersReducedMotion() ? 0.25 : 1));
+	siftCeiling(jolt * 1.6);
+}
+/** Seconds to the next sift inside a hurt building (#1632). */
+let stageDustIn = 0;
 /**
  * A headless check's line-up on the space intruder (#903, tools): the craft
  * `back` metres short of it, nose on it, so the next steps ram it. Dev and
@@ -3382,6 +3423,7 @@ function reset(again = false) {
 	(arrivalCity?.city ?? city)?.breakables?.reset();
 	// Building destruction (#454): and every building stands again.
 	(arrivalCity?.city ?? city)?.ruins?.reset();
+	(arrivalCity?.city ?? city)?.ruinStages?.reset();
 	// Ceiling dust (#806): none left in the air.
 	(arrivalCity?.city ?? city)?.ceilingDust?.reset();
 	// The lanterns (#1056): every one still, and hung again.
@@ -5054,7 +5096,8 @@ engine.runRenderLoop(() => {
 		// The pilot's feet (#531): inside a badly hurt building, smoke pools under the ceiling round them.
 		const feet = run.foot?.position ?? null;
 		ruins.frame(feet);
-		for (const e of ruinEvents) ruinEvent(ruins, e, eyeNow);
+		(arrivalCity?.city ?? city)?.ruinStages?.draw();
+		for (const e of ruinEvents) ruinEvent(ruins, e, eyeNow, feet);
 		// An air conditioner smashing on the sidewalk (#1060): its crunch from where it lands.
 		cityAudio?.hear((arrivalCity?.city ?? city)?.acUnits?.heard(eyeNow) ?? []);
 		// A round striking one (#1124): the car hit's spark, so every hit reads as one.
@@ -5069,6 +5112,19 @@ engine.runRenderLoop(() => {
 				siftCeiling(CEILING_DUST.rumble);
 			}
 		} else rumbleDustIn = 0;
+		// Inside a hurt building (#1632): dust sifts from its ceilings, perpetually, more as it worsens.
+		const level =
+			inside >= 0 && (arrivalCity?.city ?? city)?.ruinStages && ruins.ruins.standing(inside)
+				? (ruins.ruins.health(inside).level ?? 0)
+				: 0;
+		if (level >= 2 && !(frozen || paused)) {
+			const dust = RUIN_STAGES.dust[level >= 4 ? 'lastLeg' : level === 3 ? 'heavy' : 'medium'];
+			stageDustIn -= fxDt / 1000;
+			if (stageDustIn <= 0) {
+				stageDustIn = dust.every;
+				siftCeiling(dust.shake);
+			}
+		} else stageDustIn = 0;
 		if (import.meta.env.MODE !== 'production') {
 			(globalThis as { __robotechRuins?: RuinKit }).__robotechRuins = ruins;
 			// Where the machine stands, for a headless check to pick a building in view.

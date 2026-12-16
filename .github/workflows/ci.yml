@@ -273,10 +273,56 @@ jobs:
         if: steps.scope.outputs.visual != 'true'
         run: echo "tools/ci/scope.ts found no change that can reach the built game"
 
+  # Every standing thing casts a shadow or says why not (#1650): the shadow
+  # audit over shot moments of the built game (tools/shot/shadows.ts). Its
+  # own runner beside the shards; `visual` is green only when it is.
+  shadows:
+    name: visual shadows
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    outputs:
+      ran: ${{ steps.scope.outputs.visual }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - id: scope
+        run: node --no-warnings tools/ci/scope.ts
+      - if: steps.scope.outputs.visual == 'true'
+        run: npm ci
+      - id: pw
+        if: steps.scope.outputs.visual == 'true'
+        run: echo "version=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+      - if: steps.scope.outputs.visual == 'true'
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-shell-${{ runner.os }}-${{ steps.pw.outputs.version }}
+      - name: Install Playwright (headless shell and OS deps)
+        if: steps.scope.outputs.visual == 'true'
+        run: |
+          for attempt in 1 2 3; do
+            sudo apt-get update && npx playwright install --with-deps --only-shell chromium && exit 0
+            echo "::warning::Playwright install failed (attempt $attempt of 3)"
+            [ "$attempt" -lt 3 ] && sleep $((attempt * 20))
+          done
+          exit 1
+      - if: steps.scope.outputs.visual == 'true'
+        run: npm run build
+      - if: steps.scope.outputs.visual == 'true'
+        run: npm run shadows
+      - name: Shadow check skipped (nothing the game is built from changed)
+        if: steps.scope.outputs.visual != 'true'
+        run: echo "tools/ci/scope.ts found no change that can reach the built game"
+
   # The required check: green only when every shard is. On a failure the
   # expected | actual | diff images are in the `visual-diff` artifact.
   visual:
-    needs: visual-shard
+    needs: [visual-shard, shadows]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -293,5 +339,10 @@ jobs:
             echo "visual shards: $RESULT"
             exit 1
           fi
+          if [ "$SHADOWS" != "success" ]; then
+            echo "shadow check: $SHADOWS"
+            exit 1
+          fi
         env:
           RESULT: ${{ needs.visual-shard.result }}
+          SHADOWS: ${{ needs.shadows.result }}

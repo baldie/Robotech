@@ -21,7 +21,8 @@
  * Engine-free.
  */
 import { floorBelow } from '../collision/floor';
-import { raycast } from '../collision/proxy';
+import { raycast, type Box } from '../collision/proxy';
+import { reachOf } from '../collision/reach';
 import { heightAbove } from '../gear/gear';
 import type { Vec3 } from '../math';
 import type { FootSurroundings } from '../onfoot/exit';
@@ -42,7 +43,7 @@ export const HAND = {
 	/**
 	 * A solid that comes to stand over a lying item (a car shoved or parked onto
 	 * it, #1681 review) lifts it onto its top when that is at most this far up
-	 * (m): a car's roof. Anything taller leaves it where it lay.
+	 * (m): a car's roof. Anything taller pushes it out past its side (#1700).
 	 */
 	lift: 3.5,
 	/**
@@ -168,10 +169,12 @@ const RESTING = 0.02;
  * Where an item lying at `at` comes to rest once what held it up has gone
  * (#1681: the car it lay on driven off): straight down onto the highest face
  * under it, as far as `fall`. A solid in `still` now standing round it (a
- * car shoved or parked onto it) lifts it onto its top, at most `lift` up; one
- * only passing over it (the car being driven, a tram) does not, so it never
- * rides a roof sliding under it. Still held up, or nothing under it at all:
- * `at` itself (the same record).
+ * car shoved or parked onto it) lifts it onto its top, at most `lift` up; a
+ * taller one (a Battloid's leg, #1700) pushes it out past its side
+ * (`pushedOut`). One only passing over it (the car being driven, a tram, the machine
+ * walking or mid transform)
+ * does neither, so it never rides a roof sliding under it. Still held up, or
+ * nothing under it at all: `at` itself (the same record).
  */
 export function settled(
 	at: Vec3,
@@ -187,8 +190,84 @@ export function settled(
 		.filter((b) => b.center.y - b.half.y < top && b.center.y + b.half.y > top);
 	const roof = round.length ? floorBelow(round, at.x, at.y + t.lift, at.z) : -Infinity;
 	if (roof > top) return { ...at, y: roof };
+	// Taller than that (#1700: a Battloid's leg stood up over it): out past its nearest side.
+	const out = round.some((b) => holds(b, at.x, top, at.z)) ? pushedOut(at, still, world, t) : null;
+	if (out) return out;
 	const y = top - heightAbove(near, { ...at, y: top });
 	return Number.isFinite(y) && y < at.y - RESTING ? { ...at, y } : at;
+}
+
+/** How far past a solid's side (m) an item it came to stand round is put: clear of it, at its foot. */
+const PUSHED_CLEAR = 0.15;
+
+/** A box's own frame on plan (#795, collision/reach): turned about +y, else its world reach, generous. */
+function planFrame(b: Box) {
+	const r = reachOf(b);
+	const { cos, sin } = r.yaw ?? { cos: 1, sin: 0 };
+	const hx = r.yaw ? b.half.x : r.x,
+		hz = r.yaw ? b.half.z : r.z;
+	return {
+		hx,
+		hz,
+		local: (x: number, z: number) => {
+			const dx = x - b.center.x,
+				dz = z - b.center.z;
+			return { lx: dx * cos - dz * sin, lz: dx * sin + dz * cos };
+		},
+		world: (lx: number, lz: number) => ({
+			x: b.center.x + lx * cos + lz * sin,
+			z: b.center.z - lx * sin + lz * cos
+		})
+	};
+}
+
+/** How far round an item (m) the solids that might shove it are gathered. */
+const PUSH_REACH = 6;
+
+/**
+ * An item lying at `at` that a solid too tall to lift it onto (`lift`) has come
+ * to stand round, in `still` (#1700: the Veritech's leg landed or stood up on it): pushed
+ * out past the nearest side, of it or of the tall solids standing against it,
+ * that leaves it in none of them, and dropped onto the face there, a step up
+ * at most. Null when nothing too tall holds it, or no free side has a face under it.
+ */
+function pushedOut(
+	at: Vec3,
+	still: FootSurroundings,
+	world: FootSurroundings,
+	t: HandTuning
+): Vec3 | null {
+	const top = at.y + RESTING;
+	const tall = still
+		.near(at.x, at.z, PUSH_REACH, top, top)
+		.filter((b) => b.center.y + b.half.y > at.y + t.lift && holds(b, b.center.x, top, b.center.z));
+	if (!tall.some((b) => holds(b, at.x, top, at.z))) return null;
+	// Each tall solid's four sides, just past them, square out from the item.
+	const spots = tall.flatMap((b) => {
+		const f = planFrame(b);
+		const { lx, lz } = f.local(at.x, at.z);
+		const ex = f.hx + PUSHED_CLEAR,
+			ez = f.hz + PUSHED_CLEAR;
+		return [f.world(ex, lz), f.world(-ex, lz), f.world(lx, ez), f.world(lx, -ez)];
+	});
+	spots.sort((a, b) => Math.hypot(a.x - at.x, a.z - at.z) - Math.hypot(b.x - at.x, b.z - at.z));
+	// The nearest free one with a face under it: a side over a drop is passed by.
+	const from = at.y + t.stepUp;
+	for (const p of spots) {
+		if (tall.some((b) => holds(b, p.x, top, p.z))) continue;
+		const y =
+			from - heightAbove(world.near(p.x, p.z, 1, at.y - t.fall, from + 1), { ...p, y: from });
+		if (Number.isFinite(y)) return { x: p.x, y, z: p.z };
+	}
+	return null;
+}
+
+/** Whether box `b` holds the point (x, y, z): over its footprint on plan and between its sole and top. */
+function holds(b: Box, x: number, y: number, z: number): boolean {
+	if (b.center.y - b.half.y >= y || b.center.y + b.half.y <= y) return false;
+	const f = planFrame(b);
+	const { lx, lz } = f.local(x, z);
+	return Math.abs(lx) < f.hx && Math.abs(lz) < f.hz;
 }
 
 /**

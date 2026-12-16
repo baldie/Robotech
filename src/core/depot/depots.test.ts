@@ -137,7 +137,9 @@ describe('the depots as bunkers (#1074)', () => {
 			).toBe(true);
 			expect(now.parts[0]!.y0).toBe(0);
 			// #454: as tough as the shed would have been.
-			expect(new Ruins(city).health(id).max).toBe(new Ruins(sheds).health(id).max);
+			expect(new Ruins(city, { floor: false }).health(id).max).toBe(
+				new Ruins(sheds, { floor: false }).health(id).max
+			);
 		}
 		// Every candidate is on the street's level: never a terrace.
 		for (const id of depotCandidates(layout))
@@ -150,7 +152,8 @@ describe('the last depot standing (#446, David)', () => {
 		const city = withDepots(layout);
 		const ids = depotsOf(city).map((d) => d.building);
 		expect(ids.length).toBeGreaterThanOrEqual(2);
-		const ruins = new Ruins(city);
+		// #454's buildings: no last leg's floor (#1632) to wait out between the hits.
+		const ruins = new Ruins(city, { floor: false });
 		const [last, ...rest] = ids as [number, ...number[]];
 		const fresh = ruins.health(last);
 		// The one that will be last loses a third first.

@@ -25,6 +25,7 @@ import {
 	type RuinCause,
 	type RuinEvent,
 	type RuinHealth,
+	type RuinOptions,
 	type SavedBox
 } from '../../core/city/ruin';
 import type { InteriorStream } from '../../core/city/stream';
@@ -118,9 +119,12 @@ export function createRuinKit(
 		relief,
 		stores,
 		roofPlant,
-		prefabs
+		prefabs,
+		options
 	}: {
 		lowPower: boolean;
+		/** How the run's buildings take damage (#1632): its floor (sim) and the rubble's long smoke (view). */
+		options?: RuinOptions;
 		city: CityRuins;
 		glass: GlassKit | null;
 		/** Every `cityProxies` list the craft, the missiles and the pilot collide with. */
@@ -164,7 +168,7 @@ export function createRuinKit(
 		prefabs?: { fell(id: number): void; reset(): void } | null;
 	}
 ): RuinKit {
-	const ruins = new Ruins(layout);
+	const ruins = new Ruins(layout, options);
 	// The run's torn shopfronts (#1291): core state, stepped with the ruins.
 	const tears = relief?.damage ? new ReliefDamage() : null;
 	let tearsReady = false;
@@ -351,7 +355,7 @@ export function createRuinKit(
 					stores?.fell(e.building);
 					prefabs?.fell(e.building);
 					roofPlant?.fell(e.building);
-				} else {
+				} else if (e.kind === 'settle') {
 					settle(e.building);
 					relief?.settle?.(e.building, city.debrisRoom?.(e.building) ?? 0);
 				}
