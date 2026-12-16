@@ -15,6 +15,7 @@ import { boulevardZ, leadRoute } from '../guide/route';
 import type { InputIntent } from '../input/intent';
 import { defaultMissionTuning } from '../mission/sequencer';
 import { createRun, stepReads, stepRun, type Run, type RunInput, type RunRules } from '../run';
+import type { Beacon, Strike } from '../beacon/beacon';
 import { openHoles, RAID, raidCut } from './raid';
 import { WAVES } from './waves';
 
@@ -221,6 +222,41 @@ describe('raids in a world that plays no cut scenes (#1599)', () => {
 		}
 		expect(landed(b)).toBe(true);
 		expect(moved).toBe(true);
+	});
+
+	it('holds a beacon strike for an arrival nobody watches, as the cut holds it (#1599 review)', () => {
+		const solo = rules(13);
+		const shared = rules(13, { cutScenes: false });
+		const planted = (run: Run): Run => {
+			const at = { x: 0, y: 0, z: 0 };
+			const strike: Strike = {
+				from: at,
+				post: at,
+				outAt: run.clock + 200,
+				fireAt: run.clock + 400,
+				rounds: [],
+				landed: 0,
+				backAt: null
+			};
+			const beacon: Beacon = {
+				phase: 'planted',
+				planted: { at, building: 0, clock: run.clock },
+				strike,
+				marked: []
+			};
+			return { ...run, beacon };
+		};
+		let a = planted(blasted(solo));
+		let b = planted(blasted(shared));
+		const due = b.beacon!.strike!.fireAt;
+		for (let i = 0; i < 60 && b.raid!.scene; i++) {
+			a = stepRun(a, pilot, solo).run;
+			b = stepRun(b, pilot, shared).run;
+			// The strike waits the arrival out in both modes, step for step: it never comes due under it.
+			expect(b.beacon!.strike!.fireAt).toBe(a.beacon!.strike!.fireAt);
+			expect(b.beacon!.strike!.fireAt).toBeGreaterThan(b.clock);
+		}
+		expect(b.beacon!.strike!.fireAt).toBeGreaterThan(due);
 	});
 
 	it('single player still enters the cut scene, as it does when the world says it plays them', () => {
