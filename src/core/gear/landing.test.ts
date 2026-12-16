@@ -244,3 +244,108 @@ describe('take-off (#1513)', () => {
 		expect(climb.steps.some((s) => s.landing?.touchdown || s.hit)).toBe(false);
 	});
 });
+
+/**
+ * A roof 20 m up, 60 m across, its far edge at z = 90 (#1630 review): the
+ * taxi follows the ground under its wheels. Off the edge it drops, the gear
+ * hands it back to flight and gravity, never rolling on at roof height in
+ * mid-air; a kerb's-height step down or up it simply rides.
+ */
+describe('taxi follows the ground (#1513, #1630 review)', () => {
+	const ROOF_TOP = 20;
+	const EDGE = 90;
+	const roof: Box = box({ x: 0, y: ROOF_TOP / 2, z: 60 }, { x: 30, y: ROOF_TOP / 2, z: 30 });
+	const withGround = (boxes: Box[]): RunRules => {
+		const hull = createGraze(boxes, defaultGrazeTuning);
+		return {
+			...r,
+			hull: { sealed: hull, open: hull },
+			guardian: { ...r.guardian!, ground: boxes },
+			gear: { tuning: { ...G }, ground: { sealed: boxes, open: boxes } }
+		};
+	};
+
+	/** On its wheels at (0, top + ride, z), heading +z, taxiing at `speed`. */
+	function onWheelsAt(rules: RunRules, top: number, z: number, speed: number): Run {
+		const run = createRun(rules, 'title');
+		const craft = {
+			position: { x: 0, y: top + TAKEOFF.rideHeight, z },
+			orientation: levelAt(0),
+			speed
+		};
+		return {
+			...run,
+			craft,
+			craftBefore: craft,
+			gear: { down: true, extension: 1 },
+			wheels: { rolling: true, throttle: LANDING.taxiThrottle, taxi: true }
+		};
+	}
+
+	function roll(run: Run, rules: RunRules, seconds: number) {
+		const steps: RunStep[] = [];
+		const input = fly({ throttle: LANDING.taxiThrottle });
+		for (let i = 0; i < (seconds * 1000) / STEP_MS; i++) {
+			const s = stepRun(run, input, rules);
+			steps.push(s);
+			run = s.run;
+		}
+		return { run, steps };
+	}
+
+	it('lands on the roof on its gear, as on the street', () => {
+		const rules = withGround([street, roof]);
+		const craft = {
+			position: { x: 0, y: ROOF_TOP + 6, z: 40 },
+			orientation: pitched(2),
+			speed: 30
+		};
+		let run: Run = {
+			...createRun(rules, 'title'),
+			craft,
+			craftBefore: craft,
+			gear: { down: true, extension: 1 }
+		};
+		let down: RunStep | undefined;
+		for (let i = 0; i < 600 && !down; i++) {
+			const s = stepRun(run, fly({ throttle: 0.1 }), rules);
+			run = s.run;
+			if (s.landing?.touchdown) down = s;
+			expect(s.hit).toBeNull();
+		}
+		expect(down).toBeDefined();
+		expect(run.craft.position.z).toBeLessThan(EDGE);
+		expect(run.craft.position.y).toBeCloseTo(ROOF_TOP + TAKEOFF.rideHeight, 6);
+	});
+
+	it('taxiing off the roof edge, it drops: off its wheels, under the roof top, never rolling on in mid-air', () => {
+		const rules = withGround([street, roof]);
+		const { steps } = roll(onWheelsAt(rules, ROOF_TOP, EDGE - 20, LANDING.taxiSpeed), rules, 6);
+		// Never on its wheels with nothing under them.
+		const floating = steps.filter(
+			(s) => s.run.wheels && s.run.craft.position.z > EDGE + 8 && s.run.craft.position.y > ROOF_TOP
+		);
+		expect(floating).toEqual([]);
+		// Past the edge it is in the air, falling; within 2 s it is well under the roof top.
+		const off = steps.findIndex((s) => s.run.craft.position.z > EDGE + 8);
+		expect(off).toBeGreaterThan(0);
+		expect(steps[off]!.run.wheels ?? null).toBeNull();
+		const later = steps[off + 120]!;
+		expect(later.run.craft.position.y).toBeLessThan(ROOF_TOP);
+	});
+
+	it('rides a kerb-height step down and up, still on its wheels', () => {
+		const STEP = 0.5;
+		// The street at 0 beyond z = 60, a terrace STEP up before it, and STEP up again past z = 120.
+		const terrace: Box = box({ x: 0, y: STEP / 2, z: 0 }, { x: 200, y: STEP / 2, z: 60 });
+		const rise: Box = box({ x: 0, y: STEP / 2, z: 200 }, { x: 200, y: STEP / 2, z: 80 });
+		const rules = withGround([street, terrace, rise]);
+		const { run, steps } = roll(onWheelsAt(rules, STEP, 40, LANDING.taxiSpeed), rules, 8);
+		expect(steps.every((s) => s.run.wheels && s.hit === null)).toBe(true);
+		const at = (z0: number, z1: number) =>
+			steps.filter((s) => s.run.craft.position.z > z0 && s.run.craft.position.z < z1);
+		expect(at(70, 110).every((s) => s.run.craft.position.y === TAKEOFF.rideHeight)).toBe(true);
+		expect(run.craft.position.z).toBeGreaterThan(130);
+		expect(run.craft.position.y).toBeCloseTo(STEP + TAKEOFF.rideHeight, 6);
+	});
+});
