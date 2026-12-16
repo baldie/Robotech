@@ -589,10 +589,12 @@ export const SCENARIOS: Record<string, Scenario> = {
 		camera: 'building:39,40,180,-12'
 	},
 	'ruin-heavy-inside': {
-		about: "A flat's kitchen, its block at the heavy damage stage (#1632), from the pilot's eyes",
-		query: `${SHOT_CITY}&at=chase&shotpilot=room:kitchen&shotruin=near:heavy`,
+		about:
+			"A flat's living room, its block at the heavy damage stage (#1632): heavy smoke and dust under the ceiling (#1709), from the pilot's eyes, looking up a little",
+		query: `${SHOT_CITY}&at=chase&shotpilot=room:living&shotruin=near:heavy`,
 		frameMs: 100,
-		frame: 40
+		frame: 40,
+		camera: 'pilot,0,~0,10'
 	},
 	'ruin-lastleg': {
 		about:
@@ -604,10 +606,12 @@ export const SCENARIOS: Record<string, Scenario> = {
 		camera: 'building:39,40,180,-12'
 	},
 	'ruin-lastleg-inside': {
-		about: "A flat's kitchen, its block at the lastleg damage stage (#1632), from the pilot's eyes",
-		query: `${SHOT_CITY}&at=chase&shotpilot=room:kitchen&shotruin=near:lastleg`,
+		about:
+			"A flat's living room, its block at the lastleg damage stage (#1632): heavy smoke and dust under the ceiling, fire on the floor (#1709), from the pilot's eyes, looking up a little",
+		query: `${SHOT_CITY}&at=chase&shotpilot=room:living&shotruin=near:lastleg`,
 		frameMs: 100,
-		frame: 40
+		frame: 40,
+		camera: 'pilot,0,~35,4'
 	},
 	'ruin-rumbling': {
 		about: 'The same building finished off: rumbling, shedding dust (#581)',
