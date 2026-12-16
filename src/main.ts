@@ -55,7 +55,14 @@ import {
 import { createFlightInput } from './render/devices/flightInput';
 import { isLowPower, isPhone } from './render/devices/phone';
 import { setPlayerFocus, setShadowFocus } from './render/casters';
-import { pickBiome, pickFoot, wantsChase, wantsDoors, wantsSong } from './core/city/pick';
+import {
+	pickBiome,
+	pickCitySeed,
+	pickFoot,
+	wantsChase,
+	wantsDoors,
+	wantsSong
+} from './core/city/pick';
 import {
 	aiEditEnabled,
 	CITY_BEHAVIOUR_KEY,
@@ -533,7 +540,7 @@ import {
 	unlockFromLink
 } from './core/devDevice';
 import { pickMpHost } from './core/net/host';
-import { mpTabsSearch, pickMpTabs } from './core/net/mpTabs';
+import { mpTabsSearch, pickMpTabs, roomCitySearch } from './core/net/mpTabs';
 
 removeCdnDependencies();
 
@@ -589,11 +596,6 @@ const instruments = mountInstruments(document);
 // The gun reticle, twice its old size (#837); `?reticle=old` is the kill switch.
 const reticleScale = pickReticleScale(search);
 applyReticleScale(document.querySelector<HTMLElement>('#reticle')!, reticleScale);
-/**
- * A new seed for each run's supplies (#443): they move every run, the city
- * does not. From the city seed when `?cityseed=` pins one (#619).
- */
-const supplyStart = supplySeedStart(search);
 /** How many cities the page has built rules for: each later visit's supplies start somewhere new. */
 let cityVisits = 0;
 const meterHud = createMeterBars(document, document.querySelector<HTMLElement>('#meters')!);
@@ -822,13 +824,41 @@ const game = await createScene(engine, overlay?.progress, {
 // The multiplayer tracer (#1556, Options > Experimental > Multiplayer tracer: two tabs):
 // the room, the tab pipe and the other windows' craft, in their own chunk, only while it is on.
 let mpTabs: import('./render/mp/tabs').MpTabs | null = null;
-if (pickMpTabs(search))
-	void import('./render/mp/tabs')
-		.then(({ startMpTabs }) =>
-			startMpTabs(game.scene, document.body, game.shade, pickMpHost(search))
-		)
-		.then((mp) => (mpTabs = mp))
-		.catch((error: unknown) => console.warn('The multiplayer tracer could not start', error));
+// One city a room (#1753): the page joins the room before it builds its city, offering the
+// city it would build alone, and builds the room's (the first window's) instead.
+const mpRoom = pickMpTabs(search)
+	? await import('./render/mp/tabs')
+			.then(async (mp) => {
+				// The page's own pick, as render/city/biome rolls one: its pin, or a new city.
+				const own = pickCitySeed(search, () => Math.floor(Math.random() * 1e6));
+				const join = mp.joinMpRoom(own, undefined, pickMpHost(search));
+				return { mp, client: join.client, host: join.host, seed: (await join.seed) ?? own };
+			})
+			.catch((error: unknown) => {
+				console.warn('The multiplayer tracer could not start', error);
+				return null;
+			})
+	: null;
+/** The link every city this page builds reads: the room's seed pinned in a room, else `search`. */
+const citySearch = roomCitySearch(search, mpRoom?.seed ?? null);
+if (mpRoom)
+	try {
+		mpTabs = mpRoom.mp.startMpTabs(
+			game.scene,
+			document.body,
+			game.shade,
+			mpRoom.client,
+			mpRoom.host
+		);
+	} catch (error) {
+		console.warn('The multiplayer tracer could not start', error);
+	}
+/**
+ * A new seed for each run's supplies (#443): they move every run, the city
+ * does not. From the city seed when `?cityseed=` pins one (#619), and so the
+ * room's in a room (#1753): every window there finds the same supplies.
+ */
+const supplyStart = supplySeedStart(citySearch);
 // The frame probe for the city bench (#795, `npm run perf:city`): debug only, its own chunk.
 const perfMode = pickPerf(search);
 const perf =
@@ -857,7 +887,7 @@ const startArriving =
 const cityOptions = { lowPower: isLowPower(), graze: grazeTuning };
 let arrivalCity: ArrivalCity | null = startArriving
 	? await import('./render/arrival')
-			.then(({ loadArrivalCity }) => loadArrivalCity(game.scene, search, cityOptions))
+			.then(({ loadArrivalCity }) => loadArrivalCity(game.scene, citySearch, cityOptions))
 			.catch((error: unknown) => failLoad('The city could not load. Reload to retry.', error))
 	: null;
 arrivalCity?.show(true);
@@ -872,7 +902,7 @@ const city =
 	arrivalCity?.city ??
 	(biome === 'city'
 		? await import('./render/city/biome')
-				.then(({ loadCityBiome }) => loadCityBiome(game.scene, search, cityOptions))
+				.then(({ loadCityBiome }) => loadCityBiome(game.scene, citySearch, cityOptions))
 				.catch((error: unknown) => failLoad('The city could not load. Reload to retry.', error))
 		: null);
 // Every shader not yet compiled starts compiling under the load screen (#795).
@@ -1142,7 +1172,7 @@ const arrivalFlow = createArrivalFlow({
 			guardian
 		})),
 	build: ({ arrival, guardian }) => ({
-		city: arrival.loadArrivalCity(game.scene, search, cityOptions),
+		city: arrival.loadArrivalCity(game.scene, citySearch, cityOptions),
 		guardian
 	}),
 	enter(built, from) {
