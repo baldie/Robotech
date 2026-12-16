@@ -296,3 +296,12 @@ export function spacySolids(h: SpacyHangar | null | undefined, t: SpacyTuning = 
 		...h.veritechs.map((p) => pieceBox(p, v.width, v.depth, v.height))
 	];
 }
+
+/** Whether soles at `at` are in the hangar as a place (#1763): a typed stub for the test-first commit (#1557). */
+export function inSpacyPlace(
+	_h: SpacyHangar | null | undefined,
+	_at: Vec3,
+	_deckDown: boolean
+): boolean {
+	return true;
+}
