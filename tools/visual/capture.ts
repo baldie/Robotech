@@ -206,6 +206,8 @@ export interface Captured {
 	 * shot is not a phone's.
 	 */
 	layout: string[];
+	/** What `CaptureOptions.probe` gave on the shot frame (#1650); undefined without one. */
+	probed?: unknown;
 }
 
 /** What `npm run shot` (#1315) asks of a capture beyond the visual check's. */
@@ -215,6 +217,8 @@ export interface CaptureOptions {
 	/** False shoots the 3D canvas alone, no HUD over it (default true: the page). */
 	hud?: boolean;
 	viewport?: { width: number; height: number };
+	/** An expression the page evaluates on the shot frame, after the screenshot (#1650, the shadow check). */
+	probe?: string;
 }
 
 export async function capture(
@@ -332,7 +336,8 @@ export async function capture(
 		const said = (await page.evaluate('({ ...document.body.dataset })')) as Record<string, string>;
 		const layout =
 			shot.device === 'phone' ? touchLayoutProblems(await readTouchControls(page)) : [];
-		return { png, errors, strip, said, layout };
+		const probed = opts.probe ? await page.evaluate(opts.probe) : undefined;
+		return { png, errors, strip, said, layout, ...(opts.probe ? { probed } : {}) };
 	} finally {
 		await context.close();
 	}

@@ -38,7 +38,8 @@ import {
 } from '../../core/city/kits';
 import { isGlassPart } from '../../core/city/slots';
 import { openSealedModel } from '../sealedModel';
-import { GATHER_SLACK, type StandIn } from '../../core/city/budget';
+import { GATHER_SLACK, LOW_POWER_CAST_NOTE, type StandIn } from '../../core/city/budget';
+import { casting, noShadow, type ShadowOptOut } from '../shadowPolicy';
 import { WORLD_GROUP } from '../groups';
 import { inkGeometry } from './ink';
 import { drawnPositions, placementMatrix } from './kitFrame';
@@ -412,10 +413,12 @@ export type Hider = (p: Placement) => boolean;
 
 /** The shadow's own instances of an item (#334): its coarsest stand-in, within a shorter reach. */
 interface Caster {
+	readonly item: ItemRef;
 	readonly reach: number;
 	readonly meshes: Mesh[];
-	readonly fixed: Placement[];
-	readonly buffer: Float32Array;
+	/** The item's placements, as the view's: a `replace` swaps them for both (#1650). */
+	fixed: Placement[];
+	buffer: Float32Array;
 }
 
 interface Group {
@@ -444,6 +447,15 @@ export interface InstanceSetOptions {
 	readonly parent: Mesh | null;
 	/** The street's props take City shadows when it is on (#334); an interior's furniture does not. */
 	readonly shaded?: boolean;
+	/**
+	 * Every set's items cast in the City shadows (#1650), as their coarsest
+	 * stand-in within the kit's cast reach (core/city/budget castReachOf),
+	 * unless this says otherwise: `hull`, the building's shadow hull casts for
+	 * them (city/shadowHull.ts); a reason from shadowPolicy's list, they cast
+	 * nothing (`perf` with its cost in `shadowNote`).
+	 */
+	readonly shadow?: ShadowOptOut | 'hull';
+	readonly shadowNote?: string;
 	/** Metres within which an item is drawn. */
 	readonly reach: (item: ItemRef) => number;
 	/**
@@ -549,11 +561,24 @@ export class InstanceSet {
 			});
 			this.groups.push({ item, reach, near, meshes, fixed, buffer, tints, chars, count: 0 });
 		}
-		const rig = options.shaded ? rigOf(scene) : null;
-		if (!rig) return;
+		const all = this.groups.flatMap((g) => g.meshes);
+		if (options.shadow === 'hull') {
+			casting(all);
+			return;
+		}
+		if (options.shadow) {
+			noShadow(all, options.shadow, options.shadowNote);
+			return;
+		}
+		const rig = rigOf(scene);
+		if (!rig || rig.mode !== 'full') return;
 		for (const [item, fixed] of byItem) {
+			const views = this.groups.filter((g) => g.item === item).flatMap((g) => g.meshes);
 			const reach = rig.castReach(item.split('/')[0]!);
-			if (reach <= 0) continue;
+			if (reach <= 0) {
+				noShadow(views, 'perf', LOW_POWER_CAST_NOTE);
+				continue;
+			}
 			// A shadow is a silhouette: the coarsest model the kit has will do. Its own
 			// copy only: a pack lamp's far T-lamp and lit head (#1045) are no lamp's shadow.
 			const drawn =
@@ -579,7 +604,8 @@ export class InstanceSet {
 				return m;
 			});
 			rig.cast(meshes);
-			this.casters.push({ reach, meshes, fixed, buffer });
+			casting(views);
+			this.casters.push({ item, reach, meshes, fixed, buffer });
 		}
 	}
 
@@ -608,6 +634,13 @@ export class InstanceSet {
 					g.chars = new Float32Array(g.fixed.length * 2);
 					for (const m of g.meshes) m.thinInstanceSetBuffer('burnt', g.chars, 1, false);
 				}
+			}
+		}
+		for (const c of this.casters) {
+			c.fixed = byItem.get(c.item) ?? [];
+			if (c.fixed.length * 16 > c.buffer.length) {
+				c.buffer = new Float32Array(c.fixed.length * 2 * 16);
+				for (const m of c.meshes) m.thinInstanceSetBuffer('matrix', c.buffer, 16, false);
 			}
 		}
 	}
@@ -687,7 +720,7 @@ export class InstanceSet {
 		const poser = this.poser;
 		const hider = this.hider;
 		for (const c of this.casters) {
-			if (only && !c.fixed.some((p) => only.has(p.item))) continue;
+			if (only && !only.has(c.item)) continue;
 			let n = 0;
 			const r2 = (c.reach + GATHER_SLACK) ** 2;
 			for (const p of c.fixed) {

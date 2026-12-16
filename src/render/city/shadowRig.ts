@@ -58,6 +58,7 @@ import {
 import { shadowHulls, type HullTile } from './shadowHull';
 import { IndexEditor } from './indexEditor';
 import { gatherFoeCasters, inSquareOf } from './foeCasters';
+import { gatherWorldCasters, WORLD_BUDGET, WORLD_BUDGET_LOW_POWER } from './worldCasters';
 import { castFocus } from './shadowFocus';
 import { MapState, type Drawn } from './shadowRefresh';
 import {
@@ -142,6 +143,7 @@ export function createShadowRig(
 	const mode: ShadeMode = cascades.length ? 'full' : 'contact';
 	const craftBudget = lowPower ? CRAFT_BUDGET_LOW_POWER : CRAFT_BUDGET;
 	const foeBudget = lowPower ? FOE_BUDGET_LOW_POWER : FOE_BUDGET;
+	const worldBudget = lowPower ? WORLD_BUDGET_LOW_POWER : WORLD_BUDGET;
 
 	// The street's contact field.
 	const data = contactField(buildingFeet(layout), []);
@@ -294,6 +296,7 @@ export function createShadowRig(
 	const foeBox = new Float32Array(16);
 	const inSquare = inSquareOf(foeBox);
 	const foeList: AbstractMesh[] = [];
+	const worldList: AbstractMesh[] = [];
 
 	cascades.forEach((cascade, i) => {
 		const map = new RenderTargetTexture(`City shadow ${i}`, cascade.size, scene, {
@@ -324,6 +327,11 @@ export function createShadowRig(
 			// The enemies whose box reaches this cascade's square.
 			foeBox.set(raw[i]!);
 			for (const m of gatherFoeCasters(scene, focus, foeBudget, foeList, inSquare)) {
+				castFoe(m);
+				list.push(m);
+			}
+			// Everything else that stands and casts (#1650, shadowPolicy castShadow), through the foes' shaders.
+			for (const m of gatherWorldCasters(scene, focus, worldBudget, worldList, inSquare)) {
 				castFoe(m);
 				list.push(m);
 			}

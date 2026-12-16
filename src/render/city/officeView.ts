@@ -176,6 +176,8 @@ export function officeView(
 			}));
 			set = new InstanceSet(scene, sources, catalogue, {
 				name: 'Offices',
+				// Indoors, where the sun never reaches (#1650).
+				shadow: 'interior-only',
 				look,
 				parent: null,
 				reach: officeReach,

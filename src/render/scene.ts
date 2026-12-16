@@ -75,6 +75,7 @@ import { loadSealedModel, SEALED_BYTES } from './sealedModel';
 import { pickDeckDetail } from '../core/deckDetail';
 import { hullDetail } from '../core/hullPlating';
 import { applyDeckDetail } from './deckDetail';
+import { setSunCasting } from './shadowPolicy';
 
 /** The camera's field of view, radians: vertical on a landscape screen. */
 const FOV = CAMERA_FOV;
@@ -262,6 +263,8 @@ export async function createScene(
 		lowPower,
 		shadows: pickShadows(search)
 	});
+	// What a view registers with castShadow casts in the sun's cascades too (#1650).
+	setSunCasting(scene, (meshes) => lighting.shade(meshes));
 	const fighter = new TransformNode('Flight pivot', scene);
 	fighter.rotationQuaternion = Quaternion.Identity();
 	// The craft dissolves when the camera is pulled in on it (#1090).

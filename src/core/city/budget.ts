@@ -272,11 +272,12 @@ export function reachOf(item: ItemRef, lowPower: boolean): number {
 }
 
 /**
- * Metres from the eye a kit's props still throw a shadow (#334, City shadows);
- * kits not here throw none. The shadow is a silhouette drawn from the coarsest
- * stand-in, so this is shorter than the draw's reach, and always inside the
- * span the item is wholly drawn: a prop dissolving out (#353) never leaves a
- * full shadow behind (budget.test.ts holds every kit to it).
+ * Metres from the eye a kit's props still throw a shadow (#334, City shadows).
+ * Every kit casts (#1650): one listed here over its own reach, any other over
+ * DEFAULT_CAST_REACH, cut to the span its items are wholly drawn. The shadow
+ * is a silhouette drawn from the coarsest stand-in, so this is shorter than
+ * the draw's reach, and always inside that span: a prop dissolving out (#353)
+ * never leaves a full shadow behind (shadow.test.ts holds every kit to it).
  */
 const CAST_REACH: Readonly<Record<string, number>> = {
 	trees: 260,
@@ -288,28 +289,54 @@ const CAST_REACH: Readonly<Record<string, number>> = {
 	// The EH98 street props (#1045): as the old street kit, its tall items included.
 	megaprops: 50,
 	jsprops: 50,
-	rcprops: 50
+	rcprops: 50,
+	// The deployed beacon and the Destroid Monster (#1650: "if a beacon is deployed it should cast a shadow").
+	beacon: 120,
+	destroid: 130
 };
 
+/** Metres a kit not in CAST_REACH casts over (#1650): the old street kit's. */
+export const DEFAULT_CAST_REACH = 50;
+
 /**
- * A touch device shadows trees, the tall kit and the cars only, over a shorter
- * reach. The cars since #1334 (David: "every car casts a shadow"): their
- * shadow is the far hull, a few triangles each.
+ * A touch device shadows trees, the tall kit, the cars, the beacon and the
+ * Destroid only, over a shorter reach. The cars since #1334 (David: "every car
+ * casts a shadow"): their shadow is the far hull, a few triangles each; the
+ * beacon and the Destroid since #1650, one instance each.
  */
 const LOW_POWER_CASTERS: ReadonlySet<string> = new Set([
 	'trees',
 	'grove',
 	'lights',
 	'vending',
-	'rivercars'
+	'rivercars',
+	'beacon',
+	'destroid'
 ]);
+
+/** Why a phone casts no other kit (#1650's `perf` opt-out, with its cost). */
+export const LOW_POWER_CAST_NOTE =
+	'a touch device casts LOW_POWER_CASTERS only: its one shadow map at a quarter of the texels (#334, #795), every other kit a pass of its own';
+
+/** The nearest any of a kit's items stops being drawn whole (m): its own reach, or an item's shorter one. */
+function wholeSpan(kit: string): number {
+	let span = REACH[kit] ?? 200;
+	for (const [item, reach] of Object.entries(ITEM_REACH))
+		if (item.split('/')[0] === kit && reach !== undefined) span = Math.min(span, reach);
+	return span;
+}
 
 export function castReachOf(kit: string, lowPower: boolean): number {
 	if (lowPower && !LOW_POWER_CASTERS.has(kit)) return 0;
-	return (CAST_REACH[kit] ?? 0) * (lowPower ? LOW_POWER_REACH : 1);
+	const scale = lowPower ? LOW_POWER_REACH : 1;
+	const own = CAST_REACH[kit];
+	if (own !== undefined) return own * scale;
+	// Inside the dissolve: the shader fades an item over the last 15% of its reach.
+	const inside = wholeSpan(kit) * scale * 0.85 - GATHER_SLACK;
+	return Math.max(0, Math.min(DEFAULT_CAST_REACH * scale, inside));
 }
 
-/** The kits that throw shadows. */
+/** The kits that throw shadows over their own reach; every other casts over the default. */
 export const CASTING_KITS: readonly string[] = Object.keys(CAST_REACH);
 
 /**

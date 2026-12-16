@@ -32,6 +32,7 @@ import type { Vec3 } from '../../core/math';
 import { contactShadow, FOOT_CONTACT } from '../../core/onfoot/shadow';
 import { addRemoteCaster, pilotCaster, setPilotCaster, type PilotCaster } from '../casters';
 import { coplanar } from '../coplanar';
+import { castsAgain, noShadow } from '../shadowPolicy';
 import { GAME_VARIANT, PILOT_FILE, PILOT_MODELS, variantRoot } from '../gameAssets';
 import { WORLD_GROUP } from '../groups';
 import type { CityLook } from './looks';
@@ -450,8 +451,11 @@ export function createPilotView(
 		if (!pose || pose.seat) {
 			lastPose = null;
 			release();
+			// In the car's cabin, inside its shadow (#1650): lifted once they stand.
+			if (pose?.seat) noShadow(meshes, 'interior-only');
 			return;
 		}
+		castsAgain(meshes);
 		if (!lastPose || !samePose(lastPose, pose)) poseStamp++;
 		lastPose = pose;
 		owned = { meshes, x: pose.x, y: pose.y, z: pose.z, pose: poseStamp };

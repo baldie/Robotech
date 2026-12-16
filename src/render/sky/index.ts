@@ -11,6 +11,7 @@ import { BACKDROP_GROUP } from '../groups';
 import { bakeCube } from '../cube';
 import { paintBackdrop } from './backdrop';
 import { generateStars, SKY, type StarSpec, type Starfield } from './starfield';
+import { noShadow } from '../shadowPolicy';
 
 /** The star shell's radius. Anything drawn in front of the stars sits inside it. */
 export const STAR_RADIUS = 5000;
@@ -167,6 +168,7 @@ function buildBackdrop(scene: Scene): Mesh {
 	box.alwaysSelectAsActiveMesh = true;
 	box.renderingGroupId = BACKDROP_GROUP;
 	box.isPickable = false;
+	noShadow([box], 'sky');
 	return box;
 }
 

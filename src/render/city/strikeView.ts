@@ -15,6 +15,7 @@ import { Color3, Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math'
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { CreatePolyhedron } from '@babylonjs/core/Meshes/Builders/polyhedronBuilder';
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
+import { castShadow, noShadow } from '../shadowPolicy';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import type { DestroidPose } from '../../core/beacon/beacon';
@@ -259,6 +260,8 @@ export function createStrikeView(scene: Scene, look: CityLook = CITY_LOOK): Stri
 			scene
 		);
 		m.material = shellMat;
+		// A glowing round in flight: a tracer (#1650).
+		noShadow([m], 'vfx');
 		return m;
 	});
 	const missiles = pooled((i) => {
@@ -266,16 +269,21 @@ export function createStrikeView(scene: Scene, look: CityLook = CITY_LOOK): Stri
 		m.scaling.set(STRIKE_LOOK.missile, STRIKE_LOOK.missile, STRIKE_LOOK.missileLong);
 		m.rotationQuaternion = new Quaternion();
 		m.material = missileMat;
+		noShadow([m], 'vfx');
 		return m;
 	});
 	const marks = pooled((i) => {
 		const m = CreatePolyhedron(`Strike: mark ${i}`, { type: 1, size: STRIKE_LOOK.mark / 2 }, scene);
 		m.scaling.y = 1.6;
 		m.material = markMat;
+		// A mark over a target: the HUD in the world (#1650).
+		noShadow([m], 'ui');
 		return m;
 	});
 	const lamp = CreateSphere('Strike: lamp', { diameter: STRIKE_LOOK.lamp, segments: 6 }, scene);
 	lamp.material = lampMat;
+	// The beacon's blinking lamp: light, not a solid (#1650).
+	noShadow([lamp], 'vfx');
 	lamp.renderingGroupId = WORLD_GROUP;
 	lamp.isPickable = false;
 	lamp.setEnabled(false);
@@ -318,6 +326,9 @@ export function createStrikeView(scene: Scene, look: CityLook = CITY_LOOK): Stri
 		const edges = [box('edge a', w, 0.45, 0.8, rim), box('edge b', w, 0.45, 0.8, rim)];
 		const deck = box('deck', w - 1, 1.2, l - 1, deckMat);
 		hatch = { all: [shaft, ...rims, ...doors, ...edges, deck], shaft, rims, doors, edges, deck };
+		// The shaft is the hole in the street; the rims, doors and deck stand and cast (#1650).
+		noShadow([shaft], 'ground');
+		castShadow(scene, [...rims, ...doors, ...edges, deck]);
 		return hatch;
 	};
 	const mats: StandardMaterial[] = [];

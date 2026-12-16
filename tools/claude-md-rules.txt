@@ -68,6 +68,7 @@
 **Stuck PRs**
 **Sweep worktrees**
 **Tag every new kill switch `sim` or `view`**
+**New things on screen cast shadows**
 **The TDD gate**
 **Two TypeScripts**
 **The edit loop.**

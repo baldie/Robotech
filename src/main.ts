@@ -771,6 +771,12 @@ const game = await createScene(engine, overlay?.progress, {
 	craftVariant: guardianTuning ? transformVariant(heroLite) : GAME_VARIANT,
 	transform: guardianCode?.transform.createTransformView ?? null
 }).catch((error: unknown) => failLoad('Flight models could not load. Reload to retry.', error));
+// The shadow audit (#1650, tools/shot/shadows.ts): every standing, opaque mesh
+// drawn now that neither casts nor says why not. Read only; its own chunk.
+(
+	globalThis as { __robotechShadowAudit?: (ground?: number) => Promise<unknown> }
+).__robotechShadowAudit = (ground) =>
+	import('./render/shadowPolicy').then(({ auditShadows }) => auditShadows(game.scene, ground));
 // The multiplayer tracer (#1556, Options > Experimental > Multiplayer tracer: two tabs):
 // the room, the tab pipe and the other windows' craft, in their own chunk, only while it is on.
 let mpTabs: import('./render/mp/tabs').MpTabs | null = null;

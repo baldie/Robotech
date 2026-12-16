@@ -15,6 +15,10 @@ import { addFoeCaster, setCraftMeshes } from './casters';
 import {
 	auditShadows,
 	casting,
+	castsAgain,
+	castShadow,
+	setSunCasting,
+	worldCasters,
 	noShadow,
 	SHADOW_OPT_OUTS,
 	shadowOptOut,
@@ -99,5 +103,31 @@ describe('shadow policy (#1650)', () => {
 		expect(shadowViewOf('Strike: beacon 0')).toBe('Strike');
 		expect(shadowViewOf('pilot.body')).toBe('pilot.body');
 		expect(shadowViewOf('Destroid leg')).toBe('Destroid');
+	});
+});
+
+describe('castShadow, the one way in (#1650)', () => {
+	it('registers for the city rig and the sun, before or after the sun is set, until disposed', () => {
+		const { scene, box } = setup();
+		const sun: string[] = [];
+		const early = box('Tram 0');
+		castShadow(scene, [early]);
+		setSunCasting(scene, (meshes) => sun.push(...meshes.map((m) => m.name)));
+		const late = box('Hangar: leaf -');
+		castShadow(scene, [late, late]);
+		expect(sun).toEqual(['Tram 0', 'Hangar: leaf -']);
+		expect([...worldCasters(scene)].map((m) => m.name)).toEqual(['Tram 0', 'Hangar: leaf -']);
+		expect(names(scene)).toEqual([]);
+		late.dispose();
+		expect([...worldCasters(scene)].map((m) => m.name)).toEqual(['Tram 0']);
+	});
+
+	it('lifts an opt-out: the pilot back on their feet from the car seat', () => {
+		const { scene, box } = setup();
+		const pilot = box('Pilot body');
+		noShadow([pilot], 'interior-only');
+		expect(names(scene)).toEqual([]);
+		castsAgain([pilot]);
+		expect(names(scene)).toEqual(['Pilot body']);
 	});
 });
