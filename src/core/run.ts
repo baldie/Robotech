@@ -1487,6 +1487,8 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	// A raid's cutscene (#834): the player held, the wave flying in, guns quiet. A world that
 	// plays no cut scenes (#1599) plays the same arrival on in play, nobody held.
 	if (rules.raid && raidCut(run.raid, rules)) return watchRaid(run, input, rules);
+	// Unwatched (#1599), the beacon's strike still waits the arrival out, as under the cut.
+	if (rules.raid && raidWatching(run.raid)) run = strikeWaits(run);
 	// The Destroid's cutscene (#1030): the player held, the foes held, the strike playing out.
 	const cut = rules.beacon?.cut;
 	if (cut && cutWatching(run.beacon, run.clock, cut.tuning, rules.beacon!.tuning))
@@ -3139,6 +3141,18 @@ function firedOnParked(step: RunStep, onParked: boolean | undefined): RunStep {
 }
 
 /**
+ * The planted beacon's strike put back a step (#834): it waits out a raid's
+ * arrival, watched (the cut) or not (#1599, a world with no cut scenes), so it
+ * comes due when it would in single player and its cut never plays mid-arrival.
+ */
+function strikeWaits(run: Run): Run {
+	const b = run.beacon;
+	return b?.phase === 'planted' && b.strike
+		? { ...run, beacon: { ...b, strike: strikeDelayed(b.strike, STEP_MS) } }
+		: run;
+}
+
+/**
  * A step of a raid's cutscene (#834): every press dropped and the player's
  * machine held where it is, as MIA holds it, so nothing can hit it; the
  * wave's foes fly on in and down, and those down already wait, guns quiet.
@@ -3148,13 +3162,8 @@ function watchRaid(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const tapped = input.skip?.() ?? false;
 	const used = input.exit?.() ?? false;
 	const skip = tapped || used;
-	const raided = frozen(run, input, used);
 	// The beacon's strike waits it out, so its own cutscene never plays under this one.
-	const b = raided.beacon;
-	const still =
-		b?.phase === 'planted' && b.strike
-			? { ...raided, beacon: { ...b, strike: strikeDelayed(b.strike, STEP_MS) } }
-			: raided;
+	const still = strikeWaits(frozen(run, input, used));
 	if (skip && still.raid)
 		return { run: { ...still, raid: { ...still.raid, scene: null } }, contact: null, hit: null };
 	// Touched down (#1033), each stands on the street until the cutscene lets it go.
