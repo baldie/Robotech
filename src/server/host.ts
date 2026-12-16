@@ -34,8 +34,8 @@ export interface MpServerOptions {
 	/** Milliseconds of silence before a socket is dropped. */
 	readonly heartbeatMs?: number;
 	/**
-	 * The room's world seed (#1753): the city every seat builds. Stub until the
-	 * code commit: accepted and not yet used.
+	 * The room's world seed (#1753): the city every seat builds. The room's,
+	 * never a page's pick (core/net/mp/room); absent, the server rolls one at start.
 	 */
 	readonly seed?: number;
 }
@@ -80,7 +80,9 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 	const heartbeatMs = options.heartbeatMs ?? 10_000;
 	const allowed = (origin: string | undefined) => originAllowed(origin, options.origins ?? []);
 	const cap = createAddressCap(options.perAddress ?? PER_ADDRESS);
-	const room = createRoom({ seats });
+	// One city for the room's life (#1753), in the range a page rolls its own (main.ts, pickCitySeed).
+	const seed = options.seed ?? Math.floor(Math.random() * 1e6);
+	const room = createRoom({ seats, seed });
 	const host = createRoomHost(room);
 	const stats = { dropped: 0, refused: 0 };
 	const sockets = new Set<WebSocket>();
