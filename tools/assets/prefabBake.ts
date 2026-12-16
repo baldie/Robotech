@@ -45,9 +45,14 @@ export const PREFAB_BAKE: Readonly<Record<PrefabId, { sealed?: Room[]; leave?: R
 			{ min: [-7.5, -0.1, 5.45], max: [10, 3, 9.4] }
 		]
 	},
-	// Its stair core, sealed (its stair inside); its sign over the entrance.
+	// Its stair core, sealed (its stair inside); its sign over the entrance, and the ticket barrier's
+	// arm across the ramp lane's mouth (drawn down: left out, so a car drives in, as its hand-made
+	// boxes had it).
 	parking_garage: {
 		sealed: [{ min: [-9.6, 0.1, 10.48], max: [-6.9, 6.35, 15.45] }],
-		leave: [{ min: [-2.3, 7.85, 15.8], max: [2.3, 10.6, 16.4] }]
+		leave: [
+			{ min: [-2.3, 7.85, 15.8], max: [2.3, 10.6, 16.4] },
+			{ min: [7.5, 0.8, 14], max: [7.9, 1.4, 17.6] }
+		]
 	}
 };
