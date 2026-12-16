@@ -13,7 +13,6 @@ import {
 	PREFABS,
 	pickBakedCollision,
 	pickPrefabLots,
-	pickPrefabs,
 	pickTowers,
 	placeRect,
 	placeSide,
@@ -76,16 +75,13 @@ describe('pre-built buildings: collision baked from their models (#1525)', () =>
 });
 
 describe('pre-built buildings (#1295)', () => {
-	it('are standard, `?prefabs=old` the generated city', () => {
-		expect(pickPrefabs('')).toBe('prefab');
-		expect(pickPrefabs('?prefabs=old')).toBe('old');
-		const with5 = cityLayout('', 5).buildings.filter((b) => b.prefab).length;
-		expect(with5).toBeGreaterThan(0);
-		expect(cityLayout('?prefabs=old&landmarks=off', 5).buildings.some((b) => b.prefab)).toBe(false);
-		// The Tactical City ones alone go with `?prefabs=old`: the landmark towers stay (#1294).
-		const old = cityLayout('?prefabs=old', 5).buildings.filter((b) => b.prefab);
-		expect(old.length).toBeGreaterThan(0);
-		expect(old.every((b) => prefabKit(b.prefab!.id) === 'towers')).toBe(true);
+	it('are standard', () => {
+		const with5 = cityLayout('', 5).buildings.filter((b) => b.prefab);
+		expect(with5.some((b) => prefabKit(b.prefab!.id) === 'prefabs')).toBe(true);
+		// The landmark towers (#1294) are prefabs too: `?landmarks=off` leaves only the Tactical City ones.
+		const noTowers = cityLayout('?landmarks=off', 5).buildings.filter((b) => b.prefab);
+		expect(noTowers.length).toBeGreaterThan(0);
+		expect(noTowers.every((b) => prefabKit(b.prefab!.id) === 'prefabs')).toBe(true);
 	});
 
 	it("each prefab's part list matches its baked model", () => {

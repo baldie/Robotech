@@ -280,7 +280,7 @@ export interface Building {
 	 * `parts` are boxes approximating it, so collision, sight, ruin and radar
 	 * read it as any building; the model is drawn over them (render/city/
 	 * prefabView). River City's landmark towers (#1294) are prefabs too. Absent on
-	 * every other building, with `?prefabs=old` (Tactical City's) and `?landmarks=off` (the towers).
+	 * every other building, with `?landmarks=off` (the towers).
 	 */
 	readonly prefab?: PrefabPlace;
 	/**

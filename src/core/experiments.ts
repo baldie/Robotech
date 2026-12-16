@@ -162,19 +162,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			"A dented car's hazard lights blink amber with its alarm, front and back, and stop when it does",
 		issue: 807
 	}),
-	// `?prefabs=old` (core/city/prefabs pickPrefabs): a `sim` switch. A few lots take Low Poly
-	// Tactical City's whole buildings, sealed (#1295); this keeps the generated ones everywhere.
-	choice({
-		param: 'prefabs',
-		label: 'Pre-built buildings',
-		about:
-			"Pre-built: a few lots hold a whole modelled building from a pack (a bank, city hall, shops, flats, a warehouse, a cafe, a parking garage), sealed shut. Old: every building the generator's",
-		issue: 1295,
-		options: [
-			{ value: 'prefab', label: 'Pre-built buildings' },
-			{ value: 'old', label: 'Old' }
-		]
-	}),
 	// `?whitedragon=on` (core/city/pick pickWhiteDragon, core/city/whiteDragon): the White
 	// Dragon's units as a small family restaurant left mid-meal (#1318). `sim`: its tables,
 	// chairs and counters are solid to the pilot.
