@@ -404,12 +404,14 @@ export function occupiedParts(b: Building): number[] {
 /**
  * The stair core's frame, centred on the highest part it fits in, and the
  * parts that hold floors under it. Takes the interior stream's first draw
- * (which way the core's door faces), so interior.ts goes on from there.
+ * (which way the core's door faces), so interior.ts goes on from there. A
+ * walk-in prefab the city `turned` (#1742) takes the other way first.
  */
 export function chooseFrame(b: Building, rnd: () => number): { frame: Frame; parts: number[] } {
 	const ground = b.parts[0]!;
 	const axis: 'x' | 'z' = ground.x1 - ground.x0 >= ground.z1 - ground.z0 ? 'x' : 'z';
-	const firstSide: 1 | -1 = rnd() < 0.5 ? 1 : -1;
+	const drawn: 1 | -1 = rnd() < 0.5 ? 1 : -1;
+	const firstSide: 1 | -1 = b.prefab?.open?.turned ? (-drawn as 1 | -1) : drawn;
 	const outlines = b.parts.map(partOutline);
 	let parts = occupiedParts(b);
 	while (parts.length) {

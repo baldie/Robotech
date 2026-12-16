@@ -3,18 +3,14 @@
 // like the shutters' leaf (render/city/shutterTexture) and the hull's plating
 // (#636, #907), so it costs no download and never repeats.
 //
-// David, from play: "the floor of the bunker needs a texture". A guess
-// (materials), not yet seen by him, behind Options > Experimental > Bunker
-// floor (`?bunkerfloor=`):
-//
-// - `marked`: poured concrete in 6 m slabs, each a shade apart, saw cuts
-//   between them and a wider sealed joint every 24 m along the hall; painted
-//   in yellow, a bay round each Destroid and each Veritech's rig, a walkway
-//   along the hall in front of the Destroids and up to it from the lift; a
-//   stencilled bay number (01 to 03 the Destroids, 04 and 05 the rigs); faint
-//   tyre marks from the lift to each rig and along the aisle; oil stains under
-//   the Destroids and the rigs; the paint scuffed;
-// - `slabs`: the plainer one, the slabs, their tones and joints only.
+// David, from play: "the floor of the bunker needs a texture". He picked
+// Marked (materials, #1722, shipped by #1726): poured concrete in 6 m slabs,
+// each a shade apart, saw cuts between them and a wider sealed joint every
+// 24 m along the hall; painted in yellow, a bay round each Destroid and each
+// Veritech's rig, a walkway along the hall in front of the Destroids and up to
+// it from the lift; a stencilled bay number (01 to 03 the Destroids, 04 and 05
+// the rigs); faint tyre marks from the lift to each rig and along the aisle;
+// oil stains under the Destroids and the rigs; the paint scuffed.
 //
 // Surfaces stay what they are in life (Taste.md, #636): the texture's detail is
 // never inked; the hall's own edges keep the material's ink.
@@ -25,23 +21,12 @@
 // at ((i + 0.5) / width * length, (j + 0.5) / height * depth).
 import { SPACY, type SpacyHangar } from '../../core/city/spacyHangar';
 
-export type BunkerFloor = 'flat' | 'marked' | 'slabs';
-
-/**
- * `?bunkerfloor=marked|slabs` (Options > Experimental > Bunker floor, #1647): a `view`
- * choice. The hall's floor as today's flat grey (no word), or one of the two textures.
- */
-export function pickBunkerFloor(search: string): BunkerFloor {
-	const word = new URLSearchParams(search).get('bunkerfloor')?.trim().toLowerCase();
-	return word === 'marked' || word === 'slabs' ? word : 'flat';
-}
-
 /** Texels across the hall (along its front) and in: powers of two, so it mipmaps on WebGL1. Halved on low power. */
 export const FLOOR_TEXELS = { width: 2048, height: 1024 } as const;
 
 type RGB = readonly [number, number, number];
 
-/** The look (taste: materials, a guess not yet seen by David). Colours as displayed, 0..1; sizes in metres. */
+/** The look (taste: materials, David's pick, #1722). Colours as displayed, 0..1; sizes in metres. */
 export const FLOOR_LOOK = {
 	/** The concrete's mean: today's flat floor (`SPACY_LOOK.floor`, #7b7d78). */
 	concrete: [0x7b / 255, 0x7d / 255, 0x78 / 255] as RGB,
@@ -292,13 +277,12 @@ export function floorPlan(h: SpacyHangar): FloorPlan {
 }
 
 /**
- * The floor's texels, RGBA, for a hangar and a look (`marked` or `slabs`), at
+ * The floor's texels, RGBA, for a hangar, at
  * `FLOOR_TEXELS`, halved on low power. Engine-free; the same hangar gives the
  * same texels.
  */
 export function floorTexels(
 	h: SpacyHangar,
-	look: Exclude<BunkerFloor, 'flat'>,
 	lowPower = false
 ): { data: Uint8Array; width: number; height: number; frame: FloorFrame } {
 	const L = FLOOR_LOOK;
@@ -345,100 +329,98 @@ export function floorTexels(
 			dark[n] = Math.min(darkU, darkV);
 		}
 	}
-	if (look === 'marked') {
-		const plan = floorPlan(h);
-		const wear = noiseField(width, height, Math.max(2, Math.round(0.35 / du)), seed + 4);
-		for (const p of plan.paint) {
-			const i0 = Math.max(0, Math.floor(p.u0 / du - 1)),
-				i1 = Math.min(width - 1, Math.ceil(p.u1 / du + 1));
-			const j0 = Math.max(0, Math.floor(p.v0 / dv - 1)),
-				j1 = Math.min(height - 1, Math.ceil(p.v1 / dv + 1));
-			for (let j = j0; j <= j1; j++) {
-				const v = (j + 0.5) * dv;
-				const cy = Math.max(0, Math.min(1, Math.min(v - p.v0, p.v1 - v) / dv + 0.5));
-				if (cy <= 0) continue;
-				for (let i = i0; i <= i1; i++) {
-					const u = (i + 0.5) * du;
-					const cx = Math.max(0, Math.min(1, Math.min(u - p.u0, p.u1 - u) / du + 0.5));
-					const c = cx * cy;
-					if (c <= 0) continue;
+	const plan = floorPlan(h);
+	const wear = noiseField(width, height, Math.max(2, Math.round(0.35 / du)), seed + 4);
+	for (const p of plan.paint) {
+		const i0 = Math.max(0, Math.floor(p.u0 / du - 1)),
+			i1 = Math.min(width - 1, Math.ceil(p.u1 / du + 1));
+		const j0 = Math.max(0, Math.floor(p.v0 / dv - 1)),
+			j1 = Math.min(height - 1, Math.ceil(p.v1 / dv + 1));
+		for (let j = j0; j <= j1; j++) {
+			const v = (j + 0.5) * dv;
+			const cy = Math.max(0, Math.min(1, Math.min(v - p.v0, p.v1 - v) / dv + 0.5));
+			if (cy <= 0) continue;
+			for (let i = i0; i <= i1; i++) {
+				const u = (i + 0.5) * du;
+				const cx = Math.max(0, Math.min(1, Math.min(u - p.u0, p.u1 - u) / du + 0.5));
+				const c = cx * cy;
+				if (c <= 0) continue;
+				const n = j * width + i;
+				const a = Math.max(pa[n]!, c);
+				pr[n] = p.colour[0];
+				pg[n] = p.colour[1];
+				pb[n] = p.colour[2];
+				pa[n] = a;
+			}
+		}
+	}
+	// Scuffed: the paint thins where the wear noise is high.
+	for (let n = 0; n < pa.length; n++)
+		if (pa[n]! > 0) {
+			const w = Math.max(0, Math.min(1, (wear[n]! + 0.15) * 1.6));
+			pa[n] = pa[n]! * (1 - L.wear * w);
+		}
+	// Oil: blotchy stains, darker in the middle.
+	const stain = new Float32Array(width * height);
+	let s = 0;
+	for (const st of plan.stains) {
+		const blots = 5 + Math.floor(hash(s, 1, seed + 5) * 4);
+		for (let b = 0; b < blots; b++, s++) {
+			const a = hash(s, 2, seed + 5) * Math.PI * 2,
+				d = Math.sqrt(hash(s, 3, seed + 5)) * st.r;
+			const cu = st.u + Math.cos(a) * d,
+				cv = st.v + Math.sin(a) * d;
+			const r = L.oil.r0 + (L.oil.r1 - L.oil.r0) * hash(s, 4, seed + 5);
+			const ia = Math.max(0, Math.floor((cu - r * 1.4) / du)),
+				ib = Math.min(width - 1, Math.ceil((cu + r * 1.4) / du));
+			const ja = Math.max(0, Math.floor((cv - r * 1.4) / dv)),
+				jb = Math.min(height - 1, Math.ceil((cv + r * 1.4) / dv));
+			for (let j = ja; j <= jb; j++)
+				for (let i = ia; i <= ib; i++) {
 					const n = j * width + i;
-					const a = Math.max(pa[n]!, c);
-					pr[n] = p.colour[0];
-					pg[n] = p.colour[1];
-					pb[n] = p.colour[2];
-					pa[n] = a;
+					const x = ((i + 0.5) * du - cu) / r,
+						y = ((j + 0.5) * dv - cv) / r;
+					const q = Math.hypot(x, y) + mottle2[n]! * 0.35;
+					const e = Math.max(0, 1 - q);
+					stain[n] = Math.min(1, stain[n]! + e * e * 0.8);
+				}
+		}
+	}
+	// Tyres: two treads along each path, faint, broken where the rubber wore thin.
+	const tyre = new Float32Array(width * height);
+	const T = L.tyre;
+	for (const path of plan.tracks)
+		for (let p = 0; p + 1 < path.length; p++) {
+			const [au, av] = path[p]!,
+				[bu, bv] = path[p + 1]!;
+			const len = Math.hypot(bu - au, bv - av) || 1;
+			const nu = -(bv - av) / len,
+				nv = (bu - au) / len;
+			const steps = Math.ceil(len / (du * 0.7));
+			for (let q = 0; q <= steps; q++) {
+				const t = q / steps;
+				for (const side of [-1, 1]) {
+					const cu = au + (bu - au) * t + nu * side * (T.track / 2),
+						cv = av + (bv - av) * t + nv * side * (T.track / 2);
+					const r = T.width / 2;
+					const ia = Math.max(0, Math.floor((cu - r) / du)),
+						ib = Math.min(width - 1, Math.ceil((cu + r) / du));
+					const ja = Math.max(0, Math.floor((cv - r) / dv)),
+						jb = Math.min(height - 1, Math.ceil((cv + r) / dv));
+					for (let j = ja; j <= jb; j++)
+						for (let i = ia; i <= ib; i++) {
+							const x = (i + 0.5) * du - cu,
+								y = (j + 0.5) * dv - cv;
+							if (x * x + y * y <= r * r) tyre[j * width + i] = 1;
+						}
 				}
 			}
 		}
-		// Scuffed: the paint thins where the wear noise is high.
-		for (let n = 0; n < pa.length; n++)
-			if (pa[n]! > 0) {
-				const w = Math.max(0, Math.min(1, (wear[n]! + 0.15) * 1.6));
-				pa[n] = pa[n]! * (1 - L.wear * w);
-			}
-		// Oil: blotchy stains, darker in the middle.
-		const stain = new Float32Array(width * height);
-		let s = 0;
-		for (const st of plan.stains) {
-			const blots = 5 + Math.floor(hash(s, 1, seed + 5) * 4);
-			for (let b = 0; b < blots; b++, s++) {
-				const a = hash(s, 2, seed + 5) * Math.PI * 2,
-					d = Math.sqrt(hash(s, 3, seed + 5)) * st.r;
-				const cu = st.u + Math.cos(a) * d,
-					cv = st.v + Math.sin(a) * d;
-				const r = L.oil.r0 + (L.oil.r1 - L.oil.r0) * hash(s, 4, seed + 5);
-				const ia = Math.max(0, Math.floor((cu - r * 1.4) / du)),
-					ib = Math.min(width - 1, Math.ceil((cu + r * 1.4) / du));
-				const ja = Math.max(0, Math.floor((cv - r * 1.4) / dv)),
-					jb = Math.min(height - 1, Math.ceil((cv + r * 1.4) / dv));
-				for (let j = ja; j <= jb; j++)
-					for (let i = ia; i <= ib; i++) {
-						const n = j * width + i;
-						const x = ((i + 0.5) * du - cu) / r,
-							y = ((j + 0.5) * dv - cv) / r;
-						const q = Math.hypot(x, y) + mottle2[n]! * 0.35;
-						const e = Math.max(0, 1 - q);
-						stain[n] = Math.min(1, stain[n]! + e * e * 0.8);
-					}
-			}
-		}
-		// Tyres: two treads along each path, faint, broken where the rubber wore thin.
-		const tyre = new Float32Array(width * height);
-		const T = L.tyre;
-		for (const path of plan.tracks)
-			for (let p = 0; p + 1 < path.length; p++) {
-				const [au, av] = path[p]!,
-					[bu, bv] = path[p + 1]!;
-				const len = Math.hypot(bu - au, bv - av) || 1;
-				const nu = -(bv - av) / len,
-					nv = (bu - au) / len;
-				const steps = Math.ceil(len / (du * 0.7));
-				for (let q = 0; q <= steps; q++) {
-					const t = q / steps;
-					for (const side of [-1, 1]) {
-						const cu = au + (bu - au) * t + nu * side * (T.track / 2),
-							cv = av + (bv - av) * t + nv * side * (T.track / 2);
-						const r = T.width / 2;
-						const ia = Math.max(0, Math.floor((cu - r) / du)),
-							ib = Math.min(width - 1, Math.ceil((cu + r) / du));
-						const ja = Math.max(0, Math.floor((cv - r) / dv)),
-							jb = Math.min(height - 1, Math.ceil((cv + r) / dv));
-						for (let j = ja; j <= jb; j++)
-							for (let i = ia; i <= ib; i++) {
-								const x = (i + 0.5) * du - cu,
-									y = (j + 0.5) * dv - cv;
-								if (x * x + y * y <= r * r) tyre[j * width + i] = 1;
-							}
-					}
-				}
-			}
-		for (let n = 0; n < tyre.length; n++) {
-			const t = tyre[n]! * Math.max(0, Math.min(1, 0.8 + wear[n]! * 0.5));
-			dark[n] = dark[n]! * (1 - L.oil.dark * stain[n]!) * (1 - T.dark * t);
-			// Oil and rubber lie on the paint too.
-			pa[n] = pa[n]! * (1 - 0.6 * stain[n]!) * (1 - 0.4 * t);
-		}
+	for (let n = 0; n < tyre.length; n++) {
+		const t = tyre[n]! * Math.max(0, Math.min(1, 0.8 + wear[n]! * 0.5));
+		dark[n] = dark[n]! * (1 - L.oil.dark * stain[n]!) * (1 - T.dark * t);
+		// Oil and rubber lie on the paint too.
+		pa[n] = pa[n]! * (1 - 0.6 * stain[n]!) * (1 - 0.4 * t);
 	}
 	const data = new Uint8Array(width * height * 4);
 	const [r0, g0, b0] = L.concrete;

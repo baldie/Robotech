@@ -38,6 +38,11 @@ export interface MpClient {
 	/** The seat the room gave this page; null before the welcome. */
 	readonly you: SeatId | null;
 	readonly roster: readonly RosterEntry[];
+	/**
+	 * The room's world seed (#1753), from its welcome: the city this page
+	 * builds. Null before the welcome, or from a room that has none.
+	 */
+	readonly seed: number | null;
 	/** Why the room refused this page, or null. */
 	readonly refused: string | null;
 	/** One local fixed tick: the record the local server took, and the craft's pose after it. */
@@ -56,6 +61,13 @@ export interface MpClient {
 
 export interface MpClientOptions {
 	readonly name: string;
+	/**
+	 * The city seed this page would build alone (#1753): its `?cityseed=` pin or
+	 * a fresh one. Offered in the hello; the room's own, from the welcome, wins.
+	 */
+	readonly seed?: number;
+	/** Each welcome (#1753): the room's world seed, once this page is seated. */
+	readonly welcomed?: (seed: number | null) => void;
 }
 
 /** Records a message carries in play: 20 messages a second. */
@@ -67,6 +79,7 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 	let you: SeatId | null = null;
 	let roster: readonly RosterEntry[] = [];
 	let refused: string | null = null;
+	let seed: number | null = null;
 	let batch: WireRecord[] = [];
 	let pose: Pose | null = null;
 	/** Records sent and not acknowledged, oldest first. */
@@ -84,7 +97,13 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 	const send = (m: RoomUp) => {
 		if (link.open) link.send(m);
 	};
-	const hello = () => send({ kind: 'hello', v: MP_VERSION, name: options.name });
+	const hello = () =>
+		send({
+			kind: 'hello',
+			v: MP_VERSION,
+			name: options.name,
+			...(options.seed === undefined ? {} : { seed: options.seed })
+		});
 	/** Records and the latest pose, with the oldest unacknowledged repeated ahead of them on a lossy link. */
 	const input = (records: WireRecord[]) => {
 		const room = link.lossy ? RECORDS_MAX - records.length : 0;
@@ -111,8 +130,10 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 				refused = null;
 				// A new seat knows nothing parked: the next pose carries it.
 				parkedUp.reset();
+				seed = m.seed;
 				if (reseat) resend();
 				reseat = false;
+				options.welcomed?.(m.seed);
 				return;
 			case 'roster':
 				roster = m.roster;
@@ -154,6 +175,9 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 		},
 		get roster() {
 			return roster;
+		},
+		get seed() {
+			return seed;
 		},
 		get refused() {
 			return refused;
