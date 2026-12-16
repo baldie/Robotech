@@ -298,6 +298,8 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		return foot && i >= 0 ? (STORE_ITEMS[i] ?? null) : null;
 	};
 	const readyKey = (code: string) => (KEYS.ready as readonly string[]).includes(code);
+	// The pad's store buttons held (#1687), `pad:button`: each buys once a press.
+	const padStoreHeld = new Set<string>();
 	const footOn = opts.foot ?? false;
 	const exitKey = (code: string) =>
 		footOn && guardian && (KEYS.exit as readonly string[]).includes(code);
@@ -721,6 +723,12 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 				if (!awaitRelease) dropPending = true;
 				padDropHeld.add(pad.index);
 			} else if (!padDrop) padDropHeld.delete(pad.index);
+			// The depot's store (#1687): on foot the d-pad buys (PAD.buy, in STORE_ITEMS
+			// order), and Back is Ready anywhere, as 1 to 4 and N are; once a press.
+			STORE_ITEMS.forEach((item, i) => {
+				if (padStorePress(pad, PAD.buy[i]!, foot)) buyPending.add(item);
+			});
+			if (PAD.ready.some((button) => padStorePress(pad, button, true))) readyPending = true;
 			const transform =
 				guardian &&
 				!padDropHeld.has(pad.index) &&
@@ -784,6 +792,8 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		for (const index of padMissileHeld) if (!connected.has(index)) padMissileHeld.delete(index);
 		for (const index of padHopHeld) if (!connected.has(index)) padHopHeld.delete(index);
 		for (const index of padDropHeld) if (!connected.has(index)) padDropHeld.delete(index);
+		for (const key of padStoreHeld)
+			if (!connected.has(Number(key.split(':')[0]))) padStoreHeld.delete(key);
 		for (const index of history.keys()) if (!connected.has(index)) history.delete(index);
 		if (activePad !== null && !connected.has(activePad)) {
 			activePad = null;
@@ -845,6 +855,19 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 					!blocked.has(pad.index) &&
 					padFires(pad, armedFighter)
 			);
+	}
+
+	/** A store button's fresh press on `pad` (#1687): true once, on the press, when `on`. */
+	function padStorePress(pad: Gamepad, button: number, on: boolean): boolean {
+		const key = `${pad.index}:${button}`;
+		const pressed = pad.buttons[button]?.pressed ?? false;
+		if (!pressed) {
+			padStoreHeld.delete(key);
+			return false;
+		}
+		if (padStoreHeld.has(key)) return false;
+		padStoreHeld.add(key);
+		return on && !awaitRelease;
 	}
 
 	const down = (action: KeyAction) => KEYS[action].some((code) => keys.has(code));
@@ -1148,11 +1171,11 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			dropPending = false;
 			return pressed;
 		},
-		/** A buy press for `item` since the last call (#1616): 1 to 4 on foot, or its store chip. */
+		/** A buy press for `item` since the last call (#1616): 1 to 4 or the pad's d-pad on foot (#1687), or its store chip. */
 		consumeBuy(item: StoreItem): boolean {
 			return buyPending.delete(item);
 		},
-		/** A Ready press since the last call (#1616): N, or the Ready chip. */
+		/** A Ready press since the last call (#1616): N, the pad's Back (#1687), or the Ready chip. */
 		consumeReady(): boolean {
 			const pressed = readyPending;
 			readyPending = false;

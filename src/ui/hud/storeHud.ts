@@ -14,6 +14,7 @@
  * "protoculture" (Canon.md): the pickups are dolls.
  */
 import type { InputDevice } from '../../core/input/intent';
+import { KEYS, PAD, keyName, padCap } from '../../core/input/bindings';
 import { clockText, STORE_ITEMS, type StoreItem, type StoreLook } from '../../core/economy/economy';
 import type { StoreRefusal } from '../../core/run';
 
@@ -47,9 +48,20 @@ export interface StoreHudView {
 	readonly store: readonly StoreChip[] | null;
 }
 
-/** The store keys' glyphs (core/input/bindings KEYS.buy): 1 to 4; none on touch. */
+/**
+ * The store keys' glyphs (core/input/bindings): 1 to 4 (KEYS.buy), the pad's
+ * d-pad arrows (PAD.buy, #1687); none on touch.
+ */
 export function storeKey(index: number, device: InputDevice): string | null {
-	return device === 'touch' ? null : String(index + 1);
+	if (device === 'touch') return null;
+	if (device === 'gamepad') return padCap(PAD.buy[index]!);
+	return keyName(KEYS.buy[index]!);
+}
+
+/** The Ready chip's glyph: N (KEYS.ready), the pad's Back (PAD.ready, #1687); none on touch. */
+export function readyKey(device: InputDevice): string | null {
+	if (device === 'touch') return null;
+	return device === 'gamepad' ? padCap(PAD.ready[0]) : keyName(KEYS.ready[0]);
 }
 
 /** The store's chips, in STORE_ITEMS order. */
