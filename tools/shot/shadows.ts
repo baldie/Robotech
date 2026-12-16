@@ -3,7 +3,8 @@
 // `npm run shot` does, then runs the page's shadow audit
 // (src/render/shadowPolicy.ts `auditShadows`) and fails naming every mesh
 // that neither casts nor carries a reason, with the view that made it. CI
-// runs it beside the visual shots (ci.yml `shadows`, under the `visual` check).
+// runs it beside the visual shots (ci.yml `shadows`, under the `visual`
+// check), once Tower applies the workflow hunk in PR #1663's body.
 //
 //   npm run build && npm run shadows [-- <moment> …]
 //
