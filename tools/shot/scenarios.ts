@@ -30,8 +30,8 @@ export interface Scenario {
 	steps?: Step[];
 	/** The default `?shotcam=` value; absent draws the game's own eye. */
 	camera?: string;
-	/** The device it is shot as (#1430): the desktop window if unset. */
-	device?: 'phone';
+	/** The device it is shot as (#1430; sideways, #1768): the desktop window if unset. */
+	device?: 'phone' | 'phone-landscape';
 	/** False shoots the canvas alone (default: no HUD, so the moment fills the frame). */
 	hud?: boolean;
 }
@@ -476,6 +476,15 @@ export const SCENARIOS: Record<string, Scenario> = {
 		frame: 30,
 		hud: true,
 		device: 'phone',
+		steps: LIFT
+	},
+	'store-phone-landscape': {
+		about:
+			"The depot's store on a phone held sideways (#1768): store-phone's moment at 863×360, the list clear of the rack's Take and the thumb column",
+		query: `${SHOT_CITY}&at=chase&economy=on&repairpose=rack&shotstore=32:9&death=off`,
+		frame: 30,
+		hud: true,
+		device: 'phone-landscape',
 		steps: LIFT
 	},
 	'store-pad': {

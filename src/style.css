@@ -1399,6 +1399,22 @@ body[data-intro='title'] main > h1.visually-hidden {
 		display: none;
 	}
 }
+/* A phone held sideways (#1768, 863×360 with the browser's bars): four chips
+   in one column run off the bottom under the Use cap, and on touch they are
+   the only way to buy. So a short landscape screen lays them out two by two,
+   still under the cap, between the controls line and the thumb column. */
+@media (orientation: landscape) and (max-height: 30rem) {
+	#economy .store {
+		display: grid;
+		grid-template-columns: repeat(2, max-content);
+		justify-content: center;
+		gap: 0.35rem 0.5rem;
+		min-width: 0;
+	}
+	#economy .store .title {
+		grid-column: 1 / -1;
+	}
+}
 #economy .store .title {
 	margin: 0;
 	text-align: center;
