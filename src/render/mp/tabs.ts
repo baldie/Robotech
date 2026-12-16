@@ -101,31 +101,37 @@ function openLink(): Link<RoomUp, RoomDown> | null {
 	return null;
 }
 
+/** The server's link and the line that says how it stands, mounted once the name field is up. */
+interface ServerLink {
+	readonly link: Link<RoomUp, RoomDown>;
+	mount(under: NoticeLine): void;
+}
+
 /**
  * The server's link (#1799, `?mphost=on`): a WebSocket to `url`, and a line
  * under the name field saying how it stands ("Offline: …" with no server).
  * Nothing waits on it: the page flies as it would with the tracer off.
  */
-function openSocket(
-	url: string,
-	under: NoticeLine,
-	seated: () => MpClient | null
-): Link<RoomUp, RoomDown> {
+function openSocket(url: string, seated: () => MpClient | null): ServerLink {
 	const link = socketLink<RoomUp, RoomDown>(new WebSocket(url) as SocketLike, isRoomDown);
-	const line = document.createElement('div');
-	line.className = 'mp-host';
-	line.setAttribute('role', 'status');
-	Object.assign(line.style, { marginTop: '2px', maxWidth: '22em' });
-	if (under instanceof HTMLElement) under.after(line);
-	const show = () => {
-		const client = seated();
-		line.textContent = hostLine(link.state, client?.you != null, client?.refused ?? null, url);
-		line.hidden = !line.textContent;
+	return {
+		link,
+		mount(under) {
+			const line = document.createElement('div');
+			line.className = 'mp-host';
+			line.setAttribute('role', 'status');
+			Object.assign(line.style, { marginTop: '2px', maxWidth: '22em' });
+			if (under instanceof HTMLElement) under.after(line);
+			const show = () => {
+				const client = seated();
+				line.textContent = hostLine(link.state, client?.you != null, client?.refused ?? null, url);
+				line.hidden = !line.textContent;
+			};
+			show();
+			link.onClose(show);
+			setInterval(show, 500);
+		}
 	};
-	show();
-	link.onClose(show);
-	setInterval(show, 500);
-	return link;
 }
 
 /** The name field under the toggle: a plain line over play, kept for the next visit. Returns its notice line. */
@@ -172,22 +178,61 @@ function mountNameField(parent: HTMLElement): NoticeLine {
 	return notice;
 }
 
+/** The page's seat in the room, taken before the city is built (#1753). */
+export interface MpRoomJoin {
+	readonly client: MpClient | null;
+	/**
+	 * The room's world seed, once the room seats this page: the city to build.
+	 * Null with no room, or none heard within the wait (the page builds its own).
+	 */
+	readonly seed: Promise<number | null>;
+	/** Through the server (#1799): mounts the line saying how it stands under the name field. */
+	readonly mount?: (under: NoticeLine) => void;
+}
+
 /**
- * Starts the tracer. `shade` lets a copy cast in the sun's cascades and take
+ * Joins the room (#1753) before the city loads, offering `own`, the city this
+ * page would build alone (its `?cityseed=` pin or a fresh roll). The first
+ * window in the room gives it that seed; every later one is told it.
+ */
+export function joinMpRoom(own: number, server: string | null = null, waitMs = 4000): MpRoomJoin {
+	let settle: (seed: number | null) => void = () => {};
+	const seed = new Promise<number | null>((resolve) => (settle = resolve));
+	const offer = {
+		name: storedName(),
+		seed: own,
+		welcomed(room: number | null) {
+			// Seated again later (a room handed to another window), it offers the city it built.
+			if (room !== null) offer.seed = room;
+			settle(room);
+		}
+	};
+	// Through the server (#1799) when `?mphost=on` names one, else between this browser's tabs.
+	let seated: MpClient | null = null;
+	const socket = server ? openSocket(server, () => seated) : null;
+	const link = socket ? socket.link : openLink();
+	const client = link ? createMpClient(link, offer) : null;
+	seated = client;
+	if (!client) settle(null);
+	else setTimeout(() => settle(null), waitMs);
+	// No server there: the page builds its own city at once rather than after the wait.
+	link?.onClose(() => settle(null));
+	return { client, seed, ...(socket && { mount: socket.mount }) };
+}
+
+/**
+ * Starts the tracer on the room `joinMpRoom` seated. `shade` lets a copy cast in the sun's cascades and take
  * their shadows (scene.ts, lighting.shade), as the player's own craft does (#1645).
  */
 export function startMpTabs(
 	scene: Scene,
 	hud: HTMLElement,
-	shade?: (meshes: readonly AbstractMesh[]) => void,
-	server: string | null = null
+	shade: ((meshes: readonly AbstractMesh[]) => void) | undefined,
+	client: MpClient | null,
+	mount?: (under: NoticeLine) => void
 ): MpTabs {
 	const notice = mountNameField(hud);
-	// Through the server (#1799) when `?mphost=on` names one, else between this browser's tabs.
-	let seated: MpClient | null = null;
-	const link = server ? openSocket(server, notice, () => seated) : openLink();
-	const client = link ? createMpClient(link, { name: storedName() }) : null;
-	seated = client;
+	mount?.(notice);
 	if (!client) console.warn('mptabs: this browser has neither a SharedWorker nor Web Locks');
 	addEventListener('pagehide', () => client?.close());
 	// A page still loading, or a hidden tab, steps nothing and sends no records: tell the room it is still here.
