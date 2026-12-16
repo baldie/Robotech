@@ -57,6 +57,7 @@ export function createSimTransport<Up, Down>(
 	options: SimOptions = {}
 ): SimTransport<Up, Down> {
 	const random = seeded(options.seed ?? 1);
+	const lossy = options.lossy ?? (options.drop ?? 0) > 0;
 	let open = true;
 	const closers = new Set<() => void>();
 	const shut = () => {
@@ -104,7 +105,7 @@ export function createSimTransport<Up, Down>(
 			get open() {
 				return open;
 			},
-			lossy: false
+			lossy
 		};
 	}
 	const toClient = new Set<(m: Down) => void>();
