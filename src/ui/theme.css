@@ -17,6 +17,7 @@
 	--ui-phos: #8dffa8; /* text, labels */
 	--ui-phos-dim: #6fe08c; /* secondary text; 11.4:1 on --ui-fill */
 	--ui-amber: #ffb43c; /* numerals, titles, markers over the scene */
+	--ui-foe: #ff5a6e; /* an enemy: the radar's wedge and the edge dart (#1138, #1591); tested equal to FOE_LOOK */
 	--ui-paper: #f2f6f8; /* the title, the one white on screen */
 	--ui-frame: #2fbf5a; /* panel frame line */
 	--ui-frame-dim: #1d6b36; /* quiet lines: the canvas focus edge */
@@ -681,18 +682,38 @@ body[data-prompts='plate'] :is(#repair-radial, #use-hold) .say {
 	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Cpath d='M2 8V2h6M16 2h6v6M22 16v6h-6M8 22H2v-6' stroke='%23000' stroke-width='4'/%3E%3Cpath d='M2 8V2h6M16 2h6v6M22 16v6h-6M8 22H2v-6' stroke='%238dffa8' stroke-width='1.6'/%3E%3C/svg%3E")
 		center / contain no-repeat;
 }
-/* Lock marker: amber brackets around a diamond. Arrow: an amber dart at the
-   screen edge. Both ink-outlined (11.9:1 against the outline). */
+/* Lock marker: HUD-green brackets around a diamond (#1591). Arrow: a foe-red dart at the
+   screen edge, the radar's colour. Ink outline in the background, colour in ::after. Both ink-outlined (11.9:1 against the outline). */
 #target.box {
 	width: 2.4rem;
 	height: 2.4rem;
-	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48' fill='none' stroke-linejoin='round'%3E%3Cg stroke='%23000' stroke-width='7'%3E%3Cpath d='M5 15V5h10M33 5h10v10M43 33v10H33M15 43H5V33M24 16l8 8-8 8-8-8z'/%3E%3C/g%3E%3Cg stroke='%23ffb43c' stroke-width='3'%3E%3Cpath d='M5 15V5h10M33 5h10v10M43 33v10H33M15 43H5V33M24 16l8 8-8 8-8-8z'/%3E%3C/g%3E%3C/svg%3E")
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48' fill='none' stroke-linejoin='round'%3E%3Cpath d='M5 15V5h10M33 5h10v10M43 33v10H33M15 43H5V33M24 16l8 8-8 8-8-8z' stroke='%23000' stroke-width='7'/%3E%3C/svg%3E")
+		center / contain no-repeat;
+}
+#target.box::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	background-color: var(--ui-phos);
+	-webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48' fill='none' stroke-linejoin='round'%3E%3Cpath d='M5 15V5h10M33 5h10v10M43 33v10H33M15 43H5V33M24 16l8 8-8 8-8-8z' stroke='%23fff' stroke-width='3'/%3E%3C/svg%3E")
+		center / contain no-repeat;
+	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48' fill='none' stroke-linejoin='round'%3E%3Cpath d='M5 15V5h10M33 5h10v10M43 33v10H33M15 43H5V33M24 16l8 8-8 8-8-8z' stroke='%23fff' stroke-width='3'/%3E%3C/svg%3E")
 		center / contain no-repeat;
 }
 #target.arrow {
 	width: 1.9rem;
 	height: 1.9rem;
-	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M7 4l19 12L7 28l5-12z' fill='%23ffb43c' stroke='%23000' stroke-width='3' stroke-linejoin='round' paint-order='stroke'/%3E%3C/svg%3E")
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M7 4l19 12L7 28l5-12z' fill='%23000' stroke='%23000' stroke-width='3' stroke-linejoin='round'/%3E%3C/svg%3E")
+		center / contain no-repeat;
+}
+#target.arrow::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	background-color: var(--ui-foe);
+	-webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M7 4l19 12L7 28l5-12z' fill='%23fff'/%3E%3C/svg%3E")
+		center / contain no-repeat;
+	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M7 4l19 12L7 28l5-12z' fill='%23fff'/%3E%3C/svg%3E")
 		center / contain no-repeat;
 }
 
@@ -705,12 +726,25 @@ body[data-prompts='plate'] :is(#repair-radial, #use-hold) .say {
 	position: absolute;
 	width: calc(100% * 20 / 48);
 	height: calc(100% * 20 / 48);
-	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke-linejoin='round'%3E%3Cpath d='M5 15V5h10' stroke='%23000' stroke-width='7'/%3E%3Cpath d='M5 15V5h10' stroke='%23ffb43c' stroke-width='3'/%3E%3C/svg%3E")
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke-linejoin='round'%3E%3Cpath d='M5 15V5h10' stroke='%23000' stroke-width='7'/%3E%3C/svg%3E")
 		center / contain no-repeat;
 	transform: translate(var(--dx, 0), var(--dy, 0)) rotate(var(--turn));
 }
+#target > i::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	background-color: var(--ui-phos);
+	-webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke-linejoin='round'%3E%3Cpath d='M5 15V5h10' stroke='%23fff' stroke-width='3'/%3E%3C/svg%3E")
+		center / contain no-repeat;
+	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke-linejoin='round'%3E%3Cpath d='M5 15V5h10' stroke='%23fff' stroke-width='3'/%3E%3C/svg%3E")
+		center / contain no-repeat;
+}
 #target.acquiring {
 	background: none;
+}
+#target.acquiring::after {
+	display: none;
 }
 #target.acquiring > i {
 	display: block;
