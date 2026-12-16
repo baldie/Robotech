@@ -338,6 +338,31 @@ describe('the server, over real sockets (#1799, spec section 10)', () => {
 		expect((await dial(server.port, GAME, headers)).opened).toBe(true);
 	});
 
+	it("every seat is welcomed with the room's one world seed, the server's, never a page's offer (#1753)", async () => {
+		const server = await serve({ seed: 4242 });
+		const a = await dial(server.port);
+		const b = await dial(server.port);
+		a.send({ ...hello('Rick'), seed: 7 });
+		const first = await waitFor(kindOf(a, 'welcome'));
+		b.send({ ...hello('Lisa'), seed: 9 });
+		const second = await waitFor(kindOf(b, 'welcome'));
+		expect(first).toMatchObject({ kind: 'welcome', seed: 4242 });
+		expect(second).toMatchObject({ kind: 'welcome', seed: 4242 });
+	});
+
+	it('a server given no seed rolls one: pages that offer none still build one city (#1753)', async () => {
+		const server = await serve();
+		const a = await dial(server.port);
+		const b = await dial(server.port);
+		a.send(hello('Rick'));
+		const first = await waitFor(kindOf(a, 'welcome'));
+		b.send(hello('Lisa'));
+		const second = await waitFor(kindOf(b, 'welcome'));
+		const seedOf = (m: RoomDown | null) => (m?.kind === 'welcome' ? m.seed : undefined);
+		expect(Number.isInteger(seedOf(first))).toBe(true);
+		expect(seedOf(second)).toBe(seedOf(first));
+	});
+
 	it("a real ws round trip on an ephemeral port: two pages' clients see each other's pose", async () => {
 		const server = await serve();
 		expect(server.port).toBeGreaterThan(0);

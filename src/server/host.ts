@@ -33,6 +33,11 @@ export interface MpServerOptions {
 	readonly seats?: number;
 	/** Milliseconds of silence before a socket is dropped. */
 	readonly heartbeatMs?: number;
+	/**
+	 * The room's world seed (#1753): the city every seat builds. Stub until the
+	 * code commit: accepted and not yet used.
+	 */
+	readonly seed?: number;
 }
 
 export interface MpServerStats {
