@@ -5909,6 +5909,36 @@ function streetWorld(run: Run, rules: RunRules): FootSurroundings {
 }
 
 /**
+ * The street as what lies on it meets it (#1681): `streetWorld`, but the car
+ * the pilot drives is solid where it is now, not where it was last left. An
+ * item on its roof stays there while the car stands still, and falls once
+ * the car is driven out from under it.
+ */
+function drivenStreet(run: Run, rules: RunRules): FootSurroundings {
+	const kit = rules.foot;
+	const drive = rules.drive;
+	const d = run.drive;
+	const car = d && drive ? drive.cars[d.id] : undefined;
+	if (!kit || !drive || !d || !car) return streetWorld(run, rules);
+	const rest = drive.code.carsWorld(kit.world, drive.cars, run.cars, d.id);
+	const body = drive.code.carBox(car, d);
+	return {
+		near(x, z, reach, y0, y1) {
+			const out = [...rest.near(x, z, reach, y0, y1)];
+			// A car's half-diagonal is under 4 m (as drive carsWorld).
+			if (
+				Math.abs(d.x - x) <= reach + 4 &&
+				Math.abs(d.z - z) <= reach + 4 &&
+				body.center.y + body.half.y >= y0 &&
+				body.center.y - body.half.y <= y1
+			)
+				out.push(body);
+			return out;
+		}
+	};
+}
+
+/**
  * The parked machine's fitted solids, as the pilot walks round them
  * (onfoot/shape machineSolids). A spare on its lift (#451) rises through
  * where the pilot stands: its legs shoulder them aside, but the parts that
@@ -5928,15 +5958,16 @@ const NOWHERE: FootSurroundings = { near: () => [] };
 
 /**
  * What an item the pilot puts down meets (#1681), as their own feet do: the
- * street with every car where the player left it (`streetWorld`), the parked
- * machine (`standingSolids`) and the trams' cars where they stand (#1016).
+ * street with every car where the player left it and the driven one where
+ * it is (`drivenStreet`), the parked machine (`standingSolids`) and the
+ * trams' cars where they stand (#1016).
  * The drop's spot (`dropSpot`), the beacon's (`plantSpot`), and what a lying
  * item rests on (`settleLying`) all read it.
  */
 function lyingWorld(run: Run, rules: RunRules): FootSurroundings {
 	const kit = rules.foot;
 	if (!kit) return NOWHERE;
-	const street = streetWorld(run, rules);
+	const street = drivenStreet(run, rules);
 	const solids = run.mode && rules.guardian ? standingSolids(run, run.craft, run.mode, rules) : [];
 	const code = kit.code;
 	const line = kit.tram;

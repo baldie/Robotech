@@ -140,7 +140,17 @@ describe('an item dropped by a car the player moved (#1681)', () => {
 		expect(driveOffer(run, rules)).toBe('in');
 		run = step(run, { use: true }).run;
 		expect(run.drive?.id).toBe(id);
-		run = driveOff(run, 9);
+		// Seated, the car not yet moving: the kit stays on its roof, not sunk into it.
+		run = step(run).run;
+		expect(run.hand!.dropped[0]!.at.y).toBeCloseTo(on.y, 3);
+		// Still at the wheel, rolling away: the kit is down on the street already, not over it.
+		const d = run.drive!;
+		run = { ...run, drive: { ...d, vx: Math.sin(d.heading) * 9, vz: Math.cos(d.heading) * 9 } };
+		for (let i = 0; i < 90; i++) run = step(run).run;
+		expect(run.drive?.id).toBe(id);
+		expect(Math.hypot(run.drive!.x - now.x, run.drive!.z - now.z)).toBeGreaterThan(5);
+		expect(run.hand!.dropped[0]!.at.y).toBeLessThan(0.5);
+		run = driveOff(run, 0);
 		const gone = carNow(car, run.cars);
 		expect(Math.hypot(gone.x - now.x, gone.z - now.z)).toBeGreaterThan(5);
 		// The kit lies on whatever is under where it lay, never in the air.
