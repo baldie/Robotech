@@ -22,6 +22,7 @@ import {
 	grounded,
 	kinds,
 	panes,
+	windowsClear,
 	worstAdded
 } from './alleys.checks';
 import { reachOf, standInsOf } from './budget';
@@ -58,7 +59,8 @@ describe('the alleys and building backs (#1216)', () => {
 			...backs(c),
 			...grounded(c),
 			...clear(c),
-			...capped(c)
+			...capped(c),
+			...windowsClear(c)
 		]).toEqual([]);
 		// Every kind somewhere in the city (#1280: the cans and the pipes too), and the bins against the walls.
 		expect(new Set(c.pieces.map((p) => p.item)).size).toBe(
@@ -73,6 +75,11 @@ describe('the alleys and building backs (#1216)', () => {
 			c.pieces.filter((p) => p.item === PIPE_ITEMS.straight && !p.roll).length
 		).toBeGreaterThan(0);
 		expect(c.pieces.filter((p) => p.item === 'alleyprops/dumpster').length).toBeGreaterThan(5);
+	}, 60_000);
+
+	it('hang no meter or junction box over a painted window, wherever its group slid (#1708)', () => {
+		// Seed 1 hung four over windows when a group slid back along its wall.
+		expect(windowsClear(alleyCity(1, false))).toEqual([]);
 	}, 60_000);
 
 	it('add no more than the budget to any frame at street height', () => {

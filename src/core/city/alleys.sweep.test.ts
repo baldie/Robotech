@@ -9,6 +9,7 @@ import {
 	grounded,
 	kinds,
 	panes,
+	windowsClear,
 	worstAdded
 } from './alleys.checks';
 
@@ -26,7 +27,8 @@ describe('the alleys and building backs on every city (#1216)', () => {
 					...backs(c),
 					...grounded(c),
 					...clear(c),
-					...capped(c)
+					...capped(c),
+					...windowsClear(c)
 				]).toEqual([]);
 				expect(worstAdded(c, 15).triangles).toBeLessThan(ALLEY_FRAME);
 			}, 120_000);

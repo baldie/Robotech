@@ -10,6 +10,7 @@ import {
 	ALLEY_ITEMS,
 	ALLEYS,
 	alleyPlacements,
+	alleyWalls,
 	alleysIn,
 	alleyTriangles,
 	CAN_ITEM,
@@ -19,6 +20,7 @@ import {
 	PIPES,
 	STAIN_ITEMS,
 	WALL_ITEMS,
+	wallWindows,
 	type Alley
 } from './alleys';
 import { GATHER_SLACK, trianglesFrom } from './budget';
@@ -300,4 +302,37 @@ export function worstAdded(
 			if (n > worst.triangles) worst = { triangles: n, at: [x, z] };
 		}
 	return worst;
+}
+
+/**
+ * No meter or junction box hung over a window its wall paints (#1708): each
+ * wall piece's span along its wall and up it, against the wall's ground-storey
+ * window rects, measured from the ground under it as the alleys lay it.
+ */
+export function windowsClear(c: AlleyCity): string[] {
+	const out: string[] = [];
+	const walls = new Map(alleyWalls(c.layout).map((w) => [`${w.building}:${w.face}`, w]));
+	for (const a of c.alleys) {
+		const wall = walls.get(`${a.building}:${a.face}`);
+		if (!wall) continue;
+		const { f } = wall;
+		const l = Math.hypot(f.b[0] - f.a[0], f.b[1] - f.a[1]);
+		const ax = (f.b[0] - f.a[0]) / l,
+			az = (f.b[1] - f.a[1]) / l;
+		const windows = wallWindows(c.layout, a.building, f);
+		for (const p of a.pieces) {
+			if (!WALL_ITEMS.includes(p.item)) continue;
+			const [w, h] = itemSize(p.item);
+			const u = (p.x - f.a[0]) * ax + (p.z - f.a[1]) * az;
+			const g = groundTop(c.layout, p.x + f.out[0] * 0.4, p.z + f.out[1] * 0.4);
+			const y0 = p.y - g,
+				y1 = y0 + h;
+			for (const r of windows)
+				if (r.s0 < u + w / 2 && u - w / 2 < r.s1 && r.y0 < y1 && y0 < r.y1)
+					out.push(
+						`${at(c, p)}: building ${a.building} face ${a.face}, u ${u.toFixed(2)} over the window at u ${r.s0.toFixed(2)}-${r.s1.toFixed(2)}`
+					);
+		}
+	}
+	return out;
 }
