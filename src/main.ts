@@ -446,8 +446,8 @@ import type { ShelfGoodsView } from './render/city/shelfGoodsView';
 import { roomLanterns } from './render/city/roomLanterns';
 import { pickBlastDoors } from './core/audio/blastDoors';
 import { pickShieldSfx, shieldAbsorbed } from './core/audio/shield';
-import { createVictory, createWaveHud } from './ui/hud/waveHud';
-import { canGoAgain, msSinceVictory } from './core/waves/waves';
+import { createVictory, createWaveHud, victoryChoices, type VictoryView } from './ui/hud/waveHud';
+import { canGoAgain, canGoEndless, msSinceVictory } from './core/waves/waves';
 import { pickPodWalk } from './core/foes/podGait';
 import {
 	buildSpaceRules,
@@ -1513,10 +1513,36 @@ const miaScreen = createMia(hud, () => {
 });
 // The waves (#447): a pip each on the HUD, and the victory stamp after the boss.
 const waveHud = createWaveHud(hud);
-const victoryScreen = createVictory(hud, () => {
-	if (retryDue()) reset(true);
+// The Victory choice (#1590): endless waves for a high score, or fly again;
+// the next biome's button waits for a second biome (`NEXT_BIOME`).
+const victoryScreen = createVictory(hud, (choice) => {
+	if (choice === 'endless' && canGoEndless(run.waves, rules.waves)) actOn({ kind: 'endless' });
+	else if (choice === 'again' && retryDue()) reset(true);
 	canvas.focus({ preventScroll: true });
 });
+/** The next biome after Macross City (#1590): none yet, so its button stays hidden. */
+const NEXT_BIOME: string | null = null;
+/** The victory screen's view (#447, #1590): the Victory choice, or End run's screen in endless. */
+function victoryView(): VictoryView | null {
+	const w = run.waves;
+	if (w?.over === 'quit') {
+		const kills = w.kills ?? 0;
+		return {
+			stamp: 'Run over',
+			detail: `Wave ${w.index + 1} · ${kills} down`,
+			choices: retryDue() ? victoryChoices(null).filter((c) => c.id === 'again') : null
+		};
+	}
+	if (msSinceVictory(w, rules.waves) === null) return null;
+	const endless = canGoEndless(w, rules.waves);
+	return {
+		stamp: 'Victory',
+		detail: '',
+		choices: retryDue()
+			? victoryChoices(NEXT_BIOME).filter((c) => c.id !== 'endless' || endless)
+			: null
+	};
+}
 let holeShown: boolean | null = null;
 const frame = createReadySignal(window);
 /**
@@ -3158,6 +3184,7 @@ function reset(again = false) {
 	// Only a run that arrived goes back to space: `?biome=city` stays in the city.
 	if (!back) arrivalFlow.reset();
 	run = begin(replayStart(back));
+	delete document.body.dataset['runOver'];
 	thud = createShake();
 	camera = null;
 	holdAt = null;
@@ -3312,6 +3339,11 @@ const menu = createSettingsMenu({
 	fighterKeys,
 	drive: () => !!rules.drive,
 	canOpen: (via) => menuMayOpen(document.body.dataset['intro'], msSinceEnd(run) !== null, via),
+	// End run (#1590): in an endless run not yet over.
+	endRun: {
+		shown: () => !!run.waves?.endless && !run.waves.over && !run.waves.quit && !run.death.mia,
+		end: () => actOn({ kind: 'quit' })
+	},
 	experiments: {
 		registry: EXPERIMENTS,
 		search: location.search,
@@ -3507,7 +3539,9 @@ engine.runRenderLoop(() => {
 	// Polled every frame so a held button never counts as a fresh press.
 	// eslint-disable-next-line robotech/input-through-presses -- the pad poll drives the menu and the replay restart, outside the sim
 	const pads = navigator.getGamepads?.() ?? [];
-	const padRestart = padReplay.pressed(pads);
+	// The Victory choice (#1590) takes the pad's A for its buttons while it is up.
+	const padRestart = padReplay.pressed(pads) && !victoryScreen.choosing;
+	victoryScreen.pollPads(pads);
 	menu.pollPads(pads);
 	overlay?.pollPads(pads);
 	if (padRestart && !paused && canReplay(run)) reset();
@@ -3517,6 +3551,9 @@ engine.runRenderLoop(() => {
 	accumulator = advance(accumulator, dt * miaSimScale(dying));
 	for (let i = 0; i < accumulator.steps; i++) {
 		const step = netClient.step(run, runInput, rules);
+		// The run over (#1590): its score's inputs, for the high scores (#1589) and the checks.
+		if (step.over)
+			document.body.dataset['runOver'] = `${step.over.why}:${step.over.kills}:${step.over.ms}`;
 		const prev = run;
 		lookBefore = run.look ?? 0;
 		// The kick: the sound's hit lands on the shudder's jolt (#168).
@@ -4333,7 +4370,9 @@ engine.runRenderLoop(() => {
 			seekingSpare,
 			mia: !!run.death.mia,
 			craft: run.craft.position
-		})
+		}),
+		// The other players in multiplayer (#1592): a white ring each with their colour as the dot.
+		pilotNow ? (mpTabs?.players(performance.now()) ?? []) : []
 	);
 	// Guardian (#218): the street seat, and its feet's jolts.
 	thud = settle(thud, fxDt, 0.18);
@@ -5184,10 +5223,15 @@ engine.runRenderLoop(() => {
 	miaScreen.update(down, input.device, retryDue());
 	// The waves (#447): the pips while the run goes on, the stamp after the boss.
 	const won = msSinceVictory(run.waves, rules.waves);
-	victoryScreen.update(won, input.device, retryDue());
+	victoryScreen.update(victoryView());
 	waveHud.update(
-		run.waves && rules.waves && ended === null && down === null && won === null
-			? { count: rules.waves.lineup.length, index: run.waves.index, phase: run.waves.phase }
+		run.waves && rules.waves && ended === null && down === null && won === null && !run.waves.over
+			? {
+					count: rules.waves.lineup.length,
+					index: run.waves.index,
+					phase: run.waves.phase,
+					endless: !!run.waves.endless
+				}
 			: null
 	);
 	if (run.waves) {

@@ -30,7 +30,16 @@ describe('the MIA screen hides the HUD (#1286)', () => {
 			.map((m) => m[1])
 			.filter(
 				(id) =>
-					!['music', 'sound', 'experiments-reload', 'build', 'resume', 'crash-clear'].includes(id!)
+					![
+						'music',
+						'sound',
+						'experiments-reload',
+						'build',
+						'resume',
+						'crash-clear',
+						// In the menu, as Resume (#1590).
+						'end-run'
+					].includes(id!)
 			);
 		const hud = [
 			'instruments',

@@ -3,6 +3,8 @@ import type { Radar, RadarFrame } from '../../core/onfoot/radar';
 import { FOE_LOOK, LOOT_KINDS, LOOT_LOOK, SPARE_LOOK, STEREO_LOOK } from '../../core/onfoot/loot';
 import { RADAR } from '../../core/onfoot/radar';
 import { createRadarHud, drawRadar, radarRangeAt } from './radar';
+import { SEAT_COLOURS } from '../../core/net/mp/colour';
+import { PAPER_WHITE } from '../../core/net/radarMark';
 
 /** Just enough of a document for the HUD: a canvas it cannot draw on. */
 function fakeDoc() {
@@ -452,5 +454,144 @@ describe('the enlarged radar (#1236): more range, the marks their size', () => {
 		expect(data['radarZoom']).toBe('1.00');
 		expect(el.style.width).toBe('');
 		expect(ranges.at(-1)).toBe(RADAR.range);
+	});
+});
+
+/** A 2D context that logs each path call and fill or stroke with the state it was made in. */
+function tracer() {
+	type Op = { op: string; args: number[]; fill: string; stroke: string; alpha: number };
+	const ops: Op[] = [];
+	const state = { fillStyle: '', strokeStyle: '', globalAlpha: 1 };
+	const g = new Proxy(state, {
+		get: (s, key) =>
+			key in s
+				? s[key as keyof typeof s]
+				: (...args: unknown[]) =>
+						ops.push({
+							op: String(key),
+							args: args.filter((a): a is number => typeof a === 'number'),
+							fill: s.fillStyle,
+							stroke: s.strokeStyle,
+							alpha: s.globalAlpha
+						}),
+		set: (s, key, v) => {
+			if (key in s) (s as Record<string, unknown>)[key as string] = v;
+			return true;
+		}
+	});
+	return { g: g as unknown as CanvasRenderingContext2D, ops };
+}
+
+describe('teammates on the scope (#1592): a white ring with their colour as the dot', () => {
+	const p = {
+		phos: '#8dffa8',
+		phosDim: '#6fe08c',
+		amber: '#ffb43c',
+		frame: '#2fbf5a',
+		frameDim: '#1d6b36',
+		fill: '#04150b',
+		ink: '#000'
+	};
+	const RED = SEAT_COLOURS[0]!.hex;
+	const BLUE = SEAT_COLOURS[1]!.hex;
+	const mate = (colour: string, rim = false, id = 2) => ({
+		id,
+		right: rim ? 0 : 0.5,
+		ahead: rim ? 1 : 0,
+		rim,
+		colour
+	});
+	/** The arcs drawn, each with what fills and strokes followed it before the next path. */
+	function marks(ops: ReturnType<typeof tracer>['ops']) {
+		const out: { x: number; y: number; r: number; fills: string[]; strokes: string[] }[] = [];
+		let cur: (typeof out)[number] | null = null;
+		for (const o of ops) {
+			if (o.op === 'beginPath') cur = null;
+			else if (o.op === 'arc') {
+				cur = { x: o.args[0]!, y: o.args[1]!, r: o.args[2]!, fills: [], strokes: [] };
+				out.push(cur);
+			} else if (o.op === 'fill' && cur) cur.fills.push(o.fill);
+			else if (o.op === 'stroke' && cur) cur.strokes.push(o.stroke);
+		}
+		return out;
+	}
+
+	it("draws a teammate's mark where they are: a paper-white ring and a dot of their colour at its centre", () => {
+		const { g, ops } = tracer();
+		drawRadar(g, 120, { contacts: [], players: [mate(BLUE)], phase: 0.9, blip: false }, p);
+		const m = marks(ops);
+		const ring = m.find((a) => a.strokes.includes(PAPER_WHITE));
+		const dot = m.find((a) => a.fills.includes(BLUE));
+		expect(ring, 'a white ring').toBeDefined();
+		expect(dot, 'a dot of their colour').toBeDefined();
+		// Right of the middle (60), on the pilot's line.
+		expect(ring!.x).toBeGreaterThan(70);
+		expect(ring!.y).toBeCloseTo(60);
+		expect(dot!.x).toBeCloseTo(ring!.x);
+		expect(dot!.y).toBeCloseTo(ring!.y);
+		expect(dot!.r).toBeLessThan(ring!.r);
+		// Ink-outlined like every other mark.
+		expect(ring!.strokes).toContain(p.ink);
+	});
+
+	it("never draws a red teammate in the foe's colour or shape alone: red only as the dot inside a white ring", () => {
+		const { g, ops } = tracer();
+		drawRadar(g, 120, { contacts: [], players: [mate(RED)], phase: 0.9, blip: false }, p);
+		const reds = ops.filter(
+			(o) => (o.op === 'fill' && o.fill === RED) || (o.op === 'stroke' && o.stroke === RED)
+		);
+		expect(reds.length, 'red is drawn').toBeGreaterThan(0);
+		expect(
+			reds.every((o) => o.op === 'fill'),
+			'red never a stroke'
+		).toBe(true);
+		const m = marks(ops);
+		const dot = m.find((a) => a.fills.includes(RED))!;
+		expect(dot, 'red is a round dot, not a wedge').toBeDefined();
+		const ring = m.find((a) => a.strokes.includes(PAPER_WHITE) && Math.abs(a.x - dot.x) < 1e-6);
+		expect(ring, 'around a white ring').toBeDefined();
+		expect(ring!.r).toBeGreaterThan(dot.r);
+		// No foe colour at all.
+		expect(ops.some((o) => o.fill === FOE_LOOK.colour && o.op === 'fill')).toBe(false);
+	});
+
+	it("keeps the local player's centre arrow as it was, with teammates drawn over the scope after it", () => {
+		const alone = tracer();
+		drawRadar(alone.g, 120, { contacts: [], phase: 0.9, blip: false }, p);
+		const withMate = tracer();
+		drawRadar(withMate.g, 120, { contacts: [], players: [mate(BLUE)], phase: 0.9, blip: false }, p);
+		const strip = (ops: typeof alone.ops) => ops.map((o) => JSON.stringify(o));
+		expect(withMate.ops.length).toBeGreaterThan(alone.ops.length);
+		expect(strip(withMate.ops).slice(0, alone.ops.length)).toEqual(strip(alone.ops));
+		// The arrow: filled phosphor, its tip straight up from the middle.
+		const tip = alone.ops.findIndex(
+			(o) => o.op === 'moveTo' && o.args[0] === 60 && o.args[1] === 55
+		);
+		expect(tip).toBeGreaterThan(-1);
+		expect(alone.ops.slice(tip).find((o) => o.op === 'fill')!.fill).toBe(p.phos);
+	});
+
+	it('holds a far teammate just inside the edge in their direction, solid', () => {
+		const { g, ops } = tracer();
+		drawRadar(g, 120, { contacts: [], players: [mate(BLUE, true)], phase: 0.9, blip: false }, p);
+		const dot = marks(ops).find((a) => a.fills.includes(BLUE));
+		expect(dot).toBeDefined();
+		expect(dot!.x).toBeCloseTo(60);
+		expect(dot!.y).toBeLessThan(25);
+		const fill = ops.find((o) => o.op === 'fill' && o.fill === BLUE)!;
+		expect(fill.alpha).toBe(1);
+	});
+});
+
+describe('the HUD hands the teammates to the scope (#1592)', () => {
+	it('puts each other player on the scope on foot, and says how many', () => {
+		const { doc, data } = fakeDoc();
+		const hud = createRadarHud(doc, () => {});
+		const kit = { protoculture: {} as never, radar: () => fakeRadar(frame(false), false) };
+		hud.frame(kit, { position: { x: 0, y: 0, z: 0 }, yaw: 0 }, null, 16, [], null, [
+			{ id: 2, colour: SEAT_COLOURS[1]!.hex, x: 0, y: 0, z: 30 },
+			{ id: 3, colour: SEAT_COLOURS[0]!.hex, x: 900, y: 0, z: 0 }
+		]);
+		expect(data['radarPlayers']).toBe('2');
 	});
 });

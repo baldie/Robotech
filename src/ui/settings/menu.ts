@@ -64,6 +64,11 @@ export interface SettingsMenuOptions {
 	onClose(): void;
 	/** The Experimental section (#255); hidden when the registry is empty. */
 	experiments: ExperimentOptions;
+	/**
+	 * End run (#1590): shown while an endless run goes on; a press closes the
+	 * menu and ends the run, its score kept for the high scores (#1589).
+	 */
+	endRun?: { shown(): boolean; end(): void };
 }
 
 export interface ExperimentOptions {
@@ -88,6 +93,7 @@ export function createSettingsMenu(options: SettingsMenuOptions) {
 	const dialog = document.querySelector<HTMLDialogElement>('#settings')!;
 	const opener = document.querySelector<HTMLButtonElement>('#menu')!;
 	const resume = dialog.querySelector<HTMLButtonElement>('#resume')!;
+	const endRun = dialog.querySelector<HTMLButtonElement>('#end-run');
 	const table = dialog.querySelector<HTMLTableElement>('#controls-list')!;
 	const toggles: Record<PrefKey, HTMLButtonElement> = {
 		invertPitch: dialog.querySelector<HTMLButtonElement>('#invert-pitch')!,
@@ -127,6 +133,7 @@ export function createSettingsMenu(options: SettingsMenuOptions) {
 		if (tiltAbout) tiltAbout.hidden = !touch;
 		experiments.render();
 		crash.render();
+		if (endRun) endRun.hidden = !options.endRun?.shown();
 		renderControls(
 			table,
 			controlRows(
@@ -177,6 +184,10 @@ export function createSettingsMenu(options: SettingsMenuOptions) {
 
 	opener.addEventListener('click', () => controller.show('button'));
 	resume.addEventListener('click', controller.hide);
+	endRun?.addEventListener('click', () => {
+		controller.hide();
+		options.endRun?.end();
+	});
 	// A click on the backdrop (outside the panel) resumes, as Esc does.
 	dialog.addEventListener('click', (event) => {
 		if (event.target !== dialog) return;

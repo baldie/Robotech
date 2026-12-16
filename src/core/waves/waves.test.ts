@@ -6,7 +6,13 @@ import type { Lead } from '../guide/lead';
 import { STEP_MS } from '../loop';
 import {
 	canGoAgain,
+	canGoEndless,
 	createWaves,
+	ENDLESS,
+	endlessLineup,
+	goEndless,
+	waveSlots,
+	waveStrength,
 	dropFoe,
 	engaged,
 	firstTier,
@@ -161,5 +167,129 @@ describe('opening on a later wave (#447, capture and debug)', () => {
 		expect(pickWaves('?waves=off&wave=3')).toBeNull();
 		expect(createWaves({ ...WAVES, start: 2 })).toMatchObject({ index: 1, phase: 'rumble' });
 		expect(createWaves(WAVES)).toMatchObject({ index: 0, phase: 'fighting' });
+	});
+});
+
+describe('endless waves (#1590)', () => {
+	const won: Waves = { index: 2, phase: 'won', phaseMs: 0, escorts: [] };
+	const stamped: Waves = { ...won, phaseMs: WAVES.victoryMs + WAVES.promptMs };
+
+	it('is offered once the victory stamp is down, and never before it or mid-run', () => {
+		expect(canGoEndless(stamped, WAVES)).toBe(true);
+		expect(canGoEndless(won, WAVES)).toBe(false);
+		expect(canGoEndless({ ...stamped, phase: 'fighting' }, WAVES)).toBe(false);
+		expect(canGoEndless(null, WAVES)).toBe(false);
+		expect(goEndless({ ...stamped, phase: 'quiet' }, 1)).toBeNull();
+	});
+
+	it('going endless takes the quiet after the boss, then the next wave breaks in, never a second victory', () => {
+		let waves = goEndless(stamped, 7)!;
+		expect(waves).toMatchObject({ index: 2, phase: 'quiet', phaseMs: 0, endless: { seed: 7 } });
+		expect(victorious(waves, WAVES)).toBe(false);
+		let lead: Lead | null = null;
+		const out = wait(waves, lead, WAVES.quietMs + WAVES.rumbleMs + 100);
+		waves = out.waves;
+		lead = out.lead;
+		expect(waves.index).toBe(3);
+		expect(waves.phase).toBe('fighting');
+		expect([lead, ...waves.escorts].map((f) => f!.role)).toEqual(
+			endlessLineup(1, 7).map((s) => s.role)
+		);
+		// Every foe of it down: the quiet again, not victory.
+		const cleared = stepWaves(
+			{ ...waves, escorts: waves.escorts.map(down) },
+			down(lead!),
+			breach,
+			STEP_MS,
+			WAVES
+		);
+		expect(cleared.waves.phase).toBe('quiet');
+		expect(cleared.events.won).toBe(false);
+		expect(cleared.events.cleared).toBe(3);
+	});
+
+	it('wave N+1 is never easier than wave N, from the boss wave on', () => {
+		let last = waveStrength(LINEUP[2]!);
+		let count = LINEUP[2]!.length;
+		for (let k = 1; k <= 80; k++) {
+			const slots = endlessLineup(k, 1234);
+			expect(waveStrength(slots)).toBeGreaterThanOrEqual(last);
+			expect(slots.length).toBeGreaterThanOrEqual(count);
+			expect(slots.length).toBeLessThanOrEqual(ENDLESS.cap);
+			last = waveStrength(slots);
+			count = slots.length;
+		}
+		// It does climb: more foes first, then a tougher mix.
+		expect(endlessLineup(4, 1).length).toBeGreaterThan(endlessLineup(1, 1).length);
+		expect(waveStrength(endlessLineup(20, 1))).toBeGreaterThan(waveStrength(endlessLineup(5, 1)));
+	});
+
+	it('leads with its toughest foe, and one boss at most (Miriya is one pilot)', () => {
+		for (let k = 1; k <= 30; k++) {
+			const slots = endlessLineup(k, 99);
+			const hp = slots.map((s) => TIERS[s.tier]);
+			expect(hp[0]).toBe(Math.max(...hp));
+			expect(slots.filter((s) => s.role === 'boss').length).toBeLessThanOrEqual(1);
+		}
+	});
+
+	it('the same seed gives the same waves; the seed only changes the order', () => {
+		for (let k = 1; k <= 12; k++) {
+			expect(endlessLineup(k, 42)).toEqual(endlessLineup(k, 42));
+			expect(waveStrength(endlessLineup(k, 42))).toBe(waveStrength(endlessLineup(k, 43)));
+		}
+		const orders = new Set(
+			Array.from({ length: 8 }, (_, s) =>
+				endlessLineup(8, s)
+					.map((x) => x.role)
+					.join()
+			)
+		);
+		expect(orders.size).toBeGreaterThan(1);
+	});
+
+	it('reads the lineup past the third wave only in endless', () => {
+		expect(waveSlots(WAVES, 3, won)).toEqual([]);
+		expect(waveSlots(WAVES, 3, { ...won, endless: { seed: 5 } })).toEqual(endlessLineup(1, 5));
+		expect(waveSlots(WAVES, 1, { ...won, endless: { seed: 5 } })).toBe(LINEUP[1]);
+	});
+
+	it('counts every foe brought down once, the lead too', () => {
+		// The last escort still waiting to break in, so a fallen lead has no one to hand on to.
+		const foes = LINEUP[1]!.map((slot, k) => dropFoe(slot, k, breach, k === 2 ? 1e9 : 0, WAVES));
+		let waves: Waves = { index: 1, phase: 'fighting', phaseMs: 0, escorts: foes.slice(1) };
+		let lead: Lead | null = foes[0]!;
+		// An escort down, then the lead: each counted the step it falls.
+		let out = stepWaves(
+			{ ...waves, escorts: [down(waves.escorts[0]!), waves.escorts[1]!] },
+			lead,
+			breach,
+			STEP_MS,
+			WAVES
+		);
+		expect(out.waves.kills).toBe(1);
+		out = stepWaves(out.waves, down(out.lead!), breach, STEP_MS, WAVES);
+		expect(out.waves.kills).toBe(2);
+		// The fallen lead lingers a step or more if the next escort is not in the fight yet: never counted twice.
+		waves = out.waves;
+		lead = out.lead;
+		for (let i = 0; i < 5; i++) {
+			const next = stepWaves(waves, lead, breach, STEP_MS, WAVES);
+			waves = next.waves;
+			lead = next.lead;
+		}
+		expect(waves.kills).toBe(2);
+	});
+
+	it('reads ?wave=endless for capture: the run opens on the first endless wave', () => {
+		const t = pickWaves('?wave=endless')!;
+		expect(t.endless).toBe(true);
+		expect(createWaves(t, 9)).toMatchObject({
+			index: LINEUP.length - 1,
+			phase: 'rumble',
+			endless: { seed: 9 }
+		});
+		// `?wave=won`: the boss just down, the stamp to come.
+		expect(createWaves(pickWaves('?wave=won')!)).toMatchObject({ index: 2, phase: 'won' });
 	});
 });
