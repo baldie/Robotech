@@ -55,8 +55,11 @@ export interface Walked {
 
 const cities = new Map<number, { sim: CitySim; world: FootWorld }>();
 
+/** These checks walk the sealed models; the walk-in ones have their own (openPrefabs.checks, #1381). */
+const SEALED = '?prefabdoors=sealed';
+
 /** The building of `kind` in seed `seed`'s city, its foot world and its drawn model. */
-export async function prefabIn(seed: number, kind: PrefabKind, search = ''): Promise<Walked> {
+export async function prefabIn(seed: number, kind: PrefabKind, search = SEALED): Promise<Walked> {
 	const key = seed * 1000 + search.length;
 	let c = cities.get(key);
 	if (!c) {

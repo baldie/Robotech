@@ -18,6 +18,7 @@ import { furnishInterior } from '../../core/city/furnish';
 import { furnishView } from './furnishView';
 import { officeView } from './officeView';
 import { guardFrame } from '../frameGuard';
+import { noShadow } from '../shadowPolicy';
 
 export interface InteriorMeshes {
 	readonly meshes: readonly Mesh[];
@@ -173,6 +174,8 @@ export function createInteriorView(
 	const meshes: Mesh[] = [];
 	if (solid) {
 		solid.material = material;
+		// Inside, where the sun never reaches; its building's hull casts outside (#1650).
+		noShadow([solid], 'interior-only');
 		meshes.push(solid);
 	}
 	let panes: ShaderMaterial | null = null;

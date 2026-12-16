@@ -779,10 +779,10 @@ export function prefabPlacements(
 	return out;
 }
 
-/** Pre-built doors (#1381): sealed, as ever; `open` (`?prefabdoors=open`, Options > Experimental) the bank, the cafe, the shops row, the flats and city hall enterable. `sim`: their doors open, their insides are walked. */
+/** Pre-built doors (#1381, decided: Enterable): `open` ships, the bank, the cafe, the shops row, the flats and city hall enterable. `?prefabdoors=sealed` is the debug kill switch, the old shut buildings. A `sim` switch: their doors open, their insides are walked. */
 export function pickPrefabDoors(search: string): 'sealed' | 'open' {
 	const raw = new URLSearchParams(search).get('prefabdoors')?.trim().toLowerCase();
-	return raw === 'open' ? 'open' : 'sealed';
+	return raw === 'sealed' ? 'sealed' : 'open';
 }
 
 /** A landmark tower (#1294): its footprint, its parts from TOWER_PARTS, sealed like any prefab. */
