@@ -101,23 +101,17 @@ export function clockText(seconds: number): string {
 }
 
 /** How the store is laid out on the HUD (#1616's `taste:ui` card): a chip row, or a list. */
-export type StoreLook = 'row' | 'list';
-
 const word = (search: string) =>
 	new URLSearchParams(search).get('economy')?.trim().toLowerCase() ?? '';
 
 /**
- * `?economy=row|list|on` (Options > Experimental > Endless economy, #1616):
- * the economy's rules, or null (today's: dolls raise every bar, no store).
+ * `?economy=on` (Options > Experimental > Endless economy, #1616): the
+ * economy's rules, or null (today's: dolls raise every bar, no store). `row`
+ * and `list`, the two store layouts #1686 chose between, still turn it on, so
+ * an old link keeps working; the side list is the only layout now (#1723).
  */
 // Kill switch: sim (dolls stop raising the bars, the store sells, the countdown changes the waves).
 export function pickEconomy(search: string): EconomyTuning | null {
 	const w = word(search);
 	return w === 'row' || w === 'list' || w === 'on' || w === '1' ? ECONOMY : null;
-}
-
-/** The store's layout on the HUD (#1616's card): the chip row unless `?economy=list`. */
-// Kill switch: view (where the store's chips are drawn, nothing more).
-export function pickStoreLook(search: string): StoreLook {
-	return word(search) === 'list' ? 'list' : 'row';
 }

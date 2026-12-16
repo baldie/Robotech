@@ -30,8 +30,8 @@ export interface Scenario {
 	steps?: Step[];
 	/** The default `?shotcam=` value; absent draws the game's own eye. */
 	camera?: string;
-	/** The device it is shot as (#1430): the desktop window if unset. */
-	device?: 'phone';
+	/** The device it is shot as (#1430; sideways, #1768): the desktop window if unset. */
+	device?: 'phone' | 'phone-landscape';
 	/** False shoots the canvas alone (default: no HUD, so the moment fills the frame). */
 	hud?: boolean;
 }
@@ -93,34 +93,25 @@ const promptScenarios = (): Record<string, Scenario> =>
 	);
 
 /**
- * The U.N. Spacy hangar's floor in each look (#1647, Options > Experimental > Bunker
- * floor): from the pilot's eyes on foot in the hall, and from the lift riding
- * down the shaft, looking down into the hall.
+ * The U.N. Spacy hangar's floor (#1647, #1726): from the pilot's eyes on foot in
+ * the hall, and from the lift riding down the shaft, looking down into the hall.
  */
-const bunkerFloorScenarios = (): Record<string, Scenario> =>
-	Object.fromEntries(
-		['flat', 'marked', 'slabs'].flatMap((look) => [
-			[
-				`hangar-floor-${look}`,
-				{
-					about: `The hangar's floor (#1647, \`?bunkerfloor=${look}\`) from the pilot's eyes, on foot on the walkway facing a Destroid's bay`,
-					// On the walkway in front of the middle Destroid's bay in seed 5's hangar, facing it.
-					query: `${SHOT_CITY}&at=chase&unhangar=on&death=off&shotpilot=-962:-32:-151:180&bunkerfloor=${look}`,
-					frame: 30,
-					camera: 'pilot,0,~0,-16'
-				}
-			],
-			[
-				`hangar-floor-shaft-${look}`,
-				{
-					about: `The hangar's floor (#1647, \`?bunkerfloor=${look}\`) from the lift on the way down, looking down into the hall`,
-					query: `${SHOT_CITY}&at=chase&unhangar=on&shotlift=0.8&death=off&bunkerfloor=${look}`,
-					frame: 20,
-					camera: 'craft,0,~0,-45,3'
-				}
-			]
-		])
-	);
+const hangarFloorScenarios = (): Record<string, Scenario> => ({
+	'hangar-floor': {
+		about:
+			"The hangar's floor (#1647) from the pilot's eyes, on foot on the walkway facing a Destroid's bay",
+		// On the walkway in front of the middle Destroid's bay in seed 5's hangar, facing it.
+		query: `${SHOT_CITY}&at=chase&unhangar=on&death=off&shotpilot=-962:-32:-151:180`,
+		frame: 30,
+		camera: 'pilot,0,~0,-16'
+	},
+	'hangar-floor-shaft': {
+		about: "The hangar's floor (#1647) from the lift on the way down, looking down into the hall",
+		query: `${SHOT_CITY}&at=chase&unhangar=on&shotlift=0.8&death=off`,
+		frame: 20,
+		camera: 'craft,0,~0,-45,3'
+	}
+});
 
 export const SCENARIOS: Record<string, Scenario> = {
 	'window-glint': {
@@ -156,7 +147,7 @@ export const SCENARIOS: Record<string, Scenario> = {
 		camera: 'building:539,40,~0,-35'
 	},
 	...promptScenarios(),
-	...bunkerFloorScenarios(),
+	...hangarFloorScenarios(),
 	'phone-look-up': {
 		about:
 			'A Battloid on a phone (#1472): the steer finger dragged up and held; the reticle high on the screen. phone-look-down is the same finger brought back down',
@@ -454,29 +445,40 @@ export const SCENARIOS: Record<string, Scenario> = {
 	},
 	'store-depot': {
 		about:
-			"The depot's store (#1616, Experimental > Endless economy: chip row): on foot at the first depot's rack in the countdown, 9 dolls, the four items and their prices",
-		query: `${SHOT_CITY}&at=chase&economy=row&repairpose=rack&shotstore=32:9&death=off`,
+			"The depot's store (#1616, Experimental > Endless economy; centred, #1723): on foot at the first depot's rack in the countdown, 9 Protoculture, the four items and their prices under the rack's Take",
+		query: `${SHOT_CITY}&at=chase&economy=on&repairpose=rack&shotstore=32:9&death=off`,
 		frame: 30,
 		hud: true
 	},
-	'store-list': {
+	'store-phone': {
 		about:
-			"The depot's store as a side list (#1616's ui card, option B): the same moment as store-depot",
-		query: `${SHOT_CITY}&at=chase&economy=list&repairpose=rack&shotstore=32:9&death=off`,
+			"The depot's store on a phone (#1723): store-depot's moment with a finger landed and lifted, so the HUD draws for touch; the list over the rack's Take",
+		query: `${SHOT_CITY}&at=chase&economy=on&repairpose=rack&shotstore=32:9&death=off`,
 		frame: 30,
-		hud: true
+		hud: true,
+		device: 'phone',
+		steps: LIFT
+	},
+	'store-phone-landscape': {
+		about:
+			"The depot's store on a phone held sideways (#1768): store-phone's moment at 863×360, the list clear of the rack's Take and the thumb column",
+		query: `${SHOT_CITY}&at=chase&economy=on&repairpose=rack&shotstore=32:9&death=off`,
+		frame: 30,
+		hud: true,
+		device: 'phone-landscape',
+		steps: LIFT
 	},
 	'store-pad': {
 		about:
-			"The depot's store on a gamepad (#1687): the side list at store-list's moment, the d-pad's arrows on the items and Back on Ready",
-		query: `${SHOT_CITY}&at=chase&economy=list&repairpose=rack&shotstore=32:9&death=off&glyphs=pad`,
+			"The depot's store on a gamepad (#1687): store-depot's moment, the d-pad's arrows on the items and Back on Ready",
+		query: `${SHOT_CITY}&at=chase&economy=on&repairpose=rack&shotstore=32:9&death=off&glyphs=pad`,
 		frame: 30,
 		hud: true
 	},
 	'store-countdown': {
 		about:
-			'The countdown between waves (#1616): the first wave cleared, "Next wave 0:41" under the pips, Ready, and the dolls held',
-		query: `${SHOT_CITY}&at=chase&economy=row&shotstore=41:4&death=off`,
+			'The countdown between waves (#1616): the first wave cleared, "Next wave 0:41" under the pips, Ready, and the Protoculture held',
+		query: `${SHOT_CITY}&at=chase&economy=on&shotstore=41:4&death=off`,
 		frame: 30,
 		hud: true
 	},
@@ -559,10 +561,12 @@ export const SCENARIOS: Record<string, Scenario> = {
 		camera: 'building:39,40,180,-12'
 	},
 	'ruin-heavy-inside': {
-		about: "A flat's kitchen, its block at the heavy damage stage (#1632), from the pilot's eyes",
-		query: `${SHOT_CITY}&at=chase&shotpilot=room:kitchen&shotruin=near:heavy`,
+		about:
+			"A flat's living room, its block at the heavy damage stage (#1632): heavy smoke and dust under the ceiling (#1709), from the pilot's eyes, looking up a little",
+		query: `${SHOT_CITY}&at=chase&shotpilot=room:living&shotruin=near:heavy`,
 		frameMs: 100,
-		frame: 40
+		frame: 40,
+		camera: 'pilot,0,~0,10'
 	},
 	'ruin-lastleg': {
 		about:
@@ -574,10 +578,12 @@ export const SCENARIOS: Record<string, Scenario> = {
 		camera: 'building:39,40,180,-12'
 	},
 	'ruin-lastleg-inside': {
-		about: "A flat's kitchen, its block at the lastleg damage stage (#1632), from the pilot's eyes",
-		query: `${SHOT_CITY}&at=chase&shotpilot=room:kitchen&shotruin=near:lastleg`,
+		about:
+			"A flat's living room, its block at the lastleg damage stage (#1632): heavy smoke and dust under the ceiling, fire on the floor (#1709), from the pilot's eyes, looking up a little",
+		query: `${SHOT_CITY}&at=chase&shotpilot=room:living&shotruin=near:lastleg`,
 		frameMs: 100,
-		frame: 40
+		frame: 40,
+		camera: 'pilot,0,~35,4'
 	},
 	'ruin-rumbling': {
 		about: 'The same building finished off: rumbling, shedding dust (#581)',

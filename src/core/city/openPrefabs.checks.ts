@@ -14,7 +14,7 @@ import { checkFloorUses, newUseTally, OFFICE_USES, type UseTally } from './floor
 import { GROUND, STOREY, STREET_DOOR, type Interior } from './interior';
 import type { OpenPrefabId } from './kits';
 import type { CityLayout } from './layout';
-import { OPEN_PREFABS, placeRect } from './prefabs';
+import { OPEN_PREFABS, placedDoorways, placeRect } from './prefabs';
 
 /**
  * Each walk-in prefab's doorways in its model, one per street door, in its own
@@ -88,6 +88,10 @@ export function checkOpenPrefabs(
 		const chosen = place.open.back ?? [];
 		if (backs.length !== chosen.length || backs.length > 1)
 			bad.push(`${at}: ${backs.length} back doors, the city chose ${chosen.length}`);
+		// Every walk-in with doorways of its own opens exactly one (#1742): none is a dead end.
+		const doorways = placedDoorways(b).length;
+		if (doorways && chosen.length !== 1)
+			bad.push(`${at}: ${chosen.length} of its model's ${doorways} doorways opened, not one`);
 		for (const [k, d] of backs.entries()) {
 			const c = chosen[k];
 			if (!c) break;

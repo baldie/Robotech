@@ -242,16 +242,12 @@ describe('placing the window dolls ahead of need, a slice a frame (#1619)', () =
 	});
 
 	it('no one slice is anywhere near the whole placement', () => {
+		// A count, not a stopwatch (#1714): with no budget each call is one step,
+		// so the placement takes many calls, each a small part of the whole.
 		const layout = macrossCity(SEEDS[1]!);
-		const slices: number[] = [];
-		const t0 = performance.now();
-		for (;;) {
-			const s0 = performance.now();
-			const done = warmWindowDolls(layout, { offices: true }, 0);
-			slices.push(performance.now() - s0);
-			if (done) break;
-		}
-		const total = performance.now() - t0;
-		expect(Math.max(...slices)).toBeLessThan(total / 3);
+		const now = ticking();
+		let slices = 1;
+		while (!warmWindowDolls(layout, { offices: true }, 0, now)) slices++;
+		expect(slices).toBeGreaterThan(10);
 	});
 });

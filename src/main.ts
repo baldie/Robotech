@@ -463,7 +463,7 @@ import { CITY_FLOOR } from './core/guardian/floor';
 import type { BarrageRing } from './render/city/barrageRing';
 import type { BarrageSiren } from './ui/barrageSiren';
 import { canGoAgain, canGoEndless, msSinceVictory } from './core/waves/waves';
-import { pickStoreLook, type EconomyTuning } from './core/economy/economy';
+import type { EconomyTuning } from './core/economy/economy';
 import { createStoreHud, readyKey, storeChips, type StoreHudView } from './ui/hud/storeHud';
 import { pickPodWalk } from './core/foes/podGait';
 import {
@@ -905,7 +905,7 @@ if (pickupWord) {
 		// The economy (#1616): a doll is money, into the wallet's count, the bars left as they were.
 		if (rules.economy && run.wallet) {
 			const purse = document.querySelector<HTMLElement>('#economy .wallet');
-			pickupWord.show('+1 Doll', purse, `${run.wallet.dolls} to spend at a depot`);
+			pickupWord.show('+1 Doll', purse, `${run.wallet.dolls} Protoculture to spend at a depot`);
 			return;
 		}
 		const gains = (ev as CustomEvent<{ gains?: MaxGains }>).detail?.gains ?? NO_GAINS;
@@ -1584,10 +1584,10 @@ const miaScreen = createMia(hud, () => {
 const waveHud = createWaveHud(hud);
 // The barrage's alert (#1618): inside a building in the Destroid's red ring.
 const barrageAlert = createBarrageAlert(hud);
-// The endless-waves economy (#1616, Options > Experimental > Endless economy): the dolls,
-// the countdown and the depot's store; its layout is the card's choice (`view`).
+// The endless-waves economy (#1616, Options > Experimental > Endless economy): the
+// Protoculture held, the countdown and the depot's store, a list in the middle (#1723).
 const storeHud = rules.economy
-	? createStoreHud(hud, pickStoreLook(search), {
+	? createStoreHud(hud, {
 			buy: (item) => input.pressBuy(item),
 			ready: () => input.pressReady()
 		})
@@ -2511,6 +2511,8 @@ function stepCity(ms: number) {
 	const stepped = ruins.step(ms, feet);
 	// The four damage stages' smoke and fire (#1632): render reacting to the step's events.
 	(arrivalCity?.city ?? city)?.ruinStages?.step(ms, stepped, ruins.ruins);
+	// Inside a hurt building (#1709): render reading the building the pilot's feet are in.
+	(arrivalCity?.city ?? city)?.ruinInside?.step(ms, stepped, ruins.ruins, feet, cameraFacing());
 	for (const e of stepped) {
 		if (e.kind === 'fall' && layout) {
 			const box = fallenBox(layout, e.building);
@@ -3429,6 +3431,7 @@ function reset(again = false) {
 	// Building destruction (#454): and every building stands again.
 	(arrivalCity?.city ?? city)?.ruins?.reset();
 	(arrivalCity?.city ?? city)?.ruinStages?.reset();
+	(arrivalCity?.city ?? city)?.ruinInside?.reset();
 	// Ceiling dust (#806): none left in the air.
 	(arrivalCity?.city ?? city)?.ceilingDust?.reset();
 	// The lanterns (#1056): every one still, and hung again.
@@ -5102,6 +5105,7 @@ engine.runRenderLoop(() => {
 		const feet = run.foot?.position ?? null;
 		ruins.frame(feet);
 		(arrivalCity?.city ?? city)?.ruinStages?.draw();
+		(arrivalCity?.city ?? city)?.ruinInside?.draw();
 		for (const e of ruinEvents) ruinEvent(ruins, e, eyeNow, feet);
 		// An air conditioner smashing on the sidewalk (#1060): its crunch from where it lands.
 		cityAudio?.hear((arrivalCity?.city ?? city)?.acUnits?.heard(eyeNow) ?? []);
