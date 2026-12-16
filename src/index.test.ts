@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { EXPERIMENTS_KEY, experimentSearch, loadExperiments } from './core/experiments';
+import { DEV_KEY, isUnlocked } from './core/devDevice';
+import { EXPERIMENTS_KEY, deviceExperiments, experimentSearch } from './core/experiments';
 import { SKIP_INTRO_KEY, introEnabled } from './core/intro/launch';
 import { LOAD_FAILED, LOADING_PROMPT, NO_SCRIPT } from './ui/intro';
 
@@ -24,6 +25,11 @@ describe('index.html text', () => {
 });
 
 describe('the first paint', () => {
+	it('hides Restart pass until the bundle says this device may show it (#1597)', () => {
+		// A locked device never flashes it while loading: main.ts unhides it on an unlocked one.
+		expect(html).toMatch(/<button id="reset" type="button" hidden>/);
+	});
+
 	it('opens on the title, so the HUD is hidden before any script runs', () => {
 		expect(html).toMatch(/<body data-intro="title">/);
 	});
@@ -56,7 +62,7 @@ describe('the first paint', () => {
 		expect(html.indexOf('id="loading"')).toBeLessThan(html.indexOf('id="fps"'));
 	});
 
-	it('skips exactly when introEnabled() says to, with the stored experiments (#255)', () => {
+	it('skips exactly when introEnabled() says to, with the stored experiments only when unlocked (#255, #1597)', () => {
 		const code = /<script>([\s\S]*?)<\/script>/.exec(html)![1]!;
 		const searches = [
 			'',
@@ -95,30 +101,36 @@ describe('the first paint', () => {
 		];
 		for (const search of searches) {
 			for (const raw of stores) {
-				const store = {
-					getItem: (key: string) => {
-						if (raw === 'throws') throw new Error('SecurityError');
-						return key === EXPERIMENTS_KEY ? raw : null;
-					},
-					setItem: () => {}
-				};
-				const attrs = new Set(['data-intro']);
-				let removed = false;
-				const document = {
-					body: { removeAttribute: (name: string) => attrs.delete(name) },
-					getElementById: (id: string) =>
-						id === 'intro' ? { remove: () => (removed = true) } : null
-				};
-				new Function('location', 'document', 'localStorage', 'sessionStorage', code)(
-					{ search },
-					document,
-					store,
-					null
-				);
-				const skipped = !introEnabled(experimentSearch(search, loadExperiments(store)));
-				const label = `${search} with ${String(raw)}`;
-				expect(attrs.has('data-intro'), label).toBe(!skipped);
-				expect(removed, label).toBe(skipped);
+				for (const unlocked of [true, false]) {
+					const store = {
+						getItem: (key: string) => {
+							if (raw === 'throws') throw new Error('SecurityError');
+							if (key === DEV_KEY) return unlocked ? '1' : null;
+							return key === EXPERIMENTS_KEY ? raw : null;
+						},
+						setItem: () => {}
+					};
+					const attrs = new Set(['data-intro']);
+					let removed = false;
+					const document = {
+						body: { removeAttribute: (name: string) => attrs.delete(name) },
+						getElementById: (id: string) =>
+							id === 'intro' ? { remove: () => (removed = true) } : null
+					};
+					new Function('location', 'document', 'localStorage', 'sessionStorage', code)(
+						{ search },
+						document,
+						store,
+						null
+					);
+					// A locked device ignores stored picks (#1597): the title skips by the link alone.
+					const skipped = !introEnabled(
+						experimentSearch(search, deviceExperiments(store, isUnlocked(store)))
+					);
+					const label = `${search} with ${String(raw)}, ${unlocked ? 'unlocked' : 'locked'}`;
+					expect(attrs.has('data-intro'), label).toBe(!skipped);
+					expect(removed, label).toBe(skipped);
+				}
 			}
 		}
 	});

@@ -71,7 +71,7 @@ import type { CityLook } from './looks';
 import { createPickupView, PICKUP_SLOTS, type PickupView } from './pickupView';
 import { createPilotView, type PilotPose, type PilotView } from './pilotView';
 import type { PilotModel } from '../../core/onfoot/pilotModel';
-import type { Livery } from '../../core/multiplayer/livery';
+import type { Livery } from '../../core/livery/livery';
 import {
 	BREATH_START,
 	easeMoving,
