@@ -287,7 +287,7 @@ import type { Protoculture } from './core/onfoot/protoculture';
 import type { FootIntent, Pilot } from './core/onfoot';
 import { lerpPilot } from './core/onfoot/lerp';
 import { createRadarHud } from './ui/hud/radar';
-import { pickRadarFoes, pickSpareRadar } from './core/onfoot/radar';
+import { pickRadarFoes, pickSpareRadar, veritechOnRadar } from './core/onfoot/radar';
 import { pickEveryBeam, pickRadarLoot, type LootPoint } from './core/onfoot/loot';
 import { freshLoot, lootNow } from './core/onfoot/lootNow';
 import type { LootBeams } from './render/city/lootBeams';
@@ -4268,9 +4268,13 @@ engine.runRenderLoop(() => {
 		run.autopilot || ended !== null ? null : run.craft.position,
 		paused ? 0 : dt,
 		radarFoes && pilotNow ? allFoes(run).flatMap((f) => (leadAlive(f) ? [f.position] : [])) : [],
-		radarSpare && pilotNow && seekingSpare && run.hangar && !run.death.mia
-			? run.craft.position
-			: null
+		veritechOnRadar({
+			enabled: radarSpare,
+			onFoot: !!pilotNow,
+			seekingSpare,
+			mia: !!run.death.mia,
+			craft: run.craft.position
+		})
 	);
 	// Guardian (#218): the street seat, and its feet's jolts.
 	thud = settle(thud, fxDt, 0.18);
@@ -5079,7 +5083,7 @@ engine.runRenderLoop(() => {
 	// Your Veritech while you are out (#451): under attack, or the spare up across the city.
 	const machine =
 		run.hangar && spareTuning && !run.death.mia
-			? machineMark(!!run.foot, underAttack(run.hangar, run.clock, spareTuning), seekingSpare)
+			? machineMark(!!run.foot, underAttack(run.hangar, run.clock, spareTuning), true)
 			: null;
 	machineMarker.update(machine, machine ? game.project(pose.position) : null);
 	// Minmei's disc and the stereo while you fly (#690): over their shops' billboards.

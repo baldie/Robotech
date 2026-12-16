@@ -235,6 +235,14 @@ export const SCENARIOS: Record<string, Scenario> = {
 		// Behind it and over its shoulder, down its line of fire to the marked pods.
 		camera: 'destroid,40,~-25,-14'
 	},
+	'veritech-radar': {
+		about:
+			"On foot a block from the parked Veritech (#1507): the radar shows the machine the pilot got out of with the spare's airplane mark, the HUD in frame",
+		query: `${SHOT_CITY}&at=chase&death=off&shotpilot=-719.4:0:124.3:250`,
+		frameMs: 48,
+		frame: 40,
+		hud: true
+	},
 	'car-dead': {
 		about:
 			"A driven car that died under the pilot (#810): the street's dented car, the pilot still at the wheel",
