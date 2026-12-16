@@ -1664,3 +1664,31 @@ body[data-telemetry='boot'] #lock {
 #economy .chip.dim :is(.cap, .say, .price) {
 	opacity: 0.45;
 }
+/* The biome card (#1756): the place in amber capitals, its line in dim phosphor, on black. */
+#biome-card {
+	background: #000;
+	font-family: var(--ui-font);
+}
+#biome-card .biome-card-name {
+	color: var(--ui-amber);
+	font-size: clamp(1.8rem, 7vmin, 3.6rem);
+	font-weight: 700;
+	line-height: 1.1;
+	letter-spacing: 0.24em;
+	/* Letter-spacing trails the last glyph; pull it back to stay centred. */
+	margin-right: -0.24em;
+	text-transform: uppercase;
+}
+#biome-card .biome-card-line,
+#biome-card .biome-card-slow {
+	color: var(--ui-phos-dim);
+	font-size: var(--ui-step--1);
+	font-weight: var(--ui-weight);
+	letter-spacing: 0.24em;
+	margin-right: -0.24em;
+	text-transform: uppercase;
+}
+#biome-card .biome-card-slow {
+	margin-top: var(--ui-space-5);
+	animation: ui-caret var(--ui-blink) steps(1, end) infinite;
+}

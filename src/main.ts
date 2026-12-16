@@ -196,6 +196,18 @@ import {
 } from './core/audio/film';
 import { createReadySignal } from './ui/ready';
 import { pickPrecompile, precompile } from './render/precompile';
+import { biomeReady } from './render/biomeReady';
+import {
+	biomeName,
+	cardCover,
+	cardHolds,
+	defaultCardTuning,
+	pickBiomeCard,
+	startCard,
+	stepCard,
+	type BiomeCard
+} from './core/biomeCard/card';
+import { createBiomeCardView } from './ui/biomeCard';
 import { doorsClosed } from './core/mission/doors';
 import { heldView, startHold, type Hold } from './core/camera/hold';
 import { createTargetMarker, pickAcquire } from './ui/hud/targetMarker';
@@ -875,6 +887,37 @@ const city =
 if (pickPrecompile(search)) precompile(game.scene);
 loading.remove();
 overlay?.ready();
+// The biome card (#1756, Options > Experimental > Biome card): after the start (the title's
+// launch press, or the boot with no title), black with the biome's name until the renderer
+// is ready (render/biomeReady), then a fade; the run is not stepped until it has ended
+// (core/biomeCard). Not with the multiplayer tracer, whose world does not wait for one tab.
+const cardOn = pickBiomeCard(search) && !pickMpTabs(search);
+const cardTuning = {
+	...defaultCardTuning,
+	// Reduced motion cuts instead of fading.
+	fadeMs: prefersReducedMotion() ? 0 : defaultCardTuning.fadeMs
+};
+const cardView = cardOn
+	? createBiomeCardView(document.querySelector<HTMLElement>('#biome-card')!, biomeName(biome))
+	: null;
+/** The card, while it is up or once it has opened; null before the start raises it. */
+let card: BiomeCard | null = cardOn && !intro ? startCard() : null;
+/** The title's launch press raises the card (the title itself is never held). */
+let cardArmed = cardOn && !!intro;
+/** The renderer's word that the biome is in, or gave up waiting (#1756): handed to the card each step. */
+let biomeIn = false;
+/** Wall-clock ms the readiness wait may take before the card fades in anyway. */
+const BIOME_READY_CAP_MS = 8000;
+if (cardOn)
+	void biomeReady(game.scene, {
+		city: biome === 'city',
+		precompile: pickPrecompile(search),
+		capMs: BIOME_READY_CAP_MS
+	}).then((inTime) => {
+		biomeIn = true;
+		// For a headless check and the load-time measure: whether it was ready or the cap came first.
+		document.body.dataset['biomeReady'] = inTime ? 'ready' : 'capped';
+	});
 // Protoculture (#361), standard with On foot: the
 // chime when one is picked up, and its id on the page and as an event for a
 // headless check. With Run meters on, each adds a tick to every bar (#444).
@@ -3749,6 +3792,11 @@ engine.runRenderLoop(() => {
 	// the sim runs at full rate under it (#1604), so the frame's time is the sim's.
 	accumulator = advance(accumulator, dt);
 	for (let i = 0; i < accumulator.steps; i++) {
+		// The biome card holds the run (#1756): its step instead of the run's, the clock still.
+		if (cardHolds(card)) {
+			card = stepCard(card!, biomeIn, cardTuning);
+			continue;
+		}
 		const step = netClient.step(run, runInput, rules);
 		// The run over (#1590): its score's inputs, for the high scores (#1589) and the checks.
 		if (step.over)
@@ -3766,6 +3814,11 @@ engine.runRenderLoop(() => {
 			input.recentre();
 		}
 		run = step.run;
+		// The launch press left the title: the card goes up before the deck moves (#1756).
+		if (cardArmed && prev.intro?.phase === 'title' && run.intro?.phase !== 'title') {
+			cardArmed = false;
+			card = startCard();
+		}
 		// The barrage's warning (#1618): what the step said of it, for the ring, the siren and the alert.
 		barrageNow = step.barrage ?? null;
 		// The intruder's wake (#226, #1475): one fixed step of it, from the lead as stepped, on the run clock.
@@ -4337,6 +4390,12 @@ engine.runRenderLoop(() => {
 	run = handoff.run;
 	// The build is half a second of main-thread work: not time to fly through.
 	if (handoff.slow) discardDelta = true;
+	// The biome card (#1756): only read here, as black as its step left it.
+	if (cardView) {
+		cardView.show(cardCover(card, cardTuning), card?.phase === 'black' ? card.phaseMs : 0);
+		const cardSaid = card?.phase ?? 'armed';
+		if (document.body.dataset['card'] !== cardSaid) document.body.dataset['card'] = cardSaid;
+	}
 	const alpha = accumulator.carry / STEP_MS;
 	const pose = interpolatePose(run.craftBefore, run.craft, alpha);
 	// The impact frame inks the fighter; the bubble's flare would swallow it whole.
