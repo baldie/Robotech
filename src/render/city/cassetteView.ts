@@ -657,6 +657,8 @@ export function createCassetteView(
 					[{ ...place(OWN_DESK, first), y: first.at.y }],
 					{
 						name: 'Cassette desks',
+						// In the shops, where the sun never reaches (#1650).
+						shadow: 'interior-only',
 						look,
 						parent: null,
 						reach: () => CASSETTE_LOOK.near,
@@ -678,7 +680,14 @@ export function createCassetteView(
 					scene,
 					items,
 					[TAPE, BOOMBOX, DISPLAY].map((item) => place(item, first)),
-					{ name: 'Cassette', look, parent: null, reach: () => CASSETTE_LOOK.near }
+					{
+						name: 'Cassette',
+						look,
+						parent: null,
+						reach: () => CASSETTE_LOOK.near,
+						// On a shop's desk, where the sun never reaches (#1650).
+						shadow: 'interior-only'
+					}
 				);
 				set.replace([]);
 				shown = '';
