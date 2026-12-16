@@ -27,6 +27,13 @@
 // the drive record, read here, laid into core/smoke/carExhaust's pool on the
 // run's clock and drawn in the cel puff look every smoke shares (#1303); a
 // van's heavier than a car's. One mesh, hidden (no draw call) while no puff is up.
+//
+// A damaged car smokes from under its bonnet (#1497): core's health on the
+// drive record and each moved car (and a street car a hit crushed, as the
+// city's `wrecked` says), read here into core/smoke/carSmoke's level, laid
+// into its pool on the run's clock for the few damaged cars nearest the eye:
+// a wisp after one hit, thick by the last, a wreck's dark smoke for good. One
+// more mesh, hidden while no puff is up.
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
@@ -38,6 +45,7 @@ import { itemSize, shut } from '../../core/city/kits';
 import { drivableCars, type Drive, type MovedCar } from '../../core/drive';
 import { claimFx } from '../../core/city/fxBudget';
 import { createCarExhaust, tailpipe } from '../../core/smoke/carExhaust';
+import { carSmokeSources, createCarSmoke } from '../../core/smoke/carSmoke';
 import { OVERDRAW_BUDGET } from '../../core/smoke/system';
 import type { Vec3 } from '../../core/math';
 import { CITY_SMOKE_LOOK, createSmokeView } from '../smokeView';
@@ -46,7 +54,7 @@ import { instanceMatrix, InstanceSet, loadKit, type KitItems } from './kitView';
 import type { CityLook } from './looks';
 
 export interface DriveView {
-	/** The tailpipe's smoke, for the city's list: hidden while no puff is up. */
+	/** The tailpipe's smoke and the damaged cars', for the city's list: hidden while no puff is up. */
 	readonly meshes: readonly Mesh[];
 	/**
 	 * This frame: `drive` and `cars` from the run, and the driven car's pose
@@ -69,7 +77,14 @@ export function createDriveView(
 	/** The drivable cars' placements, in id order (core/drive drivablePlacements). */
 	placements: readonly Placement[],
 	breakables: BreakablesKit | null,
-	{ lowPower = false }: { lowPower?: boolean } = {}
+	{
+		lowPower = false,
+		wrecked = () => false
+	}: {
+		lowPower?: boolean;
+		/** A street car, by id, that a hit crushed where it was parked: it smokes as a dead one (#1497). */
+		wrecked?: (id: number) => boolean;
+	} = {}
 ): DriveView {
 	let kit: KitItems | null = null;
 	// Each car's size, by id, for where its tailpipe is.
@@ -78,6 +93,15 @@ export function createDriveView(
 	// Its share of the city's effects slice (#519).
 	claimFx('carExhaust', lowPower, 2 * exhaust.capacity);
 	const smoke = createSmokeView(scene, 'Car exhaust', exhaust.capacity, {
+		...CITY_SMOKE_LOOK,
+		key: look.key,
+		haze: look.haze,
+		hazeRange: look.hazeRange
+	});
+	// Damaged cars' bonnets (#1497): their share of the slice too.
+	const damage = createCarSmoke({ lowPower, rnd: seeded(1497) });
+	claimFx('carSmoke', lowPower, 2 * damage.capacity);
+	const damageSmoke = createSmokeView(scene, 'Damaged car smoke', damage.capacity, {
 		...CITY_SMOKE_LOOK,
 		key: look.key,
 		haze: look.haze,
@@ -149,12 +173,17 @@ export function createDriveView(
 	/** The tailpipe, this frame: the run's clock in seconds, the driven car where it is drawn. */
 	const smokeFrame = (
 		drive: Drive | null | undefined,
+		cars: readonly MovedCar[] | undefined,
 		pose: { position: Vec3; facing: number } | null,
+		at: Vec3,
 		clock: number
 	) => {
 		const s = clock / 1000;
 		// A new run (the clock went back) or the first frame: no puff carried over.
-		if (!(s >= lastS)) exhaust.reset();
+		if (!(s >= lastS)) {
+			exhaust.reset();
+			damage.reset();
+		}
 		const dt = Number.isNaN(lastS) || s < lastS ? 0 : Math.min(s - lastS, 0.25);
 		lastS = s;
 		const size = drive ? sizes[drive.id] : undefined;
@@ -172,15 +201,21 @@ export function createDriveView(
 						boost: drive.boost
 					}
 				: null;
+		// The damaged cars nearest the eye, by their health in core (#1497).
+		const hurt = carSmokeSources(drive, pose, cars, sizes, wrecked, at, damage.sources);
+		if (hurt.length || damage.busy || damageSmoke.drawn) {
+			damage.step(s, dt, hurt);
+			damageSmoke.frame(damage.system, s, budget);
+		}
 		if (!source && !exhaust.busy && !smoke.drawn) return;
 		exhaust.step(s, dt, source);
 		smoke.frame(exhaust.system, s, budget);
 	};
 	return {
-		meshes: [smoke.mesh],
+		meshes: [smoke.mesh, damageSmoke.mesh],
 		frame(drive, cars, pose, at, clock = 0) {
 			now = clock;
-			smokeFrame(drive, pose, clock);
+			smokeFrame(drive, cars, pose, at, clock);
 			const ids = new Set<number>((cars ?? []).map((c) => c.id));
 			if (drive) ids.add(drive.id);
 			// A new run: every car back where it was parked (the breakables kit puts them back).
@@ -299,6 +334,7 @@ export function createDriveView(
 		dispose() {
 			disposed = true;
 			smoke.dispose();
+			damageSmoke.dispose();
 			set?.dispose();
 			set = null;
 		}

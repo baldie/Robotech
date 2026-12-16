@@ -449,6 +449,7 @@ import {
 	cityRulesData,
 	createLoopback,
 	createNetClient,
+	shotWrecks,
 	spaceRulesData,
 	type RunAct,
 	type RunStart,
@@ -1388,10 +1389,16 @@ function chaseStages(): StartStage[] {
 	// `?shotholes=N` (#1398, capture only; `view`): raid holes already blasted, space through them.
 	const holes = shotHoles(search);
 	if (holes) stages.push({ kind: 'holes', count: holes });
-	// `?shotdrive=whole|dying` (#810, capture only; `view`): at the wheel of the nearest car.
+	// `?shotdrive=whole|dying|hit|last` (#810, #1497, capture only; `view`): at the wheel of the
+	// nearest car, whole, dying, one hit in, or on its last hit.
 	const shotDrive = new URLSearchParams(search).get('shotdrive');
 	if (shotDrive === 'whole' || shotDrive === 'dying')
 		stages.push({ kind: 'drive', dying: shotDrive === 'dying' });
+	else if (shotDrive === 'hit' || shotDrive === 'last')
+		stages.push({ kind: 'drive', dying: false, hurt: shotDrive === 'hit' ? 'one' : 'last' });
+	// `?shotwrecks=N` (#1497, capture and perf only; `view`): the cars round the craft hurt or dead.
+	const wrecks = shotWrecks(search);
+	if (wrecks) stages.push({ kind: 'wrecks', count: wrecks });
 	// `?shotlift=<0..1>` (#1478, capture only; `sim`): on the hangar's lift, that far down, riding on down.
 	const lift = pickShotLift(search);
 	if (lift !== null) stages.push({ kind: 'lift', deck: lift });
