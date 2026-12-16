@@ -19,6 +19,7 @@
  * Taste: colour-lighting, a guess not yet seen by David.
  */
 import { box, type Box } from '../collision/proxy';
+import type { CityLayout } from '../city/layout';
 import type { Depot } from './depots';
 
 /** The mast's sizes, metres. */
@@ -148,4 +149,44 @@ export function mastSolids(m: Mast, tiers = MAST_TIERS): Box[] {
 		)
 	);
 	return out;
+}
+
+/**
+ * Depot `d`'s mast solids on its own roof (#1699): one source for the world's
+ * boxes (core/world/city) and the attachment record (core/city/attachments).
+ */
+export function depotMastSolids(layout: CityLayout, d: Depot): Box[] {
+	const top = Math.max(...layout.buildings[d.building]!.parts.map((p) => p.y1));
+	return mastSolids(depotMast(d, top));
+}
+
+/**
+ * `?shotmastmarks` (#1762, capture only; `view`): rounds laid up every
+ * depot's mast as soon as the holes are up, to see them go with the depot
+ * (#1748). Never a feature: only `npm run shot` asks for it.
+ */
+export function pickShotMastMarks(search: string): boolean {
+	return new URLSearchParams(search).has('shotmastmarks');
+}
+
+/** `per` rounds fired from the street at depot `d`'s mast, foot to head, for `?shotmastmarks`. */
+export function mastRounds(
+	layout: CityLayout,
+	d: Depot,
+	per = 24
+): {
+	from: { x: number; y: number; z: number };
+	to: { x: number; y: number; z: number };
+	travelMs: number;
+}[] {
+	const top = Math.max(...layout.buildings[d.building]!.parts.map((p) => p.y1));
+	const m = depotMast(d, top);
+	const side = { x: m.out.z, z: -m.out.x };
+	return Array.from({ length: per }, (_, k) => {
+		const y = m.y + 2 + ((m.head - m.y - 4) * k) / Math.max(1, per - 1);
+		const s = ((k % 3) - 1) * 0.5;
+		const x = m.x + side.x * s,
+			z = m.z + side.z * s;
+		return { from: { x: x + m.out.x * 30, y, z: z + m.out.z * 30 }, to: { x, y, z }, travelMs: 0 };
+	});
 }

@@ -219,6 +219,7 @@ import { bindRepairRing } from './ui/hud/repairRing';
 import { bindRepairRadial, pickRepairHud, repairKey } from './ui/hud/repairRadial';
 import type { RepairAudio } from './ui/repairAudio';
 import { depotsOf, toughenLastDepot } from './core/depot/depots';
+import { mastRounds, pickShotMastMarks } from './core/depot/mast';
 import { repairFill } from './core/depot/repair';
 import { carriedBeacon, carriedTape } from './core/depot/carry';
 import { shownAt } from './core/hand/hand';
@@ -249,13 +250,8 @@ import { pickScorch, transformBurst, type Jet } from './core/exhaust/scorch';
 import type { BreakablesKit } from './render/city/breakablesView';
 import type { AcUnitView } from './render/city/acUnitView';
 import type { RuinKit } from './render/city/ruinView';
-import {
-	feelsTremor,
-	footprintOf,
-	onBuilding,
-	RUIN_STAGES,
-	type RuinEvent
-} from './core/city/ruin';
+import { feelsTremor, footprintOf, RUIN_STAGES, type RuinEvent } from './core/city/ruin';
+import { attachmentsOf } from './core/city/attachments';
 import { joltOf } from './core/city/breakThrough';
 import { askStreet, fallenBox, streetCrossings, worldStepMs } from './core/worldStep';
 import type { GlassAudio } from './ui/glassAudio';
@@ -2166,6 +2162,8 @@ function foeCracks(feet: Vec3, speed: number) {
  * there. `landed` is the player's rounds after the trees took theirs (#480):
  * a round a tree stopped leaves no hole.
  */
+const shotMastMarks = pickShotMastMarks(search);
+let mastMarksLaid = false;
 function holeShots(step: ReturnType<typeof stepRun>, landed: readonly Shot[]) {
 	if (!holes || rules === spaceRules) return;
 	const shots: HoleShot[] = [];
@@ -2178,13 +2176,18 @@ function holeShots(step: ReturnType<typeof stepRun>, landed: readonly Shot[]) {
 		});
 	for (const s of step.intruderFire?.shots ?? [])
 		if (s.kind === 'pulse' && s.lands === 'world') shots.push(s);
+	const layout = (arrivalCity?.city ?? city)?.layout;
+	// `?shotmastmarks` (#1762, capture only; `view`): rounds up every depot's mast, once.
+	if (shotMastMarks && !mastMarksLaid && layout) {
+		mastMarksLaid = true;
+		for (const d of depotsOf(layout)) shots.push(...mastRounds(layout, d));
+	}
 	// None on a building coming down or down (#581): its walls are not there to mark.
 	const ruins = ruinsNow();
 	const down = ruins?.ruins.fallenIds() ?? [];
-	const layout = (arrivalCity?.city ?? city)?.layout;
 	holes.shoot(
 		down.length && layout
-			? shots.filter((s) => !down.some((id) => onBuilding(layout, id, s.to)))
+			? shots.filter((s) => !down.some((id) => attachmentsOf(layout).carries(id, s.to)))
 			: shots,
 		holesClock
 	);
@@ -2626,8 +2629,9 @@ function ruinEvent(kit: RuinKit, e: RuinEvent, ear: Vec3, feet: Vec3 | null) {
 	const jolt = worldJolt(run, 'collapse', shieldTuning.downShake * Math.max(0.15, 1.3 - d / 150));
 	graze.jolt(jolt);
 	siftCeiling(jolt);
-	// Every mark on its walls and roof goes with them (#581): nothing left in the air.
-	const on = (m: Vec3) => onBuilding(layout, e.building, m);
+	// Every mark on its walls, roof and mast goes with them (#581, #1748, the record #1762): nothing left in the air.
+	const record = attachmentsOf(layout);
+	const on = (m: Vec3) => record.carries(e.building, m);
 	for (const m of scorch?.pool.marks ?? []) if (on(m)) m.live = false;
 	if (holes) dropHoles(holes.pool, on);
 	if (wreckScorch) dropWreckScorch(wreckScorch.pool, on);

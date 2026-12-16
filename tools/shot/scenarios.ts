@@ -611,6 +611,23 @@ export const SCENARIOS: Record<string, Scenario> = {
 		frame: 36,
 		camera: 'building:near,60,~0,-18'
 	},
+	'mast-marks': {
+		about:
+			"Rounds up city 5's first depot's comms mast (#1748, #1762): the marks on it, the depot standing",
+		query: `${SHOT_CITY}&shotmastmarks`,
+		frameMs: 100,
+		frame: 30,
+		camera: '-963.3:24:-98,40,180,-4'
+	},
+	'mast-marks-fallen': {
+		about:
+			'The same depot brought down (#1748, #1762): its mast gone, and the marks on it with it, none left in the air',
+		query: `${SHOT_CITY}&shotmastmarks&shotruin=49:rubble`,
+		// 250 ms frames: 9 s on, settled, well inside the marks' 30 s life.
+		frameMs: 250,
+		frame: 36,
+		camera: '-963.3:24:-98,40,180,-4'
+	},
 	'ruin-aftermath': {
 		about:
 			'The same building 35 s after it came down (#1632): the pile burning, its heavy column of smoke',
