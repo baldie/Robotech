@@ -149,7 +149,8 @@ describe('CeilingLights (#626)', () => {
 	it('puts every light out once the building is wounded, and a new run lights them again', () => {
 		const ruins = new Ruins(layout);
 		const lights = new CeilingLights(layout.seed, ruins);
-		harm(ruins, 1 - RUIN.wounded + 0.02);
+		// Wounded at the last leg since #1632.
+		harm(ruins, 1 - ruins.woundedShare + 0.02);
 		expect(ruins.health(id).stage).toBe('wounded');
 		lights.update(id, inside);
 		expect(count(states(lights), 'out')).toBe(total);
