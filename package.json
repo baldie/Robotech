@@ -48,7 +48,9 @@
 		"shot": "tsx tools/shot/shot.ts",
 		"shadows": "tsx tools/shot/shadows.ts",
 		"a11y": "tsx tools/a11y/a11y.ts",
-		"budget": "tsx tools/budget/budget.ts"
+		"budget": "tsx tools/budget/budget.ts",
+		"mp:server": "tsx src/server/main.ts",
+		"budget:relay": "node --expose-gc --import tsx tools/budget/relay.ts"
 	},
 	"dependencies": {
 		"@babylonjs/core": "^9.38.1",

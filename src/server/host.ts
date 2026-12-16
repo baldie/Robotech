@@ -3,10 +3,24 @@
  * an HTTP listener and a `ws` server, holding one room (core/net/mp/room, the
  * same relay the tabs use) ticked at 60 Hz by its own clock. It imports core
  * and nothing from render, ui or Babylon.
+ *
+ * At the door: an `Origin` check on upgrade, a per-address cap counted on the
+ * host's forwarded header (none without one), a 4 KB payload cap, a
+ * per-socket message rate cap, and a heartbeat that drops a dead socket. A bad
+ * message is dropped and counted; a socket that keeps sending them is closed.
  */
-import { createServer } from 'node:http';
+import { createServer, type IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { WebSocketServer } from 'ws';
+import type { Duplex } from 'node:stream';
+import { WebSocketServer, type WebSocket } from 'ws';
+import { createRoomHost } from '../core/net/mp/host';
+import type { RoomDown, RoomUp } from '../core/net/mp/messages';
+import { createRoom } from '../core/net/mp/room';
+import type { Link } from '../core/net/mp/sim';
+import { isRoomUp } from '../core/net/mp/wire';
+import { addressOf, createAddressCap, PER_ADDRESS } from './address';
+import { answerHttp, type WorldsList } from './http';
+import { originAllowed } from './origins';
 
 export interface MpServerOptions {
 	/** 0 for a port the OS picks (tests). */
@@ -38,18 +52,161 @@ export interface MpServer {
 	close(): Promise<void>;
 }
 
+/** The room's step: 60 Hz, as every room's (core/loop STEP_MS). */
+const STEP_MS = 1000 / 60;
+/** A late timer catches up at most this much at once. */
+const CATCH_UP_MS = 250;
+/** A message's most bytes (spec section 4.8): six records and a pose are well under it. */
+export const PAYLOAD_MOST = 4096;
+/**
+ * The rate cap, a bucket per socket: a page sends 20 messages a second and a
+ * keep-alive, and after the room seats it again, its unacknowledged records in
+ * one burst (core/net/mp/client), so the burst is generous and the rate is not.
+ */
+const RATE_PER_SECOND = 40;
+const RATE_BURST = 120;
+/** Bad messages a socket may send before it is closed. */
+const BAD_MOST = 50;
+/** The one world of phase 1b. */
+const WORLD_ID = 'world-1';
+
 export async function startMpServer(options: MpServerOptions): Promise<MpServer> {
-	const http = createServer((_req, res) => res.end());
-	const wss = new WebSocketServer({ server: http, verifyClient: () => false });
+	const seats = options.seats ?? 8;
+	const heartbeatMs = options.heartbeatMs ?? 10_000;
+	const allowed = (origin: string | undefined) => originAllowed(origin, options.origins ?? []);
+	const cap = createAddressCap(options.perAddress ?? PER_ADDRESS);
+	const room = createRoom({ seats });
+	const host = createRoomHost(room);
+	const stats = { dropped: 0, refused: 0 };
+	const sockets = new Set<WebSocket>();
+
+	const worlds = (): WorldsList => {
+		const playing = room.roster.length;
+		return { worlds: [{ id: WORLD_ID, playing, seats }], playing };
+	};
+
+	const http = createServer((req, res) => {
+		const answer = answerHttp(
+			{
+				method: req.method ?? 'GET',
+				path: (req.url ?? '/').split('?')[0]!,
+				origin: req.headers.origin
+			},
+			worlds(),
+			allowed
+		);
+		res.writeHead(answer.status, answer.headers).end(answer.body);
+	});
+
+	const wss = new WebSocketServer({ noServer: true, maxPayload: PAYLOAD_MOST });
+	const refuse = (socket: Duplex, status: string) => {
+		stats.refused++;
+		socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+	};
+	http.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
+		if (!allowed(req.headers.origin)) return refuse(socket, '403 Forbidden');
+		const address = addressOf(req.headers);
+		if (!cap.admit(address)) return refuse(socket, '429 Too Many Requests');
+		wss.handleUpgrade(req, socket, head, (ws) => {
+			ws.once('close', () => cap.release(address));
+			welcome(ws);
+		});
+	});
+
+	/** One socket as a room link: JSON in, checked at the door, rate-capped; JSON out. */
+	function welcome(ws: WebSocket) {
+		sockets.add(ws);
+		const listeners = new Set<(m: RoomUp) => void>();
+		const closers = new Set<() => void>();
+		let open = true;
+		let tokens = RATE_BURST;
+		let filled = performance.now();
+		let bad = 0;
+		let heard = performance.now();
+		const drop = () => {
+			stats.dropped++;
+			if (++bad > BAD_MOST) ws.close(1008, 'too many bad messages');
+		};
+		ws.on('pong', () => (heard = performance.now()));
+		ws.on('message', (data, binary) => {
+			heard = performance.now();
+			const now = performance.now();
+			tokens = Math.min(RATE_BURST, tokens + ((now - filled) / 1000) * RATE_PER_SECOND);
+			filled = now;
+			if (tokens < 1) return drop();
+			tokens--;
+			if (binary) return drop();
+			let message: unknown;
+			try {
+				message = JSON.parse(String(data));
+			} catch {
+				return drop();
+			}
+			if (!isRoomUp(message)) return drop();
+			for (const l of listeners) l(message);
+		});
+		const link: Link<RoomDown, RoomUp> & { heard(): number } = {
+			send(message) {
+				if (open && ws.readyState === ws.OPEN) ws.send(JSON.stringify(message));
+			},
+			onMessage(listener) {
+				listeners.add(listener);
+				return () => listeners.delete(listener);
+			},
+			onClose: (listener) => closers.add(listener),
+			close: () => ws.close(),
+			get open() {
+				return open;
+			},
+			heard: () => heard
+		};
+		ws.on('close', () => {
+			open = false;
+			sockets.delete(ws);
+			for (const c of closers) c();
+		});
+		ws.on('error', () => ws.terminate());
+		beats.set(ws, link.heard);
+		host.connect(link);
+	}
+
+	// The heartbeat: a ping each half beat; a socket silent for a whole beat is dropped.
+	const beats = new WeakMap<WebSocket, () => number>();
+	const heartbeat = setInterval(() => {
+		const now = performance.now();
+		for (const ws of sockets) {
+			if (now - (beats.get(ws)?.() ?? now) > heartbeatMs) ws.terminate();
+			else ws.ping();
+		}
+	}, heartbeatMs / 2);
+
+	// The room's own clock, through an accumulator so a late timer catches up (spec section 4.3).
+	let last = performance.now();
+	let carry = 0;
+	const clock = setInterval(() => {
+		const now = performance.now();
+		carry = Math.min(carry + now - last, CATCH_UP_MS);
+		last = now;
+		for (; carry >= STEP_MS; carry -= STEP_MS) host.tick();
+	}, STEP_MS);
+
 	await new Promise<void>((done) => http.listen(options.port, done));
 	return {
 		port: (http.address() as AddressInfo).port,
-		ticks: 0,
-		playing: 0,
-		stats: { dropped: 0, refused: 0 },
+		get ticks() {
+			return room.ticks;
+		},
+		get playing() {
+			return room.roster.length;
+		},
+		stats,
 		close: () =>
 			new Promise<void>((done) => {
+				clearInterval(clock);
+				clearInterval(heartbeat);
+				for (const ws of sockets) ws.terminate();
 				wss.close();
+				http.closeAllConnections();
 				http.close(() => done());
 			})
 	};

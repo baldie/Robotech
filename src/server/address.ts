@@ -15,8 +15,11 @@ export const PER_ADDRESS = 8;
 export type Headers = Readonly<Record<string, string | readonly string[] | undefined>>;
 
 /** The client's address from the forwarded header's last hop, or null with no header. */
-export function addressOf(_headers: Headers): string | null {
-	return null;
+export function addressOf(headers: Headers): string | null {
+	const value = headers[FORWARDED_HEADER];
+	const line = typeof value === 'string' ? value : value?.at(-1);
+	const last = line?.split(',').at(-1)?.trim();
+	return last ? last : null;
 }
 
 export interface AddressCap {
@@ -26,6 +29,21 @@ export interface AddressCap {
 	release(address: string | null): void;
 }
 
-export function createAddressCap(_most: number = PER_ADDRESS): AddressCap {
-	return { admit: () => true, release() {} };
+export function createAddressCap(most: number = PER_ADDRESS): AddressCap {
+	const held = new Map<string, number>();
+	return {
+		admit(address) {
+			if (address === null) return true;
+			const n = held.get(address) ?? 0;
+			if (n >= most) return false;
+			held.set(address, n + 1);
+			return true;
+		},
+		release(address) {
+			if (address === null) return;
+			const n = (held.get(address) ?? 0) - 1;
+			if (n > 0) held.set(address, n);
+			else held.delete(address);
+		}
+	};
 }

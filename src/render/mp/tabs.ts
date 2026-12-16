@@ -27,6 +27,7 @@ import { createRoom } from '../../core/net/mp/room';
 import { seatPose, type SeatSource } from '../../core/net/mp/seat';
 import type { PlayerAt } from '../../core/net/radarMark';
 import type { Link } from '../../core/net/mp/sim';
+import { hostLine, socketLink, type SocketLike } from '../../core/net/mp/socketLink';
 import { broadcastLink, portLink, serveBroadcast } from '../../core/net/mp/tabPipe';
 import { isRoomDown } from '../../core/net/mp/wire';
 import type { Port } from '../../core/net/port';
@@ -100,6 +101,33 @@ function openLink(): Link<RoomUp, RoomDown> | null {
 	return null;
 }
 
+/**
+ * The server's link (#1799, `?mphost=on`): a WebSocket to `url`, and a line
+ * under the name field saying how it stands ("Offline: …" with no server).
+ * Nothing waits on it: the page flies as it would with the tracer off.
+ */
+function openSocket(
+	url: string,
+	under: NoticeLine,
+	seated: () => MpClient | null
+): Link<RoomUp, RoomDown> {
+	const link = socketLink<RoomUp, RoomDown>(new WebSocket(url) as SocketLike, isRoomDown);
+	const line = document.createElement('div');
+	line.className = 'mp-host';
+	line.setAttribute('role', 'status');
+	Object.assign(line.style, { marginTop: '2px', maxWidth: '22em' });
+	if (under instanceof HTMLElement) under.after(line);
+	const show = () => {
+		const client = seated();
+		line.textContent = hostLine(link.state, client?.you != null, client?.refused ?? null, url);
+		line.hidden = !line.textContent;
+	};
+	show();
+	link.onClose(show);
+	setInterval(show, 500);
+	return link;
+}
+
 /** The name field under the toggle: a plain line over play, kept for the next visit. Returns its notice line. */
 function mountNameField(parent: HTMLElement): NoticeLine {
 	const box = document.createElement('label');
@@ -151,11 +179,15 @@ function mountNameField(parent: HTMLElement): NoticeLine {
 export function startMpTabs(
 	scene: Scene,
 	hud: HTMLElement,
-	shade?: (meshes: readonly AbstractMesh[]) => void
+	shade?: (meshes: readonly AbstractMesh[]) => void,
+	server: string | null = null
 ): MpTabs {
 	const notice = mountNameField(hud);
-	const link = openLink();
+	// Through the server (#1799) when `?mphost=on` names one, else between this browser's tabs.
+	let seated: MpClient | null = null;
+	const link = server ? openSocket(server, notice, () => seated) : openLink();
 	const client = link ? createMpClient(link, { name: storedName() }) : null;
+	seated = client;
 	if (!client) console.warn('mptabs: this browser has neither a SharedWorker nor Web Locks');
 	addEventListener('pagehide', () => client?.close());
 	// A page still loading, or a hidden tab, steps nothing and sends no records: tell the room it is still here.

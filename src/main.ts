@@ -532,6 +532,7 @@ import {
 	restartShown,
 	unlockFromLink
 } from './core/devDevice';
+import { pickMpHost } from './core/net/host';
 import { mpTabsSearch, pickMpTabs } from './core/net/mpTabs';
 
 removeCdnDependencies();
@@ -823,7 +824,9 @@ const game = await createScene(engine, overlay?.progress, {
 let mpTabs: import('./render/mp/tabs').MpTabs | null = null;
 if (pickMpTabs(search))
 	void import('./render/mp/tabs')
-		.then(({ startMpTabs }) => startMpTabs(game.scene, document.body, game.shade))
+		.then(({ startMpTabs }) =>
+			startMpTabs(game.scene, document.body, game.shade, pickMpHost(search))
+		)
 		.then((mp) => (mpTabs = mp))
 		.catch((error: unknown) => console.warn('The multiplayer tracer could not start', error));
 // The frame probe for the city bench (#795, `npm run perf:city`): debug only, its own chunk.
