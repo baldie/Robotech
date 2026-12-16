@@ -123,7 +123,7 @@ export function cityLayout(search: string, seed: number): CityLayout {
 	// Shop signs off the windows (#1386): standard; `?signband=off` the old fixed heights.
 	// Last, so every wall and awning it reads is the one drawn.
 	const banded = pickSignBands(search) ? withSignBands(fitted) : fitted;
-	// The U.N. Spacy hangar (#1258): Options > Experimental, `?unhangar=on`. `sim`: its hall is dug
+	// The U.N. Spacy hangar (#1258): on, `?unhangar=off` kills it. `sim`: its hall is dug
 	// out of the floor and the lift carries a machine down to it.
 	return pickSpacyHangar(search) && pickRepair(search) ? withSpacyHangar(banded) : banded;
 }

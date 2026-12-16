@@ -44,13 +44,15 @@ describe('pre-built buildings: collision baked from their models (#1525)', () =>
 	it('is standard, `?bakedcollision=off` the hand-made boxes', () => {
 		expect(pickBakedCollision('')).toBe('baked');
 		expect(pickBakedCollision('?bakedcollision=off')).toBe('off');
-		const baked = cityLayout('', 5).buildings.filter((b) => b.prefab?.baked);
+		const baked = cityLayout('?prefabdoors=sealed', 5).buildings.filter((b) => b.prefab?.baked);
 		expect(baked.length).toBeGreaterThan(0);
 		for (const b of baked)
 			expect(b.parts.length, b.prefab!.id).toBe(
 				BAKED_PREFABS[b.prefab!.id as PrefabId].parts.length
 			);
-		const off = cityLayout('?bakedcollision=off', 5).buildings.filter((b) => b.prefab);
+		const off = cityLayout('?prefabdoors=sealed&bakedcollision=off', 5).buildings.filter(
+			(b) => b.prefab
+		);
 		expect(off.some((b) => b.prefab!.baked)).toBe(false);
 		for (const b of off.filter((q) => prefabKit(q.prefab!.id) === 'prefabs'))
 			expect(b.parts.length, b.prefab!.id).toBe(PREFABS[b.prefab!.id].parts.length);

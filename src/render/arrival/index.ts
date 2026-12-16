@@ -34,6 +34,7 @@ import { spaceDiorama } from './space';
 import { diorama } from '../../core/arrival/diorama';
 import type { BreachCut } from '../city';
 import { cityHaze } from '../city/hazePlugin';
+import { noShadow } from '../shadowPolicy';
 
 export interface ArrivalCity {
 	readonly city: CityBiome;
@@ -115,6 +116,8 @@ export function wallDoors(scene: Scene, breach: CeilingBreach) {
 		l.position.set(x, breach.hole.y, breach.hole.z + side * u);
 		e.position.set(x, breach.hole.y, 0);
 		e.scaling.z = -side;
+		// Set in the hold's wall, which stands for the horizon and casts nothing (city/index.ts, #1650).
+		noShadow([l, e], 'sky');
 		return { side, leaf: l, edge: e };
 	});
 	let open = 0;
@@ -217,6 +220,8 @@ export function loadArrivalCity(
 				'breachWound'
 			)
 		: coloured(scene, 'Ceiling breach', holeGeometry(breach), 'breachWound');
+	// The wound in the hold's wall or roof: the hold casts nothing (city/index.ts, #1650).
+	noShadow([hole], 'sky');
 	const doors = wall ? wallDoors(scene, breach) : null;
 	// Behind the doorway, the box space is drawn on (#1398), the wall cut out in its mouth.
 	const doorSpace = spaced ? spaceDiorama(scene, 'Wall door space', breach, true) : null;

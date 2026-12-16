@@ -207,4 +207,61 @@ describe('git: commits since a scan, and stamping the ledger branch', () => {
 		expect(remote(['rev-list', '--count', LEDGER_BRANCH])).toBe('2');
 		expect(remote(['ls-tree', '--name-only', LEDGER_BRANCH])).toBe(LEDGER_FILE);
 	});
+
+	// #1675: a stamp must land or fail. A push that exits 0 without reaching the
+	// branch the ledger is read from (a proxy that swallows it, a push URL that
+	// differs from the fetch URL) must not report success.
+	it('fails loudly when a push exits 0 but the ledger branch does not change', () => {
+		const sink = join(root, 'sink.git');
+		// A copy of the remote, so the push has every parent and exits 0.
+		git(['clone', '--quiet', '--bare', join(root, 'remote.git'), sink]);
+		const before = remote(['rev-parse', LEDGER_BRANCH]);
+		git(['remote', 'set-url', '--push', 'origin', sink]);
+		try {
+			const now = new Date('2026-12-15T08:19:00Z');
+			expect(() =>
+				writeLedger(git, (l) => stamped(l, 'flight', 'a'.repeat(40), 'lost', now), 'lost')
+			).toThrow(/did not land/);
+		} finally {
+			git(['remote', 'set-url', '--push', 'origin', join(root, 'remote.git')]);
+		}
+		expect(remote(['rev-parse', LEDGER_BRANCH])).toBe(before);
+		expect(readLedger(git).areas.flight?.result).toBe('1 filed (#9)');
+	});
+
+	it('fails when the remote rejects the push', () => {
+		const hook = join(root, 'remote.git', 'hooks', 'pre-receive');
+		writeFileSync(hook, '#!/bin/sh\necho refused by test >&2\nexit 1\n', { mode: 0o755 });
+		try {
+			const before = remote(['rev-parse', LEDGER_BRANCH]);
+			const now = new Date('2026-12-15T09:00:00Z');
+			expect(() =>
+				writeLedger(git, (l) => stamped(l, 'flight', 'b'.repeat(40), 'no', now), 'no')
+			).toThrow(/refused by test/);
+			expect(remote(['rev-parse', LEDGER_BRANCH])).toBe(before);
+		} finally {
+			rmSync(hook);
+		}
+	});
+
+	it('wins a race with another run: re-reads, keeps both stamps, and lands', () => {
+		const now = new Date('2026-12-15T10:00:00Z');
+		let raced = false;
+		const ledger = writeLedger(
+			git,
+			(l) => {
+				if (!raced) {
+					raced = true;
+					// Another run stamps between this run's read and its push.
+					writeLedger(git, (m) => stamped(m, 'other', 'c'.repeat(40), 'rival', now), 'rival');
+				}
+				return stamped(l, 'flight', 'd'.repeat(40), 'mine', now);
+			},
+			'mine'
+		);
+		const back = readLedger(git);
+		expect(back.areas.flight).toEqual(ledger.areas.flight);
+		expect(back.areas.flight).toMatchObject({ result: 'mine', scans: 2 });
+		expect(back.areas.other).toMatchObject({ result: 'rival', scans: 2 });
+	});
 });

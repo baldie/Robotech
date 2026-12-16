@@ -103,6 +103,8 @@ export function createShelfGoodsView(
 				}));
 				set = new InstanceSet(scene, sources, every, {
 					name: 'Shop shelves',
+					// Indoors, where the sun never reaches (#1650).
+					shadow: 'interior-only',
 					look,
 					parent: null,
 					reach: () => REACH

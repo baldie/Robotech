@@ -13,6 +13,7 @@ import type { Browser, Page } from 'playwright';
 import { launchChromium } from '../release/chromium.ts';
 import { DESKTOP } from '../release/devices.ts';
 import { serveDir } from '../visual/serve.ts';
+import { UNLOCK_DEVICE } from '../visual/capture.ts';
 import {
 	formatViolations,
 	isFatal,
@@ -179,6 +180,8 @@ async function check(browser: Browser, base: string, screen: Screen): Promise<Fo
 	const context = await browser.newContext({ ...DESKTOP, viewport: { width: 1280, height: 720 } });
 	try {
 		const page = await context.newPage();
+		// David's unlocked device (#1597): the Experimental section and Restart pass stay in the check.
+		await page.addInitScript(UNLOCK_DEVICE);
 		await page.goto(base + (screen.query ? `?${screen.query}` : ''), { waitUntil: 'load' });
 		await waitForFrames(page, 10);
 		await screen.reach?.(page);

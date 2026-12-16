@@ -52,6 +52,7 @@ import { placementMatrix } from './kitFrame';
 import { InstanceSet, loadKit } from './kitView';
 import type { CityLook } from './looks';
 import { geometry, material, SUPPLY_LOOK, type Geometry } from './supplyView';
+import { castShadow, noShadow } from '../shadowPolicy';
 
 type P = [number, number, number];
 type G = ReturnType<typeof geometry>;
@@ -639,11 +640,15 @@ export function createSpacyHangarView(
 	const collar = add('Hangar: collar', collarModel(h));
 	const left = add('Hangar: leaf -', leafModel(h, -1));
 	const right = add('Hangar: leaf +', leafModel(h, 1));
+	// The lift's leaves stand on the apron, out under the sun (#1650).
+	castShadow(scene, [left, right]);
 	const lamps = {
 		yellow: add('Hangar: lamps yellow', lampsModel(h, L.lamp.yellow)),
 		green: add('Hangar: lamps green', lampsModel(h, L.lamp.green)),
 		red: add('Hangar: lamps red', lampsModel(h, L.lamp.red))
 	};
+	// The lift's signal lamps: lit glass, light rather than a solid (#1650).
+	noShadow([lamps.yellow, lamps.green, lamps.red], 'vfx');
 	const deck = add('Hangar: deck', deckModel(h));
 	const shaft = add('Hangar: shaft', shaftModel(h));
 	const hall = add('Hangar: hall', hallModel(h));
@@ -691,6 +696,8 @@ export function createSpacyHangarView(
 				placements.push(...dress);
 				kitSet = new InstanceSet(scene, items, placements, {
 					name: 'Hangar: dressing',
+					// The hall underground, where the sun never reaches: its flat shadows are baked (#1489, #1650).
+					shadow: 'interior-only',
 					look,
 					parent: null,
 					reach: () => 400,

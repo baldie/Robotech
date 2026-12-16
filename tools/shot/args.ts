@@ -19,6 +19,8 @@ export interface ShotArgs {
 	said: string[];
 	/** `--check`: a 5-frame shot that fails past `CHECK_BUDGET_MS`, the timing check. */
 	check: boolean;
+	/** `--locked`: a friend's device (#1597), no Restart pass or Experimental menu; unlocked by default. */
+	locked: boolean;
 }
 
 /** `--check`'s shot: the spawn scenario, this many frames. */
@@ -45,7 +47,8 @@ export const USAGE = `usage: npm run shot -- <scenario | "query"> [options]
   --said <a,b|all>  print the page's data-* words for headless checks at the shot
                     (data-beacon: phase:marked:landed…, data-foot: the pilot x,y,z,yaw,building)
   --list            the scenarios
-  --check           the timing check: a 5-frame shot, failing past its budget`;
+  --check           the timing check: a 5-frame shot, failing past its budget
+  --locked          a friend's locked device (#1597); unlocked, as David's, by default`;
 
 /** The URL words joined, later ones winning; `shotcam=` set, dropped (null) or left (undefined). */
 export function shotQuery(base: string, extra: string, camera?: string | null): string {
@@ -79,7 +82,8 @@ export function parseShotArgs(argv: readonly string[]): ShotArgs | 'list' | stri
 		upload = false,
 		hud: boolean | undefined,
 		said: string[] = [],
-		check = false;
+		check = false,
+		locked = false;
 	const num = (flag: string, v: string | undefined): number | string => {
 		const n = Number(v);
 		return Number.isInteger(n) && n > 0 ? n : `${flag} wants a whole number above 0`;
@@ -91,6 +95,9 @@ export function parseShotArgs(argv: readonly string[]): ShotArgs | 'list' | stri
 				return 'list';
 			case '--check':
 				check = true;
+				break;
+			case '--locked':
+				locked = true;
 				break;
 			case '--camera':
 				camera = rest.shift() ?? '';
@@ -158,6 +165,7 @@ export function parseShotArgs(argv: readonly string[]): ShotArgs | 'list' | stri
 		upload,
 		hud: hud ?? scenario.hud ?? false,
 		said,
-		check
+		check,
+		locked
 	};
 }

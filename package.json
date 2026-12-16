@@ -46,6 +46,7 @@
 		"perf:city": "tsx tools/perf/city.ts",
 		"perf:same": "tsx tools/perf/same.ts",
 		"shot": "tsx tools/shot/shot.ts",
+		"shadows": "tsx tools/shot/shadows.ts",
 		"a11y": "tsx tools/a11y/a11y.ts",
 		"budget": "tsx tools/budget/budget.ts"
 	},

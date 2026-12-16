@@ -52,6 +52,7 @@ import type { CityLook } from './looks';
 import { coplanar } from '../coplanar';
 import { IndexEditor } from './indexEditor';
 import { fitAspect, letter, onSignFonts, signFace, signWords, type LetteredQuad } from './signText';
+import { casting, castShadow, noShadow } from '../shadowPolicy';
 
 export interface CityView {
 	readonly meshes: readonly Mesh[];
@@ -391,6 +392,8 @@ export function createCity(
 		mesh.material = material;
 		meshes.push(mesh);
 		tiles.push(mesh);
+		// Its buildings cast through their shadow hulls (shadowHull.ts, #1650).
+		casting([mesh]);
 		if (withRuins) editors.set(i, new IndexEditor(mesh, tile.indices));
 	});
 	// The door cut (#222): made the first time the pilot comes to a door.
@@ -404,9 +407,12 @@ export function createCity(
 	let holdCut: ShaderMaterial | null = null;
 	// The hold encloses the camera: never culled.
 	hold.alwaysSelectAsActiveMesh = true;
+	// The hold's walls and roof stand for the horizon round the city, and enclose the sun's whole square (#1650).
+	noShadow([hold], 'sky');
 	meshes.push(hold);
 	const lanes = toMesh(geometry.markings, 'City lanes', scene);
 	lanes.material = paint;
+	noShadow([lanes], 'ground');
 	meshes.push(lanes);
 
 	meshes.push(windowGlass(scene, layout, look));
@@ -419,6 +425,8 @@ export function createCity(
 		? cityRuins(geometry, editors, signs, lettered, beacons?.mesh ?? null, (geo, id) => {
 				const mesh = toMesh(geo, `City building ${id}, sinking`, scene);
 				mesh.material = material;
+				// Its hull stops casting as it falls (#454): the sinking body casts instead (#1650).
+				castShadow(scene, [mesh]);
 				return mesh;
 			})
 		: undefined;
@@ -582,6 +590,9 @@ function createTrains(
 		});
 		const pane = moving(toMesh(geo.glass, `Tram ${k} windows`, scene));
 		pane.material = glass;
+		noShadow([pane], 'glass');
+		// The cars and their doors cast wherever they run (#1650).
+		castShadow(scene, [body, ...leaves]);
 		return { body, leaves, pane };
 	});
 	const slide = LEAF_SLIDE;
@@ -830,6 +841,8 @@ function signMesh(
 		);
 	}
 	const mesh = toMesh(g, 'City signs', scene, editable);
+	// Flush on their buildings' walls: the hull's shadow is theirs (shadowHull.ts, #1650).
+	casting([mesh]);
 	const m = new ShaderMaterial(
 		'City signs',
 		scene,

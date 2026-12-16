@@ -394,6 +394,8 @@ import {
 } from './spacy/lift';
 import {
 	createWaves,
+	goEndless,
+	waveSlots,
 	engaged,
 	firstTier,
 	NO_EVENTS,
@@ -412,6 +414,7 @@ import {
 	pickLanding,
 	raidBlast,
 	raidEntrySpot,
+	raidCut,
 	raidWatching,
 	stepRaid,
 	RAID,
@@ -706,7 +709,7 @@ export interface RunRules {
 	 * Absent or null: the parked machine takes nothing, as before.
 	 */
 	/**
-	 * The U.N. Spacy hangar (#1258, Options > Experimental, `?unhangar=on`):
+	 * The U.N. Spacy hangar (#1258, `?unhangar=off` kills it):
 	 * its lift on a depot's apron and the hall under it (core/city/spacyHangar),
 	 * and the lift's tuning (core/spacy/lift). Absent or null: no hangar.
 	 */
@@ -1168,6 +1171,11 @@ export interface RunStep {
 	};
 	/** The waves this step (#447): the rumble, the breach, a wave cleared, the win. */
 	readonly waves?: WaveEvents;
+	/**
+	 * The run is over this step (#1590): by death, or the ESC menu's End run
+	 * in endless. Said once, with the score's inputs for the high scores (#1589).
+	 */
+	readonly over?: RunOver;
 	/** Minmei's cassette this step (#450): taken from the shelf, put on, or the stereo destroyed. */
 	readonly cassette?: {
 		readonly taken: boolean;
@@ -1208,6 +1216,48 @@ export interface RunStep {
 	 * flight/flyby): once per pass, for the whoosh. Absent: no pass.
 	 */
 	readonly flyby?: Flyby;
+}
+
+/** A run over (#1590, core/waves): how it ended and what the score is made of. */
+export interface RunOver {
+	readonly why: 'mia' | 'quit';
+	/** Foes brought down over the run. */
+	readonly kills: number;
+	/** The run's sim clock when it ended, ms. */
+	readonly ms: number;
+	/** The wave it ended on, 1 the first. */
+	readonly wave: number;
+	/** Whether it had gone endless. */
+	readonly endless: boolean;
+}
+
+/**
+ * The run gone endless (#1590): the Victory screen's "Go for high score".
+ * The run as it was unless the run is won (the waves' `goEndless`).
+ */
+export function endlessRun(run: Run): Run {
+	const waves = run.waves && !run.death.mia ? goEndless(run.waves, run.raid?.seed ?? 0) : null;
+	return waves ? { ...run, waves } : run;
+}
+
+/** The ESC menu's End run (#1590): only an endless run, not yet over, ends this way. */
+export function quitRun(run: Run): Run {
+	const w = run.waves;
+	if (!w?.endless || w.over || w.quit || run.death.mia) return run;
+	return { ...run, waves: { ...w, quit: true } };
+}
+
+/** How the run ends this step (#1590), if it does: a death, or End run. */
+function overNow(run: Run): RunOver | null {
+	const w = run.waves;
+	if (!w || w.over || (!run.death.mia && !w.quit)) return null;
+	return {
+		why: run.death.mia ? 'mia' : 'quit',
+		kills: w.kills ?? 0,
+		ms: run.clock,
+		wave: w.index + 1,
+		endless: !!w.endless
+	};
 }
 
 /**
@@ -1303,7 +1353,7 @@ export function createRun(
 		// Every run starts at the base bars (#442), a retry too (#441).
 		meters: rules.meters ? baseMeters(rules.meters) : null,
 		// Every run starts at the first wave, a retry too.
-		waves: waving ? createWaves(rules.waves!) : null,
+		waves: waving ? createWaves(rules.waves!, raid?.seed ?? 0) : null,
 		...(raid ? { raid } : {}),
 		// Supplies move every run (#443): laid out afresh, a retry too.
 		supplies: rules.meters && rules.supplies ? laidOut(rules) : null,
@@ -1408,8 +1458,9 @@ const breachOpen = (mission: MissionState) => mission.phase === 'entry' || missi
  */
 export function stepReads(run: Run, rules: RunRules): { stick: boolean; skip: boolean } {
 	// Frozen reads the skip too, so none banks up under MIA (#1564).
-	if (run.death.mia || victorious(run.waves, rules.waves)) return { stick: true, skip: true };
-	if (rules.raid && raidWatching(run.raid)) return { stick: true, skip: true };
+	if (run.death.mia || run.waves?.quit || victorious(run.waves, rules.waves))
+		return { stick: true, skip: true };
+	if (rules.raid && raidCut(run.raid, rules)) return { stick: true, skip: true };
 	const cut = rules.beacon?.cut;
 	if (cut && cutWatching(run.beacon, run.clock, cut.tuning, rules.beacon!.tuning))
 		return { stick: true, skip: true };
@@ -1424,11 +1475,20 @@ export function stepReads(run: Run, rules: RunRules): { stick: boolean; skip: bo
 export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	// Every foe carries its id before anything saves a reference to it (#1540).
 	run = stampFoes(run);
-	// MIA (#441), or the victory stamp down (#447): the world holds still.
-	if (run.death.mia || victorious(run.waves, rules.waves))
+	// The run over (#1590): said once, then held as below.
+	const over = overNow(run);
+	if (over) {
+		const ended = { ...run, waves: { ...run.waves!, over: over.why, phaseMs: 0 } };
+		return { run: frozen(ended, input), contact: null, hit: null, over };
+	}
+	// MIA (#441), the victory stamp down (#447), or End run (#1590): the world holds still.
+	if (run.death.mia || run.waves?.quit || victorious(run.waves, rules.waves))
 		return { run: frozen(run, input), contact: null, hit: null };
-	// A raid's cutscene (#834): the player held, the wave flying in, guns quiet.
-	if (rules.raid && raidWatching(run.raid)) return watchRaid(run, input, rules);
+	// A raid's cutscene (#834): the player held, the wave flying in, guns quiet. A world that
+	// plays no cut scenes (#1599) plays the same arrival on in play, nobody held.
+	if (rules.raid && raidCut(run.raid, rules)) return watchRaid(run, input, rules);
+	// Unwatched (#1599), the beacon's strike still waits the arrival out, as under the cut.
+	if (rules.raid && raidWatching(run.raid)) run = strikeWaits(run);
 	// The Destroid's cutscene (#1030): the player held, the foes held, the strike playing out.
 	const cut = rules.beacon?.cut;
 	if (cut && cutWatching(run.beacon, run.clock, cut.tuning, rules.beacon!.tuning))
@@ -2997,7 +3057,8 @@ function stepEscorts(step: RunStep, rules: RunRules): RunStep {
 			rules,
 			earsOf(quarry, idOf(foe, k + 1)),
 			run.waves!.index * 8 + k + 1,
-			allFoes(run)
+			allFoes(run),
+			run.raid ?? null
 		);
 		shots.push(...moved.shots);
 		blasts.push(...moved.blasts);
@@ -3080,6 +3141,18 @@ function firedOnParked(step: RunStep, onParked: boolean | undefined): RunStep {
 }
 
 /**
+ * The planted beacon's strike put back a step (#834): it waits out a raid's
+ * arrival, watched (the cut) or not (#1599, a world with no cut scenes), so it
+ * comes due when it would in single player and its cut never plays mid-arrival.
+ */
+function strikeWaits(run: Run): Run {
+	const b = run.beacon;
+	return b?.phase === 'planted' && b.strike
+		? { ...run, beacon: { ...b, strike: strikeDelayed(b.strike, STEP_MS) } }
+		: run;
+}
+
+/**
  * A step of a raid's cutscene (#834): every press dropped and the player's
  * machine held where it is, as MIA holds it, so nothing can hit it; the
  * wave's foes fly on in and down, and those down already wait, guns quiet.
@@ -3089,13 +3162,8 @@ function watchRaid(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const tapped = input.skip?.() ?? false;
 	const used = input.exit?.() ?? false;
 	const skip = tapped || used;
-	const raided = frozen(run, input, used);
 	// The beacon's strike waits it out, so its own cutscene never plays under this one.
-	const b = raided.beacon;
-	const still =
-		b?.phase === 'planted' && b.strike
-			? { ...raided, beacon: { ...b, strike: strikeDelayed(b.strike, STEP_MS) } }
-			: raided;
+	const still = strikeWaits(frozen(run, input, used));
 	if (skip && still.raid)
 		return { run: { ...still, raid: { ...still.raid, scene: null } }, contact: null, hit: null };
 	// Touched down (#1033), each stands on the street until the cutscene lets it go.
@@ -3179,7 +3247,8 @@ function stepFoe(
 	rules: RunRules,
 	quarry: Quarry,
 	salt: number,
-	others: readonly (Lead | null)[] = []
+	others: readonly (Lead | null)[] = [],
+	raid: Raid | null = null
 ): {
 	lead: Lead;
 	shots: readonly RoamShot[];
@@ -3190,7 +3259,10 @@ function stepFoe(
 } {
 	if (foe.drop) {
 		// Levelled out under the hole, or lifted off the street (#1033): it takes to the streets.
-		return { lead: dropStep(foe, rules, salt, false), shots: [], blasts: [] };
+		// Touched down while a raid's scene runs on unwatched (#1599, a world with no cut
+		// scenes), it stands on the street till the scene ends, as under the cut.
+		const hold = raidWatching(raid);
+		return { lead: dropStep(foe, rules, salt, hold), shots: [], blasts: [] };
 	}
 	if (spellbound(foe) && rules.cassette && leadAlive(foe)) {
 		const lead = held(foe, rules, quarry);
@@ -3381,7 +3453,7 @@ function raidStep(run: Run, rules: RunRules) {
 					occ ? (x, z) => street(x, z) !== null : null
 				)
 			: [];
-		const slots = rules.waves!.lineup[index] ?? [];
+		const slots = waveSlots(rules.waves!, index, run.waves!);
 		// Each stands its body's centre over the street as its model does.
 		const land = occ
 			? to.map((p, k) => {
@@ -3710,8 +3782,9 @@ function frozen(run: Run, input: RunInput, used = false): Run {
 		lead,
 		// The victory stamp's clock (#447) runs on under it, but not under MIA (#1570):
 		// a death in the won window cancels the win, so the run ends one way only.
+		// End run's (#1590) runs on too, for its prompt.
 		waves: heldWaves(
-			run.waves?.phase === 'won' && !run.death.mia
+			(run.waves?.phase === 'won' || run.waves?.over === 'quit') && !run.death.mia
 				? { ...run.waves, phaseMs: run.waves.phaseMs + STEP_MS }
 				: run.waves
 		),
@@ -4482,7 +4555,8 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 			rules,
 			earsOf(quarryOf(run, rules.spare?.tuning), idOf(lead, 0)),
 			run.waves ? run.waves.index * 8 : 0,
-			allFoes(run)
+			allFoes(run),
+			run.raid ?? null
 		);
 		const fired = out.shots.length || out.blasts.length;
 		return firedOnParked(

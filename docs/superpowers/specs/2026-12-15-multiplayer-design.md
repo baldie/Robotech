@@ -925,6 +925,7 @@ Added with call 1's answer (#1546): Tower's assumptions on #1579, which David ma
 17. **With the server unreachable or no worlds, the row is one quiet line** ("Multiplayer offline" / "No worlds yet"); single player is never delayed.
 18. **On a phone the world buttons wrap under the launch line**, at most four visible and the rest scrolled.
 19. **Keyboard: Space still launches single player; Tab reaches each world button.**
+20. **Restart pass never shows in a shared world** (David, 2026-12-15, #1597), on an unlocked device or not. `restartShown` in `src/core/devDevice.ts` takes `multiplayer`, today the tracer's `?mptabs=on`; each phase that adds a shared world passes its own mode there.
 
 ## 13. Calls for David (all answered)
 
@@ -991,6 +992,8 @@ One choice each, for the decision cards. My pick is marked. **All ten are answer
 Not on a card, because they follow from a card or are cheap to undo: the six quick phrases, the fresh-world threshold, the generator's three numbers, the hold, idle and inactive times. Each is one constant, named in section 12.
 
 Not on a card **yet**, because it cannot be answered yet: the host that steps worlds. It is filed after phase 4a with `stepWorld`'s milliseconds for 1 and 8 players and the bytes a second, one choice, blocking.
+
+Decided in chat, not on a card: **no wave cut scenes in multiplayer** (David, 2026-12-15, #1599). A shared world sets `cutScenes: false` in its rules; core asks `playsCutScenes` (guardian/windowCut) and, for the raid, `raidCut` (core/waves/raid), the one check the raid's cut scene asks in core and in the view. The wave arrives exactly as in single player (same holes, flight, timing and core events, so the alarm, the blast and the touchdowns still sound; a foe that touched down stands on the street till the scene's timeline ends, as under the cut, but one already in play, such as the boss levelled out, is not frozen for the others); only the held stick, the camera, the letterbox, the boss's zoom (#1598) and the hidden HUD are skipped, and the wave HUD and its sound mark the wave. Single player keeps every cut scene. Section 7.4.
 
 ## 14. Adversarial review: disposition
 
