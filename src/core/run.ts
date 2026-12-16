@@ -6215,7 +6215,7 @@ function lyingWorld(run: Run, rules: RunRules, moving = true): FootSurroundings 
 	const kit = rules.foot;
 	if (!kit) return NOWHERE;
 	const street = moving ? drivenStreet(run, rules) : parkedStreet(run, rules);
-	const parked = moving || !!run.foot;
+	const parked = moving || playerModeOf(run) === 'foot';
 	const solids =
 		parked && run.mode && rules.guardian ? standingSolids(run, run.craft, run.mode, rules) : [];
 	const code = kit.code;
