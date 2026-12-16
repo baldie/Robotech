@@ -987,7 +987,8 @@ describe('runSweep on a red or untested main (#1678)', () => {
 			reviewStatuses: async () => [],
 			mainHead: o.mainHead ?? (async () => head),
 			containsMain: async (sha, main) => (o.contains?.[sha] ?? []).includes(main),
-			openRedBugs: async () => o.bugs ?? []
+			openRedBugs: async () => o.bugs ?? [],
+			issueLabels: async () => ['bug', 'high']
 		};
 		return { deps, merges, lines };
 	}
@@ -1010,7 +1011,7 @@ describe('runSweep on a red or untested main (#1678)', () => {
 		expect(await runSweep(a.deps)).toEqual([2]);
 		const b = setup({
 			mainRuns: [run('ci', 'failure')],
-			prs: [p(1), p(3, { body: `${OPUS}\n\nCloses #1670` })],
+			prs: [p(1), p(3, { body: `${OPUS}\n\nCloses #1670\n\nNo shot: tooling` })],
 			bugs: [bug]
 		});
 		expect(await runSweep(b.deps)).toEqual([3]);
