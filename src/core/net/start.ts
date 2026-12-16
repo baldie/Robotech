@@ -10,7 +10,7 @@
  *
  * The stages are the capture and test poses (`?at=doors`, `?at=song`,
  * `?spare=bay`, `?repairpose=`, `?beaconpose=`, `?trampose=`, and #1315's
- * `?shotfoes=`, `?shotpilot=`, `?shotdrive=`, #1398's `?shotholes=` and #1478's `?shotlift=` for `npm run shot`), applied in the
+ * `?shotfoes=`, `?shotpilot=`, `?shotdrive=`, #1398's `?shotholes=` and #1478's `?shotlift=`, #1616's `?shotstore=` for `npm run shot`), applied in the
  * order the page lists them, each a no-op where the run cannot take it.
  */
 import { beaconPose, type BeaconPoseKind } from '../beacon/pose';
@@ -24,6 +24,8 @@ import { repairPose, type RepairPoseKind } from '../depot/pose';
 import { length, sub } from '../math';
 import { lookRotation } from '../mission/sequencer';
 import { liftPose } from '../spacy/pose';
+import { createWallet } from '../economy/economy';
+import { createWaves } from '../waves/waves';
 import { createRun, raiseSpare, stageSong, type Run, type RunRules } from '../run';
 
 /** Where a run starts (core/run `createRun`). */
@@ -83,7 +85,37 @@ export type StartStage =
 	 * the very nearest (the one `?shotdrive=` takes), left where they stand,
 	 * in turn dead, on their last hit and one hit in.
 	 */
-	| { readonly kind: 'wrecks'; readonly count: number };
+	| { readonly kind: 'wrecks'; readonly count: number }
+	/**
+	 * `?shotstore=<seconds>[:<dolls>]` (#1616): the wave just cleared, the
+	 * countdown `left` seconds from the next, `dolls` in the wallet. With the
+	 * economy only.
+	 */
+	| { readonly kind: 'store'; readonly left: number; readonly dolls: number };
+
+/** `?shotstore=30:12` (#1616, capture only; `sim`): the countdown's seconds left and the dolls held. */
+export function shotStore(search: string): { left: number; dolls: number } | null {
+	const raw = new URLSearchParams(search).get('shotstore');
+	if (!raw) return null;
+	const [a, b] = raw.split(':').map(Number);
+	if (!Number.isFinite(a) || (a as number) < 0) return null;
+	const dolls = Number.isInteger(b) && (b as number) >= 0 ? (b as number) : 0;
+	return { left: a as number, dolls };
+}
+
+/** The store's moment (#1616): the wave cleared, the countdown running, dolls in hand. */
+function storePose(r: Run, rules: RunRules, left: number, dolls: number): Run {
+	const economy = rules.economy;
+	if (!economy || !rules.waves) return r;
+	const waves = r.waves ?? createWaves(rules.waves);
+	const phaseMs = Math.max(0, economy.countdownMs - left * 1000);
+	return {
+		...r,
+		lead: null,
+		waves: { ...waves, phase: 'quiet', phaseMs, escorts: [] },
+		wallet: { ...(r.wallet ?? createWallet()), dolls }
+	};
+}
 
 /** `?shotwrecks=` at most (#1497). */
 export const SHOT_WRECKS_MAX = 12;
@@ -138,6 +170,8 @@ function staged(r: Run, rules: RunRules, stage: StartStage): Run {
 			return liftPose(r, rules, stage.deck);
 		case 'wrecks':
 			return hurtCars(r, rules, stage.count);
+		case 'store':
+			return storePose(r, rules, stage.left, stage.dolls);
 	}
 }
 
@@ -315,6 +349,8 @@ function isStage(x: unknown): x is StartStage {
 			return isFinite(x['deck']);
 		case 'wrecks':
 			return Number.isInteger(x['count']) && (x['count'] as number) >= 0;
+		case 'store':
+			return isFinite(x['left']) && Number.isInteger(x['dolls']) && (x['dolls'] as number) >= 0;
 		case 'pilot': {
 			const at = x['at'];
 			return (

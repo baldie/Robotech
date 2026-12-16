@@ -83,7 +83,7 @@ describe("David's film clips (#310)", () => {
 				'elevator_has_arrived',
 				'arrival_and_departure_chime',
 				'intruder_alerted',
-				'zentradi_chatter',
+				'zentradi_chatter_low',
 				'zentradi_chatter_miriya_b'
 			].sort()
 		);

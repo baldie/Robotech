@@ -54,8 +54,8 @@ import tramChimeOgg from '../../assets/audio/sfx/arrival_and_departure_chime.ogg
 import tramChimeAac from '../../assets/audio/sfx/arrival_and_departure_chime.m4a?url';
 import intruderAlertedOgg from '../../assets/audio/sfx/intruder_alerted.ogg?url';
 import intruderAlertedAac from '../../assets/audio/sfx/intruder_alerted.m4a?url';
-import zentradiChatterOgg from '../../assets/audio/sfx/zentradi_chatter.ogg?url';
-import zentradiChatterAac from '../../assets/audio/sfx/zentradi_chatter.m4a?url';
+import zentradiChatterOgg from '../../assets/audio/sfx/zentradi_chatter_low.ogg?url';
+import zentradiChatterAac from '../../assets/audio/sfx/zentradi_chatter_low.m4a?url';
 import miriyaVoiceBOgg from '../../assets/audio/sfx/zentradi_chatter_miriya_b.ogg?url';
 import miriyaVoiceBAac from '../../assets/audio/sfx/zentradi_chatter_miriya_b.m4a?url';
 import { BURST_GAP_MS, BURST_RATES } from '../core/audio/missile';
@@ -123,7 +123,7 @@ export const FILM_URLS: Readonly<Record<FilmClip, { readonly ogg: string; readon
 		elevator_has_arrived: { ogg: elevatorArrivedOgg, aac: elevatorArrivedAac },
 		arrival_and_departure_chime: { ogg: tramChimeOgg, aac: tramChimeAac },
 		intruder_alerted: { ogg: intruderAlertedOgg, aac: intruderAlertedAac },
-		zentradi_chatter: { ogg: zentradiChatterOgg, aac: zentradiChatterAac },
+		zentradi_chatter_low: { ogg: zentradiChatterOgg, aac: zentradiChatterAac },
 		zentradi_chatter_miriya_b: { ogg: miriyaVoiceBOgg, aac: miriyaVoiceBAac }
 	};
 

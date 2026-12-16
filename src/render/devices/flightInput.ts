@@ -12,6 +12,7 @@ import { createTiltCentre } from '../../core/input/tiltCentre';
 import { keyPitch, wheelThrottle } from '../../core/input/desktop';
 import { keyYawRoll } from '../../core/input/fighterKeys';
 import type { InputDevice, InputIntent } from '../../core/input/intent';
+import { STORE_ITEMS, type StoreItem } from '../../core/economy/economy';
 import { isPhone } from './phone';
 import { addGround, keyGround, padGround, type GroundSteer } from '../../core/input/strafe';
 import {
@@ -289,6 +290,14 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			code
 		);
 	const padExitHeld = new Set<number>();
+	// The depot's store (#1616): 1 to 4 on foot buy (core/economy STORE_ITEMS order), N is Ready.
+	const buyPending = new Set<StoreItem>();
+	let readyPending = false;
+	const buyItem = (code: string): StoreItem | null => {
+		const i = (KEYS.buy as readonly string[]).indexOf(code);
+		return foot && i >= 0 ? (STORE_ITEMS[i] ?? null) : null;
+	};
+	const readyKey = (code: string) => (KEYS.ready as readonly string[]).includes(code);
 	const footOn = opts.foot ?? false;
 	const exitKey = (code: string) =>
 		footOn && guardian && (KEYS.exit as readonly string[]).includes(code);
@@ -638,7 +647,9 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 					exitKey(event.code) ||
 					footKey(event.code) ||
 					hopKey(event.code) ||
-					machineCrouchKey(event.code)
+					machineCrouchKey(event.code) ||
+					buyItem(event.code) ||
+					readyKey(event.code)
 				)
 			)
 				return;
@@ -655,6 +666,9 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 				if (transformKey(event.code)) pressDown('key');
 				if (missileKey(event.code)) missilePending = true;
 				if (hopKey(event.code)) hopPending = true;
+				const item = buyItem(event.code);
+				if (item) buyPending.add(item);
+				if (readyKey(event.code)) readyPending = true;
 				useMouse();
 			}
 		},
@@ -1133,6 +1147,24 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			const pressed = dropPending;
 			dropPending = false;
 			return pressed;
+		},
+		/** A buy press for `item` since the last call (#1616): 1 to 4 on foot, or its store chip. */
+		consumeBuy(item: StoreItem): boolean {
+			return buyPending.delete(item);
+		},
+		/** A Ready press since the last call (#1616): N, or the Ready chip. */
+		consumeReady(): boolean {
+			const pressed = readyPending;
+			readyPending = false;
+			return pressed;
+		},
+		/** A store chip tapped or clicked (#1616). */
+		pressBuy(item: StoreItem) {
+			buyPending.add(item);
+		},
+		/** The Ready chip tapped or clicked (#1616). */
+		pressReady() {
+			readyPending = true;
 		},
 		/** The on-screen Drop button (#918). */
 		pressDrop() {

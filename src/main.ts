@@ -30,6 +30,9 @@ import {
 	catapultFired,
 	racksOut,
 	repairNow,
+	countdownLeft,
+	storeNow,
+	storeRefusal,
 	heldBy,
 	homeStands,
 	controlHandedOver,
@@ -448,12 +451,15 @@ import { pickBlastDoors } from './core/audio/blastDoors';
 import { pickShieldSfx, shieldAbsorbed } from './core/audio/shield';
 import { createVictory, createWaveHud, victoryChoices, type VictoryView } from './ui/hud/waveHud';
 import { canGoAgain, canGoEndless, msSinceVictory } from './core/waves/waves';
+import { pickStoreLook, type EconomyTuning } from './core/economy/economy';
+import { createStoreHud, storeChips, type StoreHudView } from './ui/hud/storeHud';
 import { pickPodWalk } from './core/foes/podGait';
 import {
 	buildSpaceRules,
 	cityRulesData,
 	createLoopback,
 	createNetClient,
+	shotStore,
 	shotWrecks,
 	spaceRulesData,
 	type RunAct,
@@ -885,6 +891,12 @@ const pickupWord = pickPickupWord(search) ? createPickupWord(hud, prefersReduced
 if (pickupWord) {
 	const meters = document.querySelector<HTMLElement>('#meters');
 	document.addEventListener('robotech:collected', (ev) => {
+		// The economy (#1616): a doll is money, into the wallet's count, the bars left as they were.
+		if (rules.economy && run.wallet) {
+			const purse = document.querySelector<HTMLElement>('#economy .wallet');
+			pickupWord.show('+1 Doll', purse, `${run.wallet.dolls} to spend at a depot`);
+			return;
+		}
 		const gains = (ev as CustomEvent<{ gains?: MaxGains }>).detail?.gains ?? NO_GAINS;
 		const lands = pickupWord.show('Protoculture', meters, gainsLine(gains));
 		if (lands !== null) meterHud.holdGrowth(lands);
@@ -1187,6 +1199,9 @@ const runInput: RunInput = {
 		cutSkip = false;
 		return asked;
 	},
+	// The depot's store and Ready (#1616): 1 to 4 and N, or the store's chips.
+	buy: (item) => input.consumeBuy(item),
+	ready: () => input.consumeReady(),
 	foot: () => {
 		const intent = footSteer(run.foot) ?? input.sampleFoot(STEP_MS);
 		// A lift's ride (#465) holds the pilot still, then moves them once under the black.
@@ -1451,6 +1466,9 @@ function chaseStages(): StartStage[] {
 	// `?shotlift=<0..1>` (#1478, capture only; `sim`): on the hangar's lift, that far down, riding on down.
 	const lift = pickShotLift(search);
 	if (lift !== null) stages.push({ kind: 'lift', deck: lift });
+	// `?shotstore=<seconds>[:<dolls>]` (#1616, capture only; `sim`): the countdown on, dolls in hand.
+	const store = shotStore(search);
+	if (store) stages.push({ kind: 'store', left: store.left, dolls: store.dolls });
 	return stages;
 }
 /**
@@ -1545,6 +1563,14 @@ const miaScreen = createMia(hud, () => {
 });
 // The waves (#447): a pip each on the HUD, and the victory stamp after the boss.
 const waveHud = createWaveHud(hud);
+// The endless-waves economy (#1616, Options > Experimental > Endless economy): the dolls,
+// the countdown and the depot's store; its layout is the card's choice (`view`).
+const storeHud = rules.economy
+	? createStoreHud(hud, pickStoreLook(search), {
+			buy: (item) => input.pressBuy(item),
+			ready: () => input.pressReady()
+		})
+	: null;
 // The Victory choice (#1590): endless waves for a high score, or fly again;
 // the next biome's button waits for a second biome (`NEXT_BIOME`).
 const victoryScreen = createVictory(hud, (choice) => {
@@ -2762,6 +2788,19 @@ let repairOffered = false;
 /** The depots' buildings (#446), for the last one's rule. */
 function depotIds(): number[] {
 	return rules.repair?.racks.map((r) => r.building) ?? [];
+}
+/** The economy's HUD this frame (#1616): the wallet, the countdown, the store at a depot. */
+function storeHudView(economy: EconomyTuning): StoreHudView {
+	const device = hudDevice();
+	const atStore = storeNow(run, rules) !== null;
+	return {
+		dolls: run.wallet?.dolls ?? 0,
+		left: countdownLeft(run, rules),
+		readyKey: device === 'touch' || device === 'gamepad' ? null : 'N',
+		store: atStore
+			? storeChips(economy.prices, (item) => storeRefusal(run, rules, item), device)
+			: null
+	};
 }
 /** Repair (#446), each frame: the depots' fittings, the toolkit carried, the radial. */
 function depotFrame(eye: Vec3, live: boolean) {
@@ -5282,6 +5321,16 @@ engine.runRenderLoop(() => {
 					phase: run.waves.phase,
 					endless: !!run.waves.endless
 				}
+			: null
+	);
+	storeHud?.update(
+		rules.economy &&
+			run.wallet &&
+			ended === null &&
+			down === null &&
+			won === null &&
+			!run.waves?.over
+			? storeHudView(rules.economy)
 			: null
 	);
 	if (run.waves) {
