@@ -25,6 +25,11 @@ describe('index.html text', () => {
 });
 
 describe('the first paint', () => {
+	it('hides Restart pass until the bundle says this device may show it (#1597)', () => {
+		// A locked device never flashes it while loading: main.ts unhides it on an unlocked one.
+		expect(html).toMatch(/<button id="reset" type="button" hidden>/);
+	});
+
 	it('opens on the title, so the HUD is hidden before any script runs', () => {
 		expect(html).toMatch(/<body data-intro="title">/);
 	});
