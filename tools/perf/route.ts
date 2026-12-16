@@ -33,6 +33,15 @@ export interface RouteOptions {
 	/** Frames rendered before timing starts: the first compiles shaders and streams kits in. */
 	warmup: number;
 	viewport: { width: number; height: number };
+	/** Flown as the Pixel 7 phone (#1808). */
+	phone?: boolean;
+	/** Scripted remote craft flown round the player (`?mpghosts=N`, #1808). */
+	ghosts?: number;
+}
+
+/** The route's id in the store (#1808). */
+export function routeId(_o: Pick<RouteOptions, 'phone' | 'ghosts'>): number {
+	return -1;
 }
 
 export const DEFAULT_ROUTE: RouteOptions = {
