@@ -31,14 +31,13 @@ import { broadcastLink, portLink, serveBroadcast } from '../../core/net/mp/tabPi
 import { isRoomDown } from '../../core/net/mp/wire';
 import type { Port } from '../../core/net/port';
 import type { Projected } from '../../ui/hud/targetMarker';
-import { createPilotView } from '../city/pilotView';
-import { CITY_LOOK } from '../city/looks';
 import { transformVariant, variantRoot } from '../gameAssets';
 import { createTransformView } from '../transform';
 import { watchLoad, type NoticeLine } from './loadNotice';
 import { createNameTags } from './nameTags';
 import { pickPipe } from './pipe';
 import { castingCopy, createRemoteSeats, tagLift, type CraftCopy } from './remoteCraft';
+import { createRemotePilot } from './remotePilot';
 
 /** The legs at rest: a remote seat's walk does not cross the wire yet (#1644). */
 const STILL = { right: 0, left: 0, bob: 0 } as const;
@@ -164,9 +163,9 @@ export function startMpTabs(
 	const craft = CRAFTS[PLAYER_CRAFT];
 	const a = craft.alignment;
 	// The relay starts at once; each body draws once its model is in.
-	const makers: { craft: (() => CraftCopy) | null; pilot: () => CraftCopy } = {
+	const makers: { craft: (() => CraftCopy) | null; pilot: (colour: string) => CraftCopy } = {
 		craft: null,
-		pilot: () => makePilot()
+		pilot: (colour) => makePilot(colour)
 	};
 	void watchLoad(
 		'the Veritech',
@@ -212,12 +211,12 @@ export function startMpTabs(
 			);
 		};
 	});
-	// The pilot on foot: the player's own generic U.N. Spacy pilot, helmet on, standing. A remote
-	// view (#1620, #1645): its own model load, its own shadow, never the local pilot's.
+	// The pilot on foot (remotePilot.ts): a remote view in the seat's colour (#1737).
 	/** Whether a pilot's load is watched or has been: the notice says a failure once. */
 	let pilotWatched = false;
-	function makePilot(): CraftCopy {
-		const view = createPilotView(scene, CITY_LOOK, 'trellis', { remote: true });
+	function makePilot(colour: string): CraftCopy {
+		const pilot = createRemotePilot(scene, colour);
+		const { view } = pilot;
 		let gone = false;
 		if (!pilotWatched) {
 			pilotWatched = true;
@@ -232,18 +231,11 @@ export function startMpTabs(
 				notice
 			);
 		}
-		const root = new TransformNode('mp-pilot', scene);
 		return {
-			root,
-			meshes: [],
-			place(pose) {
-				const facing = 2 * Math.atan2(pose.qy, pose.qw);
-				view.show({ x: pose.x, y: pose.y, z: pose.z, facing, stride: 0, gait: 0 });
-			},
+			...pilot,
 			dispose() {
 				gone = true;
-				root.dispose();
-				view.dispose();
+				pilot.dispose();
 			}
 		};
 	}
