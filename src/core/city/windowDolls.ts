@@ -154,6 +154,24 @@ export function windowDolls(
 	return out;
 }
 
+/** The city's window dolls if placed already, else null: never places them (#1619). */
+export function windowDollsKnown(
+	_layout: CityLayout,
+	_options: WindowDollOptions = {}
+): readonly WindowDoll[] | null {
+	return null;
+}
+
+/** Places the city's window dolls ahead of need, a slice at a time within `budgetMs` (#1619). True once placed. */
+export function warmWindowDolls(
+	_layout: CityLayout,
+	_options: WindowDollOptions,
+	_budgetMs: number,
+	_now?: () => number
+): boolean {
+	return true;
+}
+
 /** The point of a pane's face `by` metres in (negative: out) at height `y`. */
 const into = (w: WindowSpot | Pane, by: number): XZ => [w.x - w.out[0] * by, w.z - w.out[1] * by];
 

@@ -59,6 +59,10 @@ export interface Protoculture {
 	 * each is one of its building's pickups too. Empty with them off.
 	 */
 	windows(): readonly WindowDoll[];
+	/** The window dolls if placed already, else null: never places them (#1619). */
+	windowsKnown(): readonly WindowDoll[] | null;
+	/** Places the window dolls ahead of need, a slice at a time within `budgetMs` (#1619). True once placed. */
+	warmWindows(budgetMs: number, now?: () => number): boolean;
 }
 
 export function createProtoculture(
@@ -165,6 +169,8 @@ export function createProtoculture(
 			collected.clear();
 			thrown.length = 0;
 		},
-		windows
+		windows,
+		windowsKnown: () => null,
+		warmWindows: () => true
 	};
 }

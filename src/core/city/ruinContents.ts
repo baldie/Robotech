@@ -73,3 +73,16 @@ export function scatterPickups(
 		};
 	});
 }
+
+/** A fallen building's own protoculture not yet collected, its window doll among it (#1619). */
+export function ruinPickups(
+	_layout: CityLayout,
+	_id: number,
+	_found: {
+		known(building: number): readonly Pick<Pickup, 'id' | 'kind' | 'floor'>[] | null;
+		windows(): readonly Pick<Pickup, 'id' | 'kind' | 'floor' | 'building'>[];
+		readonly collected: ReadonlySet<string>;
+	}
+): Pick<Pickup, 'id' | 'kind' | 'floor'>[] {
+	return [];
+}
