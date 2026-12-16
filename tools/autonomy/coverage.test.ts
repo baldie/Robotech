@@ -73,13 +73,13 @@ describe('the flood cap (David, #1437 question 2)', () => {
 		expect(countedBugs(issues)).toEqual([1, 3, 6]);
 	});
 
-	it('applies at 5 open, not at 4', () => {
-		expect(BUG_CAP).toBe(5);
+	it('applies at 8 open, not at 7', () => {
+		expect(BUG_CAP).toBe(8);
 		const bugs = (n: number) =>
 			Array.from({ length: n }, (_, k) => ({ number: k, labels: ['bug'] }));
-		expect(cap(bugs(4)).applies).toBe(false);
-		expect(cap(bugs(5))).toMatchObject({ open: 5, limit: 5, applies: true });
-		expect(cap([...bugs(4), { number: 99, labels: ['bug', 'critical'] }]).applies).toBe(false);
+		expect(cap(bugs(7)).applies).toBe(false);
+		expect(cap(bugs(8))).toMatchObject({ open: 8, limit: 8, applies: true });
+		expect(cap([...bugs(7), { number: 99, labels: ['bug', 'critical'] }]).applies).toBe(false);
 	});
 });
 

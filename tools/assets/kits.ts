@@ -350,6 +350,26 @@ This work is based on "SD Macross Queadluun-Rau Miriya" (https://sketchfab.com/3
 
 const DESTROID_YAW = -136.6;
 
+/** The parked VF-1's length (#1602, Canon.md: 14.23 m), its turn to face +z, its triangle cap, and its trim. */
+const PARKED_VF1_LENGTH = 14.23;
+const PARKED_VF1_YAW = 0;
+export const PARKED_VF1_TRIANGLES = 9000;
+const PARKED_VF1_TRIM = '#7d8288';
+
+/** The hangar's parked VF-1 (#1602): the download is one glb, with no licence file of its own. */
+const PARKED_VF1_CREDIT = `Model Information:
+* title:\tMacross/Robotech VF-1S Batt-Roid Fighter/Mech (the fighter without its armour, cut down and recoloured for the game)
+* source:\thttps://sketchfab.com/3d-models/macrossrobotech-vf-1s-batt-roid-fightermech-2dcd665e09e847218ef3b71a3e89f350
+* author:\tcho3dman (https://sketchfab.com/cho3dman)
+
+Model License:
+* license type:\tCC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:\tAuthor must be credited. Commercial use is allowed.
+
+Changes: posed in Fighter as the file rests, its pilot and decals left out, simplified, its blue trim repainted grey, textures shrunk to 64 and restyled to the city's look.
+
+This work is based on "Macross/Robotech VF-1S Batt-Roid Fighter/Mech" (https://sketchfab.com/3d-models/macrossrobotech-vf-1s-batt-roid-fightermech-2dcd665e09e847218ef3b71a3e89f350) by cho3dman (https://sketchfab.com/cho3dman) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)`;
+
 /**
  * The Japanese Street pack's credit (#1060), shipped beside each kit cut from
  * it: the pack's folders carry no licence file of their own.
@@ -1465,6 +1485,41 @@ export const KITS: readonly KitConfig[] = [
 		// Her own flat colours, unlifted, as the SD pods keep theirs.
 		pastel: 0,
 		saturation: 1
+	},
+	// The U.N. Spacy hangar's two parked fighters (#1602, David 2026-12-15): his
+	// download of "Macross/Robotech VF-1S Batt-Roid Fighter/Mech" by cho3dman
+	// (CC-BY-4.0, CREDITS.md), the version without its armour. 147k triangles in
+	// 136 rigid meshes, each parented to a bone of an 86-joint rig; its rest pose
+	// is Fighter, wings out and gear down, which is what the bake reads (its one
+	// clip, a GERWALK pose, is not played). The pilot under the canopy (39k
+	// triangles, never seen through the baked-opaque glass) and the blended UN
+	// Spacy decals are left out; the rest simplified part by part. Its blue trim
+	// (the file's Pilot_COLOR) is repainted a grunt's grey (#1489: the parked
+	// fighters never wear the player's colours). At the VF-1's canon 14.23 m.
+	{
+		id: 'parkedvf1',
+		source: 'assets/source/vf1_noarmor/veritech_no_armor.glb',
+		private: false,
+		scale: 1,
+		items: [
+			{
+				id: 'fighter',
+				rest: true,
+				except: ['00_milia_pilot_180', '00_milia_pilot_visor_181'],
+				length: PARKED_VF1_LENGTH,
+				yaw: PARKED_VF1_YAW,
+				maxTriangles: PARKED_VF1_TRIANGLES
+			}
+		],
+		maxTextureSize: 64,
+		licence: PARKED_VF1_CREDIT,
+		...SOFT,
+		materials: {
+			'Pilot_COLOR.001': { color: PARKED_VF1_TRIM },
+			'Pilot_COLOR.002': { color: PARKED_VF1_TRIM },
+			'Pilot_COLOR.004': { color: PARKED_VF1_TRIM },
+			'UN_Spacy_Logo-00': { drop: true }
+		}
 	},
 	// The guided salvo's crate (#443): "Ammo Box" by danbanana, the stand-in crate's length.
 	{

@@ -481,7 +481,13 @@ export function cutItems(doc: Document, kit: KitConfig): ItemPivots {
 	for (const n of root.listNodes()) if (!made.includes(n)) n.dispose();
 	for (const n of made) scene.addChild(n);
 	for (const s of root.listScenes()) if (s !== scene) s.dispose();
-	for (const a of root.listAnimations()) a.dispose();
+	// Its samplers too (#1602): an animation disposed alone leaves its samplers holding
+	// their keyframe accessors, which prune keeps, 200 KB of them for a rigged download.
+	for (const a of root.listAnimations()) {
+		for (const s of a.listSamplers()) s.dispose();
+		for (const c of a.listChannels()) c.dispose();
+		a.dispose();
+	}
 	for (const sk of root.listSkins()) sk.dispose();
 	root.setDefaultScene(scene);
 	return pivots;
