@@ -1,10 +1,12 @@
 import { defineConfig } from 'vite';
 
+import { bootChunkGuard } from './tools/budget/boot-chunk-plugin.ts';
 import { buildInfoPlugin } from './tools/build-info-plugin.ts';
 import { credits } from './tools/credits-plugin.ts';
 
 export default defineConfig({
-	plugins: [credits(), buildInfoPlugin()],
+	// The boot-chunk guard (#1559): no multiplayer code in single player's first load, and a byte budget.
+	plugins: [credits(), buildInfoPlugin(), bootChunkGuard()],
 	define: {
 		// VITE_FLIGHT_REVIEW=1 ships the dev tuning panel in a built preview.
 		'import.meta.env.VITE_FLIGHT_REVIEW': JSON.stringify(process.env.VITE_FLIGHT_REVIEW ?? '0')
