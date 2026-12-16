@@ -409,7 +409,7 @@ import { pickSpaceTransform } from './core/guardian/space';
 import { reachArm, reachLean } from './core/guardian/reach';
 import { createGuardianLoad } from './core/guardian/load';
 import { calmed, createShake, kick, settle } from './core/collision/shake';
-import { fallShake, pickFootShake, pilotGroundShake } from './core/onfoot/footShake';
+import { fallShake, pickFootShake, pilotGroundShake, worldJolt } from './core/onfoot/footShake';
 import { CEILING_DUST } from './core/onfoot/ceilingDust';
 import { buildingAt } from './core/city/interior';
 import { GAME_VARIANT, transformVariant } from './render/gameAssets';
@@ -1331,8 +1331,8 @@ function intruderDown(at: Vec3) {
 	startBoom(bigBoom.booms, at, fxNow());
 	const ear = bodyAt(run);
 	const d = Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z);
-	// Reduced motion quarters it where the jolt meets the view (#1435).
-	graze.jolt(boomShake(d, false));
+	// Reduced motion quarters it where the jolt meets the view (#1435). Not in a car (#1628).
+	graze.jolt(worldJolt(run, 'down', boomShake(d, false)));
 }
 /** `a` to `b`, `t` of the way. */
 function between(a: Vec3, b: Vec3, t: number): Vec3 {
@@ -2581,7 +2581,8 @@ function ruinEvent(kit: RuinKit, e: { kind: string; building: number }, ear: Vec
 	if (e.kind === 'rumble') {
 		cityAudio?.hear([{ event: 'heavy', distance: d, force: 1 }]);
 		cityAudio?.prime('collapse');
-		const jolt = shieldTuning.downShake * Math.max(0, 0.6 - d / 300);
+		// A car feels it too (#1628): the city's big moments reach it.
+		const jolt = worldJolt(run, 'rumble', shieldTuning.downShake * Math.max(0, 0.6 - d / 300));
 		graze.jolt(jolt);
 		siftCeiling(jolt);
 		return;
@@ -2602,7 +2603,7 @@ function ruinEvent(kit: RuinKit, e: { kind: string; building: number }, ear: Vec
 		);
 	engineSound.film.buildingBlast(blastFalloff(d), 0);
 	cityAudio?.hear([{ event: 'collapse', distance: d, pan: alarmVoice(at, heardFrom()).pan }]);
-	const jolt = shieldTuning.downShake * Math.max(0.15, 1.3 - d / 150);
+	const jolt = worldJolt(run, 'collapse', shieldTuning.downShake * Math.max(0.15, 1.3 - d / 150));
 	graze.jolt(jolt);
 	siftCeiling(jolt);
 	// Every mark on its walls and roof goes with them (#581): nothing left in the air.
@@ -4096,7 +4097,10 @@ engine.runRenderLoop(() => {
 				blastHit?.('dumbfire', at, 1, 0, false, 1, run.beacon?.planted?.building ?? -1);
 				const ear = bodyAt(run);
 				const d = Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z);
-				graze.jolt(shieldTuning.downShake * Math.max(0.15, 1.2 - d / 160));
+				// Not in a car (#1628): a blast near it is a lurch on foot, nothing in the seat.
+				graze.jolt(
+					worldJolt(run, 'strike', shieldTuning.downShake * Math.max(0.15, 1.2 - d / 160))
+				);
 			}
 		}
 		if (step.guardian && rules.guardian && guardianCode) {
@@ -4171,12 +4175,12 @@ engine.runRenderLoop(() => {
 		}
 		// The waves (#447): the hold's rumble warns, then the next wave comes in: through
 		// the doors high on the end wall (#594), which open for it (above); or, with
-		// `?entry=ceiling`, tearing through the ceiling.
+		// `?entry=ceiling`, tearing through the ceiling. Felt in a car too (#1628).
 		if (step.waves && rules.arrival) {
 			const { hole, half } = rules.arrival;
 			if (step.waves.rumble) {
 				engineSound.film.alarm();
-				graze.jolt(shieldTuning.downShake * 0.35);
+				graze.jolt(worldJolt(run, 'wave', shieldTuning.downShake * 0.35));
 			}
 			const blasted = run.raid?.scene && run.raid.holes[run.raid.scene.hole];
 			if (step.waves.breach !== null && blasted && blasted !== prev.raid?.holes.at(-1)) {
@@ -4193,9 +4197,9 @@ engine.runRenderLoop(() => {
 				for (const p of [on(-0.7, 0.3), on(0.6, -0.4), on(0.1, 0.8), on(-0.3, -0.7), on(0.8, 0.5)])
 					boom(p, { size: BOOM_SIZE.breachEdge });
 				engineSound.film.breachTorn();
-				graze.jolt(shieldTuning.downShake);
+				graze.jolt(worldJolt(run, 'wave', shieldTuning.downShake));
 			} else if (step.waves.breach !== null && throughWall(rules.arrival)) {
-				graze.jolt(shieldTuning.downShake * 0.2);
+				graze.jolt(worldJolt(run, 'wave', shieldTuning.downShake * 0.2));
 			} else if (step.waves.breach !== null) {
 				const below = (u: number, v: number) => ({
 					x: hole.x + u * half.x,
@@ -4207,7 +4211,7 @@ engine.runRenderLoop(() => {
 				for (const at of [below(-0.6, 0.2), below(0.5, -0.4), below(0.1, 0.7), below(-0.3, -0.6)])
 					boom(at, { size: BOOM_SIZE.breachEdge });
 				engineSound.film.breachTorn();
-				graze.jolt(shieldTuning.downShake);
+				graze.jolt(worldJolt(run, 'wave', shieldTuning.downShake));
 			}
 		}
 		// The destructible city moves on with the step (#813), after every hit it took:
