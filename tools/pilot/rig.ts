@@ -486,7 +486,11 @@ export async function rig(source: Uint8Array): Promise<Document> {
 	const accessor = (
 		name: string,
 		type: 'SCALAR' | 'VEC2' | 'VEC3' | 'VEC4' | 'MAT4',
-		array: Float32Array | Uint8Array | Uint16Array | Uint32Array
+		array:
+			| Float32Array<ArrayBuffer>
+			| Uint8Array<ArrayBuffer>
+			| Uint16Array<ArrayBuffer>
+			| Uint32Array<ArrayBuffer>
 	) => doc.createAccessor(name).setType(type).setArray(array).setBuffer(buffer);
 	const texture = doc.createTexture('pilot atlas').setImage(png).setMimeType('image/png');
 	const material = doc

@@ -143,7 +143,10 @@ const RESTING = 0.004;
  * the ground and the face turned down. Nobody sees them, and they are a good
  * share of a fractured prop's triangles.
  */
-export function restingFree(positions: ArrayLike<number>, indices: ArrayLike<number>): Uint32Array {
+export function restingFree(
+	positions: ArrayLike<number>,
+	indices: ArrayLike<number>
+): Uint32Array<ArrayBuffer> {
 	const kept: number[] = [];
 	for (let t = 0; t < indices.length; t += 3) {
 		const [a, b, c] = [indices[t]!, indices[t + 1]!, indices[t + 2]!];
