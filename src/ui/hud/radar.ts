@@ -272,11 +272,11 @@ function playerMark(
 ) {
 	const look = playerLook(colour);
 	g.beginPath();
-	g.arc(x, y, 4.6 * u, 0, Math.PI * 2);
-	inked(g, p, 2 * u, look.ring);
+	g.arc(x, y, 5.4 * u, 0, Math.PI * 2);
+	inked(g, p, 1.8 * u, look.ring);
 	g.beginPath();
-	g.arc(x, y, 2.1 * u, 0, Math.PI * 2);
-	g.lineWidth = 1.5 * u;
+	g.arc(x, y, 3 * u, 0, Math.PI * 2);
+	g.lineWidth = 1 * u;
 	g.strokeStyle = p.ink;
 	g.stroke();
 	g.fillStyle = look.dot;
