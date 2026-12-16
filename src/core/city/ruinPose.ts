@@ -58,9 +58,14 @@ export function roundsTo(h: RuinHealth, stage: ShotRuinStage): number {
 	return Math.max(1, Math.ceil(h.hp / each) + 1);
 }
 
-/** A point on the building's first part's wall, a third of the way up: where its rounds land. */
+/**
+ * A point just inside the building's first part's wall, a third of the way
+ * up: where its rounds land. Inside, so a neighbour sharing that wall is
+ * never the nearer (#1619).
+ */
 export function wallPoint(layout: CityLayout, id: number): Vec3 | null {
 	const p = layout.buildings[id]?.parts[0];
 	if (!p) return null;
-	return { x: p.x0, y: p.y0 + (p.y1 - p.y0) / 3, z: (p.z0 + p.z1) / 2 };
+	const x = p.x0 + Math.min(0.5, (p.x1 - p.x0) / 2);
+	return { x, y: p.y0 + (p.y1 - p.y0) / 3, z: (p.z0 + p.z1) / 2 };
 }
