@@ -396,6 +396,9 @@ still get cards.
 
 ## audio
 
+- **[#1838](https://github.com/baldie/Robotech/issues/1838) The landing gear's sound: David's new clip, its level a guess, not yet heard by David.** No card: David, in chat 2026-12-17, disliked the take-off sound (#1513's `landing_gear` as the gear comes up when the fighter rolls off the street) and asked for his new `new_landing_gear.wav` in its place. It replaces the old clip outright, still named `landing_gear`, for the gear going down and coming up alike; the touchdown squeal is unchanged. Its master peaks at full scale, so it is encoded 3 dB down (-20.6 LUFS, 1.99 s) and played at #1513's -22 LUFS at the ear (`GEAR_SOUND.lufs.gear`), a gain of 0.85: the same target as the old clip, re-measured, not re-judged. `src/core/audio/gear.ts`.
+  *Rule (agent inference):* when David swaps a file, keep the level he has been hearing and change only the sound; a new level is its own call.
+
 - **[#1694](https://github.com/baldie/Robotech/issues/1694) The barrage's siren: B, the SDF-1 alarm slowed to a wail.** David's verdict on the card, relayed in #1727. Did not match the recommendation (A, the alarm as recorded). The SDF-1's own alarm (`sdf1_alarm`) at 0.6 speed (`SIREN_RATE` in `src/core/audio/barrage.ts`), looped from the planted beacon for the whole warning, full anywhere in the red ring and gone 450 m past it, at -22 LUFS (the level still a guess). The as-recorded alarm and its Experimental choice are gone.
   *Rule (agent inference):* an air-raid warning should sound like one: slow and rising, felt more than read, even when the clip is a ship's alarm.
 
