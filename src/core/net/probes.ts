@@ -17,7 +17,7 @@ import { bodyAt, capsOf } from '../playerMode';
 import type { Lead } from '../guide/lead';
 import { rotateVector, scale, sub, type Vec3 } from '../math';
 import { lookRotation } from '../mission/sequencer';
-import type { Run, RunRules } from '../run';
+import { deathTuningOf, type Run, type RunRules } from '../run';
 
 /** `hits` full hits on the player's shield, from dead ahead (#796's card). */
 export function shieldProbe(run: Run, rules: RunRules, hits: number): Run {
@@ -89,7 +89,7 @@ export function killShot(run: Run, rules: RunRules, from: Vec3): Run {
 	let dead = run.death;
 	if (capsOf(run).damage === 'one-hit') dead = pilotKilled(dead, run.clock, body, at);
 	else
-		for (let i = 0; i < hullMax(run.death, rules.death); i++)
-			dead = hullStruck(dead, run.clock + i * 1e4, body, rules.death, at);
+		for (let i = 0, plated = deathTuningOf(run, rules)!; i < hullMax(run.death, plated); i++)
+			dead = hullStruck(dead, run.clock + i * 1e4, body, plated, at);
 	return { ...run, death: dead.mia ? { ...dead, mia: { ...dead.mia, atMs: run.clock } } : dead };
 }

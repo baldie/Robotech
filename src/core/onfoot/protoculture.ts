@@ -13,6 +13,7 @@ import {
 	windowDollsKnown,
 	type WindowDoll
 } from '../city/windowDolls';
+import { roofDolls, type RoofDoll } from '../city/roofDolls';
 import type { FootWorld } from './world';
 
 /** Metres on plan within which the pilot picks one up. */
@@ -68,6 +69,28 @@ export interface Protoculture {
 	windowsKnown(): readonly WindowDoll[] | null;
 	/** Places the window dolls ahead of need, a slice at a time within `budgetMs` (#1619). True once placed. */
 	warmWindows(budgetMs: number, now?: () => number): boolean;
+	/**
+	 * The rooftop dolls (#1822, city/roofDolls), out or not, collected or not:
+	 * each is one of its building's pickups too. Empty with them off.
+	 */
+	roofs(): readonly RoofDoll[];
+	/** Rooftop dolls out, still on their roofs, within `reach` m on plan of (x, z), nearest first: to draw. */
+	high(x: number, z: number, reach: number): RoofDoll[];
+	/**
+	 * Which dolls are in the city now (#1822, core/economy/dolls): the page
+	 * hands in the run's word (core/run `dollShown`); null, every one. A doll
+	 * not shown is neither listed, collected nor taken.
+	 */
+	gate(shown: ((p: Pick<Pickup, 'id' | 'building'>) => boolean) | null): void;
+	/** Whether `p` is in the city now, by the gate. */
+	shown(p: Pick<Pickup, 'id' | 'building'>): boolean;
+	/**
+	 * The Endless economy's dolls (#1822, with its rooftop dolls on): a
+	 * fallen building's all lie on its rubble, none buried (review 5: the
+	 * destruction never burns the money supply), and each doll's size shows
+	 * its worth (core/economy/dolls `dollScale`).
+	 */
+	readonly economy: boolean;
 }
 
 export function createProtoculture(
@@ -79,6 +102,8 @@ export function createProtoculture(
 		 * always asks for them (#1778, #1863); tests leave them out to compare.
 		 */
 		readonly windows?: boolean;
+		/** Rooftop dolls (#1822, with the Endless economy): on roofs a stair comes out on. */
+		readonly roofs?: boolean;
 	} = {}
 ): Protoculture {
 	// Worked out the first time they are asked for: the city's, seeded, the same every visit.
@@ -89,6 +114,13 @@ export function createProtoculture(
 			: []);
 	const ownWindows = (id: number): readonly Pickup[] =>
 		options.windows ? windows().filter((d) => d.building === id) : [];
+	let roofList: readonly RoofDoll[] | null = null;
+	const roofs = (): readonly RoofDoll[] =>
+		(roofList ??= options.roofs ? roofDolls(world.layout) : []);
+	const ownRoof = (id: number): readonly Pickup[] =>
+		options.roofs ? roofs().filter((d) => d.building === id) : [];
+	let gate: ((p: Pick<Pickup, 'id' | 'building'>) => boolean) | null = null;
+	const shown = (p: Pick<Pickup, 'id' | 'building'>) => !gate || gate(p);
 	const built = new Map<number, readonly Pickup[]>();
 	const collected = new Set<string>();
 	const listeners = new Set<(e: Collected) => void>();
@@ -103,7 +135,7 @@ export function createProtoculture(
 			placing.delete(id);
 			for (let r = steps.next(); ; r = steps.next())
 				if (r.done) {
-					built.set(id, (list = [...r.value, ...ownWindows(id)]));
+					built.set(id, (list = [...r.value, ...ownWindows(id), ...ownRoof(id)]));
 					break;
 				}
 		}
@@ -111,7 +143,10 @@ export function createProtoculture(
 	};
 	return {
 		in: inBuilding,
-		known: (id) => built.get(id) ?? null,
+		known: (id) => {
+			const list = built.get(id);
+			return list ? (gate ? list.filter(shown) : list) : null;
+		},
 		// eslint-disable-next-line robotech/no-wall-clock -- a wall-clock work budget spread over frames, by design; the sim clock would change how much is built per frame
 		warm(id, inside, budgetMs, now = () => performance.now()) {
 			if (built.has(id)) return true;
@@ -129,24 +164,24 @@ export function createProtoculture(
 				const r = steps.next();
 				if (r.done) {
 					placing.delete(id);
-					built.set(id, [...r.value, ...ownWindows(id)]);
+					built.set(id, [...r.value, ...ownWindows(id), ...ownRoof(id)]);
 					return true;
 				}
 			} while (now() - t0 < budgetMs);
 			return false;
 		},
-		left: (id) => inBuilding(id).filter((p) => !collected.has(p.id)),
+		left: (id) => inBuilding(id).filter((p) => !collected.has(p.id) && shown(p)),
 		step(x, y, z) {
 			const got: Pickup[] = [];
 			for (const id of world.at(x, z, 0))
 				for (const p of inBuilding(id)) {
-					if (collected.has(p.id) || Math.abs(y - p.y) > SAME_FLOOR) continue;
+					if (collected.has(p.id) || !shown(p) || Math.abs(y - p.y) > SAME_FLOOR) continue;
 					if (Math.hypot(x - p.x, z - p.z) > REACH) continue;
 					collected.add(p.id);
 					got.push(p);
 				}
 			for (const p of thrown) {
-				if (collected.has(p.id) || Math.abs(y - p.y) > SAME_FLOOR) continue;
+				if (collected.has(p.id) || !shown(p) || Math.abs(y - p.y) > SAME_FLOOR) continue;
 				if (Math.hypot(x - p.x, z - p.z) > REACH) continue;
 				collected.add(p.id);
 				got.push(p);
@@ -156,10 +191,13 @@ export function createProtoculture(
 		},
 		take(id) {
 			if (collected.has(id)) return false;
+			const building = Number(id.split('.')[0]);
+			if (!shown({ id, building })) return false;
 			collected.add(id);
 			const kind =
 				thrown.find((p) => p.id === id)?.kind ??
 				windowList?.find((p) => p.id === id)?.kind ??
+				roofList?.find((p) => p.id === id)?.kind ??
 				[...built.values()].flat().find((p) => p.id === id)?.kind ??
 				'crystal';
 			for (const l of listeners) l({ id, kind });
@@ -176,7 +214,7 @@ export function createProtoculture(
 		loose(x, z, reach) {
 			return thrown
 				.map((p) => ({ p, d: Math.hypot(p.x - x, p.z - z) }))
-				.filter(({ p, d }) => d <= reach && !collected.has(p.id))
+				.filter(({ p, d }) => d <= reach && !collected.has(p.id) && shown(p))
 				.sort((a, b) => a.d - b.d)
 				.map(({ p }) => p);
 		},
@@ -184,6 +222,21 @@ export function createProtoculture(
 			collected.clear();
 			thrown.length = 0;
 		},
+		roofs,
+		high(x, z, reach) {
+			if (!options.roofs) return [];
+			return roofs()
+				.filter((p) => !collected.has(p.id) && shown(p) && !thrown.some((t) => t.id === p.id))
+				.map((p) => ({ p, d: Math.hypot(p.x - x, p.z - z) }))
+				.filter(({ d }) => d <= reach)
+				.sort((a, b) => a.d - b.d)
+				.map(({ p }) => p);
+		},
+		gate(next) {
+			gate = next;
+		},
+		shown,
+		economy: !!options.roofs,
 		windows,
 		windowsKnown: () =>
 			windowList ??
