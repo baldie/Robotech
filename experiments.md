@@ -95,3 +95,8 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Note: `flow:metrics` took ~4 min this run.
 2026-12-17T15:30Z | State | active (+ incident watch red-main-1936) | H1-tdd-batch/1 | next check 16:18, judge 20:10Z
 2026-12-17T15:35Z | red-main-1936 | #1938 merged by the sweep 15:24, minutes after the shot line was added; main should go green on its push run | recovery: verify at 16:18
+2026-12-17T16:30Z | 2026-12-17T16Z (flow:metrics on main 19eb076b, cutoff 16:19, coverage complete) | 6 h: 20 merges, 16 shipped, 6 builds, p50 claim→live 12.2 h, p90 18.2 h (n 16); 24 h: 59 merges, 52 shipped, 40 builds, 0 failed releases, p50 6.5 h, p90 13.7 h (n 52) | no band yet (second post-window hour) | constraint: no longer the merge queue. 9 open PRs, 3 clean+green (under N=8), oldest #1615 43.6 h; 12 issues in-progress, 5 held | no change: slot held by H1 | next check 17:18
+- red-main-1936 resolved: #1938 merged 15:24; `ci` green on main 19eb076b. Merges resumed: batch #1939 (#1816, #1872) at 15:40, batch #1940 (#1886, #1916, #1922) at 16:09. The stall lasted ~1.2 h, so the brake never triggered.
+- H1 evidence (first post-merge batches): both multi-PR batches were green. #1940 had a non-first member with a test-only commit (#1916 `0ba52ff`) and passed `tdd gate`. Confounder: #1916 (cb-1912) also changed `tools/ci/tdd-gate.ts` and landed at 16:10, so batches from now on run under both changes. Separate them at judgment. Merges since activation: 6 of ~15. #1837 dropped from #1939 (unstable).
+- Handoff on #1883 (comment 7812654040).
+2026-12-17T16:30Z | State | active | H1-tdd-batch/1 | next check 17:18, judge 20:10Z or ~15 merges
