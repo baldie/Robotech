@@ -292,6 +292,8 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	const padExitHeld = new Set<number>();
 	// The depot's store (#1616): 1 to 4 on foot buy (core/economy STORE_ITEMS order), N is Ready.
 	const buyPending = new Set<StoreItem>();
+	/** The pad's cursor in the store's lines (#1822), an index into STORE_ITEMS: view state, never the run's. */
+	let storeCursor = 0;
 	let readyPending = false;
 	const buyItem = (code: string): StoreItem | null => {
 		const i = (KEYS.buy as readonly string[]).indexOf(code);
@@ -723,11 +725,16 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 				if (!awaitRelease) dropPending = true;
 				padDropHeld.add(pad.index);
 			} else if (!padDrop) padDropHeld.delete(pad.index);
-			// The depot's store (#1687): on foot the d-pad buys (PAD.buy, in STORE_ITEMS
-			// order), and Back is Ready anywhere, as 1 to 4 and N are; once a press.
-			STORE_ITEMS.forEach((item, i) => {
-				if (padStorePress(pad, PAD.buy[i]!, foot)) buyPending.add(item);
-			});
+			// The depot's store (#1687, #1822): on foot the d-pad's up and down move the
+			// cursor through its lines, right buys the one it is on, and Back is Ready
+			// anywhere, as 1 to 7 and N are; once a press.
+			const lines = STORE_ITEMS.length;
+			if (PAD.storeUp.some((b) => padStorePress(pad, b, foot)))
+				storeCursor = (storeCursor + lines - 1) % lines;
+			if (PAD.storeDown.some((b) => padStorePress(pad, b, foot)))
+				storeCursor = (storeCursor + 1) % lines;
+			if (PAD.buy.some((b) => padStorePress(pad, b, foot)))
+				buyPending.add(STORE_ITEMS[storeCursor]!);
 			if (PAD.ready.some((button) => padStorePress(pad, button, true))) readyPending = true;
 			const transform =
 				guardian &&
@@ -1180,6 +1187,10 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			const pressed = readyPending;
 			readyPending = false;
 			return pressed;
+		},
+		/** The line the pad's cursor is on in the store (#1822), an index into STORE_ITEMS. */
+		storeCursor(): number {
+			return storeCursor;
 		},
 		/** A store chip tapped or clicked (#1616). */
 		pressBuy(item: StoreItem) {

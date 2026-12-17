@@ -37,7 +37,13 @@ import { deadEndLot, lotOnLegs } from './reach';
  * remains its loading fallback. Keep the kind's identity for existing runs.
  */
 export const PICKUP_KINDS = {
-	crystal: { label: 'Protoculture crystal', height: 0.6, model: 'doll/doll' }
+	crystal: { label: 'Protoculture crystal', height: 0.6, model: 'doll/doll' },
+	/**
+	 * A rooftop doll (#1822, city/roofDolls): the same doll on a roof. Its
+	 * height is the crystal's: a doll's size follows its worth on the run
+	 * (core/economy/dolls `dollScale`), not its kind.
+	 */
+	roof: { label: 'Rooftop doll', height: 0.6, model: 'doll/doll' }
 } as const satisfies Readonly<
 	Record<string, { label: string; height: number; model: string | null }>
 >;

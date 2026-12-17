@@ -324,7 +324,12 @@ export interface PickupView {
 	dispose(): void;
 }
 
-export function createPickupView(scene: Scene, look: CityLook): PickupView {
+export function createPickupView(
+	scene: Scene,
+	look: CityLook,
+	/** Each doll's height over the plain one's (#1822: its worth shows); absent, all 1. */
+	scaleOf: ((p: Pickup) => number) | null = null
+): PickupView {
 	const body = crystal();
 	const sparkle = star();
 	const crystalMat = crystalMaterial(scene, look);
@@ -362,7 +367,7 @@ export function createPickupView(scene: Scene, look: CityLook): PickupView {
 					p.y + Math.sin(time * 1.7 + phase) * 0.05,
 					p.z,
 					time * 0.9 + phase,
-					1
+					p.scale
 				);
 				return true;
 			});
@@ -383,7 +388,7 @@ export function createPickupView(scene: Scene, look: CityLook): PickupView {
 				shown = key;
 				pickups.forEach((p, i) => {
 					const y = p.y + PICKUP_LOOK.hover;
-					instanceMatrix(crystals.buffer, i, p.x, y, p.z, 0, 1);
+					instanceMatrix(crystals.buffer, i, p.x, y, p.z, 0, scaleOf?.(p) ?? 1);
 				});
 				draw(crystals, dolls ? 0 : pickups.length);
 				dolls?.replace(
@@ -393,7 +398,7 @@ export function createPickupView(scene: Scene, look: CityLook): PickupView {
 						y: p.y + PICKUP_LOOK.hover,
 						z: p.z,
 						yaw: 0,
-						scale: 1,
+						scale: scaleOf?.(p) ?? 1,
 						prop: -1
 					}))
 				);

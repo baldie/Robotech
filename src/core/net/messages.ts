@@ -34,11 +34,14 @@ export const PRESSES = [
 	'drop',
 	'exitTap',
 	'skip',
-	// The depot's store (#1616): one press an item, in STORE_ITEMS order, then Ready.
-	'buyBeacon',
+	// The depot's store (#1616, #1822): one press an item, in STORE_ITEMS order, then Ready.
 	'buySwarm',
 	'buyRockets',
-	'buyMax',
+	'buyBeacon',
+	'buyRate',
+	'buyCapacity',
+	'buyDamage',
+	'buyArmour',
 	'ready'
 ] as const;
 export type Press = (typeof PRESSES)[number];

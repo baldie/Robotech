@@ -35,6 +35,10 @@ import {
 	countdownLeft,
 	storeNow,
 	storeRefusal,
+	deathTuningOf,
+	dollNew,
+	dollShown,
+	roofDollsOut,
 	heldBy,
 	homeStands,
 	controlHandedOver,
@@ -252,6 +256,7 @@ import type { FootStage } from './render/city/footStage';
 import type { SupplyView } from './render/city/supplyView';
 import type { GlassKit } from './render/city/glassView';
 import type { WindowGlintView } from './render/city/windowGlintView';
+import type { Pickup } from './core/city/protoculture';
 import {
 	dollsShown,
 	glintsNow,
@@ -345,7 +350,7 @@ import { leadAlive, type Lead } from './core/guide/lead';
 import { pickStrafe } from './core/input/strafe';
 import { pickFighterKeys } from './core/input/fighterKeys';
 import { pickTiltAll } from './core/input/touch';
-import { createGunView, GUN_LOOK, INTRUDER_GUN_LOOK } from './render/gun';
+import { createGunView, DAMAGE_TRACERS, GUN_LOOK, INTRUDER_GUN_LOOK } from './render/gun';
 import { pickGunFx } from './core/gun/fx';
 import { createMissileView } from './render/missiles';
 import { MISSILE } from './core/missile/missile';
@@ -480,7 +485,8 @@ import { CITY_FLOOR } from './core/guardian/floor';
 import type { BarrageRing } from './render/city/barrageRing';
 import type { BarrageSiren } from './ui/barrageSiren';
 import { canGoAgain, canGoEndless, msSinceVictory } from './core/waves/waves';
-import type { EconomyTuning } from './core/economy/economy';
+import { levelOf, type EconomyTuning } from './core/economy/economy';
+import { DOLLS, dollScale, dollWorth } from './core/economy/dolls';
 import { createStoreHud, readyKey, storeChips, type StoreHudView } from './ui/hud/storeHud';
 import { pickPodWalk } from './core/foes/podGait';
 import {
@@ -947,9 +953,16 @@ if (cardOn)
 // chime when one is picked up, and its id on the page and as an event for a
 // headless check. With Run meters on, each adds a tick to every bar (#444).
 const watched = new WeakSet<object>();
+/**
+ * The run's word on which dolls are out (#1822, core/run `dollShown`): set
+ * once the run is made (below `begin`); until then every one is.
+ */
+let dollsOut: ((p: { readonly id: string; readonly building: number }) => boolean) | null = null;
 function watchProtoculture(protoculture: Protoculture | null) {
 	if (!protoculture || watched.has(protoculture)) return;
 	watched.add(protoculture);
+	// The Endless economy's dolls come over time (#1822): the page shows and takes only those out (core/run).
+	protoculture.gate((p) => !dollsOut || dollsOut(p));
 	protoculture.on('collected', (e) => {
 		const before = run;
 		actOn({ kind: 'collect', id: e.id });
@@ -972,7 +985,13 @@ if (pickupWord) {
 		// The economy (#1616): a doll is money, into the wallet's count, the bars left as they were.
 		if (rules.economy && run.wallet) {
 			const purse = document.querySelector<HTMLElement>('#economy .wallet');
-			pickupWord.show('+1 Doll', purse, `${run.wallet.dolls} Protoculture to spend at a depot`);
+			// Its worth (#1822): "+4 Protoculture" for a rooftop or window doll, +2 indoors.
+			const id = (ev as CustomEvent<{ id?: string }>).detail?.id ?? '';
+			pickupWord.show(
+				`+${dollWorth(id)} Protoculture`,
+				purse,
+				`${run.wallet.dolls} to spend at a depot`
+			);
 			return;
 		}
 		const gains = (ev as CustomEvent<{ gains?: MaxGains }>).detail?.gains ?? NO_GAINS;
@@ -1552,9 +1571,15 @@ function chaseStages(): StartStage[] {
 	// `?shotlift=<0..1>` (#1478, capture only; `sim`): on the hangar's lift, that far down, riding on down.
 	const lift = pickShotLift(search);
 	if (lift !== null) stages.push({ kind: 'lift', deck: lift });
-	// `?shotstore=<seconds>[:<dolls>]` (#1616, capture only; `sim`): the countdown on, dolls in hand.
+	// `?shotstore=<seconds>[:<dolls>[:<levels>]]` (#1616, #1822, capture only; `sim`): the countdown on, dolls in hand.
 	const store = shotStore(search);
-	if (store) stages.push({ kind: 'store', left: store.left, dolls: store.dolls });
+	if (store)
+		stages.push({
+			kind: 'store',
+			left: store.left,
+			dolls: store.dolls,
+			...(store.levels ? { levels: store.levels } : {})
+		});
 	return stages;
 }
 /**
@@ -1706,6 +1731,7 @@ let run = begin(
 		: { from: 'title', speed: 0, stages: [...spareStage(), ...chaseStages()] }
 );
 seekingSpare = spareStaged(search) && !!run.hangar?.bay;
+dollsOut = (p) => dollShown(run, p);
 let camera: ChaseView | null = null;
 /** The boom's reach last frame, craft to eye (#864); null after a cut. */
 let boomReach: number | null = null;
@@ -2845,7 +2871,9 @@ function windowGlintFrame(drawn: { eye: Vec3; target: Vec3 }, dtMs: number, inCi
 			isLowPower() ? WINDOW_WARM_MS.lowPower : WINDOW_WARM_MS.desktop
 		) ?? true;
 	const windows = inCity && placed ? rules.reach?.windows : undefined;
-	if (!windows) {
+	// The Endless economy's dolls glint too (#1822): rooftop ones, and each new one as it comes.
+	const dolly = inCity && !!run.dolls;
+	if (!windows && !dolly) {
 		windowGlintView?.frame([], [], null, 0, new Vector3(), new Vector3(), new Vector3(), 0);
 		return;
 	}
@@ -2853,12 +2881,20 @@ function windowGlintFrame(drawn: { eye: Vec3; target: Vec3 }, dtMs: number, inCi
 		if (!windowGlintAsked) {
 			windowGlintAsked = true;
 			void import('./render/city/windowGlintView')
-				.then((m) => (windowGlintView = m.createWindowGlintView(game.scene)))
+				.then(
+					(m) =>
+						(windowGlintView = m.createWindowGlintView(
+							game.scene,
+							undefined,
+							// With the Endless economy (#1822) a doll's size shows its worth.
+							rules.economy ? (p) => dollScale(p.id, true) : null
+						))
+				)
 				.catch((error: unknown) => console.error('The window glint could not load', error));
 		}
 		return;
 	}
-	const glints = glintsNow(run, rules);
+	const glints = dollGlints(windows ? glintsNow(run, rules) : [], drawn.eye);
 	const reach = run.mode?.reach;
 	// Grabbed: the doll comes from its spot, out through the broken pane, to the fist over the pull.
 	let held: Vec3 | null = null;
@@ -2888,10 +2924,68 @@ function windowGlintFrame(drawn: { eye: Vec3; target: Vec3 }, dtMs: number, inCi
 	).normalize();
 	const right = Vector3.Cross(Vector3.Up(), forward).normalize();
 	const up = Vector3.Cross(forward, right).normalize();
-	windowGlintView.frame(glints, dollsShown(run, rules), held, dtMs, eye, right, up, pixelAngle());
+	windowGlintView.frame(
+		glints,
+		[...(windows ? dollsShown(run, rules) : []), ...roofDollsDrawn(drawn.eye)],
+		held,
+		dtMs,
+		eye,
+		right,
+		up,
+		pixelAngle()
+	);
 	// How many glint now, for a headless check and the shot.
 	const said = String(glints.length);
 	if (document.body.dataset['windowGlints'] !== said) document.body.dataset['windowGlints'] = said;
+}
+/** A rooftop doll's glint over its feet (m): about the doll's middle, a worth-4 doll's height (#1822). */
+const ROOF_GLINT_UP = 0.95 * 1.5;
+/** No rooftop glint nearer the eye than this (m): the doll itself is seen. */
+const ROOF_GLINT_NEAR = 14;
+/** Rooftop dolls drawn from the Veritech within this (m): their glints carry further. */
+const ROOF_DOLLS_DRAWN = 160;
+/**
+ * The glints this frame (#1483, #1822): the window dolls' (core `glintsNow`),
+ * the rooftop dolls out (core `roofDollsOut`), and each indoor doll the last
+ * wave brought (core `dollNew`) where it is placed. A worth-4 doll's glint is
+ * half again as big, its doll's height (core/economy/dolls `dollScale`).
+ * Nearest first, as the view's slots allow.
+ */
+function dollGlints(windows: readonly Vec3[], eye: Vec3): (Vec3 & { scale?: number })[] {
+	if (!run.dolls) return [...windows];
+	const big = DOLLS.highScale;
+	const out: (Vec3 & { scale?: number })[] = windows.map((g) => ({ ...g, scale: big }));
+	for (const r of roofDollsOut(run, rules)) {
+		// Close by, the doll is in plain view: its glint would only blind the eye.
+		if (Math.hypot(r.x - eye.x, r.y - eye.y, r.z - eye.z) < ROOF_GLINT_NEAR) continue;
+		out.push({ x: r.x, y: r.y + ROOF_GLINT_UP, z: r.z, scale: big });
+	}
+	const found = (arrivalCity?.city ?? city)?.foot?.protoculture;
+	if (found && run.dolls.fresh.length)
+		for (const tag of run.dolls.fresh) {
+			if (!tag.endsWith('.i')) continue;
+			for (const p of found.known(Number(tag.split('.')[0])) ?? [])
+				if (p.kind !== 'roof' && dollNew(run, rules, p) && !found.collected.has(p.id))
+					out.push({ x: p.x, y: p.y + 0.95, z: p.z, scale: dollScale(p.id, true) });
+		}
+	// The rooftop dolls out, for a headless check and the shot (#1822).
+	const roofs = roofDollsOut(run, rules)
+		.map((r) => r.id)
+		.join(' ');
+	if (document.body.dataset['roofDolls'] !== roofs) document.body.dataset['roofDolls'] = roofs;
+	const d = (g: Vec3) => Math.hypot(g.x - eye.x, g.y - eye.y, g.z - eye.z);
+	return out.sort((a, b) => d(a) - d(b));
+}
+/** The rooftop dolls to draw on their roofs while in the Veritech (#1822); on foot the stage draws them. */
+function roofDollsDrawn(eye: Vec3): Pickup[] {
+	if (!run.dolls || playerModeOf(run) === 'foot') return [];
+	const d = (r: Vec3) => Math.hypot(r.x - eye.x, r.z - eye.z);
+	// The nearest two: the pickups' view keeps a few slots (render/city/pickupView), the window dolls' first.
+	return roofDollsOut(run, rules)
+		.filter((r) => d(r) <= ROOF_DOLLS_DRAWN)
+		.sort((a, b) => d(a) - d(b))
+		.slice(0, 2)
+		.map((r) => ({ ...r, kind: 'roof' as const, floor: -1 }));
 }
 let depotView: DepotView | null = null;
 /** The kit hangs from the pilot's right fist (#862); `?carrypose=off`, at the side as #446 had it. */
@@ -2959,9 +3053,17 @@ function storeHudView(economy: EconomyTuning): StoreHudView {
 		dolls: run.wallet?.dolls ?? 0,
 		left: countdownLeft(run, rules),
 		readyKey: readyKey(device),
-		store: atStore
-			? storeChips(economy.prices, (item) => storeRefusal(run, rules, item), device)
-			: null
+		store:
+			atStore && run.wallet
+				? storeChips(
+						run.wallet,
+						run.meters ? { kind: run.meters.bay, level: run.meters.missiles.level } : null,
+						(item) => storeRefusal(run, rules, item),
+						device,
+						input.storeCursor(),
+						economy
+					)
+				: null
 	};
 }
 /** Repair (#446), each frame: the depots' fittings, the toolkit carried, the radial. */
@@ -3891,6 +3993,8 @@ engine.runRenderLoop(() => {
 		}
 		// A Battloid's hand closed on protoculture (#701): the city collects it, which
 		// chimes and flies its word as on foot. The tape was taken in the step (above).
+		// A Guardian or Battloid set down beside a rooftop doll (#1822): taken, and paid through `collect`.
+		if (step.roofDoll) (arrivalCity?.city ?? city)?.foot?.protoculture?.take(step.roofDoll);
 		if (step.reached) {
 			if (step.reached.kind === 'protoculture')
 				(arrivalCity?.city ?? city)?.foot?.protoculture?.take(step.reached.id);
@@ -4823,7 +4927,8 @@ engine.runRenderLoop(() => {
 	// A damaged hull (#441), with no bar: smoke once hit, and one hit from MIA
 	// sparks too (its alarm repeats through step.alarm, #1173). Not once MIA: the world holds.
 	if (hullSmoke && rules.death) {
-		const warning = hullWarning(run.death, rules.death);
+		// Armour plating (#1822) adds hull hits: one from MIA is counted from the plated hull.
+		const warning = hullWarning(run.death, deathTuningOf(run, rules) ?? rules.death);
 		const live = !run.death.mia && !paused && !frozen;
 		if (warning > 0 && live) emitPuff(hullSmoke.puffs, pose.position, run.clock);
 		hullSmoke.view.frame(fxClock);
@@ -5082,6 +5187,11 @@ engine.runRenderLoop(() => {
 	} else boomReach = null;
 	// Tracers, stars, booms, missiles and pickups face and size for the eye that draws (#966 §2.3).
 	const eyeNow = observe(view).eye;
+	// The damage upgrade's rounds (#1822): a colour a level.
+	if (rules.economy) {
+		const t = DAMAGE_TRACERS[levelOf(run.wallet, 'damage')] ?? DAMAGE_TRACERS[0]!;
+		gunView.tint(t.rim, t.core);
+	}
 	gunView.frame(frozen || paused ? 0 : fxDt, eyeNow, pixelAngle());
 	intruderGunView.frame(frozen || paused ? 0 : fxDt, eyeNow, pixelAngle());
 	bigBoom?.view.frame(fxClock, eyeNow);

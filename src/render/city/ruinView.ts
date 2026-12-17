@@ -253,7 +253,8 @@ export function createRuinKit(
 		const found = protoculture?.();
 		if (!found) return;
 		// Its window doll (#1619) among them, first: always thrown onto the pile.
-		found.scatter(scatterPickups(layout, id, shape, ruinPickups(layout, id, found)));
+		// With the Endless economy (#1822) every one, so a fall never burns the money supply.
+		found.scatter(scatterPickups(layout, id, shape, ruinPickups(layout, id, found), found.economy));
 	}
 
 	/** The pilot's feet inside building `id`, under its roof: not on it. */

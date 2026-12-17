@@ -61,10 +61,13 @@ export function sampleInput(source: RunInput, tick: number, reads: Reads): Input
 
 /** Each store item's press (#1616). */
 export const BUY_PRESS = {
-	beacon: 'buyBeacon',
 	swarm: 'buySwarm',
 	rockets: 'buyRockets',
-	max: 'buyMax'
+	beacon: 'buyBeacon',
+	rate: 'buyRate',
+	capacity: 'buyCapacity',
+	damage: 'buyDamage',
+	armour: 'buyArmour'
 } as const satisfies Record<StoreItem, Press>;
 
 /** The server's press latch: the edges no step has read yet. */

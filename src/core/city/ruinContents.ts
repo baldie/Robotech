@@ -51,14 +51,16 @@ export function scatterPickups(
 	layout: CityLayout,
 	id: number,
 	shape: RubbleShape,
-	pickups: readonly Pick<Pickup, 'id' | 'kind' | 'floor'>[]
+	pickups: readonly Pick<Pickup, 'id' | 'kind' | 'floor'>[],
+	/** Every one thrown onto the pile, none buried (#1822, the Endless economy). */
+	all = false
 ): Pickup[] {
 	if (!pickups.length) return [];
 	const rnd = seeded(ruinSeed(layout.seed, id) ^ 0x531);
 	const terraces = terraceBoxes(shape);
 	const { foot } = shape;
 	const m = Math.min(CONTENTS.inset, (foot.x1 - foot.x0) / 4, (foot.z1 - foot.z0) / 4);
-	const thrown = pickups.filter((_, i) => i === 0 || rnd() < CONTENTS.scatter);
+	const thrown = pickups.filter((_, i) => i === 0 || rnd() < CONTENTS.scatter || all);
 	return thrown.map((p) => {
 		const x = foot.x0 + m + (foot.x1 - foot.x0 - 2 * m) * rnd();
 		const z = foot.z0 + m + (foot.z1 - foot.z0 - 2 * m) * rnd();
@@ -87,10 +89,12 @@ export function ruinPickups(
 	found: {
 		known(building: number): readonly Pick<Pickup, 'id' | 'kind' | 'floor'>[] | null;
 		windows(): readonly Pick<Pickup, 'id' | 'kind' | 'floor' | 'building'>[];
+		/** Rooftop dolls (#1822): a fallen roof's doll lies on the rubble too. */
+		roofs?(): readonly Pick<Pickup, 'id' | 'kind' | 'floor' | 'building'>[];
 		readonly collected: ReadonlySet<string>;
 	}
 ): Pick<Pickup, 'id' | 'kind' | 'floor'>[] {
-	const dolls = found.windows().filter((d) => d.building === id);
+	const dolls = [...found.windows(), ...(found.roofs?.() ?? [])].filter((d) => d.building === id);
 	const own =
 		found.known(id) ??
 		pickupGuess(layout, id).map((f) => ({
