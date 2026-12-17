@@ -35,8 +35,20 @@ import {
 	type CheckRun,
 	type MainCommit,
 	type OpenPr,
-	type SweepDeps
+	type SweepDeps,
+	type BatchDeps
 } from './merge-sweep.ts';
+import {
+	batchBody,
+	batchOutcome,
+	culpritComment,
+	culpritShas,
+	isCulprit,
+	nextSuspects,
+	parseBatchState,
+	planBatch,
+	type BatchPr
+} from './merge-batch.ts';
 import type { ReviewGate, ReviewStatus } from './review-gate.ts';
 import { AGENT_MARKERS, CLOUD_FOOTER, DAVID_ID } from './agent-comment.ts';
 import { renderStatus } from './status.ts';
@@ -1119,5 +1131,360 @@ describe('runStuckPass on a red main (#1678)', () => {
 		});
 		await runStuckPass(f.deps);
 		expect(f.calls).toContain('label 1');
+	});
+});
+
+describe('merge batches (#1776)', () => {
+	const OPUS = 'Built by: Opus 5.5 (Opus tier)';
+	const p = (n: number, over: Partial<OpenPr> = {}) =>
+		pr(n, { headRef: `issue-${n}`, body: OPUS, ...over });
+	const RED = (): CheckRun[] => [
+		{ ...run('ci', 'failure'), detailsUrl: 'https://github.com/x/actions/runs/77/job/1' },
+		run('visual', 'success')
+	];
+
+	/** A small GitHub: open PRs, main, batch PRs and their checks, comments. */
+	function world(o: { prs: OpenPr[]; conflicts?: number[]; mainRuns?: CheckRun[]; cap?: number }) {
+		let prs = [...o.prs];
+		let head = 'm0';
+		let clock = Date.parse('2026-07-15T20:00:00Z');
+		const mainRuns: Record<string, CheckRun[]> = { m0: o.mainRuns ?? GREEN() };
+		const batchRuns: Record<string, CheckRun[]> = {};
+		const open: BatchPr[] = [];
+		const branches = new Map<string, string[]>();
+		const merges: [number, string][] = [];
+		const comments: Record<number, string[]> = {};
+		const closed: { number: number; why: string }[] = [];
+		const lines: string[] = [];
+		let nextPr = 900;
+		const batch: BatchDeps = {
+			...(o.cap ? { cap: o.cap } : {}),
+			openBatches: async () => [...open],
+			createBranch: async (ref, sha) => void branches.set(ref, [sha]),
+			mergeInto: async (ref, sha) => {
+				const n = Number(sha.replace('sha', ''));
+				if (o.conflicts?.includes(n)) return 'conflict';
+				branches.get(ref)!.push(sha);
+				return 'merged';
+			},
+			deleteBranch: async (ref) => void branches.delete(ref),
+			openPr: async (ref, _title, body) => {
+				const number = nextPr++;
+				open.push({
+					number,
+					ref,
+					headSha: `b${number}`,
+					createdAt: new Date(clock).toISOString(),
+					state: parseBatchState(body)
+				});
+				return number;
+			},
+			closeBatch: async (n, ref, why) => {
+				open.splice(
+					open.findIndex((b) => b.number === n),
+					1
+				);
+				branches.delete(ref);
+				closed.push({ number: n, why });
+			},
+			culpritMarks: async (n) => culpritShas((comments[n] ?? []).map((body) => ({ body }))),
+			comment: async (n, body) => void (comments[n] ??= []).push(body),
+			treeOf: async (sha) => (sha === head || sha.startsWith('b') ? 'tree' : 'other')
+		};
+		const deps: SweepDeps = {
+			repo: REPO,
+			now: () => new Date(clock),
+			sleep: async () => {},
+			log: (l) => void lines.push(l),
+			listOpenPrs: async () => prs,
+			getPr: async (n) => ({ headSha: `sha${n}`, mergeableState: 'clean', draft: false }),
+			checkRuns: async (sha) =>
+				sha.startsWith('m')
+					? (mainRuns[sha] ?? [])
+					: sha.startsWith('b')
+						? (batchRuns[sha] ?? [])
+						: GREEN(),
+			mainCommits: async () => ({ headSha: 'm0', commits: chain(['2026-07-15T19:00:00Z']) }),
+			merge: async (n, sha) => {
+				merges.push([n, sha]);
+				prs = prs.filter((x) => x.number !== n);
+				head = `m${merges.length}`;
+			},
+			prFiles: async () => ['tools/x.ts'],
+			reviewStatuses: async () => [],
+			issueLabels: async () => [],
+			mainHead: async () => head,
+			containsMain: async () => false,
+			openRedBugs: async () => [],
+			batch
+		};
+		return {
+			deps,
+			merges,
+			comments,
+			closed,
+			lines,
+			open,
+			branches,
+			/** The open batch's members, in order. */
+			members: () => open[0]?.state?.members.map((m) => m.number) ?? [],
+			suspects: () => open[0]?.state?.suspects ?? [],
+			setBatch: (runs: CheckRun[]) => void (batchRuns[open[0]!.headSha] = runs),
+			setMain: (sha: string, runs: CheckRun[]) => void (mainRuns[sha] = runs),
+			moveMain: (sha: string) => void (head = sha),
+			tick: (ms: number) => void (clock += ms)
+		};
+	}
+
+	it('all pass: builds one batch of the ready PRs, then merges them all once its ci and visual are green', async () => {
+		const w = world({ prs: [p(1), p(2), p(3)] });
+		expect(await runSweep(w.deps)).toEqual([]);
+		expect(w.members()).toEqual([1, 2, 3]);
+		expect(w.open[0]!.ref).toBe('batch/m0-1-2-3');
+		expect(w.open[0]!.state!.base).toBe('m0');
+		expect(w.branches.get('batch/m0-1-2-3')).toEqual(['m0', 'sha1', 'sha2', 'sha3']);
+		expect(w.lines).toContain('batch #900: opened on main m0 with #1, #2, #3');
+
+		// Still running: nothing merges, nothing else is built.
+		w.setBatch([run('ci', null, 'in_progress'), run('visual', 'success')]);
+		expect(await runSweep(w.deps)).toEqual([]);
+		expect(w.lines.at(-1)).toBe('batch #900: waits, ci in_progress');
+		expect(w.open).toHaveLength(1);
+
+		w.setBatch(GREEN());
+		expect(await runSweep(w.deps)).toEqual([1, 2, 3]);
+		expect(w.merges).toEqual([
+			[1, 'sha1'],
+			[2, 'sha2'],
+			[3, 'sha3']
+		]);
+		// No wait on main's push ci for the merges in between: main is the tested tree.
+		expect(w.lines.some((l) => l.includes('waits on main ci'))).toBe(false);
+		expect(w.lines).toContain('main m3 is the tree batch #900 tested');
+		expect(w.closed).toEqual([
+			{ number: 900, why: 'Closed: ci and visual green; merged #1, #2, #3.' }
+		]);
+		expect(w.open).toEqual([]);
+	});
+
+	it('caps a batch at 4, in queue order; the rest wait for the next round', async () => {
+		const w = world({ prs: [p(6), p(2), p(5), p(1), p(4), p(3)] });
+		await runSweep(w.deps);
+		expect(w.members()).toEqual([1, 2, 3, 4]);
+	});
+
+	it('one conflicts: it drops out of the combination and waits, the rest are tested', async () => {
+		const w = world({ prs: [p(1), p(2), p(3)], conflicts: [2] });
+		await runSweep(w.deps);
+		expect(w.members()).toEqual([1, 3]);
+		expect(w.lines).toContain('#2: conflicts in the combination; waits for the next round');
+		expect(w.branches.get(w.open[0]!.ref)).toEqual(['m0', 'sha1', 'sha3']);
+		w.setBatch(GREEN());
+		expect(await runSweep(w.deps)).toEqual([1, 3]);
+	});
+
+	it('combination red: closes it and tests the first half, then the half of what is left', async () => {
+		const w = world({ prs: [p(1), p(2), p(3), p(4)] });
+		await runSweep(w.deps);
+		expect(w.members()).toEqual([1, 2, 3, 4]);
+		w.setBatch(RED());
+		expect(await runSweep(w.deps)).toEqual([]);
+		expect(w.closed.at(-1)!.why).toBe('Closed: ci red; the next batch tests the first half.');
+		expect(w.members()).toEqual([1, 2]);
+		expect(w.suspects()).toEqual([1, 2, 3, 4]);
+		expect(w.merges).toEqual([]);
+
+		// The first half is green: it merges, and the culprit is in 3 or 4.
+		w.setBatch(GREEN());
+		expect(await runSweep(w.deps)).toEqual([1, 2]);
+		expect(w.members()).toEqual([3]);
+		expect(w.suspects()).toEqual([3, 4]);
+		expect(w.open[0]!.state!.base).toBe('m2');
+	});
+
+	it('a red half narrows the suspects to that half', async () => {
+		const w = world({ prs: [p(1), p(2), p(3), p(4)] });
+		await runSweep(w.deps);
+		w.setBatch(RED());
+		await runSweep(w.deps);
+		w.setBatch(RED());
+		await runSweep(w.deps);
+		expect(w.members()).toEqual([1]);
+		expect(w.suspects()).toEqual([1, 2]);
+	});
+
+	it('culprit named: a red batch of one comments on its PR, which then stays out of batches and merges', async () => {
+		const w = world({ prs: [p(1), p(2), p(3), p(4)] });
+		await runSweep(w.deps); // [1,2,3,4]
+		w.setBatch(RED());
+		await runSweep(w.deps); // [1,2]
+		w.setBatch(RED());
+		await runSweep(w.deps); // [1]
+		w.setBatch(RED());
+		expect(await runSweep(w.deps)).toEqual([]);
+		expect(w.comments[1]).toHaveLength(1);
+		const note = w.comments[1]![0]!;
+		expect(note.split('\n')[0]).toBe('<!-- batch-culprit: sha1 -->');
+		expect(note).toContain('turns `ci` red in batch #902');
+		expect(note).toContain('https://github.com/x/actions/runs/77/job/1');
+		expect(w.closed.at(-1)!.why).toBe('Closed: ci red; #1 is the culprit, named on its PR.');
+		// The rest start afresh without it, in a full batch.
+		expect(w.members()).toEqual([2, 3, 4]);
+		expect(w.suspects()).toEqual([]);
+		expect(w.lines).toContain('#1: not batched, named culprit of a red merge batch');
+		// Nobody else is named.
+		expect(Object.keys(w.comments)).toEqual(['1']);
+	});
+
+	it('a culprit is not merged one at a time either, until its head moves', async () => {
+		const w = world({ prs: [p(1)] });
+		w.comments[1] = [
+			culpritComment({ pr: { number: 1, sha: 'sha1' }, base: 'm0', batchPr: 9, failed: ['ci'] })
+		];
+		expect(await runSweep(w.deps)).toEqual([]);
+		expect(w.lines).toContain('#1: skip, named culprit of a red merge batch (#1776)');
+		w.comments[1] = [
+			culpritComment({ pr: { number: 1, sha: 'oldsha' }, base: 'm0', batchPr: 9, failed: ['ci'] })
+		];
+		expect(await runSweep(w.deps)).toEqual([1]);
+	});
+
+	it('one ready PR makes no batch: it merges one at a time, as #1678 left it', async () => {
+		const w = world({ prs: [p(1), p(2, { draft: true })] });
+		expect(await runSweep(w.deps)).toEqual([1]);
+		expect(w.open).toEqual([]);
+		expect(w.branches.size).toBe(0);
+	});
+
+	it('keeps held, stuck, unreviewed and red PRs out of a batch', async () => {
+		const w = world({
+			prs: [
+				p(1),
+				p(2, { labels: ['held'] }),
+				p(3, { labels: ['stuck'] }),
+				p(4, { body: 'Built by: Sonnet 5.5 (Sonnet tier)' }),
+				p(5)
+			]
+		});
+		await runSweep(w.deps);
+		expect(w.members()).toEqual([1, 5]);
+	});
+
+	it('red main (#1678): closes the open batch and merges only the fix', async () => {
+		const w = world({ prs: [p(1), p(2), p(3, { headRef: 'fix-main-x' })] });
+		await runSweep(w.deps);
+		expect(w.members()).toEqual([1, 2, 3]);
+		w.setMain('m0', [run('ci', 'failure')]);
+		expect(await runSweep(w.deps)).toEqual([3]);
+		expect(w.closed.at(-1)!.why).toBe('Closed: main is red (#1678), the fix merges first.');
+		expect(w.open).toEqual([]);
+	});
+
+	it('closes a batch whose base is no longer main’s head and builds it again on the new head', async () => {
+		const w = world({ prs: [p(1), p(2)] });
+		await runSweep(w.deps);
+		w.moveMain('mX');
+		w.setMain('mX', GREEN());
+		expect(await runSweep(w.deps)).toEqual([]);
+		expect(w.closed.at(-1)!.why).toBe('Closed: main moved to mX.');
+		expect(w.open[0]!.ref).toBe('batch/mX-1-2');
+	});
+
+	it('a batch whose CI never started is closed after 15 min and the run merges one at a time', async () => {
+		const w = world({ prs: [p(1), p(2)] });
+		await runSweep(w.deps);
+		w.tick(10 * 60_000);
+		expect(await runSweep(w.deps)).toEqual([]);
+		expect(w.lines.at(-1)).toBe('batch #900: waits, no ci check, no visual check');
+		w.tick(6 * 60_000);
+		expect(await runSweep(w.deps)).toEqual([1]);
+		expect(w.closed.at(-1)!.why).toBe('Closed: its CI never started, so one at a time this run.');
+	});
+
+	it('stops merging a green batch at a member that can no longer merge', async () => {
+		const w = world({ prs: [p(1), p(2), p(3)] });
+		await runSweep(w.deps);
+		w.setBatch(GREEN());
+		const merge = w.deps.merge;
+		w.deps.merge = async (n, sha) => {
+			if (n === 2) throw new Error('405 not mergeable');
+			await merge(n, sha);
+		};
+		expect(await runSweep(w.deps)).toEqual([1]);
+		expect(w.closed.at(-1)!.why).toContain('merged only #1');
+		expect(w.open).toEqual([]);
+	});
+
+	it('merges nothing when it cannot read the open batches', async () => {
+		const w = world({ prs: [p(1), p(2)] });
+		w.deps.batch!.openBatches = async () => {
+			throw new Error('502');
+		};
+		expect(await runSweep(w.deps)).toEqual([]);
+		expect(w.lines.at(-1)).toBe('batch pass failed (502); merging nothing this run');
+	});
+
+	it('never lists a batch PR as a candidate', () => {
+		expect(
+			candidates([p(1), pr(2, { headRef: 'batch/m0-1-3' })], REPO).map((x) => x.number)
+		).toEqual([1]);
+	});
+});
+
+describe('merge-batch planning (#1776)', () => {
+	it('takes up to the cap of ready PRs, and none for one alone', () => {
+		expect(planBatch([1, 2, 3, 4, 5], [])).toEqual([1, 2, 3, 4]);
+		expect(planBatch([7], [])).toEqual([]);
+		expect(planBatch([1, 2, 3], [], 2)).toEqual([1, 2]);
+	});
+	it('bisects the ready suspects: the first half, down to one', () => {
+		expect(planBatch([1, 2, 3, 4, 5], [1, 2, 3, 4])).toEqual([1, 2]);
+		expect(planBatch([3, 4, 5], [3, 4])).toEqual([3]);
+		expect(planBatch([4, 5], [4])).toEqual([4]);
+		expect(planBatch([5, 6], [9])).toEqual([5, 6]);
+	});
+	it('carries the suspects: a red batch’s members, a green one’s less what merged, none after a culprit', () => {
+		const st = (members: number[], suspects: number[]) => ({
+			base: 'm',
+			members: members.map((number) => ({ number, sha: `s${number}` })),
+			suspects
+		});
+		expect(nextSuspects(st([1, 2, 3, 4], []), true)).toEqual([1, 2, 3, 4]);
+		expect(nextSuspects(st([1, 2], [1, 2, 3, 4]), false)).toEqual([3, 4]);
+		expect(nextSuspects(st([3], [3, 4]), true)).toEqual([]);
+	});
+	it('round-trips its state through the PR body, and reads garbage as none', () => {
+		const state = { base: 'abc1234def', members: [{ number: 5, sha: 'aa' }], suspects: [5, 6] };
+		expect(parseBatchState(batchBody(state))).toEqual(state);
+		expect(parseBatchState('no tag')).toBeNull();
+		expect(parseBatchState('<!-- merge-batch: {"base":1} -->')).toBeNull();
+	});
+	it('reads its checks: pending, green, red, or only cancelled', () => {
+		const checks = ['ci', 'visual'] as const;
+		expect(batchOutcome([], checks)).toEqual({
+			kind: 'pending',
+			reason: 'no ci check, no visual check',
+			noCi: true
+		});
+		expect(batchOutcome(GREEN(), checks)).toEqual({ kind: 'green' });
+		expect(batchOutcome([run('ci', 'failure'), run('visual', null, 'queued')], checks).kind).toBe(
+			'red'
+		);
+		expect(batchOutcome([run('ci', 'cancelled'), run('visual', 'success')], checks)).toEqual({
+			kind: 'cancelled'
+		});
+		expect(
+			batchOutcome([run('ci', 'failure'), run('ci', 'success'), run('visual', 'success')], checks)
+		).toEqual({
+			kind: 'green'
+		});
+	});
+	it('a culprit tag names only that head', () => {
+		expect(
+			isCulprit('abcdef1234', culpritShas([{ body: '<!-- batch-culprit: abcdef1 -->' }]))
+		).toBe(true);
+		expect(isCulprit('ffff', culpritShas([{ body: '<!-- batch-culprit: abcdef1 -->' }]))).toBe(
+			false
+		);
 	});
 });

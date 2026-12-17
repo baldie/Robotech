@@ -33,7 +33,14 @@
 //      a run, and the next waits for main's `ci` on that merge. A PR already
 //      up to date merges at once. Main unreadable: it merges nothing; a
 //      containment check that fails reads as stale;
-//   7. a merge commit, pinned to the head SHA we checked, 30 s between merges.
+//   7. a merge commit, pinned to the head SHA we checked, 30 s between merges;
+//   8. merge batches (#1776, merge-batch.ts): when two or more PRs pass 1-6,
+//      it tests them together first, on a `batch/*` branch (main plus each,
+//      in queue order, at most 4) whose PR the ordinary pull_request CI
+//      checks. Green: it merges each member as in 7, and main is then the
+//      tested tree. Red: it tests the first half, down to one, and names the
+//      culprit on its PR. While a batch runs nothing else merges; on a red
+//      main the batch is closed and 6 applies. One ready PR: 6 as before.
 //
 // Then it flags stuck agent PRs (#1024): an `issue-*` PR that conflicts with
 // main or has `ci` / `visual` red, untouched for 30 minutes, gets the `stuck`
@@ -64,11 +71,30 @@ import { BATCH_MINUTES } from '../release/batch.mjs';
 import { isQuietHour, pacificHour } from '../release/quiet-hours.mjs';
 import { countBuiltSince, vercelClient } from '../release/vercel.ts';
 import { agentMarkerIn, CLOUD_FOOTER, DAVID_ID, hasAgentFooter } from './agent-comment.ts';
-import { LABELS } from './labels.ts';
+import { HELD_LABEL, LABELS } from './labels.ts';
+import {
+	BATCH_CAP,
+	BATCH_NO_CI_MS,
+	BATCH_TIMEOUT_MS,
+	batchBody,
+	batchOutcome,
+	batchRef,
+	batchTitle,
+	culpritComment,
+	culpritShas,
+	isBatchRef,
+	isCulprit,
+	nextSuspects,
+	parseBatchState,
+	planBatch,
+	type BatchMember,
+	type BatchPr,
+	type BatchState
+} from './merge-batch.ts';
 import { failingRun, redBugFor, redDeps, runRedCi, type RedBug } from './red-main.ts';
 import { refreshable } from './refresh.ts';
 import { runReviewRecordPass, type ReviewComment, type ReviewRecordDeps } from './review-record.ts';
-import { ticketView, writeStatus } from './status.ts';
+import { STATUS_WRITERS, ticketView, writeStatus } from './status.ts';
 import {
 	needsReview,
 	reviewAllows,
@@ -120,9 +146,11 @@ export interface MainCommit {
 	date: string;
 }
 
-/** PRs worth a closer look, oldest (lowest number) first. */
+/** PRs worth a closer look, oldest (lowest number) first; never a merge batch's own PR (#1776). */
 export function candidates(prs: OpenPr[], repo: string): OpenPr[] {
-	return prs.filter((pr) => !pr.draft && pr.headRepo === repo).sort((a, b) => a.number - b.number);
+	return prs
+		.filter((pr) => !pr.draft && pr.headRepo === repo && !isBatchRef(pr.headRef))
+		.sort((a, b) => a.number - b.number);
 }
 
 /** A check's latest run (a re-run has a higher id). */
@@ -744,6 +772,71 @@ export interface SweepDeps {
 	mainHead?(): Promise<string>;
 	containsMain?(sha: string, mainSha: string): Promise<boolean>;
 	openRedBugs?(): Promise<RedBug[]>;
+	/**
+	 * Merge batches (#1776). Absent (older callers and tests), or without
+	 * `mainHead`: one at a time, as #1678 left it.
+	 */
+	batch?: BatchDeps;
+}
+
+/** The GitHub side of merge batches (#1776); see merge-batch.ts. */
+export interface BatchDeps {
+	/** Defaults to BATCH_CAP. */
+	cap?: number;
+	/** Open `batch/*` PRs from this repo, oldest first. */
+	openBatches(): Promise<BatchPr[]>;
+	/** Creates (or resets) branch `ref` at `sha`. */
+	createBranch(ref: string, sha: string): Promise<void>;
+	/** Merges `sha` into branch `ref` server-side: `conflict` on a 409, `nothing` when already in it. */
+	mergeInto(ref: string, sha: string, message: string): Promise<'merged' | 'conflict' | 'nothing'>;
+	deleteBranch(ref: string): Promise<void>;
+	/** Opens the batch PR (ready, base main); returns its number. */
+	openPr(ref: string, title: string, body: string): Promise<number>;
+	/** Comments why, closes the batch PR and deletes its branch. */
+	closeBatch(n: number, ref: string, why: string): Promise<void>;
+	/** Head SHAs named culprit on PR `n` in trusted comments. */
+	culpritMarks(n: number): Promise<string[]>;
+	comment(n: number, body: string): Promise<void>;
+	/** The commit's tree SHA, to confirm main landed on the tested tree. */
+	treeOf?(sha: string): Promise<string>;
+}
+
+/** A PR in batch terms: what decide() and the gates say, read once. */
+type PrInput = Parameters<typeof decide>[0];
+
+/** decide() with the review gate and shot rule read for a PR that could merge now. */
+async function gatedVerdict(deps: SweepDeps, pr: OpenPr, input: PrInput): Promise<Verdict> {
+	const verdict = decide(input);
+	// The review gate is read only for a PR that could merge now (#1424).
+	if (!verdict.merge) return verdict;
+	const gate = await readReviewGate(
+		{
+			prFiles: deps.prFiles ?? (() => Promise.reject(new Error('no file reader'))),
+			reviewStatuses: deps.reviewStatuses ?? (() => Promise.reject(new Error('no status reader')))
+		},
+		pr,
+		input.checkedSha
+	);
+	if (gate.error) deps.log(`#${pr.number}: review gate read failed, ${gate.error}`);
+	const shots = await readShotGate(
+		{ issueLabels: deps.issueLabels ?? (() => Promise.reject(new Error('no label reader'))) },
+		pr,
+		deps.repo
+	);
+	if (shots.error) deps.log(`#${pr.number}: shot rule read failed, ${shots.error}`);
+	if (shots.missing) await noteMissingShots(deps, pr.number, shots.bugs ?? []);
+	return decide({ ...input, review: gate, shots });
+}
+
+/** Named culprit of a red batch at this very head (#1776). Unreadable: not a culprit. */
+async function culpritNow(deps: SweepDeps, pr: OpenPr): Promise<boolean> {
+	if (!deps.batch) return false;
+	try {
+		return isCulprit(pr.headSha, await deps.batch.culpritMarks(pr.number));
+	} catch (e) {
+		deps.log(`#${pr.number}: could not read culprit notes, ${(e as Error).message}`);
+		return false;
+	}
 }
 
 export async function runSweep(deps: SweepDeps): Promise<number[]> {
@@ -785,6 +878,17 @@ export async function runSweep(deps: SweepDeps): Promise<number[]> {
 			return [];
 		}
 	}
+	// Merge batches (#1776): when two or more are ready, test them together.
+	if (deps.batch && main) {
+		try {
+			const r = await runBatchPass({ ...deps, batch: deps.batch }, list, main, deploys);
+			if (r.handled) return r.merged;
+		} catch (e) {
+			deps.log(`batch pass failed (${(e as Error).message}); merging nothing this run`);
+			return [];
+		}
+	}
+
 	/** One untested combination a run: a stale-base PR, or the fix on a red main. */
 	let untested = false;
 
@@ -803,27 +907,9 @@ export async function runSweep(deps: SweepDeps): Promise<number[]> {
 			runs: await deps.checkRuns(pr.headSha),
 			deploys
 		};
-		let verdict = decide(input);
-		// The review gate is read only for a PR that could merge now (#1424).
-		if (verdict.merge) {
-			const gate = await readReviewGate(
-				{
-					prFiles: deps.prFiles ?? (() => Promise.reject(new Error('no file reader'))),
-					reviewStatuses:
-						deps.reviewStatuses ?? (() => Promise.reject(new Error('no status reader')))
-				},
-				pr,
-				pr.headSha
-			);
-			if (gate.error) deps.log(`#${pr.number}: review gate read failed, ${gate.error}`);
-			const shots = await readShotGate(
-				{ issueLabels: deps.issueLabels ?? (() => Promise.reject(new Error('no label reader'))) },
-				pr,
-				deps.repo
-			);
-			if (shots.error) deps.log(`#${pr.number}: shot rule read failed, ${shots.error}`);
-			if (shots.missing) await noteMissingShots(deps, pr.number, shots.bugs ?? []);
-			verdict = decide({ ...input, review: gate, shots });
+		let verdict = await gatedVerdict(deps, pr, input);
+		if (verdict.merge && (await culpritNow(deps, pr))) {
+			verdict = { merge: false, reason: 'named culprit of a red merge batch (#1776)' };
 		}
 		if (verdict.merge && main) verdict = await mainAllows(deps, pr, main, redBugs, untested);
 		if (!verdict.merge) {
@@ -888,6 +974,292 @@ async function mainAllows(
 	};
 }
 
+// --- Merge batches (#1776) --------------------------------------------------
+
+type BatchSweepDeps = SweepDeps & { batch: BatchDeps; mainHead(): Promise<string> };
+
+/** Held or stuck PRs stay out of batches; Tower or a follow-up owns them. */
+const KEEP_OUT = [HELD_LABEL, STUCK_LABEL];
+
+/**
+ * One batch step (#1776): close a stale batch, wait on a running one, merge a
+ * green one's members, bisect a red one, then open the next. `handled` false
+ * hands the run to the one-at-a-time loop (no batch could be built, the batch
+ * CI never started, or main is red); it never is after a merge.
+ */
+async function runBatchPass(
+	deps: SweepDeps & { batch: BatchDeps },
+	list: OpenPr[],
+	main: MainState,
+	deploys: number
+): Promise<{ handled: boolean; merged: number[] }> {
+	const b = deps.batch;
+	const d = deps as BatchSweepDeps;
+	const now = deps.now().getTime();
+	const open = await b.openBatches();
+	for (const extra of open.slice(1)) {
+		await b.closeBatch(extra.number, extra.ref, 'Closed: another merge batch is open.');
+		deps.log(`batch #${extra.number}: closed, another batch is open`);
+	}
+	let batch = open[0] ?? null;
+	const close = async (why: string) => {
+		await b.closeBatch(batch!.number, batch!.ref, `Closed: ${why}.`);
+		deps.log(`batch #${batch!.number}: closed, ${why}`);
+		batch = null;
+	};
+	if (main.red) {
+		// #1678's hold: the fix merges first, one at a time.
+		if (batch) await close('main is red (#1678), the fix merges first');
+		return { handled: false, merged: [] };
+	}
+
+	let suspects: number[] = [];
+	const merged: number[] = [];
+	if (batch) {
+		const st: BatchState | null = batch.state;
+		const why = st ? staleReason(st, list, main.head) : 'its body carries no batch state';
+		if (why) {
+			suspects = st?.suspects ?? [];
+			await close(why);
+		}
+	}
+	if (batch && batch.state) {
+		const st: BatchState = batch.state;
+		const out = batchOutcome(await deps.checkRuns(batch.headSha), REQUIRED_CHECKS);
+		const age = now - Date.parse(batch.createdAt);
+		if (out.kind === 'pending') {
+			if (out.noCi && age >= BATCH_NO_CI_MS) {
+				await close('its CI never started, so one at a time this run');
+				return { handled: false, merged: [] };
+			}
+			if (age >= BATCH_TIMEOUT_MS) {
+				await close(
+					`still ${out.reason} after ${Math.round(age / 60_000)} min, so one at a time this run`
+				);
+				return { handled: false, merged: [] };
+			}
+			deps.log(`batch #${batch.number}: waits, ${out.reason}`);
+			return { handled: true, merged: [] };
+		}
+		if (out.kind === 'cancelled') {
+			suspects = st.suspects;
+			await close('its checks were cancelled; the next batch tests them again');
+		} else if (out.kind === 'red') {
+			const failed = out.failed.join(' and ');
+			if (st.members.length === 1) {
+				const culprit = st.members[0]!;
+				await b.comment(
+					culprit.number,
+					culpritComment({
+						pr: culprit,
+						base: st.base,
+						batchPr: batch.number,
+						failed: out.failed,
+						...(out.url ? { url: out.url } : {})
+					})
+				);
+				deps.log(`#${culprit.number}: named culprit of red batch #${batch.number}`);
+				suspects = nextSuspects(st, true);
+				await close(`${failed} red; #${culprit.number} is the culprit, named on its PR`);
+			} else {
+				suspects = nextSuspects(st, true);
+				await close(`${failed} red; the next batch tests the first half`);
+			}
+		} else {
+			const done = await mergeMembers(d, batch, list, deploys);
+			merged.push(...done.merged);
+			deploys = done.deploys;
+			suspects = nextSuspects(st, false);
+			const all = done.merged.length === st.members.length;
+			await close(
+				all
+					? `${REQUIRED_CHECKS.join(' and ')} green; merged ${done.merged.map((n) => `#${n}`).join(', ')}`
+					: `green, but merged only ${done.merged.map((n) => `#${n}`).join(', ') || 'none'}; ${done.stopped}`
+			);
+			if (!all) return { handled: true, merged };
+			main = { ...main, head: await d.mainHead() };
+			list = candidates(await deps.listOpenPrs(), deps.repo);
+		}
+	}
+
+	// The next batch, on main's head now.
+	const ready = await readyForBatch(deps, list, deploys, suspects, b.cap ?? BATCH_CAP);
+	const members = planBatch(
+		ready.map((p) => p.number),
+		suspects,
+		b.cap ?? BATCH_CAP
+	);
+	if (members.length === 0) return { handled: merged.length > 0, merged };
+	const ref = batchRef(main.head, members);
+	try {
+		await b.createBranch(ref, main.head);
+		const inBatch: BatchMember[] = [];
+		for (const n of members) {
+			const pr = ready.find((p) => p.number === n)!;
+			try {
+				const res = await b.mergeInto(
+					ref,
+					pr.headSha,
+					`Merge batch: #${n} (${pr.headSha.slice(0, 7)})`
+				);
+				if (res === 'conflict') {
+					deps.log(`#${n}: conflicts in the combination; waits for the next round`);
+					continue;
+				}
+				inBatch.push({ number: n, sha: pr.headSha });
+			} catch (e) {
+				deps.log(`#${n}: could not join the batch, ${(e as Error).message}`);
+			}
+		}
+		const lone = inBatch.length === 1 && !suspects.includes(inBatch[0]!.number);
+		if (inBatch.length === 0 || lone) {
+			await b.deleteBranch(ref);
+			deps.log(
+				`no batch: ${inBatch.length} PR${inBatch.length === 1 ? '' : 's'} merged cleanly into it`
+			);
+			return { handled: merged.length > 0, merged };
+		}
+		const openNums = new Set(list.map((p) => p.number));
+		const state: BatchState = {
+			base: main.head,
+			members: inBatch,
+			suspects: suspects.filter((n) => openNums.has(n))
+		};
+		const n = await b.openPr(ref, batchTitle(state), batchBody(state));
+		deps.log(
+			`batch #${n}: opened on main ${main.head.slice(0, 7)} with ${inBatch.map((m) => `#${m.number}`).join(', ')}`
+		);
+		return { handled: true, merged };
+	} catch (e) {
+		deps.log(`could not build batch ${ref} (${(e as Error).message})`);
+		try {
+			await b.deleteBranch(ref);
+		} catch {
+			// Left for the next build to reset.
+		}
+		return { handled: merged.length > 0, merged };
+	}
+}
+
+/** Why an open batch no longer stands for what would merge now; null while it does. */
+export function staleReason(st: BatchState, list: OpenPr[], mainHead: string): string | null {
+	if (st.base !== mainHead) return `main moved to ${mainHead.slice(0, 7)}`;
+	for (const m of st.members) {
+		const pr = list.find((p) => p.number === m.number);
+		if (!pr) return `#${m.number} is closed or a draft`;
+		if (pr.headSha !== m.sha) return `#${m.number} has new commits`;
+		const label = (pr.labels ?? []).find((l) => KEEP_OUT.includes(l));
+		if (label) return `#${m.number} is ${label}`;
+	}
+	return null;
+}
+
+/** The PRs the one-at-a-time sweep would merge now, less culprits, held and stuck ones. */
+async function readyForBatch(
+	deps: SweepDeps,
+	list: OpenPr[],
+	deploys: number,
+	suspects: number[],
+	cap: number
+): Promise<OpenPr[]> {
+	const ready: OpenPr[] = [];
+	for (const pr of list) {
+		if (suspects.length === 0 && ready.length >= cap) break;
+		if ((pr.labels ?? []).some((l) => KEEP_OUT.includes(l))) continue;
+		const fresh = await deps.getPr(pr.number);
+		if (fresh.draft) continue;
+		const verdict = await gatedVerdict(deps, pr, {
+			mergeableState: fresh.mergeableState,
+			headSha: fresh.headSha,
+			checkedSha: pr.headSha,
+			runs: await deps.checkRuns(pr.headSha),
+			deploys
+		});
+		if (!verdict.merge) {
+			deps.log(`#${pr.number}: not batched, ${verdict.reason}`);
+			if (verdict.stop) break;
+			continue;
+		}
+		if (await culpritNow(deps, pr)) {
+			deps.log(`#${pr.number}: not batched, named culprit of a red merge batch`);
+			continue;
+		}
+		ready.push(pr);
+	}
+	return ready;
+}
+
+/**
+ * Merges a green batch's members in order, each pinned to the head the batch
+ * tested, through the same gates as ever. Stops at the first that cannot
+ * merge: the members after it were tested only on top of it.
+ */
+async function mergeMembers(
+	deps: BatchSweepDeps,
+	batch: BatchPr,
+	list: OpenPr[],
+	deploys: number
+): Promise<{ merged: number[]; deploys: number; stopped: string }> {
+	const st = batch.state!;
+	const merged: number[] = [];
+	const batchMinutes = deps.batchMinutes ?? BATCH_MINUTES;
+	let stopped = '';
+	for (const m of st.members) {
+		const pr = list.find((p) => p.number === m.number) ?? {
+			number: m.number,
+			draft: false,
+			headSha: m.sha,
+			headRepo: deps.repo
+		};
+		const fresh = await deps.getPr(m.number);
+		if (fresh.draft) {
+			stopped = `#${m.number} is now a draft`;
+			break;
+		}
+		const verdict = await gatedVerdict(deps, pr, {
+			// The batch merged it cleanly; GitHub may still be recomputing after the last merge.
+			mergeableState: fresh.mergeableState === 'dirty' ? 'dirty' : 'clean',
+			headSha: fresh.headSha,
+			checkedSha: m.sha,
+			runs: await deps.checkRuns(m.sha),
+			deploys
+		});
+		if (!verdict.merge) {
+			stopped = `#${m.number}: ${verdict.reason}`;
+			break;
+		}
+		if (merged.length > 0) await deps.sleep(MERGE_GAP_MS);
+		try {
+			await deps.merge(m.number, m.sha);
+		} catch (e) {
+			stopped = `#${m.number}: merge refused, ${(e as Error).message}`;
+			break;
+		}
+		merged.push(m.number);
+		if (!isQuietHour(pacificHour(deps.now())))
+			deploys += deploysAdded(merged.length - 1, batchMinutes);
+		deps.log(`#${m.number}: merged ${m.sha.slice(0, 7)} (batch #${batch.number} green)`);
+	}
+	if (stopped) deps.log(`batch #${batch.number}: stopped, ${stopped}`);
+	if (merged.length === st.members.length && deps.batch.treeOf) {
+		try {
+			const head = await deps.mainHead();
+			const [got, want] = await Promise.all([
+				deps.batch.treeOf(head),
+				deps.batch.treeOf(batch.headSha)
+			]);
+			deps.log(
+				got === want
+					? `main ${head.slice(0, 7)} is the tree batch #${batch.number} tested`
+					: `main ${head.slice(0, 7)} differs from the tree batch #${batch.number} tested; its own ci decides`
+			);
+		} catch (e) {
+			deps.log(`could not compare main with the batch tree, ${(e as Error).message}`);
+		}
+	}
+	return { merged, deploys, stopped };
+}
+
 /** Posts the shot rule's one comment on a PR (#1444), unless it is there already. */
 async function noteMissingShots(deps: SweepDeps, n: number, bugs: number[]): Promise<void> {
 	if (!deps.issueComments || !deps.comment) return;
@@ -923,6 +1295,8 @@ export function githubDeps(
 			const text = (await res.text()).slice(0, 300);
 			throw new Error(`${init.method ?? 'GET'} ${path}: ${res.status} ${text}`);
 		}
+		// 204: no body (a ref deleted, a merge with nothing to merge).
+		if (res.status === 204) return undefined as T;
 		return (await res.json()) as T;
 	}
 
@@ -933,10 +1307,95 @@ export function githubDeps(
 		labels?: { name: string }[];
 		mergeable_state?: string;
 		body?: string | null;
+		created_at?: string;
+	};
+
+	const deleteBranch = async (ref: string) => {
+		try {
+			await api(`/git/refs/heads/${ref}`, { method: 'DELETE' });
+		} catch (e) {
+			// Gone already.
+			if (!/: (404|422) /.test((e as Error).message)) throw e;
+		}
+	};
+	const postComment = async (n: number, body: string) => {
+		await api(`/issues/${n}/comments`, { method: 'POST', body: { body } });
+	};
+	const batch: BatchDeps = {
+		async openBatches() {
+			const out: BatchPr[] = [];
+			for (let page = 1; page <= 10; page++) {
+				const rows = await api<RawPr[]>(`/pulls?state=open&per_page=100&page=${page}`);
+				for (const r of rows) {
+					if (r.head.repo?.full_name !== repo || !isBatchRef(r.head.ref)) continue;
+					out.push({
+						number: r.number,
+						ref: r.head.ref,
+						headSha: r.head.sha,
+						createdAt: r.created_at ?? new Date().toISOString(),
+						state: parseBatchState(r.body ?? '')
+					});
+				}
+				if (rows.length < 100) break;
+			}
+			return out.sort((a, b) => a.number - b.number);
+		},
+		async createBranch(ref, sha) {
+			try {
+				await api('/git/refs', { method: 'POST', body: { ref: `refs/heads/${ref}`, sha } });
+			} catch (e) {
+				// 422: left over from an earlier batch; reset it.
+				if (!/: 422 /.test((e as Error).message)) throw e;
+				await api(`/git/refs/heads/${ref}`, { method: 'PATCH', body: { sha, force: true } });
+			}
+		},
+		async mergeInto(ref, sha, message) {
+			try {
+				const res = await api<{ sha: string } | undefined>('/merges', {
+					method: 'POST',
+					body: { base: ref, head: sha, commit_message: message }
+				});
+				return res ? 'merged' : 'nothing';
+			} catch (e) {
+				if (/: 409 /.test((e as Error).message)) return 'conflict';
+				throw e;
+			}
+		},
+		deleteBranch,
+		async openPr(ref, title, body) {
+			const pr = await api<{ number: number }>('/pulls', {
+				method: 'POST',
+				body: { title, head: ref, base: 'main', body, draft: false }
+			});
+			return pr.number;
+		},
+		async closeBatch(n, ref, why) {
+			await postComment(n, `${why}\n\n---\n_Merge sweep (#1776)_`);
+			await api(`/pulls/${n}`, { method: 'PATCH', body: { state: 'closed' } });
+			await deleteBranch(ref);
+		},
+		async culpritMarks(n) {
+			type RawComment = { body?: string; user: { login: string } | null };
+			const out: { body: string }[] = [];
+			for (let page = 1; page <= 10; page++) {
+				const rows = await api<RawComment[]>(`/issues/${n}/comments?per_page=100&page=${page}`);
+				for (const r of rows) {
+					// Only the sweep's own notes count: anyone may comment on a public repo.
+					if (STATUS_WRITERS.includes(r.user?.login ?? '')) out.push({ body: r.body ?? '' });
+				}
+				if (rows.length < 100) break;
+			}
+			return culpritShas(out);
+		},
+		comment: postComment,
+		async treeOf(sha) {
+			return (await api<{ commit: { tree: { sha: string } } }>(`/commits/${sha}`)).commit.tree.sha;
+		}
 	};
 
 	return {
 		repo,
+		batch,
 		now: () => new Date(),
 		sleep: (ms) => sleep(ms),
 		log: (line) => console.log(line),

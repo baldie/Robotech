@@ -93,32 +93,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'Dolls become Protoculture to spend: a countdown between waves, and at a depot 1-4 buy a beacon, missiles or a max upgrade; N is Ready',
 		issue: 1616
 	}),
-	// `?aiedit=on` (core/ai/behaviourEdit aiEditEnabled, ui/aiEditor/panel): an AI button
-	// and the I key open the intruder's behaviour table over play.
-	toggle({
-		param: 'aiedit',
-		on: 'on',
-		label: 'AI behaviour editor',
-		about:
-			'An AI button (or I) opens the five intruder rules over play: edit them, watch its scores, export',
-		issue: 286
-	}),
-	// `?at=inside`, the interior's own capture pose, opens in the city (core/city/pick);
-	// `?interior=<n>` still picks a building. Kept until the pilot can leave the
-	// Veritech in the city and walk round (David, 2026-12-09).
-	// `?at=chase` (#392, core/city/pick wantsChase, core/run 'chase'): the city,
-	// the arrival already over and the intruder ahead.
-	choice({
-		param: 'at',
-		label: 'Start in',
-		about: 'Where a new run opens: the usual start, inside a building, or the city mid-chase',
-		issue: 392,
-		options: [
-			{ value: 'normal', label: 'Normal start' },
-			{ value: 'inside', label: 'Inside a building' },
-			{ value: 'chase', label: 'City chase' }
-		]
-	}),
 	// `?hazards=on` (core/city/hazards pickHazards, render/city/breakablesView): a dented
 	// car's lamps blink amber with its alarm. `?hazards=off` is the default, by link too.
 	toggle({
@@ -128,19 +102,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			"A dented car's hazard lights blink amber with its alarm, front and back, and stop when it does",
 		issue: 807
-	}),
-	// `?prefabs=old` (core/city/prefabs pickPrefabs): a `sim` switch. A few lots take Low Poly
-	// Tactical City's whole buildings, sealed (#1295); this keeps the generated ones everywhere.
-	choice({
-		param: 'prefabs',
-		label: 'Pre-built buildings',
-		about:
-			"Pre-built: a few lots hold a whole modelled building from a pack (a bank, city hall, shops, flats, a warehouse, a cafe, a parking garage), sealed shut. Old: every building the generator's",
-		issue: 1295,
-		options: [
-			{ value: 'prefab', label: 'Pre-built buildings' },
-			{ value: 'old', label: 'Old' }
-		]
 	}),
 	// `?whitedragon=on` (core/city/pick pickWhiteDragon, core/city/whiteDragon): the White
 	// Dragon's units as a small family restaurant left mid-meal (#1318). `sim`: its tables,
