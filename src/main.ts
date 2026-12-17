@@ -550,6 +550,7 @@ import {
 	restartShown,
 	unlockFromLink
 } from './core/devDevice';
+import { pickMpHost } from './core/net/host';
 import { mpTabsSearch, pickMpTabs, roomCitySearch } from './core/net/mpTabs';
 
 removeCdnDependencies();
@@ -841,8 +842,8 @@ const mpRoom = pickMpTabs(search)
 			.then(async (mp) => {
 				// The page's own pick, as render/city/biome rolls one: its pin, or a new city.
 				const own = pickCitySeed(search, () => Math.floor(Math.random() * 1e6));
-				const join = mp.joinMpRoom(own);
-				return { mp, client: join.client, seed: (await join.seed) ?? own };
+				const join = mp.joinMpRoom(own, undefined, pickMpHost(search));
+				return { mp, client: join.client, host: join.host, seed: (await join.seed) ?? own };
 			})
 			.catch((error: unknown) => {
 				console.warn('The multiplayer tracer could not start', error);
@@ -853,7 +854,13 @@ const mpRoom = pickMpTabs(search)
 const citySearch = roomCitySearch(search, mpRoom?.seed ?? null);
 if (mpRoom)
 	try {
-		mpTabs = mpRoom.mp.startMpTabs(game.scene, document.body, game.shade, mpRoom.client);
+		mpTabs = mpRoom.mp.startMpTabs(
+			game.scene,
+			document.body,
+			game.shade,
+			mpRoom.client,
+			mpRoom.host
+		);
 	} catch (error) {
 		console.warn('The multiplayer tracer could not start', error);
 	}
