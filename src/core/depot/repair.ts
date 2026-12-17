@@ -15,8 +15,8 @@
  * A pilot carries one toolkit at most. A rack holds one kit at a time (#925):
  * while its kit is in a hand or lying where it was dropped (core/hand) the
  * rack is empty, and it is stocked again when that kit is spent on a repair
- * or a dropped one goes home. A depot that has fallen (#454) has no
- * rack: it is gone for the run. A spare Veritech (#451) comes up without one.
+ * or a dropped one goes home. A depot never falls (#1955: a bunker), so
+ * its rack is there all run. A spare Veritech (#451) comes up without one.
  *
  * Standard since #605 A; `?repair=off` is the kill switch. Engine-free: the
  * run (core/run) keeps a `Repair` and asks `repairOffer` what a press does.
@@ -58,24 +58,21 @@ export interface Repair {
 	 * capture pose) or none in hand.
 	 */
 	readonly rack?: number | null;
-	/** The depots fallen this run: no rack there now. */
-	readonly gone: readonly number[];
 }
 
 export function createRepair(): Repair {
-	return { toolkit: false, heldMs: 0, rack: null, gone: [] };
+	return { toolkit: false, heldMs: 0, rack: null };
 }
 
 /** What the context press does now: take a toolkit, hold to repair, or nothing. */
 export type RepairOffer = 'kit' | 'repair' | null;
 
 /**
- * The standing rack within reach of the pilot's feet that still holds its
+ * The rack within reach of the pilot's feet that still holds its
  * kit, or null. `empty`: the racks (by building) whose kit is out, in a hand
  * or lying in the street (#925). `usable`: also faced (#1175, onfoot/facing).
  */
 export function rackAt(
-	r: Repair,
 	racks: readonly Rack[],
 	pilot: Vec3,
 	empty: readonly number[] = [],
@@ -85,7 +82,6 @@ export function rackAt(
 	return (
 		racks.find(
 			(k) =>
-				!r.gone.includes(k.building) &&
 				!empty.includes(k.building) &&
 				Math.hypot(pilot.x - k.at.x, pilot.z - k.at.z) <= t.rackReach &&
 				Math.abs(pilot.y - k.at.y) <= t.sameFloor &&
@@ -115,7 +111,7 @@ export function repairOffer(
 		if (hits <= 0) return null;
 		return Math.hypot(pilot.x - craft.x, pilot.z - craft.z) <= t.craftReach ? 'repair' : null;
 	}
-	return rackAt(r, racks, pilot, empty, t, usable) ? 'kit' : null;
+	return rackAt(racks, pilot, empty, t, usable) ? 'kit' : null;
 }
 
 /** Took a toolkit from the rack at `rack` (its building; #925: that rack is now empty). */
@@ -164,12 +160,6 @@ export function repairHold(r: Repair): Hold {
 /** How full the radial is, 0 to 1: the shared hold's progress (#1764). */
 export function repairFill(r: Repair | null | undefined): number {
 	return r ? holdProgress(repairHold(r)) : 0;
-}
-
-/** A depot fell (#454): its rack is gone for the run. */
-export function depotFell(r: Repair, racks: readonly Rack[], building: number): Repair {
-	if (r.gone.includes(building) || !racks.some((k) => k.building === building)) return r;
-	return { ...r, gone: [...r.gone, building] };
 }
 
 /**

@@ -909,8 +909,8 @@
 		"camera": "-963.3:24:-98,40,180,-4"
 	},
 	"mast-marks-fallen": {
-		"about": "The same depot brought down (#1748, #1762): its mast gone, and the marks on it with it, none left in the air",
-		"query": "biome=city&cityseed=5&intro=0&shotmastmarks&shotruin=49:rubble",
+		"about": "The same depot brought down with ?depotfall=on (#1748, #1762; depots stand for good since #1955): its mast gone, and the marks on it with it, none left in the air",
+		"query": "biome=city&cityseed=5&intro=0&shotmastmarks&depotfall=on&shotruin=49:rubble",
 		"frameMs": 250,
 		"frame": 36,
 		"camera": "-963.3:24:-98,40,180,-4"

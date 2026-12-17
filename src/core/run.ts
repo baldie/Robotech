@@ -173,7 +173,6 @@ import type { CassetteSites } from './cassette/sites';
 import { songRoute, songStart, type StreetGraph } from './cassette/songRun';
 import {
 	createRepair,
-	depotFell,
 	emptyRacks,
 	holdRepair,
 	rackAt,
@@ -1434,7 +1433,7 @@ export function createRun(
 		hangar: rules.spare && rules.death ? createHangar(rules.spare.tuning) : null,
 		// Every disc back on its shelf, every boombox standing, every run (#450, #1482), a retry too.
 		...(rules.cassette ? { cassette: createCassette(rules.cassette.sites) } : {}),
-		// No toolkit, and every depot standing, every run (#446), a retry too.
+		// No toolkit every run (#446), a retry too. Every depot stands for good (#1955).
 		...(rules.repair ? { repair: createRepair() } : {}),
 		// An empty hand and nothing on the ground, every run (#918), a retry too.
 		...(rules.hand ? { hand: createHand() } : {}),
@@ -2263,13 +2262,6 @@ export function buildingFell(run: Run, rules: RunRules, building: number): Run {
 		const down = dollsDown(run.dolls, building);
 		if (down !== run.dolls) run = { ...run, dolls: { ...run.dolls, ...down } };
 	}
-	// A depot's rack goes with it, for the run (#446).
-	const r = run.repair;
-	const racks = rules.repair?.racks;
-	if (r && racks) {
-		const fallen = depotFell(r, racks, building);
-		if (fallen !== r) run = { ...run, repair: fallen };
-	}
 	// The beacon's shelf down with it still there (#927): no strike this run.
 	const site = rules.beacon?.site;
 	const shelf = run.beacon;
@@ -2671,12 +2663,11 @@ export function racksOut(run: Run): number[] {
 }
 
 /**
- * Whether a dropped item's home stands (#924): a kit's rack (none to go
- * back to, it just goes), Minmei's record store. Down, it lies there for good.
+ * Whether a dropped item's home stands (#924): a kit's rack (always: a depot
+ * never falls, #1955), Minmei's record store. Down, it lies there for good.
  */
 export function homeStands(run: Run, rules: RunRules, item: Item): boolean {
-	if (item.kind === 'kit')
-		return item.rack == null || !(run.repair?.gone ?? []).includes(item.rack);
+	if (item.kind === 'kit') return true;
 	if (item.kind === 'beacon') {
 		const shelf = rules.beacon?.site.building;
 		return shelf !== undefined && !(run.hand?.homesDown ?? []).includes(shelf);
@@ -2936,14 +2927,7 @@ function useRepair(
 		if (!pressed) return step;
 		const pilot = run.foot?.position;
 		const from = pilot
-			? rackAt(
-					r,
-					rules.repair.racks,
-					pilot,
-					racksOut(run),
-					rules.repair.tuning,
-					facesSpot(run, rules)
-				)
+			? rackAt(rules.repair.racks, pilot, racksOut(run), rules.repair.tuning, facesSpot(run, rules))
 			: null;
 		return {
 			...step,
@@ -3408,16 +3392,14 @@ export function countdownLeft(run: Run, rules: RunRules): number | null {
 	return secondsLeft(w.phaseMs, economy);
 }
 
-/** Within reach of a standing depot's rack (#1616): its building, or null. */
+/** Within reach of a depot's rack (#1616): its building, or null. A depot never falls (#1955). */
 function depotNear(run: Run, rules: RunRules): number | null {
 	const economy = rules.economy;
 	const racks = rules.repair?.racks;
 	if (!economy || !racks || playerModeOf(run) !== 'foot' || run.drive || run.tramRide) return null;
 	const pilot = bodyAt(run);
-	const gone = run.repair?.gone ?? [];
 	const rack = racks.find(
 		(k) =>
-			!gone.includes(k.building) &&
 			Math.hypot(pilot.x - k.at.x, pilot.z - k.at.z) <= economy.reach &&
 			Math.abs(pilot.y - k.at.y) <= economy.sameFloor
 	);

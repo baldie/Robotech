@@ -7,7 +7,7 @@
  * lies once it is dropped, and is in no list while it is held:
  *
  * - **The repair kit** (#446, #925): its rack while the kit is on it (no rack
- *   while one is in the hand, none whose kit is out or whose depot fell);
+ *   while one is in the hand, none whose kit is out; a depot never falls, #1955);
  *   lying where it was dropped; in the hand, nowhere.
  * - **The targeting beacon** (#927, #998): its shelf; lying where it was
  *   dropped; planted, where it stands until the strike is over (used in
@@ -54,7 +54,7 @@ export function itemLoot(run: ItemState, homes: ItemHomes): LootPoint[] {
 	if (r && !r.toolkit) {
 		const out = emptyRacks(r, droppedKitRacks(run.hand));
 		for (const k of homes.racks ?? [])
-			if (!r.gone.includes(k.building) && !out.includes(k.building))
+			if (!out.includes(k.building))
 				points.push({ id: `rack.${k.building}`, kind: 'toolkit', ...k.at });
 	}
 	const bk = run.beacon;

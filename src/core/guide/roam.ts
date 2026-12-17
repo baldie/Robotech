@@ -318,6 +318,8 @@ export interface RoamBuilding {
 	readonly lot: Rect;
 	readonly top: number;
 	readonly boxes: readonly Box[];
+	/** A depot (#1955): a bunker no foe sets out to bring down. Rounds at a pilot by it still fly. */
+	readonly bunker?: true;
 }
 
 /** The street grid it roams and the buildings it shoots at. */
@@ -469,7 +471,12 @@ export function roamWorld(
 	const buildings = layout.buildings.map((b) => {
 		const boxes = proxies.slice(n, n + b.parts.length);
 		n += b.parts.length;
-		return { lot: b.lot, top: Math.max(...b.parts.map((p) => p.y1)), boxes };
+		return {
+			lot: b.lot,
+			top: Math.max(...b.parts.map((p) => p.y1)),
+			boxes,
+			...(b.depot ? { bunker: true as const } : {})
+		};
 	});
 	const grid = new Map<number, number[]>();
 	buildings.forEach(({ lot }, k) => {

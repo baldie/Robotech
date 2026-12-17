@@ -12,15 +12,7 @@ import { boulevardZ, leadRoute } from '../guide/route';
 import { lookRotation, defaultMissionTuning } from '../mission/sequencer';
 import * as onFootCode from '../onfoot';
 import { PILOT } from '../onfoot';
-import {
-	buildingFell,
-	createRun,
-	repairNow,
-	stepRun,
-	type Run,
-	type RunInput,
-	type RunRules
-} from '../run';
+import { createRun, repairNow, stepRun, type Run, type RunInput, type RunRules } from '../run';
 import type { Vec3 } from '../math';
 import { REPAIR, repairOffer, type Rack } from './repair';
 import { HOLDS } from '../hold/hold';
@@ -182,13 +174,6 @@ describe('repair in a run (#446)', () => {
 		expect(seen.taken).toBe(0);
 		expect(run.repair).toEqual(first.repair);
 	});
-
-	it('a fallen depot has no toolkits for the rest of the run', () => {
-		const run = buildingFell(standing(racks[0]!.at), r, racks[0]!.building);
-		expect(run.repair!.gone).toEqual([racks[0]!.building]);
-		const { seen } = go(run, input([0]), 2);
-		expect(seen.taken).toBe(0);
-	});
 });
 
 describe('repair, wherever David can reach it (#754)', () => {
@@ -212,7 +197,7 @@ describe('repair, wherever David can reach it (#754)', () => {
 				if (!onFootCode.canBoard(pilot, craft, mode, g)) continue;
 				tried++;
 				expect(
-					repairOffer({ toolkit: true, heldMs: 0, gone: [] }, racks, at, craft.position, 1),
+					repairOffer({ toolkit: true, heldMs: 0 }, racks, at, craft.position, 1),
 					`${a} deg, ${d} m`
 				).toBe('repair');
 			}
