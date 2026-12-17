@@ -35,13 +35,13 @@ export const FRONT_DEPTH = 8;
  * bays the core leaves clear (interior.ts `groundFloor`), but a shop is
  * signed on every street it faces and across its whole front: the sign wins,
  * so what stands behind it is its kind's. Empty on any floor but a signed
- * street floor; the White Dragon's room (#1318) keeps to its units.
+ * street floor. The White Dragon's room (#1318) takes the same open zones, so no office
+ * stands behind its signs beyond its units (#1784).
  */
 export function shopZones(inside: Interior, k: number): ShopUnit[] {
 	const floor = inside.floors[k];
 	if (!floor || floor.level !== 0 || inside.shop === undefined) return [];
 	const units = shopUnits(inside, k);
-	if (inside.dragon) return units;
 	const out = [...units];
 	const done: XZ[] = [];
 	for (const f of inside.fronts ?? []) {
