@@ -20,15 +20,13 @@
  *
  * Standard since #605 A; `?repair=off` is the kill switch. Engine-free: the
  * run (core/run) keeps a `Repair` and asks `repairOffer` what a press does.
- * `holdMs` is a pacing guess, not yet seen by David (Taste.md).
+ * The hold's time is the shared hold's `HOLDS.repair` (core/hold, #1764), a
+ * pacing guess not yet seen by David (Taste.md).
  */
-import { USE_HOLD_MS } from '../input/useHold';
 import type { Vec3 } from '../math';
 import { holdProgress, stepHold, type Hold } from '../hold/hold';
 
 export const REPAIR = {
-	/** How long the hold takes, ms: long enough to be tense, never a wait. The Use's hold (#1730). */
-	holdMs: USE_HOLD_MS,
 	/** On foot within this on plan (m) of a rack, the press takes a toolkit... */
 	rackReach: 2.4,
 	/** ...and this far over or under the pilot's feet (m): from the sidewalk, not a roof. */
@@ -163,13 +161,8 @@ export function repairHold(r: Repair): Hold {
 	return { action: 'repair', heldMs: r.heldMs };
 }
 
-/**
- * How full the radial is, 0 to 1: the shared hold's progress (#1764). The
- * tuning is no longer read (the time is `HOLDS.repair`); callers still pass
- * it until the lift's follow-up to #1764 removes `REPAIR.holdMs` with it.
- */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- see above: goes in #1764's lift follow-up
-export function repairFill(r: Repair | null | undefined, _t?: RepairTuning): number {
+/** How full the radial is, 0 to 1: the shared hold's progress (#1764). */
+export function repairFill(r: Repair | null | undefined): number {
 	return r ? holdProgress(repairHold(r)) : 0;
 }
 
