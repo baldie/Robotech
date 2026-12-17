@@ -383,8 +383,11 @@ describe('the Torrak siege walker (#1836)', () => {
 			forward: { x: 0, y: 0, z: -1 },
 			noise: [{ at: pilot, reach: 400 }]
 		};
-		const fired: { from: { x: number; y: number; z: number }; body: typeof at; weight: number }[] =
-			[];
+		const fired: {
+			from: { x: number; y: number; z: number };
+			body: { x: number; y: number; z: number };
+			weight: number;
+		}[] = [];
 		for (let i = 0; i < 60 * 30 && fired.length < 4; i++) {
 			const step = stepRoam(lead, rules, q, STEP_MS);
 			for (const s of step.shots)
