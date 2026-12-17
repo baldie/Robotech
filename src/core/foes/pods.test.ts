@@ -17,10 +17,12 @@ import {
 	intruderModel,
 	pickPods,
 	PODS,
+	airborne,
 	podVoice,
 	type FoeModelId
 } from './pods';
-import { AIRBORNE_FADE_MS, intruderFalloff, INTRUDER_GAIN } from '../audio/intruder';
+import { intruderFalloff, INTRUDER_GAIN } from '../audio/intruder';
+import { createBoss, type BossFeet } from './bossMoves';
 
 const layout = cityLayout(7);
 const world = roamWorld(layout, cityWorld(layout));
@@ -122,24 +124,38 @@ describe('the battle pods (#448)', () => {
 
 describe('the flight loop only plays in the air (#1865)', () => {
 	const full = INTRUDER_GAIN * intruderFalloff(30);
-	const walker = (grounded: boolean) => ({ stand: 13, grounded, stride: 0, hopMs: 0 });
 	const heard = { gain: full, pan: 0 };
+	const walker = (grounded: boolean) => ({ stand: 13, grounded, stride: 0, hopMs: 0 });
+	const boss = (feet: BossFeet) => ({ ...createBoss(1), feet });
+	const models = Object.keys(FOE_LOOKS) as FoeModelId[];
+	const engine = (model: FoeModelId) => FOE_LOOKS[model].voice.engine;
 
-	it('is silent while a walker stands, whatever its model', () => {
-		for (const model of Object.keys(FOE_LOOKS) as FoeModelId[])
-			expect(podVoice(heard, walker(true), model).gain).toBe(0);
+	it('reads the air from the core record: a walker grounded or the boss afoot is on its feet', () => {
+		expect(airborne({ walker: walker(true) })).toBe(0);
+		expect(airborne({ walker: walker(false) })).toBe(1);
+		expect(airborne({ boss: boss('afoot') })).toBe(0);
+		for (const feet of ['air', 'landing', 'lifting'] as const)
+			expect(airborne({ boss: boss(feet) })).toBe(1);
+		expect(airborne({})).toBe(1);
 	});
 
-	it('is the full falloff while it is airborne or never walked', () => {
-		for (const model of Object.keys(FOE_LOOKS) as FoeModelId[]) {
-			const engine = FOE_LOOKS[model].voice.engine;
-			expect(podVoice(heard, walker(false), model).gain).toBeCloseTo(full * engine, 9);
-			expect(podVoice(heard, null, model).gain).toBeCloseTo(full * engine, 9);
+	it('is silent on its feet, for every model, the boss (no walker) included', () => {
+		for (const model of models) {
+			expect(podVoice(heard, { walker: walker(true) }, model).gain).toBe(0);
+			expect(podVoice(heard, { boss: boss('afoot') }, model).gain).toBe(0);
 		}
+		// The Queadluun-Rau kinds (#1834, #1831): no walker in play, so only the boss's feet say it.
+		expect(podVoice(heard, { walker: null, boss: boss('afoot') }, 'miriya').gain).toBe(0);
+		expect(podVoice(heard, { walker: null, boss: boss('afoot') }, 'queadluun').gain).toBe(0);
 	});
 
-	it('fades over about 0.3 s', () => {
-		expect(AIRBORNE_FADE_MS).toBeGreaterThanOrEqual(200);
-		expect(AIRBORNE_FADE_MS).toBeLessThanOrEqual(400);
+	it('is the full falloff in the air: flying, jumping, landing or lifting', () => {
+		for (const model of models) {
+			const loud = full * engine(model);
+			expect(podVoice(heard, { walker: walker(false) }, model).gain).toBeCloseTo(loud, 9);
+			expect(podVoice(heard, {}, model).gain).toBeCloseTo(loud, 9);
+			for (const feet of ['air', 'landing', 'lifting'] as const)
+				expect(podVoice(heard, { boss: boss(feet) }, model).gain).toBeCloseTo(loud, 9);
+		}
 	});
 });
