@@ -46,7 +46,9 @@ import {
 	isCulprit,
 	nextSuspects,
 	parseBatchState,
+	parseMemberTdd,
 	planBatch,
+	tddLines,
 	type BatchPr
 } from './merge-batch.ts';
 import type { ReviewGate, ReviewStatus } from './review-gate.ts';
@@ -1156,6 +1158,7 @@ describe('merge batches (#1776)', () => {
 		const comments: Record<number, string[]> = {};
 		const closed: { number: number; why: string }[] = [];
 		const lines: string[] = [];
+		const bodies: string[] = [];
 		let nextPr = 900;
 		const batch: BatchDeps = {
 			...(o.cap ? { cap: o.cap } : {}),
@@ -1170,6 +1173,7 @@ describe('merge batches (#1776)', () => {
 			deleteBranch: async (ref) => void branches.delete(ref),
 			openPr: async (ref, _title, body) => {
 				const number = nextPr++;
+				bodies.push(body);
 				open.push({
 					number,
 					ref,
@@ -1225,6 +1229,7 @@ describe('merge batches (#1776)', () => {
 			closed,
 			lines,
 			open,
+			bodies,
 			branches,
 			/** The open batch's members, in order. */
 			members: () => open[0]?.state?.members.map((m) => m.number) ?? [],
@@ -1265,6 +1270,22 @@ describe('merge batches (#1776)', () => {
 			{ number: 900, why: 'Closed: ci and visual green; merged #1, #2, #3.' }
 		]);
 		expect(w.open).toEqual([]);
+	});
+
+	it("carries each member's own TDD gate lines into the batch body (#1912)", async () => {
+		const w = world({
+			prs: [
+				p(1, { body: `${OPUS}\n\nNo new behaviour: a restructure\nLate test: x: found late` }),
+				p(2),
+				p(3, { body: `${OPUS}\nLate test: adds a negative: found while writing the sum` })
+			]
+		});
+		await runSweep(w.deps);
+		expect(w.members()).toEqual([1, 2, 3]);
+		expect(parseMemberTdd(w.bodies[0]!)).toEqual({
+			1: ['No new behaviour: a restructure', 'Late test: x: found late'],
+			3: ['Late test: adds a negative: found while writing the sum']
+		});
 	});
 
 	it('caps a batch at 4, in queue order; the rest wait for the next round', async () => {
@@ -1458,6 +1479,43 @@ describe('merge-batch planning (#1776)', () => {
 		expect(parseBatchState(batchBody(state))).toEqual(state);
 		expect(parseBatchState('no tag')).toBeNull();
 		expect(parseBatchState('<!-- merge-batch: {"base":1} -->')).toBeNull();
+	});
+	it("reads a PR body's TDD gate lines, and nothing else (#1912)", () => {
+		const body = [
+			'Closes #1810',
+			'',
+			'No new behaviour: a restructure, behind the toggle',
+			'  Late test: adds a negative: found while writing the sum',
+			'No new behavior: US spelling counts too',
+			'Late test:',
+			'Mentions `No new behaviour:` in prose, not at a line start.',
+			'Built by: Opus 5.5 (Opus tier)'
+		].join('\n');
+		expect(tddLines(body)).toEqual([
+			'No new behaviour: a restructure, behind the toggle',
+			'Late test: adds a negative: found while writing the sum',
+			'No new behavior: US spelling counts too'
+		]);
+		expect(tddLines('')).toEqual([]);
+	});
+	it("carries each member's TDD gate lines in the body, keyed by PR, out of the gate's own reach", () => {
+		const state = {
+			base: 'abc1234def',
+			members: [
+				{ number: 5, sha: 'aa' },
+				{ number: 6, sha: 'bb' }
+			],
+			suspects: []
+		};
+		const tdd = { 5: ['No new behaviour: a restructure -->}'], 6: [] };
+		const body = batchBody(state, tdd);
+		expect(parseBatchState(body)).toEqual(state);
+		expect(parseMemberTdd(body)).toEqual({ 5: ['No new behaviour: a restructure -->}'] });
+		// No line starts with the gate's words, so a gate reading the batch body
+		// as one PR's never takes a member's line for the whole batch's.
+		expect(tddLines(body)).toEqual([]);
+		expect(parseMemberTdd(batchBody(state))).toEqual({});
+		expect(parseMemberTdd('- #5 tdd: Late test: forged outside the section')).toEqual({});
 	});
 	it('reads its checks: pending, green, red, or only cancelled', () => {
 		const checks = ['ci', 'visual'] as const;

@@ -281,6 +281,24 @@ export async function runTddGate(options: GateOptions): Promise<GateVerdict> {
 	}
 }
 
+/** One member of a merge batch (#1776) as the gate checks it (#1912). */
+export interface BatchGateMember {
+	number: number;
+	/** The member's head, merged into the batch. */
+	sha: string;
+	/** The member's own TDD gate lines, as its PR body holds them. */
+	body: string;
+}
+
+export interface BatchGateOptions extends Omit<GateOptions, 'body'> {
+	members: BatchGateMember[];
+}
+
+export async function runBatchGate(options: BatchGateOptions): Promise<GateVerdict> {
+	void options;
+	return { status: 'skipped', lines: [] };
+}
+
 /** Removes a borrowed node_modules link itself, never what it points at. */
 export function unlinkBorrowed(path: string): void {
 	try {

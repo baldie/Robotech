@@ -105,7 +105,23 @@ export function batchTitle(state: BatchState): string {
 	return `Merge batch: ${list} on main ${state.base.slice(0, 7)}`;
 }
 
-export function batchBody(state: BatchState): string {
+/** A batch member's own TDD gate lines (#1912), by PR number. */
+export type MemberTdd = Record<number, string[]>;
+
+/** The PR body's TDD gate lines (#1557): `No new behaviour:` and `Late test:`. */
+export function tddLines(body: string): string[] {
+	void body;
+	return [];
+}
+
+/** Each member's TDD gate lines as the batch body carries them (#1912). */
+export function parseMemberTdd(body: string): MemberTdd {
+	void body;
+	return {};
+}
+
+export function batchBody(state: BatchState, tdd: MemberTdd = {}): string {
+	void tdd;
 	return [
 		`<!-- merge-batch: ${JSON.stringify(state)} -->`,
 		`The merge sweep (#1776) tests these PRs together on main \`${state.base.slice(0, 7)}\`, merged in this order:`,
