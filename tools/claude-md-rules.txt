@@ -23,6 +23,7 @@
 ## Where things live
 ## Work lives in GitHub issues
 **A red `visual` job blocks the merge**
+**A merge batch is gated member by member**
 **A:**
 **All new audio comes in through this**
 **B:**
@@ -45,6 +46,7 @@
 **Keep work running.**
 **Keel**
 **Lark**
+**Keel**
 **Mark a running follow-up**
 **Never act as David on GitHub.**
 **Never pass `--port`.**
