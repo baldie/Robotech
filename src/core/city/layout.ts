@@ -568,6 +568,8 @@ export interface CityLayout {
 	 * Experimental > U.N. Spacy hangar is on; null if no depot takes one.
 	 */
 	readonly spacyHangar?: SpacyHangar | null;
+	/** Every depot's hangar (#1771). */
+	readonly spacyHangars?: readonly SpacyHangar[];
 	/**
 	 * The kill switch for #1065 (`?deadends=on`): street doors only, as before,
 	 * no back or side doors. Absent in the standard city.

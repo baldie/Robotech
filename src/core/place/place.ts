@@ -29,12 +29,16 @@ export const PLACE_KINDS: { readonly [K in PlaceKind]: PlaceDef<K> } = {
 /** What the lookup needs of the world: the buildings and the hangar, plain data. */
 export interface PlaceWorld {
 	readonly buildings: readonly Building[];
-	readonly hangar: SpacyHangar | null;
+	readonly hangar?: SpacyHangar | null;
+	/** Every depot's hangar (#1771). */
+	readonly hangars?: readonly SpacyHangar[];
 }
 
 /** What of the world moves (#1731): the hangar's deck away from the street opens its shaft. */
 export interface PlaceLive {
 	readonly deckDown?: boolean;
+	/** The building of the hangar whose deck `deckDown` is (#1771): absent, every hangar's. */
+	readonly deckAt?: number;
 }
 
 /** A place: its kind, its rules, and the building it belongs to, if any. */
@@ -50,7 +54,11 @@ const worlds = new WeakMap<object, PlaceWorld>();
 export function placeWorld(layout: Pick<CityLayout, 'buildings' | 'spacyHangar'>): PlaceWorld {
 	let world = worlds.get(layout);
 	if (!world) {
-		world = { buildings: layout.buildings, hangar: layout.spacyHangar ?? null };
+		world = {
+			buildings: layout.buildings,
+			hangar: layout.spacyHangar ?? null,
+			hangars: layout.spacyHangar ? [layout.spacyHangar] : []
+		};
 		worlds.set(layout, world);
 	}
 	return world;

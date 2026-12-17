@@ -225,9 +225,29 @@ export function spacyHangarOf(layout: CityLayout, t: SpacyTuning = SPACY): Spacy
 	return null;
 }
 
+/** Every depot's hangar (#1771): stub, the first only. */
+export function spacyHangarsOf(layout: CityLayout, t: SpacyTuning = SPACY): SpacyHangar[] {
+	const h = spacyHangarOf(layout, t);
+	return h ? [h] : [];
+}
+
+/** Why a depot's lot takes no hangar (#1771), or null if it takes one. Stub. */
+export function hangarMiss(
+	_layout: CityLayout,
+	_building: number,
+	_b: Bunker,
+	_t: SpacyTuning = SPACY
+): 'apron' | 'hall' | null {
+	return null;
+}
+
 /** The city with its hangar (#1258): the layout as it was, the hangar's plan on it (null if no depot takes one). */
 export function withSpacyHangar(layout: CityLayout, t: SpacyTuning = SPACY): CityLayout {
-	return { ...layout, spacyHangar: spacyHangarOf(layout, t) };
+	return {
+		...layout,
+		spacyHangar: spacyHangarOf(layout, t),
+		spacyHangars: spacyHangarsOf(layout, t)
+	};
 }
 
 /** What is dug out of the hold's floor for the hangar: the shaft from the street down, and the hall. */

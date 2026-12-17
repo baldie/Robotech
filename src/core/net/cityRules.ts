@@ -253,7 +253,7 @@ export function buildCityRules(
 		// The U.N. Spacy hangar (#1258, Options > Experimental): its lift, with Guardian to ride it.
 		spacy:
 			sim.layout.spacyHangar && data.guardian
-				? { hangar: sim.layout.spacyHangar, tuning: LIFT }
+				? { hangar: sim.layout.spacyHangar, hangars: [sim.layout.spacyHangar], tuning: LIFT }
 				: null,
 		// Where each pilot is (#1763, core/place), and its rules: no shooting in the hangar (#1731).
 		places: placeWorld(sim.layout),
