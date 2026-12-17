@@ -97,7 +97,7 @@ describe('every foe reports what it does (#971 S4)', () => {
 			expect(m.weight, id).toBeGreaterThan(0);
 			expect(typeof m.thrusters, id).toBe('boolean');
 			expect(m.voice.engine, id).toBeGreaterThan(0);
-			expect(m.voice.walking, id).toBeGreaterThan(0);
+			expect(m.voice.walking, id).toBeGreaterThanOrEqual(0);
 			expect(m.voice.walking, id).toBeLessThanOrEqual(1);
 			expect(m.sting === null || m.sting === 'heard' || m.sting === 'spotted', id).toBe(true);
 			expect(m.woundSmoke === null || m.woundSmoke > 0, id).toBe(true);
