@@ -51,6 +51,23 @@
 		]
 	},
 	{
+		"param": "endlessboss",
+		"label": "Endless: the boss",
+		"about": "Endless waves: the boss in every wave (today), or every fifth wave (5, 10, 15) with the rest bought from a growing budget (spec 8.3)",
+		"issue": 1824,
+		"options": [
+			{
+				"value": null,
+				"label": "Every wave"
+			},
+			{
+				"value": "fifth",
+				"label": "Every fifth wave"
+			}
+		],
+		"kind": "choice"
+	},
+	{
 		"param": "hazards",
 		"label": "Car hazard lights",
 		"about": "A dented car's hazard lights blink amber with its alarm, front and back, and stop when it does",

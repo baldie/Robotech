@@ -21,6 +21,7 @@ import { CRAFTS, PLAYER_CRAFT } from '../../core/craft';
 import type { Vec3 } from '../../core/math';
 import type { InputRecord } from '../../core/net/messages';
 import { createMpClient, type MpClient, type RemotePlayer } from '../../core/net/mp/client';
+import { remotesOnRadar, seenRemotes, type HangarSight } from '../../core/net/mp/hangarView';
 import { createRoomHost } from '../../core/net/mp/host';
 import type { RoomDown, RoomUp } from '../../core/net/mp/messages';
 import { ghostRemotes } from '../../core/net/mp/ghosts';
@@ -56,10 +57,16 @@ const CHANNEL = 'robotech-mptabs';
 export interface MpTabs {
 	/** After each fixed step: the record it took and the run after it (its craft and its pilot on foot). */
 	step(record: InputRecord | null, seat: SeatSource, tick: number): void;
-	/** Each frame: the other players drawn at render time `nowMs`. */
-	draw(nowMs: number, project: (p: Vec3) => Projected): void;
-	/** The other players at render time `nowMs`, for the radar (#1592): where each body is, and their colour. */
-	players(nowMs: number): PlayerAt[];
+	/**
+	 * Each frame: the other players drawn at render time `nowMs`, as `sight`
+	 * allows (#1771: nobody below in a hangar, and nobody at all from below).
+	 */
+	draw(nowMs: number, project: (p: Vec3) => Projected, sight: HangarSight): void;
+	/**
+	 * The other players at render time `nowMs`, for the radar (#1592): where each
+	 * body is, and their colour; one below in a hangar at its lift (#1771).
+	 */
+	players(nowMs: number, world: HangarSight['world']): PlayerAt[];
 	readonly client: MpClient | null;
 }
 
@@ -368,7 +375,7 @@ export function startMpTabs(
 			if (!client || !record) return;
 			client.send(record, seatPose(seat, tick));
 		},
-		draw(nowMs, project) {
+		draw(nowMs, project, sight) {
 			if (!client && !scripted) return;
 			// The scripted seats are there from frame one, before the scene has drawn once
 			// and has a transform matrix to project a tag with: they start on the second.
@@ -377,7 +384,8 @@ export function startMpTabs(
 				return;
 			}
 			// The room gone (the server stopped): nobody else is drawn frozen where they last were.
-			const remotes = host?.link.open === false ? [] : remotesAt(nowMs);
+			// Down in a hangar (#1771): nobody below is drawn, and from below nobody at all.
+			const remotes = host?.link.open === false ? [] : seenRemotes(sight, remotesAt(nowMs));
 			view.update(remotes);
 			tags.update(
 				remotes.map((r) => {
@@ -388,15 +396,9 @@ export function startMpTabs(
 				})
 			);
 		},
-		players(nowMs) {
+		players(nowMs, world) {
 			if ((!client && !scripted) || host?.link.open === false) return [];
-			return remotesAt(nowMs).map((r) => ({
-				id: r.id,
-				colour: r.colour,
-				x: r.pose.x,
-				y: r.pose.y,
-				z: r.pose.z
-			}));
+			return remotesOnRadar(world, remotesAt(nowMs));
 		}
 	};
 }
