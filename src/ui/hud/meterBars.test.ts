@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { baseMeters, meterBars, type MeterBars } from '../../core/meters/meters';
-import { barState, createMeterBars } from './meterBars';
+import { barState, createMeterBars, pickHullRow } from './meterBars';
 
 interface Fake {
 	tag: string;
@@ -12,6 +12,7 @@ interface Fake {
 	children: Fake[];
 	writes: number;
 	setAttribute(name: string, value: string): void;
+	removeAttribute(name: string): void;
 	append(...nodes: Fake[]): void;
 	replaceChildren(...nodes: Fake[]): void;
 }
@@ -31,6 +32,9 @@ function fakeDoc() {
 			writes: 0,
 			setAttribute(name, value) {
 				el.attrs[name] = value;
+			},
+			removeAttribute(name) {
+				delete el.attrs[name];
 			},
 			append(...nodes) {
 				el.children.push(...nodes);
@@ -52,7 +56,7 @@ const bars = (over: Partial<MeterBars> = {}): MeterBars => ({
 
 const ticksOf = (root: Fake, key: string) => {
 	const row = root.children.find((r) => r.dataset['meter'] === key)!;
-	const ticks = row.children[1]!.children;
+	const ticks = row.children[row.children.length - 1]!.children;
 	return { row, total: ticks.length, lit: ticks.filter((t) => t.className === 'tick on').length };
 };
 
@@ -179,5 +183,69 @@ describe('holdGrowth (#488)', () => {
 		hud.update(bars({ gun: { level: 2, max: 11 } }));
 		expect(ticksOf(root, 'gun')).toMatchObject({ total: 10, lit: 2 });
 		expect(ticksOf(root, 'gun').row.className).toBe('meter low');
+	});
+});
+
+describe('the hull in the shield row (#1823)', () => {
+	const hullOf = (root: Fake) => {
+		const row = root.children.find((r) => r.dataset['meter'] === 'shield')!;
+		const part = row.children.find((c) => c.className === 'ticks hull');
+		const ticks = part?.children ?? [];
+		return {
+			row,
+			part,
+			total: ticks.length,
+			lit: ticks.filter((t) => t.className === 'tick on').length
+		};
+	};
+
+	it('sits between the label and the shield ticks, hidden with no hull', () => {
+		const { doc, el } = fakeDoc();
+		const root = el();
+		const hud = createMeterBars(doc, root as unknown as HTMLElement);
+		hud.update(bars());
+		const { row, part } = hullOf(root);
+		expect(row.children.map((c) => c.className)).toEqual(['label', 'ticks hull', 'ticks']);
+		expect(part?.hidden).toBe(true);
+		expect(row.children[0]!.textContent).toBe('Shld');
+		expect(row.dataset['hull']).toBeUndefined();
+	});
+
+	it('draws one solid tick per hull hit left, darkening from the right', () => {
+		const { doc, el } = fakeDoc();
+		const root = el();
+		const hud = createMeterBars(doc, root as unknown as HTMLElement);
+		hud.update(bars({ hull: { level: 2, max: 3 }, shield: { level: 5, max: 5 } }));
+		const h = hullOf(root);
+		expect(h).toMatchObject({ total: 3, lit: 2 });
+		expect(h.part?.hidden).toBe(false);
+		expect(h.part?.children.map((t) => t.className)).toEqual(['tick on', 'tick on', 'tick']);
+		expect(ticksOf(root, 'shield')).toMatchObject({ total: 5, lit: 5 });
+		expect(h.row.children[0]!.textContent).toBe('Hull');
+		expect(h.row.attrs['aria-label']).toBe('Hull and shield');
+		expect(h.row.attrs['aria-valuetext']).toBe('Hull 2 of 3, shield 5 of 5');
+		expect(h.row.dataset['hull']).toBe('hull');
+	});
+
+	it('marks the row last with one hull hit left, and grows with plating (#1822)', () => {
+		const { doc, el } = fakeDoc();
+		const root = el();
+		const hud = createMeterBars(doc, root as unknown as HTMLElement);
+		hud.update(bars({ hull: { level: 1, max: 3 }, shield: { level: 0, max: 5 } }));
+		expect(hullOf(root).row.dataset['hull']).toBe('last');
+		hud.update(bars({ hull: { level: 6, max: 6 } }));
+		expect(hullOf(root)).toMatchObject({ total: 6, lit: 6 });
+		expect(hullOf(root).row.dataset['hull']).toBe('hull');
+		hud.update(bars());
+		expect(hullOf(root).part?.hidden).toBe(true);
+		expect(hullOf(root).row.attrs['aria-valuetext']).toBeUndefined();
+	});
+});
+
+describe('pickHullRow (#1823)', () => {
+	it('is on unless ?hullrow=off', () => {
+		expect(pickHullRow('')).toBe(true);
+		expect(pickHullRow('?hullrow=off')).toBe(false);
+		expect(pickHullRow('?hullrow=0')).toBe(false);
 	});
 });
