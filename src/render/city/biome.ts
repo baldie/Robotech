@@ -501,8 +501,8 @@ export function loadCityBiome(
 		? createDepotStoresView(scene, sim.stores, look, { lowPower })
 		: null;
 	if (stores) props.holdSettle?.(stores.ready);
-	// Pre-built buildings (#1295): the models over their stand-ins, standard; `?prefabs=old`
-	// lays none (core/city/simCity). A fallen one's goes with it.
+	// Pre-built buildings (#1295): the models over their stand-ins, standard.
+	// A fallen one's goes with it.
 	const prefabs = layout.buildings.some((b) => b.prefab)
 		? createPrefabView(scene, layout, look, { lowPower })
 		: null;
