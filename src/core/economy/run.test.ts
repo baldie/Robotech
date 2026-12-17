@@ -7,7 +7,7 @@ import { cityLayout } from '../city/layout';
 import { defaultGrazeTuning, type Graze } from '../collision/graze';
 import { defaultShieldTuning } from '../collision/shield';
 import { box } from '../collision/proxy';
-import { DEATH } from '../death/death';
+import { DEATH, hullBar, hullStruck } from '../death/death';
 import { REPAIR, type Rack } from '../depot/repair';
 import { createArcadeModel } from '../flight/arcade';
 import { defaultTuning } from '../flight/model';
@@ -21,8 +21,14 @@ import { PRESSES } from '../net/messages';
 import * as onFootCode from '../onfoot';
 import { PILOT } from '../onfoot';
 import {
+	buildingFell,
 	countdownLeft,
 	createRun,
+	deathTuningOf,
+	dollNew,
+	dollShown,
+	roofDollsOut,
+	hullMax,
 	stepRun,
 	storeNow,
 	storeRefusal,
@@ -33,7 +39,8 @@ import {
 } from '../run';
 import { WAVES } from '../waves/waves';
 import type { Vec3 } from '../math';
-import { ECONOMY, STORE_ITEMS, type StoreItem } from './economy';
+import { ECONOMY, NO_LEVELS, STORE_ITEMS, type StoreItem } from './economy';
+import type { DollOrder } from './dolls';
 
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
 const layout = cityLayout(7);
@@ -98,7 +105,7 @@ function between(at: Vec3, dolls: number, ms = 0, over: Partial<Run> = {}): Run 
 		footBefore: null,
 		lead: null,
 		waves: { ...run.waves!, phase: 'quiet', phaseMs: ms, escorts: [] },
-		wallet: { dolls, upgrades: 0 },
+		wallet: { dolls, levels: NO_LEVELS },
 		...over
 	} as Run;
 }
@@ -124,14 +131,17 @@ const farOff = { x: rack.at.x + 60, y: 0, z: rack.at.z };
 
 describe('the economy in a run (#1616)', () => {
 	it('starts every run with an empty wallet, and none with it off', () => {
-		expect(createRun(r, 'chase', 150).wallet).toEqual({ dolls: 0, upgrades: 0 });
+		expect(createRun(r, 'chase', 150).wallet).toEqual({ dolls: 0, levels: NO_LEVELS });
 		expect(createRun({ ...r, economy: null }, 'chase', 150).wallet).toBeUndefined();
 	});
 
-	it('puts a doll in the wallet and leaves the bars as they were', () => {
+	it('puts a doll’s worth in the wallet and leaves the bars as they were', () => {
 		const run = createRun(r, 'chase', 150);
-		const after = applyAct(run, r, { kind: 'collect', id: 'p1' });
-		expect(after.wallet?.dolls).toBe(1);
+		const after = applyAct(run, r, { kind: 'collect', id: '12.3' });
+		expect(after.wallet?.dolls).toBe(2);
+		// A rooftop or window doll is worth 4 (#1822).
+		expect(applyAct(run, r, { kind: 'collect', id: '12.r' }).wallet?.dolls).toBe(4);
+		expect(applyAct(run, r, { kind: 'collect', id: '12.w' }).wallet?.dolls).toBe(4);
 		expect(after.meters).toEqual(run.meters);
 		expect(after.shield).toEqual(run.shield);
 		// Off, a doll is a tick on every bar as before (#444).
@@ -175,8 +185,8 @@ describe('the economy in a run (#1616)', () => {
 	});
 
 	it('refuses what the wallet cannot pay for, or what has nowhere to go, and charges nothing', () => {
-		const short = stepRun(between(atRack, 1), shopper(['max']), r);
-		expect(short.store?.refused).toEqual({ item: 'max', why: 'short' });
+		const short = stepRun(between(atRack, 1), shopper(['rate']), r);
+		expect(short.store?.refused).toEqual({ item: 'rate', why: 'short' });
 		expect(short.run.wallet?.dolls).toBe(1);
 		// A full salvo bay takes no more.
 		const full = stepRun(between(atRack, 9), shopper(['swarm']), r);
@@ -187,25 +197,83 @@ describe('the economy in a run (#1616)', () => {
 		expect(shut.store?.refused?.why).toBe('closed');
 	});
 
-	it('sells the max upgrade: a tick on every bar, counted as bought gear', () => {
+	it('sells gun capacity: three more ticks on the pod’s meter, filled, a level the wallet keeps', () => {
 		const run = between(atRack, 10);
-		const s = stepRun(run, shopper(['max']), r);
-		expect(s.store?.bought).toBe('max');
-		expect(s.run.meters!.missiles.max).toBe(run.meters!.missiles.max + ECONOMY.maxTicks);
-		expect(s.run.meters!.gun.max).toBe(run.meters!.gun.max + ECONOMY.maxTicks);
-		expect(s.run.wallet).toEqual({ dolls: 10 - ECONOMY.prices.max, upgrades: 1 });
+		const s = stepRun(run, shopper(['capacity']), r);
+		expect(s.store?.bought).toBe('capacity');
+		expect(s.run.meters!.gun.max).toBe(run.meters!.gun.max + ECONOMY.capacityTicks);
+		expect(s.run.meters!.missiles.max).toBe(run.meters!.missiles.max);
+		expect(s.run.wallet).toEqual({ dolls: 4, levels: { ...NO_LEVELS, capacity: 1 } });
+	});
+
+	it('refuses a maxed line, charging nothing (#1822)', () => {
+		const run = between(atRack, 50, 0, {
+			wallet: { dolls: 50, levels: { ...NO_LEVELS, armour: 3 } }
+		});
+		const s = stepRun(run, shopper(['armour']), r);
+		expect(s.store?.refused).toEqual({ item: 'armour', why: 'maxed' });
+		expect(s.run.wallet?.dolls).toBe(50);
+	});
+
+	it('gives armour plating one more hull hit a level, read as the hull’s maximum (#1823)', () => {
+		const run = between(atRack, 0);
+		expect(hullMax(run, r)).toBe(DEATH.hullHits);
+		for (let k = 1; k <= 3; k++) {
+			const plated = { ...run, wallet: { dolls: 0, levels: { ...NO_LEVELS, armour: k } } };
+			expect(hullMax(plated, r)).toBe(DEATH.hullHits + k);
+			expect(deathTuningOf(plated, r)!.hullHits).toBe(DEATH.hullHits + k);
+			// #1823's hull row reads the plated maximum through the death rules.
+			expect(hullBar(plated.death, deathTuningOf(plated, r)!).max).toBe(DEATH.hullHits + k);
+		}
+		expect(hullMax(run, { ...r, economy: null })).toBe(DEATH.hullHits);
+	});
+
+	it('takes three hull hits more to lose a fully plated machine', () => {
+		const plated = { dolls: 0, levels: { ...NO_LEVELS, armour: 3 } };
+		const run = { ...between(farOff, 0), wallet: plated };
+		let death = run.death;
+		const at = run.craft.position;
+		for (let k = 0; k < 5; k++)
+			death = hullStruck(death, k * 1000, at, deathTuningOf({ wallet: plated }, r)!);
+		expect(death.mia).toBeNull();
+		death = hullStruck(death, 6000, at, deathTuningOf({ wallet: plated }, r)!);
+		expect(death.mia).not.toBeNull();
 	});
 
 	it('sells the beacon into an empty hand, one in the city at a time', () => {
-		const run = between(atRack, 20, 0, {
+		const run = between(atRack, 40, 0, {
 			beacon: { ...createRun(r, 'chase', 150).beacon!, phase: 'spent' }
 		});
 		const s = stepRun(run, shopper(['beacon']), r);
 		expect(s.store?.bought).toBe('beacon');
 		expect(s.run.beacon?.phase).toBe('carried');
-		expect(s.run.wallet?.dolls).toBe(20 - ECONOMY.prices.beacon);
+		expect(s.run.wallet?.dolls).toBe(40 - ECONOMY.prices.beacon);
+		expect(s.run.wallet?.beacon).toBe('held');
 		// Carrying one, the store sells no second.
 		expect(storeRefusal(s.run, r, 'beacon')).toBe('full');
+	});
+
+	it('keeps a bought beacon that went home for its buyer, free at any depot (#1822 review 3)', () => {
+		const shelf = createRun(r, 'chase', 150).beacon!;
+		// Bought, dropped, and gone home to its shelf unspent.
+		const home = between(atRack, 3, 0, {
+			beacon: { ...shelf, phase: 'shelf' },
+			wallet: { dolls: 3, levels: NO_LEVELS, beacon: 'held' }
+		});
+		const owed = stepRun(home, shopper([]), r).run;
+		expect(owed.wallet?.beacon).toBe('owed');
+		const s = stepRun(owed, shopper(['beacon']), r);
+		expect(s.store?.bought).toBe('beacon');
+		expect(s.run.wallet?.dolls).toBe(3);
+		expect(s.run.beacon?.phase).toBe('carried');
+		expect(s.run.wallet?.beacon).toBe('held');
+		// Planted (spent), the claim goes: the next one costs again.
+		const planted = stepRun(
+			{ ...s.run, beacon: { ...s.run.beacon!, phase: 'spent' } },
+			shopper([]),
+			r
+		).run;
+		expect(planted.wallet?.beacon).toBeUndefined();
 	});
 
 	it('ends the countdown on Ready: the rumble follows on the next step', () => {
@@ -230,7 +298,16 @@ describe('the economy in a run (#1616)', () => {
 	});
 
 	it('sends each buy and Ready over the wire as a press', () => {
-		for (const p of ['buyBeacon', 'buySwarm', 'buyRockets', 'buyMax', 'ready'] as const)
+		for (const p of [
+			'buySwarm',
+			'buyRockets',
+			'buyBeacon',
+			'buyRate',
+			'buyCapacity',
+			'buyDamage',
+			'buyArmour',
+			'ready'
+		] as const)
 			expect(PRESSES).toContain(p);
 		let buys = new Set<StoreItem>(['rockets']);
 		const source: RunInput = {
@@ -248,5 +325,83 @@ describe('the economy in a run (#1616)', () => {
 		expect(replay.ready!()).toBe(true);
 		expect(replay.ready!()).toBe(false);
 		buys = new Set();
+	});
+});
+
+describe('the economy’s dolls in a run (#1822)', () => {
+	const order: DollOrder = {
+		indoor: Array.from({ length: 60 }, (_, i) => ({ building: 200 + i, count: 1 })),
+		roofs: [300, 301, 302, 303, 304, 305, 306, 307],
+		spots: [300, 301, 302, 303, 304, 305, 306, 307].map((b, i) => ({
+			id: `${b}.r`,
+			building: b,
+			x: 1000 + 100 * i,
+			y: 40,
+			z: 0
+		}))
+	};
+	// A roof the Guardian can set down on, under the second spot.
+	const roof = box({ x: 1100, y: 20, z: 0 }, { x: 15, y: 20, z: 15 });
+	const rd: RunRules = {
+		...r,
+		dolls: order,
+		guardian: { ...r.guardian!, ground: [street, roof] }
+	};
+
+	it('starts a run with a third out, and none of it without the economy', () => {
+		const run = createRun(rd, 'chase', 150);
+		expect(run.dolls?.roofs).toEqual(order.roofs.slice(0, 6));
+		expect(run.dolls?.taken).toEqual([]);
+		expect(createRun({ ...rd, economy: null }, 'chase', 150).dolls).toBeUndefined();
+		expect(dollShown(run, { id: '200.0', building: 200 })).toBe(true);
+		expect(dollShown(run, { id: '259.0', building: 259 })).toBe(false);
+	});
+
+	it('brings new dolls the step a wave is cleared, never on a stalled one', () => {
+		const run = createRun(rd, 'chase', 150);
+		const fighting = {
+			...between(farOff, 0, 0),
+			dolls: run.dolls!,
+			waves: { ...run.waves!, phase: 'fighting' as const, escorts: [] },
+			lead: null
+		};
+		const s = stepRun(fighting, shopper([]), rd);
+		expect(s.waves?.cleared).toBe(0);
+		expect(s.run.dolls!.roofs.length).toBe(7);
+		expect(s.run.dolls!.freshAt).toBeGreaterThanOrEqual(fighting.clock);
+		expect(dollNew(s.run, rd, { id: '306.r', building: 306 })).toBe(true);
+		// The countdown after it brings nothing more.
+		let quiet = s.run;
+		for (let k = 0; k < 60; k++) quiet = stepRun(quiet, shopper([]), rd).run;
+		expect(quiet.dolls!.roofs.length).toBe(7);
+	});
+
+	it('pays each doll once, and no doll comes to a building that fell', () => {
+		let run = createRun(rd, 'chase', 150);
+		run = applyAct(run, rd, { kind: 'collect', id: '300.r' });
+		run = applyAct(run, rd, { kind: 'collect', id: '300.r' });
+		expect(run.wallet?.dolls).toBe(4);
+		expect(run.dolls?.taken).toEqual(['300.r']);
+		const fell = buildingFell(run, rd, 306);
+		expect(fell.dolls?.down).toEqual([306]);
+	});
+
+	it('takes a rooftop doll when a Guardian sets down beside it on its roof', () => {
+		const base = createRun(rd, 'chase', 150);
+		const spot = order.spots[1]!;
+		const run = between(farOff, 0, 0, { dolls: base.dolls! });
+		const craft = {
+			...run.craft,
+			position: { x: spot.x + 3, y: spot.y + defaultGuardianTuning.footHeight, z: spot.z }
+		};
+		const landed = { ...run, foot: null, craft, craftBefore: craft };
+		const s = stepRun(landed, shopper([]), rd);
+		expect(s.roofDoll).toBe(spot.id);
+		expect(roofDollsOut(landed, rd).map((d) => d.id)).toContain(spot.id);
+		// Taken (the page's `collect`), it is no longer offered.
+		const paid = applyAct(s.run, rd, { kind: 'collect', id: spot.id });
+		expect(roofDollsOut(paid, rd).map((d) => d.id)).not.toContain(spot.id);
+		// On foot beside it, the page's own pickup takes it: no machine's reach.
+		expect(stepRun(run, shopper([]), rd).roofDoll).toBeUndefined();
 	});
 });

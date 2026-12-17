@@ -11,31 +11,56 @@
  * The store is a list in the middle of the screen, clear of the centre's Use
  * chips (#1686 B, centred by David's verdict, #1723), on for everyone
  * (#1777 A). The money the player sees is Protoculture
- * (David, #1723): the pickups in the city are still dolls, each one worth one.
+ * (David, #1723): the pickups in the city are still dolls, worth 2 or 4 (#1822).
+ *
+ * Seven lines since #1822: the two missile loads, the beacon, and four
+ * upgrade lines showing their level and next price ("Damage 2/3, next 14"),
+ * or Maxed. A missile load that would replace the bay's other kind says so.
  */
 import type { InputDevice } from '../../core/input/intent';
 import { KEYS, PAD, keyName, padCap } from '../../core/input/bindings';
-import { clockText, STORE_ITEMS, type StoreItem } from '../../core/economy/economy';
+import {
+	clockText,
+	ECONOMY,
+	STORE_ITEMS,
+	storeLine,
+	type EconomyTuning,
+	type StoreItem,
+	type Wallet
+} from '../../core/economy/economy';
 import type { StoreRefusal } from '../../core/run';
 
 /** Each item's word on its chip. */
 export const ITEM_WORDS: Readonly<Record<StoreItem, string>> = {
-	beacon: 'Targeting beacon',
 	swarm: 'Swarm Missiles',
 	rockets: 'Heavy Rockets',
-	max: 'Max upgrade'
+	beacon: 'Targeting beacon',
+	rate: 'Rate of fire',
+	capacity: 'Gun capacity',
+	damage: 'Damage',
+	armour: 'Armour plating'
 };
+
+/** The bay's load a missile buy would replace (#1822 review 4), as its line says before you pay. */
+const LOAD_WORDS = { swarm: 'Swarm', rockets: 'Rockets' } as const;
 
 export interface StoreChip {
 	readonly item: StoreItem;
 	readonly word: string;
-	/** The cap's glyph, or null on touch. */
+	/** The cap's glyph, or null on touch (and, on a pad, on every line but the cursor's). */
 	readonly key: string | null;
-	readonly price: number;
-	/** Can't now: too little Protoculture, or nowhere to put it. Dimmed, a press does nothing. */
+	/** What it costs now: a number, "Free" for an owed beacon, null when maxed. */
+	readonly price: number | null;
+	/** An upgrade's "2/3" (#1822 review 7); null for a supply. */
+	readonly level: string | null;
+	/** A line under the word: "Replaces your Swarm load" (#1822 review 4), "Yours, waiting" for an owed beacon. */
+	readonly note: string | null;
+	/** Can't now: too little Protoculture, nowhere to put it, or maxed. Dimmed, a press does nothing. */
 	readonly dim: boolean;
 	/** Why not, for the chip's title: null when it can. */
 	readonly why: StoreRefusal | null;
+	/** The pad's cursor is on this line (#1822). */
+	readonly cursor: boolean;
 }
 
 export interface StoreHudView {
@@ -49,12 +74,13 @@ export interface StoreHudView {
 }
 
 /**
- * The store keys' glyphs (core/input/bindings): 1 to 4 (KEYS.buy), the pad's
- * d-pad arrows (PAD.buy, #1687); none on touch.
+ * The store keys' glyphs (core/input/bindings): 1 to 7 (KEYS.buy); on a pad
+ * (#1822) only the cursor's line shows the d-pad's right (PAD.buy), which
+ * buys it; none on touch.
  */
-export function storeKey(index: number, device: InputDevice): string | null {
+export function storeKey(index: number, device: InputDevice, cursor = -1): string | null {
 	if (device === 'touch') return null;
-	if (device === 'gamepad') return padCap(PAD.buy[index]!);
+	if (device === 'gamepad') return index === cursor ? padCap(PAD.buy[0]) : null;
 	return keyName(KEYS.buy[index]!);
 }
 
@@ -64,23 +90,42 @@ export function readyKey(device: InputDevice): string | null {
 	return device === 'gamepad' ? padCap(PAD.ready[0]) : keyName(KEYS.ready[0]);
 }
 
-/** The store's chips, in STORE_ITEMS order. */
+/** The store's chips, in STORE_ITEMS order (#1822): each line's level, next price, or Maxed. */
 export function storeChips(
-	prices: Readonly<Record<StoreItem, number>>,
+	wallet: Wallet,
+	bay: { readonly kind: 'salvo' | 'dumbfire'; readonly level: number } | null,
 	refusal: (item: StoreItem) => StoreRefusal | null,
-	device: InputDevice
+	device: InputDevice,
+	cursor = 0,
+	economy: EconomyTuning = ECONOMY
 ): StoreChip[] {
 	return STORE_ITEMS.map((item, i) => {
 		const why = refusal(item);
+		const line = storeLine(wallet, item, bay, economy);
+		const owed = item === 'beacon' && wallet.beacon === 'owed';
 		return {
 			item,
 			word: ITEM_WORDS[item],
-			key: storeKey(i, device),
-			price: prices[item],
+			key: storeKey(i, device, cursor),
+			price: line.price,
+			level: line.level ? `${line.level.now}/${line.level.of}` : null,
+			note: line.replaces
+				? `Replaces your ${LOAD_WORDS[line.replaces]} load`
+				: owed
+					? 'Yours, waiting'
+					: null,
 			dim: why !== null,
-			why
+			why,
+			cursor: device === 'gamepad' && i === cursor
 		};
 	});
+}
+
+/** A line's price as the list shows it (#1822): "Maxed", "Free", or the number (`next` for an upgrade). */
+export function priceText(chip: Pick<StoreChip, 'price' | 'level'>): string {
+	if (chip.price === null) return 'Maxed';
+	if (chip.price === 0) return 'Free';
+	return chip.level ? `next ${chip.price}` : String(chip.price);
 }
 
 /** "Next wave 0:45". */
@@ -91,7 +136,8 @@ export function countdownText(left: number): string {
 const WHY: Record<StoreRefusal, string> = {
 	short: 'Not enough Protoculture',
 	full: 'Nothing to put it in',
-	closed: 'The store is closed'
+	closed: 'The store is closed',
+	maxed: 'Maxed'
 };
 
 export function createStoreHud(
@@ -131,12 +177,18 @@ export function createStoreHud(
 	title.append(held);
 	const chips = STORE_ITEMS.map((item) => {
 		const chip = chipButton();
+		const level = document.createElement('span');
+		level.className = 'level';
+		const note = document.createElement('span');
+		note.className = 'note';
+		chip.word.after(level);
+		chip.button.append(note);
 		const price = document.createElement('span');
 		price.className = 'price';
 		chip.button.append(price);
 		chip.button.dataset['item'] = item;
 		chip.button.addEventListener('click', () => presses.buy(item));
-		return { ...chip, price };
+		return { ...chip, price, level, note };
 	});
 	store.append(title, ...chips.map((c) => c.button));
 	root.append(wallet, countdown, store);
@@ -161,10 +213,23 @@ export function createStoreHud(
 				const chip = chips[i]!;
 				setKey(chip.cap, c.key);
 				chip.word.textContent = c.word;
-				chip.price.textContent = String(c.price);
+				chip.level.hidden = c.level === null;
+				chip.level.textContent = c.level ?? '';
+				chip.note.hidden = c.note === null;
+				chip.note.textContent = c.note ?? '';
+				const price = priceText(c);
+				chip.price.textContent = price;
+				// "Protoculture" follows a number only (theme.css).
+				chip.price.classList.toggle('word', c.price === null || c.price === 0);
 				chip.button.classList.toggle('dim', c.dim);
+				chip.button.classList.toggle('maxed', c.price === null);
+				chip.button.classList.toggle('cursor', c.cursor);
 				chip.button.setAttribute('aria-disabled', String(c.dim));
-				chip.button.title = c.why ? WHY[c.why] : `${c.word}: ${c.price} Protoculture`;
+				const said = c.level ? `${c.word} ${c.level}` : c.word;
+				const cost = c.price === null ? 'maxed' : `${price} Protoculture`;
+				const note = c.note ? `. ${c.note}` : '';
+				chip.button.title =
+					c.why && c.why !== 'maxed' ? `${WHY[c.why]}${note}` : `${said}: ${cost}${note}`;
 			});
 			document.body.dataset['economy'] =
 				`${view.dolls}:${view.left ?? '-'}:${view.store ? 'store' : '-'}`;

@@ -85,6 +85,7 @@ import type { FootWorld } from '../../core/onfoot/world';
 import { pickWindowDolls } from '../../core/city/windowDolls';
 import { createProtoculture, type Protoculture } from '../../core/onfoot/protoculture';
 import { pickupGuess } from '../../core/city/protoculture';
+import { pickWaves } from '../../core/waves/waves';
 import { createRadar, type Radar, type Target as RadarTarget } from '../../core/onfoot/radar';
 import { createRadarPlanner, pickRadarMap } from '../../core/onfoot/radarPlan';
 import type { PilotTuning } from '../../core/onfoot/pilot';
@@ -998,7 +999,9 @@ function footKit(
 		? createProtoculture(world, {
 				offices: pickOffices(search),
 				// Window dolls (#1483, Options > Experimental): one or two behind second-floor windows.
-				windows: pickWindowDolls(search)
+				windows: pickWindowDolls(search),
+				// Rooftop dolls (#1822): with the economy (on with the waves, #1819, #1777 A), on roofs a stair comes out on.
+				roofs: pickWaves(search) !== null
 			})
 		: null;
 	return {

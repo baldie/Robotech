@@ -67,10 +67,11 @@ export const KEYS = {
 	crouch: ['KeyC'],
 	/**
 	 * The depot's store (#1616, on for everyone, #1777 A): on
-	 * foot at a depot in the countdown, 1 to 4 buy the beacon, Swarm Missiles,
-	 * Heavy Rockets and the max upgrade, in core/economy STORE_ITEMS order.
+	 * foot at a depot in the countdown, 1 to 7 buy its lines in core/economy
+	 * STORE_ITEMS order (#1822): Swarm Missiles, Heavy Rockets, the beacon,
+	 * rate of fire, gun capacity, damage, armour plating.
 	 */
-	buy: ['Digit1', 'Digit2', 'Digit3', 'Digit4'],
+	buy: ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7'],
 	/** Ready (#1616): the countdown between waves ends now. N, for "next wave". */
 	ready: ['KeyN'],
 	/** Opens the settings menu and closes it again (#128). */
@@ -199,12 +200,14 @@ export const PAD = {
 	up: [12],
 	down: [13],
 	/**
-	 * The depot's store (#1687), on foot at a depot in the countdown: the d-pad
-	 * buys, one direction an item in core/economy STORE_ITEMS order, clockwise
-	 * from up (beacon, Swarm Missiles, Heavy Rockets, max upgrade). Bound to the
-	 * items, not to where the store draws them, so it holds for any layout.
+	 * The depot's store (#1687, #1822), on foot at a depot in the countdown:
+	 * seven lines are more than the d-pad's four directions, so up and down
+	 * move the store's cursor through its lines (core/economy STORE_ITEMS
+	 * order) and right buys the line it is on.
 	 */
-	buy: [12, 15, 13, 14],
+	storeUp: [12],
+	storeDown: [13],
+	buy: [15],
 	/** Ready (#1687): Back, idle everywhere else, ends the countdown, as N does. */
 	ready: [8],
 	replay: [0, 9],

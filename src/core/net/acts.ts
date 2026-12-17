@@ -15,7 +15,7 @@ import { buildingDownAt, knockedThrough, type FallenBox, type StreetKnocked } fr
 import { killShot, ramCourse, shieldProbe, transfixAll } from './probes';
 
 export type RunAct =
-	/** A doll (protoculture) `id` picked up (#361, #444): a tick more on every bar, or (#1616) one in the wallet. */
+	/** A doll (protoculture) `id` picked up (#361, #444): a tick more on every bar, or (#1616, #1822) its worth in the wallet. */
 	| { readonly kind: 'collect'; readonly id: string }
 	/** The street's breakables knocked over these masses (#413): the speed it cost. */
 	| ({ readonly kind: 'through' } & StreetKnocked)
@@ -73,7 +73,7 @@ export function strandRun(run: Run): Run {
 export function applyAct(run: Run, rules: RunRules, act: RunAct): Run {
 	switch (act.kind) {
 		case 'collect':
-			return collectDoll(run, rules);
+			return collectDoll(run, rules, act.id);
 		case 'through':
 			return knockedThrough(run, rules, act);
 		case 'fell':
