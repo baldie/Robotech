@@ -6,8 +6,10 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
+// The batch gate (#1912), its own line apart from the gate's.
+import { runBatchGate, type BatchGateMember } from './tdd-gate.ts';
 
-import { runBatchGate, runTddGate, type BatchGateMember, type GateVerdict } from './tdd-gate.ts';
+import { runTddGate, type GateVerdict } from './tdd-gate.ts';
 
 const NODE_MODULES = resolve('node_modules');
 const roots: string[] = [];
