@@ -7,7 +7,7 @@
  * 3 Destroids against the wall, powered off. And other veritech fighters that
  * are 'hooked up' to machines and not ready to fly."
  *
- * One of the city's bunker depots (core/city/bunker) is the hangar: the same
+ * Every bunker depot whose lot takes one (core/city/bunker, #1771) has a hangar: the same
  * blockhouse, stair and rack, and on its apron, clear of the bunker's room, a
  * square lift door painted with the U.N. Spacy roundel, a light at each of its
  * corners (`SpacyHangar.lights`). Under it a shaft drops past the bunker's
@@ -26,8 +26,10 @@
  * (core/city/spacyDress, #1489).
  *
  * Shipped (#1258, decided): `?unhangar=off` is the debug kill switch, and the
- * city is then laid out exactly as before. Engine-free and seeded: the first depot
- * (in building order) whose apron takes the lift is the hangar.
+ * city is then laid out exactly as before. Engine-free and seeded: every depot
+ * whose apron takes the lift has its hangar (#1771), each player's own: the
+ * static hangar is shared data, its lift's state lives on the player's run
+ * (core/spacy/lift).
  *
  * Sizes are pacing and silhouette guesses (Taste.md), not yet seen by David.
  */
@@ -129,6 +131,17 @@ export function hangarPlan(
 	b: Bunker,
 	t: SpacyTuning = SPACY
 ): SpacyHangar | null {
+	const p = planOn(layout, building, b, t);
+	return typeof p === 'string' ? null : p;
+}
+
+/** The hangar on a bunker's lot, or why not: 'apron' with no room for the lift, 'hall' with its hall blocked. */
+function planOn(
+	layout: CityLayout,
+	building: number,
+	b: Bunker,
+	t: SpacyTuning
+): SpacyHangar | 'apron' | 'hall' {
 	const o = b.out;
 	const s: XZ = [o[1], -o[0]];
 	const f = b.foot;
@@ -154,6 +167,7 @@ export function hangarPlan(
 	const hw = (onZ ? b.house.x1 - b.house.x0 : b.house.z1 - b.house.z0) / 2;
 	const tunnel = layout.tunnel ? tunnelPlan(layout.tunnel) : null;
 	const hold: Rect = { x0: CITY.x0, x1: CITY.x1, z0: CITY.z0, z1: CITY.z1 };
+	let padFits = false;
 	for (const side of t.pad) {
 		const h = side / 2;
 		// Behind the room, on the lot's middle line; then beside the blockhouse, either side.
@@ -166,6 +180,7 @@ export function hangarPlan(
 			const pad = rect(uc - h, uc + h, vc - h, vc + h);
 			if (!inside(pad, f, t.margin - 1e-6)) continue;
 			if (overlaps(pad, b.house, t.gap - 1e-6) || overlaps(pad, b.room, t.gap - 1e-6)) continue;
+			padFits = true;
 			const v0 = vc - h - t.hallFront;
 			const hall = rect(uc - t.hallLength / 2, uc + t.hallLength / 2, v0, v0 + t.hallDepth);
 			if (!inside(hall, hold, t.clear)) continue;
@@ -213,41 +228,58 @@ export function hangarPlan(
 			};
 		}
 	}
-	return null;
+	return padFits ? 'hall' : 'apron';
 }
 
-/** The hangar for a city: the first bunker depot, in building order, whose apron takes it; null if none. */
-export function spacyHangarOf(layout: CityLayout, t: SpacyTuning = SPACY): SpacyHangar | null {
+/**
+ * Every depot's hangar (#1771, David 2026-12-16: "Let's make all 3 depots
+ * into the depo bunker combo"), in building order: each bunker depot whose
+ * apron takes the lift and whose hall clears the hold's walls and the tunnel.
+ * One plan for all. The halls never meet: depots stand far enough apart
+ * (core/depot/depots), and spacyHangars.test holds it on the shot seeds.
+ */
+export function spacyHangarsOf(layout: CityLayout, t: SpacyTuning = SPACY): SpacyHangar[] {
+	const out: SpacyHangar[] = [];
 	for (const { building, bunker } of bunkersOf(layout)) {
 		const h = hangarPlan(layout, building, bunker, t);
-		if (h) return h;
+		if (
+			h &&
+			!out.some(
+				(k) => overlaps(k.hall, h.hall) || overlaps(k.pad, h.hall) || overlaps(h.pad, k.hall)
+			)
+		)
+			out.push(h);
 	}
-	return null;
+	return out;
 }
 
-/** Every depot's hangar (#1771): stub, the first only. */
-export function spacyHangarsOf(layout: CityLayout, t: SpacyTuning = SPACY): SpacyHangar[] {
-	const h = spacyHangarOf(layout, t);
-	return h ? [h] : [];
-}
-
-/** Why a depot's lot takes no hangar (#1771), or null if it takes one. Stub. */
+/**
+ * Why a depot's lot takes no hangar (#1771), or null if it takes one: 'apron'
+ * with no room on it for the smallest lift clear of the blockhouse and the
+ * room, 'hall' with its hall meeting the hold's walls or the tunnel. Such a
+ * depot stays a plain bunker depot.
+ */
 export function hangarMiss(
-	_layout: CityLayout,
-	_building: number,
-	_b: Bunker,
-	_t: SpacyTuning = SPACY
+	layout: CityLayout,
+	building: number,
+	b: Bunker,
+	t: SpacyTuning = SPACY
 ): 'apron' | 'hall' | null {
-	return null;
+	const p = planOn(layout, building, b, t);
+	return typeof p === 'string' ? p : null;
 }
 
-/** The city with its hangar (#1258): the layout as it was, the hangar's plan on it (null if no depot takes one). */
+/** The city with its hangars (#1258, #1771): the layout as it was, every depot's hangar on it. */
 export function withSpacyHangar(layout: CityLayout, t: SpacyTuning = SPACY): CityLayout {
-	return {
-		...layout,
-		spacyHangar: spacyHangarOf(layout, t),
-		spacyHangars: spacyHangarsOf(layout, t)
-	};
+	return { ...layout, spacyHangars: spacyHangarsOf(layout, t) };
+}
+
+/** The hangar of a depot building, among a city's (#1771); undefined if it has none. */
+export function hangarOf(
+	hangars: readonly SpacyHangar[] | null | undefined,
+	building: number | null | undefined
+): SpacyHangar | undefined {
+	return building == null ? undefined : hangars?.find((h) => h.building === building);
 }
 
 /** What is dug out of the hold's floor for the hangar: the shaft from the street down, and the hall. */
@@ -271,10 +303,15 @@ export function spacyAir(h: SpacyHangar): { min: Vec3; max: Vec3 }[] {
 
 const within = (r: Rect, x: number, z: number) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1;
 
-/** Is (x, z, y) in the hangar's hall or shaft, under the street? */
+/**
+ * Is (x, z, y) in the hangar's hall or shaft, under the street? The shaft's
+ * column from a metre under the street down; the hall only between its floor
+ * and its ceiling (#1771), since a depot's room can lie over it on plan, and
+ * the room, its rack and its store are not the hangar.
+ */
 export function inSpacyHangar(h: SpacyHangar | null | undefined, p: Vec3): boolean {
-	if (!h || p.y > h.ground - 1) return false;
-	return within(h.hall, p.x, p.z) || within(h.pad, p.x, p.z);
+	if (!h || p.y > h.ground - 1 || p.y < h.floor - 1) return false;
+	return within(h.pad, p.x, p.z) || (within(h.hall, p.x, p.z) && p.y < h.ceiling);
 }
 
 /**
@@ -298,7 +335,10 @@ const ON_DECK = 2;
  * hall on plan, and is not the hangar). While the deck is away from the top
  * (`deckDown`: riding, or stopped below), the shaft's column counts up to the
  * deck's height at the street, so the whole ride counts, from the moment the
- * deck starts down until it is back up.
+ * deck starts down until it is back up. With the deck up the shaft is shut
+ * (its lid is the street, `spacySolids`): nobody is in it, so soles reckoned
+ * under the street there (a Fighter flying low over the door, its stand
+ * height taken off) are the street's, not the hangar's (#1771).
  */
 export function inSpacyPlace(
 	h: SpacyHangar | null | undefined,
@@ -306,8 +346,7 @@ export function inSpacyPlace(
 	deckDown: boolean
 ): boolean {
 	if (!h || at.y < h.floor - 1) return false;
-	if (within(h.pad, at.x, at.z) && at.y < (deckDown ? h.ground + ON_DECK : h.ground - 1))
-		return true;
+	if (deckDown && within(h.pad, at.x, at.z) && at.y < h.ground + ON_DECK) return true;
 	return within(h.hall, at.x, at.z) && at.y < h.ceiling;
 }
 
@@ -317,12 +356,18 @@ export function inSpacyPlace(
  * hall's plan, the hall's floor; anywhere else `otherwise`.
  */
 export function spacyFloor(
-	h: SpacyHangar | null | undefined,
+	hangars: SpacyHangar | readonly SpacyHangar[] | null | undefined,
 	otherwise: (x: number, z: number, y?: number) => number
 ): (x: number, z: number, y?: number) => number {
-	if (!h) return otherwise;
+	const all: readonly SpacyHangar[] = !hangars
+		? []
+		: Array.isArray(hangars)
+			? hangars
+			: [hangars as SpacyHangar];
+	if (!all.length) return otherwise;
 	return (x, z, y = -Infinity) => {
-		if (y < h.ground - 1 && y > h.floor - 1 && within(h.hall, x, z)) return h.floor;
+		for (const h of all)
+			if (y < h.ground - 1 && y > h.floor - 1 && within(h.hall, x, z)) return h.floor;
 		return otherwise(x, z, y);
 	};
 }

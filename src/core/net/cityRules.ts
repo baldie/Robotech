@@ -250,10 +250,11 @@ export function buildCityRules(
 		// Battloid reaches in (#701): the city's protoculture, through its windows
 		// and doors and off its rubble. Minmei's tape is the run's own.
 		reach: reachRules(data, sim, built),
-		// The U.N. Spacy hangar (#1258, Options > Experimental): its lift, with Guardian to ride it.
+		// The U.N. Spacy hangars (#1258, #1771: one under every depot): the player's own lift at
+		// each, with Guardian to ride it.
 		spacy:
-			sim.layout.spacyHangar && data.guardian
-				? { hangar: sim.layout.spacyHangar, hangars: [sim.layout.spacyHangar], tuning: LIFT }
+			sim.layout.spacyHangars?.length && data.guardian
+				? { hangars: sim.layout.spacyHangars, tuning: LIFT }
 				: null,
 		// Where each pilot is (#1763, core/place), and its rules: no shooting in the hangar (#1731).
 		places: placeWorld(sim.layout),

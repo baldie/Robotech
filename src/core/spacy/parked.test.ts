@@ -36,7 +36,7 @@ const rules: RunRules = buildCityRules(
 	cityRulesData('?cityseed=5&death=off&unhangar=on', { seed: 5, lowPower: false, arrival: true }),
 	code
 );
-const hangar = rules.spacy?.hangar ?? null;
+const hangar = rules.spacy?.hangars[0] ?? null;
 
 const level: InputIntent = { pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false };
 

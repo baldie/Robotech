@@ -364,7 +364,7 @@ function isStage(x: unknown): x is StartStage {
 				(x['ahead'] === undefined || isFinite(x['ahead']))
 			);
 		case 'lift':
-			return isFinite(x['deck']);
+			return isFinite(x['deck']) && (x['hangar'] === undefined || Number.isInteger(x['hangar']));
 		case 'wrecks':
 			return Number.isInteger(x['count']) && (x['count'] as number) >= 0;
 		case 'hull':

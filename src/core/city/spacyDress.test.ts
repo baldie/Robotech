@@ -47,7 +47,7 @@ function reachOf(h: SpacyHangar, p: WallPiece) {
 describe("the U.N. Spacy hangar's walls dressed (#1489)", () => {
 	for (const seed of [1, 5, 9, 42])
 		it(`city ${seed}: every wall carries pieces, spread along it and at several heights, in budget`, () => {
-			const h = cityLayout('?unhangar=on', seed).spacyHangar as SpacyHangar;
+			const h = cityLayout('?unhangar=on', seed).spacyHangars?.[0] as SpacyHangar;
 			expect(h).toBeTruthy();
 			const pieces = spacyDress(h);
 			for (let wall = 0; wall < 4; wall++) {
@@ -80,7 +80,7 @@ describe("the U.N. Spacy hangar's walls dressed (#1489)", () => {
 		});
 
 	it('is relief on the walls: inside the hall, under its ceiling, never further off its wall than `deep`', () => {
-		const h = cityLayout('?unhangar=on', 5).spacyHangar as SpacyHangar;
+		const h = cityLayout('?unhangar=on', 5).spacyHangars?.[0] as SpacyHangar;
 		const r = h.hall;
 		for (const p of spacyDress(h)) {
 			const { x, y, z } = p.placement;
@@ -111,7 +111,7 @@ describe("the U.N. Spacy hangar's walls dressed (#1489)", () => {
 		expect(mech.height).toBeGreaterThanOrEqual(12.7);
 		expect(mech.depth).toBeLessThanOrEqual(HOLD_JOIN.deep);
 		for (const seed of [1, 5, 9, 42]) {
-			const h = cityLayout('?unhangar=on', seed).spacyHangar as SpacyHangar;
+			const h = cityLayout('?unhangar=on', seed).spacyHangars?.[0] as SpacyHangar;
 			const bad: string[] = [];
 			for (const lowPower of [false, true])
 				for (const p of spacyDress(h, lowPower)) {
@@ -140,7 +140,7 @@ describe("the U.N. Spacy hangar's walls dressed (#1489)", () => {
 			LOW = 5.3,
 			HIGH = 18.1;
 		for (const seed of [1, 5, 9, 42]) {
-			const h = cityLayout('?unhangar=on', seed).spacyHangar as SpacyHangar;
+			const h = cityLayout('?unhangar=on', seed).spacyHangars?.[0] as SpacyHangar;
 			const r = h.hall;
 			const bad: string[] = [];
 			for (const d of h.destroids)
@@ -161,7 +161,7 @@ describe("the U.N. Spacy hangar's walls dressed (#1489)", () => {
 
 	it('lays the gate valve between two lengths of its conduit, never through one', () => {
 		for (const seed of [1, 5, 9, 42]) {
-			const h = cityLayout('?unhangar=on', seed).spacyHangar as SpacyHangar;
+			const h = cityLayout('?unhangar=on', seed).spacyHangars?.[0] as SpacyHangar;
 			const pieces = spacyDress(h);
 			const valves = pieces.filter((p) => p.placement.item === 'bunkerdress/valve-m-gate');
 			expect(valves.length).toBe(4);
@@ -182,8 +182,8 @@ describe("the U.N. Spacy hangar's walls dressed (#1489)", () => {
 	});
 
 	it('is deterministic: the same hangar, the same pieces', () => {
-		const a = cityLayout('?unhangar=on', 9).spacyHangar as SpacyHangar;
-		const b = cityLayout('?unhangar=on', 9).spacyHangar as SpacyHangar;
+		const a = cityLayout('?unhangar=on', 9).spacyHangars?.[0] as SpacyHangar;
+		const b = cityLayout('?unhangar=on', 9).spacyHangars?.[0] as SpacyHangar;
 		expect(spacyDress(b)).toEqual(spacyDress(a));
 	});
 });

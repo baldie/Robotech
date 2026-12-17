@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Box } from '../collision/proxy';
 import { cityWorld } from '../world/city';
 import { cityLayout } from './simCity';
-import { pickSpacyHangar, spacyFloor, spacyHangarOf, type SpacyHangar } from './spacyHangar';
+import { pickSpacyHangar, spacyFloor, spacyHangarsOf, type SpacyHangar } from './spacyHangar';
 import { groundSlabs, streetPlateOf } from './ground';
 import { tunnelPlan } from './tunnel';
 
@@ -21,14 +21,14 @@ describe('the U.N. Spacy hangar (#1258)', () => {
 		expect(pickSpacyHangar('')).toBe(true);
 		expect(pickSpacyHangar('?unhangar=on')).toBe(true);
 		expect(pickSpacyHangar('?unhangar=off')).toBe(false);
-		expect(cityLayout('', 7).spacyHangar).toBeDefined();
-		expect(cityLayout('?unhangar=off', 7).spacyHangar).toBeUndefined();
+		expect(cityLayout('', 7).spacyHangars?.length).toBeGreaterThan(0);
+		expect(cityLayout('?unhangar=off', 7).spacyHangars).toBeUndefined();
 	});
 
 	for (const seed of [1, 7, 42])
 		it(`city ${seed}: one depot's apron takes the lift, clear of its blockhouse and room, the hall clear of the tunnel`, () => {
 			const layout = cityLayout('?unhangar=on', seed);
-			const h = layout.spacyHangar as SpacyHangar;
+			const h = layout.spacyHangars?.[0] as SpacyHangar;
 			expect(h).toBeTruthy();
 			const b = layout.buildings[h.building]!;
 			const bunker = b.bunker!;
@@ -46,12 +46,12 @@ describe('the U.N. Spacy hangar (#1258)', () => {
 			if (layout.tunnel) expect(overlaps(h.hall, tunnelPlan(layout.tunnel))).toBe(false);
 			expect(h.lights).toHaveLength(4);
 			expect(h.destroids).toHaveLength(3);
-			expect(spacyHangarOf(layout)).toEqual(h);
+			expect(spacyHangarsOf(layout)[0]).toEqual(h);
 		});
 
 	it("digs the hall and the shaft out of the hold's floor, the deck closing the shaft's head", () => {
 		const layout = cityLayout('?unhangar=on', 7);
-		const h = layout.spacyHangar!;
+		const h = layout.spacyHangars![0]!;
 		const world = cityWorld(layout);
 		const solidAt = (x: number, y: number, z: number) =>
 			world.boxes.some((e) => holds(e.box, x, y, z));
@@ -73,7 +73,7 @@ describe('the U.N. Spacy hangar (#1258)', () => {
 
 	it('stands a machine in the hall on its floor, and one on the street on the street', () => {
 		const layout = cityLayout('?unhangar=on', 7);
-		const h = layout.spacyHangar!;
+		const h = layout.spacyHangars![0]!;
 		const floor = spacyFloor(h, () => 0);
 		expect(floor(h.at.x, h.at.z, h.floor + 6)).toBe(h.floor);
 		expect(floor(h.at.x, h.at.z, h.ground + 6)).toBe(0);
@@ -85,7 +85,7 @@ describe('the U.N. Spacy hangar (#1258)', () => {
 	for (const seed of [1, 5, 7, 42])
 		it(`city ${seed}: the street and the apron's paving are open over the shaft, and whole without the hangar`, () => {
 			const layout = cityLayout('?unhangar=on', seed);
-			const h = layout.spacyHangar as SpacyHangar;
+			const h = layout.spacyHangars?.[0] as SpacyHangar;
 			const over = (r: { x0: number; x1: number; z0: number; z1: number }) =>
 				overlaps(r, h.pad, -1e-6);
 			expect(groundSlabs(layout).filter(over)).toEqual([]);

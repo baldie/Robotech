@@ -19,6 +19,7 @@ import { engaged } from './waves/waves';
 import { capsOf } from './playerMode';
 import { placeAt } from './place/place';
 import { inSpacyPlace } from './city/spacyHangar';
+import { liftLive } from './spacy/lift';
 
 /**
  * Game time (ms) the destructible world moves on one fixed step: a step's,
@@ -185,10 +186,10 @@ export function buildingDown(run: Run, rules: RunRules, layout: CityLayout, buil
  * street; with no places on the run, from the hangar's own shape test.
  */
 function sealedBelow(run: Run, rules: RunRules, at: Vec3): boolean {
-	const lift = run.spacy;
-	const deckDown = !!lift && (lift.deck > 0 || lift.ride !== null);
-	if (rules.places) return placeAt(rules.places, at, { deckDown }).kind === 'hangar';
-	return inSpacyPlace(rules.spacy?.hangar, at, deckDown);
+	const hangars = rules.spacy?.hangars ?? [];
+	const live = liftLive(hangars, run.spacy);
+	if (rules.places) return placeAt(rules.places, at, live).kind === 'hangar';
+	return hangars.some((h) => inSpacyPlace(h, at, live.deckDown && live.deckAt === h.building));
 }
 
 /**

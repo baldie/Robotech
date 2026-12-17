@@ -357,8 +357,10 @@ import {
 	liftHold,
 	liftOffer,
 	liftUseHold,
+	liftHangar,
+	liftLive,
 	parkedBelow,
-	stepLift,
+	stepLifts,
 	type LiftTuning,
 	type SpacyLift
 } from './spacy/lift';
@@ -687,11 +689,7 @@ export interface RunRules {
 	 * its lift on a depot's apron and the hall under it (core/city/spacyHangar),
 	 * and the lift's tuning (core/spacy/lift). Absent or null: no hangar.
 	 */
-	readonly spacy?: {
-		readonly hangar: SpacyHangar;
-		readonly hangars: readonly SpacyHangar[];
-		readonly tuning: LiftTuning;
-	} | null;
+	readonly spacy?: { readonly hangars: readonly SpacyHangar[]; readonly tuning: LiftTuning } | null;
 	/**
 	 * The place lookup's world (#1763, core/place): the buildings and the
 	 * hangar, so each pilot's place and its rules (#1731: no shooting in the
@@ -4109,9 +4107,8 @@ export function keepOverFloor<S extends GuardianStepOf>(
  * ammo or heat is spent and nothing flashes or sounds.
  */
 function placed(run: Run, input: RunInput, rules: RunRules): { run: Run; input: RunInput } {
-	const lift = run.spacy;
-	const deckDown = !!lift && (lift.deck > 0 || lift.ride !== null);
-	const place = placeAt(rules.places!, solesAt(run, rules), { deckDown });
+	const live = rules.spacy ? liftLive(rules.spacy.hangars, run.spacy) : {};
+	const place = placeAt(rules.places!, solesAt(run, rules), live);
 	const was = run.places?.[SOLO_PILOT];
 	const now = stepPilotPlace(place, was, input.fire?.() ?? false);
 	const next = now === was ? run : { ...run, places: { ...run.places, [SOLO_PILOT]: now } };
@@ -4137,16 +4134,14 @@ function solesAt(run: Run, rules: RunRules): Vec3 {
  * it, takes no stick, turn or transform until the deck rides it back up.
  */
 function spacyParked(run: Run, rules: RunRules): boolean {
-	const s = rules.spacy;
-	return (
-		!!s && playerModeOf(run) !== 'foot' && parkedBelow(s.hangar, run.spacy, run.craft.position)
-	);
+	const h = rules.spacy && liftHangar(rules.spacy.hangars, run.spacy);
+	return !!h && playerModeOf(run) !== 'foot' && parkedBelow(h, run.spacy, run.craft.position);
 }
 
 /** Riding the hangar's lift (#1258): held on its deck, where it stood on plan, still. */
 function onSpacyLift(run: Run, rules: RunRules): FlightState | null {
-	const s = rules.spacy;
-	const y = s ? liftHold(s.hangar, run.spacy) : null;
+	const h = rules.spacy && liftHangar(rules.spacy.hangars, run.spacy);
+	const y = h ? liftHold(h, run.spacy) : null;
 	if (y === null) return null;
 	return { ...run.craft, position: { ...run.craft.position, y }, speed: 0 };
 }
@@ -4158,11 +4153,11 @@ function onSpacyLift(run: Run, rules: RunRules): FlightState | null {
  * null anywhere else, as ever.
  */
 function spacyUse(run: Run, rules: RunRules): 'tap' | 'hall' | 'none' | null {
-	const s = rules.spacy,
-		lift = run.spacy;
-	if (!s || !lift || playerModeOf(run) === 'foot') return null;
+	const lift = run.spacy;
+	const h = rules.spacy && liftHangar(rules.spacy.hangars, lift);
+	if (!h || !lift || playerModeOf(run) === 'foot') return null;
 	if (lift.ride) return 'none';
-	if (inSpacyHangar(s.hangar, run.craft.position)) return 'hall';
+	if (inSpacyHangar(h, run.craft.position)) return 'hall';
 	return lift.light === 'green' && lift.deck === 0 ? 'tap' : null;
 }
 
@@ -4177,8 +4172,8 @@ function spacyStep(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 	const mode = playerModeOf(run);
 	const inside = mode !== 'foot' && !run.death.mia;
 	const form = !!run.mode && (run.wheels ? true : mode === 'guardian' && grounded(run.mode));
-	const next = stepLift(
-		s.hangar,
+	const next = stepLifts(
+		s.hangars,
 		lift,
 		{
 			craft: inside ? run.craft.position : null,

@@ -77,43 +77,45 @@ export function checkHallCamera(
 	foot: FootWorld = footWorldOf(layout),
 	step = 6
 ): void {
-	const h = layout.spacyHangar;
-	expect(h, `seed ${layout.seed}: a hangar`).toBeTruthy();
-	if (!h) return;
+	const hangars = layout.spacyHangars ?? [];
+	expect(hangars.length, `seed ${layout.seed}: a hangar`).toBeGreaterThan(0);
 	const volume = cityVolume(layout);
-	const r = h.hall,
-		p = h.pad;
-	const heights = [
-		h.floor,
-		h.floor + SPACY.veritechBox.height,
-		h.floor + SPACY.destroidBox.height,
-		(h.floor + h.ceiling) / 2,
-		h.ceiling - 1,
-		h.ceiling + 2,
-		h.ground - 2
-	];
 	const escaped: string[] = [];
-	for (const y of heights)
-		for (let x = r.x0 + 1; x < r.x1; x += step)
-			for (let z = r.z0 + 1; z < r.z1; z += step) {
-				// Over the hall's ceiling only in the shaft.
-				if (y > h.ceiling - 2 && !inside(p, x, z, PILOT.radius)) continue;
-				const boxes = [...foot.near(x, z, 4, y - 2, y + 5)];
-				for (let k = 0; k < YAWS; k++)
-					for (const pitch of PITCHES) {
-						const yaw = (k / YAWS) * Math.PI * 2;
-						const pilot = { ...createPilot({ x, y, z }, yaw), yaw, pitch };
-						const shoulder = footCamera(pilot, null, 16, PILOT, boxes);
-						const { eye } = keepInHull(shoulder, volume, HOLD_CLEARANCE.foot);
-						const inHall = inside(r, eye.x, eye.z, -1e-6) && eye.y > h.floor && eye.y < h.ceiling;
-						const inShaft = inside(p, eye.x, eye.z, -1e-6) && eye.y >= h.ceiling - 1e-6;
-						const overStreet = eye.y > h.ground;
-						if (!inHall && !inShaft && !overStreet)
-							escaped.push(
-								`seed ${layout.seed} from ${x.toFixed(1)}, ${y.toFixed(1)}, ${z.toFixed(1)} yaw ${yaw.toFixed(2)} pitch ${pitch}: eye ${eye.x.toFixed(2)}, ${eye.y.toFixed(2)}, ${eye.z.toFixed(2)}`
-							);
-					}
-			}
+	// Every depot's hangar (#1771).
+	for (const h of hangars) {
+		const r = h.hall,
+			p = h.pad;
+		const heights = [
+			h.floor,
+			h.floor + SPACY.veritechBox.height,
+			h.floor + SPACY.destroidBox.height,
+			(h.floor + h.ceiling) / 2,
+			h.ceiling - 1,
+			h.ceiling + 2,
+			h.ground - 2
+		];
+		for (const y of heights)
+			for (let x = r.x0 + 1; x < r.x1; x += step)
+				for (let z = r.z0 + 1; z < r.z1; z += step) {
+					// Over the hall's ceiling only in the shaft.
+					if (y > h.ceiling - 2 && !inside(p, x, z, PILOT.radius)) continue;
+					const boxes = [...foot.near(x, z, 4, y - 2, y + 5)];
+					for (let k = 0; k < YAWS; k++)
+						for (const pitch of PITCHES) {
+							const yaw = (k / YAWS) * Math.PI * 2;
+							const pilot = { ...createPilot({ x, y, z }, yaw), yaw, pitch };
+							const shoulder = footCamera(pilot, null, 16, PILOT, boxes);
+							const { eye } = keepInHull(shoulder, volume, HOLD_CLEARANCE.foot);
+							const inHall = inside(r, eye.x, eye.z, -1e-6) && eye.y > h.floor && eye.y < h.ceiling;
+							const inShaft = inside(p, eye.x, eye.z, -1e-6) && eye.y >= h.ceiling - 1e-6;
+							const overStreet = eye.y > h.ground;
+							if (!inHall && !inShaft && !overStreet)
+								escaped.push(
+									`seed ${layout.seed} from ${x.toFixed(1)}, ${y.toFixed(1)}, ${z.toFixed(1)} yaw ${yaw.toFixed(2)} pitch ${pitch}: eye ${eye.x.toFixed(2)}, ${eye.y.toFixed(2)}, ${eye.z.toFixed(2)}`
+								);
+						}
+				}
+	}
 	expect(escaped.slice(0, 5), `${escaped.length} eyes out of the hall`).toEqual([]);
 }
 

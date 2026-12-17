@@ -99,11 +99,11 @@ export const CITY_BOUNDS: WorldBounds = boxBounds(
 export function cityBounds(
 	tunnel: Tunnel | null | undefined,
 	bunkers: readonly Bunker[] = [],
-	hangar: SpacyHangar | null = null
+	hangars: readonly SpacyHangar[] = []
 ): WorldBounds {
-	if (!tunnel && !bunkers.length && !hangar) return CITY_BOUNDS;
+	if (!tunnel && !bunkers.length && !hangars.length) return CITY_BOUNDS;
 	const floor = spacyFloor(
-		hangar,
+		hangars,
 		bunkerFloor(bunkers, (x, z, y) => tunnelFloor(tunnel, x, z, y))
 	);
 	let out = CITY_BOUNDS;
@@ -116,8 +116,8 @@ export function cityBounds(
 		out = unionBounds(out, boxBounds(air.min, air.max), floor);
 	}
 	// The U.N. Spacy hangar (#1258): its shaft and hall.
-	if (hangar)
-		for (const air of spacyAir(hangar)) out = unionBounds(out, boxBounds(air.min, air.max), floor);
+	for (const h of hangars)
+		for (const air of spacyAir(h)) out = unionBounds(out, boxBounds(air.min, air.max), floor);
 	return out;
 }
 
@@ -126,7 +126,10 @@ export function cityBounds(
  * and the apron's lid over each; and the U.N. Spacy hangar's shaft and hall (#1258).
  */
 function dug(boxes: readonly Box[], layout: CityLayout): Box[] {
-	return carveBoxes(boxes, [...bunkerHoles(layout), ...spacyHoles(layout.spacyHangar)]);
+	return carveBoxes(boxes, [
+		...bunkerHoles(layout),
+		...(layout.spacyHangars ?? []).flatMap(spacyHoles)
+	]);
 }
 
 export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): CityWorld {
@@ -188,7 +191,8 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 	const bunkers = bunkersOf(layout).map((e) => e.bunker);
 	for (const b of bunkers.flatMap((k) => bunkerSolids(k))) out.push({ box: b, layers: LAYER.HOLD });
 	// The hangar's deck at the street, and what stands in its hall (#1258).
-	for (const b of spacySolids(layout.spacyHangar)) out.push({ box: b, layers: LAYER.STRUCTURE });
+	for (const b of (layout.spacyHangars ?? []).flatMap((h) => spacySolids(h)))
+		out.push({ box: b, layers: LAYER.STRUCTURE });
 	// Each depot's comms mast (#1699): built, so the craft, the rounds and the pilot all meet
 	// it; its depot's, so it goes when the depot falls (core/city/fittings, ruin sinkBoxes).
 	if (masts) for (const e of mastEntries(layout)) out.push(e);
@@ -218,7 +222,7 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 		biome: 'city',
 		layout,
 		boxes: out,
-		bounds: cityBounds(tunnel, bunkers, layout.spacyHangar ?? null),
+		bounds: cityBounds(tunnel, bunkers, layout.spacyHangars ?? []),
 		tunnel: tunnel ?? null,
 		gone: new Set()
 	};

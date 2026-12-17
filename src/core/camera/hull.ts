@@ -215,8 +215,14 @@ export function bunkerVolume(hold: HullVolume, bunkers: readonly Bunker[]): Hull
  * to the hold and at its foot to the hall, so in it the depth is how far to
  * its walls; in the hall, under the shaft's opening, how far to the opening's edge.
  */
-export function spacyVolume(hold: HullVolume, h: SpacyHangar | null | undefined): HullVolume {
-	if (!h) return hold;
+export function spacyVolume(
+	hold: HullVolume,
+	hangars: SpacyHangar | readonly SpacyHangar[] | null | undefined
+): HullVolume {
+	if (!hangars) return hold;
+	if (Array.isArray(hangars))
+		return (hangars as readonly SpacyHangar[]).reduce((v, h) => spacyVolume(v, h), hold);
+	const h = hangars as SpacyHangar;
 	const p = h.pad,
 		r = h.hall;
 	return {
@@ -247,7 +253,7 @@ export function cityVolume(layout: CityLayout): HullVolume {
 			tunnelVolume(hullEdgeVolume(holdVolume(cityHold()), layout.hull), layout.tunnel),
 			bunkersOf(layout).map((e) => e.bunker)
 		),
-		layout.spacyHangar
+		layout.spacyHangars
 	);
 }
 

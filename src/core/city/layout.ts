@@ -563,12 +563,10 @@ export interface CityLayout {
 	 */
 	readonly tunnel?: Tunnel | null;
 	/**
-	 * The U.N. Spacy hangar (#1258, core/city/spacyHangar): its lift on a
-	 * depot's apron and the hall under it. Absent unless Options >
-	 * Experimental > U.N. Spacy hangar is on; null if no depot takes one.
+	 * The U.N. Spacy hangars (#1258, #1771, core/city/spacyHangar): under every
+	 * depot whose lot takes one, its lift on the depot's apron and the hall
+	 * under it, in building order. Absent or empty with `?unhangar=off`.
 	 */
-	readonly spacyHangar?: SpacyHangar | null;
-	/** Every depot's hangar (#1771). */
 	readonly spacyHangars?: readonly SpacyHangar[];
 	/**
 	 * The kill switch for #1065 (`?deadends=on`): street doors only, as before,
