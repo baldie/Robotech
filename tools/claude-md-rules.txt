@@ -59,6 +59,7 @@
 **Press edges come from the input record**
 **Read the constitution first. It is binding and it is short.**
 **Red main holds merges**
+**Merge batches**
 **Releasing a claim without a PR:**
 **Render only reads.**
 **Review gate**

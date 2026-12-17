@@ -34,44 +34,6 @@
 		]
 	},
 	{
-		"param": "aiedit",
-		"label": "AI behaviour editor",
-		"about": "An AI button (or I) opens the five intruder rules over play: edit them, watch its scores, export",
-		"issue": 286,
-		"kind": "switch",
-		"options": [
-			{
-				"value": null,
-				"label": "Off"
-			},
-			{
-				"value": "on",
-				"label": "On"
-			}
-		]
-	},
-	{
-		"param": "at",
-		"label": "Start in",
-		"about": "Where a new run opens: the usual start, inside a building, or the city mid-chase",
-		"issue": 392,
-		"options": [
-			{
-				"value": null,
-				"label": "Normal start"
-			},
-			{
-				"value": "inside",
-				"label": "Inside a building"
-			},
-			{
-				"value": "chase",
-				"label": "City chase"
-			}
-		],
-		"kind": "choice"
-	},
-	{
 		"param": "hazards",
 		"label": "Car hazard lights",
 		"about": "A dented car's hazard lights blink amber with its alarm, front and back, and stop when it does",
@@ -87,23 +49,6 @@
 				"label": "On"
 			}
 		]
-	},
-	{
-		"param": "prefabs",
-		"label": "Pre-built buildings",
-		"about": "Pre-built: a few lots hold a whole modelled building from a pack (a bank, city hall, shops, flats, a warehouse, a cafe, a parking garage), sealed shut. Old: every building the generator's",
-		"issue": 1295,
-		"options": [
-			{
-				"value": null,
-				"label": "Pre-built buildings"
-			},
-			{
-				"value": "old",
-				"label": "Old"
-			}
-		],
-		"kind": "choice"
 	},
 	{
 		"param": "whitedragon",
