@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { STORE_ITEMS } from '../../core/economy/economy';
 import { HOLD_MS } from '../../core/input/tapHold';
 import { setUseKeyScheme } from '../../core/input/bindings';
 import { createFlightInput } from './flightInput';
@@ -1841,39 +1842,47 @@ describe('the store on a pad (#1687)', () => {
 		input.pollFrame();
 	};
 
-	it('on foot the d-pad buys, clockwise from up in STORE_ITEMS order, once a press', () => {
+	it('on foot the d-pad moves the store cursor up and down its lines, and right buys, once a press (#1822)', () => {
 		input.setFoot(true);
 		const p = pad(0);
 		pads = [p];
 		input.pollFrame();
-		const order = [
-			[12, 'beacon'],
-			[15, 'swarm'],
-			[13, 'rockets'],
-			[14, 'max']
-		] as const;
-		for (const [button, item] of order) {
+		const tap = (button: number) => {
 			press(p, button, true);
 			press(p, button, true);
-			expect(input.consumeBuy(item)).toBe(true);
-			expect(input.consumeBuy(item)).toBe(false);
-			for (const [, other] of order) expect(input.consumeBuy(other)).toBe(false);
 			press(p, button, false);
-		}
+		};
+		expect(input.storeCursor()).toBe(0);
+		tap(15);
+		expect(input.consumeBuy('swarm')).toBe(true);
+		expect(input.consumeBuy('swarm')).toBe(false);
+		tap(13);
+		tap(13);
+		expect(input.storeCursor()).toBe(2);
+		tap(15);
+		expect(input.consumeBuy('beacon')).toBe(true);
+		// Up from the top wraps to the last line, armour plating.
+		tap(12);
+		tap(12);
+		tap(12);
+		expect(input.storeCursor()).toBe(STORE_ITEMS.length - 1);
+		tap(15);
+		expect(input.consumeBuy('armour')).toBe(true);
+		for (const item of STORE_ITEMS) expect(input.consumeBuy(item)).toBe(false);
 	});
 
 	it('in the machine the d-pad buys nothing, and a press held on getting out needs a fresh one', () => {
 		const p = pad(0);
 		pads = [p];
 		input.pollFrame();
-		press(p, 12, true);
-		expect(input.consumeBuy('beacon')).toBe(false);
+		press(p, 15, true);
+		expect(input.consumeBuy('swarm')).toBe(false);
 		input.setFoot(true);
 		input.pollFrame();
-		expect(input.consumeBuy('beacon')).toBe(false);
-		press(p, 12, false);
-		press(p, 12, true);
-		expect(input.consumeBuy('beacon')).toBe(true);
+		expect(input.consumeBuy('swarm')).toBe(false);
+		press(p, 15, false);
+		press(p, 15, true);
+		expect(input.consumeBuy('swarm')).toBe(true);
 	});
 
 	it('Back is Ready, once a press, on foot or in the machine', () => {
