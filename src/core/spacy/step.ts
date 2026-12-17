@@ -11,7 +11,7 @@ import { inSpacyHangar } from '../city/spacyHangar';
 import { allFoes } from '../body/foes';
 import { engaged } from '../waves/waves';
 import { playerModeOf } from '../playerMode';
-import { createLift, liftHold, parkedBelow, stepLift } from './lift';
+import { createLift, liftHangar, liftHold, parkedBelow, stepLifts } from './lift';
 import { type Run, type RunInput, type RunRules, type RunStep, standHeight } from '../run';
 
 /**
@@ -19,16 +19,14 @@ import { type Run, type RunInput, type RunRules, type RunStep, standHeight } fro
  * it, takes no stick, turn or transform until the deck rides it back up.
  */
 export function spacyParked(run: Run, rules: RunRules): boolean {
-	const s = rules.spacy;
-	return (
-		!!s && playerModeOf(run) !== 'foot' && parkedBelow(s.hangar, run.spacy, run.craft.position)
-	);
+	const h = rules.spacy && liftHangar(rules.spacy.hangars, run.spacy);
+	return !!h && playerModeOf(run) !== 'foot' && parkedBelow(h, run.spacy, run.craft.position);
 }
 
 /** Riding the hangar's lift (#1258): held on its deck, where it stood on plan, still. */
 export function onSpacyLift(run: Run, rules: RunRules): FlightState | null {
-	const s = rules.spacy;
-	const y = s ? liftHold(s.hangar, run.spacy) : null;
+	const h = rules.spacy && liftHangar(rules.spacy.hangars, run.spacy);
+	const y = h ? liftHold(h, run.spacy) : null;
 	if (y === null) return null;
 	return { ...run.craft, position: { ...run.craft.position, y }, speed: 0 };
 }
@@ -40,17 +38,18 @@ export function onSpacyLift(run: Run, rules: RunRules): FlightState | null {
  * null anywhere else, as ever.
  */
 export function spacyUse(run: Run, rules: RunRules): 'tap' | 'hall' | 'none' | null {
-	const s = rules.spacy,
-		lift = run.spacy;
-	if (!s || !lift || playerModeOf(run) === 'foot') return null;
+	const lift = run.spacy;
+	const h = rules.spacy && liftHangar(rules.spacy.hangars, lift);
+	if (!h || !lift || playerModeOf(run) === 'foot') return null;
 	if (lift.ride) return 'none';
-	if (inSpacyHangar(s.hangar, run.craft.position)) return 'hall';
+	if (inSpacyHangar(h, run.craft.position)) return 'hall';
 	return lift.light === 'green' && lift.deck === 0 ? 'tap' : null;
 }
 
 /**
- * One tick of the hangar's lift (#1258, core/spacy/lift) on the step's
- * machine: where it stands, its form, the Use held, the live Zentradi.
+ * One tick of the player's lift among every depot's hangar (#1258, #1771,
+ * core/spacy/lift) on the step's machine: where it stands, its form, the Use
+ * held, the live Zentradi.
  */
 export function spacyStep(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 	const s = rules.spacy!;
@@ -59,8 +58,8 @@ export function spacyStep(step: RunStep, input: RunInput, rules: RunRules): RunS
 	const mode = playerModeOf(run);
 	const inside = mode !== 'foot' && !run.death.mia;
 	const form = !!run.mode && (run.wheels ? true : mode === 'guardian' && grounded(run.mode));
-	const next = stepLift(
-		s.hangar,
+	const next = stepLifts(
+		s.hangars,
 		lift,
 		{
 			craft: inside ? run.craft.position : null,

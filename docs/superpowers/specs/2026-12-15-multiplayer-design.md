@@ -274,7 +274,7 @@ interface World {
 stepWorld(world, inputs: Record<PlayerId, RunInput>, rules): WorldStep
 ```
 
-The U.N. Spacy hangar's lift (#1771) is per-player state: its door, deck, lights and ride live on the `Player`, not in a zone, and which hangar instance a player is in is a field there, set when their ride down starts. The static hangar (walls, floor, dressing) stays shared data.
+The U.N. Spacy hangar's lift (#1771) is per-player state: its door, deck, lights and ride live on the `Player`, not in a zone, and which hangar instance a player is in is a field there, set when their ride down starts. The static hangar (walls, floor, dressing) stays shared data. Every depot whose lot takes one has its hangar (#1771), so the record is the lift of the hangar the player is at (`SpacyLift.hangar`), which moves to the nearest only while it stands idle at the street, with every hangar's lamps as that player sees them (`lights`); the instance is `SpacyLift.inside`, set on the tick a ride down starts and cleared on the tick a ride up stops at the street (`spacyInstance`, core/spacy/lift).
 
 - **Single player is a world with one player.** There is no single-player `Run` beside it. That is the whole point of Decision 0019, and it is why the split is a refactor of `run.ts` and not a new file next to it.
 - **Machines become records of their own.** A player flies one, parks one, loses one; a spare is a machine `reservedFor` a player until they board it. This is what makes "no entering another player's Veritech" a one-line rule (`canBoard` checks the owner) and "spares keep today's red until claimed" drawable.

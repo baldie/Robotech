@@ -22,7 +22,7 @@ const rules: RunRules = buildCityRules(
 	cityRulesData('?cityseed=5&unhangar=on', { seed: 5, lowPower: false, arrival: true }),
 	code
 );
-const h = rules.spacy!.hangar;
+const h = rules.spacy!.hangars[0]!;
 const level: InputIntent = { pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false };
 
 function step(run: Run, act: { exit?: boolean; tap?: boolean } = {}, tick = 0): Run {
