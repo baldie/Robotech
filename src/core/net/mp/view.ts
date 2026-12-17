@@ -94,7 +94,7 @@ export interface WorldView {
 
 /** One page: its link, its own roll, its client, the pose of its own body, and its render time. */
 export interface PageInput {
-	/** The page's link, as main.ts boots it (`mpTabsSearch`). */
+	/** The page's link, as a tracer page boots it. */
 	readonly search: string;
 	/** The city this page would roll alone (main.ts: a fresh seed each visit). */
 	readonly fresh: () => number;
