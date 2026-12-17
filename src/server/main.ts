@@ -11,7 +11,7 @@
  */
 import process from 'node:process';
 import { MP_SERVER_PORT } from '../core/net/host';
-import { startMpServer } from 'ws';
+import { startMpServer } from './host';
 
 const port = Number(process.env['PORT']) || MP_SERVER_PORT;
 const origins = (process.env['MP_ORIGINS'] ?? '')
