@@ -114,17 +114,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			"A dented car's hazard lights blink amber with its alarm, front and back, and stop when it does",
 		issue: 807
 	}),
-	// `?whitedragon=on` (core/city/pick pickWhiteDragon, core/city/whiteDragon): the White
-	// Dragon's units as a small family restaurant left mid-meal (#1318). `sim`: its tables,
-	// chairs and counters are solid to the pilot.
-	toggle({
-		param: 'whitedragon',
-		on: 'on',
-		label: 'White Dragon interior',
-		about:
-			'Walk in under the White Dragon sign: red paper lanterns over tables left mid-meal, a till by the door, a kitchen pass at the back. The lanterns swing when the hull is hit',
-		issue: 1318
-	}),
 	// `?windowdolls=on` (core/city/windowDolls pickWindowDolls, core/guardian/windowCut): a `sim`
 	// switch. One or two protoculture dolls a run stand just behind a second-floor window and glint
 	// through it to the Veritech; Battloid punches in for one in a short cut from inside (#1483).
