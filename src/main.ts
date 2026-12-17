@@ -106,6 +106,7 @@ import { beaconCutShot, beaconFireIn, beaconPoseKind } from './core/beacon/pose'
 import { shotFoes } from './core/body/placeFoes';
 import { pickShotPilot, shotPilotSpot } from './core/city/shotSpots';
 import { pickShotLift } from './core/spacy/pose';
+import { liftPressHold } from './core/spacy/lift';
 import { nearestBuilding, pickShotRuin, roundsTo, wallPoint } from './core/city/ruinPose';
 import { crushAt, pickShotCrush } from './core/city/crushPose';
 import type { BeaconAudio } from './ui/beaconAudio';
@@ -3272,8 +3273,9 @@ const keyedButtons = {
  * does, and the ring while the repair's hold fills; the thumb buttons' keys.
  */
 function useFrame(offer: ExitOffer, fighter: boolean, drive: DriveOffer = null) {
-	// The shared hold's ring (#1764): the repair's or the lift's, from core's one hold record.
-	const fill = holdProgress(activeHold(run, rules));
+	// The shared hold's ring (#1764): the repair's or the lift's, from core's one hold record,
+	// the lift's over the press too (#1842: the device's share before `held`).
+	const fill = holdProgress(liftPressHold(activeHold(run, rules), input.useHoldFill));
 	const held = holdOffer(offer) && input.exitHeld();
 	const device = hudDevice();
 	labelThumbButtons(keyedButtons, device, fighter);
