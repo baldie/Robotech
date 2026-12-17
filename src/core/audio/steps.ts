@@ -37,8 +37,12 @@ export const STEP_CLIPS = {
 	single_footstep_on_broken_glass: { lufs: -27.1, seconds: 0.4865 },
 	// David's indoor and metal runs (#1257), time-stretched with ffmpeg's
 	// atempo (pitch kept) to the concrete run's cadence (STEP_STRETCH), and
-	// measured the same way on the stretched masters.
-	footsteps_indoor: { lufs: -32.3, seconds: 2.548 },
+	// measured the same way on the stretched masters. The indoor run is his
+	// footsteps_indoors.wav of 2026-12-16 (#1859): a quiet take, peaking
+	// -19.3 dBFS. Its encode is folded to mono and reads -46.5 LUFS (Ogg),
+	// -46.3 (AAC): the master's level less the fold's 3 dB, heard the same
+	// on both speakers, like the concrete and metal runs.
+	footsteps_indoor: { lufs: -43.2, seconds: 2.826 },
 	footsteps_metal: { lufs: -27.1, seconds: 5.678 },
 	// The pilot's jump (#757): David's `pilot_jump.wav`, 1 s, the push itself
 	// in its first 0.31 s; peaks -10.8 dBFS. Rides with the steps: same bus, same fetch.
@@ -51,14 +55,14 @@ export const STEP_CLIP_NAMES = Object.keys(STEP_CLIPS) as StepClip[];
  * How #1257's runs were made to step at the concrete run's cadence, the one
  * that fits the walk (#416): one step every 0.28 s in footsteps_concrete
  * (heel strikes 0.41 to 1.53 s, read off a 10 ms envelope). David's
- * footsteps_indoor stepped every 0.305 s (nine strikes, 0.31 to 2.75 s), his
- * footsteps_metal every 0.547 s (nineteen, 0.79 to 10.63 s). Each was sped up
- * by the ratio with ffmpeg's atempo, which keeps the pitch: `atempo=1.0893`
- * and `atempo=1.9524`. Re-measured, both step every 0.28 s.
+ * footsteps_indoor (#1859's take) stepped every 0.298 s (ten strikes, 0.23
+ * to 2.91 s), his footsteps_metal every 0.547 s (nineteen, 0.79 to 10.63 s).
+ * Each was sped up by the ratio with ffmpeg's atempo, which keeps the pitch:
+ * `atempo=1.0636` and `atempo=1.9524`. Re-measured, both step every 0.28 s.
  */
 export const STEP_STRETCH = {
 	period: 0.28,
-	footsteps_indoor: { period: 0.305, atempo: 1.0893 },
+	footsteps_indoor: { period: 0.2978, atempo: 1.0636 },
 	footsteps_metal: { period: 0.5467, atempo: 1.9524 }
 } as const;
 
@@ -88,10 +92,10 @@ export const STEP_SLICES: Readonly<
 		length: 0.3
 	},
 	glass: { clip: 'single_footstep_on_broken_glass', starts: [0], length: 0.4865 },
-	// Stretched (STEP_STRETCH): eight strikes; the ninth, at 2.52 s, is cut short by the file's end.
+	// Stretched (STEP_STRETCH): nine strikes; the tenth, at 2.75 s, is cut short by the file's end.
 	indoor: {
 		clip: 'footsteps_indoor',
-		starts: [0.27, 0.53, 0.79, 1.08, 1.36, 1.66, 1.96, 2.25],
+		starts: [0.21, 0.49, 0.79, 1.04, 1.34, 1.62, 1.91, 2.15, 2.45],
 		length: 0.24
 	},
 	// Stretched (STEP_STRETCH): the strike at 1.25 s is left out (a scuff rings

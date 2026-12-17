@@ -47,6 +47,8 @@ export const RETELL = {
 	tactical: { memoryMs: 8000, share: 0.75 },
 	// The officer: back onto you.
 	officer: { memoryMs: 20000, share: 0.4 },
+	// The green Queadluun-Rau (#1834): between the officer and the boss.
+	armour: { memoryMs: 20000, share: 0.35 },
 	// The siege walker (#1836): slow to forget, slow to look again.
 	siege: { memoryMs: 20000, share: 0.6 },
 	// The boss: hardly a pause.
