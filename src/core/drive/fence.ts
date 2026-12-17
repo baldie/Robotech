@@ -17,7 +17,7 @@
 import { box, type Box } from '../collision/proxy';
 import type { CityLayout } from '../city/layout';
 import { grassAreas } from '../city/grass';
-import { levelsOf, stairOf } from '../city/levels';
+import { levelsOf, stairOf, TRAM_STAIR, type TramStairParts } from '../city/levels';
 import type { FootSurroundings } from '../onfoot/exit';
 
 /** What a fence keeps a car off. */
@@ -66,11 +66,7 @@ export function driveFence(layout: CityLayout): FenceRect[] {
 		});
 	}
 	if (levels.tram)
-		for (const s of levels.tram.stations) {
-			const { rect, steps } = stairOf(levels.tram, s);
-			const top = Math.max(0, ...steps.map((st) => st.y));
-			out.push({ kind: 'stairs', ...rect, y0: 0, y1: top + FENCE_RISE });
-		}
+		for (const s of levels.tram.stations) out.push(tramStairFence(stairOf(levels.tram, s)));
 	for (const b of layout.buildings)
 		for (const p of b.parts) {
 			// A pre-built building's ramp (#1406, the parking garage's): driven up, as a road's.
@@ -78,6 +74,32 @@ export function driveFence(layout: CityLayout): FenceRect[] {
 			out.push({ kind: 'building', x0: p.x0, x1: p.x1, z0: p.z0, z1: p.z1, y0: p.y0, y1: p.y1 });
 		}
 	return out;
+}
+
+/**
+ * How low a station stair's slab hangs before a car could meet it (#1855):
+ * over the tallest car's roof (the van's, 2.04 m) on its kerb step, with room.
+ * Higher up, the stair is open road under its slabs, between its posts.
+ */
+export const STAIR_HEADROOM = 3;
+
+/**
+ * A station stair's fence (#1855): only the foot of its first flight, the
+ * steps whose slabs hang under STAIR_HEADROOM and could take a car up them.
+ * The rest of the stair stands high over the street on its posts, and a car
+ * drives under it; its posts and low slabs stop it as walls (core/world/structure).
+ */
+export function tramStairFence(parts: TramStairParts): FenceRect {
+	const low = parts.steps.filter((st) => st.y - TRAM_STAIR.slab < STAIR_HEADROOM);
+	return {
+		kind: 'stairs',
+		x0: Math.min(...low.map((st) => st.x0)),
+		x1: Math.max(...low.map((st) => st.x1)),
+		z0: Math.min(...low.map((st) => st.z0)),
+		z1: Math.max(...low.map((st) => st.z1)),
+		y0: 0,
+		y1: Math.max(...low.map((st) => st.y)) + FENCE_RISE
+	};
 }
 
 /** The plan grid the fence is looked up through, m a cell. */

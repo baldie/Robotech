@@ -366,7 +366,14 @@ import {
 	type PilotPlace,
 	type PlaceWorld
 } from './place/place';
-import { createLift, liftOffer, liftUseHold, type LiftTuning, type SpacyLift } from './spacy/lift';
+import {
+	createLift,
+	liftLive,
+	liftOffer,
+	liftUseHold,
+	type LiftTuning,
+	type SpacyLift
+} from './spacy/lift';
 import {
 	createWaves,
 	goEndless,
@@ -694,7 +701,7 @@ export interface RunRules {
 	 * its lift on a depot's apron and the hall under it (core/city/spacyHangar),
 	 * and the lift's tuning (core/spacy/lift). Absent or null: no hangar.
 	 */
-	readonly spacy?: { readonly hangar: SpacyHangar; readonly tuning: LiftTuning } | null;
+	readonly spacy?: { readonly hangars: readonly SpacyHangar[]; readonly tuning: LiftTuning } | null;
 	/**
 	 * The place lookup's world (#1763, core/place): the buildings and the
 	 * hangar, so each pilot's place and its rules (#1731: no shooting in the
@@ -4329,9 +4336,8 @@ export function keepOverFloor<S extends GuardianStepOf>(
  * ammo or heat is spent and nothing flashes or sounds.
  */
 function placed(run: Run, input: RunInput, rules: RunRules): { run: Run; input: RunInput } {
-	const lift = run.spacy;
-	const deckDown = !!lift && (lift.deck > 0 || lift.ride !== null);
-	const place = placeAt(rules.places!, solesAt(run, rules), { deckDown });
+	const live = rules.spacy ? liftLive(rules.spacy.hangars, run.spacy) : {};
+	const place = placeAt(rules.places!, solesAt(run, rules), live);
 	const was = run.places?.[SOLO_PILOT];
 	const now = stepPilotPlace(place, was, input.fire?.() ?? false);
 	const next = now === was ? run : { ...run, places: { ...run.places, [SOLO_PILOT]: now } };

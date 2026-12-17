@@ -129,16 +129,14 @@ export function cityLayout(search: string, seed: number): CityLayout {
 	return withPrefabBackDoors(hangared);
 }
 
-/** The depots' stores off the hangar's lift (#1258): nothing stands on its door. */
-function offTheLift(
-	stores: readonly StorePiece[],
-	h: SpacyHangar | null | undefined
-): StorePiece[] {
-	if (!h) return [...stores];
+/** The depots' stores off every hangar's lift (#1258, #1771): nothing stands on a door. */
+function offTheLift(stores: readonly StorePiece[], hangars: readonly SpacyHangar[]): StorePiece[] {
 	const pad = 4;
-	return stores.filter(
-		({ placement: p }) =>
-			p.x < h.pad.x0 - pad || p.x > h.pad.x1 + pad || p.z < h.pad.z0 - pad || p.z > h.pad.z1 + pad
+	return stores.filter(({ placement: p }) =>
+		hangars.every(
+			(h) =>
+				p.x < h.pad.x0 - pad || p.x > h.pad.x1 + pad || p.z < h.pad.z0 - pad || p.z > h.pad.z1 + pad
+		)
 	);
 }
 
@@ -196,7 +194,7 @@ export function citySim(
 	// What was left on the pavements (#1212): the shops' things with the rest, standard (#1252).
 	const evacuation = evacuate(layout, { lowPower }, dressing);
 	// The depots' stores (#1213): standard (#1252). `sim`: the big ones are solid.
-	const stores = offTheLift(depotStores(layout), layout.spacyHangar);
+	const stores = offTheLift(depotStores(layout), layout.spacyHangars ?? []);
 	// The world's boxes take the dressing and the jams; never the lanterns (#1056), which touch nothing.
 	const base = cityWorld(layout, {
 		extraCars: evacuation.cars,
@@ -247,10 +245,10 @@ export function citySim(
  */
 function cityFloor(layout: CityLayout): Floor {
 	const tunnel = layout.tunnel ?? null;
-	const hangar = layout.spacyHangar ?? null;
-	if (!hangar) return tunnel ? (x, z, y) => tunnelFloor(tunnel, x, z, y) : CITY_FLOOR;
+	const hangars = layout.spacyHangars ?? [];
+	if (!hangars.length) return tunnel ? (x, z, y) => tunnelFloor(tunnel, x, z, y) : CITY_FLOOR;
 	const street = (x: number, z: number, y = -Infinity) =>
 		tunnel ? tunnelFloor(tunnel, x, z, y) : CITY_FLOOR;
-	const floor = spacyFloor(hangar, street);
+	const floor = spacyFloor(hangars, street);
 	return (x, z, y) => floor(x, z, y);
 }

@@ -239,7 +239,7 @@ describe('players bump softly (#1788)', () => {
 				if (bunkers.every((o) => o === b || !nearLot(o.foot, street.x, street.z)))
 					expect(grounds(street.x, b.ground, street.z)).toBe(1);
 			}
-			const h = layout.spacyHangar as SpacyHangar;
+			const h = layout.spacyHangars?.[0] as SpacyHangar;
 			const hall = { x: (h.hall.x0 + h.hall.x1) / 2, z: (h.hall.z0 + h.hall.z1) / 2 };
 			expect(grounds(hall.x, h.floor, hall.z)).toBe(0);
 			expect(grounds(1e5, 0, 1e5)).toBe(1);

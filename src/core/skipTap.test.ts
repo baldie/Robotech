@@ -241,8 +241,8 @@ describe('a tap of the Use skips a raid cutscene and does nothing else (#1564)',
 
 describe('a tap of the Use skips a raid cutscene on the Spacy deck (#1564, `?unhangar=on`)', () => {
 	const city = hangarCity('?unhangar=on', 1);
-	const hangar = city.spacyHangar!;
-	const deck: RunRules = { ...r, spacy: { hangar, tuning: LIFT } };
+	const hangar = city.spacyHangars![0]!;
+	const deck: RunRules = { ...r, spacy: { hangars: [hangar], tuning: LIFT } };
 	/** In Guardian on the lift's deck at the street, green, standing still. */
 	const onDeck = (): Run => {
 		const posed = liftPose(createRun(deck, 'chase', 150), deck, 0);

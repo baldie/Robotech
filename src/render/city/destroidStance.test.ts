@@ -102,7 +102,7 @@ describe("the hangar's parked Destroids stand flat on the floor (#1648)", () => 
 
 	for (const seed of [1, 9])
 		it(`city ${seed}: both soles lie on the hall's floor, none below it, none hovering`, () => {
-			const h = cityLayout('?unhangar=on', seed).spacyHangar as SpacyHangar;
+			const h = cityLayout('?unhangar=on', seed).spacyHangars?.[0] as SpacyHangar;
 			const casters = hallCasters(h);
 			for (const [i, d] of h.destroids.entries())
 				for (const item of LEGS) {
@@ -129,7 +129,7 @@ describe("the hangar's parked Destroids stand flat on the floor (#1648)", () => 
 		});
 
 	it('the body rides on the legs: each hip within half a metre of where it was on the body', () => {
-		const h = cityLayout('?unhangar=on', 1).spacyHangar as SpacyHangar;
+		const h = cityLayout('?unhangar=on', 1).spacyHangars?.[0] as SpacyHangar;
 		const casters = hallCasters(h);
 		const body = casters.find((c) => c.item === 'destroid/body')!;
 		const bodyKit = kit.get('destroid/body')!;
