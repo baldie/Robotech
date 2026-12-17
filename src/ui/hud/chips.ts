@@ -47,7 +47,11 @@ export function glyphDevice(search: string, device: InputDevice): InputDevice {
  * down), `tap` only on release (its key also holds, so the tap waits), `hold`
  * only held (let go early, nothing), `none` dimmed.
  */
-export type ChipRole = 'press' | 'tap' | 'hold' | 'none';
+/**
+ * `pressHold` (#1868): a hold timed from the press, the beacon's plant: down is
+ * a press as well as a hold (core arms the plant on the press), drawn as a hold chip.
+ */
+export type ChipRole = 'press' | 'tap' | 'hold' | 'pressHold' | 'none';
 
 export interface ChipView {
 	readonly word: string;
@@ -70,9 +74,7 @@ const SPLIT: Partial<Record<NonNullable<ExitOffer>, readonly [string | null, str
 	repair: [null, 'Repair'],
 	lower: ['Get out', 'Lower lift'],
 	// Parked down in the hall (#1490): a tap gets out there too.
-	raise: ['Get out', 'Raise lift'],
-	// The beacon on a roof (#1868): a short hold plants it; a tap does nothing.
-	plant: [null, 'Plant beacon']
+	raise: ['Get out', 'Raise lift']
 };
 
 /**
@@ -92,7 +94,7 @@ export function useChips(
 	const chip = (word: string, role: ChipRole, extra: Partial<ChipView> = {}): ChipView => ({
 		word,
 		key,
-		hold: role === 'hold',
+		hold: role === 'hold' || role === 'pressHold',
 		fill: 0,
 		held: false,
 		dim: false,
@@ -104,6 +106,8 @@ export function useChips(
 		return [chip('Get in', 'press')];
 	if (!offer) return [];
 	if (offer === 'roof') return [chip('Needs a rooftop', 'none', { dim: true })];
+	// The beacon on a roof (#1868): a short hold from the press plants it; a tap does nothing.
+	if (offer === 'plant') return [chip('Plant beacon', 'pressHold', { fill, held })];
 	const split = SPLIT[offer];
 	if (split) {
 		const [tap, hold] = split;
@@ -154,6 +158,7 @@ export type ChipAction = 'press' | 'holdOn' | 'holdOff';
 export function chipActions(role: ChipRole, phase: 'down' | 'up'): ChipAction[] {
 	switch (role) {
 		case 'press':
+		case 'pressHold':
 			return phase === 'down' ? ['press', 'holdOn'] : ['holdOff'];
 		// A whole tap at once on release: it never stays down long enough to hold.
 		case 'tap':
