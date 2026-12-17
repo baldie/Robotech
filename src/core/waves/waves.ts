@@ -50,6 +50,11 @@ export type Role = 'tactical' | 'officer' | 'boss';
 export interface Slot {
 	readonly role: Role;
 	readonly tier: Tier;
+	/**
+	 * The endless boss (#1831, spec §8.3): a Quadrono ace in the battalion's blue,
+	 * not Miriya, who cannot die on wave 3 and again on wave 5. Render reads it.
+	 */
+	readonly ace?: true;
 }
 
 /**
@@ -251,6 +256,7 @@ export function dropFoe(
 		moving: false,
 		health: createHealth(slot.tier),
 		role: slot.role,
+		...(slot.ace ? { ace: true as const } : {}),
 		drop: { delayMs, to, speed: 0 }
 	};
 }
@@ -310,6 +316,7 @@ function wallFoe(
 		moving: false,
 		health: createHealth(slot.tier),
 		role: slot.role,
+		...(slot.ace ? { ace: true as const } : {}),
 		drop: {
 			delayMs: own?.delayMs ?? delayMs,
 			via: at(tuning.wall.through, y),
@@ -656,7 +663,7 @@ export function endlessLineup(k: number, seed: number, t: typeof ENDLESS = ENDLE
 		const j = Math.floor(rnd() * (i + 1));
 		[escorts[i], escorts[j]] = [escorts[j]!, escorts[i]!];
 	}
-	return [SLOTS.boss, ...escorts];
+	return [{ ...SLOTS.boss, ace: true }, ...escorts];
 }
 
 /** Wave `index`'s slots: the lineup's, then (endless, #1590) the generator's. */
