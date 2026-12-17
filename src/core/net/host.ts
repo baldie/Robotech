@@ -8,11 +8,11 @@
 /** The local server's port, pinned (never 5173, 4173 or 4180). */
 export const MP_SERVER_PORT = 4188;
 
-/** The server the page connects to with `?mphost=on`. */
+/** The multiplayer server's address. No page path joins it since #1880 A (#1898). */
 export const MP_SERVER_URL = `ws://localhost:${MP_SERVER_PORT}`;
 
-// `sim`: Options > Experimental > Multiplayer tracer: through the server (#1799). With
-// `?mptabs=on` too, the tracer's room is the server's and not the tabs'. `?mpserver=<ws url>`
+// `sim`: `?mphost=on` picks the server's room (#1799). Its Experimental switch and main.ts's
+// caller went with the tracer (#1880 A, #1898); a later phase brings its own switch. `?mpserver=<ws url>`
 // points it at another server (debug: a second machine on the same network).
 export function pickMpHost(search: string): string | null {
 	const params = new URLSearchParams(search);

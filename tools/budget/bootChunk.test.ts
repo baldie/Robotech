@@ -123,7 +123,7 @@ describe('the boot-chunk guard: no multiplayer code in the first load (#1559, sp
 			}
 		};
 		const boot = new Set(BOOT_ROOTS.flatMap((root) => staticClosure(root, read)));
-		expect(boot.has('src/core/net/mpTabs.ts')).toBe(true);
+		expect(boot.has('src/core/net/mpGhosts.ts')).toBe(true);
 		expect(boot.has('src/ui/crash/catcher.ts')).toBe(true);
 		expect([...boot].filter(isMultiplayer)).toEqual([]);
 	});
