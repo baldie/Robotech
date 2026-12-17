@@ -26,7 +26,7 @@ import {
 } from './waves';
 import { applyAct } from '../net/acts';
 import { createLoopback, createNetClient, startRun, type RunStart } from '../net';
-import { pickWaves } from './waves';
+import { pickWaves, withRau } from './waves';
 import type { RunStep } from '../run';
 import { DEATH } from '../death/death';
 import { killShot } from '../net/probes';
@@ -344,7 +344,7 @@ describe('endless waves after victory (#1590)', () => {
 		expect(broke.waves!.phase).toBe('fighting');
 		const seed = broke.waves!.endless!.seed;
 		expect([broke.lead, ...broke.waves!.escorts].map((f) => f!.role)).toEqual(
-			endlessLineup(1, seed).map((s) => s.role)
+			withRau(endlessLineup(1, seed), 3).map((s) => s.role)
 		);
 		// Mid-run the act does nothing.
 		expect(applyAct(broke, r, { kind: 'endless' })).toBe(broke);

@@ -59,7 +59,7 @@ import { LOOK, pickLookTilt } from '../guardian/look';
 import { fighterAim } from '../gun/gun';
 import { pickMeters } from '../meters/meters';
 import type { RunRules } from '../run';
-import { pickWaves } from '../waves/waves';
+import { pickWaves, withRauSwitch } from '../waves/waves';
 import {
 	buildSpaceRules,
 	type CityRulesData,
@@ -196,7 +196,8 @@ export function buildCityRules(
 				)
 			: null,
 		// The waves (#447): the intruder you followed in is the first.
-		waves: pickWaves(search),
+		// The green Queadluun-Rau among them from wave 3 (#1834), `?rau=off` (`sim`) the kill switch.
+		waves: withRauSwitch(pickWaves(search), search),
 		// The endless-waves economy (#1616, Options > Experimental): dolls to spend at the depots.
 		economy: pickEconomy(search),
 		// Raids (#834, `?raids=off`): a fresh seed every raid; touchdown (#1033), `?landing=off` hovers;

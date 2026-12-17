@@ -76,6 +76,8 @@ export const FALLBACK: Fallbacks = {
 		maxMs: 12000,
 		againMs: 20000
 	},
+	// The green Queadluun-Rau (#1834): a flyer, fights on as the boss does.
+	armour: null,
 	boss: null
 };
 
