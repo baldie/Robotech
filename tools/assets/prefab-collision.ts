@@ -14,7 +14,7 @@ import { PREFAB_IDS, type PrefabId } from '../../src/core/city/kits';
 import { PREFABS } from '../../src/core/city/prefabs';
 import { bakeCollision, type BakedBox } from './collision';
 import { PREFAB_HOLLOW } from './kits';
-import { PREFAB_BAKE } from './prefabBake';
+import { PREFAB_BAKE, type Room } from './prefabBake';
 import { kitTriangles } from './towerSolid';
 
 /** Each pre-built building's collision, baked from its committed model: its boxes bottom to top, its main roof last. */
@@ -24,7 +24,7 @@ export async function bakePrefabs(): Promise<Record<PrefabId, BakedBox[]>> {
 	for (const id of PREFAB_IDS) {
 		const tris = models.get(id);
 		if (!tris) throw new Error(`no baked prefabs/${id}`);
-		const { sealed = [], leave = [] } = PREFAB_BAKE[id];
+		const { sealed = [], leave = [], apart = [], fill = [] } = PREFAB_BAKE[id];
 		const hollow = PREFAB_HOLLOW[id];
 		// Inside its footprint (the model's own, core/city/prefabs PREFABS `foot`): a face half a cell off
 		// at its edge is drawn in to it.
@@ -36,11 +36,41 @@ export async function bakePrefabs(): Promise<Record<PrefabId, BakedBox[]>> {
 			z0: Math.max(q.z0, foot.z0),
 			z1: Math.min(q.z1, foot.z1)
 		});
-		out[id] = roofLast(
-			bakeCollision(tris, { sealed: [...(hollow ? [hollow] : []), ...sealed], leave }).map(inFoot)
-		);
+		const main = bakeCollision(tris, {
+			sealed: [...(hollow ? [hollow] : []), ...sealed],
+			leave: [...leave, ...apart]
+		});
+		// Each `apart` room's triangles baked on their own (#1858): a stair beside a slab. Taken from
+		// a few cm round it, so a face on its edge (a wall's end) closes what it bounds here too.
+		const own = apart.flatMap((room) => bakeCollision(within(tris, grown(room, 0.05)), { leave }));
+		const laid = fill.map(({ min, max }): BakedBox => ({
+			x0: min[0],
+			y0: min[1],
+			z0: min[2],
+			x1: max[0],
+			y1: max[1],
+			z1: max[2]
+		}));
+		out[id] = roofLast([...main, ...own, ...laid].map(inFoot));
 	}
 	return out;
+}
+
+/** `room` grown by `by` (m) each way. */
+const grown = (room: Room, by: number): Room => ({
+	min: [room.min[0] - by, room.min[1] - by, room.min[2] - by],
+	max: [room.max[0] + by, room.max[1] + by, room.max[2] + by]
+});
+
+/** The triangles whose middle lies inside `room`. */
+function within(t: Float32Array, room: Room): Float32Array {
+	const out: number[] = [];
+	for (let i = 0; i < t.length; i += 9) {
+		const m = [0, 1, 2].map((a) => (t[i + a]! + t[i + 3 + a]! + t[i + 6 + a]!) / 3);
+		if (m.every((v, a) => v > room.min[a]! && v < room.max[a]!))
+			for (let k = 0; k < 9; k++) out.push(t[i + k]!);
+	}
+	return new Float32Array(out);
 }
 
 /**
