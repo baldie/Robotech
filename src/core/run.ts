@@ -802,9 +802,9 @@ export interface RunRules {
 		readonly warn?: BarrageTuning | null;
 	} | null;
 	/**
-	 * The endless-waves economy (#1616, Options > Experimental): dolls are the
+	 * The endless-waves economy (#1616, on for everyone, #1777 A): dolls are the
 	 * wallet's, not the bars', the waves' quiet is a countdown, and the depots
-	 * sell in it (core/economy). Absent or null: today's, no store.
+	 * sell in it (core/economy). Absent or null (space): no wallet, no store.
 	 */
 	readonly economy?: EconomyTuning | null;
 	/**
