@@ -62,24 +62,45 @@ export function inkGeometry(input: InkInput, creaseDeg = 40): InkGeometry {
 		normals[t * 3 + 1] = ny;
 		normals[t * 3 + 2] = nz;
 	}
-	// Shared edges, by welded point keys.
-	const point = (i: number) =>
-		`${Math.round(P[i * 3]! / WELD)},${Math.round(P[i * 3 + 1]! / WELD)},${Math.round(P[i * 3 + 2]! / WELD)}`;
-	const keys: string[] = new Array<string>(I.length);
-	for (let k = 0; k < I.length; k++) keys[k] = point(I[k]!);
-	const edgeKey = (t: number, j: number) => {
-		// The edge opposite corner j.
-		const p = keys[t * 3 + ((j + 1) % 3)]!,
-			q = keys[t * 3 + ((j + 2) % 3)]!;
-		return p < q ? `${p}|${q}` : `${q}|${p}`;
+	// Shared edges, by welded points: one id per point, found once per vertex,
+	// and an edge keyed by its two ids as one number (#1919: string keys per
+	// corner were most of a kit's bake, about a second of a city's load).
+	const pointIds = new Map<string, number>();
+	const vertexPoint = new Int32Array(Math.floor(P.length / 3)).fill(-1);
+	const pointOf = (i: number) => {
+		let id = vertexPoint[i]!;
+		if (id >= 0) return id;
+		const key = `${Math.round(P[i * 3]! / WELD)},${Math.round(P[i * 3 + 1]! / WELD)},${Math.round(P[i * 3 + 2]! / WELD)}`;
+		id = pointIds.get(key) ?? pointIds.size;
+		if (id === pointIds.size) pointIds.set(key, id);
+		vertexPoint[i] = id;
+		return id;
 	};
-	const edges = new Map<string, number[]>();
+	const corner = new Int32Array(I.length);
+	for (let k = 0; k < I.length; k++) corner[k] = pointOf(I[k]!);
+	const span = pointIds.size;
+	// Each triangle's edge opposite corner j, as an index into the edge lists.
+	const edgeOf = new Int32Array(tris * 3);
+	const edgeIds = new Map<number, number>();
+	const count: number[] = [];
+	const first: number[] = [];
+	const second: number[] = [];
 	for (let t = 0; t < tris; t++)
 		for (let j = 0; j < 3; j++) {
-			const key = edgeKey(t, j);
-			const list = edges.get(key);
-			if (list) list.push(t);
-			else edges.set(key, [t]);
+			const p = corner[t * 3 + ((j + 1) % 3)]!,
+				q = corner[t * 3 + ((j + 2) % 3)]!;
+			const key = p < q ? p * span + q : q * span + p;
+			let e = edgeIds.get(key);
+			if (e === undefined) {
+				e = count.length;
+				edgeIds.set(key, e);
+				count.push(0);
+				first.push(t);
+				second.push(-1);
+			}
+			if (count[e] === 1) second[e] = t;
+			count[e]!++;
+			edgeOf[t * 3 + j] = e;
 		}
 	const cosCrease = Math.cos((creaseDeg * Math.PI) / 180);
 
@@ -96,9 +117,9 @@ export function inkGeometry(input: InkInput, creaseDeg = 40): InkGeometry {
 	for (let t = 0; t < tris; t++) {
 		const lift = [0, 0, 0];
 		for (let j = 0; j < 3; j++) {
-			const others = edges.get(edgeKey(t, j))!;
-			if (others.length !== 2) continue;
-			const o = others[0] === t ? others[1]! : others[0]!;
+			const e = edgeOf[t * 3 + j]!;
+			if (count[e] !== 2) continue;
+			const o = first[e] === t ? second[e]! : first[e]!;
 			const dot =
 				normals[t * 3]! * normals[o * 3]! +
 				normals[t * 3 + 1]! * normals[o * 3 + 1]! +

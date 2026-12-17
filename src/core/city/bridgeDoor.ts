@@ -75,11 +75,18 @@ export interface BridgeDoor {
 /** Where a bridge's end butts a building's wall (#1531): the door's place, without its height. */
 export type BridgeEnd = Omit<BridgeDoor, 'y1' | 'top'> & { readonly wall: Part };
 
+/** bridgeEnds once per layout (#1919): every building's interior asks for it. */
+const endsOf = new WeakMap<CityLayout, readonly BridgeEnd[]>();
+
 /**
  * Every bridge's ends that meet a wall, both ends, door or none: the deck and
- * its rails stand flush against that wall there.
+ * its rails stand flush against that wall there. Once per layout (#1919): each
+ * end scans every building's parts, and every building's interior (`interiorOf`)
+ * asked again, about a second of a city's build on a CI runner.
  */
-export function bridgeEnds(layout: CityLayout): BridgeEnd[] {
+export function bridgeEnds(layout: CityLayout): readonly BridgeEnd[] {
+	const got = endsOf.get(layout);
+	if (got) return got;
 	const out: BridgeEnd[] = [];
 	const { jamb } = BRIDGE_DOOR;
 	(layout.bridges ?? []).forEach((b, i) => {
@@ -111,6 +118,7 @@ export function bridgeEnds(layout: CityLayout): BridgeEnd[] {
 			});
 		}
 	});
+	endsOf.set(layout, out);
 	return out;
 }
 
