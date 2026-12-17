@@ -61,14 +61,15 @@ describe('rank (David, #1437 question 3)', () => {
 });
 
 describe('the flood cap (David, #1437 question 2)', () => {
-	it('counts every open bug but critical ones, and no PRs', () => {
+	it('counts every open bug but critical and low-priority ones, and no PRs', () => {
 		const issues = [
 			{ number: 1, labels: ['bug', 'high'] },
 			{ number: 2, labels: ['bug', 'critical'] },
 			{ number: 3, labels: ['bug', 'medium', 'agent-proposed'] },
 			{ number: 4, labels: ['task'] },
 			{ number: 5, labels: ['bug'], pull: true },
-			{ number: 6, labels: ['bug', 'playtest'] }
+			{ number: 6, labels: ['bug', 'playtest'] },
+			{ number: 7, labels: ['bug', 'low-priority'] }
 		];
 		expect(countedBugs(issues)).toEqual([1, 3, 6]);
 	});
