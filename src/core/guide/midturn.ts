@@ -46,6 +46,8 @@ export const MIDTURN = {
 	tactical: { slack: 50 },
 	// The officer: the shorter way.
 	officer: { slack: 0 },
+	// The green Queadluun-Rau (#1834): it flies too, the shorter way.
+	armour: { slack: 0 },
 	// The boss: the shorter way; it flies, and turning costs it nothing.
 	boss: { slack: 0 }
 } as const satisfies MidTurns;

@@ -31,7 +31,12 @@ import {
 	stepWaves,
 	victorious,
 	WAVES,
-	type Waves
+	type Waves,
+	withRau,
+	waveFoes,
+	rauCount,
+	pickRau,
+	withRauSwitch
 } from './waves';
 
 const breach = ceilingBreach(cityLayout(7));
@@ -200,7 +205,7 @@ describe('endless waves (#1590)', () => {
 		expect(waves.index).toBe(3);
 		expect(waves.phase).toBe('fighting');
 		expect([lead, ...waves.escorts].map((f) => f!.role)).toEqual(
-			endlessLineup(1, 7).map((s) => s.role)
+			withRau(endlessLineup(1, 7), 3).map((s) => s.role)
 		);
 		// Every foe of it down: the quiet again, not victory.
 		const cleared = stepWaves(
@@ -332,6 +337,54 @@ describe('endless waves (#1590)', () => {
 		});
 		// `?wave=won`: the boss just down, the stamp to come.
 		expect(createWaves(pickWaves('?wave=won')!)).toMatchObject({ index: 2, phase: 'won' });
+	});
+});
+
+describe('the green Queadluun-Rau (#1834)', () => {
+	it('flies from wave 3, one escort, two from wave 6', () => {
+		expect([0, 1, 2, 3, 4, 5, 9].map((i) => rauCount(i))).toEqual([0, 0, 1, 1, 1, 2, 2]);
+	});
+
+	it("takes an officer's place in wave 3, never the boss's, so the wave is as many and as tough", () => {
+		const slots = withRau(LINEUP[2]!, 2);
+		expect(slots.map((s) => s.role)).toEqual(['boss', 'officer', 'armour']);
+		expect(waveStrength(slots)).toBe(waveStrength(LINEUP[2]!));
+		expect(withRau(LINEUP[0]!, 0)).toEqual(LINEUP[0]);
+		expect(withRau(LINEUP[1]!, 1)).toEqual(LINEUP[1]);
+	});
+
+	it("takes pods' places when no officer is left, and never the lead's", () => {
+		const pods = [SLOTS.tactical, SLOTS.tactical, SLOTS.tactical];
+		expect(withRau(pods, 6).map((s) => s.role)).toEqual(['tactical', 'armour', 'armour']);
+		expect(withRau([SLOTS.officer], 6)).toEqual([SLOTS.officer]);
+	});
+
+	it('keeps every endless wave its count, under the cap, with its boss', () => {
+		for (let k = 1; k <= 20; k++) {
+			const plain = endlessLineup(k, 11);
+			const mixed = withRau(plain, LINEUP.length - 1 + k);
+			expect(mixed.length).toBe(plain.length);
+			// Wave 4 and 5 (k 1, 2) one, wave 6 on (k 3) two; every endless wave has escorts enough.
+			expect(mixed.filter((s) => s.role === 'armour').length).toBe(k < 3 ? 1 : 2);
+			expect(mixed[0]!.role).toBe('boss');
+		}
+	});
+
+	it('keeps anything else a slot carries', () => {
+		const sharp = { ...SLOTS.officer, edge: 3 } as typeof SLOTS.officer;
+		expect(withRau([SLOTS.boss, sharp], 5)[1]).toEqual({ ...SLOTS.armour, edge: 3 });
+	});
+
+	it('?rau=off is the kill switch: the waves as before', () => {
+		expect(pickRau('')).toBe(true);
+		expect(pickRau('?rau=off')).toBe(false);
+		const off = withRauSwitch(WAVES, '?rau=off')!;
+		expect(off.rau).toBe(false);
+		expect(withRauSwitch(WAVES, '')).toBe(WAVES);
+		expect(withRauSwitch(null, '?rau=off')).toBeNull();
+		const waves = createWaves(WAVES);
+		expect(waveFoes(off, 2, waves)).toEqual(LINEUP[2]);
+		expect(waveFoes(WAVES, 2, waves).map((s) => s.role)).toEqual(['boss', 'officer', 'armour']);
 	});
 });
 

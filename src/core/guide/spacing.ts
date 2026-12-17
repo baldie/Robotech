@@ -62,6 +62,8 @@ export const SPACING = {
 	tactical: { column: 160, delayMs: 2500, share: 0.8, sideSpeed: 5 },
 	// The officer: wide at once.
 	officer: { column: 260, delayMs: 300, share: 1, sideSpeed: 14 },
+	// The green Queadluun-Rau (#1834): it flies over the street, down the middle.
+	armour: null,
 	// The boss: down the middle.
 	boss: null
 } as const satisfies Spacings;

@@ -387,7 +387,7 @@ import {
 import {
 	createWaves,
 	goEndless,
-	waveSlots,
+	waveFoes,
 	engaged,
 	firstTier,
 	NO_EVENTS,
@@ -3688,7 +3688,7 @@ function raidStep(run: Run, rules: RunRules) {
 					occ ? (x, z) => street(x, z) !== null : null
 				)
 			: [];
-		const slots = waveSlots(rules.waves!, index, run.waves!);
+		const slots = waveFoes(rules.waves!, index, run.waves!);
 		// Each stands its body's centre over the street as its model does.
 		const land = occ
 			? to.map((p, k) => {
