@@ -5,6 +5,7 @@
  * order it always has; the order list stays in core/run.
  */
 import { STEP_MS } from '../loop';
+import { fromPress, stepHold, type Hold } from '../hold/hold';
 import { cutFlight, cutOver, strikePose, withCut } from './cutscene';
 import { barrageView, pilotAt, warned } from './barrage';
 import {
@@ -50,7 +51,36 @@ export function beaconNow(run: Run, rules: RunRules): BeaconOffer {
 	return offer;
 }
 
-/** The Use on foot for the beacon (#927): taken into the hand, or planted on the roof underfoot. */
+/**
+ * The beacon's short hold on a roof (#1868, core/hold `HOLDS.beacon`): the Use
+ * pressed there with it in hand arms it (`pressed`), and the hold, timed from
+ * that press, plants it on the first tick the input record's `held` is true
+ * (`fromPress`: the press's share counted once, so 350 ms from the press). A
+ * tap (let go early) or the offer gone disarms it; a hold begun anywhere else
+ * plants nothing. `plants` is true on the tick the hold fills.
+ */
+export function beaconHold(
+	run: Run,
+	signal: BeaconOffer,
+	pressed: boolean,
+	held: boolean,
+	tapped: boolean
+): { run: Run; plants: boolean } {
+	const b = run.beacon;
+	if (!b) return { run, plants: false };
+	const armed = signal === 'plant' && !tapped && (pressed || !!b.pressed);
+	const plants = armed && stepHold(fromPress(plantHold()), held, STEP_MS).done;
+	const keep = armed && !plants;
+	if (keep === !!b.pressed) return { run, plants };
+	// eslint-disable-next-line @typescript-eslint/no-unused-vars
+	const { pressed: _was, ...rest } = b;
+	return { run: { ...run, beacon: keep ? { ...rest, pressed: true } : rest }, plants };
+}
+
+/** The beacon's hold record (#1764, #1868): timed from the press, so nothing for core to keep. */
+export const plantHold = (): Hold => ({ action: 'beacon', heldMs: 0 });
+
+/** The Use on foot for the beacon (#927): taken into the hand, or planted on the roof underfoot (its hold full, #1868). */
 export function useBeacon(step: RunStep, offer: BeaconOffer, rules: RunRules): RunStep {
 	const { run } = step;
 	const b = rules.beacon;

@@ -58,7 +58,8 @@ const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	alight: 'Get off',
 	// The targeting beacon (#927): planted only on a rooftop; anywhere else, the prompt says so.
 	beacon: 'Take beacon',
-	plant: 'Plant beacon',
+	// A short hold plants it (#1868), so a stray press never does.
+	plant: 'Hold: Plant beacon',
 	roof: 'Beacon: needs a rooftop',
 	// The U.N. Spacy hangar's lift (#1258): David's "press to get out, or hold to lower".
 	lower: 'Get out · Hold: Lower lift',
@@ -98,9 +99,13 @@ export function pickUse(
 		: { centre: offer, side: null };
 }
 
-/** The offers whose hold does something (the repair, #446; the lift, #1730): the ring is theirs. */
+/** The offers whose hold does something (the repair, #446; the lift, #1730; the beacon's plant, #1868): the ring is theirs. */
 export const holdOffer = (offer: ExitOffer) =>
-	offer === 'repair' || offer === 'inRepair' || offer === 'lower' || offer === 'raise';
+	offer === 'repair' ||
+	offer === 'inRepair' ||
+	offer === 'lower' ||
+	offer === 'raise' ||
+	offer === 'plant';
 
 /**
  * The prompt for this frame, or null (hidden): the glyph, the words, and the
