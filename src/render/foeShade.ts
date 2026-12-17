@@ -8,7 +8,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import { foeCelMaterial, inkFoeMeshes, isFoeCel } from './foeCel';
 
 /** The colour map a foe's glTF material draws with, if any (the Queadluun-Rau's paint). */
-function mapOf(mesh: AbstractMesh): BaseTexture | null {
+export function mapOf(mesh: AbstractMesh): BaseTexture | null {
 	const material = mesh.material as {
 		albedoTexture?: BaseTexture | null;
 		diffuseTexture?: BaseTexture | null;

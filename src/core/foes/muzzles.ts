@@ -37,13 +37,24 @@ const MIRIYA_FOREARMS: readonly Vec3[] = [
 	{ x: -5.2, y: -3.17, z: 3.08 }
 ];
 
+/**
+ * The Torrak siege walker's one eye (#1836, kit `torrak`): the red lens in
+ * the front of its chest, the mean of the baked figure's red-mapped vertices
+ * on its centre line (0.03, 11.67, 5.0 over its soles) brought out to the
+ * lens's face (5.37 m forward), less its stand (core/foes/pods, 11.1 m), so
+ * about its body's centre. On its centre line, so the mirror does not move it.
+ */
+const TORRAK_EYE: readonly Vec3[] = [{ x: 0, y: 0.57, z: 5.37 }];
+
 /** Each model's muzzles as loaded, and the craft alignment that turns it into flight. */
 const MEASURED: Partial<
 	Record<FoeModelId, { readonly at: readonly Vec3[]; readonly align: Quat }>
 > = {
 	queadluun: { at: QUEADLUUN_FOREARMS, align: CRAFTS.queadluun.alignment },
 	// Her figure stands as it flies: no turn.
-	miriya: { at: MIRIYA_FOREARMS, align: { x: 0, y: 0, z: 0, w: 1 } }
+	miriya: { at: MIRIYA_FOREARMS, align: { x: 0, y: 0, z: 0, w: 1 } },
+	// A walker, upright as it stands: no turn.
+	torrak: { at: TORRAK_EYE, align: { x: 0, y: 0, z: 0, w: 1 } }
 };
 
 /**
