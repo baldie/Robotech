@@ -913,6 +913,11 @@ body[data-scene='raid']
 	   to a second line, so the panel never grows across a landscape phone. */
 	max-width: 15rem;
 }
+/* The hull's ticks in the shield's row (#1823): hidden with no hull. The
+   row's own gap parts them from the shield's. */
+#meters .ticks[hidden] {
+	display: none;
+}
 /* Square LED blocks, as the speed readout's unlit segments (#461: C). */
 #meters .tick {
 	display: block;
