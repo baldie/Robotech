@@ -12,14 +12,27 @@
 // left turn (the release boot check's flight), boost from the second second.
 // What changes between runs is only how long each frame takes, and how many
 // draw calls and active meshes the game asks for (render/perfProbe, `?perf=on`).
-import type { Browser, Page } from 'playwright';
+import type { Browser, BrowserContextOptions, Page } from 'playwright';
 import { BACKDROP_WAIT_MS, waitForBackdrop, waitForFlag } from '../visual/capture.ts';
 import { CITY_PROPS_SETTLED } from '../../src/render/settle.ts';
+import { PHONE } from '../release/devices.ts';
 
 /** Bumped whenever the route or the way it is timed changes: runs only compare within one. */
 export const ROUTE_VERSION = 1;
 
 export const ROUTE_QUERY = 'biome=city&cityseed=5&intro=0&perf=on';
+
+/**
+ * The route's id in the store (#1808). The standard route (desktop, no remote
+ * craft) keeps ROUTE_VERSION, so its history is untouched; each phone or
+ * remote-craft variant has an id of its own, so a run only ever compares with
+ * the same variant: 1000 + 100 for the phone + the number of remote craft.
+ */
+export function routeId(o: Pick<RouteOptions, 'phone' | 'ghosts'>): number {
+	const ghosts = o.ghosts ?? 0;
+	if (!o.phone && !ghosts) return ROUTE_VERSION;
+	return 1000 + (o.phone ? 100 : 0) + ghosts;
+}
 
 export interface RouteOptions {
 	/** Fake seconds flown. */
@@ -33,6 +46,10 @@ export interface RouteOptions {
 	/** Frames rendered before timing starts: the first compiles shaders and streams kits in. */
 	warmup: number;
 	viewport: { width: number; height: number };
+	/** Flown as the Pixel 7 phone (tools/release/devices.ts, #1808) instead of a desktop window. */
+	phone?: boolean;
+	/** Scripted remote craft flown round the player (`?mpghosts=N`, #1808): 0 to 7, none by default. */
+	ghosts?: number;
 }
 
 export const DEFAULT_ROUTE: RouteOptions = {
@@ -96,11 +113,10 @@ export async function flyRoute(
 	o: RouteOptions = DEFAULT_ROUTE,
 	log: (line: string) => void = () => {}
 ): Promise<RouteResult> {
-	const context = await browser.newContext({
-		viewport: o.viewport,
-		deviceScaleFactor: 1,
-		reducedMotion: 'reduce'
-	});
+	const device: BrowserContextOptions = o.phone
+		? { ...PHONE, reducedMotion: 'reduce' }
+		: { viewport: o.viewport, deviceScaleFactor: 1, reducedMotion: 'reduce' };
+	const context = await browser.newContext(device);
 	const errors: string[] = [];
 	try {
 		const page = await context.newPage();
@@ -111,7 +127,8 @@ export async function flyRoute(
 		page.setDefaultTimeout(180_000);
 		await page.clock.install({ time: 0 });
 		await page.clock.pauseAt(1000);
-		await page.goto(`${baseUrl}?${ROUTE_QUERY}`, { waitUntil: 'load', timeout: 180_000 });
+		const ghosts = o.ghosts ? `&mpghosts=${o.ghosts}` : '';
+		await page.goto(`${baseUrl}?${ROUTE_QUERY}${ghosts}`, { waitUntil: 'load', timeout: 180_000 });
 		if (!(await waitForBackdrop(page)))
 			errors.push(`backdrop not settled after ${BACKDROP_WAIT_MS} ms`);
 		if (!(await waitForFlag(page, CITY_PROPS_SETTLED)))
