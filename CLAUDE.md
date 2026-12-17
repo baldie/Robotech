@@ -128,7 +128,7 @@ so every loop feature lands in the shape that server needs:
   serializable, no closures or render references. `src/core/net` holds them;
   its loopback test proves the same seed and inputs give the same run.
 
-**Tower** coordinates; **Lark** (`.claude/agents/lark.md`) files `idea` issues; **Keel** (`.claude/agents/keel.md`) owns the pipeline's health.
+**Tower** coordinates; **Lark** (`.claude/agents/lark.md`) files `idea` issues; **Keel** (`.claude/agents/keel.md`) owns the pipeline's health; **Mach** owns frame rate.
 
 ## Work lives in GitHub issues
 
