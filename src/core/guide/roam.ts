@@ -79,7 +79,7 @@ import {
 	type Vec3
 } from '../math';
 import { FOE_MUZZLES, muzzleAt } from '../foes/muzzles';
-import { foeModel, type PodTuning } from '../foes/pods';
+import { FOE_LOOKS, foeModel, type FoeModelId, type PodTuning } from '../foes/pods';
 import { lookRotation } from '../mission/sequencer';
 import type { Lead, Walker } from './lead';
 import type { Role } from '../waves/waves';
@@ -951,6 +951,15 @@ export interface Quarry {
 	readonly wreck?: boolean;
 }
 
+/**
+ * A walker's guns (#1836): its model's measured muzzles if it is a walking
+ * model that has them (the Torrak's eye); else none, and it fires from its old
+ * point (the pods, and a walker drawn as the power armour with `?pods=off`).
+ */
+function walkerGuns(model: FoeModelId): readonly Vec3[] | null {
+	return FOE_LOOKS[model].stand === null ? null : (FOE_MUZZLES[model] ?? null);
+}
+
 /** A round or a shell it fired this step: from its guns to where it lands, for the tracers and the street. */
 export interface RoamShot {
 	readonly from: Vec3;
@@ -1090,7 +1099,7 @@ export function startRoam(lead: Lead, rules: RoamRules, salt = 0): Lead {
 	return {
 		...lead,
 		roam: {
-			brain: createBrain<CityAction>(0, skilled(rules, lead.role).rules.brain),
+			brain: createBrain<CityAction>(0, skilled(rules, lead.role, lead.edge).rules.brain),
 			node,
 			from,
 			joined: false,
@@ -1497,15 +1506,16 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	const learned = given.learned?.step(lead, given, quarry, dtMs);
 	if (learned) return learned;
 	// Its unit type's skill (#909, guide/skill): the one mind, used as well as it can.
-	const skill = skilled(given, lead.role);
+	const skill = skilled(given, lead.role, lead.edge);
 	// The boss flies higher (#1331): her own heights over the same rules.
 	const rules = lead.role === 'boss' ? aloft(skill.rules) : skill.rules;
 	// Where its rounds leave (#1331, core/foes/muzzles): a flyer wears the
 	// power armour and fires from its forearms; a pod from its old point.
 	// The boss fires from the model the game draws her as (#1466, `foeModel`):
 	// Miriya's tri-barrels (#1289), or with `?pods=off` the armour's forearms.
+	// A walker with measured guns fires from them (#1836: the Torrak's eye).
 	const guns = lead.walker
-		? null
+		? walkerGuns(foeModel(lead.role, given.pods))
 		: (FOE_MUZZLES[lead.role === 'boss' ? foeModel('boss', given.pods) : 'queadluun'] ?? null);
 	const { world: w, tuning: t } = rules;
 	const rnd = generator(roam0.seed);
@@ -1895,6 +1905,8 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	// Falling back (#1150): away at its own pace, then still, out of the machine's line.
 	if (fall && withdrawn && !climbFirst) speed = fall.speed;
 	if (hidden) speed = 0;
+	// Its own pace on its legs (#1836: the Torrak plods).
+	if (lead.walker?.pace !== undefined) speed *= lead.walker.pace;
 	const toward = { x: target.x - lead.position.x, y: 0, z: target.z - lead.position.z };
 	const dist = Math.hypot(toward.x, toward.z);
 	// Ease into the intersection rather than overshoot it.
@@ -2326,7 +2338,7 @@ function stride(
 	if (was.grounded) {
 		const walked = was.stride + ground * dt;
 		let hopMs = Math.min(was.hopMs, gap[1]) - dt * 1000;
-		if (hopMs <= 0 && ground > 2 && cause) {
+		if (hopMs <= 0 && ground > 2 && cause && !was.earthbound) {
 			hopMs = gap[0] + r() * (gap[1] - gap[0]);
 			return {
 				y: y0 + w.hop * dt,

@@ -1276,6 +1276,15 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 				if (guardian) tapHold.down('chip', { holdOnly: true });
 			} else tapHold.up('chip');
 		},
+		/**
+		 * How far the Use's press is to a hold, 0 to 1 (#1842: the lift's ring
+		 * over the press, as Transform's chip fills over its own): 1 under
+		 * `?usekey=old`, where a press is a hold at once; 0 with none down.
+		 */
+		get useHoldFill(): number {
+			if (!useHeldNow()) return 0;
+			return useKeyScheme() === 'old' ? 1 : Math.min(1, useDownMs / HOLD_MS);
+		},
 		/** How far the transform press is to a hold, 0 to 1 (#1480: its chip's ring). */
 		get transformHoldFill(): number {
 			return tapHold.progress;

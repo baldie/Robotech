@@ -277,7 +277,7 @@ export function createMissionView(
 								result.meshes[0]!.parent = align;
 								return result.meshes;
 							})
-						: loadPodModel(scene, spec.source.item, node, spec.source.kit);
+						: loadPodModel(scene, spec.source.item, node, spec.source.kit, spec.textured);
 				loading.then((meshes) => {
 					// Shading first (#1419), so the rig and the shaders below see it.
 					shadeFoes(scene, meshes);

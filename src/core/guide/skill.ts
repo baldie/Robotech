@@ -12,6 +12,8 @@
  *
  * - Officers (the Glaug, role `officer`) and the boss: `FULL`, the kit as it
  *   was before skills, value for value. The rules are used untouched.
+ * - The siege walker (the Torrak, role `siege`, #1836): `SIEGE`, a slow
+ *   charged shot from its eye, heavy and far apart.
  * - Grunts (the Regult, role `tactical`): `GRUNT`, worse on every lever:
  *   slower to react, worse aim, smaller awareness, less tactical, and quicker
  *   to give up the chase, and then back to its patrol (#697, #790).
@@ -136,11 +138,37 @@ export const GRUNT: Skill = {
 	tactics: 0.35
 };
 
+/**
+ * The siege walker's (#1836): one heavy shot from its eye, slow to come. It
+ * stands square on for 2.6 s before it fires, longer than a grunt (the charge the
+ * player reads), fires two rounds a burst that each drain more than a full
+ * shield hit, and rests long between. Slow to think and to spot you, close
+ * on its first shot. Taste call (pacing): guesses, not yet seen by David.
+ */
+export const SIEGE: Skill = {
+	hz: 4,
+	spotMs: 600,
+	telegraphMs: 2600,
+	firstMiss: 14,
+	missStep: 7,
+	spread: 1,
+	huntGapMs: 3400,
+	burstRounds: 2,
+	roundWeight: 2.2,
+	track: 0.5,
+	sight: { foot: 200, machine: 600 },
+	cone: 50,
+	ear: 0.8,
+	lostMs: 4000,
+	heardMs: 7000,
+	tactics: 0.2
+};
+
 /** Each unit type's skill: the profile its wave role runs. */
 export type Skills = Readonly<Record<Role, Skill>>;
 
 /** Standard (#909): the Regult a grunt; the Glaug and the boss the full kit. */
-export const SKILLS: Skills = { tactical: GRUNT, officer: FULL, boss: FULL };
+export const SKILLS: Skills = { tactical: GRUNT, officer: FULL, boss: FULL, siege: SIEGE };
 
 /** Instinct skill levels (#909, standard). `?skill=off` is the kill switch: every unit the officer's profile. */
 export function skillEnabled(search: string): boolean {
@@ -149,9 +177,93 @@ export function skillEnabled(search: string): boolean {
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
-/** The skill a foe of `role` runs under `rules`: the full kit with skills off, or without a role. */
-export function skillOf(rules: RoamRules, role: Role | undefined): Skill {
-	return (role && rules.skill?.[role]) || FULL;
+/**
+ * The foes' edge (#1824, David: "Keep climbing"): past the endless waves' cap
+ * and all-officer mix (core/waves `edgeOf`), every wave's foes carry one more
+ * level of it, and every level is a step sharper. Smarter and better armed
+ * before tougher (Scout's lean): over the first `steps` levels each lever
+ * eases from the foe's own profile to `SHARPEST`; its rounds' weight climbs
+ * from the first level and never stops, so a pilot with every upgrade still
+ * meets a wave that gets him. (Its hull, from core/waves `HULL`, comes later.)
+ * Taste call (taste:pacing): every number a guess, not yet seen by David.
+ */
+export const EDGE = {
+	/** Levels over which reaction, aim and awareness reach `SHARPEST`. */
+	steps: 10,
+	/** Each level adds this share of a round's weight to its rounds, without a ceiling. */
+	weightStep: 0.03
+} as const;
+
+/**
+ * The sharpest a foe's mind gets (#1824): an ace's reaction, aim and eyes.
+ * The brain's rate stays near the officer's: it is the AI's step cost (`npm run ai:bench`).
+ */
+export const SHARPEST: Omit<Skill, 'roundWeight'> = {
+	hz: 12,
+	spotMs: 150,
+	telegraphMs: 900,
+	firstMiss: 14,
+	missStep: 7,
+	spread: 0,
+	huntGapMs: 950,
+	burstRounds: 12,
+	track: 0.6,
+	sight: { foot: 300, machine: 800 },
+	cone: 80,
+	ear: 1.3,
+	lostMs: 8000,
+	heardMs: 13000,
+	tactics: 1
+};
+
+const SHARPENED = new WeakMap<Skill, Map<number, Skill>>();
+
+/** `skill` at edge level `edge` (#1824): itself at 0; made once per skill and level. */
+export function sharpen(skill: Skill, edge: number): Skill {
+	const e = Math.max(0, Math.floor(edge));
+	if (e === 0) return skill;
+	let made = SHARPENED.get(skill);
+	if (!made) {
+		made = new Map();
+		SHARPENED.set(skill, made);
+	}
+	let out = made.get(e);
+	if (!out) {
+		const f = Math.min(1, e / EDGE.steps);
+		const to = SHARPEST;
+		const mix = (a: number, b: number) => a + (b - a) * f;
+		out = {
+			hz: Math.round(mix(skill.hz, Math.max(skill.hz, to.hz))),
+			spotMs: mix(skill.spotMs, Math.min(skill.spotMs, to.spotMs)),
+			telegraphMs: mix(skill.telegraphMs, Math.min(skill.telegraphMs, to.telegraphMs)),
+			firstMiss: mix(skill.firstMiss, Math.min(skill.firstMiss, to.firstMiss)),
+			missStep: mix(skill.missStep, Math.max(skill.missStep, to.missStep)),
+			spread: mix(skill.spread, Math.min(skill.spread, to.spread)),
+			huntGapMs: mix(skill.huntGapMs, Math.min(skill.huntGapMs, to.huntGapMs)),
+			burstRounds: Math.round(mix(skill.burstRounds, Math.max(skill.burstRounds, to.burstRounds))),
+			roundWeight: skill.roundWeight * (1 + EDGE.weightStep * e),
+			track: mix(skill.track, Math.max(skill.track, to.track)),
+			sight: {
+				foot: mix(skill.sight.foot, Math.max(skill.sight.foot, to.sight.foot)),
+				machine: mix(skill.sight.machine, Math.max(skill.sight.machine, to.sight.machine))
+			},
+			cone: mix(skill.cone, Math.max(skill.cone, to.cone)),
+			ear: mix(skill.ear, Math.max(skill.ear, to.ear)),
+			lostMs: mix(skill.lostMs, Math.max(skill.lostMs, to.lostMs)),
+			heardMs: mix(skill.heardMs, Math.max(skill.heardMs, to.heardMs)),
+			tactics: mix(skill.tactics, Math.max(skill.tactics, to.tactics))
+		};
+		made.set(e, out);
+	}
+	return out;
+}
+
+/**
+ * The skill a foe of `role` runs under `rules`: the full kit with skills off,
+ * or without a role; sharpened by its `edge` (#1824), when it has one.
+ */
+export function skillOf(rules: RoamRules, role: Role | undefined, edge = 0): Skill {
+	return sharpen((role && rules.skill?.[role]) || FULL, edge);
 }
 
 /** The rules as one unit type runs them: its own reaction, aim and awareness; and its two rolling levers. */
@@ -168,12 +280,12 @@ export interface Skilled {
 const MADE = new WeakMap<RoamRules, Map<Skill, Skilled>>();
 
 /**
- * `rules` with `role`'s skill applied. The full kit returns `rules` itself,
+ * `rules` with `role`'s skill applied, at its `edge` (#1824). The full kit returns `rules` itself,
  * untouched (so a tuned table, `deadlyRoam` or a test's rules are exactly
  * as given). Made once per rules and skill: asked for by every foe every step.
  */
-export function skilled(rules: RoamRules, role: Role | undefined): Skilled {
-	const skill = skillOf(rules, role);
+export function skilled(rules: RoamRules, role: Role | undefined, edge = 0): Skilled {
+	const skill = skillOf(rules, role, edge);
 	let made = MADE.get(rules);
 	if (!made) {
 		made = new Map();

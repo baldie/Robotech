@@ -48,7 +48,13 @@ import {
 	type Lift,
 	type LiftWarp
 } from '../../core/city/lifts';
-import { POSE_JUMP, heightAt, STAND_STILL, type FootIntent } from '../../core/onfoot/pilot';
+import {
+	POSE_JUMP,
+	heightAt,
+	lookFrom,
+	STAND_STILL,
+	type FootIntent
+} from '../../core/onfoot/pilot';
 import {
 	BODY_FADE,
 	bodyFade,
@@ -429,6 +435,7 @@ export function createFootStage(
 		pickupView?.frame([], 0, eye, right, up);
 		building = -1;
 		lobbies = [];
+		views.stand(null);
 		// Every building inside (#629): the Veritech's frame carries them on.
 		if (!all) {
 			views.frame(-1, [], 0);
@@ -614,6 +621,8 @@ export function createFootStage(
 				(buttonsView?.triangles ?? 0) -
 				reserve;
 			let door: { id: number; door: StreetDoor } | null;
+			// The office floor drawn is the one the head is on (#1862), never the camera's.
+			views.stand(lookFrom(body, tuning).head.y);
 			const t0 = performance.now();
 			if (all) {
 				// Every building inside (#629): the one the pilot is at furnished, the rest drawn whole round it.

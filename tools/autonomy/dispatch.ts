@@ -75,7 +75,7 @@ import {
 import { reviewRunning, type ReviewGate, type ReviewStatus } from './review-gate.ts';
 import { plannedNotQueued, type ClosedIdea, type Orphan } from './planned.ts';
 import { togglesToSettle, type ToggleIssue, type ToggleToSettle } from './toggles.ts';
-import { EXPERIMENTS } from '../../src/core/experiments.ts';
+import { EXPERIMENTS } from './experimentFiles.ts';
 import { cardNotVisible } from './card-visible.ts';
 import { parseOptions, talkLetter, TALK_TO_TOWER } from './verdict.ts';
 import {
@@ -240,15 +240,40 @@ function everClaimed(comments: IssueComment[]): boolean {
 const BACKLOG = /(^|\n)\s*[*_]*backlog\b|\bin the backlog\b/i;
 const DONT_START = /\b(?:don['’]t|do not)\s+(?:start|claim)\b|\bnot started until\b/i;
 const AFTER = /\b(?:after|depends on|waits? (?:on|for)|blocked (?:on|by))\b/gi;
+/** One reference a dependency word governs: `#N`, maybe named (`issue #N`, `PRs #N`). */
+const DEP_REF = String.raw`(?:(?:issues?|tickets?|cards?|PRs?)\s+)?#\d+`;
+/** The references right after the word: one, or a list joined by commas, "and" or "or". */
+const DEP_LIST = new RegExp(
+	String.raw`^:?\s+${DEP_REF}(?:(?:\s*,\s*(?:(?:and|or)\s+)?|\s+(?:and|or)\s+)${DEP_REF})*`,
+	'i'
+);
 
-/** Issue numbers a text says to wait for: every `#N` in the sentence after "after", "depends on", "waits on" or "blocked on". */
+/**
+ * The text with code, quoted and bracketed spans blanked out: a quoted word is
+ * mentioned, not meant, and an aside in brackets (`#N (phase 1b)`,
+ * `(false waits on #N)`) neither names a dependency nor breaks a list.
+ */
+function unquoted(text: string): string {
+	const blank = (s: string) => ' '.repeat(s.length);
+	return prose(text)
+		.replace(/"[^"\n]*"|“[^”\n]*”/g, blank)
+		.replace(/\([^()\n]*\)/g, blank);
+}
+
+/**
+ * Issue numbers a text says to wait for (#1825): only the references that
+ * follow "after", "depends on", "waits on/for" or "blocked on/by" directly,
+ * alone or as a list joined by commas, "and" or "or". Anything else between
+ * the word and a reference (a time, a noun, a clause) breaks the link, and
+ * neither the word nor a reference counts inside code, quotes or brackets.
+ */
 export function waitsOn(text: string): number[] {
 	const out = new Set<number>();
-	for (const m of text.matchAll(AFTER)) {
-		const rest = text.slice(m.index + m[0].length);
-		const end = rest.search(/\.\s|\n/);
-		const sentence = end === -1 ? rest : rest.slice(0, end);
-		for (const n of sentence.matchAll(/#(\d+)/g)) out.add(Number(n[1]));
+	const plain = unquoted(text);
+	for (const m of plain.matchAll(AFTER)) {
+		const list = DEP_LIST.exec(plain.slice(m.index + m[0].length));
+		if (!list) continue;
+		for (const n of list[0].matchAll(/#(\d+)/g)) out.add(Number(n[1]));
 	}
 	return [...out];
 }

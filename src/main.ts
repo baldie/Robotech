@@ -110,6 +110,7 @@ import { beaconCutShot, beaconFireIn, beaconPoseKind } from './core/beacon/pose'
 import { shotFoes } from './core/body/placeFoes';
 import { pickShotPilot, shotPilotSpot } from './core/city/shotSpots';
 import { pickShotLift } from './core/spacy/pose';
+import { liftPressHold } from './core/spacy/lift';
 import { nearestBuilding, pickShotRuin, roundsTo, wallPoint } from './core/city/ruinPose';
 import { crushAt, pickShotCrush } from './core/city/crushPose';
 import type { BeaconAudio } from './ui/beaconAudio';
@@ -198,7 +199,7 @@ import {
 	alarmDue,
 	breachTorn,
 	formChanged,
-	gearTurned,
+	gearActuated,
 	pickFilmSet,
 	pickFilmLevel,
 	alertSound,
@@ -299,7 +300,7 @@ import type { Ear } from './core/audio/intruder';
 import { buildingEvent, impactEvent, pickImpactSound } from './core/audio/city';
 import { buildingParts, groundSurface, surfaceAt } from './core/city/surface';
 import { footSurface } from './core/place/underfoot';
-import { canShootNow } from './core/place/place';
+import { canShootNow, SOLO_PILOT } from './core/place/place';
 import {
 	cityTilt,
 	easeTilt,
@@ -491,6 +492,7 @@ import {
 	foeLook,
 	foeModel,
 	pickPods,
+	airborne,
 	podVoice,
 	type FoeModelId
 } from './core/foes/pods';
@@ -1452,7 +1454,9 @@ function nearestVoiced(
 		const model = foeModel(foe.role, pods);
 		if (!(FOE_LOOKS[model].voice.engine > 0)) continue;
 		const at = between(foe.before, foe.position, alpha);
-		const d = Math.hypot(at.x - eye.x, at.y - eye.y, at.z - eye.z);
+		// One in the air is chosen before any on its feet (#1865): a standing pod,
+		// silent, never mutes a flying intruder farther off.
+		const d = Math.hypot(at.x - eye.x, at.y - eye.y, at.z - eye.z) + (airborne(foe) ? 0 : 1e9);
 		if (d < gap) {
 			gap = d;
 			best = { foe, model, at };
@@ -3296,8 +3300,9 @@ const keyedButtons = {
  * does, and the ring while the repair's hold fills; the thumb buttons' keys.
  */
 function useFrame(offer: ExitOffer, fighter: boolean, drive: DriveOffer = null) {
-	// The shared hold's ring (#1764): the repair's or the lift's, from core's one hold record.
-	const fill = holdProgress(activeHold(run, rules));
+	// The shared hold's ring (#1764): the repair's or the lift's, from core's one hold record,
+	// the lift's over the press too (#1842: the device's share before `held`).
+	const fill = holdProgress(liftPressHold(activeHold(run, rules), input.useHoldFill));
 	const held = holdOffer(offer) && input.exitHeld();
 	const device = hudDevice();
 	labelThumbButtons(keyedButtons, device, fighter);
@@ -4192,7 +4197,8 @@ engine.runRenderLoop(() => {
 			// The form the craft heads for, on the page for tests and capture (#324).
 			document.body.dataset['form'] = run.mode?.form ?? 'fighter';
 		}
-		if (gearTurned(prev.gear, run.gear)) engineSound.film.gear();
+		// The actuator answers the same core gear event as the landing_gear clip (#1850 review).
+		if (gearActuated(step.landing)) engineSound.film.gear();
 		if (alarmDue(prev, run)) engineSound.film.alarm();
 		// The breach torn open (#390): the explosion, the double alarm, and the heavy smoke.
 		if (breachTorn(prev, run)) {
@@ -4580,7 +4586,7 @@ engine.runRenderLoop(() => {
 			craft: run.craft.position
 		}),
 		// The other players in multiplayer (#1592): a white ring each with their colour as the dot.
-		pilotNow ? (mpTabs?.players(performance.now()) ?? []) : []
+		pilotNow ? (mpTabs?.players(performance.now(), rules.places) ?? []) : []
 	);
 	// Guardian (#218): the street seat, and its feet's jolts.
 	thud = settle(thud, fxDt, 0.18);
@@ -4938,7 +4944,7 @@ engine.runRenderLoop(() => {
 	const voiced = nearestVoiced(run, alpha, hearer.eye);
 	engineSound.intruder(
 		voiced
-			? podVoice(voiceAt(voiced.at, hearer, intruderRolloff), voiced.foe.walker, voiced.model)
+			? podVoice(voiceAt(voiced.at, hearer, intruderRolloff), voiced.foe, voiced.model)
 			: intruderVoice(run.missionBefore, run.mission, alpha, hearer, intruderRolloff)
 	);
 	// The city foes' guns and joints (#482), heard from the camera: on foot (#960),
@@ -5310,7 +5316,11 @@ engine.runRenderLoop(() => {
 		// The body the eye follows fades as walls bring it close (#1090): the pilot on foot, else the machine.
 		footStage?.see(footDrawn && seen === footDrawn ? drawn.eye : null, dt);
 		// The other windows' craft and names (#1556), drawn 100 ms behind the room's newest.
-		mpTabs?.draw(performance.now(), game.project);
+		// Down in a hangar (#1771), its own: nobody below is drawn, and from below nobody at all.
+		mpTabs?.draw(performance.now(), game.project, {
+			world: rules.places,
+			mine: run.places?.[SOLO_PILOT]
+		});
 		// A hit-stop's held frame (#1604): nothing draws, so the last frame stays up.
 		if (!holdFrame)
 			game.render(

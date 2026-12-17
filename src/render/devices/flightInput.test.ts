@@ -1735,6 +1735,21 @@ describe('the Use key (#920)', () => {
 		expect(input.consumeExitTap()).toBe(false);
 	});
 
+	it("the Use's press fills toward a hold over HOLD_MS, for the lift's ring (#1842)", () => {
+		onFoot();
+		expect(input.useHoldFill).toBe(0);
+		emit(canvas, 'keydown', { code: 'KeyF' });
+		input.sampleStep(HOLD_MS / 2);
+		expect(input.useHoldFill).toBeCloseTo(0.5, 6);
+		expect(input.exitHeld()).toBe(false);
+		input.sampleStep(HOLD_MS / 2);
+		expect(input.useHoldFill).toBe(1);
+		expect(input.exitHeld()).toBe(true);
+		emit(canvas, 'keyup', { code: 'KeyF' });
+		input.sampleStep(16);
+		expect(input.useHoldFill).toBe(0);
+	});
+
 	it('a press and release between two steps still taps', () => {
 		onFoot();
 		emit(canvas, 'keydown', { code: 'KeyF' });

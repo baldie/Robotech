@@ -86,10 +86,10 @@ expected | actual | diff images (its `visual-diff` artifact), then
 
 A feature David should try or choose (off by default, or an A/B look for an
 open card) gets a switch in the menu's **Experimental** section, never only a
-URL query string (#255). It is one entry in `EXPERIMENTS`
-(`src/core/experiments.ts`): URL word, label, one line, issue.
+URL query string (#255). It is one `<feature>.experiment.ts` file (#1810):
+URL word, label, one line, issue, `order`.
 `toggle()` for on/off, `choice()` for A/B/C, the first option being what ships
-today. Delete the entry once the feature is decided. Stored picks become their
+today. Delete the file once the feature is decided. Stored picks become their
 URL word at boot (`experimentSearch`); a word in the link still wins.
 Everything applies on reload.
 
@@ -128,7 +128,7 @@ so every loop feature lands in the shape that server needs:
   serializable, no closures or render references. `src/core/net` holds them;
   its loopback test proves the same seed and inputs give the same run.
 
-**Tower** is the coordinating agent; **Lark** (`.claude/agents/lark.md`) is the creative director and files `idea` issues.
+**Tower** coordinates; **Lark** (`.claude/agents/lark.md`) files `idea` issues; **Keel** (`.claude/agents/keel.md`) owns the pipeline's health.
 
 ## Work lives in GitHub issues
 
@@ -169,9 +169,8 @@ cloud session too:
     npm run status -- <n> show            # add --dry-run to any verb to preview
 
 The owner defaults to `tower-cloud` in a cloud session and `tower-local`
-elsewhere (`--who` or `ROBOTECH_BUILDER` override it). Scripts read only the
-status comment and the issue body outside code, so a tag quoted in prose never
-counts.
+elsewhere (`--who` or `ROBOTECH_BUILDER` override it). Scripts read the
+status comment, the issue body and trusted comments, never text in code (#1825).
 
 **Claim before you start, release when you stop.** Renew the lease while
 working; take nothing under a live claim; an expired lease is free. The PR that

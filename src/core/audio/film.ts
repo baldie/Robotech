@@ -583,10 +583,12 @@ export function tookOff(
 	return formChanged(before, after) && after!.form === 'fighter';
 }
 
-/** Whether the landing gear (core/gear) started to move between two steps. */
-export function gearTurned(
-	before: { readonly down: boolean } | null,
-	after: { readonly down: boolean } | null
-): boolean {
-	return !!before && !!after && before.down !== after.down;
+/**
+ * Whether the landing gear's actuator turns this step (#1850 review): it answers
+ * the same core `landing.gear` event as the `landing_gear` clip (core/audio/gear),
+ * so a gear move core keeps quiet, such as the transform back to Fighter, is
+ * silent in both.
+ */
+export function gearActuated(landing: { readonly gear?: 'down' | 'up' } | undefined): boolean {
+	return !!landing?.gear;
 }

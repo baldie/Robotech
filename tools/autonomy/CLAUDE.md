@@ -19,11 +19,11 @@ intended look; if a later refresh changes the shots, they are re-accepted just
 before the merge. The merge sweep (#1415, `tools/autonomy/sweep-refresh.ts`,
 sharing `refresh-merge.ts`) brings an `issue-*` PR that is `behind` or `dirty`
 up to date: it merges main's head, takes main's PNGs, keeps both sides of the
-append-only files (`Taste.md`, `CutList.md`, the `EXPERIMENTS` list), runs
+append-only files (`Taste.md`, `CutList.md`, `CREDITS.md`), runs
 `ci:fast` and pushes with the Robotech Runner app token (so CI runs), at most 2
 PRs a run and once per PR head per main head. It trusts the real merge, not
 GitHub's `dirty`, which ignores the `union` driver `.gitattributes` gives
-`Taste.md` and `CutList.md` (#1412). Shot re-accepts still need
+`Taste.md`, `CutList.md` and `CREDITS.md` (#1412). Shot re-accepts still need
 `npm run pr:refresh -- <pr>` (#1189) by hand. Only a code conflict, a red `ci`
 or a shot the PR never accepted comes back to its author.
 
@@ -114,6 +114,15 @@ dispatcher lists it under Skipped as `held: <reason>` and never under Next; a
 `held` label with no status counts too. Lift it with `npm run status -- <n> unhold`.
 A ticket filed already held may carry a hold tag in its body, outside code; a
 later status supersedes it, as it does any old-style claim or hold tag.
+
+**Order a ticket after another** (#1825) in its body or a trusted comment
+(David's, or Scout relaying his words): "after #N", "depends on #N", "waits
+on #N" or "blocked by #N", with the number directly after the word, or a list
+joined by commas, "and" or "or" (`after #1771, #1773`). Dispatch skips it while
+any of them is open. Anything else between the word and the number breaks the
+link (`after 90 s, … (#924)` holds nothing), and the words count nowhere in
+code, quotes or brackets, so `#N (phase 1b)` is fine and `(waits on #N)` is
+only an aside.
 
 **Sweep worktrees** (#1270). Tower runs `npm run worktrees:sweep` on every
 queue sweep. Builders remove their own worktree once their PR merges.
