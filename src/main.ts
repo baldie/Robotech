@@ -242,7 +242,6 @@ import type { RepairAudio } from './ui/repairAudio';
 import { depotsOf, toughenLastDepot } from './core/depot/depots';
 import { mastRounds, pickShotMastMarks } from './core/depot/mast';
 import { repairFill } from './core/depot/repair';
-import { liftFill } from './core/spacy/lift';
 import { carriedBeacon, carriedTape } from './core/depot/carry';
 import { shownAt } from './core/hand/hand';
 import { repairPoseKind } from './core/depot/pose';
@@ -552,6 +551,7 @@ import {
 	unlockFromLink
 } from './core/devDevice';
 import { pickMpHost } from './core/net/host';
+import { pickMpGhosts } from './core/net/mpGhosts';
 import { mpTabsSearch, pickMpTabs, roomCitySearch } from './core/net/mpTabs';
 
 removeCdnDependencies();
@@ -865,6 +865,14 @@ if (mpRoom)
 	} catch (error) {
 		console.warn('The multiplayer tracer could not start', error);
 	}
+// `?mpghosts=N` (#1808) is the perf harness's: scripted remote craft, no room, debug only.
+else if (pickMpGhosts(search) > 0)
+	void import('./render/mp/tabs')
+		.then(({ startMpTabs }) =>
+			startMpTabs(game.scene, document.body, game.shade, null, null, pickMpGhosts(search))
+		)
+		.then((mp) => (mpTabs = mp))
+		.catch((error: unknown) => console.warn('The scripted remote craft could not start', error));
 /**
  * A new seed for each run's supplies (#443): they move every run, the city
  * does not. From the city seed when `?cityseed=` pins one (#619), and so the
@@ -3021,7 +3029,7 @@ function depotFrame(eye: Vec3, live: boolean) {
 	repairAudio?.frame(held && fill < 1, r.heldMs);
 	if (document.body.dataset['repairSound'] !== String(!!repairAudio?.playing))
 		document.body.dataset['repairSound'] = String(!!repairAudio?.playing);
-	const said = `${r.toolkit ? 'kit' : ''}:${Math.round(repairFill(r, rules.repair.tuning) * 100)}`;
+	const said = `${r.toolkit ? 'kit' : ''}:${Math.round(repairFill(r) * 100)}`;
 	if (document.body.dataset['toolkit'] !== said) document.body.dataset['toolkit'] = said;
 }
 /**
@@ -3393,13 +3401,8 @@ const keyedButtons = {
  * does, and the ring while the repair's hold fills; the thumb buttons' keys.
  */
 function useFrame(offer: ExitOffer, fighter: boolean, drive: DriveOffer = null) {
-	// The lift's hold (#1730) fills its own ring, in core like the repair's.
-	const lift = offer === 'lower' || offer === 'raise';
-	const fill = lift
-		? liftFill(run.spacy, rules.spacy?.tuning)
-		: rules.repair && run.repair
-			? repairFill(run.repair, rules.repair.tuning)
-			: 0;
+	// The shared hold's ring (#1764): the repair's or the lift's, from core's one hold record.
+	const fill = holdProgress(activeHold(run, rules));
 	const held = holdOffer(offer) && input.exitHeld();
 	const device = hudDevice();
 	labelThumbButtons(keyedButtons, device, fighter);

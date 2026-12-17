@@ -20,10 +20,11 @@ import '@babylonjs/loaders/glTF/2.0/index.js';
 import { CRAFTS, PLAYER_CRAFT } from '../../core/craft';
 import type { Vec3 } from '../../core/math';
 import type { InputRecord } from '../../core/net/messages';
-import { createMpClient, type MpClient } from '../../core/net/mp/client';
+import { createMpClient, type MpClient, type RemotePlayer } from '../../core/net/mp/client';
 import { remotesOnRadar, seenRemotes, type HangarSight } from '../../core/net/mp/hangarView';
 import { createRoomHost } from '../../core/net/mp/host';
 import type { RoomDown, RoomUp } from '../../core/net/mp/messages';
+import { ghostRemotes } from '../../core/net/mp/ghosts';
 import { createRoom } from '../../core/net/mp/room';
 import { seatPose, type SeatSource } from '../../core/net/mp/seat';
 import type { PlayerAt } from '../../core/net/radarMark';
@@ -258,12 +259,25 @@ export function startMpTabs(
 	hud: HTMLElement,
 	shade: ((meshes: readonly AbstractMesh[]) => void) | undefined,
 	client: MpClient | null,
-	host: MpHost | null = null
+	host: MpHost | null = null,
+	/**
+	 * Scripted remote seats for measuring (#1808, `?mpghosts=N`, debug only): `n`
+	 * craft flown round the player by core/net/mp/ghosts, drawn as any remote seat
+	 * is. No room, no link, no name field: the page is a single-player run with
+	 * extra craft in view.
+	 */
+	ghosts = 0
 ): MpTabs {
-	const notice = mountNameField(hud);
+	const scripted = ghosts > 0;
+	const notice = scripted ? hud.ownerDocument.createElement('div') : mountNameField(hud);
 	if (host) showHostLine(host, notice, client);
-	if (!client) console.warn('mptabs: this browser has neither a SharedWorker nor Web Locks');
+	if (!client && !scripted)
+		console.warn('mptabs: this browser has neither a SharedWorker nor Web Locks');
 	addEventListener('pagehide', () => client?.close());
+	/** Where the player's craft is, and the tick: the scripted seats fly round it. */
+	const player = { x: 0, y: 0, z: 0, tick: 0 };
+	const remotesAt = (nowMs: number): readonly RemotePlayer[] =>
+		scripted ? ghostRemotes(ghosts, player, player.tick) : (client?.remotes(nowMs) ?? []);
 	const craft = CRAFTS[PLAYER_CRAFT];
 	const a = craft.alignment;
 	// The relay starts at once; each body draws once its model is in.
@@ -346,16 +360,32 @@ export function startMpTabs(
 	const view = createRemoteSeats(makers);
 	const tags = createNameTags(hud);
 	const lifted = { x: 0, y: 0, z: 0 };
+	let firstFrameDone = false;
 	return {
 		client,
 		step(record, seat, tick) {
+			if (scripted) {
+				const at = seat.craft.position;
+				player.x = at.x;
+				player.y = at.y;
+				player.z = at.z;
+				player.tick = tick;
+				return;
+			}
 			if (!client || !record) return;
 			client.send(record, seatPose(seat, tick));
 		},
 		draw(nowMs, project, sight) {
-			if (!client) return;
+			if (!client && !scripted) return;
+			// The scripted seats are there from frame one, before the scene has drawn once
+			// and has a transform matrix to project a tag with: they start on the second.
+			if (scripted && !firstFrameDone) {
+				firstFrameDone = true;
+				return;
+			}
 			// The room gone (the server stopped): nobody else is drawn frozen where they last were.
-			const remotes = host?.link.open === false ? [] : seenRemotes(sight, client.remotes(nowMs));
+			// Down in a hangar (#1771): nobody below is drawn, and from below nobody at all.
+			const remotes = host?.link.open === false ? [] : seenRemotes(sight, remotesAt(nowMs));
 			view.update(remotes);
 			tags.update(
 				remotes.map((r) => {
@@ -367,8 +397,8 @@ export function startMpTabs(
 			);
 		},
 		players(nowMs, world) {
-			if (!client || host?.link.open === false) return [];
-			return remotesOnRadar(world, client.remotes(nowMs));
+			if ((!client && !scripted) || host?.link.open === false) return [];
+			return remotesOnRadar(world, remotesAt(nowMs));
 		}
 	};
 }

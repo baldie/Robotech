@@ -1,15 +1,18 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { REPAIR } from '../depot/repair';
 import { HOLD_MS } from '../input/tapHold';
 import { STEP_MS } from '../loop';
+import { LIFT } from '../spacy/lift';
 import { HOLDS, holdMs, holdProgress, stepHold, type Hold } from './hold';
 
 describe('the shared hold (#1764)', () => {
 	it("keeps today's times, unchanged: a table, not new tuning", () => {
-		expect(HOLDS).toEqual({ press: 350, repair: 5000 });
+		expect(HOLDS).toEqual({ press: 350, repair: 5000, lift: 5000 });
 		expect(holdMs('repair')).toBe(5000);
+		// The lift's is the Use's normal hold (#1730): the repair's.
+		expect(holdMs('lift')).toBe(HOLDS.repair);
 	});
 
 	it('fills while held, stays where it was when let go, and is done on the tick it fills', () => {
@@ -50,20 +53,36 @@ describe('every held action is in the table (#1764)', () => {
 		);
 	});
 
-	it('nothing outside the table reads the repair’s hold time', () => {
-		// REPAIR.holdMs stays written until PR #1746 (#1730) lands, untouched so
-		// the two merge cleanly; the lift's follow-up deletes it. Until then it
-		// must match, and nothing may read it.
-		expect(REPAIR.holdMs).toBe(HOLDS.repair);
+	it('no player hold keeps a time of its own: not the repair, the lift or a Use hold', () => {
+		// #1730's USE_HOLD_MS (core/input/useHold) and each tuning's holdMs are gone.
+		expect(existsSync('src/core/input/useHold.ts')).toBe(false);
+		expect('holdMs' in REPAIR).toBe(false);
+		expect('holdMs' in LIFT).toBe(false);
+	});
+
+	it('no source outside the table writes or reads a player hold’s time', () => {
 		const code = (path: string) =>
 			readFileSync(path, 'utf8')
 				.replace(/\/\*[\s\S]*?\*\//g, '')
 				.replace(/\/\/.*$/gm, '');
-		const readers = sources('src').filter(
-			(path) =>
-				/REPAIR\.holdMs|repair\.tuning\.holdMs/.test(code(path)) ||
-				(path.endsWith('depot/repair.ts') && /\.holdMs\b/.test(code(path)))
+		// The player's held actions live in these folders: input (the press), the
+		// depot (the repair), the hangar's lift. A hold time written there as a
+		// number, or a time read from anywhere but `HOLDS`, is one outside the table.
+		const held = ['src/core/input', 'src/core/depot', 'src/core/spacy'].flatMap(sources);
+		const written = held.filter((path) =>
+			/\b\w*HOLD\w*\s*=\s*\d|\bholdMs\s*:\s*\d/.test(code(path))
+		);
+		expect(written).toEqual([]);
+		const readers = sources('src').filter((path) =>
+			/\bUSE_HOLD_MS\b|input\/useHold|REPAIR\.holdMs|LIFT\.holdMs|(repair|spacy)\??\.tuning\??\.holdMs/.test(
+				code(path)
+			)
 		);
 		expect(readers).toEqual([]);
+		// The repair and the lift time their holds through the shared hold.
+		expect(code('src/core/depot/repair.ts')).toMatch(/stepHold\(/);
+		expect(code('src/core/spacy/lift.ts')).toMatch(/stepHold\(/);
+		expect(code('src/core/depot/repair.ts')).not.toMatch(/\.holdMs\b/);
+		expect(code('src/core/spacy/lift.ts')).not.toMatch(/\.holdMs\b/);
 	});
 });
