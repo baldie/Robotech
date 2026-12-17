@@ -20,6 +20,8 @@
  *   player hears (the `lock` body event), and after `lockMs` it springs back
  *   and up, away from the target, and ripples the salvo out as it goes (the
  *   `salvo` event). Then the bay takes `reloadMs` before it can lock again.
+ *   The endless boss's bay grows (#1953, `Lead.bay`): that many salvos ripple
+ *   out back to back after the one lock, whose warning keeps its length.
  *   Each missile lands as an impact-cannon shell does (a shot drawn from its
  *   launcher, a shell that bursts where it lands): the same blast on the
  *   player, the street and the buildings, through the same pipe.
@@ -363,6 +365,8 @@ export function stepBoss(
 	const spotted = !roam.alert || roam.alert.state === 'spotted';
 
 	// --- Its swarm ---
+	// Its barrage (#1953): the endless boss's bay holds more salvos as the waves climb, after the one lock.
+	const barrage = t.salvo * Math.max(1, Math.floor(lead.bay ?? 1));
 	let { bay, bayMs, queue, rippleMs, retreat, locks, salvos, lockedAt } = b;
 	const room = t.ceiling - from.y >= (t.retreat.up * t.retreatMs) / 1000;
 	if (bay === 'loaded') {
@@ -389,8 +393,8 @@ export function stepBoss(
 			const ux = d > 1e-6 ? dx / d : -f.x,
 				uz = d > 1e-6 ? dz / d : -f.z;
 			bay = 'away';
-			bayMs = Math.max(t.retreatMs, t.salvo * t.rippleMs);
-			queue = t.salvo;
+			bayMs = Math.max(t.retreatMs, barrage * t.rippleMs);
+			queue = barrage;
 			rippleMs = 0;
 			retreat = { x: ux * t.retreat.back, y: t.retreat.up, z: uz * t.retreat.back };
 		}
@@ -409,7 +413,7 @@ export function stepBoss(
 		if (b.feet !== 'air') b = { ...b, feet: 'air', goal: null, why: null, heldMs: 0 };
 		rippleMs -= dtMs;
 		while (queue > 0 && rippleMs <= 0) {
-			if (queue === t.salvo) salvos++;
+			if (queue === barrage) salvos++;
 			const muzzle = { x: position.x, y: position.y + 2, z: position.z };
 			const a = r() * Math.PI * 2,
 				k = Math.sqrt(r()) * t.scatter;

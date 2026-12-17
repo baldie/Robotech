@@ -276,6 +276,22 @@ describe('the boss’s swarm, once hurt (#1395)', () => {
 		expect(said.filter((e) => e.kind === 'salvo').map((e) => e.n)).toEqual(firstShots);
 	});
 
+	it('the endless boss’s bigger bay (#1953): its salvos ripple out after one lock of the same length', () => {
+		const t = air;
+		const big = { ...boss(hurt()), bay: 3 };
+		const steps = Math.ceil((t.lockMs + 3 * t.salvo * t.rippleMs + t.retreatMs) / STEP_MS) + 30;
+		const ticks = run(big, quarryAt(400), steps, t);
+		expect(salvoShots(ticks)).toHaveLength(3 * t.salvo);
+		const said = ticks.flatMap((k, n) =>
+			k.events
+				.filter((e) => e.kind === 'lock' || e.kind === 'salvo')
+				.map((e) => ({ n, kind: e.kind }))
+		);
+		expect(said.map((e) => e.kind)).toEqual(['lock', 'salvo']);
+		expect((said[1]!.n - said[0]!.n) * STEP_MS).toBeGreaterThanOrEqual(t.lockMs);
+		expect((said[1]!.n - said[0]!.n) * STEP_MS).toBeLessThan(t.lockMs + 2 * STEP_MS);
+	});
+
 	it('on its feet when it fires, the salvo takes it up off them', () => {
 		const t: BossTuning = { ...BOSS_MOVES, airMs: [500, 500], flankShare: 0, threshold: 0.5 };
 		let lead = boss(hurt());
