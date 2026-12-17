@@ -10,6 +10,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import '@babylonjs/loaders/glTF/2.0/index.js';
 import { kitUrl, type KitId } from '../core/city/kits';
 import { foeCelMaterial, inkFoeMeshes } from './foeCel';
+import { mapOf } from './foeShade';
 
 const kits = new WeakMap<Scene, Map<KitId, Promise<AssetContainer>>>();
 
@@ -33,19 +34,24 @@ function podKit(scene: Scene, id: KitId): Promise<AssetContainer> {
 /**
  * A copy of one kit item, in the scene, under `parent`: its loader root
  * with the other items gone. Its soles stand at the parent's origin, its
- * front on +z.
+ * front on +z. `textured` (#1836, the Torrak): it keeps its own colour map
+ * under the cel bands, where the pods' colours are in their vertices.
  */
 export async function loadPodModel(
 	scene: Scene,
 	item: string,
 	parent: TransformNode,
-	kitId: KitId = 'sd_macross'
+	kitId: KitId = 'sd_macross',
+	textured = false
 ): Promise<AbstractMesh[]> {
 	const kit = await podKit(scene, kitId);
 	const copy = kit.instantiateModelsToScene((name) => `${item} ${name}`, false, {
 		doNotInstantiate: true
 	});
 	const root = copy.rootNodes[0]!;
+	// Its colour maps, read before the other items' disposal can take them.
+	const maps = new Map<AbstractMesh, ReturnType<typeof mapOf>>();
+	if (textured) for (const mesh of root.getChildMeshes(false)) maps.set(mesh, mapOf(mesh));
 	for (const child of root.getChildren()) {
 		if (child.name !== `${item} ${item}`) child.dispose(false, true);
 	}
@@ -54,7 +60,8 @@ export async function loadPodModel(
 	// the other items above takes the kit's shared material off every mesh using it.
 	const material = foeCelMaterial(scene);
 	for (const mesh of root.getChildMeshes(false)) {
-		if (mesh.getTotalVertices() > 0) mesh.material = material;
+		if (mesh.getTotalVertices() > 0)
+			mesh.material = textured ? foeCelMaterial(scene, maps.get(mesh) ?? null) : material;
 	}
 	// The loader root is a mesh too (empty): handed back with its items, so it
 	// is tagged into the world's rendering group like them.

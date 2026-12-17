@@ -81,7 +81,10 @@ describe('walkers knock the street over (#971 S3)', () => {
 		}) as Lead;
 	const podRules: RunRules = {
 		...rules,
-		pods: { models: { tactical: 'regult', officer: 'glaug', boss: 'queadluun' }, boosters: true }
+		pods: {
+			models: { tactical: 'regult', officer: 'glaug', boss: 'queadluun', siege: 'torrak' },
+			boosters: true
+		}
 	};
 
 	it('runs every walking pod’s legs through the street, as the table says', () => {

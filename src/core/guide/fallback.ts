@@ -76,6 +76,8 @@ export const FALLBACK: Fallbacks = {
 		maxMs: 12000,
 		againMs: 20000
 	},
+	// The siege walker (#1836): never falls back.
+	siege: null,
 	boss: null
 };
 

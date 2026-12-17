@@ -72,6 +72,8 @@ export const FLANK = {
 		maxMs: 25000,
 		againMs: 12000
 	},
+	// The siege walker (#1836): plods straight at you.
+	siege: null,
 	// The boss: straight at you.
 	boss: null
 } as const satisfies Flanks;

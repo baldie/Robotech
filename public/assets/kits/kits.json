@@ -4435,6 +4435,32 @@
 		]
 	},
 	{
+		"id": "torrak",
+		"source": "assets/private/orange_mecha/torrak.glb",
+		"private": true,
+		"sourceHash": "fe4edb5542c26f50",
+		"configHash": "9d6e385dcbd97996",
+		"outputs": [
+			"license.txt",
+			"scene.glb"
+		],
+		"bytes": 114529,
+		"sourceTriangles": 8000,
+		"triangles": 8000,
+		"primitives": 1,
+		"items": [
+			{
+				"id": "torrak",
+				"triangles": 8000,
+				"size": [
+					16.005,
+					18.67,
+					11.148
+				]
+			}
+		]
+	},
+	{
 		"id": "towers",
 		"source": "assets/private/eh98/RiverCity_Models_v1.1/RiverCity/models/",
 		"private": true,

@@ -42,6 +42,12 @@ export const FOE_BODIES: Readonly<Record<FoeModelId, readonly BodyPart[]>> = {
 		{ center: { x: 0, y: 11.3, z: 0 }, half: { x: 5.4, y: 5.25, z: 7.5 } },
 		{ center: { x: 0, y: 3.2, z: -0.5 }, half: { x: 3.6, y: 3.2, z: 3.5 } }
 	],
+	// The Torrak (#1836, 16 x 18.7 x 11.1 m): its torso and the arms hung
+	// beside it, from the hip axle to the hull's top; its legs under them.
+	torrak: [
+		{ center: { x: 0, y: 12.4, z: 0 }, half: { x: 7.9, y: 4.7, z: 5.25 } },
+		{ center: { x: 0, y: 4, z: 0.5 }, half: { x: 5.7, y: 4, z: 3.7 } }
+	],
 	// Flying, on its bob: one block about its body.
 	queadluun: [{ center: { x: 0, y: 0, z: 0 }, half: { x: 4, y: 8.4, z: 4.2 } }],
 	// Miriya (#1289), about her pivot, her soles 8.4 m under it (11.8 x 18.7 x

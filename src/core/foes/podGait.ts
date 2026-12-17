@@ -36,6 +36,11 @@ export interface LegRig {
 	readonly hip: YZ;
 	readonly knee: YZ;
 	readonly ankle: YZ;
+	/**
+	 * Its knee bends forward, as a man's does (#1836, the Torrak), not back as
+	 * a pod's reverse-jointed one. Absent: back.
+	 */
+	readonly forward?: boolean;
 }
 
 /** How a model's mesh is cut into its parts, and where its joints are. Metres, model space. */
@@ -181,6 +186,56 @@ export const MIRIYA_RIG: PodRig = {
 		{ x: [-6.5, -0.4], y: [4.4, 11], z: [1, 7] }
 	],
 	whole: true
+};
+
+/**
+ * The Torrak siege walker (#1836), read off its baked figure (18.67 m to its
+ * antennae, kit `torrak`, soles at 0, front +z). One mesh, no rig: each leg
+ * a thigh from the ribbed hip axle 8.2 m up, a knee bent a little forward at
+ * 5.25 m, a shank down to the ankle over the long foot, 1.75 m up. Its knees
+ * bend forward, as a man's (`forward`). Its arms hang beside its legs down to
+ * the hands at about 3.3 m, outside them (|x| over 5.5), and the hip axle runs
+ * between the thighs: both kept with the body.
+ */
+export const TORRAK_RIG: PodRig = {
+	leg: {
+		hip: { y: 8.17, z: -0.47 },
+		knee: { y: 5.25, z: 0.58 },
+		ankle: { y: 1.75, z: 0.12 },
+		forward: true
+	},
+	hipCut: 8.4,
+	kneeCut: 5.37,
+	front: 3.5,
+	sole: 1.63,
+	toeZ: Infinity,
+	toeY: 0,
+	keep: [
+		// The arms and hands, outside the legs.
+		{ x: [5.48, 9.4], y: [2.8, 14], z: [-5.9, 5.9] },
+		{ x: [-9.4, -5.48], y: [2.8, 14], z: [-5.9, 5.9] },
+		// The hip axle between the thighs.
+		{ x: [-2.2, 2.2], y: [5.37, 8.4], z: [-4.7, 4.7] }
+	]
+};
+
+/**
+ * The Torrak's walk (#1836): the heaviest walker, a plod. Its legs stand
+ * near straight and are short for the pods' 9 m step, so it walks low, knees
+ * bent (`sink`), each foot holds the street for under a third of a cycle and
+ * a planted foot never runs out of leg; its feet barely leave the street and
+ * it hardly bobs or sways. Guesses (pacing, silhouettes), not yet seen by David.
+ */
+export const TORRAK_WALK: PodWalk = {
+	duty: 0.3,
+	lift: 0.9,
+	toe: 0.2,
+	sink: 0.8,
+	bob: 0.25,
+	sway: 0.03,
+	idle: 2,
+	tuck: { y: 1, z: 0.6 },
+	back: 0.3
 };
 
 /**
@@ -413,7 +468,7 @@ function wrap(a: number): number {
 
 /**
  * Turns one leg so its ankle reaches (`y`, `z`) in model space, the knee bent
- * back (reverse-jointed), the foot at `pitch`; writes thigh, shank and foot
+ * back (reverse-jointed), or forward with `leg.forward`, the foot at `pitch`; writes thigh, shank and foot
  * turns into `out` from `at`. Out of reach, the leg straightens toward it.
  */
 export function solveLeg(
@@ -433,7 +488,7 @@ export function solveLeg(
 	// Angles as atan2(z, y): a turn about x by t adds t.
 	const toward = Math.atan2(dz, dy);
 	const open = Math.acos(Math.min(1, Math.max(-1, (l1 * l1 + r * r - l2 * l2) / (2 * l1 * r))));
-	const thighAt = toward + open;
+	const thighAt = leg.forward ? toward - open : toward + open;
 	const ky = hip.y + l1 * Math.cos(thighAt);
 	const kz = hip.z + l1 * Math.sin(thighAt);
 	// The ankle on the reach circle, toward the target.

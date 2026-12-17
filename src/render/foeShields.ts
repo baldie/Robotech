@@ -25,7 +25,9 @@ export const FOE_SHIELD_RADIUS: Readonly<Record<FoeModelId, number>> = {
 	// The power armour, 16.75 m, flying: its body near the middle.
 	queadluun: 10,
 	// Miriya (#1289), 18.67 m, flying: her pivot 8.4 m over her soles, her crest 10.3 m over it.
-	miriya: 11
+	miriya: 11,
+	// The Torrak (#1836), 18.67 m: its torso 11.1 m up, its arms 8 m out each side.
+	torrak: 13
 };
 
 /** Where the flare's core sits on a foe's bubble (render/shield spotWindow): on the side that was hit. */
@@ -54,9 +56,16 @@ export function createFoeShieldView(
 		regult: [],
 		glaug: [],
 		queadluun: [],
-		miriya: []
+		miriya: [],
+		torrak: []
 	};
-	const used: Record<FoeModelId, number> = { regult: 0, glaug: 0, queadluun: 0, miriya: 0 };
+	const used: Record<FoeModelId, number> = {
+		regult: 0,
+		glaug: 0,
+		queadluun: 0,
+		miriya: 0,
+		torrak: 0
+	};
 	const bubble = (model: FoeModelId, i: number): ShieldBubble => {
 		const pool = pools[model];
 		while (pool.length <= i) {

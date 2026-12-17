@@ -254,6 +254,21 @@ source is kept out of git (`assets/private/queadluun_miriya/`,
 The Queadluun-Rau is a design owned by Harmony Gold, Big West and Studio Nue;
 the licence above covers the model, not the design.
 
+### The Torrak siege walker (#1836)
+
+| Model | Author | Licence | Source |
+|---|---|---|---|
+| "Orange Mecha" (`public/assets/kits/torrak/`) | Real2Render (https://www.fab.com/sellers/Real2Render) | Not stated on the listing ("-"); free on Fab | https://www.fab.com/listings/9f29b536-1518-4128-bf3d-a198233254b9 |
+
+The listing marks the model as generated with AI and names no licence (card
+#1833). The game ships a **modified version**: decimated from about 500,000
+triangles to 8,000, scaled to 18.67 m, only its base colour map kept and
+shrunk to 512 px, and stored as Draco. The game cuts it into a body and two
+legs at load for its own walk. The source is kept out of git
+(`assets/private/orange_mecha/`, `assets/private.md`), as a Fab Standard
+asset would need; only the baked kit ships. In the game it is an invented
+Zentraedi walker, the Torrak (Canon.md), not a Robotech design.
+
 ### The U.N. Spacy hangar's parked fighters (#1602)
 
 | Model | Author | Licence | Source |

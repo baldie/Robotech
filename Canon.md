@@ -691,6 +691,13 @@ agents must treat it as settled rather than reinventing it.
   yellow and purple (player marks, not a canon livery). The default pilot,
   David's TRELLIS model (#649), wears a red stripe, single player's colour and
   the first seat's.
+- **The Torrak siege walker is invented (#1836, David: "non cannon").** No
+  Robotech unit: a Zentraedi heavy walker made for this game, named in the
+  game's own wording, never as a real mecha. It walks on two legs with knees
+  that bend forward, never flies, and fires from one red eye in the front of
+  its hull. Its orange is the model author's paint (Real2Render's "Orange
+  Mecha", CREDITS.md), not a canon Zentraedi colour. Do not give it a canon
+  pilot, a canon designation or a place in the show's timeline.
 - **"City Section 2" and "Prometheus Deck" (#1756, David).** The biome card's
   names for the two places a run happens: **Prometheus Deck**, low Earth
   orbit (the carrier's deck and the battle round the SDF-1), and **City

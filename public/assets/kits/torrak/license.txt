@@ -1,0 +1,8 @@
+Model Information:
+* title:	Orange Mecha
+* source:	https://www.fab.com/listings/9f29b536-1518-4128-bf3d-a198233254b9
+* author:	Real2Render (https://www.fab.com/sellers/Real2Render)
+* note:	the listing marks it generated with AI and states no licence
+
+Used in the game as an invented Zentraedi heavy walker, decimated and with its
+base colour map shrunk; the source files are not redistributed.

@@ -66,6 +66,15 @@ describe('the prop kits (#318)', () => {
 		}
 	});
 
+	it("never track the Torrak's download (#1836): its fbx or its maps, anywhere", () => {
+		const tracked = execFileSync('git', ['ls-files'], { cwd: REPO_ROOT, encoding: 'utf8' })
+			.split('\n')
+			.map((f) => f.split('/').pop()!.toLowerCase());
+		expect(
+			tracked.filter((f) => f === 'test_mecha.fbx' || f.startsWith('texture_pbr_v128'))
+		).toEqual([]);
+	});
+
 	it('keep every Sketchfab Standard source out of git, and every private kit under assets/private', () => {
 		const tracked = execFileSync('git', ['ls-files', 'assets/private'], {
 			cwd: REPO_ROOT,

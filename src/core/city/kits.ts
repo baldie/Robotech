@@ -42,7 +42,8 @@ export const KIT_IDS = [
 	'towers',
 	'venue',
 	'openprefabs',
-	'parkedvf1'
+	'parkedvf1',
+	'torrak'
 ] as const;
 
 export type KitId = (typeof KIT_IDS)[number];
@@ -89,10 +90,11 @@ export const PICKUP_KITS: readonly KitId[] = [
 export const STRIKE_KITS: readonly KitId[] = ['destroid'];
 
 /**
- * A foe's own model (#1289): Miriya's Queadluun-Rau, the final boss. Fetched
- * when a wave first dresses a foe in it (render/foeModels), never with the street's.
+ * A foe's own model (#1289): Miriya's Queadluun-Rau, the final boss; the
+ * Torrak siege walker (#1836). Fetched when a wave first dresses a foe in it
+ * (render/foeModels), never with the street's.
  */
-export const FOE_KITS: readonly KitId[] = ['queadluun'];
+export const FOE_KITS: readonly KitId[] = ['queadluun', 'torrak'];
 
 /**
  * Kits shipped sealed (#632, core/sealed.ts): their licence forbids any form a
@@ -573,6 +575,7 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 	'destroid/legB': [5.79, 9.424, 11.652],
 	'destroid/body': [23.098, 17.143, 30.727],
 	'queadluun/miriya': [11.791, 18.67, 11.775],
+	'torrak/torrak': [16.005, 18.67, 11.148],
 	'parkedvf1/fighter': [13.057, 4.063, 14.222],
 	'boxes/open': [1.117, 0.457, 0.649],
 	'boxes/carton': [0.876, 0.455, 0.335],
@@ -1009,6 +1012,7 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'destroid/legB': 764,
 	'destroid/body': 5528,
 	'queadluun/miriya': 6270,
+	'torrak/torrak': 8000,
 	'parkedvf1/fighter': 8563,
 	'boxes/open': 396,
 	'boxes/carton': 350,

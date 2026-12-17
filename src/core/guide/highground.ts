@@ -58,6 +58,8 @@ export const HIGHGROUND: Highs = {
 	tactical: null,
 	// The officer: two seconds behind a wall, then up on its boosters, soles to 24 m at most.
 	officer: { style: 'pop', afterMs: 2000, step: 6, max: 24, lookMs: 250 },
+	// The siege walker (#1836): it walks, never flies, so it keeps the street.
+	siege: null,
 	// The boss: a second and a half, then up to 112 m over where it flies.
 	boss: { style: 'climb', afterMs: 1500, step: 14, max: 112, lookMs: 250 }
 };

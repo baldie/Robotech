@@ -95,6 +95,22 @@ config writes it out (`MIRIYA_CREDIT` in `tools/assets/kits.ts`).
 To re-bake: `npx tsx tools/assets/bake-one-kit.ts queadluun`. Any task that
 re-bakes or edits her model is Tower's, not a builder's (#1289).
 
+## The Torrak siege walker (#1836)
+
+"Orange Mecha" by Real2Render, free on Fab and marked AI-generated. The listing
+states no licence ("-"), so it is kept here as a Fab Standard asset would need
+(card #1833): only the baked kit ships, credited in `CREDITS.md`, its
+`license.txt` written from `TORRAK_CREDIT` in `tools/assets/kits.ts`.
+
+| Kit | Folder | Download (Fab, fbx) |
+|---|---|---|
+| `torrak` | `assets/private/orange_mecha/` (`source/Test_Mecha.fbx`, `textures/*.png`) | David's `Downloads/mecha.zip` (copied, never moved): https://www.fab.com/listings/9f29b536-1518-4128-bf3d-a198233254b9 |
+
+To re-bake: unzip a copy of `mecha.zip` into the folder (Python `zipfile`, run
+with `-I`), then cut it down in Blender, never running the file's own scripts:
+`blender --background --disable-autoexec --factory-startup --python tools/assets/blender/torrak.py -- assets/private/orange_mecha assets/private/orange_mecha/torrak.glb`,
+then `npx tsx tools/assets/bake-one-kit.ts torrak`.
+
 ## The CGTrader SDF-1 (#280): sealed, never readable
 
 | Model | Folder | Source |
