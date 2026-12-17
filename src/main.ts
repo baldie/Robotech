@@ -251,6 +251,7 @@ import type { BreakablesKit } from './render/city/breakablesView';
 import type { AcUnitView } from './render/city/acUnitView';
 import type { RuinKit } from './render/city/ruinView';
 import { feelsTremor, footprintOf, RUIN_STAGES, type RuinEvent } from './core/city/ruin';
+import { buildingHeight, collapseDone, collapseShakeAt } from './core/city/collapseShake';
 import { attachmentsOf } from './core/city/attachments';
 import { joltOf } from './core/city/breakThrough';
 import { askStreet, fallenBox, streetCrossings, worldStepMs } from './core/worldStep';
@@ -2414,7 +2415,10 @@ function ruinEvent(kit: RuinKit, e: RuinEvent, ear: Vec3, feet: Vec3 | null) {
 		return;
 	}
 	// A building rumbling or coming down (#581): no hit on the hull outside over it (#743).
-	if (e.kind === 'rumble' || e.kind === 'fall') shipCollapseAt = cityClock;
+	if (e.kind === 'rumble' || e.kind === 'fall') {
+		shipCollapseAt = cityClock;
+		collapsing.add(e.building);
+	}
 	const at = kit.centre(e.building);
 	const d = Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z);
 	if (e.kind === 'wounded') {
@@ -2455,6 +2459,35 @@ function ruinEvent(kit: RuinKit, e: RuinEvent, ear: Vec3, feet: Vec3 | null) {
 	marks.drop(on);
 	// The pilot inside killed, and what stood in it gone, was the step's (core/worldStep buildingDown).
 	document.body.dataset['fallen'] = String(Number(document.body.dataset['fallen'] ?? 0) + 1);
+}
+/** The buildings whose rumble or fall (#1869) still shakes the view: named by their core events. */
+const collapsing = new Set<number>();
+/**
+ * The collapse shake (#1869): kept up every frame from the buildings in
+ * `collapsing`, each by where it is in its fall on the steps' clock and how
+ * near the eye is to its walls (core/city/collapseShake). The strongest wins
+ * through `kick`; the graze feedback quarters it under reduced motion. View
+ * only: it reads the ruins and decides nothing.
+ */
+function collapseShakeFrame(kit: RuinKit, eye: Vec3) {
+	if (!collapsing.size) return;
+	const layout = (arrivalCity?.city ?? city)?.layout;
+	if (!layout) return;
+	for (const id of collapsing) {
+		const clock = kit.collapse(id);
+		if (collapseDone(clock) || (clock.rumbleT === null && clock.fallT === null))
+			collapsing.delete(id);
+	}
+	const amp = collapseShakeAt(
+		{
+			clockOf: (id) => kit.collapse(id),
+			footprint: (id) => footprintOf(layout.buildings[id]!),
+			height: (id) => buildingHeight(layout.buildings[id]!)
+		},
+		collapsing,
+		eye
+	);
+	if (amp > 0) graze.jolt(worldJolt(run, 'collapse', amp));
 }
 /**
  * A hurt building shaking (#1632): felt by anyone inside it or on its roof
@@ -4864,6 +4897,8 @@ engine.runRenderLoop(() => {
 		(arrivalCity?.city ?? city)?.ruinStages?.draw();
 		(arrivalCity?.city ?? city)?.ruinInside?.draw();
 		for (const e of ruinEvents) ruinEvent(ruins, e, eyeNow, feet);
+		// A building coming down shakes the view hard nearby (#1869), for as long as it falls.
+		collapseShakeFrame(ruins, eyeNow);
 		// An air conditioner smashing on the sidewalk (#1060): its crunch from where it lands.
 		cityAudio?.hear((arrivalCity?.city ?? city)?.acUnits?.heard(eyeNow) ?? []);
 		// A round striking one (#1124): the car hit's spark, so every hit reads as one.

@@ -3,6 +3,7 @@
 // swap to rubble (index.ts CityRuins), the glass that goes all at once, the
 // collision brought down to the pile, the insides closed, and the smoke, dust
 // and fire on one cel smoke pool (core/smoke/ruinSmoke, render/celPuff), one draw call.
+import type { CollapseClock } from '../../core/city/collapseShake';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import { seeded } from '../../core/breach/random';
@@ -93,6 +94,8 @@ export interface RuinKit {
 	health(id: number): RuinHealth;
 	/** Where a building's rubble burns and how tall it is: for the collapse's flash and the pilot's death. */
 	centre(id: number): Vec3;
+	/** Where a building is in its fall on the steps' clock, for the collapse shake (#1869). */
+	collapse(id: number): CollapseClock;
 	/** A new run: the city stands again. */
 	reset(): void;
 }
@@ -383,6 +386,9 @@ export function createRuinKit(
 			}
 		},
 		health: (id) => ruins.health(id),
+		collapse(id) {
+			return ruins.collapseClock(id, seconds);
+		},
 		centre(id) {
 			const s = rubbleShape(layout, id);
 			return { x: s.crest.x, y: s.ground + s.height, z: s.crest.z };

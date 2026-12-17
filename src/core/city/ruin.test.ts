@@ -58,6 +58,8 @@ describe('Ruins (#454)', () => {
 		const i = id(smallest);
 		const at = onWall(i);
 		expect(ruins.stage(i)).toBe('standing');
+		// No collapse shake while it stands (#1869).
+		expect(ruins.collapseClock(i, 0)).toEqual({ rumbleT: null, fallT: null });
 		const max = ruins.max[i]!;
 		const rounds = Math.ceil(max * (1 - RUIN.wounded));
 		for (let k = 0; k < rounds; k++) ruins.hit('round', at, 0);
@@ -67,6 +69,7 @@ describe('Ruins (#454)', () => {
 		expect(core(ruins.step(1))).toEqual([{ kind: 'rumble', building: i }]);
 		expect(ruins.stage(i)).toBe('rumbling');
 		expect(ruins.standing(i)).toBe(false);
+		expect(ruins.collapseClock(i, 2)).toEqual({ rumbleT: 1, fallT: null });
 		// Every building rumbles the same time before it falls.
 		expect(core(ruins.step(1 + RUIN.rumbleS - 0.01))).toEqual([]);
 		expect(ruins.step(1 + RUIN.rumbleS)).toEqual([{ kind: 'fall', building: i }]);
@@ -80,6 +83,11 @@ describe('Ruins (#454)', () => {
 		expect(ruins.step(fell + RUIN.sinkS - 0.01)).toEqual([]);
 		expect(ruins.step(fell + RUIN.sinkS)).toEqual([{ kind: 'settle', building: i }]);
 		expect(ruins.sinking(i, fell + RUIN.sinkS + 1)).toBeNull();
+		// The collapse shake's clock (#1869) counts on past the settle, for its fade.
+		expect(ruins.collapseClock(i, fell + RUIN.sinkS + 0.25)).toEqual({
+			rumbleT: null,
+			fallT: RUIN.sinkS + 0.25
+		});
 		// Stays down: more fire does nothing.
 		ruins.hit('missile', at, 200);
 		expect(ruins.step(201)).toEqual([]);
