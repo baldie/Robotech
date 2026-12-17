@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { createInteriors, INNER_DOOR, SKIN, type Interior, type XZ } from './interior';
-import { ITEM_SIZES, itemSize } from './kits';
+import { ITEM_SIZES, itemSize, itemTriangles } from './kits';
+import { reachOf } from './budget';
 import { macrossCity } from './levels';
 import {
 	AISLE,
 	drawnTriangles,
+	DRAWN_FLOOR_TRIANGLES,
 	FLOOR_TRIANGLES,
+	OFFICE_REACH_ALL,
+	OFFICE_SLACK,
+	officeDrawReach,
+	officeReach,
 	floorArea,
 	GROUP_CAP,
 	LOUNGES,
@@ -414,5 +420,48 @@ describe('a floor planned a slice at a time (#795)', () => {
 		expect(planOfficeWithin(begun, k, 0, () => 1)).toBe(false);
 		expect(furnishOfficeFloor(begun, k)).toEqual(once);
 		expect(planOfficeWithin(begun, k, 0, () => 1)).toBe(true);
+	});
+});
+
+describe('furniture drawn indoors to twice its detail reach (#1861)', () => {
+	it("draws the desk's clutter, the chairs and the screens twice as far as before", () => {
+		// Before #1861: 12 m for a desk's small things, 19 m for chairs and screens.
+		expect(officeDrawReach('office/mouse')).toBe(24);
+		expect(officeDrawReach('office/cup')).toBe(24);
+		expect(officeDrawReach('office/chair')).toBe(38);
+		expect(officeDrawReach('office/monitor')).toBe(38);
+		// The rest was already drawn across the floor; the plan's own reach is unchanged.
+		expect(officeDrawReach('office/desk')).toBe(OFFICE_REACH_ALL);
+		expect(officeReach('office/mouse')).toBe(12);
+		expect(officeReach('office/chair')).toBe(19);
+	});
+
+	it("leaves the street's props at their reach", () => {
+		expect(reachOf('megaprops/signal', false)).toBe(90);
+		expect(reachOf('jsprops/sakura', false)).toBe(70);
+		expect(reachOf('street/bench', false)).toBe(60);
+		expect(reachOf('vending/machine', false)).toBe(160);
+	});
+
+	it('holds what a frame draws of a floor at the doubled reach under its line', () => {
+		let worst = 0;
+		for (const id of SAMPLE) {
+			const inside = interiors.interiorFor(id);
+			inside.floors.forEach((f, k) => {
+				const list = furnishedFloor(inside, k);
+				const xs = f.outline.map((p) => p[0]);
+				const zs = f.outline.map((p) => p[1]);
+				for (let x = Math.min(...xs); x <= Math.max(...xs); x += 4)
+					for (let z = Math.min(...zs); z <= Math.max(...zs); z += 4) {
+						let t = 0;
+						for (const p of list) {
+							const r = officeDrawReach(p.item) + OFFICE_SLACK;
+							if ((p.x - x) ** 2 + (p.z - z) ** 2 < r * r) t += itemTriangles(p.item);
+						}
+						worst = Math.max(worst, t);
+					}
+			});
+		}
+		expect(worst).toBeLessThan(DRAWN_FLOOR_TRIANGLES);
 	});
 });
