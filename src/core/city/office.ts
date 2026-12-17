@@ -87,7 +87,9 @@ export const FLOOR_TRIANGLES = 63_000;
  * within a few tens of metres of the eye, dissolving over the last 15% (the
  * props' own fade). A far room is bare desks, tables and cabinets; walk toward
  * it and its detail comes in. A floor's budget counts each at the share of the
- * floor its reach covers, which is what a frame can draw of it at most.
+ * floor its reach covers. The view draws each out to twice this (#1861,
+ * `officeDrawReach`), so a frame draws more than the budget counts: the tests
+ * hold that under `DRAWN_FLOOR_TRIANGLES`.
  */
 export const OFFICE_REACH_SMALL = 12;
 
@@ -178,6 +180,24 @@ export function officeReach(item: ItemRef): number {
 			: OFFICE_REACH_ALL;
 }
 
+/**
+ * How much farther than its detail reach an item is drawn indoors (#1861):
+ * twice, so a room's far side is furnished when the pilot looks at it rather
+ * than filling in as they walk over. The plan still counts each item at its
+ * detail reach (`drawnTriangles`), so the floors are furnished as before; on
+ * every floor the tests sample, what a frame draws at the doubled reach stays
+ * under `DRAWN_FLOOR_TRIANGLES`.
+ */
+export const INDOOR_DRAW = 2;
+
+/** The most furniture triangles a frame draws on one floor at the doubled reach (#1861, office.test). */
+export const DRAWN_FLOOR_TRIANGLES = 2 * FLOOR_TRIANGLES;
+
+/** How far from the eye the view draws an item indoors (#1861): its detail reach, doubled. */
+export function officeDrawReach(item: ItemRef): number {
+	return Math.min(OFFICE_REACH_ALL, officeReach(item) * INDOOR_DRAW);
+}
+
 /** A floor's area in square metres, from its outline. */
 export function floorArea(outline: readonly XZ[]): number {
 	let a = 0;
@@ -189,7 +209,11 @@ export function floorArea(outline: readonly XZ[]): number {
 	return Math.abs(a) / 2;
 }
 
-/** An item's triangles in a frame at most, on a floor of `area` m2: its own, over the share of the floor its reach covers. */
+/**
+ * An item's share of a floor's budget, on a floor of `area` m2: its own
+ * triangles over the share of the floor its detail reach covers. What fills a
+ * floor; the frame draws farther (`officeDrawReach`, #1861).
+ */
 export function drawnTriangles(item: ItemRef, area: number): number {
 	const r = officeReach(item) + OFFICE_SLACK;
 	return itemTriangles(item) * Math.min(1, (Math.PI * r * r) / area);
