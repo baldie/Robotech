@@ -86,6 +86,7 @@ import { pickWindowDolls } from '../../core/city/windowDolls';
 import { createProtoculture, type Protoculture } from '../../core/onfoot/protoculture';
 import { pickupGuess } from '../../core/city/protoculture';
 import { pickEconomy } from '../../core/economy/economy';
+import { pickWaves } from '../../core/waves/waves';
 import { createRadar, type Radar, type Target as RadarTarget } from '../../core/onfoot/radar';
 import { createRadarPlanner, pickRadarMap } from '../../core/onfoot/radarPlan';
 import type { PilotTuning } from '../../core/onfoot/pilot';
@@ -1000,8 +1001,8 @@ function footKit(
 				offices: pickOffices(search),
 				// Window dolls (#1483, Options > Experimental): one or two behind second-floor windows.
 				windows: pickWindowDolls(search),
-				// Rooftop dolls (#1822): with the Endless economy, on roofs a stair comes out on.
-				roofs: pickEconomy(search) !== null
+				// Rooftop dolls (#1822): with the Endless economy (and so the waves, #1819), on roofs a stair comes out on.
+				roofs: pickEconomy(search) !== null && pickWaves(search) !== null
 			})
 		: null;
 	return {
