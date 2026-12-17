@@ -29,3 +29,17 @@ The constitution (§8) makes the way of working a deliverable. One agent that wa
 ## Replaces
 
 The report-only nightly pipeline review (cloud task, 23:30 PT, reporting on #1163). Keel takes over its daily `npm audit` / `npm outdated` check and its throughput summary on #1163.
+
+## Addendum, 2026-12-17: design answers
+
+David and Tower worked through seven design questions about Keel. Keel's charter now carries the answers:
+
+- **Objective ranking:** throughput, then cycle time, predictability, lead time (measured only) and cost (a guardrail). Quality and the Vercel limits are hard constraints.
+- **Telemetry:** derived from GitHub and git. Tokens aren't visible, so a runs-and-time proxy stands in.
+- **Levers:** Keel may change per-stage limits, including the pause threshold of 8 waiting PRs (#1891). It never starts workers; Tower's dispatch does.
+- **No token budget.** Hard ceilings stay hard, and money takes a card.
+- **Working memory** lives on a `keel-data` branch Keel pushes to directly. The rules are feedback-control ones: decide on windows, act only on a signal, one change at a time, a cooldown per knob, revert by default, and a "tried and settled" index so Keel never loops on a failed idea.
+- **Autonomy:** Keel changes and reverts on its own through reviewed PRs. Its card list and its non-negotiable gates are in the charter.
+- **Guidance length:** core principles under about 1,200 words load every run. A playbook (`docs/direction/keel-playbook.md`) loads on demand, beside the experiment log.
+
+His card verdicts: #1890 A, #1891 A, #1892 B, #1893 A, #1894 B, #1895 C.
