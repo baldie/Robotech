@@ -27,13 +27,16 @@
 // What it cannot see, whether a case failed for the *right* reason, is the
 // reviewer's (tools/autonomy/review-brief.md): the failing messages are printed.
 //
+// A merge batch (#1776) is gated member by member, each with the lines its own
+// body had, which the batch body carries (#1912): see runBatchGate.
+//
 // Runs inside `npm run ci:fast` only on a pull request in CI (the event file
 // gives the base, head and body) or with `--tdd` locally, so the edit loop pays
 // nothing. Standalone:
 //
 //   node tools/ci/tdd-gate.ts [--base origin/main] [--head HEAD] [--body-file f | --body text]
 //
-// Plain Node (erasable TypeScript, node: only).
+// Plain Node (erasable TypeScript, node: only, plus merge-batch.ts's batch helpers).
 import { execFileSync, spawn } from 'node:child_process';
 import {
 	existsSync,
@@ -49,6 +52,8 @@ import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
+
+import { BATCH_PREFIX, parseBatchState, parseMemberTdd } from '../autonomy/merge-batch.ts';
 
 export interface GateOptions {
 	/** The repo to read. */
@@ -78,6 +83,35 @@ const isProse = (file: string) =>
 	/\.md$/i.test(file) || /^(docs|Decisions)\//.test(file) || file === 'CREDITS.md';
 const isCode = (file: string) => !isTest(file) && !isProse(file);
 const isGated = (file: string) => !isTest(file) && MULTIPLAYER.some((re) => re.test(file));
+
+/** The pull request in CI's event file: the fields the gate reads. */
+export interface PullRequestEvent {
+	base?: { sha?: string; repo?: { full_name?: string } | null };
+	head?: { sha?: string; ref?: string; repo?: { full_name?: string } | null };
+	user?: { login?: string } | null;
+	body?: string | null;
+}
+
+/** The app that opens merge batches (the sweep runs on Actions, so #1064's proxy does not apply). */
+export const BATCH_AUTHOR = 'robotech-runner[bot]';
+
+/**
+ * A merge batch the sweep opened (#1776). Its base..head holds every member's
+ * commits, so the gate would judge each member's tests against the first
+ * member's test-only commit and refuse the batch, so a batch is gated member
+ * by member instead (`gateFor`, `runBatchGate`, #1912).
+ *
+ * The branch name alone is not proof: anyone can push `batch/x` (or open one
+ * from a fork) on a gate-red PR's commit, and the sweep reads checks by sha.
+ * So it must also be same-repo, opened by the app, and carry the batch state.
+ */
+export function isBatchHead(pr: PullRequestEvent | null | undefined): boolean {
+	if (!pr?.head?.ref?.startsWith(BATCH_PREFIX)) return false;
+	const headRepo = pr.head.repo?.full_name;
+	if (!headRepo || headRepo !== pr.base?.repo?.full_name) return false;
+	if (pr.user?.login !== BATCH_AUTHOR) return false;
+	return /<!-- merge-batch: \{.*?\} -->/.test(pr.body ?? '');
+}
 
 /** One case's result: file plus its describe titles and title, joined by ` > `. */
 interface CaseResult {
@@ -279,6 +313,130 @@ export async function runTddGate(options: GateOptions): Promise<GateVerdict> {
 		}
 		tryGit('worktree', 'prune');
 	}
+}
+
+/** One member of a merge batch (#1776) as the gate checks it (#1912). */
+export interface BatchGateMember {
+	number: number;
+	/** The member's head, merged into the batch. */
+	sha: string;
+	/** The member's own TDD gate lines, as its PR body holds them. */
+	body: string;
+}
+
+export interface BatchGateOptions extends Omit<GateOptions, 'body'> {
+	members: BatchGateMember[];
+}
+
+/**
+ * A merge batch (#1776), gated member by member (#1912). The batch's
+ * base..head holds every member's commits, so one gate over it would judge
+ * each member's tests against the first member's test-only commit, and would
+ * read none of their bodies. Instead each member is gated exactly as on its own
+ * PR: base..its head, with its own `No new behaviour:` / `Late test:` lines.
+ * Every commit the batch adds must come from a member, so nothing rides along
+ * ungated. Refused when any member is.
+ */
+export async function runBatchGate(options: BatchGateOptions): Promise<GateVerdict> {
+	const { cwd, members } = options;
+	const tryGit = (...args: string[]) => {
+		try {
+			return execFileSync('git', args, {
+				cwd,
+				encoding: 'utf8',
+				stdio: ['ignore', 'pipe', 'pipe'],
+				env: { ...process.env, GIT_LFS_SKIP_SMUDGE: '1' },
+				maxBuffer: 64 * 1024 * 1024
+			}).trim();
+		} catch {
+			return null;
+		}
+	};
+	const git = (...args: string[]) => {
+		const out = tryGit(...args);
+		if (out === null) throw new Error(`git ${args.join(' ')} failed`);
+		return out;
+	};
+	const refuse = (...why: string[]): GateVerdict => ({
+		status: 'refused',
+		lines: why.map((w) => `TDD gate: ${w}`)
+	});
+	const { base, head, notes } = resolveRange(tryGit, options.base, options.head);
+	if (!base || !head) {
+		return refuse(
+			`cannot find ${!base ? `the base ${options.base}` : `the batch head ${options.head}`}, even after fetching it.`
+		);
+	}
+	if (!deepenToMergeBase(git, tryGit, base, head)) {
+		return refuse(`no merge base between ${short(base)} and ${short(head)}`);
+	}
+	const list = (text: string | null) => (text ? text.split('\n').filter(Boolean) : []);
+	const why: string[] = [];
+	const covered = new Set<string>();
+	for (const m of members) {
+		const sha = tryGit('rev-parse', '--verify', '--quiet', `${m.sha}^{commit}`);
+		if (!sha || tryGit('merge-base', '--is-ancestor', sha, head) === null) {
+			why.push(`#${m.number}: its head ${short(m.sha)} is not in the batch ${short(head)}.`);
+			continue;
+		}
+		for (const c of list(tryGit('rev-list', '--no-merges', `${base}..${sha}`))) covered.add(c);
+	}
+	for (const c of list(tryGit('rev-list', '--reverse', '--no-merges', `${base}..${head}`))) {
+		if (!covered.has(c)) {
+			why.push(
+				`${short(c)} "${git('log', '-1', '--format=%s', c)}" is in no member of the batch, so no PR's gate covered it.`
+			);
+		}
+	}
+	// A merge commit's own change (a conflict resolution, say) is in no
+	// member's range, so no member's gate would see it: refuse it for gated code.
+	const brought = new Set(members.flatMap((m) => list(tryGit('diff', '--name-only', base, m.sha))));
+	for (const f of list(tryGit('diff', '--name-only', base, head))) {
+		if (isGated(f) && !brought.has(f)) {
+			why.push(`${f} changes in the batch but in no member, so no PR's gate covered it.`);
+		}
+	}
+	if (why.length) return refuse(...why);
+
+	// One at a time: each run borrows worktrees and node_modules.
+	const lines = [
+		...notes,
+		`TDD gate: merge batch, ${members.length} PR(s), each on its own commits.`
+	];
+	const verdicts: GateVerdict[] = [];
+	for (const m of members) {
+		const v = await runTddGate({ ...options, head: m.sha, body: m.body });
+		verdicts.push(v);
+		lines.push(...v.lines.map((l) => `#${m.number}: ${l}`));
+	}
+	const status = verdicts.some((v) => v.status === 'refused')
+		? 'refused'
+		: verdicts.some((v) => v.status === 'passed')
+			? 'passed'
+			: 'skipped';
+	return { status, lines };
+}
+
+/**
+ * The gate a pull request gets (#1912). Only a batch the sweep opened
+ * (`isBatchHead`: a `batch/*` ref in this repo, opened by the app, with the
+ * batch state) is gated member by member, with the lines its body carries for
+ * each. A batch tag in any other PR's body changes nothing: it gets the
+ * ordinary gate over its whole range.
+ */
+export async function gateFor(
+	options: GateOptions & { pr?: PullRequestEvent | null | undefined }
+): Promise<GateVerdict> {
+	const { pr, ...gate } = options;
+	const batch = isBatchHead(pr) ? parseBatchState(pr?.body ?? '') : null;
+	if (!batch) return runTddGate(gate);
+	const tdd = parseMemberTdd(pr?.body ?? '');
+	const { body: _body, ...rest } = gate;
+	void _body;
+	return runBatchGate({
+		...rest,
+		members: batch.members.map((m) => ({ ...m, body: (tdd[m.number] ?? []).join('\n') }))
+	});
 }
 
 /** Removes a borrowed node_modules link itself, never what it points at. */
@@ -499,21 +657,21 @@ async function main(argv: string[]) {
 		flag('--body') ??
 		(flag('--body-file') ? readFileSync(flag('--body-file')!, 'utf8') : undefined);
 	const event = process.env.GITHUB_EVENT_PATH;
+	let eventPr: PullRequestEvent | undefined;
 	if (process.env.GITHUB_EVENT_NAME?.startsWith('pull_request') && event && existsSync(event)) {
-		const pr = (
-			JSON.parse(readFileSync(event, 'utf8')) as {
-				pull_request?: { base?: { sha?: string }; head?: { sha?: string }; body?: string | null };
-			}
-		).pull_request;
+		const pr = (JSON.parse(readFileSync(event, 'utf8')) as { pull_request?: PullRequestEvent })
+			.pull_request;
+		eventPr = pr;
 		base ??= pr?.base?.sha;
 		head ??= pr?.head?.sha;
 		body ??= pr?.body ?? '';
 	}
-	const verdict = await runTddGate({
+	const verdict = await gateFor({
 		cwd: process.cwd(),
 		base: base ?? 'origin/main',
 		head: head ?? 'HEAD',
-		body: body ?? ''
+		body: body ?? '',
+		pr: eventPr
 	});
 	console.log(verdict.lines.join('\n'));
 	process.exitCode = verdict.status === 'refused' ? 1 : 0;

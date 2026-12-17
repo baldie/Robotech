@@ -44,7 +44,7 @@ import { clamp, decay, slerp, sub, type Quat, type Vec3 } from '../math';
 import { lookRotation } from '../mission/sequencer';
 import { fallSpeed, foeFlight, stepFlight, turnToward } from './flight';
 
-export type Role = 'tactical' | 'officer' | 'boss';
+export type Role = 'tactical' | 'officer' | 'armour' | 'boss' | 'siege';
 
 /** One enemy in a wave: what it stands for, and how many hits it takes. */
 export interface Slot {
@@ -70,7 +70,11 @@ export interface Slot {
 export const SLOTS: Readonly<Record<Role, Slot>> = {
 	tactical: { role: 'tactical', tier: 'grunt' },
 	officer: { role: 'officer', tier: 'heavy' },
-	boss: { role: 'boss', tier: 'leader' }
+	// The green Queadluun-Rau (#1834): an officer's hits, a third of the boss's, three pods'.
+	armour: { role: 'armour', tier: 'heavy' },
+	boss: { role: 'boss', tier: 'leader' },
+	// The Torrak siege walker (#1836): heavy HP (David), twice an officer's pod.
+	siege: { role: 'siege', tier: 'siege' }
 };
 
 /** David's lineup (#447), wave by wave: the first slot of each is the wave's lead. */
@@ -79,6 +83,58 @@ export const LINEUP: readonly (readonly Slot[])[] = [
 	[SLOTS.officer, SLOTS.tactical, SLOTS.tactical],
 	[SLOTS.boss, SLOTS.officer, SLOTS.officer]
 ];
+
+/**
+ * The green Queadluun-Rau (#1834, David: "the original green rau we replaced
+ * with Miriya"): the first intruder's power armour back as a rank-and-file
+ * flyer in the waves, below the boss. From wave `from` (0 the first, so wave
+ * 3) one escort in each wave flies one, from wave `two` (wave 6, the third
+ * endless) two. They take an escort's place, an officer's first (the same
+ * hits) and then a pod's, so a wave never grows past its count or the cap,
+ * and never the lead's. `?rau=off` (`sim`) is the kill switch. Taste call
+ * (taste:pacing): both waves are guesses, not yet seen by David.
+ */
+export const RAU = { from: 2, two: 5 } as const;
+
+/** How many green Queadluun-Rau fly in wave `index` (0 the first, #1834). */
+export function rauCount(index: number, t: typeof RAU = RAU): number {
+	return index < t.from ? 0 : index < t.two ? 1 : 2;
+}
+
+/**
+ * Wave `index`'s slots with its green Queadluun-Rau (#1834): from the back,
+ * officers' slots become the armour's, then pods'; the lead and the boss
+ * never. Anything else on a slot (its edge, #1824) it keeps.
+ */
+export function withRau(slots: readonly Slot[], index: number, t: typeof RAU = RAU): Slot[] {
+	const out = [...slots];
+	let left = rauCount(index, t);
+	for (const role of ['officer', 'tactical'] as const) {
+		for (let k = out.length - 1; k >= 1 && left > 0; k--) {
+			if (out[k]!.role !== role) continue;
+			out[k] = { ...out[k]!, ...SLOTS.armour };
+			left--;
+		}
+	}
+	return out;
+}
+
+/** Wave `index`'s foes (#1834): its slots (`waveSlots`), with its green Queadluun-Rau unless `?rau=off`. */
+export function waveFoes(tuning: WaveTuning, index: number, waves: Waves): readonly Slot[] {
+	const slots = waveSlots(tuning, index, waves);
+	return tuning.rau === false ? slots : withRau(slots, index);
+}
+
+/** `?rau=off` (#1834), `sim`: no green Queadluun-Rau in the waves. On otherwise. */
+export function pickRau(search: string): boolean {
+	const raw = new URLSearchParams(search).get('rau')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
+}
+
+/** The waves with the green Queadluun-Rau's kill switch read (#1834): `rau: false` with `?rau=off`. */
+export function withRauSwitch(tuning: WaveTuning | null, search: string): WaveTuning | null {
+	return tuning && !pickRau(search) ? { ...tuning, rau: false } : tuning;
+}
 
 export const WAVES = {
 	lineup: LINEUP,
@@ -135,6 +191,8 @@ export type LandingTuning = typeof LANDING;
 
 export type WaveTuning = Omit<typeof WAVES, 'lineup'> & {
 	readonly lineup: readonly (readonly Slot[])[];
+	/** False (`?rau=off`, #1834): no green Queadluun-Rau in the waves. Absent: they fly from wave 3. */
+	readonly rau?: false;
 	/**
 	 * The wave a run opens on, 0 the first (capture and debug only, `?wave=3`):
 	 * past the first, the run opens with the intruder down and the ceiling
@@ -145,6 +203,8 @@ export type WaveTuning = Omit<typeof WAVES, 'lineup'> & {
 	readonly endless?: boolean;
 	/** The run opens won, the boss just down (#1590, `?wave=won`): capture of the Victory choice. */
 	readonly won?: boolean;
+	/** False (`?siege=off`, #1836): no Torrak siege walker in the endless waves. Absent: on. */
+	readonly siege?: boolean;
 	/**
 	 * Which endless waves have the boss (#1824, Options > Experimental, `?endlessboss=fifth`):
 	 * absent or `every`, every one (today); `fifth`, spec §8.3's, every fifth wave, the rest bought from a budget.
@@ -595,7 +655,7 @@ export function stepWaves(
 	// The rumble: then the ceiling breaks and the next wave falls through.
 	if (phaseMs < tuning.rumbleMs) return { waves: { ...waves, phaseMs }, lead, events: NO_EVENTS };
 	const index = waves.index + 1;
-	const slots = waveSlots(tuning, index, waves);
+	const slots = waveFoes(tuning, index, waves);
 	// A raid (#834): a new hole blasted elsewhere, the first through once the blast has cleared.
 	const blast = raid?.(index, slots.length) ?? null;
 	const way = blast?.breach ?? breach;
@@ -655,7 +715,13 @@ export const ENDLESS = {
 	/** Officer's pods in the first endless wave (the boss wave had two)... */
 	officers: 2,
 	/** ...and one more every this many waves. */
-	officerEvery: 2
+	officerEvery: 2,
+	/**
+	 * The Torrak siege walker (#1836): one in every endless wave from this one
+	 * (1, the fourth wave), in an escort's place, inside the cap. Taste
+	 * call (taste:pacing): a guess, not yet seen by David.
+	 */
+	siegeFrom: 1
 } as const;
 
 /**
@@ -715,10 +781,11 @@ export function endlessLineup(
 	k: number,
 	seed: number,
 	t: typeof ENDLESS = ENDLESS,
-	bosses: EndlessBosses = 'every'
+	bosses: EndlessBosses = 'every',
+	siege = true
 ): Slot[] {
 	const n = Math.max(1, Math.floor(k));
-	const [lead, ...escorts] = plainLineup(n, t, bosses);
+	const [lead, ...escorts] = withSiege(plainLineup(n, t, bosses), n, t, bosses, siege);
 	// Which escort comes through first, drawn from the seed (seeded(), never Math.random).
 	const rnd = seeded((seed ^ Math.imul(n, 0x9e3779b1)) >>> 0);
 	for (let i = escorts.length - 1; i > 0; i--) {
@@ -732,6 +799,28 @@ export function endlessLineup(
 	// Past the plateau (#1824), every foe of the wave carries its edge.
 	const edge = edgeOf(n, t, bosses);
 	return edge > 0 ? slots.map((s) => ({ ...s, edge })) : slots;
+}
+
+/**
+ * One Torrak siege walker (#1836) among the escorts from `siegeFrom` on, in an
+ * escort's place inside the cap: a tactical pod's if there is one, else the
+ * last officer's, so it is never crowded out as the officers grow. Applied
+ * after the plateau's count (#1824), so the plateau and edge are unchanged.
+ * Not in spec §8.3's budgeted waves (`fifth`, off by default): its budget has
+ * no Torrak price and its lead must stay its toughest, a pacing call for later.
+ */
+function withSiege(
+	slots: Slot[],
+	n: number,
+	t: typeof ENDLESS,
+	bosses: EndlessBosses,
+	siege: boolean
+): Slot[] {
+	if (!siege || bosses === 'fifth' || n < t.siegeFrom || slots.length < 2) return slots;
+	const out = slots.slice();
+	const tactical = out.findIndex((s, i) => i > 0 && s.role === 'tactical');
+	out[tactical > 0 ? tactical : out.length - 1] = SLOTS.siege;
+	return out;
 }
 
 /** Endless wave `n`'s slots before the shuffle and the edge: the lead (its toughest) first. */
@@ -806,7 +895,7 @@ export function edgeOf(
 export function waveSlots(tuning: WaveTuning, index: number, waves: Waves): readonly Slot[] {
 	const past = index - tuning.lineup.length + 1;
 	if (waves.endless && past >= 1)
-		return endlessLineup(past, waves.endless.seed, ENDLESS, tuning.bosses);
+		return endlessLineup(past, waves.endless.seed, ENDLESS, tuning.bosses, tuning.siege !== false);
 	return tuning.lineup[index] ?? [];
 }
 
@@ -830,6 +919,16 @@ export function pickWaves(search: string): WaveTuning | null {
 	const raw = params.get('waves')?.trim().toLowerCase();
 	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	if (raw === 'off' || raw === '0' || raw === 'false') return null;
+	const tuning = pickWave(params, search);
+	// `?siege=off` (#1836), sim: no Torrak siege walker in the endless waves.
+	const siege = params.get('siege')?.trim().toLowerCase();
+	return siege === 'off' || siege === '0' || siege === 'false'
+		? { ...tuning, siege: false }
+		: tuning;
+}
+
+/** The waves' tuning for the `?wave=` word (capture and debug). */
+function pickWave(params: URLSearchParams, search: string): WaveTuning {
 	// `?endlessboss=fifth` (#1824, Options > Experimental), `sim`: spec §8.3's endless waves.
 	const base: WaveTuning = pickBosses(search) === 'fifth' ? { ...WAVES, bosses: 'fifth' } : WAVES;
 	// `?wave=endless` (#1590) opens on the first endless wave, for capture and debug.

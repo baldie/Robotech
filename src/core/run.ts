@@ -365,7 +365,7 @@ import {
 import {
 	createWaves,
 	goEndless,
-	waveSlots,
+	waveFoes,
 	engaged,
 	firstTier,
 	NO_EVENTS,
@@ -1459,9 +1459,24 @@ function nextGear(
 	if (!gear || !rules.gear || !flying(mission)) return gear;
 	// Away while Guardian's legs are down (#218): it stands on its feet. Over
 	// the gear's own cycle, as if far above anything (#252 review).
-	if (grounded(mode)) return stepGear(gear, craft.speed, Infinity, STEP_MS, rules.gear.tuning);
+	if (grounded(mode)) {
+		const held = stepGear(gear, craft.speed, Infinity, STEP_MS, rules.gear.tuning);
+		// Folding back to Fighter (#1850): the gear it puts away on the way out is no take-off retraction.
+		return playerModeOf({ foot: null, mode }) === 'fighter' ? { ...held, quiet: true } : held;
+	}
 	const height = heightAbove(gearGround(mission, rules.gear.ground), craft.position);
-	return stepGear(gear, craft.speed, height, STEP_MS, rules.gear.tuning);
+	const next = stepGear(gear, craft.speed, height, STEP_MS, rules.gear.tuning);
+	// Quiet holds through the transform's own gear cycle (#1850 review): until the
+	// gear is stowed again (the step it flips up included), and no longer once
+	// it is fully down or the craft heads for another form, so a real landing,
+	// take-off or Fighter -> Guardian press keeps its sound.
+	const heading = mode?.form ?? 'fighter';
+	const keep =
+		gear.quiet &&
+		heading === 'fighter' &&
+		next.extension < 1 &&
+		(next.down || gear.down || next.extension > 0);
+	return keep ? { ...next, quiet: true } : next;
 }
 
 const onRails = (run: Run) => run.intro !== null && run.intro.phase !== 'flight';
@@ -3469,7 +3484,7 @@ function raidStep(run: Run, rules: RunRules) {
 					occ ? (x, z) => street(x, z) !== null : null
 				)
 			: [];
-		const slots = waveSlots(rules.waves!, index, run.waves!);
+		const slots = waveFoes(rules.waves!, index, run.waves!);
 		// Each stands its body's centre over the street as its model does.
 		const land = occ
 			? to.map((p, k) => {
@@ -5174,6 +5189,9 @@ function gearCued(was: Run, step: RunStep): RunStep {
 	const before = was.gear;
 	const after = step.run.gear;
 	if (!before || !after || before.down === after.down) return step;
+	// Put away or lowered by the transformation out of Guardian (#1850): no clip.
+	// The gear after the step decides, so the flip on the step quiet starts is silent too.
+	if (after.quiet) return step;
 	if (after.down && after.extension >= 1) return step;
 	return { ...step, landing: { ...step.landing, gear: after.down ? 'down' : 'up' } };
 }

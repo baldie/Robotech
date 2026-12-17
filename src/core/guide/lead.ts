@@ -156,6 +156,13 @@ export interface Walker {
 	/** Ms to its next jump, counted while it walks. */
 	readonly hopMs: number;
 	/**
+	 * It never jumps (#1836, the Torrak: David, "it walks, not flies"): it
+	 * keeps its feet on the street. Absent: it hops as a Regult does.
+	 */
+	readonly earthbound?: true;
+	/** Its ground speed as a share of a walker's (#1836, the Torrak's plod). Absent: 1. */
+	readonly pace?: number;
+	/**
 	 * Its own boosters (#770, core/mind/boosters): the Glaug's longer hop and
 	 * its boost-hover. Absent or null: it hops as a Regult does.
 	 */

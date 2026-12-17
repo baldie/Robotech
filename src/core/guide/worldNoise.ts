@@ -83,7 +83,9 @@ export const WORLD_NOISE: WorldNoiseTuning = {
 	heed: {
 		tactical: ['guns', 'blast', 'death', 'strike'],
 		officer: ['guns', 'death'],
-		boss: ['death']
+		armour: ['guns', 'death'],
+		boss: ['death'],
+		siege: ['guns', 'death']
 	}
 };
 

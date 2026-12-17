@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BRIDGE_DOOR, bridgeDoors, pickBridgeDoors } from './bridgeDoor';
+import { BRIDGE_DOOR, bridgeDoors, bridgeEnds, pickBridgeDoors } from './bridgeDoor';
 import { STOREY } from './interior';
 import type { Bridge, Building, CityLayout } from './layout';
 import { macrossCity } from './levels';
@@ -66,6 +66,14 @@ describe('bridge doors (#866)', () => {
 			bridges: [{ axis: 'x', x0: 5000, x1: 5020, z0: 0, z1: 6, y: 20 }]
 		};
 		expect(bridgeDoors(lone)).toEqual([]);
+	});
+
+	it('finds the ends once per layout, the same ends (#1919)', () => {
+		// Every building's interior asks; each ask scanned the whole city's parts.
+		const ends = bridgeEnds(city);
+		expect(bridgeEnds(city)).toBe(ends);
+		expect(ends.length).toBeGreaterThanOrEqual(doors.length);
+		expect(bridgeEnds(macrossCity(5))).toEqual(ends);
 	});
 });
 

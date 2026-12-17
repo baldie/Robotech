@@ -55,6 +55,14 @@ add `--experimental.importDurations.print`. Transformed modules are cached on
 disk between runs (`fsModuleCache`, in `node_modules/.vitest-cache`). The
 cache is keyed by file content; if it ever seems stale, run `npx vitest --clearCache`.
 
+**A merge batch is gated member by member** (#1776, #1912). This holds only for a
+batch the app opened (a `batch/*` ref in this repo with the batch state, `isBatchHead`);
+a batch tag in any other PR gets the ordinary gate. The sweep copies each
+member's `No new behaviour:` and `Late test:` lines into the batch body
+(`- #<n> tdd: …`), and the gate runs once per member over base..that member's
+head with only its own lines, as on its own PR (`runBatchGate`). A batch commit
+no member brought, or a gated file only a merge commit changes, is refused.
+
 **Two TypeScripts** (#1537). `typescript7` (`npm:typescript@7`, the native
 compiler) does the typechecking: `build`, `check` and ci:fast call
 `node_modules/typescript7/bin/tsc` by path. `typescript` is Microsoft's
