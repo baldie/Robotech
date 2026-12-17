@@ -66,8 +66,7 @@ function samples(world: PlaceWorld): Vec3[] {
 						z: lot.z0 + ((lot.z1 - lot.z0) * j) / 4
 					});
 	}
-	const h = world.hangar;
-	if (h)
+	for (const h of world.hangars)
 		for (const r of [h.hall, h.pad])
 			for (let i = 0; i <= 10; i++)
 				for (let j = 0; j <= 10; j++)
@@ -81,7 +80,7 @@ for (const seed of [5, 7, 42])
 	describe(`city ${seed}: what place a point is in (#1763)`, () => {
 		const layout = cityLayout('?unhangar=on', seed);
 		const world = placeWorld(layout);
-		const h = world.hangar as SpacyHangar;
+		const h = world.hangars[0] as SpacyHangar;
 
 		it('no two places claim a point without a stated nesting', () => {
 			const bad: string[] = [];
@@ -102,7 +101,10 @@ for (const seed of [5, 7, 42])
 			expect(h).toBeTruthy();
 			for (const p of samples(world)) {
 				const place = placeAt(world, p);
-				expect(place.kind === 'hangar').toBe(inSpacyPlace(h, p, false));
+				// Any depot's hangar (#1771), and the one it claims is the building it names.
+				const under = world.hangars.find((k) => inSpacyPlace(k, p, false));
+				expect(place.kind === 'hangar').toBe(!!under);
+				if (under) expect(place.building).toBe(under.building);
 				if (place.kind !== 'hangar') expect(place.rules.indoors).toBe(indoorsAt(layout, p));
 			}
 		});

@@ -133,3 +133,16 @@ describe('a U.N. Spacy hangar under every depot (#1771)', () => {
 		}
 	});
 });
+
+describe('a shut lift door is street (#1771)', () => {
+	it('soles reckoned under the street over a shut door are not the hangar; with the deck away, they are', () => {
+		const l = layoutOf(5);
+		const world = placeWorld(l);
+		for (const h of hangarsOf(l)) {
+			// A Fighter flying low over the door: its pivot 3 m up, its stand height taken off.
+			const low = { ...mid(h.pad), y: h.ground - 2 };
+			expect(placeAt(world, low).kind).toBe('street');
+			expect(placeAt(world, low, { deckDown: true, deckAt: h.building }).kind).toBe('hangar');
+		}
+	});
+});

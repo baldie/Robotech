@@ -132,7 +132,8 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 	// Capture and debug poses (#1258, with Options > Experimental > U.N. Spacy hangar on): `hangar`
 	// a Guardian stood on the hangar's lift, facing the street; `hangarhall` one stood in its hall
 	// before the lift's foot, facing the Destroids; `hangarrig` one before a Veritech on its rig.
-	const hangar = layout.spacyHangar;
+	// The first depot's hangar (#1771: every depot has one).
+	const hangar = layout.spacyHangars?.[0];
 	if (hangar && (at === 'hangar' || at === 'hangarhall')) {
 		const [ox, oz] = hangar.out;
 		const yaw = at === 'hangar' ? Math.atan2(ox, oz) : Math.atan2(-ox, -oz);
@@ -1106,7 +1107,7 @@ export function cityCollider(
 		cityBounds(
 			layout.tunnel,
 			bunkersOf(layout).map((e) => e.bunker),
-			layout.spacyHangar ?? null
+			layout.spacyHangars ?? []
 		)
 	);
 }

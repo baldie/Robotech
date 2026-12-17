@@ -127,7 +127,7 @@ import type { Floor } from '../../core/guardian/floor';
 import { cityVolume, type HullVolume } from '../../core/camera/hull';
 import { pickPilotShadow } from '../../core/onfoot/shadow';
 import { createBayView, type BayView } from './bayView';
-import { createSpacyHangarView, type SpacyHangarView } from './spacyHangarView';
+import { createSpacyHangarsView, type SpacyHangarView } from './spacyHangarView';
 import type { Vec3 } from '../../core/math';
 import { pickCarAlarm } from '../../core/audio/carAlarm';
 import { pickHazards } from '../../core/city/hazards';
@@ -786,17 +786,17 @@ export function loadCityBiome(
 	};
 }
 
-/** The U.N. Spacy hangar (#1258): drawn the first time a run asks; null without one. */
+/** The U.N. Spacy hangars (#1258, #1771: under every depot): drawn the first time a run asks; null without one. */
 function spacyKit(
 	scene: Scene,
 	layout: CityLayout,
 	look: CityLook,
 	lowPower: boolean
 ): CityBiome['spacy'] {
-	const hangar = layout.spacyHangar;
-	if (!hangar) return null;
+	const hangars = layout.spacyHangars ?? [];
+	if (!hangars.length) return null;
 	let view: SpacyHangarView | null = null;
-	return { view: () => (view ??= createSpacyHangarView(scene, hangar, look, { lowPower })) };
+	return { view: () => (view ??= createSpacyHangarsView(scene, hangars, look, { lowPower })) };
 }
 
 /**

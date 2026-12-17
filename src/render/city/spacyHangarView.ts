@@ -41,7 +41,7 @@ import type { ItemRef } from '../../core/city/kits';
 import type { SpacyHangar } from '../../core/city/spacyHangar';
 import { spacyDress } from '../../core/city/spacyDress';
 import type { Vec3 } from '../../core/math';
-import { deckTop, type LiftLight, type SpacyLift } from '../../core/spacy/lift';
+import { createLift, deckTop, type LiftLight, type SpacyLift } from '../../core/spacy/lift';
 import { WORLD_GROUP } from '../groups';
 import { coplanar } from '../coplanar';
 import { rgb } from './geometry';
@@ -614,7 +614,8 @@ export function createSpacyHangarView(
 	h: SpacyHangar,
 	look: CityLook,
 	options: {
-		readonly models?: boolean;
+		/** The hall's models: true loads them now, 'near' (#1771) the first frame its door opens or its hall shows. */
+		readonly models?: boolean | 'near';
 		readonly lowPower?: boolean;
 	} = {}
 ): SpacyHangarView {
@@ -701,7 +702,10 @@ export function createSpacyHangarView(
 	let disposed = false;
 	const placements: Placement[] = [...hallCasters(h)];
 	const dress = spacyDress(h, lowPower).map((p) => p.placement);
-	if (models) {
+	let loading = false;
+	const loadModels = () => {
+		if (loading) return;
+		loading = true;
 		void Promise.all([
 			loadKit(scene, 'destroid'),
 			loadKit(scene, 'depotstores'),
@@ -748,7 +752,8 @@ export function createSpacyHangarView(
 				kitShown = false;
 			})
 			.catch((e: unknown) => console.warn('Hangar: the Destroid model did not load', e));
-	}
+	};
+	if (models === true) loadModels();
 
 	const eyeAt = new Vector3();
 	let below: boolean | null = null;
@@ -765,6 +770,7 @@ export function createSpacyHangarView(
 			deck.position.y = pose.deckY;
 			deck.setEnabled(pose.deckShown);
 			const showHall = hallShown(h, eye);
+			if (models === 'near' && (door > 0 || showHall)) loadModels();
 			shaft.setEnabled(door > 0.01 || showHall);
 			if (showHall !== below) {
 				below = showHall;
@@ -807,6 +813,52 @@ export function createSpacyHangarView(
 			floorMat?.dispose();
 			floorShadowMat?.dispose();
 			texture?.dispose();
+		}
+	};
+}
+
+/**
+ * Every depot's hangar on screen (#1771), as one view: the player's lift
+ * (`SpacyLift.hangar`) drives its own hangar's door, deck and lamps; every
+ * other hangar stands shut, its deck up, its lamps as the lift's `lights`
+ * say (red with a Zentradi near it). Each hall shows only with the eye in it
+ * (`hallShown`). Built on the first frame: the hangar the lift is at loads
+ * its models then, the others the first frame their door opens or their hall
+ * shows, so a city of several costs no more at boot than one.
+ */
+export function createSpacyHangarsView(
+	scene: Scene,
+	hangars: readonly SpacyHangar[],
+	look: CityLook,
+	options: { readonly lowPower?: boolean } = {}
+): SpacyHangarView {
+	let views: SpacyHangarView[] | null = null;
+	return {
+		frame(lift, eye) {
+			views ??= hangars.map((h, i) =>
+				createSpacyHangarView(scene, h, look, {
+					...options,
+					models: i === (lift?.hangar ?? 0) ? true : 'near'
+				})
+			);
+			views.forEach((v, i) => {
+				if (!lift || lift.hangar === i) return v.frame(lift, eye);
+				v.frame({ ...createLift(i), light: lift.lights[i] ?? 'yellow' }, eye);
+			});
+		},
+		stats() {
+			let drawCalls = 0,
+				triangles = 0;
+			for (const v of views ?? []) {
+				const s = v.stats();
+				drawCalls += s.drawCalls;
+				triangles += s.triangles;
+			}
+			return { drawCalls, triangles };
+		},
+		dispose() {
+			for (const v of views ?? []) v.dispose();
+			views = null;
 		}
 	};
 }

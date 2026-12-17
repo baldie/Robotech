@@ -337,7 +337,9 @@ export function depotsOf(layout: CityLayout, t: DepotTuning = DEPOT): Depot[] {
 				doors: [door],
 				rack: { ...bunker.rack },
 				bunker,
-				...(layout.spacyHangar?.building === building ? { hangar: true as const } : {})
+				...(layout.spacyHangars?.some((h) => h.building === building)
+					? { hangar: true as const }
+					: {})
 			});
 			return;
 		}

@@ -181,7 +181,8 @@ describe('the player’s own hangar at every depot (#1771)', () => {
 		for (let k = 0; k < 2000 && run.spacy?.ride; k++) run = step(run, {}, k);
 		expect(run.spacy?.deck).toBe(0);
 		expect(spacyInstance(run.spacy)).toBeNull();
-		expect(run.places?.[SOLO_PILOT]?.kind).toBe('street');
+		// The place is read from where the last tick left the player: street from the next.
+		expect(step(run).places?.[SOLO_PILOT]?.kind).toBe('street');
 	});
 
 	it('the shaft of a hangar whose deck is up is street, even while another’s is down', () => {

@@ -26,15 +26,13 @@ export const PLACE_KINDS: { readonly [K in PlaceKind]: PlaceDef<K> } = {
 	hangar: HANGAR_PLACE
 };
 
-/** What the lookup needs of the world: the buildings and the hangar, plain data. */
+/** What the lookup needs of the world: the buildings and every depot's hangar (#1771), plain data. */
 export interface PlaceWorld {
 	readonly buildings: readonly Building[];
-	readonly hangar?: SpacyHangar | null;
-	/** Every depot's hangar (#1771). */
-	readonly hangars?: readonly SpacyHangar[];
+	readonly hangars: readonly SpacyHangar[];
 }
 
-/** What of the world moves (#1731): the hangar's deck away from the street opens its shaft. */
+/** What of the world moves (#1731): a hangar's deck away from the street opens its shaft. */
 export interface PlaceLive {
 	readonly deckDown?: boolean;
 	/** The building of the hangar whose deck `deckDown` is (#1771): absent, every hangar's. */
@@ -51,14 +49,10 @@ export interface Place {
 const worlds = new WeakMap<object, PlaceWorld>();
 
 /** The lookup's world for a city's layout, made once per layout. */
-export function placeWorld(layout: Pick<CityLayout, 'buildings' | 'spacyHangar'>): PlaceWorld {
+export function placeWorld(layout: Pick<CityLayout, 'buildings' | 'spacyHangars'>): PlaceWorld {
 	let world = worlds.get(layout);
 	if (!world) {
-		world = {
-			buildings: layout.buildings,
-			hangar: layout.spacyHangar ?? null,
-			hangars: layout.spacyHangar ? [layout.spacyHangar] : []
-		};
+		world = { buildings: layout.buildings, hangars: layout.spacyHangars ?? [] };
 		worlds.set(layout, world);
 	}
 	return world;
@@ -72,7 +66,7 @@ export interface Claim {
 
 /**
  * Every place but the street that claims `at` (a pilot's soles, a machine's
- * feet), from the shape tests: in the order buildings, then the hangar.
+ * feet), from the shape tests: in the order buildings, then the hangars.
  */
 export function placeClaims(world: PlaceWorld, at: Vec3, live: PlaceLive = {}): Claim[] {
 	const claims: Claim[] = [];
@@ -82,8 +76,10 @@ export function placeClaims(world: PlaceWorld, at: Vec3, live: PlaceLive = {}): 
 		if (inBunkerRoom(b, at)) claims.push({ kind: 'bunker', building: i });
 		if (inBuildingParts(b, at)) claims.push({ kind: 'interior', building: i });
 	});
-	if (inSpacyPlace(world.hangar, at, !!live.deckDown))
-		claims.push({ kind: 'hangar', building: world.hangar!.building });
+	for (const h of world.hangars) {
+		const down = !!live.deckDown && (live.deckAt === undefined || live.deckAt === h.building);
+		if (inSpacyPlace(h, at, down)) claims.push({ kind: 'hangar', building: h.building });
+	}
 	return claims;
 }
 
