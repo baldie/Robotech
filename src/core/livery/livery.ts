@@ -120,12 +120,3 @@ export function onStripe(u: number, v: number, rgb: Rgb): boolean {
 	const [h] = toHsl(rgb);
 	return Math.min(h, 360 - h) <= STRIPE_HUE;
 }
-
-/**
- * `?livery=blue|green|yellow|purple` (Options > Experimental > Livery colour,
- * #1578): a `view` choice, the pilot's helmet stripe in that colour. Red otherwise.
- */
-export function pickLivery(search: string): Livery {
-	const raw = new URLSearchParams(search).get('livery')?.trim().toLowerCase();
-	return SEAT_COLOURS.find((c) => c.name === raw)?.name ?? 'red';
-}

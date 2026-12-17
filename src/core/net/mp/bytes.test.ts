@@ -17,7 +17,22 @@ const BUDGET = {
 	/** Up, a second, one client on an ordered, reliable pipe: 24,351 bytes measured. */
 	up: 26786,
 	/** Up, a second, one client on a lossy pipe with nothing acknowledged: 44,003 bytes measured. */
-	upRepeats: 48404
+	upRepeats: 48404,
+	/**
+	 * Up, a second, one client on foot (#1758) on an ordered, reliable pipe:
+	 * 30,767 bytes measured with nothing parked, the pose as it was before
+	 * #1737. Its own budget, not `up`'s: a record on foot carries the foot
+	 * stick as well as the flight stick, more bytes before any parked craft.
+	 */
+	upFoot: 33843,
+	/** Up, a second, one client on foot on a lossy pipe: 55,164 bytes measured with nothing parked (#1758). */
+	upFootRepeats: 60680,
+	/**
+	 * What the parked craft (#1737) may add to a second of one client's up
+	 * bytes (#1758). It stands still, so it rides a pose only when it changes
+	 * and now and then for a lost message: every pose would be about 3,900.
+	 */
+	parkedUp: 300
 };
 
 const still = (tick: number): WireRecord => ({
@@ -65,6 +80,34 @@ describe('the room stays inside its byte budgets (#1559, spec section 11 rule 6)
 		expect(upBytesPerSecond({ repeats: true })).toBeGreaterThan(
 			upBytesPerSecond({ repeats: false }) * 1.5
 		);
+	});
+
+	it('a snapshot for 2 seats on foot, each craft parked, stays inside its budget (#1758)', () => {
+		expect(snapBytes(2, 'walking')).toBeLessThanOrEqual(BUDGET.snap2);
+	});
+
+	it('a snapshot for 8 seats on foot, each craft parked, stays inside its budget (#1758)', () => {
+		const bytes = snapBytes(8, 'walking');
+		expect(bytes).toBeGreaterThan(snapBytes(2, 'walking') * 3);
+		expect(bytes).toBeLessThanOrEqual(BUDGET.snap8);
+	});
+
+	it('up bytes a second on foot stay inside the budget, with and without the repeats (#1758)', () => {
+		expect(upBytesPerSecond({ repeats: false, doing: 'walking' })).toBeLessThanOrEqual(
+			BUDGET.upFoot
+		);
+		expect(upBytesPerSecond({ repeats: true, doing: 'walking' })).toBeLessThanOrEqual(
+			BUDGET.upFootRepeats
+		);
+	});
+
+	it('the parked craft costs the up pipe little: it stands still (#1758)', () => {
+		for (const repeats of [false, true]) {
+			const parked = upBytesPerSecond({ repeats, doing: 'walking' });
+			const none = upBytesPerSecond({ repeats, doing: 'walking, nothing parked' });
+			expect(parked).toBeGreaterThan(none);
+			expect(parked - none).toBeLessThanOrEqual(BUDGET.parkedUp);
+		}
 	});
 
 	it('a repeat fills a message to the most it holds with the records before it', () => {

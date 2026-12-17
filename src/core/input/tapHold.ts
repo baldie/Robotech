@@ -14,9 +14,10 @@
  * press: it starts with the first and ends with the last to let go.
  * Engine-free; stepped by the device layer on the game's fixed steps.
  */
+import { HOLDS } from '../hold/hold';
 
-/** How long a press must last to be a hold, milliseconds. Taste call (taste:ui): a guess. */
-export const HOLD_MS = 350;
+/** How long a press must last to be a hold, milliseconds: the shared hold's `press` (#1764). */
+export const HOLD_MS = HOLDS.press;
 
 export function createTapHold(holdMs = HOLD_MS) {
 	const sources = new Set<string>();

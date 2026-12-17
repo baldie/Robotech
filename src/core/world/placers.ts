@@ -987,6 +987,12 @@ export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
  * line-up. Each with why.
  */
 export const NOT_PLACERS: Readonly<Record<string, string>> = {
+	'place/place.ts#placeWorld':
+		"the place lookup's world for a layout (#1763): the buildings and the hangar, places nothing",
+	'place/place.ts#placeClaims':
+		'which places claim a point (#1763): reads the shape tests, places nothing',
+	'place/place.ts#placeAt':
+		'what place a point is in and its rules (#1763): a lookup, places nothing',
 	'city/ruinContents.ts#ruinPickups':
 		"which of a fallen building's protoculture goes to scatterPickups, its window doll first (#1619): picks, places nothing",
 	'cassette/cassette.ts#cassetteSpot':
@@ -1039,6 +1045,8 @@ export const NOT_PLACERS: Readonly<Record<string, string>> = {
 	'city/wreck.ts#ceilingSpots': 'where ceiling haze hangs: effect points',
 	'city/stream.ts#pickCuts': 'which doorways are cut in the facade; the doors are doorShutters',
 	'combat/wreckScorch.ts#wreckLanding': 'a scorch fitted to the surface hit: a mark, not a thing',
+	'combat/wreckScorch.ts#placeWreckScorch':
+		'puts a mark already fitted into its pool: a mark, not a thing',
 	'guardian/floor.ts#floorSpot': "a mover's clamp: where the Guardian may stand",
 	'guardian/headroom.ts#openSpot': "a mover's clamp: where the Guardian may stand",
 	'guardian/hopCracks.ts#hopLanding': 'whether a landing cracks the street',

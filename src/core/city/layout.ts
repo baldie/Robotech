@@ -4,6 +4,7 @@ import { seeded } from '../breach/random';
 import type { Levels } from './levels';
 import type { Tunnel } from './tunnel';
 import type { SpacyHangar } from './spacyHangar';
+import type { PlaceDef } from '../place/kinds';
 import { roofDressing, type RoofMemory } from './roofs';
 import { withTallLobbies } from './tallLobby';
 import { hitsWay, locate, onWay, pointAt, segments, wayLength } from './ways';
@@ -280,7 +281,7 @@ export interface Building {
 	 * `parts` are boxes approximating it, so collision, sight, ruin and radar
 	 * read it as any building; the model is drawn over them (render/city/
 	 * prefabView). River City's landmark towers (#1294) are prefabs too. Absent on
-	 * every other building, with `?prefabs=old` (Tactical City's) and `?landmarks=off` (the towers).
+	 * every other building, with `?landmarks=off` (the towers).
 	 */
 	readonly prefab?: PrefabPlace;
 	/**
@@ -521,6 +522,13 @@ export interface WindowWall {
 export interface Open extends Rect {
 	readonly kind: 'park' | 'plaza';
 }
+
+/** The street (#1763): the root place, anywhere outdoors no other place claims; roofs and lots too. */
+export const STREET_PLACE: PlaceDef<'street'> = {
+	kind: 'street',
+	within: [],
+	rules: { canShoot: true, indoors: false, floor: null }
+};
 
 export interface CityLayout {
 	readonly seed: number;

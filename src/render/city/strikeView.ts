@@ -5,17 +5,34 @@
  * Monster (kit `destroid`, three parts) walking on core/beacon/gait's stride
  * and rocking back as it fires; its rounds in flight; and a mark over each
  * Zentraedi the beacon has marked. With the strike a cutscene (#1030), the
- * floor hatch it comes up through: a dark shaft in a hazard-striped frame,
- * two steel doors parting along the street, and the lift's deck.
+ * floor hatch it comes up through: a hazard-striped frame, two steel doors
+ * parting along the street, and under them the lift's shaft and deck, the
+ * U.N. Spacy hangar's own (#1747, core/spacy/shaft, render/city/liftShaftView).
+ *
+ * The street is one plate, uncut, so the shaft shows through it as a portal
+ * (render/portal): the opening clears the street's depth, then the shaft, the
+ * deck and the Destroid draw after the rest of the world. Without a stencil
+ * buffer the opening is the dark plate it was before.
  *
  * Engine-side only: what to draw comes from main.ts each frame.
  */
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Color3, Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
+import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder';
 import { CreatePolyhedron } from '@babylonjs/core/Meshes/Builders/polyhedronBuilder';
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import { castShadow, noShadow } from '../shadowPolicy';
+import { Mesh as BabylonMesh } from '@babylonjs/core/Meshes/mesh';
+import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
+import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
+import type { Material } from '@babylonjs/core/Materials/material';
+import { HATCH } from '../../core/beacon/hatch';
+import type { LiftShaft } from '../../core/spacy/shaft';
+import { plainMaterial, rankDraw } from '../portal';
+import { hasStencil } from '../stencil';
+import { deckModel, shaftModel } from './liftShaftView';
+import { material as celMaterial, type Geometry } from './supplyView';
 import { reachOf } from '../../core/city/budget';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
@@ -62,14 +79,15 @@ export interface StrikeFrame {
 	readonly marks: readonly Vec3[];
 	/**
 	 * The cutscene's floor hatch (#1030, core/beacon/cutscene hatchAt): its
-	 * centre on the street, its street's heading, how far open (0..1), and the
-	 * lift deck's top. Null without one.
+	 * centre on the street, its street's heading, how far open (0..1), the
+	 * lift deck's top, and the shaft it rides (#1747). Null without one.
 	 */
 	readonly hatch?: {
 		readonly at: Vec3;
 		readonly yaw: number;
 		readonly open: number;
 		readonly deck: number;
+		readonly shaft: LiftShaft;
 	} | null;
 }
 
@@ -108,16 +126,25 @@ export const STRIKE_LOOK = {
 	lamp: 0.16,
 	lampUp: 0.52,
 	lampHz: 1.6,
-	/** The hatch (#1030): its opening across and along the street (m), the frame's width. */
-	hatchWide: 28,
-	hatchLong: 30,
+	/** The hatch (#1030): its opening across and along the street (m, core/beacon/hatch), the frame's width. */
+	hatchWide: HATCH.wide,
+	hatchLong: HATCH.long,
 	hatchRim: 1.4,
-	/** The doors' steel, the frame's hazard yellow, the shaft's dark and the deck's grey. */
+	/**
+	 * The doors' steel, the frame's hazard yellow, and, without a stencil
+	 * buffer (no portal), the dark plate over the opening and the deck's grey.
+	 */
 	doorColour: [0.42, 0.44, 0.47] as const,
 	rimColour: [0.95, 0.74, 0.12] as const,
 	shaftColour: [0.04, 0.04, 0.05] as const,
 	deckColour: [0.3, 0.31, 0.33] as const
 } as const;
+
+/**
+ * The hatch's stencil bit (render/portal): its own, so the craft's
+ * (render/reticle CRAFT_BIT, 0x80) is left as it is.
+ */
+const HATCH_BIT = 0x02;
 
 const colour = (c: readonly [number, number, number]) => new Color3(c[0], c[1], c[2]);
 
@@ -290,33 +317,97 @@ export function createStrikeView(scene: Scene, look: CityLook = CITY_LOOK): Stri
 	lamp.setEnabled(false);
 
 	// The cutscene's hatch (#1030): made on first need, then moved.
+	const portal = hasStencil(scene);
 	let hatch: {
 		all: Mesh[];
-		shaft: Mesh;
+		/** The opening: the portal's two passes (#1747), or the dark plate without a stencil. */
+		holes: Mesh[];
 		rims: Mesh[];
 		doors: Mesh[];
 		edges: Mesh[];
 		deck: Mesh;
 	} | null = null;
+	const box = (name: string, w: number, h: number, d: number, c: StandardMaterial) => {
+		const m = CreateBox(`Strike: hatch ${name}`, { width: w, height: h, depth: d }, scene);
+		m.material = c;
+		m.renderingGroupId = WORLD_GROUP;
+		m.isPickable = false;
+		m.setEnabled(false);
+		return m;
+	};
+	/** The shaft and deck's cel material (render/city/supplyView), as the hangar's. */
+	let cel: ShaderMaterial | null = null;
+	const celMesh = (name: string, g: Geometry) => {
+		cel ??= celMaterial(scene, look, 'Strike: hatch shaft');
+		const m = new BabylonMesh(name, scene);
+		const data = new VertexData();
+		data.positions = g.positions;
+		data.normals = g.normals;
+		data.colors = g.colors;
+		data.indices = Array.from({ length: g.positions.length / 3 }, (_, i) => i);
+		data.applyToMesh(m, false);
+		m.setVerticesData('bary', g.bary, false, 3);
+		m.material = cel;
+		m.renderingGroupId = WORLD_GROUP;
+		m.isPickable = false;
+		m.setEnabled(false);
+		return m;
+	};
+	// The shaft's walls, in the world: built for the strike's shaft, again only if it moves.
+	let shaft: { mesh: Mesh; key: string } | null = null;
+	const shaftFor = (s: LiftShaft): Mesh => {
+		const key = `${s.corners.flat().join()},${s.top},${s.foot}`;
+		if (shaft?.key === key) return shaft.mesh;
+		shaft?.mesh.dispose();
+		const mesh = celMesh('Strike: hatch shaft walls', shaftModel(s));
+		// Seen through the opening: after the world, with the deck and the Destroid (render/portal).
+		rankDraw(mesh, 3);
+		// Concrete standing under the street: it casts on the deck and the Destroid in it (#1650).
+		castShadow(scene, [mesh]);
+		shaft = { mesh, key };
+		return mesh;
+	};
 	const makeHatch = () => {
 		const L = STRIKE_LOOK;
-		const box = (name: string, w: number, h: number, d: number, c: StandardMaterial) => {
-			const m = CreateBox(`Strike: hatch ${name}`, { width: w, height: h, depth: d }, scene);
-			m.material = c;
-			m.renderingGroupId = WORLD_GROUP;
-			m.isPickable = false;
-			m.setEnabled(false);
-			return m;
-		};
 		const steel = glow(scene, 'Strike: hatch steel', L.doorColour);
 		const rim = glow(scene, 'Strike: hatch rim', L.rimColour);
-		const dark = glow(scene, 'Strike: hatch shaft', L.shaftColour);
-		const deckMat = glow(scene, 'Strike: hatch deck', L.deckColour);
-		mats.push(steel, rim, dark, deckMat);
+		mats.push(steel, rim);
 		const w = L.hatchWide,
 			l = L.hatchLong,
 			r = L.hatchRim;
-		const shaft = box('shaft', w, 0.1, l, dark);
+		let holes: Mesh[];
+		let deck: Mesh;
+		if (portal) {
+			// 1 and 2 (render/portal): the opening clears the street's depth where it shows.
+			const hole = CreatePlane('Strike: hatch opening', { width: w, height: l }, scene);
+			hole.rotation.x = Math.PI / 2;
+			hole.bakeCurrentTransformIntoVertices();
+			hole.material = plainMaterial(scene, 'Strike: hatch opening', false, HATCH_BIT, HATCH_BIT);
+			const reset = hole.clone('Strike: hatch depth reset');
+			reset.material = plainMaterial(
+				scene,
+				'Strike: hatch depth reset',
+				true,
+				HATCH_BIT,
+				HATCH_BIT
+			);
+			holes = [hole, reset];
+			for (const m of holes) {
+				m.renderingGroupId = WORLD_GROUP;
+				m.isPickable = false;
+				m.setEnabled(false);
+				mats.push(m.material!);
+			}
+			rankDraw(hole, 1);
+			rankDraw(reset, 2);
+			// The hangar lift's deck (render/city/liftShaftView), a metre inside the opening.
+			deck = celMesh('Strike: hatch deck', deckModel((w - 1) / 2, (l - 1) / 2));
+			rankDraw(deck, 3);
+		} else {
+			holes = [box('shaft', w, 0.1, l, glow(scene, 'Strike: hatch shaft', L.shaftColour))];
+			deck = box('deck', w - 1, 1.2, l - 1, glow(scene, 'Strike: hatch deck', L.deckColour));
+			mats.push(holes[0]!.material!, deck.material!);
+		}
 		const rims = [
 			box('rim a', r, 0.3, l + 2 * r, rim),
 			box('rim b', r, 0.3, l + 2 * r, rim),
@@ -325,14 +416,15 @@ export function createStrikeView(scene: Scene, look: CityLook = CITY_LOOK): Stri
 		];
 		const doors = [box('door a', w, 0.4, l / 2, steel), box('door b', w, 0.4, l / 2, steel)];
 		const edges = [box('edge a', w, 0.45, 0.8, rim), box('edge b', w, 0.45, 0.8, rim)];
-		const deck = box('deck', w - 1, 1.2, l - 1, deckMat);
-		hatch = { all: [shaft, ...rims, ...doors, ...edges, deck], shaft, rims, doors, edges, deck };
-		// The shaft is the hole in the street; the rims, doors and deck stand and cast (#1650).
-		noShadow([shaft], 'ground');
+		hatch = { all: [...holes, ...rims, ...doors, ...edges, deck], holes, rims, doors, edges, deck };
+		// The opening is the hole in the street, no solid; the rims, doors and deck stand and cast (#1650).
+		noShadow(holes, 'ground');
 		castShadow(scene, [...rims, ...doors, ...edges, deck]);
 		return hatch;
 	};
-	const mats: StandardMaterial[] = [];
+	const mats: Material[] = [];
+	/** The Destroid's meshes drawn through the opening (render/portal): once, as its model loads. */
+	let destroidRanked = false;
 	const placeHatch = (h: NonNullable<StrikeFrame['hatch']>) => {
 		const parts = hatch ?? makeHatch();
 		const ux = Math.sin(h.yaw),
@@ -344,7 +436,7 @@ export function createStrikeView(scene: Scene, look: CityLook = CITY_LOOK): Stri
 		};
 		const L = STRIKE_LOOK;
 		const g = h.at.y;
-		put(parts.shaft, 0, g + 0.22, 0);
+		for (const m of parts.holes) put(m, 0, g + 0.22, 0);
 		const half = (L.hatchWide + L.hatchRim) / 2,
 			end = (L.hatchLong + L.hatchRim) / 2;
 		put(parts.rims[0]!, -half, g + 0.3, 0);
@@ -359,8 +451,18 @@ export function createStrikeView(scene: Scene, look: CityLook = CITY_LOOK): Stri
 			put(parts.doors[k]!, 0, g + 0.5, along);
 			put(parts.edges[k]!, 0, g + 0.52, along - sgn * (L.hatchLong / 4 - 0.4));
 		}
-		parts.deck.setEnabled(h.deck > g - 2);
-		if (h.deck > g - 2) put(parts.deck, 0, Math.min(g, h.deck) - 0.6, 0);
+		if (portal) {
+			// The deck rides the shaft, its top under the Monster's soles, never over the street.
+			put(parts.deck, 0, Math.min(g, h.deck), 0);
+			shaftFor(h.shaft).setEnabled(true);
+			if (destroidSet && !destroidRanked) {
+				destroidRanked = true;
+				for (const m of destroidSet.meshes()) rankDraw(m, 3);
+			}
+		} else {
+			parts.deck.setEnabled(h.deck > g - 2);
+			if (h.deck > g - 2) put(parts.deck, 0, Math.min(g, h.deck) - 0.6, 0);
+		}
 	};
 
 	const show = <T>(
@@ -462,7 +564,11 @@ export function createStrikeView(scene: Scene, look: CityLook = CITY_LOOK): Stri
 				m.rotation.y = spin;
 			});
 			if (f.hatch) placeHatch(f.hatch);
-			else if (hatch) for (const m of hatch.all) m.setEnabled(false);
+			else if (hatch) {
+				for (const m of hatch.all) m.setEnabled(false);
+				shaft?.mesh.setEnabled(false);
+			}
+			if (cel) cel.setVector3('eye', at);
 			const lit = !!f.lamp && Math.sin((f.ms / 1000) * STRIKE_LOOK.lampHz * Math.PI * 2) > -0.2;
 			lamp.setEnabled(lit);
 			if (f.lamp && lit) lamp.position.set(f.lamp.x, f.lamp.y + STRIKE_LOOK.lampUp, f.lamp.z);
@@ -481,7 +587,8 @@ export function createStrikeView(scene: Scene, look: CityLook = CITY_LOOK): Stri
 				...missiles.list,
 				...marks.list,
 				lamp,
-				...(hatch?.all ?? [])
+				...(hatch?.all ?? []),
+				...(shaft ? [shaft.mesh] : [])
 			])
 				if (m.isEnabled()) {
 					drawCalls++;
@@ -496,6 +603,8 @@ export function createStrikeView(scene: Scene, look: CityLook = CITY_LOOK): Stri
 			for (const m of [...shells.list, ...missiles.list, ...marks.list, lamp]) m.dispose();
 			for (const m of [shellMat, missileMat, markMat, lampMat, ...mats]) m.dispose();
 			for (const m of hatch?.all ?? []) m.dispose();
+			shaft?.mesh.dispose();
+			cel?.dispose();
 		}
 	};
 }

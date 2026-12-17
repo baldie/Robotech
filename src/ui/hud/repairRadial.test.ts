@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { createRepair, holdRepair, repairFill, REPAIR } from '../../core/depot/repair';
+import { createRepair, holdRepair, repairFill } from '../../core/depot/repair';
+import { HOLDS } from '../../core/hold/hold';
 import { KEYS, PAD } from '../../core/input/bindings';
 import {
 	bindRepairRadial,
@@ -68,7 +69,7 @@ describe('the repair radial (#754)', () => {
 		expect(f.classes.has('held')).toBe(false);
 		// Held again: it carries on from there to full, and the hold is done.
 		let done = false;
-		for (let t = 0; t < REPAIR.holdMs && !done; t += step) {
+		for (let t = 0; t < HOLDS.repair && !done; t += step) {
 			const next = holdRepair(r, 'repair', true, step);
 			done = next.done;
 			r = next.repair;

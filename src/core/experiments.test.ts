@@ -57,9 +57,20 @@ describe('switches David has decided (#302)', () => {
 			JSON.stringify({ biome: 'city', autopilot: 'on', enemy: 'utility', at: 'inside' })
 		);
 		const stored = loadExperiments(store);
-		expect(stored).toEqual({ at: 'inside' });
+		expect(stored).toEqual({});
 		// A stale stored `biome: city` must not open the page in the city.
-		expect(experimentSearch('', stored)).toBe('?at=inside');
+		expect(experimentSearch('', stored)).toBe('');
+	});
+	it('drops the AI editor and Start in entries, now debug links only (#1791)', () => {
+		for (const stale of [{ aiedit: 'on' }, { at: 'inside' }, { at: 'chase' }, { at: 'normal' }]) {
+			const stored = loadExperiments(memory(JSON.stringify(stale)));
+			expect(stored).toEqual({});
+			expect(experimentSearch('', stored)).toBe('');
+			// The link still wins: the words keep working by hand.
+			expect(experimentSearch('?at=chase', stored)).toBe('?at=chase');
+		}
+		const params = EXPERIMENTS.map((e) => e.param);
+		for (const gone of ['aiedit', 'at']) expect(params).not.toContain(gone);
 	});
 	it('drops the switches decided on 2026-12-09, standard or removed, harmlessly', () => {
 		const stale = {
@@ -490,19 +501,5 @@ describe('stored picks on a locked device (#1597)', () => {
 		const stored = deviceExperiments(memory('{"autopilot":"on"}'), false, registry);
 		expect(experimentSearch('?biome=city', stored, registry)).toBe('?biome=city');
 		expect(experimentState(city, '?biome=city', stored).index).toBe(1);
-	});
-});
-
-describe('the livery colour (#1578)', () => {
-	it('offers the five seat colours, red first as today', () => {
-		const livery = EXPERIMENTS.find((e) => e.param === 'livery');
-		expect(livery?.kind).toBe('choice');
-		expect(livery?.options).toEqual([
-			{ value: null, label: 'Red' },
-			{ value: 'blue', label: 'Blue' },
-			{ value: 'green', label: 'Green' },
-			{ value: 'yellow', label: 'Yellow' },
-			{ value: 'purple', label: 'Purple' }
-		]);
 	});
 });

@@ -20,14 +20,13 @@
  *
  * Standard since #605 A; `?repair=off` is the kill switch. Engine-free: the
  * run (core/run) keeps a `Repair` and asks `repairOffer` what a press does.
- * `holdMs` is a pacing guess, not yet seen by David (Taste.md).
+ * The hold's time is the shared hold's `HOLDS.repair` (core/hold, #1764), a
+ * pacing guess not yet seen by David (Taste.md).
  */
-import { USE_HOLD_MS } from '../input/useHold';
 import type { Vec3 } from '../math';
+import { holdProgress, stepHold, type Hold } from '../hold/hold';
 
 export const REPAIR = {
-	/** How long the hold takes, ms: long enough to be tense, never a wait. The Use's hold (#1730). */
-	holdMs: USE_HOLD_MS,
 	/** On foot within this on plan (m) of a rack, the press takes a toolkit... */
 	rackReach: 2.4,
 	/** ...and this far over or under the pilot's feet (m): from the sidewalk, not a roof. */
@@ -147,20 +146,24 @@ export function holdRepair(
 	r: Repair,
 	offer: RepairOffer,
 	holding: boolean,
-	dtMs: number,
-	t: RepairTuning = REPAIR
+	dtMs: number
 ): { repair: Repair; done: boolean } {
 	if (offer !== 'repair' || !holding) return { repair: r, done: false };
-	const heldMs = r.heldMs + dtMs;
+	// The shared hold (#1764): its time is `HOLDS.repair`.
+	const step = stepHold(repairHold(r), true, dtMs);
 	// Spent: it goes back to its rack (#925), which offers one again.
-	if (heldMs >= t.holdMs)
-		return { repair: { ...r, toolkit: false, heldMs: 0, rack: null }, done: true };
-	return { repair: { ...r, heldMs }, done: false };
+	if (step.done) return { repair: { ...r, toolkit: false, heldMs: 0, rack: null }, done: true };
+	return { repair: { ...r, heldMs: step.hold.heldMs }, done: false };
 }
 
-/** How full the radial is, 0 to 1. */
-export function repairFill(r: Repair | null | undefined, t: RepairTuning = REPAIR): number {
-	return r ? Math.min(1, r.heldMs / t.holdMs) : 0;
+/** The repair's hold record (#1764): the shared hold, its time kept on the toolkit. */
+export function repairHold(r: Repair): Hold {
+	return { action: 'repair', heldMs: r.heldMs };
+}
+
+/** How full the radial is, 0 to 1: the shared hold's progress (#1764). */
+export function repairFill(r: Repair | null | undefined): number {
+	return r ? holdProgress(repairHold(r)) : 0;
 }
 
 /** A depot fell (#454): its rack is gone for the run. */

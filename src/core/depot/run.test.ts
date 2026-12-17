@@ -23,6 +23,7 @@ import {
 } from '../run';
 import type { Vec3 } from '../math';
 import { REPAIR, repairOffer, type Rack } from './repair';
+import { HOLDS } from '../hold/hold';
 import { repairPose, repairPoseKind, wantsRepairPose } from './pose';
 
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
@@ -119,7 +120,7 @@ function go(run: Run, i: RunInput, n: number) {
 	return { run, seen };
 }
 
-const steps = Math.ceil(REPAIR.holdMs / (1000 / 60)) + 2;
+const steps = Math.ceil(HOLDS.repair / (1000 / 60)) + 2;
 const beside = (run: Run) => ({ ...run.craft.position, x: run.craft.position.x + 3, y: 0 });
 
 describe('repair in a run (#446)', () => {
@@ -162,7 +163,7 @@ describe('repair in a run (#446)', () => {
 		expect(seen.repaired).toBe(0);
 		expect(after.death.hits).toBe(2);
 		expect(after.repair!.heldMs).toBeGreaterThan(0);
-		expect(after.repair!.heldMs).toBeLessThan(REPAIR.holdMs);
+		expect(after.repair!.heldMs).toBeLessThan(HOLDS.repair);
 	});
 
 	it('without damage the press beside it gets in, the toolkit kept', () => {

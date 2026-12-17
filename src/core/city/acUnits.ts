@@ -30,6 +30,7 @@
 import { seeded } from '../breach/random';
 import type { FloorIndex } from '../collision/floor';
 import type { Vec3 } from '../math';
+import { Attachments } from './attachments';
 import { squash } from './breakables';
 import { missMacross, type WallBoard } from './billboard';
 import type { Placement } from './dressing';
@@ -37,7 +38,6 @@ import { windowRects } from './facade';
 import { itemSize, type ItemRef } from './kits';
 import { CITY, type CityLayout, type Facade, type Part, type Shape } from './layout';
 import { storeyOpenings, openingSides } from './openings';
-import { onBuilding } from './ruin';
 import { facetsOf, wallTopAt, type Facet } from './stairFrame';
 
 /** The tuning, one place. Silhouettes and pacing guesses, not yet seen by David (Taste.md). */
@@ -391,8 +391,8 @@ export interface FallState {
  */
 export class AcUnits {
 	private readonly falls = new Map<AcUnit, FallState>();
-	/** Gone with their building, or lying on one that came down. */
-	private readonly gone = new Set<AcUnit>();
+	/** Each unit's attachment id (#1762): gone with its building, or with the one it lies on. */
+	private readonly ids = new Map<AcUnit, string>();
 	private readonly byBuilding = new Map<number, AcUnit[]>();
 	private readonly byPlacement = new Map<Placement, AcUnit>();
 	/** Let go and not yet heard landing. */
@@ -402,8 +402,22 @@ export class AcUnits {
 
 	constructor(
 		readonly layout: CityLayout,
-		readonly units: readonly AcUnit[]
+		readonly units: readonly AcUnit[],
+		/** Where each unit hangs (#1762): the game's shared record, else one of its own. */
+		readonly attachments: Attachments = new Attachments(layout)
 	) {
+		units.forEach((u, i) => {
+			const id = `ac-unit:${i}`;
+			this.ids.set(u, id);
+			const p = u.placement;
+			attachments.attach({
+				id,
+				kind: 'ac-unit',
+				host: u.building,
+				surface: 'wall',
+				anchor: { x: p.x, y: p.y, z: p.z }
+			});
+		});
 		for (const u of units) {
 			const list = this.byBuilding.get(u.building);
 			if (list) list.push(u);
@@ -426,12 +440,14 @@ export class AcUnits {
 	}
 
 	isGone(u: AcUnit): boolean {
-		return this.gone.has(u);
+		return this.attachments.isGone(this.ids.get(u)!);
 	}
 
 	/** Units let go, and gone, so far: for the view to know whether to pose at all. */
 	get count(): number {
-		return this.falls.size + this.gone.size;
+		let gone = 0;
+		for (const u of this.units) if (!this.falls.has(u) && this.isGone(u)) gone++;
+		return this.falls.size + gone;
 	}
 
 	/**
@@ -440,7 +456,7 @@ export class AcUnits {
 	 * hang let go, nearest the hit first, over AC_UNITS.spreadS. Returns how many.
 	 */
 	wound(id: number, hit: Vec3 | null, now: number): number {
-		const hanging = this.of(id).filter((u) => !this.falls.has(u) && !this.gone.has(u));
+		const hanging = this.of(id).filter((u) => !this.falls.has(u) && !this.isGone(u));
 		if (!hanging.length) return 0;
 		const at = hit ?? centreOf(this.layout, id);
 		// The wall nearest the hit, among the walls that hold any.
@@ -470,7 +486,7 @@ export class AcUnits {
 	 * fall as `wound`'s. False, and nothing, if it is already down or gone.
 	 */
 	release(u: AcUnit, at: number): boolean {
-		if (this.falls.has(u) || this.gone.has(u)) return false;
+		if (this.falls.has(u) || this.isGone(u)) return false;
 		const i = this.units.indexOf(u);
 		this.let(u, at, seeded(unitSeed(this.layout.seed, u.building) + 1124 + i));
 		return true;
@@ -496,19 +512,21 @@ export class AcUnits {
 			turn: (rnd() * 2 - 1) * AC_UNITS.turn
 		};
 		this.falls.set(u, state);
+		// Off its wall: from now on it goes with whatever it lands on (a podium's roof), or stays (the street).
+		const lies = { x: u.rest.x, y: u.rest.y + 0.1, z: u.rest.z };
+		const on = this.attachments.restingOn(lies);
+		this.attachments.move(this.ids.get(u)!, on, on === null ? 'ground' : 'roof', lies);
 		this.unheard.push(u);
 		this.live.push(u);
 	}
 
 	/**
-	 * Building `id` coming down (#581): its units still on its walls go with
-	 * it, and so does any lying on it (a podium's roof). Those falling finish.
+	 * Building `id` coming down (#581): the record (#1762) takes its units
+	 * still on its walls with it, and any lying on it (a podium's roof). Those
+	 * falling onto the street finish.
 	 */
 	fell(id: number): void {
-		for (const u of this.of(id)) if (!this.falls.has(u)) this.gone.add(u);
-		for (const [u] of this.falls)
-			if (onBuilding(this.layout, id, { x: u.rest.x, y: u.rest.y + 0.1, z: u.rest.z }, 0))
-				this.gone.add(u);
+		this.attachments.fell(id);
 	}
 
 	/** The units that landed by `now` and have not been told of, once each: for the dust and the crunch. */
@@ -519,7 +537,7 @@ export class AcUnits {
 		for (const u of this.unheard) (now >= this.falls.get(u)!.lands ? due : keep).push(u);
 		this.unheard = keep;
 		return due
-			.filter((u) => !this.gone.has(u))
+			.filter((u) => !this.isGone(u))
 			.sort((a, b) => this.falls.get(a)!.lands - this.falls.get(b)!.lands);
 	}
 
@@ -537,7 +555,7 @@ export class AcUnits {
 	/** A new run: every unit back on its wall. */
 	reset(): void {
 		this.falls.clear();
-		this.gone.clear();
+		this.attachments.reset();
 		this.unheard = [];
 		this.live = [];
 	}

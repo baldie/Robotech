@@ -4,7 +4,6 @@ import { macrossCity } from './levels';
 import {
 	DAMAGE_STAGES,
 	feelsTremor,
-	fireWindows,
 	pickRuinFloor,
 	pickRuinStages,
 	RUIN,
@@ -15,6 +14,7 @@ import {
 	type RuinEvent
 } from './ruin';
 import { roundsTo, wallPoint } from './ruinPose';
+import { fireWindows } from './burnWindows';
 
 const layout = macrossCity(5, { avenue: false, hull: false });
 const byVolume = layout.buildings
