@@ -75,8 +75,17 @@ class FakeElement implements SongElement {
 	src = '';
 	loop = false;
 	preload = '';
-	currentTime = 0;
 	paused = true;
+	ended = false;
+	private time = 0;
+	get currentTime() {
+		return this.time;
+	}
+	// A seek clears `ended`, as in the page.
+	set currentTime(t: number) {
+		this.time = t;
+		this.ended = false;
+	}
 	plays = 0;
 	refuse: string | null = null;
 	constructor(private readonly ogg: boolean) {}
@@ -125,13 +134,33 @@ function setup({
 }
 
 describe("Minmei's cassette's song from the stereo (#569)", () => {
-	it('fetches the recording when made (the pickup), as a looping stream, OGG where it plays', () => {
+	it('fetches the recording when made (the pickup), as a stream played once (#1969), OGG where it plays', () => {
 		const { elements } = setup();
 		expect(elements).toHaveLength(1);
 		expect(elements[0]!.src).toMatch(/minmei_song_1\.ogg/);
-		expect(elements[0]!.loop).toBe(true);
+		expect(elements[0]!.loop).toBe(false);
 		expect(elements[0]!.preload).toBe('auto');
 		expect(setup({ ogg: false }).elements[0]!.src).toMatch(/minmei_song_1\.m4a/);
+	});
+
+	it('never starts again once played to its end, till a new disc rewinds it (#1969)', async () => {
+		const { audio, elements, launch } = setup();
+		launch();
+		audio.frame(stereo, true, ear);
+		await settle();
+		const el = elements[0]!;
+		// The recording runs out a frame before core ends the song: it stays quiet.
+		el.paused = true;
+		el.ended = true;
+		audio.frame(stereo, true, ear);
+		await settle();
+		expect(el.plays).toBe(1);
+		// The next disc goes in: from the top.
+		audio.rewind();
+		expect(el.currentTime).toBe(0);
+		audio.frame(stereo, true, ear);
+		await settle();
+		expect(el.plays).toBe(2);
 	});
 
 	it('plays nothing until the stereo plays and the sound has launched', () => {

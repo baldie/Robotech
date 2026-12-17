@@ -4,6 +4,7 @@ import {
 	createCassette,
 	standAt,
 	stepHeld,
+	raptureCountdown,
 	transfix,
 	wake
 } from '../../core/cassette/cassette';
@@ -92,6 +93,40 @@ describe('the pink note over a Zentraedi the song holds (#761)', () => {
 		marks.update([]);
 		expect(marks.shown()).toBe(0);
 		expect(els.every((el) => el.hidden)).toBe(true);
+	});
+
+	it('writes each note its countdown beside it, blinking at the end, and only on screen (#1969)', () => {
+		type CountEl = ReturnType<typeof fakeEl> & {
+			count: { textContent: string | null };
+			dataset: { blink?: string };
+		};
+		const els: CountEl[] = [];
+		const marks = createSongMarks(() => {
+			const el = { ...fakeEl(), count: { textContent: '' as string | null }, dataset: {} };
+			els.push(el);
+			return el;
+		});
+		marks.update(
+			[
+				{ x: 0, y: 0, behind: true },
+				{ x: 0, y: 0, behind: false },
+				{ x: 0.2, y: 0, behind: false }
+			],
+			[
+				{ seconds: 9, blink: false },
+				{ seconds: 40, blink: false },
+				{ seconds: 3, blink: true }
+			]
+		);
+		expect(marks.counts()).toEqual(['40', '3']);
+		expect(els[0]!.count.textContent).toBe('40');
+		expect(els[0]!.dataset.blink).toBeUndefined();
+		expect(els[1]!.dataset.blink).toBe('');
+		// Read off core: the held foe's own countdown.
+		const held = transfix(foe(), hold, flatRoofs);
+		marks.update([{ x: 0, y: 0, behind: false }], [raptureCountdown(held)]);
+		expect(marks.counts()).toEqual(['40']);
+		expect(els[0]!.dataset.blink).toBeUndefined();
 	});
 
 	it('is on unless ?songnote=off', () => {

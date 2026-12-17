@@ -110,9 +110,15 @@ export interface Lead {
 	readonly bay?: number;
 	/**
 	 * Minmei's song has it (#450, core/cassette): held, reeling (the boss),
-	 * or woken and never held again. Absent or null: it never heard it.
+	 * or woken. Absent or null: it never heard it.
 	 */
 	readonly transfix?: Transfix | null;
+	/**
+	 * The boomboxes whose song has caught it (#1969, their indexes in the
+	 * cassette's `stereos`): each one's song never holds it again this run.
+	 * Absent: none has.
+	 */
+	readonly caughtBy?: readonly number[];
 	/**
 	 * A battle pod on its legs in the city (#448, core/foes/pods asWalker):
 	 * guide/roam keeps it on the street and makes it jump. Absent or null: it flies.

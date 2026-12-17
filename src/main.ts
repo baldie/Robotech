@@ -80,6 +80,7 @@ import {
 	cutsceneOn,
 	playingStereo,
 	songOn,
+	raptureCountdown,
 	shotView,
 	type Cassette
 } from './core/cassette/cassette';
@@ -3555,7 +3556,11 @@ engine.runRenderLoop(() => {
 				discMark.update(true);
 				sayMarked(DISC_NAME, discMark, discEl);
 			}
-			if (step.cassette.played) discInserted = true;
+			// A new disc (#1969): its song plays from the top, once in full.
+			if (step.cassette.played) {
+				discInserted = true;
+				cassetteAudio?.rewind();
+			}
 			document.body.dataset['cassette'] = run.cassette?.phase ?? '';
 		}
 		// A Battloid's hand closed on protoculture (#701): the city collects it, which
@@ -5186,22 +5191,25 @@ engine.runRenderLoop(() => {
 		!sensors ? null : lead ? game.mission.intruderTarget() : game.mission.markerTarget(run.mission),
 		dt
 	);
-	// The pink note over each Zentraedi the song holds (#761), till it wakes.
+	// The pink note over each Zentraedi the song holds (#761), till it wakes, and its countdown (#1969).
 	const noted = songNoteOn ? allFoes(run).filter(songNoted) : [];
+	const marked = ended === null ? noted : [];
 	songMarks.update(
-		ended !== null
-			? []
-			: noted.map((foe) =>
-					game.project({
-						x: foe.before.x + (foe.position.x - foe.before.x) * alpha,
-						y: foe.before.y + (foe.position.y - foe.before.y) * alpha + SONG_NOTE_OVER,
-						z: foe.before.z + (foe.position.z - foe.before.z) * alpha
-					})
-				)
+		marked.map((foe) =>
+			game.project({
+				x: foe.before.x + (foe.position.x - foe.before.x) * alpha,
+				y: foe.before.y + (foe.position.y - foe.before.y) * alpha + SONG_NOTE_OVER,
+				z: foe.before.z + (foe.position.z - foe.before.z) * alpha
+			})
+		),
+		marked.map((foe) => raptureCountdown(foe))
 	);
 	const notesSaid = String(songMarks.shown());
 	if (document.body.dataset['songNotes'] !== notesSaid)
 		document.body.dataset['songNotes'] = notesSaid;
+	const countsSaid = songMarks.counts().join(',');
+	if ((document.body.dataset['songCounts'] ?? '') !== countsSaid)
+		document.body.dataset['songCounts'] = countsSaid;
 	// The ? or ! over its head (#449), while it is on screen; the note instead while the song holds it.
 	const alertNow = lead && !noted.includes(lead) ? lead.roam?.alert : undefined;
 	const glyph = alertNow ? alertGlyph(alertNow.state, alertNow.ms) : null;
