@@ -47,6 +47,7 @@
 		"perf:same": "tsx tools/perf/same.ts",
 		"shot": "tsx tools/shot/shot.ts",
 		"shadows": "tsx tools/shot/shadows.ts",
+		"attachments": "tsx tools/attachments/cli.ts",
 		"a11y": "tsx tools/a11y/a11y.ts",
 		"budget": "tsx tools/budget/budget.ts"
 	},
