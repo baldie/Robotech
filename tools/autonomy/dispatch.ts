@@ -75,7 +75,7 @@ import {
 import { reviewRunning, type ReviewGate, type ReviewStatus } from './review-gate.ts';
 import { plannedNotQueued, type ClosedIdea, type Orphan } from './planned.ts';
 import { togglesToSettle, type ToggleIssue, type ToggleToSettle } from './toggles.ts';
-import { EXPERIMENTS } from '../../src/core/experiments.ts';
+import { EXPERIMENTS } from './experimentFiles.ts';
 import { cardNotVisible } from './card-visible.ts';
 import { parseOptions, talkLetter, TALK_TO_TOWER } from './verdict.ts';
 import {

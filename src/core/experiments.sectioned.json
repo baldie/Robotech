@@ -1,0 +1,104 @@
+[
+	{
+		"param": "mptabs",
+		"label": "Multiplayer tracer: two tabs",
+		"about": "Open the game in two windows side by side: each sees the other's Veritech, tinted and named. A city visit with no waves; one pilot at a time (the window you clicked flies)",
+		"issue": 1556,
+		"kind": "switch",
+		"options": [
+			{
+				"value": null,
+				"label": "Off"
+			},
+			{
+				"value": "on",
+				"label": "On"
+			}
+		]
+	},
+	{
+		"param": "mphost",
+		"label": "Multiplayer tracer: through the server",
+		"about": "With Multiplayer tracer: two tabs on, the room is the multiplayer server (npm run mp:server) instead of this browser, so two machines see each other. Offline when it is not running",
+		"issue": 1799,
+		"kind": "switch",
+		"options": [
+			{
+				"value": null,
+				"label": "Off"
+			},
+			{
+				"value": "on",
+				"label": "On"
+			}
+		]
+	},
+	{
+		"param": "endlessboss",
+		"label": "Endless: the boss",
+		"about": "Endless waves: the boss in every wave (today), or every fifth wave (5, 10, 15) with the rest bought from a growing budget (spec 8.3)",
+		"issue": 1824,
+		"options": [
+			{
+				"value": null,
+				"label": "Every wave"
+			},
+			{
+				"value": "fifth",
+				"label": "Every fifth wave"
+			}
+		],
+		"kind": "choice"
+	},
+	{
+		"param": "hazards",
+		"label": "Car hazard lights",
+		"about": "A dented car's hazard lights blink amber with its alarm, front and back, and stop when it does",
+		"issue": 807,
+		"kind": "switch",
+		"options": [
+			{
+				"value": null,
+				"label": "Off"
+			},
+			{
+				"value": "on",
+				"label": "On"
+			}
+		]
+	},
+	{
+		"param": "windowdolls",
+		"label": "Window dolls",
+		"about": "One or two protoculture dolls a run sit just behind a second-floor window and glint through the glass while you are in the Veritech. In Battloid, Use punches through the window and grabs one, in a short cut from inside the room; any button skips it",
+		"issue": 1483,
+		"kind": "switch",
+		"options": [
+			{
+				"value": null,
+				"label": "Off"
+			},
+			{
+				"value": "on",
+				"label": "On"
+			}
+		]
+	},
+	{
+		"param": "biomecard",
+		"label": "Biome card",
+		"about": "After you start, black with the place's name until everything has loaded, then a fade in; the clock starts after it",
+		"issue": 1756,
+		"kind": "switch",
+		"options": [
+			{
+				"value": null,
+				"label": "Off"
+			},
+			{
+				"value": "on",
+				"label": "On"
+			}
+		]
+	}
+]

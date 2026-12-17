@@ -12,6 +12,8 @@
  *
  * - Officers (the Glaug, role `officer`) and the boss: `FULL`, the kit as it
  *   was before skills, value for value. The rules are used untouched.
+ * - The siege walker (the Torrak, role `siege`, #1836): `SIEGE`, a slow
+ *   charged shot from its eye, heavy and far apart.
  * - Grunts (the Regult, role `tactical`): `GRUNT`, worse on every lever:
  *   slower to react, worse aim, smaller awareness, less tactical, and quicker
  *   to give up the chase, and then back to its patrol (#697, #790).
@@ -136,11 +138,37 @@ export const GRUNT: Skill = {
 	tactics: 0.35
 };
 
+/**
+ * The siege walker's (#1836): one heavy shot from its eye, slow to come. It
+ * stands square on for 2.6 s before it fires, longer than a grunt (the charge the
+ * player reads), fires two rounds a burst that each drain more than a full
+ * shield hit, and rests long between. Slow to think and to spot you, close
+ * on its first shot. Taste call (pacing): guesses, not yet seen by David.
+ */
+export const SIEGE: Skill = {
+	hz: 4,
+	spotMs: 600,
+	telegraphMs: 2600,
+	firstMiss: 14,
+	missStep: 7,
+	spread: 1,
+	huntGapMs: 3400,
+	burstRounds: 2,
+	roundWeight: 2.2,
+	track: 0.5,
+	sight: { foot: 200, machine: 600 },
+	cone: 50,
+	ear: 0.8,
+	lostMs: 4000,
+	heardMs: 7000,
+	tactics: 0.2
+};
+
 /** Each unit type's skill: the profile its wave role runs. */
 export type Skills = Readonly<Record<Role, Skill>>;
 
 /** Standard (#909): the Regult a grunt; the Glaug and the boss the full kit. */
-export const SKILLS: Skills = { tactical: GRUNT, officer: FULL, boss: FULL };
+export const SKILLS: Skills = { tactical: GRUNT, officer: FULL, boss: FULL, siege: SIEGE };
 
 /** Instinct skill levels (#909, standard). `?skill=off` is the kill switch: every unit the officer's profile. */
 export function skillEnabled(search: string): boolean {
