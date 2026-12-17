@@ -793,8 +793,8 @@ export interface RunRules {
 	readonly reach?: {
 		readonly targets: (at: Vec3, radius: number) => readonly ReachTarget[];
 		/**
-		 * The window dolls still to take (#1483, city/windowDolls; Options >
-		 * Experimental): what glints, and the cut's eye for each. Absent: none.
+		 * The window dolls still to take (#1483, city/windowDolls): what
+		 * glints, and the cut's eye for each. Absent: none.
 		 */
 		readonly windows?: () => readonly WindowDoll[];
 	} | null;

@@ -4,11 +4,12 @@
 //
 // Render only reads: which glints show is core's (core/guardian/windowCut
 // `glintsNow`: the dolls still to take, in any Veritech form, none on foot),
-// and the cut's grab is the run's reach. The glint is never the intruder's
-// star glint (#268, a white four-pointed "kira" that flashes once): a soft
-// round glow in the doll's pale aqua, pulsing slowly, depth-tested so a
-// building in front hides it, and never under `minPx` on screen so it reads
-// from down a street (core/city/windowDolls WINDOW_GLINT).
+// and the cut's grab is the run's reach. The glint flashes (#1840): a short
+// burst in held cel steps about once a second, dark between, round in the
+// doll's pale aqua with short rays at its peak step, depth-tested so a
+// building in front hides it, and never under `minPx` on screen at the peak
+// so it reads from down a street (core/city/windowDolls WINDOW_GLINT, whose
+// `flash` gives each step's size share).
 import { Constants } from '@babylonjs/core/Engines/constants';
 import { Vector3 } from '@babylonjs/core/Maths/math';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
@@ -49,15 +50,18 @@ precision highp float;
 varying vec2 vUv;
 uniform vec3 rim;
 uniform vec3 core;
-uniform float pulse;
+uniform float rays;
 void main() {
 	float r = length(vUv);
 	if (r > 1.0) discard;
-	// A round glow: a soft halo, a brighter core. No points, no rays.
-	float halo = pow(1.0 - r, 1.6);
-	float centre = pow(max(0.0, 1.0 - r * 2.2), 1.2);
-	vec3 color = rim * halo * 1.3 + core * centre;
-	gl_FragColor = vec4(color * pulse, 1.0);
+	// A round flash: a halo, a bright core, and at the peak step short rays,
+	// up-down and across, fading out before the quad's edge.
+	float halo = pow(1.0 - r, 1.4);
+	float centre = pow(max(0.0, 1.0 - r * 2.0), 1.1);
+	float thin = exp(-abs(vUv.x) * 18.0) + exp(-abs(vUv.y) * 18.0);
+	float ray = rays * thin * pow(1.0 - r, 1.2);
+	vec3 color = rim * halo * 1.4 + core * (centre * 1.2 + ray);
+	gl_FragColor = vec4(color, 1.0);
 }`;
 
 export interface WindowGlintView {
@@ -94,7 +98,7 @@ export function createWindowGlintView(scene: Scene, look: CityLook = CITY_LOOK):
 		{ vertexSource: VERTEX, fragmentSource: FRAGMENT },
 		{
 			attributes: ['position'],
-			uniforms: ['world', 'viewProjection', 'right', 'up', 'rim', 'core', 'pulse'],
+			uniforms: ['world', 'viewProjection', 'right', 'up', 'rim', 'core', 'rays'],
 			needAlphaBlending: true
 		}
 	);
@@ -119,13 +123,15 @@ export function createWindowGlintView(scene: Scene, look: CityLook = CITY_LOOK):
 		frame(glints, shown, held, dtMs, eye, right, up, pixel) {
 			if (disposed) return;
 			time += dtMs;
-			const n = Math.min(glints.length, SLOTS);
+			// This step's size share: dark (none drawn) between bursts.
+			const share = WINDOW_GLINT.flash(time);
+			const n = share > 0 ? Math.min(glints.length, SLOTS) : 0;
 			for (let i = 0; i < n; i++) {
 				const g = glints[i]!;
 				const d = Math.hypot(g.x - eye.x, g.y - eye.y, g.z - eye.z);
-				// Half its size across, never under `minPx` on screen.
+				// Half its peak size across, never under `minPx` on screen, then the step's share.
 				const half = Math.max(WINDOW_GLINT.size / 2, (WINDOW_GLINT.minPx / 2) * pixel * d);
-				instanceMatrix(buffer, i, g.x, g.y, g.z, 0, half);
+				instanceMatrix(buffer, i, g.x, g.y, g.z, 0, half * share);
 			}
 			mesh.thinInstanceCount = n;
 			mesh.setEnabled(n > 0);
@@ -133,7 +139,7 @@ export function createWindowGlintView(scene: Scene, look: CityLook = CITY_LOOK):
 				mesh.thinInstanceBufferUpdated('matrix');
 				material.setVector3('right', right);
 				material.setVector3('up', up);
-				material.setFloat('pulse', WINDOW_GLINT.pulse(time));
+				material.setFloat('rays', share >= 1 ? 1 : 0);
 			}
 			const list: Pickup[] = [...shown];
 			// In the fist (#1483's cut): the doll rides out with the hand.

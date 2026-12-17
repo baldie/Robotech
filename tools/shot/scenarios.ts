@@ -151,8 +151,8 @@ export const SCENARIOS: Record<string, Scenario> = {
 	},
 	'window-glint': {
 		about:
-			'Window dolls (#1483, Options > Experimental): from the cockpit of a Guardian stood across the street from the first window doll, its glint in the second-floor window. window-glint-fly is the fighter low there',
-		query: `${SHOT_CITY}&windowdolls=on&at=windowdollfar`,
+			'Window dolls (#1483): from the cockpit of a Guardian stood across the street from the first window doll, its glint in the second-floor window. window-glint-fly is the fighter low there',
+		query: `${SHOT_CITY}&at=windowdollfar`,
 		frame: 40,
 		// From the cockpit: the chase seat puts Guardian's back over the glint.
 		camera: 'craft,0,~0,-3,2'
@@ -160,22 +160,30 @@ export const SCENARIOS: Record<string, Scenario> = {
 	'window-glint-fly': {
 		about:
 			'Window dolls (#1483): from the cockpit of the fighter low across the street from the glinting window',
-		query: `${SHOT_CITY}&windowdolls=on&at=windowdollfly`,
+		query: `${SHOT_CITY}&at=windowdollfly`,
 		frame: 12,
 		// From the cockpit: the chase seat puts the fighter over the glint.
 		camera: 'craft,0,~0,-14,1'
 	},
+	'window-glint-phone': {
+		about:
+			'Window dolls (#1840): window-glint on a phone, the Guardian across the street from the flashing glint. Add --frames for the flash on and off',
+		query: `${SHOT_CITY}&at=windowdollfar`,
+		frame: 40,
+		camera: 'craft,0,~0,-3,2',
+		device: 'phone'
+	},
 	'window-punch': {
 		about:
 			"Window dolls (#1483): a Battloid stood before a window doll presses Use; the punch-in cut from inside the room, behind the doll, about 1.4 s in, the doll on its way out to the fist. Add --frames for the cut's strip",
-		query: `${SHOT_CITY}&windowdolls=on&at=windowdoll`,
+		query: `${SHOT_CITY}&at=windowdoll`,
 		steps: [{ frame: 40, press: ['KeyF'] }],
 		frame: 130
 	},
 	'window-rubble': {
 		about:
 			"Window dolls (#1619): the first window doll's building (539 in city 5) brought down; its doll thrown onto the pile (a loot beam there), no glint left over the rubble",
-		query: `${SHOT_CITY}&windowdolls=on&at=windowdollfar&shotruin=539:rubble`,
+		query: `${SHOT_CITY}&at=windowdollfar&shotruin=539:rubble`,
 		// 250 ms frames (the most a frame feeds the core): 25 s on, the dust cleared off the pile.
 		frameMs: 250,
 		frame: 100,

@@ -16,7 +16,6 @@ import { placeWorld } from '../place/place';
 import { BEACON, beaconEnabled, destroidPost } from '../beacon/beacon';
 import { barrageWarn } from '../beacon/barrage';
 import { DESTROID_CUT, destroidCutOn } from '../beacon/cutscene';
-import { pickWindowDolls } from '../city/windowDolls';
 import { pickHatch, type HatchSite } from '../beacon/hatch';
 import { beaconSite, roofParts } from '../beacon/site';
 import { cassetteEnabled, cassetteTuning } from '../cassette/cassette';
@@ -289,9 +288,8 @@ function reachRules(data: CityRulesData, sim: CitySim, built: CityBuilt): CityRe
 	if (!targets) {
 		finders.set(source, (targets = createReachFinder(sim.layout, () => source, fallen)));
 	}
-	// Window dolls (#1483, Options > Experimental): the ones still behind their glass,
+	// Window dolls (#1483, on for all since #1778): the ones still behind their glass,
 	// in a building still standing (#1619): a fallen one's doll is on its rubble.
-	if (!pickWindowDolls(search)) return { targets };
 	return {
 		targets,
 		windows: () =>
