@@ -161,20 +161,40 @@ export interface MpRoomJoin {
  */
 export function joinMpRoom(own: number, waitMs = 4000): MpRoomJoin {
 	let settle: (seed: number | null) => void = () => {};
-	const seed = new Promise<number | null>((resolve) => (settle = resolve));
+	/** The wait is over (welcomed, refused or timed out): the page has picked the city it builds. */
+	let built = false;
+	const seed = new Promise<number | null>((resolve) => {
+		settle = (s) => {
+			built = true;
+			resolve(s);
+		};
+	});
 	const offer = {
 		name: storedName(),
 		seed: own,
 		welcomed(room: number | null) {
-			// Seated again later (a room handed to another window), it offers the city it built.
-			if (room !== null) offer.seed = room;
+			// Seated again later (a room handed to another window), it offers the city it built:
+			// the room's when it was welcomed in time, its own when the wait ran out first (#1770).
+			if (!built && room !== null) offer.seed = room;
 			settle(room);
 		}
 	};
 	const link = openLink();
 	const client = link ? createMpClient(link, offer) : null;
 	if (!client) settle(null);
-	else setTimeout(() => settle(null), waitMs);
+	else {
+		setTimeout(() => settle(null), waitMs);
+		// The keep-alive starts with the client (#1770): on the BroadcastChannel pipe the room's
+		// channel opens only once a page holds the lock, so the first hello can be lost. The
+		// room refuses this keep-alive as `gone` and the client says hello again: seated within
+		// a second. A refused page (full, an old version) builds its own city then, not at 4 s.
+		// A page still loading, or a hidden tab, steps nothing and sends no records: this also
+		// tells the room it is still here.
+		setInterval(() => {
+			client.keepAlive();
+			if (client.refused) settle(null);
+		}, 1000);
+	}
 	return { client, seed };
 }
 
@@ -191,8 +211,6 @@ export function startMpTabs(
 	const notice = mountNameField(hud);
 	if (!client) console.warn('mptabs: this browser has neither a SharedWorker nor Web Locks');
 	addEventListener('pagehide', () => client?.close());
-	// A page still loading, or a hidden tab, steps nothing and sends no records: tell the room it is still here.
-	setInterval(() => client?.keepAlive(), 1000);
 	const craft = CRAFTS[PLAYER_CRAFT];
 	const a = craft.alignment;
 	// The relay starts at once; each body draws once its model is in.

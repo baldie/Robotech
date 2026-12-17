@@ -92,7 +92,6 @@ import { createFootStage, FRAME_MS, type FootStage } from './footStage';
 import { createAllInsides } from './allInsides';
 import { preloadPilot } from './pilotView';
 import { pickPilotModel } from '../../core/onfoot/pilotModel';
-import { pickLivery } from '../../core/livery/livery';
 import { pickCeilingDust } from '../../core/onfoot/ceilingDust';
 import { createCeilingDustView, type CeilingDustView } from './ceilingDustView';
 import { isLantern, pickLanterns } from '../../core/city/lanterns';
@@ -502,8 +501,8 @@ export function loadCityBiome(
 		? createDepotStoresView(scene, sim.stores, look, { lowPower })
 		: null;
 	if (stores) props.holdSettle?.(stores.ready);
-	// Pre-built buildings (#1295): the models over their stand-ins, standard; `?prefabs=old`
-	// lays none (core/city/simCity). A fallen one's goes with it.
+	// Pre-built buildings (#1295): the models over their stand-ins, standard.
+	// A fallen one's goes with it.
 	const prefabs = layout.buildings.some((b) => b.prefab)
 		? createPrefabView(scene, layout, look, { lowPower })
 		: null;
@@ -1021,8 +1020,6 @@ function footKit(
 			createFootStage(scene, world, view, CITY_LOOK, tuning, protoculture, {
 				offices: pickOffices(search),
 				pilot,
-				// The helmet stripe's colour (#1578, Options > Experimental > Livery colour).
-				livery: pickLivery(search),
 				stream,
 				shutters: pickShutters(search),
 				lifts: pickLifts(search),

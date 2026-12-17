@@ -47,7 +47,8 @@ import {
 	type Muzzles,
 	type Strike
 } from './beacon';
-import type { HatchSite } from './hatch';
+import { HATCH, type HatchSite } from './hatch';
+import { SHAFT, turnedShaft, type LiftShaft } from '../spacy/shaft';
 
 export const DESTROID_CUT = {
 	/** From the plant to the cut (ms): the marks show over the foes from the roof first. */
@@ -284,16 +285,32 @@ export function cutOver(
 }
 
 /**
- * The hatch at `clock`: how far its doors stand open (0 shut, 1 open) and
- * the lift's deck under the Monster's soles (m, its top). Null outside the
- * strike or for a walk-out strike.
+ * The hatch's shaft (#1747): its opening on plan, turned to its street, from
+ * the street down to a floor under the deck's underside at its lowest stop
+ * (`depth` under the street).
+ */
+export function hatchShaft(
+	at: Vec3,
+	yaw: number,
+	c: CutTuning = DESTROID_CUT,
+	h: { readonly wide: number; readonly long: number } = HATCH
+): LiftShaft {
+	return turnedShaft(at, yaw, h.wide, h.long, at.y, at.y - c.depth - SHAFT.deck - SHAFT.under);
+}
+
+/**
+ * The hatch at `clock`: how far its doors stand open (0 shut, 1 open), the
+ * lift's deck under the Monster's soles (m, its top), and the shaft the deck
+ * rides (#1747, core/spacy/shaft: the hangar lift's, the hatch's opening on
+ * plan, down past the deck's lowest stop). Null outside the strike or for a
+ * walk-out strike.
  */
 export function hatchAt(
 	s: Strike,
 	clock: number,
 	c: CutTuning = DESTROID_CUT,
 	t: BeaconTuning = BEACON
-): { at: Vec3; yaw: number; open: number; deck: number } | null {
+): { at: Vec3; yaw: number; open: number; deck: number; shaft: LiftShaft } | null {
 	if (!s.cut) return null;
 	const k = cutTimes(s, c, t);
 	if (clock >= k.end) return null;
@@ -304,7 +321,8 @@ export function hatchAt(
 		at: s.post,
 		yaw: s.cut.yaw,
 		open,
-		deck: pose ? pose.at.y : s.post.y - c.depth
+		deck: pose ? pose.at.y : s.post.y - c.depth,
+		shaft: hatchShaft(s.post, s.cut.yaw, c)
 	};
 }
 

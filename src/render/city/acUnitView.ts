@@ -20,6 +20,7 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Vector3 } from '@babylonjs/core/Maths/math';
 import type { Scene } from '@babylonjs/core/scene';
 import { AcUnitHits } from '../../core/city/acUnitHits';
+import { attachmentsOf } from '../../core/city/attachments';
 import { AcUnits, acUnits, AC_UNITS, writeAcUnit, type AcUnit } from '../../core/city/acUnits';
 import type { BreakCause } from '../../core/city/breakables';
 import type { Shot } from '../../core/gun/gun';
@@ -122,7 +123,7 @@ export function createAcUnitView(
 		.then((sources) => {
 			if (disposed) return;
 			const units = acUnits(layout, floor, { lowPower });
-			core = new AcUnits(layout, units);
+			core = new AcUnits(layout, units, attachmentsOf(layout));
 			hits = new AcUnitHits(core);
 			const placed = core;
 			set = new InstanceSet(

@@ -93,24 +93,6 @@ const promptScenarios = (): Record<string, Scenario> =>
 	);
 
 /**
- * The pilot's helmet stripe in each livery colour (#1578, Options > Experimental >
- * Livery colour): out of the Veritech on the hangar's lift, close on the helmet.
- */
-const liveryScenarios = (): Record<string, Scenario> =>
-	Object.fromEntries(
-		['red', 'blue', 'green', 'yellow', 'purple'].map((colour) => [
-			`livery-${colour}`,
-			{
-				about: `The pilot's helmet stripe in ${colour} (#1578, \`?livery=\`), close, out of the Veritech on the hangar's lift`,
-				query: `${SHOT_CITY}&at=chase&unhangar=on&shotlift=1&death=off&livery=${colour}`,
-				steps: [{ frame: 30, press: ['KeyF'] }],
-				frame: 60,
-				camera: 'pilot,2.2,~200,-8'
-			}
-		])
-	);
-
-/**
  * The U.N. Spacy hangar's floor (#1647, #1726): from the pilot's eyes on foot in
  * the hall, and from the lift riding down the shaft, looking down into the hall.
  */
@@ -132,6 +114,41 @@ const hangarFloorScenarios = (): Record<string, Scenario> => ({
 });
 
 export const SCENARIOS: Record<string, Scenario> = {
+	'hangar-no-fire': {
+		about:
+			'No shooting in the U.N. Spacy hangar (#1731, #1763): Guardian parked on the lift in the hall, on a phone; no Fire button, no reticle',
+		query: `${SHOT_CITY}&at=chase&unhangar=on&shotlift=1&death=off`,
+		frame: 60,
+		hud: true,
+		device: 'phone',
+		steps: LIFT
+	},
+	'hangar-no-fire-street': {
+		about:
+			'The same Guardian back up on the street (#1731), on a phone, for comparison: Fire shows again',
+		query: `${SHOT_CITY}&at=backtohull&unhangar=on&death=off`,
+		frame: 60,
+		hud: true,
+		device: 'phone',
+		steps: LIFT
+	},
+	'biome-card-city': {
+		about:
+			'The biome card (#1756, Options > Experimental): opening in the city, black with City Section 2 on it. --at 140 is the first frame after the fade',
+		query: `${SHOT_CITY}&biomecard=on`,
+		frame: 30,
+		hud: true
+	},
+	'biome-card-space': {
+		about:
+			'The biome card (#1756, Options > Experimental): the title, the launch press, then black with Prometheus Deck on it. --at 60 is the deck after the fade',
+		query: 'biomecard=on',
+		// 48 ms frames, as the visual check's deck shot (#287): the title is slow to step.
+		frameMs: 48,
+		frame: 20,
+		steps: [{ frame: 5, press: ['Space'] }],
+		hud: true
+	},
 	'window-glint': {
 		about:
 			'Window dolls (#1483, Options > Experimental): from the cockpit of a Guardian stood across the street from the first window doll, its glint in the second-floor window. window-glint-fly is the fighter low there',
@@ -165,7 +182,6 @@ export const SCENARIOS: Record<string, Scenario> = {
 		camera: 'building:539,40,~0,-35'
 	},
 	...promptScenarios(),
-	...liveryScenarios(),
 	...hangarFloorScenarios(),
 	'phone-look-up': {
 		about:
@@ -345,8 +361,8 @@ export const SCENARIOS: Record<string, Scenario> = {
 	},
 	'barrage-ring': {
 		about:
-			"The barrage's warning (#1618, `?barragewarn=alarm`): the beacon planted, the Destroid on its way, a red ring round its strike zone seen from high over the beacon's roof",
-		query: `${SHOT_CITY}&at=chase&beaconpose=walk&barragewarn=alarm&death=off`,
+			"The barrage's warning (#1618): the beacon planted, the Destroid on its way, a red ring round its strike zone seen from high over the beacon's roof",
+		query: `${SHOT_CITY}&at=chase&beaconpose=walk&death=off`,
 		frameMs: 48,
 		frame: 30,
 		camera: 'beacon,520,~200,-38'
@@ -354,18 +370,50 @@ export const SCENARIOS: Record<string, Scenario> = {
 	'barrage-street': {
 		about:
 			"The barrage's red ring from the street (#1618): the pilot on foot by the Destroid's post, the ring's band of red light across the street",
-		query: `${SHOT_CITY}&at=chase&beaconpose=street&barragewarn=alarm&death=off`,
+		query: `${SHOT_CITY}&at=chase&beaconpose=street&death=off`,
 		frameMs: 48,
 		frame: 30,
 		camera: 'pilot,9,~180,-8'
 	},
 	'barrage-indoors': {
 		about:
-			"The barrage's indoor alert (#1618): the beacon planted, the pilot inside a building in the red ring, who cannot see it; the HUD says get out and points the way",
-		query: `${SHOT_CITY}&at=chase&beaconpose=walk&barragewarn=alarm&death=off&shotpilot=-840:0:-117:0`,
+			"The barrage's alert indoors in the zone (#1618, #1727): the beacon planted, the pilot inside a building in the red ring, who cannot see it; the HUD's alert red, an arrow out",
+		query: `${SHOT_CITY}&at=chase&beaconpose=walk&death=off&shotpilot=-840:0:-117:0`,
 		frameMs: 48,
 		frame: 30,
 		hud: true
+	},
+	'barrage-alert-out': {
+		about:
+			"The barrage's alert out of the zone (#1727): the beacon planted, the pilot on the street past the red ring; every pilot sees the countdown, in amber",
+		query: `${SHOT_CITY}&at=chase&beaconpose=walk&death=off&shotpilot=-719.4:0:124.3:250`,
+		frameMs: 48,
+		frame: 30,
+		hud: true
+	},
+	'barrage-alert-in': {
+		about:
+			"The barrage's alert outdoors in the zone (#1727): the beacon planted, the pilot on the street inside the red ring; the alert red, an arrow out",
+		query: `${SHOT_CITY}&at=chase&beaconpose=walk&death=off&shotpilot=-924:0:-114:0`,
+		frameMs: 48,
+		frame: 30,
+		hud: true
+	},
+	'barrage-alert-out-phone': {
+		about: "The barrage's alert out of the zone on a phone (#1727): amber, the countdown only",
+		query: `${SHOT_CITY}&at=chase&beaconpose=walk&death=off&shotpilot=-719.4:0:124.3:250`,
+		frameMs: 48,
+		frame: 30,
+		hud: true,
+		device: 'phone'
+	},
+	'barrage-alert-in-phone': {
+		about: "The barrage's alert indoors in the zone on a phone (#1727): red, an arrow out",
+		query: `${SHOT_CITY}&at=chase&beaconpose=walk&death=off&shotpilot=-840:0:-117:0`,
+		frameMs: 48,
+		frame: 30,
+		hud: true,
+		device: 'phone'
 	},
 	'veritech-radar': {
 		about:
@@ -625,6 +673,23 @@ export const SCENARIOS: Record<string, Scenario> = {
 		frameMs: 250,
 		frame: 36,
 		camera: 'building:near,60,~0,-18'
+	},
+	'mast-marks': {
+		about:
+			"Rounds up city 5's first depot's comms mast (#1748, #1762): the marks on it, the depot standing",
+		query: `${SHOT_CITY}&shotmastmarks`,
+		frameMs: 100,
+		frame: 30,
+		camera: '-963.3:24:-98,40,180,-4'
+	},
+	'mast-marks-fallen': {
+		about:
+			'The same depot brought down (#1748, #1762): its mast gone, and the marks on it with it, none left in the air',
+		query: `${SHOT_CITY}&shotmastmarks&shotruin=49:rubble`,
+		// 250 ms frames: 9 s on, settled, well inside the marks' 30 s life.
+		frameMs: 250,
+		frame: 36,
+		camera: '-963.3:24:-98,40,180,-4'
 	},
 	'ruin-aftermath': {
 		about:

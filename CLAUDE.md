@@ -94,7 +94,7 @@ URL word at boot (`experimentSearch`); a word in the link still wins.
 Everything applies on reload.
 
 URL switches are still right for debug and test-only use: capture poses
-(`?at=`), seeds, `?x=off` kill switches, `?intro=0`, CI. Never make one the
+(`?at=`), `?aiedit=on`, seeds, `?x=off` kill switches, `?intro=0`, CI. Never make one the
 only way to reach a feature.
 
 ## Loop features: state in core, render only reads

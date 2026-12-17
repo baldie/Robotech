@@ -32,6 +32,7 @@ import {
 	type GlassCause,
 	type Pane
 } from '../../core/city/glass';
+import { attachmentsOf } from '../../core/city/attachments';
 import type { CityLayout } from '../../core/city/layout';
 import type { FloorIndex } from '../../core/collision/floor';
 import type { Vec3 } from '../../core/math';
@@ -633,7 +634,10 @@ export function createGlassKit(
 		see?: { readonly texture: BaseTexture; readonly rect: Vector4 } | null;
 	}
 ): GlassKit {
-	const glass = new Glass(layout, { lowPower, cede });
+	// The city's one attachment record (#1762), shared with its air conditioners: a new kit, every host standing.
+	const attachments = attachmentsOf(layout);
+	attachments.reset();
+	const glass = new Glass(layout, { lowPower, cede, attachments });
 	const debris = new Debris({ lowPower });
 	debris.floor = floor;
 	const maxPanes = (lowPower ? GLASS.maxBroken.lowPower : GLASS.maxBroken.desktop) - cede;

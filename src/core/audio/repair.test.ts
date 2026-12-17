@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { REPAIR } from '../depot/repair';
+import { HOLDS } from '../hold/hold';
 import { REPAIR_CLIP, REPAIR_SOUND, repairCue, repairGain, repairOffsetS } from './repair';
 
 describe('the repair sound (#754)', () => {
@@ -17,7 +17,7 @@ describe('the repair sound (#754)', () => {
 	});
 
 	it('loops: the 5 s hold is longer than the file', () => {
-		expect(REPAIR.holdMs / 1000).toBeGreaterThan(REPAIR_CLIP.seconds);
+		expect(HOLDS.repair / 1000).toBeGreaterThan(REPAIR_CLIP.seconds);
 	});
 
 	it('picks up where the hold is, round the loop, after a let-go', () => {

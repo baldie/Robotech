@@ -36,7 +36,6 @@ import { pickHoldDress } from './holdDress';
 import {
 	pickBakedCollision,
 	pickPrefabDoors,
-	pickPrefabs,
 	pickTowers,
 	withOpenPrefabs,
 	withPrefabs,
@@ -98,13 +97,10 @@ export function cityLayout(search: string, seed: number): CityLayout {
 		? withDepots(city, undefined, undefined, pickDepotKind(search))
 		: city;
 	// Pre-built buildings (#1295): a few lots take Tactical City's whole buildings, sealed;
-	// standard, `?prefabs=old` the generated ones everywhere. After the depots, so none moves.
+	// standard (David's A on #1780). After the depots, so none moves.
 	// Their collision baked from each model's geometry (#1525): standard, `?bakedcollision=off`
 	// (a `sim` kill switch) the hand-made boxes.
-	const sealed =
-		pickPrefabs(search) === 'old'
-			? repaired
-			: withPrefabs(repaired, undefined, pickBakedCollision(search) === 'baked');
+	const sealed = withPrefabs(repaired, undefined, pickBakedCollision(search) === 'baked');
 	// Pre-built doors (#1381): sealed, as ever; `?prefabdoors=open` (Options > Experimental) the
 	// bank and the cafe enterable, on the same lots. `sim`: their doors and insides are walked.
 	const prefabbed = pickPrefabDoors(search) === 'open' ? withOpenPrefabs(sealed) : sealed;
