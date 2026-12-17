@@ -67,3 +67,57 @@ describe('a car on fire (#479)', () => {
 		expect(fires.system.liveCount).toBe(0);
 	});
 });
+
+describe('a car burning on its fuse (#1853)', () => {
+	/** Steps the pool from `from` to `to` s, holding `held` on its fire each frame. */
+	function burn(
+		fires: ReturnType<typeof createCarFires>,
+		from: number,
+		to: number,
+		held: { key: unknown; at: { x: number; y: number; z: number } }[]
+	) {
+		for (let t = from; t <= to + 1e-9; t += 0.05) {
+			for (const h of held) fires.smoulder(h.key, h.at, t);
+			fires.step(t, 0.05);
+		}
+	}
+
+	it('flames and smoke on the car while held, with no fireball, following it', () => {
+		const fires = createCarFires({ lowPower: false, rnd: seeded(5) });
+		const at = { x: 10, y: 0, z: 0 };
+		burn(fires, 0, 2, [{ key: 7, at }]);
+		const puffs = live(fires, 2);
+		expect(puffs.some((p) => p.flame)).toBe(true);
+		expect(puffs.some((p) => !p.flame)).toBe(true);
+		// A fuse's few flames, never the blast's ball of them.
+		expect(puffs.filter((p) => p.flame).length).toBeLessThan(CAR_FIRE.fireball.desktop);
+		// It follows the car: moved 30 m on, its new flames are there.
+		burn(fires, 2.05, 4, [{ key: 7, at: { x: 40, y: 0, z: 0 } }]);
+		const moved = live(fires, 4).filter((p) => p.flame);
+		expect(moved.every((p) => Math.abs(p.x - 40) < 4)).toBe(true);
+	});
+
+	it('blows in the fire that burnt on it, and goes out when no longer held', () => {
+		const fires = createCarFires({ lowPower: true, rnd: seeded(6) });
+		burn(fires, 0, 1, [{ key: 'a', at: { x: 0, y: 0, z: 0 } }]);
+		expect(live(fires, 1).some((p) => p.flame)).toBe(true);
+		// Low power has one fire: a second burning car never takes it.
+		burn(fires, 1.05, 2, [
+			{ key: 'a', at: { x: 0, y: 0, z: 0 } },
+			{ key: 'b', at: { x: 50, y: 0, z: 0 } }
+		]);
+		expect(live(fires, 2).every((p) => Math.abs(p.x) < 5)).toBe(true);
+		fires.ignite({ x: 0, y: 0, z: 0 }, 2.05, 'a');
+		fires.step(2.1, 0.05);
+		expect(live(fires, 2.1).filter((p) => p.flame).length).toBeGreaterThanOrEqual(
+			CAR_FIRE.fireball.lowPower
+		);
+		// Let go without a blast (a new run's cars): out, every puff gone in time.
+		const other = createCarFires({ lowPower: false, rnd: seeded(7) });
+		burn(other, 0, 1, [{ key: 1, at: { x: 0, y: 0, z: 0 } }]);
+		expect(other.busy).toBe(true);
+		for (let t = 1.05; t <= 12; t += 0.05) other.step(t, 0.05);
+		expect(other.system.liveCount).toBe(0);
+		expect(other.busy).toBe(false);
+	});
+});

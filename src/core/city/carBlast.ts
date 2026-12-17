@@ -12,6 +12,7 @@
  * Standard since it shipped, David asked for it directly; `?carblast=off` is
  * the kill switch. Pacing guess, not yet seen by David: every number here.
  */
+import { CAR_FUSE } from '../drive/fuse';
 
 export const CAR_BLAST = {
 	/**
@@ -104,6 +105,16 @@ export class CarDamage<K> {
 	/** Whether a car has blown. */
 	isWreck(key: K): boolean {
 		return this.wrecks.has(key);
+	}
+
+	/** Whether a car is burning, its fuse lit (#1853). Stub: the tests come first. */
+	isBurning(_key: K): boolean {
+		return CAR_FUSE.ms < 0;
+	}
+
+	/** The cars burning now (#1853). Stub: the tests come first. */
+	burning(): IterableIterator<K> {
+		return new Map<K, true>().keys();
 	}
 
 	/** Cars blown this run. */

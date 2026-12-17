@@ -126,6 +126,12 @@ export interface CarFires {
 	readonly capacity: number;
 	/** A car blows at `at` (its base) at `now` (seconds). */
 	ignite(at: { readonly x: number; readonly y: number; readonly z: number }, now: number): void;
+	/** A car burning on its fuse (#1853), `key` at `at`, this frame. Stub: the tests come first. */
+	smoulder(
+		key: unknown,
+		at: { readonly x: number; readonly y: number; readonly z: number },
+		now: number
+	): void;
 	/** A step of `dt` seconds ending at `now`. */
 	step(now: number, dt: number): void;
 	/** Whether anything is in the air or burning. */
@@ -196,6 +202,7 @@ export function createCarFires({
 			fire.burn.on = true;
 			fire.burnSmoke.on = true;
 		},
+		smoulder() {},
 		step(now, dt) {
 			for (const f of fires) {
 				f.burn.on = now - f.lit < CAR_FIRE.burnS;
