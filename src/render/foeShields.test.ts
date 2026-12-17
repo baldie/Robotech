@@ -65,4 +65,15 @@ describe("the foes' shield bubbles (#796)", () => {
 		view.reset();
 		expect(lit()).toHaveLength(0);
 	});
+
+	it('reuses one bubble a frame for every model, the Torrak too (#1872)', () => {
+		const view = createFoeShieldView(scene, tuning);
+		const shield = hitShield();
+		for (const model of Object.keys(FOE_SHIELD_RADIUS) as (keyof typeof FOE_SHIELD_RADIUS)[]) {
+			const named = () => scene.meshes.filter((m) => m.name.startsWith(`Foe shield ${model} `));
+			view.frame([{ position: { x: 0, y: 0, z: 0 }, shield, model }], 16);
+			view.frame([{ position: { x: 1, y: 0, z: 0 }, shield, model }], 32);
+			expect(named(), `${model}'s pool`).toHaveLength(1);
+		}
+	});
 });
