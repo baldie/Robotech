@@ -17,6 +17,23 @@
 		]
 	},
 	{
+		"param": "mphost",
+		"label": "Multiplayer tracer: through the server",
+		"about": "With Multiplayer tracer: two tabs on, the room is the multiplayer server (npm run mp:server) instead of this browser, so two machines see each other. Offline when it is not running",
+		"issue": 1799,
+		"kind": "switch",
+		"options": [
+			{
+				"value": null,
+				"label": "Off"
+			},
+			{
+				"value": "on",
+				"label": "On"
+			}
+		]
+	},
+	{
 		"param": "economy",
 		"label": "Endless economy",
 		"about": "Dolls become Protoculture to spend: a countdown between waves, and at a depot 1-4 buy a beacon, missiles or a max upgrade; N is Ready",
