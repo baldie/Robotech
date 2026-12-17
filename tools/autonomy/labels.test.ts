@@ -10,6 +10,7 @@ const REQUIRED = [
 	'critical',
 	'high',
 	'medium',
+	'low',
 	'playtest',
 	'session',
 	'taste-ref',
