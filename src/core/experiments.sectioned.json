@@ -68,23 +68,6 @@
 		]
 	},
 	{
-		"param": "whitedragon",
-		"label": "White Dragon interior",
-		"about": "Walk in under the White Dragon sign: red paper lanterns over tables left mid-meal, a till by the door, a kitchen pass at the back. The lanterns swing when the hull is hit",
-		"issue": 1318,
-		"kind": "switch",
-		"options": [
-			{
-				"value": null,
-				"label": "Off"
-			},
-			{
-				"value": "on",
-				"label": "On"
-			}
-		]
-	},
-	{
 		"param": "windowdolls",
 		"label": "Window dolls",
 		"about": "One or two protoculture dolls a run sit just behind a second-floor window and glint through the glass while you are in the Veritech. In Battloid, Use punches through the window and grabs one, in a short cut from inside the room; any button skips it",

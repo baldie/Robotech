@@ -22,8 +22,7 @@
  * the tables are the flats' dining tables, the bowls and teapots are cups and
  * mugs, and the till is the office calculator (listed on #1318).
  *
- * Options > Experimental > White Dragon interior (`?whitedragon=on`, layout
- * `whiteDragonRoom`), off until David turns it on. `sim`: the tables, chairs
+ * Standard (David's A on #1318, shipped in #1784; layout `whiteDragonRoom`). `sim`: the tables, chairs
  * and counters are solid to the pilot (core/onfoot/furniture).
  * Taste call (pacing, silhouettes): every number is a guess, not yet seen by
  * David (Taste.md).
