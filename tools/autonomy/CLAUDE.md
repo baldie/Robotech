@@ -197,7 +197,7 @@ downloads on a phone, and dispatch flags such a card. Uploads add the extension.
 **The bug producer** (#1437) is one cloud scheduled task, hourly from 22:00 to
 06:00 Pacific (9 runs a night), running `tools/autonomy/bug-producer.md`.
 `npm run coverage:next` prints the area to scan as one JSON line, or
-`"skip": true` while 8 or more bugs other than `critical` are open (the flood
+`"skip": true` while 8 or more bugs other than `critical` and `low-priority` are open (the flood
 cap); never-scanned areas go first, then the most commits on `main` under the
 area's paths since its last scan, the oldest scan breaking ties.
 `npm run coverage:stamp -- <area> "<result>" --sha <main sha>` records the scan

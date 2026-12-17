@@ -93,15 +93,15 @@ describe('dispatch order', () => {
 		expect(nums([...p.next, ...p.queue])).toEqual([20, 30, 35, 40, 45, 10, 50]);
 	});
 
-	it('ranks a low bug as a task: behind an older task, ahead of a newer one (#1809)', () => {
+	it('ranks a low-priority bug as a task: behind an older task, ahead of a newer one (#1809)', () => {
 		const p = run([
 			issue(60, ['task']),
-			issue(50, ['bug', 'low']),
+			issue(50, ['bug', 'low-priority']),
 			issue(40, ['bug', 'medium']),
 			issue(30, ['task'])
 		]);
 		expect(nums([...p.next, ...p.queue])).toEqual([40, 30, 50, 60]);
-		expect(render(p)).toContain('#50 [bug, low]');
+		expect(render(p)).toContain('#50 [bug, low-priority]');
 		expect(render(p)).toContain('#40 [bug]');
 	});
 

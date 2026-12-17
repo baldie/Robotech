@@ -11,7 +11,7 @@ idle, and then say which cards it is waiting on.
 
 **Dispatch by script** (#1161). Tower starts only what `npm run dispatch`
 prints under **Next**: it counts builders and fixers in flight against the cap of 6, reviewers against their own `REVIEW_CAP` of 3 (David, 2026-12-15: a review cannot conflict; give its follow-up lease a run id starting `rv`), and orders
-the rest (follow-ups for stuck PRs, then `critical`, `high`, `bug`, `task`,
+the rest (follow-ups for stuck PRs, then `critical`, `high`, `bug`, `task` (a `low-priority` bug ranks as a task),
 oldest first). At most `LOCAL_CAP` = 2 of the 6 are local builders (#1316): a ticket whose body says `Machine-only` or `Local builder`, or claimed or leased by `tower-local`; past that it is skipped as `local cap full` and cloud-able work fills the slot. A bug labelled `repro-failed` is skipped (#1437); when Tower starts a builder on an `agent-proposed` bug, its prompt names the repro-first rule in `tools/autonomy/CLAUDE.md`. A ticket David files mid-session is filed and reported with its
 queue position, never started in the same turn unless it is Next.
 Its **Planned, not queued** section (#1293) lists closed `idea` cards answered A
