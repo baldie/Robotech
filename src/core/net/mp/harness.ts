@@ -21,6 +21,8 @@ export interface HarnessOptions {
 	readonly seed?: number;
 	readonly clock: 'host' | 'client';
 	readonly names?: readonly string[];
+	/** The city seed each player's page would build alone (#1753, #1765), offered in its hello. */
+	readonly citySeeds?: readonly number[];
 	/**
 	 * What player `i` does on its client tick `tick` (60 a second on the
 	 * clock): the record its local server took and its craft's pose after.
@@ -70,7 +72,13 @@ export function createHarness(options: HarnessOptions): Harness {
 		});
 		host.connect(sim.server);
 		links.push(sim.client);
-		clients.push(createMpClient(sim.client, { name: options.names?.[i] ?? `Pilot ${i + 1}` }));
+		const seed = options.citySeeds?.[i];
+		clients.push(
+			createMpClient(sim.client, {
+				name: options.names?.[i] ?? `Pilot ${i + 1}`,
+				...(seed === undefined ? {} : { seed })
+			})
+		);
 	}
 	// Client tick k (and, hosted, the room's tick) falls at (k + 1) steps on the clock.
 	let frame = 0;
