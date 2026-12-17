@@ -12,7 +12,7 @@ Read this index first. Use one stable ID per causal hypothesis, even when the kn
 ## Active work
 
 - 2026-12-17T07:30Z | pending | H1-tdd-batch/1 (PR #1889, fix at 6d71289 green and clean, needs a re-review; handed to Tower on #1883) | next check 08:18
-- Instrumentation (not a tuning change): `flow:metrics` PR #1905 (opened 07:40), first implementation task under the charter. No tuning change starts until it lands.
+- Instrumentation landed: `flow:metrics` PR #1905 merged 14:13 (follow-ups #1914). Was: first implementation task under the charter. No tuning change starts until it lands.
 
 Read the latest state line and its referenced attempt. Use UTC timestamps and link every PR. Pending changes and pending reversions occupy the experiment slot. A fresh file does not establish that nothing is active. Check existing PRs, the previous ledger and #1883 before the first entry.
 
@@ -78,3 +78,4 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Tower's 12:46 observation (follow-ups filling builder slots): by design per the dispatch.ts header (steps 1 and 3). A PR needing a follow-up reserves a slot whether or not a fixer runs, and follow-ups start first, but only into `CAP − live claims` (`followRoom`). So the conflict queue drains at the rate live claims expire, and new tickets wait. That is finish-before-start and I keep it. A possible later lever (never tried): stop reserving slots for follow-ups no fixer is running, or raise their priority above live claims. That is a tuning change, so it waits for flow:metrics; it is not logged as a hypothesis yet.
 - Emergency brake: not needed (last merge 13:07).
 2026-12-17T13:35Z | State | pending | H1-tdd-batch/1 (PR #1889, Pass, ordered before #1916) + instrumentation PR #1905 (Pass, awaiting merge) | next check 14:18
+2026-12-17T14:13Z | flow:metrics landed | PR #1905 merged at fbbd85b after a Pass review; review follow-ups filed as #1914 | the charters tuning freeze lifts: the next hourly run takes its snapshot with `npm run -s flow:metrics` | next check: hourly run
