@@ -35,11 +35,13 @@ export const AGENT_MARKERS = [
 
 /**
  * Any agent's #1064 signature on a line of its own (#1223): a dash of any kind,
- * `posted by` whoever it is, ending `(shows as baldie: #1064)`. The builder's
- * footer is one; the nightly pipeline review signs `— posted by Tower’s
- * nightly pipeline review (shows as baldie: #1064)`.
+ * `posted by` whoever it is, ending in brackets that close on
+ * `shows as baldie: #1064)`. The builder's footer is one; the nightly pipeline
+ * review signs `— posted by Tower’s nightly pipeline review (shows as baldie: #1064)`,
+ * and Keel (Decision 0020) `— posted by Keel (cloud; shows as baldie: #1064)`.
  */
-const AGENT_FOOTER = /^[ \t]*[-‐‑‒–—―−][ \t]*posted by .*\(shows as baldie: #1064\)[ \t]*$/im;
+const AGENT_FOOTER =
+	/^[ \t]*[-‐‑‒–—―−][ \t]*posted by .*\([^()\n]*shows as baldie: #1064\)[ \t]*$/im;
 
 /** What `agentMarkerIn` names when the only marker is an agent's footer. */
 export const AGENT_FOOTER_MARKER = '— posted by … (shows as baldie: #1064)';

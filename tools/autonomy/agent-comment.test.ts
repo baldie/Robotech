@@ -76,6 +76,11 @@ describe('hasAgentFooter (#1223)', () => {
 		expect(hasAgentFooter(`ok\n${dash} posted by Lark (shows as baldie: #1064)`)).toBe(true);
 		expect(hasAgentFooter(`ok\n${dash}posted by Lark (shows as baldie: #1064)  `)).toBe(true);
 	});
+	it('knows Keel’s footer, which names its seat inside the brackets (Decision 0020)', () => {
+		expect(hasAgentFooter('Run notes.\n\n— posted by Keel (cloud; shows as baldie: #1064)')).toBe(
+			true
+		);
+	});
 	it('is false for David’s own words', () => {
 		expect(hasAgentFooter('A')).toBe(false);
 		expect(hasAgentFooter('A\nlooks the same to me')).toBe(false);
