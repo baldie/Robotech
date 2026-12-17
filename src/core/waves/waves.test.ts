@@ -248,6 +248,16 @@ describe('endless waves (#1590)', () => {
 		expect(waveStrength(endlessLineup(20, 1))).toBeGreaterThan(waveStrength(endlessLineup(5, 1)));
 	});
 
+	it("the endless boss is a Quadrono ace, the lineup's Miriya is not (#1831)", () => {
+		for (const bosses of ['every', 'fifth'] as const) {
+			for (let k = 1; k <= 12; k++) {
+				for (const s of endlessLineup(k, 5, ENDLESS, bosses))
+					expect(s.ace === true).toBe(s.role === 'boss');
+			}
+		}
+		expect(LINEUP[2]![0]!.ace).toBeUndefined();
+	});
+
 	it('keeps climbing past wave 14 (#1824): every wave a level of edge sharper, and tougher without a ceiling', () => {
 		// Wave 14 (k = 11) is the plateau: eight foes, all officers but the boss.
 		expect(plateauOf()).toBe(11);

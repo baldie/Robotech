@@ -62,7 +62,7 @@ export interface Protoculture {
 	reset(): void;
 	/**
 	 * The window dolls (#1483, city/windowDolls), collected or not: on foot
-	 * each is one of its building's pickups too. Empty with them off.
+	 * each is one of its building's pickups too. Empty without `windows`.
 	 */
 	windows(): readonly WindowDoll[];
 	/** The window dolls if placed already, else null: never places them (#1619). */
@@ -97,7 +97,10 @@ export function createProtoculture(
 	world: Pick<FootWorld, 'at' | 'interior' | 'layout'>,
 	options: {
 		readonly offices?: boolean;
-		/** Window dolls (#1483, Options > Experimental): one or two behind second-floor windows. */
+		/**
+		 * Window dolls (#1483): one or two behind second-floor windows. The game
+		 * always asks for them (#1778, #1863); tests leave them out to compare.
+		 */
 		readonly windows?: boolean;
 		/** Rooftop dolls (#1822, with the Endless economy): on roofs a stair comes out on. */
 		readonly roofs?: boolean;

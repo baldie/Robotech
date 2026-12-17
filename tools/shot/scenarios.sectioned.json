@@ -59,20 +59,20 @@
 		"hud": true
 	},
 	"window-glint": {
-		"about": "Window dolls (#1483, Options > Experimental): from the cockpit of a Guardian stood across the street from the first window doll, its glint in the second-floor window. window-glint-fly is the fighter low there",
-		"query": "biome=city&cityseed=5&intro=0&windowdolls=on&at=windowdollfar",
+		"about": "Window dolls (#1483): from the cockpit of a Guardian stood across the street from the first window doll, its glint in the second-floor window. window-glint-fly is the fighter low there",
+		"query": "biome=city&cityseed=5&intro=0&at=windowdollfar",
 		"frame": 40,
 		"camera": "craft,0,~0,-3,2"
 	},
 	"window-glint-fly": {
 		"about": "Window dolls (#1483): from the cockpit of the fighter low across the street from the glinting window",
-		"query": "biome=city&cityseed=5&intro=0&windowdolls=on&at=windowdollfly",
+		"query": "biome=city&cityseed=5&intro=0&at=windowdollfly",
 		"frame": 12,
 		"camera": "craft,0,~0,-14,1"
 	},
 	"window-punch": {
 		"about": "Window dolls (#1483): a Battloid stood before a window doll presses Use; the punch-in cut from inside the room, behind the doll, about 1.4 s in, the doll on its way out to the fist. Add --frames for the cut's strip",
-		"query": "biome=city&cityseed=5&intro=0&windowdolls=on&at=windowdoll",
+		"query": "biome=city&cityseed=5&intro=0&at=windowdoll",
 		"steps": [
 			{
 				"frame": 40,
@@ -83,7 +83,7 @@
 	},
 	"window-rubble": {
 		"about": "Window dolls (#1619): the first window doll's building (539 in city 5) brought down; its doll thrown onto the pile (a loot beam there), no glint left over the rubble",
-		"query": "biome=city&cityseed=5&intro=0&windowdolls=on&at=windowdollfar&shotruin=539:rubble",
+		"query": "biome=city&cityseed=5&intro=0&at=windowdollfar&shotruin=539:rubble",
 		"frameMs": 250,
 		"frame": 100,
 		"camera": "building:539,40,~0,-35"
