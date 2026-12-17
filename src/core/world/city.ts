@@ -31,7 +31,7 @@ import {
 import { furnitureBoxes, streetPropBoxes } from '../city/solids';
 import { storeBoxes, type StorePiece } from '../city/depotStores';
 import { depotsOf } from '../depot/depots';
-import { depotMast, mastSolids } from '../depot/mast';
+import { depotMastSolids } from '../depot/mast';
 import { ownFittings } from '../city/fittings';
 import { bridgeBoxes, gantryBoxes, highwayBoxes, levelBoxes, partBox, span } from './structure';
 import { view, type World, type WorldBox } from './world';
@@ -227,8 +227,7 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 /** The depots' masts' boxes (#1699), each its depot's fitting (core/city/fittings), never a part. */
 function mastEntries(layout: CityLayout): WorldBox[] {
 	return depotsOf(layout).flatMap((d) => {
-		const top = Math.max(...layout.buildings[d.building]!.parts.map((p) => p.y1));
-		const boxes = mastSolids(depotMast(d, top));
+		const boxes = depotMastSolids(layout, d);
 		ownFittings(d.building, boxes);
 		return boxes.map((b): WorldBox => ({ box: b, layers: LAYER.STRUCTURE }));
 	});

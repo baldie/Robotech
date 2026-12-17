@@ -25,7 +25,9 @@ import {
 	nearestCast,
 	type HullVolume
 } from './core/camera/hull';
+import { holdProgress } from './core/hold/hold';
 import {
+	activeHold,
 	canReplay,
 	catapultFired,
 	racksOut,
@@ -203,6 +205,18 @@ import {
 } from './core/audio/film';
 import { createReadySignal } from './ui/ready';
 import { pickPrecompile, precompile } from './render/precompile';
+import { biomeReady } from './render/biomeReady';
+import {
+	biomeName,
+	cardCover,
+	cardHolds,
+	defaultCardTuning,
+	pickBiomeCard,
+	startCard,
+	stepCard,
+	type BiomeCard
+} from './core/biomeCard/card';
+import { createBiomeCardView } from './ui/biomeCard';
 import { doorsClosed } from './core/mission/doors';
 import { heldView, startHold, type Hold } from './core/camera/hold';
 import { createTargetMarker, pickAcquire } from './ui/hud/targetMarker';
@@ -226,6 +240,7 @@ import { bindRepairRing } from './ui/hud/repairRing';
 import { bindRepairRadial, pickRepairHud, repairKey } from './ui/hud/repairRadial';
 import type { RepairAudio } from './ui/repairAudio';
 import { depotsOf, toughenLastDepot } from './core/depot/depots';
+import { mastRounds, pickShotMastMarks } from './core/depot/mast';
 import { repairFill } from './core/depot/repair';
 import { liftFill } from './core/spacy/lift';
 import { carriedBeacon, carriedTape } from './core/depot/carry';
@@ -257,13 +272,8 @@ import { pickScorch, transformBurst, type Jet } from './core/exhaust/scorch';
 import type { BreakablesKit } from './render/city/breakablesView';
 import type { AcUnitView } from './render/city/acUnitView';
 import type { RuinKit } from './render/city/ruinView';
-import {
-	feelsTremor,
-	footprintOf,
-	onBuilding,
-	RUIN_STAGES,
-	type RuinEvent
-} from './core/city/ruin';
+import { feelsTremor, footprintOf, RUIN_STAGES, type RuinEvent } from './core/city/ruin';
+import { attachmentsOf } from './core/city/attachments';
 import { joltOf } from './core/city/breakThrough';
 import { askStreet, fallenBox, streetCrossings, worldStepMs } from './core/worldStep';
 import type { GlassAudio } from './ui/glassAudio';
@@ -294,7 +304,9 @@ import type { BlastDoorAudio } from './ui/blastDoorAudio';
 import type { Quat, Vec3 } from './core/math';
 import type { Ear } from './core/audio/intruder';
 import { buildingEvent, impactEvent, pickImpactSound } from './core/audio/city';
-import { buildingParts, footSurface, groundSurface, surfaceAt } from './core/city/surface';
+import { buildingParts, groundSurface, surfaceAt } from './core/city/surface';
+import { footSurface } from './core/place/underfoot';
+import { canShootNow } from './core/place/place';
 import {
 	cityTilt,
 	easeTilt,
@@ -465,7 +477,7 @@ import { pickBlastDoors } from './core/audio/blastDoors';
 import { pickShieldSfx, shieldAbsorbed } from './core/audio/shield';
 import { createVictory, createWaveHud, victoryChoices, type VictoryView } from './ui/hud/waveHud';
 import { createBarrageAlert } from './ui/hud/barrageAlert';
-import { pickBarrageWarn, type BarrageView } from './core/beacon/barrage';
+import { barrageWarn, type BarrageView } from './core/beacon/barrage';
 import { CITY_FLOOR } from './core/guardian/floor';
 import type { BarrageRing } from './render/city/barrageRing';
 import type { BarrageSiren } from './ui/barrageSiren';
@@ -902,6 +914,37 @@ const city =
 if (pickPrecompile(search)) precompile(game.scene);
 loading.remove();
 overlay?.ready();
+// The biome card (#1756, Options > Experimental > Biome card): after the start (the title's
+// launch press, or the boot with no title), black with the biome's name until the renderer
+// is ready (render/biomeReady), then a fade; the run is not stepped until it has ended
+// (core/biomeCard). Not with the multiplayer tracer, whose world does not wait for one tab.
+const cardOn = pickBiomeCard(search) && !pickMpTabs(search);
+const cardTuning = {
+	...defaultCardTuning,
+	// Reduced motion cuts instead of fading.
+	fadeMs: prefersReducedMotion() ? 0 : defaultCardTuning.fadeMs
+};
+const cardView = cardOn
+	? createBiomeCardView(document.querySelector<HTMLElement>('#biome-card')!, biomeName(biome))
+	: null;
+/** The card, while it is up or once it has opened; null before the start raises it. */
+let card: BiomeCard | null = cardOn && !intro ? startCard() : null;
+/** The title's launch press raises the card (the title itself is never held). */
+let cardArmed = cardOn && !!intro;
+/** The renderer's word that the biome is in, or gave up waiting (#1756): handed to the card each step. */
+let biomeIn = false;
+/** Wall-clock ms the readiness wait may take before the card fades in anyway. */
+const BIOME_READY_CAP_MS = 8000;
+if (cardOn)
+	void biomeReady(game.scene, {
+		city: biome === 'city',
+		precompile: pickPrecompile(search),
+		capMs: BIOME_READY_CAP_MS
+	}).then((inTime) => {
+		biomeIn = true;
+		// For a headless check and the load-time measure: whether it was ready or the cap came first.
+		document.body.dataset['biomeReady'] = inTime ? 'ready' : 'capped';
+	});
 // Protoculture (#361), standard with On foot: the
 // chime when one is picked up, and its id on the page and as an event for a
 // headless check. With Run meters on, each adds a tick to every bar (#444).
@@ -1608,7 +1651,7 @@ const miaScreen = createMia(hud, () => {
 });
 // The waves (#447): a pip each on the HUD, and the victory stamp after the boss.
 const waveHud = createWaveHud(hud);
-// The barrage's alert (#1618): inside a building in the Destroid's red ring.
+// The barrage's alert (#1618, #1727): every pilot, red while in the Destroid's red ring.
 const barrageAlert = createBarrageAlert(hud);
 // The endless-waves economy (#1616, Options > Experimental > Endless economy): the
 // Protoculture held, the countdown and the depot's store, a list in the middle (#1723).
@@ -2193,6 +2236,8 @@ function foeCracks(feet: Vec3, speed: number) {
  * there. `landed` is the player's rounds after the trees took theirs (#480):
  * a round a tree stopped leaves no hole.
  */
+const shotMastMarks = pickShotMastMarks(search);
+let mastMarksLaid = false;
 function holeShots(step: ReturnType<typeof stepRun>, landed: readonly Shot[]) {
 	if (!holes || rules === spaceRules) return;
 	const shots: HoleShot[] = [];
@@ -2205,13 +2250,18 @@ function holeShots(step: ReturnType<typeof stepRun>, landed: readonly Shot[]) {
 		});
 	for (const s of step.intruderFire?.shots ?? [])
 		if (s.kind === 'pulse' && s.lands === 'world') shots.push(s);
+	const layout = (arrivalCity?.city ?? city)?.layout;
+	// `?shotmastmarks` (#1762, capture only; `view`): rounds up every depot's mast, once.
+	if (shotMastMarks && !mastMarksLaid && layout) {
+		mastMarksLaid = true;
+		for (const d of depotsOf(layout)) shots.push(...mastRounds(layout, d));
+	}
 	// None on a building coming down or down (#581): its walls are not there to mark.
 	const ruins = ruinsNow();
 	const down = ruins?.ruins.fallenIds() ?? [];
-	const layout = (arrivalCity?.city ?? city)?.layout;
 	holes.shoot(
 		down.length && layout
-			? shots.filter((s) => !down.some((id) => onBuilding(layout, id, s.to)))
+			? shots.filter((s) => !down.some((id) => attachmentsOf(layout).carries(id, s.to)))
 			: shots,
 		holesClock
 	);
@@ -2655,8 +2705,9 @@ function ruinEvent(kit: RuinKit, e: RuinEvent, ear: Vec3, feet: Vec3 | null) {
 	const jolt = worldJolt(run, 'collapse', shieldTuning.downShake * Math.max(0.15, 1.3 - d / 150));
 	graze.jolt(jolt);
 	siftCeiling(jolt);
-	// Every mark on its walls and roof goes with them (#581): nothing left in the air.
-	const on = (m: Vec3) => onBuilding(layout, e.building, m);
+	// Every mark on its walls, roof and mast goes with them (#581, #1748, the record #1762): nothing left in the air.
+	const record = attachmentsOf(layout);
+	const on = (m: Vec3) => record.carries(e.building, m);
 	for (const m of scorch?.pool.marks ?? []) if (on(m)) m.live = false;
 	if (holes) dropHoles(holes.pool, on);
 	if (wreckScorch) dropWreckScorch(wreckScorch.pool, on);
@@ -2942,7 +2993,8 @@ function depotFrame(eye: Vec3, live: boolean) {
 	);
 	kitMark.update(kitShown(r.toolkit, { ended, forced: kitShow }));
 	const offered = live && repairNow(run, rules) === 'repair';
-	const fill = repairFill(r, rules.repair.tuning);
+	// The shared hold's ring (#1764): drawn from core's one hold record.
+	const fill = holdProgress(activeHold(run, rules));
 	// Held beside the damaged Veritech with a kit: the ring fills and the sound plays.
 	const held = offered && input.exitHeld();
 	repairOffered = offered;
@@ -3047,7 +3099,7 @@ let beaconAudio: BeaconAudio | null = null;
 let beaconAudioAsked = false;
 /** The barrage's warning (#1618): the last step's view of it, and its ring and siren, loaded when first needed. */
 let barrageNow: BarrageView | null = null;
-const barragePick = pickBarrageWarn(search);
+const barrageOn = barrageWarn(search) !== null;
 let barrageRing: BarrageRing | null = null;
 let barrageSiren: BarrageSiren | null = null;
 let barrageAsked = false;
@@ -3058,12 +3110,12 @@ let barrageAsked = false;
  */
 function barrageFrame(ear: Ear | null, live: boolean) {
 	const view = live ? barrageNow : null;
-	if (view && !barrageAsked && barragePick !== 'off') {
+	if (view && !barrageAsked && barrageOn) {
 		barrageAsked = true;
 		void Promise.all([import('./render/city/barrageRing'), import('./ui/barrageSiren')])
 			.then(([ring, siren]) => {
 				barrageRing = ring.createBarrageRing(game.scene);
-				barrageSiren = siren.createBarrageSiren(engineSound, barragePick);
+				barrageSiren = siren.createBarrageSiren(engineSound);
 			})
 			.catch((error: unknown) => console.error('The barrage warning could not load', error));
 	}
@@ -3783,6 +3835,11 @@ engine.runRenderLoop(() => {
 	// the sim runs at full rate under it (#1604), so the frame's time is the sim's.
 	accumulator = advance(accumulator, dt);
 	for (let i = 0; i < accumulator.steps; i++) {
+		// The biome card holds the run (#1756): its step instead of the run's, the clock still.
+		if (cardHolds(card)) {
+			card = stepCard(card!, biomeIn, cardTuning);
+			continue;
+		}
 		const step = netClient.step(run, runInput, rules);
 		// The run over (#1590): its score's inputs, for the high scores (#1589) and the checks.
 		if (step.over)
@@ -3800,6 +3857,11 @@ engine.runRenderLoop(() => {
 			input.recentre();
 		}
 		run = step.run;
+		// The launch press left the title: the card goes up before the deck moves (#1756).
+		if (cardArmed && prev.intro?.phase === 'title' && run.intro?.phase !== 'title') {
+			cardArmed = false;
+			card = startCard();
+		}
 		// The barrage's warning (#1618): what the step said of it, for the ring, the siren and the alert.
 		barrageNow = step.barrage ?? null;
 		// The intruder's wake (#226, #1475): one fixed step of it, from the lead as stepped, on the run clock.
@@ -4173,9 +4235,9 @@ engine.runRenderLoop(() => {
 				blastHit?.('dumbfire', at, 1, 0, false, 1, run.beacon?.planted?.building ?? -1);
 				const ear = bodyAt(run);
 				const d = Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z);
-				// Not in a car (#1628): a blast near it is a lurch on foot, nothing in the seat.
+				// In a car (#1735), only a round landing within its blast of the car rocks the seat.
 				graze.jolt(
-					worldJolt(run, 'strike', shieldTuning.downShake * Math.max(0.15, 1.2 - d / 160))
+					worldJolt(run, 'strike', shieldTuning.downShake * Math.max(0.15, 1.2 - d / 160), at)
 				);
 			}
 		}
@@ -4371,6 +4433,12 @@ engine.runRenderLoop(() => {
 	run = handoff.run;
 	// The build is half a second of main-thread work: not time to fly through.
 	if (handoff.slow) discardDelta = true;
+	// The biome card (#1756): only read here, as black as its step left it.
+	if (cardView) {
+		cardView.show(cardCover(card, cardTuning), card?.phase === 'black' ? card.phaseMs : 0);
+		const cardSaid = card?.phase ?? 'armed';
+		if (document.body.dataset['card'] !== cardSaid) document.body.dataset['card'] = cardSaid;
+	}
 	const alpha = accumulator.carry / STEP_MS;
 	const pose = interpolatePose(run.craftBefore, run.craft, alpha);
 	// The impact frame inks the fighter; the bubble's flare would swallow it whole.
@@ -4828,7 +4896,9 @@ engine.runRenderLoop(() => {
 		ended === null &&
 		down === null &&
 		!paused &&
-		caps.gun;
+		caps.gun &&
+		// Nothing to fire where the pilot's place says not (#1731, #1763): the hangar.
+		canShootNow(run.places);
 	// Out of the machine (#222): no Transform; Get out at rest on its feet, Get in beside it.
 	// In space (#905) it waits for free flight: the title, the deck and the launch stay as they were.
 	const transformHidden =
@@ -4917,7 +4987,14 @@ engine.runRenderLoop(() => {
 	// The missiles (#221): ready in the fighter the player flies. The button
 	// shows, filling as the pods reload; the seeker pips as the lock builds.
 	const missiles = run.missiles;
-	const launchable = !!missiles && missileReady(run) && ended === null && down === null && !paused;
+	// Never where the pilot's place says not (#1731, #1763): the hangar.
+	const launchable =
+		!!missiles &&
+		missileReady(run) &&
+		ended === null &&
+		down === null &&
+		!paused &&
+		canShootNow(run.places);
 	contact = contactMade(contact, run);
 	missileButton.show(launchable && contact && modeShows(playerMode, 'missile'));
 	// Counted (#442): with the bay empty the button stays, empty, and nothing locks.
