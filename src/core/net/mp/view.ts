@@ -17,6 +17,7 @@ import { playerLook, tagLook, type PlayerLook } from '../radarMark';
 import { roomCitySearch } from '../mpTabs';
 import type { MpClient } from './client';
 import type { ParkedCraft, Pose, SeatBody, SeatId } from './messages';
+import { packParked, withoutParked } from './parked';
 
 /** Which side a field is on. */
 export type Side = 'shared' | 'local';
@@ -53,9 +54,12 @@ export const VIEW_FIELDS: Readonly<Record<string, { readonly side: Side; readonl
 		'seat.body': { side: 'shared', why: 'craft or pilot on foot (#1607)' },
 		'seat.pose': {
 			side: 'shared',
-			why: "the body's newest pose: the sender's own on its page, the room's elsewhere"
+			why: "the body's newest pose, its parked craft apart: the sender's own on its page, the room's elsewhere"
 		},
-		'seat.parked': { side: 'shared', why: 'the Veritech left parked, its place and form (#1737)' },
+		'seat.parked': {
+			side: 'shared',
+			why: 'the Veritech left parked (#1737), at the precision the wire packs it to (#1758): a millimetre, a ten-thousandth'
+		},
 		'seat.radarDot': {
 			side: 'shared',
 			why: 'the map dot: a white ring, the seat colour inside (#1592)'
@@ -139,8 +143,9 @@ export function worldView(page: PageInput): WorldView {
 				name: entry.name,
 				colour: entry.colour,
 				body: pose?.body ?? null,
-				pose,
-				parked: pose?.parked ?? null,
+				pose: pose && withoutParked(pose),
+				// As the wire packs it (#1758), on the sender's page too: that is what every other page draws.
+				parked: pose?.parked ? packParked(pose.parked) : null,
 				radarDot: playerLook(entry.colour),
 				tagDot: tagLook(entry.colour),
 				drawnPose: mine ? page.own : (drawn.get(entry.id) ?? null)
