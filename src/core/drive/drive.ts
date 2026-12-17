@@ -32,6 +32,7 @@ import {
 } from '../onfoot/pilot';
 import type { FootSurroundings } from '../onfoot/exit';
 import type { Vec3 } from '../math';
+import { fireOf, type CarFire } from './fuse';
 
 /** The three ways a car drives (core/city/kits RIVER_CARS's shapes). */
 export type CarClass = 'car' | 'sedan' | 'van';
@@ -232,13 +233,17 @@ export const DRIVER_SIDE = -1;
 /**
  * What a parked car is now, which the street's breakables still hold for the
  * cars nobody has moved (render/city/breakablesView, #224): whole drives;
- * dented takes the pilot in but will not start (David, 2026-12-14); gone (blown
+ * dented takes the pilot in but will not start (David, 2026-12-14); burning
+ * (its fuse lit, #1853) takes nobody in, and blows on its own; gone (blown
  * to rubble, or cleared off a hatch) is not there.
  */
-export type CarCondition = 'whole' | 'dented' | 'gone';
+export type CarCondition = 'whole' | 'dented' | 'burning' | 'gone';
 
-/** A car somebody has moved (#810): where it was left, how hurt, and whether it still runs. */
-export interface MovedCar {
+/**
+ * A car somebody has moved (#810): where it was left, how hurt, and whether it
+ * still runs. Emptied, it burns, then blows (#1853, drive/fuse `CarFire`).
+ */
+export interface MovedCar extends CarFire {
 	readonly id: number;
 	readonly x: number;
 	readonly y: number;
@@ -430,7 +435,7 @@ export const SEAT_FLOOR: Readonly<Partial<Record<ItemRef, number>>> = {
 export function carNow(
 	car: ParkedCar,
 	moved: readonly MovedCar[] | undefined
-): ParkedCar & { readonly health: number | null; readonly dead: boolean } {
+): ParkedCar & CarFire & { readonly health: number | null; readonly dead: boolean } {
 	const m = moved?.find((c) => c.id === car.id);
 	if (!m) return { ...car, health: null, dead: false };
 	return {
@@ -441,7 +446,8 @@ export function carNow(
 		heading: m.heading,
 		health: m.health,
 		dead: m.dead,
-		doorOpen: m.doorOpen ?? false
+		doorOpen: m.doorOpen ?? false,
+		...fireOf(m)
 	};
 }
 
@@ -478,7 +484,7 @@ export function carOffer(
 		const d = carDistance(car, x, z);
 		if (d > t.reach || d >= bestD) continue;
 		const was = car.health === null ? condition(car.id) : 'whole';
-		if (was === 'gone') continue;
+		if (was === 'gone' || was === 'burning') continue;
 		bestD = d;
 		best = { car: parked, runs: was === 'whole' && !car.dead, seat: seatSide(car, x, z) };
 	}
@@ -505,6 +511,8 @@ export function boardCar(
 		health: car.health ?? t.classes[car.cls].health,
 		dead: !offer.runs,
 		doorOpen: false,
+		// A burning car keeps its fuse (#1853): getting in never relights it.
+		...fireOf(car),
 		vx: 0,
 		vz: 0,
 		vy: 0,
@@ -536,7 +544,8 @@ export function parkCar(d: Drive): MovedCar {
 		heading: d.heading,
 		health: d.health,
 		dead: d.dead,
-		doorOpen: d.doorOpen ?? false
+		doorOpen: d.doorOpen ?? false,
+		...fireOf(d)
 	};
 }
 

@@ -3885,6 +3885,16 @@ engine.runRenderLoop(() => {
 			const distance = Math.hypot(a.x - ear.x, a.y - ear.y, a.z - ear.z);
 			cityAudio?.hear([{ event: 'carHit', distance }]);
 		}
+		// A driven or moved car whose fuse burnt down (#1853, core/drive/fuse): it blows as a
+		// street car does (#479), its fireball in the fire that burnt on it, the boom, the knock
+		// on the street round it and its scorch.
+		for (const blew of step.carBlasts ?? []) {
+			(arrivalCity?.city ?? city)?.drive?.blew(blew.id, blew.at);
+			const at = { x: blew.at.x, y: blew.at.y + 1, z: blew.at.z };
+			cityHit()?.('missile', at, CAR_BLAST.knockStrength);
+			carBlasts.push(at);
+			carsDown.push(at);
+		}
 		// Shot trees (#480): a round that strikes a standing tree lands on it, and wears it down.
 		const street = breakablesNow();
 		const treeShots =

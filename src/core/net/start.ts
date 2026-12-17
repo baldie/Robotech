@@ -254,7 +254,9 @@ function hurtCars(r: Run, rules: RunRules, count: number): Run {
 			z: car.z,
 			heading: car.heading,
 			health,
-			dead: health <= 0
+			dead: health <= 0,
+			// The dead one is a wreck already (#1853): blown, so no fuse lights on the first step.
+			...(health <= 0 ? { blown: true as const } : {})
 		});
 	});
 	return { ...r, cars };

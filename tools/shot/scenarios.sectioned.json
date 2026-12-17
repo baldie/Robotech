@@ -564,7 +564,7 @@
 		"hud": true
 	},
 	"car-dead": {
-		"about": "A driven car that died under the pilot (#810): the street's dented car, the pilot still at the wheel",
+		"about": "A driven car that died under the pilot (#810): the street's dented car, burning on its fuse (#1853), the pilot still at the wheel",
 		"query": "biome=city&cityseed=5&intro=0&at=chase&shotdrive=dying&death=off",
 		"frame": 30,
 		"camera": "pilot,10,~140,-25"
@@ -804,10 +804,10 @@
 		"hud": true
 	},
 	"car-lost": {
-		"about": "The pilot lost with the car (#1404): the car destroyed with the pilot in it, MIA on that step, the HUD gone under the stamp",
+		"about": "The pilot lost with the car (#1404): the car blows with the pilot in it, its 5 s fuse after it was emptied (#1853), MIA on that step, the HUD gone under the stamp",
 		"query": "biome=city&cityseed=5&intro=0&at=chase&shotdrive=dying",
-		"frameMs": 48,
-		"frame": 45,
+		"frameMs": 100,
+		"frame": 66,
 		"camera": "pilot,10,~140,-25"
 	},
 	"destroid-cut": {
