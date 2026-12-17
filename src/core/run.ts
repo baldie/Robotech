@@ -165,6 +165,7 @@ import {
 	emptyRacks,
 	holdRepair,
 	rackAt,
+	repairHold,
 	repairOffer,
 	spareRepair,
 	takeToolkit,
@@ -173,6 +174,7 @@ import {
 	type RepairOffer,
 	type RepairTuning
 } from './depot/repair';
+import type { Hold } from './hold/hold';
 import {
 	createHand,
 	drop,
@@ -2510,6 +2512,15 @@ export type UseOffer =
 	| 'raise'
 	| null;
 
+/**
+ * The player's hold on offer now (#1764), the one record the HUD draws its
+ * ring from: the repair's beside the damaged Veritech with a kit; else null.
+ * The hangar's lift joins it after PR #1746 (#1730).
+ */
+export function activeHold(run: Run, rules: RunRules): Hold | null {
+	return run.repair && repairNow(run, rules) === 'repair' ? repairHold(run.repair) : null;
+}
+
 /** What the context button does for repair now (#446): take a toolkit, hold to repair, or nothing. */
 export function repairNow(run: Run, rules: RunRules): RepairOffer {
 	const r = rules.repair;
@@ -3061,7 +3072,7 @@ function useRepair(
 			repair: { taken: true, repaired: false }
 		};
 	}
-	const held = holdRepair(r, fix, holding, STEP_MS, rules.repair.tuning);
+	const held = holdRepair(r, fix, holding, STEP_MS);
 	if (held.repair === r) return step;
 	if (!held.done) return { ...step, run: { ...run, repair: held.repair } };
 	return {

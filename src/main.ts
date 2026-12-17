@@ -25,7 +25,9 @@ import {
 	nearestCast,
 	type HullVolume
 } from './core/camera/hull';
+import { holdProgress } from './core/hold/hold';
 import {
+	activeHold,
 	canReplay,
 	catapultFired,
 	racksOut,
@@ -2989,7 +2991,8 @@ function depotFrame(eye: Vec3, live: boolean) {
 	);
 	kitMark.update(kitShown(r.toolkit, { ended, forced: kitShow }));
 	const offered = live && repairNow(run, rules) === 'repair';
-	const fill = repairFill(r, rules.repair.tuning);
+	// The shared hold's ring (#1764): drawn from core's one hold record.
+	const fill = holdProgress(activeHold(run, rules));
 	// Held beside the damaged Veritech with a kit: the ring fills and the sound plays.
 	const held = offered && input.exitHeld();
 	repairOffered = offered;
