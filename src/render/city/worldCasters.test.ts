@@ -29,4 +29,20 @@ describe('world casters in the city rig (#1650)', () => {
 			far
 		]);
 	});
+
+	it('chooses a mover by where it is now, not where its bounds were first taken (#1854)', () => {
+		const scene = new Scene(new NullEngine());
+		// A tram car: its bounds left unsynced, as toMesh leaves every city mesh, then let move.
+		const tram = CreateBox('tram', { size: 1 }, scene);
+		tram.doNotSyncBoundingInfo = true;
+		castShadow(scene, [tram]);
+		tram.computeWorldMatrix(true);
+		tram.getBoundingInfo();
+		tram.position.x = 500;
+		tram.computeWorldMatrix(true);
+		const nearFocus = (m: {
+			getBoundingInfo(): { boundingSphere: { centerWorld: { x: number } } };
+		}) => Math.abs(m.getBoundingInfo().boundingSphere.centerWorld.x - 500) < 50;
+		expect(gatherWorldCasters(scene, { x: 500, y: 0, z: 0 }, 1e6, [], nearFocus)).toEqual([tram]);
+	});
 });
