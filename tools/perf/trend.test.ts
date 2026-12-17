@@ -218,3 +218,18 @@ describe('npm run perf arguments', () => {
 		expect(typeof parsePerfArgs(['--frame-ms', '0'])).toBe('string');
 	});
 });
+
+describe('the route id of a phone or remote-craft run (#1808)', () => {
+	it('keeps the standard route as it was and gives each variant its own', async () => {
+		const { routeId, ROUTE_VERSION } = await import('./route.ts');
+		expect(routeId({})).toBe(ROUTE_VERSION);
+		expect(routeId({ ghosts: 0 })).toBe(ROUTE_VERSION);
+		const ids = [
+			routeId({ phone: true }),
+			routeId({ phone: true, ghosts: 1 }),
+			routeId({ phone: true, ghosts: 7 }),
+			routeId({ ghosts: 7 })
+		];
+		expect(new Set([...ids, ROUTE_VERSION]).size).toBe(5);
+	});
+});

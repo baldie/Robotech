@@ -98,6 +98,12 @@ export interface Lead {
 	/** The endless boss, a Quadrono ace in blue rather than Miriya (#1831, spec §8.3); render reads it. */
 	readonly ace?: true;
 	/**
+	 * Its edge (#1824, core/waves `edgeOf`, guide/skill `sharpen`): how far
+	 * past the endless waves' cap its wave came, each level a step sharper
+	 * and better armed. Absent or 0: its role's skill as it is.
+	 */
+	readonly edge?: number;
+	/**
 	 * Minmei's song has it (#450, core/cassette): held, reeling (the boss),
 	 * or woken and never held again. Absent or null: it never heard it.
 	 */

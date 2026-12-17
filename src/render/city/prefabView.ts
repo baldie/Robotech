@@ -1,5 +1,4 @@
-// Pre-built buildings (#1295, core/city/prefabs; standard, `?prefabs=old` the
-// generated ones everywhere), drawn: each prefab building's model, instanced
+// Pre-built buildings (#1295, core/city/prefabs; standard), drawn: each prefab building's model, instanced
 // from the sealed `prefabs` kit (kitView.ts InstanceSet, as the street's
 // props), stood where the layout put it. Its parts are the shell's (render/
 // city/build prefabStandIn): set in from its walls, they stand in for it past

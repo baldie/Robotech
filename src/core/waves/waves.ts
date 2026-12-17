@@ -55,6 +55,12 @@ export interface Slot {
 	 * not Miriya, who cannot die on wave 3 and again on wave 5. Render reads it.
 	 */
 	readonly ace?: true;
+	/**
+	 * Its edge (#1824): how many endless waves past the cap and the
+	 * all-officer mix it came, each a step sharper, better armed and, later,
+	 * tougher (`HULL`; guide/skill `sharpen`). Absent or 0: as its tier is.
+	 */
+	readonly edge?: number;
 }
 
 /**
@@ -139,7 +145,15 @@ export type WaveTuning = Omit<typeof WAVES, 'lineup'> & {
 	readonly endless?: boolean;
 	/** The run opens won, the boss just down (#1590, `?wave=won`): capture of the Victory choice. */
 	readonly won?: boolean;
+	/**
+	 * Which endless waves have the boss (#1824, Options > Experimental, `?endlessboss=fifth`):
+	 * absent or `every`, every one (today); `fifth`, spec §8.3's, every fifth wave, the rest bought from a budget.
+	 */
+	readonly bosses?: EndlessBosses;
 };
+
+/** Which endless waves have a boss (#1824): every one (today), or every fifth (spec §8.3). */
+export type EndlessBosses = 'every' | 'fifth';
 
 /** A raid's break-in (#834): the hole blasted for the wave, its foes' entry, and the blast's wait. */
 export interface RaidBreak {
@@ -254,9 +268,10 @@ export function dropFoe(
 		before: top,
 		orientation: faceDown(h),
 		moving: false,
-		health: createHealth(slot.tier),
+		health: slotHealth(slot),
 		role: slot.role,
 		...(slot.ace ? { ace: true as const } : {}),
+		...edgeOn(slot),
 		drop: { delayMs, to, speed: 0 }
 	};
 }
@@ -314,9 +329,10 @@ function wallFoe(
 		before: behind,
 		orientation: lookRotation(unit({ x: h.x, y: -0.12, z: h.z })),
 		moving: false,
-		health: createHealth(slot.tier),
+		health: slotHealth(slot),
 		role: slot.role,
 		...(slot.ace ? { ace: true as const } : {}),
+		...edgeOn(slot),
 		drop: {
 			delayMs: own?.delayMs ?? delayMs,
 			via: at(tuning.wall.through, y),
@@ -625,8 +641,11 @@ export function canGoAgain(waves: Waves | null, tuning: WaveTuning | null | unde
  *
  * The curve, endless wave `k` (k = 1 is the fourth wave): more foes first, up
  * to `cap`, then a tougher mix, every tactical pod in turn an officer's.
- * One boss in every wave (Miriya is one pilot: a wave never has two). Taste
- * call (taste:pacing): every number is a guess, not yet seen by David.
+ * One boss in every wave (Miriya is one pilot: a wave never has two). Then
+ * (#1824, David: "Keep climbing") every wave past that plateau, about wave
+ * 15, is a level of edge sharper: smarter and better armed first, tougher
+ * later (`HULL`), with no ceiling, so even a maxed-out run ends. Taste call
+ * (taste:pacing): every number is a guess, not yet seen by David.
  */
 export const ENDLESS = {
 	/** The most foes in one wave: past this it only gets tougher, never bigger (phones). */
@@ -639,9 +658,52 @@ export const ENDLESS = {
 	officerEvery: 2
 } as const;
 
+/**
+ * Spec §8.3's endless waves (#1824, `?endlessboss=fifth`): a boss every fifth
+ * wave, and each wave bought with a budget at these prices (about their hits).
+ * Wave 3, the boss and two officers, costs 16; wave `n` has `16 + 3 (n - 3)`.
+ */
+export const BUDGET = {
+	price: { tactical: 1, officer: 3, boss: 10 },
+	start: 16,
+	step: 3,
+	/** A boss every this many waves (5, 10, 15...). */
+	bossEvery: 5
+} as const;
+
+/**
+ * The foes' hulls past the plateau (#1824): from edge level `from` on, each
+ * level adds `step` of their tier's hits, without a ceiling. After their
+ * minds and guns (guide/skill `EDGE`): Scout's lean, smarter before tougher.
+ * Taste call (taste:pacing): guesses, not yet seen by David.
+ */
+export const HULL = { from: 6, step: 0.08 } as const;
+
+/** A slot's hits to kill: its tier's, raised by its edge's hull (#1824). */
+export function slotHits(slot: Slot): number {
+	const past = Math.max(0, Math.floor(slot.edge ?? 0) - HULL.from + 1);
+	return past > 0 ? Math.round(TIERS[slot.tier] * (1 + HULL.step * past)) : TIERS[slot.tier];
+}
+
+/** A foe's health for its slot (#1824): its tier's, tougher past the plateau. */
+function slotHealth(slot: Slot) {
+	const hits = slotHits(slot);
+	return hits === TIERS[slot.tier] ? createHealth(slot.tier) : { max: hits, left: hits };
+}
+
+/** The slot's edge for the foe's record (#1824), only when it has one. */
+const edgeOn = (slot: Slot): { edge?: number } => (slot.edge ? { edge: slot.edge } : {});
+
 /** How tough a wave is: the hits it takes to bring every foe of it down. */
 export function waveStrength(slots: readonly Slot[]): number {
-	return slots.reduce((sum, s) => sum + TIERS[s.tier], 0);
+	return slots.reduce((sum, s) => sum + slotHits(s), 0);
+}
+
+/** Whether endless wave `k` has the boss (#1824): every wave, or every fifth with `fifth`. */
+export function bossWave(k: number, bosses: EndlessBosses = 'every'): boolean {
+	return (
+		bosses !== 'fifth' || (LINEUP.length + Math.max(1, Math.floor(k))) % BUDGET.bossEvery === 0
+	);
 }
 
 /**
@@ -649,27 +711,102 @@ export function waveStrength(slots: readonly Slot[]): number {
  * lead first (the boss), the escorts in an order drawn from `seed` and `k`.
  * The same `k` and seed give the same wave; the seed never changes how tough.
  */
-export function endlessLineup(k: number, seed: number, t: typeof ENDLESS = ENDLESS): Slot[] {
+export function endlessLineup(
+	k: number,
+	seed: number,
+	t: typeof ENDLESS = ENDLESS,
+	bosses: EndlessBosses = 'every'
+): Slot[] {
 	const n = Math.max(1, Math.floor(k));
-	const count = Math.min(t.cap, t.first + n - 1);
-	const officers = Math.min(count - 1, t.officers + Math.floor((n - 1) / t.officerEvery));
-	const escorts: Slot[] = [
-		...Array.from({ length: officers }, () => SLOTS.officer),
-		...Array.from({ length: count - 1 - officers }, () => SLOTS.tactical)
-	];
+	const [lead, ...escorts] = plainLineup(n, t, bosses);
 	// Which escort comes through first, drawn from the seed (seeded(), never Math.random).
 	const rnd = seeded((seed ^ Math.imul(n, 0x9e3779b1)) >>> 0);
 	for (let i = escorts.length - 1; i > 0; i--) {
 		const j = Math.floor(rnd() * (i + 1));
 		[escorts[i], escorts[j]] = [escorts[j]!, escorts[i]!];
 	}
-	return [{ ...SLOTS.boss, ace: true }, ...escorts];
+	// The endless boss is a Quadrono ace in blue, never Miriya (#1831, spec §8.3).
+	const slots = [lead!, ...escorts].map((s) =>
+		s.role === 'boss' ? { ...s, ace: true as const } : s
+	);
+	// Past the plateau (#1824), every foe of the wave carries its edge.
+	const edge = edgeOf(n, t, bosses);
+	return edge > 0 ? slots.map((s) => ({ ...s, edge })) : slots;
+}
+
+/** Endless wave `n`'s slots before the shuffle and the edge: the lead (its toughest) first. */
+function plainLineup(n: number, t: typeof ENDLESS, bosses: EndlessBosses): Slot[] {
+	if (bosses === 'fifth') return budgetLineup(n, t);
+	const count = Math.min(t.cap, t.first + n - 1);
+	const officers = Math.min(count - 1, t.officers + Math.floor((n - 1) / t.officerEvery));
+	return [
+		SLOTS.boss,
+		...Array.from({ length: officers }, () => SLOTS.officer),
+		...Array.from({ length: count - 1 - officers }, () => SLOTS.tactical)
+	];
+}
+
+/**
+ * Spec §8.3's wave (#1824, `fifth`): its budget spent on a boss every fifth
+ * wave, then officers, then tactical pods with what is left, never more than
+ * `cap` foes. Wave 4 is an officer leading five more and a pod (19); wave 5
+ * the boss and four officers (22); wave 6 on, eight officers.
+ */
+function budgetLineup(n: number, t: typeof ENDLESS): Slot[] {
+	const { price } = BUDGET;
+	let left = BUDGET.start + BUDGET.step * n;
+	const slots: Slot[] = [];
+	if (bossWave(n, 'fifth')) {
+		slots.push(SLOTS.boss);
+		left -= price.boss;
+	}
+	while (slots.length < t.cap && left >= price.officer) {
+		slots.push(SLOTS.officer);
+		left -= price.officer;
+	}
+	while (slots.length < t.cap && left >= price.tactical) {
+		slots.push(SLOTS.tactical);
+		left -= price.tactical;
+	}
+	return slots.length ? slots : [SLOTS.tactical];
+}
+
+/** A wave at the plateau (#1824): the cap's count, and no tactical pod left in it. */
+const full = (slots: readonly Slot[], t: typeof ENDLESS) =>
+	slots.length >= t.cap && slots.every((s) => s.role !== 'tactical');
+
+const PLATEAU = new Map<string, number>();
+
+/**
+ * The first endless wave at the plateau (#1824): the cap's count, all
+ * officers (and the boss). Today's curve reaches it at k = 11 (wave 14);
+ * spec §8.3's at k = 3 (wave 6), its non-boss waves capped.
+ */
+export function plateauOf(t: typeof ENDLESS = ENDLESS, bosses: EndlessBosses = 'every'): number {
+	const key = `${t.cap}/${t.first}/${t.officers}/${t.officerEvery}/${bosses}`;
+	let k = PLATEAU.get(key);
+	if (k === undefined) {
+		k = 1;
+		while (k < 1000 && !full(plainLineup(k, t, bosses), t)) k++;
+		PLATEAU.set(key, k);
+	}
+	return k;
+}
+
+/** Endless wave `k`'s edge (#1824): how many waves past the plateau it is; 0 up to it. */
+export function edgeOf(
+	k: number,
+	t: typeof ENDLESS = ENDLESS,
+	bosses: EndlessBosses = 'every'
+): number {
+	return Math.max(0, Math.floor(k) - plateauOf(t, bosses));
 }
 
 /** Wave `index`'s slots: the lineup's, then (endless, #1590) the generator's. */
 export function waveSlots(tuning: WaveTuning, index: number, waves: Waves): readonly Slot[] {
 	const past = index - tuning.lineup.length + 1;
-	if (waves.endless && past >= 1) return endlessLineup(past, waves.endless.seed);
+	if (waves.endless && past >= 1)
+		return endlessLineup(past, waves.endless.seed, ENDLESS, tuning.bosses);
 	return tuning.lineup[index] ?? [];
 }
 
@@ -693,12 +830,20 @@ export function pickWaves(search: string): WaveTuning | null {
 	const raw = params.get('waves')?.trim().toLowerCase();
 	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	if (raw === 'off' || raw === '0' || raw === 'false') return null;
+	// `?endlessboss=fifth` (#1824, Options > Experimental), `sim`: spec §8.3's endless waves.
+	const base: WaveTuning = pickBosses(search) === 'fifth' ? { ...WAVES, bosses: 'fifth' } : WAVES;
 	// `?wave=endless` (#1590) opens on the first endless wave, for capture and debug.
 	const word = params.get('wave')?.trim().toLowerCase();
-	if (word === 'endless') return { ...WAVES, start: WAVES.lineup.length, endless: true };
+	if (word === 'endless') return { ...base, start: WAVES.lineup.length, endless: true };
 	// `?wave=won` opens with the boss just down: the Victory stamp, then its choice.
-	if (word === 'won') return { ...WAVES, start: WAVES.lineup.length - 1, won: true };
+	if (word === 'won') return { ...base, start: WAVES.lineup.length - 1, won: true };
 	// `?wave=2` or `3` opens on that wave, for capture and debug.
 	const wave = Math.floor(Number(params.get('wave')));
-	return wave >= 2 && wave <= WAVES.lineup.length ? { ...WAVES, start: wave - 1 } : WAVES;
+	return wave >= 2 && wave <= WAVES.lineup.length ? { ...base, start: wave - 1 } : base;
+}
+
+/** Which endless waves have the boss (#1824), a `sim` choice: `?endlessboss=fifth` spec §8.3's; else every one (today). */
+export function pickBosses(search: string): EndlessBosses {
+	const raw = new URLSearchParams(search).get('endlessboss')?.trim().toLowerCase();
+	return raw === 'fifth' ? 'fifth' : 'every';
 }

@@ -9,10 +9,16 @@
  *   the lift will not start; green while the machine stands still on the deck
  *   in Guardian (or a Fighter on its wheels, #674), the door open; yellow
  *   otherwise.
- * - Green, the Use button held (past a tap, core/input/tapHold) for the
- *   Use's normal hold (#1730, `holdMs`, core/input/useHold: the repair's) starts
- *   the deck down to the hall, or up from it; the ring round the Use chip
- *   fills as it is held (`liftFill`), and letting go early cancels it. A tap
+ * - Green, the Use button held for Battloid to Fighter's hold from the press
+ *   (#1842, `HOLDS.lift` = `HOLDS.press`, core/hold) starts the deck down to
+ *   the hall, or up from it. The input record's `held` turns true only once
+ *   the press is past a tap (core/input/tapHold `HOLD_MS`), so the shared hold
+ *   (`liftUseHold`, #1764) starts from that share on its first held tick
+ *   (`fromPress`): counted once, the ride starts on that tick today, 350 ms
+ *   from the press, the moment Battloid to Fighter fires. The ring round the
+ *   Use chip fills over the whole hold (`liftPressHold`): the press's share
+ *   from the device, as Transform's chip fills (#1480), then core's. Letting
+ *   go early cancels it. A tap
  *   gets out, as ever: only at the top (core/run). The ride runs to its stop
  *   once started, the machine held on the deck (`liftHold`); a new ride needs
  *   the button let go first.
@@ -26,13 +32,12 @@
  */
 import type { Vec3 } from '../math';
 import { inSpacyHangar, type SpacyHangar } from '../city/spacyHangar';
-import { USE_HOLD_MS } from '../input/useHold';
+import { stepHold, type Hold } from '../hold/hold';
+import { HOLD_MS } from '../input/tapHold';
 
 export const LIFT = {
 	/** The door slides open or shut over this, ms. */
 	doorMs: 1400,
-	/** The Use held this long past a tap starts a ride, ms: the Use's normal hold (#1730). */
-	holdMs: USE_HOLD_MS,
 	/** The deck's ride from the street to the hall's floor, ms. */
 	rideMs: 7000,
 	/** The door opens for a machine this close to the lift's middle on plan, m, on the street. */
@@ -142,13 +147,16 @@ export function stepLift(
 	}
 	const ready =
 		!red && !ride && standing && sees.form && sees.speed < t.still && door >= 1 && !!sees.craft;
-	// The hold fills while held and ready; let go, or no longer ready, it empties.
-	if (ready && sees.held && !latched) heldMs = lift.heldMs + dtMs;
-	if (heldMs >= t.holdMs) {
+	// The shared hold (#1764, `HOLDS.lift`, from the press) fills while held and
+	// ready; let go, or no longer ready, it empties. `held` is already past the
+	// tap, so the hold starts from that share (#1842).
+	const step =
+		ready && sees.held && !latched ? stepHold(fromPress(liftUseHold(lift)), true, dtMs) : null;
+	if (step) heldMs = step.hold.heldMs;
+	if (step?.done) {
 		ride = deck < 0.5 ? 'down' : 'up';
 		rider = sees.craft!.y - deckTop(h, deck);
 		latched = true;
-		heldMs = 0;
 	}
 	const light: LiftLight = red ? 'red' : ready || ride ? 'green' : 'yellow';
 	return { door, deck, ride, light, rider, latched, heldMs };
@@ -160,9 +168,29 @@ export function liftHold(h: SpacyHangar, lift: SpacyLift | null | undefined): nu
 	return deckTop(h, lift.deck) + lift.rider;
 }
 
-/** How far round the Use chip's ring is toward a ride, 0 to 1 (#1730): the HUD reads it. */
-export function liftFill(lift: SpacyLift | null | undefined, t: LiftTuning = LIFT): number {
-	return lift && !lift.ride ? Math.min(1, (lift.heldMs ?? 0) / t.holdMs) : 0;
+/** The lift's hold record (#1764): the shared hold toward a ride, its time kept on the lift. */
+export function liftUseHold(lift: SpacyLift): Hold {
+	return { action: 'lift', heldMs: lift.heldMs ?? 0 };
+}
+
+/**
+ * The lift's hold with the press's share counted (#1842): the input record's
+ * `held` is true only once the press is past `HOLD_MS`, so by the first held
+ * tick that much of the hold, timed from the press, has gone. Counted once.
+ */
+function fromPress(h: Hold): Hold {
+	return { ...h, heldMs: Math.max(h.heldMs, HOLD_MS) };
+}
+
+/**
+ * The hold the Use chip's ring draws (#1730, #1842), given the device's fill
+ * of the press toward a hold, 0 to 1 (as Transform's chip, #1480): the lift's
+ * share core cannot see yet, before `held`. Any other hold, or null, as is.
+ */
+export function liftPressHold(h: Hold | null, press: number): Hold | null {
+	if (h?.action !== 'lift') return h;
+	const tap = Math.min(1, Math.max(0, press)) * HOLD_MS;
+	return { ...h, heldMs: Math.max(h.heldMs, tap) };
 }
 
 /** What the Use button offers on the deck (the HUD's prompt): get out or ride, ride only, or nothing. */

@@ -72,10 +72,9 @@ describe('toggles to settle (#1433)', () => {
 
 	it('Landmark towers, decided (A on #1310), is gone; the open choices stay', () => {
 		// Its URL word `?landmarks=off` stays as a debug alias. Pre-built buildings (#1295)
-		// ship as standard but David has not judged them against the old look yet, so
-		// their choice stays (#1452 review). Homes was decided in #1485.
+		// was decided too (A on #1780): the choice is deleted. Homes was decided in #1485.
 		expect(EXPERIMENTS.some((e) => e.param === 'landmarks')).toBe(false);
-		expect(EXPERIMENTS.some((e) => e.param === 'prefabs')).toBe(true);
+		expect(EXPERIMENTS.some((e) => e.param === 'prefabs')).toBe(false);
 	});
 
 	it('every registry entry names an issue to read', () => {

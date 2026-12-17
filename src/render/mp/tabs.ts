@@ -20,13 +20,21 @@ import '@babylonjs/loaders/glTF/2.0/index.js';
 import { CRAFTS, PLAYER_CRAFT } from '../../core/craft';
 import type { Vec3 } from '../../core/math';
 import type { InputRecord } from '../../core/net/messages';
-import { createMpClient, type MpClient } from '../../core/net/mp/client';
+import { createMpClient, type MpClient, type RemotePlayer } from '../../core/net/mp/client';
+import { remotesOnRadar, seenRemotes, type HangarSight } from '../../core/net/mp/hangarView';
 import { createRoomHost } from '../../core/net/mp/host';
 import type { RoomDown, RoomUp } from '../../core/net/mp/messages';
+import { ghostRemotes } from '../../core/net/mp/ghosts';
 import { createRoom } from '../../core/net/mp/room';
 import { seatPose, type SeatSource } from '../../core/net/mp/seat';
 import type { PlayerAt } from '../../core/net/radarMark';
 import type { Link } from '../../core/net/mp/sim';
+import {
+	hostLine,
+	socketLink,
+	type SocketLike,
+	type SocketLink
+} from '../../core/net/mp/socketLink';
 import { broadcastLink, portLink, serveBroadcast } from '../../core/net/mp/tabPipe';
 import { isRoomDown } from '../../core/net/mp/wire';
 import type { Port } from '../../core/net/port';
@@ -49,10 +57,16 @@ const CHANNEL = 'robotech-mptabs';
 export interface MpTabs {
 	/** After each fixed step: the record it took and the run after it (its craft and its pilot on foot). */
 	step(record: InputRecord | null, seat: SeatSource, tick: number): void;
-	/** Each frame: the other players drawn at render time `nowMs`. */
-	draw(nowMs: number, project: (p: Vec3) => Projected): void;
-	/** The other players at render time `nowMs`, for the radar (#1592): where each body is, and their colour. */
-	players(nowMs: number): PlayerAt[];
+	/**
+	 * Each frame: the other players drawn at render time `nowMs`, as `sight`
+	 * allows (#1771: nobody below in a hangar, and nobody at all from below).
+	 */
+	draw(nowMs: number, project: (p: Vec3) => Projected, sight: HangarSight): void;
+	/**
+	 * The other players at render time `nowMs`, for the radar (#1592): where each
+	 * body is, and their colour; one below in a hangar at its lift (#1771).
+	 */
+	players(nowMs: number, world: HangarSight['world']): PlayerAt[];
 	readonly client: MpClient | null;
 }
 
@@ -98,6 +112,38 @@ function openLink(): Link<RoomUp, RoomDown> | null {
 		return broadcastLink<RoomUp, RoomDown>(new BroadcastChannel(CHANNEL), id, isRoomDown);
 	}
 	return null;
+}
+
+/** The server's room (#1799, `?mphost=on`): its socket, and the URL the line names. */
+export interface MpHost {
+	readonly link: SocketLink<RoomUp, RoomDown>;
+	readonly url: string;
+}
+
+/** A WebSocket to `url` as the room's link. Nothing waits on it: no server closes it at once. */
+function openSocket(url: string): MpHost {
+	return { link: socketLink<RoomUp, RoomDown>(new WebSocket(url) as SocketLike, isRoomDown), url };
+}
+
+/** The line under the name field saying how the server stands ("Offline: …" with no server). */
+function showHostLine(host: MpHost, under: NoticeLine, client: MpClient | null) {
+	const line = document.createElement('div');
+	line.className = 'mp-host';
+	line.setAttribute('role', 'status');
+	Object.assign(line.style, { marginTop: '2px', maxWidth: '22em' });
+	if (under instanceof HTMLElement) under.after(line);
+	const show = () => {
+		line.textContent = hostLine(
+			host.link.state,
+			client?.you != null,
+			client?.refused ?? null,
+			host.url
+		);
+		line.hidden = !line.textContent;
+	};
+	show();
+	host.link.onClose(show);
+	setInterval(show, 500);
 }
 
 /** The name field under the toggle: a plain line over play, kept for the next visit. Returns its notice line. */
@@ -152,6 +198,8 @@ export interface MpRoomJoin {
 	 * Null with no room, or none heard within the wait (the page builds its own).
 	 */
 	readonly seed: Promise<number | null>;
+	/** The server's room, with `?mphost=on` (#1799); null between this browser's tabs. */
+	readonly host: MpHost | null;
 }
 
 /**
@@ -159,7 +207,7 @@ export interface MpRoomJoin {
  * page would build alone (its `?cityseed=` pin or a fresh roll). The first
  * window in the room gives it that seed; every later one is told it.
  */
-export function joinMpRoom(own: number, waitMs = 4000): MpRoomJoin {
+export function joinMpRoom(own: number, waitMs = 4000, server: string | null = null): MpRoomJoin {
 	let settle: (seed: number | null) => void = () => {};
 	/** The wait is over (welcomed, refused or timed out): the page has picked the city it builds. */
 	let built = false;
@@ -179,7 +227,9 @@ export function joinMpRoom(own: number, waitMs = 4000): MpRoomJoin {
 			settle(room);
 		}
 	};
-	const link = openLink();
+	// Through the server (#1799) when `?mphost=on` names one, else between this browser's tabs.
+	const host = server ? openSocket(server) : null;
+	const link = host ? host.link : openLink();
 	const client = link ? createMpClient(link, offer) : null;
 	if (!client) settle(null);
 	else {
@@ -195,7 +245,9 @@ export function joinMpRoom(own: number, waitMs = 4000): MpRoomJoin {
 			if (client.refused) settle(null);
 		}, 1000);
 	}
-	return { client, seed };
+	// No server: the page builds its own city now, not after the wait.
+	host?.link.onClose(() => settle(null));
+	return { client, seed, host };
 }
 
 /**
@@ -206,11 +258,26 @@ export function startMpTabs(
 	scene: Scene,
 	hud: HTMLElement,
 	shade: ((meshes: readonly AbstractMesh[]) => void) | undefined,
-	client: MpClient | null
+	client: MpClient | null,
+	host: MpHost | null = null,
+	/**
+	 * Scripted remote seats for measuring (#1808, `?mpghosts=N`, debug only): `n`
+	 * craft flown round the player by core/net/mp/ghosts, drawn as any remote seat
+	 * is. No room, no link, no name field: the page is a single-player run with
+	 * extra craft in view.
+	 */
+	ghosts = 0
 ): MpTabs {
-	const notice = mountNameField(hud);
-	if (!client) console.warn('mptabs: this browser has neither a SharedWorker nor Web Locks');
+	const scripted = ghosts > 0;
+	const notice = scripted ? hud.ownerDocument.createElement('div') : mountNameField(hud);
+	if (host) showHostLine(host, notice, client);
+	if (!client && !scripted)
+		console.warn('mptabs: this browser has neither a SharedWorker nor Web Locks');
 	addEventListener('pagehide', () => client?.close());
+	/** Where the player's craft is, and the tick: the scripted seats fly round it. */
+	const player = { x: 0, y: 0, z: 0, tick: 0 };
+	const remotesAt = (nowMs: number): readonly RemotePlayer[] =>
+		scripted ? ghostRemotes(ghosts, player, player.tick) : (client?.remotes(nowMs) ?? []);
 	const craft = CRAFTS[PLAYER_CRAFT];
 	const a = craft.alignment;
 	// The relay starts at once; each body draws once its model is in.
@@ -293,15 +360,32 @@ export function startMpTabs(
 	const view = createRemoteSeats(makers);
 	const tags = createNameTags(hud);
 	const lifted = { x: 0, y: 0, z: 0 };
+	let firstFrameDone = false;
 	return {
 		client,
 		step(record, seat, tick) {
+			if (scripted) {
+				const at = seat.craft.position;
+				player.x = at.x;
+				player.y = at.y;
+				player.z = at.z;
+				player.tick = tick;
+				return;
+			}
 			if (!client || !record) return;
 			client.send(record, seatPose(seat, tick));
 		},
-		draw(nowMs, project) {
-			if (!client) return;
-			const remotes = client.remotes(nowMs);
+		draw(nowMs, project, sight) {
+			if (!client && !scripted) return;
+			// The scripted seats are there from frame one, before the scene has drawn once
+			// and has a transform matrix to project a tag with: they start on the second.
+			if (scripted && !firstFrameDone) {
+				firstFrameDone = true;
+				return;
+			}
+			// The room gone (the server stopped): nobody else is drawn frozen where they last were.
+			// Down in a hangar (#1771): nobody below is drawn, and from below nobody at all.
+			const remotes = host?.link.open === false ? [] : seenRemotes(sight, remotesAt(nowMs));
 			view.update(remotes);
 			tags.update(
 				remotes.map((r) => {
@@ -312,11 +396,9 @@ export function startMpTabs(
 				})
 			);
 		},
-		players(nowMs) {
-			if (!client) return [];
-			return client
-				.remotes(nowMs)
-				.map((r) => ({ id: r.id, colour: r.colour, x: r.pose.x, y: r.pose.y, z: r.pose.z }));
+		players(nowMs, world) {
+			if ((!client && !scripted) || host?.link.open === false) return [];
+			return remotesOnRadar(world, remotesAt(nowMs));
 		}
 	};
 }
