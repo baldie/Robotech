@@ -112,7 +112,10 @@ describe("the hangar's lift (#1258)", () => {
 		expect(ring(pressing, 0.5)).toBeCloseTo(0.5, 6);
 		expect(ring(pressing, 1)).toBe(1);
 		// Any other hold is drawn as core has it.
-		expect(liftPressHold({ action: 'repair', heldMs: 10 }, 1)).toEqual({ action: 'repair', heldMs: 10 });
+		expect(liftPressHold({ action: 'repair', heldMs: 10 }, 1)).toEqual({
+			action: 'repair',
+			heldMs: 10
+		});
 		expect(liftPressHold(null, 1)).toBeNull();
 		// The press turns into a hold: the first held tick rides, the threshold counted once.
 		const going = stepLift(H, pressing, { ...on(), held: true }, 1000 / 60);
