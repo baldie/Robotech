@@ -32,9 +32,6 @@ import {
 	catapultFired,
 	racksOut,
 	repairNow,
-	countdownLeft,
-	storeNow,
-	storeRefusal,
 	heldBy,
 	homeStands,
 	controlHandedOver,
@@ -242,7 +239,6 @@ import type { RepairAudio } from './ui/repairAudio';
 import { depotsOf, toughenLastDepot } from './core/depot/depots';
 import { mastRounds, pickShotMastMarks } from './core/depot/mast';
 import { repairFill } from './core/depot/repair';
-import { liftFill } from './core/spacy/lift';
 import { carriedBeacon, carriedTape } from './core/depot/carry';
 import { shownAt } from './core/hand/hand';
 import { repairPoseKind } from './core/depot/pose';
@@ -251,15 +247,8 @@ import { pickCarryPose } from './core/onfoot/pilotRig';
 import type { FootStage } from './render/city/footStage';
 import type { SupplyView } from './render/city/supplyView';
 import type { GlassKit } from './render/city/glassView';
-import type { WindowGlintView } from './render/city/windowGlintView';
-import {
-	dollsShown,
-	glintsNow,
-	playsCutScenes,
-	WINDOW_CUT,
-	windowCutView
-} from './core/guardian/windowCut';
-import { WINDOW_WARM_MS } from './core/city/windowDolls';
+import { wireWindowGlint } from './render/city/windowGlint.wire';
+import { playsCutScenes, WINDOW_CUT, windowCutView } from './core/guardian/windowCut';
 import { CAMERA_NEAR } from './core/sdf1';
 import type { ScorchKit } from './render/city/scorchKit';
 import type { HoleKit } from './render/city/holeKit';
@@ -475,15 +464,10 @@ import type { ShelfGoodsView } from './render/city/shelfGoodsView';
 import { roomLanterns } from './render/city/roomLanterns';
 import { pickBlastDoors } from './core/audio/blastDoors';
 import { pickShieldSfx, shieldAbsorbed } from './core/audio/shield';
-import { createVictory, createWaveHud, victoryChoices, type VictoryView } from './ui/hud/waveHud';
-import { createBarrageAlert } from './ui/hud/barrageAlert';
-import { barrageWarn, type BarrageView } from './core/beacon/barrage';
-import { CITY_FLOOR } from './core/guardian/floor';
-import type { BarrageRing } from './render/city/barrageRing';
-import type { BarrageSiren } from './ui/barrageSiren';
-import { canGoAgain, canGoEndless, msSinceVictory } from './core/waves/waves';
-import type { EconomyTuning } from './core/economy/economy';
-import { createStoreHud, readyKey, storeChips, type StoreHudView } from './ui/hud/storeHud';
+import { createWaveHud } from './ui/hud/waveHud';
+import { wireWaves } from './ui/hud/waves.wire';
+import { wireBarrage } from './render/city/barrage.wire';
+import { canGoAgain } from './core/waves/waves';
 import { pickPodWalk } from './core/foes/podGait';
 import {
 	buildSpaceRules,
@@ -551,6 +535,8 @@ import {
 	restartShown,
 	unlockFromLink
 } from './core/devDevice';
+import { pickMpHost } from './core/net/host';
+import { pickMpGhosts } from './core/net/mpGhosts';
 import { mpTabsSearch, pickMpTabs, roomCitySearch } from './core/net/mpTabs';
 
 removeCdnDependencies();
@@ -842,8 +828,8 @@ const mpRoom = pickMpTabs(search)
 			.then(async (mp) => {
 				// The page's own pick, as render/city/biome rolls one: its pin, or a new city.
 				const own = pickCitySeed(search, () => Math.floor(Math.random() * 1e6));
-				const join = mp.joinMpRoom(own);
-				return { mp, client: join.client, seed: (await join.seed) ?? own };
+				const join = mp.joinMpRoom(own, undefined, pickMpHost(search));
+				return { mp, client: join.client, host: join.host, seed: (await join.seed) ?? own };
 			})
 			.catch((error: unknown) => {
 				console.warn('The multiplayer tracer could not start', error);
@@ -854,10 +840,24 @@ const mpRoom = pickMpTabs(search)
 const citySearch = roomCitySearch(search, mpRoom?.seed ?? null);
 if (mpRoom)
 	try {
-		mpTabs = mpRoom.mp.startMpTabs(game.scene, document.body, game.shade, mpRoom.client);
+		mpTabs = mpRoom.mp.startMpTabs(
+			game.scene,
+			document.body,
+			game.shade,
+			mpRoom.client,
+			mpRoom.host
+		);
 	} catch (error) {
 		console.warn('The multiplayer tracer could not start', error);
 	}
+// `?mpghosts=N` (#1808) is the perf harness's: scripted remote craft, no room, debug only.
+else if (pickMpGhosts(search) > 0)
+	void import('./render/mp/tabs')
+		.then(({ startMpTabs }) =>
+			startMpTabs(game.scene, document.body, game.shade, null, null, pickMpGhosts(search))
+		)
+		.then((mp) => (mpTabs = mp))
+		.catch((error: unknown) => console.warn('The scripted remote craft could not start', error));
 /**
  * A new seed for each run's supplies (#443): they move every run, the city
  * does not. From the city seed when `?cityseed=` pins one (#619), and so the
@@ -1651,46 +1651,21 @@ const miaScreen = createMia(hud, () => {
 });
 // The waves (#447): a pip each on the HUD, and the victory stamp after the boss.
 const waveHud = createWaveHud(hud);
-// The barrage's alert (#1618, #1727): every pilot, red while in the Destroid's red ring.
-const barrageAlert = createBarrageAlert(hud);
-// The endless-waves economy (#1616, Options > Experimental > Endless economy): the
-// Protoculture held, the countdown and the depot's store, a list in the middle (#1723).
-const storeHud = rules.economy
-	? createStoreHud(hud, {
-			buy: (item) => input.pressBuy(item),
-			ready: () => input.pressReady()
-		})
-	: null;
-// The Victory choice (#1590): endless waves for a high score, or fly again;
-// the next biome's button waits for a second biome (`NEXT_BIOME`).
-const victoryScreen = createVictory(hud, (choice) => {
-	if (choice === 'endless' && canGoEndless(run.waves, rules.waves)) actOn({ kind: 'endless' });
-	else if (choice === 'again' && retryDue()) reset(true);
-	canvas.focus({ preventScroll: true });
+// The barrage warning (#1618): its alert, ring and siren (render/city/barrage.wire).
+const barrage = wireBarrage({ hud, scene: game.scene, engineSound, search });
+// The economy's store (#1616), the Victory choice (#1590) and the waves' HUD each frame (ui/hud/waves.wire).
+const waves = wireWaves({
+	hud,
+	waveHud,
+	run: () => run,
+	rules: () => rules,
+	device: hudDevice,
+	retryDue,
+	again: () => reset(true),
+	act: actOn,
+	refocus: () => canvas.focus({ preventScroll: true }),
+	input
 });
-/** The next biome after Macross City (#1590): none yet, so its button stays hidden. */
-const NEXT_BIOME: string | null = null;
-/** The victory screen's view (#447, #1590): the Victory choice, or End run's screen in endless. */
-function victoryView(): VictoryView | null {
-	const w = run.waves;
-	if (w?.over === 'quit') {
-		const kills = w.kills ?? 0;
-		return {
-			stamp: 'Run over',
-			detail: `Wave ${w.index + 1} · ${kills} down`,
-			choices: retryDue() ? victoryChoices(null).filter((c) => c.id === 'again') : null
-		};
-	}
-	if (msSinceVictory(w, rules.waves) === null) return null;
-	const endless = canGoEndless(w, rules.waves);
-	return {
-		stamp: 'Victory',
-		detail: '',
-		choices: retryDue()
-			? victoryChoices(NEXT_BIOME).filter((c) => c.id !== 'endless' || endless)
-			: null
-	};
-}
 let holeShown: boolean | null = null;
 const frame = createReadySignal(window);
 /**
@@ -2830,71 +2805,17 @@ function windowShot(alpha: number) {
 	const v = windowCutView(run.windowCut, run.clock + alpha * STEP_MS);
 	return v ? shotView(v.eye, { x: v.target.x, y: v.target.y - 4, z: v.target.z }) : null;
 }
-let windowGlintView: WindowGlintView | null = null;
 /** The near plane the punch-in cut set (#1483), or null: the lens's own. */
 let windowNear: number | null = null;
-let windowGlintAsked = false;
-/**
- * Window dolls (#1483), each frame from the eye that draws: the glints core
- * says show (`glintsNow`), the dolls in their rooms while in the Veritech,
- * and the one in Battloid's fist once the hand has closed on it.
- */
-function windowGlintFrame(drawn: { eye: Vec3; target: Vec3 }, dtMs: number, inCity: boolean) {
-	// Placed ahead of need (#1619): a slice a frame from the city's start, never all
-	// at once in the first frame that asks; nothing drawn until they are.
-	const placed =
-		(arrivalCity?.city ?? city)?.foot?.protoculture?.warmWindows(
-			isLowPower() ? WINDOW_WARM_MS.lowPower : WINDOW_WARM_MS.desktop
-		) ?? true;
-	const windows = inCity && placed ? rules.reach?.windows : undefined;
-	if (!windows) {
-		windowGlintView?.frame([], [], null, 0, new Vector3(), new Vector3(), new Vector3(), 0);
-		return;
-	}
-	if (!windowGlintView) {
-		if (!windowGlintAsked) {
-			windowGlintAsked = true;
-			void import('./render/city/windowGlintView')
-				.then((m) => (windowGlintView = m.createWindowGlintView(game.scene)))
-				.catch((error: unknown) => console.error('The window glint could not load', error));
-		}
-		return;
-	}
-	const glints = glintsNow(run, rules);
-	const reach = run.mode?.reach;
-	// Grabbed: the doll comes from its spot, out through the broken pane, to the fist over the pull.
-	let held: Vec3 | null = null;
-	const fist = reach?.got && reach.target.window ? game.fist() : null;
-	const tuning = rules.guardian?.tuning.reach;
-	if (reach && fist && tuning) {
-		const from = (arrivalCity?.city ?? city)?.foot?.protoculture
-			?.windows()
-			.find((d) => d.id === reach.target.id);
-		const k = Math.min(
-			1,
-			Math.max(0, (reach.ms - tuning.extendMs - tuning.gripMs) / (tuning.pullMs * 0.5))
-		);
-		held = from
-			? {
-					x: from.x + (fist.x - from.x) * k,
-					y: from.y + 0.9 + (fist.y - from.y - 0.9) * k,
-					z: from.z + (fist.z - from.z) * k
-				}
-			: fist;
-	}
-	const eye = new Vector3(drawn.eye.x, drawn.eye.y, drawn.eye.z);
-	const forward = new Vector3(
-		drawn.target.x - drawn.eye.x,
-		drawn.target.y - drawn.eye.y,
-		drawn.target.z - drawn.eye.z
-	).normalize();
-	const right = Vector3.Cross(Vector3.Up(), forward).normalize();
-	const up = Vector3.Cross(forward, right).normalize();
-	windowGlintView.frame(glints, dollsShown(run, rules), held, dtMs, eye, right, up, pixelAngle());
-	// How many glint now, for a headless check and the shot.
-	const said = String(glints.length);
-	if (document.body.dataset['windowGlints'] !== said) document.body.dataset['windowGlints'] = said;
-}
+// Window dolls (#1483): their glints and the doll in the fist, each frame (render/city/windowGlint.wire).
+const windowGlintFrame = wireWindowGlint({
+	scene: game.scene,
+	run: () => run,
+	rules: () => rules,
+	city: () => arrivalCity?.city ?? city,
+	fist: () => game.fist(),
+	pixelAngle
+});
 let depotView: DepotView | null = null;
 /** The kit hangs from the pilot's right fist (#862); `?carrypose=off`, at the side as #446 had it. */
 const carryPose = pickCarryPose(search);
@@ -2953,19 +2874,6 @@ let repairOffered = false;
 function depotIds(): number[] {
 	return rules.repair?.racks.map((r) => r.building) ?? [];
 }
-/** The economy's HUD this frame (#1616): the wallet, the countdown, the store at a depot. */
-function storeHudView(economy: EconomyTuning): StoreHudView {
-	const device = hudDevice();
-	const atStore = storeNow(run, rules) !== null;
-	return {
-		dolls: run.wallet?.dolls ?? 0,
-		left: countdownLeft(run, rules),
-		readyKey: readyKey(device),
-		store: atStore
-			? storeChips(economy.prices, (item) => storeRefusal(run, rules, item), device)
-			: null
-	};
-}
 /** Repair (#446), each frame: the depots' fittings, the toolkit carried, the radial. */
 function depotFrame(eye: Vec3, live: boolean) {
 	const kit = (arrivalCity?.city ?? city)?.depots ?? null;
@@ -3014,7 +2922,7 @@ function depotFrame(eye: Vec3, live: boolean) {
 	repairAudio?.frame(held && fill < 1, r.heldMs);
 	if (document.body.dataset['repairSound'] !== String(!!repairAudio?.playing))
 		document.body.dataset['repairSound'] = String(!!repairAudio?.playing);
-	const said = `${r.toolkit ? 'kit' : ''}:${Math.round(repairFill(r, rules.repair.tuning) * 100)}`;
+	const said = `${r.toolkit ? 'kit' : ''}:${Math.round(repairFill(r) * 100)}`;
 	if (document.body.dataset['toolkit'] !== said) document.body.dataset['toolkit'] = said;
 }
 /**
@@ -3097,35 +3005,6 @@ let cutPlaying = false;
 let cutSkip = false;
 let beaconAudio: BeaconAudio | null = null;
 let beaconAudioAsked = false;
-/** The barrage's warning (#1618): the last step's view of it, and its ring and siren, loaded when first needed. */
-let barrageNow: BarrageView | null = null;
-const barrageOn = barrageWarn(search) !== null;
-let barrageRing: BarrageRing | null = null;
-let barrageSiren: BarrageSiren | null = null;
-let barrageAsked = false;
-/**
- * The barrage's warning each frame (#1618): the red ring round the zone, the
- * siren while it warns, the HUD alert for a pilot indoors in it. Each reacts
- * to the last step's `barrage` only.
- */
-function barrageFrame(ear: Ear | null, live: boolean) {
-	const view = live ? barrageNow : null;
-	if (view && !barrageAsked && barrageOn) {
-		barrageAsked = true;
-		void Promise.all([import('./render/city/barrageRing'), import('./ui/barrageSiren')])
-			.then(([ring, siren]) => {
-				barrageRing = ring.createBarrageRing(game.scene);
-				barrageSiren = siren.createBarrageSiren(engineSound);
-			})
-			.catch((error: unknown) => console.error('The barrage warning could not load', error));
-	}
-	barrageRing?.frame(view, CITY_FLOOR, performance.now());
-	barrageSiren?.frame(view, ear);
-	const yaw = ear ? Math.atan2(ear.target.x - ear.eye.x, ear.target.z - ear.eye.z) : 0;
-	barrageAlert.update(view, yaw);
-	const said = view ? `${view.warn ? 'warn' : 'live'}:${barrageSiren?.playing ? 'siren' : ''}` : '';
-	if (document.body.dataset['barrage'] !== said) document.body.dataset['barrage'] = said;
-}
 /**
  * The targeting beacon and the Destroid strike (#927), each frame: the beacon
  * on its shelf, lying, in the fist or planted, its lamp; the Destroid on its
@@ -3386,13 +3265,8 @@ const keyedButtons = {
  * does, and the ring while the repair's hold fills; the thumb buttons' keys.
  */
 function useFrame(offer: ExitOffer, fighter: boolean, drive: DriveOffer = null) {
-	// The lift's hold (#1730) fills its own ring, in core like the repair's.
-	const lift = offer === 'lower' || offer === 'raise';
-	const fill = lift
-		? liftFill(run.spacy, rules.spacy?.tuning)
-		: rules.repair && run.repair
-			? repairFill(run.repair, rules.repair.tuning)
-			: 0;
+	// The shared hold's ring (#1764): the repair's or the lift's, from core's one hold record.
+	const fill = holdProgress(activeHold(run, rules));
 	const held = holdOffer(offer) && input.exitHeld();
 	const device = hudDevice();
 	labelThumbButtons(keyedButtons, device, fighter);
@@ -3825,8 +3699,8 @@ engine.runRenderLoop(() => {
 	// eslint-disable-next-line robotech/input-through-presses -- the pad poll drives the menu and the replay restart, outside the sim
 	const pads = navigator.getGamepads?.() ?? [];
 	// The Victory choice (#1590) takes the pad's A for its buttons while it is up.
-	const padRestart = padReplay.pressed(pads) && !victoryScreen.choosing;
-	victoryScreen.pollPads(pads);
+	const padRestart = padReplay.pressed(pads) && !waves.victoryScreen.choosing;
+	waves.victoryScreen.pollPads(pads);
 	menu.pollPads(pads);
 	overlay?.pollPads(pads);
 	if (padRestart && !paused && canReplay(run)) reset();
@@ -3863,7 +3737,7 @@ engine.runRenderLoop(() => {
 			card = startCard();
 		}
 		// The barrage's warning (#1618): what the step said of it, for the ring, the siren and the alert.
-		barrageNow = step.barrage ?? null;
+		barrage.heard(step.barrage ?? null);
 		// The intruder's wake (#226, #1475): one fixed step of it, from the lead as stepped, on the run clock.
 		const waking = leadAlive(run.lead) ? run.lead : null;
 		if (waking)
@@ -5289,7 +5163,7 @@ engine.runRenderLoop(() => {
 		cassetteFrame(seen?.eye ?? view.eye, seen, inCity && ended === null && !paused);
 		depotFrame(seen?.eye ?? view.eye, inCity && ended === null && !paused && down === null);
 		beaconFrame(seen?.eye ?? view.eye, seen, inCity && ended === null && !paused, alpha);
-		barrageFrame(seen, inCity && ended === null && !paused);
+		barrage.frame(seen, inCity && ended === null && !paused);
 		tramSoundFrame(seen, inCity && ended === null && !paused);
 	}
 	missileView.frame(run.missiles, alpha, frozen || paused ? 0 : fxDt, eyeNow, pixelAngle());
@@ -5562,29 +5436,8 @@ engine.runRenderLoop(() => {
 		replayDue: canReplay(run)
 	});
 	if (resetButton.hidden === restart) resetButton.hidden = !restart;
-	// The waves (#447): the pips while the run goes on, the stamp after the boss.
-	const won = msSinceVictory(run.waves, rules.waves);
-	victoryScreen.update(victoryView());
-	waveHud.update(
-		run.waves && rules.waves && ended === null && down === null && won === null && !run.waves.over
-			? {
-					count: rules.waves.lineup.length,
-					index: run.waves.index,
-					phase: run.waves.phase,
-					endless: !!run.waves.endless
-				}
-			: null
-	);
-	storeHud?.update(
-		rules.economy &&
-			run.wallet &&
-			ended === null &&
-			down === null &&
-			won === null &&
-			!run.waves?.over
-			? storeHudView(rules.economy)
-			: null
-	);
+	// The waves (#447): the pips while the run goes on, the stamp after the boss; the store (#1616).
+	waves.frame({ ended, down });
 	if (run.waves) {
 		const standing = allFoes(run).filter((f) => leadAlive(f)).length;
 		const said = `${run.waves.index}:${run.waves.phase}:${standing}`;

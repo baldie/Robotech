@@ -25,7 +25,8 @@
 //    follow-up lease (#1182) Tower posts first, or while its
 //    `pending` status is under REVIEW_LEASE_MS old), then `critical`, then
 //    `high` issues, then `bug`, then every other `task`, each oldest (lowest
-//    number) first. A review that requested changes sends the PR to a
+//    number) first. A `bug` labelled `low-priority` (#1809) is ranked as a task, oldest
+//    first among them, and its line reads `[bug, low-priority]`. A review that requested changes sends the PR to a
 //    follow-up, like a red check. An issue held by its status
 //    (`npm run status -- <n> hold`, #1178, #1414), a hold tag in its body, or
 //    the `held` label goes under Skipped with its reason, and so does a bug
@@ -625,7 +626,7 @@ export function tierOf(
 ): Exclude<Tier, 'red-main' | 'follow-up' | 'review'> | null {
 	if (labels.includes('critical')) return 'critical';
 	if (labels.includes('high')) return 'high';
-	if (labels.includes('bug')) return 'bug';
+	if (labels.includes('bug')) return labels.includes('low-priority') ? 'task' : 'bug';
 	if (labels.includes('task')) return 'task';
 	return null;
 }
@@ -648,6 +649,8 @@ export interface Slot {
 
 export interface Item {
 	tier: Tier;
+	/** A `low-priority` bug (#1809): ranked in the task tier, shown as `[bug, low-priority]`. */
+	low?: boolean;
 	/** The PR for a follow-up, else the issue. */
 	number: number;
 	issue: number | null;
@@ -840,6 +843,7 @@ export function plan(input: {
 		}
 		fresh.push({
 			tier: tier!,
+			low: i.labels.includes('bug') && tier === 'task',
 			number: i.number,
 			issue: i.number,
 			title: i.title,
@@ -920,7 +924,7 @@ function line(item: Item): string {
 		const on = item.issue === null ? '' : ` for #${item.issue}`;
 		return `PR #${item.number}${on}: review on Opus, review-brief.md (${item.detail}) ${item.title}`.trimEnd();
 	}
-	return `#${item.number} [${item.tier}]${item.local ? ' [local]' : ''} ${item.title}`;
+	return `#${item.number} [${item.low ? 'bug, low-priority' : item.tier}]${item.local ? ' [local]' : ''} ${item.title}`;
 }
 
 export function render(p: Plan): string {

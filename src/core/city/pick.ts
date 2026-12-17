@@ -190,17 +190,6 @@ export function pickSignBands(search: string): boolean {
 }
 
 /**
- * The White Dragon's room (#1318, Lark's idea, David's A): its units as a small
- * family restaurant left mid-meal (core/city/whiteDragon); off by default,
- * `?whitedragon=on` (Options > Experimental). Sim: its tables and counters are
- * solid to the pilot.
- */
-export function pickWhiteDragon(search: string): boolean {
-	const raw = new URLSearchParams(search).get('whitedragon')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
-}
-
-/**
  * Double-height ground floors in some buildings (#633, core/city/tallLobby):
  * standard, David asked for them (2026-12-10). `?atrium=off` is a debug kill
  * switch: every ground floor one storey, its facade glazed as its storeys above.

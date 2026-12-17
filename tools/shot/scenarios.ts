@@ -485,6 +485,15 @@ export const SCENARIOS: Record<string, Scenario> = {
 		frameMs: 48,
 		hud: true
 	},
+	'repair-hold': {
+		about:
+			"On foot beside the damaged Veritech with a repair kit, F held about 2 s (#1764): the Repair chip's ring part-filled, the shared hold's",
+		query: `${SHOT_CITY}&at=chase&repairpose=1`,
+		steps: [{ frame: 30, down: ['KeyF'] }],
+		frame: 30 + Math.round(2350 / 48),
+		frameMs: 48,
+		hud: true
+	},
 	'hangar-out': {
 		about:
 			"Out of the Veritech parked on the U.N. Spacy hangar's lift in the hall (#1490): a tap of F got out, the pilot on foot on the hall's floor beside it",
@@ -976,8 +985,8 @@ export const SCENARIOS: Record<string, Scenario> = {
 	},
 	'dragon-door': {
 		about:
-			"The White Dragon's street door from the pavement (#1318, Options > Experimental > White Dragon interior): the pilot walks in under its sign",
-		query: `${DRAGON_CITY}&at=chase&whitedragon=on&shotpilot=dragon:door`,
+			"The White Dragon's street door from the pavement (#1318): the pilot walks in under its sign",
+		query: `${DRAGON_CITY}&at=chase&shotpilot=dragon:door`,
 		frameMs: 48,
 		steps: [{ frame: 8, down: ['KeyW'] }],
 		frame: 20,
@@ -986,7 +995,7 @@ export const SCENARIOS: Record<string, Scenario> = {
 	'dragon-room': {
 		about:
 			"Inside the White Dragon (#1318): lanterns over tables left mid-meal, the till by the door, the kitchen pass at the back, from the pilot's eyes",
-		query: `${DRAGON_CITY}&at=chase&whitedragon=on&shotpilot=dragon:room`,
+		query: `${DRAGON_CITY}&at=chase&shotpilot=dragon:room`,
 		frame: 24,
 		camera: 'pilot,0,~-35,6'
 	},

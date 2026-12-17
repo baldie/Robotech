@@ -82,6 +82,17 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			"Open the game in two windows side by side: each sees the other's Veritech, tinted and named. A city visit with no waves; one pilot at a time (the window you clicked flies)",
 		issue: 1556
 	}),
+	// `?mphost=on` (core/net/host pickMpHost, render/mp/tabs): a `sim` switch. Multiplayer
+	// phase 1b (#1799): with the two-tabs tracer on, its room is the server's
+	// (`npm run mp:server`), so two machines see each other; offline says so and changes nothing else.
+	toggle({
+		param: 'mphost',
+		on: 'on',
+		label: 'Multiplayer tracer: through the server',
+		about:
+			'With Multiplayer tracer: two tabs on, the room is the multiplayer server (npm run mp:server) instead of this browser, so two machines see each other. Offline when it is not running',
+		issue: 1799
+	}),
 	// `?economy=on` (core/economy pickEconomy; ui/hud/storeHud): `sim`.
 	// The endless-waves economy (#1616): dolls are Protoculture to spend, a countdown between
 	// waves, the U.N. Spacy depots sell in it, as a list in the middle of the screen (#1723).
@@ -115,17 +126,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			"A dented car's hazard lights blink amber with its alarm, front and back, and stop when it does",
 		issue: 807
-	}),
-	// `?whitedragon=on` (core/city/pick pickWhiteDragon, core/city/whiteDragon): the White
-	// Dragon's units as a small family restaurant left mid-meal (#1318). `sim`: its tables,
-	// chairs and counters are solid to the pilot.
-	toggle({
-		param: 'whitedragon',
-		on: 'on',
-		label: 'White Dragon interior',
-		about:
-			'Walk in under the White Dragon sign: red paper lanterns over tables left mid-meal, a till by the door, a kitchen pass at the back. The lanterns swing when the hull is hit',
-		issue: 1318
 	}),
 	// `?windowdolls=on` (core/city/windowDolls pickWindowDolls, core/guardian/windowCut): a `sim`
 	// switch. One or two protoculture dolls a run stand just behind a second-floor window and glint
