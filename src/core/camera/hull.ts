@@ -277,18 +277,25 @@ const SETTLED = 1e-4;
 /**
  * A BoomCast against the hold (#954): how far along the ray the eye still
  * keeps `clearance` off every face, marching by the volume's own depth, so it
- * finds the first face the ray nears, wall, floor, ceiling or corner. 0 when
- * `origin` already has less than that; null when the whole ray keeps it.
+ * finds the first face the ray nears, wall, floor, ceiling or corner. Null
+ * when the whole ray keeps it; 0 when `origin` is outside the hold.
+ *
+ * An origin inside but nearer a face than the clearance (a fighter landed on
+ * its gear sits 3 m over the street, #1841) is lifted off it first, square to
+ * the face, and the march starts there, as keepInHull does (#1478): else every
+ * boom from a craft on the floor read 0 and the eye sat on the pivot.
  */
 export function hullCast(volume: HullVolume, clearance: number): BoomCast {
 	return (origin, direction, maxDistance) => {
+		const depth = volume.depth(origin);
+		const from = depth > 0 && depth < clearance ? pushIn(volume, origin, clearance) : origin;
 		let t = 0;
 		for (let i = 0; i < MARCH_STEPS; i++) {
 			const room =
 				volume.depth({
-					x: origin.x + direction.x * t,
-					y: origin.y + direction.y * t,
-					z: origin.z + direction.z * t
+					x: from.x + direction.x * t,
+					y: from.y + direction.y * t,
+					z: from.z + direction.z * t
 				}) - clearance;
 			if (room <= SETTLED) return t;
 			t += room;
