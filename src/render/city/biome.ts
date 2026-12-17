@@ -85,6 +85,8 @@ import type { FootWorld } from '../../core/onfoot/world';
 import { pickWindowDolls } from '../../core/city/windowDolls';
 import { createProtoculture, type Protoculture } from '../../core/onfoot/protoculture';
 import { pickupGuess } from '../../core/city/protoculture';
+import { pickEconomy } from '../../core/economy/economy';
+import { pickWaves } from '../../core/waves/waves';
 import { createRadar, type Radar, type Target as RadarTarget } from '../../core/onfoot/radar';
 import { createRadarPlanner, pickRadarMap } from '../../core/onfoot/radarPlan';
 import type { PilotTuning } from '../../core/onfoot/pilot';
@@ -672,13 +674,16 @@ export function loadCityBiome(
 	const carCondition = (id: number): CarCondition => {
 		const p = drivable[id];
 		if (!p || !breakables || breakables.isCleared(p) || gone.has(p)) return 'gone';
+		// Burning (#1853): its fuse is the street's, so nobody gets in.
+		if (breakables.isBurning(p)) return 'burning';
 		return breakables.isDown(p) ? 'dented' : 'whole';
 	};
 	const drive = drivable.length
 		? createDriveView(scene, look, drivable, breakables, {
 				lowPower,
 				// A street car a hit crushed smokes as a dead one (#1497).
-				wrecked: (id) => carCondition(id) === 'dented'
+				wrecked: (id) => carCondition(id) !== 'whole' && carCondition(id) !== 'gone',
+				fires: carFires
 			})
 		: null;
 	const view: CityView = {
@@ -998,7 +1003,9 @@ function footKit(
 		? createProtoculture(world, {
 				offices: pickOffices(search),
 				// Window dolls (#1483, Options > Experimental): one or two behind second-floor windows.
-				windows: pickWindowDolls(search)
+				windows: pickWindowDolls(search),
+				// Rooftop dolls (#1822): with the Endless economy (and so the waves, #1819), on roofs a stair comes out on.
+				roofs: pickEconomy(search) !== null && pickWaves(search) !== null
 			})
 		: null;
 	return {

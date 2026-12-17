@@ -26,8 +26,21 @@
  */
 import { alarmCause, alarmDue } from './death/alarm';
 import {
+	dollFresh,
+	dollOut,
+	dollsDown,
+	dollWorth,
+	startDolls,
+	waveDolls,
+	type DollOrder,
+	type RunDolls
+} from './economy/dolls';
+import {
+	armourHits,
 	createWallet,
 	earnDoll,
+	priceOf,
+	rateScale,
 	pay,
 	secondsLeft,
 	STORE_ITEMS,
@@ -75,7 +88,6 @@ import type { stepGuardian } from './guardian/guardian';
 import {
 	createMode,
 	grounded,
-	legsDown,
 	battloidForm,
 	holdForm,
 	tapForm,
@@ -253,7 +265,15 @@ import {
 } from './guide/roam';
 import { command } from './guide/tactics';
 import { paneAt } from './guide/glassRounds';
-import { createGun, gunReady, type Aim, type GunState, type GunTuning, type Shot } from './gun/gun';
+import {
+	createGun,
+	GUN,
+	gunReady,
+	type Aim,
+	type GunState,
+	type GunTuning,
+	type Shot
+} from './gun/gun';
 import {
 	createHealth,
 	healthFraction,
@@ -266,29 +286,23 @@ import {
 } from './combat/damage';
 import type { FoeShieldTuning } from './combat/foeShield';
 import { createMissiles, missilesReady, type Burst, type MissileState } from './missile/missile';
-import { backblast as backblastOn, blastKillsPilot, DUMBFIRE } from './missile/dumbfire';
 import {
 	baseMeters,
 	loadBay,
 	PROTOCULTURE_TICKS,
 	raiseBars,
+	raiseMax,
 	lowerBars,
 	type Bay,
 	type Meters,
 	type MeterTuning
 } from './meters/meters';
-import {
-	bayOf,
-	reaches,
-	SUPPLIES,
-	supplyWanted,
-	type Supply,
-	type SupplyTuning
-} from './meters/supplies';
+import { type Supply, type SupplyTuning } from './meters/supplies';
 import { SPAWN_POSITION, type SpawnPose } from './sdf1';
 import type * as OnFootCode from './onfoot';
 import type * as DriveCode from './drive';
 import type {
+	CarBlew,
 	CarCondition,
 	CarSeat,
 	CarStrike,
@@ -342,7 +356,7 @@ import {
 	stepTaxi,
 	touchesDown
 } from './gear/landing';
-import { inSpacyHangar, type SpacyHangar } from './city/spacyHangar';
+import type { SpacyHangar } from './city/spacyHangar';
 import {
 	canShootNow,
 	placeAt,
@@ -354,13 +368,9 @@ import {
 } from './place/place';
 import {
 	createLift,
-	liftHold,
+	liftLive,
 	liftOffer,
 	liftUseHold,
-	liftHangar,
-	liftLive,
-	parkedBelow,
-	stepLifts,
 	type LiftTuning,
 	type SpacyLift
 } from './spacy/lift';
@@ -396,7 +406,9 @@ import {
 import { flightSeed } from './waves/flight';
 import { barraged, beaconNow, planting, strike, useBeacon } from './beacon/step';
 import { fire } from './gun/step';
-import { launch } from './missile/step';
+import { backblast, launch } from './missile/step';
+import { scavenge } from './meters/step';
+import { spacyParked, spacyStep, spacyUse, onSpacyLift } from './spacy/step';
 export { beaconNow, planting } from './beacon/step';
 
 export interface RunRules {
@@ -795,6 +807,18 @@ export interface RunRules {
 	 * sell in it (core/economy). Absent or null: today's, no store.
 	 */
 	readonly economy?: EconomyTuning | null;
+	/**
+	 * The order the city's dolls come in with the economy (#1822,
+	 * core/economy/dolls `dollOrder`): a third at the start, more each
+	 * cleared wave. Absent or null: every doll there from the start, as before.
+	 */
+	readonly dolls?: DollOrder | null;
+	/**
+	 * Active players (#1822): each cleared wave brings dolls for each. A
+	 * relay room's pages each step their own world, so 1 there; a shared
+	 * world (spec phase 4) gives its seats. Absent reads as 1.
+	 */
+	readonly players?: number;
 }
 
 export interface Run {
@@ -961,6 +985,11 @@ export interface Run {
 	readonly broken?: readonly string[];
 	/** The dolls and what was bought (#1616, core/economy); absent or null without the economy. */
 	readonly wallet?: Wallet | null;
+	/**
+	 * Which of the city's dolls are out (#1822, core/economy/dolls), and the
+	 * ids taken (each paid once); absent or null without the economy's order.
+	 */
+	readonly dolls?: (RunDolls & { readonly taken: readonly string[] }) | null;
 }
 
 /**
@@ -1123,6 +1152,12 @@ export interface RunStep {
 	 * one that killed it. Absent: none.
 	 */
 	readonly cars?: readonly CarStruck[];
+	/**
+	 * Cars whose fuse burnt down this step (#1853, drive/fuse): the driven car
+	 * or a moved one, each where it blew, for the fireball, the boom and the
+	 * knock on the street round it. Absent: none.
+	 */
+	readonly carBlasts?: readonly CarBlew[];
 	readonly foot?: {
 		readonly exited: boolean;
 		readonly boarded: boolean;
@@ -1234,10 +1269,19 @@ export interface RunStep {
 		readonly refused?: { readonly item: StoreItem; readonly why: StoreRefusal };
 		readonly ready?: true;
 	};
+	/**
+	 * A Guardian or Battloid set down beside a rooftop doll this step (#1822):
+	 * its id, for the page's protoculture to take (core/onfoot/protoculture
+	 * `take`), which pays it through the `collect` act.
+	 */
+	readonly roofDoll?: string;
 }
 
-/** Why the store could not sell (#1616): too few dolls, or nothing to put it in. */
-export type StoreRefusal = 'short' | 'full' | 'closed';
+/**
+ * Why the store could not sell (#1616): too little Protoculture, nothing to
+ * put it in, the store shut, or (#1822) an upgrade line bought out.
+ */
+export type StoreRefusal = 'short' | 'full' | 'closed' | 'maxed';
 
 /** A run over (#1590, core/waves): how it ended and what the score is made of. */
 export interface RunOver {
@@ -1391,7 +1435,9 @@ export function createRun(
 		// The hangar's lift up and its door shut every run (#1258), a retry too.
 		...(rules.spacy ? { spacy: createLift() } : {}),
 		// An empty wallet every run (#1616), a retry too: it carries over between waves only.
-		...(rules.economy ? { wallet: createWallet() } : {})
+		...(rules.economy ? { wallet: createWallet() } : {}),
+		// A third of the city's dolls out (#1822), the rest to come with the waves, a retry too.
+		...(rules.economy && rules.dolls ? { dolls: { ...startDolls(rules.dolls), taken: [] } } : {})
 	});
 }
 
@@ -1565,7 +1611,10 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 		rules
 	);
 	// Every foe reports what it did (#971 S4), before the waves move on.
-	const done = shop(advanceWaves(reported(body.run, fought, rules), rules), input, rules);
+	const done = roofDollReach(
+		shop(advanceWaves(reported(body.run, fought, rules), rules), input, rules),
+		rules
+	);
 	const calmed = steady(done, rules);
 	const sung = rules.cassette ? song(calmed, rules.cassette) : calmed;
 	const heard = rules.roam?.alert
@@ -1577,7 +1626,10 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 			was,
 			lostWithCar(
 				was,
-				flewBy(acquired(was, alarmed(was, movedStruck(heard, rules), rules), body.run), rules),
+				carFuses(
+					flewBy(acquired(was, alarmed(was, movedStruck(heard, rules), rules), body.run), rules),
+					rules
+				),
 				rules
 			)
 		),
@@ -1585,9 +1637,34 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	);
 }
 
-/** A car that is already a wreck (#1404): its health gone and it will not start. */
-export function wrecked(d: Pick<Drive, 'health' | 'dead'>): boolean {
-	return d.health <= 0 && d.dead;
+/**
+ * A car that is already a wreck (#1404): blown (#1853). An emptied car burns
+ * for CAR_FUSE's 5 s first (`carFuses`), still a car, and the pilot can get out.
+ */
+export function wrecked(d: Pick<Drive, 'blown'>): boolean {
+	return !!d.blown;
+}
+
+/**
+ * The cars' fuses (#1853, drive/fuse): after the whole step, so every hit that
+ * emptied a car this step (a crash, a ram, a foe's round, a burst on a moved
+ * car) lights its fuse on this step's clock, and a fuse that has burnt down
+ * blows its car: the driven one and each moved one, by one rule. A blown car
+ * with the pilot in it is lost with them (`lostWithCar`, just after). Each
+ * blast is booked in `carBlasts` for the ear and the eye.
+ */
+export function carFuses(step: RunStep, rules: RunRules): RunStep {
+	const kit = rules.drive;
+	const { run } = step;
+	if (!kit || (!run.drive && !run.cars?.length)) return step;
+	const f = kit.code.stepFuses(run.drive, run.cars, run.clock);
+	if (!f.lit.length && !f.blew.length) return step;
+	const next: Run = {
+		...run,
+		...(f.drive ? { drive: f.drive } : {}),
+		...(f.cars ? { cars: f.cars } : {})
+	};
+	return f.blew.length ? { ...step, run: next, carBlasts: f.blew } : { ...step, run: next };
 }
 
 /**
@@ -2173,6 +2250,11 @@ type CassetteRules = NonNullable<RunRules['cassette']>;
  * before the song is played (#531): there will be none this run.
  */
 export function buildingFell(run: Run, rules: RunRules, building: number): Run {
+	// No new doll comes to it (#1822); those out already lie on its rubble.
+	if (run.dolls) {
+		const down = dollsDown(run.dolls, building);
+		if (down !== run.dolls) run = { ...run, dolls: { ...run.dolls, ...down } };
+	}
 	// A depot's rack goes with it, for the run (#446).
 	const r = run.repair;
 	const racks = rules.repair?.racks;
@@ -3344,11 +3426,13 @@ export function storeNow(run: Run, rules: RunRules): number | null {
 export function storeRefusal(run: Run, rules: RunRules, item: StoreItem): StoreRefusal | null {
 	const economy = rules.economy;
 	if (!economy || !run.wallet || storeNow(run, rules) === null) return 'closed';
-	if (run.wallet.dolls < economy.prices[item]) return 'short';
+	const price = priceOf(run.wallet, item, economy);
+	if (price === null) return 'maxed';
+	if (run.wallet.dolls < price) return 'short';
 	return stocked(run, rules, item) ? null : 'full';
 }
 
-/** The run with `item` put where it goes (#1616), or null when there is nowhere to put it. */
+/** The run with `item` put where it goes (#1616, #1822), or null when there is nowhere to put it. */
 function stocked(run: Run, rules: RunRules, item: StoreItem): Run | null {
 	const economy = rules.economy!;
 	const m = run.meters;
@@ -3372,18 +3456,34 @@ function stocked(run: Run, rules: RunRules, item: StoreItem): Run | null {
 			if (!m || (m.bay === 'dumbfire' && m.missiles.level >= m.missiles.max)) return null;
 			return { ...run, meters: loadBay(m, 'dumbfire', m.missiles.max) };
 		}
-		case 'max': {
-			// The old protoculture tick (#444), bought: a stand-in until David names its object.
-			if (!m) return null;
-			return {
-				...run,
-				meters: raiseBars(m, economy.maxTicks),
-				shield: rules.shield
-					? raiseShield(run.shield, economy.maxTicks, run.clock, rules.shield)
-					: run.shield
-			};
-		}
+		case 'capacity':
+			// Three more ticks on the pod's meter (#1822), filled: a bigger bar, not a refill.
+			return m ? { ...run, meters: { ...m, gun: raiseMax(m.gun, economy.capacityTicks) } } : null;
+		case 'rate':
+		case 'damage':
+		case 'armour':
+			// The wallet's level is the upgrade (#1822): the gun and the hull read it.
+			return run;
 	}
+}
+
+/**
+ * The beacon a pilot bought (#1822 review 3), kept up each step: `held`
+ * while it is in the hand or lying out; gone home unspent, `owed`, when the
+ * next one at any depot is free; spent (planted, or taken some other way),
+ * the claim goes.
+ */
+function beaconClaim(run: Run): Run {
+	const w = run.wallet;
+	const phase = run.beacon?.phase;
+	if (!w?.beacon || !phase) return run;
+	let claim: Wallet['beacon'] = w.beacon;
+	if (w.beacon === 'held' && phase === 'shelf') claim = 'owed';
+	else if (w.beacon === 'held' && phase !== 'carried' && phase !== 'dropped') claim = undefined;
+	else if (w.beacon === 'owed' && phase !== 'shelf') claim = undefined;
+	if (claim === w.beacon) return run;
+	const rest: Wallet = { dolls: w.dolls, levels: w.levels };
+	return { ...run, wallet: claim ? { ...rest, beacon: claim } : rest };
 }
 
 /**
@@ -3396,7 +3496,7 @@ function shop(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 	const asked = STORE_ITEMS.filter((item) => input.buy?.(item) ?? false);
 	const ready = input.ready?.() ?? false;
 	if (!economy || !step.run.wallet) return step;
-	let run = step.run;
+	let run = beaconClaim(step.run);
 	let store: NonNullable<RunStep['store']> | undefined;
 	for (const item of asked) {
 		const why = storeRefusal(run, rules, item);
@@ -3416,13 +3516,135 @@ function shop(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 		};
 		store = { ...store, ready: true };
 	}
-	return store ? { ...step, run, store } : step;
+	if (store) return { ...step, run, store };
+	return run === step.run ? step : { ...step, run };
 }
 
-/** A doll picked up (#361, #1616): one in the wallet with the economy, else a tick on every bar (#444). */
-export function collectDoll(run: Run, rules: RunRules): Run {
-	if (rules.economy && run.wallet) return { ...run, wallet: earnDoll(run.wallet) };
-	return collectProtoculture(run, rules);
+/**
+ * A doll picked up (#361, #1616, #1822): its worth into the wallet with the
+ * economy (once an id), else a tick on every bar (#444).
+ */
+export function collectDoll(run: Run, rules: RunRules, id = ''): Run {
+	if (!rules.economy || !run.wallet) return collectProtoculture(run, rules);
+	const d = run.dolls;
+	if (d && id && d.taken.includes(id)) return run;
+	return {
+		...run,
+		wallet: earnDoll(run.wallet, dollWorth(id)),
+		...(d && id ? { dolls: { ...d, taken: [...d.taken, id] } } : {})
+	};
+}
+
+/** Whether doll `p` is in the city now (#1822): always without the economy's order. */
+export function dollShown(
+	run: Run,
+	p: { readonly id: string; readonly building: number }
+): boolean {
+	return !run.dolls || dollOut(run.dolls, p);
+}
+
+/**
+ * The rooftop dolls out now and still to take (#1822): each glints, seen from
+ * the street and from the air. Their roofs only while standing.
+ */
+export function roofDollsOut(run: Run, rules: RunRules): NonNullable<RunRules['dolls']>['spots'] {
+	const d = run.dolls;
+	const spots = rules.dolls?.spots;
+	if (!d || !spots) return [];
+	return spots.filter(
+		(s) => d.roofs.includes(s.building) && !d.taken.includes(s.id) && !d.down.includes(s.building)
+	);
+}
+
+/**
+ * Whether doll `p` came with the last cleared wave and is still new (#1822):
+ * it glints as it appears, through that wave's countdown.
+ */
+export function dollNew(
+	run: Run,
+	rules: RunRules,
+	p: { readonly id: string; readonly building: number }
+): boolean {
+	const d = run.dolls;
+	if (!d || !rules.economy || run.clock - d.freshAt > rules.economy.countdownMs) return false;
+	return dollFresh(d, p) && !d.taken.includes(p.id);
+}
+
+/**
+ * The gun pod as the pilot's upgrades make it (#1822): its rate a fifth
+ * faster a level. The same object for the same level, step after step.
+ */
+const rated = new WeakMap<GunTuning, Map<number, GunTuning>>();
+export function gunTuningOf(run: Run, rules: RunRules): GunTuning {
+	const base = rules.gun ?? GUN;
+	const scale = rules.economy ? rateScale(run.wallet, rules.economy) : 1;
+	if (scale === 1) return base;
+	let byScale = rated.get(base);
+	if (!byScale) rated.set(base, (byScale = new Map()));
+	let t = byScale.get(scale);
+	if (!t) {
+		// GUN types its rate as the canon's number; the upgrade's is a multiple of it.
+		t = { ...base, roundsPerMinute: base.roundsPerMinute * scale } as GunTuning;
+		byScale.set(scale, t);
+	}
+	return t;
+}
+
+/**
+ * Hull hits the machine takes under the shield before it is lost (#441):
+ * the death rules' 3, and one more each armour plating level (#1822). The
+ * hull row's maximum (#1823 reads it).
+ */
+export function hullMax(
+	run: Pick<Run, 'wallet'>,
+	rules: Pick<RunRules, 'death' | 'economy'>
+): number {
+	const base = rules.death?.hullHits ?? 0;
+	return rules.economy ? base + armourHits(run.wallet, rules.economy) : base;
+}
+
+/** The death rules with this pilot's hull (#1822): `hullHits` its `hullMax`. */
+const plated = new WeakMap<DeathTuning, Map<number, DeathTuning>>();
+export function deathTuningOf(
+	run: Pick<Run, 'wallet'>,
+	rules: Pick<RunRules, 'death' | 'economy'>
+): DeathTuning | null {
+	const t = rules.death;
+	if (!t) return null;
+	const hits = hullMax(run, rules);
+	if (hits === t.hullHits) return t;
+	let byHits = plated.get(t);
+	if (!byHits) plated.set(t, (byHits = new Map()));
+	let out = byHits.get(hits);
+	if (!out) byHits.set(hits, (out = { ...t, hullHits: hits }));
+	return out;
+}
+
+/** Metres on plan and over the roof within which a machine set down takes a rooftop doll (#1822). */
+const ROOF_TAKE = { plan: 7, over: 12 } as const;
+
+/**
+ * A Guardian or Battloid set down on a roof beside a rooftop doll that is
+ * out and not yet taken (#1822): its id for the page to take, once a step.
+ */
+function roofDollReach(step: RunStep, rules: RunRules): RunStep {
+	const { run } = step;
+	const d = run.dolls;
+	const spots = rules.dolls?.spots;
+	const mode = run.mode;
+	const form = playerModeOf(run);
+	if (!d || !spots || !mode || (form !== 'guardian' && form !== 'battloid') || !mode.grounded)
+		return step;
+	const at = run.craft.position;
+	for (const s of spots) {
+		if (!d.roofs.includes(s.building) || d.taken.includes(s.id) || d.down.includes(s.building))
+			continue;
+		const over = at.y - s.y;
+		if (over < 0 || over > ROOF_TAKE.over) continue;
+		if (Math.hypot(at.x - s.x, at.z - s.z) > ROOF_TAKE.plan) continue;
+		return { ...step, roofDoll: s.id };
+	}
+	return step;
 }
 
 function advanceWaves(step: RunStep, rules: RunRules): RunStep {
@@ -3440,6 +3662,11 @@ function advanceWaves(step: RunStep, rules: RunRules): RunStep {
 		raid?.next
 	);
 	const after = raid?.blasted() ?? before;
+	// A wave cleared brings new dolls (#1822), for each player, to buildings still standing.
+	const dolls =
+		out.events.cleared !== null && run.dolls && rules.dolls
+			? { ...run.dolls, ...waveDolls(run.dolls, rules.dolls, run.clock, rules.players ?? 1) }
+			: run.dolls;
 	return {
 		...step,
 		// A new wave's foes take their ids as they come (#1540).
@@ -3447,7 +3674,8 @@ function advanceWaves(step: RunStep, rules: RunRules): RunStep {
 			...run,
 			waves: out.waves,
 			lead: out.lead,
-			...(after ? { raid: after } : {})
+			...(after ? { raid: after } : {}),
+			...(dolls !== run.dolls ? { dolls } : {})
 		}),
 		...(out.events === NO_EVENTS ? {} : { waves: out.events })
 	};
@@ -3713,7 +3941,8 @@ export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
 				shield = struck.hit;
 				hull = !!hit.through || struck.hit.down;
 			}
-			const tuning = rules?.death;
+			// Armour plating (#1822): more hull hits under the shield, a level each.
+			const tuning = rules ? deathTuningOf(run, rules) : null;
 			if (hull && tuning)
 				out = {
 					...out,
@@ -3935,7 +4164,7 @@ function spareUp(run: Run, lost: Vec3, rules: RunRules): Run | null {
 }
 
 /** The pivot's height over the street of the machine waiting at a bay: on its wheels, or its feet. */
-function standHeight(run: Run, rules: RunRules, piloted = false): number {
+export function standHeight(run: Run, rules: RunRules, piloted = false): number {
 	if (run.wheels) return TAKEOFF.rideHeight;
 	const t = rules.guardian?.tuning;
 	return (piloted ? t?.footHeight : t?.parkFootHeight) ?? 0;
@@ -4129,68 +4358,6 @@ function solesAt(run: Run, rules: RunRules): Vec3 {
 	return { x: p.x, y: p.y - standHeight(run, rules, true), z: p.z };
 }
 
-/**
- * Parked on the hangar's lift in the hall (#1490): the machine, its pilot in
- * it, takes no stick, turn or transform until the deck rides it back up.
- */
-function spacyParked(run: Run, rules: RunRules): boolean {
-	const h = rules.spacy && liftHangar(rules.spacy.hangars, run.spacy);
-	return !!h && playerModeOf(run) !== 'foot' && parkedBelow(h, run.spacy, run.craft.position);
-}
-
-/** Riding the hangar's lift (#1258): held on its deck, where it stood on plan, still. */
-function onSpacyLift(run: Run, rules: RunRules): FlightState | null {
-	const h = rules.spacy && liftHangar(rules.spacy.hangars, run.spacy);
-	const y = h ? liftHold(h, run.spacy) : null;
-	if (y === null) return null;
-	return { ...run.craft, position: { ...run.craft.position, y }, speed: 0 };
-}
-
-/**
- * What the Use does by the hangar's lift (#1258): 'tap' green on its deck at
- * the street (a tap gets out, the hold rides); 'none' riding it (nobody gets
- * out); 'hall' down in the hall (#1490: a tap gets out, the hold rides up);
- * null anywhere else, as ever.
- */
-function spacyUse(run: Run, rules: RunRules): 'tap' | 'hall' | 'none' | null {
-	const lift = run.spacy;
-	const h = rules.spacy && liftHangar(rules.spacy.hangars, lift);
-	if (!h || !lift || playerModeOf(run) === 'foot') return null;
-	if (lift.ride) return 'none';
-	if (inSpacyHangar(h, run.craft.position)) return 'hall';
-	return lift.light === 'green' && lift.deck === 0 ? 'tap' : null;
-}
-
-/**
- * One tick of the hangar's lift (#1258, core/spacy/lift) on the step's
- * machine: where it stands, its form, the Use held, the live Zentradi.
- */
-function spacyStep(step: RunStep, input: RunInput, rules: RunRules): RunStep {
-	const s = rules.spacy!;
-	const run = step.run;
-	const lift = run.spacy ?? createLift();
-	const mode = playerModeOf(run);
-	const inside = mode !== 'foot' && !run.death.mia;
-	const form = !!run.mode && (run.wheels ? true : mode === 'guardian' && grounded(run.mode));
-	const next = stepLifts(
-		s.hangars,
-		lift,
-		{
-			craft: inside ? run.craft.position : null,
-			soles: run.craft.position.y - standHeight(run, rules, true),
-			speed: run.craft.speed,
-			form,
-			held: inside && (input.exitHeld?.() ?? false),
-			foes: allFoes(run)
-				.filter(engaged)
-				.map((f) => f.position)
-		},
-		STEP_MS,
-		s.tuning
-	);
-	return { ...step, run: { ...run, spacy: next } };
-}
-
 /** The spare coming up its shaft (#451): held on the lift, `sink` under where it will stand. */
 function onLift(run: Run, rules: RunRules): FlightState | null {
 	const bay = run.hangar?.bay;
@@ -4207,56 +4374,6 @@ function onLift(run: Run, rules: RunRules): FlightState | null {
 			z: bay.at.z
 		},
 		speed: 0
-	};
-}
-
-/**
- * A dumbfire caught the player in its blast (#445, David: "can hurt you if you
- * fire it too close"). On the machine it drains the shield by how near it
- * burst, and point blank (`throughRadius`) or with the shield already down it
- * reaches the hull too; on foot, inside `footRadius`, the pilot is killed.
- * The shield takes it whenever there is one; the hull and the pilot only with
- * death on (#441), as the intruder's own fire.
- */
-function backblast(step: RunStep, rules: RunRules): RunStep {
-	const blasts = step.missiles?.bursts.filter((b) => b.dumb) ?? [];
-	if (!blasts.length) return step;
-	let { run, hit } = step;
-	const tuning = rules.death;
-	// A wall, a deck or a floor between the burst and you shields you (#971 S2).
-	const occluders = occludersOf(rules);
-	for (const { at } of blasts) {
-		// The mode's `damage` row (#971 S5): on foot one hit, in the machine the shield then the hull.
-		const pilot = capsOf(run).damage === 'one-hit' ? run.foot : null;
-		if (pilot) {
-			if (tuning && blastKillsPilot(at, pilot.position, DUMBFIRE, occluders))
-				run = applyHit(run, { victim: { kind: 'pilot' }, damage: 1 }, rules).run;
-			continue;
-		}
-		const blow = backblastOn(at, run.craft.position, DUMBFIRE, occluders);
-		if (!blow) continue;
-		const struck = applyHit(
-			run,
-			{
-				victim: { kind: 'machine' },
-				damage: blow.damage,
-				flare: { strength: Math.min(1, 0.5 + blow.damage / 4), direction: blow.from },
-				through: blow.through
-			},
-			rules
-		);
-		run = struck.run;
-		if (struck.shield) hit = struck.shield;
-	}
-	if (hit === step.hit && run === step.run) return step;
-	const hull = run.death.hits > step.run.death.hits;
-	const mia = !!run.death.mia && !step.run.death.mia;
-	const was = step.death;
-	return {
-		...step,
-		run,
-		hit,
-		...(hull || mia || was ? { death: { hull: hull || !!was?.hull, mia: mia || !!was?.mia } } : {})
 	};
 }
 
@@ -4284,52 +4401,6 @@ function steady(step: RunStep, rules: RunRules): RunStep {
 		}
 	}
 	return run === step.run ? step : { ...step, run };
-}
-
-/**
- * The supplies (#443), after everything has moved: the pilot on foot, or
- * the machine on its legs, takes one within reach whose bar is short of
- * full. It fills that bar, never past its max, and is gone for the run.
- * One in reach whose bar is full stays, and is reported (`full`, #868).
- * Never from the fighter, nor partway through the transform (#1400: legs
- * fully down, guardian/mode legsDown), and never once the run has ended.
- */
-function scavenge(step: RunStep, rules: RunRules): RunStep {
-	const { run } = step;
-	if (
-		!run.supplies?.length ||
-		!run.meters ||
-		!rules.supplies ||
-		!flying(run.mission) ||
-		run.death.mia
-	)
-		return step;
-	const afoot = capsOf(run).body === 'pilot';
-	// From its legs only, the transform finished (#1400): never mid-transform.
-	if (!afoot && !legsDown(run.mode)) return step;
-	const at = bodyAt(run);
-	const tuning = rules.supplies.tuning ?? SUPPLIES;
-	let { meters } = run;
-	let taken: Supply[] | null = null;
-	let full: Supply[] | null = null;
-	for (const s of run.supplies) {
-		if (!reaches(s, at, afoot, tuning)) continue;
-		if (!supplyWanted(s.kind, meters)) {
-			(full ??= []).push(s);
-			continue;
-		}
-		const fill = tuning.fill[s.kind];
-		meters = loadBay(meters, bayOf(s.kind), fill);
-		(taken ??= []).push(s);
-	}
-	if (!taken) return full ? { ...step, full } : step;
-	const supplies = run.supplies.filter((s) => !taken.includes(s));
-	return {
-		...step,
-		run: { ...run, meters, supplies },
-		supplied: taken,
-		...(full ? { full } : {})
-	};
 }
 
 /**

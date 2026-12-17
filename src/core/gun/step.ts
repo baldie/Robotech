@@ -13,6 +13,7 @@ import { allFoes, idOf, slotOf } from '../body/foes';
 import { foeBody } from '../foes/bodies';
 import { struckAt } from '../foes/mien';
 import { crosses, GUN, gunReady, stepGun, type Aim, type GunTuning } from './gun';
+import { damageScale, refillScale } from '../economy/economy';
 import { DAMAGE, type HitEvent } from '../combat/damage';
 import { gunCharged, spendRounds, stepGunCharge, stepGunLock } from '../meters/meters';
 import { dot, sub, type Vec3 } from '../math';
@@ -25,6 +26,7 @@ import {
 	flying,
 	foesOf,
 	forwardOf,
+	gunTuningOf,
 	missileTarget,
 	occludersOf,
 	pickFoe,
@@ -128,7 +130,8 @@ export function fire(
 	// foe nearest the gun's line it can see (#447: a wave has several; #971 S2), which
 	// the round then misses unless the aim help (`?aimhelp=on`) finds it. Without waves, the lead.
 	const occluders = occludersOf(rules);
-	const tuning = rules.gun ?? GUN;
+	// The rate of fire upgrade (#1822): the pod's rate a fifth faster a level.
+	const tuning = gunTuningOf(run, rules);
 	const origin = line?.origin ?? run.craft.position;
 	const direction = line?.direction ?? forwardOf(run.craft);
 	const foe = run.lead
@@ -166,7 +169,8 @@ export function fire(
 			{
 				victim: { kind: 'foe', index: i },
 				hits: n,
-				damage: DAMAGE.round,
+				// The damage upgrade (#1822): a quarter more a round a level.
+				damage: DAMAGE.round * (rules.economy ? damageScale(run.wallet, rules.economy) : 1),
 				shooter: from.get(id) ?? origin,
 				...(at ? { at } : {})
 			},
@@ -185,7 +189,9 @@ export function fire(
 			spendRounds(meters, fired, rules.meters),
 			fired > 0,
 			STEP_MS,
-			rules.meters
+			rules.meters,
+			// Capacity's refill keeps pace with its meter (#1822 review 1): the lock never lengthens.
+			rules.economy ? refillScale(run.wallet, rules.meters.gun.base, rules.economy) : 1
 		);
 		// Fully out it locks until full (#799); a press on the lock is told.
 		const locked = stepGunLock(

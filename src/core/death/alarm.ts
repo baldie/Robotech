@@ -16,6 +16,7 @@
  */
 import { hullWarning, type DeathState, type DeathTuning } from './death';
 import { underAttack, type Hangar, type SpareTuning } from '../spare/spare';
+import { armourHits, type EconomyTuning, type Wallet } from '../economy/economy';
 
 export const ALARM = {
 	/**
@@ -36,11 +37,22 @@ export interface AlarmRun {
 	readonly hangar: Hangar | null;
 	/** When a reason for the warning last came, ms of the run, sounded or not; absent, never. */
 	readonly alarmAt?: number;
+	/** The pilot's upgrades (#1822): armour plating adds hull hits, so one from MIA comes later. */
+	readonly wallet?: Wallet | null;
 }
 
 export interface AlarmRules {
 	readonly death?: DeathTuning | null;
 	readonly spare?: { readonly tuning: SpareTuning } | null;
+	readonly economy?: EconomyTuning | null;
+}
+
+/** The death rules with the pilot's armour plating (#1822, core/run `hullMax`). */
+function platedOf(run: AlarmRun, rules: AlarmRules): DeathTuning | null {
+	const t = rules.death;
+	if (!t || !rules.economy) return t ?? null;
+	const more = armourHits(run.wallet, rules.economy);
+	return more ? { ...t, hullHits: t.hullHits + more } : t;
 }
 
 /**
@@ -49,7 +61,8 @@ export interface AlarmRules {
  */
 export function alarmSounding(run: AlarmRun, rules: AlarmRules): boolean {
 	if (run.death.mia) return false;
-	if (rules.death && hullWarning(run.death, rules.death) === 2) return true;
+	const plated = platedOf(run, rules);
+	if (plated && hullWarning(run.death, plated) === 2) return true;
 	const spare = rules.spare?.tuning;
 	return !!(spare && run.foot && run.hangar && underAttack(run.hangar, run.clock, spare));
 }

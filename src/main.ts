@@ -47,10 +47,14 @@ import {
 	stepRun,
 	useOffer,
 	driveOffer,
+	deathTuningOf,
+	dollShown,
 	type Run,
 	type RunInput,
 	type RunRules
 } from './core/run';
+import { levelOf } from './core/economy/economy';
+import { dollWorth } from './core/economy/dolls';
 import { createFlightInput } from './render/devices/flightInput';
 import { isLowPower, isPhone } from './render/devices/phone';
 import { setPlayerFocus, setShadowFocus } from './render/casters';
@@ -337,7 +341,7 @@ import { leadAlive, type Lead } from './core/guide/lead';
 import { pickStrafe } from './core/input/strafe';
 import { pickFighterKeys } from './core/input/fighterKeys';
 import { pickTiltAll } from './core/input/touch';
-import { createGunView, GUN_LOOK, INTRUDER_GUN_LOOK } from './render/gun';
+import { createGunView, DAMAGE_TRACERS, GUN_LOOK, INTRUDER_GUN_LOOK } from './render/gun';
 import { pickGunFx } from './core/gun/fx';
 import { createMissileView } from './render/missiles';
 import { MISSILE } from './core/missile/missile';
@@ -955,9 +959,16 @@ if (cardOn)
 // chime when one is picked up, and its id on the page and as an event for a
 // headless check. With Run meters on, each adds a tick to every bar (#444).
 const watched = new WeakSet<object>();
+/**
+ * The run's word on which dolls are out (#1822, core/run `dollShown`): set
+ * once the run is made (below `begin`); until then every one is.
+ */
+let dollsOut: ((p: { readonly id: string; readonly building: number }) => boolean) | null = null;
 function watchProtoculture(protoculture: Protoculture | null) {
 	if (!protoculture || watched.has(protoculture)) return;
 	watched.add(protoculture);
+	// The Endless economy's dolls come over time (#1822): the page shows and takes only those out (core/run).
+	protoculture.gate((p) => !dollsOut || dollsOut(p));
 	protoculture.on('collected', (e) => {
 		const before = run;
 		actOn({ kind: 'collect', id: e.id });
@@ -980,7 +991,13 @@ if (pickupWord) {
 		// The economy (#1616): a doll is money, into the wallet's count, the bars left as they were.
 		if (rules.economy && run.wallet) {
 			const purse = document.querySelector<HTMLElement>('#economy .wallet');
-			pickupWord.show('+1 Doll', purse, `${run.wallet.dolls} Protoculture to spend at a depot`);
+			// Its worth (#1822): "+4 Protoculture" for a rooftop or window doll, +2 indoors.
+			const id = (ev as CustomEvent<{ id?: string }>).detail?.id ?? '';
+			pickupWord.show(
+				`+${dollWorth(id)} Protoculture`,
+				purse,
+				`${run.wallet.dolls} to spend at a depot`
+			);
 			return;
 		}
 		const gains = (ev as CustomEvent<{ gains?: MaxGains }>).detail?.gains ?? NO_GAINS;
@@ -1562,9 +1579,15 @@ function chaseStages(): StartStage[] {
 	// `?shotlift=<0..1>` (#1478, capture only; `sim`): on the hangar's lift, that far down, riding on down.
 	const lift = pickShotLift(search);
 	if (lift !== null) stages.push({ kind: 'lift', deck: lift });
-	// `?shotstore=<seconds>[:<dolls>]` (#1616, capture only; `sim`): the countdown on, dolls in hand.
+	// `?shotstore=<seconds>[:<dolls>[:<levels>]]` (#1616, #1822, capture only; `sim`): the countdown on, dolls in hand.
 	const store = shotStore(search);
-	if (store) stages.push({ kind: 'store', left: store.left, dolls: store.dolls });
+	if (store)
+		stages.push({
+			kind: 'store',
+			left: store.left,
+			dolls: store.dolls,
+			...(store.levels ? { levels: store.levels } : {})
+		});
 	// `?shothull=N` (#1823, capture only; `sim`): the hull N hits in, for the HUD's hull ticks.
 	const hull = shotHull(search);
 	if (hull) stages.push({ kind: 'hull', hits: hull });
@@ -1694,6 +1717,7 @@ let run = begin(
 		: { from: 'title', speed: 0, stages: [...spareStage(), ...chaseStages()] }
 );
 seekingSpare = spareStaged(search) && !!run.hangar?.bay;
+dollsOut = (p) => dollShown(run, p);
 let camera: ChaseView | null = null;
 /** The boom's reach last frame, craft to eye (#864); null after a cut. */
 let boomReach: number | null = null;
@@ -3779,6 +3803,8 @@ engine.runRenderLoop(() => {
 		}
 		// A Battloid's hand closed on protoculture (#701): the city collects it, which
 		// chimes and flies its word as on foot. The tape was taken in the step (above).
+		// A Guardian or Battloid set down beside a rooftop doll (#1822): taken, and paid through `collect`.
+		if (step.roofDoll) (arrivalCity?.city ?? city)?.foot?.protoculture?.take(step.roofDoll);
 		if (step.reached) {
 			if (step.reached.kind === 'protoculture')
 				(arrivalCity?.city ?? city)?.foot?.protoculture?.take(step.reached.id);
@@ -3858,6 +3884,16 @@ engine.runRenderLoop(() => {
 			const ear = earAt ?? a;
 			const distance = Math.hypot(a.x - ear.x, a.y - ear.y, a.z - ear.z);
 			cityAudio?.hear([{ event: 'carHit', distance }]);
+		}
+		// A driven or moved car whose fuse burnt down (#1853, core/drive/fuse): it blows as a
+		// street car does (#479), its fireball in the fire that burnt on it, the boom, the knock
+		// on the street round it and its scorch.
+		for (const blew of step.carBlasts ?? []) {
+			(arrivalCity?.city ?? city)?.drive?.blew(blew.id, blew.at);
+			const at = { x: blew.at.x, y: blew.at.y + 1, z: blew.at.z };
+			cityHit()?.('missile', at, CAR_BLAST.knockStrength);
+			carBlasts.push(at);
+			carsDown.push(at);
 		}
 		// Shot trees (#480): a round that strikes a standing tree lands on it, and wears it down.
 		const street = breakablesNow();
@@ -4712,7 +4748,8 @@ engine.runRenderLoop(() => {
 	// A damaged hull (#441), with no bar: smoke once hit, and one hit from MIA
 	// sparks too (its alarm repeats through step.alarm, #1173). Not once MIA: the world holds.
 	if (hullSmoke && rules.death) {
-		const warning = hullWarning(run.death, rules.death);
+		// Armour plating (#1822) adds hull hits: one from MIA is counted from the plated hull.
+		const warning = hullWarning(run.death, deathTuningOf(run, rules) ?? rules.death);
 		const live = !run.death.mia && !paused && !frozen;
 		if (warning > 0 && live) emitPuff(hullSmoke.puffs, pose.position, run.clock);
 		hullSmoke.view.frame(fxClock);
@@ -4980,6 +5017,11 @@ engine.runRenderLoop(() => {
 	} else boomReach = null;
 	// Tracers, stars, booms, missiles and pickups face and size for the eye that draws (#966 §2.3).
 	const eyeNow = observe(view).eye;
+	// The damage upgrade's rounds (#1822): a colour a level.
+	if (rules.economy) {
+		const t = DAMAGE_TRACERS[levelOf(run.wallet, 'damage')] ?? DAMAGE_TRACERS[0]!;
+		gunView.tint(t.rim, t.core);
+	}
 	gunView.frame(frozen || paused ? 0 : fxDt, eyeNow, pixelAngle());
 	intruderGunView.frame(frozen || paused ? 0 : fxDt, eyeNow, pixelAngle());
 	bigBoom?.view.frame(fxClock, eyeNow);
@@ -5474,7 +5516,10 @@ engine.runRenderLoop(() => {
 					// Protoculture raises it for the run (#444).
 					shieldCapacity(run.shield, rules.shield ?? shieldTuning),
 					// The hull's hits left, ahead of the shield in its row (#1823).
-					rules.death && hullRow ? hullBar(run.death, rules.death) : null
+					rules.death && hullRow
+						? // Armour plating (#1822): the hull's maximum is the plated one.
+							hullBar(run.death, deathTuningOf(run, rules) ?? rules.death)
+						: null
 				)
 			: null
 	);

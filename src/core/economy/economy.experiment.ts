@@ -10,6 +10,6 @@ export default toggle({
 	on: 'on',
 	label: 'Endless economy',
 	about:
-		'Dolls become Protoculture to spend: a countdown between waves, and at a depot 1-4 buy a beacon, missiles or a max upgrade; N is Ready',
+		'Dolls become Protoculture (rooftop ones worth more) arriving each wave: a countdown between waves, and at a depot 1-7 buy missiles, a beacon or gun and armour upgrades; N is Ready',
 	issue: 1616
 });

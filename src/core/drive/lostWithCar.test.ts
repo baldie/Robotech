@@ -1,7 +1,8 @@
 // The pilot lost with the car (#1404, David 2026-12-14: "if the car you're in
 // gets destroyed, the player is MIA"), on a real city's run stepped by
-// `stepRun`: every way a car is destroyed, both seats, on the same step; an
-// empty car destroyed and a car that survives its damage give nothing.
+// `stepRun`: every way a car is emptied, both seats, then MIA on the step it
+// blows, its 5 s fuse later (#1853, core/drive/fuse); an empty car destroyed
+// and a car that survives its damage give nothing.
 import { describe, expect, it } from 'vitest';
 import { stepGuardian } from '../guardian/guardian';
 import { gunAim } from '../guardian/view';
@@ -43,6 +44,21 @@ const step = (run: Run, drive: Drive): RunStep => ({
 	hit: null
 });
 
+/**
+ * Steps `run` (its car emptied, or emptied on its first step) still at the
+ * wheel until the car blows (#1853): that step, never MIA before it.
+ */
+function blast(run: Run, r = rules): RunStep {
+	for (let i = 0; i < 400; i++) {
+		const out = stepRun(run, still, r);
+		if (out.carBlasts?.length) return out;
+		expect(out.run.death.mia, 'not MIA while it burns').toBeNull();
+		expect(out.run.drive!.burning, 'burning').toBeDefined();
+		run = out.run;
+	}
+	throw new Error('it never blew');
+}
+
 /** Says the pilot was lost with the car on this step: MIA, the event and the stamp. */
 function expectLost(out: RunStep): void {
 	expect(out.death).toEqual({ hull: false, mia: true });
@@ -60,12 +76,14 @@ describe('the pilot lost with the car (#1404)', () => {
 		}
 	});
 
-	it("is MIA on the step the car's own drive kills it (a crash), in either seat", () => {
+	it('is MIA on the step a car the drive emptied (a crash) blows, in either seat', () => {
 		for (const seat of SEATS) {
 			const run = seated(seat, true);
-			const out = stepRun(run, still, rules);
-			// The drive code killed it this step, as a crash does.
-			expect(out.run.drive).toMatchObject({ dead: true, health: 0 });
+			const first = stepRun(run, still, rules);
+			// The drive code emptied it this step, as a crash does: it burns (#1853).
+			expect(first.run.drive).toMatchObject({ dead: true, health: 0 });
+			expect(first.run.death.mia).toBeNull();
+			const out = blast(first.run);
 			expectLost(out);
 			// No escape hatch: the run holds on it, the pilot still in the wreck.
 			const next = stepRun(out.run, { ...still, exit: () => true }, rules);
@@ -74,7 +92,7 @@ describe('the pilot lost with the car (#1404)', () => {
 		}
 	});
 
-	it('is MIA on the step a ram into another car destroys it, in either seat', () => {
+	it('is MIA on the step a car a ram emptied blows, in either seat', () => {
 		// The ram's own damage (drive/impact `shoveCars`), as the run's drive step takes it.
 		const base: FootSurroundings = { near: () => [] };
 		for (const seat of SEATS) {
@@ -105,12 +123,15 @@ describe('the pilot lost with the car (#1404)', () => {
 				if (hit.died) killed = hit.drive;
 				else drive = hit.drive;
 			}
-			expect(killed, 'the ram destroyed the car').not.toBeNull();
-			expectLost(lostWithCar({ ...run, drive }, step(run, killed!), rules));
+			expect(killed, 'the ram emptied the car').not.toBeNull();
+			// Not lost on the ram's step: it burns first (#1853) ...
+			expect(lostWithCar({ ...run, drive }, step(run, killed!), rules).death).toBeUndefined();
+			// ... and the pilot goes with it when it blows.
+			expectLost(blast({ ...run, drive: killed! }));
 		}
 	});
 
-	it("is MIA on the step the foes' fire destroys it, in either seat", () => {
+	it("is MIA on the step a car the foes' fire emptied blows, in either seat", () => {
 		for (const seat of SEATS) {
 			const run = seated(seat);
 			const last = { ...run, drive: { ...run.drive!, health: 1 } };
@@ -118,14 +139,16 @@ describe('the pilot lost with the car (#1404)', () => {
 			// The car took it, not the pilot ...
 			expect(struck.drive).toMatchObject({ health: 0, dead: true });
 			expect(struck.death.mia).toBeNull();
-			// ... and the pilot goes with it, once the step has run.
-			expectLost(lostWithCar(last, step(last, struck.drive!), rules));
+			// ... not lost on that step: it burns first (#1853) ...
+			expect(lostWithCar(last, step(last, struck.drive!), rules).death).toBeUndefined();
+			// ... and the pilot goes with it when it blows.
+			expectLost(blast(struck));
 		}
 	});
 
 	it('lets a hit on a car that is already a wreck reach the pilot', () => {
 		const run = seated('passenger');
-		const wreck = { ...run, drive: { ...run.drive!, health: 0, dead: true } };
+		const wreck = { ...run, drive: { ...run.drive!, health: 0, dead: true, blown: true as const } };
 		const struck = applyHit(wreck, { victim: { kind: 'pilot' }, damage: 1 }, rules).run;
 		expect(struck.death.mia).not.toBeNull();
 	});
@@ -179,9 +202,18 @@ describe('the pilot lost with the car (#1404)', () => {
 });
 
 describe('the car dies on the tick the victory stamp lands (#1585)', () => {
-	/** A dying car's run with the boss fallen and the stamp `lead` steps from landing. */
+	/**
+	 * A run with the boss fallen and the stamp `lead` steps from landing;
+	 * `dying`: its car burning (#1853), its fuse burnt down on the next step.
+	 */
 	function wonRun(lead: number, dying: boolean): Run {
-		const run = seated('driver', dying);
+		const sat = seated('driver');
+		const run = dying
+			? {
+					...sat,
+					drive: { ...sat.drive!, health: 0, dead: true, burning: { until: sat.clock + STEP_MS } }
+				}
+			: sat;
 		const victoryMs = rules.waves!.victoryMs;
 		return {
 			...run,

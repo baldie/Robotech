@@ -220,7 +220,9 @@ export function stepGunCharge(
 	m: Meters,
 	firing: boolean,
 	dtMs: number,
-	t: MeterTuning = METERS
+	t: MeterTuning = METERS,
+	/** The refill's multiple (#1822): a bigger meter refills as much faster, so empty to full takes as long. */
+	refillScale = 1
 ): Meters {
 	if (firing) return m.gunIdleMs === 0 ? m : { ...m, gunIdleMs: 0 };
 	const idle = m.gunIdleMs + dtMs;
@@ -228,7 +230,7 @@ export function stepGunCharge(
 	const refilling = Math.min(dtMs, idle - t.gun.refillDelayMs);
 	const level =
 		refilling > 0
-			? Math.min(m.gun.max, m.gun.level + (t.gun.refillPerSecond * refilling) / 1000)
+			? Math.min(m.gun.max, m.gun.level + (t.gun.refillPerSecond * refillScale * refilling) / 1000)
 			: m.gun.level;
 	return { ...m, gun: { ...m.gun, level }, gunIdleMs: idle };
 }
