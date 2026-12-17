@@ -8,6 +8,7 @@
 //   npm run perf -- --seconds 5 --frame-ms 100    (a shorter route; never recorded)
 //   npm run perf -- --record                      (main's job: store the run, post a regression)
 //   npm run perf -- --record --dry-run            (what --record would store and post)
+//   npm run perf -- --phone --ghosts 7            (as a Pixel 7 with 7 scripted remote craft, #1808)
 //   npm run perf -- --json out.json               (the run and its frames)
 //
 // It never blocks: a regression is a comment on the pinned performance issue,
@@ -23,7 +24,7 @@ import { pathToFileURL } from 'node:url';
 import { APP } from '../autonomy/app-token.ts';
 import { launchChromium } from '../release/chromium.ts';
 import { serveDir } from '../visual/serve.ts';
-import { DEFAULT_ROUTE, flyRoute, ROUTE_VERSION, type RouteOptions } from './route.ts';
+import { DEFAULT_ROUTE, flyRoute, routeId, type RouteOptions } from './route.ts';
 import { appendRun, readStore, STORE_PATH } from './store.ts';
 import {
 	formatRun,
@@ -58,8 +59,12 @@ export function parsePerfArgs(argv: readonly string[]): PerfArgs | string {
 		...DEFAULT_ROUTE,
 		seconds: num('seconds', DEFAULT_ROUTE.seconds),
 		frameMs: num('frame-ms', DEFAULT_ROUTE.frameMs),
-		warmup: num('warmup', DEFAULT_ROUTE.warmup)
+		warmup: num('warmup', DEFAULT_ROUTE.warmup),
+		phone: argv.includes('--phone'),
+		ghosts: num('ghosts', 0)
 	};
+	if (!Number.isInteger(route.ghosts) || route.ghosts! < 0 || route.ghosts! > 7)
+		return `bad --ghosts: ${String(route.ghosts)} (0 to 7)`;
 	for (const [k, v] of Object.entries({
 		seconds: route.seconds,
 		'frame-ms': route.frameMs,
@@ -167,7 +172,7 @@ async function main(): Promise<number> {
 	const run = summarize({
 		sha: headSha(),
 		at: new Date(),
-		route: ROUTE_VERSION,
+		route: routeId(args.route),
 		renderer: result.renderer,
 		frameMs: result.frameMs,
 		drawCalls: result.drawCalls,
