@@ -570,7 +570,7 @@ describe('waiting on David (#1354)', () => {
 		const w = waits([
 			issue(1297, ['decision', 'taste:materials'], {
 				title: 'Pod shading',
-				body: 'Options → Experimental → Car hazard lights',
+				body: '![A | B](https://raw.githubusercontent.com/baldie/Robotech/decision-media/pod-shading.png)',
 				createdAt: at(16)
 			}),
 			issue(1298, ['decision', 'decided:a']),

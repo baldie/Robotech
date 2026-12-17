@@ -2,8 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import loops from '../../../assets/audio/sfx/loops.json';
 import { ALARM_CLIP_NAMES, alarmClip, CAR_ALARM, CarAlarms } from '../audio/carAlarm';
-import { EXPERIMENTS, experimentSearch } from '../experiments';
-import { HAZARDS, hazardLit, hazardsLit, loopSeconds, pickHazards } from './hazards';
+import { HAZARDS, hazardLit, hazardsLit, loopSeconds } from './hazards';
 
 const at = { x: 12.3, y: 0, z: -40.7 };
 
@@ -74,25 +73,5 @@ describe('hazardsLit', () => {
 		alarms.blow('a');
 		alarms.frame(10);
 		expect([...hazardsLit(alarms.list(), 10)]).toEqual([]);
-	});
-});
-
-describe('pickHazards', () => {
-	it('is off unless Options > Experimental (or the link) turns it on', () => {
-		expect(pickHazards('')).toBe(false);
-		expect(pickHazards('?hazards=off')).toBe(false);
-		expect(pickHazards('?hazards=0')).toBe(false);
-		expect(pickHazards('?hazards=on')).toBe(true);
-		expect(pickHazards('?hazards=ON')).toBe(true);
-	});
-
-	it('is the Experimental toggle "Car hazard lights", off by default (#255)', () => {
-		const e = EXPERIMENTS.find((x) => x.param === 'hazards');
-		expect(e?.label).toBe('Car hazard lights');
-		expect(e?.options.map((o) => o.value)).toEqual([null, 'on']);
-		expect(pickHazards(experimentSearch('', {}))).toBe(false);
-		expect(pickHazards(experimentSearch('', { hazards: 'on' }))).toBe(true);
-		// The link still wins: a debug alias.
-		expect(pickHazards(experimentSearch('?hazards=off', { hazards: 'on' }))).toBe(false);
 	});
 });

@@ -3,7 +3,7 @@
  * become `EXPERIMENTS` (#1810).
  *
  * Each toggle lives in its own `*.experiment.ts` file beside its feature
- * (`src/core/city/hazards.experiment.ts`): a default export built with
+ * (`src/core/economy/economy.experiment.ts`): a default export built with
  * `toggle()` or `choice()`, and an `order` that places it in the menu. Adding
  * one is adding its file; deciding one is deleting it. An experiment file
  * imports from here, never from `experiments.ts` (which gathers the files).

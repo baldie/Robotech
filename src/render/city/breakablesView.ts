@@ -135,7 +135,6 @@ export function createBreakablesKit(
 		alarms: alarmsOn = false,
 		seed = 0,
 		alarmShare = CAR_ALARM_SHARE,
-		hazards: hazardsOn = false,
 		fire = null,
 		blast = null,
 		gone = new Set<Placement>(),
@@ -150,8 +149,6 @@ export function createBreakablesKit(
 		seed?: number;
 		/** The share of cars with an alarm: CAR_ALARM_SHARE unless a test fits them all. */
 		alarmShare?: number;
-		/** Car hazard lights (#807): a sounding car's lamps blink with its alarm. Off unless Experimental turns it on. */
-		hazards?: boolean;
 		/** Burning trees (#480): their smoke, or null with `?treefire=off`. */
 		fire?: TreeFireView | null;
 		/** Cars blow up under fire (#479): their fires, or null with `?carblast=off`. */
@@ -231,12 +228,12 @@ export function createBreakablesKit(
 		const s = core.stateOf(p);
 		return s ? trunkLine(p, s, now) : null;
 	};
-	// Car hazard lights (#807): read off the alarms each frame (core/city/hazards);
+	// Car hazard lights (#807, standard since #1779): read off the alarms each frame (core/city/hazards);
 	// a car's item is written again only when its lamps go on or off.
 	let lit = new Set<Placement>();
-	if (alarms && hazardsOn) props.setHazard((p) => (lit.size && lit.has(p) ? 1 : 0));
+	if (alarms) props.setHazard((p) => (lit.size && lit.has(p) ? 1 : 0));
 	function blink() {
-		if (!alarms || !hazardsOn) return;
+		if (!alarms) return;
 		const next = alarms.sounding ? hazardsLit(alarms.list(), now) : new Set<Placement>();
 		if (!next.size && !lit.size) return;
 		const changed = new Set<Placement['item']>();

@@ -131,7 +131,6 @@ import { createBayView, type BayView } from './bayView';
 import { createSpacyHangarsView, type SpacyHangarView } from './spacyHangarView';
 import type { Vec3 } from '../../core/math';
 import { pickCarAlarm } from '../../core/audio/carAlarm';
-import { pickHazards } from '../../core/city/hazards';
 import { pickCarBlast } from '../../core/city/carBlast';
 import { breakKindOf } from '../../core/city/breakables';
 import { createCarFireView } from './carFireView';
@@ -550,8 +549,6 @@ export function loadCityBiome(
 				alarms: pickCarAlarm(search),
 				// One car in four has one (#1327), fixed per car by the city's seed.
 				seed,
-				// Car hazard lights (#807): Options > Experimental, off by default (`?hazards=on`).
-				hazards: pickHazards(search),
 				blast: carFires,
 				// River City's cars (#1044, answer 7): a blown one leaves scorch and rubble, its box gone.
 				gone: world.gone!,
