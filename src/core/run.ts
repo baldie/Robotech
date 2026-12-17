@@ -349,6 +349,7 @@ import { SPAWN_POSITION, type SpawnPose } from './sdf1';
 import type * as OnFootCode from './onfoot';
 import type * as DriveCode from './drive';
 import type {
+	CarBlew,
 	CarCondition,
 	CarSeat,
 	CarStrike,
@@ -1177,6 +1178,12 @@ export interface RunStep {
 	 * one that killed it. Absent: none.
 	 */
 	readonly cars?: readonly CarStruck[];
+	/**
+	 * Cars whose fuse burnt down this step (#1853, drive/fuse): the driven car
+	 * or a moved one, each where it blew, for the fireball, the boom and the
+	 * knock on the street round it. Absent: none.
+	 */
+	readonly carBlasts?: readonly CarBlew[];
 	readonly foot?: {
 		readonly exited: boolean;
 		readonly boarded: boolean;
@@ -1616,7 +1623,10 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 			was,
 			lostWithCar(
 				was,
-				flewBy(acquired(was, alarmed(was, movedStruck(heard, rules), rules), body.run), rules),
+				carFuses(
+					flewBy(acquired(was, alarmed(was, movedStruck(heard, rules), rules), body.run), rules),
+					rules
+				),
 				rules
 			)
 		),
@@ -1624,9 +1634,34 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	);
 }
 
-/** A car that is already a wreck (#1404): its health gone and it will not start. */
-export function wrecked(d: Pick<Drive, 'health' | 'dead'>): boolean {
-	return d.health <= 0 && d.dead;
+/**
+ * A car that is already a wreck (#1404): blown (#1853). An emptied car burns
+ * for CAR_FUSE's 5 s first (`carFuses`), still a car, and the pilot can get out.
+ */
+export function wrecked(d: Pick<Drive, 'blown'>): boolean {
+	return !!d.blown;
+}
+
+/**
+ * The cars' fuses (#1853, drive/fuse): after the whole step, so every hit that
+ * emptied a car this step (a crash, a ram, a foe's round, a burst on a moved
+ * car) lights its fuse on this step's clock, and a fuse that has burnt down
+ * blows its car: the driven one and each moved one, by one rule. A blown car
+ * with the pilot in it is lost with them (`lostWithCar`, just after). Each
+ * blast is booked in `carBlasts` for the ear and the eye.
+ */
+export function carFuses(step: RunStep, rules: RunRules): RunStep {
+	const kit = rules.drive;
+	const { run } = step;
+	if (!kit || (!run.drive && !run.cars?.length)) return step;
+	const f = kit.code.stepFuses(run.drive, run.cars, run.clock);
+	if (!f.lit.length && !f.blew.length) return step;
+	const next: Run = {
+		...run,
+		...(f.drive ? { drive: f.drive } : {}),
+		...(f.cars ? { cars: f.cars } : {})
+	};
+	return f.blew.length ? { ...step, run: next, carBlasts: f.blew } : { ...step, run: next };
 }
 
 /**

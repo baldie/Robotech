@@ -5,4 +5,5 @@
 export * from './drive';
 export * from './fence';
 export * from './fire';
+export * from './fuse';
 export * from './impact';
