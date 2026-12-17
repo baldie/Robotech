@@ -175,11 +175,10 @@ describe('parked on the lift in the hall (#1490)', () => {
 		expect(useOffer(run, rules)).toBe('raise');
 		// The shared hold (#1764) is the lift's, empty until held: the ring core gives the HUD.
 		expect(activeHold(run, rules)).toEqual({ action: 'lift', heldMs: 0 });
-		const half = play(run, { held: true }, Math.ceil((HOLD_MS + HOLDS.lift / 2) / STEP_MS));
-		expect(activeHold(half, rules)?.action).toBe('lift');
-		expect(activeHold(half, rules)!.heldMs).toBeGreaterThan(0);
-		// The Use's normal hold (#1730): past the tap, then the ring's full fill.
-		run = play(run, { held: true }, Math.ceil((HOLD_MS + HOLDS.lift) / STEP_MS) + 5);
+		// `held` is past the tap already, so the lift rides on its first held tick (#1842):
+		// the press before it is the device's share of the ring.
+		expect(play(run, { held: true }, 1).spacy?.ride).toBe('up');
+		run = play(run, { held: true }, Math.ceil(HOLDS.lift / STEP_MS) + 5);
 		expect(run.spacy?.ride).toBe('up');
 		// Riding, no hold is on offer: the ring is gone.
 		expect(activeHold(run, rules)).toBeNull();

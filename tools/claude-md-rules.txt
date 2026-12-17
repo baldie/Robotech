@@ -38,6 +38,7 @@
 **Gameplay state lives in core**
 **Git LFS**
 **Hold a ticket**
+**Order a ticket after another**
 **How PRs merge**
 **Idea cards**
 **Images for cards**
