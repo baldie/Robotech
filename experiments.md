@@ -6,8 +6,13 @@ Read this index first. Use one stable ID per causal hypothesis, even when the kn
 
 | Hypothesis ID | Stage and mechanism | Last attempt | Failures | Disposition | Evidence or reopening decision |
 | --- | --- | --- | --- | --- | --- |
+| H1-tdd-batch | CI gate on merge batches: TDD gate judges every member against the first member's test-only commit, so every multi-PR batch fails and bisects | 2026-12-17 PR #1889 (attempt 1) | 0 | pending re-review | 05:42 ledger (PR #1896); batches #1873–#1903 all red on `tdd gate` |
+| H2-footer-check | #1064 footer check flags Keel's comments | 2026-12-17 PR #1900 | 0 | withdrawn: charter footer changed to a matching one; PR closed 07:20 | #1883 07:20 comment |
 
 ## Active work
+
+- 2026-12-17T07:30Z | pending | H1-tdd-batch/1 (PR #1889, fix at 6d71289 green and clean, needs a re-review; handed to Tower on #1883) | next check 08:18
+- Instrumentation (not a tuning change): `flow:metrics` PR, first implementation task under the charter. No tuning change starts until it lands.
 
 Read the latest state line and its referenced attempt. Use UTC timestamps and link every PR. Pending changes and pending reversions occupy the experiment slot. A fresh file does not establish that nothing is active. Check existing PRs, the previous ledger and #1883 before the first entry.
 
@@ -43,3 +48,9 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 ### Recorded events
 
 ---
+
+2026-12-17T07:18Z | run 3 (first with keel-data) | State | pending | H1-tdd-batch/1 | next check 08:18
+- Earlier runs (05:42, 06:17) kept their log in `docs/direction/keel.md` on branch keel-ledger (PR #1896); copied here in summary: PR #1889 (H1), PR #1900 (H2), cards #1890–#1895 (all answered: A, A, B, A, B, C).
+2026-12-17T07:29Z | 2026-12-17T07Z | 6 h: 7 merges, 21 batches closed, 6 shipped; 24 h: 71 merges, 79 shipped, 42 builds, p50 claim→live 4.5 h (n 75), p90 8.8 h | no band yet (first snapshot) | constraint: TDD gate fails every multi-PR batch (batch #1903 at 07:20 failed on #1815's test-only commit `bcb2d1c`); last merge 06:16; 27 open PRs clean+green (review gate not read) | no new change: H1 fix awaits re-review; charter forbids tuning until flow:metrics lands | next check 08:18
+- Note: 06:00–14:00 UTC is the Vercel quiet window (22:00–06:00 PT), so `shipped` and `builds` drop to 0 through it by design; compare like hours.
+- Emergency-brake watch: no merge since 06:16. If none by 09:16 with work waiting, my latest applied change is none (#1889 unmerged), so the report goes to Tower without a revert.

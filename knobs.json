@@ -1,0 +1,11 @@
+{
+  "_note": "Settings Keel owns. value = effective on main; changed = when it last changed (UTC, null = before Keel). Source in each entry.",
+  "CAP": { "value": 6, "range": [3, 8], "source": "tools/autonomy/dispatch.ts", "changed": null },
+  "REVIEW_CAP": { "value": 3, "range": [2, 5], "source": "tools/autonomy/dispatch.ts", "changed": null },
+  "LOCAL_CAP": { "value": 2, "max": 2, "source": "tools/autonomy/dispatch.ts", "changed": null },
+  "MERGE_READY_PAUSE_N": { "value": 8, "source": "#1891 A (David); applied by Tower in dispatch", "changed": "2026-12-17T06:47Z" },
+  "BATCH_CAP": { "value": 4, "source": "tools/autonomy/merge-batch.ts", "changed": null },
+  "DEPLOY_CAP": { "value": 90, "hard": true, "source": "tools/autonomy/merge-sweep.ts", "changed": null },
+  "STUCK_IDLE_MS": { "value": 1800000, "source": "tools/autonomy/merge-sweep.ts", "changed": null },
+  "TDD_GATE_BATCH_SKIP": { "value": "off (PR #1889 pending re-review)", "source": "tools/ci/tdd-gate.ts", "changed": null }
+}
