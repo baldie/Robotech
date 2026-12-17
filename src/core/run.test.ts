@@ -928,6 +928,46 @@ describe('Guardian mode in the run (#218)', () => {
 		expect(out.run.craft.speed).toBeGreaterThan(10);
 	});
 
+	it('raises no gear sound when Guardian transforms to Fighter (#1850)', () => {
+		const r = guardianRules();
+		const landed = fly(createRun(r, 'deck'), pilot([0]), 60 * 4, r).run;
+		expect(landed.mode).toMatchObject({ form: 'guardian', grounded: true });
+		const input = pilot([0]);
+		let run = landed;
+		const heard: string[] = [];
+		let flew = false;
+		for (let i = 0; i < 60 * 6; i++) {
+			const step = stepRun(run, input, r);
+			if (step.landing?.gear) heard.push(step.landing.gear);
+			run = step.run;
+			if (i > 0 && run.mode!.progress === 0 && run.gear!.extension > 0) flew = true;
+		}
+		expect(run.mode).toMatchObject({ form: 'fighter', progress: 0 });
+		// The gear did come down and go up again on the way out, only without a sound.
+		expect(flew).toBe(true);
+		expect(run.gear).toMatchObject({ down: false, extension: 0 });
+		expect(heard).toEqual([]);
+	});
+
+	it('still sounds the gear on a normal retraction after take-off in fighter mode (#1850)', () => {
+		const r = guardianRules();
+		const start = createRun(r, 'deck');
+		const low: Run = {
+			...start,
+			gear: { down: true, extension: 1 },
+			craft: { ...start.craft, speed: r.flight.minSpeed + 40 }
+		};
+		let run: Run = low;
+		const heard: string[] = [];
+		for (let i = 0; i < 60 * 6; i++) {
+			const step = stepRun(run, pilot(), r);
+			if (step.landing?.gear) heard.push(step.landing.gear);
+			run = step.run;
+		}
+		expect(run.mode!.form).toBe('fighter');
+		expect(heard).toContain('up');
+	});
+
 	it('stands Guardian up on a hold, crouches on a tap, and a hold in Battloid flies off (#315)', () => {
 		const tuning = { ...defaultGuardianTuning, battloid: { ...defaultBattloidTuning } };
 		const r = guardianRules({ guardian: { tuning, ground: [street], step: stepGuardian } });
