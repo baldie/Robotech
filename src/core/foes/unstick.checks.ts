@@ -35,8 +35,8 @@ import {
 	type UnstickWorld
 } from './unstick';
 
-/** Every foe kind, by the role that wears it: the Regult, the Glaug, the power armour. */
-export const ROLES: readonly Role[] = ['tactical', 'officer', 'boss'];
+/** Every foe kind, by the role that wears it: the Regult, the Glaug, the power armour, the Torrak. */
+export const ROLES: readonly Role[] = ['tactical', 'officer', 'boss', 'siege'];
 
 const cache = new Map<number, RoamRules>();
 /** City `seed`'s roam rules, as the game builds them: hearing and sight on. */

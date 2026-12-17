@@ -85,7 +85,8 @@ export function createFoeShieldView(
 	};
 	return {
 		frame(foes, atMs) {
-			used.regult = used.glaug = used.queadluun = used.miriya = 0;
+			// Every model's count back to zero, so a new model can't leak a bubble a frame.
+			for (const model of Object.keys(used) as FoeModelId[]) used[model] = 0;
 			for (const foe of foes)
 				bubble(foe.model, used[foe.model]++).frame(foe.position, foe.shield, atMs);
 			for (const model of Object.keys(pools) as FoeModelId[]) {
