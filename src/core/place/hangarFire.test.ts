@@ -70,7 +70,7 @@ const ridden = Math.ceil(HOLDS.lift / STEP_MS) + 5;
 
 describe('no shooting in the U.N. Spacy hangar (#1731, #1763)', () => {
 	it('has a hangar, and every pilot’s place on the run', () => {
-		expect(rules.spacy?.hangar).toBeTruthy();
+		expect(rules.spacy?.hangars[0]).toBeTruthy();
 		expect(rules.places).toBeTruthy();
 		expect(onDeck(1).places?.[SOLO_PILOT]).toBeTruthy();
 	});

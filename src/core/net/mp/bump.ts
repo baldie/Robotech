@@ -154,9 +154,9 @@ function rectDistance(r: Rect, x: number, z: number): number {
  */
 export function spacyGroundsOf(layout: CityLayout): GroundsWeight {
 	const lots = bunkersOf(layout).flatMap(({ bunker: b }) => [b.foot, b.house, b.room]);
-	const hangar: SpacyHangar | null = layout.spacyHangar ?? null;
+	const hangars: readonly SpacyHangar[] = layout.spacyHangars ?? [];
 	return (x, y, z) => {
-		if (inSpacyHangar(hangar, { x, y, z })) return 0;
+		if (hangars.some((h) => inSpacyHangar(h, { x, y, z }))) return 0;
 		let near = Infinity;
 		for (const r of lots) near = Math.min(near, rectDistance(r, x, z));
 		return clamp01(near / BUMP.lotFade);

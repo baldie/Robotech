@@ -18,6 +18,7 @@
  * deck up (their deck's state is not on the wire), so a machine riding down is
  * drawn until it has sunk into the shut doors. Render only reads these.
  */
+import { hangarOf } from '../../city/spacyHangar';
 import { placeAt, type PilotPlace, type PlaceWorld } from '../../place/place';
 import type { PlayerAt } from '../radarMark';
 import type { RemotePlayer } from './client';
@@ -36,10 +37,16 @@ interface XYZ {
 	readonly z: number;
 }
 
+/** The hangar a remote body at `at` is down in, as the street sees it (#1771: any depot's), or undefined. */
+function hangarBelow(world: PlaceWorld | null | undefined, at: XYZ) {
+	if (!world?.hangars.length) return undefined;
+	const place = placeAt(world, at);
+	return place.kind === 'hangar' ? hangarOf(world.hangars, place.building) : undefined;
+}
+
 /** Whether a remote body at `at` is down in a hangar, as the street sees it. */
 export function belowInHangar(world: PlaceWorld | null | undefined, at: XYZ): boolean {
-	if (!world?.hangar) return false;
-	return placeAt(world, at).kind === 'hangar';
+	return !!hangarBelow(world, at);
 }
 
 /**
@@ -70,14 +77,14 @@ export function seenRemotes(sight: HangarSight, remotes: readonly RemotePlayer[]
 	return out;
 }
 
-/** The other seats on this page's radar: where each body is, or the lift for one below. */
+/** The other seats on this page's radar: where each body is, or the lift of the hangar they are below in. */
 export function remotesOnRadar(
 	world: PlaceWorld | null | undefined,
 	remotes: readonly RemotePlayer[]
 ): PlayerAt[] {
-	const h = world?.hangar;
 	return remotes.map((r) => {
-		const at = h && belowInHangar(world, r.pose) ? { x: h.at.x, y: h.ground, z: h.at.z } : r.pose;
+		const h = hangarBelow(world, r.pose);
+		const at = h ? { x: h.at.x, y: h.ground, z: h.at.z } : r.pose;
 		return { id: r.id, colour: r.colour, x: at.x, y: at.y, z: at.z };
 	});
 }

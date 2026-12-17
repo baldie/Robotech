@@ -21,11 +21,12 @@ export function pickShotLift(search: string): number | null {
 }
 
 /** `run` with the machine on the hangar's deck `deck` of the way down; the same run with no hangar. */
-export function liftPose(run: Run, rules: RunRules, deck: number): Run {
+export function liftPose(run: Run, rules: RunRules, deck: number, hangar = 0): Run {
 	const s = rules.spacy;
 	const g = rules.guardian;
-	if (!s || !g) return run;
-	const h = s.hangar;
+	const i = Math.min(Math.max(0, hangar | 0), (s?.hangars.length ?? 1) - 1);
+	const h = s?.hangars[i];
+	if (!s || !g || !h) return run;
 	const k = Math.min(1, Math.max(0, deck));
 	const rider = g.tuning.footHeight;
 	const craft = {
@@ -42,7 +43,9 @@ export function liftPose(run: Run, rules: RunRules, deck: number): Run {
 		craftBefore: craft,
 		mode: { ...createMode(), form: 'guardian', progress: 1, stand: 0, grounded: true },
 		spacy: {
-			...createLift(),
+			...createLift(i),
+			// On the deck partway down or riding, the player is in this hangar's instance (#1771).
+			inside: true,
 			door: 1,
 			deck: k,
 			ride: riding ? 'down' : null,
