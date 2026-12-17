@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 
-import { runTddGate, type GateVerdict } from './tdd-gate.ts';
+import { isBatchHead, runTddGate, type GateVerdict } from './tdd-gate.ts';
 
 const NODE_MODULES = resolve('node_modules');
 const roots: string[] = [];
@@ -257,5 +257,16 @@ describe('the TDD gate (#1557)', () => {
 		);
 		const verdict = await r.gate('', clone, 'origin/main', 'origin/feature');
 		expect(verdict.status).toBe('passed');
+	});
+});
+
+describe('a merge batch (#1776)', () => {
+	it('skips batch heads, whose range holds several PRs that each passed on their own', () => {
+		expect(isBatchHead('batch/733c339-1802-1814')).toBe(true);
+	});
+	it('still gates every ordinary branch', () => {
+		for (const ref of ['issue-1765', 'fix-main-1670', 'keel-batch', undefined, null, '']) {
+			expect(isBatchHead(ref)).toBe(false);
+		}
 	});
 });

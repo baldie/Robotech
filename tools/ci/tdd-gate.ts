@@ -79,6 +79,16 @@ const isProse = (file: string) =>
 const isCode = (file: string) => !isTest(file) && !isProse(file);
 const isGated = (file: string) => !isTest(file) && MULTIPLAYER.some((re) => re.test(file));
 
+/**
+ * A merge batch's head (#1776: `batch/…`, merge-batch.ts's BATCH_PREFIX). Its
+ * base..head holds every member's commits, so the gate would judge each
+ * member's tests against the first member's test-only commit and refuse the
+ * batch. Each member passed the gate on its own PR, at the head the batch pins,
+ * so a batch skips it.
+ */
+export const isBatchHead = (ref: string | null | undefined): boolean =>
+	!!ref && ref.startsWith('batch/');
+
 /** One case's result: file plus its describe titles and title, joined by ` > `. */
 interface CaseResult {
 	file: string;
@@ -502,9 +512,19 @@ async function main(argv: string[]) {
 	if (process.env.GITHUB_EVENT_NAME?.startsWith('pull_request') && event && existsSync(event)) {
 		const pr = (
 			JSON.parse(readFileSync(event, 'utf8')) as {
-				pull_request?: { base?: { sha?: string }; head?: { sha?: string }; body?: string | null };
+				pull_request?: {
+					base?: { sha?: string };
+					head?: { sha?: string; ref?: string };
+					body?: string | null;
+				};
 			}
 		).pull_request;
+		if (isBatchHead(pr?.head?.ref)) {
+			console.log(
+				`TDD gate: merge batch ${pr?.head?.ref}, skipped (each member passed it on its own PR).`
+			);
+			return;
+		}
 		base ??= pr?.base?.sha;
 		head ??= pr?.head?.sha;
 		body ??= pr?.body ?? '';
