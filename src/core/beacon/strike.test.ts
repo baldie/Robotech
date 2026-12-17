@@ -341,4 +341,20 @@ describe('its shells meet the foes\u2019 shields first (#1560)', () => {
 			expect(after[0]!.shield!.spent).toBeGreaterThan(0);
 			expect(after[0]!.shield!.hitAt).toBeGreaterThan(0);
 		});
+
+	it('its flare faces a shell that burst on it, never the Guardian parked on the boulevard (#1978)', () => {
+		const { after, landed } = strike([POD], true, around, FOE_SHIELDS);
+		const foe = after[0]!;
+		const d = foe.shield!.direction;
+		const toward = (v: Vec3) => {
+			const x = v.x - foe.position.x;
+			const y = v.y - foe.position.y;
+			const z = v.z - foe.position.z;
+			const n = Math.hypot(x, y, z);
+			return (d.x * x + d.y * y + d.z * z) / n;
+		};
+		expect(Math.max(...landed.map(toward))).toBeGreaterThan(0.999);
+		const parked = { x: 0, y: defaultGuardianTuning.parkFootHeight, z: boulevard + 8 };
+		expect(toward(parked)).toBeLessThan(0.99);
+	});
 });

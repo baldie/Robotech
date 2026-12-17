@@ -76,10 +76,23 @@ export function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep
 		events = events.length ? [...events, ...more] : more;
 	};
 	// Each foe hit turns to where the craft was as it fired (#1486).
-	const strike = (i: number, n: number, shooter: Vec3, damage: number = DAMAGE.missile) => {
+	// A blast's flares its shield from the blast's side (#1978), `source`.
+	const strike = (
+		i: number,
+		n: number,
+		shooter: Vec3,
+		damage: number = DAMAGE.missile,
+		source?: Vec3
+	) => {
 		const struck = applyHit(
 			hitRun,
-			{ victim: { kind: 'foe', index: i }, hits: n, damage, shooter },
+			{
+				victim: { kind: 'foe', index: i },
+				hits: n,
+				damage,
+				shooter,
+				...(source ? { source } : {})
+			},
 			rules
 		);
 		hitRun = struck.run;
@@ -112,7 +125,7 @@ export function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep
 		if (run.lead)
 			foesOf(hitRun).forEach((f, i) => {
 				const n = f ? blastHits(b.at, f.position, DUMBFIRE, occluders) : 0;
-				if (n) strike(i, n, b.from ?? run.craft.position, DAMAGE.dumbfire);
+				if (n) strike(i, n, b.from ?? run.craft.position, DAMAGE.dumbfire, b.at);
 			});
 		else {
 			const n = blastHits(b.at, target, DUMBFIRE, occluders);

@@ -40,7 +40,7 @@ import {
 	intruderWounded,
 	spaceGunReady,
 	missileReady,
-	missileTarget,
+	lockedAt,
 	msSinceEnd,
 	runThrust,
 	engineLit,
@@ -5242,8 +5242,9 @@ engine.runRenderLoop(() => {
 	const shopsSaid = shopsShown.map((m) => m.kind).join(' ');
 	if ((document.body.dataset['shopMarks'] ?? '') !== shopsSaid)
 		document.body.dataset['shopMarks'] = shopsSaid;
-	// The lock (#221) round the intruder, where it is drawn.
-	const lockAt = launchable && sensors ? missileTarget(run) : null;
+	// The lock (#221) round the intruder, where it is drawn: the one the sim
+	// picked this step, with its occluders (#1978), never a second pick here.
+	const lockAt = launchable && sensors ? lockedAt(run) : null;
 	// On a wave's escort (#447), where it is; on the lead, where it was drawn.
 	const lockOnLead = !!lockAt && !!run.lead && lockAt === run.lead.position;
 	lockReticle.update(
