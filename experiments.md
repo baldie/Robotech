@@ -12,7 +12,7 @@ Read this index first. Use one stable ID per causal hypothesis, even when the kn
 ## Active work
 
 - 2026-12-17T07:30Z | pending | H1-tdd-batch/1 (PR #1889, fix at 6d71289 green and clean, needs a re-review; handed to Tower on #1883) | next check 08:18
-- Instrumentation (not a tuning change): `flow:metrics` PR, first implementation task under the charter. No tuning change starts until it lands.
+- Instrumentation (not a tuning change): `flow:metrics` PR #1905 (opened 07:40), first implementation task under the charter. No tuning change starts until it lands.
 
 Read the latest state line and its referenced attempt. Use UTC timestamps and link every PR. Pending changes and pending reversions occupy the experiment slot. A fresh file does not establish that nothing is active. Check existing PRs, the previous ledger and #1883 before the first entry.
 
@@ -54,3 +54,5 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 2026-12-17T07:29Z | 2026-12-17T07Z | 6 h: 7 merges, 21 batches closed, 6 shipped; 24 h: 71 merges, 79 shipped, 42 builds, p50 claim→live 4.5 h (n 75), p90 8.8 h | no band yet (first snapshot) | constraint: TDD gate fails every multi-PR batch (batch #1903 at 07:20 failed on #1815's test-only commit `bcb2d1c`); last merge 06:16; 27 open PRs clean+green (review gate not read) | no new change: H1 fix awaits re-review; charter forbids tuning until flow:metrics lands | next check 08:18
 - Note: 06:00–14:00 UTC is the Vercel quiet window (22:00–06:00 PT), so `shipped` and `builds` drop to 0 through it by design; compare like hours.
 - Emergency-brake watch: no merge since 06:16. If none by 09:16 with work waiting, my latest applied change is none (#1889 unmerged), so the report goes to Tower without a revert.
+2026-12-17T07:45Z | daily | audit 0 vulnerabilities; outdated: minor and patch only, nothing filed | summary on #1163 and in PR #1896 (keel-ledger) | stale: #816, #1023; oldest PR #1615
+- Note: another session (Claude-Session …ASAXC9…) pushed to keel-ledger at 07:23 while this run was going. Two Keel runs may overlap; read #1883 and keel-data first, and reuse the hour's ID.
