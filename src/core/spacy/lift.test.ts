@@ -1,20 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import type { SpacyHangar } from '../city/spacyHangar';
-import { REPAIR } from '../depot/repair';
-import { HOLDS } from '../hold/hold';
+import { HOLDS, holdProgress } from '../hold/hold';
 import { HOLD_MS } from '../input/tapHold';
-import { USE_HOLD_MS } from '../input/useHold';
 import {
 	createLift,
 	deckTop,
 	LIFT,
-	liftFill,
 	liftHold,
 	liftOffer,
-	pastTap,
+	liftPressHold,
+	liftUseHold,
 	stepLift,
 	type LiftSees,
-	type LiftTuning,
 	type SpacyLift
 } from './lift';
 
@@ -75,7 +72,7 @@ describe("the hangar's lift (#1258)", () => {
 
 	it('rides down on the hold, holding the machine on its deck, and up again on a new hold', () => {
 		const open = run(createLift(), on(), LIFT.doorMs + 100);
-		const going = run(open, { ...on(), held: true }, LIFT.holdMs + 20);
+		const going = run(open, { ...on(), held: true }, HOLDS.lift + 20);
 		expect(going.ride).toBe('down');
 		expect(liftHold(H, going)).toBeCloseTo(deckTop(H, going.deck) + STAND, 6);
 		// Held all the way, it still makes one ride: down, and a stop.
@@ -88,65 +85,45 @@ describe("the hangar's lift (#1258)", () => {
 		const bottom = { ...on(1) };
 		const free = stepLift(H, down, bottom, 16);
 		expect(liftOffer(free)).toBe('raise');
-		const up = run(free, { ...bottom, held: true }, LIFT.holdMs + 20);
+		const up = run(free, { ...bottom, held: true }, HOLDS.lift + 20);
 		expect(up.ride).toBe('up');
 		expect(run(up, bottom, LIFT.rideMs + 200).deck).toBe(0);
 	});
 
 	it('keeps its door open while the deck is down', () => {
 		const open = run(createLift(), on(), LIFT.doorMs + 100);
-		const going = run(open, { ...on(), held: true }, LIFT.holdMs + 20);
+		const going = run(open, { ...on(), held: true }, HOLDS.lift + 20);
 		const down = run(going, on(), LIFT.rideMs + 200);
 		const gone = { ...on(1), craft: { x: 30, y: H.floor + STAND, z: -40 }, soles: H.floor };
 		expect(run(down, gone, 3000).door).toBe(1);
 	});
 
-	it("takes the transform's hold from the press, its ring filling over it, and letting go early cancels it (#1842)", () => {
-		// Tied to Battloid to Fighter's hold; the repair keeps its own 5 s.
-		expect(LIFT.holdMs).toBe(HOLDS.press);
+	it("takes Battloid to Fighter's hold from the press, its ring filling over it, and letting go early cancels it (#1842)", () => {
+		// One shared table (#1764): the lift's hold is tied to the press threshold; the repair keeps its 5 s.
+		expect(HOLDS.lift).toBe(HOLDS.press);
 		expect(HOLD_MS).toBe(HOLDS.press);
-		expect(REPAIR.holdMs).toBe(USE_HOLD_MS);
-		expect(REPAIR.holdMs).not.toBe(LIFT.holdMs);
-		// `held` arrives past the tap, so nothing is left for core to count.
-		expect(pastTap()).toBe(0);
+		expect(HOLDS.repair).toBe(5000);
+		const ring = (l: SpacyLift, press = 0) => holdProgress(liftPressHold(liftUseHold(l), press));
 		const open = run(createLift(), on(), LIFT.doorMs + 100);
-		expect(liftFill(open)).toBe(0);
-		// The press half way to a hold (not yet `held`): the ring is half round, the deck still.
+		expect(ring(open)).toBe(0);
+		// The press half way to a hold (not yet `held`): the ring is half round (the device's share), the deck still.
 		const pressing = run(open, on(), HOLD_MS / 2);
 		expect(pressing.ride).toBeNull();
-		expect(liftFill(pressing, 0.5)).toBeCloseTo(0.5, 6);
-		expect(liftFill(pressing, 1)).toBe(1);
-		// Not ready, no ring, whatever the press.
-		expect(liftFill({ ...pressing, ride: 'down' }, 0.5)).toBe(0);
-		// The press turns into a hold: the first held tick rides.
+		expect(ring(pressing, 0.5)).toBeCloseTo(0.5, 6);
+		expect(ring(pressing, 1)).toBe(1);
+		// Any other hold is drawn as core has it.
+		expect(liftPressHold({ action: 'repair', heldMs: 10 }, 1)).toEqual({ action: 'repair', heldMs: 10 });
+		expect(liftPressHold(null, 1)).toBeNull();
+		// The press turns into a hold: the first held tick rides, the threshold counted once.
 		const going = stepLift(H, pressing, { ...on(), held: true }, 1000 / 60);
 		expect(going.ride).toBe('down');
-		expect(liftFill(going, 1)).toBe(0);
-		// Held all the way down, it makes one ride; up again from the hall takes the same hold.
+		expect(ring(going)).toBe(0);
+		// Held all the way down, it makes one ride; let go, up again from the hall takes the same hold.
 		const down = run(going, { ...on(1), held: true }, LIFT.rideMs + 200);
 		expect(down.ride).toBeNull();
 		expect(run(down, { ...on(1), held: true }, 1000).ride).toBeNull();
 		const bottom = stepLift(H, down, on(1), 16);
+		expect(ring(bottom)).toBe(0);
 		expect(stepLift(H, bottom, { ...on(1), held: true }, 1000 / 60).ride).toBe('up');
-	});
-
-	it('a longer hold than the press counts the rest in core, its ring filling, letting go early cancels it (#1730)', () => {
-		// The lift's own hold past the tap, as it was with the repair's 5 s: core fills that share.
-		const t = { ...LIFT, holdMs: HOLD_MS + 1000 } as unknown as LiftTuning;
-		expect(pastTap(t)).toBe(1000);
-		const open = run(createLift(), on(), LIFT.doorMs + 100);
-		const held = { ...on(), held: true };
-		const step = (l: SpacyLift, sees: LiftSees, ms: number) => {
-			for (let x = 0; x < ms; x += 1000 / 60) l = stepLift(H, l, sees, 1000 / 60, t);
-			return l;
-		};
-		const half = step(open, held, 500);
-		expect(half.ride).toBeNull();
-		// The press full (its share), half of core's: (350 + 500) / 1350.
-		expect(liftFill(half, 1, t)).toBeCloseTo((HOLD_MS + 500) / t.holdMs, 1);
-		const dropped = stepLift(H, half, on(), 16, t);
-		expect(liftFill(dropped, 0, t)).toBe(0);
-		expect(step(dropped, held, 900).ride).toBeNull();
-		expect(step(dropped, held, 1100).ride).toBe('down');
 	});
 });

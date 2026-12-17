@@ -16,7 +16,7 @@ import { buildCityRules } from '../net/cityRules';
 import { createLatch, latch, replayInput, sampleInput } from '../net/input';
 import { startRun } from '../net/start';
 import { stepReads, stepRun, type Run, type RunInput, type RunRules } from '../run';
-import { LIFT } from '../spacy/lift';
+import { HOLDS } from '../hold/hold';
 import { canShootNow, SOLO_PILOT } from './place';
 
 const code: GuardianCode = { core: { stepGuardian }, view: { gunAim }, foot: onFoot };
@@ -65,8 +65,8 @@ function onDeck(deck: number): Run {
 }
 
 const fired = (run: Run) => run.gun?.fired ?? 0;
-// `held` is past the tap already, so the lift rides on its first held tick (#1842); a margin over its hold.
-const ridden = Math.ceil(LIFT.holdMs / STEP_MS) + 5;
+// The lift's hold is timed from the press (#1842), its tap share counted once; a margin over it.
+const ridden = Math.ceil(HOLDS.lift / STEP_MS) + 5;
 
 describe('no shooting in the U.N. Spacy hangar (#1731, #1763)', () => {
 	it('has a hangar, and every pilot’s place on the run', () => {

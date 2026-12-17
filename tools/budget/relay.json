@@ -1,0 +1,7 @@
+{
+	"seats": 8,
+	"msPerTick": 0.00253,
+	"heapRoom": 413632,
+	"heapRooms": 2844328,
+	"note": "npm run budget:relay -- --update (#1799). Fails past 2x msPerTick; the heap is recorded, not judged."
+}

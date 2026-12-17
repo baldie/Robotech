@@ -82,6 +82,17 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			"Open the game in two windows side by side: each sees the other's Veritech, tinted and named. A city visit with no waves; one pilot at a time (the window you clicked flies)",
 		issue: 1556
 	}),
+	// `?mphost=on` (core/net/host pickMpHost, render/mp/tabs): a `sim` switch. Multiplayer
+	// phase 1b (#1799): with the two-tabs tracer on, its room is the server's
+	// (`npm run mp:server`), so two machines see each other; offline says so and changes nothing else.
+	toggle({
+		param: 'mphost',
+		on: 'on',
+		label: 'Multiplayer tracer: through the server',
+		about:
+			'With Multiplayer tracer: two tabs on, the room is the multiplayer server (npm run mp:server) instead of this browser, so two machines see each other. Offline when it is not running',
+		issue: 1799
+	}),
 	// `?economy=on` (core/economy pickEconomy; ui/hud/storeHud): `sim`.
 	// The endless-waves economy (#1616): dolls are Protoculture to spend, a countdown between
 	// waves, the U.N. Spacy depots sell in it, as a list in the middle of the screen (#1723).
