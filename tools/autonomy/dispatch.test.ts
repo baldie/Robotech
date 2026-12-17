@@ -93,6 +93,23 @@ describe('dispatch order', () => {
 		expect(nums([...p.next, ...p.queue])).toEqual([20, 30, 35, 40, 45, 10, 50]);
 	});
 
+	it('ranks a low-priority bug as a task: behind an older task, ahead of a newer one (#1809)', () => {
+		const p = run([
+			issue(60, ['task']),
+			issue(50, ['bug', 'low-priority']),
+			issue(40, ['bug', 'medium']),
+			issue(30, ['task'])
+		]);
+		expect(nums([...p.next, ...p.queue])).toEqual([40, 30, 50, 60]);
+		expect(render(p)).toContain('#50 [bug, low-priority]');
+		expect(render(p)).toContain('#40 [bug]');
+	});
+
+	it('still puts a medium bug ahead of every task (#1809)', () => {
+		const p = run([issue(1, ['task']), issue(90, ['bug', 'medium'])]);
+		expect(nums([...p.next, ...p.queue])).toEqual([90, 1]);
+	});
+
 	it('starts follow-ups for stuck, red or conflicting PRs before any new work', () => {
 		const p = run(
 			[issue(1, ['bug', 'critical']), issue(70), issue(80), issue(90)],
