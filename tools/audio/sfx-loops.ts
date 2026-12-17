@@ -390,10 +390,11 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 		master: `${name}.wav`,
 		gainDb: -DRIVE_HEADROOM_DB
 	})),
-	// David's landing_gear (#1513), added 2026-12-15: the fighter's gear swinging
-	// down or up, one clip for both. 48 kHz stereo, 1.8 s, peak -9.7 dBFS and
-	// -21.8 LUFS as encoded: no headroom needed; core/audio/gear sets its level.
-	{ name: 'landing_gear', master: 'landing_gear.wav' },
+	// David's landing_gear (#1513), replaced 2026-12-16 by his new_landing_gear.wav
+	// (#1838): the fighter's gear swinging down or up, one clip for both. 48 kHz
+	// stereo, 2.0 s, the master peaking at full scale (-17.5 LUFS), so it is
+	// encoded 3 dB down for codec headroom; core/audio/gear sets its level.
+	{ name: 'landing_gear', master: 'landing_gear.wav', gainDb: -3 },
 	// The default Zentradi chatter (#1588): zentradi_chatter.wav pitched -2 semitones
 	// with the formants -1.5 (two rubberband passes), a gentle -3 dB high shelf at
 	// 3 kHz (spectral centroid -11.5%), then 3.3 dB up through a -4 dBFS limiter

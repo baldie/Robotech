@@ -1,10 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { gearCues, GEAR_SOUND } from './gear';
+import { GEAR_CLIP, gearCues, GEAR_SOUND } from './gear';
 
 describe('the landing gear, heard (#1513)', () => {
 	it('whines going down and coming up', () => {
 		expect(gearCues({ gear: 'down' }, 0).map((c) => c.clip)).toEqual(['landing_gear']);
 		expect(gearCues({ gear: 'up' }, 0).map((c) => c.clip)).toEqual(['landing_gear']);
+	});
+
+	it("plays David's new clip (#1838) at the gear's level, the same either way", () => {
+		expect(GEAR_CLIP).toEqual({ lufs: -20.6, seconds: 1.99 });
+		const down = gearCues({ gear: 'down' }, 0)[0]!;
+		const up = gearCues({ gear: 'up' }, 7)[0];
+		expect(down.gain).toBeCloseTo(10 ** ((GEAR_SOUND.lufs.gear - GEAR_CLIP.lufs) / 20), 6);
+		expect(down.gain).toBeCloseTo(0.851, 3);
+		expect(up).toEqual(down);
 	});
 
 	it('screeches on a touchdown, a take picked by the step count', () => {
