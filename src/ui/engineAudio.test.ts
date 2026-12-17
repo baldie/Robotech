@@ -7,7 +7,7 @@ import {
 } from './engineAudio';
 import { LOCK_TONE } from '../core/audio/missile';
 import { BURNER_GAIN, engineMix } from '../core/audio/engine';
-import { INTRUDER_GAIN } from '../core/audio/intruder';
+import { AIRBORNE_FADE_MS, INTRUDER_GAIN } from '../core/audio/intruder';
 import { SPOOL_SECONDS, stepThrust } from '../core/exhaust/plume';
 import loops from '../../assets/audio/sfx/loops.json';
 import { CATAPULT_GAIN, CATAPULT_OFFSET, DOORS_RATE } from '../core/audio/catapult';
@@ -863,6 +863,20 @@ describe('the intruder flight sound (#145)', () => {
 		expect(panCalls).not.toHaveBeenCalled();
 		audio.intruder({ gain: 0.3, pan: 0.5 });
 		expect(panCalls).toHaveBeenCalledTimes(1);
+	});
+
+	it('fades take-off and landing over about 0.3 s, not a click (#1865)', async () => {
+		const { audio, nodes } = setup();
+		audio.resume();
+		await settle();
+		const calls = vi.spyOn(nodes().intruder.gain, 'setTargetAtTime');
+		audio.intruder({ gain: 0.4, pan: 0 });
+		audio.intruder({ gain: 0, pan: 0 });
+		for (const call of calls.mock.calls) {
+			// Reaches 95% in three time constants.
+			expect(call[2]! * 3 * 1000).toBeCloseTo(AIRBORNE_FADE_MS, 6);
+		}
+		expect(calls).toHaveBeenCalledTimes(2);
 	});
 
 	it('scales by ?intruder=<dB> and is never loaded with ?intruder=off', async () => {

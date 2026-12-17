@@ -42,6 +42,12 @@ export const INTRUDER_FAR = 3 * CITY_BLOCK_PITCH;
  * (core/audio/engine): right next to it, it is the loudest thing in the sky.
  */
 export const INTRUDER_GAIN = 0.575;
+/**
+ * Take-off and landing fade the flight loop over about this long (#1865), ms:
+ * the loop is only heard in the air (core/foes/pods podVoice), and never clicks.
+ * engineAudio glides its gain with a time constant of a third of it.
+ */
+export const AIRBORNE_FADE_MS = 300;
 /** How far it may pan towards one side: never fully, so it never leaves one ear. */
 const PAN_WIDTH = 0.6;
 

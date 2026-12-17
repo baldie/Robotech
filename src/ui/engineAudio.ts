@@ -32,7 +32,7 @@ import { engineMix, pickEngineLevel } from '../core/audio/engine';
 import { masterLevel, MIA_HUSH_TAU } from '../core/audio/miaHush';
 import { pickMuffle } from '../core/audio/muffle';
 import { pickFilmLevel, pickFilmSet, type FilmUseName } from '../core/audio/film';
-import { pickIntruderLevel, type IntruderVoice } from '../core/audio/intruder';
+import { AIRBORNE_FADE_MS, pickIntruderLevel, type IntruderVoice } from '../core/audio/intruder';
 import { SPOOL_SECONDS, stepThrust } from '../core/exhaust/plume';
 import { preferPlaybackSession } from './audioSession';
 import { createFilmAudio, filmFiles, type FilmControls } from './filmAudio';
@@ -247,8 +247,8 @@ interface HeldTotals {
 const GLIDE = 0.03;
 /** A thrust change smaller than this is inaudible: a settled engine sets no params. */
 const SETTLED = 1e-4;
-/** The intruder's gain and pan settle a little slower: a hidden intruder fades, it does not cut. */
-const INTRUDER_GLIDE = 0.05;
+/** The intruder's gain and pan settle over AIRBORNE_FADE_MS (#1865): take-off, landing and a hidden intruder fade, they do not cut. */
+const INTRUDER_GLIDE = AIRBORNE_FADE_MS / 3000;
 /** A kick that decodes later than this short of the sound's end is dropped: only its tail is left. */
 const CATAPULT_TAIL = 0.3;
 

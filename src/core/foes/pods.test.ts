@@ -16,8 +16,11 @@ import {
 	gaitPose,
 	intruderModel,
 	pickPods,
-	PODS
+	PODS,
+	podVoice,
+	type FoeModelId
 } from './pods';
+import { AIRBORNE_FADE_MS, intruderFalloff, INTRUDER_GAIN } from '../audio/intruder';
 
 const layout = cityLayout(7);
 const world = roamWorld(layout, cityWorld(layout));
@@ -114,5 +117,29 @@ describe('the battle pods (#448)', () => {
 		expect(gaitPose(walker).lift).toBeGreaterThan(0.5);
 		expect(gaitPose({ ...walker, grounded: false })).toEqual({ lift: 0, roll: 0 });
 		expect(gaitPose(null)).toEqual({ lift: 0, roll: 0 });
+	});
+});
+
+describe('the flight loop only plays in the air (#1865)', () => {
+	const full = INTRUDER_GAIN * intruderFalloff(30);
+	const walker = (grounded: boolean) => ({ stand: 13, grounded, stride: 0, hopMs: 0 });
+	const heard = { gain: full, pan: 0 };
+
+	it('is silent while a walker stands, whatever its model', () => {
+		for (const model of Object.keys(FOE_LOOKS) as FoeModelId[])
+			expect(podVoice(heard, walker(true), model).gain).toBe(0);
+	});
+
+	it('is the full falloff while it is airborne or never walked', () => {
+		for (const model of Object.keys(FOE_LOOKS) as FoeModelId[]) {
+			const engine = FOE_LOOKS[model].voice.engine;
+			expect(podVoice(heard, walker(false), model).gain).toBeCloseTo(full * engine, 9);
+			expect(podVoice(heard, null, model).gain).toBeCloseTo(full * engine, 9);
+		}
+	});
+
+	it('fades over about 0.3 s', () => {
+		expect(AIRBORNE_FADE_MS).toBeGreaterThanOrEqual(200);
+		expect(AIRBORNE_FADE_MS).toBeLessThanOrEqual(400);
 	});
 });

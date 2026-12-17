@@ -98,8 +98,8 @@ export interface FoeModel {
 	readonly woundSmoke: number | null;
 }
 
-/** A walker on its feet has its thrusters at rest: its flight loop this much as loud (#147). */
-export const WALKING_VOICE = 0.2;
+/** A walker on its feet has its thrusters at rest: no flight loop at all (#147, #1865). */
+export const WALKING_VOICE = 0;
 
 export const FOE_LOOKS: Readonly<Record<FoeModelId, FoeModel>> = {
 	// Taste calls (#971 S4; pacing, audio): every weight, voice and smoke height is a guess.
@@ -109,7 +109,7 @@ export const FOE_LOOKS: Readonly<Record<FoeModelId, FoeModel>> = {
 		rig: null,
 		weight: 0.6,
 		thrusters: true,
-		voice: { engine: 1, walking: 1 },
+		voice: { engine: 1, walking: WALKING_VOICE },
 		sting: 'spotted',
 		woundSmoke: 1.5
 	},
@@ -178,7 +178,7 @@ export const FOE_LOOKS: Readonly<Record<FoeModelId, FoeModel>> = {
 				group: 'foot'
 			}
 		],
-		voice: { engine: 1, walking: 1 },
+		voice: { engine: 1, walking: WALKING_VOICE },
 		sting: 'spotted',
 		woundSmoke: 3
 	}
