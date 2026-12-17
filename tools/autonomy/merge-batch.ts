@@ -105,7 +105,59 @@ export function batchTitle(state: BatchState): string {
 	return `Merge batch: ${list} on main ${state.base.slice(0, 7)}`;
 }
 
-export function batchBody(state: BatchState): string {
+/** A batch member's own TDD gate lines (#1912), by PR number. */
+export type MemberTdd = Record<number, string[]>;
+
+/** The gate's own words (tools/ci/tdd-gate.ts), at a line start. */
+const TDD_LINE = /^\s*((?:No new behaviou?r|Late test):\s*\S.*)$/i;
+const TDD_OPEN = '<!-- batch-tdd -->';
+const TDD_CLOSE = '<!-- /batch-tdd -->';
+const TDD_MEMBER = /^- #(\d+) tdd: (.+)$/;
+
+/** The PR body's TDD gate lines (#1557): `No new behaviour:` and `Late test:`. */
+export function tddLines(body: string): string[] {
+	return body
+		.split(/\r?\n/)
+		.map((l) => TDD_LINE.exec(l)?.[1]?.trim() ?? '')
+		.filter(Boolean);
+}
+
+/**
+ * Each member's TDD gate lines as the batch body carries them (#1912): the
+ * lines between the batch-tdd markers, `- #<n> tdd: <line>`.
+ */
+export function parseMemberTdd(body: string): MemberTdd {
+	const lines = body.split(/\r?\n/);
+	const open = lines.indexOf(TDD_OPEN);
+	const close = lines.indexOf(TDD_CLOSE, open + 1);
+	const out: MemberTdd = {};
+	if (open < 0 || close < 0) return out;
+	for (const l of lines.slice(open + 1, close)) {
+		const m = TDD_MEMBER.exec(l);
+		if (m) (out[Number(m[1])] ??= []).push(m[2]!);
+	}
+	return out;
+}
+
+/**
+ * The body's member TDD section: each member's own lines, prefixed so no line
+ * starts with the gate's words (the gate checks each member alone, #1912).
+ */
+function tddSection(state: BatchState, tdd: MemberTdd): string[] {
+	const rows = state.members.flatMap((m) =>
+		(tdd[m.number] ?? []).map((l) => `- #${m.number} tdd: ${l}`)
+	);
+	if (!rows.length) return [];
+	return [
+		'',
+		"Each PR's own TDD gate lines (#1912); the gate checks each PR on its own commits with only its lines:",
+		TDD_OPEN,
+		...rows,
+		TDD_CLOSE
+	];
+}
+
+export function batchBody(state: BatchState, tdd: MemberTdd = {}): string {
 	return [
 		`<!-- merge-batch: ${JSON.stringify(state)} -->`,
 		`The merge sweep (#1776) tests these PRs together on main \`${state.base.slice(0, 7)}\`, merged in this order:`,
@@ -117,6 +169,7 @@ export function batchBody(state: BatchState): string {
 		...(state.suspects.length
 			? ['', `Bisecting a red batch; suspects: ${state.suspects.map((n) => `#${n}`).join(', ')}.`]
 			: []),
+		...tddSection(state, tdd),
 		'',
 		'---',
 		'_Merge sweep (#1776)_'

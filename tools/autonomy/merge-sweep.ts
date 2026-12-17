@@ -87,6 +87,7 @@ import {
 	nextSuspects,
 	parseBatchState,
 	planBatch,
+	tddLines,
 	type BatchMember,
 	type BatchPr,
 	type BatchState
@@ -1125,7 +1126,11 @@ async function runBatchPass(
 			members: inBatch,
 			suspects: suspects.filter((n) => openNums.has(n))
 		};
-		const n = await b.openPr(ref, batchTitle(state), batchBody(state));
+		// Each member's own TDD gate lines (#1912): the gate checks each alone.
+		const tdd = Object.fromEntries(
+			inBatch.map((m) => [m.number, tddLines(ready.find((p) => p.number === m.number)!.body ?? '')])
+		);
+		const n = await b.openPr(ref, batchTitle(state), batchBody(state, tdd));
 		deps.log(
 			`batch #${n}: opened on main ${main.head.slice(0, 7)} with ${inBatch.map((m) => `#${m.number}`).join(', ')}`
 		);
