@@ -8,6 +8,9 @@ import { createInteriors, sealedInterior } from '../../core/city/interior';
 import { macrossCity } from '../../core/city/levels';
 import { cityLayout } from '../../core/city/simCity';
 import { furnishOfficeFloor } from '../../core/city/office';
+import { withDepots } from '../../core/depot/depots';
+import { footCamera } from '../../core/onfoot/camera';
+import { createPilot, lookFrom, PILOT } from '../../core/onfoot/pilot';
 import { CITY_LOOK } from './looks';
 import { floorAt, officeView, visiblePlacements } from './officeView';
 
@@ -21,6 +24,18 @@ vi.mock('@babylonjs/core/Loading/sceneLoader', async (original) => ({
 	}
 }));
 
+const floorAsked = vi.hoisted(() => ({ ks: [] as number[] }));
+vi.mock('../../core/city/wreck', async (original) => {
+	const real = await original<typeof import('../../core/city/wreck')>();
+	return {
+		...real,
+		officeFloor: (...args: Parameters<typeof real.officeFloor>) => {
+			floorAsked.ks.push(args[1]);
+			return real.officeFloor(...args);
+		}
+	};
+});
+
 const city = macrossCity(5);
 const inside = createInteriors(city).interiorFor(361);
 
@@ -31,6 +46,27 @@ describe('which office floor is drawn (#317)', () => {
 		expect(floorAt(inside, f[2]!.y + 1.65)).toBe(2);
 		expect(floorAt(inside, f[3]!.y - 0.4)).toBe(3);
 		expect(floorAt(inside, f[3]!.y - 1)).toBe(2);
+	});
+
+	it('follows the head, never the shoulder camera, so a small turn never empties the floor (#1862)', () => {
+		// David's office floor: city 5's building 3, floor 1, the pilot by the desks looking down a little.
+		const office = createInteriors(withDepots(macrossCity(5)), 4).interiorFor(3);
+		const boxes = [...office.floors[1]!.boxes, ...office.floors[2]!.boxes];
+		const eyeFloors = new Set<number>();
+		const headFloors = new Set<number>();
+		for (let deg = 150; deg <= 210; deg += 2) {
+			const pilot = {
+				...createPilot({ x: -1102, y: office.floors[1]!.y, z: -512 }, 0),
+				yaw: (deg * Math.PI) / 180,
+				pitch: -0.53
+			};
+			const view = footCamera(pilot, null, 16, PILOT, boxes);
+			eyeFloors.add(floorAt(office, view.eye.y));
+			headFloors.add(floorAt(office, lookFrom(pilot, PILOT).head.y));
+		}
+		// The camera, stopped just under the ceiling, sat on the next floor's line: it flipped.
+		expect([...eyeFloors].sort()).toEqual([1, 2]);
+		expect([...headFloors]).toEqual([1]);
 	});
 
 	it('draws one floor, and of its neighbours only what shows through the stair hole', () => {
@@ -77,6 +113,18 @@ describe('officeView without the office kit', () => {
 		const view = officeView(scene, inside, CITY_LOOK);
 		await view.ready;
 		expect(loader.urls.filter((u) => u.includes('/office/'))).toHaveLength(1);
+		view.dispose();
+	});
+
+	it("draws the pilot's floor while the camera is up by the ceiling (#1862)", async () => {
+		const f = inside.floors;
+		scene.activeCamera!.position.set(0, f[1]!.y + 3.6, 0);
+		floorAsked.ks.length = 0;
+		const stand = vi.fn(() => f[1]!.y + 1.63);
+		const view = officeView(scene, inside, CITY_LOOK, undefined, stand);
+		await view.ready;
+		scene.render();
+		expect(floorAsked.ks[0]).toBe(1);
 		view.dispose();
 	});
 

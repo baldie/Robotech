@@ -51,6 +51,11 @@ export interface InsideViews {
 	 */
 	drawn(): ReadonlySet<number>;
 	readonly version: number;
+	/**
+	 * The pilot's head's height this frame (#1862), or null off foot: the
+	 * current building's offices draw the floor it is on, not the camera's.
+	 */
+	stand(y: number | null): void;
 	/** The skeletons' triangles drawn now, and how many buildings: for the headless check. */
 	stats(): { triangles: number; buildings: number };
 	dispose(): void;
@@ -83,6 +88,7 @@ export function createInsideViews(
 	const slots = new Map<number, { full?: Slot; lobby?: Slot; room?: Slot }>();
 	const whole = new Set<number>();
 	let version = 0;
+	let standing: number | null = null;
 
 	function start(id: number, kind: Kind, inside: Interior): Slot {
 		const b = world.layout.buildings[id]!;
@@ -109,6 +115,7 @@ export function createInsideViews(
 			leaves: false,
 			geometry: r.value,
 			furnish: slot.kind === 'full',
+			standing: () => standing,
 			street,
 			...(wrecks ? { wrecked: () => world.interiors.isWrecked(id) } : {}),
 			...(lights
@@ -242,6 +249,9 @@ export function createInsideViews(
 		drawn: () => whole,
 		get version() {
 			return version;
+		},
+		stand(y) {
+			standing = y;
 		},
 
 		stats() {

@@ -148,6 +148,8 @@ export function createInteriorView(
 		readonly furnish?: boolean;
 		/** Whether the building is badly hurt now (#531): its offices wrecked. Absent, never. */
 		readonly wrecked?: () => boolean;
+		/** The pilot's head's height (#1862): which office floor is drawn. Absent, the camera's. */
+		readonly standing?: () => number | null;
 		/** Its ceiling lights as its harm leaves them (#626). Absent, all lit. */
 		readonly lights?: InteriorLights;
 		/**
@@ -274,7 +276,7 @@ export function createInteriorView(
 	const dress = inside.floors.flatMap((f) => f.dress ?? []);
 	const office =
 		furnish && options.offices && !dress.length
-			? officeView(scene, inside, look, options.wrecked)
+			? officeView(scene, inside, look, options.wrecked, options.standing)
 			: null;
 	const furniture = furnish
 		? (office ?? furnishView(scene, dress.length ? dress : furnishInterior(inside), look))
