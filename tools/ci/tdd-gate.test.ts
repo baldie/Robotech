@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 
-import { runTddGate, type GateVerdict } from './tdd-gate.ts';
+import { isBatchHead, runTddGate, type GateVerdict } from './tdd-gate.ts';
 
 const NODE_MODULES = resolve('node_modules');
 const roots: string[] = [];
@@ -257,5 +257,37 @@ describe('the TDD gate (#1557)', () => {
 		);
 		const verdict = await r.gate('', clone, 'origin/main', 'origin/feature');
 		expect(verdict.status).toBe('passed');
+	});
+});
+
+describe('a merge batch (#1776)', () => {
+	const batch = {
+		base: { sha: 'b', repo: { full_name: 'baldie/Robotech' } },
+		head: { sha: 'h', ref: 'batch/733c339-1802-1814', repo: { full_name: 'baldie/Robotech' } },
+		user: { login: 'robotech-runner[bot]' },
+		body: '<!-- merge-batch: {"base":"733c339","members":[]} -->\nThe merge sweep (#1776) tests these PRs together'
+	};
+	it('skips a batch the sweep opened: same repo, the app, the batch state', () => {
+		expect(isBatchHead(batch)).toBe(true);
+	});
+	it('gates a batch-named branch from a fork', () => {
+		expect(
+			isBatchHead({ ...batch, head: { ...batch.head, repo: { full_name: 'someone/Robotech' } } })
+		).toBe(false);
+		expect(isBatchHead({ ...batch, head: { ...batch.head, repo: null } })).toBe(false);
+	});
+	it('gates a batch-named branch opened by anyone but the app', () => {
+		expect(isBatchHead({ ...batch, user: { login: 'baldie' } })).toBe(false);
+		expect(isBatchHead({ ...batch, user: null })).toBe(false);
+	});
+	it('gates a batch-named branch whose body carries no batch state', () => {
+		expect(isBatchHead({ ...batch, body: 'Merge batch: #1802' })).toBe(false);
+		expect(isBatchHead({ ...batch, body: null })).toBe(false);
+	});
+	it('gates every ordinary branch, even one the app opened', () => {
+		for (const ref of ['issue-1765', 'fix-main-1670', 'keel-batch', '']) {
+			expect(isBatchHead({ ...batch, head: { ...batch.head, ref } })).toBe(false);
+		}
+		expect(isBatchHead(undefined)).toBe(false);
 	});
 });

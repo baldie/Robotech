@@ -13,8 +13,12 @@
  */
 import { DRIVE_CLIPS, driveGain } from './drive';
 
-/** `landing_gear.ogg` as encoded: integrated loudness (ffmpeg ebur128, LUFS) and length (s). */
-export const GEAR_CLIP = { lufs: -21.8, seconds: 1.7 } as const;
+/**
+ * `landing_gear.ogg` as encoded: integrated loudness (ffmpeg ebur128, LUFS) and
+ * length (s). Re-measured for David's new_landing_gear.wav (#1838), encoded
+ * 3 dB down from its full-scale master (tools/audio/sfx-loops.ts).
+ */
+export const GEAR_CLIP = { lufs: -20.6, seconds: 1.99 } as const;
 
 export const GEAR_SOUND = {
 	/** Where each lands at the ear (LUFS): the pilot's own craft, under its engines. */
