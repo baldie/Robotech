@@ -12,7 +12,7 @@
  */
 import { CASSETTE, transfix } from '../cassette/cassette';
 import { strikeShield } from '../collision/shield';
-import { hullStruck, pilotKilled } from '../death/death';
+import { hullMax, hullStruck, pilotKilled } from '../death/death';
 import { bodyAt, capsOf } from '../playerMode';
 import type { Lead } from '../guide/lead';
 import { rotateVector, scale, sub, type Vec3 } from '../math';
@@ -89,7 +89,7 @@ export function killShot(run: Run, rules: RunRules, from: Vec3): Run {
 	let dead = run.death;
 	if (capsOf(run).damage === 'one-hit') dead = pilotKilled(dead, run.clock, body, at);
 	else
-		for (let i = 0; i < rules.death.hullHits; i++)
+		for (let i = 0; i < hullMax(run.death, rules.death); i++)
 			dead = hullStruck(dead, run.clock + i * 1e4, body, rules.death, at);
 	return { ...run, death: dead.mia ? { ...dead, mia: { ...dead.mia, atMs: run.clock } } : dead };
 }
