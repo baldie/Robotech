@@ -80,6 +80,8 @@ export const CORNERS = {
 		outMs: 3500,
 		againMs: 4000
 	},
+	// The green Queadluun-Rau (#1834): a flyer, never hides.
+	armour: null,
 	// The boss: never hides.
 	boss: null
 } as const satisfies Corners;

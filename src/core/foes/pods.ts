@@ -188,6 +188,8 @@ export const FOE_LOOKS: Readonly<Record<FoeModelId, FoeModel>> = {
 export const FOE_MODELS: Readonly<Record<Role, FoeModelId>> = {
 	tactical: 'regult',
 	officer: 'glaug',
+	// The green Queadluun-Rau (#1834): the first intruder's armour, the craft's model.
+	armour: 'queadluun',
 	boss: 'miriya'
 };
 
