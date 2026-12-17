@@ -7,7 +7,8 @@ import { STEP_MS } from '../loop';
 import { allFoes, idOf, slotOf } from '../body/foes';
 import { DAMAGE, type HitEvent } from '../combat/damage';
 import { stepMissiles, type MissileFoe } from './missile';
-import { blastHits, DUMBFIRE } from './dumbfire';
+import { backblast as backblastOn, blastHits, blastKillsPilot, DUMBFIRE } from './dumbfire';
+import { capsOf } from '../playerMode';
 import { salvoLoaded, spendSalvo, type Bay } from '../meters/meters';
 import type { Vec3 } from '../math';
 import {
@@ -135,5 +136,55 @@ export function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep
 			...(hull.length ? { hull } : {}),
 			...(empty ? { empty: true as const } : {})
 		}
+	};
+}
+
+/**
+ * A dumbfire caught the player in its blast (#445, David: "can hurt you if you
+ * fire it too close"). On the machine it drains the shield by how near it
+ * burst, and point blank (`throughRadius`) or with the shield already down it
+ * reaches the hull too; on foot, inside `footRadius`, the pilot is killed.
+ * The shield takes it whenever there is one; the hull and the pilot only with
+ * death on (#441), as the intruder's own fire.
+ */
+export function backblast(step: RunStep, rules: RunRules): RunStep {
+	const blasts = step.missiles?.bursts.filter((b) => b.dumb) ?? [];
+	if (!blasts.length) return step;
+	let { run, hit } = step;
+	const tuning = rules.death;
+	// A wall, a deck or a floor between the burst and you shields you (#971 S2).
+	const occluders = occludersOf(rules);
+	for (const { at } of blasts) {
+		// The mode's `damage` row (#971 S5): on foot one hit, in the machine the shield then the hull.
+		const pilot = capsOf(run).damage === 'one-hit' ? run.foot : null;
+		if (pilot) {
+			if (tuning && blastKillsPilot(at, pilot.position, DUMBFIRE, occluders))
+				run = applyHit(run, { victim: { kind: 'pilot' }, damage: 1 }, rules).run;
+			continue;
+		}
+		const blow = backblastOn(at, run.craft.position, DUMBFIRE, occluders);
+		if (!blow) continue;
+		const struck = applyHit(
+			run,
+			{
+				victim: { kind: 'machine' },
+				damage: blow.damage,
+				flare: { strength: Math.min(1, 0.5 + blow.damage / 4), direction: blow.from },
+				through: blow.through
+			},
+			rules
+		);
+		run = struck.run;
+		if (struck.shield) hit = struck.shield;
+	}
+	if (hit === step.hit && run === step.run) return step;
+	const hull = run.death.hits > step.run.death.hits;
+	const mia = !!run.death.mia && !step.run.death.mia;
+	const was = step.death;
+	return {
+		...step,
+		run,
+		hit,
+		...(hull || mia || was ? { death: { hull: hull || !!was?.hull, mia: mia || !!was?.mia } } : {})
 	};
 }
