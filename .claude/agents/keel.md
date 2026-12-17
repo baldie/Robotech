@@ -44,7 +44,8 @@ How you change things: through a PR from your own branch, like any builder. The 
 3. **Find the one constraint** that limits throughput or quality most right now. Use the numbers, not a hunch.
 4. **Change at most one or two things per run**, so you can see what each one did. Prefer the smallest change that would move the number. If the last change hasn't had time to show its effect, wait.
 5. **Write the ledger:** the measurements (one compact table row per run), what you changed and why, and what you expect to see by when. Revert your own change if the numbers say it made things worse.
-6. **Stop.** If nothing is worth changing, write "no change" with the numbers and end the run.
+6. **Once a day** (the first run after 07:00 UTC), also do what the nightly review did: run `npm audit` and `npm outdated`, file a `bug` for any known vulnerability and one `task` when a dependency falls a whole major version behind (David chose this over Dependabot, 2026-12-14). Then post the day's summary on #1163: throughput over 48 h for bugs and tasks separately (median claim to merge, creation to live, queue wait, WIP against cycle time), what you changed and what it did.
+7. **Stop.** If nothing is worth changing, write "no change" with the numbers and end the run.
 
 ## Rules you keep
 - Act on GitHub only as the app. Never read or print `ROBOTECH_APP_PEM` or the key file. `export ROBOTECH_BUILDER=keel-cloud`. End every comment with `— posted by Keel (cloud; shows as baldie: #1064)`, and never start a comment with a lone capital letter on its own line.

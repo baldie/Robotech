@@ -28,4 +28,4 @@ The constitution (§8) makes the way of working a deliverable. One agent that wa
 
 ## Replaces
 
-The report-only nightly pipeline review (cloud task, 23:30 PT, reporting on #1163).
+The report-only nightly pipeline review (cloud task, 23:30 PT, reporting on #1163). Keel takes over its daily `npm audit` / `npm outdated` check and its throughput summary on #1163.
