@@ -6,8 +6,10 @@
  * #460), the MIA screen shows, and one press goes straight back in through
  * the ceiling breach at base bars.
  *
- * There is no hull bar (David): the warning is the cockpit alarm, sparks and
- * the smoke trail (main.ts reads `hullWarning`). Repair is #446.
+ * The hull shows on the HUD (#1823, David reversing his earlier "no hull bar"):
+ * solid ticks, one per hull hit left (`hullBar`), ahead of the shield's in its
+ * row. The cockpit alarm, sparks and the smoke trail still warn as before
+ * (main.ts reads `hullWarning`). Repair is #446.
  *
  * Standard since David kept it (#619); `?death=off` is the kill switch. It
  * applies in Macross City only: the space run stays deathless.
@@ -184,7 +186,7 @@ export interface Mia {
 }
 
 export interface DeathState {
-	/** Hull hits taken: never more than `hullHits`. Only repair (#446) or a new run clears them. */
+	/** Hull hits taken: never more than `hullMax`. Only repair (#446) or a new run clears them. */
 	readonly hits: number;
 	/** When the last one landed, ms; -Infinity before any. */
 	readonly hitAt: number;
@@ -197,8 +199,26 @@ export function createDeath(): DeathState {
 }
 
 /**
+ * The hull hits that destroy the Veritech: the one place the hull's maximum is
+ * read (#1823), so armour plating (#1822) that raises it changes only this.
+ * Today it is the tuning's `hullHits`.
+ */
+export function hullMax(_death: DeathState, tuning: DeathTuning): number {
+	return tuning.hullHits;
+}
+
+/** The hull as HUD ticks (#1823): hits left of `hullMax`. A plain `Bar` (core/meters). */
+export function hullBar(
+	death: DeathState,
+	tuning: DeathTuning
+): { readonly level: number; readonly max: number } {
+	const max = hullMax(death, tuning);
+	return { level: Math.max(0, max - death.hits), max };
+}
+
+/**
  * A hit on the bare hull at `clock` (`at`: where the machine is). Inside the
- * gap after the last one it counts as that one; the last of `hullHits` is MIA.
+ * gap after the last one it counts as that one; the last of `hullMax` is MIA.
  */
 export function hullStruck(
 	death: DeathState,
@@ -208,14 +228,13 @@ export function hullStruck(
 	from: Vec3 | null = null
 ): DeathState {
 	if (death.mia || clock - death.hitAt < tuning.hullGapMs - 1e-6) return death;
-	const hits = Math.min(tuning.hullHits, death.hits + 1);
+	const max = hullMax(death, tuning);
+	const hits = Math.min(max, death.hits + 1);
 	return {
 		hits,
 		hitAt: clock,
 		mia:
-			hits >= tuning.hullHits
-				? { atMs: clock, afoot: false, at: { ...at }, from: from && { ...from } }
-				: null
+			hits >= max ? { atMs: clock, afoot: false, at: { ...at }, from: from && { ...from } } : null
 	};
 }
 
@@ -389,7 +408,7 @@ function toward(at: Vec3, source: Vec3): Vec3 {
  */
 export function hullWarning(death: DeathState, tuning: DeathTuning): 0 | 1 | 2 {
 	if (death.hits <= 0) return 0;
-	return death.hits >= tuning.hullHits - 1 ? 2 : 1;
+	return death.hits >= hullMax(death, tuning) - 1 ? 2 : 1;
 }
 
 /** Ms since the killing blow, or null while the run goes on. */
