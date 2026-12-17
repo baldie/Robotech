@@ -3,6 +3,8 @@ import { shieldLook, shieldTint, pickShieldTint } from '../collision/shield';
 import { createHealth, DAMAGE, isDown, isSmoking, type Health } from './damage';
 import {
 	armFoe,
+	EDGE_SHIELD,
+	edgeShieldHits,
 	FOE_SHIELDS,
 	pickFoeShields,
 	shieldLeft,
@@ -177,5 +179,48 @@ describe("the foes' shields (#796)", () => {
 		const shot = shootShielded(dead, 3, DAMAGE.missile, player, 0, tuning);
 		expect(shot.absorbed + shot.hull).toBe(0);
 		expect(isSmoking(shot.foe.health)).toBe(false);
+	});
+});
+
+describe('the endless climb’s shield step (#1953)', () => {
+	const rau = (
+		edge?: number,
+		role: 'armour' | 'boss' | 'officer' | 'siege' | 'tactical' = 'armour'
+	) => ({
+		...foe(createHealth('heavy')),
+		role,
+		...(edge ? { edge } : {})
+	});
+	const cap = (f: Foe) => armFoe(f, FOE_SHIELDS).shield!.capacity!;
+
+	it('arrives at edge 5 on the Raus and the boss, full by edge 10, never on the soft targets', () => {
+		expect(cap(rau())).toBeCloseTo(6);
+		expect(cap(rau(4))).toBeCloseTo(6);
+		expect(cap(rau(5))).toBeGreaterThan(6);
+		expect(cap(rau(10))).toBeCloseTo(6 + 18 * EDGE_SHIELD.share);
+		expect(cap(rau(30))).toBeCloseTo(6 + 18 * EDGE_SHIELD.share);
+		for (const role of ['officer', 'siege', 'tactical'] as const)
+			expect(cap(rau(10, role))).toBeCloseTo(6);
+		expect(edgeShieldHits(60, 'boss', 10, EDGE_SHIELD)).toBeCloseTo(15);
+		// Not carved out of its hull: the hull is as an edgeless foe's.
+		expect(armFoe(rau(10), FOE_SHIELDS).health.max).toBeCloseTo(12);
+	});
+
+	it('soaks hits before the hull, rounds and missiles alike, and refills after a calm few seconds', () => {
+		let f = armFoe(rau(10), FOE_SHIELDS);
+		const full = shieldLeft(f.shield!, 0, tuning);
+		const shot = shootShielded(f, 1, DAMAGE.missile, player, 0, tuning);
+		expect(shot.absorbed).toBe(1);
+		expect(shot.hull).toBe(0);
+		f = shot.foe;
+		expect(shieldLeft(f.shield!, 10, tuning)).toBeCloseTo(full - DAMAGE.missile);
+		const later = tuning.regenDelayMs + tuning.regenMs + 100;
+		expect(shieldLeft(f.shield!, later, tuning)).toBeCloseTo(full);
+	});
+
+	it('?climb=off leaves it out', () => {
+		expect(pickFoeShields('')!.edge).toBe(EDGE_SHIELD);
+		expect(pickFoeShields('?climb=off')!.edge).toBeNull();
+		expect(armFoe(rau(10), pickFoeShields('?climb=off')!).shield!.capacity).toBeCloseTo(6);
 	});
 });

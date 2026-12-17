@@ -104,6 +104,11 @@ export interface Lead {
 	 */
 	readonly edge?: number;
 	/**
+	 * The endless boss's swarm bay (#1953, core/waves `bossBarrage`): salvos it
+	 * ripples out after one lock (core/foes/bossMoves). Absent: 1.
+	 */
+	readonly bay?: number;
+	/**
 	 * Minmei's song has it (#450, core/cassette): held, reeling (the boss),
 	 * or woken and never held again. Absent or null: it never heard it.
 	 */
