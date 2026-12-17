@@ -647,6 +647,16 @@ export function plantedTrees(layout: CityLayout): Placement[] {
  * of their own, so the city's collision boxes (biome.ts) are the very cars
  * drawn, on any power.
  */
+/**
+ * Every car the layout parks, the garage's roof car (#1857, core/city/roofCar)
+ * last: what the world, the foes' minds and the roam guide stand as solid.
+ * The dressing places the roof car itself, last of all (`dressCity`).
+ */
+export function standingCars(layout: CityLayout): Placement[] {
+	const roof = roofCar(layout);
+	return roof ? [...parkedCars(layout), roof] : parkedCars(layout);
+}
+
 export function parkedCars(layout: CityLayout): Placement[] {
 	const rnd = seeded(layout.seed * 17 + 322);
 	const cars = RIVER_CARS;

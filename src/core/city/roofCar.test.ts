@@ -21,6 +21,9 @@ import type { CityLayout } from './layout';
 import { placeRect } from './prefabs';
 import { ROOF_BAY, ROOF_CAR_MODELS, ROOF_CAR_TOP, roofCar } from './roofCar';
 import { cityLayout } from './simCity';
+import { carsOf, cityWorld, footBoxes, solidBoxes } from '../world/city';
+import { mindWorld } from '../mind/world';
+import { standingCars } from './dressing';
 
 const SEEDS = [1, 2, 5];
 const layouts = SEEDS.map((seed) => cityLayout('?biome=city', seed));
@@ -104,6 +107,21 @@ describe('the roof car (#1857)', () => {
 			seen.add(item);
 		}
 		expect(seen.size).toBe(ROOF_CAR_MODELS.length);
+	});
+
+	it('is solid where it stands: to the pilot, to rounds, and to the foes and the roam guide', () => {
+		const layout = layouts[1]!;
+		const c = roofCar(layout)!;
+		const world = cityWorld(layout);
+		const at = (b: Box) => Math.hypot(b.center.x - c.x, b.center.z - c.z) < 0.01;
+		const mine = [...carsOf(world)].filter(([, p]) => p.x === c.x && p.z === c.z);
+		expect(mine).toHaveLength(1);
+		expect(solidBoxes(world).some(at)).toBe(true);
+		expect(footBoxes(world).some(at)).toBe(true);
+		expect(standingCars(layout).at(-1)).toEqual(c);
+		expect(
+			mindWorld(layout).things.some((t) => t.category === 'car' && t.x === c.x && t.z === c.z)
+		).toBe(true);
 	});
 
 	it('has no roof car in a city without a garage', () => {
