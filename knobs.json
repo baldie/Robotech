@@ -49,6 +49,7 @@
     "value": "on: batch members judged by their own TDD lines (PR #1889, merged 5996bcc2)",
     "source": "tools/ci/tdd-gate.ts",
     "changed": "2026-12-17T14:10Z",
-    "cooldownUntil": "2026-12-18T02:10Z"
+    "cooldownUntil": "2026-12-18T02:10Z",
+    "judged": "2026-12-17T20:30Z keep (H1-tdd-batch/1)"
   }
 }

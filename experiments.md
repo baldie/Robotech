@@ -9,10 +9,14 @@ Read this index first. Use one stable ID per causal hypothesis, even when the kn
 | H1-tdd-batch | CI gate on merge batches: TDD gate judges every member against the first member's test-only commit, so every multi-PR batch fails and bisects | 2026-12-17 PR #1889 (attempt 1) | 0 | pending re-review | 05:42 ledger (PR #1896); batches #1873–#1903 all red on `tdd gate` |
 | H1-tdd-batch | same | 2026-12-17 PR #1889 merged 14:10 (5996bcc2) | 0 | active, judge 2026-12-17T20:10Z or after ~15 merges | baseline snapshots 13Z/14Z; multi-PR batches failing `tdd gate`: #1918, #1920, #1926 |
 | H2-footer-check | #1064 footer check flags Keel's comments | 2026-12-17 PR #1900 | 0 | withdrawn: charter footer changed to a matching one; PR closed 07:20 | #1883 07:20 comment |
+| H1-tdd-batch | same | 2026-12-17 PR #1889 judged 20:30Z | 0 | settled: keep | 16 merges since activation, 0 `tdd gate` failures across 9 post-merge batches (7 multi-PR green); confounder #1916 |
+| H3-pipeline-lane | Merge stage: pipeline-only PRs wait in number order and share batches with game PRs | 2026-12-17 issue #1970 (attempt 1) | 0 | pending: implementation PR | David #1883 14:26; #1889/#1905 hand-merged, #1938 lost ~1 h |
 
 ## Active work
 
-- 2026-12-17T14:30Z | active | H1-tdd-batch/1 (PR #1889 merged 14:10, 5996bcc2) | judge 20:10Z or ~15 merges; revert if a post-merge multi-PR batch with a test-only member still fails `tdd gate`, or if a batch passes a member whose own TDD lines are wrong
+- 2026-12-17T20:30Z | judged keep | H1-tdd-batch/1
+- 2026-12-17T20:30Z | pending | H3-pipeline-lane/1 (issue #1970, awaiting a builder PR) | holds the slot; judge 6 h after it lands or ~15 merges
+- (superseded) 2026-12-17T14:30Z | active | H1-tdd-batch/1 (PR #1889 merged 14:10, 5996bcc2) | judge 20:10Z or ~15 merges; revert if a post-merge multi-PR batch with a test-only member still fails `tdd gate`, or if a batch passes a member whose own TDD lines are wrong
 - Instrumentation landed: `flow:metrics` PR #1905 merged 14:13 (follow-ups #1914). Was: first implementation task under the charter. No tuning change starts until it lands.
 
 Read the latest state line and its referenced attempt. Use UTC timestamps and link every PR. Pending changes and pending reversions occupy the experiment slot. A fresh file does not establish that nothing is active. Check existing PRs, the previous ledger and #1883 before the first entry.
@@ -115,3 +119,16 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - H4-refresh-first candidate: #1813's fourth fixer adds evidence (small PR losing conflict races). Still needs a conflicts-per-attempt measure; queued behind H1 with H3-pipeline-lane.
 - Emergency brake: not needed (main green, last merge 0.2 h). Daily audit done at 07:45. Nothing new on #1883 since 18:24; no handoff comment this hour.
 2026-12-17T19:30Z | State | active | H1-tdd-batch/1 | next check 20:18, judge 20:10Z or ~15 merges
+2026-12-17T20:30Z | 2026-12-17T20Z (flow:metrics on main f9ce41ab, cutoff 20:18, coverage complete) | 6 h: 16 merges, 30 shipped, 14 builds, p50 claim→live 13.7 h, p90 18.6 h (n 29, 1 unknown), 2 merged unverified (#1949, #1957 at 20:05, deploy pending); 24 h: 56 merges, 53 shipped, 36 builds, 0 failed releases, p50 8.7 h, p90 17.2 h (n 52) | no band yet (sixth post-window hour); 24 h p90 flat at 17.2 | constraint: merge stage healthy. 4 merges this hour: #1935 + #1956 (batch #1959, 19:34), #1949 + #1957 (batch #1961, 20:04); batch #1965 (#1958, #1960) running, visual green so far. 9 open PRs, 4 clean+green (under N=8), oldest #1615 47.6 h; 0 stuck; #1813 unstable (fourth fixer) | action: H1 judged, H3 proposed | next check 21:18
+2026-12-17T20:30Z | H1-tdd-batch/1 | observed: 0 `tdd gate` failures after activation (predicted 0) across batches #1939, #1940, #1944, #1946, #1948, #1950, #1951, #1952, #1954, #1959, #1961 (#1965 running). 7 multi-PR batches went green, #1940 with a non-first test-only member. Reds were `visual` only (#1944, #1950). Baseline: 3 of 5 multi-PR batches failed `tdd gate`. Merges per 6 h 16–20 against a 14–16 baseline, so up modestly. 16 merges since activation | confounders: #1916 (tdd-gate per-member lines) landed 16:10, so the gate effect is shared with it; red main 14:10–15:24 | keep: the predicted failure mode is gone and no batch let through a bad member (no post-merge red main and no repeat closures blamed on TDD) | failures 0 | no follow-up PR
+2026-12-17T20:30Z | H3-pipeline-lane/1 | pending | issue #1970 (task, agent-proposed; Tower dispatches the builder)
+- Evidence and prior attempts: never tried (searched experiments.md and open issues for "pipeline"; none). David #1883 14:26. Baseline: #1889 and #1905 hand-merged by David; #1938 red-main fix lost ~1 h (15Z entry).
+- Mechanism: a pipeline-only PR (files only under tools/autonomy/, tools/ci/, docs/direction/, .claude/agents/) skips the number-order wait and never shares a batch a game PR can turn red, so pipeline fixes land in one sweep cycle.
+- Change: merge-sweep/planBatch order, pipeline-only first and alone; gates unchanged. Lever never changed before (no cooldown).
+- Prediction: each pipeline-only PR merges ≤45 min after it is ready, with no game batchmates; game merges per 6 h stay in band (16–20, the 16Z–20Z snapshots).
+- Guardrails: revert if game merges per 6 h fall below 14 because of the lane, a pipeline-only PR breaks main, or the classifier admits src/, public/ or assets/.
+- Judgment: activation = merge SHA on main; judge 6 h later or ~15 merges, whichever is later; revert by reviewed PR.
+- Not in this attempt: "no pause" for pipeline work (a later attempt); lighter gate declined (gate + workflow).
+- Inbox: #1943 (usage audit, owner Keel, from David 16:46) seen this run for the first time; its step 1 is Tower's inventory of schedules, models and child agents. Waiting on that before Keel's half; noted on #1883.
+- Emergency brake: not needed (main green, last merge 0.2 h). Daily audit done at 07:45.
+2026-12-17T20:30Z | State | pending | H3-pipeline-lane/1 (#1970) | next check 21:18
