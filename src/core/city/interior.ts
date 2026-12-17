@@ -401,7 +401,7 @@ export interface Interior {
 	/**
 	 * The White Dragon's units furnished as its restaurant (#1318,
 	 * core/city/whiteDragon): set on the White Dragon's building only, and only
-	 * with layout `whiteDragonRoom` (`?whitedragon=on`). Absent, N9's counter.
+	 * with layout `whiteDragonRoom` (standard; absent only in tests that build a plain city).
 	 */
 	readonly dragon?: true;
 	/**

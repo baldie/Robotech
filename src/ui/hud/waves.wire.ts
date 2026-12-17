@@ -1,0 +1,115 @@
+/**
+ * The waves' page wiring (#1812, moved out of main.ts): the endless-waves
+ * economy's HUD (#1616, #1723), the Victory choice (#1590) and, each frame,
+ * the wave pips (#447), the victory screen and the store. Render only reads:
+ * every view is built from the run and its rules as they stand; the only way
+ * back into the run is the input record (`pressBuy`, `pressReady`) and the
+ * page's own act (`endless`).
+ */
+import { countdownLeft, storeNow, storeRefusal, type Run, type RunRules } from '../../core/run';
+import type { RunAct } from '../../core/net/acts';
+import type { EconomyTuning, StoreItem } from '../../core/economy/economy';
+import type { InputDevice } from '../../core/input/intent';
+import { canGoEndless, msSinceVictory } from '../../core/waves/waves';
+import { createVictory, victoryChoices, type createWaveHud, type VictoryView } from './waveHud';
+import { createStoreHud, readyKey, storeChips, type StoreHudView } from './storeHud';
+
+export interface WavesWireDeps {
+	readonly hud: HTMLElement;
+	/** The wave pips, made by main.ts ahead of the barrage alert to keep the HUD's order. */
+	readonly waveHud: ReturnType<typeof createWaveHud>;
+	readonly run: () => Run;
+	readonly rules: () => RunRules;
+	readonly device: () => InputDevice;
+	readonly retryDue: () => boolean;
+	readonly again: () => void;
+	readonly act: (act: RunAct) => void;
+	readonly refocus: () => void;
+	readonly input: { pressBuy(item: StoreItem): void; pressReady(): void };
+}
+
+/** What a frame's waves HUD reads beyond the run: whether the run ended or the pilot is down. */
+export interface WavesFrame {
+	readonly ended: number | null;
+	readonly down: unknown;
+}
+
+export function wireWaves(deps: WavesWireDeps) {
+	const { hud, waveHud, run, rules, input } = deps;
+	// The endless-waves economy (#1616, on for everyone, #1777 A): the
+	// Protoculture held, the countdown and the depot's store, a list in the middle (#1723).
+	const storeHud = rules().economy
+		? createStoreHud(hud, {
+				buy: (item) => input.pressBuy(item),
+				ready: () => input.pressReady()
+			})
+		: null;
+	// The Victory choice (#1590): endless waves for a high score, or fly again;
+	// the next biome's button waits for a second biome (`NEXT_BIOME`).
+	const victoryScreen = createVictory(hud, (choice) => {
+		if (choice === 'endless' && canGoEndless(run().waves, rules().waves))
+			deps.act({ kind: 'endless' });
+		else if (choice === 'again' && deps.retryDue()) deps.again();
+		deps.refocus();
+	});
+	/** The next biome after Macross City (#1590): none yet, so its button stays hidden. */
+	const NEXT_BIOME: string | null = null;
+	/** The victory screen's view (#447, #1590): the Victory choice, or End run's screen in endless. */
+	function victoryView(): VictoryView | null {
+		const w = run().waves;
+		if (w?.over === 'quit') {
+			const kills = w.kills ?? 0;
+			return {
+				stamp: 'Run over',
+				detail: `Wave ${w.index + 1} · ${kills} down`,
+				choices: deps.retryDue() ? victoryChoices(null).filter((c) => c.id === 'again') : null
+			};
+		}
+		if (msSinceVictory(w, rules().waves) === null) return null;
+		const endless = canGoEndless(w, rules().waves);
+		return {
+			stamp: 'Victory',
+			detail: '',
+			choices: deps.retryDue()
+				? victoryChoices(NEXT_BIOME).filter((c) => c.id !== 'endless' || endless)
+				: null
+		};
+	}
+	/** The economy's HUD this frame (#1616): the wallet, the countdown, the store at a depot. */
+	function storeHudView(economy: EconomyTuning): StoreHudView {
+		const device = deps.device();
+		const r = run();
+		const atStore = storeNow(r, rules()) !== null;
+		return {
+			dolls: r.wallet?.dolls ?? 0,
+			left: countdownLeft(r, rules()),
+			readyKey: readyKey(device),
+			store: atStore
+				? storeChips(economy.prices, (item) => storeRefusal(r, rules(), item), device)
+				: null
+		};
+	}
+	/** Each frame (#447): the pips while the run goes on, the stamp after the boss, the store. */
+	function frame({ ended, down }: WavesFrame) {
+		const r = run();
+		const rr = rules();
+		const won = msSinceVictory(r.waves, rr.waves);
+		victoryScreen.update(victoryView());
+		waveHud.update(
+			r.waves && rr.waves && ended === null && down === null && won === null && !r.waves.over
+				? {
+						count: rr.waves.lineup.length,
+						index: r.waves.index,
+						phase: r.waves.phase,
+						endless: !!r.waves.endless
+					}
+				: null
+		);
+		storeHud?.update(
+			rr.economy && r.wallet && ended === null && down === null && won === null && !r.waves?.over
+				? storeHudView(rr.economy)
+				: null
+		);
+	}
+	return { victoryScreen, frame };
+}

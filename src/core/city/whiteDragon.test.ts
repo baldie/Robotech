@@ -8,7 +8,6 @@ import { itemSize, PROCEDURAL_ITEMS } from './kits';
 import { LanternSwing, lanternHeight } from './lanterns';
 import { WHITE_DRAGON } from './layout';
 import { furnishOfficeFloor, officeKits, overlaps } from './office';
-import { pickWhiteDragon } from './pick';
 import { footprintOf, laneOf, shopFitOf, shopUnits } from './shopFit';
 import { inShopUnits } from './shopUnits';
 import { cityLayout } from './simCity';
@@ -21,21 +20,16 @@ const dragonOf = (search: string, seed: number): Interior => {
 	const id = layout.signs.find((s) => !s.roof && s.label === WHITE_DRAGON)!.building!;
 	return interiorFor(layout, id);
 };
-const rooms = SEEDS.map((seed) => dragonOf('?whitedragon=on', seed));
+const rooms = SEEDS.map((seed) => dragonOf('', seed));
 
 describe("the White Dragon's room (#1318)", () => {
-	it('is off by default: an Experimental toggle, N9’s counter until it is on', () => {
-		expect(pickWhiteDragon('')).toBe(false);
-		expect(pickWhiteDragon('?whitedragon=on')).toBe(true);
-		const entry = EXPERIMENTS.find((e) => e.param === 'whitedragon');
-		expect(entry?.issue).toBe(1318);
-		const plain = dragonOf('', 6);
-		expect(plain.dragon).toBeUndefined();
-		expect(shopFitOf(plain, 0).every((p) => p.item.startsWith('shopfit/'))).toBe(true);
+	it('is standard: no Experimental toggle, no plain-counter room in the standard city', () => {
+		expect(EXPERIMENTS.find((e) => e.param === 'whitedragon')).toBeUndefined();
+		expect(rooms.every((r) => r.dragon)).toBe(true);
 	});
 
 	it('marks only the White Dragon', () => {
-		const layout = cityLayout('?whitedragon=on', 6);
+		const layout = cityLayout('', 6);
 		const id = rooms[1]!.id;
 		for (let b = 0; b < layout.buildings.length; b += 7)
 			if (b !== id) expect(interiorFor(layout, b).dragon).toBeUndefined();
@@ -115,7 +109,7 @@ describe("the White Dragon's room (#1318)", () => {
 	});
 
 	it('is the same every visit', () => {
-		const again = dragonOf('?whitedragon=on', 4);
+		const again = dragonOf('', 4);
 		expect(shopFitOf(again, 0)).toEqual(shopFitOf(rooms[0]!, 0));
 	});
 
