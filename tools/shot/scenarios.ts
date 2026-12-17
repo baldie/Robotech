@@ -91,6 +91,11 @@ const LIFT: Step[] = [
 	{ frame: 12, touch: { x: 0.2, y: 0.25 } },
 	{ frame: 13, touch: 'up' }
 ];
+/** LIFT low on an upright screen, clear of the store's list over the Use cap (#1822). */
+const LIFT_LOW: Step[] = [
+	{ frame: 12, touch: { x: 0.3, y: 0.86 } },
+	{ frame: 13, touch: 'up' }
+];
 const promptScenarios = (): Record<string, Scenario> =>
 	Object.fromEntries(
 		Object.entries(PROMPT_MOMENTS).flatMap(([name, m]) => [
@@ -109,6 +114,25 @@ const promptScenarios = (): Record<string, Scenario> =>
 					steps: LIFT
 				}
 			]
+		])
+	);
+
+/**
+ * The damage upgrade's rounds (#1822): the fighter's gun pod held on in the
+ * countdown, at each level 0 to 3, from beside the craft so the tracers'
+ * colour reads: amber, gold, green, electric blue.
+ */
+const damageRoundScenarios = (): Record<string, Scenario> =>
+	Object.fromEntries(
+		[0, 1, 2, 3].map((k) => [
+			`damage-rounds-${k}`,
+			{
+				about: `The damage upgrade's rounds at level ${k} (#1822, Experimental > Endless economy): the fighter firing in the countdown, its tracers in level ${k}'s colour`,
+				query: `${SHOT_CITY}&at=chase&economy=on&death=off&shotstore=40:0:00${k}0`,
+				frame: 30,
+				steps: [{ frame: 10, down: ['KeyQ'] }],
+				camera: 'craft,45,~60,-4'
+			}
 		])
 	);
 
@@ -560,19 +584,19 @@ export const SCENARIOS: Record<string, Scenario> = {
 	},
 	'store-depot': {
 		about:
-			"The depot's store (#1616, Experimental > Endless economy; centred, #1723): on foot at the first depot's rack in the countdown, 9 Protoculture, the four items and their prices under the rack's Take",
-		query: `${SHOT_CITY}&at=chase&economy=on&repairpose=rack&shotstore=32:9&death=off`,
+			"The depot's store (#1616, Experimental > Endless economy; centred, #1723; seven lines, #1822): on foot at the first depot's rack in the countdown, 24 Protoculture, rate of fire 2/3, capacity 1/3, damage maxed, armour 0/3: each line's level and next price under the rack's Take",
+		query: `${SHOT_CITY}&at=chase&economy=on&repairpose=rack&shotstore=32:24:2130&death=off`,
 		frame: 30,
 		hud: true
 	},
 	'store-phone': {
 		about:
 			"The depot's store on a phone (#1723): store-depot's moment with a finger landed and lifted, so the HUD draws for touch; the list over the rack's Take",
-		query: `${SHOT_CITY}&at=chase&economy=on&repairpose=rack&shotstore=32:9&death=off`,
+		query: `${SHOT_CITY}&at=chase&economy=on&repairpose=rack&shotstore=32:24:2130&death=off`,
 		frame: 30,
 		hud: true,
 		device: 'phone',
-		steps: LIFT
+		steps: LIFT_LOW
 	},
 	...hullRow(
 		'hull-full',
@@ -592,7 +616,7 @@ export const SCENARIOS: Record<string, Scenario> = {
 	'store-phone-landscape': {
 		about:
 			"The depot's store on a phone held sideways (#1768): store-phone's moment at 863×360, the list clear of the rack's Take and the thumb column",
-		query: `${SHOT_CITY}&at=chase&economy=on&repairpose=rack&shotstore=32:9&death=off`,
+		query: `${SHOT_CITY}&at=chase&economy=on&repairpose=rack&shotstore=32:24:2130&death=off`,
 		frame: 30,
 		hud: true,
 		device: 'phone-landscape',
@@ -600,8 +624,30 @@ export const SCENARIOS: Record<string, Scenario> = {
 	},
 	'store-pad': {
 		about:
-			"The depot's store on a gamepad (#1687): store-depot's moment, the d-pad's arrows on the items and Back on Ready",
-		query: `${SHOT_CITY}&at=chase&economy=on&repairpose=rack&shotstore=32:9&death=off&glyphs=pad`,
+			"The depot's store on a gamepad (#1687, #1822): store-depot's moment, the cursor ringed on the first line with the d-pad's right to buy it, and Back on Ready",
+		query: `${SHOT_CITY}&at=chase&economy=on&repairpose=rack&shotstore=32:24:2130&death=off&glyphs=pad`,
+		frame: 30,
+		hud: true
+	},
+	...damageRoundScenarios(),
+	'doll-roof': {
+		about:
+			"A rooftop doll (#1822, Experimental > Endless economy): worth 4, half again as tall, glinting, in the apron before building 259's headhouse door in city 5, from the pilot's eyes 3 m off. doll-indoor is a worth-2 one from as far",
+		query: `${SHOT_CITY}&at=chase&economy=on&death=off&shotpilot=-151.7:28:-623.4:0`,
+		frame: 30,
+		camera: 'pilot,0,~180,-25'
+	},
+	'doll-indoor': {
+		about:
+			"An indoor doll (#1822, Experimental > Endless economy): worth 2, today's size, on building 490's ground floor in city 5, from the pilot's eyes 3 m off: doll-roof's twin",
+		query: `${SHOT_CITY}&at=chase&economy=on&death=off&shotpilot=498.2:0.3:306.9:0`,
+		frame: 30,
+		camera: 'pilot,0,~90,-25'
+	},
+	'doll-roof-glint': {
+		about:
+			"Rooftop dolls glint (#1822): from the fighter's chase over city 5 at the start of a run with the Endless economy, the six rooftop dolls out shown by their round aqua glints",
+		query: `${SHOT_CITY}&at=chase&economy=on&death=off`,
 		frame: 30,
 		hud: true
 	},

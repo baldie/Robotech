@@ -24,10 +24,11 @@ import { repairPose, type RepairPoseKind } from '../depot/pose';
 import { length, sub } from '../math';
 import { lookRotation } from '../mission/sequencer';
 import { liftPose } from '../spacy/pose';
-import { createWallet } from '../economy/economy';
+import { createWallet, UPGRADES, type Levels } from '../economy/economy';
+import { raiseMax } from '../meters/meters';
 import { createWaves } from '../waves/waves';
 import { hullMax } from '../death/death';
-import { createRun, raiseSpare, stageSong, type Run, type RunRules } from '../run';
+import { createRun, deathTuningOf, raiseSpare, stageSong, type Run, type RunRules } from '../run';
 
 /** Where a run starts (core/run `createRun`). */
 export const START_FROM = ['title', 'deck', 'arrival', 'chase'] as const;
@@ -92,22 +93,43 @@ export type StartStage =
 	 * countdown `left` seconds from the next, `dolls` in the wallet. With the
 	 * economy only.
 	 */
-	| { readonly kind: 'store'; readonly left: number; readonly dolls: number }
+	| {
+			readonly kind: 'store';
+			readonly left: number;
+			readonly dolls: number;
+			/** Upgrade levels bought (#1822): rate, capacity, damage, armour, each 0 to 3. */
+			readonly levels?: readonly number[];
+	  }
 	/** `?shothull=N` (#1823): N hull hits already taken, short of the last; the shield full. */
 	| { readonly kind: 'hull'; readonly hits: number };
 
-/** `?shotstore=30:12` (#1616, capture only; `sim`): the countdown's seconds left and the dolls held. */
-export function shotStore(search: string): { left: number; dolls: number } | null {
+/**
+ * `?shotstore=30:12[:2103]` (#1616, capture only; `sim`): the countdown's
+ * seconds left, the Protoculture held, and (#1822) the upgrade levels bought,
+ * a digit each for rate of fire, gun capacity, damage and armour plating.
+ */
+export function shotStore(
+	search: string
+): { left: number; dolls: number; levels?: readonly number[] } | null {
 	const raw = new URLSearchParams(search).get('shotstore');
 	if (!raw) return null;
-	const [a, b] = raw.split(':').map(Number);
-	if (!Number.isFinite(a) || (a as number) < 0) return null;
-	const dolls = Number.isInteger(b) && (b as number) >= 0 ? (b as number) : 0;
-	return { left: a as number, dolls };
+	const [a, b, c] = raw.split(':');
+	const left = Number(a);
+	if (!Number.isFinite(left) || left < 0) return null;
+	const n = Number(b);
+	const dolls = Number.isInteger(n) && n >= 0 ? n : 0;
+	const levels = c && /^[0-3]{4}$/.test(c) ? [...c].map(Number) : null;
+	return levels ? { left, dolls, levels } : { left, dolls };
 }
 
-/** The store's moment (#1616): the wave cleared, the countdown running, dolls in hand. */
-function storePose(r: Run, rules: RunRules, left: number, dolls: number): Run {
+/** The store's moment (#1616): the wave cleared, the countdown running, dolls in hand, levels bought (#1822). */
+function storePose(
+	r: Run,
+	rules: RunRules,
+	left: number,
+	dolls: number,
+	levels: readonly number[] = []
+): Run {
 	const economy = rules.economy;
 	if (!economy || !rules.waves) return r;
 	const waves = r.waves ?? createWaves(rules.waves);
@@ -115,8 +137,23 @@ function storePose(r: Run, rules: RunRules, left: number, dolls: number): Run {
 	return {
 		...r,
 		lead: null,
+		// A wave cleared: the arrival is long over (#1822: the gun is live in the countdown).
+		arrival: r.arrival && { ...r.arrival, phase: 'flight' },
 		waves: { ...waves, phase: 'quiet', phaseMs, escorts: [] },
-		wallet: { ...(r.wallet ?? createWallet()), dolls }
+		wallet: {
+			...(r.wallet ?? createWallet()),
+			dolls,
+			levels: Object.fromEntries(UPGRADES.map((u, i) => [u, levels[i] ?? 0])) as Levels
+		},
+		// The capacity bought is on the pod's meter, as a buy would have put it.
+		...(r.meters && levels[1]
+			? {
+					meters: {
+						...r.meters,
+						gun: raiseMax(r.meters.gun, economy.capacityTicks * (levels[1] ?? 0))
+					}
+				}
+			: {})
 	};
 }
 
@@ -129,7 +166,8 @@ export function shotHull(search: string): number {
 /** The hull `hits` in (#1823), never its last: a damaged Veritech, still flying. */
 function hullPose(r: Run, rules: RunRules, hits: number): Run {
 	if (!rules.death) return r;
-	const n = Math.max(0, Math.min(hits, hullMax(r.death, rules.death) - 1));
+	// Armour plating (#1822) raises the hull's maximum: the plated rules, as the run reads them.
+	const n = Math.max(0, Math.min(hits, hullMax(r.death, deathTuningOf(r, rules)!) - 1));
 	return { ...r, death: { ...r.death, hits: n } };
 }
 
@@ -187,7 +225,7 @@ function staged(r: Run, rules: RunRules, stage: StartStage): Run {
 		case 'wrecks':
 			return hurtCars(r, rules, stage.count);
 		case 'store':
-			return storePose(r, rules, stage.left, stage.dolls);
+			return storePose(r, rules, stage.left, stage.dolls, stage.levels);
 		case 'hull':
 			return hullPose(r, rules, stage.hits);
 	}
@@ -370,7 +408,15 @@ function isStage(x: unknown): x is StartStage {
 		case 'hull':
 			return Number.isInteger(x['hits']) && (x['hits'] as number) >= 0;
 		case 'store':
-			return isFinite(x['left']) && Number.isInteger(x['dolls']) && (x['dolls'] as number) >= 0;
+			return (
+				isFinite(x['left']) &&
+				Number.isInteger(x['dolls']) &&
+				(x['dolls'] as number) >= 0 &&
+				(x['levels'] === undefined ||
+					(Array.isArray(x['levels']) &&
+						x['levels'].length <= 4 &&
+						x['levels'].every((k) => Number.isInteger(k) && k >= 0 && k <= 3)))
+			);
 		case 'pilot': {
 			const at = x['at'];
 			return (

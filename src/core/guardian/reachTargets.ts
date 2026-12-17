@@ -35,6 +35,8 @@ export interface ReachSource {
 	readonly collected: ReadonlySet<string>;
 	/** The window dolls (#1483), collected or not; absent: none. */
 	windows?(): readonly WindowDoll[];
+	/** Whether a doll is in the city now (#1822, the Endless economy's arrivals); absent, every one. */
+	shown?(p: { readonly id: string; readonly building: number }): boolean;
 }
 
 /** What a Battloid reaches in for to take window doll `d` (#1483): its pane's middle, `inset` in. */
@@ -142,6 +144,8 @@ export function createReachFinder(
 				: h.guess.map((floor) => ({ id: `${id}.${floor}`, floor }));
 			for (const { id: pid, floor } of floors) {
 				if (found.collected.has(pid)) continue;
+				// Not come yet (#1822), or a rooftop doll (`floor` -1): taken by setting down beside it.
+				if (floor < 0 || (found.shown && !found.shown({ id: pid, building: id }))) continue;
 				const f = h.floors[floor];
 				if (!f) continue;
 				const wall = nearestOnOutline(f.outline, from.x, from.z);
