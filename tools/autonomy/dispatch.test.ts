@@ -523,7 +523,7 @@ describe('waiting on David (#1354)', () => {
 		const w = waits([
 			issue(1297, ['decision', 'taste:materials'], {
 				title: 'Pod shading',
-				body: 'Options → Experimental → Pre-built buildings',
+				body: 'Options → Experimental → Car hazard lights',
 				createdAt: at(16)
 			}),
 			issue(1298, ['decision', 'decided:a']),
