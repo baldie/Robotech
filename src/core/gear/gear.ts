@@ -77,6 +77,12 @@ export interface GearState {
 	readonly down: boolean;
 	/** 0 stowed, 1 fully down. */
 	readonly extension: number;
+	/**
+	 * The gear is moving only because Guardian or Battloid is transforming back
+	 * to Fighter (#1850): its clip stays silent until the gear is stowed again.
+	 * Absent reads as false.
+	 */
+	readonly quiet?: boolean;
 }
 
 function wantDown(was: boolean, speed: number, height: number, t: GearTuning): boolean {

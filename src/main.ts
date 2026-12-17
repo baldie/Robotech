@@ -195,7 +195,7 @@ import {
 	alarmDue,
 	breachTorn,
 	formChanged,
-	gearTurned,
+	gearActuated,
 	pickFilmSet,
 	pickFilmLevel,
 	alertSound,
@@ -4168,7 +4168,8 @@ engine.runRenderLoop(() => {
 			// The form the craft heads for, on the page for tests and capture (#324).
 			document.body.dataset['form'] = run.mode?.form ?? 'fighter';
 		}
-		if (gearTurned(prev.gear, run.gear)) engineSound.film.gear();
+		// The actuator answers the same core gear event as the landing_gear clip (#1850 review).
+		if (gearActuated(step.landing)) engineSound.film.gear();
 		if (alarmDue(prev, run)) engineSound.film.alarm();
 		// The breach torn open (#390): the explosion, the double alarm, and the heavy smoke.
 		if (breachTorn(prev, run)) {
