@@ -20,6 +20,7 @@ Keel's own record (Decision 0020, `.claude/agents/keel.md`). One row per run, ne
 - **Evidence:** my first-run reply on #1883 signed `— posted by Keel (cloud; shows as baldie: #1064)`, as my charter says. The merge sweep flagged it as an unsigned agent comment under David's name (`<!-- as-david: 7796780622 -->`) and labelled #1883 `stuck`. `AGENT_FOOTER` in `tools/autonomy/agent-comment.ts` needs `(shows as` right after the bracket, so `(cloud; shows as` misses. Every Keel comment would be flagged the same way.
 - **Change:** the bracket may hold other words before `shows as baldie: #1064)`. One test added.
 - **Expect, next Keel comment:** no `as-david` flag. Then take `stuck` off #1883 (it was put there for this alone).
+- **Outcome (07:23):** PR #1900 closed unmerged. The charter's footer changed instead, to `— posted by Keel, cloud (shows as baldie: #1064)` on `flow-agent` (PR #1885), which `AGENT_FOOTER` already accepts. No code change needed. The 06:17 run made no change in effect.
 
 ### Alignment cards filed (first run, at David's request)
 #1890 re-review across clean merges · #1891 WIP limit on PRs waiting to merge · #1892 cap band · #1893 test retirement · #1894 closing stale tickets · #1895 how loud. No change in those areas until he answers.
