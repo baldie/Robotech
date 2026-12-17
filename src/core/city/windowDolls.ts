@@ -17,8 +17,8 @@
  * building's own panes (city/glass), on a wall that faces open street a
  * Battloid can stand in.
  *
- * Options > Experimental (`?windowdolls=on`, `sim`), off by default until
- * David has played it (#255). Engine-free.
+ * On for every player: David's verdict A on card #1778 (2026-12-17), so
+ * there is no toggle and no kill switch (#1863). Engine-free.
  */
 import { seeded } from '../breach/random';
 import { raycast } from '../collision/proxy';
@@ -78,28 +78,39 @@ export const WINDOW_DOLLS = {
 } as const;
 
 /*
- * The glint's look (taste:colour-lighting, #1483; a guess, not yet seen by
- * David). Never the intruder's star glint (#268, mission/glint: a white
- * four-pointed "kira", once, 300 ms, meaning "enemy here"): a soft round
- * glow in the doll's own pale aqua, pulsing slowly for as long as the doll is
- * there, like light caught on something behind the glass. render/city/
- * windowGlintView draws it.
+ * The glint's look (taste:ui, #1840; Tower's guess at David's "it needs to
+ * flash. also glint larger to catch the player's eye", logged in Taste.md).
+ * A flash, not a glow: a short burst in held cel steps, as the intruder's
+ * star glint is drawn (#268, mission/glint), then dark until the next, about
+ * once a second for as long as the doll is there. Round, in the doll's own
+ * pale aqua with a warm core, with short rays at the peak step only. Never
+ * more than 3 flashes a second (the WCAG three-flashes rule): the test holds
+ * it. render/city/windowGlintView draws it; render only reads these.
  */
 export const WINDOW_GLINT = {
 	shape: 'round',
 	/** The doll's facets' paler aqua (render/city/pickupView PICKUP_LOOK), and a warm core. */
 	rim: [0.45, 1, 0.85],
 	core: [1, 0.98, 0.92],
-	/** One slow pulse this long (ms). */
-	periodMs: 2400,
-	/** Its size in the world (m across), and never less than this on screen (px): it reads down a street. */
-	size: 1.8,
-	minPx: 30,
-	/** Its brightness over a pulse, `at` ms in: a soft swell and fall, never out. */
-	pulse(at: number): number {
-		const k = (((at % this.periodMs) + this.periodMs) % this.periodMs) / this.periodMs;
-		const swell = Math.sin(k * Math.PI) ** 2;
-		return 0.55 + 0.45 * swell;
+	/** One flash every this long (ms): about once a second. */
+	periodMs: 1000,
+	/** The burst at the start of each period, as held steps: [until ms, share of the peak size]. Dark after. */
+	steps: [
+		[70, 0.5],
+		[150, 1],
+		[210, 0.65],
+		[250, 0.35]
+	],
+	/** Its peak size in the world (m across), and never less than this on screen at the peak (px). */
+	size: 3.6,
+	minPx: 60,
+	/** At most this many flashes a second (WCAG 2.3.1): the period never goes under 1000 / this. */
+	maxPerSecond: 3,
+	/** Its size share `at` ms in (0 to 1 of the peak): a held cel step during the burst, else 0, dark. */
+	flash(at: number): number {
+		const t = ((at % this.periodMs) + this.periodMs) % this.periodMs;
+		const step = this.steps.find(([until]) => t < until);
+		return step ? step[1] : 0;
 	}
 } as const;
 
@@ -128,12 +139,6 @@ export interface WindowDoll extends Pickup {
 	readonly window: WindowSpot;
 	/** Where the punch-in cut's eye stands: inside the room, behind the doll (core/guardian/windowCut). */
 	readonly eye: Vec3;
-}
-
-/** `?windowdolls=on` (Options > Experimental, #1483). `sim`: it adds pickups and a cut to the run. */
-export function pickWindowDolls(search: string): boolean {
-	const raw = new URLSearchParams(search).get('windowdolls')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
 }
 
 /** Options as the protoculture's own (city/protoculture `PickupOptions`). */

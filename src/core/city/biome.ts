@@ -842,7 +842,7 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 			};
 		}
 	}
-	// Capture poses (#1483, with Options > Experimental > Window dolls on): `windowdoll` a
+	// Capture poses (#1483): `windowdoll` a
 	// Battloid stood 8 m out from the first window doll's pane, facing it, in reach;
 	// `windowdollfar` a Guardian stood down the street from it, `windowdollfly` a fighter
 	// low there, both facing the glint.
