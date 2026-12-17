@@ -33,7 +33,10 @@
 //
 //   node tools/ci/tdd-gate.ts [--base origin/main] [--head HEAD] [--body-file f | --body text]
 //
-// Plain Node (erasable TypeScript, node: only).
+// A merge batch (#1776) is gated member by member, each with its own body's
+// lines, which the batch body carries (#1912): see runBatchGate.
+//
+// Plain Node (erasable TypeScript, node: only, plus merge-batch.ts's parsers).
 import { execFileSync, spawn } from 'node:child_process';
 import {
 	existsSync,
@@ -49,6 +52,8 @@ import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
+
+import { parseBatchState, parseMemberTdd } from '../autonomy/merge-batch.ts';
 
 export interface GateOptions {
 	/** The repo to read. */
@@ -294,9 +299,85 @@ export interface BatchGateOptions extends Omit<GateOptions, 'body'> {
 	members: BatchGateMember[];
 }
 
+/**
+ * A merge batch (#1776), gated member by member (#1912). The batch's
+ * base..head holds every member's commits, so one gate over it would judge
+ * each member's tests against the first member's test-only commit, and would
+ * read none of their bodies. Instead each member is gated exactly as on its own
+ * PR: base..its head, with its own `No new behaviour:` / `Late test:` lines.
+ * Every commit the batch adds must come from a member, so nothing rides along
+ * ungated. Refused when any member is.
+ */
 export async function runBatchGate(options: BatchGateOptions): Promise<GateVerdict> {
-	void options;
-	return { status: 'skipped', lines: [] };
+	const { cwd, members } = options;
+	const tryGit = (...args: string[]) => {
+		try {
+			return execFileSync('git', args, {
+				cwd,
+				encoding: 'utf8',
+				stdio: ['ignore', 'pipe', 'pipe'],
+				env: { ...process.env, GIT_LFS_SKIP_SMUDGE: '1' },
+				maxBuffer: 64 * 1024 * 1024
+			}).trim();
+		} catch {
+			return null;
+		}
+	};
+	const git = (...args: string[]) => {
+		const out = tryGit(...args);
+		if (out === null) throw new Error(`git ${args.join(' ')} failed`);
+		return out;
+	};
+	const refuse = (...why: string[]): GateVerdict => ({
+		status: 'refused',
+		lines: why.map((w) => `TDD gate: ${w}`)
+	});
+	const { base, head, notes } = resolveRange(tryGit, options.base, options.head);
+	if (!base || !head) {
+		return refuse(
+			`cannot find ${!base ? `the base ${options.base}` : `the batch head ${options.head}`}, even after fetching it.`
+		);
+	}
+	if (!deepenToMergeBase(git, tryGit, base, head)) {
+		return refuse(`no merge base between ${short(base)} and ${short(head)}`);
+	}
+	const list = (text: string | null) => (text ? text.split('\n').filter(Boolean) : []);
+	const why: string[] = [];
+	const covered = new Set<string>();
+	for (const m of members) {
+		const sha = tryGit('rev-parse', '--verify', '--quiet', `${m.sha}^{commit}`);
+		if (!sha || tryGit('merge-base', '--is-ancestor', sha, head) === null) {
+			why.push(`#${m.number}: its head ${short(m.sha)} is not in the batch ${short(head)}.`);
+			continue;
+		}
+		for (const c of list(tryGit('rev-list', '--no-merges', `${base}..${sha}`))) covered.add(c);
+	}
+	for (const c of list(tryGit('rev-list', '--reverse', '--no-merges', `${base}..${head}`))) {
+		if (!covered.has(c)) {
+			why.push(
+				`${short(c)} "${git('log', '-1', '--format=%s', c)}" is in no member of the batch, so no PR's gate covered it.`
+			);
+		}
+	}
+	if (why.length) return refuse(...why);
+
+	// One at a time: each run borrows worktrees and node_modules.
+	const lines = [
+		...notes,
+		`TDD gate: merge batch, ${members.length} PR(s), each on its own commits.`
+	];
+	const verdicts: GateVerdict[] = [];
+	for (const m of members) {
+		const v = await runTddGate({ ...options, head: m.sha, body: m.body });
+		verdicts.push(v);
+		lines.push(...v.lines.map((l) => `#${m.number}: ${l}`));
+	}
+	const status = verdicts.some((v) => v.status === 'refused')
+		? 'refused'
+		: verdicts.some((v) => v.status === 'passed')
+			? 'passed'
+			: 'skipped';
+	return { status, lines };
 }
 
 /** Removes a borrowed node_modules link itself, never what it points at. */
@@ -527,12 +608,22 @@ async function main(argv: string[]) {
 		head ??= pr?.head?.sha;
 		body ??= pr?.body ?? '';
 	}
-	const verdict = await runTddGate({
-		cwd: process.cwd(),
-		base: base ?? 'origin/main',
-		head: head ?? 'HEAD',
-		body: body ?? ''
-	});
+	// A merge batch (#1776): each member alone, with the lines its body carried (#1912).
+	const batch = parseBatchState(body ?? '');
+	const tdd = parseMemberTdd(body ?? '');
+	const verdict = batch
+		? await runBatchGate({
+				cwd: process.cwd(),
+				base: base ?? 'origin/main',
+				head: head ?? 'HEAD',
+				members: batch.members.map((m) => ({ ...m, body: (tdd[m.number] ?? []).join('\n') }))
+			})
+		: await runTddGate({
+				cwd: process.cwd(),
+				base: base ?? 'origin/main',
+				head: head ?? 'HEAD',
+				body: body ?? ''
+			});
 	console.log(verdict.lines.join('\n'));
 	process.exitCode = verdict.status === 'refused' ? 1 : 0;
 }

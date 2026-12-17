@@ -329,10 +329,7 @@ describe('a merge batch (#1776, #1912)', () => {
 			{ number: 2, sha: b.two, body: '' }
 		]);
 		expect(verdict.status).toBe('refused');
-		says(
-			verdict,
-			/#2: TDD gate: .*passes at the test-only commit|#2: TDD gate: the PR adds no test case/
-		);
+		says(verdict, /#2: TDD gate: multiplayer code changed but no commit touches a test file/);
 		// Member #1's own line still prints, so the log names the culprit alone.
 		says(verdict, /#1: TDD gate: passed/);
 	});
