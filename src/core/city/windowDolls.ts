@@ -92,10 +92,17 @@ export const WINDOW_GLINT = {
 	core: [1, 0.98, 0.92],
 	/** One slow pulse this long (ms). */
 	periodMs: 2400,
+	/** Stub for #1840's flash (the test commit): one step, the whole pulse. */
+	steps: [[2400, 1]],
+	/** Stub for #1840. */
+	maxPerSecond: 4,
 	/** Its size in the world (m across), and never less than this on screen (px): it reads down a street. */
 	size: 1.8,
 	minPx: 30,
 	/** Its brightness over a pulse, `at` ms in: a soft swell and fall, never out. */
+	flash(at: number): number {
+		return this.pulse(at);
+	},
 	pulse(at: number): number {
 		const k = (((at % this.periodMs) + this.periodMs) % this.periodMs) / this.periodMs;
 		const swell = Math.sin(k * Math.PI) ** 2;
