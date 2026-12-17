@@ -36,9 +36,9 @@ describe('the server stays a server (#1799)', () => {
 		expect(read('src/server/main.ts')).toMatch(/MP_SERVER_PORT/);
 	});
 
-	it('the page reaches the server only through the tracer, behind mphost', () => {
+	it('the page never reaches the server since the tracer toggle went (#1898)', () => {
 		const main = read('src/main.ts')!;
-		expect(main).toMatch(/joinMpRoom\([^)]*pickMpHost\(search\)\)/);
+		expect(main).not.toMatch(/joinMpRoom|pickMpHost/);
 		const tabs = read('src/render/mp/tabs.ts')!;
 		expect(tabs).toMatch(/socketLink/);
 		expect(tabs).toMatch(/hostLine/);
