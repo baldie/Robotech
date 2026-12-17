@@ -67,6 +67,111 @@ function repo(mainFiles: Files = {}) {
 const says = (verdict: GateVerdict, pattern: RegExp) =>
 	expect(verdict.lines.join('\n')).toMatch(pattern);
 
+describe('a merge batch (#1776, #1912)', () => {
+	const MUL = 'src/core/net/mul.ts';
+	const MUL_TEST = 'src/core/net/mul.test.ts';
+	const MUL_CODE = 'export const mul = (a: number, b: number): number => a * b;\n';
+	const MUL_CASES = [
+		"import { expect, it } from 'vitest';",
+		"import { mul } from './mul.ts';",
+		"it('multiplies', () => expect(mul(2, 3)).toBe(6));"
+	].join('\n');
+	const COMMENTED = '// The product.\n' + MUL_CODE;
+
+	/**
+	 * Main, then two PRs off it: #1 adds behaviour test-first, #2 is a
+	 * restructure with `No new behaviour:` and its mutation pair. The batch
+	 * branch merges both into main, as the sweep does server-side.
+	 */
+	function batch(extra?: (r: ReturnType<typeof repo>) => void) {
+		const r = repo({ [MUL]: MUL_CODE, [MUL_TEST]: MUL_CASES });
+		r.commit('tests', { [TEST]: cases(ADDS), [MOD]: STUB });
+		const one = r.commit('code', { [MOD]: CODE });
+		r.git('checkout', '-q', '-b', 'two', 'main');
+		r.commit('comment', { [MUL]: COMMENTED });
+		r.commit(`Mutation: add instead of multiply\n\nPinned: ${MUL_TEST}`, {
+			[MUL]: COMMENTED.replace('a * b', 'a + b')
+		});
+		const two = r.commit('Revert the mutation', { [MUL]: COMMENTED });
+		r.git('checkout', '-q', '-b', 'batch/m0-1-2', 'main');
+		r.git('merge', '-q', '--no-ff', '-m', 'Merge batch: #1', one);
+		r.git('merge', '-q', '--no-ff', '-m', 'Merge batch: #2', two);
+		extra?.(r);
+		const gate = (members: BatchGateMember[]) =>
+			runBatchGate({
+				cwd: r.dir,
+				base: 'main',
+				head: 'batch/m0-1-2',
+				members,
+				nodeModules: NODE_MODULES
+			});
+		return { r, one, two, gate };
+	}
+	const RESTRUCTURE = 'No new behaviour: a comment only';
+
+	it.concurrent(
+		'the whole batch as one PR fails the gate, whatever the body (the bug)',
+		async () => {
+			const b = batch();
+			const verdict = await b.r.gate(`- #2 tdd: ${RESTRUCTURE}\n`, b.r.dir, 'main', 'batch/m0-1-2');
+			expect(verdict.status).toBe('refused');
+		}
+	);
+
+	it.concurrent('passes each member on its own commits with its own lines', async () => {
+		const b = batch();
+		const verdict = await b.gate([
+			{ number: 1, sha: b.one, body: '' },
+			{ number: 2, sha: b.two, body: RESTRUCTURE }
+		]);
+		expect(verdict.status).toBe('passed');
+		says(verdict, /#1: TDD gate: passed\. Test-only commit/);
+		says(verdict, /#2: TDD gate: passed \(no new behaviour\)/);
+	});
+
+	it.concurrent('refuses a member the gate refuses on its own: no lines carried', async () => {
+		const b = batch();
+		const verdict = await b.gate([
+			{ number: 1, sha: b.one, body: '' },
+			{ number: 2, sha: b.two, body: '' }
+		]);
+		expect(verdict.status).toBe('refused');
+		says(verdict, /#2: TDD gate: multiplayer code changed but no commit touches a test file/);
+		// Member #1's own line still prints, so the log names the culprit alone.
+		says(verdict, /#1: TDD gate: passed/);
+	});
+
+	it.concurrent('refuses a commit in the batch that no member brought', async () => {
+		const b = batch((r) => r.commit('stray', { [MUL]: COMMENTED + '// stray\n' }));
+		const verdict = await b.gate([
+			{ number: 1, sha: b.one, body: '' },
+			{ number: 2, sha: b.two, body: RESTRUCTURE }
+		]);
+		expect(verdict.status).toBe('refused');
+		says(verdict, /"stray" is in no member/);
+	});
+
+	it.concurrent('refuses members that miss a commit or name a head outside the batch', async () => {
+		const b = batch();
+		const verdict = await b.gate([
+			{ number: 1, sha: b.one, body: '' },
+			{ number: 2, sha: b.two, body: RESTRUCTURE },
+			{ number: 3, sha: b.r.git('rev-parse', 'main'), body: '' }
+		]);
+		expect(verdict.status).toBe('passed');
+		const missing = await b.gate([{ number: 1, sha: b.one, body: '' }]);
+		expect(missing.status).toBe('refused');
+		says(missing, /in no member/);
+		const gone = await b.gate([
+			{ number: 1, sha: b.one, body: '' },
+			{ number: 2, sha: b.two, body: RESTRUCTURE },
+			{ number: 4, sha: 'f'.repeat(40), body: '' }
+		]);
+		expect(gone.status).toBe('refused');
+		says(gone, /#4: .*not in the batch/);
+	});
+});
+
 describe('the TDD gate (#1557)', () => {
 	it.concurrent('passes a test-only commit (with a stub) before the code commit', async () => {
 		const r = repo();
@@ -257,110 +362,5 @@ describe('the TDD gate (#1557)', () => {
 		);
 		const verdict = await r.gate('', clone, 'origin/main', 'origin/feature');
 		expect(verdict.status).toBe('passed');
-	});
-});
-
-describe('a merge batch (#1776, #1912)', () => {
-	const MUL = 'src/core/net/mul.ts';
-	const MUL_TEST = 'src/core/net/mul.test.ts';
-	const MUL_CODE = 'export const mul = (a: number, b: number): number => a * b;\n';
-	const MUL_CASES = [
-		"import { expect, it } from 'vitest';",
-		"import { mul } from './mul.ts';",
-		"it('multiplies', () => expect(mul(2, 3)).toBe(6));"
-	].join('\n');
-	const COMMENTED = '// The product.\n' + MUL_CODE;
-
-	/**
-	 * Main, then two PRs off it: #1 adds behaviour test-first, #2 is a
-	 * restructure with `No new behaviour:` and its mutation pair. The batch
-	 * branch merges both into main, as the sweep does server-side.
-	 */
-	function batch(extra?: (r: ReturnType<typeof repo>) => void) {
-		const r = repo({ [MUL]: MUL_CODE, [MUL_TEST]: MUL_CASES });
-		r.commit('tests', { [TEST]: cases(ADDS), [MOD]: STUB });
-		const one = r.commit('code', { [MOD]: CODE });
-		r.git('checkout', '-q', '-b', 'two', 'main');
-		r.commit('comment', { [MUL]: COMMENTED });
-		r.commit(`Mutation: add instead of multiply\n\nPinned: ${MUL_TEST}`, {
-			[MUL]: COMMENTED.replace('a * b', 'a + b')
-		});
-		const two = r.commit('Revert the mutation', { [MUL]: COMMENTED });
-		r.git('checkout', '-q', '-b', 'batch/m0-1-2', 'main');
-		r.git('merge', '-q', '--no-ff', '-m', 'Merge batch: #1', one);
-		r.git('merge', '-q', '--no-ff', '-m', 'Merge batch: #2', two);
-		extra?.(r);
-		const gate = (members: BatchGateMember[]) =>
-			runBatchGate({
-				cwd: r.dir,
-				base: 'main',
-				head: 'batch/m0-1-2',
-				members,
-				nodeModules: NODE_MODULES
-			});
-		return { r, one, two, gate };
-	}
-	const RESTRUCTURE = 'No new behaviour: a comment only';
-
-	it.concurrent(
-		'the whole batch as one PR fails the gate, whatever the body (the bug)',
-		async () => {
-			const b = batch();
-			const verdict = await b.r.gate(`- #2 tdd: ${RESTRUCTURE}\n`, b.r.dir, 'main', 'batch/m0-1-2');
-			expect(verdict.status).toBe('refused');
-		}
-	);
-
-	it.concurrent('passes each member on its own commits with its own lines', async () => {
-		const b = batch();
-		const verdict = await b.gate([
-			{ number: 1, sha: b.one, body: '' },
-			{ number: 2, sha: b.two, body: RESTRUCTURE }
-		]);
-		expect(verdict.status).toBe('passed');
-		says(verdict, /#1: TDD gate: passed\. Test-only commit/);
-		says(verdict, /#2: TDD gate: passed \(no new behaviour\)/);
-	});
-
-	it.concurrent('refuses a member the gate refuses on its own: no lines carried', async () => {
-		const b = batch();
-		const verdict = await b.gate([
-			{ number: 1, sha: b.one, body: '' },
-			{ number: 2, sha: b.two, body: '' }
-		]);
-		expect(verdict.status).toBe('refused');
-		says(verdict, /#2: TDD gate: multiplayer code changed but no commit touches a test file/);
-		// Member #1's own line still prints, so the log names the culprit alone.
-		says(verdict, /#1: TDD gate: passed/);
-	});
-
-	it.concurrent('refuses a commit in the batch that no member brought', async () => {
-		const b = batch((r) => r.commit('stray', { [MUL]: COMMENTED + '// stray\n' }));
-		const verdict = await b.gate([
-			{ number: 1, sha: b.one, body: '' },
-			{ number: 2, sha: b.two, body: RESTRUCTURE }
-		]);
-		expect(verdict.status).toBe('refused');
-		says(verdict, /"stray" is in no member/);
-	});
-
-	it.concurrent('refuses members that miss a commit or name a head outside the batch', async () => {
-		const b = batch();
-		const verdict = await b.gate([
-			{ number: 1, sha: b.one, body: '' },
-			{ number: 2, sha: b.two, body: RESTRUCTURE },
-			{ number: 3, sha: b.r.git('rev-parse', 'main'), body: '' }
-		]);
-		expect(verdict.status).toBe('passed');
-		const missing = await b.gate([{ number: 1, sha: b.one, body: '' }]);
-		expect(missing.status).toBe('refused');
-		says(missing, /in no member/);
-		const gone = await b.gate([
-			{ number: 1, sha: b.one, body: '' },
-			{ number: 2, sha: b.two, body: RESTRUCTURE },
-			{ number: 4, sha: 'f'.repeat(40), body: '' }
-		]);
-		expect(gone.status).toBe('refused');
-		says(gone, /#4: .*not in the batch/);
 	});
 });

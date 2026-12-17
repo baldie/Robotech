@@ -27,16 +27,16 @@
 // What it cannot see, whether a case failed for the *right* reason, is the
 // reviewer's (tools/autonomy/review-brief.md): the failing messages are printed.
 //
+// A merge batch (#1776) is gated member by member, each with the lines its own
+// body had, which the batch body carries (#1912): see runBatchGate.
+//
 // Runs inside `npm run ci:fast` only on a pull request in CI (the event file
 // gives the base, head and body) or with `--tdd` locally, so the edit loop pays
 // nothing. Standalone:
 //
 //   node tools/ci/tdd-gate.ts [--base origin/main] [--head HEAD] [--body-file f | --body text]
 //
-// A merge batch (#1776) is gated member by member, each with its own body's
-// lines, which the batch body carries (#1912): see runBatchGate.
-//
-// Plain Node (erasable TypeScript, node: only, plus merge-batch.ts's parsers).
+// Plain Node (erasable TypeScript, node: only).
 import { execFileSync, spawn } from 'node:child_process';
 import {
 	existsSync,
@@ -52,8 +52,6 @@ import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
-
-import { parseBatchState, parseMemberTdd } from '../autonomy/merge-batch.ts';
 
 export interface GateOptions {
 	/** The repo to read. */
@@ -609,6 +607,9 @@ async function main(argv: string[]) {
 		body ??= pr?.body ?? '';
 	}
 	// A merge batch (#1776): each member alone, with the lines its body carried (#1912).
+	// Imported here, not at the top: merge-batch.ts is plain Node too, and this keeps
+	// the gate's own imports node: only.
+	const { parseBatchState, parseMemberTdd } = await import('../autonomy/merge-batch.ts');
 	const batch = parseBatchState(body ?? '');
 	const tdd = parseMemberTdd(body ?? '');
 	const verdict = batch
