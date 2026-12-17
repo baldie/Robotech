@@ -115,6 +115,15 @@ dispatcher lists it under Skipped as `held: <reason>` and never under Next; a
 A ticket filed already held may carry a hold tag in its body, outside code; a
 later status supersedes it, as it does any old-style claim or hold tag.
 
+**Order a ticket after another** (#1825) in its body or a trusted comment
+(David's, or Scout relaying his words): "after #N", "depends on #N", "waits
+on #N" or "blocked by #N", with the number directly after the word, or a list
+joined by commas, "and" or "or" (`after #1771, #1773`). Dispatch skips it while
+any of them is open. Anything else between the word and the number breaks the
+link (`after 90 s, … (#924)` holds nothing), and the words count nowhere in
+code, quotes or brackets, so `#N (phase 1b)` is fine and `(waits on #N)` is
+only an aside.
+
 **Sweep worktrees** (#1270). Tower runs `npm run worktrees:sweep` on every
 queue sweep. Builders remove their own worktree once their PR merges.
 

@@ -169,9 +169,8 @@ cloud session too:
     npm run status -- <n> show            # add --dry-run to any verb to preview
 
 The owner defaults to `tower-cloud` in a cloud session and `tower-local`
-elsewhere (`--who` or `ROBOTECH_BUILDER` override it). Scripts read only the
-status comment and the issue body outside code, so a tag quoted in prose never
-counts.
+elsewhere (`--who` or `ROBOTECH_BUILDER` override it). Scripts read the
+status comment, the issue body and trusted comments, never text in code (#1825).
 
 **Claim before you start, release when you stop.** Renew the lease while
 working; take nothing under a live claim; an expired lease is free. The PR that
