@@ -7,11 +7,12 @@ Read this index first. Use one stable ID per causal hypothesis, even when the kn
 | Hypothesis ID | Stage and mechanism | Last attempt | Failures | Disposition | Evidence or reopening decision |
 | --- | --- | --- | --- | --- | --- |
 | H1-tdd-batch | CI gate on merge batches: TDD gate judges every member against the first member's test-only commit, so every multi-PR batch fails and bisects | 2026-12-17 PR #1889 (attempt 1) | 0 | pending re-review | 05:42 ledger (PR #1896); batches #1873–#1903 all red on `tdd gate` |
+| H1-tdd-batch | same | 2026-12-17 PR #1889 merged 14:10 (5996bcc2) | 0 | active, judge 2026-12-17T20:10Z or after ~15 merges | baseline snapshots 13Z/14Z; multi-PR batches failing `tdd gate`: #1918, #1920, #1926 |
 | H2-footer-check | #1064 footer check flags Keel's comments | 2026-12-17 PR #1900 | 0 | withdrawn: charter footer changed to a matching one; PR closed 07:20 | #1883 07:20 comment |
 
 ## Active work
 
-- 2026-12-17T07:30Z | pending | H1-tdd-batch/1 (PR #1889, fix at 6d71289 green and clean, needs a re-review; handed to Tower on #1883) | next check 08:18
+- 2026-12-17T14:30Z | active | H1-tdd-batch/1 (PR #1889 merged 14:10, 5996bcc2) | judge 20:10Z or ~15 merges; revert if a post-merge multi-PR batch with a test-only member still fails `tdd gate`, or if a batch passes a member whose own TDD lines are wrong
 - Instrumentation landed: `flow:metrics` PR #1905 merged 14:13 (follow-ups #1914). Was: first implementation task under the charter. No tuning change starts until it lands.
 
 Read the latest state line and its referenced attempt. Use UTC timestamps and link every PR. Pending changes and pending reversions occupy the experiment slot. A fresh file does not establish that nothing is active. Check existing PRs, the previous ledger and #1883 before the first entry.
@@ -79,3 +80,10 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Emergency brake: not needed (last merge 13:07).
 2026-12-17T13:35Z | State | pending | H1-tdd-batch/1 (PR #1889, Pass, ordered before #1916) + instrumentation PR #1905 (Pass, awaiting merge) | next check 14:18
 2026-12-17T14:13Z | flow:metrics landed | PR #1905 merged at fbbd85b after a Pass review; review follow-ups filed as #1914 | the charters tuning freeze lifts: the next hourly run takes its snapshot with `npm run -s flow:metrics` | next check: hourly run
+2026-12-17T14:30Z | H1-tdd-batch/1 | active | #1889 merged by David at ~14:10 (5996bcc2), on main at run time; first post-merge batch #1934 (#1837, #1848) opened 14:20 | baseline 13Z/14Z: 3 of the last 5 multi-PR batches failed `tdd gate` (#1918, #1920, #1926) | judge 2026-12-17T20:10Z or after ~15 merges, whichever is later | cooldown until 2026-12-18T02:10Z
+- Prediction (restated from the 05:42 ledger, PR #1896, not tuned to data): multi-PR batches stop failing on `tdd gate` (0 such failures post-merge); merges per 6 h rise above the 13Z/14Z band (14–16) once the Vercel window opens, with fewer singleton batches. Revert by reviewed PR if a multi-PR batch whose members each carry valid TDD lines still fails `tdd gate`, or if the gate lets through a member that would fail alone.
+2026-12-17T14:30Z | 2026-12-17T14Z (flow:metrics on main 5996bcc2, cutoff 14:19, coverage complete) | 6 h: 16 merges, 0 shipped, 1 build (quiet window just ended 14:00); 24 h: 63 merges, 44 shipped, 41 builds, 0 failed releases, p50 claim→live 4.3 h, p90 7.6 h (n 44) | no band yet: 24 h shipped fell 77→44 as yesterday's 14:00 catch-up deploy left the window, not a regression; compare 15Z–16Z with yesterday's like hours | constraint: merge queue now short (13 open PRs, 9 clean+green, oldest #1615 41.6 h); #1813 and #1835 blocked only by the #1919 city-props `visual` flake (fix PR #1922 open); #1916 `stuck` pending rebase on #1889 | no change: experiment slot held by H1 | next check 15:18
+- Flake handling (Tower 14:18): no gate change. A known flake is fixed at its source (#1922), never by skipping `visual`. The app cannot re-run jobs; that is a permissions setting, David's card, not mine. Not filed: #1922 is expected to clear it this hour.
+- Housekeeping: PR #1896 (keel-ledger) is superseded by keel-data; left open for Tower or David to close, listed here.
+- Emergency brake: not needed (last merge 0.1 h ago).
+2026-12-17T14:30Z | State | active | H1-tdd-batch/1 | next check 15:18, judge 20:10Z
