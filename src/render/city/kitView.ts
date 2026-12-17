@@ -492,6 +492,32 @@ export interface InstanceSetOptions {
 }
 
 /**
+ * Writes `p`'s matrix into slot `at` of `out` (the poser's, else its
+ * placement's) and gives its squared distance from `eye` by where that matrix
+ * stands (#1854): a car driven off, a prop knocked down the street, is in
+ * reach where it is drawn, not where it was placed. A slot left out of reach
+ * is written over by the next placement.
+ */
+function posedDistance(
+	poser: Poser | null,
+	p: Placement,
+	out: Float32Array,
+	at: number,
+	eye: Vector3
+): number {
+	let x = p.x,
+		y = p.y,
+		z = p.z;
+	if (poser?.(p, out, at)) {
+		const o = at * 16;
+		x = out[o + 12]!;
+		y = out[o + 13]!;
+		z = out[o + 14]!;
+	} else placementMatrix(out, at, p);
+	return (x - eye.x) ** 2 + (y - eye.y) ** 2 + (z - eye.z) ** 2;
+}
+
+/**
  * Placements of kit items as thin instances: `update` uploads the ones within
  * reach of the eye. Each placement stays its own instance: a later change can
  * drop or swap one by rebuilding with a different list.
@@ -710,17 +736,14 @@ export class InstanceSet {
 			// A stand-in fades in from 0.85 of the near reach; inside that, skip it.
 			const n2 = Math.max(0, g.near * 0.85 - this.slack) ** 2;
 			for (const p of g.fixed) {
-				const dx = p.x - eye.x,
-					dy = p.y - eye.y,
-					dz = p.z - eye.z;
-				const d2 = dx * dx + dy * dy + dz * dz;
-				if (d2 > r2 || d2 < n2 || hider?.(p)) continue;
+				if (hider?.(p)) continue;
+				const d2 = posedDistance(poser, p, g.buffer, n, eye);
+				if (d2 > r2 || d2 < n2) continue;
 				if (g.tints) {
 					g.tints.set(this.tinter?.(p) ?? carTint(p), n * 4);
 					g.tints[n * 4 + 3] = hazard ? hazard(p) : 0;
 				}
 				if (g.chars) g.chars[n] = charrer ? charrer(p) : 0;
-				if (!poser || !poser(p, g.buffer, n)) placementMatrix(g.buffer, n, p);
 				n++;
 			}
 			g.count = n;
@@ -748,11 +771,8 @@ export class InstanceSet {
 			let n = 0;
 			const r2 = (c.reach + GATHER_SLACK) ** 2;
 			for (const p of c.fixed) {
-				const dx = p.x - eye.x,
-					dy = p.y - eye.y,
-					dz = p.z - eye.z;
-				if (dx * dx + dy * dy + dz * dz > r2 || hider?.(p)) continue;
-				if (!poser || !poser(p, c.buffer, n)) placementMatrix(c.buffer, n, p);
+				if (hider?.(p)) continue;
+				if (posedDistance(poser, p, c.buffer, n, eye) > r2) continue;
 				n++;
 			}
 			const changed = n !== c.sentCount || !sameMatrices(c.buffer, c.sent, n * 16);
