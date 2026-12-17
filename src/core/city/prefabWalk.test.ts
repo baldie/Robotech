@@ -155,6 +155,17 @@ describe('the parking garage is walked as it looks (#1406)', () => {
 		);
 		expect(up.reached, 'the ground floor back up to the roof deck').toBe(10);
 		expect(up.pilot.position.y).toBeCloseTo(seat + ROOF, 2);
+		// From the stairs' head out across the roof deck, and across it past the ramp lane's head
+		// (z 11), where the stairwell's opening changes how the slab is baked: level all the way.
+		for (const [y, path] of [
+			[ROOF, [at(-5, 15), at(0, 0), at(0, 13)]],
+			[DECK2, [at(-5, 15), at(2, 13), at(2, 5), at(5, 13)]]
+		] as const) {
+			const from = standAt(second, 15, seat + y + 0.5);
+			const across = walkTo(from, [...path], world, PILOT, { seconds: 20 });
+			expect(across.reached, `across the deck at ${y}`).toBe(path.length);
+			expect(across.pilot.position.y).toBeCloseTo(seat + y, 2);
+		}
 	});
 
 	it('its parapets keep the pilot on the decks, and its columns stand in his way', () => {

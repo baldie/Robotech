@@ -24,7 +24,7 @@ export async function bakePrefabs(): Promise<Record<PrefabId, BakedBox[]>> {
 	for (const id of PREFAB_IDS) {
 		const tris = models.get(id);
 		if (!tris) throw new Error(`no baked prefabs/${id}`);
-		const { sealed = [], leave = [], apart = [] } = PREFAB_BAKE[id];
+		const { sealed = [], leave = [], apart = [], fill = [] } = PREFAB_BAKE[id];
 		const hollow = PREFAB_HOLLOW[id];
 		// Inside its footprint (the model's own, core/city/prefabs PREFABS `foot`): a face half a cell off
 		// at its edge is drawn in to it.
@@ -43,7 +43,15 @@ export async function bakePrefabs(): Promise<Record<PrefabId, BakedBox[]>> {
 		// Each `apart` room's triangles baked on their own (#1858): a stair beside a slab. Taken from
 		// a few cm round it, so a face on its edge (a wall's end) closes what it bounds here too.
 		const own = apart.flatMap((room) => bakeCollision(within(tris, grown(room, 0.05)), { leave }));
-		out[id] = roofLast([...main, ...own].map(inFoot));
+		const laid = fill.map(({ min, max }): BakedBox => ({
+			x0: min[0],
+			y0: min[1],
+			z0: min[2],
+			x1: max[0],
+			y1: max[1],
+			z1: max[2]
+		}));
+		out[id] = roofLast([...main, ...own, ...laid].map(inFoot));
 	}
 	return out;
 }

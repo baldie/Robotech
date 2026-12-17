@@ -15,8 +15,9 @@
 //    through it, and short of it by no more than a reveal the bake shuts flush
 //    (bakedCollision.checks NOTCH: a window's, a glazing bar's bay). A lane counts where the model stands
 //    sheer in his way (the same face at knee, waist and chest height) and is
-//    no opening into a sealed room (that is shut, flush with its wall), with
-//    nothing over it lower than his head (a stair's landing, #1858).
+//    no opening into a sealed room (that is shut, flush with its wall). Where
+//    the model hangs over the lane lower than his head (a stair's landing,
+//    #1858), he stops at its edge instead.
 //  - Decks and floors: on every level face of the model he could stand on
 //    (big enough, with headroom over it), he stands at its height.
 import type { Building } from '../../src/core/city/layout';
@@ -266,11 +267,11 @@ export function checkWalls(w: Walked, bad: string[], lanes = 7): number {
 			// Something of the model the street's paving meets on the way (a step, a kerb): no square-on lane.
 			if (Number.isFinite(rayHit(w.tris, [x, ground + 0.15, z], d, h - 0.05))) continue;
 			// Something of the model over the lane lower than his head (a stair's landing, #1858): he
-			// stops under its edge, not at the wall: no square-on lane.
-			const overhead = [1.6, PILOT.height - 0.05].some((y) =>
-				Number.isFinite(rayHit(w.tris, [x, ground + y, z], d, h - 0.05))
+			// stops at its edge, not at the wall.
+			const head = Math.min(
+				...[1.6, PILOT.height - 0.05].map((y) => rayHit(w.tris, [x, ground + y, z], d, h - 0.05))
 			);
-			if (overhead) continue;
+			const meet = Math.min(h, head);
 			// Something of the city's in the lane (a neighbour, a lamp, a planter): no lane of this building's.
 			const ex = [Math.min(x, x + s.d[0] * h), Math.max(x, x + s.d[0] * h)],
 				ez = [Math.min(z, z + s.d[1] * h), Math.max(z, z + s.d[1] * h)];
@@ -305,11 +306,11 @@ export function checkWalls(w: Walked, bad: string[], lanes = 7): number {
 			const target = { x: x + s.d[0] * (h + 2), z: z + s.d[1] * (h + 2) };
 			const done = walkTo(pilot, [target], w.world, PILOT, { seconds: 8 });
 			const went = (done.pilot.position.x - x) * s.d[0] + (done.pilot.position.z - z) * s.d[1];
-			const stop = h - PILOT.radius;
+			const stop = meet - PILOT.radius;
 			// Never through it; short of it by no more than a reveal the bake shuts flush (a glazing bay).
 			if (went - stop > WALK.near || stop - went > NOTCH + WALK.near)
 				bad.push(
-					`${here(w.b)}: walked at its wall from ${x.toFixed(1)}, ${z.toFixed(1)}, stopped ${went.toFixed(2)} m in, the drawn wall ${h.toFixed(2)} m in (${went > stop ? 'through it' : 'short of it'})`
+					`${here(w.b)}: walked at its wall from ${x.toFixed(1)}, ${z.toFixed(1)}, stopped ${went.toFixed(2)} m in, the drawn ${meet < h ? 'overhead edge' : 'wall'} ${meet.toFixed(2)} m in (${went > stop ? 'through it' : 'short of it'})`
 				);
 		}
 	return held;

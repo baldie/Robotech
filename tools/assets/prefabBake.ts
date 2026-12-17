@@ -19,9 +19,12 @@ export interface Room {
  *  - `apart`: baked on its own (#1858), the triangles whose middle lies in it,
  *    and laid beside the rest: a stair, whose treads the bake would otherwise
  *    merge with the slab beside them into a ledge too high to step onto.
+ *  - `fill`: solid laid in as it is, beside the bake (#1858): a strip of slab the
+ *    bake leaves open where it snaps a box's face in onto the model's plane
+ *    across a face exposed in part only (a slab's edge beside an opening).
  */
 export const PREFAB_BAKE: Readonly<
-	Record<PrefabId, { sealed?: Room[]; leave?: Room[]; apart?: Room[] }>
+	Record<PrefabId, { sealed?: Room[]; leave?: Room[]; apart?: Room[]; fill?: Room[] }>
 > = {
 	bank: {},
 	// Its stair tower's room over the roof; its two flags over the steps.
@@ -60,6 +63,12 @@ export const PREFAB_BAKE: Readonly<
 			{ min: [-2.3, 7.85, 15.8], max: [2.3, 10.6, 16.4] },
 			{ min: [7.5, 0.8, 14], max: [7.9, 1.4, 17.6] }
 		],
-		apart: [{ min: [-9.58, 0.05, 10.5], max: [-6.95, 7, 14.29] }]
+		apart: [{ min: [-9.58, 0.05, 10.5], max: [-6.95, 7, 14.29] }],
+		// The roof deck's slab along the ramp lane's head (z 10.9..11), and deck 2's beside the lane's
+		// handrail (x 6.3..6.4), each snapped back off by the box beside the opening.
+		fill: [
+			{ min: [-6.9, 6.351, 10.9], max: [6.4, 6.7, 10.999] },
+			{ min: [6.3, 3.049, 10.45], max: [6.4, 3.2, 10.999] }
+		]
 	}
 };
