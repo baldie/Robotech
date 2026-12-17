@@ -1521,8 +1521,17 @@ function nextGear(
 	}
 	const height = heightAbove(gearGround(mission, rules.gear.ground), craft.position);
 	const next = stepGear(gear, craft.speed, height, STEP_MS, rules.gear.tuning);
-	// Quiet holds until the gear is stowed again.
-	return gear.quiet && (next.down || next.extension > 0) ? { ...next, quiet: true } : next;
+	// Quiet holds through the transform's own gear cycle (#1850 review): until the
+	// gear is stowed again (the step it flips up included), and no longer once
+	// it is fully down or the craft heads for another form, so a real landing,
+	// take-off or Fighter -> Guardian press keeps its sound.
+	const heading = mode?.form ?? 'fighter';
+	const keep =
+		gear.quiet &&
+		heading === 'fighter' &&
+		next.extension < 1 &&
+		(next.down || gear.down || next.extension > 0);
+	return keep ? { ...next, quiet: true } : next;
 }
 
 const onRails = (run: Run) => run.intro !== null && run.intro.phase !== 'flight';
@@ -5721,7 +5730,8 @@ function gearCued(was: Run, step: RunStep): RunStep {
 	const after = step.run.gear;
 	if (!before || !after || before.down === after.down) return step;
 	// Put away or lowered by the transformation out of Guardian (#1850): no clip.
-	if (before.quiet) return step;
+	// The gear after the step decides, so the flip on the step quiet starts is silent too.
+	if (after.quiet) return step;
 	if (after.down && after.extension >= 1) return step;
 	return { ...step, landing: { ...step.landing, gear: after.down ? 'down' : 'up' } };
 }

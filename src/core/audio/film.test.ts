@@ -19,7 +19,7 @@ import {
 	clipStart,
 	filmGain,
 	formChanged,
-	gearTurned,
+	gearActuated,
 	nextVariant,
 	pickFilmLevel,
 	pickFilmSet,
@@ -314,10 +314,10 @@ describe('the triggers, between two steps', () => {
 		expect(tookOff(null, { form: 'fighter' })).toBe(false);
 	});
 
-	it('turns the actuator when the gear starts to move, either way', () => {
-		expect(gearTurned({ down: true }, { down: false })).toBe(true);
-		expect(gearTurned({ down: false }, { down: true })).toBe(true);
-		expect(gearTurned({ down: true }, { down: true })).toBe(false);
-		expect(gearTurned(null, null)).toBe(false);
+	it("turns the actuator on core's gear event, either way, and only then (#1850 review)", () => {
+		expect(gearActuated({ gear: 'down' })).toBe(true);
+		expect(gearActuated({ gear: 'up' })).toBe(true);
+		expect(gearActuated({})).toBe(false);
+		expect(gearActuated(undefined)).toBe(false);
 	});
 });

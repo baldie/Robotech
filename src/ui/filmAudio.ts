@@ -180,7 +180,7 @@ export interface FilmControls {
 	exit(): void;
 	/** The Battloid pushes off on a thruster hop (#742, core/guardian 'hopped'). */
 	hop(): void;
-	/** The landing gear starts to move (core/audio/film gearTurned). */
+	/** The landing gear starts to move: the run step's `landing.gear` event (core/run gearCued). */
 	gear(): void;
 	/**
 	 * Guardian is in the run now (the city's arrival, #302): fetch the footstep
