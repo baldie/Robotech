@@ -9,6 +9,7 @@
  */
 import type { InputIntent } from '../../input/intent';
 import type { FootIntent } from '../../onfoot';
+import { axis, clamp, clampFlight, clampWalk } from '../axes';
 import { PRESSES, type InputRecord } from '../messages';
 import type { Pose, RoomDown, RoomUp, WireRecord } from './messages';
 
@@ -59,9 +60,6 @@ export const RECORDS_MAX = 6;
 
 /** The aim's point, either way, at most this far (tangents: far past any screen's edge). */
 export const AIM_LIMIT = 8;
-
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-const axis = (v: number) => clamp(v, -1, 1);
 
 /** The page's record as the room takes it: what the hands did, the aim as a point. */
 export function toWire(record: InputRecord): WireRecord {
@@ -116,21 +114,9 @@ export function clampWire(record: WireRecord): WireRecord {
 		tick: record.tick,
 		presses: record.presses,
 		stick: stick && {
-			intent: {
-				...stick.intent,
-				pitch: axis(stick.intent.pitch),
-				yaw: axis(stick.intent.yaw),
-				roll: axis(stick.intent.roll),
-				throttle: clamp(stick.intent.throttle, 0, 1),
-				ground: stick.intent.ground && {
-					turn: axis(stick.intent.ground.turn),
-					strafe: axis(stick.intent.ground.strafe)
-				}
-			},
+			intent: clampFlight(stick.intent),
 			foot: stick.foot && {
-				...stick.foot,
-				forward: axis(stick.foot.forward),
-				right: axis(stick.foot.right),
+				...clampWalk(stick.foot),
 				turn: look(stick.foot.turn),
 				tilt: look(stick.foot.tilt)
 			}

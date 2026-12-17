@@ -11,6 +11,7 @@ import { STAND_STILL } from '../onfoot';
 import type { InputIntent } from '../input/intent';
 import type { RunInput } from '../run';
 import { STORE_ITEMS, type StoreItem } from '../economy/economy';
+import { clampFlight, clampWalk } from './axes';
 import { NET_VERSION, PRESSES, type InputRecord, type Press } from './messages';
 
 /** What the coming step reads (core/run `stepReads`). */
@@ -110,7 +111,17 @@ export function replayInput(from: Latch, record: InputRecord): RunInput {
 	};
 }
 
-/** Typed stub (#1977, test first): the real clamp lands in the next commit. */
+/**
+ * The record as the local server steps it (#1977, spec section 4.4): the stick's
+ * axes clamped as the relay room clamps them (core/net/axes), so a hosted room
+ * and the page's prediction step the same record. The pilot's look and the aim
+ * stay as they came (phase 1a); `speedBonus` is dropped in the step (core/run).
+ */
 export function handsOnly(record: InputRecord): InputRecord {
-	return { ...record, stick: null };
+	const { stick } = record;
+	if (!stick) return record;
+	return {
+		...record,
+		stick: { intent: clampFlight(stick.intent), foot: stick.foot && clampWalk(stick.foot) }
+	};
 }
