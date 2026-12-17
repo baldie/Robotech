@@ -238,10 +238,10 @@ function economyRun(): { r: RunRules; start: RunStart } {
 function shopping(seed: number, ticks: number): Beat[] {
 	let s = seed >>> 0;
 	const rand = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32) as number;
-	const buys: Press[] = ['buyBeacon', 'buySwarm', 'buyRockets', 'buyMax'];
+	const buys: Press[] = ['buyBeacon', 'buySwarm', 'buyRockets', 'buyRate', 'buyDamage'];
 	return Array.from({ length: ticks }, (_, t) => ({
 		...(t === 3
-			? { press: ['buyMax'] as Press[] }
+			? { press: ['buyRate'] as Press[] }
 			: t === 400
 				? { press: ['ready'] as Press[] }
 				: rand() < 0.03
@@ -363,7 +363,7 @@ describe('the loopback and the direct loop (#835): same seed, same inputs, same 
 		const first = a.runs[0]!;
 		expect(storeNow(first, r)).toBe(rack.building);
 		expect(first.waves?.phase).toBe('quiet');
-		const sold = a.runs.find((run) => run.wallet!.upgrades > 0);
+		const sold = a.runs.find((run) => run.wallet!.levels.rate > 0);
 		expect(sold?.wallet?.dolls).toBeLessThan(DOLLS);
 		expect(countdownLeft(a.runs.at(-1)!, r)).toBeNull();
 		expect(a.runs.at(-1)!.waves?.phase).not.toBe('quiet');
