@@ -9,7 +9,7 @@
 //
 // David, 2026-12-14 (#1437):
 // - Cap: a run scans nothing and files nothing while BUG_CAP or more bugs are
-//   open. The count is every open `bug` except those labelled `critical`,
+//   open. The count is every open `bug` except those labelled `critical` or `low-priority` (#1809),
 //   whoever filed them.
 // - Order: never-scanned areas first, then the most commits merged under the
 //   area's paths since its last scan, the oldest scan breaking ties.
@@ -131,10 +131,16 @@ export interface OpenIssue {
 	pull?: boolean;
 }
 
-/** The bugs the cap counts (David, #1437 question 2): open `bug`, not `critical`, not a PR. */
+/** The bugs the cap counts (David, #1437 question 2): open `bug`, not `critical`, not `low-priority` (they wait behind tasks, #1809), not a PR. */
 export function countedBugs(issues: readonly OpenIssue[]): number[] {
 	return issues
-		.filter((i) => !i.pull && i.labels.includes('bug') && !i.labels.includes('critical'))
+		.filter(
+			(i) =>
+				!i.pull &&
+				i.labels.includes('bug') &&
+				!i.labels.includes('critical') &&
+				!i.labels.includes('low-priority')
+		)
 		.map((i) => i.number)
 		.sort((a, b) => a - b);
 }

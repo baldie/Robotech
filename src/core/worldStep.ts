@@ -17,6 +17,8 @@ import { CONTACT } from './world/contact';
 import { foeModel } from './foes/pods';
 import { engaged } from './waves/waves';
 import { capsOf } from './playerMode';
+import { placeAt } from './place/place';
+import { inSpacyPlace } from './city/spacyHangar';
 
 /**
  * Game time (ms) the destructible world moves on one fixed step: a step's,
@@ -176,12 +178,30 @@ export function buildingDown(run: Run, rules: RunRules, layout: CityLayout, buil
 	return box ? buildingDownAt(run, rules, building, box) : run;
 }
 
-/** `buildingDown` with the building's box already read from the layout. */
+/**
+ * Whether soles at `at` are down in the U.N. Spacy hangar (#1771): sealed
+ * from the shared world, so nothing falling in the street reaches them. From
+ * the place lookup (#1763), the shaft counting while the deck is away from the
+ * street; with no places on the run, from the hangar's own shape test.
+ */
+function sealedBelow(run: Run, rules: RunRules, at: Vec3): boolean {
+	const lift = run.spacy;
+	const deckDown = !!lift && (lift.deck > 0 || lift.ride !== null);
+	if (rules.places) return placeAt(rules.places, at, { deckDown }).kind === 'hangar';
+	return inSpacyPlace(rules.spacy?.hangar, at, deckDown);
+}
+
+/**
+ * `buildingDown` with the building's box already read from the layout. A
+ * pilot down in the hangar is sealed from it (#1771): the hall and the shaft
+ * lie under the street, whatever stands over them.
+ */
 export function buildingDownAt(run: Run, rules: RunRules, building: number, box: FallenBox): Run {
 	const pilot = run.foot?.position;
 	if (
 		pilot &&
 		rules.death &&
+		!sealedBelow(run, rules, pilot) &&
 		pilot.x >= box.x0 &&
 		pilot.x <= box.x1 &&
 		pilot.z >= box.z0 &&

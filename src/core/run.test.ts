@@ -32,6 +32,8 @@ import { STEP_MS } from './loop';
 import { DAMAGE, INCOMING } from './combat/damage';
 import { sdf1Proxies, sdf1SealedProxies } from './collision/sdf1';
 import { defaultGearTuning } from './gear/gear';
+import { gearCues } from './audio/gear';
+import { gearActuated } from './audio/film';
 import { box, type Box } from './collision/proxy';
 import * as onFootCode from './onfoot';
 import { PILOT } from './onfoot';
@@ -926,6 +928,97 @@ describe('Guardian mode in the run (#218)', () => {
 		const out = fly(landed, pilot([], [], -1), 60 * 2, r);
 		expect(out.footfalls).toBeGreaterThan(0);
 		expect(out.run.craft.speed).toBeGreaterThan(10);
+	});
+
+	/**
+	 * Both gear sounds a run's steps cue (#1850 review): the `landing_gear` clip
+	 * (core/audio/gear) and the film's actuator (core/audio/film), each read from
+	 * the step's core event as main.ts reads it.
+	 */
+	function listen(
+		from: Run,
+		input: RunInput,
+		steps: number,
+		r: RunRules,
+		at?: (run: Run, i: number) => void
+	) {
+		let run = from;
+		const heard: string[] = [];
+		const clips: string[] = [];
+		let actuator = 0;
+		for (let i = 0; i < steps; i++) {
+			const step = stepRun(run, input, r);
+			if (step.landing?.gear) heard.push(step.landing.gear);
+			for (const cue of gearCues(step.landing ?? {}, i))
+				if (cue.clip === 'landing_gear') clips.push(cue.clip);
+			if (gearActuated(step.landing)) actuator++;
+			run = step.run;
+			at?.(run, i);
+		}
+		return { run, heard, clips, actuator };
+	}
+
+	it('cues no gear sound of either kind when Guardian transforms to Fighter (#1850)', () => {
+		const r = guardianRules();
+		const landed = fly(createRun(r, 'deck'), pilot([0]), 60 * 4, r).run;
+		expect(landed.mode).toMatchObject({ form: 'guardian', grounded: true });
+		let flew = false;
+		const out = listen(landed, pilot([0]), 60 * 6, r, (run, i) => {
+			if (i > 0 && run.mode!.progress === 0 && run.gear!.extension > 0) flew = true;
+		});
+		expect(out.run.mode).toMatchObject({ form: 'fighter', progress: 0 });
+		// The gear did come down and go up again on the way out, only without a sound.
+		expect(flew).toBe(true);
+		expect(out.run.gear).toMatchObject({ down: false, extension: 0 });
+		expect(out.heard).toEqual([]);
+		expect(out.clips).toEqual([]);
+		expect(out.actuator).toBe(0);
+	});
+
+	it('still cues both gear sounds on a normal retraction after take-off in fighter mode (#1850)', () => {
+		const r = guardianRules();
+		const start = createRun(r, 'deck');
+		const low: Run = {
+			...start,
+			gear: { down: true, extension: 1 },
+			craft: { ...start.craft, speed: r.flight.minSpeed + 40 }
+		};
+		const out = listen(low, pilot(), 60 * 6, r);
+		expect(out.run.mode!.form).toBe('fighter');
+		expect(out.heard).toContain('up');
+		expect(out.clips.length).toBe(out.heard.length);
+		expect(out.actuator).toBe(out.heard.length);
+	});
+
+	it('still cues both gear sounds when the gear comes down to land (#1850)', () => {
+		const r = guardianRules();
+		const start = createRun(r, 'deck');
+		// Slow and low over the deck, with the gear away: it comes down.
+		const low: Run = {
+			...start,
+			gear: { down: false, extension: 0 },
+			craft: { ...start.craft, speed: defaultGearTuning.deploySpeed - 20 }
+		};
+		const out = listen(low, pilot(), 30, r);
+		expect(out.heard[0]).toBe('down');
+		expect(out.clips.length).toBe(out.heard.length);
+		expect(out.actuator).toBe(out.heard.length);
+	});
+
+	it('keeps the sound of a Fighter -> Guardian press made while the transform puts its gear away (#1850 review)', () => {
+		const r = guardianRules();
+		const landed = fly(createRun(r, 'deck'), pilot([0]), 60 * 4, r).run;
+		// Out of Guardian, then find the first step the transform's quiet gear is down.
+		let quietAt = -1;
+		listen(landed, pilot([0]), 60 * 6, r, (run, i) => {
+			if (quietAt < 0 && run.gear!.quiet && run.gear!.down && run.mode!.progress === 0) quietAt = i;
+		});
+		expect(quietAt).toBeGreaterThan(0);
+		// The same flight, with a press back to Guardian on the step after.
+		const out = listen(landed, pilot([0, quietAt + 1]), 60 * 6, r);
+		expect(out.run.mode!.form).toBe('guardian');
+		expect(out.heard).toContain('up');
+		expect(out.actuator).toBe(out.heard.length);
 	});
 
 	it('stands Guardian up on a hold, crouches on a tap, and a hold in Battloid flies off (#315)', () => {
