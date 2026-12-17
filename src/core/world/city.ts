@@ -1,7 +1,8 @@
 import { box, type Box } from '../collision/proxy';
 import { CITY, PILASTER, pilasters, WINDOW_DEPTH, type CityLayout } from '../city/layout';
 import { breakKindOf, TRUNK } from '../city/breakables';
-import { parkedCars, type Placement } from '../city/dressing';
+import { parkedCars, standingCars, type Placement } from '../city/dressing';
+import { roofCar } from '../city/roofCar';
 import { brokenOf, itemSize } from '../city/kits';
 import { endDoors, endDoorSolids } from '../city/endDoors';
 import { holdDress, holdDressSolids, holdWalls } from '../city/holdDress';
@@ -155,6 +156,9 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 	out.push(...barrierBoxes(layout, { tramStairs }));
 	for (const c of parkedCars(layout)) out.push(carEntry(c, false));
 	for (const c of extraCars) out.push(carEntry(c, true));
+	// The garage's roof car (#1857): solid as any parked car, after the rest so their order holds.
+	const roof = roofCar(layout);
+	if (roof) out.push(carEntry(roof, false));
 	const { z0, z1, ceiling } = CITY;
 	for (const x of pilasters()) {
 		const solid = (b: Box): WorldBox => ({ box: b, layers: LAYER.STRUCTURE });
@@ -354,14 +358,14 @@ function carEntry(c: Placement, jam: boolean): WorldBox {
 }
 
 /**
- * Every abandoned car (dressing.ts parkedCars): its baked footprint and
+ * Every abandoned car (dressing.ts standingCars, the roof car last): its baked footprint and
  * height, turned to its heading, standing on its street or deck. One box a
  * car, in parkedCars' order, so a car knocked over later (#224) takes its box
  * with it. A fighter flying the street at 16 m clears them all; below about
  * 10 m it grazes them like any kerb.
  */
 export function carBoxes(layout: CityLayout): Box[] {
-	return placementBoxes(parkedCars(layout));
+	return placementBoxes(standingCars(layout));
 }
 
 /** The boxes of cars placed beside the layout's (#336's jams), by the same rule. */
