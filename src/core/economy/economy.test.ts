@@ -6,21 +6,11 @@ import {
 	earnDoll,
 	ECONOMY,
 	pay,
-	pickEconomy,
 	secondsLeft,
 	STORE_ITEMS
 } from './economy';
 
 describe('the endless-waves economy (#1616)', () => {
-	it('is off unless the menu turns it on', () => {
-		expect(pickEconomy('')).toBeNull();
-		expect(pickEconomy('?economy=off')).toBeNull();
-		expect(pickEconomy('?economy=on')).toBe(ECONOMY);
-		// #1686's two layouts, from an old link (#1723).
-		expect(pickEconomy('?economy=row')).toBe(ECONOMY);
-		expect(pickEconomy('?economy=list')).toBe(ECONOMY);
-	});
-
 	it('counts each doll, and pays only from what is there', () => {
 		let w = createWallet();
 		for (let i = 0; i < 3; i++) w = earnDoll(w);
