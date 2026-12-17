@@ -1090,7 +1090,7 @@ export function startRoam(lead: Lead, rules: RoamRules, salt = 0): Lead {
 	return {
 		...lead,
 		roam: {
-			brain: createBrain<CityAction>(0, skilled(rules, lead.role).rules.brain),
+			brain: createBrain<CityAction>(0, skilled(rules, lead.role, lead.edge).rules.brain),
 			node,
 			from,
 			joined: false,
@@ -1497,7 +1497,7 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	const learned = given.learned?.step(lead, given, quarry, dtMs);
 	if (learned) return learned;
 	// Its unit type's skill (#909, guide/skill): the one mind, used as well as it can.
-	const skill = skilled(given, lead.role);
+	const skill = skilled(given, lead.role, lead.edge);
 	// The boss flies higher (#1331): her own heights over the same rules.
 	const rules = lead.role === 'boss' ? aloft(skill.rules) : skill.rules;
 	// Where its rounds leave (#1331, core/foes/muzzles): a flyer wears the
