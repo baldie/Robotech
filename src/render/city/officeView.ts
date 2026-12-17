@@ -39,7 +39,10 @@ const REGATHER = OFFICE_SLACK * 0.66;
 /** How far past the stair hole's edge another floor's pieces show through it. */
 const THROUGH_HOLE = 3;
 
-/** The floor the eye stands on: switching when the eye is half a metre under the next floor: halfway up the stair, on foot. */
+/**
+ * The floor a height is on: switching half a metre under the next floor. Read
+ * at the pilot's head (#1862), that is halfway up the stair.
+ */
 export function floorAt(inside: Interior, y: number): number {
 	let k = 0;
 	for (let i = 1; i < inside.floors.length; i++) if (y >= inside.floors[i]!.y - 0.5) k = i;
@@ -104,7 +107,15 @@ export function officeView(
 	 * With Building destruction on (#531): whether the building is badly hurt
 	 * now, its offices wrecked and scorched. Absent, never: drawn as before.
 	 */
-	wrecked?: () => boolean
+	wrecked?: () => boolean,
+	/**
+	 * The pilot's head's height (#1862): the floor drawn is the one it is on.
+	 * Null (or absent) when no pilot is on foot: the camera's. Never the
+	 * camera's while the pilot stands here: looking down, the shoulder camera
+	 * stops just under the ceiling, right where the next floor begins, and a
+	 * few degrees of turn swapped every piece on the floor for the one above's.
+	 */
+	standing?: () => number | null
 ): OfficeView {
 	// A sealed building (#1380: a prefab or landmark tower) has no floor to furnish: nothing to draw.
 	if (!hasFloors(inside))
@@ -226,7 +237,7 @@ export function officeView(
 					if (!camera || !set) return;
 					eye.copyFrom(camera.globalPosition);
 					set.setEye(eye);
-					const k = floorAt(inside, eye.y);
+					const k = floorAt(inside, standing?.() ?? eye.y);
 					// Badly hurt while it is drawn (#531): every floor again, wrecked.
 					if (wrecked && wrecked() !== wreck) {
 						wreck = !wreck;

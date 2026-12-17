@@ -78,6 +78,8 @@ export const FALLBACK: Fallbacks = {
 	},
 	// The green Queadluun-Rau (#1834): a flyer, fights on as the boss does.
 	armour: null,
+	// The siege walker (#1836): never falls back.
+	siege: null,
 	boss: null
 };
 

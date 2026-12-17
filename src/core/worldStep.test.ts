@@ -82,7 +82,13 @@ describe('walkers knock the street over (#971 S3)', () => {
 	const podRules: RunRules = {
 		...rules,
 		pods: {
-			models: { tactical: 'regult', officer: 'glaug', armour: 'queadluun', boss: 'queadluun' },
+			models: {
+				tactical: 'regult',
+				officer: 'glaug',
+				armour: 'queadluun',
+				boss: 'queadluun',
+				siege: 'torrak'
+			},
 			boosters: true
 		}
 	};

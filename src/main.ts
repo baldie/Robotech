@@ -195,7 +195,7 @@ import {
 	alarmDue,
 	breachTorn,
 	formChanged,
-	gearTurned,
+	gearActuated,
 	pickFilmSet,
 	pickFilmLevel,
 	alertSound,
@@ -488,6 +488,7 @@ import {
 	foeLook,
 	foeModel,
 	pickPods,
+	airborne,
 	podVoice,
 	type FoeModelId
 } from './core/foes/pods';
@@ -1436,7 +1437,9 @@ function nearestVoiced(
 		const model = foeModel(foe.role, pods);
 		if (!(FOE_LOOKS[model].voice.engine > 0)) continue;
 		const at = between(foe.before, foe.position, alpha);
-		const d = Math.hypot(at.x - eye.x, at.y - eye.y, at.z - eye.z);
+		// One in the air is chosen before any on its feet (#1865): a standing pod,
+		// silent, never mutes a flying intruder farther off.
+		const d = Math.hypot(at.x - eye.x, at.y - eye.y, at.z - eye.z) + (airborne(foe) ? 0 : 1e9);
 		if (d < gap) {
 			gap = d;
 			best = { foe, model, at };
@@ -4168,7 +4171,8 @@ engine.runRenderLoop(() => {
 			// The form the craft heads for, on the page for tests and capture (#324).
 			document.body.dataset['form'] = run.mode?.form ?? 'fighter';
 		}
-		if (gearTurned(prev.gear, run.gear)) engineSound.film.gear();
+		// The actuator answers the same core gear event as the landing_gear clip (#1850 review).
+		if (gearActuated(step.landing)) engineSound.film.gear();
 		if (alarmDue(prev, run)) engineSound.film.alarm();
 		// The breach torn open (#390): the explosion, the double alarm, and the heavy smoke.
 		if (breachTorn(prev, run)) {
@@ -4913,7 +4917,7 @@ engine.runRenderLoop(() => {
 	const voiced = nearestVoiced(run, alpha, hearer.eye);
 	engineSound.intruder(
 		voiced
-			? podVoice(voiceAt(voiced.at, hearer, intruderRolloff), voiced.foe.walker, voiced.model)
+			? podVoice(voiceAt(voiced.at, hearer, intruderRolloff), voiced.foe, voiced.model)
 			: intruderVoice(run.missionBefore, run.mission, alpha, hearer, intruderRolloff)
 	);
 	// The city foes' guns and joints (#482), heard from the camera: on foot (#960),

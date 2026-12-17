@@ -48,6 +48,8 @@ export const MIDTURN = {
 	officer: { slack: 0 },
 	// The green Queadluun-Rau (#1834): it flies too, the shorter way.
 	armour: { slack: 0 },
+	// The siege walker (#1836): turning is slow for it, so it plods on further than a grunt.
+	siege: { slack: 80 },
 	// The boss: the shorter way; it flies, and turning costs it nothing.
 	boss: { slack: 0 }
 } as const satisfies MidTurns;

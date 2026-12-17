@@ -74,6 +74,8 @@ export const FLANK = {
 	},
 	// The green Queadluun-Rau (#1834): a flyer, straight at you as the boss is.
 	armour: null,
+	// The siege walker (#1836): plods straight at you.
+	siege: null,
 	// The boss: straight at you.
 	boss: null
 } as const satisfies Flanks;

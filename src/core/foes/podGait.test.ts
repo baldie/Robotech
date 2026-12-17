@@ -26,6 +26,8 @@ import {
 	REGULT_RIG,
 	solveLeg,
 	strideAt,
+	TORRAK_RIG,
+	TORRAK_WALK,
 	type PodRig,
 	type PodWalk
 } from './podGait';
@@ -56,7 +58,8 @@ function ankleOnStreet(
 /** Each pod that walks on its legs: its rig and its walk. */
 const WALKERS = [
 	{ name: 'Regult', rig: REGULT_RIG, walk: POD_WALK },
-	{ name: 'Glaug', rig: GLAUG_RIG, walk: GLAUG_WALK }
+	{ name: 'Glaug', rig: GLAUG_RIG, walk: GLAUG_WALK },
+	{ name: 'Torrak', rig: TORRAK_RIG, walk: TORRAK_WALK }
 ] as const;
 
 describe("a battle pod's walk (#653)", () => {
@@ -113,6 +116,21 @@ describe("a battle pod's walk (#653)", () => {
 		// At rest the solve is the figure as modelled.
 		solveLeg(leg, leg.ankle.y, leg.ankle.z, 0, turns, 3);
 		for (const t of turns.slice(3)) expect(Math.abs(t)).toBeLessThan(1e-6);
+	});
+
+	it("bends the Torrak's knees forward (#1836), a pod's back, reaching the same ankle", () => {
+		const t = [0, 0, 0];
+		const knee = (l: typeof leg) => {
+			solveLeg(l, l.ankle.y + 1, l.ankle.z, 0, t, 0);
+			const a = ankleOf(l, t[0]!, t[1]!);
+			expect(a.y).toBeCloseTo(l.ankle.y + 1, 6);
+			// The knee's place: the hip, turned by the thigh.
+			const len = Math.hypot(l.knee.y - l.hip.y, l.knee.z - l.hip.z);
+			const at = Math.atan2(l.knee.z - l.hip.z, l.knee.y - l.hip.y) + t[0]!;
+			return l.hip.z + len * Math.sin(at) - (l.hip.z + a.z) / 2;
+		};
+		expect(knee(TORRAK_RIG.leg)).toBeGreaterThan(0);
+		expect(knee(REGULT_RIG.leg)).toBeLessThan(0);
 	});
 
 	it.each(WALKERS)(

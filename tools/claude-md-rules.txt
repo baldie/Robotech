@@ -43,6 +43,7 @@
 **Images for cards**
 **Keep the edit loop fast**
 **Keep work running.**
+**Keel**
 **Lark**
 **Mark a running follow-up**
 **Never act as David on GitHub.**

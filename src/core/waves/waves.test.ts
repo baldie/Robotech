@@ -220,6 +220,18 @@ describe('endless waves (#1590)', () => {
 		expect(cleared.events.cleared).toBe(3);
 	});
 
+	it('brings one Torrak siege walker (#1836) into every endless wave, none with ?siege=off', () => {
+		for (let k = 1; k <= 30; k++) {
+			expect(endlessLineup(k, 5).filter((s) => s.role === 'siege')).toHaveLength(1);
+			expect(endlessLineup(k, 5, ENDLESS, 'every', false).some((s) => s.role === 'siege')).toBe(
+				false
+			);
+		}
+		expect(LINEUP.flat().some((s) => s.role === 'siege')).toBe(false);
+		expect(pickWaves('?siege=off')?.siege).toBe(false);
+		expect(pickWaves('')?.siege).toBeUndefined();
+	});
+
 	it('wave N+1 is never easier than wave N, from the boss wave on', () => {
 		let last = waveStrength(LINEUP[2]!);
 		let count = LINEUP[2]!.length;

@@ -46,7 +46,9 @@ in the body; a PR adding no behaviour says `No new behaviour: <reason>` and
 carries a commit with `Mutation: <what>` and `Pinned: <test file>` (one line of
 one file) that turns the pinned test red, then one putting it back. Locally:
 `npm run ci:fast -- --tdd --body-file <f>` or `npm run tdd:gate`. CI reads the
-body when the run starts, so after editing it, push or re-run.
+body when the run starts, so after editing it, push or re-run. A merge batch
+(`batch/*`, #1776) skips it, only when the app opened it in this repo with the batch
+state in its body: each member passed it on its own PR.
 
 Vitest's summary line counts a test file's own top-level code, including
 `describe` bodies, as `import`, so a high `import` figure usually means a file

@@ -42,7 +42,13 @@ const [W, E] = t.mouths;
 
 /** Every enemy kind, by its body (core/foes/bodies): a compile error to add one without a row there. */
 const FOES = Object.keys(FOE_BODIES) as FoeModelId[];
-const STAND: Record<FoeModelId, number> = { regult: 13, glaug: 10.5, queadluun: 0, miriya: 0 };
+const STAND: Record<FoeModelId, number> = {
+	regult: 13,
+	glaug: 10.5,
+	queadluun: 0,
+	miriya: 0,
+	torrak: 11.1
+};
 
 /** Where a foe is put down: the covered stretch, both ramps, wall to wall. */
 const SPOTS: { x: number; z: number }[] = [];

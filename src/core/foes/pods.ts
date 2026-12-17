@@ -36,6 +36,8 @@ import {
 	podPose,
 	REGULT_RIG,
 	strideAt,
+	TORRAK_RIG,
+	TORRAK_WALK,
 	type PodPose,
 	type PodRig,
 	type PodWalk
@@ -43,15 +45,18 @@ import {
 
 /**
  * A foe's look: the Female Power Armor (craft `queadluun`), an SD kit figure
- * (#436), or Miriya's Queadluun-Rau (#1289, kit `queadluun`), the final boss.
+ * (#436), Miriya's Queadluun-Rau (#1289, kit `queadluun`), the final boss, or
+ * the Torrak siege walker (#1836, kit `torrak`), invented.
  */
-export type FoeModelId = 'queadluun' | 'regult' | 'glaug' | 'miriya';
+export type FoeModelId = 'queadluun' | 'regult' | 'glaug' | 'miriya' | 'torrak';
 
 export interface FoeModel {
 	/** Where it comes from: the craft's own model, or an item of the `sd_macross` kit. */
 	readonly source:
 		| { readonly kind: 'craft' }
 		| { readonly kind: 'kit'; readonly item: string; readonly kit?: KitId };
+	/** It keeps its own colour map under the cel bands (#1836, the Torrak); absent, vertex colours. */
+	readonly textured?: boolean;
 	/**
 	 * A flyer's hang (#1289): its soles this far under its pivot, metres, so
 	 * the pivot is its body (the marker, the lock, the guns). Walkers hang by
@@ -76,6 +81,10 @@ export interface FoeModel {
 	readonly walk?: PodWalk;
 	/** Its own boosters (#770, core/mind/boosters), if it hops further or hovers; else a Regult's hop. */
 	readonly boosters?: Boosters;
+	/** False (#1836, the Torrak): it never jumps on the street. Absent: it hops. */
+	readonly hops?: false;
+	/** Its walking speed as a share of a walker's (#1836); absent, 1. Taste call (pacing). */
+	readonly pace?: number;
 	/**
 	 * How heavy it is on its feet (#971 S4), the Regult 1: its footfalls' and
 	 * landings' loudness, how far they shake the view, whether a landing
@@ -98,8 +107,8 @@ export interface FoeModel {
 	readonly woundSmoke: number | null;
 }
 
-/** A walker on its feet has its thrusters at rest: its flight loop this much as loud (#147). */
-export const WALKING_VOICE = 0.2;
+/** A walker on its feet has its thrusters at rest: no flight loop at all (#147, #1865). */
+export const WALKING_VOICE = 0;
 
 export const FOE_LOOKS: Readonly<Record<FoeModelId, FoeModel>> = {
 	// Taste calls (#971 S4; pacing, audio): every weight, voice and smoke height is a guess.
@@ -109,7 +118,7 @@ export const FOE_LOOKS: Readonly<Record<FoeModelId, FoeModel>> = {
 		rig: null,
 		weight: 0.6,
 		thrusters: true,
-		voice: { engine: 1, walking: 1 },
+		voice: { engine: 1, walking: WALKING_VOICE },
 		sting: 'spotted',
 		woundSmoke: 1.5
 	},
@@ -138,6 +147,25 @@ export const FOE_LOOKS: Readonly<Record<FoeModelId, FoeModel>> = {
 		voice: { engine: 1.1, walking: WALKING_VOICE },
 		sting: 'spotted',
 		woundSmoke: 2.5
+	},
+	// The Torrak siege walker (#1836): an invented Zentraedi heavy walker
+	// (Canon.md), 18.67 m to its antennae, its torso about 11.1 m up. It walks,
+	// never flies (David): no boosters, so its hop is a Regult's. Heavier than
+	// the Glaug on its feet: louder, felt further, and its landings crack the street.
+	torrak: {
+		source: { kind: 'kit', kit: 'torrak', item: 'torrak' },
+		textured: true,
+		stand: 11.1,
+		rig: TORRAK_RIG,
+		walk: TORRAK_WALK,
+		// It walks, never flies (David): no hop, and a plod at about half a pod's pace.
+		hops: false,
+		pace: 0.55,
+		weight: 1.5,
+		thrusters: false,
+		voice: { engine: 1.2, walking: WALKING_VOICE },
+		sting: 'spotted',
+		woundSmoke: 3
 	},
 	// Miriya's Queadluun-Rau (#1289): the final boss, red (Canon.md). She flies
 	// as the armour did (no `stand`: never a pod walker), hung so her soles
@@ -178,7 +206,7 @@ export const FOE_LOOKS: Readonly<Record<FoeModelId, FoeModel>> = {
 				group: 'foot'
 			}
 		],
-		voice: { engine: 1, walking: 1 },
+		voice: { engine: 1, walking: WALKING_VOICE },
 		sting: 'spotted',
 		woundSmoke: 3
 	}
@@ -190,7 +218,8 @@ export const FOE_MODELS: Readonly<Record<Role, FoeModelId>> = {
 	officer: 'glaug',
 	// The green Queadluun-Rau (#1834): the first intruder's armour, the craft's model.
 	armour: 'queadluun',
-	boss: 'miriya'
+	boss: 'miriya',
+	siege: 'torrak'
 };
 
 /** The role of the intruder you chase in space and follow in: the first wave's lead. */
@@ -238,7 +267,7 @@ export function intruderModel(pods: PodTuning | null | undefined): FoeModelId {
  */
 export function asWalker(lead: Lead, pods: PodTuning | null | undefined): Lead {
 	if (!pods || lead.walker) return lead;
-	const { stand, boosters } = FOE_LOOKS[foeModel(lead.role, pods)];
+	const { stand, boosters, hops, pace } = FOE_LOOKS[foeModel(lead.role, pods)];
 	if (stand === null) return lead;
 	return {
 		...lead,
@@ -248,7 +277,9 @@ export function asWalker(lead: Lead, pods: PodTuning | null | undefined): Lead {
 			grounded: false,
 			stride: 0,
 			hopMs: 0,
-			...(boosters && pods.boosters ? { boosters, hover: 1 } : {})
+			...(boosters && pods.boosters ? { boosters, hover: 1 } : {}),
+			...(hops === false ? { earthbound: true as const } : {}),
+			...(pace !== undefined ? { pace } : {})
 		}
 	};
 }
@@ -391,15 +422,25 @@ export function foeLook(
 }
 
 /**
+ * Whether a foe is in the air (#1865), read from its core record: 1 flying,
+ * jumping or dropping, landing or lifting on its thrusters; 0 on its feet: a
+ * walker `grounded`, or the boss (no walker, #1395) `afoot`. The flight loop
+ * follows it; engineAudio fades it over AIRBORNE_FADE_MS (core/audio/intruder).
+ */
+export function airborne(foe: Pick<Lead, 'walker' | 'boss'>): 0 | 1 {
+	return foe.walker?.grounded || foe.boss?.feet === 'afoot' ? 0 : 1;
+}
+
+/**
  * A foe's flight loop (#147), as its model's `voice` says: its engine's gain,
- * hushed on its feet to its `walking` share, full in a jump or a drop.
+ * hushed on its feet to its `walking` share, full in the air (`airborne`).
  */
 export function podVoice<V extends { readonly gain: number }>(
 	voice: V,
-	walker: Walker | null | undefined,
+	foe: Pick<Lead, 'walker' | 'boss'>,
 	model: FoeModelId = 'regult'
 ): V {
 	const { engine, walking } = FOE_LOOKS[model].voice;
-	const gain = voice.gain * engine * (walker?.grounded ? walking : 1);
+	const gain = voice.gain * engine * (airborne(foe) ? 1 : walking);
 	return gain === voice.gain ? voice : { ...voice, gain };
 }

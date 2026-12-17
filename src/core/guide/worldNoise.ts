@@ -84,7 +84,8 @@ export const WORLD_NOISE: WorldNoiseTuning = {
 		tactical: ['guns', 'blast', 'death', 'strike'],
 		officer: ['guns', 'death'],
 		armour: ['guns', 'death'],
-		boss: ['death']
+		boss: ['death'],
+		siege: ['guns', 'death']
 	}
 };
 

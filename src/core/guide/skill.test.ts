@@ -26,6 +26,7 @@ import {
 	FULL,
 	GRUNT,
 	sharpen,
+	SIEGE,
 	SHARPEST,
 	SKILLS,
 	skilled,
@@ -33,6 +34,7 @@ import {
 	skillOf,
 	type Skill
 } from './skill';
+import { PODS } from '../foes/pods';
 
 const layout = macrossCity(7);
 const world = roamWorld(layout, cityWorld(layout));
@@ -366,6 +368,55 @@ describe('the battle pod’s gun (#1390)', () => {
 		expect(now.hit).toBeGreaterThan(before.hit);
 		expect(now.hit / now.fired).toBeGreaterThan(before.hit / before.fired);
 		expect(now.hit).toBeGreaterThan(untracked.hit);
+	});
+});
+
+describe('the Torrak siege walker (#1836)', () => {
+	it('fires from its one eye, after a longer charge than a grunt, with heavy rounds', () => {
+		const rules: RoamRules = { ...standard, pods: PODS };
+		let lead = startRoam(
+			{
+				travelled: 0,
+				position: { ...at, y: 11.1 },
+				before: { ...at, y: 11.1 },
+				orientation: lookRotation({ x: 0, y: 0, z: 1 }),
+				moving: true,
+				health: createHealth('siege'),
+				role: 'siege',
+				walker: { stand: 11.1, grounded: true, stride: 0, hopMs: 0, earthbound: true, pace: 0.55 }
+			},
+			rules,
+			3
+		);
+		const pilot = { x: at.x, y: 0, z: at.z + 60 };
+		const q: Quarry = {
+			position: pilot,
+			afoot: true,
+			forward: { x: 0, y: 0, z: -1 },
+			noise: [{ at: pilot, reach: 400 }]
+		};
+		const fired: {
+			from: { x: number; y: number; z: number };
+			body: { x: number; y: number; z: number };
+			weight: number;
+		}[] = [];
+		for (let i = 0; i < 60 * 30 && fired.length < 4; i++) {
+			const step = stepRoam(lead, rules, q, STEP_MS);
+			for (const s of step.shots)
+				if (s.kind === 'pulse')
+					fired.push({ from: s.from, body: step.lead.position, weight: s.weight ?? 1 });
+			lead = step.lead;
+			expect(lead.walker?.grounded).toBe(true);
+		}
+		expect(fired.length).toBeGreaterThan(0);
+		for (const f of fired) {
+			// Its eye: 0.57 m over its body's centre, 5.37 m out in front.
+			expect(f.from.y - f.body.y).toBeCloseTo(0.57, 1);
+			expect(Math.hypot(f.from.x - f.body.x, f.from.z - f.body.z)).toBeCloseTo(5.37, 1);
+			expect(f.weight).toBe(SIEGE.roundWeight);
+		}
+		expect(SIEGE.telegraphMs).toBeGreaterThan(GRUNT.telegraphMs);
+		expect(SKILLS.siege).toBe(SIEGE);
 	});
 });
 
