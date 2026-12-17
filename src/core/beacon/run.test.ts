@@ -17,6 +17,7 @@ import { lookRotation, defaultMissionTuning } from '../mission/sequencer';
 import * as onFootCode from '../onfoot';
 import { PILOT } from '../onfoot';
 import {
+	activeHold,
 	beaconNow,
 	buildingFell,
 	createRun,
@@ -30,7 +31,10 @@ import {
 } from '../run';
 import type { Vec3 } from '../math';
 import { HAND } from '../hand/hand';
+import { playerModeOf } from '../playerMode';
 import { BEACON, type BeaconSite, type RoofPart } from './beacon';
+import { createTapHold } from '../input/tapHold';
+import { HOLDS, holdMs, holdProgress, pressHold } from '../hold/hold';
 import { CUT_SHOTS, cutShot, cutWatching, DESTROID_CUT } from './cutscene';
 
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
@@ -128,6 +132,55 @@ function step(run: Run, input: { press?: boolean; drop?: boolean } = {}): RunSte
 const at = (run: Run, p: Vec3) => ({ ...run, foot: onFootCode.createPilot(p, 0) });
 const taken = () => step(standing(site.at), { press: true }).run;
 
+/**
+ * The Use as the device reports it (core/input/tapHold, flightInput): the
+ * press on the tick it goes down, `exitHeld` once it has been down
+ * `HOLDS.press` ms (timed from the press, by the device), the tap on the
+ * tick it is let go before that. Down for `downMs`, then let go.
+ */
+function holdUse(
+	run: Run,
+	downMs: number,
+	after = 30,
+	rules: RunRules = r
+): { run: Run; planted: number[]; step: RunStep | null } {
+	const planted: number[] = [];
+	let at: RunStep | null = null;
+	const device = createTapHold(HOLDS.press);
+	let elapsed = 0;
+	for (let i = 0; i < Math.ceil(downMs / STEP_MS) + after; i++) {
+		if (i === 0) device.down('key');
+		else if (device.pressed) {
+			const dt = Math.min(STEP_MS, downMs - elapsed);
+			if (dt > 1e-9) {
+				device.step(dt);
+				elapsed += dt;
+			} else device.up('key');
+		}
+		const held = device.pressed && device.progress >= 1;
+		const tap = device.consumeTap();
+		const input: RunInput = {
+			...inputOf({ press: i === 0 }),
+			exitHeld: () => held,
+			exitTap: () => tap
+		};
+		const s = stepRun(run, input, rules);
+		if (s.beacon?.planted) {
+			planted.push(i * STEP_MS);
+			at ??= s;
+		}
+		run = s.run;
+	}
+	return { run, planted, step: at };
+}
+
+/** Planted on the roof as a player does it (#1868): the Use held past the short hold. The step it plants. */
+function plantHeld(run: Run, rules: RunRules = r): RunStep {
+	const s = holdUse(run, HOLDS.press, 2, rules).step;
+	if (!s) throw new Error('the hold did not plant');
+	return s;
+}
+
 describe('the targeting beacon in a run (#927)', () => {
 	it('lies on its shelf every run, and not at all without its rules', () => {
 		expect(createRun(r, 'chase', 150).beacon?.phase).toBe('shelf');
@@ -179,13 +232,15 @@ describe('the targeting beacon in a run (#927)', () => {
 		expect(buildingFell(standing(site.at), r, site.building).beacon!.phase).toBe('spent');
 	});
 
-	it('plants only on a rooftop: the press on the street does nothing', () => {
+	it('plants only on a rooftop: the Use on the street does nothing', () => {
 		const street = at(taken(), { x: 60, y: 0, z: boulevard - 30 });
 		expect(beaconNow(street, r)).toBe('roof');
 		const s = step(street, { press: true });
 		expect(s.run.beacon!.phase).toBe('carried');
 		expect(s.beacon?.planted).toBeUndefined();
-		const up = step(at(taken(), onRoof), { press: true });
+		// Held there too (#1868): the prompt says it needs a roof, and the hold does nothing.
+		expect(holdUse(street, 600).run.beacon!.phase).toBe('carried');
+		const up = plantHeld(at(taken(), onRoof));
 		expect(up.beacon?.planted).toBe(true);
 		expect(up.run.beacon!.phase).toBe('planted');
 		expect(up.run.beacon!.planted!.building).toBe(roof.building);
@@ -194,7 +249,7 @@ describe('the targeting beacon in a run (#927)', () => {
 
 	it('is set down a step ahead on the roof, crouched, not dropped at the feet (#1255)', () => {
 		// Facing +z, mid-roof: plantAhead in front, on the roof's top.
-		const up = step(at(taken(), onRoof), { press: true });
+		const up = plantHeld(at(taken(), onRoof));
 		const spot = up.run.beacon!.planted!.at;
 		expect(spot.x).toBeCloseTo(onRoof.x, 6);
 		expect(spot.z - onRoof.z).toBeCloseTo(BEACON.plantAhead, 6);
@@ -209,7 +264,7 @@ describe('the targeting beacon in a run (#927)', () => {
 
 	it('at the roof edge, ahead is off the roof: at the feet instead (#1255)', () => {
 		const edge = { ...onRoof, z: roof.z1 - 0.3 };
-		const up = step(at(taken(), edge), { press: true });
+		const up = plantHeld(at(taken(), edge));
 		expect(up.run.beacon!.planted!.at).toEqual(edge);
 	});
 
@@ -218,7 +273,7 @@ describe('the targeting beacon in a run (#927)', () => {
 		// Its route a point where it stands: held still for the test.
 		const still: RunRules = { ...r, lead: buildPath([foe, { ...foe, x: foe.x + 1e-3 }]) };
 		const hold = (run: Run, input = {}) => stepRun(run, inputOf(input), still);
-		let run = hold(at(taken(), onRoof), { press: true }).run;
+		let run = plantHeld(at(taken(), onRoof), still).run;
 		run = { ...run, lead: { ...standing(onRoof, foe).lead!, travelled: 1 } };
 		const before = run.lead!.health;
 		let landed = 0;
@@ -258,7 +313,7 @@ describe('the Destroid strike as a cutscene (#1030)', () => {
 	});
 	/** Planted on the roof with the foe standing in the marked zone. */
 	const planted = (rules: RunRules): Run => {
-		const run = stepRun(at(taken(), onRoof), inputOf({ press: true }), rules).run;
+		const run = plantHeld(at(taken(), onRoof), rules).run;
 		return { ...run, lead: { ...standing(onRoof, foe).lead!, travelled: 1 } };
 	};
 	const sorted = (ps: readonly Vec3[]) => [...ps].sort((a, b) => a.x - b.x || a.z - b.z);
@@ -282,8 +337,9 @@ describe('the Destroid strike as a cutscene (#1030)', () => {
 
 	it('picks the hatch, on the step it plants, clear of the live foes where they stand (#1181)', () => {
 		const seen: (readonly Vec3[])[] = [];
+		// The foe held where it stands through the hold (#1868), as `held` does.
 		const rules: RunRules = {
-			...r,
+			...held(r),
 			beacon: {
 				...r.beacon!,
 				cut: {
@@ -296,14 +352,14 @@ describe('the Destroid strike as a cutscene (#1030)', () => {
 			}
 		};
 		const carrying = { ...at(taken(), onRoof), lead: standing(onRoof, foe).lead };
-		const s = stepRun(carrying, inputOf({ press: true }), rules);
+		const s = plantHeld(carrying, rules);
 		expect(s.beacon?.planted).toBe(true);
 		expect(seen.length).toBe(1);
 		expect(seen[0]).toHaveLength(1);
 		expect(Math.hypot(seen[0]![0]!.x - foe.x, seen[0]![0]!.z - foe.z)).toBeLessThan(5);
 		// None: none passed.
 		seen.length = 0;
-		stepRun(at(taken(), onRoof), inputOf({ press: true }), rules);
+		plantHeld(at(taken(), onRoof), rules);
 		expect(seen).toEqual([[]]);
 	});
 
@@ -353,5 +409,68 @@ describe('the Destroid strike as a cutscene (#1030)', () => {
 		const s = planted(walkOut).beacon!.strike!;
 		expect(s.cut).toBeUndefined();
 		expect(s.post).toEqual(post.post);
+	});
+});
+
+describe('planting takes a short hold of the Use (#1868)', () => {
+	it('the short hold is the transform’s, Battloid to Fighter (HOLDS.press)', () => {
+		expect(HOLDS.beacon).toBe(HOLDS.press);
+		expect(holdMs('beacon')).toBe(350);
+	});
+
+	it('a press alone on a roof does not plant it', () => {
+		const s = step(at(taken(), onRoof), { press: true });
+		expect(s.beacon?.planted).toBeUndefined();
+		expect(s.run.beacon!.phase).toBe('carried');
+	});
+
+	it('held 349 ms plants nothing; 350 ms plants, once, counted from the press', () => {
+		const short = holdUse(at(taken(), onRoof), 349);
+		expect(short.planted).toEqual([]);
+		expect(short.run.beacon!.phase).toBe('carried');
+		const full = holdUse(at(taken(), onRoof), 350);
+		expect(full.planted).toHaveLength(1);
+		// From the press, not past it: the tick 350 ms after it, not ~700.
+		expect(full.planted[0]).toBeCloseTo(350, 0);
+		expect(full.run.beacon!.phase).toBe('planted');
+		expect(heldBy(full.run, r)).toBeNull();
+	});
+
+	it('a tap and its release plant nothing, drop nothing and do nothing else', () => {
+		const before = at(taken(), onRoof);
+		const s = holdUse(before, 80);
+		expect(s.planted).toEqual([]);
+		expect(s.run.beacon!.phase).toBe('carried');
+		expect(heldBy(s.run, r)).toEqual({ kind: 'beacon' });
+		expect(s.run.hand?.dropped ?? []).toEqual([]);
+		expect(playerModeOf(s.run)).toBe('foot');
+		// The next hold still plants: the tap left nothing armed or spent.
+		expect(holdUse(s.run, 400).planted).toHaveLength(1);
+	});
+
+	it('a hold that began off the roof, or on the pick-up, never plants it', () => {
+		// Held while walking up onto the roof: no press there, no plant.
+		let run: Run = at(taken(), onRoof);
+		for (let i = 0; i < 40; i++) run = stepRun(run, { ...inputOf(), exitHeld: () => true }, r).run;
+		expect(run.beacon!.phase).toBe('carried');
+		// Picked up off the roof with the press, still held: picked up, not planted.
+		const dropped = step(at(taken(), onRoof), { drop: true }).run;
+		const lying = at(dropped, dropped.hand!.dropped[0]!.at);
+		expect(handNow(lying, r)).toBe('pick');
+		const picked = holdUse(lying, 600);
+		expect(picked.planted).toEqual([]);
+		expect(picked.run.beacon!.phase).toBe('carried');
+	});
+
+	it('the ring fills over the hold, from core’s one record (activeHold)', () => {
+		const run = at(taken(), onRoof);
+		expect(activeHold(run, r)).toBeNull();
+		const pressed = step(run, { press: true }).run;
+		expect(activeHold(pressed, r)).toEqual({ action: 'beacon', heldMs: 0 });
+		// The device's share of the press, before `held`, as the lift's (#1842).
+		expect(holdProgress(pressHold(activeHold(pressed, r), 0.5))).toBeCloseTo(0.5, 6);
+		// Off a roof: the "needs a rooftop" prompt, no hold.
+		const street = at(taken(), { x: 60, y: 0, z: boulevard - 30 });
+		expect(activeHold(step(street, { press: true }).run, r)).toBeNull();
 	});
 });

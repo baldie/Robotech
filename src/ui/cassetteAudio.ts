@@ -1,5 +1,6 @@
 // Minmei's cassette, heard (#450): David's recording (#569, his verdict on
-// #524) looping from the stereo while it plays, on the engine's bus (so the
+// #524) from the stereo while it plays, once in full (#1969: core ends the song
+// on the sim clock, and it never loops), on the engine's bus (so the
 // Sound mute and the hidden-tab suspend cover it), its level and pan following
 // the camera every frame; it cuts out the moment the stereo is destroyed.
 //
@@ -31,7 +32,7 @@ export interface CassetteAudio {
 	 * Returns the song's level as heard (0 when silent), for the soundtrack's duck.
 	 */
 	frame(stereo: Vec3, playing: boolean, ear: Ear | null): number;
-	/** A restart (#181): the next play starts the song from the top. */
+	/** A restart (#181), or a new disc put in (#1969): the next play starts the song from the top. */
 	rewind(): void;
 }
 
@@ -42,6 +43,8 @@ export interface SongElement {
 	preload: string;
 	currentTime: number;
 	readonly paused: boolean;
+	/** Played to its end (#1969): never started again till a rewind. */
+	readonly ended?: boolean;
 	canPlayType(type: string): string;
 	play(): Promise<void>;
 	pause(): void;
@@ -75,7 +78,7 @@ export function createCassetteAudio(
 ): CassetteAudio {
 	function fetchSong(): SongElement {
 		const el = element();
-		el.loop = true;
+		el.loop = false;
 		el.preload = 'auto';
 		el.src = el.canPlayType('audio/ogg; codecs="vorbis"') ? ogg : aac;
 		return el;
@@ -190,7 +193,7 @@ export function createCassetteAudio(
 			const t = r.ctx.currentTime;
 			r.gain.gain.setTargetAtTime(heard.gain, t, FOLLOW_S);
 			r.pan?.pan.setTargetAtTime(heard.pan, t, FOLLOW_S);
-			if (el.paused) start();
+			if (el.paused && !el.ended) start();
 			return broken ? 0 : heard.gain;
 		},
 		rewind() {

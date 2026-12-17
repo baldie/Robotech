@@ -35,6 +35,8 @@ import {
 } from '../collision/shield';
 import { length, scale, sub, type Vec3 } from '../math';
 import type { FoeModelId } from '../foes/pods';
+import { climbEnabled } from '../guide/skill';
+import type { Role } from '../waves/waves';
 import { hitTarget, isDown, type Health, type HitEvent } from './damage';
 
 export interface FoeShieldTuning {
@@ -44,6 +46,49 @@ export interface FoeShieldTuning {
 	readonly shield: ShieldTuning;
 	/** Which models wear one (#796: every foe; a row turns one off). */
 	readonly models: Readonly<Record<FoeModelId, boolean>>;
+	/** The endless climb's shield step (#1953, `EDGE_SHIELD`); absent or null (`?climb=off`): none. */
+	readonly edge?: EdgeShield | null;
+}
+
+/** The endless climb's refilling shield (#1953): who wears it, and how it grows with the edge. */
+export interface EdgeShield {
+	/** The wave roles that wear it: never the pods, the Glaugs or the Torraks, the soft targets. */
+	readonly roles: readonly Role[];
+	/** It arrives at edge level `from` and reaches its full size at `full`... */
+	readonly from: number;
+	readonly full: number;
+	/** ...this share of the foe's hits-to-kill, on top of its shield (not carved out of its hull). */
+	readonly share: number;
+}
+
+/**
+ * The endless climb's shield step (#1953, guide/skill `CLIMB`): after aim and
+ * speed, before health, the green Raus and the boss of an endless wave past
+ * the plateau carry a bigger shield than the rest, one that refills like
+ * theirs (and the player's, #692) after a calm few seconds unhit. It grows
+ * from edge 5 to its full size at edge 10, a quarter of the foe's hits on top
+ * of its own third: a Rau's 6-hit shield becomes 10.5, the boss's 20 becomes
+ * 35. It shows as every foe's does, the player's bubble flaring blue where it
+ * is struck, missiles as rounds. Taste call (taste:pacing): guesses, not yet
+ * seen by David.
+ */
+export const EDGE_SHIELD: EdgeShield = {
+	roles: ['armour', 'boss'],
+	from: 5,
+	full: 10,
+	share: 0.25
+};
+
+/** The edge shield's extra hits on a foe of `max` hits-to-kill, `role` and `edge` (#1953); 0 for none. */
+export function edgeShieldHits(
+	max: number,
+	role: Role | undefined,
+	edge: number | undefined,
+	t: EdgeShield | null | undefined
+): number {
+	const e = Math.floor(edge ?? 0);
+	if (!t || !role || !t.roles.includes(role) || e < t.from) return 0;
+	return max * t.share * Math.min(1, (e - t.from + 1) / (t.full - t.from + 1));
 }
 
 /** Every foe the player fights wears a shield; flip a row to leave a model bare. */
@@ -66,14 +111,18 @@ export const FOE_SHIELDS: FoeShieldTuning = {
 		regenDelayMs: 3000,
 		regenMs: 4000
 	},
-	models: FOE_SHIELDED
+	models: FOE_SHIELDED,
+	edge: EDGE_SHIELD
 };
 
-/** `?foeshields=off` leaves the foes bare, as before #796 (its kill switch); anything else, shielded. */
+/**
+ * `?foeshields=off` leaves the foes bare, as before #796 (its kill switch, `sim`); anything else, shielded.
+ * `?climb=off` (#1953, `sim`) leaves out the endless climb's bigger shield (`EDGE_SHIELD`).
+ */
 export function pickFoeShields(search: string): FoeShieldTuning | null {
 	const raw = new URLSearchParams(search).get('foeshields')?.trim().toLowerCase();
-	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
-	return raw === 'off' || raw === '0' || raw === 'false' ? null : FOE_SHIELDS;
+	if (raw === 'off' || raw === '0' || raw === 'false') return null;
+	return climbEnabled(search) ? FOE_SHIELDS : { ...FOE_SHIELDS, edge: null };
 }
 
 /** A foe as its shield sees it: its hull, and its shield once it has one. */
@@ -81,11 +130,15 @@ export interface Shielded {
 	readonly health: Health;
 	/** Absent or null: not yet armed (armFoe), or bare. */
 	readonly shield?: ShieldState | null;
+	/** Its wave role and edge (#1953): a Rau or boss past the plateau wears the bigger shield. */
+	readonly role?: Role;
+	readonly edge?: number;
 }
 
 /**
  * Gives `foe` its shield, carved out of its health: `share` of its hits-to-
- * kill moves from the hull to the shield. Already armed, it is returned as it is.
+ * kill moves from the hull to the shield, and the endless climb's (#1953,
+ * `EDGE_SHIELD`) adds to it. Already armed, it is returned as it is.
  */
 export function armFoe<T extends Shielded>(foe: T, tuning: FoeShieldTuning): T {
 	if (foe.shield) return foe;
@@ -93,10 +146,11 @@ export function armFoe<T extends Shielded>(foe: T, tuning: FoeShieldTuning): T {
 	const capacity = max * tuning.share;
 	// By subtraction, so a grunt's 6 is exactly 2 and 4: a hair over would cost a round.
 	const hull = max - capacity;
+	const extra = edgeShieldHits(max, foe.role, foe.edge, tuning.edge);
 	return {
 		...foe,
 		health: { max: hull, left: left >= max ? hull : (left * hull) / max },
-		shield: { ...createShield(), capacity }
+		shield: { ...createShield(), capacity: capacity + extra }
 	};
 }
 

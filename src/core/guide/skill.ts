@@ -82,6 +82,12 @@ export interface Skill {
 	 * levers belong here.
 	 */
 	readonly tactics: number;
+
+	/**
+	 * Speed (#1953, `CLIMB`): its move and turn speed as a share of its body's,
+	 * set by its edge. Absent: 1, its body's own.
+	 */
+	readonly quick?: number;
 }
 
 /** The full kit: the officer's, and every unit's with `?skill=off`. ALERT, ROAM and defaultBrainTuning, value for value. */
@@ -222,10 +228,38 @@ export const SHARPEST: Omit<Skill, 'roundWeight'> = {
 	tactics: 1
 };
 
+/**
+ * The endless climb's order (#1953, David: "We can give them speed, shields,
+ * aim, and health"): aim, reaction and awareness first (`EDGE`, from edge 1),
+ * then speed, then a refilling shield on the green Raus and the boss
+ * (core/combat/foeShield `EDGE_SHIELD`, edge 5 to 10), then health (core/waves
+ * `HULL`, from edge 6). Speed climbs over edge levels `from` to `full`, to
+ * `most` more move and turn speed, and holds there. `?climb=off` (`sim`,
+ * `climbEnabled`) turns off the speed and shield steps. Taste call
+ * (taste:pacing): every number a guess, not yet seen by David.
+ */
+export const CLIMB = { from: 3, full: 8, most: 0.25 } as const;
+
+/** Its move and turn speed's share at edge level `edge` (#1953): 1 below `CLIMB.from`, `1 + most` from `full`. */
+export function quickness(edge: number, t: typeof CLIMB = CLIMB): number {
+	const e = Math.floor(edge);
+	if (e < t.from) return 1;
+	return 1 + t.most * Math.min(1, (e - t.from + 1) / (t.full - t.from + 1));
+}
+
+/** `?climb=off` (#1953): the kill switch for the endless climb's speed and shield steps. A `sim` switch: it changes the rules. On otherwise. */
+export function climbEnabled(search: string): boolean {
+	const raw = new URLSearchParams(search).get('climb')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
+}
+
 const SHARPENED = new WeakMap<Skill, Map<number, Skill>>();
 
-/** `skill` at edge level `edge` (#1824): itself at 0; made once per skill and level. */
-export function sharpen(skill: Skill, edge: number): Skill {
+/**
+ * `skill` at edge level `edge` (#1824): itself at 0; made once per skill and
+ * level. With `climb` (#1953, unless `?climb=off`) it is quicker too (`CLIMB`).
+ */
+export function sharpen(skill: Skill, edge: number, climb = true): Skill {
 	const e = Math.max(0, Math.floor(edge));
 	if (e === 0) return skill;
 	let made = SHARPENED.get(skill);
@@ -233,9 +267,11 @@ export function sharpen(skill: Skill, edge: number): Skill {
 		made = new Map();
 		SHARPENED.set(skill, made);
 	}
-	let out = made.get(e);
+	const key = climb ? e : -e;
+	let out = made.get(key);
 	if (!out) {
 		const f = Math.min(1, e / EDGE.steps);
+		const quick = climb ? quickness(e) * (skill.quick ?? 1) : (skill.quick ?? 1);
 		const to = SHARPEST;
 		const mix = (a: number, b: number) => a + (b - a) * f;
 		out = {
@@ -257,9 +293,10 @@ export function sharpen(skill: Skill, edge: number): Skill {
 			ear: mix(skill.ear, Math.max(skill.ear, to.ear)),
 			lostMs: mix(skill.lostMs, Math.max(skill.lostMs, to.lostMs)),
 			heardMs: mix(skill.heardMs, Math.max(skill.heardMs, to.heardMs)),
-			tactics: mix(skill.tactics, Math.max(skill.tactics, to.tactics))
+			tactics: mix(skill.tactics, Math.max(skill.tactics, to.tactics)),
+			...(quick !== 1 ? { quick } : {})
 		};
-		made.set(e, out);
+		made.set(key, out);
 	}
 	return out;
 }
@@ -269,7 +306,7 @@ export function sharpen(skill: Skill, edge: number): Skill {
  * or without a role; sharpened by its `edge` (#1824), when it has one.
  */
 export function skillOf(rules: RoamRules, role: Role | undefined, edge = 0): Skill {
-	return sharpen((role && rules.skill?.[role]) || FULL, edge);
+	return sharpen((role && rules.skill?.[role]) || FULL, edge, rules.climb !== false);
 }
 
 /** The rules as one unit type runs them: its own reaction, aim and awareness; and its two rolling levers. */
@@ -309,14 +346,17 @@ export function skilled(rules: RoamRules, role: Role | undefined, edge = 0): Ski
 }
 
 function apply(rules: RoamRules, s: Skill): Skilled {
-	const tuning: RoamTuning = {
-		...rules.tuning,
-		telegraphMs: s.telegraphMs,
-		firstMiss: s.firstMiss,
-		missStep: s.missStep,
-		huntGapMs: s.huntGapMs,
-		burstRounds: s.burstRounds
-	};
+	const tuning: RoamTuning = quicken(
+		{
+			...rules.tuning,
+			telegraphMs: s.telegraphMs,
+			firstMiss: s.firstMiss,
+			missStep: s.missStep,
+			huntGapMs: s.huntGapMs,
+			burstRounds: s.burstRounds
+		},
+		s.quick ?? 1
+	);
 	const brain: BrainTuning = { ...rules.brain, hz: s.hz };
 	const alert: AlertTuning | null = rules.alert
 		? {
@@ -335,5 +375,24 @@ function apply(rules: RoamRules, s: Skill): Skilled {
 		tactics: s.tactics,
 		roundWeight: s.roundWeight,
 		track: s.track
+	};
+}
+
+/**
+ * `t` moving and turning `k` times as fast (#1953, `CLIMB`): its speeds by
+ * action flying and on its legs, its charge, its acceleration (so it reaches
+ * them as soon), and its turn's lag. 1: `t` itself.
+ */
+function quicken(t: RoamTuning, k: number): RoamTuning {
+	if (!(k > 0) || k === 1) return t;
+	const by = <T extends Record<string, number>>(o: T): T =>
+		Object.fromEntries(Object.entries(o).map(([a, v]) => [a, v * k])) as T;
+	return {
+		...t,
+		speed: by(t.speed),
+		accel: t.accel * k,
+		turnTau: t.turnTau / k,
+		charge: { ...t.charge, speed: t.charge.speed * k },
+		legs: { ...t.legs, speed: by(t.legs.speed), charge: t.legs.charge * k }
 	};
 }

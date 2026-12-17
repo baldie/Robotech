@@ -29,7 +29,13 @@ import {
 	stereoBlown,
 	transfix,
 	wake,
-	wreckBuilding
+	wreckBuilding,
+	raptureCountdown,
+	raptureMs,
+	caughtBefore,
+	songDone,
+	songEnded,
+	stereoStands
 } from './cassette';
 import { cassetteSites, OWN_DESK_TOP, type CassetteSites, type Shop } from './sites';
 import { CRAFTS } from '../craft';
@@ -66,6 +72,8 @@ const foe = (at: Vec3, facing: Vec3 = { x: 1, y: 0, z: 0 }, over: Partial<Lead> 
 	health: createHealth('grunt'),
 	...over
 });
+/** Held as long as a test's walk takes (#1969's rapture would wake it first). */
+const longHeld = (lead: Lead): Lead => ({ ...lead, transfix: { ...lead.transfix!, forMs: 1e9 } });
 const run = (lead: Lead, ms: number) => {
 	for (let t = 0; t < ms; t += STEP_MS) lead = stepHeld(lead, sites.stereos[0]!.at, STEP_MS);
 	return lead;
@@ -149,7 +157,7 @@ describe("Minmei's cassette (#450)", () => {
 	it('turns a Zentraedi to the sound, looks up, then takes it slowly to its spot before the shop', () => {
 		const start = foe({ x: 600, y: 52, z: 40 }, { x: 1, y: 0, z: 0 });
 		const hold = standAt(start, holdPoint(sites.stereos[0]!, 0));
-		let held = transfix(start, hold, () => 0);
+		let held = longHeld(transfix(start, hold, () => 0));
 		expect(held.transfix!.state).toBe('held');
 		expect(spellbound(held)).toBe(true);
 		// Turning: it stays where it is and comes round to face the stereo.
@@ -183,7 +191,7 @@ describe("Minmei's cassette (#450)", () => {
 		const start = foe({ x: 600, y: 52, z: 40 });
 		const hold = holdPoint(sites.stereos[0]!, 0);
 		const tops = (x: number) => (x > 400 && x < 500 ? 90 : 0);
-		let held = transfix(start, hold, tops);
+		let held = longHeld(transfix(start, hold, tops));
 		expect(held.transfix!.cruise).toBeGreaterThanOrEqual(90 + CASSETTE.overRoofs);
 		for (let t = 0; t < 120_000; t += STEP_MS) {
 			held = stepHeld(held, sites.stereos[0]!.at, STEP_MS);
@@ -210,7 +218,7 @@ describe("Minmei's cassette (#450)", () => {
 	it('brings a battle pod down from high in the air onto its feet on the street before the stereo (#786)', () => {
 		const start = pod({ x: 650, y: 140, z: 60 });
 		const feet = holdPoint(sites.stereos[0]!, 0);
-		let held = transfix(start, standAt(start, feet), () => 0);
+		let held = longHeld(transfix(start, standAt(start, feet), () => 0));
 		held = run(held, 120_000);
 		// Its soles on the street, its body its stand over them.
 		expect(held.position.y - held.walker!.stand).toBeCloseTo(0, 3);
@@ -233,7 +241,7 @@ describe("Minmei's cassette (#450)", () => {
 	it('walks a pod already on the street to its spot on its feet, not up into the air (#786)', () => {
 		const start = pod({ x: 380, y: 13, z: 14 });
 		const feet = holdPoint(sites.stereos[0]!, 0);
-		let held = transfix(start, standAt(start, feet), () => 0);
+		let held = longHeld(transfix(start, standAt(start, feet), () => 0));
 		for (let t = 0; t < 60_000; t += STEP_MS) {
 			held = stepHeld(held, sites.stereos[0]!.at, STEP_MS);
 			expect(held.position.y).toBeCloseTo(13, 3);
@@ -318,7 +326,7 @@ describe("Minmei's cassette (#450)", () => {
 
 	it('stands the power armour (pods off) upright on its feet too, never chest-down in the air (#786)', () => {
 		const start = foe({ x: 650, y: 120, z: 60 });
-		let held = transfix(start, standAt(start, holdPoint(sites.stereos[0]!, 0)), () => 0);
+		let held = longHeld(transfix(start, standAt(start, holdPoint(sites.stereos[0]!, 0)), () => 0));
 		held = run(held, 120_000);
 		expect(held.position.y).toBeCloseTo(CASSETTE.armourStand, 3);
 		// The model as drawn (its alignment inside the pivot) stands up straight.
@@ -487,5 +495,47 @@ describe("Minmei's cassette (#450)", () => {
 		expect(songOn({ ...c, phase: 'silent' }, 5000)).toBe(false);
 		expect(songOn(createCassette(sites), 5000)).toBe(false);
 		expect(songOn(null, 5000)).toBe(false);
+	});
+});
+
+describe('the rapture on each foe (#1969)', () => {
+	const hold = holdPoint(sites.stereos[0]!, 0);
+	it('counts down whole seconds from its rapture, blinking for the last 3, then wakes it', () => {
+		let held = transfix(foe({ x: 0, y: 40, z: 0 }), hold, () => 0, CASSETTE, null, 2);
+		expect(held.caughtBy).toEqual([2]);
+		expect(raptureCountdown(held)).toEqual({ seconds: 40, blink: false });
+		held = run(held, 30_000);
+		expect(raptureCountdown(held)).toEqual({ seconds: 10, blink: false });
+		held = run(held, 7_500);
+		expect(raptureCountdown(held)).toMatchObject({ seconds: 3, blink: true });
+		held = run(held, 2_600);
+		expect(held.transfix!.state).toBe('woken');
+		expect(raptureCountdown(held)).toBeNull();
+		expect(caughtBefore(held, 2)).toBe(true);
+		expect(caughtBefore(held, 0)).toBe(false);
+	});
+
+	it('takes less time to shake off the stronger the foe; the boss reels its stagger', () => {
+		expect(raptureMs({})).toBe(CASSETTE.raptureGruntMs);
+		expect(raptureMs({ role: 'tactical' })).toBe(CASSETTE.raptureGruntMs);
+		expect(raptureMs({ role: 'officer' })).toBe(CASSETTE.raptureHeavyMs);
+		expect(raptureMs({ role: 'armour' })).toBe(CASSETTE.raptureHeavyMs);
+		expect(raptureMs({ role: 'siege' })).toBe(CASSETTE.raptureSiegeMs);
+		expect(raptureMs({ role: 'boss' })).toBe(CASSETTE.staggerMs);
+		expect(CASSETTE.raptureGruntMs).toBeGreaterThan(CASSETTE.raptureHeavyMs);
+		expect(CASSETTE.raptureHeavyMs).toBeGreaterThan(CASSETTE.raptureSiegeMs);
+		const boss = transfix(foe({ x: 0, y: 40, z: 0 }, undefined, { role: 'boss' }), hold, () => 0);
+		expect(raptureCountdown(boss)).toEqual({ seconds: 4, blink: false });
+	});
+
+	it('ends the song once it has played its length, leaving the boombox standing', () => {
+		const c = playDisc(takeDisc(createCassette(), 0), 0, 1000);
+		expect(songDone(c, 1000 + CASSETTE.songMs - 1)).toBe(false);
+		expect(songDone(c, 1000 + CASSETTE.songMs)).toBe(true);
+		const done = songEnded(c);
+		expect(done.phase).toBe('shelf');
+		expect(done.on).toBeNull();
+		expect(stereoStands(done, 0)).toBe(true);
+		expect(songEnded(done)).toBe(done);
 	});
 });

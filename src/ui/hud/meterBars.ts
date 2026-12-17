@@ -180,9 +180,12 @@ export function createMeterBars(
 
 	function draw(r: Row, bar: Bar, held: boolean) {
 		const grown = barState(bar);
-		// Held, a bar keeps the ticks it has: the new one waits for the pickup word to land.
-		const max = held && r.max >= 0 ? Math.min(grown.max, r.max) : grown.max;
-		const lit = Math.min(grown.lit, max);
+		// Held, a bar keeps the ticks it has, both its max and its lit count: the new
+		// ones wait for the pickup word to land. A supply raises only the level
+		// (#1932), protoculture the max too (#488). It may still drain.
+		const was = held && r.max >= 0;
+		const max = was ? Math.min(grown.max, r.max) : grown.max;
+		const lit = Math.min(grown.lit, max, was ? r.lit : Infinity);
 		const state = max === grown.max ? grown.state : barState({ level: lit, max }).state;
 		if (max !== r.max) r.row.setAttribute('aria-valuemax', String(max));
 		if (lay(r, lit, max)) r.row.setAttribute('aria-valuenow', String(lit));
@@ -210,8 +213,9 @@ export function createMeterBars(
 			}
 		},
 		/**
-		 * For `ms`, no bar grows past the ticks it shows: protoculture's new tick
-		 * appears when the pickup word lands in the bars (#488), not before it.
+		 * For `ms`, no bar grows past the ticks it shows or lights more of them:
+		 * protoculture's new tick (#488) and a supply's refill (#1932) appear when
+		 * the pickup word lands in the bars, not before it.
 		 */
 		holdGrowth(ms: number) {
 			heldUntil = now() + ms;

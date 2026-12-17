@@ -56,8 +56,8 @@ export const BANDS = {
 	cells: 16,
 	/** A band's rectangles each cover at least this many cells the ones before left (0.08 m²: no mast, no post)... */
 	least: 8,
-	/** ...and no more than this many a band. */
-	max: 24,
+	/** ...and no more than this many a band (48 since #1858: at 24 the parking garage's open stairwell left a column and a rail short). */
+	max: 48,
 	/** A notch in a layer's plan this many cells deep or less is filled (`filled`): a reveal, a bay. */
 	notch: 2,
 	/** Two boxes are merged into the box round both where it is solid but for this share of it. */

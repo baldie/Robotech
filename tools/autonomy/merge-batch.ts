@@ -205,6 +205,20 @@ interface Run {
 	status: string;
 	conclusion: string | null;
 	detailsUrl?: string | null;
+	completedAt?: string | null;
+}
+
+/**
+ * A run as it really stands (#1973). GitHub can leave a check run `in_progress`
+ * while it already carries a `conclusion` and a `completed_at` (PR #1615's
+ * `visual` waited 48 h on one): such a run has finished, so it reads
+ * `completed`. A run without both still reads by its `status`, so a check
+ * that is genuinely running stays running. The gates are unchanged: it still
+ * has to have concluded `success` to count green.
+ */
+export function settledRun<R extends Run>(run: R): R {
+	if (run.status === 'completed' || run.conclusion == null || !run.completedAt) return run;
+	return { ...run, status: 'completed' };
 }
 
 export type BatchOutcome =
@@ -216,10 +230,12 @@ export type BatchOutcome =
 
 /** How the batch head's `ci` and `visual` read, each by its latest run. */
 export function batchOutcome(runs: Run[], checks: readonly string[]): BatchOutcome {
-	const latest = (name: string) =>
-		runs
+	const latest = (name: string) => {
+		const r = runs
 			.filter((r) => r.name === name)
 			.reduce<Run | null>((a, r) => (a === null || r.id > a.id ? r : a), null);
+		return r && settledRun(r);
+	};
 	const failed: string[] = [];
 	let url: string | undefined;
 	let cancelled = false;

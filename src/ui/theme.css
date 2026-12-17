@@ -958,9 +958,41 @@ body[data-prompts] :is(#repair-radial, #use-hold) .say {
 		transform: translateY(-0.35rem) rotate(8deg);
 	}
 }
+/* Its countdown (#1969): whole seconds till the song lets go, beside the
+   note, in its pink, ink-outlined like the ? and !. It sits off the note's
+   right, so the note stays centred over the foe. It blinks, on twos, for the
+   last 3 seconds; with reduced motion it turns white instead. A guess for a
+   taste:ui card. */
+.song-mark > .song-count {
+	position: absolute;
+	left: 100%;
+	bottom: 0.2rem;
+	font-family: var(--ui-font);
+	font-weight: 800;
+	font-size: 1.5rem;
+	line-height: 1;
+	font-variant-numeric: tabular-nums;
+	color: #ffa3e6;
+	-webkit-text-stroke: 0.14em var(--ui-ink);
+	paint-order: stroke fill;
+	text-shadow: 0 0.06em 0 var(--ui-ink);
+	white-space: nowrap;
+}
+.song-mark[data-blink] > .song-count {
+	animation: song-blink 0.5s steps(1, jump-end) infinite;
+}
+@keyframes song-blink {
+	50% {
+		opacity: 0.15;
+	}
+}
 @media (prefers-reduced-motion: reduce) {
 	.song-mark > span {
 		animation: none;
+	}
+	.song-mark[data-blink] > .song-count {
+		animation: none;
+		color: #fff;
 	}
 }
 /* The missiles' lock (#221): a diamond round the marker, ink-outlined, its

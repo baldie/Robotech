@@ -5,6 +5,7 @@ import {
 	candidates,
 	capAllows,
 	checksGreen,
+	longWaits,
 	decide,
 	deploysAdded,
 	deploysInLastDay,
@@ -48,6 +49,7 @@ import {
 	parseBatchState,
 	parseMemberTdd,
 	planBatch,
+	settledRun,
 	tddLines,
 	type BatchPr
 } from './merge-batch.ts';
@@ -79,6 +81,80 @@ const run = (name: string, conclusion: string | null, status = 'completed'): Che
 	conclusion
 });
 const GREEN = (): CheckRun[] => [run('ci', 'success'), run('visual', 'success')];
+
+/**
+ * #1973: PR #1615's `visual`, check run 152893871433, exactly as GitHub left
+ * it: `in_progress`, yet concluded `success` with a `completed_at`.
+ */
+const HUNG_VISUAL = (): CheckRun => ({
+	id: 152893871433,
+	name: 'visual',
+	status: 'in_progress',
+	conclusion: 'success',
+	completedAt: '2026-12-15T20:43:02Z',
+	startedAt: '2026-12-15T20:20:11Z'
+});
+/** A check that is genuinely still running: no conclusion, no completed_at. */
+const RUNNING = (name: string): CheckRun => ({
+	id: nextId++,
+	name,
+	status: 'in_progress',
+	conclusion: null,
+	completedAt: null,
+	startedAt: '2026-12-15T20:20:11Z'
+});
+
+describe('settled check runs (#1973)', () => {
+	it('reads an in_progress run with a conclusion and completed_at as completed', () => {
+		expect(settledRun(HUNG_VISUAL()).status).toBe('completed');
+		expect(checksGreen([run('ci', 'success'), HUNG_VISUAL()])).toEqual({
+			green: true,
+			reason: 'ci and visual green'
+		});
+		expect(batchOutcome([run('ci', 'success'), HUNG_VISUAL()], ['ci', 'visual'])).toEqual({
+			kind: 'green'
+		});
+	});
+
+	it('keeps a genuinely running check counted as running', () => {
+		expect(checksGreen([run('ci', 'success'), RUNNING('visual')])).toEqual({
+			green: false,
+			reason: 'visual in_progress'
+		});
+		expect(batchOutcome([run('ci', 'success'), RUNNING('visual')], ['ci', 'visual'])).toEqual(
+			expect.objectContaining({ kind: 'pending', reason: 'visual in_progress' })
+		);
+		// A conclusion alone, without completed_at, is not enough.
+		const half = { ...HUNG_VISUAL(), completedAt: null };
+		expect(checksGreen([run('ci', 'success'), half]).green).toBe(false);
+	});
+
+	it('still needs success: a hung run that concluded failure is red, not green', () => {
+		const failed = { ...HUNG_VISUAL(), conclusion: 'failure' };
+		expect(checksGreen([run('ci', 'success'), failed])).toEqual({
+			green: false,
+			reason: 'visual failure'
+		});
+		expect(batchOutcome([run('ci', 'success'), failed], ['ci', 'visual']).kind).toBe('red');
+	});
+
+	it("settles main's ci the same way", () => {
+		const hungCi = { ...HUNG_VISUAL(), name: 'ci' };
+		expect(mainState('h', [hungCi])).toMatchObject({ green: true, ci: 'success' });
+		expect(mainState('h', [RUNNING('ci')])).toMatchObject({ green: false, ci: 'in_progress' });
+	});
+
+	it('logs the age of a required check running over 2 h', () => {
+		const now = new Date('2026-12-17T20:20:11Z');
+		expect(longWaits([run('ci', 'success'), RUNNING('visual')], now)).toEqual([
+			'visual in_progress for 48h'
+		]);
+		expect(longWaits([run('ci', 'success'), HUNG_VISUAL()], now)).toEqual([]);
+		expect(
+			longWaits([run('ci', 'success'), RUNNING('visual')], new Date('2026-12-15T21:20:11Z'))
+		).toEqual([]);
+	});
+});
 
 describe('candidates', () => {
 	it('drops drafts (Tower holds a PR by marking it draft) and fork heads, oldest first', () => {

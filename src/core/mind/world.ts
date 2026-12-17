@@ -13,7 +13,7 @@
  * Engine-free and deterministic.
  */
 import { missMacross } from '../city/billboard';
-import { parkedCars, plantedTrees } from '../city/dressing';
+import { plantedTrees, standingCars } from '../city/dressing';
 import { CITY, type CityLayout } from '../city/layout';
 import { closedEdges } from '../city/ways';
 import { HULL_WALLS, hullDepth, type Hull } from '../city/hull';
@@ -182,7 +182,7 @@ export function mindWorld(layout: CityLayout, windows = true): MindWorld {
 	if (layout.tunnel) solids.push(...tunnelMindSolids(layout.tunnel));
 	const things: Thing[] = [];
 	const add = (t: Omit<Thing, 'id'>) => things.push({ ...t, id: things.length });
-	for (const c of parkedCars(layout))
+	for (const c of standingCars(layout))
 		add({ x: c.x, y: c.y, z: c.z, height: 1.6, radius: 2.5, category: 'car' });
 	for (const p of layout.props)
 		if (p.kind === 'tree')
