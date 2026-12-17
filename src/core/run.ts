@@ -158,6 +158,9 @@ import {
 	shotEye,
 	spellbound,
 	stepHeld,
+	songDone,
+	songEnded,
+	caughtBefore,
 	stereoBlown,
 	stereoLost,
 	takeDisc,
@@ -1214,11 +1217,15 @@ export interface RunStep {
 	 * in endless. Said once, with the score's inputs for the high scores (#1589).
 	 */
 	readonly over?: RunOver;
-	/** Minmei's cassette this step (#450): taken from the shelf, put on, or the stereo destroyed. */
+	/**
+	 * Minmei's cassette this step (#450): taken from the shelf, put on, the
+	 * stereo destroyed, or the song played out in full (#1969: the audio stops on it).
+	 */
 	readonly cassette?: {
 		readonly taken: boolean;
 		readonly played: boolean;
 		readonly silenced: boolean;
+		readonly ended?: boolean;
 	};
 	/** Repair this step (#446): a toolkit taken from a rack, or the hull repaired. */
 	readonly repair?: { readonly taken: boolean; readonly repaired: boolean };
@@ -2382,9 +2389,10 @@ function freshSong(run: Run): Run {
 
 /**
  * Minmei's song (#450), last: the stereo destroyed by what blew up beside it
- * this step (the song cuts out, and every held Zentraedi wakes); else, while
- * it plays and once it has played alone its beat (#748), every Zentraedi in
- * earshot not yet held, or woken, is held. The step the beat ends, the
+ * this step (the song cuts out, and every held Zentraedi wakes), or the song
+ * played out in full (#1969, the same); else, while it plays and once it has
+ * played alone its beat (#748), every Zentraedi in earshot this boombox has
+ * never caught is held, each for its own rapture. The step the beat ends, the
  * nearest held is the cutscene's.
  */
 function song(step: RunStep, rules: CassetteRules): RunStep {
@@ -2395,12 +2403,20 @@ function song(step: RunStep, rules: CassetteRules): RunStep {
 	const playing = playingStereo(c, sites);
 	if (!playing) return step;
 	const stereo = playing.at;
-	const spots = rules.spots?.[c.on ?? 0] ?? [];
+	const on = c.on ?? 0;
+	const spots = rules.spots?.[on] ?? [];
 	const killed = (step.events ?? []).flatMap((e) => (e.kind === 'down' ? [e.at] : []));
 	const dumbs = (step.missiles?.bursts ?? []).filter((b) => b.dumb).map((b) => b.at);
 	const event = step.cassette ?? { taken: false, played: false, silenced: false };
 	if (stereoBlown(stereo, killed, dumbs, tuning))
 		return { ...step, run: silenceStereo(run), cassette: { ...event, silenced: true } };
+	// Played out in full (#1969): it stops, and every Zentraedi it still holds wakes.
+	if (songDone(c, run.clock, tuning))
+		return {
+			...step,
+			run: { ...wakeHeld(run), cassette: songEnded(c) },
+			cassette: { ...event, ended: true }
+		};
 	// The song plays alone for its beat first (#748): nobody notices it yet.
 	if (!beatOver(c, run.clock, tuning)) return step;
 	// Each the song takes stands on the street at its own spot before the shop
@@ -2410,6 +2426,8 @@ function song(step: RunStep, rules: CassetteRules): RunStep {
 		.map((f) => f!.transfix!.hold);
 	const take = (foe: Lead | null): Lead | null => {
 		if (!foe || foe.transfix || foe.drop || !engaged(foe)) return foe;
+		// This boombox caught it once already (#1969): it is immune to it.
+		if (caughtBefore(foe, on)) return foe;
 		if (!hearsSong(foe.position, playing, tuning)) return foe;
 		const feet = freeSpot(spots, taken, playing, tuning);
 		taken.push(feet);
@@ -2419,7 +2437,7 @@ function song(step: RunStep, rules: CassetteRules): RunStep {
 			rules.streets && foe.walker && foe.role !== 'boss'
 				? songRoute(rules.streets, foe.position, hold, rules.tops)
 				: null;
-		return transfix(foe, hold, rules.tops, tuning, route);
+		return transfix(foe, hold, rules.tops, tuning, route, on);
 	};
 	const taking = mapFoes(run, take);
 	let cassette = c;

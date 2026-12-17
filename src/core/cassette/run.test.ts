@@ -33,11 +33,13 @@ import { createBody, REGULT } from '../mind/regult';
 import {
 	beatOver,
 	CASSETTE,
+	type CassetteTuning,
 	createCassette,
 	cutsceneOn,
 	holdPoint,
 	playDisc,
 	songOn,
+	stereoStands,
 	takeDisc
 } from './cassette';
 import { PODS } from '../foes/pods';
@@ -156,13 +158,14 @@ const press = (on: number[]): RunInput => {
 };
 
 function go(run: Run, input: RunInput, n: number, rules: RunRules = r) {
-	const seen = { taken: 0, played: 0, silenced: 0, boarded: 0, fired: 0 };
+	const seen = { taken: 0, played: 0, silenced: 0, ended: 0, boarded: 0, fired: 0 };
 	for (let i = 0; i < n; i++) {
 		const s = stepRun(run, input, rules);
 		run = s.run;
 		if (s.cassette?.taken) seen.taken++;
 		if (s.cassette?.played) seen.played++;
 		if (s.cassette?.silenced) seen.silenced++;
+		if (s.cassette?.ended) seen.ended++;
 		if (s.foot?.boarded) seen.boarded++;
 		if (s.intruderFire?.shots.length) seen.fired++;
 	}
@@ -438,7 +441,12 @@ describe("Minmei's cassette in a run (#450)", () => {
 			...r,
 			pods: PODS,
 			waves: WAVES,
-			cassette: { sites, tops: () => 0, spots: [spots], tuning: CASSETTE }
+			cassette: {
+				sites,
+				tops: () => 0,
+				spots: [spots],
+				tuning: { ...CASSETTE, raptureGruntMs: 1e9 }
+			}
 		};
 		const start = createRun(rp, 'chase', 150);
 		const escort = { ...start.lead!, role: 'tactical' as const };
@@ -483,7 +491,12 @@ describe("Minmei's cassette in a run (#450)", () => {
 			...r,
 			pods: PODS,
 			waves: WAVES,
-			cassette: { sites, tops, tuning: { ...CASSETTE, leadMs: 0 }, streets: world }
+			cassette: {
+				sites,
+				tops,
+				tuning: { ...CASSETTE, leadMs: 0, raptureGruntMs: 1e9 },
+				streets: world
+			}
 		};
 		const start = createRun(rp, 'chase', 150);
 		// On its feet at an intersection blocks off, buildings between it and the shop.
@@ -526,5 +539,80 @@ describe("Minmei's cassette in a run (#450)", () => {
 		// A footfall every stride it ran.
 		expect(feet).toBeGreaterThan(Math.floor(run.lead!.walker!.stride / 9) - 2);
 		expect(feet).toBeGreaterThan(10);
+	});
+});
+
+describe("Minmei's song as a timed rapture (#1969)", () => {
+	/** `r`, with the song's numbers changed: short raptures and a short song keep these quick. */
+	const tuned = (over: Partial<CassetteTuning>, at: CassetteSites = sites): RunRules => ({
+		...r,
+		cassette: { ...r.cassette!, sites: at, tuning: { ...r.cassette!.tuning, ...over } }
+	});
+	const steps = (ms: number) => Math.ceil(ms / STEP_MS) + 1;
+
+	it('holds a Zentraedi for its rapture, then lets it go, and that boombox never holds it again', () => {
+		const rules = tuned({ raptureGruntMs: 2000 });
+		let run = standing(sites.stereos[0]!.at, 300, { cassette: takeDisc(createCassette(sites), 0) });
+		run = go(run, press([0]), 1, rules).run;
+		expect(run.lead!.transfix).toMatchObject({ state: 'held', forMs: 2000 });
+		expect(run.lead!.caughtBy).toEqual([0]);
+		run = go(run, press([]), steps(2000), rules).run;
+		expect(run.lead!.transfix!.state).toBe('woken');
+		// The song plays on, and it walks in earshot: immune.
+		expect(run.cassette!.phase).toBe('playing');
+		run = go(run, press([]), 60, rules).run;
+		expect(run.lead!.transfix!.state).toBe('woken');
+	});
+
+	it('lets a newcomer be caught with its own full countdown, and another boombox catch a freed one once', () => {
+		const two: CassetteSites = {
+			stores: [sites.stores[0]!, sites.stores[0]!],
+			stereos: [sites.stereos[0]!, shop(3, { x: 60, y: 0, z: boulevard + 600 })]
+		};
+		const rules = tuned({ raptureGruntMs: 2000 }, two);
+		const playOn = (j: number) => playDisc(takeDisc(createCassette(two), 0), j, 0);
+		// Caught by boombox 0 before: its song passes it by.
+		const freed = standing(sites.stereos[0]!.at, 300, { cassette: playOn(0) });
+		const immune = { ...freed, lead: { ...freed.lead!, caughtBy: [0] } };
+		expect(go(immune, press([]), 2, rules).run.lead!.transfix).toBeUndefined();
+		// Never caught by boombox 1: its song takes it, for a full rapture.
+		const other = go({ ...immune, cassette: playOn(1) }, press([]), 2, rules).run;
+		expect(other.lead!.transfix).toMatchObject({ state: 'held', forMs: 2000 });
+		expect(other.lead!.caughtBy).toEqual([0, 1]);
+	});
+
+	it('gives stronger foes a shorter rapture', () => {
+		const at = (role: 'tactical' | 'officer' | 'armour' | 'siege') => {
+			let run = standing(sites.stereos[0]!.at, 300, {
+				cassette: takeDisc(createCassette(sites), 0)
+			});
+			run = { ...run, lead: { ...run.lead!, role } };
+			return go(run, press([0]), 1).run.lead!.transfix!.forMs;
+		};
+		expect(at('tactical')).toBe(40_000);
+		expect(at('officer')).toBe(25_000);
+		expect(at('armour')).toBe(25_000);
+		expect(at('siege')).toBe(15_000);
+	});
+
+	it('plays the song once in full, then stops: every held Zentraedi wakes, and the boombox stands', () => {
+		const rules = tuned({ songMs: 3000 });
+		let run = standing(sites.stereos[0]!.at, 300, { cassette: takeDisc(createCassette(sites), 0) });
+		run = go(run, press([0]), 1, rules).run;
+		expect(run.lead!.transfix!.state).toBe('held');
+		const { run: after, seen } = go(run, press([]), steps(3000), rules);
+		expect(seen.ended).toBe(1);
+		expect(after.cassette!.phase).not.toBe('playing');
+		expect(songOn(after.cassette, after.clock)).toBe(false);
+		expect(stereoStands(after.cassette!, 0)).toBe(true);
+		expect(after.lead!.transfix!.state).toBe('woken');
+		// It never loops: no second end, and nobody held again.
+		const later = go(after, press([]), 120, rules);
+		expect(later.seen.ended).toBe(0);
+		expect(later.run.lead!.transfix!.state).toBe('woken');
+	});
+
+	it('plays for the recording’s whole length as it ships', () => {
+		expect(CASSETTE.songMs).toBe(390_000);
 	});
 });
