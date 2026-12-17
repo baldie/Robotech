@@ -13,6 +13,7 @@ import {
 	takeToolkit,
 	type Rack
 } from './repair';
+import { HOLDS } from '../hold/hold';
 
 const racks: Rack[] = [
 	{ building: 4, at: { x: 100, y: 0, z: 0 } },
@@ -56,7 +57,7 @@ describe('repairOffer (#446)', () => {
 describe('holdRepair (#446)', () => {
 	it('fills only while held beside the Veritech, keeps its place when let go, and spends the toolkit full', () => {
 		let r = takeToolkit(createRepair());
-		const steps = Math.ceil(REPAIR.holdMs / STEP_MS);
+		const steps = Math.ceil(HOLDS.repair / STEP_MS);
 		// Half, then let go: the fill stops where it is.
 		for (let i = 0; i < steps / 2; i++) r = holdRepair(r, 'repair', true, STEP_MS).repair;
 		const half = repairFill(r);
@@ -87,8 +88,8 @@ describe('holdRepair (#446)', () => {
 			ms += STEP_MS;
 			if (h.done) break;
 		}
-		expect(ms).toBeGreaterThanOrEqual(REPAIR.holdMs);
-		expect(ms).toBeLessThan(REPAIR.holdMs + STEP_MS + 1e-9);
+		expect(ms).toBeGreaterThanOrEqual(HOLDS.repair);
+		expect(ms).toBeLessThan(HOLDS.repair + STEP_MS + 1e-9);
 	});
 
 	it('a spare comes up without a toolkit (David, #451)', () => {
@@ -106,7 +107,7 @@ describe('a rack holds one kit (#925)', () => {
 		expect(r.rack).toBe(4);
 		expect(emptyRacks(r)).toEqual([4]);
 		const spent = holdRepair(
-			{ ...r, heldMs: REPAIR.holdMs - STEP_MS },
+			{ ...r, heldMs: HOLDS.repair - STEP_MS },
 			'repair',
 			true,
 			STEP_MS

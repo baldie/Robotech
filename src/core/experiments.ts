@@ -71,39 +71,6 @@ export function choice(
 
 /** What ships behind the Experimental section. Everything is off by default. */
 export const EXPERIMENTS: readonly Experiment[] = [
-	// `?barragewarn=alarm|wail` (core/beacon/barrage pickBarrageWarn, render/city/barrageRing,
-	// ui/barrageSiren, ui/hud/barrageAlert): `sim` (the volley held to the warning) and `view`
-	// (which siren). The beacon's Destroid barrage warns first (#1618): a red ring round the
-	// zone, a siren, and a HUD alert for a pilot inside a building in it.
-	choice({
-		param: 'barragewarn',
-		label: 'Barrage warning',
-		about:
-			"Planting the beacon sounds a siren and draws a red ring round the Destroid's strike zone; inside a building there, the HUD tells you to get out. Pick the siren",
-		issue: 1694,
-		options: [
-			{ value: 'off', label: 'Off' },
-			{ value: 'alarm', label: 'SDF-1 alarm' },
-			{ value: 'wail', label: 'SDF-1 alarm, slowed to a wail' }
-		]
-	}),
-	// `?livery=blue|green|yellow|purple` (core/livery/livery pickLivery, render/city/pilotLivery):
-	// a `view` choice. The player's colour on the pilot's helmet stripe (#1578, #1550 A); the
-	// Veritech's parts follow after #1551.
-	choice({
-		param: 'livery',
-		label: 'Livery colour',
-		about:
-			"Your multiplayer colour on the pilot's helmet stripe, seen in single player. Red is today's; the Veritech follows later",
-		issue: 1578,
-		options: [
-			{ value: 'red', label: 'Red' },
-			{ value: 'blue', label: 'Blue' },
-			{ value: 'green', label: 'Green' },
-			{ value: 'yellow', label: 'Yellow' },
-			{ value: 'purple', label: 'Purple' }
-		]
-	}),
 	// `?mptabs=on` (core/net/mpTabs pickMpTabs, render/mp/tabs): a `sim` switch. Multiplayer
 	// phase 1a's tracer (#1556): open two windows, and each sees the other's Veritech; each
 	// page's own run is a city visit with the waves off while it is on.
@@ -114,6 +81,17 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			"Open the game in two windows side by side: each sees the other's Veritech, tinted and named. A city visit with no waves; one pilot at a time (the window you clicked flies)",
 		issue: 1556
+	}),
+	// `?mphost=on` (core/net/host pickMpHost, render/mp/tabs): a `sim` switch. Multiplayer
+	// phase 1b (#1799): with the two-tabs tracer on, its room is the server's
+	// (`npm run mp:server`), so two machines see each other; offline says so and changes nothing else.
+	toggle({
+		param: 'mphost',
+		on: 'on',
+		label: 'Multiplayer tracer: through the server',
+		about:
+			'With Multiplayer tracer: two tabs on, the room is the multiplayer server (npm run mp:server) instead of this browser, so two machines see each other. Offline when it is not running',
+		issue: 1799
 	}),
 	// `?economy=on` (core/economy pickEconomy; ui/hud/storeHud): `sim`.
 	// The endless-waves economy (#1616): dolls are Protoculture to spend, a countdown between
@@ -126,32 +104,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'Dolls become Protoculture to spend: a countdown between waves, and at a depot 1-4 buy a beacon, missiles or a max upgrade; N is Ready',
 		issue: 1616
 	}),
-	// `?aiedit=on` (core/ai/behaviourEdit aiEditEnabled, ui/aiEditor/panel): an AI button
-	// and the I key open the intruder's behaviour table over play.
-	toggle({
-		param: 'aiedit',
-		on: 'on',
-		label: 'AI behaviour editor',
-		about:
-			'An AI button (or I) opens the five intruder rules over play: edit them, watch its scores, export',
-		issue: 286
-	}),
-	// `?at=inside`, the interior's own capture pose, opens in the city (core/city/pick);
-	// `?interior=<n>` still picks a building. Kept until the pilot can leave the
-	// Veritech in the city and walk round (David, 2026-12-09).
-	// `?at=chase` (#392, core/city/pick wantsChase, core/run 'chase'): the city,
-	// the arrival already over and the intruder ahead.
-	choice({
-		param: 'at',
-		label: 'Start in',
-		about: 'Where a new run opens: the usual start, inside a building, or the city mid-chase',
-		issue: 392,
-		options: [
-			{ value: 'normal', label: 'Normal start' },
-			{ value: 'inside', label: 'Inside a building' },
-			{ value: 'chase', label: 'City chase' }
-		]
-	}),
 	// `?hazards=on` (core/city/hazards pickHazards, render/city/breakablesView): a dented
 	// car's lamps blink amber with its alarm. `?hazards=off` is the default, by link too.
 	toggle({
@@ -161,19 +113,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			"A dented car's hazard lights blink amber with its alarm, front and back, and stop when it does",
 		issue: 807
-	}),
-	// `?prefabs=old` (core/city/prefabs pickPrefabs): a `sim` switch. A few lots take Low Poly
-	// Tactical City's whole buildings, sealed (#1295); this keeps the generated ones everywhere.
-	choice({
-		param: 'prefabs',
-		label: 'Pre-built buildings',
-		about:
-			"Pre-built: a few lots hold a whole modelled building from a pack (a bank, city hall, shops, flats, a warehouse, a cafe, a parking garage), sealed shut. Old: every building the generator's",
-		issue: 1295,
-		options: [
-			{ value: 'prefab', label: 'Pre-built buildings' },
-			{ value: 'old', label: 'Old' }
-		]
 	}),
 	// `?whitedragon=on` (core/city/pick pickWhiteDragon, core/city/whiteDragon): the White
 	// Dragon's units as a small family restaurant left mid-meal (#1318). `sim`: its tables,
@@ -196,6 +135,17 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'One or two protoculture dolls a run sit just behind a second-floor window and glint through the glass while you are in the Veritech. In Battloid, Use punches through the window and grabs one, in a short cut from inside the room; any button skips it',
 		issue: 1483
+	}),
+	// `?biomecard=on` (core/biomeCard pickBiomeCard, render/biomeReady, ui/biomeCard): `sim`.
+	// After the start, black with the biome's name until the renderer is ready, then a fade,
+	// and only then does the run's clock start (#1756).
+	toggle({
+		param: 'biomecard',
+		on: 'on',
+		label: 'Biome card',
+		about:
+			"After you start, black with the place's name until everything has loaded, then a fade in; the clock starts after it",
+		issue: 1756
 	})
 ];
 

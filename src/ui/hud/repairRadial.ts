@@ -10,7 +10,7 @@
  * on foot beside the damaged Veritech with a kit (core/depot/repair
  * `repairOffer` 'repair'), so it says "hold this" before the first press.
  * While the key is held the ring fills clockwise from twelve o'clock over the
- * hold (REPAIR.holdMs); let go, it stops where it is (the run keeps `heldMs`),
+ * hold (HOLDS.repair, core/hold, #1764); let go, it stops where it is (the run keeps `heldMs`),
  * and the letter stops looking pressed.
  *
  * `?repairhud=old` is the kill switch: #446's ring (repairRing.ts), drawn

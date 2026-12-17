@@ -9,9 +9,10 @@
  *   planted beacon, shown as a red ring to everyone (render/city/barrageRing).
  * - **The warning** runs from the plant to the first round landing
  *   (`firstLandAt`): an air-raid siren heard round the zone (ui/barrageSiren)
- *   and, for a pilot inside a building in the zone (`indoorAlert`), a HUD alert
- *   that names the danger and points the way out (ui/hud/barrageAlert). It is
- *   never shorter than `warnMs` (`warned` holds the volley back if need be).
+ *   and, for every pilot wherever they are, a HUD alert that names the danger
+ *   (ui/hud/barrageAlert); it turns red while the pilot is in the zone
+ *   (`inZone`, #1727) and points the way out. It is never shorter than
+ *   `warnMs` (`warned` holds the volley back if need be).
  * - **Then it hurts:** its rounds and the buildings it brings down hurt any
  *   player there (`caughtIn`, `fellHarms`): the one exception to "no friendly
  *   fire" (spec section 7.4). Players' own fire still passes through teammates.
@@ -38,22 +39,14 @@ export const BARRAGE = {
 
 export type BarrageTuning = { readonly [K in keyof typeof BARRAGE]: number };
 
-/** `?barragewarn=`: off (today), the SDF-1's alarm as recorded, or slowed to a wail. */
-export type BarrageWarnPick = 'off' | 'alarm' | 'wail';
-
 /**
- * `?barragewarn=alarm|wail` (Options > Experimental > Barrage warning; #1618):
- * the warning in single player. `sim` (the volley held to the warning) and
- * `view` (which siren): any word but `off` turns it on.
+ * `?barragewarn=off` (#1618, #1727): the warning's kill switch, `sim` (the
+ * volley held to the warning) and `view` (the ring, the siren, the alert).
+ * On by default since David's verdict on card #1694; any other word, or none, leaves it on.
  */
-export function pickBarrageWarn(search: string): BarrageWarnPick {
-	const word = new URLSearchParams(search).get('barragewarn')?.trim().toLowerCase();
-	return word === 'alarm' || word === 'wail' ? word : 'off';
-}
-
-/** The barrage's warning tuning for the rules, null with the warning off. */
 export function barrageWarn(search: string): BarrageTuning | null {
-	return pickBarrageWarn(search) === 'off' ? null : BARRAGE;
+	const word = new URLSearchParams(search).get('barragewarn')?.trim().toLowerCase();
+	return word === 'off' ? null : BARRAGE;
 }
 
 /**
@@ -113,26 +106,30 @@ export function barrageZone(
 	return { at: b.planted.at, radius: w.radius, warn: left > 0, left };
 }
 
-/** A pilot inside a building in the zone: which, and the way out of the ring. */
-export interface IndoorAlert {
-	readonly building: number;
+/** A pilot in the zone (#1727): how far out, the way out, and the building they are in, if any. */
+export interface InZone {
 	/** Metres on plan to the ring's edge, straight out. */
 	readonly clear: number;
 	/** The heading out of the ring on plan (radians about +y, 0 = +z): away from the beacon. */
 	readonly away: number;
+	/** The building the pilot is inside (under a roof part); null outdoors, on a roof, or in a machine. */
+	readonly building: number | null;
 }
 
 /**
- * The pilot's soles at `pilot` inside a building in `zone`: under a roof part
- * (its footprint, from its floor to `headroom` under its top). Out on a roof,
- * on the street or past the ring: null. They cannot see the ring from in there.
+ * The pilot at `pilot` in `zone`: anywhere within its ring on plan (on the
+ * ring's edge counts), whatever they are in and at any height (#1727, David:
+ * "turn red whenever they're in the blast zone"). Past the ring: null.
+ * `building` is the roof part they stand under (its footprint, from its floor
+ * to `headroom` under its top), for the view and the checks; it never changes
+ * whether they are in.
  */
-export function indoorAlert(
+export function inZone(
 	zone: BarrageZone | null,
 	pilot: Vec3 | null,
 	roofs: readonly RoofPart[],
 	w: BarrageTuning = BARRAGE
-): IndoorAlert | null {
+): InZone | null {
 	if (!zone || !pilot) return null;
 	const dx = pilot.x - zone.at.x,
 		dz = pilot.z - zone.at.z;
@@ -147,23 +144,38 @@ export function indoorAlert(
 			pilot.y >= r.y0 - w.headroom &&
 			pilot.y < r.y1 - w.headroom
 	);
-	if (!inside) return null;
 	return {
-		building: inside.building,
 		clear: zone.radius - d,
-		away: d > 1e-6 ? Math.atan2(dx, dz) : 0
+		away: d > 1e-6 ? Math.atan2(dx, dz) : 0,
+		building: inside?.building ?? null
 	};
+}
+
+/**
+ * Where the pilot is, for the zone (#1727): out of the machine (on foot, on
+ * the tram, or at the wheel, where `foot` is seated in the car and follows
+ * it) their soles; in the machine, its position.
+ */
+export function pilotAt(run: {
+	readonly foot: { readonly position: Vec3 } | null;
+	readonly craft: { readonly position: Vec3 };
+}): Vec3 {
+	return run.foot?.position ?? run.craft.position;
 }
 
 /** What a step says about the barrage (`RunStep.barrage`): plain data for the wire. */
 export interface BarrageView extends BarrageZone {
 	/** The warning began this step: the beacon was planted. */
 	readonly siren?: true;
-	/** The pilot is inside a building in the zone. */
-	readonly alert: IndoorAlert | null;
+	/** The pilot is in the zone now (#1727): the alert goes red. Null: out of it. */
+	readonly inZone: InZone | null;
 }
 
-/** The step's view of the barrage: the zone after the step, the siren's edge, the pilot's alert. */
+/**
+ * The step's view of the barrage: the zone after the step, the siren's edge,
+ * and whether the pilot (`pilot`: wherever they are, on foot, at the wheel or
+ * in the machine) is in the zone.
+ */
 export function barrageView(
 	before: Beacon | null | undefined,
 	after: Beacon | null | undefined,
@@ -180,7 +192,7 @@ export function barrageView(
 	return {
 		...zone,
 		...(siren ? { siren: true as const } : {}),
-		alert: indoorAlert(zone, pilot, roofs, w)
+		inZone: inZone(zone, pilot, roofs, w)
 	};
 }
 
