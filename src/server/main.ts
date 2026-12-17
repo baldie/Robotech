@@ -4,10 +4,10 @@
  * machines. A host that names its own port (`PORT`, as Cloud Run does, #1586)
  * gets that one. `MP_ORIGINS` adds allowed origins, comma separated: a second
  * machine on the same network opening the game from this one's dev server.
- * Turn on Options > Experimental > Multiplayer tracer: two tabs, and through
- * the server, in each browser. A page dials ws://localhost:4188, its own
- * machine, so a second machine adds `?mpserver=ws://<this machine's LAN
- * address>:4188` to its link to reach this one.
+ * No page joins it since the multiplayer tracer switch was deleted (#1880 A,
+ * #1898); a later phase brings its own switch. Until then `pickMpHost`
+ * (core/net/host) names the address: ws://localhost:4188, or a second
+ * machine's `?mpserver=ws://<this machine's LAN address>:4188`.
  */
 import process from 'node:process';
 import { MP_SERVER_PORT } from '../core/net/host';
