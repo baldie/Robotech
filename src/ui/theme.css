@@ -1715,8 +1715,49 @@ body[data-telemetry='boot'] #lock {
 	outline: 2px solid var(--ui-focus);
 	outline-offset: 2px;
 }
-#economy .chip.dim :is(.cap, .say, .price) {
+#economy .chip.dim :is(.cap, .say, .price, .level, .note) {
 	opacity: 0.45;
+}
+/* #1822: an upgrade's level after its word, a line's note (the load it
+   replaces) small under the word's line, "Maxed" or "Free" without the
+   unit, and the pad's cursor ringed in amber. */
+#economy .chip .level {
+	color: var(--ui-amber);
+	font-size: 0.85em;
+}
+#economy .chip .note {
+	flex-basis: 100%;
+	text-align: left;
+	order: 9;
+	padding-left: 2.9em;
+	font-size: 0.62em;
+	color: var(--ui-phos);
+	text-transform: none;
+	letter-spacing: 0.02em;
+}
+#economy .chip .price.word::after {
+	content: none;
+}
+/* Two or three to a row on a phone (#1822): no room for the unit's word;
+   the wallet's line and the title say Protoculture. */
+@media (orientation: portrait), (orientation: landscape) and (max-height: 30rem) {
+	#economy .chip {
+		padding-right: 0.6rem;
+		font-size: clamp(0.7rem, 2.3vmin, 1rem);
+	}
+	#economy .chip .price::after {
+		content: none;
+	}
+	#economy .chip .note {
+		padding-left: 0.2em;
+	}
+}
+#economy .chip.maxed .price {
+	color: var(--ui-phos);
+}
+#economy .chip.cursor {
+	border-color: var(--ui-amber);
+	box-shadow: 0 0 0 2px var(--ui-ink);
 }
 /* The biome card (#1756): the place in amber capitals, its line in dim phosphor, on black. */
 #biome-card {
