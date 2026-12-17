@@ -1,8 +1,8 @@
 // The boot-chunk guard (#1559; multiplayer spec §10, phase 1a's "Guard", and
 // §11 rule 6). Single player's first load must not grow by a byte of
 // multiplayer code: the tracer (core/net/mp, render/mp) and the server
-// (src/server) load in their own chunks, and only while a switch is on
-// (`?mptabs=on`, core/net/mpTabs, which is the one piece the page must read
+// (src/server) load in their own chunks, and only on a debug word
+// (`?mpghosts=N`, core/net/mpGhosts, which is the one piece the page must read
 // at boot). Two checks share these functions:
 //
 //   - `bootChunk.test.ts`, in ci:fast: the static import closure of
@@ -156,7 +156,7 @@ export function judgeBoot(m: BootMeasure, budget: BootBudget): BootVerdict {
 	if (m.multiplayer.length)
 		lines.push(
 			`Multiplayer code is in the boot chunk (#1559): ${m.multiplayer.join(', ')}.`,
-			'Single player must not load it: import it with a dynamic import() behind its switch (core/net/mpTabs).'
+			'Single player must not load it: import it with a dynamic import() behind its debug word (core/net/mpGhosts).'
 		);
 	if (m.bytes > budget.bytes)
 		lines.push(
