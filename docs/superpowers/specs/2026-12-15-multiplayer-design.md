@@ -120,9 +120,15 @@ His words, from #1527, kept verbatim where they are his.
 
 | | Fields | Verdict |
 |---|---|---|
-| The player's | `craft`, `craftBefore`, `mode`, `gear`, `boost`, `wheels`, `intro`, `autopilot`, `arrival`, `shield`, `death`, `alarmAt`, `gun`, `missiles`, `meters`, `foot`, `footBefore`, `drive`, `tramRide`, `look`, `hangar`, `noise` | Become one record per player. |
-| The world's | `clock`, `lead`, `waves`, `raid`, `supplies`, `broken`, `cars`, `smashed`, `carStrikes`, `spacy`, `cassette`, `beacon`, `repair`, `hand` | Stay on the world. The held items (`cassette`, `beacon`, `repair.toolkit`) are world objects with one holder each, and need a holder id. |
+| The player's | `craft`, `craftBefore`, `mode`, `gear`, `boost`, `wheels`, `intro`, `autopilot`, `arrival`, `shield`, `death`, `alarmAt`, `gun`, `missiles`, `meters`, `foot`, `footBefore`, `drive`, `tramRide`, `look`, `hangar` (part: see below), `noise`, `wallet`, `windowCut`, `spacy` (since #1771, as section 4.2 says) | Become one record per player. |
+| The world's | `clock`, `lead`, `waves`, `raid`, `supplies`, `broken`, `cars`, `smashed`, `carStrikes`, `dolls`, `cassette`, `beacon`, `repair`, `hand` | Stay on the world. The held items (`cassette`, `beacon`, `repair.toolkit`) are world objects with one holder each, and need a holder id. |
 | Mixed | `mission` (the space chase: one `player` position for the portal test, a route built from the player's pose, `sequencer.ts:76-99, 449-520`) | Single-player shaped. Section 7.2. |
+
+**Updated by the #1942 audit** (read at `bf3e44d`, [the audit comment on #1942](https://github.com/baldie/Robotech/issues/1942); findings ECO-1, OWN-1, OWN-2, OWN-5). The table above first listed `spacy` as the world's, which contradicted section 4.2, and left out `wallet`, `windowCut` and `dolls`; it now files them. Three fields split further than one row can say:
+
+- **`hangar` mixes three owners.** `spares` is the player's; `firedAt`, `untouched` and `bay` belong to the machine; `wreck` is the world's. Phase 4a item 5 splits it along those lines.
+- **`death.hits` is the machine's**, not the player's: the hull that took the hits is the machine. The rest of `death` stays with the player.
+- **The repair kit is not one world object.** Each depot has its own rack, so the kit in hand is per player, and the world's `Repair` keeps only `gone` (which racks are empty). The "one holder" rule above applies to the cassette and the beacon; the kit is a player's.
 
 What follows from that:
 
@@ -315,6 +321,7 @@ Additions to `messages.ts`; everything stays plain data and every message is che
 | `roster { joined / left }`, `chat`, `typing`, `pong`, `bye { why }` | A name is fixed for the life of a seat. |
 
 - **The record carries only what the player's hands did.** `speedBonus` leaves the wire type: it is derived, and the step computes it. The aim crosses as a point only; the room builds the sight's `limits`, `reach` and `cone` from its rules and the seat's lens. On foot, `warp`, `ride` and `taken` leave the wire type too: the lift's ride moves into the step (phase 4a, item 8) before any room steps a pilot. **When each part lands:** the wire type, its key-list test and the clamps in phase 1a; `warp`, `ride` and `taken` off the local record in 4a; the server-built sight and the ignored `speedBonus` enforced in 4b, where a room first steps a seat. Until 4b nothing steps a stranger's record, so nothing is exposed in between. Every axis is clamped at the door, in the room and in the local server alike, so single player and a hosted world clamp the same way: `pitch`, `yaw`, `roll`, `ground.turn`, `ground.strafe`, `look`, `forward` and `right` to [-1, 1], the throttle to [0, 1], and the pilot's `turn` and `tilt` to half a turn a step. Those two are not stick axes: the look adds up mouse and thumb travel with no ceiling (`src/core/input/foot.ts:61-73`, added straight to the yaw at `src/core/onfoot/pilot.ts:283`), so their bound is only a guard against nonsense, set where no real device reaches it, and a recorded fast mouse flick must pass the door unchanged. The wire type is its own interface, not `InputIntent` with fields hidden, so a field added to the intent later does not reach the wire by accident; a test compares the two key lists and fails on a new one until someone decides.
+- **The clamps on the local server too** (#1942 audit, NET-8 / PRS-13). At `bf3e44d` only the room clamps (`clampWire`); the local server that single player runs through passes a record unclamped, and a record's `speedBonus` still passes when no wake is live (`run.ts:4905-4911`). The clamps above apply on the local server as well; #1977, filed with the audit, builds that.
 - **A hosted room refuses** `world`, `start`, `clear` and every act but `suspend`: the server builds its own rules and runs, and (after the split) the world's breakables are its own. A local room keeps accepting what it accepts today until the split removes the need.
 - **The rules' data comes from the server.** A world's `search` is empty and its `lowPower` is fixed, so every seat builds the same city whatever its link or device. A switch tagged `sim` is the server's; a switch tagged `view` stays the player's. (CLAUDE.md already requires the tag; this is what it was for.) The low-power question, whether a phone can afford the full pavement's boxes in its prediction, is measured in phase 4.
 - **Versions.** `NET_VERSION` is bumped for protocol 2. A stale tab meeting a newer server gets `refused: version` and a "Reload to update" line. The page and the server deploy separately, so this will happen.
@@ -468,6 +475,7 @@ One window, opened by choosing a world on the title (6.1): the name and colour f
 - **A hidden tab** sends `suspend` (the stick lets go) and the craft stays in the world, as with the menu open. If the socket then drops, the hold above applies.
 - **Leaving and coming back** to the same world inside the same wave gives the same seat state: a player who was MIA is still MIA (section 8.2). The token decides, not the name.
 - **Idle**: no input for 3 minutes frees the seat, with a warning line at 2:30.
+- **A driven car is parked on leave** (#1942 audit, OWN-11; phase 2): a player who leaves or is freed while driving leaves the car parked where it stopped, with no driver.
 
 ## 7. In the world
 
@@ -728,6 +736,7 @@ Two windows, not two tabs, and one pilot at a time. The review proposed "two tab
 - The title's row of world buttons (6.1): one button per world (biome, wave, `n/8`, ping), lowest wave first, full worlds locked, the "MULTIPLAYER · N playing" heading, the quiet offline and empty lines, wrapping on a phone.
 - The join window (6.2) for the chosen world, `robotech.name`, colour picking with the five and the generated three, taken colours, locked rows, ping, refusals, reconnect with a token, idle and leave.
 - Names: full cleaning, dedupe with numbers, the word list.
+- A driven car is parked on leave (section 6.3; #1942 audit, OWN-11).
 - The title itself is unchanged: click or Space still launches single player with no delay (call 1, decided #1546). The row is under the switch until the phase lands.
 - City arrival through the wall doors with the alarm, per craft, queued; the door's openness in core. **Worlds are city worlds through phase 6**; the space arrival and space rows come with phase 7.
 - **What that means while the room is still a relay.** The joiner's own page flies its arrival on the rails, as single player does, and the room relays the pose. The room owns the two things everyone must agree on, both pure functions it calls on its tick: the arrival queue (who goes when, 2 s apart) and the doors' openness (`doorsWanted` over the relayed poses). There are no foes yet, so "cannot be hit" and "not a target" have nothing to test here; those tests are phase 5's.
@@ -764,10 +773,33 @@ Two windows, not two tabs, and one pilot at a time. The review proposed "two tab
 1. **The golden, as a projection.** `goldenView(runOrWorld)` returns a fixed, flat shape: the clock, each player's pose, mode, shield, hull hits, meters and ammo, each foe's pose and health by stable id, the broken ids, the wave. Its hash is pinned for scripted single-player runs at fixed ticks. `fingerprint()` hashes the JSON's structure (`src/core/world/fingerprint.ts:8-17`), so a hash of the run itself would change with every renamed field and guard nothing; the projection is the only thing allowed to change shape, and only in this file. The scripts cover: deck to flight; a city run through three waves; on foot; a spare; a raid; the beacon; **driving a car; a tram ride; a lift; the cassette**.
 2. Hidden state into the run: the supply seed's position, the missile pool as a value (if 1a's prediction work has not already done it), the alarm list.
 3. Breakables, glass, ruins **and the protoculture pickups** into core, stepped on the tick; the `through`, `fell` and `collect` acts removed. The golden is re-pinned once here, on purpose, with a reviewer comparing before and after in shots.
+   - *Deferred here by the #1942 audit* (SIM-5, SIM-6 / PRS-8, PRS-6, PRS-7, PRS-9, ECO-8 / ECO-9 / NET-7):
+     - The step's calls back into the page: `CityBuilt.clearHatch` and `carCondition` (`cityRules.ts:373, 421`).
+     - The ruin kit keeps floor shells only for the one pilot's feet (`ruinView.fall`, `ruins.step(ms, feet)`).
+     - The glass causes decided on the page: the burner, the contact slam, stomps, foe landings and the foe pulse (`main.ts breakGlass`).
+     - Tree, A/C and car rays start at the drawn muzzle (`muzzleOf`) instead of `step.gun.from`.
+     - `worldStepMs`: a page copy of the MIA freeze, gated by a view switch (its rule is phase 5's too).
+     - The `reach.windows` and `reach.targets` closures read the pickup kit's `collected` set, and `dollShown` does not filter `taken`.
 4. Time: hit-stop and MIA slow motion made screen-only, as call 8 decided (#1553 B). The single-player change lands first, on its own (#1604).
+   - *Deferred here by the #1942 audit* (SIM-11 / PRS-10): the biome card (#1756) holds the run's steps on the page (`cardHolds`, skipping `netClient.step`, `main.ts:3507`). It must become screen-only or per player, as #1604 did for hit-stop and MIA.
 5. `Run` to `World`: players by id, machines as records, stable foe ids. Single player is one player.
+   - *Deferred here by the #1942 audit* (NET-6 / SIM-9 / PRS-15 / ECO-6, SIM-15 / CMB-6, CMB-5, OWN-10, OWN-4, OWN-9, PRS-2, NET-3 / OWN-12):
+     - Split `suspend` (and `strand`, `endless`, `quit`) into per-player and world parts. Today `suspendRun` rewrites every foe's `before`.
+     - Per-foe salt comes from `foe.id`, not the slot (`index*8+k+1`, `run.ts:3022`), which shifts when the foe list compacts.
+     - `Victim` is keyed by id.
+     - A driven car gets `drivenBy` on the world's car record, and boarding removes the stale parked record (today `carOffer` can offer the car someone is driving).
+     - The hand slot goes on the `Player` (`heldOf` reads world phases).
+     - `holdTrams` is called once per world tick with every body, not inside one pilot's step. (The audit's table files this under item 7, `stepWorld`; it lands with whichever of 5 and 7 comes first.)
+     - Delete the page's `seekingSpare` flag in favour of the player's record.
+     - The player id comes from the phase-2 reconnect token, never the room's `SeatId` (a connection).
 6. Events as one typed list with `who` and `at`; the page's local feedback keyed on its own id.
+   - *Deferred here by the #1942 audit* (CMB-4 / CMB-9, PRS-4 / PRS-5):
+     - `Hit.by` and a last hitter on the foe record, for kill credit (`Hit.shooter` is only a position today).
+     - The three direct `pilotKilled` calls (`worldStep.buildingDownAt` and run.ts's on-foot paths) go through `applyHit`.
+     - The effects the page derives by diffing two runs (`catapultFired`, `doorsShut`, `controlHandedOver`, `formChanged`, `tookOff`, `alarmDue`, `maxGains`) key on the local player's id.
+     - The raid tear is a `newHole` flag, not an object-identity compare.
 7. `stepWorld` over a map of inputs; `stepPlayer` split out for prediction; `stepReads` per player.
+   - *Deferred here by the #1942 audit* (SIM-7 / SIM-8): the `clear` message is per seat; today it drops every seat's presses.
 8. The rest of #835's list that this needs: tap and hold timers, and **the lift's ride in `footStage`** (the source of `warp`, `ride` and `taken`), into the step. `footSteer` is only the test hook and moves with it.
 
 **Tests, written first**
@@ -789,6 +821,12 @@ Two windows, not two tabs, and one pilot at a time. The review proposed "two tab
 3. Deltas against the acknowledged snapshot.
 4. The hosted room's inside swapped from the relay to one world. From here the server is the only truth about every player.
 
+*Deferred here by the #1942 audit* (NET-4 / SIM-10 / NET-5, CMB-10, PRS-11, NET-9b). No path reaches these today (only the page builds its own start), so they wait for the first room that steps a seat:
+- A hosted room refuses the capture `StartStage`s (`store`, `hull`, `pilot`, `foes`, `holes`) as it refuses `PROBE_ACTS`. Their counts are uncapped: `holes: 1e9` loops in `stageHoles`.
+- It also refuses `?aiedit` behaviour tables (read from localStorage, they swap rules mid-run).
+- A design note is owed on sight `limits` and `cone` that depend on screen size (the page's lens and the DOM): the room builds the sight, so it needs a rule for each seat's screen.
+- The relay's `worldView` layout hash leaves out `lowPower`.
+
 **Tests, written first**
 - Units: snapshot deltas (`apply(delta(a, b), a)` equals `b`, for generated pairs); a keyframe after any delta chain equals the state; **a dropped delta is recovered within one snapshot**.
 - Two-client harness, same seed and inputs, in **both clock modes**: both clients' views equal the server's world at every snapshot tick; the exact desync count is zero over 10,000 ticks on one engine.
@@ -806,6 +844,21 @@ Two windows, not two tabs, and one pilot at a time. The review proposed "two tab
 **Switch:** `mpcoop`, "Multiplayer: co-op waves".
 
 **In it:** shared foes; multi-target AI (7.5); no friendly fire (7.4); per-player MIA with the simplest return (through the doors after the wave); owned machines and reserved spares in play; pickups and held items with holders; cutscenes that hold nobody, and no wave cut scenes (#1599); no Restart pass (#1597); teammates on the radar as white rings with a colour dot, tags white with a colour dot (#1552, #1592); positional sound for others; wave budget scaled by players for the three waves.
+
+*Deferred here by the #1942 audit* (CMB-2, CMB-3, PRS-3, CMB-8, OWN-7, ECO-4, ECO-5, OWN-13, OWN-15, OWN-16, ECO-6, SIM-13):
+- The route lead's pacing reads `run.craft` (`stepLead`): a sixth "player" input beside `quarryOf`.
+- Split `run.noise` into a per-player racket and one world list, with `who` on player noises.
+- `AlertEvent` and `LockEvent` carry a target player id.
+- One barrage-harm path. `beacon/barrage` `caughtIn` and `fellHarms` have no caller, and the live path also drains machines. **Open question for David, not decided:** section 7.4 says the barrage hurts players "on foot"; whether it should also drain machines is his call.
+- The punch-in window cut holds nobody (today it freezes the whole world, `run.ts:1581`).
+- Ready is per player (already written on #1688).
+- The MIA gates in `advanceWaves`, `countdownLeft`, `endlessRun` and `quitRun` read one `death.mia`; each becomes a per-player or all-players rule.
+- A held seat's machines cannot be targeted, and a freed seat removes them.
+- At most one live machine per owner: an MIA return takes the waiting machine (#1774).
+- The spare bay seed (`spare.seed ^ clock`) gets a player term.
+- **Open:** who chooses at a shared Victory (today `endless` and `quit` come from any one client).
+- Ship-hit ambience (the SDF-1 hull hits, on `Math.random` and the page clock today) comes from the world's seed and clock.
+- **Open:** whose machine a repair kit may fix.
 
 **Tests, written first**
 - Units: `quarriesOf` (on foot, parked, arriving and MIA players); target choice as a table (seen over heard, near over far, the commit bonus, the switch on being hit, the cap of four alerts, the squad spread); with one player every choice equals today's (golden); landing and bay placement avoid all players.
@@ -826,6 +879,8 @@ Two windows, not two tabs, and one pilot at a time. The review proposed "two tab
 - Units for the run shape: out until the wave clears or 45 s; a solo MIA ends the world; all down ends it; a leaver is not down; **a rejoin in the same wave is still MIA**; **an idle seat is not counted in the budget or the alive cap and does not keep a world alive**; **the budget is recounted when a seat leaves**; a joiner's protoculture ticks; the world's wave is what the directory lists.
 - Loopback: 30 waves of a scripted run stay deterministic (fingerprint).
 - Server: a lost world closes, its players get the reason, a fresh world exists.
+
+*Deferred here by the #1942 audit* (ECO-3): the active seat count (`rules.players`, fixed per run today) becomes world state.
 
 ### Phase 7: both zones
 
