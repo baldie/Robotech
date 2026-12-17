@@ -178,7 +178,9 @@ export function strike(
 				{
 					victim: { kind: 'foe', index: i },
 					hits: n,
-					damage: DAMAGE.dumbfire
+					damage: DAMAGE.dumbfire,
+					// Its shield flares toward the burst (#1978), never the craft.
+					source: r.to
 				},
 				runRules
 			);

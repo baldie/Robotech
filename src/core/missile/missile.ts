@@ -152,6 +152,13 @@ export interface MissileState {
 	salvoDumb: boolean;
 	/** The id of the foe the salvo going out homes on (#1540); -1: none. */
 	salvoOn: number;
+	/**
+	 * What the missiles aimed at this step (#1978), as the sim picked it with
+	 * its occluders: a foe's id, `AIM_UNNAMED` for a target with none (space's
+	 * one intruder), null for nothing. The lock reticle draws this (run.ts
+	 * `lockedAt`); the page never picks its own. Absent: not stepped yet.
+	 */
+	aim?: number | null;
 	/** Counts, for the HUD, a headless check and the trails. */
 	salvos: number;
 	launched: number;
@@ -205,6 +212,9 @@ export interface MissileFoe {
 }
 
 const vec = (): Vec3 => ({ x: 0, y: 0, z: 0 });
+
+/** `MissileState.aim` for a target with no id (#1978): space's one intruder. */
+export const AIM_UNNAMED = -1;
 
 export function createMissiles(slots = MISSILE_SLOTS): MissileState {
 	return {
@@ -312,6 +322,8 @@ export function stepMissiles(
 	t: MissileTuning = MISSILE
 ): MissileStep {
 	const dumb = world.load === 'dumbfire';
+	// What the reticle draws (#1978): this step's target, whether or not a lock builds on it.
+	state.aim = world.target === null ? null : (world.targetId ?? AIM_UNNAMED);
 	// A dumbfire never locks: the seeker sleeps while the bay holds one.
 	state.lock = stepLock(
 		state.lock,

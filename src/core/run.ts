@@ -285,7 +285,13 @@ import {
 	type Tier
 } from './combat/damage';
 import type { FoeShieldTuning } from './combat/foeShield';
-import { createMissiles, missilesReady, type Burst, type MissileState } from './missile/missile';
+import {
+	AIM_UNNAMED,
+	createMissiles,
+	missilesReady,
+	type Burst,
+	type MissileState
+} from './missile/missile';
 import {
 	baseMeters,
 	loadBay,
@@ -3821,7 +3827,11 @@ export interface Hit {
 	readonly flare?: { readonly strength: number; readonly direction: Vec3; readonly range?: number };
 	/** On the machine: it reaches the hull whatever the shield holds (a dumbfire point blank). */
 	readonly through?: boolean;
-	/** Where it came from (#771), for the MIA camera; null when unknown. */
+	/**
+	 * Where it came from (#771): on the machine, for the MIA camera; on a foe,
+	 * the side its shield flares (#1978), ahead of `shooter`, as a blast's
+	 * centre. Null or absent when unknown.
+	 */
 	readonly source?: Vec3 | null;
 	/** Where on a foe it struck (#1394): under its hips, it lames that leg. Absent: unknown. */
 	readonly at?: Vec3;
@@ -3894,7 +3904,9 @@ export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
 			const armour = {
 				shields: rules?.foeShields ?? null,
 				pods: rules?.pods ?? null,
-				from: run.craft.position,
+				// The flare faces where the blow came from (#1978): a blast's centre,
+				// else the shooter, else where it struck, else the craft as before.
+				from: hit.source ?? hit.shooter ?? hit.at ?? run.craft.position,
 				atMs: run.clock
 			};
 			const roused = (foe: Lead) => (hits > 0 && foe.transfix?.state === 'held' ? wake(foe) : foe);
@@ -4799,6 +4811,20 @@ export function missileTarget(run: Run, occluders: Occluders | null = null): Vec
 	// Behind the SDF-1's hull (#971 S2), nothing locks it or aims at it.
 	if (occluders && !seen(occluders, run.craft.position, intruder.position)) return null;
 	return intruder.position;
+}
+
+/**
+ * Where the lock the sim picked this step is (#1978): the foe the missiles
+ * aimed at (`MissileState.aim`, set with the run's occluders), by id, or the
+ * space intruder. The lock reticle draws this, so it never marks a foe behind
+ * a building, or another foe, from the one a salvo would go for. Null: none.
+ */
+export function lockedAt(run: Run): Vec3 | null {
+	const aim = run.missiles?.aim ?? null;
+	if (aim === null) return null;
+	if (aim === AIM_UNNAMED) return run.lead ? null : (run.mission.intruder?.position ?? null);
+	const k = slotOf(allFoes(run), aim);
+	return (k < 0 ? null : foesOf(run)[k])?.position ?? null;
 }
 
 function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | null): RunStep {
