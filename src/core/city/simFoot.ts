@@ -28,7 +28,6 @@ import type { CityLayout } from './layout';
 import { pickAllInteriors, pickInteriors, pickOffices } from './pick';
 import { allInteriors, INTERIOR_STREAM, NO_STREAM, type StreamTuning } from './stream';
 import type { CitySim } from './simCity';
-import { pickWindowDolls } from './windowDolls';
 
 /**
  * How far the insides stream round the pilot (#410): none with
@@ -110,7 +109,7 @@ export function simProtoculture(sim: CitySim, search: string, lowPower: boolean)
 		const world = simFootWorld(sim, search, lowPower);
 		const options = {
 			offices: pickOffices(search),
-			windows: pickWindowDolls(search),
+			windows: true,
 			// Rooftop dolls (#1822), with the economy: on with the waves (#1777 A).
 			roofs: pickWaves(search) !== null
 		};

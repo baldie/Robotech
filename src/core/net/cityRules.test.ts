@@ -411,8 +411,8 @@ describe('city rules from data (#835 slice 4)', () => {
 
 	it('leaves a fallen building out of the window dolls: no glint over its rubble (#1619)', () => {
 		const s = sim();
-		const on = cityRulesData(`${SEARCH}&windowdolls=on`, city);
-		const world = simFootWorld(s, `${SEARCH}&windowdolls=on`, false);
+		const on = cityRulesData(SEARCH, city);
+		const world = simFootWorld(s, SEARCH, false);
 		const standing = createProtoculture(world, { offices: true, windows: true });
 		const dolls = standing.windows();
 		expect(dolls.length).toBeGreaterThan(0);

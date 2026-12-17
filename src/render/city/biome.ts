@@ -82,7 +82,6 @@ import { pickKitViewer } from '../../core/city/kitViewer';
 import type { KitId } from '../../core/city/kits';
 import { CITY_LOOK, type CityLook } from './looks';
 import type { FootWorld } from '../../core/onfoot/world';
-import { pickWindowDolls } from '../../core/city/windowDolls';
 import { createProtoculture, type Protoculture } from '../../core/onfoot/protoculture';
 import { pickupGuess } from '../../core/city/protoculture';
 import { pickWaves } from '../../core/waves/waves';
@@ -1001,8 +1000,8 @@ function footKit(
 	const protoculture = pickProtoculture(search)
 		? createProtoculture(world, {
 				offices: pickOffices(search),
-				// Window dolls (#1483, Options > Experimental): one or two behind second-floor windows.
-				windows: pickWindowDolls(search),
+				// Window dolls (#1483, on for all since #1778): one or two behind second-floor windows.
+				windows: true,
 				// Rooftop dolls (#1822): with the economy (on with the waves, #1819, #1777 A), on roofs a stair comes out on.
 				roofs: pickWaves(search) !== null
 			})

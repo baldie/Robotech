@@ -88,7 +88,6 @@ import type { stepGuardian } from './guardian/guardian';
 import {
 	createMode,
 	grounded,
-	legsDown,
 	battloidForm,
 	holdForm,
 	tapForm,
@@ -287,7 +286,6 @@ import {
 } from './combat/damage';
 import type { FoeShieldTuning } from './combat/foeShield';
 import { createMissiles, missilesReady, type Burst, type MissileState } from './missile/missile';
-import { backblast as backblastOn, blastKillsPilot, DUMBFIRE } from './missile/dumbfire';
 import {
 	baseMeters,
 	loadBay,
@@ -299,14 +297,7 @@ import {
 	type Meters,
 	type MeterTuning
 } from './meters/meters';
-import {
-	bayOf,
-	reaches,
-	SUPPLIES,
-	supplyWanted,
-	type Supply,
-	type SupplyTuning
-} from './meters/supplies';
+import { type Supply, type SupplyTuning } from './meters/supplies';
 import { SPAWN_POSITION, type SpawnPose } from './sdf1';
 import type * as OnFootCode from './onfoot';
 import type * as DriveCode from './drive';
@@ -365,7 +356,7 @@ import {
 	stepTaxi,
 	touchesDown
 } from './gear/landing';
-import { inSpacyHangar, type SpacyHangar } from './city/spacyHangar';
+import type { SpacyHangar } from './city/spacyHangar';
 import {
 	canShootNow,
 	placeAt,
@@ -375,16 +366,7 @@ import {
 	type PilotPlace,
 	type PlaceWorld
 } from './place/place';
-import {
-	createLift,
-	liftHold,
-	liftOffer,
-	liftUseHold,
-	parkedBelow,
-	stepLift,
-	type LiftTuning,
-	type SpacyLift
-} from './spacy/lift';
+import { createLift, liftOffer, liftUseHold, type LiftTuning, type SpacyLift } from './spacy/lift';
 import {
 	createWaves,
 	goEndless,
@@ -417,7 +399,9 @@ import {
 import { flightSeed } from './waves/flight';
 import { barraged, beaconNow, planting, strike, useBeacon } from './beacon/step';
 import { fire } from './gun/step';
-import { launch } from './missile/step';
+import { backblast, launch } from './missile/step';
+import { scavenge } from './meters/step';
+import { spacyParked, spacyStep, spacyUse, onSpacyLift } from './spacy/step';
 export { beaconNow, planting } from './beacon/step';
 
 export interface RunRules {
@@ -760,8 +744,8 @@ export interface RunRules {
 	readonly reach?: {
 		readonly targets: (at: Vec3, radius: number) => readonly ReachTarget[];
 		/**
-		 * The window dolls still to take (#1483, city/windowDolls; Options >
-		 * Experimental): what glints, and the cut's eye for each. Absent: none.
+		 * The window dolls still to take (#1483, city/windowDolls): what
+		 * glints, and the cut's eye for each. Absent: none.
 		 */
 		readonly windows?: () => readonly WindowDoll[];
 	} | null;
@@ -4173,7 +4157,7 @@ function spareUp(run: Run, lost: Vec3, rules: RunRules): Run | null {
 }
 
 /** The pivot's height over the street of the machine waiting at a bay: on its wheels, or its feet. */
-function standHeight(run: Run, rules: RunRules, piloted = false): number {
+export function standHeight(run: Run, rules: RunRules, piloted = false): number {
 	if (run.wheels) return TAKEOFF.rideHeight;
 	const t = rules.guardian?.tuning;
 	return (piloted ? t?.footHeight : t?.parkFootHeight) ?? 0;
@@ -4368,70 +4352,6 @@ function solesAt(run: Run, rules: RunRules): Vec3 {
 	return { x: p.x, y: p.y - standHeight(run, rules, true), z: p.z };
 }
 
-/**
- * Parked on the hangar's lift in the hall (#1490): the machine, its pilot in
- * it, takes no stick, turn or transform until the deck rides it back up.
- */
-function spacyParked(run: Run, rules: RunRules): boolean {
-	const s = rules.spacy;
-	return (
-		!!s && playerModeOf(run) !== 'foot' && parkedBelow(s.hangar, run.spacy, run.craft.position)
-	);
-}
-
-/** Riding the hangar's lift (#1258): held on its deck, where it stood on plan, still. */
-function onSpacyLift(run: Run, rules: RunRules): FlightState | null {
-	const s = rules.spacy;
-	const y = s ? liftHold(s.hangar, run.spacy) : null;
-	if (y === null) return null;
-	return { ...run.craft, position: { ...run.craft.position, y }, speed: 0 };
-}
-
-/**
- * What the Use does by the hangar's lift (#1258): 'tap' green on its deck at
- * the street (a tap gets out, the hold rides); 'none' riding it (nobody gets
- * out); 'hall' down in the hall (#1490: a tap gets out, the hold rides up);
- * null anywhere else, as ever.
- */
-function spacyUse(run: Run, rules: RunRules): 'tap' | 'hall' | 'none' | null {
-	const s = rules.spacy,
-		lift = run.spacy;
-	if (!s || !lift || playerModeOf(run) === 'foot') return null;
-	if (lift.ride) return 'none';
-	if (inSpacyHangar(s.hangar, run.craft.position)) return 'hall';
-	return lift.light === 'green' && lift.deck === 0 ? 'tap' : null;
-}
-
-/**
- * One tick of the hangar's lift (#1258, core/spacy/lift) on the step's
- * machine: where it stands, its form, the Use held, the live Zentradi.
- */
-function spacyStep(step: RunStep, input: RunInput, rules: RunRules): RunStep {
-	const s = rules.spacy!;
-	const run = step.run;
-	const lift = run.spacy ?? createLift();
-	const mode = playerModeOf(run);
-	const inside = mode !== 'foot' && !run.death.mia;
-	const form = !!run.mode && (run.wheels ? true : mode === 'guardian' && grounded(run.mode));
-	const next = stepLift(
-		s.hangar,
-		lift,
-		{
-			craft: inside ? run.craft.position : null,
-			soles: run.craft.position.y - standHeight(run, rules, true),
-			speed: run.craft.speed,
-			form,
-			held: inside && (input.exitHeld?.() ?? false),
-			foes: allFoes(run)
-				.filter(engaged)
-				.map((f) => f.position)
-		},
-		STEP_MS,
-		s.tuning
-	);
-	return { ...step, run: { ...run, spacy: next } };
-}
-
 /** The spare coming up its shaft (#451): held on the lift, `sink` under where it will stand. */
 function onLift(run: Run, rules: RunRules): FlightState | null {
 	const bay = run.hangar?.bay;
@@ -4448,56 +4368,6 @@ function onLift(run: Run, rules: RunRules): FlightState | null {
 			z: bay.at.z
 		},
 		speed: 0
-	};
-}
-
-/**
- * A dumbfire caught the player in its blast (#445, David: "can hurt you if you
- * fire it too close"). On the machine it drains the shield by how near it
- * burst, and point blank (`throughRadius`) or with the shield already down it
- * reaches the hull too; on foot, inside `footRadius`, the pilot is killed.
- * The shield takes it whenever there is one; the hull and the pilot only with
- * death on (#441), as the intruder's own fire.
- */
-function backblast(step: RunStep, rules: RunRules): RunStep {
-	const blasts = step.missiles?.bursts.filter((b) => b.dumb) ?? [];
-	if (!blasts.length) return step;
-	let { run, hit } = step;
-	const tuning = rules.death;
-	// A wall, a deck or a floor between the burst and you shields you (#971 S2).
-	const occluders = occludersOf(rules);
-	for (const { at } of blasts) {
-		// The mode's `damage` row (#971 S5): on foot one hit, in the machine the shield then the hull.
-		const pilot = capsOf(run).damage === 'one-hit' ? run.foot : null;
-		if (pilot) {
-			if (tuning && blastKillsPilot(at, pilot.position, DUMBFIRE, occluders))
-				run = applyHit(run, { victim: { kind: 'pilot' }, damage: 1 }, rules).run;
-			continue;
-		}
-		const blow = backblastOn(at, run.craft.position, DUMBFIRE, occluders);
-		if (!blow) continue;
-		const struck = applyHit(
-			run,
-			{
-				victim: { kind: 'machine' },
-				damage: blow.damage,
-				flare: { strength: Math.min(1, 0.5 + blow.damage / 4), direction: blow.from },
-				through: blow.through
-			},
-			rules
-		);
-		run = struck.run;
-		if (struck.shield) hit = struck.shield;
-	}
-	if (hit === step.hit && run === step.run) return step;
-	const hull = run.death.hits > step.run.death.hits;
-	const mia = !!run.death.mia && !step.run.death.mia;
-	const was = step.death;
-	return {
-		...step,
-		run,
-		hit,
-		...(hull || mia || was ? { death: { hull: hull || !!was?.hull, mia: mia || !!was?.mia } } : {})
 	};
 }
 
@@ -4525,52 +4395,6 @@ function steady(step: RunStep, rules: RunRules): RunStep {
 		}
 	}
 	return run === step.run ? step : { ...step, run };
-}
-
-/**
- * The supplies (#443), after everything has moved: the pilot on foot, or
- * the machine on its legs, takes one within reach whose bar is short of
- * full. It fills that bar, never past its max, and is gone for the run.
- * One in reach whose bar is full stays, and is reported (`full`, #868).
- * Never from the fighter, nor partway through the transform (#1400: legs
- * fully down, guardian/mode legsDown), and never once the run has ended.
- */
-function scavenge(step: RunStep, rules: RunRules): RunStep {
-	const { run } = step;
-	if (
-		!run.supplies?.length ||
-		!run.meters ||
-		!rules.supplies ||
-		!flying(run.mission) ||
-		run.death.mia
-	)
-		return step;
-	const afoot = capsOf(run).body === 'pilot';
-	// From its legs only, the transform finished (#1400): never mid-transform.
-	if (!afoot && !legsDown(run.mode)) return step;
-	const at = bodyAt(run);
-	const tuning = rules.supplies.tuning ?? SUPPLIES;
-	let { meters } = run;
-	let taken: Supply[] | null = null;
-	let full: Supply[] | null = null;
-	for (const s of run.supplies) {
-		if (!reaches(s, at, afoot, tuning)) continue;
-		if (!supplyWanted(s.kind, meters)) {
-			(full ??= []).push(s);
-			continue;
-		}
-		const fill = tuning.fill[s.kind];
-		meters = loadBay(meters, bayOf(s.kind), fill);
-		(taken ??= []).push(s);
-	}
-	if (!taken) return full ? { ...step, full } : step;
-	const supplies = run.supplies.filter((s) => !taken.includes(s));
-	return {
-		...step,
-		run: { ...run, meters, supplies },
-		supplied: taken,
-		...(full ? { full } : {})
-	};
 }
 
 /**

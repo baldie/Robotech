@@ -9,6 +9,7 @@ import { createMode, defaultBattloidTuning, tapForm, type ModeState } from '../g
 import { defaultReachTuning, reachOffer } from '../guardian/reach';
 import { createReachFinder, windowTarget } from '../guardian/reachTargets';
 import { dollsShown, glintsNow } from '../guardian/windowCut';
+import { EXPERIMENTS } from '../experiments';
 import { GLINT_MS } from '../mission/glint';
 import { createProtoculture } from '../onfoot/protoculture';
 import { interiorFor } from './interior';
@@ -16,7 +17,6 @@ import { groundAt, macrossCity } from './levels';
 import { pickupsFor, protocultureCounts } from './protoculture';
 import {
 	glintAt,
-	pickWindowDolls,
 	WINDOW_DOLLS,
 	WINDOW_GLINT,
 	windowDolls,
@@ -133,9 +133,8 @@ describe('window dolls (#1483)', () => {
 		expect(off.windows()).toEqual([]);
 	});
 
-	it('Options > Experimental, off by default: ?windowdolls=on', () => {
-		expect(pickWindowDolls('')).toBe(false);
-		expect(pickWindowDolls('?windowdolls=on')).toBe(true);
+	it('ships on, with no toggle (#1778 verdict A, #1863)', () => {
+		expect(EXPERIMENTS.some((e) => e.param === 'windowdolls')).toBe(false);
 	});
 });
 
@@ -174,15 +173,41 @@ describe('the window glint (#1483)', () => {
 		}
 	});
 
-	it("is not the intruder's star glint (#268): a slow round pulse that keeps on, not a 300 ms star", () => {
-		expect(WINDOW_GLINT.shape).toBe('round');
-		expect(WINDOW_GLINT.periodMs).toBeGreaterThan(GLINT_MS * 4);
-		// It never goes out for good: it pulses for as long as the doll is there.
-		const seen = [0, 0.25, 0.5, 0.75].map((k) => WINDOW_GLINT.pulse(k * WINDOW_GLINT.periodMs));
-		expect(Math.min(...seen)).toBeGreaterThan(0);
-		expect(Math.max(...seen)).toBeGreaterThan(Math.min(...seen));
-		// Readable from down a street: never under its least size on screen.
-		expect(WINDOW_GLINT.minPx).toBeGreaterThanOrEqual(10);
+	it('flashes (#1840): a short burst in held cel steps, dark between, about once a second', () => {
+		const g = WINDOW_GLINT;
+		expect(g.shape).toBe('round');
+		// One burst a period, then dark: not a glow that never goes out.
+		const ms = Array.from({ length: g.periodMs }, (_, t) => g.flash(t));
+		const burst = g.steps[g.steps.length - 1]![0];
+		expect(ms.slice(0, burst).every((v) => v > 0)).toBe(true);
+		expect(ms.slice(burst).every((v) => v === 0)).toBe(true);
+		expect(burst).toBeLessThanOrEqual(GLINT_MS);
+		// Held steps, as the star's cel animation: a few distinct sizes, one at the full peak.
+		expect(new Set(ms.filter((v) => v > 0)).size).toBe(g.steps.length);
+		expect(Math.max(...ms)).toBe(1);
+		// It repeats on the sim clock, and reads the same before zero.
+		expect(g.flash(g.periodMs * 7 + 100)).toBe(g.flash(100));
+		expect(g.flash(-g.periodMs + 100)).toBe(g.flash(100));
+		// About once a second.
+		expect(g.periodMs).toBeGreaterThanOrEqual(800);
+		expect(g.periodMs).toBeLessThanOrEqual(1500);
+	});
+
+	it('never flashes more than 3 times a second (WCAG 2.3.1)', () => {
+		const g = WINDOW_GLINT;
+		expect(g.maxPerSecond).toBeLessThanOrEqual(3);
+		// Count dark-to-lit edges over every one-second window, a millisecond at a time.
+		const lit = Array.from({ length: 5000 }, (_, t) => g.flash(t) > 0);
+		const edges = lit.map((on, t) => on && !lit[t - 1] && t > 0);
+		for (let t0 = 1; t0 + 1000 <= lit.length; t0 += 50) {
+			const n = edges.slice(t0, t0 + 1000).filter(Boolean).length;
+			expect(n).toBeLessThanOrEqual(g.maxPerSecond);
+		}
+	});
+
+	it('is larger (#1840): about twice the old 1.8 m and 30 px, to catch the eye', () => {
+		expect(WINDOW_GLINT.size).toBeGreaterThanOrEqual(3.5);
+		expect(WINDOW_GLINT.minPx).toBeGreaterThanOrEqual(60);
 	});
 
 	it('a window doll target goes through its pane', () => {
