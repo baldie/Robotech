@@ -21,6 +21,7 @@ import { CRAFTS, PLAYER_CRAFT } from '../../core/craft';
 import type { Vec3 } from '../../core/math';
 import type { InputRecord } from '../../core/net/messages';
 import { createMpClient, type MpClient } from '../../core/net/mp/client';
+import { remotesOnRadar, seenRemotes, type HangarSight } from '../../core/net/mp/hangarView';
 import { createRoomHost } from '../../core/net/mp/host';
 import type { RoomDown, RoomUp } from '../../core/net/mp/messages';
 import { createRoom } from '../../core/net/mp/room';
@@ -49,10 +50,16 @@ const CHANNEL = 'robotech-mptabs';
 export interface MpTabs {
 	/** After each fixed step: the record it took and the run after it (its craft and its pilot on foot). */
 	step(record: InputRecord | null, seat: SeatSource, tick: number): void;
-	/** Each frame: the other players drawn at render time `nowMs`. */
-	draw(nowMs: number, project: (p: Vec3) => Projected): void;
-	/** The other players at render time `nowMs`, for the radar (#1592): where each body is, and their colour. */
-	players(nowMs: number): PlayerAt[];
+	/**
+	 * Each frame: the other players drawn at render time `nowMs`, as `sight`
+	 * allows (#1771: nobody below in a hangar, and nobody at all from below).
+	 */
+	draw(nowMs: number, project: (p: Vec3) => Projected, sight: HangarSight): void;
+	/**
+	 * The other players at render time `nowMs`, for the radar (#1592): where each
+	 * body is, and their colour; one below in a hangar at its lift (#1771).
+	 */
+	players(nowMs: number, world: HangarSight['world']): PlayerAt[];
 	readonly client: MpClient | null;
 }
 
@@ -299,9 +306,9 @@ export function startMpTabs(
 			if (!client || !record) return;
 			client.send(record, seatPose(seat, tick));
 		},
-		draw(nowMs, project) {
+		draw(nowMs, project, sight) {
 			if (!client) return;
-			const remotes = client.remotes(nowMs);
+			const remotes = seenRemotes(sight, client.remotes(nowMs));
 			view.update(remotes);
 			tags.update(
 				remotes.map((r) => {
@@ -312,11 +319,9 @@ export function startMpTabs(
 				})
 			);
 		},
-		players(nowMs) {
+		players(nowMs, world) {
 			if (!client) return [];
-			return client
-				.remotes(nowMs)
-				.map((r) => ({ id: r.id, colour: r.colour, x: r.pose.x, y: r.pose.y, z: r.pose.z }));
+			return remotesOnRadar(world, client.remotes(nowMs));
 		}
 	};
 }
