@@ -4479,7 +4479,9 @@ engine.runRenderLoop(() => {
 			? idleVoice(
 					run.drive.cls,
 					Math.hypot(run.drive.vx, run.drive.vz),
-					rules.drive.tuning.classes[run.drive.cls].top,
+					// The roof car's own top (#1857): its engine climbs to the red at its speed, not past it.
+					rules.drive.tuning.classes[run.drive.cls].top *
+						(rules.drive.cars[run.drive.id]?.topScale ?? 1),
 					rules.drive.code.engineOn(run.drive),
 					run.drive.boost
 				)

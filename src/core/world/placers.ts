@@ -926,6 +926,8 @@ export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
 	'city/breakables.ts#brokenHeaps': 'city/breakProps.test.ts',
 	// Hung under the awnings, off the ground: the dressing's ground rules are not theirs (#1056).
 	'city/lanterns.ts#hungLanterns': 'city/lanterns.test.ts',
+	// The parking garage's roof car (#1857): in its painted bay on the roof deck, off the street's ground rules; dressCity's.
+	'city/roofCar.ts#roofCar': 'city/roofCar.test.ts',
 	// The sim side's wrappers (#835 slice 5) over placeSupplies and bayCandidates, PLACERS entries
 	// both: the same spots on the page and the server, checked where the rules are built.
 	'city/simSupplies.ts#supplyPlacer': 'net/cityRules.test.ts',

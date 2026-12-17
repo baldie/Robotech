@@ -215,6 +215,11 @@ export interface ParkedCar {
 	readonly h: number;
 	/** Its driver's door was left open (#1044: the kit's `.open` cut). Absent reads as shut. */
 	readonly doorOpen?: boolean;
+	/**
+	 * Its top speed against its class's (#1857): the garage's roof car's 1.25
+	 * (core/city/roofCar). The boost multiplies on top. Absent reads as 1.
+	 */
+	readonly topScale?: number;
 }
 
 /**
@@ -351,7 +356,8 @@ export function drivableCars(placements: readonly Placement[]): ParkedCar[] {
 			hw: (w * p.scale) / 2,
 			hd: (d * p.scale) / 2,
 			h: h * p.scale,
-			doorOpen: p.item.endsWith('.open')
+			doorOpen: p.item.endsWith('.open'),
+			...(p.topScale !== undefined ? { topScale: p.topScale } : {})
 		});
 	}
 	return out;
@@ -686,7 +692,7 @@ function bodyCircles(x: number, z: number, heading: number, hw: number, hd: numb
  */
 export function stepDrive(
 	d: Drive,
-	car: Pick<ParkedCar, 'hw' | 'hd' | 'h'>,
+	car: Pick<ParkedCar, 'hw' | 'hd' | 'h' | 'topScale'>,
 	intent: FootIntent,
 	world: FootSurroundings,
 	dtMs: number,
@@ -713,7 +719,8 @@ export function stepDrive(
 	const steer = d.steer + (want - d.steer) * Math.min(1, dt * 8);
 	// Flooring it (#1393): the sprint input held, the throttle forward, the engine running.
 	const boost = boostStep(d.boost, intent.sprint && throttle > 0.05, dt, t);
-	const { top, accel } = boosted(k, boost, t);
+	// The roof car (#1857) runs faster than its class: its top, boosted or not, by its scale.
+	const { top, accel } = boosted({ top: k.top * (car.topScale ?? 1), accel: k.accel }, boost, t);
 	const sin = Math.sin(d.heading),
 		cos = Math.cos(d.heading);
 	// Along the nose, and across it to the right (cos, -sin).

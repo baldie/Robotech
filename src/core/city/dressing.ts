@@ -59,6 +59,7 @@ import {
 import { landmarks } from './landmarks';
 import { breakKindOf } from './breakables';
 import { offDoorways } from './doorways';
+import { roofCar } from './roofCar';
 
 export interface Placement {
 	readonly item: ItemRef;
@@ -100,6 +101,11 @@ export interface Placement {
 	 * where an old box stood and is spaced as that box, so nothing else moves.
 	 */
 	readonly clearAs?: ItemRef;
+	/**
+	 * A drivable car's top speed against its model's own (#1857): the garage's
+	 * roof car (core/city/roofCar) runs 25% faster. 1 if absent.
+	 */
+	readonly topScale?: number;
 }
 
 /**
@@ -553,6 +559,9 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 	const kept = layout.oldProps ? fronted : offTheDoorways(layout, fronted);
 	const lifted = kept.map((p) => (isCar(p.item) ? p : onPaving(layout, p)));
 	lifted.push(...plantedTrees(layout));
+	// The parking garage's roof car (#1857): last, so nothing above moves.
+	const roof = roofCar(layout);
+	if (roof) lifted.push(roof);
 	return lifted;
 }
 
