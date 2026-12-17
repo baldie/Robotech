@@ -235,7 +235,6 @@ import { bindRepairRing } from './ui/hud/repairRing';
 import { bindRepairRadial, pickRepairHud, repairKey } from './ui/hud/repairRadial';
 import type { RepairAudio } from './ui/repairAudio';
 import { depotsOf, toughenLastDepot } from './core/depot/depots';
-import { mastRounds, pickShotMastMarks } from './core/depot/mast';
 import { repairFill } from './core/depot/repair';
 import { carriedBeacon, carriedTape } from './core/depot/carry';
 import { shownAt } from './core/hand/hand';
@@ -248,14 +247,6 @@ import type { GlassKit } from './render/city/glassView';
 import { wireWindowGlint } from './render/city/windowGlint.wire';
 import { playsCutScenes, WINDOW_CUT, windowCutView } from './core/guardian/windowCut';
 import { CAMERA_NEAR } from './core/sdf1';
-import type { ScorchKit } from './render/city/scorchKit';
-import type { HoleKit } from './render/city/holeKit';
-import type { WreckScorchKit } from './render/city/wreckScorchKit';
-import { dropHoles, pickBulletHoles, type HoleShot } from './core/gun/holes';
-import { CAR_SCORCH_SIZE, dropWreckScorch } from './core/combat/wreckScorch';
-import type { CrackKit } from './render/city/crackKit';
-import { dropCracks, guardianLanding, hopLanding, pickHopCracks } from './core/guardian/hopCracks';
-import { pickScorch, transformBurst, type Jet } from './core/exhaust/scorch';
 import type { BreakablesKit } from './render/city/breakablesView';
 import type { AcUnitView } from './render/city/acUnitView';
 import type { RuinKit } from './render/city/ruinView';
@@ -465,6 +456,7 @@ import { pickShieldSfx, shieldAbsorbed } from './core/audio/shield';
 import { createWaveHud } from './ui/hud/waveHud';
 import { wireWaves } from './ui/hud/waves.wire';
 import { wireBarrage } from './render/city/barrage.wire';
+import { wireCityMarks } from './render/city/marks.wire';
 import { canGoAgain } from './core/waves/waves';
 import { pickPodWalk } from './core/foes/podGait';
 import {
@@ -2006,232 +1998,18 @@ if (import.meta.env.MODE !== 'production')
 		}));
 		return { at: feet, knocked, stocks, drawn: shelves.stats() };
 	};
-/**
- * Scorch marks (#414): what the afterburners and the transform's burst reach
- * in the city. Fetched the first time the run is in the city; on unless
- * `?scorch=off` (debug). Its clock is seconds of play.
- */
-let scorch: ScorchKit | null = null;
-let scorchAsked = false;
-let scorchClock = 0;
-const scorchOn = pickScorch(search);
-function scorchFrame(inCity: boolean, dtMs: number) {
-	const kit = arrivalCity?.city ?? city;
-	if (!scorchOn || !kit) return;
-	if (!scorchAsked && inCity) {
-		scorchAsked = true;
-		void import('./render/city/scorchKit')
-			.then(({ createScorchKit }) => {
-				scorch = createScorchKit(game.scene, kit.proxies, { lowPower: isLowPower() });
-			})
-			.catch((error: unknown) => console.error('Scorch marks could not load', error));
-	}
-	if (!scorch) return;
-	scorchClock += dtMs / 1000;
-	const jets: Jet[] = [];
-	if (inCity && dtMs > 0)
-		game.jets(jets, run.mode ? transformBurst(run.mode.form, run.mode.progress) : 0);
-	scorch.frame(jets, scorchClock);
-	// A headless check's hand on the marks (tools): dev and test builds only.
-	if (import.meta.env.MODE !== 'production')
-		(globalThis as { __robotechScorch?: ScorchKit }).__robotechScorch = scorch;
-}
-/**
- * Wreck scorch (#788): where a foe is brought down in the city, a big burnt
- * smudge under it, kept for the run. Fetched the first time the run is in the
- * city, with the jets' scorch; off with it under `?scorch=off` (debug). On
- * the scorch's clock. `wrecksDown` is where this frame's kills were.
- */
-let wreckScorch: WreckScorchKit | null = null;
-let wreckScorchAsked = false;
-const wrecksDown: Vec3[] = [];
-/** River City's cars blown to rubble since the last frame (#1044): each leaves a car-sized scorch. */
-const carsDown: Vec3[] = [];
-function wreckScorchFrame(inCity: boolean) {
-	const kit = arrivalCity?.city ?? city;
-	if (!scorchOn || !kit) {
-		wrecksDown.length = 0;
-		carsDown.length = 0;
-		return;
-	}
-	if (!wreckScorchAsked && inCity) {
-		wreckScorchAsked = true;
-		void import('./render/city/wreckScorchKit')
-			.then(({ createWreckScorchKit }) => {
-				wreckScorch = createWreckScorchKit(game.scene, kit.layout, { lowPower: isLowPower() });
-			})
-			.catch((error: unknown) => console.error('Wreck scorch could not load', error));
-	}
-	if (wreckScorch && wrecksDown.length && rules !== spaceRules) {
-		// None on a building coming down or down (#581): its roof is not there to mark.
-		const down = ruinsNow()?.ruins.fallenIds() ?? [];
-		wreckScorch.lay(
-			down.length
-				? wrecksDown.filter(
-						(at) =>
-							!down.some((id) => {
-								const b = kit.layout.buildings[id]!;
-								const f = footprintOf(b);
-								return at.x >= f.x0 && at.x <= f.x1 && at.z >= f.z0 && at.z <= f.z1;
-							})
-					)
-				: wrecksDown,
-			scorchClock
-		);
-	}
-	wrecksDown.length = 0;
-	// A blown car's scorch (#1044, answer 7: scorch and rubble), smaller than a foe's.
-	if (wreckScorch && carsDown.length && rules !== spaceRules)
-		wreckScorch.lay(carsDown, scorchClock, CAR_SCORCH_SIZE);
-	carsDown.length = 0;
-	if (!wreckScorch) return;
-	wreckScorch.frame(scorchClock);
-	// A headless check's hand on the marks (tools): dev and test builds only.
-	if (import.meta.env.MODE !== 'production')
-		(globalThis as { __robotechWreckScorch?: WreckScorchKit }).__robotechWreckScorch = wreckScorch;
-}
-/**
- * Bullet holes (#483): where the gun pod's rounds and the city intruder's
- * pulses strike the city, a hole (or a scuff in grass). Fetched the first time
- * the run is in the city; on unless `?bulletholes=off` (debug). Its clock is
- * seconds of play.
- */
-let holes: HoleKit | null = null;
-let holesAsked = false;
-let holesClock = 0;
-const holesOn = pickBulletHoles(search);
-function holesFrame(inCity: boolean, dtMs: number) {
-	const kit = arrivalCity?.city ?? city;
-	if (!holesOn || !kit) return;
-	if (!holesAsked && inCity) {
-		holesAsked = true;
-		void import('./render/city/holeKit')
-			.then(({ createHoleKit }) => {
-				holes = createHoleKit(game.scene, kit.layout, { lowPower: isLowPower() });
-			})
-			.catch((error: unknown) => console.error('Bullet holes could not load', error));
-	}
-	if (!holes) return;
-	holesClock += dtMs / 1000;
-	holes.frame(holesClock);
-	// A headless check's hand on the holes (tools): dev and test builds only.
-	if (import.meta.env.MODE !== 'production')
-		(globalThis as { __robotechHoles?: HoleKit }).__robotechHoles = holes;
-}
-/**
- * Hop cracks (#804): a Battloid landing a thruster hop cracks the street or
- * roof under its feet, and the cracks stay. Behind Options > Experimental
- * ("Hop cracks", `?hopcracks=on`); fetched the first time the run is in the
- * city with it on. `hopAloft` carries a hop from its push off to its landing.
- * Its clock is seconds of play.
- */
-let cracks: CrackKit | null = null;
-let cracksAsked = false;
-let cracksClock = 0;
-let hopAloft = false;
-// A `view` switch: `?hopcracks=off` (core/guardian/hopCracks pickHopCracks) draws no cracks.
-const cracksOn = pickHopCracks(search);
-function cracksFrame(inCity: boolean, dtMs: number) {
-	const kit = arrivalCity?.city ?? city;
-	if (!cracksOn || !kit) return;
-	if (!cracksAsked && inCity) {
-		cracksAsked = true;
-		void import('./render/city/crackKit')
-			.then(({ createCrackKit }) => {
-				cracks = createCrackKit(game.scene, kit.layout, { lowPower: isLowPower() });
-			})
-			.catch((error: unknown) => console.error('Hop cracks could not load', error));
-	}
-	if (!cracks) return;
-	cracksClock += dtMs / 1000;
-	cracks.frame(cracksClock);
-	// A headless check's hand on the cracks (tools): dev and test builds only.
-	if (import.meta.env.MODE !== 'production')
-		(globalThis as { __robotechCracks?: CrackKit }).__robotechCracks = cracks;
-}
-/** This step's Battloid hop landed (#804): the ground under its feet cracks. */
-function hopCracks(step: { readonly hopped?: true; readonly landed: number | null }) {
-	const landing = hopLanding(hopAloft, step, run.mode?.form === 'battloid');
-	hopAloft = landing.airborne;
-	if (!landing.cracks || !cracks || !rules.guardian || rules === spaceRules) return;
-	const r = rotateVector(run.craft.orientation, { x: 1, y: 0, z: 0 });
-	const l = Math.hypot(r.x, r.z) || 1;
-	const n = cracks.land(
-		run.craft.position,
-		rules.guardian.tuning.battloid.footHeight,
-		{ x: r.x / l, y: 0, z: r.z / l },
-		step.landed ?? 0,
-		cracksClock
-	);
-	document.body.dataset['hopcracks'] = String(Number(document.body.dataset['hopcracks'] ?? 0) + n);
-}
-/**
- * This step's Guardian landing (#1243): a hard one cracks the concrete under
- * its feet, bigger the harder (core/guardian/hopCracks guardianLanding); a
- * soft one, none. Reads the core's "landed at" only.
- */
-function guardianCracks(step: { readonly landed: number | null }) {
-	const mode = run.mode;
-	const scale = guardianLanding(step, mode?.form);
-	if (scale === null || !mode || !cracks || !rules.guardian || rules === spaceRules) return;
-	const r = rotateVector(run.craft.orientation, { x: 1, y: 0, z: 0 });
-	const l = Math.hypot(r.x, r.z) || 1;
-	const n = cracks.land(
-		run.craft.position,
-		tuningAt(rules.guardian.tuning, mode.stand, mode.park, mode.crouch ?? 0).footHeight,
-		{ x: r.x / l, y: 0, z: r.z / l },
-		step.landed ?? 0,
-		cracksClock,
-		scale
-	);
-	document.body.dataset['guardiancracks'] = String(
-		Number(document.body.dataset['guardiancracks'] ?? 0) + n
-	);
-}
-/**
- * A foe's heavy landing (#971 S4, core/body/stomp): the street or roof under
- * its feet cracks, as a Battloid's hop does (#804), with the cracks on.
- */
-function foeCracks(feet: Vec3, speed: number) {
-	if (!cracksOn || !cracks || rules === spaceRules) return;
-	const n = cracks.land({ ...feet, y: feet.y - 1 }, 0, { x: 1, y: 0, z: 0 }, speed, cracksClock);
-	document.body.dataset['foecracks'] = String(Number(document.body.dataset['foecracks'] ?? 0) + n);
-}
-/**
- * The rounds of this step that land on the city lay their holes when they get
- * there. `landed` is the player's rounds after the trees took theirs (#480):
- * a round a tree stopped leaves no hole.
- */
-const shotMastMarks = pickShotMastMarks(search);
-let mastMarksLaid = false;
-function holeShots(step: ReturnType<typeof stepRun>, landed: readonly Shot[]) {
-	if (!holes || rules === spaceRules) return;
-	const shots: HoleShot[] = [];
-	const fired = step.gun?.shots ?? [];
-	const muzzle = fired.length ? (muzzleOf(step.run) ?? earAt) : null;
-	if (muzzle)
-		fired.forEach((s, i) => {
-			if (s.lands === 'world' && landed[i] === s)
-				shots.push({ from: muzzle, to: s.to, travelMs: s.travelMs });
-		});
-	for (const s of step.intruderFire?.shots ?? [])
-		if (s.kind === 'pulse' && s.lands === 'world') shots.push(s);
-	const layout = (arrivalCity?.city ?? city)?.layout;
-	// `?shotmastmarks` (#1762, capture only; `view`): rounds up every depot's mast, once.
-	if (shotMastMarks && !mastMarksLaid && layout) {
-		mastMarksLaid = true;
-		for (const d of depotsOf(layout)) shots.push(...mastRounds(layout, d));
-	}
-	// None on a building coming down or down (#581): its walls are not there to mark.
-	const ruins = ruinsNow();
-	const down = ruins?.ruins.fallenIds() ?? [];
-	holes.shoot(
-		down.length && layout
-			? shots.filter((s) => !down.some((id) => attachmentsOf(layout).carries(id, s.to)))
-			: shots,
-		holesClock
-	);
-}
+// The city's marks (#414, #483, #788, #804): scorch, holes and cracks (render/city/marks.wire).
+const marks = wireCityMarks({
+	scene: game.scene,
+	search,
+	city: () => arrivalCity?.city ?? city,
+	run: () => run,
+	rules: () => rules,
+	inSpace: () => rules === spaceRules,
+	jets: (into, burst) => game.jets(into, burst),
+	ruins: () => ruinsNow(),
+	muzzle: (now) => muzzleOf(now) ?? earAt
+});
 type CityHit = (
 	// A driven car's ram (#1343) goes to the glass and the props alone (`carRams`): no building, lantern or thud.
 	cause: Exclude<Parameters<GlassKit['hit']>[0], 'ram'>,
@@ -2525,7 +2303,7 @@ function stepCity(ms: number) {
 			const streetHit = cityHit();
 			for (const at of blasts) streetHit?.('missile', at, CAR_BLAST.knockStrength);
 			carBlasts.push(...blasts);
-			carsDown.push(...blasts);
+			marks.carsDown.push(...blasts);
 		}
 	}
 	const ruins = ruinsNow();
@@ -2674,10 +2452,7 @@ function ruinEvent(kit: RuinKit, e: RuinEvent, ear: Vec3, feet: Vec3 | null) {
 	// Every mark on its walls, roof and mast goes with them (#581, #1748, the record #1762): nothing left in the air.
 	const record = attachmentsOf(layout);
 	const on = (m: Vec3) => record.carries(e.building, m);
-	for (const m of scorch?.pool.marks ?? []) if (on(m)) m.live = false;
-	if (holes) dropHoles(holes.pool, on);
-	if (wreckScorch) dropWreckScorch(wreckScorch.pool, on);
-	if (cracks) dropCracks(cracks.pool, on);
+	marks.drop(on);
 	// The pilot inside killed, and what stood in it gone, was the step's (core/worldStep buildingDown).
 	document.body.dataset['fallen'] = String(Number(document.body.dataset['fallen'] ?? 0) + 1);
 }
@@ -3360,13 +3135,7 @@ function reset(again = false) {
 	if (hullSmoke) clearPuffs(hullSmoke.puffs);
 	sparkMs = 0;
 	seekingSpare = spareStaged(search) && !!run.hangar?.bay;
-	scorch?.clear();
-	holes?.clear();
-	wreckScorch?.clear();
-	wrecksDown.length = 0;
-	carsDown.length = 0;
-	cracks?.clear();
-	hopAloft = false;
+	marks.reset();
 	footStage?.frame(null, 0);
 	// Breaking glass (#363): a new run, every pane whole.
 	(arrivalCity?.city ?? city)?.glass?.reset();
@@ -3849,7 +3618,7 @@ engine.runRenderLoop(() => {
 			const at = { x: blew.at.x, y: blew.at.y + 1, z: blew.at.z };
 			cityHit()?.('missile', at, CAR_BLAST.knockStrength);
 			carBlasts.push(at);
-			carsDown.push(at);
+			marks.carsDown.push(at);
 		}
 		// Shot trees (#480): a round that strikes a standing tree lands on it, and wears it down.
 		const street = breakablesNow();
@@ -3868,7 +3637,7 @@ engine.runRenderLoop(() => {
 		const streetHit = cityHit();
 		if (streetHit) breakGlass(streetHit, step, gunShots);
 		// Bullet holes (#483): where this step's rounds will land; not those a tree stopped.
-		holeShots(step, gunShots);
+		marks.holeShots(step, gunShots);
 		// Running over a car, tree, light or sign breaks it and slows, never stops (#413).
 		if (street) {
 			const knocked = askStreet(streetCrossings(prev, run, rules), (from, to, body) =>
@@ -3906,7 +3675,7 @@ engine.runRenderLoop(() => {
 					touchdownDust({ ...e.at, y: e.at.y - standOf(e.who.model) });
 				const glass = stompGlass(e);
 				if (glass > 0) streetHit?.('landing', feet, glass);
-				if (stompCracks(e)) foeCracks(feet, e.speed);
+				if (stompCracks(e)) marks.foeCracks(feet, e.speed);
 				if (capsOf(run).body === 'machine') thud = kick(thud, cockpitShake(ear, e));
 				document.body.dataset['foeLandings'] = String(
 					Number(document.body.dataset['foeLandings'] ?? 0) + 1
@@ -3920,7 +3689,7 @@ engine.runRenderLoop(() => {
 			// whatever brought it down.
 			down: (e) => {
 				intruderDown(e.at);
-				wrecksDown.push(e.at);
+				marks.wrecksDown.push(e.at);
 			},
 			// It heard or spotted you (#449): the alert (#1007), once a step, as its model says.
 			alert: (e) => {
@@ -4146,9 +3915,9 @@ engine.runRenderLoop(() => {
 			// Battloid's thruster hop (#705): the push off, on David's jump (#742);
 			// the landing's thud is above.
 			// Hop cracks (#804): the hop's landing cracks the ground under its feet.
-			if (cracksOn) hopCracks(step.guardian);
+			if (marks.cracksOn) marks.hopCracks(step.guardian);
 			// Guardian's hard landing (#1243): the concrete cracks too, scaled with the impact.
-			if (cracksOn) guardianCracks(step.guardian);
+			if (marks.cracksOn) marks.guardianCracks(step.guardian);
 			if (step.guardian.hopped) {
 				thud = kick(thud, footfallThud.shake);
 				engineSound.film.hop();
@@ -5353,13 +5122,13 @@ engine.runRenderLoop(() => {
 			document.body.dataset['reachHand'] = aimed;
 	}
 	// Scorch marks (#414): the jets just drawn scorch what they reach.
-	scorchFrame(inCity, frozen || paused ? 0 : fxDt);
+	marks.scorchFrame(inCity, frozen || paused ? 0 : fxDt);
 	// Wreck scorch (#788): where this frame's kills came down, on the same clock.
-	wreckScorchFrame(inCity);
+	marks.wreckScorchFrame(inCity);
 	// Bullet holes (#483): drawn on the same clock.
-	holesFrame(inCity, frozen || paused ? 0 : fxDt);
+	marks.holesFrame(inCity, frozen || paused ? 0 : fxDt);
 	// Hop cracks (#804): on the same clock.
-	cracksFrame(inCity, frozen || paused ? 0 : fxDt);
+	marks.cracksFrame(inCity, frozen || paused ? 0 : fxDt);
 	{
 		const on =
 			ended === null &&
