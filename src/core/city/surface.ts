@@ -1,8 +1,8 @@
 import type { Vec3 } from '../math';
-import type { CityLayout, Part } from './layout';
+import type { Building, CityLayout, Part } from './layout';
 import { wallTopAt } from './stairFrame';
+import type { PlaceDef } from '../place/kinds';
 import { grassAreas, overGrass } from './grass';
-import type { StepSurface } from '../audio/steps';
 import type { Surface } from '../audio/city';
 
 /** A point this near (m) a building's surface is on it. */
@@ -71,50 +71,71 @@ export function groundSurface(layout: CityLayout, at: Vec3): 'grass' | 'concrete
 /** A foot this far (m) inside a building's walls and more under its roof is indoors. */
 const INDOORS_IN = 0.3;
 
+/** A building's inside (#1763): a floor within its walls, under its roof. You can shoot indoors. */
+export const INTERIOR_PLACE: PlaceDef<'interior'> = {
+	kind: 'interior',
+	within: ['street'],
+	rules: { canShoot: true, indoors: true, floor: 'indoor' }
+};
+
+/** A depot's bunker room under its apron (#1763, core/city/bunker). */
+export const BUNKER_PLACE: PlaceDef<'bunker'> = {
+	kind: 'bunker',
+	within: ['street'],
+	rules: { canShoot: true, indoors: true, floor: 'indoor' }
+};
+
 /**
- * Whether a foot at `at` is on a floor inside a building (#1257): within a
- * part's walls, under its roof (a roof is outdoors, ROOF_BAND), or down in a
- * depot's bunker room under its apron (core/city/bunker).
+ * Whether `at` is down in a depot's bunker room (core/city/bunker), under its
+ * apron: within the room's walls, below the street and no lower than its
+ * floor (#1763: the hangar's hall, dug deeper under the same lot, is not the
+ * room). A shape test only: the place it is (core/place) carries the rules.
  */
-export function indoorsAt(layout: CityLayout, at: Vec3): boolean {
-	for (const b of layout.buildings) {
-		const { lot } = b;
-		if (at.x < lot.x0 || at.x > lot.x1 || at.z < lot.z0 || at.z > lot.z1) continue;
-		const room = b.bunker?.room;
+export function inBunkerRoom(b: Building, at: Vec3): boolean {
+	const bunker = b.bunker;
+	if (!bunker) return false;
+	const room = bunker.room;
+	return (
+		at.y < bunker.ground - ROOF_BAND &&
+		at.y >= bunker.deep - ROOF_BAND &&
+		at.x > room.x0 &&
+		at.x < room.x1 &&
+		at.z > room.z0 &&
+		at.z < room.z1
+	);
+}
+
+/**
+ * Whether `at` is on a floor within one of `b`'s parts: inside its walls and
+ * under its roof (a roof is outdoors, ROOF_BAND). A shape test only: the
+ * place it is (core/place) carries the rules.
+ */
+export function inBuildingParts(b: Building, at: Vec3): boolean {
+	const { lot } = b;
+	if (at.x < lot.x0 || at.x > lot.x1 || at.z < lot.z0 || at.z > lot.z1) return false;
+	for (const p of b.parts)
 		if (
-			room &&
-			at.y < b.bunker!.ground - ROOF_BAND &&
-			at.x > room.x0 &&
-			at.x < room.x1 &&
-			at.z > room.z0 &&
-			at.z < room.z1
+			at.x > p.x0 + INDOORS_IN &&
+			at.x < p.x1 - INDOORS_IN &&
+			at.z > p.z0 + INDOORS_IN &&
+			at.z < p.z1 - INDOORS_IN &&
+			at.y >= p.y0 - ROOF_BAND &&
+			at.y < wallTopAt(p, at.x, at.z) - ROOF_BAND
 		)
 			return true;
-		for (const p of b.parts)
-			if (
-				at.x > p.x0 + INDOORS_IN &&
-				at.x < p.x1 - INDOORS_IN &&
-				at.z > p.z0 + INDOORS_IN &&
-				at.z < p.z1 - INDOORS_IN &&
-				at.y >= p.y0 - ROOF_BAND &&
-				at.y < wallTopAt(p, at.x, at.z) - ROOF_BAND
-			)
-				return true;
-	}
 	return false;
 }
 
 /**
- * What the pilot's foot comes down on (#1257): metal on a lift car's floor
- * (`inLift`), the indoor floor inside a building (`indoorsAt`), else the
- * ground's (`groundSurface`: grass or concrete). Glass is the caller's, over all.
+ * Whether a foot at `at` is on a floor inside a building (#1257): within a
+ * part's walls, under its roof, or down in a depot's bunker room under its
+ * apron. The two shape tests above, over every building.
  */
-export function footSurface(
-	layout: CityLayout,
-	at: Vec3,
-	inLift = false
-): Exclude<StepSurface, 'glass'> {
-	if (inLift) return 'metal';
-	if (indoorsAt(layout, at)) return 'indoor';
-	return groundSurface(layout, at);
+export function indoorsAt(layout: Pick<CityLayout, 'buildings'>, at: Vec3): boolean {
+	for (const b of layout.buildings) {
+		const { lot } = b;
+		if (at.x < lot.x0 || at.x > lot.x1 || at.z < lot.z0 || at.z > lot.z1) continue;
+		if (inBunkerRoom(b, at) || inBuildingParts(b, at)) return true;
+	}
+	return false;
 }
