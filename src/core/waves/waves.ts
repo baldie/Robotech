@@ -61,6 +61,11 @@ export interface Slot {
 	 * tougher (`HULL`; guide/skill `sharpen`). Absent or 0: as its tier is.
 	 */
 	readonly edge?: number;
+	/**
+	 * The endless boss's swarm bay (#1953, `bossBarrage`): salvos rippled out after
+	 * one lock (core/foes/bossMoves). Absent: 1, as the boss of wave 3.
+	 */
+	readonly bay?: number;
 }
 
 /**
@@ -89,16 +94,16 @@ export const LINEUP: readonly (readonly Slot[])[] = [
  * with Miriya"): the first intruder's power armour back as a rank-and-file
  * flyer in the waves, below the boss. From wave `from` (0 the first, so wave
  * 3) one escort in each wave flies one, from wave `two` (wave 6, the third
- * endless) two. They take an escort's place, an officer's first (the same
+ * endless) two, from wave `three` (wave 11, #1953) three. They take an escort's place, an officer's first (the same
  * hits) and then a pod's, so a wave never grows past its count or the cap,
  * and never the lead's. `?rau=off` (`sim`) is the kill switch. Taste call
- * (taste:pacing): both waves are guesses, not yet seen by David.
+ * (taste:pacing): the waves are guesses, not yet seen by David.
  */
-export const RAU = { from: 2, two: 5 } as const;
+export const RAU = { from: 2, two: 5, three: 10 } as const;
 
-/** How many green Queadluun-Rau fly in wave `index` (0 the first, #1834). */
+/** How many green Queadluun-Rau fly in wave `index` (0 the first, #1834): 1 from wave 3, 2 from 6, 3 from 11 (#1953). */
 export function rauCount(index: number, t: typeof RAU = RAU): number {
-	return index < t.from ? 0 : index < t.two ? 1 : 2;
+	return index < t.from ? 0 : index < t.two ? 1 : index < t.three ? 2 : 3;
 }
 
 /**
@@ -205,15 +210,7 @@ export type WaveTuning = Omit<typeof WAVES, 'lineup'> & {
 	readonly won?: boolean;
 	/** False (`?siege=off`, #1836): no Torrak siege walker in the endless waves. Absent: on. */
 	readonly siege?: boolean;
-	/**
-	 * Which endless waves have the boss (#1824, Options > Experimental, `?endlessboss=fifth`):
-	 * absent or `every`, every one (today); `fifth`, spec §8.3's, every fifth wave, the rest bought from a budget.
-	 */
-	readonly bosses?: EndlessBosses;
 };
-
-/** Which endless waves have a boss (#1824): every one (today), or every fifth (spec §8.3). */
-export type EndlessBosses = 'every' | 'fifth';
 
 /** A raid's break-in (#834): the hole blasted for the wave, its foes' entry, and the blast's wait. */
 export interface RaidBreak {
@@ -332,6 +329,7 @@ export function dropFoe(
 		role: slot.role,
 		...(slot.ace ? { ace: true as const } : {}),
 		...edgeOn(slot),
+		...(slot.bay ? { bay: slot.bay } : {}),
 		drop: { delayMs, to, speed: 0 }
 	};
 }
@@ -393,6 +391,7 @@ function wallFoe(
 		role: slot.role,
 		...(slot.ace ? { ace: true as const } : {}),
 		...edgeOn(slot),
+		...(slot.bay ? { bay: slot.bay } : {}),
 		drop: {
 			delayMs: own?.delayMs ?? delayMs,
 			via: at(tuning.wall.through, y),
@@ -721,20 +720,19 @@ export const ENDLESS = {
 	 * (1, the fourth wave), in an escort's place, inside the cap. Taste
 	 * call (taste:pacing): a guess, not yet seen by David.
 	 */
-	siegeFrom: 1
-} as const;
-
-/**
- * Spec §8.3's endless waves (#1824, `?endlessboss=fifth`): a boss every fifth
- * wave, and each wave bought with a budget at these prices (about their hits).
- * Wave 3, the boss and two officers, costs 16; wave `n` has `16 + 3 (n - 3)`.
- */
-export const BUDGET = {
-	price: { tactical: 1, officer: 3, boss: 10 },
-	start: 16,
-	step: 3,
-	/** A boss every this many waves (5, 10, 15...). */
-	bossEvery: 5
+	siegeFrom: 1,
+	/**
+	 * A second Torrak from this endless wave (#1953, 6: wave 9), in another
+	 * escort's place. Taste call (taste:pacing): a guess, not yet seen by David.
+	 */
+	siegeTwo: 6,
+	/**
+	 * The endless boss's swarm (#1953, core/foes/bossMoves): its barrage grows
+	 * by one salvo every `bayEvery` endless waves (wave 6, 9, 12), up to
+	 * `bayMost`; the lock warning stays its length. Taste call (taste:pacing).
+	 */
+	bayEvery: 3,
+	bayMost: 4
 } as const;
 
 /**
@@ -765,67 +763,73 @@ export function waveStrength(slots: readonly Slot[]): number {
 	return slots.reduce((sum, s) => sum + slotHits(s), 0);
 }
 
-/** Whether endless wave `k` has the boss (#1824): every wave, or every fifth with `fifth`. */
-export function bossWave(k: number, bosses: EndlessBosses = 'every'): boolean {
-	return (
-		bosses !== 'fifth' || (LINEUP.length + Math.max(1, Math.floor(k))) % BUDGET.bossEvery === 0
-	);
-}
-
 /**
  * Endless wave `k` (1 the first, after the lineup's three): its slots, the
- * lead first (the boss), the escorts in an order drawn from `seed` and `k`.
- * The same `k` and seed give the same wave; the seed never changes how tough.
+ * lead first (the boss, #1953: a boss leads every wave), the escorts in an
+ * order drawn from `seed` and `k`. The same `k` and seed give the same wave;
+ * the seed never changes how tough.
  */
 export function endlessLineup(
 	k: number,
 	seed: number,
 	t: typeof ENDLESS = ENDLESS,
-	bosses: EndlessBosses = 'every',
 	siege = true
 ): Slot[] {
 	const n = Math.max(1, Math.floor(k));
-	const [lead, ...escorts] = withSiege(plainLineup(n, t, bosses), n, t, bosses, siege);
+	const [lead, ...escorts] = withSiege(plainLineup(n, t), n, t, siege);
 	// Which escort comes through first, drawn from the seed (seeded(), never Math.random).
 	const rnd = seeded((seed ^ Math.imul(n, 0x9e3779b1)) >>> 0);
 	for (let i = escorts.length - 1; i > 0; i--) {
 		const j = Math.floor(rnd() * (i + 1));
 		[escorts[i], escorts[j]] = [escorts[j]!, escorts[i]!];
 	}
-	// The endless boss is a Quadrono ace in blue, never Miriya (#1831, spec §8.3).
+	// The endless boss is a Quadrono ace in blue, never Miriya (#1831, spec §8.3),
+	// and its swarm's barrage grows with the waves (#1953, `bossBarrage`).
+	const bay = bossBarrage(n, t);
 	const slots = [lead!, ...escorts].map((s) =>
-		s.role === 'boss' ? { ...s, ace: true as const } : s
+		s.role === 'boss' ? { ...s, ace: true as const, ...(bay > 1 ? { bay } : {}) } : s
 	);
 	// Past the plateau (#1824), every foe of the wave carries its edge.
-	const edge = edgeOf(n, t, bosses);
+	const edge = edgeOf(n, t);
 	return edge > 0 ? slots.map((s) => ({ ...s, edge })) : slots;
 }
 
+/** How many Torrak siege walkers march in endless wave `n` (#1836, #1953): 1 from `siegeFrom`, 2 from `siegeTwo`. */
+export function siegeCount(n: number, t: typeof ENDLESS = ENDLESS): number {
+	return n < t.siegeFrom ? 0 : n < t.siegeTwo ? 1 : 2;
+}
+
 /**
- * One Torrak siege walker (#1836) among the escorts from `siegeFrom` on, in an
- * escort's place inside the cap: a tactical pod's if there is one, else the
- * last officer's, so it is never crowded out as the officers grow. Applied
- * after the plateau's count (#1824), so the plateau and edge are unchanged.
- * Not in spec §8.3's budgeted waves (`fifth`, off by default): its budget has
- * no Torrak price and its lead must stay its toughest, a pacing call for later.
+ * The endless boss's swarm bay (#1953): salvos rippled out after one lock
+ * (core/foes/bossMoves), one more every `bayEvery` endless waves, up to `bayMost`.
  */
-function withSiege(
-	slots: Slot[],
-	n: number,
-	t: typeof ENDLESS,
-	bosses: EndlessBosses,
-	siege: boolean
-): Slot[] {
-	if (!siege || bosses === 'fifth' || n < t.siegeFrom || slots.length < 2) return slots;
+export function bossBarrage(n: number, t: typeof ENDLESS = ENDLESS): number {
+	return Math.min(t.bayMost, 1 + Math.floor(Math.max(1, Math.floor(n)) / t.bayEvery));
+}
+
+/**
+ * The Torrak siege walkers (#1836, #1953, `siegeCount`) among the escorts, each
+ * in an escort's place inside the cap: a tactical pod's if there is one, else
+ * the last officer's, so they are never crowded out as the officers grow;
+ * never the lead's. Applied after the plateau's count (#1824), so the plateau
+ * and edge are unchanged.
+ */
+function withSiege(slots: Slot[], n: number, t: typeof ENDLESS, siege: boolean): Slot[] {
+	if (!siege) return slots;
 	const out = slots.slice();
-	const tactical = out.findIndex((s, i) => i > 0 && s.role === 'tactical');
-	out[tactical > 0 ? tactical : out.length - 1] = SLOTS.siege;
+	for (let left = siegeCount(n, t); left > 0; left--) {
+		const tactical = out.findIndex((s, i) => i > 0 && s.role === 'tactical');
+		let officer = out.length - 1;
+		while (officer > 0 && out[officer]!.role !== 'officer') officer--;
+		const at = tactical > 0 ? tactical : officer;
+		if (at < 1) break;
+		out[at] = SLOTS.siege;
+	}
 	return out;
 }
 
 /** Endless wave `n`'s slots before the shuffle and the edge: the lead (its toughest) first. */
-function plainLineup(n: number, t: typeof ENDLESS, bosses: EndlessBosses): Slot[] {
-	if (bosses === 'fifth') return budgetLineup(n, t);
+function plainLineup(n: number, t: typeof ENDLESS): Slot[] {
 	const count = Math.min(t.cap, t.first + n - 1);
 	const officers = Math.min(count - 1, t.officers + Math.floor((n - 1) / t.officerEvery));
 	return [
@@ -833,31 +837,6 @@ function plainLineup(n: number, t: typeof ENDLESS, bosses: EndlessBosses): Slot[
 		...Array.from({ length: officers }, () => SLOTS.officer),
 		...Array.from({ length: count - 1 - officers }, () => SLOTS.tactical)
 	];
-}
-
-/**
- * Spec §8.3's wave (#1824, `fifth`): its budget spent on a boss every fifth
- * wave, then officers, then tactical pods with what is left, never more than
- * `cap` foes. Wave 4 is an officer leading five more and a pod (19); wave 5
- * the boss and four officers (22); wave 6 on, eight officers.
- */
-function budgetLineup(n: number, t: typeof ENDLESS): Slot[] {
-	const { price } = BUDGET;
-	let left = BUDGET.start + BUDGET.step * n;
-	const slots: Slot[] = [];
-	if (bossWave(n, 'fifth')) {
-		slots.push(SLOTS.boss);
-		left -= price.boss;
-	}
-	while (slots.length < t.cap && left >= price.officer) {
-		slots.push(SLOTS.officer);
-		left -= price.officer;
-	}
-	while (slots.length < t.cap && left >= price.tactical) {
-		slots.push(SLOTS.tactical);
-		left -= price.tactical;
-	}
-	return slots.length ? slots : [SLOTS.tactical];
 }
 
 /** A wave at the plateau (#1824): the cap's count, and no tactical pod left in it. */
@@ -868,34 +847,29 @@ const PLATEAU = new Map<string, number>();
 
 /**
  * The first endless wave at the plateau (#1824): the cap's count, all
- * officers (and the boss). Today's curve reaches it at k = 11 (wave 14);
- * spec §8.3's at k = 3 (wave 6), its non-boss waves capped.
+ * officers (and the boss). Today's curve reaches it at k = 11 (wave 14).
  */
-export function plateauOf(t: typeof ENDLESS = ENDLESS, bosses: EndlessBosses = 'every'): number {
-	const key = `${t.cap}/${t.first}/${t.officers}/${t.officerEvery}/${bosses}`;
+export function plateauOf(t: typeof ENDLESS = ENDLESS): number {
+	const key = `${t.cap}/${t.first}/${t.officers}/${t.officerEvery}`;
 	let k = PLATEAU.get(key);
 	if (k === undefined) {
 		k = 1;
-		while (k < 1000 && !full(plainLineup(k, t, bosses), t)) k++;
+		while (k < 1000 && !full(plainLineup(k, t), t)) k++;
 		PLATEAU.set(key, k);
 	}
 	return k;
 }
 
 /** Endless wave `k`'s edge (#1824): how many waves past the plateau it is; 0 up to it. */
-export function edgeOf(
-	k: number,
-	t: typeof ENDLESS = ENDLESS,
-	bosses: EndlessBosses = 'every'
-): number {
-	return Math.max(0, Math.floor(k) - plateauOf(t, bosses));
+export function edgeOf(k: number, t: typeof ENDLESS = ENDLESS): number {
+	return Math.max(0, Math.floor(k) - plateauOf(t));
 }
 
 /** Wave `index`'s slots: the lineup's, then (endless, #1590) the generator's. */
 export function waveSlots(tuning: WaveTuning, index: number, waves: Waves): readonly Slot[] {
 	const past = index - tuning.lineup.length + 1;
 	if (waves.endless && past >= 1)
-		return endlessLineup(past, waves.endless.seed, ENDLESS, tuning.bosses, tuning.siege !== false);
+		return endlessLineup(past, waves.endless.seed, ENDLESS, tuning.siege !== false);
 	return tuning.lineup[index] ?? [];
 }
 
@@ -919,7 +893,7 @@ export function pickWaves(search: string): WaveTuning | null {
 	const raw = params.get('waves')?.trim().toLowerCase();
 	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	if (raw === 'off' || raw === '0' || raw === 'false') return null;
-	const tuning = pickWave(params, search);
+	const tuning = pickWave(params);
 	// `?siege=off` (#1836), sim: no Torrak siege walker in the endless waves.
 	const siege = params.get('siege')?.trim().toLowerCase();
 	return siege === 'off' || siege === '0' || siege === 'false'
@@ -928,21 +902,13 @@ export function pickWaves(search: string): WaveTuning | null {
 }
 
 /** The waves' tuning for the `?wave=` word (capture and debug). */
-function pickWave(params: URLSearchParams, search: string): WaveTuning {
-	// `?endlessboss=fifth` (#1824, Options > Experimental), `sim`: spec §8.3's endless waves.
-	const base: WaveTuning = pickBosses(search) === 'fifth' ? { ...WAVES, bosses: 'fifth' } : WAVES;
+function pickWave(params: URLSearchParams): WaveTuning {
 	// `?wave=endless` (#1590) opens on the first endless wave, for capture and debug.
 	const word = params.get('wave')?.trim().toLowerCase();
-	if (word === 'endless') return { ...base, start: WAVES.lineup.length, endless: true };
+	if (word === 'endless') return { ...WAVES, start: WAVES.lineup.length, endless: true };
 	// `?wave=won` opens with the boss just down: the Victory stamp, then its choice.
-	if (word === 'won') return { ...base, start: WAVES.lineup.length - 1, won: true };
+	if (word === 'won') return { ...WAVES, start: WAVES.lineup.length - 1, won: true };
 	// `?wave=2` or `3` opens on that wave, for capture and debug.
 	const wave = Math.floor(Number(params.get('wave')));
-	return wave >= 2 && wave <= WAVES.lineup.length ? { ...base, start: wave - 1 } : base;
-}
-
-/** Which endless waves have the boss (#1824), a `sim` choice: `?endlessboss=fifth` spec §8.3's; else every one (today). */
-export function pickBosses(search: string): EndlessBosses {
-	const raw = new URLSearchParams(search).get('endlessboss')?.trim().toLowerCase();
-	return raw === 'fifth' ? 'fifth' : 'every';
+	return wave >= 2 && wave <= WAVES.lineup.length ? { ...WAVES, start: wave - 1 } : WAVES;
 }

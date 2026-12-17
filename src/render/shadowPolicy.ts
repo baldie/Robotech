@@ -91,6 +91,10 @@ export function castShadow(scene: Scene, meshes: readonly AbstractMesh[]): void 
 		if (mesh.isDisposed() || set.has(mesh)) continue;
 		set.add(mesh);
 		casts.add(mesh);
+		// Its bounds follow it (#1854): the rig picks world casters by them, and a
+		// tram car (toMesh leaves every city mesh unsynced) kept the bounds of where
+		// it was first drawn, its shadow gone once that spot left the cascade.
+		mesh.doNotSyncBoundingInfo = false;
 		fresh.push(mesh);
 		mesh.onDisposeObservable.addOnce(() => {
 			set.delete(mesh);

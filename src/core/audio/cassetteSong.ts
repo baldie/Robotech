@@ -8,6 +8,13 @@
 import { clamp, cross, dot, length, sub, type Vec3 } from '../math';
 import type { Ear } from './intruder';
 
+/**
+ * The recording's length (s): `minmei_song_1` is 6 min 30 s (ffprobe, both
+ * encodes). The song plays once in full, then stops (#1969), so core ends it
+ * on the sim clock after this long (core/cassette `songMs`).
+ */
+export const MINMEI_SONG_SECONDS = 390;
+
 /** How it is heard from the stereo. */
 export const SONG_VOICE = {
 	/**

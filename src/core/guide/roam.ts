@@ -146,7 +146,7 @@ import {
 	type Peek
 } from './corner';
 import { FOE_SHIELDS } from '../combat/foeShield';
-import { parkedCars } from '../city/dressing';
+import { standingCars } from '../city/dressing';
 import {
 	TACTICS,
 	createTactic,
@@ -294,7 +294,19 @@ export type RoamTuning = Omit<
 	| 'charge'
 	| 'boss'
 	| 'burstRounds'
+	| 'speed'
+	| 'accel'
+	| 'turnTau'
+	| 'legs'
 > & {
+	/** Numbers, not literals: an endless foe's edge quickens them (#1953, guide/skill `CLIMB`). */
+	readonly speed: Readonly<Record<CityAction, number>>;
+	readonly accel: number;
+	readonly turnTau: number;
+	readonly legs: Omit<(typeof ROAM)['legs'], 'speed' | 'charge'> & {
+		readonly speed: Readonly<Record<CityAction, number>>;
+		readonly charge: number;
+	};
 	/** A number, not 10: a grunt's burst is its own (#1390, guide/skill). */
 	readonly burstRounds: number;
 	readonly height: Readonly<Record<CityAction, number>>;
@@ -503,7 +515,7 @@ export function roamWorld(
 		lows: lowsOf(proxies.slice(n)),
 		// The world's own decks (#1016): the same as the layout's, unless it was built otherwise.
 		decks: 'boxes' in from ? decksOf(view(world, LAYER.DECK)) : cityDecks(layout),
-		cars: parkedCars(layout).map((c) => ({ x: c.x, y: c.y, z: c.z })),
+		cars: standingCars(layout).map((c) => ({ x: c.x, y: c.y, z: c.z })),
 		...(windows ? { glazing: glazingOf(layout), panes: new Panes(layout) } : {}),
 		occluders: occludersOf(world, { legacy })
 	};
@@ -550,6 +562,11 @@ export interface RoamRules {
 	 * officer's full kit.
 	 */
 	readonly skill?: Skills | null;
+	/**
+	 * The endless climb's speed step (#1953, guide/skill `CLIMB`): false with
+	 * `?climb=off`, a foe's edge sharpens it but never quickens it. Absent: on.
+	 */
+	readonly climb?: false;
 	/**
 	 * Officer and boss tactics (#910, guide/tactics): the ambush, the callout,
 	 * the siege, the cars, the sweep. Absent or null (`?tactics=off`): none.

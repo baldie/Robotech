@@ -158,6 +158,9 @@ import {
 	shotEye,
 	spellbound,
 	stepHeld,
+	songDone,
+	songEnded,
+	caughtBefore,
 	stereoBlown,
 	stereoLost,
 	takeDisc,
@@ -404,7 +407,15 @@ import {
 	type RaidRules
 } from './waves/raid';
 import { flightSeed } from './waves/flight';
-import { barraged, beaconNow, planting, strike, useBeacon } from './beacon/step';
+import {
+	barraged,
+	beaconHold,
+	beaconNow,
+	plantHold,
+	planting,
+	strike,
+	useBeacon
+} from './beacon/step';
 import { fire } from './gun/step';
 import { backblast, launch } from './missile/step';
 import { scavenge } from './meters/step';
@@ -1214,11 +1225,15 @@ export interface RunStep {
 	 * in endless. Said once, with the score's inputs for the high scores (#1589).
 	 */
 	readonly over?: RunOver;
-	/** Minmei's cassette this step (#450): taken from the shelf, put on, or the stereo destroyed. */
+	/**
+	 * Minmei's cassette this step (#450): taken from the shelf, put on, the
+	 * stereo destroyed, or the song played out in full (#1969: the audio stops on it).
+	 */
 	readonly cassette?: {
 		readonly taken: boolean;
 		readonly played: boolean;
 		readonly silenced: boolean;
+		readonly ended?: boolean;
 	};
 	/** Repair this step (#446): a toolkit taken from a rack, or the hull repaired. */
 	readonly repair?: { readonly taken: boolean; readonly repaired: boolean };
@@ -2382,9 +2397,10 @@ function freshSong(run: Run): Run {
 
 /**
  * Minmei's song (#450), last: the stereo destroyed by what blew up beside it
- * this step (the song cuts out, and every held Zentraedi wakes); else, while
- * it plays and once it has played alone its beat (#748), every Zentraedi in
- * earshot not yet held, or woken, is held. The step the beat ends, the
+ * this step (the song cuts out, and every held Zentraedi wakes), or the song
+ * played out in full (#1969, the same); else, while it plays and once it has
+ * played alone its beat (#748), every Zentraedi in earshot this boombox has
+ * never caught is held, each for its own rapture. The step the beat ends, the
  * nearest held is the cutscene's.
  */
 function song(step: RunStep, rules: CassetteRules): RunStep {
@@ -2395,12 +2411,20 @@ function song(step: RunStep, rules: CassetteRules): RunStep {
 	const playing = playingStereo(c, sites);
 	if (!playing) return step;
 	const stereo = playing.at;
-	const spots = rules.spots?.[c.on ?? 0] ?? [];
+	const on = c.on ?? 0;
+	const spots = rules.spots?.[on] ?? [];
 	const killed = (step.events ?? []).flatMap((e) => (e.kind === 'down' ? [e.at] : []));
 	const dumbs = (step.missiles?.bursts ?? []).filter((b) => b.dumb).map((b) => b.at);
 	const event = step.cassette ?? { taken: false, played: false, silenced: false };
 	if (stereoBlown(stereo, killed, dumbs, tuning))
 		return { ...step, run: silenceStereo(run), cassette: { ...event, silenced: true } };
+	// Played out in full (#1969): it stops, and every Zentraedi it still holds wakes.
+	if (songDone(c, run.clock, tuning))
+		return {
+			...step,
+			run: { ...wakeHeld(run), cassette: songEnded(c) },
+			cassette: { ...event, ended: true }
+		};
 	// The song plays alone for its beat first (#748): nobody notices it yet.
 	if (!beatOver(c, run.clock, tuning)) return step;
 	// Each the song takes stands on the street at its own spot before the shop
@@ -2410,6 +2434,8 @@ function song(step: RunStep, rules: CassetteRules): RunStep {
 		.map((f) => f!.transfix!.hold);
 	const take = (foe: Lead | null): Lead | null => {
 		if (!foe || foe.transfix || foe.drop || !engaged(foe)) return foe;
+		// This boombox caught it once already (#1969): it is immune to it.
+		if (caughtBefore(foe, on)) return foe;
 		if (!hearsSong(foe.position, playing, tuning)) return foe;
 		const feet = freeSpot(spots, taken, playing, tuning);
 		taken.push(feet);
@@ -2419,7 +2445,7 @@ function song(step: RunStep, rules: CassetteRules): RunStep {
 			rules.streets && foe.walker && foe.role !== 'boss'
 				? songRoute(rules.streets, foe.position, hold, rules.tops)
 				: null;
-		return transfix(foe, hold, rules.tops, tuning, route);
+		return transfix(foe, hold, rules.tops, tuning, route, on);
 	};
 	const taking = mapFoes(run, take);
 	let cassette = c;
@@ -2580,13 +2606,17 @@ export type UseOffer =
  * The player's hold on offer now (#1764), the one record the HUD draws its
  * ring from: the repair's beside the damaged Veritech with a kit; else the
  * hangar lift's (#1730), green and stopped with the machine aboard (the Use's
- * `lower` or `raise`); else null.
+ * `lower` or `raise`); else the beacon's plant (#1868), the Use pressed on a
+ * roof and not let go; else null.
  */
 export function activeHold(run: Run, rules: RunRules): Hold | null {
 	if (run.repair && repairNow(run, rules) === 'repair') return repairHold(run.repair);
 	const deck = spacyUse(run, rules);
 	if (run.spacy && (deck === 'tap' || (deck === 'hall' && liftOffer(run.spacy) === 'raise')))
 		return liftUseHold(run.spacy);
+	// The beacon's plant (#1868): pressed on the roof and still down, timed from that press.
+	if (run.beacon?.pressed && playerModeOf(run) === 'foot' && beaconNow(run, rules) === 'plant')
+		return plantHold();
 	return null;
 }
 
@@ -4857,6 +4887,10 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 	// spent with it: it never gets in or out. Owed until it comes or turns into a hold.
 	const tapped = tap && !run.tapOwed;
 	run = owing(run, !!run.tapOwed && !tap && !holding);
+	// Planting takes the short hold (#1868): the press on the roof arms it, the
+	// hold from that press plants it, a tap plants nothing and does nothing else.
+	const beaconHeld = beaconHold(run, watching ? null : signal, pressed, holding, tap);
+	run = beaconHeld.run;
 	// Reaching in (#701): a pickup in front. While it reaches, the button rests.
 	const reaching = !!run.mode?.reach;
 	const reach = offer || fix || reaching ? null : reachNow(run, rules);
@@ -5123,7 +5157,8 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 			onFoot.pilot && !watching && !onFoot.event?.boarded
 				? useHand(fixed, grab, pressed, dropping, riding, rules)
 				: fixed;
-		return pressed && signalling && onFoot.pilot && !watching && !onFoot.event?.boarded && !barred
+		const beaconUse = signal === 'plant' ? beaconHeld.plants : pressed && signal === 'take';
+		return beaconUse && onFoot.pilot && !watching && !onFoot.event?.boarded && !barred
 			? useBeacon(handed2, signal, rules)
 			: handed2;
 	}

@@ -8,7 +8,11 @@
  *   the record store has its signs only up close (render/city/cassetteView).
  * - **Carrying it is protoculture** (#444): one tick on every bar. **Playing
  *   it costs that tick** (David).
- * - Played, it **loops until the stereo is destroyed** (David), no timer.
+ * - Played, it **plays once in full, then stops** (#1969, David: "make the
+ *   song play once in full"; it looped until the stereo was destroyed before).
+ *   Each Zentraedi it takes is **enraptured for a while** (`rapture*Ms`, less
+ *   for stronger foes), a countdown beside its pink note, then shakes it off
+ *   and is **immune to that boombox** for the run (`caughtBy` on its record).
  *   The disc goes in first with David's click (#881, `insertMs`): the song
  *   starts when that ends. It plays **alone for a beat** first (#748, `leadMs`). Then every
  *   Zentraedi in earshot (#449's `heard`) is **transfixed**: it turns,
@@ -50,6 +54,7 @@ import { lookRotation } from '../mission/sequencer';
 import type { CassetteSites, Shop } from './sites';
 import { FILM_CLIPS, pickFilmSet } from '../audio/film';
 import { alongRoute, routeLength } from './songRun';
+import { MINMEI_SONG_SECONDS } from '../audio/cassetteSong';
 
 export const CASSETTE = {
 	/**
@@ -130,6 +135,20 @@ export const CASSETTE = {
 	cutUp: 9,
 	/** The boss reels this long (ms), then comes back angrier. */
 	staggerMs: 3500,
+	/**
+	 * How long the song holds each Zentraedi it takes (ms, #1969, David:
+	 * "Rapture duration shortened for stronger enemies"), counted from the
+	 * moment it hears it: a grunt (battle pods, tactical pods), a heavy (Glaug
+	 * officers, the green Queadluun-Rau), the siege walker. The boss reels for
+	 * `staggerMs`. Then it wakes, and that boombox never holds it again.
+	 */
+	raptureGruntMs: 40_000,
+	raptureHeavyMs: 25_000,
+	raptureSiegeMs: 15_000,
+	/** The countdown beside the note blinks for this long before it wakes (ms, #1969). */
+	blinkMs: 3000,
+	/** The song plays once in full (#1969): this long (ms), from its start, then stops. */
+	songMs: MINMEI_SONG_SECONDS * 1000,
 	/** Its head shakes this far (radians) this fast (Hz) while it reels. */
 	reel: 0.35,
 	reelHz: 2.2,
@@ -338,6 +357,25 @@ export function playingStereo(
 }
 
 /**
+ * The song played out in full (#1969): it stops, and the disc stays in the
+ * boombox, spent. The boombox still stands: another disc plays in it, but
+ * the Zentraedi it caught stay immune to it. With no song left, `silent`.
+ */
+export function songEnded(c: Cassette): Cassette {
+	if (c.phase !== 'playing') return c;
+	return settle({ ...c, phase: 'shelf', on: null, shot: null });
+}
+
+/** The song has played out in full by `clock` (#1969): `songMs` from its start. */
+export function songDone(
+	c: Cassette | null | undefined,
+	clock: number,
+	t: CassetteTuning = CASSETTE
+): boolean {
+	return songOn(c, clock) && clock - c!.playedAt! >= t.songMs - SLACK_MS;
+}
+
+/**
  * The playing boombox destroyed (#450): it stands no more, and the song cuts
  * out. Another disc to another boombox plays it again (#1482); with none
  * left, there is no song this run.
@@ -428,15 +466,19 @@ export function cutsceneOn(
 // --- Held -------------------------------------------------------------------
 
 /**
+/**
  * A Zentraedi the song holds. `held`: turning, looking up, drifting to the
- * music, then standing there. `reeling`: the boss, clutching its head.
- * `woken`: attacked, shaken off, or the stereo gone; the song never holds it
- * again this run.
+ * music, then standing there, for `forMs`. `reeling`: the boss, clutching its
+ * head. `woken`: attacked, its rapture over, the song ended or the stereo
+ * gone; the boombox that caught it never holds it again this run (#1969,
+ * `caughtBy` on its record), though another boombox's song can, once.
  */
 export interface Transfix {
 	readonly state: 'held' | 'reeling' | 'woken';
 	/** Ms in this state. */
 	readonly ms: number;
+	/** How long the song holds it (ms, #1969, `raptureMs`): it wakes when `ms` reaches it. */
+	readonly forMs: number;
 	/** Where it drifts to and stands, and the height it crosses the roofs at. */
 	readonly hold: Vec3;
 	readonly cruise: number;
@@ -452,6 +494,40 @@ export interface Transfix {
 	readonly along?: number;
 	readonly speed?: number;
 }
+
+/** How long the song holds `lead` (ms, #1969): less the stronger it is; the boss reels `staggerMs`. */
+export function raptureMs(lead: Pick<Lead, 'role'>, t: CassetteTuning = CASSETTE): number {
+	switch (lead.role) {
+		case 'boss':
+			return t.staggerMs;
+		case 'siege':
+			return t.raptureSiegeMs;
+		case 'officer':
+		case 'armour':
+			return t.raptureHeavyMs;
+		default:
+			return t.raptureGruntMs;
+	}
+}
+
+/**
+ * The countdown beside `lead`'s note (#1969): whole seconds till it wakes,
+ * counting down, and whether it blinks (its last `blinkMs`). Null when the
+ * song does not hold it.
+ */
+export function raptureCountdown(
+	lead: Lead | null | undefined,
+	t: CassetteTuning = CASSETTE
+): { readonly seconds: number; readonly blink: boolean } | null {
+	const tf = lead?.transfix;
+	if (!tf || tf.state === 'woken') return null;
+	const left = Math.max(0, tf.forMs - tf.ms);
+	return { seconds: Math.ceil(left / 1000 - SLACK_MS), blink: left <= t.blinkMs };
+}
+
+/** Whether the song from boombox `stereo` (its index) may take `lead` (#1969): it never caught it before. */
+export const caughtBefore = (lead: Pick<Lead, 'caughtBy'>, stereo: number): boolean =>
+	lead.caughtBy?.includes(stereo) ?? false;
 
 /** Still in the song's hold: held, or the boss reeling. */
 export const spellbound = (lead: Lead | null | undefined): boolean =>
@@ -540,7 +616,9 @@ export function transfix(
 	tops: (x: number, z: number) => number,
 	t: CassetteTuning = CASSETTE,
 	/** Its run down the streets to `hold` (#892, songRun songRoute), corners then `hold`: a pod on its legs only. */
-	route: readonly Vec3[] | null = null
+	route: readonly Vec3[] | null = null,
+	/** The boombox playing (its index, #1969): it never holds this one again. */
+	stereo = 0
 ): Lead {
 	if (lead.transfix) return lead;
 	const run =
@@ -554,13 +632,16 @@ export function transfix(
 		lead.position.y,
 		roofs > 0 ? roofs + t.overRoofs + standOf(lead, t) : 0
 	);
+	const caught = lead.caughtBy ?? [];
 	return {
 		...lead,
 		before: lead.position,
 		moving: false,
+		caughtBy: caught.includes(stereo) ? caught : [...caught, stereo],
 		transfix: {
 			state: lead.role === 'boss' ? 'reeling' : 'held',
 			ms: 0,
+			forMs: raptureMs(lead, t),
 			hold,
 			cruise,
 			from: lead.orientation,
@@ -569,7 +650,7 @@ export function transfix(
 	};
 }
 
-/** Attacked, shaken off or the song gone: it is itself again, and the song never holds it again. */
+/** Attacked, shaken off or the song gone: it is itself again, and that boombox never holds it again. */
 export function wake(lead: Lead): Lead {
 	if (!lead.transfix || lead.transfix.state === 'woken') return lead;
 	return { ...lead, transfix: { ...lead.transfix, state: 'woken', ms: 0 } };
@@ -583,8 +664,9 @@ const flat = (v: Vec3): Vec3 => {
 /**
  * One fixed step of a held Zentraedi: it turns to the sound, looks up, then
  * rises over the roofs between if it must, drifts to its spot, and settles
- * there facing the shop. A boss reels where it is for `staggerMs`; then it is
- * `woken` (the caller makes it angrier: core/run). Its guns are quiet.
+ * there facing the shop, till its rapture (`forMs`) is over. A boss reels where
+ * it is for `staggerMs`; then it is `woken` (the caller makes it angrier:
+ * core/run). Its guns are quiet.
  */
 export function stepHeld(
 	lead: Lead,
@@ -599,7 +681,7 @@ export function stepHeld(
 	const p = lead.position;
 	const toSong = flat(sub(stereo, p));
 	if (tf.state === 'reeling') {
-		if (ms >= t.staggerMs) return wake({ ...lead, before: p });
+		if (ms >= tf.forMs - SLACK_MS) return wake({ ...lead, before: p });
 		// Clutching its head: a shake, side to side, under a stoop.
 		const shake = Math.sin((ms / 1000) * t.reelHz * 2 * Math.PI) * t.reel;
 		const fwd = rotateVector(tf.from, { x: 0, y: 0, z: 1 });
@@ -616,6 +698,8 @@ export function stepHeld(
 		};
 	}
 	if (tf.state !== 'held') return lead;
+	// Its rapture over (#1969): it shakes the song off where it stands, and hunts again.
+	if (ms >= tf.forMs - SLACK_MS) return wake({ ...lead, before: p, moving: false });
 	const base = { ...lead, before: p, transfix: { ...tf, ms } };
 	// Turning to the sound...
 	if (ms < t.turnMs) {

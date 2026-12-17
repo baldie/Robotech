@@ -35,6 +35,7 @@ import type { Vec3 } from '../math';
 import type { Building, CityLayout, Rect } from './layout';
 import type { FootWorld } from '../onfoot/world';
 import { fittingBoxes, GONE_Y } from './fittings';
+import type { CollapseClock } from './collapseShake';
 
 /** What hit it: the glass's causes that do a building harm. */
 export type RuinCause = 'round' | 'missile' | 'dumbfire' | 'slam';
@@ -967,6 +968,16 @@ export class Ruins {
 	sinking(id: number, now: number): number | null {
 		const t = this.fallAt[id]!;
 		return t > -Infinity && !this.settled[id] ? now - t : null;
+	}
+
+	/**
+	 * Where it is in its fall for the collapse shake (#1869): seconds into its
+	 * rumble, and since it started to sink (counting on past the settle), each
+	 * null when not.
+	 */
+	collapseClock(id: number, now: number): CollapseClock {
+		const fell = this.fallAt[id]!;
+		return { rumbleT: this.rumbling(id, now), fallT: fell > -Infinity ? now - fell : null };
 	}
 
 	/** Its pile now: burning, smoking, or quiet; null while it stands. */

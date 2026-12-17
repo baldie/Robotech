@@ -1,4 +1,4 @@
-// Car hazard lights (#807) in the breakables kit: inert unless switched on.
+// Car hazard lights (#807) in the breakables kit: on for every car alarm (#1779).
 import { CAR_FUSE } from '../../core/drive/fuse';
 import { describe, expect, it, vi } from 'vitest';
 import type { Placement } from '../../core/city/dressing';
@@ -27,9 +27,9 @@ function fakeProps(placements: Placement[] = [car]) {
 }
 
 /** Dents the car, then runs a second and a half of frames; how often its item was written. */
-function rampage(hazards: boolean, alarmShare = 1) {
+function rampage(alarmShare = 1) {
 	const props = fakeProps();
-	const kit = createBreakablesKit(props, { lowPower: false, alarms: true, alarmShare, hazards });
+	const kit = createBreakablesKit(props, { lowPower: false, alarms: true, alarmShare });
 	kit.hit('stomp', { x: 0, y: 0, z: 0 });
 	for (let i = 0; i < 90; i++) {
 		kit.step(16);
@@ -39,15 +39,9 @@ function rampage(hazards: boolean, alarmShare = 1) {
 }
 
 describe('car hazard lights in the breakables kit (#807)', () => {
-	it('does nothing with the toggle off: no hazard is ever set, the alarm sounds as before', () => {
-		const { props, kit } = rampage(false);
-		expect(kit.alarms?.sounding).toBe(1);
-		expect(props.setHazard).not.toHaveBeenCalled();
-	});
-
 	it('a car with no alarm (#1327) crumples silent and its lamps never light', () => {
-		const quiet = rampage(true, 0);
-		const loud = rampage(true, 1);
+		const quiet = rampage(0);
+		const loud = rampage(1);
 		expect(quiet.kit.alarms?.sounding).toBe(0);
 		const hazard = quiet.props.setHazard.mock.calls[0]![0] as (p: Placement) => number;
 		expect(hazard(car)).toBe(0);
@@ -57,8 +51,8 @@ describe('car hazard lights in the breakables kit (#807)', () => {
 		expect(writes(quiet.props)).toBeLessThan(writes(loud.props) - 2);
 	});
 
-	it('with it on, lights the dented car and writes its item again as the lamps blink', () => {
-		const { props, kit } = rampage(true);
+	it('lights the dented car and writes its item again as the lamps blink', () => {
+		const { props, kit } = rampage();
 		expect(kit.alarms?.sounding).toBe(1);
 		expect(props.setHazard).toHaveBeenCalledOnce();
 		const hazard = props.setHazard.mock.calls[0]![0] as (p: Placement) => number;
@@ -199,7 +193,6 @@ describe('the Destroid hatch clears the cars off its footprint, silently (#1129)
 			lowPower: false,
 			alarms: true,
 			alarmShare: 1,
-			hazards: true,
 			blast: fire,
 			gone,
 			world

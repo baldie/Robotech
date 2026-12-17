@@ -22,6 +22,9 @@ import {
 	type RoamRules
 } from './roam';
 import {
+	CLIMB,
+	climbEnabled,
+	quickness,
 	EDGE,
 	FULL,
 	GRUNT,
@@ -458,5 +461,37 @@ describe('the foes’ edge past the endless plateau (#1824)', () => {
 		expect(skilled(rules, 'officer', 7).rules.tuning.firstMiss).toBeLessThan(
 			skilled(rules, 'officer').rules.tuning.firstMiss
 		);
+	});
+});
+
+describe('the endless climb’s speed step (#1953)', () => {
+	it('quickens from edge 3 to +25% at edge 8, then holds', () => {
+		expect(quickness(0)).toBe(1);
+		expect(quickness(2)).toBe(1);
+		expect(quickness(3)).toBeGreaterThan(1);
+		expect(quickness(CLIMB.full)).toBeCloseTo(1.25);
+		expect(quickness(40)).toBeCloseTo(1.25);
+		for (let e = 1; e < 20; e++) expect(quickness(e + 1)).toBeGreaterThanOrEqual(quickness(e));
+	});
+
+	it('moves and turns faster, its body’s speeds scaled, its turn lag shorter', () => {
+		const at = (e: number) => skilled(standard, 'officer', e).rules.tuning;
+		const t = at(CLIMB.full);
+		expect(at(2).speed.hunt).toBe(ROAM.speed.hunt);
+		expect(t.speed.hunt).toBeCloseTo(ROAM.speed.hunt * 1.25);
+		expect(t.charge.speed).toBeCloseTo(ROAM.charge.speed * 1.25);
+		expect(t.legs.speed.wander).toBeCloseTo(ROAM.legs.speed.wander * 1.25);
+		expect(t.legs.charge).toBeCloseTo(ROAM.legs.charge * 1.25);
+		expect(t.turnTau).toBeCloseTo(ROAM.turnTau / 1.25);
+		expect(t.legs.gravity).toBe(ROAM.legs.gravity);
+	});
+
+	it('?climb=off is its kill switch: sharper, never quicker', () => {
+		expect(climbEnabled('')).toBe(true);
+		expect(climbEnabled('?climb=off')).toBe(false);
+		const off = { ...standard, climb: false as const };
+		const t = skilled(off, 'officer', CLIMB.full).rules.tuning;
+		expect(t.speed.hunt).toBe(ROAM.speed.hunt);
+		expect(t.firstMiss).toBe(skilled(standard, 'officer', CLIMB.full).rules.tuning.firstMiss);
 	});
 });

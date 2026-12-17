@@ -11,7 +11,12 @@ import type { Scene } from '@babylonjs/core/scene';
 import type { Placement } from '../../core/city/dressing';
 import { hasFloors, type Interior } from '../../core/city/interior';
 import type { ItemRef } from '../../core/city/kits';
-import { OFFICE_SLACK, officeKits, officeReach, planOfficeWithin } from '../../core/city/office';
+import {
+	OFFICE_SLACK,
+	officeDrawReach,
+	officeKits,
+	planOfficeWithin
+} from '../../core/city/office';
 import { officeFloor } from '../../core/city/wreck';
 import { shopFitOf } from '../../core/city/shopFit';
 import { furnishInterior } from '../../core/city/furnish';
@@ -191,7 +196,8 @@ export function officeView(
 				shadow: 'interior-only',
 				look,
 				parent: null,
-				reach: officeReach,
+				// Twice the detail reach (#1861): the far side of a room is furnished as the pilot looks.
+				reach: officeDrawReach,
 				slack: OFFICE_SLACK,
 				// Scorched in a wreck (#531): only where a building can be hurt.
 				...(wrecked ? { charrable: () => true } : {})

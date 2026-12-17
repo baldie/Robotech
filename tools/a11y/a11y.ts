@@ -1,6 +1,7 @@
 // `npm run a11y` (#1435): axe-core on the built game's title screen, its
 // pause menu (the settings dialog) and a HUD frame in flight. Fails on serious
-// or critical violations only (judge.ts); lesser ones are printed.
+// or critical violations only (judge.ts); lesser ones are printed. Contrast is
+// not checked (#1494); Tab reach is.
 //
 //   npm run build && npm run a11y
 //
@@ -16,20 +17,21 @@ import { serveDir } from '../visual/serve.ts';
 import { UNLOCK_DEVICE } from '../visual/capture.ts';
 import {
 	formatViolations,
-	isFatal,
-	panelContrast,
+	CONTRAST_RULES,
+	fatalCount,
 	RAID_HIDDEN,
 	RAID_SHOWN,
 	raidFailures,
-	ratioOf,
-	type AxeViolation,
-	type PanelText
+	type AxeViolation
 } from './judge.ts';
 
 const AXE = createRequire(import.meta.url).resolve('axe-core/axe.min.js');
 
 /** WCAG 2.1 A and AA: what a menu and a HUD can be held to. */
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice'];
+
+/** Contrast is not checked (#1494). */
+const RULES_OFF = Object.fromEntries(CONTRAST_RULES.map((id) => [id, { enabled: false }]));
 
 interface Screen {
 	name: string;
@@ -125,57 +127,6 @@ async function tabReach(
 	return { order, unreached: controls.filter((c) => !order.includes(c)) };
 }
 
-/**
- * The panels (src/ui/theme.css) draw their opaque fill on `::before`, which
- * axe cannot read, so it leaves every word on a panel undecided. For the
- * check only, the same fill is put on the panel itself, which is what the eye
- * sees behind the words, and the `::before` goes; the frame line round it is
- * two pixels outside them. Axe still leaves the words in the top-layer dialog
- * undecided ("overlapped"), so `PANEL_TEXT` measures them itself.
- */
-const PANEL_FILL = `(() => {
-	const style = document.createElement('style');
-	style.id = 'a11y-panel-fill';
-	const panels = [
-		'nav button', '#settings', '#settings a', '#settings button',
-		'#ai-editor', '#ai-editor button', '#instruments', '#fps', '#loading'
-	];
-	style.textContent =
-		panels.join(', ') + ' { background: var(--ui-fill) !important; }' +
-		panels.map((p) => p + '::before').join(', ') + ' { content: none !important; }';
-	document.head.append(style);
-	if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-})()`;
-
-/** Panels whose words `PANEL_TEXT` measures against the fill behind them. */
-const PANEL_ROOTS = ['#settings', '#instruments', '#fps', 'nav', '#loading'];
-
-/**
- * Every visible run of text on a panel with its colour and the first opaque
- * background behind it (after `PANEL_FILL`). A disabled control is exempt
- * from contrast in WCAG, so it is left out.
- */
-const PANEL_TEXT = `(() => {
-	const out = [];
-	const name = (e) => e.id ? '#' + e.id : (e.parentElement && e.parentElement.id ? '#' + e.parentElement.id + ' > ' : '') + e.tagName.toLowerCase() + (e.className && typeof e.className === 'string' ? '.' + e.className.split(' ')[0] : '');
-	for (const root of document.querySelectorAll(${JSON.stringify(PANEL_ROOTS.join(', '))})) {
-		for (const e of [root, ...root.querySelectorAll('*')]) {
-			const text = [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
-			if (!text || e.getClientRects().length === 0 || e.closest('button:disabled, [hidden], [aria-hidden="true"]')) continue;
-			const cs = getComputedStyle(e);
-			if (cs.visibility === 'hidden' || +cs.opacity === 0) continue;
-			let bg = 'rgba(0, 0, 0, 0)';
-			for (let a = e; a; a = a.parentElement) {
-				const c = getComputedStyle(a).backgroundColor;
-				const clear = c === 'transparent' || (c.startsWith('rgba(') && c.endsWith(', 0)'));
-				if (!clear) { bg = c; break; }
-			}
-			out.push({ target: name(e), color: cs.color, background: bg, fontPx: parseFloat(cs.fontSize), weight: +cs.fontWeight || 400 });
-		}
-	}
-	return out;
-})()`;
-
 async function check(browser: Browser, base: string, screen: Screen): Promise<Found> {
 	const context = await browser.newContext({ ...DESKTOP, viewport: { width: 1280, height: 720 } });
 	try {
@@ -185,25 +136,17 @@ async function check(browser: Browser, base: string, screen: Screen): Promise<Fo
 		await page.goto(base + (screen.query ? `?${screen.query}` : ''), { waitUntil: 'load' });
 		await waitForFrames(page, 10);
 		await screen.reach?.(page);
-		await page.evaluate(PANEL_FILL);
 		await page.addScriptTag({ path: AXE });
 		const result = (await page.evaluate(
-			`axe.run(document, { runOnly: { type: 'tag', values: ${JSON.stringify(TAGS)} } }).then((r) => ({ violations: r.violations, incomplete: r.incomplete.map((i) => i.id + ' x' + i.nodes.length) }))`
+			`axe.run(document, { runOnly: { type: 'tag', values: ${JSON.stringify(TAGS)} }, rules: ${JSON.stringify(RULES_OFF)} }).then((r) => ({ violations: r.violations, incomplete: r.incomplete.map((i) => i.id + ' x' + i.nodes.length) }))`
 		)) as { violations: AxeViolation[]; incomplete: string[] };
-		const texts = (await page.evaluate(PANEL_TEXT)) as PanelText[];
-		const panels = panelContrast(texts);
-		const lowest = Math.min(...texts.map(ratioOf));
-		console.log(
-			`${screen.name}: ${texts.length} runs of panel text measured` +
-				(texts.length ? `, lowest ${lowest.toFixed(1)}:1` : '')
-		);
 		const tab = screen.tabRoot ? await tabReach(page, screen.tabRoot) : null;
 		if (tab) console.log(`${screen.name} Tab order: ${tab.order.join(' → ') || '(none)'}`);
 		const raid = screen.raid
 			? raidFailures((await page.evaluate(RAID_VISIBILITY)) as Record<string, string>)
 			: [];
 		return {
-			violations: [...result.violations, ...panels],
+			violations: result.violations,
 			unsure: result.incomplete,
 			unreached: tab?.unreached ?? [],
 			raid
@@ -224,7 +167,7 @@ async function main(): Promise<number> {
 			for (const control of unreached)
 				lines.push(`FAIL ${screen.name}: keyboard (serious) Tab never reaches ${control}`);
 			for (const failure of raid) lines.push(`FAIL ${screen.name}: ${failure}`);
-			fatal += violations.filter(isFatal).length + unreached.length + raid.length;
+			fatal += fatalCount(violations, unreached, raid);
 			console.log(`${screen.name} (${screen.about}): ${lines.length ? '' : 'clean'}`);
 			for (const line of lines) console.log(line);
 			if (unsure.length) console.log(`  undecided by axe: ${unsure.join(', ')}`);

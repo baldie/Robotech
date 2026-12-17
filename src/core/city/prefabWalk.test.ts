@@ -124,6 +124,50 @@ describe('the parking garage is walked as it looks (#1406)', () => {
 		expect(back.pilot.position.y).toBeLessThan(0.3);
 	});
 
+	// The stair core in its front left corner (#1858), as the model draws it: two flights a storey,
+	// 0.18 m risers on 0.28 m treads. Each storey's first flight (x -9.6..-8.35) climbs toward -z from
+	// z 14.3 to a landing over z 10.48..12.06 half a storey up; its second (x -8.15..-6.9) climbs back
+	// toward +z to the deck above at z 14.3. The way in and out on the ground floor is its side's
+	// opening, at z 14.35..15.6.
+	it('walks down the stairs from the roof deck to the ground floor, and back up (#1858)', () => {
+		const { at, standAt, world, seat } = prefab(5, 'parking_garage');
+		const [first, second] = [-8.97, -7.52];
+		const pilot = standAt(second, 15, seat + ROOF + 0.5);
+		expect(pilot.position.y).toBeCloseTo(seat + ROOF, 2);
+		// One storey down: the second flight down to the landing, across it, the first flight down.
+		const storey = [at(second, 14.5), at(second, 11.2), at(first, 11.2), at(first, 15)];
+		const down = walkTo(pilot, [...storey, at(second, 15)], world, PILOT, { seconds: 30 });
+		expect(down.reached, 'roof deck down to deck 2').toBe(5);
+		expect(down.pilot.position.y).toBeCloseTo(seat + DECK2, 2);
+		const ground = walkTo(down.pilot, storey, world, PILOT, { seconds: 30 });
+		expect(ground.reached, 'deck 2 down to the ground floor').toBe(4);
+		expect(ground.pilot.position.y).toBeLessThan(0.3);
+		// Out through its side's opening onto the ground floor, and back up both storeys.
+		const out = walkTo(ground.pilot, [at(-5, 15)], world, PILOT, { seconds: 8 });
+		expect(out.reached).toBe(1);
+		const upStorey = [at(first, 14.5), at(first, 11.2), at(second, 11.2), at(second, 15)];
+		const up = walkTo(
+			out.pilot,
+			[at(first, 15), ...upStorey, at(first, 15), ...upStorey],
+			world,
+			PILOT,
+			{ seconds: 60 }
+		);
+		expect(up.reached, 'the ground floor back up to the roof deck').toBe(10);
+		expect(up.pilot.position.y).toBeCloseTo(seat + ROOF, 2);
+		// From the stairs' head out across the roof deck, and across it past the ramp lane's head
+		// (z 11), where the stairwell's opening changes how the slab is baked: level all the way.
+		for (const [y, path] of [
+			[ROOF, [at(-5, 15), at(0, 0), at(0, 13)]],
+			[DECK2, [at(-5, 15), at(2, 13), at(2, 5), at(5, 13)]]
+		] as const) {
+			const from = standAt(second, 15, seat + y + 0.5);
+			const across = walkTo(from, [...path], world, PILOT, { seconds: 20 });
+			expect(across.reached, `across the deck at ${y}`).toBe(path.length);
+			expect(across.pilot.position.y).toBeCloseTo(seat + y, 2);
+		}
+	});
+
 	it('its parapets keep the pilot on the decks, and its columns stand in his way', () => {
 		const { at, standAt, world, outFront, seat } = prefab(5, 'parking_garage');
 		for (const y of [seat + DECK2, seat + ROOF]) {

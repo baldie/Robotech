@@ -169,8 +169,10 @@ function strike(
 		death: { hits: 0, hitAt: 0, mia: null },
 		beacon: { ...run0.beacon!, phase: 'carried' }
 	} as Run;
-	// Planted on the roof; then the foes stand where the case puts them.
+	// Planted on the roof with the Use's short hold (#1868); then the foes stand where the case puts them.
 	run = stepRun(run, inputOf(true), rules).run;
+	for (let i = 0; i < 60 && run.beacon!.phase !== 'planted'; i++)
+		run = stepRun(run, { ...inputOf(), exitHeld: () => true }, rules).run;
 	expect(run.beacon!.phase).toBe('planted');
 	run = {
 		...run,
