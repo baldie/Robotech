@@ -80,7 +80,7 @@ export type StartStage =
 			readonly ahead?: number;
 	  }
 	/** `?shotlift=` (#1478): on the U.N. Spacy hangar's lift, `deck` of the way down, riding on down. */
-	| { readonly kind: 'lift'; readonly deck: number }
+	| { readonly kind: 'lift'; readonly deck: number; readonly hangar?: number }
 	/**
 	 * `?shotwrecks=` (#1497): the `count` drivable cars nearest the craft, past
 	 * the very nearest (the one `?shotdrive=` takes), left where they stand,
@@ -183,7 +183,7 @@ function staged(r: Run, rules: RunRules, stage: StartStage): Run {
 			return stage.ahead !== undefined ? parkAcross(seated, rules, stage.ahead) : seated;
 		}
 		case 'lift':
-			return liftPose(r, rules, stage.deck);
+			return liftPose(r, rules, stage.deck, stage.hangar);
 		case 'wrecks':
 			return hurtCars(r, rules, stage.count);
 		case 'store':

@@ -21,7 +21,7 @@ export function pickShotLift(search: string): number | null {
 }
 
 /** `run` with the machine on the hangar's deck `deck` of the way down; the same run with no hangar. */
-export function liftPose(run: Run, rules: RunRules, deck: number): Run {
+export function liftPose(run: Run, rules: RunRules, deck: number, _hangar = 0): Run {
 	const s = rules.spacy;
 	const g = rules.guardian;
 	if (!s || !g) return run;

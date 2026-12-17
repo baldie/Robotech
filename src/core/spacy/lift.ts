@@ -69,6 +69,12 @@ export interface SpacyLift {
 	readonly latched: boolean;
 	/** How long the Use has been held toward a ride, ms (#1730): 0 let go, or with the lift not ready. */
 	readonly heldMs: number;
+	/** Which hangar this lift is (#1771): its index in the city's hangars. */
+	readonly hangar?: number;
+	/** In that hangar's instance (#1771). */
+	readonly inside?: boolean;
+	/** Every hangar's lamps as this player sees them (#1771). */
+	readonly lights?: readonly LiftLight[];
 }
 
 export function createLift(): SpacyLift {
@@ -160,6 +166,22 @@ export function stepLift(
 	}
 	const light: LiftLight = red ? 'red' : ready || ride ? 'green' : 'yellow';
 	return { door, deck, ride, light, rider, latched, heldMs };
+}
+
+/** One tick of the player's lift among every hangar (#1771). Stub: the first hangar only. */
+export function stepLifts(
+	hangars: readonly SpacyHangar[],
+	lift: SpacyLift,
+	sees: LiftSees,
+	dtMs: number,
+	t: LiftTuning = LIFT
+): SpacyLift {
+	return stepLift(hangars[0]!, lift, sees, dtMs, t);
+}
+
+/** The hangar whose instance the player is in (#1771), by index, or null. Stub. */
+export function spacyInstance(_lift: SpacyLift | null | undefined): number | null {
+	return null;
 }
 
 /** Where the deck holds a riding machine this tick: its pivot's height, or null with no ride. */

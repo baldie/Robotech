@@ -687,7 +687,11 @@ export interface RunRules {
 	 * its lift on a depot's apron and the hall under it (core/city/spacyHangar),
 	 * and the lift's tuning (core/spacy/lift). Absent or null: no hangar.
 	 */
-	readonly spacy?: { readonly hangar: SpacyHangar; readonly tuning: LiftTuning } | null;
+	readonly spacy?: {
+		readonly hangar: SpacyHangar;
+		readonly hangars: readonly SpacyHangar[];
+		readonly tuning: LiftTuning;
+	} | null;
 	/**
 	 * The place lookup's world (#1763, core/place): the buildings and the
 	 * hangar, so each pilot's place and its rules (#1731: no shooting in the
