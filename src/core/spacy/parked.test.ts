@@ -19,9 +19,17 @@ import { cityRulesData, type GuardianCode } from '../net';
 import { buildCityRules } from '../net/cityRules';
 import { createLatch, latch, replayInput, sampleInput } from '../net/input';
 import { startRun } from '../net/start';
-import { stepReads, stepRun, useOffer, type Run, type RunInput, type RunRules } from '../run';
+import {
+	activeHold,
+	stepReads,
+	stepRun,
+	useOffer,
+	type Run,
+	type RunInput,
+	type RunRules
+} from '../run';
 import { inSpacyHangar } from '../city/spacyHangar';
-import { LIFT } from './lift';
+import { HOLDS } from '../hold/hold';
 
 const code: GuardianCode = { core: { stepGuardian }, view: { gunAim }, foot: onFoot };
 const rules: RunRules = buildCityRules(
@@ -165,9 +173,16 @@ describe('parked on the lift in the hall (#1490)', () => {
 		let run = play(tap(out), {}, 30);
 		expect(run.foot).toBeNull();
 		expect(useOffer(run, rules)).toBe('raise');
+		// The shared hold (#1764) is the lift's, empty until held: the ring core gives the HUD.
+		expect(activeHold(run, rules)).toEqual({ action: 'lift', heldMs: 0 });
+		const half = play(run, { held: true }, Math.ceil((HOLD_MS + HOLDS.lift / 2) / STEP_MS));
+		expect(activeHold(half, rules)?.action).toBe('lift');
+		expect(activeHold(half, rules)!.heldMs).toBeGreaterThan(0);
 		// The Use's normal hold (#1730): past the tap, then the ring's full fill.
-		run = play(run, { held: true }, Math.ceil((HOLD_MS + LIFT.holdMs) / STEP_MS) + 5);
+		run = play(run, { held: true }, Math.ceil((HOLD_MS + HOLDS.lift) / STEP_MS) + 5);
 		expect(run.spacy?.ride).toBe('up');
+		// Riding, no hold is on offer: the ring is gone.
+		expect(activeHold(run, rules)).toBeNull();
 		run = play(run, {}, 30);
 		expect(run.spacy!.deck).toBeLessThan(1);
 	});

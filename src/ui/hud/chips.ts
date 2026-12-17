@@ -77,7 +77,7 @@ const SPLIT: Partial<Record<NonNullable<ExitOffer>, readonly [string | null, str
  * The centre's chips for this frame, top first: the Use's offer, else the
  * car's Get in beside a parked car (finding 2: getting in is a context
  * action; Get out of a car stays on the side). `held` and `fill` are the
- * hold's (the repair's heldMs, core/depot/repair `repairFill`).
+ * hold's (core/run `activeHold`, the shared hold: the repair's or the lift's).
  */
 export function useChips(
 	offer: ExitOffer,

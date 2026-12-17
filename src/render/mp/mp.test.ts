@@ -60,6 +60,10 @@ describe('with the toggle off nothing of the tracer loads (#1556)', () => {
 		expect(main).toMatch(
 			/(if \(pickMpTabs\(search\)\)|pickMpTabs\(search\)\s*\?)[\s\S]{0,200}import\('\.\/render\/mp\/tabs'\)/
 		);
+		// The perf harness's scripted seats (#1808): the same chunk, the same dynamic import.
+		expect(main).toMatch(
+			/else if \(pickMpGhosts\(search\) > 0\)[\s\S]{0,100}import\('\.\/render\/mp\/tabs'\)/
+		);
 		const boot = [...staticClosure('src/main.ts')];
 		expect(boot.length).toBeGreaterThan(50);
 		expect(boot.filter((f) => /^src\/(core\/net\/mp|render\/mp)\//.test(f))).toEqual([]);

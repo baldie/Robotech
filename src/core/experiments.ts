@@ -82,6 +82,17 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			"Open the game in two windows side by side: each sees the other's Veritech, tinted and named. A city visit with no waves; one pilot at a time (the window you clicked flies)",
 		issue: 1556
 	}),
+	// `?mphost=on` (core/net/host pickMpHost, render/mp/tabs): a `sim` switch. Multiplayer
+	// phase 1b (#1799): with the two-tabs tracer on, its room is the server's
+	// (`npm run mp:server`), so two machines see each other; offline says so and changes nothing else.
+	toggle({
+		param: 'mphost',
+		on: 'on',
+		label: 'Multiplayer tracer: through the server',
+		about:
+			'With Multiplayer tracer: two tabs on, the room is the multiplayer server (npm run mp:server) instead of this browser, so two machines see each other. Offline when it is not running',
+		issue: 1799
+	}),
 	// `?economy=on` (core/economy pickEconomy; ui/hud/storeHud): `sim`.
 	// The endless-waves economy (#1616): dolls are Protoculture to spend, a countdown between
 	// waves, the U.N. Spacy depots sell in it, as a list in the middle of the screen (#1723).
@@ -93,32 +104,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'Dolls become Protoculture to spend: a countdown between waves, and at a depot 1-4 buy a beacon, missiles or a max upgrade; N is Ready',
 		issue: 1616
 	}),
-	// `?aiedit=on` (core/ai/behaviourEdit aiEditEnabled, ui/aiEditor/panel): an AI button
-	// and the I key open the intruder's behaviour table over play.
-	toggle({
-		param: 'aiedit',
-		on: 'on',
-		label: 'AI behaviour editor',
-		about:
-			'An AI button (or I) opens the five intruder rules over play: edit them, watch its scores, export',
-		issue: 286
-	}),
-	// `?at=inside`, the interior's own capture pose, opens in the city (core/city/pick);
-	// `?interior=<n>` still picks a building. Kept until the pilot can leave the
-	// Veritech in the city and walk round (David, 2026-12-09).
-	// `?at=chase` (#392, core/city/pick wantsChase, core/run 'chase'): the city,
-	// the arrival already over and the intruder ahead.
-	choice({
-		param: 'at',
-		label: 'Start in',
-		about: 'Where a new run opens: the usual start, inside a building, or the city mid-chase',
-		issue: 392,
-		options: [
-			{ value: 'normal', label: 'Normal start' },
-			{ value: 'inside', label: 'Inside a building' },
-			{ value: 'chase', label: 'City chase' }
-		]
-	}),
 	// `?hazards=on` (core/city/hazards pickHazards, render/city/breakablesView): a dented
 	// car's lamps blink amber with its alarm. `?hazards=off` is the default, by link too.
 	toggle({
@@ -128,30 +113,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			"A dented car's hazard lights blink amber with its alarm, front and back, and stop when it does",
 		issue: 807
-	}),
-	// `?prefabs=old` (core/city/prefabs pickPrefabs): a `sim` switch. A few lots take Low Poly
-	// Tactical City's whole buildings, sealed (#1295); this keeps the generated ones everywhere.
-	choice({
-		param: 'prefabs',
-		label: 'Pre-built buildings',
-		about:
-			"Pre-built: a few lots hold a whole modelled building from a pack (a bank, city hall, shops, flats, a warehouse, a cafe, a parking garage), sealed shut. Old: every building the generator's",
-		issue: 1295,
-		options: [
-			{ value: 'prefab', label: 'Pre-built buildings' },
-			{ value: 'old', label: 'Old' }
-		]
-	}),
-	// `?whitedragon=on` (core/city/pick pickWhiteDragon, core/city/whiteDragon): the White
-	// Dragon's units as a small family restaurant left mid-meal (#1318). `sim`: its tables,
-	// chairs and counters are solid to the pilot.
-	toggle({
-		param: 'whitedragon',
-		on: 'on',
-		label: 'White Dragon interior',
-		about:
-			'Walk in under the White Dragon sign: red paper lanterns over tables left mid-meal, a till by the door, a kitchen pass at the back. The lanterns swing when the hull is hit',
-		issue: 1318
 	}),
 	// `?windowdolls=on` (core/city/windowDolls pickWindowDolls, core/guardian/windowCut): a `sim`
 	// switch. One or two protoculture dolls a run stand just behind a second-floor window and glint

@@ -27,29 +27,10 @@ import {
 } from './alleys.checks';
 import { reachOf, standInsOf } from './budget';
 import { ITEM_SIZES } from './kits';
-import { cityLayout } from './simCity';
 
 // Alleys and building backs (#1216): a seeded sample here, every seed on both
 // tiers in alleys.sweep.test.ts.
 describe('the alleys and building backs (#1216)', () => {
-	it('a prefab (#1295) rerolls no clutter on walls away from it: each wall draws from its own stream', () => {
-		const old = cityLayout('?prefabs=old', 3);
-		const laid = cityLayout('', 3);
-		const lots = laid.buildings.filter((b) => b.prefab).map((b) => b.lot);
-		expect(lots.length).toBeGreaterThan(0);
-		// Past the pipes' and a cluster's reach of every prefab lot, a wall is dressed as it was.
-		const far = (a: { pieces: readonly { x: number; z: number }[] }) =>
-			a.pieces.every((p) =>
-				lots.every((l) => Math.max(l.x0 - p.x, p.x - l.x1, l.z0 - p.z, p.z - l.z1) > 200)
-			);
-		const key = (a: { building: number; face: number; pieces: readonly unknown[] }) =>
-			`${a.building}:${a.face}:${JSON.stringify(a.pieces)}`;
-		const before = alleys(old, [], { lowPower: false }).filter(far).map(key);
-		const after = new Set(alleys(laid, [], { lowPower: false }).filter(far).map(key));
-		expect(before.length).toBeGreaterThan(50);
-		expect(before.filter((k) => !after.has(k))).toEqual([]);
-	});
-
 	it('dress the backs of city 3, clear of doors, glass, streets and stairs, each on its floor', () => {
 		const c = alleyCity(3, false);
 		expect([

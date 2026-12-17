@@ -416,6 +416,7 @@ import {
 	createLift,
 	liftHold,
 	liftOffer,
+	liftUseHold,
 	parkedBelow,
 	stepLift,
 	type LiftTuning,
@@ -2534,11 +2535,16 @@ export type UseOffer =
 
 /**
  * The player's hold on offer now (#1764), the one record the HUD draws its
- * ring from: the repair's beside the damaged Veritech with a kit; else null.
- * The hangar's lift joins it after PR #1746 (#1730).
+ * ring from: the repair's beside the damaged Veritech with a kit; else the
+ * hangar lift's (#1730), green and stopped with the machine aboard (the Use's
+ * `lower` or `raise`); else null.
  */
 export function activeHold(run: Run, rules: RunRules): Hold | null {
-	return run.repair && repairNow(run, rules) === 'repair' ? repairHold(run.repair) : null;
+	if (run.repair && repairNow(run, rules) === 'repair') return repairHold(run.repair);
+	const deck = spacyUse(run, rules);
+	if (run.spacy && (deck === 'tap' || (deck === 'hall' && liftOffer(run.spacy) === 'raise')))
+		return liftUseHold(run.spacy);
+	return null;
 }
 
 /** What the context button does for repair now (#446): take a toolkit, hold to repair, or nothing. */
