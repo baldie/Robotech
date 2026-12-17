@@ -16,10 +16,17 @@
  * 1"). The row's label names the load, Swm or Hvy (#1298); no word says
  * why: the player learns the swap by doing it. Written only
  * when a bar's lit count or max changes, so a steady frame touches no DOM.
+ *
+ * The shield's row carries the hull too (#1823, David: "1 place to look",
+ * "Hull then shield"): first solid ticks, one per hull hit left, then, after a
+ * small gap, the shield's ticks outlined in its blue, so more shield never
+ * reads as more hull. Both drain from their right. With one hull hit left the
+ * row takes `last` and its hull ticks flash red, beside the alarm (#1173).
+ * The look is a ui guess (Taste.md). `?hullrow=off` leaves the hull out.
  */
 import { litTicks, type Bar, type Bay, type MeterBars } from '../../core/meters/meters';
 
-export type MeterKey = Exclude<keyof MeterBars, 'bay'>;
+export type MeterKey = Exclude<keyof MeterBars, 'bay' | 'hull'>;
 
 /** Each bar: its key, its short label on screen and its name for a screen reader. */
 export const METER_ROWS: readonly {
@@ -57,14 +64,29 @@ export function barState(bar: Bar): { lit: number; max: number; state: 'ok' | 'l
 type El = HTMLElement;
 type Doc = Pick<Document, 'createElement'>;
 
-interface Row {
-	readonly row: El;
-	readonly label: El;
+interface Ticks {
 	readonly ticks: El;
 	spans: El[];
 	lit: number;
 	max: number;
+}
+
+interface Row extends Ticks {
+	readonly row: El;
+	readonly label: El;
 	state: string;
+}
+
+/** The hull's part of the shield's row (#1823), and the row's words while it shows. */
+const HULL_ROW = { label: 'Hull', name: 'Hull and shield' } as const;
+
+/**
+ * `?hullrow=off` (#1823): the shield's row without the hull's ticks, as
+ * before. `view`: it only changes what the HUD draws.
+ */
+export function pickHullRow(search: string): boolean {
+	const raw = new URLSearchParams(search).get('hullrow')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
 /**
@@ -80,6 +102,11 @@ export function createMeterBars(
 	root.className = 'meters';
 	root.hidden = true;
 	const rows = new Map<MeterKey, Row>();
+	// The hull's solid ticks, between the shield row's label and its own ticks (#1823).
+	const hullTicks = doc.createElement('span');
+	hullTicks.className = 'ticks hull';
+	hullTicks.setAttribute('aria-hidden', 'true');
+	hullTicks.hidden = true;
 	/** Until then (ms on `now`), no bar grows a tick (#488, `holdGrowth`). */
 	let heldUntil = -Infinity;
 	for (const { key, label, name: spoken } of METER_ROWS) {
@@ -96,9 +123,59 @@ export function createMeterBars(
 		const ticks = doc.createElement('span');
 		ticks.className = 'ticks';
 		ticks.setAttribute('aria-hidden', 'true');
-		row.append(name, ticks);
+		row.append(...(key === 'shield' ? [name, hullTicks, ticks] : [name, ticks]));
 		root.append(row);
 		rows.set(key, { row, label: name, ticks, spans: [], lit: -1, max: -1, state: '' });
+	}
+	const shieldRow = rows.get('shield')!;
+	const hull: Ticks = { ticks: hullTicks, spans: [], lit: -1, max: -1 };
+	let hullSaid = '';
+
+	/** Lays `max` ticks into `t`, `lit` of them on; touches the DOM only on a change. */
+	function lay(t: Ticks, lit: number, max: number): boolean {
+		if (max !== t.max) {
+			t.spans = Array.from({ length: max }, () => {
+				const tick = doc.createElement('i');
+				tick.className = 'tick';
+				return tick;
+			});
+			t.ticks.replaceChildren(...t.spans);
+			t.max = max;
+			t.lit = -1;
+		}
+		if (lit === t.lit) return false;
+		t.spans.forEach((tick, i) => {
+			const cls = i < lit ? 'tick on' : 'tick';
+			if (tick.className !== cls) tick.className = cls;
+		});
+		t.lit = lit;
+		return true;
+	}
+
+	/** The hull's ticks in the shield's row, or none (`?death=off`, `?hullrow=off`). */
+	function drawHull(bar: Bar | undefined, shield: Bar) {
+		const r = shieldRow;
+		const show = !!bar;
+		if (hullTicks.hidden === show) hullTicks.hidden = !show;
+		const lit = bar ? litTicks(bar) : 0;
+		if (bar) lay(hull, lit, Math.max(0, Math.round(bar.max)));
+		const last = show && lit === 1;
+		const tag = show ? (last ? 'last' : 'hull') : '';
+		if (r.row.dataset['hull'] !== tag) {
+			if (tag) r.row.dataset['hull'] = tag;
+			else delete r.row.dataset['hull'];
+		}
+		const said = show ? `${lit}/${hull.max}:${litTicks(shield)}/${r.max}` : '';
+		if (said === hullSaid) return;
+		hullSaid = said;
+		r.label.textContent = show ? HULL_ROW.label : 'Shld';
+		r.row.setAttribute('aria-label', show ? HULL_ROW.name : 'Shield');
+		if (show)
+			r.row.setAttribute(
+				'aria-valuetext',
+				`Hull ${lit} of ${hull.max}, shield ${litTicks(shield)} of ${r.max}`
+			);
+		else r.row.removeAttribute('aria-valuetext');
 	}
 
 	function draw(r: Row, bar: Bar, held: boolean) {
@@ -107,25 +184,8 @@ export function createMeterBars(
 		const max = held && r.max >= 0 ? Math.min(grown.max, r.max) : grown.max;
 		const lit = Math.min(grown.lit, max);
 		const state = max === grown.max ? grown.state : barState({ level: lit, max }).state;
-		if (max !== r.max) {
-			r.spans = Array.from({ length: max }, () => {
-				const tick = doc.createElement('i');
-				tick.className = 'tick';
-				return tick;
-			});
-			r.ticks.replaceChildren(...r.spans);
-			r.max = max;
-			r.lit = -1;
-			r.row.setAttribute('aria-valuemax', String(max));
-		}
-		if (lit !== r.lit) {
-			r.spans.forEach((tick, i) => {
-				const cls = i < lit ? 'tick on' : 'tick';
-				if (tick.className !== cls) tick.className = cls;
-			});
-			r.lit = lit;
-			r.row.setAttribute('aria-valuenow', String(lit));
-		}
+		if (max !== r.max) r.row.setAttribute('aria-valuemax', String(max));
+		if (lay(r, lit, max)) r.row.setAttribute('aria-valuenow', String(lit));
 		if (state !== r.state) {
 			r.row.className = state === 'ok' ? 'meter' : `meter ${state}`;
 			r.state = state;
@@ -140,6 +200,7 @@ export function createMeterBars(
 			if (!bars) return;
 			const held = now() < heldUntil;
 			for (const { key } of METER_ROWS) draw(rows.get(key)!, bars[key], held);
+			drawHull(bars.hull, bars.shield);
 			const bay = rows.get('missiles')!;
 			if (bay.row.dataset['bay'] !== bars.bay) {
 				bay.row.dataset['bay'] = bars.bay;

@@ -7,6 +7,8 @@ import {
 	DEATH,
 	fireKillsPilot,
 	fireOnMachine,
+	hullBar,
+	hullMax,
 	hullStruck,
 	hullWarning,
 	MIA_TIMELINE,
@@ -202,5 +204,14 @@ describe('who killed you (#771)', () => {
 		expect(pickMiaTurn('?miaturn=off')).toBe(false);
 		expect(pickMiaTurn('?miaturn=0')).toBe(false);
 		expect(pickMiaTurn('?miaturn=on')).toBe(true);
+	});
+});
+
+describe('the hull on the HUD (#1823)', () => {
+	it('reads its maximum through hullMax, and its ticks as hits left', () => {
+		expect(hullMax(createDeath(), DEATH)).toBe(DEATH.hullHits);
+		expect(hullBar(createDeath(), DEATH)).toEqual({ level: DEATH.hullHits, max: DEATH.hullHits });
+		const d = hullStruck(createDeath(), 1000, { x: 0, y: 0, z: 0 }, DEATH);
+		expect(hullBar(d, DEATH)).toEqual({ level: DEATH.hullHits - 1, max: DEATH.hullHits });
 	});
 });
