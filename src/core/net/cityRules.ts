@@ -198,7 +198,9 @@ export function buildCityRules(
 		// The waves (#447): the intruder you followed in is the first.
 		waves: pickWaves(search),
 		// The endless-waves economy (#1616, Options > Experimental): dolls to spend at the depots.
-		economy: pickEconomy(search),
+		// Only with the waves: the store opens in their countdown, so without them dolls would
+		// fill a wallet nothing can spend (#1819).
+		economy: pickWaves(search) ? pickEconomy(search) : null,
 		// Raids (#834, `?raids=off`): a fresh seed every raid; touchdown (#1033), `?landing=off` hovers;
 		// their smooth flight in (#1471, standard; `?raidflight=rigid` the straight legs, `sim`).
 		raid:
