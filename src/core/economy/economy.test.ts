@@ -21,6 +21,19 @@ describe('the endless-waves economy (#1616)', () => {
 		expect(pickEconomy('?economy=list')).toBe(ECONOMY);
 	});
 
+	it('sells seven lines: the two loads, the beacon, and four upgrades with no max-meter buy', () => {
+		expect(STORE_ITEMS).toEqual([
+			'swarm',
+			'rockets',
+			'beacon',
+			'rate',
+			'capacity',
+			'damage',
+			'armour'
+		]);
+		expect(STORE_ITEMS).not.toContain('max');
+	});
+
 	it('counts each doll, and pays only from what is there', () => {
 		let w = createWallet();
 		for (let i = 0; i < 3; i++) w = earnDoll(w);
