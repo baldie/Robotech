@@ -291,6 +291,14 @@ export function createMissionView(
 					const compiling = meshes.flatMap((mesh) =>
 						mesh.material ? [mesh.material.forceCompilationAsync(mesh).catch(() => undefined)] : []
 					);
+					// The endless boss's blue (#1831) too, so wave 4's ace does not hitch on its first frame.
+					const first = meshes.find((mesh) => mesh.getTotalVertices() > 0);
+					if (id === 'miriya' && first)
+						compiling.push(
+							foeCelMaterial(scene, null, undefined, 'ace')
+								.forceCompilationAsync(first)
+								.catch(() => undefined)
+						);
 					// The plume's shader too: it was built hidden with the pivot.
 					const own = burnerOf(id);
 					if (own && spec.thrusters) compiling.push(own.compiled);
@@ -403,8 +411,13 @@ export function createMissionView(
 			meshes = node.getChildMeshes(false).filter((m) => m.getTotalVertices() > 0);
 			paintMeshes.set(node, meshes);
 		}
-		const want = foeCelMaterial(scene, null, undefined, ace ? 'ace' : 'plain');
-		for (const mesh of meshes) if (mesh.material !== want) mesh.material = want;
+		const plain = foeCelMaterial(scene, null, undefined, 'plain');
+		const blue = foeCelMaterial(scene, null, undefined, 'ace');
+		const want = ace ? blue : plain;
+		// Only the map-less cel meshes swap; a textured foe's own colour map (the Torrak's) is left alone.
+		for (const mesh of meshes)
+			if ((mesh.material === plain || mesh.material === blue) && mesh.material !== want)
+				mesh.material = want;
 	}
 
 	/** A model hung and posed under its pivot: a walker, or a flyer on legs of its own (#1289, Miriya). */
