@@ -24,6 +24,8 @@
 	--ui-fill: #04150b; /* panel fill */
 	--ui-fill-hover: #0c3019;
 	--ui-ghost: #0f3a1d; /* unlit LED blocks */
+	--ui-shield: #4db3ff; /* the shield's ticks beside the hull's (#1823): the shield's blue, SHIELD_TINTS.blue */
+	--ui-alarm: #ff4b4b; /* the hull's last hit (#1823), beside the alarm */
 	--ui-ink: #000; /* outline on every mark over the scene */
 	--ui-focus: #fff; /* focus frame; the focused control fills amber */
 	--ui-backdrop: #010805;
@@ -228,6 +230,41 @@ nav button:focus-visible::before,
 }
 #instruments #meters .meter.empty .label {
 	color: var(--ui-amber);
+}
+/* Hull then shield in one row (#1823, a ui guess: Taste.md). The hull's ticks
+   are solid phosphor, the shield's are outlined in its blue, so the part that
+   comes back never reads as more of the part that does not. Each darkens from
+   its right. With one hull hit left the hull's ticks flash red. */
+#meters .meter[data-hull] > .ticks:not(.hull) .tick {
+	background: transparent;
+	box-shadow: inset 0 0 0 var(--shield-line, 1.5px) var(--ui-ghost);
+}
+#meters .meter[data-hull] > .ticks:not(.hull) .tick.on {
+	background: transparent;
+	box-shadow: inset 0 0 0 var(--shield-line, 1.5px) var(--ui-shield);
+}
+#meters .meter[data-hull] > .ticks.hull .tick {
+	background: var(--ui-ghost);
+}
+#meters .meter[data-hull] > .ticks.hull .tick.on {
+	background: var(--ui-phos);
+}
+#meters .meter[data-hull='last'] > .ticks.hull .tick.on {
+	background: var(--ui-alarm);
+	animation: hull-last 500ms steps(1, end) infinite;
+}
+#instruments #meters .meter[data-hull='last'] .label {
+	color: var(--ui-alarm);
+}
+@keyframes hull-last {
+	50% {
+		background: var(--ui-ghost);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	#meters .meter[data-hull='last'] > .ticks.hull .tick.on {
+		animation: none;
+	}
 }
 /* Minmei's disc (#548, #555): the pickup drawn flat in its own colours (the
    #539 kit: a cream frame, the record store's pink panel, a grey reel, the
@@ -1469,6 +1506,10 @@ body[data-telemetry='boot'] #lock {
 	}
 	:root:root :is(#disc, #kit) .name {
 		--ui-step--1: 0.68rem;
+	}
+	/* The shield's outlined ticks beside the hull's (#1823), at the smaller tick. */
+	:root:root #meters {
+		--shield-line: 1px;
 	}
 	/* RESTART PASS and MENU: the plate is drawn inside a 44 px target (::after
 	   the frame, ::before the fill), so it can be small and still easy to hit. */
