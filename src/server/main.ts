@@ -5,7 +5,9 @@
  * gets that one. `MP_ORIGINS` adds allowed origins, comma separated: a second
  * machine on the same network opening the game from this one's dev server.
  * Turn on Options > Experimental > Multiplayer tracer: two tabs, and through
- * the server, in each browser.
+ * the server, in each browser. A page dials ws://localhost:4188, its own
+ * machine, so a second machine adds `?mpserver=ws://<this machine's LAN
+ * address>:4188` to its link to reach this one.
  */
 import process from 'node:process';
 import { MP_SERVER_PORT } from '../core/net/host';
