@@ -53,7 +53,7 @@ function cube(): { positions: number[]; indices: number[] } {
 describe("the hangar hall's shadow casters (#1489)", () => {
 	for (const seed of [1, 9])
 		it(`city ${seed}: every Destroid's parts and every generator cast`, () => {
-			const h = cityLayout('?unhangar=on', seed).spacyHangar as SpacyHangar;
+			const h = cityLayout('?unhangar=on', seed).spacyHangars?.[0] as SpacyHangar;
 			const casters = hallCasters(h);
 			for (const d of h.destroids)
 				for (const item of ['destroid/body', 'destroid/legA', 'destroid/legB'])
@@ -71,7 +71,7 @@ describe("the hangar hall's shadow casters (#1489)", () => {
 
 	for (const seed of [1, 9])
 		it(`city ${seed}: each parked fighter is cho3dman's VF-1 kit on its rig, and casts (#1602)`, () => {
-			const h = cityLayout('?unhangar=on', seed).spacyHangar as SpacyHangar;
+			const h = cityLayout('?unhangar=on', seed).spacyHangars?.[0] as SpacyHangar;
 			const casters = hallCasters(h);
 			const fighters = casters.filter((p) => p.item === 'parkedvf1/fighter');
 			expect(fighters.length).toBe(h.veritechs.length);
@@ -137,7 +137,7 @@ describe('the hangar view draws its shadows once the models load (#1489)', () =>
 	it('builds one shadow mesh on the floor, ordered over it, shown with the hall', async () => {
 		const engine = new NullEngine();
 		const scene = new Scene(engine);
-		const h = cityLayout('?unhangar=on', 5).spacyHangar as SpacyHangar;
+		const h = cityLayout('?unhangar=on', 5).spacyHangars?.[0] as SpacyHangar;
 		const items = new Set<ItemRef>([
 			...hallCasters(h).map((p) => p.item),
 			...spacyDress(h, true).map((p) => p.placement.item)
@@ -184,7 +184,7 @@ describe("the hangar's parked fighters (#1602)", () => {
 			vi.mocked(loadKit).mockResolvedValue(new Map());
 			const engine = new NullEngine();
 			const scene = new Scene(engine);
-			const h = cityLayout('?unhangar=on', 5).spacyHangar as SpacyHangar;
+			const h = cityLayout('?unhangar=on', 5).spacyHangars?.[0] as SpacyHangar;
 			const view = createSpacyHangarView(scene, h, CITY_LOOK, { lowPower });
 			for (let i = 0; i < 5; i++) await Promise.resolve();
 			expect(vi.mocked(loadKit).mock.calls.map((c) => c[1])).toContain('parkedvf1');

@@ -12,7 +12,7 @@ import {
 	toFloor
 } from './hangarFloorTexture';
 
-const hangar = (seed: number) => cityLayout('?unhangar=on', seed).spacyHangar!;
+const hangar = (seed: number) => cityLayout('?unhangar=on', seed).spacyHangars![0]!;
 
 describe('Hangar floor (#1647, #1726)', () => {
 	it('frames the hall: its corners map to (0, 0) and (length, depth)', () => {

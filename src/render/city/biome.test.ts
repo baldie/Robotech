@@ -34,7 +34,7 @@ describe('loadCityBiome', () => {
 		// contents: assert the UN Spacy hangar (#1258), a depot (#446), a landmark tower (#1294) and
 		// an enterable prefab (#1381) stand in it, then that the proxies are those of this layout.
 		const layout = cityLayout('?cityseed=3', 3);
-		expect(layout.spacyHangar).toBeTruthy();
+		expect(layout.spacyHangars?.[0]).toBeTruthy();
 		expect(layout.buildings.some((b) => b.depot)).toBe(true);
 		const towers: readonly string[] = TOWER_IDS;
 		expect(layout.buildings.some((b) => b.prefab && towers.includes(b.prefab.id))).toBe(true);

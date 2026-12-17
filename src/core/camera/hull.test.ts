@@ -179,7 +179,7 @@ describe('the camera in the U.N. Spacy hangar (#1478)', () => {
 	const c = HOLD_CLEARANCE.craft;
 	const hangars = [1, 2, 3, 7].map((seed) => {
 		const layout = cityLayout('?unhangar=on', seed);
-		return { seed, h: layout.spacyHangar!, volume: cityVolume(layout) };
+		return { seed, h: layout.spacyHangars![0]!, volume: cityVolume(layout) };
 	});
 	/** In the hall's air or the shaft's, with the lens's clearance to spare inside the volume. */
 	const inHangar = (h: SpacyHangar, p: Vec3) =>

@@ -24,7 +24,9 @@ const rules = buildCityRules(
 	code
 );
 const world = rules.places!;
-const h = rules.spacy!.hangar;
+const h = rules.spacy!.hangars[0]!;
+/** Another depot's hangar (#1771: one under every depot). */
+const h2 = rules.spacy!.hangars[1]!;
 /** A Guardian's pivot over its soles. */
 const lift = rules.guardian!.tuning.footHeight;
 const mid = (r: { x0: number; x1: number; z0: number; z1: number }) => ({
@@ -74,7 +76,7 @@ describe('each player’s own hangar, in the relay phases (#1771)', () => {
 	it('a body is below by the place lookup: the hall’s far end is, and no city without a hangar', () => {
 		expect(createLift().deck).toBe(0);
 		expect(placeAt(world, hallFloor).kind).toBe('hangar');
-		const none = { buildings: world.buildings, hangar: null };
+		const none = { buildings: world.buildings, hangars: [] };
 		expect(belowInHangar(none, hallFloor)).toBe(false);
 		const p = seat(2, pilot(hallFloor));
 		expect(seenRemotes({ world: none, mine: null }, [p])).toEqual([p]);
@@ -132,6 +134,19 @@ describe('each player’s own hangar, in the relay phases (#1771)', () => {
 		expect(rings).toEqual([
 			{ id: 2, colour: '#fff', x: h.at.x, y: h.ground, z: h.at.z },
 			{ id: 3, colour: '#fff', x: street.x, y: street.y + lift, z: street.z }
+		]);
+	});
+
+	it('in another depot’s hangar too: not drawn, and the ring pinned at that hangar’s lift', () => {
+		expect(rules.spacy!.hangars.length).toBeGreaterThan(1);
+		const m = mid(h2.hall),
+			p = mid(h2.pad);
+		const floor2 = { x: m.x + (m.x - p.x) * 0.5, y: h2.floor, z: m.z + (m.z - p.z) * 0.5 };
+		expect(belowInHangar(world, floor2)).toBe(true);
+		const a = seat(2, pilot(floor2));
+		expect(seenRemotes(atStreet, [a])).toEqual([]);
+		expect(remotesOnRadar(world, [a])).toEqual([
+			{ id: 2, colour: '#fff', x: h2.at.x, y: h2.ground, z: h2.at.z }
 		]);
 	});
 });
