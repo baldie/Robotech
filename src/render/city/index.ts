@@ -551,9 +551,10 @@ export function createCity(
 /**
  * The trams' trains (#1016): each train's body (the city's material), its
  * island-side leaves in two meshes that slide apart, and its glass, all moved
- * along x each frame to where the clock puts it (`place`).
+ * along x each frame to where the clock puts it (`place`). Exported for its test
+ * (tramCasters.test.ts, #1856).
  */
-function createTrains(
+export function createTrains(
 	scene: Scene,
 	line: NonNullable<ReturnType<typeof levelsOf>['tram']>,
 	material: ShaderMaterial,
@@ -575,6 +576,9 @@ function createTrains(
 	glass.backFaceCulling = false;
 	const moving = (mesh: Mesh) => {
 		mesh.unfreezeWorldMatrix();
+		// Its bounds follow it (#1856): toMesh pins them where the mesh was built, so the
+		// shadow rig's square and nearest-first pick (worldCasters.ts) saw the train at x 0.
+		mesh.doNotSyncBoundingInfo = false;
 		// Wherever the train is, it is drawn: six meshes a train cost nothing to keep.
 		mesh.alwaysSelectAsActiveMesh = true;
 		return mesh;
