@@ -26,7 +26,9 @@ describe('lazySfxFiles (#570)', () => {
 			TRAM_CLIP.name,
 			// The driven car's (#810): loaded only once you get in one.
 			...DRIVE_CLIP_NAMES,
-			...IDLE_CLIP_NAMES
+			...IDLE_CLIP_NAMES,
+			// The fighter's landing gear (#1513, #1838): loaded only once a Veritech is in play.
+			'landing_gear'
 		];
 		for (const name of names) {
 			expect(files[`${name}.ogg`], `${name}.ogg`).toMatch(/\.ogg$/);
