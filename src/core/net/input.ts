@@ -109,3 +109,8 @@ export function replayInput(from: Latch, record: InputRecord): RunInput {
 		...(stick && !stick.foot ? {} : { foot: () => stick?.foot ?? STAND_STILL })
 	};
 }
+
+/** Typed stub (#1977, test first): the real clamp lands in the next commit. */
+export function handsOnly(record: InputRecord): InputRecord {
+	return { ...record, stick: null };
+}
