@@ -312,6 +312,25 @@ export const SCENARIOS: Record<string, Scenario> = {
 		steps: [...GEAR_THROTTLE, { frame: 300, down: ['KeyA'] }],
 		camera: 'craft,26,~120,6'
 	},
+	// Landed and stopped, the game's own eye (#1841): the throttle held shut, it brakes to
+	// a stop on the boulevard; the chase seat must be behind and above it, not on its pivot.
+	'fighter-landed': {
+		about:
+			"The fighter landed and stopped on the boulevard, the game's own chase seat behind it (#1841)",
+		query: `${SHOT_CITY}&at=landing`,
+		frame: 420,
+		steps: [{ frame: 1, down: ['ArrowDown'] }],
+		hud: true
+	},
+	'fighter-landed-phone': {
+		about:
+			"The fighter landed and stopped on the boulevard on a phone, the game's own chase seat behind it (#1841)",
+		query: `${SHOT_CITY}&at=landing`,
+		frame: 420,
+		steps: [{ frame: 1, down: ['ArrowDown'] }],
+		hud: true,
+		device: 'phone'
+	},
 	// A roof landing (#1630 review): `?at=landingroof` puts it slow just over a helipad
 	// roof's edge; it sets down on the roof, taxis on, and at the far edge drops off into
 	// flight under gravity rather than rolling on in mid-air at roof height.
