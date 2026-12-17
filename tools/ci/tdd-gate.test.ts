@@ -100,11 +100,11 @@ describe('a merge batch (#1776, #1912)', () => {
 		r.git('merge', '-q', '--no-ff', '-m', 'Merge batch: #1', one);
 		r.git('merge', '-q', '--no-ff', '-m', 'Merge batch: #2', two);
 		extra?.(r);
-		const gate = (members: BatchGateMember[]) =>
+		const gate = (members: BatchGateMember[], head = 'batch/m0-1-2') =>
 			runBatchGate({
 				cwd: r.dir,
 				base: 'main',
-				head: 'batch/m0-1-2',
+				head,
 				members,
 				nodeModules: NODE_MODULES
 			});
@@ -113,11 +113,18 @@ describe('a merge batch (#1776, #1912)', () => {
 	const RESTRUCTURE = 'No new behaviour: a comment only';
 
 	it.concurrent(
-		'the whole batch as one PR fails the gate, whatever the body (the bug)',
+		'a restructure batched alone fails the plain gate without its line (the bug, #1816)',
 		async () => {
 			const b = batch();
-			const verdict = await b.r.gate(`- #2 tdd: ${RESTRUCTURE}\n`, b.r.dir, 'main', 'batch/m0-1-2');
+			// A batch of #2 alone, as batch/8e91d0b-1816 was: its base..head holds
+			// only #2's commits, and the body carries its line prefixed.
+			b.r.git('checkout', '-q', '-b', 'batch/m0-2', 'main');
+			b.r.git('merge', '-q', '--no-ff', '-m', 'Merge batch: #2', b.two);
+			const verdict = await b.r.gate(`- #2 tdd: ${RESTRUCTURE}\n`, b.r.dir, 'main', 'batch/m0-2');
 			expect(verdict.status).toBe('refused');
+			says(verdict, /no commit touches a test file/);
+			const alone = await b.gate([{ number: 2, sha: b.two, body: RESTRUCTURE }], 'batch/m0-2');
+			expect(alone.status).toBe('passed');
 		}
 	);
 
@@ -218,16 +225,16 @@ describe('which gate a pull request gets (#1912 review)', () => {
 			user: { login: 'robotech-runner[bot]' },
 			body
 		};
-		const gate = (event: typeof pr) =>
+		const gate = (event: typeof pr, head = 'batch/m0-1-2') =>
 			gateFor({
 				cwd: r.dir,
 				base: 'main',
-				head: 'batch/m0-1-2',
+				head,
 				body: event.body,
 				pr: event,
 				nodeModules: NODE_MODULES
 			});
-		return { r, pr, gate };
+		return { r, pr, two, gate };
 	}
 
 	it.concurrent('a batch the sweep opened is gated member by member', async () => {
@@ -239,10 +246,20 @@ describe('which gate a pull request gets (#1912 review)', () => {
 
 	it.concurrent('a batch tag in any other PR gets the ordinary gate', async () => {
 		const b = batch();
-		const forged = await b.gate({ ...b.pr, head: { ...b.pr.head, ref: 'issue-9' } });
+		// #2 alone, so the plain gate's verdict does not hang on commit order.
+		b.r.git('checkout', '-q', '-b', 'batch/m0-2', 'main');
+		b.r.git('merge', '-q', '--no-ff', '-m', 'Merge batch: #2', b.two);
+		const body = batchBody(
+			{ base: b.pr.base.sha, members: [{ number: 2, sha: b.two }], suspects: [] },
+			{ 2: ['No new behaviour: a comment only'] }
+		);
+		const pr = { ...b.pr, body, head: { ...b.pr.head, ref: 'batch/m0-2' } };
+		const real = await b.gate(pr, 'batch/m0-2');
+		expect(real.status).toBe('passed');
+		const forged = await b.gate({ ...pr, head: { ...pr.head, ref: 'issue-9' } }, 'batch/m0-2');
 		expect(forged.status).toBe('refused');
 		expect(forged.lines.join('\n')).not.toMatch(/merge batch/);
-		const notApp = await b.gate({ ...b.pr, user: { login: 'baldie' } });
+		const notApp = await b.gate({ ...pr, user: { login: 'baldie' } }, 'batch/m0-2');
 		expect(notApp.status).toBe('refused');
 	});
 

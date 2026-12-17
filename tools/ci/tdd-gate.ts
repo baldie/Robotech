@@ -36,7 +36,7 @@
 //
 //   node tools/ci/tdd-gate.ts [--base origin/main] [--head HEAD] [--body-file f | --body text]
 //
-// Plain Node (erasable TypeScript, node: only, plus merge-batch.ts's BATCH_PREFIX).
+// Plain Node (erasable TypeScript, node: only, plus merge-batch.ts's batch helpers).
 import { execFileSync, spawn } from 'node:child_process';
 import {
 	existsSync,
@@ -53,7 +53,7 @@ import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
 
-import { BATCH_PREFIX } from '../autonomy/merge-batch.ts';
+import { BATCH_PREFIX, parseBatchState, parseMemberTdd } from '../autonomy/merge-batch.ts';
 
 export interface GateOptions {
 	/** The repo to read. */
@@ -98,8 +98,8 @@ export const BATCH_AUTHOR = 'robotech-runner[bot]';
 /**
  * A merge batch the sweep opened (#1776). Its base..head holds every member's
  * commits, so the gate would judge each member's tests against the first
- * member's test-only commit and refuse the batch. Each member passed the gate
- * on its own PR, at the head the batch pins, so a batch skips it.
+ * member's test-only commit and refuse the batch, so a batch is gated member
+ * by member instead (`gateFor`, `runBatchGate`, #1912).
  *
  * The branch name alone is not proof: anyone can push `batch/x` (or open one
  * from a fork) on a gate-red PR's commit, and the sweep reads checks by sha.
@@ -388,6 +388,14 @@ export async function runBatchGate(options: BatchGateOptions): Promise<GateVerdi
 			);
 		}
 	}
+	// A merge commit's own change (a conflict resolution, say) is in no
+	// member's range, so no member's gate would see it: refuse it for gated code.
+	const brought = new Set(members.flatMap((m) => list(tryGit('diff', '--name-only', base, m.sha))));
+	for (const f of list(tryGit('diff', '--name-only', base, head))) {
+		if (isGated(f) && !brought.has(f)) {
+			why.push(`${f} changes in the batch but in no member, so no PR's gate covered it.`);
+		}
+	}
 	if (why.length) return refuse(...why);
 
 	// One at a time: each run borrows worktrees and node_modules.
@@ -409,12 +417,26 @@ export async function runBatchGate(options: BatchGateOptions): Promise<GateVerdi
 	return { status, lines };
 }
 
+/**
+ * The gate a pull request gets (#1912). Only a batch the sweep opened
+ * (`isBatchHead`: a `batch/*` ref in this repo, opened by the app, with the
+ * batch state) is gated member by member, with the lines its body carries for
+ * each. A batch tag in any other PR's body changes nothing: it gets the
+ * ordinary gate over its whole range.
+ */
 export async function gateFor(
-	options: GateOptions & { pr?: PullRequestEvent | null }
+	options: GateOptions & { pr?: PullRequestEvent | null | undefined }
 ): Promise<GateVerdict> {
 	const { pr, ...gate } = options;
-	void pr;
-	return runTddGate(gate);
+	const batch = isBatchHead(pr) ? parseBatchState(pr?.body ?? '') : null;
+	if (!batch) return runTddGate(gate);
+	const tdd = parseMemberTdd(pr?.body ?? '');
+	const { body: _body, ...rest } = gate;
+	void _body;
+	return runBatchGate({
+		...rest,
+		members: batch.members.map((m) => ({ ...m, body: (tdd[m.number] ?? []).join('\n') }))
+	});
 }
 
 /** Removes a borrowed node_modules link itself, never what it points at. */
@@ -635,38 +657,22 @@ async function main(argv: string[]) {
 		flag('--body') ??
 		(flag('--body-file') ? readFileSync(flag('--body-file')!, 'utf8') : undefined);
 	const event = process.env.GITHUB_EVENT_PATH;
+	let eventPr: PullRequestEvent | undefined;
 	if (process.env.GITHUB_EVENT_NAME?.startsWith('pull_request') && event && existsSync(event)) {
 		const pr = (JSON.parse(readFileSync(event, 'utf8')) as { pull_request?: PullRequestEvent })
 			.pull_request;
-		if (isBatchHead(pr)) {
-			console.log(
-				`TDD gate: merge batch ${pr?.head?.ref}, skipped (each member passed it on its own PR).`
-			);
-			return;
-		}
+		eventPr = pr;
 		base ??= pr?.base?.sha;
 		head ??= pr?.head?.sha;
 		body ??= pr?.body ?? '';
 	}
-	// A merge batch (#1776): each member alone, with the lines its body carried (#1912).
-	// Imported here, not at the top: merge-batch.ts is plain Node too, and this keeps
-	// the gate's own imports node: only.
-	const { parseBatchState, parseMemberTdd } = await import('../autonomy/merge-batch.ts');
-	const batch = parseBatchState(body ?? '');
-	const tdd = parseMemberTdd(body ?? '');
-	const verdict = batch
-		? await runBatchGate({
-				cwd: process.cwd(),
-				base: base ?? 'origin/main',
-				head: head ?? 'HEAD',
-				members: batch.members.map((m) => ({ ...m, body: (tdd[m.number] ?? []).join('\n') }))
-			})
-		: await runTddGate({
-				cwd: process.cwd(),
-				base: base ?? 'origin/main',
-				head: head ?? 'HEAD',
-				body: body ?? ''
-			});
+	const verdict = await gateFor({
+		cwd: process.cwd(),
+		base: base ?? 'origin/main',
+		head: head ?? 'HEAD',
+		body: body ?? '',
+		pr: eventPr
+	});
 	console.log(verdict.lines.join('\n'));
 	process.exitCode = verdict.status === 'refused' ? 1 : 0;
 }
