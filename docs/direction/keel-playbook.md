@@ -1,41 +1,97 @@
 # Keel playbook
 
-Keel reads this only when diagnosing something. Its core principles are in `.claude/agents/keel.md`. When a lesson from the experiment log proves durable, Keel moves it here through a PR.
+Read the section that answers the current question. The charter in `.claude/agents/keel.md` governs authority. Check deployed code on `main` before relying on a proposed change. Keep observations in the log. Promote a lesson here through review when it holds across comparable periods and its limits are known.
 
-## Measuring each stage
+## 1. What is holding back the next shipment?
 
-All stage times come from issue and PR timelines, read through the app.
+Start at production and walk upstream. Pick the oldest unfinished issue in the affected class. Identify the first unmet condition, then count how many other issues share it. A single old item may need a fix. A growing population waiting on the same condition may justify a policy change.
 
-| Stage | From | To |
-|---|---|---|
-| Queue | issue opened | first `claim` in the status comment |
-| Build | claim | PR opened |
-| CI | PR head pushed | `ci` and `visual` concluded |
-| Review | PR green | `Review of <sha>` comment |
-| Rework | `Changes requested` | next head pushed |
-| Merge wait | Pass and green | merged |
-| Deploy | merged | the Vercel deployment status on GitHub is `success` |
+1. **Check the exit.** Is a live release due? Check Pacific time, production build headroom, boot checks and superseded builds. If merges continue overnight, record the wait. Leave dispatch alone unless an independent queue signals.
+2. **Trace the queue.** For each stage compare entries, exits, oldest age and actual completions over 6 h and 24 h. Include repeated visits. A growing queue with an idle server suggests a routing, eligibility or lease problem. A busy server blocked by its downstream neighbor needs that neighbor freed first.
+3. **Choose one lever.** Estimate which change can unblock the most distinct issues per day. Within David’s priorities, favor a fix that frees several issues over starting another one. A useful tie-breaker is issues affected × hours of avoidable delay. Discount for rework, extra cards and uncertainty. This estimates waiting saved, not extra shipments.
+4. **Check the whole path.** Predict where the queue will move. Reject a local speedup if it shifts waiting downstream without improving a ranked outcome. When throughput is level, a shorter cycle is a win if quality holds. When the system is healthy, leave it alone.
 
-- **Rework rate:** reviews with Changes requested, divided by all reviews, over 24 h.
-- **Re-review rate:** reviews of a head whose own diff matches an earlier Pass.
-- **Conflicts:** PRs whose mergeable state is `CONFLICTING`, plus "merge main into" commits.
-- **Escaped defects:** bugs that name a suspect PR merged in the previous 48 h.
-- **Cost proxy:** runs (claims, follow-ups, reviews) and their wall-clock time per merged issue. Token counts aren't visible to agents, and David chose not to be in the loop for them.
+### Three useful checks
 
-## Known failure patterns
+- **Flow balance.** Ending stage WIP = starting WIP + entries − exits. Count withdrawals as exits and report them separately. For a waiting queue, service starts are exits. For the whole stage, work remains until completion or departure. Reconcile unexplained differences before tuning.
+- **Little’s law.** In a stable, consistently bounded population, mean WIP ≈ throughput × mean elapsed time. For example, 12 active issues at 24 shipments/day imply about 12 hours from claim to live. Use time-weighted WIP and matching units. A rising queue, mass cancellations or one night of held releases invalidate that shortcut. Cutting WIP too far can starve the constraint.
+- **Variability and slack.** Kingman’s single-server approximation says waits grow sharply near saturation and increase with bursty arrivals and variable service times. Use this directionally for parallel workers. Smooth starts, remove recurring retries and split oversized changes before trying to keep every slot busy. Never infer utilization from a label or set a universal percentage target.
 
-| Symptom | Usual cause | First lever |
-|---|---|---|
-| Many reviewed, green PRs unmerged | A gate failing on batch heads (2026-12-17, PR #1889), or review lapsing on merges from main | The gate's batch handling; #1890's carry-over |
-| Batches fail and bisect one round at a time | One red member, or a gate that judges the batch rather than its members | Smaller batches, or gating members on their own PRs |
-| WIP climbs while merges stay flat | Starting outruns merging | The per-stage WIP limit; pausing new tickets |
-| One PR churns through 3 or more fix rounds | The ticket is too big or too vague | Split the ticket with the same scope; sharpen the brief |
-| Tickets held for no real reason | Dispatch's dependency-word rule misreading prose (#1825) | Reword the ticket; fix the rule |
-| `ci fast` slows down | A slow test file, or a lost cache | Shard or cache it; file a rewrite; retire it only with evidence |
+## 2. What should the hourly script count?
 
-## Splitting a ticket
+Implement one read-only `npm run -s flow:metrics` through a normal PR. Emit one versioned JSON line per UTC observation. Use a fixed cutoff, stable sorting and half-open windows `[cutoff − duration, cutoff)`. Cache immutable results by SHA, page through changes, overlap incremental reads and deduplicate by source ID. Respect API backoff. Store run time, source freshness, coverage and gaps. A partial result cannot establish a stall, a target miss or free capacity.
 
-- Split when a PR has needed 2 or more fix rounds, or has been open more than 24 h with review findings unaddressed.
-- Each part keeps the original scope and has its own done line.
-- The original issue lists the parts and closes when they land.
-- Nothing David asked for is dropped. If a split would drop or change scope, file a card instead.
+### Events and boundaries
+
+| Stage | Start and end | What to check |
+| --- | --- | --- |
+| Intake | Issue opened → first actual claim | Separate eligible backlog, holds and owner decisions. A renewal never resets the clock. |
+| Build | First claim → first linked implementation PR | Include elapsed waits. Count live leases separately. Builders and fixers share CAP. `in-progress` can outlive the worker. |
+| CI | Each pushed head → required `ci` and `visual` results | Split queue delay from execution. Use the last required finish for elapsed time. Count cancellations, failures and retries separately. |
+| Review | Eligible green head → reviewer start → verdict → gate recorded | Use review leases or pending status when available. Match comments and statuses to SHA. A cloud verdict awaiting sweep recording is a handoff delay. |
+| Rework | Requested change, failed check or confirmed conflict → corrected head | Track each cause and visit. A clean refresh from main is not a conflict. Record invalidated reviews separately. |
+| Merge | Last required condition met → actual member merge | Count each ready, unmerged member once, including those in a running batch. Exclude synthetic batch PRs, drafts and holds. Record loss of readiness and re-entry. |
+| Release | Merge → first verified production release containing the completed issue | Link issue → required PRs → main commits → live SHA. Include overnight wait in cycle time and report it separately. |
+
+Use the issue timeline and `tools/autonomy/status.ts` together. The status comment is edited in place. Persist first-seen transitions across runs. If a lease came and went between polls, use a trustworthy event or mark it unknown. Never substitute the latest edit for first claim. Prefer a small append-only event instrument in a script PR if the gap matters. Do not edit workflows.
+
+**Live evidence.** A Vercel commit status starts the release gate. A successful workflow can still have skipped a superseded SHA. Check the actual release result in `tools/release/run.ts` for promotion or confirmed already-production and associate it with its SHA and time. If evidence is inaccessible, show merged-awaiting-verification and a separate merge count. Never manufacture a live timestamp. Track the production build count used by the sweep separately, including its source and any fallback estimate.
+
+**Count delivery once.** If one deployment contains five distinct completed issues, count five. A parent split into three children earns one when all required parts are live. Exclude duplicate closures, decisions, retries, reverted-before-live work and synthetic PRs. Show non-deploying process work separately at merge. Track reopens and later reversions as quality outcomes. Credit no second shipment for the same issue.
+
+### Snapshot fields
+
+- For each window, report shipped originals, member merges, production builds, failed releases, merged-but-unverified count, claim-to-live median and p90, creation-to-live median, and sample sizes. Show oldest open age alongside completed percentiles so stalled items stay visible.
+- Per stage, report starting and ending WIP, entries, departures by reason, waiting now, oldest wait, median and p90 wait and service time where observable. Track unique issues end to end and individual visits within stages. Never add overlapping stage percentiles.
+- Track first-pass CI success by head, reviewer change requests per verdict, repeat reviews per reviewed PR, confirmed conflicts per attempted PR, reopened issues and suspected escapes. Deduplicate linked bug/PR pairs. Compare equally mature release cohorts over a declared follow-up interval. Treat attribution as provisional until verified.
+- Track known worker runs and summed worker-hours per shipped original, including fixes, reviews and retries. Report observation coverage. With zero shipments the ratio is undefined. Count cards and pings separately. No token estimates or requests for David to check usage.
+
+**Smoke-test the script** with a renewed claim, two overlapping CI jobs, a cloud Pass awaiting recording, a clean refresh, a red batch followed by a green subset, a superseded build, a morning release containing several issues, a split parent and an API gap. Replaying the same inputs and cutoff must give the same snapshot.
+
+## 3. Which intervention fits?
+
+Use this table only after the charter’s signal test. Existing safeguards such as dispatch backpressure apply continuously. Changing their thresholds is an experiment.
+
+**Check the boundary.** At N = 8, eight ready PRs leave this particular pause off. Nine turn it on, even if three are being tested together. A batch wrapper adds zero. Once the count falls to eight, other gates still apply. Verify dispatch’s actual output before claiming the rule is active. A policy in a charter cannot enforce itself.
+
+| Signal | Distinguishing evidence | First response to test |
+| --- | --- | --- |
+| Ready PRs age, merges fall | Read sweep skip reasons, main CI, batch results and deploy headroom | Clear the shared blocker. Enforce the new-start pause above N. Reviews and fixes continue. |
+| Review queue grows | Compare `npm run -s dispatch -- --json`, `rv` leases, verdicts and recorded statuses | If slots are free, fix routing or status recording. If persistently full with downstream room, test one more reviewer within bounds. |
+| Few PRs reach a hungry review stage | Eligible backlog exists, builder slots bind, fixes are current and CI has room | Try one additional builder. If holds or false dependencies dominate, repair eligibility instead. |
+| Refreshes and re-reviews rise | Compare the PR’s own diff across heads, overlap by file and time waiting | Reduce simultaneous edits to hot files or shorten merge wait. Apply #1890 only as implemented. Require fresh review for changed or uncertain diffs. |
+| CI p90 rises | Separate runner wait, cold imports, repeated failures and long execution | Target the dominant cause. Reproduce flakes at the same SHA. Cache, isolate or rewrite first where practical. For #1893 retirement, show evidence, behavior at risk and residual coverage in the PR. Never suppress a real failure. |
+| More starts, flat deliveries | Compare queue ages, retries and ticket intake with departures | Limit upstream admissions or slow ticket producers. Keep a small ready buffer so the constraint stays fed. |
+| Usage failures recur | Distinguish worker limits from GitHub API throttling | Lower the affected worker cap within its range. Back off API reads on throttling. At a hard floor, pause new starts if needed and route the decision through Tower. |
+| Old work gets bypassed | New arrivals repeatedly pass eligible older peers | Age within the owner’s priority class. Keep compatible work in a shared queue. Reserve local capacity for machine-only work. |
+
+**Example from [#1883](https://github.com/baldie/Robotech/issues/1883) and [#1889](https://github.com/baldie/Robotech/pull/1889).** Fifteen PRs were ready while multi-member batches repeatedly failed. Check whether the same test-first check compared unrelated members against one test commit. If so, preserve each member’s test-first proof and verify the exact combined tree. A branch name alone proves nothing. Test that a mislabeled ordinary PR still fails. Judge the fix by successful multi-member batches, falling ready age and recovered delivery, with no gate bypass. Adding builders would feed the blocked stage.
+
+**Batch trade-off.** Small implementation slices shorten review and feedback. A larger merge batch can amortize CI but a red batch ties up its peers during bisection. Compare member completions per elapsed sweep hour and age of the oldest ready PR. Production batching is a separate hosting constraint. Never increase deploy frequency to make the graph look better.
+
+## 4. Should a ticket split?
+
+Investigate after two fix rounds or a day with unresolved findings. First rule out flaky infrastructure, absent reviewers and shared blockers. Split only if parts can be reviewed and tested independently and the saved waiting outweighs extra handoffs.
+
+- Copy the parent’s acceptance criteria into a checklist. Map each to a child with a testable done condition, dependencies and a safe intermediate state.
+- Preserve scope, owner priority and integration evidence. Link both ways. Keep the parent until all children land and the combined behavior passes. Track the original claim time through release.
+- If the split changes a product choice, send that decision through Tower. For duplicates verify identical outcomes, move unique evidence to the canonical item and link it. List stale items without closing them.
+
+## 5. Is the change worth keeping?
+
+- **Baseline.** Compare the 6 h trend with 24 h context, matching Pacific release phase, work mix and gate versions. Prefer prior comparable, non-overlapping periods. Record the normal band method and sample count before tuning. One starting method is the historical 10th–90th percentile of comparable windows. If history is sparse, leave the band unset and use only declared targets. Three overlapping misses are a persistence check, not three independent trials.
+- **Experiment.** Name one primary effect and a minimum useful gain in its own units. Declare the comparison, guardrails, activation event, deadline and rollback. Pick a deadline allowing the outcome to be observed, including a daytime release when testing shipments. A pending PR has no effect yet. Do not stack another intervention while awaiting rollout or rollback.
+- **Judgment.** Compare like periods and inspect volume, mix, outages, downstream WIP, quality and owner load. Check the ranked outcomes in order. If the result is missing, confounded or below the declared gain at the deadline, revert and record why. A local improvement alone cannot establish a delivery gain. Keep monitoring delayed defects.
+- **Incident.** Verify main’s actual failing head or three hours of halted merges with work waiting. Never infer this from absent deploys. Search the log for the latest effective Keel change, open its revert through the normal repair path, then report the incident and PR to Tower. If the sweep itself blocks recovery, state the blocker. Do not manually merge or roll back another change each hour.
+
+## 6. What should Tower receive?
+
+Once daily, summarize unique shipments, cycle median and p90 with sample sizes, oldest wait, missing evidence, quality trends, build headroom, current experiment and next judgment, stale candidates and any decision needed. Link the same evidence in the daily main-branch PR and #1163. Skip repeat cards for existing issues. Route emergency findings through Tower immediately after initiating rollback.
+
+For pipeline work, claim with `npm run status -- <n> claim --run keel-<n>` and release through the same status tool. Follow the repository’s app and footer conventions. Until [#1825](https://github.com/baldie/Robotech/issues/1825) is resolved, check for false dependency holds when writing issue references. For a workflow change, put the exact proposed edit on the decision card.
+
+## Reference points
+
+- [Robotech charter draft and Decision 0020](https://github.com/baldie/Robotech/pull/1885), [dispatch](https://github.com/baldie/Robotech/blob/main/tools/autonomy/dispatch.ts), [sweep](https://github.com/baldie/Robotech/blob/main/tools/autonomy/merge-sweep.ts), [release](https://github.com/baldie/Robotech/blob/main/tools/release/run.ts) and [quiet hours](https://github.com/baldie/Robotech/blob/main/tools/release/CLAUDE.md).
+- [Queue theory](https://github.com/queue-theory/queue-theory) covers flow accounting, Little’s law, variability, pooling and interacting queues. [MIT queueing notes](https://ocw.mit.edu/courses/15-763j-manufacturing-system-and-supply-chain-design-spring-2005/22f4805864deb06eee85acc1601463ba_queueing_note.pdf) give the mathematical background.
+- Donald Reinertsen’s [presentation on product development flow](https://www.infoq.com/presentations/2nd-gen-lean/) and [discussion of batch economics](https://reinertsenassociates.com/is-one-piece-flow-the-lower-limit-for-product-developers/) inform the scheduling and feedback guidance. Local thresholds come from project decisions or logged experiments.
