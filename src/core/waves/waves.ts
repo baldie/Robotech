@@ -85,9 +85,7 @@ export const RAU = { from: 2, two: 5 } as const;
 
 /** How many green Queadluun-Rau fly in wave `index` (0 the first, #1834). */
 export function rauCount(index: number, t: typeof RAU = RAU): number {
-	void index;
-	void t;
-	return 0; // Stub (#1834): the test-only commit.
+	return index < t.from ? 0 : index < t.two ? 1 : 2;
 }
 
 /**
@@ -96,9 +94,16 @@ export function rauCount(index: number, t: typeof RAU = RAU): number {
  * never. Anything else on a slot (its edge, #1824) it keeps.
  */
 export function withRau(slots: readonly Slot[], index: number, t: typeof RAU = RAU): Slot[] {
-	void index;
-	void t;
-	return [...slots]; // Stub (#1834): the test-only commit.
+	const out = [...slots];
+	let left = rauCount(index, t);
+	for (const role of ['officer', 'tactical'] as const) {
+		for (let k = out.length - 1; k >= 1 && left > 0; k--) {
+			if (out[k]!.role !== role) continue;
+			out[k] = { ...out[k]!, ...SLOTS.armour };
+			left--;
+		}
+	}
+	return out;
 }
 
 /** Wave `index`'s foes (#1834): its slots (`waveSlots`), with its green Queadluun-Rau unless `?rau=off`. */
@@ -109,8 +114,8 @@ export function waveFoes(tuning: WaveTuning, index: number, waves: Waves): reado
 
 /** `?rau=off` (#1834), `sim`: no green Queadluun-Rau in the waves. On otherwise. */
 export function pickRau(search: string): boolean {
-	void search;
-	return true; // Stub (#1834): the test-only commit.
+	const raw = new URLSearchParams(search).get('rau')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
 /** The waves with the green Queadluun-Rau's kill switch read (#1834): `rau: false` with `?rau=off`. */
