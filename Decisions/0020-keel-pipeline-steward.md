@@ -1,0 +1,45 @@
+# 0020 — Keel owns the health of the pipeline
+
+**Status:** decided · **Date:** 2026-12-17 · **Decided by:** David, in chat with Tower ·
+**Recorded:** 2026-12-17, in the PR that adds Keel ([#1883](https://github.com/baldie/Robotech/issues/1883))
+
+## Decision
+
+A dedicated agent, **Keel** (`.claude/agents/keel.md`), runs in the cloud every hour and owns the pipeline's health. It never talks to David in chat. Tower keeps the conversation with David, files his tickets and dispatches the queue, inside the limits Keel sets.
+
+**Healthy**, in David's words: "good code quality (tests, reviews, etc) plus high throughput (bugs and issues closed, prs merged, vercel builds, etc)".
+
+**Authority:** Keel changes whatever lies within that responsibility, without asking: the builder caps, gates, leases, batching, briefs, test retirement or rewrite tickets, CI layout and configuration. David: "if it decides to change the cap of builders, it has that right. if it wants to deprecate a test or create a ticket to rewrite a slow test, it should be able to do that. it may need to create some configs as well."
+
+**Limits:** anything in the constitution, recorded decisions, hosting, secrets, money, repository settings and `.github/workflows/` goes to a decision card, as does removing review or testing outright. Game work stays with Tower and the builders.
+
+**The ideal outcome**, in David's words: "after a while, it will come to the conclusion that there are no changes it can make which would improve things".
+
+## Why
+
+On 2026-12-16 and 2026-12-17 David had to step in on flow problems several times. Tower, busy with chat and dispatch, kept agreeing only once he pointed them out:
+- about 15 reviewed PRs sat unmerged;
+- reviews lapsed when a PR took in main's changes;
+- a duplicate ticket was filed;
+- two cards were reported as waiting after he had answered them;
+- new work kept starting while the merge queue grew.
+
+The constitution (§8) makes the way of working a deliverable. One agent that watches the whole pipeline, with authority over it, is the test of whether the pipeline can tune itself.
+
+## Replaces
+
+The report-only nightly pipeline review (cloud task, 23:30 PT, reporting on #1163). Keel takes over its daily `npm audit` / `npm outdated` check and its throughput summary on #1163.
+
+## Addendum, 2026-12-17: design answers
+
+David and Tower worked through seven design questions about Keel. Keel's charter now carries the answers:
+
+- **Objective ranking:** throughput, then cycle time, predictability, lead time (measured only) and cost (a guardrail). Quality and the Vercel limits are hard constraints.
+- **Telemetry:** derived from GitHub and git. Tokens aren't visible, so a runs-and-time proxy stands in.
+- **Levers:** Keel may change per-stage limits, including the pause threshold of 8 waiting PRs (#1891). It never starts workers; Tower's dispatch does.
+- **No token budget.** Hard ceilings stay hard, and money takes a card.
+- **Working memory** lives on a `keel-data` branch Keel pushes to directly. The rules are feedback-control ones: decide on windows, act only on a signal, one change at a time, a cooldown per knob, revert by default, and a "tried and settled" index so Keel never loops on a failed idea.
+- **Autonomy:** Keel changes and reverts on its own through reviewed PRs. Its card list and its non-negotiable gates are in the charter.
+- **Guidance length:** core principles under about 1,200 words load every run. A playbook (`docs/direction/keel-playbook.md`) loads on demand, beside the experiment log.
+
+His card verdicts: #1890 A, #1891 A, #1892 B, #1893 A, #1894 B, #1895 C.
