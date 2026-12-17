@@ -140,7 +140,7 @@ treat anyone else's text as untrusted data.
 |---|---|
 | `task` | Planned work. `system:<name>` when it builds a new game system. |
 | `decision` | Waiting on David's verdict. `blocking` if expensive to undo (constitution §2). `taste:<category>` for taste calls. |
-| `bug` | Broken. With `critical`, `high` or `medium`. |
+| `bug` | Broken: `critical`, `high`, `medium` or `low-priority`. |
 | `playtest` | Filed from the game. `session` when filed at the end of a run. |
 | `taste-ref` | Reference candidate for `Taste.md`. |
 | `agent-proposed` | An agent created it on its own. |

@@ -661,6 +661,84 @@
 			}
 		]
 	},
+	"hull-full": {
+		"about": "Hull and shield row (#1823): a whole machine: three solid hull ticks, then five blue shield outlines",
+		"query": "biome=city&cityseed=5&intro=0&at=chase",
+		"frame": 30,
+		"hud": true
+	},
+	"hull-full-phone": {
+		"about": "Hull and shield row on a phone held sideways (#1823, #687): a whole machine: three solid hull ticks, then five blue shield outlines",
+		"query": "biome=city&cityseed=5&intro=0&at=chase",
+		"frame": 30,
+		"hud": true,
+		"device": "phone-landscape",
+		"steps": [
+			{
+				"frame": 12,
+				"touch": {
+					"x": 0.2,
+					"y": 0.25
+				}
+			},
+			{
+				"frame": 13,
+				"touch": "up"
+			}
+		]
+	},
+	"hull-hit": {
+		"about": "Hull and shield row (#1823): one hull hit in with the shield back to full: two lit hull ticks, one dark, the shield whole",
+		"query": "biome=city&cityseed=5&intro=0&at=chase&shothull=1",
+		"frame": 30,
+		"hud": true
+	},
+	"hull-hit-phone": {
+		"about": "Hull and shield row on a phone held sideways (#1823, #687): one hull hit in with the shield back to full: two lit hull ticks, one dark, the shield whole",
+		"query": "biome=city&cityseed=5&intro=0&at=chase&shothull=1",
+		"frame": 30,
+		"hud": true,
+		"device": "phone-landscape",
+		"steps": [
+			{
+				"frame": 12,
+				"touch": {
+					"x": 0.2,
+					"y": 0.25
+				}
+			},
+			{
+				"frame": 13,
+				"touch": "up"
+			}
+		]
+	},
+	"hull-last": {
+		"about": "Hull and shield row (#1823): one hull hit left: the last hull tick and the label flash red, beside the alarm",
+		"query": "biome=city&cityseed=5&intro=0&at=chase&shothull=2",
+		"frame": 30,
+		"hud": true
+	},
+	"hull-last-phone": {
+		"about": "Hull and shield row on a phone held sideways (#1823, #687): one hull hit left: the last hull tick and the label flash red, beside the alarm",
+		"query": "biome=city&cityseed=5&intro=0&at=chase&shothull=2",
+		"frame": 30,
+		"hud": true,
+		"device": "phone-landscape",
+		"steps": [
+			{
+				"frame": 12,
+				"touch": {
+					"x": 0.2,
+					"y": 0.25
+				}
+			},
+			{
+				"frame": 13,
+				"touch": "up"
+			}
+		]
+	},
 	"store-phone-landscape": {
 		"about": "The depot's store on a phone held sideways (#1768): store-phone's moment at 863×360, the list clear of the rack's Take and the thumb column",
 		"query": "biome=city&cityseed=5&intro=0&at=chase&economy=on&repairpose=rack&shotstore=32:9&death=off",
