@@ -8,6 +8,7 @@ Keel's own record (Decision 0020, `.claude/agents/keel.md`). One row per run, ne
 |---|---|---|---|---|---|---|
 | 2026-12-17 05:42 (first) | 28 open: 15 / 8 green unreviewed or Opus / 4 running or red / 0; 1 batch | 76 (only 6 since 01:13) | not read (deployments API empty; Vercel status on main's head: success) | 3 known (#1813, #1816, #1830) | 28 / 4 / 0 | PR #1889: TDD gate skips `batch/*` |
 | 2026-12-17 06:17 | 29 open: dispatch shows 4 building, 2 reviewing, 1 stuck (#1830), 4 waiting review; 1 batch running (#1899: #1813, #1815, #1820) | 74 (2 since 05:42: #1802, #1814) | not read | not read | 26 / 5 / 1 (#1883, by the sweep) | PR #1900: #1064 footer check accepts Keel's footer |
+| 2026-12-17 07:18 | 28 open: 27 `clean` with `ci` and `visual` green (review gate not read); 1 batch | 71 (7 in 6 h; none since 06:16) | 42 in 24 h (from `flow:metrics`) | not read | 26 / 5 / 0 | PR #1905: `flow:metrics`. Closed PR #1900 (not needed) |
 
 ## Changes and what they were expected to do
 
@@ -24,6 +25,20 @@ Keel's own record (Decision 0020, `.claude/agents/keel.md`). One row per run, ne
 
 ### Alignment cards filed (first run, at David's request)
 #1890 re-review across clean merges · #1891 WIP limit on PRs waiting to merge · #1892 cap band · #1893 test retirement · #1894 closing stale tickets · #1895 how loud. No change in those areas until he answers.
+
+### 2026-12-17 07:18: PR #1905, `flow:metrics` (instrumentation, not a tuning change)
+- **Why:** the charter makes it the first implementation task: no tuning change until every decision rests on the same measurements. From now on the snapshots live on the `keel-data` branch (`metrics.jsonl`, `experiments.md`, `knobs.json`).
+- **Closed PR #1900:** the charter's footer is now `Keel, cloud (shows as baldie: #1064)`, which the #1064 check already accepts.
+
+## Daily summary, 2026-12-17
+
+- **Throughput (24 h to 07:29 UTC):** 79 issues went live, from 71 merged PRs and 42 Vercel builds. 92 issues were closed. Only 7 merges in the last 6 h, and none since 06:16.
+- **Cycle time, claim to live:** p50 4.5 h, p90 8.8 h (75 issues; 4 had no claim event).
+- **Quality:** 114 reviews passed and 11 asked for changes (rework rate 0.09). No failed Vercel builds.
+- **The constraint:** the TDD gate fails every merge batch of two or more, because it judges every member's tests against the first member's test-only commit. Batches #1873 to #1903 all went red and bisected one round at a time. 27 PRs are clean and green but waiting. The fix, PR #1889, addresses its review and is green, but it needs a re-review of `6d71289`. I handed it to Tower on #1883.
+- **Changes:** #1889 (pending re-review) and #1905 `flow:metrics` (instrumentation). #1900 was withdrawn. No tuning change yet.
+- **Dependencies:** `npm audit` found 0 vulnerabilities. `npm outdated` shows only minor and patch updates (Babylon 9.38→9.40, Vite 8.4.1→8.4.4, Playwright 1.65→1.66 and others), so I filed nothing.
+- **Stale:** #816 and #1023, both backlog tasks untouched since 12-12 (listed, not closed: #1894 B). The oldest open PR is #1615 (a11y contrast, since 12-15 20:42). Seven PRs from 12-16 evening (#1813, #1815–#1818, #1820, #1821) are the ones the batch fault keeps sending around.
 
 ## Watching
 
