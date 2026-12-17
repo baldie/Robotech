@@ -8,135 +8,31 @@
  * The link still wins, so the word stays a debug alias for tests, capture and
  * a shared bug report.
  *
- * Adding one is an entry in `EXPERIMENTS`; removing one, once David has
- * decided, is deleting it (a stale stored value is then ignored). Everything
- * here applies on the next boot: the menu offers the reload.
+ * Adding one is one `*.experiment.ts` file beside its feature (#1810,
+ * `experimentEntry.ts` says what it holds); removing one, once David has
+ * decided, is deleting that file (a stale stored value is then ignored).
+ * Everything here applies on the next boot: the menu offers the reload.
  */
+/// <reference types="vite/client" />
+import { assembleExperiments, type Experiment, type ExperimentFile } from './experimentEntry';
 
-/** One option of an experiment: its word in the link, null for today's behaviour. */
-export interface ExperimentOption {
-	readonly value: string | null;
-	readonly label: string;
-}
-
-export interface Experiment {
-	/** The URL parameter it stands for, and its key in the store. */
-	readonly param: string;
-	readonly label: string;
-	/** One line under the control. */
-	readonly about: string;
-	/** The issue that decides it, and that removes the entry. */
-	readonly issue: number;
-	/** The first is today's behaviour (no word in the link), and the default. */
-	readonly options: readonly ExperimentOption[];
-	/** A switch shows On/Off; a choice shows its option's label. */
-	readonly kind: 'switch' | 'choice';
-}
-
-interface Entry {
-	param: string;
-	label: string;
-	about: string;
-	issue: number;
-}
-
-/** An off-by-default feature: off is today, on is `?<param>=<on>`. */
-export function toggle(entry: Entry & { on: string }): Experiment {
-	const { on, ...rest } = entry;
-	return {
-		...rest,
-		kind: 'switch',
-		options: [
-			{ value: null, label: 'Off' },
-			{ value: on, label: 'On' }
-		]
-	};
-}
+export {
+	assembleExperiments,
+	choice,
+	toggle,
+	type Experiment,
+	type ExperimentFile,
+	type ExperimentOption
+} from './experimentEntry';
 
 /**
- * An A/B look for an open card: the first option is what ships today, the
- * others are `?<param>=<value>`.
+ * What ships behind the Experimental section, gathered from every
+ * `*.experiment.ts` under `src` (#1810) in menu order. Everything is off by
+ * default. Never add an entry here: add its file beside the feature.
  */
-export function choice(
-	entry: Entry & {
-		options: readonly [
-			ExperimentOption & { value: string },
-			...(ExperimentOption & { value: string })[]
-		];
-	}
-): Experiment {
-	const [first, ...rest] = entry.options;
-	return { ...entry, kind: 'choice', options: [{ value: null, label: first.label }, ...rest] };
-}
-
-/** What ships behind the Experimental section. Everything is off by default. */
-export const EXPERIMENTS: readonly Experiment[] = [
-	// `?mptabs=on` (core/net/mpTabs pickMpTabs, render/mp/tabs): a `sim` switch. Multiplayer
-	// phase 1a's tracer (#1556): open two windows, and each sees the other's Veritech; each
-	// page's own run is a city visit with the waves off while it is on.
-	toggle({
-		param: 'mptabs',
-		on: 'on',
-		label: 'Multiplayer tracer: two tabs',
-		about:
-			"Open the game in two windows side by side: each sees the other's Veritech, tinted and named. A city visit with no waves; one pilot at a time (the window you clicked flies)",
-		issue: 1556
-	}),
-	// `?mphost=on` (core/net/host pickMpHost, render/mp/tabs): a `sim` switch. Multiplayer
-	// phase 1b (#1799): with the two-tabs tracer on, its room is the server's
-	// (`npm run mp:server`), so two machines see each other; offline says so and changes nothing else.
-	toggle({
-		param: 'mphost',
-		on: 'on',
-		label: 'Multiplayer tracer: through the server',
-		about:
-			'With Multiplayer tracer: two tabs on, the room is the multiplayer server (npm run mp:server) instead of this browser, so two machines see each other. Offline when it is not running',
-		issue: 1799
-	}),
-	// `?economy=on` (core/economy pickEconomy; ui/hud/storeHud): `sim`.
-	// The endless-waves economy (#1616): dolls are Protoculture to spend, a countdown between
-	// waves, the U.N. Spacy depots sell in it, as a list in the middle of the screen (#1723).
-	toggle({
-		param: 'economy',
-		on: 'on',
-		label: 'Endless economy',
-		about:
-			'Dolls become Protoculture to spend: a countdown between waves, and at a depot 1-4 buy a beacon, missiles or a max upgrade; N is Ready',
-		issue: 1616
-	}),
-	// `?hazards=on` (core/city/hazards pickHazards, render/city/breakablesView): a dented
-	// car's lamps blink amber with its alarm. `?hazards=off` is the default, by link too.
-	toggle({
-		param: 'hazards',
-		on: 'on',
-		label: 'Car hazard lights',
-		about:
-			"A dented car's hazard lights blink amber with its alarm, front and back, and stop when it does",
-		issue: 807
-	}),
-	// `?windowdolls=on` (core/city/windowDolls pickWindowDolls, core/guardian/windowCut): a `sim`
-	// switch. One or two protoculture dolls a run stand just behind a second-floor window and glint
-	// through it to the Veritech; Battloid punches in for one in a short cut from inside (#1483).
-	toggle({
-		param: 'windowdolls',
-		on: 'on',
-		label: 'Window dolls',
-		about:
-			'One or two protoculture dolls a run sit just behind a second-floor window and glint through the glass while you are in the Veritech. In Battloid, Use punches through the window and grabs one, in a short cut from inside the room; any button skips it',
-		issue: 1483
-	}),
-	// `?biomecard=on` (core/biomeCard pickBiomeCard, render/biomeReady, ui/biomeCard): `sim`.
-	// After the start, black with the biome's name until the renderer is ready, then a fade,
-	// and only then does the run's clock start (#1756).
-	toggle({
-		param: 'biomecard',
-		on: 'on',
-		label: 'Biome card',
-		about:
-			"After you start, black with the place's name until everything has loaded, then a fade in; the clock starts after it",
-		issue: 1756
-	})
-];
+export const EXPERIMENTS: readonly Experiment[] = assembleExperiments(
+	import.meta.glob<ExperimentFile>('/src/**/*.experiment.ts', { eager: true })
+);
 
 export const EXPERIMENTS_KEY = 'robotech.experiments';
 
