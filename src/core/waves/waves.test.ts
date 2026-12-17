@@ -224,6 +224,15 @@ describe('endless waves (#1590)', () => {
 		expect(waveStrength(endlessLineup(20, 1))).toBeGreaterThan(waveStrength(endlessLineup(5, 1)));
 	});
 
+	it("the endless boss is a Quadrono ace, the lineup's Miriya is not (#1831)", () => {
+		for (let k = 1; k <= 10; k++) {
+			const [lead, ...escorts] = endlessLineup(k, 5);
+			expect(lead!.ace).toBe(true);
+			expect(escorts.some((s) => s.ace)).toBe(false);
+		}
+		expect(LINEUP[2]![0]!.ace).toBeUndefined();
+	});
+
 	it('leads with its toughest foe, and one boss at most (Miriya is one pilot)', () => {
 		for (let k = 1; k <= 30; k++) {
 			const slots = endlessLineup(k, 99);

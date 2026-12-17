@@ -95,6 +95,8 @@ export interface Lead {
 	readonly tallied?: true;
 	/** Its slot's role in a wave (#447, core/waves); absent for the intruder of a run without waves. */
 	readonly role?: Role;
+	/** The endless boss, a Quadrono ace in blue rather than Miriya (#1831, spec §8.3); render reads it. */
+	readonly ace?: true;
 	/**
 	 * Minmei's song has it (#450, core/cassette): held, reeling (the boss),
 	 * or woken and never held again. Absent or null: it never heard it.

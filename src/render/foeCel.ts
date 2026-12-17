@@ -110,6 +110,26 @@ export function inkFoeMeshes(meshes: readonly AbstractMesh[]): AbstractMesh[] {
 }
 
 const materials = new WeakMap<Scene, Map<BaseTexture | null, ShaderMaterial>>();
+const aceMaterials = new WeakMap<Scene, Map<BaseTexture | null, ShaderMaterial>>();
+
+/**
+ * The Quadrono battalion's blue (Canon.md: Quadrono power armor is blue), the
+ * endless boss's paint (#1831): the armour's own light and shade kept, its
+ * hue given over. A cool mid blue; a guess for David's eye (taste:colour-lighting).
+ */
+export const QUADRONO_BLUE = [0.1, 0.3, 0.85] as const;
+
+/** The cel fragment with the ace's paint: after the vertex colours, the hue goes blue. */
+function aceFragment(): string {
+	const swatch = QUADRONO_BLUE.map((v) => v.toFixed(3)).join(', ');
+	const source = CEL_FRAGMENT.replace(
+		'albedo *= vColor.rgb;',
+		`albedo *= vColor.rgb;
+	albedo = mix(albedo, vec3(${swatch}) * (0.45 + 1.1 * dot(albedo, vec3(0.3, 0.59, 0.11))), 0.88);`
+	);
+	if (source === CEL_FRAGMENT) throw new Error('foeCel: the prop shader lost its albedo line');
+	return source;
+}
 const made = new WeakSet<Material>();
 
 /** Whether a material is a foe cel one (so a mesh is not dressed twice). */
@@ -125,17 +145,19 @@ export function isFoeCel(material: Material | null | undefined): boolean {
 export function foeCelMaterial(
 	scene: Scene,
 	map: BaseTexture | null = null,
-	look: CityLook = CITY_LOOK
+	look: CityLook = CITY_LOOK,
+	paint: 'plain' | 'ace' = 'plain'
 ): ShaderMaterial {
-	let byMap = materials.get(scene);
-	if (!byMap) materials.set(scene, (byMap = new Map()));
+	const cache = paint === 'ace' ? aceMaterials : materials;
+	let byMap = cache.get(scene);
+	if (!byMap) cache.set(scene, (byMap = new Map()));
 	const known = byMap.get(map);
 	if (known) return known;
 	const cover = coverOptions(scene);
 	const m = new ShaderMaterial(
-		'Foe cel',
+		paint === 'ace' ? 'Foe cel ace' : 'Foe cel',
 		scene,
-		{ vertexSource: celVertex(), fragmentSource: CEL_FRAGMENT },
+		{ vertexSource: celVertex(), fragmentSource: paint === 'ace' ? aceFragment() : CEL_FRAGMENT },
 		{
 			attributes: ['position', 'normal', 'uv', 'color', 'bary'],
 			defines: [...cover.defines],

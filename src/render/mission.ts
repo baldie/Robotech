@@ -32,6 +32,7 @@ import {
 	type PodTuning
 } from '../core/foes/pods';
 import { loadPodModel } from './foeModels';
+import { foeCelMaterial } from './foeCel';
 import { shadeFoes } from './foeShade';
 import { rigCopy, rigPod, type PodRigView } from './podRig';
 import type { CraftBurner, Exhaust } from './exhaust';
@@ -389,6 +390,23 @@ export function createMissionView(
 		return escort;
 	}
 
+	/**
+	 * The endless boss in the Quadrono battalion's blue (#1831, spec §8.3): a node's
+	 * map-less cel meshes (a kit item's) swapped to the blue variant while its foe
+	 * is an ace, and back. Only reads the look; a mesh's list is made once.
+	 */
+	const paintMeshes = new WeakMap<TransformNode, AbstractMesh[]>();
+	function paint(node: TransformNode | undefined, ace: boolean) {
+		if (!node) return;
+		let meshes = paintMeshes.get(node);
+		if (!meshes) {
+			meshes = node.getChildMeshes(false).filter((m) => m.getTotalVertices() > 0);
+			paintMeshes.set(node, meshes);
+		}
+		const want = foeCelMaterial(scene, null, undefined, ace ? 'ace' : 'plain');
+		for (const mesh of meshes) if (mesh.material !== want) mesh.material = want;
+	}
+
 	/** A model hung and posed under its pivot: a walker, or a flyer on legs of its own (#1289, Miriya). */
 	function posed(id: FoeModelId): boolean {
 		const spec = FOE_LOOKS[id];
@@ -524,6 +542,8 @@ export function createMissionView(
 				walking ? 0 : foeThrust(moving, now.y, foeBurn),
 				feetOf(before, now, walking)
 			);
+			if (look && FOE_LOOKS[look.model].source.kind === 'kit' && dressOf(look.model).loaded)
+				paint(dressOf(look.model).node, !!look.ace);
 			if (look && posed(look.model)) {
 				const dress = dressOf(look.model);
 				carry(pivot, dress.node, dress.stand, look);
@@ -550,6 +570,8 @@ export function createMissionView(
 				);
 				const q = foe.orientation;
 				node.rotationQuaternion!.set(q.x, q.y, q.z, q.w);
+				if (foe.look && FOE_LOOKS[model].source.kind === 'kit' && escort.dressed.has(model))
+					paint(escort.dressed.get(model), !!foe.look.ace);
 				if (foe.look && posed(model))
 					carry(node, escort.dressed.get(model), dressOf(model).stand, foe.look);
 			});
