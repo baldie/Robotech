@@ -128,7 +128,7 @@ so every loop feature lands in the shape that server needs:
   serializable, no closures or render references. `src/core/net` holds them;
   its loopback test proves the same seed and inputs give the same run.
 
-**Tower** is the coordinating agent; **Lark** (`.claude/agents/lark.md`) is the creative director and files `idea` issues.
+**Tower** coordinates; **Lark** (`.claude/agents/lark.md`) files `idea` issues; **Keel** (`.claude/agents/keel.md`) owns the pipeline's health.
 
 ## Work lives in GitHub issues
 
