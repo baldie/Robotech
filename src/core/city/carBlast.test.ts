@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { CAR_FUSE } from '../drive/fuse';
 import { CAR_BLAST, CarDamage, blastFalloff, pickCarBlast } from './carBlast';
 
 describe('cars blow up under fire (#479)', () => {
@@ -9,7 +10,7 @@ describe('cars blow up under fire (#479)', () => {
 		expect(pickCarBlast('?carblast=0')).toBe(false);
 	});
 
-	it('a car takes its hit points in rounds, then the next one blows it', () => {
+	it('a car takes its hit points in rounds; the last lights it, and it blows CAR_FUSE on (#1853)', () => {
 		const d = new CarDamage<string>(3);
 		d.shoot('a', 0);
 		d.shoot('a', 50);
@@ -20,8 +21,16 @@ describe('cars blow up under fire (#479)', () => {
 		expect(d.hits('a')).toBe(2);
 		expect(d.isWreck('a')).toBe(false);
 		d.shoot('a', 100);
-		expect(d.frame(100)).toEqual([{ key: 'a', kind: 'blast', at: 100 }]);
+		expect(d.frame(100)).toEqual([{ key: 'a', kind: 'ignite', at: 100 }]);
+		expect(d.isWreck('a')).toBe(false);
+		expect(d.isBurning('a')).toBe(true);
+		expect([...d.burning()]).toEqual(['a']);
+		expect(d.frame(100 + CAR_FUSE.ms - 1)).toEqual([]);
+		expect(d.frame(100 + CAR_FUSE.ms)).toEqual([
+			{ key: 'a', kind: 'blast', at: 100 + CAR_FUSE.ms }
+		]);
 		expect(d.isWreck('a')).toBe(true);
+		expect(d.isBurning('a')).toBe(false);
 		expect(d.wrecked).toBe(1);
 	});
 
@@ -38,11 +47,13 @@ describe('cars blow up under fire (#479)', () => {
 	it('a wreck takes no more, and blows only once, however many rounds were in the air', () => {
 		const d = new CarDamage<string>(2);
 		for (let i = 0; i < 6; i++) d.shoot('a', i * 50);
-		const out = d.frame(1000);
+		// Burning, the rounds after the one that lit it still ring, and change nothing (#1853).
+		expect(d.frame(1000).map((h) => h.kind)).toEqual(['hit', 'ignite', 'hit', 'hit', 'hit', 'hit']);
+		const out = d.frame(50 + CAR_FUSE.ms);
 		expect(out.filter((h) => h.kind === 'blast')).toHaveLength(1);
-		expect(out).toHaveLength(2);
-		d.shoot('a', 1100);
-		expect(d.frame(2000)).toEqual([]);
+		expect(out).toHaveLength(1);
+		d.shoot('a', 10_000);
+		expect(d.frame(20_000)).toEqual([]);
 	});
 
 	it('a heavy hit counts for more: two missiles on a car blow it', () => {
@@ -51,7 +62,7 @@ describe('cars blow up under fire (#479)', () => {
 		// The first dents it (#890).
 		expect(d.frame(0)[0]!.kind).toBe('dent');
 		d.shoot('a', 10, CAR_BLAST.missileDamage);
-		expect(d.frame(10)[0]!.kind).toBe('blast');
+		expect(d.frame(10)[0]!.kind).toBe('ignite');
 		// Nothing for nothing.
 		d.shoot('b', 0, 0);
 		expect(d.frame(20)).toEqual([]);
@@ -69,14 +80,14 @@ describe('cars blow up under fire (#479)', () => {
 		const d = new CarDamage<string>(5, 2);
 		const at = { x: 1, y: 0.5, z: 2 };
 		for (let i = 0; i < 5; i++) d.shoot('a', i * 50, 1, at);
-		expect(d.frame(1000).map((h) => h.kind)).toEqual(['hit', 'dent', 'hit', 'hit', 'blast']);
+		expect(d.frame(1000).map((h) => h.kind)).toEqual(['hit', 'dent', 'hit', 'hit', 'ignite']);
 		d.reset();
 		d.shoot('a', 0, 1, at);
 		expect(d.frame(0)).toEqual([{ key: 'a', kind: 'hit', at: 0, point: at }]);
-		// One heavy hit past it dents; one past hp blows, never both.
+		// One heavy hit past it dents; one past hp lights it, never both.
 		d.shoot('b', 0, 3);
 		d.shoot('c', 0, 9);
-		expect(d.frame(1).map((h) => h.kind)).toEqual(['dent', 'blast']);
+		expect(d.frame(1).map((h) => h.kind)).toEqual(['dent', 'ignite']);
 	});
 
 	it('dents before it blows', () => {
@@ -89,7 +100,10 @@ describe('cars blow up under fire (#479)', () => {
 		d.shoot('a', 0);
 		d.frame(0);
 		d.shoot('b', 100);
+		d.shoot('c', 0, 5);
+		d.frame(0);
 		d.reset();
+		expect(d.isBurning('c')).toBe(false);
 		expect(d.isWreck('a')).toBe(false);
 		expect(d.hits('a')).toBe(0);
 		expect(d.frame(1000)).toEqual([]);

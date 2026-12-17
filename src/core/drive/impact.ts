@@ -16,6 +16,7 @@ import { pushClear } from '../onfoot/pilot';
 import type { FootSurroundings } from '../onfoot/exit';
 import type { Box } from '../collision/proxy';
 import type { Placement } from '../city/dressing';
+import { fireOf } from './fuse';
 import { ramBreaks } from '../city/breakables';
 import {
 	carNow,
@@ -101,7 +102,7 @@ export function nearCars(
 				z: parked.z,
 				heading: parked.heading,
 				health: t.classes[parked.cls].health,
-				dead: was === 'dented',
+				dead: was === 'dented' || was === 'burning',
 				// Its door as the city left it (#1333): a shove does not shut it.
 				...(parked.doorOpen ? { doorOpen: true } : {})
 			}
@@ -288,7 +289,8 @@ export function shoveCars(
 					heading: at.heading,
 					health: hurt,
 					dead: at.dead || died,
-					...(at.doorOpen !== undefined ? { doorOpen: at.doorOpen } : {})
+					...(at.doorOpen !== undefined ? { doorOpen: at.doorOpen } : {}),
+					...fireOf(at)
 				},
 				moves ? bvx : 0,
 				moves ? bvz : 0,
@@ -316,7 +318,8 @@ function atRest(m: MovedCar, vx: number, vz: number, spin: number): MovedCar {
 		heading: m.heading,
 		health: m.health,
 		dead: m.dead,
-		...(m.doorOpen !== undefined ? { doorOpen: m.doorOpen } : {})
+		...(m.doorOpen !== undefined ? { doorOpen: m.doorOpen } : {}),
+		...fireOf(m)
 	};
 	if (Math.hypot(vx, vz) < 0.05 && Math.abs(spin) < 0.02) return base;
 	return { ...base, vx, vz, spin };
