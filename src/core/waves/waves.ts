@@ -44,7 +44,7 @@ import { clamp, decay, slerp, sub, type Quat, type Vec3 } from '../math';
 import { lookRotation } from '../mission/sequencer';
 import { fallSpeed, foeFlight, stepFlight, turnToward } from './flight';
 
-export type Role = 'tactical' | 'officer' | 'boss';
+export type Role = 'tactical' | 'officer' | 'armour' | 'boss';
 
 /** One enemy in a wave: what it stands for, and how many hits it takes. */
 export interface Slot {
@@ -65,6 +65,8 @@ export interface Slot {
 export const SLOTS: Readonly<Record<Role, Slot>> = {
 	tactical: { role: 'tactical', tier: 'grunt' },
 	officer: { role: 'officer', tier: 'heavy' },
+	// The green Queadluun-Rau (#1834): an officer's hits, a third of the boss's, three pods'.
+	armour: { role: 'armour', tier: 'heavy' },
 	boss: { role: 'boss', tier: 'leader' }
 };
 
@@ -74,6 +76,58 @@ export const LINEUP: readonly (readonly Slot[])[] = [
 	[SLOTS.officer, SLOTS.tactical, SLOTS.tactical],
 	[SLOTS.boss, SLOTS.officer, SLOTS.officer]
 ];
+
+/**
+ * The green Queadluun-Rau (#1834, David: "the original green rau we replaced
+ * with Miriya"): the first intruder's power armour back as a rank-and-file
+ * flyer in the waves, below the boss. From wave `from` (0 the first, so wave
+ * 3) one escort in each wave flies one, from wave `two` (wave 6, the third
+ * endless) two. They take an escort's place, an officer's first (the same
+ * hits) and then a pod's, so a wave never grows past its count or the cap,
+ * and never the lead's. `?rau=off` (`sim`) is the kill switch. Taste call
+ * (taste:pacing): both waves are guesses, not yet seen by David.
+ */
+export const RAU = { from: 2, two: 5 } as const;
+
+/** How many green Queadluun-Rau fly in wave `index` (0 the first, #1834). */
+export function rauCount(index: number, t: typeof RAU = RAU): number {
+	return index < t.from ? 0 : index < t.two ? 1 : 2;
+}
+
+/**
+ * Wave `index`'s slots with its green Queadluun-Rau (#1834): from the back,
+ * officers' slots become the armour's, then pods'; the lead and the boss
+ * never. Anything else on a slot (its edge, #1824) it keeps.
+ */
+export function withRau(slots: readonly Slot[], index: number, t: typeof RAU = RAU): Slot[] {
+	const out = [...slots];
+	let left = rauCount(index, t);
+	for (const role of ['officer', 'tactical'] as const) {
+		for (let k = out.length - 1; k >= 1 && left > 0; k--) {
+			if (out[k]!.role !== role) continue;
+			out[k] = { ...out[k]!, ...SLOTS.armour };
+			left--;
+		}
+	}
+	return out;
+}
+
+/** Wave `index`'s foes (#1834): its slots (`waveSlots`), with its green Queadluun-Rau unless `?rau=off`. */
+export function waveFoes(tuning: WaveTuning, index: number, waves: Waves): readonly Slot[] {
+	const slots = waveSlots(tuning, index, waves);
+	return tuning.rau === false ? slots : withRau(slots, index);
+}
+
+/** `?rau=off` (#1834), `sim`: no green Queadluun-Rau in the waves. On otherwise. */
+export function pickRau(search: string): boolean {
+	const raw = new URLSearchParams(search).get('rau')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
+}
+
+/** The waves with the green Queadluun-Rau's kill switch read (#1834): `rau: false` with `?rau=off`. */
+export function withRauSwitch(tuning: WaveTuning | null, search: string): WaveTuning | null {
+	return tuning && !pickRau(search) ? { ...tuning, rau: false } : tuning;
+}
 
 export const WAVES = {
 	lineup: LINEUP,
@@ -130,6 +184,8 @@ export type LandingTuning = typeof LANDING;
 
 export type WaveTuning = Omit<typeof WAVES, 'lineup'> & {
 	readonly lineup: readonly (readonly Slot[])[];
+	/** False (`?rau=off`, #1834): no green Queadluun-Rau in the waves. Absent: they fly from wave 3. */
+	readonly rau?: false;
 	/**
 	 * The wave a run opens on, 0 the first (capture and debug only, `?wave=3`):
 	 * past the first, the run opens with the intruder down and the ceiling
@@ -588,7 +644,7 @@ export function stepWaves(
 	// The rumble: then the ceiling breaks and the next wave falls through.
 	if (phaseMs < tuning.rumbleMs) return { waves: { ...waves, phaseMs }, lead, events: NO_EVENTS };
 	const index = waves.index + 1;
-	const slots = waveSlots(tuning, index, waves);
+	const slots = waveFoes(tuning, index, waves);
 	// A raid (#834): a new hole blasted elsewhere, the first through once the blast has cleared.
 	const blast = raid?.(index, slots.length) ?? null;
 	const way = blast?.breach ?? breach;

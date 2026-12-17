@@ -72,6 +72,8 @@ export const FLANK = {
 		maxMs: 25000,
 		againMs: 12000
 	},
+	// The green Queadluun-Rau (#1834): a flyer, straight at you as the boss is.
+	armour: null,
 	// The boss: straight at you.
 	boss: null
 } as const satisfies Flanks;

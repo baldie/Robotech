@@ -50,6 +50,8 @@ export const SEARCH = {
 	tactical: { corners: 1, chance: 0.5, maxMs: 15000, straight: 0.5 },
 	// The officer: three, and keeps at it.
 	officer: { corners: 3, chance: 1, maxMs: 40000, straight: 0.6 },
+	// The green Queadluun-Rau (#1834): two, as the boss.
+	armour: { corners: 2, chance: 1, maxMs: 25000, straight: 0.7 },
 	// The boss: two, then back to its hunt.
 	boss: { corners: 2, chance: 1, maxMs: 25000, straight: 0.7 }
 } as const satisfies Searches;
