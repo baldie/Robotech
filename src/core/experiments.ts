@@ -108,6 +108,19 @@ export const EXPERIMENTS: readonly Experiment[] = [
 	// Veritech in the city and walk round (David, 2026-12-09).
 	// `?at=chase` (#392, core/city/pick wantsChase, core/run 'chase'): the city,
 	// the arrival already over and the intruder ahead.
+	// `?endlessboss=fifth` (core/waves pickBosses, endlessLineup): a `sim` choice. Spec §8.3's
+	// endless waves (#1824): the boss every fifth wave (5, 10, 15), the rest bought from a budget.
+	choice({
+		param: 'endlessboss',
+		label: 'Endless: the boss',
+		about:
+			'Endless waves: the boss in every wave (today), or every fifth wave (5, 10, 15) with the rest bought from a growing budget (spec 8.3)',
+		issue: 1824,
+		options: [
+			{ value: 'every', label: 'Every wave' },
+			{ value: 'fifth', label: 'Every fifth wave' }
+		]
+	}),
 	choice({
 		param: 'at',
 		label: 'Start in',
