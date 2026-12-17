@@ -70,11 +70,11 @@ describe('gun rounds damage a car (#890)', () => {
 		expect(hits.filter((h) => h.kind === 'dent')).toHaveLength(1);
 	});
 
-	it('blows it before one full charge of the pod runs out', () => {
+	it('empties it, lighting its fuse (#1853), before one full charge of the pod runs out', () => {
 		const { hits, damage } = fire(fullCharge);
-		expect(hits.filter((h) => h.kind === 'blast')).toHaveLength(1);
-		expect(damage.isWreck(car)).toBe(true);
-		const blast = hits.findIndex((h) => h.kind === 'blast');
+		expect(hits.filter((h) => h.kind === 'ignite')).toHaveLength(1);
+		expect(damage.isBurning(car)).toBe(true);
+		const blast = hits.findIndex((h) => h.kind === 'ignite');
 		expect(blast).toBeLessThan(fullCharge);
 		expect(blast).toBeGreaterThan(hits.findIndex((h) => h.kind === 'dent'));
 	});
