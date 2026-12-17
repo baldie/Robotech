@@ -45,6 +45,7 @@
 **Keep the edit loop fast**
 **Keep work running.**
 **Lark**
+**Keel**
 **Mark a running follow-up**
 **Never act as David on GitHub.**
 **Never pass `--port`.**
