@@ -51,6 +51,11 @@ export interface Slot {
 	readonly role: Role;
 	readonly tier: Tier;
 	/**
+	 * The endless boss (#1831, spec §8.3): a Quadrono ace in the battalion's blue,
+	 * not Miriya, who cannot die on wave 3 and again on wave 5. Render reads it.
+	 */
+	readonly ace?: true;
+	/**
 	 * Its edge (#1824): how many endless waves past the cap and the
 	 * all-officer mix it came, each a step sharper, better armed and, later,
 	 * tougher (`HULL`; guide/skill `sharpen`). Absent or 0: as its tier is.
@@ -325,6 +330,7 @@ export function dropFoe(
 		moving: false,
 		health: slotHealth(slot),
 		role: slot.role,
+		...(slot.ace ? { ace: true as const } : {}),
 		...edgeOn(slot),
 		drop: { delayMs, to, speed: 0 }
 	};
@@ -385,6 +391,7 @@ function wallFoe(
 		moving: false,
 		health: slotHealth(slot),
 		role: slot.role,
+		...(slot.ace ? { ace: true as const } : {}),
 		...edgeOn(slot),
 		drop: {
 			delayMs: own?.delayMs ?? delayMs,
@@ -785,7 +792,10 @@ export function endlessLineup(
 		const j = Math.floor(rnd() * (i + 1));
 		[escorts[i], escorts[j]] = [escorts[j]!, escorts[i]!];
 	}
-	const slots = [lead!, ...escorts];
+	// The endless boss is a Quadrono ace in blue, never Miriya (#1831, spec §8.3).
+	const slots = [lead!, ...escorts].map((s) =>
+		s.role === 'boss' ? { ...s, ace: true as const } : s
+	);
 	// Past the plateau (#1824), every foe of the wave carries its edge.
 	const edge = edgeOf(n, t, bosses);
 	return edge > 0 ? slots.map((s) => ({ ...s, edge })) : slots;

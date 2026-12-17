@@ -95,6 +95,8 @@ export interface Lead {
 	readonly tallied?: true;
 	/** Its slot's role in a wave (#447, core/waves); absent for the intruder of a run without waves. */
 	readonly role?: Role;
+	/** The endless boss, a Quadrono ace in blue rather than Miriya (#1831, spec §8.3); render reads it. */
+	readonly ace?: true;
 	/**
 	 * Its edge (#1824, core/waves `edgeOf`, guide/skill `sharpen`): how far
 	 * past the endless waves' cap its wave came, each level a step sharper

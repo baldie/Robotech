@@ -312,6 +312,8 @@ export function gaitPose(walker: Walker | null | undefined): { lift: number; rol
  */
 export interface FoeLook {
 	readonly model: FoeModelId;
+	/** Painted in the Quadrono battalion's blue (#1831): the endless boss, from the foe's `ace`. */
+	readonly ace?: true;
 	readonly lift: number;
 	readonly roll: number;
 	/** On its legs: upright, thrusters out. */
@@ -350,6 +352,16 @@ export function foeLook(
 	pods: PodTuning | null | undefined,
 	walk: PodWalk | null = null,
 	alpha = 1
+): FoeLook {
+	const look = poseLook(foe, pods, walk, alpha);
+	return foe.ace ? { ...look, ace: true } : look;
+}
+
+function poseLook(
+	foe: Lead,
+	pods: PodTuning | null | undefined,
+	walk: PodWalk | null,
+	alpha: number
 ): FoeLook {
 	const model = foeModel(foe.role, pods);
 	const walking = !!foe.walker?.grounded;

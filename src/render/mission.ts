@@ -32,6 +32,7 @@ import {
 	type PodTuning
 } from '../core/foes/pods';
 import { loadPodModel } from './foeModels';
+import { foeCelMaterial } from './foeCel';
 import { shadeFoes } from './foeShade';
 import { rigCopy, rigPod, type PodRigView } from './podRig';
 import type { CraftBurner, Exhaust } from './exhaust';
@@ -290,6 +291,14 @@ export function createMissionView(
 					const compiling = meshes.flatMap((mesh) =>
 						mesh.material ? [mesh.material.forceCompilationAsync(mesh).catch(() => undefined)] : []
 					);
+					// The endless boss's blue (#1831) too, so wave 4's ace does not hitch on its first frame.
+					const first = meshes.find((mesh) => mesh.getTotalVertices() > 0);
+					if (id === 'miriya' && first)
+						compiling.push(
+							foeCelMaterial(scene, null, undefined, 'ace')
+								.forceCompilationAsync(first)
+								.catch(() => undefined)
+						);
 					// The plume's shader too: it was built hidden with the pivot.
 					const own = burnerOf(id);
 					if (own && spec.thrusters) compiling.push(own.compiled);
@@ -387,6 +396,28 @@ export function createMissionView(
 			escort.burner?.mesh.setEnabled(FOE_LOOKS[id].thrusters && !FOE_LOOKS[id].nozzles);
 		}
 		return escort;
+	}
+
+	/**
+	 * The endless boss in the Quadrono battalion's blue (#1831, spec §8.3): a node's
+	 * map-less cel meshes (a kit item's) swapped to the blue variant while its foe
+	 * is an ace, and back. Only reads the look; a mesh's list is made once.
+	 */
+	const paintMeshes = new WeakMap<TransformNode, AbstractMesh[]>();
+	function paint(node: TransformNode | undefined, ace: boolean) {
+		if (!node) return;
+		let meshes = paintMeshes.get(node);
+		if (!meshes) {
+			meshes = node.getChildMeshes(false).filter((m) => m.getTotalVertices() > 0);
+			paintMeshes.set(node, meshes);
+		}
+		const plain = foeCelMaterial(scene, null, undefined, 'plain');
+		const blue = foeCelMaterial(scene, null, undefined, 'ace');
+		const want = ace ? blue : plain;
+		// Only the map-less cel meshes swap; a textured foe's own colour map (the Torrak's) is left alone.
+		for (const mesh of meshes)
+			if ((mesh.material === plain || mesh.material === blue) && mesh.material !== want)
+				mesh.material = want;
 	}
 
 	/** A model hung and posed under its pivot: a walker, or a flyer on legs of its own (#1289, Miriya). */
@@ -524,6 +555,8 @@ export function createMissionView(
 				walking ? 0 : foeThrust(moving, now.y, foeBurn),
 				feetOf(before, now, walking)
 			);
+			if (look && FOE_LOOKS[look.model].source.kind === 'kit' && dressOf(look.model).loaded)
+				paint(dressOf(look.model).node, !!look.ace);
 			if (look && posed(look.model)) {
 				const dress = dressOf(look.model);
 				carry(pivot, dress.node, dress.stand, look);
@@ -550,6 +583,8 @@ export function createMissionView(
 				);
 				const q = foe.orientation;
 				node.rotationQuaternion!.set(q.x, q.y, q.z, q.w);
+				if (foe.look && FOE_LOOKS[model].source.kind === 'kit' && escort.dressed.has(model))
+					paint(escort.dressed.get(model), !!foe.look.ace);
 				if (foe.look && posed(model))
 					carry(node, escort.dressed.get(model), dressOf(model).stand, foe.look);
 			});
