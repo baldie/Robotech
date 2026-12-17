@@ -23,10 +23,14 @@ import type { Vec3 } from '../../core/math';
 import { WORLD_GROUP } from '../groups';
 import { CITY_LOOK, type CityLook } from './looks';
 import { instanceMatrix } from './kitView';
-import { createPickupView, PICKUP_LOOK, type PickupView } from './pickupView';
+import { createPickupView, PICKUP_LOOK, PICKUP_SLOTS, type PickupView } from './pickupView';
 
-/** At most this many glints (core/city/windowDolls: one or two a run). */
-const SLOTS = 4;
+/**
+ * At most this many glints: the window dolls' one or two a run
+ * (core/city/windowDolls), and with the Endless economy (#1822) the rooftop
+ * dolls and each new doll, nearest first.
+ */
+const SLOTS = 16;
 
 const VERTEX = /* glsl */ `
 precision highp float;
@@ -67,7 +71,8 @@ export interface WindowGlintView {
 	 * has been grabbed (else null), the time step and the camera.
 	 */
 	frame(
-		glints: readonly Vec3[],
+		/** Each glint, `scale` times its size (#1822: a worth-4 doll's is half again as big); absent, 1. */
+		glints: readonly (Vec3 & { readonly scale?: number })[],
 		dolls: readonly Pickup[],
 		held: Vec3 | null,
 		dtMs: number,
@@ -82,7 +87,12 @@ export interface WindowGlintView {
 	dispose(): void;
 }
 
-export function createWindowGlintView(scene: Scene, look: CityLook = CITY_LOOK): WindowGlintView {
+export function createWindowGlintView(
+	scene: Scene,
+	look: CityLook = CITY_LOOK,
+	/** Each doll's height over the plain one's (#1822, render/city/pickupView); absent, all 1. */
+	scaleOf: ((p: Pickup) => number) | null = null
+): WindowGlintView {
 	const mesh = new Mesh('Window glint', scene);
 	const data = new VertexData();
 	data.positions = [-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0];
@@ -124,7 +134,11 @@ export function createWindowGlintView(scene: Scene, look: CityLook = CITY_LOOK):
 				const g = glints[i]!;
 				const d = Math.hypot(g.x - eye.x, g.y - eye.y, g.z - eye.z);
 				// Half its size across, never under `minPx` on screen.
-				const half = Math.max(WINDOW_GLINT.size / 2, (WINDOW_GLINT.minPx / 2) * pixel * d);
+				const k = g.scale ?? 1;
+				const half = Math.max(
+					(WINDOW_GLINT.size / 2) * k,
+					(WINDOW_GLINT.minPx / 2) * k * pixel * d
+				);
 				instanceMatrix(buffer, i, g.x, g.y, g.z, 0, half);
 			}
 			mesh.thinInstanceCount = n;
@@ -149,8 +163,9 @@ export function createWindowGlintView(scene: Scene, look: CityLook = CITY_LOOK):
 					z: held.z
 				});
 			if (list.length || dolls) {
-				dolls ??= createPickupView(scene, look);
-				dolls.frame(list, dtMs, eye, right, up);
+				dolls ??= createPickupView(scene, look, scaleOf);
+				// No more than the pickups' view has slots for (#1822: rooftop dolls join the window ones).
+				dolls.frame(list.slice(0, PICKUP_SLOTS), dtMs, eye, right, up);
 			}
 		},
 		stats() {
