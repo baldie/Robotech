@@ -140,7 +140,7 @@ export const GRUNT: Skill = {
 
 /**
  * The siege walker's (#1836): one heavy shot from its eye, slow to come. It
- * stands square on for over two seconds before it fires (the charge the
+ * stands square on for 2.6 s before it fires, longer than a grunt (the charge the
  * player reads), fires two rounds a burst that each drain more than a full
  * shield hit, and rests long between. Slow to think and to spot you, close
  * on its first shot. Taste call (pacing): guesses, not yet seen by David.
@@ -148,7 +148,7 @@ export const GRUNT: Skill = {
 export const SIEGE: Skill = {
 	hz: 4,
 	spotMs: 600,
-	telegraphMs: 2200,
+	telegraphMs: 2600,
 	firstMiss: 14,
 	missStep: 7,
 	spread: 1,
