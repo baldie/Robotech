@@ -1,29 +1,48 @@
 /**
- * The endless-waves economy (#1616, David on a call, 2026-12-15): the Minmei
- * dolls found in the city become the run's money, the U.N. Spacy depots
+ * The endless-waves economy (#1616, David on a call, 2026-12-15; v2 #1822,
+ * David with Scout, 2026-12-16 to 17): the Minmei dolls found in the city are
+ * the run's money (Protoculture on screen, #1723), the U.N. Spacy depots
  * (core/depot) its shop, and the gap between waves the shopping trip.
  *
- * - Every doll picked up adds one to the wallet (David: "you would just have
- *   dolls and there would be a count next to it"). With the economy on, dolls
- *   no longer raise the bars' max (#444): that is a store item now.
+ * - A doll is worth what it shows (#1822): an indoor one 2, a rooftop or
+ *   window one 4 (`dollWorth`), and a worth-4 doll stands half again as tall
+ *   (`dollScale`). With the economy on, dolls no longer raise the bars' max (#444).
+ * - The city starts with about a third of its dolls and each cleared wave
+ *   brings about 10 Protoculture more (`DOLLS`, core/economy/dolls): "Appear
+ *   over time" (David). Stalling a wave earns nothing new.
  * - The wallet carries over between waves (David: "That much I'm sure about").
  * - Between waves a countdown runs (`countdownMs`, in the waves' quiet); the
  *   next wave comes at zero, or at once on the Ready press.
  * - The store is open only in the countdown, to a pilot on foot within
- *   `reach` of a standing depot's rack (Scout's call: a wave stays about the
- *   fight). It sells the targeting beacon, a salvo restock, a dumbfire load
- *   and a max-meter upgrade (a stand-in until David names its object).
+ *   `reach` of a standing depot's rack. It sells the two missile loads, the
+ *   targeting beacon and four upgrade lines of three levels each: rate of
+ *   fire, gun capacity, damage and armour plating (#1822). The upgrades are
+ *   lines in the list only, with nothing on the rack (David: "they'll only be
+ *   an upgrade in the depot menu").
+ * - Upgrades belong to the pilot (#1822 review 2): they live on the wallet, so
+ *   they survive the Veritech lost to the spare (#451) and go only with the
+ *   run. In co-op a death costs one level of each line (`afterDeath`).
  *
  * Off by default, behind Options > Experimental > Endless economy (#255).
  * Engine-free and plain data: the wallet lives on the run (core/run
  * `wallet`), every buy is a press (`PRESSES`), every number a sim number.
- * Taste call (taste:pacing): every price and the countdown are guesses, not
- * yet seen by David.
+ * Taste call (taste:pacing): every price, size and worth is a guess, not yet
+ * seen by David (Taste.md).
  */
 
-/** What a depot sells (#1616): the beacon, the two missile loads, the max-meter upgrade. */
-export const STORE_ITEMS = ['beacon', 'swarm', 'rockets', 'max'] as const;
+/** The upgrade lines (#1822): three levels each, nothing on the rack. */
+export const UPGRADES = ['rate', 'capacity', 'damage', 'armour'] as const;
+export type Upgrade = (typeof UPGRADES)[number];
+
+/** What a depot sells (#1822), in the list's order: the two missile loads, the beacon, the four upgrades. */
+export const STORE_ITEMS = ['swarm', 'rockets', 'beacon', ...UPGRADES] as const;
 export type StoreItem = (typeof STORE_ITEMS)[number];
+
+/** The items bought once at a flat price: the missile loads and the beacon. */
+export type Supply = Exclude<StoreItem, Upgrade>;
+
+export const isUpgrade = (item: StoreItem): item is Upgrade =>
+	(UPGRADES as readonly string[]).includes(item);
 
 export const ECONOMY = {
 	/**
@@ -32,65 +51,223 @@ export const ECONOMY = {
 	 */
 	countdownMs: 45000,
 	/**
-	 * Prices in dolls (Scout's rule, tuned only by David playing): a missile
-	 * restock from one careful wave's dolls, the beacon a saving across
-	 * waves, the max upgrade between.
+	 * Flat prices in Protoculture (#1822, Scout's numbers from David's call;
+	 * pacing guesses): a careful wave pays about 10, so a restock is the
+	 * everyday buy and the beacon a saving. They never inflate through endless.
 	 */
-	prices: { beacon: 8, swarm: 2, rockets: 3, max: 5 } satisfies Record<StoreItem, number>,
+	prices: { swarm: 4, rockets: 5, beacon: 16 } satisfies Record<Supply, number>,
+	/** Each upgrade level's price, in order; the line's length is its levels (3). */
+	levels: {
+		rate: [6, 10, 14],
+		capacity: [6, 10, 14],
+		damage: [6, 10, 14],
+		armour: [8, 12, 16]
+	} satisfies Record<Upgrade, readonly number[]>,
+	/** Rate of fire: the gun pod fires this share faster a level (1,200, 1,440, 1,680, 1,920 a minute). */
+	ratePerLevel: 0.2,
+	/** Gun capacity: ticks more on the pod's meter a level (10, 13, 16, 19). */
+	capacityTicks: 3,
+	/** Damage: this share more per round a level (David: "maxed out after a number of upgrades"). */
+	damagePerLevel: 0.25,
+	/** Armour plating: hull hits more under the shield a level (3, 4, 5, 6). */
+	armourHits: 1,
 	/** Within this on plan (m) of a standing depot's rack, the pilot is at its store. */
 	reach: 6,
 	/** ...and this far over or under the rack (m): at street level, not a roof above it. */
 	sameFloor: 2.5,
 	/** Swarm Missiles bought: this many salvo ticks into the bay (the supply crate's fill). */
-	swarmTicks: 4,
-	/** Max-meter upgrades bought: ticks on every bar's max each (David's old protoculture tick). */
-	maxTicks: 1
+	swarmTicks: 4
 } as const;
 
 export type EconomyTuning = {
 	readonly countdownMs: number;
-	readonly prices: Readonly<Record<StoreItem, number>>;
+	readonly prices: Readonly<Record<Supply, number>>;
+	readonly levels: Readonly<Record<Upgrade, readonly number[]>>;
+	readonly ratePerLevel: number;
+	readonly capacityTicks: number;
+	readonly damagePerLevel: number;
+	readonly armourHits: number;
 	readonly reach: number;
 	readonly sameFloor: number;
 	readonly swarmTicks: number;
-	readonly maxTicks: number;
 };
 
-/** The pilot's dolls, and what of their gear came from a depot (#1616). */
+export type Levels = Readonly<Record<Upgrade, number>>;
+
+export const NO_LEVELS: Levels = { rate: 0, capacity: 0, damage: 0, armour: 0 };
+
+/** The pilot's Protoculture, and what they bought that stays with them (#1616, #1822). */
 export interface Wallet {
+	/** Protoculture held (the field keeps its first name: each was a doll, #1616). */
 	readonly dolls: number;
-	/** Max-meter upgrades bought this run: lost with the gear on a death once respawn exists. */
-	readonly upgrades: number;
+	/** Each upgrade line's level, 0 to its length (#1822). */
+	readonly levels: Levels;
+	/**
+	 * The targeting beacon this pilot bought (#1822 review 3): `held` while it
+	 * is out of its home (in the hand, or lying where it was dropped), `owed`
+	 * once it went home unspent, when it waits at any depot for free. Absent
+	 * for neither.
+	 */
+	readonly beacon?: 'held' | 'owed';
 }
 
 export function createWallet(): Wallet {
-	return { dolls: 0, upgrades: 0 };
+	return { dolls: 0, levels: NO_LEVELS };
 }
 
-/** One doll picked up: one more in the wallet. */
+/** Protoculture picked up: `n` more in the wallet. */
 export function earnDoll(w: Wallet, n = 1): Wallet {
 	return { ...w, dolls: w.dolls + n };
 }
 
-export function priceOf(item: StoreItem, t: EconomyTuning = ECONOMY): number {
+/** How many levels an upgrade line has (3). */
+export const maxLevel = (item: Upgrade, t: EconomyTuning = ECONOMY): number =>
+	t.levels[item].length;
+
+/** The line's level now. */
+export const levelOf = (w: Wallet | null | undefined, item: Upgrade): number =>
+	w?.levels[item] ?? 0;
+
+/** The line is bought out: shown as maxed, charges nothing, sells nothing. */
+export const maxed = (w: Wallet, item: Upgrade, t: EconomyTuning = ECONOMY): boolean =>
+	levelOf(w, item) >= maxLevel(item, t);
+
+/**
+ * What buying `item` costs now: an upgrade's next level, a supply's flat
+ * price, the beacon nothing while one is owed (#1822 review 3). Null for a
+ * maxed line.
+ */
+export function priceOf(w: Wallet, item: StoreItem, t: EconomyTuning = ECONOMY): number | null {
+	if (isUpgrade(item)) return t.levels[item][levelOf(w, item)] ?? null;
+	if (item === 'beacon' && w.beacon === 'owed') return 0;
 	return t.prices[item];
 }
 
 export function canAfford(w: Wallet, item: StoreItem, t: EconomyTuning = ECONOMY): boolean {
-	return w.dolls >= priceOf(item, t);
+	const price = priceOf(w, item, t);
+	return price !== null && w.dolls >= price;
 }
 
-/** `item` paid for: its price out of the wallet (an upgrade counted as gear). Null if short. */
+/** `item` paid for: its price out of the wallet, an upgrade a level up. Null if short or maxed. */
 export function pay(w: Wallet, item: StoreItem, t: EconomyTuning = ECONOMY): Wallet | null {
-	if (!canAfford(w, item, t)) return null;
-	return {
-		dolls: w.dolls - priceOf(item, t),
-		upgrades: w.upgrades + (item === 'max' ? 1 : 0)
-	};
+	const price = priceOf(w, item, t);
+	if (price === null || w.dolls < price) return null;
+	const dolls = w.dolls - price;
+	if (isUpgrade(item)) return { ...w, dolls, levels: { ...w.levels, [item]: w.levels[item] + 1 } };
+	if (item === 'beacon') return { ...w, dolls, beacon: 'held' };
+	return { ...w, dolls };
 }
+
+// ---------------------------------------------------------------- what the levels do
+
+/** Rounds a minute's share of the canon rate (1, 1.2, 1.4, 1.6). */
+export const rateScale = (w: Wallet | null | undefined, t: EconomyTuning = ECONOMY): number =>
+	1 + t.ratePerLevel * levelOf(w, 'rate');
+
+/** Ticks the capacity upgrade adds to the gun pod's meter (0, 3, 6, 9). */
+export const capacityTicks = (w: Wallet | null | undefined, t: EconomyTuning = ECONOMY): number =>
+	t.capacityTicks * levelOf(w, 'capacity');
+
+/** Each round's damage share (1, 1.25, 1.5, 1.75). */
+export const damageScale = (w: Wallet | null | undefined, t: EconomyTuning = ECONOMY): number =>
+	1 + t.damagePerLevel * levelOf(w, 'damage');
+
+/** Hull hits armour plating adds under the shield (0 to 3). */
+export const armourHits = (w: Wallet | null | undefined, t: EconomyTuning = ECONOMY): number =>
+	t.armourHits * levelOf(w, 'armour');
+
+/**
+ * The gun pod's refill, scaled with its meter (#1822 review 1): empty to full
+ * takes the same time at every capacity level, so a bigger meter never
+ * lengthens the overheat lock (#799). `base` is the meter's base ticks.
+ */
+export const refillScale = (
+	w: Wallet | null | undefined,
+	base: number,
+	t: EconomyTuning = ECONOMY
+): number => (base > 0 ? (base + capacityTicks(w, t)) / base : 1);
+
+// ---------------------------------------------------------------- death and joining
+
+/**
+ * The wallet after a death (#1822, David's answer to review question 3).
+ * Single player (`seated` 1): every upgrade level goes, as #1616 settled.
+ * Co-op: one level of each line, a line at 0 staying at 0. The Protoculture
+ * stays either way (#1688); a held beacon follows #1688's rules, so the
+ * claim on it goes.
+ */
+export function afterDeath(w: Wallet, seated: number): Wallet {
+	const levels =
+		seated > 1
+			? (Object.fromEntries(UPGRADES.map((u) => [u, Math.max(0, w.levels[u] - 1)])) as Levels)
+			: NO_LEVELS;
+	return { dolls: w.dolls, levels };
+}
+
+/** Protoculture spent on a wallet's upgrade levels so far. */
+export function spentOnUpgrades(w: Wallet, t: EconomyTuning = ECONOMY): number {
+	let sum = 0;
+	for (const u of UPGRADES) for (let k = 0; k < w.levels[u]; k++) sum += t.levels[u][k] ?? 0;
+	return sum;
+}
+
+/**
+ * A late joiner's wallet in co-op (#1822, review question 3, option 1): the
+ * upgrade levels of whichever living player has spent least on upgrades, and
+ * that player's Protoculture, rounded down. With nobody else alive, nothing,
+ * as a first-wave player starts.
+ */
+export function joinerWallet(living: readonly Wallet[], t: EconomyTuning = ECONOMY): Wallet {
+	let poorest: Wallet | null = null;
+	for (const w of living)
+		if (!poorest || spentOnUpgrades(w, t) < spentOnUpgrades(poorest, t)) poorest = w;
+	if (!poorest) return createWallet();
+	return { dolls: Math.floor(poorest.dolls), levels: { ...poorest.levels } };
+}
+
+// ---------------------------------------------------------------- the list's words
+
+/**
+ * A store line's state as the list shows it (#1822 review 7): an upgrade's
+ * level out of its levels and its next price ("Damage 2/3, next 14"), or
+ * "Maxed"; a supply's flat price.
+ */
+export interface StoreLine {
+	readonly item: StoreItem;
+	/** An upgrade's level now and its levels; null for a supply. */
+	readonly level: { readonly now: number; readonly of: number } | null;
+	/** What it costs now; null when maxed. */
+	readonly price: number | null;
+	/** The other missile kind it would replace in the bay (#1822 review 4), else null. */
+	readonly replaces: 'swarm' | 'rockets' | null;
+}
+
+export function storeLine(
+	w: Wallet,
+	item: StoreItem,
+	bay: { readonly kind: 'salvo' | 'dumbfire'; readonly level: number } | null,
+	t: EconomyTuning = ECONOMY
+): StoreLine {
+	const level = isUpgrade(item) ? { now: levelOf(w, item), of: maxLevel(item, t) } : null;
+	// Buying the other kind empties the bay of what it holds (core/meters loadBay).
+	const replaces =
+		bay && bay.level > 0
+			? item === 'swarm' && bay.kind === 'dumbfire'
+				? 'rockets'
+				: item === 'rockets' && bay.kind === 'salvo'
+					? 'swarm'
+					: null
+			: null;
+	return { item, level, price: priceOf(w, item, t), replaces };
+}
+
+// ---------------------------------------------------------------- the countdown
 
 /** Whole seconds left on the countdown, rounded up: 45 at its start, 1 in its last second. */
-export function secondsLeft(phaseMs: number, t: EconomyTuning = ECONOMY): number {
+export function secondsLeft(
+	phaseMs: number,
+	t: Pick<EconomyTuning, 'countdownMs'> = ECONOMY
+): number {
 	return Math.max(0, Math.ceil((t.countdownMs - phaseMs) / 1000));
 }
 
@@ -100,7 +277,6 @@ export function clockText(seconds: number): string {
 	return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-/** How the store is laid out on the HUD (#1616's `taste:ui` card): a chip row, or a list. */
 const word = (search: string) =>
 	new URLSearchParams(search).get('economy')?.trim().toLowerCase() ?? '';
 

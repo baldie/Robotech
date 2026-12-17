@@ -25,7 +25,12 @@ export interface WavesWireDeps {
 	readonly again: () => void;
 	readonly act: (act: RunAct) => void;
 	readonly refocus: () => void;
-	readonly input: { pressBuy(item: StoreItem): void; pressReady(): void };
+	readonly input: {
+		pressBuy(item: StoreItem): void;
+		pressReady(): void;
+		/** The line the pad's cursor is on in the store (#1822). */
+		storeCursor(): number;
+	};
 }
 
 /** What a frame's waves HUD reads beyond the run: whether the run ended or the pilot is down. */
@@ -84,9 +89,17 @@ export function wireWaves(deps: WavesWireDeps) {
 			dolls: r.wallet?.dolls ?? 0,
 			left: countdownLeft(r, rules()),
 			readyKey: readyKey(device),
-			store: atStore
-				? storeChips(economy.prices, (item) => storeRefusal(r, rules(), item), device)
-				: null
+			store:
+				atStore && r.wallet
+					? storeChips(
+							r.wallet,
+							r.meters ? { kind: r.meters.bay, level: r.meters.missiles.level } : null,
+							(item) => storeRefusal(r, rules(), item),
+							device,
+							input.storeCursor(),
+							economy
+						)
+					: null
 		};
 	}
 	/** Each frame (#447): the pips while the run goes on, the stamp after the boss, the store. */

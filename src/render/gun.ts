@@ -68,6 +68,24 @@ export const GUN_LOOK = {
 	killCore: [1, 0.95, 0.68]
 } as const;
 
+/**
+ * The pod's rounds at each damage upgrade level (#1822: "would also change
+ * the color"), level 0 today's amber. Taste call (colour-lighting, a guess
+ * not yet seen by David): up the warm-to-cool ladder, amber, gold, green,
+ * electric blue, so each level reads at a glance in the inked, banded look;
+ * every one a pale core in a saturated rim, and none near the intruder's
+ * magenta (INTRUDER_GUN_LOOK), the hit's red or the dolls' pale aqua glint.
+ */
+export const DAMAGE_TRACERS: readonly {
+	readonly rim: readonly number[];
+	readonly core: readonly number[];
+}[] = [
+	{ rim: GUN_LOOK.tracerRim, core: GUN_LOOK.tracerCore },
+	{ rim: [1, 0.9, 0.12], core: [1, 1, 0.82] },
+	{ rim: [0.3, 1, 0.28], core: [0.9, 1, 0.86] },
+	{ rim: [0.25, 0.62, 1], core: [0.88, 0.95, 1] }
+];
+
 /** Tracer slots: 20 a second for up to 0.6 s of flight, and some over. */
 export const TRACER_SLOTS = 28;
 /** Star slots: the muzzle, the kill, and impacts (a slot lives 0.1 s; 20 rounds a second land 2). */
@@ -195,6 +213,11 @@ export interface GunView {
 	frame(dtMs: number, eye: Vec3, pixel: number): void;
 	/** A restart: nothing left in the air. */
 	reset(): void;
+	/**
+	 * The tracers' rim and core colours from now on (#1822: the damage
+	 * upgrade's rounds change colour a level). Repaints only on a change.
+	 */
+	tint(rim: readonly number[], core: readonly number[]): void;
 }
 
 /** A gun's whole look: the pod's (GUN_LOOK), or the intruder's (INTRUDER_GUN_LOOK, #411). */
@@ -269,6 +292,8 @@ export function createGunView(
 			for (let v = 0; v < n; v++) dashColors.set(c, (base + v) * 3);
 		}
 	}
+	let tinted = `${look.tracerRim}|${look.tracerCore}`;
+	let dashDirty = false;
 	const dashes = buildMesh(
 		scene,
 		'gun tracers',
@@ -624,6 +649,23 @@ export function createGunView(
 				stars.mesh.updateVerticesData(VertexBuffer.ColorKind, starColors);
 				colorsDirty = false;
 			}
+			if (dashDirty) {
+				dashes.mesh.updateVerticesData(VertexBuffer.ColorKind, dashColors);
+				dashDirty = false;
+			}
+		},
+		tint(rim, core) {
+			const key = `${rim}|${core}`;
+			if (key === tinted) return;
+			tinted = key;
+			for (let s = 0; s < TRACER_SLOTS; s++)
+				for (let layer = 0; layer < 2; layer++) {
+					const n = layer === 0 ? dashRim : dashCore;
+					const base = s * PER_DASH + layer * dashRim;
+					const c = layer === 0 ? rim : core;
+					for (let v = 0; v < n; v++) dashColors.set(c, (base + v) * 3);
+				}
+			dashDirty = true;
 		},
 		reset() {
 			for (const t of tracers) t.live = false;
