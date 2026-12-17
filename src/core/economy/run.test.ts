@@ -7,7 +7,7 @@ import { cityLayout } from '../city/layout';
 import { defaultGrazeTuning, type Graze } from '../collision/graze';
 import { defaultShieldTuning } from '../collision/shield';
 import { box } from '../collision/proxy';
-import { DEATH, hullStruck } from '../death/death';
+import { DEATH, hullBar, hullStruck } from '../death/death';
 import { REPAIR, type Rack } from '../depot/repair';
 import { createArcadeModel } from '../flight/arcade';
 import { defaultTuning } from '../flight/model';
@@ -222,6 +222,8 @@ describe('the economy in a run (#1616)', () => {
 			const plated = { ...run, wallet: { dolls: 0, levels: { ...NO_LEVELS, armour: k } } };
 			expect(hullMax(plated, r)).toBe(DEATH.hullHits + k);
 			expect(deathTuningOf(plated, r)!.hullHits).toBe(DEATH.hullHits + k);
+			// #1823's hull row reads the plated maximum through the death rules.
+			expect(hullBar(plated.death, deathTuningOf(plated, r)!).max).toBe(DEATH.hullHits + k);
 		}
 		expect(hullMax(run, { ...r, economy: null })).toBe(DEATH.hullHits);
 	});

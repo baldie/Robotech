@@ -36,6 +36,26 @@ export interface Scenario {
 	hud?: boolean;
 }
 
+/**
+ * Hull then shield in one row (#1823): `name` in the air over the city, on a
+ * desktop and on a phone held sideways (the compact HUD, #687), a finger
+ * landed and lifted there so the HUD draws for touch.
+ */
+function hullRow(name: string, what: string, extra: string): Record<string, Scenario> {
+	const query = `${SHOT_CITY}&at=chase${extra}`;
+	return {
+		[name]: { about: `Hull and shield row (#1823): ${what}`, query, frame: 30, hud: true },
+		[`${name}-phone`]: {
+			about: `Hull and shield row on a phone held sideways (#1823, #687): ${what}`,
+			query,
+			frame: 30,
+			hud: true,
+			device: 'phone-landscape',
+			steps: LIFT
+		}
+	};
+}
+
 /** The steer finger lands mid-screen once the run is up, and drags up (#1472). */
 const PHONE_UP: Step[] = [
 	{ frame: 30, touch: { x: 0.5, y: 0.5 } },
@@ -559,6 +579,21 @@ export const SCENARIOS: Record<string, Scenario> = {
 		device: 'phone',
 		steps: LIFT_LOW
 	},
+	...hullRow(
+		'hull-full',
+		'a whole machine: three solid hull ticks, then five blue shield outlines',
+		''
+	),
+	...hullRow(
+		'hull-hit',
+		'one hull hit in with the shield back to full: two lit hull ticks, one dark, the shield whole',
+		'&shothull=1'
+	),
+	...hullRow(
+		'hull-last',
+		'one hull hit left: the last hull tick and the label flash red, beside the alarm',
+		'&shothull=2'
+	),
 	'store-phone-landscape': {
 		about:
 			"The depot's store on a phone held sideways (#1768): store-phone's moment at 863×360, the list clear of the rack's Take and the thumb column",

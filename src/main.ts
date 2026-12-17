@@ -374,7 +374,7 @@ import {
 	type PlayArea
 } from './core/gun/reticleDepth';
 import { heldSight } from './core/gun/sight';
-import { createMeterBars } from './ui/hud/meterBars';
+import { createMeterBars, pickHullRow } from './ui/hud/meterBars';
 import {
 	createPickupWord,
 	pickAnnounce,
@@ -478,6 +478,7 @@ import {
 	cityRulesData,
 	createLoopback,
 	createNetClient,
+	shotHull,
 	shotStore,
 	shotWrecks,
 	spaceRulesData,
@@ -495,6 +496,7 @@ import {
 } from './core/foes/pods';
 import {
 	canRetry,
+	hullBar,
 	hullWarning,
 	miaFxClock,
 	miaFxScale,
@@ -600,6 +602,8 @@ applyReticleScale(document.querySelector<HTMLElement>('#reticle')!, reticleScale
 /** How many cities the page has built rules for: each later visit's supplies start somewhere new. */
 let cityVisits = 0;
 const meterHud = createMeterBars(document, document.querySelector<HTMLElement>('#meters')!);
+/** The hull's ticks in the shield's row (#1823); `?hullrow=off` leaves them out. */
+const hullRow = pickHullRow(search);
 const fps = mountFps(document, search);
 // The wave cutscene's film bars, the HUD hidden under them (#834, David's C on #849).
 const letterbox = createLetterbox(document.body);
@@ -1580,6 +1584,9 @@ function chaseStages(): StartStage[] {
 			dolls: store.dolls,
 			...(store.levels ? { levels: store.levels } : {})
 		});
+	// `?shothull=N` (#1823, capture only; `sim`): the hull N hits in, for the HUD's hull ticks.
+	const hull = shotHull(search);
+	if (hull) stages.push({ kind: 'hull', hits: hull });
 	return stages;
 }
 /**
@@ -5487,7 +5494,12 @@ engine.runRenderLoop(() => {
 					run.meters,
 					rules.shield ? shieldFraction(run.shield, fxClock, rules.shield) : 1,
 					// Protoculture raises it for the run (#444).
-					shieldCapacity(run.shield, rules.shield ?? shieldTuning)
+					shieldCapacity(run.shield, rules.shield ?? shieldTuning),
+					// The hull's hits left, ahead of the shield in its row (#1823).
+					rules.death && hullRow
+						? // Armour plating (#1822): the hull's maximum is the plated one.
+							hullBar(run.death, deathTuningOf(run, rules) ?? rules.death)
+						: null
 				)
 			: null
 	);

@@ -263,14 +263,25 @@ export interface MeterBars {
 	/** What the missiles bar counts (#445): its ticks read differently for a dumbfire. */
 	readonly bay: Bay;
 	readonly shield: Bar;
+	/**
+	 * The hull's hits left (#1823, core/death `hullBar`), drawn as solid ticks
+	 * ahead of the shield's in its row. Absent with no death (`?death=off`).
+	 */
+	readonly hull?: Bar;
 	readonly gun: Bar;
 }
 
 /**
  * The bars to draw: the meters, and the shield as ticks of its capacity
  * (`charge` 0-1 of `capacity` full hits, shieldFraction). No shield (`?shield=off`) reads full.
+ * `hull`, when given, rides in the shield's row (#1823).
  */
-export function meterBars(m: Meters, charge: number, capacity: number): MeterBars {
+export function meterBars(
+	m: Meters,
+	charge: number,
+	capacity: number,
+	hull: Bar | null = null
+): MeterBars {
 	return {
 		// A dumbfire is the whole bay (#582): every tick while it is loaded, none once fired.
 		missiles:
@@ -279,6 +290,7 @@ export function meterBars(m: Meters, charge: number, capacity: number): MeterBar
 				: m.missiles,
 		bay: m.bay,
 		shield: { level: charge * capacity, max: capacity },
+		...(hull ? { hull } : {}),
 		gun: m.gun
 	};
 }
