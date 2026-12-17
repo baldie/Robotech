@@ -1,0 +1,64 @@
+{
+  "note": "Cloud references are counts-first: SwiftShader ms only rank within one run. Real-device targets (david-pc, david-phone) are open and unmeasured.",
+  "scenarios": {
+    "perf route v1 / cloud-swiftshader": {
+      "commit": "bfad7375fbd9b8b2cc6403ee0b3efc8fe706a44e",
+      "date": "2026-12-17",
+      "drawCalls": 312,
+      "activeMeshes": 174,
+      "p50Ms": 598.0,
+      "p95Ms": 790.3
+    },
+    "perf:city all poses / cloud-swiftshader": {
+      "commit": "bfad7375fbd9b8b2cc6403ee0b3efc8fe706a44e",
+      "date": "2026-12-17",
+      "drawCalls": {
+        "roofs": 222,
+        "street": 227,
+        "streetback": 218,
+        "window": 211,
+        "wallnear": 212,
+        "holdwall": 217,
+        "canyon": 223,
+        "lobby": 219,
+        "avenue": 159,
+        "roofline": 228,
+        "aerial": 223,
+        "overview": 221,
+        "breakables": 212,
+        "lowrise": 206,
+        "towers": 216,
+        "alley": 220,
+        "spare": 233
+      },
+      "triangles": {
+        "roofs": 837171,
+        "street": 842552,
+        "streetback": 796140,
+        "window": 757985,
+        "wallnear": 758753,
+        "holdwall": 843557,
+        "canyon": 846995,
+        "lobby": 820996,
+        "avenue": 731593,
+        "roofline": 856387,
+        "aerial": 835835,
+        "overview": 836579,
+        "breakables": 788431,
+        "lowrise": 868194,
+        "towers": 877916,
+        "alley": 817485,
+        "spare": 874344
+      }
+    },
+    "budget / cloud Fast3G 4xCPU": {
+      "commit": "bfad7375fbd9b8b2cc6403ee0b3efc8fe706a44e",
+      "date": "2026-12-17",
+      "flyableMs": 65200,
+      "bytesMB": 8.82,
+      "requests": 248
+    },
+    "david-pc": "unknown: needs a Tower-dispatched local slot",
+    "david-phone": "unknown: no on-device capture yet (#1993)"
+  }
+}
