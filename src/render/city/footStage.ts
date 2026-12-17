@@ -75,6 +75,7 @@ import type { AllInsides } from './allInsides';
 import type { CeilingLights } from '../../core/city/ceilingLights';
 import type { CityLook } from './looks';
 import { createPickupView, PICKUP_SLOTS, type PickupView } from './pickupView';
+import { dollScale } from '../../core/economy/dolls';
 import { createPilotView, type PilotPose, type PilotView } from './pilotView';
 import type { PilotModel } from '../../core/onfoot/pilotModel';
 import type { Livery } from '../../core/livery/livery';
@@ -823,7 +824,12 @@ export function createFootStage(
 			}
 			if (protoculture && cam) {
 				// Protoculture (#361): picked up within reach; the building's own are drawn.
-				pickupView ??= createPickupView(scene, look);
+				// With the Endless economy (#1822) a doll's size shows its worth.
+				pickupView ??= createPickupView(
+					scene,
+					look,
+					protoculture.economy ? (p) => dollScale(p.id, true) : null
+				);
 				for (const p of protoculture.step(x, y, z)) pickupView.burst(p.x, p.y, p.z);
 				const view = cam.getViewMatrix().m;
 				right.set(view[0]!, view[4]!, view[8]!);
@@ -831,7 +837,11 @@ export function createFootStage(
 				eye.copyFrom(cam.globalPosition);
 				// And what a fallen building threw onto its rubble (#531), nearest first, as the slots allow.
 				const own = building >= 0 ? protoculture.left(building) : [];
-				const loose = protoculture.loose(x, z, LOOSE_REACH);
+				// And the rooftop dolls near (#1822), on their roofs.
+				const loose = [
+					...protoculture.loose(x, z, LOOSE_REACH),
+					...protoculture.high(x, z, LOOSE_REACH).filter((p) => !own.includes(p))
+				];
 				pickupView.frame(
 					loose.length ? [...own, ...loose].slice(0, PICKUP_SLOTS) : own,
 					dtMs,
