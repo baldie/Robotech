@@ -37,6 +37,7 @@ import { bunkersOf, rectBox, type Bunker, type Volume } from './bunker';
 import { CITY, type CityLayout, type Rect } from './layout';
 import { tunnelPlan } from './tunnel';
 import type { XZ } from './stairFrame';
+import type { PlaceDef } from '../place/kinds';
 
 /** The hangar's sizes, metres. Taste guesses (silhouettes, pacing), not yet seen by David. */
 export const SPACY = {
@@ -254,6 +255,40 @@ const within = (r: Rect, x: number, z: number) => x > r.x0 && x < r.x1 && z > r.
 export function inSpacyHangar(h: SpacyHangar | null | undefined, p: Vec3): boolean {
 	if (!h || p.y > h.ground - 1) return false;
 	return within(h.hall, p.x, p.z) || within(h.pad, p.x, p.z);
+}
+
+/**
+ * The hangar as a place (#1763). No weapon fires in it (#1731, David
+ * 2026-12-16: "do not allow shooting in bunker"). Its floor is the slab's
+ * concrete, as footsteps have always heard it.
+ */
+export const HANGAR_PLACE: PlaceDef<'hangar'> = {
+	kind: 'hangar',
+	within: ['street'],
+	rules: { canShoot: false, indoors: true, floor: null }
+};
+
+/** Over the street, this far (m), soles over the lift's deck still count as on it (core/spacy/lift LIFT.soles). */
+const ON_DECK = 2;
+
+/**
+ * Whether soles at `at` are in the hangar as a place (#1731, #1763): in the
+ * shaft under the street, or in the hall between its floor and its ceiling
+ * (`inSpacyHangar` without its height: a depot's bunker room can lie over the
+ * hall on plan, and is not the hangar). While the deck is away from the top
+ * (`deckDown`: riding, or stopped below), the shaft's column counts up to the
+ * deck's height at the street, so the whole ride counts, from the moment the
+ * deck starts down until it is back up.
+ */
+export function inSpacyPlace(
+	h: SpacyHangar | null | undefined,
+	at: Vec3,
+	deckDown: boolean
+): boolean {
+	if (!h || at.y < h.floor - 1) return false;
+	if (within(h.pad, at.x, at.z) && at.y < (deckDown ? h.ground + ON_DECK : h.ground - 1))
+		return true;
+	return within(h.hall, at.x, at.z) && at.y < h.ceiling;
 }
 
 /**

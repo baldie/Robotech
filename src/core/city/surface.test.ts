@@ -1,14 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import {
-	SURFACE_REACH,
-	buildingParts,
-	footSurface,
-	groundSurface,
-	indoorsAt,
-	surfaceAt
-} from './surface';
+import { SURFACE_REACH, buildingParts, groundSurface, indoorsAt, surfaceAt } from './surface';
 import { cityLayout, type CityLayout, type Part } from './layout';
 import { gardenRoof, grassAreas } from './grass';
+import { footSurface } from '../place/underfoot';
 
 const part = (over: Partial<Part>): Part =>
 	({ x0: 0, x1: 20, z0: 0, z1: 20, y0: 0, y1: 40, ...over }) as Part;

@@ -691,3 +691,9 @@ agents must treat it as settled rather than reinventing it.
   yellow and purple (player marks, not a canon livery). The default pilot,
   David's TRELLIS model (#649), wears a red stripe, single player's colour and
   the first seat's.
+- **"City Section 2" and "Prometheus Deck" (#1756, David).** The biome card's
+  names for the two places a run happens: **Prometheus Deck**, low Earth
+  orbit (the carrier's deck and the battle round the SDF-1), and **City
+  Section 2**, Macross City inside the SDF-1. Canon names no sections of
+  Macross City; "City Section 2" is David's own invention, kept exactly as he
+  wrote it. The Prometheus is canon (the carrier docked to the SDF-1's arm).

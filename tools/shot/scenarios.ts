@@ -114,6 +114,41 @@ const hangarFloorScenarios = (): Record<string, Scenario> => ({
 });
 
 export const SCENARIOS: Record<string, Scenario> = {
+	'hangar-no-fire': {
+		about:
+			'No shooting in the U.N. Spacy hangar (#1731, #1763): Guardian parked on the lift in the hall, on a phone; no Fire button, no reticle',
+		query: `${SHOT_CITY}&at=chase&unhangar=on&shotlift=1&death=off`,
+		frame: 60,
+		hud: true,
+		device: 'phone',
+		steps: LIFT
+	},
+	'hangar-no-fire-street': {
+		about:
+			'The same Guardian back up on the street (#1731), on a phone, for comparison: Fire shows again',
+		query: `${SHOT_CITY}&at=backtohull&unhangar=on&death=off`,
+		frame: 60,
+		hud: true,
+		device: 'phone',
+		steps: LIFT
+	},
+	'biome-card-city': {
+		about:
+			'The biome card (#1756, Options > Experimental): opening in the city, black with City Section 2 on it. --at 140 is the first frame after the fade',
+		query: `${SHOT_CITY}&biomecard=on`,
+		frame: 30,
+		hud: true
+	},
+	'biome-card-space': {
+		about:
+			'The biome card (#1756, Options > Experimental): the title, the launch press, then black with Prometheus Deck on it. --at 60 is the deck after the fade',
+		query: 'biomecard=on',
+		// 48 ms frames, as the visual check's deck shot (#287): the title is slow to step.
+		frameMs: 48,
+		frame: 20,
+		steps: [{ frame: 5, press: ['Space'] }],
+		hud: true
+	},
 	'window-glint': {
 		about:
 			'Window dolls (#1483, Options > Experimental): from the cockpit of a Guardian stood across the street from the first window doll, its glint in the second-floor window. window-glint-fly is the fighter low there',
@@ -638,6 +673,23 @@ export const SCENARIOS: Record<string, Scenario> = {
 		frameMs: 250,
 		frame: 36,
 		camera: 'building:near,60,~0,-18'
+	},
+	'mast-marks': {
+		about:
+			"Rounds up city 5's first depot's comms mast (#1748, #1762): the marks on it, the depot standing",
+		query: `${SHOT_CITY}&shotmastmarks`,
+		frameMs: 100,
+		frame: 30,
+		camera: '-963.3:24:-98,40,180,-4'
+	},
+	'mast-marks-fallen': {
+		about:
+			'The same depot brought down (#1748, #1762): its mast gone, and the marks on it with it, none left in the air',
+		query: `${SHOT_CITY}&shotmastmarks&shotruin=49:rubble`,
+		// 250 ms frames: 9 s on, settled, well inside the marks' 30 s life.
+		frameMs: 250,
+		frame: 36,
+		camera: '-963.3:24:-98,40,180,-4'
 	},
 	'ruin-aftermath': {
 		about:

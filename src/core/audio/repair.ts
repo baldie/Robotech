@@ -6,7 +6,7 @@
  *
  * The file is 3.28 s: a tool's clack at the start, a breath, then ratcheting
  * and clanking to 2.6 s, dying away to silence by its end. The hold is 5 s
- * (REPAIR.holdMs), so it loops, the whole file, for as long as the ring
+ * (HOLDS.repair, core/hold, #1764), so it loops, the whole file, for as long as the ring
  * fills: both ends are near silent, so the seam needs no crossfade. It sounds
  * only while the key is held and the ring is filling; let go, it fades out
  * at once, and held again it picks up where the hold is (the hold's time into

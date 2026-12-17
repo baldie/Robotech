@@ -165,6 +165,7 @@ import {
 	emptyRacks,
 	holdRepair,
 	rackAt,
+	repairHold,
 	repairOffer,
 	spareRepair,
 	takeToolkit,
@@ -173,6 +174,7 @@ import {
 	type RepairOffer,
 	type RepairTuning
 } from './depot/repair';
+import type { Hold } from './hold/hold';
 import {
 	createHand,
 	drop,
@@ -401,6 +403,15 @@ import {
 	touchesDown
 } from './gear/landing';
 import { inSpacyHangar, type SpacyHangar } from './city/spacyHangar';
+import {
+	canShootNow,
+	placeAt,
+	SOLO_PILOT,
+	stepPilotPlace,
+	type PilotId,
+	type PilotPlace,
+	type PlaceWorld
+} from './place/place';
 import {
 	createLift,
 	liftHold,
@@ -732,6 +743,13 @@ export interface RunRules {
 	 * and the lift's tuning (core/spacy/lift). Absent or null: no hangar.
 	 */
 	readonly spacy?: { readonly hangar: SpacyHangar; readonly tuning: LiftTuning } | null;
+	/**
+	 * The place lookup's world (#1763, core/place): the buildings and the
+	 * hangar, so each pilot's place and its rules (#1731: no shooting in the
+	 * hangar) are kept on the run. Absent or null: no places (space, the deck),
+	 * and every rule as it always was.
+	 */
+	readonly places?: PlaceWorld | null;
 	readonly spare?: {
 		readonly tuning: SpareTuning;
 		readonly bays: readonly Vec3[];
@@ -981,6 +999,8 @@ export interface Run {
 	readonly beacon?: Beacon | null;
 	/** The U.N. Spacy hangar's lift this run (#1258); absent without its rules. */
 	readonly spacy?: SpacyLift;
+	/** Each pilot's place this tick (#1763, core/place), keyed by seat; absent without `RunRules.places`. */
+	readonly places?: Readonly<Record<PilotId, PilotPlace>>;
 	/**
 	 * The spare on its wheels in the street (#674, spare/takeoff): a Fighter,
 	 * gear down, until it lifts off or transforms. Absent or null otherwise.
@@ -1551,6 +1571,8 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 		return watchCut(run, input, rules);
 	// The punch-in cut (#1483): the world held, the reach playing out, any press skips.
 	if (windowCutOn(run.windowCut, run.clock)) return watchWindowCut(run, input, rules);
+	// Where the pilot is (#1763), and what that place allows: no weapon fires where it says not (#1731).
+	if (rules.places) ({ run, input } = placed(run, input, rules));
 	const was = run;
 	// An item left lying too long goes home (#924, #925).
 	run = itemsGoHome(run, rules);
@@ -2510,6 +2532,15 @@ export type UseOffer =
 	| 'raise'
 	| null;
 
+/**
+ * The player's hold on offer now (#1764), the one record the HUD draws its
+ * ring from: the repair's beside the damaged Veritech with a kit; else null.
+ * The hangar's lift joins it after PR #1746 (#1730).
+ */
+export function activeHold(run: Run, rules: RunRules): Hold | null {
+	return run.repair && repairNow(run, rules) === 'repair' ? repairHold(run.repair) : null;
+}
+
 /** What the context button does for repair now (#446): take a toolkit, hold to repair, or nothing. */
 export function repairNow(run: Run, rules: RunRules): RepairOffer {
 	const r = rules.repair;
@@ -3061,7 +3092,7 @@ function useRepair(
 			repair: { taken: true, repaired: false }
 		};
 	}
-	const held = holdRepair(r, fix, holding, STEP_MS, rules.repair.tuning);
+	const held = holdRepair(r, fix, holding, STEP_MS);
 	if (held.repair === r) return step;
 	if (!held.done) return { ...step, run: { ...run, repair: held.repair } };
 	return {
@@ -4327,6 +4358,38 @@ export function keepOverFloor<S extends GuardianStepOf>(
 		mode: { ...mode, vy: 0, ...(ride === null ? { grounded: true } : {}) },
 		craft: { ...craft, position: { x: at.x, y: floor + below, z: at.z } }
 	};
+}
+
+/**
+ * The player's place this tick (#1763, core/place), from where the last tick
+ * left them: the pilot's soles on foot, else the machine's. Stored on the run
+ * under the solo seat. Where the place cannot shoot (#1731), or the trigger is
+ * still held from one that could not, the step's fire and missile reads come
+ * back false: still read, so a press never banks up, but nothing fires, no
+ * ammo or heat is spent and nothing flashes or sounds.
+ */
+function placed(run: Run, input: RunInput, rules: RunRules): { run: Run; input: RunInput } {
+	const lift = run.spacy;
+	const deckDown = !!lift && (lift.deck > 0 || lift.ride !== null);
+	const place = placeAt(rules.places!, solesAt(run, rules), { deckDown });
+	const was = run.places?.[SOLO_PILOT];
+	const now = stepPilotPlace(place, was, input.fire?.() ?? false);
+	const next = now === was ? run : { ...run, places: { ...run.places, [SOLO_PILOT]: now } };
+	if (canShootNow(next.places)) return { run: next, input };
+	const quiet: RunInput = {
+		...input,
+		fire: () => (input.fire?.(), false),
+		missile: () => (input.missile?.(), false)
+	};
+	return { run: next, input: quiet };
+}
+
+/** Where the player stands: the pilot's soles on foot, else under the machine (its feet, or its wheels). */
+function solesAt(run: Run, rules: RunRules): Vec3 {
+	const p = bodyAt(run);
+	// On foot the body is the pilot's, its position the soles.
+	if (p !== run.craft.position) return p;
+	return { x: p.x, y: p.y - standHeight(run, rules, true), z: p.z };
 }
 
 /**
