@@ -38,11 +38,9 @@ import {
 import {
 	armourHits,
 	createWallet,
-	damageScale,
 	earnDoll,
 	priceOf,
 	rateScale,
-	refillScale,
 	pay,
 	secondsLeft,
 	STORE_ITEMS,
@@ -208,57 +206,22 @@ import {
 	type Item,
 	type ItemKind
 } from './hand/hand';
-import {
-	cutFlight,
-	cutOver,
-	cutWatching,
-	strikeDelayed,
-	strikePose,
-	withCut,
-	type CutTuning
-} from './beacon/cutscene';
+import { cutWatching, strikeDelayed, type CutTuning } from './beacon/cutscene';
 import type { HatchSite } from './beacon/hatch';
+import { type BarrageTuning, type BarrageView } from './beacon/barrage';
 import {
-	barrageView,
-	pilotAt,
-	warned,
-	type BarrageTuning,
-	type BarrageView
-} from './beacon/barrage';
-import {
-	beaconOffer,
 	createBeacon,
-	footfell as destroidFootfell,
-	plant,
-	plantSpot,
-	shellHits,
-	strikeOver,
-	volley,
-	volleyAim,
-	roundsAim,
-	strikeTargets,
 	type Beacon,
-	type BeaconOffer,
-	type Strike,
 	type BeaconSite,
 	type BeaconTuning,
 	type RoofPart
 } from './beacon/beacon';
 import { asWalker, FOE_LOOKS, foeModel, INTRUDER_ROLE, type PodTuning } from './foes/pods';
-import {
-	allFoes,
-	foeSpots,
-	idOf,
-	mapFoes,
-	slotOf,
-	stampFoes,
-	withFoe,
-	withFoes
-} from './body/foes';
+import { allFoes, idOf, mapFoes, slotOf, stampFoes, withFoe, withFoes } from './body/foes';
 import { hurt } from './body/hurt';
 import { callOf, fireEvent, reportBodies, type BodyEvent } from './body/report';
 import { foeBodiesNear, foeBody, standOf } from './foes/bodies';
-import { exposure, bodyTarget, boxesNear, ray, type Occluders } from './world/occlusion';
+import { boxesNear, ray, type Occluders } from './world/occlusion';
 import {
 	BODY_KINDS,
 	CONTACT,
@@ -287,7 +250,6 @@ import {
 	facing,
 	legStruck,
 	stepMien,
-	struckAt,
 	type MienTuning,
 	type MienWorld
 } from './foes/mien';
@@ -306,10 +268,8 @@ import { command } from './guide/tactics';
 import { paneAt } from './guide/glassRounds';
 import {
 	createGun,
-	crosses,
 	GUN,
 	gunReady,
-	stepGun,
 	type Aim,
 	type GunState,
 	type GunTuning,
@@ -317,7 +277,6 @@ import {
 } from './gun/gun';
 import {
 	createHealth,
-	DAMAGE,
 	healthFraction,
 	hitMany,
 	INCOMING,
@@ -327,28 +286,15 @@ import {
 	type Tier
 } from './combat/damage';
 import type { FoeShieldTuning } from './combat/foeShield';
-import {
-	createMissiles,
-	missilesReady,
-	stepMissiles,
-	type Burst,
-	type MissileFoe,
-	type MissileState
-} from './missile/missile';
-import { backblast as backblastOn, blastHits, blastKillsPilot, DUMBFIRE } from './missile/dumbfire';
+import { createMissiles, missilesReady, type Burst, type MissileState } from './missile/missile';
+import { backblast as backblastOn, blastKillsPilot, DUMBFIRE } from './missile/dumbfire';
 import {
 	baseMeters,
-	gunCharged,
 	loadBay,
 	PROTOCULTURE_TICKS,
 	raiseBars,
 	raiseMax,
 	lowerBars,
-	salvoLoaded,
-	spendRounds,
-	spendSalvo,
-	stepGunCharge,
-	stepGunLock,
 	type Bay,
 	type Meters,
 	type MeterTuning
@@ -432,6 +378,7 @@ import {
 	createLift,
 	liftHold,
 	liftOffer,
+	liftUseHold,
 	parkedBelow,
 	stepLift,
 	type LiftTuning,
@@ -467,6 +414,10 @@ import {
 	type RaidRules
 } from './waves/raid';
 import { flightSeed } from './waves/flight';
+import { barraged, beaconNow, planting, strike, useBeacon } from './beacon/step';
+import { fire } from './gun/step';
+import { launch } from './missile/step';
+export { beaconNow, planting } from './beacon/step';
 
 export interface RunRules {
 	readonly fly: FlightModel;
@@ -1565,7 +1516,7 @@ function nextGear(
 
 const onRails = (run: Run) => run.intro !== null && run.intro.phase !== 'flight';
 /** Flight and collision freeze with the run, so a craft on the hull cannot shake through the ending. */
-const flying = (mission: MissionState) => mission.phase !== 'ended';
+export const flying = (mission: MissionState) => mission.phase !== 'ended';
 const breachOpen = (mission: MissionState) => mission.phase === 'entry' || mission.opened;
 
 /**
@@ -2586,11 +2537,16 @@ export type UseOffer =
 
 /**
  * The player's hold on offer now (#1764), the one record the HUD draws its
- * ring from: the repair's beside the damaged Veritech with a kit; else null.
- * The hangar's lift joins it after PR #1746 (#1730).
+ * ring from: the repair's beside the damaged Veritech with a kit; else the
+ * hangar lift's (#1730), green and stopped with the machine aboard (the Use's
+ * `lower` or `raise`); else null.
  */
 export function activeHold(run: Run, rules: RunRules): Hold | null {
-	return run.repair && repairNow(run, rules) === 'repair' ? repairHold(run.repair) : null;
+	if (run.repair && repairNow(run, rules) === 'repair') return repairHold(run.repair);
+	const deck = spacyUse(run, rules);
+	if (run.spacy && (deck === 'tap' || (deck === 'hall' && liftOffer(run.spacy) === 'raise')))
+		return liftUseHold(run.spacy);
+	return null;
 }
 
 /** What the context button does for repair now (#446): take a toolkit, hold to repair, or nothing. */
@@ -2626,7 +2582,7 @@ function facesThing(run: Run, rules: RunRules, thing: Footprint, pilot?: Pilot |
 }
 
 /** The facing test for a point-like thing at `at` (a rack, a dropped item, the stereo). */
-const facesSpot =
+export const facesSpot =
 	(run: Run, rules: RunRules) =>
 	(at: Vec3): boolean =>
 		facesThing(run, rules, spot(at));
@@ -2906,208 +2862,6 @@ function pickUpItem(step: RunStep, lying: Dropped, rules: RunRules): RunStep {
 			hand: { ...step.hand, picked: 'beacon' }
 		};
 	return step;
-}
-
-/**
- * What the Use does about the targeting beacon now (#927): take it off its
- * shelf, plant it on the roof underfoot, or (carried off a roof) nothing, the
- * prompt saying it needs one. With the hand full, taking it swaps (#1254).
- */
-export function beaconNow(run: Run, rules: RunRules): BeaconOffer {
-	const b = rules.beacon;
-	if (!b || !run.beacon || run.death.mia) return null;
-	const offer = beaconOffer(run.beacon, b.site, run.foot?.position ?? null, b.roofs, b.tuning);
-	// Facing its shelf (#1175); planting faces nothing, the roof is underfoot.
-	if (offer === 'take' && !facesSpot(run, rules)(b.site.at)) return null;
-	// With the hand full, taking it swaps (#1254).
-	return offer;
-}
-
-/** The Use on foot for the beacon (#927): taken into the hand, or planted on the roof underfoot. */
-function useBeacon(step: RunStep, offer: BeaconOffer, rules: RunRules): RunStep {
-	const { run } = step;
-	const b = rules.beacon;
-	const walker = run.foot;
-	const pilot = walker?.position;
-	if (!b || !run.beacon || !walker || !pilot) return step;
-	if (offer === 'take')
-		return {
-			...step,
-			run: { ...run, beacon: { ...run.beacon, phase: 'carried' } },
-			beacon: { taken: true }
-		};
-	if (offer !== 'plant') return step;
-	// The cutscene's hatch (#1030), far off and clear of every live foe (#1181);
-	// else (or with none far enough) the walk-out's side street.
-	const hatch = b.cut?.hatch(pilot, foeSpots(run)) ?? null;
-	const post = hatch ? { from: hatch.at, post: hatch.at } : b.post(pilot);
-	if (!post) return step;
-	// Crouched, set down a step ahead on the same roof (#1255); blocked, at the feet.
-	const spot = plantSpot(walker, b.roofs, lyingWorld(run, rules), b.tuning);
-	const plain = plant(run.beacon, pilot, b.roofs, run.clock, post, b.tuning, spot);
-	const cutIn = hatch && b.cut ? withCut(plain, hatch, b.cut.tuning) : plain;
-	// The barrage's warning (#1618): never shorter than its `warnMs` from the plant.
-	const planted = b.warn ? warned(cutIn, b.warn, b.tuning, b.cut?.tuning) : cutIn;
-	return planted === run.beacon
-		? step
-		: { ...step, run: { ...run, beacon: planted }, beacon: { planted: true } };
-}
-
-/** The pilot is still down from setting the beacon on its roof (#1255): `plantCrouchMs` from the plant. */
-export function planting(run: Run, rules: RunRules): boolean {
-	const p = run.beacon?.planted;
-	const t = rules.beacon?.tuning;
-	return !!p && !!t && run.clock - p.clock < t.plantCrouchMs;
-}
-
-type BeaconRules = NonNullable<RunRules['beacon']>;
-
-/**
- * The Destroid's strike, each step (#927): the marks on every foe within
- * reach of the planted beacon, its stride out (a footfall each `stride`),
- * the volley the step it fires, each round landing on the foes round it as
- * a dumbfire's blast does, and once it has walked back out of sight the
- * beacon spent for the run.
- */
-function strike(
-	step: RunStep,
-	rules: BeaconRules,
-	/** The run's rules (#1560): the foes' shields, mien and alert, so a shell hits as any weapon does. */
-	runRules: RunRules,
-	occluders: Occluders | null,
-	/** The cutscene skipped (#1030): the volley fired if it has not, every round down now, the strike over. */
-	skip = false
-): RunStep {
-	const { run } = step;
-	const b = run.beacon;
-	const s = b?.strike;
-	if (!b || b.phase !== 'planted' || !s || !b.planted) return step;
-	const t = rules.tuning;
-	const ct = rules.cut?.tuning;
-	const clock = run.clock;
-	const beaconAt = b.planted.at;
-	const was = skip ? null : strikePose(s, beaconAt, clock - STEP_MS, ct, t);
-	const now = skip ? null : strikePose(s, beaconAt, clock, ct, t);
-	const footfall =
-		was && now && now.walking && destroidFootfell(was.walked, now.walked, t) ? now.at : undefined;
-	const foes = foesOf(run);
-	let rounds = s.rounds;
-	let fired = false;
-	// Its targets (#1282), marked until the volley leaves: the foes round the
-	// beacon, else the nearest in its range; then the marks stay on those it was
-	// fired at. Never the player's zone for want of a foe.
-	const waiting = !rounds.length && !s.held;
-	// The marks are foes' ids (#1540), never their slots: the slots shift as foes go down.
-	const all = allFoes(run);
-	const slots = waiting
-		? strikeTargets(
-				b,
-				foes.map((f) => f?.position ?? null),
-				s.post,
-				t
-			)
-		: b.marked.map((id) => slotOf(all, id)).filter((i) => i >= 0 && foes[i]);
-	let marked = slots.map((i) => idOf(foes[i]!, i));
-	let aim = s.aim;
-	let held = s.held;
-	if (waiting) {
-		// Where each stands (#1098): a walker's soles, on the street or a roof; a flyer's body.
-		const targets = slots.map((i) => {
-			const f = foes[i]!;
-			const y = f.walker ? f.position.y - f.walker.stand : f.position.y;
-			return { x: f.position.x, y, z: f.position.z };
-		});
-		const seed = Math.round(b.planted.clock) + b.planted.building * 7919;
-		// It turns to face where its volley will land on its targets (#1282), never the
-		// beacon; with none in sight it keeps the last it saw.
-		aim = volleyAim(beaconAt, targets, seed, s.post.y, t) ?? aim;
-		if ((clock >= s.fireAt || skip) && !targets.length) {
-			// No Zentraedi in range (#1282): it holds fire and withdraws.
-			held = true;
-		} else if (clock >= s.fireAt || skip) {
-			// The cut's rounds (#1030) hang longer in the air; they land where, and as hard, as ever.
-			const vt = s.cut && ct ? cutFlight(t, ct) : t;
-			rounds = volley(s.post, beaconAt, targets, clock, seed, s.post.y, vt);
-			aim = roundsAim(rounds) ?? aim;
-			fired = true;
-		}
-	}
-	const launched = skip
-		? []
-		: rounds.filter((r) => r.launchAt <= clock && r.launchAt > clock - STEP_MS).map((r) => r.from);
-	const landing = skip
-		? rounds.slice(s.landed)
-		: rounds.filter((r) => r.landAt <= clock && r.landAt > clock - STEP_MS);
-	let hitRun = run;
-	let events: HitEvent[] = [];
-	for (const r of landing)
-		foesOf(hitRun).forEach((f, i) => {
-			// A wall or a deck between the burst and a foe shields it (#971 S2).
-			const share = f && occluders ? exposure(occluders, r.to, bodyTarget(f.position, 4)) : 1;
-			const n = f ? Math.round(shellHits(r.to, f.position, t) * share) : 0;
-			if (!n) return;
-			const struck = applyHit(
-				hitRun,
-				{
-					victim: { kind: 'foe', index: i },
-					hits: n,
-					damage: DAMAGE.dumbfire
-				},
-				runRules
-			);
-			hitRun = struck.run;
-			events = [...events, ...struck.events];
-		});
-	const landed = s.landed + landing.length;
-	const backAt =
-		s.backAt ?? ((rounds.length && landed >= rounds.length) || held ? clock + t.holdMs : null);
-	const next: Strike = {
-		...s,
-		rounds,
-		landed,
-		backAt,
-		...(aim ? { aim } : {}),
-		...(held ? { held } : {})
-	};
-	const over = skip || (s.cut ? cutOver(next, clock, ct, t) : strikeOver(next, clock, t));
-	if (over) marked = [];
-	const beacon: Beacon = { ...b, phase: over ? 'spent' : 'planted', strike: next, marked };
-	const event: NonNullable<RunStep['beacon']> = {
-		...step.beacon,
-		...(footfall ? { footfall } : {}),
-		...(fired ? { fired: true as const } : {}),
-		...(launched.length ? { launched } : {}),
-		...(landing.length ? { landed: landing.map((r) => r.to) } : {}),
-		...(events.length ? { events } : {})
-	};
-	return {
-		...step,
-		run: { ...hitRun, beacon },
-		...(Object.keys(event).length ? { beacon: event } : {})
-	};
-}
-
-/**
- * The barrage's warning this step (#1618, core/beacon/barrage), with it on:
- * the red ring's zone after the strike's step, the siren's start the step
- * the beacon went down (`before` the step's start), and whether the pilot
- * is in the zone (#1727), wherever they are (`pilotAt`). Read off
- * the strike's own clock; nothing here changes the run.
- */
-function barraged(step: RunStep, before: Beacon | null | undefined, rules: BeaconRules): RunStep {
-	if (!rules.warn) return step;
-	const { run } = step;
-	const view = barrageView(
-		before,
-		run.beacon,
-		run.clock,
-		pilotAt(run),
-		rules.roofs,
-		rules.warn,
-		rules.tuning,
-		rules.cut?.tuning
-	);
-	return view ? { ...step, barrage: view } : step;
 }
 
 /**
@@ -3780,7 +3534,7 @@ export function dollNew(
  * faster a level. The same object for the same level, step after step.
  */
 const rated = new WeakMap<GunTuning, Map<number, GunTuning>>();
-function gunTuningOf(run: Run, rules: RunRules): GunTuning {
+export function gunTuningOf(run: Run, rules: RunRules): GunTuning {
 	const base = rules.gun ?? GUN;
 	const scale = rules.economy ? rateScale(run.wallet, rules.economy) : 1;
 	if (scale === 1) return base;
@@ -3949,7 +3703,7 @@ function raidStep(run: Run, rules: RunRules) {
  * The foes the player can aim at (#447): the lead, then the wave's escorts.
  * Without waves, just the lead. Down ones, and those still above the ceiling, are null.
  */
-function foesOf(run: Run): readonly (Lead | null)[] {
+export function foesOf(run: Run): readonly (Lead | null)[] {
 	return allFoes(run).map((foe) => (engaged(foe) ? foe : null));
 }
 
@@ -3959,7 +3713,7 @@ function foesOf(run: Run): readonly (Lead | null)[] {
  * S2: a clear `ray` by MASKS.lock, so a foe behind a building is never locked
  * or aimed at past a visible one). An index into foesOf, or null for none.
  */
-function pickFoe(
+export function pickFoe(
 	run: Run,
 	origin: Vec3,
 	direction: Vec3,
@@ -3985,7 +3739,7 @@ function pickFoe(
  * is up and in sight, so a lock never slides to a foe nearer the nose; else
  * the one off the nose (`pickFoe`). A slot of foesOf, or null for none.
  */
-function lockFoe(run: Run, occluders: Occluders | null): number | null {
+export function lockFoe(run: Run, occluders: Occluders | null): number | null {
 	const lock = run.missiles?.lock;
 	if (lock?.locked && lock.on != null) {
 		const k = slotOf(allFoes(run), lock.on);
@@ -3993,34 +3747,6 @@ function lockFoe(run: Run, occluders: Occluders | null): number | null {
 		if (f && (!occluders || seen(occluders, run.craft.position, f.position))) return k;
 	}
 	return pickFoe(run, run.craft.position, forwardOf(run.craft), occluders);
-}
-
-/** Every foe up, by id (#1540): what a missile may home on or meet. */
-function missileFoes(run: Run): MissileFoe[] {
-	const out: MissileFoe[] = [];
-	foesOf(run).forEach((f, k) => {
-		if (f) out.push({ id: idOf(f, k), at: f.position });
-	});
-	return out;
-}
-
-/**
- * The foe the gun's line passes through (#1032): of those whose hit sphere
- * it crosses, the nearest along it, so a round aimed at one foe never lands
- * on another it was not pointed at. A building between is the round's own
- * business (core/gun aimAt). An index into foesOf, or null for none.
- */
-function pickCrossed(run: Run, origin: Vec3, direction: Vec3, t: GunTuning): number | null {
-	let best: number | null = null;
-	let bestAlong = Infinity;
-	foesOf(run).forEach((foe, i) => {
-		if (!foe || !crosses(origin, direction, foe.position, t)) return;
-		const along = dot(sub(foe.position, origin), direction);
-		if (along >= bestAlong) return;
-		bestAlong = along;
-		best = i;
-	});
-	return best;
 }
 
 /** How far short of a foe's middle a look may meet something and still see it, m: its own bulk. */
@@ -4032,7 +3758,7 @@ function seen(occluders: Occluders, origin: Vec3, at: Vec3): boolean {
 }
 
 /** The run's occluders (#971 S2): its own, or the city's the intruder roams. */
-function occludersOf(rules: RunRules): Occluders | null {
+export function occludersOf(rules: RunRules): Occluders | null {
 	return rules.occluders ?? rules.roam?.world.occluders ?? null;
 }
 
@@ -4216,7 +3942,8 @@ function machineHit(
 	};
 }
 
-const forwardOf = (craft: FlightState) => rotateVector(craft.orientation, { x: 0, y: 0, z: 1 });
+export const forwardOf = (craft: FlightState) =>
+	rotateVector(craft.orientation, { x: 0, y: 0, z: 1 });
 
 /**
  * MIA (#441): the run holds on the killing blow. Every press is read and
@@ -5109,112 +4836,6 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 }
 
 /**
- * The missiles (#221), after the craft and the intruder have moved: the lock
- * builds on the intruder off the nose, a press ripples a salvo out, and the
- * swarm flies. Only from the fighter, flown by the player: never on the
- * catapult's rails, the arrival's descent or the autopilot, never in
- * Guardian or Battloid or mid-transform, never once the run has ended.
- */
-function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep {
-	const press = input.missile?.() ?? false;
-	const { run } = step;
-	if (!run.missiles || !rules.missiles) return step;
-	const ready = missileReady(run);
-	const occluders = occludersOf(rules);
-	// The foe the lock holds, else the one off the nose it can see (#447: a wave
-	// has several; #971 S2, #1540); without waves, the lead.
-	const foe = run.lead ? lockFoe(run, occluders) : null;
-	const target = run.lead
-		? foe === null
-			? null
-			: foesOf(run)[foe]!.position
-		: missileTarget(run, occluders);
-	// Every foe up by id (#1540): each missile homes on its own, and bursts on what it meets.
-	const foes = run.lead ? missileFoes(run) : undefined;
-	const targetId = foe === null ? null : idOf(foesOf(run)[foe]!, foe);
-	// Counted (#442): a press with no salvo left in the bay does nothing.
-	const loaded = !run.meters || salvoLoaded(run.meters);
-	// What the bay holds (#445): salvos, or a dumbfire.
-	const load: Bay = run.meters?.bay ?? 'salvo';
-	const shot = stepMissiles(
-		run.missiles,
-		press && loaded,
-		ready,
-		run.craft,
-		{ occluders, target, load, targetId, ...(foes ? { foes } : {}) },
-		STEP_MS
-	);
-	let hitRun = run;
-	let events: readonly HitEvent[] = [];
-	const hull: Vec3[] = [];
-	const add = (more: readonly HitEvent[]) => {
-		events = events.length ? [...events, ...more] : more;
-	};
-	// Each foe hit turns to where the craft was as it fired (#1486).
-	const strike = (i: number, n: number, shooter: Vec3, damage: number = DAMAGE.missile) => {
-		const struck = applyHit(
-			hitRun,
-			{ victim: { kind: 'foe', index: i }, hits: n, damage, shooter },
-			rules
-		);
-		hitRun = struck.run;
-		add(struck.events);
-		if (struck.hull) hull.push(struck.at);
-	};
-	const wear = (n: number, damage: number = DAMAGE.missile) => {
-		const struck = applyHit(hitRun, { victim: { kind: 'intruder' }, hits: n, damage }, rules);
-		hitRun = struck.run;
-		add(struck.events);
-	};
-	// A dumbfire's burst on the target is its blast's, below, not a swarm hit.
-	const swarmHits = shot.hits - shot.bursts.filter((b) => b.dumb && b.onTarget).length;
-	if (swarmHits && run.lead) {
-		// Each on the foe it burst on (#1540), by id: never one in its old slot.
-		const on = new Map<number, { n: number; from: Vec3 }>();
-		for (const b of shot.bursts) {
-			if (!b.onTarget || b.dumb || b.foe === undefined) continue;
-			on.set(b.foe, { n: (on.get(b.foe)?.n ?? 0) + 1, from: b.from ?? run.craft.position });
-		}
-		for (const [id, { n, from }] of on) {
-			const i = slotOf(allFoes(hitRun), id);
-			if (i >= 0 && foesOf(hitRun)[i]) strike(i, n, from);
-		}
-	} else if (swarmHits) wear(swarmHits);
-	// A dumbfire's blast (#445): its own damage on every foe inside its radius
-	// it reaches (#971 S2: none behind a wall, a deck or a floor), on target or not.
-	for (const b of shot.bursts) {
-		if (!b.dumb) continue;
-		if (run.lead)
-			foesOf(hitRun).forEach((f, i) => {
-				const n = f ? blastHits(b.at, f.position, DUMBFIRE, occluders) : 0;
-				if (n) strike(i, n, b.from ?? run.craft.position, DAMAGE.dumbfire);
-			});
-		else {
-			const n = blastHits(b.at, target, DUMBFIRE, occluders);
-			if (n) wear(n, DAMAGE.dumbfire);
-		}
-	}
-	// Out of missiles (#989): one rule for every input and form, since each
-	// reaches here as the same one-shot press, read only while they may fire.
-	const empty = press && ready && !loaded;
-	if (!shot.launched && !shot.bursts.length && !shot.salvo && !empty) return step;
-	const meters = shot.salvo && run.meters ? spendSalvo(run.meters) : run.meters;
-	return {
-		...step,
-		run: hitRun === run && meters === run.meters ? run : { ...hitRun, meters },
-		missiles: {
-			launched: shot.launched,
-			salvo: shot.salvo,
-			load,
-			bursts: shot.bursts,
-			events,
-			...(hull.length ? { hull } : {}),
-			...(empty ? { empty: true as const } : {})
-		}
-	};
-}
-
-/**
  * The space intruder has taken its first damaging hit (#390): its health is
  * below full. The missiles and the Fighter's gun in space (#855) reach it,
  * and they never take it below 1, so it cannot die.
@@ -5224,7 +4845,7 @@ export function intruderWounded(run: Run): boolean {
 }
 
 /** Space's gun (#855): its line, where there is no Guardian or it is in space (#905); else null. */
-function spaceGunOf(rules: RunRules): ((craft: FlightState) => Aim) | null {
+export function spaceGunOf(rules: RunRules): ((craft: FlightState) => Aim) | null {
 	return rules.guardian && !rules.guardian.space ? null : (rules.spaceGun ?? null);
 }
 
@@ -5298,165 +4919,6 @@ export function missileTarget(run: Run, occluders: Occluders | null = null): Vec
 	// Behind the SDF-1's hull (#971 S2), nothing locks it or aims at it.
 	if (occluders && !seen(occluders, run.craft.position, intruder.position)) return null;
 	return intruder.position;
-}
-
-/**
- * The gun pod in space (#855): the Fighter's line down the nose, nothing to
- * strike but the space intruder, whose health its rounds wear as the
- * missiles' do (#390), never below 1.
- */
-function fireInSpace(
-	step: RunStep,
-	trigger: boolean,
-	aimOf: (craft: FlightState) => Aim,
-	rules: RunRules,
-	sight: Sight | null
-): RunStep {
-	const { run } = step;
-	if (!run.gun) return step;
-	const ready = spaceGunReady(run, rules);
-	// Guardian or Battloid (#905): the walker's line, through the reticle, tilted with the view.
-	const walker = rules.guardian?.space && grounded(run.mode) ? rules.guardian.aim : null;
-	const line = !ready
-		? null
-		: walker
-			? walker(run.craft, run.mode!.stand, sight?.point ?? null, run.look ?? 0)
-			: aimOf(run.craft);
-	// The SDF-1's hull stops its rounds, and hides the intruder behind it (#971 S2).
-	const occluders = occludersOf(rules);
-	const shot = stepGun(
-		run.gun,
-		trigger,
-		ready,
-		line,
-		{ occluders, target: missileTarget(run, occluders) },
-		STEP_MS,
-		rules.gun ?? GUN
-	);
-	const worn = shot.hits
-		? applyHit(run, { victim: { kind: 'intruder' }, hits: shot.hits, damage: DAMAGE.round }, rules)
-		: null;
-	return {
-		...step,
-		run: { ...(worn?.run ?? run), gun: shot.gun },
-		gun: { shots: shot.shots, events: worn?.events ?? [] }
-	};
-}
-
-/**
- * The gun pod (#220), after the craft and the intruder have moved: the
- * trigger, read every step so a held one never banks up, fires in Guardian
- * or Battloid on its legs, or in Fighter folded (#547, down the nose), and the
- * rounds that land on the intruder wear its health down.
- */
-function fire(step: RunStep, input: RunInput, rules: RunRules, sight: Sight | null): RunStep {
-	const trigger = input.fire?.() ?? false;
-	const { run } = step;
-	const spaceAim = spaceGunOf(rules);
-	if (spaceAim) return fireInSpace(step, trigger, spaceAim, rules, sight);
-	// Space with no gun (`?mousefire=off`): Guardian there holds its fire too (#905).
-	if (rules.guardian?.space) return step;
-	const aim = rules.guardian?.aim;
-	if (!run.gun || !aim || !rules.guardian) return step;
-	// With the meters (#442) it fires while it has charge.
-	const charged = !run.meters || gunCharged(run.meters, rules.meters ?? undefined);
-	const fighterAim = rules.guardian.fighterAim;
-	const ready =
-		gunReady(run.mode, !!fighterAim) && flying(run.mission) && capsOf(run).gun && charged;
-	const line = !ready
-		? null
-		: run.mode!.form === 'fighter'
-			? fighterAim!(run.craft)
-			: aim(run.craft, run.mode!.stand, sight?.point ?? null, run.look ?? 0);
-	// The foe its line passes through (#1032), nearest first; else, as before, the
-	// foe nearest the gun's line it can see (#447: a wave has several; #971 S2), which
-	// the round then misses unless the aim help (`?aimhelp=on`) finds it. Without waves, the lead.
-	const occluders = occludersOf(rules);
-	// The rate of fire upgrade (#1822): the pod's rate a fifth faster a level.
-	const tuning = gunTuningOf(run, rules);
-	const origin = line?.origin ?? run.craft.position;
-	const direction = line?.direction ?? forwardOf(run.craft);
-	const foe = run.lead
-		? ((tuning.aimHelp ? null : pickCrossed(run, origin, direction, tuning)) ??
-			pickFoe(run, origin, direction, occluders))
-		: null;
-	const target = foe === null ? null : foesOf(run)[foe]!.position;
-	// Each round carries its foe's id (#1540), never its slot: the slots shift
-	// when a foe goes down, while rounds fired at it are still in the air.
-	const tag = foe === null ? -1 : idOf(foesOf(run)[foe]!, foe);
-	const shot = stepGun(run.gun, trigger, ready, line, { occluders, target, tag }, STEP_MS, tuning);
-	let hitRun = run;
-	let events: readonly HitEvent[] = [];
-	let hull: Vec3 | null = null;
-	// Each round lands on the foe it was fired at (#971 S2), if it is still up;
-	// one whose foe is gone flies on, and hits nothing it did not meet (#1540).
-	const on = new Map<number, number>();
-	// ...and turns it to where the last of them was fired from (#1486).
-	const from = new Map<number, Vec3>();
-	shot.tags.forEach((id, k) => {
-		if (id < 0) return;
-		on.set(id, (on.get(id) ?? 0) + 1);
-		from.set(id, shot.froms[k] ?? origin);
-	});
-	for (const [id, n] of on) {
-		const i = slotOf(allFoes(hitRun), id);
-		const victim = i < 0 ? null : foesOf(hitRun)[i];
-		if (!victim) continue;
-		// Where on it the rounds struck (#1394): its legs, or its body.
-		const at = rules.mien
-			? struckAt(foeBody(victim, rules.pods), origin, direction, victim.position)
-			: undefined;
-		const struck = applyHit(
-			hitRun,
-			{
-				victim: { kind: 'foe', index: i },
-				hits: n,
-				// The damage upgrade (#1822): a quarter more a round a level.
-				damage: DAMAGE.round * (rules.economy ? damageScale(run.wallet, rules.economy) : 1),
-				shooter: from.get(id) ?? origin,
-				...(at ? { at } : {})
-			},
-			rules
-		);
-		hitRun = struck.run;
-		events = events.length ? [...events, ...struck.events] : struck.events;
-		if (struck.hull) hull ??= struck.at;
-	}
-	// The charge drains by the rounds that went, and refills once they stop.
-	let meters = run.meters;
-	let cue: 'overheat' | 'dry' | null = null;
-	if (meters && rules.meters) {
-		const fired = shot.shots.length;
-		meters = stepGunCharge(
-			spendRounds(meters, fired, rules.meters),
-			fired > 0,
-			STEP_MS,
-			rules.meters,
-			// Capacity's refill keeps pace with its meter (#1822 review 1): the lock never lengthens.
-			rules.economy ? refillScale(run.wallet, rules.meters.gun.base, rules.economy) : 1
-		);
-		// Fully out it locks until full (#799); a press on the lock is told.
-		const locked = stepGunLock(
-			meters,
-			trigger,
-			fired,
-			gunReady(run.mode, !!fighterAim) && flying(run.mission) && capsOf(run).gun,
-			rules.meters
-		);
-		meters = locked.meters;
-		cue = locked.cue;
-	}
-	return {
-		...step,
-		run: { ...hitRun, gun: shot.gun, meters },
-		gun: {
-			shots: shot.shots,
-			...(shot.shots.length ? { from: origin } : {}),
-			events,
-			...(hull ? { hull: [hull] } : {}),
-			...(cue ? { cue } : {})
-		}
-	};
 }
 
 function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | null): RunStep {
@@ -6486,7 +5948,7 @@ const NOWHERE: FootSurroundings = { near: () => [] };
  * transform, #1712 review), what a solid come to stand round an item may lift
  * it onto or push it out of.
  */
-function lyingWorld(run: Run, rules: RunRules, moving = true): FootSurroundings {
+export function lyingWorld(run: Run, rules: RunRules, moving = true): FootSurroundings {
 	const kit = rules.foot;
 	if (!kit) return NOWHERE;
 	const street = moving ? drivenStreet(run, rules) : parkedStreet(run, rules);

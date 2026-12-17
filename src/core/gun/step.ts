@@ -1,0 +1,218 @@
+/**
+ * The gun's part of `stepRun` (#1811, moved out of core/run as it stood): the
+ * trigger each step, the gun pod in the city (#220) and the space gun (#905),
+ * and the foe a round crosses. `stepRun` calls `fire` where it always has; the
+ * order list stays in core/run.
+ */
+import { capsOf } from '../playerMode';
+import { grounded } from '../guardian/mode';
+import type { FlightState } from '../flight/model';
+import { STEP_MS } from '../loop';
+import { type Sight } from './aim';
+import { allFoes, idOf, slotOf } from '../body/foes';
+import { foeBody } from '../foes/bodies';
+import { struckAt } from '../foes/mien';
+import { crosses, GUN, gunReady, stepGun, type Aim, type GunTuning } from './gun';
+import { damageScale, refillScale } from '../economy/economy';
+import { DAMAGE, type HitEvent } from '../combat/damage';
+import { gunCharged, spendRounds, stepGunCharge, stepGunLock } from '../meters/meters';
+import { dot, sub, type Vec3 } from '../math';
+import {
+	type Run,
+	type RunInput,
+	type RunRules,
+	type RunStep,
+	applyHit,
+	flying,
+	foesOf,
+	forwardOf,
+	gunTuningOf,
+	missileTarget,
+	occludersOf,
+	pickFoe,
+	spaceGunOf,
+	spaceGunReady
+} from '../run';
+
+/**
+ * The foe the gun's line passes through (#1032): of those whose hit sphere
+ * it crosses, the nearest along it, so a round aimed at one foe never lands
+ * on another it was not pointed at. A building between is the round's own
+ * business (core/gun aimAt). An index into foesOf, or null for none.
+ */
+export function pickCrossed(run: Run, origin: Vec3, direction: Vec3, t: GunTuning): number | null {
+	let best: number | null = null;
+	let bestAlong = Infinity;
+	foesOf(run).forEach((foe, i) => {
+		if (!foe || !crosses(origin, direction, foe.position, t)) return;
+		const along = dot(sub(foe.position, origin), direction);
+		if (along >= bestAlong) return;
+		bestAlong = along;
+		best = i;
+	});
+	return best;
+}
+
+/**
+ * The gun pod in space (#855): the Fighter's line down the nose, nothing to
+ * strike but the space intruder, whose health its rounds wear as the
+ * missiles' do (#390), never below 1.
+ */
+export function fireInSpace(
+	step: RunStep,
+	trigger: boolean,
+	aimOf: (craft: FlightState) => Aim,
+	rules: RunRules,
+	sight: Sight | null
+): RunStep {
+	const { run } = step;
+	if (!run.gun) return step;
+	const ready = spaceGunReady(run, rules);
+	// Guardian or Battloid (#905): the walker's line, through the reticle, tilted with the view.
+	const walker = rules.guardian?.space && grounded(run.mode) ? rules.guardian.aim : null;
+	const line = !ready
+		? null
+		: walker
+			? walker(run.craft, run.mode!.stand, sight?.point ?? null, run.look ?? 0)
+			: aimOf(run.craft);
+	// The SDF-1's hull stops its rounds, and hides the intruder behind it (#971 S2).
+	const occluders = occludersOf(rules);
+	const shot = stepGun(
+		run.gun,
+		trigger,
+		ready,
+		line,
+		{ occluders, target: missileTarget(run, occluders) },
+		STEP_MS,
+		rules.gun ?? GUN
+	);
+	const worn = shot.hits
+		? applyHit(run, { victim: { kind: 'intruder' }, hits: shot.hits, damage: DAMAGE.round }, rules)
+		: null;
+	return {
+		...step,
+		run: { ...(worn?.run ?? run), gun: shot.gun },
+		gun: { shots: shot.shots, events: worn?.events ?? [] }
+	};
+}
+
+/**
+ * The gun pod (#220), after the craft and the intruder have moved: the
+ * trigger, read every step so a held one never banks up, fires in Guardian
+ * or Battloid on its legs, or in Fighter folded (#547, down the nose), and the
+ * rounds that land on the intruder wear its health down.
+ */
+export function fire(
+	step: RunStep,
+	input: RunInput,
+	rules: RunRules,
+	sight: Sight | null
+): RunStep {
+	const trigger = input.fire?.() ?? false;
+	const { run } = step;
+	const spaceAim = spaceGunOf(rules);
+	if (spaceAim) return fireInSpace(step, trigger, spaceAim, rules, sight);
+	// Space with no gun (`?mousefire=off`): Guardian there holds its fire too (#905).
+	if (rules.guardian?.space) return step;
+	const aim = rules.guardian?.aim;
+	if (!run.gun || !aim || !rules.guardian) return step;
+	// With the meters (#442) it fires while it has charge.
+	const charged = !run.meters || gunCharged(run.meters, rules.meters ?? undefined);
+	const fighterAim = rules.guardian.fighterAim;
+	const ready =
+		gunReady(run.mode, !!fighterAim) && flying(run.mission) && capsOf(run).gun && charged;
+	const line = !ready
+		? null
+		: run.mode!.form === 'fighter'
+			? fighterAim!(run.craft)
+			: aim(run.craft, run.mode!.stand, sight?.point ?? null, run.look ?? 0);
+	// The foe its line passes through (#1032), nearest first; else, as before, the
+	// foe nearest the gun's line it can see (#447: a wave has several; #971 S2), which
+	// the round then misses unless the aim help (`?aimhelp=on`) finds it. Without waves, the lead.
+	const occluders = occludersOf(rules);
+	// The rate of fire upgrade (#1822): the pod's rate a fifth faster a level.
+	const tuning = gunTuningOf(run, rules);
+	const origin = line?.origin ?? run.craft.position;
+	const direction = line?.direction ?? forwardOf(run.craft);
+	const foe = run.lead
+		? ((tuning.aimHelp ? null : pickCrossed(run, origin, direction, tuning)) ??
+			pickFoe(run, origin, direction, occluders))
+		: null;
+	const target = foe === null ? null : foesOf(run)[foe]!.position;
+	// Each round carries its foe's id (#1540), never its slot: the slots shift
+	// when a foe goes down, while rounds fired at it are still in the air.
+	const tag = foe === null ? -1 : idOf(foesOf(run)[foe]!, foe);
+	const shot = stepGun(run.gun, trigger, ready, line, { occluders, target, tag }, STEP_MS, tuning);
+	let hitRun = run;
+	let events: readonly HitEvent[] = [];
+	let hull: Vec3 | null = null;
+	// Each round lands on the foe it was fired at (#971 S2), if it is still up;
+	// one whose foe is gone flies on, and hits nothing it did not meet (#1540).
+	const on = new Map<number, number>();
+	// ...and turns it to where the last of them was fired from (#1486).
+	const from = new Map<number, Vec3>();
+	shot.tags.forEach((id, k) => {
+		if (id < 0) return;
+		on.set(id, (on.get(id) ?? 0) + 1);
+		from.set(id, shot.froms[k] ?? origin);
+	});
+	for (const [id, n] of on) {
+		const i = slotOf(allFoes(hitRun), id);
+		const victim = i < 0 ? null : foesOf(hitRun)[i];
+		if (!victim) continue;
+		// Where on it the rounds struck (#1394): its legs, or its body.
+		const at = rules.mien
+			? struckAt(foeBody(victim, rules.pods), origin, direction, victim.position)
+			: undefined;
+		const struck = applyHit(
+			hitRun,
+			{
+				victim: { kind: 'foe', index: i },
+				hits: n,
+				// The damage upgrade (#1822): a quarter more a round a level.
+				damage: DAMAGE.round * (rules.economy ? damageScale(run.wallet, rules.economy) : 1),
+				shooter: from.get(id) ?? origin,
+				...(at ? { at } : {})
+			},
+			rules
+		);
+		hitRun = struck.run;
+		events = events.length ? [...events, ...struck.events] : struck.events;
+		if (struck.hull) hull ??= struck.at;
+	}
+	// The charge drains by the rounds that went, and refills once they stop.
+	let meters = run.meters;
+	let cue: 'overheat' | 'dry' | null = null;
+	if (meters && rules.meters) {
+		const fired = shot.shots.length;
+		meters = stepGunCharge(
+			spendRounds(meters, fired, rules.meters),
+			fired > 0,
+			STEP_MS,
+			rules.meters,
+			// Capacity's refill keeps pace with its meter (#1822 review 1): the lock never lengthens.
+			rules.economy ? refillScale(run.wallet, rules.meters.gun.base, rules.economy) : 1
+		);
+		// Fully out it locks until full (#799); a press on the lock is told.
+		const locked = stepGunLock(
+			meters,
+			trigger,
+			fired,
+			gunReady(run.mode, !!fighterAim) && flying(run.mission) && capsOf(run).gun,
+			rules.meters
+		);
+		meters = locked.meters;
+		cue = locked.cue;
+	}
+	return {
+		...step,
+		run: { ...hitRun, gun: shot.gun, meters },
+		gun: {
+			shots: shot.shots,
+			...(shot.shots.length ? { from: origin } : {}),
+			events,
+			...(hull ? { hull: [hull] } : {}),
+			...(cue ? { cue } : {})
+		}
+	};
+}
