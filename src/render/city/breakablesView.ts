@@ -105,6 +105,8 @@ export interface BreakablesKit {
 	isCleared(p: Placement): boolean;
 	/** Whether a prop is down, or set going (#412: its pilot box goes with it). */
 	isDown(p: Placement): boolean;
+	/** Whether a car is burning, its fuse lit (#1853, core/city/carBlast): nobody gets in. */
+	isBurning(p: Placement): boolean;
 	/** The fallen trees at rest near (x, z), as boxes for the pilot on foot (#485). */
 	lyingNear(x: number, z: number, reach: number): readonly Box[];
 	/** A new run: every prop standing again. */
@@ -254,7 +256,7 @@ export function createBreakablesKit(
 		gone.add(p);
 		const rubble = props.rubbleOf(p);
 		props.refresh(new Set(rubble ? [p.item, rubble] : [p.item]));
-		blast?.ignite(p);
+		blast?.ignite(p, p);
 		blasts.push({ x: p.x, y: p.y + 1, z: p.z });
 	}
 
@@ -331,7 +333,9 @@ export function createBreakablesKit(
 				}
 				rung.push(p);
 				if (point) sparks.push(point);
-				if (kind === 'dent') core.knock(p, point ?? { x: p.x, y: p.y + 1, z: p.z }, now);
+				// The round that empties it (#1853) crumples it too, if it stood whole: it burns dented.
+				if (kind === 'dent' || (kind === 'ignite' && !core.isBroken(p)))
+					core.knock(p, point ?? { x: p.x, y: p.y + 1, z: p.z }, now);
 			}
 			// What began to break this step: a car's alarm starts as it crumples (#430).
 			for (const b of core.started(now)) {
@@ -362,6 +366,8 @@ export function createBreakablesKit(
 						distance: Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z)
 					});
 			rung = [];
+			// The street's burning cars (#1853): the fire on each, for its fuse, from core's CarDamage.
+			if (blast && damage) for (const p of damage.burning()) blast.smoulder(p, p);
 			blast?.frame(dtMs);
 			const items = core.moving(now);
 			moving = items.size;
@@ -441,6 +447,7 @@ export function createBreakablesKit(
 		},
 		isCleared: (p) => cleared.has(p),
 		isDown: (p) => core.isBroken(p),
+		isBurning: (p) => !!damage?.isBurning(p),
 		lyingNear: (x, z, reach) => core.lyingNear(x, z, reach, now),
 		reset() {
 			const items = new Set(props.placements.filter((p) => core.isBroken(p)).map((p) => p.item));

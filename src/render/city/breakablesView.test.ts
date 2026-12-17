@@ -1,4 +1,5 @@
 // Car hazard lights (#807) in the breakables kit: inert unless switched on.
+import { CAR_FUSE } from '../../core/drive/fuse';
 import { describe, expect, it, vi } from 'vitest';
 import type { Placement } from '../../core/city/dressing';
 import { createBreakablesKit } from './breakablesView';
@@ -116,6 +117,7 @@ describe('a blown River City car leaves rubble, nothing else (#1044, answer 7)',
 	} as unknown as Placement;
 	const fire = {
 		ignite: vi.fn(),
+		smoulder: vi.fn(),
 		frame: vi.fn(),
 		reset: vi.fn(),
 		dispose: vi.fn(),
@@ -133,7 +135,13 @@ describe('a blown River City car leaves rubble, nothing else (#1044, answer 7)',
 			gone
 		});
 		kit.hit('dumbfire', { x: 0, y: 0.5, z: 0 });
-		const blasts = kit.step(16);
+		// The blast empties it: it burns on its fuse (#1853), the fire drawn on it, then blows.
+		expect(kit.step(16)).toEqual([]);
+		expect(kit.isBurning(placements[0]!)).toBe(true);
+		kit.frame();
+		expect(fire.smoulder).toHaveBeenCalledWith(placements[0], placements[0]);
+		const blasts = kit.step(CAR_FUSE.ms);
+		expect(kit.isBurning(placements[0]!)).toBe(false);
 		kit.frame();
 		return { props, kit, blasts };
 	}
@@ -173,6 +181,7 @@ describe('the Destroid hatch clears the cars off its footprint, silently (#1129)
 	const kerb = at('rivercars/hatch', 80, 0);
 	const fire = {
 		ignite: vi.fn(),
+		smoulder: vi.fn(),
 		frame: vi.fn(),
 		reset: vi.fn(),
 		dispose: vi.fn(),
@@ -262,6 +271,7 @@ describe('the Destroid hatch clears the cars off its footprint, silently (#1129)
 		const { props, kit, gone } = cleared();
 		kit.hit('dumbfire', { x: 80, y: 0.5, z: 0 });
 		kit.step(16);
+		kit.step(CAR_FUSE.ms);
 		expect(gone.has(kerb)).toBe(true);
 		kit.clear(near);
 		const isCleared = props.setCleared.mock.calls[0]![0] as (p: Placement) => boolean;

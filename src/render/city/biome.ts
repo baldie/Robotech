@@ -674,13 +674,16 @@ export function loadCityBiome(
 	const carCondition = (id: number): CarCondition => {
 		const p = drivable[id];
 		if (!p || !breakables || breakables.isCleared(p) || gone.has(p)) return 'gone';
+		// Burning (#1853): its fuse is the street's, so nobody gets in.
+		if (breakables.isBurning(p)) return 'burning';
 		return breakables.isDown(p) ? 'dented' : 'whole';
 	};
 	const drive = drivable.length
 		? createDriveView(scene, look, drivable, breakables, {
 				lowPower,
 				// A street car a hit crushed smokes as a dead one (#1497).
-				wrecked: (id) => carCondition(id) === 'dented'
+				wrecked: (id) => carCondition(id) !== 'whole' && carCondition(id) !== 'gone',
+				fires: carFires
 			})
 		: null;
 	const view: CityView = {
