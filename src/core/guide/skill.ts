@@ -140,7 +140,7 @@ export const GRUNT: Skill = {
 export type Skills = Readonly<Record<Role, Skill>>;
 
 /** Standard (#909): the Regult a grunt; the Glaug and the boss the full kit. */
-export const SKILLS: Skills = { tactical: GRUNT, officer: FULL, boss: FULL };
+export const SKILLS: Skills = { tactical: GRUNT, officer: FULL, armour: FULL, boss: FULL };
 
 /** Instinct skill levels (#909, standard). `?skill=off` is the kill switch: every unit the officer's profile. */
 export function skillEnabled(search: string): boolean {
