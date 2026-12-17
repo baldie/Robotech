@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { SpacyHangar } from '../city/spacyHangar';
 import { REPAIR } from '../depot/repair';
 import { HOLDS } from '../hold/hold';
+import { HOLD_MS } from '../input/tapHold';
 import { USE_HOLD_MS } from '../input/useHold';
 import {
 	createLift,
@@ -10,6 +11,7 @@ import {
 	liftFill,
 	liftHold,
 	liftOffer,
+	pastTap,
 	stepLift,
 	type LiftSees,
 	type SpacyLift
@@ -98,34 +100,52 @@ describe("the hangar's lift (#1258)", () => {
 		expect(run(down, gone, 3000).door).toBe(1);
 	});
 
-	it("takes the transform's hold, the ring filling, and letting go early cancels it (#1842)", () => {
+	it("takes the transform's hold from the press, its ring filling over it, and letting go early cancels it (#1842)", () => {
 		// Tied to Battloid to Fighter's hold; the repair keeps its own 5 s.
 		expect(LIFT.holdMs).toBe(HOLDS.press);
+		expect(HOLD_MS).toBe(HOLDS.press);
 		expect(REPAIR.holdMs).toBe(USE_HOLD_MS);
 		expect(REPAIR.holdMs).not.toBe(LIFT.holdMs);
+		// `held` arrives past the tap, so nothing is left for core to count.
+		expect(pastTap()).toBe(0);
 		const open = run(createLift(), on(), LIFT.doorMs + 100);
 		expect(liftFill(open)).toBe(0);
-		const held = { ...on(), held: true };
-		// Held half the hold, the deck has not started: the ring is part-filled.
-		const half = run(open, held, LIFT.holdMs / 2);
-		expect(half.ride).toBeNull();
-		expect(half.deck).toBe(0);
-		expect(liftFill(half)).toBeGreaterThan(0.45);
-		expect(liftFill(half)).toBeLessThan(0.55);
-		// Let go early: the hold is cancelled, the ring empty, and the next hold starts from nothing.
-		const dropped = stepLift(H, half, on(), 16);
-		expect(dropped.ride).toBeNull();
-		expect(liftFill(dropped)).toBe(0);
-		const again = run(dropped, held, LIFT.holdMs - 100);
-		expect(again.ride).toBeNull();
-		// The ring completes: the ride starts.
-		const going = run(again, held, 200);
+		// The press half way to a hold (not yet `held`): the ring is half round, the deck still.
+		const pressing = run(open, on(), HOLD_MS / 2);
+		expect(pressing.ride).toBeNull();
+		expect(liftFill(pressing, 0.5)).toBeCloseTo(0.5, 6);
+		expect(liftFill(pressing, 1)).toBe(1);
+		// Not ready, no ring, whatever the press.
+		expect(liftFill({ ...pressing, ride: 'down' }, 0.5)).toBe(0);
+		// The press turns into a hold: the first held tick rides.
+		const going = stepLift(H, pressing, { ...on(), held: true }, 1000 / 60);
 		expect(going.ride).toBe('down');
-		expect(liftFill(going)).toBe(0);
-		// Up again from the hall takes the same hold.
-		const down = run(going, held, LIFT.rideMs + 200);
+		expect(liftFill(going, 1)).toBe(0);
+		// Held all the way down, it makes one ride; up again from the hall takes the same hold.
+		const down = run(going, { ...on(1), held: true }, LIFT.rideMs + 200);
+		expect(down.ride).toBeNull();
+		expect(run(down, { ...on(1), held: true }, 1000).ride).toBeNull();
 		const bottom = stepLift(H, down, on(1), 16);
-		expect(run(bottom, { ...on(1), held: true }, LIFT.holdMs - 100).ride).toBeNull();
-		expect(run(bottom, { ...on(1), held: true }, LIFT.holdMs + 100).ride).toBe('up');
+		expect(stepLift(H, bottom, { ...on(1), held: true }, 1000 / 60).ride).toBe('up');
+	});
+
+	it('a longer hold than the press counts the rest in core, its ring filling, letting go early cancels it (#1730)', () => {
+		// The lift's own hold past the tap, as it was with the repair's 5 s: core fills that share.
+		const t = { ...LIFT, holdMs: HOLD_MS + 1000 };
+		expect(pastTap(t)).toBe(1000);
+		const open = run(createLift(), on(), LIFT.doorMs + 100);
+		const held = { ...on(), held: true };
+		const step = (l: SpacyLift, sees: LiftSees, ms: number) => {
+			for (let x = 0; x < ms; x += 1000 / 60) l = stepLift(H, l, sees, 1000 / 60, t);
+			return l;
+		};
+		const half = step(open, held, 500);
+		expect(half.ride).toBeNull();
+		// The press full (its share), half of core's: (350 + 500) / 1350.
+		expect(liftFill(half, 1, t)).toBeCloseTo((HOLD_MS + 500) / t.holdMs, 1);
+		const dropped = stepLift(H, half, on(), 16, t);
+		expect(liftFill(dropped, 0, t)).toBe(0);
+		expect(step(dropped, held, 900).ride).toBeNull();
+		expect(step(dropped, held, 1100).ride).toBe('down');
 	});
 });

@@ -165,8 +165,8 @@ describe('parked on the lift in the hall (#1490)', () => {
 		let run = play(tap(out), {}, 30);
 		expect(run.foot).toBeNull();
 		expect(useOffer(run, rules)).toBe('raise');
-		// The Use's normal hold (#1730): past the tap, then the ring's full fill.
-		run = play(run, { held: true }, Math.ceil((HOLD_MS + LIFT.holdMs) / STEP_MS) + 5);
+		// `held` is past the tap already, so the lift rides on its first held tick (#1842).
+		run = play(run, { held: true }, Math.ceil(LIFT.holdMs / STEP_MS) + 5);
 		expect(run.spacy?.ride).toBe('up');
 		run = play(run, {}, 30);
 		expect(run.spacy!.deck).toBeLessThan(1);

@@ -9,10 +9,15 @@
  *   the lift will not start; green while the machine stands still on the deck
  *   in Guardian (or a Fighter on its wheels, #674), the door open; yellow
  *   otherwise.
- * - Green, the Use button held (past a tap, core/input/tapHold) for the
- *   transform's hold (#1842, `holdMs` = `HOLDS.press`, core/hold) starts
- *   the deck down to the hall, or up from it; the ring round the Use chip
- *   fills as it is held (`liftFill`), and letting go early cancels it. A tap
+ * - Green, the Use button held for the transform's hold from the press
+ *   (#1842, `holdMs` = `HOLDS.press`, core/hold) starts the deck down to the
+ *   hall, or up from it. The input record's `held` turns true only once the
+ *   press is past a tap (core/input/tapHold `HOLD_MS`, the same `HOLDS.press`),
+ *   so the lift counts only what is left after that (`pastTap`): none today,
+ *   the ride starting on the first held tick, 350 ms from the press, the
+ *   moment Battloid to Fighter fires. The ring round the Use chip fills over
+ *   the whole hold (`liftFill`): the press's own share from the device, as
+ *   Transform's chip fills (#1480), then core's. Letting go early cancels it. A tap
  *   gets out, as ever: only at the top (core/run). The ride runs to its stop
  *   once started, the machine held on the deck (`liftHold`); a new ride needs
  *   the button let go first.
@@ -27,11 +32,16 @@
 import type { Vec3 } from '../math';
 import { inSpacyHangar, type SpacyHangar } from '../city/spacyHangar';
 import { HOLDS } from '../hold/hold';
+import { HOLD_MS } from '../input/tapHold';
 
 export const LIFT = {
 	/** The door slides open or shut over this, ms. */
 	doorMs: 1400,
-	/** The Use held this long starts a ride, ms: Battloid to Fighter's hold (#1842), tied to `HOLDS.press`. */
+	/**
+	 * The Use held this long from the press starts a ride, ms: Battloid to
+	 * Fighter's hold (#1842), tied to `HOLDS.press`. The first `HOLD_MS` of it
+	 * is the press becoming a hold, before `held` is true (`pastTap`).
+	 */
 	holdMs: HOLDS.press,
 	/** The deck's ride from the street to the hall's floor, ms. */
 	rideMs: 7000,
@@ -143,8 +153,10 @@ export function stepLift(
 	const ready =
 		!red && !ride && standing && sees.form && sees.speed < t.still && door >= 1 && !!sees.craft;
 	// The hold fills while held and ready; let go, or no longer ready, it empties.
-	if (ready && sees.held && !latched) heldMs = lift.heldMs + dtMs;
-	if (heldMs >= t.holdMs) {
+	// `held` is already past the tap, so only `pastTap` is left: none, the first held tick rides.
+	const holding = ready && sees.held && !latched;
+	if (holding) heldMs = lift.heldMs + dtMs;
+	if (holding && heldMs >= pastTap(t)) {
 		ride = deck < 0.5 ? 'down' : 'up';
 		rider = sees.craft!.y - deckTop(h, deck);
 		latched = true;
@@ -160,9 +172,30 @@ export function liftHold(h: SpacyHangar, lift: SpacyLift | null | undefined): nu
 	return deckTop(h, lift.deck) + lift.rider;
 }
 
-/** How far round the Use chip's ring is toward a ride, 0 to 1 (#1730): the HUD reads it. */
-export function liftFill(lift: SpacyLift | null | undefined, t: LiftTuning = LIFT): number {
-	return lift && !lift.ride ? Math.min(1, (lift.heldMs ?? 0) / t.holdMs) : 0;
+/**
+ * How much of the lift's hold core counts, ms (#1842): the part after the
+ * press is a hold, since the input record's `held` is true only past `HOLD_MS`.
+ * 0 with today's tuning: the hold is the press itself.
+ */
+export function pastTap(t: LiftTuning = LIFT): number {
+	return Math.max(0, t.holdMs - HOLD_MS);
+}
+
+/**
+ * How far round the Use chip's ring is toward a ride, 0 to 1 (#1730, #1842):
+ * the HUD reads it. `press` is the device's fill of the press toward a hold, 0
+ * to 1 (as Transform's chip, #1480): the share core cannot see. Core's own
+ * `heldMs` fills the rest.
+ */
+export function liftFill(
+	lift: SpacyLift | null | undefined,
+	press = 0,
+	t: LiftTuning = LIFT
+): number {
+	if (!lift || lift.ride) return 0;
+	const tap = Math.min(HOLD_MS, t.holdMs);
+	const ms = Math.min(1, Math.max(0, press)) * tap + (lift.heldMs ?? 0);
+	return Math.min(1, ms / t.holdMs);
 }
 
 /** What the Use button offers on the deck (the HUD's prompt): get out or ride, ride only, or nothing. */

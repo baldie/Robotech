@@ -3386,10 +3386,10 @@ const keyedButtons = {
  * does, and the ring while the repair's hold fills; the thumb buttons' keys.
  */
 function useFrame(offer: ExitOffer, fighter: boolean, drive: DriveOffer = null) {
-	// The lift's hold (#1730) fills its own ring, in core like the repair's.
+	// The lift's hold (#1730, #1842) fills its own ring over the press and core's share.
 	const lift = offer === 'lower' || offer === 'raise';
 	const fill = lift
-		? liftFill(run.spacy, rules.spacy?.tuning)
+		? liftFill(run.spacy, input.useHoldFill, rules.spacy?.tuning)
 		: rules.repair && run.repair
 			? repairFill(run.repair, rules.repair.tuning)
 			: 0;
