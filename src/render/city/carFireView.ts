@@ -25,8 +25,10 @@ export interface CarFireView {
 	readonly meshes: readonly import('@babylonjs/core/Meshes/mesh').Mesh[];
 	/** Puffs at most: two triangles each, drawn only while something burns. */
 	readonly triangles: number;
-	/** A car blows at its base `at`. */
-	ignite(at: { readonly x: number; readonly y: number; readonly z: number }): void;
+	/** A car blows at its base `at`: in the fire burning on it (`key`, #1853), if one is. */
+	ignite(at: { readonly x: number; readonly y: number; readonly z: number }, key?: unknown): void;
+	/** This frame, a car burning on its fuse (#1853, core says so): its fire held on it at its base `at`. */
+	smoulder(key: unknown, at: { readonly x: number; readonly y: number; readonly z: number }): void;
 	/** Every frame: `dtMs` of game time (0 while paused). */
 	frame(dtMs: number): void;
 	/** A new run: every fire out. */
@@ -53,8 +55,11 @@ export function createCarFireView(
 	return {
 		meshes: [view.mesh],
 		triangles,
-		ignite(at) {
-			fires.ignite(at, seconds);
+		ignite(at, key) {
+			fires.ignite(at, seconds, key);
+		},
+		smoulder(key, at) {
+			fires.smoulder(key, at, seconds);
 		},
 		frame(dtMs) {
 			const dt = dtMs / 1000;

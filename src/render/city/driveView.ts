@@ -50,6 +50,7 @@ import { OVERDRAW_BUDGET } from '../../core/smoke/system';
 import type { Vec3 } from '../../core/math';
 import { CITY_SMOKE_LOOK, createSmokeView } from '../smokeView';
 import type { BreakablesKit } from './breakablesView';
+import type { CarFireView } from './carFireView';
 import { instanceMatrix, InstanceSet, loadKit, type KitItems } from './kitView';
 import type { CityLook } from './looks';
 
@@ -68,6 +69,11 @@ export interface DriveView {
 		/** The run's clock (ms): a car that dies now squashes over the next few hundred ms of it. */
 		clock?: number
 	): void;
+	/**
+	 * A car whose fuse burnt down (#1853, core's `carBlasts`): its fireball and
+	 * burn-out, in the fire that burnt on it.
+	 */
+	blew(id: number, at: Vec3): void;
 	dispose(): void;
 }
 
@@ -79,11 +85,14 @@ export function createDriveView(
 	breakables: BreakablesKit | null,
 	{
 		lowPower = false,
-		wrecked = () => false
+		wrecked = () => false,
+		fires = null
 	}: {
 		lowPower?: boolean;
 		/** A street car, by id, that a hit crushed where it was parked: it smokes as a dead one (#1497). */
 		wrecked?: (id: number) => boolean;
+		/** The city's car fires (#479): a burning car's fire (#1853) and its blast. Null with `?carblast=off`. */
+		fires?: CarFireView | null;
 	} = {}
 ): DriveView {
 	let kit: KitItems | null = null;
@@ -230,6 +239,11 @@ export function createDriveView(
 					const p = placements[id];
 					if (p) breakables?.clear((all) => (all.includes(p) ? [p] : []));
 				}
+			// Burning on a lit fuse (#1853): the fire on each car core says burns, the driven one where it is drawn.
+			if (fires) {
+				for (const c of cars ?? []) if (c.burning && drive?.id !== c.id) fires.smoulder(c.id, c);
+				if (drive?.burning) fires.smoulder(drive.id, pose?.position ?? drive);
+			}
 			poses.clear();
 			const drawn = new Map<number, Placement>();
 			for (const c of cars ?? []) {
@@ -330,6 +344,9 @@ export function createDriveView(
 			eye.set(at.x, at.y, at.z);
 			set.setEye(eye);
 			set.updateFixed(eye);
+		},
+		blew(id, p) {
+			fires?.ignite(p, id);
 		},
 		dispose() {
 			disposed = true;

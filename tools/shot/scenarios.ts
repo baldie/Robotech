@@ -133,6 +133,39 @@ const hangarFloorScenarios = (): Record<string, Scenario> => ({
 	}
 });
 
+/**
+ * A driven car emptied under the pilot (#1853), on a desktop and a phone: it
+ * burns for CAR_FUSE's 5 s, then blows. `car-burn` gets out on the Use (F) 2 s
+ * in and the blast comes with the pilot on foot beside it; `car-burn-seat`
+ * stays at the wheel and is lost with it (#1404). 100 ms frames: the blast at
+ * frame 50; `--frames 6 --every 9` is the strip, burning to the blast.
+ */
+const carBurnScenarios = (): Record<string, Scenario> => {
+	const out: Record<string, Scenario> = {};
+	for (const phone of [false, true]) {
+		const tail = phone ? '-phone' : '';
+		const device = phone ? { device: 'phone' as const } : {};
+		out[`car-burn${tail}`] = {
+			about: `A driven car emptied under the pilot (#1853)${phone ? ' on a phone' : ''}: on fire, the pilot gets out 2 s in, then the blast 5 s after the hit`,
+			query: `${SHOT_CITY}&at=chase&shotdrive=dying`,
+			frameMs: 100,
+			steps: [{ frame: 20, press: ['KeyF'] }],
+			frame: 54,
+			camera: 'pilot,12,~140,-25',
+			...device
+		};
+		out[`car-burn-seat${tail}`] = {
+			about: `A driven car emptied under the pilot (#1853)${phone ? ' on a phone' : ''}: the pilot stays at the wheel; it burns 5 s, blows, and they are lost with it (#1404)`,
+			query: `${SHOT_CITY}&at=chase&shotdrive=dying`,
+			frameMs: 100,
+			frame: 54,
+			camera: 'pilot,12,~140,-25',
+			...device
+		};
+	}
+	return out;
+};
+
 export const SCENARIOS: Record<string, Scenario> = {
 	'hangar-no-fire': {
 		about:
@@ -464,7 +497,7 @@ export const SCENARIOS: Record<string, Scenario> = {
 	},
 	'car-dead': {
 		about:
-			"A driven car that died under the pilot (#810): the street's dented car, the pilot still at the wheel",
+			"A driven car that died under the pilot (#810): the street's dented car, burning on its fuse (#1853), the pilot still at the wheel",
 		query: `${SHOT_CITY}&at=chase&shotdrive=dying&death=off`,
 		frame: 30,
 		camera: 'pilot,10,~140,-25'
@@ -623,13 +656,14 @@ export const SCENARIOS: Record<string, Scenario> = {
 	},
 	'car-lost': {
 		about:
-			'The pilot lost with the car (#1404): the car destroyed with the pilot in it, MIA on that step, the HUD gone under the stamp',
+			'The pilot lost with the car (#1404): the car blows with the pilot in it, its 5 s fuse after it was emptied (#1853), MIA on that step, the HUD gone under the stamp',
 		query: `${SHOT_CITY}&at=chase&shotdrive=dying`,
-		// 48 ms frames: the car dies on the first step; the stamp has landed (MIA_TIMELINE) by about 1.5 s.
-		frameMs: 48,
-		frame: 45,
+		// 100 ms frames: the car is emptied on the first step and blows 5 s on (frame 50); the stamp has landed (MIA_TIMELINE) by about 1.5 s after.
+		frameMs: 100,
+		frame: 66,
 		camera: 'pilot,10,~140,-25'
 	},
+	...carBurnScenarios(),
 	'destroid-cut': {
 		about: "The Destroid strike's cutscene at its fire shot (#1030), the game's own eye",
 		query: `${SHOT_CITY}&at=chase&beaconpose=cut&beaconcut=fire`,
