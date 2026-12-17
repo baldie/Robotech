@@ -43,8 +43,13 @@ export const DAMAGE = {
  */
 export const INCOMING = 0.985;
 
-/** Hits to kill, by tier: a grunt (pod class) took a half-second burst or one missile before #638; now 48 rounds or two. */
-export const TIERS = { grunt: 6, heavy: 18, leader: 60, breakable: 1 } as const;
+/**
+ * Hits to kill, by tier: a grunt (pod class) took a half-second burst or one
+ * missile before #638; now 48 rounds or two. `siege` (#1836, the Torrak's
+ * heavy HP, David): twice the officer's pod, a third of the boss. Taste call
+ * (pacing): a guess, not yet seen by David.
+ */
+export const TIERS = { grunt: 6, heavy: 18, siege: 36, leader: 60, breakable: 1 } as const;
 
 export type Tier = keyof typeof TIERS;
 

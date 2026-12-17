@@ -37,11 +37,13 @@
 **Gameplay state lives in core**
 **Git LFS**
 **Hold a ticket**
+**Order a ticket after another**
 **How PRs merge**
 **Idea cards**
 **Images for cards**
 **Keep the edit loop fast**
 **Keep work running.**
+**Keel**
 **Lark**
 **Mark a running follow-up**
 **Never act as David on GitHub.**

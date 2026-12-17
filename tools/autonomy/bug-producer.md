@@ -77,10 +77,10 @@ File each survivor as one issue, as the app:
 ```
 npx tsx tools/autonomy/app-token.ts gh api repos/baldie/Robotech/issues \
   -f title='<what is broken, in player words>' -F body=@<file> \
-  -f 'labels[]=bug' -f 'labels[]=agent-proposed' -f 'labels[]=<critical|high|medium>'
+  -f 'labels[]=bug' -f 'labels[]=agent-proposed' -f 'labels[]=<critical|high|medium|low-priority>'
 ```
 
-Severity: `critical` breaks the game for everyone (no boot, a crash or a hard stuck state in a normal run); `high` a player meets it in a normal run and it costs them the run or a feature; `medium` everything else that is still real. The body, in this order:
+Severity: `critical` breaks the game for everyone (no boot, a crash or a hard stuck state in a normal run); `high` a player meets it in a normal run and it costs them the run or a feature; `medium` everything else that is still real; `low-priority` a cosmetic, rare or edge-case bug that does not break play (worked when prudent, it does not skip the queue). The body, in this order:
 
 1. **What breaks**, in one or two sentences a player would recognise.
 2. **Where**: `file:line` at `<head sha7>`, each a GitHub link to that commit.

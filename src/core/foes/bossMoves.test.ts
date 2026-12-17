@@ -27,6 +27,7 @@ import {
 	streetWalk,
 	type BossTuning
 } from './bossMoves';
+import { FOE_LOOKS, podVoice } from './pods';
 
 const layout = macrossCity(7);
 const world = roamWorld(layout, cityWorld(layout));
@@ -126,6 +127,23 @@ describe('the boss lands and walks with purpose (#1395)', () => {
 		expect(flank.goal).not.toEqual(pickGoal(world, start, near, false, 1)!.goal);
 		// Nothing to fight within its sense: nowhere worth walking.
 		expect(pickGoal(world, start, quarryAt(5000).position, false, 1)).toBeNull();
+	});
+
+	it('her flight loop is silent while she walks, full while she flies (#1865)', () => {
+		const t: BossTuning = { ...BOSS_MOVES, airMs: [500, 500], flankShare: 0 };
+		const ticks = run(boss(), quarryAt(600), 60 * 30, t);
+		const heard = { gain: 0.5, pan: 0 };
+		const engine = FOE_LOOKS.miriya.voice.engine;
+		const afoot = ticks.filter((k) => k.lead.boss!.feet === 'afoot');
+		const aloft = ticks.filter((k) => k.lead.boss!.feet !== 'afoot');
+		expect(afoot.length).toBeGreaterThan(0);
+		expect(aloft.length).toBeGreaterThan(0);
+		for (const k of afoot) {
+			expect(k.lead.walker).toBeFalsy();
+			expect(podVoice(heard, k.lead, 'miriya').gain).toBe(0);
+		}
+		for (const k of aloft)
+			expect(podVoice(heard, k.lead, 'miriya').gain).toBeCloseTo(0.5 * engine, 9);
 	});
 
 	it('comes down, walks the streets toward its goal, holds, then takes off', () => {

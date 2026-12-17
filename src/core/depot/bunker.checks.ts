@@ -169,14 +169,22 @@ export function checkBunkers(layout: CityLayout): void {
 
 /** No machine nor foe fits through a blast door (#1074): each wider or taller than it. */
 export function checkTooBig(): void {
-	const machines: BodyKind[] = ['guardian', 'battloid', 'parked', 'regult', 'glaug', 'queadluun'];
+	const machines: BodyKind[] = [
+		'guardian',
+		'battloid',
+		'parked',
+		'regult',
+		'glaug',
+		'queadluun',
+		'torrak'
+	];
 	for (const k of machines) {
 		const wide = BODY_KINDS[k].wall.radius * 2;
 		expect(wide > BUNKER.door.width || heightOf(k) > BUNKER.door.height, `${k} fits the door`).toBe(
 			true
 		);
 		// And no foe stands in the room's height (#1037's rule, the room's air).
-		if (k === 'regult' || k === 'glaug' || k === 'queadluun')
+		if (k === 'regult' || k === 'glaug' || k === 'queadluun' || k === 'torrak')
 			expect(heightOf(k)).toBeGreaterThan(BUNKER.depth);
 	}
 	expect(LAYER.HOLD & SOLID).toBeTruthy();

@@ -9,7 +9,6 @@ import { describe, expect, it } from 'vitest';
 import { stepGuardian } from '../guardian/guardian';
 import { gunAim } from '../guardian/view';
 import type { InputIntent } from '../input/intent';
-import { HOLD_MS } from '../input/tapHold';
 import { STEP_MS } from '../loop';
 import * as onFoot from '../onfoot';
 import { cityRulesData, type GuardianCode } from '../net';
@@ -66,8 +65,8 @@ function onDeck(deck: number): Run {
 }
 
 const fired = (run: Run) => run.gun?.fired ?? 0;
-// The Use's normal hold (#1730): past the tap, then the ring's full fill.
-const ridden = Math.ceil((HOLD_MS + HOLDS.lift) / STEP_MS) + 5;
+// The lift's hold is timed from the press (#1842), its tap share counted once; a margin over it.
+const ridden = Math.ceil(HOLDS.lift / STEP_MS) + 5;
 
 describe('no shooting in the U.N. Spacy hangar (#1731, #1763)', () => {
 	it('has a hangar, and every pilot’s place on the run', () => {

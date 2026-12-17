@@ -348,6 +348,27 @@ Model License:
 If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
 This work is based on "SD Macross Queadluun-Rau Miriya" (https://sketchfab.com/3d-models/sd-macross-queadluun-rau-miriya-c45e5442673140cc828e38f1fed5ba2b) by tipatat (https://sketchfab.com/tipatat) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)`;
 
+/**
+ * The Torrak siege walker (#1836), metres to the tips of its antennae: an
+ * invented heavy walker, the Regult's 18.67 m (Canon.md) and far broader, so
+ * too tall for the road tunnel's 16 m like every foe (#1037). Taste call
+ * (silhouettes): a guess, not yet seen by David.
+ */
+export const TORRAK_HEIGHT = 18.67;
+/**
+ * Its credit (#1836, card #1833 A): Real2Render's Fab listing names no licence
+ * ("-"), so the credit CC BY would ask for is written out here, and the source
+ * is kept private as a Fab Standard asset would need.
+ */
+const TORRAK_CREDIT = `Model Information:
+* title:\tOrange Mecha
+* source:\thttps://www.fab.com/listings/9f29b536-1518-4128-bf3d-a198233254b9
+* author:\tReal2Render (https://www.fab.com/sellers/Real2Render)
+* note:\tthe listing marks it generated with AI and states no licence
+
+Used in the game as an invented Zentraedi heavy walker, decimated and with its
+base colour map shrunk; the source files are not redistributed.`;
+
 const DESTROID_YAW = -136.6;
 
 /** The parked VF-1's length (#1602, Canon.md: 14.23 m), its turn to face +z, its triangle cap, and its trim. */
@@ -1483,6 +1504,23 @@ export const KITS: readonly KitConfig[] = [
 		maxTextureSize: 64,
 		licence: MIRIYA_CREDIT,
 		// Her own flat colours, unlifted, as the SD pods keep theirs.
+		pastel: 0,
+		saturation: 1
+	},
+	// The Torrak siege walker (#1836): David's download of "Orange Mecha" by
+	// Real2Render (Fab, CREDITS.md), one AI-generated mesh of about 500k
+	// triangles with no rig, decimated in Blender to about 8,000 with only its
+	// base colour map kept (tools/assets/blender/torrak.py writes the glb this
+	// reads). One item, the whole figure, for render/podRig to cut into body
+	// and legs at load (core/foes/podGait TORRAK_RIG). Its own orange, unlifted.
+	{
+		id: 'torrak',
+		source: 'assets/private/orange_mecha/torrak.glb',
+		private: true,
+		scale: 1,
+		items: [{ id: 'torrak', nodes: ['torrak'], height: TORRAK_HEIGHT }],
+		maxTextureSize: 512,
+		licence: TORRAK_CREDIT,
 		pastel: 0,
 		saturation: 1
 	},

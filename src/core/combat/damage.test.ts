@@ -26,7 +26,7 @@ function volley(tier: keyof typeof TIERS, damage: number, n: number) {
 
 describe('enemy health: hidden hits-to-kill (#227, #235 verdict B)', () => {
 	it('starts every tier whole, with the card’s numbers', () => {
-		expect(TIERS).toEqual({ grunt: 6, heavy: 18, leader: 60, breakable: 1 });
+		expect(TIERS).toEqual({ grunt: 6, heavy: 18, siege: 36, leader: 60, breakable: 1 });
 		for (const tier of Object.keys(TIERS) as (keyof typeof TIERS)[]) {
 			const health = createHealth(tier);
 			expect(health.left).toBe(TIERS[tier]);

@@ -51,7 +51,8 @@ export const FOE_SHIELDED: Readonly<Record<FoeModelId, boolean>> = {
 	regult: true,
 	glaug: true,
 	queadluun: true,
-	miriya: true
+	miriya: true,
+	torrak: true
 };
 
 export const FOE_SHIELDS: FoeShieldTuning = {
