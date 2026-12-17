@@ -10,7 +10,7 @@
  *   in Guardian (or a Fighter on its wheels, #674), the door open; yellow
  *   otherwise.
  * - Green, the Use button held (past a tap, core/input/tapHold) for the
- *   Use's normal hold (#1730, `holdMs`, core/input/useHold: the repair's) starts
+ *   transform's hold (#1842, `holdMs` = `HOLDS.press`, core/hold) starts
  *   the deck down to the hall, or up from it; the ring round the Use chip
  *   fills as it is held (`liftFill`), and letting go early cancels it. A tap
  *   gets out, as ever: only at the top (core/run). The ride runs to its stop
@@ -26,13 +26,13 @@
  */
 import type { Vec3 } from '../math';
 import { inSpacyHangar, type SpacyHangar } from '../city/spacyHangar';
-import { USE_HOLD_MS } from '../input/useHold';
+import { HOLDS } from '../hold/hold';
 
 export const LIFT = {
 	/** The door slides open or shut over this, ms. */
 	doorMs: 1400,
-	/** The Use held this long past a tap starts a ride, ms: the Use's normal hold (#1730). */
-	holdMs: USE_HOLD_MS,
+	/** The Use held this long starts a ride, ms: Battloid to Fighter's hold (#1842), tied to `HOLDS.press`. */
+	holdMs: HOLDS.press,
 	/** The deck's ride from the street to the hall's floor, ms. */
 	rideMs: 7000,
 	/** The door opens for a machine this close to the lift's middle on plan, m, on the street. */

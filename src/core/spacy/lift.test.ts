@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SpacyHangar } from '../city/spacyHangar';
 import { REPAIR } from '../depot/repair';
+import { HOLDS } from '../hold/hold';
 import { USE_HOLD_MS } from '../input/useHold';
 import {
 	createLift,
@@ -97,14 +98,15 @@ describe("the hangar's lift (#1258)", () => {
 		expect(run(down, gone, 3000).door).toBe(1);
 	});
 
-	it("takes the Use's normal hold, the ring filling, and letting go early cancels it (#1730)", () => {
-		// One shared value: the repair's hold, the Use's other hold with a ring.
-		expect(LIFT.holdMs).toBe(USE_HOLD_MS);
+	it("takes the transform's hold, the ring filling, and letting go early cancels it (#1842)", () => {
+		// Tied to Battloid to Fighter's hold; the repair keeps its own 5 s.
+		expect(LIFT.holdMs).toBe(HOLDS.press);
 		expect(REPAIR.holdMs).toBe(USE_HOLD_MS);
+		expect(REPAIR.holdMs).not.toBe(LIFT.holdMs);
 		const open = run(createLift(), on(), LIFT.doorMs + 100);
 		expect(liftFill(open)).toBe(0);
 		const held = { ...on(), held: true };
-		// Held well past the tap boundary (350 ms), the deck has not started: the ring is part-filled.
+		// Held half the hold, the deck has not started: the ring is part-filled.
 		const half = run(open, held, LIFT.holdMs / 2);
 		expect(half.ride).toBeNull();
 		expect(half.deck).toBe(0);
