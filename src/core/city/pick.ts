@@ -70,8 +70,7 @@ export function wantsInterior(search: string): boolean {
 
 /**
  * Does the URL ask to open in the city with the chase already running (#392)?
- * `?at=chase`: the arrival's end state, the intruder ahead. Options > Start in
- * > City chase is the way in for players; this is its debug word.
+ * `?at=chase`: the arrival's end state, the intruder ahead. A debug word, link only.
  */
 export function wantsChase(search: string): boolean {
 	return new URLSearchParams(search).get('at')?.trim().toLowerCase() === 'chase';
