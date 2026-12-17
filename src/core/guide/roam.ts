@@ -146,7 +146,7 @@ import {
 	type Peek
 } from './corner';
 import { FOE_SHIELDS } from '../combat/foeShield';
-import { parkedCars } from '../city/dressing';
+import { standingCars } from '../city/dressing';
 import {
 	TACTICS,
 	createTactic,
@@ -503,7 +503,7 @@ export function roamWorld(
 		lows: lowsOf(proxies.slice(n)),
 		// The world's own decks (#1016): the same as the layout's, unless it was built otherwise.
 		decks: 'boxes' in from ? decksOf(view(world, LAYER.DECK)) : cityDecks(layout),
-		cars: parkedCars(layout).map((c) => ({ x: c.x, y: c.y, z: c.z })),
+		cars: standingCars(layout).map((c) => ({ x: c.x, y: c.y, z: c.z })),
 		...(windows ? { glazing: glazingOf(layout), panes: new Panes(layout) } : {}),
 		occluders: occludersOf(world, { legacy })
 	};
