@@ -114,7 +114,7 @@ function openLink(): Link<RoomUp, RoomDown> | null {
 	return null;
 }
 
-/** The server's room (#1799, `?mphost=on`): its socket, and the URL the line names. */
+/** The server's room (#1799): its socket, and the URL the line names. */
 export interface MpHost {
 	readonly link: SocketLink<RoomUp, RoomDown>;
 	readonly url: string;
@@ -198,7 +198,7 @@ export interface MpRoomJoin {
 	 * Null with no room, or none heard within the wait (the page builds its own).
 	 */
 	readonly seed: Promise<number | null>;
-	/** The server's room, with `?mphost=on` (#1799); null between this browser's tabs. */
+	/** The server's room (#1799); null between this browser's tabs. */
 	readonly host: MpHost | null;
 }
 
@@ -227,7 +227,7 @@ export function joinMpRoom(own: number, waitMs = 4000, server: string | null = n
 			settle(room);
 		}
 	};
-	// Through the server (#1799) when `?mphost=on` names one, else between this browser's tabs.
+	// Through the server (#1799) when the caller names one, else between this browser's tabs.
 	const host = server ? openSocket(server) : null;
 	const link = host ? host.link : openLink();
 	const client = link ? createMpClient(link, offer) : null;

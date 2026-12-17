@@ -156,7 +156,7 @@ export function judgeBoot(m: BootMeasure, budget: BootBudget): BootVerdict {
 	if (m.multiplayer.length)
 		lines.push(
 			`Multiplayer code is in the boot chunk (#1559): ${m.multiplayer.join(', ')}.`,
-			'Single player must not load it: import it with a dynamic import() behind its switch (core/net/mpTabs).'
+			'Single player must not load it: import it with a dynamic import() behind its debug word (core/net/mpGhosts).'
 		);
 	if (m.bytes > budget.bytes)
 		lines.push(
