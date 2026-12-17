@@ -84,6 +84,17 @@ export const FOOTWORK = {
 		chance: 1,
 		flinchMs: 200
 	},
+	// The siege walker (#1836): never a step back, and slow to the side; it stands to shoot.
+	siege: {
+		back: 0,
+		backOut: 0,
+		backSpeed: 0,
+		lateral: 0.3,
+		sideSpeed: 5,
+		restMs: [3000, 6000],
+		chance: 0.4,
+		flinchMs: null
+	},
 	// The boss: never a step back, never still.
 	boss: {
 		back: 0,

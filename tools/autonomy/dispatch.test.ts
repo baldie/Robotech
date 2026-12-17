@@ -93,6 +93,23 @@ describe('dispatch order', () => {
 		expect(nums([...p.next, ...p.queue])).toEqual([20, 30, 35, 40, 45, 10, 50]);
 	});
 
+	it('ranks a low-priority bug as a task: behind an older task, ahead of a newer one (#1809)', () => {
+		const p = run([
+			issue(60, ['task']),
+			issue(50, ['bug', 'low-priority']),
+			issue(40, ['bug', 'medium']),
+			issue(30, ['task'])
+		]);
+		expect(nums([...p.next, ...p.queue])).toEqual([40, 30, 50, 60]);
+		expect(render(p)).toContain('#50 [bug, low-priority]');
+		expect(render(p)).toContain('#40 [bug]');
+	});
+
+	it('still puts a medium bug ahead of every task (#1809)', () => {
+		const p = run([issue(1, ['task']), issue(90, ['bug', 'medium'])]);
+		expect(nums([...p.next, ...p.queue])).toEqual([90, 1]);
+	});
+
 	it('starts follow-ups for stuck, red or conflicting PRs before any new work', () => {
 		const p = run(
 			[issue(1, ['bug', 'critical']), issue(70), issue(80), issue(90)],
@@ -255,14 +272,44 @@ describe('skip rules', () => {
 	});
 
 	it('skips an issue that says after #N only while #N is open', () => {
-		const body = 'Depends on slice 0 (#1043) and on slice 2 (#1045). Ships as #2000.';
+		const body = 'Depends on #1043 (slice 0) and #1045 (slice 2). Ships as #2000.';
 		expect(waitsOn(body)).toEqual([1043, 1045]);
-		expect(waitsOn('Then it builds after city slice 2 (#1045).')).toEqual([1045]);
 		const i = issue(9, ['task'], { body });
 		expect(heldBack(i, new Set([1045, 2000]))).toBe('after #1045');
 		expect(heldBack(i, new Set([2000]))).toBeNull();
 		const p = run([issue(9, ['task'], { body })], [], [1043]);
 		expect(p.skipped).toEqual([{ number: 9, reason: 'after #1043' }]);
+	});
+
+	it('waits only on the issues a dependency word governs directly (#1825)', () => {
+		expect(waitsOn('after #1586')).toEqual([1586]);
+		expect(waitsOn('Depends on #12 and #13.')).toEqual([12, 13]);
+		expect(waitsOn('It is blocked by #9 and #10 for now.')).toEqual([9, 10]);
+		expect(waitsOn('This waits on #1799 (phase 1b), then ships.')).toEqual([1799]);
+		expect(waitsOn('Tower sequences this after #1771, #1773 or #1774.')).toEqual([
+			1771, 1773, 1774
+		]);
+		expect(waitsOn('Lands after PRs #1750 and #1753.')).toEqual([1750, 1753]);
+		expect(waitsOn('Depends on: issue #5, and #6.')).toEqual([5, 6]);
+		expect(waitsOn('after #20 (not #21)')).toEqual([20]);
+		// Anything between the word and the reference breaks the link.
+		expect(waitsOn('Before/after shots on card #1779')).toEqual([]);
+		expect(
+			waitsOn(
+				'If it goes home after 90 s, whether dropped (#924) or carried below (#1771), it waits for its buyer at any depot'
+			)
+		).toEqual([]);
+		expect(waitsOn('Then it builds after city slice 2 (#1045).')).toEqual([]);
+		expect(waitsOn('The spare waits on the deck (#1771).')).toEqual([]);
+		// A quoted or code word is mentioned, not meant.
+		expect(
+			waitsOn(
+				'Dispatch: "after" counts only an issue it governs, not any #N later in the sentence (false waits on #1797, #1822)'
+			)
+		).toEqual([]);
+		expect(
+			waitsOn('The rule reads `after #3` literally, and \u201cblocked by #4\u201d too.')
+		).toEqual([]);
 	});
 
 	it('reads the issue an agent branch builds', () => {

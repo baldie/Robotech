@@ -10,8 +10,11 @@ kitchen, the bunker stair, …); a raw query works too.
 
 ## Shot scenarios and URL words
 
-A moment is a scenario in
-`tools/shot/scenarios.ts`: URL words that core stages on the new run
+A moment is a scenario, one file each in `tools/shot/scenarios/`
+(`<name>.scenario.ts`: an `order` for `--list` and a default `{ '<name>': … }`;
+`common.ts` holds the shared cities and inputs; #1810; changing an existing
+scenario also updates its row in `tools/shot/scenarios.sectioned.json`, the
+split's snapshot test): URL words that core stages on the new run
 (`core/net/start`: `?beaconpose=`, `?shotfoes=N` pods round the beacon,
 `?shotpilot=room:kitchen|living|bedroom|bunker:stair|x:y:z:yaw`), then
 `stepRun` on the fixed tick; never an edit of `run` between steps. Ruin stages

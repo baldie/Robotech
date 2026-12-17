@@ -96,6 +96,12 @@ export interface Lead {
 	/** Its slot's role in a wave (#447, core/waves); absent for the intruder of a run without waves. */
 	readonly role?: Role;
 	/**
+	 * Its edge (#1824, core/waves `edgeOf`, guide/skill `sharpen`): how far
+	 * past the endless waves' cap its wave came, each level a step sharper
+	 * and better armed. Absent or 0: its role's skill as it is.
+	 */
+	readonly edge?: number;
+	/**
 	 * Minmei's song has it (#450, core/cassette): held, reeling (the boss),
 	 * or woken and never held again. Absent or null: it never heard it.
 	 */
@@ -147,6 +153,13 @@ export interface Walker {
 	readonly reverse?: boolean;
 	/** Ms to its next jump, counted while it walks. */
 	readonly hopMs: number;
+	/**
+	 * It never jumps (#1836, the Torrak: David, "it walks, not flies"): it
+	 * keeps its feet on the street. Absent: it hops as a Regult does.
+	 */
+	readonly earthbound?: true;
+	/** Its ground speed as a share of a walker's (#1836, the Torrak's plod). Absent: 1. */
+	readonly pace?: number;
 	/**
 	 * Its own boosters (#770, core/mind/boosters): the Glaug's longer hop and
 	 * its boost-hover. Absent or null: it hops as a Regult does.
