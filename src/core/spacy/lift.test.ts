@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SpacyHangar } from '../city/spacyHangar';
-import { HOLDS, holdProgress } from '../hold/hold';
+import { HOLDS, holdProgress, pressHold } from '../hold/hold';
 import { HOLD_MS } from '../input/tapHold';
 import {
 	createLift,
@@ -8,7 +8,6 @@ import {
 	LIFT,
 	liftHold,
 	liftOffer,
-	liftPressHold,
 	liftUseHold,
 	stepLift,
 	type LiftSees,
@@ -103,7 +102,7 @@ describe("the hangar's lift (#1258)", () => {
 		expect(HOLDS.lift).toBe(HOLDS.press);
 		expect(HOLD_MS).toBe(HOLDS.press);
 		expect(HOLDS.repair).toBe(5000);
-		const ring = (l: SpacyLift, press = 0) => holdProgress(liftPressHold(liftUseHold(l), press));
+		const ring = (l: SpacyLift, press = 0) => holdProgress(pressHold(liftUseHold(l), press));
 		const open = run(createLift(), on(), LIFT.doorMs + 100);
 		expect(ring(open)).toBe(0);
 		// The press half way to a hold (not yet `held`): the ring is half round (the device's share), the deck still.
@@ -112,11 +111,11 @@ describe("the hangar's lift (#1258)", () => {
 		expect(ring(pressing, 0.5)).toBeCloseTo(0.5, 6);
 		expect(ring(pressing, 1)).toBe(1);
 		// Any other hold is drawn as core has it.
-		expect(liftPressHold({ action: 'repair', heldMs: 10 }, 1)).toEqual({
+		expect(pressHold({ action: 'repair', heldMs: 10 }, 1)).toEqual({
 			action: 'repair',
 			heldMs: 10
 		});
-		expect(liftPressHold(null, 1)).toBeNull();
+		expect(pressHold(null, 1)).toBeNull();
 		// The press turns into a hold: the first held tick rides, the threshold counted once.
 		const going = stepLift(H, pressing, { ...on(), held: true }, 1000 / 60);
 		expect(going.ride).toBe('down');

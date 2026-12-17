@@ -17,8 +17,10 @@
  * - `holdProgress` is the ring's fill, 0 to 1: the HUD draws the ring from it
  *   and from nothing else.
  *
- * The targeting beacon has no hold: it is planted by a press (core/run useBeacon), and
- * `BEACON.holdMs` is the Destroid's wait after a strike, not a player's.
+ * - `beacon` the targeting beacon's plant on a roof (#1868, David: "placing
+ *   the beacon should require a short hold"), timed from the press and tied
+ *   to `press`, as the lift is. `BEACON.holdMs` is the Destroid's wait after a
+ *   strike, not a player's.
  * Enemy and camera timers (ai/brain, foes/bossMoves, camera lookAround) are
  * not player holds and stay out. `hold.test` checks the table is the only
  * place a player hold's time is written.
@@ -37,7 +39,12 @@ export const HOLDS = {
 	 * (#1842): Battloid to Fighter's hold, tied to `press`. Its first `press` ms
 	 * are the press becoming a hold, before the input record's `held` is true.
 	 */
-	lift: PRESS_MS
+	lift: PRESS_MS,
+	/**
+	 * The targeting beacon's plant on a roof (#1868): the Use held this long
+	 * **from the press**, Battloid to Fighter's hold, tied to `press` as the lift is.
+	 */
+	beacon: PRESS_MS
 } as const;
 
 /** A held action's name: one row of `HOLDS`. */
@@ -69,4 +76,31 @@ export function stepHold(h: Hold, holding: boolean, dtMs: number): { hold: Hold;
 /** How full the hold's ring is, 0 to 1; 0 with no hold. */
 export function holdProgress(h: Hold | null | undefined): number {
 	return h ? Math.min(1, h.heldMs / holdMs(h.action)) : 0;
+}
+
+/**
+ * The holds timed from the press (#1842, #1868): their first `press` ms are
+ * the press becoming a hold, before the input record's `held` is true.
+ */
+const FROM_PRESS: readonly HoldAction[] = ['lift', 'beacon'];
+
+/**
+ * A hold timed from the press, with the press's share counted (#1842): the
+ * input record's `held` is true only once the press is past `HOLDS.press`, so
+ * by the first held tick that much of the hold has gone. Counted once.
+ */
+export function fromPress(h: Hold): Hold {
+	return { ...h, heldMs: Math.max(h.heldMs, HOLDS.press) };
+}
+
+/**
+ * The hold a Use chip's ring draws (#1730, #1842, #1868), given the device's
+ * fill of the press toward a hold, 0 to 1 (as Transform's chip, #1480): the
+ * share of a hold timed from the press that core cannot see yet, before
+ * `held`. Any other hold, or null, as is.
+ */
+export function pressHold(h: Hold | null, press: number): Hold | null {
+	if (!h || !FROM_PRESS.includes(h.action)) return h;
+	const tap = Math.min(1, Math.max(0, press)) * HOLDS.press;
+	return { ...h, heldMs: Math.max(h.heldMs, tap) };
 }

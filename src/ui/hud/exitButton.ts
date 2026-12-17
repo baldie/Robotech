@@ -38,7 +38,7 @@ const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	alight: 'Get off',
 	// The targeting beacon (#927).
 	beacon: 'Take beacon',
-	plant: 'Plant beacon',
+	plant: 'Hold: plant beacon',
 	roof: 'Beacon: needs a rooftop',
 	// The U.N. Spacy hangar's lift (#1258).
 	lower: 'Hold: lower lift',
