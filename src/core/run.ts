@@ -404,7 +404,15 @@ import {
 	type RaidRules
 } from './waves/raid';
 import { flightSeed } from './waves/flight';
-import { barraged, beaconNow, planting, strike, useBeacon } from './beacon/step';
+import {
+	barraged,
+	beaconHold,
+	beaconNow,
+	plantHold,
+	planting,
+	strike,
+	useBeacon
+} from './beacon/step';
 import { fire } from './gun/step';
 import { backblast, launch } from './missile/step';
 import { scavenge } from './meters/step';
@@ -2580,13 +2588,17 @@ export type UseOffer =
  * The player's hold on offer now (#1764), the one record the HUD draws its
  * ring from: the repair's beside the damaged Veritech with a kit; else the
  * hangar lift's (#1730), green and stopped with the machine aboard (the Use's
- * `lower` or `raise`); else null.
+ * `lower` or `raise`); else the beacon's plant (#1868), the Use pressed on a
+ * roof and not let go; else null.
  */
 export function activeHold(run: Run, rules: RunRules): Hold | null {
 	if (run.repair && repairNow(run, rules) === 'repair') return repairHold(run.repair);
 	const deck = spacyUse(run, rules);
 	if (run.spacy && (deck === 'tap' || (deck === 'hall' && liftOffer(run.spacy) === 'raise')))
 		return liftUseHold(run.spacy);
+	// The beacon's plant (#1868): pressed on the roof and still down, timed from that press.
+	if (run.beacon?.pressed && playerModeOf(run) === 'foot' && beaconNow(run, rules) === 'plant')
+		return plantHold();
 	return null;
 }
 
@@ -4857,6 +4869,10 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 	// spent with it: it never gets in or out. Owed until it comes or turns into a hold.
 	const tapped = tap && !run.tapOwed;
 	run = owing(run, !!run.tapOwed && !tap && !holding);
+	// Planting takes the short hold (#1868): the press on the roof arms it, the
+	// hold from that press plants it, a tap plants nothing and does nothing else.
+	const beaconHeld = beaconHold(run, watching ? null : signal, pressed, holding, tap);
+	run = beaconHeld.run;
 	// Reaching in (#701): a pickup in front. While it reaches, the button rests.
 	const reaching = !!run.mode?.reach;
 	const reach = offer || fix || reaching ? null : reachNow(run, rules);
@@ -5123,7 +5139,8 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 			onFoot.pilot && !watching && !onFoot.event?.boarded
 				? useHand(fixed, grab, pressed, dropping, riding, rules)
 				: fixed;
-		return pressed && signalling && onFoot.pilot && !watching && !onFoot.event?.boarded && !barred
+		const beaconUse = signal === 'plant' ? beaconHeld.plants : pressed && signal === 'take';
+		return beaconUse && onFoot.pilot && !watching && !onFoot.event?.boarded && !barred
 			? useBeacon(handed2, signal, rules)
 			: handed2;
 	}

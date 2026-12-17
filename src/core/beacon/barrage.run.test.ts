@@ -17,6 +17,8 @@ import { PILOT } from '../onfoot';
 import { createLoopback, createNetClient, startRun, type RunStart } from '../net';
 import { stepRun, type Run, type RunInput, type RunRules, type RunStep } from '../run';
 import { HAND } from '../hand/hand';
+import { HOLDS } from '../hold/hold';
+import { STEP_MS } from '../loop';
 import { BARRAGE, firstLandAt } from './barrage';
 import { BEACON, type BeaconSite, type RoofPart } from './beacon';
 
@@ -84,33 +86,38 @@ const START: RunStart = {
 	]
 };
 
-/** The Use pressed on the first step only, the stick still. */
+/** The ticks the plant's short hold takes from the press (#1868, `HOLDS.beacon`). */
+const HOLD_TICKS = Math.round(HOLDS.beacon / STEP_MS);
+
+/**
+ * The Use pressed on the first step and held for the plant's short hold
+ * (#1868), then let go, the stick still: `held` from `HOLD_TICKS` after the
+ * press, as the device reports it.
+ */
 function plantOnce(): RunInput {
-	let press = true;
+	let ticks = 0;
 	return {
 		launch: () => false,
 		intent: () => ({ pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false }),
-		exit: () => {
-			const p = press;
-			press = false;
-			return p;
-		},
+		exit: () => ticks++ === 0,
+		exitHeld: () => ticks - 1 >= HOLD_TICKS && ticks - 1 < HOLD_TICKS + 4,
 		drop: () => false,
 		skip: () => false,
 		foot: () => onFootCode.STAND_STILL
 	};
 }
 
+/** `steps` steps from the one that plants (#1868: the hold's ticks before it left out). */
 function direct(r: RunRules, steps: number): RunStep[] {
 	const input = plantOnce();
 	let run = startRun(r, START);
 	const out: RunStep[] = [];
-	for (let i = 0; i < steps; i++) {
+	for (let i = 0; i < steps + HOLD_TICKS; i++) {
 		const s = stepRun(run, input, r);
 		run = s.run;
 		out.push(s);
 	}
-	return out;
+	return out.slice(HOLD_TICKS);
 }
 
 function loopback(r: RunRules, steps: number): RunStep[] {
@@ -118,12 +125,12 @@ function loopback(r: RunRules, steps: number): RunStep[] {
 	const client = createNetClient(createLoopback());
 	let run: Run = client.start(START, r);
 	const out: RunStep[] = [];
-	for (let i = 0; i < steps; i++) {
+	for (let i = 0; i < steps + HOLD_TICKS; i++) {
 		const s = client.step(run, input, r);
 		run = s.run;
 		out.push(s);
 	}
-	return out;
+	return out.slice(HOLD_TICKS);
 }
 
 describe("the barrage's warning in a run (#1618)", () => {

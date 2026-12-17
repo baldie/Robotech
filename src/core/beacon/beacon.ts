@@ -220,6 +220,12 @@ export interface Beacon {
 	readonly strike: Strike | null;
 	/** The foes marked now (#927), by id (#1540, body/foes `idOf`): drawn over them. */
 	readonly marked: readonly number[];
+	/**
+	 * The Use went down on a roof with it in hand (#1868) and has not been let
+	 * go: its short hold (core/hold `HOLDS.beacon`, from that press) plants it.
+	 * A hold begun anywhere else (off the roof, on the pick-up) never does.
+	 */
+	readonly pressed?: true;
 }
 
 export function createBeacon(): Beacon {
