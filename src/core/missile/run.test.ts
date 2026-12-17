@@ -9,9 +9,13 @@ import { defaultGuardianTuning, stepGuardian } from '../guardian/guardian';
 import { gunAim } from '../guardian/view';
 import type { Lead } from '../guide/lead';
 import { defaultMissionTuning } from '../mission/sequencer';
+import { FOE_SHIELDS } from '../combat/foeShield';
+import { length, scale, sub, type Vec3 } from '../math';
 import {
+	applyHit,
 	contactMade,
 	createRun,
+	lockedAt,
 	missileReady,
 	missileTarget,
 	stepRun,
@@ -19,7 +23,7 @@ import {
 	type RunInput,
 	type RunRules
 } from '../run';
-import { MISSILE } from './missile';
+import { AIM_UNNAMED, MISSILE } from './missile';
 
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
 const street = box({ x: 0, y: -30, z: 0 }, { x: 5000, y: 30, z: 5000 });
@@ -158,5 +162,105 @@ describe('the missiles in the run (#221)', () => {
 		expect(contactMade(false, contact)).toBe(true);
 		// Gone in at the breach, or shot down: still made, so the button does not blink.
 		expect(contactMade(true, run)).toBe(true);
+	});
+});
+
+describe('the reticle draws the lock the sim picked (#1978)', () => {
+	it('marks the visible foe the salvo goes for, never the one on the nose behind a building', () => {
+		// A building across the line up the street: the foe dead ahead stands behind it.
+		const wall = box({ x: 0, y: 100, z: 250 }, { x: 30, y: 100, z: 10 });
+		const base = rules();
+		const r: RunRules = { ...base, occluders: boxOccluders([street, wall]) };
+		const hidden: Lead = { ...intruder('heavy', 500), id: 1 };
+		const at = { x: 120, y: 60, z: 500 };
+		const seen: Lead = { ...intruder('heavy'), position: at, before: at, id: 2 };
+		let run: Run = {
+			...createRun(r, 'deck'),
+			lead: hidden,
+			waves: { index: 0, phase: 'fighting', phaseMs: 0, escorts: [seen] }
+		};
+		const input = pilot({ missile: [60] });
+		for (let k = 0; k < 60 * 4; k++) {
+			run = stepRun(run, input, r).run;
+			const drawn = lockedAt(run);
+			if (k < 60) {
+				// The page's own pick, blind to the building, marked the hidden one till the lock held.
+				if (k === 0) expect(missileTarget(run)).toBe(run.lead!.position);
+				expect(drawn).toBe(run.waves!.escorts[0]!.position);
+				expect(run.missiles!.lock.on).toBe(2);
+			}
+		}
+		// The salvo went where the reticle was: the seen foe took it, the hidden one nothing.
+		expect(run.waves!.escorts[0]?.health.left ?? 0).toBeLessThan(seen.health.left);
+		expect(run.lead!.health.left).toBe(hidden.health.left);
+	});
+
+	it('draws nothing when the sim aims at nothing', () => {
+		const r = rules();
+		const run = stepRun(createRun(r, 'deck'), pilot({ missile: [] }), r).run;
+		expect(run.missiles!.aim).toBeNull();
+		expect(lockedAt(run)).toBeNull();
+	});
+
+	it("draws space's one intruder, which has no id", () => {
+		const r = rules();
+		const run = createRun(r, 'deck');
+		const intr = {
+			position: { x: 0, y: 60, z: 600 },
+			orientation: { x: 0, y: 0, z: 0, w: 1 },
+			visible: true
+		};
+		const chase = { ...run, mission: { ...run.mission, phase: 'chase' as const, intruder: intr } };
+		const aimed = { ...chase, missiles: { ...chase.missiles!, aim: AIM_UNNAMED } };
+		expect(lockedAt(aimed)).toBe(intr.position);
+		// Gone in at the breach: the aim is stale, and nothing is drawn.
+		expect(lockedAt({ ...aimed, mission: { ...aimed.mission, intruder: null } })).toBeNull();
+	});
+});
+
+describe("a foe's shield flares from the hit's own side (#1978)", () => {
+	// A shielded foe 300 m ahead of the craft, and blows from every side of it.
+	const r = { ...rules(), foeShields: FOE_SHIELDS };
+	const run: Run = { ...createRun(r, 'deck'), lead: intruder('heavy', 300) };
+	const foe = run.lead!.position;
+	const side = (v: Vec3) => scale(sub(v, foe), 1 / length(sub(v, foe)));
+	const flare = (extra: object) => {
+		const struck = applyHit(
+			run,
+			{ victim: { kind: 'foe', index: 0 }, damage: DAMAGE.dumbfire, ...extra },
+			r
+		);
+		return struck.run.lead!.shield!.direction;
+	};
+	const blast = { x: foe.x + 20, y: foe.y, z: foe.z };
+	const shooter = { x: foe.x - 100, y: foe.y, z: foe.z - 100 };
+
+	it('a blast (a dumbfire, a barrage round) flares toward the burst, not the craft', () => {
+		const d = flare({ source: blast, shooter });
+		expect(d.x).toBeCloseTo(1, 6);
+		expect(d.z).toBeCloseTo(0, 6);
+	});
+
+	it('a shot with only a shooter flares toward the shooter', () => {
+		const d = flare({ shooter });
+		const want = side(shooter);
+		expect(d.x).toBeCloseTo(want.x, 6);
+		expect(d.z).toBeCloseTo(want.z, 6);
+	});
+
+	it('with only where it struck, toward that; with nothing, toward the craft as before', () => {
+		const at = { x: foe.x, y: foe.y + 5, z: foe.z };
+		expect(flare({ at }).y).toBeCloseTo(1, 6);
+		const d = flare({});
+		const want = side(run.craft.position);
+		expect(d.x).toBeCloseTo(want.x, 6);
+		expect(d.y).toBeCloseTo(want.y, 6);
+		expect(d.z).toBeCloseTo(want.z, 6);
+	});
+
+	it('a gun round from the craft flares exactly as today', () => {
+		const d = flare({ shooter: run.craft.position, damage: DAMAGE.round });
+		const want = side(run.craft.position);
+		expect(d).toEqual(want);
 	});
 });

@@ -4,6 +4,7 @@ import { box } from '../collision/proxy';
 import type { FlightState } from '../flight/model';
 import { createMode } from '../guardian/mode';
 import {
+	AIM_UNNAMED,
 	createMissiles,
 	MISSILE,
 	MISSILE_SLOTS,
@@ -220,5 +221,20 @@ describe('a burst knows where it was fired from (#1486)', () => {
 			bursts.push(...stepMissiles(state, false, true, on, world, STEP).bursts);
 		expect(bursts.length).toBe(MISSILE.salvo);
 		for (const b of bursts) expect(b.from).toEqual(craft.position);
+	});
+});
+
+describe('the aim the reticle draws (#1978)', () => {
+	it('is the target this step: its id, AIM_UNNAMED with none, null without one, ready or not', () => {
+		const state = createMissiles();
+		stepMissiles(state, false, true, craft, { ...ahead(), targetId: 7 }, STEP);
+		expect(state.aim).toBe(7);
+		stepMissiles(state, false, false, craft, ahead(), STEP);
+		expect(state.aim).toBe(AIM_UNNAMED);
+		stepMissiles(state, false, true, craft, { occluders: null, target: null }, STEP);
+		expect(state.aim).toBeNull();
+		// A dumbfire never locks, but the reticle still marks what it would fly at.
+		stepMissiles(state, false, true, craft, { ...ahead(), load: 'dumbfire', targetId: 3 }, STEP);
+		expect(state.aim).toBe(3);
 	});
 });
