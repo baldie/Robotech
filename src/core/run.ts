@@ -4957,9 +4957,12 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 	if (onRoute(run.arrival)) return { run: descend(run, rules), contact: null, hit: null };
 	const clock = run.clock + STEP_MS;
 	const arrival = run.arrival && stepArrival(run.arrival, run.craft, STEP_MS).arrival;
+	// Only the run's own wake sets the speed bonus (#1977): a record's is dropped.
+	const hands: InputIntent = { ...read };
+	delete hands.speedBonus;
 	const weighedIntent = run.arrival
-		? weighed(read, run.craft.speed, controlWeight(run.arrival), rules)
-		: read;
+		? weighed(hands, run.craft.speed, controlWeight(run.arrival), rules)
+		: hands;
 	const live = flying(run.mission);
 	// Slipstream (#267): in the chase only, and only while the player flies.
 	const wake = rules.slipstream
