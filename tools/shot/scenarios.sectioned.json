@@ -407,6 +407,31 @@
 		],
 		"camera": "craft,26,~120,6"
 	},
+	"fighter-landed": {
+		"about": "The fighter landed and stopped on the boulevard, the game's own chase seat behind it (#1841)",
+		"query": "biome=city&cityseed=5&intro=0&at=landing",
+		"frame": 420,
+		"steps": [
+			{
+				"frame": 1,
+				"down": ["ArrowDown"]
+			}
+		],
+		"hud": true
+	},
+	"fighter-landed-phone": {
+		"about": "The fighter landed and stopped on the boulevard on a phone, the game's own chase seat behind it (#1841)",
+		"query": "biome=city&cityseed=5&intro=0&at=landing",
+		"frame": 420,
+		"steps": [
+			{
+				"frame": 1,
+				"down": ["ArrowDown"]
+			}
+		],
+		"hud": true,
+		"device": "phone"
+	},
 	"landing-roof": {
 		"about": "The fighter set down on a helipad roof on its gear, taxiing toward the far edge (#1630 review)",
 		"query": "biome=city&cityseed=5&intro=0&at=landingroof",
