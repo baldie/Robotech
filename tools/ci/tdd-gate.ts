@@ -409,6 +409,14 @@ export async function runBatchGate(options: BatchGateOptions): Promise<GateVerdi
 	return { status, lines };
 }
 
+export async function gateFor(
+	options: GateOptions & { pr?: PullRequestEvent | null }
+): Promise<GateVerdict> {
+	const { pr, ...gate } = options;
+	void pr;
+	return runTddGate(gate);
+}
+
 /** Removes a borrowed node_modules link itself, never what it points at. */
 export function unlinkBorrowed(path: string): void {
 	try {

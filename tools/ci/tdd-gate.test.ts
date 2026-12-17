@@ -7,7 +7,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 // The batch gate (#1912), its own line apart from the gate's.
-import { runBatchGate, type BatchGateMember } from './tdd-gate.ts';
+import { gateFor, runBatchGate, type BatchGateMember } from './tdd-gate.ts';
+import { batchBody } from '../autonomy/merge-batch.ts';
 
 import { isBatchHead, runTddGate, type GateVerdict } from './tdd-gate.ts';
 
@@ -171,6 +172,98 @@ describe('a merge batch (#1776, #1912)', () => {
 		]);
 		expect(gone.status).toBe('refused');
 		says(gone, /#4: .*not in the batch/);
+	});
+});
+
+describe('which gate a pull request gets (#1912 review)', () => {
+	const MUL = 'src/core/net/mul.ts';
+	const MUL_TEST = 'src/core/net/mul.test.ts';
+	const MUL_CODE = 'export const mul = (a: number, b: number): number => a * b;\n';
+	const MUL_CASES = [
+		"import { expect, it } from 'vitest';",
+		"import { mul } from './mul.ts';",
+		"it('multiplies', () => expect(mul(2, 3)).toBe(6));"
+	].join('\n');
+	const COMMENTED = '// The product.\n' + MUL_CODE;
+
+	/** Main, #1 test-first, #2 a restructure, merged into a batch branch. */
+	function batch() {
+		const r = repo({ [MUL]: MUL_CODE, [MUL_TEST]: MUL_CASES });
+		r.commit('tests', { [TEST]: cases(ADDS), [MOD]: STUB });
+		const one = r.commit('code', { [MOD]: CODE });
+		r.git('checkout', '-q', '-b', 'two', 'main');
+		r.commit('comment', { [MUL]: COMMENTED });
+		r.commit(`Mutation: add instead of multiply\n\nPinned: ${MUL_TEST}`, {
+			[MUL]: COMMENTED.replace('a * b', 'a + b')
+		});
+		const two = r.commit('Revert the mutation', { [MUL]: COMMENTED });
+		r.git('checkout', '-q', '-b', 'batch/m0-1-2', 'main');
+		r.git('merge', '-q', '--no-ff', '-m', 'Merge batch: #1', one);
+		r.git('merge', '-q', '--no-ff', '-m', 'Merge batch: #2', two);
+		const base = r.git('rev-parse', 'main');
+		const body = batchBody(
+			{
+				base,
+				members: [
+					{ number: 1, sha: one },
+					{ number: 2, sha: two }
+				],
+				suspects: []
+			},
+			{ 2: ['No new behaviour: a comment only'] }
+		);
+		const pr = {
+			base: { sha: base, repo: { full_name: 'baldie/Robotech' } },
+			head: { sha: 'h', ref: 'batch/m0-1-2', repo: { full_name: 'baldie/Robotech' } },
+			user: { login: 'robotech-runner[bot]' },
+			body
+		};
+		const gate = (event: typeof pr) =>
+			gateFor({
+				cwd: r.dir,
+				base: 'main',
+				head: 'batch/m0-1-2',
+				body: event.body,
+				pr: event,
+				nodeModules: NODE_MODULES
+			});
+		return { r, pr, gate };
+	}
+
+	it.concurrent('a batch the sweep opened is gated member by member', async () => {
+		const b = batch();
+		const verdict = await b.gate(b.pr);
+		expect(verdict.status).toBe('passed');
+		says(verdict, /#2: TDD gate: passed \(no new behaviour\)/);
+	});
+
+	it.concurrent('a batch tag in any other PR gets the ordinary gate', async () => {
+		const b = batch();
+		const forged = await b.gate({ ...b.pr, head: { ...b.pr.head, ref: 'issue-9' } });
+		expect(forged.status).toBe('refused');
+		expect(forged.lines.join('\n')).not.toMatch(/merge batch/);
+		const notApp = await b.gate({ ...b.pr, user: { login: 'baldie' } });
+		expect(notApp.status).toBe('refused');
+	});
+
+	it.concurrent('refuses gated code that only a merge commit brings', async () => {
+		const r = repo();
+		const side = r.commit('prose', { 'README.md': 'base\nmore\n' });
+		r.git('checkout', '-q', '-b', 'batch/m0-1', 'main');
+		r.git('merge', '-q', '--no-ff', '--no-commit', side);
+		mkdirSync(join(r.dir, 'src/core/net'), { recursive: true });
+		writeFileSync(join(r.dir, 'src/core/net/evil.ts'), 'export const evil = 1;\n');
+		r.git('add', '-A');
+		r.git('commit', '-q', '-m', 'Merge batch: #1');
+		const verdict = await runBatchGate({
+			cwd: r.dir,
+			base: 'main',
+			head: 'batch/m0-1',
+			members: [{ number: 1, sha: side, body: '' }],
+			nodeModules: NODE_MODULES
+		});
+		expect(verdict.status).toBe('refused');
+		says(verdict, /src\/core\/net\/evil\.ts.*no member/);
 	});
 });
 
