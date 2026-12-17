@@ -440,3 +440,16 @@ export function pickDeath(search: string): DeathTuning | null {
 export function deadlyRoam(rules: RoamRules): RoamRules {
 	return { ...rules, tuning: { ...rules.tuning, nearest: 0 } };
 }
+
+/** Stub (#1823): the hull's maximum, read in one place. Filled in by the next commit. */
+export function hullMax(_death: DeathState, _tuning: DeathTuning): number {
+	return 0;
+}
+
+/** Stub (#1823): the hull as HUD ticks. Filled in by the next commit. */
+export function hullBar(
+	_death: DeathState,
+	_tuning: DeathTuning
+): { readonly level: number; readonly max: number } {
+	return { level: 0, max: 0 };
+}

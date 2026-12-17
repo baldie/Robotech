@@ -157,3 +157,8 @@ export function createMeterBars(
 		}
 	};
 }
+
+/** Stub (#1823): `?hullrow=off`, a `view` switch. Filled in by the next commit. */
+export function pickHullRow(_search: string): boolean {
+	return false;
+}

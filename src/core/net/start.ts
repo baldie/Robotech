@@ -376,3 +376,8 @@ export function isRunStart(x: unknown): x is RunStart {
 		x['stages'].every(isStage)
 	);
 }
+
+/** Stub (#1823): `?shothull=N`. Filled in by the next commit. */
+export function shotHull(_search: string): number {
+	return 0;
+}
