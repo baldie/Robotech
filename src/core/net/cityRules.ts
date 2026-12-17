@@ -34,6 +34,7 @@ import { createReachFinder, type ReachFinder } from '../guardian/reachTargets';
 import { cityLearned, type AlarmList, type LearnedCode } from '../mind/cityLearned';
 import type { Protoculture } from '../onfoot/protoculture';
 import { pickEconomy } from '../economy/economy';
+import { dollOrder } from '../economy/dolls';
 import { HAND, handEnabled } from '../hand/hand';
 import { pickStrafe } from '../input/strafe';
 import type { Vec3 } from '../math';
@@ -59,7 +60,7 @@ import { LOOK, pickLookTilt } from '../guardian/look';
 import { fighterAim } from '../gun/gun';
 import { pickMeters } from '../meters/meters';
 import type { RunRules } from '../run';
-import { pickWaves } from '../waves/waves';
+import { pickWaves, withRauSwitch } from '../waves/waves';
 import {
 	buildSpaceRules,
 	type CityRulesData,
@@ -196,11 +197,17 @@ export function buildCityRules(
 				)
 			: null,
 		// The waves (#447): the intruder you followed in is the first.
-		waves: pickWaves(search),
+		// The green Queadluun-Rau among them from wave 3 (#1834), `?rau=off` (`sim`) the kill switch.
+		waves: withRauSwitch(pickWaves(search), search),
 		// The endless-waves economy (#1616, Options > Experimental): dolls to spend at the depots.
 		// Only with the waves: the store opens in their countdown, so without them dolls would
 		// fill a wallet nothing can spend (#1819).
 		economy: pickWaves(search) ? pickEconomy(search) : null,
+		// ...whose dolls come over time (#1822): a third at the start, more each cleared wave.
+		dolls:
+			pickWaves(search) && pickEconomy(search) && pickProtoculture(search)
+				? dollOrder(sim.layout)
+				: null,
 		// Raids (#834, `?raids=off`): a fresh seed every raid; touchdown (#1033), `?landing=off` hovers;
 		// their smooth flight in (#1471, standard; `?raidflight=rigid` the straight legs, `sim`).
 		raid:

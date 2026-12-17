@@ -267,7 +267,7 @@ function nearestHolders<T extends Target>(ts: readonly T[], x: number, z: number
 }
 
 export function createRadar(
-	protoculture: Pick<Protoculture, 'known' | 'collected'>,
+	protoculture: Pick<Protoculture, 'known' | 'collected'> & Partial<Pick<Protoculture, 'shown'>>,
 	world: RadarWorld,
 	/** A building's floors that hide one, by the roll alone, and their heights. */
 	guessFloors: (id: number) => readonly { readonly floor: number; readonly y: number }[],
@@ -319,6 +319,15 @@ export function createRadar(
 	}
 
 	/** What is still to find in the buildings within `reach` of (x, z), guessing one more if it may. */
+	/**
+	 * Still to find: not collected, and (#1822, the Endless economy's dolls
+	 * arriving over time) come already. A guess has no doll to say so, so its
+	 * building and floor stand for one.
+	 */
+	const open = (t: Target) =>
+		!protoculture.collected.has(t.id) &&
+		(!t.guess || !protoculture.shown || protoculture.shown({ id: t.id, building: t.building }));
+
 	function targets(x: number, z: number, reach: number): Target[] {
 		const ids = world.at(x, z, reach);
 		let next = -1,
@@ -334,7 +343,7 @@ export function createRadar(
 			}
 			const g = guesses.get(id);
 			if (g) {
-				for (const t of g) if (!protoculture.collected.has(t.id)) out.push(t);
+				for (const t of g) if (open(t)) out.push(t);
 				continue;
 			}
 			const d = toLot(world.layout.buildings[id]!.lot, x, z);
@@ -349,7 +358,7 @@ export function createRadar(
 		for (let n = 0; n < RADAR.budget && next >= 0; n++) {
 			const g = guess(next);
 			guesses.set(next, g);
-			for (const t of g) if (!protoculture.collected.has(t.id)) out.push(t);
+			for (const t of g) if (open(t)) out.push(t);
 			next = -1;
 		}
 		return out;

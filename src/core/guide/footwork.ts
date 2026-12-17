@@ -84,6 +84,17 @@ export const FOOTWORK = {
 		chance: 1,
 		flinchMs: 200
 	},
+	// The green Queadluun-Rau (#1834): the boss's dance, a little slower and with a breath in it.
+	armour: {
+		back: 0,
+		backOut: 0,
+		backSpeed: 0,
+		lateral: 1,
+		sideSpeed: 14,
+		restMs: [300, 900],
+		chance: 1,
+		flinchMs: 400
+	},
 	// The siege walker (#1836): never a step back, and slow to the side; it stands to shoot.
 	siege: {
 		back: 0,
