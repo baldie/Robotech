@@ -261,12 +261,33 @@ describe('the TDD gate (#1557)', () => {
 });
 
 describe('a merge batch (#1776)', () => {
-	it('skips batch heads, whose range holds several PRs that each passed on their own', () => {
-		expect(isBatchHead('batch/733c339-1802-1814')).toBe(true);
+	const batch = {
+		base: { sha: 'b', repo: { full_name: 'baldie/Robotech' } },
+		head: { sha: 'h', ref: 'batch/733c339-1802-1814', repo: { full_name: 'baldie/Robotech' } },
+		user: { login: 'robotech-runner[bot]' },
+		body: '<!-- merge-batch: {"base":"733c339","members":[]} -->\nThe merge sweep (#1776) tests these PRs together'
+	};
+	it('skips a batch the sweep opened: same repo, the app, the batch state', () => {
+		expect(isBatchHead(batch)).toBe(true);
 	});
-	it('still gates every ordinary branch', () => {
-		for (const ref of ['issue-1765', 'fix-main-1670', 'keel-batch', undefined, null, '']) {
-			expect(isBatchHead(ref)).toBe(false);
+	it('gates a batch-named branch from a fork', () => {
+		expect(
+			isBatchHead({ ...batch, head: { ...batch.head, repo: { full_name: 'someone/Robotech' } } })
+		).toBe(false);
+		expect(isBatchHead({ ...batch, head: { ...batch.head, repo: null } })).toBe(false);
+	});
+	it('gates a batch-named branch opened by anyone but the app', () => {
+		expect(isBatchHead({ ...batch, user: { login: 'baldie' } })).toBe(false);
+		expect(isBatchHead({ ...batch, user: null })).toBe(false);
+	});
+	it('gates a batch-named branch whose body carries no batch state', () => {
+		expect(isBatchHead({ ...batch, body: 'Merge batch: #1802' })).toBe(false);
+		expect(isBatchHead({ ...batch, body: null })).toBe(false);
+	});
+	it('gates every ordinary branch, even one the app opened', () => {
+		for (const ref of ['issue-1765', 'fix-main-1670', 'keel-batch', '']) {
+			expect(isBatchHead({ ...batch, head: { ...batch.head, ref } })).toBe(false);
 		}
+		expect(isBatchHead(undefined)).toBe(false);
 	});
 });

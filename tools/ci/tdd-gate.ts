@@ -33,7 +33,7 @@
 //
 //   node tools/ci/tdd-gate.ts [--base origin/main] [--head HEAD] [--body-file f | --body text]
 //
-// Plain Node (erasable TypeScript, node: only).
+// Plain Node (erasable TypeScript, node: only, plus merge-batch.ts's BATCH_PREFIX).
 import { execFileSync, spawn } from 'node:child_process';
 import {
 	existsSync,
@@ -49,6 +49,8 @@ import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
+
+import { BATCH_PREFIX } from '../autonomy/merge-batch.ts';
 
 export interface GateOptions {
 	/** The repo to read. */
@@ -79,15 +81,34 @@ const isProse = (file: string) =>
 const isCode = (file: string) => !isTest(file) && !isProse(file);
 const isGated = (file: string) => !isTest(file) && MULTIPLAYER.some((re) => re.test(file));
 
+/** The pull request in CI's event file: the fields the gate reads. */
+export interface PullRequestEvent {
+	base?: { sha?: string; repo?: { full_name?: string } | null };
+	head?: { sha?: string; ref?: string; repo?: { full_name?: string } | null };
+	user?: { login?: string } | null;
+	body?: string | null;
+}
+
+/** The app that opens merge batches (the sweep runs on Actions, so #1064's proxy does not apply). */
+export const BATCH_AUTHOR = 'robotech-runner[bot]';
+
 /**
- * A merge batch's head (#1776: `batch/…`, merge-batch.ts's BATCH_PREFIX). Its
- * base..head holds every member's commits, so the gate would judge each
- * member's tests against the first member's test-only commit and refuse the
- * batch. Each member passed the gate on its own PR, at the head the batch pins,
- * so a batch skips it.
+ * A merge batch the sweep opened (#1776). Its base..head holds every member's
+ * commits, so the gate would judge each member's tests against the first
+ * member's test-only commit and refuse the batch. Each member passed the gate
+ * on its own PR, at the head the batch pins, so a batch skips it.
+ *
+ * The branch name alone is not proof: anyone can push `batch/x` (or open one
+ * from a fork) on a gate-red PR's commit, and the sweep reads checks by sha.
+ * So it must also be same-repo, opened by the app, and carry the batch state.
  */
-export const isBatchHead = (ref: string | null | undefined): boolean =>
-	!!ref && ref.startsWith('batch/');
+export function isBatchHead(pr: PullRequestEvent | null | undefined): boolean {
+	if (!pr?.head?.ref?.startsWith(BATCH_PREFIX)) return false;
+	const headRepo = pr.head.repo?.full_name;
+	if (!headRepo || headRepo !== pr.base?.repo?.full_name) return false;
+	if (pr.user?.login !== BATCH_AUTHOR) return false;
+	return /<!-- merge-batch: \{.*?\} -->/.test(pr.body ?? '');
+}
 
 /** One case's result: file plus its describe titles and title, joined by ` > `. */
 interface CaseResult {
@@ -510,16 +531,9 @@ async function main(argv: string[]) {
 		(flag('--body-file') ? readFileSync(flag('--body-file')!, 'utf8') : undefined);
 	const event = process.env.GITHUB_EVENT_PATH;
 	if (process.env.GITHUB_EVENT_NAME?.startsWith('pull_request') && event && existsSync(event)) {
-		const pr = (
-			JSON.parse(readFileSync(event, 'utf8')) as {
-				pull_request?: {
-					base?: { sha?: string };
-					head?: { sha?: string; ref?: string };
-					body?: string | null;
-				};
-			}
-		).pull_request;
-		if (isBatchHead(pr?.head?.ref)) {
+		const pr = (JSON.parse(readFileSync(event, 'utf8')) as { pull_request?: PullRequestEvent })
+			.pull_request;
+		if (isBatchHead(pr)) {
 			console.log(
 				`TDD gate: merge batch ${pr?.head?.ref}, skipped (each member passed it on its own PR).`
 			);
