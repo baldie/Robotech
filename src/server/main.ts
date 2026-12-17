@@ -1,0 +1,26 @@
+/**
+ * `npm run mp:server` (#1799): the multiplayer server on its pinned port
+ * (core/net/host `MP_SERVER_PORT`), for development and for phase 1b's two
+ * machines. A host that names its own port (`PORT`, as Cloud Run does, #1586)
+ * gets that one. `MP_ORIGINS` adds allowed origins, comma separated: a second
+ * machine on the same network opening the game from this one's dev server.
+ * Turn on Options > Experimental > Multiplayer tracer: two tabs, and through
+ * the server, in each browser. A page dials ws://localhost:4188, its own
+ * machine, so a second machine adds `?mpserver=ws://<this machine's LAN
+ * address>:4188` to its link to reach this one.
+ */
+import process from 'node:process';
+import { MP_SERVER_PORT } from '../core/net/host';
+import { startMpServer } from './host';
+
+const port = Number(process.env['PORT']) || MP_SERVER_PORT;
+const origins = (process.env['MP_ORIGINS'] ?? '')
+	.split(',')
+	.map((o) => o.trim())
+	.filter(Boolean);
+const server = await startMpServer({ port, origins });
+console.log(`Multiplayer server on ws://localhost:${server.port} (Ctrl+C stops it)`);
+if (origins.length) console.log(`Also allowing: ${origins.join(', ')}`);
+const stop = () => void server.close().then(() => process.exit(0));
+process.on('SIGINT', stop);
+process.on('SIGTERM', stop);

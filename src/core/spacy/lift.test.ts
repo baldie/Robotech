@@ -1,14 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { SpacyHangar } from '../city/spacyHangar';
-import { REPAIR } from '../depot/repair';
-import { USE_HOLD_MS } from '../input/useHold';
+import { HOLDS, holdProgress } from '../hold/hold';
 import {
 	createLift,
 	deckTop,
 	LIFT,
-	liftFill,
 	liftHold,
 	liftOffer,
+	liftUseHold,
 	stepLift,
 	type LiftSees,
 	type SpacyLift
@@ -71,7 +70,7 @@ describe("the hangar's lift (#1258)", () => {
 
 	it('rides down on the hold, holding the machine on its deck, and up again on a new hold', () => {
 		const open = run(createLift(), on(), LIFT.doorMs + 100);
-		const going = run(open, { ...on(), held: true }, LIFT.holdMs + 20);
+		const going = run(open, { ...on(), held: true }, HOLDS.lift + 20);
 		expect(going.ride).toBe('down');
 		expect(liftHold(H, going)).toBeCloseTo(deckTop(H, going.deck) + STAND, 6);
 		// Held all the way, it still makes one ride: down, and a stop.
@@ -84,28 +83,29 @@ describe("the hangar's lift (#1258)", () => {
 		const bottom = { ...on(1) };
 		const free = stepLift(H, down, bottom, 16);
 		expect(liftOffer(free)).toBe('raise');
-		const up = run(free, { ...bottom, held: true }, LIFT.holdMs + 20);
+		const up = run(free, { ...bottom, held: true }, HOLDS.lift + 20);
 		expect(up.ride).toBe('up');
 		expect(run(up, bottom, LIFT.rideMs + 200).deck).toBe(0);
 	});
 
 	it('keeps its door open while the deck is down', () => {
 		const open = run(createLift(), on(), LIFT.doorMs + 100);
-		const going = run(open, { ...on(), held: true }, LIFT.holdMs + 20);
+		const going = run(open, { ...on(), held: true }, HOLDS.lift + 20);
 		const down = run(going, on(), LIFT.rideMs + 200);
 		const gone = { ...on(1), craft: { x: 30, y: H.floor + STAND, z: -40 }, soles: H.floor };
 		expect(run(down, gone, 3000).door).toBe(1);
 	});
 
 	it("takes the Use's normal hold, the ring filling, and letting go early cancels it (#1730)", () => {
-		// One shared value: the repair's hold, the Use's other hold with a ring.
-		expect(LIFT.holdMs).toBe(USE_HOLD_MS);
-		expect(REPAIR.holdMs).toBe(USE_HOLD_MS);
+		// One shared table (#1764): the lift's hold is the repair's, the Use's other hold with a ring.
+		expect(HOLDS.lift).toBe(5000);
+		expect(HOLDS.lift).toBe(HOLDS.repair);
+		const liftFill = (l: SpacyLift) => holdProgress(liftUseHold(l));
 		const open = run(createLift(), on(), LIFT.doorMs + 100);
 		expect(liftFill(open)).toBe(0);
 		const held = { ...on(), held: true };
 		// Held well past the tap boundary (350 ms), the deck has not started: the ring is part-filled.
-		const half = run(open, held, LIFT.holdMs / 2);
+		const half = run(open, held, HOLDS.lift / 2);
 		expect(half.ride).toBeNull();
 		expect(half.deck).toBe(0);
 		expect(liftFill(half)).toBeGreaterThan(0.45);
@@ -114,7 +114,7 @@ describe("the hangar's lift (#1258)", () => {
 		const dropped = stepLift(H, half, on(), 16);
 		expect(dropped.ride).toBeNull();
 		expect(liftFill(dropped)).toBe(0);
-		const again = run(dropped, held, LIFT.holdMs - 100);
+		const again = run(dropped, held, HOLDS.lift - 100);
 		expect(again.ride).toBeNull();
 		// The ring completes: the ride starts.
 		const going = run(again, held, 200);
@@ -123,7 +123,7 @@ describe("the hangar's lift (#1258)", () => {
 		// Up again from the hall takes the same hold.
 		const down = run(going, held, LIFT.rideMs + 200);
 		const bottom = stepLift(H, down, on(1), 16);
-		expect(run(bottom, { ...on(1), held: true }, LIFT.holdMs - 100).ride).toBeNull();
-		expect(run(bottom, { ...on(1), held: true }, LIFT.holdMs + 100).ride).toBe('up');
+		expect(run(bottom, { ...on(1), held: true }, HOLDS.lift - 100).ride).toBeNull();
+		expect(run(bottom, { ...on(1), held: true }, HOLDS.lift + 100).ride).toBe('up');
 	});
 });
