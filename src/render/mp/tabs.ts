@@ -1,6 +1,6 @@
 /**
- * The multiplayer tracer on the page (#1556, Options > Experimental >
- * Multiplayer tracer: two tabs). Loaded by main.ts only while `?mptabs=on`.
+ * The multiplayer tracer on the page (#1556). Its Options toggle is deleted
+ * (#1880 A, #1898): main.ts loads this only for `?mpghosts=N` (debug, #1808).
  *
  * The page flies its own craft through its own local server, as single player
  * does, and is the truth about it. After each fixed step it hands the room
