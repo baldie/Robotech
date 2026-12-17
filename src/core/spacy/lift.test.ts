@@ -14,6 +14,7 @@ import {
 	pastTap,
 	stepLift,
 	type LiftSees,
+	type LiftTuning,
 	type SpacyLift
 } from './lift';
 
@@ -131,7 +132,7 @@ describe("the hangar's lift (#1258)", () => {
 
 	it('a longer hold than the press counts the rest in core, its ring filling, letting go early cancels it (#1730)', () => {
 		// The lift's own hold past the tap, as it was with the repair's 5 s: core fills that share.
-		const t = { ...LIFT, holdMs: HOLD_MS + 1000 };
+		const t = { ...LIFT, holdMs: HOLD_MS + 1000 } as unknown as LiftTuning;
 		expect(pastTap(t)).toBe(1000);
 		const open = run(createLift(), on(), LIFT.doorMs + 100);
 		const held = { ...on(), held: true };
