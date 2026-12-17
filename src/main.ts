@@ -309,7 +309,9 @@ import type { BlastDoorAudio } from './ui/blastDoorAudio';
 import type { Quat, Vec3 } from './core/math';
 import type { Ear } from './core/audio/intruder';
 import { buildingEvent, impactEvent, pickImpactSound } from './core/audio/city';
-import { buildingParts, footSurface, groundSurface, surfaceAt } from './core/city/surface';
+import { buildingParts, groundSurface, surfaceAt } from './core/city/surface';
+import { footSurface } from './core/place/underfoot';
+import { canShootNow } from './core/place/place';
 import {
 	cityTilt,
 	easeTilt,
@@ -555,6 +557,7 @@ import {
 	restartShown,
 	unlockFromLink
 } from './core/devDevice';
+import { pickMpHost } from './core/net/host';
 import { mpTabsSearch, pickMpTabs, roomCitySearch } from './core/net/mpTabs';
 
 removeCdnDependencies();
@@ -846,8 +849,8 @@ const mpRoom = pickMpTabs(search)
 			.then(async (mp) => {
 				// The page's own pick, as render/city/biome rolls one: its pin, or a new city.
 				const own = pickCitySeed(search, () => Math.floor(Math.random() * 1e6));
-				const join = mp.joinMpRoom(own);
-				return { mp, client: join.client, seed: (await join.seed) ?? own };
+				const join = mp.joinMpRoom(own, undefined, pickMpHost(search));
+				return { mp, client: join.client, host: join.host, seed: (await join.seed) ?? own };
 			})
 			.catch((error: unknown) => {
 				console.warn('The multiplayer tracer could not start', error);
@@ -858,7 +861,13 @@ const mpRoom = pickMpTabs(search)
 const citySearch = roomCitySearch(search, mpRoom?.seed ?? null);
 if (mpRoom)
 	try {
-		mpTabs = mpRoom.mp.startMpTabs(game.scene, document.body, game.shade, mpRoom.client);
+		mpTabs = mpRoom.mp.startMpTabs(
+			game.scene,
+			document.body,
+			game.shade,
+			mpRoom.client,
+			mpRoom.host
+		);
 	} catch (error) {
 		console.warn('The multiplayer tracer could not start', error);
 	}
@@ -4999,7 +5008,9 @@ engine.runRenderLoop(() => {
 		ended === null &&
 		down === null &&
 		!paused &&
-		caps.gun;
+		caps.gun &&
+		// Nothing to fire where the pilot's place says not (#1731, #1763): the hangar.
+		canShootNow(run.places);
 	// Out of the machine (#222): no Transform; Get out at rest on its feet, Get in beside it.
 	// In space (#905) it waits for free flight: the title, the deck and the launch stay as they were.
 	const transformHidden =
@@ -5088,7 +5099,14 @@ engine.runRenderLoop(() => {
 	// The missiles (#221): ready in the fighter the player flies. The button
 	// shows, filling as the pods reload; the seeker pips as the lock builds.
 	const missiles = run.missiles;
-	const launchable = !!missiles && missileReady(run) && ended === null && down === null && !paused;
+	// Never where the pilot's place says not (#1731, #1763): the hangar.
+	const launchable =
+		!!missiles &&
+		missileReady(run) &&
+		ended === null &&
+		down === null &&
+		!paused &&
+		canShootNow(run.places);
 	contact = contactMade(contact, run);
 	missileButton.show(launchable && contact && modeShows(playerMode, 'missile'));
 	// Counted (#442): with the bay empty the button stays, empty, and nothing locks.

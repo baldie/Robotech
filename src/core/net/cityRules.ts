@@ -12,6 +12,7 @@
  * city's chunk (render/city/biome `rules`), the server is handed it
  * (core/net/server `city`), as Guardian's code is.
  */
+import { placeWorld } from '../place/place';
 import { BEACON, beaconEnabled, destroidPost } from '../beacon/beacon';
 import { barrageWarn } from '../beacon/barrage';
 import { DESTROID_CUT, destroidCutOn } from '../beacon/cutscene';
@@ -254,6 +255,8 @@ export function buildCityRules(
 			sim.layout.spacyHangar && data.guardian
 				? { hangar: sim.layout.spacyHangar, tuning: LIFT }
 				: null,
+		// Where each pilot is (#1763, core/place), and its rules: no shooting in the hangar (#1731).
+		places: placeWorld(sim.layout),
 		// The bays are worked out the first time one is lost.
 		spare: spare
 			? {

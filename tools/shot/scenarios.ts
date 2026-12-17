@@ -138,6 +138,24 @@ const hangarFloorScenarios = (): Record<string, Scenario> => ({
 });
 
 export const SCENARIOS: Record<string, Scenario> = {
+	'hangar-no-fire': {
+		about:
+			'No shooting in the U.N. Spacy hangar (#1731, #1763): Guardian parked on the lift in the hall, on a phone; no Fire button, no reticle',
+		query: `${SHOT_CITY}&at=chase&unhangar=on&shotlift=1&death=off`,
+		frame: 60,
+		hud: true,
+		device: 'phone',
+		steps: LIFT
+	},
+	'hangar-no-fire-street': {
+		about:
+			'The same Guardian back up on the street (#1731), on a phone, for comparison: Fire shows again',
+		query: `${SHOT_CITY}&at=backtohull&unhangar=on&death=off`,
+		frame: 60,
+		hud: true,
+		device: 'phone',
+		steps: LIFT
+	},
 	'biome-card-city': {
 		about:
 			'The biome card (#1756, Options > Experimental): opening in the city, black with City Section 2 on it. --at 140 is the first frame after the fade',

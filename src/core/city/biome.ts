@@ -252,7 +252,6 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 	if (at === 'prefab') {
 		// Capture pose (#1295): a Guardian stood across the street from a pre-built building,
 		// a touch off to one side, looking at its front: the first whose spot is in the city.
-		// With `?prefabs=old`, where it would stand: the same pick, for a before and after.
 		const laid = layout.buildings.some((q) => q.prefab) ? layout : withPrefabs(layout);
 		const from = 34;
 		for (const b of laid.buildings) {
