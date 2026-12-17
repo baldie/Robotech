@@ -164,6 +164,19 @@ describe('switches David has decided (#302)', () => {
 		}
 		expect(EXPERIMENTS.map((e) => e.param)).not.toContain('netloop');
 	});
+	it('drops the multiplayer tracer switches deleted by #1880 A (#1898), harmlessly', () => {
+		// An old stored pick hung the launch on LOADING… (#1897) and turned the waves off (#1870).
+		const old = { mptabs: 'on', mphost: 'on' };
+		for (const stale of [old, { mptabs: 'on' }, { mphost: 'on' }]) {
+			const stored = deviceExperiments(memory(JSON.stringify(stale)), true);
+			expect(stored).toEqual({});
+			// No word reaches the link, so the page boots the normal game: no city visit, waves on.
+			expect(experimentSearch('', stored)).toBe('');
+		}
+		const params = EXPERIMENTS.map((e) => e.param);
+		expect(params).not.toContain('mptabs');
+		expect(params).not.toContain('mphost');
+	});
 	it('drops the ten entries David made standard on 2026-12-13 (#1252), harmlessly', () => {
 		const old = {
 			props: 'old',

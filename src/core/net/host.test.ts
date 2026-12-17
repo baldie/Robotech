@@ -23,17 +23,7 @@ describe('the multiplayer server the page connects to (#1799, spec section 4.8)'
 		expect(pickMpHost('?mphost=on&mpserver=javascript:alert(1)')).toBe(MP_SERVER_URL);
 	});
 
-	it('is an Experimental switch, off by default, stacked on the two-tabs tracer', () => {
-		const entry = EXPERIMENTS.find((e) => e.param === 'mphost');
-		expect(entry).toMatchObject({
-			kind: 'switch',
-			label: 'Multiplayer tracer: through the server',
-			issue: 1799,
-			options: [
-				{ value: null, label: 'Off' },
-				{ value: 'on', label: 'On' }
-			]
-		});
-		expect(entry?.about).toMatch(/two tabs/i);
+	it('has no Experimental switch since the tracer toggle went (#1880 A, #1898)', () => {
+		expect(EXPERIMENTS.find((e) => e.param === 'mphost')).toBeUndefined();
 	});
 });
