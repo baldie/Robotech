@@ -87,6 +87,7 @@ import {
 	nextSuspects,
 	parseBatchState,
 	planBatch,
+	settledRun,
 	tddLines,
 	type BatchMember,
 	type BatchPr,
@@ -138,6 +139,10 @@ export interface CheckRun {
 	conclusion: string | null;
 	/** Link to the run; for an Actions job, `.../actions/runs/<run>/job/<job>`. */
 	detailsUrl?: string | null;
+	/** ISO-8601; with a conclusion it marks the run finished whatever `status` says (#1973). */
+	completedAt?: string | null;
+	/** ISO-8601, when the run started: the age of a long wait in the log (#1973). */
+	startedAt?: string | null;
 }
 
 export interface MainCommit {
@@ -154,11 +159,32 @@ export function candidates(prs: OpenPr[], repo: string): OpenPr[] {
 		.sort((a, b) => a.number - b.number);
 }
 
-/** A check's latest run (a re-run has a higher id). */
+/** A check's latest run (a re-run has a higher id), settled (#1973). */
 function latestRun(runs: CheckRun[], name: string): CheckRun | null {
-	return runs
+	const latest = runs
 		.filter((r) => r.name === name)
 		.reduce<CheckRun | null>((a, r) => (a === null || r.id > a.id ? r : a), null);
+	return latest && settledRun(latest);
+}
+
+/** A required check still running after this long gets its age in the log (#1973). */
+export const LONG_WAIT_MS = 2 * 60 * 60_000;
+
+/**
+ * The required checks whose latest run has been running longer than
+ * LONG_WAIT_MS, each as `visual in_progress for 48h`, so a run GitHub left
+ * hanging shows up in the sweep's log (#1973).
+ */
+export function longWaits(runs: CheckRun[], now: Date): string[] {
+	const out: string[] = [];
+	for (const name of REQUIRED_CHECKS) {
+		const latest = latestRun(runs, name);
+		if (!latest || latest.status === 'completed' || !latest.startedAt) continue;
+		const age = now.getTime() - Date.parse(latest.startedAt);
+		if (!(age > LONG_WAIT_MS)) continue;
+		out.push(`${name} ${latest.status} for ${Math.floor(age / 3_600_000)}h`);
+	}
+	return out;
 }
 
 /**
@@ -265,7 +291,7 @@ export interface MainState {
 }
 
 export function mainState(head: string, runs: CheckRun[]): MainState {
-	const ci = runs.filter((r) => r.name === 'ci');
+	const ci = runs.filter((r) => r.name === 'ci').map(settledRun);
 	const newest = (rs: CheckRun[]) =>
 		rs.reduce<CheckRun | null>((a, r) => (a === null || r.id > a.id ? r : a), null);
 	const done = newest(ci.filter((r) => r.status === 'completed'));
@@ -1173,15 +1199,19 @@ async function readyForBatch(
 		if ((pr.labels ?? []).some((l) => KEEP_OUT.includes(l))) continue;
 		const fresh = await deps.getPr(pr.number);
 		if (fresh.draft) continue;
+		const runs = await deps.checkRuns(pr.headSha);
 		const verdict = await gatedVerdict(deps, pr, {
 			mergeableState: fresh.mergeableState,
 			headSha: fresh.headSha,
 			checkedSha: pr.headSha,
-			runs: await deps.checkRuns(pr.headSha),
+			runs,
 			deploys
 		});
 		if (!verdict.merge) {
 			deps.log(`#${pr.number}: not batched, ${verdict.reason}`);
+			for (const wait of longWaits(runs, deps.now())) {
+				deps.log(`#${pr.number}: long wait, ${wait} (#1973)`);
+			}
 			if (verdict.stop) break;
 			continue;
 		}
@@ -1440,7 +1470,11 @@ export function githubDeps(
 		async checkRuns(sha) {
 			const out: CheckRun[] = [];
 			for (let page = 1; page <= 5; page++) {
-				type RawRun = CheckRun & { details_url?: string | null };
+				type RawRun = CheckRun & {
+					details_url?: string | null;
+					completed_at?: string | null;
+					started_at?: string | null;
+				};
 				const body = await api<{ check_runs: RawRun[] }>(
 					`/commits/${sha}/check-runs?per_page=100&page=${page}`
 				);
@@ -1450,7 +1484,9 @@ export function githubDeps(
 						name: r.name,
 						status: r.status,
 						conclusion: r.conclusion,
-						detailsUrl: r.details_url ?? null
+						detailsUrl: r.details_url ?? null,
+						completedAt: r.completed_at ?? null,
+						startedAt: r.started_at ?? null
 					}))
 				);
 				if (body.check_runs.length < 100) break;
