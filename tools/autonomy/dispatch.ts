@@ -24,7 +24,8 @@
 //    tools/autonomy/review-brief.md, and a reviewer holds a slot by the
 //    follow-up lease (#1182) Tower posts first, or while its
 //    `pending` status is under REVIEW_LEASE_MS old), then `critical`, then
-//    `high` issues, then `bug`, then every other `task`, each oldest (lowest
+//    `high` issues, then `bug`, then every other `task`, then a `bug` labelled
+//    `low-priority` (David's call: it waits behind planned tasks), each oldest (lowest
 //    number) first. A review that requested changes sends the PR to a
 //    follow-up, like a red check. An issue held by its status
 //    (`npm run status -- <n> hold`, #1178, #1414), a hold tag in its body, or
@@ -609,7 +610,8 @@ export function waited(since: string | null, now: Date): string {
 	return d > 0 ? `${d}d ${h}h` : h > 0 ? `${h}h ${m}m` : `${m}m`;
 }
 
-export type Tier = 'red-main' | 'follow-up' | 'review' | 'critical' | 'high' | 'bug' | 'task';
+export type Tier =
+	'red-main' | 'follow-up' | 'review' | 'critical' | 'high' | 'bug' | 'task' | 'low-priority';
 const TIERS: readonly Tier[] = [
 	'red-main',
 	'follow-up',
@@ -617,7 +619,8 @@ const TIERS: readonly Tier[] = [
 	'critical',
 	'high',
 	'bug',
-	'task'
+	'task',
+	'low-priority'
 ];
 
 export function tierOf(
@@ -625,7 +628,7 @@ export function tierOf(
 ): Exclude<Tier, 'red-main' | 'follow-up' | 'review'> | null {
 	if (labels.includes('critical')) return 'critical';
 	if (labels.includes('high')) return 'high';
-	if (labels.includes('bug')) return 'bug';
+	if (labels.includes('bug')) return labels.includes('low-priority') ? 'low-priority' : 'bug';
 	if (labels.includes('task')) return 'task';
 	return null;
 }

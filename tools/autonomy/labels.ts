@@ -39,6 +39,11 @@ export const LABELS: readonly LabelDef[] = [
 	{ name: 'high', color: 'a30000', description: 'Bug severity: high' },
 	{ name: 'medium', color: 'e99695', description: 'Bug severity: medium' },
 	{
+		name: 'low-priority',
+		color: 'c5def5',
+		description: "Bug severity: low (David's call); dispatch takes it after tasks"
+	},
+	{
 		name: 'repro-failed',
 		color: 'cfd3d7',
 		description: 'An agent-found bug its builder could not reproduce; dispatch skips it (#1437)'
