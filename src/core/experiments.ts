@@ -104,6 +104,19 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'Dolls become Protoculture to spend: a countdown between waves, and at a depot 1-4 buy a beacon, missiles or a max upgrade; N is Ready',
 		issue: 1616
 	}),
+	// `?endlessboss=fifth` (core/waves pickBosses, endlessLineup): a `sim` choice. Spec §8.3's
+	// endless waves (#1824): the boss every fifth wave (5, 10, 15), the rest bought from a budget.
+	choice({
+		param: 'endlessboss',
+		label: 'Endless: the boss',
+		about:
+			'Endless waves: the boss in every wave (today), or every fifth wave (5, 10, 15) with the rest bought from a growing budget (spec 8.3)',
+		issue: 1824,
+		options: [
+			{ value: 'every', label: 'Every wave' },
+			{ value: 'fifth', label: 'Every fifth wave' }
+		]
+	}),
 	// `?hazards=on` (core/city/hazards pickHazards, render/city/breakablesView): a dented
 	// car's lamps blink amber with its alarm. `?hazards=off` is the default, by link too.
 	toggle({

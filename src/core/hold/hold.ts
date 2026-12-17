@@ -8,9 +8,9 @@
  *   values are today's, moved here unchanged (no new tuning): `press` is the
  *   threshold where any press becomes a hold (core/input/tapHold `HOLD_MS`,
  *   taste:ui, a guess); `repair` is the toolkit's hold beside the Veritech
- *   (core/depot/repair, #446) and `lift` the hangar lift's ride (core/spacy/
- *   lift, #1730: "the normal duration", the repair's), pacing guesses not yet
- *   seen by David.
+ *   (core/depot/repair, #446), a pacing guess not yet seen by David; `lift`
+ *   the hangar lift's ride (core/spacy/lift), timed from the press and tied to
+ *   `press` (#1842, David: the same hold as Battloid to Fighter).
  * - A `Hold` is the record: which action, and how long it has been held. It
  *   lives in core and is stepped on the fixed tick from the input record's
  *   held level (`exitHeld`), never on frame time.
@@ -24,13 +24,20 @@
  * place a player hold's time is written.
  */
 
+/** Any press kept down this long is a hold, not a tap (#315). Taste call (taste:ui): a guess. */
+const PRESS_MS = 350;
+
 export const HOLDS = {
-	/** Any press kept down this long is a hold, not a tap (#315). Taste call (taste:ui): a guess. */
-	press: 350,
+	/** Any press kept down this long is a hold, not a tap (#315). */
+	press: PRESS_MS,
 	/** The toolkit's hold beside the Veritech (#446): long enough to be tense, never a wait. A guess. */
 	repair: 5000,
-	/** The hangar's lift (#1730): held this long past a tap starts a ride. The Use's normal hold, the repair's. */
-	lift: 5000
+	/**
+	 * The hangar's lift: the Use held this long **from the press** starts a ride
+	 * (#1842): Battloid to Fighter's hold, tied to `press`. Its first `press` ms
+	 * are the press becoming a hold, before the input record's `held` is true.
+	 */
+	lift: PRESS_MS
 } as const;
 
 /** A held action's name: one row of `HOLDS`. */

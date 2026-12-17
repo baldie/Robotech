@@ -96,6 +96,12 @@ export interface Lead {
 	/** Its slot's role in a wave (#447, core/waves); absent for the intruder of a run without waves. */
 	readonly role?: Role;
 	/**
+	 * Its edge (#1824, core/waves `edgeOf`, guide/skill `sharpen`): how far
+	 * past the endless waves' cap its wave came, each level a step sharper
+	 * and better armed. Absent or 0: its role's skill as it is.
+	 */
+	readonly edge?: number;
+	/**
 	 * Minmei's song has it (#450, core/cassette): held, reeling (the boss),
 	 * or woken and never held again. Absent or null: it never heard it.
 	 */
