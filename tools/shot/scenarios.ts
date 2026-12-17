@@ -521,15 +521,15 @@ export const SCENARIOS: Record<string, Scenario> = {
 	},
 	'store-depot': {
 		about:
-			"The depot's store (#1616, Experimental > Endless economy; centred, #1723): on foot at the first depot's rack in the countdown, 9 Protoculture, the four items and their prices under the rack's Take",
-		query: `${SHOT_CITY}&at=chase&economy=on&repairpose=rack&shotstore=32:9&death=off`,
+			"The depot's store (#1616, on for everyone #1777; centred, #1723): on foot at the first depot's rack in the countdown, 9 Protoculture, the four items and their prices under the rack's Take",
+		query: `${SHOT_CITY}&at=chase&repairpose=rack&shotstore=32:9&death=off`,
 		frame: 30,
 		hud: true
 	},
 	'store-phone': {
 		about:
 			"The depot's store on a phone (#1723): store-depot's moment with a finger landed and lifted, so the HUD draws for touch; the list over the rack's Take",
-		query: `${SHOT_CITY}&at=chase&economy=on&repairpose=rack&shotstore=32:9&death=off`,
+		query: `${SHOT_CITY}&at=chase&repairpose=rack&shotstore=32:9&death=off`,
 		frame: 30,
 		hud: true,
 		device: 'phone',
@@ -538,7 +538,7 @@ export const SCENARIOS: Record<string, Scenario> = {
 	'store-phone-landscape': {
 		about:
 			"The depot's store on a phone held sideways (#1768): store-phone's moment at 863×360, the list clear of the rack's Take and the thumb column",
-		query: `${SHOT_CITY}&at=chase&economy=on&repairpose=rack&shotstore=32:9&death=off`,
+		query: `${SHOT_CITY}&at=chase&repairpose=rack&shotstore=32:9&death=off`,
 		frame: 30,
 		hud: true,
 		device: 'phone-landscape',
@@ -547,14 +547,14 @@ export const SCENARIOS: Record<string, Scenario> = {
 	'store-pad': {
 		about:
 			"The depot's store on a gamepad (#1687): store-depot's moment, the d-pad's arrows on the items and Back on Ready",
-		query: `${SHOT_CITY}&at=chase&economy=on&repairpose=rack&shotstore=32:9&death=off&glyphs=pad`,
+		query: `${SHOT_CITY}&at=chase&repairpose=rack&shotstore=32:9&death=off&glyphs=pad`,
 		frame: 30,
 		hud: true
 	},
 	'store-countdown': {
 		about:
 			'The countdown between waves (#1616): the first wave cleared, "Next wave 0:41" under the pips, Ready, and the Protoculture held',
-		query: `${SHOT_CITY}&at=chase&economy=on&shotstore=41:4&death=off`,
+		query: `${SHOT_CITY}&at=chase&shotstore=41:4&death=off`,
 		frame: 30,
 		hud: true
 	},

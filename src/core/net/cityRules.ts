@@ -33,7 +33,7 @@ import { CITY_FLOOR } from '../guardian/floor';
 import { createReachFinder, type ReachFinder } from '../guardian/reachTargets';
 import { cityLearned, type AlarmList, type LearnedCode } from '../mind/cityLearned';
 import type { Protoculture } from '../onfoot/protoculture';
-import { pickEconomy } from '../economy/economy';
+import { ECONOMY } from '../economy/economy';
 import { HAND, handEnabled } from '../hand/hand';
 import { pickStrafe } from '../input/strafe';
 import type { Vec3 } from '../math';
@@ -197,8 +197,8 @@ export function buildCityRules(
 			: null,
 		// The waves (#447): the intruder you followed in is the first.
 		waves: pickWaves(search),
-		// The endless-waves economy (#1616, Options > Experimental): dolls to spend at the depots.
-		economy: pickEconomy(search),
+		// The endless-waves economy (#1616), on for everyone (#1777 A): dolls to spend at the depots.
+		economy: ECONOMY,
 		// Raids (#834, `?raids=off`): a fresh seed every raid; touchdown (#1033), `?landing=off` hovers;
 		// their smooth flight in (#1471, standard; `?raidflight=rigid` the straight legs, `sim`).
 		raid:

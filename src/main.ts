@@ -1668,7 +1668,7 @@ const miaScreen = createMia(hud, () => {
 const waveHud = createWaveHud(hud);
 // The barrage's alert (#1618, #1727): every pilot, red while in the Destroid's red ring.
 const barrageAlert = createBarrageAlert(hud);
-// The endless-waves economy (#1616, Options > Experimental > Endless economy): the
+// The endless-waves economy (#1616, on for everyone, #1777 A): the
 // Protoculture held, the countdown and the depot's store, a list in the middle (#1723).
 const storeHud = rules.economy
 	? createStoreHud(hud, {
