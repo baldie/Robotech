@@ -318,6 +318,8 @@
 			"paths": [
 				"src/ui/settings/**",
 				"src/core/experiments.ts",
+				"src/core/experimentEntry.ts",
+				"src/**/*.experiment.ts",
 				"src/ui/tuning/**",
 				"src/ui/ready.ts",
 				"src/core/build/**"
