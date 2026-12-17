@@ -174,6 +174,24 @@ describe('holdGrowth (#488)', () => {
 		expect(ticksOf(root, 'missiles')).toMatchObject({ total: 4, lit: 4 });
 	});
 
+	it('keeps a refilled bar unlit under the same max until the word lands (#1932)', () => {
+		const { doc, el } = fakeDoc();
+		const root = el();
+		let t = 1000;
+		const hud = createMeterBars(doc, root as unknown as HTMLElement, { now: () => t });
+		hud.update(bars({ missiles: { level: 1, max: 3 } }));
+		// A missile crate: core fills the bay (loadBay) and the word flies at the bar.
+		hud.holdGrowth(1200);
+		hud.update(bars({ missiles: { level: 3, max: 3 } }));
+		expect(ticksOf(root, 'missiles')).toMatchObject({ total: 3, lit: 1 });
+		t += 1199;
+		hud.update(bars({ missiles: { level: 3, max: 3 } }));
+		expect(ticksOf(root, 'missiles')).toMatchObject({ total: 3, lit: 1 });
+		t += 1;
+		hud.update(bars({ missiles: { level: 3, max: 3 } }));
+		expect(ticksOf(root, 'missiles')).toMatchObject({ total: 3, lit: 3 });
+	});
+
 	it('still lets a held bar drain', () => {
 		const { doc, el } = fakeDoc();
 		const root = el();
