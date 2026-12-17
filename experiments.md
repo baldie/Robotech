@@ -94,3 +94,4 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Backlog: #1937 (beads ideas: typed deps, per-run issue snapshot, claim races), after H1.
 - Note: `flow:metrics` took ~4 min this run.
 2026-12-17T15:30Z | State | active (+ incident watch red-main-1936) | H1-tdd-batch/1 | next check 16:18, judge 20:10Z
+2026-12-17T15:35Z | red-main-1936 | #1938 merged by the sweep 15:24, minutes after the shot line was added; main should go green on its push run | recovery: verify at 16:18
