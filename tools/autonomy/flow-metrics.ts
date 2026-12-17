@@ -1,64 +1,117 @@
-// Keel's measurement (Decision 0020, #1883): one JSON snapshot of the
-// pipeline's flow, printed on one line for `keel-data/metrics.jsonl`.
+// Keel's measurement (Decision 0020, #1883; keel-playbook §2): one versioned
+// JSON line of the pipeline's flow per run, for `keel-data/metrics.jsonl`.
 //
-//   npm run -s flow:metrics            # prints the snapshot
-//   npm run -s flow:metrics -- --pretty
+//   npm run -s flow:metrics                           # cutoff = now, to the minute
+//   npm run -s flow:metrics -- --cutoff 2026-12-17T08:00Z
+//   npm run -s flow:metrics -- --save-inputs in.json  # also stores what it read
+//   npm run -s flow:metrics -- --replay in.json       # same inputs, same line
+//   ... --pretty
 //
-// What it counts, over rolling 6 h and 24 h windows ending now:
+// Read-only (GET only), through the Robotech Runner app token. Windows are
+// half-open, `[cutoff − d, cutoff)`; nothing at or after the cutoff counts.
 //
-//   - shipped: distinct issues that went live. An issue is live at the first
-//     Vercel `success` status on a main merge commit at or after the merge of
-//     the PR that closes it (`Closes #n` in the body). Each issue counts once,
-//     at its first live release. Batch PRs (`batch/…`) are never counted: the
-//     sweep merges their members, which carry the issues.
-//   - merges: non-batch PRs merged; batches: batch PRs closed (green or red:
-//     the sweep closes every batch, merging its members when green).
-//   - builds: Vercel production builds, read from the `Vercel` commit status
-//     on main's merge commits (success, failure or error; pending skipped).
-//   - closed: issues closed as completed, not PRs.
-//   - reviews: `Review of <sha>: **Pass**` / `**Changes requested**` comments.
-//   - cycle: claim to live, in hours (p50, p90), over issues shipped. The claim
-//     is the first time `in-progress` was added to the issue. Missing evidence
-//     (no claim event, no closing issue) is counted under `unknown`.
-//   - now: open PRs, those `clean` with `ci` and `visual` green (merge-ready
-//     before the review and shot gates, which this does not read), open
-//     batches, and issues labelled in-progress, held or stuck.
+// What counts, per 6 h and 24 h window:
 //
-// REST only through the Robotech Runner app token (the cloud proxy refuses
-// GraphQL). Pure functions are exported for flow-metrics.test.ts.
+//   - shipped: distinct original issues at their first *verified* live
+//     release. Live means the release gate's `release` job logged
+//     `promoted … to production` or `… is already production` for a sha
+//     (tools/release/run.ts), at that job's finish time. A Vercel status
+//     alone is never live. The release must contain the merge of a PR that
+//     closes the issue (GitHub compare: the live sha is ahead of or identical
+//     to the merge commit). An issue closed before the first merge this scan
+//     sees is a repeat closure, never credited again.
+//   - merges: member PRs merged (batch PRs `batch/…` never count).
+//   - mergedUnverified: merges in the window with no verified release yet.
+//   - builds: Vercel commit statuses on main merge commits (what the sweep's
+//     deploy cap is about); failedReleases from the release job.
+//   - reviews: verdict comments from REVIEW_COMMENTERS carrying the
+//     follow-up-done marker (`parseReviewComment`), and the rework rate.
+//   - cycle: claim to live and creation to live, hours, with sample sizes.
+//     The claim is the first time `in-progress` was added (a renewal never
+//     moves it). No claim event: counted under `unknown`.
+//
+// `now` is state at the cutoff (open PRs, clean and green ones, PRs whose
+// mergeability GitHub had not computed, labelled issues and PRs). Not yet
+// measured, listed in `notMeasured`: the rest of playbook §2.
+//
+// Coverage: every read that failed, 404'd or hit its page cap is a gap in
+// `coverage.gaps`, and `coverage.partial` is then true. A partial snapshot
+// cannot establish a stall, a target miss or free capacity.
 
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { APP, mintInstallationToken } from './app-token.ts';
-import { restApi } from './status-cli.ts';
-import type { RestApi } from './status.ts';
+import { BATCH_PREFIX } from './merge-batch.ts';
+import { parseReviewComment, REVIEW_COMMENTERS } from './review-record.ts';
 
+export const SCHEMA = 1;
 const HOUR = 3_600_000;
 export const WINDOWS = { h6: 6 * HOUR, h24: 24 * HOUR } as const;
 type WindowKey = keyof typeof WINDOWS;
+/** How far back merges and releases are read, so a 24 h window sees releases of older merges. */
+export const SCAN_MS = 48 * HOUR;
+/** Closed before the first merge seen by more than this: a repeat closure. */
+const REPEAT_SLACK_MS = 5 * 60_000;
 
-export interface PrRow {
+export const NOT_MEASURED = [
+	'stage WIP and waits',
+	'CI first-pass by head',
+	'repeat reviews per PR',
+	'conflicts per attempt',
+	'split parents',
+	'worker-hours per shipment'
+] as const;
+
+// ---- Inputs: plain and serialisable, what a replay stores -------------------
+
+export interface MergedPr {
 	number: number;
-	head: { ref: string; sha: string };
-	body: string | null;
-	merged_at: string | null;
-	closed_at: string | null;
-	created_at: string;
-	updated_at: string;
-	merge_commit_sha: string | null;
+	mergedAt: number;
+	mergeSha: string;
+	issues: number[];
 }
 
-export interface LiveBuild {
+export interface Release {
 	sha: string;
-	/** When the commit landed on main (committer date), epoch ms. */
-	committedAt: number;
-	/** When Vercel reported, epoch ms. */
+	/** When the release job finished, epoch ms. */
 	at: number;
-	state: string;
+	ok: boolean;
 }
 
-export const isBatch = (ref: string): boolean => ref.startsWith('batch/');
+export interface IssueFacts {
+	number: number;
+	createdAt: number | null;
+	/** First time `in-progress` was added; null if never seen. */
+	claimAt: number | null;
+	/** First `closed` event; null if never closed. */
+	firstClosedAt: number | null;
+}
 
-/** Issues a PR body closes (`Closes #12`, `fixes #3, #4` counts only #3). */
+export type LabelCounts = Record<'in-progress' | 'held' | 'stuck', { issues: number; prs: number }>;
+
+export interface Inputs {
+	schema: number;
+	cutoff: number;
+	merged: MergedPr[];
+	releases: Release[];
+	/** `${mergeSha}..${liveSha}` → whether the live sha contains the merge. */
+	contains: Record<string, boolean>;
+	issues: IssueFacts[];
+	builds: { sha: string; at: number; state: string }[];
+	reviews: { at: number; verdict: 'pass' | 'changes' }[];
+	open: {
+		prs: { number: number; createdAt: number; ready: boolean | null }[];
+		labels: LabelCounts;
+	};
+	gaps: string[];
+}
+
+// ---- Pure half ---------------------------------------------------------------
+
+export const isBatch = (ref: string): boolean => ref.startsWith(BATCH_PREFIX);
+
+/** Issues a PR body closes (`Closes #12`, `fixes: #3`). */
 export function closingIssues(body: string | null): number[] {
 	if (!body) return [];
 	const out = new Set<number>();
@@ -68,18 +121,9 @@ export function closingIssues(body: string | null): number[] {
 	return [...out];
 }
 
-/** The first successful Vercel build that contains a merge at `mergedAt`. */
-export function liveAt(mergedAt: number, builds: LiveBuild[]): number | null {
-	let best: number | null = null;
-	for (const b of builds) {
-		if (b.state !== 'success' || b.committedAt < mergedAt) continue;
-		if (best === null || b.at < best) best = b.at;
-	}
-	return best;
-}
-
-export function inWindow(t: number | null, now: number, key: WindowKey): boolean {
-	return t !== null && t <= now && t > now - WINDOWS[key];
+/** Half-open: `[cutoff − d, cutoff)`. */
+export function inWindow(t: number | null, cutoff: number, key: WindowKey): boolean {
+	return t !== null && t < cutoff && t >= cutoff - WINDOWS[key];
 }
 
 /** Nearest-rank percentile; null for no samples. */
@@ -91,304 +135,497 @@ export function percentile(values: number[], p: number): number | null {
 }
 
 const round1 = (h: number | null): number | null => (h === null ? null : Math.round(h * 10) / 10);
+export const containsKey = (mergeSha: string, liveSha: string): string => `${mergeSha}..${liveSha}`;
+
+/** The first verified release before the cutoff that contains this merge, or null. */
+export function firstLive(pr: MergedPr, inp: Inputs): number | null {
+	const live = inp.releases
+		.filter((r) => r.ok && r.at < inp.cutoff && r.at >= pr.mergedAt)
+		.sort((a, b) => a.at - b.at || a.sha.localeCompare(b.sha));
+	for (const r of live) if (inp.contains[containsKey(pr.mergeSha, r.sha)]) return r.at;
+	return null;
+}
 
 export interface Shipment {
 	issue: number;
 	pr: number;
 	live: number;
-	claim: number | null;
+	claimAt: number | null;
+	createdAt: number | null;
 }
 
-/** Each issue once, at its first live release. */
-export function shipments(
-	prs: PrRow[],
-	builds: LiveBuild[],
-	claims: Map<number, number | null>
-): { shipped: Shipment[]; noIssue: number[]; notLive: number[] } {
-	const first = new Map<number, Shipment>();
-	const noIssue: number[] = [];
-	const notLive: number[] = [];
-	for (const pr of prs) {
-		if (!pr.merged_at || isBatch(pr.head.ref)) continue;
-		const live = liveAt(Date.parse(pr.merged_at), builds);
-		if (live === null) {
-			notLive.push(pr.number);
-			continue;
-		}
-		const issues = closingIssues(pr.body);
-		if (issues.length === 0) noIssue.push(pr.number);
-		for (const issue of issues) {
-			const prev = first.get(issue);
+/** Each original issue once, at its first verified live release. */
+export function shipments(inp: Inputs): {
+	shipped: Shipment[];
+	repeats: Map<number, number>;
+	unverified: MergedPr[];
+} {
+	const facts = new Map(inp.issues.map((i) => [i.number, i]));
+	const merged = inp.merged
+		.filter((p) => p.mergedAt < inp.cutoff)
+		.sort((a, b) => a.mergedAt - b.mergedAt || a.number - b.number);
+	const firstMerge = new Map<number, number>();
+	for (const p of merged)
+		for (const n of p.issues) if (!firstMerge.has(n)) firstMerge.set(n, p.mergedAt);
+
+	const best = new Map<number, Shipment>();
+	/** Issue → when the repeat closure merged. */
+	const repeats = new Map<number, number>();
+	const unverified: MergedPr[] = [];
+	for (const pr of merged) {
+		const live = firstLive(pr, inp);
+		if (live === null) unverified.push(pr);
+		for (const n of pr.issues) {
+			const f = facts.get(n);
+			const closed = f?.firstClosedAt ?? null;
+			if (closed !== null && closed < firstMerge.get(n)! - REPEAT_SLACK_MS) {
+				if (!repeats.has(n)) repeats.set(n, pr.mergedAt);
+				continue;
+			}
+			if (live === null) continue;
+			const prev = best.get(n);
 			if (!prev || live < prev.live) {
-				first.set(issue, { issue, pr: pr.number, live, claim: claims.get(issue) ?? null });
+				best.set(n, {
+					issue: n,
+					pr: pr.number,
+					live,
+					claimAt: f?.claimAt ?? null,
+					createdAt: f?.createdAt ?? null
+				});
 			}
 		}
 	}
-	return { shipped: [...first.values()], noIssue, notLive };
+	const shipped = [...best.values()].sort((a, b) => a.live - b.live || a.issue - b.issue);
+	return { shipped, repeats, unverified };
 }
 
-export interface ReviewComment {
-	body: string;
-	created_at: string;
-}
-
-export function reviewVerdict(body: string): 'pass' | 'changes' | null {
-	const m = /^\s*Review of [0-9a-f]{7,40}\b[^\n]*?\*\*(Pass|Changes requested)\*\*/i.exec(body);
-	if (!m) return null;
-	return m[1]!.toLowerCase() === 'pass' ? 'pass' : 'changes';
+export interface WindowStats {
+	shipped: number;
+	merges: number;
+	mergedUnverified: number;
+	builds: number;
+	failedReleases: number;
+	repeatClosures: number;
+	reviews: { pass: number; changes: number; reworkRate: number | null };
+	claimToLiveHours: { p50: number | null; p90: number | null; n: number; unknown: number };
+	creationToLiveHours: { p50: number | null; n: number };
 }
 
 export interface Snapshot {
+	schema: number;
 	id: string;
-	at: string;
-	windows: Record<
-		WindowKey,
-		{
-			shipped: number;
-			merges: number;
-			batches: number;
-			builds: number;
-			buildsFailed: number;
-			closed: number;
-			reviews: { pass: number; changes: number; reworkRate: number | null };
-			cycleHours: { p50: number | null; p90: number | null; n: number; unknown: number };
-			mergedNoIssue: number;
-		}
-	>;
+	cutoff: string;
+	windows: Record<WindowKey, WindowStats>;
 	now: {
 		openPrs: number;
-		mergeReady: number;
-		openBatches: number;
-		oldestMergeReadyHours: number | null;
-		mergedNotLive: number;
+		cleanGreen: number;
+		mergeabilityUnknown: number;
+		oldestCleanGreenHours: number | null;
+		oldestUnverifiedMergeHours: number | null;
 		lastMergeHoursAgo: number | null;
-		inProgress: number;
-		held: number;
-		stuck: number;
+		labelled: LabelCounts;
 	};
-}
-
-export interface Inputs {
-	now: number;
-	closedPrs: PrRow[];
-	builds: LiveBuild[];
-	claims: Map<number, number | null>;
-	closedIssues: { closed_at: string | null; state_reason?: string | null }[];
-	comments: ReviewComment[];
-	open: {
-		prs: { ref: string; createdAt: number; ready: boolean }[];
-		inProgress: number;
-		held: number;
-		stuck: number;
-	};
+	coverage: { partial: boolean; gaps: string[] };
+	notMeasured: readonly string[];
 }
 
 export function snapshot(inp: Inputs): Snapshot {
-	const { now } = inp;
-	const ship = shipments(inp.closedPrs, inp.builds, inp.claims);
+	const { cutoff } = inp;
+	const ship = shipments(inp);
 	const windows = {} as Snapshot['windows'];
 	for (const key of Object.keys(WINDOWS) as WindowKey[]) {
-		const shipped = ship.shipped.filter((s) => inWindow(s.live, now, key));
-		const cycles = shipped.flatMap((s) => (s.claim === null ? [] : [(s.live - s.claim) / HOUR]));
-		const merged = inp.closedPrs.filter(
-			(p) =>
-				!isBatch(p.head.ref) && inWindow(p.merged_at ? Date.parse(p.merged_at) : null, now, key)
+		const shipped = ship.shipped.filter((s) => inWindow(s.live, cutoff, key));
+		const claim = shipped.flatMap((s) => (s.claimAt === null ? [] : [(s.live - s.claimAt) / HOUR]));
+		const created = shipped.flatMap((s) =>
+			s.createdAt === null ? [] : [(s.live - s.createdAt) / HOUR]
 		);
-		const reviews = inp.comments
-			.filter((c) => inWindow(Date.parse(c.created_at), now, key))
-			.map((c) => reviewVerdict(c.body));
-		const pass = reviews.filter((r) => r === 'pass').length;
-		const changes = reviews.filter((r) => r === 'changes').length;
-		const builds = inp.builds.filter((b) => inWindow(b.at, now, key));
+		const reviews = inp.reviews.filter((r) => inWindow(r.at, cutoff, key));
+		const pass = reviews.filter((r) => r.verdict === 'pass').length;
+		const changes = reviews.length - pass;
 		windows[key] = {
 			shipped: shipped.length,
-			merges: merged.length,
-			batches: inp.closedPrs.filter(
-				(p) =>
-					isBatch(p.head.ref) && inWindow(p.closed_at ? Date.parse(p.closed_at) : null, now, key)
-			).length,
-			builds: builds.length,
-			buildsFailed: builds.filter((b) => b.state !== 'success').length,
-			closed: inp.closedIssues.filter(
-				(i) =>
-					(i.state_reason ?? 'completed') === 'completed' &&
-					inWindow(i.closed_at ? Date.parse(i.closed_at) : null, now, key)
-			).length,
+			merges: inp.merged.filter((p) => inWindow(p.mergedAt, cutoff, key)).length,
+			mergedUnverified: ship.unverified.filter((p) => inWindow(p.mergedAt, cutoff, key)).length,
+			builds: inp.builds.filter((b) => inWindow(b.at, cutoff, key)).length,
+			failedReleases: inp.releases.filter((r) => !r.ok && inWindow(r.at, cutoff, key)).length,
+			repeatClosures: [...ship.repeats.values()].filter((t) => inWindow(t, cutoff, key)).length,
 			reviews: {
 				pass,
 				changes,
-				reworkRate:
-					pass + changes === 0 ? null : Math.round((changes / (pass + changes)) * 100) / 100
+				reworkRate: reviews.length === 0 ? null : Math.round((changes / reviews.length) * 100) / 100
 			},
-			cycleHours: {
-				p50: round1(percentile(cycles, 50)),
-				p90: round1(percentile(cycles, 90)),
-				n: cycles.length,
-				unknown: shipped.length - cycles.length
+			claimToLiveHours: {
+				p50: round1(percentile(claim, 50)),
+				p90: round1(percentile(claim, 90)),
+				n: claim.length,
+				unknown: shipped.length - claim.length
 			},
-			mergedNoIssue: merged.filter((p) => closingIssues(p.body).length === 0).length
+			creationToLiveHours: { p50: round1(percentile(created, 50)), n: created.length }
 		};
 	}
-	const ready = inp.open.prs.filter((p) => p.ready && !isBatch(p.ref));
-	const lastMerge = Math.max(
-		...inp.closedPrs.flatMap((p) =>
-			p.merged_at && !isBatch(p.head.ref) ? [Date.parse(p.merged_at)] : []
-		)
-	);
+	const open = inp.open.prs.filter((p) => p.createdAt < cutoff);
+	const ready = open.filter((p) => p.ready === true);
+	const merges = inp.merged.filter((p) => p.mergedAt < cutoff).map((p) => p.mergedAt);
+	const hoursSince = (t: number): number | null => round1((cutoff - t) / HOUR);
 	return {
-		id: new Date(now).toISOString().slice(0, 13) + 'Z',
-		at: new Date(now).toISOString(),
+		schema: SCHEMA,
+		id: new Date(cutoff).toISOString().slice(0, 13) + 'Z',
+		cutoff: new Date(cutoff).toISOString(),
 		windows,
 		now: {
-			openPrs: inp.open.prs.filter((p) => !isBatch(p.ref)).length,
-			mergeReady: ready.length,
-			openBatches: inp.open.prs.filter((p) => isBatch(p.ref)).length,
-			oldestMergeReadyHours: ready.length
-				? round1((now - Math.min(...ready.map((p) => p.createdAt))) / HOUR)
+			openPrs: open.length,
+			cleanGreen: ready.length,
+			mergeabilityUnknown: open.filter((p) => p.ready === null).length,
+			oldestCleanGreenHours: ready.length
+				? hoursSince(Math.min(...ready.map((p) => p.createdAt)))
 				: null,
-			mergedNotLive: ship.notLive.length,
-			lastMergeHoursAgo: Number.isFinite(lastMerge) ? round1((now - lastMerge) / HOUR) : null,
-			inProgress: inp.open.inProgress,
-			held: inp.open.held,
-			stuck: inp.open.stuck
-		}
+			oldestUnverifiedMergeHours: ship.unverified.length
+				? hoursSince(Math.min(...ship.unverified.map((p) => p.mergedAt)))
+				: null,
+			lastMergeHoursAgo: merges.length ? hoursSince(Math.max(...merges)) : null,
+			labelled: inp.open.labels
+		},
+		coverage: { partial: inp.gaps.length > 0, gaps: [...inp.gaps].sort() },
+		notMeasured: NOT_MEASURED
 	};
 }
 
-// ---- GitHub side ---------------------------------------------------------
-
-async function pages<T>(
-	api: RestApi,
-	path: string,
-	stop: (row: T) => boolean,
-	max = 10
-): Promise<T[]> {
-	const out: T[] = [];
-	const sep = path.includes('?') ? '&' : '?';
-	for (let page = 1; page <= max; page++) {
-		const rows = await api<T[]>(`${path}${sep}per_page=100&page=${page}`);
-		for (const r of rows) {
-			if (stop(r)) return out;
-			out.push(r);
-		}
-		if (rows.length < 100) break;
-	}
-	return out;
+/** The release a `release` job log states, or null if it promoted nothing. */
+export function releaseOutcome(log: string): 'promoted' | 'already-production' | null {
+	if (/\bpromoted \S+ to production\b/.test(log)) return 'promoted';
+	if (/\bis already production\b/.test(log)) return 'already-production';
+	return null;
 }
 
-const REQUIRED = ['ci', 'visual'];
+// ---- GitHub side -------------------------------------------------------------
 
-async function gather(api: RestApi, now: number): Promise<Inputs> {
-	// Merges up to 48 h back, so a merge before the 24 h window that went live
-	// inside it still counts.
-	const since48 = now - 48 * HOUR;
-	const since24 = new Date(now - WINDOWS.h24).toISOString();
-	const closedPrs = await pages<PrRow>(
-		api,
+export type Http = (path: string) => Promise<{ status: number; headers: Headers; text: string }>;
+
+/** GETs with backoff: a 403/429 rate limit waits for Retry-After or the reset; 5xx retries. */
+export function reader(
+	http: Http,
+	gaps: string[],
+	wait: (ms: number) => Promise<unknown> = sleep,
+	now: () => number = Date.now
+) {
+	async function get<T>(path: string, raw = false): Promise<T | null> {
+		for (let attempt = 0; attempt < 4; attempt++) {
+			const res = await http(path);
+			if (res.status >= 200 && res.status < 300) {
+				return (raw ? res.text : JSON.parse(res.text)) as T;
+			}
+			if (res.status === 404 || res.status === 410) {
+				gaps.push(`${res.status} ${path}`);
+				return null;
+			}
+			const limited =
+				res.status === 429 ||
+				(res.status === 403 &&
+					(res.headers.get('retry-after') !== null ||
+						res.headers.get('x-ratelimit-remaining') === '0' ||
+						/rate limit/i.test(res.text)));
+			if (!limited && res.status < 500) break;
+			const after = Number(res.headers.get('retry-after'));
+			const reset = Number(res.headers.get('x-ratelimit-reset')) * 1000 - now();
+			const ms = after > 0 ? after * 1000 : reset > 0 ? reset : 2 ** attempt * 5000;
+			if (ms > 5 * 60_000) break;
+			await wait(ms);
+		}
+		gaps.push(`failed ${path}`);
+		return null;
+	}
+	/** Pages until `stop` or a short page; reaching the cap is a gap. */
+	async function pages<T>(path: string, stop: (row: T) => boolean, max: number): Promise<T[]> {
+		const out: T[] = [];
+		const sep = path.includes('?') ? '&' : '?';
+		for (let page = 1; page <= max; page++) {
+			const rows = await get<T[]>(`${path}${sep}per_page=100&page=${page}`);
+			if (rows === null) return out;
+			for (const r of rows) {
+				if (stop(r)) return out;
+				out.push(r);
+			}
+			if (rows.length < 100) return out;
+		}
+		gaps.push(`page cap ${max} ${path}`);
+		return out;
+	}
+	return { get, pages };
+}
+
+/** Immutable answers (a finished job's outcome, a compare of two shas), kept across runs. */
+const CACHE_FILE = 'node_modules/.cache/flow-metrics.json';
+function loadCache(): Record<string, unknown> {
+	try {
+		return JSON.parse(readFileSync(CACHE_FILE, 'utf8')) as Record<string, unknown>;
+	} catch {
+		return {};
+	}
+}
+
+export async function gather(http: Http, cutoff: number): Promise<Inputs> {
+	const gaps: string[] = [];
+	const { get, pages } = reader(http, gaps);
+	const cache = loadCache();
+	const scanStart = cutoff - SCAN_MS;
+	const iso = (t: number): string => new Date(t).toISOString();
+	const time = (s: string | null | undefined): number | null => (s ? Date.parse(s) : null);
+
+	// Merged member PRs, deduplicated by number (rows move between pages
+	// while they are paged by update time).
+	type Pr = {
+		number: number;
+		head: { ref: string };
+		body: string | null;
+		merged_at: string | null;
+		updated_at: string;
+		merge_commit_sha: string | null;
+	};
+	const closed = await pages<Pr>(
 		'/pulls?state=closed&sort=updated&direction=desc',
-		(p) => Date.parse(p.updated_at) < since48
+		(p) => Date.parse(p.updated_at) < scanStart,
+		20
 	);
+	const byNumber = new Map<number, MergedPr>();
+	for (const p of closed) {
+		const at = time(p.merged_at);
+		if (at === null || at < scanStart || at >= cutoff) continue;
+		if (isBatch(p.head.ref) || !p.merge_commit_sha) continue;
+		byNumber.set(p.number, {
+			number: p.number,
+			mergedAt: at,
+			mergeSha: p.merge_commit_sha,
+			issues: closingIssues(p.body)
+		});
+	}
+	const merged = [...byNumber.values()].sort((a, b) => a.number - b.number);
 
-	type Commit = { sha: string; parents: unknown[]; commit: { committer: { date: string } } };
-	const commits = await pages<Commit>(
-		api,
-		`/commits?sha=main&since=${new Date(since48).toISOString()}`,
-		() => false
-	);
-	const builds: LiveBuild[] = [];
-	for (const c of commits.filter((c) => c.parents.length > 1)) {
-		const st = await api<{ statuses: { context: string; state: string; updated_at: string }[] }>(
-			`/commits/${c.sha}/status`
+	// Verified releases: the release gate's `release` job promoted the sha,
+	// or found its deployment already production.
+	type Run = { id: number; head_sha: string; status: string; created_at: string };
+	type Job = { id: number; name: string; conclusion: string | null; completed_at: string | null };
+	const created = encodeURIComponent(`${iso(scanStart)}..${iso(cutoff)}`);
+	const runs = new Map<number, Run>();
+	for (let page = 1; ; page++) {
+		const r = await get<{ workflow_runs: Run[] }>(
+			`/actions/workflows/release.yml/runs?per_page=100&page=${page}&created=${created}`
 		);
-		const v = st.statuses.find((s) => s.context === 'Vercel');
-		if (!v || v.state === 'pending') continue;
-		builds.push({
-			sha: c.sha,
-			committedAt: Date.parse(c.commit.committer.date),
-			at: Date.parse(v.updated_at),
-			state: v.state
+		if (!r) break;
+		for (const run of r.workflow_runs) runs.set(run.id, run);
+		if (r.workflow_runs.length < 100) break;
+		if (page === 10) {
+			gaps.push('page cap 10 release runs');
+			break;
+		}
+	}
+	const releases: Release[] = [];
+	for (const run of [...runs.values()].sort((a, b) => a.id - b.id)) {
+		if (run.status !== 'completed') continue;
+		const jobs = await get<{ jobs: Job[] }>(`/actions/runs/${run.id}/jobs`);
+		const job = jobs?.jobs.find((j) => j.name === 'release');
+		if (!job || !job.completed_at || job.conclusion === 'skipped') continue;
+		const at = Date.parse(job.completed_at);
+		if (at >= cutoff) continue;
+		if (job.conclusion !== 'success') {
+			releases.push({ sha: run.head_sha, at, ok: false });
+			continue;
+		}
+		const key = `log:${job.id}`;
+		let outcome = cache[key] as string | null | undefined;
+		if (outcome === undefined) {
+			const log = await get<string>(`/actions/jobs/${job.id}/logs`, true);
+			if (log === null) continue;
+			outcome = releaseOutcome(log);
+			cache[key] = outcome;
+		}
+		if (outcome) releases.push({ sha: run.head_sha, at, ok: true });
+	}
+	releases.sort((a, b) => a.at - b.at || a.sha.localeCompare(b.sha));
+
+	// Containment by ancestry: for each merge, releases after it in time
+	// order until one contains it (main moves forward, so usually the first).
+	const contains: Record<string, boolean> = {};
+	for (const pr of merged) {
+		for (const r of releases) {
+			if (!r.ok || r.at < pr.mergedAt) continue;
+			const key = containsKey(pr.mergeSha, r.sha);
+			let yes = cache[`cmp:${key}`] as boolean | undefined;
+			if (yes === undefined) {
+				const cmp = await get<{ status: string }>(`/compare/${pr.mergeSha}...${r.sha}`);
+				if (cmp === null) break;
+				yes = cmp.status === 'ahead' || cmp.status === 'identical';
+				cache[`cmp:${key}`] = yes;
+			}
+			contains[key] = yes;
+			if (yes) break;
+		}
+	}
+
+	// Issue facts: creation, first claim, first close.
+	type Ev = { event: string; label?: { name: string }; created_at: string };
+	const issues: IssueFacts[] = [];
+	for (const n of [...new Set(merged.flatMap((p) => p.issues))].sort((a, b) => a - b)) {
+		const issue = await get<{ created_at: string }>(`/issues/${n}`);
+		const evs = issue ? await pages<Ev>(`/issues/${n}/events`, () => false, 5) : [];
+		const firstOf = (pred: (e: Ev) => boolean): number | null => {
+			const hits = evs.filter(pred).map((e) => Date.parse(e.created_at));
+			return hits.length ? Math.min(...hits) : null;
+		};
+		issues.push({
+			number: n,
+			createdAt: time(issue?.created_at),
+			claimAt: firstOf((e) => e.event === 'labeled' && e.label?.name === 'in-progress'),
+			firstClosedAt: firstOf((e) => e.event === 'closed')
 		});
 	}
 
-	const claims = new Map<number, number | null>();
-	for (const pr of closedPrs) {
-		if (!pr.merged_at || isBatch(pr.head.ref)) continue;
-		for (const issue of closingIssues(pr.body)) {
-			if (claims.has(issue)) continue;
-			type Ev = { event: string; label?: { name: string }; created_at: string };
-			const evs = await pages<Ev>(api, `/issues/${issue}/events`, () => false, 3);
-			const first = evs.find((e) => e.event === 'labeled' && e.label?.name === 'in-progress');
-			claims.set(issue, first ? Date.parse(first.created_at) : null);
-		}
-	}
-
-	type Issue = { closed_at: string | null; state_reason?: string | null; pull_request?: unknown };
-	const closedIssues = (
-		await pages<Issue>(api, `/issues?state=closed&since=${since24}`, () => false)
-	).filter((i) => !i.pull_request);
-
-	const comments = await pages<ReviewComment>(
-		api,
-		`/issues/comments?since=${since24}&sort=created&direction=asc`,
+	// Production builds: Vercel statuses on main's merge commits.
+	type Commit = { sha: string; parents: unknown[] };
+	const commits = await pages<Commit>(
+		`/commits?sha=main&since=${iso(scanStart)}&until=${iso(cutoff)}`,
 		() => false,
+		// Branch commits come along with main's merges: ~500 in 48 h.
 		20
 	);
+	type Status = { context: string; state: string; updated_at: string };
+	const builds: Inputs['builds'] = [];
+	for (const c of commits.filter((c) => c.parents.length > 1)) {
+		const st = await get<{ statuses: Status[] }>(`/commits/${c.sha}/status`);
+		const v = st?.statuses.find((s) => s.context === 'Vercel');
+		if (!v || v.state === 'pending') continue;
+		const at = Date.parse(v.updated_at);
+		if (at < cutoff) builds.push({ sha: c.sha, at, state: v.state });
+	}
+	builds.sort((a, b) => a.at - b.at || a.sha.localeCompare(b.sha));
 
+	// Review verdicts, newest first, from trusted authors only.
+	type Comment = { id: number; user: { login: string } | null; body: string; created_at: string };
+	const since24 = cutoff - WINDOWS.h24;
+	const comments = await pages<Comment>(
+		`/issues/comments?sort=created&direction=desc&since=${iso(since24)}`,
+		(c) => Date.parse(c.created_at) < since24,
+		30
+	);
+	const seen = new Set<number>();
+	const reviews: Inputs['reviews'] = [];
+	for (const c of comments) {
+		if (seen.has(c.id) || !REVIEW_COMMENTERS.includes(c.user?.login ?? '')) continue;
+		seen.add(c.id);
+		const v = parseReviewComment(c.body);
+		const at = Date.parse(c.created_at);
+		if (v && at < cutoff) reviews.push({ at, verdict: v.verdict });
+	}
+	reviews.sort((a, b) => a.at - b.at);
+
+	// State now. GitHub computes mergeability lazily: retry once, else unknown.
 	type Open = {
 		number: number;
 		head: { ref: string; sha: string };
 		created_at: string;
 		draft: boolean;
 	};
-	const openRows = await pages<Open>(api, '/pulls?state=open', () => false);
+	type Checks = { check_runs: { name: string; conclusion: string | null }[] };
+	const openRows = await pages<Open>('/pulls?state=open', () => false, 5);
 	const prs: Inputs['open']['prs'] = [];
 	for (const p of openRows) {
-		let ready = false;
-		if (!isBatch(p.head.ref) && !p.draft) {
-			const full = await api<{ mergeable_state: string }>(`/pulls/${p.number}`);
-			if (full.mergeable_state === 'clean') {
-				const runs = await api<{ check_runs: { name: string; conclusion: string | null }[] }>(
-					`/commits/${p.head.sha}/check-runs?per_page=100`
-				);
-				ready = REQUIRED.every((n) =>
-					runs.check_runs.some((r) => r.name === n && r.conclusion === 'success')
-				);
+		if (isBatch(p.head.ref) || p.draft) continue;
+		let state: string | undefined;
+		for (let i = 0; i < 2; i++) {
+			state = (await get<{ mergeable_state: string }>(`/pulls/${p.number}`))?.mergeable_state;
+			if (state && state !== 'unknown') break;
+			if (i === 0) await sleep(2000);
+		}
+		let ready: boolean | null = null;
+		if (state && state !== 'unknown') {
+			ready = false;
+			if (state === 'clean') {
+				const runs = await get<Checks>(`/commits/${p.head.sha}/check-runs?per_page=100`);
+				ready = runs
+					? ['ci', 'visual'].every((n) =>
+							runs.check_runs.some((r) => r.name === n && r.conclusion === 'success')
+						)
+					: null;
 			}
 		}
-		prs.push({ ref: p.head.ref, createdAt: Date.parse(p.created_at), ready });
+		prs.push({ number: p.number, createdAt: Date.parse(p.created_at), ready });
 	}
-	const count = async (label: string): Promise<number> =>
-		(
-			await pages<{ pull_request?: unknown }>(
-				api,
-				`/issues?state=open&labels=${label}`,
-				() => false
-			)
-		).length;
+	prs.sort((a, b) => a.number - b.number);
+	const labels = {} as LabelCounts;
+	for (const l of ['in-progress', 'held', 'stuck'] as const) {
+		const rows = await pages<{ pull_request?: unknown }>(
+			`/issues?state=open&labels=${l}`,
+			() => false,
+			5
+		);
+		labels[l] = {
+			issues: rows.filter((r) => !r.pull_request).length,
+			prs: rows.filter((r) => r.pull_request).length
+		};
+	}
 
+	try {
+		mkdirSync('node_modules/.cache', { recursive: true });
+		writeFileSync(CACHE_FILE, JSON.stringify(cache));
+	} catch {
+		// A cache that cannot be written only costs the next run more reads.
+	}
 	return {
-		now,
-		closedPrs,
+		schema: SCHEMA,
+		cutoff,
+		merged,
+		releases,
+		contains,
+		issues,
 		builds,
-		claims,
-		closedIssues,
-		comments,
-		open: {
-			prs,
-			inProgress: await count('in-progress'),
-			held: await count('held'),
-			stuck: await count('stuck')
-		}
+		reviews,
+		open: { prs, labels },
+		gaps
 	};
+}
+
+function httpFor(token: string): Http {
+	return async (path) => {
+		const res = await fetch(`https://api.github.com/repos/${APP.repo}${path}`, {
+			headers: {
+				Accept: 'application/vnd.github+json',
+				Authorization: `Bearer ${token}`,
+				'X-GitHub-Api-Version': '2022-11-28',
+				'User-Agent': 'robotech-flow-metrics'
+			}
+		});
+		return { status: res.status, headers: res.headers, text: await res.text() };
+	};
+}
+
+/** `--cutoff <ISO>`, else now rounded down to the minute. */
+export function parseCutoff(args: string[], now: number): number {
+	const i = args.indexOf('--cutoff');
+	if (i < 0) return Math.floor(now / 60_000) * 60_000;
+	const v = Date.parse(args[i + 1] ?? '');
+	if (Number.isNaN(v))
+		throw new Error(`--cutoff needs an ISO time, got ${args[i + 1] ?? 'nothing'}`);
+	return v;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
 	try {
-		const { token } = await mintInstallationToken();
-		const snap = snapshot(await gather(restApi(APP.repo, token), Date.now()));
-		console.log(
-			process.argv.includes('--pretty') ? JSON.stringify(snap, null, 2) : JSON.stringify(snap)
-		);
+		const args = process.argv.slice(2);
+		const arg = (name: string): string | undefined => {
+			const i = args.indexOf(name);
+			return i < 0 ? undefined : args[i + 1];
+		};
+		const replay = arg('--replay');
+		let inputs: Inputs;
+		if (replay) {
+			inputs = JSON.parse(readFileSync(replay, 'utf8')) as Inputs;
+		} else {
+			const { token } = await mintInstallationToken();
+			inputs = await gather(httpFor(token), parseCutoff(args, Date.now()));
+		}
+		const save = arg('--save-inputs');
+		if (save) writeFileSync(save, JSON.stringify(inputs));
+		const snap = snapshot(inputs);
+		console.log(args.includes('--pretty') ? JSON.stringify(snap, null, 2) : JSON.stringify(snap));
 	} catch (e) {
 		console.error(`flow:metrics: ${(e as Error).message}`);
 		process.exitCode = 1;
