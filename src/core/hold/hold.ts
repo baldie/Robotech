@@ -8,15 +8,16 @@
  *   values are today's, moved here unchanged (no new tuning): `press` is the
  *   threshold where any press becomes a hold (core/input/tapHold `HOLD_MS`,
  *   taste:ui, a guess); `repair` is the toolkit's hold beside the Veritech
- *   (core/depot/repair, #446, a pacing guess not yet seen by David).
+ *   (core/depot/repair, #446) and `lift` the hangar lift's ride (core/spacy/
+ *   lift, #1730: "the normal duration", the repair's), pacing guesses not yet
+ *   seen by David.
  * - A `Hold` is the record: which action, and how long it has been held. It
  *   lives in core and is stepped on the fixed tick from the input record's
  *   held level (`exitHeld`), never on frame time.
  * - `holdProgress` is the ring's fill, 0 to 1: the HUD draws the ring from it
  *   and from nothing else.
  *
- * The hangar's lift joins the table once PR #1746 (#1730) lands. The targeting
- * beacon has no hold: it is planted by a press (core/run useBeacon), and
+ * The targeting beacon has no hold: it is planted by a press (core/run useBeacon), and
  * `BEACON.holdMs` is the Destroid's wait after a strike, not a player's.
  * Enemy and camera timers (ai/brain, foes/bossMoves, camera lookAround) are
  * not player holds and stay out. `hold.test` checks the table is the only
@@ -27,7 +28,9 @@ export const HOLDS = {
 	/** Any press kept down this long is a hold, not a tap (#315). Taste call (taste:ui): a guess. */
 	press: 350,
 	/** The toolkit's hold beside the Veritech (#446): long enough to be tense, never a wait. A guess. */
-	repair: 5000
+	repair: 5000,
+	/** The hangar's lift (#1730): held this long past a tap starts a ride. The Use's normal hold, the repair's. */
+	lift: 5000
 } as const;
 
 /** A held action's name: one row of `HOLDS`. */
