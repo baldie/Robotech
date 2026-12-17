@@ -98,8 +98,8 @@ export interface FoeModel {
 	readonly woundSmoke: number | null;
 }
 
-/** A walker on its feet has its thrusters at rest: its flight loop this much as loud (#147). */
-export const WALKING_VOICE = 0.2;
+/** A walker on its feet has its thrusters at rest: no flight loop at all (#147, #1865). */
+export const WALKING_VOICE = 0;
 
 export const FOE_LOOKS: Readonly<Record<FoeModelId, FoeModel>> = {
 	// Taste calls (#971 S4; pacing, audio): every weight, voice and smoke height is a guess.
@@ -109,7 +109,7 @@ export const FOE_LOOKS: Readonly<Record<FoeModelId, FoeModel>> = {
 		rig: null,
 		weight: 0.6,
 		thrusters: true,
-		voice: { engine: 1, walking: 1 },
+		voice: { engine: 1, walking: WALKING_VOICE },
 		sting: 'spotted',
 		woundSmoke: 1.5
 	},
@@ -178,7 +178,7 @@ export const FOE_LOOKS: Readonly<Record<FoeModelId, FoeModel>> = {
 				group: 'foot'
 			}
 		],
-		voice: { engine: 1, walking: 1 },
+		voice: { engine: 1, walking: WALKING_VOICE },
 		sting: 'spotted',
 		woundSmoke: 3
 	}
@@ -389,15 +389,25 @@ export function foeLook(
 }
 
 /**
+ * Whether a foe is in the air (#1865), read from its core record: 1 flying,
+ * jumping or dropping, landing or lifting on its thrusters; 0 on its feet: a
+ * walker `grounded`, or the boss (no walker, #1395) `afoot`. The flight loop
+ * follows it; engineAudio fades it over AIRBORNE_FADE_MS (core/audio/intruder).
+ */
+export function airborne(foe: Pick<Lead, 'walker' | 'boss'>): 0 | 1 {
+	return foe.walker?.grounded || foe.boss?.feet === 'afoot' ? 0 : 1;
+}
+
+/**
  * A foe's flight loop (#147), as its model's `voice` says: its engine's gain,
- * hushed on its feet to its `walking` share, full in a jump or a drop.
+ * hushed on its feet to its `walking` share, full in the air (`airborne`).
  */
 export function podVoice<V extends { readonly gain: number }>(
 	voice: V,
-	walker: Walker | null | undefined,
+	foe: Pick<Lead, 'walker' | 'boss'>,
 	model: FoeModelId = 'regult'
 ): V {
 	const { engine, walking } = FOE_LOOKS[model].voice;
-	const gain = voice.gain * engine * (walker?.grounded ? walking : 1);
+	const gain = voice.gain * engine * (airborne(foe) ? 1 : walking);
 	return gain === voice.gain ? voice : { ...voice, gain };
 }
