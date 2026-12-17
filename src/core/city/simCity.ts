@@ -36,7 +36,6 @@ import { pickHoldDress } from './holdDress';
 import {
 	pickBakedCollision,
 	pickPrefabDoors,
-	pickPrefabs,
 	pickTowers,
 	withOpenPrefabs,
 	withPrefabs,
@@ -53,7 +52,6 @@ import { macrossCity } from './levels';
 import type { Placement } from './dressing';
 import {
 	pickBreakables,
-	pickWhiteDragon,
 	pickSignBands,
 	pickDeadEnds,
 	pickGlassFix,
@@ -98,13 +96,10 @@ export function cityLayout(search: string, seed: number): CityLayout {
 		? withDepots(city, undefined, undefined, pickDepotKind(search))
 		: city;
 	// Pre-built buildings (#1295): a few lots take Tactical City's whole buildings, sealed;
-	// standard, `?prefabs=old` the generated ones everywhere. After the depots, so none moves.
+	// standard (David's A on #1780). After the depots, so none moves.
 	// Their collision baked from each model's geometry (#1525): standard, `?bakedcollision=off`
 	// (a `sim` kill switch) the hand-made boxes.
-	const sealed =
-		pickPrefabs(search) === 'old'
-			? repaired
-			: withPrefabs(repaired, undefined, pickBakedCollision(search) === 'baked');
+	const sealed = withPrefabs(repaired, undefined, pickBakedCollision(search) === 'baked');
 	// Pre-built doors (#1381): sealed, as ever; `?prefabdoors=open` (Options > Experimental) the
 	// bank and the cafe enterable, on the same lots. `sim`: their doors and insides are walked.
 	const prefabbed = pickPrefabDoors(search) === 'open' ? withOpenPrefabs(sealed) : sealed;
@@ -120,8 +115,8 @@ export function cityLayout(search: string, seed: number): CityLayout {
 	// The EH98 packs' street props (#1045): standard, David's verdict on #1252.
 	// Crates, cartons and pallets that break into a heap (#1210), the shop units' floor
 	// fixtures (#1218) and shopfronts that follow the shop's sign (#1292): David's verdict (#1385).
-	// The White Dragon's room (#1318): off until David turns it on; `?whitedragon=on`.
-	const fitted = pickWhiteDragon(search) ? withWhiteDragonRoom(roaded) : roaded;
+	// The White Dragon's room (#1318): standard, David's verdict A on #1318 (#1784).
+	const fitted = withWhiteDragonRoom(roaded);
 	// Shop signs off the windows (#1386): standard; `?signband=off` the old fixed heights.
 	// Last, so every wall and awning it reads is the one drawn.
 	const banded = pickSignBands(search) ? withSignBands(fitted) : fitted;

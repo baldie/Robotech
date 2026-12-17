@@ -70,8 +70,7 @@ export function wantsInterior(search: string): boolean {
 
 /**
  * Does the URL ask to open in the city with the chase already running (#392)?
- * `?at=chase`: the arrival's end state, the intruder ahead. Options > Start in
- * > City chase is the way in for players; this is its debug word.
+ * `?at=chase`: the arrival's end state, the intruder ahead. A debug word, link only.
  */
 export function wantsChase(search: string): boolean {
 	return new URLSearchParams(search).get('at')?.trim().toLowerCase() === 'chase';
@@ -188,17 +187,6 @@ export function pickSignBands(search: string): boolean {
 	const raw = new URLSearchParams(search).get('signband')?.trim().toLowerCase();
 	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
-}
-
-/**
- * The White Dragon's room (#1318, Lark's idea, David's A): its units as a small
- * family restaurant left mid-meal (core/city/whiteDragon); off by default,
- * `?whitedragon=on` (Options > Experimental). Sim: its tables and counters are
- * solid to the pilot.
- */
-export function pickWhiteDragon(search: string): boolean {
-	const raw = new URLSearchParams(search).get('whitedragon')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
 }
 
 /**

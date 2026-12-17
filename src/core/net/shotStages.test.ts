@@ -11,7 +11,8 @@ import * as onFoot from '../onfoot';
 import { stepRun, type Run, type RunInput, type RunRules } from '../run';
 import { buildCityRules } from './cityRules';
 import { cityRulesData, type GuardianCode } from '.';
-import { isRunStart, SHOT_WRECKS_MAX, shotWrecks, startRun } from './start';
+import { isRunStart, SHOT_WRECKS_MAX, shotHull, shotWrecks, startRun } from './start';
+import { DEATH } from '../death/death';
 import { driveCues } from '../audio/drive';
 import { SHOT_HOLES_MAX, shotHoles } from '../waves/raid';
 
@@ -312,5 +313,20 @@ describe('?shotholes= (#1398): raid holes already blasted, for a shot of the spa
 		expect(a.raid?.holes).toHaveLength(2);
 		expect(a.raid?.scene ?? null).toBeNull();
 		expect(a.raid?.holes).toEqual(b.raid?.holes);
+	});
+});
+
+describe('?shothull= (#1823)', () => {
+	it('reads a count, and stages that many hull hits, never the last', () => {
+		expect(shotHull('?shothull=2')).toBe(2);
+		expect(shotHull('?shothull=x')).toBe(0);
+		expect(shotHull('')).toBe(0);
+		const deadly: RunRules = { ...rules, death: DEATH };
+		const run = (hits: number) =>
+			startRun(deadly, { from: 'chase', speed: 0, stages: [{ kind: 'hull', hits }] });
+		expect(run(1).death.hits).toBe(1);
+		expect(run(99).death.hits).toBe(DEATH.hullHits - 1);
+		expect(run(99).death.mia).toBeNull();
+		expect(isRunStart({ from: 'chase', speed: 0, stages: [{ kind: 'hull', hits: 2 }] })).toBe(true);
 	});
 });

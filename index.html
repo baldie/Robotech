@@ -39,24 +39,13 @@
 		</section>
 		<script>
 			// ?intro=0 skips the title, and so does a page that opens in Macross City
-			// (?biome=city; looking inside a building, ?at=inside or ?interior=, #217; ?at=chase, #392; or the
-			// Experimental switch): clear it before the first paint. Mirrors
+			// (?biome=city; looking inside a building, ?at=inside or ?interior=, #217; ?at=chase, #392): clear it before the first paint. Mirrors
 			// introEnabled(experimentSearch(...)) in src/core/intro/launch.ts and
 			// src/core/experiments.ts (index.test.ts holds them together).
 			(function () {
 				var query = new URLSearchParams(location.search);
 				var raw = (query.get('intro') || '').trim().toLowerCase();
-				var at = query.get('at');
-				if (at === null) {
-					try {
-						// A locked device ignores stored picks (#1597, src/core/devDevice.ts).
-						if (localStorage.getItem('robotech.dev') !== '1') throw 0;
-						var stored = JSON.parse(localStorage.getItem('robotech.experiments') || '{}');
-						at = stored && typeof stored.at === 'string' ? stored.at : '';
-					} catch (error) {
-						at = '';
-					}
-				}
+				var at = query.get('at') || '';
 				var city =
 					(query.get('biome') || '').trim().toLowerCase() === 'city' ||
 					!!(query.get('interior') || '').trim() ||

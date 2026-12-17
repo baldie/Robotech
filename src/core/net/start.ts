@@ -26,6 +26,7 @@ import { lookRotation } from '../mission/sequencer';
 import { liftPose } from '../spacy/pose';
 import { createWallet } from '../economy/economy';
 import { createWaves } from '../waves/waves';
+import { hullMax } from '../death/death';
 import { createRun, raiseSpare, stageSong, type Run, type RunRules } from '../run';
 
 /** Where a run starts (core/run `createRun`). */
@@ -91,7 +92,9 @@ export type StartStage =
 	 * countdown `left` seconds from the next, `dolls` in the wallet. With the
 	 * economy only.
 	 */
-	| { readonly kind: 'store'; readonly left: number; readonly dolls: number };
+	| { readonly kind: 'store'; readonly left: number; readonly dolls: number }
+	/** `?shothull=N` (#1823): N hull hits already taken, short of the last; the shield full. */
+	| { readonly kind: 'hull'; readonly hits: number };
 
 /** `?shotstore=30:12` (#1616, capture only; `sim`): the countdown's seconds left and the dolls held. */
 export function shotStore(search: string): { left: number; dolls: number } | null {
@@ -115,6 +118,19 @@ function storePose(r: Run, rules: RunRules, left: number, dolls: number): Run {
 		waves: { ...waves, phase: 'quiet', phaseMs, escorts: [] },
 		wallet: { ...(r.wallet ?? createWallet()), dolls }
 	};
+}
+
+/** `?shothull=N` (#1823, capture only; `sim`): hull hits already taken, 0 for none. */
+export function shotHull(search: string): number {
+	const n = Number(new URLSearchParams(search).get('shothull'));
+	return Number.isInteger(n) && n > 0 ? n : 0;
+}
+
+/** The hull `hits` in (#1823), never its last: a damaged Veritech, still flying. */
+function hullPose(r: Run, rules: RunRules, hits: number): Run {
+	if (!rules.death) return r;
+	const n = Math.max(0, Math.min(hits, hullMax(r.death, rules.death) - 1));
+	return { ...r, death: { ...r.death, hits: n } };
 }
 
 /** `?shotwrecks=` at most (#1497). */
@@ -172,6 +188,8 @@ function staged(r: Run, rules: RunRules, stage: StartStage): Run {
 			return hurtCars(r, rules, stage.count);
 		case 'store':
 			return storePose(r, rules, stage.left, stage.dolls);
+		case 'hull':
+			return hullPose(r, rules, stage.hits);
 	}
 }
 
@@ -349,6 +367,8 @@ function isStage(x: unknown): x is StartStage {
 			return isFinite(x['deck']);
 		case 'wrecks':
 			return Number.isInteger(x['count']) && (x['count'] as number) >= 0;
+		case 'hull':
+			return Number.isInteger(x['hits']) && (x['hits'] as number) >= 0;
 		case 'store':
 			return isFinite(x['left']) && Number.isInteger(x['dolls']) && (x['dolls'] as number) >= 0;
 		case 'pilot': {

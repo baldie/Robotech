@@ -18,7 +18,7 @@ import { FIGHT_GAP } from '../coplanar';
 import { buildInterior, weld } from './interior';
 import { quadsOf, seamsOf, slabHeights, tJunctions } from './seams.checks';
 
-// Options > Experimental > Start in: Inside a building, on the visual check's
+// `?at=inside`: inside a building, on the visual check's
 // city (seed 5) and the stairwell test's (seed 1), and a spread of others. Seed 1's
 // picks are in its straight-walled city (#672), where they were made: the hull cuts
 // building 0, the chamfer, down to a wedge.

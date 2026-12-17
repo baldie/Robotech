@@ -25,7 +25,8 @@
 //    follow-up lease (#1182) Tower posts first, or while its
 //    `pending` status is under REVIEW_LEASE_MS old), then `critical`, then
 //    `high` issues, then `bug`, then every other `task`, each oldest (lowest
-//    number) first. A review that requested changes sends the PR to a
+//    number) first. A `bug` labelled `low-priority` (#1809) is ranked as a task, oldest
+//    first among them, and its line reads `[bug, low-priority]`. A review that requested changes sends the PR to a
 //    follow-up, like a red check. An issue held by its status
 //    (`npm run status -- <n> hold`, #1178, #1414), a hold tag in its body, or
 //    the `held` label goes under Skipped with its reason, and so does a bug
@@ -239,15 +240,40 @@ function everClaimed(comments: IssueComment[]): boolean {
 const BACKLOG = /(^|\n)\s*[*_]*backlog\b|\bin the backlog\b/i;
 const DONT_START = /\b(?:don['’]t|do not)\s+(?:start|claim)\b|\bnot started until\b/i;
 const AFTER = /\b(?:after|depends on|waits? (?:on|for)|blocked (?:on|by))\b/gi;
+/** One reference a dependency word governs: `#N`, maybe named (`issue #N`, `PRs #N`). */
+const DEP_REF = String.raw`(?:(?:issues?|tickets?|cards?|PRs?)\s+)?#\d+`;
+/** The references right after the word: one, or a list joined by commas, "and" or "or". */
+const DEP_LIST = new RegExp(
+	String.raw`^:?\s+${DEP_REF}(?:(?:\s*,\s*(?:(?:and|or)\s+)?|\s+(?:and|or)\s+)${DEP_REF})*`,
+	'i'
+);
 
-/** Issue numbers a text says to wait for: every `#N` in the sentence after "after", "depends on", "waits on" or "blocked on". */
+/**
+ * The text with code, quoted and bracketed spans blanked out: a quoted word is
+ * mentioned, not meant, and an aside in brackets (`#N (phase 1b)`,
+ * `(false waits on #N)`) neither names a dependency nor breaks a list.
+ */
+function unquoted(text: string): string {
+	const blank = (s: string) => ' '.repeat(s.length);
+	return prose(text)
+		.replace(/"[^"\n]*"|“[^”\n]*”/g, blank)
+		.replace(/\([^()\n]*\)/g, blank);
+}
+
+/**
+ * Issue numbers a text says to wait for (#1825): only the references that
+ * follow "after", "depends on", "waits on/for" or "blocked on/by" directly,
+ * alone or as a list joined by commas, "and" or "or". Anything else between
+ * the word and a reference (a time, a noun, a clause) breaks the link, and
+ * neither the word nor a reference counts inside code, quotes or brackets.
+ */
 export function waitsOn(text: string): number[] {
 	const out = new Set<number>();
-	for (const m of text.matchAll(AFTER)) {
-		const rest = text.slice(m.index + m[0].length);
-		const end = rest.search(/\.\s|\n/);
-		const sentence = end === -1 ? rest : rest.slice(0, end);
-		for (const n of sentence.matchAll(/#(\d+)/g)) out.add(Number(n[1]));
+	const plain = unquoted(text);
+	for (const m of plain.matchAll(AFTER)) {
+		const list = DEP_LIST.exec(plain.slice(m.index + m[0].length));
+		if (!list) continue;
+		for (const n of list[0].matchAll(/#(\d+)/g)) out.add(Number(n[1]));
 	}
 	return [...out];
 }
@@ -625,7 +651,7 @@ export function tierOf(
 ): Exclude<Tier, 'red-main' | 'follow-up' | 'review'> | null {
 	if (labels.includes('critical')) return 'critical';
 	if (labels.includes('high')) return 'high';
-	if (labels.includes('bug')) return 'bug';
+	if (labels.includes('bug')) return labels.includes('low-priority') ? 'task' : 'bug';
 	if (labels.includes('task')) return 'task';
 	return null;
 }
@@ -648,6 +674,8 @@ export interface Slot {
 
 export interface Item {
 	tier: Tier;
+	/** A `low-priority` bug (#1809): ranked in the task tier, shown as `[bug, low-priority]`. */
+	low?: boolean;
 	/** The PR for a follow-up, else the issue. */
 	number: number;
 	issue: number | null;
@@ -840,6 +868,7 @@ export function plan(input: {
 		}
 		fresh.push({
 			tier: tier!,
+			low: i.labels.includes('bug') && tier === 'task',
 			number: i.number,
 			issue: i.number,
 			title: i.title,
@@ -920,7 +949,7 @@ function line(item: Item): string {
 		const on = item.issue === null ? '' : ` for #${item.issue}`;
 		return `PR #${item.number}${on}: review on Opus, review-brief.md (${item.detail}) ${item.title}`.trimEnd();
 	}
-	return `#${item.number} [${item.tier}]${item.local ? ' [local]' : ''} ${item.title}`;
+	return `#${item.number} [${item.low ? 'bug, low-priority' : item.tier}]${item.local ? ' [local]' : ''} ${item.title}`;
 }
 
 export function render(p: Plan): string {

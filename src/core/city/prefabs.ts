@@ -37,8 +37,8 @@
  * stacked boxes, each band of their height cut to what is solid through it
  * (core/city/towerParts, derived from and held to the baked model).
  *
- * Standard; `?prefabs=old` (Options > Experimental) the generated buildings
- * everywhere, as before, and `?landmarks=off` (a debug word since David's A on
+ * Standard (the `?prefabs=old` choice was deleted, David's A on #1780);
+ * `?landmarks=off` (a debug word since David's A on
  * #1310) the generated towers in the landmarks' place. `sim`: the parts are
  * solid. Engine-free and seeded.
  */
@@ -866,12 +866,6 @@ export const PREFAB = {
 	/** Lot to keep clear round the model (m), so it never touches a neighbour's wall. */
 	margin: 0.5
 } as const;
-
-/** The pre-built buildings (#1295): standard; `old` the generated ones everywhere (`?prefabs=old`, Options > Experimental). */
-export function pickPrefabs(search: string): 'prefab' | 'old' {
-	const raw = new URLSearchParams(search).get('prefabs')?.trim().toLowerCase();
-	return raw === 'old' ? 'old' : 'prefab';
-}
 
 /** The model's yaw (Placement's: 0 = +z) that turns its front to `side`. */
 const YAW: Record<Side, number> = { z1: 0, x1: Math.PI / 2, z0: Math.PI, x0: -Math.PI / 2 };

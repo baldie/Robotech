@@ -205,7 +205,7 @@ export function withPlainBunkers(layout: CityLayout): CityLayout {
 	return layout.plainBunkers ? layout : { ...layout, plainBunkers: true };
 }
 
-/** The White Dragon's units as its restaurant (#1318's switch, `?whitedragon=on`). */
+/** The White Dragon's units as its restaurant (#1318). */
 export function withWhiteDragonRoom(layout: CityLayout): CityLayout {
 	return layout.whiteDragonRoom ? layout : { ...layout, whiteDragonRoom: true };
 }
@@ -281,7 +281,7 @@ export interface Building {
 	 * `parts` are boxes approximating it, so collision, sight, ruin and radar
 	 * read it as any building; the model is drawn over them (render/city/
 	 * prefabView). River City's landmark towers (#1294) are prefabs too. Absent on
-	 * every other building, with `?prefabs=old` (Tactical City's) and `?landmarks=off` (the towers).
+	 * every other building, with `?landmarks=off` (the towers).
 	 */
 	readonly prefab?: PrefabPlace;
 	/**
@@ -587,9 +587,9 @@ export interface CityLayout {
 	 */
 	readonly plainBunkers?: true;
 	/**
-	 * The White Dragon's units as its restaurant (#1318, `?whitedragon=on`,
-	 * Options > Experimental): tables, lanterns, a till and a kitchen pass
-	 * (core/city/whiteDragon). Absent in the standard city: N9's counter.
+	 * The White Dragon's units as its restaurant (#1318, standard,
+	 * #1784): tables, lanterns, a till and a kitchen pass
+	 * (core/city/whiteDragon). Absent only in tests that build a plain city.
 	 */
 	readonly whiteDragonRoom?: true;
 }
