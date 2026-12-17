@@ -162,6 +162,24 @@ describe('the on-foot scope (#415)', () => {
 		const own = frames.at(-1)!.contacts.find((k) => k.id === `${hiding}.guess`)!;
 		expect(Math.hypot(own.right, own.ahead)).toBeCloseTo(0);
 	});
+
+	it('guesses nothing in a building whose dolls have not come yet (#1822)', () => {
+		const at = { x: c.x, y: 0, z: c.z };
+		const shownIn = (out: boolean) =>
+			run(
+				createRadar(
+					{ known: () => null, collected: new Set(), shown: (p) => out || p.building !== hiding },
+					world
+				),
+				at,
+				0,
+				16 * 40
+			)
+				.at(-1)!
+				.contacts.some((k) => k.id === `${hiding}.guess`);
+		expect(shownIn(true)).toBe(true);
+		expect(shownIn(false)).toBe(false);
+	});
 });
 
 describe('the ping', () => {

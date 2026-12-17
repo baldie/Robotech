@@ -23,7 +23,7 @@ import type { Vec3 } from '../../core/math';
 import { WORLD_GROUP } from '../groups';
 import { CITY_LOOK, type CityLook } from './looks';
 import { instanceMatrix } from './kitView';
-import { createPickupView, PICKUP_LOOK, type PickupView } from './pickupView';
+import { createPickupView, PICKUP_LOOK, PICKUP_SLOTS, type PickupView } from './pickupView';
 
 /**
  * At most this many glints: the window dolls' one or two a run
@@ -164,7 +164,8 @@ export function createWindowGlintView(
 				});
 			if (list.length || dolls) {
 				dolls ??= createPickupView(scene, look, scaleOf);
-				dolls.frame(list, dtMs, eye, right, up);
+				// No more than the pickups' view has slots for (#1822: rooftop dolls join the window ones).
+				dolls.frame(list.slice(0, PICKUP_SLOTS), dtMs, eye, right, up);
 			}
 		},
 		stats() {
