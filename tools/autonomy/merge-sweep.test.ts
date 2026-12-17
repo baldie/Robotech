@@ -48,7 +48,9 @@ import {
 	nextSuspects,
 	parseBatchState,
 	parseMemberTdd,
+	isPipelineOnly,
 	planBatch,
+	planLane,
 	settledRun,
 	tddLines,
 	type BatchPr
@@ -1222,7 +1224,14 @@ describe('merge batches (#1776)', () => {
 	];
 
 	/** A small GitHub: open PRs, main, batch PRs and their checks, comments. */
-	function world(o: { prs: OpenPr[]; conflicts?: number[]; mainRuns?: CheckRun[]; cap?: number }) {
+	function world(o: {
+		prs: OpenPr[];
+		conflicts?: number[];
+		mainRuns?: CheckRun[];
+		cap?: number;
+		/** Changed paths by PR; the rest change `tools/x.ts` (not pipeline-only). */
+		files?: Record<number, string[]>;
+	}) {
 		let prs = [...o.prs];
 		let head = 'm0';
 		let clock = Date.parse('2026-07-15T20:00:00Z');
@@ -1290,7 +1299,7 @@ describe('merge batches (#1776)', () => {
 				prs = prs.filter((x) => x.number !== n);
 				head = `m${merges.length}`;
 			},
-			prFiles: async () => ['tools/x.ts'],
+			prFiles: async (n) => o.files?.[n] ?? ['tools/x.ts'],
 			reviewStatuses: async () => [],
 			issueLabels: async () => [],
 			mainHead: async () => head,
@@ -1521,6 +1530,71 @@ describe('merge batches (#1776)', () => {
 		expect(w.lines.at(-1)).toBe('batch pass failed (502); merging nothing this run');
 	});
 
+	describe('pipeline lane (#1970, Keel H3-pipeline-lane)', () => {
+		const PIPE = ['tools/autonomy/merge-sweep.ts', 'tools/autonomy/merge-sweep.test.ts'];
+
+		it('a ready pipeline-only PR merges first and alone, before any game batch', async () => {
+			const w = world({ prs: [p(1), p(2), p(3), p(4)], files: { 3: PIPE } });
+			expect(await runSweep(w.deps)).toEqual([3]);
+			expect(w.merges).toEqual([[3, 'sha3']]);
+			expect(w.open).toEqual([]);
+			expect(w.lines).toContain('#3: pipeline lane (#1970): merges first and alone');
+			// The next pass batches the game PRs, without it.
+			expect(await runSweep(w.deps)).toEqual([]);
+			expect(w.members()).toEqual([1, 2, 4]);
+		});
+
+		it('several go in number order, one a pass; one that cannot merge now is tested as a batch of one', async () => {
+			const w = world({ prs: [p(1), p(5), p(7), p(2)], files: { 5: PIPE, 7: PIPE } });
+			expect(await runSweep(w.deps)).toEqual([5]);
+			// Main moved to m1, whose ci has not run: #7 cannot merge untested, so
+			// it is tested alone on main's head, still ahead of the game PRs.
+			expect(await runSweep(w.deps)).toEqual([]);
+			expect(w.members()).toEqual([7]);
+			expect(w.open[0]!.state!.base).toBe('m1');
+			w.setBatch(GREEN());
+			expect(await runSweep(w.deps)).toEqual([7]);
+			expect(w.closed.at(-1)!.why).toBe('Closed: ci and visual green; merged #7.');
+			// Then the game PRs, together.
+			expect(w.members()).toEqual([1, 2]);
+		});
+
+		it('never shares a batch with game PRs, and leaves a running game batch alone', async () => {
+			const w = world({ prs: [p(1), p(2)] });
+			await runSweep(w.deps);
+			expect(w.members()).toEqual([1, 2]);
+			// A pipeline PR turns ready while the game batch runs: it waits for it.
+			const w2 = w;
+			w2.deps.listOpenPrs = async () => [p(1), p(2), p(3)];
+			w2.deps.prFiles = async (n) => (n === 3 ? PIPE : ['tools/x.ts']);
+			w.setBatch([run('ci', null, 'in_progress'), run('visual', 'success')]);
+			expect(await runSweep(w.deps)).toEqual([]);
+			expect(w.merges).toEqual([]);
+			expect(w.members()).toEqual([1, 2]);
+		});
+
+		it('the gates do not change: an unreviewed or red pipeline-only PR is not laned', async () => {
+			const w = world({
+				prs: [p(1), p(2), p(3, { body: 'Built by: Sonnet 5.5 (Sonnet tier)' })],
+				files: { 3: PIPE }
+			});
+			expect(await runSweep(w.deps)).toEqual([]);
+			expect(w.merges).toEqual([]);
+			expect(w.members()).toEqual([1, 2]);
+		});
+
+		it('a PR whose files it cannot read is no pipeline PR', async () => {
+			const w = world({ prs: [p(1), p(2), p(3)] });
+			w.deps.prFiles = async (n) => {
+				if (n === 3) throw new Error('502');
+				return ['tools/x.ts'];
+			};
+			await runSweep(w.deps);
+			expect(w.merges).toEqual([]);
+			expect(w.members()).toEqual([1, 2]);
+		});
+	});
+
 	it('never lists a batch PR as a candidate', () => {
 		expect(
 			candidates([p(1), pr(2, { headRef: 'batch/m0-1-3' })], REPO).map((x) => x.number)
@@ -1620,5 +1694,54 @@ describe('merge-batch planning (#1776)', () => {
 		expect(isCulprit('ffff', culpritShas([{ body: '<!-- batch-culprit: abcdef1 -->' }]))).toBe(
 			false
 		);
+	});
+});
+
+describe('pipeline-only PRs (#1970)', () => {
+	it('is pipeline-only when every file is under the pipeline folders', () => {
+		expect(isPipelineOnly(['tools/autonomy/merge-sweep.ts'])).toBe(true);
+		expect(
+			isPipelineOnly([
+				'tools/autonomy/merge-batch.ts',
+				'tools/ci/tdd-gate.ts',
+				'docs/direction/keel.md',
+				'.claude/agents/keel.md'
+			])
+		).toBe(true);
+	});
+
+	it('anything else disqualifies it', () => {
+		for (const other of [
+			'src/core/loop.ts',
+			'public/index.html',
+			'assets/source/x.glb',
+			'tools/visual/baselines/linux/a.png',
+			'package.json',
+			'.github/workflows/ci.yml',
+			'docs/superpowers/specs/x.md',
+			'tools/autonomy-evil/x.ts',
+			'src/tools/autonomy/x.ts',
+			'tools/autonomy'
+		]) {
+			expect(isPipelineOnly(['tools/autonomy/a.ts', other]), other).toBe(false);
+		}
+	});
+
+	it('an empty file list is not pipeline-only', () => {
+		expect(isPipelineOnly([])).toBe(false);
+	});
+
+	it('plans the lowest-numbered ready pipeline PR alone, else a batch of the game PRs', () => {
+		const ready = [
+			{ number: 1, pipeline: false },
+			{ number: 2, pipeline: true },
+			{ number: 3, pipeline: false },
+			{ number: 5, pipeline: true }
+		];
+		expect(planLane(ready, [])).toEqual({ pipeline: 2 });
+		expect(planLane([ready[0]!, ready[2]!], [])).toEqual({ batch: [1, 3] });
+		// Pipeline PRs never ride in a game batch, nor in a bisect.
+		expect(planLane([ready[0]!, ready[2]!], [1, 3, 5])).toEqual({ batch: [1] });
+		expect(planLane([{ number: 4, pipeline: false }], [])).toEqual({ batch: [] });
 	});
 });

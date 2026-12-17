@@ -92,6 +92,26 @@ export function planBatch(ready: number[], suspects: number[], cap: number = BAT
 	return batch.length >= 2 ? batch : [];
 }
 
+/** Stub (#1970): every changed file under the pipeline folders. */
+export function isPipelineOnly(_files: readonly string[]): boolean {
+	return false;
+}
+
+/** Stub (#1970): the pipeline lane, else the next game batch. */
+export function planLane(
+	ready: { number: number; pipeline: boolean }[],
+	suspects: number[],
+	cap: number = BATCH_CAP
+): { pipeline: number } | { batch: number[] } {
+	return {
+		batch: planBatch(
+			ready.map((r) => r.number),
+			suspects,
+			cap
+		)
+	};
+}
+
 /** The suspects after a batch: a red one's members, a green one's carried less what merged. */
 export function nextSuspects(state: BatchState, red: boolean): number[] {
 	const members = state.members.map((m) => m.number);
