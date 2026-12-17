@@ -25,7 +25,7 @@ import {
 } from './roam';
 import { retellEnabled } from './retell';
 import { searchEnabled } from './search';
-import { skillEnabled } from './skill';
+import { climbEnabled, skillEnabled } from './skill';
 import { spacingEnabled } from './spacing';
 import { tacticsEnabled } from './tactics';
 import { routesEnabled } from './wayfind';
@@ -49,7 +49,9 @@ export function cityRoam(
 	// High ground (#1150, standard; `?highground=off`, sim): the boss climbs, the Glaug pops up.
 	const grounded = highGroundEnabled(search) ? made : { ...made, highground: null };
 	// Instinct skill levels (#909, standard): ?skill=off gives every unit the officer's kit.
-	const skilled = skillEnabled(search) ? grounded : { ...grounded, skill: null };
+	const plain = skillEnabled(search) ? grounded : { ...grounded, skill: null };
+	// The endless climb's speed step (#1953, standard; `?climb=off`, sim): edge foes never quicken.
+	const skilled = climbEnabled(search) ? plain : { ...plain, climb: false as const };
 	// Officer and boss tactics (#910, standard since #1027; `?tactics=off`, sim).
 	const tactical = tacticsEnabled(search) ? skilled : { ...skilled, tactics: null };
 	// Footwork (#1150, standard; `?footwork=off`, sim).

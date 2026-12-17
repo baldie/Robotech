@@ -294,7 +294,19 @@ export type RoamTuning = Omit<
 	| 'charge'
 	| 'boss'
 	| 'burstRounds'
+	| 'speed'
+	| 'accel'
+	| 'turnTau'
+	| 'legs'
 > & {
+	/** Numbers, not literals: an endless foe's edge quickens them (#1953, guide/skill `CLIMB`). */
+	readonly speed: Readonly<Record<CityAction, number>>;
+	readonly accel: number;
+	readonly turnTau: number;
+	readonly legs: Omit<(typeof ROAM)['legs'], 'speed' | 'charge'> & {
+		readonly speed: Readonly<Record<CityAction, number>>;
+		readonly charge: number;
+	};
 	/** A number, not 10: a grunt's burst is its own (#1390, guide/skill). */
 	readonly burstRounds: number;
 	readonly height: Readonly<Record<CityAction, number>>;
@@ -550,6 +562,11 @@ export interface RoamRules {
 	 * officer's full kit.
 	 */
 	readonly skill?: Skills | null;
+	/**
+	 * The endless climb's speed step (#1953, guide/skill `CLIMB`): false with
+	 * `?climb=off`, a foe's edge sharpens it but never quickens it. Absent: on.
+	 */
+	readonly climb?: false;
 	/**
 	 * Officer and boss tactics (#910, guide/tactics): the ambush, the callout,
 	 * the siege, the cars, the sweep. Absent or null (`?tactics=off`): none.
