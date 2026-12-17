@@ -55,14 +55,13 @@ function staticClosure(entry: string): Set<string> {
 describe('with the toggle off nothing of the tracer loads (#1556)', () => {
 	const main = read('src/main.ts')!;
 
-	it('main.ts reaches the room and the remote craft only by a dynamic import behind mptabs', () => {
+	it('main.ts reaches the remote craft only by a dynamic import behind mpghosts', () => {
 		expect(main).toContain("import('./render/mp/tabs')");
+		// The tracer toggle is deleted (#1880 A, #1898): the page joins no room and forces no visit.
+		expect(main).not.toMatch(/pickMpTabs|mpTabsSearch|joinMpRoom/);
+		// The perf harness's scripted seats (#1808): the one dynamic import left.
 		expect(main).toMatch(
-			/(if \(pickMpTabs\(search\)\)|pickMpTabs\(search\)\s*\?)[\s\S]{0,200}import\('\.\/render\/mp\/tabs'\)/
-		);
-		// The perf harness's scripted seats (#1808): the same chunk, the same dynamic import.
-		expect(main).toMatch(
-			/else if \(pickMpGhosts\(search\) > 0\)[\s\S]{0,100}import\('\.\/render\/mp\/tabs'\)/
+			/if \(pickMpGhosts\(search\) > 0\)[\s\S]{0,100}import\('\.\/render\/mp\/tabs'\)/
 		);
 		const boot = [...staticClosure('src/main.ts')];
 		expect(boot.length).toBeGreaterThan(50);
