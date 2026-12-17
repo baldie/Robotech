@@ -27,6 +27,7 @@ import {
 import {
 	pickInsideSmoke,
 	pickRuinFloor,
+	pickDepotFall,
 	pickRuins,
 	pickRuinStages,
 	ruinedWorld
@@ -631,7 +632,12 @@ export function loadCityBiome(
 					prefabs,
 					// #1632: the last leg's floor and twice the toughness (`?ruinfloor=off`, sim);
 					// the rubble's long smoke goes with the stages' look (`?ruinstages=off`, view).
-					options: { floor: pickRuinFloor(search), longSmoke: pickRuinStages(search) },
+					// #1955: a depot never takes harm; `?depotfall=on` (sim) brings back #454's falling depots.
+					options: {
+						floor: pickRuinFloor(search),
+						longSmoke: pickRuinStages(search),
+						depotFall: pickDepotFall(search)
+					},
 					// #531's haze gives way to the inside's own smoke (#1709).
 					haze: !insideSmokeOn
 				})

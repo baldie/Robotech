@@ -164,6 +164,11 @@ export interface RuinOptions {
 	readonly floor?: boolean;
 	/** `view` only: the rubble's longer fire and smoke (#1632). */
 	readonly longSmoke?: boolean;
+	/**
+	 * `sim`: the depots fall as #454 built them (`?depotfall=on`, comparison
+	 * only). Off, the standard (#1955), a depot never takes harm.
+	 */
+	readonly depotFall?: boolean;
 }
 
 /** After it falls: the pile burns, then only smokes, then is quiet. */
@@ -652,12 +657,14 @@ export const HITS_KEPT = 16;
  * on the fixed step's clock (render/city/ruinView sums the steps, #813).
  */
 export class Ruins {
-	/** Each building's toughness: by its size (`base`), or more once toughened. */
+	/** Each building's toughness, by its size. */
 	readonly max: readonly number[];
-	/** Each building's toughness by its size alone: what a new run starts from. */
-	readonly base: readonly number[];
 	private readonly hp: number[];
-	private readonly tough: boolean[];
+	/**
+	 * The buildings that never take harm (#1955, David: depots are
+	 * "underground bunkers basically"): every depot, unless `depotFall`.
+	 */
+	private readonly bunker: boolean[];
 	/** When it started to rumble, and fell; -Infinity for not yet. */
 	private readonly rumbleAt: number[];
 	private readonly fallAt: number[];
@@ -690,16 +697,15 @@ export class Ruins {
 
 	constructor(
 		readonly layout: CityLayout,
-		{ floor = true, longSmoke = true }: RuinOptions = {}
+		{ floor = true, longSmoke = true, depotFall = false }: RuinOptions = {}
 	) {
 		this.floor = floor;
 		this.longSmoke = longSmoke;
 		this.woundedShare = floor ? RUIN_STAGES.wounded : RUIN.wounded;
 		const mul = floor ? RUIN_STAGES.hpMul : 1;
-		this.base = layout.buildings.map((b) => toughness(b, { mul }));
-		this.max = [...this.base];
+		this.max = layout.buildings.map((b) => toughness(b, { mul }));
 		this.hp = [...this.max];
-		this.tough = this.max.map(() => false);
+		this.bunker = layout.buildings.map((b) => !depotFall && !!b.depot);
 		this.rumbleAt = this.max.map(() => -Infinity);
 		this.fallAt = this.max.map(() => -Infinity);
 		this.settled = this.max.map(() => false);
@@ -759,7 +765,8 @@ export class Ruins {
 	 * with distance. `weight` scales its damage: the Veritech's own rounds and
 	 * missiles land at core/combat/damage VERITECH's share (#638), anything
 	 * else at 1. `spare`, a building it never harms (#927: the roof the
-	 * targeting beacon stands on). Returns the buildings it will harm.
+	 * targeting beacon stands on). A depot it never harms either (#1955),
+	 * unless `depotFall`. Returns the buildings it will harm.
 	 */
 	hit(
 		cause: RuinCause,
@@ -779,7 +786,7 @@ export class Ruins {
 		const hit = cause === 'round' || cause === 'slam' ? near.slice(0, 1) : near;
 		const out: number[] = [];
 		for (const { id, d } of hit) {
-			if (id === spare || this.rumbleAt[id]! > -Infinity) continue;
+			if (id === spare || this.bunker[id] || this.rumbleAt[id]! > -Infinity) continue;
 			const fall = none > full ? Math.min(1, Math.max(0, (none - d) / (none - full))) : 1;
 			const damage = base * fall;
 			if (damage <= 0) continue;
@@ -932,21 +939,9 @@ export class Ruins {
 		};
 	}
 
-	/**
-	 * Makes building `id` `k` times as tough (#446, David: the last depot
-	 * standing takes 1.5 times the hits). What it has left scales the same,
-	 * so its damage stays the same share. A new run puts it back.
-	 */
-	toughen(id: number, k: number): void {
-		if (!this.standing(id)) return;
-		(this.max as number[])[id] = this.max[id]! * k;
-		this.hp[id] = this.hp[id]! * k;
-		this.tough[id] = true;
-	}
-
-	/** Whether `toughen` has been at it this run. */
-	toughened(id: number): boolean {
-		return this.tough[id]!;
+	/** Whether it can never be harmed (#1955): a depot, unless `depotFall`. */
+	indestructible(id: number): boolean {
+		return this.bunker[id]!;
 	}
 
 	/** Whether it stands: neither fallen nor coming down. */
@@ -1002,10 +997,8 @@ export class Ruins {
 
 	/** A new run: the city stands again (the layout is the run's, the damage is not). */
 	reset(): void {
-		this.base.forEach((m, id) => {
-			(this.max as number[])[id] = m;
+		this.max.forEach((m, id) => {
 			this.hp[id] = m;
-			this.tough[id] = false;
 			this.rumbleAt[id] = -Infinity;
 			this.fallAt[id] = -Infinity;
 			this.settled[id] = false;
@@ -1041,6 +1034,16 @@ export function pickRuins(search: string): boolean {
 export function pickRuinFloor(search: string): boolean {
 	const raw = new URLSearchParams(search).get('ruinfloor')?.trim().toLowerCase();
 	return !(raw === 'off' || raw === '0' || raw === 'false');
+}
+
+/**
+ * Depots fall as #454 built them (#1955 reversed that: they are bunkers and
+ * never take harm): `sim`, it changes the rules. Off by default;
+ * `?depotfall=on` brings the falling depots back, for comparison only.
+ */
+export function pickDepotFall(search: string): boolean {
+	const raw = new URLSearchParams(search).get('depotfall')?.trim().toLowerCase();
+	return raw === 'on' || raw === '1' || raw === 'true';
 }
 
 /**

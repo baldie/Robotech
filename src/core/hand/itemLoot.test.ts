@@ -15,7 +15,6 @@ const homes = { racks, beaconShelf };
 const repair = (over: Partial<Repair> = {}): Repair => ({
 	toolkit: false,
 	heldMs: 0,
-	gone: [],
 	...over
 });
 const beacon = (phase: Beacon['phase']): Beacon => ({ ...createBeacon(), phase });
@@ -89,8 +88,7 @@ describe('held items on the radar (#1247)', () => {
 		]);
 	});
 
-	it('no rack whose depot fell; none at all without a repair', () => {
-		expect(ids({ repair: repair({ gone: [9] }) })).toEqual(['rack.4']);
+	it('none at all without a repair', () => {
 		expect(ids({ hand: drop(createHand(), { kind: 'kit', heldMs: 0 }, lying, 0) })).toEqual([
 			'dropped.0'
 		]);
