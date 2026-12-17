@@ -9,6 +9,7 @@ import { box } from './collision/proxy';
 import { defaultShieldTuning } from './collision/shield';
 import { DEATH } from './death/death';
 import { REPAIR, type Rack } from './depot/repair';
+import { HOLDS } from './hold/hold';
 import { createArcadeModel } from './flight/arcade';
 import { defaultTuning } from './flight/model';
 import { defaultGuardianTuning, stepGuardian } from './guardian/guardian';
@@ -190,12 +191,12 @@ describe('the Use acts only on what the pilot faces (#1175)', () => {
 		const kit = (run: Run): Run => ({ ...run, repair: { ...run.repair!, toolkit: true } });
 		let away = kit(at(parked(facingRules, 2), beside, 0));
 		expect(useOffer(away, facingRules)).toBeNull();
-		for (let k = 0; k < (REPAIR.holdMs + 500) / STEP_MS; k++) away = step(away, { held: true }).run;
+		for (let k = 0; k < (HOLDS.repair + 500) / STEP_MS; k++) away = step(away, { held: true }).run;
 		expect(away.repair!.heldMs).toBe(0);
 		expect(away.death.hits).toBe(2);
 		let facing = kit(at(parked(facingRules, 2), beside, Math.PI));
 		expect(useOffer(facing, facingRules)).toBe('inRepair');
-		for (let k = 0; k < (REPAIR.holdMs + 500) / STEP_MS; k++)
+		for (let k = 0; k < (HOLDS.repair + 500) / STEP_MS; k++)
 			facing = step(facing, { held: true }).run;
 		expect(facing.death.hits).toBe(0);
 	});
