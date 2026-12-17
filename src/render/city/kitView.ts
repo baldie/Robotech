@@ -774,6 +774,11 @@ export class InstanceSet {
 		for (const m of this.materials) m.setVector3('eye', eye);
 	}
 
+	/** Every mesh the set draws with (#1747: the strike's Destroid, drawn through the hatch's portal). */
+	meshes(): Mesh[] {
+		return this.groups.flatMap((g) => g.meshes);
+	}
+
 	/** Draw calls and triangles this frame. */
 	stats(): { drawCalls: number; triangles: number } {
 		let drawCalls = 0,

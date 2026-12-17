@@ -20,6 +20,7 @@ import {
 	type WireRecord
 } from './messages';
 import { cleanName } from './names';
+import { PARKED_AGAIN, createParkedMemory, createParkedSender } from './parked';
 import { encodeSnap } from './snap';
 import { clampWire, isRoomUp } from './wire';
 
@@ -54,6 +55,8 @@ export interface Room {
 	queued(seat: SeatId): number;
 	/** The seat's acknowledgement, as its snapshots carry it (null before its first record). */
 	acked(seat: SeatId): number | null;
+	/** The world seed every seat builds its city from (#1753); null until it has one. */
+	readonly seed: number | null;
 }
 
 export interface RoomOptions {
@@ -63,6 +66,13 @@ export interface RoomOptions {
 	readonly snapEvery?: number;
 	/** A seat that has sent nothing for this many ticks is let go (a tab closed without a word). */
 	readonly silentTicks?: number;
+	/**
+	 * The world seed (#1753), handed out in every welcome. A room a server
+	 * makes is given it, as every part of the world's layout is room state and
+	 * never a client's pick (shared worlds, #1548). Absent (the tabs tracer,
+	 * whose room has no say of its own), the first hello's seed becomes it.
+	 */
+	readonly seed?: number;
 }
 
 /** Records a seat may hold; past this the oldest are skipped as they arrive. */
@@ -96,7 +106,10 @@ interface Seat {
 	 * before it since the seat's first record. Null before that record.
 	 */
 	ack: number | null;
+	/** The latest pose, whole: a pilot's carries the last parked craft heard (#1758). */
 	pose: Pose | null;
+	/** What the snapshots have said this seat has parked (#1758). */
+	readonly parkedDown: ReturnType<typeof createParkedSender>;
 	/** The room's tick when this seat was last heard from. */
 	heard: number;
 }
@@ -106,8 +119,11 @@ export function createRoom(options: RoomOptions = {}): Room {
 	const snapEvery = options.snapEvery ?? 3;
 	const silentTicks = options.silentTicks ?? 300;
 	const seats = new Map<number, Seat>();
+	/** Each seat's parked craft as its poses last carried it: they carry it only when it changes (#1758). */
+	const parkedUp = createParkedMemory<SeatId>();
 	let ticks = 0;
 	let nextId = 1;
+	let seed: number | null = options.seed ?? null;
 	const roster = (): RosterEntry[] =>
 		[...seats.values()]
 			.sort((a, b) => a.id - b.id)
@@ -122,7 +138,13 @@ export function createRoom(options: RoomOptions = {}): Room {
 		const old = seat.queue.shift();
 		if (old) for (const p of old.presses) seat.latch.add(p);
 	};
-	const free = (conn: number): Outgoing[] => (seats.delete(conn) ? tellOthers(null) : []);
+	const free = (conn: number): Outgoing[] => {
+		const seat = seats.get(conn);
+		if (!seat) return [];
+		seats.delete(conn);
+		parkedUp.forget(seat.id);
+		return tellOthers(null);
+	};
 	/**
 	 * One record heard (#1558): a repeat is dropped; a record newer than the
 	 * last read joins the queue in its place; one the room already read past
@@ -157,6 +179,9 @@ export function createRoom(options: RoomOptions = {}): Room {
 			if (message.kind === 'hello') {
 				if (message.v !== MP_VERSION)
 					return [{ to: conn, message: { kind: 'refused', why: 'version' } }];
+				// The first seed heard is the room's for its life (#1753), host gone or not.
+				if (seed === null && message.seed !== undefined && (seats.size < most || seat))
+					seed = message.seed;
 				if (seat)
 					return [
 						{
@@ -166,7 +191,8 @@ export function createRoom(options: RoomOptions = {}): Room {
 								v: MP_VERSION,
 								you: seat.id,
 								tick: ticks,
-								roster: roster()
+								roster: roster(),
+								seed
 							}
 						}
 					];
@@ -185,12 +211,20 @@ export function createRoom(options: RoomOptions = {}): Room {
 					newest: -1,
 					ack: null,
 					pose: null,
+					parkedDown: createParkedSender(),
 					heard: ticks
 				});
 				return [
 					{
 						to: conn,
-						message: { kind: 'welcome', v: MP_VERSION, you: id, tick: ticks, roster: roster() }
+						message: {
+							kind: 'welcome',
+							v: MP_VERSION,
+							you: id,
+							tick: ticks,
+							roster: roster(),
+							seed
+						}
 					},
 					...tellOthers(conn)
 				];
@@ -204,7 +238,8 @@ export function createRoom(options: RoomOptions = {}): Room {
 			for (const record of message.records) take(seat, clampWire(record));
 			while (seat.queue.length > QUEUE_MOST) skip(seat);
 			const pose = message.pose;
-			if (pose && (!seat.pose || pose.tick > seat.pose.tick)) seat.pose = pose;
+			if (pose && (!seat.pose || pose.tick > seat.pose.tick))
+				seat.pose = parkedUp.fill(seat.id, pose);
 			return [];
 		},
 		leave: free,
@@ -225,10 +260,15 @@ export function createRoom(options: RoomOptions = {}): Room {
 				reads.set(seat.id, { record, presses });
 			}
 			if (ticks % snapEvery === 0) {
+				// A seat's parked craft only when it changed, or its turn to ride again (staggered by id) (#1758).
+				const snaps = ticks / snapEvery;
 				const players = [...seats.values()]
 					.filter((s) => s.pose)
 					.sort((a, b) => a.id - b.id)
-					.map((s) => ({ id: s.id, pose: s.pose! }));
+					.map((s) => ({
+						id: s.id,
+						pose: s.parkedDown.wire(s.pose!, (snaps + s.id) % PARKED_AGAIN === 0)
+					}));
 				const data = encodeSnap({ tick: ticks, players });
 				for (const seat of seats.values())
 					out.push({ to: seat.conn, message: { kind: 'snap', data, ack: seat.ack } });
@@ -240,6 +280,9 @@ export function createRoom(options: RoomOptions = {}): Room {
 		},
 		get roster() {
 			return roster();
+		},
+		get seed() {
+			return seed;
 		},
 		queued: (id) => [...seats.values()].find((s) => s.id === id)?.queue.length ?? 0,
 		acked: (id) => [...seats.values()].find((s) => s.id === id)?.ack ?? null

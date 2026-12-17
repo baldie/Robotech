@@ -21,6 +21,7 @@ import {
 	type SeatId,
 	type WireRecord
 } from './messages';
+import { PARKED_AGAIN, createParkedMemory, createParkedSender } from './parked';
 import { decodeSnap } from './snap';
 import { RECORDS_MAX, isRoomDown, toWire } from './wire';
 import type { Link } from './sim';
@@ -37,6 +38,11 @@ export interface MpClient {
 	/** The seat the room gave this page; null before the welcome. */
 	readonly you: SeatId | null;
 	readonly roster: readonly RosterEntry[];
+	/**
+	 * The room's world seed (#1753), from its welcome: the city this page
+	 * builds. Null before the welcome, or from a room that has none.
+	 */
+	readonly seed: number | null;
 	/** Why the room refused this page, or null. */
 	readonly refused: string | null;
 	/** One local fixed tick: the record the local server took, and the craft's pose after it. */
@@ -55,6 +61,13 @@ export interface MpClient {
 
 export interface MpClientOptions {
 	readonly name: string;
+	/**
+	 * The city seed this page would build alone (#1753): its `?cityseed=` pin or
+	 * a fresh one. Offered in the hello; the room's own, from the welcome, wins.
+	 */
+	readonly seed?: number;
+	/** Each welcome (#1753): the room's world seed, once this page is seated. */
+	readonly welcomed?: (seed: number | null) => void;
 }
 
 /** Records a message carries in play: 20 messages a second. */
@@ -66,6 +79,7 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 	let you: SeatId | null = null;
 	let roster: readonly RosterEntry[] = [];
 	let refused: string | null = null;
+	let seed: number | null = null;
 	let batch: WireRecord[] = [];
 	let pose: Pose | null = null;
 	/** Records sent and not acknowledged, oldest first. */
@@ -74,22 +88,38 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 	let reseat = false;
 	const tracks = new Map<SeatId, PoseTrack>();
 	const latest = new Map<SeatId, Pose>();
+	/** The parked craft rides up only when it changes, and every `PARKED_AGAIN`th message (#1758). */
+	const parkedUp = createParkedSender();
+	let messages = 0;
+	/** And comes down the same way: each seat's last one, filled back in (#1758). */
+	const parkedDown = createParkedMemory<SeatId>();
+	const wirePose = (due: boolean) => pose && parkedUp.wire(pose, due);
 	const send = (m: RoomUp) => {
 		if (link.open) link.send(m);
 	};
-	const hello = () => send({ kind: 'hello', v: MP_VERSION, name: options.name });
+	const hello = () =>
+		send({
+			kind: 'hello',
+			v: MP_VERSION,
+			name: options.name,
+			...(options.seed === undefined ? {} : { seed: options.seed })
+		});
 	/** Records and the latest pose, with the oldest unacknowledged repeated ahead of them on a lossy link. */
 	const input = (records: WireRecord[]) => {
 		const room = link.lossy ? RECORDS_MAX - records.length : 0;
 		const repeats = room > 0 ? unacked.slice(0, room) : [];
-		send({ kind: 'input', records: [...repeats, ...records], pose });
+		send({
+			kind: 'input',
+			records: [...repeats, ...records],
+			pose: wirePose(messages++ % PARKED_AGAIN === 0)
+		});
 		unacked.push(...records);
 		if (unacked.length > UNACKED_MOST) unacked = unacked.slice(-UNACKED_MOST);
 	};
 	/** Every unacknowledged record once, a message at a time (after the room seats this page again). */
 	const resend = () => {
 		for (let i = 0; i < unacked.length; i += RECORDS_MAX)
-			send({ kind: 'input', records: unacked.slice(i, i + RECORDS_MAX), pose });
+			send({ kind: 'input', records: unacked.slice(i, i + RECORDS_MAX), pose: wirePose(i === 0) });
 	};
 	const off = link.onMessage((m) => {
 		if (!isRoomDown(m)) return;
@@ -98,8 +128,12 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 				you = m.you;
 				roster = m.roster;
 				refused = null;
+				// A new seat knows nothing parked: the next pose carries it.
+				parkedUp.reset();
+				seed = m.seed;
 				if (reseat) resend();
 				reseat = false;
+				options.welcomed?.(m.seed);
 				return;
 			case 'roster':
 				roster = m.roster;
@@ -107,6 +141,7 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 					if (!roster.some((r) => r.id === id)) {
 						tracks.delete(id);
 						latest.delete(id);
+						parkedDown.forget(id);
 					}
 				return;
 			case 'refused':
@@ -124,10 +159,11 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 				if (!snap) return;
 				for (const p of snap.players) {
 					if (p.id === you) continue;
-					latest.set(p.id, p.pose);
+					const whole = parkedDown.fill(p.id, p.pose);
+					latest.set(p.id, whole);
 					let track = tracks.get(p.id);
 					if (!track) tracks.set(p.id, (track = createPoseTrack()));
-					track.push(p.pose);
+					track.push(whole);
 				}
 			}
 		}
@@ -139,6 +175,9 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 		},
 		get roster() {
 			return roster;
+		},
+		get seed() {
+			return seed;
 		},
 		get refused() {
 			return refused;

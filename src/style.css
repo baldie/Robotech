@@ -771,6 +771,29 @@ body[data-usekey='old'] #drop {
 	z-index: 1;
 }
 
+/* The biome card (#1756): black over everything but the menu until the biome
+   is ready; its type and colours are the theme's. */
+#biome-card {
+	position: fixed;
+	inset: 0;
+	z-index: 3;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: var(--ui-space-2);
+	padding: var(--ui-space-4);
+	text-align: center;
+	pointer-events: none;
+}
+#biome-card[hidden],
+#biome-card > [hidden] {
+	display: none;
+}
+#biome-card > p {
+	margin: 0;
+}
+
 /* The wave cutscene (#834; David picked C on #849): film bars slide in top and
    bottom and the HUD goes, and both lift when control returns. The bars are
    transforms only, so a phone does no layout. They are thinner on a narrow
@@ -1151,6 +1174,16 @@ body.ended #carried {
 }
 #barrage-alert[hidden] {
 	display: none;
+}
+/* On a phone the top centre is the radar's row (#1727): the alert drops under
+   the radar, full width between the gutters, its headline a step smaller. */
+@media (max-width: 600px) {
+	#barrage-alert {
+		top: calc(max(0.75rem, env(safe-area-inset-top)) + 3.1rem + clamp(104px, 9rem, 180px));
+	}
+	#barrage-alert strong {
+		font-size: var(--ui-step-1);
+	}
 }
 #victory {
 	position: fixed;

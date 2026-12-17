@@ -13,7 +13,7 @@ import {
 	type ShotArgs
 } from './args';
 import { SCENARIOS } from './scenarios';
-import { mediaPath, PROXY_REFUSED, rawUrl } from './upload';
+import { imageExtension, mediaPath, PROXY_REFUSED, rawUrl, withImageExtension } from './upload';
 import { shotDeadlineMs } from '../visual/capture';
 
 const ok = (argv: string[]): ShotArgs => {
@@ -116,5 +116,24 @@ describe('npm run shot (#1315)', () => {
 				'gh: Write access to this GitHub API path is not permitted through this proxy.'
 			)
 		).toBe(true);
+	});
+});
+
+describe('upload extensions (#1724)', () => {
+	const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]);
+	const jpg = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0]);
+	it('reads the type from the bytes', () => {
+		expect(imageExtension(png)).toBe('.png');
+		expect(imageExtension(jpg)).toBe('.jpg');
+		expect(imageExtension(new TextEncoder().encode('hello'))).toBeNull();
+	});
+	it('adds a missing extension, keeps a matching one, fixes a wrong one', () => {
+		expect(withImageExtension('card', png)).toBe('card.png');
+		expect(withImageExtension('card.png', png)).toBe('card.png');
+		expect(withImageExtension('card.jpeg', jpg)).toBe('card.jpeg');
+		expect(withImageExtension('card.jpg', png)).toBe('card.png');
+	});
+	it('refuses a file that is not an image', () => {
+		expect(() => withImageExtension('card', new TextEncoder().encode('x'))).toThrow(/not a/);
 	});
 });

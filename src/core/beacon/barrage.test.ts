@@ -1,5 +1,5 @@
 // The Destroid barrage's warning (#1618): the zone, the warning window, the
-// indoor alert, and who its rounds and fallen buildings hurt in a shared world.
+// pilot in the zone, and who its rounds and fallen buildings hurt in a shared world.
 import { describe, expect, it } from 'vitest';
 import { DEATH } from '../death/death';
 import {
@@ -10,8 +10,8 @@ import {
 	caughtIn,
 	fellHarms,
 	firstLandAt,
-	indoorAlert,
-	pickBarrageWarn,
+	inZone,
+	pilotAt,
 	warned,
 	type BarrageZone
 } from './barrage';
@@ -36,15 +36,12 @@ const carried: Beacon = { ...createBeacon(), phase: 'carried' };
 const planted = (t: BeaconTuning = BEACON, clock = 10_000) =>
 	plant(carried, onRoof, roofs, clock, post, t);
 
-describe('the warning switch (#1618, Options > Experimental > Barrage warning)', () => {
-	it('is off by default; alarm and wail turn it on, and give the rules its tuning', () => {
-		expect(pickBarrageWarn('')).toBe('off');
-		expect(pickBarrageWarn('?barragewarn=alarm')).toBe('alarm');
-		expect(pickBarrageWarn('?barragewarn=WAIL')).toBe('wail');
-		expect(pickBarrageWarn('?barragewarn=nonsense')).toBe('off');
-		expect(barrageWarn('')).toBeNull();
-		expect(barrageWarn('?barragewarn=alarm')).toEqual(BARRAGE);
+describe('the warning switch (#1618, #1727: on since card #1694)', () => {
+	it('is on by default, giving the rules its tuning; `?barragewarn=off` is its kill switch', () => {
+		expect(barrageWarn('')).toEqual(BARRAGE);
 		expect(barrageWarn('?barragewarn=wail')).toEqual(BARRAGE);
+		expect(barrageWarn('?barragewarn=off')).toBeNull();
+		expect(barrageWarn('?barragewarn=OFF')).toBeNull();
 	});
 });
 
@@ -117,24 +114,59 @@ describe("the barrage's zone (#1618)", () => {
 	});
 });
 
-describe('the indoor alert (#1618)', () => {
+describe('the pilot in the zone (#1727): the alert goes red', () => {
 	const zone = (): BarrageZone | null => barrageZone(planted(), 11_000);
+	const at = (d: number, y = 0) => ({ x: onRoof.x + d, y, z: onRoof.z });
 
-	it('a pilot inside a building in the ring is told the way out; on a roof, the street or past the ring, not', () => {
-		const a = indoorAlert(zone(), { x: 90, y: 0, z: 20 }, roofs);
+	it('inside a building in the ring: in, with the building, how far out and the way out', () => {
+		const a = inZone(zone(), { x: 90, y: 0, z: 20 }, roofs);
 		expect(a?.building).toBe(hall.building);
 		// 70 m from the beacon on plan, straight out along +x.
 		expect(a!.clear).toBeCloseTo(BEACON.markRadius - 70, 6);
 		expect(a!.away).toBeCloseTo(Math.PI / 2, 6);
 		// An upper floor counts too.
-		expect(indoorAlert(zone(), { x: 90, y: 8, z: 20 }, roofs)?.building).toBe(hall.building);
-		// Out on a roof, on the street, past the ring, or with no barrage: no alert.
-		expect(indoorAlert(zone(), { x: 90, y: 12, z: 20 }, roofs)).toBeNull();
-		expect(indoorAlert(zone(), { x: 90, y: 0, z: 60 }, roofs)).toBeNull();
-		const far: RoofPart = { ...hall, building: 8, x0: 300, x1: 340 };
-		expect(indoorAlert(zone(), { x: 320, y: 0, z: 20 }, [...roofs, far])).toBeNull();
-		expect(indoorAlert(null, { x: 90, y: 0, z: 20 }, roofs)).toBeNull();
-		expect(indoorAlert(zone(), null, roofs)).toBeNull();
+		expect(inZone(zone(), { x: 90, y: 8, z: 20 }, roofs)?.building).toBe(hall.building);
+	});
+
+	it('outdoors in the ring (the street, a roof, the planter on theirs): in, with no building', () => {
+		for (const p of [{ x: 90, y: 0, z: 60 }, { x: 90, y: 12, z: 20 }, onRoof]) {
+			const a = inZone(zone(), p, roofs);
+			expect(a).not.toBeNull();
+			expect(a!.building).toBeNull();
+		}
+	});
+
+	it('either side of the ring edge, indoors and out: in up to the edge, out past it', () => {
+		const r = BEACON.markRadius;
+		const edgeHall: RoofPart = {
+			building: 8,
+			x0: onRoof.x + r - 5,
+			x1: onRoof.x + r + 5,
+			z0: 0,
+			z1: 40,
+			y0: 0,
+			y1: 12
+		};
+		const all = [...roofs, edgeHall];
+		expect(inZone(zone(), at(r - 0.01), all)?.building).toBe(8);
+		expect(inZone(zone(), at(r), all)?.clear).toBeCloseTo(0, 6);
+		expect(inZone(zone(), at(r + 0.01), all)).toBeNull();
+		expect(inZone(zone(), at(-(r - 0.01)), all)?.building).toBeNull();
+		expect(inZone(zone(), at(-(r + 0.01)), all)).toBeNull();
+		// High over the ring (a fighter overhead): still in; whatever the height, the zone is on plan.
+		expect(inZone(zone(), at(r - 1, 300), all)).not.toBeNull();
+	});
+
+	it('no barrage or no pilot: never in', () => {
+		expect(inZone(null, { x: 90, y: 0, z: 20 }, roofs)).toBeNull();
+		expect(inZone(zone(), null, roofs)).toBeNull();
+	});
+
+	it('every kind of pilot is placed: on foot or at the wheel their soles, in the machine its position', () => {
+		const soles = { x: 1, y: 2, z: 3 };
+		const machine = { x: 9, y: 9, z: 9 };
+		expect(pilotAt({ foot: { position: soles }, craft: { position: machine } })).toBe(soles);
+		expect(pilotAt({ foot: null, craft: { position: machine } })).toBe(machine);
 	});
 });
 
@@ -144,10 +176,10 @@ describe("the step's view (#1618): plain data for the wire", () => {
 		const first = barrageView(carried, b, 10_000, onRoof, roofs);
 		expect(first?.siren).toBe(true);
 		expect(first!.warn).toBe(true);
-		expect(first!.alert).toBeNull();
+		expect(first!.inZone).toEqual({ clear: BEACON.markRadius, away: 0, building: null });
 		const next = barrageView(b, b, 10_100, { x: 90, y: 0, z: 20 }, roofs)!;
 		expect(next.siren).toBeUndefined();
-		expect(next.alert?.building).toBe(hall.building);
+		expect(next.inZone?.building).toBe(hall.building);
 		expect(JSON.parse(JSON.stringify(next))).toEqual(next);
 		expect(structuredClone(next)).toEqual(next);
 		expect(barrageView(carried, carried, 0, onRoof, roofs)).toBeNull();
