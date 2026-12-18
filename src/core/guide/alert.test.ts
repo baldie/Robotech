@@ -340,8 +340,8 @@ describe('a spotted foe and your fire (#2069)', () => {
 		let a = lost;
 		for (let ms = 0; ms < 10_000; ms += STEP_MS) {
 			a = stepAlert(a, world, eye, face, firing(machine), STEP_MS).alert;
-			expect(a.at).not.toEqual({ x: 3, y: 18, z: 2 });
+			if (a.state === 'spotted') expect(a.at).toEqual(last);
 		}
-		expect(a.state).not.toBe('spotted');
+		expect(a.state).toBe('heard');
 	});
 });
