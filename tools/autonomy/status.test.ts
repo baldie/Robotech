@@ -136,6 +136,16 @@ describe('state changes', () => {
 		expect(u.state).toBe('open');
 		expect(u.reason).toBeUndefined();
 	});
+	it('records the tickets a hold waits on, and a new hold restarts its clock (#2016)', () => {
+		const h = step(null, { kind: 'hold', reason: 'needs the boss rig', on: [1771] });
+		expect(h).toMatchObject({ state: 'held', on: [1771], since: NOW.toISOString() });
+		expect(renderStatus(h)).toContain('**Held**: needs the boss rig, after #1771.');
+		expect(ticketView([status(h)]).hold).toMatchObject({ on: [1771] });
+		const again = step(h, { kind: 'hold', reason: 'waits on respawn' }, 3);
+		expect(again.on).toBeUndefined();
+		expect(again.since).toBe(AT(3));
+		expect(step(h, { kind: 'unhold' }, 1).on).toBeUndefined();
+	});
 	it('runs a follow-up lease on a PR and ends it', () => {
 		const f = step(null, { kind: 'follow-up', who: 'tower-cloud', run: 'fu-1', until: LATER });
 		expect(f).toMatchObject({ state: 'follow-up', run: 'fu-1', until: LATER });

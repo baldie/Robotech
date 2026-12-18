@@ -396,7 +396,8 @@ export function loadCityBiome(
 	const layout = sim.layout;
 	// The shell leaves out what David's prop kits draw (#318), and the kits load after it.
 	// Building facades (#419, kept by David on #432): framed panes, tinted glass, cornices.
-	const look = CITY_LOOK;
+	// `?glassfix=off` (#933): the city's own glass ends (#1980), on every material made with its look.
+	const look = layout.openEnds ? { ...CITY_LOOK, openEnds: true as const } : CITY_LOOK;
 	// Under a roof, out of the sun (#1085): every material made from here on takes the city's covered spaces.
 	const covered = coveredSpaces(layout);
 	setCover(scene, covered);

@@ -19,8 +19,9 @@
  *
  * The shield's row carries the hull too (#1823, David: "1 place to look",
  * "Hull then shield"): first solid ticks, one per hull hit left, then, after a
- * small gap, the shield's ticks outlined in its blue, so more shield never
- * reads as more hull. Both drain from their right. With one hull hit left the
+ * small gap, the shield's ticks solid in its blue, so more shield never
+ * reads as more hull; a drained shield tick is a hollow outline (#2011: lit
+ * outlines read as empty). Both drain from their right. With one hull hit left the
  * row takes `last` and its hull ticks flash red, beside the alarm (#1173).
  * The look is a ui guess (Taste.md). `?hullrow=off` leaves the hull out.
  */

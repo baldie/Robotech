@@ -37,6 +37,7 @@ import { POD_WALK } from '../foes/podGait';
 import { LOOK_AROUND, pickLookAround } from '../foes/lookAround';
 import { rotateVector, type Vec3 } from '../math';
 import { METERS } from '../meters/meters';
+import { scoreOf } from '../score/score';
 
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
 const layout = cityLayout(7);
@@ -378,6 +379,17 @@ describe('endless waves after victory (#1590)', () => {
 		// Outside an endless run there is nothing to quit.
 		const plain = createRun(r, 'chase', 150);
 		expect(applyAct(plain, r, { kind: 'quit' })).toBe(plain);
+	});
+
+	it("the run over carries its score (#1589): from kills, the foes' worth and the sim clock", () => {
+		let run = applyAct(stamped(5), r, { kind: 'endless' });
+		run = { ...run, waves: { ...run.waves!, worth: 5 * TIERS.heavy } };
+		run = steps(run, 30).run;
+		const quit = applyAct(run, r, { kind: 'quit' });
+		const over = steps(quit, 5).out.find((s) => s.over)!.over!;
+		expect(over).toMatchObject({ kills: 5, worth: 5 * TIERS.heavy });
+		expect(over.score).toBe(scoreOf({ kills: 5, worth: 5 * TIERS.heavy, ms: quit.clock }));
+		expect(over.score).toBeGreaterThan(0);
 	});
 
 	it('a death in the three-wave run reports its run over too, for the high scores (#1589)', () => {

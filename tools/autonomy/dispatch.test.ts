@@ -1160,3 +1160,93 @@ describe('a red main parks the follow-ups it causes (#1678)', () => {
 		expect(p.next.map((i) => i.number)).toEqual([101]);
 	});
 });
+
+describe('stale holds under Tower owes (#2016)', () => {
+	const ago = (h: number) => new Date(NOW.getTime() - h * 3_600_000).toISOString();
+	const heldOn = (n: number, rec: Partial<StatusRecord>, h = 1): Issue =>
+		issue(n, ['task', 'held'], {
+			comments: [
+				{
+					author: APP,
+					body: renderStatus({
+						state: 'held',
+						reason: 'x',
+						since: ago(h),
+						updated: ago(h),
+						...rec
+					}),
+					at: ago(h)
+				}
+			]
+		});
+	const owesOf = (issues: Issue[], open: number[], closedAt: Record<number, string> = {}) =>
+		plan({
+			issues,
+			prs: [],
+			open: new Set([...issues.map((i) => i.number), ...open]),
+			now: NOW,
+			closedAt: new Map(Object.entries(closedAt).map(([k, v]) => [Number(k), v]))
+		}).owes;
+
+	it('lists a hold whose ticket has closed, with when it closed', () => {
+		const o = owesOf([heldOn(1773, { reason: 'needs the rig', on: [1771] })], [], {
+			1771: '2026-12-12T20:04:00Z'
+		});
+		expect(o).toHaveLength(1);
+		expect(o[0]).toMatchObject({ kind: 'hold', number: 1773, since: '2026-12-12T20:04:00Z' });
+		expect(o[0]!.action).toContain('stale hold: #1773 waited on #1771, closed 2026-12-12 20:04Z');
+		expect(o[0]!.action).toContain('npm run status -- 1773 unhold');
+	});
+
+	it('leaves a hold on an open ticket alone', () => {
+		expect(owesOf([heldOn(1773, { reason: 'needs the rig', on: [1771] })], [1771])).toEqual([]);
+	});
+
+	it('catches an old free-text hold that names a closed #N', () => {
+		const old = issue(1586, ['task'], {
+			comments: [{ author: APP, body: '<!-- hold: waits on #1799 landing -->', at: ago(30) }]
+		});
+		const o = owesOf([old], [], { 1799: '2026-12-12T05:00:00Z' });
+		expect(o.map((x) => [x.kind, x.number])).toEqual([['hold', 1586]]);
+		expect(o[0]!.action).toContain('waited on #1799');
+	});
+
+	it('waits until every ticket it names has closed, and counts its card', () => {
+		const both = heldOn(5, { reason: 'after #1771', on: [1773] });
+		expect(owesOf([both], [1773], { 1771: ago(5) })).toEqual([]);
+		const o = owesOf([both], [], { 1771: ago(5), 1773: ago(2) });
+		expect(o[0]!.since).toBe(ago(2));
+		expect(o[0]!.action).toContain('waited on #1771, #1773');
+		const card = heldOn(6, { reason: 'waits on David', card: 1890 });
+		expect(owesOf([card], [1890])).toEqual([]);
+		expect(owesOf([card], [], { 1890: ago(1) }).map((x) => x.number)).toEqual([6]);
+	});
+
+	it('lists a hold naming no issue only once it is 7 days old', () => {
+		const young = heldOn(1688, { reason: 'waits on respawn' }, 6 * 24 + 23);
+		const old = heldOn(1689, { reason: 'waits on respawn' }, 7 * 24 + 1);
+		const o = owesOf([young, old], []);
+		expect(o.map((x) => x.number)).toEqual([1689]);
+		expect(o[0]!.action).toContain('hold names no issue');
+		expect(o[0]!.since).toBe(ago(7 * 24 + 1));
+	});
+
+	it('drops the flag once unheld, and render shows it under Tower owes', () => {
+		const unheld = issue(1773, ['task'], {
+			comments: [
+				{ author: APP, body: renderStatus({ state: 'open', updated: ago(1) }), at: ago(1) }
+			]
+		});
+		expect(owesOf([unheld], [], { 1771: ago(5) })).toEqual([]);
+		const text = render(
+			plan({
+				issues: [heldOn(1773, { reason: 'r', on: [1771] })],
+				prs: [],
+				open: new Set([1773]),
+				now: NOW,
+				closedAt: new Map([[1771, ago(5)]])
+			})
+		);
+		expect(text).toMatch(/Tower owes[^\n]*\n {2}#1773 \[hold\] waited 5h 0m: issue 1773/);
+	});
+});

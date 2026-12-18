@@ -20,10 +20,12 @@
 //     closes the issue (GitHub compare: the live sha is ahead of or identical
 //     to the merge commit). An issue closed before the first merge this scan
 //     sees is a repeat closure, never credited again.
+//     A `decision` card a PR body names is never a shipment.
 //   - merges: member PRs merged (batch PRs `batch/…` never count).
 //   - mergedUnverified: merges in the window with no verified release yet.
 //   - builds: Vercel commit statuses on main merge commits (what the sweep's
-//     deploy cap is about); failedReleases from the release job.
+//     deploy cap is about); failedReleases from the release job (a skipped
+//     or cancelled job, cancel-in-progress, is no release at all).
 //   - reviews: verdict comments from REVIEW_COMMENTERS carrying the
 //     follow-up-done marker (`parseReviewComment`), and the rework rate.
 //   - cycle: claim to live and creation to live, hours, with sample sizes.
@@ -31,12 +33,16 @@
 //     moves it). No claim event: counted under `unknown`.
 //
 // `now` is state at the cutoff (open PRs, clean and green ones, PRs whose
-// mergeability GitHub had not computed, labelled issues and PRs). Not yet
+// mergeability GitHub had not computed, labelled issues and PRs). It is read
+// when the run reads it, so with a past --cutoff `now.live` is true: live
+// state, not state at the cutoff. Not yet
 // measured, listed in `notMeasured`: the rest of playbook §2.
 //
 // Coverage: every read that failed, 404'd or hit its page cap is a gap in
 // `coverage.gaps`, and `coverage.partial` is then true. A partial snapshot
-// cannot establish a stall, a target miss or free capacity.
+// cannot establish a stall, a target miss or free capacity. With no verified
+// release in the 48 h scan, a merge unverified since before it is unseen: that
+// is a gap too, so a stalled release gate never reads as a quiet one.
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -51,6 +57,9 @@ export const WINDOWS = { h6: 6 * HOUR, h24: 24 * HOUR } as const;
 type WindowKey = keyof typeof WINDOWS;
 /** How far back merges and releases are read, so a 24 h window sees releases of older merges. */
 export const SCAN_MS = 48 * HOUR;
+/** `now` read more than this after the cutoff is live state, not state at it. */
+const LIVE_SLACK_MS = 5 * 60_000;
+export const STALE_GAP = 'no verified release in the 48 h scan: older unverified merges unseen';
 /** Closed before the first merge seen by more than this: a repeat closure. */
 const REPEAT_SLACK_MS = 5 * 60_000;
 
@@ -86,6 +95,8 @@ export interface IssueFacts {
 	claimAt: number | null;
 	/** First `closed` event; null if never closed. */
 	firstClosedAt: number | null;
+	/** Labelled `decision`: a card, never a shipment. */
+	decision?: boolean;
 }
 
 export type LabelCounts = Record<'in-progress' | 'held' | 'stuck', { issues: number; prs: number }>;
@@ -105,6 +116,8 @@ export interface Inputs {
 		labels: LabelCounts;
 	};
 	gaps: string[];
+	/** When the `now` block was read, epoch ms; absent in older saved inputs. */
+	nowReadAt?: number;
 }
 
 // ---- Pure half ---------------------------------------------------------------
@@ -119,6 +132,12 @@ export function closingIssues(body: string | null): number[] {
 		out.add(Number(m[1]));
 	}
 	return [...out];
+}
+
+/** What a finished `release` job's conclusion means: `log` is read for the outcome. */
+export function releaseJob(conclusion: string | null): 'none' | 'failed' | 'log' {
+	if (conclusion === 'skipped' || conclusion === 'cancelled') return 'none';
+	return conclusion === 'success' ? 'log' : 'failed';
 }
 
 /** Half-open: `[cutoff − d, cutoff)`. */
@@ -177,6 +196,7 @@ export function shipments(inp: Inputs): {
 		if (live === null) unverified.push(pr);
 		for (const n of pr.issues) {
 			const f = facts.get(n);
+			if (f?.decision) continue;
 			const closed = f?.firstClosedAt ?? null;
 			if (closed !== null && closed < firstMerge.get(n)! - REPEAT_SLACK_MS) {
 				if (!repeats.has(n)) repeats.set(n, pr.mergedAt);
@@ -224,6 +244,8 @@ export interface Snapshot {
 		oldestUnverifiedMergeHours: number | null;
 		lastMergeHoursAgo: number | null;
 		labelled: LabelCounts;
+		/** Read after the cutoff (a past --cutoff): live state, not state at the cutoff. */
+		live: boolean;
 	};
 	coverage: { partial: boolean; gaps: string[] };
 	notMeasured: readonly string[];
@@ -267,6 +289,9 @@ export function snapshot(inp: Inputs): Snapshot {
 	const ready = open.filter((p) => p.ready === true);
 	const merges = inp.merged.filter((p) => p.mergedAt < cutoff).map((p) => p.mergedAt);
 	const hoursSince = (t: number): number | null => round1((cutoff - t) / HOUR);
+	const gaps = [...inp.gaps];
+	const verified = inp.releases.some((r) => r.ok && r.at < cutoff && r.at >= cutoff - SCAN_MS);
+	if (!verified) gaps.push(STALE_GAP);
 	return {
 		schema: SCHEMA,
 		id: new Date(cutoff).toISOString().slice(0, 13) + 'Z',
@@ -283,9 +308,10 @@ export function snapshot(inp: Inputs): Snapshot {
 				? hoursSince(Math.min(...ship.unverified.map((p) => p.mergedAt)))
 				: null,
 			lastMergeHoursAgo: merges.length ? hoursSince(Math.max(...merges)) : null,
-			labelled: inp.open.labels
+			labelled: inp.open.labels,
+			live: inp.nowReadAt !== undefined && inp.nowReadAt - cutoff > LIVE_SLACK_MS
 		},
-		coverage: { partial: inp.gaps.length > 0, gaps: [...inp.gaps].sort() },
+		coverage: { partial: gaps.length > 0, gaps: gaps.sort() },
 		notMeasured: NOT_MEASURED
 	};
 }
@@ -301,7 +327,12 @@ export function releaseOutcome(log: string): 'promoted' | 'already-production' |
 
 export type Http = (path: string) => Promise<{ status: number; headers: Headers; text: string }>;
 
-/** GETs with backoff: a 403/429 rate limit waits for Retry-After or the reset; 5xx retries. */
+/**
+ * GETs with backoff. A 403/429 rate limit waits for Retry-After, or for the
+ * reset only when `x-ratelimit-remaining` is 0, else backs off from a minute
+ * (a secondary limit). A 5xx or a rejected fetch (ECONNRESET, DNS) retries
+ * from 5 s. Whatever still fails is a `failed <path>` gap, never a crash.
+ */
 export function reader(
 	http: Http,
 	gaps: string[],
@@ -310,7 +341,13 @@ export function reader(
 ) {
 	async function get<T>(path: string, raw = false): Promise<T | null> {
 		for (let attempt = 0; attempt < 4; attempt++) {
-			const res = await http(path);
+			let res: Awaited<ReturnType<Http>>;
+			try {
+				res = await http(path);
+			} catch {
+				if (attempt < 3) await wait(2 ** attempt * 5000);
+				continue;
+			}
 			if (res.status >= 200 && res.status < 300) {
 				return (raw ? res.text : JSON.parse(res.text)) as T;
 			}
@@ -326,29 +363,50 @@ export function reader(
 						/rate limit/i.test(res.text)));
 			if (!limited && res.status < 500) break;
 			const after = Number(res.headers.get('retry-after'));
-			const reset = Number(res.headers.get('x-ratelimit-reset')) * 1000 - now();
-			const ms = after > 0 ? after * 1000 : reset > 0 ? reset : 2 ** attempt * 5000;
+			const spent = res.headers.get('x-ratelimit-remaining') === '0';
+			const reset = spent ? Number(res.headers.get('x-ratelimit-reset')) * 1000 - now() : 0;
+			const ms =
+				after > 0 ? after * 1000 : reset > 0 ? reset : 2 ** attempt * (limited ? 60_000 : 5000);
 			if (ms > 5 * 60_000) break;
 			await wait(ms);
 		}
 		gaps.push(`failed ${path}`);
 		return null;
 	}
-	/** Pages until `stop` or a short page; reaching the cap is a gap. */
-	async function pages<T>(path: string, stop: (row: T) => boolean, max: number): Promise<T[]> {
+	/**
+	 * Pages until `stop` or a short page; reaching the cap is a gap. `reread`,
+	 * for a listing sorted by update time: after more than one page, page 1 is
+	 * read again, since a row updated mid-scan jumps there from a later page.
+	 * The caller dedupes.
+	 */
+	async function pages<T>(
+		path: string,
+		stop: (row: T) => boolean,
+		max: number,
+		opts: { reread?: boolean } = {}
+	): Promise<T[]> {
 		const out: T[] = [];
 		const sep = path.includes('?') ? '&' : '?';
+		const url = (page: number): string => `${path}${sep}per_page=100&page=${page}`;
+		let read = 0;
+		const done = async (): Promise<T[]> => {
+			if (opts.reread && read > 1) {
+				for (const r of (await get<T[]>(url(1))) ?? []) if (!stop(r)) out.push(r);
+			}
+			return out;
+		};
 		for (let page = 1; page <= max; page++) {
-			const rows = await get<T[]>(`${path}${sep}per_page=100&page=${page}`);
-			if (rows === null) return out;
+			const rows = await get<T[]>(url(page));
+			if (rows === null) return done();
+			read++;
 			for (const r of rows) {
-				if (stop(r)) return out;
+				if (stop(r)) return done();
 				out.push(r);
 			}
-			if (rows.length < 100) return out;
+			if (rows.length < 100) return done();
 		}
 		gaps.push(`page cap ${max} ${path}`);
-		return out;
+		return done();
 	}
 	return { get, pages };
 }
@@ -363,7 +421,11 @@ function loadCache(): Record<string, unknown> {
 	}
 }
 
-export async function gather(http: Http, cutoff: number): Promise<Inputs> {
+export async function gather(
+	http: Http,
+	cutoff: number,
+	now: () => number = Date.now
+): Promise<Inputs> {
 	const gaps: string[] = [];
 	const { get, pages } = reader(http, gaps);
 	const cache = loadCache();
@@ -372,7 +434,7 @@ export async function gather(http: Http, cutoff: number): Promise<Inputs> {
 	const time = (s: string | null | undefined): number | null => (s ? Date.parse(s) : null);
 
 	// Merged member PRs, deduplicated by number (rows move between pages
-	// while they are paged by update time).
+	// while they are paged by update time, so page 1 is read again at the end).
 	type Pr = {
 		number: number;
 		head: { ref: string };
@@ -384,7 +446,8 @@ export async function gather(http: Http, cutoff: number): Promise<Inputs> {
 	const closed = await pages<Pr>(
 		'/pulls?state=closed&sort=updated&direction=desc',
 		(p) => Date.parse(p.updated_at) < scanStart,
-		20
+		20,
+		{ reread: true }
 	);
 	const byNumber = new Map<number, MergedPr>();
 	for (const p of closed) {
@@ -423,10 +486,12 @@ export async function gather(http: Http, cutoff: number): Promise<Inputs> {
 		if (run.status !== 'completed') continue;
 		const jobs = await get<{ jobs: Job[] }>(`/actions/runs/${run.id}/jobs`);
 		const job = jobs?.jobs.find((j) => j.name === 'release');
-		if (!job || !job.completed_at || job.conclusion === 'skipped') continue;
+		if (!job || !job.completed_at) continue;
+		const kind = releaseJob(job.conclusion);
+		if (kind === 'none') continue;
 		const at = Date.parse(job.completed_at);
 		if (at >= cutoff) continue;
-		if (job.conclusion !== 'success') {
+		if (kind === 'failed') {
 			releases.push({ sha: run.head_sha, at, ok: false });
 			continue;
 		}
@@ -465,7 +530,9 @@ export async function gather(http: Http, cutoff: number): Promise<Inputs> {
 	type Ev = { event: string; label?: { name: string }; created_at: string };
 	const issues: IssueFacts[] = [];
 	for (const n of [...new Set(merged.flatMap((p) => p.issues))].sort((a, b) => a - b)) {
-		const issue = await get<{ created_at: string }>(`/issues/${n}`);
+		const issue = await get<{ created_at: string; labels: ({ name: string } | string)[] }>(
+			`/issues/${n}`
+		);
 		const evs = issue ? await pages<Ev>(`/issues/${n}/events`, () => false, 5) : [];
 		const firstOf = (pred: (e: Ev) => boolean): number | null => {
 			const hits = evs.filter(pred).map((e) => Date.parse(e.created_at));
@@ -475,7 +542,10 @@ export async function gather(http: Http, cutoff: number): Promise<Inputs> {
 			number: n,
 			createdAt: time(issue?.created_at),
 			claimAt: firstOf((e) => e.event === 'labeled' && e.label?.name === 'in-progress'),
-			firstClosedAt: firstOf((e) => e.event === 'closed')
+			firstClosedAt: firstOf((e) => e.event === 'closed'),
+			...(issue?.labels.some((l) => (typeof l === 'string' ? l : l.name) === 'decision')
+				? { decision: true }
+				: {})
 		});
 	}
 
@@ -517,7 +587,9 @@ export async function gather(http: Http, cutoff: number): Promise<Inputs> {
 	}
 	reviews.sort((a, b) => a.at - b.at);
 
-	// State now. GitHub computes mergeability lazily: retry once, else unknown.
+	// State now, read live (`nowReadAt`). GitHub computes mergeability lazily:
+	// retry once, else unknown.
+	const nowReadAt = now();
 	type Open = {
 		number: number;
 		head: { ref: string; sha: string };
@@ -579,7 +651,8 @@ export async function gather(http: Http, cutoff: number): Promise<Inputs> {
 		builds,
 		reviews,
 		open: { prs, labels },
-		gaps
+		gaps,
+		nowReadAt
 	};
 }
 

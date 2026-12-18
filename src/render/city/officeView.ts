@@ -23,7 +23,7 @@ import { furnishInterior } from '../../core/city/furnish';
 import { InstanceSet, loadKit, proceduralSource } from './kitView';
 import { furnishView } from './furnishView';
 import type { CityLook } from './looks';
-import { tvsLeftOn } from '../../core/city/tvs';
+import { tvsIn } from '../../core/city/tvs';
 import { createTvView, type TvView } from './tvView';
 import { LANTERN_ITEM, LanternSwing, pickLanterns } from '../../core/city/lanterns';
 import { CORD_ITEM, hungOf } from '../../core/city/whiteDragon';
@@ -131,7 +131,7 @@ export function officeView(
 		};
 	let set: InstanceSet | null = null;
 	// TVs left on (#1059): the break rooms' TVs come from the furniture kit, their screens lit.
-	const tvs = tvsLeftOn();
+	const tvs = tvsIn(inside);
 	let screens: TvView | null = null;
 	let fallback: ReturnType<typeof furnishView> | null = null;
 	let observer: ReturnType<typeof scene.onBeforeRenderObservable.add> | null = null;

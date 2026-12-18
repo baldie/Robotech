@@ -13,9 +13,9 @@ import { allFoes, idOf, slotOf } from '../body/foes';
 import { foeBody } from '../foes/bodies';
 import { struckAt } from '../foes/mien';
 import { crosses, GUN, gunReady, stepGun, type Aim, type GunTuning } from './gun';
-import { damageScale, refillScale } from '../economy/economy';
+import { damageScale, podTicks, refillScale } from '../economy/economy';
 import { DAMAGE, type HitEvent } from '../combat/damage';
-import { gunCharged, spendRounds, stepGunCharge, stepGunLock } from '../meters/meters';
+import { fitGun, gunCharged, spendRounds, stepGunCharge, stepGunLock } from '../meters/meters';
 import { dot, sub, type Vec3 } from '../math';
 import {
 	type Run,
@@ -185,13 +185,16 @@ export function fire(
 	let cue: 'overheat' | 'dry' | null = null;
 	if (meters && rules.meters) {
 		const fired = shot.shots.length;
+		// The pilot's capacity (#1981): the wallet's ticks on whatever machine this is.
+		const extra = podTicks(run.wallet, rules.economy);
 		meters = stepGunCharge(
-			spendRounds(meters, fired, rules.meters),
+			spendRounds(fitGun(meters, extra), fired, rules.meters),
 			fired > 0,
 			STEP_MS,
 			rules.meters,
 			// Capacity's refill keeps pace with its meter (#1822 review 1): the lock never lengthens.
-			rules.economy ? refillScale(run.wallet, rules.meters.gun.base, rules.economy) : 1
+			rules.economy ? refillScale(run.wallet, rules.meters.gun.base, rules.economy) : 1,
+			extra
 		);
 		// Fully out it locks until full (#799); a press on the lock is told.
 		const locked = stepGunLock(
@@ -199,7 +202,8 @@ export function fire(
 			trigger,
 			fired,
 			gunReady(run.mode, !!fighterAim) && flying(run.mission) && capsOf(run).gun,
-			rules.meters
+			rules.meters,
+			extra
 		);
 		meters = locked.meters;
 		cue = locked.cue;

@@ -80,6 +80,8 @@ export interface StatusRecord {
 	reason?: string;
 	/** The open decision card it waits on (a hold or a release). */
 	card?: number;
+	/** Other issues or PRs a hold waits on (`hold --on`, #2016). */
+	on?: number[];
 	/** One line: why it was released, or what a revision must do (#1447). */
 	note?: string;
 	/** A later card or ticket that replaces this one (`planned.ts`). */
@@ -171,8 +173,10 @@ export function statusLine(rec: StatusRecord): string {
 			return `**Follow-up running**${lease}${run}, lease until ${fmtTime(rec.until)}.`;
 		case 'released':
 			return `**Released**${lease}${run}${card}${note}.`;
-		case 'held':
-			return `**Held**: ${rec.reason ?? 'no reason given'}${card}.`;
+		case 'held': {
+			const on = rec.on?.length ? `, after ${rec.on.map((n) => `#${n}`).join(', ')}` : '';
+			return `**Held**: ${rec.reason ?? 'no reason given'}${card}${on}.`;
+		}
 		case 'open':
 			return `**Open**: nobody holds it${note}.`;
 		case 'revising':
@@ -283,8 +287,8 @@ export interface TicketView {
 	claim: Lease | null;
 	/** The last follow-up lease on a PR, live or not. */
 	followUp: Lease | null;
-	/** The hold on it now, when it was put on, and its card if one is named. */
-	hold: { reason: string; at: string | null; card?: number } | null;
+	/** The hold on it now, when it was put on, its card and the tickets it waits on. */
+	hold: { reason: string; at: string | null; card?: number; on?: number[] } | null;
 	/** Released waiting on a card: the latest claim or release says `Waiting on #n`. */
 	waiting: { card: number; at: string | null } | null;
 	overtaken: number | null;
@@ -410,12 +414,22 @@ function applyStatus(v: TicketView, rec: StatusRecord): void {
 	v.followUp = rec.state === 'follow-up' ? lease : null;
 	v.hold =
 		rec.state === 'held'
-			? { reason: rec.reason ?? 'held', at, ...(rec.card ? { card: rec.card } : {}) }
+			? {
+					reason: rec.reason ?? 'held',
+					at,
+					...(rec.card ? { card: rec.card } : {}),
+					...(onList(rec.on).length ? { on: onList(rec.on) } : {})
+				}
 			: null;
 	v.waiting = rec.state === 'released' && rec.card ? { card: rec.card, at } : null;
 	if (rec.who && (rec.state === 'claimed' || rec.state === 'released')) v.everClaimed = true;
 	if (typeof rec.overtaken === 'number') v.overtaken = rec.overtaken;
 	if (typeof rec.stuck === 'string' && rec.stuck) v.stuck.push(rec.stuck);
+}
+
+/** A record's `on` list, keeping only issue numbers (a hand-edit cannot break readers). */
+function onList(on: unknown): number[] {
+	return Array.isArray(on) ? on.filter((n): n is number => Number.isInteger(n) && n > 0) : [];
 }
 
 /** The lease if it is still live at `now`, else null. */
@@ -433,7 +447,7 @@ export const NAMES_DAVID = /\bDavid\b|\bhis (?:OK|word|call|verdict|go-ahead)\b/
 export type Command =
 	| { kind: 'claim'; who: string; run: string; until: string }
 	| { kind: 'release'; who?: string; run?: string; card?: number; note?: string }
-	| { kind: 'hold'; reason: string; card?: number }
+	| { kind: 'hold'; reason: string; card?: number; on?: number[] }
 	| { kind: 'unhold' }
 	| { kind: 'follow-up'; who: string; run: string; until: string }
 	| { kind: 'follow-up-done'; run?: string }
@@ -481,7 +495,18 @@ export function applyCommand(prev: StatusRecord | null, cmd: Command, now: Date)
 	const keep: StatusRecord = { state: prev?.state ?? 'open' };
 	for (const [k, val] of Object.entries(prev ?? {})) {
 		if (
-			!['state', 'who', 'run', 'until', 'reason', 'card', 'note', 'since', 'updated'].includes(k)
+			![
+				'state',
+				'who',
+				'run',
+				'until',
+				'reason',
+				'card',
+				'on',
+				'note',
+				'since',
+				'updated'
+			].includes(k)
 		) {
 			keep[k] = val;
 		}
@@ -508,7 +533,16 @@ export function applyCommand(prev: StatusRecord | null, cmd: Command, now: Date)
 			});
 		}
 		case 'hold':
-			return own('held', { reason: cmd.reason, ...(cmd.card ? { card: cmd.card } : {}) });
+			// A new hold is a fresh look at what it waits on (#2016): its clock
+			// restarts, so dispatch's 7-day check on a hold naming no issue does too.
+			return {
+				...own('held', {
+					reason: cmd.reason,
+					...(cmd.card ? { card: cmd.card } : {}),
+					...(cmd.on?.length ? { on: cmd.on } : {})
+				}),
+				since: iso
+			};
 		case 'unhold':
 			return own('open', {});
 		case 'follow-up':

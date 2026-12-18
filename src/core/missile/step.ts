@@ -6,7 +6,7 @@
 import { STEP_MS } from '../loop';
 import { allFoes, idOf, slotOf } from '../body/foes';
 import { DAMAGE, type HitEvent } from '../combat/damage';
-import { stepMissiles, type MissileFoe } from './missile';
+import { copyMissiles, stepMissiles, type MissileFoe } from './missile';
 import { backblast as backblastOn, blastHits, blastKillsPilot, DUMBFIRE } from './dumbfire';
 import { capsOf } from '../playerMode';
 import { salvoLoaded, spendSalvo, type Bay } from '../meters/meters';
@@ -42,8 +42,10 @@ export function missileFoes(run: Run): MissileFoe[] {
  */
 export function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 	const press = input.missile?.() ?? false;
-	const { run } = step;
-	if (!run.missiles || !rules.missiles) return step;
+	if (!step.run.missiles || !rules.missiles) return step;
+	// The run's own pool, copied on write (#1980): the run stepped from keeps its missiles.
+	const missiles = copyMissiles(step.run.missiles);
+	const run: Run = { ...step.run, missiles };
 	const ready = missileReady(run);
 	const occluders = occludersOf(rules);
 	// The foe the lock holds, else the one off the nose it can see (#447: a wave
@@ -62,7 +64,7 @@ export function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep
 	// What the bay holds (#445): salvos, or a dumbfire.
 	const load: Bay = run.meters?.bay ?? 'salvo';
 	const shot = stepMissiles(
-		run.missiles,
+		missiles,
 		press && loaded,
 		ready,
 		run.craft,
@@ -135,7 +137,7 @@ export function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep
 	// Out of missiles (#989): one rule for every input and form, since each
 	// reaches here as the same one-shot press, read only while they may fire.
 	const empty = press && ready && !loaded;
-	if (!shot.launched && !shot.bursts.length && !shot.salvo && !empty) return step;
+	if (!shot.launched && !shot.bursts.length && !shot.salvo && !empty) return { ...step, run };
 	const meters = shot.salvo && run.meters ? spendSalvo(run.meters) : run.meters;
 	return {
 		...step,

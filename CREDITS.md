@@ -473,6 +473,16 @@ Ten clips David took from the film **The Super Dimension Fortress Macross: Do Yo
 
 Sources for the rights holders: the film's copyright line, "(C) 1984 ビックウエスト", on https://anime.eiga.com/program/102523/; its production companies, studios and distributor on https://ja.wikipedia.org/wiki/超時空要塞マクロス_愛・おぼえていますか (both read 2026-12-08).
 
+## Word lists
+
+The high scores' vulgarity filter (#1589, `src/core/score/vulgar.words.ts`).
+
+| Used for | Work | Author | Licence | Source |
+|---|---|---|---|---|
+| Names refused on the high-score board | List of Dirty, Naughty, Obscene, and Otherwise Bad Words (English) | Shutterstock and its contributors | CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/) | https://github.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words |
+
+> Based on "List of Dirty, Naughty, Obscene, and Otherwise Bad Words" by Shutterstock and its contributors (https://github.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words), licensed under CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/). The game ships a vetted subset: phrases, symbols and words ordinary in a pilot's name left out, split by where in a name each matches.
+
 ## A note on the underlying designs
 
 The Veritech, the SDF-1, the Queadluun-Rau, the Regult, the Glaug and the Zentraedi flagship are
