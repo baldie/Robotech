@@ -30,7 +30,6 @@ import { checkpointPlacements, checkpointsIn, type Checkpoint } from './checkpoi
 import { depotStores, type StorePiece } from './depotStores';
 import { dressCity } from './dressing';
 import { evacuate, type Evacuation } from './evacuation';
-import { setOpenEnds } from './facade';
 import { pickEndDoors } from './endDoors';
 import { pickHoldDress } from './holdDress';
 import {
@@ -66,19 +65,33 @@ import { withoutTallLobbies } from './tallLobby';
 import { tunnelFloor } from './tunnel';
 import { pickSpacyHangar, spacyFloor, withSpacyHangar, type SpacyHangar } from './spacyHangar';
 import { withSignBands } from './signBands';
-import { pickTvs, setTvsLeftOn } from './tvs';
+import { pickTvs } from './tvs';
 import { windowSightEnabled } from './windowSight';
 
 /**
- * The module switches a city's plan reads (#933's glass ends, #1059's TVs):
- * set before anything reads a facade's panes or plans an office floor, on
- * whichever side builds the city.
+ * The switches a city's plan reads (#933's glass ends, #1059's TVs), on its
+ * layout (#1980): read where a facade's panes or an office floor are planned,
+ * so two cities in one process never flip each other's.
  */
-export function setCitySwitches(search: string): void {
+function withSwitches(layout: CityLayout, search: string): CityLayout {
 	// Glass closed at both of a face's corners (#933): standard, `?glassfix=off` the old open far ends.
-	setOpenEnds(!pickGlassFix(search));
-	// TVs left on (#1059): Options > Experimental, off by default.
-	setTvsLeftOn(pickTvs(search));
+	const open = !pickGlassFix(search);
+	// TVs left on (#1059): standard since #1139, `?tvs=off` the kill switch.
+	const tvs = pickTvs(search);
+	if (!open && tvs) return layout;
+	return {
+		...layout,
+		...(open
+			? {
+					openEnds: true as const,
+					buildings: layout.buildings.map((b) => ({
+						...b,
+						parts: b.parts.map((p) => ({ ...p, openEnds: true as const }))
+					}))
+				}
+			: {}),
+		...(tvs ? {} : { tvs: false as const })
+	};
 }
 
 /** The city as laid out for `seed`, every layout switch in `search` applied. */
@@ -126,7 +139,8 @@ export function cityLayout(search: string, seed: number): CityLayout {
 	// A back door in each walk-in prefab (#1706): one of its model's own doorways, so none is a
 	// dead end (#1065). `sim`; `?deadends=on` (withDeadEnds, above) leaves them shut. Last: it
 	// reads the ground, props and buildings round each.
-	return withPrefabBackDoors(hangared);
+	// The glass ends' and TVs' switches (#1980): the city's own, last, so every part carries them.
+	return withSwitches(withPrefabBackDoors(hangared), search);
 }
 
 /** The depots' stores off every hangar's lift (#1258, #1771): nothing stands on a door. */
@@ -188,7 +202,6 @@ export function citySim(
 	seed: number,
 	{ lowPower, graze, checkpoints = true }: CitySimOptions
 ): CitySim {
-	setCitySwitches(search);
 	const layout = cityLayout(search, seed);
 	const dressing = dressCity(layout, { lowPower });
 	// What was left on the pavements (#1212): the shops' things with the rest, standard (#1252).

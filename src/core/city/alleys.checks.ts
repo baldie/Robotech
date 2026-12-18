@@ -33,7 +33,7 @@ import { itemSize, type ItemRef } from './kits';
 import { CITY, SIDEWALK, type CityLayout } from './layout';
 import { levelsOf, tramStairRects } from './levels';
 import { PLANT_EXTENT } from './roofPlant';
-import { cityLayout, setCitySwitches } from './simCity';
+import { cityLayout } from './simCity';
 
 export interface AlleyCity {
 	readonly seed: number;
@@ -46,7 +46,6 @@ export interface AlleyCity {
 
 /** A city's alleys, laid round its world as render/city/biome lays them. */
 export function alleyCity(seed: number, lowPower: boolean): AlleyCity {
-	setCitySwitches('');
 	const layout = cityLayout('', seed);
 	const dressing = dressCity(layout, { lowPower });
 	const evacuation = evacuate(layout, { lowPower }, dressing);

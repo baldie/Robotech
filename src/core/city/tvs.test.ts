@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { EXPERIMENTS } from '../experiments';
 import { createInteriors, type Interior } from './interior';
 import { itemSize } from './kits';
@@ -7,7 +7,6 @@ import { furnishOfficeFloor, overlaps, planOfficeFloor, siteOf, type Footprint }
 import type { Placement } from './dressing';
 import {
 	pickTvs,
-	setTvsLeftOn,
 	TV_DEATH,
 	TV_EXTRA_CHANCE,
 	TV_ITEM,
@@ -15,13 +14,15 @@ import {
 	TV_STAND,
 	tvPhase,
 	tvScreens,
-	tvsLeftOn
+	tvsIn
 } from './tvs';
 import { countTvs, type TvSample } from './tvs.checks';
 import { obstacle, walkable } from './walkable.checks';
 
 // The grid city office.test.ts samples, with the same spread of buildings.
 const city = macrossCity(5, { avenue: false, hull: false });
+/** The same city laid out with `?tvs=off` (#1980: the switch is the city's). */
+const cityOff = { ...city, tvs: false as const };
 const SAMPLE = [0, 1, 2, 50, 120, 361, 373, 500, 768];
 const FLOORS = 6;
 
@@ -43,24 +44,20 @@ describe('TVs left on (#1059)', () => {
 		expect(pickTvs('?tvs=on')).toBe(true);
 		expect(pickTvs('?tvs=off')).toBe(false);
 		expect(pickTvs('?tvs=0')).toBe(false);
-		expect(tvsLeftOn()).toBe(true);
+		expect(tvsIn(createInteriors(city, 1).interiorFor(0))).toBe(true);
+		expect(tvsIn(createInteriors(cityOff, 1).interiorFor(0))).toBe(false);
 	});
 
 	it('is no longer an experiment in the menu', () => {
 		expect(EXPERIMENTS.some((e) => e.param === 'tvs')).toBe(false);
 	});
 
-	it('places no TV in the offices while it is switched off', () => {
-		setTvsLeftOn(false);
-		try {
-			const interiors = createInteriors(city, 64);
-			for (const id of SAMPLE.slice(0, 4)) {
-				const inside = interiors.interiorFor(id);
-				for (let k = 0; k < Math.min(inside.floors.length, FLOORS); k++)
-					expect(furnishOfficeFloor(inside, k).some((p) => p.item === TV_ITEM)).toBe(false);
-			}
-		} finally {
-			setTvsLeftOn(true);
+	it('places no TV in the offices of a city laid out with it switched off', () => {
+		const interiors = createInteriors(cityOff, 64);
+		for (const id of SAMPLE.slice(0, 4)) {
+			const inside = interiors.interiorFor(id);
+			for (let k = 0; k < Math.min(inside.floors.length, FLOORS); k++)
+				expect(furnishOfficeFloor(inside, k).some((p) => p.item === TV_ITEM)).toBe(false);
 		}
 	});
 
@@ -106,11 +103,9 @@ describe('TVs left on (#1059)', () => {
 	});
 
 	describe('switched on', () => {
-		beforeAll(() => setTvsLeftOn(true));
-		afterAll(() => setTvsLeftOn(true));
-		// Its own interiors: floors are cached per building, planned with the switch as it is.
+		// Its own interiors: floors are cached per building, each city planned with its own switch.
 		const interiors = createInteriors(city, 64);
-		const off = createInteriors(city, 64);
+		const off = createInteriors(cityOff, 64);
 		const floors: { id: number; k: number; inside: Interior }[] = [];
 		for (const id of SAMPLE) {
 			const inside = interiors.interiorFor(id);
@@ -121,14 +116,7 @@ describe('TVs left on (#1059)', () => {
 		it('leaves the rest of every floor as it was, and adds only TVs on sideboards', () => {
 			let tvs = 0;
 			for (const { id, k, inside } of floors) {
-				const before = (() => {
-					setTvsLeftOn(false);
-					try {
-						return furnishOfficeFloor(off.interiorFor(id), k);
-					} finally {
-						setTvsLeftOn(true);
-					}
-				})();
+				const before = furnishOfficeFloor(off.interiorFor(id), k);
 				const after = furnishOfficeFloor(inside, k);
 				expect(after.slice(0, before.length)).toEqual(before);
 				const added = after.slice(before.length);
