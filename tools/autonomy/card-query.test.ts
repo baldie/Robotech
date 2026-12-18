@@ -12,6 +12,11 @@ describe('cardQuery', () => {
 	});
 
 	it('works with an empty query', () => {
-		expect(cardQuery('')).toBe('intro=0');
+		expect(cardQuery('')).toBe('intro=0&biomecard=off');
+	});
+
+	it('turns the biome card off unless the query names it (#2021)', () => {
+		expect(new URLSearchParams(cardQuery('stars=a')).get('biomecard')).toBe('off');
+		expect(new URLSearchParams(cardQuery('biomecard=on')).get('biomecard')).toBe('on');
 	});
 });

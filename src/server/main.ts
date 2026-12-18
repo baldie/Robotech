@@ -6,8 +6,9 @@
  * machine on the same network opening the game from this one's dev server.
  * No page joins it since the multiplayer tracer switch was deleted (#1880 A,
  * #1898); a later phase brings its own switch. Until then `pickMpHost`
- * (core/net/host) names the address: ws://localhost:4188, or a second
- * machine's `?mpserver=ws://<this machine's LAN address>:4188`.
+ * (core/net/host) names the address: ws://localhost:4188 in development, the
+ * Cloud Run relay in a production build (#2044), or a second machine's
+ * `?mpserver=ws://<this machine's LAN address>:4188`.
  */
 import process from 'node:process';
 import { MP_SERVER_PORT } from '../core/net/host';

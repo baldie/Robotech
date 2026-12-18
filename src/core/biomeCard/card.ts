@@ -47,18 +47,24 @@ export interface CardTuning {
 	capMs: number;
 }
 
-/** Scout's guesses on #1756 (about 1.5 s minimum, half a second to a second of fade). Tune by eye. */
-export const defaultCardTuning: CardTuning = { minMs: 1500, fadeMs: 700, capMs: 10_000 };
+/**
+ * Scout's guesses on #1756 (about 1.5 s minimum, half a second to a second of fade). Tune by eye.
+ * The cap is past the renderer's own (main.ts BIOME_READY_CAP_MS) so it is only the second guard:
+ * the card holds until everything has drawn once (#2021), unless the load stalls.
+ */
+export const defaultCardTuning: CardTuning = { minMs: 1500, fadeMs: 700, capMs: 18_000 };
 
 /** How many even steps the fade takes: "on twos", stepped, never eased (Decisions/0011). */
 export const FADE_STEPS = 8;
 
 /**
- * `?biomecard=on` (Options > Experimental > Biome card, #1756): `sim`, the run's
- * clock waits for the card. Off by default until David decides.
+ * On for everyone (David, card #2019 → A; #2021). `?biomecard=off` is the kill
+ * switch, `view`: the card only covers the screen before the run's clock starts,
+ * and the rules never read it. The visual and shot checks turn it off
+ * (tools/visual/noCard) so their frames stay the game's, not the black.
  */
 export function pickBiomeCard(search: string): boolean {
-	return new URLSearchParams(search).get('biomecard')?.trim().toLowerCase() === 'on';
+	return new URLSearchParams(search).get('biomecard')?.trim().toLowerCase() !== 'off';
 }
 
 /** A card just raised: all black. */

@@ -40,13 +40,13 @@
 		]
 	},
 	"biome-card-city": {
-		"about": "The biome card (#1756, Options > Experimental): opening in the city, black with City Section 2 on it. --at 140 is the first frame after the fade",
+		"about": "The biome card (#1756, on for everyone since #2021): opening in the city, black with City Section 2 on it. --at 140 is the first frame after the fade",
 		"query": "biome=city&cityseed=5&intro=0&biomecard=on",
 		"frame": 30,
 		"hud": true
 	},
 	"biome-card-space": {
-		"about": "The biome card (#1756, Options > Experimental): the title, the launch press, then black with Prometheus Deck on it. --at 60 is the deck after the fade",
+		"about": "The biome card (#1756, on for everyone since #2021): the title, the launch press, then black with Prometheus Deck on it. --at 60 is the deck after the fade",
 		"query": "biomecard=on",
 		"frameMs": 48,
 		"frame": 20,

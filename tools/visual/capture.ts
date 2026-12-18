@@ -16,6 +16,7 @@ import {
 	settleWithin
 } from '../../src/render/settle.ts';
 import { readTouchControls, touchLayoutProblems } from './touchLayout.ts';
+import { noCard } from './noCard.ts';
 
 /** What the menu's build line reads in every shot (#936). */
 export const FIXED_BUILD_LABEL = 'Build 412 · Dec 12 02:41';
@@ -260,7 +261,8 @@ export async function capture(
 		// Paused from the first script on: no frame renders until stepped.
 		await page.clock.install({ time: 0 });
 		await page.clock.pauseAt(1000);
-		await page.goto(baseUrl + (shot.query ? `?${shot.query}` : ''), { waitUntil: 'load' });
+		// The game's own frames, not the biome card's black, unless the shot asks for the card (#2021).
+		await page.goto(`${baseUrl}?${noCard(shot.query ?? '')}`, { waitUntil: 'load' });
 		const deadline = Date.now() + timeoutMs;
 		if (!(await waitForBackdrop(page))) {
 			errors.push(

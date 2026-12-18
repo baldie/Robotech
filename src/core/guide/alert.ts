@@ -419,16 +419,22 @@ export function stepAlert(
 	}
 	if (alert.state === 'spotted') {
 		const unseenMs = alert.unseenMs + dtMs;
-		// It still hears you: the sound keeps it on you.
-		const at = noise ? noise.at : alert.at;
-		if (unseenMs < t.lostMs || noise)
+		// It still hears you: the sound keeps it on you. Your own racket, not
+		// where your fire lands (#2069): that is not where you are.
+		const own = heard(
+			eye,
+			quarry.noise?.filter((n) => !n.fire),
+			t.ear
+		);
+		const at = own ? own.at : alert.at;
+		if (unseenMs < t.lostMs || own)
 			return {
 				alert: {
 					...base,
 					state: 'spotted',
 					at,
 					ms: alert.ms + dtMs,
-					unseenMs: noise ? 0 : unseenMs
+					unseenMs: own ? 0 : unseenMs
 				},
 				raised: null
 			};

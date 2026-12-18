@@ -72,6 +72,13 @@ export const BUNKER_DRESS = {
 	mark: 0.004
 } as const;
 
+/** A passage's door in the room's side wall (#1773, core/city/spacyPassage): its sides on plan, and out of the room. */
+export interface PassageDoorSpot {
+	readonly a: XZ;
+	readonly b: XZ;
+	readonly out: XZ;
+}
+
 /** What the dressing gives a room: the placements to draw and the boxes the pilot meets. */
 export interface BunkerDress {
 	readonly placements: readonly Placement[];
@@ -163,14 +170,23 @@ const yawAlong = (d: XZ) => Math.atan2(-d[1], d[0]);
  * world's frame, at most `BUNKER_DRESS.budget` triangles. `seed` is the
  * room's own stream (`bunkerDressSeed`).
  */
-export function bunkerDress(b: Bunker, seed: number): BunkerDress {
+export function bunkerDress(
+	b: Bunker,
+	seed: number,
+	door: PassageDoorSpot | null = null
+): BunkerDress {
 	const t = BUNKER_DRESS;
 	const f = frameOf(b);
 	const rnd = seeded(seed);
 	const list: { group: Group; p: Placement }[] = [];
 	const solids: { group: Group; box: Box }[] = [];
 	// Which wall takes the pipes; the other takes the tray, the power gear and the rack.
-	const a = rnd() < 0.5 ? -1 : 1;
+	const drawn = rnd() < 0.5 ? -1 : 1;
+	// A passage's door in a side wall (#1773): the pipes take that wall, high over it, clear of it.
+	const a = door ? (door.out[0] * f.s[0] + door.out[1] * f.s[1] > 0 ? 1 : -1) : drawn;
+	const doorV = door
+		? [door.a, door.b].map((q) => (q[0] - f.o[0]) * f.into[0] + (q[1] - f.o[1]) * f.into[1])
+		: null;
 	const bSide = -a;
 	const put = (
 		group: Group,
@@ -305,7 +321,12 @@ export function bunkerDress(b: Bunker, seed: number): BunkerDress {
 		put('marks', 'oil-stain', bSide * (f.half - 2.2), rv, f.floor + t.mark, rnd() * Math.PI * 2);
 	}
 	// ---- The pipe wall's lamp, and a beacon either side where the stair comes down.
-	onSide('core', 'wall-lamp', a, f.v0 + Math.max(3.6, (f.v1 - f.v0) * 0.6), f.floor + t.lampAt);
+	const lampV = f.v0 + Math.max(3.6, (f.v1 - f.v0) * 0.6);
+	const clearOfDoor =
+		doorV && lampV > Math.min(...doorV) - 0.5 && lampV < Math.max(...doorV) + 0.5
+			? Math.min(...doorV) - 0.6
+			: lampV;
+	onSide('core', 'wall-lamp', a, clearOfDoor, f.floor + t.lampAt);
 	onSide('core', 'beacon', bSide, f.v0 + 0.3, f.floor + t.beaconAt);
 	onSide('beacon2', 'beacon', a, f.v0 + 0.15, f.floor + t.beaconAt);
 	// ---- The far wall: the access panel over the rack, a round hatch with rungs up to it, a vented panel, kick plates.

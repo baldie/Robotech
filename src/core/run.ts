@@ -243,6 +243,7 @@ import type { MoverFrame } from './world/movers';
 import { faces, spot, type Footprint } from './onfoot/facing';
 import { headingOf, machineBox, machineSolids } from './onfoot/shape';
 import { stepGaze, type LookAround } from './foes/lookAround';
+import { RAU_MOTION, stepRauPose } from './foes/rauRig';
 import {
 	converse,
 	createMien,
@@ -427,6 +428,7 @@ import { fire } from './gun/step';
 import { backblast, launch } from './missile/step';
 import { scavenge } from './meters/step';
 import { spacyParked, spacyStep, spacyUse, onSpacyLift } from './spacy/step';
+import { passageDoorBoxes } from './spacy/passage';
 export { beaconNow, planting } from './beacon/step';
 
 export interface RunRules {
@@ -1637,10 +1639,14 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const glazed = glassRules(body.run, rules);
 	const led = body.run.lead && rules.lead ? stepIntruder(body, rules.lead, glazed) : body;
 	// Every body has moved: one contact step (#971 S3), before anything fires.
-	const escorted = contactStep(
-		talked(commanded(glassBroken(stepEscorts(led, glazed)), rules), knocked, rules),
-		run,
-		knocked,
+	// ...and the green Rau's body and limbs follow its thrust (#2045), drawn only.
+	const escorted = rauPosed(
+		contactStep(
+			talked(commanded(glassBroken(stepEscorts(led, glazed)), rules), knocked, rules),
+			run,
+			knocked,
+			rules
+		),
 		rules
 	);
 	// The Destroid's strike (#927), before the player's guns: its rounds land, then theirs.
@@ -3373,6 +3379,42 @@ function gazed<S extends { readonly lead: Lead }>(
 		salt
 	);
 	return { ...out, lead: { ...lead, gaze } };
+}
+
+/**
+ * The green Queadluun-Rau's pose (#2045, core/foes/rauRig), once every body
+ * has moved: each living foe wearing it steps its push from its own record.
+ * Drawn only: nothing in the run reads it back.
+ */
+function rauPosed(step: RunStep, rules: RunRules): RunStep {
+	const { run } = step;
+	const posed = (foe: Lead): Lead => {
+		if (!leadAlive(foe) || foeModel(foe.role, rules.pods) !== 'queadluun') return foe;
+		const rau = stepRauPose(
+			foe.rau,
+			{
+				position: foe.position,
+				before: foe.before,
+				orientation: foe.orientation,
+				firing: (foe.roam?.left ?? 0) > 0
+			},
+			STEP_MS,
+			RAU_MOTION,
+			foe.id ?? 0
+		);
+		return { ...foe, rau };
+	};
+	const lead = run.lead && posed(run.lead);
+	const escorts = run.waves?.escorts.map(posed);
+	if (lead === run.lead && !escorts?.some((e, i) => e !== run.waves!.escorts[i])) return step;
+	return {
+		...step,
+		run: {
+			...run,
+			lead,
+			...(run.waves && escorts ? { waves: { ...run.waves, escorts } } : {})
+		}
+	};
 }
 
 /** What a foe's search reads of the city (#1394): its parked cars and its lots, one per world. */
@@ -5786,6 +5828,8 @@ function foot(
 	const boxes = [
 		...world.near(at.x, at.z, reach, at.y - 3, at.y + tuning.height + 3),
 		...solids,
+		// The passages' doors not open for this player (#1773): a shut leaf is a wall.
+		...(rules.spacy ? passageDoorBoxes(rules.spacy.hangars, run.spacy, at, reach) : []),
 		// The intruders' bodies, where the contact table leaves them to this step (#953, `own`).
 		...foeBodiesNear(foesOf(run).map(ownsFoes('pilot', rules)), rules.pods, at.x, at.z, reach),
 		...(trains

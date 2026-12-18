@@ -8,6 +8,8 @@ import { gunAim } from '../guardian/view';
 import * as onFoot from '../onfoot';
 import { stepRun, type Run, type RunInput, type RunRules } from '../run';
 import { buildCityRules } from '../net/cityRules';
+import { cityRoam } from '../guide/cityRoam';
+import { CITY_BEHAVIOUR } from '../ai/behaviour';
 import { cityRulesData, type GuardianCode } from '../net';
 import { startRun } from '../net/start';
 import { MIEN } from './mien';
@@ -49,6 +51,15 @@ describe('intruder body language on a run (#1394)', () => {
 		const old = rulesFor('?cityseed=5&death=off&bodytalk=off');
 		expect(old.mien).toBe(MIEN);
 		expect(old.roam?.reasonedHops).toBe(true);
+	});
+
+	// #2068: the page (main.ts roamFor) steps with a roam it builds through `cityRoam` itself,
+	// the live table in it, not with buildCityRules' roam: the flag must come from that one brain.
+	it("hops only for a reason in the browser game's roam too (#2068)", () => {
+		const page = cityRoam(on.roam!.world, CITY_BEHAVIOUR, '?cityseed=5&death=off');
+		expect(page?.reasonedHops).toBe(true);
+		const deadly = cityRoam(on.roam!.world, CITY_BEHAVIOUR, '?cityseed=5');
+		expect(deadly?.reasonedHops).toBe(true);
 	});
 
 	it('gives every roaming foe its mien on the fixed tick, the same run twice', () => {
