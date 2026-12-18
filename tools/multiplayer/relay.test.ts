@@ -3,7 +3,7 @@
 // Run; the deploy script only prints its `gcloud run deploy` command until the
 // credentials card is answered.
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
@@ -118,6 +118,17 @@ describe('the relay bundle (#1586)', () => {
 					`${ignore}: ${file}`
 				).toBe(true);
 		}
+	});
+
+	it('re-includes nested paths only as whole folders: Cloud Build dropped a lone nested file (#2037)', () => {
+		// David's first deploy failed with `COPY failed: ... tools/multiplayer/bundle.ts: file does
+		// not exist`: a single file re-included under an excluded folder never reached the build,
+		// while folder re-includes (src/core, src/server) did. Top-level files are fine.
+		for (const ignore of ['.gcloudignore', '.dockerignore'])
+			for (const p of allowList(read(ignore)).filter((p) => p.includes('/')))
+				expect(statSync(join(ROOT, p)).isDirectory(), `${ignore}: ${p} is a lone nested file`).toBe(
+					true
+				);
 	});
 });
 
