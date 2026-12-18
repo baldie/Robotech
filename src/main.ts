@@ -234,7 +234,7 @@ import {
 import { bindRepairRing } from './ui/hud/repairRing';
 import { bindRepairRadial, pickRepairHud, repairKey } from './ui/hud/repairRadial';
 import type { RepairAudio } from './ui/repairAudio';
-import { depotsOf, toughenLastDepot } from './core/depot/depots';
+import { depotsOf } from './core/depot/depots';
 import { repairFill } from './core/depot/repair';
 import { carriedBeacon, carriedTape } from './core/depot/carry';
 import { shownAt } from './core/hand/hand';
@@ -2341,8 +2341,6 @@ function stepCity(ms: number) {
 		}
 		ruinEvents.push(e);
 	}
-	// David (#446): the last depot standing takes 1.5 times the hits. Once a run.
-	if (rules.repair) toughenLastDepot(ruins.ruins, depotIds());
 }
 /**
  * Ship hits outside (#743, core/city/shipHits): steps the timer by `dtMs`
@@ -2669,10 +2667,6 @@ let repairAudio: RepairAudio | null = null;
 let repairAudioAsked = false;
 /** The hold can repair now (#754): the on-foot hint names it. */
 let repairOffered = false;
-/** The depots' buildings (#446), for the last one's rule. */
-function depotIds(): number[] {
-	return rules.repair?.racks.map((r) => r.building) ?? [];
-}
 /** Repair (#446), each frame: the depots' fittings, the toolkit carried, the radial. */
 function depotFrame(eye: Vec3, live: boolean) {
 	const kit = (arrivalCity?.city ?? city)?.depots ?? null;
@@ -2692,7 +2686,7 @@ function depotFrame(eye: Vec3, live: boolean) {
 	// A rack holds one kit (#925): empty while its kit is in hand or lying dropped.
 	const out = racksOut(run);
 	depotView?.frame(
-		(id) => !(ruins?.fallen(id) ?? false) && !r.gone.includes(id),
+		(id) => !(ruins?.fallen(id) ?? false),
 		carrierNow(pilot, r.toolkit),
 		eye,
 		lyingOf('kit'),

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { STEP_MS } from '../loop';
 import {
 	createRepair,
-	depotFell,
 	emptyRacks,
 	holdRepair,
 	rackAt,
@@ -31,15 +30,6 @@ describe('repairOffer (#446)', () => {
 		expect(repairOffer(r, racks, null, craft, 1)).toBeNull();
 		// A sound hull still lets a pilot take one, to keep.
 		expect(repairOffer(r, racks, { x: 100, y: 0, z: 0 }, craft, 0)).toBe('kit');
-	});
-
-	it('offers none at a fallen depot: it is gone for the run', () => {
-		const r = depotFell(createRepair(), racks, 4);
-		expect(r.gone).toEqual([4]);
-		expect(repairOffer(r, racks, { x: 100, y: 0, z: 0 }, craft, 1)).toBeNull();
-		expect(repairOffer(r, racks, { x: -300, y: 0, z: 40 }, craft, 1)).toBe('kit');
-		// A building that is no depot changes nothing.
-		expect(depotFell(r, racks, 5)).toBe(r);
 	});
 
 	it('with a toolkit, offers the hold beside the damaged Veritech only', () => {
@@ -117,11 +107,11 @@ describe('a rack holds one kit (#925)', () => {
 	});
 	it('offers nothing at a rack whose kit is out, in a hand or lying dropped', () => {
 		const r = createRepair();
-		expect(rackAt(r, racks, pilot)?.building).toBe(4);
+		expect(rackAt(racks, pilot)?.building).toBe(4);
 		expect(repairOffer(r, racks, pilot, craft, 1)).toBe('kit');
 		const out = emptyRacks(r, [4, null]);
 		expect(out).toEqual([4]);
-		expect(rackAt(r, racks, pilot, out)).toBeNull();
+		expect(rackAt(racks, pilot, out)).toBeNull();
 		expect(repairOffer(r, racks, pilot, craft, 1, REPAIR, out)).toBeNull();
 		// Another rack's kit out leaves this one stocked.
 		expect(repairOffer(r, racks, pilot, craft, 1, REPAIR, [9])).toBe('kit');

@@ -24,7 +24,7 @@ import { walkTo, type Waypoint } from '../onfoot/walk';
 import { cityWorld, footBoxes, groundBoxes } from '../world/city';
 import { LAYER, SOLID } from '../world/layers';
 import { BODY_KINDS, heightOf, type BodyKind } from '../world/contact';
-import { createRepair, rackAt } from './repair';
+import { rackAt } from './repair';
 import { depotsOf, withDepots, type Depot } from './depots';
 
 /** A city as the game lays it with Repair on: its tunnel, its bunkers. */
@@ -118,7 +118,7 @@ export function checkBunkers(layout: CityLayout): void {
 		expect(d.rack.y).toBe(b.deep);
 		const racks = [{ building: d.building, at: d.rack }];
 		const above = { x: d.rack.x, y: groundTop(layout, d.rack.x, d.rack.z), z: d.rack.z };
-		expect(rackAt(createRepair(), racks, above), `${at}: not through the ceiling`).toBeNull();
+		expect(rackAt(racks, above), `${at}: not through the ceiling`).toBeNull();
 		// Dug out: no solid in the room's air; its floor under it; the lid over it past the blockhouse.
 		const pastHouse = grid(air, 1.5, 0.2).filter(([x, z]) => !inside(b.house, x, z, -0.01));
 		for (const [x, z] of grid(air, 1.5, 0.2)) {
@@ -154,10 +154,7 @@ export function checkBunkers(layout: CityLayout): void {
 		expect(walked.reached, `${at}: walked to the rack (${walked.reached} of ${path.length})`).toBe(
 			path.length
 		);
-		expect(
-			rackAt(createRepair(), racks, walked.pilot.position),
-			`${at}: kit in reach`
-		).not.toBeNull();
+		expect(rackAt(racks, walked.pilot.position), `${at}: kit in reach`).not.toBeNull();
 		// And back up and out to the street.
 		const back = walkTo(walked.pilot, [...path].reverse().slice(1).concat([start]), foot, PILOT, {
 			seconds: 40

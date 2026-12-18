@@ -379,9 +379,10 @@ export function stepTactic(
 	}
 
 	if (i.role === 'boss') {
-		// Sure you are inside: it brings the building down.
-		if (hunch && certaintyOf(hunch, t) >= t.sure) {
-			const b = w.buildings[hunch.building]!;
+		// Sure you are inside: it brings the building down. Never a depot (#1955): a bunker.
+		const siege = hunch && !w.buildings[hunch.building]?.bunker ? hunch : null;
+		if (siege && certaintyOf(siege, t) >= t.sure) {
+			const b = w.buildings[siege.building]!;
 			const goal = {
 				x: (b.lot.x0 + b.lot.x1) / 2,
 				y: b.top / 2,
@@ -394,7 +395,7 @@ export function stepTactic(
 					stand: t.siege.stand,
 					lot: b.lot,
 					face: goal,
-					mark: { kind: 'building', building: hunch.building },
+					mark: { kind: 'building', building: siege.building },
 					height: b.top + t.siege.over
 				}
 			};

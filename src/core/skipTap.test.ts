@@ -100,7 +100,7 @@ function kitted(): Run {
 		footBefore: null,
 		lead: null,
 		death: { hits: 2, hitAt: 0, mia: null },
-		repair: { toolkit: true, heldMs: 0, rack: null, gone: [] }
+		repair: { toolkit: true, heldMs: 0, rack: null }
 	} as Run);
 }
 

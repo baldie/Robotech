@@ -8,8 +8,8 @@
  *   (core/onfoot/world `at`), so the radar (#415) no longer finds what is
  *   buried there. Nothing tells the Zentraedi pods: they never went for it.
  * - **The stereo and the tape** (#450): core/cassette wreckBuilding.
- * - **The last depot** (#439/#446) takes 1.5 times the hits (David,
- *   2026-12-10): #446's own, as it builds the depots (Ruins.toughen there).
+ * - **The depots** (#446) never fall (#1955: they are bunkers), so they
+ *   have no contents to lose. A neighbour's rubble keeps to its own lot.
  * - **The spare's bay** (#451) opens only at a street crossing
  *   (core/spare/bays), never in a building's lot, so no rubble ever covers it.
  * - **The run's supplies** (#443) lie at the kerb, outside every footprint,
