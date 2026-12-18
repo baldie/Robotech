@@ -838,6 +838,26 @@ const perf =
 					console.warn('The frame probe could not start', error);
 					return null;
 				});
+// The on-device frame capture (#1993, Experimental, playbook §5): with the probe,
+// started and stopped from the pause menu. It only reads the frames and the steps.
+const frameCapture = perf
+	? await import('./ui/perfCapture')
+			.then(({ mountPerfCapture }) =>
+				mountPerfCapture({
+					probe: perf,
+					scenario: () => `play, biome=${biome}`,
+					renderSize: () => ({ width: engine.getRenderWidth(), height: engine.getRenderHeight() }),
+					renderer: () => engine.getGlInfo().renderer,
+					gpuTimer: () =>
+						typeof (engine as { getGPUFrameTimeCounter?: unknown }).getGPUFrameTimeCounter ===
+							'function' && !!engine.getCaps().timerQuery
+				})
+			)
+			.catch((error: unknown) => {
+				console.warn('The frame capture could not start', error);
+				return null;
+			})
+	: null;
 const grazeTuning = { ...defaultGrazeTuning };
 // The city's code is its own chunk, fetched only here (render/city/biome.ts).
 // `?biome=city&at=arrival` (#215) opens on the arrival through the wall (#594), to
@@ -3489,6 +3509,8 @@ engine.runRenderLoop(() => {
 	// The bench's hold (#795, `?perf=hold`) freezes the run, and the VFX with it.
 	// Paused: the scene still draws, frozen, behind the menu.
 	const held = !!perf?.held;
+	// Paused frames are not play: the capture drops them (#1993).
+	if (frameCapture) frameCapture.paused = paused;
 	const flags = { paused, held, discard: discardDelta };
 	const screen = screenFrame(hitStop, engine.getDeltaTime(), flags);
 	hitStop = screen.stop;
@@ -3533,6 +3555,8 @@ engine.runRenderLoop(() => {
 			input.recentre();
 		}
 		run = step.run;
+		// The frame capture (#1993) notes the step's clock and events, to name what a hitch fell on.
+		frameCapture?.step(run.clock, step);
 		// The launch press left the title: the card goes up before the deck moves (#1756).
 		if (cardArmed && prev.intro?.phase === 'title' && run.intro?.phase !== 'title') {
 			cardArmed = false;
