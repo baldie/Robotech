@@ -10,7 +10,7 @@
  *
  * The stages are the capture and test poses (`?at=doors`, `?at=song`,
  * `?spare=bay`, `?repairpose=`, `?beaconpose=`, `?trampose=`, and #1315's
- * `?shotfoes=`, `?shotpilot=`, `?shotdrive=`, #1398's `?shotholes=` and #1478's `?shotlift=`, #1616's `?shotstore=` for `npm run shot`), applied in the
+ * `?shotfoes=`, `?shotpilot=`, `?shotdrive=`, #1398's `?shotholes=` and #1478's `?shotlift=`, #1616's `?shotstore=`, #1589's `?shotkills=` for `npm run shot`), applied in the
  * order the page lists them, each a no-op where the run cannot take it.
  */
 import { beaconPose, type BeaconPoseKind } from '../beacon/pose';
@@ -28,6 +28,7 @@ import { createWallet, UPGRADES, type Levels } from '../economy/economy';
 import { raiseMax } from '../meters/meters';
 import { createWaves } from '../waves/waves';
 import { hullMax } from '../death/death';
+import { TIERS } from '../combat/damage';
 import { createRun, deathTuningOf, raiseSpare, stageSong, type Run, type RunRules } from '../run';
 
 /** Where a run starts (core/run `createRun`). */
@@ -101,7 +102,9 @@ export type StartStage =
 			readonly levels?: readonly number[];
 	  }
 	/** `?shothull=N` (#1823): N hull hits already taken, short of the last; the shield full. */
-	| { readonly kind: 'hull'; readonly hits: number };
+	| { readonly kind: 'hull'; readonly hits: number }
+	/** `?shotkills=N` (#1589): N foes already brought down, each a grunt, for the score. */
+	| { readonly kind: 'tally'; readonly kills: number };
 
 /**
  * `?shotstore=30:12[:2103]` (#1616, capture only; `sim`): the countdown's
@@ -171,6 +174,22 @@ function hullPose(r: Run, rules: RunRules, hits: number): Run {
 	return { ...r, death: { ...r.death, hits: n } };
 }
 
+/** `?shotkills=` at most (#1589). */
+export const SHOT_KILLS_MAX = 999;
+
+/** `?shotkills=N` (#1589, capture only; `sim`): foes already brought down, 0 for none. */
+export function shotKills(search: string): number {
+	const n = Number(new URLSearchParams(search).get('shotkills'));
+	return Number.isInteger(n) && n > 0 ? Math.min(n, SHOT_KILLS_MAX) : 0;
+}
+
+/** `kills` grunts already down (#1589): the run over's score has something to count. */
+function tallyPose(r: Run, kills: number): Run {
+	if (!r.waves) return r;
+	const n = Math.max(0, Math.min(Math.floor(kills), SHOT_KILLS_MAX));
+	return { ...r, waves: { ...r.waves, kills: n, worth: n * TIERS.grunt } };
+}
+
 /** `?shotwrecks=` at most (#1497). */
 export const SHOT_WRECKS_MAX = 12;
 
@@ -228,6 +247,8 @@ function staged(r: Run, rules: RunRules, stage: StartStage): Run {
 			return storePose(r, rules, stage.left, stage.dolls, stage.levels);
 		case 'hull':
 			return hullPose(r, rules, stage.hits);
+		case 'tally':
+			return tallyPose(r, stage.kills);
 	}
 }
 
@@ -409,6 +430,8 @@ function isStage(x: unknown): x is StartStage {
 			return Number.isInteger(x['count']) && (x['count'] as number) >= 0;
 		case 'hull':
 			return Number.isInteger(x['hits']) && (x['hits'] as number) >= 0;
+		case 'tally':
+			return Number.isInteger(x['kills']) && (x['kills'] as number) >= 0;
 		case 'store':
 			return (
 				isFinite(x['left']) &&

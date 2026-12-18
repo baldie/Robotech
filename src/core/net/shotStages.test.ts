@@ -1,4 +1,5 @@
 // `npm run shot`'s moments in core (#1315): `?shotfoes=` and `?shotpilot=`
+import { TIERS } from '../combat/damage';
 // staged on a real city's run, then stepped by `stepRun` with recorded input:
 // the beacon marks the pods and its volley flies at them, the same run twice.
 import { describe, expect, it } from 'vitest';
@@ -11,7 +12,15 @@ import * as onFoot from '../onfoot';
 import { stepRun, type Run, type RunInput, type RunRules } from '../run';
 import { buildCityRules } from './cityRules';
 import { cityRulesData, type GuardianCode } from '.';
-import { isRunStart, SHOT_WRECKS_MAX, shotHull, shotWrecks, startRun } from './start';
+import {
+	isRunStart,
+	SHOT_KILLS_MAX,
+	SHOT_WRECKS_MAX,
+	shotHull,
+	shotKills,
+	shotWrecks,
+	startRun
+} from './start';
 import { DEATH } from '../death/death';
 import { driveCues } from '../audio/drive';
 import { SHOT_HOLES_MAX, shotHoles } from '../waves/raid';
@@ -328,5 +337,22 @@ describe('?shothull= (#1823)', () => {
 		expect(run(99).death.hits).toBe(DEATH.hullHits - 1);
 		expect(run(99).death.mia).toBeNull();
 		expect(isRunStart({ from: 'chase', speed: 0, stages: [{ kind: 'hull', hits: 2 }] })).toBe(true);
+	});
+});
+
+describe('?shotkills= (#1589)', () => {
+	it('reads a count, and stages that many grunts down on the waves, for the score', () => {
+		expect(shotKills('?shotkills=12')).toBe(12);
+		expect(shotKills('?shotkills=x')).toBe(0);
+		expect(shotKills('')).toBe(0);
+		expect(shotKills('?shotkills=100000')).toBe(SHOT_KILLS_MAX);
+		const start = {
+			from: 'chase' as const,
+			speed: 150,
+			stages: [{ kind: 'tally' as const, kills: 12 }]
+		};
+		expect(isRunStart(start)).toBe(true);
+		const run = startRun(fresh(), start);
+		expect(run.waves).toMatchObject({ kills: 12, worth: 12 * TIERS.grunt });
 	});
 });
