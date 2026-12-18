@@ -35,7 +35,7 @@ const intruder = (): Lead => {
 		before: at,
 		orientation: { x: 0, y: 0, z: 0, w: 1 },
 		moving: false,
-		health: createHealth('boss')
+		health: createHealth('siege')
 	};
 };
 
@@ -87,12 +87,21 @@ describe("the missile pool is the run's own (#1980)", () => {
 		expect(after.missiles).not.toEqual(snapshot);
 	});
 
-	it('re-stepped from one snapshot, gives two runs that share no missile and agree', () => {
+	it('re-stepped from one snapshot, gives two runs that share no missile in the air and agree', () => {
 		const r = rules();
 		const at = steps({ ...createRun(r, 'deck'), lead: intruder() }, r, 70, (k) => k === 60);
 		const one = steps(at, r, 10);
 		const two = steps(at, r, 10);
-		expect(shared(one.missiles!, two.missiles!)).toBe(0);
+		// A slot neither step touched is still the snapshot's, never written in place:
+		// every missile flying (or launched) is each run's own.
+		const flying = (m: MissileState) =>
+			m.slots
+				.filter((s) => s.live)
+				.flatMap((s) => [s, s.position, s.before, s.velocity, s.checked, s.course, s.from]);
+		const mine = new Set(flying(one.missiles!));
+		expect(mine.size).toBeGreaterThan(0);
+		expect(flying(two.missiles!).filter((o) => mine.has(o))).toEqual([]);
+		expect(flying(at.missiles!).filter((o) => mine.has(o))).toEqual([]);
 		expect(one.missiles).toEqual(two.missiles);
 	});
 });
