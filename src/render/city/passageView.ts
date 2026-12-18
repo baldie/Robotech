@@ -18,7 +18,7 @@ import { roomAir } from '../../core/city/bunker';
 import type { CityLayout } from '../../core/city/layout';
 import type { SpacyHangar } from '../../core/city/spacyHangar';
 import { PASSAGE, type SpacyPassage } from '../../core/city/spacyPassage';
-import { treadOf } from '../../core/world/flight';
+import { treadOf, type Flight } from '../../core/world/flight';
 import { SHAFT_LOOK } from './liftShaftView';
 import { rgb } from './geometry';
 import { geometry, type Geometry } from './supplyView';
@@ -170,11 +170,66 @@ function openings(layout: CityLayout, h: SpacyHangar): Volume[] {
 	return out;
 }
 
+/** The nosing's depth into the tread and its thickness (m), at the front of each step. */
+const NOSING = [0.06, 0.025] as const;
+
+/**
+ * A flight's steps as blocks, each a nosing at its front and the rest of its
+ * tread: the i-th riser stands at `from` plus i treads (world/flight), so
+ * step i runs from there to the next riser, and the last riser climbs onto
+ * the landing itself. No step lies over the landing at either end, so no step
+ * top shares a plane with a landing's (#2025's review: they fought).
+ */
+export function stepBlocks(f: Flight): { c: P; h: P; nosing: boolean }[] {
+	const run = Math.hypot(f.to[0] - f.from[0], f.to[1] - f.from[1]);
+	const dir = [(f.to[0] - f.from[0]) / run, (f.to[1] - f.from[1]) / run] as const;
+	const tread = treadOf(f);
+	const rise = (f.y1 - f.y0) / f.steps;
+	const depth = rise + (f.slab ?? PASSAGE.slab);
+	const alongX = Math.abs(dir[0]) > 0.5;
+	const out: { c: P; h: P; nosing: boolean }[] = [];
+	const block = (m0: number, m1: number, y0: number, y1: number, nosing: boolean) => {
+		const m = (m0 + m1) / 2,
+			half = (m1 - m0) / 2,
+			hy = (y1 - y0) / 2;
+		const h: P = alongX ? [half, hy, f.width / 2] : [f.width / 2, hy, half];
+		out.push({ c: [f.from[0] + dir[0] * m, y0 + hy, f.from[1] + dir[1] * m], h, nosing });
+	};
+	// Each step: its body under a thin top course, and that course a yellow
+	// nosing at the front and grey tread behind it, side by side, never stacked.
+	for (let i = 0; i < f.steps - 1; i++) {
+		const m0 = i * tread,
+			m1 = (i + 1) * tread;
+		const top = f.y0 + (i + 1) * rise;
+		block(m0, m1, top - depth, top - NOSING[1], false);
+		block(m0, m0 + NOSING[0], top - NOSING[1], top, true);
+		block(m0 + NOSING[0], m1, top - NOSING[1], top, false);
+	}
+	return out;
+}
+
+/**
+ * `v` stopped at the hall's wall where it runs into the hall (the exit's air
+ * reaches 5 cm in, so a pilot walks across): drawn to there, its floor never
+ * lies on the hall's.
+ */
+function outOfHall(v: Volume, h: SpacyHangar): Volume {
+	const r = h.hall;
+	const E = 1e-6;
+	if (!(v.x0 < r.x1 - E && v.x1 > r.x0 + E && v.z0 < r.z1 - E && v.z1 > r.z0 + E)) return v;
+	const o = { ...v };
+	if (v.x0 > r.x0 && v.x1 > r.x1) o.x0 = r.x1;
+	else if (v.x1 < r.x1 && v.x0 < r.x0) o.x1 = r.x0;
+	else if (v.z0 > r.z0 && v.z1 > r.z1) o.z0 = r.z1;
+	else if (v.z1 < r.z1 && v.z0 < r.z0) o.z1 = r.z0;
+	return o;
+}
+
 /** The passage's still geometry: its concrete from inside, steps, landings, spine. */
 export function passageModel(layout: CityLayout, h: SpacyHangar, p: SpacyPassage): Geometry {
 	const L = PASSAGE_LOOK;
 	const g = geometry();
-	const vols = [p.slot, ...p.air];
+	const vols = [p.slot, ...p.air.map((v) => outOfHall(v, h))];
 	insideFaces(
 		g,
 		vols,
@@ -185,30 +240,9 @@ export function passageModel(layout: CityLayout, h: SpacyHangar, p: SpacyPassage
 	// The landings' slabs (the bottom's is the floor), the spine.
 	for (const l of p.landings) boxOf(g, l, L.concrete);
 	boxOf(g, p.spine, L.concreteDark);
-	// The steps: each a block from under its tread to its top, a yellow nosing on its edge.
-	for (const f of p.flights) {
-		const run = Math.hypot(f.to[0] - f.from[0], f.to[1] - f.from[1]);
-		const dir = [(f.to[0] - f.from[0]) / run, (f.to[1] - f.from[1]) / run] as const;
-		const side = [-dir[1], dir[0]] as const;
-		const tread = treadOf(f);
-		const rise = (f.y1 - f.y0) / f.steps;
-		const alongX = Math.abs(dir[0]) > 0.5;
-		for (let i = 0; i < f.steps; i++) {
-			const m = i * tread;
-			const cx = f.from[0] + dir[0] * m,
-				cz = f.from[1] + dir[1] * m;
-			const top = f.y0 + (i + 1) * rise;
-			const half = alongX ? [tread / 2, f.width / 2] : [f.width / 2, tread / 2];
-			const depth = rise + PASSAGE.slab;
-			g.box([cx, top - depth / 2, cz], [half[0]!, depth / 2, half[1]!], L.step);
-			// The nosing: a thin strip at the step's edge toward the foot.
-			const nx = cx - dir[0] * (tread / 2 - 0.03),
-				nz = cz - dir[1] * (tread / 2 - 0.03);
-			const nh = alongX ? [0.03, f.width / 2 - 0.02] : [f.width / 2 - 0.02, 0.03];
-			g.box([nx, top + 0.003, nz], [nh[0]!, 0.006, nh[1]!], L.nosing);
-			void side;
-		}
-	}
+	// The steps: each a block from under its tread to its top, its front a yellow nosing.
+	for (const f of p.flights)
+		for (const b of stepBlocks(f)) g.box(b.c, b.h, b.nosing ? L.nosing : L.step);
 	return g;
 }
 
