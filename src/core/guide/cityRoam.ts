@@ -80,7 +80,10 @@ export function cityRoam(
 	// The pods (#448, `?pods=off`), as the run's own rules pick them: each foe's guns are on
 	// the model it wears (#1466).
 	const dressed = { ...base, pods: pickPods(search) };
-	const rules = learned ? { ...dressed, learned } : dressed;
+	// Hops only for a reason (#1394, decided always in #1485): set here, the one brain the
+	// page and a server both build, so the browser game's foes get it too (#2068).
+	const reasoned = { ...dressed, reasonedHops: true };
+	const rules = learned ? { ...reasoned, learned } : reasoned;
 	// With death on (#441) its hunt walks all the way onto a pilot in the open.
 	return pickDeath(search) ? deadlyRoam(rules) : rules;
 }
