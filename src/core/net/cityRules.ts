@@ -59,7 +59,7 @@ import { LOOK, pickLookTilt } from '../guardian/look';
 import { fighterAim } from '../gun/gun';
 import { pickMeters } from '../meters/meters';
 import type { RunRules } from '../run';
-import { pickWaves, withRauSwitch } from '../waves/waves';
+import { pickWaves, withRauSwitch, withSdFoesSwitch } from '../waves/waves';
 import {
 	buildSpaceRules,
 	type CityRulesData,
@@ -198,7 +198,8 @@ export function buildCityRules(
 			: null,
 		// The waves (#447): the intruder you followed in is the first.
 		// The green Queadluun-Rau among them from wave 3 (#1834), `?rau=off` (`sim`) the kill switch.
-		waves: withRauSwitch(pickWaves(search), search),
+		// The Male Power Armor on some tactical pods from wave 2 (#2047), `?sdfoes=off` (`sim`) its kill switch.
+		waves: withSdFoesSwitch(withRauSwitch(pickWaves(search), search), search),
 		// The endless-waves economy (#1616), on for everyone (#1777 A): dolls to spend at the depots.
 		// Only with the waves: the store opens in their countdown, so without them dolls would
 		// fill a wallet nothing can spend (#1819).

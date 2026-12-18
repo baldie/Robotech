@@ -31,6 +31,7 @@ import {
 	createPodPose,
 	GLAUG_RIG,
 	GLAUG_WALK,
+	BATTLESUIT_RIG,
 	MIRIYA_RIG,
 	MIRIYA_WALK,
 	podPose,
@@ -45,10 +46,18 @@ import {
 
 /**
  * A foe's look: the Female Power Armor (craft `queadluun`), an SD kit figure
- * (#436), Miriya's Queadluun-Rau (#1289, kit `queadluun`), the final boss, or
- * the Torrak siege walker (#1836, kit `torrak`), invented.
+ * (#436), Miriya's Queadluun-Rau (#1289, kit `queadluun`), the final boss,
+ * the Torrak siege walker (#1836, kit `torrak`), invented, or the Male Power
+ * Armor (#2047, the SD kit's `battlesuit`), a look some battle pods wear.
  */
-export type FoeModelId = 'queadluun' | 'regult' | 'glaug' | 'miriya' | 'torrak';
+export type FoeModelId = 'queadluun' | 'regult' | 'glaug' | 'miriya' | 'torrak' | 'battlesuit';
+
+/**
+ * A look a foe wears over its role's (#2047, core/waves `withSuits`): the
+ * Zentraedi Male Power Armor (Canon.md), on a tactical pod's slot, its role,
+ * hits and mind kept, so a wave is more varied and no harder.
+ */
+export type ExtraLook = 'battlesuit';
 
 export interface FoeModel {
 	/** Where it comes from: the craft's own model, or an item of the `sd_macross` kit. */
@@ -167,6 +176,22 @@ export const FOE_LOOKS: Readonly<Record<FoeModelId, FoeModel>> = {
 		sting: 'spotted',
 		woundSmoke: 3
 	},
+	// The Male Power Armor (#2047, Canon.md: the Nousjadeul-Ger), 16.4 m, in
+	// a tactical pod's slot: it walks and hops as the pod does, on a man's
+	// legs (core/foes/podGait BATTLESUIT_RIG), its torso about 10.5 m up.
+	// Its hop is the pod's (its backpack thrusters); lighter on its feet than
+	// a pod. Taste calls (pacing, audio): the weight, voice and smoke are guesses.
+	battlesuit: {
+		source: { kind: 'kit', item: 'battlesuit' },
+		stand: 10.5,
+		rig: BATTLESUIT_RIG,
+		walk: MIRIYA_WALK,
+		weight: 0.8,
+		thrusters: false,
+		voice: { engine: 1, walking: WALKING_VOICE },
+		sting: 'spotted',
+		woundSmoke: 3
+	},
 	// Miriya's Queadluun-Rau (#1289): the final boss, red (Canon.md). She flies
 	// as the armour did (no `stand`: never a pod walker), hung so her soles
 	// meet the street at the boss's stand height (core/foes/bossMoves), and
@@ -250,10 +275,23 @@ export function pickPods(search: string): PodTuning | null {
 	return off(q.get('glaughop')?.trim().toLowerCase()) ? { ...PODS, boosters: false } : PODS;
 }
 
-/** The model a foe wears: by its role with the pods on, else the power armour. */
-export function foeModel(role: Role | undefined, pods: PodTuning | null | undefined): FoeModelId {
+/** What says a foe's model: its role, and any look it wears over it (#2047). */
+export interface Wears {
+	readonly role?: Role;
+	readonly look?: ExtraLook;
+}
+
+/**
+ * The model a foe wears: its extra look (#2047) if it has one, else by its
+ * role, with the pods on; else the power armour. Given a bare role, by it.
+ */
+export function foeModel(
+	of: Role | Wears | undefined,
+	pods: PodTuning | null | undefined
+): FoeModelId {
 	if (!pods) return 'queadluun';
-	return pods.models[role ?? INTRUDER_ROLE];
+	const wears: Wears = typeof of === 'string' ? { role: of } : (of ?? {});
+	return wears.look ?? pods.models[wears.role ?? INTRUDER_ROLE];
 }
 
 /** The model the space chase's intruder wears: the one you then follow in. */
@@ -267,7 +305,7 @@ export function intruderModel(pods: PodTuning | null | undefined): FoeModelId {
  */
 export function asWalker(lead: Lead, pods: PodTuning | null | undefined): Lead {
 	if (!pods || lead.walker) return lead;
-	const { stand, boosters, hops, pace } = FOE_LOOKS[foeModel(lead.role, pods)];
+	const { stand, boosters, hops, pace } = FOE_LOOKS[foeModel(lead, pods)];
 	if (stand === null) return lead;
 	return {
 		...lead,
@@ -363,7 +401,7 @@ function poseLook(
 	walk: PodWalk | null,
 	alpha: number
 ): FoeLook {
-	const model = foeModel(foe.role, pods);
+	const model = foeModel(foe, pods);
 	const walking = !!foe.walker?.grounded;
 	const { rig, walk: own } = FOE_LOOKS[model];
 	if (walk && rig && foe.walker) {

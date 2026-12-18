@@ -173,7 +173,8 @@ export function checkTooBig(): void {
 		'regult',
 		'glaug',
 		'queadluun',
-		'torrak'
+		'torrak',
+		'battlesuit'
 	];
 	for (const k of machines) {
 		const wide = BODY_KINDS[k].wall.radius * 2;
@@ -181,7 +182,13 @@ export function checkTooBig(): void {
 			true
 		);
 		// And no foe stands in the room's height (#1037's rule, the room's air).
-		if (k === 'regult' || k === 'glaug' || k === 'queadluun' || k === 'torrak')
+		if (
+			k === 'regult' ||
+			k === 'glaug' ||
+			k === 'queadluun' ||
+			k === 'torrak' ||
+			k === 'battlesuit'
+		)
 			expect(heightOf(k)).toBeGreaterThan(BUNKER.depth);
 	}
 	expect(LAYER.HOLD & SOLID).toBeTruthy();

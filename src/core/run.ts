@@ -1990,7 +1990,7 @@ function machineKind(run: Run): BodyKind {
 }
 
 /** A foe's kind as a body: the model it wears. */
-const foeKind = (foe: Lead, rules: RunRules): BodyKind => foeModel(foe.role, rules.pods);
+const foeKind = (foe: Lead, rules: RunRules): BodyKind => foeModel(foe, rules.pods);
 
 /**
  * Every body of the run this step (#971 S3), with who each is: the machine
@@ -2542,7 +2542,7 @@ function stereoOfHold(sites: CassetteSites, hold: Vec3): Vec3 {
 function held(foe: Lead, rules: RunRules, quarry: Quarry): Lead {
 	const c = rules.cassette!;
 	// A figure that stands as it flies (#1289, Miriya) is not stood up out of the armour's pitch.
-	const pitched = FOE_LOOKS[foeModel(foe.role, rules.pods)].source.kind === 'craft';
+	const pitched = FOE_LOOKS[foeModel(foe, rules.pods)].source.kind === 'craft';
 	// Facing the boombox it was held by (#1482): the one its spot stands before.
 	const out = stepHeld(foe, stereoOfHold(c.sites, foe.transfix!.hold), STEP_MS, c.tuning, pitched);
 	if (foe.transfix?.state !== 'reeling' || out.transfix?.state !== 'woken' || !out.roam) return out;
@@ -3135,7 +3135,7 @@ function talked(step: RunStep, was: Run, rules: RunRules): RunStep {
 		calls.set(k, (why === 'sweep' && swept) || now.roam.alert?.at || now.position);
 	});
 	if (!calls.size) return step;
-	const foes = converse(after, calls, (f) => gestureOf(foeModel(f.role, rules.pods)), t);
+	const foes = converse(after, calls, (f) => gestureOf(foeModel(f, rules.pods)), t);
 	return { ...step, run: withFoes(run, foes) };
 }
 
@@ -3396,7 +3396,7 @@ function mienWorld(rules: RunRules): MienWorld | null {
 /** A roaming foe's mien (#1394, core/foes/mien), after its step: `foe` before it, `lead` after. */
 function minded(lead: Lead, foe: Lead, rules: RunRules, salt: number): Lead {
 	if (!rules.mien || !lead.roam) return lead;
-	const model = foeModel(lead.role, rules.pods);
+	const model = foeModel(lead, rules.pods);
 	const mien = stepMien(
 		foe,
 		lead,
@@ -3775,7 +3775,7 @@ function raidStep(run: Run, rules: RunRules) {
 		const land = occ
 			? to.map((p, k) => {
 					const ground = street(p.x, p.z);
-					const model = foeModel(slots[k]?.role, rules.pods);
+					const model = foeModel(slots[k], rules.pods);
 					return ground === null ? null : ground + standOf(model);
 				})
 			: undefined;
@@ -3916,7 +3916,7 @@ function lamed(was: Lead, foe: Lead, hit: Hit, index: number, rules?: RunRules):
 	const t = rules?.mien;
 	if (!t || !hit.at || !foe.walker || foe.mien?.limp != null) return foe;
 	if (healthFraction(foe.health) >= healthFraction(was.health) - 1e-9) return foe;
-	const rig = FOE_LOOKS[foeModel(foe.role, rules.pods)].rig;
+	const rig = FOE_LOOKS[foeModel(foe, rules.pods)].rig;
 	if (!rig) return foe;
 	const limp = legStruck(foe, hit.at, foe.walker.stand, rig.leg.hip.y);
 	if (limp === null) return foe;

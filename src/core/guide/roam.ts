@@ -1539,7 +1539,7 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	// Miriya's tri-barrels (#1289), or with `?pods=off` the armour's forearms.
 	// A walker with measured guns fires from them (#1836: the Torrak's eye).
 	const guns = lead.walker
-		? walkerGuns(foeModel(lead.role, given.pods))
+		? walkerGuns(foeModel(lead, given.pods))
 		: (FOE_MUZZLES[lead.role === 'boss' ? foeModel('boss', given.pods) : 'queadluun'] ?? null);
 	const { world: w, tuning: t } = rules;
 	const rnd = generator(roam0.seed);

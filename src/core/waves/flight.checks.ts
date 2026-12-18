@@ -91,7 +91,7 @@ export function flyIn(
 	const land = to.map((p, k) => {
 		if (!landing) return null;
 		const ground = street(p.x, p.z);
-		return ground === null ? null : ground + standOf(foeModel(slots[k]!.role, PODS));
+		return ground === null ? null : ground + standOf(foeModel(slots[k]!, PODS));
 	});
 	const entry: RaidEntry = {
 		hole: 0,

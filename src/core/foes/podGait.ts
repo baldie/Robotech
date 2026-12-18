@@ -189,6 +189,45 @@ export const MIRIYA_RIG: PodRig = {
 };
 
 /**
+ * The Male Power Armor (#2047), read off its baked figure (16.4 m, kit
+ * `sd_macross`, soles at 0, front +z). Each leg is one long piece from the
+ * hip joint (a grey drum 7.3 m up) down into the foot, ringed at the knee
+ * 3.7 m up, over a foot block whose heel tops out at 2.1 m; its knees bend
+ * forward, as a man's (`forward`). Its right leg (+x) stands a little
+ * further forward. Its left arm (-x) hangs outside its leg, the gun in its
+ * hand held forward at its hip, and both hands reach forward of its knees:
+ * the arm and gun kept with the body (`keep`), the hands by `front`. Cut by
+ * vertex, not piece: each leg is one piece from the hip to the foot.
+ */
+export const BATTLESUIT_RIG: PodRig = {
+	leg: {
+		hip: { y: 7.3, z: 0.5 },
+		knee: { y: 3.7, z: 0.7 },
+		ankle: { y: 2.1, z: 0.5 },
+		forward: true
+	},
+	legB: {
+		hip: { y: 7.25, z: 0.25 },
+		knee: { y: 3.7, z: 0.4 },
+		ankle: { y: 2.1, z: 0.2 },
+		forward: true
+	},
+	// The hip drums (6.7 to 7.8 m up) and the arms' lowest reach (6.5 m) stay with the body.
+	hipCut: 6.6,
+	kneeCut: 3.7,
+	// The hands and the gun, 3.3 m forward and more; the legs reach 2.6 m.
+	front: 3,
+	// Over the heel blocks' tops (2.03 and 2.12 m): the foot.
+	sole: 2.15,
+	toeZ: Infinity,
+	toeY: 0,
+	keep: [
+		// The left forearm, hand and gun, outside the left leg (|x| up to 3.0).
+		{ x: [-8, -3.5], y: [3.5, 12], z: [-4, 8] }
+	]
+};
+
+/**
  * The Torrak siege walker (#1836), read off its baked figure (18.67 m to its
  * antennae, kit `torrak`, soles at 0, front +z). One mesh, no rig: each leg
  * a thigh from the ribbed hip axle 8.2 m up, a knee bent a little forward at

@@ -40,6 +40,7 @@ import type { Gaze } from '../foes/lookAround';
 import type { Stuck } from '../foes/unstick';
 import type { BossMoves } from '../foes/bossMoves';
 import type { Mien } from '../foes/mien';
+import type { ExtraLook } from '../foes/pods';
 
 export const LEAD = {
 	/** Metres in front of the player on the way down, along the same route. */
@@ -97,6 +98,11 @@ export interface Lead {
 	readonly role?: Role;
 	/** The endless boss, a Quadrono ace in blue rather than Miriya (#1831, spec §8.3); render reads it. */
 	readonly ace?: true;
+	/**
+	 * The look it wears over its role's (#2047, core/foes/pods `foeModel`):
+	 * the Male Power Armor on a tactical pod's slot. Absent: its role's.
+	 */
+	readonly look?: ExtraLook;
 	/**
 	 * Its edge (#1824, core/waves `edgeOf`, guide/skill `sharpen`): how far
 	 * past the endless waves' cap its wave came, each level a step sharper

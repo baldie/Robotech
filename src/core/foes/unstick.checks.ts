@@ -75,7 +75,7 @@ export function foeAt(role: Role, at: { x: number; z: number }, rules: RoamRules
 	return startRoam(placed, rules, salt);
 }
 
-export const kindOf = (foe: Lead): BodyKind => foeModel(foe.role, PODS);
+export const kindOf = (foe: Lead): BodyKind => foeModel(foe, PODS);
 
 /**
  * Whether a foe of `role` could be standing at `at` in the game: its body

@@ -34,7 +34,10 @@ import {
 	waveFoes,
 	rauCount,
 	pickRau,
-	withRauSwitch
+	withRauSwitch,
+	withSuits,
+	pickSdFoes,
+	withSdFoesSwitch
 } from './waves';
 
 const breach = ceilingBreach(cityLayout(7));
@@ -419,6 +422,61 @@ describe('the green Queadluun-Rau (#1834)', () => {
 		const waves = createWaves(WAVES);
 		expect(waveFoes(off, 2, waves)).toEqual(LINEUP[2]);
 		expect(waveFoes(WAVES, 2, waves).map((s) => s.role)).toEqual(['boss', 'officer', 'armour']);
+	});
+});
+
+describe('the Male Power Armor (#2047)', () => {
+	it("wears one of wave 2's two pods, the last, never the lead's or wave 1's intruder", () => {
+		expect(withSuits(LINEUP[0]!, 0)).toEqual(LINEUP[0]);
+		const slots = withSuits(LINEUP[1]!, 1);
+		expect(slots.map((s) => [s.role, s.look])).toEqual([
+			['officer', undefined],
+			['tactical', undefined],
+			['tactical', 'battlesuit']
+		]);
+		// A look only: as many foes, as tough.
+		expect(waveStrength(slots)).toBe(waveStrength(LINEUP[1]!));
+		expect(withSuits([SLOTS.tactical], 5)).toEqual([SLOTS.tactical]);
+	});
+
+	it('takes every other pod escort from the back, and nothing but pods', () => {
+		const pods = [SLOTS.tactical, SLOTS.tactical, SLOTS.tactical, SLOTS.officer, SLOTS.tactical];
+		expect(withSuits(pods, 4).map((s) => s.look ?? s.role)).toEqual([
+			'tactical',
+			'battlesuit',
+			'tactical',
+			'officer',
+			'battlesuit'
+		]);
+		expect(withSuits(LINEUP[2]!, 2)).toEqual(LINEUP[2]);
+	});
+
+	it('keeps every endless wave its count, its roles and its strength', () => {
+		for (let k = 1; k <= 20; k++) {
+			const plain = withRau(endlessLineup(k, 11), LINEUP.length - 1 + k);
+			const suited = withSuits(plain, LINEUP.length - 1 + k);
+			expect(suited.map((s) => s.role)).toEqual(plain.map((s) => s.role));
+			expect(waveStrength(suited)).toBe(waveStrength(plain));
+		}
+	});
+
+	it('carries its look onto the foe it drops', () => {
+		const slot = withSuits(LINEUP[1]!, 1)[2]!;
+		expect(dropFoe(slot, 2, breach, 0, WAVES).look).toBe('battlesuit');
+		expect(dropFoe(SLOTS.tactical, 1, breach, 0, WAVES).look).toBeUndefined();
+	});
+
+	it('?sdfoes=off is the kill switch: the waves as before', () => {
+		expect(pickSdFoes('')).toBe(true);
+		expect(pickSdFoes('?sdfoes=on')).toBe(true);
+		expect(pickSdFoes('?sdfoes=off')).toBe(false);
+		const off = withSdFoesSwitch(WAVES, '?sdfoes=off')!;
+		expect(off.sdfoes).toBe(false);
+		expect(withSdFoesSwitch(WAVES, '')).toBe(WAVES);
+		expect(withSdFoesSwitch(null, '?sdfoes=off')).toBeNull();
+		const waves = createWaves(WAVES);
+		expect(waveFoes(off, 1, waves)).toEqual(LINEUP[1]);
+		expect(waveFoes(WAVES, 1, waves)[2]!.look).toBe('battlesuit');
 	});
 });
 

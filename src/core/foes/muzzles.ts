@@ -46,6 +46,15 @@ const MIRIYA_FOREARMS: readonly Vec3[] = [
  */
 const TORRAK_EYE: readonly Vec3[] = [{ x: 0, y: 0.57, z: 5.37 }];
 
+/**
+ * The Male Power Armor's gun (#2047, kit `sd_macross`): the mouth of the gun
+ * held forward in its left hand, the mean of the gun's frontmost tenth of
+ * vertices (-5.25, 5.36, 6.38 over its soles on the baked figure), x mirrored
+ * as Babylon loads it, less its stand (core/foes/pods, 10.5 m), so about its
+ * body's centre.
+ */
+const BATTLESUIT_GUN: readonly Vec3[] = [{ x: 5.25, y: -5.14, z: 6.38 }];
+
 /** Each model's muzzles as loaded, and the craft alignment that turns it into flight. */
 const MEASURED: Partial<
 	Record<FoeModelId, { readonly at: readonly Vec3[]; readonly align: Quat }>
@@ -54,7 +63,8 @@ const MEASURED: Partial<
 	// Her figure stands as it flies: no turn.
 	miriya: { at: MIRIYA_FOREARMS, align: { x: 0, y: 0, z: 0, w: 1 } },
 	// A walker, upright as it stands: no turn.
-	torrak: { at: TORRAK_EYE, align: { x: 0, y: 0, z: 0, w: 1 } }
+	torrak: { at: TORRAK_EYE, align: { x: 0, y: 0, z: 0, w: 1 } },
+	battlesuit: { at: BATTLESUIT_GUN, align: { x: 0, y: 0, z: 0, w: 1 } }
 };
 
 /**

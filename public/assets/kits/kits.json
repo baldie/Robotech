@@ -3921,16 +3921,16 @@
 		"id": "sd_macross",
 		"source": "assets/source/sd_macross/",
 		"private": false,
-		"sourceHash": "4290c3c2b971de4d",
-		"configHash": "c92f00327c150d60",
+		"sourceHash": "600e55991fa4bc73",
+		"configHash": "ab451a4ee43dc409",
 		"outputs": [
 			"license.txt",
 			"scene.glb"
 		],
-		"bytes": 49940,
-		"sourceTriangles": 20708,
-		"triangles": 20686,
-		"primitives": 3,
+		"bytes": 63548,
+		"sourceTriangles": 26106,
+		"triangles": 26084,
+		"primitives": 4,
 		"items": [
 			{
 				"id": "regult",
@@ -3957,6 +3957,15 @@
 					10.202,
 					16.75,
 					8.773
+				]
+			},
+			{
+				"id": "battlesuit",
+				"triangles": 5398,
+				"size": [
+					13.309,
+					16.4,
+					9.907
 				]
 			}
 		]
