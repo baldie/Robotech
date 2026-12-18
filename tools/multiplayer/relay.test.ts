@@ -95,8 +95,10 @@ describe('the relay bundle (#1586)', () => {
 		expect(existsSync(join(ROOT, '.gcloudignore'))).toBe(true);
 		expect(existsSync(join(ROOT, '.dockerignore'))).toBe(true);
 		const sources = bundle.inputs
-			.map((file) => relative(ROOT, file).replaceAll('\\', '/'))
-			.filter((file) => !file.startsWith('node_modules/') && !file.startsWith('\0'));
+			.map((file) => file.replaceAll('\\', '/'))
+			// Packages (a worktree may link node_modules from elsewhere) and virtual modules are npm ci's.
+			.filter((file) => !file.includes('/node_modules/') && !file.startsWith('\0'))
+			.map((file) => relative(ROOT, file).replaceAll('\\', '/'));
 		expect(sources).toContain('src/server/main.ts');
 		for (const ignore of ['.gcloudignore', '.dockerignore']) {
 			const sent = allowList(read(ignore));
