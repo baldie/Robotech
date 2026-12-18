@@ -237,14 +237,16 @@ export function bayWithRunway(
  * What the spare comes up with (David): the protoculture ticks kept (every
  * bar's max as it was), but nearly empty: the gun pod charged, no
  * missiles, the bay back on what a run starts with. The toolkit (#446) is not carried over either.
+ * The gun comes up full to the pilot's bar: `extra` is their capacity ticks
+ * (#1981), never put on the machine.
  */
-export function spareMeters(m: Meters, t: MeterTuning): Meters {
+export function spareMeters(m: Meters, t: MeterTuning, extra = 0): Meters {
 	const base = baseMeters(t);
 	return {
 		missiles: { max: m.missiles.max, level: 0 },
 		// Empty, so it holds what a new machine starts with (#445).
 		bay: base.bay,
-		gun: { max: m.gun.max, level: m.gun.max },
+		gun: { max: m.gun.max, level: m.gun.max + extra },
 		gunIdleMs: null
 	};
 }

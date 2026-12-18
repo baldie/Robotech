@@ -1,8 +1,8 @@
 // `npm run shot`'s moments in core (#1315): `?shotfoes=` and `?shotpilot=`
-import { TIERS } from '../combat/damage';
 // staged on a real city's run, then stepped by `stepRun` with recorded input:
 // the beacon marks the pods and its volley flies at them, the same run twice.
 import { describe, expect, it } from 'vitest';
+import { TIERS } from '../combat/damage';
 import { beaconPose } from '../beacon/pose';
 import { allFoes } from '../body/foes';
 import { placeFoes, shotFoes, streetSpots, SHOT_FOES_RING } from '../body/placeFoes';
@@ -22,6 +22,8 @@ import {
 	startRun
 } from './start';
 import { DEATH } from '../death/death';
+import { podTicks } from '../economy/economy';
+import { gunBar, METERS } from '../meters/meters';
 import { driveCues } from '../audio/drive';
 import { SHOT_HOLES_MAX, shotHoles } from '../waves/raid';
 
@@ -337,6 +339,25 @@ describe('?shothull= (#1823)', () => {
 		expect(run(99).death.hits).toBe(DEATH.hullHits - 1);
 		expect(run(99).death.mia).toBeNull();
 		expect(isRunStart({ from: 'chase', speed: 0, stages: [{ kind: 'hull', hits: 2 }] })).toBe(true);
+	});
+});
+
+describe('?shotstore= levels (#1981)', () => {
+	it('puts bought capacity on the wallet alone: the bar reads it, the machine keeps its base', () => {
+		const start = {
+			from: 'chase' as const,
+			speed: 150,
+			stages: [{ kind: 'store' as const, left: 30, dolls: 12, levels: [0, 2, 0, 0] }]
+		};
+		expect(isRunStart(start)).toBe(true);
+		const r = fresh();
+		const run = startRun(r, start);
+		expect(run.wallet?.levels.capacity).toBe(2);
+		expect(run.meters!.gun.max).toBe(METERS.gun.base);
+		expect(gunBar(run.meters!, podTicks(run.wallet, r.economy))).toEqual({
+			level: METERS.gun.base + 6,
+			max: METERS.gun.base + 6
+		});
 	});
 });
 

@@ -238,16 +238,18 @@ nav button:focus-visible::before,
 	color: var(--ui-amber);
 }
 /* Hull then shield in one row (#1823, a ui guess: Taste.md). The hull's ticks
-   are solid phosphor, the shield's are outlined in its blue, so the part that
-   comes back never reads as more of the part that does not. Each darkens from
-   its right. With one hull hit left the hull's ticks flash red. */
+   are solid phosphor, the shield's solid in its blue, so the part that comes
+   back never reads as more of the part that does not. Each empties from its
+   right. A drained shield tick is hollow, a ghost outline: drawn as outlines
+   when full, David read a full shield as empty (#2011). With one hull hit
+   left the hull's ticks flash red. */
 #meters .meter[data-hull] > .ticks:not(.hull) .tick {
 	background: transparent;
 	box-shadow: inset 0 0 0 var(--shield-line, 1.5px) var(--ui-ghost);
 }
 #meters .meter[data-hull] > .ticks:not(.hull) .tick.on {
-	background: transparent;
-	box-shadow: inset 0 0 0 var(--shield-line, 1.5px) var(--ui-shield);
+	background: var(--ui-shield);
+	box-shadow: none;
 }
 #meters .meter[data-hull] > .ticks.hull .tick {
 	background: var(--ui-ghost);
@@ -1599,7 +1601,7 @@ body[data-telemetry='boot'] #lock {
 	:root:root :is(#disc, #kit) .name {
 		--ui-step--1: 0.68rem;
 	}
-	/* The shield's outlined ticks beside the hull's (#1823), at the smaller tick. */
+	/* The shield's drained (outlined) ticks beside the hull's (#1823), at the smaller tick. */
 	:root:root #meters {
 		--shield-line: 1px;
 	}
