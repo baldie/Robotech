@@ -381,7 +381,7 @@ describe('endless waves after victory (#1590)', () => {
 		expect(applyAct(plain, r, { kind: 'quit' })).toBe(plain);
 	});
 
-	it('the run over carries its score (#1589): from kills, the foes\' worth and the sim clock', () => {
+	it("the run over carries its score (#1589): from kills, the foes' worth and the sim clock", () => {
 		let run = applyAct(stamped(5), r, { kind: 'endless' });
 		run = { ...run, waves: { ...run.waves!, worth: 5 * TIERS.heavy } };
 		run = steps(run, 30).run;

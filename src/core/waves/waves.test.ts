@@ -342,7 +342,7 @@ describe('endless waves (#1590)', () => {
 		expect(waves.kills).toBe(2);
 	});
 
-	it('adds each foe brought down to the run\'s worth by how tough it is (#1589): its hits to kill', () => {
+	it("adds each foe brought down to the run's worth by how tough it is (#1589): its hits to kill", () => {
 		const foes = LINEUP[1]!.map((slot, k) => dropFoe(slot, k, breach, k === 2 ? 1e9 : 0, WAVES));
 		const waves: Waves = { index: 1, phase: 'fighting', phaseMs: 0, escorts: foes.slice(1) };
 		let out = stepWaves(

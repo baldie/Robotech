@@ -132,6 +132,7 @@ import { createLead, LEAD_TIER, leadAlive, settleFoe, stepLead, type Lead } from
 import { edgeTurn, type AimPoint, type Sight } from './gun/aim';
 import { edgeTilt, relaxLook, stepLook, type LookTuning } from './guardian/look';
 import { canKneel, inCover, stepCover } from './guardian/cover';
+import { scoreOf } from './score/score';
 import { REACH_AT, reachOffer, stepReach, type ReachTarget } from './guardian/reach';
 import { playsCutScenes, startWindowCut, windowCutOn, type WindowCut } from './guardian/windowCut';
 import type { WindowDoll } from './city/windowDolls';
@@ -1308,6 +1309,10 @@ export interface RunOver {
 	readonly why: 'mia' | 'quit';
 	/** Foes brought down over the run. */
 	readonly kills: number;
+	/** Their hits to kill, summed (#1589): how tough they were. */
+	readonly worth: number;
+	/** The high score (#1589, core/score `scoreOf`): from kills, worth and `ms`. */
+	readonly score: number;
 	/** The run's sim clock when it ended, ms. */
 	readonly ms: number;
 	/** The wave it ended on, 1 the first. */
@@ -1336,9 +1341,13 @@ export function quitRun(run: Run): Run {
 function overNow(run: Run): RunOver | null {
 	const w = run.waves;
 	if (!w || w.over || (!run.death.mia && !w.quit)) return null;
+	const kills = w.kills ?? 0;
+	const worth = w.worth ?? 0;
 	return {
 		why: run.death.mia ? 'mia' : 'quit',
-		kills: w.kills ?? 0,
+		kills,
+		worth,
+		score: scoreOf({ kills, worth, ms: run.clock }),
 		ms: run.clock,
 		wave: w.index + 1,
 		endless: !!w.endless
