@@ -29,6 +29,13 @@ import {
 	spacySolids,
 	type SpacyHangar
 } from '../city/spacyHangar';
+import {
+	passageAir,
+	passageFloor,
+	passageHoles,
+	passageSolids,
+	type SpacyPassage
+} from '../city/spacyPassage';
 import { furnitureBoxes, streetPropBoxes } from '../city/solids';
 import { storeBoxes, type StorePiece } from '../city/depotStores';
 import { depotsOf } from '../depot/depots';
@@ -103,9 +110,13 @@ export function cityBounds(
 	hangars: readonly SpacyHangar[] = []
 ): WorldBounds {
 	if (!tunnel && !bunkers.length && !hangars.length) return CITY_BOUNDS;
-	const floor = spacyFloor(
-		hangars,
-		bunkerFloor(bunkers, (x, z, y) => tunnelFloor(tunnel, x, z, y))
+	const passages = hangars.flatMap((h) => (h.passage ? [h.passage] : []));
+	const floor = passageFloor(
+		passages,
+		spacyFloor(
+			hangars,
+			bunkerFloor(bunkers, (x, z, y) => tunnelFloor(tunnel, x, z, y))
+		)
 	);
 	let out = CITY_BOUNDS;
 	if (tunnel) {
@@ -119,6 +130,9 @@ export function cityBounds(
 	// The U.N. Spacy hangar (#1258): its shaft and hall.
 	for (const h of hangars)
 		for (const air of spacyAir(h)) out = unionBounds(out, boxBounds(air.min, air.max), floor);
+	// Each passage down to its hangar (#1773): its corridor, well and exit.
+	for (const p of passages)
+		for (const air of passageAir(p)) out = unionBounds(out, boxBounds(air.min, air.max), floor);
 	return out;
 }
 
@@ -129,8 +143,14 @@ export function cityBounds(
 function dug(boxes: readonly Box[], layout: CityLayout): Box[] {
 	return carveBoxes(boxes, [
 		...bunkerHoles(layout),
-		...(layout.spacyHangars ?? []).flatMap(spacyHoles)
+		...(layout.spacyHangars ?? []).flatMap(spacyHoles),
+		...passagesOf(layout).flatMap(passageHoles)
 	]);
+}
+
+/** Every hangar's passage down from its depot's room (#1773). */
+function passagesOf(layout: CityLayout): SpacyPassage[] {
+	return (layout.spacyHangars ?? []).flatMap((h) => (h.passage ? [h.passage] : []));
 }
 
 export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): CityWorld {
@@ -196,6 +216,9 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 	for (const b of bunkers.flatMap((k) => bunkerSolids(k))) out.push({ box: b, layers: LAYER.HOLD });
 	// The hangar's deck at the street, and what stands in its hall (#1258).
 	for (const b of (layout.spacyHangars ?? []).flatMap((h) => spacySolids(h)))
+		out.push({ box: b, layers: LAYER.STRUCTURE });
+	// Each passage's landings and the spine between its well's lanes (#1773).
+	for (const b of passagesOf(layout).flatMap(passageSolids))
 		out.push({ box: b, layers: LAYER.STRUCTURE });
 	// Each depot's comms mast (#1699): built, so the craft, the rounds and the pilot all meet
 	// it; its depot's, so it goes when the depot falls (core/city/fittings, ruin sinkBoxes).

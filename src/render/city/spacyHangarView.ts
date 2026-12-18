@@ -39,6 +39,14 @@ import type { Scene } from '@babylonjs/core/scene';
 import type { Placement } from '../../core/city/dressing';
 import type { ItemRef } from '../../core/city/kits';
 import type { SpacyHangar } from '../../core/city/spacyHangar';
+import type { CityLayout } from '../../core/city/layout';
+import {
+	passageDoorAt,
+	passageDoorModel,
+	passageLampsModel,
+	passageModel,
+	passageShown
+} from './passageView';
 import { spacyDress } from '../../core/city/spacyDress';
 import type { Vec3 } from '../../core/math';
 import { createLift, deckTop, type LiftLight, type SpacyLift } from '../../core/spacy/lift';
@@ -328,6 +336,29 @@ function around(
 	rect(p.x1, r.x1, p.z0, p.z1);
 }
 
+/**
+ * Where the passage's exit (#1773) comes through the hall's wall from `a` to
+ * `b`: its share along the wall and its foot and head, or null.
+ */
+function exitHole(
+	h: SpacyHangar,
+	a: readonly [number, number],
+	b: readonly [number, number]
+): { t0: number; t1: number; y0: number; y1: number } | null {
+	const e = h.passage?.exit;
+	if (!e) return null;
+	const alongX = Math.abs(b[0] - a[0]) > Math.abs(b[1] - a[1]);
+	const line = alongX ? a[1] : a[0];
+	const [c0, c1] = alongX ? [e.z0, e.z1] : [e.x0, e.x1];
+	if (!(c0 < line && c1 > line)) return null;
+	const [s0, s1] = alongX ? [a[0], b[0]] : [a[1], b[1]];
+	const [e0, e1] = alongX ? [e.x0, e.x1] : [e.z0, e.z1];
+	const t = (v: number) => (v - s0) / (s1 - s0);
+	const t0 = Math.max(0, Math.min(t(e0), t(e1))),
+		t1 = Math.min(1, Math.max(t(e0), t(e1)));
+	return t1 > t0 ? { t0, t1, y0: e.y0, y1: e.y1 } : null;
+}
+
 /** The hall's floor alone, in one colour (the textured floor's tint, #1647). */
 export function floorModel(h: SpacyHangar, colour: readonly [number, number, number]): Geometry {
 	const g = geometry();
@@ -379,8 +410,30 @@ function hallModel(h: SpacyHangar, floor = true): Geometry {
 	for (let i = 0; i < 4; i++) {
 		const a = corners[i]!,
 			b = corners[(i + 1) % 4]!;
-		const wall = (y0: number, y1: number, colour: readonly [number, number, number]) =>
-			g.quad([a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y1, b[1]], [a[0], y1, a[1]], colour);
+		// The passage's exit (#1773) comes through this wall: its opening is left out.
+		const hole = exitHole(h, a, b);
+		const wall = (y0: number, y1: number, colour: readonly [number, number, number]) => {
+			const span = (t0: number, t1: number, q0: number, q1: number) => {
+				const at = (t: number): [number, number] => [
+					a[0] + (b[0] - a[0]) * t,
+					a[1] + (b[1] - a[1]) * t
+				];
+				const p0 = at(t0),
+					p1 = at(t1);
+				g.quad(
+					[p0[0], q0, p0[1]],
+					[p1[0], q0, p1[1]],
+					[p1[0], q1, p1[1]],
+					[p0[0], q1, p0[1]],
+					colour
+				);
+			};
+			if (!hole || hole.y0 >= y1 || hole.y1 <= y0) return span(0, 1, y0, y1);
+			span(0, hole.t0, y0, y1);
+			span(hole.t1, 1, y0, y1);
+			if (hole.y1 < y1) span(hole.t0, hole.t1, Math.max(y0, hole.y1), y1);
+			if (hole.y0 > y0) span(hole.t0, hole.t1, y0, Math.min(y1, hole.y0));
+		};
 		wall(f, f + 1.2, L.hazardDark);
 		wall(f + 1.2, f + 8, L.concrete);
 		wall(f + 8, f + 10, L.band);
@@ -617,9 +670,11 @@ export function createSpacyHangarView(
 		/** The hall's models: true loads them now, 'near' (#1771) the first frame its door opens or its hall shows. */
 		readonly models?: boolean | 'near';
 		readonly lowPower?: boolean;
+		/** The city (#1773): the depot's room the passage opens off. Without it, no passage is drawn. */
+		readonly layout?: CityLayout;
 	} = {}
 ): SpacyHangarView {
-	const { models = true, lowPower = false } = options;
+	const { models = true, lowPower = false, layout } = options;
 	const mat = material(scene, look, 'U.N. Spacy hangar');
 	// The floor (#1647, #1726): one texture over the whole hall, made the first time the hall
 	// shows (a few hundred milliseconds, so not at boot). Until then its meshes are off.
@@ -694,6 +749,23 @@ export function createSpacyHangarView(
 	floorMesh.setEnabled(false);
 	for (const m of [collar, left, right, deck, ...Object.values(lamps)])
 		m.position.set(h.at.x, h.ground, h.at.z);
+	// The passage down from the depot's room (#1773): its concrete, its lamps, its door.
+	const pass = h.passage;
+	const passage =
+		pass && layout
+			? {
+					still: add('Hangar: passage', passageModel(layout, h, pass)),
+					lamps: add('Hangar: passage lamps', passageLampsModel(pass)),
+					door: add('Hangar: passage door', passageDoorModel(pass))
+				}
+			: null;
+	if (passage) {
+		// Underground, where the sun never reaches (#1650); the lamps are light.
+		noShadow([passage.still, passage.door], 'interior-only');
+		noShadow([passage.lamps], 'vfx');
+		for (const m of [passage.still, passage.lamps, passage.door]) m.setEnabled(false);
+	}
+	let passageOn = false;
 
 	// What stands in the hall, from the kits in the repo: the Destroids, the generators, the Veritechs.
 	let kitSet: InstanceSet | null = null;
@@ -770,6 +842,17 @@ export function createSpacyHangarView(
 			deck.position.y = pose.deckY;
 			deck.setEnabled(pose.deckShown);
 			const showHall = hallShown(h, eye);
+			if (passage && pass) {
+				const on = showHall || passageShown(pass, h.ground, eye);
+				if (on !== passageOn) {
+					passageOn = on;
+					for (const m of [passage.still, passage.lamps, passage.door]) m.setEnabled(on);
+				}
+				if (on) {
+					const at = passageDoorAt(pass, lift?.passage ?? 0);
+					passage.door.position.set(at[0], at[1], at[2]);
+				}
+			}
 			if (models === 'near' && (door > 0 || showHall)) loadModels();
 			shaft.setEnabled(door > 0.01 || showHall);
 			if (showHall !== below) {
@@ -830,7 +913,7 @@ export function createSpacyHangarsView(
 	scene: Scene,
 	hangars: readonly SpacyHangar[],
 	look: CityLook,
-	options: { readonly lowPower?: boolean } = {}
+	options: { readonly lowPower?: boolean; readonly layout?: CityLayout } = {}
 ): SpacyHangarView {
 	let views: SpacyHangarView[] | null = null;
 	return {

@@ -539,7 +539,26 @@ export function bunkerInterior(layout: CityLayout, id: number): Interior {
 	const reach = Math.abs(inward[0]) > 0.5 ? past.x1 - past.x0 : past.z1 - past.z0;
 	const gap = Math.min(3, reach / 3);
 	// Its pipes, power gear, plating and rack (#1214), unless a test left it bare (`withPlainBunkers`).
-	const dress = layout.plainBunkers ? null : bunkerDress(b, bunkerDressSeed(layout.seed, id));
+	// The passage down to the depot's hangar (#1773, core/city/spacyHangar): its door in a side wall.
+	const passage = layout.spacyHangars?.find((h) => h.building === id)?.passage ?? null;
+	const dress = layout.plainBunkers
+		? null
+		: bunkerDress(b, bunkerDressSeed(layout.seed, id), passage?.door ?? null);
+	const roomFacets = facets(b.room, b.deep, b.ground, null);
+	const passageWall = (f: Facet): PerimeterWall => {
+		const w = wall(f, false, b.deep, b.ground);
+		const d = passage?.door;
+		if (!d || f.out[0] !== d.out[0] || f.out[1] !== d.out[1]) return w;
+		const fd = dirOf(f);
+		const along = (p: XZ) => (p[0] - f.a[0]) * fd[0] + (p[1] - f.a[1]) * fd[1];
+		const span: Span = {
+			u0: Math.min(along(d.a), along(d.b)),
+			u1: Math.max(along(d.a), along(d.b)),
+			y0: d.y0,
+			y1: d.y1
+		};
+		return { ...w, holes: [span], doors: [span] };
+	};
 	const roomFloor: Floor = {
 		level: -1,
 		part: 0,
@@ -549,7 +568,7 @@ export function bunkerInterior(layout: CityLayout, id: number): Interior {
 		outline: outlineOf(facets(b.room, b.deep, b.ground, null)),
 		floorHole: null,
 		ceilingHole: b.pit,
-		perimeter: facets(b.room, b.deep, b.ground, null).map((f) => wall(f, false, b.deep, b.ground)),
+		perimeter: roomFacets.map(passageWall),
 		walls: [],
 		columns: [],
 		lights: [

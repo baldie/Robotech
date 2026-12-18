@@ -194,7 +194,7 @@ describe('the passage from each depot down to its hangar (#1773)', () => {
 						hold.some((b) => pointInBox(q, b)),
 						`depot ${h.building}: slab left in the air`
 					).toBe(false);
-					expect(world.bounds.inside(q, 0.2), `depot ${h.building}: bounds`).toBe(true);
+					expect(world.bounds.inside(q, 0.1), `depot ${h.building}: bounds`).toBe(true);
 				}
 				const corridor = p.air[0]!;
 				expect(

@@ -25,7 +25,8 @@
  */
 import type { Box } from '../collision/proxy';
 import type { Vec3 } from '../math';
-import type { SpacyHangar } from '../city/spacyHangar';
+import { inSpacyHangar, type SpacyHangar } from '../city/spacyHangar';
+import { doorBox, inPassage } from '../city/spacyPassage';
 import type { SpacyLift } from './lift';
 
 export const PASSAGE_DOOR = {
@@ -41,13 +42,26 @@ export const PASSAGE_DOOR = {
 
 export type PassageDoorTuning = typeof PASSAGE_DOOR;
 
-/** Whether the pilot at `at` is in that hangar's instance. Stub. */
-export function inHangarInstance(h: SpacyHangar, at: Vec3): boolean {
-	void [h, at];
-	return false;
+/** Idle at the street: no ride, the deck up, nobody inside (core/spacy/lift). */
+const idle = (l: SpacyLift) => !l.inside && !l.ride && l.deck <= 0;
+
+/** Whether the pilot at `at` stands near a passage's door. */
+function nearDoor(h: SpacyHangar, at: Vec3, t: PassageDoorTuning): boolean {
+	const p = h.passage;
+	if (!p) return false;
+	const d = p.door.at;
+	return Math.abs(at.y - d.y) < t.height && Math.hypot(at.x - d.x, at.z - d.z) < t.near;
 }
 
-/** One fixed tick of the player's passage door (#1773). Stub: the code commit steps it. */
+/** Whether the pilot at `at` is in that hangar's instance: its passage past the door, or its hall and shaft. */
+export function inHangarInstance(h: SpacyHangar, at: Vec3): boolean {
+	return inPassage(h.passage, at) || inSpacyHangar(h, at);
+}
+
+/**
+ * One fixed tick of the player's passage door (#1773), after the lift's
+ * (`stepLifts`): `pilot` is their pilot's soles on foot, or null in the machine.
+ */
 export function stepPassage(
 	hangars: readonly SpacyHangar[],
 	lift: SpacyLift,
@@ -55,17 +69,32 @@ export function stepPassage(
 	dtMs: number,
 	t: PassageDoorTuning = PASSAGE_DOOR
 ): SpacyLift {
-	void [hangars, pilot, dtMs, t];
-	return lift;
+	if (!hangars.length) return lift;
+	let rec = lift;
+	let open = false;
+	if (pilot) {
+		const at = hangars.findIndex((h) => nearDoor(h, pilot, t) || inHangarInstance(h, pilot));
+		if (at >= 0 && at !== rec.hangar && idle(rec)) rec = { ...rec, hangar: at, heldMs: 0 };
+		const h = hangars[rec.hangar];
+		if (h) {
+			open = nearDoor(h, pilot, t);
+			const inside = inHangarInstance(h, pilot);
+			if (inside !== rec.inside) rec = { ...rec, inside };
+		}
+	}
+	// In the machine with the deck up and still (or with no pilot at all, MIA): nobody of theirs is below.
+	if (!pilot && rec.inside && !rec.ride && rec.deck <= 0) rec = { ...rec, inside: false };
+	const was = rec.passage ?? 0;
+	const passage = Math.min(1, Math.max(0, was + ((open ? 1 : -1) * dtMs) / t.doorMs));
+	return passage === was && rec === lift ? lift : { ...rec, passage };
 }
 
-/** How open hangar `i`'s passage door is for this player. Stub. */
+/** How open hangar `i`'s passage door is for this player: their record's hangar only. */
 export function passageDoor(lift: SpacyLift | null | undefined, i: number): number {
-	void [lift, i];
-	return 0;
+	return lift && lift.hangar === i ? (lift.passage ?? 0) : 0;
 }
 
-/** The shut doors within `reach` of `at`. Stub. */
+/** The shut doors (as this player has them) within `reach` of `at`: boxes their pilot meets. */
 export function passageDoorBoxes(
 	hangars: readonly SpacyHangar[],
 	lift: SpacyLift | null | undefined,
@@ -73,6 +102,13 @@ export function passageDoorBoxes(
 	reach: number,
 	t: PassageDoorTuning = PASSAGE_DOOR
 ): Box[] {
-	void [hangars, lift, at, reach, t];
-	return [];
+	const out: Box[] = [];
+	hangars.forEach((h, i) => {
+		const p = h.passage;
+		if (!p || passageDoor(lift, i) > t.open) return;
+		const d = p.door.at;
+		if (Math.hypot(at.x - d.x, at.z - d.z) > reach + 2 || Math.abs(at.y - d.y) > 4) return;
+		out.push(doorBox(p));
+	});
+	return out;
 }

@@ -1,0 +1,287 @@
+// The passage from a depot's room down to its hangar's hall (#1773,
+// core/city/spacyPassage), drawn: bare concrete, the depot room's kit.
+//
+// - Every volume of its air (the door's slot, the corridor, the well, the
+//   exit) is drawn from inside: floor, walls and ceiling, each face cut where
+//   another volume, the room's air or the hall's opens off it.
+// - The well's flights as steps, its landings' slabs and the spine between its
+//   lanes; a lamp every few metres and amber beacons at the turns.
+// - The door: a heavy leaf with a yellow hazard band, in its slot through the
+//   room's wall, sliding along the wall as this player's record opens it
+//   (core/spacy/passage). Another player's door is never open on this screen.
+//
+// Underground, where the sun never reaches: none of it casts (the views mark
+// it `interior-only`, the lamps `vfx`). Taste: materials, a guess not yet seen
+// by David.
+import type { Volume } from '../../core/city/bunker';
+import { roomAir } from '../../core/city/bunker';
+import type { CityLayout } from '../../core/city/layout';
+import type { SpacyHangar } from '../../core/city/spacyHangar';
+import { PASSAGE, type SpacyPassage } from '../../core/city/spacyPassage';
+import { treadOf } from '../../core/world/flight';
+import { SHAFT_LOOK } from './liftShaftView';
+import { rgb } from './geometry';
+import { geometry, type Geometry } from './supplyView';
+
+type P = [number, number, number];
+type RGB = readonly [number, number, number];
+
+/** The look (taste: materials, a guess not yet seen by David). */
+export const PASSAGE_LOOK = {
+	concrete: SHAFT_LOOK.concrete,
+	concreteDark: SHAFT_LOOK.concreteDark,
+	floor: rgb('#6f716c'),
+	step: rgb('#8a8c86'),
+	nosing: SHAFT_LOOK.hazard,
+	hazard: SHAFT_LOOK.hazard,
+	hazardDark: rgb('#2c2b28'),
+	leaf: rgb('#8d928e'),
+	leafDark: rgb('#5d625f'),
+	lamp: rgb('#fff3cf'),
+	beacon: rgb('#ffa21f'),
+	/** The skirting band along each wall's foot. */
+	skirt: 0.25,
+	/** A lamp's half size, a beacon's. */
+	lampHalf: [0.45, 0.05, 0.12] as const,
+	beaconHalf: 0.1,
+	/** The leaf's thickness, and its hazard band's foot and height over the floor. */
+	leafDepth: 0.16,
+	band: [1.0, 0.35] as const
+} as const;
+
+type Rect2 = readonly [number, number, number, number];
+
+/** `a` less `b`, each [a0, a1, b0, b1] on a face's two axes. */
+function minus(a: Rect2, b: Rect2): Rect2[] {
+	const i0 = Math.max(a[0], b[0]),
+		i1 = Math.min(a[1], b[1]),
+		j0 = Math.max(a[2], b[2]),
+		j1 = Math.min(a[3], b[3]);
+	if (i1 - i0 <= 1e-6 || j1 - j0 <= 1e-6) return [a];
+	const out: Rect2[] = [];
+	if (j0 - a[2] > 1e-6) out.push([a[0], a[1], a[2], j0]);
+	if (a[3] - j1 > 1e-6) out.push([a[0], a[1], j1, a[3]]);
+	if (i0 - a[0] > 1e-6) out.push([a[0], i0, j0, j1]);
+	if (a[1] - i1 > 1e-6) out.push([i1, a[1], j0, j1]);
+	return out;
+}
+
+type Axis = 0 | 1 | 2;
+const lo = (v: Volume, k: Axis) => (k === 0 ? v.x0 : k === 1 ? v.y0 : v.z0);
+const hi = (v: Volume, k: Axis) => (k === 0 ? v.x1 : k === 1 ? v.y1 : v.z1);
+
+/** A quad facing `dir` (a unit along an axis), from four corners in any order round. */
+function facing(g: ReturnType<typeof geometry>, c: P[], dir: P, colour: RGB) {
+	const [a, b, d] = [c[0]!, c[1]!, c[2]!];
+	const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+	const v = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
+	const n = [
+		u[1]! * v[2]! - u[2]! * v[1]!,
+		u[2]! * v[0]! - u[0]! * v[2]!,
+		u[0]! * v[1]! - u[1]! * v[0]!
+	];
+	const same = n[0]! * dir[0] + n[1]! * dir[1] + n[2]! * dir[2] > 0;
+	const q = same ? c : [c[3]!, c[2]!, c[1]!, c[0]!];
+	g.quad(q[0]!, q[1]!, q[2]!, q[3]!, colour);
+}
+
+/**
+ * The faces of `vols` seen from inside, each cut where any of `open` (the
+ * passage's other volumes, the room's air, the hall's) lies past it. `colour`
+ * picks a face's colour by its axis, side and height band.
+ */
+function insideFaces(
+	g: ReturnType<typeof geometry>,
+	vols: readonly Volume[],
+	open: readonly Volume[],
+	colour: (axis: Axis, up: boolean) => RGB,
+	skirt: (axis: Axis) => RGB | null
+) {
+	const E = 1e-4;
+	for (const v of vols)
+		for (const k of [0, 1, 2] as Axis[])
+			for (const side of [0, 1] as const) {
+				const plane = side ? hi(v, k) : lo(v, k);
+				// The face's two other axes, in order.
+				const [a, b] = ([0, 1, 2] as Axis[]).filter((j) => j !== k) as [Axis, Axis];
+				let pieces: Rect2[] = [[lo(v, a), hi(v, a), lo(v, b), hi(v, b)]];
+				for (const w of open) {
+					if (w === v) continue;
+					// Past the face: spans across its plane outward.
+					const past = side
+						? hi(w, k) > plane + E && lo(w, k) <= plane + E
+						: lo(w, k) < plane - E && hi(w, k) >= plane - E;
+					if (!past) continue;
+					const cut: Rect2 = [lo(w, a), hi(w, a), lo(w, b), hi(w, b)];
+					pieces = pieces.flatMap((r) => minus(r, cut));
+				}
+				const dir: P = [0, 0, 0];
+				dir[k] = side ? -1 : 1;
+				const corner = (i: number, j: number): P => {
+					const p: P = [0, 0, 0];
+					p[k] = plane;
+					p[a] = i;
+					p[b] = j;
+					return p;
+				};
+				for (const r of pieces) {
+					const base = colour(k, side === 0);
+					// Walls: a dark skirting band along their foot (b is y for a wall on x or z).
+					const band = k !== 1 ? skirt(k) : null;
+					if (band && b === 1 && r[2] <= v.y0 + E) {
+						const top = Math.min(r[3], r[2] + PASSAGE_LOOK.skirt);
+						facing(
+							g,
+							[corner(r[0], r[2]), corner(r[1], r[2]), corner(r[1], top), corner(r[0], top)],
+							dir,
+							band
+						);
+						if (r[3] > top + E)
+							facing(
+								g,
+								[corner(r[0], top), corner(r[1], top), corner(r[1], r[3]), corner(r[0], r[3])],
+								dir,
+								base
+							);
+						continue;
+					}
+					facing(
+						g,
+						[corner(r[0], r[2]), corner(r[1], r[2]), corner(r[1], r[3]), corner(r[0], r[3])],
+						dir,
+						base
+					);
+				}
+			}
+}
+
+const boxOf = (g: ReturnType<typeof geometry>, v: Volume, colour: RGB) =>
+	g.box(
+		[(v.x0 + v.x1) / 2, (v.y0 + v.y1) / 2, (v.z0 + v.z1) / 2],
+		[(v.x1 - v.x0) / 2, (v.y1 - v.y0) / 2, (v.z1 - v.z0) / 2],
+		colour
+	);
+
+/** The room's air and the hall's, as volumes the passage opens into. */
+function openings(layout: CityLayout, h: SpacyHangar): Volume[] {
+	const b = layout.buildings[h.building]?.bunker;
+	const out: Volume[] = [{ ...h.hall, y0: h.floor, y1: h.ceiling }];
+	if (b) out.push({ ...roomAir(b), y0: b.deep, y1: b.ground });
+	return out;
+}
+
+/** The passage's still geometry: its concrete from inside, steps, landings, spine. */
+export function passageModel(layout: CityLayout, h: SpacyHangar, p: SpacyPassage): Geometry {
+	const L = PASSAGE_LOOK;
+	const g = geometry();
+	const vols = [p.slot, ...p.air];
+	insideFaces(
+		g,
+		vols,
+		[...vols, ...openings(layout, h)],
+		(k, up) => (k === 1 ? (up ? L.floor : L.concreteDark) : k === 0 ? L.concrete : L.concreteDark),
+		() => L.hazardDark
+	);
+	// The landings' slabs (the bottom's is the floor), the spine.
+	for (const l of p.landings) boxOf(g, l, L.concrete);
+	boxOf(g, p.spine, L.concreteDark);
+	// The steps: each a block from under its tread to its top, a yellow nosing on its edge.
+	for (const f of p.flights) {
+		const run = Math.hypot(f.to[0] - f.from[0], f.to[1] - f.from[1]);
+		const dir = [(f.to[0] - f.from[0]) / run, (f.to[1] - f.from[1]) / run] as const;
+		const side = [-dir[1], dir[0]] as const;
+		const tread = treadOf(f);
+		const rise = (f.y1 - f.y0) / f.steps;
+		const alongX = Math.abs(dir[0]) > 0.5;
+		for (let i = 0; i < f.steps; i++) {
+			const m = i * tread;
+			const cx = f.from[0] + dir[0] * m,
+				cz = f.from[1] + dir[1] * m;
+			const top = f.y0 + (i + 1) * rise;
+			const half = alongX ? [tread / 2, f.width / 2] : [f.width / 2, tread / 2];
+			const depth = rise + PASSAGE.slab;
+			g.box([cx, top - depth / 2, cz], [half[0]!, depth / 2, half[1]!], L.step);
+			// The nosing: a thin strip at the step's edge toward the foot.
+			const nx = cx - dir[0] * (tread / 2 - 0.03),
+				nz = cz - dir[1] * (tread / 2 - 0.03);
+			const nh = alongX ? [0.03, f.width / 2 - 0.02] : [f.width / 2 - 0.02, 0.03];
+			g.box([nx, top + 0.003, nz], [nh[0]!, 0.006, nh[1]!], L.nosing);
+			void side;
+		}
+	}
+	return g;
+}
+
+/** The passage's lamps and beacons: lit, light rather than a solid. */
+export function passageLampsModel(p: SpacyPassage): Geometry {
+	const L = PASSAGE_LOOK;
+	const g = geometry();
+	for (const q of p.lamps)
+		g.box([q.x, q.y, q.z], [L.lampHalf[0] / 2, L.lampHalf[1], L.lampHalf[0] / 2], L.lamp);
+	for (const q of p.beacons)
+		g.box([q.x, q.y, q.z], [L.beaconHalf, L.beaconHalf * 1.4, L.beaconHalf], L.beacon);
+	return g;
+}
+
+/**
+ * The door's leaf, shut, about its slot's middle (its foot at y 0): a grey
+ * slab with a yellow and black hazard band across it, and a darker frame.
+ */
+export function passageDoorModel(p: SpacyPassage): Geometry {
+	const L = PASSAGE_LOOK;
+	const g = geometry();
+	const d = p.door;
+	const along = [d.b[0] - d.a[0], d.b[1] - d.a[1]];
+	const w = Math.hypot(along[0]!, along[1]!);
+	const alongX = Math.abs(along[0]!) > Math.abs(along[1]!);
+	const H = d.y1 - d.y0;
+	const t = L.leafDepth / 2;
+	const piece = (u0: number, u1: number, y0: number, y1: number, colour: RGB, out = 0) => {
+		const cu = (u0 + u1) / 2,
+			hu = (u1 - u0) / 2;
+		g.box(
+			alongX ? [cu, (y0 + y1) / 2, 0] : [0, (y0 + y1) / 2, cu],
+			alongX ? [hu, (y1 - y0) / 2, t + out] : [t + out, (y1 - y0) / 2, hu],
+			colour
+		);
+	};
+	piece(-w / 2, w / 2, 0, H, L.leaf);
+	// The hazard band: stripes, alternating, standing just proud of the leaf.
+	const n = 8;
+	for (let i = 0; i < n; i++)
+		piece(
+			-w / 2 + (i * w) / n,
+			-w / 2 + ((i + 1) * w) / n,
+			L.band[0],
+			L.band[0] + L.band[1],
+			i % 2 ? L.hazardDark : L.hazard,
+			0.01
+		);
+	// A darker kick plate and a handle bar.
+	piece(-w / 2, w / 2, 0, 0.3, L.leafDark, 0.005);
+	piece(w / 2 - 0.5, w / 2 - 0.2, 1.0 + 0.1, 1.0 + 0.2, L.leafDark, 0.04);
+	return g;
+}
+
+/** Where the leaf stands at `open` (0 shut, 1 open): slid along the wall past its far side. */
+export function passageDoorAt(p: SpacyPassage, open: number): P {
+	const d = p.door;
+	const along = [d.b[0] - d.a[0], d.b[1] - d.a[1]];
+	const w = Math.hypot(along[0]!, along[1]!);
+	const k = Math.min(1, Math.max(0, open)) * (w - 0.1);
+	return [d.at.x + (along[0]! / w) * k, d.y0, d.at.z + (along[1]! / w) * k];
+}
+
+/** Whether an eye at `eye` may see the passage: under the street, and near it on plan. */
+export function passageShown(
+	p: SpacyPassage,
+	ground: number,
+	eye: { x: number; y: number; z: number }
+): boolean {
+	if (eye.y > ground - 0.5) return false;
+	const reach = 30;
+	return [p.slot, ...p.air].some(
+		(v) =>
+			eye.x > v.x0 - reach && eye.x < v.x1 + reach && eye.z > v.z0 - reach && eye.z < v.z1 + reach
+	);
+}
