@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { box } from '../collision/proxy';
 import { cityLayout, type Building, type CityLayout, type Part } from '../city/layout';
+import { cityWorld } from '../world/city';
+import { occluders } from '../world/occlusion';
 import { createHealth } from '../combat/damage';
 import { deadlyRoam, pilotKiller, DEATH } from '../death/death';
 import { STEP_MS } from '../loop';
@@ -213,6 +215,223 @@ describe('foes and glass (#1391)', () => {
 			const end = roundEnd(world.occluders, from, chest(GLASS_X), 'enemyRound', null);
 			expect(end.point.z).toBeCloseTo(WALL_Z, 3);
 			expect(end.hit).toBeUndefined();
+		});
+
+		it('a round entering through broken glass stops on the solid far wall and cannot kill a pilot behind it (#2093)', () => {
+			const southPane = paneAt(world.panes!, { x: GLASS_X, y: 10.5, z: WALL_Z }, dir)!;
+			expect(southPane).not.toBeNull();
+			// Slanted line through the broken south pane (42, 10.5, 50) onto the solid north wall pier (43.75, 10.5, 80), aimed past it.
+			expect(
+				paneAt(world.panes!, { x: WALL_X, y: 10.5, z: part.z1 }, { x: 0, y: 0, z: -1 })
+			).toBeNull();
+			const slantFrom = { x: GLASS_X - (WALL_X - GLASS_X), y: 10.5, z: WALL_Z - 30 };
+			const beyondWall = { x: WALL_X + (WALL_X - GLASS_X), y: 10.5, z: part.z1 + 30 };
+			const end = roundEnd(world.occluders, slantFrom, beyondWall, 'enemyRound', {
+				panes: world.panes!,
+				broken: new Set([southPane.id])
+			});
+			expect(end.reached).toBe(false);
+			expect(end.point.z).toBeCloseTo(part.z1, 3);
+			expect(end.hit).toBeUndefined();
+			expect(end.through).toEqual([southPane.id]);
+			// Neither a pilot 20 m beyond the solid wall nor one standing right behind it (within footRadius) is killed.
+			const shot: RoamShot = {
+				from: slantFrom,
+				to: end.point,
+				travelMs: 100,
+				lands: 'world',
+				kind: 'pulse',
+				through: end.through!
+			};
+			expect(
+				pilotKiller(
+					[shot],
+					[],
+					{ x: WALL_X + (WALL_X - GLASS_X) * (20 / 30), y: 10.5 - 0.9, z: part.z1 + 20 },
+					DEATH,
+					world.occluders
+				)
+			).toBeNull();
+			expect(
+				pilotKiller(
+					[shot],
+					[],
+					{ x: WALL_X, y: 10.5 - 0.9, z: part.z1 + 1 },
+					DEATH,
+					world.occluders
+				)
+			).toBeNull();
+		});
+
+		it('a round entering through broken glass stops on and breaks an intact far pane, and exits only if the far pane is also broken (#2093)', () => {
+			const southPane = paneAt(world.panes!, { x: GLASS_X, y: 10.5, z: WALL_Z }, dir)!;
+			const northPane = paneAt(
+				world.panes!,
+				{ x: GLASS_X, y: 10.5, z: part.z1 },
+				{ x: 0, y: 0, z: -1 }
+			)!;
+			expect(southPane).not.toBeNull();
+			expect(northPane).not.toBeNull();
+			const beyond = { x: GLASS_X, y: 10.5, z: part.z1 + 30 };
+
+			// Intact far pane stops the round and takes the hit.
+			const intact = roundEnd(world.occluders, from, beyond, 'enemyRound', {
+				panes: world.panes!,
+				broken: new Set([southPane.id])
+			});
+			expect(intact.reached).toBe(false);
+			expect(intact.point.z).toBeCloseTo(part.z1, 3);
+			expect(intact.hit).toBe(northPane.id);
+			expect(intact.through).toEqual([southPane.id]);
+
+			// Broken far pane lets the round out to the far side and can kill an exposed pilot there.
+			const bothBroken = roundEnd(world.occluders, from, beyond, 'enemyRound', {
+				panes: world.panes!,
+				broken: new Set([southPane.id, northPane.id])
+			});
+			expect(bothBroken.reached).toBe(true);
+			expect(bothBroken.point).toEqual(beyond);
+			expect(bothBroken.hit).toBeUndefined();
+			expect(bothBroken.through).toEqual([southPane.id, northPane.id]);
+			const outShot: RoamShot = {
+				from,
+				to: bothBroken.point,
+				travelMs: 100,
+				lands: 'world',
+				kind: 'pulse',
+				through: bothBroken.through!
+			};
+			expect(
+				pilotKiller(
+					[outShot],
+					[],
+					{ x: GLASS_X, y: 10.5 - 0.9, z: part.z1 + 20 },
+					DEATH,
+					world.occluders
+				)
+			).not.toBeNull();
+		});
+
+		it('a round entering through broken glass stops on the roof when angled upward (#2093)', () => {
+			const southPane = paneAt(world.panes!, { x: GLASS_X, y: 10.5, z: WALL_Z }, dir)!;
+			// Enters south pane at (42, 10.5, 50), rises past y1 = 24 before reaching the north wall.
+			const lowFrom = { x: GLASS_X, y: 1.5, z: WALL_Z - 15 };
+			const highAim = { x: GLASS_X, y: 40.5, z: part.z1 + 20 };
+			const end = roundEnd(world.occluders, lowFrom, highAim, 'enemyRound', {
+				panes: world.panes!,
+				broken: new Set([southPane.id])
+			});
+			expect(end.reached).toBe(false);
+			expect(end.point.y).toBeCloseTo(part.y1, 3);
+			expect(end.point.z).toBeLessThan(part.z1);
+			expect(end.hit).toBeUndefined();
+			expect(end.through).toEqual([southPane.id]);
+		});
+
+		it('a round entering through broken glass still stops on an obstacle inside before reaching the far wall (#2093)', () => {
+			const southPane = paneAt(world.panes!, { x: GLASS_X, y: 10.5, z: WALL_Z }, dir)!;
+			const beyond = { x: GLASS_X, y: 10.5, z: part.z1 + 30 };
+			const interiorBody = box({ x: GLASS_X, y: 10.5, z: WALL_Z + 12 }, { x: 2, y: 2, z: 2 });
+			const end = roundEnd(
+				world.occluders,
+				from,
+				beyond,
+				'enemyRound',
+				{ panes: world.panes!, broken: new Set([southPane.id]) },
+				[interiorBody]
+			);
+			expect(end.reached).toBe(false);
+			expect(end.point.z).toBeCloseTo(WALL_Z + 10, 3);
+			expect(end.hit).toBeUndefined();
+			expect(end.through).toEqual([southPane.id]);
+		});
+
+		it('does not skip a flush-abutting or closely spaced neighbour behind the far face (#2093)', () => {
+			for (const gap of [0, 0.02]) {
+				const neighbourPart: Part = {
+					...part,
+					z0: part.z1 + gap,
+					z1: part.z1 + gap + 30,
+					facade: 'plain'
+				};
+				const neighbour: Building = {
+					lot: { x0: 40, x1: 70, z0: neighbourPart.z0, z1: neighbourPart.z1 },
+					archetype: 'block',
+					roof: 'flat' as Building['roof'],
+					parts: [neighbourPart],
+					parapet: false
+				};
+				const pairLayout: CityLayout = { ...cityLayout(7), buildings: [block, neighbour] };
+				const pairWorld = roamWorld(pairLayout, [
+					box({ x: 55, y: 12, z: 65 }, { x: 15, y: 12, z: 15 }),
+					box(
+						{ x: 55, y: 12, z: (neighbourPart.z0 + neighbourPart.z1) / 2 },
+						{ x: 15, y: 12, z: 15 }
+					)
+				]);
+				const southPane = paneAt(pairWorld.panes!, { x: GLASS_X, y: 10.5, z: WALL_Z }, dir)!;
+				const northPane = paneAt(
+					pairWorld.panes!,
+					{ x: GLASS_X, y: 10.5, z: part.z1 },
+					{ x: 0, y: 0, z: -1 }
+				)!;
+				const pastBoth = { x: GLASS_X, y: 10.5, z: neighbourPart.z1 + 20 };
+
+				// Pulse 1: with a flush seam (gap = 0), stops without breaking the buried seam pane;
+				// with a narrow gap (0.02 m), breaks the far pane on block 1 and stops.
+				const pulse1 = roundEnd(pairWorld.occluders, from, pastBoth, 'enemyRound', {
+					panes: pairWorld.panes!,
+					broken: new Set([southPane.id])
+				});
+				expect(pulse1.reached).toBe(false);
+				expect(pulse1.point.z).toBeCloseTo(part.z1, 3);
+				if (gap === 0) expect(pulse1.hit).toBeUndefined();
+				else expect(pulse1.hit).toBe(northPane.id);
+
+				// Pulse 2: even with the far pane marked broken, the solid neighbour stops the round.
+				const pulse2 = roundEnd(pairWorld.occluders, from, pastBoth, 'enemyRound', {
+					panes: pairWorld.panes!,
+					broken: new Set([southPane.id, northPane.id])
+				});
+				expect(pulse2.reached).toBe(false);
+				expect(pulse2.point.z).toBeCloseTo(neighbourPart.z0, 3);
+			}
+		});
+
+		it('breaks an intact far pane when aimed right onto the far wall face (#2093)', () => {
+			const southPane = paneAt(world.panes!, { x: GLASS_X, y: 10.5, z: WALL_Z }, dir)!;
+			const northPane = paneAt(
+				world.panes!,
+				{ x: GLASS_X, y: 10.5, z: part.z1 },
+				{ x: 0, y: 0, z: -1 }
+			)!;
+			const onFarWall = { x: GLASS_X, y: 10.5, z: part.z1 };
+			const end = roundEnd(world.occluders, from, onFarWall, 'enemyRound', {
+				panes: world.panes!,
+				broken: new Set([southPane.id])
+			});
+			expect(end.reached).toBe(false);
+			expect(end.hit).toBe(northPane.id);
+		});
+
+		it('pilotKiller still kills a standing pilot when a through round lands on the open street within footRadius (#2093)', () => {
+			const city = cityLayout(0);
+			const cityOcc = occluders(cityWorld(city));
+			const streetZ = city.streets.find((s) => s.axis === 'x' && s.at > 0)!.at;
+			const streetX = city.streets.find((s) => s.axis === 'z' && s.at > 0)!.at;
+			const soles = { x: streetX, y: 0, z: streetZ };
+			const shotFrom = { x: streetX, y: 6, z: streetZ - 8 };
+			const shotTo = { x: streetX, y: 0, z: streetZ - 1 };
+			const direct: RoamShot = {
+				from: shotFrom,
+				to: shotTo,
+				travelMs: 100,
+				lands: 'world',
+				kind: 'pulse'
+			};
+			const viaGlass: RoamShot = { ...direct, through: ['0.0.0.20.184'] };
+			expect(pilotKiller([direct], [], soles, DEATH, cityOcc)).not.toBeNull();
+			expect(pilotKiller([viaGlass], [], soles, DEATH, cityOcc)).not.toBeNull();
 		});
 	});
 
