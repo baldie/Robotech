@@ -294,8 +294,10 @@ describe('the triggers, between two steps', () => {
 	});
 
 	it('sounds the alarm as the deck beat starts, and as the arrival comes down', () => {
-		expect(alarmDue({ intro: { phase: 'title' } }, { intro: { phase: 'deck' } })).toBe(true);
-		expect(alarmDue({ intro: { phase: 'deck' } }, { intro: { phase: 'deck' } })).toBe(false);
+		const at = (phase: string, phaseMs = 0) => ({ intro: { phase, phaseMs } });
+		expect(alarmDue(at('deck'), at('deck', 16))).toBe(true);
+		expect(alarmDue(at('title'), at('deck'))).toBe(false);
+		expect(alarmDue(at('deck', 16), at('deck', 32))).toBe(false);
 		expect(alarmDue({ arrival: { ms: 0 } }, { arrival: { ms: 16 } })).toBe(true);
 		expect(alarmDue({ arrival: { ms: 16 } }, { arrival: { ms: 32 } })).toBe(false);
 		expect(alarmDue({ intro: null, arrival: null }, { intro: null, arrival: null })).toBe(false);
