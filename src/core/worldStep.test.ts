@@ -270,12 +270,25 @@ describe('the destructible city on the fixed step (#813)', () => {
 	it("a `fell` act carries the building's box and kills the pilot under its roof as the call does", () => {
 		const inside = afoot({ ...middle, y: 1 });
 		const box = fallenBox(layout, id)!;
-		expect(box).toEqual({ x0: f.x0, x1: f.x1, z0: f.z0, z1: f.z1, top });
+		expect(box).toMatchObject({ x0: f.x0, x1: f.x1, z0: f.z0, z1: f.z1, top });
+		expect(box.roofs).toHaveLength(b.parts.length);
 		expect(fallenBox(layout, layout.buildings.length + 5)).toBeNull();
 		const act = structuredClone({ kind: 'fell', building: id, box } as RunAct);
 		expect(isRunAct(act)).toBe(true);
 		expect(applyAct(inside, rules, act)).toEqual(buildingDown(inside, rules, layout, id));
 		expect(applyAct(inside, rules, act).death.mia).not.toBeNull();
+	});
+
+	it('a `fell` act refuses roofs of the wrong shape (#2059)', () => {
+		const box = fallenBox(layout, id)!;
+		const fell = (roofs: unknown) => ({ kind: 'fell', building: id, box: { ...box, roofs } });
+		expect(isRunAct(fell(box.roofs))).toBe(true);
+		expect(isRunAct(fell(undefined))).toBe(true);
+		expect(isRunAct(fell('roof'))).toBe(false);
+		expect(isRunAct(fell([{ x0: 0 }]))).toBe(false);
+		const one = { x0: 0, x1: 1, z0: 0, z1: 1, y0: 0, y1: 5 };
+		expect(isRunAct(fell([{ ...one, slope: { side: 'up', drop: 1 } }]))).toBe(false);
+		expect(isRunAct(fell(Array.from({ length: 65 }, () => one)))).toBe(false);
 	});
 
 	it('refuses an act of the wrong shape', () => {
