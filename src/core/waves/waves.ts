@@ -953,9 +953,10 @@ export function pickWaves(search: string): WaveTuning | null {
 	const tuning = pickWave(params);
 	// `?siege=off` (#1836), sim: no Torrak siege walker in the endless waves.
 	const siege = params.get('siege')?.trim().toLowerCase();
-	return siege === 'off' || siege === '0' || siege === 'false'
-		? { ...tuning, siege: false }
-		: tuning;
+	const sieged =
+		siege === 'off' || siege === '0' || siege === 'false' ? { ...tuning, siege: false } : tuning;
+	// `?sdfoes=off` (#2047), sim: no Male Power Armor on the tactical pods.
+	return withSdFoesSwitch(sieged, search);
 }
 
 /** The waves' tuning for the `?wave=` word (capture and debug). */

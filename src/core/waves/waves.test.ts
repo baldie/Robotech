@@ -476,6 +476,10 @@ describe('the Male Power Armor (#2047)', () => {
 		expect(withSdFoesSwitch(null, '?sdfoes=off')).toBeNull();
 		const waves = createWaves(WAVES);
 		expect(waveFoes(off, 1, waves)).toEqual(LINEUP[1]);
+		// Read with the waves' own words, as the run's rules read them.
+		expect(pickWaves('?sdfoes=off')!.sdfoes).toBe(false);
+		expect(pickWaves('?siege=off&sdfoes=off')).toMatchObject({ siege: false, sdfoes: false });
+		expect(pickWaves('')).toBe(WAVES);
 		expect(waveFoes(WAVES, 1, waves)[2]!.look).toBe('battlesuit');
 	});
 });
