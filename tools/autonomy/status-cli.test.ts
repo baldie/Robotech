@@ -38,6 +38,12 @@ describe('parseArgs', () => {
 			reason: 'deletes files: waiting on David',
 			card: 12
 		});
+		expect(cmd('hold', 'needs the boss rig', '--on', '#1771')).toEqual({
+			kind: 'hold',
+			reason: 'needs the boss rig',
+			on: [1771]
+		});
+		expect(cmd('hold', 'needs both', '--on', '1771,#1773')).toMatchObject({ on: [1771, 1773] });
 		expect(cmd('unhold')).toEqual({ kind: 'unhold' });
 		expect(cmd('follow-up', '--run', 'fu')).toMatchObject({
 			kind: 'follow-up',
@@ -54,6 +60,8 @@ describe('parseArgs', () => {
 		expect(() => parseArgs(['x', 'claim'], {}, NOW)).toThrow(/usage/);
 		expect(() => parseArgs(['9', 'grab'], {}, NOW)).toThrow(/unknown/);
 		expect(() => parseArgs(['9', 'claim', '--run'], {}, NOW)).toThrow(/needs a value/);
+		expect(() => parseArgs(['9', 'hold', 'x', '--on', 'soon'], {}, NOW)).toThrow(/--on/);
+		expect(() => parseArgs(['9', 'hold', 'x', '--on', '9'], {}, NOW)).toThrow(/itself/);
 	});
 	it('names the owner from the environment', () => {
 		expect(defaultWho({ ROBOTECH_BUILDER: 'lark' })).toBe('lark');
@@ -143,6 +151,32 @@ describe('runStatus', () => {
 			)
 		).rejects.toThrow(/not a decision card/);
 		expect(f.calls.some((c) => c.startsWith('POST'))).toBe(false);
+	});
+
+	it('checks each ticket a hold waits on: it must exist and be open (#2016)', async () => {
+		const reads: string[] = [];
+		const api = (raw: Record<number, object>): RestApi =>
+			(async <T>(path: string, init: { method?: string } = {}) => {
+				const method = init.method ?? 'GET';
+				reads.push(`${method} ${path}`);
+				if (path.startsWith('/issues/9/comments') && method === 'GET') return [] as T;
+				const m = /^\/issues\/(\d+)$/.exec(path);
+				if (m && method === 'GET') {
+					const r = raw[Number(m[1])];
+					if (!r) throw new Error('404');
+					return r as T;
+				}
+				return {} as T;
+			}) as RestApi;
+		const hold = { kind: 'hold' as const, reason: 'needs the boss rig', on: [1771] };
+		const p = { number: 9, dryRun: false, cmd: hold };
+		const out = await runStatus(api({ 1771: { state: 'open', labels: [] } }), p, { now: NOW });
+		expect(reads).toContain('GET /issues/1771');
+		expect(out[0]).toContain('after #1771');
+		await expect(
+			runStatus(api({ 1771: { state: 'closed', labels: [] } }), p, { now: NOW })
+		).rejects.toThrow(/#1771 is closed/);
+		await expect(runStatus(api({}), p, { now: NOW })).rejects.toThrow(/#1771 does not exist/);
 	});
 
 	it('writes nothing on a dry run', async () => {

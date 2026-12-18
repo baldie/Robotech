@@ -57,6 +57,10 @@
 //    `decided:<letter>` cards that no issue or PR names (body, or an open
 //    ticket's status card) FOLLOW_UP_GRACE_MS after the verdict, each until
 //    it is marked overtaken or `settled`. Tower clears it before new work.
+//    Stale holds go there too (#2016): a held ticket whose every named
+//    blocker (`hold --on`, its card, any `#N` in its reason) has closed, and
+//    a hold naming no issue once STALE_HOLD_DAYS old. Flagged, never unheld:
+//    a blocker can close as not planned or be replaced.
 // 7. Toggles to settle (#1433): Experimental toggles (`EXPERIMENTS`) whose
 //    issue is closed or `decided:<letter>`, or older than 14 days
 //    (toggles.ts). Tower files a cleanup ticket for each, or a decision card
@@ -196,10 +200,10 @@ export function liveFollowUp(comments: IssueComment[], now: Date): Claim | null 
 
 export { codeSpans };
 
-/** The current hold on an issue, when it was put on, and its card if named. */
+/** The current hold on an issue, when it was put on, its card and what it waits on. */
 export function holdMark(
 	issue: Issue
-): { reason: string; at: string | null; card?: number } | null {
+): { reason: string; at: string | null; card?: number; on?: number[] } | null {
 	const h = viewOf(issue).hold;
 	if (h) return h;
 	return issue.labels.includes(HELD_LABEL)
@@ -526,14 +530,17 @@ export const OWES_WINDOW_DAYS = 14;
 /** An option title saying its verdict needs no follow-up ticket (#1447). */
 export const NO_FOLLOW_UP = /\(no follow-up\)\s*$/i;
 
-export type OweKind = 'revising' | 'talk' | 'verdict';
-const OWE_KINDS: readonly OweKind[] = ['revising', 'talk', 'verdict'];
+export type OweKind = 'revising' | 'talk' | 'verdict' | 'hold';
+const OWE_KINDS: readonly OweKind[] = ['revising', 'talk', 'verdict', 'hold'];
+
+/** How old a hold naming no issue gets before Tower re-checks it (#2016). */
+export const STALE_HOLD_DAYS = 7;
 
 export interface Owe {
 	/**
 	 * `revising`: its status says Tower owes a revision; `talk`: David answered
 	 * with the talk-to-Tower letter; `verdict`: answered, and no issue or PR
-	 * names it after FOLLOW_UP_GRACE_MS.
+	 * names it after FOLLOW_UP_GRACE_MS; `hold`: a stale hold (#2016).
 	 */
 	kind: OweKind;
 	number: number;
@@ -559,6 +566,10 @@ export function towerOwes(input: {
 	closedCards: Issue[];
 	mentions: { number: number; body: string }[];
 	now: Date;
+	/** Every open issue and PR; with it, stale holds are listed too (#2016). */
+	open?: ReadonlySet<number>;
+	/** When closed issues and PRs closed, for stale holds. */
+	closedAt?: ReadonlyMap<number, string>;
 }): Owe[] {
 	const out: Owe[] = [];
 	const views = new Map(input.issues.map((i) => [i.number, viewOf(i)]));
@@ -617,11 +628,83 @@ export function towerOwes(input: {
 			action: `file the ticket or PR that carries out ${letter}${title ? ` (${title})` : ''}, naming #${c.number}; or, if it needs none, npm run status -- ${c.number} settled "<why>"`
 		});
 	}
+	if (input.open) {
+		out.push(
+			...staleHolds({
+				issues: input.issues,
+				open: input.open,
+				closedAt: input.closedAt ?? new Map(),
+				now: input.now
+			})
+		);
+	}
 	const t = (o: Owe) => (o.since === null ? Infinity : Date.parse(o.since) || Infinity);
 	return out.sort(
 		(a, b) =>
 			OWE_KINDS.indexOf(a.kind) - OWE_KINDS.indexOf(b.kind) || t(a) - t(b) || a.number - b.number
 	);
+}
+
+/**
+ * The issues and PRs a ticket's hold waits on (#2016): `hold --on`, its card,
+ * and every `#N` in its reason outside code, so the holds written before
+ * `--on` count too. Empty when it is not held or names none.
+ */
+export function holdRefs(issue: Issue): number[] {
+	const h = holdMark(issue);
+	if (!h) return [];
+	const out = new Set<number>([...(h.on ?? []), ...(h.card ? [h.card] : [])]);
+	for (const m of prose(h.reason).matchAll(/#(\d+)(?!\d)/g)) out.add(Number(m[1]));
+	out.delete(issue.number);
+	return [...out].sort((a, b) => a - b);
+}
+
+const fmtDay = (iso: string) => iso.replace(/:\d\d(\.\d+)?Z$/, 'Z').replace('T', ' ');
+
+/**
+ * Holds that nothing re-checks any more (#2016), for Tower owes. Pure. A hold
+ * whose every named ticket is closed (not in `open`) is listed, dated by the
+ * last of them to close; one naming no ticket is listed once STALE_HOLD_DAYS
+ * old. Unholding or holding again clears it. Only trusted tickets count.
+ */
+export function staleHolds(input: {
+	issues: Issue[];
+	open: ReadonlySet<number>;
+	closedAt: ReadonlyMap<number, string>;
+	now: Date;
+}): Owe[] {
+	const out: Owe[] = [];
+	for (const i of input.issues) {
+		if (!TRUSTED_AUTHORS.includes(i.author)) continue;
+		const h = holdMark(i);
+		if (!h) continue;
+		const refs = holdRefs(i);
+		const base = { kind: 'hold' as const, number: i.number, title: i.title };
+		const recheck = `npm run status -- ${i.number} unhold`;
+		if (refs.length > 0) {
+			if (refs.some((n) => input.open.has(n))) continue;
+			const times = refs.map((n) => input.closedAt.get(n));
+			const known = times.filter((t): t is string => !!t && !Number.isNaN(Date.parse(t)));
+			const last =
+				known.length === times.length
+					? known.reduce((a, b) => (Date.parse(b) > Date.parse(a) ? b : a))
+					: null;
+			out.push({
+				...base,
+				since: last,
+				action: `stale hold: #${i.number} waited on ${refs.map((n) => `#${n}`).join(', ')}, closed ${last ? fmtDay(last) : '(date unknown)'}; ${recheck}, or hold it again on what it waits for now`
+			});
+			continue;
+		}
+		const at = h.at === null ? NaN : Date.parse(h.at);
+		if (Number.isNaN(at) || input.now.getTime() - at < STALE_HOLD_DAYS * 86_400_000) continue;
+		out.push({
+			...base,
+			since: h.at,
+			action: `hold names no issue (held ${waited(h.at, input.now)}: ${h.reason}); re-check it: ${recheck}, or hold it again with --on <N>, or order it "after #N" instead`
+		});
+	}
+	return out;
 }
 
 /** How long since `since`, as `2d 4h`, `5h 12m` or `12m`; `?` when unknown. */
@@ -729,6 +812,8 @@ export function plan(input: {
 	closedCards?: Issue[];
 	/** Bodies of the other issues and PRs read, open or closed (#1447). */
 	mentions?: { number: number; body: string }[];
+	/** When the closed issues and PRs a hold names closed (#2016). */
+	closedAt?: ReadonlyMap<number, string>;
 }): Plan {
 	const cap = input.cap ?? CAP;
 	const localCap = input.localCap ?? LOCAL_CAP;
@@ -935,7 +1020,9 @@ export function plan(input: {
 			issues: input.issues,
 			closedCards: input.closedCards ?? [],
 			mentions: input.mentions ?? [],
-			now: input.now
+			now: input.now,
+			open: input.open,
+			closedAt: input.closedAt ?? new Map()
 		})
 	};
 }
@@ -1167,6 +1254,19 @@ async function readGithub(repo: string, token: string, now: Date): Promise<Plan>
 			...(r.closed_at ? { closedAt: r.closed_at } : {})
 		});
 	}
+	// Stale holds (#2016): when each closed ticket a hold names closed. The
+	// window above has most of them; the rest are read one by one.
+	const closedAt = new Map<number, string>();
+	for (const r of closedRows) if (r.closed_at) closedAt.set(r.number, r.closed_at);
+	for (const n of new Set(issues.flatMap(holdRefs))) {
+		if (open.has(n) || closedAt.has(n)) continue;
+		try {
+			const r = await get<RawIssue & { state: string }>(`/issues/${n}`);
+			if (r.state === 'closed' && r.closed_at) closedAt.set(n, r.closed_at);
+		} catch {
+			// Not found: listed with its date unknown.
+		}
+	}
 	const mentions = [...rows.filter((r) => r.pull_request), ...closedRows]
 		.filter((r) => TRUSTED_AUTHORS.includes(r.user?.login ?? ''))
 		.map((r) => ({
@@ -1180,6 +1280,7 @@ async function readGithub(repo: string, token: string, now: Date): Promise<Plan>
 		now,
 		closedCards,
 		mentions,
+		closedAt,
 		planned: plannedNotQueued(readPlans(await closedIdeas())),
 		toggles: await toggleIssues()
 	});
