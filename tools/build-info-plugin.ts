@@ -4,6 +4,7 @@ import type { Plugin } from 'vite';
 
 import {
 	buildInfo,
+	changesGame,
 	DEV_BUILD,
 	LOG_FORMAT,
 	parseLog,
@@ -16,6 +17,11 @@ export const BUILD_GLOBAL = '__ROBOTECH_BUILD__';
 
 /** How many builds the menu's panel lists (#936). */
 const KEEP = 5;
+/**
+ * How far back it reads to find KEEP builds that changed the game (#2012):
+ * pipeline-only merges are dropped from the list, so it reads past them.
+ */
+const SCAN = 60;
 
 type Git = (args: string[], timeout?: number) => string;
 
@@ -70,6 +76,32 @@ function withBranchLines(git: Git, commit: RawCommit): RawCommit {
 }
 
 /**
+ * Adds the files a first-parent commit changed (#2012). A commit whose parent
+ * the clone lacks (shallow, or the root) keeps `files` undefined, which counts
+ * as a game change: the list falls back to today's, never an empty one.
+ */
+function withFiles(git: Git, commit: RawCommit): RawCommit {
+	try {
+		const out = git(['diff', '--name-only', '--no-renames', `${commit.commit}^1`, commit.commit]);
+		return { ...commit, files: out.split('\n').filter((line) => line.length > 0) };
+	} catch {
+		return commit;
+	}
+}
+
+/** Commits newest first, with files, up to the one that makes `keep` game builds. */
+function readCommits(git: Git, log: string, keep: number): RawCommit[] {
+	const out: RawCommit[] = [];
+	let game = 0;
+	for (const commit of parseLog(log)) {
+		const read = withFiles(git, commit);
+		out.push(read);
+		if (changesGame(read.files) && ++game >= keep) break;
+	}
+	return out;
+}
+
+/**
  * Reads the build from `main`'s first-parent history at HEAD. Any failure
  * (no git, no repository, a detached export) is the dev build, never an error.
  */
@@ -81,11 +113,11 @@ export function readBuildInfo(cwd: string, env: NodeJS.ProcessEnv = process.env)
 			'log',
 			'--first-parent',
 			'--abbrev=7',
-			`-${KEEP}`,
+			`-${SCAN}`,
 			`--format=${LOG_FORMAT}`,
 			'HEAD'
 		]);
-		const commits = parseLog(log).map((commit) => withBranchLines(git, commit));
+		const commits = readCommits(git, log, KEEP).map((commit) => withBranchLines(git, commit));
 		const total = whole
 			? Number(git(['rev-list', '--first-parent', '--count', 'HEAD']).trim())
 			: null;
