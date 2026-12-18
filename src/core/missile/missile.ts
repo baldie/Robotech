@@ -308,9 +308,41 @@ export function stepLock(
 const NO_BURSTS: readonly Burst[] = [];
 
 /**
+ * The pool to step from `was` (#1980, copy on write): its own record and slot
+ * list, each slot still `was`'s until a step changes it (`stepMissiles` puts a
+ * copy in its place first), so the run stepped from keeps its missiles as they
+ * were and two runs never share one.
+ */
+export function copyMissiles(was: MissileState): MissileState {
+	return { ...was, slots: was.slots.slice() };
+}
+
+/** A copy of one missile, its vectors its own. */
+const copyMissile = (m: Missile): Missile => ({
+	...m,
+	position: { ...m.position },
+	before: { ...m.before },
+	velocity: { ...m.velocity },
+	checked: { ...m.checked },
+	course: { ...m.course },
+	from: { ...m.from }
+});
+
+/** Slot `i`, copied into the pool before a step changes it (#1980): never a missile another state holds. */
+function own(state: MissileState, i: number): Missile {
+	const m = copyMissile(state.slots[i]!);
+	(state.slots as Missile[])[i] = m;
+	return m;
+}
+
+/**
  * One fixed step: the lock, a press, the salvo rippling out, and every missile
  * in the air flown and, where it meets something, burst. `press` is a fresh
  * press this step (consumed by the caller), not a held button.
+ *
+ * It changes `state`'s own fields and replaces the slots it changes in
+ * `state.slots`, never a missile in place (#1980): step a `copyMissiles`
+ * copy to leave the state it came from as it was.
  */
 export function stepMissiles(
 	state: MissileState,
@@ -361,8 +393,9 @@ export function stepMissiles(
 	} else if (state.reloadMs > 0) state.reloadMs = Math.max(0, state.reloadMs - dtMs);
 	let bursts: Burst[] | null = null;
 	let hits = 0;
-	for (const m of state.slots) {
-		if (!m.live) continue;
+	for (let i = 0; i < state.slots.length; i++) {
+		if (!state.slots[i]!.live) continue;
+		const m = own(state, i);
 		const burst = fly(m, world, dtMs, t);
 		if (!burst) continue;
 		m.live = false;
@@ -375,7 +408,7 @@ export function stepMissiles(
 
 /** The `index`th missile of the salvo leaves its hardpoint. */
 function launch(state: MissileState, craft: FlightState, index: number, t: MissileTuning): void {
-	const m = state.slots[state.next]!;
+	const m = own(state, state.next);
 	state.next = (state.next + 1) % state.slots.length;
 	state.launched++;
 	seed = Math.imul(state.launched, 0x9e3779b1) >>> 0;
@@ -411,7 +444,7 @@ function launch(state: MissileState, craft: FlightState, index: number, t: Missi
 
 /** A dumbfire leaves the centreline, straight down the nose: no fan, no weave (#445). */
 function launchDumb(state: MissileState, craft: FlightState): void {
-	const m = state.slots[state.next]!;
+	const m = own(state, state.next);
 	state.next = (state.next + 1) % state.slots.length;
 	state.launched++;
 	const q = craft.orientation;
@@ -659,7 +692,7 @@ function closest(a: Vec3, b: Vec3, p: Vec3): number {
 
 /** Clears the sky and reloads: a restart. */
 export function resetMissiles(state: MissileState): void {
-	for (const m of state.slots) m.live = false;
+	for (let i = 0; i < state.slots.length; i++) if (state.slots[i]!.live) own(state, i).live = false;
 	state.lock = { progress: 0, locked: false };
 	state.reloadMs = 0;
 	state.queued = 0;

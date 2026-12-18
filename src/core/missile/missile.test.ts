@@ -166,10 +166,11 @@ describe('the salvo (#221)', () => {
 	it('curls: a missile leaves the line it is heading down, more than a straight shot would', () => {
 		const state = createMissiles();
 		stepMissiles(state, true, true, craft, { occluders: null, target: null }, STEP);
-		const m = state.slots[0]!;
 		let off = 0;
 		for (let i = 0; i < 120; i++) {
 			stepMissiles(state, false, true, craft, { occluders: null, target: null }, STEP);
+			// Copied on write (#1980): the slot's missile is a new one each step.
+			const m = state.slots[0]!;
 			off = Math.max(off, Math.hypot(m.position.x, m.position.y));
 		}
 		expect(off).toBeGreaterThan(10);
@@ -192,17 +193,15 @@ describe('the salvo (#221)', () => {
 		expect(walls).toBe(MISSILE.salvo);
 	});
 
-	it('reuses its pool: no slot is ever made after the start', () => {
+	it('reuses its pool: it never grows past its slots, salvo after salvo', () => {
 		const state = createMissiles();
 		const slots = state.slots;
-		const first = slots[0];
 		for (let salvo = 0; salvo < 4; salvo++) {
 			stepMissiles(state, true, true, craft, ahead(), STEP);
 			for (let i = 0; i < 400; i++) stepMissiles(state, false, true, craft, ahead(), STEP);
 		}
 		expect(state.slots).toBe(slots);
 		expect(state.slots.length).toBe(MISSILE_SLOTS);
-		expect(state.slots[0]).toBe(first);
 		expect(state.launched).toBe(MISSILE.salvo * 4);
 	});
 });
