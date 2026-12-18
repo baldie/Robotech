@@ -21,6 +21,7 @@ import { isRoomUp } from '../core/net/mp/wire';
 import { addressOf, createAddressCap, PER_ADDRESS } from './address';
 import { answerHttp, type WorldsList } from './http';
 import { originAllowed } from './origins';
+import type { ScoreStore } from './scores';
 
 export interface MpServerOptions {
 	/** 0 for a port the OS picks (tests). */
@@ -38,6 +39,8 @@ export interface MpServerOptions {
 	 * never a page's pick (core/net/mp/room); absent, the server rolls one at start.
 	 */
 	readonly seed?: number;
+	/** Where the high-score board is kept (#1589, src/server/scores); absent, in memory. */
+	readonly scores?: ScoreStore;
 }
 
 export interface MpServerStats {
