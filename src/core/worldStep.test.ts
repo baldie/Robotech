@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { ceilingBreach } from './arrival/ceiling';
-import { cityLayout } from './city/layout';
+import { cityLayout, type Building, type Part } from './city/layout';
+import * as simCity from './city/simCity';
+import { topAt } from './mind/world';
 import { footprintOf } from './city/ruin';
 import { FIGHTER_BODY, legsBody, type Body } from './city/breakThrough';
 import { defaultGrazeTuning, type Graze } from './collision/graze';
@@ -268,12 +270,25 @@ describe('the destructible city on the fixed step (#813)', () => {
 	it("a `fell` act carries the building's box and kills the pilot under its roof as the call does", () => {
 		const inside = afoot({ ...middle, y: 1 });
 		const box = fallenBox(layout, id)!;
-		expect(box).toEqual({ x0: f.x0, x1: f.x1, z0: f.z0, z1: f.z1, top });
+		expect(box).toMatchObject({ x0: f.x0, x1: f.x1, z0: f.z0, z1: f.z1, top });
+		expect(box.roofs).toHaveLength(b.parts.length);
 		expect(fallenBox(layout, layout.buildings.length + 5)).toBeNull();
 		const act = structuredClone({ kind: 'fell', building: id, box } as RunAct);
 		expect(isRunAct(act)).toBe(true);
 		expect(applyAct(inside, rules, act)).toEqual(buildingDown(inside, rules, layout, id));
 		expect(applyAct(inside, rules, act).death.mia).not.toBeNull();
+	});
+
+	it('a `fell` act refuses roofs of the wrong shape (#2059)', () => {
+		const box = fallenBox(layout, id)!;
+		const fell = (roofs: unknown) => ({ kind: 'fell', building: id, box: { ...box, roofs } });
+		expect(isRunAct(fell(box.roofs))).toBe(true);
+		expect(isRunAct(fell(undefined))).toBe(true);
+		expect(isRunAct(fell('roof'))).toBe(false);
+		expect(isRunAct(fell([{ x0: 0 }]))).toBe(false);
+		const one = { x0: 0, x1: 1, z0: 0, z1: 1, y0: 0, y1: 5 };
+		expect(isRunAct(fell([{ ...one, slope: { side: 'up', drop: 1 } }]))).toBe(false);
+		expect(isRunAct(fell(Array.from({ length: 65 }, () => one)))).toBe(false);
 	});
 
 	it('refuses an act of the wrong shape', () => {
@@ -377,5 +392,63 @@ describe('hit-stop and the MIA slow motion are the screen’s only (#1604, #1553
 		expect(off.held).toBe(0);
 		expect(on.run).toEqual(off.run);
 		expect(on.clocks).toEqual(off.clocks);
+	});
+});
+
+// #2059: a pilot on a building's lower roof (a podium's terrace, a stepped
+// tower's setback, a slanted roof's low edge) stands on it, not in it, so the
+// collapse spares them as it spares one on the top roof. The shipped city.
+describe('a collapse and the roof under the pilot (#2059)', () => {
+	const shipped = simCity.cityLayout('', 42);
+	const afoot = (at: Vec3): Run =>
+		({
+			...createRun(rules, 'chase', 0),
+			foot: onFootCode.createPilot(at, 0)
+		}) as Run;
+	const fell = (run: Run, id: number) =>
+		applyAct(run, rules, { kind: 'fell', building: id, box: fallenBox(shipped, id)! });
+	const covers = (p: Part, x: number, z: number) => x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1;
+	/** A spot well inside part `low`'s box roof that no taller part stands over, or null. */
+	const lowSpot = (b: Building, low: Part): { x: number; z: number } | null => {
+		for (let i = 1; i < 10; i++)
+			for (let j = 1; j < 10; j++) {
+				const x = low.x0 + ((low.x1 - low.x0) * i) / 10;
+				const z = low.z0 + ((low.z1 - low.z0) * j) / 10;
+				if (b.parts.every((p) => p === low || p.y1 <= low.y1 || !covers(p, x, z))) return { x, z };
+			}
+		return null;
+	};
+	const stepped = shipped.buildings.flatMap((b, id) => {
+		const top = Math.max(...b.parts.map((p) => p.y1));
+		const low = b.parts.find((p) => p.shape === 'box' && p.y1 < top - 2);
+		const at = low && lowSpot(b, low);
+		return low && at ? [{ id, low, at, top }] : [];
+	});
+
+	it('spares the pilot on a lower box roof, and still kills the one inside it', () => {
+		expect(stepped.length).toBeGreaterThan(20);
+		for (const { id, low, at } of stepped) {
+			expect(fell(afoot({ ...at, y: low.y1 }), id).death.mia, `building ${id}`).toBeNull();
+			expect(fell(afoot({ ...at, y: low.y1 - 3 }), id).death.mia, `building ${id}`).not.toBeNull();
+		}
+	});
+
+	it("spares the pilot on a slanted roof's low edge", () => {
+		const wedges = shipped.buildings.flatMap((b, id) =>
+			b.parts.filter((p) => p.slope && p.slope.drop > 2).map((p) => ({ id, p }))
+		);
+		expect(wedges.length).toBeGreaterThan(0);
+		for (const { id, p } of wedges) {
+			const sl = p.slope!;
+			const mid = { x: (p.x0 + p.x1) / 2, z: (p.z0 + p.z1) / 2 };
+			const edge = { x0: p.x0 + 0.5, x1: p.x1 - 0.5, z0: p.z0 + 0.5, z1: p.z1 - 0.5 }[sl.side];
+			const at = sl.side[0] === 'x' ? { x: edge, z: mid.z } : { x: mid.x, z: edge };
+			const roof = topAt(p, at.x, at.z);
+			const over = shipped.buildings[id]!.parts.some(
+				(q) => q !== p && q.y1 > roof && covers(q, at.x, at.z)
+			);
+			if (over) continue;
+			expect(fell(afoot({ ...at, y: roof }), id).death.mia, `building ${id}`).toBeNull();
+		}
 	});
 });

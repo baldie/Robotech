@@ -9,7 +9,8 @@
 import { STEP_MS } from './loop';
 import { breakThroughAll, INTRUDER_BODY, slowLead, type Body } from './city/breakThrough';
 import { footprintOf } from './city/ruin';
-import type { CityLayout } from './city/layout';
+import type { CityLayout, Part } from './city/layout';
+import { topAt, type Solid } from './mind/world';
 import { miaFxScale, msIntoMia, pilotKilled } from './death/death';
 import type { Vec3 } from './math';
 import { buildingFell, type Run, type RunRules } from './run';
@@ -158,6 +159,55 @@ export interface FallenBox {
 	readonly z1: number;
 	/** The roof's height (m). */
 	readonly top: number;
+	/**
+	 * Each part's plan and roof (#2059): a pilot is in the building only under
+	 * the roof of a part they stand within, so one on a lower roof (a podium's
+	 * terrace, a setback, a slanted roof's low edge) is on it, not in it.
+	 * Absent: the old rule, anywhere in the footprint under `top`.
+	 */
+	readonly roofs?: readonly FallenRoof[];
+}
+
+/** One part of a fallen building: its plan and roof, plain data (#2059). */
+export interface FallenRoof extends Solid {
+	/** An upright cylinder (not `flush`): the ellipse in its rect. */
+	readonly round?: true;
+	/** A chamfered box: how much is cut off each corner. */
+	readonly chamfer?: number;
+}
+
+const roofOf = (p: Part): FallenRoof => ({
+	x0: p.x0,
+	x1: p.x1,
+	z0: p.z0,
+	z1: p.z1,
+	y0: p.y0,
+	y1: p.y1,
+	...(p.slope ? { slope: { side: p.slope.side, drop: p.slope.drop } } : {}),
+	...(p.shape === 'cylinder' && !p.flush ? { round: true as const } : {}),
+	...(p.shape === 'chamfer' && p.chamfer ? { chamfer: p.chamfer } : {})
+});
+
+/** Whether (x, z) is within roof `r`'s plan. */
+function withinPlan(r: FallenRoof, x: number, z: number): boolean {
+	if (x < r.x0 || x > r.x1 || z < r.z0 || z > r.z1) return false;
+	if (r.round) {
+		const u = (2 * x - r.x0 - r.x1) / (r.x1 - r.x0);
+		const v = (2 * z - r.z0 - r.z1) / (r.z1 - r.z0);
+		return u * u + v * v <= 1;
+	}
+	if (r.chamfer) return Math.min(x - r.x0, r.x1 - x) + Math.min(z - r.z0, r.z1 - z) >= r.chamfer;
+	return true;
+}
+
+/** Standing on a roof, a step's rounding is still on it (m). */
+const ON_ROOF = 0.05;
+
+/** Whether the pilot at `at` is in the fallen building, under a roof of it. */
+function underRoof(box: FallenBox, at: Vec3): boolean {
+	if (at.x < box.x0 || at.x > box.x1 || at.z < box.z0 || at.z > box.z1) return false;
+	if (!box.roofs) return at.y < box.top;
+	return box.roofs.some((r) => withinPlan(r, at.x, at.z) && at.y < topAt(r, at.x, at.z) - ON_ROOF);
 }
 
 /** Building `building`'s footprint and roof in `layout`; null for no such building. */
@@ -165,12 +215,19 @@ export function fallenBox(layout: CityLayout, building: number): FallenBox | nul
 	const b = layout.buildings[building];
 	if (!b) return null;
 	const f = footprintOf(b);
-	return { x0: f.x0, x1: f.x1, z0: f.z0, z1: f.z1, top: Math.max(...b.parts.map((p) => p.y1)) };
+	return {
+		x0: f.x0,
+		x1: f.x1,
+		z0: f.z0,
+		z1: f.z1,
+		top: Math.max(...b.parts.map((p) => p.y1)),
+		roofs: b.parts.map(roofOf)
+	};
 }
 
 /**
  * A building starts to come down (#454, #581): the pilot inside it under its
- * roof is killed, with Death on (David: the rumble was the chance to get
+ * roof (#2059: the roof of the part they stand in) is killed, with Death on (David: the rumble was the chance to get
  * out), and what stood in it goes with it (core/run buildingFell: a depot's
  * rack, the stereo).
  */
@@ -199,16 +256,7 @@ function sealedBelow(run: Run, rules: RunRules, at: Vec3): boolean {
  */
 export function buildingDownAt(run: Run, rules: RunRules, building: number, box: FallenBox): Run {
 	const pilot = run.foot?.position;
-	if (
-		pilot &&
-		rules.death &&
-		!sealedBelow(run, rules, pilot) &&
-		pilot.x >= box.x0 &&
-		pilot.x <= box.x1 &&
-		pilot.z >= box.z0 &&
-		pilot.z <= box.z1 &&
-		pilot.y < box.top
-	)
+	if (pilot && rules.death && !sealedBelow(run, rules, pilot) && underRoof(box, pilot))
 		run = { ...run, death: pilotKilled(run.death, run.clock, pilot, null, building) };
 	return buildingFell(run, rules, building);
 }
