@@ -12,9 +12,10 @@
  * to draw than a depot does (render/city/depot.test proves the city is never
  * heavier for them).
  *
- * Depots are ordinary buildings to #454's destruction (`Ruins`), toughness by
- * size. David (2026-12-10): when only one is left standing, it takes 1.5
- * times the hits (`toughenLastDepot`). A depot that falls is gone for the run.
+ * Depots can never be destroyed (#1955, David, 2026-12-17: "underground
+ * bunkers basically"): `Ruins` never harms one, so it never rumbles or falls,
+ * and its store and rack are there all run. Its glass may still break.
+ * `?depotfall=on` (sim, comparison only) brings back #454's falling depots.
  *
  * Standard since David kept it (#605 A); `?repair=off` is the kill switch,
  * and with it off the city is laid out exactly as before. Engine-free and seeded.
@@ -31,7 +32,7 @@ import type { Vec3 } from '../math';
 import { SIDEWALK, claimable, type Building, type CityLayout, type Rect } from '../city/layout';
 import { spread } from '../city/placement';
 import { deadEndLot, lotOnLegs } from '../city/reach';
-import { toughness, type Ruins } from '../city/ruin';
+import { toughness } from '../city/ruin';
 import { bunkerFits, bunkerPlan, type Bunker, type DepotKind } from '../city/bunker';
 
 export { pickDepotKind, type DepotKind } from '../city/bunker';
@@ -57,9 +58,7 @@ export const DEPOT = {
 	/** The most roll-up doors along its front. */
 	doors: 3,
 	/** The toolkit rack stands this far out of the front wall (m), on the sidewalk. */
-	rackOut: 1.6,
-	/** David (#446): the last depot standing takes this many times the hits. */
-	lastToughness: 1.5
+	rackOut: 1.6
 } as const;
 
 export type DepotTuning = typeof DEPOT;
@@ -368,23 +367,4 @@ export function depotsOf(layout: CityLayout, t: DepotTuning = DEPOT): Depot[] {
 		out.push({ building, foot, ground, front, out: o, doors, rack, bunker: null });
 	});
 	return out;
-}
-
-/**
- * David's rule (#446): when only one depot is left standing, it takes
- * `lastToughness` times the hits, its damage kept as a share (Ruins.toughen).
- * Call it whenever a building stops standing; returns the depot it
- * toughened, or null. Once only: the last is the last.
- */
-export function toughenLastDepot(
-	ruins: Pick<Ruins, 'standing' | 'toughen' | 'toughened'>,
-	depots: readonly number[],
-	t: DepotTuning = DEPOT
-): number | null {
-	const left = depots.filter((id) => ruins.standing(id));
-	if (left.length !== 1) return null;
-	const last = left[0]!;
-	if (ruins.toughened(last)) return null;
-	ruins.toughen(last, t.lastToughness);
-	return last;
 }

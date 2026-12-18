@@ -76,7 +76,6 @@ const noCity = (over: Partial<LootCity> = {}): LootCity => ({
 const repair = (over: Partial<Repair> = {}): Repair => ({
 	toolkit: false,
 	heldMs: 0,
-	gone: [],
 	...over
 });
 const beacon = (phase: Beacon['phase'], planted: Vec3 | null = null): Beacon => ({
@@ -170,12 +169,6 @@ describe('a loot beam lives only while its pickup does (#1400)', () => {
 		const lying = { repair: repair(), hand: dropped(0, kit, { x: 8, y: 0, z: 0 }) };
 		expect(p.frame(lying, noCity())).toEqual(['dropped.0@8,0']);
 		expect(p.frame(held, noCity())).toEqual([]);
-	});
-
-	it('goes when its depot is crushed', () => {
-		const p = page();
-		expect(p.frame({ repair: repair() }, noCity())).toHaveLength(1);
-		expect(p.frame({ repair: repair({ gone: [3] }) }, noCity())).toEqual([]);
 	});
 
 	it('goes when the beacon is taken, and none stands on it planted (used in place)', () => {

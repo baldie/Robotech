@@ -449,13 +449,6 @@ describe('a rack holds one kit at a time (#925)', () => {
 		expect(run.repair).toMatchObject({ toolkit: true, heldMs: 0 });
 	});
 
-	it('a kit whose depot has fallen stays where it was dropped, for good', () => {
-		let run = step(kitHeld(), { drop: true }).run;
-		run = buildingFell(run, r, rack.building);
-		run = step({ ...run, clock: run.clock + HAND.homeMs * 3 }).run;
-		expect(run.hand!.dropped.map((d) => d.item.kind)).toEqual(['kit']);
-	});
-
 	it('the tape lying dropped goes back to its shelf after 90 s (#924)', () => {
 		let run = step(standing(sites.stores[0]!.at), { press: true }).run;
 		run = step(run, { drop: true }).run;
