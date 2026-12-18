@@ -687,13 +687,13 @@
 		]
 	},
 	"hull-full": {
-		"about": "Hull and shield row (#1823): a whole machine: three solid hull ticks, then five blue shield outlines",
+		"about": "Hull and shield row (#1823): a whole machine: three solid hull ticks, then five solid blue shield ticks (#2011)",
 		"query": "biome=city&cityseed=5&intro=0&at=chase",
 		"frame": 30,
 		"hud": true
 	},
 	"hull-full-phone": {
-		"about": "Hull and shield row on a phone held sideways (#1823, #687): a whole machine: three solid hull ticks, then five blue shield outlines",
+		"about": "Hull and shield row on a phone held sideways (#1823, #687): a whole machine: three solid hull ticks, then five solid blue shield ticks (#2011)",
 		"query": "biome=city&cityseed=5&intro=0&at=chase",
 		"frame": 30,
 		"hud": true,

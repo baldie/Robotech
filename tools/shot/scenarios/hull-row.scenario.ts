@@ -25,7 +25,7 @@ export const order = 435;
 export default {
 	...hullRow(
 		'hull-full',
-		'a whole machine: three solid hull ticks, then five blue shield outlines',
+		'a whole machine: three solid hull ticks, then five solid blue shield ticks (#2011)',
 		''
 	),
 	...hullRow(
