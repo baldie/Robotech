@@ -211,11 +211,14 @@ export function stepBlocks(f: Flight): { c: P; h: P; nosing: boolean }[] {
 /**
  * `v` stopped at the hall's wall where it runs into the hall (the exit's air
  * reaches 5 cm in, so a pilot walks across): drawn to there, its floor never
- * lies on the hall's.
+ * lies on the hall's. Only a volume that meets the hall's air in height too:
+ * the corridor at the room's floor can lie over the hall on plan, 27 m above
+ * it, and stays whole (#2025's review of f2eb1b8: it was cut to nothing).
  */
 function outOfHall(v: Volume, h: SpacyHangar): Volume {
 	const r = h.hall;
 	const E = 1e-6;
+	if (!(v.y0 < h.ceiling - E && v.y1 > h.floor + E)) return v;
 	if (!(v.x0 < r.x1 - E && v.x1 > r.x0 + E && v.z0 < r.z1 - E && v.z1 > r.z0 + E)) return v;
 	const o = { ...v };
 	if (v.x0 > r.x0 && v.x1 > r.x1) o.x0 = r.x1;
