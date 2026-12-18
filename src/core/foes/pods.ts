@@ -377,7 +377,8 @@ function poseLook(
 			v ? Math.hypot(v.x, v.z) : 0,
 			GAIT.stride,
 			createPodPose(),
-			mien
+			mien,
+			clearOf(foe, foe.walker.stand + (foe.walker.ground ?? 0), alpha)
 		);
 		const gaze = gazeAt(foe.gaze, alpha);
 		const pitch = mien?.pitch ?? 0;
@@ -407,7 +408,10 @@ function poseLook(
 					? Math.hypot(v.x, v.z)
 					: 0,
 			BOSS_GAIT.stride,
-			createPodPose()
+			createPodPose(),
+			null,
+			// The street under it is at 0 (core/foes/bossMoves): its soles `stand` under its body.
+			clearOf(foe, BOSS_GAIT.stand, alpha)
 		);
 		const gaze = afoot ? gazeAt(foe.gaze, alpha) : 0;
 		return {
@@ -431,6 +435,11 @@ function poseLook(
 		};
 	const { lift, roll } = gaitPose(foe.walker);
 	return { model, lift, roll, walking };
+}
+
+/** How far a foe's soles at rest are off its floor (#2049), drawn `alpha` of the way through the step: its body at `rest` stands on it. */
+function clearOf(foe: Lead, rest: number, alpha: number): number {
+	return Math.max(0, foe.before.y + (foe.position.y - foe.before.y) * alpha - rest);
 }
 
 /**
