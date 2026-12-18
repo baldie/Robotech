@@ -6,6 +6,7 @@ import {
 	parseCutoff,
 	percentile,
 	reader,
+	releaseJob,
 	releaseOutcome,
 	shipments,
 	snapshot,
@@ -93,6 +94,14 @@ describe('releaseOutcome', () => {
 		);
 		expect(releaseOutcome('after check: skip:superseded')).toBeNull();
 	});
+
+	it('a cancelled release job (cancel-in-progress) is no release, like a skipped one (#1914)', () => {
+		expect(releaseJob('cancelled')).toBe('none');
+		expect(releaseJob('skipped')).toBe('none');
+		expect(releaseJob('failure')).toBe('failed');
+		expect(releaseJob('timed_out')).toBe('failed');
+		expect(releaseJob('success')).toBe('log');
+	});
 });
 
 describe('shipments (playbook §2 smoke cases)', () => {
@@ -179,6 +188,37 @@ describe('shipments (playbook §2 smoke cases)', () => {
 		expect(snapshot(w).windows.h6).toMatchObject({ shipped: 0, merges: 1 });
 	});
 
+	it('a decision card a PR body closes is never a shipment (#1914)', () => {
+		const w = world({
+			merged: [pr(1, CUT - 3 * H, [10, 20])],
+			releases: [{ sha: 'L1', at: CUT - 2 * H, ok: true }],
+			issues: [
+				{ number: 10, createdAt: null, claimAt: null, firstClosedAt: CUT - 3 * H },
+				{ number: 20, createdAt: null, claimAt: null, firstClosedAt: CUT - 3 * H, decision: true }
+			]
+		});
+		expect(shipments(w).shipped.map((s) => s.issue)).toEqual([10]);
+	});
+
+	it('with no verified release in the 48 h scan, older unverified merges show as a gap (#1914)', () => {
+		const stalled = world({ merged: [pr(1, CUT - 3 * H, [10])] });
+		expect(snapshot(stalled).coverage).toEqual({
+			partial: true,
+			gaps: ['no verified release in the 48 h scan: older unverified merges unseen']
+		});
+		const live = world({
+			merged: [pr(1, CUT - 3 * H, [10])],
+			releases: [{ sha: 'L1', at: CUT - 40 * H, ok: true }]
+		});
+		expect(snapshot(live).coverage.partial).toBe(false);
+	});
+
+	it('marks the now block live when it was read after a past cutoff (#1914)', () => {
+		expect(snapshot(world({ nowReadAt: CUT + 30_000 })).now.live).toBe(false);
+		expect(snapshot(world({ nowReadAt: CUT + 3 * H })).now.live).toBe(true);
+		expect(snapshot(world()).now.live).toBe(false);
+	});
+
 	it('replaying the same inputs and cutoff gives the same snapshot', () => {
 		const w = world({
 			merged: [pr(2, CUT - 9 * H, [11, 12]), pr(1, CUT - 10 * H, [10])],
@@ -196,8 +236,12 @@ describe('shipments (playbook §2 smoke cases)', () => {
 
 	it('an API gap marks the snapshot partial', () => {
 		const gap = 'failed /pulls?state=open&per_page=100&page=1';
-		expect(snapshot(world({ gaps: [gap] })).coverage).toEqual({ partial: true, gaps: [gap] });
-		expect(snapshot(world()).coverage.partial).toBe(false);
+		const released = { releases: [{ sha: 'L1', at: CUT - 1 * H, ok: true }] };
+		expect(snapshot(world({ ...released, gaps: [gap] })).coverage).toEqual({
+			partial: true,
+			gaps: [gap]
+		});
+		expect(snapshot(world(released)).coverage.partial).toBe(false);
 	});
 
 	it('reports open state and rework at the cutoff', () => {
@@ -269,6 +313,62 @@ describe('reader', () => {
 		);
 		expect(await refused.get('/actions/jobs/1/logs')).toBeNull();
 		expect(gaps).toEqual(['404 /issues/99999', 'failed /actions/jobs/1/logs']);
+	});
+
+	it('a fetch rejection (ECONNRESET, DNS) backs off and retries instead of killing the run (#1914)', async () => {
+		let calls = 0;
+		const http: Http = async () => {
+			calls++;
+			if (calls === 1) throw new Error('read ECONNRESET');
+			return res(200, '[2]');
+		};
+		const waits: number[] = [];
+		const gaps: string[] = [];
+		const { get } = reader(http, gaps, async (ms) => waits.push(ms));
+		expect(await get<number[]>('/x')).toEqual([2]);
+		expect(waits).toEqual([5000]);
+		const down = reader(
+			async () => {
+				throw new Error('getaddrinfo ENOTFOUND api.github.com');
+			},
+			gaps,
+			async () => undefined
+		);
+		expect(await down.get('/y')).toBeNull();
+		expect(gaps).toEqual(['failed /y']);
+	});
+
+	it('waits for the rate-limit reset only when none remain, else backs off from a minute (#1914)', async () => {
+		const now = 1_000_000_000_000;
+		const reset = String(now / 1000 + 120);
+		const run = async (headers: Record<string, string>) => {
+			const answers = [res(403, 'You have exceeded a secondary rate limit', headers), res(200, '1')];
+			const waits: number[] = [];
+			const { get } = reader(async () => answers.shift()!, [], async (ms) => waits.push(ms), () => now);
+			expect(await get('/x')).toBe(1);
+			return waits;
+		};
+		expect(await run({ 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': reset })).toEqual([120_000]);
+		expect(await run({ 'x-ratelimit-remaining': '4000', 'x-ratelimit-reset': reset })).toEqual([60_000]);
+	});
+
+	it('re-reads page 1 after paging, so a row updated mid-scan is not lost (#1914)', async () => {
+		// Row 150 sits on page 2 at first, then is updated and jumps to page 1 before page 2 is read.
+		let first = true;
+		const page1a = Array.from({ length: 100 }, (_, i) => i);
+		const page1b = [150, ...page1a.slice(0, 99)];
+		const page2 = Array.from({ length: 50 }, (_, i) => 99 + i).filter((n) => n !== 150);
+		const http: Http = async (path) => {
+			if (path.endsWith('page=1')) {
+				const rows = first ? page1a : page1b;
+				first = false;
+				return res(200, JSON.stringify(rows));
+			}
+			return res(200, JSON.stringify(page2));
+		};
+		const { pages } = reader(http, [], async () => undefined);
+		const rows = await pages<number>('/pulls', () => false, 5, { reread: true });
+		expect(rows).toContain(150);
 	});
 
 	it('records a page cap as a gap', async () => {
