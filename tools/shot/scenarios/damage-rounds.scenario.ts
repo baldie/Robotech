@@ -11,8 +11,8 @@ export default Object.fromEntries(
 	[0, 1, 2, 3].map((k) => [
 		`damage-rounds-${k}`,
 		{
-			about: `The damage upgrade's rounds at level ${k} (#1822, Experimental > Endless economy): the fighter firing in the countdown, its tracers in level ${k}'s colour`,
-			query: `${SHOT_CITY}&at=chase&economy=on&death=off&shotstore=40:0:00${k}0`,
+			about: `The damage upgrade's rounds at level ${k} (#1822): the fighter firing in the countdown, its tracers in level ${k}'s colour`,
+			query: `${SHOT_CITY}&at=chase&death=off&shotstore=40:0:00${k}0`,
 			frame: 30,
 			steps: [{ frame: 10, down: ['KeyQ'] }],
 			camera: 'craft,45,~60,-4'

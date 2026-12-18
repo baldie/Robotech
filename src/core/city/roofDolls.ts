@@ -11,7 +11,7 @@
  * one are neighbours. Which of them hold a doll now is the run's (core/economy
  * /dolls): a few at the start, more as waves are cleared.
  *
- * With the Endless economy only (Options > Experimental, #255). Engine-free.
+ * With the economy, on for everyone with the waves (#1777 A). Engine-free.
  */
 import { seeded } from '../breach/random';
 import { CITY, type CityLayout } from './layout';

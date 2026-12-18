@@ -7,6 +7,7 @@ import { gunAim } from '../guardian/view';
 import type { InputIntent } from '../input/intent';
 import { createRun, stepRun, type Run, type RunInput, type RunRules } from '../run';
 import { buildCityRules } from './cityRules';
+import { createWallet, ECONOMY } from '../economy/economy';
 import { supplyDraws, supplySeedStart, supplySeeds, supplyVisit } from '../city/supplies';
 import { CITY_BEHAVIOUR } from '../ai/behaviour';
 import * as onFoot from '../onfoot';
@@ -230,6 +231,20 @@ describe('city rules from data (#835 slice 4)', () => {
 		expect(off('spare=off').spare).toBeNull();
 		expect(off('death=off').spare).toBeNull();
 		expect(off('landing=off').raid?.landing).toBe(false);
+	});
+
+	it('sells Protoculture at the depots in every city run: the economy has no off switch (#1777 A)', () => {
+		const built = { sim: sim() };
+		const on = (q: string) => buildCityRules(cityRulesData(`${SEARCH}${q}`, city), code, built);
+		expect(on('').economy).toBe(ECONOMY);
+		// The old toggle's words, from a stored pick or an old link, change nothing.
+		expect(on('&economy=off').economy).toBe(ECONOMY);
+		expect(on('&economy=on').economy).toBe(ECONOMY);
+		// A visit with no arrival has the waves' countdown and the store too.
+		expect(
+			buildCityRules(cityRulesData(SEARCH, { ...city, arrival: false }), code, built).economy
+		).toBe(ECONOMY);
+		expect(createRun(on(''), 'chase', 150).wallet).toEqual(createWallet());
 	});
 
 	it('builds on foot, the cassette, repair, the hand and the beacon from data alone (#835 slice 6)', () => {
