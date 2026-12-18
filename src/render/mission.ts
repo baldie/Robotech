@@ -35,6 +35,7 @@ import { loadPodModel } from './foeModels';
 import { foeCelMaterial } from './foeCel';
 import { shadeFoes } from './foeShade';
 import { rigCopy, rigPod, type PodRigView } from './podRig';
+import { rigRau, rigRauCopy, type RauRigView } from './rauRig';
 import type { CraftBurner, Exhaust } from './exhaust';
 import { FOE_THRUST, foeThrust } from '../core/exhaust/foeThrust';
 import { footJetNozzles, footJetThrust } from '../core/exhaust/footJets';
@@ -172,6 +173,11 @@ export interface MissionViewOptions {
 	readonly pods?: PodTuning | null;
 	/** A pod with legs walks on them (#653, core/foes/podGait; default true). False (`?podwalk=off`): it floats on its bob. */
 	readonly podWalk?: boolean;
+	/**
+	 * The green Rau's body and limbs follow its thrust (#2045, core/foes/rauRig;
+	 * default true). False (`?raurig=off`): the rigid scan at its fixed pitch.
+	 */
+	readonly rauRig?: boolean;
 	/** Where the breach is: the SDF-1 shown's (#589); the standard ship's if absent. */
 	readonly portal?: Breach;
 }
@@ -190,6 +196,7 @@ export function createMissionView(
 		footJets = true,
 		pods = null,
 		podWalk = true,
+		rauRig = true,
 		portal = NEW_SDF1_LAYOUT.breach
 	}: MissionViewOptions = {}
 ): MissionView {
@@ -255,6 +262,8 @@ export function createMissionView(
 	}
 	/** Each pod model's legs (#653), by the node it hangs from: the intruder's dress, or an escort's copy. */
 	const legs = new Map<TransformNode, PodRigView>();
+	/** The power armour's limbs (#2045), the same way: its dress (`align`), or an escort's copy. */
+	const limbs = new Map<TransformNode, RauRigView>();
 	function dressOf(id: FoeModelId): Dress {
 		const dress = dresses.get(id);
 		if (dress) return dress;
@@ -287,6 +296,11 @@ export function createMissionView(
 					shadeFoes(scene, meshes);
 					// Its legs (#653): skinned now, before its shaders compile below.
 					if (podWalk && spec.rig) legs.set(node, rigPod(scene, node, meshes, spec.rig));
+					// The power armour's limbs (#2045): skinned now too, in the model's frame (`align`).
+					if (rauRig && spec.source.kind === 'craft') {
+						const rig = rigRau(scene, node, meshes);
+						if (rig) limbs.set(node, rig);
+					}
 					foeMeshes(meshes);
 					// Compile its shaders now, while it is still hidden, so the first
 					// frame of contact does not stall on them (#56 review). Babylon
@@ -380,12 +394,15 @@ export function createMissionView(
 		if (source.loaded && !escort.dressed.has(id)) {
 			// A pod's copy is a clone, not instances: its template under the
 			// intruder's pivot is hidden while the intruder wears another model.
+			// The power armour's too once it has limbs (#2045): each escort poses its own.
 			const copy = source.node.instantiateHierarchy(escort.pivot, {
-				doNotInstantiate: FOE_LOOKS[id].source.kind === 'kit'
+				doNotInstantiate: FOE_LOOKS[id].source.kind === 'kit' || limbs.has(source.node)
 			});
 			if (copy) {
 				const copied = rigCopy(source.node, copy as TransformNode);
 				if (copied) legs.set(copy as TransformNode, copied);
+				const rau = rigRauCopy(source.node, copy as TransformNode);
+				if (rau) limbs.set(copy as TransformNode, rau);
 				const meshes = copy.getChildMeshes(false);
 				foeMeshes(meshes);
 				escort.dressed.set(id, copy as TransformNode);
@@ -482,6 +499,37 @@ export function createMissionView(
 		pivot.position.y += look?.lift ?? 0;
 	}
 
+	/**
+	 * The green Rau's body and limbs (#2045, core/foes/rauRig `rauLook`): its
+	 * pivot turned from its flying pitch to the attitude its push gives it
+	 * (so its plumes, hung off the pivot, turn with it), and its limbs posed.
+	 * Without a pose (another model, `?raurig=off`, or the boss standing up
+	 * on its feet, #1395) it keeps its fixed flying pitch and its limbs rest.
+	 * Read only.
+	 */
+	const flyingInverse = Quaternion.Inverse(flying);
+	const pitchAxis = new Vector3(1, 0, 0);
+	const turnPitch = new Quaternion();
+	const turnRoll = new Quaternion();
+	const turnBy = new Quaternion();
+	function attitude(node: TransformNode, dress: TransformNode | undefined, look?: FoeLook) {
+		const rau =
+			rauRig && look?.model === 'queadluun' && !(look.upright ?? 0) ? look.rau : undefined;
+		const rig = dress ? limbs.get(dress) : undefined;
+		if (!rau) {
+			rig?.rest();
+			return;
+		}
+		Quaternion.RotationAxisToRef(pitchAxis, rau.pitch, turnPitch);
+		Quaternion.RotationAxisToRef(forward, rau.roll, turnRoll);
+		// Out of the flying pitch, into its own: pitched, then banked.
+		turnRoll.multiplyToRef(turnPitch, turnBy);
+		turnBy.multiplyToRef(flyingInverse, turnBy);
+		const q = node.rotationQuaternion!;
+		q.multiplyToRef(turnBy, q);
+		rig?.pose(rau);
+	}
+
 	const world = new Vector3();
 	const out = new Vector3();
 	const glintView = createGlint(scene, pivot);
@@ -564,6 +612,7 @@ export function createMissionView(
 				const dress = dressOf(look.model);
 				carry(pivot, dress.node, dress.stand, look);
 			}
+			attitude(pivot, align, look);
 			stand(look);
 		},
 		intruderTarget() {
@@ -586,6 +635,7 @@ export function createMissionView(
 				);
 				const q = foe.orientation;
 				node.rotationQuaternion!.set(q.x, q.y, q.z, q.w);
+				if (model === 'queadluun') attitude(node, escort.dressed.get(model), foe.look);
 				if (foe.look && FOE_LOOKS[model].source.kind === 'kit' && escort.dressed.has(model))
 					paint(escort.dressed.get(model), !!foe.look.ace);
 				if (foe.look && posed(model))
@@ -623,6 +673,8 @@ export function createMissionView(
 				thrust,
 				thrust
 			);
+			// In space it flies as it always has (#2045 is the city's): rigid, at its fixed pitch.
+			limbs.get(align)?.rest();
 			stepGlintView(current);
 		},
 		markerTarget(state) {
