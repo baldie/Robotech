@@ -237,6 +237,8 @@ export interface Waves {
 	readonly endless?: Endless;
 	/** Foes brought down this run (#1590, a score input for #1589); absent for none yet. */
 	readonly kills?: number;
+	/** Those foes' hits to kill, summed (#1589): how tough they were, a score input; absent for none. */
+	readonly worth?: number;
 	/** The player ended the run from the ESC menu (#1590): `over` follows on the next step. */
 	readonly quit?: true;
 	/** The run is over (#1590): how. Set on the step that says so (core/run `RunOver`). */
@@ -613,10 +615,13 @@ export function stepWaves(
 	if (waves.phase === 'won') return { waves: { ...waves, phaseMs }, lead, events: NO_EVENTS };
 	if (waves.phase === 'fighting') {
 		// Every foe brought down counts once (#1590): marked on its own record as it is counted.
+		// Each adds its hits to kill to the run's worth (#1589): tougher foes score more.
 		let kills = waves.kills ?? 0;
+		let worth = waves.worth ?? 0;
 		const tally = (foe: Lead): Lead => {
 			if (!isDown(foe.health) || foe.tallied) return foe;
 			kills++;
+			worth += foe.health.max;
 			return { ...foe, tallied: true };
 		};
 		if (lead) lead = tally(lead);
@@ -630,7 +635,7 @@ export function stepWaves(
 				lead = promoted;
 			}
 		}
-		const counted = kills === (waves.kills ?? 0) ? waves : { ...waves, kills };
+		const counted = kills === (waves.kills ?? 0) ? waves : { ...waves, kills, worth };
 		const tidy = escorts.length === waves.escorts.length ? counted : { ...counted, escorts };
 		if (standing(lead) || escorts.length) {
 			return { waves: { ...tidy, phaseMs }, lead, events: NO_EVENTS };

@@ -92,7 +92,7 @@ export function launchBench(headless = true): Promise<Browser> {
 	return launchChromium({ headless, args: container ? [...CHROMIUM_ARGS, ...uncapped] : GPU_ARGS });
 }
 
-interface PerfSample {
+export interface PerfSample {
 	frames: number;
 	intervalMs: { mean: number; p50: number; p95: number };
 	fps: number;
@@ -118,7 +118,15 @@ interface PerfSample {
 	targetTriangles?: number;
 	targetFrames?: number;
 	rendersPerFrame?: number;
-	targets?: Record<string, { frames: number; draws: number }>;
+	/**
+	 * Each target (#2039): frames it drew, mean draws a sampled frame. A build
+	 * before #2039 reports `draws` as the median of its passes, and no
+	 * `drawsWhenDrawn` or `triangles`.
+	 */
+	targets?: Record<
+		string,
+		{ frames: number; draws: number; drawsWhenDrawn?: number; triangles?: number }
+	>;
 }
 
 interface PerfGroup {
@@ -282,6 +290,22 @@ function parse(argv: readonly string[]): Options {
 
 const f1 = (x: number) => x.toFixed(1);
 
+/**
+ * A sample's per-target lines (#1240, #2039): each target's mean draws per
+ * sampled frame, the frames it drew of the sample's, and its draws and
+ * triangles when it did. A target drawn every other frame reads as half its
+ * draws a frame on about half the frames, whatever the sample's parity.
+ */
+export function targetLines(x: PerfSample): string[] {
+	return Object.entries(x.targets ?? {}).map(([n, t]) =>
+		t.drawsWhenDrawn === undefined
+			? `${n}: ${t.draws} draws on ${t.frames} frames`
+			: `${n}: ${f1(t.draws)} draws/frame on ${t.frames}/${x.frames} frames` +
+				` (${f1(t.drawsWhenDrawn)} when drawn)` +
+				(t.triangles !== undefined ? ` ${t.triangles} tris/frame` : '')
+	);
+}
+
 export async function benchCity(opts: Options): Promise<{ gpu: string; results: PoseResult[] }> {
 	const served = opts.url ? null : await serveDir(opts.dist);
 	const base = opts.url ?? served!.url;
@@ -330,10 +354,10 @@ export async function benchCity(opts: Options): Promise<{ gpu: string; results: 
 						(x.cameraDraws !== undefined
 							? ` (frames ${x.drawCallsMin}–${x.drawCallsMax})` +
 								`  camera ${x.cameraDraws} draws ${x.cameraTriangles} tris` +
-								`  targets ${x.targetDraws} draws ${x.targetTriangles} tris on ${x.targetFrames}/${x.frames} frames` +
+								`  targets ${x.targetDraws} draws/frame ${x.targetTriangles} tris/frame, drawn on ${x.targetFrames}/${x.frames} frames` +
 								(x.rendersPerFrame! > 1 ? `  renders/frame ${x.rendersPerFrame}` : '') +
-								Object.entries(x.targets ?? {})
-									.map(([n, t]) => `\n      ${n}: ${t.draws} draws on ${t.frames} frames`)
+								targetLines(x)
+									.map((l) => `\n      ${l}`)
 									.join('')
 							: '')
 				);
