@@ -109,7 +109,17 @@ export function checkHallCamera(
 							const inHall = inside(r, eye.x, eye.z, -1e-6) && eye.y > h.floor && eye.y < h.ceiling;
 							const inShaft = inside(p, eye.x, eye.z, -1e-6) && eye.y >= h.ceiling - 1e-6;
 							const overStreet = eye.y > h.ground;
-							if (!inHall && !inShaft && !overStreet)
+							// Into the passage's exit (#1773): its air, drawn with the hall.
+							const inPassage = [...(h.passage?.air ?? [])].some(
+								(v) =>
+									eye.x >= v.x0 &&
+									eye.x <= v.x1 &&
+									eye.z >= v.z0 &&
+									eye.z <= v.z1 &&
+									eye.y >= v.y0 &&
+									eye.y <= v.y1
+							);
+							if (!inHall && !inShaft && !overStreet && !inPassage)
 								escaped.push(
 									`seed ${layout.seed} from ${x.toFixed(1)}, ${y.toFixed(1)}, ${z.toFixed(1)} yaw ${yaw.toFixed(2)} pitch ${pitch}: eye ${eye.x.toFixed(2)}, ${eye.y.toFixed(2)}, ${eye.z.toFixed(2)}`
 								);

@@ -27,6 +27,7 @@ import { bunkersOf, roomAir, type Bunker } from '../city/bunker';
 import { hullFaces, wallDepth, type Hull, type HullWall } from '../city/hull';
 import { CAMERA_FOV, CAMERA_NEAR } from '../sdf1';
 import type { SpacyHangar } from '../city/spacyHangar';
+import type { SpacyPassage } from '../city/spacyPassage';
 
 /** The near clip on foot (m, render/city/footStage): a wall at arm's length must still draw. */
 export const FOOT_NEAR = 0.1;
@@ -248,13 +249,37 @@ export function spacyVolume(
  * render/city/biome hands main.ts this; the cutscenes' checks (#1126) build the same.
  */
 export function cityVolume(layout: CityLayout): HullVolume {
-	return spacyVolume(
-		bunkerVolume(
-			tunnelVolume(hullEdgeVolume(holdVolume(cityHold()), layout.hull), layout.tunnel),
-			bunkersOf(layout).map((e) => e.bunker)
+	return passageVolume(
+		spacyVolume(
+			bunkerVolume(
+				tunnelVolume(hullEdgeVolume(holdVolume(cityHold()), layout.hull), layout.tunnel),
+				bunkersOf(layout).map((e) => e.bunker)
+			),
+			layout.spacyHangars
 		),
-		layout.spacyHangars
+		(layout.spacyHangars ?? []).flatMap((h) => (h.passage ? [h.passage] : []))
 	);
+}
+
+/**
+ * The hold with each passage down to its hangar (#1773, core/city/spacyPassage):
+ * inside any of its volumes (the door's slot, the corridor, the well, the
+ * exit) by how far to that volume's walls, as `tunnelVolume` takes the deeper.
+ * Where two volumes meet this understates the depth, never overstates it.
+ */
+export function passageVolume(hold: HullVolume, passages: readonly SpacyPassage[]): HullVolume {
+	if (!passages.length) return hold;
+	const vols = passages.flatMap((p) => [p.slot, ...p.air]);
+	return {
+		depth(q) {
+			let best = hold.depth(q);
+			for (const v of vols) {
+				const d = Math.min(q.x - v.x0, v.x1 - q.x, q.z - v.z0, v.z1 - q.z, q.y - v.y0, v.y1 - q.y);
+				if (d > best) best = d;
+			}
+			return best;
+		}
+	};
 }
 
 /** The widest screen the clearance allows for, width over height (or height over width). */

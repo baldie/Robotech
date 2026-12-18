@@ -27,6 +27,10 @@ import { cityVolume, HOLD_CLEARANCE, keepInHull } from './hull';
 const YAWS = 12;
 const PITCHES = [-0.6, 0, 0.3, 0.6, 1];
 
+/** A depot's passage down to its hangar (#1773), if it has one. */
+const passageOf = (layout: CityLayout, building: number) =>
+	layout.spacyHangars?.find((h) => h.building === building)?.passage ?? null;
+
 const contains = (r: Rect, x: number, z: number, pad: number) =>
 	x >= r.x0 + pad && x <= r.x1 - pad && z >= r.z0 + pad && z <= r.z1 - pad;
 
@@ -63,7 +67,17 @@ export function checkFootClip(layout: CityLayout, step = 2): void {
 					const shoulder = footCamera(pilot, null, 16, PILOT, boxes);
 					const { eye } = keepInHull(shoulder, volume, HOLD_CLEARANCE.foot);
 					const where = `seed ${layout.seed} depot ${d.building} at ${x.toFixed(1)}, ${z.toFixed(1)} yaw ${yaw.toFixed(2)} pitch ${pitch}: eye ${eye.x.toFixed(2)}, ${eye.y.toFixed(2)}, ${eye.z.toFixed(2)}`;
-					expect(contains(air, eye.x, eye.z, -1e-6), `${where} left the room`).toBe(true);
+					// Out through the passage's doorway (#1773) is still under the street, its air drawn.
+					const out = passageOf(layout, d.building);
+					const through =
+						!!out &&
+						[out.slot, ...out.air].some(
+							(v) =>
+								eye.x >= v.x0 && eye.x <= v.x1 && eye.z >= v.z0 && eye.z <= v.z1 && eye.y <= v.y1
+						);
+					expect(contains(air, eye.x, eye.z, -1e-6) || through, `${where} left the room`).toBe(
+						true
+					);
 					expect(eye.y, `${where} over the ceiling`).toBeLessThan(b.ground);
 					expect(eye.y, `${where} under the floor`).toBeGreaterThan(b.deep);
 				}

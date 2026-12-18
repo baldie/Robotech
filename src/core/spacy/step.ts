@@ -12,6 +12,7 @@ import { allFoes } from '../body/foes';
 import { engaged } from '../waves/waves';
 import { playerModeOf } from '../playerMode';
 import { createLift, liftHangar, liftHold, parkedBelow, stepLifts } from './lift';
+import { stepPassage } from './passage';
 import { type Run, type RunInput, type RunRules, type RunStep, standHeight } from '../run';
 
 /**
@@ -49,7 +50,8 @@ export function spacyUse(run: Run, rules: RunRules): 'tap' | 'hall' | 'none' | n
 /**
  * One tick of the player's lift among every depot's hangar (#1258, #1771,
  * core/spacy/lift) on the step's machine: where it stands, its form, the Use
- * held, the live Zentradi.
+ * held, the live Zentradi. Then its passage's door (#1773, core/spacy/passage)
+ * on where the pilot on foot now stands.
  */
 export function spacyStep(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 	const s = rules.spacy!;
@@ -74,5 +76,8 @@ export function spacyStep(step: RunStep, input: RunInput, rules: RunRules): RunS
 		STEP_MS,
 		s.tuning
 	);
-	return { ...step, run: { ...run, spacy: next } };
+	// The passage's door (#1773): its own pilot on foot opens it; past it they are in the instance.
+	const pilot = mode === 'foot' && run.foot && !run.death.mia ? run.foot.position : null;
+	const passed = stepPassage(s.hangars, next, pilot, STEP_MS);
+	return { ...step, run: { ...run, spacy: passed } };
 }
