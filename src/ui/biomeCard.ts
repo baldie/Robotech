@@ -11,15 +11,21 @@ export const SLOW_MS = 3000;
 export interface BiomeCardView {
 	/** How black (1 to 0); 0 hides it. `waitedMs` is the time in the black so far. */
 	show(cover: number, waitedMs: number): void;
+	/** The place it names: the city's on the arrival into it (#2006). */
+	name(name: CardName): void;
 }
 
 export function createBiomeCardView(root: HTMLElement, name: CardName): BiomeCardView {
-	root.querySelector('.biome-card-name')!.textContent = name.name;
-	root.querySelector('.biome-card-line')!.textContent = name.line;
+	const setName = (said: CardName) => {
+		root.querySelector('.biome-card-name')!.textContent = said.name;
+		root.querySelector('.biome-card-line')!.textContent = said.line;
+	};
+	setName(name);
 	const slow = root.querySelector<HTMLElement>('.biome-card-slow')!;
 	let lastCover = -1;
 	let lastSlow: boolean | null = null;
 	return {
+		name: setName,
 		show(cover, waitedMs) {
 			if (cover !== lastCover) {
 				lastCover = cover;
