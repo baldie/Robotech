@@ -27,6 +27,7 @@ import { GLAUG_BOOSTERS, type Boosters } from '../mind/boosters';
 import type { Role } from '../waves/waves';
 import { gazeAt } from './lookAround';
 import { mienAt } from './mien';
+import { RAU_MOTION, rauLook, type RauLook } from './rauRig';
 import {
 	createPodPose,
 	GLAUG_RIG,
@@ -339,6 +340,12 @@ export interface FoeLook {
 	 * to the sky, a nod, eyes down on a car. Absent: level.
 	 */
 	readonly pitch?: number;
+	/**
+	 * The green Queadluun-Rau's attitude and limbs (#2045, core/foes/rauRig),
+	 * following its thrust. Absent: its rigid flying pose (another model, not
+	 * stepped yet, or `?raurig=off`).
+	 */
+	readonly rau?: RauLook;
 }
 
 /**
@@ -351,9 +358,15 @@ export function foeLook(
 	foe: Lead,
 	pods: PodTuning | null | undefined,
 	walk: PodWalk | null = null,
-	alpha = 1
+	alpha = 1,
+	rau = true
 ): FoeLook {
-	const look = poseLook(foe, pods, walk, alpha);
+	const posed = poseLook(foe, pods, walk, alpha);
+	// The green Rau (#2045): its body and limbs as its push has them; `rau` false (`?raurig=off`), rigid.
+	const look =
+		rau && foe.rau && posed.model === 'queadluun'
+			? { ...posed, rau: rauLook(foe.rau, alpha, RAU_MOTION, STEP_MS) }
+			: posed;
 	return foe.ace ? { ...look, ace: true } : look;
 }
 

@@ -40,6 +40,7 @@ import type { Gaze } from '../foes/lookAround';
 import type { Stuck } from '../foes/unstick';
 import type { BossMoves } from '../foes/bossMoves';
 import type { Mien } from '../foes/mien';
+import type { RauPose } from '../foes/rauRig';
 
 export const LEAD = {
 	/** Metres in front of the player on the way down, along the same route. */
@@ -146,6 +147,12 @@ export interface Lead {
 	 * leave. Absent or null: none (body language off).
 	 */
 	readonly mien?: Mien | null;
+	/**
+	 * The green Queadluun-Rau's push and pose (#2045, core/foes/rauRig): its
+	 * body's attitude and its limbs, following its thrust, drawn only. Absent
+	 * or null: another model, or not stepped yet.
+	 */
+	readonly rau?: RauPose | null;
 }
 
 /** A walker's legs (#448): where it stands, whether it is on them, how far it has walked. */
