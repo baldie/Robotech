@@ -55,6 +55,41 @@ export interface RawCommit {
 	time: string;
 	subject: string;
 	body: string;
+	/**
+	 * Every file it changed against its first parent (#2012). Undefined when
+	 * the history could not show them (a shallow clone): such a build is kept.
+	 */
+	files?: string[];
+}
+
+/** Test-only files under `src/`: they never reach the player. */
+const TEST_ONLY = /\.(test|checks|pins)\.ts$/;
+
+/**
+ * Whether one changed path is part of what ships to the player (#2012): game
+ * source under `src/` (not its tests), `public/`, built assets (not the
+ * `assets/source/` or `assets/private/` sources), `index.html` and
+ * `vite.config.ts`. Tools, workflows, agents, docs, ledgers, root notes and
+ * visual baselines are not.
+ */
+export function shipsToPlayer(path: string): boolean {
+	const file = path.replace(/\\/g, '/').replace(/^\.\//, '');
+	if (file.endsWith('.md')) return false;
+	if (file === 'index.html' || file === 'vite.config.ts') return true;
+	if (file.startsWith('public/')) return true;
+	if (file.startsWith('src/')) return !TEST_ONLY.test(file);
+	if (file.startsWith('assets/')) {
+		return !file.startsWith('assets/source/') && !file.startsWith('assets/private/');
+	}
+	return false;
+}
+
+/**
+ * Whether a build changed the game: any one of its files ships. A build whose
+ * files are unknown counts, so a shallow clone lists today's builds, never none.
+ */
+export function changesGame(files: readonly string[] | undefined): boolean {
+	return files === undefined || files.some(shipsToPlayer);
 }
 
 /**
@@ -122,6 +157,11 @@ export function prsOf(commit: RawCommit): BuildPr[] {
  * The build info from main's first-parent history, newest first. `total` is
  * the first-parent commit count at the newest commit, or null when the clone
  * is shallow and the count would be wrong. No commits: the dev build.
+ *
+ * The list keeps only builds that changed the game (#2012), `keep` deep, so
+ * pass history past `keep` to fill it. Every commit still counts toward the
+ * numbers, which match Vercel's deploys. If no build changed the game, it
+ * lists the newest ones as they are, never an empty panel.
  */
 export function buildInfo(
 	commits: readonly RawCommit[],
@@ -130,13 +170,15 @@ export function buildInfo(
 ): BuildInfo {
 	const head = commits[0];
 	if (!head) return DEV_BUILD;
-	const builds = commits.slice(0, keep).map((commit, i) => ({
+	const all: BuildEntry[] = commits.map((commit, i) => ({
 		number: total === null ? null : total - i,
 		commit: commit.commit,
 		time: commit.time,
 		prs: prsOf(commit),
 		subject: commit.subject
 	}));
+	const game = all.filter((_, i) => changesGame(commits[i]!.files));
+	const builds = (game.length > 0 ? game : all).slice(0, keep);
 	return { known: true, number: total, commit: head.commit, time: head.time, builds };
 }
 
