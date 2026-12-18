@@ -25,7 +25,7 @@ import { length, sub } from '../math';
 import { lookRotation } from '../mission/sequencer';
 import { liftPose } from '../spacy/pose';
 import { createWallet, UPGRADES, type Levels } from '../economy/economy';
-import { raiseMax } from '../meters/meters';
+import { fillGun } from '../meters/meters';
 import { createWaves } from '../waves/waves';
 import { hullMax } from '../death/death';
 import { createRun, deathTuningOf, raiseSpare, stageSong, type Run, type RunRules } from '../run';
@@ -145,13 +145,14 @@ function storePose(
 			dolls,
 			levels: Object.fromEntries(UPGRADES.map((u, i) => [u, levels[i] ?? 0])) as Levels
 		},
-		// The capacity bought is on the pod's meter, as a buy would have put it.
+		// The capacity bought is the wallet's level alone (#1981); its ticks filled, as a buy fills them.
 		...(r.meters && levels[1]
 			? {
-					meters: {
-						...r.meters,
-						gun: raiseMax(r.meters.gun, economy.capacityTicks * (levels[1] ?? 0))
-					}
+					meters: fillGun(
+						r.meters,
+						economy.capacityTicks * levels[1],
+						economy.capacityTicks * levels[1]
+					)
 				}
 			: {})
 	};

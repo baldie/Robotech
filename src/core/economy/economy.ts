@@ -168,11 +168,15 @@ export const rateScale = (w: Wallet | null | undefined, t: EconomyTuning = ECONO
 export const capacityTicks = (w: Wallet | null | undefined, t: EconomyTuning = ECONOMY): number =>
 	t.capacityTicks * levelOf(w, 'capacity');
 
-/** TDD stub (#1981): the pilot's capacity ticks on whatever gun pod they have. */
+/**
+ * The pilot's capacity ticks on whatever gun pod they have (#1981): the one
+ * source of the upgrade, read as core/meters `gunBar`'s `extra`. None
+ * without the economy (space).
+ */
 export const podTicks = (
-	_w: Wallet | null | undefined,
-	_t: EconomyTuning | null | undefined
-): number => 0;
+	w: Wallet | null | undefined,
+	t: EconomyTuning | null | undefined
+): number => (t ? capacityTicks(w, t) : 0);
 
 /** Each round's damage share (1, 1.25, 1.5, 1.75). */
 export const damageScale = (w: Wallet | null | undefined, t: EconomyTuning = ECONOMY): number =>

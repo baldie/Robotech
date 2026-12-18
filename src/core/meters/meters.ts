@@ -19,6 +19,11 @@
  * never past its max (`fillBar`, #443); protoculture adds a tick to the max
  * (`raiseMax`, #444). A death starts the next run at `baseMeters` (#441).
  *
+ * The gun's `max` is the machine's own (its base and protoculture). The
+ * capacity upgrade is the pilot's (#1822 review 2, #1981): it lives only on
+ * the wallet, and every reader adds its ticks as `extra` (`gunBar`), so a
+ * level lost shrinks the bar on whatever machine the pilot has.
+ *
  * Standard since David kept them (#619); `?meters=off` is the kill switch, and
  * gives endless missiles and a gun that never runs dry. Engine-free, on the
  * run's fixed steps. Every number in METERS is a taste guess (pacing), tuned
@@ -95,9 +100,26 @@ export function fillBar(bar: Bar, ticks: number): Bar {
 	return { ...bar, level: Math.min(bar.max, bar.level + ticks) };
 }
 
-/** TDD stub (#1981): the gun's bar with the pilot's `extra` capacity ticks. */
-export function gunBar(m: Meters, _extra = 0): Bar {
-	return m.gun;
+/**
+ * The gun pod's bar as flown (#1981): the machine's own max plus `extra`
+ * ticks of the pilot's capacity upgrade (core/economy `podTicks`), the level
+ * never past it. The one way to read the gun's bar.
+ */
+export function gunBar(m: Meters, extra = 0): Bar {
+	const max = m.gun.max + extra;
+	if (m.gun.level > max) return { level: max, max };
+	return extra ? { level: m.gun.level, max } : m.gun;
+}
+
+/** `m` with the gun's charge inside its bar (#1981): a level the wallet lost goes, its charge with it. */
+export function fitGun(m: Meters, extra = 0): Meters {
+	const max = m.gun.max + extra;
+	return m.gun.level > max ? { ...m, gun: { ...m.gun, level: max } } : m;
+}
+
+/** `ticks` more charge in the gun pod, never past its bar with `extra` (#1981): a capacity level bought, filled. */
+export function fillGun(m: Meters, ticks: number, extra = 0): Meters {
+	return { ...m, gun: { ...m.gun, level: Math.min(m.gun.max + extra, m.gun.level + ticks) } };
 }
 
 /** `bar` with its max raised by `ticks`, the new ticks filled (protoculture, #444). */
@@ -128,22 +150,23 @@ export function raiseBars(m: Meters, ticks = PROTOCULTURE_TICKS): Meters {
 /**
  * Minmei's cassette put on (#450): the tick carrying it gave, taken back off
  * every bar's max (David: "playing it costs the ticks it gave"), never below
- * the base. What was in it goes with it.
+ * the base. What was in it goes with it. The gun keeps the pilot's `extra`
+ * capacity ticks (#1981).
  */
 export function lowerBars(
 	m: Meters,
 	ticks = PROTOCULTURE_TICKS,
 	t: MeterTuning = METERS,
-	_extra = 0
+	extra = 0
 ): Meters {
-	const lower = (bar: Bar, base: number): Bar => {
+	const lower = (bar: Bar, base: number, more: number): Bar => {
 		const max = Math.max(base, bar.max - ticks);
-		return { level: Math.min(bar.level, max), max };
+		return { level: Math.min(bar.level, max + more), max };
 	};
 	return {
 		...m,
-		missiles: lower(m.missiles, t.missiles.base),
-		gun: lower(m.gun, t.gun.base)
+		missiles: lower(m.missiles, t.missiles.base, 0),
+		gun: lower(m.gun, t.gun.base, extra)
 	};
 }
 
@@ -191,7 +214,8 @@ export type GunCue = 'overheat' | 'dry' | null;
  * charge stepped. Fully out (it fired this step and cannot fire another round):
  * it locks and cues 'overheat'. Locked, it unlocks once the charge is full,
  * and a fresh trigger press while `armed` (the gun otherwise able to fire)
- * cues 'dry' and fires nothing. `held` is tracked every step.
+ * cues 'dry' and fires nothing. `held` is tracked every step. `extra` is the
+ * pilot's capacity ticks (#1981, `gunBar`).
  */
 export function stepGunLock(
 	m: Meters,
@@ -199,14 +223,14 @@ export function stepGunLock(
 	fired: number,
 	armed: boolean,
 	t: MeterTuning = METERS,
-	_extra = 0
+	extra = 0
 ): { meters: Meters; cue: GunCue } {
 	const pressed = trigger && !m.gunHeld;
 	let locked = !!m.gunLocked;
 	let cue: GunCue = null;
 	if (!t.gun.locks) locked = false;
 	else if (locked) {
-		if (m.gun.level >= m.gun.max - 1e-9) locked = false;
+		if (m.gun.level >= m.gun.max + extra - 1e-9) locked = false;
 		else if (pressed && armed) cue = 'dry';
 	} else if (fired > 0 && !gunCharged(m, t)) {
 		locked = true;
@@ -225,7 +249,8 @@ export function spendRounds(m: Meters, rounds: number, t: MeterTuning = METERS):
 
 /**
  * The gun pod's charge after `dtMs`: held on the trigger it waits; let go
- * for `refillDelayMs` it refills to its max.
+ * for `refillDelayMs` it refills to its bar's max, `extra` being the pilot's
+ * capacity ticks (#1981, `gunBar`); a charge past that bar is cut to it.
  */
 export function stepGunCharge(
 	m: Meters,
@@ -234,15 +259,17 @@ export function stepGunCharge(
 	t: MeterTuning = METERS,
 	/** The refill's multiple (#1822): a bigger meter refills as much faster, so empty to full takes as long. */
 	refillScale = 1,
-	_extra = 0
+	extra = 0
 ): Meters {
+	m = fitGun(m, extra);
 	if (firing) return m.gunIdleMs === 0 ? m : { ...m, gunIdleMs: 0 };
 	const idle = m.gunIdleMs === null ? null : m.gunIdleMs + dtMs;
-	if (m.gun.level >= m.gun.max) return idle === m.gunIdleMs ? m : { ...m, gunIdleMs: idle };
+	const max = m.gun.max + extra;
+	if (m.gun.level >= max) return idle === m.gunIdleMs ? m : { ...m, gunIdleMs: idle };
 	const refilling = Math.min(dtMs, (idle ?? Infinity) - t.gun.refillDelayMs);
 	const level =
 		refilling > 0
-			? Math.min(m.gun.max, m.gun.level + (t.gun.refillPerSecond * refillScale * refilling) / 1000)
+			? Math.min(max, m.gun.level + (t.gun.refillPerSecond * refillScale * refilling) / 1000)
 			: m.gun.level;
 	return { ...m, gun: { ...m.gun, level }, gunIdleMs: idle };
 }
@@ -286,14 +313,15 @@ export interface MeterBars {
 /**
  * The bars to draw: the meters, and the shield as ticks of its capacity
  * (`charge` 0-1 of `capacity` full hits, shieldFraction). No shield (`?shield=off`) reads full.
- * `hull`, when given, rides in the shield's row (#1823).
+ * `hull`, when given, rides in the shield's row (#1823). `extra` is the
+ * pilot's gun capacity ticks (#1981, `gunBar`).
  */
 export function meterBars(
 	m: Meters,
 	charge: number,
 	capacity: number,
 	hull: Bar | null = null,
-	_extra = 0
+	extra = 0
 ): MeterBars {
 	return {
 		// A dumbfire is the whole bay (#582): every tick while it is loaded, none once fired.
@@ -304,6 +332,6 @@ export function meterBars(
 		bay: m.bay,
 		shield: { level: charge * capacity, max: capacity },
 		...(hull ? { hull } : {}),
-		gun: m.gun
+		gun: gunBar(m, extra)
 	};
 }

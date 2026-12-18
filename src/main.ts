@@ -53,7 +53,7 @@ import {
 	type RunInput,
 	type RunRules
 } from './core/run';
-import { levelOf } from './core/economy/economy';
+import { levelOf, podTicks } from './core/economy/economy';
 import { dollWorth } from './core/economy/dolls';
 import { createFlightInput } from './render/devices/flightInput';
 import { isLowPower, isPhone } from './render/devices/phone';
@@ -5330,7 +5330,9 @@ engine.runRenderLoop(() => {
 					rules.death && hullRow
 						? // Armour plating (#1822): the hull's maximum is the plated one.
 							hullBar(run.death, deathTuningOf(run, rules) ?? rules.death)
-						: null
+						: null,
+					// The gun's capacity is the pilot's (#1981): the wallet's ticks on the machine's bar.
+					podTicks(run.wallet, rules.economy)
 				)
 			: null
 	);
