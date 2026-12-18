@@ -214,6 +214,117 @@ describe('foes and glass (#1391)', () => {
 			expect(end.point.z).toBeCloseTo(WALL_Z, 3);
 			expect(end.hit).toBeUndefined();
 		});
+
+		it('a round entering through broken glass stops on the solid far wall and cannot kill a pilot behind it (#2093)', () => {
+			const southPane = paneAt(world.panes!, { x: GLASS_X, y: 10.5, z: WALL_Z }, dir)!;
+			expect(southPane).not.toBeNull();
+			// Slanted line through the broken south pane (42, 10.5, 50) onto the solid north wall pier (43.75, 10.5, 80), aimed past it.
+			expect(
+				paneAt(world.panes!, { x: WALL_X, y: 10.5, z: part.z1 }, { x: 0, y: 0, z: -1 })
+			).toBeNull();
+			const slantFrom = { x: GLASS_X - (WALL_X - GLASS_X), y: 10.5, z: WALL_Z - 30 };
+			const beyondWall = { x: WALL_X + (WALL_X - GLASS_X), y: 10.5, z: part.z1 + 30 };
+			const end = roundEnd(world.occluders, slantFrom, beyondWall, 'enemyRound', {
+				panes: world.panes!,
+				broken: new Set([southPane.id])
+			});
+			expect(end.reached).toBe(false);
+			expect(end.point.z).toBeCloseTo(part.z1, 3);
+			expect(end.hit).toBeUndefined();
+			expect(end.through).toEqual([southPane.id]);
+			// Neither a pilot 20 m beyond the solid wall nor one standing right behind it (within footRadius) is killed.
+			const shot: RoamShot = {
+				from: slantFrom,
+				to: end.point,
+				travelMs: 100,
+				lands: 'world',
+				kind: 'pulse',
+				through: end.through!
+			};
+			expect(
+				pilotKiller(
+					[shot],
+					[],
+					{ x: WALL_X + (WALL_X - GLASS_X) * (20 / 30), y: 10.5 - 0.9, z: part.z1 + 20 },
+					DEATH,
+					world.occluders
+				)
+			).toBeNull();
+			expect(
+				pilotKiller(
+					[shot],
+					[],
+					{ x: WALL_X, y: 10.5 - 0.9, z: part.z1 + 1 },
+					DEATH,
+					world.occluders
+				)
+			).toBeNull();
+		});
+
+		it('a round entering through broken glass stops on and breaks an intact far pane, and exits only if the far pane is also broken (#2093)', () => {
+			const southPane = paneAt(world.panes!, { x: GLASS_X, y: 10.5, z: WALL_Z }, dir)!;
+			const northPane = paneAt(
+				world.panes!,
+				{ x: GLASS_X, y: 10.5, z: part.z1 },
+				{ x: 0, y: 0, z: -1 }
+			)!;
+			expect(southPane).not.toBeNull();
+			expect(northPane).not.toBeNull();
+			const beyond = { x: GLASS_X, y: 10.5, z: part.z1 + 30 };
+
+			// Intact far pane stops the round and takes the hit.
+			const intact = roundEnd(world.occluders, from, beyond, 'enemyRound', {
+				panes: world.panes!,
+				broken: new Set([southPane.id])
+			});
+			expect(intact.reached).toBe(false);
+			expect(intact.point.z).toBeCloseTo(part.z1, 3);
+			expect(intact.hit).toBe(northPane.id);
+			expect(intact.through).toEqual([southPane.id]);
+
+			// Broken far pane lets the round out to the far side and can kill an exposed pilot there.
+			const bothBroken = roundEnd(world.occluders, from, beyond, 'enemyRound', {
+				panes: world.panes!,
+				broken: new Set([southPane.id, northPane.id])
+			});
+			expect(bothBroken.reached).toBe(true);
+			expect(bothBroken.point).toEqual(beyond);
+			expect(bothBroken.hit).toBeUndefined();
+			expect(bothBroken.through).toEqual([southPane.id, northPane.id]);
+			const outShot: RoamShot = {
+				from,
+				to: bothBroken.point,
+				travelMs: 100,
+				lands: 'world',
+				kind: 'pulse',
+				through: bothBroken.through!
+			};
+			expect(
+				pilotKiller(
+					[outShot],
+					[],
+					{ x: GLASS_X, y: 10.5 - 0.9, z: part.z1 + 20 },
+					DEATH,
+					world.occluders
+				)
+			).not.toBeNull();
+		});
+
+		it('a round entering through broken glass stops on the roof when angled upward (#2093)', () => {
+			const southPane = paneAt(world.panes!, { x: GLASS_X, y: 10.5, z: WALL_Z }, dir)!;
+			// Enters south pane at (42, 10.5, 50), rises past y1 = 24 before reaching the north wall.
+			const lowFrom = { x: GLASS_X, y: 1.5, z: WALL_Z - 15 };
+			const highAim = { x: GLASS_X, y: 40.5, z: part.z1 + 20 };
+			const end = roundEnd(world.occluders, lowFrom, highAim, 'enemyRound', {
+				panes: world.panes!,
+				broken: new Set([southPane.id])
+			});
+			expect(end.reached).toBe(false);
+			expect(end.point.y).toBeCloseTo(part.y1, 3);
+			expect(end.point.z).toBeLessThan(part.z1);
+			expect(end.hit).toBeUndefined();
+			expect(end.through).toEqual([southPane.id]);
+		});
 	});
 
 	describe('the officer at a window', () => {
