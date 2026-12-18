@@ -125,8 +125,8 @@ export interface RunDolls {
 	 * building's rooftop doll, `<b>.i` its indoor ones.
 	 */
 	readonly fresh: readonly string[];
-	/** The clock (ms) they came at; -Infinity before any wave was cleared. */
-	readonly freshAt: number;
+	/** The clock (ms) they came at; null before any wave was cleared (#1979: JSON-safe). */
+	readonly freshAt: number | null;
 }
 
 /** The dolls the city starts with (#1822): the first indoor buildings up to `startIndoor` dolls, and `startRoofs` roofs. */
@@ -143,7 +143,7 @@ export function startDolls(order: DollOrder, t: DollTuning = DOLLS): RunDolls {
 		roofs: order.roofs.slice(0, t.startRoofs),
 		down: [],
 		fresh: [],
-		freshAt: -Infinity
+		freshAt: null
 	};
 }
 

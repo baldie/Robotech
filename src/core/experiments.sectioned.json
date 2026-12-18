@@ -34,23 +34,6 @@
 		]
 	},
 	{
-		"param": "economy",
-		"label": "Endless economy",
-		"about": "Dolls become Protoculture (rooftop ones worth more) arriving each wave: a countdown between waves, and at a depot 1-7 buy missiles, a beacon or gun and armour upgrades; N is Ready",
-		"issue": 1616,
-		"kind": "switch",
-		"options": [
-			{
-				"value": null,
-				"label": "Off"
-			},
-			{
-				"value": "on",
-				"label": "On"
-			}
-		]
-	},
-	{
 		"param": "endlessboss",
 		"label": "Endless: the boss",
 		"about": "Endless waves: the boss in every wave (today), or every fifth wave (5, 10, 15) with the rest bought from a growing budget (spec 8.3)",

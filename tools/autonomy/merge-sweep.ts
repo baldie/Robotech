@@ -41,6 +41,12 @@
 //      tested tree. Red: it tests the first half, down to one, and names the
 //      culprit on its PR. While a batch runs nothing else merges; on a red
 //      main the batch is closed and 6 applies. One ready PR: 6 as before.
+//   9. the pipeline lane (#1970): a ready PR whose every file is under
+//      tools/autonomy/, tools/ci/, docs/direction/ or .claude/agents/ goes
+//      before any new batch and alone, lowest number first, one a pass: merged
+//      now when main allows it (6), else tested alone as a batch of one. It
+//      never shares a batch with game PRs. The gates are the same; a running
+//      batch is left to finish first.
 //
 // Then it flags stuck agent PRs (#1024): an `issue-*` PR that conflicts with
 // main or has `ci` / `visual` red, untouched for 30 minutes, gets the `stuck`
@@ -86,7 +92,8 @@ import {
 	isCulprit,
 	nextSuspects,
 	parseBatchState,
-	planBatch,
+	isPipelineOnly,
+	planLane,
 	settledRun,
 	tddLines,
 	type BatchMember,
@@ -1111,11 +1118,32 @@ async function runBatchPass(
 
 	// The next batch, on main's head now.
 	const ready = await readyForBatch(deps, list, deploys, suspects, b.cap ?? BATCH_CAP);
-	const members = planBatch(
-		ready.map((p) => p.number),
-		suspects,
-		b.cap ?? BATCH_CAP
-	);
+	const plan = planLane(ready, suspects, b.cap ?? BATCH_CAP);
+	let members: number[];
+	if ('pipeline' in plan) {
+		// The pipeline lane (#1970): first and alone, one a pass.
+		const n = plan.pipeline;
+		if (merged.length > 0) return { handled: true, merged };
+		const pr = ready.find((p) => p.number === n)!;
+		deps.log(`#${n}: pipeline lane (#1970): merges first and alone`);
+		// A bisect under way keeps its suspects in the batch body, so the lane rides one.
+		const verdict: Verdict = suspects.length
+			? { merge: false, reason: 'a red batch is being bisected' }
+			: await mainAllows(deps, pr, main, [], false);
+		if (verdict.merge) {
+			try {
+				await deps.merge(n, pr.headSha);
+				deps.log(`#${n}: merged ${pr.headSha.slice(0, 7)} (${verdict.reason}, pipeline lane)`);
+				return { handled: true, merged: [n] };
+			} catch (e) {
+				deps.log(`#${n}: merge refused, ${(e as Error).message}`);
+				return { handled: true, merged };
+			}
+		}
+		// Main's ci has not passed on its head: tested alone there, a batch of one.
+		deps.log(`#${n}: ${verdict.reason}; tested alone on main as a batch of one`);
+		members = [n];
+	} else members = plan.batch;
 	if (members.length === 0) return { handled: merged.length > 0, merged };
 	const ref = batchRef(main.head, members);
 	try {
@@ -1138,7 +1166,8 @@ async function runBatchPass(
 				deps.log(`#${n}: could not join the batch, ${(e as Error).message}`);
 			}
 		}
-		const lone = inBatch.length === 1 && !suspects.includes(inBatch[0]!.number);
+		const lone =
+			inBatch.length === 1 && !suspects.includes(inBatch[0]!.number) && !('pipeline' in plan);
 		if (inBatch.length === 0 || lone) {
 			await b.deleteBranch(ref);
 			deps.log(
@@ -1185,18 +1214,35 @@ export function staleReason(st: BatchState, list: OpenPr[], mainHead: string): s
 	return null;
 }
 
-/** The PRs the one-at-a-time sweep would merge now, less culprits, held and stuck ones. */
+/** Whether every file the PR changes is pipeline (#1970). Unreadable: no. */
+async function pipelineOnly(deps: SweepDeps, n: number): Promise<boolean> {
+	if (!deps.prFiles) return false;
+	try {
+		return isPipelineOnly(await deps.prFiles(n));
+	} catch (e) {
+		deps.log(`#${n}: could not read its files for the pipeline lane, ${(e as Error).message}`);
+		return false;
+	}
+}
+
+/**
+ * The PRs the one-at-a-time sweep would merge now, less culprits, held and
+ * stuck ones, each marked pipeline-only or not (#1970). Past `cap` game PRs it
+ * still looks for a pipeline-only one.
+ */
 async function readyForBatch(
 	deps: SweepDeps,
 	list: OpenPr[],
 	deploys: number,
 	suspects: number[],
 	cap: number
-): Promise<OpenPr[]> {
-	const ready: OpenPr[] = [];
+): Promise<(OpenPr & { pipeline: boolean })[]> {
+	const ready: (OpenPr & { pipeline: boolean })[] = [];
 	for (const pr of list) {
-		if (suspects.length === 0 && ready.length >= cap) break;
 		if ((pr.labels ?? []).some((l) => KEEP_OUT.includes(l))) continue;
+		const pipeline = await pipelineOnly(deps, pr.number);
+		const full = suspects.length === 0 && ready.filter((r) => !r.pipeline).length >= cap;
+		if (full && !pipeline) continue;
 		const fresh = await deps.getPr(pr.number);
 		if (fresh.draft) continue;
 		const runs = await deps.checkRuns(pr.headSha);
@@ -1219,7 +1265,7 @@ async function readyForBatch(
 			deps.log(`#${pr.number}: not batched, named culprit of a red merge batch`);
 			continue;
 		}
-		ready.push(pr);
+		ready.push({ ...pr, pipeline });
 	}
 	return ready;
 }

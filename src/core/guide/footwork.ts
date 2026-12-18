@@ -180,10 +180,8 @@ export interface FootInput {
 export const freeHalf = (width: number): number => Math.max(0, width / 2 - KERB);
 
 /** A number that changes whenever the foe is hit: its hull's hits left, and its shield's last hit. */
-export function markOf(left: number, shieldHitAt: number | undefined): number {
-	return (
-		left * 4096 + (shieldHitAt !== undefined && Number.isFinite(shieldHitAt) ? shieldHitAt : 0)
-	);
+export function markOf(left: number, shieldHitAt: number | null | undefined): number {
+	return left * 4096 + (shieldHitAt != null && Number.isFinite(shieldHitAt) ? shieldHitAt : 0);
 }
 
 /** One fixed step of a foe's footing. Off its stand-off, it is back in line: nothing held. */

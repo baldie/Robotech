@@ -120,9 +120,9 @@ export type Mark =
 
 /** One foe's tactics, kept in its roam state. */
 export interface Tactic {
-	/** Where it last saw you, and ms since. */
+	/** Where it last saw you, and ms since (null: never, #1979: JSON-safe). */
 	readonly seen: Vec3 | null;
-	readonly seenMs: number;
+	readonly seenMs: number | null;
 	readonly hunch: Hunch | null;
 	/** The officer: its ambush post and the door it watches, and ms it has had them. */
 	readonly post: Vec3 | null;
@@ -130,8 +130,8 @@ export interface Tactic {
 	readonly postMs: number;
 	/** The officer: ms to its callout going out, null for none coming. */
 	readonly callMs: number | null;
-	/** ...ms since the last went out. */
-	readonly sinceCall: number;
+	/** ...ms since the last went out; null before any. */
+	readonly sinceCall: number | null;
 	/** Set on the step its callout goes out: where it had you. `command` passes it on and clears it. */
 	readonly calling: Vec3 | null;
 	/** The boss: the cars it has smashed, and the spot its sweep was laid out for. */
@@ -148,13 +148,13 @@ export interface Tactic {
 export function createTactic(): Tactic {
 	return {
 		seen: null,
-		seenMs: Infinity,
+		seenMs: null,
 		hunch: null,
 		post: null,
 		door: null,
 		postMs: 0,
 		callMs: null,
-		sinceCall: Infinity,
+		sinceCall: null,
 		calling: null,
 		smashed: [],
 		swept: null,
@@ -285,7 +285,13 @@ export interface TacticInput {
 }
 
 /** The hunch from this step's signs: a sighting at a door, a noise from inside. */
-function hunchOf(was: Tactic, seen: Vec3 | null, seenMs: number, i: TacticInput, t: TacticsTuning) {
+function hunchOf(
+	was: Tactic,
+	seen: Vec3 | null,
+	seenMs: number | null,
+	i: TacticInput,
+	t: TacticsTuning
+) {
 	const w = i.world;
 	let hunch = was.hunch && { ...was.hunch, ms: was.hunch.ms + i.dtMs };
 	const q = i.quarry;
@@ -294,7 +300,7 @@ function hunchOf(was: Tactic, seen: Vec3 | null, seenMs: number, i: TacticInput,
 	// It has you in the open: no guessing.
 	if (sees && inside < 0) return null;
 	// It saw you go in: last had you at its door, and you are under that roof.
-	if (inside >= 0 && seen && seenMs <= t.seenMs) {
+	if (inside >= 0 && seen && seenMs !== null && seenMs <= t.seenMs) {
 		const { lot } = w.buildings[inside]!;
 		if (toRect(lot, seen) <= t.door)
 			hunch = {
@@ -335,7 +341,7 @@ export function stepTactic(
 	const alert = i.alert;
 	const sees = !!alert?.sees && alert.state === 'spotted';
 	const seen = sees ? i.quarry.position : was.seen;
-	const seenMs = sees ? 0 : was.seenMs + i.dtMs;
+	const seenMs = sees ? 0 : was.seenMs === null ? null : was.seenMs + i.dtMs;
 	const hunch = tactical(i.role) ? hunchOf(was, seen, seenMs, i, t) : null;
 	let tactic: Tactic = { ...was, seen, seenMs, hunch, calling: null };
 	const exposed = sees && (!i.quarry.afoot || shelterOf(w, i.quarry.position) < 0);
@@ -345,8 +351,11 @@ export function stepTactic(
 	if (i.role === 'officer') {
 		// The callout: on spotting you, and again while it still sees you.
 		let { callMs, sinceCall } = tactic;
-		sinceCall += i.dtMs;
-		if (callMs === null && (i.raised === 'spotted' || (sees && sinceCall >= t.callout.againMs)))
+		if (sinceCall !== null) sinceCall += i.dtMs;
+		if (
+			callMs === null &&
+			(i.raised === 'spotted' || (sees && (sinceCall === null || sinceCall >= t.callout.againMs)))
+		)
 			callMs = t.callout.delayMs;
 		let calling: Vec3 | null = null;
 		if (callMs !== null) {
@@ -379,9 +388,10 @@ export function stepTactic(
 	}
 
 	if (i.role === 'boss') {
-		// Sure you are inside: it brings the building down.
-		if (hunch && certaintyOf(hunch, t) >= t.sure) {
-			const b = w.buildings[hunch.building]!;
+		// Sure you are inside: it brings the building down. Never a depot (#1955): a bunker.
+		const siege = hunch && !w.buildings[hunch.building]?.bunker ? hunch : null;
+		if (siege && certaintyOf(siege, t) >= t.sure) {
+			const b = w.buildings[siege.building]!;
 			const goal = {
 				x: (b.lot.x0 + b.lot.x1) / 2,
 				y: b.top / 2,
@@ -394,7 +404,7 @@ export function stepTactic(
 					stand: t.siege.stand,
 					lot: b.lot,
 					face: goal,
-					mark: { kind: 'building', building: hunch.building },
+					mark: { kind: 'building', building: siege.building },
 					height: b.top + t.siege.over
 				}
 			};

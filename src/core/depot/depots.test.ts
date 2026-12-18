@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { groundTop } from '../city/ground';
 import { macrossCity } from '../city/levels';
 import { gap } from '../city/placement';
-import { Ruins } from '../city/ruin';
+import { Ruins, pickDepotFall, rubbleShape, type RuinEvent } from '../city/ruin';
 import { deadEndLot, lotOnLegs } from '../city/reach';
 import { placeSupplies } from '../city/supplies';
 import { SUPPLIES } from '../meters/supplies';
@@ -13,7 +13,6 @@ import {
 	footOf,
 	pickDepots,
 	pickRepair,
-	toughenLastDepot,
 	withDepots
 } from './depots';
 
@@ -147,50 +146,77 @@ describe('the depots as bunkers (#1074)', () => {
 	});
 });
 
-describe('the last depot standing (#446, David)', () => {
-	it('takes 1.5 times the hits, its damage kept as a share', () => {
-		const city = withDepots(layout);
-		const ids = depotsOf(city).map((d) => d.building);
-		expect(ids.length).toBeGreaterThanOrEqual(2);
-		// #454's buildings: no last leg's floor (#1632) to wait out between the hits.
-		const ruins = new Ruins(city, { floor: false });
-		const [last, ...rest] = ids as [number, ...number[]];
-		const fresh = ruins.health(last);
-		// The one that will be last loses a third first.
-		harm(ruins, last, Math.round(fresh.max / 3));
-		const hurt = ruins.health(last);
-		expect(hurt.hp).toBeLessThan(hurt.max);
-		expect(toughenLastDepot(ruins, ids)).toBeNull();
-		// Then the others come down.
-		for (const id of rest) {
-			harm(ruins, id, ruins.health(id).max + 1);
-			expect(ruins.standing(id)).toBe(false);
-		}
-		expect(toughenLastDepot(ruins, ids)).toBe(last);
-		const now = ruins.health(last);
-		expect(now.max).toBeCloseTo(hurt.max * DEPOT.lastToughness, 9);
-		expect(now.hp).toBeCloseTo(hurt.hp * DEPOT.lastToughness, 9);
-		expect(now.hp / now.max).toBeCloseTo(hurt.hp / hurt.max, 9);
-		// It takes 1.5 times the hits it had left to bring down.
-		harm(ruins, last, hurt.hp);
-		expect(ruins.standing(last)).toBe(true);
-		harm(ruins, last, now.hp - hurt.hp + 1);
-		expect(ruins.standing(last)).toBe(false);
-		// Once: asking again changes nothing.
-		expect(toughenLastDepot(ruins, ids)).toBeNull();
-		// A new run: every building as tough as its size again.
-		ruins.reset();
-		expect(ruins.health(last)).toMatchObject({ hp: fresh.max, max: fresh.max });
-		expect(ruins.toughened(last)).toBe(false);
+describe('depots can never be destroyed (#1955, David: "underground bunkers basically")', () => {
+	const city = withDepots(layout);
+	const ids = depotsOf(city).map((d) => d.building);
+	const centre = (id: number) => {
+		const b = city.buildings[id]!;
+		const f = footOf(b);
+		return { x: (f.x0 + f.x1) / 2, y: b.parts[0]!.y0 + 1, z: (f.z0 + f.z1) / 2 };
+	};
+
+	it("?depotfall=on alone brings back #454's falling depots (sim, comparison only)", () => {
+		expect(pickDepotFall('')).toBe(false);
+		expect(pickDepotFall('?depotfall=off')).toBe(false);
+		expect(pickDepotFall('?depotfall=on')).toBe(true);
+		expect(pickDepotFall('?depotfall=1')).toBe(true);
 	});
 
-	it('is never toughened while two stand, nor once none does', () => {
-		const city = withDepots(layout);
-		const ids = depotsOf(city).map((d) => d.building);
-		const ruins = new Ruins(city);
-		expect(toughenLastDepot(ruins, ids)).toBeNull();
-		for (const id of ids) harm(ruins, id, ruins.health(id).max + 1);
-		expect(toughenLastDepot(ruins, ids)).toBeNull();
+	it('takes no harm from rounds, missiles or slams: never hurt, never rumbling, never down', () => {
+		expect(ids.length).toBeGreaterThanOrEqual(2);
+		for (const floor of [true, false]) {
+			const ruins = new Ruins(city, { floor });
+			for (const id of ids) {
+				const at = centre(id);
+				const fresh = ruins.health(id);
+				const events: RuinEvent[] = [];
+				for (let i = 0; i < 60; i++) {
+					expect(ruins.hit('round', at, i)).not.toContain(id);
+					ruins.hit('missile', at, i);
+					ruins.hit('slam', at, i, 1);
+					ruins.hit('dumbfire', at, i);
+					events.push(...ruins.step(i));
+				}
+				// Long past any last leg's floor.
+				events.push(...ruins.step(60 + 600));
+				expect(events.filter((e) => e.building === id)).toEqual([]);
+				expect(ruins.health(id)).toMatchObject({ hp: fresh.max, stage: 'standing', level: 0 });
+				expect(ruins.damageStage(id)).toBeNull();
+				expect(ruins.standing(id)).toBe(true);
+				expect(ruins.fallen(id)).toBe(false);
+				expect(ruins.hits(id)).toEqual([]);
+			}
+		}
+	});
+
+	it('a building next door still comes down, beside it', () => {
+		const ruins = new Ruins(city, { floor: false });
+		const id = ids[0]!;
+		const next = ruins.near(centre(id), 200).find((n) => !city.buildings[n.id]!.depot)!;
+		expect(next).toBeDefined();
+		harm(ruins, next.id, ruins.health(next.id).max + 1);
+		expect(ruins.standing(next.id)).toBe(false);
+		expect(ruins.standing(id)).toBe(true);
+	});
+
+	it("its neighbours' rubble stops at its lot line (#1771 stands)", () => {
+		const inside = (a: { x0: number; x1: number; z0: number; z1: number }, b: typeof a) =>
+			Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 0.01 &&
+			Math.min(a.z1, b.z1) - Math.max(a.z0, b.z0) > 0.01;
+		for (const id of ids) {
+			const lot = city.buildings[id]!.lot;
+			city.buildings.forEach((b, other) => {
+				if (other === id || b.depot) return;
+				expect(inside(rubbleShape(city, other).foot, lot)).toBe(false);
+			});
+		}
+	});
+
+	it('with ?depotfall=on, falls as #454 built it', () => {
+		const ruins = new Ruins(city, { floor: false, depotFall: true });
+		const id = ids[0]!;
+		harm(ruins, id, ruins.health(id).max + 1);
+		expect(ruins.standing(id)).toBe(false);
 	});
 });
 

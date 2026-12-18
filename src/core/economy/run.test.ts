@@ -159,17 +159,13 @@ describe('the economy in a run (#1616)', () => {
 		expect(countdownLeft(between(farOff, 0, 0), { ...r, economy: null })).toBeNull();
 	});
 
-	it('opens the store only at a standing depot in the countdown', () => {
+	it('opens the store only at a depot in the countdown', () => {
 		expect(storeNow(between(atRack, 5), r)).toBe(rack.building);
 		expect(storeNow(between(farOff, 5), r)).toBeNull();
 		const fighting = between(atRack, 5, 0);
 		expect(
 			storeNow({ ...fighting, waves: { ...fighting.waves!, phase: 'fighting' } }, r)
 		).toBeNull();
-		const fallen = between(atRack, 5, 0, {
-			repair: { ...fighting.repair!, gone: [rack.building] }
-		});
-		expect(storeNow(fallen, r)).toBeNull();
 	});
 
 	it('sells a salvo restock into the bay wherever the Veritech is parked', () => {

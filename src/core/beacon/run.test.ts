@@ -210,7 +210,7 @@ describe('the targeting beacon in a run (#927)', () => {
 
 	it('with the hand full, taking it off its shelf swaps: the kit put down as a drop would (#1254)', () => {
 		const base = standing(site.at);
-		const full: Run = { ...base, repair: { toolkit: true, heldMs: 400, rack: 3, gone: [] } };
+		const full: Run = { ...base, repair: { toolkit: true, heldMs: 400, rack: 3 } };
 		expect(beaconNow(full, r)).toBe('take');
 		const manual = step(full, { drop: true }).run.hand!.dropped;
 		const s = step(full, { press: true });

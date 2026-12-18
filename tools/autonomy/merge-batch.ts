@@ -92,6 +92,39 @@ export function planBatch(ready: number[], suspects: number[], cap: number = BAT
 	return batch.length >= 2 ? batch : [];
 }
 
+/**
+ * The pipeline lane (#1970, Keel H3-pipeline-lane; David on #1883: "I don't
+ * want Keel's fixes to be stuck in the very queue it's trying to fix"). A PR
+ * is pipeline-only when every file it changes is under these folders.
+ */
+export const PIPELINE_DIRS = ['tools/autonomy/', 'tools/ci/', 'docs/direction/', '.claude/agents/'];
+
+/** Every changed file under PIPELINE_DIRS; an empty list is not. */
+export function isPipelineOnly(files: readonly string[]): boolean {
+	return files.length > 0 && files.every((f) => PIPELINE_DIRS.some((d) => f.startsWith(d)));
+}
+
+/**
+ * The next step for the ready PRs, in queue order (#1970): the lowest-numbered
+ * pipeline-only PR goes first and alone; else the next batch of the rest
+ * (planBatch). A pipeline-only PR never shares a batch with game PRs.
+ */
+export function planLane(
+	ready: { number: number; pipeline: boolean }[],
+	suspects: number[],
+	cap: number = BATCH_CAP
+): { pipeline: number } | { batch: number[] } {
+	const pipe = ready.filter((r) => r.pipeline).map((r) => r.number);
+	if (pipe.length > 0) return { pipeline: Math.min(...pipe) };
+	return {
+		batch: planBatch(
+			ready.map((r) => r.number),
+			suspects,
+			cap
+		)
+	};
+}
+
 /** The suspects after a batch: a red one's members, a green one's carried less what merged. */
 export function nextSuspects(state: BatchState, red: boolean): number[] {
 	const members = state.members.map((m) => m.number);

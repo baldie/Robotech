@@ -188,14 +188,14 @@ export interface Mia {
 export interface DeathState {
 	/** Hull hits taken: never more than `hullMax`. Only repair (#446) or a new run clears them. */
 	readonly hits: number;
-	/** When the last one landed, ms; -Infinity before any. */
-	readonly hitAt: number;
+	/** When the last one landed, ms; null before any (#1979: JSON-safe). */
+	readonly hitAt: number | null;
 	/** Set once, by the killing blow; the run stops there. */
 	readonly mia: Mia | null;
 }
 
 export function createDeath(): DeathState {
-	return { hits: 0, hitAt: -Infinity, mia: null };
+	return { hits: 0, hitAt: null, mia: null };
 }
 
 /**
@@ -227,7 +227,7 @@ export function hullStruck(
 	tuning: DeathTuning,
 	from: Vec3 | null = null
 ): DeathState {
-	if (death.mia || clock - death.hitAt < tuning.hullGapMs - 1e-6) return death;
+	if (death.mia || clock - (death.hitAt ?? -Infinity) < tuning.hullGapMs - 1e-6) return death;
 	const max = hullMax(death, tuning);
 	const hits = Math.min(max, death.hits + 1);
 	return {

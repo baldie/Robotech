@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cityWorld } from '../world/city';
 import { macrossCity } from '../city/levels';
+import { depotsOf, withDepots } from '../depot/depots';
 import { createHealth } from '../combat/damage';
 import { STEP_MS } from '../loop';
 import { REGULT } from '../mind/regult';
@@ -306,6 +307,30 @@ describe('officer and boss tactics (#910)', () => {
 			// It has you in the open: no siege.
 			const open = stepTactic(saw.tactic, input('boss', afoot(outside), spotted(outside, true)));
 			expect(open.plan).toBeNull();
+		});
+
+		it('never sets out to bring a depot down (#1955): it is a bunker', () => {
+			const bunkered = {
+				...world,
+				buildings: world.buildings.map((b, i) => (i === k ? { ...b, bunker: true as const } : b))
+			};
+			const at = (role: Role, q: Quarry, a: Alert | undefined) => ({
+				...input(role, q, a),
+				world: bunkered
+			});
+			const seen = stepTactic(createTactic(), at('boss', afoot(outside), spotted(outside, true)));
+			const went = stepTactic(seen.tactic, at('boss', afoot(inside), spotted(outside, false)));
+			// It is sure you are in there, and still never makes the building its mark.
+			expect(certaintyOf(went.tactic.hunch)).toBeGreaterThanOrEqual(TACTICS.sure);
+			expect(went.plan?.mark?.kind).not.toBe('building');
+		});
+
+		it('reads every depot in the city as a bunker, and nothing else (#1955)', () => {
+			const city = withDepots(layout);
+			const ids = depotsOf(city).map((d) => d.building);
+			const w = roamWorld(city, cityWorld(city));
+			expect(ids.length).toBeGreaterThan(0);
+			w.buildings.forEach((b, i) => expect(!!b.bunker).toBe(ids.includes(i)));
 		});
 
 		it('pours its guns and cannon into that building, and they land on it', () => {

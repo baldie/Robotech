@@ -20,7 +20,6 @@ import { CITY_FLOOR } from '../guardian/floor';
 import type { Box } from '../collision/proxy';
 import type { Vec3 } from '../math';
 import { createProtoculture, type Protoculture } from '../onfoot/protoculture';
-import { pickEconomy } from '../economy/economy';
 import { pickWaves } from '../waves/waves';
 import { createFootWorld, type FootWorld } from '../onfoot/world';
 import { pickShelves, shelvesOf } from '../onfoot/shelfGoods';
@@ -111,8 +110,8 @@ export function simProtoculture(sim: CitySim, search: string, lowPower: boolean)
 		const options = {
 			offices: pickOffices(search),
 			windows: true,
-			// Rooftop dolls (#1822), with the Endless economy.
-			roofs: pickEconomy(search) !== null && pickWaves(search) !== null
+			// Rooftop dolls (#1822), with the economy: on with the waves (#1777 A).
+			roofs: pickWaves(search) !== null
 		};
 		protocultures.set(sim, (p = createProtoculture(world, options)));
 	}

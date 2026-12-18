@@ -147,7 +147,10 @@ describe('the mid-street turn (#1150): a foe counts how far along the street it 
 			const out: number[] = [];
 			for (let k = 0; k < (12 * 1000) / STEP_MS; k++) {
 				if (l.shield && k % 24 === 0)
-					l = { ...l, shield: { ...l.shield, hitAt: l.shield.hitAt + 1 } };
+					l = {
+						...l,
+						shield: { ...l.shield, hitAt: l.shield.hitAt === null ? null : l.shield.hitAt + 1 }
+					};
 				l = stepRoam(l, rules, quarry, STEP_MS).lead;
 				// Only while it falls back: once over, it hunts, and counts as any foe does.
 				if ((l.roam!.retreat?.phase ?? 'none') === 'none') {

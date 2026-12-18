@@ -176,7 +176,6 @@ import type { CassetteSites } from './cassette/sites';
 import { songRoute, songStart, type StreetGraph } from './cassette/songRun';
 import {
 	createRepair,
-	depotFell,
 	emptyRacks,
 	holdRepair,
 	rackAt,
@@ -819,9 +818,9 @@ export interface RunRules {
 		readonly warn?: BarrageTuning | null;
 	} | null;
 	/**
-	 * The endless-waves economy (#1616, Options > Experimental): dolls are the
+	 * The endless-waves economy (#1616, on for everyone, #1777 A): dolls are the
 	 * wallet's, not the bars', the waves' quiet is a countdown, and the depots
-	 * sell in it (core/economy). Absent or null: today's, no store.
+	 * sell in it (core/economy). Absent or null (space): no wallet, no store.
 	 */
 	readonly economy?: EconomyTuning | null;
 	/**
@@ -1447,7 +1446,7 @@ export function createRun(
 		hangar: rules.spare && rules.death ? createHangar(rules.spare.tuning) : null,
 		// Every disc back on its shelf, every boombox standing, every run (#450, #1482), a retry too.
 		...(rules.cassette ? { cassette: createCassette(rules.cassette.sites) } : {}),
-		// No toolkit, and every depot standing, every run (#446), a retry too.
+		// No toolkit every run (#446), a retry too. Every depot stands for good (#1955).
 		...(rules.repair ? { repair: createRepair() } : {}),
 		// An empty hand and nothing on the ground, every run (#918), a retry too.
 		...(rules.hand ? { hand: createHand() } : {}),
@@ -1795,7 +1794,7 @@ function flewBy(step: RunStep, rules: RunRules): RunStep {
 		? boxesNear(world, p.x, p.z, FLYBY.leave, LAYER.BUILDING).map((e) => e.box)
 		: [];
 	const next = stepFlyby(was, run.craft, flying, walls, STEP_MS);
-	if (!next.pass && next.state.armed === was.armed && !run.flyby && next.state.sinceMs === Infinity)
+	if (!next.pass && next.state.armed === was.armed && !run.flyby && next.state.sinceMs === null)
 		return step;
 	const moved = { ...step, run: { ...run, flyby: next.state } };
 	return next.pass ? { ...moved, flyby: next.pass } : moved;
@@ -1900,7 +1899,8 @@ function alarmed(was: Run, step: RunStep, rules: RunRules): RunStep {
  * the intruder is knocked off its own course, easing back.
  */
 export interface RamState {
-	readonly lastAt: number;
+	/** Null before the first (#1979: JSON-safe). */
+	readonly lastAt: number | null;
 	readonly craftDrift: Vec3;
 	readonly foeDrift: Vec3;
 	readonly foeOffset: Vec3;
@@ -1908,7 +1908,7 @@ export interface RamState {
 
 const STILL: Vec3 = { x: 0, y: 0, z: 0 };
 const IDLE_RAM: RamState = {
-	lastAt: -Infinity,
+	lastAt: null,
 	craftDrift: STILL,
 	foeDrift: STILL,
 	foeOffset: STILL
@@ -2199,7 +2199,8 @@ function contactStep(step: RunStep, before: Run, knocked: Run, rules: RunRules):
 			const craftAt = refs[c.a]!.who === 'craft' ? c.a : refs[c.b]!.who === 'craft' ? c.b : -1;
 			if (craftAt < 0) continue;
 			const other = refs[craftAt === c.a ? c.b : c.a]!;
-			if (c.closing <= t.minClosing || run.clock - lastAt < t.cooldownMs - 1e-6) continue;
+			if (c.closing <= t.minClosing || run.clock - (lastAt ?? -Infinity) < t.cooldownMs - 1e-6)
+				continue;
 			lastAt = run.clock;
 			const damage = ramDamage(c.closing, t);
 			const weight = Math.min(1, c.closing / t.fullSpeed);
@@ -2275,13 +2276,6 @@ export function buildingFell(run: Run, rules: RunRules, building: number): Run {
 	if (run.dolls) {
 		const down = dollsDown(run.dolls, building);
 		if (down !== run.dolls) run = { ...run, dolls: { ...run.dolls, ...down } };
-	}
-	// A depot's rack goes with it, for the run (#446).
-	const r = run.repair;
-	const racks = rules.repair?.racks;
-	if (r && racks) {
-		const fallen = depotFell(r, racks, building);
-		if (fallen !== r) run = { ...run, repair: fallen };
 	}
 	// The beacon's shelf down with it still there (#927): no strike this run.
 	const site = rules.beacon?.site;
@@ -2695,12 +2689,11 @@ export function racksOut(run: Run): number[] {
 }
 
 /**
- * Whether a dropped item's home stands (#924): a kit's rack (none to go
- * back to, it just goes), Minmei's record store. Down, it lies there for good.
+ * Whether a dropped item's home stands (#924): a kit's rack (always: a depot
+ * never falls, #1955), Minmei's record store. Down, it lies there for good.
  */
 export function homeStands(run: Run, rules: RunRules, item: Item): boolean {
-	if (item.kind === 'kit')
-		return item.rack == null || !(run.repair?.gone ?? []).includes(item.rack);
+	if (item.kind === 'kit') return true;
 	if (item.kind === 'beacon') {
 		const shelf = rules.beacon?.site.building;
 		return shelf !== undefined && !(run.hand?.homesDown ?? []).includes(shelf);
@@ -2960,14 +2953,7 @@ function useRepair(
 		if (!pressed) return step;
 		const pilot = run.foot?.position;
 		const from = pilot
-			? rackAt(
-					r,
-					rules.repair.racks,
-					pilot,
-					racksOut(run),
-					rules.repair.tuning,
-					facesSpot(run, rules)
-				)
+			? rackAt(rules.repair.racks, pilot, racksOut(run), rules.repair.tuning, facesSpot(run, rules))
 			: null;
 		return {
 			...step,
@@ -2980,7 +2966,7 @@ function useRepair(
 	if (!held.done) return { ...step, run: { ...run, repair: held.repair } };
 	return {
 		...step,
-		run: { ...run, repair: held.repair, death: { ...run.death, hits: 0, hitAt: -Infinity } },
+		run: { ...run, repair: held.repair, death: { ...run.death, hits: 0, hitAt: null } },
 		repair: { taken: false, repaired: true }
 	};
 }
@@ -3432,16 +3418,14 @@ export function countdownLeft(run: Run, rules: RunRules): number | null {
 	return secondsLeft(w.phaseMs, economy);
 }
 
-/** Within reach of a standing depot's rack (#1616): its building, or null. */
+/** Within reach of a depot's rack (#1616): its building, or null. A depot never falls (#1955). */
 function depotNear(run: Run, rules: RunRules): number | null {
 	const economy = rules.economy;
 	const racks = rules.repair?.racks;
 	if (!economy || !racks || playerModeOf(run) !== 'foot' || run.drive || run.tramRide) return null;
 	const pilot = bodyAt(run);
-	const gone = run.repair?.gone ?? [];
 	const rack = racks.find(
 		(k) =>
-			!gone.includes(k.building) &&
 			Math.hypot(pilot.x - k.at.x, pilot.z - k.at.z) <= economy.reach &&
 			Math.abs(pilot.y - k.at.y) <= economy.sameFloor
 	);
@@ -3602,7 +3586,8 @@ export function dollNew(
 	p: { readonly id: string; readonly building: number }
 ): boolean {
 	const d = run.dolls;
-	if (!d || !rules.economy || run.clock - d.freshAt > rules.economy.countdownMs) return false;
+	if (!d || !rules.economy || run.clock - (d.freshAt ?? -Infinity) > rules.economy.countdownMs)
+		return false;
 	return dollFresh(d, p) && !d.taken.includes(p.id);
 }
 
@@ -4277,7 +4262,7 @@ export function raiseSpare(
 			spares: run.hangar.spares - 1,
 			bay,
 			wreck: lost ? { at: lost, atMs } : run.hangar.wreck,
-			firedAt: -Infinity,
+			firedAt: null,
 			...(waits ? { untouched: true } : {})
 		}
 	};

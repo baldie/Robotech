@@ -27,6 +27,7 @@ import {
 import {
 	pickInsideSmoke,
 	pickRuinFloor,
+	pickDepotFall,
 	pickRuins,
 	pickRuinStages,
 	ruinedWorld
@@ -84,7 +85,6 @@ import { CITY_LOOK, type CityLook } from './looks';
 import type { FootWorld } from '../../core/onfoot/world';
 import { createProtoculture, type Protoculture } from '../../core/onfoot/protoculture';
 import { pickupGuess } from '../../core/city/protoculture';
-import { pickEconomy } from '../../core/economy/economy';
 import { pickWaves } from '../../core/waves/waves';
 import { createRadar, type Radar, type Target as RadarTarget } from '../../core/onfoot/radar';
 import { createRadarPlanner, pickRadarMap } from '../../core/onfoot/radarPlan';
@@ -631,7 +631,12 @@ export function loadCityBiome(
 					prefabs,
 					// #1632: the last leg's floor and twice the toughness (`?ruinfloor=off`, sim);
 					// the rubble's long smoke goes with the stages' look (`?ruinstages=off`, view).
-					options: { floor: pickRuinFloor(search), longSmoke: pickRuinStages(search) },
+					// #1955: a depot never takes harm; `?depotfall=on` (sim) brings back #454's falling depots.
+					options: {
+						floor: pickRuinFloor(search),
+						longSmoke: pickRuinStages(search),
+						depotFall: pickDepotFall(search)
+					},
 					// #531's haze gives way to the inside's own smoke (#1709).
 					haze: !insideSmokeOn
 				})
@@ -1000,8 +1005,8 @@ function footKit(
 				offices: pickOffices(search),
 				// Window dolls (#1483, on for all since #1778): one or two behind second-floor windows.
 				windows: true,
-				// Rooftop dolls (#1822): with the Endless economy (and so the waves, #1819), on roofs a stair comes out on.
-				roofs: pickEconomy(search) !== null && pickWaves(search) !== null
+				// Rooftop dolls (#1822): with the economy (on with the waves, #1819, #1777 A), on roofs a stair comes out on.
+				roofs: pickWaves(search) !== null
 			})
 		: null;
 	return {
