@@ -51,6 +51,7 @@ import {
 	dollShown,
 	type Run,
 	type RunInput,
+	type RunOver,
 	type RunRules
 } from './core/run';
 import { levelOf, podTicks } from './core/economy/economy';
@@ -433,6 +434,7 @@ import {
 } from './core/feel/hitstop';
 import { createImpactFrame } from './ui/hud/impactFrame';
 import { createMia } from './ui/hud/mia';
+import { createNameEntry, pickNameEntry } from './ui/hud/nameEntry';
 import { miaTurnProgress, turnToKiller } from './core/camera/miaTurn';
 import {
 	absoluteYaw,
@@ -469,6 +471,7 @@ import {
 	createLoopback,
 	createNetClient,
 	shotHull,
+	shotKills,
 	shotStore,
 	shotWrecks,
 	spaceRulesData,
@@ -1572,6 +1575,9 @@ function chaseStages(): StartStage[] {
 	// `?shothull=N` (#1823, capture only; `sim`): the hull N hits in, for the HUD's hull ticks.
 	const hull = shotHull(search);
 	if (hull) stages.push({ kind: 'hull', hits: hull });
+	// `?shotkills=N` (#1589, capture only; `sim`): N grunts already down, for the score.
+	const kills = shotKills(search);
+	if (kills) stages.push({ kind: 'tally', kills });
 	return stages;
 }
 /**
@@ -1652,7 +1658,8 @@ function shotCamView(
 }
 /** MIA (#441): one press goes again once the stamp has landed. */
 function retryDue(): boolean {
-	if (menu.open) return false;
+	// The high score's name entry (#1589) holds the retry until it is saved or skipped.
+	if (menu.open || nameEntry?.open) return false;
 	// After the boss (#447): the victory stamp, then one press goes again.
 	if (canGoAgain(run.waves, rules.waves)) return true;
 	return !!rules.death && canRetry(run.death, run.clock, rules.death, collapseShotPlays());
@@ -1664,6 +1671,16 @@ const miaScreen = createMia(hud, () => {
 	if (retryDue()) reset(true);
 	canvas.focus({ preventScroll: true });
 });
+// The high score's name entry (#1589, Experimental `?hiscore=on`): at a run's end with a
+// score, once the stamp has landed. Render only reads: it opens on the run over's score.
+const nameEntry = pickNameEntry(search)
+	? createNameEntry(hud, {
+			saved: () => canvas.focus({ preventScroll: true }),
+			skipped: () => canvas.focus({ preventScroll: true })
+		})
+	: null;
+/** The run over waiting for its name entry (#1589): it opens once the retry is due. */
+let scorePending: RunOver | null = null;
 // The waves (#447): a pip each on the HUD, and the victory stamp after the boss.
 const waveHud = createWaveHud(hud);
 // The barrage warning (#1618): its alert, ring and siren (render/city/barrage.wire).
@@ -3162,6 +3179,8 @@ function reset(again = false) {
 	card = cardAfterReset(card);
 	run = begin(replayStart(back));
 	delete document.body.dataset['runOver'];
+	scorePending = null;
+	nameEntry?.close();
 	thud = createShake();
 	camera = null;
 	holdAt = null;
@@ -3359,6 +3378,7 @@ document.addEventListener('visibilitychange', suspend);
 // eslint-disable-next-line robotech/input-through-presses -- the replay key restarts the run from the page, outside the sim
 window.addEventListener('keydown', (event) => {
 	const replay = (KEYS.replay as readonly string[]).includes(event.code);
+	if (nameEntry?.open) return;
 	if (replay && !event.repeat && !menu.open && canReplay(run)) reset();
 	else if (replay && !event.repeat && !menu.open && retryDue()) reset(true);
 });
@@ -3525,9 +3545,11 @@ engine.runRenderLoop(() => {
 	// eslint-disable-next-line robotech/input-through-presses -- the pad poll drives the menu and the replay restart, outside the sim
 	const pads = navigator.getGamepads?.() ?? [];
 	// The Victory choice (#1590) takes the pad's A for its buttons while it is up.
-	const padRestart = padReplay.pressed(pads) && !waves.victoryScreen.choosing;
-	waves.victoryScreen.pollPads(pads);
-	menu.pollPads(pads);
+	// The name entry (#1589) takes the pad whole while it is up: A saves, B skips.
+	const padRestart = padReplay.pressed(pads) && !waves.victoryScreen.choosing && !nameEntry?.open;
+	nameEntry?.pollPads(pads);
+	waves.victoryScreen.pollPads(nameEntry?.open ? [] : pads);
+	menu.pollPads(nameEntry?.open ? [] : pads);
 	overlay?.pollPads(pads);
 	if (padRestart && !paused && canReplay(run)) reset();
 	else if (padRestart && !paused && retryDue()) reset(true);
@@ -3542,8 +3564,11 @@ engine.runRenderLoop(() => {
 		}
 		const step = netClient.step(run, runInput, rules);
 		// The run over (#1590): its score's inputs, for the high scores (#1589) and the checks.
-		if (step.over)
-			document.body.dataset['runOver'] = `${step.over.why}:${step.over.kills}:${step.over.ms}`;
+		if (step.over) {
+			document.body.dataset['runOver'] =
+				`${step.over.why}:${step.over.kills}:${step.over.ms}:${step.over.score}`;
+			if (nameEntry && step.over.score > 0) scorePending = step.over;
+		}
 		const prev = run;
 		lookBefore = run.look ?? 0;
 		// The kick: the sound's hit lands on the shudder's jolt (#168).
@@ -5298,6 +5323,11 @@ engine.runRenderLoop(() => {
 		launchable && sensors ? (missiles?.lock ?? null) : null,
 		lockAt ? length(sub(lockAt, run.craft.position)) : null
 	);
+	// The name entry (#1589) once the stamp has landed and the retry is due.
+	if (scorePending && nameEntry && retryDue()) {
+		nameEntry.show(scorePending);
+		scorePending = null;
+	}
 	miaScreen.update(down, input.device, retryDue());
 	// Restart pass (#1597): David's devices only, never in a shared world; a locked
 	// device shows it only while the ending prompt says to tap it.
