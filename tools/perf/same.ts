@@ -15,6 +15,7 @@ import sharp from 'sharp';
 import { serveDir } from '../visual/serve.ts';
 import { waitForFrames } from '../release/frames.ts';
 import { launchBench, POSES, type Pose } from './city.ts';
+import { noCard } from '../visual/noCard.ts';
 
 interface Raw {
 	data: Buffer;
@@ -80,7 +81,7 @@ async function shoot(browser: Browser, base: string, pose: Pose, settleS: number
 		]
 			.filter(Boolean)
 			.join('&');
-		await page.goto(`${base}?${query}`, { waitUntil: 'load', timeout: 180_000 });
+		await page.goto(`${base}?${noCard(query)}`, { waitUntil: 'load', timeout: 180_000 });
 		const notReady = await waitForFrames(page, 30, 180_000);
 		if (notReady) throw new Error(`${pose.name}: ${notReady}`);
 		// The Earth and the outside battle load on their own (settle.ts): wait for them,
