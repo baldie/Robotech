@@ -132,10 +132,13 @@ export interface RaidHall {
 	readonly flats?: WallFlats;
 }
 
-/** The raids' rules (core/run RunRules.raid): the hold, and the run's seed, fresh each run. */
+/**
+ * The raids' rules (core/run RunRules.raid): the hold, and the run's seed,
+ * fresh each run: the `draw`th in the rules' supply sequence (#1980, `Run.draw`).
+ */
 export interface RaidRules {
 	readonly hall: RaidHall;
-	readonly seed: () => number;
+	readonly seed: (draw: number) => number;
 	readonly tuning?: RaidTuning;
 	/**
 	 * Its foes touch down on the street to end the cutscene (#1033), then lift
@@ -606,16 +609,18 @@ export function shotHoles(search: string): number {
  * raid seed, and no foe or cutscene with them. A run without raids, or with
  * no way in through a wall, is left as it was.
  */
-export function stageHoles<R extends { readonly raid?: Raid | null }>(
+export function stageHoles<R extends { readonly raid?: Raid | null; readonly draw?: number }>(
 	run: R,
 	raid: RaidRules | null | undefined,
 	doors: CeilingBreach | null | undefined,
 	count: number
 ): R {
 	if (!raid || !doors || doors.kind !== 'wall' || count <= 0) return run;
-	const base = run.raid ?? createRaid(raid.seed());
+	// A run with no raid of its own takes the next seed in its sequence (#1980), as one would.
+	const draw = run.draw ?? 0;
+	const base = run.raid ?? createRaid(raid.seed(draw));
 	const holes = [...base.holes];
 	for (let wave = 1; holes.length < base.holes.length + count; wave++)
 		holes.push(pickHole(raid.hall, doors, holes, base.seed, wave, raid.tuning));
-	return { ...run, raid: { ...base, holes } };
+	return { ...run, raid: { ...base, holes }, ...(run.raid ? {} : { draw: draw + 1 }) };
 }
