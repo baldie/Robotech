@@ -48,6 +48,12 @@
 			"sha": "2765efe598c19a26559387feb600401c7afaff2e",
 			"result": "1 filed (#1932), 0 dropped by verifier, 0 by gate",
 			"scans": 1
+		},
+		"audio": {
+			"at": "2026-12-18T06:13:11.458Z",
+			"sha": "7c198f204f0cd12fe19cff6cd5a2b6803e2de9ca",
+			"result": "2 filed (#2052, #2053), 0 dropped by verifier, 0 by gate",
+			"scans": 1
 		}
 	}
 }
