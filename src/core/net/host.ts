@@ -14,7 +14,15 @@ export const MP_SERVER_URL = `ws://localhost:${MP_SERVER_PORT}`;
 // `sim`: `?mphost=on` picks the server's room (#1799). Its Experimental switch and main.ts's
 // caller went with the tracer (#1880 A, #1898); a later phase brings its own switch. `?mpserver=<ws url>`
 // points it at another server (debug: a second machine on the same network).
-export function pickMpHost(search: string): string | null {
+/** Stub (#2044, test first): the relay's address. */
+export const MP_RELAY_URL: string = MP_SERVER_URL;
+
+/** Stub (#2044, test first): the server a build connects to by default. */
+export function mpServerUrl(_prod: boolean): string {
+	return MP_SERVER_URL;
+}
+
+export function pickMpHost(search: string, _prod: boolean): string | null {
 	const params = new URLSearchParams(search);
 	if (params.get('mphost')?.trim().toLowerCase() !== 'on') return null;
 	const other = params.get('mpserver')?.trim() ?? '';
