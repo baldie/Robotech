@@ -81,20 +81,50 @@ const train = [
 	]
 ];
 const rows = [];
-for (const [i, state] of [...cases, ...train.flat()].entries()) {
-	const start = performance.now();
-	const answer = m.answer({
-		state,
-		questions: [{ type: 'choice', text: 'What should the soldier do next?', options: actions }]
-	}).answers[0];
-	rows.push({
-		state,
-		split: i < 10 ? 'test' : 'train',
-		label: i < 10 ? Math.floor(i / 2) : Math.floor((i - 10) / 5),
-		...m.features,
-		z: answer.z0,
-		ms: performance.now() - start
-	});
+// Split before augmentation. Keep the ten historical prompts unchanged.
+let seed = 2099;
+const prefixes = [
+	'',
+	'On patrol. ',
+	'Street corner. ',
+	'Downtown. ',
+	'Sector clear earlier. ',
+	'Near a tower. ',
+	'City center. ',
+	'Market district. '
+];
+for (const [i, text] of [...cases, ...train.flat()].entries()) {
+	for (const prefix of i < cases.length ? [''] : prefixes) {
+		const state = prefix + text;
+		const order = actions.map((_, k) => k);
+		if (i >= cases.length)
+			for (let k = order.length - 1; k > 0; k--) {
+				seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+				const j = seed % (k + 1);
+				[order[k], order[j]] = [order[j], order[k]];
+			}
+		const target = i < 10 ? Math.floor(i / 2) : Math.floor((i - 10) / 5);
+		const start = performance.now();
+		const answer = m.answer({
+			state,
+			questions: [
+				{
+					type: 'choice',
+					text: 'What should the soldier do next?',
+					options: order.map((k) => actions[k])
+				}
+			]
+		}).answers[0];
+		rows.push({
+			state,
+			split: i < 10 ? 'test' : 'train',
+			order,
+			label: order.indexOf(target),
+			...m.features,
+			z: answer.z0,
+			ms: performance.now() - start
+		});
+	}
 }
 const dh = m.cfg.dh_head;
 writeFileSync(

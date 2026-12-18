@@ -82,9 +82,13 @@ def fit(data, device, work):
                   export_error=(tuned-restored).abs().max().item())
     for name, mask in [("train", train), ("test", ~train)]:
         report[name] = [int((z[mask].argmax(1) == expected[mask]).sum()) for z in (original, tuned)]
-    report["choices"] = [dict(state=r["state"], split=r["split"], target=r["label"],
-                              before=b, after=t) for r, b, t in zip(
+    report["choices"] = [dict(state=r["state"], split=r["split"], target=r["order"][r["label"]],
+                              before=r["order"][b], after=r["order"][t]) for r, b, t in zip(
                                   rows, original.argmax(1).tolist(), tuned.argmax(1).tolist())]
+    from distill import distill
+    table = distill(rows, tuned)
+    (work / "policy.json").write_text(json.dumps(table))
+    report["compiled_states"] = len(table)
     return report
 
 
@@ -103,6 +107,7 @@ def main():
         subprocess.run(["node", "extract.mjs"], cwd=work, check=True)
         report = fit(json.loads((work / "features.json").read_text()), args.device, work)
         args.out.mkdir(parents=True, exist_ok=False)
+        (args.out / "policy.json").write_bytes((work / "policy.json").read_bytes())
         (args.out / "head.json").write_bytes((work / "head.json").read_bytes())
         (args.out / "report.json").write_text(json.dumps(report, indent=2))
         print({k: v for k, v in report.items() if k != "choices"})

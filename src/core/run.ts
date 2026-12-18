@@ -3260,6 +3260,14 @@ function amid(
 	const bodies: Box[] = [];
 	for (const foe of others)
 		if (foe && foe !== self) for (const b of foeBody(foe, rules.pods)) bodies.push(b);
+	// One grounded tactical pod only, in stable slot order.
+	if (
+		roam.lab &&
+		others.find(
+			(f) => f && leadAlive(f) && f.walker?.grounded && (f.role ?? 'tactical') === 'tactical'
+		) !== self
+	)
+		return { ...roam, bodies, lab: null };
 	return bodies.length ? { ...roam, bodies } : roam;
 }
 

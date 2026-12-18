@@ -1072,6 +1072,7 @@ function cityRules(city: CityBiome, arrival: boolean): RunRules {
 // The AI behaviour editor (#286, Options > Experimental): with it on, the intruder
 // flies the stored table, and edits swap it at once. Off, the shipped table, always.
 const aiEdit = aiEditEnabled(search);
+let trialPolicy: import('./core/guide/regultLab').Policy | null = null;
 // The city intruder at large (#411): its table, the editor's edits with it on.
 let liveCityBehaviour = pickCityBehaviour(search, browserStore());
 const roaming = roamEnabled(search);
@@ -1123,8 +1124,15 @@ function roamFor(city: CityBiome): RoamRules | null {
 	// The same brain a server builds from the data (core/guide/cityRoam), the live table in it.
 	const final = cityRoam(roamWorldOf(city), liveCityBehaviour, search, learned);
 	if (!final) return null;
-	roamMade = { city, behaviour: liveCityBehaviour, learned, rules: final };
-	return final;
+	const selected =
+		trialPolicy && !learnedOn
+			? {
+					...final,
+					lab: { policy: trialPolicy, alarms: () => city.breakables?.alarms?.list() ?? [] }
+				}
+			: final;
+	roamMade = { city, behaviour: liveCityBehaviour, learned, rules: selected };
+	return selected;
 }
 let liveIntruderAi = pickIntruderAi(search);
 if (aiEdit && liveIntruderAi) {
@@ -3355,6 +3363,21 @@ if (aiEdit) {
 			idle: 'The intruder is not loose in the city yet'
 		};
 		aiEditor = mountAiEditor({
+			...(!learnedOn && {
+				lab: {
+					set(policy) {
+						trialPolicy = policy;
+						roamMade = null;
+					},
+					read() {
+						const pod = allFoes(run).find(
+							(f) =>
+								f && leadAlive(f) && f.walker?.grounded && (f.role ?? 'tactical') === 'tactical'
+						);
+						return pod?.roam?.trial;
+					}
+				}
+			}),
 			sheets: space ? [space, cityTable] : [cityTable],
 			returnFocus: () => canvas.focus({ preventScroll: true }),
 			copy: async (text) => {

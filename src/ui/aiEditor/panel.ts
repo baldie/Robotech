@@ -46,7 +46,9 @@ export interface AiSheet<A extends string = string> {
 	idle: string;
 }
 
+import { validPolicy, choices, type Decision, type Policy } from '../../core/guide/regultLab';
 export interface AiEditorOptions {
+	lab?: { set(policy: Policy | null): void; read(): Decision | undefined };
 	/** The tables, the first shown first. */
 	sheets: readonly AiSheet[];
 	/** Gives the keyboard back to play when the panel closes. */
@@ -162,7 +164,43 @@ export function mountAiEditor(options: AiEditorOptions) {
 	}
 	const body = el('div', 'ai-body');
 	panel.append(body);
-	body.append(head, picker, live, rules, el('h3', undefined, 'Table'), text, actions, notice);
+	const experiment = el('div', 'ai-actions');
+	const labButton = el('button', undefined, 'Try learned Regult');
+	labButton.type = 'button';
+	const detail = el('p', 'ai-notice');
+	let policy: Policy | null = null;
+	if (options.lab) {
+		const lab = options.lab;
+		experiment.append(labButton, detail);
+		labButton.addEventListener('click', async () => {
+			labButton.disabled = true;
+			try {
+				const next = policy ? null : (await import('../../core/guide/regultPolicy.json')).default;
+				if (next && !validPolicy(next)) throw Error('Invalid policy');
+				policy = next;
+				lab.set(policy);
+				labButton.textContent = policy ? 'Restore rules' : 'Try learned Regult';
+				detail.textContent = '';
+			} catch {
+				lab.set(null);
+				policy = null;
+				detail.textContent = 'Could not load the policy. Using rules.';
+			} finally {
+				labButton.disabled = false;
+			}
+		});
+	}
+	body.append(
+		head,
+		picker,
+		...(options.lab ? [experiment] : []),
+		live,
+		rules,
+		el('h3', undefined, 'Table'),
+		text,
+		actions,
+		notice
+	);
 
 	function say(message: string) {
 		notice.textContent = message;
@@ -348,6 +386,20 @@ export function mountAiEditor(options: AiEditorOptions) {
 		/** Once per rendered frame: the live scores and the held action. */
 		update() {
 			if (panel.hidden) return;
+			if (policy && options.lab) {
+				const d = options.lab.read();
+				const line = d
+					? 'Regult · ' +
+						d.choice +
+						(d.target ? ' → ' + Math.round(d.target.x) + ', ' + Math.round(d.target.z) : '') +
+						(d.familiar ? ' · alarm familiar' : '') +
+						' · raw scores ' +
+						choices
+							.map((c, k) => c + ' ' + Math.round(policy![d.mask]![k]! / 100) + '%')
+							.join(' / ')
+					: 'Waiting for a grounded Regult';
+				if (detail.textContent !== line) detail.textContent = line;
+			}
 			const brain = sheet.brain();
 			const scores = (brain?.scores ?? null) as Record<string, number> | null;
 			const key = `${brain?.mode}|${brain?.action}|${sheet.actions.map((a) => scores?.[a]?.toFixed(2)).join()}`;
