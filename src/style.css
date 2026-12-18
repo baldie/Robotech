@@ -1222,6 +1222,35 @@ body.ended #carried {
 #victory .choices:empty {
 	display: none;
 }
+/* The high score's name entry (#1589): over the MIA or Run over screen, centred. */
+#name-entry {
+	position: fixed;
+	inset: 0;
+	z-index: 2;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: var(--ui-space-3);
+	padding: 0 1rem;
+	touch-action: manipulation;
+}
+#name-entry[hidden] {
+	display: none;
+}
+#name-entry p {
+	margin: 0;
+	text-align: center;
+	max-width: calc(100% - 2rem);
+}
+#name-entry input {
+	width: min(18ch, calc(100% - 2rem));
+	box-sizing: border-box;
+}
+#name-entry .choices {
+	display: flex;
+	gap: var(--ui-space-3);
+}
 #settings .settings-actions > #end-run[hidden] {
 	display: none;
 }
