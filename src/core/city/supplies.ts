@@ -298,6 +298,20 @@ export function supplyDraws(start: number): () => number {
 }
 
 /**
+ * The supply seeds from `start` by their place in the sequence (#1980): the
+ * `i`th is always the same, however many were asked for before, so a run
+ * draws from its own place (`Run.draw`), never from a shared counter.
+ */
+export function supplyIndex(start: number): (i: number) => number {
+	const next = supplyDraws(start);
+	const seen: number[] = [];
+	return (i) => {
+		while (seen.length <= i) seen.push(next());
+		return seen[i]!;
+	};
+}
+
+/**
  * The start for the page's `visit`th city (#835 slice 5): the first is
  * `start` itself, so a pinned capture draws what it always has; a replay that
  * comes back in starts somewhere new, never the first visit's supplies again.

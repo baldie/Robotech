@@ -187,11 +187,17 @@ export interface RunStart {
 	readonly speed: number;
 	/** The poses staged on it, in order. */
 	readonly stages: readonly StartStage[];
+	/**
+	 * Its place in the rules' supply sequence (#1980): the run before it's
+	 * `Run.draw` for a retry or a replay under the same rules. Absent: 0, the
+	 * first run's.
+	 */
+	readonly draw?: number;
 }
 
 /** The run `start` describes, under `rules`: the same build wherever it runs. */
 export function startRun(rules: RunRules, start: RunStart): Run {
-	let run = createRun(rules, start.from, start.speed);
+	let run = createRun(rules, start.from, start.speed, start.draw ?? 0);
 	for (const stage of start.stages) run = staged(run, rules, stage);
 	return run;
 }
@@ -440,6 +446,7 @@ export function isRunStart(x: unknown): x is RunStart {
 		isRecord(x) &&
 		(START_FROM as readonly unknown[]).includes(x['from']) &&
 		isFinite(x['speed']) &&
+		(x['draw'] === undefined || (Number.isInteger(x['draw']) && (x['draw'] as number) >= 0)) &&
 		Array.isArray(x['stages']) &&
 		x['stages'].every(isStage)
 	);

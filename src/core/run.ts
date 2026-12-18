@@ -698,11 +698,11 @@ export interface RunRules {
 	readonly bossMoves?: BossTuning | null;
 	/**
 	 * The supplies lying about the city (#443), with the meters only: `place`
-	 * lays out a run's, new spots each time it is called (core/meters/supplies).
-	 * Absent or null: none.
+	 * lays out a run's from its `draw`th seed in the rules' sequence (#1980,
+	 * `Run.draw`), new spots each run (core/meters/supplies). Absent or null: none.
 	 */
 	readonly supplies?: {
-		readonly place: () => readonly Supply[];
+		readonly place: (draw: number) => readonly Supply[];
 		readonly tuning?: SupplyTuning;
 	} | null;
 	/**
@@ -969,6 +969,14 @@ export interface Run {
 	readonly windowCut?: WindowCut | null;
 	/** The supplies still lying about the city this run (#443); null without them. */
 	readonly supplies: readonly Supply[] | null;
+	/**
+	 * The next seed in the rules' supply sequence once this run took its own
+	 * (#1980): its raid's and its supplies' (`RunRules.raid.seed`,
+	 * `RunRules.supplies.place`). The run after it (a retry, a replay) starts
+	 * there (`RunStart.draw`), so the same start under the same rules lays out
+	 * the same run, whatever the rules started before. Absent: 0.
+	 */
+	readonly draw?: number;
 	/** The spare and the bay it rose from (#451); null without the spare's rules. */
 	readonly hangar: Hangar | null;
 	/** Minmei's cassette this run (#450); absent or null without its rules. */
@@ -1350,12 +1358,19 @@ function overNow(run: Run): RunOver | null {
  * down into the city through `rules.arrival`, at `entrySpeed`, the speed the
  * craft crossed the breach at; it has no intro. `'chase'` (#392) is the same
  * with the descent over.
+ *
+ * `draw` (#1980) is the run's place in the rules' supply sequence: its raid
+ * seed and its supplies are drawn from there on, and the run keeps where it
+ * stopped (`Run.draw`) for the run after it. 0, the first run's.
  */
 export function createRun(
 	rules: RunRules,
 	from: 'title' | 'deck' | 'arrival' | 'chase',
-	entrySpeed = 0
+	entrySpeed = 0,
+	draw = 0
 ): Run {
+	// The run's own draws (#1980), in the page's order: its raid's seed, then its supplies.
+	let drawn = draw;
 	// `'chase'` (#392, the test start) is the arrival already over: level in the
 	// city, the intruder `LEAD.ahead` metres on, the stick the player's.
 	const arriving = !rules.arrival
@@ -1381,7 +1396,11 @@ export function createRun(
 	const waving = !!rules.waves && !!arriving && !!rules.lead && !!rules.arrival;
 	// Raids (#834): through the wall's doors only; a fresh seed every run, a retry too.
 	const raid =
-		waving && rules.raid && throughWall(rules.arrival!) ? createRaid(rules.raid.seed()) : null;
+		waving && rules.raid && throughWall(rules.arrival!)
+			? createRaid(rules.raid.seed(drawn++))
+			: null;
+	// Supplies move every run (#443): laid out afresh, a retry too.
+	const supplies = rules.meters && rules.supplies ? rules.supplies.place(drawn++) : null;
 	const gear = rules.gear
 		? createGear(
 				craft.speed,
@@ -1440,8 +1459,8 @@ export function createRun(
 		// Every run starts at the first wave, a retry too.
 		waves: waving ? createWaves(rules.waves!, raid?.seed ?? 0) : null,
 		...(raid ? { raid } : {}),
-		// Supplies move every run (#443): laid out afresh, a retry too.
-		supplies: rules.meters && rules.supplies ? laidOut(rules) : null,
+		supplies,
+		...(drawn ? { draw: drawn } : {}),
 		// A spare in the bays every run (#451), a retry too.
 		hangar: rules.spare && rules.death ? createHangar(rules.spare.tuning) : null,
 		// Every disc back on its shelf, every boombox standing, every run (#450, #1482), a retry too.
@@ -1459,11 +1478,6 @@ export function createRun(
 		// A third of the city's dolls out (#1822), the rest to come with the waves, a retry too.
 		...(rules.economy && rules.dolls ? { dolls: { ...startDolls(rules.dolls), taken: [] } } : {})
 	});
-}
-
-/** This run's supplies, as the city places them. */
-function laidOut(rules: RunRules): readonly Supply[] {
-	return rules.supplies!.place();
 }
 
 /**

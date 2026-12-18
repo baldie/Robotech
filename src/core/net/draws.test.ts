@@ -7,6 +7,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { citySim } from '../city/simCity';
+import { supplyDraws } from '../city/supplies';
 import { stepGuardian } from '../guardian/guardian';
 import { gunAim } from '../guardian/view';
 import type { Run } from '../run';
@@ -40,12 +41,24 @@ describe('the supply and raid draw is run state (#1980)', () => {
 		expect(drawn(again, a)).toEqual(drawn(first, a));
 		// The run after it (the retry), started first from fresh rules: the same as from the first.
 		const b = rules();
-		const next = (r: ReturnType<typeof rules>) => startRun(r, { ...START, draw: first.draw });
+		const next = (r: ReturnType<typeof rules>) => startRun(r, { ...START, draw: first.draw ?? 0 });
 		const retryFirst = next(b);
 		const thenFirst = startRun(b, START);
 		expect(drawn(thenFirst, b)).toEqual(drawn(first, a));
 		expect(drawn(retryFirst, b)).toEqual(drawn(next(a), a));
 		// ...and its supplies lie somewhere new.
 		expect(retryFirst.supplies).not.toEqual(first.supplies);
+	});
+
+	it('draws in the order the page always has: the spare, then each run its raid and its supplies', () => {
+		const r = rules();
+		expect(r.spare).toBeTruthy();
+		const seeds = supplyDraws(data.supplySeed);
+		const order = Array.from({ length: 5 }, () => seeds());
+		expect(r.spare!.seed).toBe(order[0]);
+		const first = startRun(r, START);
+		expect(first.raid!.seed).toBe(order[1]! >>> 0);
+		const retry = startRun(r, { ...START, draw: first.draw ?? 0 });
+		expect(retry.raid!.seed).toBe(order[3]! >>> 0);
 	});
 });

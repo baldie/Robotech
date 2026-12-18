@@ -40,7 +40,7 @@ import type { Vec3 } from '../math';
 import type { FootWorld } from '../onfoot/world';
 import { pickKitViewer } from '../city/kitViewer';
 import { spareBays, supplyPlacer } from '../city/simSupplies';
-import { supplyDraws } from '../city/supplies';
+import { supplyIndex } from '../city/supplies';
 import { cityRoam } from '../guide/cityRoam';
 import { pickSpare } from '../spare/spare';
 import { LIFT } from '../spacy/lift';
@@ -158,13 +158,14 @@ export function buildCityRules(
 		wantsInterior(search) || !!pickKitViewer(search) || wantsDoors(search) || wantsSong(search);
 	const breach = data.arrival ? sim.breach : null;
 	// The run's supply seeds (#443): the spare's bay pick first, at the build, as the page always drew
-	// it; then each run's supplies and each raid's holes, in the order the run asks.
-	const draw = supplyDraws(data.supplySeed);
+	// it; then each run's raid and supplies from the run's own place in the sequence (#1980, `Run.draw`).
+	const seeds = supplyIndex(data.supplySeed);
 	const place = supplyPlacer(sim, search);
 	const death = pickDeath(search);
 	// The parked Veritech and its spare (#451): with death on only.
 	const spare = death ? pickSpare(search) : null;
-	const spareSeed = spare ? draw() : 0;
+	const spareSeed = spare ? seeds(0) : 0;
+	const draw = (n: number) => seeds(spare ? n + 1 : n);
 	return {
 		...base,
 		fly: still ? (state) => state : base.fly,
@@ -246,7 +247,7 @@ export function buildCityRules(
 		// The run's meters (#442): the loop lives in the city.
 		meters: pickMeters(search),
 		// The supplies that fill them (#443), new spots every run.
-		supplies: pickMeters(search) ? { place: () => place(draw()) } : null,
+		supplies: pickMeters(search) ? { place: (n: number) => place(draw(n)) } : null,
 		...footRules(data, code, sim, built),
 		death,
 		// Battloid reaches in (#701): the city's protoculture, through its windows

@@ -213,12 +213,14 @@ describe('city rules from data (#835 slice 4)', () => {
 		expect(a.spare?.bays.length).toBeGreaterThan(0);
 		// The same data, the same draws: the spare's seed, each run's supplies, each raid's seed.
 		expect(b.spare?.seed).toBe(a.spare?.seed);
-		const first = a.supplies!.place();
+		// Each by the run's place in the sequence (#1980), however many were drawn before.
+		const first = a.supplies!.place(1);
 		expect(first.length).toBeGreaterThan(0);
-		expect(b.supplies!.place()).toEqual(first);
-		expect(b.raid!.seed()).toBe(a.raid!.seed());
-		// ...and a new run's supplies lie somewhere new.
-		expect(a.supplies!.place()).not.toEqual(first);
+		expect(b.supplies!.place(1)).toEqual(first);
+		expect(a.supplies!.place(1)).toEqual(first);
+		expect(b.raid!.seed(0)).toBe(a.raid!.seed(0));
+		// ...and the next run's supplies lie somewhere new.
+		expect(a.supplies!.place(3)).not.toEqual(first);
 		// A visit with no arrival: no roam brain, no raids.
 		const visit = buildCityRules(cityRulesData(SEARCH, { ...city, arrival: false }), code, built);
 		expect(visit.roam).toBeNull();
