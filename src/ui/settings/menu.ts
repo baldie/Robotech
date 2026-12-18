@@ -14,6 +14,7 @@ import { createMenuController, createMenuFocus, type MenuVia } from './controlle
 import { stepExperiment, type Experiment, type StoredExperiments } from '../../core/experiments';
 import { experimentRows, focusAfterHide } from './experiments';
 import { experimentsShown } from '../../core/devDevice';
+import { startCityRow, startCityShown } from '../../core/startCity';
 import { mountBuild } from './build';
 import { mountCrashLine } from '../crash/menuLine';
 
@@ -70,6 +71,20 @@ export interface SettingsMenuOptions {
 	 * menu and ends the run, its score kept for the high scores (#1589).
 	 */
 	endRun?: { shown(): boolean; end(): void };
+	/** The Dev section (#2024): Start in city, on David's unlocked devices only. */
+	dev?: DevOptions;
+}
+
+export interface DevOptions {
+	/** David's device (#1597): only an unlocked device shows the section. */
+	unlocked: boolean;
+	/** The link as typed (`location.search`): a `biome=` or `at=` word locks the row. */
+	search: string;
+	/** Start in city as stored when the page loaded: what is running. */
+	booted: boolean;
+	save(on: boolean): void;
+	/** Applies it: the start is read at boot. */
+	reload(): void;
 }
 
 export interface ExperimentOptions {
@@ -108,6 +123,7 @@ export function createSettingsMenu(options: SettingsMenuOptions) {
 	const { overrides, defaults } = options;
 	let saved = { ...options.saved };
 	const experiments = mountExperiments(dialog, options.experiments);
+	if (options.dev) mountDev(dialog, options.dev);
 	const build = mountBuild(dialog);
 	// Clearing hides the line, so focus moves to Resume rather than into nothing.
 	const crash = mountCrashLine(dialog, () => resume.focus());
@@ -281,6 +297,37 @@ function mountExperiments(dialog: HTMLDialogElement, options: ExperimentOptions)
 	}
 	render();
 	return { render };
+}
+
+/**
+ * The Dev section (#2024): the Start in city switch. A tap stores the pick;
+ * the Reload button shows while the next boot would start elsewhere.
+ */
+function mountDev(dialog: HTMLDialogElement, options: DevOptions) {
+	const section = dialog.querySelector<HTMLElement>('#dev-options')!;
+	const button = section.querySelector<HTMLButtonElement>('#start-city')!;
+	const lamp = button.querySelector('b')!;
+	const about = section.querySelector<HTMLElement>('#start-city-about')!;
+	const reload = section.querySelector<HTMLButtonElement>('#dev-reload')!;
+	let stored = options.booted;
+	section.hidden = !startCityShown(options.unlocked);
+	button.addEventListener('click', () => {
+		stored = !stored;
+		options.save(stored);
+		render();
+	});
+	reload.addEventListener('click', () => options.reload());
+	function render() {
+		const row = startCityRow(options.search, options.booted, stored);
+		button.setAttribute('aria-checked', String(row.checked));
+		button.disabled = row.locked;
+		lamp.textContent = row.checked ? 'On' : 'Off';
+		about.textContent = row.about;
+		// Focus stays on the switch when the Reload button hides (#290).
+		if (!row.pending && reload.contains(document.activeElement)) button.focus();
+		reload.hidden = !row.pending;
+	}
+	render();
 }
 
 function renderControls(table: HTMLTableElement, rows: ReturnType<typeof controlRows>) {

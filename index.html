@@ -204,6 +204,22 @@
 						<button id="sound" type="button">Mute sound</button>
 						<p class="settings-about">Engine, shield, intruder and every other effect</p>
 					</section>
+					<!-- Dev (#2024): David's tools, not experiments to settle. Only his unlocked
+				     devices show it (#1597, src/core/devDevice.ts, src/core/startCity.ts). -->
+					<section id="dev-options" aria-labelledby="settings-dev" hidden>
+						<h3 id="settings-dev">Dev</h3>
+						<button
+							id="start-city"
+							type="button"
+							role="switch"
+							aria-checked="false"
+							aria-describedby="start-city-about"
+						>
+							<span>Start in city</span> <b aria-hidden="true">Off</b>
+						</button>
+						<p id="start-city-about" class="settings-about"></p>
+						<button id="dev-reload" type="button" hidden>Reload to apply</button>
+					</section>
 					<!-- Experimental (#255): one switch per feature still being tried,
 				     from EXPERIMENTS in src/core/experiments.ts. Hidden when empty or locked. -->
 					<section id="experiments" aria-labelledby="settings-experiments" hidden>

@@ -533,6 +533,7 @@ import {
 	unlockFromLink
 } from './core/devDevice';
 import { pickMpGhosts } from './core/net/mpGhosts';
+import { loadStartCity, saveStartCity, startCitySearch } from './core/startCity';
 
 removeCdnDependencies();
 
@@ -553,8 +554,11 @@ const deviceUnlocked = isUnlocked(browserStore());
 const bootExperiments = deviceExperiments(browserStore(), deviceUnlocked);
 // "Reload to apply" (#290) leaves a one-shot flag that reads as ?intro=0, so a
 // reload lands back in flight; consumed here, a later plain reload shows the title.
+// Start in city (#2024): the Dev section's switch, on an unlocked device only,
+// reads as `?biome=city&at=chase`; a `biome=` or `at=` word in the link wins.
+const bootStartCity = loadStartCity(browserStore(), deviceUnlocked);
 const search = withSkipIntro(
-	experimentSearch(location.search, bootExperiments),
+	startCitySearch(experimentSearch(location.search, bootExperiments), bootStartCity),
 	consumeSkipIntroOnce(sessionStore())
 );
 const resetButton = document.querySelector<HTMLButtonElement>('#reset')!;
@@ -3327,6 +3331,16 @@ const menu = createSettingsMenu({
 		search: location.search,
 		booted: bootExperiments,
 		save: (stored) => saveExperiments(browserStore(), stored),
+		reload: () => {
+			markSkipIntroOnce(sessionStore());
+			location.reload();
+		}
+	},
+	dev: {
+		unlocked: deviceUnlocked,
+		search: location.search,
+		booted: bootStartCity,
+		save: (on) => saveStartCity(browserStore(), on),
 		reload: () => {
 			markSkipIntroOnce(sessionStore());
 			location.reload();
