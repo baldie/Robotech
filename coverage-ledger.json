@@ -54,6 +54,12 @@
 			"sha": "7c198f204f0cd12fe19cff6cd5a2b6803e2de9ca",
 			"result": "2 filed (#2052, #2053), 0 dropped by verifier, 0 by gate",
 			"scans": 1
+		},
+		"collision-and-floors": {
+			"at": "2026-12-18T07:13:02.421Z",
+			"sha": "2810cd2a043f8503f2bdaf3b1814c3bafe8a3108",
+			"result": "2 filed (#2059, #2060), 0 dropped by verifier, 1 by gate",
+			"scans": 1
 		}
 	}
 }
