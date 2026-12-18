@@ -15,6 +15,7 @@ export default tseslint.config(
 		// linting a bundler's output says nothing about this repo.
 		ignores: [
 			'dist',
+			'dist-relay',
 			'test-results',
 			'node_modules',
 			'.vercel',
