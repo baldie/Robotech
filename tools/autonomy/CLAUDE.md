@@ -115,10 +115,21 @@ note and no label. Tower's queue sweep starts a follow-up for every PR labelled
 
 ## Holds, follow-ups and worktrees
 
-**Hold a ticket** (#1178) that waits on David's word, a download or another
-ticket: `npm run status -- <n> hold "<reason>"`, which adds `held`. The
-dispatcher lists it under Skipped as `held: <reason>` and never under Next; a
-`held` label with no status counts too. Lift it with `npm run status -- <n> unhold`.
+**Hold a ticket** (#1178) that waits on David's word (with `--card`), a
+download, or something no ticket tracks: `npm run status -- <n> hold "<reason>"`,
+which adds `held`. The dispatcher lists it under Skipped as `held: <reason>`
+and never under Next; a `held` label with no status counts too. Lift it with
+`npm run status -- <n> unhold`.
+
+Prefer an ordering link to a hold (#2016). When the only thing in the way
+is another ticket, write "after #N" in a trusted comment (below): it clears by
+itself when #N closes, and a hold does not. If you must hold on a ticket, name
+it with `--on <N>` (`--on 1771,1773` for several), which must be open. Dispatch
+lists under **Tower owes** a hold whose every named ticket (`--on`, its card,
+any `#N` in the reason) has closed, as `stale hold: #n waited on #N, closed
+<date>`, and a hold naming no issue once 7 days old (holding again restarts
+that clock). Tower unholds it or holds it again on what it waits for now;
+nothing unholds by itself.
 A ticket filed already held may carry a hold tag in its body, outside code; a
 later status supersedes it, as it does any old-style claim or hold tag.
 

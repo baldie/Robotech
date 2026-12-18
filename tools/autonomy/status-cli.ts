@@ -3,7 +3,7 @@
 //   npm run status -- <n> show
 //   npm run status -- <n> claim --run <id> [--who <name>] [--hours 6 | --until <ISO>]
 //   npm run status -- <n> release [--run <id>] [--waiting <card>] [--note "<one line>"]
-//   npm run status -- <n> hold "<reason>" [--card <decision card>]
+//   npm run status -- <n> hold "<reason>" [--card <decision card>] [--on <N>[,<N>…]]
 //   npm run status -- <n> unhold
 //   npm run status -- <n> follow-up --run <id> [--who <name>] [--hours 3 | --until <ISO>]
 //   npm run status -- <n> follow-up-done [--run <id>]
@@ -15,7 +15,11 @@
 // <n> is an issue or a PR: a follow-up lease sits on the PR. A claim renews by
 // claiming again with the same run id. `claim` adds `in-progress`, `hold` adds
 // `held`, `release`/`unhold` take them off. A hold whose reason names David
-// needs `--card`: every wait on David is a decision card (#1414).
+// needs `--card`: every wait on David is a decision card (#1414). A hold on
+// another issue or PR names it with `--on <N>` (#2016), so dispatch reads a
+// number and lists the hold under Tower owes once that ticket closes. Prefer
+// "after #N" in a trusted comment when another ticket is all that is in the
+// way: it clears by itself (#1825).
 //
 // Card revision (#1447): `revising` marks a decision card Tower owes a
 // revision (David picked "Something else: talk to Tower", or raised it in
@@ -55,7 +59,7 @@ export interface Parsed {
 }
 
 const USAGE =
-	'usage: npm run status -- <n> show | claim --run <id> | release | hold "<reason>" [--card <n>] | unhold | follow-up --run <id> | follow-up-done | overtaken <N> | revising "<note>" | settled "<note>"  [--who <name>] [--hours <h> | --until <ISO>] [--waiting <card>] [--note "<line>"] [--dry-run]';
+	'usage: npm run status -- <n> show | claim --run <id> | release | hold "<reason>" [--card <n>] [--on <N>] | unhold | follow-up --run <id> | follow-up-done | overtaken <N> | revising "<note>" | settled "<note>"  [--who <name>] [--hours <h> | --until <ISO>] [--waiting <card>] [--note "<line>"] [--dry-run]';
 
 /** The default lease length in hours: a builder claim, a follow-up. */
 export const LEASE_HOURS = { claim: 6, 'follow-up': 3 } as const;
@@ -135,7 +139,8 @@ export function parseArgs(
 		case 'hold': {
 			const reason = words.slice(2).join(' ').trim() || flags.get('reason') || '';
 			const card = num('card');
-			return done({ kind: 'hold', reason, ...(card ? { card } : {}) });
+			const on = onFlag(flags.get('on'), number);
+			return done({ kind: 'hold', reason, ...(card ? { card } : {}), ...(on ? { on } : {}) });
 		}
 		case 'unhold':
 			return done({ kind: 'unhold' });
@@ -155,6 +160,17 @@ export function parseArgs(
 		default:
 			throw new Error(`unknown command ${verb}\n${USAGE}`);
 	}
+}
+
+/** `--on 1771` or `--on 1771,#1773`: the issues or PRs a hold waits on (#2016). */
+function onFlag(v: string | undefined, self: number): number[] | undefined {
+	if (v === undefined) return undefined;
+	const on = v.split(',').map((w) => Number(w.trim().replace(/^#/, '')));
+	if (on.some((n) => !Number.isInteger(n) || n <= 0)) {
+		throw new Error('--on takes issue numbers: --on 1771 or --on 1771,1773');
+	}
+	if (on.includes(self)) throw new Error(`--on names #${self} itself`);
+	return [...new Set(on)];
 }
 
 /**
@@ -210,6 +226,19 @@ export async function runStatus(
 		}
 		const why = cardProblem(cmd, card);
 		if (why) throw new Error(why);
+	}
+	// A hold `--on` a ticket waits for it to close, so it must be open now.
+	for (const on of cmd.kind === 'hold' ? (cmd.on ?? []) : []) {
+		let state: string | null;
+		try {
+			state = (await api<{ state: string }>(`/issues/${on}`)).state;
+		} catch {
+			state = null;
+		}
+		if (state === null) throw new Error(`#${on} does not exist`);
+		if (state !== 'open') {
+			throw new Error(`#${on} is closed: nothing to wait on; hold on what it waits for now`);
+		}
 	}
 	const labels = labelChanges(cmd);
 	if (p.dryRun) {
