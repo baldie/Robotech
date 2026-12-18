@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	baseMeters,
 	fillBar,
+	gunBar,
 	gunCharged,
 	litTicks,
 	loadBay,
@@ -16,6 +17,7 @@ import {
 	spendSalvo,
 	stepGunCharge,
 	stepGunLock,
+	type Meters,
 	type MeterTuning
 } from './meters';
 
@@ -221,5 +223,63 @@ describe('the gun overheat lock (#799)', () => {
 		const out = stepGunLock(empty(), true, 1, true, old);
 		expect(out).toMatchObject({ cue: null });
 		expect(out.meters.gunLocked).toBe(false);
+	});
+});
+
+// #1981: the capacity upgrade is the pilot's (core/economy), never baked into
+// the machine's max: the bar is the machine's own max plus the wallet's ticks.
+describe('the gun pod with the pilot’s capacity ticks (#1981)', () => {
+	const STEP = 1000 / 60;
+	const ownMax = (max: number, level: number): Meters => ({
+		...baseMeters(t),
+		gun: { level, max },
+		gunIdleMs: 0,
+		gunLocked: true
+	});
+
+	it('reads the bar as the machine’s own max and the extra ticks, the level never past it', () => {
+		const m = ownMax(11, 17);
+		expect(gunBar(m, 6)).toEqual({ level: 17, max: 17 });
+		expect(gunBar(m, 3)).toEqual({ level: 14, max: 14 });
+		expect(gunBar(m, 0)).toEqual({ level: 11, max: 11 });
+		expect(gunBar({ ...m, gun: { level: 5, max: 11 } }, 6)).toEqual({ level: 5, max: 17 });
+	});
+
+	it('refills and unlocks on the same steps as the bar raised by the buy did', () => {
+		const scale = 1.6;
+		const trace = (start: Meters, extra: number) => {
+			let m = start;
+			const out: string[] = [];
+			for (let i = 0; i < 400; i++) {
+				m = stepGunCharge(m, false, STEP, t, scale, extra);
+				m = stepGunLock(m, false, 0, true, t, extra).meters;
+				out.push(`${m.gun.level.toFixed(6)}:${!!m.gunLocked}`);
+			}
+			return out;
+		};
+		// As it was: the buy put 6 ticks on the max (raiseMax).
+		const before = trace(ownMax(16, 0), 0);
+		const after = trace(ownMax(10, 0), 6);
+		expect(after).toEqual(before);
+		expect(after.at(-1)).toBe('16.000000:false');
+	});
+
+	it('keeps the charge inside a bar the wallet shrank', () => {
+		const m = { ...ownMax(10, 16), gunLocked: false, gunIdleMs: 5000 };
+		const stepped = stepGunCharge(m, false, STEP, t, 1.3, 3);
+		expect(stepped.gun).toEqual({ level: 13, max: 10 });
+	});
+
+	it('takes the cassette’s tick off the machine’s max, keeping the capacity ticks', () => {
+		const m = ownMax(11, 17);
+		const lowered = lowerBars(m, 1, t, 6);
+		expect(lowered.gun).toEqual({ level: 16, max: 10 });
+		expect(gunBar(lowered, 6)).toEqual({ level: 16, max: 16 });
+	});
+
+	it('draws the pilot’s bar on the HUD', () => {
+		const m = ownMax(10, 16);
+		expect(meterBars(m, 1, 3, null, 6).gun).toEqual({ level: 16, max: 16 });
+		expect(meterBars(m, 1, 3, null, 3).gun).toEqual({ level: 13, max: 13 });
 	});
 });
