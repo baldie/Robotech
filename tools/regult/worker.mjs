@@ -1,4 +1,5 @@
 import { TinyDecide } from './tinydecide.js';
+self.onunhandledrejection = (event) => self.postMessage({ error: String(event.reason) });
 self.onmessage = async ({ data: rounds }) => {
 	const start = performance.now();
 	const meta = await (await fetch('meta.json')).json();
