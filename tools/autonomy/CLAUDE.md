@@ -58,6 +58,13 @@ until its head moves. Red main closes the batch; a batch whose CI never starts
 (15 min) or runs past 2 h is closed and the run merges one at a time. Never
 merge a `batch/*` PR by hand.
 
+**Pipeline lane** (#1970, Keel experiment H3 on #1883). A ready PR whose every
+changed file is under `tools/autonomy/`, `tools/ci/`, `docs/direction/` or
+`.claude/agents/` is pipeline-only: before planning the next batch, the sweep
+merges the lowest-numbered one alone (one a pass), at once if main allows it,
+else as a batch of one. It never shares a batch with game PRs; the gates are
+unchanged, and a running batch finishes first.
+
 **Review gate** (#1424). A PR whose `Built by: <model> (<tier> tier)` line
 names a tier other than Opus, an agent PR with no such line, and any PR whose
 diff touches `src/core/` merge only once a `review` commit status on the head
