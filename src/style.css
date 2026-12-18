@@ -1487,3 +1487,37 @@ body[data-intro='title'] main > h1.visually-hidden {
 		display: inline;
 	}
 }
+
+/* The frame capture (#1993, Experimental, `?perf=on`): its result to copy, and the mark while it records. */
+#perf-capture-result {
+	display: block;
+	width: 100%;
+	box-sizing: border-box;
+	margin-top: var(--ui-space-2);
+	font:
+		0.75rem/1.3 ui-monospace,
+		monospace;
+	word-break: break-all;
+	resize: vertical;
+}
+#perf-capture-result[hidden] {
+	display: none;
+}
+#perf-capture-rec {
+	position: fixed;
+	top: calc(env(safe-area-inset-top, 0px) + 4px);
+	left: 50%;
+	transform: translateX(-50%);
+	padding: 1px 6px;
+	border-radius: 3px;
+	background: #b3261e;
+	color: #fff;
+	font:
+		700 0.7rem/1.4 ui-monospace,
+		monospace;
+	pointer-events: none;
+	z-index: 50;
+}
+#perf-capture-rec[hidden] {
+	display: none;
+}
