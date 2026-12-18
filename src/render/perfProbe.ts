@@ -16,7 +16,10 @@
  *   that also draws a target reads as more than the camera drew, and a target
  *   that refreshes every other frame makes the counts alternate frame to frame.
  *   The sample reports the camera's and the targets' apart, the most and least
- *   any frame drew, and how many frames drew a target at all.
+ *   any frame drew, and how many frames drew a target at all. Each target is
+ *   counted per frame, every pass of it summed (a cascaded map's layers), and
+ *   reported as its mean draws a frame next to the frames it drew (#2039,
+ *   render/perfTargets): a median flips with the parity of a short sample.
  * - `breakdown()` groups this frame's active meshes by material: draw calls
  *   (a mesh's sub-meshes), instances and triangles each, largest first.
  * - `hold(on)` freezes the run as a hit-stop does, so a flying pose holds still
@@ -34,6 +37,7 @@ import { EngineInstrumentation } from '@babylonjs/core/Instrumentation/engineIns
 import { SceneInstrumentation } from '@babylonjs/core/Instrumentation/sceneInstrumentation';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { Scene } from '@babylonjs/core/scene';
+import { targetTally, type TargetCount } from './perfTargets';
 
 export interface PerfSample {
 	readonly frames: number;
@@ -59,16 +63,17 @@ export interface PerfSample {
 	/** The least and most draws any frame of the sample made: far apart when a target draws on some frames only (#1240). */
 	readonly drawCallsMin: number;
 	readonly drawCallsMax: number;
-	/** Median per frame: the camera's pass alone, and the render targets' (#1240). */
+	/** Median per frame, the camera's pass alone (#1240). */
 	readonly cameraDraws: number;
 	readonly cameraTriangles: number;
+	/** Mean per frame, the render targets' (#2039: a median hides a target drawn every other frame). */
 	readonly targetDraws: number;
 	readonly targetTriangles: number;
 	/** Frames of the sample that drew any render target, and the most `scene.render` calls one frame made (1 unless the loop renders twice). */
 	readonly targetFrames: number;
 	readonly rendersPerFrame: number;
-	/** Each render target that drew in the sample: on how many frames, and its median draws when it did. */
-	readonly targets: Readonly<Record<string, { frames: number; draws: number }>>;
+	/** Each render target that drew in the sample (render/perfTargets, #2039): frames drawn, mean draws a frame and when drawn, mean triangles a frame. */
+	readonly targets: Readonly<Record<string, TargetCount>>;
 }
 
 /** One frame's numbers, as `listen` hands them (#1993). */
@@ -113,6 +118,7 @@ interface TargetLike {
 const SAMPLE_CAP = 60 * 300;
 
 const mean = (xs: readonly number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
+const round1 = (x: number) => Math.round(x * 10) / 10;
 function quantile(xs: readonly number[], q: number): number {
 	if (!xs.length) return 0;
 	const s = [...xs].sort((a, b) => a - b);
@@ -169,23 +175,21 @@ export function installPerfProbe(engine: AbstractEngine, scene: Scene, held: boo
 	let frameTargetDraws = 0;
 	let frameTargetTris = 0;
 	scene.onBeforeAnimationsObservable.add(() => scenePasses++);
-	// Each target by name: hooked the first time it is seen in the scene's textures.
-	let perTarget = new Map<string, number[]>();
+	// Each target by name (#2039): hooked the first time it is seen in the scene's
+	// textures, each pass summed into its frame (a cascaded map fires one pass a
+	// layer, a readiness check one with no draw).
+	const perTarget = targetTally(() => ({
+		draws: engine._drawCalls.current,
+		indices: scene.getActiveIndices()
+	}));
 	const hooked = new WeakSet<object>();
 	const hookTargets = () => {
 		for (const t of scene.textures as unknown as TargetLike[]) {
 			if (hooked.has(t) || !t.onBeforeRenderObservable || !t.onAfterRenderObservable) continue;
 			if (!('renderList' in t)) continue;
 			hooked.add(t);
-			let at = 0;
-			t.onBeforeRenderObservable.add(() => {
-				at = engine._drawCalls.current;
-			});
-			t.onAfterRenderObservable.add(() => {
-				const list = perTarget.get(t.name) ?? [];
-				list.push(engine._drawCalls.current - at);
-				perTarget.set(t.name, list);
-			});
+			t.onBeforeRenderObservable.add(() => perTarget.before(t.name));
+			t.onAfterRenderObservable.add(() => perTarget.after(t.name));
 		}
 	};
 	scene.onBeforeRenderTargetsRenderObservable.add(() => {
@@ -217,6 +221,7 @@ export function installPerfProbe(engine: AbstractEngine, scene: Scene, held: boo
 		targetTris.push(frameTargetTris / 3);
 		if (frameTargetDraws > 0) targetFrames++;
 		rendersMax = Math.max(rendersMax, scenePasses);
+		perTarget.endFrame();
 		const gpu = engineIns.gpuFrameTimeCounter.current;
 		if (gpu > 0) gpus.push(gpu * 1e-6);
 		if (!listeners.length) return;
@@ -242,7 +247,7 @@ export function installPerfProbe(engine: AbstractEngine, scene: Scene, held: boo
 			targetDraws = [];
 			targetTris = [];
 			targetFrames = rendersMax = 0;
-			perTarget = new Map();
+			perTarget.reset();
 		},
 		sample() {
 			const active = scene.getActiveMeshes();
@@ -287,16 +292,11 @@ export function installPerfProbe(engine: AbstractEngine, scene: Scene, held: boo
 						0.5
 					)
 				),
-				targetDraws: Math.round(quantile(targetDraws, 0.5)),
-				targetTriangles: Math.round(quantile(targetTris, 0.5)),
+				targetDraws: round1(mean(targetDraws)),
+				targetTriangles: Math.round(mean(targetTris)),
 				targetFrames,
 				rendersPerFrame: rendersMax,
-				targets: Object.fromEntries(
-					[...perTarget].map(([name, d]) => [
-						name,
-						{ frames: d.length, draws: Math.round(quantile(d, 0.5)) }
-					])
-				)
+				targets: perTarget.summary()
 			};
 		},
 		breakdown() {
