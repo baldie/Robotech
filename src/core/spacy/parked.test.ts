@@ -30,6 +30,7 @@ import {
 } from '../run';
 import { inSpacyHangar } from '../city/spacyHangar';
 import { HOLDS } from '../hold/hold';
+import { LIFT } from './lift';
 
 const code: GuardianCode = { core: { stepGuardian }, view: { gunAim }, foot: onFoot };
 const rules: RunRules = buildCityRules(
@@ -182,7 +183,8 @@ describe('parked on the lift in the hall (#1490)', () => {
 		expect(run.spacy?.ride).toBe('up');
 		// Riding, no hold is on offer: the ring is gone.
 		expect(activeHold(run, rules)).toBeNull();
-		run = play(run, {}, 30);
+		// The street door opens first (#1774), then the deck rides.
+		run = play(run, {}, Math.ceil(LIFT.doorMs / STEP_MS) + 30);
 		expect(run.spacy!.deck).toBeLessThan(1);
 	});
 });

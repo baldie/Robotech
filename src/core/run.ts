@@ -341,6 +341,7 @@ import {
 import {
 	createHangar,
 	bayWithRunway,
+	furthestHangar,
 	riseOf,
 	rising,
 	spareMeters,
@@ -379,8 +380,10 @@ import {
 } from './place/place';
 import {
 	createLift,
+	deckTop,
 	liftLive,
 	liftOffer,
+	machineBelow,
 	liftUseHold,
 	type LiftTuning,
 	type SpacyLift
@@ -4173,8 +4176,14 @@ function reckon(step: RunStep, rules: RunRules): RunStep {
 				{ victim: { kind: 'pilot' }, damage: 1, source: killer.from ?? nearestFoe(run, soles) },
 				rules
 			).run;
-		else if (run.hangar && !untouched(run.hangar) && (shots.length || blasts.length)) {
-			// The parked Veritech (#451); never the spare before it is first boarded (#674): its shield, then its hull, as if the pilot were in it.
+		else if (
+			run.hangar &&
+			!untouched(run.hangar) &&
+			!machineBelow(run.spacy) &&
+			(shots.length || blasts.length)
+		) {
+			// The parked Veritech (#451); never the spare before it is first boarded (#674), nor a
+			// machine down in its hangar (#1774): its shield, then its hull, as if the pilot were in it.
 			const blow = fireOnMachine(shots, blasts, run.craft.position, tuning, null, occluders);
 			if (blow.damage > 0 && blow.from) {
 				const was = run.death;
@@ -4247,14 +4256,19 @@ function kneeling(run: Run, rules: RunRules): Kneeling | null {
 const PARKED_AIM_DROP = 4;
 
 /**
- * The parked Veritech destroyed at `lost` with a spare left (#451): the bay
- * doors open across the city and the spare comes up them (`raiseSpare`).
- * Null if the city has nowhere for a bay.
+ * The parked Veritech destroyed at `lost` with a spare left (#451): the spare
+ * waits on the lowered deck of the hangar furthest from the wreck (#1774,
+ * `spareInHangar`); in a city with no hangar, or with `?sparehangar=off`, the
+ * bay doors open across the city and it comes up them (`raiseSpare`). Null if
+ * the city has nowhere for either. Exported for the tests.
  */
-function spareUp(run: Run, lost: Vec3, rules: RunRules): Run | null {
+export function spareUp(run: Run, lost: Vec3, rules: RunRules): Run | null {
 	const spare = rules.spare;
 	const guardian = rules.guardian;
 	if (!spare || !guardian || !run.hangar || !run.mode) return null;
+	const hangars = spare.tuning.hangar ? (rules.spacy?.hangars ?? []) : [];
+	const deck = furthestHangar(hangars, lost);
+	if (deck !== null) return spareInHangar(run, deck, lost, rules);
 	const rnd = seeded((spare.seed ^ Math.floor(run.clock)) >>> 0);
 	const intruder = leadAlive(run.lead) ? run.lead.position : null;
 	const at = bayWithRunway(spare.bays, lost, intruder, rnd, guardian.ground, spare.tuning);
@@ -4264,6 +4278,41 @@ function spareUp(run: Run, lost: Vec3, rules: RunRules): Run | null {
 	const drop = heightAbove(guardian.ground, probe);
 	const top = Number.isFinite(drop) ? probe.y - drop : at.y;
 	return raiseSpare(run, { x: at.x, y: top, z: at.z }, run.clock, lost, rules);
+}
+
+/**
+ * The spare waiting in hangar `deck` (#1774): on its lift's deck, lowered to
+ * the hall's floor, a Fighter on its wheels with its engines cold (#674,
+ * #730), its nose down the longest clear run of street from the pad (#792),
+ * so it can take off from the top. Out of the Zentradi's world until first
+ * boarded, whatever `?sparewait` says: in the hangar it always waits. The
+ * player's lift goes to that hangar, its deck down, on the next tick
+ * (core/spacy/step spareDeck). With the pilot in that hall already, the deck
+ * brings it down the shaft from the street instead. Exported for core/net/start's
+ * `?spare=deck` capture.
+ */
+export function spareInHangar(run: Run, deck: number, lost: Vec3, rules: RunRules): Run {
+	const h = rules.spacy!.hangars[deck]!;
+	const guardian = rules.guardian!;
+	const p = h.pad;
+	const mid = { x: (p.x0 + p.x1) / 2, z: (p.z0 + p.z1) / 2 };
+	const heading = runwayHeading(mid, blockedOver(guardian.ground, h.ground));
+	const lift = run.spacy;
+	const watched = !!lift?.inside && lift.hangar === deck && lift.deck <= 0 && !lift.ride;
+	const tuning = rules.spare!.tuning;
+	// On the deck, not `depth` down a bay's shaft: raiseSpare sinks it by that.
+	const at = { x: mid.x, y: deckTop(h, watched ? 0 : 1) + tuning.depth, z: mid.z };
+	const waiting: RunRules = {
+		...rules,
+		spare: { ...rules.spare!, tuning: { ...tuning, waits: true } }
+	};
+	const up = raiseSpare(run, at, run.clock, lost, waiting);
+	return {
+		...up,
+		craft: { ...up.craft, orientation: levelAt(heading) },
+		craftBefore: { ...up.craft, orientation: levelAt(heading) },
+		hangar: { ...up.hangar!, bay: null, deck }
+	};
 }
 
 /** The pivot's height over the street of the machine waiting at a bay: on its wheels, or its feet. */
@@ -4739,8 +4788,12 @@ export function quarryOf(run: Run, spare?: SpareTuning): Quarry {
 	if (run.foot) {
 		const c = run.craft.position;
 		// Not the spare before the pilot has first climbed in (#674): it is not in their world.
+		// Nor a machine down in its hangar (#1774): out of every foe's reach and off their lists.
 		const parked =
-			run.hangar && !rising(run.hangar, run.clock, spare) && !untouched(run.hangar)
+			run.hangar &&
+			!rising(run.hangar, run.clock, spare) &&
+			!untouched(run.hangar) &&
+			!machineBelow(run.spacy)
 				? { parked: { x: c.x, y: c.y - PARKED_AIM_DROP, z: c.z } }
 				: {};
 		return { position: run.foot.position, afoot: true, forward: null, ...noise, ...parked };
