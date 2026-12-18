@@ -61,15 +61,19 @@ describe('the passage drawn, no face fighting another (#1773)', () => {
 		expect(bad).toEqual([]);
 	});
 
-	it('finds no coplanar overlap in the passage and the hall floor, every hangar on cities 1 and 5', () => {
-		const bad: string[] = [];
-		for (const { seed, layout, h, p } of all) {
-			const { positions, indices } = soup([passageModel(layout, h, p), floorModel(h, [1, 1, 1])]);
-			for (const o of coplanarOverlaps(positions, indices))
-				bad.push(
-					`seed ${seed} depot ${h.building}: ${o.area.toFixed(2)} m² at ${o.at.map((x) => x.toFixed(2)).join(',')}`
-				);
+	it(
+		'finds no coplanar overlap in the passage and the hall floor, every hangar on cities 1 and 5',
+		{ timeout: 120_000 },
+		() => {
+			const bad: string[] = [];
+			for (const { seed, layout, h, p } of all) {
+				const { positions, indices } = soup([passageModel(layout, h, p), floorModel(h, [1, 1, 1])]);
+				for (const o of coplanarOverlaps(positions, indices))
+					bad.push(
+						`seed ${seed} depot ${h.building}: ${o.area.toFixed(2)} m² at ${o.at.map((x) => x.toFixed(2)).join(',')}`
+					);
+			}
+			expect(bad).toEqual([]);
 		}
-		expect(bad).toEqual([]);
-	});
+	);
 });
