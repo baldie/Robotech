@@ -1,0 +1,11 @@
+# The relay's image (#1586) is built from these files only: everything else
+# (assets, LFS sources, node_modules, dist) stays out of the build context.
+# tools/multiplayer/relay.test.ts checks every file the bundle reads is here.
+*
+!package.json
+!package-lock.json
+!tsconfig.json
+!Dockerfile
+!src/core
+!src/server
+!tools/multiplayer/bundle.ts
