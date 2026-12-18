@@ -52,7 +52,17 @@ The route is a sample, not the game. Rotate through these, and add a scenario wh
 Cloud software rendering and phone emulation (`--phone`: Pixel 7 profile, CPU 4x slower) find trends; they do not close a device target. Record real-device results separately, labelled by device, browser and build, and leave a target **open** until a real-device run meets it.
 
 - **David’s PC:** `npm run perf:city` and `npm run perf` run there only in a Tower-dispatched local slot. Record GPU, browser and display refresh rate.
-- **David’s phone:** `npm run latest` prints a LAN URL for his always-latest copy. A repeatable on-device capture that exports the §1 numbers does not exist yet (the corner readout, #167, shows only a half-second average). Building it, behind `?perf=on` or an Experimental toggle, is Mach’s first phone task. Until then the phone target is unverified.
+- **David’s phone:** `npm run latest` prints a LAN URL for his always-latest copy. The on-device frame capture (#1993, Options → Experimental → **Frame capture**, `?perf=on`) exports the §1 numbers as one snapshot line. The emulated twin is `npm run perf -- --phone --capture cap.json`: the same fields, but on the fake clock its intervals are the route's step, so only its counts and fields compare. Until a device run meets the target, it stays unverified.
+
+**Steps for David** (Tower batches them into one device-run request):
+
+1. On the PC: `npm run latest`, and note the LAN URL it prints.
+2. On the phone (unlocked for Experimental, #1597): open the URL, Menu → Experimental → Frame capture → On, then Reload.
+3. Start the run. Menu → **Start capture** → Resume. Play the scenario asked for (for example 60 s of the city chase), keeping the tab in front.
+4. Menu → **Stop capture** → **Copy result**, and paste the line as a comment on the issue that asked. If Copy says "Selected", use the phone's own Copy.
+5. Turn Frame capture off again when done.
+
+Mach records the pasted line in `snapshots.jsonl` as it is, changing only `device` from `on-device` to `david-phone` (or `david-pc`) and adding `run`'s ledger context in `notes`.
 
 Ask David for a device run only through Tower, batched, with the exact steps.
 
