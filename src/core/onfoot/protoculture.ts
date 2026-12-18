@@ -98,7 +98,7 @@ export function createProtoculture(
 	options: {
 		readonly offices?: boolean;
 		/**
-		 * Window dolls (#1483): one or two behind second-floor windows. The game
+		 * Window dolls (#1483): one or two behind third-floor windows (#2008). The game
 		 * always asks for them (#1778, #1863); tests leave them out to compare.
 		 */
 		readonly windows?: boolean;
