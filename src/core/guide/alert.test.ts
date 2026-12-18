@@ -303,3 +303,45 @@ describe('shot from out of sight (#1486)', () => {
 		expect(shotFrom(was, shooter)).toBe(was);
 	});
 });
+
+describe('a spotted foe and your fire (#2069)', () => {
+	const eye = { x: 0, y: 20, z: 0 };
+	const last = { x: 380, y: 20, z: 10 };
+	const face = lookRotation({ x: 0, y: 0, z: 1 });
+	/** Spotted, out of its sight: a look not due for a long while. */
+	const lost: Alert = {
+		...createAlert(),
+		state: 'spotted',
+		at: last,
+		sees: false,
+		lookMs: 1e9,
+		ms: 5000
+	};
+	const firing = (position: Vec3): Seen => ({
+		position,
+		afoot: false,
+		noise: noises({
+			...quiet,
+			position,
+			afoot: false,
+			rounds: [{ x: 3, y: 18, z: 2 }]
+		})
+	});
+
+	it('keeps to the gun it hears, not where the round lands beside it', () => {
+		const machine = { x: 400, y: 20, z: 0 };
+		const { alert } = stepAlert(lost, world, eye, face, firing(machine), STEP_MS);
+		expect(alert.state).toBe('spotted');
+		expect(alert.at).toEqual(machine);
+	});
+
+	it('out of the gun’s earshot, rounds landing by it do not keep it on you', () => {
+		const machine = { x: 800, y: 20, z: 0 };
+		let a = lost;
+		for (let ms = 0; ms < 10_000; ms += STEP_MS) {
+			a = stepAlert(a, world, eye, face, firing(machine), STEP_MS).alert;
+			expect(a.at).not.toEqual({ x: 3, y: 18, z: 2 });
+		}
+		expect(a.state).not.toBe('spotted');
+	});
+});
