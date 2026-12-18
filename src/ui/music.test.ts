@@ -24,7 +24,8 @@ class FakeAudio {
 	play() {
 		this.plays++;
 		if (FakeAudio.broken) return Promise.reject(new DOMException('no source', 'NotSupportedError'));
-		if (!FakeAudio.allow) {
+		// A muted element may autoplay with no gesture (#2052).
+		if (!FakeAudio.allow && !this.muted) {
 			return Promise.reject(new DOMException('no gesture', 'NotAllowedError'));
 		}
 		this.paused = false;
@@ -350,6 +351,67 @@ describe('startMusic', () => {
 			soundButton.dispatchEvent(new Event('click'));
 			for (let i = 0; i < 40; i++) music.duck(0.2);
 			expect(FakeAudio.instances[0]!.volume).toBe(1);
+		});
+	});
+	describe('the sound effects unlock on a gesture even when muted music autoplays (#2052)', () => {
+		/** True only while a real click, key or tap is being dispatched. */
+		let gesture = false;
+		function press(type: string) {
+			gesture = true;
+			win.dispatchEvent(new Event(type));
+			gesture = false;
+		}
+		/** An AudioContext that only starts running when resumed inside a gesture. */
+		function gestureSfx() {
+			const state = { resumes: 0, running: false };
+			const sfx: Sfx = {
+				resume() {
+					state.resumes++;
+					if (gesture) state.running = true;
+				},
+				setMuted() {}
+			};
+			return { sfx, state };
+		}
+		function mutedStore() {
+			const data = new Map([['robotech.mute', JSON.stringify({ music: true, sound: false })]]);
+			return {
+				getItem: (k: string) => data.get(k) ?? null,
+				setItem: (k: string, v: string) => void data.set(k, v)
+			};
+		}
+
+		it('after Reload to apply (no launch press), the first key starts the sound effects', async () => {
+			const { sfx, state } = gestureSfx();
+			startMusic(fakeButton() as unknown as HTMLButtonElement, sound(), {
+				onLaunch: false,
+				sfx,
+				store: mutedStore()
+			});
+			await settle();
+			// The muted music autoplayed outside a gesture; the context did not start.
+			expect(FakeAudio.instances[0]!.paused).toBe(false);
+			expect(state.running).toBe(false);
+			press('keydown');
+			await settle();
+			expect(state.running).toBe(true);
+		});
+
+		it('after a gamepad launch, the first click or tap starts the sound effects', async () => {
+			for (const type of ['click', 'pointerup', 'touchend']) {
+				const { sfx, state } = gestureSfx();
+				const { play } = startMusic(fakeButton() as unknown as HTMLButtonElement, sound(), {
+					onLaunch: true,
+					sfx,
+					store: mutedStore()
+				});
+				play(); // the pad's launch press: no gesture
+				await settle();
+				expect(state.running, type).toBe(false);
+				press(type);
+				await settle();
+				expect(state.running, type).toBe(true);
+			}
 		});
 	});
 });
