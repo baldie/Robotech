@@ -2007,7 +2007,7 @@ describe('the parked Veritech and its spare (#451)', () => {
 			expect(run.death.hits).toBe(0);
 			expect(run.death.mia).toBeNull();
 			expect(run.shield.spent).toBe(0);
-			expect(run.hangar!.firedAt).toBe(-Infinity);
+			expect(run.hangar!.firedAt).toBeNull();
 			expect(run.craft.position).toEqual(spareUp.craft.position);
 		});
 

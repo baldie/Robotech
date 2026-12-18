@@ -34,11 +34,11 @@ export const FLYBY = {
 export interface FlybyState {
 	/** True once the craft is clear of every wall (`FLYBY.leave`): the next pass may sound. */
 	readonly armed: boolean;
-	/** Sim ms since the last fly-by. */
-	readonly sinceMs: number;
+	/** Sim ms since the last fly-by; null before any (#1979: JSON-safe). */
+	readonly sinceMs: number | null;
 }
 
-export const FLYBY_IDLE: FlybyState = { armed: true, sinceMs: Infinity };
+export const FLYBY_IDLE: FlybyState = { armed: true, sinceMs: null };
 
 /** One pass this step: where the craft was, the point on the wall it passed, and how fast (m/s). */
 export interface Flyby {
@@ -98,12 +98,18 @@ export function stepFlyby(
 	walls: readonly Box[],
 	dtMs: number
 ): { state: FlybyState; pass: Flyby | null } {
-	const sinceMs = state.sinceMs + (dtMs > 0 ? dtMs : 0);
+	const sinceMs = state.sinceMs === null ? null : state.sinceMs + (dtMs > 0 ? dtMs : 0);
 	const side = flying ? nearestSide(walls, craft.position) : null;
 	const distance = side?.distance ?? Infinity;
 	if (distance > FLYBY.leave) return { state: { armed: true, sinceMs }, pass: null };
 	const fast = Number.isFinite(craft.speed) && craft.speed >= FLYBY.minSpeed;
-	if (!side || distance > FLYBY.reach || !fast || !state.armed || sinceMs < FLYBY.cooldownMs)
+	if (
+		!side ||
+		distance > FLYBY.reach ||
+		!fast ||
+		!state.armed ||
+		(sinceMs ?? Infinity) < FLYBY.cooldownMs
+	)
 		return { state: { armed: state.armed, sinceMs }, pass: null };
 	return {
 		state: { armed: false, sinceMs: 0 },

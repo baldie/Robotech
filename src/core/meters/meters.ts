@@ -70,8 +70,8 @@ export interface Meters {
 	readonly bay: Bay;
 	/** The gun pod's charge. */
 	readonly gun: Bar;
-	/** Ms since the gun pod last fired: its refill waits for `refillDelayMs`. */
-	readonly gunIdleMs: number;
+	/** Ms since the gun pod last fired: its refill waits for `refillDelayMs`. Null: it has not fired (#1979: JSON-safe). */
+	readonly gunIdleMs: number | null;
 	/** #799: the pod ran fully out and waits for a full charge; absent reads as not locked. */
 	readonly gunLocked?: boolean;
 	/** The trigger was held last step, so a press is told from a hold; absent reads as up. */
@@ -86,7 +86,7 @@ export function baseMeters(t: MeterTuning = METERS): Meters {
 		missiles: full(t.missiles.base),
 		bay: t.missiles.start,
 		gun: full(t.gun.base),
-		gunIdleMs: Infinity
+		gunIdleMs: null
 	};
 }
 
@@ -225,9 +225,9 @@ export function stepGunCharge(
 	refillScale = 1
 ): Meters {
 	if (firing) return m.gunIdleMs === 0 ? m : { ...m, gunIdleMs: 0 };
-	const idle = m.gunIdleMs + dtMs;
+	const idle = m.gunIdleMs === null ? null : m.gunIdleMs + dtMs;
 	if (m.gun.level >= m.gun.max) return idle === m.gunIdleMs ? m : { ...m, gunIdleMs: idle };
-	const refilling = Math.min(dtMs, idle - t.gun.refillDelayMs);
+	const refilling = Math.min(dtMs, (idle ?? Infinity) - t.gun.refillDelayMs);
 	const level =
 		refilling > 0
 			? Math.min(m.gun.max, m.gun.level + (t.gun.refillPerSecond * refillScale * refilling) / 1000)

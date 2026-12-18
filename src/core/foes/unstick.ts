@@ -78,14 +78,14 @@ export interface Stuck {
 	readonly made: number;
 	/** How long it has made too little of what it asked, ms. */
 	readonly ms: number;
-	/** The intersection it is judged against (`i * 4096 + j`), its best distance to it, and ms since it bettered it. */
+	/** The intersection it is judged against (`i * 4096 + j`), its best distance to it (null: none yet), and ms since it bettered it. */
 	readonly goal: number;
-	readonly best: number;
+	readonly best: number | null;
 	readonly goalMs: number;
 	/** The next recovery's tier, 0 the re-plan. */
 	readonly tier: number;
-	/** Ms since its last recovery. */
-	readonly sinceMs: number;
+	/** Ms since its last recovery; null before any (#1979: JSON-safe). */
+	readonly sinceMs: number | null;
 	/** A nudge under way: which way, and ms left. */
 	readonly nudge: { readonly dir: Vec3; readonly leftMs: number } | null;
 	/** Its recoveries so far, by tier (`TIERS` order): what a playtest reads to find bad geometry. */
@@ -98,10 +98,10 @@ export function createStuck(): Stuck {
 		made: 0,
 		ms: 0,
 		goal: -1,
-		best: Infinity,
+		best: null,
 		goalMs: 0,
 		tier: 0,
-		sinceMs: Infinity,
+		sinceMs: null,
 		nudge: null,
 		counts: [0, 0, 0, 0]
 	};
@@ -176,16 +176,16 @@ export function watchStuck(
 	const goal = nodeKey(roam.node.i, roam.node.j);
 	let best = was.best;
 	let goalMs = was.goalMs;
-	if (goal !== was.goal || dist < best - t.goalGain) {
-		best = goal !== was.goal ? dist : Math.min(best, dist);
+	if (goal !== was.goal || dist < (best ?? Infinity) - t.goalGain) {
+		best = goal !== was.goal ? dist : Math.min(best ?? Infinity, dist);
 		goalMs = 0;
 	} else if (toward) goalMs += dtMs;
-	const sinceMs = was.sinceMs + dtMs;
+	const sinceMs = was.sinceMs === null ? null : was.sinceMs + dtMs;
 	const nudge =
 		was.nudge && was.nudge.leftMs > dtMs ? { ...was.nudge, leftMs: was.nudge.leftMs - dtMs } : null;
 	// Mid-nudge it is being moved for: no judging till it is over.
 	const ms = nudge ? 0 : short ? was.ms + dtMs : 0;
-	const tier = sinceMs >= t.calmMs ? 0 : was.tier;
+	const tier = sinceMs === null || sinceMs >= t.calmMs ? 0 : was.tier;
 	const next: Stuck = {
 		...was,
 		asked,
@@ -217,7 +217,7 @@ function recover(
 		...s,
 		ms: 0,
 		goalMs: 0,
-		best: Infinity,
+		best: null,
 		made: 0,
 		asked: 0,
 		tier,
