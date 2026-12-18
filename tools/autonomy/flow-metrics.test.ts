@@ -342,14 +342,26 @@ describe('reader', () => {
 		const now = 1_000_000_000_000;
 		const reset = String(now / 1000 + 120);
 		const run = async (headers: Record<string, string>) => {
-			const answers = [res(403, 'You have exceeded a secondary rate limit', headers), res(200, '1')];
+			const answers = [
+				res(403, 'You have exceeded a secondary rate limit', headers),
+				res(200, '1')
+			];
 			const waits: number[] = [];
-			const { get } = reader(async () => answers.shift()!, [], async (ms) => waits.push(ms), () => now);
+			const { get } = reader(
+				async () => answers.shift()!,
+				[],
+				async (ms) => waits.push(ms),
+				() => now
+			);
 			expect(await get('/x')).toBe(1);
 			return waits;
 		};
-		expect(await run({ 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': reset })).toEqual([120_000]);
-		expect(await run({ 'x-ratelimit-remaining': '4000', 'x-ratelimit-reset': reset })).toEqual([60_000]);
+		expect(await run({ 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': reset })).toEqual([
+			120_000
+		]);
+		expect(await run({ 'x-ratelimit-remaining': '4000', 'x-ratelimit-reset': reset })).toEqual([
+			60_000
+		]);
 	});
 
 	it('re-reads page 1 after paging, so a row updated mid-scan is not lost (#1914)', async () => {
