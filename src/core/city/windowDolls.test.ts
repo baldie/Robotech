@@ -1,6 +1,6 @@
 /**
  * Window dolls (#1483): one or two protoculture dolls a run behind a
- * second-floor window, reachable by today's Battloid arm, the same for the
+ * third-floor window (#2008), reachable by today's Battloid arm, the same for the
  * same city, glinting to the Veritech and never on foot; the other dolls
  * where they were.
  */
@@ -45,15 +45,18 @@ const worldOf = (layout: ReturnType<typeof macrossCity>) => ({
 });
 
 describe('window dolls (#1483)', () => {
-	it('one or two a run, on a second floor, just behind one of its panes', () => {
+	it('one or two a run, on a third floor (#2008), just behind one of its panes', () => {
 		for (const layout of cities) {
 			const dolls = windowDolls(layout);
 			expect(dolls.length).toBeGreaterThanOrEqual(1);
 			expect(dolls.length).toBeLessThanOrEqual(2);
 			for (const d of dolls) {
 				const inside = interiorFor(layout, d.building);
-				expect(d.floor).toBe(1);
-				expect(d.y).toBeCloseTo(inside.floors[1]!.y, 6);
+				expect(d.floor).toBe(2);
+				expect(d.y).toBeCloseTo(inside.floors[2]!.y, 6);
+				// Its pane is on that storey: the hand goes to a third-floor window.
+				expect(d.window.y).toBeGreaterThan(inside.floors[2]!.y);
+				expect(d.window.y).toBeLessThan(inside.floors[2]!.ceiling);
 				// In from the glass by about the inset: just behind it, not across the room.
 				const w = d.window;
 				const depth = (w.x - d.x) * w.out[0] + (w.z - d.z) * w.out[1];
