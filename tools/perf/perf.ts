@@ -10,6 +10,7 @@
 //   npm run perf -- --record --dry-run            (what --record would store and post)
 //   npm run perf -- --phone --ghosts 7            (as a Pixel 7 with 7 scripted remote craft, #1808)
 //   npm run perf -- --json out.json               (the run and its frames)
+//   npm run perf -- --phone --capture cap.json    (also the on-device frame capture's snapshot, #1993)
 //
 // It never blocks: a regression is a comment on the pinned performance issue,
 // never a failing exit. It exits non-zero only when it could not measure.
@@ -43,6 +44,8 @@ export interface PerfArgs {
 	record: boolean;
 	dryRun: boolean;
 	json: string | null;
+	/** Where to write the frame capture's snapshot line (#1993), or null for none. */
+	capture: string | null;
 	dist: string;
 }
 
@@ -61,7 +64,8 @@ export function parsePerfArgs(argv: readonly string[]): PerfArgs | string {
 		frameMs: num('frame-ms', DEFAULT_ROUTE.frameMs),
 		warmup: num('warmup', DEFAULT_ROUTE.warmup),
 		phone: argv.includes('--phone'),
-		ghosts: num('ghosts', 0)
+		ghosts: num('ghosts', 0),
+		capture: arg('capture') !== undefined
 	};
 	if (!Number.isInteger(route.ghosts) || route.ghosts! < 0 || route.ghosts! > 7)
 		return `bad --ghosts: ${String(route.ghosts)} (0 to 7)`;
@@ -85,6 +89,7 @@ export function parsePerfArgs(argv: readonly string[]): PerfArgs | string {
 		record,
 		dryRun: argv.includes('--dry-run'),
 		json: arg('json') ?? null,
+		capture: arg('capture') ?? null,
 		dist: arg('dist') ?? 'dist'
 	};
 }
@@ -145,6 +150,24 @@ function report(v: Verdict): void {
 		);
 }
 
+/**
+ * The page's capture as the ledger records it (#1993): the device named, and
+ * the fake clock said. Playwright's clock owns the page's `performance.now()`,
+ * so its intervals are the route's fake step, not real time: the fields match
+ * the phone's, the interval numbers do not mean what they do there.
+ */
+export function captureLine(
+	capture: Record<string, unknown>,
+	route: Pick<RouteOptions, 'phone' | 'ghosts' | 'frameMs' | 'seconds'>
+): Record<string, unknown> {
+	return {
+		...capture,
+		device: route.phone ? 'cloud-phone-emulated' : 'cloud-swiftshader',
+		scenario: `perf route ${routeId(route)}, ${route.seconds} s at ${route.frameMs} ms a frame, ghosts ${route.ghosts ?? 0}`,
+		notes: `${String(capture['notes'] ?? '')}; fake clock: intervals are the route's ${route.frameMs} ms step, not real time (npm run perf times frames from outside)`
+	};
+}
+
 function headSha(): string {
 	return (
 		process.env['GITHUB_SHA'] ||
@@ -193,6 +216,11 @@ async function main(): Promise<number> {
 	report(verdict);
 	if (args.json)
 		writeFileSync(args.json, JSON.stringify({ ...verdict, frameMs: result.frameMs }, null, 2));
+	if (args.capture && result.capture) {
+		const line = captureLine(result.capture, args.route);
+		writeFileSync(args.capture, `${JSON.stringify(line)}\n`);
+		console.log(`frame capture: ${args.capture}`);
+	}
 	if (!args.record) return 0;
 
 	const comment = regressionComment(verdict, repo);

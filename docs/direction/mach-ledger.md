@@ -23,7 +23,7 @@ Mach’s working memory lives on the **`mach-data`** branch, which Mach pushes t
   "device": "cloud-swiftshader | cloud-phone-emulated | david-pc | david-phone",
   "browser": "<name and version>",
   "profile": "<resolution, DPR, build flags>",
-  "tool": "perf | perf:city | budget",
+  "tool": "perf | perf:city | budget | capture",
   "scenario": "<route id or pose, seed, ghosts>",
   "reps": 3,
   "intervalMs": { "p50": 0, "p95": 0, "p99": 0 },
@@ -40,6 +40,8 @@ Mach’s working memory lives on the **`mach-data`** branch, which Mach pushes t
 ```
 
 Write `"unknown"` for any measurement the device or tool cannot give. Never fill a gap with an estimate.
+
+The on-device frame capture (`tool: "capture"`, #1993, playbook §5) gives this line ready to paste, with `device: "on-device"` (set it to `david-phone` or `david-pc` when recording) and a few extra fields: `frames`, `seconds`, `framesOver16Ms`, `hitches` (each worst hitch's ms, run clock and the core events of the frame it followed), `workMs.stepP95` and `renderP95`, `jsHeapMB` (Chrome's JS heap only, not `memoryMB`), `renderer` and `gaps` (pauses and hidden-tab returns dropped).
 
 ## Experiment entry
 
