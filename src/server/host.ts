@@ -9,7 +9,7 @@
  * per-socket message rate cap, and a heartbeat that drops a dead socket. A bad
  * message is dropped and counted; a socket that keeps sending them is closed.
  */
-import { createServer, type IncomingMessage } from 'node:http';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { Duplex } from 'node:stream';
 import { WebSocketServer, type WebSocket } from 'ws';
@@ -21,6 +21,13 @@ import { isRoomUp } from '../core/net/mp/wire';
 import { addressOf, createAddressCap, PER_ADDRESS } from './address';
 import { answerHttp, type WorldsList } from './http';
 import { originAllowed } from './origins';
+import {
+	answerScores,
+	createPostGate,
+	createScoreBoard,
+	SCORE_BODY_MOST,
+	type ScoreStore
+} from './scores';
 
 export interface MpServerOptions {
 	/** 0 for a port the OS picks (tests). */
@@ -38,6 +45,8 @@ export interface MpServerOptions {
 	 * never a page's pick (core/net/mp/room); absent, the server rolls one at start.
 	 */
 	readonly seed?: number;
+	/** Where the high-score board is kept (#1589, src/server/scores); absent, in memory. */
+	readonly scores?: ScoreStore;
 }
 
 export interface MpServerStats {
@@ -95,11 +104,16 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 		return { worlds: [{ id: WORLD_ID, playing, seats }], playing };
 	};
 
+	const scores = createScoreBoard({ ...(options.scores && { store: options.scores }) });
+	const gate = createPostGate();
+
 	const http = createServer((req, res) => {
+		const path = (req.url ?? '/').split('?')[0]!;
+		if (path === '/scores') return void scoresRoute(req, res);
 		const answer = answerHttp(
 			{
 				method: req.method ?? 'GET',
-				path: (req.url ?? '/').split('?')[0]!,
+				path,
 				origin: req.headers.origin
 			},
 			worlds(),
@@ -107,6 +121,37 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 		);
 		res.writeHead(answer.status, answer.headers).end(answer.body);
 	});
+
+	/** `/scores` (#1589): the body read up to its cap (past it, drained and refused), then answered. */
+	function scoresRoute(req: IncomingMessage, res: ServerResponse) {
+		const chunks: Buffer[] = [];
+		let size = 0;
+		req.on('data', (chunk: Buffer) => {
+			size += chunk.length;
+			if (size <= SCORE_BODY_MOST) chunks.push(chunk);
+		});
+		req.on('error', () => res.destroy());
+		req.on('end', () => {
+			// Past the cap, a body the answer refuses by its size alone; the rest is never kept.
+			const body =
+				size > SCORE_BODY_MOST
+					? 'x'.repeat(SCORE_BODY_MOST + 1)
+					: Buffer.concat(chunks).toString('utf8');
+			const answer = answerScores(
+				{
+					method: req.method ?? 'GET',
+					origin: req.headers.origin,
+					address: addressOf(req.headers),
+					body,
+					now: Date.now()
+				},
+				scores,
+				allowed,
+				gate
+			);
+			res.writeHead(answer.status, answer.headers).end(answer.body);
+		});
+	}
 
 	const wss = new WebSocketServer({ noServer: true, maxPayload: PAYLOAD_MOST });
 	const refuse = (socket: Duplex, status: string) => {

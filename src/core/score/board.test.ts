@@ -1,0 +1,159 @@
+// The shared high-score board's rules (#1589, Slice 3, written first, #1527):
+// what a post must look like, the light anti-cheat, and the top 100.
+import { describe, expect, it } from 'vitest';
+import { TIERS } from '../combat/damage';
+import { ENDLESS, LINEUP } from '../waves/waves';
+import {
+	BOARD,
+	boardView,
+	isScorePost,
+	killsMost,
+	makesBoard,
+	rankOnBoard,
+	postRefusal,
+	scoresUrl,
+	type BoardEntry,
+	type ScorePost
+} from './board';
+
+const post = (over: Partial<ScorePost> = {}): ScorePost => ({
+	name: 'Max',
+	kills: 7,
+	worth: 7 * TIERS.grunt,
+	ms: 180_000,
+	wave: 3,
+	build: '#2067',
+	...over
+});
+
+let n = 0;
+const entry = (score: number, over: Partial<BoardEntry> = {}): BoardEntry => ({
+	id: `e${++n}`,
+	name: 'Max',
+	score,
+	kills: Math.floor(score / 1000),
+	ms: 60_000,
+	wave: 3,
+	date: '2026-12-18T09:00:00.000Z',
+	build: '#2067',
+	...over
+});
+
+describe('a score post on the wire (#1589)', () => {
+	it('is a name, whole kills, worth, ms and wave, and a build label; nothing else passes', () => {
+		expect(isScorePost(post())).toBe(true);
+		expect(isScorePost({ ...post(), score: 99 })).toBe(true);
+		for (const bad of [
+			null,
+			'Max',
+			42,
+			[],
+			{},
+			{ ...post(), name: 7 },
+			{ ...post(), kills: '7' },
+			{ ...post(), kills: 7.5 },
+			{ ...post(), kills: -1 },
+			{ ...post(), worth: Number.NaN },
+			{ ...post(), ms: Infinity },
+			{ ...post(), wave: 0 },
+			{ ...post(), build: 3 },
+			{ ...post(), build: 'x'.repeat(BOARD.buildMost + 1) }
+		])
+			expect(isScorePost(bad), JSON.stringify(bad)).toBe(false);
+	});
+});
+
+describe('the relay refuses a run the game cannot make (#1589, light anti-cheat)', () => {
+	it('counts the foes the waves spawn: the lineup, then the endless waves up to the cap', () => {
+		expect(killsMost(1)).toBe(LINEUP[0]!.length);
+		expect(killsMost(3)).toBe(LINEUP.flat().length);
+		expect(killsMost(4)).toBe(LINEUP.flat().length + ENDLESS.first);
+		const far = killsMost(40) - killsMost(39);
+		expect(far).toBe(ENDLESS.cap);
+	});
+
+	it('passes an honest run, and refuses more kills than its waves spawned', () => {
+		expect(postRefusal(post())).toBeNull();
+		expect(
+			postRefusal(post({ kills: killsMost(3), worth: killsMost(3) * TIERS.grunt }))
+		).toBeNull();
+		expect(postRefusal(post({ kills: killsMost(3) + 1, worth: 99 * TIERS.grunt }))).toBe('kills');
+		expect(postRefusal(post({ kills: 500, worth: 500 * TIERS.grunt, wave: 2 }))).toBe('kills');
+	});
+
+	it('refuses kills faster than the game allows, worth below the weakest foe, and an absurd wave', () => {
+		expect(postRefusal(post({ ms: 1000 }))).toBe('pace');
+		expect(postRefusal(post({ ms: 0 }))).toBe('pace');
+		expect(postRefusal(post({ worth: 7 * TIERS.grunt - 1 }))).toBe('worth');
+		expect(postRefusal(post({ wave: 100_000 }))).toBe('wave');
+	});
+
+	it("refuses the name the page's filter refuses, with the same reason", () => {
+		expect(postRefusal(post({ name: '' }))).toBe('empty');
+		expect(postRefusal(post({ name: '   ' }))).toBe('empty');
+		expect(postRefusal(post({ name: 'x'.repeat(17) }))).toBe('long');
+		expect(postRefusal(post({ name: 'f u c k' }))).toBe('vulgar');
+		expect(postRefusal(post({ name: 'Roy Fokker' }))).toBeNull();
+	});
+});
+
+describe('the board (#1589): the top 100, the menu shows 10', () => {
+	it('ranks by score, the earlier of two equal scores first, and gives the new line its rank', () => {
+		const a = entry(5000, { date: '2026-12-18T08:00:00.000Z' });
+		const b = entry(9000);
+		const first = rankOnBoard([], a);
+		expect(first.rank).toBe(1);
+		const second = rankOnBoard(first.entries, b);
+		expect(second.rank).toBe(1);
+		expect(second.entries.map((e) => e.id)).toEqual([b.id, a.id]);
+		const tie = entry(5000, { date: '2026-12-18T09:30:00.000Z' });
+		const third = rankOnBoard(second.entries, tie);
+		expect(third.rank).toBe(3);
+		expect(third.entries.map((e) => e.id)).toEqual([b.id, a.id, tie.id]);
+	});
+
+	it('keeps 100: a score below the 100th has no rank and changes nothing', () => {
+		let entries: readonly BoardEntry[] = [];
+		for (let i = 1; i <= BOARD.keep; i++) entries = rankOnBoard(entries, entry(1000 * i)).entries;
+		expect(entries).toHaveLength(BOARD.keep);
+		const low = rankOnBoard(entries, entry(500));
+		expect(low.rank).toBeNull();
+		expect(low.entries).toEqual(entries);
+		const high = rankOnBoard(entries, entry(1500));
+		expect(high.rank).toBe(BOARD.keep);
+		expect(high.entries).toHaveLength(BOARD.keep);
+		expect(high.entries.at(-1)!.score).toBe(1500);
+	});
+
+	it("shows the top 10 and the 100th score as the floor, none while there's room", () => {
+		let entries: readonly BoardEntry[] = [];
+		for (let i = 1; i <= 12; i++) entries = rankOnBoard(entries, entry(1000 * i)).entries;
+		const v = boardView(entries);
+		expect(v.top).toHaveLength(BOARD.show);
+		expect(v.top[0]!.score).toBe(12_000);
+		expect(v.floor).toBeNull();
+		for (let i = 13; i <= 120; i++) entries = rankOnBoard(entries, entry(1000 * i)).entries;
+		expect(boardView(entries).floor).toBe(21_000);
+	});
+
+	it('a score makes the board above the floor; nothing for 0; unknown board, it may try', () => {
+		const room = { top: [], floor: null };
+		const full = { top: [], floor: 21_000 };
+		expect(makesBoard(1, room)).toBe(true);
+		expect(makesBoard(0, room)).toBe(false);
+		expect(makesBoard(21_001, full)).toBe(true);
+		expect(makesBoard(21_000, full)).toBe(false);
+		expect(makesBoard(5, null)).toBe(true);
+		expect(makesBoard(0, null)).toBe(false);
+	});
+});
+
+describe("the board's address (#1589)", () => {
+	it("is the multiplayer server's, over HTTP(S), at /scores", () => {
+		expect(scoresUrl('wss://robotech-relay-820747493571.us-central1.run.app')).toBe(
+			'https://robotech-relay-820747493571.us-central1.run.app/scores'
+		);
+		expect(scoresUrl('ws://localhost:4188')).toBe('http://localhost:4188/scores');
+		expect(scoresUrl('ws://192.168.1.5:4188/')).toBe('http://192.168.1.5:4188/scores');
+	});
+});

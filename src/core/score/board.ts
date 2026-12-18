@@ -1,0 +1,168 @@
+/**
+ * The shared high-score board (#1589, Slice 3): what a page posts at a run's
+ * end, the checks the relay makes before it keeps it, and the board itself,
+ * the top 100, of which the ESC menu shows the top 10. Pure core: the relay
+ * (src/server/scores) and the page (ui/settings/hiscores) run the same code.
+ */
+import { TIERS } from '../combat/damage';
+import { ENDLESS, LINEUP } from '../waves/waves';
+import { nameRefusal, type NameRefusal } from './vulgar';
+
+/** How many the relay keeps, how many the menu shows, a build label's most characters. */
+export const BOARD = { keep: 100, show: 10, buildMost: 40 } as const;
+
+/**
+ * The light anti-cheat (#1589, friend-scale): a run averages at most one kill
+ * every `msPerKill` (two a second, far past any honest run, which waits out a
+ * quiet and a rumble between waves), and ends by wave `waveMost`.
+ */
+export const CHECKS = { msPerKill: 500, waveMost: 10_000 } as const;
+
+/** What a page posts at a run's end. The score is never sent: the relay works it out. */
+export interface ScorePost {
+	readonly name: string;
+	readonly kills: number;
+	/** The foes' hits to kill, summed (core/run `RunOver.worth`). */
+	readonly worth: number;
+	/** The run's sim clock at the end, ms. */
+	readonly ms: number;
+	/** The wave it ended on, 1 the first. */
+	readonly wave: number;
+	/** The build it was played on (the menu's label), for the record. */
+	readonly build: string;
+}
+
+/** One line of the board, as the relay keeps it. */
+export interface BoardEntry {
+	readonly id: string;
+	readonly name: string;
+	readonly score: number;
+	readonly kills: number;
+	readonly ms: number;
+	readonly wave: number;
+	/** When it was posted, ISO 8601, the relay's clock. */
+	readonly date: string;
+	readonly build: string;
+}
+
+/** What the menu reads: the top 10, and the score to beat to make the top 100. */
+export interface BoardView {
+	readonly top: readonly BoardEntry[];
+	/** The 100th score; null while the board has room, so any score above 0 makes it. */
+	readonly floor: number | null;
+}
+
+/** Why the relay refuses a post: the name's reason, or a run the game cannot make. */
+export type PostRefusal = NameRefusal | 'kills' | 'pace' | 'worth' | 'wave';
+
+const whole = (x: unknown, least: number): x is number =>
+	typeof x === 'number' && Number.isInteger(x) && x >= least;
+const finite = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
+
+/** A post as it arrives: the fields' types and ranges. The rules are `postRefusal`. */
+export function isScorePost(x: unknown): x is ScorePost {
+	if (!x || typeof x !== 'object' || Array.isArray(x)) return false;
+	const p = x as Record<string, unknown>;
+	return (
+		typeof p['name'] === 'string' &&
+		p['name'].length <= 64 &&
+		whole(p['kills'], 0) &&
+		finite(p['worth']) &&
+		finite(p['ms']) &&
+		whole(p['wave'], 1) &&
+		typeof p['build'] === 'string' &&
+		p['build'].length <= BOARD.buildMost
+	);
+}
+
+/** A board line as it is kept: for reading the store back and the page reading the relay. */
+export function isBoardEntry(x: unknown): x is BoardEntry {
+	if (!x || typeof x !== 'object' || Array.isArray(x)) return false;
+	const e = x as Record<string, unknown>;
+	return (
+		typeof e['id'] === 'string' &&
+		typeof e['name'] === 'string' &&
+		whole(e['score'], 0) &&
+		whole(e['kills'], 0) &&
+		finite(e['ms']) &&
+		whole(e['wave'], 1) &&
+		typeof e['date'] === 'string' &&
+		typeof e['build'] === 'string'
+	);
+}
+
+/** A board as the relay sends it. */
+export function isBoardView(x: unknown): x is BoardView {
+	if (!x || typeof x !== 'object') return false;
+	const v = x as Record<string, unknown>;
+	return (
+		Array.isArray(v['top']) &&
+		v['top'].every(isBoardEntry) &&
+		(v['floor'] === null || whole(v['floor'], 0))
+	);
+}
+
+/** The name as it is kept: the page's tidy (ui/hud/nameEntry), spaces squeezed and trimmed. */
+export function tidyName(raw: string): string {
+	return raw.normalize('NFKC').replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * The most foes the waves spawn through wave `wave` (1 the first): the
+ * lineup's, then each endless wave's, which grows by one up to the cap
+ * (core/waves `endlessLineup`). Every kill is one of them.
+ */
+export function killsMost(wave: number): number {
+	const n = Math.max(0, Math.floor(wave));
+	let most = 0;
+	for (let i = 0; i < Math.min(n, LINEUP.length); i++) most += LINEUP[i]!.length;
+	for (let k = 1; k <= n - LINEUP.length; k++) most += Math.min(ENDLESS.cap, ENDLESS.first + k - 1);
+	return most;
+}
+
+/** Why the relay won't keep a post, or null: the name first, then a run the game cannot make. */
+export function postRefusal(post: ScorePost): PostRefusal | null {
+	const name = nameRefusal(tidyName(post.name));
+	if (name) return name;
+	if (post.wave > CHECKS.waveMost) return 'wave';
+	if (post.kills > killsMost(post.wave)) return 'kills';
+	if (!(post.ms > 0) || post.ms < post.kills * CHECKS.msPerKill) return 'pace';
+	if (post.worth < post.kills * TIERS.grunt) return 'worth';
+	return null;
+}
+
+/** Higher score first; of two equal, the earlier. */
+function before(a: BoardEntry, b: BoardEntry): number {
+	return b.score - a.score || (a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+}
+
+/** The board with `entry` on it, the top 100 kept, and the entry's rank (1 the top), null if it fell off. */
+export function rankOnBoard(
+	entries: readonly BoardEntry[],
+	entry: BoardEntry
+): { readonly entries: readonly BoardEntry[]; readonly rank: number | null } {
+	const all = [...entries, entry].sort(before);
+	const at = all.indexOf(entry);
+	if (at >= BOARD.keep) return { entries, rank: null };
+	return { entries: all.slice(0, BOARD.keep), rank: at + 1 };
+}
+
+/** What the menu reads: the top 10, and the 100th score once the board is full. */
+export function boardView(entries: readonly BoardEntry[]): BoardView {
+	const sorted = [...entries].sort(before).slice(0, BOARD.keep);
+	return {
+		top: sorted.slice(0, BOARD.show),
+		floor: sorted.length >= BOARD.keep ? sorted[BOARD.keep - 1]!.score : null
+	};
+}
+
+/** A score makes the top 100: above 0 and above the floor. Not knowing the board, the page may try. */
+export function makesBoard(score: number, view: BoardView | null): boolean {
+	if (!(score > 0)) return false;
+	return !view || view.floor === null || score > view.floor;
+}
+
+/** The board's address on the multiplayer server (core/net/host): its origin over HTTP(S), at /scores. */
+export function scoresUrl(ws: string): string {
+	return `${ws.replace(/^ws/i, 'http').replace(/\/+$/, '')}/scores`;
+}

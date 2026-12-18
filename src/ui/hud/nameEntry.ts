@@ -1,9 +1,10 @@
 /**
- * The high score's name entry (#1589, Slice 2, Experimental `?hiscore=on`):
- * at a run's end, the score and a name to put to it, Save or Skip. Render only
- * reads: it opens on the run over's score (core/run `RunOver`) and never
- * touches the run. The shared board is Slice 3 (the relay); until then a
- * saved name is kept as the next run's pre-fill.
+ * The high score's name entry (#1589): at a run's end, when the score makes
+ * the shared board's top 100, the score and a name to put to it, Save or Skip.
+ * Render only reads: it opens on the run over's score (core/run `RunOver`) and
+ * never touches the run. Save posts to the relay (ui/settings/hiscores); the
+ * dialog stays open while it does, and says so if the relay refuses the name
+ * or can't be reached. A saved name is kept as the next run's pre-fill.
  *
  * Keyboard: the field has focus, Enter saves, Esc skips, Tab goes round the
  * field and both buttons (#1494). Touch: the field opens the phone's keyboard,
@@ -16,12 +17,6 @@ import { createPadMenu } from '../../core/input/menu';
 import { NAME_MAX, nameRefusal, REFUSAL_TEXT } from '../../core/score/vulgar';
 import { createMenuFocus, type FocusTarget } from '../settings/controller';
 import { padEdit, prefillName, type NameEditAct } from './nameEdit';
-
-/** `?hiscore=on` (#1589, Experimental; `view`): the name entry at a run's end. */
-export function pickNameEntry(search: string): boolean {
-	const raw = new URLSearchParams(search).get('hiscore')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
-}
 
 /** What the entry shows: the run's score and what it is made of. */
 export interface NameEntryView {
@@ -62,8 +57,11 @@ const STICK_X = 0;
 export function createNameEntry(
 	parent: HTMLElement,
 	options: {
-		/** A name passed the filter and was saved. */
-		saved(name: string): void;
+		/**
+		 * A name passed the filter: post it. Resolves null once it is on the
+		 * board (the dialog closes), or the words to show if it is not (it stays open).
+		 */
+		saved(name: string): Promise<string | null>;
 		/** Closed without a name. */
 		skipped(): void;
 	}
@@ -116,14 +114,19 @@ export function createNameEntry(
 	const focus = createMenuFocus(targets, () => document.activeElement);
 	const pad = createPadMenu();
 	const held = new Set<string>();
+	/** A save on its way to the relay: Save waits, Skip still closes. */
+	let saving = false;
 
 	function close() {
+		saving = false;
+		save.removeAttribute('aria-disabled');
 		screen.hidden = true;
 		document.body.classList.remove('name-entry');
 		delete document.body.dataset['nameEntry'];
 		why.textContent = '';
 	}
 	function trySave() {
+		if (saving) return;
 		const name = field.value.normalize('NFKC').replace(/\s+/g, ' ').trim();
 		const refusal = nameRefusal(name);
 		if (refusal) {
@@ -137,8 +140,23 @@ export function createNameEntry(
 		} catch {
 			// No storage (a private window): the name is not pre-filled next time.
 		}
-		close();
-		options.saved(name);
+		saving = true;
+		save.setAttribute('aria-disabled', 'true');
+		why.textContent = 'Saving…';
+		document.body.dataset['nameEntry'] = 'saving';
+		void options.saved(name).then((trouble) => {
+			// Skipped while it was on its way: nothing more to say.
+			if (!saving) return;
+			if (trouble === null) {
+				close();
+				return;
+			}
+			saving = false;
+			save.removeAttribute('aria-disabled');
+			why.textContent = trouble;
+			document.body.dataset['nameEntry'] = 'trouble';
+			field.focus();
+		});
 	}
 	function doSkip() {
 		close();
@@ -147,7 +165,7 @@ export function createNameEntry(
 	save.addEventListener('click', trySave);
 	skip.addEventListener('click', doSkip);
 	field.addEventListener('input', () => {
-		if (why.textContent) why.textContent = '';
+		if (why.textContent && !saving) why.textContent = '';
 	});
 	// Typing a name never flies the craft, replays the run or opens the menu: the
 	// dialog's keys stay in it.
