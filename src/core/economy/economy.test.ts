@@ -13,7 +13,6 @@ import {
 	maxed,
 	NO_LEVELS,
 	pay,
-	pickEconomy,
 	priceOf,
 	rateScale,
 	refillScale,
@@ -30,15 +29,6 @@ const holding = (dolls: number, levels: Partial<Wallet['levels']> = {}): Wallet 
 });
 
 describe('the endless-waves economy (#1616)', () => {
-	it('is off unless the menu turns it on', () => {
-		expect(pickEconomy('')).toBeNull();
-		expect(pickEconomy('?economy=off')).toBeNull();
-		expect(pickEconomy('?economy=on')).toBe(ECONOMY);
-		// #1686's two layouts, from an old link (#1723).
-		expect(pickEconomy('?economy=row')).toBe(ECONOMY);
-		expect(pickEconomy('?economy=list')).toBe(ECONOMY);
-	});
-
 	it('sells seven lines: the two loads, the beacon, and four upgrades with no max-meter buy', () => {
 		expect(STORE_ITEMS).toEqual([
 			'swarm',

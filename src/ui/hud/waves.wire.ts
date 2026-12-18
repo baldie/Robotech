@@ -41,7 +41,7 @@ export interface WavesFrame {
 
 export function wireWaves(deps: WavesWireDeps) {
 	const { hud, waveHud, run, rules, input } = deps;
-	// The endless-waves economy (#1616, Options > Experimental > Endless economy): the
+	// The endless-waves economy (#1616, on for everyone, #1777 A): the
 	// Protoculture held, the countdown and the depot's store, a list in the middle (#1723).
 	const storeHud = rules().economy
 		? createStoreHud(hud, {
