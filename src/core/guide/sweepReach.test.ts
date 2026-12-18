@@ -9,8 +9,9 @@ import { edgeKey, openNode } from '../city/ways';
 import { createAlert } from './alert';
 import type { Lead } from './lead';
 import { nearestNode, type RoamWorld } from './roam';
-import { command, createTactic, sweepLanes } from './tactics';
-import { foeAt, play, rulesFor } from '../foes/unstick.checks';
+import { STEP_MS } from '../loop';
+import { TACTICS, command, createTactic, stepTactic, sweepLanes, type Tactic } from './tactics';
+import { FAR, foeAt, play, rulesFor } from '../foes/unstick.checks';
 import type { Vec3 } from '../math';
 
 const rules = rulesFor(7);
@@ -107,5 +108,31 @@ describe('the boss sweeps only where its escorts can go (#2084)', () => {
 		// The boss is not stepped again: it is still searching, its sweep stands.
 		const { foe } = play(ordered!, rules, 90);
 		expect(foe.roam!.tactic?.order ?? null).toBeNull();
+	});
+
+	it('gives up an order it cannot reach once it has held it a minute', () => {
+		// A spot it never gets near (a dead boss's old sweep, say): nothing re-lays it.
+		const order = { x: 5000, y: 0, z: 5000 };
+		const eye = { x: w.xs[3]!, y: 10, z: w.zs[3]! };
+		let tactic: Tactic = { ...createTactic(), order };
+		const step = () =>
+			stepTactic(tactic, {
+				role: 'officer',
+				world: w,
+				eye,
+				quarry: FAR,
+				alert: createAlert(),
+				raised: null,
+				ear: 1,
+				dtMs: STEP_MS
+			});
+		for (let ms = STEP_MS; ms < TACTICS.sweep.holdMs; ms += STEP_MS) {
+			const out = step();
+			tactic = out.tactic;
+			expect(out.plan?.goal).toEqual(order);
+		}
+		tactic = step().tactic;
+		expect(tactic.order).toBeNull();
+		expect(step().plan).toBeNull();
 	});
 });
