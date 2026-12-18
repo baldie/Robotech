@@ -105,13 +105,13 @@ export interface Retreat {
 	readonly coolMs: number;
 	/** This broken shield has had its roll. */
 	readonly rolled: boolean;
-	/** Its shield's last hit as last seen (`ShieldState.hitAt`), and ms since. */
-	readonly hitAt: number;
+	/** Its shield's last hit as last seen (`ShieldState.hitAt`; null for none), and ms since. */
+	readonly hitAt: number | null;
 	readonly sinceMs: number;
 }
 
 export function createRetreat(): Retreat {
-	return { phase: 'none', ms: 0, coolMs: 0, rolled: false, hitAt: -Infinity, sinceMs: 0 };
+	return { phase: 'none', ms: 0, coolMs: 0, rolled: false, hitAt: null, sinceMs: 0 };
 }
 
 /** What one step of a foe's retreat reads. */
@@ -135,14 +135,14 @@ export function shieldNow(
 	sinceMs: number,
 	tuning: ShieldTuning
 ): number {
-	if (!shield || !Number.isFinite(shield.hitAt)) return 1;
+	if (!shield || shield.hitAt === null) return 1;
 	return shieldFraction(shield, shield.hitAt + sinceMs, tuning);
 }
 
 /** One fixed step of a foe's retreat. */
 export function stepRetreat(was: Retreat, i: RetreatInput): Retreat {
 	const f = i.fall;
-	const hitAt = i.shield?.hitAt ?? -Infinity;
+	const hitAt = i.shield?.hitAt ?? null;
 	const hit = hitAt !== was.hitAt;
 	const sinceMs = hit ? 0 : was.sinceMs + i.dtMs;
 	const charge = shieldNow(i.shield, sinceMs, i.tuning);

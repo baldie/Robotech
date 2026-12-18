@@ -97,7 +97,10 @@ function run(lead: Lead, rules: RoamRules, quarry: Quarry, seconds: number, hitE
 	const phases = new Set<string>();
 	for (let k = 0; k < Math.round((seconds * 1000) / STEP_MS); k++) {
 		if (hitEvery && l.shield && k % Math.round(hitEvery / STEP_MS) === 0)
-			l = { ...l, shield: { ...l.shield, hitAt: l.shield.hitAt + 1 } };
+			l = {
+				...l,
+				shield: { ...l.shield, hitAt: l.shield.hitAt === null ? null : l.shield.hitAt + 1 }
+			};
 		const out = stepRoam(l, rules, quarry, STEP_MS);
 		l = out.lead;
 		const phase = l.roam!.retreat?.phase ?? 'none';

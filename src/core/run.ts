@@ -1794,7 +1794,7 @@ function flewBy(step: RunStep, rules: RunRules): RunStep {
 		? boxesNear(world, p.x, p.z, FLYBY.leave, LAYER.BUILDING).map((e) => e.box)
 		: [];
 	const next = stepFlyby(was, run.craft, flying, walls, STEP_MS);
-	if (!next.pass && next.state.armed === was.armed && !run.flyby && next.state.sinceMs === Infinity)
+	if (!next.pass && next.state.armed === was.armed && !run.flyby && next.state.sinceMs === null)
 		return step;
 	const moved = { ...step, run: { ...run, flyby: next.state } };
 	return next.pass ? { ...moved, flyby: next.pass } : moved;
@@ -1899,7 +1899,8 @@ function alarmed(was: Run, step: RunStep, rules: RunRules): RunStep {
  * the intruder is knocked off its own course, easing back.
  */
 export interface RamState {
-	readonly lastAt: number;
+	/** Null before the first (#1979: JSON-safe). */
+	readonly lastAt: number | null;
 	readonly craftDrift: Vec3;
 	readonly foeDrift: Vec3;
 	readonly foeOffset: Vec3;
@@ -1907,7 +1908,7 @@ export interface RamState {
 
 const STILL: Vec3 = { x: 0, y: 0, z: 0 };
 const IDLE_RAM: RamState = {
-	lastAt: -Infinity,
+	lastAt: null,
 	craftDrift: STILL,
 	foeDrift: STILL,
 	foeOffset: STILL
@@ -2198,7 +2199,8 @@ function contactStep(step: RunStep, before: Run, knocked: Run, rules: RunRules):
 			const craftAt = refs[c.a]!.who === 'craft' ? c.a : refs[c.b]!.who === 'craft' ? c.b : -1;
 			if (craftAt < 0) continue;
 			const other = refs[craftAt === c.a ? c.b : c.a]!;
-			if (c.closing <= t.minClosing || run.clock - lastAt < t.cooldownMs - 1e-6) continue;
+			if (c.closing <= t.minClosing || run.clock - (lastAt ?? -Infinity) < t.cooldownMs - 1e-6)
+				continue;
 			lastAt = run.clock;
 			const damage = ramDamage(c.closing, t);
 			const weight = Math.min(1, c.closing / t.fullSpeed);
@@ -2964,7 +2966,7 @@ function useRepair(
 	if (!held.done) return { ...step, run: { ...run, repair: held.repair } };
 	return {
 		...step,
-		run: { ...run, repair: held.repair, death: { ...run.death, hits: 0, hitAt: -Infinity } },
+		run: { ...run, repair: held.repair, death: { ...run.death, hits: 0, hitAt: null } },
 		repair: { taken: false, repaired: true }
 	};
 }
@@ -3584,7 +3586,8 @@ export function dollNew(
 	p: { readonly id: string; readonly building: number }
 ): boolean {
 	const d = run.dolls;
-	if (!d || !rules.economy || run.clock - d.freshAt > rules.economy.countdownMs) return false;
+	if (!d || !rules.economy || run.clock - (d.freshAt ?? -Infinity) > rules.economy.countdownMs)
+		return false;
 	return dollFresh(d, p) && !d.taken.includes(p.id);
 }
 
@@ -4259,7 +4262,7 @@ export function raiseSpare(
 			spares: run.hangar.spares - 1,
 			bay,
 			wreck: lost ? { at: lost, atMs } : run.hangar.wreck,
-			firedAt: -Infinity,
+			firedAt: null,
 			...(waits ? { untouched: true } : {})
 		}
 	};

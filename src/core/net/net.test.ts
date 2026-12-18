@@ -519,7 +519,11 @@ describe('the server across a message channel (#835 slice 2: the worker pipe)', 
 		// Posted past the transport: slice 1's amend, a run copy that would replace the server's.
 		port1.postMessage({ kind: 'amend', run: { ...start, clock: 99_000 } });
 		port1.postMessage({ kind: 'input', input: { ...record, tick: 0, presses: [] } });
-		await new Promise<void>((done) => setTimeout(done, 20));
+		// Until the input's reply is in (#1979: a fixed 20 ms lost the race on a
+		// loaded CI runner). The port keeps order, so a reply to the amend
+		// would have come first.
+		for (const until = Date.now() + 5000; !replies.length && Date.now() < until;)
+			await new Promise<void>((done) => setTimeout(done, 5));
 		expect(replies).toHaveLength(1);
 		expect(isServerMessage(replies[0])).toBe(true);
 		expect(server.tick).toBe(1);
