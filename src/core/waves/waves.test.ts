@@ -342,6 +342,25 @@ describe('endless waves (#1590)', () => {
 		expect(waves.kills).toBe(2);
 	});
 
+	it('adds each foe brought down to the run\'s worth by how tough it is (#1589): its hits to kill', () => {
+		const foes = LINEUP[1]!.map((slot, k) => dropFoe(slot, k, breach, k === 2 ? 1e9 : 0, WAVES));
+		const waves: Waves = { index: 1, phase: 'fighting', phaseMs: 0, escorts: foes.slice(1) };
+		let out = stepWaves(
+			{ ...waves, escorts: [down(waves.escorts[0]!), waves.escorts[1]!] },
+			foes[0]!,
+			breach,
+			STEP_MS,
+			WAVES
+		);
+		const first = waves.escorts[0]!.health.max;
+		expect(out.waves.worth).toBe(first);
+		out = stepWaves(out.waves, down(out.lead!), breach, STEP_MS, WAVES);
+		expect(out.waves.worth).toBe(first + foes[0]!.health.max);
+		// A step on with the fallen lead still lingering: never counted twice.
+		out = stepWaves(out.waves, out.lead, breach, STEP_MS, WAVES);
+		expect(out.waves.worth).toBe(first + foes[0]!.health.max);
+	});
+
 	it('reads ?wave=endless for capture: the run opens on the first endless wave', () => {
 		const t = pickWaves('?wave=endless')!;
 		expect(t.endless).toBe(true);
