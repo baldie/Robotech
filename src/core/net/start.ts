@@ -29,7 +29,17 @@ import { fillGun } from '../meters/meters';
 import { createWaves } from '../waves/waves';
 import { hullMax } from '../death/death';
 import { TIERS } from '../combat/damage';
-import { createRun, deathTuningOf, raiseSpare, stageSong, type Run, type RunRules } from '../run';
+import {
+	createRun,
+	deathTuningOf,
+	raiseSpare,
+	spareInHangar,
+	stageSong,
+	type Run,
+	type RunRules
+} from '../run';
+import { furthestHangar } from '../spare/spare';
+import { createLift } from '../spacy/lift';
 
 /** Where a run starts (core/run `createRun`). */
 export const START_FROM = ['title', 'deck', 'arrival', 'chase'] as const;
@@ -43,6 +53,8 @@ export type StartStage =
 	| { readonly kind: 'doors' }
 	/** `?spare=bay` (#451): the spare coming up at the bay ahead, the pilot watching from the street. */
 	| { readonly kind: 'spare' }
+	/** `?spare=deck` / `deckin` (#1774): the spare on a hangar's lowered deck, the pilot in the hall or aboard. */
+	| { readonly kind: 'spareDeck'; readonly aboard: boolean }
 	/** `?repairpose=` (#754, #920): parked, out, kit in hand; `out` the first depot's front for `rack`. */
 	| {
 			readonly kind: 'repair';
@@ -230,6 +242,8 @@ function staged(r: Run, rules: RunRules, stage: StartStage): Run {
 			return facingDoors(r, rules);
 		case 'spare':
 			return spareAhead(r, rules);
+		case 'spareDeck':
+			return spareOnDeck(r, rules, stage.aboard);
 		case 'repair':
 			return repairPose(r, rules, stage.pose, stage.out ?? undefined) || r;
 		case 'beacon':
@@ -388,6 +402,36 @@ function spareAhead(r: Run, rules: RunRules): Run {
 	};
 }
 
+/**
+ * `?spare=deck` (#1774): the machine lost where it stands, the spare waiting on
+ * the lowered deck of the hangar furthest from it (core/run spareInHangar),
+ * the pilot on foot on the hall's floor 30 m in from the lift, facing it.
+ * `aboard` (`?spare=deckin`): the pilot in it on the deck, ready to ride up.
+ */
+function spareOnDeck(r: Run, rules: RunRules, aboard: boolean): Run {
+	const s = rules.spacy;
+	if (!s?.hangars.length || !rules.spare || !rules.foot || !r.mode || !r.hangar) return r;
+	const i = furthestHangar(s.hangars, r.craft.position);
+	const h = i === null ? undefined : s.hangars[i];
+	if (i === null || !h) return r;
+	const up = spareInHangar(r, i, { ...r.craft.position }, rules);
+	const spacy = { ...createLift(i), deck: 1, inside: true };
+	const flight = { arrival: r.arrival && { ...r.arrival, phase: 'flight' as const } };
+	if (aboard)
+		return {
+			...up,
+			...flight,
+			hangar: { ...up.hangar!, untouched: false },
+			spacy,
+			foot: null,
+			footBefore: null
+		};
+	const [ox, oz] = h.out;
+	const at = { x: up.craft.position.x - ox * 30, y: h.floor, z: up.craft.position.z - oz * 30 };
+	const pilot = rules.foot.code.createPilot(at, Math.atan2(ox, oz));
+	return { ...up, ...flight, spacy, foot: pilot, footBefore: pilot };
+}
+
 const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null;
 const isFinite = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
 const REPAIR: readonly unknown[] = ['craft', 'tape', 'rack', 'stereo'] satisfies RepairPoseKind[];
@@ -407,6 +451,8 @@ function isStage(x: unknown): x is StartStage {
 		case 'doors':
 		case 'spare':
 			return true;
+		case 'spareDeck':
+			return typeof x['aboard'] === 'boolean';
 		case 'repair': {
 			const out = x['out'];
 			return (

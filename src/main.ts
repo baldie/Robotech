@@ -388,8 +388,9 @@ import { kitForced, kitShown, pickKitHud } from './ui/hud/kitMark';
 import { meterBars, salvoLoaded } from './core/meters/meters';
 import { supplySeedStart, supplyVisit } from './core/city/supplies';
 import { cityRoam } from './core/guide/cityRoam';
-import { pickSpare, riseOf, spareStaged, underAttack } from './core/spare/spare';
+import { pickSpare, riseOf, spareDeckStaged, spareStaged, underAttack } from './core/spare/spare';
 import { pickTakeoffHint, waitingOnBrakes } from './core/spare/takeoff';
+import { machineBelow } from './core/spacy/lift';
 import type { BayView } from './render/city/bayView';
 import type { SpacyHangarView } from './render/city/spacyHangarView';
 import { createMachineMark, machineMark } from './ui/hud/machineMark';
@@ -1520,6 +1521,8 @@ const SHOT_RAM_AHEAD = 30;
  * `?shotpilot=`, `?shotfoes=` (#1315), `?shotholes=` (#1398), `?shotdrive=` (#810), `?shotlift=` (#1478), all but the first with `?at=chase` only. Any other run has none.
  */
 function spareStage(): StartStage[] {
+	const deck = spareDeckStaged(search);
+	if (deck) return [{ kind: 'spareDeck', aboard: deck === 'aboard' }];
 	return spareStaged(search) ? [{ kind: 'spare' }] : [];
 }
 function chaseStages(): StartStage[] {
@@ -1717,7 +1720,7 @@ let run = begin(
 		? arrivalStart([...spareStage(), ...chaseStages()])
 		: { from: 'title', speed: 0, stages: [...spareStage(), ...chaseStages()] }
 );
-seekingSpare = spareStaged(search) && !!run.hangar?.bay;
+seekingSpare = (spareStaged(search) && !!run.hangar?.bay) || spareDeckStaged(search) === 'foot';
 dollsOut = (p) => dollShown(run, p);
 let camera: ChaseView | null = null;
 /** The boom's reach last frame, craft to eye (#864); null after a cut. */
@@ -3219,7 +3222,7 @@ function reset(again = false) {
 	}
 	if (hullSmoke) clearPuffs(hullSmoke.puffs);
 	sparkMs = 0;
-	seekingSpare = spareStaged(search) && !!run.hangar?.bay;
+	seekingSpare = (spareStaged(search) && !!run.hangar?.bay) || spareDeckStaged(search) === 'foot';
 	marks.reset();
 	footStage?.frame(null, 0);
 	// Breaking glass (#363): a new run, every pane whole.
@@ -3882,7 +3885,7 @@ engine.runRenderLoop(() => {
 				boom(step.parked.lost, { size: BOOM_SIZE.kill });
 				// The last one is MIA: its own kill plays below.
 				if (!step.death?.mia) engineSound.film.kill();
-				seekingSpare = !!run.hangar?.bay && !run.death.mia;
+				seekingSpare = (!!run.hangar?.bay || run.hangar?.deck !== undefined) && !run.death.mia;
 				document.body.dataset['spare'] = run.death.mia ? 'lost' : 'rising';
 			}
 		}
@@ -5393,7 +5396,8 @@ engine.runRenderLoop(() => {
 		// Something in hand (#918): the hint names the drop key.
 		holding: !!run.foot && !!heldBy(run, rules),
 		form: run.mode?.form,
-		takeoff: takeoffHintOn && waitingOnBrakes(run.wheels),
+		// Down in the hangar (#1774) the lift's prompt offers the ride up; the takeoff line waits for the street.
+		takeoff: takeoffHintOn && waitingOnBrakes(run.wheels) && !machineBelow(run.spacy),
 		// The hint's time on a phone (#687) counts only while the HUD is up.
 		hudShown:
 			ended === null && !['title', 'deck', 'launch'].includes(document.body.dataset['intro'] ?? '')

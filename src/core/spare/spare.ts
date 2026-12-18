@@ -9,7 +9,11 @@
  *   (`underAttack`: core/death/alarm sounds it, main.ts marks the machine);
  * - if it is destroyed, bay doors open in the ground on the far side of the
  *   city and a spare Veritech is pushed up (`placeBay`, `riseOf`); you make
- *   it all the way there on foot;
+ *   it all the way there on foot. Since #1774 (David, 2026-12-16: "the spare
+ *   veritech should spawn on a lowered platform in the bunker") it waits
+ *   instead on the lowered deck of the hangar furthest from the wreck
+ *   (`furthestHangar`, core/run spareInHangar); the street bay is the
+ *   fallback in a city with no hangar, or with `?sparehangar=off`;
  * - one spare a run: lose the second and the run ends in MIA (core/run);
  * - the spare keeps your protoculture ticks but comes up nearly empty: the
  *   gun pod charged, no missiles and no toolkit (`spareMeters`).
@@ -54,6 +58,7 @@ export const SPARE = {
 	 * up its bay as a Fighter on its wheels, and out of the Zentradi's world
 	 * until the pilot first climbs in (`Hangar.untouched`). Off, it comes up
 	 * standing in Guardian, a target from the moment it is up, as #451 had it.
+	 * The street bay's alone (#1774): in a hangar the spare always waits.
 	 */
 	waits: true as boolean,
 	/**
@@ -62,21 +67,16 @@ export const SPARE = {
 	 * no engine note, until the pilot climbs in. On, it idles there as #674 had it.
 	 */
 	cold: true as boolean,
-	/** It waits in a hangar (#1774). Stub: the test comes first (#1557). */
-	hangar: false as boolean
+	/**
+	 * It waits in a hangar (#1774, standard; `?sparehangar=off` is the `sim`
+	 * kill switch): on the lowered deck of the U.N. Spacy hangar furthest from
+	 * where the machine went down, not up a street bay. Off, or in a city with
+	 * no hangar, it comes up a street bay as #451 had it.
+	 */
+	hangar: true as boolean
 } as const;
 
 export type SpareTuning = typeof SPARE;
-
-/** The hangar the spare waits in (#1774), furthest from `wreck`. Stub: the test comes first (#1557). */
-export function furthestHangar(
-	hangars: readonly { readonly at: { readonly x: number; readonly z: number } }[],
-	wreck: { readonly x: number; readonly z: number }
-): number | null {
-	void hangars;
-	void wreck;
-	return null;
-}
 
 /** The bay the spare rises from: where on the street, and when it began to open. */
 export interface Bay {
@@ -102,7 +102,11 @@ export interface Hangar {
 	 * ordinary Veritech. Absent reads as false.
 	 */
 	readonly untouched?: boolean;
-	/** The hangar whose lowered deck the spare waits on (#1774). Stub: never set yet (#1557). */
+	/**
+	 * The hangar whose lowered deck the spare waits on (#1774), by its index in
+	 * the city's hangars (`RunRules.spacy.hangars`); absent with a street bay,
+	 * or before any machine is lost.
+	 */
 	readonly deck?: number;
 }
 
@@ -133,8 +137,37 @@ export function pickSpare(search: string): SpareTuning | null {
 	const wait = params.get('sparewait')?.trim().toLowerCase();
 	const thrust = params.get('sparethrust')?.trim().toLowerCase();
 	const lit = thrust === 'on' || thrust === '1' || thrust === 'true';
-	if (!offWord(wait) && !lit) return SPARE;
-	return { ...SPARE, ...(offWord(wait) ? { waits: false } : {}), ...(lit ? { cold: false } : {}) };
+	// `sim`: `?sparehangar=off` (#1774) brings back the street bay with the hangar on.
+	const bay = offWord(params.get('sparehangar')?.trim().toLowerCase());
+	if (!offWord(wait) && !lit && !bay) return SPARE;
+	return {
+		...SPARE,
+		...(offWord(wait) ? { waits: false } : {}),
+		...(lit ? { cold: false } : {}),
+		...(bay ? { hangar: false } : {})
+	};
+}
+
+/**
+ * The hangar the spare waits in (#1774): of the city's hangars, the one whose
+ * lift is furthest on plan from `wreck`, where the machine went down (David,
+ * 2026-12-16: "let's have it spawn at the furthest"). Every depot stands
+ * (#1955), so every hangar counts. Null with none.
+ */
+export function furthestHangar(
+	hangars: readonly { readonly at: { readonly x: number; readonly z: number } }[],
+	wreck: { readonly x: number; readonly z: number }
+): number | null {
+	let best: number | null = null;
+	let far = -1;
+	hangars.forEach((h, i) => {
+		const d = Math.hypot(h.at.x - wreck.x, h.at.z - wreck.z);
+		if (d > far) {
+			far = d;
+			best = i;
+		}
+	});
+	return best;
 }
 
 /**
@@ -144,6 +177,17 @@ export function pickSpare(search: string): SpareTuning | null {
  */
 export function spareStaged(search: string): boolean {
 	return spareWord(search) === 'bay';
+}
+
+/**
+ * `?spare=deck` and `?spare=deckin` (#1774, capture and debug only; `sim`):
+ * the run opens with the spare waiting on the lowered deck of the hangar
+ * furthest from where the machine stood, the pilot on foot in the hall looking
+ * at it (`deck`), or already in it, ready to ride up (`deckin`). Null otherwise.
+ */
+export function spareDeckStaged(search: string): 'foot' | 'aboard' | null {
+	const w = spareWord(search);
+	return w === 'deck' ? 'foot' : w === 'deckin' ? 'aboard' : null;
 }
 
 /** The parked machine is under attack: the intruder fired on it inside `alertMs`. */
