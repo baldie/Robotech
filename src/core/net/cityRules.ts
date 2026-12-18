@@ -187,13 +187,11 @@ export function buildCityRules(
 		// ...and loose in it once the lead is over (#411); ?roam=off keeps it on its route.
 		// The learned minds (#627) on top, once their chunk is in, hearing the street's alarms.
 		roam: breach
-			? reasoned(
-					cityRoam(
-						sim.roam,
-						data.cityBehaviour,
-						search,
-						cityLearned(sim, built.learned ?? null, search, built.alarms)
-					)
+			? cityRoam(
+					sim.roam,
+					data.cityBehaviour,
+					search,
+					cityLearned(sim, built.learned ?? null, search, built.alarms)
 				)
 			: null,
 		// The waves (#447): the intruder you followed in is the first.
@@ -425,9 +423,4 @@ function beaconRules(
 		// The barrage's warning (#1618, Options > Experimental > Barrage warning): the ring, the siren, the alert.
 		warn: barrageWarn(data.search)
 	};
-}
-
-/** Hops only for a reason (#1394, decided #1485): always. */
-function reasoned<R extends { readonly reasonedHops?: boolean }>(roam: R | null): R | null {
-	return roam ? { ...roam, reasonedHops: true } : roam;
 }
