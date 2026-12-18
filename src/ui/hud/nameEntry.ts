@@ -13,8 +13,7 @@
  * never rewrites one.
  */
 import { createPadMenu } from '../../core/input/menu';
-import { NAME_MAX } from '../../core/net/mp/names';
-import { nameRefusal, REFUSAL_TEXT } from '../../core/score/vulgar';
+import { NAME_MAX, nameRefusal, REFUSAL_TEXT } from '../../core/score/vulgar';
 import { createMenuFocus, type FocusTarget } from '../settings/controller';
 import { padEdit, prefillName, type NameEditAct } from './nameEdit';
 

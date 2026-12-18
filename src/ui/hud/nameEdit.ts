@@ -3,7 +3,7 @@
  * d-pad, arcade style. Up and down turn the letter under the caret, left and
  * right move it, X takes the letter before it out. Pure, so it is tested.
  */
-import { NAME_MAX } from '../../core/net/mp/names';
+import { NAME_MAX } from '../../core/score/vulgar';
 
 /** The letters up and down turn through, a space first. */
 export const PAD_LETTERS = ' ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-';

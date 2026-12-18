@@ -64,3 +64,11 @@ describe('the vulgarity filter (#1589)', () => {
 		expect(nameRefusal('Roy Fokker')).toBeNull();
 	});
 });
+
+describe("the board name's length (#1589)", () => {
+	it("is the multiplayer name's", async () => {
+		const { NAME_MAX: MP } = await import('../net/mp/names');
+		const { NAME_MAX } = await import('./vulgar');
+		expect(NAME_MAX).toBe(MP);
+	});
+});

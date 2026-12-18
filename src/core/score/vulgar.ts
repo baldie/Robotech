@@ -8,8 +8,13 @@
  * squeezed out (`f u c k`, `f.u.c.k`); repeated letters are read once too
  * (`fuuuck`). The words are core/score/vulgar.words (LDNOOBW, CC BY 4.0).
  */
-import { NAME_MAX } from '../net/mp/names';
 import { ALONE, ANYWHERE } from './vulgar.words';
+
+/**
+ * A board name's length at most: the multiplayer name's (core/net/mp/names
+ * `NAME_MAX`), kept here so the first load holds no multiplayer module (#1559).
+ */
+export const NAME_MAX = 16;
 
 /** Why a name is refused: nothing typed, too long, or a vulgar word in it. */
 export type NameRefusal = 'empty' | 'long' | 'vulgar';
