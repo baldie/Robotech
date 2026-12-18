@@ -1689,7 +1689,7 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 
 /**
  * A car that is already a wreck (#1404): blown (#1853). An emptied car burns
- * for CAR_FUSE's 5 s first (`carFuses`), still a car, and the pilot can get out.
+ * for CAR_FUSE (12 s) first (`carFuses`), still a car, and the pilot can get out.
  */
 export function wrecked(d: Pick<Drive, 'blown'>): boolean {
 	return !!d.blown;
