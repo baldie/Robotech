@@ -61,10 +61,22 @@ export const SPARE = {
 	 * kill switch): on its wheels with nobody in it, no flame, no pilot glow and
 	 * no engine note, until the pilot climbs in. On, it idles there as #674 had it.
 	 */
-	cold: true as boolean
+	cold: true as boolean,
+	/** It waits in a hangar (#1774). Stub: the test comes first (#1557). */
+	hangar: false as boolean
 } as const;
 
 export type SpareTuning = typeof SPARE;
+
+/** The hangar the spare waits in (#1774), furthest from `wreck`. Stub: the test comes first (#1557). */
+export function furthestHangar(
+	hangars: readonly { readonly at: { readonly x: number; readonly z: number } }[],
+	wreck: { readonly x: number; readonly z: number }
+): number | null {
+	void hangars;
+	void wreck;
+	return null;
+}
 
 /** The bay the spare rises from: where on the street, and when it began to open. */
 export interface Bay {
@@ -90,6 +102,8 @@ export interface Hangar {
 	 * ordinary Veritech. Absent reads as false.
 	 */
 	readonly untouched?: boolean;
+	/** The hangar whose lowered deck the spare waits on (#1774). Stub: never set yet (#1557). */
+	readonly deck?: number;
 }
 
 export function createHangar(t: SpareTuning = SPARE): Hangar {

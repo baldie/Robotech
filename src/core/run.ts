@@ -4210,7 +4210,7 @@ const PARKED_AIM_DROP = 4;
  * doors open across the city and the spare comes up them (`raiseSpare`).
  * Null if the city has nowhere for a bay.
  */
-function spareUp(run: Run, lost: Vec3, rules: RunRules): Run | null {
+export function spareUp(run: Run, lost: Vec3, rules: RunRules): Run | null {
 	const spare = rules.spare;
 	const guardian = rules.guardian;
 	if (!spare || !guardian || !run.hangar || !run.mode) return null;

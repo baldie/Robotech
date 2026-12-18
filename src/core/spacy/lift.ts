@@ -126,6 +126,14 @@ export interface LiftSees {
 	readonly held: boolean;
 	/** The live Zentradi, where they are. */
 	readonly foes: readonly Vec3[];
+	/** A foe has this player spotted, at any range (#1774): heard or lost does not count. */
+	readonly spotted?: boolean;
+}
+
+/** The player's machine is down in their hangar (#1774). Stub: the test comes first (#1557). */
+export function machineBelow(lift: SpacyLift | null | undefined): boolean {
+	void lift;
+	return false;
 }
 
 /** Whether the machine at `craft`, soles at `soles`, stands on the deck where it is now. */
