@@ -1,7 +1,8 @@
 // The green Queadluun-Rau's body and limbs follow its thrust (#2045).
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import type { Quat, Vec3 } from '../math';
+import { length, sub, type Quat, type Vec3 } from '../math';
+import { FOE_MUZZLES, rauMuzzles } from './muzzles';
 import {
 	FOOT,
 	FOREARM,
@@ -9,6 +10,7 @@ import {
 	RAU_MOTION,
 	RAU_PARTS,
 	RAU_RIG,
+	rauAttitude,
 	rauJoints,
 	rauLook,
 	rauPartOf,
@@ -290,5 +292,20 @@ describe('its body and limbs follow its thrust (#2045)', () => {
 		expect(pickRauRig('?raurig=off')).toBe(false);
 		expect(pickRauRig('?raurig=0')).toBe(false);
 		expect(pickRauRig('?raurig=on')).toBe(true);
+	});
+
+	it('its rounds leave its guns where they are drawn: the forearms turned by its attitude', () => {
+		// At the old fixed pitch (craft.ts, 70°) they are the measured muzzles.
+		const old = rauMuzzles({ pitch: (70 * Math.PI) / 180, roll: 0 });
+		old.forEach((m, i) => expect(length(sub(m, FOE_MUZZLES.queadluun![i]!))).toBeLessThan(1e-6));
+		// At a hover, near upright: the guns out in front at about their modelled height.
+		const up = rauMuzzles(rauAttitude(hover));
+		expect(up[0]!.z).toBeGreaterThan(4);
+		expect(up[0]!.y).toBeGreaterThan(1.5);
+		// Its attitude is the look's at the end of the step.
+		expect(rauAttitude(accelerating)).toEqual({
+			pitch: rauLook(accelerating).pitch,
+			roll: rauLook(accelerating).roll
+		});
 	});
 });

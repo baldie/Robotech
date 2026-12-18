@@ -67,6 +67,25 @@ export const FOE_MUZZLES: Readonly<Partial<Record<FoeModelId, readonly Vec3[]>>>
 		Object.entries(MEASURED).map(([id, m]) => [id, m.at.map((p) => rotateVector(m.align, p))])
 	);
 
+/**
+ * The green Rau's forearm guns as it is drawn (#2045, core/foes/rauRig): the
+ * model turned by its own attitude, pitched then banked, in place of the
+ * fixed flying pitch, so its rounds leave the guns where they are. Its arms
+ * are held steady on the gun while it fires, so the body's turn is the guns'.
+ */
+export function rauMuzzles(attitude: { readonly pitch: number; readonly roll: number }): Vec3[] {
+	const p = attitude.pitch / 2;
+	const r = attitude.roll / 2;
+	// Roll about z after pitch about x: (0, 0, sin r, cos r) * (sin p, 0, 0, cos p).
+	const turn: Quat = {
+		x: Math.cos(r) * Math.sin(p),
+		y: Math.sin(r) * Math.sin(p),
+		z: Math.sin(r) * Math.cos(p),
+		w: Math.cos(r) * Math.cos(p)
+	};
+	return QUEADLUUN_FOREARMS.map((at) => rotateVector(turn, at));
+}
+
 /** The `k`th of `muzzles` (wrapping) on a foe at `position` turned to `orientation`, in the world. */
 export function muzzleAt(
 	position: Vec3,

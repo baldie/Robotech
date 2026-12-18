@@ -52,6 +52,8 @@ interface Rigged {
 	/** From the meshes' own frame to the model's, and back. */
 	readonly toModel: Matrix;
 	readonly toMesh: Matrix;
+	/** REACH, in the meshes' own frame. */
+	readonly reach: Vector3;
 }
 
 const rigs = new WeakMap<TransformNode, Rigged>();
@@ -83,6 +85,12 @@ function sameMatrix(a: Matrix, b: Matrix): boolean {
 	const y = b.m;
 	for (let i = 0; i < 16; i++) if (Math.abs(x[i]! - y[i]!) > 1e-4) return false;
 	return true;
+}
+
+/** Room in `mesh`'s cull box (not skinned) for its limbs to swing `reach` from where they were modelled. */
+function widen(mesh: AbstractMesh, reach: Vector3) {
+	const box = mesh.getBoundingInfo();
+	mesh.setBoundingInfo(new BoundingInfo(box.minimum.subtract(reach), box.maximum.add(reach)));
 }
 
 /** Binds each vertex of `mesh`'s geometry to its part (once per geometry: copies share it). */
@@ -127,15 +135,14 @@ export function rigRau(
 	for (const name of RAU_PARTS) new Bone(name, skeleton, null, Matrix.Identity());
 	// A metre in the model is this much of the meshes' own frame.
 	const unit = 1 / Math.hypot(toModel.m[0]!, toModel.m[1]!, toModel.m[2]!);
+	const reach = new Vector3(REACH * unit, REACH * unit, REACH * unit);
 	for (const mesh of parts) {
 		if (!weigh(mesh, toModel)) continue;
 		mesh.skeleton = skeleton;
 		mesh.numBoneInfluencers = 1;
-		const box = mesh.getBoundingInfo();
-		const reach = new Vector3(REACH * unit, REACH * unit, REACH * unit);
-		mesh.setBoundingInfo(new BoundingInfo(box.minimum.subtract(reach), box.maximum.add(reach)));
+		widen(mesh, reach);
 	}
-	const rigged = { skeleton, toModel, toMesh };
+	const rigged = { skeleton, toModel, toMesh, reach };
 	rigs.set(node, rigged);
 	return view(rigged);
 }
@@ -145,7 +152,13 @@ export function rigRauCopy(source: TransformNode, copy: TransformNode): RauRigVi
 	const from = rigs.get(source);
 	if (!from) return null;
 	const skeleton = from.skeleton.clone(`${copy.name} limbs`, `${copy.name} limbs`);
-	for (const mesh of copy.getChildMeshes(false)) if (mesh.skeleton) mesh.skeleton = skeleton;
+	// A clone's box is measured again off its vertices: widened again for its limbs' swing.
+	for (const mesh of copy.getChildMeshes(false))
+		if (mesh.skeleton) {
+			mesh.skeleton = skeleton;
+			mesh.refreshBoundingInfo({ applySkeleton: false });
+			widen(mesh, from.reach);
+		}
 	const rigged = { ...from, skeleton };
 	rigs.set(copy, rigged);
 	return view(rigged);

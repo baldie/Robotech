@@ -282,6 +282,16 @@ export interface RauLook {
 	readonly parts: readonly PartTurn[];
 }
 
+/** Its body's attitude for a push `f` forward and `s` to its right: `RauLook`'s pitch and roll. */
+function attitudeOf(f: number, s: number, t: RauMotion) {
+	return { pitch: t.hover + (f >= 0 ? t.forward * f : t.back * f), roll: -t.bank * s };
+}
+
+/** Its body's attitude at the end of the step (`RauLook`'s pitch and roll, alpha 1): what its guns follow. */
+export function rauAttitude(pose: RauPose, t: RauMotion = RAU_MOTION) {
+	return attitudeOf(pose.push.f, pose.push.s, t);
+}
+
 /** Its look `alpha` of the way through a step of `dtMs`. */
 export function rauLook(
 	pose: RauPose,
@@ -296,8 +306,7 @@ export function rauLook(
 	const ms = pose.ms - dtMs * (1 - alpha);
 	const ahead = Math.max(0, f);
 	const brake = Math.max(0, -f);
-	const pitch = t.hover + (f >= 0 ? t.forward * f : t.back * f);
-	const roll = -t.bank * s;
+	const { pitch, roll } = attitudeOf(f, s, t);
 	// It hangs loosest at a hover: the drift fades as the push grows.
 	const loose = t.drift * (1 - 0.7 * Math.min(1, Math.abs(f) + Math.abs(s)));
 	const drift = (j: number) => {

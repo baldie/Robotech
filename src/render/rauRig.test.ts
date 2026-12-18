@@ -116,6 +116,9 @@ describe('the green Rau is rigged at load (#2045)', () => {
 		const copyMesh = copy.getChildMeshes(false)[0] as Mesh;
 		expect(copyMesh.skeleton).not.toBe(mesh.skeleton);
 		expect(copyMesh.geometry).toBe(mesh.geometry);
+		// Its cull box is widened for the limbs' swing, as the source's is.
+		const size = (m: Mesh) => m.getBoundingInfo().boundingBox.extendSize.length();
+		expect(size(copyMesh)).toBeCloseTo(size(mesh), 4);
 		const look = still();
 		look.parts[SIDE_START[0] + THIGH]!.pitch = 0.5;
 		copied.pose(look);
