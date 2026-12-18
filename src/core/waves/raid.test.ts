@@ -190,3 +190,41 @@ describe('raids (#834): the switch', () => {
 		expect(foe.drop!.pace).toBeUndefined();
 	});
 });
+
+describe('a full wave lands apart (#2010)', () => {
+	const hole = pickHole(hall, doors, [], 5, 1);
+	const minApart = (spots: readonly { x: number; z: number }[]) => {
+		let least = Infinity;
+		for (let i = 0; i < spots.length; i++)
+			for (let j = i + 1; j < spots.length; j++)
+				least = Math.min(least, flat(spots[i]!, spots[j]!));
+		return least;
+	};
+
+	it("never lands two of an endless wave's eight on one spot, the boss's least of all", () => {
+		for (let seed = 1; seed <= 20; seed++) {
+			for (const count of [1, 3, 7, 8, 13, 20]) {
+				const spots = pickLanding(world, hole.hole, { x: 0, y: 0, z: 0 }, [], seed, 4, count, 200);
+				expect(spots).toHaveLength(count);
+				if (count > 1) expect(minApart(spots)).toBeGreaterThanOrEqual(RAID.spread - 1e-6);
+			}
+		}
+	});
+
+	it('keeps them apart when no crossing has room for the whole wave to touch down', () => {
+		const nowhere = () => false;
+		const spots = pickLanding(
+			world,
+			hole.hole,
+			{ x: 0, y: 0, z: 0 },
+			[],
+			3,
+			4,
+			8,
+			200,
+			RAID,
+			nowhere
+		);
+		expect(minApart(spots)).toBeGreaterThanOrEqual(RAID.spread - 1e-6);
+	});
+});

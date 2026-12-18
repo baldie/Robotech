@@ -269,3 +269,34 @@ describe('raids in a world that plays no cut scenes (#1599)', () => {
 		}
 	});
 });
+
+describe('an endless raid wave of eight (#2010)', () => {
+	it('lands every foe of a seeded endless wave apart: none on the boss, the wave one boss', () => {
+		for (const seed of [1, 2, 3, 5, 8]) {
+			const r = rules(seed);
+			let run = createRun(r, 'chase', 150);
+			// Endless wave 5 (k = 5) and later have the cap's eight foes.
+			const index = WAVES.lineup.length - 1 + 5;
+			run = {
+				...run,
+				lead: down(run.lead!),
+				waves: {
+					index: index - 1,
+					phase: 'rumble',
+					phaseMs: WAVES.rumbleMs,
+					escorts: [],
+					endless: { seed }
+				}
+			};
+			run = until(run, r, (now) => now.waves!.index === index);
+			const foes = [run.lead!, ...run.waves!.escorts];
+			expect(foes).toHaveLength(8);
+			expect(foes.filter((f) => f.role === 'boss')).toHaveLength(1);
+			expect(run.lead!.role).toBe('boss');
+			const to = foes.map((f) => f.drop!.to);
+			for (let i = 0; i < to.length; i++)
+				for (let j = i + 1; j < to.length; j++)
+					expect(flat(to[i]!, to[j]!)).toBeGreaterThanOrEqual(RAID.spread - 1e-6);
+		}
+	});
+});

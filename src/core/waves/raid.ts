@@ -304,22 +304,16 @@ function crossings(w: RoamWorld): { x: number; z: number }[] {
 	return out;
 }
 
-/** Out of a crossing along its streets, alternating sides, then further out, in `spread`s. */
-const OUT = [
-	{ x: 0, z: 0 },
-	{ x: 1, z: 0 },
-	{ x: -1, z: 0 },
-	{ x: 0, z: 1 },
-	{ x: 0, z: -1 },
-	{ x: 2, z: 0 },
-	{ x: -2, z: 0 },
-	{ x: 0, z: 2 },
-	{ x: 0, z: -2 },
-	{ x: 3, z: 0 },
-	{ x: -3, z: 0 },
-	{ x: 0, z: 3 },
-	{ x: 0, z: -3 }
-];
+/** Spot `k` out of a crossing, in `spread`s: the crossing, then along its streets, alternating sides, further out each round. */
+function outOf(k: number): { x: number; z: number } {
+	if (k <= 0) return { x: 0, z: 0 };
+	const ring = Math.ceil(k / 4);
+	const side = (k - 1) % 4;
+	return side < 2 ? { x: side === 0 ? ring : -ring, z: 0 } : { x: 0, z: side === 2 ? ring : -ring };
+}
+
+/** The spots a crossing is searched over for a wave's touch-downs: the crossing and three rounds out. */
+const OUT = Array.from({ length: 13 }, (_, k) => outOf(k));
 
 /**
  * Where wave `wave`'s `count` foes land, at `height`: a random street crossing
@@ -385,7 +379,8 @@ export function pickLanding(
 	return Array.from({ length: count }, (_, k) => {
 		const q = clear?.[k];
 		if (q) return { x: q.x, y: height, z: q.z };
-		const o = OUT[k % 7]!;
+		// Every foe its own spot (#2010): an eighth once took the seventh's wrap, the lead's own crossing.
+		const o = outOf(k);
 		return { x: at.x + o.x * t.spread, y: height, z: at.z + o.z * t.spread };
 	});
 }
