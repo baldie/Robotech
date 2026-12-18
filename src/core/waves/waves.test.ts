@@ -447,3 +447,14 @@ describe('endless climb v2 (#1953)', () => {
 		expect(pickWaves('?endlessboss=fifth')).toEqual(pickWaves(''));
 	});
 });
+
+describe('one boss an endless wave (#2010)', () => {
+	it('leads every endless wave with exactly one boss, the ace, over a long climb', () => {
+		for (const seed of [1, 7, 99])
+			for (let k = 1; k <= 40; k++) {
+				const slots = endlessLineup(k, seed);
+				expect(slots.filter((s) => s.role === 'boss')).toHaveLength(1);
+				expect(slots[0]).toMatchObject({ role: 'boss', ace: true });
+			}
+	});
+});

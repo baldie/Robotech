@@ -1,10 +1,12 @@
 /**
  * Window dolls (#1483): one or two protoculture dolls a run stand just behind
- * a second-floor window, close enough to the glass for a Battloid's arm
- * (core/guardian/reach: the street to the third floor, unchanged), and glint
+ * a third-floor window, close enough to the glass for a Battloid's arm
+ * (core/guardian/reach: the street to the third floor's sill), and glint
  * through it to anyone in the Veritech (`windowGlints`). David, 2026-12-14:
  * "it's a cool moment for the Veritech to punch a second floor window and grab
  * a protoculture. But we would have to intentionally put some of them there."
+ * Then, after trying it (#2008): "turns out the 3rd floor is where the
+ * protoculture dolls should be for the reach-in, not the 2nd."
  *
  * Every other doll stays where city/protoculture puts it, deep inside at
  * random, for the pilot on foot: these are extra, in buildings that hold none
@@ -44,10 +46,10 @@ export const WINDOW_DOLLS = {
 	inset: 1.1,
 	/** ...give or take this much (m), to land on a clear spot the pilot can walk to. */
 	slack: 0.7,
-	/** The storey: the second floor (index 1 of the building's floors). */
-	floor: 1,
-	/** Its floor no higher than this over the street (m): a second floor, not a double-height lobby's third. */
-	floorHigh: 6,
+	/** The storey: the third floor (index 2 of the building's floors; David, #2008). */
+	floor: 2,
+	/** Its floor no higher than this over the street (m): two 4 m storeys up, not a double-height lobby's fourth. */
+	floorHigh: 10,
 	/** The pane's foot no higher than this over the doll's floor (m): tall glass, the doll seen through it. */
 	sill: 0.7,
 	/** Open street out from the glass at each of these (m): where a Battloid stands to reach in. */

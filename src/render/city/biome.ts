@@ -1005,7 +1005,7 @@ function footKit(
 	const protoculture = pickProtoculture(search)
 		? createProtoculture(world, {
 				offices: pickOffices(search),
-				// Window dolls (#1483, on for all since #1778): one or two behind second-floor windows.
+				// Window dolls (#1483, on for all since #1778): one or two behind third-floor windows (#2008).
 				windows: true,
 				// Rooftop dolls (#1822): with the economy (on with the waves, #1819, #1777 A), on roofs a stair comes out on.
 				roofs: pickWaves(search) !== null

@@ -285,3 +285,18 @@ describe('the route id of a phone or remote-craft run (#1808)', () => {
 		expect(new Set([...ids, ROUTE_VERSION]).size).toBe(5);
 	});
 });
+
+describe('npm run perf --capture (#1993)', () => {
+	it('asks the route for the frame capture and names the device and the fake clock', async () => {
+		const { captureLine } = await import('./perf.ts');
+		const a = parsePerfArgs(['--phone', '--capture', 'cap.json']);
+		expect(a).toMatchObject({ capture: 'cap.json', route: { phone: true, capture: true } });
+		expect(parsePerfArgs([])).toMatchObject({ capture: null, route: { capture: false } });
+		const line = captureLine(
+			{ v: 1, tool: 'capture', device: 'on-device', notes: 'n' },
+			{ phone: true, ghosts: 0, frameMs: 50, seconds: 30 }
+		);
+		expect(line).toMatchObject({ v: 1, tool: 'capture', device: 'cloud-phone-emulated' });
+		expect(String(line['notes'])).toContain('fake clock');
+	});
+});

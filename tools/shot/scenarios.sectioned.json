@@ -59,7 +59,7 @@
 		"hud": true
 	},
 	"window-glint": {
-		"about": "Window dolls (#1483): from the cockpit of a Guardian stood across the street from the first window doll, its glint in the second-floor window. window-glint-fly is the fighter low there",
+		"about": "Window dolls (#1483): from the cockpit of a Guardian stood across the street from the first window doll, its glint in the third-floor window. window-glint-fly is the fighter low there",
 		"query": "biome=city&cityseed=5&intro=0&at=windowdollfar",
 		"frame": 40,
 		"camera": "craft,0,~0,-3,2"

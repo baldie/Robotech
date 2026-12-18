@@ -23,12 +23,19 @@ import type { Biome } from '../city/pick';
 
 export type CardPhase = 'black' | 'fade' | 'open';
 
+/**
+ * What raised the card: the run's start, or the arrival into the city (#2006),
+ * where the card's black is the arrival's black.
+ */
+export type CardEntry = 'start' | 'arrival';
+
 export interface BiomeCard {
 	readonly phase: CardPhase;
 	/** Sim ms spent in this phase. */
 	readonly phaseMs: number;
 	/** Whether the black gave up waiting (the cap) rather than saw the renderer ready. */
 	readonly capped: boolean;
+	readonly entry: CardEntry;
 }
 
 export interface CardTuning {
@@ -55,8 +62,39 @@ export function pickBiomeCard(search: string): boolean {
 }
 
 /** A card just raised: all black. */
-export function startCard(): BiomeCard {
-	return { phase: 'black', phaseMs: 0, capped: false };
+export function startCard(entry: CardEntry = 'start'): BiomeCard {
+	return { phase: 'black', phaseMs: 0, capped: false, entry };
+}
+
+/**
+ * Every biome entry shows the card (#2006): the frame the run goes into the
+ * city through the arrival (core/arrival/flow `entered`) raises it, when it is
+ * on. The run is not stepped while it holds, so the arrival through the wall
+ * (#594) plays on after the fade, from its start.
+ */
+export function cardOnEntry(
+	on: boolean,
+	entered: boolean,
+	card: BiomeCard | null
+): BiomeCard | null {
+	return on && entered ? startCard('arrival') : card;
+}
+
+/**
+ * The arrival's black (core/arrival arrivalCover) under a card raised for it:
+ * none. The card's black is the arrival's, and its fade the arrival's fade, so
+ * no second black follows the card's (#2006).
+ */
+export function arrivalBlack(card: BiomeCard | null, cover: number): number {
+	return card?.entry === 'arrival' ? 0 : cover;
+}
+
+/**
+ * A retry or replay: a card raised for an arrival is done with, so a retry's
+ * arrival in a city already up has its own black back. The start's card stays.
+ */
+export function cardAfterReset(card: BiomeCard | null): BiomeCard | null {
+	return card?.entry === 'arrival' ? null : card;
 }
 
 /** One fixed step of the card. `ready` is the renderer's word that the biome is in. */
@@ -72,8 +110,8 @@ export function stepCard(
 			const capped = !ready && phaseMs >= tuning.capMs - EPSILON_MS;
 			if ((ready && phaseMs >= tuning.minMs - EPSILON_MS) || capped)
 				return tuning.fadeMs > 0
-					? { phase: 'fade', phaseMs: 0, capped }
-					: { phase: 'open', phaseMs: 0, capped };
+					? { ...card, phase: 'fade', phaseMs: 0, capped }
+					: { ...card, phase: 'open', phaseMs: 0, capped };
 			return { ...card, phaseMs };
 		}
 		case 'fade':

@@ -50,6 +50,8 @@ export interface RouteOptions {
 	phone?: boolean;
 	/** Scripted remote craft flown round the player (`?mpghosts=N`, #1808): 0 to 7, none by default. */
 	ghosts?: number;
+	/** Also take the on-device frame capture over the timed frames (#1993, ui/perfCapture). */
+	capture?: boolean;
 }
 
 export const DEFAULT_ROUTE: RouteOptions = {
@@ -71,6 +73,8 @@ export interface RouteResult {
 	activeMeshes: number;
 	renderer: string;
 	errors: string[];
+	/** The frame capture's snapshot line, as the phone gives it (#1993), when asked for. */
+	capture?: Record<string, unknown>;
 }
 
 interface Probe {
@@ -145,6 +149,7 @@ export async function flyRoute(
 		for (let i = 0; i < 10; i++) await page.mouse.wheel(0, -100);
 		await page.keyboard.down('KeyA');
 		await page.evaluate('globalThis.__robotechPerf.reset()');
+		if (o.capture) await page.evaluate('globalThis.__robotechCapture.start()');
 		const total = routeFrames(o);
 		const boostAt = Math.round(2000 / o.frameMs);
 		const frameMs: number[] = [];
@@ -156,7 +161,11 @@ export async function flyRoute(
 		const sample = (await page.evaluate('globalThis.__robotechPerf.sample()')) as ReturnType<
 			Probe['sample']
 		>;
+		const capture = o.capture
+			? ((await page.evaluate('globalThis.__robotechCapture.stop()')) as Record<string, unknown>)
+			: undefined;
 		return {
+			...(capture ? { capture } : {}),
 			frameMs,
 			drawCalls: sample.drawCalls,
 			activeMeshes: sample.activeMeshes,

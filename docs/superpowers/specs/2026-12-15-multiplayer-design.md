@@ -366,7 +366,7 @@ If the cap ever rises past 8, this section is the one to redo.
 - One new dependency, `ws`, used only by the server bundle. The page uses the browser's `WebSocket`.
 - **HTTP**: `GET /worlds` returns the list and the total playing (for the title's count and the list), `GET /health` for the host. CORS allows the game's own origins only.
 - **Sockets**: an `Origin` check on upgrade, a per-address connection cap of 8 (a world's worth: four friends behind one home router, or a phone carrier's shared address, must all get in), a payload cap (4 KB), a per-socket message rate cap, a heartbeat that drops dead sockets after 10 s.
-- **Whose address.** Behind a host's proxy every socket arrives from the proxy, so a cap counted on the socket's own address would seat eight players on the whole server and refuse the ninth. The cap counts the address in the host's forwarded header, named per host in one constant (`Fly-Client-IP`, or the last hop of `X-Forwarded-For`). With no such header (local development) there is no per-address cap at all: the room cap and the rate caps still hold.
+- **Whose address.** Behind a host's proxy every socket arrives from the proxy, so a cap counted on the socket's own address would seat eight players on the whole server and refuse the ninth. The cap counts the address in the host's forwarded header, named per host in one constant (`FORWARDED_HEADER`, `src/server/address.ts`: on Cloud Run the last hop of `X-Forwarded-For`). With no such header (local development) there is no per-address cap at all: the room cap and the rate caps still hold.
 - **Allowed origins** are a named list: the game's domain, the Vercel deployment, and `localhost` on 5173, 4173 and 4180. An unknown origin is refused by `GET /worlds` and by the socket.
 - **The page finds the server** from one constant in `src/core/net/host.ts` (a public URL, not a secret). `npm run mp:server` runs it locally on a pinned port for development and for phase 1.
 - **CPU is the limit, not memory.** One seat's step is 0.9 to 1.5 ms on a desktop core, so 50 to 90 ms of CPU a second at 60 Hz. The step length is fixed (`const clock = run.clock + STEP_MS`, `run.ts:4612`; `STEP_MS = 1000 / 60`, `loop.ts:15`), so a room cannot tick slower to save CPU without becoming a different sim. My first revision hoped a shared world would cost less per seat than a run each, with one set of foes and one city. The measurement says no: turning the foes or the waves off moves the step by under 0.1 ms, and turning the player's Guardian kit off takes it from 0.87 to 0.09. The cost is the player's, so it multiplies by seats: about **0.8 ms a player a step, some 400 ms of CPU a second for a full world** on this Xeon, before any optimising. A benchmark of a run per seat would only repeat that sum, so phase 1b does not run one; the number that matters is `stepWorld` for 1 and 8 scripted players, and it exists in phase 4a.
@@ -616,7 +616,29 @@ David asked me to think both through and propose. They are one question: his wor
 
 ## 9. Hosts
 
-David's ask: a free-tier host for one small Node WebSocket server; he creates the account. Figures below come from web searches on 2026-12-15, mostly secondary sources, because this session could not open the providers' own pages. **Every number needs checking on the provider's page before the card is answered**; where sources disagreed I say so.
+### 9.1 The relay's host: Google Cloud Run (decided)
+
+**Decided (#1547, David 2026-12-15; built in #1586):** the relay for phases 1b to 3 runs on **Google Cloud Run**, in David's project `robotech-relay` (an ID, not a secret), with billing linked and a budget alert at a few dollars a month (#1587 A). The settings:
+
+- **One container**, the same one any host would run: the repo's `Dockerfile` bundles `src/server/main.ts` and what it imports into one file (`npm run relay:bundle`, `tools/multiplayer/bundle.ts`) and runs it alone in `node:22-slim`, no `node_modules`. It listens on Cloud Run's `PORT`.
+- **Maximum instances 1**: every room shares one process, so the relay never syncs with a second copy of itself. **Concurrency 1000** (Cloud Run's most), so every socket lands on that one instance; the server's own caps (room, per address, rate) do the limiting.
+- **Minimum instances 0**: it scales to zero when nobody is playing. The first player after a quiet spell waits for a cold start, so "waking up…" stays a state.
+- **Request timeout 3600 s**, the most Cloud Run allows: each WebSocket is one request and is cut at the timeout.
+- **Region `us-central1`**: a Tier 1 region, the one the free tier is priced on. (Assumed; one flag to change.)
+- **Deploys**: `npm run relay:deploy` (`tools/multiplayer/deploy.ts`) only prints the `gcloud run deploy` command. How deploys get credentials is David's, on its own card (constitution §2); until it is answered nothing deploys. `.gcloudignore` and `.dockerignore` send only the files the build reads (no assets, no LFS sources), and a test holds them to the bundle's inputs.
+
+**Checked on Google's pages, 2026-12-18.** The pricing page was read directly. This session's network does not reach `docs.cloud.google.com`, so the docs figures are Google's own text as its search results quote it, not secondary sources; anyone who can open the pages should glance at them once.
+
+| | Google says | What it means here |
+|---|---|---|
+| WebSocket timeout | WebSockets are subject to the request timeout: default 5 minutes, at most 60 minutes (3600 s); for timeouts over 15 minutes, implement retries. ([WebSockets](https://cloud.google.com/run/docs/triggering/websockets), [request timeout](https://cloud.google.com/run/docs/configuring/request-timeout)) | Every socket is cut within the hour. The client must reconnect and rejoin its room (a later phase's test: a dropped socket or a relay restart rejoins the same room). |
+| Billing while a socket is open | "A Cloud Run instance that has *any* open WebSocket connection is considered active", so it is billed for the whole time a socket is open. ([WebSockets](https://cloud.google.com/run/docs/triggering/websockets)) | The relay costs instance time for every minute anyone is connected, not per message. A page must not hold a socket while nobody plays: the title's list is `GET /worlds` over HTTP, not a socket (section 4.8). |
+| Free tier | Request-based billing: the first 180,000 vCPU-seconds, 360,000 GiB-seconds and 2 million requests a month free; instance-based: 240,000 vCPU-seconds and 450,000 GiB-seconds. Priced on us-central1, aggregated per billing account. Outbound data: 1 GiB a month free within North America, then Google Cloud networking prices. ([pricing](https://cloud.google.com/run/pricing)) | At 1 vCPU and 512 MiB that is about **50 hours a month** with someone connected (66 on instance-based billing), memory well inside. **Egress is the tighter limit**: section 4.5's budget of 10 KB/s down per client is about 300 MB an hour for a full world of 8, so 1 GiB is some 3.5 full-world hours a month; past that it bills. The budget alert is the guard, and the byte budgets (sections 4.5, 11) are now also money. |
+| Cold starts | With minimum instances 0 an instance starts only when a request arrives; keeping a minimum above zero removes that cold start but idle minimum instances are billed. Requests that arrive during a start wait up to 3.5 times the average start-up time or 10 seconds, whichever is greater. Startup CPU boost (on by default for new services) adds CPU during start-up and for 10 s after. ([autoscaling](https://cloud.google.com/run/docs/about-instance-autoscaling), [min instances](https://cloud.google.com/run/docs/configuring/min-instances), [gcloud run deploy](https://cloud.google.com/sdk/gcloud/reference/run/deploy), [startup CPU boost](https://cloud.google.com/blog/products/serverless/announcing-startup-cpu-boost-for-cloud-run--cloud-functions)) | The image is one 150 KB file on slim Node, so a start is the container pull plus Node's boot: a few seconds, to be measured on the first deploy. The first socket of the evening may wait that long; the page shows "waking up…" and retries. |
+
+### 9.2 Considered (card #1547, 2026-12-15)
+
+What follows is what the card weighed before David chose Cloud Run, kept for the record and for the later card (the host that steps worlds, after phase 4a). David's ask was a free-tier host for one small Node WebSocket server; he creates the account. Figures below come from web searches on 2026-12-15, mostly secondary sources, because that session could not open the providers' own pages. They were not re-checked: none of these hosts is in use.
 
 | | Fly.io | Render | Koyeb | Cloudflare Durable Objects | Oracle Always Free VM |
 |---|---|---|---|---|---|
@@ -641,13 +663,13 @@ Reading it, CPU first:
 
 **Two cards, because there are two jobs.** The first revision said "decide after phase 1b's measurement". Checking that, the measurement phase 1b could make (a run per seat) is the one already made twice, and the one that decides (a shared `stepWorld` for eight) cannot exist before phase 4a. Waiting for it would keep friends off the internet through three playable phases for no reason, because those phases are a relay and a relay needs no CPU.
 
-- **Decided (#1547, see #1586): the relay for phases 1b to 3 is hosted on Google Cloud Run**, maximum instances 1, minimum instances 0, with a budget alert. It was not a row above; with no minimum instance it sleeps like Render, so "waking up…" stays a state. What follows was the card's reasoning.
-- **Then, open call 2: the relay's host, for phases 1b to 3.** Any row but Cloudflare carries it. I recommended Render: no card, it cannot bill, and the server is a container that moves in an afternoon. Its price is the sleep (the first friend of the evening waits about a minute on "waking up…") and an outbound allowance whose figure I could not check.
+- **Decided (#1547): Google Cloud Run** (section 9.1). It was not a row above; with no minimum instance it sleeps like Render, so "waking up…" stays a state. What follows was the card's reasoning.
+- **Then, call 2: the relay's host, for phases 1b to 3.** Any row but Cloudflare carries it. I recommended Render: no card, it cannot bill, and the server is a container that moves in an afternoon. Its price is the sleep (the first friend of the evening waits about a minute on "waking up…") and an outbound allowance whose figure I could not check.
 - **After phase 4a: the host that steps worlds.** Filed then, with `stepWorld`'s milliseconds for 1 and 8 players and the bytes a second in hand. It may well be Fly.io, and that is when David's card would be asked for, not before.
 
 Both are blocking: they touch hosting, and the second may touch money (constitution §2). Neither session could open the providers' pages (this one's network does not allow `render.com` or `fly.io`), so the review's point about Render's outbound allowance is carried as unchecked, not as fact.
 
-Things that are true on any of them:
+Things that are true on any host, Cloud Run included:
 - TLS is the host's; the page connects with `wss://`.
 - A custom name (say `play.` under the game's domain) is a domain change and David's to make; the host's own URL works until then.
 - A free instance restarts when it likes. Section 4.8's "a restart ends every world" is the design answer.
@@ -707,6 +729,7 @@ Two windows, not two tabs, and one pilot at a time. The review proposed "two tab
 
 **In it**
 - `src/server`: the Node host, one room, `ws`, a WebSocket transport, `npm run mp:server` on a pinned local port, the allowed origins, the caps.
+- The relay's container and deploy (#1586, section 9.1): the `Dockerfile`, one bundled file on slim Node, `npm run relay:deploy` printing the `gcloud run deploy` command until the credentials card is answered. Tests first (`tools/multiplayer/relay.test.ts`): the bundle needs nothing but Node, starts on `PORT`, answers `/health` and stops cleanly on `SIGTERM`; the ignore files send every file it reads; the command names the project and the decided settings and the script cannot run it.
 - The relay's own cost, recorded: room milliseconds a tick and heap for 8 seats and for 8 rooms. (Not a run per seat: that sum is already known, section 4.8. The stepping measurement is phase 4a's.)
 - Frame cost of one and of seven remote craft on a phone, recorded with `npm run perf`'s harness. A recorded trend, as that harness is by its own rule ("a trend, never a gate", `tools/release/CLAUDE.md:14`).
 
@@ -1004,7 +1027,7 @@ One choice each, for the decision cards. My pick is marked. **All ten are answer
 - **B.** Render's free web service: no card, cannot bill. It sleeps: the first friend in waits about a minute. **(my pick: it costs nothing and risks nothing while the server is only a relay, and the container moves)**
 - **C.** Oracle's Always Free VM: the most CPU, and a server to look after.
 - **D.** No host yet: two windows on one machine and a local server until the phase 4a card. Nobody outside David's desk plays before then.
-- **Decided (#1547, see #1586): Google Cloud Run**, not a row on the card: maximum instances 1, minimum instances 0, a budget alert. Sections 9 and phase 1b.
+- **Decided (#1547; built in #1586): Google Cloud Run**, not a row on the card: project `robotech-relay`, maximum instances 1, minimum instances 0, request timeout 60 minutes, a budget alert. The Fly.io, Render, Koyeb, Cloudflare and Oracle figures moved to "considered" (section 9.2). The deploy script prints its command only, until the credentials card (David's) is answered. Sections 9.1 and phase 1b.
 
 **3. How long a shared world runs.** Section 8.1.
 - **A.** Three waves and Victory, as single player. The world list then shows waves 1 to 3 only.

@@ -263,8 +263,11 @@ export function createMissionView(
 		if (node !== align) {
 			node.parent = pivot;
 			node.rotationQuaternion = Quaternion.Identity();
-			node.setEnabled(false);
 		}
+		// Hidden till the intruder wears it (`wear`). The power armour's dress is
+		// the pivot's own `align`: made for an escort while the intruder wore
+		// another model, it once stayed shown, so the lead drew two (#2010).
+		node.setEnabled(false);
 		const stand = spec.stand ?? spec.hang ?? 0;
 		node.position.y = -stand;
 		let begin: () => void = () => undefined;

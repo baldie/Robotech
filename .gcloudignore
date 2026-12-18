@@ -1,0 +1,14 @@
+# What `gcloud run deploy --source=.` uploads for the relay (#1586): the files
+# its Dockerfile reads, nothing else (no assets, LFS sources or node_modules).
+# Ignore everything, re-include folders so the files below can come back.
+# tools/multiplayer/relay.test.ts checks every file the bundle reads is here.
+/**
+!*/
+!/package.json
+!/package-lock.json
+!/tsconfig.json
+!/Dockerfile
+!/.dockerignore
+!/src/core/**
+!/src/server/**
+!/tools/multiplayer/bundle.ts

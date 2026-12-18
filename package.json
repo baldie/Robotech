@@ -52,6 +52,8 @@
 		"a11y": "tsx tools/a11y/a11y.ts",
 		"budget": "tsx tools/budget/budget.ts",
 		"mp:server": "tsx src/server/main.ts",
+		"relay:bundle": "tsx tools/multiplayer/bundle.ts",
+		"relay:deploy": "tsx tools/multiplayer/deploy.ts",
 		"budget:relay": "node --expose-gc --import tsx tools/budget/relay.ts"
 	},
 	"dependencies": {

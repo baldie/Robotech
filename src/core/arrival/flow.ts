@@ -41,6 +41,8 @@ export interface ArrivalFlowFrame {
 	readonly run: Run;
 	/** A slow step ran this frame (the build, the switch): the frame's time should not be flown. */
 	readonly slow: boolean;
+	/** The run went into the city this frame: a biome entry, which raises the biome card (#2006). */
+	readonly entered: boolean;
 }
 
 export function createArrivalFlow<Module, City>(deps: ArrivalFlowDeps<Module, City>) {
@@ -51,7 +53,8 @@ export function createArrivalFlow<Module, City>(deps: ArrivalFlowDeps<Module, Ci
 	let arrived = false;
 	const giveUp = (run: Run): ArrivalFlowFrame => ({
 		run: (deps.strand ?? strandRun)(run),
-		slow: false
+		slow: false,
+		entered: false
 	});
 	return {
 		/** Whether the run went into the city, so a replay must come back out. */
@@ -63,7 +66,7 @@ export function createArrivalFlow<Module, City>(deps: ArrivalFlowDeps<Module, Ci
 			return failed;
 		},
 		frame(run: Run, paused: boolean): ArrivalFlowFrame {
-			const still = { run, slow: false };
+			const still = { run, slow: false, entered: false };
 			if (paused || !run.arrives || msSinceEnd(run) === null) return still;
 			if (failed) return giveUp(run);
 			if (!fetching) {
@@ -91,10 +94,10 @@ export function createArrivalFlow<Module, City>(deps: ArrivalFlowDeps<Module, Ci
 					failed = true;
 					return giveUp(run);
 				}
-				return { run, slow: true };
+				return { run, slow: true, entered: false };
 			}
 			arrived = true;
-			return { run: deps.enter(city, run), slow: true };
+			return { run: deps.enter(city, run), slow: true, entered: true };
 		},
 		/** A replay: back out of the city if the run arrived in it, and try again next time. */
 		reset() {

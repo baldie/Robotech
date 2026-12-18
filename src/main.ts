@@ -203,8 +203,11 @@ import { pickPrecompile, precompile } from './render/precompile';
 import { biomeReady } from './render/biomeReady';
 import {
 	biomeName,
+	arrivalBlack,
+	cardAfterReset,
 	cardCover,
 	cardHolds,
+	cardOnEntry,
 	defaultCardTuning,
 	pickBiomeCard,
 	startCard,
@@ -835,6 +838,26 @@ const perf =
 					console.warn('The frame probe could not start', error);
 					return null;
 				});
+// The on-device frame capture (#1993, Experimental, playbook §5): with the probe,
+// started and stopped from the pause menu. It only reads the frames and the steps.
+const frameCapture = perf
+	? await import('./ui/perfCapture')
+			.then(({ mountPerfCapture }) =>
+				mountPerfCapture({
+					probe: perf,
+					scenario: () => `play, biome=${biome}`,
+					renderSize: () => ({ width: engine.getRenderWidth(), height: engine.getRenderHeight() }),
+					renderer: () => engine.getGlInfo().renderer,
+					gpuTimer: () =>
+						typeof (engine as { getGPUFrameTimeCounter?: unknown }).getGPUFrameTimeCounter ===
+							'function' && !!engine.getCaps().timerQuery
+				})
+			)
+			.catch((error: unknown) => {
+				console.warn('The frame capture could not start', error);
+				return null;
+			})
+	: null;
 const grazeTuning = { ...defaultGrazeTuning };
 // The city's code is its own chunk, fetched only here (render/city/biome.ts).
 // `?biome=city&at=arrival` (#215) opens on the arrival through the wall (#594), to
@@ -894,16 +917,25 @@ let cardArmed = cardOn && !!intro;
 let biomeIn = false;
 /** Wall-clock ms the readiness wait may take before the card fades in anyway. */
 const BIOME_READY_CAP_MS = 8000;
-if (cardOn)
+/** Which readiness wait is current: a later biome entry's (#2006) outranks an earlier one still out. */
+let biomeWait = 0;
+/** Waits for the biome to be ready to be seen, for the card raised on entering it. */
+function awaitBiome(inCity: boolean): void {
+	const wait = ++biomeWait;
+	biomeIn = false;
+	delete document.body.dataset['biomeReady'];
 	void biomeReady(game.scene, {
-		city: biome === 'city',
+		city: inCity,
 		precompile: pickPrecompile(search),
 		capMs: BIOME_READY_CAP_MS
 	}).then((inTime) => {
+		if (wait !== biomeWait) return;
 		biomeIn = true;
 		// For a headless check and the load-time measure: whether it was ready or the cap came first.
 		document.body.dataset['biomeReady'] = inTime ? 'ready' : 'capped';
 	});
+}
+if (cardOn) awaitBiome(biome === 'city');
 // Protoculture (#361), standard with On foot: the
 // chime when one is picked up, and its id on the page and as an event for a
 // headless check. With Run meters on, each adds a tick to every bar (#444).
@@ -3124,6 +3156,8 @@ function reset(again = false) {
 	const back = again && !!rules.arrival;
 	// Only a run that arrived goes back to space: `?biome=city` stays in the city.
 	if (!back) arrivalFlow.reset();
+	// A card raised for an arrival is done with: a retry's arrival has its own black (#2006).
+	card = cardAfterReset(card);
 	run = begin(replayStart(back));
 	delete document.body.dataset['runOver'];
 	thud = createShake();
@@ -3475,6 +3509,8 @@ engine.runRenderLoop(() => {
 	// The bench's hold (#795, `?perf=hold`) freezes the run, and the VFX with it.
 	// Paused: the scene still draws, frozen, behind the menu.
 	const held = !!perf?.held;
+	// Paused frames are not play: the capture drops them (#1993).
+	if (frameCapture) frameCapture.paused = paused;
 	const flags = { paused, held, discard: discardDelta };
 	const screen = screenFrame(hitStop, engine.getDeltaTime(), flags);
 	hitStop = screen.stop;
@@ -3519,6 +3555,8 @@ engine.runRenderLoop(() => {
 			input.recentre();
 		}
 		run = step.run;
+		// The frame capture (#1993) notes the step's clock and events, to name what a hitch fell on.
+		frameCapture?.step(run.clock, step);
 		// The launch press left the title: the card goes up before the deck moves (#1756).
 		if (cardArmed && prev.intro?.phase === 'title' && run.intro?.phase !== 'title') {
 			cardArmed = false;
@@ -4112,6 +4150,14 @@ engine.runRenderLoop(() => {
 	run = handoff.run;
 	// The build is half a second of main-thread work: not time to fly through.
 	if (handoff.slow) discardDelta = true;
+	// Into the city (#2006): the card goes up on the arrival's black with the city's name,
+	// and holds the run until the city is ready, as at the start (core/biomeCard).
+	const raised = cardOnEntry(cardOn, handoff.entered, card);
+	if (raised !== card) {
+		card = raised;
+		cardView?.name(biomeName('city'));
+		awaitBiome(true);
+	}
 	// The biome card (#1756): only read here, as black as its step left it.
 	if (cardView) {
 		cardView.show(cardCover(card, cardTuning), card?.phase === 'black' ? card.phaseMs : 0);
@@ -5268,7 +5314,8 @@ engine.runRenderLoop(() => {
 	}
 	ending.update(ended, input.device, run.doors, {
 		arrives: run.arrives,
-		cover: run.arrival ? arrivalCover(run.arrival) : 0,
+		// Under a card raised for the arrival, the card's black is the arrival's (#2006).
+		cover: run.arrival ? arrivalBlack(card, arrivalCover(run.arrival)) : 0,
 		failed: arrivalFlow.failed
 	});
 	// The run's meters (#442): the bars while the run goes on; the shield's from its own state.
