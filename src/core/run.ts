@@ -427,6 +427,7 @@ import { fire } from './gun/step';
 import { backblast, launch } from './missile/step';
 import { scavenge } from './meters/step';
 import { spacyParked, spacyStep, spacyUse, onSpacyLift } from './spacy/step';
+import { passageDoorBoxes } from './spacy/passage';
 export { beaconNow, planting } from './beacon/step';
 
 export interface RunRules {
@@ -5786,6 +5787,8 @@ function foot(
 	const boxes = [
 		...world.near(at.x, at.z, reach, at.y - 3, at.y + tuning.height + 3),
 		...solids,
+		// The passages' doors not open for this player (#1773): a shut leaf is a wall.
+		...(rules.spacy ? passageDoorBoxes(rules.spacy.hangars, run.spacy, at, reach) : []),
 		// The intruders' bodies, where the contact table leaves them to this step (#953, `own`).
 		...foeBodiesNear(foesOf(run).map(ownsFoes('pilot', rules)), rules.pods, at.x, at.z, reach),
 		...(trains

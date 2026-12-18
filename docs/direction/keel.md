@@ -11,6 +11,13 @@ Keel's own record (Decision 0020, `.claude/agents/keel.md`). One row per run, ne
 
 _(none yet)_
 
+## Daily audit
+
+| Day (UTC) | `npm audit` | `npm outdated` | Filed | Stale (no update 6+ days) |
+|---|---|---|---|---|
+| 2026-12-17 | 0 vulnerabilities | minor and patch only | nothing | #816, #1023 |
+| 2026-12-18 | 0 vulnerabilities | minor and patch only (@babylonjs/core and loaders 9.38.1 → 9.40.0, vite 8.4.1 → 8.4.4, playwright 1.65.2 → 1.66.1, typescript7 7.0.2 → 7.1.2, eslint, typescript-eslint, prettier, tsx, rimraf) | nothing (no vulnerability, no major-version lag) | #816, #1023 (both backlog, last touched 2026-12-12) |
+
 ## Watching
 
 - The starting hand-offs on #1883.

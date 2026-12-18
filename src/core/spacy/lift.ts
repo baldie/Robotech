@@ -83,6 +83,11 @@ export interface SpacyLift {
 	readonly inside: boolean;
 	/** Every hangar's lamps as this player sees them (#1771), by index: red is the shared world's. */
 	readonly lights: readonly LiftLight[];
+	/**
+	 * The passage's door at that hangar (#1773, core/spacy/passage): 0 shut, 1
+	 * open, this player's alone.
+	 */
+	readonly passage: number;
 }
 
 export function createLift(hangar = 0): SpacyLift {
@@ -96,7 +101,8 @@ export function createLift(hangar = 0): SpacyLift {
 		heldMs: 0,
 		hangar,
 		inside: false,
-		lights: []
+		lights: [],
+		passage: 0
 	};
 }
 
