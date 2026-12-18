@@ -125,10 +125,10 @@ export function pickShieldRegen(search: string): 'calm' | 'old' {
 }
 
 export interface ShieldState {
-	/** When the craft last touched the hull, ms; -Infinity before it has. */
-	readonly touchedAt: number;
-	/** When the last hit fired, ms. */
-	readonly hitAt: number;
+	/** When the craft last touched the hull, ms; null before it has (#1979: JSON-safe). */
+	readonly touchedAt: number | null;
+	/** When the last hit fired, ms; null before any. */
+	readonly hitAt: number | null;
 	/** That hit's strength, 0-1. */
 	readonly strength: number;
 	/** Unit direction from the craft to that hit's contact, in world space. */
@@ -152,7 +152,7 @@ export interface ShieldState {
 
 /** When the refill's wait started: the fight's last hold, else the last hit. */
 function waitFrom(shield: ShieldState): number {
-	return shield.calmAt ?? shield.hitAt;
+	return shield.calmAt ?? shield.hitAt ?? -Infinity;
 }
 
 /** Full hits `shield` holds: the tuning's, or more once protoculture raised it (#444). */
@@ -197,8 +197,8 @@ export interface ShieldLook {
 
 export function createShield(): ShieldState {
 	return {
-		touchedAt: -Infinity,
-		hitAt: -Infinity,
+		touchedAt: null,
+		hitAt: null,
 		strength: 0,
 		direction: { x: 0, y: 0, z: 1 },
 		spent: 0,
@@ -361,7 +361,7 @@ export function touchShield(
 	tuning: ShieldTuning
 ): { shield: ShieldState; hit: ShieldHit | null } {
 	// A hair of slack: fixed steps of 1000/60 ms sum to 249.99... by the 15th.
-	if (atMs - shield.hitAt < tuning.debounceMs - 1e-6) {
+	if (atMs - (shield.hitAt ?? -Infinity) < tuning.debounceMs - 1e-6) {
 		return { shield: { ...shield, touchedAt: atMs }, hit: null };
 	}
 	const n = contact.normal;
@@ -385,7 +385,7 @@ function flicker(atMs: number): number {
 
 /** The bubble at `atMs`. */
 export function shieldLook(shield: ShieldState, atMs: number, tuning: ShieldTuning): ShieldLook {
-	const sinceHit = atMs - shield.hitAt;
+	const sinceHit = atMs - (shield.hitAt ?? -Infinity);
 	// Flares at once, then dies away on a curve: bright, then a long soft tail.
 	const pulse =
 		sinceHit >= 0 && sinceHit < tuning.flareMs ? (1 - sinceHit / tuning.flareMs) ** 2 : 0;
@@ -403,7 +403,7 @@ export function shieldLook(shield: ShieldState, atMs: number, tuning: ShieldTuni
 			: (tuning.emptyGlow + (1 - tuning.emptyGlow) * charge) *
 				(charge < tuning.lowAt ? flicker(atMs) : 1);
 	const flare = shield.down ? 0 : shield.strength * pulse * glow;
-	const sinceTouch = atMs - shield.touchedAt - tuning.graceMs;
+	const sinceTouch = atMs - (shield.touchedAt ?? -Infinity) - tuning.graceMs;
 	const held = sinceTouch <= 0 ? 1 : Math.max(0, 1 - sinceTouch / tuning.fadeMs);
 	const shell = Math.max(tuning.hold * held * glow, tuning.shellPeak * flare);
 	return { shell, flare, direction: shield.direction, charge };

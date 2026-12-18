@@ -64,7 +64,8 @@ import { playerCaused } from '../guide/worldNoise';
 /** A learned foe's own state, on its roam: its body, and ms since its guns last spoke. */
 export interface MindState {
 	readonly body: RegultBody;
-	readonly quietMs: number;
+	/** Null: its guns have not spoken yet (#1979: JSON-safe). */
+	readonly quietMs: number | null;
 	/** The rules walked it last step (#697): its body follows the lead, not the other way. */
 	readonly ruled?: boolean;
 }
@@ -176,7 +177,7 @@ export function stepLearned(
 	const f = rotateVector(lead.orientation, { x: 0, y: 0, z: 1 });
 	const was: MindState = roam.mind ?? {
 		body: createBody(lead.position.x, lead.position.y, lead.position.z, Math.atan2(f.x, f.z)),
-		quietMs: Infinity
+		quietMs: null
 	};
 	const actors = actorsOf(quarry);
 	let body = was.body;
@@ -223,7 +224,7 @@ export function stepLearned(
 					...street,
 					mind: {
 						body: { ...body, decideMs: body.decideMs - dtMs },
-						quietMs: was.quietMs + dtMs,
+						quietMs: was.quietMs === null ? null : was.quietMs + dtMs,
 						ruled: true
 					}
 				}
@@ -240,7 +241,7 @@ export function stepLearned(
 	// Drawn facing where its pod looks: the glance shows.
 	const orientation = lookRotation({ x: Math.sin(heading), y: 0, z: Math.cos(heading) });
 	const shots: RoamShot[] = [];
-	let quietMs = was.quietMs + dtMs;
+	let quietMs = was.quietMs === null ? null : was.quietMs + dtMs;
 	if (moved.fired) {
 		const muzzle = muzzleOf(body);
 		const on = actors.find((a) => onTarget(body, world, a));
@@ -258,7 +259,7 @@ export function stepLearned(
 			travelMs: (length(sub(to, muzzle)) / 1100) * 1000,
 			lands: 'world',
 			kind: 'pulse',
-			...(quietMs > BURST_GAP ? { opens: true } : {})
+			...(quietMs === null || quietMs > BURST_GAP ? { opens: true } : {})
 		});
 		quietMs = 0;
 	}

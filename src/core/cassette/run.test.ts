@@ -375,7 +375,7 @@ describe("Minmei's cassette in a run (#450)", () => {
 						...createBody(at.x, at.y, at.z, 0),
 						heard: { x: at.x, z: at.z, age: 0, alarm: false }
 					},
-					quietMs: Infinity
+					quietMs: null
 				}
 			}
 		};

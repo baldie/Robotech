@@ -81,8 +81,8 @@ export interface Hangar {
 	readonly bay: Bay | null;
 	/** Where the last machine was lost, and when: the wreck burns there a while. */
 	readonly wreck: { readonly at: Vec3; readonly atMs: number } | null;
-	/** The run's clock when the intruder last fired on the parked machine, ms; -Infinity never. */
-	readonly firedAt: number;
+	/** The run's clock when the intruder last fired on the parked machine, ms; null never (#1979: JSON-safe). */
+	readonly firedAt: number | null;
 	/**
 	 * The spare is up its bay and nobody has climbed into it yet (#674): no
 	 * foe sees it, hunts it or fires on it, and nothing hurts it. The danger
@@ -93,7 +93,7 @@ export interface Hangar {
 }
 
 export function createHangar(t: SpareTuning = SPARE): Hangar {
-	return { spares: t.spares, bay: null, wreck: null, firedAt: -Infinity };
+	return { spares: t.spares, bay: null, wreck: null, firedAt: null };
 }
 
 /** The spare is still out of the Zentradi's world (#674): up, or coming up, and never boarded. */
@@ -134,7 +134,7 @@ export function spareStaged(search: string): boolean {
 
 /** The parked machine is under attack: the intruder fired on it inside `alertMs`. */
 export function underAttack(h: Hangar, clock: number, t: SpareTuning = SPARE): boolean {
-	return clock - h.firedAt < t.alertMs;
+	return clock - (h.firedAt ?? -Infinity) < t.alertMs;
 }
 
 /** Where the bay is in its opening, at `clock`: doors 0 shut to 1 open, rise 0 down to 1 up. */
@@ -245,6 +245,6 @@ export function spareMeters(m: Meters, t: MeterTuning): Meters {
 		// Empty, so it holds what a new machine starts with (#445).
 		bay: base.bay,
 		gun: { max: m.gun.max, level: m.gun.max },
-		gunIdleMs: Infinity
+		gunIdleMs: null
 	};
 }
