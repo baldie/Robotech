@@ -24,7 +24,8 @@
 import type { Panes, Pane } from '../city/glass';
 import { rayBoxExit, type Box } from '../collision/proxy';
 import { dot, length, sub, type Vec3 } from '../math';
-import { ray, type Occluders, type Use } from '../world/occlusion';
+import { ray, type Occluders, type RayHit, type Use } from '../world/occlusion';
+import type { WorldBox } from '../world/world';
 
 /** The run's windows, as a round reads them: the city's panes, and which of them are broken. */
 export interface Windows {
@@ -45,8 +46,8 @@ export interface RoundEnd {
 
 /** How near a pane's glass (m) a round's stop must be to have struck it: a box's face is the wall's plane. */
 const ON_PANE = 0.3;
-/** How far past a broken pane (m) the round goes on from: clear of its wall's face. */
-const PAST = 0.05;
+/** Offset (m) either side of an exit face to detect flush-abutting walls without skipping closely spaced neighbours. */
+const SEAM = 1e-3;
 /** Broken panes one round may fly through: in one window, out another, and in a third. */
 const MOST = 3;
 
@@ -91,26 +92,38 @@ export function roundEnd(
 	const dir = { x: span.x / total, y: span.y / total, z: span.z / total };
 	let origin = from;
 	// While flying inside a building part's box we entered through a broken pane,
-	// `ray` skips that box because `origin` lies inside it; track the box so its
-	// own far wall, roof, floor, or intact far pane still stops the round (#2093).
-	let inside: { readonly box: Box; readonly at: Vec3 } | null = null;
+	// track it so its own far wall, roof, floor, or intact far pane still stops
+	// the round (#2093). `skipEntry` lets `ray` skip only the box we are inside
+	// or just exited without jumping blindly past an abutting neighbour.
+	let inside: { readonly entry: WorldBox; readonly at: Vec3 } | null = null;
+	let skipEntry: WorldBox | null = null;
 	for (let step = 0; step <= MOST * 2; step++) {
 		let limit = to;
-		let exit: { readonly point: Vec3; readonly normal: Vec3 } | null = null;
+		let exit: {
+			readonly point: Vec3;
+			readonly normal: Vec3;
+			readonly distance: number;
+			readonly rem: number;
+		} | null = null;
 		if (inside) {
 			const rem = dot(sub(to, inside.at), dir);
-			const out = rayBoxExit(inside.box, inside.at, dir);
-			if (out && out.distance < rem) {
+			const out = rayBoxExit(inside.entry.box, inside.at, dir);
+			if (out && out.distance <= rem + 1e-6) {
 				const point = {
 					x: inside.at.x + dir.x * out.distance,
 					y: inside.at.y + dir.y * out.distance,
 					z: inside.at.z + dir.z * out.distance
 				};
-				exit = { point, normal: out.normal };
-				limit = point;
+				exit = { point, normal: out.normal, distance: out.distance, rem };
+				limit = out.distance < rem ? point : to;
 			}
 		}
-		const got = dot(sub(limit, origin), dir) > 1e-6 ? ray(o, origin, limit, use, { bodies }) : null;
+		const skipped: WorldBox | null = skipEntry;
+		const skip: ((e: WorldBox) => boolean) | undefined = skipped ? (e) => e === skipped : undefined;
+		const got: RayHit | null =
+			dot(sub(limit, origin), dir) > 1e-6
+				? ray(o, origin, limit, use, { bodies, ...(skip ? { skip } : {}) })
+				: null;
 		if (got) {
 			// A body, a car, a deck, the hull: it stops there.
 			if (!windows || !got.entry || got.entry.building === undefined) return done(got.point);
@@ -118,18 +131,34 @@ export function roundEnd(
 			if (!pane) return done(got.point);
 			if (!windows.broken.has(pane.id)) return done(got.point, pane.id);
 			if (through.length >= MOST) return done(got.point);
-			// In through the hole: on from just inside, tracking this box until we leave it.
+			// In through the hole: continue from the entry point, skipping only this box.
 			through.push(pane.id);
-			inside = { box: got.entry.box, at: got.point };
-			origin = {
-				x: got.point.x + dir.x * PAST,
-				y: got.point.y + dir.y * PAST,
-				z: got.point.z + dir.z * PAST
-			};
-			if (dot(sub(to, origin), dir) <= 0) return done(to, undefined, true);
+			if (dot(sub(to, got.point), dir) <= 1e-6) return done(to, undefined, true);
+			inside = { entry: got.entry, at: got.point };
+			skipEntry = got.entry;
+			origin = got.point;
 			continue;
 		}
 		if (!exit) return done(to, undefined, true);
+		if (exit.distance <= 1e-5) return done(exit.point);
+		const left: WorldBox = inside!.entry;
+		const back = Math.min(SEAM, exit.distance * 0.5);
+		const exitOrigin = {
+			x: exit.point.x - dir.x * back,
+			y: exit.point.y - dir.y * back,
+			z: exit.point.z - dir.z * back
+		};
+		// A flush-abutting neighbour or part right behind the exit face is a solid seam,
+		// never an open exterior window (#2093).
+		if (back > 1e-6) {
+			const seamProbe = {
+				x: exit.point.x + dir.x * back,
+				y: exit.point.y + dir.y * back,
+				z: exit.point.z + dir.z * back
+			};
+			if (ray(o, exitOrigin, seamProbe, use, { bodies, skip: (e) => e === left }))
+				return done(exit.point);
+		}
 		// Met the exit face of the building box we entered: only a vertical wall face
 		// holds glass (never a roof, floor, or slant), and only a broken far pane lets it out.
 		const onWall = Math.abs(exit.normal.y) < 1e-3;
@@ -144,15 +173,13 @@ export function roundEnd(
 		if (!pane) return done(exit.point);
 		if (!windows!.broken.has(pane.id)) return done(exit.point, pane.id);
 		if (through.length >= MOST) return done(exit.point);
-		// Out through the broken far pane: back outside the building box.
+		// Out through the broken far pane: continue from just before the exit face while
+		// skipping the box we just left so a closely spaced neighbour is still tested.
 		through.push(pane.id);
+		skipEntry = left;
 		inside = null;
-		origin = {
-			x: exit.point.x + dir.x * PAST,
-			y: exit.point.y + dir.y * PAST,
-			z: exit.point.z + dir.z * PAST
-		};
-		if (dot(sub(to, origin), dir) <= 0) return done(to, undefined, true);
+		if (exit.rem - exit.distance <= 1e-6) return done(to, undefined, true);
+		origin = exitOrigin;
 	}
 	return done(origin);
 }

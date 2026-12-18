@@ -385,21 +385,27 @@ export function pilotKiller(
 		!ray(occluders, from, head, 'enemyRound', { short: 0.5 });
 	// A round that flew in through broken glass (#1391, guide/glassRounds) was
 	// followed through the world as it flew: what stood in its way, it met. Still
-	// verify no solid wall stands between the pilot and the shot's closest point
-	// (e.g. a round that stopped on a solid far wall cannot kill a pilot standing
-	// right behind it within footRadius, #2093).
+	// verify no solid wall stands between the pilot and the shot's closest point,
+	// pulled back slightly along the shot's own incoming path when clamped at `to`
+	// so a wall-stop stays on the incoming side while an open-street floor impact
+	// stays above the street (#2093).
 	const reached = (s: RoamShot) => {
 		if (!occluders) return true;
-		const c = closestOnSegment(s.from, s.to, middle);
-		const beyond = (t: Vec3): Vec3 => {
-			const d = sub(c, t);
-			const n = length(d);
-			if (n <= 1e-6) return c;
-			return { x: c.x + (d.x / n) * 1e-3, y: c.y + (d.y / n) * 1e-3, z: c.z + (d.z / n) * 1e-3 };
-		};
+		const ab = sub(s.to, s.from);
+		const len2 = dot(ab, ab);
+		const t = len2 > 1e-12 ? Math.min(1, Math.max(0, dot(sub(middle, s.from), ab) / len2)) : 0;
+		let probe: Vec3 = { x: s.from.x + ab.x * t, y: s.from.y + ab.y * t, z: s.from.z + ab.z * t };
+		if (t >= 1 && len2 > 1e-12) {
+			const len = Math.sqrt(len2);
+			const back = Math.min(0.01, len * 0.5);
+			probe = {
+				x: s.to.x - (ab.x / len) * back,
+				y: s.to.y - (ab.y / len) * back,
+				z: s.to.z - (ab.z / len) * back
+			};
+		}
 		return (
-			!ray(occluders, middle, beyond(middle), 'enemyRound') ||
-			!ray(occluders, head, beyond(head), 'enemyRound')
+			!ray(occluders, middle, probe, 'enemyRound') || !ray(occluders, head, probe, 'enemyRound')
 		);
 	};
 	const shot = shots.find(

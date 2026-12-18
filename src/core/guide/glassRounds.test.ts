@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { box } from '../collision/proxy';
 import { cityLayout, type Building, type CityLayout, type Part } from '../city/layout';
+import { cityWorld } from '../world/city';
+import { occluders } from '../world/occlusion';
 import { createHealth } from '../combat/damage';
 import { deadlyRoam, pilotKiller, DEATH } from '../death/death';
 import { STEP_MS } from '../loop';
@@ -342,6 +344,94 @@ describe('foes and glass (#1391)', () => {
 			expect(end.point.z).toBeCloseTo(WALL_Z + 10, 3);
 			expect(end.hit).toBeUndefined();
 			expect(end.through).toEqual([southPane.id]);
+		});
+
+		it('does not skip a flush-abutting or closely spaced neighbour behind the far face (#2093)', () => {
+			for (const gap of [0, 0.02]) {
+				const neighbourPart: Part = {
+					...part,
+					z0: part.z1 + gap,
+					z1: part.z1 + gap + 30,
+					facade: 'plain'
+				};
+				const neighbour: Building = {
+					lot: { x0: 40, x1: 70, z0: neighbourPart.z0, z1: neighbourPart.z1 },
+					archetype: 'block',
+					roof: 'flat' as Building['roof'],
+					parts: [neighbourPart],
+					parapet: false
+				};
+				const pairLayout: CityLayout = { ...cityLayout(7), buildings: [block, neighbour] };
+				const pairWorld = roamWorld(pairLayout, [
+					box({ x: 55, y: 12, z: 65 }, { x: 15, y: 12, z: 15 }),
+					box(
+						{ x: 55, y: 12, z: (neighbourPart.z0 + neighbourPart.z1) / 2 },
+						{ x: 15, y: 12, z: 15 }
+					)
+				]);
+				const southPane = paneAt(pairWorld.panes!, { x: GLASS_X, y: 10.5, z: WALL_Z }, dir)!;
+				const northPane = paneAt(
+					pairWorld.panes!,
+					{ x: GLASS_X, y: 10.5, z: part.z1 },
+					{ x: 0, y: 0, z: -1 }
+				)!;
+				const pastBoth = { x: GLASS_X, y: 10.5, z: neighbourPart.z1 + 20 };
+
+				// Pulse 1: with a flush seam (gap = 0), stops without breaking the buried seam pane;
+				// with a narrow gap (0.02 m), breaks the far pane on block 1 and stops.
+				const pulse1 = roundEnd(pairWorld.occluders, from, pastBoth, 'enemyRound', {
+					panes: pairWorld.panes!,
+					broken: new Set([southPane.id])
+				});
+				expect(pulse1.reached).toBe(false);
+				expect(pulse1.point.z).toBeCloseTo(part.z1, 3);
+				if (gap === 0) expect(pulse1.hit).toBeUndefined();
+				else expect(pulse1.hit).toBe(northPane.id);
+
+				// Pulse 2: even with the far pane marked broken, the solid neighbour stops the round.
+				const pulse2 = roundEnd(pairWorld.occluders, from, pastBoth, 'enemyRound', {
+					panes: pairWorld.panes!,
+					broken: new Set([southPane.id, northPane.id])
+				});
+				expect(pulse2.reached).toBe(false);
+				expect(pulse2.point.z).toBeCloseTo(neighbourPart.z0, 3);
+			}
+		});
+
+		it('breaks an intact far pane when aimed right onto the far wall face (#2093)', () => {
+			const southPane = paneAt(world.panes!, { x: GLASS_X, y: 10.5, z: WALL_Z }, dir)!;
+			const northPane = paneAt(
+				world.panes!,
+				{ x: GLASS_X, y: 10.5, z: part.z1 },
+				{ x: 0, y: 0, z: -1 }
+			)!;
+			const onFarWall = { x: GLASS_X, y: 10.5, z: part.z1 };
+			const end = roundEnd(world.occluders, from, onFarWall, 'enemyRound', {
+				panes: world.panes!,
+				broken: new Set([southPane.id])
+			});
+			expect(end.reached).toBe(false);
+			expect(end.hit).toBe(northPane.id);
+		});
+
+		it('pilotKiller still kills a standing pilot when a through round lands on the open street within footRadius (#2093)', () => {
+			const city = cityLayout(0);
+			const cityOcc = occluders(cityWorld(city));
+			const streetZ = city.streets.find((s) => s.axis === 'x' && s.at > 0)!.at;
+			const streetX = city.streets.find((s) => s.axis === 'z' && s.at > 0)!.at;
+			const soles = { x: streetX, y: 0, z: streetZ };
+			const shotFrom = { x: streetX, y: 6, z: streetZ - 8 };
+			const shotTo = { x: streetX, y: 0, z: streetZ - 1 };
+			const direct: RoamShot = {
+				from: shotFrom,
+				to: shotTo,
+				travelMs: 100,
+				lands: 'world',
+				kind: 'pulse'
+			};
+			const viaGlass: RoamShot = { ...direct, through: ['0.0.0.20.184'] };
+			expect(pilotKiller([direct], [], soles, DEATH, cityOcc)).not.toBeNull();
+			expect(pilotKiller([viaGlass], [], soles, DEATH, cityOcc)).not.toBeNull();
 		});
 	});
 
