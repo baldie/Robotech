@@ -21,6 +21,9 @@
  *   (a mesh's sub-meshes), instances and triangles each, largest first.
  * - `hold(on)` freezes the run as a hit-stop does, so a flying pose holds still
  *   and every sample draws the same frame.
+ * - `listen(f)` hands each frame's own numbers to `f` at the frame's end (the
+ *   on-device capture, #1993, render/frameCapture): one object, reused, so the
+ *   listener copies what it keeps.
  */
 import type { AbstractEngine } from '@babylonjs/core/Engines/abstractEngine';
 // The timer query EngineInstrumentation's GPU time needs (a side-effect import).
@@ -68,6 +71,19 @@ export interface PerfSample {
 	readonly targets: Readonly<Record<string, { frames: number; draws: number }>>;
 }
 
+/** One frame's numbers, as `listen` hands them (#1993). */
+export interface PerfFrame {
+	/** Wall-clock ms since the last frame began; 0 on the first. */
+	intervalMs: number;
+	/** CPU ms of the whole loop callback, and of `scene.render` inside it. */
+	loopMs: number;
+	renderMs: number;
+	/** GPU ms from the timer query, NaN without one (never an estimate). */
+	gpuMs: number;
+	drawCalls: number;
+	activeMeshes: number;
+}
+
 export interface PerfGroup {
 	readonly material: string;
 	readonly meshes: number;
@@ -83,6 +99,7 @@ export interface PerfProbe {
 	breakdown(): PerfGroup[];
 	hold(on: boolean): void;
 	readonly held: boolean;
+	listen(f: (frame: Readonly<PerfFrame>) => void): void;
 }
 
 /** A render target as the probe hooks it (a face of RenderTargetTexture, kept loose). */
@@ -91,6 +108,9 @@ interface TargetLike {
 	readonly onBeforeRenderObservable?: { add(f: () => void): unknown };
 	readonly onAfterRenderObservable?: { add(f: () => void): unknown };
 }
+
+/** The most frames a sample keeps (five minutes at 60 Hz) before it starts over: the bench samples far fewer. */
+const SAMPLE_CAP = 60 * 300;
 
 const mean = (xs: readonly number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 function quantile(xs: readonly number[], q: number): number {
@@ -130,6 +150,16 @@ export function installPerfProbe(engine: AbstractEngine, scene: Scene, held: boo
 	let rendersMax = 0;
 	let last = 0;
 	let begin = 0;
+	let interval = 0;
+	const listeners: ((frame: Readonly<PerfFrame>) => void)[] = [];
+	const frame: PerfFrame = {
+		intervalMs: 0,
+		loopMs: 0,
+		renderMs: 0,
+		gpuMs: Number.NaN,
+		drawCalls: 0,
+		activeMeshes: 0
+	};
 	// This frame's passes (#1240): Babylon notifies before and after each batch
 	// of render targets (the scene's, then each camera's), so what is drawn
 	// between the two is the targets'; the rest is the camera's.
@@ -168,8 +198,11 @@ export function installPerfProbe(engine: AbstractEngine, scene: Scene, held: boo
 		frameTargetTris += scene.getActiveIndices() - trisAt;
 	});
 	engine.onBeginFrameObservable.add(() => {
+		// Left on (the Experimental toggle, #1993), the sample would grow all session: it starts over instead.
+		if (intervals.length >= SAMPLE_CAP) probe.reset();
 		begin = performance.now();
-		if (last) intervals.push(begin - last);
+		interval = last ? begin - last : 0;
+		if (last) intervals.push(interval);
 		last = begin;
 		scenePasses = frameTargetDraws = frameTargetTris = 0;
 	});
@@ -186,6 +219,14 @@ export function installPerfProbe(engine: AbstractEngine, scene: Scene, held: boo
 		rendersMax = Math.max(rendersMax, scenePasses);
 		const gpu = engineIns.gpuFrameTimeCounter.current;
 		if (gpu > 0) gpus.push(gpu * 1e-6);
+		if (!listeners.length) return;
+		frame.intervalMs = interval;
+		frame.loopMs = loops[loops.length - 1]!;
+		frame.renderMs = renders[renders.length - 1]!;
+		frame.gpuMs = gpu > 0 ? gpu * 1e-6 : Number.NaN;
+		frame.drawCalls = draws[draws.length - 1]!;
+		frame.activeMeshes = scene.getActiveMeshes().length;
+		for (const f of listeners) f(frame);
 	});
 	const probe: PerfProbe = {
 		held,
@@ -283,6 +324,9 @@ export function installPerfProbe(engine: AbstractEngine, scene: Scene, held: boo
 		},
 		hold(on) {
 			(probe as { held: boolean }).held = on;
+		},
+		listen(f) {
+			listeners.push(f);
 		}
 	};
 	(globalThis as { __robotechPerf?: PerfProbe }).__robotechPerf = probe;
