@@ -465,6 +465,7 @@ import { wireBarrage } from './render/city/barrage.wire';
 import { wireCityMarks } from './render/city/marks.wire';
 import { canGoAgain } from './core/waves/waves';
 import { pickPodWalk } from './core/foes/podGait';
+import { pickRauRig } from './core/foes/rauRig';
 import {
 	buildSpaceRules,
 	cityRulesData,
@@ -739,6 +740,8 @@ const takeoffHintOn = pickTakeoffHint(search);
 const pods = pickPods(search);
 // ...on their legs (#653, standard), `?podwalk=off` the kill switch: they float on their bob.
 const podWalk = pickPodWalk(search);
+// The green Rau's body and limbs follow its thrust (#2045, standard): `?raurig=off` (`view`) the rigid scan.
+const rauRig = pickRauRig(search);
 // The shield comes back out of the fight (#692, standard): `?shieldregen=old` is #235's
 // every-hit-restarts-the-wait, the kill switch.
 const shieldTuning = {
@@ -4512,7 +4515,7 @@ engine.runRenderLoop(() => {
 			lead.orientation,
 			alpha,
 			lead.moving,
-			foeLook(lead, pods, podWalk, alpha)
+			foeLook(lead, pods, podWalk, alpha, rauRig)
 		);
 	else game.mission.update(run.missionBefore, run.mission, alpha);
 	// The foes' shields (#796): each one a hit has lit, on its body where it is drawn.
@@ -4541,7 +4544,7 @@ engine.runRenderLoop(() => {
 				now: foe.position,
 				orientation: foe.orientation,
 				moving: foe.moving,
-				look: foeLook(foe, pods, podWalk, alpha)
+				look: foeLook(foe, pods, podWalk, alpha, rauRig)
 			})),
 		alpha
 	);

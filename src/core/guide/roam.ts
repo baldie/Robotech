@@ -78,7 +78,8 @@ import {
 	type Quat,
 	type Vec3
 } from '../math';
-import { FOE_MUZZLES, muzzleAt } from '../foes/muzzles';
+import { FOE_MUZZLES, muzzleAt, rauMuzzles } from '../foes/muzzles';
+import { rauAttitude } from '../foes/rauRig';
 import { FOE_LOOKS, foeModel, type FoeModelId, type PodTuning } from '../foes/pods';
 import { lookRotation } from '../mission/sequencer';
 import type { Lead, Walker } from './lead';
@@ -1538,9 +1539,14 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	// The boss fires from the model the game draws her as (#1466, `foeModel`):
 	// Miriya's tri-barrels (#1289), or with `?pods=off` the armour's forearms.
 	// A walker with measured guns fires from them (#1836: the Torrak's eye).
+	// The green Rau's (#2045): from its forearms as its attitude has them drawn.
+	const flyerGuns =
+		FOE_MUZZLES[lead.role === 'boss' ? foeModel('boss', given.pods) : 'queadluun'] ?? null;
 	const guns = lead.walker
 		? walkerGuns(foeModel(lead.role, given.pods))
-		: (FOE_MUZZLES[lead.role === 'boss' ? foeModel('boss', given.pods) : 'queadluun'] ?? null);
+		: lead.rau && flyerGuns === FOE_MUZZLES.queadluun
+			? rauMuzzles(rauAttitude(lead.rau))
+			: flyerGuns;
 	const { world: w, tuning: t } = rules;
 	const rnd = generator(roam0.seed);
 	const r = () => rnd.next();
