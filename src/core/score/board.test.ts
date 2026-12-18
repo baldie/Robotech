@@ -9,7 +9,7 @@ import {
 	isScorePost,
 	killsMost,
 	makesBoard,
-	placeOnBoard,
+	rankOnBoard,
 	postRefusal,
 	scoresUrl,
 	type BoardEntry,
@@ -101,25 +101,25 @@ describe('the board (#1589): the top 100, the menu shows 10', () => {
 	it('ranks by score, the earlier of two equal scores first, and gives the new line its rank', () => {
 		const a = entry(5000, { date: '2026-12-18T08:00:00.000Z' });
 		const b = entry(9000);
-		const first = placeOnBoard([], a);
+		const first = rankOnBoard([], a);
 		expect(first.rank).toBe(1);
-		const second = placeOnBoard(first.entries, b);
+		const second = rankOnBoard(first.entries, b);
 		expect(second.rank).toBe(1);
 		expect(second.entries.map((e) => e.id)).toEqual([b.id, a.id]);
 		const tie = entry(5000, { date: '2026-12-18T09:30:00.000Z' });
-		const third = placeOnBoard(second.entries, tie);
+		const third = rankOnBoard(second.entries, tie);
 		expect(third.rank).toBe(3);
 		expect(third.entries.map((e) => e.id)).toEqual([b.id, a.id, tie.id]);
 	});
 
 	it('keeps 100: a score below the 100th has no rank and changes nothing', () => {
 		let entries: readonly BoardEntry[] = [];
-		for (let i = 1; i <= BOARD.keep; i++) entries = placeOnBoard(entries, entry(1000 * i)).entries;
+		for (let i = 1; i <= BOARD.keep; i++) entries = rankOnBoard(entries, entry(1000 * i)).entries;
 		expect(entries).toHaveLength(BOARD.keep);
-		const low = placeOnBoard(entries, entry(500));
+		const low = rankOnBoard(entries, entry(500));
 		expect(low.rank).toBeNull();
 		expect(low.entries).toEqual(entries);
-		const high = placeOnBoard(entries, entry(1500));
+		const high = rankOnBoard(entries, entry(1500));
 		expect(high.rank).toBe(BOARD.keep);
 		expect(high.entries).toHaveLength(BOARD.keep);
 		expect(high.entries.at(-1)!.score).toBe(1500);
@@ -127,12 +127,12 @@ describe('the board (#1589): the top 100, the menu shows 10', () => {
 
 	it("shows the top 10 and the 100th score as the floor, none while there's room", () => {
 		let entries: readonly BoardEntry[] = [];
-		for (let i = 1; i <= 12; i++) entries = placeOnBoard(entries, entry(1000 * i)).entries;
+		for (let i = 1; i <= 12; i++) entries = rankOnBoard(entries, entry(1000 * i)).entries;
 		const v = boardView(entries);
 		expect(v.top).toHaveLength(BOARD.show);
 		expect(v.top[0]!.score).toBe(12_000);
 		expect(v.floor).toBeNull();
-		for (let i = 13; i <= 120; i++) entries = placeOnBoard(entries, entry(1000 * i)).entries;
+		for (let i = 13; i <= 120; i++) entries = rankOnBoard(entries, entry(1000 * i)).entries;
 		expect(boardView(entries).floor).toBe(21_000);
 	});
 

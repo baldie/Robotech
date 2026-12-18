@@ -5,7 +5,21 @@
  * itself and is the real gate: the name filter and the light anti-cheat run
  * here again. CORS allows the game's own origins only.
  */
-import type { BoardEntry, BoardView, PostRefusal, ScorePost } from '../core/score/board';
+import { randomUUID } from 'node:crypto';
+import { readFileSync, renameSync, writeFileSync } from 'node:fs';
+import {
+	boardView,
+	isBoardEntry,
+	isScorePost,
+	rankOnBoard,
+	postRefusal,
+	tidyName,
+	type BoardEntry,
+	type BoardView,
+	type PostRefusal,
+	type ScorePost
+} from '../core/score/board';
+import { scoreOf } from '../core/score/score';
 import type { HttpAnswer } from './http';
 
 /** Where the board is kept between starts. */
@@ -20,8 +34,23 @@ export function memoryStore(): ScoreStore {
 }
 
 /** A store in one JSON file (`HISCORES_FILE`); a missing or broken file is an empty board. */
-export function fileStore(_path: string): ScoreStore {
-	return memoryStore();
+export function fileStore(path: string): ScoreStore {
+	return {
+		load() {
+			try {
+				const read: unknown = JSON.parse(readFileSync(path, 'utf8'));
+				return Array.isArray(read) ? read.filter(isBoardEntry) : [];
+			} catch {
+				return [];
+			}
+		},
+		save(entries) {
+			// Written beside, then moved over: a crash mid-write never leaves half a board.
+			const next = `${path}.next`;
+			writeFileSync(next, JSON.stringify(entries));
+			renameSync(next, path);
+		}
+	};
 }
 
 export type PostResult =
@@ -33,14 +62,48 @@ export interface ScoreBoard {
 	post(post: ScorePost, now: Date): PostResult;
 }
 
-export function createScoreBoard(_options: {
+export function createScoreBoard(options: {
 	readonly store?: ScoreStore;
 	readonly newId?: () => string;
 }): ScoreBoard {
+	const store = options.store ?? memoryStore();
+	const newId = options.newId ?? randomUUID;
+	let entries = sortedLoad(store);
 	return {
-		view: () => ({ top: [], floor: null }),
-		post: () => ({ refused: 'kills' })
+		view: () => boardView(entries),
+		post(post, now) {
+			const refused = postRefusal(post);
+			if (refused) return { refused };
+			const entry: BoardEntry = {
+				id: newId(),
+				name: tidyName(post.name),
+				score: scoreOf(post),
+				kills: post.kills,
+				ms: Math.round(post.ms),
+				wave: post.wave,
+				date: now.toISOString(),
+				build: post.build
+			};
+			const placed = rankOnBoard(entries, entry);
+			if (placed.rank !== null) {
+				entries = placed.entries;
+				try {
+					store.save(entries);
+				} catch (e) {
+					// A store that can't be written keeps the board in memory: the post still counts.
+					console.warn('High scores: could not save the board', e);
+				}
+			}
+			return { entry, rank: placed.rank, view: boardView(entries) };
+		}
 	};
+}
+
+/** The stored lines, ranked and cut to the top 100 (a hand-edited file may hold more). */
+function sortedLoad(store: ScoreStore): readonly BoardEntry[] {
+	let out: readonly BoardEntry[] = [];
+	for (const e of store.load()) out = rankOnBoard(out, e).entries;
+	return out;
 }
 
 /** A request's body's most bytes: a post is well under it. */
@@ -63,15 +126,66 @@ export interface PostGate {
 	admit(address: string | null, now: number): boolean;
 }
 
-export function createPostGate(_gapMs = POST_GAP_MS): PostGate {
-	return { admit: () => false };
+export function createPostGate(gapMs = POST_GAP_MS): PostGate {
+	const last = new Map<string, number>();
+	return {
+		admit(address, now) {
+			if (address === null) return true;
+			const was = last.get(address);
+			if (was !== undefined && now - was < gapMs) return false;
+			// Forget the old ones, so the map never grows past the addresses of the last gap.
+			if (last.size > 1000) for (const [a, t] of last) if (now - t >= gapMs) last.delete(a);
+			last.set(address, now);
+			return true;
+		}
+	};
 }
 
+const TEXT = { 'content-type': 'text/plain; charset=utf-8' };
+const JSON_TYPE = { 'content-type': 'application/json', 'cache-control': 'no-store' };
+
 export function answerScores(
-	_ask: ScoreAsk,
-	_board: ScoreBoard,
-	_allowed: (origin: string | undefined) => boolean,
-	_gate: PostGate
+	ask: ScoreAsk,
+	board: ScoreBoard,
+	allowed: (origin: string | undefined) => boolean,
+	gate: PostGate
 ): HttpAnswer {
-	return { status: 404, headers: {}, body: '' };
+	if (!allowed(ask.origin)) return { status: 403, headers: TEXT, body: 'origin not allowed' };
+	const cors = { 'access-control-allow-origin': ask.origin!, vary: 'Origin' };
+	const json = (status: number, body: unknown): HttpAnswer => ({
+		status,
+		headers: { ...JSON_TYPE, ...cors },
+		body: JSON.stringify(body)
+	});
+	if (ask.method === 'OPTIONS')
+		return {
+			status: 204,
+			headers: {
+				...cors,
+				'access-control-allow-methods': 'GET, POST',
+				'access-control-allow-headers': 'content-type',
+				'access-control-max-age': '600'
+			},
+			body: ''
+		};
+	if (ask.method === 'GET') return json(200, board.view());
+	if (ask.method !== 'POST')
+		return { status: 405, headers: { ...TEXT, ...cors }, body: 'GET or POST only' };
+	if (Buffer.byteLength(ask.body) > SCORE_BODY_MOST)
+		return { status: 413, headers: { ...TEXT, ...cors }, body: 'too large' };
+	let post: unknown;
+	try {
+		post = JSON.parse(ask.body);
+	} catch {
+		return json(400, { refused: 'shape' });
+	}
+	if (!isScorePost(post)) return json(400, { refused: 'shape' });
+	// A refused name costs no wait: the player fixes it and saves again.
+	const refused = postRefusal(post);
+	if (refused) return json(400, { refused });
+	if (!gate.admit(ask.address, ask.now))
+		return { status: 429, headers: { ...TEXT, ...cors }, body: 'one score at a time' };
+	const result = board.post(post, new Date(ask.now));
+	if ('refused' in result) return json(400, { refused: result.refused });
+	return json(201, { id: result.entry.id, rank: result.rank, view: result.view });
 }

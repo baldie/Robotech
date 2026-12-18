@@ -2,13 +2,16 @@ import { SHOT_CITY, type Scenario } from './common.ts';
 
 export const order = 645;
 
-/** As collapse-mia, with 12 grunts down: the block falls 4 s on, the MIA stamp lands, the entry opens. */
-const query = `${SHOT_CITY}&at=chase&shotpilot=room:kitchen&shotruin=near:rumbling&shotkills=12&hiscore=on`;
+/**
+ * As collapse-mia, with 12 grunts down: the block falls 4 s on, the MIA stamp lands, the entry opens.
+ * `?scores=off`: no shot reaches the relay; with the board off, any score opens the entry.
+ */
+const query = `${SHOT_CITY}&at=chase&shotpilot=room:kitchen&shotruin=near:rumbling&shotkills=12&scores=off`;
 
 export default {
 	'name-entry': {
 		about:
-			'The high score name entry (#1589, Experimental `?hiscore=on`): 12 grunts down (`?shotkills=12`), MIA in a collapsing building, the stamp, then the score and the name field',
+			'The high score name entry (#1589): 12 grunts down (`?shotkills=12`), MIA in a collapsing building, the stamp, then the score and the name field',
 		query,
 		frameMs: 250,
 		frame: 48,

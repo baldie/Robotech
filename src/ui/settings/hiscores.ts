@@ -4,7 +4,14 @@
  * run's end. Render only reads: it talks to the relay (src/server/scores),
  * never to the run. If the relay can't be reached, the menu says so.
  */
-import type { BoardView, PostRefusal, ScorePost } from '../../core/score/board';
+import {
+	isBoardView,
+	scoresUrl,
+	type BoardView,
+	type PostRefusal,
+	type ScorePost
+} from '../../core/score/board';
+import { runText, scoreText } from '../hud/nameEntry';
 
 /** The fetch it uses: the page's, or a test's. */
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
@@ -19,24 +26,72 @@ export interface BoardRow {
 	readonly mine: boolean;
 }
 
-export function boardRows(_view: BoardView, _mine: ReadonlySet<string>): BoardRow[] {
-	return [];
+/** The menu's rows: ranked from 1, this device's best line marked. */
+export function boardRows(view: BoardView, mine: ReadonlySet<string>): BoardRow[] {
+	let marked = false;
+	return view.top.map((e, i) => {
+		const own = !marked && mine.has(e.id);
+		if (own) marked = true;
+		return {
+			rank: i + 1,
+			name: e.name,
+			score: scoreText(e.score),
+			detail: `${runText(e.kills, e.ms)} · wave ${e.wave}`,
+			mine: own
+		};
+	});
 }
 
-export async function fetchBoard(_url: string, _fetch: Fetch): Promise<BoardView | null> {
-	return { top: [], floor: 0 };
+/** The board from the relay; null when it can't be reached or answers anything but a board. */
+export async function fetchBoard(url: string, fetch: Fetch): Promise<BoardView | null> {
+	try {
+		const res = await fetch(url, { cache: 'no-store' });
+		if (!res.ok) return null;
+		const view: unknown = await res.json();
+		return isBoardView(view) ? view : null;
+	} catch {
+		return null;
+	}
 }
 
 export type PostAnswer =
 	| { readonly id: string; readonly rank: number | null; readonly view: BoardView }
 	| { readonly refused: PostRefusal };
 
+const REFUSALS: readonly PostRefusal[] = [
+	'empty',
+	'long',
+	'vulgar',
+	'kills',
+	'pace',
+	'worth',
+	'wave'
+];
+
+/** Posts a run's end: its line and rank, the relay's reason for refusing it, or null if it can't be reached. */
 export async function postScore(
-	_url: string,
-	_post: ScorePost,
-	_fetch: Fetch
+	url: string,
+	post: ScorePost,
+	fetch: Fetch
 ): Promise<PostAnswer | null> {
-	return { refused: 'kills' };
+	try {
+		const res = await fetch(url, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify(post)
+		});
+		const read = (await res.json()) as Record<string, unknown>;
+		if (res.status === 400) {
+			const why = read['refused'] as PostRefusal;
+			return REFUSALS.includes(why) ? { refused: why } : null;
+		}
+		if (res.status !== 201 || typeof read['id'] !== 'string' || !isBoardView(read['view']))
+			return null;
+		const rank = typeof read['rank'] === 'number' ? read['rank'] : null;
+		return { id: read['id'], rank, view: read['view'] };
+	} catch {
+		return null;
+	}
 }
 
 /** Where this device keeps its own lines' ids. */
@@ -45,8 +100,119 @@ export interface MineStore {
 	setItem(key: string, value: string): void;
 }
 
-export function mineIds(_store: MineStore | null): Set<string> {
-	return new Set(['x']);
+const MINE_KEY = 'robotech.hiscore.mine';
+/** The board keeps 100, so a device never needs more of its own. */
+const MINE_MOST = 100;
+
+/** This device's own lines' ids; none with no storage. */
+export function mineIds(store: MineStore | null): Set<string> {
+	try {
+		const read: unknown = JSON.parse(store?.getItem(MINE_KEY) ?? '[]');
+		return new Set(Array.isArray(read) ? read.filter((x) => typeof x === 'string') : []);
+	} catch {
+		return new Set();
+	}
 }
 
-export function rememberMine(_store: MineStore | null, _id: string): void {}
+/** Keeps a posted line's id as this device's, the newest 100. */
+export function rememberMine(store: MineStore | null, id: string): void {
+	if (!store) return;
+	const ids = [...mineIds(store), id].slice(-MINE_MOST);
+	try {
+		store.setItem(MINE_KEY, JSON.stringify(ids));
+	} catch {
+		// No storage (a private window): the line isn't marked next time.
+	}
+}
+
+/**
+ * Where the page finds the board (#1589): the multiplayer server's address
+ * over HTTP(S) (core/net/host `mpServerUrl`, passed in as `relay`). `view`:
+ * `?scores=off` turns the board off (shots and the visual check, which must
+ * not reach the network); `?scores=<http(s) url>` points it elsewhere.
+ */
+export function pickScoresUrl(search: string, relay: string): string | null {
+	const raw = new URLSearchParams(search).get('scores')?.trim() ?? '';
+	if (/^(off|0|false)$/i.test(raw)) return null;
+	return /^https?:\/\/[^\s/]+/i.test(raw) ? raw : scoresUrl(relay);
+}
+
+/** The page's storage, or null in a private window that refuses it. */
+export function pageStore(): MineStore | null {
+	try {
+		return window.localStorage;
+	} catch {
+		return null;
+	}
+}
+
+const STATUS = {
+	loading: 'Loading…',
+	down: "The board can't be reached right now. Try again later",
+	off: 'The board is off (?scores=off)',
+	empty: 'No scores yet. End a run with a kill to be the first'
+} as const;
+
+/**
+ * The ESC menu's High scores (#1589): a button that shows the top 10, asked of
+ * the relay each time it opens, this device's best line marked. Folded
+ * whenever the menu opens. Never a blank list: it says loading, that the
+ * board is empty, or that the relay can't be reached.
+ */
+export function mountHiscores(dialog: HTMLElement, url: string | null, fetch: Fetch) {
+	const button = dialog.querySelector<HTMLButtonElement>('#hiscores-show')!;
+	const board = dialog.querySelector<HTMLElement>('#hiscores-board')!;
+	const status = board.querySelector<HTMLElement>('#hiscores-status')!;
+	const list = board.querySelector<HTMLOListElement>('#hiscores-list')!;
+	let asked = 0;
+
+	function say(text: string) {
+		status.textContent = text;
+		status.hidden = false;
+		list.replaceChildren();
+		list.hidden = true;
+	}
+	function show(view: BoardView) {
+		const rows = boardRows(view, mineIds(pageStore()));
+		if (!rows.length) return say(STATUS.empty);
+		status.hidden = true;
+		list.hidden = false;
+		list.replaceChildren(
+			...rows.map((row) => {
+				const item = document.createElement('li');
+				if (row.mine) item.className = 'mine';
+				const name = document.createElement('span');
+				name.className = 'hiscore-name';
+				name.textContent = row.mine ? `${row.name} (you)` : row.name;
+				const score = document.createElement('b');
+				score.textContent = row.score;
+				const detail = document.createElement('small');
+				detail.textContent = row.detail;
+				item.append(name, ' ', score, ' ', detail);
+				return item;
+			})
+		);
+	}
+	async function load() {
+		if (!url) return say(STATUS.off);
+		const mine = ++asked;
+		say(STATUS.loading);
+		const view = await fetchBoard(url, fetch);
+		if (mine !== asked || board.hidden) return;
+		if (view) show(view);
+		else say(STATUS.down);
+	}
+	function fold() {
+		asked++;
+		board.hidden = true;
+		button.setAttribute('aria-expanded', 'false');
+	}
+	button.addEventListener('click', () => {
+		if (!board.hidden) return fold();
+		board.hidden = false;
+		button.setAttribute('aria-expanded', 'true');
+		void load();
+	});
+	fold();
+	return { fold };
+}

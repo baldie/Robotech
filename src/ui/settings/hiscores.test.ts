@@ -2,7 +2,15 @@
 // rows, the fetch and the post, and this device's own lines.
 import { describe, expect, it } from 'vitest';
 import type { BoardEntry, BoardView, ScorePost } from '../../core/score/board';
-import { boardRows, fetchBoard, mineIds, postScore, rememberMine, type Fetch } from './hiscores';
+import {
+	boardRows,
+	fetchBoard,
+	mineIds,
+	pickScoresUrl,
+	postScore,
+	rememberMine,
+	type Fetch
+} from './hiscores';
 
 const line = (id: string, score: number, over: Partial<BoardEntry> = {}): BoardEntry => ({
 	id,
@@ -118,5 +126,21 @@ describe("this device's own lines (#1589)", () => {
 		kept.set('robotech.hiscore.mine', '{junk');
 		expect(mineIds(store)).toEqual(new Set());
 		expect(() => rememberMine(null, 'z')).not.toThrow();
+	});
+});
+
+describe('where the page finds the board (#1589)', () => {
+	it("is the relay's /scores; ?scores=off turns it off and ?scores=<http url> points it elsewhere", () => {
+		const relay = 'wss://robotech-relay-820747493571.us-central1.run.app';
+		expect(pickScoresUrl('', relay)).toBe(
+			'https://robotech-relay-820747493571.us-central1.run.app/scores'
+		);
+		expect(pickScoresUrl('?scores=off', relay)).toBeNull();
+		expect(pickScoresUrl('?scores=http://localhost:4188/scores', relay)).toBe(
+			'http://localhost:4188/scores'
+		);
+		expect(pickScoresUrl('?scores=javascript:alert(1)', relay)).toBe(
+			'https://robotech-relay-820747493571.us-central1.run.app/scores'
+		);
 	});
 });

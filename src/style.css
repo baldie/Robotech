@@ -523,6 +523,37 @@ body[data-usekey='old'] #drop {
 	vertical-align: top;
 	padding: var(--ui-space-1) var(--ui-space-3) var(--ui-space-1) 0;
 }
+/* The high-score board (#1589): rank, name, score on one line, the run under it; this device's best marked. */
+#hiscores-board[hidden],
+#hiscores-list[hidden],
+#hiscores-status[hidden] {
+	display: none;
+}
+#hiscores-list {
+	margin: var(--ui-space-2) 0 0;
+	padding-left: 2.2em;
+}
+#hiscores-list li {
+	padding: var(--ui-space-1) 0;
+}
+#hiscores-list b {
+	float: right;
+	font-variant-numeric: tabular-nums;
+}
+#hiscores-list small {
+	display: block;
+	color: var(--ui-phos-dim);
+	font-size: var(--ui-step--1);
+	text-transform: none;
+}
+#hiscores-list .hiscore-name {
+	text-transform: none;
+	overflow-wrap: anywhere;
+}
+#hiscores-list li.mine {
+	color: var(--ui-amber);
+	font-weight: var(--ui-weight);
+}
 /* The build's panel (#936): the last builds, each PR a link a finger can hit. */
 #build-info[hidden] {
 	display: none;
