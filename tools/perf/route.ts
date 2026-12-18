@@ -16,6 +16,7 @@ import type { Browser, BrowserContextOptions, Page } from 'playwright';
 import { BACKDROP_WAIT_MS, waitForBackdrop, waitForFlag } from '../visual/capture.ts';
 import { CITY_PROPS_SETTLED } from '../../src/render/settle.ts';
 import { PHONE } from '../release/devices.ts';
+import { noCard } from '../visual/noCard.ts';
 
 /** Bumped whenever the route or the way it is timed changes: runs only compare within one. */
 export const ROUTE_VERSION = 1;
@@ -132,7 +133,10 @@ export async function flyRoute(
 		await page.clock.install({ time: 0 });
 		await page.clock.pauseAt(1000);
 		const ghosts = o.ghosts ? `&mpghosts=${o.ghosts}` : '';
-		await page.goto(`${baseUrl}?${ROUTE_QUERY}${ghosts}`, { waitUntil: 'load', timeout: 180_000 });
+		await page.goto(`${baseUrl}?${noCard(ROUTE_QUERY + ghosts)}`, {
+			waitUntil: 'load',
+			timeout: 180_000
+		});
 		if (!(await waitForBackdrop(page)))
 			errors.push(`backdrop not settled after ${BACKDROP_WAIT_MS} ms`);
 		if (!(await waitForFlag(page, CITY_PROPS_SETTLED)))
