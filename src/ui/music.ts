@@ -54,6 +54,23 @@ export function startMusic(
 	music.src = music.canPlayType('audio/ogg; codecs="vorbis"') ? ogg : aac;
 	music.loop = true;
 	const unlock = new AbortController();
+	const GESTURES = ['click', 'keydown', 'pointerup', 'touchend'];
+	// The sound effects keep their own listener (#2052): muted music may
+	// autoplay with no gesture, so "the music played" does not mean the
+	// AudioContext is running. One real click, key or tap resumes it.
+	const sfxUnlock = new AbortController();
+	let sfxArmed = false;
+	function armSfx() {
+		if (sfxArmed) return;
+		sfxArmed = true;
+		const resumeSfx = () => {
+			sfx.resume();
+			sfxUnlock.abort();
+		};
+		for (const type of GESTURES) {
+			window.addEventListener(type, resumeSfx, { signal: sfxUnlock.signal });
+		}
+	}
 	let resuming = false;
 	let musicBroken = false;
 	function resumeOnInput() {
@@ -62,13 +79,14 @@ export function startMusic(
 		// A tap too (#244): the flight canvas cancels a touch's pointerdown and
 		// touchstart, so a phone with no launch press (`?intro=0`, `?biome=city`)
 		// sends no click. Its lift still arrives, and is a gesture.
-		for (const type of ['click', 'keydown', 'pointerup', 'touchend']) {
+		for (const type of GESTURES) {
 			window.addEventListener(type, resume, { signal: unlock.signal });
 		}
 	}
 
 	function play() {
 		sfx.resume();
+		armSfx();
 		void music.play().then(
 			() => {
 				unlock.abort();

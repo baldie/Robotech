@@ -104,6 +104,24 @@ const isNumbers = (x: unknown) =>
 /** A small whole number: a probe's hits, never a loop a stranger can make endless. */
 const isCount = (x: unknown) => Number.isInteger(x) && (x as number) >= 0 && (x as number) <= 1000;
 
+const SIDES = ['x0', 'x1', 'z0', 'z1'];
+
+/** A fallen building's parts (#2059): a few plain plans and roofs, never an endless list. */
+const isRoofs = (x: unknown) =>
+	Array.isArray(x) &&
+	x.length <= 64 &&
+	x.every(
+		(r) =>
+			isRecord(r) &&
+			isNumbers(['x0', 'x1', 'z0', 'z1', 'y0', 'y1'].map((k) => r[k])) &&
+			(r['round'] === undefined || r['round'] === true) &&
+			(r['chamfer'] === undefined || isNumbers([r['chamfer']])) &&
+			(r['slope'] === undefined ||
+				(isRecord(r['slope']) &&
+					SIDES.includes(r['slope']['side'] as string) &&
+					isNumbers([r['slope']['drop']])))
+	);
+
 /** True when `x` is an act of the right shape, as it comes off the wire. */
 export function isRunAct(x: unknown): x is RunAct {
 	if (!isRecord(x)) return false;
@@ -117,7 +135,8 @@ export function isRunAct(x: unknown): x is RunAct {
 			return (
 				typeof x['building'] === 'number' &&
 				isRecord(b) &&
-				['x0', 'x1', 'z0', 'z1', 'top'].every((k) => typeof b[k] === 'number')
+				['x0', 'x1', 'z0', 'z1', 'top'].every((k) => typeof b[k] === 'number') &&
+				(b['roofs'] === undefined || isRoofs(b['roofs']))
 			);
 		}
 		case 'suspend':

@@ -25,8 +25,8 @@ function run(
 const stepsFor = (ms: number) => Math.ceil(ms / STEP_MS);
 
 describe('the biome card (#1756)', () => {
-	it('is off unless asked for', () => {
-		expect(pickBiomeCard('')).toBe(false);
+	it('is on for everyone, off only by its kill switch (#2021)', () => {
+		expect(pickBiomeCard('')).toBe(true);
 		expect(pickBiomeCard('?biomecard=on')).toBe(true);
 		expect(pickBiomeCard('?biomecard=off')).toBe(false);
 	});
