@@ -28,6 +28,7 @@ import { appendRun, readStore, STORE_PATH } from './store.ts';
 import {
 	formatRun,
 	judge,
+	PERSIST,
 	METRICS,
 	parseRuns,
 	pickPerfIssue,
@@ -136,7 +137,7 @@ function report(v: Verdict): void {
 	if (!v.over.length) console.log('  no regression');
 	for (const o of v.over)
 		console.log(
-			`  ${METRICS[o.metric]} up ${Math.round(o.rise * 100)}% (${o.baseline} -> ${o.value})${v.fresh.includes(o) ? '' : ' (already flagged by the last run)'}`
+			`  ${METRICS[o.metric]} up ${Math.round(o.rise * 100)}% (${o.baseline} -> ${o.value})${v.fresh.includes(o) ? ' (posts)' : o.streak > PERSIST[o.metric] ? ' (already posted)' : ` (${o.streak} of ${PERSIST[o.metric]} runs in a row before it posts)`}`
 		);
 }
 

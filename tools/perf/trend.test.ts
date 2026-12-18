@@ -12,8 +12,10 @@ import {
 	regressionComment,
 	summarize,
 	formatRun,
+	PERSIST,
 	type PerfRun
 } from './trend.ts';
+import { SWIFTSHADER_P95 } from './swiftshader-p95.fixture.ts';
 
 const RENDERER = 'SwiftShader';
 
@@ -37,19 +39,36 @@ function run(n: number, p95Ms = 600, drawCalls = 290, extra: Partial<PerfRun> = 
 const history = (count: number, p95 = 600, draws = 290) =>
 	Array.from({ length: count }, (_, i) => run(i + 1, p95, draws));
 
+/** Judges each run against the stored ones before it, as the job does, and stores the result. */
+function replay(runs: readonly PerfRun[]): { stored: PerfRun[]; posts: number[] } {
+	const stored: PerfRun[] = [];
+	const posts: number[] = [];
+	runs.forEach((r, i) => {
+		const v = judge(stored, r);
+		if (regressionComment(v, 'baldie/Robotech')) posts.push(i);
+		stored.push(v.run);
+	});
+	return { stored, posts };
+}
+
+/** Ten steady runs, then two over the p95 line: the next run over it is the third in a row. */
+const twoOver = () => replay([...history(10), run(11, 800), run(12, 800)]).stored;
+
 describe('the regression rule (#1431)', () => {
-	it('flags p95 frame time more than 25% over the median of the last 10 runs', () => {
+	it('marks p95 frame time more than 25% over the median of the last 10 runs', () => {
 		const v = judge(history(10), run(99, 760));
 		expect(v.compared).toBe(10);
-		expect(v.fresh.map((r) => r.metric)).toEqual(['p95Ms']);
-		expect(v.fresh[0]!.baseline).toBe(600);
-		expect(v.fresh[0]!.rise).toBeCloseTo(760 / 600 - 1);
+		expect(v.over.map((r) => r.metric)).toEqual(['p95Ms']);
+		expect(v.over[0]!.baseline).toBe(600);
+		expect(v.over[0]!.rise).toBeCloseTo(760 / 600 - 1);
+		expect(v.over[0]!.streak).toBe(1);
 		expect(v.run.flagged).toEqual(['p95Ms']);
 	});
 
-	it('flags draw calls the same way, and both at once', () => {
+	it('posts draw calls on one run: the counts carry no runner noise', () => {
 		expect(judge(history(10), run(99, 600, 370)).fresh.map((r) => r.metric)).toEqual(['drawCalls']);
-		expect(judge(history(10), run(99, 800, 400)).fresh.map((r) => r.metric)).toEqual([
+		expect(judge(history(10), run(99, 800, 400)).fresh.map((r) => r.metric)).toEqual(['drawCalls']);
+		expect(judge(twoOver(), run(13, 800, 400)).fresh.map((r) => r.metric)).toEqual([
 			'p95Ms',
 			'drawCalls'
 		]);
@@ -73,7 +92,7 @@ describe('the regression rule (#1431)', () => {
 	it('looks at the last 10 runs only', () => {
 		// 10 old slow runs, then 10 fast ones: the baseline is the fast ones'.
 		const h = [...history(10, 1000), ...history(10, 600).map((r, i) => run(20 + i, r.p95Ms))];
-		expect(judge(h, run(99, 800)).fresh[0]?.baseline).toBe(600);
+		expect(judge(h, run(99, 800)).over[0]?.baseline).toBe(600);
 	});
 
 	it('flags nothing with fewer than 3 comparable runs', () => {
@@ -97,42 +116,75 @@ describe('the regression rule (#1431)', () => {
 		expect(v.previous?.sha).toBe(run(10).sha);
 	});
 
-	it('posts once: a run after a flagged one stays quiet while the metric stays high', () => {
+	it('posts p95 only on the third comparable run in a row over the line (#1994)', () => {
+		expect(PERSIST.p95Ms).toBe(3);
 		const first = judge(history(10), run(11, 800));
-		expect(first.fresh).toHaveLength(1);
-		const second = judge([...history(10), first.run], run(12, 820));
-		expect(second.over).toHaveLength(1);
+		expect(first.fresh).toEqual([]);
+		const second = judge([...history(10), first.run], run(12, 800));
+		expect(second.over[0]?.streak).toBe(2);
 		expect(second.fresh).toEqual([]);
-		expect(second.run.flagged).toEqual(['p95Ms']);
-		expect(regressionComment(second, 'baldie/Robotech')).toBeNull();
+		const third = judge(twoOver(), run(13, 800));
+		expect(third.fresh.map((r) => r.metric)).toEqual(['p95Ms']);
+		expect(third.fresh[0]!.streak).toBe(3);
 	});
 
-	it('posts again once the metric fell back and rose again', () => {
-		const flagged = judge(history(10), run(11, 800)).run;
-		const back = judge([...history(10), flagged], run(12, 600)).run;
-		expect(back.flagged).toEqual([]);
-		expect(judge([...history(10), flagged, back], run(13, 800)).fresh).toHaveLength(1);
+	it('never posts p95 for noise that alternates over and under the line', () => {
+		const runs = Array.from({ length: 40 }, (_, i) => run(i + 1, i % 2 ? 900 : 600));
+		expect(replay(runs).posts).toEqual([]);
 	});
 
-	it('still posts draw calls when only frame time was flagged before', () => {
-		const flagged = judge(history(10), run(11, 800)).run;
-		const v = judge([...history(10), flagged], run(12, 800, 400));
-		expect(v.fresh.map((r) => r.metric)).toEqual(['drawCalls']);
+	it('posts once: runs after the post stay quiet while the metric stays high', () => {
+		const posted = replay([...history(10), run(11, 800), run(12, 800), run(13, 800)]);
+		expect(posted.posts).toEqual([12]);
+		const v = judge(posted.stored, run(14, 820));
+		expect(v.over).toHaveLength(1);
+		expect(v.fresh).toEqual([]);
+		expect(v.run.flagged).toEqual(['p95Ms']);
+		expect(regressionComment(v, 'baldie/Robotech')).toBeNull();
+	});
+
+	it('posts again once the metric fell back and stayed high again', () => {
+		const p95s = [800, 800, 800, ...Array<number>(10).fill(600), 800, 800, 800];
+		const runs = [...history(10), ...p95s.map((p, i) => run(11 + i, p))];
+		expect(replay(runs).posts).toEqual([12, 25]);
+	});
+
+	it('still posts draw calls when frame time was already over the line', () => {
+		const v = judge(twoOver(), run(13, 800, 400));
+		expect(v.fresh.map((r) => r.metric)).toContain('drawCalls');
+		const quiet = replay([...history(10), run(11, 800, 400), run(12, 800, 400)]);
+		expect(quiet.posts).toEqual([10]);
+	});
+
+	it("stays nearly quiet on main's real SwiftShader series, which posted 15 false alarms", () => {
+		const runs = SWIFTSHADER_P95.map((p95, i) => run(i + 1, p95, 299));
+		// The rule before #1994 posts 16 times on this series; three in a row posts twice,
+		// on the two stretches where slow runners came three at a time.
+		expect(replay(runs).posts).toEqual([36, 61]);
 	});
 });
 
 describe('the regression comment', () => {
 	it('names the commit range since the last measured run', () => {
-		const v = judge(history(10), run(99, 800));
+		const v = judge(history(10), run(99, 600, 370));
 		const body = regressionComment(v, 'baldie/Robotech')!;
 		expect(body).toContain(
 			`https://github.com/baldie/Robotech/compare/${run(10).sha}...${run(99).sha}`
 		);
-		expect(body).toContain('p95 frame time');
-		expect(body).toContain('+33%');
+		expect(body).toContain('draw calls');
+		expect(body).toContain('+28%');
 		expect(body).toContain('Median of last 10 runs');
 		// Never a lone capital letter on the first line (the verdict lock reads those).
 		expect(body.split('\n')[0]).toMatch(/^<!-- perf-trend: /);
+	});
+
+	it('says a frame-time rise held three runs, and that the counts are the signal', () => {
+		const v = judge(twoOver(), run(13, 800));
+		const body = regressionComment(v, 'baldie/Robotech')!;
+		expect(body).toContain('p95 frame time');
+		expect(body).toContain('3 runs in a row');
+		expect(body).toMatch(/milliseconds are a lead/);
+		expect(body).toMatch(/counts are the signal/);
 	});
 
 	it('is null when nothing is newly over the line', () => {
