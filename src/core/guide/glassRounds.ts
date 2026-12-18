@@ -22,7 +22,7 @@
  * then the walls near the hit), nothing rolls.
  */
 import type { Panes, Pane } from '../city/glass';
-import type { Box } from '../collision/proxy';
+import { rayBoxExit, type Box } from '../collision/proxy';
 import { dot, length, sub, type Vec3 } from '../math';
 import { ray, type Occluders, type Use } from '../world/occlusion';
 
@@ -78,7 +78,8 @@ export function roundEnd(
 	windows: Windows | null | undefined,
 	bodies: readonly Box[] = []
 ): RoundEnd {
-	let origin = from;
+	const span = sub(to, from);
+	const total = length(span);
 	const through: string[] = [];
 	const done = (point: Vec3, hit?: string, reached = false): RoundEnd => ({
 		point,
@@ -86,26 +87,72 @@ export function roundEnd(
 		...(hit ? { hit } : {}),
 		...(through.length ? { through } : {})
 	});
-	for (let k = 0; k <= MOST; k++) {
-		const got = ray(o, origin, to, use, { bodies });
-		if (!got) return done(to, undefined, true);
-		// A body, a car, a deck, the hull: it stops there.
-		if (!windows || !got.entry || got.entry.building === undefined) return done(got.point);
-		const span = sub(to, origin);
-		const reach = length(span);
-		const dir = { x: span.x / reach, y: span.y / reach, z: span.z / reach };
-		const pane = paneAt(windows.panes, got.point, dir);
-		if (!pane) return done(got.point);
-		if (!windows.broken.has(pane.id)) return done(got.point, pane.id);
-		if (k === MOST) return done(got.point);
-		// In through the hole: on from just inside, where the building's own box no longer stops it.
+	if (total <= 1e-9) return done(to, undefined, true);
+	const dir = { x: span.x / total, y: span.y / total, z: span.z / total };
+	let origin = from;
+	// While flying inside a building part's box we entered through a broken pane,
+	// `ray` skips that box because `origin` lies inside it; track the box so its
+	// own far wall, roof, floor, or intact far pane still stops the round (#2093).
+	let inside: { readonly box: Box; readonly at: Vec3 } | null = null;
+	for (let step = 0; step <= MOST * 2; step++) {
+		let limit = to;
+		let exit: { readonly point: Vec3; readonly normal: Vec3 } | null = null;
+		if (inside) {
+			const rem = dot(sub(to, inside.at), dir);
+			const out = rayBoxExit(inside.box, inside.at, dir);
+			if (out && out.distance < rem) {
+				const point = {
+					x: inside.at.x + dir.x * out.distance,
+					y: inside.at.y + dir.y * out.distance,
+					z: inside.at.z + dir.z * out.distance
+				};
+				exit = { point, normal: out.normal };
+				limit = point;
+			}
+		}
+		const got = dot(sub(limit, origin), dir) > 1e-6 ? ray(o, origin, limit, use, { bodies }) : null;
+		if (got) {
+			// A body, a car, a deck, the hull: it stops there.
+			if (!windows || !got.entry || got.entry.building === undefined) return done(got.point);
+			const pane = paneAt(windows.panes, got.point, dir);
+			if (!pane) return done(got.point);
+			if (!windows.broken.has(pane.id)) return done(got.point, pane.id);
+			if (through.length >= MOST) return done(got.point);
+			// In through the hole: on from just inside, tracking this box until we leave it.
+			through.push(pane.id);
+			inside = { box: got.entry.box, at: got.point };
+			origin = {
+				x: got.point.x + dir.x * PAST,
+				y: got.point.y + dir.y * PAST,
+				z: got.point.z + dir.z * PAST
+			};
+			if (dot(sub(to, origin), dir) <= 0) return done(to, undefined, true);
+			continue;
+		}
+		if (!exit) return done(to, undefined, true);
+		// Met the exit face of the building box we entered: only a vertical wall face
+		// holds glass (never a roof, floor, or slant), and only a broken far pane lets it out.
+		const onWall = Math.abs(exit.normal.y) < 1e-3;
+		const pane =
+			windows && onWall
+				? paneAt(windows.panes, exit.point, {
+						x: -exit.normal.x,
+						y: -exit.normal.y,
+						z: -exit.normal.z
+					})
+				: null;
+		if (!pane) return done(exit.point);
+		if (!windows!.broken.has(pane.id)) return done(exit.point, pane.id);
+		if (through.length >= MOST) return done(exit.point);
+		// Out through the broken far pane: back outside the building box.
 		through.push(pane.id);
+		inside = null;
 		origin = {
-			x: got.point.x + dir.x * PAST,
-			y: got.point.y + dir.y * PAST,
-			z: got.point.z + dir.z * PAST
+			x: exit.point.x + dir.x * PAST,
+			y: exit.point.y + dir.y * PAST,
+			z: exit.point.z + dir.z * PAST
 		};
 		if (dot(sub(to, origin), dir) <= 0) return done(to, undefined, true);
 	}
-	return done(to, undefined, true);
+	return done(origin);
 }

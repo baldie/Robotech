@@ -252,11 +252,15 @@ export function pilotKilled(
 }
 
 /** Shortest distance from `p` to the segment `a`-`b`. */
-export function segmentDistance(a: Vec3, b: Vec3, p: Vec3): number {
+function closestOnSegment(a: Vec3, b: Vec3, p: Vec3): Vec3 {
 	const ab = sub(b, a);
 	const len2 = dot(ab, ab);
 	const t = len2 > 1e-12 ? Math.min(1, Math.max(0, dot(sub(p, a), ab) / len2)) : 0;
-	return length(sub(p, { x: a.x + ab.x * t, y: a.y + ab.y * t, z: a.z + ab.z * t }));
+	return { x: a.x + ab.x * t, y: a.y + ab.y * t, z: a.z + ab.z * t };
+}
+
+export function segmentDistance(a: Vec3, b: Vec3, p: Vec3): number {
+	return length(sub(p, closestOnSegment(a, b, p)));
 }
 
 /** What the intruder's fire this step did to whoever is at `at`. */
@@ -380,11 +384,28 @@ export function pilotKiller(
 		!ray(occluders, from, middle, 'enemyRound', { short: 0.5 }) ||
 		!ray(occluders, from, head, 'enemyRound', { short: 0.5 });
 	// A round that flew in through broken glass (#1391, guide/glassRounds) was
-	// followed through the world as it flew: what stood in its way, it met.
+	// followed through the world as it flew: what stood in its way, it met. Still
+	// verify no solid wall stands between the pilot and the shot's closest point
+	// (e.g. a round that stopped on a solid far wall cannot kill a pilot standing
+	// right behind it within footRadius, #2093).
+	const reached = (s: RoamShot) => {
+		if (!occluders) return true;
+		const c = closestOnSegment(s.from, s.to, middle);
+		const beyond = (t: Vec3): Vec3 => {
+			const d = sub(c, t);
+			const n = length(d);
+			if (n <= 1e-6) return c;
+			return { x: c.x + (d.x / n) * 1e-3, y: c.y + (d.y / n) * 1e-3, z: c.z + (d.z / n) * 1e-3 };
+		};
+		return (
+			!ray(occluders, middle, beyond(middle), 'enemyRound') ||
+			!ray(occluders, head, beyond(head), 'enemyRound')
+		);
+	};
 	const shot = shots.find(
 		(s) =>
 			segmentDistance(s.from, s.to, middle) <= tuning.footRadius &&
-			(!!s.through?.length || seen(s.from))
+			(s.through?.length ? reached(s) : seen(s.from))
 	);
 	if (shot) return { from: shot.from };
 	return blasts.some(

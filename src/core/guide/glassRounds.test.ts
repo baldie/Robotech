@@ -325,6 +325,24 @@ describe('foes and glass (#1391)', () => {
 			expect(end.hit).toBeUndefined();
 			expect(end.through).toEqual([southPane.id]);
 		});
+
+		it('a round entering through broken glass still stops on an obstacle inside before reaching the far wall (#2093)', () => {
+			const southPane = paneAt(world.panes!, { x: GLASS_X, y: 10.5, z: WALL_Z }, dir)!;
+			const beyond = { x: GLASS_X, y: 10.5, z: part.z1 + 30 };
+			const interiorBody = box({ x: GLASS_X, y: 10.5, z: WALL_Z + 12 }, { x: 2, y: 2, z: 2 });
+			const end = roundEnd(
+				world.occluders,
+				from,
+				beyond,
+				'enemyRound',
+				{ panes: world.panes!, broken: new Set([southPane.id]) },
+				[interiorBody]
+			);
+			expect(end.reached).toBe(false);
+			expect(end.point.z).toBeCloseTo(WALL_Z + 10, 3);
+			expect(end.hit).toBeUndefined();
+			expect(end.through).toEqual([southPane.id]);
+		});
 	});
 
 	describe('the officer at a window', () => {
