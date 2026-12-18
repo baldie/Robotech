@@ -252,15 +252,11 @@ export function pilotKilled(
 }
 
 /** Shortest distance from `p` to the segment `a`-`b`. */
-function closestOnSegment(a: Vec3, b: Vec3, p: Vec3): Vec3 {
+export function segmentDistance(a: Vec3, b: Vec3, p: Vec3): number {
 	const ab = sub(b, a);
 	const len2 = dot(ab, ab);
 	const t = len2 > 1e-12 ? Math.min(1, Math.max(0, dot(sub(p, a), ab) / len2)) : 0;
-	return { x: a.x + ab.x * t, y: a.y + ab.y * t, z: a.z + ab.z * t };
-}
-
-export function segmentDistance(a: Vec3, b: Vec3, p: Vec3): number {
-	return length(sub(p, closestOnSegment(a, b, p)));
+	return length(sub(p, { x: a.x + ab.x * t, y: a.y + ab.y * t, z: a.z + ab.z * t }));
 }
 
 /** What the intruder's fire this step did to whoever is at `at`. */
