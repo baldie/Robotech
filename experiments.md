@@ -11,6 +11,7 @@ Read this index first. Use one stable ID per causal hypothesis, even when the kn
 | H2-footer-check | #1064 footer check flags Keel's comments | 2026-12-17 PR #1900 | 0 | withdrawn: charter footer changed to a matching one; PR closed 07:20 | #1883 07:20 comment |
 | H1-tdd-batch | same | 2026-12-17 PR #1889 judged 20:30Z | 0 | settled: keep | 16 merges since activation, 0 `tdd gate` failures across 9 post-merge batches (7 multi-PR green); confounder #1916 |
 | H3-pipeline-lane | Merge stage: pipeline-only PRs wait in number order and share batches with game PRs | 2026-12-17 issue #1970 (attempt 1) | 0 | pending: implementation PR | David #1883 14:26; #1889/#1905 hand-merged, #1938 lost ~1 h |
+| H3-pipeline-lane | same | 2026-12-18 PR #1996 merged 00:31:59 (1f69baa7) | 0 | active, judge 2026-12-18T06:32Z or ~15 merges | baseline snapshots 2026-12-18T00Z/01Z; batch #2007 took pipeline-only #2005 alone |
 
 ## Active work
 
