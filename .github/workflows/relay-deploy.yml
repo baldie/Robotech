@@ -1,0 +1,23 @@
+name: Relay deploy
+on:
+  push:
+    branches: [main]
+    paths: ['src/server/**', 'tools/multiplayer/**', 'Dockerfile', '.gcloudignore']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: relay-deploy
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+      - uses: google-github-actions/setup-gcloud@v2
+      - run: >
+          gcloud run deploy robotech-relay --project=robotech-relay
+          --region=us-central1 --source=. --max-instances=1 --min-instances=0
+          --timeout=3600 --concurrency=1000 --cpu=1 --memory=512Mi
+          --allow-unauthenticated --quiet
