@@ -43,6 +43,7 @@ import type { RoamWorld } from '../guide/roam';
 import { clamp, dot, rotateVector, smoothstep, sub, type Vec3 } from '../math';
 import { floorUnder, STEP_UP } from '../world/contact';
 import { boxesNear, type Occluders } from '../world/occlusion';
+import { LAYER } from '../world/layers';
 import type { WallFlats, WallSpan } from '../city/hull';
 
 export const RAID = {
@@ -290,7 +291,9 @@ export function landingGround(
 ): number | null {
 	const floor = floorUnder(o, x, z, o.world.bounds.floorAt(x, z));
 	const r = t.footprint;
-	for (const e of boxesNear(o, x, z, r, ~0)) {
+	// The wide boxes too (#2060): a tram beam is kilometres long, never in the grid. Not the
+	// hold's own slabs: its ceiling is always overhead, and bounds keeps a foe off its walls.
+	for (const e of boxesNear(o, x, z, r, ~0, { wide: ~LAYER.HOLD })) {
 		const b = extent(e.box);
 		if (b.y1 <= floor + STEP_UP || b.y0 >= top) continue;
 		const dx = Math.max(b.x0 - x, 0, x - b.x1);

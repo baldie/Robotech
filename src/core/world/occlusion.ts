@@ -457,10 +457,21 @@ export function pickOcclusion(search: string): boolean {
 /**
  * The world boxes with any bit of `mask` whose footprint's cells reach within
  * `r` of (x, z) on plan (#971 S3): what a body standing there may touch.
- * Coarse (whole cells), never missing one; the hold's wide slabs are never in
- * it (bounds keeps a body inside them).
+ * Coarse (whole cells), never missing one among the gridded boxes. The boxes
+ * too wide for the grid (the hold's slabs, but also the tram beams, long hold
+ * dressing runs and the tunnel walkways) are left out unless `wide` names
+ * their layers (#2060): then each of those whose reach on plan comes within
+ * `r` is in it too. The contact step leaves them out (bounds keeps a body
+ * inside the hold).
  */
-export function boxesNear(o: Occluders, x: number, z: number, r: number, mask: number): WorldBox[] {
+export function boxesNear(
+	o: Occluders,
+	x: number,
+	z: number,
+	r: number,
+	mask: number,
+	{ wide = 0 }: { wide?: number } = {}
+): WorldBox[] {
 	const out: WorldBox[] = [];
 	const boxes = o.world.boxes;
 	if (seen.length < boxes.length) seen = new Uint32Array(boxes.length * 2);
@@ -477,5 +488,14 @@ export function boxesNear(o: Occluders, x: number, z: number, r: number, mask: n
 				const e = boxes[k]!;
 				if ((e.layers & mask) !== 0 && !isGone(o.world, e)) out.push(e);
 			}
+	if (wide)
+		for (const k of o.wide) {
+			const e = boxes[k]!;
+			if ((e.layers & mask & wide) === 0 || isGone(o.world, e)) continue;
+			const b = e.box;
+			if (Math.abs(x - b.center.x) > reach(b, 'x') + r) continue;
+			if (Math.abs(z - b.center.z) > reach(b, 'z') + r) continue;
+			out.push(e);
+		}
 	return out;
 }
