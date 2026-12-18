@@ -2,6 +2,7 @@
 # its Dockerfile reads, nothing else (no assets, LFS sources or node_modules).
 # Ignore everything, re-include folders so the files below can come back.
 # tools/multiplayer/relay.test.ts checks every file the bundle reads is here.
+# Nested paths come back as whole folders: a lone nested file never reached Cloud Build (#2037).
 /**
 !*/
 !/package.json
@@ -11,4 +12,4 @@
 !/.dockerignore
 !/src/core/**
 !/src/server/**
-!/tools/multiplayer/bundle.ts
+!/tools/multiplayer/**

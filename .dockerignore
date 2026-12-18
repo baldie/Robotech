@@ -1,6 +1,7 @@
 # The relay's image (#1586) is built from these files only: everything else
 # (assets, LFS sources, node_modules, dist) stays out of the build context.
 # tools/multiplayer/relay.test.ts checks every file the bundle reads is here.
+# Nested paths come back as whole folders: a lone nested file never reached Cloud Build (#2037).
 *
 !package.json
 !package-lock.json
@@ -8,4 +9,4 @@
 !Dockerfile
 !src/core
 !src/server
-!tools/multiplayer/bundle.ts
+!tools/multiplayer
