@@ -4,12 +4,13 @@
  * (David rejected a ripple round the player), so this rides the intruder in
  * the world, and only while it is on screen: no edge arrow, no other HUD.
  *
- * Kept apart from the HUD's bars and markers: its own element, its own rules.
+ * Kept apart from the HUD's bars and markers: its own elements, its own rules.
+ * One over the lead and one over each escort that noticed you (#2086).
  * The look, in src/ui/theme.css, is David's pick on #469: Plain, the glyph
  * alone, ink-outlined, amber ? and red-pink !. The ! is drawn wide and heavy
  * so a bare stroke still reads at range.
  */
-import type { FoeHolder } from '../../core/body/foes';
+import { allFoes, type FoeHolder } from '../../core/body/foes';
 import type { Awareness } from '../../core/guide/alert';
 import { leadAlive, type Lead } from '../../core/guide/lead';
 import type { Projected } from './targetMarker';
@@ -31,53 +32,76 @@ export interface AlertMarkOf {
 }
 
 /**
- * The marks to draw this frame, read off `run`: the lead's ? or !, unless
- * the song holds it (`held`, songMark), when its note shows instead (#761).
+ * The marks to draw this frame, read off `run` (#2086): a ? or ! over the lead
+ * and over each escort of a wave that heard or spotted you, as the sting plays
+ * for each (#972). A foe the song holds (`held`, songMark) shows its note
+ * instead (#761).
  */
 export function alertMarks(run: FoeHolder, held: readonly Lead[]): AlertMarkOf[] {
-	const lead = leadAlive(run.lead) ? run.lead : null;
-	const alert = lead && !held.includes(lead) ? lead.roam?.alert : undefined;
-	const glyph = alert ? alertGlyph(alert.state, alert.ms) : null;
-	return lead && glyph ? [{ foe: lead, glyph }] : [];
+	const marks: AlertMarkOf[] = [];
+	for (const foe of allFoes(run)) {
+		if (!leadAlive(foe) || held.includes(foe)) continue;
+		const alert = foe.roam?.alert;
+		const glyph = alert ? alertGlyph(alert.state, alert.ms) : null;
+		if (glyph) marks.push({ foe, glyph });
+	}
+	return marks;
 }
 
-export function createAlertMark(parent: HTMLElement) {
-	const mark = document.createElement('div');
-	mark.id = 'alert-mark';
-	mark.setAttribute('aria-hidden', 'true');
-	mark.hidden = true;
-	// The glyph sits in its own box, so the ! can be widened without touching
-	// the mark's placement or its pop.
-	const face = document.createElement('span');
-	mark.append(face);
-	parent.append(mark);
-	let shown: string | null = null;
-	let left = '',
-		top = '';
+/** On screen: in front of the camera and inside the view. */
+const onScreen = (at: Projected) => !at.behind && Math.abs(at.x) <= 1 && Math.abs(at.y) <= 1;
+
+interface Slot {
+	readonly mark: HTMLElement;
+	readonly face: HTMLElement;
+	shown: string | null;
+	left: string;
+	top: string;
+}
+
+/** One element per mark showing, pooled, like the song's notes. */
+export function createAlertMarks(parent: HTMLElement) {
+	const pool: Slot[] = [];
+	const make = (): Slot => {
+		const mark = document.createElement('div');
+		mark.className = 'alert-mark';
+		mark.setAttribute('aria-hidden', 'true');
+		mark.hidden = true;
+		// The glyph sits in its own box, so the ! can be widened without touching
+		// the mark's placement or its pop.
+		const face = document.createElement('span');
+		mark.append(face);
+		parent.append(mark);
+		return { mark, face, shown: null, left: '', top: '' };
+	};
 	return {
-		/** `at`: the point over its head, projected; null when there is no intruder or it is off screen. */
-		update(glyph: '?' | '!' | null, at: Projected | null) {
-			const visible =
-				glyph !== null && at !== null && !at.behind && Math.abs(at.x) <= 1 && Math.abs(at.y) <= 1;
-			if (!visible) {
-				if (!mark.hidden) mark.hidden = true;
-				shown = null;
-				return;
-			}
-			if (glyph !== shown) {
-				shown = glyph;
-				face.textContent = glyph;
-				mark.dataset['glyph'] = glyph === '!' ? 'spotted' : 'heard';
-				// Pops in afresh each time it changes.
-				mark.classList.remove('pop');
-				void mark.offsetWidth;
-				mark.classList.add('pop');
-			}
-			mark.hidden = false;
-			const nextLeft = ((at.x + 1) / 2) * 100 + '%';
-			const nextTop = ((1 - at.y) / 2) * 100 + '%';
-			if (nextLeft !== left) mark.style.left = left = nextLeft;
-			if (nextTop !== top) mark.style.top = top = nextTop;
+		/** Each glyph at its point over a foe's head, projected; the off-screen ones and the rest hidden. */
+		update(marks: readonly { glyph: '?' | '!'; at: Projected }[]) {
+			const shown = marks.filter((m) => onScreen(m.at));
+			while (pool.length < shown.length) pool.push(make());
+			pool.forEach((slot, i) => {
+				const m = shown[i];
+				if (!m) {
+					if (!slot.mark.hidden) slot.mark.hidden = true;
+					slot.shown = null;
+					return;
+				}
+				const { mark, face } = slot;
+				if (m.glyph !== slot.shown) {
+					slot.shown = m.glyph;
+					face.textContent = m.glyph;
+					mark.dataset['glyph'] = m.glyph === '!' ? 'spotted' : 'heard';
+					// Pops in afresh each time it changes.
+					mark.classList.remove('pop');
+					void mark.offsetWidth;
+					mark.classList.add('pop');
+				}
+				mark.hidden = false;
+				const left = ((m.at.x + 1) / 2) * 100 + '%';
+				const top = ((1 - m.at.y) / 2) * 100 + '%';
+				if (left !== slot.left) mark.style.left = slot.left = left;
+				if (top !== slot.top) mark.style.top = slot.top = top;
+			});
 		}
 	};
 }

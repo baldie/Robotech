@@ -115,7 +115,7 @@ import { tramPoseKind } from './core/city/tramPose';
 import { TRAM, trackZ, type Track } from './core/city/levels';
 import type { BeaconShown, StrikeView } from './render/city/strikeView';
 import type { ShopBoard } from './core/cassette/boards';
-import { alertMarks, createAlertMark } from './ui/hud/alertMark';
+import { alertMarks, createAlertMarks } from './ui/hud/alertMark';
 import {
 	createSongMarks,
 	pickSongNote,
@@ -1744,7 +1744,7 @@ const lockReticle = createLockReticle(hud);
 // The Veritech's telemetry (#552): the meters, the marker and the lock are the
 // cockpit's, gone on foot and booting up on the way back in (`?telemetry=always` keeps them).
 const telemetry = createTelemetry(document.body, { hide: pickTelemetry(search) });
-const alertMark = createAlertMark(hud);
+const alertMarkEls = createAlertMarks(hud);
 // The pink note over every Zentraedi Minmei's song holds (#761); `?songnote=off` the kill switch.
 const songNoteOn = pickSongNote(search);
 const songMarks = createSongMarks(songMarkElement(hud));
@@ -5281,11 +5281,16 @@ engine.runRenderLoop(() => {
 	if ((document.body.dataset['songCounts'] ?? '') !== countsSaid)
 		document.body.dataset['songCounts'] = countsSaid;
 	// The ? or ! over its head (#449), while it is on screen; the note instead while the song holds it.
-	const alertNow = alertMarks(run, noted)[0] ?? null;
-	const glyph = alertNow?.glyph ?? null;
-	alertMark.update(
-		glyph,
-		glyph && leadAt ? game.project({ x: leadAt.x, y: leadAt.y + 13, z: leadAt.z }) : null
+	// Over the lead and each escort that noticed you (#2086).
+	alertMarkEls.update(
+		alertMarks(run, noted).map(({ foe, glyph }) => ({
+			glyph,
+			at: game.project({
+				x: foe.before.x + (foe.position.x - foe.before.x) * alpha,
+				y: foe.before.y + (foe.position.y - foe.before.y) * alpha + 13,
+				z: foe.before.z + (foe.position.z - foe.before.z) * alpha
+			})
+		}))
 	);
 	// Your Veritech while you are out (#451): under attack, or the spare up across the city.
 	const machine =
