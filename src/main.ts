@@ -115,7 +115,7 @@ import { tramPoseKind } from './core/city/tramPose';
 import { TRAM, trackZ, type Track } from './core/city/levels';
 import type { BeaconShown, StrikeView } from './render/city/strikeView';
 import type { ShopBoard } from './core/cassette/boards';
-import { alertGlyph, createAlertMark } from './ui/hud/alertMark';
+import { alertMarks, createAlertMark } from './ui/hud/alertMark';
 import {
 	createSongMarks,
 	pickSongNote,
@@ -5281,8 +5281,8 @@ engine.runRenderLoop(() => {
 	if ((document.body.dataset['songCounts'] ?? '') !== countsSaid)
 		document.body.dataset['songCounts'] = countsSaid;
 	// The ? or ! over its head (#449), while it is on screen; the note instead while the song holds it.
-	const alertNow = lead && !noted.includes(lead) ? lead.roam?.alert : undefined;
-	const glyph = alertNow ? alertGlyph(alertNow.state, alertNow.ms) : null;
+	const alertNow = alertMarks(run, noted)[0] ?? null;
+	const glyph = alertNow?.glyph ?? null;
 	alertMark.update(
 		glyph,
 		glyph && leadAt ? game.project({ x: leadAt.x, y: leadAt.y + 13, z: leadAt.z }) : null

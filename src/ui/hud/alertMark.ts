@@ -9,7 +9,9 @@
  * alone, ink-outlined, amber ? and red-pink !. The ! is drawn wide and heavy
  * so a bare stroke still reads at range.
  */
+import type { FoeHolder } from '../../core/body/foes';
 import type { Awareness } from '../../core/guide/alert';
+import { leadAlive, type Lead } from '../../core/guide/lead';
 import type { Projected } from './targetMarker';
 
 /** How long the ! stays up once it has spotted you, ms: then the charge speaks for itself. */
@@ -20,6 +22,23 @@ export function alertGlyph(state: Awareness | null, msInState: number): '?' | '!
 	if (state === 'heard') return '?';
 	if (state === 'spotted' && msInState < SPOTTED_SHOW_MS) return '!';
 	return null;
+}
+
+/** A foe's mark: which foe, and its glyph. */
+export interface AlertMarkOf {
+	readonly foe: Lead;
+	readonly glyph: '?' | '!';
+}
+
+/**
+ * The marks to draw this frame, read off `run`: the lead's ? or !, unless
+ * the song holds it (`held`, songMark), when its note shows instead (#761).
+ */
+export function alertMarks(run: FoeHolder, held: readonly Lead[]): AlertMarkOf[] {
+	const lead = leadAlive(run.lead) ? run.lead : null;
+	const alert = lead && !held.includes(lead) ? lead.roam?.alert : undefined;
+	const glyph = alert ? alertGlyph(alert.state, alert.ms) : null;
+	return lead && glyph ? [{ foe: lead, glyph }] : [];
 }
 
 export function createAlertMark(parent: HTMLElement) {
