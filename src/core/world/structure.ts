@@ -312,6 +312,9 @@ export function cityFlights(layout: CityLayout): CityFlight[] {
 			out.push({ flight: flightIn(plan, m.high, t.road, 0, s.length), steps: s });
 		}
 	for (const { bunker } of bunkersOf(layout)) out.push({ flight: bunker.flight, steps: [] });
+	// Each passage's well down to its hangar (#1773): drawn with the passage, boxed by nothing else.
+	for (const h of layout.spacyHangars ?? [])
+		for (const f of h.passage?.flights ?? []) out.push({ flight: f, steps: [] });
 	return out;
 }
 

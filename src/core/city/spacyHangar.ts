@@ -40,6 +40,7 @@ import { CITY, type CityLayout, type Rect } from './layout';
 import { tunnelPlan } from './tunnel';
 import type { XZ } from './stairFrame';
 import type { PlaceDef } from '../place/kinds';
+import { inPassage, passagePlan, type SpacyPassage } from './spacyPassage';
 
 /** The hangar's sizes, metres. Taste guesses (silhouettes, pacing), not yet seen by David. */
 export const SPACY = {
@@ -107,6 +108,11 @@ export interface SpacyHangar {
 	readonly destroids: readonly HallPiece[];
 	/** The Veritechs on their rigs, noses into the hall. */
 	readonly veritechs: readonly HallPiece[];
+	/**
+	 * The passage on foot from the depot's room down to the hall (#1773,
+	 * core/city/spacyPassage), or null where none keeps the hangar's clearances.
+	 */
+	readonly passage: SpacyPassage | null;
 }
 
 /** The hangar (#1258, decided: on). `?unhangar=off` is the debug kill switch. A `sim` switch: the hall is dug out of the floor. */
@@ -212,6 +218,7 @@ function planOn(
 				const q = P(uc + k * t.veritechOff, vc + 4);
 				return { x: q[0], y: floor, z: q[1], yaw: inward };
 			});
+			const passage = passagePlan(layout, building, b, { pad, hall, floor }, t.clear);
 			return {
 				building,
 				ground,
@@ -224,7 +231,8 @@ function planOn(
 				ceiling: ground - t.ceiling,
 				lights,
 				destroids,
-				veritechs
+				veritechs,
+				passage
 			};
 		}
 	}
@@ -345,7 +353,9 @@ export function inSpacyPlace(
 	at: Vec3,
 	deckDown: boolean
 ): boolean {
-	if (!h || at.y < h.floor - 1) return false;
+	if (!h) return false;
+	if (inPassage(h.passage, at)) return true;
+	if (at.y < h.floor - 1) return false;
 	if (deckDown && within(h.pad, at.x, at.z) && at.y < h.ground + ON_DECK) return true;
 	return within(h.hall, at.x, at.z) && at.y < h.ceiling;
 }
