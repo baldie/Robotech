@@ -57,6 +57,7 @@
     "source": "tools/autonomy/merge-batch.ts / merge-sweep.ts (#1970)",
     "changed": "2026-12-18T00:32Z",
     "cooldownUntil": "2026-12-18T12:32Z",
-    "judge": "2026-12-18T06:32Z or ~15 merges (H3-pipeline-lane/1)"
+    "judge": "2026-12-18T06:32Z or ~15 merges (H3-pipeline-lane/1)",
+    "judged": "2026-12-18T07:40Z keep (H3-pipeline-lane/1)"
   }
 }
