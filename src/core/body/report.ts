@@ -81,7 +81,8 @@ export function foeEvents(
 export function callOf(was: Lead, now: Lead, raised: Awareness): CallEvent['why'] | null {
 	const then = was.roam?.tactic;
 	const tactic = now.roam?.tactic;
-	if (tactic && then && tactic.sinceCall < then.sinceCall) return 'callout';
+	if (tactic && then && (tactic.sinceCall ?? Infinity) < (then.sinceCall ?? Infinity))
+		return 'callout';
 	const swept = tactic?.swept;
 	const before = then?.swept;
 	if (swept && (!before || swept.x !== before.x || swept.z !== before.z)) return 'sweep';
