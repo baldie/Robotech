@@ -27,7 +27,6 @@ import {
 } from '../../core/city/layout';
 import { levelsOf, TRACKS } from '../../core/city/levels';
 import { NO_HOLDS, tramState } from '../../core/city/trams';
-import { openEndsOn } from '../../core/city/facade';
 import { doorCutBox } from '../../core/city/doorCut';
 import { createSeeMask, SEE_CELL, SEE_INWARD, type SeeMask } from '../../core/city/seeMask';
 import type { ShipHit } from '../../core/city/shipHits';
@@ -255,7 +254,7 @@ export function cityMaterial(
 				...(hole ? ['#define HOLE', `#define HOLES ${cuts}`] : []),
 				...(see ? ['#define SEE', `#define SEE_INWARD ${SEE_INWARD.toFixed(2)}`] : []),
 				// `?glassfix=off` (#933): the facades' glass open to their far corners, as before.
-				...(openEndsOn() ? ['#define GLASS_OPEN_ENDS'] : [])
+				...(look.openEnds ? ['#define GLASS_OPEN_ENDS'] : [])
 			]
 		}
 	);

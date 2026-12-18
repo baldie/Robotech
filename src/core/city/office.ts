@@ -27,7 +27,7 @@
 import { seeded } from '../breach/random';
 import type { Placement } from './dressing';
 import { MAX_BOX_SPOTS } from './furnish';
-import { TV_EXTRA_CHANCE, TV_EXTRA_USES, TV_ITEM, TV_STAND, tvsLeftOn } from './tvs';
+import { TV_EXTRA_CHANCE, TV_EXTRA_USES, TV_ITEM, TV_STAND, tvsIn } from './tvs';
 import { itemSize, itemTriangles, type ItemRef, type KitId, type VenuePiece } from './kits';
 import { OFFICE_GROUPS, type GroupTemplate } from './officeGroups';
 import { HOME_USES, isHomeFloor, planHomeFloorSteps, type HomeUse } from './rooms';
@@ -100,11 +100,13 @@ export const OFFICE_REACH_SMALL = 12;
  * building has shop units (#1218) their floor fixtures. A piece from any other
  * kit would stand solid in the pilot's way and never be drawn (#1251).
  */
-export function officeKits(inside: Pick<Interior, 'shop' | 'home' | 'dragon'>): readonly KitId[] {
+export function officeKits(
+	inside: Pick<Interior, 'shop' | 'home' | 'dragon' | 'tvs'>
+): readonly KitId[] {
 	return [
 		'office',
 		'vending',
-		...(tvsLeftOn() ? (['furniture'] as const) : []),
+		...(tvsIn(inside) ? (['furniture'] as const) : []),
 		...(inside.shop !== undefined ? (['shopfit'] as const) : []),
 		// A home's flats (#1290), and the White Dragon's kitchen and tables (#1318): the flats' furniture.
 		...(inside.home || inside.dragon ? (['rooms'] as const) : []),
@@ -1296,7 +1298,7 @@ function* officeFloorPlan(inside: Interior, k: number, forceUse?: RoomUse): Offi
 			}
 		}
 	// TVs left on (#1059, standard since #1139): last, so the rest of the floor is as it was.
-	if (tvsLeftOn()) out.push(...tvUnits(inside, k, site, clad.walls, uses, taken, out));
+	if (tvsIn(inside)) out.push(...tvUnits(inside, k, site, clad.walls, uses, taken, out));
 	return { placements: out, stamps, uses };
 }
 

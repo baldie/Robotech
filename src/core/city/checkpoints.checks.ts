@@ -18,7 +18,7 @@ import { evacuate } from './evacuation';
 import { endDoors } from './endDoors';
 import { holdWalls } from './holdDress';
 import type { Rect } from './layout';
-import { cityLayout, citySim, setCitySwitches, type CitySim } from './simCity';
+import { cityLayout, citySim, type CitySim } from './simCity';
 import { kitBoxes } from './solids';
 import { mouthRects } from './tunnel';
 
@@ -66,7 +66,6 @@ export function checkpointCity(seed: number, lowPower: boolean, full = false): C
 			on: citySim('', seed, { lowPower, graze: GRAZE }),
 			off: citySim('', seed, { lowPower, graze: GRAZE, checkpoints: false })
 		};
-	setCitySwitches('');
 	const layout = cityLayout('', seed);
 	const dressing = dressCity(layout, { lowPower });
 	const evacuation = evacuate(layout, { lowPower }, dressing);

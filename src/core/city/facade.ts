@@ -79,12 +79,6 @@ const LOBBY_GLAZING = (facade: Facade): Glazing => ({ across: lobbyAcross(facade
  * too, and a last pane narrower than this is left to the solid.
  */
 const MIN_END_PANE = 0.5;
-/** `?glassfix=off` (#933, debug): the old open far ends. The shader reads GLASS_OPEN_ENDS. */
-let openEnds = false;
-export function setOpenEnds(on: boolean): void {
-	openEnds = on;
-}
-export const openEndsOn = (): boolean => openEnds;
 
 /** A band's solid lead from u 0, where its first glass starts in a period, and how wide each run of glass is. */
 function endShape(band: Band): [lead: number, start: number, width: number] {
@@ -96,11 +90,11 @@ function endShape(band: Band): [lead: number, start: number, width: number] {
 /**
  * Where a face's glass ends (#933): `end` (the face's u at its far corner)
  * less the band's lead, or the start of a last pane that would be narrower
- * than MIN_END_PANE there. `null` (a round wall, its u running on round it):
- * no end.
+ * than MIN_END_PANE there. `null` (a round wall, its u running on round it, or
+ * a part with `?glassfix=off`'s open ends, #933, `Part.openEnds`): no end.
  */
 export function glassEnd(band: Band, end: number | null): number {
-	if (end === null || openEnds) return Infinity;
+	if (end === null) return Infinity;
 	const [lead, start, width] = endShape(band);
 	const cut = end - lead;
 	const s = Math.floor((cut - start) / band.period) * band.period + start;

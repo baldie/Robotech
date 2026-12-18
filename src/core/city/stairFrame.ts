@@ -246,7 +246,7 @@ export function facetsOf(p: Part, streets: (a: XZ, b: XZ, out: XZ) => boolean): 
 		for (let i = 7; i >= 0; i--) {
 			const a = ring[(i + 1) % 8]!,
 				b = ring[i]!;
-			raw.push({ a, b, u0: 0, uScale: 1, uEnd: len(sub(b, a)), faceTop: p.y1 });
+			raw.push({ a, b, u0: 0, uScale: 1, uEnd: p.openEnds ? null : len(sub(b, a)), faceTop: p.y1 });
 		}
 	} else {
 		const { x0, x1, z0, z1 } = p;
@@ -269,7 +269,14 @@ export function facetsOf(p: Part, streets: (a: XZ, b: XZ, out: XZ) => boolean): 
 		for (let i = 0; i < 4; i++) {
 			const a = corners[i]!,
 				b = corners[(i + 1) % 4]!;
-			raw.push({ a, b, u0: 0, uScale: 1, uEnd: len(sub(b, a)), faceTop: p.y1 - dropAt(a) });
+			raw.push({
+				a,
+				b,
+				u0: 0,
+				uScale: 1,
+				uEnd: p.openEnds ? null : len(sub(b, a)),
+				faceTop: p.y1 - dropAt(a)
+			});
 		}
 	}
 	const mid = centroid(raw.map((r) => r.a));

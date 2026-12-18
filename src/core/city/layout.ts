@@ -167,6 +167,12 @@ export interface Part extends Rect {
 	readonly chamfer?: number;
 	/** Wedge only: the side whose top edge drops, and by how much. */
 	readonly slope?: Slope;
+	/**
+	 * `?glassfix=off` (#933, debug; #1980 on the layout): its glass runs open to
+	 * each face's far corner, as before the fix (its facets have no `uEnd`).
+	 * Absent: closed at both corners.
+	 */
+	readonly openEnds?: true;
 }
 
 /**
@@ -592,6 +598,18 @@ export interface CityLayout {
 	 * (core/city/whiteDragon). Absent only in tests that build a plain city.
 	 */
 	readonly whiteDragonRoom?: true;
+	/**
+	 * `?glassfix=off` (#933, debug): every part's glass open to its far corners
+	 * (`Part.openEnds`), and the shader's (`GLASS_OPEN_ENDS`). Carried by the
+	 * city, never a module switch (#1980). Absent: closed.
+	 */
+	readonly openEnds?: true;
+	/**
+	 * `?tvs=off` (#1059): its office floors are planned with no TVs (each inside
+	 * carries it, `Interior.tvs`). Carried by the city, never a module switch
+	 * (#1980). Absent: TVs left on.
+	 */
+	readonly tvs?: false;
 }
 
 /**
