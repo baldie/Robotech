@@ -148,12 +148,40 @@ export function kneelAmount(stand: number, crouch: number): number {
 	return k * k * (3 - 2 * k);
 }
 
-/** The free left arm (#701): the upper arm, the forearm and the hand, flat like the legs. */
+/**
+ * The free left arm (#701): the upper arm, the forearm and the hand, flat like
+ * the legs, and what rides the forearm with them: the hand's fingers (`GUN.L`,
+ * #2048: left behind, they floated at the hip while the fist went in).
+ */
 const ARM = {
 	upper: /Left Shoulder_\d+$/,
 	fore: /Left Shoulder\.001_/,
-	hand: /Wrist_STATIC\.L_/
+	hand: /Wrist_STATIC\.L_/,
+	rides: [/GUN\.L_/]
 } as const;
+
+/**
+ * The gun arm (#2048): the right, with the GU-11 pod (`GUN_Bone`) in its
+ * fingers (`GUN.R.001`). The clip holds it straight out ahead, so as the body
+ * leaned in after the left hand the pod went through the facade first and
+ * read as the reaching arm (David: "use the left hand because it is not
+ * holding the gun"). During the reach it comes down to the Battloid's side,
+ * the pod still in its hand, eased with the left arm.
+ */
+const GUN_ARM = {
+	upper: /Right Shoulder_\d+$/,
+	fore: /Right Shoulder\.001_/,
+	hand: /Wrist_STATIC\.R_/,
+	rides: [/GUN\.R\.001_/, /GUN_Bone/]
+} as const;
+
+/**
+ * Where the gun arm's fist goes during the reach (#2048), in arm lengths
+ * (shoulder to fist) from the shoulder: this far down and this far along the
+ * nose. Mostly down, so the pod points at the street beside it and stays out
+ * of the opening; a little ahead, so it clears the thigh. A silhouettes guess.
+ */
+export const GUN_DOWN = { down: 0.85, ahead: 0.35 } as const;
 
 /** The hip each leg swings about: the upper leg's pivot. */
 const HIPS = { R: /LEG\.UPPER\.R_/, L: /LEG\.UPPER\.L_/ } as const;
@@ -249,7 +277,16 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 		hipTurn.multiplyToRef(node.rotationQuaternion!, node.rotationQuaternion!);
 	};
 	const armTrack = (re: RegExp) => tracks.find((t) => re.test(t.node.name));
-	const arm = { upper: armTrack(ARM.upper), fore: armTrack(ARM.fore), hand: armTrack(ARM.hand) };
+	/** One arm's chain off the clip: two bones and the hand, and what rides the forearm. */
+	const chainOf = (bones: typeof ARM | typeof GUN_ARM) => ({
+		upper: armTrack(bones.upper),
+		fore: armTrack(bones.fore),
+		hand: armTrack(bones.hand),
+		rides: bones.rides.map(armTrack).filter((t): t is Track => !!t)
+	});
+	type Chain = ReturnType<typeof chainOf>;
+	const arm = chainOf(ARM);
+	const gunArm = chainOf(GUN_ARM);
 	const inv = new Matrix();
 	const goal = new Vector3();
 	const s = new Vector3();
@@ -258,6 +295,8 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 	const upperTurn = new Quaternion();
 	const foreTurn = new Quaternion();
 	const elbow = new Vector3();
+	const down = new Vector3();
+	const nose = new Vector3();
 	let fistAt: Vector3 | null = null;
 	/** The fist's point: past the wrist along the forearm, FIST of the model's units. */
 	const fistOf = (wrist: Vector3, from: Vector3, out: Vector3) => {
@@ -266,7 +305,32 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 		if (l > 1e-6) out.scaleInPlace(FIST / l);
 		return out.addInPlace(wrist);
 	};
-	/** Carries the left hand out toward `reach.target` (#701), on top of whatever the clip posed. */
+	/**
+	 * Carries `chain`'s fist `k` (0..1) of the way from where the clip put it
+	 * to `goal` (the arm's parent's frame): the upper arm about the shoulder,
+	 * the forearm, hand and what rides it about the new elbow.
+	 */
+	const carry = (chain: Chain, goalLocal: Vector3, k: number) => {
+		const { upper, fore, hand } = chain;
+		s.copyFrom(upper!.node.position);
+		e.copyFrom(fore!.node.position);
+		fistOf(hand!.node.position, e, f);
+		goalLocal.subtractInPlace(f).scaleInPlace(k).addInPlace(f);
+		solveReach(s, e, f, goalLocal, upperTurn, foreTurn, elbow);
+		upperTurn.multiplyToRef(upper!.node.rotationQuaternion!, upper!.node.rotationQuaternion!);
+		for (const part of [fore!, hand!, ...chain.rides]) {
+			const { node } = part;
+			node.position.subtractToRef(e, offset);
+			offset.rotateByQuaternionToRef(foreTurn, offset);
+			elbow.addToRef(offset, node.position);
+			foreTurn.multiplyToRef(node.rotationQuaternion!, node.rotationQuaternion!);
+		}
+	};
+	/**
+	 * Carries the left hand out toward `reach.target` (#701), on top of
+	 * whatever the clip posed, and brings the gun arm down to its side
+	 * (#2048) so the free hand is the one that goes in.
+	 */
 	const reachOut = (reach: ArmReach) => {
 		const { upper, fore, hand } = arm;
 		const parent = upper?.node.parent as TransformNode | null | undefined;
@@ -283,23 +347,30 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 			inv,
 			goal
 		);
-		s.copyFrom(upper.node.position);
-		e.copyFrom(fore.node.position);
-		fistOf(hand.node.position, e, f);
 		// Eased out from where the fist rests: 0 leaves the clip's arm alone.
 		const k = Math.max(0, Math.min(1, reach.amount));
-		goal.subtractInPlace(f).scaleInPlace(k).addInPlace(f);
-		solveReach(s, e, f, goal, upperTurn, foreTurn, elbow);
-		upperTurn.multiplyToRef(upper.node.rotationQuaternion!, upper.node.rotationQuaternion!);
-		for (const part of [fore, hand]) {
-			const { node } = part;
-			node.position.subtractToRef(e, offset);
-			offset.rotateByQuaternionToRef(foreTurn, offset);
-			elbow.addToRef(offset, node.position);
-			foreTurn.multiplyToRef(node.rotationQuaternion!, node.rotationQuaternion!);
-		}
+		carry(arm, goal, k);
 		const tip = fistOf(hand.node.position, fore.node.position, new Vector3());
 		fistAt = Vector3.TransformCoordinates(tip, parent.getWorldMatrix());
+		// The gun arm down to its side: the world's down in the arm's frame, and the
+		// nose (the glTF's -z, where the clip points both arms) level across it.
+		const g = gunArm;
+		if (!g.upper || !g.fore || !g.hand || g.upper.node.parent !== parent) return;
+		Vector3.TransformNormalFromFloatsToRef(0, -1, 0, inv, down);
+		if (down.lengthSquared() < 1e-12) return;
+		down.normalize();
+		nose.copyFromFloats(0, 0, -1);
+		nose.subtractInPlace(down.scale(Vector3.Dot(nose, down)));
+		if (nose.lengthSquared() < 1e-12) return;
+		nose.normalize();
+		const shoulder = g.upper.node.position;
+		fistOf(g.hand.node.position, g.fore.node.position, f);
+		const length = Vector3.Distance(shoulder, f);
+		goal
+			.copyFrom(shoulder)
+			.addInPlace(down.scaleInPlace(length * GUN_DOWN.down))
+			.addInPlace(nose.scaleInPlace(length * GUN_DOWN.ahead));
+		carry(g, goal, k);
 	};
 	return {
 		fist: () => fistAt,
