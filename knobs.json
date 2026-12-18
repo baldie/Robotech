@@ -51,5 +51,12 @@
     "changed": "2026-12-17T14:10Z",
     "cooldownUntil": "2026-12-18T02:10Z",
     "judged": "2026-12-17T20:30Z keep (H1-tdd-batch/1)"
+  },
+  "PIPELINE_LANE": {
+    "value": "on: pipeline-only PRs merge first, alone (PR #1996, merged 1f69baa7)",
+    "source": "tools/autonomy/merge-batch.ts / merge-sweep.ts (#1970)",
+    "changed": "2026-12-18T00:32Z",
+    "cooldownUntil": "2026-12-18T12:32Z",
+    "judge": "2026-12-18T06:32Z or ~15 merges (H3-pipeline-lane/1)"
   }
 }
