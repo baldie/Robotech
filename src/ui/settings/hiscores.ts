@@ -206,11 +206,13 @@ export function mountHiscores(dialog: HTMLElement, url: string | null, fetch: Fe
 		asked++;
 		board.hidden = true;
 		button.setAttribute('aria-expanded', 'false');
+		button.textContent = 'Show the top 10';
 	}
 	button.addEventListener('click', () => {
 		if (!board.hidden) return fold();
 		board.hidden = false;
 		button.setAttribute('aria-expanded', 'true');
+		button.textContent = 'Hide the top 10';
 		void load();
 	});
 	fold();
