@@ -3143,9 +3143,11 @@ function exitOffer(): ExitOffer {
  * on, or the deck.
  */
 function replayStart(back: boolean): RunStart {
-	if (back) return { from: 'arrival', speed: entrySpeed, stages: spareStage() };
-	if (startArriving) return arrivalStart([...chaseStages(), ...spareStage()]);
-	return { from: 'deck', speed: 0, stages: spareStage() };
+	// It draws on from where the run before it stopped (#1980): new supplies, as every retry.
+	const draw = run.draw ?? 0;
+	if (back) return { from: 'arrival', speed: entrySpeed, stages: spareStage(), draw };
+	if (startArriving) return { ...arrivalStart([...chaseStages(), ...spareStage()]), draw };
+	return { from: 'deck', speed: 0, stages: spareStage(), draw };
 }
 /**
  * A new pass. `again`, the retry after MIA (#441): straight back down through
