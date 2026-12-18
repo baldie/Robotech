@@ -141,7 +141,8 @@ your reasoning — and ask it to prove or refute the defect against the code.
 - Whenever the defect lives in engine-free `src/core/`, the verifier should run
   a minimal repro check (a targeted Vitest run or throwaway script, never
   committed) to demonstrate the failure rather than relying on code reading
-  alone.
+  alone. Always cap throwaway scripts with a bounded loop count, a hard process
+  timeout, and an explicit exit so a bad repro script cannot hang the run.
 - Keep a candidate only if the verifier confirms it. Drop what it refutes or
   cannot confirm, and count it as dropped by the verifier.
 
