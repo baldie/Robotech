@@ -38,6 +38,7 @@ import {
 import {
 	armourHits,
 	createWallet,
+	podTicks,
 	earnDoll,
 	priceOf,
 	rateScale,
@@ -296,10 +297,10 @@ import {
 } from './missile/missile';
 import {
 	baseMeters,
+	fillGun,
 	loadBay,
 	PROTOCULTURE_TICKS,
 	raiseBars,
-	raiseMax,
 	lowerBars,
 	type Bay,
 	type Meters,
@@ -3477,8 +3478,18 @@ function stocked(run: Run, rules: RunRules, item: StoreItem): Run | null {
 			return { ...run, meters: loadBay(m, 'dumbfire', m.missiles.max) };
 		}
 		case 'capacity':
-			// Three more ticks on the pod's meter (#1822), filled: a bigger bar, not a refill.
-			return m ? { ...run, meters: { ...m, gun: raiseMax(m.gun, economy.capacityTicks) } } : null;
+			// Three more ticks on the pod's bar (#1822), filled: a bigger bar, not a refill. The
+			// wallet's next level, paid by shop, is the upgrade (#1981); the machine's max stays.
+			return m
+				? {
+						...run,
+						meters: fillGun(
+							m,
+							economy.capacityTicks,
+							podTicks(run.wallet, economy) + economy.capacityTicks
+						)
+					}
+				: null;
 		case 'rate':
 		case 'damage':
 		case 'armour':
@@ -4253,7 +4264,10 @@ export function raiseSpare(
 				? createShield()
 				: { ...createShield(), capacity: run.shield.capacity },
 		death: createDeath(),
-		meters: run.meters && rules.meters ? spareMeters(run.meters, rules.meters) : run.meters,
+		meters:
+			run.meters && rules.meters
+				? spareMeters(run.meters, rules.meters, podTicks(run.wallet, rules.economy))
+				: run.meters,
 		// Nearly empty (David), but what the pilot holds is theirs, not the
 		// machine's (#918): it stays in their hand. With `?hand=off`, as #446
 		// had it: no toolkit comes up with it.
@@ -4455,7 +4469,12 @@ export function spendProtoculture(run: Run, rules: RunRules): Run {
 	if (!run.meters) return run;
 	return {
 		...run,
-		meters: lowerBars(run.meters, PROTOCULTURE_TICKS, rules.meters ?? undefined),
+		meters: lowerBars(
+			run.meters,
+			PROTOCULTURE_TICKS,
+			rules.meters ?? undefined,
+			podTicks(run.wallet, rules.economy)
+		),
 		shield: rules.shield
 			? lowerShield(run.shield, PROTOCULTURE_TICKS, run.clock, rules.shield)
 			: run.shield
