@@ -841,7 +841,9 @@ export function createSpacyHangarView(
 			// The shaft shows once the leaves part.
 			deck.position.y = pose.deckY;
 			deck.setEnabled(pose.deckShown);
-			const showHall = hallShown(h, eye);
+			// Down the passage (#1773), below the hall's ceiling, the hall shows through its exit.
+			const showHall =
+				hallShown(h, eye) || (!!pass && eye.y < h.ceiling && passageShown(pass, h.ground, eye));
 			if (passage && pass) {
 				const on = showHall || passageShown(pass, h.ground, eye);
 				if (on !== passageOn) {
