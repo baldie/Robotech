@@ -23,11 +23,11 @@ export const CREAK = {
 export interface Creak {
 	/** Mid-turn: it has swung past `onDegS` and not yet slowed under `offDegS`. */
 	readonly turning: boolean;
-	/** Ms since its actuator last sounded. */
-	readonly sinceMs: number;
+	/** Ms since its actuator last sounded; null before it has (#1979: JSON-safe). */
+	readonly sinceMs: number | null;
 }
 
-export const CREAK_IDLE: Creak = { turning: false, sinceMs: Infinity };
+export const CREAK_IDLE: Creak = { turning: false, sinceMs: null };
 
 /** Degrees a second turned between orientations `a` and `b`, `dtMs` apart. */
 export function turnRate(a: Quat, b: Quat, dtMs: number): number {
@@ -43,9 +43,9 @@ export function stepCreak(
 	dtMs: number,
 	tuning: typeof CREAK = CREAK
 ): { creak: Creak; sounds: boolean } {
-	const sinceMs = creak.sinceMs + Math.max(0, dtMs);
+	const sinceMs = creak.sinceMs === null ? null : creak.sinceMs + Math.max(0, dtMs);
 	const starts = !creak.turning && degS >= tuning.onDegS;
 	const turning = creak.turning ? degS > tuning.offDegS : starts;
-	const sounds = starts && sinceMs >= tuning.gapMs;
+	const sounds = starts && (sinceMs === null || sinceMs >= tuning.gapMs);
 	return { creak: { turning, sinceMs: sounds ? 0 : sinceMs }, sounds };
 }
