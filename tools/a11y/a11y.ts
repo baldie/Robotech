@@ -24,6 +24,7 @@ import {
 	raidFailures,
 	type AxeViolation
 } from './judge.ts';
+import { noCard } from '../visual/noCard.ts';
 
 const AXE = createRequire(import.meta.url).resolve('axe-core/axe.min.js');
 
@@ -133,7 +134,8 @@ async function check(browser: Browser, base: string, screen: Screen): Promise<Fo
 		const page = await context.newPage();
 		// David's unlocked device (#1597): the Experimental section and Restart pass stay in the check.
 		await page.addInitScript(UNLOCK_DEVICE);
-		await page.goto(base + (screen.query ? `?${screen.query}` : ''), { waitUntil: 'load' });
+		// The screens, not the biome card's black over them (#2021).
+		await page.goto(`${base}?${noCard(screen.query ?? '')}`, { waitUntil: 'load' });
 		await waitForFrames(page, 10);
 		await screen.reach?.(page);
 		await page.addScriptTag({ path: AXE });

@@ -2,8 +2,17 @@
  * When the biome is ready to be seen (#1756), for the biome card: every
  * decorative load in (settle.ts's flags: the backdrop, the city's prop kits),
  * every shader compiled and texture uploaded (Babylon's `whenReadyAsync`, after
- * one more precompile pass for what those loads added), then a few frames
- * drawn behind the black so nothing compiles or pops on the first visible one.
+ * a precompile pass for what those loads added), then everything drawn once
+ * behind the black, so nothing compiles, uploads or pops on a visible frame.
+ *
+ * Drawn once means all of it, not only what the card's camera sees (#2021):
+ * David still saw the city arrive in pieces (the street lights before the
+ * street) as the camera turned onto what had never drawn. So the warm frames
+ * draw with frustum culling off: every enabled mesh goes through the draw,
+ * binds its textures and links its shader, whichever way the eye will look
+ * after the fade. Drawing can add work (a mesh first drawn asks for its
+ * shader; a kit fetched late lands), so the passes repeat until a pass ends
+ * with the scene ready and nothing new in it.
  *
  * Capped: past `capMs` it answers false and the card fades in anyway, so a
  * load that stalls never strands the player in the black. The card's own
@@ -13,11 +22,26 @@ import type { Scene } from '@babylonjs/core/scene';
 import { BACKDROP_SETTLED, CITY_PROPS_SETTLED, settleWithin, type SettledTarget } from './settle';
 import { precompile } from './precompile';
 
-/** Frames drawn behind the black once everything says ready. */
+/** Frames drawn behind the black, culling back on, once everything says ready. */
 export const READY_FRAMES = 3;
+/** Frames each warm pass draws with frustum culling off. */
+export const WARM_FRAMES = 2;
+/** Warm passes at most: a scene still changing after this many fades in on the cap's terms. */
+export const MAX_PASSES = 6;
+
+/** The scene's parts that drawing can add to: when none moves over a pass, it is all in. */
+export interface ReadyScene {
+	meshes: readonly unknown[];
+	materials: readonly unknown[];
+	textures: readonly unknown[];
+	skipFrustumClipping: boolean;
+	isReady(): boolean;
+	whenReadyAsync(): Promise<void>;
+	onAfterRenderObservable: Scene['onAfterRenderObservable'];
+}
 
 function afterFrames(
-	scene: Scene,
+	scene: ReadyScene,
 	frames: number,
 	until: () => boolean = () => true
 ): Promise<void> {
@@ -32,6 +56,27 @@ function afterFrames(
 	});
 }
 
+/** Warm passes running on each scene: culling comes back on only when the last ends. */
+const warming = new WeakMap<ReadyScene, { count: number; culled: boolean }>();
+
+/** Draws `frames` frames with frustum culling off, then puts it back as it was. */
+async function warmDraw(scene: ReadyScene, frames: number): Promise<void> {
+	const held = warming.get(scene) ?? { count: 0, culled: scene.skipFrustumClipping };
+	if (held.count++ === 0) scene.skipFrustumClipping = true;
+	warming.set(scene, held);
+	try {
+		await afterFrames(scene, frames);
+	} finally {
+		if (--held.count === 0) {
+			scene.skipFrustumClipping = held.culled;
+			warming.delete(scene);
+		}
+	}
+}
+
+const shape = (scene: ReadyScene) =>
+	`${scene.meshes.length}:${scene.materials.length}:${scene.textures.length}`;
+
 export interface ReadyOptions {
 	/** The city's prop kits are part of it. */
 	city: boolean;
@@ -43,17 +88,27 @@ export interface ReadyOptions {
 }
 
 /** True once the biome is ready to be seen; false if `capMs` came first. Never rejects. */
-export function biomeReady(scene: Scene, opts: ReadyOptions): Promise<boolean> {
+export function biomeReady(scene: ReadyScene, opts: ReadyOptions): Promise<boolean> {
 	const target = opts.target ?? (globalThis as SettledTarget);
 	const settled = () => !!target[BACKDROP_SETTLED] && (!opts.city || !!target[CITY_PROPS_SETTLED]);
+	let gaveUp = false;
 	const ready = (async () => {
 		await afterFrames(scene, 1, settled);
-		if (opts.precompile) precompile(scene);
-		await scene.whenReadyAsync();
+		for (let pass = 0; pass < MAX_PASSES && !gaveUp; pass++) {
+			const before = shape(scene);
+			if (opts.precompile) precompile(scene as unknown as Scene);
+			await scene.whenReadyAsync();
+			if (gaveUp) break;
+			await warmDraw(scene, WARM_FRAMES);
+			if (shape(scene) === before && scene.isReady()) break;
+		}
 		await afterFrames(scene, READY_FRAMES);
 	})();
 	return settleWithin(ready, opts.capMs).then(async (inTime) => {
-		if (!inTime) return false;
+		if (!inTime) {
+			gaveUp = true;
+			return false;
+		}
 		// A failed load counts as settled (settle.ts); a ready check that threw does not.
 		return ready.then(
 			() => true,

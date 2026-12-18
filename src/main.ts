@@ -896,10 +896,10 @@ const city =
 if (pickPrecompile(search)) precompile(game.scene);
 loading.remove();
 overlay?.ready();
-// The biome card (#1756, Options > Experimental > Biome card): after the start (the title's
-// launch press, or the boot with no title), black with the biome's name until the renderer
-// is ready (render/biomeReady), then a fade; the run is not stepped until it has ended
-// (core/biomeCard).
+// The biome card (#1756, on for everyone since #2021): after the start (the title's launch
+// press, or the boot with no title), black with the biome's name until the renderer has
+// drawn all of the biome once (render/biomeReady), then a fade; the run is not stepped
+// until it has ended (core/biomeCard). `?biomecard=off` is its `view` kill switch.
 const cardOn = pickBiomeCard(search);
 const cardTuning = {
 	...defaultCardTuning,
@@ -915,8 +915,11 @@ let card: BiomeCard | null = cardOn && !intro ? startCard() : null;
 let cardArmed = cardOn && !!intro;
 /** The renderer's word that the biome is in, or gave up waiting (#1756): handed to the card each step. */
 let biomeIn = false;
-/** Wall-clock ms the readiness wait may take before the card fades in anyway. */
-const BIOME_READY_CAP_MS = 8000;
+/**
+ * Wall-clock ms the readiness wait may take before the card fades in anyway: long enough
+ * for a slow machine to draw everything once (#2021), short of stranding it in the black.
+ */
+const BIOME_READY_CAP_MS = 15_000;
 /** Which readiness wait is current: a later biome entry's (#2006) outranks an earlier one still out. */
 let biomeWait = 0;
 /** Waits for the biome to be ready to be seen, for the card raised on entering it. */

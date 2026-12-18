@@ -25,6 +25,7 @@ import { devices, type Browser, type Page } from 'playwright';
 import { serveDir } from '../visual/serve.ts';
 import { waitForFrames } from '../release/frames.ts';
 import { CHROMIUM_ARGS, chromiumPath, launchChromium } from '../release/chromium.ts';
+import { noCard } from '../visual/noCard.ts';
 
 /** The city every pose is of: the visual shots' (tools/visual/shots.ts). */
 const CITY_SEED = 5;
@@ -184,7 +185,7 @@ async function measure(
 		.filter(Boolean)
 		.join('&');
 	try {
-		await page.goto(`${base}?${query}`, { waitUntil: 'load', timeout: 180_000 });
+		await page.goto(`${base}?${noCard(query)}`, { waitUntil: 'load', timeout: 180_000 });
 		const notReady = await waitForFrames(page, 30, 180_000);
 		if (notReady) return { pose: pose.name, samples: [], errors: [notReady, ...errors] };
 		const probed = await page.evaluate(
