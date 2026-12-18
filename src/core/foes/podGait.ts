@@ -524,9 +524,25 @@ export const LIMP = { lift: 0.3, toe: -0.2, dip: 0.7, roll: 0.07 } as const;
 export const PROD = { reach: 3.2, up: 1.6, toe: 0.35 } as const;
 
 /**
+ * How far off the street (m, its soles at rest) a walker's legs are fully
+ * tucked (#2049), as a share of its tuck's height: under it the tuck eases in
+ * (smoothstep), so its soles leave the street with its body and land with it,
+ * never pulled up while its body is still down. Taste call (silhouettes): a
+ * guess, not yet seen by David.
+ */
+export const TUCK_CLEAR = 2;
+
+/** 0-1: how much of its tuck shows with its soles `clear` m off the street (#2049). */
+export function tuckWeight(clear: number, walk: PodWalk): number {
+	const t = Math.min(1, Math.max(0, clear / (TUCK_CLEAR * walk.tuck.y)));
+	return t * t * (3 - 2 * t);
+}
+
+/**
  * The pose of a pod with legs `rig`, walking as `walk`, at `stride` metres
  * walked and `speed` m/s on the ground, `step` metres a footfall. Not on its
- * feet (`walker.grounded` false): its legs tucked, its body level. With
+ * feet (`walker.grounded` false): its body level and its legs tucked, eased in
+ * by `clear` (#2049), how far its soles at rest are off the street. With
  * `mien` (#1394): its squat, its prod and its limp. Writes into `out` and returns it.
  */
 export function podPose(
@@ -537,14 +553,23 @@ export function podPose(
 	speed: number,
 	step: number,
 	out: PodPose,
-	mien: LegMien | null = null
+	mien: LegMien | null = null,
+	clear = Infinity
 ): PodPose {
 	if (!grounded) {
 		out.lift = 0;
 		out.roll = 0;
+		const k = tuckWeight(clear, walk);
 		for (const side of [0, 1] as const) {
 			const leg = legOf(rig, side);
-			solveLeg(leg, leg.ankle.y + walk.tuck.y, leg.ankle.z + walk.tuck.z, 0, out.turns, side * 3);
+			solveLeg(
+				leg,
+				leg.ankle.y + k * walk.tuck.y,
+				leg.ankle.z + k * walk.tuck.z,
+				0,
+				out.turns,
+				side * 3
+			);
 		}
 		return out;
 	}
