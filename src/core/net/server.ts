@@ -8,7 +8,7 @@
 import { stepRun, type Run, type RunRules } from '../run';
 import { applyAct } from './acts';
 import { startRun } from './start';
-import { createLatch, latch, replayInput } from './input';
+import { createLatch, handsOnly, latch, replayInput } from './input';
 import type { buildCityRules } from './cityRules';
 import { buildSpaceRules, type GuardianCode } from './rules';
 import {
@@ -76,7 +76,8 @@ export function createLocalServer(options: ServerOptions = {}): LocalServer {
 				case 'input': {
 					if (!run || !rules) throw new Error('local server: input before the run and rules');
 					latch(pending, message.input);
-					const step = stepRun(run, replayInput(pending, message.input), rules);
+					// Only what hands make (#1977): a real stick never leaves these ranges.
+					const step = stepRun(run, replayInput(pending, handsOnly(message.input)), rules);
 					run = step.run;
 					tick++;
 					return { kind: 'tick', tick: message.input.tick, step };
