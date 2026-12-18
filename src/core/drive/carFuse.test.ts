@@ -1,9 +1,9 @@
-// An emptied car burns for 5 s before it blows (#1853, David 2026-12-16: "when
+// An emptied car burns for CAR_FUSE (12 s, #2050; first 5 s) before it blows (#1853, David 2026-12-16: "when
 // the car is ready to explode it should be on fire, and give the player 5
 // seconds before it explodes to get out"), on a real city's run stepped by
 // `stepRun`: the driven car, a car moved and left, and a car the city parked,
 // by one rule. The hit that empties it lights the fuse with no blast; the
-// blast comes 5000 ms of sim time on, never sooner; hits while it burns change
+// blast comes the full fuse of sim time on, never sooner; hits while it burns change
 // nothing; the pilot can get out, and still in the seat is lost with it.
 import { describe, expect, it } from 'vitest';
 import { stepGuardian } from '../guardian/guardian';
@@ -23,8 +23,8 @@ const rules = buildCityRules(
 	code
 );
 const kit = rules.drive!;
-/** David's 5 s (#1853). */
-const FUSE = 5000;
+/** The fuse, pinned so a change to it is deliberate: David's 5 s (#1853), lengthened to 12 s (#2050). */
+const FUSE = 12_000;
 
 const still: RunInput = {
 	launch: () => false,
@@ -41,7 +41,7 @@ const dying = (): Run =>
 function untilBlast(
 	run: Run,
 	input: (i: number) => RunInput = () => still,
-	limit = 400
+	limit = 900
 ): { step: RunStep; steps: RunStep[] } | null {
 	const steps: RunStep[] = [];
 	for (let i = 0; i < limit; i++) {
@@ -54,7 +54,7 @@ function untilBlast(
 }
 
 describe('a car emptied under the pilot burns before it blows (#1853)', () => {
-	it('lights a 5 s fuse on the emptying step: no blast, no MIA', () => {
+	it('lights a 12 s fuse on the emptying step: no blast, no MIA', () => {
 		const out = stepRun(dying(), still, rules);
 		expect(out.run.drive).toMatchObject({ health: 0, dead: true });
 		expect(out.run.drive!.burning).toEqual({ until: out.run.clock + FUSE });
@@ -63,7 +63,7 @@ describe('a car emptied under the pilot burns before it blows (#1853)', () => {
 		expect(out.drive?.lost).toBeUndefined();
 	});
 
-	it('blows at exactly 5000 ms of sim time, not before, and the pilot in the seat is lost with it', () => {
+	it('blows at exactly the fuse of sim time, not before, and the pilot in the seat is lost with it', () => {
 		const first = stepRun(dying(), still, rules);
 		const lit = first.run.clock;
 		const blown = untilBlast(first.run);
@@ -124,7 +124,7 @@ describe('a car emptied under the pilot burns before it blows (#1853)', () => {
 });
 
 describe('a car moved and left burns before it blows, by the same rule (#1853)', () => {
-	it('lights on the strike that empties it, and blows 5000 ms on', () => {
+	it('lights on the strike that empties it, and blows the fuse on', () => {
 		const start = dying();
 		const d = start.drive!;
 		const left: MovedCar = kit.code.parkCar({ ...d, health: 1, dead: false });
@@ -163,7 +163,7 @@ describe('a car moved and left burns before it blows, by the same rule (#1853)',
 });
 
 describe('a car the city parked burns before it blows, by the same rule (#1853)', () => {
-	it('lights on the round that empties it and blows 5000 ms after that round landed', () => {
+	it('lights on the round that empties it and blows the fuse after that round landed', () => {
 		const cars = new CarDamage<string>(12, 3);
 		for (let i = 0; i < 11; i++) cars.shoot('a', 100);
 		cars.shoot('a', 200);

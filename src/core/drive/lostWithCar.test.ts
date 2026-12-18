@@ -1,7 +1,7 @@
 // The pilot lost with the car (#1404, David 2026-12-14: "if the car you're in
 // gets destroyed, the player is MIA"), on a real city's run stepped by
 // `stepRun`: every way a car is emptied, both seats, then MIA on the step it
-// blows, its 5 s fuse later (#1853, core/drive/fuse); an empty car destroyed
+// blows, its fuse later (#1853, core/drive/fuse); an empty car destroyed
 // and a car that survives its damage give nothing.
 import { describe, expect, it } from 'vitest';
 import { stepGuardian } from '../guardian/guardian';
@@ -49,7 +49,7 @@ const step = (run: Run, drive: Drive): RunStep => ({
  * wheel until the car blows (#1853): that step, never MIA before it.
  */
 function blast(run: Run, r = rules): RunStep {
-	for (let i = 0; i < 400; i++) {
+	for (let i = 0; i < 900; i++) {
 		const out = stepRun(run, still, r);
 		if (out.carBlasts?.length) return out;
 		expect(out.run.death.mia, 'not MIA while it burns').toBeNull();
