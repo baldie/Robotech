@@ -66,7 +66,7 @@ export const KEYS = {
 	jump: ['Space'],
 	crouch: ['KeyC'],
 	/**
-	 * The depot's store (#1616, Options > Experimental > Endless economy): on
+	 * The depot's store (#1616, on for everyone, #1777 A): on
 	 * foot at a depot in the countdown, 1 to 7 buy its lines in core/economy
 	 * STORE_ITEMS order (#1822): Swarm Missiles, Heavy Rockets, the beacon,
 	 * rate of fire, gun capacity, damage, armour plating.
