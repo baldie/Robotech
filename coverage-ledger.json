@@ -60,6 +60,12 @@
 			"sha": "2810cd2a043f8503f2bdaf3b1814c3bafe8a3108",
 			"result": "2 filed (#2059, #2060), 0 dropped by verifier, 1 by gate",
 			"scans": 1
+		},
+		"net-and-loopback": {
+			"at": "2026-12-18T09:13:04.174Z",
+			"sha": "3067c9d5bd0de42e5d682d5f708fc88544a19fbc",
+			"result": "0 filed, 0 dropped by verifier, 7 by gate (all in dead mp/worker code, URL-only ?mpghosts, or test-only)",
+			"scans": 1
 		}
 	}
 }
