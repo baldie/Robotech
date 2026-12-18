@@ -379,6 +379,11 @@ export function walkDoor(d: StreetDoor): boolean {
 export interface Interior {
 	readonly id: number;
 	readonly seed: number;
+	/**
+	 * `?tvs=off` (#1059): its office floors are planned with no TVs, as its city
+	 * was laid out (`CityLayout.tvs`, #1980). Absent: TVs left on.
+	 */
+	readonly tvs?: false;
 	readonly floors: readonly Floor[];
 	readonly stair: Stair;
 	readonly doors: readonly StreetDoor[];
@@ -2018,6 +2023,15 @@ export function interiorFor(layout: CityLayout, id: number): Interior {
  * world's frame); every other slice yields null.
  */
 export function* interiorBuild(
+	layout: CityLayout,
+	id: number
+): Generator<readonly StreetDoor[] | null, Interior, void> {
+	const inside = yield* buildingInside(layout, id);
+	// The city's TV switch (#1059) on each of its insides (#1980), where its floors are planned.
+	return layout.tvs === false ? { ...inside, tvs: false } : inside;
+}
+
+function* buildingInside(
 	layout: CityLayout,
 	id: number
 ): Generator<readonly StreetDoor[] | null, Interior, void> {

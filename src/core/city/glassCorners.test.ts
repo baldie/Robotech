@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { glassEnd, setOpenEnds, windowRects } from './facade';
+import { glassEnd, windowRects } from './facade';
 import { glassCornerChecks } from './glassCorners.checks';
 import { macrossCity } from './levels';
 
@@ -19,15 +19,9 @@ describe('glassEnd (#933)', () => {
 		expect(glassEnd(curtain, 26.45)).toBeCloseTo(26.2);
 	});
 
-	it('has no end on a round wall, nor with ?glassfix=off', () => {
+	it('has no end on a round wall, nor with ?glassfix=off (its facets carry no end, #1980)', () => {
 		expect(glassEnd(curtain, null)).toBe(Infinity);
-		setOpenEnds(true);
-		try {
-			expect(glassEnd(curtain, 27)).toBe(Infinity);
-			expect(windowRects('curtain', false, 0, 27, 8, 11.7, 40, false, 27).at(-1)!.u1).toBe(27);
-		} finally {
-			setOpenEnds(false);
-		}
+		expect(windowRects('curtain', false, 0, 27, 8, 11.7, 40, false, null).at(-1)!.u1).toBe(27);
 		expect(windowRects('curtain', false, 0, 27, 8, 11.7, 40, false, 27).at(-1)!.u1).toBeCloseTo(
 			26.8
 		);

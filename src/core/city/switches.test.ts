@@ -45,6 +45,13 @@ describe("a city's switches are its own (#1980)", () => {
 		expect(again.map(planned)).toEqual(floors);
 	});
 
+	it('lays out a ?glassfix=off city with its glass open, on every part', () => {
+		const open = cityLayout('?glassfix=off', SEED);
+		expect(open.openEnds).toBe(true);
+		expect(open.buildings.every((b) => b.parts.every((p) => p.openEnds))).toBe(true);
+		expect(cityLayout('', SEED).openEnds).toBeUndefined();
+	});
+
 	it('still plans the second city with no TVs', () => {
 		const off = sample('?tvs=off', SEED);
 		expect(off.map(planned).reduce((n, f) => n + tvsIn(f), 0)).toBe(0);

@@ -60,21 +60,8 @@ export const TV_EXTRA_USES: ReadonlySet<RoomUse> = new Set<RoomUse>([
  */
 export const TV_EXTRA_CHANCE = 0.1;
 
-let leftOn = true;
-
-/**
- * Switched once at boot from the link (`?tvs=off` turns them off): every
- * office floor planned after it gets its TVs or not. The floors are cached
- * per building, so it is set before the city is built and never after; tests
- * set it and reset it around themselves.
- */
-export function setTvsLeftOn(on: boolean): void {
-	leftOn = on;
-}
-
-export function tvsLeftOn(): boolean {
-	return leftOn;
-}
+/** Whether `inside`'s office floors get their TVs (#1059): on unless its city was laid out with `?tvs=off` (#1980). */
+export const tvsIn = (inside: { readonly tvs?: false }): boolean => inside.tvs !== false;
 
 /** TVs left on (#1059): on, standard since #1139; `?tvs=off` (or 0, false) is the kill switch. */
 export function pickTvs(search: string): boolean {

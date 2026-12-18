@@ -25,6 +25,12 @@ export interface CityLook {
 	readonly windowAlpha: number;
 	/** The hemispheric light that lifts the fighter (PBR) to the city's daylight. */
 	readonly daylight: number;
+	/**
+	 * `?glassfix=off` (#933, debug): the facades' glass open to their far
+	 * corners (the shader's GLASS_OPEN_ENDS), as the city was laid out
+	 * (`CityLayout.openEnds`, #1980). Absent: closed.
+	 */
+	readonly openEnds?: true;
 }
 
 /** The references' pastels and creams, inked like the cels (#242 verdict A). */
