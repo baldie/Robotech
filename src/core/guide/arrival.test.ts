@@ -24,7 +24,7 @@ describe('a foe that reaches the sound it heard (#2085)', () => {
 	const goal = { x: world.xs[4]!, y: 0, z: world.zs[0]! };
 
 	/** A foe 90 % down street (3,3)→(4,3), a sound at (4,0) every step, for `s` seconds. */
-	function listen(role: Role, s: number) {
+	function listen(role: Role, s: number, quietAfter = Infinity) {
 		const x = world.xs[3]! + 0.9 * (world.xs[4]! - world.xs[3]!);
 		const at = { x, y: REGULT.stand, z: world.zs[3]! };
 		let l = startRoam(
@@ -52,8 +52,9 @@ describe('a foe that reaches the sound it heard (#2085)', () => {
 		let flips = 0;
 		let far = 0;
 		let key = '';
+		const quiet: Quarry = { ...quarry, noise: [] };
 		for (let k = 0; k < (s * 1000) / STEP_MS; k++) {
-			l = stepRoam(l, rules, quarry, STEP_MS).lead;
+			l = stepRoam(l, rules, k * STEP_MS < quietAfter * 1000 ? quarry : quiet, STEP_MS).lead;
 			const d = Math.hypot(l.position.x - goal.x, l.position.z - goal.z);
 			if (!reached && d < 12) reached = true;
 			if (!reached) continue;
@@ -62,7 +63,7 @@ describe('a foe that reaches the sound it heard (#2085)', () => {
 			key = n;
 			far = Math.max(far, d);
 		}
-		return { reached, flips, far };
+		return { reached, flips, far, last: Math.hypot(l.position.x - goal.x, l.position.z - goal.z) };
 	}
 
 	for (const role of ['officer', 'armour', 'boss', 'tactical', 'siege'] as const)
@@ -70,5 +71,12 @@ describe('a foe that reaches the sound it heard (#2085)', () => {
 			const r = listen(role, 60);
 			expect(r.reached).toBe(true);
 			expect(r.flips).toBeLessThanOrEqual(4);
+			expect(r.far).toBeLessThan(12);
 		});
+
+	it('and once you go quiet and it forgets the sound, it moves on', () => {
+		const r = listen('officer', 60, 30);
+		expect(r.reached).toBe(true);
+		expect(r.last).toBeGreaterThan(20);
+	});
 });

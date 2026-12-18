@@ -1900,7 +1900,13 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 		backing &&
 		Math.abs(lane.axis === 'x' ? lead.position.x - goal.x : lead.position.z - goal.z) < t.arrive &&
 		Math.abs(across(lead.position)) <= lane.width / 2;
-	if (!corner && (flat(lead.position, goal) < t.arrive || abreast)) {
+	// Making for a sound it heard, or a corner it searches (#2085): at the
+	// intersection nearest it, it stays. Sent on, the next decision turned it
+	// back to the goal it had just reached, and it flipped there every decision.
+	const listening =
+		action === 'wander' && !plan && !backing && !fled ? (searching ?? roamNow.alert?.at) : null;
+	const stays = !!listening && !!rank && same(node, nearestNode(w, listening));
+	if (!corner && !stays && (flat(lead.position, goal) < t.arrive || abreast)) {
 		const next = choose(w, node, from, rank, r);
 		from = node;
 		node = next;
