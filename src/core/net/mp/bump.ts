@@ -27,6 +27,7 @@
 import { bunkersOf } from '../../city/bunker';
 import type { CityLayout, Rect } from '../../city/layout';
 import { inSpacyHangar, type SpacyHangar } from '../../city/spacyHangar';
+import { inPassage } from '../../city/spacyPassage';
 import { PILOT } from '../../onfoot/pilot';
 
 /**
@@ -156,7 +157,9 @@ export function spacyGroundsOf(layout: CityLayout): GroundsWeight {
 	const lots = bunkersOf(layout).flatMap(({ bunker: b }) => [b.foot, b.house, b.room]);
 	const hangars: readonly SpacyHangar[] = layout.spacyHangars ?? [];
 	return (x, y, z) => {
-		if (hangars.some((h) => inSpacyHangar(h, { x, y, z }))) return 0;
+		// The hall, and the passage down to it (#1773): each player's own instance.
+		if (hangars.some((h) => inSpacyHangar(h, { x, y, z }) || inPassage(h.passage, { x, y, z })))
+			return 0;
 		let near = Infinity;
 		for (const r of lots) near = Math.min(near, rectDistance(r, x, z));
 		return clamp01(near / BUMP.lotFade);

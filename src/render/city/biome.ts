@@ -803,7 +803,9 @@ function spacyKit(
 	const hangars = layout.spacyHangars ?? [];
 	if (!hangars.length) return null;
 	let view: SpacyHangarView | null = null;
-	return { view: () => (view ??= createSpacyHangarsView(scene, hangars, look, { lowPower })) };
+	return {
+		view: () => (view ??= createSpacyHangarsView(scene, hangars, look, { lowPower, layout }))
+	};
 }
 
 /**
