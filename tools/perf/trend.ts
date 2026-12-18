@@ -1,13 +1,18 @@
 // The frame-time trend's rule (#1431): one JSON line per `main` run on the
-// `decision-media` branch, and a regression is p95 frame time or draw calls
-// rising more than 25% against the median of the last 10 comparable runs.
-// Pure: tools/perf/perf.ts measures, stores and posts.
+// `decision-media` branch, and a run is over the line when p95 frame time or
+// draw calls rise more than 25% against the median of the last 10 comparable
+// runs. Pure: tools/perf/perf.ts measures, stores and posts.
 //
 // It is a trend, never a gate: runner timing is noisy, so nothing here fails
-// a merge or a deploy. A regression posts one comment on the pinned
-// performance issue, naming the commits since the last measured run; while the
-// metric stays high the following runs stay quiet, until it drops back under
-// the line and rises again.
+// a merge or a deploy. A metric posts one comment on the pinned performance
+// issue, naming the commits since the last measured run, once it has been over
+// the line PERSIST[metric] comparable runs in a row; while it stays high the
+// following runs stay quiet, until it drops back under the line and rises again.
+//
+// Draw calls post on one run: they are deterministic. SwiftShader p95 swings
+// 2.4 s to 6.2 s on the same build from runner hardware alone, and posted a
+// false regression about every other run on one-run evidence (#1994), so a
+// frame-time rise must hold three runs.
 
 export const WINDOW = 10;
 export const THRESHOLD = 0.25;
@@ -20,6 +25,9 @@ export const METRICS = {
 	drawCalls: 'draw calls'
 } as const;
 export type Metric = keyof typeof METRICS;
+
+/** How many comparable runs in a row a metric must be over the line before it posts (#1994). */
+export const PERSIST: Record<Metric, number> = { p95Ms: 3, drawCalls: 1 };
 
 export interface PerfRun {
 	/** The `main` commit measured. */
@@ -36,7 +44,7 @@ export interface PerfRun {
 	meanMs: number;
 	drawCalls: number;
 	activeMeshes: number;
-	/** Metrics this run flagged as regressed, so the next run does not post again. */
+	/** Metrics over the line this run, so later runs can count a streak and post only once. */
 	flagged: Metric[];
 }
 
@@ -119,6 +127,8 @@ export interface Rise {
 	baseline: number;
 	/** value / baseline - 1. */
 	rise: number;
+	/** Comparable runs in a row over the line, this one included. */
+	streak: number;
 }
 
 export interface Verdict {
@@ -128,7 +138,7 @@ export interface Verdict {
 	compared: number;
 	/** Every metric over the line this run. */
 	over: Rise[];
-	/** The ones newly over the line: these are what gets posted. */
+	/** The ones whose streak just reached PERSIST: these are what gets posted. */
 	fresh: Rise[];
 	/** The last comparable run before this one, the start of the commit range. */
 	previous: PerfRun | null;
@@ -139,6 +149,13 @@ export function comparable(history: readonly PerfRun[], run: PerfRun): PerfRun[]
 	return history.filter(
 		(h) => h.route === run.route && h.renderer === run.renderer && h.sha !== run.sha
 	);
+}
+
+/** 1 plus how many of the latest earlier runs in a row had the metric over the line. */
+function streak(past: readonly PerfRun[], metric: Metric): number {
+	let n = 1;
+	for (let i = past.length - 1; i >= 0 && past[i]!.flagged.includes(metric); i--) n++;
+	return n;
 }
 
 export function judge(
@@ -156,9 +173,15 @@ export function judge(
 		const baseline = median(past.map((p) => p[metric]));
 		const value = run[metric];
 		if (baseline > 0 && value > baseline * (1 + threshold))
-			over.push({ metric, value, baseline, rise: value / baseline - 1 });
+			over.push({
+				metric,
+				value,
+				baseline,
+				rise: value / baseline - 1,
+				streak: streak(past, metric)
+			});
 	}
-	const fresh = over.filter((o) => !previous?.flagged.includes(o.metric));
+	const fresh = over.filter((o) => o.streak === PERSIST[o.metric]);
 	return {
 		run: { ...run, flagged: over.map((o) => o.metric) },
 		compared: past.length,
@@ -178,6 +201,7 @@ export function regressionComment(v: Verdict, repo: string, footer = ''): string
 		? `[\`${short(previous.sha)}…${short(run.sha)}\`](https://github.com/${repo}/compare/${previous.sha}...${run.sha})`
 		: `[\`${short(run.sha)}\`](https://github.com/${repo}/commit/${run.sha})`;
 	const unit = (m: Metric, x: number) => (m === 'p95Ms' ? `${x.toFixed(1)} ms` : String(x));
+	const held = v.fresh.filter((r) => r.streak > 1);
 	const rows = v.fresh.map(
 		(r) =>
 			`| ${METRICS[r.metric]} | ${unit(r.metric, r.baseline)} | ${unit(r.metric, r.value)} | +${Math.round(r.rise * 100)}% |`
@@ -189,6 +213,12 @@ export function regressionComment(v: Verdict, repo: string, footer = ''): string
 		`| Metric | Median of last ${v.compared} runs | This run | Rise |`,
 		'|---|---|---|---|',
 		...rows,
+		...(held.length
+			? [
+					'',
+					`${held.map((r) => METRICS[r.metric]).join(' and ')} stayed over the line ${held[0]!.streak} runs in a row before posting (#1994). On SwiftShader, milliseconds are a lead: the same build swings by more than 2x between runners. The draw-call and mesh counts are the signal.`
+				]
+			: []),
 		'',
 		`Route v${run.route}, ${run.frames} frames on ${run.renderer}. Median frame ${run.p50Ms.toFixed(1)} ms, active meshes ${run.activeMeshes}. A trend, not a gate: runner timing is noisy, so check with \`npm run perf\` (or \`npm run perf:city\` on a GPU) before acting on it.`,
 		...(footer ? ['', footer] : [])
