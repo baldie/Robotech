@@ -95,6 +95,11 @@ export function fillBar(bar: Bar, ticks: number): Bar {
 	return { ...bar, level: Math.min(bar.max, bar.level + ticks) };
 }
 
+/** TDD stub (#1981): the gun's bar with the pilot's `extra` capacity ticks. */
+export function gunBar(m: Meters, _extra = 0): Bar {
+	return m.gun;
+}
+
 /** `bar` with its max raised by `ticks`, the new ticks filled (protoculture, #444). */
 export function raiseMax(bar: Bar, ticks: number): Bar {
 	return { level: bar.level + ticks, max: bar.max + ticks };
@@ -125,7 +130,12 @@ export function raiseBars(m: Meters, ticks = PROTOCULTURE_TICKS): Meters {
  * every bar's max (David: "playing it costs the ticks it gave"), never below
  * the base. What was in it goes with it.
  */
-export function lowerBars(m: Meters, ticks = PROTOCULTURE_TICKS, t: MeterTuning = METERS): Meters {
+export function lowerBars(
+	m: Meters,
+	ticks = PROTOCULTURE_TICKS,
+	t: MeterTuning = METERS,
+	_extra = 0
+): Meters {
 	const lower = (bar: Bar, base: number): Bar => {
 		const max = Math.max(base, bar.max - ticks);
 		return { level: Math.min(bar.level, max), max };
@@ -188,7 +198,8 @@ export function stepGunLock(
 	trigger: boolean,
 	fired: number,
 	armed: boolean,
-	t: MeterTuning = METERS
+	t: MeterTuning = METERS,
+	_extra = 0
 ): { meters: Meters; cue: GunCue } {
 	const pressed = trigger && !m.gunHeld;
 	let locked = !!m.gunLocked;
@@ -222,7 +233,8 @@ export function stepGunCharge(
 	dtMs: number,
 	t: MeterTuning = METERS,
 	/** The refill's multiple (#1822): a bigger meter refills as much faster, so empty to full takes as long. */
-	refillScale = 1
+	refillScale = 1,
+	_extra = 0
 ): Meters {
 	if (firing) return m.gunIdleMs === 0 ? m : { ...m, gunIdleMs: 0 };
 	const idle = m.gunIdleMs === null ? null : m.gunIdleMs + dtMs;
@@ -280,7 +292,8 @@ export function meterBars(
 	m: Meters,
 	charge: number,
 	capacity: number,
-	hull: Bar | null = null
+	hull: Bar | null = null,
+	_extra = 0
 ): MeterBars {
 	return {
 		// A dumbfire is the whole bay (#582): every tick while it is loaded, none once fired.

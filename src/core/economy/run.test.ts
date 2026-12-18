@@ -13,7 +13,7 @@ import { createArcadeModel } from '../flight/arcade';
 import { defaultTuning } from '../flight/model';
 import { defaultGuardianTuning, stepGuardian } from '../guardian/guardian';
 import { boulevardZ, leadRoute } from '../guide/route';
-import { METERS } from '../meters/meters';
+import { gunBar, METERS } from '../meters/meters';
 import { lookRotation, defaultMissionTuning } from '../mission/sequencer';
 import { applyAct } from '../net/acts';
 import { createLatch, latch, replayInput, sampleInput } from '../net/input';
@@ -39,7 +39,7 @@ import {
 } from '../run';
 import { WAVES } from '../waves/waves';
 import type { Vec3 } from '../math';
-import { ECONOMY, NO_LEVELS, STORE_ITEMS, type StoreItem } from './economy';
+import { afterDeath, ECONOMY, NO_LEVELS, podTicks, STORE_ITEMS, type StoreItem } from './economy';
 import type { DollOrder } from './dolls';
 
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
@@ -197,7 +197,12 @@ describe('the economy in a run (#1616)', () => {
 		const run = between(atRack, 10);
 		const s = stepRun(run, shopper(['capacity']), r);
 		expect(s.store?.bought).toBe('capacity');
-		expect(s.run.meters!.gun.max).toBe(run.meters!.gun.max + ECONOMY.capacityTicks);
+		// The level is the upgrade (#1981): the bar reads it, the machine's own max stays.
+		expect(gunBar(s.run.meters!, podTicks(s.run.wallet, r.economy))).toEqual({
+			level: run.meters!.gun.max + ECONOMY.capacityTicks,
+			max: run.meters!.gun.max + ECONOMY.capacityTicks
+		});
+		expect(s.run.meters!.gun.max).toBe(run.meters!.gun.max);
 		expect(s.run.meters!.missiles.max).toBe(run.meters!.missiles.max);
 		expect(s.run.wallet).toEqual({ dolls: 4, levels: { ...NO_LEVELS, capacity: 1 } });
 	});
@@ -321,6 +326,51 @@ describe('the economy in a run (#1616)', () => {
 		expect(replay.ready!()).toBe(true);
 		expect(replay.ready!()).toBe(false);
 		buys = new Set();
+	});
+});
+
+// #1981: the wallet is the only source of the gun capacity upgrade.
+describe('gun capacity on the wallet alone (#1981)', () => {
+	const bar = (run: Run) => gunBar(run.meters!, podTicks(run.wallet, r.economy));
+	const base = METERS.gun.base;
+
+	it('buys capacity 1 then 2: the same bars as before, the machine’s own max left alone', () => {
+		const one = stepRun(between(atRack, 30), shopper(['capacity']), r).run;
+		expect(one.wallet!.levels.capacity).toBe(1);
+		expect(bar(one)).toEqual({ level: base + 3, max: base + 3 });
+		const two = stepRun(one, shopper(['capacity']), r).run;
+		expect(two.wallet).toEqual({ dolls: 14, levels: { ...NO_LEVELS, capacity: 2 } });
+		expect(bar(two)).toEqual({ level: base + 6, max: base + 6 });
+		expect(two.meters!.gun.max).toBe(base);
+	});
+
+	it('shrinks the bar on the parked machine when the wallet loses a level', () => {
+		const two = between(atRack, 0, 0, {
+			wallet: { dolls: 0, levels: { ...NO_LEVELS, capacity: 2 } }
+		});
+		const full = { ...two, meters: { ...two.meters!, gun: { level: base + 6, max: base } } };
+		expect(bar(full)).toEqual({ level: base + 6, max: base + 6 });
+		const lost = { ...full, wallet: afterDeath(full.wallet!, 2) };
+		expect(bar(lost)).toEqual({ level: base + 3, max: base + 3 });
+		// Stepped, the machine itself holds no more than the bar.
+		const stepped = stepRun(lost, shopper([]), r).run;
+		expect(stepped.meters!.gun.level).toBe(base + 3);
+		expect(bar(stepped)).toEqual({ level: base + 3, max: base + 3 });
+		// Every level gone (single player's death): the base bar.
+		const none = stepRun({ ...full, wallet: afterDeath(full.wallet!, 1) }, shopper([]), r).run;
+		expect(bar(none)).toEqual({ level: base, max: base });
+	});
+
+	it('shrinks the bar on the machine in hand, flying, when the wallet loses a level', () => {
+		const run = createRun(r, 'chase', 150);
+		const flying = {
+			...run,
+			wallet: { dolls: 0, levels: { ...NO_LEVELS, capacity: 1 } },
+			meters: { ...run.meters!, gun: { level: base + 3, max: base } }
+		};
+		const s = stepRun({ ...flying, wallet: afterDeath(flying.wallet, 2) }, shopper([]), r).run;
+		expect(s.meters!.gun.level).toBe(base);
+		expect(bar(s)).toEqual({ level: base, max: base });
 	});
 });
 

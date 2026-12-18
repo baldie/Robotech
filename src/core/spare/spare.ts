@@ -238,7 +238,7 @@ export function bayWithRunway(
  * bar's max as it was), but nearly empty: the gun pod charged, no
  * missiles, the bay back on what a run starts with. The toolkit (#446) is not carried over either.
  */
-export function spareMeters(m: Meters, t: MeterTuning): Meters {
+export function spareMeters(m: Meters, t: MeterTuning, _extra = 0): Meters {
 	const base = baseMeters(t);
 	return {
 		missiles: { max: m.missiles.max, level: 0 },

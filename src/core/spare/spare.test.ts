@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { seeded } from '../breach/random';
 import { cityLayout } from '../city/layout';
-import { baseMeters, METERS, raiseMax } from '../meters/meters';
+import { baseMeters, gunBar, METERS, raiseMax } from '../meters/meters';
 import { bayCandidates } from './bays';
 import {
 	createHangar,
@@ -142,5 +142,16 @@ describe('the parked Veritech and its spare (#451)', () => {
 		expect(spare.missiles).toEqual({ level: 0, max: METERS.missiles.base + 2 });
 		expect(spare.bay).toBe(base.bay);
 		expect(spare.gun).toEqual({ level: METERS.gun.base + 2, max: METERS.gun.base + 2 });
+	});
+
+	it('comes up with the gun charged to the pilot’s capacity, and a lost level shrinks it (#1981)', () => {
+		const base = baseMeters(METERS);
+		const run = { ...base, gun: { ...raiseMax(base.gun, 1), level: 2 } };
+		// Capacity 2 bought: six ticks on the pilot, none on the machine.
+		const spare = spareMeters(run, METERS, 6);
+		expect(spare.gun.max).toBe(METERS.gun.base + 1);
+		expect(gunBar(spare, 6)).toEqual({ level: METERS.gun.base + 7, max: METERS.gun.base + 7 });
+		// A level lost (co-op death, #1822 Q3): the spare's bar is the smaller one.
+		expect(gunBar(spare, 3)).toEqual({ level: METERS.gun.base + 4, max: METERS.gun.base + 4 });
 	});
 });
