@@ -7,7 +7,7 @@ import { STEP_MS } from '../loop';
 import { REGULT } from '../mind/regult';
 import { lookRotation } from '../mission/sequencer';
 import type { Role } from '../waves/waves';
-import { ALERT, clearLine, createAlert, type Alert } from './alert';
+import { ALERT, clearLine, createAlert, noises, type Alert } from './alert';
 import type { Lead } from './lead';
 import {
 	nearestNode,
@@ -453,6 +453,53 @@ describe('officer and boss tactics (#910)', () => {
 				a = sa.lead;
 				b = sb.lead;
 			}
+		}
+	});
+});
+
+describe('where your own fire lands is not where you are (#2069)', () => {
+	/** A podium building: its base fills the lot, its tower stands back from the -x edge. */
+	const p = world.buildings.findIndex((b) => {
+		const [base, tower] = b.boxes;
+		if (!base || !tower) return false;
+		const roof = base.center.y + base.half.y;
+		const back = tower.center.x - tower.half.x - b.lot.x0;
+		return roof < b.top - 2 && back >= 2;
+	});
+	const podium = world.buildings[p]!;
+	const base = podium.boxes[0]!;
+	const tower = podium.boxes[1]!;
+	const pz = (podium.lot.z0 + podium.lot.z1) / 2;
+	/** A missile bursting on the podium roof, between the lot edge and the tower. */
+	const burst = {
+		x: (podium.lot.x0 + tower.center.x - tower.half.x) / 2,
+		y: base.center.y + base.half.y,
+		z: pz
+	};
+	/** The Veritech, firing from 420 m off. */
+	const veritech = { x: podium.lot.x0 - 420, y: 40, z: pz };
+
+	it('the boss does not siege an empty building a missile burst on', () => {
+		expect(p).toBeGreaterThanOrEqual(0);
+		expect(shelterOf(world, burst)).toBe(p);
+		const noise = noises({
+			position: veritech,
+			afoot: false,
+			legs: false,
+			boost: false,
+			stride: false,
+			landed: null,
+			footLanded: null,
+			rounds: [],
+			launched: 0,
+			bursts: [burst]
+		});
+		const quarry: Quarry = { position: veritech, afoot: false, forward: null, noise };
+		const eye = { x: podium.lot.x1 + 60, y: 10, z: pz };
+		for (const role of ['boss', 'officer'] as const) {
+			const out = stepTactic(createTactic(), { ...input(role, quarry, createAlert()), eye });
+			expect(out.tactic.hunch).toBeNull();
+			expect(out.plan?.mark?.kind).not.toBe('building');
 		}
 	});
 });
