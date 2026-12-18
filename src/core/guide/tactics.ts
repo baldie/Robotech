@@ -314,7 +314,12 @@ function hunchOf(
 			};
 	}
 	// It heard you from inside a building: loud is a strong sign, quiet a hunch.
-	const noise: Noise | null = heard(i.eye, q.noise, i.ear);
+	// Your racket, not where your fire lands (#2069): a burst on a roof is no one inside.
+	const noise: Noise | null = heard(
+		i.eye,
+		q.noise?.filter((n) => !n.fire),
+		i.ear
+	);
 	if (noise) {
 		const k = shelterOf(w, noise.at);
 		if (k >= 0) {
