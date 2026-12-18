@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { FOE_LOOKS } from '../foes/pods';
 import { stings } from '../body/events';
+import { createIntro, defaultIntroTuning, stepIntro } from '../intro/launch';
+import { STEP_MS } from '../loop';
 import {
 	alarmDue,
 	alertSound,
@@ -297,6 +299,23 @@ describe('the triggers, between two steps', () => {
 		expect(alarmDue({ arrival: { ms: 0 } }, { arrival: { ms: 16 } })).toBe(true);
 		expect(alarmDue({ arrival: { ms: 16 } }, { arrival: { ms: 32 } })).toBe(false);
 		expect(alarmDue({ intro: null, arrival: null }, { intro: null, arrival: null })).toBe(false);
+	});
+
+	it('sounds the alarm once on every deck beat, the replay from the deck too (#2053)', () => {
+		// The pass as main.ts steps it: the title (a press) or the replay's deck, on to flight.
+		const alarms = (from: 'title' | 'deck') => {
+			let intro = createIntro(from, defaultIntroTuning);
+			let count = 0;
+			for (let i = 0; i < 600; i++) {
+				const next = stepIntro(intro, STEP_MS, i === 10, defaultIntroTuning, 0);
+				if (alarmDue({ intro }, { intro: next })) count++;
+				intro = next;
+			}
+			expect(intro.phase).not.toBe('deck');
+			return count;
+		};
+		expect(alarms('title')).toBe(1);
+		expect(alarms('deck')).toBe(1);
 	});
 
 	it('turns the actuator on a transform press, either way', () => {
