@@ -68,10 +68,13 @@ describe('createArrivalFlow', () => {
 		expect(d.build).toHaveBeenCalledWith('module');
 		expect(built.slow).toBe(true);
 		expect(built.run).toBe(due);
+		expect(built.entered).toBe(false);
 		const entered = flow.frame(due, false);
 		expect(d.enter).toHaveBeenCalledWith(city, due);
 		expect(entered.run).toBe(arrived);
 		expect(entered.slow).toBe(true);
+		// A biome entry: the card goes up on it (#2006).
+		expect(entered.entered).toBe(true);
 	});
 
 	it('builds the city only once, and enters it again on the next arrival', async () => {
