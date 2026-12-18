@@ -33,8 +33,9 @@ def main():
                 page.goto(f"http://127.0.0.1:{server.server_port}/")
                 result = page.evaluate("""rounds => new Promise((ok, fail) => {
                   const w = new Worker('worker.mjs',{type:'module'});
+                  setTimeout(() => fail(new Error("Benchmark exceeded ten minutes")), 600000);
                   w.onerror = e => fail(e.message);
-                  w.onmessage = e => ok(e.data);
+                  w.onmessage = e => e.data.error ? fail(new Error(e.data.error)) : ok(e.data);
                   w.postMessage(rounds);
                 })""", args.rounds)
                 result["browser"] = browser.version
