@@ -27,6 +27,11 @@ export function headingOf(craft: FlightState): number {
 	return Math.atan2(f.x, f.z);
 }
 
+/** Whether `mode` is fully in Fighter form (no legs out, not mid-transform): the pose that rests on wheels. */
+export function wheeledFighter(mode: ModeState): boolean {
+	return mode.form === 'fighter' && mode.progress === 0 && mode.stand === 0;
+}
+
 /**
  * The parked machine's outline: one box round its legs and body, turned to
  * its heading. Guardian is long and low, Battloid tall and narrow. Boarding
@@ -35,9 +40,9 @@ export function headingOf(craft: FlightState): number {
  */
 export function machineBox(craft: FlightState, mode: ModeState, tuning: GuardianTuning): Box {
 	const psi = headingOf(craft);
-	// The spare waiting on its wheels (#674): the fuselage, its pivot
+	// The Fighter on its wheels (#674, #2107): the fuselage, its pivot
 	// `rideHeight` over the street. The wings stand clear over the pilot's head.
-	const wheels = mode.form === 'fighter' && mode.progress === 0 && mode.stand === 0;
+	const wheels = wheeledFighter(mode);
 	const t = tuningAt(tuning, mode.stand, mode.park);
 	const sole = craft.position.y - (wheels ? TAKEOFF.rideHeight : t.footHeight);
 	const top = craft.position.y + (wheels ? WHEELED_BODY.top : 2 + mode.stand);

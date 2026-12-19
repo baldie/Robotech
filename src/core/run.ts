@@ -2024,8 +2024,10 @@ export function bodiesOf(
 		const g = rules.guardian;
 		const walking = kind !== 'fighter' && run.mode && g && !g.space;
 		const soles = walking
-			? craft.position.y -
-				tuningAt(g.tuning, run.mode!.stand, run.mode!.park, run.mode!.crouch ?? 0).footHeight
+			? run.wheels
+				? craft.position.y - TAKEOFF.rideHeight
+				: craft.position.y -
+					tuningAt(g.tuning, run.mode!.stand, run.mode!.park, run.mode!.crouch ?? 0).footHeight
 			: craft.position.y;
 		const boxes =
 			walking || (kind === 'parked' && run.mode && g)
@@ -2037,7 +2039,7 @@ export function bodiesOf(
 			from: before.craft.position,
 			boxes,
 			base: soles,
-			grounded: !!run.mode && grounded(run.mode)
+			grounded: !!run.mode && (grounded(run.mode) || (kind === 'parked' && !!run.wheels))
 		});
 		refs.push({ who: 'craft' });
 	}
@@ -2864,7 +2866,7 @@ export function useOffer(run: Run, rules: RunRules): UseOffer {
 	if (deck === 'none') return null;
 	// Parked in the hall (#1490): green, a tap gets out and the hold rides up; else out as ever.
 	if (deck === 'hall' && liftOffer(run.spacy) === 'raise') return 'raise';
-	return kit.code.canExit(run.mode, run.craft) ? 'out' : null;
+	return kit.code.canExit(run.mode, run.craft, !!run.wheels) ? 'out' : null;
 }
 
 /** The pilot could climb back in from where they stand now (#222). */
@@ -4831,7 +4833,7 @@ export function quarryOf(run: Run, spare?: SpareTuning): Quarry {
 			!rising(run.hangar, run.clock, spare) &&
 			!untouched(run.hangar) &&
 			!machineBelow(run.spacy)
-				? { parked: { x: c.x, y: c.y - PARKED_AIM_DROP, z: c.z } }
+				? { parked: { x: c.x, y: run.wheels ? c.y : c.y - PARKED_AIM_DROP, z: c.z } }
 				: {};
 		return { position: run.foot.position, afoot: true, forward: null, ...noise, ...parked };
 	}
@@ -5258,6 +5260,9 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 		// The press that got in (#1490) has its release still to come, as a tap: spent, so on
 		// the hangar's lift, where a tap gets out, climbing in never puts the pilot straight out.
 		if (onFoot.event?.boarded && !tap) run = owing(run, true);
+		if (onFoot.event?.exited && wheels) {
+			wheels = wheels.taxi ? { ...wheels, throttle: null } : parkedWheels();
+		}
 		if (onFoot.event?.boarded) {
 			if (hangar?.untouched) hangar = { ...hangar, untouched: false };
 			if (wheels) wheels = { ...wheels, throttle: read.throttle };
@@ -5875,7 +5880,7 @@ function foot(
 		}
 	}
 	if (!run.foot) {
-		if (!press || run.arrival?.phase === 'descent' || !code.canExit(mode, craft))
+		if (!press || run.arrival?.phase === 'descent' || !code.canExit(mode, craft, !!run.wheels))
 			return { pilot: null, before: null, event: null };
 		const pilot = code.exitPilot(craft, mode, guardian.tuning, tuning, world);
 		if (!pilot) return { pilot: null, before: null, event: null };
@@ -6240,7 +6245,7 @@ export function runThrust(run: Run, throttle: number, wake = 0): number {
  */
 export function engineLit(run: Run, spare: { readonly cold: boolean } | null): boolean {
 	if (!spare?.cold) return true;
-	return !(run.wheels && run.foot && !grounded(run.mode));
+	return !(untouched(run.hangar) && run.wheels && run.foot && !grounded(run.mode));
 }
 
 /** A pause (blur, hidden tab, the menu): let go of the stick and draw the craft where it stands. */

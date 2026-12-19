@@ -187,4 +187,32 @@ describe('parked on the lift in the hall (#1490)', () => {
 		run = play(run, {}, Math.ceil(LIFT.doorMs / STEP_MS) + 30);
 		expect(run.spacy!.deck).toBeLessThan(1);
 	});
+
+	it('a Fighter on its wheels parked in the hall exits on a tap and boards back in (#2107)', () => {
+		const at = parked();
+		const craft = {
+			...at.craft,
+			position: { ...at.craft.position, y: hangar!.floor + 3 }
+		};
+		let fighter: Run = {
+			...at,
+			craft,
+			craftBefore: craft,
+			mode: { ...at.mode!, form: 'fighter', progress: 0, stand: 0, grounded: false, park: 0 },
+			gear: { down: true, extension: 1 },
+			wheels: { rolling: true, throttle: 0, taxi: true },
+			spacy: { ...at.spacy!, rider: 3 }
+		};
+		fighter = play(fighter, {}, 5);
+		expect(fighter.mode?.form).toBe('fighter');
+		expect(fighter.wheels).toBeTruthy();
+		expect(useOffer(fighter, rules)).toBe('raise');
+		const out = play(tap(fighter), {}, 5);
+		expect(out.foot).not.toBeNull();
+		expect(Math.abs(out.foot!.position.y - hangar!.floor)).toBeLessThan(0.6);
+		expect(useOffer(out, rules)).toBe('in');
+		const back = play(tap(out), {}, 5);
+		expect(back.foot).toBeNull();
+		expect(back.wheels).toBeTruthy();
+	});
 });
