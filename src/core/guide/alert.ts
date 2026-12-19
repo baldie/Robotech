@@ -405,7 +405,9 @@ export function stepAlert(
 	const noise = heard(eye, ears, t.ear);
 	const base = { lookMs, sees: seeing, seeMs };
 
-	if (seeing && seeMs >= t.spotMs) {
+	// Already spotted, seeing you again keeps it on you at once without waiting
+	// out `spotMs` (#2094); otherwise a glimpse does not spot you until `spotMs`.
+	if (seeing && (alert.state === 'spotted' || seeMs >= t.spotMs)) {
 		return {
 			alert: {
 				...base,
