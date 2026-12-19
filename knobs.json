@@ -59,5 +59,12 @@
     "cooldownUntil": "2026-12-18T12:32Z",
     "judge": "2026-12-18T06:32Z or ~15 merges (H3-pipeline-lane/1)",
     "judged": "2026-12-18T07:40Z keep (H3-pipeline-lane/1)"
+  },
+  "GOLDEN_REPIN_BRIEFS": {
+    "value": "on: follow-up-brief GOLDEN_PIN=1 conflict recipe + builder-brief re-pin-last guidance (PR #2126, merged 72985fb7)",
+    "source": "tools/autonomy/follow-up-brief.md / builder-brief.md (#2125)",
+    "changed": "2026-12-19T06:37Z",
+    "cooldownUntil": "2026-12-19T18:37Z",
+    "judge": "2026-12-19T12:37Z and ~15 merges (H4-golden-repin/1)"
   }
 }
