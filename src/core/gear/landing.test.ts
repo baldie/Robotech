@@ -17,7 +17,23 @@ import type { InputIntent } from '../input/intent';
 import { STEP_MS } from '../loop';
 import { multiply, rotateVector, type Quat } from '../math';
 import { defaultMissionTuning } from '../mission/sequencer';
-import { createRun, stepRun, type Run, type RunInput, type RunRules, type RunStep } from '../run';
+import { createLatch, latch, replayInput, sampleInput } from '../net/input';
+import * as onFoot from '../onfoot';
+import { STILL } from '../onfoot/exit';
+import { capsOf } from '../playerMode';
+import {
+	createRun,
+	engineLit,
+	runThrust,
+	stepReads,
+	stepRun,
+	useOffer,
+	type Run,
+	type RunInput,
+	type RunRules,
+	type RunStep
+} from '../run';
+import { SPARE } from '../spare/spare';
 import { headingOn, levelAt, TAKEOFF } from '../spare/takeoff';
 import { defaultGearTuning } from './gear';
 import { LANDING } from './landing';
@@ -43,7 +59,13 @@ const r: RunRules = {
 		step: stepGuardian,
 		aim: (craft) => ({ origin: craft.position, direction: { x: 0, y: 0, z: 1 } })
 	},
-	gear: { tuning: { ...G }, ground: { sealed: [street], open: [street] } }
+	gear: { tuning: { ...G }, ground: { sealed: [street], open: [street] } },
+	foot: {
+		code: onFoot,
+		tuning: { ...onFoot.PILOT },
+		world: { near: () => [street] },
+		facing: onFoot.USE_FACING
+	}
 };
 
 const fly = (intent: Partial<InputIntent> = {}): RunInput => ({
@@ -261,7 +283,8 @@ describe('taxi follows the ground (#1513, #1630 review)', () => {
 			...r,
 			hull: { sealed: hull, open: hull },
 			guardian: { ...r.guardian!, ground: boxes },
-			gear: { tuning: { ...G }, ground: { sealed: boxes, open: boxes } }
+			gear: { tuning: { ...G }, ground: { sealed: boxes, open: boxes } },
+			foot: { ...r.foot!, world: { near: () => boxes } }
 		};
 	};
 
@@ -347,5 +370,106 @@ describe('taxi follows the ground (#1513, #1630 review)', () => {
 		expect(at(70, 110).every((s) => s.run.craft.position.y === TAKEOFF.rideHeight)).toBe(true);
 		expect(run.craft.position.z).toBeGreaterThan(130);
 		expect(run.craft.position.y).toBeCloseTo(STEP + TAKEOFF.rideHeight, 6);
+	});
+
+	describe('getting out of a landed Fighter and back in (#2107)', () => {
+		/** One step through the local-server input record, as the shipped game plays it. */
+		function netStep(
+			run: Run,
+			act: {
+				throttle?: number;
+				pitch?: number;
+				exit?: boolean;
+				foot?: onFoot.FootIntent;
+			},
+			rules: RunRules = r,
+			tick = 0
+		): RunStep {
+			const device: RunInput = {
+				launch: () => false,
+				intent: () => ({
+					pitch: act.pitch ?? 0,
+					yaw: 0,
+					roll: 0,
+					throttle: act.throttle ?? 0,
+					boost: false
+				}),
+				exit: () => !!act.exit,
+				foot: () => act.foot ?? onFoot.STAND_STILL
+			};
+			const record = sampleInput(device, tick, stepReads(run, rules));
+			const held = createLatch();
+			latch(held, record);
+			return stepRun(run, replayInput(held, record), rules);
+		}
+
+		it('never offers Get out in flight or while still rolling on its wheels', () => {
+			const airborne = flying(30, 50, 0, true);
+			expect(useOffer(airborne, r)).toBeNull();
+			expect(netStep(airborne, { exit: true }).run.foot).toBeNull();
+			const rolling = landed();
+			expect(rolling.craft.speed).toBeGreaterThan(STILL);
+			expect(useOffer(rolling, r)).toBeNull();
+			expect(netStep(rolling, { exit: true }).run.foot).toBeNull();
+		});
+
+		it('once landed and stopped, offers Get out on the side button, exits beside the Fighter, and climbs back in to take off', () => {
+			const stopped = flyFor(landed(), fly({ throttle: 0 }), 12).run;
+			expect(stopped.craft.speed).toBe(0);
+			expect(stopped.wheels).toBeTruthy();
+			expect(useOffer(stopped, r)).toBe('out');
+			expect(capsOf(stopped).side).toContain('out');
+
+			const outStep = netStep(stopped, { throttle: 0, exit: true });
+			expect(outStep.foot?.exited).toBe(true);
+			let run = outStep.run;
+			expect(run.foot).not.toBeNull();
+			expect(run.foot!.position.y).toBeCloseTo(0, 6);
+			expect(run.craft.position.y).toBeCloseTo(TAKEOFF.rideHeight, 6);
+			expect(run.gear).toEqual({ down: true, extension: 1 });
+			expect(run.wheels).toBeTruthy();
+
+			// Parked on its wheels with the pilot out: canopy swings open, thrusters idle.
+			for (let i = 0; i < 90; i++) run = netStep(run, { throttle: 0 }, r, i + 1).run;
+			expect(run.mode!.canopy).toBe(1);
+			expect(engineLit(run, SPARE)).toBe(true);
+			expect(runThrust(run, 0)).toBe(0);
+
+			// Solid fuselage on its wheels: walking straight into it stops outside machineBox.
+			const box0 = onFoot.machineBox(run.craft, run.mode!, r.guardian!.tuning);
+			expect(box0.center.y - box0.half.y).toBeCloseTo(0, 6);
+			const walkIn: onFoot.FootIntent = {
+				...onFoot.STAND_STILL,
+				right: run.foot!.position.x < run.craft.position.x ? 1 : -1
+			};
+			let bumped = run;
+			for (let i = 0; i < 60; i++) bumped = netStep(bumped, { foot: walkIn }, r, 100 + i).run;
+			expect(Math.abs(bumped.foot!.position.x - run.craft.position.x)).toBeGreaterThan(box0.half.x);
+
+			// Beside and facing it: Get in is offered, boarding closes the canopy, and throttle up takes off.
+			expect(useOffer(run, r)).toBe('in');
+			const inStep = netStep(run, { throttle: 0, exit: true });
+			expect(inStep.foot?.boarded).toBe(true);
+			run = inStep.run;
+			expect(run.foot).toBeNull();
+			expect(run.wheels).toBeTruthy();
+			for (let i = 0; i < 90; i++) run = netStep(run, { throttle: 0 }, r, 200 + i).run;
+			expect(run.mode!.canopy).toBe(0);
+			expect(run.craft.speed).toBe(0);
+
+			const off = flyFor(run, fly({ throttle: 0.9, pitch: 0.3 }), 8, (s) => !s.run.wheels);
+			expect(off.run.wheels).toBeNull();
+			expect(off.run.craft.speed).toBeGreaterThanOrEqual(TAKEOFF.rotate);
+		});
+
+		it('exits onto a rooftop when the Fighter lands and stops on one', () => {
+			const rules = withGround([street, roof]);
+			const stopped = onWheelsAt(rules, ROOF_TOP, 50, 0);
+			expect(useOffer(stopped, rules)).toBe('out');
+			const out = netStep(stopped, { exit: true }, rules).run;
+			expect(out.foot).not.toBeNull();
+			expect(out.foot!.position.y).toBeCloseTo(ROOF_TOP, 6);
+			expect(useOffer(out, rules)).toBe('in');
+		});
 	});
 });
