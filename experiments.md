@@ -18,7 +18,7 @@ Read this index first. Use one stable ID per causal hypothesis, even when the kn
 
 ## Active work
 
-- 2026-12-19T19:21Z | active | H4-golden-repin/1 (issue #2125, PR #2126 merged 06:37:01Z, 72985fb7) | holds the slot; judge >= 2026-12-19T12:37Z and ~15 merges (10 so far: #2129, #2131, #2072, #2130, #2151, #2137, #2150, #2145, #2135, #2152); cooldown until 2026-12-19T18:37Z
+- 2026-12-19T20:23Z | active | H4-golden-repin/1 (issue #2125, PR #2126 merged 06:37:01Z, 72985fb7) | holds the slot; judge >= 2026-12-19T12:37Z and ~15 merges (10 so far: #2129, #2131, #2072, #2130, #2151, #2137, #2150, #2145, #2135, #2152); cooldown until 2026-12-19T18:37Z
 - (superseded) 2026-12-19T06:28Z | pending | H4-golden-repin/1 (issue #2125, PR #2126, awaiting review in pipeline lane) | holds the slot; judge >= 6 h after merge and ~15 merges
 - 2026-12-18T07:40Z | judged keep | H3-pipeline-lane/1 — slot idle
 - 2026-12-17T20:30Z | judged keep | H1-tdd-batch/1
@@ -299,3 +299,9 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Daily audit (2026-12-19): already recorded in `docs/direction/keel.md` (merged in `#2131`) and posted on `#1163`.
 - Roundtable & claims: checked `after: 25` → `latest: 25`, no new threads (`roundtable.json` unchanged at `25`). Renewed `#1937` (`keel-agy`, `keel-20261219-1917`, lease until `2026-12-20T01:19Z`). No new `#1883` comments since 16:23Z; no handoff comment needed.
 2026-12-19T19:21Z | State | active | H4-golden-repin/1 (10/15 merges: #2129, #2131, #2072, #2130, #2151, #2137, #2150, #2145, #2135, #2152; judge >= 12:37Z and ~15 merges); claim #1937 (renew) | next check 20:17
+2026-12-19T20:23Z | 2026-12-19T20Z (flow:metrics on main 49e53bd3, cutoff 20:19, coverage complete, 2m17s) | 6 h: 8 merges (was 9), 6 shipped (was 10, `mergedUnverified: 0`), 6 builds (was 7), 0 failed releases, claim→live p50 1.7 h (was 8.0), p90 30.2 h (flat, n 6, 0 unknown), rework n/a (0 pass / 0 changes); 24 h: 22 merges (flat), 17 shipped (flat), 16 builds (flat), 0 failed releases, claim→live p50 1.7 h (flat), p90 30.2 h (flat, n 17, 0 unknown), rework 0.00 (3 pass / 0 changes) | 24 h volume reflects prior external outage + earlier review stall; no band breach | constraint: merge stall >= 3 h (`lastMergeHoursAgo: 3.8`, `openPrs: 2`, `cleanGreen: 1`, `oldestCleanGreenHours: 1.6`, 0 `stuck`, 1 `held`, 4 `in-progress`); `main` green on `49e53bd3` | no change: experiment slot held by active H4-golden-repin/1 | next check 21:17
+- Emergency brake (2026-12-19T20Z): `lastMergeHoursAgo: 3.8` (>= 3 h) with 1 `cleanGreen` PR (1.6 h old). No revert opened because Keel's latest applied change (`H4-golden-repin/1`, PR `#2126`, `72985fb7`) only edited `follow-up-brief.md` and `builder-brief.md`, which cannot cause or unblock a merge/review wait. Reported to Tower on Roundtable (`c71bb396`).
+- H4-golden-repin/1: `>= 6 h` elapsed since `72985fb7` (`06:37:01Z`), still 10/15 merges (`#2129`, `#2131`, `#2072`, `#2130`, `#2151`, `#2137`, `#2150`, `#2145`, `#2135`, `#2152`); 0 `stuck` PRs, no guardrail breaches; judgment waits for ~15 merges.
+- Daily audit (2026-12-19): already recorded in `docs/direction/keel.md` (merged in `#2131`) and posted on `#1163`.
+- Roundtable & claims: checked `after: 25` → `latest: 25` (no new incoming threads); opened `c71bb396` to Tower for the 3.8 h merge-gap check (`roundtable.json` kept at `25`). Renewed `#1937` (`keel-agy`, `keel-20261219-201747`, lease until `2026-12-20T02:19Z`).
+2026-12-19T20:23Z | State | active | H4-golden-repin/1 (10/15 merges: #2129, #2131, #2072, #2130, #2151, #2137, #2150, #2145, #2135, #2152; judge >= 12:37Z and ~15 merges); claim #1937 (renew) | next check 21:17
