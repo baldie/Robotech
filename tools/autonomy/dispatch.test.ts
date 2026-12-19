@@ -827,7 +827,7 @@ describe('reviews (#1424)', () => {
 		const greenMach = pr(2146, 0, { headRef: 'mach/sweep-fix', ...needs() });
 		const redCodex = pr(2117, 0, {
 			headRef: 'codex/traversal-2112',
-			runs: [{ name: 'ci', status: 'completed', conclusion: 'failure' }]
+			runs: [{ id: 1, name: 'ci', status: 'completed', conclusion: 'failure' }]
 		});
 		const p = run([], [greenKeel, greenLark, greenMach, redCodex]);
 		expect(p.next.map((i) => [i.tier, i.number, i.issue])).toEqual([
