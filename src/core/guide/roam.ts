@@ -137,6 +137,13 @@ import { SPACING, TURN_IN, fileLat, spacerOf, stepFile, type File, type Spacings
 import { MIDTURN, turnerOf, turnsBack, type MidTurns } from './midturn';
 import { SEARCH, searchGoal, searcherOf, stepSearch, type Search, type Searches } from './search';
 import {
+	BUILDING_SEARCH,
+	buildingEvidenceOf,
+	buildingSearchGoal,
+	stepBuildingSearch,
+	type BuildingSearch
+} from './buildingSearch';
+import {
 	CORNERS,
 	CORNER_DEPTH_STEP,
 	CORNER_THERE,
@@ -978,6 +985,8 @@ export interface Roam {
 	readonly file?: File;
 	/** Its search (#1150, guide/search): the corners it looks round after losing you; absent, none. */
 	readonly search?: Search;
+	/** Its witnessed building search (#2115, guide/buildingSearch): absent when none. */
+	readonly buildingSearch?: BuildingSearch;
 	/** The action it acted on last step, when a retreat may have overridden its brain's. */
 	readonly acted?: CityAction;
 }
@@ -1684,7 +1693,7 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 				r
 			})
 		: undefined;
-	const searching = searchGoal(search);
+	const searchGoalAt = searchGoal(search);
 	// A search over is gone from its record, not left as it was.
 	if (!search && roamNow.search) roamNow = withoutSearch(roamNow);
 	// The officer sees you in through a window (#1391): it fires, not waits at the door.
@@ -1735,6 +1744,33 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 		quarry.afoot && roamNow.alert?.state === 'spotted' && !roamNow.alert.sees && !seesInside
 			? roamNow.alert.at
 			: null;
+	// Witnessed building search (#2115): a walking Regult that saw the pilot cross
+	// into a building retains the entrance and checks reachable viewpoints.
+	const wasSeeing = !!roam0.alert?.sees;
+	const nowSees = !!aware?.alert.sees;
+	const buildingSearch =
+		aware && lead.walker && (lead.role ?? 'tactical') === 'tactical'
+			? stepBuildingSearch(roam0.buildingSearch, {
+					world: w,
+					eye: lead.position,
+					wasSeeing,
+					sees: nowSees,
+					wasAt: roam0.alert?.at ?? null,
+					now: aware.alert.state,
+					at: aware.alert.at,
+					worldSound: !!aware.alert.world,
+					shot: !!aware.alert.shot,
+					crossedBuilding:
+						!roam0.buildingSearch && wasSeeing && !nowSees && quarry.afoot
+							? shelterOf(w, quarry.position)
+							: null,
+					interrupted:
+						!!plan || !!parked?.spotted || (!!roam0.retreat && roam0.retreat.phase !== 'none'),
+					dtMs
+				})
+			: undefined;
+	if (!buildingSearch && roamNow.buildingSearch) roamNow = withoutBuildingSearch(roamNow);
+	const searching = buildingSearchGoal(buildingSearch) ?? searchGoalAt;
 	const trial =
 		given.lab &&
 		lead.walker?.grounded &&
@@ -1749,7 +1785,8 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 					lead.health.left <= lead.health.max * 0.4 ||
 						shieldNow(lead.shield, roam0.retreat?.sinceMs ?? 0, FOE_SHIELDS.shield) < 0.3,
 					roam0.trial,
-					dtMs
+					dtMs,
+					buildingEvidenceOf(buildingSearch)
 				)
 			: null;
 	// While contact is lost, even prowl and aiming read only a remembered point.
@@ -2242,6 +2279,13 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	// ...but going round (#1150, guide/flank) it faces the way it goes.
 	// ...and searching (#1150, guide/search), the way it goes, round the next corner.
 	else if (trial?.choice === 'investigate' && trial.target) look = sub(trial.target, position);
+	else if (
+		buildingSearch?.active &&
+		buildingSearch.viewpoints[buildingSearch.index] &&
+		flat(position, buildingSearch.viewpoints[buildingSearch.index]!.at) <=
+			BUILDING_SEARCH.viewpointThere
+	)
+		look = sub(buildingSearch.viewpoints[buildingSearch.index]!.look, position);
 	else if (action === 'wander' && roamNow.alert?.at && !round && !searching)
 		look = sub(roamNow.alert.at, position);
 	else if (ground > 3) look = { x: vx, y: 0, z: vz };
@@ -2317,7 +2361,8 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 		...(peek ? { peek } : {}),
 		...(retell && firedMs !== undefined ? { firedMs, tell } : {}),
 		...(file ? { file } : {}),
-		...(search ? { search } : {})
+		...(search ? { search } : {}),
+		...(buildingSearch ? { buildingSearch } : {})
 	};
 	given.observe?.(lead.id, {
 		action,
@@ -2643,6 +2688,12 @@ function boosted(
 function withoutSearch(roam: Roam): Roam {
 	const out: { -readonly [K in keyof Roam]?: Roam[K] } = { ...roam };
 	delete out.search;
+	return out as Roam;
+}
+
+function withoutBuildingSearch(roam: Roam): Roam {
+	const out: { -readonly [K in keyof Roam]?: Roam[K] } = { ...roam };
+	delete out.buildingSearch;
 	return out as Roam;
 }
 
