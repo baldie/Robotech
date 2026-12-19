@@ -53,7 +53,7 @@ import {
 import { CITY_ACTIONS, CITY_BEHAVIOUR, type CityAction } from '../ai/behaviour';
 import type { Node } from '../ai/tree';
 import { curve, scoreTable, type Behaviour, type Situation } from '../ai/utility';
-import type { CityLayout, Rect } from '../city/layout';
+import { CITY, WINDOW_DEPTH, type CityLayout, type Rect } from '../city/layout';
 import { closedEdges, edgeKey, openNode } from '../city/ways';
 import { glazingOf, holds, type Glazed } from '../city/windowSight';
 import { roomAir } from '../city/bunker';
@@ -2013,14 +2013,41 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	const listening =
 		action === 'wander' && !plan && !backing && !fled ? (searching ?? roamNow.alert?.at) : null;
 	const stays = !!listening && !!rank && same(node, nearestNode(w, listening));
-	if (!corner && !stays && (flat(lead.position, goal) < t.arrive || abreast)) {
+	// Open paved esplanade east of the last city street (#2114): once a foe reaches
+	// the easternmost street while pursuing/investigating a target on the esplanade,
+	// let it walk across the open paving (clamped clear of the space window glass and
+	// hold walls) instead of stopping at the street grid's eastern edge.
+	const eastStreet = w.xs.at(-1)!;
+	const esplanadeGoal =
+		!plan && !corner && !backing && !fled
+			? action === 'hunt'
+				? prey.position
+				: (searching ??
+					(action === 'wander'
+						? (roamNow.alert?.at ??
+							(gap > (prey.afoot ? t.prowl : t.prowlArmed) ? prey.position : null))
+						: null))
+			: null;
+	const onEsplanade = lead.position.x > eastStreet + t.arrive;
+	const atEastEdge = lead.position.x >= eastStreet - t.arrive;
+	const esplanadePursuit = !!esplanadeGoal && esplanadeGoal.x > eastStreet + 1 && atEastEdge;
+	if (esplanadePursuit) {
+		joined = true;
+	} else if (!corner && !stays && (flat(lead.position, goal) < t.arrive || abreast)) {
 		const next = choose(w, node, from, rank, r);
 		from = node;
 		node = next;
 		joined = true;
 	}
 	// A plan's goal on the street it walks (#910): straight to it, off the line if need be.
-	const target = plan && !plan.lot && onStreet(w, from, node, plan.goal) ? plan.goal : at(w, node);
+	const target = esplanadePursuit
+		? {
+				x: clamp(esplanadeGoal.x, eastStreet, CITY.x1 - WINDOW_DEPTH - 12),
+				z: clamp(esplanadeGoal.z, CITY.z0 + 16, CITY.z1 - 16)
+			}
+		: plan && !plan.lot && onStreet(w, from, node, plan.goal)
+			? plan.goal
+			: at(w, node);
 	// Joining the grid from below the roofs and off the street to it: up first.
 	const onLine =
 		Math.abs(lead.position.x - target.x) < w.xw[node.i]! / 2 ||
@@ -2071,6 +2098,8 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	if (
 		file &&
 		joined &&
+		!onEsplanade &&
+		!esplanadePursuit &&
 		!stepping &&
 		!corner &&
 		!round &&
