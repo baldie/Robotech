@@ -840,7 +840,15 @@ let mpTabs: import('./render/mp/tabs').MpTabs | null = null;
 if (pickMpGhosts(search) > 0)
 	void import('./render/mp/tabs')
 		.then(({ startMpTabs }) =>
-			startMpTabs(game.scene, document.body, game.shade, null, null, pickMpGhosts(search))
+			startMpTabs(
+				game.scene,
+				document.body,
+				game.shade,
+				null,
+				null,
+				pickMpGhosts(search),
+				game.standIn
+			)
 		)
 		.then((mp) => (mpTabs = mp))
 		.catch((error: unknown) => console.warn('The scripted remote craft could not start', error));

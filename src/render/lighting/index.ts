@@ -40,6 +40,11 @@ export interface Lighting {
 	 * they hold a pose (#795, standIn.ts); replaces the last craft's. Shade them first.
 	 */
 	standIn(meshes: readonly AbstractMesh[], root: TransformNode): void;
+	/**
+	 * Adds another craft's shadow stand-in under `root` alongside existing ones
+	 * (#2171: remote Veritechs in multiplayer), until `dispose` runs. Shade them first.
+	 */
+	addStandIn(meshes: readonly AbstractMesh[], root: TransformNode): { dispose(): void };
 }
 
 /** Texels a face of the sky environment cube: it only has to carry broad colour. */
@@ -90,7 +95,8 @@ export function createLighting(
 			shadows: null,
 			shade: () => undefined,
 			unshade: () => undefined,
-			standIn: () => undefined
+			standIn: () => undefined,
+			addStandIn: () => ({ dispose: () => undefined })
 		};
 	}
 
@@ -127,7 +133,8 @@ export function createLighting(
 			shadows: null,
 			shade: () => undefined,
 			unshade: () => undefined,
-			standIn: () => undefined
+			standIn: () => undefined,
+			addStandIn: () => ({ dispose: () => undefined })
 		};
 
 	const shadows = new CascadedShadowGenerator(budget.mapSize, sun);
@@ -148,6 +155,22 @@ export function createLighting(
 	const casters = cullUnsampledCascades(scene, shadows);
 	// How each shaded mesh received before `shade`, for `unshade` to put back.
 	const received = new WeakMap<AbstractMesh, boolean>();
+	let heroStandIn: { dispose(): void } | null = null;
+	const addStandIn = (
+		meshes: readonly AbstractMesh[],
+		root: TransformNode
+	): { dispose(): void } => {
+		const entry = createCasterStandIn(scene, root, meshes, (mesh) =>
+			mesh.subMeshes.every((sub) => shadows.isReady(sub, false, false))
+		);
+		casters.standIns.add(entry);
+		return {
+			dispose() {
+				casters.standIns.delete(entry);
+				entry.dispose();
+			}
+		};
+	};
 	return {
 		look,
 		shadows: budget,
@@ -166,12 +189,35 @@ export function createLighting(
 			}
 		},
 		standIn(meshes, root) {
-			casters.standIn?.dispose();
-			casters.standIn = createCasterStandIn(scene, root, meshes, (mesh) =>
-				mesh.subMeshes.every((sub) => shadows.isReady(sub, false, false))
-			);
-		}
+			heroStandIn?.dispose();
+			heroStandIn = addStandIn(meshes, root);
+		},
+		addStandIn
 	};
+}
+
+/**
+ * Replaces each held craft's live parts in `renderList` with its merged
+ * stand-in mesh (#795, #2171). A craft whose pose is moving (`mesh === null`)
+ * keeps its live parts without disturbing any other held craft; a stand-in
+ * disabled with its root draws nothing. Null when no stand-in is ready, so
+ * Babylon uses its own list untouched.
+ */
+export function swapStandIns(
+	renderList: readonly AbstractMesh[],
+	standIns: Iterable<CasterStandIn>,
+	out: AbstractMesh[]
+): AbstractMesh[] | null {
+	const active: CasterStandIn[] = [];
+	for (const s of standIns) if (s.mesh) active.push(s);
+	if (!active.length) return null;
+	out.length = 0;
+	outer: for (const m of renderList) {
+		for (const s of active) if (s.parts.has(m)) continue outer;
+		out.push(m);
+	}
+	for (const s of active) if (s.mesh!.isEnabled()) out.push(s.mesh!);
+	return out;
 }
 
 /**
@@ -184,8 +230,8 @@ export function createLighting(
 function cullUnsampledCascades(
 	scene: Scene,
 	shadows: CascadedShadowGenerator
-): { standIn: CasterStandIn | null } {
-	const casters: { standIn: CasterStandIn | null } = { standIn: null };
+): { standIns: Set<CasterStandIn> } {
+	const casters = { standIns: new Set<CasterStandIn>() };
 	const map = shadows.getShadowMap();
 	if (!map) return casters;
 	// Babylon's own split, as its shaders read it (cascadedShadowGenerator _splitFrustum).
@@ -197,17 +243,14 @@ function cullUnsampledCascades(
 	let frame = -1;
 	let sampled = shadows.numCascades;
 	const none: AbstractMesh[] = [];
-	// The casters with the craft's parts swapped for its stand-in, made again each frame it holds.
-	const swapped: AbstractMesh[] = [];
+	// The casters with each held craft's parts swapped for its stand-in, built once a frame.
+	const scratch: AbstractMesh[] = [];
+	let swapped: AbstractMesh[] | null = null;
 	let swappedAt = -1;
 	const casterList = (): AbstractMesh[] | null => {
-		const standIn = casters.standIn?.mesh ?? null;
-		if (!standIn) return null;
 		if (swappedAt !== scene.getRenderId()) {
 			swappedAt = scene.getRenderId();
-			swapped.length = 0;
-			for (const m of map.renderList ?? []) if (!casters.standIn!.parts.has(m)) swapped.push(m);
-			swapped.push(standIn);
+			swapped = swapStandIns(map.renderList ?? [], casters.standIns, scratch);
 		}
 		return swapped;
 	};

@@ -166,13 +166,16 @@ export function createRemoteCraft(make: (colour: string) => CraftCopy): RemoteCr
 export function castingCopy(
 	scene: Scene,
 	copy: CraftCopy,
-	shade?: (meshes: readonly AbstractMesh[]) => void
+	shade?: (meshes: readonly AbstractMesh[]) => void,
+	standIn?: (meshes: readonly AbstractMesh[], root: TransformNode) => () => void
 ): CraftCopy {
 	shade?.(copy.meshes);
+	const dropStandIn = standIn?.(copy.meshes, copy.root);
 	const caster = addRemoteCaster(scene, copy.meshes);
 	return {
 		...copy,
 		dispose() {
+			dropStandIn?.();
 			caster.remove();
 			copy.dispose();
 		}

@@ -266,7 +266,8 @@ export function startMpTabs(
 	 * is. No room, no link, no name field: the page is a single-player run with
 	 * extra craft in view.
 	 */
-	ghosts = 0
+	ghosts = 0,
+	standIn?: (meshes: readonly AbstractMesh[], root: TransformNode) => () => void
 ): MpTabs {
 	const scripted = ghosts > 0;
 	const notice = scripted ? hud.ownerDocument.createElement('div') : mountNameField(hud);
@@ -325,7 +326,8 @@ export function startMpTabs(
 						root.dispose();
 					}
 				},
-				shade
+				shade,
+				standIn
 			);
 		};
 	});
