@@ -29,7 +29,14 @@ Work on branch `issue-{{ISSUE}}` from `origin/main` in an isolated checkout or
 worktree (never mutate a human's main checkout), skipping LFS
 (`GIT_LFS_SKIP_SMUDGE=1`). Run `npm ci`, use `npm run ci:fast` as your edit
 loop, and run `npm run build` before you push (not the full `npm run ci` unless
-bake/LFS files changed: GitHub's `ci` and `visual` are the gate, #1636).
+bake/LFS files changed: GitHub's `ci` and `visual` are the gate, #1636). If
+your PR changes `src/core/` simulation behaviour and needs
+`src/core/golden.pins.ts` re-pinned, merge `origin/main` first and re-pin
+**last** in its own commit right before pushing
+(`GOLDEN_PIN=1 npx vitest run src/core/golden.sweep.test.ts`, or
+`$env:GOLDEN_PIN=1` in PowerShell, then
+`npx prettier --write src/core/golden.pins.ts`), checking that only the scripts
+this issue changes moved.
 
 ## If the issue is labelled `bug`
 
