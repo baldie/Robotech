@@ -354,9 +354,16 @@ export function awaitsReview(pr: AgentPr): string | null {
 
 // --- Waiting on David (#1354) -------------------------------------------------
 
-/** An agent branch: `issue-*` (a builder) or `claude/*` (a cloud session). */
+/** An agent branch: `issue-*` (a builder) or a named agent prefix (`claude/`, `keel/`, `codex/`, `lark/`, `mach/`). */
 export function isAgentBranch(ref: string): boolean {
-	return /^issue-\d/.test(ref) || ref.startsWith('claude/');
+	return (
+		/^issue-\d/.test(ref) ||
+		ref.startsWith('claude/') ||
+		ref.startsWith('keel/') ||
+		ref.startsWith('codex/') ||
+		ref.startsWith('lark/') ||
+		ref.startsWith('mach/')
+	);
 }
 
 /** A builder comment saying only David or Tower can unblock it. */
@@ -849,7 +856,7 @@ export function plan(input: {
 	const parked: { number: number; reason: string }[] = [];
 	const followUps: Item[] = [];
 	const withPr = new Set<number>();
-	const builderPrs = input.prs.filter((p) => issueOfBranch(p.headRef) !== null);
+	const builderPrs = input.prs.filter((p) => isAgentBranch(p.headRef));
 	for (const pr of [...builderPrs].sort((a, b) => a.number - b.number)) {
 		const issue = issueOfBranch(pr.headRef);
 		if (issue !== null) withPr.add(issue);

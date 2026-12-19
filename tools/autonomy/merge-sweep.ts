@@ -436,7 +436,16 @@ export function runIdOf(run: CheckRun): number {
 
 /** Agent branches: the ones a builder can be sent back to. */
 export function isAgentPr(pr: OpenPr, repo: string): boolean {
-	return !pr.draft && pr.headRepo === repo && /^issue-/.test(pr.headRef ?? '');
+	const ref = pr.headRef ?? '';
+	return (
+		!pr.draft &&
+		pr.headRepo === repo &&
+		(/^issue-/.test(ref) ||
+			ref.startsWith('keel/') ||
+			ref.startsWith('codex/') ||
+			ref.startsWith('lark/') ||
+			ref.startsWith('mach/'))
+	);
 }
 
 /**

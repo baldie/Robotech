@@ -4,6 +4,7 @@ import {
 	codeSpans,
 	heldBack,
 	hold,
+	isAgentBranch,
 	issueOfBranch,
 	liveClaim,
 	liveFollowUp,
@@ -802,6 +803,39 @@ describe('reviews (#1424)', () => {
 	it('lists claude/* PRs for review too', () => {
 		const p = run([], [pr(101, 0, { headRef: 'claude/fix-x', ...needs() })]);
 		expect(p.next.map((i) => [i.tier, i.number, i.issue])).toEqual([['review', 101, null]]);
+	});
+
+	it('recognises keel/*, codex/*, lark/*, and mach/* as agent branches (#2132)', () => {
+		for (const ref of [
+			'issue-2132',
+			'claude/fix-x',
+			'keel/daily-audit-2026-12-19',
+			'codex/traversal-2112',
+			'lark/ideas-2026-12-19',
+			'mach/sweep-fix'
+		]) {
+			expect(isAgentBranch(ref)).toBe(true);
+		}
+		for (const ref of ['david/tweak', 'main', 'issue-abc']) {
+			expect(isAgentBranch(ref)).toBe(false);
+		}
+	});
+
+	it('routes keel/*, codex/*, lark/*, and mach/* PRs to review and follow-ups (#2132)', () => {
+		const greenKeel = pr(2131, 0, { headRef: 'keel/daily-audit-2026-12-19', ...needs() });
+		const greenLark = pr(2145, 0, { headRef: 'lark/ideas-2026-12-19', ...needs() });
+		const greenMach = pr(2146, 0, { headRef: 'mach/sweep-fix', ...needs() });
+		const redCodex = pr(2117, 0, {
+			headRef: 'codex/traversal-2112',
+			runs: [{ name: 'ci', status: 'completed', conclusion: 'failure' }]
+		});
+		const p = run([], [greenKeel, greenLark, greenMach, redCodex]);
+		expect(p.next.map((i) => [i.tier, i.number, i.issue])).toEqual([
+			['follow-up', 2117, null],
+			['review', 2131, null],
+			['review', 2145, null],
+			['review', 2146, null]
+		]);
 	});
 });
 
