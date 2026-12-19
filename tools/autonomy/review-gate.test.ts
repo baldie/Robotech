@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	REVIEW_LEASE_MS,
 	builtByLines,
+	isAgentRef,
 	latestReview,
 	needsReview,
 	reviewAllows,
@@ -68,9 +69,19 @@ describe('needsReview (#1424)', () => {
 	});
 
 	it('an agent PR with no Built by line needs review; a non-agent branch does not', () => {
-		expect(needsReview({ body: 'Closes #3', headRef: 'claude/x', paths: [] }).why).toEqual([
-			'no Built by line'
-		]);
+		for (const headRef of [
+			'claude/x',
+			'keel/daily-audit-2026-12-19',
+			'codex/traversal-2112',
+			'lark/ideas-2026-12-19',
+			'mach/sweep-fix'
+		]) {
+			expect(isAgentRef(headRef)).toBe(true);
+			expect(needsReview({ body: 'Closes #3', headRef, paths: [] }).why).toEqual([
+				'no Built by line'
+			]);
+		}
+		expect(isAgentRef('my-branch')).toBe(false);
 		expect(needsReview({ body: 'Closes #3', headRef: 'my-branch', paths: [] }).needed).toBe(false);
 	});
 
