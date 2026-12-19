@@ -47,7 +47,11 @@ export interface AiSheet<A extends string = string> {
 }
 
 import { validPolicy, choices, type Decision, type Policy } from '../../core/guide/regultLab';
+import { explain, type Recorder } from './recorder';
+export { recorder } from './recorder';
+import { leadAlive, type Lead } from '../../core/guide/lead';
 export interface AiEditorOptions {
+	monitor?: { log: Recorder; foes(): readonly (Lead | null)[]; metadata(): object };
 	lab?: { initial: Policy | null; set(policy: Policy | null): void; read(): Decision | undefined };
 	/** The tables, the first shown first. */
 	sheets: readonly AiSheet[];
@@ -194,9 +198,66 @@ export function mountAiEditor(options: AiEditorOptions) {
 			}
 		});
 	}
+	const monitor = options.monitor;
+	const watch = el('section');
+	const who = el('select');
+	who.setAttribute('aria-label', 'Observed city enemy');
+	const thought = el('div');
+	thought.style.whiteSpace = 'pre-line';
+	const dump = el('button', undefined, 'Export AI Log');
+	dump.type = 'button';
+	watch.append(who, thought, dump);
+	who.addEventListener('change', () => {
+		if (who.value) monitor?.log.select(Number(who.value));
+	});
+	dump.addEventListener('click', () => {
+		if (!monitor) return;
+		const log = monitor.log;
+		const data = {
+			schema: 1,
+			scoreOrder: choices,
+			...monitor.metadata(),
+			enemy: log.id(),
+			frames: log.history()
+		};
+		const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
+		const link = el('a');
+		link.href = url;
+		link.download = 'ai-' + log.id() + '-' + Date.now() + '.json';
+		link.click();
+		setTimeout(() => URL.revokeObjectURL(url), 10000);
+	});
+	let roster = '';
+	function refresh() {
+		if (!monitor) return;
+		watch.hidden = sheet !== options.sheets.at(-1);
+		if (watch.hidden) return;
+		const { log } = monitor;
+		const foes = monitor.foes();
+		const ids = foes.filter(leadAlive).filter((f) => f.roam && f.id !== undefined);
+		const id = log.id();
+		const active = log.selected(foes);
+		const key = id + '|' + ids.map((f) => f.id).join(',');
+		if (roster !== key) {
+			roster = key;
+			who.replaceChildren();
+			if (!active)
+				who.add(new Option(id === undefined ? 'Waiting for enemy' : '#' + id + ' · ended', ''));
+			for (const f of ids)
+				who.add(new Option('#' + f.id + ' · ' + (f.role ?? 'tactical'), String(f.id)));
+			who.value = active ? String(id) : '';
+		}
+		const frame = log.latest();
+		const message = frame
+			? (active ? '' : 'Last sample\n') + explain(frame)
+			: 'Waiting for a city enemy';
+		if (thought.textContent !== message) thought.textContent = message;
+		dump.disabled = !frame;
+	}
 	body.append(
 		head,
 		picker,
+		...(monitor ? [watch] : []),
 		...(options.lab ? [experiment] : []),
 		live,
 		rules,
@@ -390,6 +451,8 @@ export function mountAiEditor(options: AiEditorOptions) {
 		/** Once per rendered frame: the live scores and the held action. */
 		update() {
 			if (panel.hidden) return;
+			refresh();
+			if (monitor) experiment.hidden = watch.hidden;
 			if (policy && options.lab) {
 				const d = options.lab.read();
 				const line = d
@@ -401,7 +464,7 @@ export function mountAiEditor(options: AiEditorOptions) {
 						choices
 							.map((c, k) => c + ' ' + Math.round(policy![d.mask]![k]! / 100) + '%')
 							.join(' / ')
-					: 'Waiting for a grounded Regult';
+					: 'No policy proposal this step';
 				if (detail.textContent !== line) detail.textContent = line;
 			}
 			const brain = sheet.brain();
@@ -410,7 +473,7 @@ export function mountAiEditor(options: AiEditorOptions) {
 			if (key === shown) return;
 			shown = key;
 			mode.textContent = brain
-				? `${brain.mode}${brain.action ? `, holding ${brain.action}` : ''}`
+				? `${monitor && !watch.hidden ? 'Baseline · ' : ''}${brain.mode}${brain.action ? `, holding ${brain.action}` : ''}`
 				: sheet.idle;
 			for (const [action, { row, bar, value }] of liveRows) {
 				const score = scores?.[action] ?? 0;
