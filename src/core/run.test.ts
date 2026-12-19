@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { FOE_SHIELDS } from './combat/foeShield';
+import { MIEN, createMien } from './foes/mien';
+import policy from './guide/regultPolicy.json';
 import { cityWorld } from './world/city';
 import { createGraze, defaultGrazeTuning, type Contact, type Graze } from './collision/graze';
 import {
@@ -1577,6 +1580,62 @@ describe('the intruder leading the arrival in (#226)', () => {
 					},
 					ears
 				).run;
+
+			it.each([true, false])(
+				'a hit interrupts a car inspection without revealing a hidden shooter (#2113, lab %s)',
+				(learned) => {
+					const run = loose(1000);
+					const from = run.craft.position;
+					const car = { ...from, x: from.x - 1010 };
+					const lab = learned ? { policy, alarms: () => [{ at: car }] } : null;
+					const r = { ...ears, roam: { ...ears.roam!, lab }, mien: MIEN, foeShields: FOE_SHIELDS };
+					const pod = {
+						...run.lead!,
+						role: 'tactical' as const,
+						orientation: { x: 0, y: 0, z: 0, w: 1 },
+						walker: { stand: 13, grounded: true, stride: 0, hopMs: 5000 },
+						mien: { ...createMien(1), hold: 'prod' as const, holdMs: 1500, holdOf: 2000, look: car }
+					};
+					const start = {
+						...run,
+						lead: pod,
+						craft: { ...run.craft, position: { ...from, x: from.x + 500 } }
+					};
+					const hit = {
+						victim: { kind: 'foe' as const, index: 0 },
+						damage: DAMAGE.round,
+						shooter: from
+					};
+					const miss = applyHit(start, { ...hit, hits: 0 }, r).run;
+					expect(stepRun(miss, pilot, r).run.lead!.mien?.hold).toBe('prod');
+					for (const foeShields of [FOE_SHIELDS, null]) {
+						const struck = applyHit(start, hit, { ...r, foeShields }).run;
+						if (foeShields) {
+							expect(struck.lead!.shield?.hitAt).toBe(start.clock);
+							expect(struck.lead!.health.left).toBe(struck.lead!.health.max);
+						} else expect(struck.lead!.health.left).toBeLessThan(pod.health.left);
+						const next = stepRun(struck, pilot, r).run.lead!;
+						expect(next.mien?.hold).toBeNull();
+						expect(next.roam?.alert).toMatchObject({ state: 'heard', at: from, sees: false });
+						expect(next.roam?.trial?.choice).toBe(learned ? 'search' : undefined);
+						const facing = rotateVector(next.orientation, { x: 0, y: 0, z: 1 });
+						expect(facing.x).toBeGreaterThan(0);
+						expect(facing.x).toBeLessThan(1);
+						// A burst while walking must not pin it in a fresh reaction each tick.
+						let walking: Run = { ...start, lead: { ...pod, mien: createMien(1) } };
+						for (let k = 0; k < 8; k++) {
+							walking = stepRun(applyHit(walking, hit, { ...r, foeShields }).run, pilot, {
+								...r,
+								foeShields
+							}).run;
+							expect(walking.lead!.mien?.hold).toBeNull();
+						}
+						expect(rotateVector(walking.lead!.orientation, { x: 0, y: 0, z: 1 }).x).toBeGreaterThan(
+							facing.x
+						);
+					}
+				}
+			);
 
 			it('an unaware intruder hit from 1,000 m is heard, its point where the shot was fired, at once', () => {
 				const run = loose(1000);
