@@ -650,13 +650,16 @@ function spin(q: Quat4, v: { x: number; y: number; z: number }) {
 /**
  * Its body turned `gaze` rad about the vertical (#805; positive toward its
  * +x) and tilted `pitch` rad nose up (#1394), both about `pivot` (between its
- * hips): the pitch first, then the turn.
+ * hips). Roll about local forward first (#2116), then pitch and yaw.
  */
-export function bodyFrame(gaze: number, pitch: number, pivot: YZ): BodyFrame {
+export function bodyFrame(gaze: number, pitch: number, pivot: YZ, roll = 0): BodyFrame {
 	const yaw = { x: 0, y: Math.sin(gaze / 2), z: 0, w: Math.cos(gaze / 2) };
 	// A turn about x by t takes +z toward -y: nose up is about x by -pitch.
 	const tilt = { x: Math.sin(-pitch / 2), y: 0, z: 0, w: Math.cos(-pitch / 2) };
-	const turn = hamilton(yaw, tilt);
+	const aim = hamilton(yaw, tilt);
+	const turn = roll
+		? hamilton(aim, { x: 0, y: 0, z: Math.sin(roll / 2), w: Math.cos(roll / 2) })
+		: aim;
 	const p = { x: 0, y: pivot.y, z: pivot.z };
 	const r = spin(turn, p);
 	return {
