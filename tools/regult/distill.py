@@ -9,7 +9,7 @@ OBSERVATIONS = (
     + [TRACK] * 5
     + [VISIBLE | WEAK] * 5
     + [SOUND] * 5
-    + [0, SOUND | FAMILIAR, 0, SOUND | FAMILIAR, 0]
+    + [0, SOUND | FAMILIAR, 0, 0, SOUND | FAMILIAR]
 )
 
 
