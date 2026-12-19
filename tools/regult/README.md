@@ -1,0 +1,37 @@
+# Regult choice experiment
+
+Developer tools for #2098–2100. The editor loads a compact policy on request. The encoder and training code stay outside the game. The goal is to test whether a small pretrained choice model can learn five tactical preferences. This experiment uses short authored observations with a single preferred answer. No game simulator or player data is involved.
+
+## Reproduce
+
+Use Node 24, curl, Python 3.12 and an isolated environment with PyTorch installed. The default requires a CUDA build and a visible GPU. For a CPU run add `--device cpu` to the training command. Output must be a new directory outside the checkout.
+
+```sh
+python tools/regult/test_lab.py
+python tools/regult/train.py --out ../regult-run
+python -m pip install playwright
+python -m playwright install chromium
+python tools/regult/benchmark.py ../regult-run
+```
+
+Both model commands fetch [TinyDecide](https://huggingface.co/TheREZOR/TinyDecide) by TheREZOR (Apache-2.0) at a fixed revision. To reuse downloads, pass `--source PATH` pointing to the original tinydecide.js, meta.json and model.bin. Both paths check all three SHA-256 digests before execution. The temporary copy adds a hook to capture normalized answer and option vectors. No third-party weights or runtime are checked in. Keep generated weights local pending distribution review.
+
+## Inspect
+
+- `extract.mjs` defines the datasets. Five observations per action, each with eight context variations and seeded option shuffling, train the two pretrained projection matrices. Ten earlier benchmark observations stay outside the gradient updates. They are known examples, with related wording in training, so treat this as a smoke test.
+- `train.py` freezes the encoder, checks the original logits, takes 60 AdamW steps and checks the exported matrices against a separate JavaScript implementation. The report's training seconds exclude extraction, initialization and validation.
+- `head.json` contains the two updated matrices. It requires the original encoder. `report.json` records reference errors, device, before/after correct counts and individual predictions.
+- `benchmark.py` serves temporary files on loopback and runs a Chromium module worker. Use `--chrome PATH` for a local executable or `--rounds 1` to skip rotations. `browser.json` records each choice in original action order. Each pair shares the same encoder output. Timing covers the first full answer with original weights, excluding the second head evaluation. Load and first call are separate from warm latency.
+- The browser benchmark varies prefix and action order. It does not measure game frame times, mobile performance, actual perception or navigation. Keep the current AI in charge until real encounters and frame budgets are validated.
+
+## Play the experiment
+
+On an unlocked device, select **Options → Experimental → Learned Regult AI → On** and reload to apply. The first eligible pod uses the table automatically. Press **I** to inspect or switch for this session. Turn off the menu setting and reload to disable persistently.
+
+For a separate debug setup, open the city with `?biome=city&cityseed=5&intro=0&at=chase&shotfoes=1&shotpilot=-10.49:0:-559.28:244.4&death=off&aiedit=on`. Open the AI editor (I), choose **Try learned Regult**, then close the panel to watch. **Restore rules** switches back. Reload restores the saved menu setting. The earlier `regultai=off` experiment is separate.
+
+The first eligible walking tactical pod uses the experiment. Existing officer orders, retreats, song choreography, shooting, navigation and stuck recovery keep their priority. The editor shows the proposed objective and unmasked scores. A proposal can lose to an immediate safety condition. Without a grounded pod the panel waits.
+
+The training tool writes `policy.json`. The version used in play is `src/core/guide/regultPolicy.json`. Compare and test a new candidate before replacing it. Run `node --import tsx tools/regult/measure.mjs` for the isolated lookup benchmark.
+
+The student matches softened teacher scores after reversing each option shuffle. The 25 training observations have manual annotations for visibility, a remembered lead, vulnerability, an audible distraction and familiarity. We enumerate the 32 bit combinations offline. Precedence reduces them to six distinct inputs. This makes the runtime a bounded lookup. Rules prohibit firing on unseen targets. The meaningful learned choices here are whether to withdraw when vulnerable and whether to investigate a siren. Investigation for four seconds or hearing the siren end after half a second of investigation makes alarms familiar. Other civilian objects, conflicting evidence and new song reactions are outside this trial. The existing song behavior stays in place.
