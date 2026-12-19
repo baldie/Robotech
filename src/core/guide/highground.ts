@@ -120,8 +120,8 @@ export function stepPerch(was: Perch, i: PerchInput): Perch {
 	const blockedMs = was.blockedMs + i.dtMs;
 	// Cover holds a while before it goes up; already up, it looks higher at once.
 	if (was.lift === 0 && blockedMs < h.afterMs) return { lift: 0, blockedMs, lookMs: next };
-	// The lowest rung over it that gives a line; none, and it comes down and goes round.
-	for (let lift = was.lift + h.step; lift <= h.max + 1e-6; lift += h.step)
-		if (i.clear(lift)) return { lift, blockedMs, lookMs: next };
+	// The lowest other rung that gives a line; none, and it comes down and goes round.
+	for (let lift = h.step; lift <= h.max + 1e-6; lift += h.step)
+		if (Math.abs(lift - was.lift) > 1e-6 && i.clear(lift)) return { lift, blockedMs, lookMs: next };
 	return { lift: 0, blockedMs: 0, lookMs: next };
 }
