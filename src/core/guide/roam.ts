@@ -2768,6 +2768,8 @@ function fire(
 			target = -1;
 			left = t.burstRounds;
 			bursts++;
+			// Waiting out the telegraph or cover banks no rounds (#2104).
+			waitMs = 0;
 			// A tracking burst (#1390) keeps its place about the quarry from here.
 			if (track > 0) aimAt = { at: { x: q.x, y: q.y, z: q.z }, ms: roam.actionMs };
 		}
@@ -2829,7 +2831,7 @@ function fire(
 	if (!firing) left = 0;
 	if (left === 0) cannonDue = false;
 	if (left === 0) aimAt = undefined;
-	if (waitMs < -1000) waitMs = 0;
+	if (left === 0 && waitMs < 0) waitMs = 0;
 	return {
 		roam: {
 			...roam,
