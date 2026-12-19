@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { DEV_KEY, isUnlocked } from './core/devDevice';
 import { EXPERIMENTS_KEY, deviceExperiments, experimentSearch } from './core/experiments';
 import { SKIP_INTRO_KEY, introEnabled } from './core/intro/launch';
+import { START_CITY_KEY, loadStartCity, startCitySearch } from './core/startCity';
 import { LOAD_FAILED, LOADING_PROMPT, NO_SCRIPT } from './ui/intro';
 
 /**
@@ -62,7 +63,7 @@ describe('the first paint', () => {
 		expect(html.indexOf('id="loading"')).toBeLessThan(html.indexOf('id="fps"'));
 	});
 
-	it('skips exactly when introEnabled() says to, with the stored experiments only when unlocked (#255, #1597)', () => {
+	it('skips exactly when introEnabled() says to, with the stored experiments and Start in city only when unlocked (#255, #1597, #2024)', () => {
 		const code = /<script>([\s\S]*?)<\/script>/.exec(html)![1]!;
 		const searches = [
 			'',
@@ -99,37 +100,44 @@ describe('the first paint', () => {
 			'null',
 			'throws'
 		];
-		for (const search of searches) {
+		for (const search of [...searches, '?at=arrival', '?biome=city&at=arrival']) {
 			for (const raw of stores) {
 				for (const unlocked of [true, false]) {
-					const store = {
-						getItem: (key: string) => {
-							if (raw === 'throws') throw new Error('SecurityError');
-							if (key === DEV_KEY) return unlocked ? '1' : null;
-							return key === EXPERIMENTS_KEY ? raw : null;
-						},
-						setItem: () => {}
-					};
-					const attrs = new Set(['data-intro']);
-					let removed = false;
-					const document = {
-						body: { removeAttribute: (name: string) => attrs.delete(name) },
-						getElementById: (id: string) =>
-							id === 'intro' ? { remove: () => (removed = true) } : null
-					};
-					new Function('location', 'document', 'localStorage', 'sessionStorage', code)(
-						{ search },
-						document,
-						store,
-						null
-					);
-					// A locked device ignores stored picks (#1597): the title skips by the link alone.
-					const skipped = !introEnabled(
-						experimentSearch(search, deviceExperiments(store, isUnlocked(store)))
-					);
-					const label = `${search} with ${String(raw)}, ${unlocked ? 'unlocked' : 'locked'}`;
-					expect(attrs.has('data-intro'), label).toBe(!skipped);
-					expect(removed, label).toBe(skipped);
+					for (const startCity of [false, true]) {
+						const store = {
+							getItem: (key: string) => {
+								if (raw === 'throws') throw new Error('SecurityError');
+								if (key === DEV_KEY) return unlocked ? '1' : null;
+								if (key === START_CITY_KEY) return startCity ? '1' : null;
+								return key === EXPERIMENTS_KEY ? raw : null;
+							},
+							setItem: () => {}
+						};
+						const attrs = new Set(['data-intro']);
+						let removed = false;
+						const document = {
+							body: { removeAttribute: (name: string) => attrs.delete(name) },
+							getElementById: (id: string) =>
+								id === 'intro' ? { remove: () => (removed = true) } : null
+						};
+						new Function('location', 'document', 'localStorage', 'sessionStorage', code)(
+							{ search },
+							document,
+							store,
+							null
+						);
+						// A locked device ignores stored picks (#1597): the title skips by the link alone.
+						// As main.ts boots: the experiments, then Start in city (#2024).
+						const skipped = !introEnabled(
+							startCitySearch(
+								experimentSearch(search, deviceExperiments(store, isUnlocked(store))),
+								loadStartCity(store, isUnlocked(store))
+							)
+						);
+						const label = `${search} with ${String(raw)}, ${unlocked ? 'unlocked' : 'locked'}, start in city ${startCity ? 'on' : 'off'}`;
+						expect(attrs.has('data-intro'), label).toBe(!skipped);
+						expect(removed, label).toBe(skipped);
+					}
 				}
 			}
 		}

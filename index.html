@@ -50,6 +50,16 @@
 					(query.get('biome') || '').trim().toLowerCase() === 'city' ||
 					!!(query.get('interior') || '').trim() ||
 					['inside', 'chase'].indexOf(at.trim().toLowerCase()) >= 0;
+				// Start in city (#2024): the Dev switch, on an unlocked device only, reads
+				// as ?biome=city&at=chase unless the link has a biome= or at= word
+				// (startCitySearch in src/core/startCity.ts).
+				if (!city && !query.has('biome') && !query.has('at')) {
+					try {
+						city =
+							localStorage.getItem('robotech.dev') === '1' &&
+							localStorage.getItem('robotech.startcity') === '1';
+					} catch (error) {}
+				}
 				// "Reload to apply" (#290) leaves a one-shot flag; main.ts consumes it.
 				var once = false;
 				try {
@@ -220,6 +230,22 @@
 						<p class="settings-about">The Battle Stations track</p>
 						<button id="sound" type="button">Mute sound</button>
 						<p class="settings-about">Engine, shield, intruder and every other effect</p>
+					</section>
+					<!-- Dev (#2024): David's tools, not experiments to settle. Only his unlocked
+				     devices show it (#1597, src/core/devDevice.ts, src/core/startCity.ts). -->
+					<section id="dev-options" aria-labelledby="settings-dev" hidden>
+						<h3 id="settings-dev">Dev</h3>
+						<button
+							id="start-city"
+							type="button"
+							role="switch"
+							aria-checked="false"
+							aria-describedby="start-city-about"
+						>
+							<span>Start in city</span> <b aria-hidden="true">Off</b>
+						</button>
+						<p id="start-city-about" class="settings-about"></p>
+						<button id="dev-reload" type="button" hidden>Reload to apply</button>
 					</section>
 					<!-- Experimental (#255): one switch per feature still being tried,
 				     from EXPERIMENTS in src/core/experiments.ts. Hidden when empty or locked. -->

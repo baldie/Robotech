@@ -35,6 +35,9 @@ describe('the MIA screen hides the HUD (#1286)', () => {
 						'sound',
 						'experiments-reload',
 						'experiments-lock',
+						// The Dev section's (#2024), in the menu too.
+						'start-city',
+						'dev-reload',
 						'build',
 						'resume',
 						'crash-clear',

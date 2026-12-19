@@ -16,11 +16,13 @@ import {
 	shotFrom,
 	stepAlert,
 	type Alert,
+	type AlertTuning,
 	type Racket,
 	type Seen
 } from './alert';
 import type { Lead } from './lead';
 import { roamRules, roamWorld, sheltered, startRoam, stepRoam, type Quarry } from './roam';
+import { skilled } from './skill';
 
 const layout = cityLayout(7);
 const world = roamWorld(layout, cityWorld(layout));
@@ -343,5 +345,69 @@ describe('a spotted foe and your fire (#2069)', () => {
 			if (a.state === 'spotted') expect(a.at).toEqual(last);
 		}
 		expect(a.state).toBe('heard');
+	});
+});
+
+describe('spotted foe regaining sight before lostMs (#2094)', () => {
+	const look = facing(eyeUp, street);
+	const behind = facing(eyeUp, { x: -400, y: 50, z: boulevard });
+	const pilot: Seen = { position: street, afoot: true };
+	const gruntAlert = skilled(roamRules(world, undefined, 1, ALERT), 'tactical').rules.alert!;
+
+	function stepSeries(
+		tuning: AlertTuning,
+		phases: readonly { readonly look: Quat; readonly quarry: Seen; readonly seconds: number }[]
+	) {
+		let a = createAlert();
+		const raised: string[] = [];
+		const droppedWhileSeeing: number[] = [];
+		let tMs = 0;
+		for (const phase of phases) {
+			const steps = Math.round((phase.seconds * 1000) / STEP_MS);
+			for (let k = 0; k < steps; k++) {
+				const was = a.state;
+				const step = stepAlert(a, world, eyeUp, phase.look, phase.quarry, STEP_MS, tuning);
+				tMs += STEP_MS;
+				a = step.alert;
+				if (step.raised) raised.push(step.raised);
+				if (was === 'spotted' && a.state !== 'spotted' && a.sees) droppedWhileSeeing.push(tMs);
+			}
+		}
+		return { alert: a, raised, droppedWhileSeeing };
+	}
+
+	it('a grunt keeps you spotted when you duck away for 2 s and step back into view', () => {
+		const reappear: Seen = { position: { x: 10, y: 0, z: boulevard }, afoot: true };
+		const out = stepSeries(gruntAlert, [
+			{ look, quarry: pilot, seconds: 2 },
+			{ look: behind, quarry: pilot, seconds: 2 },
+			{ look, quarry: reappear, seconds: 4 }
+		]);
+		expect(out.droppedWhileSeeing).toEqual([]);
+		expect(out.raised).toEqual(['spotted']);
+		expect(out.alert.state).toBe('spotted');
+		expect(out.alert.at).toEqual(reappear.position);
+	});
+
+	it('an officer keeps you spotted when you duck away for 4.8 s and step back into view', () => {
+		const out = stepSeries(ALERT, [
+			{ look, quarry: pilot, seconds: 1 },
+			{ look: behind, quarry: pilot, seconds: 4.8 },
+			{ look, quarry: pilot, seconds: 2 }
+		]);
+		expect(out.droppedWhileSeeing).toEqual([]);
+		expect(out.raised).toEqual(['spotted']);
+		expect(out.alert.state).toBe('spotted');
+	});
+
+	it('a grunt that genuinely loses you past lostMs still drops to heard and re-spots on return', () => {
+		const out = stepSeries(gruntAlert, [
+			{ look, quarry: pilot, seconds: 2 },
+			{ look: behind, quarry: pilot, seconds: 3 },
+			{ look, quarry: pilot, seconds: 2 }
+		]);
+		expect(out.droppedWhileSeeing).toEqual([]);
+		expect(out.raised).toEqual(['spotted', 'spotted']);
+		expect(out.alert.state).toBe('spotted');
 	});
 });
