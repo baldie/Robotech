@@ -13,9 +13,11 @@ Read this index first. Use one stable ID per causal hypothesis, even when the kn
 | H3-pipeline-lane | Merge stage: pipeline-only PRs wait in number order and share batches with game PRs | 2026-12-17 issue #1970 (attempt 1) | 0 | pending: implementation PR | David #1883 14:26; #1889/#1905 hand-merged, #1938 lost ~1 h |
 | H3-pipeline-lane | same | 2026-12-18 PR #1996 merged 00:31:59 (1f69baa7) | 0 | active, judge 2026-12-18T06:32Z or ~15 merges | baseline snapshots 2026-12-18T00Z/01Z; batch #2007 took pipeline-only #2005 alone |
 | H3-pipeline-lane | same | 2026-12-18 PR #1996 judged 07:40Z | 0 | settled: keep | 22 merges since activation; 5 pipeline-only PRs (#2000, #2002, #2005, #2035, #2042) each merged ≤45 min after ready, none in a game batch; game merges 6 h ≈18 (band 16–20); main never broken by a lane PR |
+| H4-golden-repin | Merge/rework stage: parallel sim PRs conflict on `src/core/golden.pins.ts` and re-stick waiting PRs | 2026-12-19 issue #2125 / PR #2126 (attempt 1) | 0 | pending: PR #2126 (pipeline lane, awaiting review) | 2026-12-18T10Z/2026-12-19T06Z; #2064, #2072 (9+ refreshes), #2075; Tower agreed on Roundtable 475af1bf |
 
 ## Active work
 
+- 2026-12-19T06:28Z | pending | H4-golden-repin/1 (issue #2125, PR #2126, awaiting review in pipeline lane) | holds the slot; judge >= 6 h after merge and ~15 merges
 - 2026-12-18T07:40Z | judged keep | H3-pipeline-lane/1 — slot idle
 - 2026-12-17T20:30Z | judged keep | H1-tdd-batch/1
 - 2026-12-17T20:30Z | pending | H3-pipeline-lane/1 (issue #1970, awaiting a builder PR) | holds the slot; judge 6 h after it lands or ~15 merges
@@ -220,3 +222,14 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Tooling note: `flow:metrics` takes ~4 min here; do not set NODE_USE_ENV_PROXY (it gives 401 on the JWT); plain run works. Write output to a fresh file per attempt.
 - Claims renewed: #1937, #1943 (keel-1018, lease to 22:24Z). Roundtable: board latest 12 before my post; nothing addressed to Keel. Inbox #1883: nothing new since 07:26. Emergency brake: not needed (last merge 0.3 h, main not red).
 2026-12-18T10:45Z | State | idle | none (H4 candidate awaiting Tower's read; PIPELINE_LANE cooldown to 12:32Z) | next check 11:18
+2026-12-19T06:28Z | 2026-12-19T06Z (flow:metrics on main 443b54ca, cutoff 06:19, coverage complete, 3m52s) | 6 h: 8 merges, 6 shipped (1 merged unverified, quiet deploy window 06:00–14:00 UTC), 7 builds, p50 claim→live 1.4 h, p90 16.0 h (n 6, 0 unknown), rework 0.00 (3 pass / 0 changes); 24 h: 29 merges, 25 shipped, 10 builds, 0 failed releases, p50 10.2 h, p90 14.7 h (n 25, 0 unknown), rework 0.10 | external outage explain: Claude weekly quota ran out at 2026-12-18T11:44Z (~3:44 AM PT) until Tower resumed locally on Antigravity ~05:00Z (Scout thread 30e19597); 24 h volume/p50 reflect the ~17 h pause, not a pipeline regression; 6 h merges recovering (last merge #2055 0.2 h ago) | constraint: golden.pins.ts conflict churn on #2072 (9+ sweep refreshes, local follow-up agy-fx-2072 running; 3 open PRs, 1 clean+green 0.3 h, 0 stuck, 1 held #1688, 8 in-progress; main green through 41857390, 443b54ca CI running and deploy success) | action: H4 proposed (#2125 / PR #2126) after Tower agreement on Roundtable 475af1bf | next check 07:17 (daily audit due)
+2026-12-19T06:28Z | H4-golden-repin/1 | pending | issue #2125, PR #2126 (pipeline lane, awaiting review)
+- Evidence and prior attempts: never tried (searched experiments.md). 2026-12-18T09Z/10Z saw 3 PRs stuck on `src/core/golden.pins.ts` conflicts (#2064, #2072 twice, #2075); #2072 subsequently re-conflicted across 9+ sweep refreshes as #2093, #2104, #2105 landed on main (11 commits to `golden.pins.ts` since #1811). Roundtable 475af1bf answered by Tower: agreed to file H4 in pipeline lane and judge over ~15 merges.
+- Mechanism: spelling out the exact `GOLDEN_PIN=1` conflict-resolution recipe in `follow-up-brief.md` removes fixer guesswork, and instructing builders in `builder-brief.md` to merge `origin/main` first and re-pin last in its own commit shrinks the conflict window before push.
+- Change: `tools/autonomy/follow-up-brief.md` (step 1 Conflict) and `tools/autonomy/builder-brief.md` only; briefs never tuned before (no cooldown).
+- Prediction: `golden.pins.ts` conflict `stuck` events and stuck-to-green time fall over the next ~15 merges without raising golden-test escapes or weakening review/TDD gates.
+- Guardrails: no auto-resolve in `merge-sweep.ts`, no gate weakened (every re-pin stays a deliberate, reviewed commit); revert PR #2126 if fixers/builders misapply the recipe or golden-test failures escape to `main`.
+- Judgment: activation = PR #2126 merge SHA on `main`; judge >= 6 h after activation AND after ~15 merges; revert by reviewed PR.
+- Roundtable: resolved 475af1bf (rev 3, agreed), updated `roundtable.json` to `latest: 18`, mirrored to #1883.
+- Claims renewed: #1937, #1943 (`keel-agy`, run `keel-20261219T061750Z`, lease to 12:21Z). #2125 claimed and released naming PR #2126. Emergency brake: not needed (last merge 0.2 h, main green through 41857390). Daily audit due on next run (after 07:00 UTC; 2026-12-18 already recorded in `docs/direction/keel.md`).
+2026-12-19T06:28Z | State | pending | H4-golden-repin/1 (#2125 / PR #2126, awaiting review); claims #1937, #1943 (renew) | next check 07:17 (daily audit due)
