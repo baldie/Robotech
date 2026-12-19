@@ -12,6 +12,7 @@
 | `AcUnits.count` scans all city AC units inside `InstanceSet.updateFixed` → cache in O(1) via `Attachments.version` | 1 | kept (PR #2137, #2136) | E3 |
 | `nextGear` scans all `sim.solid` boxes via `floorBelow` every 60 Hz step → use `floorIndex` | 0 | open (#2138) | E3 |
 | `kitFrame.instanceMatrix` allocates 16-element arrays per instance in `updateFixed` | 0 | open (#2139) | E3 |
+| Remote Veritechs (`?mpghosts=7`) draw unmerged parts in `sun_CSMShadowMap` (`~1,215` draws/frame) → multi-craft `CasterStandIn` (`addStandIn` + `swapStandIns`) | 1 | kept (PR #2173, #2171) | E4 |
 
 ## Experiments
 
@@ -83,3 +84,30 @@
   - Review PR #2137 once CI/visual pass.
   - Benchmark/fix #2138 (`nextGear` -> `floorIndex`) and #2139 (`kitFrame.instanceMatrix` zero-alloc) to pull `street --live` `p95` under `13.33 ms` on PC and reduce phone CPU.
   - Investigate `City shadow 0/1` redrawing every frame during flight (`~120` draws/frame on PC) and rotate to combat/missiles scenario.
+
+### E4 — Playbook §4 combat & multiplayer rotation + remote Veritech `CasterStandIn`
+
+- **Status:** kept
+- **Commit:** `f20e6b74` (baseline) → `13cc31e5` · **PR:** #2173 (closes #2171)
+- **Device / profile:** `david-pc` (RTX 4070 SUPER D3D11, `1920x1080`, uncapped, quiet hardware `local 1 of 2`) and `cloud-phone-emulated` (Pixel 7, 4x CPU)
+- **Scenario:** `perf:city --poses street --live --query mpghosts=7` (5 reps × 3 s) on `david-pc` and `--phone`; wider suite: `street --live` (0 ghosts) on `david-pc` and `--phone`, plus `chase --live --query wave=3` (combat rotation, 5 reps × 3 s) on `david-pc`
+- **Prior attempts:** never tried (E2/E3 only measured single-player local fighter CSM cost)
+- **Hypothesis:** `lighting.standIn` (`src/render/lighting/index.ts:168`) only held a single `CasterStandIn` slot for the local player's craft, so `castingCopy` (`src/render/mp/remoteCraft.ts:166`) drew all ~160 unmerged opaque parts of every remote Veritech into `sun_CSMShadowMap` (`1,153–1,245` CSM draws/frame on PC, `658–822.5` on `--phone`), pushing 8-player multiplayer (`?mpghosts=7`) on David's PC to `12.1 ms p50 / 19.2 ms p95` (`1,887` total draws/frame, failing 60 FPS `16.67 ms`). Generalizing `Lighting` to a `Set<CasterStandIn>` (`addStandIn` + `swapStandIns`, built once per frame across sampled cascades) and wiring `game.standIn` through `startMpTabs` -> `castingCopy` should cut `sun_CSMShadowMap` draws by >85% and pull David's PC `mpghosts=7` `p95` under `16.67 ms`.
+- **Rejection criterion:** `sun_CSMShadowMap` draws do not drop as predicted, `david-pc` / `--phone` frame-time improvement does not exceed rep-to-rep spread, or any unit test / `perf:same` regression occurs.
+- **Before / after (`street --live --query mpghosts=7`, 5 reps × 3 s):**
+  - **`david-pc` (`RTX 4070 SUPER`, `1920x1080`):**
+    - Before (`f20e6b74`): `p50` `12.1 ms` (`82.6 FPS`), `p95` **`19.2 ms`**, `step` `2.3 ms`, `render` `9.8 ms` (`targets` `1.8 ms`), `gpu` `7.9 ms`, total draws `1,887` (`930–1,952`), `sun_CSMShadowMap` **`1,153.0–1,244.5`** draws/frame (interior) / `658.0–875.7` (edge), heap `168.9 MB`.
+    - After (`13cc31e5`): `p50` **`9.9 ms`** (`101.0 FPS`), `p95` **`15.3 ms`**, `step` `2.1 ms`, `render` **`7.8 ms`** (`targets` **`0.6 ms`**), `gpu` **`4.5 ms`**, total draws **`685`** (`330–751`), `sun_CSMShadowMap` **`98.1–106.5`** draws/frame (interior) / **`56.0–91.4`** (edge), heap `167.8 MB`. Cut `1,111–1,138` CSM draws/frame (`-91.5%`), `-43%` GPU time, and brought `p95` under `16.67 ms` (`15.3 ms`).
+  - **`--phone` (Pixel 7 + 4x CPU):**
+    - Before (`f20e6b74`): `p50` `79.4 ms` (`12.6 FPS`), `p95` `190.4 ms`, `step` `20.9 ms`, `render` `50.2 ms` (`targets` `8.5 ms`), `gpu` `29.5 ms`, total draws `972` (`817–1,036`), `sun_CSMShadowMap` `658.0–822.5` draws/frame.
+    - After (`13cc31e5`): `p50` **`72.3 ms`** (`13.8 FPS`), `p95` `186.4 ms`, `step` `20.5 ms`, `render` **`44.8 ms`** (`targets` **`3.0 ms`**), `gpu` **`19.0 ms`**, total draws **`369`** (`216–439`), `sun_CSMShadowMap` **`54.3–66.2`** draws/frame (`-91.5%` to `-92.0%`, `-603` draws/frame, `-5.4 ms` render CPU, `-10.5 ms` GPU).
+- **Wider suite:**
+  - `david-pc` single-player `street --live` (quiet hardware, 5 reps): before (`f20e6b74`) `p50 5.5 ms` (`4.8–5.9`), `p95 10.0 ms` (`6.3–11.3`), `step 1.2`, `render 4.1`, `gpu 2.0`, `CSM 7.0`; after (`13cc31e5`) `p50 5.2 ms`, `p95 9.3 ms`, `step 1.2`, `render 4.0`, `gpu 1.9`, `CSM 7.0` — holds `<= 13.33 ms` target cleanly (confirming E3's `11.7/22.1 ms` was competing local builder CPU load).
+  - `david-pc` combat rotation `chase --live --query wave=3` (5 reps): `p50 3.7 ms` (`270.3 FPS`), `p95 4.9 ms`, `step 0.7`, `render 2.9`, `gpu 1.2`, `draws 191` (`191–273`), `sun_CSMShadowMap 14.0–28.0` draws/frame (`205k–410k` tris/frame) — holds `<= 13.33 ms`.
+  - `--phone` single-player `street --live` (5 reps): `p50 34.8 ms` (`28.7 FPS`), `p95 67.9 ms`, `step 11.4`, `render 25.4`, `gpu 5.9`.
+- **Visual evidence:** `perf:same` (`f20e6b74` vs `13cc31e5`): `spare` `8,405 px` vs `8,685 px` noise (`same`); `street` `5,065 px` vs `5,506 px` noise (`same`); `street&mpghosts=7` `7,864 px` vs `13,067 px` noise (`same`).
+- **Outcome:** Kept (PR #2173, closes #2171). Note: camera-pass draws for remote Veritechs (`+187–205` draws across 7 remote craft) remain unmerged because remote craft apply per-seat `renderOverlay` / `overlayColor` tints (`remoteCraft.ts:66`), which `createCraftSnapshot` does not yet preserve.
+- **Rollback:** revert PR #2173.
+- **Next action:**
+  - Verify PR #2173 lands cleanly; test overlay-preserving `createCraftSnapshot` for remote Veritechs (`~200` camera draws -> `~30` in `mpghosts=7`) to push PC 8-player `p95` from `15.3 ms` under `13.33 ms`.
+  - Tackle #2138 (`heightAbove` -> `FloorIndex`) and #2139 (`kitFrame.instanceMatrix` zero-alloc) to cut `--phone` `step` (`11.4 ms`) and `render` (`25.4 ms`) CPU, and rotate to simultaneous building destruction / mode transitions (playbook §4).
