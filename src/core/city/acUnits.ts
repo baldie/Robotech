@@ -399,6 +399,10 @@ export class AcUnits {
 	private unheard: AcUnit[] = [];
 	/** Let go, still falling or crushing: what the view writes again. */
 	private live: AcUnit[] = [];
+	private fallsVersion = 0;
+	private cachedCount = 0;
+	private cachedAttachmentsVersion = -1;
+	private cachedFallsVersion = -1;
 
 	constructor(
 		readonly layout: CityLayout,
@@ -445,9 +449,17 @@ export class AcUnits {
 
 	/** Units let go, and gone, so far: for the view to know whether to pose at all. */
 	get count(): number {
+		const av = this.attachments.version;
+		if (this.cachedAttachmentsVersion === av && this.cachedFallsVersion === this.fallsVersion)
+			return this.cachedCount;
 		let gone = 0;
-		for (const u of this.units) if (!this.falls.has(u) && this.isGone(u)) gone++;
-		return this.falls.size + gone;
+		if (this.attachments.hasAnyFallen) {
+			for (const u of this.units) if (!this.falls.has(u) && this.isGone(u)) gone++;
+		}
+		this.cachedAttachmentsVersion = av;
+		this.cachedFallsVersion = this.fallsVersion;
+		this.cachedCount = this.falls.size + gone;
+		return this.cachedCount;
 	}
 
 	/**
@@ -512,6 +524,7 @@ export class AcUnits {
 			turn: (rnd() * 2 - 1) * AC_UNITS.turn
 		};
 		this.falls.set(u, state);
+		this.fallsVersion++;
 		// Off its wall: from now on it goes with whatever it lands on (a podium's roof), or stays (the street).
 		const lies = { x: u.rest.x, y: u.rest.y + 0.1, z: u.rest.z };
 		const on = this.attachments.restingOn(lies);
@@ -555,6 +568,7 @@ export class AcUnits {
 	/** A new run: every unit back on its wall. */
 	reset(): void {
 		this.falls.clear();
+		this.fallsVersion++;
 		this.attachments.reset();
 		this.unheard = [];
 		this.live = [];
