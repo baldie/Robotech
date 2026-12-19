@@ -14,7 +14,7 @@
 // it `interior-only`, the lamps `vfx`). Taste: materials, a guess not yet seen
 // by David.
 import type { Volume } from '../../core/city/bunker';
-import { roomAir } from '../../core/city/bunker';
+import { BUNKER, roomAir } from '../../core/city/bunker';
 import type { CityLayout } from '../../core/city/layout';
 import type { SpacyHangar } from '../../core/city/spacyHangar';
 import { PASSAGE, type SpacyPassage } from '../../core/city/spacyPassage';
@@ -309,13 +309,18 @@ export function passageDoorAt(p: SpacyPassage, open: number): P {
 	return [d.at.x + (along[0]! / w) * k, d.y0, d.at.z + (along[1]! / w) * k];
 }
 
-/** Whether an eye at `eye` may see the passage: under the street, and near it on plan. */
+/**
+ * Whether an eye at `eye` may see the passage: from the bunker's entrance,
+ * stairs or room (under the blockhouse roof, `ground + BUNKER.houseHeight`)
+ * and near it on plan. Above the blockhouse roof the street and roof cover it;
+ * on the entrance stairs and landing the pilot's eye is above street level (#2109).
+ */
 export function passageShown(
 	p: SpacyPassage,
 	ground: number,
 	eye: { x: number; y: number; z: number }
 ): boolean {
-	if (eye.y > ground - 0.5) return false;
+	if (eye.y > ground + BUNKER.houseHeight) return false;
 	const reach = 30;
 	return [p.slot, ...p.air].some(
 		(v) =>
