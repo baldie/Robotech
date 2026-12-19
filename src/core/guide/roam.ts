@@ -96,14 +96,7 @@ import {
 } from './alert';
 import { CREAK_IDLE, stepCreak, turnRate, type Creak } from './creak';
 import type { MindState } from '../mind/learned';
-import {
-	airStep,
-	lowAhead,
-	REGULT_BOOSTERS,
-	refill,
-	type Boosters,
-	type LowAt
-} from '../mind/boosters';
+import { airStep, lowAhead, refill, type Boosters, type LowAt } from '../mind/boosters';
 import { SKILLS, skilled, type Skills } from './skill';
 import { HIGHGROUND, createPerch, highOf, stepPerch, type Highs, type Perch } from './highground';
 import { streetField, streetsTo } from './wayfind';
@@ -702,9 +695,8 @@ export interface RoamRules {
 	 * Hops only for a reason (#1394, David: "reduce the hopping unless it's for
 	 * a reason. Right now it seems random"), with body language on
 	 * (core/foes/mien): a walker no longer hops on a timer as it simply walks.
-	 * It hops closing on you fast or backing off (the urgent gap), a Regult over
-	 * a car or low wall in its way, a Glaug's boost over one (#770), and its
-	 * stuck watchdog's hop (#1104). Absent or false: a hop every few seconds.
+	 * A Regult hops only to clear a low obstacle (#2112). The Glaug keeps
+	 * its urgent hops and boost-hover (#770). Absent or false: timed hops.
 	 */
 	readonly reasonedHops?: boolean;
 	/**
@@ -2171,8 +2163,8 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 			r,
 			walker.boosters
 				? popUp(ahead(w, lead.position, vx, vz, walker.boosters), lift)
-				: rules.reasonedHops
-					? ahead(w, lead.position, vx, vz, REGULT_LOOK)
+				: rules.reasonedHops && walker.grounded && !walker.earthbound && walker.hopMs <= dtMs
+					? traversal(w, from, node, lead.position, vx, vz, t.legs)
 					: null,
 			!!rules.reasonedHops
 		);
@@ -2466,13 +2458,39 @@ function popUp(low: Ahead | null, lift: number): Ahead | null {
 }
 
 /**
- * What a Regult looks out for in its way (#1394, `reasonedHops`): a car or a
- * low wall (under 12 m) within 14 m ahead, which it hops; it never hovers.
+ * Regult (#2112): only leave the ground for a low obstacle ahead, with
+ * room to land on this street. Project the hop at its current velocity.
+ * Something already underfoot is too late to jump and cannot start a loop.
  */
-const REGULT_LOOK: Boosters = {
-	...REGULT_BOOSTERS,
-	hover: { clear: 0, look: 14, low: 12, ms: 0, refillMs: 1, ready: 1, climb: 0 }
-};
+function traversal(
+	w: RoamWorld,
+	from: Node2,
+	node: Node2,
+	at: Vec3,
+	vx: number,
+	vz: number,
+	legs: RoamTuning['legs']
+): Ahead | null {
+	const speed = Math.hypot(vx, vz);
+	if (!w.lows || speed <= 2) return null;
+	const low = lowAt(w.lows, LOW_TOP);
+	if (low(at.x, at.z, LEG_REACH)) return null;
+	const flight = (2 * legs.hop) / legs.gravity;
+	const dx = vx / speed,
+		dz = vz / speed;
+	const reach = speed * flight;
+	const top = lowAhead(low, at.x, at.z, dx, dz, Math.min(14, reach), LEG_REACH);
+	if (!top) return null;
+	const end = { x: at.x + vx * flight, z: at.z + vz * flight };
+	if (!onStreet(w, from, node, end) || low(end.x, end.z, LEG_REACH)) return null;
+	// Reject tall or broad obstacles the arc would pass through on either side.
+	for (let d = LEG_REACH; d < reach; d += LEG_REACH) {
+		const t = d / speed;
+		const height = t * (legs.hop - (legs.gravity * t) / 2);
+		if (low(at.x + d * dx, at.z + d * dz, LEG_REACH) > height) return null;
+	}
+	return { under: 0, ahead: top };
+}
 
 /** Where its legs reach round its line: a Glaug's hull is about this wide each side, metres. */
 const LEG_REACH = 4;
@@ -2523,8 +2541,8 @@ function stride(
 	const floor = was.stand + (was.ground ?? 0);
 	const urgent = action === 'wary' || (action === 'hunt' && charging);
 	const gap = urgent ? w.urgentHopMs : w.hopMs;
-	// Hops only for a reason (#1394): in a hurry, or something low in its way.
-	const cause = !reasoned || urgent || (!!low && low.ahead > 0);
+	// Urgency shortens recovery but never triggers a Regult hop (#2112).
+	const cause = !reasoned || low !== null;
 	if (was.grounded) {
 		const walked = was.stride + ground * dt;
 		let hopMs = Math.min(was.hopMs, gap[1]) - dt * 1000;
