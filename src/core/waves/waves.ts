@@ -39,6 +39,7 @@ import { DOORS } from '../arrival/doors';
 import { seeded } from '../breach/random';
 import { createHealth, isDown, TIERS, type Tier } from '../combat/damage';
 import type { Drop, Lead } from '../guide/lead';
+import type { ExtraLook } from '../foes/pods';
 import { ROAM } from '../guide/roam';
 import { clamp, decay, slerp, sub, type Quat, type Vec3 } from '../math';
 import { lookRotation } from '../mission/sequencer';
@@ -55,6 +56,12 @@ export interface Slot {
 	 * not Miriya, who cannot die on wave 3 and again on wave 5. Render reads it.
 	 */
 	readonly ace?: true;
+	/**
+	 * The look it wears over its role's (#2047, `withSuits`): the Male Power
+	 * Armor on a tactical pod's slot, its hits and mind the pod's. Render and
+	 * the body read it (core/foes/pods `foeModel`).
+	 */
+	readonly look?: ExtraLook;
 	/**
 	 * Its edge (#1824): how many endless waves past the cap and the
 	 * all-officer mix it came, each a step sharper, better armed and, later,
@@ -124,10 +131,51 @@ export function withRau(slots: readonly Slot[], index: number, t: typeof RAU = R
 	return out;
 }
 
-/** Wave `index`'s foes (#1834): its slots (`waveSlots`), with its green Queadluun-Rau unless `?rau=off`. */
+/**
+ * The Male Power Armor (#2047, David: "for more diversity"): from the SD
+ * Macross Collection, the Zentraedi battle suit (Canon.md) as a look some
+ * tactical battle pods wear. In each wave from wave `from` (0 the first, so
+ * wave 2), the last tactical escort and every other one before it wear it:
+ * one of wave 2's two pods. Its role, hits and mind stay the pod's, so a wave
+ * is more varied and no harder; never the lead, so never the intruder you
+ * followed in. `?sdfoes=off` (`sim`, Options > Experimental) is the kill
+ * switch. Taste call (taste:pacing): the share is a guess, not yet seen by David.
+ */
+export const SUITS = { from: 1 } as const;
+
+/** Wave `index`'s slots with its Male Power Armor (#2047): every other tactical escort, from the back. */
+export function withSuits(slots: readonly Slot[], index: number, t: typeof SUITS = SUITS): Slot[] {
+	const out = [...slots];
+	if (index < t.from) return out;
+	let nth = 0;
+	for (let k = out.length - 1; k >= 1; k--) {
+		const slot = out[k]!;
+		if (slot.role !== 'tactical' || slot.look) continue;
+		if (nth++ % 2 === 0) out[k] = { ...slot, look: 'battlesuit' };
+	}
+	return out;
+}
+
+/**
+ * Wave `index`'s foes (#1834): its slots (`waveSlots`), with its green
+ * Queadluun-Rau unless `?rau=off`, and its Male Power Armor (#2047) unless
+ * `?sdfoes=off`.
+ */
 export function waveFoes(tuning: WaveTuning, index: number, waves: Waves): readonly Slot[] {
 	const slots = waveSlots(tuning, index, waves);
-	return tuning.rau === false ? slots : withRau(slots, index);
+	const raus = tuning.rau === false ? slots : withRau(slots, index);
+	return tuning.sdfoes === false ? raus : withSuits(raus, index);
+}
+
+/** `?sdfoes=off` (#2047), `sim`: no Male Power Armor in the waves. On otherwise. */
+export function pickSdFoes(search: string): boolean {
+	const raw = new URLSearchParams(search).get('sdfoes')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
+}
+
+/** The waves with the SD foes' kill switch read (#2047): `sdfoes: false` with `?sdfoes=off`. */
+export function withSdFoesSwitch(tuning: WaveTuning | null, search: string): WaveTuning | null {
+	return tuning && !pickSdFoes(search) ? { ...tuning, sdfoes: false } : tuning;
 }
 
 /** `?rau=off` (#1834), `sim`: no green Queadluun-Rau in the waves. On otherwise. */
@@ -198,6 +246,8 @@ export type WaveTuning = Omit<typeof WAVES, 'lineup'> & {
 	readonly lineup: readonly (readonly Slot[])[];
 	/** False (`?rau=off`, #1834): no green Queadluun-Rau in the waves. Absent: they fly from wave 3. */
 	readonly rau?: false;
+	/** False (`?sdfoes=off`, #2047): no Male Power Armor in the waves. Absent: some tactical pods wear it from wave 2. */
+	readonly sdfoes?: false;
 	/**
 	 * The wave a run opens on, 0 the first (capture and debug only, `?wave=3`):
 	 * past the first, the run opens with the intruder down and the ceiling
@@ -330,6 +380,7 @@ export function dropFoe(
 		health: slotHealth(slot),
 		role: slot.role,
 		...(slot.ace ? { ace: true as const } : {}),
+		...(slot.look ? { look: slot.look } : {}),
 		...edgeOn(slot),
 		...(slot.bay ? { bay: slot.bay } : {}),
 		drop: { delayMs, to, speed: 0 }
@@ -392,6 +443,7 @@ function wallFoe(
 		health: slotHealth(slot),
 		role: slot.role,
 		...(slot.ace ? { ace: true as const } : {}),
+		...(slot.look ? { look: slot.look } : {}),
 		...edgeOn(slot),
 		...(slot.bay ? { bay: slot.bay } : {}),
 		drop: {
@@ -901,9 +953,10 @@ export function pickWaves(search: string): WaveTuning | null {
 	const tuning = pickWave(params);
 	// `?siege=off` (#1836), sim: no Torrak siege walker in the endless waves.
 	const siege = params.get('siege')?.trim().toLowerCase();
-	return siege === 'off' || siege === '0' || siege === 'false'
-		? { ...tuning, siege: false }
-		: tuning;
+	const sieged =
+		siege === 'off' || siege === '0' || siege === 'false' ? { ...tuning, siege: false } : tuning;
+	// `?sdfoes=off` (#2047), sim: no Male Power Armor on the tactical pods.
+	return withSdFoesSwitch(sieged, search);
 }
 
 /** The waves' tuning for the `?wave=` word (capture and debug). */

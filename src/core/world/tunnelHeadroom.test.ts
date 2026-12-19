@@ -47,7 +47,8 @@ const STAND: Record<FoeModelId, number> = {
 	glaug: 10.5,
 	queadluun: 0,
 	miriya: 0,
-	torrak: 11.1
+	torrak: 11.1,
+	battlesuit: 10.5
 };
 
 /** Where a foe is put down: the covered stretch, both ramps, wall to wall. */

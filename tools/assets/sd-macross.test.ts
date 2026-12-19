@@ -1,5 +1,5 @@
-// The SD Macross figures (#436): three of tipatat's "SD Macross Collection"
-// (CC-BY-4.0), baked as the `sd_macross` kit and drawn in no run. The files
+// The SD Macross figures (#436, #2047): four of tipatat's "SD Macross
+// Collection" (CC-BY-4.0), baked as the `sd_macross` kit. The files
 // themselves are loaded in sd-macross.bake.test.ts; this holds the config,
 // the committed manifest, the core tables and the credit.
 import { readFileSync } from 'node:fs';
@@ -16,13 +16,13 @@ const entry = (JSON.parse(readFileSync(join(OUT, KITS_MANIFEST), 'utf8')) as Kit
 	(e) => e.id === 'sd_macross'
 );
 
-/** Full-size heights, metres (Canon.md, The battle pods; Female Power Armor). */
-const HEIGHTS = { regult: 18.67, glaug: 16.55, miriya: 16.75 } as const;
+/** Full-size heights, metres (Canon.md, The battle pods; Female and Male Power Armor). */
+const HEIGHTS = { regult: 18.67, glaug: 16.55, miriya: 16.75, battlesuit: 16.4 } as const;
 const CREDIT =
 	'This work is based on "SD Macross Collection" (https://sketchfab.com/3d-models/sd-macross-collection-683d29bd5a974b7cb5a757a1769f3b73) by tipatat (https://sketchfab.com/tipatat) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)';
 
 describe('the SD Macross kit (#436)', () => {
-	it('has its three figures in the config, each from its own glb, kept as cut', () => {
+	it('has its four figures in the config, each from its own glb, kept as cut', () => {
 		const kit = KITS.find((k) => k.id === 'sd_macross')!;
 		expect(kit.source).toBe('assets/source/sd_macross/');
 		expect(kit.private).toBe(false);
@@ -32,16 +32,17 @@ describe('the SD Macross kit (#436)', () => {
 		expect(kit.items.map((i) => [i.id, i.file])).toEqual([
 			['regult', 'regult.glb'],
 			['glaug', 'glaug.glb'],
-			['miriya', 'miriya.glb']
+			['miriya', 'miriya.glb'],
+			['battlesuit', 'battlesuit.glb']
 		]);
 	});
 
-	it('is baked and committed: three items, one draw each, at full-size height', () => {
+	it('is baked and committed: four items, one draw each, at full-size height', () => {
 		expect(entry).toBeDefined();
 		expect(entry!.outputs).toEqual(['license.txt', 'scene.glb']);
-		expect(entry!.items.map((i) => i.id)).toEqual(['regult', 'glaug', 'miriya']);
+		expect(entry!.items.map((i) => i.id)).toEqual(['regult', 'glaug', 'miriya', 'battlesuit']);
 		// Joined by material and baked to vertex colours: one primitive an item.
-		expect(entry!.primitives).toBe(3);
+		expect(entry!.primitives).toBe(4);
 		for (const item of entry!.items) {
 			const [w, h, d] = item.size;
 			expect(h, item.id).toBeCloseTo(HEIGHTS[item.id as keyof typeof HEIGHTS], 2);

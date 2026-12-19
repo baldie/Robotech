@@ -16,6 +16,7 @@ import { defaultGuardianTuning, stepGuardian } from '../guardian/guardian';
 import type { InputIntent } from '../input/intent';
 import { STEP_MS } from '../loop';
 import { multiply, rotateVector, type Quat } from '../math';
+import { BOOST_THRUST, BURNER, plumeShape, thrustTarget } from '../exhaust/plume';
 import { defaultMissionTuning } from '../mission/sequencer';
 import { createLatch, latch, replayInput, sampleInput } from '../net/input';
 import * as onFoot from '../onfoot';
@@ -239,6 +240,49 @@ describe('taxi (#1513)', () => {
 		const { run } = flyFor(landed(), fly({ throttle: 0 }), 12);
 		expect(run.craft.speed).toBe(0);
 		expect(run.wheels).toBeTruthy();
+	});
+
+	it('cuts thruster burn to zero at 0% throttle after landing, and scales with throttle and boost (#2097)', () => {
+		const { run: stopped } = flyFor(landed(), fly({ throttle: 0 }), 12);
+		expect(stopped.craft.speed).toBe(0);
+		expect(stopped.wheels).toMatchObject({ rolling: true, taxi: true });
+		// At 0% throttle, stopped on the ground: zero thrust, zero flame, zero exit glow.
+		expect(runThrust(stopped, 0)).toBe(0);
+		const dark = plumeShape(runThrust(stopped, 0), 'main', BURNER.veritech);
+		expect(dark.length).toBe(0);
+		expect(dark.brightness).toBe(0);
+		expect(dark.glow).toBe(0);
+		expect(dark.diamonds.every((d) => d.brightness === 0)).toBe(true);
+
+		// Easing throttle up through taxi and takeoff roll grows thrust and plumes, then 0% extinguishes them.
+		const taxiLow = runThrust(stopped, 0.1);
+		const taxiMax = runThrust(stopped, LANDING.taxiThrottle);
+		const roll = runThrust(stopped, 0.7);
+		expect(taxiLow).toBeCloseTo(thrustTarget(0.1, false), 9);
+		expect(taxiMax).toBeCloseTo(thrustTarget(LANDING.taxiThrottle, false), 9);
+		expect(roll).toBeCloseTo(thrustTarget(0.7, false), 9);
+		expect(plumeShape(taxiLow, 'main', BURNER.veritech).length).toBeGreaterThan(0);
+		expect(plumeShape(taxiMax, 'main', BURNER.veritech).length).toBeGreaterThan(
+			plumeShape(taxiLow, 'main', BURNER.veritech).length
+		);
+		expect(plumeShape(roll, 'main', BURNER.veritech).length).toBeGreaterThan(
+			plumeShape(taxiMax, 'main', BURNER.veritech).length
+		);
+		expect(runThrust(stopped, 0)).toBe(0);
+
+		// Boost while landed lights full afterburner.
+		const boosted = stepRun(stopped, fly({ throttle: 0, boost: true }), r).run;
+		expect(runThrust(boosted, 0)).toBe(BOOST_THRUST);
+		expect(plumeShape(runThrust(boosted, 0), 'boost', BURNER.veritech).brightness).toBeGreaterThan(
+			0
+		);
+
+		// Airborne flight still follows throttle (0 at 0%, cruise at 50%, full on boost).
+		const airborne = flying(80, 120);
+		expect(runThrust(airborne, 0)).toBe(0);
+		expect(runThrust(airborne, 0.5)).toBeCloseTo(thrustTarget(0.5, false), 9);
+		const airborneBoost = stepRun(airborne, fly({ throttle: 0.5, boost: true }), r).run;
+		expect(runThrust(airborneBoost, 0.5)).toBe(BOOST_THRUST);
 	});
 
 	it('turns on a wide radius at full stick', () => {

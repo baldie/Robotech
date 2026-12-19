@@ -48,6 +48,13 @@ export const FOE_BODIES: Readonly<Record<FoeModelId, readonly BodyPart[]>> = {
 		{ center: { x: 0, y: 12.4, z: 0 }, half: { x: 7.9, y: 4.7, z: 5.25 } },
 		{ center: { x: 0, y: 4, z: 0.5 }, half: { x: 5.7, y: 4, z: 3.7 } }
 	],
+	// The Male Power Armor (#2047, 13.3 x 16.4 x 9.9 m): its torso, shoulder
+	// pods, arms and the gun held forward in its left hand (+x as loaded, after
+	// glTF's x mirror), from the hips up; its legs and feet under them.
+	battlesuit: [
+		{ center: { x: 1, y: 11, z: 1.4 }, half: { x: 6.6, y: 5.4, z: 4.9 } },
+		{ center: { x: 0, y: 2.8, z: 0 }, half: { x: 4.2, y: 2.8, z: 3.2 } }
+	],
 	// Flying, on its bob: one block about its body.
 	queadluun: [{ center: { x: 0, y: 0, z: 0 }, half: { x: 4, y: 8.4, z: 4.2 } }],
 	// Miriya (#1289), about her pivot, her soles 8.4 m under it (11.8 x 18.7 x
@@ -71,7 +78,7 @@ function upright(q: Quat): Quat {
 /** One foe's body boxes where it stands now; none while it is down. */
 export function foeBody(foe: Lead, pods: PodTuning | null | undefined): Box[] {
 	if (!leadAlive(foe)) return [];
-	const model = foeModel(foe.role, pods);
+	const model = foeModel(foe, pods);
 	const stand = foe.walker ? (FOE_LOOKS[model].stand ?? 0) : 0;
 	const orientation = upright(foe.orientation);
 	const soles = { x: foe.position.x, y: foe.position.y - stand, z: foe.position.z };

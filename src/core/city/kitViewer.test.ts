@@ -19,7 +19,8 @@ describe('the kit viewer (#436)', () => {
 		expect(placements.map((p) => p.item)).toEqual([
 			'sd_macross/regult',
 			'sd_macross/glaug',
-			'sd_macross/miriya'
+			'sd_macross/miriya',
+			'sd_macross/battlesuit'
 		]);
 		for (const p of placements) {
 			expect(p.y).toBe(0);

@@ -2000,7 +2000,7 @@ function machineKind(run: Run): BodyKind {
 }
 
 /** A foe's kind as a body: the model it wears. */
-const foeKind = (foe: Lead, rules: RunRules): BodyKind => foeModel(foe.role, rules.pods);
+const foeKind = (foe: Lead, rules: RunRules): BodyKind => foeModel(foe, rules.pods);
 
 /**
  * Every body of the run this step (#971 S3), with who each is: the machine
@@ -2554,7 +2554,7 @@ function stereoOfHold(sites: CassetteSites, hold: Vec3): Vec3 {
 function held(foe: Lead, rules: RunRules, quarry: Quarry): Lead {
 	const c = rules.cassette!;
 	// A figure that stands as it flies (#1289, Miriya) is not stood up out of the armour's pitch.
-	const pitched = FOE_LOOKS[foeModel(foe.role, rules.pods)].source.kind === 'craft';
+	const pitched = FOE_LOOKS[foeModel(foe, rules.pods)].source.kind === 'craft';
 	// Facing the boombox it was held by (#1482): the one its spot stands before.
 	const out = stepHeld(foe, stereoOfHold(c.sites, foe.transfix!.hold), STEP_MS, c.tuning, pitched);
 	if (foe.transfix?.state !== 'reeling' || out.transfix?.state !== 'woken' || !out.roam) return out;
@@ -3150,7 +3150,7 @@ function talked(step: RunStep, was: Run, rules: RunRules): RunStep {
 		calls.set(k, (why === 'sweep' && swept) || now.roam.alert?.at || now.position);
 	});
 	if (!calls.size) return step;
-	const foes = converse(after, calls, (f) => gestureOf(foeModel(f.role, rules.pods)), t);
+	const foes = converse(after, calls, (f) => gestureOf(foeModel(f, rules.pods)), t);
 	return { ...step, run: withFoes(run, foes) };
 }
 
@@ -3408,7 +3408,7 @@ function foesPosed(step: RunStep, rules: RunRules): RunStep {
 	const { run } = step;
 	const posed = (foe: Lead): Lead => {
 		if (!leadAlive(foe)) return foe;
-		const model = foeModel(foe.role, rules.pods);
+		const model = foeModel(foe, rules.pods);
 		if (model === 'regult') return stepCuriosity(foe, STEP_MS, rules.cassette?.tuning.turnMs);
 		if (model !== 'queadluun') return foe;
 		const rau = stepRauPose(
@@ -3458,7 +3458,7 @@ function mienWorld(rules: RunRules): MienWorld | null {
 /** A roaming foe's mien (#1394, core/foes/mien), after its step: `foe` before it, `lead` after. */
 function minded(lead: Lead, foe: Lead, rules: RunRules, salt: number): Lead {
 	if (!rules.mien || !lead.roam) return lead;
-	const model = foeModel(lead.role, rules.pods);
+	const model = foeModel(lead, rules.pods);
 	const mien = stepMien(
 		foe,
 		lead,
@@ -3837,7 +3837,7 @@ function raidStep(run: Run, rules: RunRules) {
 		const land = occ
 			? to.map((p, k) => {
 					const ground = street(p.x, p.z);
-					const model = foeModel(slots[k]?.role, rules.pods);
+					const model = foeModel(slots[k], rules.pods);
 					return ground === null ? null : ground + standOf(model);
 				})
 			: undefined;
@@ -3978,7 +3978,7 @@ function lamed(was: Lead, foe: Lead, hit: Hit, index: number, rules?: RunRules):
 	const t = rules?.mien;
 	if (!t || !hit.at || !foe.walker || foe.mien?.limp != null) return foe;
 	if (healthFraction(foe.health) >= healthFraction(was.health) - 1e-9) return foe;
-	const rig = FOE_LOOKS[foeModel(foe.role, rules.pods)].rig;
+	const rig = FOE_LOOKS[foeModel(foe, rules.pods)].rig;
 	if (!rig) return foe;
 	const limp = legStruck(foe, hit.at, foe.walker.stand, rig.leg.hip.y);
 	if (limp === null) return foe;
@@ -6214,10 +6214,13 @@ export function controlHandedOver(before: Run, after: Run): boolean {
 export function runThrust(run: Run, throttle: number, wake = 0): number {
 	// The catapult stroke runs at full burner; the deck idles at the throttle.
 	if (run.intro?.phase === 'launch') return BOOST_THRUST;
-	// The spare on its wheels (#674): cold while nobody is in it, idling on its
-	// brakes, then full throttle (or the burner on boost) down the street.
+	// On its wheels: a landed Fighter (#1513, `taxi`) follows the throttle
+	// (#2097: zero at 0%, growing through taxi and take-off, full on boost).
+	// The spare (#674) is cold while nobody is in it, idling on its brakes,
+	// then full throttle (or the burner on boost) down the street.
 	if (run.wheels && !grounded(run.mode)) {
 		if (run.foot) return 0;
+		if (run.wheels.taxi) return thrustTarget(throttle, run.boost);
 		if (!run.wheels.rolling) return thrustTarget(0, false);
 		return thrustTarget(1, run.boost);
 	}

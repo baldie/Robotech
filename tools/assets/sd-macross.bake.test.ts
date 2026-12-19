@@ -11,7 +11,7 @@ import draco3d from 'draco3dgltf';
 import { createIO } from './run';
 
 const REPO_ROOT = resolve(fileURLToPath(import.meta.url), '../../..');
-const HEIGHTS = { regult: 18.67, glaug: 16.55, miriya: 16.75 } as const;
+const HEIGHTS = { regult: 18.67, glaug: 16.55, miriya: 16.75, battlesuit: 16.4 } as const;
 type Figure = keyof typeof HEIGHTS;
 
 /** Every vertex of a node's mesh, in world space (the nodes carry no transform). */
@@ -78,7 +78,12 @@ describe('the SD Macross figures (#436), loaded', () => {
 		});
 		const doc = await io.read(join(REPO_ROOT, 'public/assets', KITS_DIR, 'sd_macross', KIT_FILE));
 		const scene = doc.getRoot().listScenes()[0]!;
-		expect(scene.listChildren().map((n) => n.getName())).toEqual(['regult', 'glaug', 'miriya']);
+		expect(scene.listChildren().map((n) => n.getName())).toEqual([
+			'regult',
+			'glaug',
+			'miriya',
+			'battlesuit'
+		]);
 		for (const name of Object.keys(HEIGHTS) as Figure[]) checkFigure(name, vertices(doc, name));
 	});
 });
