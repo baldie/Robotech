@@ -1,23 +1,18 @@
 # Robotech
 
-A single-player 3D roguelite that runs in the browser, built with Babylon.js,
-Vite and TypeScript, deployed on Vercel.
+An unofficial, noncommercial 3D browser game built by fans.
 
-It uses the Robotech IP and is therefore non-commercial — it exists to be built
-and to be shared as a URL with friends.
+- **Game** — TypeScript, Babylon.js and Vite
+- **Networking** — Node.js and WebSockets
+- **Experimental enemy AI** — PyTorch training with compact in-browser decision tables
+- **Testing** — Vitest and Playwright
 
-## Start here
+## Rights and credits
 
-- **`CONSTITUTION.md`** — principles, authority, and product direction. Binding
-  for agents, and the fastest way for a person to understand how this project is
-  run.
-- `Canon.md` — Robotech world facts.
-- `Decisions/` — numbered records of decisions already made.
-- GitHub issues — all work, decisions and bugs.
-- `Artifacts/` — reference material, including the PocketSquire Arena
-  retrospective that informed much of the constitution.
+This project is independent of the Robotech rights holders and has no official endorsement.
+Robotech and Macross names, trademarks, characters, designs and music belong to their
+respective owners, including Harmony Gold USA, Big West and Studio Nue.
 
-## Status
-
-The thin slice is built and playable: launch off the SDF-1 and fly. Run it
-locally with `npm run dev`.
+All rights reserved in original project work except where otherwise licensed.
+Third-party assets and software retain their own licenses. A model’s license does
+not grant rights to the underlying design. See [credits and asset licenses](CREDITS.md).
