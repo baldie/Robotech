@@ -5,14 +5,19 @@
  * with the same top, step 0's bottom met the lower landing's, and a 5 cm strip
  * of the exit's floor lay on the hall's.
  */
+import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
+import { Scene } from '@babylonjs/core/scene';
 import { describe, expect, it } from 'vitest';
+import { BUNKER } from '../../core/city/bunker';
 import { defaultGrazeTuning } from '../../core/collision/graze';
 import { citySim } from '../../core/city/simCity';
 import type { SpacyPassage } from '../../core/city/spacyPassage';
+import { createLift } from '../../core/spacy/lift';
 import { FIGHT_GAP } from '../coplanar';
 import { coplanarOverlaps } from './coplanar';
-import { passageModel, stepBlocks } from './passageView';
-import { floorModel } from './spacyHangarView';
+import { CITY_LOOK } from './looks';
+import { passageModel, passageShown, stepBlocks } from './passageView';
+import { createSpacyHangarView, floorModel } from './spacyHangarView';
 import type { Geometry } from './supplyView';
 
 const SEEDS = [1, 5] as const;
@@ -76,4 +81,53 @@ describe('the passage drawn, no face fighting another (#1773)', () => {
 			expect(bad).toEqual([]);
 		}
 	);
+});
+
+describe('the passage door shows from the depot entrance and stairs (#2109)', () => {
+	it('keeps the passage visible from the doorway, landing, and entrance stairs, off above the blockhouse', () => {
+		for (const { layout, h, p } of all) {
+			const b = layout.buildings[h.building]!.bunker!;
+			const f = b.flight;
+			const doorMid = { x: (b.door.a[0] + b.door.b[0]) / 2, z: (b.door.a[1] + b.door.b[1]) / 2 };
+			const stairEye = (k: number) => ({
+				x: f.to[0] + (f.from[0] - f.to[0]) * k,
+				y: f.y1 + (f.y0 - f.y1) * k + 1.6,
+				z: f.to[1] + (f.from[1] - f.to[1]) * k
+			});
+			expect(
+				passageShown(p, h.ground, { ...doorMid, y: b.floor + 1.8 }),
+				`depot ${h.building} at street door`
+			).toBe(true);
+			expect(passageShown(p, h.ground, stairEye(0)), `depot ${h.building} at stair head`).toBe(
+				true
+			);
+			expect(passageShown(p, h.ground, stairEye(0.35)), `depot ${h.building} on stairs`).toBe(true);
+			expect(passageShown(p, h.ground, stairEye(1)), `depot ${h.building} at stair foot`).toBe(
+				true
+			);
+			expect(
+				passageShown(p, h.ground, { ...doorMid, y: h.ground + BUNKER.houseHeight + 1 }),
+				`depot ${h.building} over blockhouse`
+			).toBe(false);
+		}
+	});
+
+	it('enables the passage door mesh when viewing from the top of the entrance stairs', () => {
+		const { layout, h } = all[0]!;
+		const b = layout.buildings[h.building]!.bunker!;
+		const engine = new NullEngine();
+		const scene = new Scene(engine);
+		const view = createSpacyHangarView(scene, h, CITY_LOOK, { models: false, layout });
+		try {
+			const eye = { x: b.flight.to[0], y: b.floor + 1.8, z: b.flight.to[1] };
+			view.frame(createLift(), eye);
+			expect(scene.getMeshByName('Hangar: passage door')!.isEnabled()).toBe(true);
+			expect(scene.getMeshByName('Hangar: passage')!.isEnabled()).toBe(true);
+			expect(scene.getMeshByName('Hangar: passage lamps')!.isEnabled()).toBe(true);
+		} finally {
+			view.dispose();
+			scene.dispose();
+			engine.dispose();
+		}
+	});
 });
