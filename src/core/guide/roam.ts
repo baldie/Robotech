@@ -1547,7 +1547,7 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	const flyerGuns =
 		FOE_MUZZLES[lead.role === 'boss' ? foeModel('boss', given.pods) : 'queadluun'] ?? null;
 	const guns = lead.walker
-		? walkerGuns(foeModel(lead.role, given.pods))
+		? walkerGuns(foeModel(lead, given.pods))
 		: lead.rau && flyerGuns === FOE_MUZZLES.queadluun
 			? rauMuzzles(rauAttitude(lead.rau))
 			: flyerGuns;

@@ -24,7 +24,7 @@ const RANK: Readonly<Record<Awareness, number>> = { unaware: 0, heard: 1, spotte
 
 /** Whose body `foe` at `index` is: its id (#1540), and its model. */
 export function foeRef(foe: Lead, index: number, pods: PodTuning | null | undefined): FoeRef {
-	return { foe: idOf(foe, index), model: foeModel(foe.role, pods) };
+	return { foe: idOf(foe, index), model: foeModel(foe, pods) };
 }
 
 /** A foe's events between `was` and `now`, the same slot a fixed step of `stepMs` apart. */

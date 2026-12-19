@@ -25,6 +25,7 @@ import { STEP_MS } from '../loop';
 import { rotateVector } from '../math';
 import { createPilot, PILOT, stepPilot, turnBetween, type Pilot } from '../onfoot/pilot';
 import { FOE_BODIES, foeBodiesNear, foeBody } from './bodies';
+import { FOE_MUZZLES } from './muzzles';
 import { FOE_LOOKS, PODS } from './pods';
 
 const floor: Box = box({ x: 0, y: -1, z: 0 }, { x: 500, y: 1, z: 500 });
@@ -87,6 +88,14 @@ describe("a foe's body (#953)", () => {
 	it('only the foes within reach are stepped against', () => {
 		const foes = [pod(0, 0, 0), pod(200, 0, 0), null];
 		expect(foeBodiesNear(foes, PODS, 5, 0, 2.5)).toHaveLength(2);
+	});
+
+	it('covers the Male Power Armor gun arm on +x as loaded (#2047)', () => {
+		const suit: Lead = { ...pod(0, 0, 0), look: 'battlesuit' };
+		const [upper] = foeBody(suit, PODS);
+		const gun = FOE_MUZZLES.battlesuit![0]!;
+		expect(upper!.center.x).toBeGreaterThan(0);
+		expect(Math.abs(gun.x - upper!.center.x)).toBeLessThanOrEqual(upper!.half.x);
 	});
 });
 

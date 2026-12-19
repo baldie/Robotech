@@ -89,7 +89,7 @@ export function streetCrossings(prev: Run, now: Run, rules: RunRules): StreetCro
 	const table = rules.contact ?? CONTACT;
 	for (const foe of [now.lead, ...(now.waves?.escorts ?? [])]) {
 		if (!engaged(foe) || !foe.walker || foe.walker.hovering || foe.drop) continue;
-		if (table[foeModel(foe.role, rules.pods)].car !== 'break') continue;
+		if (table[foeModel(foe, rules.pods)].car !== 'break') continue;
 		out.push({
 			who: 'walker',
 			from: foe.before,

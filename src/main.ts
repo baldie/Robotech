@@ -1467,7 +1467,7 @@ function nearestVoiced(
 	let gap = Infinity;
 	for (const foe of allFoes(r)) {
 		if (!foe || !leadAlive(foe)) continue;
-		const model = foeModel(foe.role, pods);
+		const model = foeModel(foe, pods);
 		if (!(FOE_LOOKS[model].voice.engine > 0)) continue;
 		const at = between(foe.before, foe.position, alpha);
 		// One in the air is chosen before any on its feet (#1865): a standing pod,
@@ -4622,7 +4622,7 @@ engine.runRenderLoop(() => {
 					z: foe.before.z + (foe.position.z - foe.before.z) * alpha
 				},
 				shield: foe.shield,
-				model: foeModel(foe.role, pods)
+				model: foeModel(foe, pods)
 			});
 		}
 		foeShieldView.frame(lit, fxClock);
@@ -4669,7 +4669,7 @@ engine.runRenderLoop(() => {
 	if (!paused && !frozen)
 		allFoes(run).forEach((foe, k) => {
 			if (!foe || !leadAlive(foe) || !isSmoking(foe.health)) return;
-			woundPuff(foeModel(foe.role, pods), between(foe.before, foe.position, alpha), foe.id ?? k);
+			woundPuff(foeModel(foe, pods), between(foe.before, foe.position, alpha), foe.id ?? k);
 		});
 	woundView.frame(fxClock);
 	touchdownView.frame(fxClock);

@@ -6,6 +6,7 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import draco3d from 'draco3dgltf';
 import { describe, expect, it } from 'vitest';
 import {
+	BATTLESUIT_RIG,
 	BONES,
 	bonesOf,
 	GLAUG_RIG,
@@ -77,6 +78,57 @@ describe("the Glaug's cut on the baked figure (#663)", async () => {
 	});
 });
 
+describe("the Male Power Armor's cut on the baked figure (#2047)", async () => {
+	const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({
+		'draco3d.decoder': await draco3d.createDecoderModule()
+	});
+	const doc = await io.read('public/assets/kits/sd_macross/scene.glb');
+	const prim = doc
+		.getRoot()
+		.listNodes()
+		.find((n) => n.getName() === 'battlesuit')!
+		.getMesh()!
+		.listPrimitives()[0]!;
+	const positions = prim.getAttribute('POSITION')!.getArray()!;
+	const parts = bonesOf(BATTLESUIT_RIG, positions, prim.getIndices()!.getArray()!);
+	const at = (i: number) => ({
+		x: positions[i * 3]!,
+		y: positions[i * 3 + 1]!,
+		z: positions[i * 3 + 2]!
+	});
+	const of = (bone: string) => [...parts.keys()].filter((i) => BONES[parts[i]!] === bone).map(at);
+
+	it('keeps its left arm, its gun and both hands with the body', () => {
+		for (let i = 0; i < parts.length; i++) {
+			const p = at(i);
+			// The left forearm and gun hang outside the left leg; the hands reach forward of the knees.
+			const arm = p.x < -3.5 && p.y > 3.5;
+			const hand = p.z > 3 && p.y > 3.7;
+			if (arm || hand) expect(BONES[parts[i]!], `${p.x} ${p.y} ${p.z}`).toBe('body');
+		}
+	});
+
+	it('gives each leg its thigh, shank and foot, each on its own side, in order down the leg', () => {
+		for (const [a, b] of [
+			['thighA', 'thighB'],
+			['shankA', 'shankB'],
+			['footA', 'footB']
+		] as const) {
+			// Low-poly: a shank is a dozen or so corners.
+			expect(of(a).length).toBeGreaterThan(10);
+			expect(of(b).length).toBeGreaterThan(10);
+			for (const p of of(a)) expect(p.x).toBeGreaterThan(0);
+			for (const p of of(b)) expect(p.x).toBeLessThan(0);
+		}
+		for (const p of [...of('thighA'), ...of('thighB')]) expect(p.y).toBeGreaterThanOrEqual(3.7);
+		for (const p of [...of('shankA'), ...of('shankB')]) {
+			expect(p.y).toBeLessThan(3.7);
+			expect(p.y).toBeGreaterThanOrEqual(2.15);
+		}
+		for (const p of [...of('footA'), ...of('footB')]) expect(p.y).toBeLessThan(2.15);
+	});
+});
+
 // #1154: a red knob on the Glaug's left shin was bound to the body, so it hung
 // in the air while the leg stepped under it; the Regult's left knee likewise.
 describe('every pod figure: nothing on a leg moves with the body (#1154)', async () => {
@@ -87,7 +139,8 @@ describe('every pod figure: nothing on a leg moves with the body (#1154)', async
 	const figures = (
 		[
 			['glaug', GLAUG_RIG],
-			['regult', REGULT_RIG]
+			['regult', REGULT_RIG],
+			['battlesuit', BATTLESUIT_RIG]
 		] as const
 	).map(([name, rig]) => {
 		const prim = doc

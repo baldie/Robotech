@@ -33,6 +33,7 @@ decay the constitution warns about — only backwards.
 | Battloid | Battroid |
 | Guardian | GERWALK |
 | Female Power Armor / Quadrono power armor | Queadluun-Rau |
+| Male Power Armor (Zentraedi battle suit) | Nousjadeul-Ger |
 | Quadrono Battalion | Meltrandi |
 | Robotechnology | Overtechnology |
 | Protoculture | — (different meaning entirely in Macross) |
@@ -280,6 +281,30 @@ that makes a scene feel real or feel like toys, and all three of these are
   grey-olive power armour of #277 is still the space intruder's look with the
   pods off (`?pods=off`); the boss is Miriya's Queadluun-Rau (#1485).
   Her name in Robotech is Miriya, never "Milia" (that is Macross).
+
+- **Male Power Armor (Nousjadeul-Ger) (#2047).** The Macross Compendium:
+  "Flemenmik Nousjadeul-Ger", a "Zentradi general-issue powered suit"
+  (equipment type "Battle Suits") with **one pilot**, the latest of the
+  Nousjadeul series. **16.40 m** overall (the movie version 16.8 m), 34.7 t,
+  an estimated 11.8 m wide and 8.4 m long. Humanoid, "closer to the Zentradi
+  body than the Queadluun": a head turret with one camera eye in its centre,
+  a large backpack with three thrusters, three auxiliary boosters on the back
+  of each calf, the cockpit hatch in the upper chest. Guns: a large-bore
+  liquid plasma cannon over the rear right shoulder, a rapid-fire impact
+  cannon, and hand-held weapons, among them a laser machine pistol and a
+  short-range electron beam assault rifle. [solid, Macross figures]
+  <https://macross.anime.net/wiki/Nousjadeul-Ger>. The Compendium gives no
+  colours, and no source checked confirms one; tipatat's figure is green.
+  **Robotech's name: the Male Power Armor**, the counterpart of the
+  Female Power Armor (Palladium's Robotech role-playing game uses it).
+  [likely] robotech.com's database has no entry for it (checked 2026-12-18);
+  use "Male Power Armor" in anything a player reads, never "Nousjadeul-Ger".
+  **In this game (#2047, Options > Experimental > SD foes, `?sdfoes=off`):**
+  tipatat's SD figure of it (`CREDITS.md`, kit item `battlesuit`), at
+  16.40 m, its gun in its left hand. It is a look some tactical battle pods'
+  slots wear from wave 2: the pod's hits, mind and guns, on a man's legs.
+  The collection's blue Queadluun-Rau was not added: in the Quadrono's blue it
+  would read as the endless boss (#1831), Miriya's armour painted blue.
 
 For reference, that puts the SDF-1 at roughly **85×** the length of a Veritech
 in Fighter mode. A Veritech alongside it is a speck, and the game should sell

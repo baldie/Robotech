@@ -38,8 +38,12 @@ const MODELS = Object.keys(FOE_LOOKS) as FoeModelId[];
 const ROLE_OF = {
 	// The power armour (`?pods=off`) is worn by the boss role here, to cover its model.
 	queadluun: 'boss',
+	// The Male Power Armor (#2047) is a look over a tactical pod's slot.
+	battlesuit: 'tactical',
 	...Object.fromEntries((Object.keys(FOE_MODELS) as Role[]).map((role) => [FOE_MODELS[role], role]))
 } as Record<FoeModelId, Role>;
+/** The look a model is worn as over its role's (#2047), if it is one. */
+const LOOK_OF: Partial<Record<FoeModelId, Partial<Lead>>> = { battlesuit: { look: 'battlesuit' } };
 /** The pods the power armour is worn under: the boss slot given to it. */
 const ARMOUR: PodTuning = { ...PODS, models: { ...FOE_MODELS, boss: 'queadluun' } };
 const podsOf = (id: FoeModelId): PodTuning => (id === 'queadluun' ? ARMOUR : PODS);
@@ -61,6 +65,7 @@ function foe(model: FoeModelId, over: Partial<Lead> = {}): Lead {
 		moving: false,
 		health: createHealth('heavy'),
 		role: ROLE_OF[model],
+		...LOOK_OF[model],
 		...over
 	};
 }
