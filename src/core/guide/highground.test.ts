@@ -118,6 +118,23 @@ describe('the perch (#1150)', () => {
 		expect(higher.lift).toBeGreaterThanOrEqual(70);
 	});
 
+	it('upper line closes while a lower rung stays clear: drops to the lower rung, not 0 (#2148)', () => {
+		const armour = HIGHGROUND.armour!;
+		const cases = [
+			{ high: boss, wasLift: 28, clearLift: 14 },
+			{ high: boss, wasLift: boss.max, clearLift: 14 },
+			{ high: officer, wasLift: 24, clearLift: 12 },
+			{ high: armour, wasLift: 80, clearLift: 20 }
+		];
+		for (const { high, wasLift, clearLift } of cases) {
+			const next = stepPerch(
+				{ lift: wasLift, blockedMs: 0, lookMs: 0 },
+				{ high, active: true, clear: (l) => l === clearLift, dtMs: STEP_MS }
+			);
+			expect(next.lift).toBe(clearLift);
+		}
+	});
+
 	it('off the hunt it is down, and the wait starts over', () => {
 		const up = hold(createPerch(), boss, 30, 4000).perch;
 		const off = hold(up, boss, 30, STEP_MS, false).perch;
