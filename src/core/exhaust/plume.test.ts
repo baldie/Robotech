@@ -47,6 +47,24 @@ describe('stepThrust', () => {
 });
 
 describe('plumeShape', () => {
+	it('shows no flame, exit glow or diamonds at zero thrust, and grows monotonically with throttle (#2097)', () => {
+		for (const group of ['main', 'vernier', 'boost', 'foot'] as const) {
+			const off = plumeShape(0, group, look);
+			expect(off.length, group).toBe(0);
+			expect(off.brightness, group).toBe(0);
+			expect(off.glow, group).toBe(0);
+			expect(lit(off), group).toHaveLength(0);
+		}
+		const steps = [0, 0.05, 0.15, 0.3, 0.5, 1].map((throttle) =>
+			plumeShape(thrustTarget(throttle, false), 'main', look)
+		);
+		for (let i = 1; i < steps.length; i++) {
+			expect(steps[i]!.length).toBeGreaterThan(steps[i - 1]!.length);
+			expect(steps[i]!.brightness).toBeGreaterThan(steps[i - 1]!.brightness);
+			expect(steps[i]!.glow).toBeGreaterThan(steps[i - 1]!.glow);
+		}
+	});
+
 	it('shows no diamonds at idle, a few at cruise and the most at boost', () => {
 		const idle = lit(plumeShape(0, 'main', look));
 		const cruise = lit(plumeShape(thrustTarget(0.5, false), 'main', look));
@@ -137,8 +155,8 @@ describe('the foot nozzles (#398)', () => {
 		expect(dark.length).toBe(0);
 		expect(dark.brightness).toBe(0);
 		expect(dark.glow).toBe(0);
-		// The main nozzles keep their pilot glow at idle: the feet do not.
-		expect(plumeShape(0, 'main', BURNER.veritech).brightness).toBeGreaterThan(0);
+		// Both foot and main nozzles go dark at zero thrust (#398, #2097).
+		expect(plumeShape(0, 'main', BURNER.veritech).brightness).toBe(0);
 		const walk = plumeShape(0.2, 'foot', BURNER.veritech);
 		const boost = plumeShape(1, 'foot', BURNER.veritech);
 		expect(walk.length).toBeGreaterThan(0);

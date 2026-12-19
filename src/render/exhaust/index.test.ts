@@ -7,7 +7,8 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Scene } from '@babylonjs/core/scene';
 import { afterEach, expect, it, vi } from 'vitest';
 import { CRAFTS } from '../../core/craft';
-import { BURNER } from '../../core/exhaust/plume';
+import { BURNER, thrustTarget } from '../../core/exhaust/plume';
+import type { ProjectedPlume } from '../../core/exhaust/shimmer';
 import { createExhaust } from './index';
 
 afterEach(() => vi.restoreAllMocks());
@@ -108,6 +109,47 @@ it('drives a foe’s feet on their own thrust, and the player’s with the craft
 		player.drive(1, 1000);
 		expect(player.feet).toBe(player.thrust);
 		expect(length(playerTable, FOOT)).toBeGreaterThan(0);
+	} finally {
+		scene.dispose();
+		engine.dispose();
+	}
+});
+
+it('spools main plumes and shimmer out completely at zero thrust, and lights back up with throttle (#2097)', () => {
+	const setArray4 = vi.spyOn(ShaderMaterial.prototype, 'setArray4');
+	const engine = new NullEngine();
+	const scene = new Scene(engine);
+	try {
+		const exhaust = createExhaust(scene, BURNER);
+		const parent = new TransformNode('fighter', scene);
+		const burner = exhaust.craft('Veritech', parent, CRAFTS.veritech.nozzles, BURNER.veritech);
+		const table = setArray4.mock.calls[0]![1];
+		new FreeCamera('eye', new Vector3(0, 0, -30), scene);
+		scene.render();
+
+		// Cruise throttle lights the main nozzles and projects plumes for heat shimmer.
+		burner.drive(thrustTarget(0.5, false), 1000);
+		expect(table[0]).toBeGreaterThan(0); // main body length
+		expect(table[2]).toBeGreaterThan(0); // main body brightness
+		expect(table[6]).toBeGreaterThan(0); // main exit glow
+		const litPlumes: ProjectedPlume[] = [];
+		burner.project(scene, litPlumes);
+		expect(litPlumes.length).toBeGreaterThan(0);
+
+		// Spool down to 0% throttle: flame, exit glow, and projected shimmer all reach exact 0.
+		for (let i = 0; i < 30; i++) burner.drive(0, 100);
+		expect(table[0]).toBe(0);
+		expect(table[2]).toBe(0);
+		expect(table[6]).toBe(0);
+		const darkPlumes: ProjectedPlume[] = [];
+		burner.project(scene, darkPlumes);
+		expect(darkPlumes).toHaveLength(0);
+
+		// Ease throttle back up: main nozzles respond and light up again.
+		burner.drive(thrustTarget(0.2, false), 1000);
+		expect(table[0]).toBeGreaterThan(0);
+		expect(table[2]).toBeGreaterThan(0);
+		expect(table[6]).toBeGreaterThan(0);
 	} finally {
 		scene.dispose();
 		engine.dispose();

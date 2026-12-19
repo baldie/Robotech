@@ -6209,10 +6209,13 @@ export function controlHandedOver(before: Run, after: Run): boolean {
 export function runThrust(run: Run, throttle: number, wake = 0): number {
 	// The catapult stroke runs at full burner; the deck idles at the throttle.
 	if (run.intro?.phase === 'launch') return BOOST_THRUST;
-	// The spare on its wheels (#674): cold while nobody is in it, idling on its
-	// brakes, then full throttle (or the burner on boost) down the street.
+	// On its wheels: a landed Fighter (#1513, `taxi`) follows the throttle
+	// (#2097: zero at 0%, growing through taxi and take-off, full on boost).
+	// The spare (#674) is cold while nobody is in it, idling on its brakes,
+	// then full throttle (or the burner on boost) down the street.
 	if (run.wheels && !grounded(run.mode)) {
 		if (run.foot) return 0;
+		if (run.wheels.taxi) return thrustTarget(throttle, run.boost);
 		if (!run.wheels.rolling) return thrustTarget(0, false);
 		return thrustTarget(1, run.boost);
 	}
