@@ -1727,8 +1727,14 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	const known = !roamNow.alert || roamNow.alert.state === 'spotted';
 	const pilotOpen = quarry.afoot && known && !sheltered(w, quarry.position);
 	// The machine it has spotted it goes for where it last had it (#585):
-	// while it sees or hears it, that is where it is.
+	// while it sees or hears it, that is where it is. So the pilot on foot
+	// (#2147): out of its sight, it goes for where it had them, not where they
+	// have gone behind a building.
 	const machineAt = !quarry.afoot && roamNow.alert?.state === 'spotted' ? roamNow.alert.at : null;
+	const pilotAt =
+		quarry.afoot && roamNow.alert?.state === 'spotted' && !roamNow.alert.sees && !seesInside
+			? roamNow.alert.at
+			: null;
 	const trial =
 		given.lab &&
 		lead.walker?.grounded &&
@@ -1754,7 +1760,9 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 				? { position: quarry.parked, afoot: true, forward: null, wreck: true }
 				: machineAt
 					? { ...quarry, position: machineAt }
-					: quarry;
+					: pilotAt
+						? { ...quarry, position: pilotAt }
+						: quarry;
 	// A charge at the machine, not a hunt for a pilot (#585).
 	const charging = !prey.afoot;
 	// Foes and glass (#1391): the officer fires on a pilot it sees in through a
@@ -2787,11 +2795,12 @@ function fire(
 	};
 	// Only a hunt asks whether the pilot is in the open, or the machine spotted (#585).
 	const machine = !quarry.afoot;
+	// The pilot it has only heard (the ?) it never fires on (#2147), as its senses hold (`senseRoam`).
+	const known = !roam.alert || roam.alert.state === 'spotted';
 	// A deck between its guns and you (#934) hides you as a roof does.
 	const exposed =
 		action === 'hunt' &&
-		(((!!quarry.wreck ||
-			(machine ? !roam.alert || roam.alert.state === 'spotted' : !sheltered(w, quarry.position))) &&
+		(((!!quarry.wreck || (known && (machine || !sheltered(w, quarry.position)))) &&
 			!deckBetween(w, muzzle, quarry)) ||
 			// The officer sees the pilot in through a window (#1391): it fires on them there.
 			!!glass.shot);
