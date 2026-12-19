@@ -74,9 +74,11 @@ function isOpus(b: BuiltBy): boolean {
 	return b.tier !== null ? /^opus$/i.test(b.tier) : /\bopus\b/i.test(b.model);
 }
 
-/** `issue-*` (a builder) or `claude/*` (a cloud session). */
+const AGENT_REF_PREFIXES = ['claude/', 'keel/', 'codex/', 'lark/', 'mach/'] as const;
+
+/** An agent branch: `issue-*` (a builder) or a named agent prefix (`claude/`, `keel/`, `codex/`, `lark/`, `mach/`). */
 export function isAgentRef(ref: string): boolean {
-	return /^issue-\d/.test(ref) || ref.startsWith('claude/');
+	return /^issue-\d/.test(ref) || AGENT_REF_PREFIXES.some((p) => ref.startsWith(p));
 }
 
 /** Any changed path under `src/core/` (a rename counts on either side). */

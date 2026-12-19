@@ -411,10 +411,15 @@ const idle = (comments: { createdAt: string; body: string }[] = []) => ({
 });
 
 describe('isAgentPr', () => {
-	it('takes only non-draft issue-* branches in this repo', () => {
+	it('takes only non-draft agent branches in this repo (#2132)', () => {
 		expect(isAgentPr(pr(1, { headRef: 'issue-1024' }), REPO)).toBe(true);
+		expect(isAgentPr(pr(1, { headRef: 'keel/daily-audit-2026-12-19' }), REPO)).toBe(true);
+		expect(isAgentPr(pr(1, { headRef: 'codex/traversal-2112' }), REPO)).toBe(true);
+		expect(isAgentPr(pr(1, { headRef: 'lark/ideas-2026-12-19' }), REPO)).toBe(true);
+		expect(isAgentPr(pr(1, { headRef: 'mach/sweep-fix' }), REPO)).toBe(true);
 		expect(isAgentPr(pr(1, { headRef: 'david/tweak' }), REPO)).toBe(false);
 		expect(isAgentPr(pr(1, { headRef: 'issue-1', draft: true }), REPO)).toBe(false);
+		expect(isAgentPr(pr(1, { headRef: 'codex/traversal-2112', draft: true }), REPO)).toBe(false);
 		expect(isAgentPr(pr(1, { headRef: 'issue-1', headRepo: 'x/Robotech' }), REPO)).toBe(false);
 	});
 });
