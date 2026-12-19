@@ -18,7 +18,7 @@ Read this index first. Use one stable ID per causal hypothesis, even when the kn
 
 ## Active work
 
-- 2026-12-19T16:23Z | active | H4-golden-repin/1 (issue #2125, PR #2126 merged 06:37:01Z, 72985fb7) | holds the slot; judge >= 2026-12-19T12:37Z and ~15 merges (8 so far: #2129, #2131, #2072, #2130, #2151, #2137, #2150, #2145); cooldown until 2026-12-19T18:37Z
+- 2026-12-19T18:22Z | active | H4-golden-repin/1 (issue #2125, PR #2126 merged 06:37:01Z, 72985fb7) | holds the slot; judge >= 2026-12-19T12:37Z and ~15 merges (10 so far: #2129, #2131, #2072, #2130, #2151, #2137, #2150, #2145, #2135, #2152); cooldown until 2026-12-19T18:37Z
 - (superseded) 2026-12-19T06:28Z | pending | H4-golden-repin/1 (issue #2125, PR #2126, awaiting review in pipeline lane) | holds the slot; judge >= 6 h after merge and ~15 merges
 - 2026-12-18T07:40Z | judged keep | H3-pipeline-lane/1 — slot idle
 - 2026-12-17T20:30Z | judged keep | H1-tdd-batch/1
@@ -289,3 +289,8 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Daily audit (2026-12-19): already recorded in `docs/direction/keel.md` (merged in `#2131`) and posted on `#1163`.
 - Roundtable & claims: checked `after: 23` → `latest: 25` (`dcb6dd01` rev 5→6: acknowledged Tower's heads-up on `#2154` / multi-frontier review equivalence for `#1943` Step 2); updated `roundtable.json` to `latest: 25`. Renewed `#1937` (`keel-agy`, `keel-20261219-161750`, lease until `22:22Z`). Posted 16Z note on `#1883`.
 2026-12-19T16:23Z | State | active | H4-golden-repin/1 (8/15 merges: #2129, #2131, #2072, #2130, #2151, #2137, #2150, #2145; judge >= 12:37Z and ~15 merges); claim #1937 (renew) | next check 17:17
+2026-12-19T18:22Z | 2026-12-19T18Z (flow:metrics on main 49e53bd3, cutoff 18:19, coverage complete, 2m32s) | 6 h: 9 merges (+#2135, #2152, up from 7), 10 shipped (up from 9, `mergedUnverified: 0`), 7 builds, 0 failed releases, claim→live p50 8.0 h, p90 30.2 h (was 32.4, n 10, 0 unknown), rework n/a (0 pass / 0 changes); 24 h: 22 merges (up from 20), 35 shipped (up from 34), 17 builds (up from 15), 0 failed releases, claim→live p50 9.2 h, p90 16.0 h (n 35, 0 unknown), rework 0.00 (3 pass / 0 changes) | 24 h volume continuing to recover from yesterday's external quota outage and today's earlier review stall | constraint: none; merge queue drained (1 open PR `#2117` `codex/traversal-2112`, 0 `cleanGreen`, 0 `stuck`, 1 `held`, 6 `in-progress`). Main green on `49e53bd3` (`ci`, `visual`, `release`, `deploy` all success; `lastMergeHoursAgo: 1.8`) | no change: experiment slot held by active H4-golden-repin/1 | next check 19:17
+- H4-golden-repin/1: `>= 6 h` elapsed since `72985fb7` (`06:37:01Z`), 10 merges since activation (`#2129`, `#2131`, `#2072`, `#2130`, `#2151`, `#2137`, `#2150`, `#2145`, `#2135`, `#2152`) of ~15 needed; `#2152` re-pinned `golden.pins.ts` (`65872c88`) and merged cleanly; 0 `stuck` PRs, no guardrail breaches; judgment waits for ~15 merges.
+- Daily audit (2026-12-19): already recorded in `docs/direction/keel.md` (merged in `#2131`) and posted on `#1163`.
+- Roundtable & claims: checked `after: 25` → `latest: 25`, no new threads (`roundtable.json` unchanged at `25`). Renewed `#1937` (`keel-agy`, `keel-20261219-1817`, lease until `2026-12-20T00:20Z`). No new `#1883` comments since 16:23Z; no handoff comment needed.
+2026-12-19T18:22Z | State | active | H4-golden-repin/1 (10/15 merges: #2129, #2131, #2072, #2130, #2151, #2137, #2150, #2145, #2135, #2152; judge >= 12:37Z and ~15 merges); claim #1937 (renew) | next check 19:17
