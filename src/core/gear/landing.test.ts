@@ -22,8 +22,10 @@ import * as onFoot from '../onfoot';
 import { STILL } from '../onfoot/exit';
 import { capsOf } from '../playerMode';
 import {
+	bodiesOf,
 	createRun,
 	engineLit,
+	quarryOf,
 	runThrust,
 	stepReads,
 	stepRun,
@@ -429,11 +431,19 @@ describe('taxi follows the ground (#1513, #1630 review)', () => {
 			expect(run.gear).toEqual({ down: true, extension: 1 });
 			expect(run.wheels).toBeTruthy();
 
-			// Parked on its wheels with the pilot out: canopy swings open, thrusters idle.
+			// Parked on its wheels with the pilot out: canopy swings open, thrusters idle, body grounded at street level.
 			for (let i = 0; i < 90; i++) run = netStep(run, { throttle: 0 }, r, i + 1).run;
 			expect(run.mode!.canopy).toBe(1);
 			expect(engineLit(run, SPARE)).toBe(true);
 			expect(runThrust(run, 0)).toBe(0);
+			const parkedBody = bodiesOf(run, run, r).bodies.find((b) => b.kind === 'parked')!;
+			expect(parkedBody.base).toBeCloseTo(0, 6);
+			expect(parkedBody.grounded).toBe(true);
+			const withHangar: Run = {
+				...run,
+				hangar: { spares: 1, bay: null, wreck: null, firedAt: null }
+			};
+			expect(quarryOf(withHangar, SPARE).parked).toEqual(run.craft.position);
 
 			// Solid fuselage on its wheels: walking straight into it stops outside machineBox.
 			const box0 = onFoot.machineBox(run.craft, run.mode!, r.guardian!.tuning);

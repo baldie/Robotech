@@ -115,8 +115,8 @@ const MACHINE = {
 export const MODE_CAPS: Record<PlayerMode, ModeCaps> = {
 	fighter: {
 		...MACHINE,
-		side: [],
-		buttons: ['transform', 'battloid', 'fire', 'missile'],
+		side: ['out'],
+		buttons: ['transform', 'battloid', 'fire', 'missile', 'exit'],
 		input: { map: 'flight', touchJump: false, touchCrouch: false }
 	},
 	guardian: {

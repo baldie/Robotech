@@ -14,7 +14,8 @@ import type { FlightState } from '../flight/model';
 import { tuningAt, type GuardianTuning, type ModeState } from '../guardian/mode';
 import { heightAbove } from '../gear/gear';
 import { rotateVector } from '../math';
-import { headingOf, machineBox, machineSolids } from './shape';
+import { TAKEOFF } from '../spare/takeoff';
+import { headingOf, machineBox, machineSolids, wheeledFighter } from './shape';
 import { createPilot, pushClear, type Pilot, type PilotTuning } from './pilot';
 
 export { headingOf, machineBox, machineSolids };
@@ -26,19 +27,28 @@ export const BOARD_REACH = 2.5;
 
 /**
  * Whether the pilot may get out: Guardian or Battloid, fully transformed,
- * feet on the ground, standing still. Never the fighter, never in the air.
+ * feet on the ground, standing still; or a Fighter landed on its wheels
+ * (`wheels`) and stopped (#2107). Never in flight or mid-transform.
  */
-export function canExit(mode: ModeState | null, craft: FlightState): boolean {
-	if (!mode || mode.form === 'fighter' || mode.progress < 1 || !mode.grounded) return false;
+export function canExit(mode: ModeState | null, craft: FlightState, wheels = false): boolean {
+	if (!mode) return false;
+	if (wheeledFighter(mode)) {
+		if (!wheels) return false;
+		return Math.abs(craft.speed) < STILL && Math.abs(mode.side ?? 0) < STILL;
+	}
+	if (mode.form === 'fighter' || mode.progress < 1 || !mode.grounded) return false;
 	if (mode.form === 'guardian' ? mode.stand > 0 : mode.stand < 1) return false;
 	// Down on its knee (#689, #1108): it stands up before the pilot climbs out.
 	if (mode.cover || (mode.crouch ?? 0) > 0) return false;
 	return Math.abs(craft.speed) < STILL && Math.abs(mode.side ?? 0) < STILL;
 }
 
-/** Where its soles are. */
+/** Where its soles (or its tyres, for a wheeled Fighter, #2107) meet the ground. */
 export function soleOf(craft: FlightState, mode: ModeState, tuning: GuardianTuning): number {
-	return craft.position.y - tuningAt(tuning, mode.stand, mode.park).footHeight;
+	return (
+		craft.position.y -
+		(wheeledFighter(mode) ? TAKEOFF.rideHeight : tuningAt(tuning, mode.stand, mode.park).footHeight)
+	);
 }
 
 /** Where on plan (in the machine's own frame, metres) the pilot is set down, best first: its left, its right, then round. */
@@ -51,6 +61,18 @@ const SPOTS: readonly [number, number][] = [
 	[0, 7],
 	[-6, 4],
 	[6, 4]
+];
+
+/** Beside the wheeled Fighter's narrower, longer fuselage (`WHEELED_BODY`, 3.6 × 14.2 m, #2107), within `BOARD_REACH`. */
+const WHEELED_SPOTS: readonly [number, number][] = [
+	[-3.8, 0.5],
+	[3.8, 0.5],
+	[-3.8, -2.5],
+	[3.8, -2.5],
+	[0, -8.8],
+	[0, 8.8],
+	[-3.8, 5],
+	[3.8, 5]
 ];
 
 export interface FootSurroundings {
@@ -72,9 +94,10 @@ export function exitPilot(
 	const psi = headingOf(craft);
 	const sole = soleOf(craft, mode, tuning);
 	const body = machineSolids(craft, mode, tuning);
+	const spots = wheeledFighter(mode) ? WHEELED_SPOTS : SPOTS;
 	const c = Math.cos(psi),
 		s = Math.sin(psi);
-	for (const [lx, lz] of SPOTS) {
+	for (const [lx, lz] of spots) {
 		const x = craft.position.x + c * lx + s * lz;
 		const z = craft.position.z - s * lx + c * lz;
 		const boxes = [...world.near(x, z, 3, sole - 2, sole + pilot.height + 2), ...body];
