@@ -1,15 +1,17 @@
 # Lark's ideas
 
-**Hit rate:** 9 kept of 14 decided or acted on (64%); 10 of 14 accepted (A, or built and kept); 3 vetoed, 1 accepted then removed with its prop. Plus 9 proposed on 2026-12-12, not yet decided. Recompute each run.
+**Hit rate:** 16 kept of 24 decided or acted on (67%); 17 of 24 accepted (A, or built and kept, 71%); 7 vetoed, 1 accepted then removed with its prop. Plus 5 proposed on 2026-12-19, not yet decided. Recompute each run.
 
 Status: proposed / prototyped (behind a toggle) / kept (default) / vetoed (closed by David; quote his reason) / removed (accepted, later taken out) / ignored.
 
 **Runs:**
 - 2026-12-08, first run, theme: none (first run). #262 to #271.
 - 2026-12-09 to 2026-12-10, later runs not recorded here at the time: #430, #496, #719, #743 (backfilled 2026-12-12).
-- 2026-12-12, theme: **new assets, the EH98 Low Poly Everything Bundle** (David's request through Tower; it overrides the rotation). Next run resumes the rotation at **the first 60 seconds**.
+- 2026-12-12, theme: **new assets, the EH98 Low Poly Everything Bundle** (David's request through Tower; it overrides the rotation). #1054 to #1062.
+- 2026-12-14, White Dragon interior (#1318).
+- 2026-12-19, theme: **the first 60 seconds**. #2140 to #2144. Next run rotates to **sound**.
 
-**What the outcomes say:** David keeps juice the world performs on its own (speed lines, slipstream, glint, barrier, ship hits, muffle, car alarm, billboard). He dropped both narrative audio ideas (radio voice #264, siren #269) and the one thing that moved in the opening seconds unasked (#262). So: more physical reactions in the world, less voice and announcement.
+**What the outcomes say:** David keeps juice and environmental reactions the world performs on its own (speed lines, slipstream, glint, target acquire, barrier, ship hits, muffle, car alarm, billboard, transformer blackout, swinging lanterns, break-room TVs, falling AC units, shaking shelves, White Dragon interior). He dropped both narrative audio ideas (radio voice #264, siren #269), the one thing that moved in the opening seconds unasked across the flight path (#262), and loose micro-prop clutter (#1054 runaway wheel, #1057 vending cans, #1058 domino bikes, #1062 wild-card fireworks). So: more physical/sensory world reactions anchored to the player's action, less voice/announcement and less loose prop scatter.
 
 | Issue | Date | Category | Idea | Status | David's reason |
 |---|---|---|---|---|---|
@@ -17,7 +19,7 @@ Status: proposed / prototyped (behind a toggle) / kept (default) / vetoed (close
 | #263 | 2026-12-08 | colour-lighting | Hard graze: hit-stop and an ink impact frame (top 3) | kept (standard since his call of 2026-12-09; look still a guess) | |
 | #264 | 2026-12-08 | audio | Prometheus flight-control radio at launch and first contact (top 3) | vetoed (B) | |
 | #265 | 2026-12-08 | colour-lighting | SDF-1 pinpoint barrier slides over the hull | kept (recoloured green; "a bit more incoming fire") | |
-| #266 | 2026-12-08 | ui | Target bracket snaps onto the intruder | accepted (A), built | |
+| #266 | 2026-12-08 | ui | Target bracket snaps onto the intruder | kept (standard since #1326) | "keep target acquire" |
 | #267 | 2026-12-08 | pacing | Slipstream behind the intruder | kept | |
 | #268 | 2026-12-08 | colour-lighting | Intruder star glint | kept | |
 | #269 | 2026-12-08 | audio | Civil-defence siren winding down on entering the city | vetoed (B) | |
@@ -27,14 +29,20 @@ Status: proposed / prototyped (behind a toggle) / kept (default) / vetoed (close
 | #496 | 2026-12-09 | materials | Stomp a hydrant and a water plume bursts up | removed (A, then the hydrants went in #755) | hydrants "look terrible" |
 | #719 | 2026-12-10 | audio | Duck into a building and the battle goes muffled | kept (standard, #919) | "keep muffled in doors" |
 | #743 | 2026-12-10 | pacing | A hit on the SDF-1 outside shudders the city, lights blink | kept (standard, #919) | "keep ship hits outside" |
-| #1054 | 2026-12-12 | pacing | Blown car's wheel rolls away and spins flat like a coin (top 3) | proposed | |
-| #1055 | 2026-12-12 | colour-lighting | Utility pole's transformer pops, the block's lamps die (top 3) | proposed | |
-| #1057 | 2026-12-12 | materials | Vending machine fizzes dark and sprays cans (top 3) | proposed | |
-| #1060 | 2026-12-12 | silhouettes | Damaged block sheds its AC units onto the sidewalk | proposed | |
-| #1056 | 2026-12-12 | pacing | Hull hit sets paper lanterns swinging | proposed | |
-| #1058 | 2026-12-12 | audio | Parked bicycles fall like dominoes | proposed | |
-| #1059 | 2026-12-12 | colour-lighting | TV left on shows the Miss Macross broadcast | proposed | |
-| #1061 | 2026-12-12 | pacing | Shakes knock goods off shop shelves (needs the Supermarket pack) | proposed | |
-| #1062 | 2026-12-12 | colour-lighting | Wild card: the pageant's unused fireworks go off over the park | proposed | |
+| #1054 | 2026-12-12 | pacing | Blown car's wheel rolls away and spins flat like a dropped coin (top 3) | vetoed (B) | |
+| #1055 | 2026-12-12 | colour-lighting | Utility pole's transformer pops, the block's lamps die (top 3) | kept (standard since #1385) | "transformer pops on" |
+| #1057 | 2026-12-12 | materials | Vending machine fizzes dark and sprays cans (top 3) | vetoed (B) | |
+| #1060 | 2026-12-12 | silhouettes | Damaged block sheds its AC units onto the sidewalk | kept (standard since #1176) | "keep falling ac units" |
+| #1056 | 2026-12-12 | pacing | Hull hit sets paper lanterns swinging | kept (standard) | |
+| #1058 | 2026-12-12 | audio | Parked bicycles fall like dominoes | vetoed (B) | |
+| #1059 | 2026-12-12 | colour-lighting | TV left on shows the Miss Macross broadcast | kept (standard since #1139) | |
+| #1061 | 2026-12-12 | pacing | Shakes knock goods off shop shelves (needs the Supermarket pack) | kept (standard since #1305) | |
+| #1062 | 2026-12-12 | colour-lighting | Wild card: the pageant's unused fireworks go off over the park | vetoed (B) | |
+| #1318 | 2026-12-14 | materials | Walk into the White Dragon and find Minmei's family restaurant | kept (standard since #1784) | |
+| #2140 | 2026-12-19 | pacing | Steam bursts off the Prometheus catapult track at launch (top 3) | proposed | |
+| #2141 | 2026-12-19 | audio | Pinpoint barrier crackles as Zentraedi bolts splash against it (top 3) | proposed | |
+| #2142 | 2026-12-19 | colour-lighting | Amber-green runway strobes race down the Prometheus launch lane (top 3) | proposed | |
+| #2143 | 2026-12-19 | silhouettes | Cel-inked wingtip condensation ribbons on city entry and hard banks | proposed | |
+| #2144 | 2026-12-19 | pacing | SDF-1 fires defensive flak bursts from its upper hull in opening battle | proposed | |
 
-Ranking summaries: 2026-12-08 https://github.com/baldie/Robotech/issues/43#issuecomment-7525335270 ; 2026-12-12 https://github.com/baldie/Robotech/issues/43#issuecomment-7658566842
+Ranking summaries: 2026-12-08 https://github.com/baldie/Robotech/issues/43#issuecomment-7525335270 ; 2026-12-12 https://github.com/baldie/Robotech/issues/43#issuecomment-7658566842 ; 2026-12-19 https://github.com/baldie/Robotech/issues/43#issuecomment-7868996768
