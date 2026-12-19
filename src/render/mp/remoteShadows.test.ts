@@ -114,6 +114,18 @@ describe("the other player's Veritech casts (#1645)", () => {
 		for (const mesh of meshes) expect(gathered(scene)).not.toContain(mesh);
 		expect(pilotCaster(scene)).toBe(local);
 	});
+
+	it('registers a sun shadow stand-in under its root and disposes it when removed (#2171)', () => {
+		const shade = vi.fn();
+		const dropStandIn = vi.fn();
+		const standIn = vi.fn(() => dropStandIn);
+		const copy = castingCopy(scene, veritech(), shade, standIn);
+		expect(shade).toHaveBeenCalledWith(copy.meshes);
+		expect(standIn).toHaveBeenCalledWith(copy.meshes, copy.root);
+		expect(dropStandIn).not.toHaveBeenCalled();
+		copy.dispose();
+		expect(dropStandIn).toHaveBeenCalledTimes(1);
+	});
 });
 
 describe("the other player's pilot casts (#1645)", () => {

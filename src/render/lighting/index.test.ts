@@ -2,9 +2,12 @@ import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight';
 import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight';
 import { ImageProcessingConfiguration } from '@babylonjs/core/Materials/imageProcessingConfiguration';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Scene } from '@babylonjs/core/scene';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createLighting } from '.';
+import { createLighting, swapStandIns } from '.';
+import type { CasterStandIn } from './standIn';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { LIGHTINGS, SUN_DIRECTION } from './looks';
@@ -68,5 +71,70 @@ describe('createLighting', () => {
 		expect(source).toContain('shadows.lambda = split.lambda;');
 		expect(source.match(/shadows\.lambda =/g)).toHaveLength(1);
 		expect(source.match(/shadows\.shadowMaxZ =/g)).toHaveLength(1);
+	});
+});
+
+describe('swapStandIns (#2171)', () => {
+	function craft(
+		name: string,
+		moving = false
+	): {
+		parts: Mesh[];
+		standIn: Mesh;
+		entry: CasterStandIn;
+	} {
+		const parts = [new Mesh(`${name}-a`, scene), new Mesh(`${name}-b`, scene)];
+		const standIn = new Mesh(`${name}-standIn`, scene);
+		return {
+			parts,
+			standIn,
+			entry: {
+				get mesh() {
+					return moving ? null : standIn;
+				},
+				parts: new Set<AbstractMesh>(parts),
+				dispose: () => standIn.dispose()
+			}
+		};
+	}
+
+	it('returns null when no stand-in is ready so the shadow map draws its live list', () => {
+		const moving = craft('hero', true);
+		const out: AbstractMesh[] = [];
+		expect(swapStandIns(moving.parts, [], out)).toBeNull();
+		expect(swapStandIns(moving.parts, [moving.entry], out)).toBeNull();
+	});
+
+	it('merges every held craft while leaving a mid-transform craft on its live parts', () => {
+		const hero = craft('hero');
+		const heldRemote = craft('mp-1');
+		const movingRemote = craft('mp-2', true);
+		const cutout = new Mesh('alpha-cutout', scene);
+		const renderList: AbstractMesh[] = [
+			...hero.parts,
+			cutout,
+			...heldRemote.parts,
+			...movingRemote.parts
+		];
+		const out: AbstractMesh[] = [];
+		const swapped = swapStandIns(
+			renderList,
+			[hero.entry, heldRemote.entry, movingRemote.entry],
+			out
+		);
+		expect(swapped).toEqual([cutout, ...movingRemote.parts, hero.standIn, heldRemote.standIn]);
+	});
+
+	it('omits a stand-in whose root is disabled without bringing back its disabled parts', () => {
+		const hero = craft('hero');
+		const hiddenRemote = craft('mp-hidden');
+		hiddenRemote.standIn.setEnabled(false);
+		const out: AbstractMesh[] = [];
+		const swapped = swapStandIns(
+			[...hero.parts, ...hiddenRemote.parts],
+			[hero.entry, hiddenRemote.entry],
+			out
+		);
+		expect(swapped).toEqual([hero.standIn]);
 	});
 });

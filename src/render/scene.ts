@@ -166,6 +166,11 @@ export interface GameScene {
 	 * (lighting.shade): the multiplayer tracer's copies (#1645).
 	 */
 	shade(meshes: readonly AbstractMesh[]): void;
+	/**
+	 * Merges a remote craft's parts under `root` into one sun shadow stand-in
+	 * while its pose holds (#2171), and unshades its parts when disposed.
+	 */
+	standIn(meshes: readonly AbstractMesh[], root: TransformNode): () => void;
 }
 
 /**
@@ -504,6 +509,13 @@ export async function createScene(
 		scene,
 		mission,
 		shade: (meshes) => lighting.shade(meshes),
+		standIn(meshes, root) {
+			const held = lighting.addStandIn(meshes, root);
+			return () => {
+				held.dispose();
+				lighting.unshade(meshes);
+			};
+		},
 		motes,
 		project(point) {
 			projectWorld.set(point.x, point.y, point.z);
