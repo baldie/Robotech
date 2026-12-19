@@ -898,7 +898,7 @@ function extent(b: Box, n: Vec3): { c: number; r: number } {
 export function separation(
 	a: readonly Box[],
 	b: readonly Box[],
-	{ vertical = true }: { vertical?: boolean } = {}
+	{ vertical = true, allow }: { vertical?: boolean; allow?: (n: Vec3) => boolean } = {}
 ): { normal: Vec3; depth: number; point: Vec3 } | null {
 	const hits: [Box, Box][] = [];
 	for (const p of a) for (const q of b) if (overlap(p, q)) hits.push([p, q]);
@@ -909,6 +909,7 @@ export function separation(
 	let best: Vec3 | null = null;
 	let depth = Infinity;
 	for (const n of ways) {
+		if (allow && !allow(n)) continue;
 		// Out of every box it is in along n, then out of any it would meet on the way.
 		let t = 0;
 		for (let round = 0; round <= b.length && t < depth; round++) {
@@ -1048,6 +1049,8 @@ export function resolve(
 	const floor: (number | null)[] = bodies.map(() => null);
 	const contacts: ContactEvent[] = [];
 	const pinned = new Array<boolean>(n).fill(false);
+	// Direction a body was pushed away from a pinned body this step: detects a sandwich between two walls.
+	const pinPush: (Vec3 | null)[] = new Array<Vec3 | null>(n).fill(null);
 	const reach = bodies.map(planReach);
 	const dt = dtMs / 1000;
 	const velocity = bodies.map((b) => (dt > 0 ? scale(sub(b.at, b.from), 1 / dt) : ZERO));
@@ -1203,12 +1206,23 @@ export function resolve(
 				for (let pass = 0; pass < PAIR_PASSES; pass++) {
 					const wa0 = inv(i);
 					const wb0 = inv(j);
+					const vert =
+						!(A.grounded && wb0 <= 0) && !(B.grounded && wa0 <= 0) && !(A.grounded && B.grounded);
 					// A body on its feet is never pushed up or down off its floor.
-					const o = separation(boxes[i]!, boxes[j]!, {
-						vertical:
-							!(A.grounded && wb0 <= 0) && !(B.grounded && wa0 <= 0) && !(A.grounded && B.grounded)
-					});
+					let o = separation(boxes[i]!, boxes[j]!, { vertical: vert });
 					if (!o) break;
+					// If a body is sandwiched between two pinned bodies along o.normal, slide it out sideways.
+					const pinched =
+						(wa0 <= 0 && pinPush[j] !== null && dot(scale(o.normal, -1), pinPush[j]!) < -0.5) ||
+						(wb0 <= 0 && pinPush[i] !== null && dot(o.normal, pinPush[i]!) < -0.5);
+					if (pinched) {
+						const blockedAxis = o.normal;
+						const side = separation(boxes[i]!, boxes[j]!, {
+							vertical: vert,
+							allow: (n) => Math.abs(dot(n, blockedAxis)) < 0.5
+						});
+						if (side) o = side;
+					}
 					const upright = Math.abs(o.normal.y) > 0.5;
 					const wa = upright && A.grounded ? 0 : wa0;
 					const wb = upright && B.grounded ? 0 : wb0;
@@ -1227,6 +1241,8 @@ export function resolve(
 						pb = ZERO;
 						pa = scale(o.normal, o.depth);
 					}
+					if (pinned[i] && !pinned[j] && !pinched) pinPush[j] = scale(o.normal, -1);
+					if (pinned[j] && !pinned[i] && !pinched) pinPush[i] = o.normal;
 					shift(i, pa);
 					shift(j, pb);
 					any = true;
