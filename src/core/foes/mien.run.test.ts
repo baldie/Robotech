@@ -77,7 +77,7 @@ describe('a squat on a run is one move (#1514)', () => {
 	const on = rulesFor('?cityseed=5&death=off');
 
 	it('a foe squatting at all, at any step of the run, neither moves nor turns that step', () => {
-		const run = play(on, 760);
+		const run = play(on, 1200);
 		let squats = 0;
 		for (let k = 0; k + 1 < run.length; k++) {
 			const now = allFoes(run[k]!);

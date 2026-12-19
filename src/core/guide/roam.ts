@@ -55,12 +55,13 @@ import type { Node } from '../ai/tree';
 import { curve, scoreTable, type Behaviour, type Situation } from '../ai/utility';
 import type { CityLayout, Rect } from '../city/layout';
 import { closedEdges, edgeKey, openNode } from '../city/ways';
-import { glazingOf, type Glazed } from '../city/windowSight';
+import { glazingOf, holds, type Glazed } from '../city/windowSight';
+import { roomAir } from '../city/bunker';
 import { Panes } from '../city/glass';
 import { roundEnd, type RoundEnd, type Windows } from './glassRounds';
 import { decksOf, type Decks } from '../city/decks';
 import { cityDecks, deckBoxes } from '../world/structure';
-import { raycast, type Box } from '../collision/proxy';
+import { localTop, raycast, type Box } from '../collision/proxy';
 import { LAYER, SOLID } from '../world/layers';
 import { view, type World, type WorldBox } from '../world/world';
 import { OPEN_BOUNDS } from '../world/bounds';
@@ -328,6 +329,12 @@ export type RoamTuning = Omit<
 	readonly missStep: number;
 };
 
+/** An axis-aligned volume (`x0..x1`, `y0..y1`, `z0..z1`) of an underground room, such as a bunker (#1074). */
+export interface ShelterRoom extends Rect {
+	readonly y0: number;
+	readonly y1: number;
+}
+
 /** A building as it reads it: the lot, the roof's height, and its boxes (what rounds land on). */
 export interface RoamBuilding {
 	readonly lot: Rect;
@@ -379,6 +386,14 @@ export interface RoamWorld {
 	 * the boss to smash where it thinks you hide. Absent: none.
 	 */
 	readonly cars?: readonly Vec3[];
+	/**
+	 * Each building's parts as `shelterOf` reads their shapes and roofs (`windowSight` `holds`).
+	 * Always built by `roamWorld` regardless of `?windowsight=off`, kept off `RoamBuilding` so
+	 * `roam.buildings` keeps its #971 golden shape.
+	 */
+	readonly shelterParts?: readonly (readonly Glazed[])[];
+	/** Each bunker depot's underground room (#1074), keyed by building index. */
+	readonly bunkerRooms?: ReadonlyMap<number, ShelterRoom>;
 	/**
 	 * The city's one box set indexed for fire and sight (#971 S2,
 	 * core/world/occlusion): what its rounds, shells and looks stop on.
@@ -482,10 +497,14 @@ export function roamWorld(
 		layout.streets.filter((s) => s.axis === axis).sort((a, b) => a.at - b.at);
 	const zRunning = along('z');
 	const xRunning = along('x');
+	const glazing = glazingOf(layout);
+	const bunkerRooms = new Map<number, ShelterRoom>();
 	let n = 0;
-	const buildings = layout.buildings.map((b) => {
+	const buildings = layout.buildings.map((b, i) => {
 		const boxes = proxies.slice(n, n + b.parts.length);
 		n += b.parts.length;
+		if (b.bunker)
+			bunkerRooms.set(i, { ...roomAir(b.bunker), y0: b.bunker.deep, y1: b.bunker.ground });
 		return {
 			lot: b.lot,
 			top: Math.max(...b.parts.map((p) => p.y1)),
@@ -526,7 +545,9 @@ export function roamWorld(
 		// The world's own decks (#1016): the same as the layout's, unless it was built otherwise.
 		decks: 'boxes' in from ? decksOf(view(world, LAYER.DECK)) : cityDecks(layout),
 		cars: standingCars(layout).map((c) => ({ x: c.x, y: c.y, z: c.z })),
-		...(windows ? { glazing: glazingOf(layout), panes: new Panes(layout) } : {}),
+		shelterParts: glazing,
+		...(bunkerRooms.size ? { bunkerRooms } : {}),
+		...(windows ? { glazing, panes: new Panes(layout) } : {}),
 		occluders: occludersOf(world, { legacy })
 	};
 }
@@ -1152,18 +1173,49 @@ export function startRoam(lead: Lead, rules: RoamRules, salt = 0): Lead {
 	};
 }
 
-/** Whether a pilot at `p` is under a roof: inside a building's lot, below its top. */
+/** Whether a pilot at `p` is inside a building (`parts` or underground bunker `room`). */
 export function sheltered(w: RoamWorld, p: Vec3): boolean {
 	return shelterOf(w, p) >= 0;
 }
 
-/** The building a pilot at `p` is under the roof of (as `sheltered` reads it), or -1. */
+/** The building a pilot at `p` is inside (`shelterParts` or underground `bunkerRooms`), or -1. */
 export function shelterOf(w: RoamWorld, p: Vec3): number {
 	for (const k of buildingsNear(w, p.x, p.z)) {
 		const b = w.buildings[k]!;
+		const parts = w.shelterParts?.[k];
+		if (parts) {
+			if (parts.some((g) => holds(g, p.x, p.y + 1e-3, p.z))) return k;
+			const r = w.bunkerRooms?.get(k);
+			if (
+				r &&
+				p.x > r.x0 &&
+				p.x < r.x1 &&
+				p.z > r.z0 &&
+				p.z < r.z1 &&
+				p.y >= r.y0 - 1e-3 &&
+				p.y < r.y1 - 1e-3
+			)
+				return k;
+			continue;
+		}
+		if (b.boxes.length) {
+			for (const bx of b.boxes) {
+				const lx = p.x - bx.center.x;
+				const ly = p.y - bx.center.y;
+				const lz = p.z - bx.center.z;
+				if (
+					Math.abs(lx) < bx.half.x &&
+					Math.abs(lz) < bx.half.z &&
+					ly >= -bx.half.y &&
+					ly + 1e-3 < localTop(bx, lx, lz)
+				)
+					return k;
+			}
+			continue;
+		}
 		const { lot } = b;
 		if (p.x > lot.x0 + 0.5 && p.x < lot.x1 - 0.5 && p.z > lot.z0 + 0.5 && p.z < lot.z1 - 0.5)
-			return p.y < b.top - 1 ? k : -1;
+			if (p.y < b.top - 1) return k;
 	}
 	return -1;
 }

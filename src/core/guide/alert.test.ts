@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CITY_BEHAVIOUR } from '../ai/behaviour';
 import { cityWorld } from '../world/city';
 import { cityLayout } from '../city/layout';
+import { wallTopAt } from '../city/stairFrame';
 import { cityLayout as shippedCity } from '../city/simCity';
 import { createHealth } from '../combat/damage';
 import { STEP_MS } from '../loop';
@@ -501,6 +502,7 @@ describe('outdoor pilot on depot apron, podium terrace, or prefab corner (#2146)
 	}
 
 	it('sees a pilot standing outdoors on a bunker depot apron, podium terrace, stepped terrace, and prefab corner', () => {
+		const shippedSolid = roamWorld(shipped, cityWorld(shipped), false);
 		for (const { spot, eye } of [
 			findApronSpot(),
 			findTerraceSpot('podium'),
@@ -508,10 +510,42 @@ describe('outdoor pilot on depot apron, podium terrace, or prefab corner (#2146)
 			findPrefabCornerSpot()
 		]) {
 			expect(sheltered(shippedWorld, spot)).toBe(false);
+			expect(sheltered(shippedSolid, spot)).toBe(false);
 			expect(sees(shippedWorld, eye, facing(eye, spot), { position: spot, afoot: true })).toBe(
 				true
 			);
+			expect(sees(shippedSolid, eye, facing(eye, spot), { position: spot, afoot: true })).toBe(
+				true
+			);
 		}
+	});
+
+	it('still treats a pilot inside a bunker blockhouse or underground bunker room as sheltered, and outside a chamfer/wedge/lobby as outdoors', () => {
+		const depot = shipped.buildings.find((b) => b.bunker)!;
+		expect(
+			sheltered(shippedWorld, {
+				x: (depot.bunker!.house.x0 + depot.bunker!.house.x1) / 2,
+				y: depot.bunker!.floor,
+				z: (depot.bunker!.house.z0 + depot.bunker!.house.z1) / 2
+			})
+		).toBe(true);
+		expect(sheltered(shippedWorld, depot.bunker!.rack)).toBe(true);
+
+		const chamfer = shipped.buildings.find((b) => !b.prefab && b.archetype === 'chamfer')!;
+		const chamferCorner = {
+			x: chamfer.lot.x0 + 0.6,
+			y: chamfer.parts[0]!.y0,
+			z: chamfer.lot.z0 + 0.6
+		};
+		expect(sheltered(shippedWorld, chamferCorner)).toBe(false);
+
+		const wedge = shipped.buildings.find((b) => !b.prefab && b.archetype === 'wedge')!;
+		const wp = wedge.parts[0]!;
+		const wx = (wp.x0 + wp.x1) / 2;
+		const wz = (wp.z0 + wp.z1) / 2;
+		const roofSpot = { x: wx, y: wallTopAt(wp, wx, wz), z: wz };
+		expect(sheltered(shippedWorld, roofSpot)).toBe(false);
+		expect(sheltered(shippedWorld, { x: wx, y: wp.y0 + 1, z: wz })).toBe(true);
 	});
 
 	it('an officer overlooking a depot apron spots and hunts the pilot instead of ignoring them', () => {
