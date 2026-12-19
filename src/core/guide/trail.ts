@@ -36,6 +36,8 @@ export interface Trail {
 	laying: boolean;
 	/** The next crumb begins a fresh wake: set when the foe is grounded, so a take-off is not joined to the last flight. */
 	fresh: boolean;
+	/** The `id` of the lead foe that last stepped the wake, or null: an escort promoted to lead starts a fresh wake (#2095). */
+	foe: number | null;
 }
 
 export function createTrail(capacity: number = TRAIL.capacity): Trail {
@@ -46,7 +48,8 @@ export function createTrail(capacity: number = TRAIL.capacity): Trail {
 		count: 0,
 		starts: new Uint8Array(capacity),
 		laying: false,
-		fresh: true
+		fresh: true,
+		foe: null
 	};
 }
 
@@ -56,10 +59,12 @@ export function clearTrail(trail: Trail): void {
 	trail.count = 0;
 	trail.laying = false;
 	trail.fresh = true;
+	trail.foe = null;
 }
 
 /** Drops a crumb at `x, y, z` at time `now` (ms) if the last one is `spacing` behind. */
 export function dropCrumb(trail: Trail, x: number, y: number, z: number, now: number): void {
+	if (trail.count > 0 && now < crumbTime(trail, 0)) clearTrail(trail);
 	const d = trail.data;
 	if (trail.count > 0 && !trail.fresh) {
 		const i = trail.head * 4;
@@ -105,6 +110,10 @@ export function layWake(
 	z: number,
 	now: number
 ): void {
+	// A new run restarts `now` at 0: clear crumbs from before the clock rewind (#2095).
+	if (trail.count > 0 && now < crumbTime(trail, 0)) clearTrail(trail);
+	if (foe.id !== undefined && trail.foe !== null && foe.id !== trail.foe) trail.fresh = true;
+	trail.foe = foe.id ?? null;
 	trail.laying = leadFlying(foe);
 	if (trail.laying) dropCrumb(trail, x, y, z, now);
 	else trail.fresh = true;
@@ -113,7 +122,11 @@ export function layWake(
 /** How many crumbs, newest first, are still alive at `now`. Reads only: the dead ones are overwritten as the ring turns. */
 export function liveCrumbs(trail: Trail, now: number): number {
 	let alive = 0;
-	while (alive < trail.count && now - crumbTime(trail, alive) < TRAIL.lifeMs) alive++;
+	while (alive < trail.count) {
+		const age = now - crumbTime(trail, alive);
+		if (age < 0 || age >= TRAIL.lifeMs) break;
+		alive++;
+	}
 	return alive;
 }
 

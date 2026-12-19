@@ -1,4 +1,28 @@
 import { describe, expect, it } from 'vitest';
+import { arrivalOver, createArrival } from '../arrival/arrival';
+import { ceilingBreach } from '../arrival/ceiling';
+import { stampFoes } from '../body/foes';
+import { cityLayout } from '../city/layout';
+import { createGraze, defaultGrazeTuning } from '../collision/graze';
+import { box } from '../collision/proxy';
+import { defaultShieldTuning } from '../collision/shield';
+import { canRetry, DEATH } from '../death/death';
+import { PODS } from '../foes/pods';
+import { createArcadeModel } from '../flight/arcade';
+import { defaultGravity } from '../flight/gravity';
+import { defaultTuning, type FlightState } from '../flight/model';
+import { defaultGuardianTuning, stepGuardian } from '../guardian/guardian';
+import { gunAim } from '../guardian/view';
+import type { InputIntent } from '../input/intent';
+import { rotateVector } from '../math';
+import { METERS } from '../meters/meters';
+import { defaultMissionTuning } from '../mission/sequencer';
+import { createRun, stepRun, type Run, type RunInput, type RunRules } from '../run';
+import { createWaves, stepWaves, WAVES } from '../waves/waves';
+import { cityWorld } from '../world/city';
+import { createLead, leadAlive, type Lead } from './lead';
+import { roamRules, roamWorld } from './roam';
+import { boulevardZ, leadRoute } from './route';
 import {
 	TRAIL,
 	clearTrail,
@@ -14,7 +38,6 @@ import {
 	wakeLine,
 	WAKE_GAPS
 } from './trail';
-import type { Lead } from './lead';
 
 /** Flies a straight line along x at `speed` m/s for `ms`, a crumb attempt every 1/60 s. */
 function fly(trail = createTrail(), speed = 150, ms = 3000, from = 0) {
@@ -160,5 +183,185 @@ describe('the wake only in flight (#1475)', () => {
 		expect(leadFlying({ walker: hop } as unknown as Lead)).toBe(false);
 		expect(leadFlying({ walker: { ...hop, aloft: true } } as unknown as Lead)).toBe(true);
 		expect(leadFlying({ walker: { grounded: true, aloft: true } } as unknown as Lead)).toBe(false);
+	});
+});
+
+describe('wake across MIA and retry (#2095)', () => {
+	function steerToward(craft: FlightState, to: { x: number; y: number; z: number }): InputIntent {
+		const fwd = rotateVector(craft.orientation, { x: 0, y: 0, z: 1 });
+		const right = rotateVector(craft.orientation, { x: 1, y: 0, z: 0 });
+		const up = rotateVector(craft.orientation, { x: 0, y: 1, z: 0 });
+		const dx = to.x - craft.position.x;
+		const dy = to.y - craft.position.y;
+		const dz = to.z - craft.position.z;
+		const len = Math.hypot(dx, dy, dz) || 1;
+		const ux = dx / len;
+		const uy = dy / len;
+		const uz = dz / len;
+		const side = ux * right.x + uy * right.y + uz * right.z;
+		const lift = ux * up.x + uy * up.y + uz * up.z;
+		const ahead = ux * fwd.x + uy * fwd.y + uz * fwd.z;
+		const clamp = (v: number) => Math.max(-1, Math.min(1, v));
+		return {
+			pitch: clamp(lift * 3),
+			yaw: clamp((ahead < 0 && Math.abs(side) < 0.2 ? 1 : side) * 3),
+			roll: 0,
+			throttle: 0.5,
+			boost: false
+		};
+	}
+
+	let cachedRules: RunRules | null = null;
+	function shippedCityRules(): RunRules {
+		if (cachedRules) return cachedRules;
+		const layout = cityLayout(7);
+		const breach = ceilingBreach(layout);
+		const floor = box({ x: 0, y: -30, z: 0 }, { x: 5000, y: 30, z: 5000 });
+		const graze = createGraze([floor], defaultGrazeTuning);
+		cachedRules = {
+			fly: createArcadeModel(defaultTuning),
+			hull: { sealed: graze, open: graze },
+			flight: { ...defaultTuning },
+			graze: { ...defaultGrazeTuning },
+			shield: { ...defaultShieldTuning },
+			death: DEATH,
+			meters: METERS,
+			pods: PODS,
+			mission: { ...defaultMissionTuning, freeFlightSeconds: Infinity },
+			intro: null,
+			gravity: { ...defaultGravity },
+			arrival: breach,
+			lead: leadRoute(breach, boulevardZ(layout, breach)),
+			roam: roamRules(roamWorld(layout, cityWorld(layout))),
+			guardian: {
+				tuning: { ...defaultGuardianTuning },
+				ground: [floor],
+				step: stepGuardian,
+				aim: gunAim
+			},
+			missiles: true,
+			waves: WAVES
+		};
+		return cachedRules;
+	}
+
+	function stepWakeAsMain(trail: ReturnType<typeof createTrail>, run: Pick<Run, 'lead' | 'clock'>) {
+		const waking = leadAlive(run.lead) ? run.lead : null;
+		if (waking)
+			layWake(trail, waking, waking.position.x, waking.position.y, waking.position.z, run.clock);
+		else clearTrail(trail);
+	}
+
+	function playToMiaWithWake() {
+		const r = shippedCityRules();
+		const trail = createTrail();
+		let run = createRun(r, 'arrival', 150);
+		let crashing = false;
+		const input: RunInput = {
+			launch: () => false,
+			intent: () => {
+				if (crashing) return { pitch: -1, yaw: 0, roll: 0, throttle: 1, boost: true };
+				if (!arrivalOver(run.arrival) || !leadAlive(run.lead))
+					return { pitch: 0, yaw: 0, roll: 0, throttle: 0.6, boost: false };
+				// Keep altitude over the street while lining up a homing salvo on wave 1's pod.
+				const aim = { ...run.lead.position, y: Math.max(run.lead.position.y, 80) };
+				return steerToward(run.craft, aim);
+			},
+			missile: () => !crashing && !!run.missiles?.lock.locked
+		};
+
+		// Play through wave 1 into wave 2's flying entry, then crash to MIA once the wake has crumbs.
+		for (let i = 0; i < 60 * 90 && !canRetry(run.death, run.clock, DEATH); i++) {
+			if (!crashing && (run.waves?.index ?? 0) >= 1 && trail.count >= 12 && leadAlive(run.lead)) {
+				crashing = true;
+			}
+			run = stepRun(run, input, r).run;
+			stepWakeAsMain(trail, run);
+		}
+		expect(run.death.mia).not.toBeNull();
+		expect(canRetry(run.death, run.clock, DEATH)).toBe(true);
+		expect(leadAlive(run.lead)).toBe(true);
+		expect(trail.count).toBeGreaterThanOrEqual(12);
+		return { r, run, trail };
+	}
+
+	it('leaves no wake from the dead run hanging over the city after MIA and retry with a walking lead', () => {
+		const { r, run, trail } = playToMiaWithWake();
+		const oldClock = run.clock;
+
+		// Player presses retry: `reset(true)` starts a new arrival run at clock 0 with a live walking wave-1 lead.
+		let retry = createRun(r, 'arrival', 150, run.draw ?? 0);
+		expect(retry.clock).toBe(0);
+		expect(leadAlive(retry.lead)).toBe(true);
+
+		// Even before the first new tick, clock 0 must not count future-stamped crumbs from the dead run as live.
+		expect(liveCrumbs(trail, retry.clock)).toBe(0);
+
+		const calm: RunInput = {
+			launch: () => false,
+			intent: () => ({ pitch: 0, yaw: 0, roll: 0, throttle: 0.6, boost: false })
+		};
+		retry = stepRun(retry, calm, r).run;
+		stepWakeAsMain(trail, retry);
+		expect(liveCrumbs(trail, retry.clock)).toBe(0);
+		expect(trail.count).toBe(0);
+		// Nor can old crumbs pop back in when the new run's clock later reaches the dead run's time.
+		expect(liveCrumbs(trail, oldClock)).toBe(0);
+	});
+
+	it('does not join a flying lead on retry onto the dead run’s wake', () => {
+		const { r, run, trail } = playToMiaWithWake();
+		let retry = createRun(r, 'arrival', 150, run.draw ?? 0);
+		const calm: RunInput = {
+			launch: () => false,
+			intent: () => ({ pitch: 0, yaw: 0, roll: 0, throttle: 0.6, boost: false })
+		};
+		retry = stepRun(retry, calm, r).run;
+		// When the new run's lead is airborne (e.g. awalker aloft to join the grid), its first crumb starts clean.
+		const aloftLead: Lead = {
+			...retry.lead!,
+			walker: { ...retry.lead!.walker!, aloft: true, grounded: false }
+		};
+		stepWakeAsMain(trail, { lead: aloftLead, clock: retry.clock });
+		expect(liveCrumbs(trail, retry.clock)).toBe(1);
+		const line = new Float64Array((trail.capacity + 1 + 2 * WAKE_GAPS) * 4);
+		const n = wakeLine(trail, aloftLead.position, retry.clock, line);
+		expect(n).toBe(2);
+	});
+
+	it('breaks the wake when a fallen flying lead hands on to a flying escort in the same wave', () => {
+		const r = shippedCityRules();
+		const base = createLead(r.lead!, createArrival(r.arrival!, 150).arrival);
+		const flyer = (x: number, z: number, role: 'boss' | 'armour'): Lead => ({
+			...base,
+			role,
+			position: { x, y: 120, z },
+			before: { x, y: 120, z }
+		});
+		let holder = stampFoes({
+			lead: flyer(0, 0, 'boss'),
+			waves: { ...createWaves(WAVES), index: 2, escorts: [flyer(600, 400, 'armour')] }
+		});
+		const trail = createTrail();
+		for (let k = 0; k < 5; k++) {
+			const moved: Lead = { ...holder.lead!, position: { x: k * 20, y: 120, z: 0 } };
+			holder = { ...holder, lead: moved };
+			stepWakeAsMain(trail, { lead: holder.lead, clock: 10_000 + k * 100 });
+		}
+		expect(trail.count).toBe(5);
+		// Lead goes down while the flying Rau escort is engaged: stepWaves promotes the escort on the same step.
+		const downed: Lead = { ...holder.lead!, health: { ...holder.lead!.health, left: 0 } };
+		const promoted = stepWaves(holder.waves, downed, r.arrival!, 16.67, WAVES);
+		expect(leadAlive(promoted.lead)).toBe(true);
+		expect(promoted.lead!.id).not.toBe(downed.id);
+		stepWakeAsMain(trail, { lead: promoted.lead, clock: 10_600 });
+
+		expect(beginsWake(trail, 0)).toBe(true);
+		const line = new Float64Array((trail.capacity + 1 + 2 * WAKE_GAPS) * 4);
+		const n = wakeLine(trail, promoted.lead!.position, 10_600, line);
+		// Head + 1 escort crumb + 2 hidden bridge points (fade 0) + 5 fading boss crumbs: no visible strip joins them.
+		expect(n).toBe(1 + 1 + 2 + 5);
+		expect(line[2 * 4 + 3]).toBe(0);
+		expect(line[3 * 4 + 3]).toBe(0);
 	});
 });

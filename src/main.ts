@@ -3284,6 +3284,7 @@ function reset(again = false) {
 	gunView.reset();
 	intruderGunView.reset();
 	missileView.reset();
+	clearTrail(leadTrail);
 	clearPuffs(smokePuffs);
 	clearPuffs(touchdownPuffs);
 	if (bigBoom) {
@@ -3698,14 +3699,7 @@ engine.runRenderLoop(() => {
 		// The intruder's wake (#226, #1475): one fixed step of it, from the lead as stepped, on the run clock.
 		const waking = leadAlive(run.lead) ? run.lead : null;
 		if (waking)
-			layWake(
-				leadTrail,
-				waking,
-				waking.position.x,
-				waking.position.y,
-				waking.position.z,
-				run.clock
-			);
+			layWake(leadTrail, waking, waking.position.x, waking.position.y, waking.position.z, fxNow());
 		else clearTrail(leadTrail);
 		// The tracer (#1556) relays the record this step took and the body the player is in
 		// after it: the craft, or the pilot on foot (#1607).
