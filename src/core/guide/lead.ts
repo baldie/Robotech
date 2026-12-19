@@ -39,6 +39,7 @@ import type { Boosters } from '../mind/boosters';
 import type { Gaze } from '../foes/lookAround';
 import type { Stuck } from '../foes/unstick';
 import type { BossMoves } from '../foes/bossMoves';
+import type { Curiosity } from '../foes/curiosity';
 import type { Mien } from '../foes/mien';
 import type { RauPose } from '../foes/rauRig';
 
@@ -147,6 +148,8 @@ export interface Lead {
 	 * leave. Absent or null: none (body language off).
 	 */
 	readonly mien?: Mien | null;
+	/** Regult listening tilt (#2116), visual only. */
+	readonly curiosity?: Curiosity | null;
 	/**
 	 * The green Queadluun-Rau's push and pose (#2045, core/foes/rauRig): its
 	 * body's attitude and its limbs, following its thrust, drawn only. Absent

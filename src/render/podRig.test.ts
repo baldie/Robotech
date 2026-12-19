@@ -65,3 +65,22 @@ describe('podRig look around (#805)', () => {
 			for (let k = 0; k < 16; k++) expect(back[i]!.m[k]).toBeCloseTo(still[i]!.m[k]!, 5);
 	});
 });
+
+it('rolls the body alone about its line of sight, including alongside a pitch and gaze (#2116)', () => {
+	const node = new TransformNode('curious', scene);
+	const view = rigPod(scene, node, [], REGULT_RIG);
+	const pose = createPodPose();
+	view.pose(pose, 0.6, -0.15);
+	const level = absolutes(node);
+	view.pose(pose, 0.6, -0.15, 0.21);
+	const tilted = absolutes(node);
+	expect(
+		Vector3.Distance(at(level[0]!, new Vector3(0, 15, 0)), at(tilted[0]!, new Vector3(0, 15, 0)))
+	).toBeGreaterThan(0.5);
+	for (let i = 1; i < 7; i++)
+		for (let k = 0; k < 16; k++) expect(tilted[i]!.m[k]).toBeCloseTo(level[i]!.m[k]!, 4);
+	view.pose(pose, 0.6, -0.15);
+	const back = absolutes(node);
+	for (let i = 0; i < 7; i++)
+		for (let k = 0; k < 16; k++) expect(back[i]!.m[k]).toBeCloseTo(level[i]!.m[k]!, 4);
+});

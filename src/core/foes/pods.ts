@@ -340,6 +340,8 @@ export interface FoeLook {
 	 * to the sky, a nod, eyes down on a car. Absent: level.
 	 */
 	readonly pitch?: number;
+	/** Roll about the body’s local forward axis only (#2116), independent of stride. */
+	readonly tilt?: number;
 	/**
 	 * The green Queadluun-Rau's attitude and limbs (#2045, core/foes/rauRig),
 	 * following its thrust. Absent: its rigid flying pose (another model, not
@@ -395,6 +397,8 @@ function poseLook(
 		);
 		const gaze = gazeAt(foe.gaze, alpha);
 		const pitch = mien?.pitch ?? 0;
+		const c = model === 'regult' && foe.curiosity;
+		const tilt = c ? c.previous + (c.tilt - c.previous) * alpha : 0;
 		return {
 			model,
 			lift: legs.lift,
@@ -402,6 +406,7 @@ function poseLook(
 			walking,
 			legs,
 			...(gaze ? { gaze } : {}),
+			...(tilt ? { tilt } : {}),
 			...(pitch ? { pitch } : {})
 		};
 	}

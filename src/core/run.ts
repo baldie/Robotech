@@ -243,6 +243,7 @@ import type { MoverFrame } from './world/movers';
 import { faces, spot, type Footprint } from './onfoot/facing';
 import { headingOf, machineBox, machineSolids } from './onfoot/shape';
 import { stepGaze, type LookAround } from './foes/lookAround';
+import { stepCuriosity } from './foes/curiosity';
 import { RAU_MOTION, stepRauPose } from './foes/rauRig';
 import {
 	converse,
@@ -1644,7 +1645,7 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const led = body.run.lead && rules.lead ? stepIntruder(body, rules.lead, glazed) : body;
 	// Every body has moved: one contact step (#971 S3), before anything fires.
 	// ...and the green Rau's body and limbs follow its thrust (#2045), drawn only.
-	const escorted = rauPosed(
+	const escorted = foesPosed(
 		contactStep(
 			talked(commanded(glassBroken(stepEscorts(led, glazed)), rules), knocked, rules),
 			run,
@@ -3397,14 +3398,17 @@ function gazed<S extends { readonly lead: Lead }>(
 }
 
 /**
- * The green Queadluun-Rau's pose (#2045, core/foes/rauRig), once every body
+ * The Regult's listening tilt (#2116) and the green Queadluun-Rau's pose (#2045), once every body
  * has moved: each living foe wearing it steps its push from its own record.
  * Drawn only: nothing in the run reads it back.
  */
-function rauPosed(step: RunStep, rules: RunRules): RunStep {
+function foesPosed(step: RunStep, rules: RunRules): RunStep {
 	const { run } = step;
 	const posed = (foe: Lead): Lead => {
-		if (!leadAlive(foe) || foeModel(foe.role, rules.pods) !== 'queadluun') return foe;
+		if (!leadAlive(foe)) return foe;
+		const model = foeModel(foe.role, rules.pods);
+		if (model === 'regult') return stepCuriosity(foe, STEP_MS, rules.cassette?.tuning.turnMs);
+		if (model !== 'queadluun') return foe;
 		const rau = stepRauPose(
 			foe.rau,
 			{

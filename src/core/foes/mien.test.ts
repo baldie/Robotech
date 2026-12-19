@@ -1,3 +1,5 @@
+import { stepCuriosity } from './curiosity';
+import { createShield } from '../collision/shield';
 import { describe, expect, it } from 'vitest';
 import { createHealth } from '../combat/damage';
 import { cityLayout } from '../city/layout';
@@ -561,4 +563,93 @@ describe('a squat is one move: down, then all the way up, before it goes (#1514)
 			}
 		}
 	);
+});
+
+describe('curiosity tilt (#2116)', () => {
+	const at = { x: 0, y: 13, z: 0 };
+	const idle = pod(at);
+	const still = { ...idle.roam!, velocity: { x: 0, y: 0, z: 0 } };
+	const curious = pod(at, {
+		roam: {
+			...still,
+			trial: {
+				choice: 'investigate',
+				target: at,
+				elapsed: 0,
+				listening: true,
+				familiar: false,
+				mask: 8
+			}
+		}
+	});
+	const tilt = (foe: Lead, alpha = 1) => foeLook(foe, PODS, POD_WALK, alpha).tilt ?? 0;
+	function advance(foe: Lead, n: number) {
+		for (let i = 0; i < n; i++) foe = stepCuriosity(foe, STEP_MS);
+		return foe;
+	}
+
+	it('eases once into a listening tilt, holds and settles without turning the feet or aim', () => {
+		const a = advance(curious, 9);
+		const b = advance(a, 16);
+		const c = advance(b, 25);
+		expect(tilt(a)).toBeGreaterThan(0);
+		expect(tilt(a, 0)).toBeLessThan(tilt(a));
+		expect(tilt(b)).toBeGreaterThan(tilt(a));
+		expect(tilt(c)).toBe(tilt(b));
+		expect(tilt(advance(c, 80))).toBe(0);
+		expect(tilt(advance(c, 200))).toBe(0);
+		expect(c.orientation).toBe(curious.orientation);
+		expect(c.roam).toBe(curious.roam);
+		expect(foeLook(c, PODS, POD_WALK).legs).toEqual(foeLook(curious, PODS, POD_WALK).legs);
+		expect(tilt({ ...c, role: 'officer' })).toBe(0);
+	});
+	it('reads a calm inspection, not plain idle, a blocked walk or a known threat', () => {
+		const peek = {
+			...idle,
+			roam: still,
+			mien: { ...createMien(1), hold: 'peek' as const, holdMs: 1000 }
+		};
+		expect(tilt(advance(peek, 25))).toBeGreaterThan(0);
+		expect(tilt(advance({ ...idle, roam: still }, 25))).toBe(0);
+		expect(
+			tilt(advance({ ...curious, roam: { ...curious.roam!, velocity: idle.roam!.velocity } }, 25))
+		).toBe(0);
+		expect(tilt(advance(withAlert(peek, heard(at)), 25))).toBe(0);
+	});
+	it('waits for the turn to the boombox before listening, then yields to the run', () => {
+		const listening = {
+			...idle,
+			transfix: {
+				state: 'held' as const,
+				ms: 1100,
+				forMs: 6000,
+				hold: at,
+				cruise: 100,
+				from: IDENTITY
+			}
+		};
+		expect(stepCuriosity(listening, STEP_MS, 1200)).toBe(listening);
+		const start = stepCuriosity(
+			{ ...listening, transfix: { ...listening.transfix, ms: 1200 } },
+			STEP_MS,
+			1200
+		);
+		const posed = advance(start, 20);
+		expect(tilt(posed)).toBeGreaterThan(0);
+		expect(tilt(advance({ ...posed, moving: true }, 10))).toBe(0);
+	});
+	it('blends out immediately on motion, contact, a hull or shield hit and cannot restart mid-inspection', () => {
+		const b = advance(curious, 25);
+		for (const changed of [
+			{ ...b, moving: true },
+			withAlert(b, heard(at, 'spotted')),
+			{ ...b, health: { ...b.health, left: b.health.left - 1 } },
+			{ ...b, shield: { ...createShield(), hitAt: 300 } }
+		]) {
+			const next = advance(changed, 1);
+			expect(tilt(next)).toBeGreaterThan(0);
+			expect(tilt(next)).toBeLessThan(tilt(b));
+			expect(tilt(advance({ ...b, curiosity: next.curiosity! }, 20))).toBe(0);
+		}
+	});
 });

@@ -34,7 +34,7 @@ export interface PodRigView {
 	 * legs held where they stand, and tilted `pitch` rad nose up (#1394,
 	 * core/foes/mien) about its hips.
 	 */
-	pose(pose: PodPose, gaze?: number, pitch?: number): void;
+	pose(pose: PodPose, gaze?: number, pitch?: number, tilt?: number): void;
 	/** Back to the figure as modelled (flying, or the walk off). */
 	rest(): void;
 }
@@ -155,12 +155,13 @@ function view(skeleton: Skeleton, rig: PodRig): PodRigView {
 	const last = new Float32Array(6).fill(NaN);
 	let lastGaze = 0;
 	let lastPitch = 0;
+	let lastTilt = 0;
 	let frame: BodyFrame = bodyFrame(0, 0, pivot);
 	function set(i: number, t: number, force: boolean) {
 		if (!force && last[i] === t) return;
 		last[i] = t;
 		// Thighs (0 and 3) turn back against the body's turn, after their own.
-		if ((i === 0 || i === 3) && (lastGaze !== 0 || lastPitch !== 0)) {
+		if ((i === 0 || i === 3) && (lastGaze !== 0 || lastPitch !== 0 || lastTilt !== 0)) {
 			const q = thighUnder(frame, hips[i === 0 ? 0 : 1]!, t).turn;
 			yawed.set(q.x, q.y, q.z, q.w);
 			parts[i]!.setRotationQuaternion(yawed);
@@ -169,11 +170,12 @@ function view(skeleton: Skeleton, rig: PodRig): PodRigView {
 			parts[i]!.setRotationQuaternion(turn);
 		}
 	}
-	function look(gaze: number, pitch: number): boolean {
-		if (gaze === lastGaze && pitch === lastPitch) return false;
+	function look(gaze: number, pitch: number, tilt = 0): boolean {
+		if (gaze === lastGaze && pitch === lastPitch && tilt === lastTilt) return false;
 		lastGaze = gaze;
 		lastPitch = pitch;
-		frame = bodyFrame(gaze, pitch, pivot);
+		lastTilt = tilt;
+		frame = bodyFrame(gaze, pitch, pivot, tilt);
 		turn.set(frame.turn.x, frame.turn.y, frame.turn.z, frame.turn.w);
 		body.setRotationQuaternion(turn);
 		spot.set(frame.at.x, frame.at.y, frame.at.z);
@@ -187,8 +189,8 @@ function view(skeleton: Skeleton, rig: PodRig): PodRigView {
 		return true;
 	}
 	return {
-		pose(pose, gaze = 0, pitch = 0) {
-			const moved = look(gaze, pitch);
+		pose(pose, gaze = 0, pitch = 0, tilt = 0) {
+			const moved = look(gaze, pitch, tilt);
 			for (let i = 0; i < 6; i++) set(i, pose.turns[i]!, moved && (i === 0 || i === 3));
 		},
 		rest() {
