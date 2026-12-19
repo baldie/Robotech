@@ -58,7 +58,17 @@
       "bytesMB": 8.82,
       "requests": 248
     },
-    "david-pc": "unknown: needs a Tower-dispatched local slot",
+    "david-pc": {
+      "commit": "1e88624fa402aac102ddd35d5c24f672955ad3bc",
+      "date": "2026-12-19",
+      "gpu": "NVIDIA GeForce RTX 4070 SUPER (D3D11, 1920x1080)",
+      "heldAll17PosesP50Ms": "3.2-5.0",
+      "heldAll17PosesP95Ms": "4.1-6.0",
+      "heldSpareP50Ms": 5.0,
+      "heldStreetP50Ms": 3.9,
+      "liveStreetP50Ms": 11.3,
+      "liveStreetP95Ms": 25.8
+    },
     "david-phone": "unknown: no on-device capture yet (#1993)"
   }
 }

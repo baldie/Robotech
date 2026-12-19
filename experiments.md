@@ -8,7 +8,10 @@
 | GL ReadPixels stall in perf:city logs is a play-time hitch | 0 | closed: it is Babylon's one-time engine-init caps probe | E1 |
 | #1949's +12 draws / +12 active meshes on route v1 is a culling leak | 0 | closed: two more hangars' street decks and lamps, intended; halls hide until the eye is below | E1 |
 | City `avenue` pose's 7 target draws (vs 74) means the canopy pass is culled there | 0 | closed: sampling artifact, the every-other-frame pass fell on 1 of 3 sampled frames (#2039) | E2 |
-| The fighter's geometry is redrawn ~2.5×/frame in the city (camera, sun CSM 151 k tris every frame, canopy 145 k every other frame) and is the largest target cost | 0 | open: counts confirmed; needs real-GPU ms before any change | E2 |
+| The fighter's geometry is redrawn ~2.5×/frame in the city (camera, sun CSM 151 k tris every frame, canopy 145 k every other frame) and is the largest target cost | 0 | closed on PC (sun CSM costs ~0.3–0.6 ms CPU / 0–0.3 ms GPU on RTX 4070 SUPER); open on phone (`spare` draws 14 / 302 k tris on CSM) | E3 |
+| `AcUnits.count` scans all city AC units inside `InstanceSet.updateFixed` → cache in O(1) via `Attachments.version` | 1 | kept (PR #2137, #2136) | E3 |
+| `nextGear` scans all `sim.solid` boxes via `floorBelow` every 60 Hz step → use `floorIndex` | 0 | open (#2138) | E3 |
+| `kitFrame.instanceMatrix` allocates 16-element arrays per instance in `updateFixed` | 0 | open (#2139) | E3 |
 
 ## Experiments
 
@@ -55,3 +58,28 @@
 - **Next action:**
   - Real-GPU ms for `?shadows=off` and `?canopy=` deltas at street and spare (David's PC via a Tower slot, or the #1993 frame capture on the phone).
   - The less-tested scenario rotation (combat with several foes and missiles, `perf --phone --json`) is still owed.
+
+### E3 — Real-GPU PC baseline, live street CPU profile & AcUnits.count O(1) cache
+
+- **Status:** kept
+- **Commit:** `1e88624f` (baseline) → `90ff0587` · **PR:** #2137 (closes #2136)
+- **Device / profile:** `david-pc` (RTX 4070 SUPER D3D11, `1920x1080`, uncapped) and `cloud-phone-emulated` (Pixel 7, 4x CPU)
+- **Scenario:** `perf:city` all 17 held poses; `?shadows=off` on `street,spare`; `street --live` (5 reps × 3 s); `perf:city --phone` (`street,canyon,alley,spare` held + `street --live`); `budget`; 4 s steady-state CDP CPU profile on `street --live`
+- **Prior attempts:** never tried
+- **Hypothesis:** `acUnitView.ts`'s `InstanceSet` poser reads `AcUnits.count` (`src/core/city/acUnits.ts:447`) for every unit in gather reach during `updateFixed(eye)`. `AcUnits.count` iterated all `this.units` in the city (`208.7 ms` / `4.5%` CPU in 4 s `street --live` profile), causing frame spikes when `eye` crosses `GATHER_SLACK` (20 m). Caching `AcUnits.count` in O(1) via `Attachments.version` + `fallsVersion` should cut `street --live` `p95` frame spikes.
+- **Rejection criterion:** No improvement in `street --live` `p95` beyond rep-to-rep spread, or any test / `perf:same` regression.
+- **Before / after (`street --live`, 5 reps × 3 s, RTX 4070 SUPER):**
+  - Before (`1e88624f`): `p50` `11.3 ms` (`7.4–13.4`), `p95` `25.8 ms` (city-interior reps 1–3: `25.8`, `29.3`, `27.4 ms`; edge reps 4–5: `18.8`, `14.8 ms`), `step` `3.1 ms`, `render` `8.9 ms`, `gpu` `5.0 ms`, `heap` `156.9 MB`.
+  - After (`90ff0587`): `p50` `11.7 ms` (`7.8–13.6`), `p95` `22.1 ms` (city-interior reps 1–3: `22.6`, `23.5`, `22.1 ms`; edge reps 4–5: `16.7`, `14.9 ms`), `step` `3.2 ms`, `render` `8.5 ms`, `gpu` `5.9 ms`, `heap` `136.1 MB`. City-interior `p95` dropped `3.2–5.8 ms` across every rep with zero overlap; `AcUnits.count` dropped from `208.7 ms` (`4.5%`) to `0 ms` in the 4 s CDP profile.
+- **Wider suite:**
+  - `david-pc` held (all 17 poses, `1e88624f`): `200.0–312.5 FPS` (`p50 3.2–5.0 ms`, `p95 4.1–6.0 ms`, `gpu 1.0–1.6 ms`); `#2051` confirmed (`avenue` `sun_CSMShadowMap 7.0`, `opaqueSceneTexture 33.5` on `346/692` frames).
+  - `?shadows=off` (`1e88624f`, 5 reps): `street` `p50 3.9→3.5 ms`, `render 3.1→2.8 ms`, `gpu 1.2→1.2 ms`; `spare` `p50 5.0→4.2 ms`, `render 3.8→3.2 ms`, `gpu 1.6→1.3 ms`.
+  - `--phone` (`1e88624f`, Pixel 7 + 4x CPU): held `street` `p50 23.5 ms` (`p95 30.7`, `step 3.9`, `render 18.6`); `live` `street` `p50 39.6 ms` (`p95 67.5`, `step 13.4`, `render 22.9`).
+  - `budget` (`1e88624f`): `70.9 s`, `8.99 MB`, `269` reqs (within `72.5 s`, `9.65 MB`, up from `65.2 s` / `8.82 MB` at E1).
+- **Visual evidence:** `perf:same` (`spare`, `street`): `spare` `7417 px` vs noise `7760 px` (`same`); `street` `3491 px` vs noise `10402 px` (`same`).
+- **Outcome:** Kept (PR #2137). Also filed #2138 (`nextGear` `floorBelow` linear scan over `sim.solid`, `5.3%` CPU) and #2139 (`kitFrame.instanceMatrix` array allocs, `4.4%` CPU).
+- **Rollback:** revert PR #2137.
+- **Next action:**
+  - Review PR #2137 once CI/visual pass.
+  - Benchmark/fix #2138 (`nextGear` -> `floorIndex`) and #2139 (`kitFrame.instanceMatrix` zero-alloc) to pull `street --live` `p95` under `13.33 ms` on PC and reduce phone CPU.
+  - Investigate `City shadow 0/1` redrawing every frame during flight (`~120` draws/frame on PC) and rotate to combat/missiles scenario.
