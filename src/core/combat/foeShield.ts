@@ -97,7 +97,8 @@ export const FOE_SHIELDED: Readonly<Record<FoeModelId, boolean>> = {
 	glaug: true,
 	queadluun: true,
 	miriya: true,
-	torrak: true
+	torrak: true,
+	battlesuit: true
 };
 
 export const FOE_SHIELDS: FoeShieldTuning = {

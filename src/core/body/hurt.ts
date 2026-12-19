@@ -32,7 +32,7 @@ export function hurt(
 	armour: Armour
 ): { lead: Lead; events: readonly HitEvent[]; hull: boolean } {
 	const { shields, pods } = armour;
-	if (!shields || !shields.models[foeModel(foe.role, pods)] || isDown(foe.health))
+	if (!shields || !shields.models[foeModel(foe, pods)] || isDown(foe.health))
 		return { ...shootLead(foe, hits, damage), hull: false };
 	const shot = shootShielded(
 		armFoe(foe, shields),

@@ -122,6 +122,28 @@ describe('the battle pods (#448)', () => {
 	});
 });
 
+describe('the Male Power Armor (#2047)', () => {
+	it("is a look over a tactical pod's role: its own model, the pod's walker, nothing with the pods off", () => {
+		const at = { x: world.xs[3]!, y: 52, z: world.zs[3]! };
+		const suit: Lead = { ...foe(at), look: 'battlesuit' };
+		expect(foeModel(suit, PODS)).toBe('battlesuit');
+		expect(foeModel(foe(at), PODS)).toBe('regult');
+		expect(foeModel({ role: 'tactical', look: 'battlesuit' }, null)).toBe('queadluun');
+		expect(FOE_LOOKS.battlesuit.source).toEqual({ kind: 'kit', item: 'battlesuit' });
+		const walker = asWalker(suit, PODS).walker!;
+		expect(walker.stand).toBe(FOE_LOOKS.battlesuit.stand);
+		// The pod's hop: no boosters of its own, never earthbound.
+		expect(walker.boosters).toBeUndefined();
+		expect(walker.earthbound).toBeUndefined();
+	});
+
+	it('is in Options > Experimental, on by default, Off its kill switch', () => {
+		const entry = EXPERIMENTS.find((e) => e.param === 'sdfoes')!;
+		expect(entry.issue).toBe(2047);
+		expect(entry.options.map((o) => o.value)).toEqual([null, 'off']);
+	});
+});
+
 describe('the flight loop only plays in the air (#1865)', () => {
 	const full = INTRUDER_GAIN * intruderFalloff(30);
 	const heard = { gain: full, pan: 0 };

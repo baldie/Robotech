@@ -1333,9 +1333,9 @@ export const KITS: readonly KitConfig[] = [
 		lossless: true,
 		...SOFT
 	},
-	// Three Zentraedi from tipatat's "SD Macross Collection" (#436, CC-BY-4.0,
-	// CREDITS.md), kept for later and drawn nowhere in a run: only the debug
-	// viewer (`?kit=sd_macross`, render/city/kitViewer.ts) loads them.
+	// Four Zentraedi from tipatat's "SD Macross Collection" (#436, #2047,
+	// CC-BY-4.0, CREDITS.md): the battle pods' figures (core/foes/pods), and
+	// the debug viewer (`?kit=sd_macross`, render/city/kitViewer.ts) loads them.
 	//
 	// Provenance. David's download (sd_macross_collection.zip, Sketchfab, 2018)
 	// is one glTF of 21 super-deformed figures standing on a display, its 21
@@ -1352,7 +1352,12 @@ export const KITS: readonly KitConfig[] = [
 	//           Pod; 16.55 m (Compendium). Its cannon reaches 12 m ahead.
 	//   miriya  group_440105627, front at azimuth 180: Miriya's Female Power
 	//           Armor (Queadluun-Rau) in her red; 16.75 m, Canon.md's figure.
-	//           group_1801285983 is the same armour in blue, a squad machine.
+	//           group_1801285983 is the same armour in blue, a squad machine:
+	//           not cut (#2047), it would read as the endless boss, Miriya's
+	//           armour in the Quadrono's blue (#1831).
+	//   battlesuit group_1424213326, front at azimuth 180, cut the same way
+	//           (#2047): the Male Power Armor (Canon.md, the Nousjadeul-Ger),
+	//           green, a gun in its left hand; 16.40 m (Compendium).
 	// The rest of the collection is not committed.
 	{
 		id: 'sd_macross',
@@ -1363,7 +1368,8 @@ export const KITS: readonly KitConfig[] = [
 		items: [
 			{ id: 'regult', file: 'regult.glb' },
 			{ id: 'glaug', file: 'glaug.glb' },
-			{ id: 'miriya', file: 'miriya.glb' }
+			{ id: 'miriya', file: 'miriya.glb' },
+			{ id: 'battlesuit', file: 'battlesuit.glb' }
 		],
 		maxTextureSize: 64,
 		// The figures' own flat colours, unlifted: they are not the city's props.

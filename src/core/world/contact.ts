@@ -213,6 +213,16 @@ export const BODY_KINDS: { readonly [K in BodyKind]: BodySpec } = {
 		wall: { radius: 7.5, from: 3, to: 18 },
 		ball: 8
 	},
+	// The Male Power Armor (#2047): a man's frame, lighter than a pod (Canon.md:
+	// the Compendium's 34.7 t), its shoulders and gun arm wide (core/foes/bodies).
+	battlesuit: {
+		mass: 34_700,
+		biomes: CITY,
+		base: 'soles',
+		parts: FOE_BODIES.battlesuit,
+		wall: { radius: 5, from: 3, to: 16.2 },
+		ball: 7
+	},
 	queadluun: {
 		mass: 32_500,
 		biomes: CITY,
@@ -341,6 +351,7 @@ const supplyRow = (pilot: Rule): Row => ({
 	regult: SUPPLY_MEETS.foe,
 	glaug: SUPPLY_MEETS.foe,
 	torrak: SUPPLY_MEETS.foe,
+	battlesuit: SUPPLY_MEETS.foe,
 	queadluun: SUPPLY_MEETS.foe,
 	miriya: SUPPLY_MEETS.foe,
 	...toSupplies(SUPPLY_MEETS.still),
@@ -381,6 +392,7 @@ const flown = (world: string, foes: Rule, intruder: Rule, supply: Rule): Row => 
 	regult: foes,
 	glaug: foes,
 	torrak: foes,
+	battlesuit: foes,
 	queadluun: foes,
 	miriya: foes,
 	spaceIntruder: intruder,
@@ -404,6 +416,7 @@ const foeRow = (world: WorldRule, car: Rule, machine: Rule, flier: Rule): Row =>
 	regult: 'push',
 	glaug: 'push',
 	torrak: 'push',
+	battlesuit: 'push',
 	queadluun: 'push',
 	miriya: 'push',
 	...toSupplies(SUPPLY_MEETS.foe),
@@ -427,6 +440,7 @@ export const CONTACT: ContactTable = table({
 		regult: 'push',
 		glaug: 'push',
 		torrak: 'push',
+		battlesuit: 'push',
 		queadluun: 'push',
 		miriya: 'push',
 		...toSupplies(SUPPLY_MEETS.parked),
@@ -444,6 +458,7 @@ export const CONTACT: ContactTable = table({
 		regult: 'push',
 		glaug: 'push',
 		torrak: 'push',
+		battlesuit: 'push',
 		queadluun: 'push',
 		miriya: 'push',
 		// Solid to the pilot on foot (#987): it walks round a supply, which never gives way.
@@ -463,6 +478,7 @@ export const CONTACT: ContactTable = table({
 		regult: 'push',
 		glaug: 'push',
 		torrak: 'push',
+		battlesuit: 'push',
 		queadluun: 'push',
 		miriya: 'push',
 		// The supplies lie in the street under the beam (#987).
@@ -489,6 +505,7 @@ export const CONTACT: ContactTable = table({
 		regult: 'broken',
 		glaug: 'broken',
 		torrak: 'broken',
+		battlesuit: 'broken',
 		queadluun: { pass: OVER_STREET.pass },
 		miriya: { pass: OVER_STREET.pass },
 		...toSupplies(SUPPLY_MEETS.still),
@@ -497,6 +514,7 @@ export const CONTACT: ContactTable = table({
 	regult: foeRow('stand', 'break', 'push', 'ram'),
 	glaug: foeRow('stand', 'break', 'push', 'ram'),
 	torrak: foeRow('stand', 'break', 'push', 'ram'),
+	battlesuit: foeRow('stand', 'break', 'push', 'ram'),
 	queadluun: foeRow('clear', OVER_STREET, 'push', 'ram'),
 	miriya: foeRow('clear', OVER_STREET, 'push', 'ram'),
 	...supplyRows('push')
@@ -526,6 +544,7 @@ export const LEGACY_CONTACT: ContactTable = (() => {
 		regult: pass,
 		glaug: pass,
 		torrak: pass,
+		battlesuit: pass,
 		queadluun: pass,
 		miriya: pass,
 		...toSupplies(SUPPLY_MEETS.foe),
@@ -542,6 +561,7 @@ export const LEGACY_CONTACT: ContactTable = (() => {
 			regult: pass,
 			glaug: pass,
 			torrak: pass,
+			battlesuit: pass,
 			queadluun: pass,
 			miriya: pass,
 			world: CONTACT.parked.world
@@ -551,6 +571,7 @@ export const LEGACY_CONTACT: ContactTable = (() => {
 			regult: foot,
 			glaug: foot,
 			torrak: foot,
+			battlesuit: foot,
 			queadluun: foot,
 			miriya: foot,
 			...toSupplies(through),
@@ -561,15 +582,24 @@ export const LEGACY_CONTACT: ContactTable = (() => {
 			regult: pass,
 			glaug: pass,
 			torrak: pass,
+			battlesuit: pass,
 			queadluun: pass,
 			miriya: pass,
 			world: CONTACT.rider.world
 		},
 		spaceIntruder: { ...CONTACT.spaceIntruder, world: CONTACT.spaceIntruder.world },
-		car: { ...CONTACT.car, regult: pass, glaug: pass, torrak: pass, world: CONTACT.car.world },
+		car: {
+			...CONTACT.car,
+			regult: pass,
+			glaug: pass,
+			torrak: pass,
+			battlesuit: pass,
+			world: CONTACT.car.world
+		},
 		regult: foe({ pass: BEFORE }),
 		glaug: foe({ pass: BEFORE }),
 		torrak: foe({ pass: BEFORE }),
+		battlesuit: foe({ pass: BEFORE }),
 		queadluun: foe({ pass: BEFORE }),
 		miriya: foe({ pass: BEFORE }),
 		...supplyRows(through)

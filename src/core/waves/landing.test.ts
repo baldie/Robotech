@@ -109,7 +109,7 @@ describe('wave touchdown (#1033)', () => {
 			expect(lands).toBe(all.length);
 			expect((steps - lastLandStep) * STEP_MS).toBeGreaterThanOrEqual(RAID.tailMs - STEP_MS);
 			for (const [k, { y, at }] of touched) {
-				const model = foeModel(at.role, r.pods);
+				const model = foeModel(at, r.pods);
 				const ground = landingGround(occ, at.position.x, at.position.z, Infinity);
 				expect(ground, `foe ${k}`).not.toBeNull();
 				// Its soles on the street under it: the surface there, not a flat y.
@@ -123,7 +123,7 @@ describe('wave touchdown (#1033)', () => {
 			// A battle pod is on its legs.
 			if (r.pods)
 				for (const foe of all)
-					if (FOE_LOOKS[foeModel(foe.role, r.pods)].stand !== null)
+					if (FOE_LOOKS[foeModel(foe, r.pods)].stand !== null)
 						expect(foe.walker?.grounded).toBe(true);
 		});
 
@@ -153,8 +153,7 @@ describe('wave touchdown (#1033)', () => {
 			expect(foe.drop ?? null).toBeNull();
 			expect(foe.roam).toBeTruthy();
 			// The boss (a flyer, #1289) flew up off the street; the pods walked off on their legs.
-			if (FOE_LOOKS[foeModel(foe.role, r.pods)].stand === null)
-				expect(foe.walker ?? null).toBeNull();
+			if (FOE_LOOKS[foeModel(foe, r.pods)].stand === null) expect(foe.walker ?? null).toBeNull();
 			else expect(foe.walker?.grounded).toBe(true);
 		}
 	});
