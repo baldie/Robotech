@@ -49,10 +49,10 @@ export const FOE_BODIES: Readonly<Record<FoeModelId, readonly BodyPart[]>> = {
 		{ center: { x: 0, y: 4, z: 0.5 }, half: { x: 5.7, y: 4, z: 3.7 } }
 	],
 	// The Male Power Armor (#2047, 13.3 x 16.4 x 9.9 m): its torso, shoulder
-	// pods, arms and the gun held forward in its left hand (-x as modelled),
-	// from the hips up; its legs and feet under them.
+	// pods, arms and the gun held forward in its left hand (+x as loaded, after
+	// glTF's x mirror), from the hips up; its legs and feet under them.
 	battlesuit: [
-		{ center: { x: -1, y: 11, z: 1.4 }, half: { x: 6.6, y: 5.4, z: 4.9 } },
+		{ center: { x: 1, y: 11, z: 1.4 }, half: { x: 6.6, y: 5.4, z: 4.9 } },
 		{ center: { x: 0, y: 2.8, z: 0 }, half: { x: 4.2, y: 2.8, z: 3.2 } }
 	],
 	// Flying, on its bob: one block about its body.
