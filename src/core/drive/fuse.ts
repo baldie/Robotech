@@ -16,8 +16,14 @@
 import type { Vec3 } from '../math';
 
 export const CAR_FUSE = {
-	/** Ms of the run's clock an emptied car burns before it blows. Pacing knob: David asked for 5 s. */
-	ms: 5000
+	/**
+	 * Ms of the run's clock an emptied car burns before it blows. Pacing knob: David
+	 * asked for 5 s (#1853), then more (#2050: "i couldn't stop the car and get far
+	 * enough away"). 12 s: the fastest car (the roof car at full boost, 31 m/s)
+	 * coasts dead to a walk in about 10 s, then 2 to spare (drive/fuseEscape.test).
+	 * taste:pacing, not yet seen by David.
+	 */
+	ms: 12_000
 } as const;
 
 /** A lit fuse: the car blows when the run's clock reaches `until` (ms). */

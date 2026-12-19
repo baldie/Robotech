@@ -9,19 +9,25 @@
  * (core/net/host) names the address: ws://localhost:4188 in development, the
  * Cloud Run relay in a production build (#2044), or a second machine's
  * `?mpserver=ws://<this machine's LAN address>:4188`.
+ *
+ * The high-score board (#1589, src/server/scores) is kept in `HISCORES_FILE`
+ * when the host names one, otherwise in memory until the process ends.
  */
 import process from 'node:process';
 import { MP_SERVER_PORT } from '../core/net/host';
 import { startMpServer } from './host';
+import { fileStore } from './scores';
 
 const port = Number(process.env['PORT']) || MP_SERVER_PORT;
 const origins = (process.env['MP_ORIGINS'] ?? '')
 	.split(',')
 	.map((o) => o.trim())
 	.filter(Boolean);
-const server = await startMpServer({ port, origins });
+const file = process.env['HISCORES_FILE']?.trim();
+const server = await startMpServer({ port, origins, ...(file && { scores: fileStore(file) }) });
 console.log(`Multiplayer server on ws://localhost:${server.port} (Ctrl+C stops it)`);
 if (origins.length) console.log(`Also allowing: ${origins.join(', ')}`);
+console.log(file ? `High scores kept in ${file}` : 'High scores kept in memory (no HISCORES_FILE)');
 const stop = () => void server.close().then(() => process.exit(0));
 process.on('SIGINT', stop);
 process.on('SIGTERM', stop);

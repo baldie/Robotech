@@ -237,6 +237,7 @@ function recover(
 			door: null,
 			postMs: 0,
 			order: null,
+			orderMs: 0,
 			hunch: null
 		};
 		return {

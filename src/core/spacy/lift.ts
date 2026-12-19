@@ -3,12 +3,16 @@
  * four lights and its deck, stepped on the run's fixed tick.
  *
  * - The door, the roundel painted on it, slides open while the player's
- *   machine is near it on the street, and stays open while the deck is
- *   anywhere but up.
- * - The lights: red while a Zentradi is near (`alarm` metres of the lift), and
- *   the lift will not start; green while the machine stands still on the deck
- *   in Guardian (or a Fighter on its wheels, #674), the door open; yellow
- *   otherwise.
+ *   machine is near it on the street with the deck up, and while the deck
+ *   rides. Over a lowered deck nobody is riding it stays shut (#1774), so a
+ *   pilot on foot on the apron never meets an open shaft; on the ride up the
+ *   deck waits under it until it is open.
+ * - The lights: red while a Zentradi is near (`alarm` metres of the lift), or
+ *   while any foe has the player spotted at any range (#1774, David: "Red when
+ *   spotted"), and no ride down starts. The ride up runs under red: you come
+ *   up into the fight by your own choice. Green while the machine stands still
+ *   on the deck in Guardian (or a Fighter on its wheels, #674), at the street
+ *   with the door open, or down in the hall; yellow otherwise.
  * - Green, the Use button held for Battloid to Fighter's hold from the press
  *   (#1842, `HOLDS.lift` = `HOLDS.press`, core/hold) starts the deck down to
  *   the hall, or up from it. The input record's `held` turns true only once
@@ -126,6 +130,8 @@ export interface LiftSees {
 	readonly held: boolean;
 	/** The live Zentradi, where they are. */
 	readonly foes: readonly Vec3[];
+	/** A foe has this player spotted, at any range (#1774): heard or lost does not count. */
+	readonly spotted?: boolean;
 }
 
 /** Whether the machine at `craft`, soles at `soles`, stands on the deck where it is now. */
@@ -161,23 +167,34 @@ export function stepLift(
 	dtMs: number,
 	t: LiftTuning = LIFT
 ): SpacyLift {
-	const red = intrudersNear(h, sees.foes, t);
+	const red = intrudersNear(h, sees.foes, t) || !!sees.spotted;
 	const standing = onDeck(h, lift, sees.craft, sees.soles, t);
 	const near =
 		!!sees.craft &&
 		sees.craft.y > h.ground - 3 &&
 		Math.hypot(sees.craft.x - h.at.x, sees.craft.z - h.at.z) < t.near;
-	const wantOpen = near || lift.ride !== null || lift.deck > 0;
+	// Shut over a lowered deck nobody is riding (#1774): no open shaft on the apron.
+	const wantOpen = (near && lift.deck <= 0) || lift.ride !== null;
 	const door = Math.min(1, Math.max(0, lift.door + ((wantOpen ? 1 : -1) * dtMs) / t.doorMs));
 	let { deck, ride, rider, latched } = lift;
 	let heldMs = 0;
 	if (!sees.held) latched = false;
-	if (ride) {
+	// The ride up waits under the door until it is open (#1774).
+	if (ride && (ride === 'down' || door >= 1)) {
 		deck = Math.min(1, Math.max(0, deck + ((ride === 'down' ? 1 : -1) * dtMs) / t.rideMs));
 		if ((ride === 'down' && deck >= 1) || (ride === 'up' && deck <= 0)) ride = null;
 	}
+	// Ready to ride: still on the deck in a form it takes. Down from the street
+	// also needs the door open and the lights not red; up from the hall needs
+	// neither (#1774): the door opens as the ride starts, and red allows it.
+	const below = deck >= 0.5;
 	const ready =
-		!red && !ride && standing && sees.form && sees.speed < t.still && door >= 1 && !!sees.craft;
+		!ride &&
+		standing &&
+		sees.form &&
+		sees.speed < t.still &&
+		!!sees.craft &&
+		(below || (!red && door >= 1));
 	// The shared hold (#1764, `HOLDS.lift`, from the press) fills while held and
 	// ready; let go, or no longer ready, it empties. `held` is already past the
 	// tap, so the hold starts from that share (#1842).
@@ -243,7 +260,7 @@ export function stepLifts(
 	const at = i === lift.hangar ? lift : { ...lift, hangar: i, heldMs: 0 };
 	const next = stepLift(hangars[i]!, at, sees, dtMs, t);
 	const lights = hangars.map((h, k): LiftLight =>
-		k === i ? next.light : intrudersNear(h, sees.foes, t) ? 'red' : 'yellow'
+		k === i ? next.light : sees.spotted || intrudersNear(h, sees.foes, t) ? 'red' : 'yellow'
 	);
 	return { ...next, lights: sameLights(lights, lift.lights ?? []) ? lift.lights : lights };
 }
@@ -288,10 +305,24 @@ export function liftUseHold(lift: SpacyLift): Hold {
 /** What the Use button offers on the deck (the HUD's prompt): get out or ride, ride only, or nothing. */
 export type LiftOffer = 'lower' | 'raise' | null;
 
-/** Green and stopped: the hold rides the deck down from the street, or up from the hall. */
+/**
+ * Stopped: green at the street, the hold rides the deck down; down in the
+ * hall, green or red (#1774: the ride up runs under red), it rides up.
+ */
 export function liftOffer(lift: SpacyLift | null | undefined): LiftOffer {
-	if (!lift || lift.ride || lift.light !== 'green') return null;
-	return lift.deck < 0.5 ? 'lower' : 'raise';
+	if (!lift || lift.ride) return null;
+	if (lift.deck < 0.5) return lift.light === 'green' ? 'lower' : null;
+	return lift.light === 'yellow' ? null : 'raise';
+}
+
+/**
+ * The player's machine is down in their hangar (#1774): the deck away from the
+ * street holds it, parked or riding. A rule on the instance (#1771), not a
+ * distance: it is out of every foe's reach and off their lists there, so it
+ * can't be lost there and never brings a spare up.
+ */
+export function machineBelow(lift: SpacyLift | null | undefined): boolean {
+	return !!lift && (lift.deck > 0 || lift.ride !== null);
 }
 
 /**

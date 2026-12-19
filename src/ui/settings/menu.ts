@@ -15,6 +15,7 @@ import { stepExperiment, type Experiment, type StoredExperiments } from '../../c
 import { experimentRows, focusAfterHide } from './experiments';
 import { experimentsShown } from '../../core/devDevice';
 import { mountBuild } from './build';
+import { mountHiscores, type Fetch } from './hiscores';
 import { mountCrashLine } from '../crash/menuLine';
 
 /**
@@ -70,6 +71,8 @@ export interface SettingsMenuOptions {
 	 * menu and ends the run, its score kept for the high scores (#1589).
 	 */
 	endRun?: { shown(): boolean; end(): void };
+	/** The shared high-score board (#1589, ui/settings/hiscores): its address, null with `?scores=off`. */
+	hiscores?: { url: string | null; fetch: Fetch };
 }
 
 export interface ExperimentOptions {
@@ -109,6 +112,9 @@ export function createSettingsMenu(options: SettingsMenuOptions) {
 	let saved = { ...options.saved };
 	const experiments = mountExperiments(dialog, options.experiments);
 	const build = mountBuild(dialog);
+	const hiscores = options.hiscores
+		? mountHiscores(dialog, options.hiscores.url, options.hiscores.fetch)
+		: null;
 	// Clearing hides the line, so focus moves to Resume rather than into nothing.
 	const crash = mountCrashLine(dialog, () => resume.focus());
 
@@ -177,6 +183,7 @@ export function createSettingsMenu(options: SettingsMenuOptions) {
 		focus: { ...focus, first: () => resume.focus() },
 		onOpen() {
 			build.fold();
+			hiscores?.fold();
 			render();
 			opener.setAttribute('aria-expanded', 'true');
 			options.onOpen();

@@ -9,7 +9,11 @@ import type { Lead } from './lead';
 import { deadlyRoam, DEATH, fireKillsPilot, fireOnMachine, segmentDistance } from '../death/death';
 import { lookRotation } from '../mission/sequencer';
 import { ALERT } from './alert';
+import { cityRoam } from './cityRoam';
 import { leadFlying } from './trail';
+import { REGULT } from '../mind/regult';
+import type { Role } from '../waves/waves';
+import { skilled } from './skill';
 import { DWELL_MS, HAVOC_SHARE, spread, STREETS } from './roam.checks';
 import {
 	FACE_FIRE,
@@ -675,5 +679,130 @@ describe('the wake while it joins the grid (#1475)', () => {
 		l = stepRoam(l, rules, far, STEP_MS).lead;
 		expect(l.walker?.aloft).toBeFalsy();
 		expect(leadFlying(l)).toBe(false);
+	});
+});
+
+describe('hunt burst spacing after telegraph or cover (#2104)', () => {
+	const live = cityRoam(world, CITY_BEHAVIOUR, '')!;
+	const facingWest = lookRotation({ x: -1, y: 0, z: 0 });
+	const veritech: Quarry = {
+		position: { x: onBoulevard.x - 220, y: 40, z: boulevard },
+		afoot: false,
+		forward: { x: 1, y: 0, z: 0 }
+	};
+
+	function spawn(role: Role, seed = 0): Lead {
+		const isBoss = role === 'boss';
+		const at = { x: onBoulevard.x, y: isBoss ? 48 : REGULT.stand, z: boulevard };
+		return startRoam(
+			{
+				...lead(at),
+				orientation: facingWest,
+				health: createHealth(role === 'tactical' ? 'grunt' : role === 'boss' ? 'leader' : 'heavy'),
+				role,
+				...(isBoss ? {} : { walker: { stand: REGULT.stand, grounded: true, stride: 0, hopMs: 0 } })
+			},
+			live,
+			seed
+		);
+	}
+
+	function firstHuntBurst(start: Lead, quarry: Quarry, seconds = 8): number[] {
+		const run = fly(start, () => quarry, seconds, live);
+		const began = run.actions.indexOf('hunt');
+		expect(began).toBeGreaterThanOrEqual(0);
+		const huntPulses = run.shots.filter((s) => s.shot.kind === 'pulse' && s.at >= began * STEP_MS);
+		const openIdx = huntPulses.findIndex((s) => s.shot.opens);
+		expect(openIdx).toBeGreaterThanOrEqual(0);
+		const burst: number[] = [huntPulses[openIdx]!.at];
+		for (let i = openIdx + 1; i < huntPulses.length; i++) {
+			if (huntPulses[i]!.shot.opens) break;
+			burst.push(huntPulses[i]!.at);
+		}
+		return burst;
+	}
+
+	for (const role of ['boss', 'officer', 'tactical', 'siege'] as const) {
+		it(`${role} spaces every round of its opening hunt burst after telegraphing`, () => {
+			const expectedRounds = skilled(live, role).rules.tuning.burstRounds;
+			for (const seed of [0, 1, 2]) {
+				const burst = firstHuntBurst(spawn(role, seed), veritech);
+				expect(burst.length).toBe(expectedRounds);
+				const gaps = burst.slice(1).map((t, i) => t - burst[i]!);
+				expect(Math.min(...gaps)).toBeGreaterThanOrEqual(ROAM.roundMs - STEP_MS);
+				expect(Math.max(...gaps)).toBeLessThanOrEqual(ROAM.roundMs + STEP_MS);
+			}
+		});
+	}
+
+	it('spaces every round of a hunt burst after waiting behind cover', () => {
+		// Pilot on the boulevard in the open, then ducks behind cover (sheltered) until after
+		// huntGapMs expires, then steps back out while the foe is still hunting.
+		const openSpot = { x: onBoulevard.x - 160, y: 0, z: boulevard + 22 };
+		expect(sheltered(world, openSpot)).toBe(false);
+		const nearbyBuilding = world.buildings
+			.filter((b) => b.top > 20)
+			.sort(
+				(a, b) =>
+					Math.hypot(
+						(a.lot.x0 + a.lot.x1) / 2 - openSpot.x,
+						(a.lot.z0 + a.lot.z1) / 2 - openSpot.z
+					) -
+					Math.hypot((b.lot.x0 + b.lot.x1) / 2 - openSpot.x, (b.lot.z0 + b.lot.z1) / 2 - openSpot.z)
+			)[0]!;
+		const coverSpot = {
+			x: (nearbyBuilding.lot.x0 + nearbyBuilding.lot.x1) / 2,
+			y: 2,
+			z: (nearbyBuilding.lot.z0 + nearbyBuilding.lot.z1) / 2
+		};
+		expect(sheltered(world, coverSpot)).toBe(true);
+
+		let l = spawn('officer', 0);
+		// Keep whim high so it hunts the pilot on foot.
+		l = { ...l, roam: { ...l.roam!, whim: 0.9, whimTarget: 0.9, whimMs: 1e9 } };
+		const openQuarry: Quarry = { position: openSpot, afoot: true, forward: null };
+		const coverQuarry: Quarry = { position: coverSpot, afoot: true, forward: null };
+
+		// Step until Burst 1 finishes (10 rounds fired and left returns to 0).
+		let burst1Shots = 0;
+		let t = 0;
+		for (; t < 8000; t += STEP_MS) {
+			const step = stepRoam(l, live, openQuarry, STEP_MS);
+			l = step.lead;
+			burst1Shots += step.shots.filter((s) => s.kind === 'pulse').length;
+			if (burst1Shots >= ROAM.burstRounds && l.roam!.left === 0) break;
+		}
+		expect(burst1Shots).toBe(ROAM.burstRounds);
+		expect(l.roam!.brain.action).toBe('hunt');
+
+		// Wait in cover past huntGapMs so waitMs ticks past 0 while !exposed.
+		const hideMs = ROAM.huntGapMs + 500;
+		for (let h = 0; h < hideMs; h += STEP_MS) {
+			l = stepRoam(l, live, coverQuarry, STEP_MS).lead;
+		}
+		expect(l.roam!.brain.action).toBe('hunt');
+		// Step back out into the open and capture the next burst.
+		const burst2: number[] = [];
+		let started = false;
+		for (let k = 0; k < Math.round(6000 / STEP_MS); k++) {
+			const atMs = k * STEP_MS;
+			const step = stepRoam(l, live, openQuarry, STEP_MS);
+			l = step.lead;
+			for (const shot of step.shots) {
+				if (shot.kind !== 'pulse') continue;
+				if (shot.opens) {
+					if (started) {
+						k = Infinity;
+						break;
+					}
+					started = true;
+				}
+				if (started) burst2.push(atMs);
+			}
+		}
+		expect(burst2.length).toBe(ROAM.burstRounds);
+		const gaps = burst2.slice(1).map((ms, i) => ms - burst2[i]!);
+		expect(Math.min(...gaps)).toBeGreaterThanOrEqual(ROAM.roundMs - STEP_MS);
+		expect(Math.max(...gaps)).toBeLessThanOrEqual(ROAM.roundMs + STEP_MS);
 	});
 });

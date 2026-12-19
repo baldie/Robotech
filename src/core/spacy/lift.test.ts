@@ -87,15 +87,66 @@ describe("the hangar's lift (#1258)", () => {
 		expect(liftOffer(free)).toBe('raise');
 		const up = run(free, { ...bottom, held: true }, HOLDS.lift + 20);
 		expect(up.ride).toBe('up');
-		expect(run(up, bottom, LIFT.rideMs + 200).deck).toBe(0);
+		// The deck waits under the door until it is open (#1774), then rides.
+		expect(run(up, bottom, LIFT.rideMs + LIFT.doorMs + 200).deck).toBe(0);
 	});
 
-	it('keeps its door open while the deck is down', () => {
+	it('shuts its door over the lowered deck nobody rides, and opens it for the ride up before the deck moves (#1774)', () => {
 		const open = run(createLift(), on(), LIFT.doorMs + 100);
 		const going = run(open, { ...on(), held: true }, HOLDS.lift + 20);
+		// Open all the way down.
+		expect(run(going, on(), LIFT.rideMs / 2).door).toBe(1);
 		const down = run(going, on(), LIFT.rideMs + 200);
 		const gone = { ...on(1), craft: { x: 30, y: H.floor + STAND, z: -40 }, soles: H.floor };
-		expect(run(down, gone, 3000).door).toBe(1);
+		const shut = run(down, gone, LIFT.doorMs + 100);
+		expect(shut.door).toBe(0);
+		// The pilot on foot on the apron (no machine of theirs near): still shut.
+		expect(run(shut, { ...gone, craft: null }, 3000).door).toBe(0);
+		// Back in and held: the hold fills with the door shut, the door opens, then the deck rides.
+		const up = run(shut, { ...on(1), held: true }, HOLDS.lift + 20);
+		expect(up.ride).toBe('up');
+		const opening = run(up, on(1), LIFT.doorMs / 2);
+		expect(opening.door).toBeGreaterThan(0);
+		expect(opening.door).toBeLessThan(1);
+		expect(opening.deck).toBe(1);
+		const rising = run(opening, on(1), LIFT.doorMs / 2 + 500);
+		expect(rising.door).toBe(1);
+		expect(rising.deck).toBeLessThan(1);
+	});
+
+	it('rides up under red, but red stops a ride down (#1774)', () => {
+		const foe = { x: 200, y: 0, z: 0 };
+		// A foe 200 m from the lift: a lowered deck, the door shut, the hold fills and the deck rides up.
+		const open = run(createLift(), on(), LIFT.doorMs + 100);
+		const going = run(open, { ...on(), held: true }, HOLDS.lift + 20);
+		const down = run(going, on(1), LIFT.rideMs + LIFT.doorMs + 200);
+		expect(down.door).toBe(0);
+		const red = { ...on(1), foes: [foe] };
+		const below = stepLift(H, down, red, 16);
+		expect(below.light).toBe('red');
+		expect(liftOffer(below)).toBe('raise');
+		const up = run(below, { ...red, held: true }, HOLDS.lift + 20);
+		expect(up.ride).toBe('up');
+		expect(run(up, red, LIFT.rideMs + LIFT.doorMs + 200).deck).toBe(0);
+		// At the street the same foe stops a ride down.
+		const top = run(createLift(), { ...on(), foes: [foe] }, LIFT.doorMs + 100);
+		expect(top.light).toBe('red');
+		expect(liftOffer(top)).toBeNull();
+		expect(run(top, { ...on(), foes: [foe], held: true }, 2000).ride).toBeNull();
+	});
+
+	it('is red while a foe has the player spotted, at any range, and the ride down waits until it loses them (#1774)', () => {
+		// A foe 600 m off, far outside `alarm`, but it has them spotted.
+		const far = [{ x: 600, y: 0, z: 0 }];
+		const spotted = { ...on(), foes: far, spotted: true };
+		const top = run(createLift(), spotted, LIFT.doorMs + 100);
+		expect(top.light).toBe('red');
+		expect(run(top, { ...spotted, held: true }, 2000).ride).toBeNull();
+		// It loses them: the hold fills.
+		const lost = { ...on(), foes: far, spotted: false };
+		const green = stepLift(H, top, lost, 16);
+		expect(green.light).toBe('green');
+		expect(run(green, { ...lost, held: true }, HOLDS.lift + 20).ride).toBe('down');
 	});
 
 	it("takes Battloid to Fighter's hold from the press, its ring filling over it, and letting go early cancels it (#1842)", () => {

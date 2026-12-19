@@ -73,6 +73,7 @@ import {
 import { ACTIONS, type Behaviour } from './core/ai/utility';
 import { CITY_ACTIONS } from './core/ai/behaviour';
 import { roamEnabled, shelterOf, type LearnedRules, type RoamRules } from './core/guide/roam';
+import { loadTrial } from './core/guide/regultLab';
 import { learnedDrives } from './core/mind/enabled';
 import type { LearnedCode } from './core/mind/cityLearned';
 import {
@@ -115,7 +116,7 @@ import { tramPoseKind } from './core/city/tramPose';
 import { TRAM, trackZ, type Track } from './core/city/levels';
 import type { BeaconShown, StrikeView } from './render/city/strikeView';
 import type { ShopBoard } from './core/cassette/boards';
-import { alertGlyph, createAlertMark } from './ui/hud/alertMark';
+import { alertMarks, createAlertMarks } from './ui/hud/alertMark';
 import {
 	createSongMarks,
 	pickSongNote,
@@ -388,8 +389,9 @@ import { kitForced, kitShown, pickKitHud } from './ui/hud/kitMark';
 import { meterBars, salvoLoaded } from './core/meters/meters';
 import { supplySeedStart, supplyVisit } from './core/city/supplies';
 import { cityRoam } from './core/guide/cityRoam';
-import { pickSpare, riseOf, spareStaged, underAttack } from './core/spare/spare';
+import { pickSpare, riseOf, spareDeckStaged, spareStaged, underAttack } from './core/spare/spare';
 import { pickTakeoffHint, waitingOnBrakes } from './core/spare/takeoff';
+import { machineBelow } from './core/spacy/lift';
 import type { BayView } from './render/city/bayView';
 import type { SpacyHangarView } from './render/city/spacyHangarView';
 import { createMachineMark, machineMark } from './ui/hud/machineMark';
@@ -434,7 +436,19 @@ import {
 } from './core/feel/hitstop';
 import { createImpactFrame } from './ui/hud/impactFrame';
 import { createMia } from './ui/hud/mia';
-import { createNameEntry, pickNameEntry } from './ui/hud/nameEntry';
+import { createNameEntry } from './ui/hud/nameEntry';
+import {
+	fetchBoard,
+	pickScoresUrl,
+	postScore,
+	rememberMine,
+	pageStore
+} from './ui/settings/hiscores';
+import { runningBuild } from './ui/settings/build';
+import { buildLabel } from './core/build/builds';
+import { makesBoard } from './core/score/board';
+import { REFUSAL_TEXT } from './core/score/vulgar';
+import { mpServerUrl } from './core/net/host';
 import { miaTurnProgress, turnToKiller } from './core/camera/miaTurn';
 import {
 	absoluteYaw,
@@ -465,6 +479,7 @@ import { wireBarrage } from './render/city/barrage.wire';
 import { wireCityMarks } from './render/city/marks.wire';
 import { canGoAgain } from './core/waves/waves';
 import { pickPodWalk } from './core/foes/podGait';
+import { pickRauRig } from './core/foes/rauRig';
 import {
 	buildSpaceRules,
 	cityRulesData,
@@ -739,6 +754,8 @@ const takeoffHintOn = pickTakeoffHint(search);
 const pods = pickPods(search);
 // ...on their legs (#653, standard), `?podwalk=off` the kill switch: they float on their bob.
 const podWalk = pickPodWalk(search);
+// The green Rau's body and limbs follow its thrust (#2045, standard): `?raurig=off` (`view`) the rigid scan.
+const rauRig = pickRauRig(search);
 // The shield comes back out of the fight (#692, standard): `?shieldregen=old` is #235's
 // every-hit-restarts-the-wait, the kill switch.
 const shieldTuning = {
@@ -1056,6 +1073,7 @@ function cityRules(city: CityBiome, arrival: boolean): RunRules {
 // The AI behaviour editor (#286, Options > Experimental): with it on, the intruder
 // flies the stored table, and edits swap it at once. Off, the shipped table, always.
 const aiEdit = aiEditEnabled(search);
+let trialPolicy = await loadTrial(search);
 // The city intruder at large (#411): its table, the editor's edits with it on.
 let liveCityBehaviour = pickCityBehaviour(search, browserStore());
 const roaming = roamEnabled(search);
@@ -1107,8 +1125,15 @@ function roamFor(city: CityBiome): RoamRules | null {
 	// The same brain a server builds from the data (core/guide/cityRoam), the live table in it.
 	const final = cityRoam(roamWorldOf(city), liveCityBehaviour, search, learned);
 	if (!final) return null;
-	roamMade = { city, behaviour: liveCityBehaviour, learned, rules: final };
-	return final;
+	const selected =
+		trialPolicy && !learnedOn
+			? {
+					...final,
+					lab: { policy: trialPolicy, alarms: () => city.breakables?.alarms?.list() ?? [] }
+				}
+			: final;
+	roamMade = { city, behaviour: liveCityBehaviour, learned, rules: selected };
+	return selected;
 }
 let liveIntruderAi = pickIntruderAi(search);
 if (aiEdit && liveIntruderAi) {
@@ -1520,6 +1545,8 @@ const SHOT_RAM_AHEAD = 30;
  * `?shotpilot=`, `?shotfoes=` (#1315), `?shotholes=` (#1398), `?shotdrive=` (#810), `?shotlift=` (#1478), all but the first with `?at=chase` only. Any other run has none.
  */
 function spareStage(): StartStage[] {
+	const deck = spareDeckStaged(search);
+	if (deck) return [{ kind: 'spareDeck', aboard: deck === 'aboard' }];
 	return spareStaged(search) ? [{ kind: 'spare' }] : [];
 }
 function chaseStages(): StartStage[] {
@@ -1662,7 +1689,7 @@ function shotCamView(
 /** MIA (#441): one press goes again once the stamp has landed. */
 function retryDue(): boolean {
 	// The high score's name entry (#1589) holds the retry until it is saved or skipped.
-	if (menu.open || nameEntry?.open) return false;
+	if (menu.open || nameEntry.open) return false;
 	// After the boss (#447): the victory stamp, then one press goes again.
 	if (canGoAgain(run.waves, rules.waves)) return true;
 	return !!rules.death && canRetry(run.death, run.clock, rules.death, collapseShotPlays());
@@ -1674,14 +1701,55 @@ const miaScreen = createMia(hud, () => {
 	if (retryDue()) reset(true);
 	canvas.focus({ preventScroll: true });
 });
-// The high score's name entry (#1589, Experimental `?hiscore=on`): at a run's end with a
-// score, once the stamp has landed. Render only reads: it opens on the run over's score.
-const nameEntry = pickNameEntry(search)
-	? createNameEntry(hud, {
-			saved: () => canvas.focus({ preventScroll: true }),
-			skipped: () => canvas.focus({ preventScroll: true })
-		})
-	: null;
+// The shared high-score board (#1589): on the multiplayer relay (core/net/host), `?scores=off` none.
+const scoresUrl = pickScoresUrl(search, mpServerUrl(import.meta.env.PROD));
+const pageFetch = (url: string, init?: RequestInit) => fetch(url, init);
+// The high score's name entry (#1589): at a run's end, when the score makes the board's
+// top 100, once the stamp has landed. Render only reads: it opens on the run over's score.
+const nameEntry = createNameEntry(hud, {
+	saved: (name) => saveScore(name),
+	skipped: () => canvas.focus({ preventScroll: true })
+});
+/** The run over the name entry is for (#1589): what its Save posts. */
+let scoreFor: RunOver | null = null;
+/** Each run over asks the board afresh; a late answer for an earlier one is dropped. */
+let scoreAsk = 0;
+/** Posts the run over's score to the board under `name` (#1589): null once it is on, else what to say. */
+async function saveScore(name: string): Promise<string | null> {
+	const over = scoreFor;
+	if (!over || !scoresUrl) return null;
+	const answer = await postScore(
+		scoresUrl,
+		{
+			name,
+			kills: over.kills,
+			worth: over.worth,
+			ms: over.ms,
+			wave: over.wave,
+			build: buildLabel(runningBuild()).slice(0, 40)
+		},
+		pageFetch
+	);
+	if (!answer) return "Couldn't reach the board. Save to try again, or Skip";
+	if ('refused' in answer) {
+		const why = answer.refused;
+		return why === 'empty' || why === 'long' || why === 'vulgar'
+			? REFUSAL_TEXT[why]
+			: 'The board refused this run';
+	}
+	rememberMine(pageStore(), answer.id);
+	canvas.focus({ preventScroll: true });
+	return null;
+}
+/** A run over with a score (#1589): the name entry waits for it if the score makes the board. */
+function offerScore(over: RunOver) {
+	const ask = ++scoreAsk;
+	const offer = (ok: boolean) => {
+		if (ok && ask === scoreAsk) scorePending = over;
+	};
+	if (!scoresUrl) return offer(true);
+	void fetchBoard(scoresUrl, pageFetch).then((view) => offer(makesBoard(over.score, view)));
+}
 /** The run over waiting for its name entry (#1589): it opens once the retry is due. */
 let scorePending: RunOver | null = null;
 // The waves (#447): a pip each on the HUD, and the victory stamp after the boss.
@@ -1717,7 +1785,7 @@ let run = begin(
 		? arrivalStart([...spareStage(), ...chaseStages()])
 		: { from: 'title', speed: 0, stages: [...spareStage(), ...chaseStages()] }
 );
-seekingSpare = spareStaged(search) && !!run.hangar?.bay;
+seekingSpare = (spareStaged(search) && !!run.hangar?.bay) || spareDeckStaged(search) === 'foot';
 dollsOut = (p) => dollShown(run, p);
 let camera: ChaseView | null = null;
 /** The boom's reach last frame, craft to eye (#864); null after a cut. */
@@ -1744,7 +1812,7 @@ const lockReticle = createLockReticle(hud);
 // The Veritech's telemetry (#552): the meters, the marker and the lock are the
 // cockpit's, gone on foot and booting up on the way back in (`?telemetry=always` keeps them).
 const telemetry = createTelemetry(document.body, { hide: pickTelemetry(search) });
-const alertMark = createAlertMark(hud);
+const alertMarkEls = createAlertMarks(hud);
 // The pink note over every Zentraedi Minmei's song holds (#761); `?songnote=off` the kill switch.
 const songNoteOn = pickSongNote(search);
 const songMarks = createSongMarks(songMarkElement(hud));
@@ -3183,7 +3251,8 @@ function reset(again = false) {
 	run = begin(replayStart(back));
 	delete document.body.dataset['runOver'];
 	scorePending = null;
-	nameEntry?.close();
+	scoreAsk++;
+	nameEntry.close();
 	thud = createShake();
 	camera = null;
 	holdAt = null;
@@ -3219,7 +3288,7 @@ function reset(again = false) {
 	}
 	if (hullSmoke) clearPuffs(hullSmoke.puffs);
 	sparkMs = 0;
-	seekingSpare = spareStaged(search) && !!run.hangar?.bay;
+	seekingSpare = (spareStaged(search) && !!run.hangar?.bay) || spareDeckStaged(search) === 'foot';
 	marks.reset();
 	footStage?.frame(null, 0);
 	// Breaking glass (#363): a new run, every pane whole.
@@ -3253,7 +3322,7 @@ if (import.meta.env.DEV || import.meta.env.VITE_FLIGHT_REVIEW === '1') {
 		mountGrazePanel(grazeTuning, graze.showProxies);
 	});
 }
-if (aiEdit) {
+if (aiEdit || trialPolicy) {
 	void import('./ui/aiEditor/panel').then(({ mountAiEditor }) => {
 		const space = liveIntruderAi && {
 			label: 'In space',
@@ -3295,6 +3364,22 @@ if (aiEdit) {
 			idle: 'The intruder is not loose in the city yet'
 		};
 		aiEditor = mountAiEditor({
+			...(!learnedOn && {
+				lab: {
+					initial: trialPolicy,
+					set(policy) {
+						trialPolicy = policy;
+						roamMade = null;
+					},
+					read() {
+						const pod = allFoes(run).find(
+							(f) =>
+								f && leadAlive(f) && f.walker?.grounded && (f.role ?? 'tactical') === 'tactical'
+						);
+						return pod?.roam?.trial;
+					}
+				}
+			}),
 			sheets: space ? [space, cityTable] : [cityTable],
 			returnFocus: () => canvas.focus({ preventScroll: true }),
 			copy: async (text) => {
@@ -3335,6 +3420,8 @@ const menu = createSettingsMenu({
 	fighterKeys,
 	drive: () => !!rules.drive,
 	canOpen: (via) => menuMayOpen(document.body.dataset['intro'], msSinceEnd(run) !== null, via),
+	// The shared high-score board (#1589): the top 10, asked of the relay when shown.
+	hiscores: { url: scoresUrl, fetch: pageFetch },
 	// End run (#1590): in an endless run not yet over.
 	endRun: {
 		shown: () => !!run.waves?.endless && !run.waves.over && !run.waves.quit && !run.death.mia,
@@ -3381,7 +3468,7 @@ document.addEventListener('visibilitychange', suspend);
 // eslint-disable-next-line robotech/input-through-presses -- the replay key restarts the run from the page, outside the sim
 window.addEventListener('keydown', (event) => {
 	const replay = (KEYS.replay as readonly string[]).includes(event.code);
-	if (nameEntry?.open) return;
+	if (nameEntry.open) return;
 	if (replay && !event.repeat && !menu.open && canReplay(run)) reset();
 	else if (replay && !event.repeat && !menu.open && retryDue()) reset(true);
 });
@@ -3549,10 +3636,10 @@ engine.runRenderLoop(() => {
 	const pads = navigator.getGamepads?.() ?? [];
 	// The Victory choice (#1590) takes the pad's A for its buttons while it is up.
 	// The name entry (#1589) takes the pad whole while it is up: A saves, B skips.
-	const padRestart = padReplay.pressed(pads) && !waves.victoryScreen.choosing && !nameEntry?.open;
-	nameEntry?.pollPads(pads);
-	waves.victoryScreen.pollPads(nameEntry?.open ? [] : pads);
-	menu.pollPads(nameEntry?.open ? [] : pads);
+	const padRestart = padReplay.pressed(pads) && !waves.victoryScreen.choosing && !nameEntry.open;
+	nameEntry.pollPads(pads);
+	waves.victoryScreen.pollPads(nameEntry.open ? [] : pads);
+	menu.pollPads(nameEntry.open ? [] : pads);
 	overlay?.pollPads(pads);
 	if (padRestart && !paused && canReplay(run)) reset();
 	else if (padRestart && !paused && retryDue()) reset(true);
@@ -3570,7 +3657,7 @@ engine.runRenderLoop(() => {
 		if (step.over) {
 			document.body.dataset['runOver'] =
 				`${step.over.why}:${step.over.kills}:${step.over.ms}:${step.over.score}`;
-			if (nameEntry && step.over.score > 0) scorePending = step.over;
+			if (step.over.score > 0) offerScore(step.over);
 		}
 		const prev = run;
 		lookBefore = run.look ?? 0;
@@ -3882,7 +3969,7 @@ engine.runRenderLoop(() => {
 				boom(step.parked.lost, { size: BOOM_SIZE.kill });
 				// The last one is MIA: its own kill plays below.
 				if (!step.death?.mia) engineSound.film.kill();
-				seekingSpare = !!run.hangar?.bay && !run.death.mia;
+				seekingSpare = (!!run.hangar?.bay || run.hangar?.deck !== undefined) && !run.death.mia;
 				document.body.dataset['spare'] = run.death.mia ? 'lost' : 'rising';
 			}
 		}
@@ -4512,7 +4599,7 @@ engine.runRenderLoop(() => {
 			lead.orientation,
 			alpha,
 			lead.moving,
-			foeLook(lead, pods, podWalk, alpha)
+			foeLook(lead, pods, podWalk, alpha, rauRig)
 		);
 	else game.mission.update(run.missionBefore, run.mission, alpha);
 	// The foes' shields (#796): each one a hit has lit, on its body where it is drawn.
@@ -4541,7 +4628,7 @@ engine.runRenderLoop(() => {
 				now: foe.position,
 				orientation: foe.orientation,
 				moving: foe.moving,
-				look: foeLook(foe, pods, podWalk, alpha)
+				look: foeLook(foe, pods, podWalk, alpha, rauRig)
 			})),
 		alpha
 	);
@@ -5281,11 +5368,16 @@ engine.runRenderLoop(() => {
 	if ((document.body.dataset['songCounts'] ?? '') !== countsSaid)
 		document.body.dataset['songCounts'] = countsSaid;
 	// The ? or ! over its head (#449), while it is on screen; the note instead while the song holds it.
-	const alertNow = lead && !noted.includes(lead) ? lead.roam?.alert : undefined;
-	const glyph = alertNow ? alertGlyph(alertNow.state, alertNow.ms) : null;
-	alertMark.update(
-		glyph,
-		glyph && leadAt ? game.project({ x: leadAt.x, y: leadAt.y + 13, z: leadAt.z }) : null
+	// Over the lead and each escort that noticed you (#2086).
+	alertMarkEls.update(
+		alertMarks(run, noted).map(({ foe, glyph }) => ({
+			glyph,
+			at: game.project({
+				x: foe.before.x + (foe.position.x - foe.before.x) * alpha,
+				y: foe.before.y + (foe.position.y - foe.before.y) * alpha + 13,
+				z: foe.before.z + (foe.position.z - foe.before.z) * alpha
+			})
+		}))
 	);
 	// Your Veritech while you are out (#451): under attack, or the spare up across the city.
 	const machine =
@@ -5327,7 +5419,8 @@ engine.runRenderLoop(() => {
 		lockAt ? length(sub(lockAt, run.craft.position)) : null
 	);
 	// The name entry (#1589) once the stamp has landed and the retry is due.
-	if (scorePending && nameEntry && retryDue()) {
+	if (scorePending && retryDue()) {
+		scoreFor = scorePending;
 		nameEntry.show(scorePending);
 		scorePending = null;
 	}
@@ -5393,7 +5486,8 @@ engine.runRenderLoop(() => {
 		// Something in hand (#918): the hint names the drop key.
 		holding: !!run.foot && !!heldBy(run, rules),
 		form: run.mode?.form,
-		takeoff: takeoffHintOn && waitingOnBrakes(run.wheels),
+		// Down in the hangar (#1774) the lift's prompt offers the ride up; the takeoff line waits for the street.
+		takeoff: takeoffHintOn && waitingOnBrakes(run.wheels) && !machineBelow(run.spacy),
 		// The hint's time on a phone (#687) counts only while the HUD is up.
 		hudShown:
 			ended === null && !['title', 'deck', 'launch'].includes(document.body.dataset['intro'] ?? '')

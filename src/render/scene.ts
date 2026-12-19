@@ -40,6 +40,7 @@ import { pickLighting, pickShadows } from './lighting/looks';
 import { createExhaust, type CraftBurner } from './exhaust';
 import { foeBurnAlways } from '../core/exhaust/foeThrust';
 import { footJetsOn } from '../core/exhaust/footJets';
+import { pickRauRig } from '../core/foes/rauRig';
 import { createFootBurners } from './exhaust/feet';
 import { createShimmer } from './exhaust/shimmer';
 import { createBloom } from './bloom';
@@ -298,6 +299,8 @@ export async function createScene(
 		foeBurn: foeBurnAlways(search),
 		// ...and their feet well off the ground (#785); `?footjets=off` (a kill switch) as before.
 		footJets: footJetsOn(search),
+		// The green Rau's body and limbs follow its thrust (#2045); `?raurig=off` (`view`) the rigid scan.
+		rauRig: pickRauRig(search),
 		// The battle pods (#448, standard since #619): which model each foe wears.
 		pods: pickPods(search),
 		// ...walking on their legs (#653); `?podwalk=off` (a kill switch) floats them on their bob.
