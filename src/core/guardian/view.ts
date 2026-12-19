@@ -5,6 +5,7 @@
 import type { ChaseView } from '../camera/chase';
 import type { FlightState } from '../flight/model';
 import { aimRay, type AimPoint, type Gunner } from '../gun/aim';
+import type { Aim } from '../gun/gun';
 import { clamp, rotateVector, smoothstep, type Vec3 } from '../math';
 import type { GuardianTuning } from './guardian';
 import { tiltTarget } from './look';
@@ -68,6 +69,36 @@ function seatAt(pose: FlightState, stand: number, tilt = 0) {
 }
 
 /**
+ * Where the pod's muzzle rides in Guardian and Battloid (#2108), metres in the
+ * craft's heading frame: right of the centreline, below the pivot, ahead of it.
+ * Measured headless on the `battloid` rig (its gun bone plus render/scene
+ * MUZZLE_REACH along the nose, as FIGHTER_MUZZLE in core/gun), so core checks
+ * occlusion from where the tracer is drawn.
+ */
+export const GUARDIAN_MUZZLE = { right: 1.9, up: -0.8, ahead: 7.0 } as const;
+export const BATTLOID_MUZZLE = { right: 3.3, up: -1.3, ahead: 8.5 } as const;
+
+/** The gun pod's muzzle in world space at `stand` (0 Guardian .. 1 Battloid, #2108). */
+export function walkerMuzzle(pose: FlightState, stand = 0): Vec3 {
+	const k = smoothstep(0, 1, stand);
+	const mix = (key: keyof typeof GUARDIAN_MUZZLE) =>
+		GUARDIAN_MUZZLE[key] + (BATTLOID_MUZZLE[key] - GUARDIAN_MUZZLE[key]) * k;
+	const f = rotateVector(pose.orientation, { x: 0, y: 0, z: 1 });
+	const flat = Math.hypot(f.x, f.z) || 1;
+	const ahead = { x: f.x / flat, z: f.z / flat };
+	const right = { x: ahead.z, z: -ahead.x };
+	const p = pose.position;
+	const r = mix('right');
+	const u = mix('up');
+	const a = mix('ahead');
+	return {
+		x: p.x + ahead.x * a + right.x * r,
+		y: p.y + u,
+		z: p.z + ahead.z * a + right.z * r
+	};
+}
+
+/**
  * The gun's line (#220): from the street seat's eye, level, straight down the
  * street ahead, through the middle of the screen. The camera looks a little
  * down at the street, so its own line would put every round into the road a
@@ -81,20 +112,23 @@ function seatAt(pose: FlightState, stand: number, tilt = 0) {
  *
  * Looking up or down (#546, core/guardian/look) tilts both: the reticle's ray
  * leaves the tilted camera, and the line without one tilts `tilt` off level.
+ *
+ * Carries `muzzle` and `pivot` (#2108) so `core/gun` clips an eye sitting
+ * inside a building box and stops rounds whenever a wall stands between the
+ * gun pod and the aim point.
  */
-export function gunAim(
-	pose: FlightState,
-	stand = 0,
-	point: AimPoint | null = null,
-	tilt = 0
-): { origin: Vec3; direction: Vec3 } {
+export function gunAim(pose: FlightState, stand = 0, point: AimPoint | null = null, tilt = 0): Aim {
 	const { ahead, eye, target } = seatAt(pose, stand, tilt);
-	if (point) return aimRay(eye, target, point);
-	if (tilt === 0) return { origin: eye, direction: ahead };
+	const muzzle = walkerMuzzle(pose, stand);
+	const pivot = pose.position;
+	if (point) return { ...aimRay(eye, target, point), muzzle, pivot };
+	if (tilt === 0) return { origin: eye, direction: ahead, muzzle, pivot };
 	const c = Math.cos(tilt);
 	return {
 		origin: eye,
-		direction: { x: ahead.x * c, y: Math.sin(tilt), z: ahead.z * c }
+		direction: { x: ahead.x * c, y: Math.sin(tilt), z: ahead.z * c },
+		muzzle,
+		pivot
 	};
 }
 

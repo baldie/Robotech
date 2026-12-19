@@ -12,7 +12,7 @@ import { type Sight } from './aim';
 import { allFoes, idOf, slotOf } from '../body/foes';
 import { foeBody } from '../foes/bodies';
 import { struckAt } from '../foes/mien';
-import { crosses, GUN, gunReady, stepGun, type Aim, type GunTuning } from './gun';
+import { clipAim, crosses, GUN, gunReady, stepGun, type Aim, type GunTuning } from './gun';
 import { damageScale, podTicks, refillScale } from '../economy/economy';
 import { DAMAGE, type HitEvent } from '../combat/damage';
 import { fitGun, gunCharged, spendRounds, stepGunCharge, stepGunLock } from '../meters/meters';
@@ -70,13 +70,14 @@ export function fireInSpace(
 	const ready = spaceGunReady(run, rules);
 	// Guardian or Battloid (#905): the walker's line, through the reticle, tilted with the view.
 	const walker = rules.guardian?.space && grounded(run.mode) ? rules.guardian.aim : null;
-	const line = !ready
+	// The SDF-1's hull stops its rounds, and hides the intruder behind it (#971 S2).
+	const occluders = occludersOf(rules);
+	const rawLine = !ready
 		? null
 		: walker
 			? walker(run.craft, run.mode!.stand, sight?.point ?? null, run.look ?? 0)
 			: aimOf(run.craft);
-	// The SDF-1's hull stops its rounds, and hides the intruder behind it (#971 S2).
-	const occluders = occludersOf(rules);
+	const line = rawLine ? clipAim(rawLine, occluders) : null;
 	const shot = stepGun(
 		run.gun,
 		trigger,
@@ -121,15 +122,16 @@ export function fire(
 	const fighterAim = rules.guardian.fighterAim;
 	const ready =
 		gunReady(run.mode, !!fighterAim) && flying(run.mission) && capsOf(run).gun && charged;
-	const line = !ready
-		? null
-		: run.mode!.form === 'fighter'
-			? fighterAim!(run.craft)
-			: aim(run.craft, run.mode!.stand, sight?.point ?? null, run.look ?? 0);
 	// The foe its line passes through (#1032), nearest first; else, as before, the
 	// foe nearest the gun's line it can see (#447: a wave has several; #971 S2), which
 	// the round then misses unless the aim help (`?aimhelp=on`) finds it. Without waves, the lead.
 	const occluders = occludersOf(rules);
+	const rawLine = !ready
+		? null
+		: run.mode!.form === 'fighter'
+			? fighterAim!(run.craft)
+			: aim(run.craft, run.mode!.stand, sight?.point ?? null, run.look ?? 0);
+	const line = rawLine ? clipAim(rawLine, occluders) : null;
 	// The rate of fire upgrade (#1822): the pod's rate a fifth faster a level.
 	const tuning = gunTuningOf(run, rules);
 	const origin = line?.origin ?? run.craft.position;
