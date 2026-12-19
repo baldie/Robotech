@@ -3,6 +3,7 @@
 import { learnedDrives } from '../mind/enabled';
 import type { Vec3 } from '../math';
 import type { Alert } from './alert';
+import type { BuildingEvidence } from './buildingSearch';
 export type Policy = readonly (readonly number[])[];
 export type Experiment = { policy: Policy; alarms: () => readonly { readonly at: Vec3 }[] };
 export const choices = ['attack', 'search', 'withdraw', 'investigate', 'patrol'] as const;
@@ -13,6 +14,7 @@ export interface Decision {
 	readonly listening: boolean;
 	readonly familiar: boolean;
 	readonly elapsed: number;
+	readonly evidence?: BuildingEvidence;
 }
 export function validPolicy(p: Policy) {
 	return (
@@ -31,7 +33,8 @@ export function decide(
 	alert: Alert,
 	weak: boolean,
 	last: Decision | undefined,
-	dt: number
+	dt: number,
+	evidence?: BuildingEvidence
 ): Decision {
 	const seen = alert.sees && alert.state === 'spotted' && !!alert.at;
 	const track = !!alert.at && !seen;
@@ -67,7 +70,8 @@ export function decide(
 		elapsed,
 		familiar,
 		listening,
-		target: choice === 'investigate' ? nearest : choice === 'patrol' ? null : alert.at
+		target: choice === 'investigate' ? nearest : choice === 'patrol' ? null : alert.at,
+		...(evidence ? { evidence } : {})
 	};
 }
 
