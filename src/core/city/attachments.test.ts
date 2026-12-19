@@ -84,6 +84,27 @@ describe('attachment record (#1762)', () => {
 		expect(glass.shatter(host, 0, 4)).toBe(0);
 		units.reset();
 		for (const u of units.of(host)) expect(units.isGone(u)).toBe(false);
+		expect(units.count).toBe(0);
 		expect(glass.shatter(host, 0, 4)).toBeGreaterThan(0);
+	});
+
+	it('updates cached AcUnits.count across wound, fell, and reset', () => {
+		const city = acCity(3);
+		const rec = new Attachments(city.layout);
+		const units = new AcUnits(city.layout, city.desktop, rec);
+		const host = city.desktop[0]!.building;
+		expect(units.count).toBe(0);
+		const wounded = units.wound(host, null, 1);
+		expect(wounded).toBeGreaterThan(0);
+		expect(units.count).toBe(wounded);
+		// Re-reading returns the same cached count without drift.
+		expect(units.count).toBe(wounded);
+		const another = city.desktop.find((u) => u.building !== host)?.building;
+		if (another !== undefined) {
+			rec.fell(another);
+			expect(units.count).toBe(wounded + units.of(another).length);
+		}
+		units.reset();
+		expect(units.count).toBe(0);
 	});
 });

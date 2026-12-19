@@ -92,13 +92,25 @@ export class Attachments {
 	private readonly moved = new Map<string, Attachment>();
 	private readonly fallen = new Set<number>();
 	private fittings: ReadonlyMap<number, readonly Bounds[]> | null = null;
+	private _version = 0;
 
 	constructor(readonly layout: CityLayout) {}
+
+	/** Monotonic change counter for callers caching derived attachment state. */
+	get version(): number {
+		return this._version;
+	}
+
+	/** Whether any building has fallen since the last reset. */
+	get hasAnyFallen(): boolean {
+		return this.fallen.size > 0;
+	}
 
 	/** Records a placed thing; the same id again is the same thing, kept as first given. */
 	attach(a: Attachment): void {
 		if (this.records.has(a.id)) return;
 		this.records.set(a.id, a);
+		this._version++;
 		if (a.host === null) return;
 		const list = this.byHost.get(a.host);
 		if (list) list.push(a);
@@ -129,6 +141,7 @@ export class Attachments {
 		const a = this.records.get(id);
 		if (!a) return;
 		this.moved.set(id, { ...a, host, surface, anchor });
+		this._version++;
 	}
 
 	/** The building, if any, a point lying at `at` rests on: its footprint, up to a metre over its roof. */
@@ -141,6 +154,7 @@ export class Attachments {
 	/** Building `host` coming down: everything on it goes with it. */
 	fell(host: number): void {
 		this.fallen.add(host);
+		this._version++;
 	}
 
 	hasFallen(host: number): boolean {
@@ -192,6 +206,7 @@ export class Attachments {
 	reset(): void {
 		this.fallen.clear();
 		this.moved.clear();
+		this._version++;
 	}
 }
 
