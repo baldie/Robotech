@@ -76,8 +76,16 @@ what the PR is meant to deliver. Do not widen its scope.
    `tools/shot/scenarios/<name>.scenario.ts` (copy a neighbour's shape). An
    entry main changed rather than added also changes its row in
    `src/core/experiments.sectioned.json` or `tools/shot/scenarios.sectioned.json`,
-   or the split's snapshot test goes red. If a conflict needs a judgement you
-   cannot make from the issue and the code, stop and say so in a PR comment.
+   or the split's snapshot test goes red. A conflict in `src/core/golden.pins.ts`
+   is resolved by taking `origin/main`'s file
+   (`git checkout --theirs src/core/golden.pins.ts`), finishing the rest of the
+   merge, then re-pinning on the merged code
+   (`GOLDEN_PIN=1 npx vitest run src/core/golden.sweep.test.ts`, or
+   `$env:GOLDEN_PIN=1` in PowerShell, then
+   `npx prettier --write src/core/golden.pins.ts`), verifying only the scripts
+   this PR's issue changes moved, and committing the re-pin on its own
+   explaining why. If a conflict needs a judgement you cannot make from the
+   issue and the code, stop and say so in a PR comment.
 2. **`ci` red.** Read the failing job's log
    (`gh api repos/baldie/Robotech/actions/runs/<run>/jobs`, then job logs).
    Reproduce with `npm run ci:fast` and fix the code. Never skip, disable, or
