@@ -539,7 +539,7 @@ export const ALARM_PLAYS = 2;
 
 /** What alarmDue reads of a run (core/run Run). */
 interface AlarmView {
-	readonly intro?: { readonly phase: string } | null;
+	readonly intro?: { readonly phase: string; readonly phaseMs: number } | null;
 	readonly arrival?: { readonly ms: number } | null;
 }
 
@@ -547,9 +547,14 @@ interface AlarmView {
  * Whether the SDF-1's alarm sounds between two steps: as the deck beat starts
  * (the launch, after the press), and as the arrival starts down through the
  * city's broken ceiling (the breach into Macross City, #215).
+ *
+ * The deck beat starts on its first tick, the step that leaves deck at 0 ms:
+ * a pass from the title enters it on the press, a replay is built standing in
+ * it (core/intro createIntro 'deck'), and both run that tick once (#2053).
  */
 export function alarmDue(before: AlarmView, after: AlarmView): boolean {
-	if (after.intro?.phase === 'deck' && before.intro?.phase !== 'deck') return true;
+	const fresh = (v: AlarmView) => v.intro?.phase === 'deck' && v.intro.phaseMs === 0;
+	if (fresh(before) && !fresh(after)) return true;
 	return before.arrival?.ms === 0 && (after.arrival?.ms ?? 0) > 0;
 }
 

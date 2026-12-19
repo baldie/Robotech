@@ -46,6 +46,7 @@
  * (taste:pacing), not yet seen by David.
  */
 import type { Rect } from '../city/layout';
+import { edgeKey, openNode } from '../city/ways';
 import { isDown } from '../combat/damage';
 import type { Vec3 } from '../math';
 import type { Role } from '../waves/waves';
@@ -92,8 +93,12 @@ export const TACTICS = {
 	siege: { stand: 70, over: 20 },
 	/** The boss's cars: those within `near` m of where it thinks you are; it holds within `stand` m of one. */
 	smash: { near: 30, stand: 70 },
-	/** The sweep: each street's goal is abreast of where it thinks you are, and `past` m on beyond. */
-	sweep: { past: 160 }
+	/**
+	 * The sweep: each street's goal is abreast of where it thinks you are, and
+	 * `past` m on beyond, on a run of street a foe can walk (#2084). A foe gives
+	 * its order up after `holdMs`, there or not.
+	 */
+	sweep: { past: 160, holdMs: 60000 }
 } as const;
 
 export type TacticsTuning = typeof TACTICS;
@@ -139,6 +144,8 @@ export interface Tactic {
 	readonly swept: Vec3 | null;
 	/** A sweep order (from the boss, `command`): where it goes. Null for none. */
 	readonly order: Vec3 | null;
+	/** ...ms it has had it (#2084): it gives it up at `sweep.holdMs`. */
+	readonly orderMs: number;
 	/** Its last step's line of fire on its mark was blocked: it moves on rather than hold. */
 	readonly blocked: boolean;
 	/** The action it acted on last step, its plan's or its brain's. */
@@ -159,6 +166,7 @@ export function createTactic(): Tactic {
 		smashed: [],
 		swept: null,
 		order: null,
+		orderMs: 0,
 		blocked: false,
 		last: 'wander'
 	};
@@ -355,6 +363,7 @@ export function stepTactic(
 
 	if (i.role === 'officer') {
 		// The callout: on spotting you, and again while it still sees you.
+		// `sinceCall` resets in `command` only when a grunt actually hears it (#2105).
 		let { callMs, sinceCall } = tactic;
 		if (sinceCall !== null) sinceCall += i.dtMs;
 		if (
@@ -368,7 +377,6 @@ export function stepTactic(
 			if (callMs <= 0) {
 				calling = alert?.at ?? seen;
 				callMs = null;
-				sinceCall = 0;
 			}
 		}
 		tactic = { ...tactic, callMs, sinceCall, calling };
@@ -439,10 +447,16 @@ export function stepTactic(
 	}
 
 	// A sweep order (the boss's, `command`): it goes there, eyes open.
-	if (tactic.order) {
-		if (Math.hypot(i.eye.x - tactic.order.x, i.eye.z - tactic.order.z) < 8)
-			tactic = { ...tactic, order: null };
-		else return { tactic, plan: { goal: tactic.order, stand: 4, face: tactic.order, mark: null } };
+	const order = tactic.order;
+	if (order) {
+		// There, or long enough on its way (#2084: a spot it cannot reach): done with.
+		const orderMs = (tactic.orderMs ?? 0) + i.dtMs;
+		if (Math.hypot(i.eye.x - order.x, i.eye.z - order.z) < 8 || orderMs >= t.sweep.holdMs)
+			tactic = { ...tactic, order: null, orderMs: 0 };
+		else {
+			tactic = { ...tactic, orderMs };
+			return { tactic, plan: { goal: order, stand: 4, face: order, mark: null } };
+		}
 	}
 	return { tactic, plan: null };
 }
@@ -451,7 +465,9 @@ export function stepTactic(
  * The lanes of a sweep from `boss` toward `at`: the street through `at` that
  * runs the way the boss must go, for the boss, then the parallel streets
  * either side, nearest first, for its escorts: each a goal abreast of `at`
- * and `past` m beyond it.
+ * and `past` m beyond it. Each goal is on a run of street a foe can walk
+ * (#2084): never in the hull, a superblock or past the city's edge; a street
+ * with no open run goes to the next one out.
  */
 export function sweepLanes(
 	w: RoamWorld,
@@ -468,9 +484,9 @@ export function sweepLanes(
 	for (let k = 1; k < lines.length; k++)
 		if (Math.abs(lines[k]! - across) < Math.abs(lines[j0]! - across)) j0 = k;
 	const order = [j0];
-	for (let s = 1; order.length < count && s < lines.length; s++) {
+	for (let s = 1; s < lines.length; s++) {
 		if (j0 - s >= 0) order.push(j0 - s);
-		if (order.length < count && j0 + s < lines.length) order.push(j0 + s);
+		if (j0 + s < lines.length) order.push(j0 + s);
 	}
 	const range = alongX ? w.xs : w.zs;
 	const from = alongX ? boss.x : boss.z;
@@ -479,9 +495,32 @@ export function sweepLanes(
 		Math.max(to + Math.sign(to - from || 1) * t.sweep.past, range[0]!),
 		range[range.length - 1]!
 	);
-	return order.map((j) =>
-		alongX ? { x: end, y: at.y, z: lines[j]! } : { x: lines[j]!, y: at.y, z: end }
-	);
+	const out: Vec3[] = [];
+	for (const j of order) {
+		if (out.length >= count) break;
+		const v = onRun(w, alongX, j, end);
+		if (v !== null)
+			out.push(alongX ? { x: v, y: at.y, z: lines[j]! } : { x: lines[j]!, y: at.y, z: v });
+	}
+	return out;
+}
+
+/**
+ * The point on street `j` (along x if `alongX`: `w.zs[j]`, else `w.xs[j]`)
+ * nearest `v` on an open run, one whose intersections both have a street
+ * out (#2084): its coordinate along the street, null if it has none.
+ */
+function onRun(w: RoamWorld, alongX: boolean, j: number, v: number): number | null {
+	const range = alongX ? w.xs : w.zs;
+	let best: number | null = null;
+	for (let k = 0; k + 1 < range.length; k++) {
+		const [a, b, a2, b2] = alongX ? [k, j, k + 1, j] : [j, k, j, k + 1];
+		if (w.closed?.has(edgeKey(a, b, a2, b2))) continue;
+		if (!openNode(w.closed, w.xs, w.zs, a, b) || !openNode(w.closed, w.xs, w.zs, a2, b2)) continue;
+		const c = Math.min(Math.max(v, range[k]!), range[k + 1]!);
+		if (best === null || Math.abs(c - v) < Math.abs(best - v)) best = c;
+	}
+	return best;
 }
 
 const alive = (f: Lead | null): f is Lead => !!f && !isDown(f.health) && !!f.roam && !f.drop;
@@ -506,6 +545,7 @@ export function command(
 		const call = foe?.roam?.tactic?.calling;
 		if (!foe || !call) return;
 		// The call is out: it goes to the grunts in earshot of it.
+		let alerted = 0;
 		if (alive(foe))
 			out.forEach((g, m) => {
 				if (!alive(g) || g.role !== 'tactical') return;
@@ -520,8 +560,16 @@ export function command(
 					...g.roam!,
 					alert: { ...onPlayer(a), state: 'heard', at: call, ms: 0, unseenMs: 0 }
 				});
+				alerted++;
 			});
-		set(k, { ...out[k]!.roam!, tactic: { ...out[k]!.roam!.tactic!, calling: null } });
+		set(k, {
+			...out[k]!.roam!,
+			tactic: {
+				...out[k]!.roam!.tactic!,
+				calling: null,
+				...(alerted > 0 ? { sinceCall: 0 } : {})
+			}
+		});
 	});
 	out.forEach((boss, k) => {
 		if (!alive(boss) || boss.role !== 'boss') return;

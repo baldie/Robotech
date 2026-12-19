@@ -905,7 +905,7 @@ body[data-prompts] :is(#repair-radial, #use-hold) .say {
    the range. The condensed face's ! is a hairline that the ink nearly swallows
    at range, so the ! is drawn heavier and stretched wide, with thinner ink: a bold bar and dot,
    still the bare glyph. Pops in on twos. */
-#alert-mark {
+.alert-mark {
 	font-family: var(--ui-font);
 	font-weight: 800;
 	font-size: 2.6rem;
@@ -915,10 +915,10 @@ body[data-prompts] :is(#repair-radial, #use-hold) .say {
 	paint-order: stroke fill;
 	text-shadow: 0 0.06em 0 var(--ui-ink);
 }
-#alert-mark > span {
+.alert-mark > span {
 	display: inline-block;
 }
-#alert-mark[data-glyph='spotted'] {
+.alert-mark[data-glyph='spotted'] {
 	color: #ff5a6e;
 	font-size: 3.1rem;
 	font-weight: 900;
@@ -926,10 +926,10 @@ body[data-prompts] :is(#repair-radial, #use-hold) .say {
 	   bar and the dot stays open. */
 	-webkit-text-stroke-width: 0.08em;
 }
-#alert-mark[data-glyph='spotted'] > span {
+.alert-mark[data-glyph='spotted'] > span {
 	transform: scaleX(1.7);
 }
-#alert-mark.pop {
+.alert-mark.pop {
 	animation: alert-pop var(--ui-dur) var(--ui-steps);
 }
 @keyframes alert-pop {
@@ -941,7 +941,7 @@ body[data-prompts] :is(#repair-radial, #use-hold) .say {
 	}
 }
 @media (prefers-reduced-motion: reduce) {
-	#alert-mark.pop {
+	.alert-mark.pop {
 		animation: none;
 	}
 }

@@ -221,16 +221,17 @@ downloads on a phone, and dispatch flags such a card. Uploads add the extension.
 
 ## The bug loop
 
-**The bug producer** (#1437) is one cloud scheduled task, hourly from 22:00 to
-06:00 Pacific (9 runs a night), running `tools/autonomy/bug-producer.md`.
-`npm run coverage:next` prints the area to scan as one JSON line, or
-`"skip": true` while 8 or more bugs other than `critical` and `low-priority` are open (the flood
-cap); never-scanned areas go first, then the most commits on `main` under the
-area's paths since its last scan, the oldest scan breaking ties.
-`npm run coverage:stamp -- <area> "<result>" --sha <main sha>` records the scan
-on the `autonomy-ledger` branch with git plumbing. The areas are
+**The bug producer** (#1437) runs `tools/autonomy/bug-producer.md` on a
+schedule (originally hourly from 22:00 to 06:00 Pacific, or at any configured
+cadence). `npm run coverage:next` prints the area to scan as one JSON line, or
+`"skip": true` while 8 or more bugs other than `critical` and `low-priority`
+are open (the flood cap); never-scanned areas go first, then the most commits
+on `main` under the area's paths since its last scan, the oldest scan breaking
+ties. `npm run coverage:stamp -- <area> "<result>" --sha <main sha>` records
+the scan on the `autonomy-ledger` branch with git plumbing. The areas are
 `tools/autonomy/coverage-areas.json`: add one when a new system lands outside
-every area's paths. Each run reports one line on #1163.
+every area's paths. Each run reports one line on #1163. Standalone bug
+consumers run `tools/autonomy/bug-consumer.md`.
 
 **Bugs found by agents: repro first.** A builder that takes an
 `agent-proposed` bug writes a test that reproduces it before any fix: the test

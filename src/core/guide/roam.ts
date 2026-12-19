@@ -122,11 +122,13 @@ import {
 	fallOf,
 	hiding,
 	running,
+	shieldNow,
 	stepRetreat,
 	withdrawing,
 	type Fallbacks,
 	type Retreat
 } from './fallback';
+import { decide, type Experiment, type Decision } from './regultLab';
 import { WORLD_NOISE, heedOf, type WorldNoiseTuning } from './worldNoise';
 import { FLANK, flankOf, stepFlank, type Flank, type Flanks } from './flank';
 import { RETELL, retellOf, tellOf, type Retells } from './retell';
@@ -547,6 +549,7 @@ function handWorld(layout: CityLayout, proxies: readonly Box[]): World {
 
 /** What it roams with: where, by what rules, how. */
 export interface RoamRules {
+	readonly lab?: Experiment | null;
 	readonly world: RoamWorld;
 	readonly behaviour: Behaviour<CityAction>;
 	readonly tuning: RoamTuning;
@@ -861,6 +864,7 @@ export interface Node2 {
 }
 
 export interface Roam {
+	readonly trial?: Decision;
 	readonly brain: Brain<CityAction>;
 	/** The intersection it makes for, and the one before it: the street it is on. */
 	readonly node: Node2;
@@ -1657,12 +1661,32 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	// The machine it has spotted it goes for where it last had it (#585):
 	// while it sees or hears it, that is where it is.
 	const machineAt = !quarry.afoot && roamNow.alert?.state === 'spotted' ? roamNow.alert.at : null;
+	const trial =
+		given.lab &&
+		lead.walker?.grounded &&
+		(lead.role ?? 'tactical') === 'tactical' &&
+		!plan &&
+		aware &&
+		!parked?.spotted
+			? decide(
+					given.lab,
+					lead.position,
+					aware.alert,
+					lead.health.left <= lead.health.max * 0.4 ||
+						shieldNow(lead.shield, roam0.retreat?.sinceMs ?? 0, FOE_SHIELDS.shield) < 0.3,
+					roam0.trial,
+					dtMs
+				)
+			: null;
+	// While contact is lost, even prowl and aiming read only a remembered point.
 	const prey: Quarry =
-		parked?.spotted && quarry.parked && !pilotOpen
-			? { position: quarry.parked, afoot: true, forward: null, wreck: true }
-			: machineAt
-				? { ...quarry, position: machineAt }
-				: quarry;
+		trial && trial.choice !== 'attack' && trial.choice !== 'withdraw'
+			? { position: trial.target ?? lead.position, afoot: true, forward: null }
+			: parked?.spotted && quarry.parked && !pilotOpen
+				? { position: quarry.parked, afoot: true, forward: null, wreck: true }
+				: machineAt
+					? { ...quarry, position: machineAt }
+					: quarry;
 	// A charge at the machine, not a hunt for a pilot (#585).
 	const charging = !prey.afoot;
 	// Foes and glass (#1391): the officer fires on a pilot it sees in through a
@@ -1715,7 +1739,13 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 			: withdrawn || hidden
 				? // The officer's: its guns stay on the machine.
 					'hunt'
-				: (brain.action ?? 'wander');
+				: trial
+					? trial.choice === 'attack'
+						? 'hunt'
+						: trial.choice === 'withdraw'
+							? 'wary'
+							: 'wander'
+					: (brain.action ?? 'wander');
 	const changed =
 		action !==
 		((roam0.tactic?.last as CityAction | undefined) ??
@@ -1845,26 +1875,29 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	const goalOf = plan?.goal;
 	// The way that leads away from the machine, not the far end past it.
 	const away = (n: Node2) => awayFrom(lead.position, prey.position, at(w, n));
-	const rank: Ranker | null = goalOf
-		? // A plan's post, lane or mark (#910): by the streets too (#1150).
-			rules.routes
-			? byStreet(w, goalOf)
-			: (n: Node2) => -flat(at(w, n), goalOf)
-		: backing
-			? away
-			: ranker(
-					action,
-					w,
-					prey,
-					gap,
-					t,
-					prey.wreck
-						? undefined
-						: searching
-							? { ...(roamNow.alert ?? createAlert()), at: searching }
-							: roamNow.alert,
+	const rank: Ranker | null =
+		trial?.choice === 'investigate' && trial.target
+			? byStreet(w, trial.target)
+			: goalOf
+				? // A plan's post, lane or mark (#910): by the streets too (#1150).
 					rules.routes
-				);
+					? byStreet(w, goalOf)
+					: (n: Node2) => -flat(at(w, n), goalOf)
+				: backing
+					? away
+					: ranker(
+							action,
+							w,
+							prey,
+							gap,
+							t,
+							prey.wreck
+								? undefined
+								: searching
+									? { ...(roamNow.alert ?? createAlert()), at: searching }
+									: roamNow.alert,
+							rules.routes
+						);
 	// It turns its path the step it starts to back up or stops (its body stays
 	// on the machine), and the step it breaks and runs (#1150).
 	const pivots =
@@ -1906,7 +1939,13 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 		backing &&
 		Math.abs(lane.axis === 'x' ? lead.position.x - goal.x : lead.position.z - goal.z) < t.arrive &&
 		Math.abs(across(lead.position)) <= lane.width / 2;
-	if (!corner && (flat(lead.position, goal) < t.arrive || abreast)) {
+	// Making for a sound it heard, or a corner it searches (#2085): at the
+	// intersection nearest it, it stays. Sent on, the next decision turned it
+	// back to the goal it had just reached, and it flipped there every decision.
+	const listening =
+		action === 'wander' && !plan && !backing && !fled ? (searching ?? roamNow.alert?.at) : null;
+	const stays = !!listening && !!rank && same(node, nearestNode(w, listening));
+	if (!corner && !stays && (flat(lead.position, goal) < t.arrive || abreast)) {
 		const next = choose(w, node, from, rank, r);
 		from = node;
 		node = next;
@@ -2097,6 +2136,7 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	// It turns to the sound, or to where it had you (#449).
 	// ...but going round (#1150, guide/flank) it faces the way it goes.
 	// ...and searching (#1150, guide/search), the way it goes, round the next corner.
+	else if (trial?.choice === 'investigate' && trial.target) look = sub(trial.target, position);
 	else if (action === 'wander' && roamNow.alert?.at && !round && !searching)
 		look = sub(roamNow.alert.at, position);
 	else if (ground > 3) look = { x: vx, y: 0, z: vz };
@@ -2160,6 +2200,7 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	};
 	const roam: Roam = {
 		...fired.roam,
+		...(trial ? { trial, acted: action } : {}),
 		velocity,
 		seed: rnd.state,
 		creak: creak.creak,
@@ -2727,6 +2768,8 @@ function fire(
 			target = -1;
 			left = t.burstRounds;
 			bursts++;
+			// Waiting out the telegraph or cover banks no rounds (#2104).
+			waitMs = 0;
 			// A tracking burst (#1390) keeps its place about the quarry from here.
 			if (track > 0) aimAt = { at: { x: q.x, y: q.y, z: q.z }, ms: roam.actionMs };
 		}
@@ -2788,7 +2831,7 @@ function fire(
 	if (!firing) left = 0;
 	if (left === 0) cannonDue = false;
 	if (left === 0) aimAt = undefined;
-	if (waitMs < -1000) waitMs = 0;
+	if (left === 0 && waitMs < 0) waitMs = 0;
 	return {
 		roam: {
 			...roam,

@@ -176,6 +176,23 @@
 							</p>
 						</div>
 					</section>
+					<!-- The shared high-score board (#1589): the top 10 from the relay, asked each
+				     time it is shown (src/ui/settings/hiscores.ts). -->
+					<section id="hiscores" aria-labelledby="settings-hiscores">
+						<h3 id="settings-hiscores">High scores</h3>
+						<button
+							id="hiscores-show"
+							type="button"
+							aria-expanded="false"
+							aria-controls="hiscores-board"
+						>
+							Show the top 10
+						</button>
+						<div id="hiscores-board" hidden>
+							<p id="hiscores-status" class="settings-about" role="status"></p>
+							<ol id="hiscores-list" hidden></ol>
+						</div>
+					</section>
 					<section aria-labelledby="settings-options">
 						<h3 id="settings-options">Settings</h3>
 						<button

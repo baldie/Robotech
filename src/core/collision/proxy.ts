@@ -492,3 +492,59 @@ export function rayBox(b: Box, origin: Vec3, direction: Vec3, maxDistance: numbe
 	}
 	return near <= maxDistance ? near : null;
 }
+
+/**
+ * Where a ray starting inside (or on the entry face of) `b` leaves it along
+ * unit `direction`: the distance to the exit face and that face's outward
+ * world normal, or null if the ray does not pass through `b`.
+ */
+export function rayBoxExit(
+	b: Box,
+	origin: Vec3,
+	direction: Vec3
+): { readonly distance: number; readonly normal: Vec3 } | null {
+	const inverse = conjugate(b.orientation);
+	const o = rotateVector(inverse, {
+		x: origin.x - b.center.x,
+		y: origin.y - b.center.y,
+		z: origin.z - b.center.z
+	});
+	const d = rotateVector(inverse, direction);
+	let near = -Infinity;
+	let far = Infinity;
+	let exitNormal: Vec3 | null = null;
+	for (const a of AXES) {
+		const h = b.half[a];
+		if (Math.abs(d[a]) < 1e-12) {
+			if (o[a] < -h - SURFACE_EPSILON || o[a] > h + SURFACE_EPSILON) return null;
+			continue;
+		}
+		const inv = 1 / d[a];
+		let t0 = (-h - o[a]) * inv;
+		let t1 = (h - o[a]) * inv;
+		let sign: -1 | 1 = 1;
+		if (t0 > t1) {
+			[t0, t1] = [t1, t0];
+			sign = -1;
+		}
+		if (t0 > near) near = t0;
+		if (t1 < far) {
+			far = t1;
+			exitNormal = { x: 0, y: 0, z: 0 };
+			exitNormal[a] = sign;
+		}
+		if (near > far + SURFACE_EPSILON) return null;
+	}
+	const plane = slopePlane(b);
+	if (plane) {
+		const [lo, hi] = underSlope(plane, o, d);
+		if (lo > near) near = lo;
+		if (hi < far) {
+			far = hi;
+			exitNormal = plane.normal;
+		}
+		if (near > far + SURFACE_EPSILON) return null;
+	}
+	if (!exitNormal || !Number.isFinite(far) || far < 0) return null;
+	return { distance: far, normal: rotateVector(b.orientation, exitNormal) };
+}

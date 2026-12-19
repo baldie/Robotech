@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { STEP_MS } from '../loop';
 import { rotateVector } from '../math';
-import { bounds, box, clearOf, pushOut, raycast, sweep, type Box } from './proxy';
+import { bounds, box, clearOf, pushOut, rayBoxExit, raycast, sweep, type Box } from './proxy';
 
 const cube = box({ x: 0, y: 0, z: 0 }, { x: 10, y: 10, z: 10 });
 const RADIUS = 2;
@@ -213,5 +213,42 @@ describe('a ray against the boxes (#220, the gun)', () => {
 
 	it('starts at 0 inside a box', () => {
 		expect(raycast([wall], { x: 0, y: 0, z: 50 }, forward, 100)).toBe(0);
+	});
+});
+
+describe('rayBoxExit', () => {
+	const block = box({ x: 55, y: 12, z: 65 }, { x: 15, y: 12, z: 15 });
+
+	it('finds the far face distance and outward normal from an entry face', () => {
+		const out = rayBoxExit(block, { x: 42, y: 10, z: 50 }, { x: 0, y: 0, z: 1 });
+		expect(out).not.toBeNull();
+		expect(out!.distance).toBeCloseTo(30, 5);
+		expect(out!.normal).toEqual({ x: 0, y: 0, z: 1 });
+	});
+
+	it('finds the roof exit and upward normal when angled up', () => {
+		const inv = 1 / Math.SQRT2;
+		const out = rayBoxExit(block, { x: 55, y: 20, z: 50 }, { x: 0, y: inv, z: inv });
+		expect(out).not.toBeNull();
+		expect(out!.distance).toBeCloseTo(4 * Math.SQRT2, 5);
+		expect(out!.normal).toEqual({ x: 0, y: 1, z: 0 });
+	});
+
+	it('finds the sloped roof exit on a wedge box', () => {
+		const wedge: Box = {
+			...block,
+			slope: { axis: 'z', sign: 1, drop: 12 }
+		};
+		// Enters z = 50 at y = 20 moving +z: roof drops linearly from y = 24 at z = 50 to y = 12 at z = 80,
+		// so it meets the slope at z = 60 (distance 10).
+		const out = rayBoxExit(wedge, { x: 55, y: 20, z: 50 }, { x: 0, y: 0, z: 1 });
+		expect(out).not.toBeNull();
+		expect(out!.distance).toBeCloseTo(10, 5);
+		expect(out!.normal.y).toBeGreaterThan(0.5);
+		expect(out!.normal.z).toBeGreaterThan(0.1);
+	});
+
+	it('returns null when the ray misses the box', () => {
+		expect(rayBoxExit(block, { x: 0, y: 10, z: 50 }, { x: 0, y: 0, z: 1 })).toBeNull();
 	});
 });

@@ -273,6 +273,46 @@ describe('officer and boss tactics (#910)', () => {
 			expect(n!.roam!.alert!.at).toEqual(calling);
 			expect(n!.roam!.alert!.world).toBeUndefined();
 		});
+
+		it('resets sinceCall only when at least one unspotted grunt hears the callout (#2105)', () => {
+			const base = { x: world.xs[4]!, y: REGULT.stand, z: world.zs[4]! };
+			const officer = foe('officer', base);
+			const calling = { x: base.x + 50, y: 0, z: base.z };
+			const caller: Lead = {
+				...officer,
+				roam: {
+					...officer.roam!,
+					alert: spotted(calling, true),
+					tactic: { ...createTactic(), sinceCall: 7500, calling }
+				}
+			};
+			// Zero tactical grunts (e.g. Wave 3 with Boss only): sinceCall does not drop.
+			const boss = {
+				...foe('boss', { ...base, x: base.x + 80 }),
+				roam: { ...foe('boss', base).roam!, alert: spotted(calling, true) }
+			};
+			const [cNoGrunts] = command([caller, boss], world);
+			expect(cNoGrunts!.roam!.tactic!.calling).toBeNull();
+			expect(cNoGrunts!.roam!.tactic!.sinceCall).toBe(7500);
+
+			// All tactical grunts already spotted: sinceCall does not drop.
+			const engagedGrunt = {
+				...foe('tactical', { ...base, x: base.x + 120 }),
+				roam: { ...foe('tactical', base).roam!, alert: spotted(calling, true) }
+			};
+			const [cEngaged] = command([caller, engagedGrunt], world);
+			expect(cEngaged!.roam!.tactic!.calling).toBeNull();
+			expect(cEngaged!.roam!.tactic!.sinceCall).toBe(7500);
+
+			// An unspotted grunt in range: alerted, and sinceCall resets to 0.
+			const unawareGrunt = {
+				...foe('tactical', { ...base, x: base.x + 120 }),
+				roam: { ...foe('tactical', base).roam!, alert: createAlert() }
+			};
+			const [cAlerted, gAlerted] = command([caller, unawareGrunt], world);
+			expect(gAlerted!.roam!.alert!.state).toBe('heard');
+			expect(cAlerted!.roam!.tactic!.sinceCall).toBe(0);
+		});
 	});
 
 	describe('the boss', () => {
