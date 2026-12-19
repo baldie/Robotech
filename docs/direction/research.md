@@ -46,3 +46,11 @@ Add to this each run; do not redo it. Link sources.
 - **Chain reactions:** dominoes and lamp ripples. One input, then a sequence the player watches finish (*Juice it or lose it*, https://www.youtube.com/watch?v=Fy0aCDmgnxg). (#1055, #1058)
 - **Environmental storytelling** (Half-Life 2, BioShock, Gone Home): an object left running tells who was here (#1059).
 - **A hanging lamp swinging after a hit** says "you are inside a vessel" (#1056).
+
+## Canon moments (2026-12-19)
+- **CVS-101 Prometheus catapults:** semi-submersible attack carrier docked as the SDF-1's port/left arm; launches VF-1 Valkyries via steam/magnetic deck catapults in both atmospheric and space sorties (Robotech / *Macross* Ep. 1–2; https://robotech.fandom.com/wiki/CVS-101_Prometheus , https://www.macross2.net/m3/sdfmacross/prometheus.htm ) (#2140, #2142).
+- **SDF-1 defensive armament:** post-Earth refit carries 48 ten-tube Mk. 88 defense missile launchers and 16 triple-barreled laser/particle point-defense turrets across the hull (`Canon.md`; https://robotech.com/roboverse/mecha/sdf-1 ) (#2144).
+- **VF-1 wingtip condensation & variable geometry:** VF-1 wings sweep 20° (low speed) to 46°–72° (high speed), and 1980s cel animation depicts condensation ribbons/vapor trails during high-G atmospheric maneuvers (#2143).
+
+## Game references (2026-12-19)
+- **Carrier catapult launch feel** (*Ace Combat*, *Armored Core VI*, *Zone of the Enders*): weight-to-power contrast between standing locked on the deck and exploding down the rail — steam/rail bursts, directional runway strobes, and distant battle audio grounding the first 10 seconds without delaying control (#2140, #2141, #2142).
