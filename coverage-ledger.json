@@ -66,6 +66,12 @@
 			"sha": "3067c9d5bd0de42e5d682d5f708fc88544a19fbc",
 			"result": "0 filed, 0 dropped by verifier, 7 by gate (all in dead mp/worker code, URL-only ?mpghosts, or test-only)",
 			"scans": 1
+		},
+		"hearing-and-alerts": {
+			"at": "2026-12-19T14:50:24.136Z",
+			"sha": "61be2a0f8ae3e9e9e6c2c374d0aaa512647031d9",
+			"result": "4 filed (#2146, #2147, #2148, #2149), 0 dropped by verifier, 0 by gate",
+			"scans": 1
 		}
 	}
 }
