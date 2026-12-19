@@ -271,4 +271,10 @@ describe('the arrival in the city (#215)', () => {
 		const leave = source.slice(source.indexOf('leave(built)'));
 		expect(leave).toMatch(/rules = spaceRules;[\s\S]*game\.showSpace\(true\)/);
 	});
+
+	it('clears the intruder wake on reset so a retry does not draw the dead run’s trail (#2095)', () => {
+		const reset = source.slice(source.indexOf('function reset('));
+		const body = reset.slice(0, reset.indexOf('\n}'));
+		expect(body).toContain('clearTrail(leadTrail);');
+	});
 });
