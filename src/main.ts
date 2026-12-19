@@ -1107,6 +1107,7 @@ function roamWorldOf(city: CityBiome): RoamRules['world'] {
 	return city.sim.roam;
 }
 /** The last rules made, and what they were made from: asked for by every foe every step (#795). */
+let flightLog: import('./ui/aiEditor/recorder').Recorder | undefined;
 let roamMade: {
 	city: CityBiome;
 	behaviour: typeof liveCityBehaviour;
@@ -1129,13 +1130,14 @@ function roamFor(city: CityBiome): RoamRules | null {
 	// The same brain a server builds from the data (core/guide/cityRoam), the live table in it.
 	const final = cityRoam(roamWorldOf(city), liveCityBehaviour, search, learned);
 	if (!final) return null;
-	const selected =
+	const control =
 		trialPolicy && !learnedOn
 			? {
 					...final,
 					lab: { policy: trialPolicy, alarms: () => city.breakables?.alarms?.list() ?? [] }
 				}
 			: final;
+	const selected = flightLog ? { ...control, observe: flightLog.observe } : control;
 	roamMade = { city, behaviour: liveCityBehaviour, learned, rules: selected };
 	return selected;
 }
@@ -3247,6 +3249,7 @@ function replayStart(back: boolean): RunStart {
  * no space chase.
  */
 function reset(again = false) {
+	flightLog?.select();
 	const back = again && !!rules.arrival;
 	// Only a run that arrived goes back to space: `?biome=city` stays in the city.
 	if (!back) arrivalFlow.reset();
@@ -3328,7 +3331,10 @@ if (import.meta.env.DEV || import.meta.env.VITE_FLIGHT_REVIEW === '1') {
 	});
 }
 if (aiEdit || trialPolicy) {
-	void import('./ui/aiEditor/panel').then(({ mountAiEditor }) => {
+	void import('./ui/aiEditor/panel').then(({ mountAiEditor, recorder }) => {
+		const log = recorder();
+		flightLog = log;
+		roamMade = null;
 		const space = liveIntruderAi && {
 			label: 'In space',
 			actions: ACTIONS,
@@ -3361,7 +3367,7 @@ if (aiEdit || trialPolicy) {
 					? saveBehaviour(browserStore(), behaviour, CITY_BEHAVIOUR_KEY)
 					: clearBehaviour(browserStore(), CITY_BEHAVIOUR_KEY),
 			brain: () => {
-				const brain = leadAlive(run.lead) ? run.lead.roam?.brain : null;
+				const brain = log.selected(allFoes(run))?.roam?.brain;
 				return brain
 					? { mode: brain.mode ?? 'idle', action: brain.action, scores: brain.scores }
 					: null;
@@ -3369,6 +3375,16 @@ if (aiEdit || trialPolicy) {
 			idle: 'The intruder is not loose in the city yet'
 		};
 		aiEditor = mountAiEditor({
+			monitor: {
+				log,
+				foes: () => allFoes(run),
+				metadata: () => ({
+					build: buildLabel(runningBuild()),
+					commit: runningBuild().commit,
+					seed: (arrivalCity?.city ?? city)?.seed,
+					policy: trialPolicy && !learnedOn ? 'regult-32' : learnedOn ? 'motor' : 'rules'
+				})
+			},
 			...(!learnedOn && {
 				lab: {
 					initial: trialPolicy,
@@ -3377,11 +3393,7 @@ if (aiEdit || trialPolicy) {
 						roamMade = null;
 					},
 					read() {
-						const pod = allFoes(run).find(
-							(f) =>
-								f && leadAlive(f) && f.walker?.grounded && (f.role ?? 'tactical') === 'tactical'
-						);
-						return pod?.roam?.trial;
+						return log.latest()?.trace?.proposal ?? undefined;
 					}
 				}
 			}),
@@ -3687,6 +3699,7 @@ engine.runRenderLoop(() => {
 			input.recentre();
 		}
 		run = step.run;
+		if (flightLog) flightLog.tick(run.clock, allFoes(run));
 		// The frame capture (#1993) notes the step's clock and events, to name what a hitch fell on.
 		frameCapture?.step(run.clock, step);
 		// The launch press left the title: the card goes up before the deck moves (#1756).

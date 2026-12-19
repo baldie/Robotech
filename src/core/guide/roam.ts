@@ -568,8 +568,24 @@ function handWorld(layout: CityLayout, proxies: readonly Box[]): World {
 	return { biome: 'city', boxes, bounds: OPEN_BOUNDS };
 }
 
+/** Diagnostic output only. Never persisted in simulation state. */
+export interface RoamTrace {
+	action: CityAction;
+	source: string;
+	proposal: Decision | null;
+	policyScores: readonly number[] | null;
+	waypoint: { x: number; z: number };
+	interruptedBurst: boolean;
+	backing: boolean;
+	jumped: boolean;
+	changed: boolean;
+	tell: number;
+	shots: number;
+	gun: string;
+}
 /** What it roams with: where, by what rules, how. */
 export interface RoamRules {
+	readonly observe?: (id: number | undefined, trace: RoamTrace) => void;
 	readonly lab?: Experiment | null;
 	readonly world: RoamWorld;
 	readonly behaviour: Behaviour<CityAction>;
@@ -2266,6 +2282,20 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 		...(file ? { file } : {}),
 		...(search ? { search } : {})
 	};
+	given.observe?.(lead.id, {
+		action,
+		source: plan ? 'orders' : fled || withdrawn || hidden ? 'retreat' : trial ? 'policy' : 'rules',
+		proposal: trial,
+		policyScores: trial ? (given.lab?.policy[trial.mask] ?? null) : null,
+		waypoint: target,
+		interruptedBurst: changed && roam0.left > 0,
+		backing,
+		jumped: !!legs?.jumped,
+		changed,
+		tell,
+		shots: fired.shots.length,
+		gun: fired.gun
+	});
 	const onParked = !!prey.wreck && fired.shots.length > 0;
 	return {
 		lead: {
@@ -2699,7 +2729,14 @@ function fire(
 	weight = 1,
 	track = 0,
 	glass: FireGlass = {}
-): { roam: Roam; shots: RoamShot[]; blasts: Vec3[]; marked?: boolean; blocked?: boolean } {
+): {
+	roam: Roam;
+	shots: RoamShot[];
+	blasts: Vec3[];
+	marked?: boolean;
+	blocked?: boolean;
+	gun: string;
+} {
 	const { world: w, tuning: t } = rules;
 	const bodies = rules.bodies ?? [];
 	const shots: RoamShot[] = [];
@@ -2834,6 +2871,19 @@ function fire(
 	const line = laid && action === 'hunt' ? tracked(laid, aimAt, quarry, track) : laid;
 	// Still turning onto the round's line (#1241): it waits, and banks no rounds while it does.
 	const turning = !!line && faceTol != null && !faces(position, orientation, line, faceTol);
+	const gate = !firing
+		? 'action holds fire'
+		: action === 'hunt' && !exposed
+			? 'target not exposed'
+			: waitMs > 0
+				? 'cooldown'
+				: turning
+					? 'turning to aim'
+					: !line && action === 'hunt' && roam.actionMs < tell
+						? 'winding up'
+						: blocked
+							? 'blocked'
+							: 'no firing solution';
 	if (turning && waitMs <= 0 && (action === 'havoc' || exposed)) waitMs = 0;
 	else if (line && waitMs <= 0 && (action === 'havoc' || exposed)) {
 		// Its cannon pair leaves with the burst's first round, now it faces the line.
@@ -2901,6 +2951,7 @@ function fire(
 		},
 		shots,
 		blasts,
+		gun: shots.length ? 'fired' : gate,
 		...(marked ? { marked } : {}),
 		...(blocked ? { blocked } : {})
 	};
