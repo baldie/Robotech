@@ -251,6 +251,7 @@ import {
 	gestureOf,
 	holding,
 	holdStep,
+	interruptTalk,
 	facing,
 	legStruck,
 	stepMien,
@@ -3137,6 +3138,9 @@ function talked(step: RunStep, was: Run, rules: RunRules): RunStep {
 	after.forEach((now, k) => {
 		const then = before[k];
 		if (!now || !then || !now.roam) return;
+		// Mid-firefight (#2105): a foe that already spotted the player on an earlier step
+		// and still has sight never halts to turn away and chat.
+		if (then.roam?.alert?.state === 'spotted' && now.roam.alert?.sees) return;
 		const why = callOf(then, now, now.roam.alert?.state ?? 'unaware');
 		if (!why) return;
 		const swept = now.roam.tactic?.swept;
@@ -4014,7 +4018,8 @@ export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
 			const roused = (foe: Lead) => (hits > 0 && foe.transfix?.state === 'held' ? wake(foe) : foe);
 			const foe = allFoes(run)[v.index]!;
 			const shot = hurt(roused(foe), hits, hit.damage, armour);
-			const lead = shotAt(lamed(foe, shot.lead, hit, v.index, rules), hit, hits, rules);
+			const hitFoe = hits > 0 && leadAlive(foe) ? interruptTalk(shot.lead) : shot.lead;
+			const lead = shotAt(lamed(foe, hitFoe, hit, v.index, rules), hit, hits, rules);
 			return {
 				run: lead === foe ? run : withFoe(run, v.index, lead),
 				events: shot.events,

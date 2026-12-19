@@ -84,7 +84,7 @@ describe('officer callout must not halt an active firefight to chat (#2105)', ()
 				...run.craft,
 				position: { x: officer0.position.x + 180, y: 180, z: officer0.position.z },
 				orientation: { x: 0, y: 0, z: 0, w: 1 },
-				velocity: { x: 0, y: 0, z: 120 }
+				speed: 120
 			}
 		};
 
@@ -134,7 +134,7 @@ describe('officer callout must not halt an active firefight to chat (#2105)', ()
 				...run.craft,
 				position: { x: officer0.position.x + 180, y: 180, z: officer0.position.z },
 				orientation: { x: 0, y: 0, z: 0, w: 1 },
-				velocity: { x: 0, y: 0, z: 120 }
+				speed: 120
 			}
 		};
 

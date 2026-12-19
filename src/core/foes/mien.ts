@@ -590,6 +590,8 @@ export function converse(
 		let near = t.talk.near;
 		out.forEach((f, j) => {
 			if (j === k || !about(f) || !f.mien || talking(f)) return;
+			// Already in active combat (#2105): do not halt an engaged ally to chat.
+			if (f.roam?.alert?.state === 'spotted') return;
 			const d = Math.hypot(f.position.x - me.position.x, f.position.z - me.position.z);
 			if (d < near) {
 				near = d;
@@ -619,6 +621,13 @@ export function converse(
 export function talkBegun(foe: Lead | null | undefined): boolean {
 	const m = foe?.mien;
 	return !!m && m.hold === 'talk' && !!m.talk && m.talk.ms === 0;
+}
+
+/** Cut a conversation hold short when struck in combat (#2105): never leaves a foe chatting under fire. */
+export function interruptTalk(foe: Lead): Lead {
+	const m = foe.mien;
+	if (!m || m.hold !== 'talk') return foe;
+	return { ...foe, mien: { ...m, hold: null, holdMs: 0, holdOf: 0, look: null, talk: null } };
 }
 
 /**

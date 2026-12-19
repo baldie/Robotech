@@ -363,6 +363,7 @@ export function stepTactic(
 
 	if (i.role === 'officer') {
 		// The callout: on spotting you, and again while it still sees you.
+		// `sinceCall` resets in `command` only when a grunt actually hears it (#2105).
 		let { callMs, sinceCall } = tactic;
 		if (sinceCall !== null) sinceCall += i.dtMs;
 		if (
@@ -376,7 +377,6 @@ export function stepTactic(
 			if (callMs <= 0) {
 				calling = alert?.at ?? seen;
 				callMs = null;
-				sinceCall = 0;
 			}
 		}
 		tactic = { ...tactic, callMs, sinceCall, calling };
@@ -545,6 +545,7 @@ export function command(
 		const call = foe?.roam?.tactic?.calling;
 		if (!foe || !call) return;
 		// The call is out: it goes to the grunts in earshot of it.
+		let alerted = 0;
 		if (alive(foe))
 			out.forEach((g, m) => {
 				if (!alive(g) || g.role !== 'tactical') return;
@@ -559,8 +560,16 @@ export function command(
 					...g.roam!,
 					alert: { ...onPlayer(a), state: 'heard', at: call, ms: 0, unseenMs: 0 }
 				});
+				alerted++;
 			});
-		set(k, { ...out[k]!.roam!, tactic: { ...out[k]!.roam!.tactic!, calling: null } });
+		set(k, {
+			...out[k]!.roam!,
+			tactic: {
+				...out[k]!.roam!.tactic!,
+				calling: null,
+				...(alerted > 0 ? { sinceCall: 0 } : {})
+			}
+		});
 	});
 	out.forEach((boss, k) => {
 		if (!alive(boss) || boss.role !== 'boss') return;
