@@ -468,7 +468,7 @@ export function createMissionView(
 		hang.rotation.z = look?.roll ?? 0;
 		const rig = legs.get(hang);
 		if (!rig) return;
-		if (look?.legs) rig.pose(look.legs, look.gaze ?? 0, look.pitch ?? 0);
+		if (look?.legs) rig.pose(look.legs, look.gaze ?? 0, look.pitch ?? 0, look.tilt ?? 0);
 		else rig.rest();
 	}
 
