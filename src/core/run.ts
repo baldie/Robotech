@@ -3989,7 +3989,27 @@ function shotAt(foe: Lead, hit: Hit, hits: number, rules?: RunRules): Lead {
 	if (!hit.shooter || hits <= 0 || !rules?.roam?.alert || !foe.roam || !leadAlive(foe)) return foe;
 	const was = foe.roam.alert ?? createAlert();
 	const alert = shotFrom(was, hit.shooter);
-	return alert === was ? foe : { ...foe, roam: { ...foe.roam, alert } };
+	// A held pose skips the entire roam step, including the learned choice (#2113).
+	// Drop the distraction before the next tick. A crouching pod still rises
+	// before moving, and a burst never starts a new pause.
+	const m = foe.mien;
+	const awake =
+		rules.mien && m && (m.hold !== 'beat' || alert.shot)
+			? {
+					...foe,
+					mien: {
+						...m,
+						hold: null,
+						holdMs: 0,
+						look: null,
+						talk: null,
+						skyMs: 0,
+						searchMs: Math.max(m.searchMs, rules.mien.beatMs[1]),
+						squat: m.squat ? { ...m.squat, startled: true } : null
+					}
+				}
+			: foe;
+	return alert === was ? awake : { ...awake, roam: { ...foe.roam, alert } };
 }
 
 /**
