@@ -5,6 +5,8 @@ import { cityLayout } from '../city/layout';
 import { createHealth } from '../combat/damage';
 import type { Box } from '../collision/proxy';
 import { asWalker, pickPods, PODS, type PodTuning } from '../foes/pods';
+import { ALERT, createAlert } from '../guide/alert';
+import policy from '../guide/regultPolicy.json';
 import type { Lead } from '../guide/lead';
 import {
 	lowsOf,
@@ -272,5 +274,80 @@ describe('the Glaug as a body a mind can drive (#770)', () => {
 			if (Math.abs(r.z - 40) < 2.5) rOver = Math.min(rOver, r.y - REGULT.stand - top);
 		}
 		expect(rOver).toBeGreaterThan(h.clear + 1.5);
+	});
+});
+
+describe('Regult street traversal (#2112)', () => {
+	const start = underway(pod('tactical', PODS, bare), bare);
+	const v = start.roam!.velocity;
+	const s = Math.hypot(v.x, v.z);
+	const along = (d: number) => ({
+		x: start.position.x + (d * v.x) / s,
+		z: start.position.z + (d * v.z) / s
+	});
+	const obstacle = (d: number, h = 1.8) => car(along(d).x, along(d).z, h);
+	const machine: Quarry = { position: { ...along(230), y: 13 }, afoot: false, forward: null };
+	function drive(boxes: Box[], prey: Quarry, learned: boolean, weak = false) {
+		const rules = {
+			...roamRules({ ...world, lows: lowsOf(boxes) }, undefined, null, ALERT),
+			reasonedHops: true,
+			lab: learned ? { policy, alarms: () => [] } : null
+		};
+		let lead: Lead = {
+			...start,
+			roam: {
+				...start.roam!,
+				alert: prey.afoot
+					? createAlert()
+					: {
+							...createAlert(),
+							at: prey.position,
+							state: 'spotted',
+							sees: true,
+							lookMs: 300,
+							seeMs: 500
+						}
+			},
+			health: weak ? { ...start.health, left: 1 } : start.health,
+			walker: { ...start.walker!, hopMs: 0 }
+		};
+		let jumps = 0;
+		const actions = new Set<string>();
+		let lowest = Infinity;
+		for (let i = 0; i < 180; i++) {
+			const out = stepRoam(lead, rules, prey, STEP_MS);
+			if (out.jumped) jumps++;
+			lead = out.lead;
+			if (lead.roam!.acted) actions.add(lead.roam!.acted);
+			const p = lead.position;
+			if (Math.hypot(p.x - along(14).x, p.z - along(14).z) < 1)
+				lowest = Math.min(lowest, p.y - lead.walker!.stand);
+		}
+
+		return { actions, jumps, lowest, grounded: lead.walker!.grounded };
+	}
+	it.each([false, true])(
+		'keeps its feet during a charge or retreat on an open street (lab %s)',
+		(learned) => {
+			const charge = drive([], machine, learned);
+			const retreat = drive([], machine, learned, true);
+			expect(charge.actions.has('hunt')).toBe(true);
+			expect(retreat.actions.has('wary')).toBe(true);
+			expect(charge.jumps + retreat.jumps).toBe(0);
+		}
+	);
+	it.each([false, true])('only jumps over a low obstacle with room to land (lab %s)', (learned) => {
+		expect(drive([], far, learned).jumps).toBe(0);
+		const over = drive([obstacle(14)], far, learned);
+		expect(over.jumps).toBe(1);
+		expect(over.lowest).toBeGreaterThan(1.8);
+		expect(over.lowest).toBeLessThan(Infinity);
+		expect(over.grounded).toBe(true);
+		expect(drive([obstacle(14, 25)], machine, learned).jumps).toBe(0);
+		expect(drive([obstacle(0)], far, learned).jumps).toBe(0);
+		// A continuous barrier longer than the whole hop leaves no landing.
+		const wall = { ...obstacle(60), half: { x: 50, y: 1, z: 50 } };
+		expect(drive([wall], far, learned).jumps).toBe(0);
+		expect(drive([obstacle(14, 11)], far, learned).jumps).toBe(0);
 	});
 });
