@@ -23,7 +23,7 @@
  * Engine-free, on the run's fixed steps. Every number in GUN past the rate is
  * a taste guess (pacing), in this one place.
  */
-import { rayDistance, type Occluders } from '../world/occlusion';
+import { ray, rayDistance, type Occluders } from '../world/occlusion';
 import type { FlightState } from '../flight/model';
 import type { ModeState } from '../guardian/mode';
 import { add, dot, length, rotateVector, sub, type Vec3 } from '../math';
@@ -90,6 +90,19 @@ export interface Aim {
 	 * walker's wide one about a level line. Ignored without it.
 	 */
 	readonly assistDeg?: number;
+	/**
+	 * Where the round actually leaves the machine (the gun pod's muzzle, world
+	 * space, #2108). When set, occlusion is checked from the muzzle as well as
+	 * the camera's eye, so a walker behind a building corner cannot shoot
+	 * through the wall even when its over-the-shoulder camera sees past it.
+	 */
+	readonly muzzle?: Vec3;
+	/**
+	 * The machine's pivot (craft position, kept outside walls by graze, #2108):
+	 * used to clip an unclipped seat eye that sits inside a building box and to
+	 * stop a barrel poked into a wall.
+	 */
+	readonly pivot?: Vec3;
 }
 
 /** A round in flight. */
@@ -200,50 +213,97 @@ export function crosses(origin: Vec3, direction: Vec3, target: Vec3, t: GunTunin
 	return along > 0 && miss <= t.targetRadius;
 }
 
+/**
+ * Keeps an aim's camera `origin` outside buildings (#2108): when a wall lies on
+ * the line from `aim.pivot` to `aim.origin` (the unclipped chase seat inside or
+ * behind a building box), pulls `origin` back onto `pivot`'s side of that wall
+ * so `occlusion.ray` never skips the box via `holds(box, from)`. Idempotent.
+ */
+export function clipAim(aim: Aim, occluders: Occluders | null): Aim {
+	if (!occluders || !aim.pivot) return aim;
+	const hit = ray(occluders, aim.pivot, aim.origin, 'playerRound');
+	if (!hit) return aim;
+	const span = length(sub(aim.origin, aim.pivot));
+	if (span <= 1e-6) return aim;
+	const keep = Math.max(0, hit.distance - Math.min(0.5, hit.distance * 0.5)) / span;
+	return {
+		...aim,
+		origin: {
+			x: aim.pivot.x + (aim.origin.x - aim.pivot.x) * keep,
+			y: aim.pivot.y + (aim.origin.y - aim.pivot.y) * keep,
+			z: aim.pivot.z + (aim.origin.z - aim.pivot.z) * keep
+		}
+	};
+}
+
 /** Where `aim` would land a round now: the target, the world, or nothing in range. */
-export function aimAt(aim: Aim, world: GunWorld, t: GunTuning = GUN): Shot {
+export function aimAt(rawAim: Aim, world: GunWorld, t: GunTuning = GUN): Shot {
+	const aim = clipAim(rawAim, world.occluders);
 	const { origin, direction } = aim;
 	const speed = t.roundSpeed + (aim.carry ?? 0);
 	const wall = stop(world, origin, direction, t.range);
+	let reach = wall ?? t.range;
+	let lands: Shot['lands'] = wall === null ? 'none' : 'world';
+	let to: Vec3 = {
+		x: origin.x + direction.x * reach,
+		y: origin.y + direction.y * reach,
+		z: origin.z + direction.z * reach
+	};
 	const target = world.target;
 	if (target) {
-		const to = sub(target, origin);
-		const distance = length(to);
+		const v = sub(target, origin);
+		const distance = length(v);
 		if (distance > 1e-6 && distance <= t.range + t.targetRadius) {
-			// Straight on: the line passes through the sphere.
-			const direct = crosses(origin, direction, target, t);
+			const along = dot(v, direction);
+			// Straight on: the line passes through the sphere and hits no wall before it (#2108).
+			const direct = crosses(origin, direction, target, t) && (wall === null || wall >= along);
 			// The old aim help (#1032), only with `?aimhelp=on`.
 			const assisted =
 				t.aimHelp &&
 				(aim.assistDeg === undefined
-					? inCone(direction, to, distance, t)
-					: inRound(direction, to, distance, aim.assistDeg, t));
+					? inCone(direction, v, distance, t)
+					: inRound(direction, v, distance, aim.assistDeg, t));
 			if (direct || assisted) {
-				const unit = { x: to.x / distance, y: to.y / distance, z: to.z / distance };
-				const reach = Math.max(0, distance - t.targetRadius);
-				// Unless a building stands in the way.
-				const blocked = stop(world, origin, unit, reach);
+				const unit = { x: v.x / distance, y: v.y / distance, z: v.z / distance };
+				// Check all the way to the target's centre so a wall within targetRadius
+				// in front of a foe behind cover still blocks the shot (#2108).
+				const blocked = stop(world, origin, unit, distance);
 				if (blocked === null) {
-					const at = {
+					reach = Math.max(0, distance - t.targetRadius);
+					to = {
 						x: origin.x + unit.x * reach,
 						y: origin.y + unit.y * reach,
 						z: origin.z + unit.z * reach
 					};
-					return { to: at, travelMs: (reach / speed) * 1000, lands: 'target' };
+					lands = 'target';
 				}
 			}
 		}
 	}
-	const reach = wall ?? t.range;
-	return {
-		to: {
-			x: origin.x + direction.x * reach,
-			y: origin.y + direction.y * reach,
-			z: origin.z + direction.z * reach
-		},
-		travelMs: (reach / speed) * 1000,
-		lands: wall === null ? 'none' : 'world'
-	};
+	// Check from the machine's actual gun muzzle (#2108): a walker behind a building
+	// corner cannot fire through the wall even when the chase camera sees past it.
+	if (world.occluders && aim.muzzle) {
+		if (aim.pivot) {
+			const barrel = ray(world.occluders, aim.pivot, aim.muzzle, 'playerRound');
+			if (barrel) return { to: barrel.point, travelMs: 0, lands: 'world' };
+		}
+		const muzzleEnd = lands === 'target' && target ? target : to;
+		const muzzleHit = ray(
+			world.occluders,
+			aim.muzzle,
+			muzzleEnd,
+			'playerRound',
+			lands === 'world' ? { short: 0.05 } : undefined
+		);
+		if (muzzleHit) {
+			return {
+				to: muzzleHit.point,
+				travelMs: (muzzleHit.distance / speed) * 1000,
+				lands: 'world'
+			};
+		}
+	}
+	return { to, travelMs: (reach / speed) * 1000, lands };
 }
 
 /** Where the gun's round down `direction` first meets the world (#971 S2: MASKS.playerRound), or null. */
