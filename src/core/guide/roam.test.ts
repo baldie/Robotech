@@ -806,3 +806,31 @@ describe('hunt burst spacing after telegraph or cover (#2104)', () => {
 		expect(Math.max(...gaps)).toBeLessThanOrEqual(ROAM.roundMs + STEP_MS);
 	});
 });
+
+it('records the selected foe without changing decisions, including skipped steps and resets', async () => {
+	const { recorder, explain } = await import('../../ui/aiEditor/recorder');
+	const log = recorder();
+	const pod = startRoam({ ...lead(onBoulevard), id: 7 }, rules);
+	const other = { ...pod, id: 8 };
+	log.tick(0, [pod, other]);
+	const step = stepRoam(pod, { ...rules, observe: log.observe }, far, STEP_MS);
+	expect(step).toEqual(stepRoam(pod, rules, far, STEP_MS));
+	stepRoam(other, { ...rules, observe: log.observe }, far, STEP_MS);
+	log.tick(STEP_MS, [other, step.lead]);
+	expect(log.latest()?.id).toBe(7);
+	expect(log.latest()?.trace?.shots).toBe(step.shots.length);
+	expect(explain(log.latest()!)).toContain('Guns ·');
+	log.tick(2 * STEP_MS, [step.lead]);
+	expect(log.latest()?.trace).toBeNull();
+	for (let i = 3; i <= 4000; i++) log.tick(i * STEP_MS, [step.lead]);
+	expect(log.history()).toHaveLength(3600);
+	expect(log.history()[0]?.ms).toBe(401 * STEP_MS);
+	log.tick(4001 * STEP_MS, [other]);
+	expect(log.id()).toBe(7);
+	log.select(8);
+	expect(log.history()).toHaveLength(0);
+	log.tick(4002 * STEP_MS, [other]);
+	expect(log.latest()?.id).toBe(8);
+	log.tick(0, [pod]);
+	expect(log.history().map((f) => f.id)).toEqual([7]);
+});
