@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { CITY_BEHAVIOUR } from '../ai/behaviour';
 import { cityWorld } from '../world/city';
 import { cityLayout } from '../city/layout';
+import { cityLayout as shippedCity } from '../city/simCity';
 import { createHealth } from '../combat/damage';
 import { STEP_MS } from '../loop';
 import type { Quat, Vec3 } from '../math';
@@ -20,6 +22,7 @@ import {
 	type Racket,
 	type Seen
 } from './alert';
+import { cityRoam } from './cityRoam';
 import type { Lead } from './lead';
 import { roamRules, roamWorld, sheltered, startRoam, stepRoam, type Quarry } from './roam';
 import { skilled } from './skill';
@@ -409,5 +412,140 @@ describe('spotted foe regaining sight before lostMs (#2094)', () => {
 		expect(out.droppedWhileSeeing).toEqual([]);
 		expect(out.raised).toEqual(['spotted', 'spotted']);
 		expect(out.alert.state).toBe('spotted');
+	});
+});
+
+describe('outdoor pilot on depot apron, podium terrace, or prefab corner (#2146)', () => {
+	const shipped = shippedCity('', 5);
+	const shippedWorld = roamWorld(shipped, cityWorld(shipped));
+	const shippedRules = cityRoam(shippedWorld, CITY_BEHAVIOUR, '')!;
+
+	/** Picks an unobstructed eye 30 m away overlooking `spot`. */
+	function clearEye(spot: Vec3, dy = 6): Vec3 | null {
+		const target = { x: spot.x, y: spot.y + 1.4, z: spot.z };
+		for (let i = 0; i < 16; i++) {
+			const a = (i / 16) * Math.PI * 2;
+			const eye = {
+				x: spot.x + Math.cos(a) * 30,
+				y: spot.y + dy,
+				z: spot.z + Math.sin(a) * 30
+			};
+			if (clearLine(shippedWorld, eye, target)) return eye;
+		}
+		return null;
+	}
+
+	function findApronSpot(): { spot: Vec3; eye: Vec3 } {
+		for (const b of shipped.buildings) {
+			if (!b.bunker) continue;
+			const { lot } = b;
+			const h = b.bunker.house;
+			const xs = [lot.x0 + 2, (lot.x0 + lot.x1) / 2, lot.x1 - 2];
+			const zs = [lot.z0 + 2, (lot.z0 + lot.z1) / 2, lot.z1 - 2];
+			for (const x of xs)
+				for (const z of zs) {
+					if (x >= h.x0 - 2 && x <= h.x1 + 2 && z >= h.z0 - 2 && z <= h.z1 + 2) continue;
+					const spot = { x, y: b.bunker.ground, z };
+					const eye = clearEye(spot, 5);
+					if (eye) return { spot, eye };
+				}
+		}
+		throw new Error('no clear depot apron spot found');
+	}
+
+	function findTerraceSpot(archetype: 'podium' | 'stepped'): { spot: Vec3; eye: Vec3 } {
+		for (const b of shipped.buildings) {
+			if (b.archetype !== archetype || b.depot || b.prefab || b.parts.length < 2) continue;
+			const p0 = b.parts[0]!;
+			const p1 = b.parts[1]!;
+			if (p0.shape !== 'box') continue;
+			const candidates: [number, number][] = [
+				[p0.x0 + 1.5, (p0.z0 + p0.z1) / 2],
+				[p0.x1 - 1.5, (p0.z0 + p0.z1) / 2],
+				[(p0.x0 + p0.x1) / 2, p0.z0 + 1.5],
+				[(p0.x0 + p0.x1) / 2, p0.z1 - 1.5]
+			];
+			for (const [x, z] of candidates) {
+				if (x <= b.lot.x0 + 1 || x >= b.lot.x1 - 1 || z <= b.lot.z0 + 1 || z >= b.lot.z1 - 1)
+					continue;
+				if (x >= p1.x0 - 1 && x <= p1.x1 + 1 && z >= p1.z0 - 1 && z <= p1.z1 + 1) continue;
+				const spot = { x, y: p0.y1, z };
+				const eye = clearEye(spot, 6);
+				if (eye) return { spot, eye };
+			}
+		}
+		throw new Error(`no clear ${archetype} terrace spot found`);
+	}
+
+	function findPrefabCornerSpot(): { spot: Vec3; eye: Vec3 } {
+		for (const b of shipped.buildings) {
+			if (!b.prefab) continue;
+			const { lot } = b;
+			const corners: [number, number][] = [
+				[lot.x0 + 1.5, lot.z0 + 1.5],
+				[lot.x1 - 1.5, lot.z0 + 1.5],
+				[lot.x0 + 1.5, lot.z1 - 1.5],
+				[lot.x1 - 1.5, lot.z1 - 1.5]
+			];
+			for (const [x, z] of corners) {
+				const insideAnyPart = b.parts.some(
+					(p) => x >= p.x0 - 1 && x <= p.x1 + 1 && z >= p.z0 - 1 && z <= p.z1 + 1
+				);
+				if (insideAnyPart) continue;
+				const spot = { x, y: b.parts[0]!.y0, z };
+				const eye = clearEye(spot, 5);
+				if (eye) return { spot, eye };
+			}
+		}
+		throw new Error('no clear prefab corner spot found');
+	}
+
+	it('sees a pilot standing outdoors on a bunker depot apron, podium terrace, stepped terrace, and prefab corner', () => {
+		for (const { spot, eye } of [
+			findApronSpot(),
+			findTerraceSpot('podium'),
+			findTerraceSpot('stepped'),
+			findPrefabCornerSpot()
+		]) {
+			expect(sheltered(shippedWorld, spot)).toBe(false);
+			expect(sees(shippedWorld, eye, facing(eye, spot), { position: spot, afoot: true })).toBe(
+				true
+			);
+		}
+	});
+
+	it('an officer overlooking a depot apron spots and hunts the pilot instead of ignoring them', () => {
+		const { spot, eye } = findApronSpot();
+		const look = facing(eye, spot);
+		let officer: Lead = startRoam(
+			{
+				travelled: 0,
+				position: eye,
+				before: eye,
+				orientation: look,
+				moving: true,
+				health: createHealth('heavy'),
+				role: 'officer',
+				walker: { stand: 6, grounded: true, stride: 0, hopMs: 0 }
+			},
+			shippedRules,
+			5
+		);
+		officer = { ...officer, roam: { ...officer.roam!, whim: 0.9, whimTarget: 0.9, whimMs: 1e9 } };
+		const quarry: Quarry = {
+			position: spot,
+			afoot: true,
+			forward: null,
+			parked: { x: spot.x + 80, y: spot.y, z: spot.z }
+		};
+		let shots = 0;
+		for (let ms = 0; ms < 5000; ms += STEP_MS) {
+			const step = stepRoam(officer, shippedRules, quarry, STEP_MS);
+			officer = step.lead;
+			shots += step.shots.filter((s) => s.kind === 'pulse').length;
+		}
+		expect(officer.roam!.alert?.state).toBe('spotted');
+		expect(officer.roam!.brain.action).toBe('hunt');
+		expect(shots).toBeGreaterThan(0);
 	});
 });
