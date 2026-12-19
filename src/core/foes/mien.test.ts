@@ -16,6 +16,7 @@ import {
 	gestureOf,
 	holding,
 	holdStep,
+	interruptTalk,
 	legStruck,
 	MIEN,
 	stepMien,
@@ -217,6 +218,47 @@ describe('intruder body language (#1394)', () => {
 		expect(raised).toBe(true);
 		expect(nodded).toBe(true);
 		expect(foes.every((f) => !holding(f!))).toBe(true);
+	});
+
+	it('never pulls an already-spotted ally into a talk hold, and cuts talk short on hit (#2105)', () => {
+		const officer = {
+			...pod({ x: 0, y: 10.5, z: 0 }),
+			role: 'officer' as const,
+			mien: createMien(1)
+		};
+		const spottedAlly = withAlert(
+			{ ...pod({ x: 60, y: 13, z: 0 }), role: 'boss' as const, mien: createMien(2) },
+			heard({ x: 0, y: 0, z: 400 }, 'spotted')
+		);
+		const point = { x: 0, y: 0, z: 400 };
+		const gesture = (f: Lead) => gestureOf(f.role === 'tactical' ? 'regult' : 'glaug');
+		// Only partner in range is already spotted: neither enters a talk hold.
+		const none = converse([officer, spottedAlly], new Map([[0, point]]), gesture, MIEN);
+		expect(none[0]!.mien!.hold).toBeNull();
+		expect(none[1]!.mien!.hold).toBeNull();
+
+		// With both a closer spotted ally and a farther unaware grunt, picks the unaware grunt.
+		const unawareGrunt = { ...pod({ x: 140, y: 13, z: 0 }), mien: createMien(3) };
+		const picked = converse(
+			[officer, spottedAlly, unawareGrunt],
+			new Map([[0, point]]),
+			gesture,
+			MIEN
+		);
+		expect(picked[0]!.mien!.hold).toBe('talk');
+		expect(picked[1]!.mien!.hold).toBeNull();
+		expect(picked[2]!.mien!.hold).toBe('talk');
+
+		// Taking a hit cuts the talk hold short while leaving non-talk holds alone.
+		const woken = interruptTalk(picked[0]!);
+		expect(woken.mien!.hold).toBeNull();
+		expect(woken.mien!.holdMs).toBe(0);
+		expect(woken.mien!.talk).toBeNull();
+		const beating = {
+			...officer,
+			mien: { ...officer.mien!, hold: 'beat' as const, holdMs: 500, holdOf: 500 }
+		};
+		expect(interruptTalk(beating)).toBe(beating);
 	});
 
 	it('searching, it stops to prod a parked car and to squat and peek in at a window', () => {
