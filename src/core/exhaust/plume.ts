@@ -113,11 +113,11 @@ function groupThrust(thrust: number, group: NozzleGroup): number {
 /** The plume a nozzle in `group` shows at craft thrust `thrust` (0-1). */
 export function plumeShape(thrust: number, group: NozzleGroup, plume: CraftPlume): PlumeShape {
 	const e = clamp(groupThrust(thrust, group), 0, 1);
-	// Main engines and verniers keep a pilot glow at idle; boosters go dark.
+	// Plumes grow out of nothing from zero thrust (#398, #2097), so at 0% throttle
+	// (a landed Fighter, a parked Guardian, or an idle craft) no flame or glow shows.
 	const idle = group === 'boost' || group === 'foot' ? 0 : 0.15;
-	const lit = e > 0 || idle > 0;
-	// The feet (#398) grow out of nothing, so a parked Guardian shows no plume at all.
-	const fade = group === 'foot' ? smoothstep(0, 0.12, e) : 1;
+	const fade = group === 'boost' ? 1 : smoothstep(0.001, 0.12, e);
+	const lit = e > 0 && fade > 0;
 	const full = group === 'foot' ? (plume.footLength ?? plume.length) : plume.length;
 	const length = lit ? full * (0.25 + 0.75 * e) * fade : 0;
 	const brightness = lit ? (idle + (1 - idle) * e) * fade : 0;
