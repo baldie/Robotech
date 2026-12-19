@@ -73,6 +73,7 @@ import {
 import { ACTIONS, type Behaviour } from './core/ai/utility';
 import { CITY_ACTIONS } from './core/ai/behaviour';
 import { roamEnabled, shelterOf, type LearnedRules, type RoamRules } from './core/guide/roam';
+import { loadTrial } from './core/guide/regultLab';
 import { learnedDrives } from './core/mind/enabled';
 import type { LearnedCode } from './core/mind/cityLearned';
 import {
@@ -1072,7 +1073,7 @@ function cityRules(city: CityBiome, arrival: boolean): RunRules {
 // The AI behaviour editor (#286, Options > Experimental): with it on, the intruder
 // flies the stored table, and edits swap it at once. Off, the shipped table, always.
 const aiEdit = aiEditEnabled(search);
-let trialPolicy: import('./core/guide/regultLab').Policy | null = null;
+let trialPolicy = await loadTrial(search);
 // The city intruder at large (#411): its table, the editor's edits with it on.
 let liveCityBehaviour = pickCityBehaviour(search, browserStore());
 const roaming = roamEnabled(search);
@@ -3321,7 +3322,7 @@ if (import.meta.env.DEV || import.meta.env.VITE_FLIGHT_REVIEW === '1') {
 		mountGrazePanel(grazeTuning, graze.showProxies);
 	});
 }
-if (aiEdit) {
+if (aiEdit || trialPolicy) {
 	void import('./ui/aiEditor/panel').then(({ mountAiEditor }) => {
 		const space = liveIntruderAi && {
 			label: 'In space',
@@ -3365,6 +3366,7 @@ if (aiEdit) {
 		aiEditor = mountAiEditor({
 			...(!learnedOn && {
 				lab: {
+					initial: trialPolicy,
 					set(policy) {
 						trialPolicy = policy;
 						roamMade = null;

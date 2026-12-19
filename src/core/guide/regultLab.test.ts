@@ -76,3 +76,33 @@ describe('Regult decision experiment', () => {
 		).toBeUndefined();
 	});
 });
+
+import {
+	EXPERIMENTS,
+	deviceExperiments,
+	experimentSearch,
+	saveExperiments,
+	stepExperiment
+} from '../experiments';
+import { loadTrial } from './regultLab';
+
+it('enables the city policy after a menu reload and restores the default after switching off', async () => {
+	const item = EXPERIMENTS.find((e) => e.label === 'Learned Regult AI')!;
+	let value = '';
+	const store = {
+		getItem: () => value,
+		setItem: (_key: string, next: string) => {
+			value = next;
+		}
+	};
+	const boot = (unlocked = true, query = '') =>
+		loadTrial(experimentSearch(query, deviceExperiments(store, unlocked)));
+	expect(await boot()).toBeNull();
+	saveExperiments(store, stepExperiment({}, item));
+	expect(await boot()).toEqual(policy);
+	expect(await boot(false)).toBeNull();
+	expect(await boot(true, '?regultlab=off')).toBeNull();
+	expect(await boot(true, '?regultai=off')).toBeNull();
+	saveExperiments(store, stepExperiment(deviceExperiments(store, true), item));
+	expect(await boot()).toBeNull();
+});

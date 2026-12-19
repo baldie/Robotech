@@ -1,5 +1,6 @@
 // The five-bit policy is compiled offline (tools/regult/distill.py). It only
 // reads the pod's observations. The actual quarry is deliberately absent.
+import { learnedDrives } from '../mind/enabled';
 import type { Vec3 } from '../math';
 import type { Alert } from './alert';
 export type Policy = readonly (readonly number[])[];
@@ -68,4 +69,16 @@ export function decide(
 		listening,
 		target: choice === 'investigate' ? nearest : choice === 'patrol' ? null : alert.at
 	};
+}
+
+/** The saved menu preference is already in search. Keep the older motor experiment exclusive. */
+export async function loadTrial(search: string): Promise<Policy | null> {
+	if (new URLSearchParams(search).get('regultlab') !== 'on' || learnedDrives(search)) return null;
+	try {
+		const { default: policy } = await import('./regultPolicy.json');
+		if (validPolicy(policy)) return policy;
+	} catch (error) {
+		console.warn('Could not load learned Regult AI. Using the regular rules.', error);
+	}
+	return null;
 }

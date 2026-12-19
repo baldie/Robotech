@@ -26,7 +26,9 @@ Both model commands fetch [TinyDecide](https://huggingface.co/TheREZOR/TinyDecid
 
 ## Play the experiment
 
-Open the city with `?biome=city&cityseed=5&intro=0&at=chase&shotfoes=1&shotpilot=-10.49:0:-559.28:244.4&death=off&aiedit=on`. Open the AI editor (I), choose **Try learned Regult**, then close the panel to watch. **Restore rules** switches back. A reload also resets the toggle. The earlier `regultai=off` experiment is separate.
+On an unlocked device, select **Options → Experimental → Learned Regult AI → On** and reload to apply. The first eligible pod uses the table automatically. Press **I** to inspect or switch for this session. Turn off the menu setting and reload to disable persistently.
+
+For a separate debug setup, open the city with `?biome=city&cityseed=5&intro=0&at=chase&shotfoes=1&shotpilot=-10.49:0:-559.28:244.4&death=off&aiedit=on`. Open the AI editor (I), choose **Try learned Regult**, then close the panel to watch. **Restore rules** switches back. Reload restores the saved menu setting. The earlier `regultai=off` experiment is separate.
 
 The first eligible walking tactical pod uses the experiment. Existing officer orders, retreats, song choreography, shooting, navigation and stuck recovery keep their priority. The editor shows the proposed objective and unmasked scores. A proposal can lose to an immediate safety condition. Without a grounded pod the panel waits.
 

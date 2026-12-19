@@ -48,7 +48,7 @@ export interface AiSheet<A extends string = string> {
 
 import { validPolicy, choices, type Decision, type Policy } from '../../core/guide/regultLab';
 export interface AiEditorOptions {
-	lab?: { set(policy: Policy | null): void; read(): Decision | undefined };
+	lab?: { initial: Policy | null; set(policy: Policy | null): void; read(): Decision | undefined };
 	/** The tables, the first shown first. */
 	sheets: readonly AiSheet[];
 	/** Gives the keyboard back to play when the panel closes. */
@@ -165,10 +165,14 @@ export function mountAiEditor(options: AiEditorOptions) {
 	const body = el('div', 'ai-body');
 	panel.append(body);
 	const experiment = el('div', 'ai-actions');
-	const labButton = el('button', undefined, 'Try learned Regult');
+	const labButton = el(
+		'button',
+		undefined,
+		options.lab?.initial ? 'Restore rules' : 'Try learned Regult'
+	);
 	labButton.type = 'button';
 	const detail = el('p', 'ai-notice');
-	let policy: Policy | null = null;
+	let policy: Policy | null = options.lab?.initial ?? null;
 	if (options.lab) {
 		const lab = options.lab;
 		experiment.append(labButton, detail);
