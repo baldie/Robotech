@@ -510,10 +510,10 @@ describe('where your own fire lands is not where you are (#2069)', () => {
 	const base = podium.boxes[0]!;
 	const tower = podium.boxes[1]!;
 	const pz = (podium.lot.z0 + podium.lot.z1) / 2;
-	/** A missile bursting on the podium roof, between the lot edge and the tower. */
+	/** A missile bursting against the podium base just inside its wall, between the lot edge and the tower. */
 	const burst = {
 		x: (podium.lot.x0 + tower.center.x - tower.half.x) / 2,
-		y: base.center.y + base.half.y,
+		y: base.center.y + base.half.y - 0.5,
 		z: pz
 	};
 	/** The Veritech, firing from 420 m off. */
