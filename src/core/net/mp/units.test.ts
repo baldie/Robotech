@@ -21,14 +21,13 @@ describe('seat colours in join order (#1556, spec section 7.1)', () => {
 		expect(pickColour(taken.filter((c) => c !== hex('green')))).toBe(hex('green'));
 	});
 
-	it('honours a free pick, and answers a taken pick with the lowest free colour (#2217)', () => {
+	it('generates distinct colours for seats 6 to 8, away from the foe red-pink, repeatable from the seed (#2217)', () => {
+		// Free pick honoured, taken pick answered with lowest free colour
 		expect(pickColour([], hex('green'))).toBe(hex('green'));
 		expect(pickColour([hex('red')], hex('purple'))).toBe(hex('purple'));
 		expect(pickColour([hex('red'), hex('blue')], hex('blue'))).toBe(hex('green'));
 		expect(pickColour([hex('blue')], hex('blue'))).toBe(hex('red'));
-	});
 
-	it('generates distinct colours for seats 6 to 8, away from the foe red-pink, repeatable from the seed (#2217)', () => {
 		const base: string[] = SEAT_COLOURS.map((c) => c.hex);
 		const takenA: string[] = [...base];
 		for (let seat = 6; seat <= 8; seat++) {
