@@ -400,7 +400,11 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 	// 3 kHz (spectral centroid -11.5%), then 3.3 dB up through a -4 dBFS limiter
 	// to the old -13.6 LUFS. 11.79 s, the call-outs at the same times (envelope lag
 	// 4 ms). Never trimmed, for CHATTER_TAKES' seeks. Miriya keeps her _b.
-	{ name: 'zentradi_chatter_low', master: 'zentradi_chatter_low.wav', autoTrim: false }
+	{ name: 'zentradi_chatter_low', master: 'zentradi_chatter_low.wav', autoTrim: false },
+	// David's shop purchase success chime (#2178): 1.080 s one-shot, encoded 3 dB down for codec headroom.
+	{ name: 'purchase_completed', master: 'purchase_completed.wav', gainDb: -3 },
+	// David's shop insufficient-Protoculture cue (#2178): 0.350 s one-shot (auto-trimmed from 1.000 s), peak -1.3 dBFS.
+	{ name: 'purchase_failed', master: 'purchase_failed.wav' }
 	// `npm run audio:add` registers new one-shots above this line (#1187).
 ];
 

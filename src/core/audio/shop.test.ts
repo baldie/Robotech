@@ -3,14 +3,14 @@ import { SHOP_SOUND, shopCue } from './shop';
 
 describe('shopCue', () => {
 	it('plays purchase_completed once when a purchase succeeds', () => {
-		expect(shopCue({ bought: 'shield' })).toEqual({
+		expect(shopCue({ bought: 'armour' })).toEqual({
 			clip: 'purchase_completed',
 			gain: SHOP_SOUND.completedGain
 		});
 	});
 
 	it('plays purchase_failed once when refused for insufficient Protoculture', () => {
-		expect(shopCue({ refused: { item: 'shield', why: 'short' } })).toEqual({
+		expect(shopCue({ refused: { item: 'armour', why: 'short' } })).toEqual({
 			clip: 'purchase_failed',
 			gain: SHOP_SOUND.failedGain
 		});
@@ -23,8 +23,8 @@ describe('shopCue', () => {
 	});
 
 	it('stays silent for refusals other than insufficient Protoculture', () => {
-		expect(shopCue({ refused: { item: 'shield', why: 'full' } })).toBeNull();
-		expect(shopCue({ refused: { item: 'shield', why: 'closed' } })).toBeNull();
-		expect(shopCue({ refused: { item: 'shield', why: 'maxed' } })).toBeNull();
+		expect(shopCue({ refused: { item: 'armour', why: 'full' } })).toBeNull();
+		expect(shopCue({ refused: { item: 'armour', why: 'closed' } })).toBeNull();
+		expect(shopCue({ refused: { item: 'armour', why: 'maxed' } })).toBeNull();
 	});
 });

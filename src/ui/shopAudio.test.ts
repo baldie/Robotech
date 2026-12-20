@@ -12,13 +12,20 @@ interface FakeSource {
 
 function makeFakeContext() {
 	const sources: FakeSource[] = [];
-	const gains: { gain: { value: number }; connect: ReturnType<typeof vi.fn>; disconnect: ReturnType<typeof vi.fn> }[] = [];
+	const gains: {
+		gain: { value: number };
+		connect: ReturnType<typeof vi.fn>;
+		disconnect: ReturnType<typeof vi.fn>;
+	}[] = [];
 	const ctx = {
 		state: 'running' as AudioContextState,
-		decodeAudioData: vi.fn(async (buf: ArrayBuffer) => ({
-			duration: 0.5,
-			byteLength: buf.byteLength
-		}) as unknown as AudioBuffer),
+		decodeAudioData: vi.fn(
+			async (buf: ArrayBuffer) =>
+				({
+					duration: 0.5,
+					byteLength: buf.byteLength
+				}) as unknown as AudioBuffer
+		),
 		createBufferSource: vi.fn(() => {
 			const s: FakeSource = {
 				buffer: null,
@@ -49,9 +56,9 @@ describe('createShopAudio', () => {
 	const origFetch = globalThis.fetch;
 
 	beforeEach(() => {
-		globalThis.Audio = vi.fn(() => ({
-			canPlayType: () => 'probably'
-		})) as unknown as typeof Audio;
+		globalThis.Audio = vi.fn(function () {
+			return { canPlayType: () => 'probably' };
+		}) as unknown as typeof Audio;
 		globalThis.fetch = vi.fn(async (url: string | URL | Request) => {
 			const s = String(url);
 			const len = s === SHOP_URLS.purchase_completed.ogg ? 100 : 200;
@@ -75,13 +82,13 @@ describe('createShopAudio', () => {
 		audio.warm();
 		await vi.waitFor(() => expect(ctx.decodeAudioData).toHaveBeenCalledTimes(2));
 
-		audio.step({ bought: 'shield' });
+		audio.step({ bought: 'armour' });
 		expect(sources).toHaveLength(1);
 		expect(sources[0]!.start).toHaveBeenCalledTimes(1);
 		expect((sources[0]!.buffer as unknown as { byteLength: number }).byteLength).toBe(100);
 		expect(gains[0]!.gain.value).toBe(SHOP_SOUND.completedGain);
 
-		audio.step({ refused: { item: 'shield', why: 'short' } });
+		audio.step({ refused: { item: 'armour', why: 'short' } });
 		expect(sources).toHaveLength(2);
 		expect(sources[1]!.start).toHaveBeenCalledTimes(1);
 		expect((sources[1]!.buffer as unknown as { byteLength: number }).byteLength).toBe(200);
@@ -96,9 +103,9 @@ describe('createShopAudio', () => {
 
 		audio.step(undefined);
 		audio.step({ ready: true });
-		audio.step({ refused: { item: 'shield', why: 'full' } });
-		audio.step({ refused: { item: 'shield', why: 'closed' } });
-		audio.step({ refused: { item: 'shield', why: 'maxed' } });
+		audio.step({ refused: { item: 'armour', why: 'full' } });
+		audio.step({ refused: { item: 'armour', why: 'closed' } });
+		audio.step({ refused: { item: 'armour', why: 'maxed' } });
 		expect(sources).toHaveLength(0);
 	});
 });
