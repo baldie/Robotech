@@ -12,6 +12,7 @@ function sample(ms: number, foe: Lead, trace: RoamTrace | null) {
 		id: foe.id,
 		role: foe.role ?? 'tactical',
 		position: foe.position,
+		orientation: foe.orientation,
 		velocity: r.velocity,
 		grounded: foe.walker?.grounded,
 		hull: foe.health.left,
@@ -24,6 +25,9 @@ function sample(ms: number, foe: Lead, trace: RoamTrace | null) {
 		scores: r.brain.scores,
 		hold: foe.mien?.hold,
 		retreat: r.retreat?.phase,
+		retreatIntent: r.retreat?.intent,
+		retreatMs: r.retreat?.ms,
+		cooldownMs: r.retreat?.coolMs,
 		actionMs: r.actionMs,
 		waitMs: r.waitMs,
 		roundsLeft: r.left,
@@ -84,7 +88,7 @@ export function explain(f: Frame) {
 			: 'No visual contact recorded';
 	const health =
 		'Hull ' +
-		f.hull +
+		Number(f.hull.toFixed(2)) +
 		'/' +
 		f.maxHull +
 		' · Shield ' +
@@ -93,7 +97,7 @@ export function explain(f: Frame) {
 		? 'Action ' +
 			t.action +
 			' (' +
-			t.source +
+			(f.retreatIntent ?? t.source) +
 			')' +
 			(t.backing ? ' · backing up' : '') +
 			(t.jumped ? ' · jumped' : '')

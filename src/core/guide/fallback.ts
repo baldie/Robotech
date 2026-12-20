@@ -7,6 +7,10 @@
  * fought on from where it stood. Now a foe fighting a Veritech whose shield
  * is beaten down may break off, get its shield back, and return:
  *
+ * A policy may also request a shield reset or an emergency escape (#2162).
+ * This is a one-time choice of intent, independent of legs or flight.
+ * Recovery, a timeout and the same cooldown still apply.
+ *
  * - **The Regult (a grunt) panics.** As often as not it fights on; when it
  *   breaks, it turns its back and runs, guns silent (guide/roam's `wary`),
  *   and is back as soon as its shield is half up, or its nerve is.
@@ -96,7 +100,12 @@ export function fallOf(table: Fallbacks, role: Role | undefined): Fall | null {
 }
 
 /** One foe's retreat, kept in its roam state. */
+/** A controller may request space or a break. Locomotion stays with the mover. */
+export type Disengage = 'reset' | 'escape';
+
 export interface Retreat {
+	/** Latched for the whole manoeuvre, including a temporary loss of sight. */
+	readonly intent?: Disengage;
 	/** `back`: it is getting away. `hide`: out of the machine's line, it waits. */
 	readonly phase: 'none' | 'back' | 'hide';
 	/** Ms in this fall-back, both phases. */
@@ -122,6 +131,7 @@ export interface RetreatInput {
 	readonly tuning: ShieldTuning;
 	/** It is fighting a machine it has charged (or was, before it fell back). */
 	readonly fighting: boolean;
+	readonly request?: Disengage | undefined;
 	/** Whether the machine has a line to it; asked only while it is getting away. */
 	readonly inLine: () => boolean;
 	readonly dtMs: number;
@@ -147,12 +157,15 @@ export function stepRetreat(was: Retreat, i: RetreatInput): Retreat {
 	const sinceMs = hit ? 0 : was.sinceMs + i.dtMs;
 	const charge = shieldNow(i.shield, sinceMs, i.tuning);
 	const low = charge <= f.low;
+	const requested = i.request && charge < f.ready ? i.request : undefined;
 	const base = { hitAt, sinceMs };
 	if (was.phase === 'none') {
 		const coolMs = Math.max(0, was.coolMs - i.dtMs);
 		// Its shield up off the floor again: the next time it is beaten down is a new roll.
-		if (!low) return { ...was, ...base, coolMs, rolled: false };
+		if (!low && !requested) return { ...was, ...base, coolMs, rolled: false };
 		if (!i.fighting || coolMs > 0 || was.rolled) return { ...was, ...base, coolMs };
+		if (requested)
+			return { ...base, phase: 'back', ms: 0, coolMs: 0, rolled: true, intent: requested };
 		const goes = f.chance >= 1 || i.r() < f.chance;
 		return { ...base, phase: goes ? 'back' : 'none', ms: 0, coolMs: 0, rolled: true };
 	}
@@ -161,19 +174,28 @@ export function stepRetreat(was: Retreat, i: RetreatInput): Retreat {
 	if (charge >= f.ready || ms >= f.maxMs || !i.fighting)
 		return { ...base, phase: 'none', ms: 0, coolMs: f.againMs, rolled: low };
 	if (was.phase === 'back')
-		return { ...was, ...base, ms, phase: f.style === 'withdraw' && !i.inLine() ? 'hide' : 'back' };
+		return {
+			...was,
+			...base,
+			ms,
+			phase: styleOf(f, was) === 'withdraw' && !i.inLine() ? 'hide' : 'back'
+		};
 	// Found and hit where it hides: it moves on.
 	return { ...was, ...base, ms, phase: hit ? 'back' : 'hide' };
 }
 
+function styleOf(f: Fall, r: Retreat | undefined) {
+	return r?.intent === 'escape' ? 'run' : r?.intent === 'reset' ? 'withdraw' : f.style;
+}
+
 /** Whether it is running, back turned (the grunt's). */
 export const running = (fall: Fall | null, r: Retreat | undefined): boolean =>
-	!!fall && fall.style === 'run' && !!r && r.phase !== 'none';
+	!!fall && styleOf(fall, r) === 'run' && !!r && r.phase !== 'none';
 
 /** Whether it is backing away, facing the machine (the officer's). */
 export const withdrawing = (fall: Fall | null, r: Retreat | undefined): boolean =>
-	!!fall && fall.style === 'withdraw' && r?.phase === 'back';
+	!!fall && styleOf(fall, r) === 'withdraw' && r?.phase === 'back';
 
 /** Whether it waits out of the machine's line (the officer's). */
 export const hiding = (fall: Fall | null, r: Retreat | undefined): boolean =>
-	!!fall && fall.style === 'withdraw' && r?.phase === 'hide';
+	!!fall && styleOf(fall, r) === 'withdraw' && r?.phase === 'hide';

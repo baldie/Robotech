@@ -1763,6 +1763,9 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 			: undefined;
 	if (!buildingSearch && roamNow.buildingSearch) roamNow = withoutBuildingSearch(roamNow);
 	const searching = buildingSearchGoal(buildingSearch) ?? searchGoalAt;
+	const critical = lead.health.left <= lead.health.max * 0.4;
+	const was = roam0.retreat;
+	const shieldAge = was && was.hitAt === lead.shield?.hitAt ? was.sinceMs : 0;
 	const trial =
 		given.lab &&
 		lead.walker?.grounded &&
@@ -1774,16 +1777,20 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 					given.lab,
 					lead.position,
 					aware.alert,
-					lead.health.left <= lead.health.max * 0.4 ||
-						shieldNow(lead.shield, roam0.retreat?.sinceMs ?? 0, FOE_SHIELDS.shield) < 0.3,
+					critical || shieldNow(lead.shield, shieldAge, FOE_SHIELDS.shield) < 0.3,
 					roam0.trial,
 					dtMs,
 					buildingEvidenceOf(buildingSearch)
 				)
 			: null;
 	// While contact is lost, even prowl and aiming read only a remembered point.
-	const prey: Quarry =
-		trial && trial.choice !== 'attack' && trial.choice !== 'withdraw'
+	// Do not switch quarry or read a hidden player's heading when the pod turns away.
+	const committed = !!was && was.phase !== 'none' && !plan && !parked?.spotted;
+	const blind = committed && !!aware && !nowSees;
+	const remembered = blind && aware.alert.state === 'spotted' ? aware.alert.at : null;
+	const prey: Quarry = blind
+		? { position: remembered ?? lead.position, afoot: !remembered, forward: null }
+		: trial && trial.choice !== 'attack' && trial.choice !== 'withdraw'
 			? { position: trial.target ?? lead.position, afoot: true, forward: null }
 			: parked?.spotted && quarry.parked && !pilotOpen
 				? { position: quarry.parked, afoot: true, forward: null, wreck: true }
@@ -1815,16 +1822,23 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	// Its retreat (#1150, guide/fallback): shield beaten down in a fight with a
 	// machine, it may break off till it has it back.
 	const fall = rules.fallback && !plan ? fallOf(rules.fallback, lead.role) : null;
-	const was = roam0.retreat;
+	// The policy proposes. The shared controller owns recovery and cooldown;
+	// a declined withdrawal against a visible target continues the engagement.
+	const request = trial?.choice === 'withdraw' ? (critical ? 'escape' : 'reset') : undefined;
 	const retreat = fall
 		? stepRetreat(was ?? createRetreat(), {
 				fall,
 				shield: lead.shield,
 				tuning: FOE_SHIELDS.shield,
+				request,
 				fighting:
-					charging &&
-					roamNow.joined &&
-					(brain.action === 'hunt' || (!!was && was.phase !== 'none' && brain.action !== 'havoc')),
+					!!request ||
+					!!remembered ||
+					(committed && !!was?.intent && nowSees) ||
+					(charging &&
+						roamNow.joined &&
+						(brain.action === 'hunt' ||
+							(!!was && was.phase !== 'none' && brain.action !== 'havoc'))),
 				inLine: () =>
 					inLine(w, prey.position, { position: lead.position, afoot: false, forward: null }),
 				dtMs,
@@ -1845,11 +1859,9 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 				? // The officer's: its guns stay on the machine.
 					'hunt'
 				: trial
-					? trial.choice === 'attack'
+					? trial.choice === 'attack' || trial.choice === 'withdraw'
 						? 'hunt'
-						: trial.choice === 'withdraw'
-							? 'wary'
-							: 'wander'
+						: 'wander'
 					: (brain.action ?? 'wander');
 	const changed =
 		action !==
@@ -2104,7 +2116,8 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	const stepping = !!foot && !!footing && speed === 0 && !climbFirst && !holding && footed(footing);
 	if (stepping && backing) speed = foot.backSpeed;
 	// Falling back (#1150): away at its own pace, then still, out of the machine's line.
-	if (fall && withdrawn && !climbFirst) speed = fall.speed;
+	// A role with no dedicated withdrawal speed keeps its own pursuit pace.
+	if (fall && withdrawn && !climbFirst) speed = fall.speed || pace.hunt;
 	if (hidden) speed = 0;
 	// Its own pace on its legs (#1836: the Torrak plods).
 	if (lead.walker?.pace !== undefined) speed *= lead.walker.pace;
@@ -2306,7 +2319,7 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 		guns,
 		skill.roundWeight,
 		skill.track,
-		{ shot: glassShot, windows: windowsOf(rules), demolish }
+		{ hold: blind, shot: glassShot, windows: windowsOf(rules), demolish }
 	);
 	// Ms since it last fired on a hunt (#1150, guide/retell).
 	const firedMs =
@@ -2358,7 +2371,15 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	};
 	given.observe?.(lead.id, {
 		action,
-		source: plan ? 'orders' : fled || withdrawn || hidden ? 'retreat' : trial ? 'policy' : 'rules',
+		source: plan
+			? 'orders'
+			: fled || withdrawn || hidden
+				? 'retreat'
+				: request
+					? 'stand ground'
+					: trial
+						? 'policy'
+						: 'rules',
 		proposal: trial,
 		policyScores: trial ? (given.lab?.policy[trial.mask] ?? null) : null,
 		waypoint: target,
@@ -2897,6 +2918,7 @@ function fire(
 	const known = !roam.alert || roam.alert.state === 'spotted';
 	// A deck between its guns and you (#934) hides you as a roof does.
 	const exposed =
+		!glass.hold &&
 		action === 'hunt' &&
 		(((!!quarry.wreck || (known && (machine || !sheltered(w, quarry.position)))) &&
 			!deckBetween(w, muzzle, quarry)) ||
@@ -3069,6 +3091,7 @@ const WINDOW_AIM = 1.3;
 
 /** What a step's fire knows of glass (#1391): see `RoamRules.foeGlass`. */
 interface FireGlass {
+	readonly hold?: boolean;
 	/** It fires on a pilot it sees in through a window (`firesThroughGlass`). */
 	readonly shot?: boolean;
 	/** The windows its rounds meet (`windowsOf`); none, they stop on any glass. */

@@ -1,3 +1,5 @@
+import policy from './regultPolicy.json';
+import { ALERT, createAlert } from './alert';
 import { describe, expect, it } from 'vitest';
 import { cityWorld } from '../world/city';
 import { macrossCity } from '../city/levels';
@@ -270,5 +272,126 @@ describe('falling back on low shields (#1150)', () => {
 		const a = run(foe('officer', standard, broken(), 5), standard, machine(130), 10, 700);
 		const b = run(foe('officer', standard, broken(), 5), standard, machine(130), 10, 700);
 		expect(a.lead).toEqual(b.lead);
+	});
+});
+
+describe('committed disengagement (#2162)', () => {
+	const lab = { policy, alarms: () => [] };
+	const trial = { ...standard, alert: ALERT, lab };
+	const target = machine(80);
+	it('keeps a flying officer committed across lost sight without following a hidden player', () => {
+		const rules = { ...standard, alert: ALERT };
+		const { walker, ...air } = foe('officer', rules, broken());
+		expect(walker).toBeDefined();
+		const airborne = {
+			...air,
+			position: { ...at, y: 44 },
+			roam: {
+				...air.roam!,
+				joined: true,
+				alert: { ...createAlert(), state: 'spotted' as const, sees: true, at: target.position }
+			}
+		};
+		const first = stepRoam(airborne, rules, target, STEP_MS).lead;
+		expect(first.roam?.retreat?.phase).toBe('back');
+		const blind = {
+			...first,
+			roam: {
+				...first.roam!,
+				alert: { ...first.roam!.alert!, sees: false, lookMs: 0 },
+				brain: { ...first.roam!.brain, action: 'havoc' as const, untilTickMs: 1000 }
+			}
+		};
+		const escape = (x: number) =>
+			stepRoam(blind, rules, { ...machine(-150), position: { x, y: 9, z: at.z - 150 } }, STEP_MS);
+		const a = escape(at.x + 10);
+		expect(a.lead.walker).toBeUndefined();
+		expect(a.lead.roam?.retreat?.phase).not.toBe('none');
+		expect(a.shots).toHaveLength(0);
+		expect(a).toEqual(escape(at.x - 20));
+	});
+	it('ends a reset on its deadline even under sustained pressure', () => {
+		let state = createRetreat();
+		const input: RetreatInput = {
+			fall: grunt,
+			shield: broken(),
+			tuning,
+			fighting: true,
+			request: 'reset',
+			inLine: () => true,
+			dtMs: STEP_MS,
+			r: () => 0.99
+		};
+		for (let n = 0; n < 430; n++) {
+			state = stepRetreat(state, { ...input, shield: broken(n) });
+			if (n === 60) expect(state.intent).toBe('reset');
+		}
+		expect(state.phase).toBe('none');
+		expect(state.coolMs).toBeGreaterThan(0);
+	});
+
+	function contact(critical = false) {
+		const l = foe('tactical', trial, broken());
+		return {
+			...l,
+			walker: { ...l.walker!, hopMs: 30000 },
+			health: critical ? { ...l.health, left: l.health.max * 0.35 } : l.health,
+			roam: {
+				...l.roam!,
+				joined: true,
+				node: { i: 3, j: 2 },
+				from: { i: 3, j: 3 },
+				alert: { ...createAlert(), state: 'spotted' as const, at: target.position, sees: true }
+			}
+		};
+	}
+	it('opens distance under fire without losing sight and resumes engagement', () => {
+		let l: Lead = contact();
+		let fired = 0,
+			withdrawals = 0,
+			lost = 0,
+			opening = 0;
+		for (let k = 0; k < 480; k++) {
+			const s = stepRoam(l, trial, target, STEP_MS);
+			l = s.lead;
+			if (l.roam!.retreat?.phase === 'back') {
+				withdrawals++;
+				if (!l.roam!.alert!.sees) lost++;
+				if (l.position.z < at.z - 1) opening++;
+				fired += s.shots.length;
+			}
+		}
+		expect(withdrawals).toBeGreaterThan(60);
+		expect(lost).toBe(0);
+		expect(opening).toBeGreaterThan(0);
+		expect(fired).toBeGreaterThan(0);
+		expect(l.roam!.retreat?.phase).toBe('none');
+	});
+	it('re-engages at 89% shields despite permanent hull damage', () => {
+		const damaged = contact(true);
+		const recovered = { ...damaged, shield: { ...broken(), spent: 0.22, down: false } };
+		const s = stepRoam(recovered, trial, target, STEP_MS);
+		expect(s.lead.roam?.trial?.choice).toBe('withdraw');
+		expect(s.lead.roam?.acted).toBe('hunt');
+		expect(s.lead.roam?.retreat?.phase).toBe('none');
+	});
+	it('breaks contact once at critical hull, never rearming on permanent damage alone', () => {
+		let l: Lead = contact(true);
+		let starts = 0,
+			silent = 0;
+		for (let k = 0; k < 1200; k++) {
+			const before = l.roam!.retreat?.phase;
+			const s = stepRoam(l, trial, target, STEP_MS);
+			l = s.lead;
+			if (l.roam!.retreat?.phase === 'back') {
+				if (before !== 'back') starts++;
+				expect(s.shots).toHaveLength(0);
+				if (!l.roam!.alert!.sees) silent++;
+			}
+		}
+		expect(starts).toBe(1);
+		expect(silent).toBeGreaterThan(15);
+		expect(l.roam!.retreat?.phase).toBe('none');
+		expect(l.roam!.acted).not.toBe('wary');
 	});
 });
