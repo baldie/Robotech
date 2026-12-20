@@ -54,6 +54,8 @@ export interface ArrivalCity {
 	 * (the ceiling's hole): the blast doors' sound follows it (#658).
 	 */
 	doors(want: boolean, dtMs: number, snap: boolean): number | null;
+	/** Draws the wall's doors at an openness stepped in core (0 shut .. 1 open, #2215). */
+	doorsAt(open: number): number | null;
 	/**
 	 * A raid's holes (#834, core/waves/raid), as the run has them: each torn
 	 * open with space through it, its shutter `dtMs` on toward open or shut
@@ -140,6 +142,11 @@ export function wallDoors(scene: Scene, breach: CeilingBreach) {
 		},
 		step(want: boolean, dtMs: number, snap: boolean): number {
 			open = snap ? (want ? 1 : 0) : stepDoors(open, want, dtMs);
+			pose();
+			return open;
+		},
+		set(value: number): number {
+			open = Math.max(0, Math.min(1, value));
 			pose();
 			return open;
 		}
@@ -277,6 +284,9 @@ export function loadArrivalCity(
 		},
 		doors(want, dtMs, snap) {
 			return doors ? doors.step(want, dtMs, snap) : null;
+		},
+		doorsAt(open) {
+			return doors ? doors.set(open) : null;
 		},
 		holes(list, open, dtMs) {
 			// A hole the run no longer has (a replay) goes; a new one is torn.

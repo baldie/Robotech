@@ -247,25 +247,36 @@ const isRoster = (x: unknown) =>
 	x.every(
 		shaped({ id: tick, name, colour: (c) => typeof c === 'string' && /^#[0-9a-f]{6}$/.test(c) })
 	);
+const isAlarm = shaped({
+	seat: tick,
+	at: shaped({ x: num, y: num, z: num })
+});
+const isAlarms = (x: unknown) => Array.isArray(x) && x.length <= 64 && x.every(isAlarm);
 const DOWN: Record<RoomDown['kind'], (x: unknown) => boolean> = {
-	welcome: shaped({
-		kind: () => true,
-		v: num,
-		you: tick,
-		tick,
-		roster: isRoster,
-		seed: nullOr(int)
-	}),
+	welcome: shaped(
+		{
+			kind: () => true,
+			v: num,
+			you: tick,
+			tick,
+			roster: isRoster,
+			seed: nullOr(int)
+		},
+		{ arriveDelayMs: (x) => num(x) && x >= 0 }
+	),
 	refused: shaped({
 		kind: () => true,
 		why: (x) => x === 'full' || x === 'version' || x === 'gone'
 	}),
 	roster: shaped({ kind: () => true, roster: isRoster }),
-	snap: shaped({
-		kind: () => true,
-		data: (x) => Array.isArray(x) && x.length <= 4096 && x.every(num),
-		ack: nullOr(tick)
-	})
+	snap: shaped(
+		{
+			kind: () => true,
+			data: (x) => Array.isArray(x) && x.length <= 4096 && x.every(num),
+			ack: nullOr(tick)
+		},
+		{ doors: unit, alarms: isAlarms }
+	)
 };
 
 const kindOf = (x: unknown) => (isObject(x) && typeof x['kind'] === 'string' ? x['kind'] : null);

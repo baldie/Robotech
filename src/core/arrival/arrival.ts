@@ -113,6 +113,8 @@ export interface Arrival {
 	readonly travelled: number;
 	/** Metres/second on the way down. */
 	readonly speed: number;
+	/** Multiplayer joiners arrive without the black cover (#2215). */
+	readonly noCover?: boolean;
 }
 
 /** The dive angle at arc length `s`: steady through the hole, eased to level after. */
@@ -166,15 +168,24 @@ function placed(path: Path, s: number, speed: number): FlightState {
 	};
 }
 
-/** The arrival at its start, under the black, and the craft on the route's first point. */
+/** The arrival at its start, under the black (unless `noCover`), and the craft on the route's first point. */
 export function createArrival(
 	breach: CeilingBreach,
-	entrySpeed: number
+	entrySpeed: number,
+	options?: { readonly noCover?: boolean }
 ): { arrival: Arrival; craft: FlightState } {
 	const path = arrivalRoute(breach);
 	const speed = clamp(entrySpeed, ARRIVAL.speed[0], ARRIVAL.speed[1]);
 	return {
-		arrival: { phase: 'descent', ms: 0, phaseMs: 0, path, travelled: 0, speed },
+		arrival: {
+			phase: 'descent',
+			ms: 0,
+			phaseMs: 0,
+			path,
+			travelled: 0,
+			speed,
+			...(options?.noCover ? { noCover: true } : {})
+		},
 		craft: placed(path, 0, speed)
 	};
 }
@@ -253,8 +264,9 @@ export function controlWeight(arrival: Arrival): number {
 	return smoothstep(0, ARRIVAL.handoverMs, arrival.phaseMs);
 }
 
-/** The black over the screen, 1 to 0: it holds, then lifts. */
+/** The black over the screen, 1 to 0: it holds, then lifts. Always 0 when `noCover` is set (#2215). */
 export function arrivalCover(arrival: Arrival): number {
+	if (arrival.noCover) return 0;
 	return 1 - clamp((arrival.ms - ARRIVAL.coverMs) / ARRIVAL.fadeMs, 0, 1);
 }
 

@@ -161,6 +161,12 @@ export interface Snap {
 	readonly players: readonly { readonly id: SeatId; readonly pose: Pose }[];
 }
 
+/** Positioned alarm event emitted once per arriving craft (#2215). */
+export interface ArrivalAlarm {
+	readonly seat: SeatId;
+	readonly at: { readonly x: number; readonly y: number; readonly z: number };
+}
+
 /** Room to client. */
 export type RoomDown =
 	| {
@@ -174,6 +180,8 @@ export type RoomDown =
 			 * builds anything else. Null only while no one has given the room one.
 			 */
 			readonly seed: number | null;
+			/** Milliseconds before this joiner's arrival slot begins on the rails (#2215). */
+			readonly arriveDelayMs?: number;
 	  }
 	| { readonly kind: 'refused'; readonly why: 'full' | 'version' | 'gone' }
 	/** Someone joined or left: the whole roster. */
@@ -188,4 +196,8 @@ export type RoomDown =
 			readonly kind: 'snap';
 			readonly data: readonly number[];
 			readonly ack: number | null;
+			/** Shared wall doors openness (0 shut .. 1 open), stepped on the room's 60 Hz tick (#2215). */
+			readonly doors?: number;
+			/** Arrival alarm events fired since the previous snapshot (#2215). */
+			readonly alarms?: readonly ArrivalAlarm[];
 	  };

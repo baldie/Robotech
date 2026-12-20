@@ -32,17 +32,20 @@ const into = (breach: CeilingBreach, p: Vec3) => dot(sub(p, breach.hole), breach
 
 /**
  * Whether the doors should be open: something is still to come through. The
- * fighter on its way in, or any wave foe still waiting behind them or not yet
- * clear of them. Never for the ceiling's hole, which has none.
+ * fighter on its way in, any other arriving craft (#2215), or any wave foe
+ * still waiting behind them or not yet clear of them. Never for the ceiling's
+ * hole, which has none.
  */
 export function doorsWanted(
 	breach: CeilingBreach,
 	arrival: Arrival | null,
 	craft: Vec3,
-	foes: readonly (Lead | null | undefined)[]
+	foes: readonly (Lead | null | undefined)[],
+	extraArriving: readonly Vec3[] = []
 ): boolean {
 	if (!throughWall(breach)) return false;
 	if (arrival?.phase === 'descent' && into(breach, craft) < DOORS.clear) return true;
+	if (extraArriving.some((p) => into(breach, p) < DOORS.clear)) return true;
 	return foes.some(
 		(foe) =>
 			!!foe?.drop &&

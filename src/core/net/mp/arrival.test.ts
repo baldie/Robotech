@@ -5,7 +5,7 @@ import {
 	stepArrival,
 	type CeilingBreach
 } from '../../arrival/arrival';
-import { arrivalDebris } from '../../arrival/debris';
+import { looseDebris } from '../../arrival/debris';
 import { DOORS } from '../../arrival/doors';
 import { breachTorn } from '../../audio/film';
 import { createManualClock } from './clock';
@@ -52,8 +52,8 @@ describe('multiplayer city arrival (#2215)', () => {
 	it('a joiner craft follows the rails with no debris, no black cover, and no explosion event', () => {
 		const started = createArrival(WALL_BREACH, 150, { noCover: true });
 		expect(arrivalCover(started.arrival)).toBe(0);
-		expect(arrivalDebris(WALL_BREACH, 1)).toHaveLength(0);
-		expect(breachTorn({ mission: null }, { mission: null })).toBe(false);
+		expect(looseDebris(WALL_BREACH)).toHaveLength(0);
+		expect(breachTorn({ mission: { opened: false } }, { mission: { opened: false } })).toBe(false);
 
 		let { arrival, craft } = started;
 		const startX = craft.position.x;
@@ -172,8 +172,8 @@ describe('multiplayer city arrival (#2215)', () => {
 		const clock = createManualClock();
 		const room = createRoom({ breach: WALL_BREACH });
 		const host = createRoomHost(room);
-		const pipeA = createSimTransport<RoomUp, RoomDown>(clock, { delayMs: 300, seed: 11 });
-		const pipeB = createSimTransport<RoomUp, RoomDown>(clock, { delayMs: 300, seed: 22 });
+		const pipeA = createSimTransport<RoomUp, RoomDown>(clock, { delay: 300, seed: 11 });
+		const pipeB = createSimTransport<RoomUp, RoomDown>(clock, { delay: 300, seed: 22 });
 		host.connect(pipeA.server);
 		host.connect(pipeB.server);
 
@@ -203,7 +203,7 @@ describe('multiplayer city arrival (#2215)', () => {
 		const clock = createManualClock();
 		const room = createRoom({ breach: WALL_BREACH });
 		const host = createRoomHost(room);
-		const pipe1 = createSimTransport<RoomUp, RoomDown>(clock, { delayMs: 50, seed: 33 });
+		const pipe1 = createSimTransport<RoomUp, RoomDown>(clock, { delay: 50, seed: 33 });
 		host.connect(pipe1.server);
 
 		const client1 = createMpClient(pipe1.client, { name: 'Max' });
@@ -220,12 +220,12 @@ describe('multiplayer city arrival (#2215)', () => {
 		expect(room.doorsOpen ?? 0).toBeGreaterThan(0);
 
 		// Drop mid-arrival
-		pipe1.drop();
+		pipe1.client.close();
 		clock.advance(3000);
 		expect(room.doorsOpen).toBe(0);
 
 		// Reconnect
-		const pipe2 = createSimTransport<RoomUp, RoomDown>(clock, { delayMs: 50, seed: 44 });
+		const pipe2 = createSimTransport<RoomUp, RoomDown>(clock, { delay: 50, seed: 44 });
 		host.connect(pipe2.server);
 		const client2 = createMpClient(pipe2.client, { name: 'Max' });
 		clock.advance(1000);

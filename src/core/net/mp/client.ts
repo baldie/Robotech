@@ -14,6 +14,7 @@ import type { InputRecord } from '../messages';
 import { createPoseTrack, type PoseTrack } from './interp';
 import {
 	MP_VERSION,
+	type ArrivalAlarm,
 	type Pose,
 	type RoomDown,
 	type RoomUp,
@@ -55,6 +56,10 @@ export interface MpClient {
 	remotes(atMs: number): readonly RemotePlayer[];
 	/** Records sent that the room has not acknowledged yet. */
 	readonly unacked: number;
+	/** Shared wall doors openness (0 shut .. 1 open) from the room's latest snapshot (#2215). */
+	readonly doorsOpen: number;
+	/** Delay in ms before this joiner's arrival slot begins (#2215). */
+	readonly arriveDelayMs: number;
 	/** Leaves the room. */
 	close(): void;
 }
@@ -70,6 +75,8 @@ export interface MpClientOptions {
 	readonly colour?: string;
 	/** Each welcome (#1753): the room's world seed, once this page is seated. */
 	readonly welcomed?: (seed: number | null) => void;
+	/** Called when the room emits a positioned arrival alarm event (#2215). */
+	readonly onAlarm?: (alarm: ArrivalAlarm) => void;
 }
 
 /** Records a message carries in play: 20 messages a second. */
@@ -82,6 +89,8 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 	let roster: readonly RosterEntry[] = [];
 	let refused: string | null = null;
 	let seed: number | null = null;
+	let doorsOpen = 0;
+	let arriveDelayMs = 0;
 	let batch: WireRecord[] = [];
 	let pose: Pose | null = null;
 	/** Records sent and not acknowledged, oldest first. */
@@ -134,6 +143,7 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 				// A new seat knows nothing parked: the next pose carries it.
 				parkedUp.reset();
 				seed = m.seed;
+				arriveDelayMs = m.arriveDelayMs ?? 0;
 				if (reseat) resend();
 				reseat = false;
 				options.welcomed?.(m.seed);
@@ -158,6 +168,8 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 			case 'snap': {
 				const ack = m.ack;
 				if (ack !== null) unacked = unacked.filter((r) => r.tick > ack);
+				if (m.doors !== undefined) doorsOpen = m.doors;
+				if (m.alarms) for (const alarm of m.alarms) options.onAlarm?.(alarm);
 				const snap = decodeSnap(m.data);
 				if (!snap) return;
 				for (const p of snap.players) {
@@ -187,6 +199,12 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 		},
 		get unacked() {
 			return unacked.length;
+		},
+		get doorsOpen() {
+			return doorsOpen;
+		},
+		get arriveDelayMs() {
+			return arriveDelayMs;
 		},
 		send(record, at) {
 			batch.push(toWire(record));
