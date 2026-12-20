@@ -1,6 +1,6 @@
 # Lark's ideas
 
-**Hit rate:** 16 kept of 24 decided or acted on (67%); 17 of 24 accepted (A, or built and kept, 71%); 7 vetoed, 1 accepted then removed with its prop. Plus 5 proposed on 2026-12-19, not yet decided. Recompute each run.
+**Hit rate:** 16 kept of 29 decided or acted on (55%); 21 of 29 accepted (A, or built and kept, 72%); 8 vetoed, 1 accepted then removed with its prop; 4 prototyped behind toggles (#2140–#2143). Plus 4 proposed on 2026-12-20, not yet decided. Recompute each run.
 
 Status: proposed / prototyped (behind a toggle) / kept (default) / vetoed (closed by David; quote his reason) / removed (accepted, later taken out) / ignored.
 
@@ -9,7 +9,8 @@ Status: proposed / prototyped (behind a toggle) / kept (default) / vetoed (close
 - 2026-12-09 to 2026-12-10, later runs not recorded here at the time: #430, #496, #719, #743 (backfilled 2026-12-12).
 - 2026-12-12, theme: **new assets, the EH98 Low Poly Everything Bundle** (David's request through Tower; it overrides the rotation). #1054 to #1062.
 - 2026-12-14, White Dragon interior (#1318).
-- 2026-12-19, theme: **the first 60 seconds**. #2140 to #2144. Next run rotates to **sound**.
+- 2026-12-19, theme: **the first 60 seconds**. #2140 to #2144.
+- 2026-12-20, theme: **sound**. #2225 to #2228. Next run rotates to **the city**.
 
 **What the outcomes say:** David keeps juice and environmental reactions the world performs on its own (speed lines, slipstream, glint, target acquire, barrier, ship hits, muffle, car alarm, billboard, transformer blackout, swinging lanterns, break-room TVs, falling AC units, shaking shelves, White Dragon interior). He dropped both narrative audio ideas (radio voice #264, siren #269), the one thing that moved in the opening seconds unasked across the flight path (#262), and loose micro-prop clutter (#1054 runaway wheel, #1057 vending cans, #1058 domino bikes, #1062 wild-card fireworks). So: more physical/sensory world reactions anchored to the player's action, less voice/announcement and less loose prop scatter.
 
@@ -39,10 +40,14 @@ Status: proposed / prototyped (behind a toggle) / kept (default) / vetoed (close
 | #1061 | 2026-12-12 | pacing | Shakes knock goods off shop shelves (needs the Supermarket pack) | kept (standard since #1305) | |
 | #1062 | 2026-12-12 | colour-lighting | Wild card: the pageant's unused fireworks go off over the park | vetoed (B) | |
 | #1318 | 2026-12-14 | materials | Walk into the White Dragon and find Minmei's family restaurant | kept (standard since #1784) | |
-| #2140 | 2026-12-19 | pacing | Steam bursts off the Prometheus catapult track at launch (top 3) | proposed | |
-| #2141 | 2026-12-19 | audio | Pinpoint barrier crackles as Zentraedi bolts splash against it (top 3) | proposed | |
-| #2142 | 2026-12-19 | colour-lighting | Amber-green runway strobes race down the Prometheus launch lane (top 3) | proposed | |
-| #2143 | 2026-12-19 | silhouettes | Cel-inked wingtip condensation ribbons on city entry and hard banks | proposed | |
-| #2144 | 2026-12-19 | pacing | SDF-1 fires defensive flak bursts from its upper hull in opening battle | proposed | |
+| #2140 | 2026-12-19 | pacing | Steam bursts off the Prometheus catapult track at launch (top 3) | prototyped | |
+| #2141 | 2026-12-19 | audio | Pinpoint barrier crackles as Zentraedi bolts splash against it (top 3) | prototyped | |
+| #2142 | 2026-12-19 | colour-lighting | Amber-green runway strobes race down the Prometheus launch lane (top 3) | prototyped | |
+| #2143 | 2026-12-19 | silhouettes | Cel-inked wingtip condensation ribbons on city entry and hard banks | prototyped | |
+| #2144 | 2026-12-19 | pacing | SDF-1 fires defensive flak bursts from its upper hull in opening battle | vetoed (B) | |
+| #2225 | 2026-12-20 | audio | Boulevard tunnel shifts engine, gunfire, and footsteps into a booming concrete echo (top 3) | proposed | |
+| #2226 | 2026-12-20 | audio | Releasing the GU-11 trigger in Guardian/Battloid drops 55 mm brass casings onto the street (top 3) | proposed | |
+| #2227 | 2026-12-20 | audio | Zentraedi flyer close-pass sweeps a sharp Doppler pitch-drop across the sky (top 3) | proposed | |
+| #2228 | 2026-12-20 | audio | Heavy hydraulic groan and latch clunk on spare Veritech street bay and U.N. Spacy hangar lift | proposed | |
 
-Ranking summaries: 2026-12-08 https://github.com/baldie/Robotech/issues/43#issuecomment-7525335270 ; 2026-12-12 https://github.com/baldie/Robotech/issues/43#issuecomment-7658566842 ; 2026-12-19 https://github.com/baldie/Robotech/issues/43#issuecomment-7868996768
+Ranking summaries: 2026-12-08 https://github.com/baldie/Robotech/issues/43#issuecomment-7525335270 ; 2026-12-12 https://github.com/baldie/Robotech/issues/43#issuecomment-7658566842 ; 2026-12-19 https://github.com/baldie/Robotech/issues/43#issuecomment-7868996768 ; 2026-12-20 https://github.com/baldie/Robotech/issues/43#issuecomment-7888850310
