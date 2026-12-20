@@ -252,6 +252,7 @@ describe('the server, over real sockets (#1799, spec section 10)', () => {
 		await waitFor(kindOf(a, 'welcome'));
 		b.send(hello('Lisa'));
 		await waitFor(kindOf(b, 'welcome'));
+		b.send({ kind: 'bye' });
 		b.ws.close();
 		const after = await waitFor(() => {
 			const m = lastRoster(a)();
@@ -475,6 +476,8 @@ describe('many worlds on one server (#2214)', () => {
 		c.send({ ...hello('P3'), world: 'world-2' });
 		await waitFor(kindOf(c, 'welcome'));
 		// Both players leave world-1 -> world-1 is empty, while world-2 is fresh (1/2).
+		a.send({ kind: 'bye' });
+		b.send({ kind: 'bye' });
 		a.ws.close();
 		b.ws.close();
 		await sleep(200);

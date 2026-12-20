@@ -33,6 +33,38 @@ export interface RemotePlayer {
 	readonly name: string;
 	readonly colour: string;
 	readonly pose: Pose;
+	/** True while the seat is held after a drop (#2216): drawn faded and stopped. */
+	readonly held?: boolean;
+}
+
+/** `sessionStorage` key for the per-tab reconnect token (#2216). */
+export const TOKEN_STORAGE_KEY = 'robotech.mp.token';
+
+type TokenStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+
+export function loadSessionToken(store: TokenStore | null | undefined): string | null {
+	try {
+		const v = store?.getItem(TOKEN_STORAGE_KEY);
+		return v ? v : null;
+	} catch {
+		return null;
+	}
+}
+
+export function saveSessionToken(store: TokenStore | null | undefined, token: string): void {
+	try {
+		store?.setItem(TOKEN_STORAGE_KEY, token);
+	} catch {
+		// Private mode or blocked storage: ignore.
+	}
+}
+
+export function clearSessionToken(store: TokenStore | null | undefined): void {
+	try {
+		store?.removeItem(TOKEN_STORAGE_KEY);
+	} catch {
+		// Ignore.
+	}
 }
 
 export interface MpClient {
@@ -44,12 +76,20 @@ export interface MpClient {
 	 * builds. Null before the welcome, or from a room that has none.
 	 */
 	readonly seed: number | null;
+	/** Per-tab reconnect token from the room's welcome (#2216), or null. */
+	readonly token: string | null;
 	/** Why the room refused this page, or null. */
 	readonly refused: string | null;
+	/** Seconds left from the 2:30 idle warning (#2216), or null. */
+	readonly idleWarning: number | null;
+	/** Reason the server ended this seat (e.g. 'idle', #2216), or null. */
+	readonly kicked: 'idle' | 'closed' | null;
 	/** One local fixed tick: the record the local server took, and the craft's pose after it. */
 	send(record: InputRecord, pose: Pose | null): void;
 	/** Tells the room this page is still here (a hidden tab sends no records), and where it last was. */
 	keepAlive(): void;
+	/** Tells the room the page went hidden or menu opened: stick lets go and drop holds 120 s (#2216). */
+	suspend(): void;
 	/** The latest pose the room sent for `id`, undrawn; null for this page's own seat. */
 	latest(id: SeatId): Pose | null;
 	/** Every other seat, drawn at `atMs` (render time, 100 ms behind the newest pose). */
@@ -75,10 +115,16 @@ export interface MpClientOptions {
 	readonly colour?: string;
 	/** Optional target world id (#2214); absent joins the server's best fresh world. */
 	readonly world?: string;
+	/** Optional reconnect token from a prior session (#2216). */
+	readonly token?: string;
 	/** Each welcome (#1753): the room's world seed, once this page is seated. */
 	readonly welcomed?: (seed: number | null) => void;
 	/** Called when the room emits a positioned arrival alarm event (#2215). */
 	readonly onAlarm?: (alarm: ArrivalAlarm) => void;
+	/** Called when the room sends a 2:30 idle warning (#2216). */
+	readonly onIdleWarning?: (secondsLeft: number) => void;
+	/** Called when the room frees the seat (e.g. 3:00 idle kick, #2216). */
+	readonly onKicked?: (why: 'idle' | 'closed') => void;
 }
 
 /** Records a message carries in play: 20 messages a second. */
@@ -91,6 +137,9 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 	let roster: readonly RosterEntry[] = [];
 	let refused: string | null = null;
 	let seed: number | null = null;
+	let token: string | null = options.token ?? null;
+	let idleWarning: number | null = null;
+	let kicked: 'idle' | 'closed' | null = null;
 	let doorsOpen = 0;
 	let arriveDelayMs = 0;
 	let batch: WireRecord[] = [];
@@ -117,7 +166,8 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 			name: options.name,
 			...(options.seed === undefined ? {} : { seed: options.seed }),
 			...(options.colour === undefined ? {} : { colour: options.colour }),
-			...(options.world === undefined ? {} : { world: options.world })
+			...(options.world === undefined ? {} : { world: options.world }),
+			...(token ? { token } : {})
 		});
 	/** Records and the latest pose, with the oldest unacknowledged repeated ahead of them on a lossy link. */
 	const input = (records: WireRecord[]) => {
@@ -143,6 +193,9 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 				you = m.you;
 				roster = m.roster;
 				refused = null;
+				idleWarning = null;
+				kicked = null;
+				if (m.token !== undefined) token = m.token;
 				// A new seat knows nothing parked: the next pose carries it.
 				parkedUp.reset();
 				seed = m.seed;
@@ -150,6 +203,15 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 				if (reseat) resend();
 				reseat = false;
 				options.welcomed?.(m.seed);
+				return;
+			case 'idleWarning':
+				idleWarning = m.secondsLeft;
+				options.onIdleWarning?.(m.secondsLeft);
+				return;
+			case 'bye':
+				kicked = m.why;
+				you = null;
+				options.onKicked?.(m.why);
 				return;
 			case 'roster':
 				roster = m.roster;
@@ -197,8 +259,17 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 		get seed() {
 			return seed;
 		},
+		get token() {
+			return token;
+		},
 		get refused() {
 			return refused;
+		},
+		get idleWarning() {
+			return idleWarning;
+		},
+		get kicked() {
+			return kicked;
 		},
 		get unacked() {
 			return unacked.length;
@@ -210,6 +281,7 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 			return arriveDelayMs;
 		},
 		send(record, at) {
+			idleWarning = null;
 			batch.push(toWire(record));
 			if (at) pose = at;
 			if (batch.length < RECORDS_A_MESSAGE) return;
@@ -218,12 +290,13 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 		},
 		// With the latest pose (#1607): a seat the room let go comes back where it was, not invisible until it moves.
 		keepAlive: () => input([]),
+		suspend: () => send({ kind: 'suspend' }),
 		latest: (id) => (id === you ? null : (latest.get(id) ?? null)),
 		remotes(atMs) {
 			const out: RemotePlayer[] = [];
 			for (const entry of roster) {
 				if (entry.id === you) continue;
-				const drawn = tracks.get(entry.id)?.sample(atMs);
+				const drawn = entry.held ? latest.get(entry.id) : tracks.get(entry.id)?.sample(atMs);
 				if (drawn) out.push({ ...entry, pose: drawn });
 			}
 			return out;

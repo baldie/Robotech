@@ -3581,6 +3581,7 @@ function suspend() {
 	input.clear();
 	netClient.clear();
 	actOn({ kind: 'suspend' });
+	if (document.hidden || paused) mpTabs?.client?.suspend();
 	accumulator = createAccumulator();
 	discardDelta = true;
 }

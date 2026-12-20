@@ -139,6 +139,8 @@ export type RoomUp =
 			readonly seed?: number;
 			readonly colour?: string;
 			readonly world?: string;
+			/** Reconnect token from a prior `welcome` (#2216): reclaims a held seat. */
+			readonly token?: string;
 	  }
 	/** Latency probe: server echoes `t` back in a `pong` without taking a seat (#2214). */
 	| { readonly kind: 'ping'; readonly t: number }
@@ -147,6 +149,8 @@ export type RoomUp =
 	 * latest pose. Empty records is a keep-alive, with the latest pose if it has one (#1607).
 	 */
 	| { readonly kind: 'input'; readonly records: readonly WireRecord[]; readonly pose: Pose | null }
+	/** Page went hidden or menu opened: stick lets go and a subsequent drop holds 120 s (#2216). */
+	| { readonly kind: 'suspend' }
 	/** Leaving: the page is going away. */
 	| { readonly kind: 'bye' };
 
@@ -156,6 +160,8 @@ export interface RosterEntry {
 	readonly name: string;
 	/** The seat's flat tint, `#rrggbb` (core/net/mp/colour). */
 	readonly colour: string;
+	/** True while the seat is held after a dropped connection (#2216): drawn faded and stopped. */
+	readonly held?: boolean;
 }
 
 /** A snapshot: the latest pose of every seat that has sent one, at the room's tick. */
@@ -185,10 +191,16 @@ export type RoomDown =
 			readonly seed: number | null;
 			/** Milliseconds before this joiner's arrival slot begins on the rails (#2215). */
 			readonly arriveDelayMs?: number;
+			/** Per-tab reconnect token (#2216): kept in `sessionStorage`, reclaims a held seat. */
+			readonly token?: string;
 	  }
 	| { readonly kind: 'refused'; readonly why: 'full' | 'version' | 'gone' | 'busy' }
 	/** Latency reply: echoes the client's `ping.t` (#2214). */
 	| { readonly kind: 'pong'; readonly t: number }
+	/** Idle warning sent at 2:30 of no input (#2216). */
+	| { readonly kind: 'idleWarning'; readonly secondsLeft: number }
+	/** Seat freed by the server (e.g. idle kick at 3:00, #2216). */
+	| { readonly kind: 'bye'; readonly why: 'idle' | 'closed' }
 	/** Someone joined or left: the whole roster. */
 	| { readonly kind: 'roster'; readonly roster: readonly RosterEntry[] }
 	/**

@@ -230,16 +230,18 @@ const name = (x: unknown) => typeof x === 'string' && x.length <= NAME_WIRE_MAX;
 
 const colour = (x: unknown) => typeof x === 'string' && /^#[0-9a-f]{6}$/.test(x);
 const worldId = (x: unknown) => typeof x === 'string' && x.length > 0 && x.length <= 64;
+const token = (x: unknown) => typeof x === 'string' && x.length > 0 && x.length <= 64;
 
 const UP: Record<RoomUp['kind'], (x: unknown) => boolean> = {
-	// The page's own city seed (#1753), colour pick (#2213), and target world (#2214) are optional.
-	hello: shaped({ kind: () => true, v: num, name }, { seed: int, colour, world: worldId }),
+	// The page's own city seed (#1753), colour pick (#2213), target world (#2214) and reconnect token (#2216) are optional.
+	hello: shaped({ kind: () => true, v: num, name }, { seed: int, colour, world: worldId, token }),
 	ping: shaped({ kind: () => true, t: num }),
 	input: shaped({
 		kind: () => true,
 		records: (x) => Array.isArray(x) && x.length <= RECORDS_MAX && x.every(isWireRecord),
 		pose: nullOr(isPose)
 	}),
+	suspend: shaped({ kind: () => true }),
 	bye: shaped({ kind: () => true })
 };
 
@@ -247,7 +249,10 @@ const isRoster = (x: unknown) =>
 	Array.isArray(x) &&
 	x.length <= 64 &&
 	x.every(
-		shaped({ id: tick, name, colour: (c) => typeof c === 'string' && /^#[0-9a-f]{6}$/.test(c) })
+		shaped(
+			{ id: tick, name, colour: (c) => typeof c === 'string' && /^#[0-9a-f]{6}$/.test(c) },
+			{ held: bool }
+		)
 	);
 const isAlarm = shaped({
 	seat: tick,
@@ -264,13 +269,15 @@ const DOWN: Record<RoomDown['kind'], (x: unknown) => boolean> = {
 			roster: isRoster,
 			seed: nullOr(int)
 		},
-		{ arriveDelayMs: (x) => num(x) && x >= 0 }
+		{ arriveDelayMs: (x) => num(x) && x >= 0, token }
 	),
 	refused: shaped({
 		kind: () => true,
 		why: (x) => x === 'full' || x === 'version' || x === 'gone' || x === 'busy'
 	}),
 	pong: shaped({ kind: () => true, t: num }),
+	idleWarning: shaped({ kind: () => true, secondsLeft: (x) => num(x) && x >= 0 }),
+	bye: shaped({ kind: () => true, why: (x) => x === 'idle' || x === 'closed' }),
 	roster: shaped({ kind: () => true, roster: isRoster }),
 	snap: shaped(
 		{
