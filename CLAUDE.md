@@ -66,9 +66,8 @@ origin, and each new origin costs David a browser permission grant by hand.
 
 **Stop the server you start.** If a port is stuck, Vite names the holder's PID,
 or use `netstat -ano | findstr :4173`, then `taskkill /PID <pid> /F`.
-`npm run dev` and `npm run preview` clear a stale server of **this repo's** off
-the port first and refuse anything else; if one refuses, it prints the PID, and
-killing it is your call.
+`npm run dev` and `npm run preview` clear stale servers of **this repo's**
+first and refuse others (printing the PID).
 
 **Shots of the real moment** (#1315, #1444). A PR changing how something looks
 or plays includes `npm run shot -- … --upload` captures, each read first. A PR
@@ -112,13 +111,13 @@ so every loop feature lands in the shape that server needs:
   change game state to decide what happened.
 - **Timed things use the sim clock and `seeded()`**, never `performance.now()`,
   frame time or `Math.random`.
-- **New AI takes its target as an argument**, not "the player".
+- **New AI takes its target as an argument**, not "the player". Follow Decision
+  0021 (`Decisions/0021-enemy-ai-design-principle.md`): program competence,
+  provide knowledge, reward outcomes, let tactics emerge.
 - **Per-foe state lives on that foe's record.**
-- **Press edges come from the input record**, never from a closure that
-  consumes a press: a new press is one more entry in `PRESSES`
-  (`core/net/messages.ts`), sampled by `sampleInput` in the order `stepRun`
-  reads it. A new branch of `stepRun` that reads input differently updates
-  `stepReads` beside it.
+- **Press edges come from the input record**, never a consuming closure: add new
+  presses to `PRESSES` (`core/net/messages.ts`), sampled by `sampleInput` in
+  `stepRun`'s order, and update `stepReads` for new input branches.
 - **Tag every new kill switch `sim` or `view`** in the comment above its picker
   (`sim` changes the rules, `view` only looks).
 - **New things on screen cast shadows** (#1650): kit sets by default, others
