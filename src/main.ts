@@ -330,7 +330,7 @@ import {
 import { leadAlive, type Lead } from './core/guide/lead';
 import { pickStrafe } from './core/input/strafe';
 import { pickFighterKeys } from './core/input/fighterKeys';
-import { pickTiltAll } from './core/input/touch';
+import { pickTiltAll, pickTouchSplit } from './core/input/touch';
 import { createGunView, DAMAGE_TRACERS, GUN_LOOK, INTRUDER_GUN_LOOK } from './render/gun';
 import { pickGunFx } from './core/gun/fx';
 import { createMissileView } from './render/missiles';
@@ -693,6 +693,8 @@ const strafe = pickStrafe(search);
 const fighterKeys = pickFighterKeys(search);
 /** Tilt steers only the fighter (#931); `?tiltall=on`, a debug kill switch, brings it back to Guardian and Battloid. */
 const tiltAll = pickTiltAll(search);
+/** Split-screen touch controls (#2054): left half moves, right half aims; `?touchsplit=off` brings back one-finger drag. */
+const touchSplit = pickTouchSplit(search);
 /** The street seat's tilt a step back (#546), to draw it between steps. */
 let lookBefore = 0;
 const input = createFlightInput(canvas, {
@@ -703,6 +705,7 @@ const input = createFlightInput(canvas, {
 	strafe,
 	fighterKeys,
 	tiltAll,
+	touchSplit,
 	...startPrefs,
 	scheme: startPrefs.tilt ? 'tilt' : 'drag'
 });

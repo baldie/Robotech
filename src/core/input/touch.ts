@@ -32,6 +32,35 @@ export function pickTiltAll(search: string): boolean {
 }
 
 /**
+ * `?touchsplit=off` (#2054): `view` kill switch. Split-screen touch controls
+ * (left half moves, right half aims) are on by default; `off` restores one-finger drag.
+ */
+export function pickTouchSplit(search: string): boolean {
+	const raw = new URLSearchParams(search).get('touchsplit')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
+}
+
+/**
+ * Assigns a landing finger's role in the machine (Fighter, Guardian, Battloid).
+ * - In split-screen mode (#2054): the left half claims `left` if free, the right
+ *   half claims `right` if free, otherwise `extra`.
+ * - In one-finger drag mode: first free of `steer`, then `lever`, else `extra`.
+ */
+export function touchFingerRole(
+	left: boolean,
+	taken: ReadonlySet<string>,
+	split: boolean
+): Finger['role'] {
+	if (split) {
+		if (left) return taken.has('left') ? 'extra' : 'left';
+		return taken.has('right') ? 'extra' : 'right';
+	}
+	if (!taken.has('steer')) return 'steer';
+	if (!taken.has('lever')) return 'lever';
+	return 'extra';
+}
+
+/**
  * The scheme the fingers and the phone steer by in this form (#931): the
  * chosen one in Fighter, drag in Guardian and Battloid, unless `tiltAll`.
  * `fighter` is the Veritech in Fighter (no Guardian at all counts as Fighter).
@@ -148,11 +177,11 @@ export interface Finger {
 	dx: number;
 	dy: number;
 	/**
-	 * The drag scheme's job for this finger, fixed when it lands, so lifting the
-	 * steering thumb leaves the lever a lever rather than promoting it to the
-	 * stick, which read its boost offset as full nose-up (#82 review).
+	 * The finger's job, fixed when it lands:
+	 * - drag scheme: `steer` (first), `lever` (second), `extra` (#82 review)
+	 * - split scheme (#2054): `left` (left half: move/throttle), `right` (right half: aim/turn), `extra`
 	 */
-	role: 'steer' | 'lever' | 'extra';
+	role: 'steer' | 'lever' | 'left' | 'right' | 'extra';
 }
 
 export interface TouchInput {
@@ -165,6 +194,10 @@ export interface TouchInput {
 	tilt: { pitch: number; yaw: number } | null;
 	/** The current retained throttle, for the tilt scheme's return to cruise. */
 	throttle: number;
+	/** Split-screen layout (#2054): left half moves, right half aims. */
+	split?: boolean;
+	/** True in Fighter, false in Guardian and Battloid (#2054). */
+	fighter?: boolean;
 }
 
 export interface TouchCommands {
@@ -174,9 +207,15 @@ export interface TouchCommands {
 	throttleRate: number;
 	boost: boolean;
 	/**
+	 * Aim pitch for the reticle (-1..1, up positive) when different from `pitch`
+	 * (#2054: in Guardian/Battloid split-screen, `pitch` is left-stick drive and
+	 * `aimPitch` is right-stick aim).
+	 */
+	aimPitch?: number;
+	/**
 	 * The same fingers in Guardian and Battloid (#657, core/input/strafe): drag,
-	 * the first finger's sideways strafes and the second's turns; tilt, the
-	 * bank turns.
+	 * the first finger's sideways strafes and the second's turns; split, the left
+	 * finger's sideways strafes and the right's turns; tilt, the bank turns.
 	 */
 	ground: GroundSteer;
 }
@@ -185,8 +224,12 @@ export interface TouchCommands {
  * Where the touch stick puts the reticle (-1..1 each way, y down): the stick's
  * deflection, nose up drawn up. The play area then holds it (core/gun/reticleDepth).
  */
-export function touchReticle(c: { yaw: number; pitch: number }): { x: number; y: number } {
-	return { x: c.yaw, y: c.pitch === 0 ? 0 : -c.pitch };
+export function touchReticle(c: { yaw: number; pitch: number; aimPitch?: number }): {
+	x: number;
+	y: number;
+} {
+	const p = c.aimPitch ?? c.pitch;
+	return { x: c.yaw, y: p === 0 ? 0 : -p };
 }
 
 export function touchCommands(input: TouchInput, tuning: TouchTuning): TouchCommands {
@@ -200,6 +243,35 @@ export function touchCommands(input: TouchInput, tuning: TouchTuning): TouchComm
 			boost: fingers.length === 1,
 			throttleRate: brake ? -1 : clamp((0.5 - input.throttle) * tuning.cruiseReturn, -1, 1),
 			ground: touchGround({ tilt: true, steerX: input.tilt.yaw, leverX: 0 })
+		};
+	}
+	if (input.split) {
+		const left = fingers.find((f) => f.role === 'left');
+		const right = fingers.find((f) => f.role === 'right');
+		const leftX = left ? axis(left.dx / radius, tuning.dragDeadzone, 1) : 0;
+		const leftUp = left ? -left.dy / radius : 0;
+		const rightX = right ? axis(right.dx / radius, tuning.dragDeadzone, 1) : 0;
+		const rightUp = right ? axis(-right.dy / radius, tuning.dragDeadzone, 1) : 0;
+		const boost = leftUp >= tuning.boostGate;
+		if (input.fighter ?? true) {
+			return {
+				pitch: rightUp,
+				yaw: rightX,
+				roll: leftX,
+				throttleRate: axis(leftUp, tuning.dragDeadzone, 1),
+				boost,
+				ground: touchGround({ tilt: false, steerX: leftX, leverX: rightX })
+			};
+		}
+		const drivePitch = left ? axis(left.dy / radius, tuning.dragDeadzone, 1) : 0;
+		return {
+			pitch: drivePitch,
+			yaw: rightX,
+			roll: 0,
+			throttleRate: 0,
+			boost,
+			aimPitch: rightUp,
+			ground: touchGround({ tilt: false, steerX: leftX, leverX: rightX })
 		};
 	}
 	const steer = fingers.find((f) => f.role === 'steer');
