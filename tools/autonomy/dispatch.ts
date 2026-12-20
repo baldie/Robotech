@@ -103,8 +103,12 @@ import {
 	type RedBug
 } from './red-main.ts';
 
-/** Builder slots, David 2026-12-13 (#1161). The one constant. */
-export const CAP = 6;
+/**
+ * Builder slots. David set 6 on 2026-12-13 (#1161); Keel paced it to 4 on
+ * 2026-12-20 (Keel H6-pool-pacing, David's "Yes" via Scout on Roundtable) so
+ * the Claude weekly pool alone runs the crew all week, with a 15% floor.
+ */
+export const CAP = 4;
 /**
  * Of those, slots for local builders on David's PC (#1316, David 2026-12-13:
  * "cap local builders at two"): more at once made tests time out under load.
@@ -115,9 +119,9 @@ export const LOCAL_CAP = 2;
  * code, so it cannot conflict, and counting it against CAP left only 3 or 4
  * of the 6 slots building. A reviewer is a live `pending` review status, or a
  * follow-up lease whose run id starts `rv` (REVIEW_RUN). Fixers still count
- * against CAP.
+ * against CAP. Paced from 3 to 2 with CAP (Keel H6-pool-pacing, 2026-12-20).
  */
-export const REVIEW_CAP = 3;
+export const REVIEW_CAP = 2;
 /** A follow-up lease run id that marks a reviewer, not a fixer. */
 export const REVIEW_RUN = /^rv/;
 /** The builder name a local (machine-only) claim or follow-up lease carries. */
