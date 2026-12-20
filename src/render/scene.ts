@@ -444,12 +444,17 @@ export async function createScene(
 		// The craft's pixels carry its stencil bit, for the reticle's depth test (#983).
 		markCraft(meshes);
 		meshes[0]!.parent = aircraftHeading;
-		setCraftMeshes(scene, meshes, fighter);
-		// Its shadow cast through one stand-in while it holds a pose (#795).
-		lighting.standIn(meshes, fighter);
-		// Drawn by material while it holds a pose (#795): a few dozen calls for its ~170 parts.
+		setCraftMeshes(scene, meshes, aircraftHeading);
+		// Its shadow cast through stand-ins while it holds a pose (#795, #2230).
+		lighting.standIn(meshes, aircraftHeading);
+		// Drawn by material while it holds a pose (#795, #2230): upper body stays merged while legs walk.
 		snapshot?.dispose();
-		snapshot = createCraftSnapshot(scene, fighter, meshes[0]! as unknown as TransformNode, meshes);
+		snapshot = createCraftSnapshot(
+			scene,
+			aircraftHeading,
+			meshes[0]! as unknown as TransformNode,
+			meshes
+		);
 		// With the autopilot the fighter flies on into the hold: draw it after the city.
 		if (autopilot) mission.drawOverBreach(meshes);
 		// The landing gear's pivots (#229), turned each frame from the run's gear.

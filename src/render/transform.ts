@@ -14,6 +14,7 @@ import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Node } from '@babylonjs/core/node';
 import type { Gait } from '../core/guardian/guardian';
+import { legOf } from './craftPose';
 
 import {
 	BATTLOID_CLIP,
@@ -113,19 +114,7 @@ interface Track {
 	readonly leg: 'R' | 'L' | null;
 }
 
-/**
- * The leg a part hangs from, by its source bone's name: the right leg's bones
- * end `.R_<n>`, the left's `.L_<n>` or `x.L_<n>`; the main gear doors ride on
- * the lower legs.
- */
-export function legOf(name: string): 'R' | 'L' | null {
-	if (name === 'GearDoor.MainR') return 'R';
-	if (name === 'GearDoor.MainL') return 'L';
-	if (!/LEG|Exhaust|twig|BrakeFlaps/.test(name)) return null;
-	if (/\.R_\d+$/.test(name)) return 'R';
-	if (/\.L_\d+$/.test(name)) return 'L';
-	return null;
-}
+export { legOf };
 
 /**
  * Whether a leg part hangs below the knee (#398): the shin, the nozzles that

@@ -7,8 +7,9 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Scene } from '@babylonjs/core/scene';
 import { describe, expect, it } from 'vitest';
 import { setCraftMeshes, shadowOnly } from '../casters';
+import { POSE_SETTLE_FRAMES } from '../craftPose';
 import { auditShadows } from '../shadowPolicy';
-import { createCityCraftCaster } from './craftCaster';
+import { createCityCraftCaster, type CityCraftCaster } from './craftCaster';
 import { inSquareOf } from './foeCasters';
 import { CITY_LOOK } from './looks';
 import { cascadeCenter, cascadesFor, lightMatrix } from './shadowMath';
@@ -17,19 +18,26 @@ function advanceFrame(scene: Scene): void {
 	(scene as unknown as { _frameId: number })._frameId = scene.getFrameId() + 1;
 }
 
-describe('createCityCraftCaster (#2207)', () => {
-	it('merges held craft parts into one position-only stand-in and falls back live while a part moves', () => {
+function settle(scene: Scene, caster: CityCraftCaster, frames = POSE_SETTLE_FRAMES) {
+	for (let i = 0; i < frames; i++) {
+		advanceFrame(scene);
+		caster.meshes();
+	}
+}
+
+describe('createCityCraftCaster (#2207, #2230)', () => {
+	it('merges settled craft parts without sub-step thrashing and falls back live while a part moves', () => {
 		const scene = new Scene(new NullEngine());
 		const hullMat = new StandardMaterial('City shadow hull', scene);
-		const pivot = new TransformNode('Flight pivot', scene);
-		const heading = new TransformNode('Aircraft alignment', scene);
-		heading.parent = pivot;
+		const pivot = new TransformNode('Aircraft alignment', scene);
+		const root = new TransformNode('__root__', scene);
+		root.parent = pivot;
 		const wingL = CreateBox('wingL', { size: 2 }, scene);
-		wingL.parent = heading;
+		wingL.parent = root;
 		wingL.position.set(-4, 1, 0);
 		wingL.material = new StandardMaterial('wing mat', scene);
 		const wingR = CreateBox('wingR', { size: 2 }, scene);
-		wingR.parent = heading;
+		wingR.parent = root;
 		wingR.position.set(4, 1, 0);
 		wingR.material = new StandardMaterial('wing mat 2', scene);
 		const parts = [wingL, wingR];
@@ -52,12 +60,17 @@ describe('createCityCraftCaster (#2207)', () => {
 		expect(caster.meshes()).toEqual(parts);
 		expect(bakes).toBe(0);
 
-		// Frame 1: pose held -> bakes once, but waits until the caster shader is ready.
+		// Sub-step held frames (< POSE_SETTLE_FRAMES) do not bake yet.
+		settle(scene, caster, POSE_SETTLE_FRAMES - 1);
+		expect(caster.meshes()).toEqual(parts);
+		expect(bakes).toBe(0);
+
+		// Frame POSE_SETTLE_FRAMES: pose settled -> bakes once, waits until shader is ready.
 		advanceFrame(scene);
 		expect(caster.meshes()).toEqual(parts);
 		expect(bakes).toBe(1);
 
-		// Frame 2: shader ready -> 1 merged stand-in mesh with both parts' triangles.
+		// Next frame with shader ready -> 1 merged stand-in mesh with both parts' triangles.
 		shaderReady = true;
 		advanceFrame(scene);
 		const merged = caster.meshes();
@@ -71,19 +84,25 @@ describe('createCityCraftCaster (#2207)', () => {
 		// Passes the #1650 shadow audit (hidden from cameras + shadowOnly).
 		expect(auditShadows(scene)).toEqual([]);
 
-		// Moving the flight pivot alone keeps the merged stand-in without re-baking.
+		// Moving the alignment pivot alone (flight or gait.bob) keeps the stand-in without re-baking.
 		pivot.position.set(50, 20, -30);
 		advanceFrame(scene);
 		expect(caster.meshes()).toEqual([standIn]);
 		expect(bakes).toBe(1);
 
-		// Moving a part under the pivot (transformation / gear) falls back to live parts immediately.
+		// Moving a part under the pivot (transformation / gear) falls back to live parts immediately,
+		// and sub-step gaps between 60 Hz ticks do not trigger premature bakes.
+		wingR.position.set(5, 1.5, 0);
+		advanceFrame(scene);
+		expect(caster.meshes()).toEqual(parts);
+		settle(scene, caster, 3);
+		expect(bakes).toBe(1);
 		wingR.position.set(6, 2, 0);
 		advanceFrame(scene);
 		expect(caster.meshes()).toEqual(parts);
 
-		// Next held frame re-bakes the new pose and stands in again.
-		advanceFrame(scene);
+		// Once the pose truly settles across POSE_SETTLE_FRAMES, it re-bakes once and stands in.
+		settle(scene, caster, POSE_SETTLE_FRAMES);
 		expect(caster.meshes()).toEqual([standIn]);
 		expect(bakes).toBe(2);
 		const pos = standIn.getVerticesData(VertexBuffer.PositionKind)!;
@@ -95,7 +114,7 @@ describe('createCityCraftCaster (#2207)', () => {
 		wingR.isVisible = false;
 		advanceFrame(scene);
 		expect(caster.meshes()).toEqual(parts);
-		advanceFrame(scene);
+		settle(scene, caster, POSE_SETTLE_FRAMES);
 		expect(caster.meshes()).toEqual([standIn]);
 		standIn.computeWorldMatrix(true);
 		const localMaxX = standIn.getBoundingInfo().boundingBox.maximum.x;
@@ -106,6 +125,59 @@ describe('createCityCraftCaster (#2207)', () => {
 		expect(shadowOnly(scene).has(standIn)).toBe(false);
 		expect(standIn.isDisposed()).toBe(true);
 		expect(scene.materials).toContain(hullMat);
+	});
+
+	it('keeps the upper-body caster merged in 1 draw while leg parts walk (#2230)', () => {
+		const scene = new Scene(new NullEngine());
+		const hullMat = new StandardMaterial('City shadow hull', scene);
+		const pivot = new TransformNode('Aircraft alignment', scene);
+		const bodyA = CreateBox('hullA', { size: 3 }, scene);
+		const bodyB = CreateBox('hullB', { size: 3 }, scene);
+		bodyA.parent = pivot;
+		bodyB.parent = pivot;
+		const legNodeL = new TransformNode('LEG.LOWER.L_1', scene);
+		const legNodeR = new TransformNode('LEG.LOWER.R_2', scene);
+		legNodeL.parent = pivot;
+		legNodeR.parent = pivot;
+		const legL = CreateBox('legL', { size: 2 }, scene);
+		const legR = CreateBox('legR', { size: 2 }, scene);
+		legL.parent = legNodeL;
+		legR.parent = legNodeR;
+
+		let bakes = 0;
+		const caster = createCityCraftCaster(
+			scene,
+			pivot,
+			[bodyA, bodyB, legL, legR],
+			hullMat,
+			() => true,
+			() => {
+				bakes++;
+			}
+		);
+		caster.meshes();
+		settle(scene, caster, POSE_SETTLE_FRAMES);
+		const settled = caster.meshes();
+		expect(settled).toHaveLength(2);
+		expect(bakes).toBe(2); // 1 body bake + 1 leg bake
+
+		// Swing legs as Guardian/Battloid walking does: body stays 1 merged stand-in, legs draw live, 0 bakes.
+		for (let step = 1; step <= 4; step++) {
+			legNodeL.rotation.x = step * 0.1;
+			legNodeR.rotation.x = -step * 0.1;
+			pivot.position.y = step * 0.05;
+			advanceFrame(scene);
+			expect(caster.meshes()).toEqual([settled[0]!, legL, legR]);
+			// Two sub-step render frames between 60 Hz steps: still 0 extra bakes.
+			settle(scene, caster, 2);
+		}
+		expect(bakes).toBe(2);
+
+		// Stop walking: only the leg bucket re-bakes once settled.
+		settle(scene, caster, POSE_SETTLE_FRAMES);
+		expect(caster.meshes()).toHaveLength(2);
+		expect(bakes).toBe(3);
+		caster.dispose();
 	});
 
 	it('culls a parked Veritech stand-in from the tight 70 m pilot square while keeping it in the 380 m wide square', () => {
@@ -120,7 +192,7 @@ describe('createCityCraftCaster (#2207)', () => {
 
 		const caster = createCityCraftCaster(scene, pivot, [body, tail], hullMat, () => true);
 		caster.meshes();
-		advanceFrame(scene);
+		settle(scene, caster, POSE_SETTLE_FRAMES);
 		const [standIn] = caster.meshes();
 		expect(standIn).toBeDefined();
 

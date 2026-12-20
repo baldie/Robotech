@@ -1,15 +1,14 @@
 /**
- * The player's craft in the city's shadow maps as one merged draw while its
- * pose holds (#2207, after #795's lighting/standIn.ts).
+ * The player's craft in the city's shadow maps as merged draws while its
+ * pose holds (#2207, #2230).
  *
  * `shadowRig.ts` picks up to `CRAFT_BUDGET` triangles of the Veritech's largest
  * parts (~49 meshes on desktop, ~34 on low power) and draws every one with the
- * position-only `City shadow hull` material (`backFaceCulling = false`). While
- * nothing moves under the flight pivot (`placeUnder` from `craftPose.ts`), the
- * selected parts bake into one position-only mesh hung on that pivot: the very
- * same world positions and packed depths in one draw call. On any frame where a
- * part moves (a transformation, the gear, the canopy, a part shown or hidden),
- * the live parts draw again until the pose holds for a frame.
+ * position-only `City shadow hull` material (`backFaceCulling = false`). Upper
+ * body parts and leg parts are watched in separate buckets under the alignment
+ * pivot (#2230): while walking in Guardian or Battloid the upper body stays
+ * baked in one draw and only the leg parts swing live, and each bucket waits
+ * `settleFrames` before baking so sub-step render frames never thrash VBOs.
  */
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import type { Material } from '@babylonjs/core/Materials/material';
@@ -19,7 +18,7 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import { shadowOnly } from '../casters';
-import { placeUnder } from '../craftPose';
+import { applyBounds, isLegPart, placeUnder, POSE_SETTLE_FRAMES } from '../craftPose';
 import { WORLD_GROUP } from '../groups';
 
 /** The layer no camera draws: render targets, which ignore it, still do. */
@@ -55,16 +54,17 @@ function partShown(mesh: AbstractMesh): boolean {
 	return mesh.isEnabled() && mesh.isVisible && mesh.visibility > 0 && !mesh.isDisposed();
 }
 
-export function createCityCraftCaster(
+function createBucketCaster(
 	scene: Scene,
-	root: TransformNode | null,
+	root: TransformNode,
+	name: string,
 	selected: readonly AbstractMesh[],
 	material: Material,
-	/** Whether the shadow pass can draw the merged stand-in yet (its effect compiled). */
 	ready: (mesh: Mesh) => boolean,
-	onBake?: () => void
+	onBake: (() => void) | undefined,
+	settleFrames: number
 ): CityCraftCaster {
-	if (!root || selected.length < 2) {
+	if (selected.length < 2) {
 		return {
 			meshes: () => selected,
 			dispose() {}
@@ -99,7 +99,7 @@ export function createCityCraftCaster(
 		};
 	}
 
-	const mesh = new Mesh('City shadow craft stand-in', scene);
+	const mesh = new Mesh(name, scene);
 	shadowOnly(scene).add(mesh);
 	const positions = new Float32Array(vertices * 3);
 	mesh.setVerticesData(VertexBuffer.PositionKind, positions, true, 3);
@@ -115,6 +115,7 @@ export function createCityCraftCaster(
 	let checkedFrame = -1;
 	let valid = false;
 	let moved = true;
+	let held = 0;
 	let anyShown = false;
 
 	const bake = () => {
@@ -136,31 +137,65 @@ export function createCityCraftCaster(
 			break;
 		}
 		anyShown = anchored;
-		if (!anchored) return;
+		if (!anchored) {
+			applyBounds(mesh, Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity);
+			return;
+		}
+		let minX = Infinity,
+			minY = Infinity,
+			minZ = Infinity;
+		let maxX = -Infinity,
+			maxY = -Infinity,
+			maxZ = -Infinity;
 		for (const p of parts) {
-			placeUnder(p.mesh, root, chain);
-			const m = chain.m;
 			const base = p.offset * 3;
 			const count = p.positions.length / 3;
-			for (let i = 0; i < count; i++) {
-				const o = base + i * 3;
-				if (!p.shown) {
-					// Hidden: collapsed onto one shown vertex so it rasterises nothing and never inflates bounds.
+			if (!p.shown) {
+				// Hidden: collapsed onto one shown vertex so it rasterises nothing and never inflates bounds.
+				for (let i = 0; i < count; i++) {
+					const o = base + i * 3;
 					positions[o] = anchorX;
 					positions[o + 1] = anchorY;
 					positions[o + 2] = anchorZ;
-					continue;
 				}
-				const x = p.positions[i * 3]!,
-					y = p.positions[i * 3 + 1]!,
-					z = p.positions[i * 3 + 2]!;
-				positions[o] = x * m[0]! + y * m[4]! + z * m[8]! + m[12]!;
-				positions[o + 1] = x * m[1]! + y * m[5]! + z * m[9]! + m[13]!;
-				positions[o + 2] = x * m[2]! + y * m[6]! + z * m[10]! + m[14]!;
+				continue;
+			}
+			placeUnder(p.mesh, root, chain);
+			const m = chain.m;
+			const m0 = m[0]!,
+				m1 = m[1]!,
+				m2 = m[2]!;
+			const m4 = m[4]!,
+				m5 = m[5]!,
+				m6 = m[6]!;
+			const m8 = m[8]!,
+				m9 = m[9]!,
+				m10 = m[10]!;
+			const m12 = m[12]!,
+				m13 = m[13]!,
+				m14 = m[14]!;
+			for (let i = 0; i < count; i++) {
+				const o = base + i * 3;
+				const s = i * 3;
+				const x = p.positions[s]!,
+					y = p.positions[s + 1]!,
+					z = p.positions[s + 2]!;
+				const px = x * m0 + y * m4 + z * m8 + m12;
+				const py = x * m1 + y * m5 + z * m9 + m13;
+				const pz = x * m2 + y * m6 + z * m10 + m14;
+				positions[o] = px;
+				positions[o + 1] = py;
+				positions[o + 2] = pz;
+				if (px < minX) minX = px;
+				if (py < minY) minY = py;
+				if (pz < minZ) minZ = pz;
+				if (px > maxX) maxX = px;
+				if (py > maxY) maxY = py;
+				if (pz > maxZ) maxZ = pz;
 			}
 		}
 		mesh.updateVerticesData(VertexBuffer.PositionKind, positions);
-		mesh.refreshBoundingInfo();
+		applyBounds(mesh, minX, minY, minZ, maxX, maxY, maxZ);
 		onBake?.();
 	};
 
@@ -181,11 +216,15 @@ export function createCityCraftCaster(
 			}
 		}
 		if (!placeable || changed) {
+			held = 0;
 			valid = false;
 			moved = true;
-		} else if (moved) {
-			bake();
-			moved = false;
+		} else {
+			held++;
+			if (moved && held >= settleFrames) {
+				bake();
+				moved = false;
+			}
 		}
 		if (!moved && !valid) valid = ready(mesh);
 	};
@@ -200,6 +239,72 @@ export function createCityCraftCaster(
 		dispose() {
 			shadowOnly(scene).delete(mesh);
 			mesh.dispose(true, false);
+		}
+	};
+}
+
+export function createCityCraftCaster(
+	scene: Scene,
+	root: TransformNode | null,
+	selected: readonly AbstractMesh[],
+	material: Material,
+	/** Whether the shadow pass can draw the merged stand-in yet (its effect compiled). */
+	ready: (mesh: Mesh) => boolean,
+	onBake?: () => void,
+	settleFrames = POSE_SETTLE_FRAMES
+): CityCraftCaster {
+	if (!root || selected.length < 2) {
+		return {
+			meshes: () => selected,
+			dispose() {}
+		};
+	}
+	const body = selected.filter((m) => !isLegPart(m, root));
+	const legs = selected.filter((m) => isLegPart(m, root));
+	if (body.length < 2 || legs.length < 2) {
+		return createBucketCaster(
+			scene,
+			root,
+			'City shadow craft stand-in',
+			selected,
+			material,
+			ready,
+			onBake,
+			settleFrames
+		);
+	}
+	const bodyCaster = createBucketCaster(
+		scene,
+		root,
+		'City shadow craft stand-in',
+		body,
+		material,
+		ready,
+		onBake,
+		settleFrames
+	);
+	const legCaster = createBucketCaster(
+		scene,
+		root,
+		'City shadow craft legs stand-in',
+		legs,
+		material,
+		ready,
+		onBake,
+		settleFrames
+	);
+	const out: AbstractMesh[] = [];
+	return {
+		meshes() {
+			if (root.isDisposed()) return selected;
+			out.length = 0;
+			for (const m of bodyCaster.meshes()) out.push(m);
+			for (const m of legCaster.meshes()) out.push(m);
+			return out;
+		},
+		dispose() {
+			bodyCaster.dispose();
+			legCaster.dispose();
 		}
 	};
 }
