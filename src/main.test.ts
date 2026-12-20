@@ -278,3 +278,30 @@ describe('the arrival in the city (#215)', () => {
 		expect(body).toContain('clearTrail(leadTrail);');
 	});
 });
+
+describe('the multiplayer join’s city (#2238)', () => {
+	/** main.ts's `onJoin` handler: from the join to its failure catch. */
+	function joinBody(): string {
+		const start = source.indexOf('onJoin: (joined) =>');
+		expect(start).toBeGreaterThan(-1);
+		const end = source.indexOf("console.error('Could not enter multiplayer city'", start);
+		expect(end).toBeGreaterThan(start);
+		return source.slice(start, end);
+	}
+
+	it('hands the city it builds to the frame, so getting out builds the pilot’s foot stage', () => {
+		// The frame draws the pilot on foot, and puts the camera on them, only through the
+		// foot stage it makes from the city it is in (`const cityNow = …` in the frame). A join
+		// that keeps its city in a local leaves `cityNow` null: F gets the pilot out in the
+		// sim, but no pilot is drawn and the camera stays on the Veritech (#2238).
+		const frameCity = /const cityNow = ([^;]+);/.exec(source);
+		expect(frameCity).not.toBeNull();
+		const names = [...new Set(frameCity![1]!.match(/[A-Za-z_$][\w$]*/g) ?? [])];
+		const assigned = names.filter((n) => new RegExp(`^\\s*${n}\\s*=[^=]`, 'm').test(joinBody()));
+		expect(assigned, `the join assigns none of ${names.join(', ')}`).not.toEqual([]);
+	});
+
+	it('watches the joined city’s protoculture, as the boot and the arrival do', () => {
+		expect(joinBody()).toMatch(/watchProtoculture\(/);
+	});
+});
