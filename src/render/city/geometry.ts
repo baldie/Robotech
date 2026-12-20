@@ -431,16 +431,25 @@ export class Geo {
 			(side === 'z1' && z === z1)
 				? drop
 				: 0);
+		// Each corner carries the wall's own height over it (#2246): a gable's top
+		// slopes, and the shader stops its glass, frames and ink under that line.
 		const wall = (ax: number, az: number, bx: number, bz: number) => {
 			const ha = h(ax, az),
 				hb = h(bx, bz);
 			const w = Math.hypot(bx - ax, bz - az);
-			this.quad([ax, y0, az], [bx, y0, bz], [bx, hb, bz], [ax, ha, az], walls, [
-				[0, 0],
-				[w, 0],
-				[w, hb - y0],
-				[0, ha - y0]
-			]);
+			const pa = this.toWorld([ax, y0, az]),
+				pb = this.toWorld([bx, y0, bz]),
+				pc = this.toWorld([bx, hb, bz]),
+				pd = this.toWorld([ax, ha, az]);
+			const n = norm(crossV(sub(pd, pa), sub(pb, pa)));
+			const base = Math.min(pa[1], pb[1]);
+			const start = this.vertexCount;
+			this.push(pa, n, walls, [0, 0], w, ha - y0, base);
+			this.push(pb, n, walls, [w, 0], w, hb - y0, base);
+			this.push(pc, n, walls, [w, hb - y0], w, hb - y0, base);
+			this.push(pd, n, walls, [0, ha - y0], w, ha - y0, base);
+			this.tri(start, start + 1, start + 2);
+			this.tri(start, start + 2, start + 3);
 		};
 		wall(x0, z0, x1, z0);
 		wall(x1, z0, x1, z1);

@@ -14,6 +14,8 @@
 import {
 	frameExpression,
 	GLASS_END_GLSL,
+	UNDER_SLANT_GLSL,
+	paneBands,
 	glassExpression,
 	glassGate,
 	lobbyExpression,
@@ -462,6 +464,7 @@ float seg(vec2 p, vec2 a, vec2 b) {
 	return length(p - a - ab * t);
 }
 ${GLASS_END_GLSL}
+${UNDER_SLANT_GLSL}
 ${SHIP_DIP}
 
 void main() {
@@ -487,6 +490,16 @@ void main() {
 	vec2 fw = fwidth(uv);
 	float y = vExtra.x + uv.y;
 	float fy = fw.y;
+	// A wedge's gable carries its top corner by corner (#2246, geometry.ts wedge):
+	// how far that top rises a metre along u, and where it stands at u 0. Taken
+	// here, outside any branch, so the derivatives hold; 0 on every flat-topped face.
+	vec2 dTop = vec2(dFdx(vFace.y), dFdy(vFace.y));
+	vec2 dU = vec2(dFdx(uv.x), dFdy(uv.x));
+	float slope = dot(dTop, dU) / max(dot(dU, dU), 1e-12);
+	if (abs(slope) < 1e-3) slope = 0.0;
+	float faceTop = vExtra.x + vFace.y - slope * uv.x;
+	vec4 paneU = vec4(0.0, 0.0, 1.0, 1.0);
+	vec3 paneY = vec3(0.0, 1.0, 1.0);
 	vec3 albedo = vColor;
 	float glass = 0.0;
 	vec3 glassColor = glassTint;
@@ -507,23 +520,29 @@ void main() {
 		if (pattern < 1.5) {
 			// Ribbon windows: a dark band along every storey.
 			glass = ${glassExpression('ribbon')};
+			${paneBands('ribbon')}
 		} else if (pattern < 2.5) {
 			// Punched windows, few and large.
 			glass = ${glassExpression('grid')};
+			${paneBands('grid')}
 		} else if (pattern < 3.5) {
 			// Vertical fins: tall glass strips between solid piers.
 			glass = ${glassExpression('fins')};
+			${paneBands('fins')}
 		} else if (pattern < 4.5) {
 			glass = ${glassExpression('curtain')};
+			${paneBands('curtain')}
 			glassColor = curtainTint;
 		} else if (pattern < 5.5) {
 			// Big flat panels, mostly wall, one wide window to each.
 			float seams = max(pulse(uv.x, 0.0, 0.18, 8.0, fw.x), pulse(y, 0.0, 0.18, 8.0, fy));
 			albedo *= 1.0 - 0.22 * seams;
 			glass = ${glassExpression('panel')};
+			${paneBands('panel')}
 		} else {
 			// Ribbon windows over a coloured band: the stills' striped blocks.
 			glass = ${glassExpression('banded')};
+			${paneBands('banded')}
 			float band = pulse(y, 3.25, 4.0, 4.0, fy);
 			albedo = mix(albedo, vec3(0.32, 0.43, 0.76), 0.8 * band);
 		}
