@@ -937,7 +937,9 @@ let skyTilt: number | null = null;
 /** The tilt the battle holds (#1234, #1511, core/city/skyBattle cityTilt); null on a cut, which takes it afresh. */
 let skyHeld: SkyHold | null = null;
 let skyInCity = false;
-const city =
+// A `let`: a multiplayer join (#2213) builds its city after boot and hands it here, so
+// the frame (`cityNow`) draws the pilot on foot in it (#2238).
+let city: CityBiome | null =
 	arrivalCity?.city ??
 	(biome === 'city'
 		? await import('./render/city/biome')
@@ -983,6 +985,10 @@ if (overlay && pickMpJoin(search)) {
 						])
 							.then(async ([cityMod, guardian, tabsMod]) => {
 								const builtCity = await cityMod.loadCityBiome(game.scene, mpSearch, cityOptions);
+								// The frame reads its city from `city` (#2238): without it no foot stage is made,
+								// and out of the Veritech no pilot is drawn and the camera stays on the machine.
+								city = builtCity;
+								watchProtoculture(builtCity.foot?.protoculture ?? null);
 								game.showSpace(false);
 								if (guardian && !guardianCode) {
 									guardian.swap();
