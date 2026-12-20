@@ -50,6 +50,57 @@ export const INTRUDER_GAIN = 0.575;
 export const AIRBORNE_FADE_MS = 300;
 /** How far it may pan towards one side: never fully, so it never leaves one ear. */
 const PAN_WIDTH = 0.6;
+/** Clamped Doppler playbackRate bounds (#2227). */
+export const DOPPLER_MIN_RATE = 0.82;
+export const DOPPLER_MAX_RATE = 1.22;
+/** Effective speed of sound (m/s) for the flyby Doppler curve (#2227). */
+export const DOPPLER_SOUND_SPEED = 340;
+/** Full Doppler shift inside this distance (m); fades smoothly back to 1 by DOPPLER_FAR (#2227). */
+export const DOPPLER_RANGE = 90;
+/** Distance (m) beyond which the Doppler shift fades out to unity (#2227). */
+export const DOPPLER_FAR = 180;
+/** Maximum plausible frame-to-frame closing speed (m/s) before treating it as a camera cut (#2227). */
+export const DOPPLER_CUT_SPEED = 600;
+
+/**
+ * Clamped Doppler playbackRate for a flyer closing at `radialSpeed` m/s
+ * (positive approaching, negative receding) at `distance` metres (#2227).
+ * Full shift inside `DOPPLER_RANGE`, smoothly fading to 1 by `DOPPLER_FAR`.
+ */
+export function dopplerRate(radialSpeed: number, distance = 0): number {
+	if (!Number.isFinite(radialSpeed) || radialSpeed === 0) return 1;
+	if (!Number.isFinite(distance) || distance < 0 || distance >= DOPPLER_FAR) return 1;
+	const raw =
+		radialSpeed >= DOPPLER_SOUND_SPEED
+			? DOPPLER_MAX_RATE
+			: DOPPLER_SOUND_SPEED / (DOPPLER_SOUND_SPEED - radialSpeed);
+	const clamped = Math.min(DOPPLER_MAX_RATE, Math.max(DOPPLER_MIN_RATE, raw));
+	if (distance <= DOPPLER_RANGE) return clamped;
+	const t = (distance - DOPPLER_RANGE) / (DOPPLER_FAR - DOPPLER_RANGE);
+	const weight = 1 - t * t * (3 - 2 * t);
+	return 1 + (clamped - 1) * weight;
+}
+
+/**
+ * Closing speed (m/s, positive approaching, negative receding) from two
+ * consecutive frame distances `dtMs` apart (#2227). Returns 0 on the first
+ * frame, on non-positive/invalid dt, or when the implied speed exceeds
+ * `DOPPLER_CUT_SPEED` (a camera cut or target switch).
+ */
+export function closingSpeed(prevDistance: number | null, distance: number, dtMs: number): number {
+	if (
+		prevDistance === null ||
+		!Number.isFinite(prevDistance) ||
+		!Number.isFinite(distance) ||
+		!(dtMs > 0) ||
+		!Number.isFinite(dtMs)
+	) {
+		return 0;
+	}
+	const speed = ((prevDistance - distance) * 1000) / dtMs;
+	if (!Number.isFinite(speed) || Math.abs(speed) > DOPPLER_CUT_SPEED) return 0;
+	return speed;
+}
 
 /** 0-1: the level at `distance` metres, before INTRUDER_GAIN. */
 export function intruderFalloff(distance: number, rolloff = ROLLOFF_DB_PER_DOUBLING): number {
@@ -75,9 +126,11 @@ export interface IntruderVoice {
 	readonly gain: number;
 	/** StereoPannerNode pan, -1 (left) to 1 (right). */
 	readonly pan: number;
+	/** Doppler playbackRate multiplier, clamped to [DOPPLER_MIN_RATE, DOPPLER_MAX_RATE] (#2227). */
+	readonly rate?: number;
 }
 
-const SILENT: IntruderVoice = { gain: 0, pan: 0 };
+const SILENT: IntruderVoice = { gain: 0, pan: 0, rate: 1 };
 
 /**
  * The intruder's voice this frame, drawn between `before` and `now` as the
@@ -89,7 +142,8 @@ export function intruderVoice(
 	now: MissionState,
 	alpha: number,
 	ear: Ear | null,
-	rolloff = ROLLOFF_DB_PER_DOUBLING
+	rolloff = ROLLOFF_DB_PER_DOUBLING,
+	radialSpeed = 0
 ): IntruderVoice {
 	const it = now.intruder;
 	if (!ear || !it || !it.visible || now.phase === 'ended') return SILENT;
@@ -99,7 +153,7 @@ export function intruderVoice(
 		y: from.y + (it.position.y - from.y) * alpha,
 		z: from.z + (it.position.z - from.z) * alpha
 	};
-	return voiceAt(at, ear, rolloff);
+	return voiceAt(at, ear, rolloff, radialSpeed);
 }
 
 /**
@@ -109,7 +163,8 @@ export function intruderVoice(
 export function voiceAt(
 	at: Vec3,
 	ear: Ear | null,
-	rolloff = ROLLOFF_DB_PER_DOUBLING
+	rolloff = ROLLOFF_DB_PER_DOUBLING,
+	radialSpeed = 0
 ): IntruderVoice {
 	if (!ear) return SILENT;
 	const d = sub(at, ear.eye);
@@ -119,7 +174,7 @@ export function voiceAt(
 	const r = cross(ear.up, sub(ear.target, ear.eye));
 	const rl = length(r);
 	const side = distance > 1e-6 && rl > 1e-9 ? dot(r, d) / (rl * distance) : 0;
-	return { gain, pan: PAN_WIDTH * side };
+	return { gain, pan: PAN_WIDTH * side, rate: dopplerRate(radialSpeed, distance) };
 }
 
 /** Reads `intruder=off` (null) or `intruder=<dB>` (a trim); anything else is unity. */
@@ -131,4 +186,13 @@ export function pickIntruderLevel(search: string): number | null {
 export function pickRolloff(search: string): number {
 	const value = Number(new URLSearchParams(search).get('rolloff') ?? NaN);
 	return value >= 1 && value <= 12 ? value : ROLLOFF_DB_PER_DOUBLING;
+}
+
+/**
+ * `?flybydoppler=on` (or 1, true): `view`. Opts into the close-range Doppler
+ * pitch shift on Zentraedi flyers (#2227); off by default until David turns it on.
+ */
+export function pickFlybyDoppler(search: string): boolean {
+	const raw = new URLSearchParams(search).get('flybydoppler')?.trim().toLowerCase();
+	return raw === 'on' || raw === '1' || raw === 'true';
 }
