@@ -152,3 +152,10 @@ export function boxInSquare(
 export const FOE_BUDGET = 60_000;
 export const FOE_BUDGET_LOW_POWER = 24_000;
 export const FOE_PART_MAX = 12_000;
+/**
+ * Triangles of one other player's body a shadow pass draws (#2237): a remote
+ * Veritech's biggest parts, as the low-power player's own craft is cut down
+ * (CRAFT_BUDGET_LOW_POWER). The remote bodies share a pool the size of the
+ * foes' budget, apart from it.
+ */
+export const REMOTE_BODY_BUDGET = 18_000;

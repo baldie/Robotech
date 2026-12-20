@@ -1,14 +1,17 @@
 /**
  * Other seats' bodies (#1556, #1607): one copy per player of the body they are
  * in right now, posed each frame from the room's snapshots
- * (core/net/mp/client `remotes`): the low-power Veritech with a flat tint by
- * join order while they fly, the pilot on foot once they are out of it, with
+ * (core/net/mp/client `remotes`): the low-power Veritech, its paint tinted by
+ * join order (#2237: lit, not painted over) while they fly, the pilot on foot once they are out of it, with
  * their Veritech parked where they left it (#1737). The Veritech takes the form its seat is in, partway through a
  * transform too (#1644). Every copy draws in the world's rendering group: left in
  * Babylon's default group 0 (the backdrop's), the city drawn after it, its
  * depth cleared, painted over it (#1607). Render only reads: it draws what the
  * client hands it and changes nothing.
  */
+import type { Material } from '@babylonjs/core/Materials/material';
+import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Quaternion } from '@babylonjs/core/Maths/math.vector';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
@@ -47,10 +50,24 @@ export function tagLift(body: SeatBody): number {
 	return TAG_LIFT[body];
 }
 
-/** How much of the tint lies over the model's own paint. */
-export const TINT_ALPHA = 0.55;
+/**
+ * How far the seat's colour tints the armour's own paint (#2237): multiplied
+ * into the paint, so the copy is lit, shaded and shadowed as the player's own
+ * craft is. It stands in for the recolour (spec section 7.1) until the
+ * Veritech's red parts take the colour. Before #2237 it was an unlit overlay
+ * at 55%, which drew the other player's Veritech darker in the sun.
+ */
+export const TINT_STRENGTH = 0.35;
 /** Visibility for a held seat's craft/pilot after a dropped connection (#2216). */
 export const HELD_ALPHA = 0.35;
+
+/** The paint's tint for a seat colour (`#rrggbb`): the colour at full brightness, part of the way from white. */
+export function tintOf(colour: string): Color3 {
+	const c = Color3.FromHexString(colour);
+	const top = Math.max(c.r, c.g, c.b) || 1;
+	const toward = (v: number) => 1 + (v / top - 1) * TINT_STRENGTH;
+	return new Color3(toward(c.r), toward(c.g), toward(c.b));
+}
 
 export interface RemoteCraft {
 	/** This frame's other players: copies made, posed and tinted; gone players' copies removed. */
@@ -59,17 +76,38 @@ export interface RemoteCraft {
 	dispose(): void;
 }
 
-/** A copy in the world group, tinted by the seat's colour over its own paint. */
+/**
+ * A copy in the world group, its paint tinted by the seat's colour (#2237):
+ * its own clones of the paints it shares with every other copy, lit as any
+ * material is, and let go with it.
+ */
 function made(make: (colour: string) => CraftCopy, colour: string): CraftCopy {
 	const copy = make(colour);
 	tagWorld(copy.meshes);
-	const tint = Color3.FromHexString(colour);
+	const tint = tintOf(colour);
+	const worn = new Map<Material, Material>();
 	for (const mesh of copy.meshes) {
-		mesh.renderOverlay = true;
-		mesh.overlayAlpha = TINT_ALPHA;
-		mesh.overlayColor = tint;
+		const paint = mesh.material;
+		if (!(paint instanceof PBRMaterial || paint instanceof StandardMaterial)) continue;
+		let own = worn.get(paint);
+		if (!own) {
+			const clone = paint.clone(`${paint.name} ${colour}`);
+			if (clone instanceof PBRMaterial) clone.albedoColor.multiplyInPlace(tint);
+			else clone.diffuseColor.multiplyInPlace(tint);
+			own = clone;
+			worn.set(paint, own);
+		}
+		mesh.material = own;
 	}
-	return copy;
+	if (!worn.size) return copy;
+	return {
+		...copy,
+		dispose() {
+			copy.dispose();
+			// The clones only: their textures are the shared paints'.
+			for (const own of worn.values()) own.dispose(false, false);
+		}
+	};
 }
 
 /** Puts a Veritech copy at a place in its form (#1644): hidden in a form its model cannot show. */
