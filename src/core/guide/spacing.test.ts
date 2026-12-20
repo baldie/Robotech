@@ -162,6 +162,42 @@ describe('spacing (#1150): two foes down one street take both sides of it', () =
 			}
 		});
 
+		it('alternates sides down a column of three or more foes (#2070)', () => {
+			// Three Regults at 0, 40 and 80 m along the street, all within the front one's 160 m reach.
+			const three = spacingOrders(
+				[foe('tactical', 0, 1), foe('tactical', 40, 2), foe('tactical', 80, 3)],
+				world,
+				machine(150)
+			);
+			expect(three.map((f) => fileOf(f)?.side)).toEqual([1, -1, 1]);
+
+			// Same when listed rear-first, and stable when fed back in.
+			const rearFirst = spacingOrders(
+				[foe('tactical', 80, 3), foe('tactical', 40, 2), foe('tactical', 0, 1)],
+				world,
+				machine(150)
+			);
+			expect(rearFirst.map((f) => fileOf(f)?.side)).toEqual([1, -1, 1]);
+			const again = spacingOrders(three, world, machine(150));
+			expect(again.map((f) => fileOf(f)?.side)).toEqual([1, -1, 1]);
+
+			// A Glaug leading two Regults alternates too.
+			const mixed = spacingOrders(
+				[foe('officer', 0, 1), foe('tactical', 40, 2), foe('tactical', 80, 3)],
+				world,
+				machine(150)
+			);
+			expect(mixed.map((f) => fileOf(f)?.side)).toEqual([1, -1, 1]);
+
+			// A boss leading two Regults: boss down the middle, the two behind alternate.
+			const withBoss = spacingOrders(
+				[foe('boss', 0, 1, 3), foe('tactical', 40, 2), foe('tactical', 80, 3)],
+				world,
+				machine(150)
+			);
+			expect(withBoss.map((f) => fileOf(f)?.side)).toEqual([undefined, -1, 1]);
+		});
+
 		it('keeps the sides it gave, and the time each has had on its own', () => {
 			const [f, b] = spacingOrders([foe('tactical', 5, 1), foe('tactical', 60, 2)], world, q);
 			const aged = [f, b].map((l) => ({
