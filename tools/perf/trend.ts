@@ -1,11 +1,10 @@
 // The frame-time trend's rule (#1431): one JSON line per `main` run on the
 // `decision-media` branch, and a run is over the line when p95 frame time or
 // draw calls rise more than 25% against the median of the last 10 comparable
-// runs. Pure: tools/perf/perf.ts measures, stores and posts.
+// runs. Pure: tools/perf/perf.ts measures, stores and reports.
 //
 // It is a trend, never a gate: runner timing is noisy, so nothing here fails
-// a merge or a deploy. A metric posts one comment on the pinned performance
-// issue, naming the commits since the last measured run, once it has been over
+// a merge or a deploy. A metric appears in the job summary, naming the commits since the last measured run, once it has been over
 // the line PERSIST[metric] comparable runs in a row; while it stays high the
 // following runs stay quiet, until it drops back under the line and rises again.
 //
@@ -193,7 +192,7 @@ export function judge(
 
 const short = (sha: string) => sha.slice(0, 7);
 
-/** The comment for the pinned performance issue, or null when there is nothing new to say. */
+/** The regression summary, or null when there is nothing new to say. */
 export function regressionComment(v: Verdict, repo: string, footer = ''): string | null {
 	if (!v.fresh.length) return null;
 	const { run, previous } = v;
@@ -223,27 +222,4 @@ export function regressionComment(v: Verdict, repo: string, footer = ''): string
 		`Route v${run.route}, ${run.frames} frames on ${run.renderer}. Median frame ${run.p50Ms.toFixed(1)} ms, active meshes ${run.activeMeshes}. A trend, not a gate: runner timing is noisy, so check with \`npm run perf\` (or \`npm run perf:city\` on a GPU) before acting on it.`,
 		...(footer ? ['', footer] : [])
 	].join('\n');
-}
-
-/** The marker in the pinned performance issue's body that names it as this trend's. */
-export const ISSUE_MARKER = '<!-- perf-trend-issue -->';
-
-export interface IssueRef {
-	number: number;
-	title: string;
-	body?: string | null;
-	state?: string;
-	pull_request?: unknown;
-}
-
-/**
- * The pinned performance issue among search results: an open issue (not a PR)
- * whose body holds the marker, else one titled "Performance…". Null when there
- * is none yet: the run still records, and says so.
- */
-export function pickPerfIssue(issues: readonly IssueRef[]): number | null {
-	const open = issues.filter((i) => !i.pull_request && (i.state ?? 'open') === 'open');
-	const marked = open.find((i) => (i.body ?? '').includes(ISSUE_MARKER));
-	if (marked) return marked.number;
-	return open.find((i) => /^performance\b/i.test(i.title.trim()))?.number ?? null;
 }

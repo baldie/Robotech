@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	CAP,
 	codeSpans,
+	dispatchPaused,
 	heldBack,
 	hold,
 	isAgentBranch,
@@ -71,12 +72,20 @@ const red = (number: number, issueN: number): AgentPr =>
 		]
 	});
 
+/**
+ * The fixtures below are sized for 6 builder and 3 review slots, so the
+ * helper pins those; the shipped defaults are asserted on their own.
+ */
+const FIXTURE_CAP = 6;
+const FIXTURE_REVIEW_CAP = 3;
 const run = (issues: Issue[], prs: AgentPr[] = [], open: number[] = []) =>
 	plan({
 		issues,
 		prs,
 		open: new Set([...issues.map((i) => i.number), ...prs.map((p) => p.number), ...open]),
-		now: NOW
+		now: NOW,
+		cap: FIXTURE_CAP,
+		reviewCap: FIXTURE_REVIEW_CAP
 	});
 const nums = (items: { number: number }[]) => items.map((i) => i.number);
 
@@ -146,7 +155,16 @@ describe('dispatch order', () => {
 });
 
 describe('the cap', () => {
-	it('is 6', () => expect(CAP).toBe(6));
+	it('is 4, review 2 (Keel H6-pool-pacing, 2026-12-20)', () => {
+		expect(CAP).toBe(4);
+		expect(REVIEW_CAP).toBe(2);
+	});
+
+	it('uses CAP and REVIEW_CAP when no cap is passed', () => {
+		const p = plan({ issues: [], prs: [], open: new Set(), now: NOW });
+		expect(p.free).toBe(CAP);
+		expect(p.reviewFree).toBe(REVIEW_CAP);
+	});
 
 	it('fills only the free slots and queues the rest with positions', () => {
 		const p = run([busy(1), busy(2), ...[10, 11, 12, 13, 14, 15].map((n) => issue(n))]);
@@ -739,8 +757,8 @@ describe('reviews (#1424)', () => {
 	it('a review under way holds a slot until its lease runs out, then is listed again', () => {
 		const live = run([issue(70)], [pr(101, 70, { ...needs('pending'), ...pending(EARLIER) })]);
 		expect(live.inFlight.map((s) => [s.kind, s.number])).toEqual([['reviewing', 101]]);
-		expect(live.free).toBe(CAP);
-		expect(live.reviewFree).toBe(REVIEW_CAP - 1);
+		expect(live.free).toBe(FIXTURE_CAP);
+		expect(live.reviewFree).toBe(FIXTURE_REVIEW_CAP - 1);
 		expect(live.next).toEqual([]);
 		expect(render(live)).toContain('PR #101 (#70) review under way');
 		const stale = run(
@@ -756,8 +774,8 @@ describe('reviews (#1424)', () => {
 		const p = run([...tickets, issue(70), issue(80)], [pr(101, 70, needs()), pr(102, 80, needs())]);
 		expect(p.next.map((i) => i.number)).toEqual([101, 102, 1, 2, 3, 4, 5, 6]);
 		expect(p.queue.map((i) => i.number)).toEqual([7]);
-		expect(p.free).toBe(CAP);
-		expect(p.reviewFree).toBe(REVIEW_CAP);
+		expect(p.free).toBe(FIXTURE_CAP);
+		expect(p.reviewFree).toBe(FIXTURE_REVIEW_CAP);
 	});
 
 	it('starts at most REVIEW_CAP reviews at once and queues the rest', () => {
@@ -766,7 +784,6 @@ describe('reviews (#1424)', () => {
 			[70, 71, 72, 73].map((n) => issue(n)),
 			prs
 		);
-		expect(REVIEW_CAP).toBe(3);
 		expect(p.next.map((i) => i.number)).toEqual([101, 102, 103]);
 		expect(p.queue.map((i) => i.number)).toEqual([104]);
 	});
@@ -783,8 +800,8 @@ describe('reviews (#1424)', () => {
 				pr(102, 80, { ...red(102, 80), comments: [lease('fx-2')] })
 			]
 		);
-		expect(p.free).toBe(CAP - 1);
-		expect(p.reviewFree).toBe(REVIEW_CAP - 1);
+		expect(p.free).toBe(FIXTURE_CAP - 1);
+		expect(p.reviewFree).toBe(FIXTURE_REVIEW_CAP - 1);
 		expect(render(p)).toContain('Free slots: 5 building, 2 review');
 	});
 
@@ -1143,7 +1160,7 @@ describe('a red main parks the follow-ups it causes (#1678)', () => {
 			[failing(101, 70, [MAIN_TEST]), failing(102, 80, [MAIN_TEST, 'job: ci build'])]
 		);
 		expect(p.inFlight).toEqual([]);
-		expect(p.free).toBe(CAP);
+		expect(p.free).toBe(FIXTURE_CAP);
 		expect(p.next.some((i) => i.tier === 'follow-up')).toBe(false);
 		expect(p.skipped).toContainEqual({ number: 101, reason: 'red main: waits on #1670' });
 		expect(p.skipped).toContainEqual({ number: 102, reason: 'red main: waits on #1670' });
@@ -1281,4 +1298,24 @@ describe('stale holds under Tower owes (#2016)', () => {
 		);
 		expect(text).toMatch(/Tower owes[^\n]*\n {2}#1773 \[hold\] waited 5h 0m: issue 1773/);
 	});
+});
+
+it('honors only direct owner commands on the archived control thread', () => {
+	const stop = { userId: 3288637, body: 'pause' };
+	const resume = { ...stop, body: 'resume' };
+	expect(dispatchPaused([])).toBe(false);
+	expect(
+		dispatchPaused([
+			stop,
+			{ ...resume, userId: 1 },
+			{ ...resume, viaApp: 'claude' },
+			{ ...resume, body: 'resume later' }
+		])
+	).toBe(true);
+	expect(dispatchPaused([stop, resume])).toBe(false);
+	const p = plan({ issues: [issue(1)], prs: [], now: NOW, open: new Set([1]), paused: true });
+	expect(p.next).toEqual([]);
+	expect(p.free).toBe(0);
+	expect(p.queue).toEqual([]);
+	expect(render(p)).toContain('PAUSED');
 });

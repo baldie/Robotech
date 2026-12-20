@@ -1,4 +1,4 @@
-# The one buzz: @mentions David on the pinned autonomy-control issue when
+# The one buzz: @mentions David on one pending decision when
 # decision cards pile up (5+), age (7+ days) or block, at most once a day.
 # Spec: docs/superpowers/specs/2026-12-05-autonomy-loop-design.md §3.
 name: Decision nudge

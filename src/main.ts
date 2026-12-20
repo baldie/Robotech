@@ -153,7 +153,7 @@ import {
 import { chainSfx, createShieldAudio } from './ui/shieldAudio';
 import { startMusic } from './ui/music';
 import { createEngineAudio } from './ui/engineAudio';
-import { intruderVoice, pickRolloff, voiceAt } from './core/audio/intruder';
+import { closingSpeed, intruderVoice, pickRolloff, voiceAt } from './core/audio/intruder';
 import {
 	FOE_SOUND_IDLE,
 	hearFoes,
@@ -298,6 +298,8 @@ import type { Quat, Vec3 } from './core/math';
 import type { Ear } from './core/audio/intruder';
 import { buildingEvent, impactEvent, pickImpactSound } from './core/audio/city';
 import { buildingParts, groundSurface, surfaceAt } from './core/city/surface';
+import { groundTop } from './core/city/ground';
+import { wallTopAt } from './core/city/stairFrame';
 import { footSurface } from './core/place/underfoot';
 import { canShootNow, SOLO_PILOT } from './core/place/place';
 import {
@@ -469,6 +471,8 @@ import {
 } from './core/camera/shotCam';
 import { miaHushed, pickMiaHush } from './core/audio/miaHush';
 import { landsOn, pickMuffle } from './core/audio/muffle';
+import { inTunnel, pickTunnelAudio } from './core/audio/tunnel';
+import { tunnelOf } from './core/city/tunnel';
 import {
 	pickShipHits,
 	SHIP_HITS,
@@ -489,6 +493,8 @@ import {
 	spacyLiftSample,
 	spareBaySample
 } from './core/audio/liftDeck';
+import { pickGunBrass } from './core/audio/casings';
+import type { CasingsAudio } from './ui/casingsAudio';
 import { pickShieldSfx, shieldAbsorbed } from './core/audio/shield';
 import { createWaveHud } from './ui/hud/waveHud';
 import { wireWaves } from './ui/hud/waves.wire';
@@ -755,6 +761,8 @@ const miaHushOn = pickMiaHush(search);
 // Muffled indoors (#719, standard since #919): the battle outside goes dull through
 // the walls with the pilot on foot under a roof. `?muffle=off` is its kill switch.
 const muffleOn = pickMuffle(search);
+// Boulevard tunnel acoustics (#2225): concrete slapback + low-mid body boost inside the tunnel.
+const tunnelAudioOn = pickTunnelAudio(search);
 /** The building the pilot is hiding in, as the muffle last heard it, and its city's roam world; null outdoors. */
 let muffleHome: { world: RoamRules['world']; building: number } | null = null;
 // Ship hits outside (#743, standard since #919): `?shiphits=off` is its kill switch.
@@ -778,6 +786,8 @@ const shieldSfxOn = pickShieldSfx(search);
 const barrierAudioOn = pickBarrierAudio(search);
 // The spare bay & U.N. Spacy hangar lift hydraulic groan and latch/stop sounds (#2228, Experimental, off by default): `?liftdeckaudio=on`.
 const liftDeckAudioOn = pickLiftDeckAudio(search);
+// GU-11 55 mm brass casing clatter (#2226, Experimental, off by default): `?gunbrass=on`.
+const gunBrassOn = pickGunBrass(search);
 // The parked Veritech can be found and lost, and one spare rises from bay doors
 // (#451, standard since #619, `?spare=off`): with death on only.
 const spareTuning = death ? pickSpare(search) : null;
@@ -1991,6 +2001,8 @@ const shopMarker = createShopMarks(pickShopMarks(search) ? shopMarkElement(hud) 
 let contact = false;
 /** Ms the boss's lock warning still sounds (#1395): set by its `lock` event, ended by its `salvo`. */
 let bossLockMs = 0;
+let prevVoicedKey: number | 'lead' | 'intruder' | null = null;
+let prevVoicedDist: number | null = null;
 const ending = createEnding(hud);
 // Hit-stop and the ink impact frame (#263, standard since David's call of
 // 2026-12-09): a hard shield hit freezes everything for an instant.
@@ -2459,6 +2471,9 @@ function cityHit(): CityHit | null {
 /** The city's sounds (#225): fetched the first time the run is in the city; the ear's place, and the clock (ms of play). */
 let cityAudio: CityAudio | null = null;
 let cityAudioAsked = false;
+let casingsAudio: CasingsAudio | null = null;
+let casingsAudioAsked = false;
+let casingShots = 0;
 /** Rounds sound where they land off the buildings, and from their side (#561); `?impactsfx=off` (debug) for as before. */
 const impactSound = pickImpactSound(search);
 let cityClock = 0;
@@ -4218,6 +4233,7 @@ engine.runRenderLoop(() => {
 			if (gunShots.length) {
 				gunView.fire(gunShots, muzzleOf(step.run));
 				thud = kick(thud, GUN.kick * gunShots.length);
+				if (gunBrassOn) casingShots += gunShots.length;
 			}
 			// A foe's shield down (#796): its hull takes the rounds in small explosions on its body.
 			for (const at of step.gun.hull ?? []) hullBoom(at, step.run.clock, false);
@@ -4621,6 +4637,14 @@ engine.runRenderLoop(() => {
 		// The building the pilot hides in, or -1, for a headless check.
 		const said = String(muffleHome?.building ?? -1);
 		if (document.body.dataset['muffle'] !== said) document.body.dataset['muffle'] = said;
+	}
+	// Boulevard tunnel acoustics (#2225): shift engine, gunfire, footsteps, and car audio inside the tunnel.
+	if (tunnelAudioOn) {
+		const tunnel = cityNow ? tunnelOf(cityNow.layout) : null;
+		const inside = !!(tunnel && inTunnel(tunnel, pilotNow?.position ?? run.craft.position));
+		engineSound.tunnel(inside);
+		const said = inside ? '1' : '0';
+		if (document.body.dataset['tunnelAudio'] !== said) document.body.dataset['tunnelAudio'] = said;
 	}
 	// Every cutscene's eye kept inside the hold (#1126), pulled toward what it
 	// frames; a new cutscene's camera goes through here too. `?camclip=off` lets it out.
@@ -5084,10 +5108,31 @@ engine.runRenderLoop(() => {
 	// The nearest foe still up (#971 S4): the lead or any escort, as its model's voice says.
 	const hearer = observe(camera);
 	const voiced = nearestVoiced(run, alpha, hearer.eye);
+	const activeAt = voiced
+		? voiced.at
+		: run.mission.intruder?.visible && run.mission.phase !== 'ended'
+			? between(
+					run.missionBefore.intruder?.position ?? run.mission.intruder.position,
+					run.mission.intruder.position,
+					alpha
+				)
+			: null;
+	const voicedKey: number | 'lead' | 'intruder' | null = voiced
+		? (voiced.foe.id ?? 'lead')
+		: activeAt
+			? 'intruder'
+			: null;
+	const voicedDist = activeAt
+		? Math.hypot(activeAt.x - hearer.eye.x, activeAt.y - hearer.eye.y, activeAt.z - hearer.eye.z)
+		: null;
+	if (voicedKey !== prevVoicedKey) prevVoicedDist = null;
+	const radial = paused || voicedDist === null ? 0 : closingSpeed(prevVoicedDist, voicedDist, dt);
+	prevVoicedKey = voicedKey;
+	prevVoicedDist = voicedDist;
 	engineSound.intruder(
 		voiced
-			? podVoice(voiceAt(voiced.at, hearer, intruderRolloff), voiced.foe, voiced.model)
-			: intruderVoice(run.missionBefore, run.mission, alpha, hearer, intruderRolloff)
+			? podVoice(voiceAt(voiced.at, hearer, intruderRolloff, radial), voiced.foe, voiced.model)
+			: intruderVoice(run.missionBefore, run.mission, alpha, hearer, intruderRolloff, radial)
 	);
 	// The city foes' guns and joints (#482), heard from the camera: on foot (#960),
 	// the shoulder camera by the pilot, not the chase seat by the parked machine,
@@ -5216,6 +5261,14 @@ engine.runRenderLoop(() => {
 			})
 			.catch((error: unknown) => console.error('City sounds could not load', error));
 	}
+	if (gunBrassOn && inCity && !casingsAudioAsked) {
+		casingsAudioAsked = true;
+		void import('./ui/casingsAudio')
+			.then(({ createCasingsAudio }) => {
+				casingsAudio = createCasingsAudio(engineSound, { lowPower: isLowPower() });
+			})
+			.catch((error: unknown) => console.error('Gun pod brass sounds could not load', error));
+	}
 	if (run.foot && !stepAudioAsked) {
 		stepAudioAsked = true;
 		void import('./ui/stepAudio')
@@ -5234,6 +5287,33 @@ engine.runRenderLoop(() => {
 		doorAudio?.warm();
 	}
 	cityClock += frozen || paused ? 0 : fxDt;
+	if (gunBrassOn && casingsAudio) {
+		const activeCity = arrivalCity?.city ?? city;
+		const mode = playerModeOf(run);
+		const form = mode === 'guardian' || mode === 'battloid' ? mode : 'fighter';
+		let heightM = Infinity;
+		let surface: 'concrete' | 'grass' = 'concrete';
+		if (inCity && activeCity && (form === 'guardian' || form === 'battloid')) {
+			const pos = run.craft.position;
+			let floorY = groundTop(activeCity.layout, pos.x, pos.z);
+			for (const p of buildingParts(activeCity.layout)) {
+				if (pos.x < p.x0 || pos.x > p.x1 || pos.z < p.z0 || pos.z > p.z1) continue;
+				const top = wallTopAt(p, pos.x, pos.z);
+				if (top <= pos.y + 0.5 && top > floorY) floorY = top;
+			}
+			heightM = Math.max(0, pos.y - floorY);
+			surface = groundSurface(activeCity.layout, { x: pos.x, y: floorY, z: pos.z });
+		}
+		casingsAudio.frame({
+			nowMs: cityClock,
+			fired: casingShots,
+			form,
+			inCity,
+			heightM,
+			surface
+		});
+	}
+	casingShots = 0;
 	// City breakables (#224): the props that are breaking move on.
 	const breakables = breakablesNow();
 	if (breakables) {

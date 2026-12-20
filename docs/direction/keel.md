@@ -22,4 +22,4 @@ _(none yet)_
 
 ## Watching
 
-- The starting hand-offs on #1883.
+- Track open pipeline handoffs on Roundtable. Original baseline archived in #1883.

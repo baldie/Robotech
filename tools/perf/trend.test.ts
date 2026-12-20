@@ -3,11 +3,9 @@ import { appendLine } from './store.ts';
 import { parsePerfArgs } from './perf.ts';
 import { DEFAULT_ROUTE, routeFrames } from './route.ts';
 import {
-	ISSUE_MARKER,
 	judge,
 	median,
 	parseRuns,
-	pickPerfIssue,
 	quantile,
 	regressionComment,
 	summarize,
@@ -231,22 +229,6 @@ describe('the store', () => {
 		expect(quantile([], 0.5)).toBe(0);
 		expect(median([3, 1, 2])).toBe(2);
 		expect(median([1, 2, 3, 4])).toBe(2.5);
-	});
-});
-
-describe('the pinned performance issue', () => {
-	it('prefers the marked issue, then a "Performance" title, never a PR or a closed one', () => {
-		expect(
-			pickPerfIssue([
-				{ number: 1, title: 'Performance thoughts', pull_request: {} },
-				{ number: 2, title: 'Performance trend', state: 'closed' },
-				{ number: 3, title: 'Performance trend' },
-				{ number: 4, title: 'Frame time', body: `x ${ISSUE_MARKER}` }
-			])
-		).toBe(4);
-		expect(pickPerfIssue([{ number: 3, title: 'Performance trend' }])).toBe(3);
-		expect(pickPerfIssue([{ number: 5, title: 'Perf: draws double' }])).toBeNull();
-		expect(pickPerfIssue([])).toBeNull();
 	});
 });
 
