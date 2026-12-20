@@ -4,10 +4,13 @@ import {
 	defaultTouchTuning as tuning,
 	formScheme,
 	pickTiltAll,
+	pickTouchSplit,
 	screenAttitude,
 	tiltHandover,
 	tiltStick,
 	touchCommands,
+	touchFingerRole,
+	touchReticle,
 	type Finger
 } from './touch';
 
@@ -189,5 +192,146 @@ describe('tilt steers only the fighter (#931)', () => {
 		expect(pickTiltAll('?tiltall=1')).toBe(true);
 		expect(pickTiltAll('')).toBe(false);
 		expect(pickTiltAll('?tiltall=off')).toBe(false);
+	});
+});
+
+describe('split-screen touch controls (#2054)', () => {
+	const left = (dx: number, dy: number): Finger => ({ dx, dy, role: 'left' });
+	const right = (dx: number, dy: number): Finger => ({ dx, dy, role: 'right' });
+
+	it('reads ?touchsplit=off as the kill switch, on by default', () => {
+		expect(pickTouchSplit('')).toBe(true);
+		expect(pickTouchSplit('?touchsplit=on')).toBe(true);
+		expect(pickTouchSplit('?touchsplit=off')).toBe(false);
+		expect(pickTouchSplit('?touchsplit=0')).toBe(false);
+		expect(pickTouchSplit('?touchsplit=false')).toBe(false);
+	});
+
+	it('assigns left/right roles by screen half in split mode, and steer/lever in drag mode', () => {
+		const empty = new Set<string>();
+		expect(touchFingerRole(true, empty, true)).toBe('left');
+		expect(touchFingerRole(false, empty, true)).toBe('right');
+		expect(touchFingerRole(false, new Set(['left']), true)).toBe('right');
+		expect(touchFingerRole(true, new Set(['left']), true)).toBe('extra');
+		expect(touchFingerRole(true, new Set(['right']), true)).toBe('left');
+		expect(touchFingerRole(false, new Set(['right']), true)).toBe('extra');
+		// Drag mode ignores screen half.
+		expect(touchFingerRole(false, empty, false)).toBe('steer');
+		expect(touchFingerRole(true, new Set(['steer']), false)).toBe('lever');
+		expect(touchFingerRole(true, new Set(['steer', 'lever']), false)).toBe('extra');
+	});
+
+	describe('Guardian and Battloid (fighter: false)', () => {
+		const ground = (fingers: Finger[]) =>
+			touchCommands(
+				{
+					scheme: 'drag',
+					fingers,
+					radius: R,
+					tilt: null,
+					throttle: 0.5,
+					split: true,
+					fighter: false
+				},
+				tuning
+			);
+
+		it('does nothing with no finger down', () => {
+			const out = ground([]);
+			expect(out).toEqual({
+				pitch: 0,
+				yaw: 0,
+				roll: 0,
+				throttleRate: 0,
+				boost: false,
+				aimPitch: 0,
+				ground: { turn: 0, strafe: 0 }
+			});
+			expect(touchReticle(out)).toEqual({ x: 0, y: 0 });
+		});
+
+		it('left half moves forward on push up, backward on pull down, strafes left/right, boosts past gate', () => {
+			// Push up (dy < 0) -> negative pitch (drive = -pitch > 0 in guardian.ts).
+			const fwd = ground([left(0, -55)]);
+			expect(fwd.pitch).toBeCloseTo(-0.5);
+			expect(fwd.ground).toEqual({ turn: 0, strafe: 0 });
+			expect(fwd.boost).toBe(false);
+			expect(touchReticle(fwd)).toEqual({ x: 0, y: 0 });
+
+			// Pull down (dy > 0) -> positive pitch (reverse).
+			const back = ground([left(0, 55)]);
+			expect(back.pitch).toBeCloseTo(0.5);
+
+			// Strafe right / left.
+			expect(ground([left(55, 0)]).ground.strafe).toBeCloseTo(0.5);
+			expect(ground([left(-55, 0)]).ground.strafe).toBeCloseTo(-0.5);
+
+			// Push past boostGate -> boost (dash).
+			const dash = ground([left(0, -200)]);
+			expect(dash.pitch).toBe(-1);
+			expect(dash.boost).toBe(true);
+		});
+
+		it('right half turns and aims reticle without driving movement', () => {
+			const aim = ground([right(55, -55)]);
+			expect(aim.pitch).toBe(0);
+			expect(aim.yaw).toBeCloseTo(0.5);
+			expect(aim.ground.turn).toBeCloseTo(0.5);
+			expect(aim.ground.strafe).toBe(0);
+			expect(aim.aimPitch).toBeCloseTo(0.5);
+			const ret = touchReticle(aim);
+			expect(ret.x).toBeCloseTo(0.5);
+			expect(ret.y).toBeCloseTo(-0.5);
+		});
+
+		it('tracks left and right halves simultaneously and independently', () => {
+			const both = ground([left(55, -55), right(-55, -55)]);
+			expect(both.pitch).toBeCloseTo(-0.5);
+			expect(both.ground.strafe).toBeCloseTo(0.5);
+			expect(both.yaw).toBeCloseTo(-0.5);
+			expect(both.ground.turn).toBeCloseTo(-0.5);
+			const ret = touchReticle(both);
+			expect(ret.x).toBeCloseTo(-0.5);
+			expect(ret.y).toBeCloseTo(-0.5);
+		});
+	});
+
+	describe('Fighter (fighter: true)', () => {
+		const fly = (fingers: Finger[], tilt: { pitch: number; yaw: number } | null = null) =>
+			touchCommands(
+				{
+					scheme: tilt ? 'tilt' : 'drag',
+					fingers,
+					radius: R,
+					tilt,
+					throttle: 0.5,
+					split: true,
+					fighter: true
+				},
+				tuning
+			);
+
+		it('left half controls throttle (+boost) and roll; right half controls pitch and yaw', () => {
+			const both = fly([left(55, -55), right(-55, -55)]);
+			expect(both.throttleRate).toBeCloseTo(0.5);
+			expect(both.boost).toBe(false);
+			expect(both.roll).toBeCloseTo(0.5);
+			expect(both.yaw).toBeCloseTo(-0.5);
+			expect(both.pitch).toBeCloseTo(0.5);
+			const ret = touchReticle(both);
+			expect(ret.x).toBeCloseTo(-0.5);
+			expect(ret.y).toBeCloseTo(-0.5);
+
+			const boost = fly([left(0, -200)]);
+			expect(boost.throttleRate).toBe(1);
+			expect(boost.boost).toBe(true);
+		});
+
+		it('keeps tilt in charge in Fighter when tilt is active', () => {
+			const out = fly([left(55, -55)], { pitch: 0.3, yaw: -0.4 });
+			expect(out.pitch).toBe(0.3);
+			expect(out.yaw).toBe(-0.4);
+			expect(out.boost).toBe(true);
+		});
 	});
 });

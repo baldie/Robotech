@@ -20,6 +20,7 @@ import {
 	formScheme,
 	tiltHandover,
 	touchCommands,
+	touchFingerRole,
 	touchReticle,
 	type TouchCommands,
 	type TouchScheme
@@ -147,6 +148,11 @@ export interface FlightInputOptions {
 	/** `?tiltall=on` (#931, core/input/touch formScheme): tilt steers Guardian and Battloid too. Default off: Fighter only. */
 	tiltAll?: boolean;
 	/**
+	 * Split-screen touch controls (#2054): left half moves/throttles, right half aims.
+	 * Default on; false with `?touchsplit=off` (restores one-finger drag).
+	 */
+	touchSplit?: boolean;
+	/**
 	 * Where the radar is drawn (#1477, core/input/foot onRadar), null while it
 	 * is not: a finger landing on it on foot holds the suit's radar button.
 	 * Default: the `#radar` canvas's box, unless hidden.
@@ -173,6 +179,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	/** In Fighter (#908), where the keys may read the other way round; set each frame by the run. */
 	let fighterKeysForm = true;
 	const tiltAll = opts.tiltAll ?? false;
+	const touchSplit = opts.touchSplit ?? true;
 	/** The scheme the fingers steer by in this form (#931): tilt only in Fighter. */
 	const formTouch = () => formScheme(scheme, fighterKeysForm, tiltAll);
 	const transformKey = (code: string) =>
@@ -202,7 +209,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			x: number;
 			y: number;
 			/** `radar` (#1477): landed on the radar, it holds the suit's radar button until it lifts. */
-			role: 'steer' | 'lever' | 'extra' | 'move' | 'look' | 'radar';
+			role: 'steer' | 'lever' | 'left' | 'right' | 'extra' | 'move' | 'look' | 'radar';
 			/** When it landed (ms): a short still touch on the look half is a use press (#577). */
 			t0: number;
 		}
@@ -453,11 +460,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 					: left && !taken.has('move')
 						? 'move'
 						: 'look'
-				: !taken.has('steer')
-					? 'steer'
-					: !taken.has('lever')
-						? 'lever'
-						: 'extra';
+				: touchFingerRole(left, taken, touchSplit);
 			// A touch on the radar between two steps still holds it for one (#1477).
 			if (role === 'radar') radarLatch = true;
 			fingers.set(event.pointerId, { x0: x, y0: y, x, y, role, t0: performance.now() });
@@ -900,7 +903,9 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 				),
 				radius,
 				tilt,
-				throttle
+				throttle,
+				split: touchSplit,
+				fighter: fighterKeysForm
 			},
 			touchTuning
 		);
@@ -1045,7 +1050,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 					)
 			),
 			yaw: clampAxis((steer ? steer.yaw : reticle.x) + turnRoll.yaw),
-			roll: turnRoll.roll,
+			roll: clampAxis((steer?.roll ?? 0) + turnRoll.roll),
 			boost: !!steer?.boost || down('boost'),
 			// ↑/↓ (#920; R/F before) hold the throttle at the old W/S rate, for players without a wheel.
 			throttleRate: clampAxis(

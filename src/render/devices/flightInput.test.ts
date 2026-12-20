@@ -229,12 +229,13 @@ function touch(type: string, id: number, x: number, y: number) {
 function orient(beta: number | null, gamma: number | null) {
 	emit(window as unknown as EventTarget, 'deviceorientation', { beta, gamma });
 }
-function withScheme(scheme: 'tilt' | 'drag') {
+function withScheme(scheme: 'tilt' | 'drag', touchSplit = true) {
 	input.dispose();
-	input = createFlightInput(canvas as unknown as HTMLCanvasElement, { scheme });
+	input = createFlightInput(canvas as unknown as HTMLCanvasElement, { scheme, touchSplit });
 }
 
 it('drag: steers by the first finger from where it landed, with no mouse reticle jump', () => {
+	withScheme('drag', false);
 	const down = touch('pointerdown', 1, 100, 60);
 	expect(down.defaultPrevented).toBe(true);
 	expect(input.device).toBe('touch');
@@ -251,6 +252,7 @@ it('drag: steers by the first finger from where it landed, with no mouse reticle
 });
 
 it('drag: a second finger moves the throttle, and the keyboard still flies afterwards', () => {
+	withScheme('drag', false);
 	touch('pointerdown', 1, 100, 60);
 	touch('pointerdown', 2, 180, 60);
 	touch('pointermove', 2, 180, 45);
@@ -266,6 +268,7 @@ it('drag: a second finger moves the throttle, and the keyboard still flies after
 });
 
 it('drag: lifting the steering thumb leaves the lever a lever (#82 review)', () => {
+	withScheme('drag', false);
 	touch('pointerdown', 1, 100, 60);
 	touch('pointerdown', 2, 180, 60);
 	touch('pointermove', 2, 180, 20);
@@ -468,8 +471,8 @@ it('tilt: once the sensor is called silent, the hint and the fingers both say dr
 		withScheme('tilt');
 		input.calibrate();
 		clock.mockReturnValue(3000);
-		touch('pointerdown', 1, 100, 60);
-		touch('pointermove', 1, 115, 60);
+		touch('pointerdown', 1, 200, 60);
+		touch('pointermove', 1, 215, 60);
 		expect(controlsHint('touch', input.touchScheme, input.tiltUnavailable)).toMatch(
 			/^Motion off: drag/
 		);
@@ -491,8 +494,8 @@ it('tilt: asks iOS for motion permission from the calibrating gesture, and drags
 	await Promise.resolve();
 	await Promise.resolve();
 	orient(40, 0);
-	touch('pointerdown', 1, 100, 60);
-	touch('pointermove', 1, 115, 60);
+	touch('pointerdown', 1, 200, 60);
+	touch('pointermove', 1, 215, 60);
 	expect(input.sampleStep(16)).toMatchObject({ yaw: 1, boost: false });
 });
 
@@ -671,8 +674,8 @@ it('setScheme switches drag and tilt at once, and a fresh tilt asks again', asyn
 	touch('pointerup', 1, 100, 60);
 	expect(input.sampleStep(16).pitch).toBeGreaterThan(0.3);
 	input.setScheme('drag');
-	touch('pointerdown', 2, 100, 60);
-	touch('pointermove', 2, 115, 60);
+	touch('pointerdown', 2, 200, 60);
+	touch('pointermove', 2, 215, 60);
 	expect(input.sampleStep(16)).toMatchObject({ pitch: 0, yaw: 1 });
 });
 
@@ -1521,6 +1524,7 @@ describe('strafing on the ground (#657)', () => {
 	});
 
 	it('drag: the first finger strafes and the second turns', () => {
+		withScheme('drag', false);
 		touch('pointerdown', 1, 100, 60);
 		touch('pointermove', 1, 115, 60);
 		expect(input.sampleStep(16)).toMatchObject({ yaw: 1, ground: { turn: 0, strafe: 1 } });
@@ -1897,5 +1901,54 @@ describe('the store on a pad (#1687)', () => {
 		input.setFoot(true);
 		press(p, 8, true);
 		expect(input.consumeReady()).toBe(true);
+	});
+});
+
+describe('split-screen touch controls (#2054)', () => {
+	it('Guardian/Battloid: left half moves and strafes, right half turns and aims, both at once', () => {
+		input.setFighter(false);
+		// Left half (x < 150 on 300px canvas): push up to move forward, right to strafe.
+		touch('pointerdown', 1, 80, 60);
+		touch('pointermove', 1, 95, 45);
+		// Right half (x >= 150): drag left and up to turn left and aim up.
+		touch('pointerdown', 2, 220, 60);
+		touch('pointermove', 2, 205, 45);
+		const both = input.sampleStep(16);
+		expect(both.pitch).toBe(-1); // negative pitch drives forward in guardian.ts
+		expect(both.ground).toEqual({ turn: -1, strafe: 1 });
+		expect(input.reticle).toEqual({ x: -1, y: -1 });
+
+		// Lifting left finger stops movement while right finger keeps aiming.
+		touch('pointerup', 1, 95, 45);
+		const aimOnly = input.sampleStep(16);
+		expect(aimOnly.pitch).toBe(0);
+		expect(aimOnly.ground).toEqual({ turn: -1, strafe: 0 });
+		expect(input.reticle).toEqual({ x: -1, y: -1 });
+
+		// On-screen buttons (fire, transform) work without disturbing active sticks.
+		input.pressFire(true);
+		expect(input.firing).toBe(true);
+		input.pressFire(false);
+		touch('pointerup', 2, 205, 45);
+		expect(input.sampleStep(16)).toMatchObject({
+			pitch: 0,
+			yaw: 0,
+			ground: { turn: 0, strafe: 0 }
+		});
+	});
+
+	it('Fighter (tilt off): left half throttles/boosts/rolls, right half pitches and yaws', () => {
+		input.setFighter(true);
+		touch('pointerdown', 1, 80, 60);
+		touch('pointermove', 1, 95, 20);
+		touch('pointerdown', 2, 220, 60);
+		touch('pointermove', 2, 235, 45);
+		const step = input.sampleStep(400);
+		expect(step.boost).toBe(true);
+		expect(step.throttle).toBeCloseTo(0.7);
+		expect(step.roll).toBe(1);
+		expect(step.yaw).toBe(1);
+		expect(step.pitch).toBe(1);
+		expect(input.reticle).toEqual({ x: 1, y: -1 });
 	});
 });
