@@ -76,6 +76,8 @@ import { loadSealedModel, SEALED_BYTES } from './sealedModel';
 import { pickDeckDetail } from '../core/deckDetail';
 import { hullDetail } from '../core/hullPlating';
 import { applyDeckDetail } from './deckDetail';
+import { createDeckStrobes, pickDeckStrobes } from './deckStrobes';
+import type { IntroPhase } from '../core/intro/launch';
 import { setSunCasting } from './shadowPolicy';
 
 /** The camera's field of view, radians: vertical on a landscape screen. */
@@ -126,12 +128,13 @@ export interface GameScene {
 	): void;
 	/** 1 .. 0: how much of the craft drew last frame (#1090), for a headless check. */
 	readonly craftShown: number;
-	/**
-	 * Shows or hides what only space has: the SDF-1's hull and its breach (#215).
+	/** Shows or hides what only space has: the SDF-1's hull and its breach (#215).
 	 * Inside the city they are all around the fighter, never in view; a replay
 	 * brings them back as they were.
 	 */
 	showSpace(on: boolean): void;
+	/** Updates the Prometheus runway guide strobes (#2142, `?deckstrobes=on`). */
+	deckStrobes(phase: IntroPhase | null, phaseMs: number): void;
 	/** Tips the backdrop battle up about +z (#1013, core/city/skyBattle): the city raises it over its roofs. */
 	tiltBattle(radians: number): void;
 	/**
@@ -318,6 +321,11 @@ export async function createScene(
 	const breachMeshes = scene.meshes.filter(
 		(mesh) => !beforeMission.has(mesh) && !mesh.isDescendantOf(mission.intruder)
 	);
+	// Prometheus runway guide strobes (#2142, `?deckstrobes=on`): space-only, hidden in city.
+	const deckStrobesView =
+		biome !== 'city' && pickDeckStrobes(search)
+			? createDeckStrobes(scene, prefersReducedMotion())
+			: null;
 	// The city is inside the ship: its hull is all around, never in view, so the
 	// city never downloads it (#244).
 	// The SDF-1 (#282, the standard since #595) is sealed (core/sealed.ts): fetched,
@@ -562,7 +570,12 @@ export async function createScene(
 			mission.breachEffects(on);
 			if (!on && !hidden) {
 				hidden = new Map();
-				for (const mesh of [...(carrier ?? []), ...breachMeshes]) {
+				const spaceMeshes = [
+					...(carrier ?? []),
+					...breachMeshes,
+					...(deckStrobesView ? [deckStrobesView.mesh] : [])
+				];
+				for (const mesh of spaceMeshes) {
 					hidden.set(mesh, mesh.isEnabled(false));
 					mesh.setEnabled(false);
 				}
@@ -570,6 +583,9 @@ export async function createScene(
 				for (const [mesh, enabled] of hidden) mesh.setEnabled(enabled);
 				hidden = null;
 			}
+		},
+		deckStrobes(phase, phaseMs) {
+			deckStrobesView?.update(phase, phaseMs);
 		},
 		get craftShown() {
 			return craftFade.shown;

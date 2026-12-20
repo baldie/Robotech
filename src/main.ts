@@ -4621,6 +4621,7 @@ engine.runRenderLoop(() => {
 	if (run.doors) game.mission.doors(ended === null ? 0 : doorsClosed(ended));
 	lean = stepLean(lean, run.roll, dt);
 	if (run.intro) overlay!.update(run.intro.phase, input.device);
+	game.deckStrobes(run.intro?.phase ?? null, run.intro?.phaseMs ?? 0);
 	// The intruder leading the way in (#226), and its wake; else the mission's.
 	// Shot down (#220), it is gone: no model, no wake, no voice, no marker.
 	const lead = leadAlive(run.lead) ? run.lead : null;
