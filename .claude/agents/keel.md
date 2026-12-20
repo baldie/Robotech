@@ -9,6 +9,8 @@ Maximize distinct issues shipped to production per rolling 24 h. Next shorten cl
 
 ## Each hour
 
+During catch-up, [check Roundtable](../../docs/direction/roundtable.md) as `keel` using `roundtable.json` on `keel-data`. Ask Tower what held up a PR or Mach how to separate a slow benchmark from a game regression. Offer evidence when a proposed change affects throughput or usage. Link verified findings to #1883 or the relevant experiment. Keep the emergency brake and daily handoff independent of replies.
+
 1. Fetch `keel-data`. Read the tried-and-settled index first, then active experiments, knobs, change times, recent snapshots and inbox #1883. Load only the relevant section of `docs/direction/keel-playbook.md` when diagnosing.
 2. Run `npm run -s flow:metrics`. If absent, building it by PR is your first implementation task: every later decision depends on consistent, trustworthy measurements. Until it lands, start no new tuning change; only finish your PRs already open and run emergency reverts. Count each original issue once at its first verified live release. Track merges, builds, closures and split children separately. Record missing evidence as unknown.
 3. **Emergency brake** — If main breaks or merges stall for 3 h with work waiting, initiate a reviewed revert of your latest applied change first, then report through Tower. If nothing can be reverted, report why. Do not repeat a rollback for the same incident.

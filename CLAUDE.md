@@ -16,7 +16,7 @@
 | GitHub issues | All work, decisions, bugs and playtests: the agents' shared memory. |
 | `docs/superpowers/specs/` | Design docs. |
 | `Artifacts/` | Reference material. |
-| `docs/direction/` | Ledger for David, Muse, Tower and Lark. Workers can ignore it |
+| `docs/direction/` | Crew briefs and ledgers. Workers can skip. |
 | `Reference/` | Visual reference images, indexed in its `README.md`. Check it before creating any visual asset. |
 | `assets/private/` | Git-ignored Sketchfab Standard sources (#318): never commit them, only their baked kits. See `assets/private.md`. |
 
@@ -128,7 +128,9 @@ so every loop feature lands in the shape that server needs:
   serializable, no closures or render references. `src/core/net` holds them;
   its loopback test proves the same seed and inputs give the same run.
 
-**Tower** coordinates; **Lark** (`.claude/agents/lark.md`) files `idea` issues; **Keel** (`.claude/agents/keel.md`) owns the pipeline's health; **Mach** owns frame rate.
+**Tower** coordinates, Scout investigates, [**Lark**](.claude/agents/lark.md) proposes ideas,
+[**Keel**](.claude/agents/keel.md) manages the pipeline and [**Mach**](.claude/agents/mach.md)
+owns performance. All five follow the [Roundtable guide](docs/direction/roundtable.md).
 
 ## Work lives in GitHub issues
 
