@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { floorIndex } from '../collision/floor';
 import { box } from '../collision/proxy';
 import { sdf1SealedProxies } from '../collision/sdf1';
 import { defaultGrazeTuning } from '../collision/graze';
@@ -57,6 +58,26 @@ describe('heightAbove (#229)', () => {
 	it('reads the SDF-1: the parked fighter sits on the Prometheus deck', () => {
 		const parked = createIntro('deck').craft.position;
 		expect(heightAbove(sdf1SealedProxies, parked)).toBeLessThan(T.groundHeight);
+	});
+
+	it('reads a FloorIndex identically, including after a box sinks in place (#2138)', () => {
+		const building = box({ x: 12, y: 15, z: -8 }, { x: 6, y: 15, z: 6 });
+		const boxes = [...deck, building];
+		const index = floorIndex(boxes);
+		for (const p of [
+			{ x: 12, y: 40, z: -8 },
+			{ x: 10, y: 25, z: -20 },
+			{ x: 60, y: 5, z: 0 }
+		]) {
+			expect(heightAbove(index, p)).toBe(heightAbove(boxes, p));
+		}
+		// Sinking a building in place (#454 / #581): only center.y and half.y change.
+		building.center = { x: 12, y: 3, z: -8 };
+		building.half = { x: 6, y: 3, z: 6 };
+		expect(heightAbove(index, { x: 12, y: 40, z: -8 })).toBe(
+			heightAbove(boxes, { x: 12, y: 40, z: -8 })
+		);
+		expect(heightAbove(index, { x: 12, y: 40, z: -8 })).toBeCloseTo(34, 9);
 	});
 });
 
