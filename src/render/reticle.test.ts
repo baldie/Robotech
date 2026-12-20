@@ -6,11 +6,13 @@ import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
+import { RenderingGroup } from '@babylonjs/core/Rendering/renderingGroup';
 import { Scene } from '@babylonjs/core/scene';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { reticleShows } from '../core/gun/reticleDepth';
 import { WORLD_GROUP } from './groups';
 import { CRAFT_BIT, createReticleView, markCraft } from './reticle';
+import { CITY_SMOKE_LOOK, createSmokeView } from './smokeView';
 import { hasStencil } from './stencil';
 
 let engine: NullEngine;
@@ -72,6 +74,25 @@ describe('the reticle in the world (#983)', () => {
 			expect(mesh.material!.disableDepthWrite).toBe(true);
 			// It writes no stencil of its own.
 			expect(mesh.material!.stencil.mask).toBe(0);
+		}
+	});
+
+	it('sorts after default-alphaIndex transparent meshes such as smoke plumes (#2164)', () => {
+		const view = createReticleView(scene, camera);
+		const smoke = createSmokeView(scene, 'plume', 4, {
+			...CITY_SMOKE_LOOK,
+			key: [0, 1, 0],
+			haze: [0.5, 0.5, 0.6],
+			hazeRange: [100, 500, 0.5]
+		});
+		const smokeSub = smoke.mesh.subMeshes[0]!;
+		smokeSub._alphaIndex = smoke.mesh.alphaIndex;
+		for (const mesh of view.meshes) {
+			expect(mesh.alphaIndex).toBeGreaterThan(smoke.mesh.alphaIndex);
+			const reticleSub = mesh.subMeshes[0]!;
+			reticleSub._alphaIndex = mesh.alphaIndex;
+			expect(RenderingGroup.defaultTransparentSortCompare(reticleSub, smokeSub)).toBe(1);
+			expect(RenderingGroup.defaultTransparentSortCompare(smokeSub, reticleSub)).toBe(-1);
 		}
 	});
 
