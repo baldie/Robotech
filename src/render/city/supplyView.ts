@@ -27,6 +27,14 @@ import { WORLD_GROUP } from '../groups';
 import { rgb, type RGB } from './geometry';
 import type { CityLook } from './looks';
 import { InstanceSet, instanceMatrix, loadKit } from './kitView';
+import { rigOf } from './shadowRig';
+import {
+	SHADOW_DECL,
+	SHADOW_SAMPLERS,
+	SHADOW_UNIFORMS,
+	shade,
+	type ShadeMode
+} from './shadowShader';
 import type { Placement } from '../../core/city/dressing';
 import type { ItemRef, KitId } from '../../core/city/kits';
 
@@ -204,7 +212,7 @@ void main() {
 	gl_Position = viewProjection * w;
 }`;
 
-const FRAGMENT = /* glsl */ `
+const fragment = (mode: ShadeMode): string => /* glsl */ `
 #extension GL_OES_standard_derivatives : enable
 precision highp float;
 varying vec3 vPos;
@@ -226,6 +234,7 @@ uniform vec2 detailOrigin;
 uniform vec4 detailAxes;
 uniform vec2 detailSize;
 #endif
+${mode === 'full' ? SHADOW_DECL : ''}
 void main() {
 	vec3 n = normalize(vNormal);
 	float d = dot(n, key) * 0.5 + 0.5;
@@ -236,7 +245,10 @@ void main() {
 	vec2 uv = vec2(dot(q, detailAxes.xy), dot(q, detailAxes.zw)) / detailSize;
 	albedo *= texture2D(detail, uv).rgb;
 #endif
-	vec3 color = albedo * mix(bands.y, bands.z, k) * 1.08;
+	float lit = mix(bands.y, bands.z, k);
+	vec3 color = albedo * 1.08;
+${mode === 'full' ? shade('false') : ''}
+	color *= lit;
 	vec3 e = vBary / max(fwidth(vBary), vec3(1e-5));
 	float edge = 1.0 - smoothstep(ink.y * 0.5, ink.y, min(min(e.x, e.y), e.z));
 	float far = length(vPos - eye);
@@ -258,16 +270,20 @@ export function material(
 		readonly s: readonly [number, number];
 		readonly w: readonly [number, number];
 		readonly size: readonly [number, number];
-	}
+	},
+	/** Whether to receive the city's cast shadows (#2157). */
+	shaded = false
 ): ShaderMaterial {
+	const rig = shaded ? rigOf(scene) : null;
+	const mode = rig?.mode ?? 'off';
 	const m = new ShaderMaterial(
 		name,
 		scene,
-		{ vertexSource: VERTEX, fragmentSource: FRAGMENT },
+		{ vertexSource: VERTEX, fragmentSource: fragment(mode) },
 		{
 			attributes: ['position', 'normal', 'color', 'bary'],
 			defines: detail ? ['#define DETAIL'] : [],
-			samplers: detail ? ['detail'] : [],
+			samplers: [...(detail ? ['detail'] : []), ...(mode === 'full' ? SHADOW_SAMPLERS : [])],
 			uniforms: [
 				'detailOrigin',
 				'detailAxes',
@@ -280,7 +296,8 @@ export function material(
 				'hazeRange',
 				'ink',
 				'inkColor',
-				'bands'
+				'bands',
+				...(mode === 'full' ? SHADOW_UNIFORMS : [])
 			]
 		}
 	);
@@ -296,6 +313,7 @@ export function material(
 		m.setVector4('detailAxes', new Vector4(detail.s[0], detail.s[1], detail.w[0], detail.w[1]));
 		m.setVector2('detailSize', new Vector2(...detail.size));
 	}
+	if (mode === 'full') rig!.receive(m, 'prop');
 	m.backFaceCulling = false;
 	return m;
 }

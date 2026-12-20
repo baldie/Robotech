@@ -56,7 +56,8 @@ describe('Destroid hatch receives city shadows (#2157)', () => {
 						[-10, 10]
 					],
 					top: 0,
-					foot: -20
+					foot: -20,
+					floored: false
 				}
 			}
 		});

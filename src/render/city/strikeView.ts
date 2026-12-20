@@ -32,7 +32,7 @@ import type { LiftShaft } from '../../core/spacy/shaft';
 import { plainMaterial, rankDraw } from '../portal';
 import { hasStencil } from '../stencil';
 import { deckModel, shaftModel } from './liftShaftView';
-import { material as celMaterial, type Geometry } from './supplyView';
+import { geometry as celGeometry, material as celMaterial, type Geometry } from './supplyView';
 import { reachOf } from '../../core/city/budget';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
@@ -335,10 +335,10 @@ export function createStrikeView(scene: Scene, look: CityLook = CITY_LOOK): Stri
 		m.setEnabled(false);
 		return m;
 	};
-	/** The shaft and deck's cel material (render/city/supplyView), as the hangar's. */
+	/** The shaft, deck and hatch's cel material (render/city/supplyView), shaded so the Destroid casts on them (#2157). */
 	let cel: ShaderMaterial | null = null;
 	const celMesh = (name: string, g: Geometry) => {
-		cel ??= celMaterial(scene, look, 'Strike: hatch shaft');
+		cel ??= celMaterial(scene, look, 'Strike: hatch shaft', undefined, true);
 		const m = new BabylonMesh(name, scene);
 		const data = new VertexData();
 		data.positions = g.positions;
@@ -352,6 +352,17 @@ export function createStrikeView(scene: Scene, look: CityLook = CITY_LOOK): Stri
 		m.isPickable = false;
 		m.setEnabled(false);
 		return m;
+	};
+	const celBox = (
+		name: string,
+		w: number,
+		h: number,
+		d: number,
+		c: readonly [number, number, number]
+	) => {
+		const g = celGeometry();
+		g.box([0, 0, 0], [w / 2, h / 2, d / 2], c);
+		return celMesh(`Strike: hatch ${name}`, g);
 	};
 	// The shaft's walls, in the world: built for the strike's shaft, again only if it moves.
 	let shaft: { mesh: Mesh; key: string } | null = null;
@@ -369,9 +380,6 @@ export function createStrikeView(scene: Scene, look: CityLook = CITY_LOOK): Stri
 	};
 	const makeHatch = () => {
 		const L = STRIKE_LOOK;
-		const steel = glow(scene, 'Strike: hatch steel', L.doorColour);
-		const rim = glow(scene, 'Strike: hatch rim', L.rimColour);
-		mats.push(steel, rim);
 		const w = L.hatchWide,
 			l = L.hatchLong,
 			r = L.hatchRim;
@@ -405,17 +413,23 @@ export function createStrikeView(scene: Scene, look: CityLook = CITY_LOOK): Stri
 			rankDraw(deck, 3);
 		} else {
 			holes = [box('shaft', w, 0.1, l, glow(scene, 'Strike: hatch shaft', L.shaftColour))];
-			deck = box('deck', w - 1, 1.2, l - 1, glow(scene, 'Strike: hatch deck', L.deckColour));
-			mats.push(holes[0]!.material!, deck.material!);
+			deck = celBox('deck', w - 1, 1.2, l - 1, L.deckColour);
+			mats.push(holes[0]!.material!);
 		}
 		const rims = [
-			box('rim a', r, 0.3, l + 2 * r, rim),
-			box('rim b', r, 0.3, l + 2 * r, rim),
-			box('rim c', w, 0.3, r, rim),
-			box('rim d', w, 0.3, r, rim)
+			celBox('rim a', r, 0.3, l + 2 * r, L.rimColour),
+			celBox('rim b', r, 0.3, l + 2 * r, L.rimColour),
+			celBox('rim c', w, 0.3, r, L.rimColour),
+			celBox('rim d', w, 0.3, r, L.rimColour)
 		];
-		const doors = [box('door a', w, 0.4, l / 2, steel), box('door b', w, 0.4, l / 2, steel)];
-		const edges = [box('edge a', w, 0.45, 0.8, rim), box('edge b', w, 0.45, 0.8, rim)];
+		const doors = [
+			celBox('door a', w, 0.4, l / 2, L.doorColour),
+			celBox('door b', w, 0.4, l / 2, L.doorColour)
+		];
+		const edges = [
+			celBox('edge a', w, 0.45, 0.8, L.rimColour),
+			celBox('edge b', w, 0.45, 0.8, L.rimColour)
+		];
 		hatch = { all: [...holes, ...rims, ...doors, ...edges, deck], holes, rims, doors, edges, deck };
 		// The opening is the hole in the street, no solid; the rims, doors and deck stand and cast (#1650).
 		noShadow(holes, 'ground');
