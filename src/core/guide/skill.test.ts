@@ -495,3 +495,31 @@ describe('the endless climb’s speed step (#1953)', () => {
 		expect(t.firstMiss).toBe(skilled(standard, 'officer', CLIMB.full).rules.tuning.firstMiss);
 	});
 });
+
+describe('fixed aim per type and red Miriya at SHARPEST (#2200)', () => {
+	it('keeps aim, reaction and awareness fixed across edge levels while roundWeight and speed still climb', () => {
+		const fixed = { ...standard, fixedAim: true as const };
+		const grunt0 = skillOf(fixed, 'tactical', 0);
+		const grunt10 = skillOf(fixed, 'tactical', 10);
+		expect(grunt10.firstMiss).toBe(grunt0.firstMiss);
+		expect(grunt10.spotMs).toBe(grunt0.spotMs);
+		expect(grunt10.telegraphMs).toBe(grunt0.telegraphMs);
+		expect(grunt10.spread).toBe(grunt0.spread);
+		expect(grunt10.track).toBe(grunt0.track);
+		expect(grunt10.roundWeight).toBeCloseTo(grunt0.roundWeight * (1 + 10 * EDGE.weightStep));
+		expect(grunt10.quick).toBeCloseTo(quickness(10));
+	});
+
+	it('gives red Miriya SHARPEST from her first wave while the blue ace keeps FULL', () => {
+		const fixed = { ...standard, fixedAim: true as const };
+		const miriya = skillOf(fixed, 'boss', 0, false);
+		expect(miriya.firstMiss).toBe(SHARPEST.firstMiss);
+		expect(miriya.spotMs).toBe(SHARPEST.spotMs);
+		expect(miriya.track).toBe(SHARPEST.track);
+		const blueAce = skillOf(fixed, 'boss', 0, true);
+		expect(blueAce.firstMiss).toBe(FULL.firstMiss);
+		expect(blueAce.spotMs).toBe(FULL.spotMs);
+		const blueAceEdge10 = skillOf(fixed, 'boss', 10, true);
+		expect(blueAceEdge10.firstMiss).toBe(FULL.firstMiss);
+	});
+});

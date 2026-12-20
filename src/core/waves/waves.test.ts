@@ -539,3 +539,85 @@ describe('one boss an endless wave (#2010)', () => {
 			}
 	});
 });
+
+describe('gradual enemy arrivals (#2200)', () => {
+	const gradual = () => pickWaves('?arrivals=gradual')!;
+	const endless = (seed = 7): Waves => ({
+		index: 2,
+		phase: 'fighting',
+		phaseMs: 0,
+		escorts: [],
+		endless: { seed }
+	});
+	const foesAt = (waveNum: number, seed = 7, tuning = gradual()) =>
+		waveFoes(tuning, waveNum - 1, endless(seed));
+
+	it('ships behind ?arrivals=gradual, defaulting to Today', () => {
+		expect(pickWaves('')).toBe(WAVES);
+		expect(pickWaves('?arrivals=today')).toBe(WAVES);
+		expect(pickWaves('?arrivals=gradual')?.gradual).toBe(true);
+	});
+
+	it('introduces each enemy type on its spotlight wave and never earlier', () => {
+		// Wave 1: Regult only
+		expect(foesAt(1)).toEqual([SLOTS.tactical]);
+		// Wave 2: Glaug leading two Regults (no Male Power Armor yet)
+		expect(foesAt(2)).toEqual([SLOTS.officer, SLOTS.tactical, SLOTS.tactical]);
+		// Wave 3: Torrak leading two Regults (the 3-wave run's boss)
+		expect(foesAt(3)).toEqual([SLOTS.siege, SLOTS.tactical, SLOTS.tactical]);
+		// Wave 6: Male Power Armor spotlight (3-4 of them on their own)
+		const w6 = foesAt(6);
+		expect(w6.length).toBeGreaterThanOrEqual(3);
+		expect(w6.length).toBeLessThanOrEqual(4);
+		expect(w6.every((s) => s.role === 'tactical' && s.look === 'battlesuit')).toBe(true);
+		// Wave 9: Green Queadluun-Rau spotlight (2-3 of them on their own)
+		const w9 = foesAt(9);
+		expect(w9.length).toBeGreaterThanOrEqual(2);
+		expect(w9.length).toBeLessThanOrEqual(3);
+		expect(w9.every((s) => s.role === 'armour')).toBe(true);
+		// Wave 12: Blue ace spotlight (leads with two pods)
+		expect(foesAt(12)).toEqual([{ ...SLOTS.boss, ace: true }, SLOTS.tactical, SLOTS.tactical]);
+		// Wave 15: Red Miriya finale (leads with two green Raus)
+		const w15 = foesAt(15);
+		expect(w15).toHaveLength(3);
+		expect(w15[0]).toMatchObject({ role: 'boss' });
+		expect(w15[0]!.ace).toBeUndefined();
+		expect(w15.slice(1).every((s) => s.role === 'armour')).toBe(true);
+
+		// No type appears before its arrival wave
+		for (let w = 1; w <= 15; w++) {
+			const foes = foesAt(w);
+			if (w < 3) expect(foes.some((s) => s.role === 'siege')).toBe(false);
+			if (w < 6) expect(foes.some((s) => s.look === 'battlesuit')).toBe(false);
+			if (w < 9) expect(foes.some((s) => s.role === 'armour')).toBe(false);
+			if (w < 12) expect(foes.some((s) => s.role === 'boss')).toBe(false);
+			if (w < 15) expect(foes.some((s) => s.role === 'boss' && !s.ace)).toBe(false);
+		}
+	});
+
+	it('keeps the 8-foe cap, boss leadership from 12, red Miriya every 3rd wave from 15, and edge from 16', () => {
+		for (let w = 1; w <= 30; w++) {
+			const foes = foesAt(w, 13);
+			expect(foes.length).toBeLessThanOrEqual(ENDLESS.cap);
+			expect(foes.filter((s) => s.role === 'armour').length).toBeLessThanOrEqual(3);
+			expect(foes.filter((s) => s.role === 'siege').length).toBeLessThanOrEqual(2);
+			if (w >= 12) {
+				expect(foes.filter((s) => s.role === 'boss')).toHaveLength(1);
+				expect(foes[0]!.role).toBe('boss');
+				if (w >= 15 && (w - 15) % 3 === 0) {
+					expect(foes[0]!.ace).toBeUndefined();
+				} else {
+					expect(foes[0]!.ace).toBe(true);
+				}
+			}
+			// Edge 1 starts at wave 16 (first wave after red Miriya's arrival wave)
+			const expectedEdge = w >= 16 ? w - 15 : undefined;
+			expect(foes.every((s) => s.edge === expectedEdge)).toBe(true);
+		}
+		// Boss barrage grows from wave 12
+		expect(foesAt(12)[0]!.bay).toBeUndefined();
+		expect(foesAt(15)[0]!.bay).toBe(2);
+		expect(foesAt(18)[0]!.bay).toBe(3);
+		expect(foesAt(21)[0]!.bay).toBe(4);
+	});
+});
