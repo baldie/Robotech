@@ -29,8 +29,8 @@ describe('seat colours in join order (#1556, spec section 7.1)', () => {
 	});
 
 	it('generates distinct colours for seats 6 to 8, away from the foe red-pink, repeatable from the seed (#2217)', () => {
-		const base = SEAT_COLOURS.map((c) => c.hex);
-		const takenA = [...base];
+		const base: string[] = SEAT_COLOURS.map((c) => c.hex);
+		const takenA: string[] = [...base];
 		for (let seat = 6; seat <= 8; seat++) {
 			const c = pickColour(takenA, undefined, { seed: 12345, joinCount: seat });
 			expect(c).toMatch(/^#[0-9a-f]{6}$/);
@@ -39,7 +39,7 @@ describe('seat colours in join order (#1556, spec section 7.1)', () => {
 			takenA.push(c);
 		}
 		// Repeatable from the same seed
-		const takenB = [...base];
+		const takenB: string[] = [...base];
 		for (let seat = 6; seat <= 8; seat++) {
 			takenB.push(pickColour(takenB, undefined, { seed: 12345, joinCount: seat }));
 		}

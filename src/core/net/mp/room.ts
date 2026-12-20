@@ -19,7 +19,7 @@ import {
 	type SeatId,
 	type WireRecord
 } from './messages';
-import { cleanName } from './names';
+import { assignName } from './names';
 import { PARKED_AGAIN, createParkedMemory, createParkedSender } from './parked';
 import { encodeSnap } from './snap';
 import { clampWire, isRoomUp } from './wire';
@@ -197,13 +197,14 @@ export function createRoom(options: RoomOptions = {}): Room {
 						}
 					];
 				if (seats.size >= most) return [{ to: conn, message: { kind: 'refused', why: 'full' } }];
-				const taken = [...seats.values()].map((s) => s.colour);
+				const takenColours = [...seats.values()].map((s) => s.colour);
+				const takenNames = [...seats.values()].map((s) => s.name);
 				const id = nextId++;
 				seats.set(conn, {
 					id,
 					conn,
-					name: cleanName(message.name),
-					colour: pickColour(taken, message.colour),
+					name: assignName(message.name, takenNames),
+					colour: pickColour(takenColours, message.colour, { seed, joinCount: id }),
 					queue: [],
 					latch: new Set(),
 					last: null,
