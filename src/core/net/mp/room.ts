@@ -9,10 +9,13 @@
  * one a tick per seat (a press exactly once), and hands every seat the poses
  * the others sent. Phase 4 replaces the relay with a world it steps.
  */
+import type { CeilingBreach } from '../../arrival/arrival';
 import { PRESSES, type Press } from '../messages';
+import { dropArrival, enqueueArrival, stepArrivalQueue, type QueuedArrival } from './arrival';
 import { pickColour } from './colour';
 import {
 	MP_VERSION,
+	type ArrivalAlarm,
 	type Pose,
 	type RoomDown,
 	type RosterEntry,
@@ -57,6 +60,8 @@ export interface Room {
 	acked(seat: SeatId): number | null;
 	/** The world seed every seat builds its city from (#1753); null until it has one. */
 	readonly seed: number | null;
+	/** Shared wall doors openness (0 shut .. 1 open), stepped on the 60 Hz tick (#2215). */
+	readonly doorsOpen: number;
 }
 
 export interface RoomOptions {
@@ -73,6 +78,8 @@ export interface RoomOptions {
 	 * whose room has no say of its own), the first hello's seed becomes it.
 	 */
 	readonly seed?: number;
+	/** City wall breach for shared arrival queue, doors openness, and alarm events (#2215). */
+	readonly breach?: CeilingBreach;
 }
 
 /** Records a seat may hold; past this the oldest are skipped as they arrive. */
@@ -124,6 +131,10 @@ export function createRoom(options: RoomOptions = {}): Room {
 	let ticks = 0;
 	let nextId = 1;
 	let seed: number | null = options.seed ?? null;
+	const breach = options.breach ?? null;
+	let arrivalQueue: readonly QueuedArrival[] = [];
+	let doorsOpen = 0;
+	let pendingAlarms: ArrivalAlarm[] = [];
 	const roster = (): RosterEntry[] =>
 		[...seats.values()]
 			.sort((a, b) => a.id - b.id)
@@ -143,6 +154,7 @@ export function createRoom(options: RoomOptions = {}): Room {
 		if (!seat) return [];
 		seats.delete(conn);
 		parkedUp.forget(seat.id);
+		if (breach) arrivalQueue = dropArrival(arrivalQueue, seat.id);
 		return tellOthers(null);
 	};
 	/**
@@ -214,6 +226,12 @@ export function createRoom(options: RoomOptions = {}): Room {
 					parkedDown: createParkedSender(),
 					heard: ticks
 				});
+				let arriveDelayMs: number | undefined;
+				if (breach) {
+					const enq = enqueueArrival(arrivalQueue, id, ticks);
+					arrivalQueue = enq.queue;
+					arriveDelayMs = enq.delayMs;
+				}
 				return [
 					{
 						to: conn,
@@ -223,7 +241,8 @@ export function createRoom(options: RoomOptions = {}): Room {
 							you: id,
 							tick: ticks,
 							roster: roster(),
-							seed
+							seed,
+							...(arriveDelayMs !== undefined ? { arriveDelayMs } : {})
 						}
 					},
 					...tellOthers(conn)
@@ -259,6 +278,14 @@ export function createRoom(options: RoomOptions = {}): Room {
 				seat.last = record;
 				reads.set(seat.id, { record, presses });
 			}
+			if (breach) {
+				const poses = new Map<SeatId, Pose>();
+				for (const seat of seats.values()) if (seat.pose) poses.set(seat.id, seat.pose);
+				const step = stepArrivalQueue(arrivalQueue, poses, breach, doorsOpen, ticks, 1000 / 60);
+				arrivalQueue = step.queue;
+				doorsOpen = step.doorsOpen;
+				if (step.alarms.length > 0) pendingAlarms.push(...step.alarms);
+			}
 			if (ticks % snapEvery === 0) {
 				// A seat's parked craft only when it changed, or its turn to ride again (staggered by id) (#1758).
 				const snaps = ticks / snapEvery;
@@ -270,8 +297,19 @@ export function createRoom(options: RoomOptions = {}): Room {
 						pose: s.parkedDown.wire(s.pose!, (snaps + s.id) % PARKED_AGAIN === 0)
 					}));
 				const data = encodeSnap({ tick: ticks, players });
+				const alarms = pendingAlarms.length > 0 ? pendingAlarms : undefined;
+				pendingAlarms = [];
 				for (const seat of seats.values())
-					out.push({ to: seat.conn, message: { kind: 'snap', data, ack: seat.ack } });
+					out.push({
+						to: seat.conn,
+						message: {
+							kind: 'snap',
+							data,
+							ack: seat.ack,
+							...(breach ? { doors: doorsOpen } : {}),
+							...(alarms ? { alarms } : {})
+						}
+					});
 			}
 			return { tick: ticks, out, reads };
 		},
@@ -283,6 +321,9 @@ export function createRoom(options: RoomOptions = {}): Room {
 		},
 		get seed() {
 			return seed;
+		},
+		get doorsOpen() {
+			return doorsOpen;
 		},
 		queued: (id) => [...seats.values()].find((s) => s.id === id)?.queue.length ?? 0,
 		acked: (id) => [...seats.values()].find((s) => s.id === id)?.ack ?? null
