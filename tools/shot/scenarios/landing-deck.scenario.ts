@@ -11,6 +11,6 @@ export default {
 		query: 'intro=0&at=deck',
 		frame: 240,
 		steps: GEAR_THROTTLE,
-		camera: 'craft,26,~150,8'
+		camera: 'craft,32,~200,-22'
 	}
 } satisfies Record<string, Scenario>;
