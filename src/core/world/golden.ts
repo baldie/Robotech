@@ -221,3 +221,43 @@ export const PROPS_1715: Partial<
 	'macrossCity(7)': { posts: '9f2d323d:696738' },
 	'macrossCity(31)': { posts: '800b21ae:684078' }
 };
+
+/**
+ * Chamfered building parts carry their corner cut (#2111), so shots, marks and
+ * sweeps respect the angled corners instead of the square bounding box.
+ */
+export const AFTER_2111: Partial<Record<keyof typeof GOLDEN, Record<string, string>>> = {
+	'cityLayout(7)': {
+		proxies: '1b185334:285148',
+		proxiesJam: 'e473e16b:291347',
+		solid: '488cbdf2:184048',
+		undressed: '2971be4f:268058',
+		scorch: '488cbdf2:184048',
+		roamBuildings: '195787ed:187907'
+	},
+	'macrossCity(7)': {
+		proxies: '93c82ec1:334909',
+		proxiesJam: '37a83bf4:341255',
+		solid: '70619efe:245078',
+		undressed: '8ec27b9f:317699',
+		scorch: '70619efe:245078',
+		roamBuildings: '36debaf5:187872'
+	},
+	'macrossCity(31)': {
+		proxies: '7b047f45:330990',
+		proxiesJam: '08480070:337736',
+		solid: '282e3c9a:244039',
+		undressed: '6fb11836:315742',
+		scorch: '282e3c9a:244039',
+		roamBuildings: 'd799dfc7:197010'
+	}
+};
+
+/** The same (#2111), over PROPS_1045's lists with the new props. */
+export const PROPS_2111: Partial<
+	Record<keyof typeof PROPS_1045, Partial<Record<'posts' | 'dressing' | 'proxiesJam', string>>>
+> = {
+	'cityLayout(7)': { proxiesJam: 'e473e16b:291347' },
+	'macrossCity(7)': { proxiesJam: '37a83bf4:341255' },
+	'macrossCity(31)': { proxiesJam: '08480070:337736' }
+};

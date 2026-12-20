@@ -49,6 +49,7 @@ export function partBox(p: Part): Box {
 			sign: p.slope.side[1] === '0' ? -1 : 1,
 			drop: Math.min(p.slope.drop, p.y1 - p.y0)
 		};
+	if (p.shape === 'chamfer') b.chamfer = p.chamfer ?? 4;
 	return b;
 }
 

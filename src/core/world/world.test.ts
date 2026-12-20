@@ -32,10 +32,12 @@ import {
 	AFTER_1016,
 	AFTER_1482,
 	AFTER_1715,
+	AFTER_2111,
 	GOLDEN,
 	PROPS_1045,
 	PROPS_1482,
 	PROPS_1715,
+	PROPS_2111,
 	RIVER_CARS_1044
 } from './golden';
 import { furnitureBoxes, streetPropBoxes } from '../city/solids';
@@ -71,7 +73,9 @@ describe.each(Object.entries(LAYOUTS))('the city world of %s', (name, make) => {
 		// Three of each cassette shop (#1482): more shop roofs flattened.
 		...AFTER_1482[name as keyof typeof LAYOUTS],
 		// No median tree off its planter (#1715): their trunks gone from the posts.
-		...AFTER_1715[name as keyof typeof LAYOUTS]
+		...AFTER_1715[name as keyof typeof LAYOUTS],
+		// Chamfered building parts carry their corner cut (#2111).
+		...AFTER_2111[name as keyof typeof LAYOUTS]
 	} as (typeof GOLDEN)[keyof typeof LAYOUTS];
 	const layout = make();
 	const placed = dressCity(layout, { lowPower: false });
@@ -220,7 +224,8 @@ describe.each(Object.entries(LAYOUTS))(
 		const pinned = {
 			...PROPS_1045[name as keyof typeof LAYOUTS],
 			...PROPS_1482[name as keyof typeof LAYOUTS],
-			...PROPS_1715[name as keyof typeof LAYOUTS]
+			...PROPS_1715[name as keyof typeof LAYOUTS],
+			...PROPS_2111[name as keyof typeof LAYOUTS]
 		};
 		const layout: CityLayout = { ...make() };
 		delete (layout as { oldProps?: true }).oldProps;
