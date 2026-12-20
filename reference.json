@@ -59,8 +59,8 @@
       "requests": 248
     },
     "david-pc": {
-      "commit": "f20e6b74e65c59b0a5e13e72ef44a1a47748899a",
-      "date": "2026-12-19",
+      "commit": "d930719bab64f29aa15f60b8bdf9433b5131e61e",
+      "date": "2026-12-20",
       "gpu": "NVIDIA GeForce RTX 4070 SUPER (D3D11, 1920x1080, quiet hardware)",
       "heldAll17PosesP50Ms": "3.2-5.0",
       "heldAll17PosesP95Ms": "4.1-6.0",
@@ -73,7 +73,11 @@
       "liveStreetMpGhosts7BeforeE4P50Ms": 12.1,
       "liveStreetMpGhosts7BeforeE4P95Ms": 19.2,
       "liveStreetMpGhosts7AfterE4P50Ms": 9.9,
-      "liveStreetMpGhosts7AfterE4P95Ms": 15.3
+      "liveStreetMpGhosts7AfterE4P95Ms": 15.3,
+      "liveStrikeCollapse10FoesBeforeE5P50Ms": 10.8,
+      "liveStrikeCollapse10FoesBeforeE5P95Ms": 17.7,
+      "liveStrikeCollapse10FoesAfterE5P50Ms": 7.9,
+      "liveStrikeCollapse10FoesAfterE5P95Ms": 13.8
     },
     "david-phone": "unknown: no on-device capture yet (#1993)"
   }

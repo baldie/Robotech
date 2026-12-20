@@ -10,9 +10,11 @@
 | City `avenue` pose's 7 target draws (vs 74) means the canopy pass is culled there | 0 | closed: sampling artifact, the every-other-frame pass fell on 1 of 3 sampled frames (#2039) | E2 |
 | The fighter's geometry is redrawn ~2.5×/frame in the city (camera, sun CSM 151 k tris every frame, canopy 145 k every other frame) and is the largest target cost | 0 | closed on PC (sun CSM costs ~0.3–0.6 ms CPU / 0–0.3 ms GPU on RTX 4070 SUPER); open on phone (`spare` draws 14 / 302 k tris on CSM) | E3 |
 | `AcUnits.count` scans all city AC units inside `InstanceSet.updateFixed` → cache in O(1) via `Attachments.version` | 1 | kept (PR #2137, #2136) | E3 |
-| `nextGear` scans all `sim.solid` boxes via `floorBelow` every 60 Hz step → use `floorIndex` | 0 | open (#2138) | E3 |
-| `kitFrame.instanceMatrix` allocates 16-element arrays per instance in `updateFixed` | 0 | open (#2139) | E3 |
+| `nextGear` scans all `sim.solid` boxes via `floorBelow` every 60 Hz step → use `floorIndex` | 1 | kept (PR #2193, #2138; `--phone` `street --live` `step` `11.4→9.0 ms`, `-21%`) | E5 |
+| `kitFrame.instanceMatrix` allocates 16-element arrays per instance in `updateFixed` | 1 | kept (PR #2194, #2139) | E5 |
 | Remote Veritechs (`?mpghosts=7`) draw unmerged parts in `sun_CSMShadowMap` (`~1,215` draws/frame) → multi-craft `CasterStandIn` (`addStandIn` + `swapStandIns`) | 1 | kept (PR #2173, #2171) | E4 |
+| `shadowRig.ts` draws `29–49` unmerged Veritech parts per `City shadow` cascade and skips `inSquare` cascade-square culling → merged `CityCraftCaster` stand-in + `inSquare` cull | 1 | kept (PR #2210, #2207) | E5 |
+| `reliefView.ts` calls `set.replace(nearby(at))` + unfiltered `set.updateFixed(at)` every frame while any building rumbles/sinks (`9.6%` CPU) → `updateFixed(gathered, movingItems)` | 0 | open (#2208) | E5 |
 
 ## Experiments
 
@@ -111,3 +113,31 @@
 - **Next action:**
   - Verify PR #2173 lands cleanly; test overlay-preserving `createCraftSnapshot` for remote Veritechs (`~200` camera draws -> `~30` in `mpghosts=7`) to push PC 8-player `p95` from `15.3 ms` under `13.33 ms`.
   - Tackle #2138 (`heightAbove` -> `FloorIndex`) and #2139 (`kitFrame.instanceMatrix` zero-alloc) to cut `--phone` `step` (`11.4 ms`) and `render` (`25.4 ms`) CPU, and rotate to simultaneous building destruction / mode transitions (playbook §4).
+
+### E5 — Playbook §4 simultaneous destruction/strike/on-foot rotation + merged `City shadow` Veritech stand-in & square cull
+
+- **Status:** kept
+- **Commit:** `d930719b` (baseline) → `142a326a` · **PR:** #2210 (closes #2207)
+- **Device / profile:** `david-pc` (RTX 4070 SUPER D3D11, `1920x1080`, uncapped, `local 1 of 2`) and `cloud-phone-emulated` (Pixel 7, 4x CPU)
+- **Scenario:** `perf:city --poses chase --live --settle 4 --reps 5 --seconds 3 --query "beaconpose=strike&beaconfire=4500&shotfoes=10&shotruin=near:falling&shotwrecks=6"` (Playbook §4 simultaneous Destroid strike volley, collapsing building, 10 battle pods, 6 car wrecks, parked Guardian, rooftop pilot on foot); wider suite: `street --live` on `david-pc` and `--phone`, all 17 held poses on `david-pc`, and `budget`
+- **Prior attempts:** never tried (`E3` noted `City shadow 0/1` redrawing every frame during flight; `E2/E4` only merged `sun_CSMShadowMap` stand-ins)
+- **Hypothesis:** `craftCasters()` (`src/render/city/shadowRig.ts:260`) pushed `29–49` individual unmerged `Object_*` Veritech parts (`15–19` on lowPower) directly into `City shadow 0` (and `City shadow 1` when `playerFocus(scene)` is active on foot: `98` draws/frame across the 2 cascades!) all sharing the position-only `hullMaterial`, and skipped `inSquare` cascade-square culling (`:330`). On `chase --live` (`strike + collapse + 10 pods`), `david-pc` missed 60 FPS at `p95` (`10.8 ms p50 / 17.7 ms p95`, `519` draws/frame; `?cityshadows=off` isolated City shadows at `+4.2 ms p50 / +5.7 ms p95`). Baking a position-only merged `City shadow craft stand-in` while the craft's pose holds under `fighter` (with live-parts fallback during active transformations/gear movement) and culling craft casters via `inSquare` per cascade should cut `48–97` shadow draws/frame and bring `david-pc` `p95` under `16.67 ms`.
+- **Rejection criterion:** `City shadow` draw counts do not drop as predicted, `david-pc` / `--phone` frame-time improvement does not exceed rep-to-rep spread, or any unit test / `perf:same` / `shadows` regression occurs.
+- **Before / after (`chase --live --query "beaconpose=strike&beaconfire=4500&shotfoes=10&shotruin=near:falling&shotwrecks=6"`, 5 reps × 3 s):**
+  - **`david-pc` (`RTX 4070 SUPER`, `1920x1080`):**
+    - Before (`d930719b`): `p50` `10.8 ms` (`8.8–13.2`, `92.6 FPS`), `p95` **`17.7 ms`** (`16.1–18.3`, 4/5 reps `> 16.67 ms`), `step` `4.0 ms`, `render` `7.7 ms`, `gpu` `5.1 ms` (`3.88–5.26`), total draws `519` (`camera 254`, `targets 265`: `City shadow 0` **`113.0`**, `City shadow 1` **`125.0`**, `City shadow pilot` `1.0`, `sun_CSMShadowMap` `26.0`), heap `150.1 MB`.
+    - After (`142a326a`): `p50` **`7.9 ms`** (`7.6–11.0`, `126.6 FPS`, **`-26.9%`**), `p95` **`13.8 ms`** (`13.4–16.7`, steady reps 2–5 `13.4–14.7`, **`-22.0%`**, zero overlap on reps 2–5), `step` `3.2 ms`, `render` **`5.6 ms`** (**`-27.3%`**), `gpu` **`3.0 ms`** (`2.89–3.44`, **`-41.2%`**, zero overlap across all 5 reps), total draws **`424`** (**`-96` draws/frame**, `City shadow 0` **`65.0`**, `City shadow 1` **`77.0`**, `-40.3%` City shadow draws), heap `150.8 MB`.
+  - **`--phone` (`Pixel 7 + 4x CPU`):**
+    - Before (`d930719b`): `p50` `108.2 ms` (`9.2 FPS`), `p95` `191.4 ms`, `step` `15.1 ms`, `render` `49.6 ms` (`targets 3.9 ms`), `gpu` `8.8 ms`, `City shadow 0` `58.0` draws/frame.
+    - After (`142a326a`): `p50` **`42.2 ms`** (`23.7 FPS`, **`-61.0%`**, `+157%` FPS), `p95` **`68.5 ms`** (**`-64.2%`**), `step` `11.6 ms`, `render` **`28.1 ms`** (`targets 2.2 ms`, **`-43.3%`**), `gpu` **`6.8 ms`** (`-22.7%`), `City shadow 0` **`40.0`** draws/frame (`-18` draws/frame, `-31.0%`).
+- **Wider suite:**
+  - Confirmed #2173, #2193 (#2138 `floorIndex`), and #2194 (#2139 `kitFrame` zero-alloc) landed on `main`: `--phone` `street --live` `step` dropped **`21%` (`11.4 → 9.0 ms`)** and `p95` dropped `67.9 → 63.1 ms`; `budget` holds at **`66.9 s`, `8.90 MB`, `256` requests** (within `72.5 s` / `9.65 MB`).
+  - `david-pc` `street --live` (`5 reps × 3 s`): `City shadow 0` draws dropped across every rep from `39.1–66.0` to **`10.7–36.5` draws/frame** (`-28.4` to `-29.5` draws/frame, `-45%` to `-73%`).
+  - `--phone` `street --live` (`5 reps × 3 s`): `City shadow 0` draws dropped across every rep from `21.1–39.9` to **`9.9–28.0` draws/frame** (`-11` to `-14` draws/frame).
+- **Visual evidence:** `perf:same` (`d930719b` vs `142a326a`): `spare` `10,784 px` vs `11,098 px` noise (`same`); `street` `12,569 px` vs `20,305 px` noise (`same`); `chase&beaconpose=strike&shotfoes=10` `0` shadow pixel changes (`355 px` on real-clock blinking red beacon LED only). `npm run shadows`: `0 uncast` across all 6 shot moments.
+- **Outcome:** Kept (PR #2210, closes #2207; all 10 `ci` + `visual` check-runs green on `142a326a`, eligible for `merge-sweep` without extra review gate per `#2154`). Also isolated and filed #2208 (`reliefView.ts` rebuilding `nearby` placements + unfiltered `updateFixed` every frame for 7.5 s while any building rumbles/sinks, `467.5 ms` / `9.6%` CPU in 4 s CDP profile, explaining rep 1's remaining `16.7 ms p95` collapse peak).
+- **Rollback:** revert PR #2210 (`git revert 142a326a`).
+- **Next action:**
+  - Post daily runtime status handoff on #1454 on the first run after 07:00 UTC.
+  - Verify PR #2210 lands cleanly; tackle #2208 (`reliefView.ts` moving-only `updateFixed` without per-frame `set.replace(nearby)`) to pull rep-1 peak building-collapse `p95` (`16.7 ms`) under `13.33 ms` on `david-pc` and cut `--phone` collapse CPU.
+  - Rotate to active Fighter↔Guardian↔Battloid transformation frames & sustained 10-minute play (memory growth / GC stalls, playbook §4).
