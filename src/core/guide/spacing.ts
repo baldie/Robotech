@@ -141,14 +141,15 @@ function streetOf(f: Lead, w: RoamWorld) {
 }
 
 /**
- * The columns between foes (#1150), once a step after they have all moved: a
- * foe hunting a machine it has spotted, on the same street as another doing
- * the same, going the same way and near it along the street, takes a side of
- * it. The one ahead keeps the side it is on (its spacer's side, if it has
- * one, else the side the machine is on); the one behind takes the other. A
- * foe in no column has its side cleared. `foes` is the lead then the wave's
- * escorts, as core/run keeps them; the same list comes back, changed where a
- * side was given or cleared.
+ * The columns between foes (#1150, #2070), once a step after they have all
+ * moved: a foe hunting a machine it has spotted, on the same street as another
+ * doing the same, going the same way and near it along the street, takes a
+ * side of it. The one ahead keeps the side it is on (its spacer's side, if it
+ * has one, else the side the machine is on); each foe behind pairs with the
+ * nearest foe ahead of it and takes the opposite side, so a column of three or
+ * more alternates. A foe in no column has its side cleared. `foes` is the lead
+ * then the wave's escorts, as core/run keeps them; the same list comes back,
+ * changed where a side was given or cleared.
  */
 export function spacingOrders(
 	foes: readonly (Lead | null)[],
@@ -166,26 +167,30 @@ export function spacingOrders(
 			.map((e) => ({ ...e, st: streetOf(e.f, w) }))
 			.filter((e) => e.st.dir !== 0 && Math.abs(e.st.c(e.f.position)) <= e.st.half);
 		order.sort((a, b) => b.st.s(b.f.position) * b.st.dir - a.st.s(a.f.position) * a.st.dir);
-		for (const a of order) {
-			for (const b of order) {
-				if (a === b || sides.has(b.k)) continue;
-				const st = a.st;
-				if (b.st.zRunning !== st.zRunning || b.st.line !== st.line || b.st.dir !== st.dir) continue;
-				// b behind a, near enough along the street to be in its column.
+		for (let i = 0; i < order.length; i++) {
+			const b = order[i]!;
+			const st = b.st;
+			// Pair each foe with the nearest foe ahead of it on the same street going the same way.
+			for (let j = i - 1; j >= 0; j--) {
+				const a = order[j]!;
+				if (a.st.zRunning !== st.zRunning || a.st.line !== st.line || a.st.dir !== st.dir) continue;
 				const d = (st.s(a.f.position) - st.s(b.f.position)) * st.dir;
+				if (d <= 0) continue;
 				const reach = Math.max(
 					spacerOf(table, a.f.role)?.column ?? 0,
 					spacerOf(table, b.f.role)?.column ?? 0
 				);
-				if (d <= 0 || d > reach) continue;
-				const front = spacerOf(table, a.f.role);
-				const kept = sides.get(a.k) ?? a.f.roam!.file?.side;
-				const ca = st.c(a.f.position);
-				const machineSide = st.c(has(a.f, quarry)!) >= 0 ? 1 : -1;
-				const side = kept ?? (Math.abs(ca) > 1 ? Math.sign(ca) : machineSide);
-				// The one in front: its side, unless it makes no room (the boss), and then the middle.
-				if (front && !sides.has(a.k)) sides.set(a.k, side);
-				if (spacerOf(table, b.f.role)) sides.set(b.k, front ? -side : ca >= 0 ? -1 : 1);
+				if (d <= reach) {
+					const front = spacerOf(table, a.f.role);
+					const kept = sides.get(a.k) ?? a.f.roam!.file?.side;
+					const ca = st.c(a.f.position);
+					const machineSide = st.c(has(a.f, quarry)!) >= 0 ? 1 : -1;
+					const side = kept ?? (Math.abs(ca) > 1 ? Math.sign(ca) : machineSide);
+					// The one in front: its side, unless it makes no room (the boss), and then the middle.
+					if (front && !sides.has(a.k)) sides.set(a.k, side);
+					if (spacerOf(table, b.f.role)) sides.set(b.k, front ? -side : ca >= 0 ? -1 : 1);
+				}
+				break;
 			}
 		}
 	}
