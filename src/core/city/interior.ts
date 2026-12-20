@@ -39,6 +39,7 @@ import {
 	sub,
 	toLocal,
 	toWorld,
+	wallTopAt,
 	type Facet,
 	type Frame,
 	type Rect,
@@ -1452,9 +1453,14 @@ function perimeterWall(
 		) -
 			r.y0 >
 			MIN_PANE;
+	// And only the panes the city paints at all: whole ones, under the wall's real
+	// top at both their ends (#2246, core/city/facade underSlant), as core/city/glass keeps.
+	const dir: XZ = [(f.b[0] - f.a[0]) / l, (f.b[1] - f.a[1]) / l];
+	const wallTop = (s: number) => wallTopAt(part, f.a[0] + dir[0] * s, f.a[1] + dir[1] * s);
+	const whole = (r: Span) => r.y1 <= Math.min(wallTop(r.u0), wallTop(r.u1)) + 1e-6;
 	const panes = windowRects(part.facade, part.shops, f.u0, top, y0, y1, f.faceTop, lobby, f.uEnd)
 		.map((r) => ({ u0: toM(r.u0), u1: toM(r.u1), y0: r.y0, y1: r.y1 }))
-		.filter((r) => r.u1 - r.u0 > 0.05 && r.y1 - r.y0 > 0.05 && under(r));
+		.filter((r) => r.u1 - r.u0 > 0.05 && r.y1 - r.y0 > 0.05 && whole(r) && under(r));
 	const holes: Span[] = [];
 	const glass: Span[] = [];
 	const overlaps = (p: Span, d: Span) => p.u0 < d.u1 && d.u0 < p.u1 && p.y0 < d.y1 && d.y0 < p.y1;

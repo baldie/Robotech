@@ -107,15 +107,23 @@ export function glassEnd(band: Band, end: number | null): number {
  * of width 0 (a round wall's sides, geometry.ts cylinder) has no end.
  */
 export const GLASS_END_GLSL = /* glsl */ `
+float glassCut(float w, float lead, float start, float width, float period) {
+#ifdef GLASS_OPEN_ENDS
+	return 1e9;
+#else
+	if (w <= 0.0) return 1e9;
+	float cut = w - lead;
+	float s = floor((cut - start) / period) * period + start;
+	if (cut - s < width && cut - s < ${MIN_END_PANE.toFixed(2)}) cut = s;
+	return cut;
+#endif
+}
 float glassEnd(float u, float fw, float w, float lead, float start, float width, float period, float grow) {
 #ifdef GLASS_OPEN_ENDS
 	return 1.0;
 #else
 	if (w <= 0.0) return 1.0;
-	float cut = w - lead;
-	float s = floor((cut - start) / period) * period + start;
-	if (cut - s < width && cut - s < ${MIN_END_PANE.toFixed(2)}) cut = s;
-	cut = min(cut + grow, w);
+	float cut = min(glassCut(w, lead, start, width, period) + grow, w);
 	return clamp((cut - u) / max(fw, 1e-4) + 0.5, 0.0, 1.0);
 #endif
 }`;
@@ -131,6 +139,59 @@ const glsl = (n: number) => {
 	const s = String(n);
 	return /[.e]/.test(s) ? s : `${s}.0`;
 };
+/**
+ * Whole panes only under a slanted top (#2246). A wedge's gable end falls
+ * along the wall, and the panes the facade's grid puts under its high end
+ * run on under its low end, cut by the roof into slivers. Core keeps a pane
+ * only when its top is under the wall's top at both its ends (core/city/glass
+ * Panes, relief, acUnits, #437); so does the shader, pane by pane, from these.
+ *
+ * `u`, `y`: a point on the face (its own u, the shader's height). `faceTop`:
+ * the face's top at u 0 (the facet's `faceTop`); `slope`: how far the top
+ * rises a metre along u. `uEnd` as for facadeGlass. True when the pane
+ * nearest (u, y), as windowRects cuts it, stands under the slant.
+ */
+export function underSlant(
+	facade: Exclude<Facade, 'plain'>,
+	u: number,
+	y: number,
+	faceTop: number,
+	slope: number,
+	uEnd: number | null = null
+): boolean {
+	if (Math.abs(slope) < SLANT_MIN) return true;
+	const g = GLAZING[facade];
+	const [, us, uw] = endShape(g.across);
+	const [, ys, yw] = endShape(g.up);
+	const ku = Math.floor((u - us - uw / 2) / g.across.period + 0.5);
+	const u0 = Math.max(us + ku * g.across.period, 0);
+	const u1 = Math.min(us + ku * g.across.period + uw, glassEnd(g.across, uEnd));
+	const ky = Math.floor((y - ys - yw / 2) / g.up.period + 0.5);
+	const y1 = Math.min(ys + ky * g.up.period + yw, faceTop - TOP_MARGIN);
+	return y1 <= faceTop + Math.min(slope * u0, slope * u1) + 1e-3;
+}
+/** Less slope than this is a flat top: every face but a wedge's gable. */
+const SLANT_MIN = 1e-3;
+/** The same in GLSL, after glassCut (GLASS_END_GLSL): 1.0 or 0.0. `bu`: the across band's lead, start, width, period; `by`: the up band's start, width, period. */
+export const UNDER_SLANT_GLSL = /* glsl */ `
+float underSlant(float u, float y, float w, float faceTop, float slope, vec4 bu, vec3 by) {
+	if (abs(slope) < ${SLANT_MIN.toExponential()}) return 1.0;
+	float ku = floor((u - bu.y - bu.z * 0.5) / bu.w + 0.5);
+	float u0 = max(bu.y + ku * bu.w, 0.0);
+	float u1 = min(bu.y + ku * bu.w + bu.z, glassCut(w, bu.x, bu.y, bu.z, bu.w));
+	float ky = floor((y - by.x - by.y * 0.5) / by.z + 0.5);
+	float y1 = min(by.x + ky * by.z + by.y, faceTop - ${glsl(TOP_MARGIN)});
+	return y1 <= faceTop + min(slope * u0, slope * u1) + 1e-3 ? 1.0 : 0.0;
+}`;
+/** A facade's two bands as underSlant's GLSL takes them: assigns `paneU` and `paneY`. */
+export function paneBands(facade: (typeof GLAZED)[number]): string {
+	const g = GLAZING[facade];
+	const [lead, us, uw] = endShape(g.across);
+	const [, ys, yw] = endShape(g.up);
+	const v = (...n: number[]) => n.map(glsl).join(', ');
+	return `paneU = vec4(${v(lead, us, uw, g.across.period)}); paneY = vec3(${v(ys, yw, g.up.period)});`;
+}
+
 const pulseOf = (x: string, w: string, band: Band) => {
 	const p = `pulse(${x}, ${glsl(band.a)}, ${glsl(band.b)}, ${glsl(band.period)}, ${w})`;
 	return band.gap ? `(1.0 - ${p})` : p;
@@ -182,9 +243,13 @@ export function frameExpression(facade: (typeof GLAZED)[number], by: number): st
 	const up = side('y', 'fy', g.up);
 	return g.upFirst ? `${up} * ${across}` : `${across} * ${up}`;
 }
-/** No glass on the street storey nor in the face's last stretch: GLSL. */
+/**
+ * No glass on the street storey nor in the face's last stretch, nor a pane a
+ * slanted top cuts (#2246): GLSL. The shader sets `faceTop` (the face's top at
+ * u 0), `slope` and the facade's `paneU`/`paneY` (paneBands) before it.
+ */
 export function glassGate(): string {
-	return `step(${glsl(FIRST_GLASS)}, y) * (1.0 - step(vExtra.x + vFace.y - ${glsl(TOP_MARGIN)}, y))`;
+	return `step(${glsl(FIRST_GLASS)}, y) * (1.0 - step(faceTop - ${glsl(TOP_MARGIN)}, y)) * underSlant(uv.x, y, vFace.x, faceTop, slope, paneU, paneY)`;
 }
 /** Where a double-height lobby's tall panes take over from the facade's own windows (#633): GLSL. */
 export function lobbyGate(): string {
