@@ -57,6 +57,7 @@ import {
 } from './shadowShader';
 import { shadowHulls, type HullTile } from './shadowHull';
 import { IndexEditor } from './indexEditor';
+import { createCityCraftCaster, type CityCraftCaster } from './craftCaster';
 import { gatherFoeCasters, inSquareOf } from './foeCasters';
 import { gatherWorldCasters, WORLD_BUDGET, WORLD_BUDGET_LOW_POWER } from './worldCasters';
 import { cityRigCasts } from '../shadowPolicy';
@@ -249,36 +250,59 @@ export function createShadowRig(
 	let craftVersion = 0;
 	let craftEnabled = -1;
 	let craftList: AbstractMesh[] = [];
+	let craftStandIn: CityCraftCaster | null = null;
+	const craftMaterialSet = new WeakSet<AbstractMesh>();
+
+	function castCraft(mesh: AbstractMesh) {
+		const source = sourceOf(mesh);
+		if (craftMaterialSet.has(source)) return;
+		craftMaterialSet.add(source);
+		for (const map of maps) map.setMaterialForRendering(source, hullMaterial);
+	}
 
 	/**
 	 * The craft's parts that make its shadow: the biggest first, until the
 	 * triangle budget is spent (a Veritech is 130k triangles, and from the sun
 	 * its shadow is its wings, body and tails). Chosen again when the craft is
-	 * replaced or a transformation shows other parts.
+	 * replaced or a transformation shows other parts, and drawn as one merged
+	 * stand-in while its pose holds (#2207).
 	 */
-	function craftCasters(): AbstractMesh[] {
+	function craftCasters(): readonly AbstractMesh[] {
 		const entry = craftMeshes(scene);
 		if (!entry) return craftList;
 		const live = entry.meshes.filter((m) => m.isEnabled() && m.getTotalVertices() > 0);
-		if (entry.version === craftVersion && live.length === craftEnabled) return craftList;
-		craftVersion = entry.version;
-		craftEnabled = live.length;
-		const sized = live.map((mesh) => {
-			mesh.computeWorldMatrix(true);
-			return { mesh, radius: mesh.getBoundingInfo().boundingSphere.radiusWorld };
-		});
-		sized.sort((a, b) => b.radius - a.radius);
-		let spent = 0;
-		craftList = [];
-		for (const { mesh } of sized) {
-			const tris = mesh.getTotalIndices() / 3;
-			if (tris > CRAFT_PART_MAX || spent + tris > craftBudget) continue;
-			spent += tris;
-			craftList.push(mesh);
-			const source = (mesh as { sourceMesh?: AbstractMesh }).sourceMesh ?? mesh;
-			for (const map of maps) map.setMaterialForRendering(source, hullMaterial);
+		if (entry.version !== craftVersion || live.length !== craftEnabled) {
+			craftVersion = entry.version;
+			craftEnabled = live.length;
+			const sized = live.map((mesh) => {
+				mesh.computeWorldMatrix(true);
+				return { mesh, radius: mesh.getBoundingInfo().boundingSphere.radiusWorld };
+			});
+			sized.sort((a, b) => b.radius - a.radius);
+			let spent = 0;
+			craftList = [];
+			for (const { mesh } of sized) {
+				const tris = mesh.getTotalIndices() / 3;
+				if (tris > CRAFT_PART_MAX || spent + tris > craftBudget) continue;
+				spent += tris;
+				craftList.push(mesh);
+				castCraft(mesh);
+			}
+			craftStandIn?.dispose();
+			craftStandIn = createCityCraftCaster(
+				scene,
+				entry.root,
+				craftList,
+				hullMaterial,
+				(m) => m.isReady(false) && hullMaterial.isReady(m, false),
+				() => {
+					edits++;
+				}
+			);
 		}
-		return craftList;
+		const chosen = craftStandIn ? craftStandIn.meshes() : craftList;
+		for (const m of chosen) castCraft(m);
+		return chosen;
 	}
 
 	/**
@@ -324,11 +348,16 @@ export function createShadowRig(
 			for (const t of tiles) if (boxInSquare(raw[i]!, t.bounds)) list.push(t.mesh);
 			for (const p of propMeshes) if (p.isEnabled() && !p.isDisposed()) list.push(p);
 			const fixed = list.length;
-			// The parked machine too while the pilot is out (#1512): the squares follow the pilot, so a
-			// machine left down the street is in the wide square, not the tight one.
-			if (cascade.craft || playerFocus(scene)) list.push(...craftCasters());
-			// The enemies whose box reaches this cascade's square.
 			foeBox.set(raw[i]!);
+			// The parked machine too while the pilot is out (#1512): the squares follow the pilot, so a
+			// machine left down the street is in the wide square, not the tight one (#2207: culled per square).
+			if (cascade.craft || playerFocus(scene)) {
+				for (const m of craftCasters()) {
+					m.computeWorldMatrix(true);
+					if (inSquare(m)) list.push(m);
+				}
+			}
+			// The enemies whose box reaches this cascade's square.
 			for (const m of gatherFoeCasters(scene, focus, foeBudget, foeList, inSquare)) {
 				castFoe(m);
 				list.push(m);
@@ -597,6 +626,8 @@ export function createShadowRig(
 			detachAll();
 			for (const map of maps) map.dispose();
 			pilotMap?.dispose();
+			craftStandIn?.dispose();
+			craftStandIn = null;
 			for (const m of meshes) m.dispose();
 			for (const m of casterMaterials) m.dispose();
 			contact.dispose();

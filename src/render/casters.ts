@@ -3,23 +3,30 @@
 // variant on the way in); the city's shadow rig (city/shadowRig.ts, another
 // chunk) reads them back. A plain registry, so the two never import each other.
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
+import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 
 interface Entry {
 	meshes: readonly AbstractMesh[];
+	root: TransformNode | null;
 	/** Counts up each time the craft is replaced, so a reader knows to look again. */
 	version: number;
 }
 
 const craft = new WeakMap<Scene, Entry>();
 
-/** The meshes that are the player's craft now, replacing whatever was. */
-export function setCraftMeshes(scene: Scene, meshes: readonly AbstractMesh[]): void {
+/** The meshes that are the player's craft now (and its pivot, when hung on one), replacing whatever was. */
+export function setCraftMeshes(
+	scene: Scene,
+	meshes: readonly AbstractMesh[],
+	root: TransformNode | null = null
+): void {
 	const entry = craft.get(scene);
 	if (entry) {
 		entry.meshes = meshes;
+		entry.root = root;
 		entry.version++;
-	} else craft.set(scene, { meshes, version: 1 });
+	} else craft.set(scene, { meshes, root, version: 1 });
 }
 
 export function craftMeshes(scene: Scene): Readonly<Entry> | undefined {
