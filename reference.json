@@ -1,13 +1,14 @@
 {
-  "note": "Cloud references are counts-first: SwiftShader ms only rank within one run. Real-device targets (david-pc, david-phone) are open and unmeasured.",
+  "note": "Cloud references are counts-first: SwiftShader ms only rank within one run. Real-device targets (david-pc, david-phone) stay open until real-play captures meet <=16.67 ms p95 interval and <=13.33 ms critical-path work.",
   "scenarios": {
     "perf route v1 / cloud-swiftshader": {
-      "commit": "bfad7375fbd9b8b2cc6403ee0b3efc8fe706a44e",
-      "date": "2026-12-17",
-      "drawCalls": 312,
-      "activeMeshes": 174,
-      "p50Ms": 598.0,
-      "p95Ms": 790.3
+      "commit": "507147918ce4b7d7c96665a603779193f5034d74",
+      "date": "2026-12-20",
+      "reason": "Moved from bfad7375 after E5 (PR #2210) cut route v1 drawCalls 312 -> 283 (-29 draws); activeMeshes 175.",
+      "drawCalls": 283,
+      "activeMeshes": 175,
+      "p50Ms": 936.1,
+      "p95Ms": 1712.4
     },
     "perf:city all poses / cloud-swiftshader": {
       "commit": "bfad7375fbd9b8b2cc6403ee0b3efc8fe706a44e",
@@ -52,32 +53,32 @@
       }
     },
     "budget / cloud Fast3G 4xCPU": {
-      "commit": "bfad7375fbd9b8b2cc6403ee0b3efc8fe706a44e",
-      "date": "2026-12-17",
-      "flyableMs": 65200,
-      "bytesMB": 8.82,
-      "requests": 248
+      "commit": "507147918ce4b7d7c96665a603779193f5034d74",
+      "date": "2026-12-20",
+      "flyableMs": 66300,
+      "bytesMB": 8.85,
+      "requests": 254
     },
     "david-pc": {
-      "commit": "d930719bab64f29aa15f60b8bdf9433b5131e61e",
+      "commit": "507147918ce4b7d7c96665a603779193f5034d74",
       "date": "2026-12-20",
-      "gpu": "NVIDIA GeForce RTX 4070 SUPER (D3D11, 1920x1080, quiet hardware)",
-      "heldAll17PosesP50Ms": "3.2-5.0",
-      "heldAll17PosesP95Ms": "4.1-6.0",
-      "heldSpareP50Ms": 5.0,
-      "heldStreetP50Ms": 3.9,
-      "liveStreetP50Ms": 5.5,
-      "liveStreetP95Ms": 10.0,
-      "liveChaseWave3P50Ms": 3.7,
-      "liveChaseWave3P95Ms": 4.9,
-      "liveStreetMpGhosts7BeforeE4P50Ms": 12.1,
-      "liveStreetMpGhosts7BeforeE4P95Ms": 19.2,
+      "gpu": "NVIDIA GeForce RTX 4070 SUPER (D3D11, 1920x1080 & 2560x1305 DPR 1.5, quiet hardware)",
+      "heldAll17PosesP50Ms": "4.0-6.0",
+      "heldAll17PosesP95Ms": "7.3-11.3",
+      "liveStreet2560x1305P50Ms": 5.5,
+      "liveStreet2560x1305P95Ms": 13.0,
+      "liveChase2560x1305P50Ms": 4.5,
+      "liveChase2560x1305P95Ms": 10.2,
       "liveStreetMpGhosts7AfterE4P50Ms": 9.9,
       "liveStreetMpGhosts7AfterE4P95Ms": 15.3,
-      "liveStrikeCollapse10FoesBeforeE5P50Ms": 10.8,
-      "liveStrikeCollapse10FoesBeforeE5P95Ms": 17.7,
-      "liveStrikeCollapse10FoesAfterE5P50Ms": 7.9,
-      "liveStrikeCollapse10FoesAfterE5P95Ms": 13.8
+      "liveStrikeCollapse10FoesAfterE5And2208P50Ms": 6.4,
+      "liveStrikeCollapse10FoesAfterE5And2208P95Ms": 12.3,
+      "liveTransformWalk2560x1305UncappedBeforeE6P95Ms": 26.4,
+      "liveTransformWalk2560x1305UncappedAfterE6P95Ms": 15.6,
+      "liveTransformWalk2560x1305UncappedAfterE6RenderP95Ms": 12.6,
+      "liveTransformWalk2560x1305VsyncBeforeE6P95Ms": 27.9,
+      "liveTransformWalk2560x1305VsyncAfterE6P95Ms": 19.4,
+      "realPlayCapturePreE5AndE6": "capture-20261220T0626Z (b40387e, 2560x1305 DPR 1.5): p50 20.4 / p95 42.9 ms (target stays open pending post-#2210/#2231 on-device capture)"
     },
     "david-phone": "unknown: no on-device capture yet (#1993)"
   }
