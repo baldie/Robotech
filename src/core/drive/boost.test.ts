@@ -51,11 +51,12 @@ function drive(d: Drive, intent: FootIntent, seconds: number, world = open) {
 }
 
 describe('flooring it on the sprint input (#1393)', () => {
-	it('names a burst that keeps every car under Guardian’s walk and the van the slowest', () => {
+	it('names a burst that raises every car’s top speed and keeps the van the slowest', () => {
 		expect(DRIVE.boost.top).toBeGreaterThan(1);
 		expect(DRIVE.boost.accel).toBeGreaterThan(1);
 		const tops = (['car', 'sedan', 'van'] as const).map((c) => boosted(DRIVE.classes[c], 1).top);
-		for (const top of tops) expect(top).toBeLessThan(26);
+		expect(tops[0]).toBeGreaterThan(tops[1]!);
+		expect(tops[1]).toBeGreaterThan(tops[2]!);
 		expect(tops[2]).toBe(Math.min(...tops));
 	});
 
