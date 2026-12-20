@@ -6,7 +6,7 @@
  * here again. CORS allows the game's own origins only.
  */
 import { randomUUID } from 'node:crypto';
-import { readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import {
 	boardView,
 	isBoardEntry,
@@ -33,22 +33,43 @@ export function memoryStore(): ScoreStore {
 	return { load: () => [], save: () => {} };
 }
 
+export interface FileStoreFs {
+	readFileSync: typeof readFileSync;
+	writeFileSync: typeof writeFileSync;
+	renameSync: typeof renameSync;
+	rmSync: typeof rmSync;
+}
+
+const NODE_FS: FileStoreFs = { readFileSync, writeFileSync, renameSync, rmSync };
+
 /** A store in one JSON file (`HISCORES_FILE`); a missing or broken file is an empty board. */
-export function fileStore(path: string): ScoreStore {
+export function fileStore(path: string, fs: FileStoreFs = NODE_FS): ScoreStore {
 	return {
 		load() {
 			try {
-				const read: unknown = JSON.parse(readFileSync(path, 'utf8'));
+				const read: unknown = JSON.parse(fs.readFileSync(path, 'utf8'));
 				return Array.isArray(read) ? read.filter(isBoardEntry) : [];
 			} catch {
 				return [];
 			}
 		},
 		save(entries) {
-			// Written beside, then moved over: a crash mid-write never leaves half a board.
+			const json = JSON.stringify(entries);
 			const next = `${path}.next`;
-			writeFileSync(next, JSON.stringify(entries));
-			renameSync(next, path);
+			// Written beside, then moved over: a crash mid-write never leaves half a board.
+			// On Cloud Run's GCSFuse mount, rename over an existing object can fail; fall back to
+			// writing the target directly and clean up the temp file (#2128).
+			try {
+				fs.writeFileSync(next, json);
+				fs.renameSync(next, path);
+			} catch {
+				try {
+					fs.rmSync(next, { force: true });
+				} catch {
+					// Best-effort cleanup of the stray temp file.
+				}
+				fs.writeFileSync(path, json);
+			}
 		}
 	};
 }
