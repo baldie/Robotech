@@ -8,6 +8,10 @@
  * host's forwarded header (none without one), a 4 KB payload cap, a
  * per-socket message rate cap, and a heartbeat that drops a dead socket. A bad
  * message is dropped and counted; a socket that keeps sending them is closed.
+ *
+ * The room protocol is core's (core/net/mp/messages `MP_VERSION`, 8 since
+ * #2244), bundled in: a page refuses a relay on another version, so a bump
+ * there has to redeploy this server (the relay deploy fires on `src/server`).
  */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';

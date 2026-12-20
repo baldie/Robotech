@@ -93,6 +93,7 @@ describe("the other player's pilot in their colour (#1737)", () => {
 			form: 'fighter',
 			progress: 0,
 			stand: 0,
+			park: 0,
 			x: 3,
 			y: 0.25,
 			z: 4,
