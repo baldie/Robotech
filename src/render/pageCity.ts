@@ -1,0 +1,33 @@
+/**
+ * The city the page is in (#2265): the one every frame's city work reads (the
+ * U.N. Spacy hangars' doors and lifts, the glass, the depots, the ruins, the
+ * pilot's stage). A page reaches a city three ways, and each is its own:
+ *
+ * - `boot`: the page opened in it (`?biome=city`), built once at boot;
+ * - `arrival`: the space run's arrival entered it (#215);
+ * - `joined`: a multiplayer world's join built it (#2213), from the world's seed.
+ *
+ * Null in space. Plain data in, no engine: main.ts keeps the three and asks this.
+ */
+export interface PageCities<C> {
+	readonly boot: C | null;
+	readonly arrival: C | null;
+	readonly joined: C | null;
+}
+
+/** The city the page draws and plays in now, or null in space. */
+export function pageCity<C>(c: PageCities<C>): C | null {
+	return c.arrival ?? c.boot;
+}
+
+/**
+ * The query a multiplayer world's city is built from (#2213): the page's own,
+ * in the city, no waves, on the world's seed when it names one.
+ */
+export function joinSearch(search: string, seed: number | null): string {
+	const params = new URLSearchParams(search);
+	params.set('biome', 'city');
+	params.set('waves', 'off');
+	if (seed !== null) params.set('cityseed', String(seed));
+	return `?${params.toString()}`;
+}
