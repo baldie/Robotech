@@ -22,6 +22,8 @@ export interface IntroOverlay {
 	pollPads(pads: readonly (Gamepad | null)[]): void;
 	/** True once per launch press, for the next simulation step. */
 	consume(): boolean;
+	/** Triggers a normal single-player launch programmatically (e.g. from the join dialog). */
+	launch(): void;
 	/** Dismisses the title without launching single player (e.g. joining a multiplayer world). */
 	dismiss(): void;
 	/**
@@ -65,6 +67,7 @@ export function createIntroOverlay(
 	let shown = 0;
 	let armed = false;
 	let pressed = false;
+	let dismissed = false;
 	let phase: IntroPhase = 'title';
 	let inUse = device;
 	document.body.dataset['intro'] = phase;
@@ -131,7 +134,9 @@ export function createIntroOverlay(
 			pressed = false;
 			return was;
 		},
+		launch,
 		dismiss() {
+			dismissed = true;
 			armed = false;
 			events.abort();
 			phase = 'flight';
@@ -141,6 +146,7 @@ export function createIntroOverlay(
 			root.setAttribute('aria-hidden', 'true');
 		},
 		update(next, device) {
+			if (dismissed) return;
 			if (armed && device !== inUse) prompt.textContent = launchPrompt(device, scheme());
 			inUse = device;
 			if (next === phase) return;

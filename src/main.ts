@@ -964,10 +964,7 @@ if (overlay && pickMpJoin(search)) {
 					serverUrl,
 					introRoot,
 					onPlaySinglePlayer: () => {
-						soundtrack.play();
-						canvas.focus({ preventScroll: true });
-						input.calibrate();
-						overlay.dismiss();
+						overlay.launch();
 					},
 					onJoin: (joined) => {
 						overlay.dismiss();
