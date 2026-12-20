@@ -22,6 +22,7 @@ export function sameParked(a: ParkedCraft | null | undefined, b: ParkedCraft | n
 		a.form === b.form &&
 		a.progress === b.progress &&
 		a.stand === b.stand &&
+		a.park === b.park &&
 		a.x === b.x &&
 		a.y === b.y &&
 		a.z === b.z &&
@@ -59,6 +60,7 @@ export function packParked(k: ParkedCraft): ParkedCraft {
 		form: k.form,
 		progress: tenk(k.progress),
 		stand: tenk(k.stand),
+		park: tenk(k.park),
 		x: mm(k.x),
 		y: mm(k.y),
 		z: mm(k.z),

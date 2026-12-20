@@ -31,6 +31,7 @@ function poseAt(tick: number, x: number): Pose {
 		form: 'fighter',
 		progress: 0,
 		stand: 0,
+		park: 0,
 		x,
 		y: 50,
 		z: 0,

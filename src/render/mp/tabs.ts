@@ -320,7 +320,8 @@ export function startMpTabs(
 					root,
 					meshes: root.getChildMeshes(),
 					...(forms && {
-						form: (progress: number, stand: number) => forms.pose(progress, STILL, stand)
+						form: (progress: number, stand: number, park: number) =>
+							forms.pose(progress, STILL, stand, park)
 					}),
 					dispose() {
 						entries.dispose();
