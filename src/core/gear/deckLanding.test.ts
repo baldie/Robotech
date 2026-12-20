@@ -14,7 +14,7 @@ import { stepGuardian } from '../guardian/guardian';
 import { gunAim } from '../guardian/view';
 import { PROMETHEUS_DECK } from '../intro/launch';
 import { STEP_MS } from '../loop';
-import { multiply, type Quat } from '../math';
+import { multiply, rotateVector, type Quat } from '../math';
 import type { GuardianCode } from '../net';
 import { buildCityRules } from '../net/cityRules';
 import { buildSpaceRules, cityRulesData, spaceRulesData } from '../net/rules';
@@ -190,5 +190,19 @@ describe('touchdown on the city ground the gear measures (#1513, #2266)', () => 
 		const span = hw!.spans.reduce((a, b) => (b.length > a.length ? b : a));
 		expect(floorAt(rules, span.x, span.z)).toBeCloseTo(hw!.y, 0);
 		expectTouchdown(rules, { x: span.x, z: span.z, psi: span.yaw });
+	});
+});
+
+describe('`?at=deck`, the capture pose over the Prometheus deck (#2266)', () => {
+	it('starts gear down and, throttle shut, sets down on the deck with no hit', () => {
+		const rules = buildSpaceRules(spaceRulesData('?intro=0&at=deck'), code);
+		const start = createRun(rules, 'title');
+		const f = rotateVector(start.craft.orientation, { x: 0, y: 0, z: 1 });
+		expect(f.x).toBeGreaterThan(0.99);
+		expect(f.y).toBeLessThan(0);
+		const { run, steps } = flyFor(start, rules, 6);
+		expect(steps.some((s) => s.landing?.touchdown)).toBe(true);
+		expect(run.death.hits).toBe(0);
+		expect(run.wheels).toMatchObject({ taxi: true });
 	});
 });

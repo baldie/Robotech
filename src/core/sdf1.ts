@@ -74,6 +74,9 @@ export interface SpawnPose {
  * turned to face it, for the hull side-on at a middle distance (#183).
  * `?at=close` is about 150 m off the same flank, looking down its length at
  * a slant, for the plating on a close pass (#207).
+ * `?at=deck` (#2266, a capture pose) is low and slow over the Prometheus's
+ * deck, aft and heading for the bow, the nose a touch down: the gear comes
+ * down and, the throttle shut, it sets down on the deck.
  * Anything else is the free-flight spawn.
  */
 export function pickSpawn(search: string): SpawnPose {
@@ -109,6 +112,23 @@ export function pickSpawn(search: string): SpawnPose {
 		return {
 			position: shipPoint({ x: -260, y: -160, z: 245 + 24 }),
 			orientation: { x: 0, y: Math.sin(turn), z: 0, w: Math.cos(turn) }
+		};
+	}
+	if (at === 'deck') {
+		// Over carrier 1011's deck (collision/sdf1b: x -427..-47, top -117.9, z
+		// 104.6..235.3) ahead of its island, 12 m up, nose along +X and 6 degrees down.
+		const yaw = Math.PI / 4,
+			pitch = (6 * Math.PI) / 360;
+		return {
+			position: { x: shipLength(-262), y: shipLength(-117.9) + 12, z: shipLength(170) },
+			// A yaw of +90 degrees, then the nose down about the wings.
+			orientation: {
+				x: Math.cos(yaw) * Math.sin(pitch),
+				y: Math.sin(yaw) * Math.cos(pitch),
+				z: -Math.sin(yaw) * Math.sin(pitch),
+				w: Math.cos(yaw) * Math.cos(pitch)
+			},
+			speed: 40
 		};
 	}
 	return { position: { ...SPAWN_POSITION }, orientation: { x: 0, y: 0, z: 0, w: 1 } };
