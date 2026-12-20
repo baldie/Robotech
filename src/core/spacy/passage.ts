@@ -46,7 +46,7 @@ export type PassageDoorTuning = typeof PASSAGE_DOOR;
 const idle = (l: SpacyLift) => !l.inside && !l.ride && l.deck <= 0;
 
 /** Whether the pilot at `at` stands near a passage's door. */
-function nearDoor(h: SpacyHangar, at: Vec3, t: PassageDoorTuning): boolean {
+export function nearDoor(h: SpacyHangar, at: Vec3, t: PassageDoorTuning): boolean {
 	const p = h.passage;
 	if (!p) return false;
 	const d = p.door.at;
@@ -61,13 +61,15 @@ export function inHangarInstance(h: SpacyHangar, at: Vec3): boolean {
 /**
  * One fixed tick of the player's passage door (#1773), after the lift's
  * (`stepLifts`): `pilot` is their pilot's soles on foot, or null in the machine.
+ * `spareAt` is the hangar an untouched spare waits in, if any (core/spacy/step).
  */
 export function stepPassage(
 	hangars: readonly SpacyHangar[],
 	lift: SpacyLift,
 	pilot: Vec3 | null,
 	dtMs: number,
-	t: PassageDoorTuning = PASSAGE_DOOR
+	t: PassageDoorTuning = PASSAGE_DOOR,
+	spareAt: number | null = null
 ): SpacyLift {
 	if (!hangars.length) return lift;
 	let rec = lift;
@@ -75,6 +77,10 @@ export function stepPassage(
 	if (pilot) {
 		const at = hangars.findIndex((h) => nearDoor(h, pilot, t) || inHangarInstance(h, pilot));
 		if (at >= 0 && at !== rec.hangar && idle(rec)) rec = { ...rec, hangar: at, heldMs: 0 };
+		// The deck is down only for the untouched spare waiting in `spareAt` (#2159): no machine of theirs
+		// is parked below, so the record may follow the pilot to another depot's door, deck up there.
+		else if (at >= 0 && at !== rec.hangar && spareAt === rec.hangar && !rec.inside && !rec.ride)
+			rec = { ...rec, hangar: at, deck: 0, door: 0, heldMs: 0, passage: 0 };
 		const h = hangars[rec.hangar];
 		if (h) {
 			open = nearDoor(h, pilot, t);
