@@ -54,3 +54,7 @@ Add to this each run; do not redo it. Link sources.
 
 ## Game references (2026-12-19)
 - **Carrier catapult launch feel** (*Ace Combat*, *Armored Core VI*, *Zone of the Enders*): weight-to-power contrast between standing locked on the deck and exploding down the rail — steam/rail bursts, directional runway strobes, and distant battle audio grounding the first 10 seconds without delaying control (#2140, #2141, #2142).
+
+## Sound design & acoustics (2026-12-20)
+- **Tunnel acoustics & Doppler flybys** (*Ace Combat 7* Space Elevator / tunnel runs, *Forza* / *Need for Speed*): dense early reflections (~35 ms slapback) plus trapped low-mid resonance turn an existing concrete underpass into an unmistakable acoustic event, mirroring `#719` (muffled indoors) (#2225). Real-time radial-velocity Doppler pitch shift on close enemy flybys sells speed without adding voices or HUD clutter (#2227).
+- **GU-11 55 mm gun pod acoustic signature:** the VF-1's 55 mm Howard GU-11 three-barrel gatling (`Canon.md`, https://macross.anime.net/wiki/VF-1_Valkyrie ) fires artillery-scale rounds; spent 55 mm brass casings clattering on concrete a split second after a burst delivers Nijman's "second beat" permanence and sells mecha scale (#2226).
