@@ -14,14 +14,20 @@
  *   hand goes to it on the pile.
  * - **Minmei's tape** (#450) is core/run's, through the record store's door.
  * - **A window doll** (#1483, city/windowDolls): the hand goes through its
- *   own pane, which the fist breaks on the way in, at the pane's middle.
+ *   own pane, which the fist breaks on the way in, to the doll (#2272).
  *
  * Not a building that has fallen: its pickups are on the rubble or buried.
  * Engine-free.
  */
 import { interiorFor, type StreetDoor, type XZ } from '../city/interior';
 import type { CityLayout } from '../city/layout';
-import { pickupFloors, protocultureCounts, type Pickup } from '../city/protoculture';
+import {
+	PICKUP_HOVER,
+	PICKUP_KINDS,
+	pickupFloors,
+	protocultureCounts,
+	type Pickup
+} from '../city/protoculture';
 import type { WindowDoll } from '../city/windowDolls';
 import type { Vec3 } from '../math';
 import { REACH_AT, type ReachTarget } from './reach';
@@ -39,16 +45,20 @@ export interface ReachSource {
 	shown?(p: { readonly id: string; readonly building: number }): boolean;
 }
 
-/** What a Battloid reaches in for to take window doll `d` (#1483): its pane's middle, `inset` in. */
-export function windowTarget(d: WindowDoll, at = REACH_AT): ReachTarget {
-	const w = d.window;
+/**
+ * What a Battloid reaches in for to take window doll `d` (#1483): the doll
+ * itself, through its pane. The hand goes to the doll's middle, over its spot
+ * and half its height over its hover (#2272: aimed at the pane's middle, it
+ * passed well over the doll, by the sill).
+ */
+export function windowTarget(d: WindowDoll): ReachTarget {
 	return {
 		id: d.id,
 		kind: 'protoculture',
 		through: 'window',
-		hand: { x: w.x - w.out[0] * at.inset, y: w.y, z: w.z - w.out[1] * at.inset },
+		hand: { x: d.x, y: d.y + PICKUP_HOVER + PICKUP_KINDS[d.kind].height / 2, z: d.z },
 		building: d.building,
-		window: w
+		window: d.window
 	};
 }
 
@@ -176,7 +186,7 @@ export function createReachFinder(
 			if (found.collected.has(d.id) || fallen(d.building)) continue;
 			const b = layout.buildings[d.building];
 			if (!b || lotDistance(b.lot, from.x, from.z) > radius) continue;
-			out.push(windowTarget(d, at));
+			out.push(windowTarget(d));
 		}
 		for (const p of found.loose(from.x, from.z, radius))
 			out.push({
