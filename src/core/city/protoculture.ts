@@ -50,6 +50,13 @@ export const PICKUP_KINDS = {
 
 export type PickupKind = keyof typeof PICKUP_KINDS;
 
+/**
+ * A doll's foot over its floor spot (m): it hovers about knee high
+ * (render/city/pickupView draws it there; a Battloid's hand reaches for it,
+ * core/guardian/reachTargets).
+ */
+export const PICKUP_HOVER = 0.55;
+
 export interface Pickup {
 	/** `<building>.<floor>`: one a floor, stable across visits. */
 	readonly id: string;

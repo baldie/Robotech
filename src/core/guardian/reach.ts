@@ -141,6 +141,17 @@ export const reachesLow = (handY: number, soles: number, tuning: ReachTuning): b
 	handY - soles < tuning.kneelBelow;
 
 /**
+ * Where on plan a target's offer is measured to (#2272): a window doll's
+ * opening, `inset` in past its pane, as before the hand went on in to the doll
+ * itself (the lean takes it the rest of the way); anything else, the hand's.
+ */
+function offeredAt(t: ReachTarget): { readonly x: number; readonly z: number } {
+	const w = t.window;
+	if (!w) return t.hand;
+	return { x: w.x - w.out[0] * REACH_AT.inset, z: w.z - w.out[1] * REACH_AT.inset };
+}
+
+/**
  * The context button's reach offer (#701) for a machine whose pivot is at
  * `at`, soles at `soles`, facing `forward`: of `targets`, the one most nearly
  * in front (facing wins over distance, David; the nearer of two as nearly in
@@ -167,8 +178,9 @@ export function reachOffer(
 	for (const t of targets) {
 		const h = t.hand.y - soles;
 		if (h < tuning.low || h > tuning.high) continue;
-		const dx = t.hand.x - at.x;
-		const dz = t.hand.z - at.z;
+		const o = offeredAt(t);
+		const dx = o.x - at.x;
+		const dz = o.z - at.z;
 		const d = Math.hypot(dx, dz);
 		if (d > tuning.arm) continue;
 		const c = d < 1e-6 ? 1 : (dx * fx + dz * fz) / d;
