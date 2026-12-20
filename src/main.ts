@@ -153,7 +153,7 @@ import {
 import { chainSfx, createShieldAudio } from './ui/shieldAudio';
 import { startMusic } from './ui/music';
 import { createEngineAudio } from './ui/engineAudio';
-import { intruderVoice, pickRolloff, voiceAt } from './core/audio/intruder';
+import { closingSpeed, intruderVoice, pickRolloff, voiceAt } from './core/audio/intruder';
 import {
 	FOE_SOUND_IDLE,
 	hearFoes,
@@ -1982,6 +1982,8 @@ const shopMarker = createShopMarks(pickShopMarks(search) ? shopMarkElement(hud) 
 let contact = false;
 /** Ms the boss's lock warning still sounds (#1395): set by its `lock` event, ended by its `salvo`. */
 let bossLockMs = 0;
+let prevVoicedKey: number | 'lead' | 'intruder' | null = null;
+let prevVoicedDist: number | null = null;
 const ending = createEnding(hud);
 // Hit-stop and the ink impact frame (#263, standard since David's call of
 // 2026-12-09): a hard shield hit freezes everything for an instant.
@@ -5072,10 +5074,31 @@ engine.runRenderLoop(() => {
 	// The nearest foe still up (#971 S4): the lead or any escort, as its model's voice says.
 	const hearer = observe(camera);
 	const voiced = nearestVoiced(run, alpha, hearer.eye);
+	const activeAt = voiced
+		? voiced.at
+		: run.mission.intruder?.visible && run.mission.phase !== 'ended'
+			? between(
+					run.missionBefore.intruder?.position ?? run.mission.intruder.position,
+					run.mission.intruder.position,
+					alpha
+				)
+			: null;
+	const voicedKey: number | 'lead' | 'intruder' | null = voiced
+		? (voiced.foe.id ?? 'lead')
+		: activeAt
+			? 'intruder'
+			: null;
+	const voicedDist = activeAt
+		? Math.hypot(activeAt.x - hearer.eye.x, activeAt.y - hearer.eye.y, activeAt.z - hearer.eye.z)
+		: null;
+	if (voicedKey !== prevVoicedKey) prevVoicedDist = null;
+	const radial = paused || voicedDist === null ? 0 : closingSpeed(prevVoicedDist, voicedDist, dt);
+	prevVoicedKey = voicedKey;
+	prevVoicedDist = voicedDist;
 	engineSound.intruder(
 		voiced
-			? podVoice(voiceAt(voiced.at, hearer, intruderRolloff), voiced.foe, voiced.model)
-			: intruderVoice(run.missionBefore, run.mission, alpha, hearer, intruderRolloff)
+			? podVoice(voiceAt(voiced.at, hearer, intruderRolloff, radial), voiced.foe, voiced.model)
+			: intruderVoice(run.missionBefore, run.mission, alpha, hearer, intruderRolloff, radial)
 	);
 	// The city foes' guns and joints (#482), heard from the camera: on foot (#960),
 	// the shoulder camera by the pilot, not the chase seat by the parked machine,
