@@ -41,6 +41,17 @@ export interface LegRig {
 	 * a pod's reverse-jointed one. Absent: back.
 	 */
 	readonly forward?: boolean;
+	/**
+	 * Rad: foot pitch in model space that levels the sole when the figure is
+	 * modelled toes-down (#2158, the Male Power Armor). Absent: 0.
+	 */
+	readonly solePitch?: number;
+	/**
+	 * Metres: where the levelled sole sits in model space above y = 0 (#2158);
+	 * `podPose` lowers the body and bends the knee so both soles meet the street.
+	 * Absent: 0.
+	 */
+	readonly soleY?: number;
 }
 
 /** How a model's mesh is cut into its parts, and where its joints are. Metres, model space. */
@@ -204,13 +215,17 @@ export const BATTLESUIT_RIG: PodRig = {
 		hip: { y: 7.3, z: 0.5 },
 		knee: { y: 3.7, z: 0.7 },
 		ankle: { y: 2.1, z: 0.5 },
-		forward: true
+		forward: true,
+		solePitch: -0.253,
+		soleY: 0.77
 	},
 	legB: {
 		hip: { y: 7.25, z: 0.25 },
 		knee: { y: 3.7, z: 0.4 },
 		ankle: { y: 2.1, z: 0.2 },
-		forward: true
+		forward: true,
+		solePitch: -0.297,
+		soleY: 0.67
 	},
 	// The hip drums (6.7 to 7.8 m up) and the arms' lowest reach (6.5 m) stay with the body.
 	hipCut: 6.6,
@@ -613,10 +628,12 @@ export function podPose(
 		return out;
 	}
 	const w = gaitWeight(speed, walk);
+	// When a figure's levelled soles sit above y = 0 (#2158), lower the body so the higher sole meets the street.
+	const baseLift = -Math.max(legOf(rig, 0).soleY ?? 0, legOf(rig, 1).soleY ?? 0);
 	// The body: lowest a little after each landing (mid-stance), highest in the float.
 	const p = stride / step - Math.floor(stride / step);
 	const rise = 0.5 - 0.5 * Math.cos(2 * Math.PI * (p - walk.duty));
-	out.lift = w * (-walk.sink + walk.bob * rise);
+	out.lift = baseLift + w * (-walk.sink + walk.bob * rise);
 	out.roll = w * walk.sway * Math.cos((Math.PI * stride) / step);
 	const limp = mien?.limp ?? null;
 	if (limp !== null) {
@@ -638,12 +655,14 @@ export function podPose(
 			if (foot.dy > 0) foot.pitch = LIMP.toe;
 		}
 		const tap = side === 0 ? prod : 0;
+		const soleY = leg.soleY ?? 0;
+		const solePitch = leg.solePitch ?? 0;
 		// The street is fixed; the body moved by `lift`, so the target moves against it.
 		solveLeg(
 			leg,
-			leg.ankle.y + w * foot.dy + tap * PROD.up - out.lift,
+			leg.ankle.y + w * foot.dy + tap * PROD.up - (out.lift + soleY),
 			leg.ankle.z + w * foot.dz + tap * PROD.reach,
-			w * foot.pitch + tap * PROD.toe,
+			solePitch + w * foot.pitch + tap * PROD.toe,
 			out.turns,
 			side * 3
 		);
