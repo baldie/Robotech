@@ -6,6 +6,7 @@ Mach’s working memory lives on the **`mach-data`** branch, which Mach pushes t
 
 | File | What it holds |
 | --- | --- |
+| `roundtable.json` | [Board checkpoint](roundtable.md) for hourly checks, independent of the performance run lock. |
 | `lock.json` | The live run: `{ "run": "mach-<utc stamp>", "started": "<ISO time>" }`. Pushed first; a lost push race means another run owns this slot. Cleared at the end. |
 | `last-run.json` | The last finished run: id, start and end time, commit measured, outcome in one line. |
 | `reference.json` | The known-good reference per scenario and device: commit, date and numbers. Moved only by a recorded experiment or a stated reason. |

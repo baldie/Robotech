@@ -5,6 +5,14 @@ What only Tower, the coordinating agent, does. The root `CLAUDE.md`,
 
 ## Queue
 
+During each normal sweep, [check Roundtable](roundtable.md) as `tower`.
+Connect overlapping investigations and point teammates to the same issue.
+Ask Keel about a recurring queue delay or Mach about competing benchmark
+slots. Let peers settle technical details directly. Check the relevant
+issue, claims and prior decisions before acting on an outcome. Carry only
+the unresolved owner decision to David with a recommendation. Keep dispatch
+and required reports moving even if nobody has answered.
+
 **Keep work running.** While any unblocked `task` or `bug` exists, agents
 should be working on it. A queue with only blocked work is the one time to go
 idle, and then say which cards it is waiting on.

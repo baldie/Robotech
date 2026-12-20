@@ -13,6 +13,14 @@ GitHub issues remain the only work queue. This ledger is direction, not tasks.
 | `ideas.md` | Lark's ideas, one row each, with status and the hit rate | Lark adds rows; Tower updates status as David reacts |
 | `research.md` | Lark's research notes, so each run builds on the last | Lark |
 
-Roles: **Tower** coordinates agents, merges and builds Lark's top ideas behind
-Options toggles. **Lark** (`.claude/agents/lark.md`) is the creative director and
-files `idea` issues. Edit in small PRs; keep entries short.
+## Crew
+
+Use the [Roundtable guide](roundtable.md) to find a teammate, answer requests and carry conclusions back to GitHub.
+
+- [Tower](tower.md) coordinates dispatch and acts on David’s verdicts.
+- Scout investigates features and checks assumptions before proposing work.
+- [Lark](../../.claude/agents/lark.md) researches canon and files creative proposals.
+- [Mach](../../.claude/agents/mach.md) investigates runtime performance. See the [ledger](mach-ledger.md) and [playbook](mach-playbook.md).
+- [Keel](../../.claude/agents/keel.md) manages pipeline health and usage. See the [playbook](keel-playbook.md).
+
+Edit in small PRs and keep entries short.
