@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decideNudge, lastNudgeAt } from './nudge.ts';
+import { decideNudge, lastNudgeAt, nudgeTarget } from './nudge.ts';
 
 const NOW = '2026-12-10T15:00:00Z';
 const d = (number: number, daysOld: number, blocking = false) => ({
@@ -78,4 +78,20 @@ describe('lastNudgeAt', () => {
 	it('is null when the bot never nudged', () => {
 		expect(lastNudgeAt([{ author: 'baldie', body: MARK, createdAt: NOW }])).toBeNull();
 	});
+});
+
+it('sends the digest to one open decision, prioritizing old blockers', () => {
+	expect(nudgeTarget([])).toBeUndefined();
+	expect(nudgeTarget([d(1, 10), d(2, 2, true), d(3, 4, true)])).toBe(3);
+	expect(nudgeTarget([d(1, 1), d(2, 2)])).toBe(2);
+});
+
+it('keeps the latest REST bot marker even when the previous target closed', () => {
+	const body = '<!-- autonomy-nudge -->';
+	const last = lastNudgeAt([
+		{ author: 'github-actions[bot]', body, createdAt: NOW },
+		{ author: 'github-actions[bot]', body, createdAt: d(1, 3).createdAt }
+	]);
+	expect(last).toBe(NOW);
+	expect(decideNudge({ decisions: [d(5, 3, true)], now: NOW, lastNudgeAt: last }).send).toBe(false);
 });

@@ -231,7 +231,7 @@ on `main` under the area's paths since its last scan, the oldest scan breaking
 ties. `npm run coverage:stamp -- <area> "<result>" --sha <main sha>` records
 the scan on the `autonomy-ledger` branch with git plumbing. The areas are
 `tools/autonomy/coverage-areas.json`: add one when a new system lands outside
-every area's paths. Each run reports one line on #1163. Standalone bug
+every area's paths. Each run logs one line in its own execution output. Completed scans update the autonomy ledger. Standalone bug
 consumers run `tools/autonomy/bug-consumer.md`.
 
 **Bugs found by agents: repro first.** A builder that takes an
@@ -246,5 +246,10 @@ queues the bug again.
 
 ## Pause and resume
 
-**Pause or resume the autonomous runner** by commenting `pause` or `resume` on
-the pinned issue labelled `autonomy-control`. The daily nudge posts there too.
+**Pause or resume the autonomous runner** — David can still comment `pause` or `resume` directly on [the closed control
+thread](https://github.com/baldie/Robotech/issues/43). Leave it closed and
+unlocked. Dispatch reads the latest standalone owner command by number,
+regardless of labels or issue state. When paused or unable to read control
+state, start no new workers. This does not terminate in-flight work.
+Keep reports on Roundtable. When due, the daily reminder mentions David on
+one pending decision, preferring the oldest blocker.

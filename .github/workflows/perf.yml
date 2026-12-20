@@ -1,8 +1,8 @@
 # The frame-time trend (#1431). On every push to main: build, fly the fixed
 # seeded route (`npm run perf -- --record`, tools/perf), append the run to
 # perf/main.jsonl on the decision-media branch, and when p95 frame time or draw
-# calls rise more than 25% against the median of the last 10 main runs, post
-# one comment on the pinned performance issue naming the commit range.
+# calls rise more than 25% against the median of the last 10 main runs, show
+# the commit range in the job summary once the persistence rule is met.
 #
 # A trend, never a gate: runner timing is noisy. Its own workflow, so CI, the
 # merge sweep, the deploy catch-up and the release gate never wait on it, and
@@ -17,7 +17,6 @@ on:
 
 permissions:
   contents: write # push perf/main.jsonl to decision-media
-  issues: write # comment on the pinned performance issue
 
 concurrency:
   group: perf-trend
@@ -52,6 +51,4 @@ jobs:
       - run: npm run build
       - run: npm run perf -- --record
         env:
-          GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          PERF_ISSUE: '1454' # the "Performance trend" issue

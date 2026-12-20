@@ -1,5 +1,5 @@
 // The one buzz David gets (spec §3): when decision cards pile up, age, or block,
-// at most once a day, as a comment on the pinned autonomy-control issue.
+// at most once a day, as a comment on a pending decision.
 // Runs in GitHub Actions with plain Node 26: erasable TypeScript, node: only.
 //
 // CLI: needs GH_TOKEN and GH_REPO; reads issues with `gh`, posts if due.
@@ -25,8 +25,15 @@ const BOT = 'github-actions';
 export function lastNudgeAt(
 	comments: { author: string; body: string; createdAt: string }[]
 ): string | null {
-	const own = comments.filter((c) => c.author === BOT && c.body.includes(MARKER));
-	return own.length > 0 ? own[own.length - 1]!.createdAt : null;
+	const own = comments.filter(
+		(c) => (c.author === BOT || c.author === BOT + '[bot]') && c.body.includes(MARKER)
+	);
+	return (
+		own
+			.map((c) => c.createdAt)
+			.sort()
+			.at(-1) ?? null
+	);
 }
 
 export function decideNudge(input: {
@@ -61,6 +68,16 @@ function gh(args: string[]): string {
 	return execFileSync('gh', args, { encoding: 'utf8' });
 }
 
+// Keep one destination for the digest. Prefer a blocker, then the oldest card.
+export function nudgeTarget(decisions: OpenDecision[]): number | undefined {
+	return [...decisions].sort(
+		(a, b) =>
+			Number(b.blocking) - Number(a.blocking) ||
+			Date.parse(a.createdAt) - Date.parse(b.createdAt) ||
+			a.number - b.number
+	)[0]?.number;
+}
+
 function main(): void {
 	const decisions = (
 		JSON.parse(
@@ -82,36 +99,30 @@ function main(): void {
 		createdAt: i.createdAt,
 		blocking: i.labels.some((l) => l.name === 'blocking')
 	}));
-	const control = JSON.parse(
-		gh([
-			'issue',
-			'list',
-			'--label',
-			'autonomy-control',
-			'--state',
-			'open',
-			'--limit',
-			'1',
-			'--json',
-			'number'
-		])
-	) as { number: number }[];
-	if (control.length === 0) throw new Error('no open issue labelled autonomy-control');
-	const issue = control[0]!.number;
-	const comments = JSON.parse(gh(['issue', 'view', String(issue), '--json', 'comments'])) as {
-		comments: { author: { login: string } | null; body: string; createdAt: string }[];
-	};
-	const result = decideNudge({
-		decisions,
-		now: new Date().toISOString(),
-		lastNudgeAt: lastNudgeAt(
-			comments.comments.map((c) => ({
-				author: c.author?.login ?? '',
-				body: c.body,
-				createdAt: c.createdAt
-			}))
-		)
-	});
+	const issue = nudgeTarget(decisions);
+	const now = new Date().toISOString();
+	if (issue === undefined || !decideNudge({ decisions, now, lastNudgeAt: null }).send) {
+		console.log('no nudge due');
+		return;
+	}
+	// The last destination may already be closed. Read recent bot markers across
+	// the repo, keeping the existing cooldown even when the target changes.
+	const since = new Date(Date.parse(now) - MIN_GAP).toISOString();
+	const recent = gh([
+		'api',
+		'--paginate',
+		`repos/{owner}/{repo}/issues/comments?since=${since}&per_page=100`,
+		'--jq',
+		`.[] | select(.user.login == "github-actions[bot]" and (.body | contains("${MARKER}"))) | {author:.user.login,body:.body,createdAt:.created_at} | @json`
+	]);
+	const last = lastNudgeAt(
+		recent
+			.trim()
+			.split('\n')
+			.filter(Boolean)
+			.map((line) => JSON.parse(line))
+	);
+	const result = decideNudge({ decisions, now, lastNudgeAt: last });
 	console.log(result.send ? `nudging on #${issue}` : 'no nudge due');
 	if (result.send) gh(['issue', 'comment', String(issue), '--body', result.message]);
 }

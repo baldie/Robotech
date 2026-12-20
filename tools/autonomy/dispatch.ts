@@ -67,6 +67,7 @@
 //    when the choice is still open.
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { isDavidsOwnWords, type AuthoredComment } from './agent-comment.ts';
 import { APP, mintInstallationToken } from './app-token.ts';
 import {
 	checksGreen,
@@ -777,7 +778,17 @@ export interface Item {
 	position?: number;
 }
 
+// Owner commands stay readable on the archived control thread after closure.
+// Read in chronological order. Neither an app nor a crew message may resume work.
+export function dispatchPaused(comments: AuthoredComment[]): boolean {
+	const latest = [...comments]
+		.reverse()
+		.find((c) => /^(pause|resume)$/i.test(c.body.trim()) && isDavidsOwnWords(c));
+	return latest?.body.trim().toLowerCase() === 'pause';
+}
+
 export interface Plan {
+	paused?: boolean;
 	cap: number;
 	localCap: number;
 	reviewCap: number;
@@ -801,6 +812,7 @@ export interface Plan {
 
 /** The whole dispatch, from what GitHub says now. Pure. */
 export function plan(input: {
+	paused?: boolean;
 	/** Every open issue (not PRs). */
 	issues: Issue[];
 	/** Open agent PRs: `issue-*` and `claude/*` heads in this repo, drafts included. */
@@ -988,7 +1000,7 @@ export function plan(input: {
 		for (const item of items) {
 			if (item.local && localRoom <= 0) {
 				skipped.push({ number: item.number, reason: LOCAL_FULL });
-			} else if (taken < room) {
+			} else if (!input.paused && taken < room) {
 				next.push(item);
 				taken++;
 				if (item.local) localRoom--;
@@ -1013,12 +1025,13 @@ export function plan(input: {
 		cap,
 		localCap,
 		reviewCap,
-		reviewFree,
+		reviewFree: input.paused ? 0 : reviewFree,
 		at: input.now.toISOString(),
 		inFlight,
-		free,
+		...(input.paused ? { paused: true } : {}),
+		free: input.paused ? 0 : free,
 		next,
-		queue,
+		queue: input.paused ? [] : queue,
 		skipped: skipped.sort((a, b) => a.number - b.number),
 		planned: input.planned ?? [],
 		waiting: waitingOnDavid(input),
@@ -1050,6 +1063,7 @@ export function render(p: Plan): string {
 	const local = p.inFlight.filter((s) => s.local && s.kind !== 'follow-up').length;
 	const reviewers = p.inFlight.filter((s) => s.review).length;
 	const out = [
+		...(p.paused ? ['PAUSED by David. No new starts until resume on #43.'] : []),
 		`Dispatch at ${p.at}, CAP ${p.cap}, LOCAL_CAP ${p.localCap}, REVIEW_CAP ${p.reviewCap}`,
 		'',
 		`In flight: ${p.inFlight.length - reviewers} building, ${reviewers} reviewing (local ${local} of ${p.localCap})`
@@ -1280,7 +1294,19 @@ async function readGithub(repo: string, token: string, now: Date): Promise<Plan>
 			number: r.number,
 			body: `${r.title}\n${r.body ?? ''}`
 		}));
+	const commands = await pages<{
+		user: { id: number } | null;
+		body: string;
+		performed_via_github_app?: { slug: string } | null;
+	}>('/issues/43/comments');
 	return plan({
+		paused: dispatchPaused(
+			commands.map((c) => ({
+				userId: c.user?.id ?? 0,
+				body: c.body,
+				viaApp: c.performed_via_github_app?.slug ?? null
+			}))
+		),
 		issues,
 		prs,
 		open,

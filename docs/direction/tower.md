@@ -5,6 +5,11 @@ What only Tower, the coordinating agent, does. The root `CLAUDE.md`,
 
 ## Queue
 
+Honor a paused dispatch or a failed control read. Start no new work in
+either case, even from Queue. On a normal sweep, relay worker flow problems
+to Keel on Roundtable and review changed reports from Keel, Mach and Lark.
+Create or update issues only for concrete work with a clear end condition.
+
 During each normal sweep, [check Roundtable](roundtable.md) as `tower`.
 Connect overlapping investigations and point teammates to the same issue.
 Ask Keel about a recurring queue delay or Mach about competing benchmark

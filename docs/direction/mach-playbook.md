@@ -18,7 +18,7 @@ A run is healthy when p95 interval holds 16.67 ms, critical-path p95 is ≤13.33
 
 | Question | Tool | Notes |
 | --- | --- | --- |
-| Did main get slower? | `perf/main.jsonl` on `decision-media`, written by the `Perf trend` job; comments on #1454 | p95 frame time and draw calls against the median of the last 10 comparable main runs, 25% threshold. Runner timing is noisy: a lead only. Keep a known-good reference (ledger `reference.json`) so small cumulative losses stay visible. |
+| Did main get slower? | `perf/main.jsonl` on `decision-media`, written by the `Perf trend` job and its run summary. Review each new flagged range once against the persistence rule, store the last reviewed SHA on mach-data and share confirmed changes on Roundtable | p95 frame time and draw calls against the median of the last 10 comparable main runs, 25% threshold. Runner timing is noisy: a lead only. Keep a known-good reference (ledger `reference.json`) so small cumulative losses stay visible. |
 | How does motion feel? | `npm run perf` | Fixed seeded route, fake clock, real rendering. `--phone`, `--ghosts 0\|1\|7` (#1808: scripted remote craft measure rendering cost only), `--json` for every frame. |
 | What does a fixed view cost? | `npm run perf:city` | Steady-state poses (`roofs`, `street`, `canyon`, `towers`, `breakables`, `spare`…): interval, step and render CPU, GPU where available, draw calls, meshes, triangles. `--reps`, `--query <switch>`, `--breakdown`, `--live`, `--phone`, `--dist <other build>`. |
 | Is the change lossless? | `npm run perf:same -- --before <dist>` | Pixel diff per pose against a noise floor of two loads of the same build. |

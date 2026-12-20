@@ -69,6 +69,7 @@ Drop any candidate that fails.
 
 ## How to file
 - File **3 to 5** issues per run (David, 2026-12-18: daily, fewer cards), quality over quantity.
+- **Completion:** Name the verdict needed and the observable result that settles the card.
 - **Title:** `Idea: <what the player experiences>`.
 - **Labels:** `task`, `agent-proposed`, `idea`, `decision`, and exactly one `taste:<category>` from materials, silhouettes, ui, colour-lighting, audio and pacing. Don't invent labels.
 - **Body:** the first line is `<!-- creative-direction -->`. Then these sections:
@@ -87,7 +88,7 @@ Drop any candidate that fails.
         - **B: Drop** it. It is closed and logged in `CutList.md`.
         - **C: Change**: put `C` on the first line and your note under it. Tower rewrites the idea to match, then builds it.
         - **D: Something else: talk to Tower**: a question or a new direction. Tower raises it in chat, then revises the card.
-- Then post ONE ranked summary comment on the pinned `autonomy-control` issue (#43), with your top 3 marked. Ranking tells Tower your preference. David’s verdict and the dispatch queue govern what gets built.
+- Then publish one ranked Roundtable report linking the new decision cards, with your top 3 marked. Ranking tells Tower your preference. David’s verdict and the dispatch queue govern what gets built.
 
 ## Update your ledger
 Open one small PR as the app, touching only `docs/direction/ideas.md` and `docs/direction/research.md`:
