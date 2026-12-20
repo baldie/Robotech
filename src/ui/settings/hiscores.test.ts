@@ -1,6 +1,6 @@
 // The high-score board on the page (#1589, Slice 3, written first): the menu's
 // rows, the fetch and the post, and this device's own lines.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { BoardEntry, BoardView, ScorePost } from '../../core/score/board';
 import {
 	boardRows,
@@ -75,6 +75,31 @@ describe('the board from the relay (#1589)', () => {
 		])
 			expect(await fetchBoard('u', fake(reply).f)).toBeNull();
 	});
+	it('times out and aborts when the relay is slow to wake (#2088)', async () => {
+		vi.useFakeTimers();
+		try {
+			let aborted = false;
+			const { f } = fake(
+				(_url, init) =>
+					new Promise<Response>(() => {
+						init?.signal?.addEventListener('abort', () => {
+							aborted = true;
+						});
+					})
+			);
+			const pending = fetchBoard('u', f, 2_000);
+			await vi.advanceTimersByTimeAsync(2_000);
+			expect(await pending).toBeNull();
+			expect(aborted).toBe(true);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('returns the board when it answers before the timeout (#2088)', async () => {
+		const { f } = fake(() => answer(200, view));
+		expect(await fetchBoard('u', f, 2_000)).toEqual(view);
+	});
 });
 
 describe('the post at a run end (#1589)', () => {
@@ -94,13 +119,18 @@ describe('the post at a run end (#1589)', () => {
 		expect(JSON.parse(String(calls[0]!.init?.body))).toEqual(post);
 	});
 
+	it('reads a 429 as throttled (#2088)', async () => {
+		expect(await postScore('u', post, fake(() => answer(429, 'slow down')).f)).toEqual({
+			throttled: true
+		});
+	});
+
 	it("reads a refusal's reason, and is null when the relay can't be reached or says anything else", async () => {
 		expect(await postScore('u', post, fake(() => answer(400, { refused: 'vulgar' })).f)).toEqual({
 			refused: 'vulgar'
 		});
 		for (const reply of [
 			() => Promise.reject(new TypeError('Failed to fetch')),
-			() => answer(429, 'slow down'),
 			() => answer(400, { refused: 'nonsense' }),
 			() => answer(201, '{nope')
 		])

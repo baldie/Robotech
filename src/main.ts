@@ -1748,6 +1748,7 @@ async function saveScore(name: string): Promise<string | null> {
 		pageFetch
 	);
 	if (!answer) return "Couldn't reach the board. Save to try again, or Skip";
+	if ('throttled' in answer) return 'One score at a time. Try again in a moment';
 	if ('refused' in answer) {
 		const why = answer.refused;
 		return why === 'empty' || why === 'long' || why === 'vulgar'
@@ -1758,6 +1759,8 @@ async function saveScore(name: string): Promise<string | null> {
 	canvas.focus({ preventScroll: true });
 	return null;
 }
+/** How long `offerScore` waits for the relay before opening the name entry anyway (#2088). */
+const OFFER_BOARD_TIMEOUT_MS = 2_000;
 /** A run over with a score (#1589): the name entry waits for it if the score makes the board. */
 function offerScore(over: RunOver) {
 	const ask = ++scoreAsk;
@@ -1765,7 +1768,9 @@ function offerScore(over: RunOver) {
 		if (ok && ask === scoreAsk) scorePending = over;
 	};
 	if (!scoresUrl) return offer(true);
-	void fetchBoard(scoresUrl, pageFetch).then((view) => offer(makesBoard(over.score, view)));
+	void fetchBoard(scoresUrl, pageFetch, OFFER_BOARD_TIMEOUT_MS).then((view) =>
+		offer(makesBoard(over.score, view))
+	);
 }
 /** The run over waiting for its name entry (#1589): it opens once the retry is due. */
 let scorePending: RunOver | null = null;
