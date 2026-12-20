@@ -477,6 +477,7 @@ import type { LanternView } from './render/city/lanternView';
 import type { ShelfGoodsView } from './render/city/shelfGoodsView';
 import { roomLanterns } from './render/city/roomLanterns';
 import { pickBlastDoors } from './core/audio/blastDoors';
+import { pickBarrierAudio } from './core/audio/barrier';
 import { pickShieldSfx, shieldAbsorbed } from './core/audio/shield';
 import { createWaveHud } from './ui/hud/waveHud';
 import { wireWaves } from './ui/hud/waves.wire';
@@ -757,6 +758,8 @@ const camClipOn = pickCamClip(search);
 const blastDoorsOn = pickBlastDoors(search);
 // David's shield hit (#720, standard) on each hit the shield absorbs: `?shieldsfx=off` is its kill switch.
 const shieldSfxOn = pickShieldSfx(search);
+// The SDF-1's pinpoint barrier crackle (#2141, Experimental, off by default): `?barrieraudio=on`.
+const barrierAudioOn = pickBarrierAudio(search);
 // The parked Veritech can be found and lost, and one spare rises from bay doors
 // (#451, standard since #619, `?spare=off`): with death on only.
 const spareTuning = death ? pickSpare(search) : null;
@@ -1384,7 +1387,22 @@ const graze = createGrazeFeedback(
 );
 game.mission.onGlint(() => engineSound.glint());
 // The SDF-1's pinpoint barrier (#265, kept by David 2026-12-09): space only.
-const barrier = barrierFor(game.scene, biome === 'city', { lowPower: isLowPower() });
+const barrier = barrierFor(game.scene, biome === 'city', {
+	lowPower: isLowPower(),
+	...(barrierAudioOn
+		? {
+				onHit: (point) => {
+					const listener = game.scene.activeCamera?.globalPosition ?? run.craft.position;
+					const distance = Math.hypot(
+						point.x - listener.x,
+						point.y - listener.y,
+						point.z - listener.z
+					);
+					shieldSound.barrierHit(distance);
+				}
+			}
+		: {})
+});
 const shield = shieldOn
 	? createShieldBubble(game.scene, shieldTuning, grazeTuning.radius, { tinted: shieldTintOn })
 	: null;

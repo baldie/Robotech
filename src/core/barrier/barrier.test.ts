@@ -167,4 +167,18 @@ describe('the look of an event', () => {
 		const end = barrierLook(ev, EVENT_MS - 1)!;
 		expect(end.fade).toBeLessThan(0.05);
 	});
+
+	it('emits hitFired when bolts land on the disc, and never while not allowed', () => {
+		let state = startBarrier(1);
+		let fired = 0;
+		for (let t = 0; t < EVENT_MS; t += 16) {
+			const step = stepBarrier(state, 16, true);
+			state = step.state;
+			if (step.hitFired) fired++;
+		}
+		expect(fired).toBeGreaterThan(0);
+		// While disallowed, no hit fires.
+		const cut = stepBarrier(state, 16, false);
+		expect(cut.hitFired).toBe(false);
+	});
 });

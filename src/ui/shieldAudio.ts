@@ -12,6 +12,7 @@ import suitOgg from '../../assets/audio/sfx/suit_button.ogg?url';
 import suitAac from '../../assets/audio/sfx/suit_button.m4a?url';
 import warnOgg from '../../assets/audio/sfx/veritech_damage_warning.ogg?url';
 import warnAac from '../../assets/audio/sfx/veritech_damage_warning.m4a?url';
+import { barrierHitDue, barrierHitGain } from '../core/audio/barrier';
 import { damageWarningGain } from '../core/audio/damageWarning';
 import { emptyMissilesGain } from '../core/audio/emptyMissiles';
 import { suitButtonGain } from '../core/audio/suitButton';
@@ -20,6 +21,7 @@ import { BLIP, CHIME, shieldHitDue, shieldHitGain } from '../core/audio/shield';
 import type { AudioLevel, EngineAudioDeps, Sfx } from './engineAudio';
 import { masterLevel, MIA_HUSH_TAU } from '../core/audio/miaHush';
 import { preferPlaybackSession } from './audioSession';
+import { playBarrierCrackle } from './barrierAudio';
 import { playSting } from './sting';
 
 /** The shield's hit sound (#190), driven by the same launch press and mute as the engine. */
@@ -54,6 +56,12 @@ export interface ShieldAudio extends Sfx {
 	 * only under `?alertsfx=off`, `?newsfx=off` or `?film=off`.
 	 */
 	sting(): void;
+	/**
+	 * A Zentraedi bolt splashed against the SDF-1's pinpoint barrier (#2141):
+	 * a quiet, distance-attenuated discharge crackle and low thump, rate-limited
+	 * to one voice per burst (BARRIER_HIT_GAP_S).
+	 */
+	barrierHit(distance: number): void;
 	/** Cuts whatever is still sounding: a restart (#232 review). */
 	stop(): void;
 	/** MIA (#637, core/audio/miaHush): true fades it all out in about 150 ms and starts nothing new; false brings it back. */
@@ -144,6 +152,7 @@ const silent: ShieldAudio = {
 	emptyMissiles() {},
 	suitButton() {},
 	sting() {},
+	barrierHit() {},
 	stop() {},
 	hush() {}
 };
@@ -199,6 +208,8 @@ export function createShieldAudio(
 	let warnUntil = -Infinity;
 	/** When the last hit started (context seconds): the guard against rapid fire (#720). */
 	let lastAt: number | null = null;
+	/** When the last barrier crackle started (context seconds): one voice per burst (#2141). */
+	let lastBarrierAt: number | null = null;
 	let codec: 'ogg' | 'aac' | null = null;
 	let hits = 0;
 	let analyser: AnalyserNode | null = null;
@@ -427,6 +438,15 @@ export function createShieldAudio(
 			// Synthesised: no decode; muted, it is not started at all.
 			if (!ctx || !master || muted || hushed) return;
 			playSting(ctx, master, ctx.currentTime);
+		},
+		barrierHit(distance) {
+			// Synthesised (#2141): no decode; muted, hushed, or out of range starts nothing.
+			if (!ctx || !master || muted || hushed) return;
+			const gain = barrierHitGain(distance);
+			if (gain <= 0) return;
+			if (!barrierHitDue(lastBarrierAt, ctx.currentTime)) return;
+			lastBarrierAt = ctx.currentTime;
+			playBarrierCrackle(ctx, master, ctx.currentTime, gain);
 		},
 		blip() {
 			// David's file, at its own level; before it is ready, or muted, nothing.
