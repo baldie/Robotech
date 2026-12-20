@@ -35,8 +35,15 @@ import { WORLD_GROUP } from './groups';
 /** The stencil bit the craft's pixels carry (the breach's hole is bit 0). */
 export const CRAFT_BIT = 0x80;
 
-/** After every other transparent mesh of the world group. */
-const LAST = 1e9;
+/**
+ * After every other transparent mesh of the world group (#2164). Babylon's
+ * default `mesh.alphaIndex` is `Number.MAX_VALUE`, so any finite number sorts
+ * before default transparent meshes (smoke plumes, explosions, glass); only
+ * `Infinity` sorts strictly after them. The two reticle passes test mutually
+ * exclusive stencil masks (`EQUAL` vs `NOTEQUAL` on `CRAFT_BIT`), so their
+ * relative order does not matter.
+ */
+const LAST = Number.POSITIVE_INFINITY;
 
 /** The HUD's reticle colours (theme.css `#reticle`): the green, and its black ink. */
 const GREEN = [0x8d / 255, 1, 0xa8 / 255] as const;
@@ -183,7 +190,7 @@ export function createReticleView(scene: Scene, camera: Camera): ReticleView {
 		mesh.material = passMaterial(scene, over);
 		mesh.alwaysSelectAsActiveMesh = true;
 		mesh.renderingGroupId = WORLD_GROUP;
-		mesh.alphaIndex = LAST + (over ? 0 : 1);
+		mesh.alphaIndex = LAST;
 		mesh.isPickable = false;
 		mesh.setEnabled(false);
 		return mesh;
