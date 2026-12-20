@@ -7,14 +7,14 @@
 import { STEP_MS } from '../loop';
 import type { FlightState } from '../flight/model';
 import { grounded } from '../guardian/mode';
-import { inSpacyHangar } from '../city/spacyHangar';
+import { inSpacyHangar, type SpacyHangar } from '../city/spacyHangar';
 import { allFoes } from '../body/foes';
 import { engaged } from '../waves/waves';
 import { playerModeOf } from '../playerMode';
 import { untouched } from '../spare/spare';
 import { TAKEOFF } from '../spare/takeoff';
 import { createLift, liftHangar, liftHold, parkedBelow, stepLifts, type SpacyLift } from './lift';
-import { stepPassage } from './passage';
+import { nearDoor, PASSAGE_DOOR, stepPassage } from './passage';
 import { type Run, type RunInput, type RunRules, type RunStep, standHeight } from '../run';
 
 /**
@@ -58,7 +58,7 @@ export function spacyUse(run: Run, rules: RunRules): 'tap' | 'hall' | 'none' | n
 export function spacyStep(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 	const s = rules.spacy!;
 	const run = step.run;
-	const lift = spareDeck(run, run.spacy ?? createLift());
+	const lift = spareDeck(run, run.spacy ?? createLift(), s.hangars);
 	const mode = playerModeOf(run);
 	const inside = mode !== 'foot' && !run.death.mia;
 	const form = !!run.mode && (run.wheels ? true : mode === 'guardian' && grounded(run.mode));
@@ -82,7 +82,14 @@ export function spacyStep(step: RunStep, input: RunInput, rules: RunRules): RunS
 	);
 	// The passage's door (#1773): its own pilot on foot opens it; past it they are in the instance.
 	const pilot = mode === 'foot' && run.foot && !run.death.mia ? run.foot.position : null;
-	const passed = stepPassage(s.hangars, next, pilot, STEP_MS);
+	const passed = stepPassage(
+		s.hangars,
+		next,
+		pilot,
+		STEP_MS,
+		undefined,
+		untouched(run.hangar) ? (run.hangar?.deck ?? null) : null
+	);
 	return { ...step, run: { ...run, spacy: passed } };
 }
 
@@ -93,12 +100,16 @@ export function spacyStep(step: RunStep, input: RunInput, rules: RunRules): RunS
  * pilot is in another hangar's instance it waits for them to come out; in
  * the same hangar's, its deck comes down the shaft carrying the spare.
  */
-function spareDeck(run: Run, lift: SpacyLift): SpacyLift {
+function spareDeck(run: Run, lift: SpacyLift, hangars: readonly SpacyHangar[]): SpacyLift {
 	const at = run.hangar?.deck;
 	if (at === undefined || !untouched(run.hangar) || lift.ride) return lift;
 	if (lift.hangar === at && lift.deck >= 1) return lift;
 	if (lift.hangar === at && lift.inside)
 		return { ...lift, ride: 'down', door: 1, rider: TAKEOFF.rideHeight, heldMs: 0, latched: false };
 	if (lift.inside) return lift;
+	// The pilot on foot at another depot's door (#2159): the record stays with them until they leave it.
+	const h = hangars[lift.hangar];
+	if (h && lift.hangar !== at && playerModeOf(run) === 'foot' && run.foot && !run.death.mia)
+		if (nearDoor(h, run.foot.position, PASSAGE_DOOR)) return lift;
 	return { ...lift, hangar: at, deck: 1, door: 0, heldMs: 0, latched: false, passage: 0 };
 }
