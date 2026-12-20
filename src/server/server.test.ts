@@ -417,3 +417,100 @@ describe('the server, over real sockets (#1799, spec section 10)', () => {
 		expect(lisa.roster.map((r) => r.name)).toEqual(['Rick', 'Lisa']);
 	});
 });
+
+describe('many worlds on one server (#2214)', () => {
+	it('filling world-1 opens a fresh world-2, ninth join to world-1 is refused full, and GET /worlds lists both in order', async () => {
+		const server = await serve({ seats: 2 });
+		const a = await dial(server.port);
+		const b = await dial(server.port);
+		a.send({ ...hello('P1'), world: 'world-1' });
+		await waitFor(kindOf(a, 'welcome'));
+		b.send({ ...hello('P2'), world: 'world-1' });
+		await waitFor(kindOf(b, 'welcome'));
+
+		// world-1 is now full (2/2), so a fresh world-2 should exist
+		const res = await getWorlds(server.port, GAME);
+		const data = JSON.parse(res.body) as {
+			worlds: { id: string; playing: number; seats: number }[];
+			playing: number;
+		};
+		expect(data.playing).toBe(2);
+		expect(data.worlds.map((x) => `${x.id}:${x.playing}/${x.seats}`)).toEqual([
+			'world-1:2/2',
+			'world-2:0/2'
+		]);
+
+		// Joining the full world-1 specifically is refused `full`
+		const c = await dial(server.port);
+		c.send({ ...hello('P3'), world: 'world-1' });
+		expect(await waitFor(kindOf(c, 'refused'))).toEqual({ kind: 'refused', why: 'full' });
+	});
+
+	it('a join racing the last seat: one gets welcome, the other gets refused full', async () => {
+		const server = await serve({ seats: 1 });
+		const a = await dial(server.port);
+		const b = await dial(server.port);
+		a.send({ ...hello('Racer1'), world: 'world-1' });
+		b.send({ ...hello('Racer2'), world: 'world-1' });
+		const [ma, mb] = await Promise.all([
+			waitFor(() => a.heard.find((m) => m.kind === 'welcome' || m.kind === 'refused')),
+			waitFor(() => b.heard.find((m) => m.kind === 'welcome' || m.kind === 'refused'))
+		]);
+		const kinds = [ma?.kind, mb?.kind].sort();
+		expect(kinds).toEqual(['refused', 'welcome']);
+		const ref = ma?.kind === 'refused' ? ma : mb;
+		expect(ref).toEqual({ kind: 'refused', why: 'full' });
+	});
+
+	it('an empty world that is not the only fresh one closes after emptyCloseMs', async () => {
+		const server = await serve({ seats: 2, emptyCloseMs: 80 });
+		const a = await dial(server.port);
+		const b = await dial(server.port);
+		a.send({ ...hello('P1'), world: 'world-1' });
+		await waitFor(kindOf(a, 'welcome'));
+		b.send({ ...hello('P2'), world: 'world-1' });
+		await waitFor(kindOf(b, 'welcome'));
+		// world-1 is full (2/2) -> world-2 opened (0/2). Join world-2 so it is active & fresh (1/2).
+		const c = await dial(server.port);
+		c.send({ ...hello('P3'), world: 'world-2' });
+		await waitFor(kindOf(c, 'welcome'));
+		// Both players leave world-1 -> world-1 is empty, while world-2 is fresh (1/2).
+		a.ws.close();
+		b.ws.close();
+		await sleep(200);
+		const res = await getWorlds(server.port, GAME);
+		const data = JSON.parse(res.body) as { worlds: { id: string }[] };
+		expect(data.worlds.some((x) => x.id === 'world-1')).toBe(false);
+		expect(data.worlds.some((x) => x.id === 'world-2')).toBe(true);
+	});
+
+	it('answers ping with pong carrying the same timestamp', async () => {
+		const server = await serve();
+		const a = await dial(server.port);
+		a.send({ kind: 'ping', t: 12345 });
+		const pong = await waitFor(() => a.heard.find((m) => m.kind === 'pong'));
+		expect(pong).toEqual({ kind: 'pong', t: 12345 });
+	});
+
+	it('eight sockets from one forwarded address are all seated and the ninth connection is refused', async () => {
+		const server = await serve();
+		const headers = { [FORWARDED_HEADER]: '9.9.9.9' };
+		for (let i = 0; i < 8; i++) {
+			const s = await dial(server.port, GAME, headers);
+			expect(s.opened).toBe(true);
+			s.send(hello(`P${i}`));
+			await waitFor(kindOf(s, 'welcome'));
+		}
+		expect((await dial(server.port, GAME, headers)).opened).toBe(false);
+	});
+
+	it('refuses with busy at the room cap when all rooms are full', async () => {
+		const server = await serve({ seats: 1, maxRooms: 1 });
+		const a = await dial(server.port);
+		a.send(hello('P1'));
+		await waitFor(kindOf(a, 'welcome'));
+		const b = await dial(server.port);
+		b.send(hello('P2'));
+		expect(await waitFor(kindOf(b, 'refused'))).toEqual({ kind: 'refused', why: 'busy' });
+	});
+});

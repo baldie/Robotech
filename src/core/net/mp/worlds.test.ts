@@ -4,13 +4,20 @@ import { pickColour, SEAT_COLOURS } from './colour';
 import { createRoom } from './room';
 import {
 	colourNotice,
+	EMPTY_CLOSE_MS,
 	fetchWorlds,
 	formatWorldButton,
+	FRESH_WAVE_MAX,
 	loadSavedName,
+	medianPing,
 	mpHttpUrl,
 	pickMpJoin,
+	pickWorldParam,
+	reconcileDirectory,
 	saveName,
+	sortWorlds,
 	worldsRowView,
+	type DirectoryWorld,
 	type WorldInfo
 } from './worlds';
 
@@ -152,5 +159,163 @@ describe('name storage and colour fallback (#2213)', () => {
 		const out3 = room.receive(3, { kind: 'hello', v: 7, name: 'C', colour: green });
 		expect(out3[0]?.message.kind).toBe('welcome');
 		expect(room.roster.find((r) => r.name === 'C')?.colour).toBe(green);
+	});
+});
+
+describe('directory fresh-world rule, ordering, lock, ping, and ?world= (#2214)', () => {
+	const w = (overrides: Partial<DirectoryWorld> & { id: string }): DirectoryWorld => ({
+		biome: 'City',
+		wave: 1,
+		playing: 0,
+		held: 0,
+		seats: 8,
+		createdAt: 1000,
+		emptySince: 1000,
+		...overrides
+	});
+
+	it('fresh-world rule table: no worlds, wave 6, full wave 2, two empty, last leaves only fresh, crosses wave 5', () => {
+		expect(FRESH_WAVE_MAX).toBe(5);
+		expect(EMPTY_CLOSE_MS).toBe(60_000);
+
+		const cases: {
+			name: string;
+			worlds: DirectoryWorld[];
+			now: number;
+			open: boolean;
+			close: string[];
+		}[] = [
+			{ name: 'no worlds', worlds: [], now: 0, open: true, close: [] },
+			{
+				name: 'one at wave 6 (not fresh)',
+				worlds: [w({ id: 'w1', wave: 6, playing: 2, emptySince: null })],
+				now: 10_000,
+				open: true,
+				close: []
+			},
+			{
+				name: 'one full at wave 2',
+				worlds: [w({ id: 'w1', wave: 2, playing: 8, seats: 8, emptySince: null })],
+				now: 10_000,
+				open: true,
+				close: []
+			},
+			{
+				name: 'two empty worlds: closes extra empty immediately',
+				worlds: [
+					w({ id: 'w1', wave: 1, playing: 0, createdAt: 1000, emptySince: 1000 }),
+					w({ id: 'w2', wave: 1, playing: 0, createdAt: 2000, emptySince: 2000 })
+				],
+				now: 5000,
+				open: false,
+				close: ['w2']
+			},
+			{
+				name: 'last player leaves the only fresh world: stays open even past 60 s',
+				worlds: [w({ id: 'w1', wave: 3, playing: 0, createdAt: 1000, emptySince: 1000 })],
+				now: 100_000,
+				open: false,
+				close: []
+			},
+			{
+				name: 'world crossing wave 5 opens a new fresh world',
+				worlds: [w({ id: 'w1', wave: 6, playing: 1, emptySince: null })],
+				now: 5000,
+				open: true,
+				close: []
+			},
+			{
+				name: 'empty world that is not the only fresh one stays open before 60 s',
+				worlds: [
+					w({ id: 'w1', wave: 1, playing: 2, emptySince: null }),
+					w({ id: 'w2', wave: 2, playing: 0, emptySince: 10_000 })
+				],
+				now: 69_999,
+				open: false,
+				close: []
+			},
+			{
+				name: 'empty world that is not the only fresh one closes at 60 s',
+				worlds: [
+					w({ id: 'w1', wave: 1, playing: 2, emptySince: null }),
+					w({ id: 'w2', wave: 2, playing: 0, emptySince: 10_000 })
+				],
+				now: 70_000,
+				open: false,
+				close: ['w2']
+			},
+			{
+				name: 'world with only held seats is not empty and does not close',
+				worlds: [
+					w({ id: 'w1', wave: 1, playing: 2, emptySince: null }),
+					w({ id: 'w2', wave: 2, playing: 0, held: 1, emptySince: null })
+				],
+				now: 200_000,
+				open: false,
+				close: []
+			}
+		];
+
+		for (const c of cases) {
+			const res = reconcileDirectory(c.worlds, c.now);
+			expect(res.open, c.name).toBe(c.open);
+			expect(res.close, c.name).toEqual(c.close);
+		}
+	});
+
+	it('sorts worlds by lowest wave first, then most players, then oldest', () => {
+		expect(typeof sortWorlds).toBe('function');
+		const unsorted = [
+			{ id: 'w-wave3', biome: 'City', wave: 3, playing: 5, seats: 8, createdAt: 100, taken: [] },
+			{ id: 'w-new', biome: 'City', wave: 1, playing: 2, seats: 8, createdAt: 300, taken: [] },
+			{ id: 'w-old', biome: 'City', wave: 1, playing: 2, seats: 8, createdAt: 100, taken: [] },
+			{ id: 'w-busy', biome: 'City', wave: 1, playing: 6, seats: 8, createdAt: 200, taken: [] },
+			{ id: 'w-full', biome: 'City', wave: 2, playing: 8, seats: 8, createdAt: 50, taken: [] }
+		];
+		expect(sortWorlds(unsorted).map((x) => x.id)).toEqual([
+			'w-busy',
+			'w-old',
+			'w-new',
+			'w-full',
+			'w-wave3'
+		]);
+		const row = worldsRowView({ kind: 'ready', playing: 23, worlds: unsorted, pingMs: 35 });
+		expect(row.buttons.map((b) => b.world.id)).toEqual([
+			'w-busy',
+			'w-old',
+			'w-new',
+			'w-full',
+			'w-wave3'
+		]);
+	});
+
+	it('shows 8/8 with a lock for full worlds and marks full: true', () => {
+		const fullWorld: WorldInfo = {
+			id: 'world-2',
+			biome: 'City',
+			wave: 4,
+			playing: 8,
+			seats: 8,
+			taken: []
+		};
+		expect(formatWorldButton(fullWorld, 42)).toBe('City · wave 4 · 8/8 🔒');
+		const row = worldsRowView({ kind: 'ready', playing: 8, worlds: [fullWorld], pingMs: 42 });
+		expect(row.buttons[0]?.full).toBe(true);
+	});
+
+	it('computes median ping from round-trip samples', () => {
+		expect(typeof medianPing).toBe('function');
+		expect(medianPing([])).toBeNull();
+		expect(medianPing([40, 120, 44])).toBe(44);
+		expect(medianPing([15, 25, 35])).toBe(25);
+		expect(medianPing([50, 10, 30])).toBe(30);
+	});
+
+	it('parses ?world=<id> from the query string', () => {
+		expect(typeof pickWorldParam).toBe('function');
+		expect(pickWorldParam('')).toBeNull();
+		expect(pickWorldParam('?mpjoin=on')).toBeNull();
+		expect(pickWorldParam('?mpjoin=on&world=world-2')).toBe('world-2');
+		expect(pickWorldParam('?world=')).toBeNull();
 	});
 });

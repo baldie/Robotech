@@ -73,6 +73,8 @@ export interface MpClientOptions {
 	readonly seed?: number;
 	/** Optional colour hex pick (#2213); the server grants it if free, or the lowest free one. */
 	readonly colour?: string;
+	/** Optional target world id (#2214); absent joins the server's best fresh world. */
+	readonly world?: string;
 	/** Each welcome (#1753): the room's world seed, once this page is seated. */
 	readonly welcomed?: (seed: number | null) => void;
 	/** Called when the room emits a positioned arrival alarm event (#2215). */
@@ -114,7 +116,8 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 			v: MP_VERSION,
 			name: options.name,
 			...(options.seed === undefined ? {} : { seed: options.seed }),
-			...(options.colour === undefined ? {} : { colour: options.colour })
+			...(options.colour === undefined ? {} : { colour: options.colour }),
+			...(options.world === undefined ? {} : { world: options.world })
 		});
 	/** Records and the latest pose, with the oldest unacknowledged repeated ahead of them on a lossy link. */
 	const input = (records: WireRecord[]) => {

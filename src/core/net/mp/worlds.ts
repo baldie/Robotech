@@ -8,6 +8,117 @@ export { pickMpJoin } from '../mpJoin';
 
 export const NAME_STORAGE_KEY = 'robotech.name';
 export const WORLDS_TIMEOUT_MS = 2000;
+/** Fresh-world threshold (David: "around wave 5", §5): wave 5 or lower with a free seat. */
+export const FRESH_WAVE_MAX = 5;
+/** An empty world that is not the only fresh one closes after 60 s (§5). */
+export const EMPTY_CLOSE_MS = 60_000;
+
+export interface DirectoryWorld {
+	readonly id: string;
+	readonly biome: string;
+	readonly wave: number;
+	readonly playing: number;
+	readonly held: number;
+	readonly seats: number;
+	readonly createdAt: number;
+	readonly emptySince: number | null;
+}
+
+export interface DirectoryDecision {
+	readonly open: boolean;
+	readonly close: readonly string[];
+}
+
+export function isFreshWorld(w: Pick<DirectoryWorld, 'wave' | 'playing' | 'seats'>): boolean {
+	return w.wave <= FRESH_WAVE_MAX && w.playing < w.seats;
+}
+
+export function isEmptyWorld(w: Pick<DirectoryWorld, 'playing' | 'held'>): boolean {
+	return w.playing === 0 && w.held === 0;
+}
+
+/**
+ * Pure directory rule (§5, #2214):
+ * - If no world is fresh (wave <= FRESH_WAVE_MAX with a free seat), open one at wave 1.
+ * - If more than one world is empty, close the extras immediately (keeping the oldest fresh empty one).
+ * - An empty world that is not the only fresh one closes after EMPTY_CLOSE_MS (60 s).
+ * - A world with held seats is not empty and does not close.
+ */
+export function reconcileDirectory(
+	worlds: readonly DirectoryWorld[],
+	now: number,
+	emptyCloseMs: number = EMPTY_CLOSE_MS
+): DirectoryDecision {
+	const closeSet = new Set<string>();
+	const freshIds = new Set(worlds.filter(isFreshWorld).map((w) => w.id));
+	const emptyWorlds = worlds.filter(isEmptyWorld);
+
+	// 1. If more than one world is empty, close the extras (keep the best single empty world: fresh first, then oldest).
+	if (emptyWorlds.length > 1) {
+		const ordered = [...emptyWorlds].sort((a, b) => {
+			const af = isFreshWorld(a) ? 0 : 1;
+			const bf = isFreshWorld(b) ? 0 : 1;
+			if (af !== bf) return af - bf;
+			if (a.createdAt !== b.createdAt) return a.createdAt - b.createdAt;
+			return a.id.localeCompare(b.id);
+		});
+		for (const extra of ordered.slice(1)) {
+			closeSet.add(extra.id);
+			freshIds.delete(extra.id);
+		}
+	}
+
+	// 2. Any remaining empty world that is NOT the only fresh one closes after emptyCloseMs.
+	for (const w of emptyWorlds) {
+		if (closeSet.has(w.id)) continue;
+		const isOnlyFresh = freshIds.size === 1 && freshIds.has(w.id);
+		if (isOnlyFresh) continue;
+		if (w.emptySince !== null && now - w.emptySince >= emptyCloseMs) {
+			closeSet.add(w.id);
+			freshIds.delete(w.id);
+		}
+	}
+
+	return {
+		open: freshIds.size === 0,
+		close: [...closeSet]
+	};
+}
+
+/** Orders worlds: lowest wave first, then most players, then oldest (§5). */
+export function sortWorlds<
+	T extends {
+		readonly id: string;
+		readonly wave: number;
+		readonly playing: number;
+		readonly createdAt?: number;
+	}
+>(worlds: readonly T[]): T[] {
+	return [...worlds].sort((a, b) => {
+		if (a.wave !== b.wave) return a.wave - b.wave;
+		if (a.playing !== b.playing) return b.playing - a.playing;
+		const ca = a.createdAt ?? 0;
+		const cb = b.createdAt ?? 0;
+		if (ca !== cb) return ca - cb;
+		return a.id.localeCompare(b.id);
+	});
+}
+
+/** Median of finite non-negative ping samples in ms, or null if none. */
+export function medianPing(samples: readonly number[]): number | null {
+	const valid = samples.filter((n) => typeof n === 'number' && Number.isFinite(n) && n >= 0);
+	if (valid.length === 0) return null;
+	valid.sort((a, b) => a - b);
+	const mid = Math.floor(valid.length / 2);
+	if (valid.length % 2 === 1) return Math.round(valid[mid]!);
+	return Math.round((valid[mid - 1]! + valid[mid]!) / 2);
+}
+
+/** Reads `?world=<id>` from a query string; returns null if absent or empty. */
+export function pickWorldParam(search: string): string | null {
+	const val = new URLSearchParams(search).get('world')?.trim();
+	return val ? val : null;
+}
 
 export interface WorldInfo {
 	readonly id: string;
@@ -16,6 +127,7 @@ export interface WorldInfo {
 	readonly playing: number;
 	readonly seats: number;
 	readonly taken: readonly string[];
+	readonly createdAt?: number;
 }
 
 export interface WorldsResponse {
@@ -45,9 +157,10 @@ export interface WorldsRowView {
 	readonly buttons: readonly WorldButtonView[];
 }
 
-/** Formats one world button: biome, wave, players `n/8`, and ping, in that order. */
+/** Formats one world button: biome, wave, players `n/8`, and ping (or lock if full). */
 export function formatWorldButton(world: WorldInfo, pingMs: number | null): string {
 	const base = `${world.biome} · wave ${world.wave} · ${world.playing}/${world.seats}`;
+	if (world.playing >= world.seats) return `${base} 🔒`;
 	return pingMs === null ? base : `${base} · ${Math.round(pingMs)} ms`;
 }
 
@@ -63,7 +176,7 @@ export function worldsRowView(state: WorldsRowState): WorldsRowView {
 		case 'ready':
 			return {
 				heading: `MULTIPLAYER · ${state.playing} playing`,
-				buttons: state.worlds.map((world) => ({
+				buttons: sortWorlds(state.worlds).map((world) => ({
 					world,
 					label: formatWorldButton(world, state.pingMs),
 					full: world.playing >= world.seats
@@ -127,7 +240,12 @@ export async function fetchWorlds(
 			wave: typeof w.wave === 'number' && Number.isFinite(w.wave) ? w.wave : 1,
 			playing: w.playing,
 			seats: w.seats,
-			taken: Array.isArray(w.taken) ? w.taken.filter((c): c is string => typeof c === 'string') : []
+			taken: Array.isArray(w.taken)
+				? w.taken.filter((c): c is string => typeof c === 'string')
+				: [],
+			...(typeof w.createdAt === 'number' && Number.isFinite(w.createdAt)
+				? { createdAt: w.createdAt }
+				: {})
 		}));
 		const playing =
 			typeof raw['playing'] === 'number'

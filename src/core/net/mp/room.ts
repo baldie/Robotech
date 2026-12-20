@@ -249,6 +249,7 @@ export function createRoom(options: RoomOptions = {}): Room {
 					...tellOthers(conn)
 				];
 			}
+			if (message.kind === 'ping') return [{ to: conn, message: { kind: 'pong', t: message.t } }];
 			if (!seat)
 				return message.kind === 'input'
 					? [{ to: conn, message: { kind: 'refused', why: 'gone' } }]
