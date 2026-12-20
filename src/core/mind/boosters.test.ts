@@ -4,6 +4,7 @@ import { cityWorld } from '../world/city';
 import { cityLayout } from '../city/layout';
 import { createHealth } from '../combat/damage';
 import type { Box } from '../collision/proxy';
+import { createShield } from '../collision/shield';
 import { asWalker, pickPods, PODS, type PodTuning } from '../foes/pods';
 import { ALERT, createAlert } from '../guide/alert';
 import policy from '../guide/regultPolicy.json';
@@ -309,6 +310,9 @@ describe('Regult street traversal (#2112)', () => {
 						}
 			},
 			health: weak ? { ...start.health, left: 1 } : start.health,
+			...(weak
+				? { shield: { ...createShield(), capacity: 2, spent: 2, down: true, hitAt: 1000 } }
+				: {}),
 			walker: { ...start.walker!, hopMs: 0 }
 		};
 		let jumps = 0;
