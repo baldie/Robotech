@@ -339,6 +339,7 @@ import { pickTiltAll, pickTouchSplit } from './core/input/touch';
 import { createGunView, DAMAGE_TRACERS, GUN_LOOK, INTRUDER_GUN_LOOK } from './render/gun';
 import { pickGunFx } from './core/gun/fx';
 import { createMissileView } from './render/missiles';
+import { createWingtipTrailsView, pickWingtipTrails } from './render/wingtipTrails';
 import { MISSILE } from './core/missile/missile';
 import { blastPoints } from './core/missile/dumbfire';
 import { bindMissileButton } from './ui/hud/missileButton';
@@ -1379,6 +1380,10 @@ const gunView = createGunView(game.scene, GUN_LOOK, gunFx);
 const intruderGunView = createGunView(game.scene, INTRUDER_GUN_LOOK, gunFx);
 // The missiles' smoke, heads and bursts (#221): two draw calls, pooled.
 const missileView = createMissileView(game.scene, { lowPower: isLowPower() });
+// Cel-inked wingtip condensation ribbons (#2143, Experimental toggle `?wingtiptrails=on`).
+const wingtipTrails = pickWingtipTrails(search)
+	? createWingtipTrailsView(game.scene, { lowPower: isLowPower() })
+	: null;
 const graze = createGrazeFeedback(
 	game.scene,
 	city ? city.proxies : hullProxies().open,
@@ -3334,6 +3339,7 @@ function reset(again = false) {
 	gunView.reset();
 	intruderGunView.reset();
 	missileView.reset();
+	wingtipTrails?.reset();
 	clearTrail(leadTrail);
 	clearPuffs(smokePuffs);
 	clearPuffs(touchdownPuffs);
@@ -5328,14 +5334,29 @@ engine.runRenderLoop(() => {
 			mine: run.places?.[SOLO_PILOT]
 		});
 		// A hit-stop's held frame (#1604): nothing draws, so the last frame stays up.
+		const drawnOrientation = leanOrientation(
+			pose.orientation,
+			wake ? lean + (prefersReducedMotion() ? 0 : wakeShiver(wake, run.clock)) : lean
+		);
+		wingtipTrails?.frame({
+			inCity: inCity && ended === null,
+			form: run.foot ? 'foot' : (run.mode?.form ?? 'fighter'),
+			arriving: !!run.arrival && !arrivalOver(run.arrival),
+			speed: Math.abs(run.craft.speed),
+			roll: run.roll,
+			boost: run.boost,
+			reducedMotion: prefersReducedMotion(),
+			position: pose.position,
+			orientation: drawnOrientation,
+			dtMs: frozen || paused ? 0 : fxDt,
+			eye: eyeNow,
+			pixel: pixelAngle()
+		});
 		if (!holdFrame)
 			game.render(
 				{
 					...pose,
-					orientation: leanOrientation(
-						pose.orientation,
-						wake ? lean + (prefersReducedMotion() ? 0 : wakeShiver(wake, run.clock)) : lean
-					)
+					orientation: drawnOrientation
 				},
 				drawn,
 				thrust,
