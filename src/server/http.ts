@@ -14,8 +14,11 @@ export interface HttpAsk {
 export interface WorldsList {
 	readonly worlds: readonly {
 		readonly id: string;
+		readonly biome?: string;
+		readonly wave?: number;
 		readonly playing: number;
 		readonly seats: number;
+		readonly taken?: readonly string[];
 	}[];
 	readonly playing: number;
 }

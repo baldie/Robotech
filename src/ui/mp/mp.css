@@ -1,0 +1,208 @@
+/* Multiplayer phase 2, slice 1 (#2213): title world row and join window.
+ * Uses Decision 0011's Cel cockpit tokens from src/ui/theme.css. */
+
+.mp-row {
+	margin-top: var(--ui-space-4);
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--ui-space-2);
+	max-width: min(46rem, 94vw);
+	cursor: default;
+}
+
+.mp-row-heading {
+	margin: 0;
+	font-size: var(--ui-step--1);
+	font-weight: var(--ui-weight);
+	letter-spacing: 0.2em;
+	text-transform: uppercase;
+	color: var(--ui-phos-dim);
+}
+
+.mp-row-list {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: var(--ui-space-2);
+	max-height: 14rem;
+	overflow-y: auto;
+}
+
+.mp-world-btn {
+	min-height: 44px;
+	min-width: 44px;
+	padding: 0.55rem 1rem;
+	border: 2px solid var(--ui-frame);
+	background: var(--ui-panel);
+	color: var(--ui-paper);
+	font: inherit;
+	font-size: var(--ui-step-0);
+	font-weight: var(--ui-weight);
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	cursor: pointer;
+}
+
+.mp-world-btn:hover:not(:disabled),
+.mp-world-btn:focus-visible {
+	border-color: var(--ui-amber);
+	color: var(--ui-amber);
+	outline: 2px solid var(--ui-amber);
+	outline-offset: 2px;
+}
+
+.mp-world-btn:disabled {
+	opacity: 0.55;
+	cursor: not-allowed;
+}
+
+/* Join window (<dialog id="mp-join">) */
+#mp-join {
+	width: min(32rem, 92vw);
+	padding: var(--ui-space-4);
+	border: 2px solid var(--ui-frame);
+	background: var(--ui-panel);
+	color: var(--ui-paper);
+	font-family: inherit;
+}
+
+#mp-join::backdrop {
+	background: rgb(0 0 0 / 0.72);
+}
+
+.mp-join-title {
+	margin: 0 0 var(--ui-space-3);
+	font-size: var(--ui-step-0);
+	font-weight: var(--ui-weight);
+	letter-spacing: 0.16em;
+	text-transform: uppercase;
+	color: var(--ui-amber);
+}
+
+.mp-join-field {
+	display: flex;
+	flex-direction: column;
+	gap: 0.35rem;
+	margin-bottom: var(--ui-space-3);
+	text-align: left;
+}
+
+.mp-join-label-row {
+	display: flex;
+	justify-content: space-between;
+	font-size: var(--ui-step--1);
+	letter-spacing: 0.14em;
+	text-transform: uppercase;
+	color: var(--ui-phos-dim);
+}
+
+.mp-join-input {
+	min-height: 44px;
+	padding: 0.5rem 0.75rem;
+	border: 2px solid var(--ui-frame);
+	background: var(--ui-backdrop);
+	color: var(--ui-paper);
+	font: inherit;
+	font-size: var(--ui-step-0);
+}
+
+.mp-join-input:focus-visible {
+	border-color: var(--ui-amber);
+	outline: 2px solid var(--ui-amber);
+	outline-offset: 2px;
+}
+
+.mp-colours {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+}
+
+.mp-swatch {
+	min-height: 44px;
+	min-width: 44px;
+	padding: 0.4rem 0.65rem;
+	border: 2px solid var(--ui-frame);
+	background: var(--ui-backdrop);
+	color: var(--ui-paper);
+	font: inherit;
+	font-size: var(--ui-step--1);
+	display: inline-flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 0.15rem;
+	cursor: pointer;
+}
+
+.mp-swatch-top {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+	text-transform: uppercase;
+	letter-spacing: 0.08em;
+}
+
+.mp-swatch-dot {
+	width: 0.85em;
+	height: 0.85em;
+	display: inline-block;
+	border: 1px solid var(--ui-ink);
+}
+
+.mp-swatch-state {
+	font-size: 0.75em;
+	color: var(--ui-phos-dim);
+}
+
+.mp-swatch[aria-pressed='true'] {
+	border-color: var(--ui-amber);
+	color: var(--ui-amber);
+}
+
+.mp-swatch:disabled {
+	opacity: 0.45;
+	cursor: not-allowed;
+}
+
+.mp-join-status {
+	min-height: 1.4em;
+	margin: var(--ui-space-2) 0;
+	font-size: var(--ui-step--1);
+	color: var(--ui-amber);
+	text-align: left;
+}
+
+.mp-join-actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: var(--ui-space-2);
+	margin-top: var(--ui-space-3);
+}
+
+.mp-join-actions button {
+	min-height: 44px;
+	min-width: 44px;
+	padding: 0.5rem 1.1rem;
+	border: 2px solid var(--ui-frame);
+	background: var(--ui-backdrop);
+	color: var(--ui-paper);
+	font: inherit;
+	font-size: var(--ui-step-0);
+	font-weight: var(--ui-weight);
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+	cursor: pointer;
+}
+
+.mp-join-actions button.primary {
+	border-color: var(--ui-amber);
+	color: var(--ui-amber);
+}
+
+.mp-join-actions button:focus-visible {
+	outline: 2px solid var(--ui-amber);
+	outline-offset: 2px;
+}

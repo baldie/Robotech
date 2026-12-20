@@ -267,10 +267,11 @@ export function startMpTabs(
 	 * extra craft in view.
 	 */
 	ghosts = 0,
-	standIn?: (meshes: readonly AbstractMesh[], root: TransformNode) => () => void
+	standIn?: (meshes: readonly AbstractMesh[], root: TransformNode) => () => void,
+	quiet = false
 ): MpTabs {
 	const scripted = ghosts > 0;
-	const notice = scripted ? hud.ownerDocument.createElement('div') : mountNameField(hud);
+	const notice = scripted || quiet ? hud.ownerDocument.createElement('div') : mountNameField(hud);
 	if (host) showHostLine(host, notice, client);
 	if (!client && !scripted)
 		console.warn('mptabs: this browser has neither a SharedWorker nor Web Locks');

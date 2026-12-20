@@ -228,11 +228,11 @@ export const isPose = shaped(
 ) as (x: unknown) => x is Pose;
 const name = (x: unknown) => typeof x === 'string' && x.length <= NAME_WIRE_MAX;
 
+const colour = (x: unknown) => typeof x === 'string' && /^#[0-9a-f]{6}$/.test(x);
+
 const UP: Record<RoomUp['kind'], (x: unknown) => boolean> = {
-	// The page's own city seed (#1753) is optional: a hello may offer none.
-	hello: (x) =>
-		shaped({ kind: () => true, v: num, name })(x) ||
-		shaped({ kind: () => true, v: num, name, seed: int })(x),
+	// The page's own city seed (#1753) and colour pick (#2213) are optional.
+	hello: shaped({ kind: () => true, v: num, name }, { seed: int, colour }),
 	input: shaped({
 		kind: () => true,
 		records: (x) => Array.isArray(x) && x.length <= RECORDS_MAX && x.every(isWireRecord),

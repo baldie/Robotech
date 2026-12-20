@@ -203,7 +203,7 @@ export function createRoom(options: RoomOptions = {}): Room {
 					id,
 					conn,
 					name: cleanName(message.name),
-					colour: pickColour(taken),
+					colour: pickColour(taken, message.colour),
 					queue: [],
 					latch: new Set(),
 					last: null,

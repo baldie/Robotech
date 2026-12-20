@@ -1,0 +1,393 @@
+/**
+ * Multiplayer phase 2, slice 1 (#2213): the title's world row and join window.
+ * Loaded dynamically only when `mpjoin=on`, so with the switch off the boot
+ * chunk and first screen do not change and the page never contacts the server.
+ */
+import './mp.css';
+import { createMpClient, type MpClient } from '../../core/net/mp/client';
+import { SEAT_COLOURS } from '../../core/net/mp/colour';
+import type { RoomDown, RoomUp } from '../../core/net/mp/messages';
+import { socketLink, type SocketLike, type SocketLink } from '../../core/net/mp/socketLink';
+import { isRoomDown } from '../../core/net/mp/wire';
+import {
+	colourNotice,
+	fetchWorlds,
+	loadSavedName,
+	saveName,
+	worldsRowView,
+	type WorldInfo,
+	type WorldsRowState
+} from '../../core/net/mp/worlds';
+
+export interface JoinedWorld {
+	readonly client: MpClient;
+	readonly link: SocketLink<RoomUp, RoomDown>;
+	readonly seed: number | null;
+	readonly world: WorldInfo;
+	readonly notice: string | null;
+}
+
+export interface TitleJoinOptions {
+	readonly serverUrl: string;
+	readonly introRoot: HTMLElement;
+	readonly onJoin: (joined: JoinedWorld) => void;
+	readonly onPlaySinglePlayer: () => void;
+	readonly storage?: Pick<Storage, 'getItem' | 'setItem'> | null;
+}
+
+export interface TitleJoinHandle {
+	destroy(): void;
+}
+
+const REFRESH_MS = 3000;
+const WAKING_NOTICE_MS = 2000;
+
+export function mountTitleJoin(options: TitleJoinOptions): TitleJoinHandle {
+	const store = options.storage !== undefined ? options.storage : globalThis.localStorage;
+	const row = document.createElement('div');
+	row.className = 'mp-row';
+
+	const heading = document.createElement('p');
+	heading.className = 'mp-row-heading';
+	heading.setAttribute('role', 'status');
+	heading.setAttribute('aria-live', 'polite');
+
+	const list = document.createElement('div');
+	list.className = 'mp-row-list';
+
+	row.append(heading, list);
+	options.introRoot.append(row);
+
+	// Join dialog (<dialog id="mp-join">)
+	const dialog = document.createElement('dialog');
+	dialog.id = 'mp-join';
+	dialog.setAttribute('aria-labelledby', 'mp-join-title');
+
+	const titleEl = document.createElement('h2');
+	titleEl.id = 'mp-join-title';
+	titleEl.className = 'mp-join-title';
+
+	const nameField = document.createElement('div');
+	nameField.className = 'mp-join-field';
+	const nameLabelRow = document.createElement('div');
+	nameLabelRow.className = 'mp-join-label-row';
+	const nameLabel = document.createElement('label');
+	nameLabel.htmlFor = 'mp-join-name';
+	nameLabel.textContent = 'Name';
+	const nameCount = document.createElement('span');
+	nameLabelRow.append(nameLabel, nameCount);
+	const nameInput = document.createElement('input');
+	nameInput.id = 'mp-join-name';
+	nameInput.className = 'mp-join-input';
+	nameInput.type = 'text';
+	nameInput.maxLength = 16;
+	nameInput.setAttribute('autocomplete', 'nickname');
+	nameInput.placeholder = 'Pilot';
+	nameField.append(nameLabelRow, nameInput);
+
+	const colourField = document.createElement('div');
+	colourField.className = 'mp-join-field';
+	const colourLabel = document.createElement('span');
+	colourLabel.className = 'mp-join-label-row';
+	colourLabel.textContent = 'Colour';
+	const coloursBox = document.createElement('div');
+	coloursBox.className = 'mp-colours';
+	coloursBox.setAttribute('role', 'group');
+	coloursBox.setAttribute('aria-label', 'Colour');
+	colourField.append(colourLabel, coloursBox);
+
+	const statusEl = document.createElement('p');
+	statusEl.className = 'mp-join-status';
+	statusEl.setAttribute('role', 'status');
+	statusEl.setAttribute('aria-live', 'polite');
+
+	const actions = document.createElement('div');
+	actions.className = 'mp-join-actions';
+	const backBtn = document.createElement('button');
+	backBtn.type = 'button';
+	backBtn.textContent = 'Back';
+	const retryBtn = document.createElement('button');
+	retryBtn.type = 'button';
+	retryBtn.textContent = 'Retry';
+	retryBtn.hidden = true;
+	const spBtn = document.createElement('button');
+	spBtn.type = 'button';
+	spBtn.textContent = 'Play single player';
+	spBtn.hidden = true;
+	const reloadBtn = document.createElement('button');
+	reloadBtn.type = 'button';
+	reloadBtn.textContent = 'Reload';
+	reloadBtn.hidden = true;
+	const joinBtn = document.createElement('button');
+	joinBtn.type = 'button';
+	joinBtn.className = 'primary';
+	joinBtn.textContent = 'Join';
+	actions.append(backBtn, retryBtn, spBtn, reloadBtn, joinBtn);
+
+	dialog.append(titleEl, nameField, colourField, statusEl, actions);
+	document.body.append(dialog);
+
+	let destroyed = false;
+	let timer: ReturnType<typeof setTimeout> | null = null;
+	let activeWorld: WorldInfo | null = null;
+	let openerBtn: HTMLButtonElement | null = null;
+	let pickedColour: string | null = null;
+	let joining = false;
+	let pendingLink: SocketLink<RoomUp, RoomDown> | null = null;
+	let pendingClient: MpClient | null = null;
+
+	const updateNameCount = () => {
+		nameCount.textContent = `${nameInput.value.length}/16`;
+	};
+	nameInput.addEventListener('input', updateNameCount);
+
+	const renderSwatches = (world: WorldInfo) => {
+		coloursBox.replaceChildren();
+		const taken = new Set(world.taken.map((c) => c.toLowerCase()));
+		if (pickedColour && taken.has(pickedColour.toLowerCase())) pickedColour = null;
+		const allTaken = SEAT_COLOURS.every((c) => taken.has(c.hex.toLowerCase()));
+		if (allTaken) {
+			const note = document.createElement('p');
+			note.className = 'mp-join-status';
+			note.textContent = 'A colour will be chosen for you';
+			coloursBox.append(note);
+			return;
+		}
+		for (const c of SEAT_COLOURS) {
+			const isTaken = taken.has(c.hex.toLowerCase());
+			const isYours = !isTaken && pickedColour?.toLowerCase() === c.hex.toLowerCase();
+			const btn = document.createElement('button');
+			btn.type = 'button';
+			btn.className = 'mp-swatch';
+			btn.disabled = isTaken || joining;
+			btn.setAttribute('aria-pressed', String(isYours));
+			const top = document.createElement('span');
+			top.className = 'mp-swatch-top';
+			const dot = document.createElement('span');
+			dot.className = 'mp-swatch-dot';
+			dot.style.background = c.hex;
+			dot.setAttribute('aria-hidden', 'true');
+			const label = document.createElement('span');
+			label.textContent = c.name;
+			top.append(dot, label);
+			const state = document.createElement('span');
+			state.className = 'mp-swatch-state';
+			state.textContent = isTaken ? 'taken' : isYours ? 'yours' : 'free';
+			btn.append(top, state);
+			btn.addEventListener('click', () => {
+				if (isTaken || joining) return;
+				pickedColour = isYours ? null : c.hex;
+				if (activeWorld) renderSwatches(activeWorld);
+			});
+			coloursBox.append(btn);
+		}
+	};
+
+	const setFailure = (
+		message: string,
+		opts: { retry?: boolean; singlePlayer?: boolean; reload?: boolean } = {}
+	) => {
+		statusEl.textContent = message;
+		retryBtn.hidden = !opts.retry;
+		spBtn.hidden = !opts.singlePlayer;
+		reloadBtn.hidden = !opts.reload;
+		joinBtn.disabled = false;
+		joining = false;
+		if (activeWorld) renderSwatches(activeWorld);
+	};
+
+	const cancelPending = () => {
+		pendingClient?.close();
+		pendingLink?.close();
+		pendingClient = null;
+		pendingLink = null;
+	};
+
+	const closeDialog = () => {
+		cancelPending();
+		joining = false;
+		if (dialog.open) dialog.close();
+		openerBtn?.focus();
+	};
+
+	const openDialog = (world: WorldInfo, opener: HTMLButtonElement) => {
+		activeWorld = world;
+		openerBtn = opener;
+		titleEl.textContent = `MULTIPLAYER · ${world.biome} · wave ${world.wave} · ${world.playing}/${world.seats}`;
+		nameInput.value = loadSavedName(store).slice(0, 16);
+		updateNameCount();
+		statusEl.textContent = '';
+		retryBtn.hidden = true;
+		spBtn.hidden = true;
+		reloadBtn.hidden = true;
+		joinBtn.disabled = false;
+		joining = false;
+		renderSwatches(world);
+		if (!dialog.open) dialog.showModal();
+		joinBtn.focus();
+	};
+
+	const attemptJoin = () => {
+		if (!activeWorld || joining) return;
+		joining = true;
+		joinBtn.disabled = true;
+		retryBtn.hidden = true;
+		spBtn.hidden = true;
+		reloadBtn.hidden = true;
+		statusEl.textContent = 'Joining…';
+		const rawName = nameInput.value.trim();
+		saveName(store, rawName);
+		const name = rawName || 'Pilot';
+		const world = activeWorld;
+		const wanted = pickedColour;
+		renderSwatches(world);
+
+		cancelPending();
+		let settled = false;
+		const wakeTimer = setTimeout(() => {
+			if (!settled) statusEl.textContent = 'The server is waking up… (about a minute)';
+		}, WAKING_NOTICE_MS);
+
+		const ws = new WebSocket(options.serverUrl);
+		const link = socketLink<RoomUp, RoomDown>(ws as SocketLike, isRoomDown);
+		pendingLink = link;
+
+		const finishFail = (
+			message: string,
+			opts: { retry?: boolean; singlePlayer?: boolean; reload?: boolean }
+		) => {
+			if (settled) return;
+			settled = true;
+			clearTimeout(wakeTimer);
+			cancelPending();
+			setFailure(message, opts);
+		};
+
+		const client = createMpClient(link, {
+			name,
+			...(wanted ? { colour: wanted } : {}),
+			welcomed(seed) {
+				if (settled) return;
+				settled = true;
+				clearTimeout(wakeTimer);
+				const me = client.roster.find((r) => r.id === client.you);
+				const notice = me ? colourNotice(wanted, me.colour) : null;
+				if (notice) statusEl.textContent = notice;
+				pendingClient = null;
+				pendingLink = null;
+				if (dialog.open) dialog.close();
+				destroy();
+				options.onJoin({ client, link, seed, world, notice });
+			}
+		});
+		pendingClient = client;
+
+		const checkRefused = setInterval(() => {
+			if (settled) {
+				clearInterval(checkRefused);
+				return;
+			}
+			if (client.refused === 'full') {
+				clearInterval(checkRefused);
+				finishFail('That world just filled.', {});
+			} else if (client.refused === 'version') {
+				clearInterval(checkRefused);
+				finishFail('A new version is out.', { reload: true });
+			} else if (client.refused) {
+				clearInterval(checkRefused);
+				finishFail("Can't reach the server.", { retry: true, singlePlayer: true });
+			}
+		}, 100);
+
+		link.onClose(() => {
+			clearInterval(checkRefused);
+			if (!settled) {
+				finishFail("Can't reach the server.", { retry: true, singlePlayer: true });
+			}
+		});
+	};
+
+	backBtn.addEventListener('click', closeDialog);
+	dialog.addEventListener('cancel', (e) => {
+		e.preventDefault();
+		closeDialog();
+	});
+	joinBtn.addEventListener('click', attemptJoin);
+	retryBtn.addEventListener('click', attemptJoin);
+	spBtn.addEventListener('click', () => {
+		closeDialog();
+		destroy();
+		options.onPlaySinglePlayer();
+	});
+	reloadBtn.addEventListener('click', () => location.reload());
+
+	const renderRow = (state: WorldsRowState) => {
+		const view = worldsRowView(state);
+		heading.textContent = view.heading;
+		list.replaceChildren();
+		for (const b of view.buttons) {
+			const btn = document.createElement('button');
+			btn.type = 'button';
+			btn.className = 'mp-world-btn';
+			btn.textContent = b.label;
+			btn.disabled = b.full;
+			if (b.full) btn.setAttribute('aria-label', `${b.label} (full)`);
+			btn.addEventListener('click', () => openDialog(b.world, btn));
+			list.append(btn);
+		}
+		// Refresh open join window swatches if its world is still in the list
+		if (dialog.open && activeWorld && state.kind === 'ready') {
+			const updated = state.worlds.find((w) => w.id === activeWorld!.id);
+			if (updated) {
+				activeWorld = updated;
+				titleEl.textContent = `MULTIPLAYER · ${updated.biome} · wave ${updated.wave} · ${updated.playing}/${updated.seats}`;
+				if (!joining) renderSwatches(updated);
+			}
+		}
+	};
+
+	renderRow({ kind: 'waking' });
+
+	const poll = async () => {
+		if (destroyed || options.introRoot.classList.contains('gone')) return;
+		const res = await fetchWorlds(options.serverUrl, { now: () => performance.now() });
+		if (destroyed || options.introRoot.classList.contains('gone')) return;
+		if (!res.ok) {
+			renderRow({ kind: 'offline' });
+		} else if (res.data.worlds.length === 0) {
+			renderRow({ kind: 'empty' });
+		} else {
+			renderRow({
+				kind: 'ready',
+				playing: res.data.playing,
+				worlds: res.data.worlds,
+				pingMs: res.pingMs
+			});
+		}
+		timer = setTimeout(() => void poll(), REFRESH_MS);
+	};
+
+	// Fetch once the page is loaded and idle, never in front of a launch.
+	if (typeof requestIdleCallback === 'function') {
+		requestIdleCallback(() => void poll());
+	} else {
+		timer = setTimeout(() => void poll(), 0);
+	}
+
+	function destroy() {
+		if (destroyed) return;
+		destroyed = true;
+		if (timer) clearTimeout(timer);
+		cancelPending();
+		row.remove();
+		dialog.remove();
+	}
+
+	return { destroy };
+}
+
+/** Leaves the active multiplayer world and returns to the title screen (#2213). */
+export function leaveWorld(client: MpClient | null, returnToTitle: () => void): void {
+	client?.close();
+	returnToTitle();
+}
