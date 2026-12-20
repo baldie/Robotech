@@ -1,15 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import {
 	CITY_BLOCK_PITCH,
+	DOPPLER_CUT_SPEED,
+	DOPPLER_FAR,
+	DOPPLER_MAX_RATE,
+	DOPPLER_MIN_RATE,
+	DOPPLER_RANGE,
 	INTRUDER_CLOSE,
 	INTRUDER_FADE_FROM,
 	INTRUDER_FAR,
 	INTRUDER_GAIN,
 	ROLLOFF_DB_PER_DOUBLING,
+	closingSpeed,
+	dopplerRate,
 	intruderFalloff,
 	intruderVoice,
+	pickFlybyDoppler,
 	pickIntruderLevel,
 	pickRolloff,
+	voiceAt,
 	type Ear
 } from './intruder';
 import { createMission, type MissionState } from '../mission/sequencer';
@@ -165,5 +174,73 @@ describe('pickRolloff', () => {
 			INTRUDER_GAIN * intruderFalloff(400, 6),
 			9
 		);
+	});
+});
+
+describe('dopplerRate (#2227)', () => {
+	it('returns unity at zero radial speed and for non-finite inputs', () => {
+		expect(dopplerRate(0)).toBe(1);
+		expect(dopplerRate(NaN)).toBe(1);
+		expect(dopplerRate(Infinity)).toBe(1);
+		expect(dopplerRate(-Infinity)).toBe(1);
+	});
+
+	it('raises pitch when approaching and drops pitch when receding, clamped to 0.82–1.22', () => {
+		expect(DOPPLER_MIN_RATE).toBe(0.82);
+		expect(DOPPLER_MAX_RATE).toBe(1.22);
+		expect(dopplerRate(40)).toBeGreaterThan(1);
+		expect(dopplerRate(40)).toBeLessThanOrEqual(DOPPLER_MAX_RATE);
+		expect(dopplerRate(-40)).toBeLessThan(1);
+		expect(dopplerRate(-40)).toBeGreaterThanOrEqual(DOPPLER_MIN_RATE);
+		expect(dopplerRate(500)).toBe(DOPPLER_MAX_RATE);
+		expect(dopplerRate(-500)).toBe(DOPPLER_MIN_RATE);
+	});
+
+	it('applies full shift within DOPPLER_RANGE (~90 m) and smoothly fades back to 1 by DOPPLER_FAR', () => {
+		expect(DOPPLER_RANGE).toBe(90);
+		const close = dopplerRate(50, 30);
+		expect(dopplerRate(50, DOPPLER_RANGE)).toBeCloseTo(close, 9);
+		const mid = dopplerRate(50, (DOPPLER_RANGE + DOPPLER_FAR) / 2);
+		expect(mid).toBeGreaterThan(1);
+		expect(mid).toBeLessThan(close);
+		expect(dopplerRate(50, DOPPLER_FAR)).toBe(1);
+		expect(dopplerRate(50, DOPPLER_FAR + 50)).toBe(1);
+	});
+
+	it('flows through voiceAt and intruderVoice as rate', () => {
+		const approaching = voiceAt({ x: 0, y: 0, z: 40 }, ear, ROLLOFF_DB_PER_DOUBLING, 50);
+		const receding = voiceAt({ x: 0, y: 0, z: 40 }, ear, ROLLOFF_DB_PER_DOUBLING, -50);
+		expect(approaching.rate).toBeGreaterThan(1);
+		expect(receding.rate).toBeLessThan(1);
+		const m = withIntruder('chase', { x: 0, y: 0, z: 40 });
+		expect(intruderVoice(m, m, 0, ear, ROLLOFF_DB_PER_DOUBLING, 50).rate).toBeCloseTo(
+			approaching.rate!,
+			9
+		);
+	});
+});
+
+describe('closingSpeed (#2227)', () => {
+	it('computes positive closing speed when approaching and negative when receding', () => {
+		expect(closingSpeed(100, 99, 20)).toBeCloseTo(50, 6);
+		expect(closingSpeed(99, 100, 20)).toBeCloseTo(-50, 6);
+	});
+
+	it('returns 0 on first frame, invalid dt, or camera-cut distance jumps', () => {
+		expect(closingSpeed(null, 50, 16)).toBe(0);
+		expect(closingSpeed(50, 40, 0)).toBe(0);
+		expect(closingSpeed(50, 40, -16)).toBe(0);
+		expect(closingSpeed(500, 10, 16)).toBe(0);
+		expect(Math.abs(closingSpeed(100, 100 - (DOPPLER_CUT_SPEED + 10) * 0.016, 16))).toBe(0);
+	});
+});
+
+describe('pickFlybyDoppler (#2227)', () => {
+	it('is off by default and turns on with ?flybydoppler=on', () => {
+		expect(pickFlybyDoppler('')).toBe(false);
+		expect(pickFlybyDoppler('?flybydoppler=off')).toBe(false);
+		expect(pickFlybyDoppler('?flybydoppler=on')).toBe(true);
+		expect(pickFlybyDoppler('?flybydoppler=1')).toBe(true);
+		expect(pickFlybyDoppler('?flybydoppler=true')).toBe(true);
 	});
 });

@@ -925,6 +925,22 @@ describe('the intruder flight sound (#145)', () => {
 		expect(nodes().intruder.gain.target).toBeCloseTo(0.5);
 	});
 
+	it('keeps intruder playbackRate at 1 when ?flybydoppler is off, and glides it when on (#2227)', async () => {
+		const off = setup('');
+		off.audio.resume();
+		await settle();
+		off.audio.intruder({ gain: 0.5, pan: 0, rate: 1.18 });
+		expect(off.nodes().intruderSource!.playbackRate.target).toBeNull();
+
+		const on = setup('?flybydoppler=on');
+		on.audio.resume();
+		await settle();
+		on.audio.intruder({ gain: 0.5, pan: 0, rate: 1.18 });
+		expect(on.nodes().intruderSource!.playbackRate.target).toBeCloseTo(1.18);
+		on.audio.intruder({ gain: 0.5, pan: 0, rate: 0.85 });
+		expect(on.nodes().intruderSource!.playbackRate.target).toBeCloseTo(0.85);
+	});
+
 	it('reports its live gain and pan to the probe', async () => {
 		const { audio, nodes, probe } = setup();
 		audio.resume();
