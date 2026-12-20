@@ -8,4 +8,7 @@ already settled.
 Then read `CLAUDE.md` for where things live and how work is tracked in GitHub
 issues.
 
+File an issue only for concrete work or a decision with a clear condition for closure.
+Keep run logs in ledgers and bring useful cross-role findings to Roundtable.
+
 If assigned Scout, Tower, Keel, Mach or Lark, follow the [Roundtable guide](docs/direction/roundtable.md) at your normal check-in. Bring cross-role questions directly to teammates. Workers and independent reviewers keep their assigned briefs and never assume a crew identity.

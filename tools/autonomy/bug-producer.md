@@ -46,7 +46,7 @@ open no PR, push nothing to `main`, and claim no ticket.
   cloud environment or `~/.robotech-runner/app.pem` locally). Never echo, log,
   or paste keys or tokens. Use only REST via
   `npx tsx tools/autonomy/app-token.ts gh api …` (GraphQL is blocked in some
-  proxies; never use plain `gh`). If auth or setup fails, post the step 7
+  proxies; never use plain `gh`). If auth or setup fails, log the step 7
   report line saying the run could not start and why, then stop.
 - **Comments and footers:** never start an issue body or comment with a lone
   capital letter on its own line (that is how David answers a decision card).
@@ -73,11 +73,11 @@ in full (your lens), `Canon.md`, and `Taste.md` before filing anything.
 1. Run `npm run coverage:next`. It prints one JSON line.
    - `"skip": true`: the flood cap applies (8 or more open `bug` issues other
      than `critical` and `low-priority`). Scan nothing, file nothing, stamp
-     nothing. Post the step 7 report line with the open count and stop.
+     nothing. Log the step 7 report line with the open count and stop.
    - Otherwise note `area`, `paths` (git glob pathspecs), `hint`, `commits`,
      `lastScan` (`null` if never scanned), and `head` (the `main` commit you
      are reading). Keep `head`: you stamp with it.
-   - If `coverage:next` itself fails, post the step 7 report line saying so and
+   - If `coverage:next` itself fails, log the step 7 report line saying so and
      stop; never pick an area by hand.
 2. Fetch all open `bug` issues in one call:
    `npx tsx tools/autonomy/app-token.ts gh api "repos/baldie/Robotech/issues?state=open&labels=bug&per_page=100"`.
@@ -87,8 +87,10 @@ in full (your lens), `Canon.md`, and `Taste.md` before filing anything.
    - Use every open bug's title directly during duplicate checking (step 5) so
      keyword search never misses a synonym.
 3. If `lastScan` is `null` (or the area was previously cap-stopped without
-   stamping), read the latest `#1163` comments for this `area` so you know what
-   was already filed or held back and do not waste time re-deriving duplicates.
+   stamping), consult prior run output if available, the autonomy ledger and
+   open and recently closed bugs for this area. During cutover, consult the
+   archived #1163 once for unfinished scans. If evidence is incomplete,
+   rescan unstamped paths and deduplicate before filing.
 
 ## 2. Deep-scan
 
@@ -217,8 +219,11 @@ next run finishes the area.
 
 ## 7. The run report and cleanup
 
-Post one comment on `#1163` (Nightly pipeline review log), one line (plus proxy
-footer only if required by step 0):
+Write one line in the scheduled run output. Completed scans already
+persist their results on `autonomy-ledger`. Include held-back findings and
+paths in run output for the next pass. Never stamp incomplete coverage.
+Keep problem-specific evidence with the actual bug. Do not post routine logs
+to GitHub or Roundtable or assume a crew identity.
 
 ```
 Bug loop <UTC date time>: area `<area>` (<commits> commits since <last scan date or "never scanned">): filed <N> (#a, #b), dropped <M> by the verifier and <K> by the premise gate; cap <not applied | applied: <open> open>; stamped <yes | no (<why>)>.

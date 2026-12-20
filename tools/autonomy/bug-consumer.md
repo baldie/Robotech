@@ -47,7 +47,7 @@ forward cleanly.
 
 ## 1. Inspect the queue and capacity
 
-Run `npm run dispatch` from the repo root. Read the `In flight` line (`building`
+Run `npm run dispatch` from the repo root. Stop on PAUSED or a failed dispatch read before looking for work. Read the `In flight` line (`building`
 against `CAP = 6`, `local` against `LOCAL_CAP = 2`, `reviewing` against
 `REVIEW_CAP = 3`). If your runner maintains local consumer lockfiles, count
 active locks (ignore locks older than 180 minutes) alongside `dispatch`.

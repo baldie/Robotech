@@ -86,7 +86,7 @@ Investigate after two fix rounds or a day with unresolved findings. First rule o
 
 ## 6. What should Tower receive?
 
-Once daily, summarize unique shipments, cycle median and p90 with sample sizes, oldest wait, missing evidence, quality trends, build headroom, current experiment and next judgment, stale candidates and any decision needed. Link the same evidence in the daily main-branch PR and #1163. Skip repeat cards for existing issues. Route emergency findings through Tower immediately after initiating rollback.
+Once daily, summarize unique shipments, cycle median and p90 with sample sizes, oldest wait, missing evidence, quality trends, build headroom, current experiment and next judgment, stale candidates and any decision needed. Keep the daily evidence in the ledger PR. Share changes and the PR link in one Roundtable report. Skip repeat cards for existing issues. Route emergency findings through Tower immediately after initiating rollback.
 
 For pipeline work, claim with `npm run status -- <n> claim --run keel-<n>` and release through the same status tool. Follow the repository’s app and footer conventions. Until [#1825](https://github.com/baldie/Robotech/issues/1825) is resolved, check for false dependency holds when writing issue references. For a workflow change, put the exact proposed edit on the decision card.
 

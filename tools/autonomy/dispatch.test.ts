@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	CAP,
 	codeSpans,
+	dispatchPaused,
 	heldBack,
 	hold,
 	isAgentBranch,
@@ -1281,4 +1282,24 @@ describe('stale holds under Tower owes (#2016)', () => {
 		);
 		expect(text).toMatch(/Tower owes[^\n]*\n {2}#1773 \[hold\] waited 5h 0m: issue 1773/);
 	});
+});
+
+it('honors only direct owner commands on the archived control thread', () => {
+	const stop = { userId: 3288637, body: 'pause' };
+	const resume = { ...stop, body: 'resume' };
+	expect(dispatchPaused([])).toBe(false);
+	expect(
+		dispatchPaused([
+			stop,
+			{ ...resume, userId: 1 },
+			{ ...resume, viaApp: 'claude' },
+			{ ...resume, body: 'resume later' }
+		])
+	).toBe(true);
+	expect(dispatchPaused([stop, resume])).toBe(false);
+	const p = plan({ issues: [issue(1)], prs: [], now: NOW, open: new Set([1]), paused: true });
+	expect(p.next).toEqual([]);
+	expect(p.free).toBe(0);
+	expect(p.queue).toEqual([]);
+	expect(render(p)).toContain('PAUSED');
 });

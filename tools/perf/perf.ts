@@ -6,20 +6,16 @@
 //
 //   npm run build && npm run perf                 (measure and compare; writes nothing)
 //   npm run perf -- --seconds 5 --frame-ms 100    (a shorter route; never recorded)
-//   npm run perf -- --record                      (main's job: store the run, post a regression)
-//   npm run perf -- --record --dry-run            (what --record would store and post)
+//   npm run perf -- --record                      (main's job: store the run, summarize a regression)
+//   npm run perf -- --record --dry-run            (what --record would store and summarize)
 //   npm run perf -- --phone --ghosts 7            (as a Pixel 7 with 7 scripted remote craft, #1808)
 //   npm run perf -- --json out.json               (the run and its frames)
 //   npm run perf -- --phone --capture cap.json    (also the on-device frame capture's snapshot, #1993)
 //
-// It never blocks: a regression is a comment on the pinned performance issue,
-// never a failing exit. It exits non-zero only when it could not measure.
-// --record reads GITHUB_SHA (else HEAD), GH_REPO (else the app's repo), and
-// PERF_ISSUE (else it searches for the issue, trend.ts pickPerfIssue). With
-// GH_TOKEN set it runs `gh` as that token (the runner's); without, as the
-// Robotech Runner app (tools/autonomy/app-token.ts).
-import { execFileSync, spawnSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+// Persist the signal on decision-media. Mach reviews new records on its normal
+// cadence. A regression is advisory and needs no issue or board credential.
+import { execFileSync } from 'node:child_process';
+import { appendFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { APP } from '../autonomy/app-token.ts';
@@ -33,10 +29,8 @@ import {
 	PERSIST,
 	METRICS,
 	parseRuns,
-	pickPerfIssue,
 	regressionComment,
 	summarize,
-	type IssueRef,
 	type Verdict
 } from './trend.ts';
 
@@ -95,44 +89,6 @@ export function parsePerfArgs(argv: readonly string[]): PerfArgs | string {
 	};
 }
 
-function gh(args: string[], input?: string): string {
-	if (process.env['GH_TOKEN'])
-		return execFileSync('gh', args, {
-			encoding: 'utf8',
-			...(input === undefined ? {} : { input })
-		});
-	const run = spawnSync(
-		process.execPath,
-		[
-			resolve(import.meta.dirname, '../../node_modules/tsx/dist/cli.mjs'),
-			resolve(import.meta.dirname, '../autonomy/app-token.ts'),
-			'gh',
-			...args
-		],
-		{ encoding: 'utf8', ...(input === undefined ? {} : { input }) }
-	);
-	if (run.status !== 0) throw new Error(`gh ${args[0]} ${args[1] ?? ''}: ${run.stderr}`);
-	return run.stdout;
-}
-
-function findIssue(repo: string): number | null {
-	const fromEnv = Number(process.env['PERF_ISSUE']);
-	if (Number.isInteger(fromEnv) && fromEnv > 0) return fromEnv;
-	const found = JSON.parse(
-		gh([
-			'api',
-			'-X',
-			'GET',
-			'search/issues',
-			'-f',
-			`q=repo:${repo} is:issue is:open performance in:title`,
-			'--jq',
-			'.items'
-		])
-	) as IssueRef[];
-	return pickPerfIssue(found);
-}
-
 function report(v: Verdict): void {
 	const r = v.run;
 	console.log(
@@ -147,7 +103,7 @@ function report(v: Verdict): void {
 	if (!v.over.length) console.log('  no regression');
 	for (const o of v.over)
 		console.log(
-			`  ${METRICS[o.metric]} up ${Math.round(o.rise * 100)}% (${o.baseline} -> ${o.value})${v.fresh.includes(o) ? ' (posts)' : o.streak > PERSIST[o.metric] ? ' (already posted)' : ` (${o.streak} of ${PERSIST[o.metric]} runs in a row before it posts)`}`
+			`  ${METRICS[o.metric]} up ${Math.round(o.rise * 100)}% (${o.baseline} -> ${o.value})${v.fresh.includes(o) ? ' (new alert)' : o.streak > PERSIST[o.metric] ? ' (already flagged)' : ` (${o.streak} of ${PERSIST[o.metric]} runs in a row before an alert)`}`
 		);
 }
 
@@ -227,28 +183,20 @@ async function main(): Promise<number> {
 	const comment = regressionComment(verdict, repo);
 	if (args.dryRun) {
 		console.log(`\n--dry-run: would append to ${STORE_PATH}:\n${formatRun(verdict.run)}`);
-		if (comment) console.log(`\n--dry-run: would post:\n${comment}`);
+		if (comment) console.log(`\n--dry-run: would summarize:\n${comment}`);
 		return 0;
 	}
 	appendRun(formatRun(verdict.run), `perf: ${run.sha.slice(0, 7)} (#1431)`);
 	console.log(`recorded on decision-media:${STORE_PATH}`);
 	if (comment) {
-		// A regression is news, never a failure: a post that cannot land is logged, not fatal.
-		try {
-			const issue = findIssue(repo);
-			if (issue === null)
-				console.log(
-					'::warning::No pinned performance issue found (PERF_ISSUE unset, none titled "Performance…" open): the regression is in this log only'
-				);
-			else {
-				gh(
-					['api', '-X', 'POST', `repos/${repo}/issues/${issue}/comments`, '-F', 'body=@-'],
-					comment
-				);
-				console.log(`posted the regression on #${issue}`);
+		console.log(comment);
+		const summary = process.env['GITHUB_STEP_SUMMARY'];
+		if (summary) {
+			try {
+				appendFileSync(summary, comment + '\n');
+			} catch {
+				console.warn('Could not append the job summary. The trend is in the run log and ledger.');
 			}
-		} catch (e) {
-			console.log(`::warning::Could not post the regression: ${(e as Error).message}`);
 		}
 	}
 	return 0;
