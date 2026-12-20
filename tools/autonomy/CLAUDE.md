@@ -246,7 +246,7 @@ queues the bug again.
 
 ## Pause and resume
 
-David can still comment `pause` or `resume` directly on [the closed control
+**Pause or resume the autonomous runner** — David can still comment `pause` or `resume` directly on [the closed control
 thread](https://github.com/baldie/Robotech/issues/43). Leave it closed and
 unlocked. Dispatch reads the latest standalone owner command by number,
 regardless of labels or issue state. When paused or unable to read control

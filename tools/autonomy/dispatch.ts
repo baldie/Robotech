@@ -781,9 +781,9 @@ export interface Item {
 // Owner commands stay readable on the archived control thread after closure.
 // Read in chronological order. Neither an app nor a crew message may resume work.
 export function dispatchPaused(comments: AuthoredComment[]): boolean {
-	const latest = comments.findLast(
-		(c) => /^(pause|resume)$/i.test(c.body.trim()) && isDavidsOwnWords(c)
-	);
+	const latest = [...comments]
+		.reverse()
+		.find((c) => /^(pause|resume)$/i.test(c.body.trim()) && isDavidsOwnWords(c));
 	return latest?.body.trim().toLowerCase() === 'pause';
 }
 
