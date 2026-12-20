@@ -162,9 +162,100 @@ export function withSuits(slots: readonly Slot[], index: number, t: typeof SUITS
  * `?sdfoes=off`.
  */
 export function waveFoes(tuning: WaveTuning, index: number, waves: Waves): readonly Slot[] {
+	if (tuning.gradual) return gradualWaveFoes(tuning, index, waves);
 	const slots = waveSlots(tuning, index, waves);
 	const raus = tuning.rau === false ? slots : withRau(slots, index);
 	return tuning.sdfoes === false ? raus : withSuits(raus, index);
+}
+
+/** `?arrivals=gradual` (#2200), `sim`: gradual enemy arrivals and fixed aim per type. Today otherwise. */
+export function gradualArrivals(search: string): boolean {
+	return new URLSearchParams(search).get('arrivals')?.trim().toLowerCase() === 'gradual';
+}
+
+/**
+ * Gradual enemy arrivals (#2200, Options > Experimental > Enemy arrivals: Gradual):
+ * one new enemy type every three waves from wave 3, everything in by wave 15,
+ * red Miriya last. Spotlight waves (1, 2, 3, 6, 9, 12, 15) feature the newcomer;
+ * waves between grow in count and mix up to `ENDLESS.cap` (8). Edge 1 starts at
+ * wave 16, the first wave after red Miriya's arrival. Taste call (taste:pacing):
+ * the waves and mixes are guesses, not yet seen by David.
+ */
+export function gradualWaveFoes(tuning: WaveTuning, index: number, waves: Waves): readonly Slot[] {
+	const past = index - tuning.lineup.length + 1;
+	if (past >= 1 && !waves.endless) return [];
+	const siege: Slot = tuning.siege === false ? SLOTS.officer : SLOTS.siege;
+	const rau: Slot = tuning.rau === false ? SLOTS.officer : SLOTS.armour;
+	const suit: Slot =
+		tuning.sdfoes === false ? SLOTS.tactical : { ...SLOTS.tactical, look: 'battlesuit' };
+	const wave = index + 1;
+
+	// Spotlight waves: unshuffled so the newcomer leads cleanly.
+	if (wave === 1) return [SLOTS.tactical];
+	if (wave === 2) return [SLOTS.officer, SLOTS.tactical, SLOTS.tactical];
+	if (wave === 3) return [siege, SLOTS.tactical, SLOTS.tactical];
+	if (wave === 6) return [suit, suit, suit, suit];
+	if (wave === 9) return [rau, rau, rau];
+	if (wave === 12) return [{ ...SLOTS.boss, ace: true }, SLOTS.tactical, SLOTS.tactical];
+
+	const bay =
+		wave >= 12 ? Math.min(ENDLESS.bayMost, 1 + Math.floor((wave - 12) / ENDLESS.bayEvery)) : 1;
+	const miriya = wave >= 15 && (wave - 15) % 3 === 0;
+	const bossSlot: Slot = {
+		...SLOTS.boss,
+		...(!miriya ? { ace: true as const } : {}),
+		...(bay > 1 ? { bay } : {})
+	};
+	if (wave === 15) return [bossSlot, rau, rau];
+
+	let lead: Slot;
+	let escorts: Slot[];
+	if (wave === 4) {
+		lead = siege;
+		escorts = [SLOTS.officer, SLOTS.tactical, SLOTS.tactical];
+	} else if (wave === 5) {
+		lead = siege;
+		escorts = [SLOTS.officer, SLOTS.officer, SLOTS.tactical, SLOTS.tactical];
+	} else if (wave === 7) {
+		lead = siege;
+		escorts = [SLOTS.officer, SLOTS.officer, SLOTS.tactical, suit, SLOTS.tactical];
+	} else if (wave === 8) {
+		lead = siege;
+		escorts = [SLOTS.officer, SLOTS.officer, SLOTS.officer, SLOTS.tactical, suit, SLOTS.tactical];
+	} else if (wave === 10) {
+		lead = siege;
+		escorts = [siege, SLOTS.officer, SLOTS.officer, rau, SLOTS.tactical, suit, SLOTS.tactical];
+	} else if (wave === 11) {
+		lead = siege;
+		escorts = [siege, SLOTS.officer, SLOTS.officer, SLOTS.officer, rau, suit, SLOTS.tactical];
+	} else if (wave === 13) {
+		lead = bossSlot;
+		escorts = [siege, siege, SLOTS.officer, SLOTS.officer, SLOTS.officer, rau, suit];
+	} else if (wave === 14) {
+		lead = bossSlot;
+		escorts = [siege, siege, SLOTS.officer, SLOTS.officer, SLOTS.officer, SLOTS.officer, rau];
+	} else {
+		// Wave 16+: plateau and edge climb. 2 Torraks, 2 Raus (3 from wave 20), rest officers.
+		lead = bossSlot;
+		const sieges = tuning.siege === false ? 0 : 2;
+		const raus = tuning.rau === false ? 0 : wave >= 20 ? 3 : 2;
+		const officers = Math.max(0, ENDLESS.cap - 1 - sieges - raus);
+		escorts = [
+			...Array.from({ length: sieges }, () => siege),
+			...Array.from({ length: raus }, () => rau),
+			...Array.from({ length: officers }, () => SLOTS.officer)
+		];
+	}
+
+	const seed = waves.endless?.seed ?? 0;
+	const rnd = seeded((seed ^ Math.imul(index, 0x9e3779b1)) >>> 0);
+	for (let i = escorts.length - 1; i > 0; i--) {
+		const j = Math.floor(rnd() * (i + 1));
+		[escorts[i], escorts[j]] = [escorts[j]!, escorts[i]!];
+	}
+	const slots = [lead, ...escorts];
+	const edge = wave >= 16 ? wave - 15 : 0;
+	return edge > 0 ? slots.map((s) => ({ ...s, edge })) : slots;
 }
 
 /** `?sdfoes=off` (#2047), `sim`: no Male Power Armor in the waves. On otherwise. */
@@ -260,6 +351,8 @@ export type WaveTuning = Omit<typeof WAVES, 'lineup'> & {
 	readonly won?: boolean;
 	/** False (`?siege=off`, #1836): no Torrak siege walker in the endless waves. Absent: on. */
 	readonly siege?: boolean;
+	/** True (`?arrivals=gradual`, #2200): gradual enemy arrivals and fixed aim per type. */
+	readonly gradual?: true;
 };
 
 /** A raid's break-in (#834): the hole blasted for the wave, its foes' entry, and the blast's wait. */
@@ -956,7 +1049,9 @@ export function pickWaves(search: string): WaveTuning | null {
 	const sieged =
 		siege === 'off' || siege === '0' || siege === 'false' ? { ...tuning, siege: false } : tuning;
 	// `?sdfoes=off` (#2047), sim: no Male Power Armor on the tactical pods.
-	return withSdFoesSwitch(sieged, search);
+	const suited = withSdFoesSwitch(sieged, search);
+	// `?arrivals=gradual` (#2200), sim: gradual enemy arrivals, red Miriya at wave 15.
+	return suited && gradualArrivals(search) ? { ...suited, gradual: true } : suited;
 }
 
 /** The waves' tuning for the `?wave=` word (capture and debug). */

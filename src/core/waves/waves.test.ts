@@ -576,11 +576,7 @@ describe('gradual enemy arrivals (#2200)', () => {
 		expect(w9.length).toBeLessThanOrEqual(3);
 		expect(w9.every((s) => s.role === 'armour')).toBe(true);
 		// Wave 12: Blue ace spotlight (leads with two pods)
-		expect(foesAt(12)).toEqual([
-			{ ...SLOTS.boss, ace: true },
-			SLOTS.tactical,
-			SLOTS.tactical
-		]);
+		expect(foesAt(12)).toEqual([{ ...SLOTS.boss, ace: true }, SLOTS.tactical, SLOTS.tactical]);
 		// Wave 15: Red Miriya finale (leads with two green Raus)
 		const w15 = foesAt(15);
 		expect(w15).toHaveLength(3);
