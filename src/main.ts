@@ -470,6 +470,8 @@ import {
 } from './core/camera/shotCam';
 import { miaHushed, pickMiaHush } from './core/audio/miaHush';
 import { landsOn, pickMuffle } from './core/audio/muffle';
+import { inTunnel, pickTunnelAudio } from './core/audio/tunnel';
+import { tunnelOf } from './core/city/tunnel';
 import {
 	pickShipHits,
 	SHIP_HITS,
@@ -752,6 +754,8 @@ const miaHushOn = pickMiaHush(search);
 // Muffled indoors (#719, standard since #919): the battle outside goes dull through
 // the walls with the pilot on foot under a roof. `?muffle=off` is its kill switch.
 const muffleOn = pickMuffle(search);
+// Boulevard tunnel acoustics (#2225): concrete slapback + low-mid body boost inside the tunnel.
+const tunnelAudioOn = pickTunnelAudio(search);
 /** The building the pilot is hiding in, as the muffle last heard it, and its city's roam world; null outdoors. */
 let muffleHome: { world: RoamRules['world']; building: number } | null = null;
 // Ship hits outside (#743, standard since #919): `?shiphits=off` is its kill switch.
@@ -4619,6 +4623,14 @@ engine.runRenderLoop(() => {
 		// The building the pilot hides in, or -1, for a headless check.
 		const said = String(muffleHome?.building ?? -1);
 		if (document.body.dataset['muffle'] !== said) document.body.dataset['muffle'] = said;
+	}
+	// Boulevard tunnel acoustics (#2225): shift engine, gunfire, footsteps, and car audio inside the tunnel.
+	if (tunnelAudioOn) {
+		const tunnel = cityNow ? tunnelOf(cityNow.layout) : null;
+		const inside = !!(tunnel && inTunnel(tunnel, pilotNow?.position ?? run.craft.position));
+		engineSound.tunnel(inside);
+		const said = inside ? '1' : '0';
+		if (document.body.dataset['tunnelAudio'] !== said) document.body.dataset['tunnelAudio'] = said;
 	}
 	// Every cutscene's eye kept inside the hold (#1126), pulled toward what it
 	// frames; a new cutscene's camera goes through here too. `?camclip=off` lets it out.
