@@ -17,9 +17,10 @@ import type { Press } from '../messages';
  * The room protocol's version: bumped when one of these changes shape. 7
  * (#1758): a pilot's pose carries `parked` only when it changes, so a pose
  * without it no longer means nothing is parked; a version 6 page would read
- * it so and blink the craft out.
+ * it so and blink the craft out. 8 (#2244): a pose and a parked craft carry
+ * `park`, the Guardian's planted stance, and a snapshot packs it.
  */
-export const MP_VERSION = 7;
+export const MP_VERSION = 8;
 
 /** A seat's id in its room: 1, 2, ... in join order, never reused while the room lives. */
 export type SeatId = number;
@@ -38,6 +39,8 @@ export interface ParkedCraft {
 	readonly form: Form;
 	readonly progress: number;
 	readonly stand: number;
+	/** Its legs' planted stance (#2244): see `Pose.park`. */
+	readonly park: number;
 	readonly x: number;
 	readonly y: number;
 	readonly z: number;
@@ -64,6 +67,12 @@ export interface Pose {
 	readonly form: Form;
 	readonly progress: number;
 	readonly stand: number;
+	/**
+	 * 0..1 (#2244): how far a stopped Guardian's legs have come down into the
+	 * standing pose, feet flat (core's `run.mode.park`, #398). Without it the
+	 * other page drew a landed Veritech with its flight pose's angled feet.
+	 */
+	readonly park: number;
 	readonly x: number;
 	readonly y: number;
 	readonly z: number;

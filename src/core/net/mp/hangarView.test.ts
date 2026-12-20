@@ -43,10 +43,10 @@ const street = { x: h.at.x + 80, y: h.ground, z: h.at.z + 80 };
 
 const Q = { qx: 0, qy: 0, qz: 0, qw: 1 };
 function craft(at: { x: number; y: number; z: number }): Pose {
-	return { tick: 1, body: 'craft', form: 'guardian', progress: 1, stand: 0, ...at, ...Q };
+	return { tick: 1, body: 'craft', form: 'guardian', progress: 1, stand: 0, park: 0, ...at, ...Q };
 }
 function parkedAt(at: { x: number; y: number; z: number }): ParkedCraft {
-	return { form: 'guardian', progress: 1, stand: 0, ...at, ...Q };
+	return { form: 'guardian', progress: 1, stand: 0, park: 0, ...at, ...Q };
 }
 function pilot(at: { x: number; y: number; z: number }, parked?: ParkedCraft): Pose {
 	return {
@@ -55,6 +55,7 @@ function pilot(at: { x: number; y: number; z: number }, parked?: ParkedCraft): P
 		form: 'fighter',
 		progress: 0,
 		stand: 0,
+		park: 0,
 		...at,
 		...Q,
 		...(parked && { parked })

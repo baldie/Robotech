@@ -26,6 +26,7 @@ export function ghostPose(i: number, around: Vec3, tick: number): Pose {
 		form: 'fighter',
 		progress: 0,
 		stand: 0,
+		park: 0,
 		x: around.x + radius * Math.cos(angle),
 		y: around.y + 10 * (i % 3),
 		z: around.z + radius * Math.sin(angle),
