@@ -92,6 +92,7 @@ describe('the Experimental section as it ships (#302)', () => {
 			'Enemy glint',
 			'Evacuation signs',
 			'Follow the intruder in',
+			'Frame capture',
 			'Guardian mode',
 			'Impact frames',
 			'Light transforming fighter',

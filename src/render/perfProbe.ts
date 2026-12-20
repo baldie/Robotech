@@ -202,7 +202,7 @@ export function installPerfProbe(engine: AbstractEngine, scene: Scene, held: boo
 		frameTargetTris += scene.getActiveIndices() - trisAt;
 	});
 	engine.onBeginFrameObservable.add(() => {
-		// Left on (the Experimental toggle, #1993), the sample would grow all session: it starts over instead.
+		// Left on (the Dev toggle, #1993, #2122), the sample would grow all session: it starts over instead.
 		if (intervals.length >= SAMPLE_CAP) probe.reset();
 		begin = performance.now();
 		interval = last ? begin - last : 0;

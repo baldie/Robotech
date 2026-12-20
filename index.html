@@ -231,8 +231,8 @@
 						<button id="sound" type="button">Mute sound</button>
 						<p class="settings-about">Engine, shield, intruder and every other effect</p>
 					</section>
-					<!-- Dev (#2024): David's tools, not experiments to settle. Only his unlocked
-				     devices show it (#1597, src/core/devDevice.ts, src/core/startCity.ts). -->
+					<!-- Dev (#2024, #2122): David's tools, not experiments to settle. Only his unlocked
+				     devices show it (#1597, src/core/devDevice.ts, src/core/startCity.ts, src/core/perf.ts). -->
 					<section id="dev-options" aria-labelledby="settings-dev" hidden>
 						<h3 id="settings-dev">Dev</h3>
 						<button
@@ -245,6 +245,16 @@
 							<span>Start in city</span> <b aria-hidden="true">Off</b>
 						</button>
 						<p id="start-city-about" class="settings-about"></p>
+						<button
+							id="perf-capture"
+							type="button"
+							role="switch"
+							aria-checked="false"
+							aria-describedby="perf-capture-about"
+						>
+							<span>Frame capture</span> <b aria-hidden="true">Off</b>
+						</button>
+						<p id="perf-capture-about" class="settings-about"></p>
 						<button id="dev-reload" type="button" hidden>Reload to apply</button>
 					</section>
 					<!-- Experimental (#255): one switch per feature still being tried,
