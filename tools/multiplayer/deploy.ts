@@ -29,6 +29,15 @@ export interface RelayDeploy {
 	readonly concurrency: number;
 	readonly cpu: number;
 	readonly memory: string;
+	/** Cloud Run execution environment: gen2 is required for Cloud Storage FUSE mounts (#2081). */
+	readonly executionEnvironment: 'gen1' | 'gen2';
+	/** Cloud Storage bucket mounted for persistent high scores (#2081, #2128). */
+	readonly hiscoresBucket: string;
+	/** Volume name and mount path inside the container for the high-scores bucket. */
+	readonly hiscoresVolume: string;
+	readonly hiscoresMountPath: string;
+	/** Path to the JSON file inside the mounted bucket, passed via `HISCORES_FILE`. */
+	readonly hiscoresFile: string;
 }
 
 export const RELAY: RelayDeploy = {
@@ -40,7 +49,12 @@ export const RELAY: RelayDeploy = {
 	timeoutSeconds: 3600,
 	concurrency: 1000,
 	cpu: 1,
-	memory: '512Mi'
+	memory: '512Mi',
+	executionEnvironment: 'gen2',
+	hiscoresBucket: 'robotech-relay-bucket-820747493571',
+	hiscoresVolume: 'hiscores',
+	hiscoresMountPath: '/mnt/hiscores',
+	hiscoresFile: '/mnt/hiscores/hiscores.json'
 };
 
 /** The command, one argument per entry. `--source=.` builds the repo's Dockerfile with Cloud Build. */
@@ -53,12 +67,16 @@ export function deployCommand(relay: RelayDeploy = RELAY): string[] {
 		`--project=${relay.project}`,
 		`--region=${relay.region}`,
 		'--source=.',
+		`--execution-environment=${relay.executionEnvironment}`,
 		`--max-instances=${relay.maxInstances}`,
 		`--min-instances=${relay.minInstances}`,
 		`--timeout=${relay.timeoutSeconds}`,
 		`--concurrency=${relay.concurrency}`,
 		`--cpu=${relay.cpu}`,
 		`--memory=${relay.memory}`,
+		`--add-volume=name=${relay.hiscoresVolume},type=cloud-storage,bucket=${relay.hiscoresBucket}`,
+		`--add-volume-mount=volume=${relay.hiscoresVolume},mount-path=${relay.hiscoresMountPath}`,
+		`--set-env-vars=HISCORES_FILE=${relay.hiscoresFile}`,
 		'--allow-unauthenticated'
 	];
 }

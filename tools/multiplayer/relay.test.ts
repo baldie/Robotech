@@ -38,6 +38,21 @@ describe('the deploy command (#1586)', () => {
 		expect(deployCommand()).toContain('--concurrency=1000');
 	});
 
+	it('mounts the Cloud Storage high-scores bucket on gen2 and sets HISCORES_FILE (#2081, #2128)', () => {
+		const argv = deployCommand();
+		expect(argv).toEqual(
+			expect.arrayContaining([
+				'--execution-environment=gen2',
+				'--add-volume=name=hiscores,type=cloud-storage,bucket=robotech-relay-bucket-820747493571',
+				'--add-volume-mount=volume=hiscores,mount-path=/mnt/hiscores',
+				'--set-env-vars=HISCORES_FILE=/mnt/hiscores/hiscores.json'
+			])
+		);
+		expect(RELAY.executionEnvironment).toBe('gen2');
+		expect(RELAY.hiscoresBucket).toBe('robotech-relay-bucket-820747493571');
+		expect(RELAY.hiscoresFile).toBe('/mnt/hiscores/hiscores.json');
+	});
+
 	it('the script prints the command, says it does not run it until the credentials card is answered, and cannot run it', () => {
 		const text = deployText();
 		expect(text).toContain(deployCommand().join(' '));
