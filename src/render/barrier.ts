@@ -20,6 +20,7 @@ import { Color3, Vector3 } from '@babylonjs/core/Maths/math';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { CreateDisc } from '@babylonjs/core/Meshes/Builders/discBuilder';
 import type { Scene } from '@babylonjs/core/scene';
+import type { Vec3 } from '../core/math';
 import {
 	barrierLook,
 	DISC_RADIUS,
@@ -134,10 +135,11 @@ function additive(
 
 export function createBarrierView(
 	scene: Scene,
-	options: { lowPower?: boolean; seed?: number } = {}
+	options: { lowPower?: boolean; seed?: number; onHit?: (point: Vec3) => void } = {}
 ): BarrierView {
 	const lowPower = options.lowPower ?? false;
 	const seed = options.seed ?? 265;
+	const onHit = options.onHit;
 	let state: BarrierState = startBarrier(seed);
 
 	const disc = CreateDisc('Pinpoint barrier', { radius: DISC_RADIUS, tessellation: 64 }, scene);
@@ -235,7 +237,9 @@ export function createBarrierView(
 	return {
 		meshes: [disc, bolts],
 		frame(dtMs, allowed) {
-			state = stepBarrier(state, dtMs, allowed, lowPower).state;
+			const step = stepBarrier(state, dtMs, allowed, lowPower);
+			state = step.state;
+			if (step.hitFired && state.event) onHit?.(state.event.point);
 			const look = state.event ? barrierLook(state.event, state.ageMs) : null;
 			if (!look || look.fade <= 0.003) {
 				disc.setEnabled(false);
@@ -269,7 +273,7 @@ export function createBarrierView(
 export function barrierFor(
 	scene: Scene,
 	inCity: boolean,
-	options: { lowPower?: boolean } = {}
+	options: { lowPower?: boolean; onHit?: (point: Vec3) => void } = {}
 ): BarrierView | null {
 	return !inCity ? createBarrierView(scene, options) : null;
 }

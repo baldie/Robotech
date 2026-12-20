@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { BARRIER_HIT_GAP_S, BARRIER_MAX_DIST } from '../core/audio/barrier';
 import { BLIP, CHIME, SHIELD_HIT_GAP_S, shieldHitGain } from '../core/audio/shield';
 import { damageWarningGain } from '../core/audio/damageWarning';
 import { emptyMissilesGain } from '../core/audio/emptyMissiles';
@@ -647,5 +648,49 @@ describe('the MIA hush (#637)', () => {
 		expect(ctx().sources).toHaveLength(0);
 		audio.hit(1);
 		expect(voices(ctx())[0]!.gain.gain.value).toBe(0);
+	});
+});
+
+describe('pinpoint barrier crackle (#2141)', () => {
+	it('synthesises a discharge pulse, rate-limits to one voice per burst, and cleans up on end', async () => {
+		const { audio, ctx } = setup();
+		audio.resume();
+		await settle();
+		const c = ctx();
+		c.currentTime = 1;
+		audio.barrierHit(600);
+		expect(c.oscillators.length).toBeGreaterThan(0);
+		const firstCount = c.oscillators.length;
+		// Within BARRIER_HIT_GAP_S: dropped.
+		c.currentTime = 1 + BARRIER_HIT_GAP_S * 0.5;
+		audio.barrierHit(600);
+		expect(c.oscillators).toHaveLength(firstCount);
+		// Past BARRIER_HIT_GAP_S: sounds again.
+		c.currentTime = 1 + BARRIER_HIT_GAP_S + 0.1;
+		audio.barrierHit(600);
+		expect(c.oscillators.length).toBe(firstCount * 2);
+		// Out of range: silent.
+		c.currentTime = 10;
+		audio.barrierHit(BARRIER_MAX_DIST + 100);
+		expect(c.oscillators.length).toBe(firstCount * 2);
+		// Disconnected when the last-stopping oscillator ends.
+		const lastOsc = c.oscillators.slice(0, firstCount).find((o) => o.onended !== null);
+		expect(lastOsc).toBeDefined();
+		lastOsc!.onended!();
+		expect(c.oscillators.slice(0, firstCount).every((o) => o.disconnected)).toBe(true);
+	});
+
+	it('is silent when muted or hushed', async () => {
+		const { audio, ctx } = setup();
+		audio.resume();
+		await settle();
+		const c = ctx();
+		audio.setMuted(true);
+		audio.barrierHit(500);
+		expect(c.oscillators).toHaveLength(0);
+		audio.setMuted(false);
+		audio.hush(true);
+		audio.barrierHit(500);
+		expect(c.oscillators).toHaveLength(0);
 	});
 });

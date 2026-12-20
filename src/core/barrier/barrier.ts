@@ -280,6 +280,8 @@ export interface BarrierStep {
 	readonly state: BarrierState;
 	/** The event began this step. */
 	readonly began: boolean;
+	/** At least one bolt landed on the disc this step (#2141). */
+	readonly hitFired: boolean;
 }
 
 /**
@@ -303,22 +305,27 @@ export function stepBarrier(
 				// Cut mid-event: a beat before the next. Never begun (the title): at once on opening.
 				waitMs: state.event ? Math.max(state.waitMs, 1500) : state.waitMs
 			},
-			began: false
+			began: false,
+			hitFired: false
 		};
 	}
 	if (state.event) {
-		const ageMs = state.ageMs + dtMs;
+		const prevAge = state.ageMs;
+		const ageMs = prevAge + dtMs;
+		const hitFired = state.event.hits.some((h) => prevAge < h.atMs && ageMs >= h.atMs);
 		if (ageMs >= EVENT_MS) {
-			return { state: { ...state, event: null, ageMs: 0 }, began: false };
+			return { state: { ...state, event: null, ageMs: 0 }, began: false, hitFired };
 		}
-		return { state: { ...state, ageMs }, began: false };
+		return { state: { ...state, ageMs }, began: false, hitFired };
 	}
 	const waitMs = state.waitMs - dtMs;
-	if (waitMs > 0) return { state: { ...state, waitMs }, began: false };
+	if (waitMs > 0) return { state: { ...state, waitMs }, began: false, hitFired: false };
 	// The overshoot carries into the new event, so a long frame loses no time.
 	const event = planBarrier(state.seed, state.count, lowPower);
 	const [lo, hi] = lowPower ? GAP_LOW_MS : GAP_MS;
 	const gap = lerp(lo, hi, rand(state.seed, state.count, 99));
+	const ageMs = -waitMs;
+	const hitFired = event.hits.some((h) => ageMs >= h.atMs);
 	return {
 		state: {
 			seed: state.seed,
@@ -326,9 +333,10 @@ export function stepBarrier(
 			// Start to start: the gap runs from this event's beginning.
 			waitMs: Math.max(0, gap - EVENT_MS),
 			event,
-			ageMs: -waitMs
+			ageMs
 		},
-		began: true
+		began: true,
+		hitFired
 	};
 }
 
