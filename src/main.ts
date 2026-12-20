@@ -558,7 +558,7 @@ import {
 	unlockFromLink
 } from './core/devDevice';
 import { pickMpGhosts } from './core/net/mpGhosts';
-import { loadStartCity, saveStartCity, startCitySearch } from './core/startCity';
+import { loadStartBiome, saveStartBiome, startBiomeSearch } from './core/startBiome';
 
 removeCdnDependencies();
 
@@ -579,13 +579,13 @@ const deviceUnlocked = isUnlocked(browserStore());
 const bootExperiments = deviceExperiments(browserStore(), deviceUnlocked);
 // "Reload to apply" (#290) leaves a one-shot flag that reads as ?intro=0, so a
 // reload lands back in flight; consumed here, a later plain reload shows the title.
-// Start in city (#2024) and Frame capture (#1993, #2122): the Dev section's switches,
+// Start in (#2160) and Frame capture (#1993, #2122): the Dev section's controls,
 // on an unlocked device only; link words (`biome=`/`at=`, `perf=`) still win.
-const bootStartCity = loadStartCity(browserStore(), deviceUnlocked);
+const bootStartBiome = loadStartBiome(browserStore(), deviceUnlocked);
 const bootPerfCapture = loadPerfCapture(browserStore(), deviceUnlocked);
 const search = withSkipIntro(
 	perfCaptureSearch(
-		startCitySearch(experimentSearch(location.search, bootExperiments), bootStartCity),
+		startBiomeSearch(experimentSearch(location.search, bootExperiments), bootStartBiome),
 		bootPerfCapture
 	),
 	consumeSkipIntroOnce(sessionStore())
@@ -3521,8 +3521,8 @@ const menu = createSettingsMenu({
 	dev: {
 		unlocked: deviceUnlocked,
 		search: location.search,
-		booted: bootStartCity,
-		save: (on) => saveStartCity(browserStore(), on),
+		booted: bootStartBiome,
+		save: (biome) => saveStartBiome(browserStore(), biome),
 		perfBooted: bootPerfCapture,
 		savePerf: (on) => savePerfCapture(browserStore(), on),
 		reload: () => {

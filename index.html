@@ -50,14 +50,18 @@
 					(query.get('biome') || '').trim().toLowerCase() === 'city' ||
 					!!(query.get('interior') || '').trim() ||
 					['inside', 'chase'].indexOf(at.trim().toLowerCase()) >= 0;
-				// Start in city (#2024): the Dev switch, on an unlocked device only, reads
-				// as ?biome=city&at=chase unless the link has a biome= or at= word
-				// (startCitySearch in src/core/startCity.ts).
+				// Start in (#2160): the Dev picker, on an unlocked device only, reads
+				// as the chosen biome's link words unless the link has a biome= or at= word
+				// (startBiomeSearch in src/core/startBiome.ts). Legacy robotech.startcity='1'
+				// migrates to 'city'.
 				if (!city && !query.has('biome') && !query.has('at')) {
 					try {
-						city =
-							localStorage.getItem('robotech.dev') === '1' &&
-							localStorage.getItem('robotech.startcity') === '1';
+						if (localStorage.getItem('robotech.dev') === '1') {
+							var startBiome = localStorage.getItem('robotech.startbiome');
+							city =
+								startBiome === 'city' ||
+								(startBiome === null && localStorage.getItem('robotech.startcity') === '1');
+						}
 					} catch (error) {}
 				}
 				// "Reload to apply" (#290) leaves a one-shot flag; main.ts consumes it.
@@ -231,20 +235,14 @@
 						<button id="sound" type="button">Mute sound</button>
 						<p class="settings-about">Engine, shield, intruder and every other effect</p>
 					</section>
-					<!-- Dev (#2024, #2122): David's tools, not experiments to settle. Only his unlocked
-				     devices show it (#1597, src/core/devDevice.ts, src/core/startCity.ts, src/core/perf.ts). -->
+					<!-- Dev (#2024, #2122, #2160): David's tools, not experiments to settle. Only his unlocked
+				     devices show it (#1597, src/core/devDevice.ts, src/core/startBiome.ts, src/core/perf.ts). -->
 					<section id="dev-options" aria-labelledby="settings-dev" hidden>
 						<h3 id="settings-dev">Dev</h3>
-						<button
-							id="start-city"
-							type="button"
-							role="switch"
-							aria-checked="false"
-							aria-describedby="start-city-about"
-						>
-							<span>Start in city</span> <b aria-hidden="true">Off</b>
+						<button id="start-biome" type="button" aria-describedby="start-biome-about">
+							<span>Start in</span> <b>Space (arrival)</b>
 						</button>
-						<p id="start-city-about" class="settings-about"></p>
+						<p id="start-biome-about" class="settings-about"></p>
 						<button
 							id="perf-capture"
 							type="button"

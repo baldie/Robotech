@@ -14,8 +14,9 @@ import { createMenuController, createMenuFocus, type MenuVia } from './controlle
 import { stepExperiment, type Experiment, type StoredExperiments } from '../../core/experiments';
 import { experimentRows, focusAfterHide } from './experiments';
 import { experimentsShown } from '../../core/devDevice';
+import type { Biome } from '../../core/city/pick';
 import { perfCaptureRow } from '../../core/perf';
-import { startCityRow, startCityShown } from '../../core/startCity';
+import { startBiomeRow, startBiomeShown, stepStartBiome } from '../../core/startBiome';
 import { mountBuild } from './build';
 import { mountHiscores, type Fetch } from './hiscores';
 import { mountCrashLine } from '../crash/menuLine';
@@ -75,7 +76,7 @@ export interface SettingsMenuOptions {
 	endRun?: { shown(): boolean; end(): void };
 	/** The shared high-score board (#1589, ui/settings/hiscores): its address, null with `?scores=off`. */
 	hiscores?: { url: string | null; fetch: Fetch };
-	/** The Dev section (#2024): Start in city, on David's unlocked devices only. */
+	/** The Dev section (#2024, #2160): Start in biome picker, on David's unlocked devices only. */
 	dev?: DevOptions;
 }
 
@@ -84,13 +85,13 @@ export interface DevOptions {
 	unlocked: boolean;
 	/** The link as typed (`location.search`): `biome=`/`at=` locks Start in city; `perf=` locks Frame capture. */
 	search: string;
-	/** Start in city as stored when the page loaded: what is running. */
-	booted: boolean;
-	save(on: boolean): void;
+	/** Start in biome as stored when the page loaded: what is running. */
+	booted: Biome;
+	save(biome: Biome): void;
 	/** Frame capture (#1993, #2122) as stored when the page loaded: what is running. */
 	perfBooted: boolean;
 	savePerf(on: boolean): void;
-	/** Applies either switch: both are read at boot. */
+	/** Applies either control: both are read at boot. */
 	reload(): void;
 }
 
@@ -311,14 +312,14 @@ function mountExperiments(dialog: HTMLDialogElement, options: ExperimentOptions)
 }
 
 /**
- * The Dev section (#2024, #2122): Start in city and Frame capture switches.
+ * The Dev section (#2024, #2122, #2160): Start in biome picker and Frame capture switch.
  * A tap stores the pick; the Reload button shows while the next boot would differ.
  */
 function mountDev(dialog: HTMLDialogElement, options: DevOptions) {
 	const section = dialog.querySelector<HTMLElement>('#dev-options')!;
-	const button = section.querySelector<HTMLButtonElement>('#start-city')!;
+	const button = section.querySelector<HTMLButtonElement>('#start-biome')!;
 	const lamp = button.querySelector('b')!;
-	const about = section.querySelector<HTMLElement>('#start-city-about')!;
+	const about = section.querySelector<HTMLElement>('#start-biome-about')!;
 	const perfButton = section.querySelector<HTMLButtonElement>('#perf-capture')!;
 	const perfLamp = perfButton.querySelector('b')!;
 	const perfAbout = section.querySelector<HTMLElement>('#perf-capture-about')!;
@@ -326,9 +327,9 @@ function mountDev(dialog: HTMLDialogElement, options: DevOptions) {
 	let stored = options.booted;
 	let perfStored = options.perfBooted;
 	let lastButton = button;
-	section.hidden = !startCityShown(options.unlocked);
+	section.hidden = !startBiomeShown(options.unlocked);
 	button.addEventListener('click', () => {
-		stored = !stored;
+		stored = stepStartBiome(stored);
 		options.save(stored);
 		lastButton = button;
 		render();
@@ -341,10 +342,9 @@ function mountDev(dialog: HTMLDialogElement, options: DevOptions) {
 	});
 	reload.addEventListener('click', () => options.reload());
 	function render() {
-		const row = startCityRow(options.search, options.booted, stored);
-		button.setAttribute('aria-checked', String(row.checked));
+		const row = startBiomeRow(options.search, options.booted, stored);
 		button.disabled = row.locked;
-		lamp.textContent = row.checked ? 'On' : 'Off';
+		lamp.textContent = row.label;
 		about.textContent = row.about;
 		const perf = perfCaptureRow(options.search, options.perfBooted, perfStored);
 		perfButton.setAttribute('aria-checked', String(perf.checked));
@@ -352,7 +352,7 @@ function mountDev(dialog: HTMLDialogElement, options: DevOptions) {
 		perfLamp.textContent = perf.checked ? 'On' : 'Off';
 		perfAbout.textContent = perf.about;
 		const pending = row.pending || perf.pending;
-		// Focus stays on the switch when the Reload button hides (#290).
+		// Focus stays on the last-used control when the Reload button hides (#290).
 		if (!pending && reload.contains(document.activeElement)) lastButton.focus();
 		reload.hidden = !pending;
 	}
