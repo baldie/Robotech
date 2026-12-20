@@ -435,7 +435,6 @@ export async function createScene(
 		make: typeof createTransformView | null
 	) {
 		heroMeshes = meshes;
-		setCraftMeshes(scene, meshes);
 		craftFade.fit(meshes);
 		dropCanopy();
 		// The canopy's refraction pass, cut down from a second full-size scene (#164; `?canopy=`).
@@ -445,6 +444,7 @@ export async function createScene(
 		// The craft's pixels carry its stencil bit, for the reticle's depth test (#983).
 		markCraft(meshes);
 		meshes[0]!.parent = aircraftHeading;
+		setCraftMeshes(scene, meshes, fighter);
 		// Its shadow cast through one stand-in while it holds a pose (#795).
 		lighting.standIn(meshes, fighter);
 		// Drawn by material while it holds a pose (#795): a few dozen calls for its ~170 parts.
