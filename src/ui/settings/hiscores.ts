@@ -42,21 +42,42 @@ export function boardRows(view: BoardView, mine: ReadonlySet<string>): BoardRow[
 	});
 }
 
-/** The board from the relay; null when it can't be reached or answers anything but a board. */
-export async function fetchBoard(url: string, fetch: Fetch): Promise<BoardView | null> {
+/** The board from the relay; null when it can't be reached, times out, or answers anything but a board. */
+export async function fetchBoard(
+	url: string,
+	fetch: Fetch,
+	timeoutMs?: number
+): Promise<BoardView | null> {
+	const abort = timeoutMs && timeoutMs > 0 ? new AbortController() : null;
+	let timer: ReturnType<typeof setTimeout> | null = null;
+	const read = async (): Promise<BoardView | null> => {
+		try {
+			const res = await fetch(url, { cache: 'no-store', ...(abort && { signal: abort.signal }) });
+			if (!res.ok) return null;
+			const view: unknown = await res.json();
+			return isBoardView(view) ? view : null;
+		} catch {
+			return null;
+		}
+	};
+	if (!abort) return read();
 	try {
-		const res = await fetch(url, { cache: 'no-store' });
-		if (!res.ok) return null;
-		const view: unknown = await res.json();
-		return isBoardView(view) ? view : null;
-	} catch {
-		return null;
+		const timedOut = new Promise<null>((resolve) => {
+			timer = setTimeout(() => {
+				abort.abort();
+				resolve(null);
+			}, timeoutMs);
+		});
+		return await Promise.race([read(), timedOut]);
+	} finally {
+		if (timer !== null) clearTimeout(timer);
 	}
 }
 
 export type PostAnswer =
 	| { readonly id: string; readonly rank: number | null; readonly view: BoardView }
-	| { readonly refused: PostRefusal };
+	| { readonly refused: PostRefusal }
+	| { readonly throttled: true };
 
 const REFUSALS: readonly PostRefusal[] = [
 	'empty',
@@ -80,6 +101,7 @@ export async function postScore(
 			headers: { 'content-type': 'application/json' },
 			body: JSON.stringify(post)
 		});
+		if (res.status === 429) return { throttled: true };
 		const read = (await res.json()) as Record<string, unknown>;
 		if (res.status === 400) {
 			const why = read['refused'] as PostRefusal;
