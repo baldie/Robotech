@@ -293,6 +293,7 @@ import { idleVoice } from './core/audio/drive';
 import { LANDING_FULL, pickJumpSfx } from './core/audio/steps';
 import type { DoorAudio } from './ui/doorAudio';
 import type { BlastDoorAudio } from './ui/blastDoorAudio';
+import type { LiftDeckAudio } from './ui/liftDeckAudio';
 import type { Quat, Vec3 } from './core/math';
 import type { Ear } from './core/audio/intruder';
 import { buildingEvent, impactEvent, pickImpactSound } from './core/audio/city';
@@ -400,7 +401,7 @@ import { supplySeedStart, supplyVisit } from './core/city/supplies';
 import { cityRoam } from './core/guide/cityRoam';
 import { pickSpare, riseOf, spareDeckStaged, spareStaged, underAttack } from './core/spare/spare';
 import { pickTakeoffHint, waitingOnBrakes } from './core/spare/takeoff';
-import { machineBelow } from './core/spacy/lift';
+import { liftHangar, machineBelow } from './core/spacy/lift';
 import type { BayView } from './render/city/bayView';
 import type { SpacyHangarView } from './render/city/spacyHangarView';
 import { createMachineMark, machineMark } from './ui/hud/machineMark';
@@ -482,6 +483,12 @@ import type { ShelfGoodsView } from './render/city/shelfGoodsView';
 import { roomLanterns } from './render/city/roomLanterns';
 import { pickBlastDoors } from './core/audio/blastDoors';
 import { pickBarrierAudio } from './core/audio/barrier';
+import {
+	pickActiveLiftDeck,
+	pickLiftDeckAudio,
+	spacyLiftSample,
+	spareBaySample
+} from './core/audio/liftDeck';
 import { pickShieldSfx, shieldAbsorbed } from './core/audio/shield';
 import { createWaveHud } from './ui/hud/waveHud';
 import { wireWaves } from './ui/hud/waves.wire';
@@ -769,6 +776,8 @@ const blastDoorsOn = pickBlastDoors(search);
 const shieldSfxOn = pickShieldSfx(search);
 // The SDF-1's pinpoint barrier crackle (#2141, Experimental, off by default): `?barrieraudio=on`.
 const barrierAudioOn = pickBarrierAudio(search);
+// The spare bay & U.N. Spacy hangar lift hydraulic groan and latch/stop sounds (#2228, Experimental, off by default): `?liftdeckaudio=on`.
+const liftDeckAudioOn = pickLiftDeckAudio(search);
 // The parked Veritech can be found and lost, and one spare rises from bay doors
 // (#451, standard since #619, `?spare=off`): with death on only.
 const spareTuning = death ? pickSpare(search) : null;
@@ -2352,6 +2361,9 @@ let doorAudio: DoorAudio | null = null;
 /** The blast doors' sound (#658), loaded with the first doors. */
 let blastDoorAudio: BlastDoorAudio | null = null;
 let blastDoorAsked = false;
+/** The spare bay & U.N. Spacy hangar lift hydraulic sound (#2228), loaded when enabled. */
+let liftDeckAudio: LiftDeckAudio | null = null;
+let liftDeckAsked = false;
 // Whether each raid hole's shutter was wanted open last frame (#834): a slam sounds as one shuts (#850).
 let shuttersOpen: readonly boolean[] = [];
 /** A broken pane's glitter this near (m) a foot crunches under it. */
@@ -5358,11 +5370,33 @@ engine.runRenderLoop(() => {
 	const bay = run.hangar?.bay ?? null;
 	const spareKit = (arrivalCity?.city ?? city)?.spare ?? null;
 	if (bay && spareKit) bayView ??= spareKit.view();
-	bayView?.frame(bay, bay && spareTuning ? riseOf(bay, fxClock, spareTuning) : null, eyeNow);
+	const bayRise = bay && spareTuning ? riseOf(bay, fxClock, spareTuning) : null;
+	bayView?.frame(bay, bayRise, eyeNow);
 	// The U.N. Spacy hangar (#1258): its door, lamps, lift and hall, as the run's lift stands.
 	const spacyKit = (arrivalCity?.city ?? city)?.spacy ?? null;
 	if (spacyKit && run.spacy) spacyView ??= spacyKit.view();
 	spacyView?.frame(run.spacy ?? null, eyeNow);
+	if (liftDeckAudioOn && (bay || run.spacy)) {
+		if (!liftDeckAsked) {
+			liftDeckAsked = true;
+			void import('./ui/liftDeckAudio')
+				.then(({ createLiftDeckAudio }) => {
+					liftDeckAudio = createLiftDeckAudio(engineSound);
+				})
+				.catch((error: unknown) => console.error('Hangar lift sound could not load', error));
+		}
+		const activeLift = pickActiveLiftDeck(
+			[
+				spareBaySample(bay, bayRise),
+				spacyLiftSample(
+					rules.spacy ? liftHangar(rules.spacy.hangars, run.spacy) : undefined,
+					run.spacy
+				)
+			],
+			eye?.eye ?? eyeNow
+		);
+		liftDeckAudio?.frame(activeLift, eye);
+	}
 	if (run.spacy) {
 		// For the capture and the checks: the lift's door, deck, light and ride.
 		const l = run.spacy;
