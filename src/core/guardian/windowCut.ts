@@ -17,7 +17,7 @@
  * multiplayer will play none (#1599). Engine-free.
  */
 import { windowGlints, type WindowDoll, type WindowSpot } from '../city/windowDolls';
-import { smoothstep, type Vec3 } from '../math';
+import { clamp, smoothstep, type Quat, type Vec3 } from '../math';
 
 /* Pacing guesses (taste:pacing, #1483): about two seconds, not yet seen by David. */
 export const WINDOW_CUT = {
@@ -32,7 +32,17 @@ export const WINDOW_CUT = {
 	 * across, the doll under two from the eye, where the chase lens's 2.5 m
 	 * would cut them away. View only; back to the lens's own after.
 	 */
-	near: 0.25
+	near: 0.25,
+	/**
+	 * Lateral offset (m) from the Battloid's center to its left shoulder (#2174):
+	 * shifting the craft this far to its right lines the left shoulder up with the
+	 * window center so the free left arm reaches through and the right gun arm stays
+	 * outside and clear of the interior shot.
+	 */
+	shoulderSide: 2.2,
+	/** Stand-off range (m) out from the window pane during the reach-in (#2174). */
+	standOffMin: 7.0,
+	standOffMax: 8.5
 } as const;
 
 export type WindowCutTuning = { readonly [K in keyof typeof WINDOW_CUT]: number };
@@ -63,6 +73,39 @@ export function playsCutScenes(rules: { readonly cutScenes?: boolean }): boolean
 /** The cut for doll `d`, starting at `clock`. */
 export function startWindowCut(d: WindowDoll, clock: number): WindowCut {
 	return { doll: d.id, at: clock, eye: d.eye, window: d.window, floor: d.y };
+}
+
+/**
+ * Aligns the Battloid to face straight into a window doll's pane with its left
+ * shoulder lined up on the opening (#2174), so the free left arm reaches cleanly
+ * through the window and the right gun arm / GU-11 pod stays outside and clear
+ * of the interior shot regardless of approach angle.
+ */
+export function alignWindowReach(
+	w: WindowSpot,
+	position: Vec3,
+	t: WindowCutTuning = WINDOW_CUT
+): { position: Vec3; orientation: Quat } {
+	const len = Math.hypot(w.out[0], w.out[1]) || 1;
+	const ox = w.out[0] / len;
+	const oz = w.out[1] / len;
+	const fx = -ox;
+	const fz = -oz;
+	const yaw = Math.atan2(fx, fz);
+	const orientation: Quat = { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) };
+	// Battloid's right on the ground plane (left-handed Y-up): forward = (fx,0,fz) => right = (fz,0,-fx).
+	const rx = fz;
+	const rz = -fx;
+	const raw = (position.x - w.x) * ox + (position.z - w.z) * oz;
+	const standOff = clamp(raw, t.standOffMin, t.standOffMax);
+	return {
+		position: {
+			x: w.x + ox * standOff + rx * t.shoulderSide,
+			y: position.y,
+			z: w.z + oz * standOff + rz * t.shoulderSide
+		},
+		orientation
+	};
 }
 
 /** Whether the cut holds the player at `clock`: started, and not yet over. */
