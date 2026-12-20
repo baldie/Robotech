@@ -42,24 +42,55 @@ describe('builtByLines', () => {
 
 describe('needsReview (#1424)', () => {
 	const opus = 'Built by: Claude Opus 5.5 (Opus tier)';
-	it('Opus outside src/core: no review', () => {
-		expect(needsReview({ body: opus, headRef: 'issue-1', paths: ['tools/a.ts'] })).toEqual({
-			needed: false,
-			why: []
-		});
+	it('Opus and equivalent frontier models outside src/core: no review', () => {
+		for (const body of [
+			opus,
+			'Built by: Gemini Neon (Frontier tier)',
+			'Built by: Gemini Neon (Neon tier)',
+			'Built by: Gemini Carbon (Carbon tier)',
+			'Built by: Gemini 2.5 Pro (Pro tier)',
+			'Built by: GPT-5 (GPT-5 tier)',
+			'Built by: OpenAI Codex (Codex tier)',
+			'Built by: Gemini Neon',
+			'Built by: GPT-5.2'
+		]) {
+			expect(needsReview({ body, headRef: 'issue-1', paths: ['tools/a.ts'] }), body).toEqual({
+				needed: false,
+				why: []
+			});
+		}
 	});
 
-	it('any other tier needs review', () => {
-		const got = needsReview({
-			body: 'Built by: Claude Sonnet 5.5 (Sonnet tier)',
-			headRef: 'issue-1',
-			paths: ['src/ui/a.ts']
-		});
-		expect(got).toEqual({ needed: true, why: ['built by Sonnet tier'] });
+	it('lighter/fast tiers and generic provider names still need review', () => {
+		for (const [body, expected] of [
+			['Built by: Claude Sonnet 5.5 (Sonnet tier)', 'built by Sonnet tier'],
+			['Built by: Claude Haiku 5.5 (Haiku tier)', 'built by Haiku tier'],
+			['Built by: Gemini Hydrogen (Hydrogen tier)', 'built by Hydrogen tier'],
+			['Built by: Gemini 2.5 Flash (Flash tier)', 'built by Flash tier'],
+			['Built by: GPT-5 Mini (Mini tier)', 'built by Mini tier'],
+			['Built by: GPT-5 Mini', 'built by GPT-5 Mini'],
+			['Built by: OpenAI', 'built by OpenAI'],
+			['Built by: Gemini', 'built by Gemini']
+		] as const) {
+			expect(needsReview({ body, headRef: 'issue-1', paths: ['src/ui/a.ts'] }), body).toEqual({
+				needed: true,
+				why: [expected]
+			});
+		}
 	});
 
 	it('any PR touching src/core needs review, from any model or branch', () => {
 		expect(needsReview({ body: opus, headRef: 'issue-1', paths: ['src/core/run.ts'] })).toEqual({
+			needed: true,
+			why: ['touches src/core']
+		});
+		expect(
+			needsReview({
+				body: 'Built by: Gemini Neon (Frontier tier)',
+				headRef: 'issue-1',
+				paths: ['src/core/run.ts']
+			})
+		).toEqual({
 			needed: true,
 			why: ['touches src/core']
 		});

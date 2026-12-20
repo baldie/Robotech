@@ -711,7 +711,7 @@ describe('reviews (#1424)', () => {
 		]);
 		expect(p.next[1]!.detail).toBe('built by Sonnet tier');
 		expect(render(p)).toContain(
-			'PR #102 for #80: review on Opus, review-brief.md (built by Sonnet tier)'
+			'PR #102 for #80: review, review-brief.md (built by Sonnet tier)'
 		);
 	});
 
