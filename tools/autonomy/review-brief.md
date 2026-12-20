@@ -2,9 +2,10 @@
 
 Tower (or a builder's self-review step, #1635) sends this, unchanged but for
 the `{{…}}` fields, to a fresh-context reviewer on the strongest available
-review model (Opus tier or equivalent) for every PR that needs review under
+review model (Opus or an equivalent frontier model, e.g. Claude Opus, Gemini
+Neon / Carbon / Pro, GPT-5 / Codex) for every PR that needs review under
 `tools/autonomy/review-gate.ts`: every PR whose `Built by:` line names a tier
-other than Opus, every agent PR with no `Built by:` line, and every PR whose
+other than Opus or an equivalent frontier model, every agent PR with no `Built by:` line, and every PR whose
 diff touches `src/core/`. The merge sweep (`tools/autonomy/merge-sweep.ts`)
 merges such a PR only once a `review` commit status on its head commit is
 `success`. Fill in:

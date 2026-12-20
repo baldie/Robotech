@@ -75,8 +75,9 @@ example when `CLAUDE_CODE_REMOTE` is set, #1064), end every comment with
 ## Start your own reviewer
 
 When the PR needs review (the review gate in `tools/autonomy/CLAUDE.md` and
-`tools/autonomy/review-gate.ts`: a `Built by:` tier other than Opus, no
-`Built by:` line, or a diff under `src/core/`), start the reviewer yourself
+`tools/autonomy/review-gate.ts`: a `Built by:` tier other than Opus or an
+equivalent frontier model, no `Built by:` line, or a diff under `src/core/`),
+start the reviewer yourself
 instead of waiting for the next sweep:
 
 1. Poll `ci` and `visual` on your head until both are green, up to **20 minutes**

@@ -74,7 +74,7 @@ describe('planReviewRecord', () => {
 			kind: 'set',
 			sha: HEAD,
 			state: 'success',
-			description: 'Opus review: pass',
+			description: 'Review: pass',
 			targetUrl: comment().url,
 			commentId: 10
 		});
@@ -82,7 +82,11 @@ describe('planReviewRecord', () => {
 
 	it('changes requested sets failure', () => {
 		const plan = planReviewRecord([comment({ body: body(HEAD, 'Changes requested') })], [], HEAD);
-		expect(plan).toMatchObject({ kind: 'set', state: 'failure' });
+		expect(plan).toMatchObject({
+			kind: 'set',
+			state: 'failure',
+			description: 'Review: changes requested'
+		});
 	});
 
 	it('a stale sha does nothing', () => {

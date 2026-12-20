@@ -873,11 +873,15 @@ describe('runSweep with the review gate (#1424)', () => {
 	}
 	const SONNET = 'Closes #1\n\nBuilt by: Claude Sonnet 5.5 (Sonnet tier)';
 	const OPUS = 'Closes #1\n\nBuilt by: Claude Opus 5.5 (Opus tier)';
+	const FRONTIER = 'Closes #1\n\nBuilt by: Gemini Neon (Frontier tier)';
 
-	it('merges an Opus PR that leaves src/core alone with no review', async () => {
+	it('merges an Opus or equivalent frontier PR that leaves src/core alone with no review', async () => {
 		const { deps, merges } = setup(OPUS, () => []);
 		expect(await runSweep(deps)).toEqual([1]);
 		expect(merges).toEqual([1]);
+		const f = setup(FRONTIER, () => []);
+		expect(await runSweep(f.deps)).toEqual([1]);
+		expect(f.merges).toEqual([1]);
 	});
 
 	it('holds a Sonnet PR with no review and logs why', async () => {

@@ -20,8 +20,8 @@
 // 3. Next, in this order: follow-ups for those PRs (they already hold their
 //    slot in the count, so they come first and only new work uses the free
 //    slots), then PRs waiting on review (#1424: green, needing review, with no
-//    `review` status on their head; Tower starts an Opus reviewer with
-//    tools/autonomy/review-brief.md, and a reviewer holds a slot by the
+//    `review` status on their head; Tower starts a reviewer on Opus or an
+//    equivalent frontier model with tools/autonomy/review-brief.md, and a reviewer holds a slot by the
 //    follow-up lease (#1182) Tower posts first, or while its
 //    `pending` status is under REVIEW_LEASE_MS old), then `critical`, then
 //    `high` issues, then `bug`, then every other `task`, each oldest (lowest
@@ -1041,7 +1041,7 @@ function line(item: Item): string {
 	}
 	if (item.tier === 'review') {
 		const on = item.issue === null ? '' : ` for #${item.issue}`;
-		return `PR #${item.number}${on}: review on Opus, review-brief.md (${item.detail}) ${item.title}`.trimEnd();
+		return `PR #${item.number}${on}: review, review-brief.md (${item.detail}) ${item.title}`.trimEnd();
 	}
 	return `#${item.number} [${item.low ? 'bug, low-priority' : item.tier}]${item.local ? ' [local]' : ''} ${item.title}`;
 }

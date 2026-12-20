@@ -1,9 +1,11 @@
-// The review gate (#1424, David 2026-12-14, option B): an Opus reviewer reads
-// the PRs that carry the most risk before the merge sweep takes them.
+// The review gate (#1424, David 2026-12-14, option B; #2154, David 2026-12-19):
+// an independent reviewer on Opus or an equivalent frontier model reads the PRs
+// that carry the most risk before the merge sweep takes them.
 //
 // Which PRs: every PR whose "Built by: <model> (<tier> tier)" line names a
-// tier other than Opus, every agent PR (`issue-*`, `claude/*`) with no such
-// line, and every PR, from any model, whose diff touches `src/core/`.
+// tier other than Opus or an equivalent frontier model, every agent PR
+// (`issue-*`, `claude/*`) with no such line, and every PR, from any model,
+// whose diff touches `src/core/`.
 //
 // The record is a commit status named `review` on the PR's head commit, set
 // by the reviewer (tools/autonomy/review-brief.md): `success` passes,
@@ -52,7 +54,7 @@ export interface BuiltBy {
 }
 
 const BUILT_BY = /^[ \t>*_-]*Built by:?[*_]*[ \t]*(.+?)[ \t]*$/gim;
-const TIER = /^(.*?)\s*\(\s*([A-Za-z0-9.]+)\s+tier\s*\)[*_.]*$/i;
+const TIER = /^(.*?)\s*\(\s*([A-Za-z0-9.-]+)\s+tier\s*\)[*_.]*$/i;
 
 /**
  * Every "Built by" line in a PR body, outside fenced code blocks and inline
@@ -69,9 +71,14 @@ export function builtByLines(body: string): BuiltBy[] {
 	return out;
 }
 
-/** Opus-built: the tier says Opus, or with no tier the model name does. */
-function isOpus(b: BuiltBy): boolean {
-	return b.tier !== null ? /^opus$/i.test(b.tier) : /\bopus\b/i.test(b.model);
+const FRONTIER_TIER = /^(?:opus|frontier|neon|carbon|pro|gpt-?5|codex)$/i;
+const FRONTIER_MODEL = /\b(?:opus|frontier|neon|carbon|pro|gpt-?5|codex)\b/i;
+const LIGHTER_MODEL = /\b(?:sonnet|haiku|hydrogen|flash|mini|nano|lite)\b/i;
+
+/** Opus or equivalent frontier model: the tier names one, or with no tier the model name does (and is not a lighter variant). */
+function isFrontier(b: BuiltBy): boolean {
+	if (b.tier !== null) return FRONTIER_TIER.test(b.tier);
+	return FRONTIER_MODEL.test(b.model) && !LIGHTER_MODEL.test(b.model);
 }
 
 const AGENT_REF_PREFIXES = ['claude/', 'keel/', 'codex/', 'lark/', 'mach/'] as const;
@@ -96,7 +103,7 @@ export function needsReview(input: { body: string; headRef: string; paths: strin
 } {
 	const why: string[] = [];
 	const lines = builtByLines(input.body);
-	const other = lines.filter((b) => !isOpus(b));
+	const other = lines.filter((b) => !isFrontier(b));
 	if (other.length > 0) {
 		why.push(`built by ${other.map((b) => (b.tier ? `${b.tier} tier` : b.model)).join(', ')}`);
 	} else if (lines.length === 0 && isAgentRef(input.headRef)) {
