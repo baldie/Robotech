@@ -132,7 +132,13 @@ export type RoomUp =
 	 * city seed this page would build alone (#1753): the room keeps the first one
 	 * it hears as its world seed, unless it was made with one.
 	 */
-	| { readonly kind: 'hello'; readonly v: number; readonly name: string; readonly seed?: number }
+	| {
+			readonly kind: 'hello';
+			readonly v: number;
+			readonly name: string;
+			readonly seed?: number;
+			readonly colour?: string;
+	  }
 	/**
 	 * Up to six numbered records (three a message in play), and the craft's
 	 * latest pose. Empty records is a keep-alive, with the latest pose if it has one (#1607).

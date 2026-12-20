@@ -1282,7 +1282,8 @@ body.ended #carried {
 	display: flex;
 	gap: var(--ui-space-3);
 }
-#settings .settings-actions > #end-run[hidden] {
+#settings .settings-actions > #end-run[hidden],
+#settings .settings-actions > #leave-world[hidden] {
 	display: none;
 }
 

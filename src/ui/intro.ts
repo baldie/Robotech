@@ -22,6 +22,8 @@ export interface IntroOverlay {
 	pollPads(pads: readonly (Gamepad | null)[]): void;
 	/** True once per launch press, for the next simulation step. */
 	consume(): boolean;
+	/** Dismisses the title without launching single player (e.g. joining a multiplayer world). */
+	dismiss(): void;
 	/**
 	 * Reflects the intro phase on <body data-intro>, which hides the HUD until
 	 * flight, and names the launch input for the device in use.
@@ -79,14 +81,27 @@ export function createIntroOverlay(
 		'keydown',
 		(event) => {
 			const target = event.target as HTMLElement | null;
-			if (event.repeat || target?.closest('button, a, input, select')) return;
+			if (
+				event.repeat ||
+				target?.closest('button, a, input, select, dialog') ||
+				document.querySelector('dialog[open]')
+			)
+				return;
 			if (!(KEYS.launch as readonly string[]).includes(event.code)) return;
 			event.preventDefault();
 			launch();
 		},
 		{ signal: events.signal }
 	);
-	root.addEventListener('click', launch, { signal: events.signal });
+	root.addEventListener(
+		'click',
+		(event) => {
+			const target = event.target as HTMLElement | null;
+			if (target?.closest('.mp-row, button, a, input, select, dialog')) return;
+			launch();
+		},
+		{ signal: events.signal }
+	);
 
 	return {
 		progress(fraction) {
@@ -115,6 +130,15 @@ export function createIntroOverlay(
 			const was = pressed;
 			pressed = false;
 			return was;
+		},
+		dismiss() {
+			armed = false;
+			events.abort();
+			phase = 'flight';
+			document.body.dataset['intro'] = 'flight';
+			root.classList.add('gone');
+			root.toggleAttribute('inert', true);
+			root.setAttribute('aria-hidden', 'true');
 		},
 		update(next, device) {
 			if (armed && device !== inUse) prompt.textContent = launchPrompt(device, scheme());

@@ -308,7 +308,7 @@ describe('the server, over real sockets (#1799, spec section 10)', () => {
 		expect(ours.status).toBe(200);
 		expect(ours.cors).toBe(GAME);
 		expect(JSON.parse(ours.body)).toEqual({
-			worlds: [{ id: 'world-1', playing: 0, seats: 8 }],
+			worlds: [{ id: 'world-1', biome: 'City', wave: 1, playing: 0, seats: 8, taken: [] }],
 			playing: 0
 		});
 	});

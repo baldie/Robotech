@@ -66,6 +66,8 @@ export interface MpClientOptions {
 	 * a fresh one. Offered in the hello; the room's own, from the welcome, wins.
 	 */
 	readonly seed?: number;
+	/** Optional colour hex pick (#2213); the server grants it if free, or the lowest free one. */
+	readonly colour?: string;
 	/** Each welcome (#1753): the room's world seed, once this page is seated. */
 	readonly welcomed?: (seed: number | null) => void;
 }
@@ -102,7 +104,8 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 			kind: 'hello',
 			v: MP_VERSION,
 			name: options.name,
-			...(options.seed === undefined ? {} : { seed: options.seed })
+			...(options.seed === undefined ? {} : { seed: options.seed }),
+			...(options.colour === undefined ? {} : { colour: options.colour })
 		});
 	/** Records and the latest pose, with the oldest unacknowledged repeated ahead of them on a lossy link. */
 	const input = (records: WireRecord[]) => {

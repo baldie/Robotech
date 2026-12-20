@@ -100,8 +100,13 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 	const sockets = new Set<WebSocket>();
 
 	const worlds = (): WorldsList => {
-		const playing = room.roster.length;
-		return { worlds: [{ id: WORLD_ID, playing, seats }], playing };
+		const roster = room.roster;
+		const playing = roster.length;
+		const taken = roster.map((r) => r.colour);
+		return {
+			worlds: [{ id: WORLD_ID, biome: 'City', wave: 1, playing, seats, taken }],
+			playing
+		};
 	};
 
 	const scores = createScoreBoard({ ...(options.scores && { store: options.scores }) });

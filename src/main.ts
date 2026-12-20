@@ -561,6 +561,7 @@ import {
 	unlockFromLink
 } from './core/devDevice';
 import { pickMpGhosts } from './core/net/mpGhosts';
+import { pickMpJoin } from './core/net/mpJoin';
 import { loadStartBiome, saveStartBiome, startBiomeSearch } from './core/startBiome';
 
 removeCdnDependencies();
@@ -947,6 +948,98 @@ const city =
 if (pickPrecompile(search)) precompile(game.scene);
 loading.remove();
 overlay?.ready();
+// Multiplayer phase 2, slice 1 (#2213): world row under the title launch line and
+// join window, loaded dynamically only when `mpjoin=on` so single player and the
+// boot chunk never change with it off.
+if (overlay && pickMpJoin(search)) {
+	const introRoot = document.querySelector<HTMLElement>('#intro');
+	const mpOverride = new URLSearchParams(search).get('mpserver')?.trim() ?? '';
+	const serverUrl = /^wss?:\/\/[^\s/]+/i.test(mpOverride)
+		? mpOverride
+		: mpServerUrl(import.meta.env.PROD);
+	if (introRoot) {
+		void import('./ui/mp/titleJoin')
+			.then(({ mountTitleJoin, leaveWorld }) => {
+				mountTitleJoin({
+					serverUrl,
+					introRoot,
+					onPlaySinglePlayer: () => {
+						soundtrack.play();
+						canvas.focus({ preventScroll: true });
+						input.calibrate();
+						overlay.dismiss();
+					},
+					onJoin: (joined) => {
+						overlay.dismiss();
+						soundtrack.play();
+						canvas.focus({ preventScroll: true });
+						input.calibrate();
+						const mpParams = new URLSearchParams(search);
+						mpParams.set('biome', 'city');
+						mpParams.set('waves', 'off');
+						if (joined.seed !== null) mpParams.set('cityseed', String(joined.seed));
+						const mpSearch = `?${mpParams.toString()}`;
+						void Promise.all([
+							import('./render/city/biome'),
+							guardianLoad.start(),
+							import('./render/mp/tabs')
+						])
+							.then(async ([cityMod, guardian, tabsMod]) => {
+								const builtCity = await cityMod.loadCityBiome(game.scene, mpSearch, cityOptions);
+								game.showSpace(false);
+								if (guardian && !guardianCode) {
+									guardian.swap();
+									guardianCode = guardian.code;
+									guardianTuning = pickGuardian(mpSearch, 'city');
+									seat = guardianCode.view.pickSeat(mpSearch);
+								}
+								rules = cityRules(builtCity, false);
+								footStage?.dispose();
+								footStage = null;
+								offerGuardian(!!rules.guardian);
+								if (rules.guardian) engineSound.film.wantFootsteps();
+								camera = null;
+								holdAt = null;
+								accumulator = createAccumulator();
+								run = begin({ from: 'deck', speed: 0, stages: [] });
+								mpTabs = tabsMod.startMpTabs(
+									game.scene,
+									document.body,
+									game.shade,
+									joined.client,
+									null,
+									0,
+									game.standIn,
+									true
+								);
+								const leaveBtn = document.querySelector<HTMLButtonElement>('#leave-world');
+								if (leaveBtn) {
+									leaveBtn.hidden = false;
+									leaveBtn.addEventListener(
+										'click',
+										() =>
+											leaveWorld(mpTabs?.client ?? null, () => {
+												try {
+													sessionStorage.removeItem('robotech.skipIntro');
+												} catch {
+													// Ignore storage errors.
+												}
+												location.reload();
+											}),
+										{ once: true }
+									);
+								}
+							})
+							.catch((error: unknown) => {
+								console.error('Could not enter multiplayer city', error);
+								joined.client.close();
+							});
+					}
+				});
+			})
+			.catch((error: unknown) => console.warn('Multiplayer title row could not load', error));
+	}
+}
 // The biome card (#1756, on for everyone since #2021): after the start (the title's launch
 // press, or the boot with no title), black with the biome's name until the renderer has
 // drawn all of the biome once (render/biomeReady), then a fade; the run is not stepped
