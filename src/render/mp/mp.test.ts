@@ -2,7 +2,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { dirname, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
-import { Color3 } from '@babylonjs/core/Maths/math.color';
+import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Scene } from '@babylonjs/core/scene';
@@ -14,10 +14,10 @@ import { pickPipe } from './pipe';
 import { WORLD_GROUP } from '../groups';
 import { watchLoad } from './loadNotice';
 import {
-	TINT_ALPHA,
 	createRemoteCraft,
 	createRemoteSeats,
 	tagLift,
+	tintOf,
 	type CraftCopy
 } from './remoteCraft';
 
@@ -90,6 +90,7 @@ describe("other players' craft (#1556)", () => {
 		const make = (): CraftCopy => {
 			const root = new TransformNode('remote', s);
 			const mesh = MeshBuilder.CreateBox('hull', {}, s);
+			mesh.material = new PBRMaterial('paint', s);
 			mesh.parent = root;
 			const copy = { root, meshes: [mesh], dispose: () => root.dispose() };
 			made.push(copy);
@@ -128,9 +129,9 @@ describe("other players' craft (#1556)", () => {
 		expect(red.root.position.asArray()).toEqual([10, 50, -20]);
 		expect(red.root.rotationQuaternion?.asArray()).toEqual([0, Math.SQRT1_2, 0, Math.SQRT1_2]);
 		const mesh = blue.meshes[0]!;
-		expect(mesh.renderOverlay).toBe(true);
-		expect(mesh.overlayAlpha).toBe(TINT_ALPHA);
-		expect(mesh.overlayColor.equals(Color3.FromHexString('#2f6fe0'))).toBe(true);
+		// Lit, in its own paint (#2237): never an unlit overlay.
+		expect(mesh.renderOverlay).toBeFalsy();
+		expect((mesh.material as PBRMaterial).albedoColor.equals(tintOf('#2f6fe0'))).toBe(true);
 	});
 
 	it('moves a copy rather than making another, and removes a player who left', () => {
@@ -322,6 +323,7 @@ describe("each other seat's parked Veritech drawn while they are on foot (#1737)
 		const craft = (): CraftCopy => {
 			const root = new TransformNode('remote craft', s);
 			const mesh = MeshBuilder.CreateBox('craft', {}, s);
+			mesh.material = new PBRMaterial('paint', s);
 			mesh.parent = root;
 			const forms: [number, number][] = [];
 			const copy = {
@@ -356,7 +358,9 @@ describe("each other seat's parked Veritech drawn while they are on foot (#1737)
 		expect(left.forms.at(-1)).toEqual([1, 1]);
 		expect(left.root.isEnabled()).toBe(true);
 		expect(left.meshes[0]!.renderingGroupId).toBe(WORLD_GROUP);
-		expect(left.meshes[0]!.overlayColor.equals(Color3.FromHexString('#2f6fe0'))).toBe(true);
+		expect((left.meshes[0]!.material as PBRMaterial).albedoColor.equals(tintOf('#2f6fe0'))).toBe(
+			true
+		);
 		// The next frame moves it, never makes another.
 		view.update([seat('pilot', true)]);
 		expect(m.crafts).toHaveLength(1);
