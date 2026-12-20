@@ -2,17 +2,24 @@
  * The Fighter sets down on the Prometheus's flight deck (#2266): gear down,
  * throttle shut, about 40 m/s, a shallow descent onto the deck in the space
  * run. As on a city street (#1513), its wheels meet the deck, no hit, and it
- * rolls to a stop.
+ * rolls to a stop. The same approach over every kind of ground the gear
+ * measures takes the wheels too: both carriers' decks in space, and the
+ * city's street, a roof and the highway's deck.
  */
 import { describe, expect, it } from 'vitest';
+import { citySim } from '../city/simCity';
+import { floorBelow } from '../collision/floor';
+import type { Box } from '../collision/proxy';
 import { stepGuardian } from '../guardian/guardian';
 import { gunAim } from '../guardian/view';
 import { PROMETHEUS_DECK } from '../intro/launch';
 import { STEP_MS } from '../loop';
 import { multiply, type Quat } from '../math';
 import type { GuardianCode } from '../net';
-import { buildSpaceRules, spaceRulesData } from '../net/rules';
+import { buildCityRules } from '../net/cityRules';
+import { buildSpaceRules, cityRulesData, spaceRulesData } from '../net/rules';
 import { createRun, stepRun, type Run, type RunInput, type RunRules, type RunStep } from '../run';
+import { shipLength } from '../sdf1';
 import { levelAt, TAKEOFF } from '../spare/takeoff';
 
 const code: GuardianCode = { core: { stepGuardian }, view: { gunAim } };
@@ -23,53 +30,165 @@ const idle: RunInput = {
 	intent: () => ({ pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false })
 };
 
+/** The report's approach: 40 m/s, the nose 6 degrees down. */
+const SPEED = 40;
+const PITCH = -6;
+
 /** Nose `pitchDeg` up (negative down) on heading `psi` (radians from +z toward +x). */
 function pitched(psi: number, pitchDeg: number): Quat {
 	const h = -(pitchDeg * Math.PI) / 180 / 2;
 	return multiply(levelAt(psi), { x: Math.sin(h), y: 0, z: 0, w: Math.cos(h) });
 }
 
-/** The Fighter over the deck, `height` m up, heading for the bow, gear down. */
-function approach(rules: RunRules, x: number, height: number, speed: number, pitchDeg: number) {
+/** The gear's ground in this run's sealed phase: what the wheels land on. */
+const groundOf = (rules: RunRules): readonly Box[] => rules.gear!.ground.sealed;
+
+/** The top (m) of the ground under (x, z), probed from under the hold's ceiling. */
+const floorAt = (rules: RunRules, x: number, z: number) => floorBelow(groundOf(rules), x, 400, z);
+
+/** The Fighter `height` m over the ground at (x, z), on heading `psi`, gear down, the report's approach. */
+function approach(rules: RunRules, at: { x: number; z: number; psi: number }, height: number): Run {
 	const run = createRun(rules, 'title');
 	const craft = {
-		position: { x, y: PROMETHEUS_DECK.top + height, z: PROMETHEUS_DECK.z },
-		orientation: pitched(Math.PI / 2, pitchDeg),
-		speed
+		position: { x: at.x, y: floorAt(rules, at.x, at.z) + height, z: at.z },
+		orientation: pitched(at.psi, PITCH),
+		speed: SPEED
 	};
-	return { ...run, craft, craftBefore: craft, gear: { down: true, extension: 1 } } as Run;
+	return { ...run, craft, craftBefore: craft, gear: { down: true, extension: 1 } };
 }
 
-function flyFor(run: Run, rules: RunRules, seconds: number) {
+function flyFor(run: Run, rules: RunRules, seconds: number, done?: (s: RunStep) => boolean) {
 	const steps: RunStep[] = [];
 	for (let i = 0; i < (seconds * 1000) / STEP_MS; i++) {
 		const s = stepRun(run, idle, rules);
 		steps.push(s);
 		run = s.run;
+		if (done?.(s)) break;
 	}
 	return { run, steps };
 }
 
+/** The approach comes down on its wheels, onto the ground under it, with no hit. */
+function expectTouchdown(rules: RunRules, at: { x: number; z: number; psi: number }, height = 5) {
+	const { run, steps } = flyFor(
+		approach(rules, at, height),
+		rules,
+		3,
+		(s) => !!s.landing?.touchdown
+	);
+	const down = steps.find((s) => s.landing?.touchdown);
+	expect(down, 'the wheels never touched down').toBeDefined();
+	expect(steps.every((s) => s.hit === null && s.contact === null)).toBe(true);
+	expect(run.death.hits).toBe(0);
+	expect(run.wheels).toMatchObject({ taxi: true });
+	const p = run.craft.position;
+	expect(p.y).toBeCloseTo(floorAt(rules, p.x, p.z) + TAKEOFF.rideHeight, 3);
+}
+
 describe('touchdown on the Prometheus deck (#2266)', () => {
 	const rules = buildSpaceRules(spaceRulesData('?intro=0'), code);
-	// Well aft on the deck, clear of the bow: room to come down and roll out.
-	const start = PROMETHEUS_DECK.islandX + 140;
+	// Well aft on the deck, clear of the island, heading for the bow (+x).
+	const aft = { x: PROMETHEUS_DECK.islandX + 140, z: PROMETHEUS_DECK.z, psi: Math.PI / 2 };
 
 	it('gear down, throttle shut, about 40 m/s: the wheels take the deck, no hit', () => {
-		const { run, steps } = flyFor(approach(rules, start, 12, 40, -6), rules, 6);
-		const down = steps.find((s) => s.landing?.touchdown);
-		expect(down, 'the wheels never touched the deck').toBeDefined();
+		const { run, steps } = flyFor(approach(rules, aft, 12), rules, 6);
+		expect(
+			steps.find((s) => s.landing?.touchdown),
+			'the wheels never touched the deck'
+		).toBeDefined();
 		expect(steps.every((s) => s.hit === null)).toBe(true);
 		expect(run.death.hits).toBe(0);
 		expect(run.wheels).toMatchObject({ taxi: true });
-		expect(run.craft.position.y).toBeCloseTo(PROMETHEUS_DECK.top + TAKEOFF.rideHeight, 3);
+		const p = run.craft.position;
+		expect(p.y).toBeCloseTo(floorAt(rules, p.x, p.z) + TAKEOFF.rideHeight, 3);
 	});
 
 	it('then rolls to a stop on the deck, throttle shut', () => {
-		const { run } = flyFor(approach(rules, start, 12, 40, -6), rules, 12);
+		const { run } = flyFor(approach(rules, aft, 12), rules, 12);
 		expect(run.wheels).toMatchObject({ taxi: true });
 		expect(run.craft.speed).toBe(0);
-		expect(run.craft.position.x).toBeLessThan(PROMETHEUS_DECK.bowX);
-		expect(run.craft.position.y).toBeCloseTo(PROMETHEUS_DECK.top + TAKEOFF.rideHeight, 3);
+		const p = run.craft.position;
+		expect(p.x).toBeLessThan(PROMETHEUS_DECK.bowX);
+		expect(p.y).toBeCloseTo(floorAt(rules, p.x, p.z) + TAKEOFF.rideHeight, 3);
+	});
+
+	it('throttle up off the deck: it rolls, lifts off past the bow and flies on', () => {
+		const { run } = flyFor(approach(rules, aft, 12), rules, 12);
+		let next = run;
+		const go: RunInput = {
+			launch: () => false,
+			intent: () => ({ pitch: 0, yaw: 0, roll: 0, throttle: 1, boost: false })
+		};
+		for (let i = 0; i < (20 * 1000) / STEP_MS && next.wheels; i++)
+			next = stepRun(next, go, rules).run;
+		expect(next.wheels ?? null).toBeNull();
+		expect(next.death.hits).toBe(0);
+	});
+});
+
+describe('touchdown on every deck in space (#2266)', () => {
+	const rules = buildSpaceRules(spaceRulesData('?intro=0'), code);
+
+	it('the Prometheus deck, ahead of the island', () => {
+		expectTouchdown(rules, {
+			x: PROMETHEUS_DECK.islandX + 140,
+			z: PROMETHEUS_DECK.z,
+			psi: Math.PI / 2
+		});
+	});
+
+	it("the Daedalus's deck (the other arm, carrier 1009)", () => {
+		// Its deck (collision/sdf1b) runs x -431..-51 at z -356..-225; its island stands aft of x -290.
+		expectTouchdown(rules, { x: shipLength(-200), z: shipLength(-290), psi: Math.PI / 2 });
+	});
+});
+
+describe('touchdown on the city ground the gear measures (#1513, #2266)', () => {
+	const SEED = 5;
+	const search = `?cityseed=${SEED}&intro=0`;
+	const data = cityRulesData(search, { seed: SEED, lowPower: false, arrival: false });
+	const sim = citySim(search, SEED, { lowPower: false, graze: data.graze });
+	const rules = buildCityRules(data, code, { sim });
+	const { layout } = sim;
+
+	it('a street, open to the hold overhead', () => {
+		// Nothing over the approach: the highway rides above one of the streets.
+		const open = (x: number, z: number) => floorBelow(groundOf(rules), x, 400, z) === 0;
+		const spots = layout.streets.flatMap((s) => {
+			const off = s.median / 2 + s.width / 4;
+			const at = (u: number) =>
+				s.axis === 'x'
+					? { x: u, z: s.at + off, psi: Math.PI / 2 }
+					: { x: s.at + off, z: u, psi: 0 };
+			const mid = (s.from + s.to) / 2;
+			const clear = [-10, 0, 20, 40, 60].every((d) => {
+				const p = at(mid + d);
+				return open(p.x, p.z);
+			});
+			return clear ? [at(mid - 10)] : [];
+		});
+		expect(spots.length, 'no open street in this city').toBeGreaterThan(0);
+		// One mid-city, away from the hold's walls.
+		expectTouchdown(rules, spots[Math.floor(spots.length / 2)]!);
+	});
+
+	it('a flat roof', () => {
+		const roofs = layout.buildings
+			.map((b) => b.parts[b.parts.length - 1])
+			.filter((p) => p && p.shape === 'box' && p.x1 - p.x0 > 30 && p.z1 - p.z0 > 30);
+		const top = roofs[0];
+		expect(top, 'no flat roof in this city').toBeDefined();
+		const x = (top!.x0 + top!.x1) / 2,
+			z = (top!.z0 + top!.z1) / 2;
+		expect(floorAt(rules, x, z)).toBeGreaterThan(5);
+		expectTouchdown(rules, { x, z, psi: 0 });
+	});
+
+	it("the highway's deck", () => {
+		const hw = layout.highway;
+		expect(hw, 'no highway in this city').not.toBeNull();
+		const span = hw!.spans.reduce((a, b) => (b.length > a.length ? b : a));
+		expect(floorAt(rules, span.x, span.z)).toBeCloseTo(hw!.y, 0);
+		expectTouchdown(rules, { x: span.x, z: span.z, psi: span.yaw });
 	});
 });
