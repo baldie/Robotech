@@ -402,6 +402,51 @@ describe('the enlarged radar (#1236): more range, the marks their size', () => {
 		expect(faded.widths.length).toBe(bare.widths.length);
 	});
 
+	it('closes every building polygon subpath before starting the next one', () => {
+		const ops: string[] = [];
+		const g = new Proxy(
+			{},
+			{
+				get: (_, k) =>
+					k === 'beginPath' ||
+					k === 'moveTo' ||
+					k === 'lineTo' ||
+					k === 'closePath' ||
+					k === 'stroke'
+						? () => ops.push(String(k))
+						: () => {}
+			}
+		) as unknown as CanvasRenderingContext2D;
+		const plan = {
+			streets: [
+				[
+					[-1, -0.1],
+					[1, -0.1],
+					[1, 0.1],
+					[-1, 0.1]
+				] as const
+			],
+			buildings: [
+				[
+					[0.1, 0.1],
+					[0.2, 0.1],
+					[0.2, 0.2],
+					[0.1, 0.2]
+				] as const,
+				[
+					[0.4, 0.4],
+					[0.5, 0.4],
+					[0.5, 0.5],
+					[0.4, 0.5]
+				] as const
+			]
+		};
+		drawRadar(g, 360, one, p, true, { unit: 1, plan, mapAlpha: 1 });
+		expect(ops.join(',')).toContain(
+			'beginPath,moveTo,lineTo,lineTo,lineTo,closePath,moveTo,lineTo,lineTo,lineTo,closePath,stroke'
+		);
+	});
+
 	it('grows the panel itself while held, hands the scope the wider range, and gives both back on release', () => {
 		const data: Record<string, string> = {};
 		const el = {
