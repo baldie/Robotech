@@ -172,11 +172,14 @@ export function createReliefView(
 	const pieceOf = (p: Placement): ReliefPiece | undefined =>
 		byPlacement.get(p) ?? rags.get(p) ?? debris.get(p);
 	const cells = new Map<string, ReliefPiece[]>();
+	const byBuilding = new Map<number, ReliefPiece[]>();
+	const movingOnly = new Set<ItemRef>();
 	const crowns: Placement[] = [];
 	const gathered = new Vector3(Infinity, 0, 0);
 	const eye = new Vector3();
 	let observer: ReturnType<typeof scene.onBeforeRenderObservable.add> | null = null;
 	const key = (cx: number, cz: number) => `${cx},${cz}`;
+	const crownReach = reachOf(TOWER_RELIEF.crown, lowPower);
 	const farthest = Math.max(
 		reachOf(RELIEF.head, lowPower),
 		reachOf(RELIEF.balcony, lowPower),
@@ -247,6 +250,9 @@ export function createReliefView(
 				}
 			for (const p of all) {
 				byPlacement.set(p.placement, p);
+				const own = byBuilding.get(p.building);
+				if (own) own.push(p);
+				else byBuilding.set(p.building, [p]);
 				if (p.kind === 'crown') {
 					crowns.push(p.placement);
 					continue;
@@ -337,6 +343,35 @@ export function createReliefView(
 		if (set && Number.isFinite(gathered.x)) gather(gathered);
 	};
 
+	const refreshMoving = () => {
+		if (!set || !Number.isFinite(gathered.x) || !moving.size) return;
+		movingOnly.clear();
+		const r = farthest + GATHER_SLACK;
+		const minCx = Math.floor((gathered.x - r) / CELL);
+		const maxCx = Math.floor((gathered.x + r) / CELL);
+		const minCz = Math.floor((gathered.z - r) / CELL);
+		const maxCz = Math.floor((gathered.z + r) / CELL);
+		const crownR2 = (crownReach + GATHER_SLACK) ** 2;
+		for (const id of moving) {
+			const own = byBuilding.get(id);
+			if (!own) continue;
+			for (const p of own) {
+				if (p.kind === 'crown') {
+					const dx = p.placement.x - gathered.x;
+					const dz = p.placement.z - gathered.z;
+					if (dx * dx + dz * dz <= crownR2) movingOnly.add(p.placement.item);
+					continue;
+				}
+				const cx = Math.floor(p.placement.x / CELL);
+				const cz = Math.floor(p.placement.z / CELL);
+				if (cx < minCx || cx > maxCx || cz < minCz || cz > maxCz) continue;
+				movingOnly.add(p.placement.item);
+				if (torn.has(p) && ragOf.has(p)) movingOnly.add(TORN);
+			}
+		}
+		if (movingOnly.size) set.updateFixed(gathered, movingOnly);
+	};
+
 	return {
 		root,
 		ready,
@@ -369,7 +404,7 @@ export function createReliefView(
 			hurt.add(id);
 			// A few of its small pieces thrown onto its heap.
 			if (!debrisOf.has(id)) {
-				const own = all.filter((p) => p.building === id);
+				const own = byBuilding.get(id) ?? [];
 				const list = rubbleDebris(layout, id, own, rubbleShape(layout, id), room);
 				const pieces = new Map(own.map((p) => [p.placement.item, p] as const));
 				for (const d of list) {
@@ -389,8 +424,8 @@ export function createReliefView(
 		frame(state) {
 			read = state;
 			reads.clear();
-			// Something rattling or sinking: its pieces posed again this frame.
-			if (moving.size) refresh();
+			// Something rattling or sinking: only its item kinds posed again this frame (#2208).
+			if (moving.size) refreshMoving();
 		},
 		reset() {
 			const any = fallen.size || hurt.size || torn.size || debrisOf.size;

@@ -25,7 +25,7 @@ function makeScene() {
 
 function tickBeforeRender(scene: Scene, camera: FreeCamera, pos: Vector3) {
 	camera.position.copyFrom(pos);
-	camera.computeWorldMatrix(true);
+	camera.computeWorldMatrix();
 	scene.onBeforeRenderObservable.notifyObservers(scene);
 }
 
