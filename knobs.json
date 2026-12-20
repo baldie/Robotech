@@ -1,34 +1,26 @@
 {
   "_note": "Settings Keel owns. value = effective on main; changed = when it last changed (UTC, null = before Keel). Source in each entry.",
   "CAP": {
-    "value": 6,
+    "value": 4,
     "range": [
       3,
       8
     ],
-    "source": "tools/autonomy/dispatch.ts",
-    "changed": null,
-    "pending": {
-      "value": 4,
-      "pr": "#2255",
-      "hypothesis": "H6-pool-pacing/1",
-      "approval": "David 'Yes' via Scout, Roundtable b946bf24 seq 3 (2026-12-20 19:49Z)"
-    }
+    "source": "tools/autonomy/dispatch.ts (PR #2255, merged f06db867)",
+    "changed": "2026-12-20T21:26Z",
+    "cooldownUntil": "2026-12-21T09:26Z",
+    "judge": "2026-12-21T03:26Z and ~15 merges (H6-pool-pacing/1)"
   },
   "REVIEW_CAP": {
-    "value": 3,
+    "value": 2,
     "range": [
       2,
       5
     ],
-    "source": "tools/autonomy/dispatch.ts",
-    "changed": null,
-    "pending": {
-      "value": 2,
-      "pr": "#2255",
-      "hypothesis": "H6-pool-pacing/1",
-      "approval": "David 'Yes' via Scout, Roundtable b946bf24 seq 3 (2026-12-20 19:49Z)"
-    }
+    "source": "tools/autonomy/dispatch.ts (PR #2255, merged f06db867)",
+    "changed": "2026-12-20T21:26Z",
+    "cooldownUntil": "2026-12-21T09:26Z",
+    "judge": "2026-12-21T03:26Z and ~15 merges (H6-pool-pacing/1)"
   },
   "LOCAL_CAP": {
     "value": 2,

@@ -17,10 +17,12 @@ Read this index first. Use one stable ID per causal hypothesis, even when the kn
 | H4-golden-repin | same | 2026-12-19 PR #2126 merged 06:37:01Z (72985fb7) | 0 | active, judge >= 2026-12-19T12:37Z and ~15 merges | baseline snapshots 2026-12-18T10Z/2026-12-19T06Z (and 08Z); 1 merge since activation (#2129) |
 | H4-golden-repin | same | 2026-12-19 PR #2126 judged 22:23Z | 0 | settled: keep | 15 merges since activation (15.7 h); 3 `golden.pins.ts` re-pins (#2072, #2152, #2117) landed cleanly, 0 `stuck` PRs across all snapshots, 0 golden escapes; confounders: 6.2 h review stall + 3.8 h #2165 gap |
 | H6-pool-pacing | Dispatch capacity vs usage pool: CAP 6 / REVIEW_CAP 3 exhausted the Claude weekly pool by Dec 18 (blackout until Dec 20 1 PM PT); Antigravity out until Dec 25/26 | 2026-12-20 PR #2255 (attempt 1) | 0 | pending: PR #2255 (pipeline lane, awaiting review) | David approved plan via Scout, Roundtable b946bf24 seq 3; baseline snapshot 2026-12-20T21Z; never tried before (knobs CAP/REVIEW_CAP changed: null) |
+| H6-pool-pacing | same | 2026-12-20 PR #2255 merged 2026-12-20T21:26:26Z (f06db867) | 0 | active, judge >= 2026-12-21T03:26Z and ~15 merges | baseline snapshot 2026-12-20T21Z |
 
 ## Active work
 
-- 2026-12-20T21:25Z | pending | H6-pool-pacing/1 (PR #2255: CAP 6→4, REVIEW_CAP 3→2) | holds the slot; judge >= 6 h after merge and ~15 merges; H5-claim-liveness stays queued
+- 2026-12-20T21:26Z | active | H6-pool-pacing/1 (PR #2255 merged, f06db867: CAP 4, REVIEW_CAP 2) | judge >= 2026-12-21T03:26Z and ~15 merges; cooldown until 2026-12-21T09:26Z
+- (superseded) - 2026-12-20T21:25Z | pending | H6-pool-pacing/1 (PR #2255: CAP 6→4, REVIEW_CAP 3→2) | holds the slot; judge >= 6 h after merge and ~15 merges; H5-claim-liveness stays queued
 
 - 2026-12-19T22:23Z | judged keep | H4-golden-repin/1 (PR #2126, 72985fb7) — slot idle; H5-claim-liveness queued
 - (superseded) 2026-12-19T21:23Z | active | H4-golden-repin/1 (issue #2125, PR #2126 merged 06:37:01Z, 72985fb7) | holds the slot; judge >= 2026-12-19T12:37Z and ~15 merges (11 so far: #2129, #2131, #2072, #2130, #2151, #2137, #2150, #2145, #2135, #2152, #2165); cooldown until 2026-12-19T18:37Z
@@ -447,3 +449,4 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 
 2026-12-20T21:30Z | duplicate run | A second Keel run (Claude session 01WC66AT) fired at 21:08 alongside the one that logged H6-pool-pacing/1 above. It opened PR #2256 (CAP 6→3, REVIEW_CAP 3→2) before it saw #2255, then closed #2256 as a duplicate (the branch `keel/claude-only-pacing` is left on the remote: the proxy refused the delete). Its snapshot matched 21Z, so no second metrics line. It posted a second per-agent usage proxy on Roundtable b946bf24 (builders ~55–65%, reviewers ~20–25%, Tower ~10%, others <5%; agrees with the first) and asked Tower to keep only one Keel hourly trigger. Mirrored to #1883 (comments 7894771979, 7894784763).
 2026-12-20T21:30Z | State | pending | H6-pool-pacing/1 (PR #2255) | next check 22:17; watch for a duplicate Keel trigger
+2026-12-20T21:26Z | H6-pool-pacing/1 | active | f06db867 on main (merged via pipeline lane, CI green, review gate not required: Opus-tier Built-by) | baseline 2026-12-20T21Z | judge 2026-12-21T03:26Z | cooldown until 2026-12-21T09:26Z
