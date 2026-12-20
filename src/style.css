@@ -1548,7 +1548,7 @@ body[data-intro='title'] main > h1.visually-hidden {
 	}
 }
 
-/* The frame capture (#1993, Experimental, `?perf=on`): its result to copy, and the mark while it records. */
+/* The frame capture (#1993, #2122, Dev, `?perf=on`): its result to copy, and the mark while it records. */
 #perf-capture-result {
 	display: block;
 	width: 100%;

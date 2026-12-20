@@ -409,7 +409,7 @@ import {
 	type ShopMarkKind
 } from './ui/hud/shopMark';
 import { mountFps } from './ui/hud/fps';
-import { pickPerf } from './core/perf';
+import { loadPerfCapture, perfCaptureSearch, pickPerf, savePerfCapture } from './core/perf';
 import { createPadReplay } from './ui/hud/replay';
 import {
 	consumeSkipIntroOnce,
@@ -579,11 +579,15 @@ const deviceUnlocked = isUnlocked(browserStore());
 const bootExperiments = deviceExperiments(browserStore(), deviceUnlocked);
 // "Reload to apply" (#290) leaves a one-shot flag that reads as ?intro=0, so a
 // reload lands back in flight; consumed here, a later plain reload shows the title.
-// Start in city (#2024): the Dev section's switch, on an unlocked device only,
-// reads as `?biome=city&at=chase`; a `biome=` or `at=` word in the link wins.
+// Start in city (#2024) and Frame capture (#1993, #2122): the Dev section's switches,
+// on an unlocked device only; link words (`biome=`/`at=`, `perf=`) still win.
 const bootStartCity = loadStartCity(browserStore(), deviceUnlocked);
+const bootPerfCapture = loadPerfCapture(browserStore(), deviceUnlocked);
 const search = withSkipIntro(
-	startCitySearch(experimentSearch(location.search, bootExperiments), bootStartCity),
+	perfCaptureSearch(
+		startCitySearch(experimentSearch(location.search, bootExperiments), bootStartCity),
+		bootPerfCapture
+	),
 	consumeSkipIntroOnce(sessionStore())
 );
 const resetButton = document.querySelector<HTMLButtonElement>('#reset')!;
@@ -882,7 +886,7 @@ const perf =
 					console.warn('The frame probe could not start', error);
 					return null;
 				});
-// The on-device frame capture (#1993, Experimental, playbook §5): with the probe,
+// The on-device frame capture (#1993, #2122, Dev section, playbook §5): with the probe,
 // started and stopped from the pause menu. It only reads the frames and the steps.
 const frameCapture = perf
 	? await import('./ui/perfCapture')
@@ -3519,6 +3523,8 @@ const menu = createSettingsMenu({
 		search: location.search,
 		booted: bootStartCity,
 		save: (on) => saveStartCity(browserStore(), on),
+		perfBooted: bootPerfCapture,
+		savePerf: (on) => savePerfCapture(browserStore(), on),
 		reload: () => {
 			markSkipIntroOnce(sessionStore());
 			location.reload();

@@ -1,5 +1,5 @@
 /**
- * The frame capture in the pause menu (#1993): Options → Experimental → Frame
+ * The frame capture in the pause menu (#1993, #2122): Options → Dev → Frame
  * capture (`?perf=on`), its own chunk with the frame probe, so a normal visit
  * downloads none of it.
  *
