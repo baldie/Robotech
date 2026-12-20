@@ -131,7 +131,7 @@ export interface DriveTuning {
 export interface CarBoost {
 	/** The acceleration's multiple at full boost. */
 	readonly accel: number;
-	/** The top speed's multiple at full boost: the small car's 20 m/s becomes 25, still under Guardian's walk (26). */
+	/** The top speed's multiple at full boost: the small car's 24 m/s becomes 30. */
 	readonly top: number;
 	/** How fast the boost comes on, and goes off, per second (0..1 a second times this). */
 	readonly rise: number;
@@ -142,7 +142,7 @@ export const DRIVE: DriveTuning = {
 	reach: 1.6,
 	classes: {
 		car: {
-			top: 20,
+			top: 24,
 			reverse: 6,
 			accel: 9,
 			brake: 20,
@@ -154,7 +154,7 @@ export const DRIVE: DriveTuning = {
 			mass: 1
 		},
 		sedan: {
-			top: 18,
+			top: 21.6,
 			reverse: 6,
 			accel: 7.5,
 			brake: 18,
@@ -166,7 +166,7 @@ export const DRIVE: DriveTuning = {
 			mass: 1.4
 		},
 		van: {
-			top: 14,
+			top: 16.8,
 			reverse: 5,
 			accel: 5.5,
 			brake: 14,
@@ -180,7 +180,7 @@ export const DRIVE: DriveTuning = {
 	},
 	kerb: 0.45,
 	crash: 9,
-	deadDrag: 3,
+	deadDrag: 3.7,
 	gravity: 20,
 	impacts: {
 		smash: 5,
@@ -729,7 +729,7 @@ export function stepDrive(
 	const rolled = vf;
 	if (throttle > 0.05) {
 		if (vf < -0.5) vf = Math.min(0, vf + k.brake * throttle * dt);
-		else if (vf < top * throttle) vf = Math.min(top * throttle, vf + accel * throttle * dt);
+		else if (vf <= top * throttle) vf = Math.min(top * throttle, vf + accel * throttle * dt);
 		else vf = toward0(vf, k.drag * dt);
 	} else if (throttle < -0.05) {
 		if (vf > 0.5) vf = Math.max(0, vf + k.brake * throttle * dt);

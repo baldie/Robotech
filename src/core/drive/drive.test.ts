@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { box, type Box } from '../collision/proxy';
 import type { Placement } from '../city/dressing';
+import { ROOF_CAR_TOP } from '../city/roofCar';
 import { createPilot, PILOT, type FootIntent } from '../onfoot/pilot';
 import { STEP_MS } from '../loop';
 import type { FootSurroundings } from '../onfoot/exit';
@@ -278,5 +279,27 @@ describe('drivable cars (#810)', () => {
 		expect(stepDrive(d, cars[0]!, { ...STILL, forward: -1 }, open, STEP_MS).drive.gas).toBe(1);
 		// A dead car never pulls.
 		expect(stepDrive({ ...d, dead: true }, cars[0]!, gas, open, STEP_MS).drive.gas).toBe(0);
+	});
+
+	it('tops out 20% faster in every class and retains the roof car’s 25% advantage (#2199)', () => {
+		const expected = { car: 24, sedan: 21.6, van: 16.8 } as const;
+		const longRoad: FootSurroundings = {
+			near: () => [box({ x: 0, y: -1, z: 0 }, { x: 4000, y: 1, z: 4000 })]
+		};
+		const topOf = (car: (typeof cars)[number]) => {
+			let d = boardCar({ car, runs: true }, []);
+			for (let i = 0; i < 60 * 15; i++) d = stepDrive(d, car, gas, longRoad, STEP_MS).drive;
+			return forwardSpeed(d);
+		};
+		for (const car of cars) {
+			expect(DRIVE.classes[car.cls].top).toBeCloseTo(expected[car.cls], 5);
+			expect(topOf(car)).toBeCloseTo(expected[car.cls], 2);
+		}
+		for (const car of cars.filter((c) => c.cls !== 'van')) {
+			const roof = { ...car, topScale: ROOF_CAR_TOP };
+			const top = topOf(roof);
+			expect(top).toBeCloseTo(expected[car.cls] * ROOF_CAR_TOP, 2);
+			expect(top / topOf(car)).toBeCloseTo(ROOF_CAR_TOP, 3);
+		}
 	});
 });
