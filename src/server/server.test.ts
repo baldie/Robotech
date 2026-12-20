@@ -492,6 +492,18 @@ describe('many worlds on one server (#2214)', () => {
 		expect(pong).toEqual({ kind: 'pong', t: 12345 });
 	});
 
+	it('eight sockets from one forwarded address are all seated and the ninth connection is refused', async () => {
+		const server = await serve();
+		const headers = { [FORWARDED_HEADER]: '9.9.9.9' };
+		for (let i = 0; i < 8; i++) {
+			const s = await dial(server.port, GAME, headers);
+			expect(s.opened).toBe(true);
+			s.send(hello(`P${i}`));
+			await waitFor(kindOf(s, 'welcome'));
+		}
+		expect((await dial(server.port, GAME, headers)).opened).toBe(false);
+	});
+
 	it('refuses with busy at the room cap when all rooms are full', async () => {
 		const server = await serve({ seats: 1, maxRooms: 1 });
 		const a = await dial(server.port);

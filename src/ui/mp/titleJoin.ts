@@ -13,6 +13,8 @@ import {
 	colourNotice,
 	fetchWorlds,
 	loadSavedName,
+	medianPing,
+	pickWorldParam,
 	saveName,
 	worldsRowView,
 	type WorldInfo,
@@ -33,6 +35,8 @@ export interface TitleJoinOptions {
 	readonly onJoin: (joined: JoinedWorld) => void;
 	readonly onPlaySinglePlayer: () => void;
 	readonly storage?: Pick<Storage, 'getItem' | 'setItem'> | null;
+	/** Optional `?world=<id>` override (defaults to `location.search`, #2214). */
+	readonly initialWorld?: string | null;
 }
 
 export interface TitleJoinHandle {
@@ -41,6 +45,58 @@ export interface TitleJoinHandle {
 
 const REFRESH_MS = 3000;
 const WAKING_NOTICE_MS = 2000;
+const PING_SAMPLES = 3;
+const PING_TIMEOUT_MS = 2000;
+
+/** Measures median RTT over three ping/pong round trips on a lightweight socket (§5, #2214). */
+function measureSocketPing(serverUrl: string): Promise<number | null> {
+	return new Promise((resolve) => {
+		let done = false;
+		const samples: number[] = [];
+		let sentAt = 0;
+		let ws: WebSocket;
+		const finish = (ms: number | null) => {
+			if (done) return;
+			done = true;
+			clearTimeout(timer);
+			try {
+				ws?.close();
+			} catch {
+				// Ignore close errors.
+			}
+			resolve(ms);
+		};
+		const timer = setTimeout(() => finish(medianPing(samples)), PING_TIMEOUT_MS);
+		try {
+			ws = new WebSocket(serverUrl);
+		} catch {
+			finish(null);
+			return;
+		}
+		const sendNext = () => {
+			if (done || ws.readyState !== WebSocket.OPEN) return;
+			sentAt = performance.now();
+			ws.send(JSON.stringify({ kind: 'ping', t: sentAt }));
+		};
+		ws.addEventListener('open', sendNext);
+		ws.addEventListener('message', (ev) => {
+			if (done) return;
+			let msg: unknown;
+			try {
+				msg = JSON.parse(String(ev.data));
+			} catch {
+				return;
+			}
+			if (isRoomDown(msg) && msg.kind === 'pong') {
+				samples.push(Math.max(0, performance.now() - sentAt));
+				if (samples.length >= PING_SAMPLES) finish(medianPing(samples));
+				else sendNext();
+			}
+		});
+		ws.addEventListener('error', () => finish(medianPing(samples)));
+		ws.addEventListener('close', () => finish(medianPing(samples)));
+	});
+}
 
 export function mountTitleJoin(options: TitleJoinOptions): TitleJoinHandle {
 	const store = options.storage !== undefined ? options.storage : globalThis.localStorage;
@@ -135,6 +191,13 @@ export function mountTitleJoin(options: TitleJoinOptions): TitleJoinHandle {
 	let joining = false;
 	let pendingLink: SocketLink<RoomUp, RoomDown> | null = null;
 	let pendingClient: MpClient | null = null;
+	let lastReadyState: Extract<WorldsRowState, { kind: 'ready' }> | null = null;
+	let cachedPingMs: number | null = null;
+	let pingInFlight = false;
+	let pendingInitialWorld: string | null =
+		options.initialWorld !== undefined
+			? options.initialWorld
+			: pickWorldParam(globalThis.location?.search ?? '');
 
 	const updateNameCount = () => {
 		nameCount.textContent = `${nameInput.value.length}/16`;
@@ -265,6 +328,7 @@ export function mountTitleJoin(options: TitleJoinOptions): TitleJoinHandle {
 
 		const client = createMpClient(link, {
 			name,
+			world: world.id,
 			...(wanted ? { colour: wanted } : {}),
 			welcomed(seed) {
 				if (settled) return;
@@ -289,6 +353,13 @@ export function mountTitleJoin(options: TitleJoinOptions): TitleJoinHandle {
 			}
 			if (client.refused === 'full') {
 				clearInterval(checkRefused);
+				// Lock the world's row immediately on the title (#2214).
+				if (lastReadyState) {
+					const lockedWorlds = lastReadyState.worlds.map((w) =>
+						w.id === world.id ? { ...w, playing: w.seats } : w
+					);
+					renderRow({ ...lastReadyState, worlds: lockedWorlds });
+				}
 				finishFail('That world just filled.', {});
 			} else if (client.refused === 'version') {
 				clearInterval(checkRefused);
@@ -322,9 +393,11 @@ export function mountTitleJoin(options: TitleJoinOptions): TitleJoinHandle {
 	reloadBtn.addEventListener('click', () => location.reload());
 
 	const renderRow = (state: WorldsRowState) => {
+		if (state.kind === 'ready') lastReadyState = state;
 		const view = worldsRowView(state);
 		heading.textContent = view.heading;
 		list.replaceChildren();
+		const buttonsById = new Map<string, HTMLButtonElement>();
 		for (const b of view.buttons) {
 			const btn = document.createElement('button');
 			btn.type = 'button';
@@ -334,6 +407,15 @@ export function mountTitleJoin(options: TitleJoinOptions): TitleJoinHandle {
 			if (b.full) btn.setAttribute('aria-label', `${b.label} (full)`);
 			btn.addEventListener('click', () => openDialog(b.world, btn));
 			list.append(btn);
+			buttonsById.set(b.world.id, btn);
+		}
+		// Auto-open `?world=<id>` once the list answers (#2214).
+		if (pendingInitialWorld && state.kind === 'ready' && !dialog.open) {
+			const targetId = pendingInitialWorld;
+			pendingInitialWorld = null;
+			const match = view.buttons.find((b) => b.world.id === targetId && !b.full);
+			const btn = buttonsById.get(targetId);
+			if (match && btn) openDialog(match.world, btn);
 		}
 		// Refresh open join window swatches if its world is still in the list
 		if (dialog.open && activeWorld && state.kind === 'ready') {
@@ -348,6 +430,17 @@ export function mountTitleJoin(options: TitleJoinOptions): TitleJoinHandle {
 
 	renderRow({ kind: 'waking' });
 
+	const refreshPing = () => {
+		if (pingInFlight || destroyed) return;
+		pingInFlight = true;
+		void measureSocketPing(options.serverUrl).then((ms) => {
+			pingInFlight = false;
+			if (destroyed || ms === null) return;
+			cachedPingMs = ms;
+			if (lastReadyState) renderRow({ ...lastReadyState, pingMs: ms });
+		});
+	};
+
 	const poll = async () => {
 		if (destroyed || options.introRoot.classList.contains('gone')) return;
 		const res = await fetchWorlds(options.serverUrl, { now: () => performance.now() });
@@ -357,11 +450,12 @@ export function mountTitleJoin(options: TitleJoinOptions): TitleJoinHandle {
 		} else if (res.data.worlds.length === 0) {
 			renderRow({ kind: 'empty' });
 		} else {
+			if (cachedPingMs === null) refreshPing();
 			renderRow({
 				kind: 'ready',
 				playing: res.data.playing,
 				worlds: res.data.worlds,
-				pingMs: res.pingMs
+				pingMs: cachedPingMs ?? res.pingMs
 			});
 		}
 		timer = setTimeout(() => void poll(), REFRESH_MS);

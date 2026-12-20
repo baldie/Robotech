@@ -13,11 +13,17 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import type { AddressInfo } from 'node:net';
 import type { Duplex } from 'node:stream';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { createRoomHost } from '../core/net/mp/host';
+import { createRoomHost, type RoomHost } from '../core/net/mp/host';
 import type { RoomDown, RoomUp } from '../core/net/mp/messages';
-import { createRoom } from '../core/net/mp/room';
+import { createRoom, type Room } from '../core/net/mp/room';
 import type { Link } from '../core/net/mp/sim';
 import { isRoomUp } from '../core/net/mp/wire';
+import {
+	EMPTY_CLOSE_MS,
+	reconcileDirectory,
+	sortWorlds,
+	type DirectoryWorld
+} from '../core/net/mp/worlds';
 import { addressOf, createAddressCap, PER_ADDRESS } from './address';
 import { answerHttp, type WorldsList } from './http';
 import { originAllowed } from './origins';
@@ -47,6 +53,10 @@ export interface MpServerOptions {
 	readonly seed?: number;
 	/** Where the high-score board is kept (#1589, src/server/scores); absent, in memory. */
 	readonly scores?: ScoreStore;
+	/** Maximum number of concurrent rooms before answering `busy` (#2214). */
+	readonly maxRooms?: number;
+	/** Milliseconds an extra empty world stays open before closing (default 60 s, #2214). */
+	readonly emptyCloseMs?: number;
 }
 
 export interface MpServerStats {
@@ -84,29 +94,107 @@ const RATE_PER_SECOND = 120;
 const RATE_BURST = 600;
 /** Bad messages a socket may send before it is closed. */
 const BAD_MOST = 50;
-/** The one world of phase 1b. */
-const WORLD_ID = 'world-1';
+/** Default room cap per server process (#2214). */
+const DEFAULT_MAX_ROOMS = 32;
+
+interface ManagedWorld {
+	readonly id: string;
+	readonly biome: string;
+	wave: number;
+	readonly seats: number;
+	readonly createdAt: number;
+	emptySince: number | null;
+	readonly room: Room;
+	readonly host: RoomHost;
+}
 
 export async function startMpServer(options: MpServerOptions): Promise<MpServer> {
 	const seats = options.seats ?? 8;
 	const heartbeatMs = options.heartbeatMs ?? 10_000;
+	const maxRooms = options.maxRooms ?? DEFAULT_MAX_ROOMS;
+	const emptyCloseMs = options.emptyCloseMs ?? EMPTY_CLOSE_MS;
 	const allowed = (origin: string | undefined) => originAllowed(origin, options.origins ?? []);
 	const cap = createAddressCap(options.perAddress ?? PER_ADDRESS);
-	// One city for the room's life (#1753), in the range a page rolls its own (main.ts, pickCitySeed).
-	const seed = options.seed ?? Math.floor(Math.random() * 1e6);
-	const room = createRoom({ seats, seed });
-	const host = createRoomHost(room);
 	const stats = { dropped: 0, refused: 0 };
 	const sockets = new Set<WebSocket>();
 
-	const worlds = (): WorldsList => {
-		const roster = room.roster;
-		const playing = roster.length;
-		const taken = roster.map((r) => r.colour);
-		return {
-			worlds: [{ id: WORLD_ID, biome: 'City', wave: 1, playing, seats, taken }],
-			playing
+	let nextWorldSeq = 1;
+	const managed = new Map<string, ManagedWorld>();
+
+	const openWorld = (now: number): ManagedWorld | null => {
+		if (managed.size >= maxRooms) return null;
+		const seq = nextWorldSeq++;
+		const id = `world-${seq}`;
+		// First world uses options.seed if pinned (#1753); subsequent worlds roll their own.
+		const seed =
+			seq === 1 && options.seed !== undefined ? options.seed : Math.floor(Math.random() * 1e6);
+		const room = createRoom({ seats, seed });
+		const host = createRoomHost(room);
+		const entry: ManagedWorld = {
+			id,
+			biome: 'City',
+			wave: 1,
+			seats,
+			createdAt: now,
+			emptySince: now,
+			room,
+			host
 		};
+		managed.set(id, entry);
+		return entry;
+	};
+
+	const reconcile = (now: number = Date.now()) => {
+		const list: DirectoryWorld[] = [];
+		for (const w of managed.values()) {
+			const playing = w.room.roster.length;
+			if (playing === 0) {
+				if (w.emptySince === null) w.emptySince = now;
+			} else {
+				w.emptySince = null;
+			}
+			list.push({
+				id: w.id,
+				biome: w.biome,
+				wave: w.wave,
+				playing,
+				held: 0,
+				seats: w.seats,
+				createdAt: w.createdAt,
+				emptySince: w.emptySince
+			});
+		}
+		const decision = reconcileDirectory(list, now, emptyCloseMs);
+		for (const id of decision.close) managed.delete(id);
+		if (decision.open) openWorld(now);
+	};
+
+	// Ensure at least one fresh world exists at startup.
+	reconcile(Date.now());
+
+	const worlds = (): WorldsList => {
+		const raw = [...managed.values()].map((w) => {
+			const roster = w.room.roster;
+			return {
+				id: w.id,
+				biome: w.biome,
+				wave: w.wave,
+				playing: roster.length,
+				seats: w.seats,
+				taken: roster.map((r) => r.colour),
+				createdAt: w.createdAt
+			};
+		});
+		const sorted = sortWorlds(raw).map(({ id, biome, wave, playing, seats: s, taken }) => ({
+			id,
+			biome,
+			wave,
+			playing,
+			seats: s,
+			taken
+		}));
+		const playing = sorted.reduce((sum, w) => sum + w.playing, 0);
+		return { worlds: sorted, playing };
 	};
 
 	const scores = createScoreBoard({ ...(options.scores && { store: options.scores }) });
@@ -180,6 +268,7 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 		const listeners = new Set<(m: RoomUp) => void>();
 		const closers = new Set<() => void>();
 		let open = true;
+		let attached: ManagedWorld | null = null;
 		let tokens = RATE_BURST;
 		let filled = performance.now();
 		let bad = 0;
@@ -187,6 +276,22 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 		const drop = () => {
 			stats.dropped++;
 			if (++bad > BAD_MOST) ws.close(1008, 'too many bad messages');
+		};
+		const sendDown = (message: RoomDown) => {
+			if (open && ws.readyState === ws.OPEN) ws.send(JSON.stringify(message));
+		};
+		const link: Link<RoomDown, RoomUp> & { heard(): number } = {
+			send: sendDown,
+			onMessage(listener) {
+				listeners.add(listener);
+				return () => listeners.delete(listener);
+			},
+			onClose: (listener) => closers.add(listener),
+			close: () => ws.close(),
+			get open() {
+				return open;
+			},
+			heard: () => heard
 		};
 		ws.on('pong', () => (heard = performance.now()));
 		ws.on('message', (data, binary) => {
@@ -205,31 +310,54 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 				return drop();
 			}
 			if (!isRoomUp(message)) return drop();
+			// Ping is answered directly without taking a seat (#2214).
+			if (message.kind === 'ping') {
+				sendDown({ kind: 'pong', t: message.t });
+				return;
+			}
+			// Route the socket to a room on its first hello (#2214).
+			if (!attached && message.kind === 'hello') {
+				let target: ManagedWorld | undefined;
+				if (message.world !== undefined) {
+					target = managed.get(message.world);
+					if (!target) {
+						sendDown({ kind: 'refused', why: 'gone' });
+						return;
+					}
+				} else {
+					const sorted = sortWorlds(
+						[...managed.values()].map((w) => ({
+							id: w.id,
+							wave: w.wave,
+							playing: w.room.roster.length,
+							createdAt: w.createdAt,
+							w
+						}))
+					);
+					target = sorted.find((x) => x.playing < x.w.seats)?.w;
+					if (!target) {
+						const opened = openWorld(Date.now());
+						if (!opened) {
+							sendDown({ kind: 'refused', why: 'busy' });
+							return;
+						}
+						target = opened;
+					}
+				}
+				attached = target;
+				target.host.connect(link);
+			}
 			for (const l of listeners) l(message);
+			if (message.kind === 'hello' || message.kind === 'bye') reconcile(Date.now());
 		});
-		const link: Link<RoomDown, RoomUp> & { heard(): number } = {
-			send(message) {
-				if (open && ws.readyState === ws.OPEN) ws.send(JSON.stringify(message));
-			},
-			onMessage(listener) {
-				listeners.add(listener);
-				return () => listeners.delete(listener);
-			},
-			onClose: (listener) => closers.add(listener),
-			close: () => ws.close(),
-			get open() {
-				return open;
-			},
-			heard: () => heard
-		};
 		ws.on('close', () => {
 			open = false;
 			sockets.delete(ws);
 			for (const c of closers) c();
+			if (attached) reconcile(Date.now());
 		});
 		ws.on('error', () => ws.terminate());
 		beats.set(ws, link.heard);
-		host.connect(link);
 	}
 
 	// The heartbeat: a ping each half beat; a socket silent for a whole beat is dropped.
@@ -242,24 +370,36 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 		}
 	}, heartbeatMs / 2);
 
-	// The room's own clock, through an accumulator so a late timer catches up (spec section 4.3).
+	// The rooms' own clock, through an accumulator so a late timer catches up (spec section 4.3).
 	let last = performance.now();
 	let carry = 0;
+	let totalTicks = 0;
+	let lastReconcile = Date.now();
 	const clock = setInterval(() => {
 		const now = performance.now();
 		carry = Math.min(carry + now - last, CATCH_UP_MS);
 		last = now;
-		for (; carry >= STEP_MS; carry -= STEP_MS) host.tick();
+		for (; carry >= STEP_MS; carry -= STEP_MS) {
+			totalTicks++;
+			for (const w of managed.values()) w.host.tick();
+		}
+		const wallNow = Date.now();
+		if (wallNow - lastReconcile >= Math.min(1000, Math.max(20, emptyCloseMs / 2))) {
+			lastReconcile = wallNow;
+			reconcile(wallNow);
+		}
 	}, STEP_MS);
 
 	await new Promise<void>((done) => http.listen(options.port, done));
 	return {
 		port: (http.address() as AddressInfo).port,
 		get ticks() {
-			return room.ticks;
+			return totalTicks;
 		},
 		get playing() {
-			return room.roster.length;
+			let sum = 0;
+			for (const w of managed.values()) sum += w.room.roster.length;
+			return sum;
 		},
 		stats,
 		close: () =>

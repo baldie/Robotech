@@ -138,7 +138,10 @@ export type RoomUp =
 			readonly name: string;
 			readonly seed?: number;
 			readonly colour?: string;
+			readonly world?: string;
 	  }
+	/** Latency probe: server echoes `t` back in a `pong` without taking a seat (#2214). */
+	| { readonly kind: 'ping'; readonly t: number }
 	/**
 	 * Up to six numbered records (three a message in play), and the craft's
 	 * latest pose. Empty records is a keep-alive, with the latest pose if it has one (#1607).
@@ -175,7 +178,9 @@ export type RoomDown =
 			 */
 			readonly seed: number | null;
 	  }
-	| { readonly kind: 'refused'; readonly why: 'full' | 'version' | 'gone' }
+	| { readonly kind: 'refused'; readonly why: 'full' | 'version' | 'gone' | 'busy' }
+	/** Latency reply: echoes the client's `ping.t` (#2214). */
+	| { readonly kind: 'pong'; readonly t: number }
 	/** Someone joined or left: the whole roster. */
 	| { readonly kind: 'roster'; readonly roster: readonly RosterEntry[] }
 	/**

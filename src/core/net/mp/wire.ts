@@ -229,10 +229,12 @@ export const isPose = shaped(
 const name = (x: unknown) => typeof x === 'string' && x.length <= NAME_WIRE_MAX;
 
 const colour = (x: unknown) => typeof x === 'string' && /^#[0-9a-f]{6}$/.test(x);
+const worldId = (x: unknown) => typeof x === 'string' && x.length > 0 && x.length <= 64;
 
 const UP: Record<RoomUp['kind'], (x: unknown) => boolean> = {
-	// The page's own city seed (#1753) and colour pick (#2213) are optional.
-	hello: shaped({ kind: () => true, v: num, name }, { seed: int, colour }),
+	// The page's own city seed (#1753), colour pick (#2213), and target world (#2214) are optional.
+	hello: shaped({ kind: () => true, v: num, name }, { seed: int, colour, world: worldId }),
+	ping: shaped({ kind: () => true, t: num }),
 	input: shaped({
 		kind: () => true,
 		records: (x) => Array.isArray(x) && x.length <= RECORDS_MAX && x.every(isWireRecord),
@@ -258,8 +260,9 @@ const DOWN: Record<RoomDown['kind'], (x: unknown) => boolean> = {
 	}),
 	refused: shaped({
 		kind: () => true,
-		why: (x) => x === 'full' || x === 'version' || x === 'gone'
+		why: (x) => x === 'full' || x === 'version' || x === 'gone' || x === 'busy'
 	}),
+	pong: shaped({ kind: () => true, t: num }),
 	roster: shaped({ kind: () => true, roster: isRoster }),
 	snap: shaped({
 		kind: () => true,
