@@ -25,11 +25,13 @@ import {
 	type RunRules
 } from '../run';
 import { inSpacyHangar } from '../city/spacyHangar';
+import type { SpacyPassage } from '../city/spacyPassage';
 import { HOLDS } from '../hold/hold';
 import { STEP_MS } from '../loop';
 import { furthestHangar, pickSpare } from '../spare/spare';
 import { runway, blockedOver, TAKEOFF } from '../spare/takeoff';
 import { LIFT, machineBelow } from './lift';
+import { PASSAGE_DOOR, passageDoor } from './passage';
 import { startRoam } from '../guide/roam';
 
 const code: GuardianCode = { core: { stepGuardian }, view: { gunAim }, foot: onFoot };
@@ -224,6 +226,26 @@ describe('the spare waits on the lowered deck of the furthest hangar (#1774)', (
 		spare = play(spare, {}, Math.ceil(LIFT.rideMs / STEP_MS) + 120);
 		expect(spare.spacy).toMatchObject({ hangar: far, deck: 1, ride: null, door: 0 });
 		expect(spare.craft.position.y).toBeCloseTo(h.floor + TAKEOFF.rideHeight, 1);
+	});
+
+	it("an untouched spare waiting in one hangar leaves every other depot's passage door to open for the pilot on foot (#2159)", () => {
+		const lost = { ...hangars[0]!.at };
+		const far = furthest(lost);
+		const spare = play(lose(onFootBy(0), lost), {}, 3);
+		expect(spare.hangar).toMatchObject({ deck: far, untouched: true });
+		const k = hangars.findIndex((h, i) => i !== far && !!(h as { passage?: unknown }).passage);
+		expect(k, 'another hangar with a passage').toBeGreaterThanOrEqual(0);
+		const p = (hangars[k] as unknown as { passage: SpacyPassage }).passage;
+		// On foot in the depot's room, a metre before its door.
+		const at = {
+			x: p.door.at.x - p.door.out[0],
+			y: p.top,
+			z: p.door.at.z - p.door.out[1]
+		};
+		const pilot = rules.foot!.code.createPilot(at, 0);
+		const walking = { ...spare, foot: pilot, footBefore: pilot };
+		const after = play(walking, {}, Math.ceil(PASSAGE_DOOR.doorMs / STEP_MS) + 10);
+		expect(passageDoor(after.spacy, k)).toBe(1);
 	});
 
 	it('a machine down in its hangar is off every foe list: no parked quarry, and never hit there', () => {
