@@ -338,14 +338,16 @@ function drawPlan(
 ) {
 	const path = (polys: readonly PlanPoly[]) => {
 		g.beginPath();
-		for (const poly of polys)
+		for (const poly of polys) {
+			if (!poly.length) continue;
 			poly.forEach(([right, ahead], i) => {
 				const x = c + right * reach,
 					y = c - ahead * reach;
 				if (i) g.lineTo(x, y);
 				else g.moveTo(x, y);
 			});
-		for (const poly of polys) if (poly.length) g.closePath();
+			g.closePath();
+		}
 	};
 	g.save();
 	path(plan.streets);
