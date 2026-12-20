@@ -9,8 +9,11 @@ import {
 	BATTLESUIT_RIG,
 	BONES,
 	bonesOf,
+	createPodPose,
 	GLAUG_RIG,
 	legOf,
+	MIRIYA_WALK,
+	podPose,
 	REGULT_RIG,
 	type PodRig
 } from '../../src/core/foes/podGait';
@@ -126,6 +129,44 @@ describe("the Male Power Armor's cut on the baked figure (#2047)", async () => {
 			expect(p.y).toBeGreaterThanOrEqual(2.15);
 		}
 		for (const p of [...of('footA'), ...of('footB')]) expect(p.y).toBeLessThan(2.15);
+	});
+
+	it('plants both soles flat on the street from heel to toe when standing still (#2158)', () => {
+		const pose = podPose(BATTLESUIT_RIG, MIRIYA_WALK, true, 0, 0, 9, createPodPose());
+		const turnYZ = (p: { y: number; z: number }, about: { y: number; z: number }, t: number) => {
+			const dy = p.y - about.y;
+			const dz = p.z - about.z;
+			return {
+				y: about.y + dy * Math.cos(t) - dz * Math.sin(t),
+				z: about.z + dy * Math.sin(t) + dz * Math.cos(t)
+			};
+		};
+		for (const [side, boneName] of [
+			[0, 'footA'],
+			[1, 'footB']
+		] as const) {
+			const leg = legOf(BATTLESUIT_RIG, side);
+			const [thigh, shank, foot] = pose.turns.slice(side * 3, side * 3 + 3) as [
+				number,
+				number,
+				number
+			];
+			const kneeNow = turnYZ(leg.knee, leg.hip, thigh);
+			const ankleNow = turnYZ(turnYZ(leg.ankle, leg.hip, thigh), kneeNow, shank);
+			const posed = of(boneName).map((p) => {
+				const p1 = turnYZ(p, leg.hip, thigh);
+				const p2 = turnYZ(p1, kneeNow, shank);
+				const p3 = turnYZ(p2, ankleNow, foot);
+				return { y: p3.y + pose.lift, z: p3.z };
+			});
+			const heelMin = Math.min(...posed.filter((p) => p.z < ankleNow.z).map((p) => p.y));
+			const toeMin = Math.min(...posed.filter((p) => p.z >= ankleNow.z).map((p) => p.y));
+			expect(Math.abs(heelMin - toeMin), `${boneName} heel=${heelMin} toe=${toeMin}`).toBeLessThan(
+				0.1
+			);
+			expect(Math.abs(heelMin), `${boneName} heel height`).toBeLessThan(0.1);
+			expect(Math.abs(toeMin), `${boneName} toe height`).toBeLessThan(0.1);
+		}
 	});
 });
 
