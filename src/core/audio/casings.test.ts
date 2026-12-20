@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-	CASINGS,
-	CASINGS_IDLE,
-	pickGunBrass,
-	stepCasings,
-	type CasingInput
-} from './casings';
+import { CASINGS, CASINGS_IDLE, pickGunBrass, stepCasings, type CasingInput } from './casings';
 
 function baseInput(overrides: Partial<CasingInput> = {}): CasingInput {
 	return {
@@ -57,7 +51,11 @@ describe('stepCasings', () => {
 
 	it('works in Battloid mode as well as Guardian', () => {
 		const rnd = () => 0.4;
-		let s = stepCasings(CASINGS_IDLE, baseInput({ nowMs: 500, fired: 3, form: 'battloid' }), rnd).state;
+		const s = stepCasings(
+			CASINGS_IDLE,
+			baseInput({ nowMs: 500, fired: 3, form: 'battloid' }),
+			rnd
+		).state;
 		const res = stepCasings(
 			s,
 			baseInput({ nowMs: 500 + CASINGS.burstReleaseMs, fired: 0, form: 'battloid' }),
@@ -119,7 +117,11 @@ describe('stepCasings', () => {
 	it('rate-limits cascades with cooldownMs', () => {
 		const rnd = () => 0.5;
 		let s = stepCasings(CASINGS_IDLE, baseInput({ nowMs: 1000, fired: 2 }), rnd).state;
-		const first = stepCasings(s, baseInput({ nowMs: 1000 + CASINGS.burstReleaseMs, fired: 0 }), rnd);
+		const first = stepCasings(
+			s,
+			baseInput({ nowMs: 1000 + CASINGS.burstReleaseMs, fired: 0 }),
+			rnd
+		);
 		expect(first.play).not.toBeNull();
 		s = first.state;
 		// Second burst immediately within cooldown
