@@ -13,6 +13,7 @@ import { windowDolls } from '../city/windowDolls';
 import { createMode, defaultBattloidTuning, tapForm, type ModeState } from './guardian';
 import { defaultReachTuning, reachesLow, reachOffer } from './reach';
 import { createReachFinder, windowTarget } from './reachTargets';
+import type { Pickup } from '../city/protoculture';
 
 /** Cities enough to cover the window heights and doll spots runs produce. */
 const SEEDS = [1, 2, 3, 5, 8, 13, 21, 34, 55, 89];
@@ -75,5 +76,20 @@ describe('the window doll reach-in aims at the doll (#2272)', () => {
 				expect(ahead, where).toBeLessThanOrEqual(out + t.lean);
 			}
 		}
+	});
+
+	it('a doll on rubble (#531): the hand goes to the doll too, not under its foot', () => {
+		const p: Pickup = { id: '7.1', kind: 'crystal', building: 7, floor: 1, x: 10, y: 2, z: -4 };
+		const layout = placed[0]!.layout;
+		const find = createReachFinder(layout, () => ({
+			known: () => [],
+			loose: () => [p],
+			collected: new Set()
+		}));
+		const t = find({ x: 10, y: 12, z: 0 }, defaultReachTuning.arm).find((r) => r.id === p.id);
+		expect(t?.through).toBe('rubble');
+		expect(Math.hypot(t!.hand.x - p.x, t!.hand.z - p.z)).toBeLessThan(0.15);
+		expect(t!.hand.y).toBeGreaterThan(p.y + PICKUP_HOVER);
+		expect(t!.hand.y).toBeLessThan(p.y + PICKUP_HOVER + PICKUP_KINDS.crystal.height);
 	});
 });
