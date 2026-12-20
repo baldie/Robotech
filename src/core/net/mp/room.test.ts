@@ -23,14 +23,15 @@ describe('seats (#1556, spec section 4.4)', () => {
 		const first = room.receive(10, hello('Rick'));
 		expect(first[0]).toEqual({
 			to: 10,
-			message: {
+			message: expect.objectContaining({
 				kind: 'welcome',
 				v: MP_VERSION,
 				you: 1,
 				tick: 0,
 				roster: [{ id: 1, name: 'Rick', colour: red }],
-				seed: null
-			}
+				seed: null,
+				token: expect.any(String)
+			})
 		});
 		const second = room.receive(20, hello('  Lisa​ '));
 		expect(kinds(second)).toEqual(['20:welcome', '10:roster']);
@@ -56,7 +57,7 @@ describe('seats (#1556, spec section 4.4)', () => {
 		const room = createRoom();
 		room.receive(1, hello('Rick'));
 		room.receive(2, hello('Lisa'));
-		expect(kinds(room.leave(1))).toEqual(['2:roster']);
+		expect(kinds(room.receive(1, { kind: 'bye' }))).toEqual(['2:roster']);
 		expect(kinds(room.receive(2, { kind: 'bye' }))).toEqual([]);
 		expect(room.roster).toEqual([]);
 		room.receive(3, hello('Max'));
@@ -91,7 +92,7 @@ describe('seats (#1556, spec section 4.4)', () => {
 		expect(room.roster.map((r) => r.name)).toEqual(['Rick', 'Rick 2', 'Rick 3']);
 
 		// Number reuse after a leave
-		room.leave(2);
+		room.receive(2, { kind: 'bye' });
 		room.receive(4, hello('Rick'));
 		expect(room.roster.map((r) => r.name)).toEqual(['Rick', 'Rick 3', 'Rick 2']);
 

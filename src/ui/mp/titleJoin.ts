@@ -4,7 +4,13 @@
  * chunk and first screen do not change and the page never contacts the server.
  */
 import './mp.css';
-import { createMpClient, type MpClient } from '../../core/net/mp/client';
+import {
+	clearSessionToken,
+	createMpClient,
+	loadSessionToken,
+	saveSessionToken,
+	type MpClient
+} from '../../core/net/mp/client';
 import { SEAT_COLOURS } from '../../core/net/mp/colour';
 import type { RoomDown, RoomUp } from '../../core/net/mp/messages';
 import { socketLink, type SocketLike, type SocketLink } from '../../core/net/mp/socketLink';
@@ -326,14 +332,17 @@ export function mountTitleJoin(options: TitleJoinOptions): TitleJoinHandle {
 			setFailure(message, opts);
 		};
 
+		const savedToken = loadSessionToken(globalThis.sessionStorage);
 		const client = createMpClient(link, {
 			name,
 			world: world.id,
 			...(wanted ? { colour: wanted } : {}),
+			...(savedToken ? { token: savedToken } : {}),
 			welcomed(seed) {
 				if (settled) return;
 				settled = true;
 				clearTimeout(wakeTimer);
+				if (client.token) saveSessionToken(globalThis.sessionStorage, client.token);
 				const me = client.roster.find((r) => r.id === client.you);
 				const notice = me ? colourNotice(wanted, me.colour) : null;
 				if (notice) statusEl.textContent = notice;
@@ -482,6 +491,7 @@ export function mountTitleJoin(options: TitleJoinOptions): TitleJoinHandle {
 
 /** Leaves the active multiplayer world and returns to the title screen (#2213). */
 export function leaveWorld(client: MpClient | null, returnToTitle: () => void): void {
+	clearSessionToken(globalThis.sessionStorage);
 	client?.close();
 	returnToTitle();
 }

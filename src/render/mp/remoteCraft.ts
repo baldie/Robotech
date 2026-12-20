@@ -49,6 +49,8 @@ export function tagLift(body: SeatBody): number {
 
 /** How much of the tint lies over the model's own paint. */
 export const TINT_ALPHA = 0.55;
+/** Visibility for a held seat's craft/pilot after a dropped connection (#2216). */
+export const HELD_ALPHA = 0.35;
 
 export interface RemoteCraft {
 	/** This frame's other players: copies made, posed and tinted; gone players' copies removed. */
@@ -102,7 +104,7 @@ export function createRemoteSeats(makers: SeatMakers): RemoteCraft {
 	return {
 		update(remotes) {
 			const seen = new Set<number>();
-			for (const { id, colour, pose } of remotes) {
+			for (const { id, colour, pose, held: isHeld } of remotes) {
 				seen.add(id);
 				let held = copies.get(id);
 				// Out of the craft or back in it: the other body's copy. A new colour: a new
@@ -111,6 +113,7 @@ export function createRemoteSeats(makers: SeatMakers): RemoteCraft {
 					drop(id);
 					held = undefined;
 				}
+				const alpha = isHeld ? HELD_ALPHA : 1;
 				// The parked Veritech (#1737), while on foot with one to draw.
 				const parked = pose.body === 'pilot' ? pose.parked : undefined;
 				let left = parkedCopies.get(id);
@@ -122,13 +125,17 @@ export function createRemoteSeats(makers: SeatMakers): RemoteCraft {
 					left = { copy: made(makers.craft, colour), colour };
 					parkedCopies.set(id, left);
 				}
-				if (parked && left) poseCraft(left.copy, parked);
+				if (parked && left) {
+					poseCraft(left.copy, parked);
+					for (const m of left.copy.meshes) m.visibility = alpha;
+				}
 				if (!held) {
 					const make = makers[pose.body];
 					if (!make) continue;
 					held = { copy: made(make, colour), body: pose.body, colour };
 					copies.set(id, held);
 				}
+				for (const m of held.copy.meshes) m.visibility = alpha;
 				if (held.body === 'craft') poseCraft(held.copy, pose);
 				else {
 					const root = held.copy.root;

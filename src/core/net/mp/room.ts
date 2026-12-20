@@ -46,10 +46,24 @@ export interface RoomTick {
 	readonly reads: ReadonlyMap<SeatId, SeatRead>;
 }
 
+/** A car currently driven by a seat (#2216, OWN-11). */
+export interface DrivenCar {
+	readonly id: string;
+	readonly x: number;
+	readonly y: number;
+	readonly z: number;
+	readonly yaw: number;
+}
+
+/** A car parked when its driver left or was freed (#2216, OWN-11). */
+export interface ParkedCar extends DrivenCar {
+	readonly driver: SeatId | null;
+}
+
 export interface Room {
 	/** One message from a connection, checked at the door: a bad one is dropped. */
 	receive(conn: number, message: unknown): readonly Outgoing[];
-	/** A connection went away: its seat is freed and the others told. */
+	/** A connection went away: holds its seat (or frees it when `holdTicks === 0`). */
 	leave(conn: number): readonly Outgoing[];
 	tick(): RoomTick;
 	readonly ticks: number;
@@ -62,6 +76,10 @@ export interface Room {
 	readonly seed: number | null;
 	/** Shared wall doors openness (0 shut .. 1 open), stepped on the 60 Hz tick (#2215). */
 	readonly doorsOpen: number;
+	/** Records which car a seat is driving so it can be parked driverless on leave (#2216, OWN-11). */
+	setDrivenCar(seat: SeatId, car: DrivenCar | null): void;
+	/** Cars parked driverless when their driver left or was freed (#2216, OWN-11). */
+	readonly parkedCars: readonly ParkedCar[];
 }
 
 export interface RoomOptions {
@@ -71,6 +89,16 @@ export interface RoomOptions {
 	readonly snapEvery?: number;
 	/** A seat that has sent nothing for this many ticks is let go (a tab closed without a word). */
 	readonly silentTicks?: number;
+	/** Ticks a dropped craft holds its last input before entering held state (default 120 = 2 s, #2216). */
+	readonly dropCoastTicks?: number;
+	/** Ticks a dropped seat is held for reconnect (default 1800 = 30 s, #2216). 0 frees immediately. */
+	readonly holdTicks?: number;
+	/** Ticks a dropped seat is held when the page went hidden first (default 7200 = 120 s, #2216). */
+	readonly hiddenHoldTicks?: number;
+	/** Ticks of no active input before an idle warning (default 9000 = 2:30, #2216). */
+	readonly idleWarnTicks?: number;
+	/** Ticks of no active input before an idle kick (default 10800 = 3:00, #2216). */
+	readonly idleKickTicks?: number;
 	/**
 	 * The world seed (#1753), handed out in every welcome. A room a server
 	 * makes is given it, as every part of the world's layout is room state and
@@ -92,10 +120,97 @@ const QUEUE_LONG = 6;
  * Ten seconds of one record a tick; the client keeps as many unacknowledged.
  */
 export const SEEN_WINDOW = 600;
+/** 2 s at 60 Hz: dropped craft holds its last input before entering held state (#2216). */
+export const DROP_COAST_TICKS = 120;
+/** 30 s at 60 Hz: dropped seat held for reconnect (#2216). */
+export const HOLD_TICKS = 1800;
+/** 120 s at 60 Hz: dropped seat held when page went hidden (`suspend`) first (#2216). */
+export const HIDDEN_HOLD_TICKS = 7200;
+/** 2:30 at 60 Hz: idle warning threshold (#2216). */
+export const IDLE_WARN_TICKS = 9000;
+/** 3:00 at 60 Hz: idle kick threshold (#2216). */
+export const IDLE_KICK_TICKS = 10_800;
+
+const ACTIVE_EPS = 0.01;
+
+function isActiveRecord(r: WireRecord): boolean {
+	if (r.presses.length > 0) return true;
+	if (r.held.fire || r.held.exitHeld || Math.abs(r.held.look) > ACTIVE_EPS) return true;
+	const i = r.stick?.intent;
+	if (i) {
+		if (
+			Math.abs(i.pitch) > ACTIVE_EPS ||
+			Math.abs(i.yaw) > ACTIVE_EPS ||
+			Math.abs(i.roll) > ACTIVE_EPS ||
+			i.throttle > ACTIVE_EPS ||
+			i.boost ||
+			i.hop ||
+			i.crouch
+		)
+			return true;
+		if (
+			i.ground &&
+			(Math.abs(i.ground.turn) > ACTIVE_EPS || Math.abs(i.ground.strafe) > ACTIVE_EPS)
+		)
+			return true;
+	}
+	const f = r.stick?.foot;
+	if (f) {
+		if (
+			Math.abs(f.forward) > ACTIVE_EPS ||
+			Math.abs(f.right) > ACTIVE_EPS ||
+			Math.abs(f.turn) > ACTIVE_EPS ||
+			Math.abs(f.tilt) > ACTIVE_EPS ||
+			f.sprint ||
+			f.jump ||
+			f.crouch ||
+			f.use ||
+			f.radar
+		)
+			return true;
+	}
+	return false;
+}
+
+function zeroStick(r: WireRecord): WireRecord {
+	return {
+		tick: r.tick,
+		presses: [],
+		stick: r.stick
+			? {
+					intent: {
+						pitch: 0,
+						yaw: 0,
+						roll: 0,
+						throttle: 0,
+						boost: false,
+						ground: r.stick.intent.ground ? { turn: 0, strafe: 0 } : null,
+						hop: false,
+						crouch: false
+					},
+					foot: r.stick.foot
+						? {
+								forward: 0,
+								right: 0,
+								turn: 0,
+								tilt: 0,
+								sprint: false,
+								jump: false,
+								crouch: false,
+								use: false,
+								radar: false
+							}
+						: null
+				}
+			: null,
+		held: { fire: false, exitHeld: false, look: 0, aim: null }
+	};
+}
 
 interface Seat {
 	readonly id: SeatId;
-	readonly conn: number;
+	conn: number | null;
+	readonly token: string;
 	readonly name: string;
 	readonly colour: string;
 	/** Records not read yet, oldest first, each newer than the last read. */
@@ -119,13 +234,36 @@ interface Seat {
 	readonly parkedDown: ReturnType<typeof createParkedSender>;
 	/** The room's tick when this seat was last heard from. */
 	heard: number;
+	/** The room's tick when this seat last sent active (non-neutral) input (#2216). */
+	lastActiveTick: number;
+	/** True once the 2:30 idle warning has been sent (#2216). */
+	idleWarned: boolean;
+	/** True when the page sent `suspend` (hidden tab): stick lets go and drop holds 120 s (#2216). */
+	suspended: boolean;
+	/** Tick when the connection dropped, or null while connected (#2216). */
+	droppedAt: number | null;
+	/** Tick when the 2 s coast ends and the seat becomes held (#2216). */
+	coastUntil: number;
+	/** Tick when the hold expires and the seat is freed (#2216). */
+	holdUntil: number;
+	/** True once past the 2 s coast and waiting for reconnect (#2216). */
+	held: boolean;
+	/** Car currently driven by this seat, if any (#2216, OWN-11). */
+	drivenCar: DrivenCar | null;
 }
 
 export function createRoom(options: RoomOptions = {}): Room {
 	const most = options.seats ?? 8;
 	const snapEvery = options.snapEvery ?? 3;
 	const silentTicks = options.silentTicks ?? 300;
-	const seats = new Map<number, Seat>();
+	const dropCoastTicks = options.dropCoastTicks ?? DROP_COAST_TICKS;
+	const holdTicks = options.holdTicks ?? HOLD_TICKS;
+	const hiddenHoldTicks = options.hiddenHoldTicks ?? HIDDEN_HOLD_TICKS;
+	const idleWarnTicks = options.idleWarnTicks ?? IDLE_WARN_TICKS;
+	const idleKickTicks = options.idleKickTicks ?? IDLE_KICK_TICKS;
+	const seatsByConn = new Map<number, Seat>();
+	const seatsById = new Map<SeatId, Seat>();
+	const parkedCars: ParkedCar[] = [];
 	/** Each seat's parked craft as its poses last carried it: they carry it only when it changes (#1758). */
 	const parkedUp = createParkedMemory<SeatId>();
 	let ticks = 0;
@@ -136,26 +274,48 @@ export function createRoom(options: RoomOptions = {}): Room {
 	let doorsOpen = 0;
 	let pendingAlarms: ArrivalAlarm[] = [];
 	const roster = (): RosterEntry[] =>
-		[...seats.values()]
+		[...seatsById.values()]
 			.sort((a, b) => a.id - b.id)
-			.map(({ id, name, colour }) => ({ id, name, colour }));
+			.map(({ id, name, colour, held }) =>
+				held ? { id, name, colour, held: true } : { id, name, colour }
+			);
 	const tellOthers = (except: number | null): Outgoing[] => {
 		const list = roster();
-		return [...seats.values()]
-			.filter((s) => s.conn !== except)
-			.map((s) => ({ to: s.conn, message: { kind: 'roster', roster: list } }));
+		return [...seatsByConn.values()]
+			.filter((s) => s.conn !== except && s.conn !== null)
+			.map((s) => ({ to: s.conn!, message: { kind: 'roster', roster: list } }));
 	};
 	const skip = (seat: Seat) => {
 		const old = seat.queue.shift();
 		if (old) for (const p of old.presses) seat.latch.add(p);
 	};
-	const free = (conn: number): Outgoing[] => {
-		const seat = seats.get(conn);
-		if (!seat) return [];
-		seats.delete(conn);
+	const freeSeat = (seat: Seat): Outgoing[] => {
+		if (!seatsById.has(seat.id)) return [];
+		if (seat.conn !== null) seatsByConn.delete(seat.conn);
+		seatsById.delete(seat.id);
 		parkedUp.forget(seat.id);
 		if (breach) arrivalQueue = dropArrival(arrivalQueue, seat.id);
+		if (seat.drivenCar) {
+			parkedCars.push({ ...seat.drivenCar, driver: null });
+			seat.drivenCar = null;
+		}
 		return tellOthers(null);
+	};
+	const dropConn = (conn: number): Outgoing[] => {
+		const seat = seatsByConn.get(conn);
+		if (!seat) return [];
+		if (holdTicks <= 0) return freeSeat(seat);
+		seatsByConn.delete(conn);
+		seat.conn = null;
+		seat.droppedAt = ticks;
+		seat.coastUntil = ticks + dropCoastTicks;
+		seat.holdUntil = seat.coastUntil + (seat.suspended ? hiddenHoldTicks : holdTicks);
+		if (breach) arrivalQueue = dropArrival(arrivalQueue, seat.id);
+		if (dropCoastTicks <= 0) {
+			seat.held = true;
+			return tellOthers(null);
+		}
+		return [];
 	};
 	/**
 	 * One record heard (#1558): a repeat is dropped; a record newer than the
@@ -187,12 +347,12 @@ export function createRoom(options: RoomOptions = {}): Room {
 	return {
 		receive(conn, message) {
 			if (!isRoomUp(message)) return [];
-			const seat = seats.get(conn);
+			const seat = seatsByConn.get(conn);
 			if (message.kind === 'hello') {
 				if (message.v !== MP_VERSION)
 					return [{ to: conn, message: { kind: 'refused', why: 'version' } }];
 				// The first seed heard is the room's for its life (#1753), host gone or not.
-				if (seed === null && message.seed !== undefined && (seats.size < most || seat))
+				if (seed === null && message.seed !== undefined && (seatsById.size < most || seat))
 					seed = message.seed;
 				if (seat)
 					return [
@@ -204,17 +364,52 @@ export function createRoom(options: RoomOptions = {}): Room {
 								you: seat.id,
 								tick: ticks,
 								roster: roster(),
-								seed
+								seed,
+								token: seat.token
 							}
 						}
 					];
-				if (seats.size >= most) return [{ to: conn, message: { kind: 'refused', why: 'full' } }];
-				const takenColours = [...seats.values()].map((s) => s.colour);
-				const takenNames = [...seats.values()].map((s) => s.name);
+				// Token reclaim: token decides who gets a held seat back, never the name (#2216).
+				if (message.token !== undefined) {
+					const heldSeat = [...seatsById.values()].find(
+						(s) => s.conn === null && s.token === message.token
+					);
+					if (heldSeat) {
+						heldSeat.conn = conn;
+						heldSeat.droppedAt = null;
+						heldSeat.held = false;
+						heldSeat.suspended = false;
+						heldSeat.heard = ticks;
+						heldSeat.lastActiveTick = ticks;
+						heldSeat.idleWarned = false;
+						seatsByConn.set(conn, heldSeat);
+						return [
+							{
+								to: conn,
+								message: {
+									kind: 'welcome',
+									v: MP_VERSION,
+									you: heldSeat.id,
+									tick: ticks,
+									roster: roster(),
+									seed,
+									token: heldSeat.token
+								}
+							},
+							...tellOthers(conn)
+						];
+					}
+				}
+				if (seatsById.size >= most)
+					return [{ to: conn, message: { kind: 'refused', why: 'full' } }];
+				const takenColours = [...seatsById.values()].map((s) => s.colour);
+				const takenNames = [...seatsById.values()].map((s) => s.name);
 				const id = nextId++;
-				seats.set(conn, {
+				const seatToken = `s${id}-${seed ?? 0}-${ticks}`;
+				const created: Seat = {
 					id,
 					conn,
+					token: seatToken,
 					name: assignName(message.name, takenNames),
 					colour: pickColour(takenColours, message.colour, { seed, joinCount: id }),
 					queue: [],
@@ -225,8 +420,18 @@ export function createRoom(options: RoomOptions = {}): Room {
 					ack: null,
 					pose: null,
 					parkedDown: createParkedSender(),
-					heard: ticks
-				});
+					heard: ticks,
+					lastActiveTick: ticks,
+					idleWarned: false,
+					suspended: false,
+					droppedAt: null,
+					coastUntil: 0,
+					holdUntil: 0,
+					held: false,
+					drivenCar: null
+				};
+				seatsByConn.set(conn, created);
+				seatsById.set(id, created);
 				let arriveDelayMs: number | undefined;
 				if (breach) {
 					const enq = enqueueArrival(arrivalQueue, id, ticks);
@@ -243,6 +448,7 @@ export function createRoom(options: RoomOptions = {}): Room {
 							tick: ticks,
 							roster: roster(),
 							seed,
+							token: seatToken,
 							...(arriveDelayMs !== undefined ? { arriveDelayMs } : {})
 						}
 					},
@@ -255,22 +461,65 @@ export function createRoom(options: RoomOptions = {}): Room {
 					? [{ to: conn, message: { kind: 'refused', why: 'gone' } }]
 					: [];
 			seat.heard = ticks;
-			if (message.kind === 'bye') return free(conn);
-			for (const record of message.records) take(seat, clampWire(record));
+			if (message.kind === 'bye') return freeSeat(seat);
+			if (message.kind === 'suspend') {
+				seat.suspended = true;
+				seat.queue.length = 0;
+				if (seat.last) seat.last = zeroStick(seat.last);
+				return [];
+			}
+			if (message.records.length > 0) seat.suspended = false;
+			for (const record of message.records) {
+				const clamped = clampWire(record);
+				if (isActiveRecord(clamped)) {
+					seat.lastActiveTick = ticks;
+					seat.idleWarned = false;
+				}
+				take(seat, clamped);
+			}
 			while (seat.queue.length > QUEUE_MOST) skip(seat);
 			const pose = message.pose;
 			if (pose && (!seat.pose || pose.tick > seat.pose.tick))
 				seat.pose = parkedUp.fill(seat.id, pose);
 			return [];
 		},
-		leave: free,
+		leave: dropConn,
 		tick() {
 			ticks++;
 			const out: Outgoing[] = [];
-			for (const seat of [...seats.values()])
-				if (ticks - seat.heard > silentTicks) out.push(...free(seat.conn));
+			for (const seat of [...seatsById.values()]) {
+				if (seat.conn !== null) {
+					if (ticks - seat.heard > silentTicks) {
+						out.push(...freeSeat(seat));
+						continue;
+					}
+					const idle = ticks - seat.lastActiveTick;
+					if (!seat.idleWarned && idle >= idleWarnTicks) {
+						seat.idleWarned = true;
+						out.push({
+							to: seat.conn,
+							message: {
+								kind: 'idleWarning',
+								secondsLeft: Math.max(0, Math.ceil((idleKickTicks - idle) / 60))
+							}
+						});
+					}
+					if (idle >= idleKickTicks) {
+						out.push({ to: seat.conn, message: { kind: 'bye', why: 'idle' } });
+						out.push(...freeSeat(seat));
+					}
+				} else {
+					if (ticks > seat.holdUntil) {
+						out.push(...freeSeat(seat));
+					} else if (ticks > seat.coastUntil && !seat.held) {
+						seat.held = true;
+						out.push(...tellOthers(null));
+					}
+				}
+			}
 			const reads = new Map<SeatId, SeatRead>();
-			for (const seat of seats.values()) {
+			for (const seat of seatsById.values()) {
+				if (seat.held) continue;
 				if (seat.queue.length > QUEUE_LONG) skip(seat);
 				const record = seat.queue.shift() ?? (seat.last && { ...seat.last, presses: [] });
 				if (!record) continue;
@@ -282,7 +531,7 @@ export function createRoom(options: RoomOptions = {}): Room {
 			}
 			if (breach) {
 				const poses = new Map<SeatId, Pose>();
-				for (const seat of seats.values()) if (seat.pose) poses.set(seat.id, seat.pose);
+				for (const seat of seatsById.values()) if (seat.pose) poses.set(seat.id, seat.pose);
 				const step = stepArrivalQueue(arrivalQueue, poses, breach, doorsOpen, ticks, 1000 / 60);
 				arrivalQueue = step.queue;
 				doorsOpen = step.doorsOpen;
@@ -291,7 +540,7 @@ export function createRoom(options: RoomOptions = {}): Room {
 			if (ticks % snapEvery === 0) {
 				// A seat's parked craft only when it changed, or its turn to ride again (staggered by id) (#1758).
 				const snaps = ticks / snapEvery;
-				const players = [...seats.values()]
+				const players = [...seatsById.values()]
 					.filter((s) => s.pose)
 					.sort((a, b) => a.id - b.id)
 					.map((s) => ({
@@ -301,9 +550,9 @@ export function createRoom(options: RoomOptions = {}): Room {
 				const data = encodeSnap({ tick: ticks, players });
 				const alarms = pendingAlarms.length > 0 ? pendingAlarms : undefined;
 				pendingAlarms = [];
-				for (const seat of seats.values())
+				for (const seat of seatsByConn.values())
 					out.push({
-						to: seat.conn,
+						to: seat.conn!,
 						message: {
 							kind: 'snap',
 							data,
@@ -327,7 +576,14 @@ export function createRoom(options: RoomOptions = {}): Room {
 		get doorsOpen() {
 			return doorsOpen;
 		},
-		queued: (id) => [...seats.values()].find((s) => s.id === id)?.queue.length ?? 0,
-		acked: (id) => [...seats.values()].find((s) => s.id === id)?.ack ?? null
+		setDrivenCar(id, car) {
+			const seat = seatsById.get(id);
+			if (seat) seat.drivenCar = car;
+		},
+		get parkedCars() {
+			return parkedCars;
+		},
+		queued: (id) => seatsById.get(id)?.queue.length ?? 0,
+		acked: (id) => seatsById.get(id)?.ack ?? null
 	};
 }

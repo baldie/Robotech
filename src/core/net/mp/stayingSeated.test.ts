@@ -7,7 +7,7 @@ import { createRoomHost } from './host';
 import { MP_VERSION, type Pose, type RoomDown, type RoomUp } from './messages';
 import { createRoom } from './room';
 import { createSimTransport } from './sim';
-import { isRoomUp } from './wire';
+import { isRoomDown, isRoomUp } from './wire';
 import { isEmptyWorld, reconcileDirectory, type DirectoryWorld } from './worlds';
 
 const red = SEAT_COLOURS[0]!.hex;
@@ -314,5 +314,12 @@ describe('staying seated: reconnect, held seats, idle, leaving (#2216)', () => {
 		expect(client2.you).toBe(1);
 		expect(client2.roster.find((r) => r.id === 1)?.name).toBe('Rick');
 		expect(client2.roster.find((r) => r.id === 1)?.colour).toBe(red);
+	});
+
+	it('refuses a version mismatch with version', () => {
+		const room = createRoom({ seed: 108 });
+		const out = room.receive(1, { kind: 'hello', v: MP_VERSION - 1, name: 'OldClient' });
+		expect(out).toEqual([{ to: 1, message: { kind: 'refused', why: 'version' } }]);
+		expect(isRoomDown({ kind: 'refused', why: 'version' })).toBe(true);
 	});
 });

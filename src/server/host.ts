@@ -147,8 +147,10 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 	const reconcile = (now: number = Date.now()) => {
 		const list: DirectoryWorld[] = [];
 		for (const w of managed.values()) {
-			const playing = w.room.roster.length;
-			if (playing === 0) {
+			const roster = w.room.roster;
+			const playing = roster.filter((r) => !r.held).length;
+			const held = roster.filter((r) => r.held).length;
+			if (playing === 0 && held === 0) {
 				if (w.emptySince === null) w.emptySince = now;
 			} else {
 				w.emptySince = null;
@@ -158,7 +160,7 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 				biome: w.biome,
 				wave: w.wave,
 				playing,
-				held: 0,
+				held,
 				seats: w.seats,
 				createdAt: w.createdAt,
 				emptySince: w.emptySince
@@ -398,7 +400,7 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 		},
 		get playing() {
 			let sum = 0;
-			for (const w of managed.values()) sum += w.room.roster.length;
+			for (const w of managed.values()) sum += w.room.roster.filter((r) => !r.held).length;
 			return sum;
 		},
 		stats,
