@@ -2225,7 +2225,7 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 			: walker
 				? Math.max(lead.position.y, t.clear + 10)
 				: lift > 0
-					? Math.min(t.clear, cruise + lift)
+					? Math.min(Math.max(t.clear, t.charge.ceiling), cruise + lift)
 					: action === 'hunt' && charging
 						? cruise
 						: plan?.height !== undefined
