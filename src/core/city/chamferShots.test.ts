@@ -64,10 +64,7 @@ describe('chamfered building corners (#2111)', () => {
 		expect(hole!.nx).toBeCloseTo(inv, 6);
 		expect(hole!.nz).toBeCloseTo(inv, 6);
 		// Flush on the angled plane: (x - cx) + (z - cz) === hx + hz - cut.
-		expect(hole!.x - b.center.x + (hole!.z - b.center.z)).toBeCloseTo(
-			b.half.x + b.half.z - cut,
-			6
-		);
+		expect(hole!.x - b.center.x + (hole!.z - b.center.z)).toBeCloseTo(b.half.x + b.half.z - cut, 6);
 	});
 
 	it('keeps marks on flat walls and angled faces within their actual face bounds', () => {

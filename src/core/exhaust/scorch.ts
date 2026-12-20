@@ -12,7 +12,7 @@
  *
  * Every number here is a taste guess (colour-lighting, ship-and-log, #414).
  */
-import { slopePlane, underSlope, type Box } from '../collision/proxy';
+import { CHAMFER_NORMALS, chamferCut, slopePlane, underSlope, type Box } from '../collision/proxy';
 import type { Form } from '../guardian/mode';
 import { clamp, cross, dot, rotateVector, smoothstep, type Vec3 } from '../math';
 import type { NozzleGroup } from './nozzles';
@@ -277,6 +277,23 @@ export function castSurface(
 			far = Math.min(far, hi);
 			missed = near > far;
 		}
+		// A chamfered box (#2111): the air outside its cut corners is no part of it.
+		const cut = missed ? 0 : chamferCut(b);
+		if (cut > 0) {
+			const offset = (b.half.x + b.half.z - cut) * Math.SQRT1_2;
+			for (let ci = 0; ci < 4; ci++) {
+				const [lo, hi] = underSlope({ normal: CHAMFER_NORMALS[ci]!, offset }, o, d);
+				if (lo > near) {
+					near = lo;
+					axis = 4 + ci;
+				}
+				far = Math.min(far, hi);
+				if (near > far) {
+					missed = true;
+					break;
+				}
+			}
+		}
 		// Inside (near < 0) or behind: not a face it reaches.
 		if (missed || near < 0 || near >= nearest) continue;
 		nearest = near;
@@ -288,6 +305,7 @@ export function castSurface(
 	const b = boxes[hitBox]!;
 	let local = { x: 0, y: 0, z: 0 };
 	if (hitAxis === 3) local = slopePlane(b)!.normal;
+	else if (hitAxis >= 4) local = CHAMFER_NORMALS[hitAxis - 4]!;
 	else local[AXES[hitAxis]!] = hitSign;
 	return {
 		distance: nearest,
@@ -364,6 +382,7 @@ export function fitFace(s: Scorching): Scorching {
 	const n = s.hit.normal;
 	const across = cross(n, s.along);
 	const plane = slopePlane(b);
+	const cut = chamferCut(b);
 	// The face's own axes: each a world direction in it, its half-size along
 	// it, and where its middle is along it from the box's centre.
 	const faceAxes: { u: Vec3; half: number; mid: number }[] = [];
@@ -402,11 +421,24 @@ export function fitFace(s: Scorching): Scorching {
 				half: (hi - lo) / 2,
 				mid: (hi + lo) / 2
 			});
+	} else if (axis >= 4 && cut > 0) {
+		// A chamfered corner (#2111): vertical along y, horizontal along the 45-degree face.
+		const cn = CHAMFER_NORMALS[axis - 4]!;
+		const sx = cn.x > 0 ? 1 : -1;
+		const sz = cn.z > 0 ? 1 : -1;
+		const tangent = { x: -sz * Math.SQRT1_2, y: 0, z: sx * Math.SQRT1_2 };
+		faceAxes.push({ u: rotateVector(b.orientation, unit('y')), half: b.half.y, mid: 0 });
+		faceAxes.push({
+			u: rotateVector(b.orientation, tangent),
+			half: cut * Math.SQRT1_2,
+			mid: sx * sz * (b.half.z - b.half.x) * Math.SQRT1_2
+		});
 	} else
 		for (let a = 0; a < 3; a++) {
 			if (a === axis) continue;
 			const key = AXES[a]!;
-			faceAxes.push({ u: rotateVector(b.orientation, unit(key)), half: b.half[key], mid: 0 });
+			const half = cut > 0 && axis !== 1 && a !== 1 ? Math.max(0, b.half[key] - cut) : b.half[key];
+			faceAxes.push({ u: rotateVector(b.orientation, unit(key)), half, mid: 0 });
 		}
 	// The mark's reach along an in-face direction u.
 	const reachAlong = (u: Vec3) =>
@@ -443,6 +475,22 @@ export function fitFace(s: Scorching): Scorching {
 			reachAlong(nw) * k -
 			plane.offset;
 		if (over > 0 && nw.y > 1e-6) y -= over / nw.y;
+	}
+	// A roof or soffit on a chamfered box (#2111): kept inside the four cut corners.
+	if (cut > 0 && axis === 1) {
+		const offset = (b.half.x + b.half.z - cut) * Math.SQRT1_2;
+		for (const cn of CHAMFER_NORMALS) {
+			const nw = rotateVector(b.orientation, cn);
+			const over =
+				dot({ x: x - b.center.x, y: y - b.center.y, z: z - b.center.z }, nw) +
+				reachAlong(nw) * k -
+				offset;
+			if (over > 0) {
+				x -= nw.x * over;
+				y -= nw.y * over;
+				z -= nw.z * over;
+			}
+		}
 	}
 	if (k === 1 && x === s.hit.point.x && y === s.hit.point.y && z === s.hit.point.z) return s;
 	return { ...s, size: s.size * k, hit: { ...s.hit, point: { x, y, z } } };

@@ -398,6 +398,8 @@ export interface SavedBox {
 	readonly half: Vec3;
 	/** Its slanted roof (#793), which the pile does without. */
 	readonly slope?: BoxSlope;
+	/** Its cut corners (#2111), which the pile does without. */
+	readonly chamfer?: number;
 }
 
 /**
@@ -413,7 +415,8 @@ export function saveBoxes(layout: CityLayout, boxes: readonly Box[], id: number)
 			box: bx,
 			center: { ...bx.center },
 			half: { ...bx.half },
-			...(bx.slope ? { slope: bx.slope } : {})
+			...(bx.slope ? { slope: bx.slope } : {}),
+			...(bx.chamfer ? { chamfer: bx.chamfer } : {})
 		}));
 }
 
@@ -441,8 +444,11 @@ export function sinkBoxes(
 		const bottom = Math.min(top, Math.max(shape.ground, p.y0 - drop));
 		bx.center = { x: (p.x0 + p.x1) / 2, y: (top + bottom) / 2, z: (p.z0 + p.z1) / 2 };
 		bx.half = { x: (p.x1 - p.x0) / 2, y: (top - bottom) / 2, z: (p.z1 - p.z0) / 2 };
-		// The pile has no slanted roof (#793): its top is level.
-		if (drop === Infinity) delete bx.slope;
+		// The pile has no slanted roof (#793) or chamfered corners (#2111): its top is level.
+		if (drop === Infinity) {
+			delete bx.slope;
+			delete bx.chamfer;
+		}
 	});
 	// What stood on it (#1699, a depot's mast) is gone from the moment it starts down, as its mesh is.
 	for (const bx of fittingBoxes(boxes, id)) {
@@ -535,6 +541,7 @@ export function restoreBoxes(was: readonly SavedBox[]): void {
 		w.box.center = { ...w.center };
 		w.box.half = { ...w.half };
 		if (w.slope) w.box.slope = w.slope;
+		if (w.chamfer) w.box.chamfer = w.chamfer;
 	}
 }
 

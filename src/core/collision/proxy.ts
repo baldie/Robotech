@@ -21,6 +21,12 @@ export interface Box {
 	 * Absent, the box is the whole box.
 	 */
 	slope?: BoxSlope;
+	/**
+	 * Cut upright corners (#2111): metres cut off each of the four vertical
+	 * corners in local (x, z), so |x| + |z| <= half.x + half.z - chamfer.
+	 * Absent, the box has square corners.
+	 */
+	chamfer?: number;
 }
 
 /**
@@ -36,6 +42,20 @@ export interface BoxSlope {
 	readonly axis: 'x' | 'z';
 	readonly sign: -1 | 1;
 	readonly drop: number;
+}
+
+/** Outward box-local unit normals of a chamfered box's four angled corners (#2111). */
+export const CHAMFER_NORMALS: readonly Vec3[] = [
+	{ x: Math.SQRT1_2, y: 0, z: Math.SQRT1_2 },
+	{ x: Math.SQRT1_2, y: 0, z: -Math.SQRT1_2 },
+	{ x: -Math.SQRT1_2, y: 0, z: Math.SQRT1_2 },
+	{ x: -Math.SQRT1_2, y: 0, z: -Math.SQRT1_2 }
+];
+
+/** Effective corner cut (m) of a chamfered box, or 0 for square corners (#2111). */
+export function chamferCut(b: Box): number {
+	if (!b.chamfer || !(b.chamfer > 0)) return 0;
+	return Math.min(b.chamfer, b.half.x, b.half.z);
 }
 
 /** A sloped box's top as a plane, box-local: inside where dot(normal, p) <= offset; null for none. */
@@ -186,6 +206,20 @@ function resolve(b: Box, p: Vec3, radius: number): Vec3 {
 	// Over a slant (#793): the nearest point is on the slanted face.
 	if (plane && dot3(plane.normal, closest) > plane.offset)
 		closest = nearestUnderSlope(b, local, plane, b.slope!.axis === 'x' ? 'z' : 'x');
+	const cut = chamferCut(b);
+	// Outside a chamfered corner (#2111): the nearest point is on that corner's angled face.
+	if (cut > 0 && Math.abs(closest.x) + Math.abs(closest.z) > b.half.x + b.half.z - cut) {
+		const sx = local.x < 0 ? -1 : 1;
+		const sz = local.z < 0 ? -1 : 1;
+		const ax = sx * (b.half.x - cut);
+		const az = sz * b.half.z;
+		const ex = sx * cut;
+		const ez = -sz * cut;
+		const ll = ex * ex + ez * ez;
+		const t =
+			ll > 0 ? Math.max(0, Math.min(1, ((local.x - ax) * ex + (local.z - az) * ez) / ll)) : 0;
+		closest = { x: ax + ex * t, y: closest.y, z: az + ez * t };
+	}
 	const away = { x: local.x - closest.x, y: local.y - closest.y, z: local.z - closest.z };
 	const distance = Math.hypot(away.x, away.y, away.z);
 	let target: Vec3;
@@ -208,14 +242,30 @@ function resolve(b: Box, p: Vec3, radius: number): Vec3 {
 		target = { ...local };
 		target[axis] = (local[axis] < 0 ? -1 : 1) * (b.half[axis] + radius);
 		// Or out through the slant, if that is nearer (#793).
+		let bestDist = b.half[axis] - Math.abs(local[axis]);
 		if (plane) {
 			const under = plane.offset - dot3(plane.normal, local);
-			if (under < b.half[axis] - Math.abs(local[axis])) {
+			if (under < bestDist) {
+				bestDist = under;
 				const n = plane.normal;
 				target = {
 					x: local.x + n.x * (under + radius),
 					y: local.y + n.y * (under + radius),
 					z: local.z + n.z * (under + radius)
+				};
+			}
+		}
+		// Or out through the nearest chamfered corner (#2111).
+		if (cut > 0) {
+			const under =
+				(b.half.x + b.half.z - cut - Math.abs(local.x) - Math.abs(local.z)) * Math.SQRT1_2;
+			if (under < bestDist) {
+				const sx = local.x < 0 ? -1 : 1;
+				const sz = local.z < 0 ? -1 : 1;
+				target = {
+					x: local.x + sx * Math.SQRT1_2 * (under + radius),
+					y: local.y,
+					z: local.z + sz * Math.SQRT1_2 * (under + radius)
 				};
 			}
 		}
@@ -490,6 +540,16 @@ export function rayBox(b: Box, origin: Vec3, direction: Vec3, maxDistance: numbe
 		far = Math.min(far, hi);
 		if (near > far) return null;
 	}
+	const cut = chamferCut(b);
+	if (cut > 0) {
+		const offset = (b.half.x + b.half.z - cut) * Math.SQRT1_2;
+		for (const normal of CHAMFER_NORMALS) {
+			const [lo, hi] = underSlope({ normal, offset }, o, d);
+			near = Math.max(near, lo);
+			far = Math.min(far, hi);
+			if (near > far) return null;
+		}
+	}
 	return near <= maxDistance ? near : null;
 }
 
@@ -544,6 +604,19 @@ export function rayBoxExit(
 			exitNormal = plane.normal;
 		}
 		if (near > far + SURFACE_EPSILON) return null;
+	}
+	const cut = chamferCut(b);
+	if (cut > 0) {
+		const offset = (b.half.x + b.half.z - cut) * Math.SQRT1_2;
+		for (const normal of CHAMFER_NORMALS) {
+			const [lo, hi] = underSlope({ normal, offset }, o, d);
+			if (lo > near) near = lo;
+			if (hi < far) {
+				far = hi;
+				exitNormal = normal;
+			}
+			if (near > far + SURFACE_EPSILON) return null;
+		}
 	}
 	if (!exitNormal || !Number.isFinite(far) || far < 0) return null;
 	return { distance: far, normal: rotateVector(b.orientation, exitNormal) };
