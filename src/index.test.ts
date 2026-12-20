@@ -3,7 +3,12 @@ import { describe, expect, it } from 'vitest';
 import { DEV_KEY, isUnlocked } from './core/devDevice';
 import { EXPERIMENTS_KEY, deviceExperiments, experimentSearch } from './core/experiments';
 import { SKIP_INTRO_KEY, introEnabled } from './core/intro/launch';
-import { START_CITY_KEY, loadStartCity, startCitySearch } from './core/startCity';
+import {
+	LEGACY_START_CITY_KEY,
+	loadStartBiome,
+	START_BIOME_KEY,
+	startBiomeSearch
+} from './core/startBiome';
 import { LOAD_FAILED, LOADING_PROMPT, NO_SCRIPT } from './ui/intro';
 
 /**
@@ -63,7 +68,7 @@ describe('the first paint', () => {
 		expect(html.indexOf('id="loading"')).toBeLessThan(html.indexOf('id="fps"'));
 	});
 
-	it('skips exactly when introEnabled() says to, with the stored experiments and Start in city only when unlocked (#255, #1597, #2024)', () => {
+	it('skips exactly when introEnabled() says to, with the stored experiments and Start in biome only when unlocked (#255, #1597, #2024, #2160)', () => {
 		const code = /<script>([\s\S]*?)<\/script>/.exec(html)![1]!;
 		const searches = [
 			'',
@@ -103,12 +108,20 @@ describe('the first paint', () => {
 		for (const search of [...searches, '?at=arrival', '?biome=city&at=arrival']) {
 			for (const raw of stores) {
 				for (const unlocked of [true, false]) {
-					for (const startCity of [false, true]) {
+					for (const startPick of [
+						{ label: 'default', biome: null, legacy: null },
+						{ label: 'city', biome: 'city', legacy: null },
+						{ label: 'space', biome: 'space', legacy: null },
+						{ label: 'unknown', biome: 'moon', legacy: null },
+						{ label: 'legacy city', biome: null, legacy: '1' },
+						{ label: 'unknown+legacy', biome: 'moon', legacy: '1' }
+					]) {
 						const store = {
 							getItem: (key: string) => {
 								if (raw === 'throws') throw new Error('SecurityError');
 								if (key === DEV_KEY) return unlocked ? '1' : null;
-								if (key === START_CITY_KEY) return startCity ? '1' : null;
+								if (key === START_BIOME_KEY) return startPick.biome;
+								if (key === LEGACY_START_CITY_KEY) return startPick.legacy;
 								return key === EXPERIMENTS_KEY ? raw : null;
 							},
 							setItem: () => {}
@@ -127,14 +140,14 @@ describe('the first paint', () => {
 							null
 						);
 						// A locked device ignores stored picks (#1597): the title skips by the link alone.
-						// As main.ts boots: the experiments, then Start in city (#2024).
+						// As main.ts boots: the experiments, then Start in (#2160).
 						const skipped = !introEnabled(
-							startCitySearch(
+							startBiomeSearch(
 								experimentSearch(search, deviceExperiments(store, isUnlocked(store))),
-								loadStartCity(store, isUnlocked(store))
+								loadStartBiome(store, isUnlocked(store))
 							)
 						);
-						const label = `${search} with ${String(raw)}, ${unlocked ? 'unlocked' : 'locked'}, start in city ${startCity ? 'on' : 'off'}`;
+						const label = `${search} with ${String(raw)}, ${unlocked ? 'unlocked' : 'locked'}, start in ${startPick.label}`;
 						expect(attrs.has('data-intro'), label).toBe(!skipped);
 						expect(removed, label).toBe(skipped);
 					}
