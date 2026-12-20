@@ -1,7 +1,7 @@
 // The relay's high-score board (#1589, Slice 3, written first, #1527). The
 // board and its HTTP answers are tested as plain functions; the route on the
 // real server over a port the OS picks.
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -114,6 +114,59 @@ describe("the relay's board (#1589)", () => {
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
+	});
+
+	it('falls back to a direct write and cleans up .next when renameSync fails on overwrite (#2128)', () => {
+		const dir = mkdtempSync(join(tmpdir(), 'hiscores-'));
+		try {
+			const file = join(dir, 'scores.json');
+			// Seed an existing file, then simulate a GCSFuse rename-over-existing failure.
+			const initial = createScoreBoard({ store: fileStore(file) });
+			initial.post(post({ name: 'Lisa' }), new Date(NOW));
+			expect(existsSync(file)).toBe(true);
+
+			let renameAttempts = 0;
+			const failingRename = fileStore(file, {
+				readFileSync,
+				writeFileSync,
+				rmSync,
+				renameSync() {
+					renameAttempts++;
+					throw Object.assign(new Error('EIO: rename failed on FUSE mount'), { code: 'EIO' });
+				}
+			});
+			const updated = createScoreBoard({ store: failingRename });
+			const posted = updated.post(
+				post({ name: 'Roy', kills: 7, worth: 7 * TIERS.grunt, ms: 120_000 }),
+				new Date(NOW + 1000)
+			);
+			expect('entry' in posted).toBe(true);
+			expect(renameAttempts).toBe(1);
+
+			expect(existsSync(`${file}.next`)).toBe(false);
+			const reloaded = createScoreBoard({ store: fileStore(file) });
+			expect(reloaded.view().top.map((e) => e.name)).toEqual(['Roy', 'Lisa']);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it('keeps the score in memory and never throws if both temp and direct writes fail (#2128)', () => {
+		const writes: string[] = [];
+		const brokenStore = fileStore('/mnt/hiscores/hiscores.json', {
+			readFileSync,
+			renameSync,
+			rmSync,
+			writeFileSync(target) {
+				writes.push(String(target));
+				throw Object.assign(new Error('EROFS: read-only file system'), { code: 'EROFS' });
+			}
+		});
+		const b = createScoreBoard({ store: brokenStore, newId: () => 'id-fail' });
+		const r = b.post(post({ name: 'Claudia' }), new Date(NOW));
+		expect('entry' in r).toBe(true);
+		expect(b.view().top.map((e) => e.name)).toEqual(['Claudia']);
+		expect(writes).toEqual(['/mnt/hiscores/hiscores.json.next', '/mnt/hiscores/hiscores.json']);
 	});
 });
 
