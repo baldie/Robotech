@@ -30,6 +30,7 @@ import {
 	activeHold,
 	canReplay,
 	catapultFired,
+	countdownLeft,
 	racksOut,
 	repairNow,
 	heldBy,
@@ -249,6 +250,7 @@ import { repairFill } from './core/depot/repair';
 import { carriedBeacon, carriedTape } from './core/depot/carry';
 import { shownAt } from './core/hand/hand';
 import { repairPoseKind } from './core/depot/pose';
+import { pickBreakBeacon } from './render/city/beacons';
 import type { Carrier, DepotView } from './render/city/depotView';
 import { pickCarryPose } from './core/onfoot/pilotRig';
 import type { FootStage } from './render/city/footStage';
@@ -2881,12 +2883,15 @@ function depotFrame(eye: Vec3, live: boolean) {
 	const pilot = run.foot;
 	// A rack holds one kit (#925): empty while its kit is in hand or lying dropped.
 	const out = racksOut(run);
+	// The economy's countdown (#1616, #2177): brighten every depot's blue beacon during the break.
+	const bright = pickBreakBeacon(location.search) && (countdownLeft(run, rules) ?? 0) > 0;
 	depotView?.frame(
 		(id) => !(ruins?.fallen(id) ?? false),
 		carrierNow(pilot, r.toolkit),
 		eye,
 		lyingOf('kit'),
-		(id) => !out.includes(id)
+		(id) => !out.includes(id),
+		bright
 	);
 	kitMark.update(kitShown(r.toolkit, { ended, forced: kitShow }));
 	const offered = live && repairNow(run, rules) === 'repair';

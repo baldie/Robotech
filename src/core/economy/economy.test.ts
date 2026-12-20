@@ -124,9 +124,9 @@ describe('the endless-waves economy (#1616)', () => {
 	});
 
 	it('shows the countdown in whole seconds, rounded up', () => {
-		expect(secondsLeft(0)).toBe(45);
-		expect(secondsLeft(44_001)).toBe(1);
-		expect(secondsLeft(45_000)).toBe(0);
+		expect(secondsLeft(0)).toBe(75);
+		expect(secondsLeft(74_001)).toBe(1);
+		expect(secondsLeft(75_000)).toBe(0);
 		expect(clockText(45)).toBe('0:45');
 		expect(clockText(5)).toBe('0:05');
 		expect(clockText(75)).toBe('1:15');

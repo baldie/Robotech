@@ -150,13 +150,44 @@ describe('the economy in a run (#1616)', () => {
 		expect(raised.meters!.missiles.max).toBe(off.meters!.missiles.max + 1);
 	});
 
-	it('runs the countdown for its 45 s in the quiet between waves', () => {
+	it('runs the countdown for its 75 s in the quiet between waves (#2177)', () => {
+		expect(ECONOMY.countdownMs).toBe(75_000);
 		expect(waveTuning(r)!.quietMs).toBe(ECONOMY.countdownMs);
 		expect(waveTuning(r)).toBe(waveTuning(r));
 		expect(waveTuning({ ...r, economy: null })).toBe(WAVES);
-		expect(countdownLeft(between(farOff, 0, 0), r)).toBe(45);
-		expect(countdownLeft(between(farOff, 0, 30_500), r)).toBe(15);
+		expect(countdownLeft(between(farOff, 0, 0), r)).toBe(75);
+		expect(countdownLeft(between(farOff, 0, 30_500), r)).toBe(45);
 		expect(countdownLeft(between(farOff, 0, 0), { ...r, economy: null })).toBeNull();
+	});
+
+	it('pauses the countdown in single player while at the store, and Ready still ends it (#2177)', () => {
+		let run = between(atRack, 5, 10_000);
+		const input = shopper([]);
+		for (let k = 0; k < 60; k++) run = stepRun(run, input, r).run;
+		expect(run.waves?.phase).toBe('quiet');
+		expect(run.waves?.phaseMs).toBe(10_000);
+		// Ready still ends the countdown even while standing at the store.
+		const readyStep = stepRun(run, shopper([], 0), r);
+		expect(readyStep.store?.ready).toBe(true);
+		const next = stepRun(readyStep.run, input, r);
+		expect(next.run.waves?.phase).toBe('rumble');
+		expect(next.waves?.rumble).toBe(true);
+		// Away from the store, the countdown runs as usual.
+		let away = between(farOff, 5, 10_000);
+		for (let k = 0; k < 60; k++) away = stepRun(away, input, r).run;
+		expect(away.waves?.phaseMs).toBeGreaterThan(10_000);
+		// Co-op keeps the countdown running even while at the store.
+		let coopRun = between(atRack, 5, 10_000);
+		const coop = { ...r, players: 2 };
+		for (let k = 0; k < 60; k++) coopRun = stepRun(coopRun, input, coop).run;
+		expect(coopRun.waves?.phase).toBe('quiet');
+		expect(coopRun.waves?.phaseMs).toBeGreaterThan(10_000);
+		// The storepause kill switch keeps the countdown running in single player.
+		let noPauseRun = between(atRack, 5, 10_000);
+		const noPause = { ...r, economy: { ...ECONOMY, pauseInStore: false } };
+		for (let k = 0; k < 60; k++) noPauseRun = stepRun(noPauseRun, input, noPause).run;
+		expect(noPauseRun.waves?.phase).toBe('quiet');
+		expect(noPauseRun.waves?.phaseMs).toBeGreaterThan(10_000);
 	});
 
 	it('opens the store only at a depot in the countdown', () => {

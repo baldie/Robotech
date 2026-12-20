@@ -410,7 +410,9 @@ export interface DepotView {
 		 * The depot's rack still holds its kit (#925): false while that kit is
 		 * in a hand or lying dropped. Absent: every rack is stocked.
 		 */
-		stocked?: (building: number) => boolean
+		stocked?: (building: number) => boolean,
+		/** Brighten every depot's blue beacon during the break between waves (#2177). */
+		bright?: boolean
 	): void;
 	/** Draw calls and triangles this frame, for the budget. */
 	stats(): { drawCalls: number; triangles: number };
@@ -485,6 +487,7 @@ export function createDepotView(
 	const lights = masts ? depots.map((d, i) => depotMast(d, tops[i]!).light) : [];
 	let blue: BeaconView | null = null;
 	let lit = '';
+	let boost = 0;
 	// Blinked on the frame clock, as the city's red ones are (render/city/index).
 	let seconds = 0;
 	const clock = masts
@@ -504,6 +507,7 @@ export function createDepotView(
 			.map((l, i) => ({ ...l, phase: (i * 0.37) % 1 }));
 		blue = createBeacons(scene, standing, 'blue', 'Depots: mast lights');
 		blue?.setTime(seconds);
+		blue?.setBoost(boost);
 	};
 	// The kit model (#756): until it loads (or if it never does), the code boxes.
 	let model: InstanceSet | null = null;
@@ -558,9 +562,11 @@ export function createDepotView(
 		fixtures.setEnabled(g.positions.length > 0);
 	};
 	return {
-		frame(standing, carrier, eye, dropped = [], stocked = () => true) {
+		frame(standing, carrier, eye, dropped = [], stocked = () => true, bright = false) {
 			rebuild(standing, stocked, !!carrier, eye);
 			relight();
+			boost = bright ? 1 : 0;
+			blue?.setBoost(boost);
 			at.set(eye.x, eye.y, eye.z);
 			blue?.setEye(at);
 			const down = nearestLying(dropped, eye);

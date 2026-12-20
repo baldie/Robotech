@@ -49,6 +49,19 @@ export function beaconRadius(
 export const BLUE_SCALE = 2.2;
 export const BLUE_FLOOR = 3;
 
+/**
+ * During the break between waves (#2177, taste:colour-lighting guess): each
+ * depot's blue beacon grows and brightens so it reads from anywhere in the
+ * city, without becoming a light source over the streets.
+ */
+export const BLUE_BREAK_SCALE = 1.85;
+export const BLUE_BREAK_FLOOR = 1.85;
+
+/** Whether depot beacons brighten during the wave break (#2177): `?depotbeacon=off` (`view`) is the kill switch. */
+export function pickBreakBeacon(search: string): boolean {
+	return new URLSearchParams(search).get('depotbeacon') !== 'off';
+}
+
 /** The colours, as the shader mixes them: the red obstruction lights' and the depots' blue (#1617). */
 export type BeaconColour = 'red' | 'blue';
 
@@ -61,6 +74,7 @@ uniform mat4 view;
 uniform mat4 viewProjection;
 uniform mat4 projection;
 uniform float viewHeight;
+uniform float boost;
 varying vec2 vDisc;
 varying float vPhase;
 varying float vBlue;
@@ -68,9 +82,11 @@ void main() {
 	vec3 right = vec3(view[0][0], view[1][0], view[2][0]);
 	vec3 up = vec3(view[0][1], view[1][1], view[2][1]);
 	float depth = max((viewProjection * vec4(position, 1.0)).w, 0.01);
-	// color.g: 1 for a depot's blue light (#1617), bigger and with a higher floor.
-	float scale = mix(1.0, ${BLUE_SCALE.toFixed(2)}, color.g);
-	float floorPx = mix(1.0, ${BLUE_FLOOR.toFixed(2)}, color.g);
+	// color.g: 1 for a depot's blue light (#1617), bigger and with a higher floor;
+	// boost: 1 during the wave break (#2177), brighter and larger across the city.
+	float br = color.g * boost;
+	float scale = mix(1.0, ${BLUE_SCALE.toFixed(2)}, color.g) * mix(1.0, ${BLUE_BREAK_SCALE.toFixed(2)}, br);
+	float floorPx = mix(1.0, ${BLUE_FLOOR.toFixed(2)}, color.g) * mix(1.0, ${BLUE_BREAK_FLOOR.toFixed(2)}, br);
 	float r = max(${BEACON_RADIUS.toFixed(2)} * scale, ${(BEACON_MIN_PIXELS * 2).toFixed(2)} * floorPx * depth / (max(viewHeight, 1.0) * projection[1][1]));
 	vec3 p = position + (right * uv.x + up * uv.y) * r;
 	vDisc = uv;
@@ -85,16 +101,19 @@ varying vec2 vDisc;
 varying float vPhase;
 varying float vBlue;
 uniform float time;
+uniform float boost;
 void main() {
 	float d = length(vDisc);
 	if (d > 1.0) discard;
 	// On for about two thirds of the beat, fading in and out, never quite dark.
 	float on = smoothstep(-0.35, 0.25, sin(6.2831853 * (time / ${BLINK_PERIOD.toFixed(1)} + vPhase)));
+	float br = vBlue * boost;
 	// A depot's blue (#1617) never dims below half: the light to find, not a warning.
-	float glow = mix(mix(0.3, 0.55, vBlue), 1.0, on);
+	// During the break (#2177) it stays bright and pulses hotter.
+	float glow = mix(mix(0.3, mix(0.55, 0.85, br), vBlue), mix(1.0, 1.25, br), on);
 	vec3 lamp = mix(vec3(1.0, 0.2, 0.16), vec3(0.25, 0.6, 1.0), vBlue);
 	vec3 hot = mix(vec3(1.0, 0.86, 0.8), vec3(0.82, 0.92, 1.0), vBlue);
-	vec3 core = mix(lamp, hot, smoothstep(0.55, 0.0, d) * on);
+	vec3 core = mix(lamp, hot, smoothstep(mix(0.55, 0.85, br), 0.0, d) * mix(on, 1.0, br * 0.6));
 	gl_FragColor = vec4(core * glow, 1.0);
 }`;
 
@@ -103,6 +122,8 @@ export interface BeaconView {
 	/** Seconds since the city came up. */
 	setTime(seconds: number): void;
 	setEye(eye: Vector3): void;
+	/** 0 for normal, 1 during the break between waves (#2177). */
+	setBoost(boost: number): void;
 }
 
 export function createBeacons(
@@ -151,17 +172,19 @@ export function createBeacons(
 		{ vertexSource: BEACON_VERTEX, fragmentSource: BEACON_FRAGMENT },
 		{
 			attributes: ['position', 'uv', 'color'],
-			uniforms: ['view', 'viewProjection', 'projection', 'viewHeight', 'time']
+			uniforms: ['view', 'viewProjection', 'projection', 'viewHeight', 'time', 'boost']
 		}
 	);
 	m.backFaceCulling = false;
 	m.setFloat('time', 0);
+	m.setFloat('boost', 0);
 	m.setFloat('viewHeight', scene.getEngine().getRenderHeight());
 	mesh.material = m;
 	return {
 		mesh,
 		setTime: (seconds) => m.setFloat('time', seconds),
 		// The eye moves every frame; so may the canvas, so the floor follows its height.
-		setEye: () => m.setFloat('viewHeight', scene.getEngine().getRenderHeight())
+		setEye: () => m.setFloat('viewHeight', scene.getEngine().getRenderHeight()),
+		setBoost: (boost) => m.setFloat('boost', boost)
 	};
 }

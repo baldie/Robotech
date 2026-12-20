@@ -3537,6 +3537,17 @@ export function storeNow(run: Run, rules: RunRules): number | null {
 	return depotNear(run, rules);
 }
 
+/**
+ * Whether the countdown between waves is paused right now (#2177): in single
+ * player while the pilot is at the depot store (unless `?storepause=off`).
+ * Co-op (`rules.players > 1`) never pauses.
+ */
+export function countdownPaused(run: Run, rules: RunRules): boolean {
+	if (rules.economy?.pauseInStore === false) return false;
+	if ((rules.players ?? 1) > 1) return false;
+	return storeNow(run, rules) !== null;
+}
+
 /** What buying `item` would do now (#1616): null if it can, else why not. */
 export function storeRefusal(run: Run, rules: RunRules, item: StoreItem): StoreRefusal | null {
 	const economy = rules.economy;
@@ -3783,7 +3794,7 @@ function advanceWaves(step: RunStep, rules: RunRules): RunStep {
 		run.waves,
 		run.lead,
 		rules.arrival,
-		STEP_MS,
+		countdownPaused(run, rules) ? 0 : STEP_MS,
 		waveTuning(rules)!,
 		raid?.next
 	);
