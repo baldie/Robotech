@@ -15,9 +15,13 @@ export interface PageCities<C> {
 	readonly joined: C | null;
 }
 
-/** The city the page draws and plays in now, or null in space. */
+/**
+ * The city the page draws and plays in now, or null in space. A joined world's
+ * first: its run plays there, whatever city the page booted in (#2265: it was
+ * left out, so no U.N. Spacy site in a world had its lift, only the hole).
+ */
 export function pageCity<C>(c: PageCities<C>): C | null {
-	return c.arrival ?? c.boot;
+	return c.joined ?? c.arrival ?? c.boot;
 }
 
 /**
