@@ -11,6 +11,7 @@ import { box, type Box } from '../collision/proxy';
 import { createArcadeModel } from '../flight/arcade';
 import { defaultTuning } from '../flight/model';
 import { STEP_MS } from '../loop';
+import { rotateVector } from '../math';
 import { defaultMissionTuning } from '../mission/sequencer';
 import * as onFootCode from '../onfoot';
 import { PILOT } from '../onfoot';
@@ -221,5 +222,48 @@ describe('the punch-in cut (#1483)', () => {
 		expect(after.cutSteps).toBe(0);
 		expect(after.reached).toEqual([doll.id]);
 		expect(after.punched).toEqual([]);
+	});
+
+	it('lines up the Battloid left shoulder with the window regardless of approach angle (#2174)', () => {
+		const { run, r, doll } = stood();
+		const w = doll.window;
+		const yawQuat = (deg: number) => {
+			const rad = (deg * Math.PI) / 180;
+			return { x: 0, y: Math.sin(rad / 2), z: 0, w: Math.cos(rad / 2) };
+		};
+		// Approach from both sides of the window, turned toward it within the facing cone.
+		const fromLeft: Run = {
+			...run,
+			craft: {
+				...run.craft,
+				position: { x: w.x - 3, y: run.craft.position.y, z: w.z - 7.5 },
+				orientation: yawQuat(22)
+			}
+		};
+		const fromRight: Run = {
+			...run,
+			craft: {
+				...run.craft,
+				position: { x: w.x + 3, y: run.craft.position.y, z: w.z - 7.5 },
+				orientation: yawQuat(-22)
+			}
+		};
+		const leftCut = go(fromLeft, player({ g: [0] }), 2, r).run;
+		const rightCut = go(fromRight, player({ g: [0] }), 2, r).run;
+		for (const s of [leftCut, rightCut]) {
+			expect(s.windowCut).toBeTruthy();
+			const fwd = rotateVector(s.craft.orientation, { x: 0, y: 0, z: 1 });
+			// Facing straight into the window (-out).
+			expect(fwd.x * -w.out[0] + fwd.z * -w.out[1]).toBeGreaterThan(0.999);
+			// Craft is shifted to its right of the window center so the left shoulder lines up
+			// with the opening and the right gun arm stays outside and clear of the shot.
+			const right = rotateVector(s.craft.orientation, { x: 1, y: 0, z: 0 });
+			const lateral = (s.craft.position.x - w.x) * right.x + (s.craft.position.z - w.z) * right.z;
+			expect(lateral).toBeGreaterThan(1.0);
+			expect(lateral).toBeLessThan(3.5);
+		}
+		// Both approach angles produce the same aligned pose.
+		expect(leftCut.craft.position.x).toBeCloseTo(rightCut.craft.position.x, 3);
+		expect(leftCut.craft.position.z).toBeCloseTo(rightCut.craft.position.z, 3);
 	});
 });

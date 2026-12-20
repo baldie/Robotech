@@ -135,7 +135,13 @@ import { edgeTilt, relaxLook, stepLook, type LookTuning } from './guardian/look'
 import { canKneel, inCover, stepCover } from './guardian/cover';
 import { scoreOf } from './score/score';
 import { REACH_AT, reachOffer, stepReach, type ReachTarget } from './guardian/reach';
-import { playsCutScenes, startWindowCut, windowCutOn, type WindowCut } from './guardian/windowCut';
+import {
+	alignWindowReach,
+	playsCutScenes,
+	startWindowCut,
+	windowCutOn,
+	type WindowCut
+} from './guardian/windowCut';
 import type { WindowDoll } from './city/windowDolls';
 import { nearBreach, type SpaceThrustTuning } from './guardian/space';
 import { floorAt, floorSpot, LEG_REACH, underFloor, type Floor } from './guardian/floor';
@@ -4740,10 +4746,16 @@ function punchedOut(step: RunStep, target: ReachTarget | null): RunStep {
  */
 function windowReach(was: Run, step: RunStep, rules: RunRules): RunStep {
 	const reach = step.run.mode?.reach;
-	if (!reach?.target.window || was.mode?.reach || !playsCutScenes(rules)) return step;
+	if (!reach?.target.window || was.mode?.reach) return step;
+	const aligned = alignWindowReach(reach.target.window, step.run.craft.position);
+	const craft = { ...step.run.craft, ...aligned };
+	if (!playsCutScenes(rules)) return { ...step, run: { ...step.run, craft } };
 	const doll = rules.reach?.windows?.().find((d) => d.id === reach.target.id);
-	if (!doll) return step;
-	return { ...step, run: { ...step.run, windowCut: startWindowCut(doll, step.run.clock) } };
+	if (!doll) return { ...step, run: { ...step.run, craft } };
+	return {
+		...step,
+		run: { ...step.run, craft, windowCut: startWindowCut(doll, step.run.clock) }
+	};
 }
 
 /** The stick at rest: what the reach reads under the cut, so nothing cuts it short. */
