@@ -31,12 +31,14 @@ import {
 import { engineMix, pickEngineLevel } from '../core/audio/engine';
 import { masterLevel, MIA_HUSH_TAU } from '../core/audio/miaHush';
 import { pickMuffle } from '../core/audio/muffle';
+import { pickTunnelAudio } from '../core/audio/tunnel';
 import { pickFilmLevel, pickFilmSet, type FilmUseName } from '../core/audio/film';
 import { AIRBORNE_FADE_MS, pickIntruderLevel, type IntruderVoice } from '../core/audio/intruder';
 import { SPOOL_SECONDS, stepThrust } from '../core/exhaust/plume';
 import { preferPlaybackSession } from './audioSession';
 import { createFilmAudio, filmFiles, type FilmControls } from './filmAudio';
 import { createMuffleBus, type MuffleBus } from './muffleAudio';
+import { createTunnelBus, type TunnelBus } from './tunnelAudio';
 
 /** What the music's launch press and mute button drive (src/ui/music.ts). */
 export interface Sfx {
@@ -113,6 +115,12 @@ export interface EngineAudio extends Sfx {
 	 * back. Nothing with the experiment off.
 	 */
 	muffle(indoors: boolean): void;
+	/**
+	 * Every frame (#2225, core/audio/tunnel): the player inside Macross City's
+	 * boulevard tunnel. True glides engine/SFX into the concrete echo bus; false
+	 * returns to dry open air. Nothing with the experiment off.
+	 */
+	tunnel(inside: boolean): void;
 }
 
 /** One window of the master bus, linear full scale (1 = 0 dBFS). */
@@ -171,6 +179,8 @@ export interface AudioProbe {
 	catapults(): number;
 	/** The muffle's indoors (#719): the pilot on foot under a roof; null with the muffle off (#993). */
 	indoors?(): boolean | null;
+	/** Boulevard tunnel acoustics (#2225): true inside the tunnel; null with the experiment off. */
+	inTunnel?(): boolean | null;
 	/** How many whooshes have started (#228), and the gain the last one played at. */
 	whooshes(): { readonly count: number; readonly gain: number };
 	/** How many times each film use has started a clip (#310); absent with `?film=off`. */
@@ -310,7 +320,8 @@ const silent: EngineAudio = {
 	acquireTick() {},
 	bus: () => null,
 	hush() {},
-	muffle() {}
+	muffle() {},
+	tunnel() {}
 };
 
 /** An encoded file, in both codecs. */
@@ -492,6 +503,10 @@ export function createEngineAudio(
 	const muffleOn = pickMuffle(search);
 	let walls: MuffleBus | null = null;
 	let indoors = false;
+	/** Boulevard tunnel acoustics (#2225): the experiment, the parallel echo bus once built, and tunnel state. */
+	const tunnelOn = pickTunnelAudio(search);
+	let tunnelBus: TunnelBus | null = null;
+	let inTunnelState = false;
 	let refused = false;
 
 	function loop(
@@ -514,11 +529,15 @@ export function createEngineAudio(
 		const master = c.createGain();
 		master.gain.value = masterLevel(muted, hushed);
 		master.connect(c.destination);
+		// Boulevard tunnel acoustics (#2225): parallel slapback + low-mid shelf before master.
+		tunnelBus = tunnelOn ? createTunnelBus(c, master) : null;
+		tunnelBus?.set(inTunnelState, false);
+		const sfxOut = tunnelBus?.input ?? master;
 		// Muffled indoors (#719): the world outside plays through its own bus, behind
-		// the walls with the pilot indoors. Off, the world plays into the master.
-		walls = muffleOn ? createMuffleBus(c, master) : null;
+		// the walls with the pilot indoors. Off, the world plays into sfxOut.
+		walls = muffleOn ? createMuffleBus(c, sfxOut) : null;
 		walls?.set(indoors, false);
-		const world = walls?.input ?? master;
+		const world = walls?.input ?? sfxOut;
 		const jet = c.createGain();
 		const burner = c.createGain();
 		jet.gain.value = burner.gain.value = 0;
@@ -558,7 +577,7 @@ export function createEngineAudio(
 		own = c.createGain();
 		own.gain.value = muted ? 0 : 1;
 		own.connect(c.destination);
-		film?.attach(c, world, ambienceIn, own, master);
+		film?.attach(c, world, ambienceIn, own, sfxOut);
 		const out = new Map<Layer, AudioNode>([
 			[JET, jet],
 			[BURNER, burner],
@@ -739,6 +758,7 @@ export function createEngineAudio(
 		},
 		catapults: () => kicks,
 		indoors: () => (muffleOn ? indoors : null),
+		inTunnel: () => (tunnelOn ? inTunnelState : null),
 		whooshes: () => ({ count: whooshes, gain: whooshGain }),
 		...(film ? { film: () => film.plays() } : {}),
 		holdPeak(layer) {
@@ -919,14 +939,18 @@ export function createEngineAudio(
 		},
 		bus() {
 			if (!ctx || !graph) return null;
-			return walls
-				? { ctx, out: graph.master, outside: walls.input, thump: walls.thump }
-				: { ctx, out: graph.master };
+			const out = tunnelBus?.input ?? graph.master;
+			return walls ? { ctx, out, outside: walls.input, thump: walls.thump } : { ctx, out };
 		},
 		muffle(value) {
 			if (!muffleOn || value === indoors) return;
 			indoors = value;
 			walls?.set(indoors);
+		},
+		tunnel(value) {
+			if (!tunnelOn || value === inTunnelState) return;
+			inTunnelState = value;
+			tunnelBus?.set(inTunnelState);
 		},
 		lockTone(state, dtMs) {
 			const step = stepPips(pips, state, dtMs);
