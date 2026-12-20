@@ -1,4 +1,5 @@
 import type { RunRules } from '../run';
+import { floorIndex } from '../collision/floor';
 import type { Box } from '../collision/proxy';
 import { hullProxies } from '../collision/sdf1b';
 import { pickGear } from '../gear/gear';
@@ -374,8 +375,14 @@ export function gearRules(
 ): NonNullable<RunRules['gear']> | null {
 	const tuning = pickGear(search);
 	if (!tuning) return null;
-	const ground = cityBoxes ? { sealed: cityBoxes, open: cityBoxes } : hullProxies();
-	return { tuning, ground };
+	if (cityBoxes) {
+		return {
+			tuning,
+			ground: { sealed: cityBoxes, open: cityBoxes },
+			index: floorIndex(cityBoxes)
+		};
+	}
+	return { tuning, ground: hullProxies() };
 }
 
 /**

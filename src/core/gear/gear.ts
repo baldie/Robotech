@@ -11,7 +11,7 @@
  * `articulate`), named as `GEAR_PARTS` below. As authored, the gear is down and
  * every door is shut, so "down" turns only the doors and "up" only the legs.
  */
-import { floorBelow } from '../collision/floor';
+import { floorBelow, type FloorIndex } from '../collision/floor';
 import type { Box } from '../collision/proxy';
 import { clamp, smoothstep, type Quat, type Vec3 } from '../math';
 
@@ -67,9 +67,9 @@ export function pickGear(search: string): GearTuning | null {
  * world-aligned extent, which is generous. A sloped box (#793, a slanted
  * roof) is ground at its slant, not at the top of its box.
  */
-export function heightAbove(boxes: readonly Box[], p: Vec3): number {
+export function heightAbove(boxes: readonly Box[] | FloorIndex, p: Vec3): number {
 	// The one floor query (#1039, collision/floor): the clearance down to it.
-	return p.y - floorBelow(boxes, p.x, p.y, p.z);
+	return p.y - ('below' in boxes ? boxes.below(p.x, p.y, p.z) : floorBelow(boxes, p.x, p.y, p.z));
 }
 
 export interface GearState {

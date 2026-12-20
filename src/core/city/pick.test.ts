@@ -66,7 +66,13 @@ describe('gearRules', () => {
 		const rules = gearRules('?', ground)!;
 		expect(rules.ground.sealed).toBe(ground);
 		expect(rules.ground.open).toBe(ground);
+		expect(rules.index).toBeDefined();
 		expect(heightAbove(rules.ground.sealed, { x: 10, y: 20, z: 10 })).toBeCloseTo(20, 6);
+		expect(heightAbove(rules.index!, { x: 10, y: 20, z: 10 })).toBeCloseTo(20, 6);
+	});
+
+	it('leaves index undefined for space runs (#2138)', () => {
+		expect(gearRules('?', null)!.index).toBeUndefined();
 	});
 
 	it('is off with ?gear=off, either way', () => {

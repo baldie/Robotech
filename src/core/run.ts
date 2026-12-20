@@ -82,7 +82,7 @@ import { stepGravity, type GravityTuning } from './flight/gravity';
 import { FLYBY, FLYBY_IDLE, stepFlyby, type Flyby, type FlybyState } from './flight/flyby';
 import { driftOn, ramDamage, type RamTuning } from './collision/ram';
 import type { Box, Shape } from './collision/proxy';
-import { floorBelow } from './collision/floor';
+import { floorBelow, type FloorIndex } from './collision/floor';
 import { createGear, heightAbove, stepGear, type GearState, type GearTuning } from './gear/gear';
 import { BOOST_THRUST, thrustTarget } from './exhaust/plume';
 import type { stepGuardian } from './guardian/guardian';
@@ -469,6 +469,8 @@ export interface RunRules {
 	readonly gear?: {
 		readonly tuning: GearTuning;
 		readonly ground: { readonly sealed: readonly Box[]; readonly open: readonly Box[] };
+		/** Spatial index over `ground` when `sealed === open` (city `sim.solid`, #2138). */
+		readonly index?: FloorIndex;
 	} | null;
 	/** The handoff into the hull and the doors (#200, on by default since #302); absent or null for #200's old ending. */
 	readonly autopilot?: AutopilotTuning | null;
@@ -1421,7 +1423,7 @@ export function createRun(
 	const gear = rules.gear
 		? createGear(
 				craft.speed,
-				heightAbove(gearGround(mission, rules.gear.ground), craft.position),
+				heightAbove(gearGround(mission, rules.gear), craft.position),
 				rules.gear.tuning
 			)
 		: null;
@@ -1538,9 +1540,9 @@ function openingLead(lead: Lead, waves: WaveTuning | null): Lead {
 /** The hull the run collides with in this phase: the gear measures height over it. */
 function gearGround(
 	mission: MissionState,
-	ground: { readonly sealed: readonly Box[]; readonly open: readonly Box[] }
-): readonly Box[] {
-	return breachOpen(mission) ? ground.open : ground.sealed;
+	gear: NonNullable<RunRules['gear']>
+): readonly Box[] | FloorIndex {
+	return gear.index ?? (breachOpen(mission) ? gear.ground.open : gear.ground.sealed);
 }
 
 /**
@@ -1563,7 +1565,7 @@ function nextGear(
 		// Folding back to Fighter (#1850): the gear it puts away on the way out is no take-off retraction.
 		return playerModeOf({ foot: null, mode }) === 'fighter' ? { ...held, quiet: true } : held;
 	}
-	const height = heightAbove(gearGround(mission, rules.gear.ground), craft.position);
+	const height = heightAbove(gearGround(mission, rules.gear), craft.position);
 	const next = stepGear(gear, craft.speed, height, STEP_MS, rules.gear.tuning);
 	// Quiet holds through the transform's own gear cycle (#1850 review): until the
 	// gear is stowed again (the step it flips up included), and no longer once
@@ -5450,7 +5452,7 @@ function touchdownOf(
 	if (!rules.gear || !guardian || guardian.space || !mode) return null;
 	if (playerModeOf({ ...run, mode }) !== 'fighter') return null;
 	if (grounded(mode) || run.wheels || run.autopilot) return null;
-	const height = heightAbove(gearGround(run.mission, rules.gear.ground), after.position);
+	const height = heightAbove(gearGround(run.mission, rules.gear), after.position);
 	const reach = bellyReach(rules);
 	if (!touchesDown(before, after, run.gear, height, reach, STEP_MS)) return null;
 	return landedCraft(after, height);
