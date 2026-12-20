@@ -15,6 +15,7 @@ import { STEP_MS } from '../loop';
 import { length, rotateVector, sub, type Vec3 } from '../math';
 import type { Lead } from './lead';
 import { ALERT } from './alert';
+import { HIGHGROUND } from './highground';
 import {
 	aloft,
 	FACE_FIRE,
@@ -261,6 +262,38 @@ describe('she flies higher (#1331)', () => {
 		const late = out.shots.filter(({ by }) => by.position.y > OLD_CLEAR);
 		expect(late.length).toBeGreaterThan(0);
 		for (const { shot, by } of late) expect(onGunLoose(shot.from, by)).toBe(true);
+	});
+
+	it('taking high ground while hunting a Veritech above 260 m climbs over the blocker instead of dropping to 260 m (#2149)', () => {
+		const bossAt = { x: 200, y: 300, z: boulevard };
+		const quarryAt = { x: 80, y: 300, z: boulevard };
+		const blocker = {
+			center: { x: 140, y: 152, z: boulevard },
+			half: { x: 10, y: 152, z: 40 },
+			orientation: { x: 0, y: 0, z: 0, w: 1 },
+			layer: 0
+		};
+		const blockedWorld = roamWorld(layout, [...cityProxies(layout), blocker]);
+		const blockedRules: RoamRules = { ...roamRules(blockedWorld), highground: HIGHGROUND };
+		const started = moody(startRoam(lead(bossAt, 'boss'), blockedRules), 0.9);
+		let l: Lead = { ...started, roam: { ...started.roam!, joined: true } };
+		const prey: Quarry = { position: quarryAt, afoot: false, forward: { x: 1, y: 0, z: 0 } };
+
+		let sawLift = false;
+		let minYAfterLift = Infinity;
+		let maxYAfterLift = -Infinity;
+		for (let k = 0; k < (4 * 1000) / STEP_MS; k++) {
+			l = stepRoam(l, blockedRules, prey, STEP_MS).lead;
+			if ((l.roam?.perch?.lift ?? 0) > 0) {
+				sawLift = true;
+				minYAfterLift = Math.min(minYAfterLift, l.position.y);
+				maxYAfterLift = Math.max(maxYAfterLift, l.position.y);
+			}
+		}
+
+		expect(sawLift).toBe(true);
+		expect(maxYAfterLift).toBeGreaterThan(305);
+		expect(minYAfterLift).toBeGreaterThanOrEqual(299.5);
 	});
 });
 
