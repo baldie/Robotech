@@ -5242,7 +5242,8 @@ engine.runRenderLoop(() => {
 	cityClock += frozen || paused ? 0 : fxDt;
 	if (gunBrassOn && casingsAudio) {
 		const activeCity = arrivalCity?.city ?? city;
-		const form = run.foot ? 'foot' : (run.mode?.form ?? 'fighter');
+		const mode = playerModeOf(run);
+		const form = mode === 'guardian' || mode === 'battloid' ? mode : 'fighter';
 		let heightM = Infinity;
 		let surface: 'concrete' | 'grass' = 'concrete';
 		if (inCity && activeCity && (form === 'guardian' || form === 'battloid')) {
