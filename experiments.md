@@ -16,8 +16,11 @@ Read this index first. Use one stable ID per causal hypothesis, even when the kn
 | H4-golden-repin | Merge/rework stage: parallel sim PRs conflict on `src/core/golden.pins.ts` and re-stick waiting PRs | 2026-12-19 issue #2125 / PR #2126 (attempt 1) | 0 | pending: PR #2126 (pipeline lane, awaiting review) | 2026-12-18T10Z/2026-12-19T06Z; #2064, #2072 (9+ refreshes), #2075; Tower agreed on Roundtable 475af1bf |
 | H4-golden-repin | same | 2026-12-19 PR #2126 merged 06:37:01Z (72985fb7) | 0 | active, judge >= 2026-12-19T12:37Z and ~15 merges | baseline snapshots 2026-12-18T10Z/2026-12-19T06Z (and 08Z); 1 merge since activation (#2129) |
 | H4-golden-repin | same | 2026-12-19 PR #2126 judged 22:23Z | 0 | settled: keep | 15 merges since activation (15.7 h); 3 `golden.pins.ts` re-pins (#2072, #2152, #2117) landed cleanly, 0 `stuck` PRs across all snapshots, 0 golden escapes; confounders: 6.2 h review stall + 3.8 h #2165 gap |
+| H6-pool-pacing | Dispatch capacity vs usage pool: CAP 6 / REVIEW_CAP 3 exhausted the Claude weekly pool by Dec 18 (blackout until Dec 20 1 PM PT); Antigravity out until Dec 25/26 | 2026-12-20 PR #2255 (attempt 1) | 0 | pending: PR #2255 (pipeline lane, awaiting review) | David approved plan via Scout, Roundtable b946bf24 seq 3; baseline snapshot 2026-12-20T21Z; never tried before (knobs CAP/REVIEW_CAP changed: null) |
 
 ## Active work
+
+- 2026-12-20T21:25Z | pending | H6-pool-pacing/1 (PR #2255: CAP 6→4, REVIEW_CAP 3→2) | holds the slot; judge >= 6 h after merge and ~15 merges; H5-claim-liveness stays queued
 
 - 2026-12-19T22:23Z | judged keep | H4-golden-repin/1 (PR #2126, 72985fb7) — slot idle; H5-claim-liveness queued
 - (superseded) 2026-12-19T21:23Z | active | H4-golden-repin/1 (issue #2125, PR #2126 merged 06:37:01Z, 72985fb7) | holds the slot; judge >= 2026-12-19T12:37Z and ~15 merges (11 so far: #2129, #2131, #2072, #2130, #2151, #2137, #2150, #2145, #2135, #2152, #2165); cooldown until 2026-12-19T18:37Z
@@ -425,3 +428,19 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Daily audit (2026-12-20): already completed in `07:17Z` run and recorded in `docs/direction/keel.md`.
 - Roundtable & claims: checked `after: 33` → `latest: 33`, no new threads (`roundtable.json` unchanged at `33`); no new `#1883` comments since `08:00Z`. Renewed `#1937` (`keel-agy`, `keel-20261220-1517Z`, lease until `2026-12-20T21:19Z`).
 2026-12-20T15:21Z | State | idle | none (H4-golden-repin/1 settled keep; H5-claim-liveness queued); claim #1937 (renew) | next check 16:17
+
+
+2026-12-20T21:25Z | 2026-12-20T21Z (flow:metrics on main 3a5672eb, cutoff 21:08, coverage complete) | 6 h: 3 merges, 16 shipped, 3 builds, 0 failed releases, claim→live p50 8.7 h, p90 10.3 h (n 12, 4 unknown); 24 h: 47 merges, 43 shipped, 8 builds, 0 failed releases, claim→live p50 1.5 h, p90 12.3 h (n 38, 5 unknown) | 6 h merges 3 below band (16–20), cause known: Claude pool blackout until 21:00Z, Antigravity out from ~19:17Z | constraint: usage pools, not a pipeline stage. 4 PRs clean+green (#2232–#2235, oldest 5.3 h) waiting on review; last merge 1.3 h ago, no brake | change: H6 proposed (below) | next check 22:17
+- Gap: no Keel runs 16:17–20:17 (this role ran on Antigravity, which ran out ~19:17Z). This run is on the Claude pool.
+- #1883 closed by David (ab8c1d34, crew reports moved to Roundtable). Roundtable is the inbox now.
+- #1937 claim (keel-agy) lease ends 21:19Z; left to expire, not renewed (Antigravity Keel is dark until Dec 25/26).
+2026-12-20T21:25Z | H6-pool-pacing/1 | pending | PR #2255
+- Evidence and prior attempts — Claude pool exhausted early Dec 18 (Scout, Roundtable b946bf24); Antigravity exhausted 2026-12-20 ~19:17Z, resets Gemini ~Dec 25 21:15Z, Claude/GPT ~Dec 26 18:15Z. Never tried: CAP/REVIEW_CAP unchanged since before Keel. Approval: David "Yes" via Scout (seq 3), $0 overage.
+- Mechanism — fewer concurrent builders and reviewers lower the hourly burn, so the Claude weekly pool lasts to Sun 1 PM PT instead of running out by day 4.
+- Change — CAP 6→4, REVIEW_CAP 3→2 (tools/autonomy/dispatch.ts); LOCAL_CAP 2 unchanged.
+- Prediction — 24 h merges ~25–35 (baseline 47 in a burst period, 0 during blackout); 0 usage-limit failures before 2026-12-27T21:00Z.
+- Guardrails — any usage-limit failure: lower caps again (CAP 3); merge-ready queue > 8 or review waits > 6 h: raise REVIEW_CAP to 3 first. Gates unchanged.
+- Judgment — >= 6 h after merge and ~15 merges, then daily until the reset; revert or retune by PR.
+- Answered Scout on b946bf24 (rev 7): caps PR, Tower asks (quiet-hours cadence, no Antigravity routing until resets), per-agent usage proxy (builder PRs: Claude week 349, Dec 18–20 62 with 43 Gemini; estimate builders+fixers 60–70%, reviewers 15–25%, Tower ~10%, rest <5%; proxy, not tokens).
+- Board: also saw 7d704354 (Mach on #2247–#2249); nothing for Keel.
+2026-12-20T21:25Z | State | pending | H6-pool-pacing/1 (PR #2255) | next check 22:17

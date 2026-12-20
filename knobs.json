@@ -7,7 +7,13 @@
       8
     ],
     "source": "tools/autonomy/dispatch.ts",
-    "changed": null
+    "changed": null,
+    "pending": {
+      "value": 4,
+      "pr": "#2255",
+      "hypothesis": "H6-pool-pacing/1",
+      "approval": "David 'Yes' via Scout, Roundtable b946bf24 seq 3 (2026-12-20 19:49Z)"
+    }
   },
   "REVIEW_CAP": {
     "value": 3,
@@ -16,7 +22,13 @@
       5
     ],
     "source": "tools/autonomy/dispatch.ts",
-    "changed": null
+    "changed": null,
+    "pending": {
+      "value": 2,
+      "pr": "#2255",
+      "hypothesis": "H6-pool-pacing/1",
+      "approval": "David 'Yes' via Scout, Roundtable b946bf24 seq 3 (2026-12-20 19:49Z)"
+    }
   },
   "LOCAL_CAP": {
     "value": 2,
