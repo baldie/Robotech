@@ -123,7 +123,7 @@ export function planReviewRecord(
 		kind: 'set',
 		sha: headSha,
 		state,
-		description: state === 'success' ? 'Opus review: pass' : 'Opus review: changes requested',
+		description: state === 'success' ? 'Review: pass' : 'Review: changes requested',
 		targetUrl: comment.url,
 		commentId: comment.id
 	};

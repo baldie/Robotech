@@ -710,9 +710,7 @@ describe('reviews (#1424)', () => {
 			['critical', 1]
 		]);
 		expect(p.next[1]!.detail).toBe('built by Sonnet tier');
-		expect(render(p)).toContain(
-			'PR #102 for #80: review, review-brief.md (built by Sonnet tier)'
-		);
+		expect(render(p)).toContain('PR #102 for #80: review, review-brief.md (built by Sonnet tier)');
 	});
 
 	it('does not list a PR that needs no review, already passed, is red, or is still running CI', () => {

@@ -65,13 +65,14 @@ merges the lowest-numbered one alone (one a pass), at once if main allows it,
 else as a batch of one. It never shares a batch with game PRs; the gates are
 unchanged, and a running batch finishes first.
 
-**Review gate** (#1424). A PR whose `Built by: <model> (<tier> tier)` line
-names a tier other than Opus, an agent PR with no such line, and any PR whose
+**Review gate** (#1424, #2154). A PR whose `Built by: <model> (<tier> tier)` line
+names a tier other than Opus or an equivalent frontier model (e.g. Claude Opus,
+Gemini Neon / Carbon / Pro, GPT-5 / Codex), an agent PR with no such line, and any PR whose
 diff touches `src/core/` merge only once a `review` commit status on the head
 commit is `success`, set by `baldie` or the app (`tools/autonomy/review-gate.ts`).
 A new push needs a new review. Every builder PR body states its `Built by:` line.
 `npm run dispatch` lists green PRs waiting on review under Next, in up to 3 review slots of their own outside the builder cap, after
-follow-ups and before new tickets; Tower starts each reviewer on Opus with
+follow-ups and before new tickets; Tower starts each reviewer on Opus or an equivalent frontier model with
 `tools/autonomy/review-brief.md`, posting the usual follow-up lease on the PR
 first (a `pending` status also holds the slot for two hours). A cloud session
 cannot write statuses, so the merge sweep sets them from the reviewer's comment
@@ -87,7 +88,7 @@ follow-up. Waiting on review is not stuck. Reviewers read
 **Builders start their own reviewer** (#1635). Tower briefs every builder with
 `tools/autonomy/builder-brief.md` and gives its trigger the Agent tool. Once its
 PR is green and needs review, the builder sets the `rv-<pr>` follow-up lease
-and runs one fresh-context Opus reviewer subagent whose prompt is
+and runs one fresh-context reviewer subagent on Opus or an equivalent frontier model whose prompt is
 `review-brief.md`, filled in, and nothing else. It then leaves the PR alone
 unless the review requests changes: it fixes those once and pushes, and the new
 head goes through the normal flow. Dispatch's review slots still catch any PR

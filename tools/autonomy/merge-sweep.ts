@@ -16,8 +16,8 @@
 //      `**Changes requested**`) comment with a follow-up-done marker, from
 //      `baldie` or the app only, sets `success` (or `failure`) on the head
 //      when <sha7> is the head, so a Pass merges in the same run;
-//   4. the review gate (#1424, review-gate.ts): a PR built below the Opus
-//      tier, an agent PR with no "Built by" line, or any PR touching
+//   4. the review gate (#1424, #2154, review-gate.ts): a PR built below the
+//      Opus / equivalent frontier tier, an agent PR with no "Built by" line, or any PR touching
 //      `src/core/` merges only once a trusted `review` commit status on its
 //      head commit is `success`. Waiting on review is not stuck; a status it
 //      cannot read holds the PR (fails closed);
