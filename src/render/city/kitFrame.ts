@@ -35,43 +35,51 @@ export function instanceMatrix(
 	tall = 1,
 	roll = 0
 ): void {
-	const c = Math.cos(yaw) * scale;
-	const s = Math.sin(yaw) * scale;
 	if (roll) {
 		rolledMatrix(out, at, x, y, z, yaw, scale, stretch, tip, tall, roll);
 		return;
 	}
+	const o = at * 16;
+	const c = Math.cos(yaw) * scale;
+	const s = Math.sin(yaw) * scale;
 	if (!tip) {
-		out.set(
-			[c * stretch, 0, -s * stretch, 0, 0, scale * tall, 0, 0, s, 0, c, 0, x, y, z, 1],
-			at * 16
-		);
+		out[o] = c * stretch;
+		out[o + 1] = 0;
+		out[o + 2] = -s * stretch;
+		out[o + 3] = 0;
+		out[o + 4] = 0;
+		out[o + 5] = scale * tall;
+		out[o + 6] = 0;
+		out[o + 7] = 0;
+		out[o + 8] = s;
+		out[o + 9] = 0;
+		out[o + 10] = c;
+		out[o + 11] = 0;
+		out[o + 12] = x;
+		out[o + 13] = y;
+		out[o + 14] = z;
+		out[o + 15] = 1;
 		return;
 	}
 	// Knocked over (#531): turned about its own x by `tip`, then by the yaw.
 	const ct = Math.cos(tip),
 		st = Math.sin(tip);
-	out.set(
-		[
-			c * stretch,
-			0,
-			-s * stretch,
-			0,
-			s * st * tall,
-			scale * ct * tall,
-			c * st * tall,
-			0,
-			s * ct,
-			-scale * st,
-			c * ct,
-			0,
-			x,
-			y,
-			z,
-			1
-		],
-		at * 16
-	);
+	out[o] = c * stretch;
+	out[o + 1] = 0;
+	out[o + 2] = -s * stretch;
+	out[o + 3] = 0;
+	out[o + 4] = s * st * tall;
+	out[o + 5] = scale * ct * tall;
+	out[o + 6] = c * st * tall;
+	out[o + 7] = 0;
+	out[o + 8] = s * ct;
+	out[o + 9] = -scale * st;
+	out[o + 10] = c * ct;
+	out[o + 11] = 0;
+	out[o + 12] = x;
+	out[o + 13] = y;
+	out[o + 14] = z;
+	out[o + 15] = 1;
 }
 
 /**
@@ -92,24 +100,36 @@ function rolledMatrix(
 	tall: number,
 	roll: number
 ): void {
+	const o = at * 16;
 	const cy = Math.cos(yaw),
 		sy = Math.sin(yaw),
 		ct = Math.cos(tip),
 		st = Math.sin(tip),
 		cr = Math.cos(roll),
 		sr = Math.sin(roll);
-	// An axis (a, b, c) in its own frame, rolled, tipped, then turned, times k.
-	const axis = (a: number, b: number, k: number): [number, number, number] => {
-		// After the roll (z unchanged, 0 for x and y), the tip about x.
-		const ry = b * ct,
-			rz = b * st;
-		return [(a * cy + rz * sy) * k, ry * k, (-a * sy + rz * cy) * k];
-	};
-	const ax = axis(cr, sr, scale * stretch);
-	const ay = axis(-sr, cr, scale * tall);
-	// Its own z: untouched by the roll, tipped to (0, -st, ct), turned.
-	const az: [number, number, number] = [ct * sy * scale, -st * scale, ct * cy * scale];
-	out.set([...ax, 0, ...ay, 0, ...az, 0, x, y, z, 1], at * 16);
+	// Own x axis: (cr, sr, 0) tipped about x then turned by yaw, times scale * stretch.
+	const kx = scale * stretch;
+	const rzx = sr * st;
+	out[o] = (cr * cy + rzx * sy) * kx;
+	out[o + 1] = sr * ct * kx;
+	out[o + 2] = (-cr * sy + rzx * cy) * kx;
+	out[o + 3] = 0;
+	// Own y axis: (-sr, cr, 0) tipped about x then turned by yaw, times scale * tall.
+	const ky = scale * tall;
+	const rzy = cr * st;
+	out[o + 4] = (-sr * cy + rzy * sy) * ky;
+	out[o + 5] = cr * ct * ky;
+	out[o + 6] = (sr * sy + rzy * cy) * ky;
+	out[o + 7] = 0;
+	// Own z axis: untouched by the roll, tipped to (0, -st, ct), turned.
+	out[o + 8] = ct * sy * scale;
+	out[o + 9] = -st * scale;
+	out[o + 10] = ct * cy * scale;
+	out[o + 11] = 0;
+	out[o + 12] = x;
+	out[o + 13] = y;
+	out[o + 14] = z;
+	out[o + 15] = 1;
 }
 
 /** A placement's matrix into `out` slot `at`: its yaw, scale, stretch and tall (#1052), (#531) its tip and rise, and (#1280) its roll. */
