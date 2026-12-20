@@ -46,10 +46,11 @@ export const isUpgrade = (item: StoreItem): item is Upgrade =>
 
 export const ECONOMY = {
 	/**
-	 * The countdown between waves, ms (Scout's 45 s, which David heard on the
-	 * call): long enough to reach the nearest depot on foot and shop.
+	 * The countdown between waves, ms (#2177: Scout's 75 s, taste:pacing guess,
+	 * up from #1616's 45 s): long enough to finish a fight, spot a depot, land
+	 * and shop without rushing. Ready still ends it early.
 	 */
-	countdownMs: 45000,
+	countdownMs: 75000,
 	/**
 	 * Flat prices in Protoculture (#1822, Scout's numbers from David's call;
 	 * pacing guesses): a careful wave pays about 10, so a restock is the
@@ -81,6 +82,8 @@ export const ECONOMY = {
 
 export type EconomyTuning = {
 	readonly countdownMs: number;
+	/** Pause the countdown while at the depot store in single player (#2177); default true, `?storepause=off` (`sim`) sets false. */
+	readonly pauseInStore?: boolean;
 	readonly prices: Readonly<Record<Supply, number>>;
 	readonly levels: Readonly<Record<Upgrade, readonly number[]>>;
 	readonly ratePerLevel: number;
@@ -274,6 +277,11 @@ export function storeLine(
 // ---------------------------------------------------------------- the countdown
 
 /** Whole seconds left on the countdown, rounded up: 45 at its start, 1 in its last second. */
+/** Whether the single-player countdown pauses in the depot store (#2177): `?storepause=off` (`sim`) is the kill switch. */
+export function pickStorePause(search: string): boolean {
+	return new URLSearchParams(search).get('storepause') !== 'off';
+}
+
 export function secondsLeft(
 	phaseMs: number,
 	t: Pick<EconomyTuning, 'countdownMs'> = ECONOMY

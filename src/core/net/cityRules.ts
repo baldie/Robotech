@@ -32,7 +32,7 @@ import { CITY_FLOOR } from '../guardian/floor';
 import { createReachFinder, type ReachFinder } from '../guardian/reachTargets';
 import { cityLearned, type AlarmList, type LearnedCode } from '../mind/cityLearned';
 import type { Protoculture } from '../onfoot/protoculture';
-import { ECONOMY } from '../economy/economy';
+import { ECONOMY, pickStorePause } from '../economy/economy';
 import { dollOrder } from '../economy/dolls';
 import { HAND, handEnabled } from '../hand/hand';
 import { pickStrafe } from '../input/strafe';
@@ -200,7 +200,11 @@ export function buildCityRules(
 		// The endless-waves economy (#1616), on for everyone (#1777 A): dolls to spend at the depots.
 		// Only with the waves: the store opens in their countdown, so without them dolls would
 		// fill a wallet nothing can spend (#1819).
-		economy: pickWaves(search) ? ECONOMY : null,
+		economy: pickWaves(search)
+			? pickStorePause(search)
+				? ECONOMY
+				: { ...ECONOMY, pauseInStore: false }
+			: null,
 		// ...whose dolls come over time (#1822): a third at the start, more each cleared wave.
 		dolls: pickWaves(search) && pickProtoculture(search) ? dollOrder(sim.layout) : null,
 		// Raids (#834, `?raids=off`): a fresh seed every raid; touchdown (#1033), `?landing=off` hovers;
