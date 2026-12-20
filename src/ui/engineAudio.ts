@@ -33,7 +33,12 @@ import { masterLevel, MIA_HUSH_TAU } from '../core/audio/miaHush';
 import { pickMuffle } from '../core/audio/muffle';
 import { pickTunnelAudio } from '../core/audio/tunnel';
 import { pickFilmLevel, pickFilmSet, type FilmUseName } from '../core/audio/film';
-import { AIRBORNE_FADE_MS, pickIntruderLevel, type IntruderVoice } from '../core/audio/intruder';
+import {
+	AIRBORNE_FADE_MS,
+	pickFlybyDoppler,
+	pickIntruderLevel,
+	type IntruderVoice
+} from '../core/audio/intruder';
 import { SPOOL_SECONDS, stepThrust } from '../core/exhaust/plume';
 import { preferPlaybackSession } from './audioSession';
 import { createFilmAudio, filmFiles, type FilmControls } from './filmAudio';
@@ -259,6 +264,8 @@ const GLIDE = 0.03;
 const SETTLED = 1e-4;
 /** The intruder's gain and pan settle over AIRBORNE_FADE_MS (#1865): take-off, landing and a hidden intruder fade, they do not cut. */
 const INTRUDER_GLIDE = AIRBORNE_FADE_MS / 3000;
+/** Smooth easing for flyby Doppler pitch shift (#2227): snappy on close passes, never spikes on camera cuts. */
+const DOPPLER_GLIDE = 0.05;
 /** A kick that decodes later than this short of the sound's end is dropped: only its tail is left. */
 const CATAPULT_TAIL = 0.3;
 
@@ -501,6 +508,8 @@ export function createEngineAudio(
 	let own: GainNode | null = null;
 	/** Muffled indoors (#719): the experiment, the outside bus once built, and whether the pilot is indoors. */
 	const muffleOn = pickMuffle(search);
+	/** Flyby Doppler (#2227): the experiment toggle; off leaves playbackRate untouched. */
+	const dopplerOn = pickFlybyDoppler(search);
 	let walls: MuffleBus | null = null;
 	let indoors = false;
 	/** Boulevard tunnel acoustics (#2225): the experiment, the parallel echo bus once built, and tunnel state. */
@@ -686,21 +695,24 @@ export function createEngineAudio(
 	/** Sends the intruder's voice to the graph once its loop plays, if it moved. */
 	function speak(glide: number) {
 		if (!ctx || !graph || !rates.has(INTRUDER) || intruderLevel === null) return;
+		const targetRate = dopplerOn ? (voice.rate ?? 1) : 1;
 		if (
 			voiced &&
 			Math.abs(voice.gain - voiced.gain) < SETTLED &&
-			Math.abs(voice.pan - voiced.pan) < SETTLED
+			Math.abs(voice.pan - voiced.pan) < SETTLED &&
+			(!dopplerOn || Math.abs(targetRate - (voiced.rate ?? 1)) < SETTLED)
 		)
 			return;
-		voiced = voice;
+		voiced = { ...voice, rate: targetRate };
 		const t = ctx.currentTime;
-		const set = (param: AudioParam | undefined, value: number) => {
+		const set = (param: AudioParam | undefined | null, value: number, tau = glide) => {
 			if (!param) return;
-			if (glide > 0) param.setTargetAtTime(value, t, glide);
+			if (tau > 0) param.setTargetAtTime(value, t, tau);
 			else param.value = value;
 		};
 		set(graph.intruder.gain, voice.gain * intruderLevel);
 		set(graph.pan?.pan, voice.pan);
+		if (dopplerOn) set(rate(INTRUDER), targetRate, glide > 0 ? DOPPLER_GLIDE : 0);
 	}
 
 	deps.expose?.({
