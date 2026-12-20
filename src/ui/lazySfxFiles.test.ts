@@ -28,7 +28,10 @@ describe('lazySfxFiles (#570)', () => {
 			...DRIVE_CLIP_NAMES,
 			...IDLE_CLIP_NAMES,
 			// The fighter's landing gear (#1513, #1838): loaded only once a Veritech is in play.
-			'landing_gear'
+			'landing_gear',
+			// The shop's purchase feedback (#2178): loaded when a run has the economy.
+			'purchase_completed',
+			'purchase_failed'
 		];
 		for (const name of names) {
 			expect(files[`${name}.ogg`], `${name}.ogg`).toMatch(/\.ogg$/);

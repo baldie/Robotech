@@ -11,6 +11,7 @@ import { BEACON_URLS } from './beaconAudio';
 import { DOOR_URLS } from './doorAudio';
 import { driveUrls } from './driveAudio';
 import { GEAR_URLS } from './gearAudio';
+import { SHOP_URLS } from './shopAudio';
 import { glassFiles } from './glassAudio';
 import { STEP_URLS } from './stepAudio';
 import { TRAM_URLS } from './tramAudio';
@@ -41,6 +42,7 @@ export function lazySfxFiles(): Record<string, string> {
 		...TRAM_URLS,
 		...driveUrls(),
 		// The gear's own clip; its tire squeals are the driven car's, above.
-		landing_gear: GEAR_URLS.landing_gear
+		landing_gear: GEAR_URLS.landing_gear,
+		...SHOP_URLS
 	});
 }

@@ -286,6 +286,7 @@ import {
 import type { StepAudio } from './ui/stepAudio';
 import type { DriveAudio } from './ui/driveAudio';
 import type { GearAudio } from './ui/gearAudio';
+import type { ShopAudio } from './ui/shopAudio';
 import { idleVoice } from './core/audio/drive';
 import { LANDING_FULL, pickJumpSfx } from './core/audio/steps';
 import type { DoorAudio } from './ui/doorAudio';
@@ -2239,6 +2240,19 @@ function gearAudioWanted(): void {
 		})
 		.catch((error: unknown) => console.error('Landing gear sounds could not load', error));
 }
+/** The shop's purchase sounds (#2178, ui/shopAudio): loaded when a run has the economy. */
+let shopAudio: ShopAudio | null = null;
+let shopAudioAsked = false;
+function shopAudioWanted(): void {
+	if (shopAudioAsked) return;
+	shopAudioAsked = true;
+	void import('./ui/shopAudio')
+		.then(({ createShopAudio }) => {
+			shopAudio = createShopAudio(engineSound);
+			shopAudio.warm();
+		})
+		.catch((error: unknown) => console.error('Shop sounds could not load', error));
+}
 const jumpSfxOn = pickJumpSfx(search);
 let stepAudioAsked = false;
 /** The shutters' sounds (#420), fetched with the footsteps. */
@@ -3868,6 +3882,9 @@ engine.runRenderLoop(() => {
 		// The landing gear (#1513): its whine going down and up, the screech on a touchdown.
 		if (step.run.gear) gearAudioWanted();
 		if (step.landing) gearAudio?.step(step.landing, Math.round(step.run.clock / STEP_MS));
+		// The shop (#2178): distinct cues for a completed purchase and insufficient Protoculture.
+		if (rules.economy && step.run.wallet) shopAudioWanted();
+		if (step.store) shopAudio?.step(step.store);
 		// A car the player moved and left, under fire (#810, core/drive/fire): each hit's
 		// spark and clang where it struck, as a parked car's (#890). Dying, it dents (driveView).
 		for (const struck of step.cars ?? []) {
