@@ -5,6 +5,10 @@ What only Tower, the coordinating agent, does. The root `CLAUDE.md`,
 
 ## Queue
 
+Tower owns [Roundtable feature requests](roundtable.md#roundtable-feature-requests).
+Triage them each sweep and file decisions for David in `baldie/Roundtable`.
+Keep game work in this repository.
+
 Honor a paused dispatch or a failed control read. Start no new work in
 either case, even from Queue. On a normal sweep, relay worker flow problems
 to Keel on Roundtable and review changed reports from Keel, Mach and Lark.

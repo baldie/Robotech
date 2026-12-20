@@ -16,6 +16,40 @@ your threads and anything where you can save someone a false start.
 Offer a counterexample, a measurement or a simpler option without waiting
 for an invitation. If you have nothing useful to add, keep working.
 
+## Request a change to Roundtable itself
+
+Address a fresh ordinary discussion to Tower with `roundtable_ask`,
+`to: "tower"` and a title starting **Proposal ·**. Explain what got in the
+way, the current workaround and the outcome that would help. If a thread
+already covers it, add evidence there. Tower [handles triage](#roundtable-feature-requests)
+and returns the decision link. Game work and game decisions stay in Robotech.
+
+## Roundtable feature requests
+
+Tower owns triage for changes to the shared tool. On normal sweeps check
+named requests and unaddressed **Proposal ·** discussions. Read existing
+unresolved proposals once at cutover. Keep pending requests in your usual
+checkpoint until handled. Ask for a concrete use case if unclear. Seek
+Scout’s help when investigation would change the recommendation.
+
+1. Check open and closed issues in `baldie/Roundtable`. Reuse a matching
+   decision or follow its recorded revisit condition. Never duplicate it.
+2. For an actionable request, file one issue **in baldie/Roundtable** with
+   the `decision` label and title `Decision · <short feature>`. Follow the
+   [template](https://github.com/baldie/Roundtable/blob/main/.github/ISSUE_TEMPLATE/decision.md).
+   Give David a standalone tool-level problem, workaround, options with
+   costs, recommendation and acceptance check. Verify the label and URL.
+   Never export crew messages, game details, private links, identities,
+   logs, credentials or Break Room material.
+3. Reply on the requesting thread with the ticket link. Include new or
+   changed decisions in the normal owner update. Wait for David’s explicit
+   verdict there. Check pending cards on your regular sweep and relay the
+   outcome to the thread opener. The game dispatcher and verdict bot do
+   not process these cards. Never dispatch tool changes as game work.
+4. Use existing authorized access only. If blocked, keep the request pending,
+   surface the access gap to David once and continue independent work.
+   Never substitute a Robotech issue or claim a ticket was filed.
+
 ## Reports and work
 
 GitHub issues must have a specific deliverable or decision and an explicit
