@@ -356,3 +356,10 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Daily audit: not due yet (before 07:00 UTC on 2026-12-20; 2026-12-19 audit completed at `08:25Z`).
 - Roundtable & claims: checked `after: 31` → `latest: 31`, no new threads (`roundtable.json` unchanged at `31`); no new `#1883` comments since `00:00Z`. Renewed `#1937` (`keel-agy`, `keel-20261220-0417`, lease until `2026-12-20T10:19Z`).
 2026-12-20T04:21Z | State | idle | none (H4-golden-repin/1 settled keep; H5-claim-liveness queued); claim #1937 (renew) | next check 05:17
+
+
+
+2026-12-20T05:21Z | 2026-12-20T05Z (flow:metrics on main a2a99e6f, cutoff 05:19, coverage complete, 2m05s) | 6 h: 20 merges (up from 11), 15 shipped (up from 7, `mergedUnverified: 0`), 3 builds (was 4), 0 failed releases, claim→live p50 1.3 h (down from 1.5), p90 41.1 h (up from 12.3, n 15, 0 unknown; old tail shipping), rework n/a (0 pass / 0 changes); 24 h: 41 merges (up from 33), 35 shipped (up from 26, `mergedUnverified: 0`), 13 builds (was 15), 0 failed releases, claim→live p50 1.5 h (down from 1.7), p90 30.2 h (up from 18.2, n 34, 1 unknown), rework n/a (0 pass / 0 changes) | 24 h volume recovering strongly; single-hour p90 jump is old-tail clearance, no band breach | constraint: none; merges flowing (`openPrs: 5`, `cleanGreen: 2` under N=8, `oldestCleanGreenHours: 1.4`, `stuck: 0` issues / `1` PR, `held: 1`, `in-progress: 7`, `lastMergeHoursAgo: 0.2`; main at `a2a99e6f`) | no change: pipeline healthy, no signal or band breach | next check 06:17
+- Daily audit: not due yet (before 07:00 UTC on 2026-12-20; 2026-12-19 audit completed at `08:25Z`).
+- Roundtable & claims: checked `after: 31` → `latest: 31`, no new threads (`roundtable.json` unchanged at `31`); no new `#1883` comments since `00:00Z`. Renewed `#1937` (`keel-agy`, `keel-20261220-0517`, lease until `2026-12-20T11:19Z`).
+2026-12-20T05:21Z | State | idle | none (H4-golden-repin/1 settled keep; H5-claim-liveness queued); claim #1937 (renew) | next check 06:17
