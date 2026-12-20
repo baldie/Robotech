@@ -1,14 +1,14 @@
+import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
+import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Matrix, Vector3 } from '@babylonjs/core/Maths/math';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
-import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
-import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { Scene } from '@babylonjs/core/scene';
 import { afterEach, describe, expect, it } from 'vitest';
 import { craftStandIns } from './casters';
-import { placeUnder } from './craftPose';
+import { placeUnder, POSE_SETTLE_FRAMES } from './craftPose';
 import { createCraftSnapshot, type CraftSnapshot } from './craftSnapshot';
 
 const HIDDEN = 0x10000000;
@@ -23,7 +23,7 @@ function rig() {
 	const engine = new NullEngine();
 	const scene = new Scene(engine);
 	new FreeCamera('camera', new Vector3(0, 0, -20), scene);
-	const pivot = new TransformNode('Flight pivot', scene);
+	const pivot = new TransformNode('Aircraft alignment', scene);
 	const root = new TransformNode('__root__', scene);
 	root.parent = pivot;
 	root.scaling.set(1, 1, -1);
@@ -40,7 +40,10 @@ function rig() {
 	b.position.set(-4, 0, 1);
 	b.rotation.set(0.3, 0.7, 0);
 	const frame = () => scene.render();
-	return { engine, scene, pivot, root, a, b, lone, frame };
+	const settle = (n = POSE_SETTLE_FRAMES) => {
+		for (let i = 0; i < n; i++) frame();
+	};
+	return { engine, scene, pivot, root, paint, a, b, lone, frame, settle };
 }
 
 describe('createCraftSnapshot', () => {
@@ -59,11 +62,15 @@ describe('createCraftSnapshot', () => {
 		expect(craftStandIns(scene).size).toBe(0);
 	});
 
-	it('stands in once the pose holds, baked where the parts are, and steps aside when one moves', () => {
-		const { engine, scene, pivot, root, a, b, lone, frame } = rig();
+	it('stands in once the pose settles across POSE_SETTLE_FRAMES, and avoids sub-step bake thrashing (#2230)', () => {
+		const { engine, scene, pivot, root, a, b, lone, frame, settle } = rig();
 		dispose = () => engine.dispose();
 		const snap = ready(createCraftSnapshot(scene, pivot, root, [a, b, lone]));
-		frame();
+		frame(); // Initial pose recorded (held = 0).
+		expect(snap.standing).toBe(false);
+
+		// Sub-step held frames (1..POSE_SETTLE_FRAMES-1) stay live without baking.
+		settle(POSE_SETTLE_FRAMES - 1);
 		expect(snap.standing).toBe(false);
 		frame();
 		expect(snap.standing).toBe(true);
@@ -83,34 +90,85 @@ describe('createCraftSnapshot', () => {
 			expect(merged[offset + i + 2]).toBeCloseTo(v.z, 5);
 		}
 
-		// The pivot flying about leaves the pose alone.
-		pivot.position.x += 50;
+		// Moving the alignment pivot (e.g. flight or gait.bob) leaves the pose alone.
+		pivot.position.y += 1.25;
 		frame();
 		expect(snap.standing).toBe(true);
 
-		// A part moving under the pivot sends the parts back live at once.
+		// A part moving under the pivot sends the parts back live at once, and a 1-3 frame
+		// sub-step gap between 60 Hz steps does not prematurely re-bake.
 		a.position.y += 0.5;
 		frame();
 		expect(snap.standing).toBe(false);
 		expect(a.layerMask).not.toBe(HIDDEN);
+		settle(3);
+		expect(snap.standing).toBe(false);
+		a.position.y += 0.5;
 		frame();
+		expect(snap.standing).toBe(false);
+		settle(POSE_SETTLE_FRAMES);
 		expect(snap.standing).toBe(true);
 	});
 
+	it('keeps upper-body parts merged and standing while leg parts walk (#2230)', () => {
+		const { engine, scene, pivot, root, paint, a, b, frame, settle } = rig();
+		dispose = () => engine.dispose();
+		const legPivotL = new TransformNode('LEG.UPPER.L_1', scene);
+		const legPivotR = new TransformNode('LEG.UPPER.R_2', scene);
+		legPivotL.parent = root;
+		legPivotR.parent = root;
+		const legL = CreateBox('legL', { size: 1 }, scene);
+		const legR = CreateBox('legR', { size: 1 }, scene);
+		legL.material = paint;
+		legR.material = paint;
+		legL.parent = legPivotL;
+		legR.parent = legPivotR;
+
+		const snap = ready(createCraftSnapshot(scene, pivot, root, [a, b, legL, legR]));
+		expect(snap.meshes).toHaveLength(2);
+		frame();
+		settle(POSE_SETTLE_FRAMES);
+		expect(snap.standing).toBe(true);
+		expect([a.layerMask, b.layerMask, legL.layerMask, legR.layerMask]).toEqual([
+			HIDDEN,
+			HIDDEN,
+			HIDDEN,
+			HIDDEN
+		]);
+
+		// Walking swings legPivotL/R and bobs pivot, leaving upper-body parts [a, b] untouched.
+		legPivotL.rotation.x = 0.4;
+		legPivotR.rotation.x = -0.4;
+		pivot.position.y = 0.15;
+		frame();
+		// Upper body stays merged & hidden behind its snapshot mesh; legs step aside to draw live.
+		expect(snap.standing).toBe(false);
+		expect([a.layerMask, b.layerMask]).toEqual([HIDDEN, HIDDEN]);
+		expect(legL.layerMask).not.toBe(HIDDEN);
+		expect(legR.layerMask).not.toBe(HIDDEN);
+		expect(snap.meshes[0]!.isEnabled()).toBe(true);
+		expect(snap.meshes[1]!.isEnabled()).toBe(false);
+
+		// Stopping the walk settles the leg bucket back into its snapshot.
+		settle(POSE_SETTLE_FRAMES);
+		expect(snap.standing).toBe(true);
+		expect([legL.layerMask, legR.layerMask]).toEqual([HIDDEN, HIDDEN]);
+	});
+
 	it('steps aside while a part is part-faded', () => {
-		const { engine, scene, pivot, root, a, b, frame } = rig();
+		const { engine, scene, pivot, root, a, b, frame, settle } = rig();
 		dispose = () => engine.dispose();
 		const snap = ready(createCraftSnapshot(scene, pivot, root, [a, b]));
 		frame();
-		frame();
+		settle(POSE_SETTLE_FRAMES);
 		expect(snap.standing).toBe(true);
 		a.visibility = 0.5;
 		frame();
 		expect(snap.standing).toBe(false);
-		// Whole again: a change of pose, so it holds a frame first.
+		// Whole again: a change of pose, so it settles before standing in.
 		a.visibility = 1;
 		frame();
-		frame();
+		settle(POSE_SETTLE_FRAMES);
 		expect(snap.standing).toBe(true);
 	});
 

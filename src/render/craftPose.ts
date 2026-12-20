@@ -1,11 +1,12 @@
 /**
- * Whether the craft holds a pose (#795): its parts' places under the flight
- * pivot and whether each shows, compared frame to frame. While nothing moves
- * against the pivot (flying straight, parked, standing, the pilot out), what
- * the parts draw can be baked once and drawn in a few calls (the sun's shadow
- * stand-in, lighting/standIn.ts; the craft's snapshot, craftSnapshot.ts); the
- * moment anything moves (a transformation, the gear, the canopy, a part shown
- * or hidden) they draw live again, until the pose holds.
+ * Whether the craft holds a pose (#795, #2230): its parts' places under its
+ * alignment pivot and whether each shows, compared frame to frame. While
+ * nothing moves against the pivot (flying straight, parked, standing, the
+ * pilot out), what the parts draw can be baked once and drawn in a few calls
+ * (the sun's shadow stand-in, lighting/standIn.ts; the city's shadow stand-in,
+ * city/craftCaster.ts; the craft's snapshot, craftSnapshot.ts); the moment
+ * anything moves (a transformation, the gear, the canopy, a part shown or
+ * hidden) they draw live again, until the pose settles.
  *
  * A place is composed from the local transforms between the part and the
  * pivot, never from world matrices, so the pivot flying about leaves it
@@ -13,11 +14,84 @@
  */
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
+import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Node } from '@babylonjs/core/node';
 import type { Scene } from '@babylonjs/core/scene';
 
-const scratch = { r: new Quaternion(), local: new Matrix(), s: new Vector3() };
+/**
+ * Consecutive unchanged render frames required before baking a stand-in
+ * (#2230). Gameplay steps on the fixed 60 Hz tick (`STEP_MS = 16.67 ms`), so
+ * above 60 FPS (or under 60 Hz vsync jitter) 1–5 render frames routinely fall
+ * between two simulation ticks with identical transforms. Waiting 10 frames
+ * (~167 ms at 60 Hz, ~40 ms at 250 FPS) prevents mid-animation bake thrashing
+ * while settling well inside benchmark and route warm-ups.
+ */
+export const POSE_SETTLE_FRAMES = 10;
+
+const scratch = {
+	r: new Quaternion(),
+	local: new Matrix(),
+	s: new Vector3(),
+	min: new Vector3(),
+	max: new Vector3()
+};
+
+/**
+ * The leg a part hangs from, by its source bone's name (#218, #2230): the right
+ * leg's bones end `.R_<n>`, the left's `.L_<n>` or `x.L_<n>`; the main gear
+ * doors ride on the lower legs.
+ */
+export function legOf(name: string): 'R' | 'L' | null {
+	if (name === 'GearDoor.MainR') return 'R';
+	if (name === 'GearDoor.MainL') return 'L';
+	if (!/LEG|Exhaust|twig|BrakeFlaps/.test(name)) return null;
+	if (/\.R_\d+$/.test(name)) return 'R';
+	if (/\.L_\d+$/.test(name)) return 'L';
+	return null;
+}
+
+/**
+ * Whether `node` hangs from one of the Veritech's leg pivots beneath `root`
+ * (#2230): during Guardian and Battloid walking only leg parts swing, so the
+ * upper-body parts (~85% of the craft) can remain merged and standing.
+ */
+export function isLegPart(node: Node, root: Node | null): boolean {
+	let n: Node | null = node;
+	while (n && n !== root) {
+		if (legOf(n.name) !== null) return true;
+		n = n.parent;
+	}
+	return false;
+}
+
+/**
+ * Updates `mesh` (and its global sub-meshes) to the local axis-aligned bounds
+ * accumulated during a vertex bake (#2230), avoiding `refreshBoundingInfo()`'s
+ * full vertex and index rescan.
+ */
+export function applyBounds(
+	mesh: Mesh,
+	minX: number,
+	minY: number,
+	minZ: number,
+	maxX: number,
+	maxY: number,
+	maxZ: number
+): void {
+	if (Number.isFinite(minX)) {
+		scratch.min.set(minX, minY, minZ);
+		scratch.max.set(maxX, maxY, maxZ);
+	} else {
+		scratch.min.set(0, 0, 0);
+		scratch.max.set(0, 0, 0);
+	}
+	const info = mesh.getBoundingInfo();
+	info.reConstruct(scratch.min, scratch.max, mesh.getWorldMatrix());
+	if (mesh.subMeshes) {
+		for (const sub of mesh.subMeshes) sub.setBoundingInfo(info);
+	}
+}
 
 /**
  * `node`'s place under `root`, composed from the local transforms between;
