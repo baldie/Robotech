@@ -103,8 +103,12 @@ import {
 	type RedBug
 } from './red-main.ts';
 
-/** Builder slots, David 2026-12-13 (#1161). The one constant. */
-export const CAP = 6;
+/**
+ * Builder slots. David set 6 on 2026-12-13 (#1161). Keel lowered it to 3 on
+ * 2026-12-20 (#1883) for the Claude-only pacing plan David approved: one
+ * weekly pool must carry the whole crew for seven days with a 15% floor.
+ */
+export const CAP = 3;
 /**
  * Of those, slots for local builders on David's PC (#1316, David 2026-12-13:
  * "cap local builders at two"): more at once made tests time out under load.
@@ -117,7 +121,7 @@ export const LOCAL_CAP = 2;
  * follow-up lease whose run id starts `rv` (REVIEW_RUN). Fixers still count
  * against CAP.
  */
-export const REVIEW_CAP = 3;
+export const REVIEW_CAP = 2; // Keel 2026-12-20 (#1883), Claude-only pacing; was 3
 /** A follow-up lease run id that marks a reviewer, not a fixer. */
 export const REVIEW_RUN = /^rv/;
 /** The builder name a local (machine-only) claim or follow-up lease carries. */

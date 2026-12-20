@@ -71,7 +71,7 @@ Gemini Neon / Carbon / Pro, GPT-5 / Codex), an agent PR with no such line, and a
 diff touches `src/core/` merge only once a `review` commit status on the head
 commit is `success`, set by `baldie` or the app (`tools/autonomy/review-gate.ts`).
 A new push needs a new review. Every builder PR body states its `Built by:` line.
-`npm run dispatch` lists green PRs waiting on review under Next, in up to 3 review slots of their own outside the builder cap, after
+`npm run dispatch` lists green PRs waiting on review under Next, in `REVIEW_CAP` review slots of their own (2 since #1883) outside the builder cap, after
 follow-ups and before new tickets; Tower starts each reviewer on Opus or an equivalent frontier model with
 `tools/autonomy/review-brief.md`, posting the usual follow-up lease on the PR
 first (a `pending` status also holds the slot for two hours). A cloud session
