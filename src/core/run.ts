@@ -1561,7 +1561,8 @@ function nextGear(
 	craft: FlightState,
 	mission: MissionState,
 	rules: RunRules,
-	mode: ModeState | null = null
+	mode: ModeState | null = null,
+	before: Vec3 | null = null
 ): GearState | null {
 	if (!gear || !rules.gear || !flying(mission)) return gear;
 	// Away while Guardian's legs are down (#218): it stands on its feet. Over
@@ -1572,7 +1573,9 @@ function nextGear(
 		return playerModeOf({ foot: null, mode }) === 'fighter' ? { ...held, quiet: true } : held;
 	}
 	const height = heightAbove(gearGround(mission, rules.gear), craft.position);
-	const next = stepGear(gear, craft.speed, height, STEP_MS, rules.gear.tuning);
+	// Its real speed this step (#2271): the gravity sink and any drift on top of the airspeed.
+	const actual = before ? length(sub(craft.position, before)) / (STEP_MS / 1000) : craft.speed;
+	const next = stepGear(gear, craft.speed, height, STEP_MS, rules.gear.tuning, actual);
 	// Quiet holds through the transform's own gear cycle (#1850 review): until the
 	// gear is stowed again (the step it flips up included), and no longer once
 	// it is fully down or the craft heads for another form, so a real landing,
@@ -5055,7 +5058,7 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 				intro,
 				craftBefore: run.craft,
 				craft: intro.craft,
-				gear: nextGear(run.gear, intro.craft, run.mission, rules),
+				gear: nextGear(run.gear, intro.craft, run.mission, rules, null, run.craft.position),
 				clock: run.clock + STEP_MS
 			},
 			contact: null,
@@ -5334,7 +5337,7 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 				gear:
 					wheeled && run.gear && !airborne
 						? { down: true, extension: 1 }
-						: nextGear(run.gear, step.craft, run.mission, rules, mode),
+						: nextGear(run.gear, step.craft, run.mission, rules, mode, run.craft.position),
 				clock
 			},
 			contact: null,
@@ -5447,7 +5450,7 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 			arrival,
 			fall,
 			mode,
-			gear: nextGear(run.gear, craft, run.mission, rules, mode),
+			gear: nextGear(run.gear, craft, run.mission, rules, mode, run.craft.position),
 			...(touchdown ? { wheels: landedWheels(intent.throttle) } : {}),
 			shield,
 			clock
@@ -6159,7 +6162,7 @@ function descend(run: Run, rules: RunRules): Run {
 		yaw: 0,
 		boost: false,
 		fall,
-		gear: nextGear(run.gear, craft, run.mission, rules),
+		gear: nextGear(run.gear, craft, run.mission, rules, null, run.craft.position),
 		clock: run.clock + STEP_MS
 	};
 }

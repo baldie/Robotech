@@ -16,7 +16,10 @@ import type { Box } from '../collision/proxy';
 import { clamp, smoothstep, type Quat, type Vec3 } from '../math';
 
 export interface GearTuning {
-	/** The gear comes down at or below this speed (m/s) ... */
+	/**
+	 * The gear comes down at or below this speed (m/s), the craft's actual speed
+	 * as well as its airspeed, so a sinking or diving craft keeps it up (#2271) ...
+	 */
 	deploySpeed: number;
 	/** ... when also this close (m) above a surface. */
 	deployHeight: number;
@@ -25,9 +28,10 @@ export interface GearTuning {
 	/** ... or this high (m). The gaps to the deploy figures are the hysteresis. */
 	retractHeight: number;
 	/**
-	 * Within this height (m) the craft is on its wheels, and the gear stays down
-	 * at any speed: the catapult stroke. The parked craft rides 3 m above the
-	 * deck (intro/launch.ts); in flight the 7 m graze sphere keeps it higher.
+	 * Within this height (m) the craft is on its wheels, and gear already down
+	 * stays down at any speed: the catapult stroke. The parked craft rides 3 m
+	 * above the deck (intro/launch.ts). It starts nothing coming down: a fast
+	 * pass skimming this low keeps the gear up (#2271).
 	 */
 	groundHeight: number;
 	/** Seconds for a full cycle, up to down or down to up. */
@@ -85,27 +89,44 @@ export interface GearState {
 	readonly quiet?: boolean;
 }
 
-function wantDown(was: boolean, speed: number, height: number, t: GearTuning): boolean {
-	if (height <= t.groundHeight) return true;
-	if (speed <= t.deploySpeed && height <= t.deployHeight) return true;
+/**
+ * Down or up from here. `speed` is the airspeed, `actual` how fast the craft
+ * really travels (#2271): the deploy cutoff takes the faster of the two, the
+ * retraction the airspeed as before.
+ */
+function wantDown(
+	was: boolean,
+	speed: number,
+	height: number,
+	t: GearTuning,
+	actual = speed
+): boolean {
+	if (was && height <= t.groundHeight) return true;
+	if (Math.max(speed, actual) <= t.deploySpeed && height <= t.deployHeight) return true;
 	if (speed >= t.retractSpeed || height >= t.retractHeight) return false;
 	return was;
 }
 
 /** Already where it should be: down on the deck, up in free flight. */
 export function createGear(speed: number, height: number, t: GearTuning): GearState {
-	const down = wantDown(false, speed, height, t);
+	const down = height <= t.groundHeight || wantDown(false, speed, height, t);
 	return { down, extension: down ? 1 : 0 };
 }
 
+/**
+ * One step of the gear. `actual` (m/s) is the craft's real speed this step,
+ * its travel over the step's time, sink and drift included; it defaults to
+ * the airspeed.
+ */
 export function stepGear(
 	state: GearState,
 	speed: number,
 	height: number,
 	dtMs: number,
-	t: GearTuning
+	t: GearTuning,
+	actual = speed
 ): GearState {
-	const down = wantDown(state.down, speed, height, t);
+	const down = wantDown(state.down, speed, height, t, actual);
 	const travel = dtMs / 1000 / t.cycleSeconds;
 	const extension = clamp(state.extension + (down ? travel : -travel), 0, 1);
 	return { down, extension };
