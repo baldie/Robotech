@@ -32,7 +32,9 @@ describe('the scripted remote seats (#1808)', () => {
 		expect(new Set(seats.map((s) => s.id)).size).toBe(7);
 		expect(new Set(seats.map((s) => s.name)).size).toBe(7);
 		const hexes = SEAT_COLOURS.map((c) => c.hex);
-		for (const s of seats) expect(hexes).toContain(s.colour);
+		for (const s of seats.slice(0, 4)) expect(hexes).toContain(s.colour);
+		for (const s of seats) expect(s.colour).toMatch(/^#[0-9a-f]{6}$/);
+		expect(new Set(seats.map((s) => s.colour)).size).toBe(7);
 		expect(ghostRemotes(0, around, 0)).toEqual([]);
 		expect(ghostRemotes(1, around, 0)).toHaveLength(1);
 		// The same on every call, and the first seats do not change as more join.

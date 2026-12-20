@@ -82,6 +82,49 @@ describe('seats (#1556, spec section 4.4)', () => {
 			{ to: 5, message: { kind: 'refused', why: 'gone' } }
 		]);
 	});
+
+	it('numbers duplicate names, reuses freed numbers, and catches Cyrillic look-alikes (#2217)', () => {
+		const room = createRoom({ seed: 42 });
+		room.receive(1, hello('Rick'));
+		room.receive(2, hello('Rick'));
+		room.receive(3, hello('Rick'));
+		expect(room.roster.map((r) => r.name)).toEqual(['Rick', 'Rick 2', 'Rick 3']);
+
+		// Number reuse after a leave
+		room.leave(2);
+		room.receive(4, hello('Rick'));
+		expect(room.roster.map((r) => r.name)).toEqual(['Rick', 'Rick 3', 'Rick 2']);
+
+		// Cyrillic look-alike (Cyrillic і U+0456) gets a number
+		room.receive(5, hello('R\u0456ck'));
+		expect(room.roster.find((r) => r.id === 5)?.name).toBe('Rick 4');
+
+		// Long duplicate still fits within 16 characters
+		room.receive(6, hello('Maximilian Sterl'));
+		room.receive(7, hello('Maximilian Sterl'));
+		const dupLong = room.roster.find((r) => r.id === 7)?.name ?? '';
+		expect([...dupLong].length).toBeLessThanOrEqual(16);
+		expect(dupLong.endsWith(' 2')).toBe(true);
+	});
+
+	it('seats two joins picking the same colour in one tick with distinct colours, and generates seats 6 to 8 (#2217)', () => {
+		const room = createRoom({ seed: 99 });
+		room.receive(1, { kind: 'hello', v: MP_VERSION, name: 'A', colour: blue });
+		room.receive(2, { kind: 'hello', v: MP_VERSION, name: 'B', colour: blue });
+		expect(room.roster).toHaveLength(2);
+		expect(room.roster[0]!.colour).toBe(blue);
+		expect(room.roster[1]!.colour).toBe(red);
+
+		for (let c = 3; c <= 8; c++) room.receive(c, hello(`P${c}`));
+		const colours = room.roster.map((r) => r.colour);
+		expect(new Set(colours).size).toBe(8);
+		// Repeatable from the same seed
+		const room2 = createRoom({ seed: 99 });
+		room2.receive(1, { kind: 'hello', v: MP_VERSION, name: 'A', colour: blue });
+		room2.receive(2, { kind: 'hello', v: MP_VERSION, name: 'B', colour: blue });
+		for (let c = 3; c <= 8; c++) room2.receive(c, hello(`P${c}`));
+		expect(room2.roster.map((r) => r.colour)).toEqual(colours);
+	});
 });
 
 describe("a seat's queue and latch (#1556, spec section 4.3)", () => {

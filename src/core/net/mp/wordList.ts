@@ -1,0 +1,52 @@
+/**
+ * Small whole-word list for player names (#2217, spec section 7.3).
+ * Matched only as whole words after folding case and common look-alikes, so
+ * words like "Scunthorpe" pass. Not meant to stop a determined person; the
+ * audience is friends with a link.
+ */
+export const WORD_LIST: ReadonlySet<string> = new Set([
+	'anal',
+	'anus',
+	'arse',
+	'arsehole',
+	'ass',
+	'asshole',
+	'bastard',
+	'bitch',
+	'bollocks',
+	'bullshit',
+	'cock',
+	'crap',
+	'cunt',
+	'damn',
+	'dick',
+	'dildo',
+	'dyke',
+	'fag',
+	'faggot',
+	'fuck',
+	'fucker',
+	'fucking',
+	'jizz',
+	'kike',
+	'knob',
+	'motherfucker',
+	'nazi',
+	'nigga',
+	'nigger',
+	'penis',
+	'piss',
+	'prick',
+	'pussy',
+	'retard',
+	'shit',
+	'shitty',
+	'slut',
+	'spic',
+	'tits',
+	'twat',
+	'vagina',
+	'wank',
+	'wanker',
+	'whore'
+]);

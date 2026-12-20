@@ -20,6 +20,30 @@ describe('seat colours in join order (#1556, spec section 7.1)', () => {
 		expect(pickColour([hex('blue'), hex('green')])).toBe(hex('red'));
 		expect(pickColour(taken.filter((c) => c !== hex('green')))).toBe(hex('green'));
 	});
+
+	it('generates distinct colours for seats 6 to 8, away from the foe red-pink, repeatable from the seed (#2217)', () => {
+		// Free pick honoured, taken pick answered with lowest free colour
+		expect(pickColour([], hex('green'))).toBe(hex('green'));
+		expect(pickColour([hex('red')], hex('purple'))).toBe(hex('purple'));
+		expect(pickColour([hex('red'), hex('blue')], hex('blue'))).toBe(hex('green'));
+		expect(pickColour([hex('blue')], hex('blue'))).toBe(hex('red'));
+
+		const base: string[] = SEAT_COLOURS.map((c) => c.hex);
+		const takenA: string[] = [...base];
+		for (let seat = 6; seat <= 8; seat++) {
+			const c = pickColour(takenA, undefined, { seed: 12345, joinCount: seat });
+			expect(c).toMatch(/^#[0-9a-f]{6}$/);
+			expect(takenA).not.toContain(c);
+			expect(c.toLowerCase()).not.toBe('#ff5a6e');
+			takenA.push(c);
+		}
+		// Repeatable from the same seed
+		const takenB: string[] = [...base];
+		for (let seat = 6; seat <= 8; seat++) {
+			takenB.push(pickColour(takenB, undefined, { seed: 12345, joinCount: seat }));
+		}
+		expect(takenB).toEqual(takenA);
+	});
 });
 
 describe('name cleaning, basic (#1556, spec section 7.3)', () => {
@@ -42,6 +66,16 @@ describe('name cleaning, basic (#1556, spec section 7.3)', () => {
 
 	it(`never returns more than ${NAME_MAX} characters`, () => {
 		expect([...cleanName('x'.repeat(500))]).toHaveLength(NAME_MAX);
+	});
+
+	it('stars out listed whole words after folding case and look-alikes, lets Scunthorpe pass, and falls back to Pilot (#2217)', () => {
+		expect(cleanName('Scunthorpe')).toBe('Scunthorpe');
+		expect(cleanName('fuck')).toBe('Pilot');
+		expect(cleanName('F U C K')).toBe('F U C K');
+		expect(cleanName('SH1T')).toBe('Pilot');
+		expect(cleanName('Bad fuck')).toBe('Bad ****');
+		expect(cleanName('f\u0443ck')).toBe('f\u0443ck');
+		expect(cleanName('b\u0456tch')).toBe('Pilot');
 	});
 });
 
