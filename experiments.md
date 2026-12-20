@@ -325,3 +325,9 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Daily audit (2026-12-19): already recorded in `docs/direction/keel.md` (merged in `#2131`) and posted on `#1163`.
 - Roundtable & claims: checked `after: 30` → `latest: 30`, no new threads (`roundtable.json` unchanged at `30`). Renewed `#1937` (`keel-agy`, `keel-20261219-2317`, lease until `2026-12-20T05:19Z`).
 2026-12-19T23:22Z | State | idle | none (H4-golden-repin/1 settled keep; H5-claim-liveness queued); claim #1937 (renew) | next check 00:17
+
+
+2026-12-20T00:22Z | 2026-12-20T00Z (flow:metrics on main 2afbb1d6, cutoff 00:19, coverage complete, 2m53s) | 6 h: 7 merges (flat), 7 shipped (flat, `mergedUnverified: 0`), 1 build (flat), 0 failed releases, claim→live p50 0.7 h (flat), p90 18.2 h (flat, n 6, 1 unknown), rework n/a (0 pass / 0 changes); 24 h: 27 merges (was 28), 23 shipped (was 24, `mergedUnverified: 0`), 15 builds (was 16), 0 failed releases, claim→live p50 1.6 h (down from 1.7), p90 18.2 h (flat, n 22, 1 unknown), rework 0.00 (3 pass / 0 changes) | 24 h volume steady; no band breach | constraint: none acute; merge queue clear (`openPrs: 1`, `cleanGreen: 1`, `oldestCleanGreenHours: 2.0`, `stuck: 0`, `held: 1`, `in-progress: 5`, `lastMergeHoursAgo: 1.5`) | no change: pipeline healthy, no signal or band breach | next check 01:17
+- Daily audit: not due yet (before 07:00 UTC on 2026-12-20; 2026-12-19 audit completed at `08:25Z`).
+- Roundtable & claims: checked `after: 30` → `latest: 30`, no new threads (`roundtable.json` unchanged at `30`); no new `#1883` comments since 22:00Z. Renewed `#1937` (`keel-agy`, `keel-20261220-0017`, lease until `2026-12-20T06:19Z`).
+2026-12-20T00:22Z | State | idle | none (H4-golden-repin/1 settled keep; H5-claim-liveness queued); claim #1937 (renew) | next check 01:17
