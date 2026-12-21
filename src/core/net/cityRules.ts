@@ -12,6 +12,8 @@
  * city's chunk (render/city/biome `rules`), the server is handed it
  * (core/net/server `city`), as Guardian's code is.
  */
+import { BOOST_WAKE, pickBoostWake } from '../city/boostWake';
+import { groundTop } from '../city/ground';
 import { placeWorld } from '../place/place';
 import { BEACON, beaconEnabled, destroidPost } from '../beacon/beacon';
 import { barrageWarn } from '../beacon/barrage';
@@ -263,6 +265,11 @@ export function buildCityRules(
 				: null,
 		// Where each pilot is (#1763, core/place), and its rules: no shooting in the hangar (#1731).
 		places: placeWorld(sim.layout),
+		// The boost wake (#2403): a low afterburner pass blows the glass out behind the fighter.
+		// `?boostwake=on` (city/boostWake pickBoostWake): `sim`. Off unless the Experimental toggle is on.
+		boostWake: pickBoostWake(search)
+			? { tuning: BOOST_WAKE, street: (x: number, z: number) => groundTop(sim.layout, x, z) }
+			: null,
 		// The bays are worked out the first time one is lost.
 		spare: spare
 			? {
