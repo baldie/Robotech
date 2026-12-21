@@ -22,7 +22,16 @@ export function createNameTags(parent: HTMLElement) {
 		{ el: HTMLDivElement; dot: HTMLSpanElement; name: HTMLSpanElement }
 	>();
 	return {
-		update(list: readonly { id: number; name: string; colour: string; at: Projected }[]) {
+		update(
+			list: readonly {
+				id: number;
+				name: string;
+				colour: string;
+				at: Projected;
+				/** The chat line over this head (#2239), or none. Stub (#2239 test-first): not drawn yet. */
+				bubble?: string | null;
+			}[]
+		) {
 			const seen = new Set<number>();
 			for (const { id, name, colour, at } of list) {
 				seen.add(id);

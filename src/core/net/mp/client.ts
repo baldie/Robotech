@@ -37,6 +37,19 @@ export interface RemotePlayer {
 	readonly held?: boolean;
 }
 
+/**
+ * A chat line as the page keeps it (#2239): who said it, as the roster named
+ * and coloured them when it arrived, and a number that only grows, so the
+ * view can tell a new line from one it has drawn.
+ */
+export interface ChatLine {
+	readonly seq: number;
+	readonly from: SeatId;
+	readonly name: string;
+	readonly colour: string;
+	readonly text: string;
+}
+
 /** `sessionStorage` key for the per-tab reconnect token (#2216). */
 export const TOKEN_STORAGE_KEY = 'robotech.mp.token';
 
@@ -100,6 +113,12 @@ export interface MpClient {
 	readonly doorsOpen: number;
 	/** Delay in ms before this joiner's arrival slot begins (#2215). */
 	readonly arriveDelayMs: number;
+	/** Says a line (#2239): the room cleans it and passes it on, or answers `slow`. */
+	say(text: string): void;
+	/** The last `LOG_LINES` chat lines the room passed on, this page's own too, oldest first (#2239). */
+	readonly chat: readonly ChatLine[];
+	/** How many of this page's lines the room dropped for the rate (#2239): the view says "Slow down" on a change. */
+	readonly slowed: number;
 	/** Leaves the room. */
 	close(): void;
 }
@@ -301,6 +320,10 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 			}
 			return out;
 		},
+		// Stubs (#2239 test-first): chat lands with its code.
+		say: () => {},
+		chat: [],
+		slowed: 0,
 		close() {
 			send({ kind: 'bye' });
 			off();

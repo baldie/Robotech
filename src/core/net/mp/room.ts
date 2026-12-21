@@ -468,6 +468,8 @@ export function createRoom(options: RoomOptions = {}): Room {
 				if (seat.last) seat.last = zeroStick(seat.last);
 				return [];
 			}
+			// Stub (#2239 test-first): chat lands with its code.
+			if (message.kind === 'say') return [];
 			if (message.records.length > 0) seat.suspended = false;
 			for (const record of message.records) {
 				const clamped = clampWire(record);

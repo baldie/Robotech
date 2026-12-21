@@ -77,3 +77,42 @@ describe('name tags carry the dot (#1592)', () => {
 		expect(all(tag).find((e) => e.className === 'mp-name-dot')?.style['background']).toBe(BLUE);
 	});
 });
+
+describe('the chat bubble rides on the name tag (#2239, spec section 7.3)', () => {
+	const at = { x: 0, y: 0, behind: false };
+	const BLUE = SEAT_COLOURS[1]!.hex;
+
+	function tagsWith(bubble: string | null) {
+		vi.stubGlobal('document', { createElement: el });
+		const parent = el('div');
+		const tags = createNameTags(parent as unknown as HTMLElement);
+		tags.update([{ id: 2, name: 'Lisa', colour: BLUE, at, bubble }]);
+		return { parent, tags };
+	}
+	const bubbleOf = (parent: FakeEl) =>
+		all(parent.children[0]!).find((e) => e.className === 'mp-bubble');
+
+	it('sets the line above the name, on the HUD layer, only ever as text', () => {
+		const { parent } = tagsWith('<b>on my way</b>');
+		const bubble = bubbleOf(parent);
+		expect(bubble, 'a bubble').toBeDefined();
+		expect(bubble!.hidden).toBe(false);
+		expect(bubble!.textContent).toBe('<b>on my way</b>');
+		expect(bubble!.children).toEqual([]);
+		expect('innerHTML' in bubble!).toBe(false);
+		// The name is still the name.
+		const name = parent.children[0]!.children.find(
+			(c) => c.className !== 'mp-bubble' && c.textContent === 'Lisa'
+		);
+		expect(name).toBeDefined();
+	});
+
+	it('hides when the line has run its life, and comes back with the next', () => {
+		const { parent, tags } = tagsWith('hi');
+		tags.update([{ id: 2, name: 'Lisa', colour: BLUE, at, bubble: null }]);
+		expect(bubbleOf(parent)?.hidden).toBe(true);
+		tags.update([{ id: 2, name: 'Lisa', colour: BLUE, at, bubble: 'again' }]);
+		expect(bubbleOf(parent)?.hidden).toBe(false);
+		expect(bubbleOf(parent)?.textContent).toBe('again');
+	});
+});

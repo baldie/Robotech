@@ -242,6 +242,8 @@ const UP: Record<RoomUp['kind'], (x: unknown) => boolean> = {
 		pose: nullOr(isPose)
 	}),
 	suspend: shaped({ kind: () => true }),
+	// Stub (#2239 test-first): the door's check for a chat line lands with its code.
+	say: () => false,
 	bye: shaped({ kind: () => true })
 };
 
@@ -279,6 +281,9 @@ const DOWN: Record<RoomDown['kind'], (x: unknown) => boolean> = {
 	idleWarning: shaped({ kind: () => true, secondsLeft: (x) => num(x) && x >= 0 }),
 	bye: shaped({ kind: () => true, why: (x) => x === 'idle' || x === 'closed' }),
 	roster: shaped({ kind: () => true, roster: isRoster }),
+	// Stubs (#2239 test-first).
+	chat: () => false,
+	slow: () => false,
 	snap: shaped(
 		{
 			kind: () => true,
