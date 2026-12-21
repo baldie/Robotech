@@ -156,3 +156,50 @@ describe('the typing marker rides on the name tag (#2240, spec section 7.3)', ()
 		expect(bubble?.textContent).toBe('hi');
 	});
 });
+
+describe('a tag by distance (#2241, spec section 7.3)', () => {
+	const at = { x: 0, y: 0, behind: false };
+	const BLUE = SEAT_COLOURS[1]!.hex;
+	const nameOf = (tag: FakeEl) => tag.children.find((c) => c.textContent === 'Lisa');
+	const dotOf = (tag: FakeEl) => all(tag).find((e) => e.className === 'mp-name-dot');
+
+	function tagAt(fade: { name: number; scale: number; pip: boolean } | undefined) {
+		vi.stubGlobal('document', { createElement: el });
+		const parent = el('div');
+		const tags = createNameTags(parent as unknown as HTMLElement);
+		tags.update([{ id: 2, name: 'Lisa', colour: BLUE, at, ...(fade && { fade }) }]);
+		return { tag: parent.children[0]!, tags };
+	}
+
+	it('near, the whole name at full size', () => {
+		const { tag } = tagAt({ name: 1, scale: 1, pip: false });
+		expect(nameOf(tag)?.hidden).toBe(false);
+		expect(nameOf(tag)?.style['opacity']).toBe('1');
+		expect(tag.hidden).toBe(false);
+	});
+
+	it('between, the name dims and the tag shrinks', () => {
+		const { tag } = tagAt({ name: 0.5, scale: 0.8, pip: false });
+		expect(nameOf(tag)?.hidden).toBe(false);
+		expect(nameOf(tag)?.style['opacity']).toBe('0.5');
+		expect(tag.style['transform']).toContain('scale(0.8)');
+	});
+
+	it('far, only the pip: the name hidden, the dot still there', () => {
+		const { tag } = tagAt({ name: 0, scale: 0.6, pip: true });
+		expect(tag.hidden).toBe(false);
+		expect(nameOf(tag)?.hidden).toBe(true);
+		expect(dotOf(tag)?.hidden).toBe(false);
+		expect(tag.style['transform']).toContain('scale(0.6)');
+	});
+
+	it('and back: closing in brings the name back', () => {
+		const { tag, tags } = tagAt({ name: 0, scale: 0.6, pip: true });
+		tags.update([
+			{ id: 2, name: 'Lisa', colour: BLUE, at, fade: { name: 1, scale: 1, pip: false } }
+		]);
+		expect(nameOf(tag)?.hidden).toBe(false);
+		expect(nameOf(tag)?.style['opacity']).toBe('1');
+		expect(tag.style['transform']).not.toContain('scale(0.6)');
+	});
+});

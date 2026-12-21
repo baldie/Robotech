@@ -17,6 +17,7 @@
 	--ui-phos: #8dffa8; /* text, labels */
 	--ui-phos-dim: #6fe08c; /* secondary text; 11.4:1 on --ui-fill */
 	--ui-amber: #ffb43c; /* numerals, titles, markers over the scene */
+	--ui-lock: #ff9a2e; /* a missile lock held on an enemy (#2306): apart from the red enemy marker */
 	--ui-foe: #ff5a6e; /* an enemy: the radar's wedge and the edge dart (#1138, #1591); tested equal to FOE_LOOK */
 	--ui-paper: #f2f6f8; /* the title, the one white on screen */
 	--ui-frame: #2fbf5a; /* panel frame line */
@@ -734,7 +735,7 @@ body[data-prompts] :is(#repair-radial, #use-hold) .say {
 	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Cpath d='M2 8V2h6M16 2h6v6M22 16v6h-6M8 22H2v-6' stroke='%23000' stroke-width='4'/%3E%3Cpath d='M2 8V2h6M16 2h6v6M22 16v6h-6M8 22H2v-6' stroke='%238dffa8' stroke-width='1.6'/%3E%3C/svg%3E")
 		center / contain no-repeat;
 }
-/* Lock marker: HUD-green brackets around a diamond (#1591). Arrow: a foe-red dart at the
+/* Lock marker: foe-red brackets (orange while a missile lock holds, #2306) around a diamond (#1591). Arrow: a foe-red dart at the
    screen edge, the radar's colour. Ink outline in the background, colour in ::after. Both ink-outlined (11.9:1 against the outline). */
 #target.box {
 	width: 2.4rem;
@@ -746,11 +747,15 @@ body[data-prompts] :is(#repair-radial, #use-hold) .say {
 	content: '';
 	position: absolute;
 	inset: 0;
-	background-color: var(--ui-phos);
+	background-color: var(--ui-foe);
 	-webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48' fill='none' stroke-linejoin='round'%3E%3Cpath d='M5 15V5h10M33 5h10v10M43 33v10H33M15 43H5V33M24 16l8 8-8 8-8-8z' stroke='%23fff' stroke-width='3'/%3E%3C/svg%3E")
 		center / contain no-repeat;
 	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48' fill='none' stroke-linejoin='round'%3E%3Cpath d='M5 15V5h10M33 5h10v10M43 33v10H33M15 43H5V33M24 16l8 8-8 8-8-8z' stroke='%23fff' stroke-width='3'/%3E%3C/svg%3E")
 		center / contain no-repeat;
+}
+body[data-lock='locked'] #target.box::after,
+body[data-lock='locked'] #target > i::after {
+	background-color: var(--ui-lock);
 }
 #target.arrow {
 	width: 1.9rem;
@@ -786,7 +791,7 @@ body[data-prompts] :is(#repair-radial, #use-hold) .say {
 	content: '';
 	position: absolute;
 	inset: 0;
-	background-color: var(--ui-phos);
+	background-color: var(--ui-foe);
 	-webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke-linejoin='round'%3E%3Cpath d='M5 15V5h10' stroke='%23fff' stroke-width='3'/%3E%3C/svg%3E")
 		center / contain no-repeat;
 	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke-linejoin='round'%3E%3Cpath d='M5 15V5h10' stroke='%23fff' stroke-width='3'/%3E%3C/svg%3E")
@@ -1018,8 +1023,12 @@ body[data-prompts] :is(#repair-radial, #use-hold) .say {
 		center / contain no-repeat;
 }
 #lock.locked {
-	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48' fill='none' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M17 10l7-7 7 7M38 17l7 7-7 7M31 38l-7 7-7-7M10 31l-7-7 7-7' stroke='%23000' stroke-width='5'/%3E%3Cpath d='M17 10l7-7 7 7M38 17l7 7-7 7M31 38l-7 7-7-7M10 31l-7-7 7-7' stroke='%23ff5a6e' stroke-width='2'/%3E%3C/svg%3E")
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48' fill='none' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M17 10l7-7 7 7M38 17l7 7-7 7M31 38l-7 7-7-7M10 31l-7-7 7-7' stroke='%23000' stroke-width='5'/%3E%3Cpath d='M17 10l7-7 7 7M38 17l7 7-7 7M31 38l-7 7-7-7M10 31l-7-7 7-7' stroke='%23ff9a2e' stroke-width='2'/%3E%3C/svg%3E")
 		center / contain no-repeat;
+}
+/* The centre square only on foot (#2306, Experimental): data-foot is 'in' while in a machine. */
+body[data-sight-foot='on'][data-foot='in'] #sight {
+	display: none;
 }
 /* The Missiles button while the pods reload (#221): dimmed, filling back up from the foot. */
 #missile.reloading {

@@ -554,6 +554,39 @@ body[data-usekey='old'] #drop {
 	color: var(--ui-amber);
 	font-weight: var(--ui-weight);
 }
+/* The players in a world (#2241): a row each, colour dot, name, Mute on the right. */
+#mp-roster[hidden] {
+	display: none;
+}
+#mp-roster-list {
+	list-style: none;
+	margin: var(--ui-space-2) 0 0;
+	padding: 0;
+}
+.mp-roster-row {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-2);
+	padding: var(--ui-space-1) 0;
+}
+.mp-roster-dot {
+	flex: none;
+	width: 10px;
+	height: 10px;
+	border-radius: 50%;
+	border: 1.5px solid #000;
+}
+.mp-roster-name {
+	flex: 1;
+	min-width: 0;
+	text-transform: none;
+	overflow-wrap: anywhere;
+}
+#settings .mp-roster-mute {
+	flex: none;
+	width: auto;
+	margin: 0;
+}
 /* The build's panel (#936): the last builds, each PR a link a finger can hit. */
 #build-info[hidden] {
 	display: none;
