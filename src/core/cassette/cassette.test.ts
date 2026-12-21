@@ -9,7 +9,6 @@ import { FILM_CLIPS } from '../audio/film';
 import { rotateVector, type Vec3 } from '../math';
 import {
 	boomboxesMarked,
-	pickBoomboxRadar,
 	beatEnds,
 	beatOver,
 	CASSETTE,
@@ -550,15 +549,5 @@ describe('the boomboxes on the radar only with a disc in hand (#2312)', () => {
 		expect(boomboxesMarked('playing')).toBe(false);
 		expect(boomboxesMarked('silent')).toBe(false);
 		expect(boomboxesMarked(null)).toBe(false);
-	});
-
-	it("keeps #690's rule, from the start, behind `?boomboxradar=always`", () => {
-		expect(pickBoomboxRadar('')).toBe('disc');
-		expect(pickBoomboxRadar('?boomboxradar=always')).toBe('always');
-		expect(pickBoomboxRadar('?boomboxradar=nonsense')).toBe('disc');
-		for (const phase of ['shelf', 'carried', 'dropped'] as const)
-			expect(boomboxesMarked(phase, 'always'), phase).toBe(true);
-		expect(boomboxesMarked('playing', 'always')).toBe(false);
-		expect(boomboxesMarked('silent', 'always')).toBe(false);
 	});
 });

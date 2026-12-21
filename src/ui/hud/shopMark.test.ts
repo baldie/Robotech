@@ -33,15 +33,6 @@ describe('the disc and the stereo marked while flying (#690)', () => {
 		expect(shopMarks('silent', { flying: true })).toEqual([]);
 	});
 
-	it("with `always` (#690's rule, Experimental), marks the stereo from the start till it plays or falls", () => {
-		const always = { flying: true, boomboxes: 'always' } as const;
-		expect(shopMarks('shelf', always)).toEqual(['disc', 'stereo']);
-		expect(shopMarks('carried', always)).toEqual(['stereo']);
-		expect(shopMarks('dropped', always)).toEqual(['stereo']);
-		expect(shopMarks('playing', always)).toEqual([]);
-		expect(shopMarks('silent', always)).toEqual([]);
-	});
-
 	it('marks nothing on foot (the scope has them), with no run, or once it has ended', () => {
 		expect(shopMarks('shelf', { flying: false })).toEqual([]);
 		expect(shopMarks(null, { flying: true })).toEqual([]);
@@ -103,7 +94,13 @@ describe('every kind the radar always shows, marked from the cockpit (#998)', ()
 		expect([...marked].sort()).toEqual(['beacon', 'disc', 'stereo']);
 		for (const form of FORMS) {
 			// In the Veritech, whatever its form, the pilot is not on foot: flying.
-			const shown = shopMarks('shelf', { flying: true, beacon: 'shelf', boomboxes: 'always' });
+			// The disc on its shelf, then the stereo once it is carried (#2312).
+			const shown = [
+				...new Set([
+					...shopMarks('shelf', { flying: true, beacon: 'shelf' }),
+					...shopMarks('carried', { flying: true, beacon: 'shelf' })
+				])
+			];
 			expect(shown, form).toEqual(expect.arrayContaining(marked));
 			const els = new Map<ShopMarkKind, ReturnType<typeof fakeEl>>();
 			const marks = createShopMarks(

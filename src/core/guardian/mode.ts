@@ -235,8 +235,7 @@ export function pickGuardian(search: string, biome: Biome): GuardianTuning | nul
 	const raw = new URLSearchParams(search).get('guardian')?.trim().toLowerCase();
 	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	if (raw === 'off' || raw === '0' || raw === 'false') return null;
-	// Cover (#689) and the hop (#705): standard, `?crouch=off` and `?hop=off` the kill switches;
-	// `?hop=high` (#2354) the Experimental choice.
+	// Cover (#689) and the hop (#705, high since #2414): standard, `?crouch=off` and `?hop=off` the kill switches.
 	// Reaching in (#701): standard, `?reach=off` the kill switch.
 	// Battloid's pace (#789): faster than Guardian, `?battloidpace=old` the kill switch.
 	const oldPace = new URLSearchParams(search).get('battloidpace')?.trim() === 'old';
