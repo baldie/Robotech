@@ -4,8 +4,13 @@
 // - Every volume of its air (the door's slot, the corridor, the well, the
 //   exit) is drawn from inside: floor, walls and ceiling, each face cut where
 //   another volume, the room's air or the hall's opens off it.
-// - The well's flights as steps, its landings' slabs and the spine between its
-//   lanes; a lamp every few metres and amber beacons at the turns.
+// - Its walls plated (#2421): panels a couple of metres square, each its own
+//   shade of the concrete and outlined, a U.N. Spacy blue band at head height
+//   on every level, as the hall's walls (render/city/spacyHangarView).
+// - The well's flights as steps, its landings' slabs, the spine between its
+//   lanes and the guard at the top landing's edge (#2421); its cable runs
+//   (#2421) down the walls over the flights; a lamp every few metres and amber
+//   beacons at the turns.
 // - The door: a heavy leaf with a yellow hazard band, in its slot through the
 //   room's wall, sliding along the wall as this player's record opens it
 //   (core/spacy/passage). Another player's door is never open on this screen.
@@ -21,7 +26,7 @@ import { PASSAGE, type SpacyPassage } from '../../core/city/spacyPassage';
 import { treadOf, type Flight } from '../../core/world/flight';
 import { SHAFT_LOOK } from './liftShaftView';
 import { rgb } from './geometry';
-import { geometry, type Geometry } from './supplyView';
+import { geometry, SUPPLY_LOOK, type Geometry } from './supplyView';
 
 type P = [number, number, number];
 type RGB = readonly [number, number, number];
@@ -39,6 +44,20 @@ export const PASSAGE_LOOK = {
 	leafDark: rgb('#5d625f'),
 	lamp: rgb('#fff3cf'),
 	beacon: rgb('#ffa21f'),
+	/** The band round every level's walls (#2421), the hall's blue. */
+	levelBand: SUPPLY_LOOK.blue,
+	/** The cable runs and their clamps (#2421). */
+	cable: rgb('#22252a'),
+	clamp: rgb('#5d625f'),
+	/** A wall panel's width and height (#2421), and its shades of the wall's colour. */
+	panel: [2, 1.5] as const,
+	shades: [0.88, 0.95, 1, 1.06] as const,
+	/** The band over each level's floor, foot and head (#2421). */
+	bandAt: [1.9, 2.2] as const,
+	/** A cable bundle's half thickness, a clamp's half size across and along it, and the clamps' spacing. */
+	cableHalf: 0.06,
+	clampHalf: [0.09, 0.03] as const,
+	clampEvery: 1.5,
 	/** The skirting band along each wall's foot. */
 	skirt: 0.25,
 	/** A lamp's half size, a beacon's. */
@@ -95,9 +114,11 @@ function insideFaces(
 	vols: readonly Volume[],
 	open: readonly Volume[],
 	colour: (axis: Axis, up: boolean) => RGB,
-	skirt: (axis: Axis) => RGB | null
+	skirt: (axis: Axis) => RGB | null,
+	bands: readonly (readonly [number, number])[] = []
 ) {
 	const E = 1e-4;
+	const L = PASSAGE_LOOK;
 	for (const v of vols)
 		for (const k of [0, 1, 2] as Axis[])
 			for (const side of [0, 1] as const) {
@@ -126,33 +147,149 @@ function insideFaces(
 				};
 				for (const r of pieces) {
 					const base = colour(k, side === 0);
-					// Walls: a dark skirting band along their foot (b is y for a wall on x or z).
-					const band = k !== 1 ? skirt(k) : null;
-					if (band && b === 1 && r[2] <= v.y0 + E) {
-						const top = Math.min(r[3], r[2] + PASSAGE_LOOK.skirt);
+					if (k === 1) {
 						facing(
 							g,
-							[corner(r[0], r[2]), corner(r[1], r[2]), corner(r[1], top), corner(r[0], top)],
+							[corner(r[0], r[2]), corner(r[1], r[2]), corner(r[1], r[3]), corner(r[0], r[3])],
 							dir,
-							band
+							base
 						);
-						if (r[3] > top + E)
-							facing(
-								g,
-								[corner(r[0], top), corner(r[1], top), corner(r[1], r[3]), corner(r[0], r[3])],
-								dir,
-								base
-							);
 						continue;
 					}
-					facing(
-						g,
-						[corner(r[0], r[2]), corner(r[1], r[2]), corner(r[1], r[3]), corner(r[0], r[3])],
-						dir,
-						base
-					);
+					// A wall (#2421): plated, in panels on a world grid so they line up
+					// across pieces, a dark skirting band along its foot and the blue band.
+					const yFirst = a === 1;
+					const [h0, h1] = yFirst ? [r[2], r[3]] : [r[0], r[1]];
+					const [y0, y1] = yFirst ? [r[0], r[1]] : [r[2], r[3]];
+					const band = skirt(k);
+					const foot = band && y0 <= v.y0 + E ? v.y0 + L.skirt : null;
+					const hs = cuts(h0, h1, L.panel[0], []);
+					const extra = bands.flatMap((b) => [b[0], b[1]]);
+					if (foot !== null) extra.push(foot);
+					const ys = cuts(y0, y1, L.panel[1], extra);
+					for (let i = 0; i + 1 < hs.length; i++)
+						for (let j = 0; j + 1 < ys.length; j++) {
+							const ha = hs[i]!,
+								hb = hs[i + 1]!,
+								ya = ys[j]!,
+								yb = ys[j + 1]!;
+							const ym = (ya + yb) / 2;
+							const c =
+								foot !== null && band && ym < foot
+									? band
+									: bands.some((b) => ym > b[0] && ym < b[1])
+										? L.levelBand
+										: shade(base, panelShade(k, (ha + hb) / 2, ym));
+							const at = (hh: number, yy: number) => (yFirst ? corner(yy, hh) : corner(hh, yy));
+							facing(g, [at(ha, ya), at(hb, ya), at(hb, yb), at(ha, yb)], dir, c);
+						}
 				}
 			}
+}
+
+/**
+ * `lo` to `hi` cut at every multiple of `step` and at each of `extra` between
+ * them, sorted, no piece thinner than 5 cm.
+ */
+function cuts(lo: number, hi: number, step: number, extra: readonly number[]): number[] {
+	const inner: number[] = [...extra];
+	for (let x = Math.ceil(lo / step) * step; x < hi; x += step) inner.push(x);
+	const out = [lo];
+	for (const x of inner.sort((p, q) => p - q))
+		if (x > out[out.length - 1]! + 0.05 && x < hi - 0.05) out.push(x);
+	out.push(hi);
+	return out;
+}
+
+/** A panel's shade (#2421): fixed by its place on the grid, so it looks the same every time. */
+function panelShade(axis: Axis, h: number, y: number): number {
+	const S = PASSAGE_LOOK.shades;
+	const i = Math.floor(h / PASSAGE_LOOK.panel[0]),
+		j = Math.floor(y / PASSAGE_LOOK.panel[1]);
+	let n = (i * 73856093) ^ (j * 19349663) ^ (axis * 83492791);
+	n = Math.imul(n ^ (n >>> 13), 0x5bd1e995);
+	n ^= n >>> 15;
+	return S[Math.abs(n) % S.length]!;
+}
+
+const shade = (c: RGB, f: number): RGB => [
+	Math.min(1, c[0] * f),
+	Math.min(1, c[1] * f),
+	Math.min(1, c[2] * f)
+];
+
+/**
+ * A straight bar from `a` to `b` (#2421: a cable's length), square in section,
+ * `half` across: its four sides and its two ends.
+ */
+function bar(g: ReturnType<typeof geometry>, a: P, b: P, half: number, colour: RGB) {
+	const d: P = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+	const len = Math.hypot(d[0], d[1], d[2]);
+	if (len < 1e-6) return;
+	const t: P = [d[0] / len, d[1] / len, d[2] / len];
+	// Across: level and square to it (along x for an upright bar); then the third.
+	const flat = Math.hypot(t[0], t[2]);
+	const s: P = flat < 1e-3 ? [1, 0, 0] : [-t[2] / flat, 0, t[0] / flat];
+	const n: P = [t[1] * s[2] - t[2] * s[1], t[2] * s[0] - t[0] * s[2], t[0] * s[1] - t[1] * s[0]];
+	const at = (p: P, i: number, j: number): P => [
+		p[0] + (s[0] * i + n[0] * j) * half,
+		p[1] + (s[1] * i + n[1] * j) * half,
+		p[2] + (s[2] * i + n[2] * j) * half
+	];
+	const ring: [number, number][] = [
+		[1, 1],
+		[-1, 1],
+		[-1, -1],
+		[1, -1]
+	];
+	for (let k = 0; k < 4; k++) {
+		const [i0, j0] = ring[k]!,
+			[i1, j1] = ring[(k + 1) % 4]!;
+		const out: P = [
+			s[0] * (i0 + i1) + n[0] * (j0 + j1),
+			s[1] * (i0 + i1) + n[1] * (j0 + j1),
+			s[2] * (i0 + i1) + n[2] * (j0 + j1)
+		];
+		facing(g, [at(a, i0, j0), at(b, i0, j0), at(b, i1, j1), at(a, i1, j1)], out, colour);
+	}
+	facing(
+		g,
+		ring.map(([i, j]) => at(a, i, j)),
+		[-t[0], -t[1], -t[2]],
+		colour
+	);
+	facing(
+		g,
+		ring.map(([i, j]) => at(b, i, j)),
+		t,
+		colour
+	);
+}
+
+/** The passage's cable runs (#2421): a bundle along each, clamped every metre and a half. */
+export function cablesModel(p: SpacyPassage, g: ReturnType<typeof geometry> = geometry()) {
+	const L = PASSAGE_LOOK;
+	for (const run of p.cables)
+		for (let i = 0; i + 1 < run.length; i++) {
+			const a = run[i]!,
+				b = run[i + 1]!;
+			const A: P = [a.x, a.y, a.z],
+				B: P = [b.x, b.y, b.z];
+			bar(g, A, B, L.cableHalf, L.cable);
+			const len = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+			const n = Math.floor(len / L.clampEvery);
+			for (let k = 1; k <= n; k++) {
+				const f = (k * L.clampEvery - L.clampEvery / 2) / len;
+				const h = L.clampHalf[1] / len;
+				const lerp = (q: number): P => [
+					a.x + (b.x - a.x) * q,
+					a.y + (b.y - a.y) * q,
+					a.z + (b.z - a.z) * q
+				];
+				bar(g, lerp(f - h), lerp(f + h), L.clampHalf[0], L.clamp);
+			}
+		}
+	return g;
 }
 
 const boxOf = (g: ReturnType<typeof geometry>, v: Volume, colour: RGB) =>
@@ -228,7 +365,7 @@ function outOfHall(v: Volume, h: SpacyHangar): Volume {
 	return o;
 }
 
-/** The passage's still geometry: its concrete from inside, steps, landings, spine. */
+/** The passage's still geometry: its plated concrete from inside, steps, landings, spine, guard, cables. */
 export function passageModel(layout: CityLayout, h: SpacyHangar, p: SpacyPassage): Geometry {
 	const L = PASSAGE_LOOK;
 	const g = geometry();
@@ -238,11 +375,18 @@ export function passageModel(layout: CityLayout, h: SpacyHangar, p: SpacyPassage
 		vols,
 		[...vols, ...openings(layout, h)],
 		(k, up) => (k === 1 ? (up ? L.floor : L.concreteDark) : k === 0 ? L.concrete : L.concreteDark),
-		() => L.hazardDark
+		() => L.hazardDark,
+		// The blue band at head height over each level's floor: the room's, the turn's, the hall's.
+		[p.top, (p.top + p.bottom) / 2, p.bottom].map(
+			(y) => [y + L.bandAt[0], y + L.bandAt[1]] as const
+		)
 	);
-	// The landings' slabs (the bottom's is the floor), the spine.
+	// The landings' slabs (the bottom's is the floor), the spine, the guard (#2421).
 	for (const l of p.landings) boxOf(g, l, L.concrete);
 	boxOf(g, p.spine, L.concreteDark);
+	boxOf(g, p.guard, L.concreteDark);
+	// The cable runs down the walls (#2421).
+	cablesModel(p, g);
 	// The steps: each a block from under its tread to its top, its front a yellow nosing.
 	for (const f of p.flights)
 		for (const b of stepBlocks(f)) g.box(b.c, b.h, b.nosing ? L.nosing : L.step);

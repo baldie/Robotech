@@ -18,6 +18,7 @@ import { cityWorld } from '../world/city';
 import { LAYER } from '../world/layers';
 import { citySim } from './simCity';
 import { inPassage, PASSAGE, type SpacyPassage } from './spacyPassage';
+import type { Flight } from '../world/flight';
 import { SPACY, type SpacyHangar } from './spacyHangar';
 import type { CityLayout } from './layout';
 import { tunnelPlan } from './tunnel';
@@ -217,6 +218,110 @@ describe('the passage from each depot down to its hangar (#1773)', () => {
 						`depot ${h.building}: a landing`
 					).toBe(true);
 				}
+			}
+		}
+	);
+
+	it(
+		"its guard (#2421) stands across the second flight's lane at the top landing's edge, solid, clear of both flights and the route",
+		{ timeout: 120_000 },
+		() => {
+			const layout = layoutOf(5);
+			const world = cityWorld(layout);
+			const solids = world.boxes.map((e) => e.box);
+			for (const { seed, h, p } of everyHangar()) {
+				if (!p) continue;
+				const g = p.guard;
+				const where = `seed ${seed} depot ${h.building}`;
+				// Floor to ceiling: the top landing's slab to the well's head.
+				expect(g.y0, where).toBeCloseTo(p.top - PASSAGE.slab, 6);
+				expect(g.y1, where).toBeCloseTo(p.well.y1, 6);
+				// Over the second flight's foot (its lane, by the top landing), never over the first's.
+				const [first, second] = p.flights as [Flight, Flight];
+				const overFoot = (f: Flight, end: 'from' | 'to') => {
+					const q = f[end];
+					const dx = f.to[0] - f.from[0],
+						dz = f.to[1] - f.from[1];
+					const run = Math.hypot(dx, dz);
+					// Just past the end, on the lane's middle.
+					const k = end === 'from' ? 0.1 : -0.1;
+					return { x: q[0] + (dx / run) * k, z: q[1] + (dz / run) * k };
+				};
+				const inPlan = (q: { x: number; z: number }) =>
+					q.x > g.x0 && q.x < g.x1 && q.z > g.z0 && q.z < g.z1;
+				expect(inPlan(overFoot(second, 'from')), `${where}: over the second flight's foot`).toBe(
+					true
+				);
+				expect(inPlan(overFoot(first, 'to')), `${where}: over the first flight's head`).toBe(false);
+				// Never in the walk: no route point within the pilot's radius of it on plan at its height.
+				for (const r of p.route)
+					if (r.y + PILOT.height > g.y0 && r.y < g.y1) {
+						const dx = Math.max(g.x0 - r.x, 0, r.x - g.x1),
+							dz = Math.max(g.z0 - r.z, 0, r.z - g.z1);
+						expect(Math.hypot(dx, dz), `${where}: the route`).toBeGreaterThan(PILOT.radius);
+					}
+				// Solid in seed 5's world.
+				if (seed === 5) {
+					const c = { x: (g.x0 + g.x1) / 2, y: p.top + 1, z: (g.z0 + g.z1) / 2 };
+					expect(
+						solids.some((b) => pointInBox(c, b)),
+						`${where}: solid`
+					).toBe(true);
+				}
+			}
+		}
+	);
+
+	it(
+		'its cable runs (#2421) pass over the head of a pilot on every flight and landing, or stand in a corner',
+		{ timeout: 120_000 },
+		() => {
+			for (const { seed, h, p } of everyHangar()) {
+				if (!p) continue;
+				const where = `seed ${seed} depot ${h.building}`;
+				expect(p.cables.length, where).toBeGreaterThan(0);
+				const w = p.well;
+				// What a pilot can stand on under (x, z), at or below y.
+				const under = (x: number, y: number, z: number) => {
+					let top = p.bottom;
+					for (const l of p.landings)
+						if (x > l.x0 && x < l.x1 && z > l.z0 && z < l.z1 && l.y1 <= y)
+							top = Math.max(top, l.y1);
+					for (const f of p.flights) {
+						const dx = f.to[0] - f.from[0],
+							dz = f.to[1] - f.from[1];
+						const run = Math.hypot(dx, dz);
+						const m = ((x - f.from[0]) * dx + (z - f.from[1]) * dz) / run;
+						const across = Math.abs((x - f.from[0]) * dz - (z - f.from[1]) * dx) / run;
+						if (m < 0 || m > run || across > f.width / 2) continue;
+						const s = f.y0 + ((f.y1 - f.y0) * m) / run + (f.y1 - f.y0) / f.steps;
+						if (s <= y) top = Math.max(top, s);
+					}
+					return top;
+				};
+				const corner = (x: number, z: number) =>
+					Math.min(x - w.x0, w.x1 - x) < 0.3 && Math.min(z - w.z0, w.z1 - z) < 0.3;
+				for (const run of p.cables)
+					for (let i = 0; i + 1 < run.length; i++) {
+						const a = run[i]!,
+							b = run[i + 1]!;
+						const n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) / 0.1);
+						for (let k = 0; k <= n; k++) {
+							const q = {
+								x: a.x + ((b.x - a.x) * k) / n,
+								y: a.y + ((b.y - a.y) * k) / n,
+								z: a.z + ((b.z - a.z) * k) / n
+							};
+							// In the well, against its walls (never in a lane's middle).
+							expect(q.x >= w.x0 && q.x <= w.x1 && q.z >= w.z0 && q.z <= w.z1, where).toBe(true);
+							if (corner(q.x, q.z)) continue;
+							const head = q.y - 0.1 - under(q.x, q.y, q.z);
+							expect(
+								head,
+								`${where}: a cable at ${q.x.toFixed(1)},${q.y.toFixed(1)},${q.z.toFixed(1)}`
+							).toBeGreaterThan(PILOT.height + 0.3);
+						}
+					}
 			}
 		}
 	);

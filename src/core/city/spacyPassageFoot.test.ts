@@ -86,4 +86,67 @@ describe('the passage walked, down and back (#1773)', () => {
 			}
 		}
 	);
+
+	it(
+		"city 5: a pilot running and jumping off the top landing's edge is stopped by the guard, never landing on the second flight (#2421)",
+		{ timeout: 120_000 },
+		() => {
+			const layout = cityLayout('?unhangar=on', 5);
+			const hangars = layout.spacyHangars ?? [];
+			const world = cityWorld(layout);
+			const foot = createFootWorld(layout, footBoxes(world), { ground: groundBoxes(world) });
+			for (let k = 0; k < hangars.length; k++) {
+				const p = (hangars[k] as { passage?: SpacyPassage | null }).passage ?? null;
+				if (!p) continue;
+				const second = p.flights[1]!;
+				const dx = second.to[0] - second.from[0],
+					dz = second.to[1] - second.from[1];
+				const run = Math.hypot(dx, dz);
+				const ux = dx / run,
+					uz = dz / run;
+				// Two runs at the edge: straight down the second flight's lane, and slant from the first's.
+				const across = [-(uz * second.width) / 2, (ux * second.width) / 2];
+				const otherSide =
+					(p.flights[0]!.from[0] - second.from[0]) * -uz +
+					(p.flights[0]!.from[1] - second.from[1]) * ux;
+				const sideSign = Math.sign(otherSide) || 1;
+				const starts = [
+					{ x: second.from[0] - ux * 1.2, z: second.from[1] - uz * 1.2, yaw: Math.atan2(ux, uz) },
+					{
+						x: second.from[0] - ux * 1.2 + across[0]! * 2 * sideSign,
+						z: second.from[1] - uz * 1.2 + across[1]! * 2 * sideSign,
+						yaw: Math.atan2(
+							ux - across[0]! * 2 * sideSign * 0.6,
+							uz - across[1]! * 2 * sideSign * 0.6
+						)
+					}
+				];
+				for (const [n, s] of starts.entries()) {
+					let pilot: Pilot = createPilot({ x: s.x, y: p.top, z: s.z }, s.yaw);
+					let low = pilot.position.y;
+					for (let t = 0; t < 4000; t += STEP_MS) {
+						const at = pilot.position;
+						pilot = stepPilot(
+							pilot,
+							{
+								forward: 1,
+								right: 0,
+								turn: wrap(s.yaw - pilot.yaw),
+								tilt: 0,
+								sprint: true,
+								jump: Math.round(t / STEP_MS) % 20 === 0
+							},
+							STEP_MS,
+							PILOT,
+							foot.near(at.x, at.z, 3, at.y - 3, at.y + PILOT.height + 3)
+						).pilot;
+						low = Math.min(low, pilot.position.y);
+					}
+					expect(low, `hangar ${k}, run ${n}: fell off the top landing`).toBeGreaterThan(
+						p.top - 0.5
+					);
+				}
+			}
+		}
+	);
 });

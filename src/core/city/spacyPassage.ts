@@ -70,7 +70,18 @@ export const PASSAGE = {
 	/** Kept between the passage and the lift's shaft. */
 	shaftGap: 1.5,
 	/** A lamp about this often along a corridor. */
-	lampEvery: 5
+	lampEvery: 5,
+	/**
+	 * The guard wall (#2421): floor to ceiling across the second flight's lane
+	 * at the top landing's edge, this thick, so no one jumps or drops from the
+	 * top onto that flight and skips the landing.
+	 */
+	guard: 0.25,
+	/**
+	 * The cable runs (#2421): this far off their wall, this far over the
+	 * flights' pitch line and the landings (headroom over the pilot's 1.75 m).
+	 */
+	cable: { off: 0.12, over: 2.5 }
 } as const;
 
 export type PassageTuning = typeof PASSAGE;
@@ -110,6 +121,20 @@ export interface SpacyPassage {
 	readonly landings: readonly Volume[];
 	/** The wall between the two lanes. */
 	readonly spine: Volume;
+	/**
+	 * The guard wall (#2421): at the top landing's edge across the second
+	 * flight's lane, its slab's foot to the well's ceiling, so the second
+	 * flight is reached only by the landing.
+	 */
+	readonly guard: Volume;
+	/**
+	 * The cable runs down the well (#2421), each a polyline of points on its
+	 * axis: along each lane's outer wall over its flight and landings, the far
+	 * corners' risers, the far wall at the turn, and up the wall under the
+	 * guard. Drawn only (render/city/passageView): over the pilot's head and
+	 * against the walls, never solid.
+	 */
+	readonly cables: readonly (readonly Vec3[])[];
 	/** Lamps (ceiling or wall), and amber beacons at the turns. */
 	readonly lamps: readonly Vec3[];
 	readonly beacons: readonly Vec3[];
@@ -311,6 +336,46 @@ export function passagePlan(
 			const p = F.P(u, v);
 			return { x: p[0], y, z: p[1] };
 		};
+		// The guard (#2421): across the second flight's lane at the top landing's edge.
+		const guard = vol(
+			U(nearEdge, nearEdge + t.guard),
+			wv + t.spine / 2,
+			wv + half,
+			top - t.slab,
+			top + t.height
+		);
+		// The cables (#2421): off each lane's outer wall, over its flight's pitch and its landings.
+		const c = t.cable.off,
+			over = t.cable.over;
+		const mid = top - dy;
+		const farEnd = N + wellLength - c;
+		const vA = wv - half + c,
+			vB = wv + half - c;
+		const cables: Vec3[][] = [
+			// Lane A: down from the ceiling over the top landing, along the first flight, to the far corner.
+			[
+				P3(sg * (N + 0.3), vA, top + t.height),
+				P3(sg * (N + 0.3), vA, top + over),
+				P3(sg * nearEdge, vA, top + over),
+				P3(sg * farEdge, vA, mid + over),
+				P3(sg * farEnd, vA, mid + over)
+			],
+			// Lane B: from the far corner, over the second flight, up the wall under the guard.
+			[
+				P3(sg * farEnd, vB, mid + over),
+				P3(sg * farEdge, vB, mid + over),
+				P3(
+					sg * (nearEdge + t.guard / 2),
+					vB,
+					bottom + over + (t.guard / 2) * (dy / (farEdge - nearEdge))
+				),
+				P3(sg * (nearEdge + t.guard / 2), vB, top - t.slab)
+			],
+			// The far corners' risers, floor to ceiling, and across the far wall at the turn.
+			[P3(sg * farEnd, vA, bottom), P3(sg * farEnd, vA, top + t.height)],
+			[P3(sg * farEnd, vB, bottom), P3(sg * farEnd, vB, top + t.height)],
+			[P3(sg * farEnd, vA, mid + over), P3(sg * farEnd, vB, mid + over)]
+		];
 		const lamps: Vec3[] = [];
 		const beacons: Vec3[] = [];
 		// The corridor's lamps, on its ceiling down its middle, one about every `lampEvery`.
@@ -375,6 +440,8 @@ export function passagePlan(
 			flights,
 			landings,
 			spine,
+			guard,
+			cables,
 			lamps,
 			beacons,
 			route
@@ -406,10 +473,13 @@ export function passageHoles(p: SpacyPassage | null | undefined): Volume[] {
 	return p ? [p.slot, ...p.air] : [];
 }
 
-/** What the passage adds to the city's box set, solid: the well's landings, and the spine between its lanes. */
+/**
+ * What the passage adds to the city's box set, solid: the well's landings, the
+ * spine between its lanes, and the guard at the top landing's edge (#2421).
+ */
 export function passageSolids(p: SpacyPassage | null | undefined): Box[] {
 	if (!p) return [];
-	return [...p.landings, p.spine].map((v) => rectBox(v, v.y0, v.y1));
+	return [...p.landings, p.spine, p.guard].map((v) => rectBox(v, v.y0, v.y1));
 }
 
 /** The passage's air as boxes (#295's bounds, the camera's volume). */
