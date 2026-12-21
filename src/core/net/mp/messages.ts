@@ -17,9 +17,10 @@ import type { Press } from '../messages';
  * The room protocol's version: bumped when one of these changes shape. 7
  * (#1758): a pilot's pose carries `parked` only when it changes, so a pose
  * without it no longer means nothing is parked; a version 6 page would read
- * it so and blink the craft out.
+ * it so and blink the craft out. 8 (#2348): a pilot's pose may carry
+ * `stance`, which a version 7 room refuses at the door.
  */
-export const MP_VERSION = 7;
+export const MP_VERSION = 8;
 
 /** A seat's id in its room: 1, 2, ... in join order, never reused while the room lives. */
 export type SeatId = number;
