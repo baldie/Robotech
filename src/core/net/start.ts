@@ -119,7 +119,13 @@ export type StartStage =
 	/** `?shothull=N` (#1823): N hull hits already taken, short of the last; the shield full. */
 	| { readonly kind: 'hull'; readonly hits: number }
 	/** `?shotkills=N` (#1589): N foes already brought down, each a grunt, for the score. */
-	| { readonly kind: 'tally'; readonly kills: number };
+	| { readonly kind: 'tally'; readonly kills: number }
+	/**
+	 * `?shotcarside=N` (#2356): a standing Battloid moved to face the drivable
+	 * car nearest it, its pivot `ahead` m behind the car's middle, so a press
+	 * of the Use lifts it.
+	 */
+	| { readonly kind: 'carside'; readonly ahead: number };
 
 /**
  * `?shotstore=30:12[:2103]` (#1616, capture only; `sim`): the countdown's
@@ -273,6 +279,8 @@ function staged(r: Run, rules: RunRules, stage: StartStage): Run {
 			return hullPose(r, rules, stage.hits);
 		case 'tally':
 			return tallyPose(r, stage.kills);
+		case 'carside':
+			return carSide(r, rules, stage.ahead);
 	}
 }
 
@@ -358,6 +366,42 @@ function parkAcross(r: Run, rules: RunRules, ahead: number): Run {
 	const psi = d.heading + Math.PI / 2;
 	const craft = {
 		position: { x, y: d.y + 40 - drop + g.tuning.parkFootHeight, z },
+		orientation: { x: 0, y: Math.sin(psi / 2), z: 0, w: Math.cos(psi / 2) },
+		speed: 0
+	};
+	return { ...r, craft, craftBefore: craft };
+}
+
+/** `?shotcarside=N` (#2356, capture only; `sim`): metres from the Battloid's pivot to the car, 0 for none. */
+export function shotCarSide(search: string): number {
+	const n = Number(new URLSearchParams(search).get('shotcarside'));
+	return Number.isFinite(n) && n > 0 ? Math.min(n, 20) : 0;
+}
+
+/**
+ * A standing Battloid moved to face the drivable car nearest it (#2356, for
+ * `npm run shot`): `ahead` m behind the car's middle, on the car's street,
+ * looking at it across the car's width. Only a Battloid already stood up
+ * (`?at=backtohull`); anything else is left as it is.
+ */
+function carSide(r: Run, rules: RunRules, ahead: number): Run {
+	const g = rules.guardian;
+	const kit = rules.drive;
+	if (!g || !kit || r.mode?.form !== 'battloid') return r;
+	const { x, z } = r.craft.position;
+	let car = kit.cars[0];
+	for (const c of kit.cars)
+		if (car && Math.hypot(c.x - x, c.z - z) < Math.hypot(car.x - x, car.z - z)) car = c;
+	if (!car) return r;
+	// Across the car: from its right side, looking at it.
+	const psi = car.heading - Math.PI / 2;
+	const px = car.x - Math.sin(psi) * ahead;
+	const pz = car.z - Math.cos(psi) * ahead;
+	const drop = heightAbove(g.ground, { x: px, y: car.y + 40, z: pz });
+	if (!Number.isFinite(drop)) return r;
+	const craft = {
+		...r.craft,
+		position: { x: px, y: car.y + 40 - drop + g.tuning.battloid.footHeight, z: pz },
 		orientation: { x: 0, y: Math.sin(psi / 2), z: 0, w: Math.cos(psi / 2) },
 		speed: 0
 	};
@@ -494,6 +538,8 @@ function isStage(x: unknown): x is StartStage {
 			return Number.isInteger(x['hits']) && (x['hits'] as number) >= 0;
 		case 'tally':
 			return Number.isInteger(x['kills']) && (x['kills'] as number) >= 0;
+		case 'carside':
+			return isFinite(x['ahead']) && (x['ahead'] as number) > 0;
 		case 'store':
 			return (
 				isFinite(x['left']) &&
