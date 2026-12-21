@@ -179,7 +179,9 @@ export const defaultGuardianTuning: GuardianTuning = {
 	battloid: defaultBattloidTuning,
 	cover: defaultCoverTuning,
 	hop: defaultHopTuning,
-	reach: defaultReachTuning
+	reach: defaultReachTuning,
+	// Off until David plays it (#2313): `pickGuardian` turns it on with `?grapple=on`.
+	grapple: null
 };
 
 /**
