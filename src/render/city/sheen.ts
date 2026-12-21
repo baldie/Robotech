@@ -1,12 +1,14 @@
-// Macross City's outlines by distance and its glass-and-metal glints (#2249),
-// two Options > Experimental toggles, both off by default (taste:materials).
+// Macross City's outlines by distance and its glass-and-metal glints (#2249)
+// (taste:materials). City outlines are standard (David, #2414); the glints are
+// an Options > Experimental toggle, off by default.
 //
-// City outlines (`?inkdepth=on`): today's per-geometry ink (shader.ts,
+// City outlines (CityLook.inkDepth, the city biome's look): the per-geometry ink (shader.ts,
 // propShader.ts) keeps its bold black near the eye; farther out its line thins
 // and its colour leaves the near ink's black for a soft blue-grey in the haze's
 // family, so the midground stops reading as wireframe. It is the ink each
 // shader already draws, re-weighted by the distance it already measures: no
-// pass, no draw, a few instructions. Off, the GLSL below is today's math.
+// pass, no draw, a few instructions. A look without it (any but the city
+// biome's) keeps the flat ink below.
 //
 // Glass and metal glints (`?glints=on`): the eye's ray mirrored off a pane or a
 // car's paint up to the hold's ceiling, lit where it meets a row of the
@@ -15,15 +17,9 @@
 // lights flying past. It fades out once a row is smaller than a pixel or two in
 // the reflection, so far towers never sparkle. In the existing shaders: no draw.
 //
-// Both are compile-time defines (`INK_DEPTH`, `GLINTS`), so a phone with them
-// off pays nothing, and with them on pays the few instructions above.
+// Both are compile-time defines (`INK_DEPTH`, `GLINTS`), so a look without
+// them pays nothing, and with them pays the few instructions above.
 const f = (v: number) => v.toFixed(3);
-
-// `?inkdepth=on` (render/city/index cityMaterial, kitView propMaterial): `view`.
-export function pickInkDepth(search: string): boolean {
-	const raw = new URLSearchParams(search).get('inkdepth')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
-}
 
 // `?glints=on` (render/city/index cityMaterial, kitView propMaterial): `view`.
 export function pickGlints(search: string): boolean {
@@ -69,7 +65,7 @@ export const GLINT = {
 
 /**
  * Both shaders' ink helpers: the line's width in pixels and its colour at a
- * distance. Needs the `ink` uniform. Without INK_DEPTH they are today's.
+ * distance. Needs the `ink` uniform. Without INK_DEPTH (a look outside the city) the ink is flat.
  */
 export const INK_GLSL = /* glsl */ `
 #ifdef INK_DEPTH

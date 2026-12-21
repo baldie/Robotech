@@ -76,8 +76,7 @@ import { createBillboardView } from './billboardView';
 import { missMacross } from '../../core/city/billboard';
 import { createCityProps } from './props';
 import { createShadowRig } from './shadowRig';
-import { pickCelShadows } from './shadowLook';
-import { pickGlints, pickInkDepth } from './sheen';
+import { pickGlints } from './sheen';
 import { dimUnderCover, setCover } from './cover';
 import { coveredSpaces } from '../../core/city/covered';
 import type { InteriorDebug } from './interiorDebug';
@@ -144,12 +143,7 @@ import { cassetteSites, type CassetteSites, type Shop } from '../../core/cassett
 import type { Cassette } from '../../core/cassette/cassette';
 import { CASSETTE_TRIANGLES, createCassetteView, type CassetteView } from './cassetteView';
 import { pickDeadRadio } from '../../core/cassette/deadRadio';
-import {
-	boomboxesMarked,
-	cassetteEnabled,
-	pickBoomboxRadar,
-	type BoomboxRadar
-} from '../../core/cassette/cassette';
+import { boomboxesMarked, cassetteEnabled } from '../../core/cassette/cassette';
 import { pickShopBoards, shopBoards, type ShopBoard } from '../../core/cassette/boards';
 import { createShopBoards, type ShopBoardsView } from './shopBoards';
 import { depotsOf, pickRepair, type Depot } from '../../core/depot/depots';
@@ -416,12 +410,12 @@ export function loadCityBiome(
 	// `?glassfix=off` (#933): the city's own glass ends (#1980), on every material made with its look.
 	// Ceiling light shafts (#2248, standard): the height fog and the lights' glow on every
 	// material made with its look; the shafts themselves further down, not on low power.
-	// City outlines and Glass and metal glints (#2249, sheen.ts): Experimental, off by default.
+	// City outlines (#2249, sheen.ts): standard since #2414. Glass and metal glints: Experimental, off by default.
 	const look: CityLook = {
 		...CITY_LOOK,
 		...(layout.openEnds ? { openEnds: true as const } : {}),
 		atmosphere: SHAFT_AIR,
-		...(pickInkDepth(search) ? { inkDepth: true as const } : {}),
+		inkDepth: true,
 		...(pickGlints(search) ? { glints: true as const } : {})
 	};
 	// Under a roof, out of the sun (#1085): every material made from here on takes the city's covered spaces.
@@ -437,8 +431,7 @@ export function loadCityBiome(
 		pickShopBoards(search),
 		pickDeadRadio(search),
 		// Where held Zentraedi may stand (#786) and the roofs, from the sim side (core/city/simFoot).
-		sim,
-		pickBoomboxRadar(search)
+		sim
 	);
 	// The UN Spacy depots (#446): where they stand; their fittings built when a run asks.
 	const masts = pickDepotMast(search);
@@ -447,8 +440,7 @@ export function loadCityBiome(
 		? createShadowRig(scene, layout, {
 				lowPower,
 				look,
-				masts,
-				cel: pickCelShadows(search)
+				masts
 			})
 		: null;
 	// City breakables (#224): whether the street's props break. They are instances
@@ -928,9 +920,7 @@ function cassetteKit(
 	/** The dead radio (#787): false is `?deadradio=off`. */
 	deadRadio: boolean,
 	/** The city's sim side: its roofs and where held Zentraedi stand (#786), core/city/simFoot. */
-	sim: CitySim,
-	/** When the boomboxes are marked (#2312): `?boomboxradar=always` is #690's from the start. */
-	boomboxRadar: BoomboxRadar
+	sim: CitySim
 ): CityBiome['cassette'] {
 	let sites: CassetteSites | null | undefined;
 	let view: CassetteView | null | undefined;
@@ -970,7 +960,7 @@ function cassetteKit(
 				c.phase === 'shelf' && c.stores[i]?.disc ? [target(`cassette.tape.${i}`, shop)] : []
 			);
 			// The boomboxes only once a disc is in hand (#2312): one errand at a time.
-			const stereos = boomboxesMarked(c.phase, boomboxRadar)
+			const stereos = boomboxesMarked(c.phase)
 				? s.stereos.flatMap((shop, j) =>
 						c.stereos[j]?.standing ? [target(`cassette.stereo.${j}`, shop, 'stereo')] : []
 					)
