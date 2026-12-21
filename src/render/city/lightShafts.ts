@@ -1,5 +1,5 @@
-// Ceiling light shafts (#2248, Options > Experimental "Ceiling light shafts",
-// `?shafts=on`): long pale shafts slanting down from the hold's ceiling lights
+// Ceiling light shafts (#2248, standard since David's verdict): long pale shafts
+// slanting down from the hold's ceiling lights
 // through the city's air, with a height fog that sits thicker at the street
 // and the ceiling lights glowing through the haze (CityLook.atmosphere,
 // shader.ts ATMOS_DECL). David's ask, one look: "light cutting through hazy
@@ -37,13 +37,7 @@ import { lightSeed } from './holdDress';
 import type { Atmosphere, CityLook } from './looks';
 import { SHIP_DIP } from './shader';
 
-// `?shafts=on` (render/city/biome: the shafts, and CityLook.atmosphere for the city's shaders): `view`.
-export function pickLightShafts(search: string): boolean {
-	const raw = new URLSearchParams(search).get('shafts')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
-}
-
-/** The hold's air with the switch on: a light street fog, the lights through the haze. */
+/** The hold's air (standard since David's verdict on #2248): a light street fog, the lights through the haze. */
 export const SHAFT_AIR: Atmosphere = { fog: 0.2, fogHeight: 70, lampGlow: 1 };
 
 export const SHAFTS = {

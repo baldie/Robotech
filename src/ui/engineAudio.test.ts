@@ -1,10 +1,21 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	ACQUIRE_PIP_GAP_S,
 	createEngineAudio,
 	type AudioProbe,
 	type EngineAudioDeps
 } from './engineAudio';
+// The tunnel bus (#2225, standard) adds gains and a delay to every graph, so only its own
+// tests build the real one; the rest keep the graph the engine's, with the bus a pass-through.
+const tunnelBusReal = vi.hoisted(() => ({ on: false }));
+vi.mock('./tunnelAudio', async (importActual) => {
+	const actual = await importActual<typeof import('./tunnelAudio')>();
+	return {
+		...actual,
+		createTunnelBus: (ctx: BaseAudioContext, out: AudioNode) =>
+			tunnelBusReal.on ? actual.createTunnelBus(ctx, out) : { input: out, set: () => {} }
+	};
+});
 import { LOCK_TONE } from '../core/audio/missile';
 import { BURNER_GAIN, engineMix } from '../core/audio/engine';
 import { AIRBORNE_FADE_MS, INTRUDER_GAIN } from '../core/audio/intruder';
@@ -934,14 +945,8 @@ describe('the intruder flight sound (#145)', () => {
 		expect(nodes().intruder.gain.target).toBeCloseTo(0.5);
 	});
 
-	it('keeps intruder playbackRate at 1 when ?flybydoppler is off, and glides it when on (#2227)', async () => {
-		const off = setup('');
-		off.audio.resume();
-		await settle();
-		off.audio.intruder({ gain: 0.5, pan: 0, rate: 1.18 });
-		expect(off.nodes().intruderSource!.playbackRate.target).toBeNull();
-
-		const on = setup('?flybydoppler=on');
+	it('glides the intruder playbackRate with its Doppler rate (#2227)', async () => {
+		const on = setup('');
 		on.audio.resume();
 		await settle();
 		on.audio.intruder({ gain: 0.5, pan: 0, rate: 1.18 });
@@ -1328,6 +1333,13 @@ describe('the film clips on the engine’s bus (#310)', () => {
 });
 
 describe('tunnel acoustics (#2225)', () => {
+	beforeEach(() => {
+		tunnelBusReal.on = true;
+	});
+	afterEach(() => {
+		tunnelBusReal.on = false;
+	});
+
 	function setTunnel(audio: unknown, inside: boolean) {
 		(audio as { tunnel?: (v: boolean) => void }).tunnel?.(inside);
 	}
@@ -1336,16 +1348,8 @@ describe('tunnel acoustics (#2225)', () => {
 		return (probe as { inTunnel?: () => boolean | null }).inTunnel?.();
 	}
 
-	it('off by default (no word in the link), builds no delay branch', async () => {
-		const { audio, ctx, probe } = setup('', {}, true, true);
-		audio.resume();
-		await settle();
-		expect(ctx().delays).toHaveLength(0);
-		expect(tunnelProbe(probe())).toBeNull();
-	});
-
-	it('on (?tunnelacoustics=on), builds a parallel delay branch feeding master, bypassed outside', async () => {
-		const { audio, ctx, probe } = setup('?muffle=off&tunnelacoustics=on', {}, true);
+	it('builds a parallel delay branch feeding master, bypassed outside', async () => {
+		const { audio, ctx, probe } = setup('?muffle=off', {}, true);
 		audio.resume();
 		await settle();
 		const master = ctx().gains[0]!;
@@ -1368,7 +1372,7 @@ describe('tunnel acoustics (#2225)', () => {
 	});
 
 	it('glides into concrete echo inside the tunnel and back to open air outside', async () => {
-		const { audio, ctx, probe } = setup('?muffle=off&tunnelacoustics=on', {}, true);
+		const { audio, ctx, probe } = setup('?muffle=off', {}, true);
 		audio.resume();
 		await settle();
 		const delay = ctx().delays[0]!;
@@ -1390,7 +1394,7 @@ describe('tunnel acoustics (#2225)', () => {
 	});
 
 	it('remembers tunnel state from before the launch press builds the graph', async () => {
-		const { audio, ctx, probe } = setup('?muffle=off&tunnelacoustics=on', {}, true);
+		const { audio, ctx, probe } = setup('?muffle=off', {}, true);
 		setTunnel(audio, true);
 		audio.resume();
 		await settle();

@@ -31,14 +31,8 @@ import {
 import { engineMix, pickEngineLevel } from '../core/audio/engine';
 import { masterLevel, MIA_HUSH_TAU } from '../core/audio/miaHush';
 import { pickMuffle } from '../core/audio/muffle';
-import { pickTunnelAudio } from '../core/audio/tunnel';
 import { pickFilmLevel, pickFilmSet, type FilmUseName } from '../core/audio/film';
-import {
-	AIRBORNE_FADE_MS,
-	pickFlybyDoppler,
-	pickIntruderLevel,
-	type IntruderVoice
-} from '../core/audio/intruder';
+import { AIRBORNE_FADE_MS, pickIntruderLevel, type IntruderVoice } from '../core/audio/intruder';
 import { SPOOL_SECONDS, stepThrust } from '../core/exhaust/plume';
 import { preferPlaybackSession } from './audioSession';
 import { createFilmAudio, filmFiles, type FilmControls } from './filmAudio';
@@ -508,12 +502,9 @@ export function createEngineAudio(
 	let own: GainNode | null = null;
 	/** Muffled indoors (#719): the experiment, the outside bus once built, and whether the pilot is indoors. */
 	const muffleOn = pickMuffle(search);
-	/** Flyby Doppler (#2227): the experiment toggle; off leaves playbackRate untouched. */
-	const dopplerOn = pickFlybyDoppler(search);
 	let walls: MuffleBus | null = null;
 	let indoors = false;
-	/** Boulevard tunnel acoustics (#2225): the experiment, the parallel echo bus once built, and tunnel state. */
-	const tunnelOn = pickTunnelAudio(search);
+	/** Boulevard tunnel acoustics (#2225, standard): the parallel echo bus once built, and tunnel state. */
 	let tunnelBus: TunnelBus | null = null;
 	let inTunnelState = false;
 	let refused = false;
@@ -539,7 +530,7 @@ export function createEngineAudio(
 		master.gain.value = masterLevel(muted, hushed);
 		master.connect(c.destination);
 		// Boulevard tunnel acoustics (#2225): parallel slapback + low-mid shelf before master.
-		tunnelBus = tunnelOn ? createTunnelBus(c, master) : null;
+		tunnelBus = createTunnelBus(c, master);
 		tunnelBus?.set(inTunnelState, false);
 		const sfxOut = tunnelBus?.input ?? master;
 		// Muffled indoors (#719): the world outside plays through its own bus, behind
@@ -695,12 +686,12 @@ export function createEngineAudio(
 	/** Sends the intruder's voice to the graph once its loop plays, if it moved. */
 	function speak(glide: number) {
 		if (!ctx || !graph || !rates.has(INTRUDER) || intruderLevel === null) return;
-		const targetRate = dopplerOn ? (voice.rate ?? 1) : 1;
+		const targetRate = voice.rate ?? 1;
 		if (
 			voiced &&
 			Math.abs(voice.gain - voiced.gain) < SETTLED &&
 			Math.abs(voice.pan - voiced.pan) < SETTLED &&
-			(!dopplerOn || Math.abs(targetRate - (voiced.rate ?? 1)) < SETTLED)
+			Math.abs(targetRate - (voiced.rate ?? 1)) < SETTLED
 		)
 			return;
 		voiced = { ...voice, rate: targetRate };
@@ -712,7 +703,7 @@ export function createEngineAudio(
 		};
 		set(graph.intruder.gain, voice.gain * intruderLevel);
 		set(graph.pan?.pan, voice.pan);
-		if (dopplerOn) set(rate(INTRUDER), targetRate, glide > 0 ? DOPPLER_GLIDE : 0);
+		set(rate(INTRUDER), targetRate, glide > 0 ? DOPPLER_GLIDE : 0);
 	}
 
 	deps.expose?.({
@@ -770,7 +761,7 @@ export function createEngineAudio(
 		},
 		catapults: () => kicks,
 		indoors: () => (muffleOn ? indoors : null),
-		inTunnel: () => (tunnelOn ? inTunnelState : null),
+		inTunnel: () => inTunnelState,
 		whooshes: () => ({ count: whooshes, gain: whooshGain }),
 		...(film ? { film: () => film.plays() } : {}),
 		holdPeak(layer) {
@@ -960,7 +951,7 @@ export function createEngineAudio(
 			walls?.set(indoors);
 		},
 		tunnel(value) {
-			if (!tunnelOn || value === inTunnelState) return;
+			if (value === inTunnelState) return;
 			inTunnelState = value;
 			tunnelBus?.set(inTunnelState);
 		},

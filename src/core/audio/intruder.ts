@@ -187,12 +187,3 @@ export function pickRolloff(search: string): number {
 	const value = Number(new URLSearchParams(search).get('rolloff') ?? NaN);
 	return value >= 1 && value <= 12 ? value : ROLLOFF_DB_PER_DOUBLING;
 }
-
-/**
- * `?flybydoppler=on` (or 1, true): `view`. Opts into the close-range Doppler
- * pitch shift on Zentraedi flyers (#2227); off by default until David turns it on.
- */
-export function pickFlybyDoppler(search: string): boolean {
-	const raw = new URLSearchParams(search).get('flybydoppler')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
-}

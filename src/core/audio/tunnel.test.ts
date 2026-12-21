@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TUNNEL, TUNNEL_ROAD, type Tunnel } from '../city/tunnel';
-import { TUNNEL_AUDIO, TUNNEL_AUDIO_TAU, inTunnel, pickTunnelAudio, tunnelMix } from './tunnel';
+import { TUNNEL_AUDIO, TUNNEL_AUDIO_TAU, inTunnel, tunnelMix } from './tunnel';
 
 const sampleTunnel: Tunnel = {
 	z: 0,
@@ -14,14 +14,6 @@ const sampleTunnel: Tunnel = {
 };
 
 describe('tunnel acoustics (#2225)', () => {
-	it('is an experiment, off unless ?tunnelacoustics=on', () => {
-		expect(pickTunnelAudio('')).toBe(false);
-		expect(pickTunnelAudio('?tunnelacoustics=off')).toBe(false);
-		expect(pickTunnelAudio('?tunnelacoustics=on')).toBe(true);
-		expect(pickTunnelAudio('?tunnelacoustics=1')).toBe(true);
-		expect(pickTunnelAudio('?tunnelacoustics= TRUE ')).toBe(true);
-	});
-
 	it('detects positions inside the covered boulevard tunnel and rejects street or open ramps', () => {
 		// Inside the covered tunnel: Fighter, Guardian, Battloid, car, or pilot on foot.
 		expect(inTunnel(sampleTunnel, { x: 0, y: TUNNEL_ROAD + 1.7, z: 0 })).toBe(true);
