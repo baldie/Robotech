@@ -8,7 +8,7 @@ import { FOE_LOOK } from '../../core/onfoot/loot';
 const css = readFileSync(new URL('../theme.css', import.meta.url), 'utf8');
 const token = (name: string) => new RegExp(`${name}:\\s*(#[0-9a-fA-F]{6})`).exec(css)?.[1];
 const rule = (sel: string) => {
-	const i = css.indexOf(`${sel} {`);
+	const i = css.indexOf(`\n${sel} {`);
 	return css.slice(i, css.indexOf('\n}', i));
 };
 
@@ -26,8 +26,9 @@ describe('target marker colours (#1591)', () => {
 	it('a held lock turns the box and brackets --ui-lock, distinct from foe red', () => {
 		expect(token('--ui-lock')).toBeDefined();
 		expect(token('--ui-lock')).not.toBe(token('--ui-foe'));
-		expect(rule("body[data-lock='locked'] #target.box::after")).toContain('var(--ui-lock)');
-		expect(rule("body[data-lock='locked'] #target > i::after")).toContain('var(--ui-lock)');
+		const held = rule("body[data-lock='locked'] #target > i::after");
+		expect(css).toContain("body[data-lock='locked'] #target.box::after,");
+		expect(held).toContain('background-color: var(--ui-lock)');
 	});
 	it('no target mark keeps amber', () => {
 		for (const sel of ['#target.box', '#target.arrow', '#target > i'])
