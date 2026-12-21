@@ -14,6 +14,7 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import { PROMETHEUS_DECK, type IntroPhase } from '../core/intro/launch';
+import { coplanar } from './coplanar';
 import { WORLD_GROUP } from './groups';
 
 /**
@@ -64,6 +65,48 @@ export const DECK_STROBE_LOOK: DeckStrobeLook = {
 
 /** Number of port/starboard strobe pairs along the launch lane in the shipped look. */
 export const STROBE_PAIRS = DECK_STROBE_LOOK.pairs;
+
+/** Spacing and pulse rhythm of the strobes (#2276, card #2269). */
+export type DeckStrobeSpacing = 'current' | 'moderate' | 'dense';
+
+/**
+ * Fraction of today's gap (between pairs and between pulses) each spacing keeps:
+ * Moderate is 25 % less, Dense is half.
+ */
+export const STROBE_SPACING_SCALE: Readonly<Record<DeckStrobeSpacing, number>> = {
+	current: 1,
+	moderate: 0.75,
+	dense: 0.5
+};
+
+/**
+ * `?strobespacing=moderate|dense` (#2276, `view`): the strobe spacing and pulse
+ * rhythm for card #2269. Anything else is today's (`current`).
+ */
+export function pickDeckStrobeSpacing(search: string): DeckStrobeSpacing {
+	// `view` switch (#2276): visual-only marker spacing and pulse rhythm.
+	const raw = new URLSearchParams(search).get('strobespacing')?.trim().toLowerCase();
+	return raw === 'moderate' || raw === 'dense' ? raw : 'current';
+}
+
+/**
+ * The shipped look with a spacing's gaps: more pairs over the same lane, and
+ * the same wave run faster so the pulse interval shrinks by the same scale.
+ * Colour, brightness, wave width and marker size are unchanged.
+ */
+export function deckStrobeLookFor(
+	spacing: DeckStrobeSpacing,
+	look: DeckStrobeLook = DECK_STROBE_LOOK
+): DeckStrobeLook {
+	const scale = STROBE_SPACING_SCALE[spacing];
+	if (scale === 1) return look;
+	return {
+		...look,
+		pairs: Math.round(look.pairs / scale),
+		deck: { ...look.deck, rate: look.deck.rate / scale },
+		launch: { ...look.launch, rate: look.launch.rate / scale }
+	};
+}
 
 /** Height above the deck surface to avoid z-fighting on the carrier proxy. */
 const DECK_OFFSET_Y = 0.08;
@@ -220,6 +263,8 @@ export function createDeckStrobes(
 	);
 	material.alphaMode = Constants.ALPHA_ADD;
 	material.disableDepthWrite = true;
+	// On the deck, 0.08 m up: the coplanar rule pulls it over the deck (#2276).
+	coplanar(material, 'deckStrobe');
 	material.backFaceCulling = false;
 
 	mesh.material = material;
