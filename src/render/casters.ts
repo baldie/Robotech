@@ -168,8 +168,8 @@ export function addRemoteCaster(scene: Scene, meshes: readonly AbstractMesh[] = 
 	const caster: RemoteCaster = {
 		meshes: new Set(),
 		pilot: null,
-		place() {
-			// Stub (#2344): the failing tests first.
+		place(pilot) {
+			(caster as { pilot: PilotCaster | null }).pilot = pilot;
 		},
 		add(more) {
 			for (const mesh of more) {
@@ -181,6 +181,7 @@ export function addRemoteCaster(scene: Scene, meshes: readonly AbstractMesh[] = 
 		remove() {
 			set.delete(caster);
 			caster.meshes.clear();
+			caster.place(null);
 		}
 	};
 	caster.add(meshes);
