@@ -7,7 +7,9 @@
 import type { ChatLine } from '../../core/net/mp/client';
 import { ghostRemotes } from '../../core/net/mp/ghosts';
 import { phraseText } from '../../core/net/mp/phrases';
+import type { RosterEntry } from '../../core/net/mp/messages';
 import { mountChat, type ChatPanel } from './chat';
+import { mountRoster, type RosterPanel } from './roster';
 
 const LINES: readonly [number, string][] = [
 	[1, 'Follow me, the doors are opening'],
@@ -25,6 +27,11 @@ export interface DemoChat {
 	say(text: string): void;
 	phrase(id: number): void;
 	typing(on: boolean, nowMs: number): void;
+	/** Everyone, this page first (#2241): the pause menu's roster. */
+	readonly roster: readonly RosterEntry[];
+	/** The seats muted from the roster (#2241): their bubbles and dots go, as a client's would. */
+	readonly muted: ReadonlySet<number>;
+	mute(id: number, on: boolean): void;
 }
 
 /** The demo's lines: seat 0 is this page ("You"), the rest the scripted seats. */
@@ -42,13 +49,29 @@ export function demoChat(seats: number): DemoChat {
 	const say = (text: string) => {
 		chat = [...chat, { seq: chat.length + 1, from: 0, ...who(0), text }].slice(-8);
 	};
+	const roster: RosterEntry[] = [
+		{ id: 0, name: 'Pilot', colour: who(0).colour },
+		...ghosts.map((g) => ({ id: g.id, name: g.name, colour: g.colour }))
+	];
+	const muted = new Set<number>();
+	const typers = new Set([1]);
 	return {
 		get chat() {
 			return chat;
 		},
 		you: 0,
 		slowed: 0,
-		typers: new Set([1]),
+		typers,
+		roster,
+		muted,
+		mute(id, on) {
+			if (!on) muted.delete(id);
+			else if (id !== 0) {
+				muted.add(id);
+				chat = chat.filter((line) => line.from !== id);
+				typers.delete(id);
+			}
+		},
 		say,
 		phrase(id) {
 			const words = phraseText(id);
@@ -69,4 +92,9 @@ export function mountDemoChat(
 	const panel = mountChat({ root, client: feed, refocus, touch });
 	if (mode === 'open') panel.show();
 	return panel;
+}
+
+/** The pause menu's roster over the demo's seats (#2241): Mute works on the scripted ones. */
+export function mountDemoRoster(feed: DemoChat, section: HTMLElement): RosterPanel {
+	return mountRoster(section, feed);
 }

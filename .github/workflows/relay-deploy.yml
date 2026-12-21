@@ -2,7 +2,18 @@ name: Relay deploy
 on:
   push:
     branches: [main]
-    paths: ['src/server/**', 'tools/multiplayer/**', 'Dockerfile', '.gcloudignore']
+    # Everything the Dockerfile copies into the relay image, plus this file, so
+    # a change to any of them redeploys (#2296 and #2315 changed only src/core).
+    paths:
+      - 'src/server/**'
+      - 'src/core/**'
+      - 'tools/multiplayer/**'
+      - 'Dockerfile'
+      - '.gcloudignore'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig.json'
+      - '.github/workflows/relay-deploy.yml'
   workflow_dispatch:
 permissions:
   contents: read

@@ -53,7 +53,10 @@
 			<p class="intro-notice">
 				Robocross: City Adrift is an unofficial, noncommercial fan game. It is independent of and
 				not endorsed by the owners of Robotech or Macross. All third-party rights remain with their
-				respective owners.
+				respective owners. Rights holders:
+				<a class="intro-notice-link" href="mailto:contact@pocketsquire.com"
+					>contact@pocketsquire.com</a
+				>.
 			</p>
 		</section>
 		<script>
@@ -198,6 +201,12 @@
 								A local build: no history to list.
 							</p>
 						</div>
+					</section>
+					<!-- The players in this world (#2241, src/ui/mp/roster.ts): shown only in a
+				     multiplayer world with chat on. Mute is local: nobody else is told. -->
+					<section id="mp-roster" aria-labelledby="settings-players" hidden>
+						<h3 id="settings-players">Players</h3>
+						<ul id="mp-roster-list"></ul>
 					</section>
 					<!-- The shared high-score board (#1589): the top 10 from the relay, asked each
 				     time it is shown (src/ui/settings/hiscores.ts). -->

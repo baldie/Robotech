@@ -31,6 +31,9 @@ const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	inRepair: 'Hold: repair',
 	// Battloid reaches in (#701), David's words for it.
 	reach: 'Reach in',
+	// Battloid's grapple (#2313): grab the foe in front, then mash the Use to overpower and throw it.
+	grab: 'Grab',
+	wrestle: 'Mash to throw',
 	// The pilot's hand (#918): one item at a time.
 	pick: 'Pick up',
 	// The tram (#932).

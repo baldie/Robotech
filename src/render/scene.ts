@@ -437,6 +437,21 @@ export async function createScene(
 	const reticle = hasStencil(scene) ? createReticleView(scene, camera) : null;
 	/** Hangs a loaded craft under the flight pivot and wires its canopy, gear and transform. */
 	let snapshot: CraftSnapshot | null = null;
+	// Whether the leg bucket is built: only while out of Fighter form, where legs can swing (#2311).
+	let splitLegs = false;
+	/** Its shadow cast through stand-ins and its draw by material while it holds a pose (#795, #2230). */
+	function holdPose(meshes: readonly AbstractMesh[]) {
+		lighting.standIn(meshes, aircraftHeading, splitLegs);
+		snapshot?.dispose();
+		snapshot = createCraftSnapshot(
+			scene,
+			aircraftHeading,
+			meshes[0]! as unknown as TransformNode,
+			meshes,
+			undefined,
+			splitLegs
+		);
+	}
 	function fit(
 		meshes: readonly AbstractMesh[],
 		nodes: readonly TransformNode[],
@@ -454,16 +469,9 @@ export async function createScene(
 		markCraft(meshes);
 		meshes[0]!.parent = aircraftHeading;
 		setCraftMeshes(scene, meshes, aircraftHeading);
-		// Its shadow cast through stand-ins while it holds a pose (#795, #2230).
-		lighting.standIn(meshes, aircraftHeading);
-		// Drawn by material while it holds a pose (#795, #2230): upper body stays merged while legs walk.
-		snapshot?.dispose();
-		snapshot = createCraftSnapshot(
-			scene,
-			aircraftHeading,
-			meshes[0]! as unknown as TransformNode,
-			meshes
-		);
+		// Fighter form starts whole: legs split off only once it leaves Fighter (#2311).
+		splitLegs = false;
+		holdPose(meshes);
 		// With the autopilot the fighter flies on into the hold: draw it after the city.
 		if (autopilot) mission.drawOverBreach(meshes);
 		// The landing gear's pivots (#229), turned each frame from the run's gear.
@@ -632,6 +640,12 @@ export async function createScene(
 			}
 			// Leaning in after the hand (#701): the model along the nose, the pivot where it was.
 			aircraftHeading.position.z = form?.reach?.lean ?? 0;
+			// Legs are their own bucket only once it leaves Fighter; whole again on return (#2311).
+			const wantSplit = !!transform && progress > 0;
+			if (wantSplit !== splitLegs) {
+				splitLegs = wantSplit;
+				holdPose(heroMeshes);
+			}
 			if (transform && (progress > 0 || posed > 0)) {
 				const gait = form?.gait ?? AT_REST;
 				transform.pose(

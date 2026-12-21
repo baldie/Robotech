@@ -6,6 +6,7 @@
  * The name is paper white with a small dot of the player's colour beside it
  * (#1592, the radar's rule from card #1552): red on the HUD stays an enemy.
  */
+import type { TagFade } from '../../core/net/mp/tags';
 import { tagLook } from '../../core/net/radarMark';
 import type { Projected } from '../../ui/hud/targetMarker';
 
@@ -61,6 +62,9 @@ const BUBBLE_AT = 'translate(-50%, -6px)';
 /** The bubble over the dots: their height and a gap. */
 const BUBBLE_OVER_DOTS = 'translate(-50%, -28px)';
 
+/** A tag with no distance given: near, whole. */
+const NEAR_TAG: TagFade = { name: 1, scale: 1, pip: false };
+
 /** One tag per other player, in `parent`, set only as text. */
 export function createNameTags(parent: HTMLElement) {
 	const tags = new Map<
@@ -84,10 +88,12 @@ export function createNameTags(parent: HTMLElement) {
 				bubble?: string | null;
 				/** Whether they are typing (#2240): the three dots show. */
 				typing?: boolean;
+				/** How far it is (#2241, core/net/mp/tags `tagFade`): absent, a near tag. */
+				fade?: TagFade;
 			}[]
 		) {
 			const seen = new Set<number>();
-			for (const { id, name, colour, at, bubble, typing } of list) {
+			for (const { id, name, colour, at, bubble, typing, fade } of list) {
 				seen.add(id);
 				let held = tags.get(id);
 				if (!held) {
@@ -97,6 +103,7 @@ export function createNameTags(parent: HTMLElement) {
 					Object.assign(tag.style, {
 						position: 'fixed',
 						transform: 'translate(-50%, -100%)',
+						transformOrigin: '50% 100%',
 						font: '600 13px/1 system-ui, sans-serif',
 						letterSpacing: '0.04em',
 						textShadow: '0 0 2px #000, 0 0 2px #000, 0 1px 3px #000',
@@ -150,6 +157,16 @@ export function createNameTags(parent: HTMLElement) {
 				const said = bubble ?? null;
 				held.bubble.hidden = said === null;
 				if (said !== null && held.bubble.textContent !== said) held.bubble.textContent = said;
+				// By distance (#2241): the name fades and the tag shrinks to the pip, the dot left.
+				const far = fade ?? NEAR_TAG;
+				held.name.hidden = far.pip;
+				const opacity = String(Math.round(far.name * 100) / 100);
+				if (held.name.style.opacity !== opacity) held.name.style.opacity = opacity;
+				const size =
+					far.scale === 1
+						? 'translate(-50%, -100%)'
+						: `translate(-50%, -100%) scale(${Math.round(far.scale * 100) / 100})`;
+				if (tag.style.transform !== size) tag.style.transform = size;
 				const place = placeTag(at);
 				tag.hidden = !place;
 				if (place) {
