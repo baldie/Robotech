@@ -21,6 +21,12 @@ export const REACH = 1;
 /** And how far over or under the floor (m): the next floor's is not in reach. */
 const SAME_FLOOR = 1.5;
 
+/** Whether a doll is still to take (#2425): the run's word (core/run `dollShown`). */
+export type DollOpen = (p: Pick<Pickup, 'id' | 'building'>) => boolean;
+
+/** Where the pickups lie (#2425): what the step reads. What is taken is the run's. */
+export type PickupSource = Pick<Protoculture, 'in' | 'within' | 'kindOf'>;
+
 export interface Collected {
 	readonly id: string;
 	readonly kind: PickupKind;
@@ -29,6 +35,20 @@ export interface Collected {
 export interface Protoculture {
 	/** A building's pickups, collected or not. Built the first time it is asked for. */
 	in(building: number): readonly Pickup[];
+	/**
+	 * Every placed pickup within reach of feet at (x, y, z) (#2425): in the
+	 * building they stand in, on its floor, or out on rubble. Placement only:
+	 * whether one is taken is the run's (`Run.collected`, core/run `pickedUp`).
+	 */
+	within(x: number, y: number, z: number): Pickup[];
+	/** What pickup `id` is (#2425): a crystal unless placed as something else. */
+	kindOf(id: string): PickupKind;
+	/**
+	 * The run's picked-up ids, mirrored for the views (#2425): the page hands
+	 * in `Run.collected` after each step; `collected`, `left`, `loose` and
+	 * `high` read it. The sim never does.
+	 */
+	mirror(ids: readonly string[]): void;
 	/** A building's pickups if they are placed already, else null: never places them (#415). */
 	known(building: number): readonly Pickup[] | null;
 	/**
@@ -170,6 +190,9 @@ export function createProtoculture(
 			} while (now() - t0 < budgetMs);
 			return false;
 		},
+		within: () => [],
+		kindOf: () => 'crystal',
+		mirror() {},
 		left: (id) => inBuilding(id).filter((p) => !collected.has(p.id) && shown(p)),
 		step(x, y, z) {
 			const got: Pickup[] = [];

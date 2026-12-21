@@ -180,6 +180,8 @@ import {
 	type WindowCut
 } from './guardian/windowCut';
 import type { WindowDoll } from './city/windowDolls';
+import type { PickupKind } from './city/protoculture';
+import type { DollOpen, PickupSource } from './onfoot/protoculture';
 import { nearBreach, type SpaceThrustTuning } from './guardian/space';
 import { floorAt, floorSpot, LEG_REACH, underFloor, type Floor } from './guardian/floor';
 import { clearLine, createAlert, noises, shotFrom, type Noise } from './guide/alert';
@@ -827,13 +829,20 @@ export interface RunRules {
 	 * tape is the run's own. Absent or null: only the tape.
 	 */
 	readonly reach?: {
-		readonly targets: (at: Vec3, radius: number) => readonly ReachTarget[];
+		/** `open` says which dolls are still to take (#2425, core/run `dollShown`). */
+		readonly targets: (at: Vec3, radius: number, open?: DollOpen) => readonly ReachTarget[];
 		/**
 		 * The window dolls still to take (#1483, city/windowDolls): what
 		 * glints, and the cut's eye for each. Absent: none.
 		 */
-		readonly windows?: () => readonly WindowDoll[];
+		readonly windows?: (open?: DollOpen) => readonly WindowDoll[];
 	} | null;
+	/**
+	 * Protoculture pickups (#361, #2425): where they lie, for the step to pick
+	 * up what the pilot walks into (`pickedUp`). Placement only: what is
+	 * taken is the run's (`Run.collected`). Absent or null: none.
+	 */
+	readonly pickups?: { readonly source: PickupSource } | null;
 	/**
 	 * Whether this world plays cut scenes (#1599; guardian/windowCut
 	 * `playsCutScenes`, the one check). Absent or true: it does (single
@@ -1088,6 +1097,12 @@ export interface Run {
 	 * ids taken (each paid once); absent or null without the economy's order.
 	 */
 	readonly dolls?: (RunDolls & { readonly taken: readonly string[] }) | null;
+	/**
+	 * The protoculture picked up this run (#361, #2425), by id: walked into on
+	 * foot, taken by a Battloid's hand or by setting down beside a rooftop
+	 * doll. Each once (`pickedUp`). Absent: none yet.
+	 */
+	readonly collected?: readonly string[];
 }
 
 /**
@@ -1397,6 +1412,18 @@ export interface RunStep {
 	 * `take`), which pays it through the `collect` act.
 	 */
 	readonly roofDoll?: string;
+	/**
+	 * The protoculture picked up this step (#2425, `pickedUp`): what, and
+	 * where, for the chime, the burst and the pickup word. Absent: none.
+	 */
+	readonly collected?: readonly PickedUp[];
+}
+
+/** A pickup taken this step (#2425): its id, its kind and where it was. */
+export interface PickedUp {
+	readonly id: string;
+	readonly kind: PickupKind;
+	readonly at: Vec3;
 }
 
 /**
@@ -3866,6 +3893,17 @@ function shop(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 	}
 	if (store) return { ...step, run, store };
 	return run === step.run ? step : { ...step, run };
+}
+
+/**
+ * Protoculture picked up this step (#361, #701, #1822, #2425): walked into
+ * on foot, closed on by a Battloid's hand (`reached`), or a rooftop doll set
+ * down beside (`roofDoll`). Each id once a run, into `Run.collected`, paid
+ * as `collectDoll` pays it, and said in `collected`.
+ */
+export function pickedUp(step: RunStep, rules: RunRules): RunStep {
+	void rules;
+	return step;
 }
 
 /**
