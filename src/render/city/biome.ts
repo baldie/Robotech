@@ -102,6 +102,8 @@ import { pickCeilingDust } from '../../core/onfoot/ceilingDust';
 import { createCeilingDustView, type CeilingDustView } from './ceilingDustView';
 import { isLantern, pickLanterns } from '../../core/city/lanterns';
 import { createLanternView, type LanternView } from './lanternView';
+import { createCarHopView, type CarHopView } from './carHopView';
+import { pickCarHop } from '../../core/city/carHop';
 import { pickShelves } from '../../core/onfoot/shelfGoods';
 import { createShelfGoodsView, type ShelfGoodsView } from './shelfGoodsView';
 import { prefersReducedMotion } from '../motes';
@@ -307,6 +309,11 @@ export interface CityBiome {
 	 * with `?lanterns=off` or reduced motion they hang still.
 	 */
 	readonly lanterns: LanternView | null;
+	/**
+	 * Car hop (#2404, Experimental `?carhop=on`, off by default): every mecha
+	 * footfall makes the parked cars near it hop on their springs. Null when off.
+	 */
+	readonly carHop: CarHopView | null;
 	/**
 	 * Shelves that shake (#1061, standard since #1305): the shop units'
 	 * stocked shelves, whose goods every shake knocks off. Null with
@@ -703,6 +710,16 @@ export function loadCityBiome(
 				fallen: ruins ? (id) => ruins.health(id).stage === 'fallen' : undefined
 			})
 		: null;
+	// Car hop (#2404, Experimental): whole parked cars hop under a mecha's feet; a dented,
+	// burning, blown, driven or carried one (the breakables clear a moved car) stays put.
+	const carHop = pickCarHop(search)
+		? createCarHopView(props, {
+				still: (p) =>
+					!gone.has(p) &&
+					(!breakables ||
+						(!breakables.isDown(p) && !breakables.isCleared(p) && !breakables.isBurning(p)))
+			})
+		: null;
 	// Drivable cars (#810, standard since #1385; `?drive=off` the kill switch): by id, as the
 	// rules count them; each one's state the breakables hold.
 	const drivable = pickDrive(search) && breakables ? drivablePlacements(drivingStock(sim)) : [];
@@ -830,6 +847,7 @@ export function loadCityBiome(
 		ceilingDust,
 		ceilingLights,
 		lanterns,
+		carHop,
 		shelfGoods,
 		// Where each run's supplies lie and the spare's bays (#835 slice 5, core/city/simSupplies):
 		// asked of the sim side, as a server's rules ask it.

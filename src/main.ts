@@ -489,6 +489,8 @@ import {
 } from './core/city/shipHits';
 import type { ShipHitAudio } from './ui/shipHitAudio';
 import type { LanternView } from './render/city/lanternView';
+import type { CarHopView } from './render/city/carHopView';
+import { CAR_HOP, craftHopWeight } from './core/city/carHop';
 import type { ShelfGoodsView } from './render/city/shelfGoodsView';
 import { roomLanterns } from './render/city/roomLanterns';
 import { pickBlastDoors } from './core/audio/blastDoors';
@@ -2201,6 +2203,11 @@ function lanternsNow(): LanternView | null {
 	if (rules === spaceRules) return null;
 	return cityHere()?.lanterns ?? null;
 }
+/** Car hop (#2404, Experimental) while the run is in the city and it is on, else null: every mecha footfall hops the parked cars. */
+function carHopNow(): CarHopView | null {
+	if (rules === spaceRules) return null;
+	return cityHere()?.carHop ?? null;
+}
 /** The shop shelves (#1061, Options > Experimental > Shelves shake) while the run is in the city, else null. */
 function shelvesNow(): ShelfGoodsView | null {
 	if (rules === spaceRules) return null;
@@ -2788,6 +2795,13 @@ function stepCity(ms: number) {
 	glassNow()?.step(ms);
 	// The lanterns swing on (#1056), view-only, on the step's clock.
 	lanternsNow()?.step(ms);
+	// The parked cars hopping under a mecha's feet (#2404): the same.
+	const hop = carHopNow();
+	if (hop) {
+		hop.step(ms);
+		// Counted for a headless check (#2404): footfalls felt, cars hopped.
+		document.body.dataset['carHops'] = `${hop.counts.kicks}:${hop.counts.cars}`;
+	}
 	roomLanterns.step(ms);
 	// The shop shelves (#1061): stocked as the pilot comes to a shop, their knocked goods falling.
 	shelvesNow()?.step(ms, feet);
@@ -3689,6 +3703,8 @@ function reset(again = false) {
 	cityHere()?.ceilingDust?.reset();
 	// The lanterns (#1056): every one still, and hung again.
 	cityHere()?.lanterns?.reset();
+	// Car hop (#2404): every car still.
+	cityHere()?.carHop?.reset();
 	roomLanterns.reset();
 	// The shop shelves (#1061): every shop stocked again.
 	cityHere()?.shelfGoods?.reset();
@@ -4324,6 +4340,11 @@ engine.runRenderLoop(() => {
 		// Every foe's footfall swings the shotengai's lanterns near it, by its weight (#1056).
 		const lanterns = lanternsNow();
 		if (lanterns) for (const e of stomps) lanterns.kick('step', e.at, stompScale(e));
+		// And hops the parked cars near its feet (#2404, Experimental), by the same weight.
+		const hop = carHopNow();
+		if (hop)
+			for (const e of stomps)
+				hop.kick({ ...e.at, y: e.at.y - standOf(e.who.model) }, stompScale(e));
 		// On foot (#791): the ground shakes under the pilot for a building near them hit
 		// and for each footfall nearby, one kick per step, never stacked on the other shakes.
 		if (run.foot && footShakeScale > 0) {
@@ -4462,6 +4483,8 @@ engine.runRenderLoop(() => {
 			if (b.footfall) foeHeard.push({ kind: 'step', at: b.footfall });
 			// The Destroid's feet (#927) swing the lanterns blocks away (#1056).
 			if (b.footfall) lanternsNow()?.kick('giant', b.footfall);
+			// And hop the parked cars round them (#2404): 378 t, felt further than a pod's step.
+			if (b.footfall) carHopNow()?.kick(b.footfall, CAR_HOP.giant);
 			if (b.launched?.length) {
 				engineSound.missileLaunch();
 				for (const at of b.launched.slice(0, 1)) boom(at, { size: BOOM_SIZE.hull });
@@ -4501,6 +4524,16 @@ engine.runRenderLoop(() => {
 				if (landed) glass('landing', foot, (landed.sound - 0.55) / 0.45);
 				else glass('stomp', foot, hit.sound);
 			}
+			// The parked cars by its feet hop (#2404, Experimental): Guardian's and Battloid's both.
+			const hop = hit && carHopNow();
+			if (hop)
+				hop.kick(
+					{
+						...run.craft.position,
+						y: run.craft.position.y - machineBody(run, rules.guardian.tuning).below
+					},
+					craftHopWeight(landed ? landed.sound : null)
+				);
 			if (hit) {
 				thud = kick(thud, hit.shake);
 				// David's film footstep (#310), heavier for a landing.

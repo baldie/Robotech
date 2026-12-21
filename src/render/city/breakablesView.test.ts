@@ -14,6 +14,7 @@ function fakeProps(placements: Placement[] = [car]) {
 		ready: Promise.resolve(),
 		setPoser: vi.fn(),
 		setSwing: vi.fn(),
+		setNudge: vi.fn(),
 		setCharrer: vi.fn(),
 		setHazard: vi.fn(),
 		setGone: vi.fn(),
