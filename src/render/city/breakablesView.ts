@@ -21,6 +21,10 @@
 // pops its transformer, and its street's lamps die one by one
 // (core/city/blackout). The pop is an event for main.ts's sparks and the ear;
 // a lamp out is -1 in the same per-instance char: no mesh, no draw call.
+//
+// Signals still running (#2406, Experimental): a traffic signal's lens shows
+// its aspect (core/city/signals) by the steps' clock, blinking amber once it
+// is down and dark once its block's power is cut: below -1 in the same char.
 import type { Scene } from '@babylonjs/core/scene';
 import type { Placement } from '../../core/city/dressing';
 import {
@@ -45,6 +49,7 @@ import { CAR_ALARM, CAR_ALARM_SHARE, CarAlarms, hasCarAlarm } from '../../core/a
 import { CAR_BLAST, CarDamage } from '../../core/city/carBlast';
 import { hazardsLit } from '../../core/city/hazards';
 import { Blackout, isStreetLamp, isTransformerPole, transformerAt } from '../../core/city/blackout';
+import { isSignal, SIGNAL_CHAR, SIGNALS, signalAspect, type Aspect } from '../../core/city/signals';
 import type { Vec3 } from '../../core/math';
 import type { Box } from '../../core/collision/proxy';
 import type { CityProps } from './props';
@@ -138,10 +143,13 @@ export function createBreakablesKit(
 		fire = null,
 		blast = null,
 		gone = new Set<Placement>(),
-		world = null
+		world = null,
+		signals = false
 	}: {
 		lowPower: boolean;
 		alarms?: boolean;
+		/** Signals still running (#2406, the Options toggle): the signals' lenses cycle. */
+		signals?: boolean;
 		/**
 		 * The city's seed (#1327): with each car's index in the placements, it
 		 * decides which cars have an alarm (`hasCarAlarm`, one in four).
@@ -190,6 +198,16 @@ export function createBreakablesKit(
 	let pops: Vec3[] = [];
 	let popped: Placement[] = [];
 	let now = 0;
+	// Signals still running (#2406): every signal, the aspect each was last drawn with
+	// (a view's cache, read again from the clock, its fall and the blackout each frame).
+	const signalProps = signals ? props.placements.filter((p) => isSignal(p.item)) : [];
+	const signalItems = new Set(signalProps.map((p) => p.item));
+	const shown: (Aspect | undefined)[] = signalProps.map(() => undefined);
+	const aspectOf = (p: Placement): Aspect =>
+		signalAspect(p, now, {
+			downAt: core.count ? core.stateOf(p)?.at : undefined,
+			darkAt: blackout.any ? blackout.cutAt(p, SIGNALS.lampSpacingM) : undefined
+		});
 	/** The steps' clock when last drawn: a frame draws the time stepped since. */
 	let drawn = 0;
 	/** Since the last frame: the cars a round or missile rang on, and the props that began to break. */
@@ -215,6 +233,7 @@ export function createBreakablesKit(
 	// A tree's char (#480), a street lamp's power cut (#1055) below zero, and a
 	// crushed car's wreck (#1335, core wreckOf: charcoal, wheels gone, glass broken), in one channel.
 	props.setCharrer((p) => {
+		if (signalItems.size && isSignal(p.item)) return SIGNAL_CHAR[aspectOf(p)];
 		if (blackout.any && isStreetLamp(p.item) && !blackout.light(p, now)) return -1;
 		if (!core.count) return 0;
 		const s = core.stateOf(p);
@@ -383,6 +402,16 @@ export function createBreakablesKit(
 			}
 			// The lamps flickering out (#1055): written while they change, then never again.
 			for (const item of blackout.changed(now)) items.add(item);
+			// The signals (#2406): written again when any one's aspect changes.
+			let turned = false;
+			signalProps.forEach((p, i) => {
+				const a = aspectOf(p);
+				if (a !== shown[i]) {
+					shown[i] = a;
+					turned = true;
+				}
+			});
+			if (turned) for (const item of signalItems) items.add(item);
 			// A heap gone (#1210): the prop out, its heap in.
 			for (const p of heaped) {
 				items.add(p.item);

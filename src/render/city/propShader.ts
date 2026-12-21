@@ -30,6 +30,7 @@ import { shade, SHADOW_DECL, type ShadeMode } from './shadowShader';
 import { COVER_AT, COVER_DECL, COVER_HAZE } from './cover';
 import { HAZARDS } from '../../core/city/hazards';
 import { CAR_WRECK } from '../../core/city/breakables';
+import { SIGNALS } from '../../core/city/signals';
 import { LIVERY_GLSL } from './pilotLivery';
 import { GLINT_GLSL, GLINT_RGB, INK_GLSL } from './sheen';
 
@@ -122,6 +123,19 @@ export const CHAR_BODY = [0.1, 0.092, 0.095] as const;
  * their colour: a dead bulb, grey glass. Taste call (colour-lighting): a guess.
  */
 export const LAMP_OUT = 0.45;
+
+/**
+ * The Mega Kit signal's lenses (#2406), by their baked vertex colour: the red
+ * one is a lit part (vertex alpha 0), the amber and green ones painted. Read
+ * off `megaprops/signal`; the old kit's signal has only its lit lens.
+ */
+export const SIGNAL_LENSES = {
+	amber: [0.41, 0.36, 0.24],
+	green: [0.23, 0.35, 0.31]
+} as const;
+
+/** A colour as a GLSL vec3 literal. */
+const vec3 = (rgb: readonly number[]) => `vec3(${rgb.map((v) => v.toFixed(3)).join(', ')})`;
 
 export const propFragment = (mode: ShadeMode): string => /* glsl */ `
 #extension GL_OES_standard_derivatives : enable
@@ -238,10 +252,27 @@ void main() {
 	if (banded > 0.5)
 		albedo = mix(albedo, vec3(${CHAR_BODY.map((v) => v.toFixed(3)).join(', ')}) + albedo * 0.08, max(vChar, 0.0));
 #endif
-	// A street lamp out (#1055, a char below zero): its lit parts dull and banded, a dead bulb.
-	if (vChar < -0.5 && banded < 0.5) {
+	// A street lamp out (#1055, a char of -1): its lit parts dull and banded, a dead bulb.
+	if (vChar < -0.5 && vChar > -1.5 && banded < 0.5) {
 		albedo *= ${LAMP_OUT.toFixed(2)};
 		banded = 1.0;
+	}
+	// A traffic signal still running (#2406, core/city/signals SIGNAL_CHAR, below -1): the lens
+	// its aspect names lit, drawn as a light; the others as they are, the red one dull. The
+	// lenses are told by the kit's vertex colour (SIGNAL_LENSES): red the lit part, amber and
+	// green painted. Dark, it is -1: a dead lamp, as above.
+	if (vChar < -1.5) {
+		float aspect = vChar > -2.5 ? 0.0 : vChar > -3.5 ? 1.0 : 2.0;
+		float lens = banded < 0.5 ? 0.0
+			: distance(vColor.rgb, ${vec3(SIGNAL_LENSES.amber)}) < 0.04 ? 1.0
+			: distance(vColor.rgb, ${vec3(SIGNAL_LENSES.green)}) < 0.04 ? 2.0 : -1.0;
+		if (lens > -0.5 && abs(lens - aspect) < 0.5) {
+			albedo = aspect < 0.5 ? ${vec3(SIGNALS.red)} : aspect < 1.5 ? ${vec3(SIGNALS.amber)} : ${vec3(SIGNALS.green)};
+			banded = 0.0;
+		} else if (lens > -0.5 && lens < 0.5) {
+			albedo *= ${LAMP_OUT.toFixed(2)};
+			banded = 1.0;
+		}
 	}
 #endif
 	vec3 color = albedo;
