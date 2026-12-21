@@ -431,6 +431,7 @@ import { reachArm, reachLean } from './core/guardian/reach';
 import {
 	GRAPPLE_FELT,
 	gripHands,
+	gripStrain,
 	slamShake,
 	type GrappleTuning,
 	type Grip
@@ -558,7 +559,8 @@ import {
 import { collapseShot, type CollapseView } from './core/camera/collapseShot';
 import { createInkPanel } from './render/inkPanel';
 import { createFrameClock } from './render/frameClock';
-import { length, rotateVector, sub } from './core/math';
+import { length, multiply, rotateVector, sub } from './core/math';
+import { headingOf as craftHeading } from './core/onfoot/shape';
 import { stretchedBy, wakeShiver } from './core/mission/slipstream';
 import { speedLinesActive } from './core/feel/speedLines';
 import { createSpeedLines } from './ui/hud/speedLines';
@@ -2744,12 +2746,49 @@ function grappleFelt(step: ReturnType<typeof stepRun>) {
 	}
 }
 /**
- * The Battloid's hand on the foe it grips (#2355): the reach's arm (#701) out
- * to the foe where core holds it, closing as the grip starts. Read only.
+ * The Battloid and the foe it grips straining against each other (#2418,
+ * core/guardian/grapple `gripStrain`): both pushed along its facing toward
+ * whoever is losing the ring, shaking across it and twisting, each the other
+ * way. Only where they are drawn; core's bodies stay put. Read only.
  */
-function gripReach(grip: Grip, tuning: GrappleTuning) {
+function strainNow(alpha: number): {
+	foe: object;
+	craft: Vec3;
+	at: Vec3;
+	twist: number;
+} | null {
+	const grip = run.mode?.grip;
+	const tuning = rules.guardian?.tuning.grapple;
+	if (!grip || !tuning) return null;
 	const foe = foeById(run, grip.foe);
-	return foe ? { amount: gripHands(grip, tuning), target: foe.position, lean: 0 } : null;
+	if (!foe) return null;
+	const h = craftHeading(run.craft);
+	const s = gripStrain(grip, grip.ms + alpha * STEP_MS, tuning, prefersReducedMotion() ? 0 : 1);
+	const f = { x: Math.sin(h), z: Math.cos(h) };
+	const right = { x: f.z, z: -f.x };
+	return {
+		foe,
+		craft: { x: f.x * s.push + right.x * s.shake, y: 0, z: f.z * s.push + right.z * s.shake },
+		at: { x: f.x * s.push - right.x * s.shake, y: 0, z: f.z * s.push - right.z * s.shake },
+		twist: s.twist
+	};
+}
+/** `q` turned `angle` radians about up (#2418: the strain's twist). */
+function twisted(q: Quat, angle: number): Quat {
+	return angle ? multiply({ x: 0, y: Math.sin(angle / 2), z: 0, w: Math.cos(angle / 2) }, q) : q;
+}
+/** `p` moved by `by`. */
+const shifted = (p: Vec3, by: Vec3): Vec3 => ({ x: p.x + by.x, y: p.y + by.y, z: p.z + by.z });
+/**
+ * The Battloid's hand on the foe it grips (#2355): the reach's arm (#701) out
+ * to the foe where core holds it, closing as the grip starts. Read only. The
+ * strain (#2418) moves the foe where it is drawn, and the hand with it.
+ */
+function gripReach(grip: Grip, tuning: GrappleTuning, strain: ReturnType<typeof strainNow>) {
+	const foe = foeById(run, grip.foe);
+	if (!foe) return null;
+	const target = strain && strain.foe === foe ? shifted(foe.position, strain.at) : foe.position;
+	return { amount: gripHands(grip, tuning), target, lean: 0 };
 }
 /** The Battloid's hand on the car it carries (#2356): the reach's arm (#701) out to it, where core holds it. Read only. */
 function carryReach(id: number) {
@@ -3574,8 +3613,10 @@ function useFrame(offer: ExitOffer, fighter: boolean, drive: DriveOffer = null) 
 	const held = holdOffer(offer) && input.exitHeld();
 	const device = hudDevice();
 	labelThumbButtons(keyedButtons, device, fighter);
-	if (chips) return chipFrame(offer, drive, device, fill);
-	const view = useView(offer, device, held, fill);
+	// The grapple's ring (#2418): the mash's meter, core's grip, the whole grip long.
+	const mash = run.mode?.grip?.fill ?? null;
+	if (chips) return chipFrame(offer, drive, device, fill, mash);
+	const view = useView(offer, device, held, fill, mash);
 	repairRadial.show(view);
 	repairRadialEl?.classList.toggle('tap', !!view && input.device === 'touch');
 	if (useShown && !view) usePresses?.release();
@@ -3586,9 +3627,15 @@ function useFrame(offer: ExitOffer, fighter: boolean, drive: DriveOffer = null) 
  * its tap), and Transform's two chips in the column, their words where a tap
  * and a hold take you and the hold's ring filling as it is held.
  */
-function chipFrame(offer: ExitOffer, drive: DriveOffer, device: InputDevice, fill: number) {
+function chipFrame(
+	offer: ExitOffer,
+	drive: DriveOffer,
+	device: InputDevice,
+	fill: number,
+	mash: number | null
+) {
 	const held = input.exitHeld();
-	centreChips = useChips(offer, drive, device, held, fill);
+	centreChips = useChips(offer, drive, device, held, fill, mash);
 	const touch = input.device === 'touch';
 	const views = [centreChips[0], centreChips[1]];
 	[repairRadial, useHold].forEach((radial, i) => {
@@ -5044,11 +5091,15 @@ engine.runRenderLoop(() => {
 		y: lead.before.y + (lead.position.y - lead.before.y) * alpha,
 		z: lead.before.z + (lead.position.z - lead.before.z) * alpha
 	};
+	// The foe in the Battloid's grip strains against it (#2418), where it is drawn.
+	const strain = strainNow(alpha);
+	const strained = (foe: object) => (strain && strain.foe === foe ? strain : null);
+	const leadStrain = lead && strained(lead);
 	if (lead)
 		game.mission.lead(
-			lead.before,
-			lead.position,
-			lead.orientation,
+			leadStrain ? shifted(lead.before, leadStrain.at) : lead.before,
+			leadStrain ? shifted(lead.position, leadStrain.at) : lead.position,
+			leadStrain ? twisted(lead.orientation, -leadStrain.twist) : lead.orientation,
 			alpha,
 			lead.moving,
 			foeLook(lead, pods, podWalk, alpha, rauRig)
@@ -5075,13 +5126,16 @@ engine.runRenderLoop(() => {
 	game.mission.escorts(
 		(run.waves?.escorts ?? [])
 			.filter((foe) => leadAlive(foe))
-			.map((foe) => ({
-				before: foe.before,
-				now: foe.position,
-				orientation: foe.orientation,
-				moving: foe.moving,
-				look: foeLook(foe, pods, podWalk, alpha, rauRig)
-			})),
+			.map((foe) => {
+				const st = strained(foe);
+				return {
+					before: st ? shifted(foe.before, st.at) : foe.before,
+					now: st ? shifted(foe.position, st.at) : foe.position,
+					orientation: st ? twisted(foe.orientation, -st.twist) : foe.orientation,
+					moving: foe.moving,
+					look: foeLook(foe, pods, podWalk, alpha, rauRig)
+				};
+			}),
 		alpha
 	);
 	// Plain hull until the breach is torn open (#390); with ?wounded=off it is always there, as before.
@@ -5871,7 +5925,13 @@ engine.runRenderLoop(() => {
 			game.render(
 				{
 					...pose,
-					orientation: drawnOrientation
+					// Straining against the foe it grips (#2418): pushed, shaken and twisted where it is drawn.
+					...(strain
+						? {
+								position: shifted(pose.position, strain.craft),
+								orientation: twisted(drawnOrientation, strain.twist)
+							}
+						: { orientation: drawnOrientation })
 				},
 				drawn,
 				thrust,
@@ -5886,7 +5946,7 @@ engine.runRenderLoop(() => {
 						// The left hand out to the opening (#701), or on the foe it grips (#2355).
 						reach:
 							run.mode.grip && rules.guardian.tuning.grapple
-								? gripReach(run.mode.grip, rules.guardian.tuning.grapple)
+								? gripReach(run.mode.grip, rules.guardian.tuning.grapple, strain)
 								: run.mode.carry
 									? carryReach(run.mode.carry.car)
 									: run.mode.reach && rules.guardian.tuning.reach
