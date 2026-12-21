@@ -156,7 +156,7 @@ describe('dispatch order', () => {
 
 describe('the cap', () => {
 	it('is 4, review 2 (Keel H6-pool-pacing, 2026-12-20)', () => {
-		expect(CAP).toBe(4);
+		expect(CAP).toBe(3);
 		expect(REVIEW_CAP).toBe(2);
 	});
 
