@@ -84,6 +84,14 @@ export interface Skill {
 	readonly tactics: number;
 
 	/**
+	 * Aim (#2353): whether it fires on a quarry it sees only through glass, out
+	 * past a building's windows or in at one. False: it watches and closes in,
+	 * but holds its fire till it has you in the open. Absent: it fires, as
+	 * before. The officer's own shot in at a window is guide/roam `firesThroughGlass`.
+	 */
+	readonly glassAim?: boolean;
+
+	/**
 	 * Speed (#1953, `CLIMB`): its move and turn speed as a share of its body's,
 	 * set by its edge. Absent: 1, its body's own.
 	 */
@@ -141,7 +149,9 @@ export const GRUNT: Skill = {
 	// It forgets you in half the time and looks where it had you for under half as long: 6.5 s to give up, not 14.
 	lostMs: 2500,
 	heardMs: 4000,
-	tactics: 0.35
+	tactics: 0.35,
+	// It sees you past the glass but does not know to shoot through it (#2353): it comes round.
+	glassAim: false
 };
 
 /**
@@ -306,6 +316,8 @@ export interface Skilled {
 	readonly roundWeight: number;
 	/** How well its burst follows a moving quarry (#1390, `Skill.track`). */
 	readonly track: number;
+	/** Whether it fires on a quarry it sees only through glass (#2353, `Skill.glassAim`). */
+	readonly glassAim: boolean;
 }
 
 const MADE = new WeakMap<RoamRules, Map<Skill, Skilled>>();
@@ -326,7 +338,7 @@ export function skilled(rules: RoamRules, role: Role | undefined, edge = 0, ace 
 	if (!out) {
 		out =
 			skill === FULL
-				? { rules, spread: 0, tactics: 1, roundWeight: 1, track: 0 }
+				? { rules, spread: 0, tactics: 1, roundWeight: 1, track: 0, glassAim: true }
 				: apply(rules, skill);
 		made.set(skill, out);
 	}
@@ -362,7 +374,8 @@ function apply(rules: RoamRules, s: Skill): Skilled {
 		spread: s.spread,
 		tactics: s.tactics,
 		roundWeight: s.roundWeight,
-		track: s.track
+		track: s.track,
+		glassAim: s.glassAim !== false
 	};
 }
 

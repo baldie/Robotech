@@ -95,9 +95,11 @@ describe('sight through windows (#731)', () => {
 		expect(sightLine(roam, { x: 15, y: 60, z: 15 }, chest(15, 15))).toBe('blocked');
 	});
 
-	it('never through the building, in at one window and out at another', () => {
+	it('across the building, in at one window and out at another (#2353, reversing #731)', () => {
 		const far = { x: GLASS_X, y: 13.5, z: 70 };
-		expect(sightLine(roam, street(GLASS_X), far)).toBe('blocked');
+		expect(sightLine(roam, street(GLASS_X), far)).toBe('across');
+		// ...never out through the wall beside it.
+		expect(sightLine(roam, street(WALL_X), { ...far, x: WALL_X })).toBe('blocked');
 	});
 
 	it('a pilot at the foot of a wall inside is not seen through it', () => {

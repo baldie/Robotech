@@ -765,6 +765,23 @@ export function firesThroughGlass(
 }
 
 /**
+ * Whether it may fire on what it sees now (#2353): yes, unless its look finds
+ * you only through glass (guide/alert `glimpse`) and it lacks the skill to
+ * shoot through it (`Skill.glassAim`) or its rounds cannot break glass
+ * (`foeGlass` off). A grunt sees you past a glass building and comes round;
+ * the officer and the boss open up on the panes and then on you. Out of sight,
+ * it is as before: this asks only of a sighting.
+ */
+export function aimsAcrossGlass(
+	rules: Pick<RoamRules, 'foeGlass'>,
+	skill: { readonly glassAim: boolean },
+	alert: Alert | undefined
+): boolean {
+	if (!alert?.sees || !alert.glass) return true;
+	return !!rules.foeGlass && skill.glassAim;
+}
+
+/**
  * Whether a foe of this role may shoot up a building (#1391): with `foeGlass`,
  * only the boss, and the lone intruder of a run without waves (no role: #411's,
  * the boss's own Queadluun-Rau, with no boss beside it); any, without.
@@ -1257,6 +1274,35 @@ export function inLine(w: RoamWorld, from: Vec3, quarry: Quarry): boolean {
 	);
 }
 
+/**
+ * Whether its rounds could reach the quarry from `from` through glass (#2353):
+ * `inLine`, but a building's pane on the way, intact or broken, is a way
+ * through (guide/glassRounds `roundEnd`, every pane taken as broken). Its real
+ * rounds meet the real panes: an intact one stops the round and breaks. A wall,
+ * a frame, a roof, a pillar still stops it. Weapon feasibility only: whether it
+ * sees the quarry is its eyes' (guide/alert `glimpse`). Without the city's panes, never.
+ */
+export function glassLine(w: RoamWorld, from: Vec3, quarry: Quarry): boolean {
+	const panes = w.panes;
+	if (!panes) return false;
+	const p = quarry.position;
+	const marks = quarry.afoot
+		? [
+				{ x: p.x, y: p.y + 0.9, z: p.z },
+				{ x: p.x, y: p.y + 1.6, z: p.z }
+			]
+		: [p];
+	const windows: Windows = { panes, broken: EVERY_PANE };
+	return marks.some(
+		(at) => roundEnd(w.occluders, from, overFloor(w.occluders, at), 'enemyRound', windows).reached
+	);
+}
+
+/** Every pane, as `glassLine` takes them: each one a way through. */
+const EVERY_PANE: ReadonlySet<string> = {
+	has: () => true
+} as unknown as ReadonlySet<string>;
+
 /** Whether a deck, or anything else its rounds stop on, stands between `from` and the quarry (#934, #971 S2). */
 export function deckBetween(w: RoamWorld, from: Vec3, quarry: Quarry): boolean {
 	return !inLine(w, from, quarry);
@@ -1286,10 +1332,12 @@ export function senseRoam(
 	// spotted you, and no stopping to shoot up a street while it looks for you.
 	// The officer that sees you in through a window (#1391) has you as in the open.
 	const exposed =
-		((!!quarry.wreck ||
+		(((!!quarry.wreck ||
 			(quarry.afoot && (!alert || alert.state === 'spotted') && !sheltered(w, quarry.position))) &&
-			!deckBetween(w, lead.position, quarry)) ||
-		!!glass.through;
+			(!deckBetween(w, lead.position, quarry) ||
+				(!!glass.across && glassLine(w, lead.position, quarry)))) ||
+			!!glass.through) &&
+		!glass.veiled;
 	const looking = !!alert && alert.state !== 'unaware';
 	// It has you (#585): spotted, or #411's, who always knows; or the parked machine, found.
 	const spotted = !!quarry.wreck || !alert || alert.state === 'spotted';
@@ -1319,6 +1367,10 @@ export interface SenseGlass {
 	readonly through?: boolean;
 	/** False: it may not shoot up a building (`demolishes`), so havoc never scores. Absent: it may. */
 	readonly havoc?: boolean;
+	/** It sees you only through glass and cannot shoot through it (`aimsAcrossGlass`): you are not exposed to it. */
+	readonly veiled?: boolean;
+	/** It sees you only through glass and can shoot through it: a line through panes is a line (`glassLine`). */
+	readonly across?: boolean;
 }
 
 /** How squarely, 0-1, the machine's nose is on something at `p`, and how near (`threat`, as `senseRoam` has it). */
@@ -1805,10 +1857,20 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	// window; only the boss shoots up a building.
 	const glassShot = prey === quarry && seesInside;
 	const demolish = demolishes(rules, lead.role);
+	// Seen only through glass (#2353): a foe that cannot shoot through it watches, and holds its fire.
+	const glassOnly = !glassShot && !prey.wreck && !!roamNow.alert?.sees && !!roamNow.alert.glass;
+	const veiled = glassOnly && !aimsAcrossGlass(rules, skill, roamNow.alert);
+	const glassFire = glassOnly && !veiled;
 	const brain = stepBrain(
 		roamNow.brain,
 		dtMs,
-		() => senseRoam(lead, roamNow, prey, w, { through: glassShot, havoc: demolish }),
+		() =>
+			senseRoam(lead, roamNow, prey, w, {
+				through: glassShot,
+				havoc: demolish,
+				veiled,
+				across: glassFire
+			}),
 		roamTree(rules.behaviour),
 		rules.brain
 	);
@@ -2319,7 +2381,13 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 		guns,
 		skill.roundWeight,
 		skill.track,
-		{ hold: blind, shot: glassShot, windows: windowsOf(rules), demolish }
+		{
+			hold: blind || veiled,
+			shot: glassShot,
+			across: glassFire,
+			windows: windowsOf(rules),
+			demolish
+		}
 	);
 	// Ms since it last fired on a hunt (#1150, guide/retell).
 	const firedMs =
@@ -2921,7 +2989,7 @@ function fire(
 		!glass.hold &&
 		action === 'hunt' &&
 		(((!!quarry.wreck || (known && (machine || !sheltered(w, quarry.position)))) &&
-			!deckBetween(w, muzzle, quarry)) ||
+			(!deckBetween(w, muzzle, quarry) || (!!glass.across && glassLine(w, muzzle, quarry)))) ||
 			// The officer sees the pilot in through a window (#1391): it fires on them there.
 			!!glass.shot);
 	const windows = glass.windows ?? null;
@@ -3094,6 +3162,8 @@ interface FireGlass {
 	readonly hold?: boolean;
 	/** It fires on a pilot it sees in through a window (`firesThroughGlass`). */
 	readonly shot?: boolean;
+	/** It sees the quarry only across glass and can shoot through it (#2353): a line through panes is a line (`glassLine`). */
+	readonly across?: boolean;
 	/** The windows its rounds meet (`windowsOf`); none, they stop on any glass. */
 	readonly windows?: Windows | null;
 	/** False: it may not shoot up a building (`demolishes`). Absent: it may. */
