@@ -83,7 +83,14 @@ import { FLYBY, FLYBY_IDLE, stepFlyby, type Flyby, type FlybyState } from './fli
 import { driftOn, ramDamage, type RamTuning } from './collision/ram';
 import type { Box, Shape } from './collision/proxy';
 import { floorBelow, type FloorIndex } from './collision/floor';
-import { createGear, heightAbove, stepGear, type GearState, type GearTuning } from './gear/gear';
+import {
+	createGear,
+	heightAbove,
+	stepGear,
+	stowedOutOfFighter,
+	type GearState,
+	type GearTuning
+} from './gear/gear';
 import { BOOST_THRUST, thrustTarget } from './exhaust/plume';
 import type { stepGuardian } from './guardian/guardian';
 import {
@@ -1432,11 +1439,15 @@ export function createRun(
 			: null;
 	// Supplies move every run (#443): laid out afresh, a retry too.
 	const supplies = rules.meters && rules.supplies ? rules.supplies.place(drawn++) : null;
+	// A capture stood as Guardian or Battloid (#701) starts with its gear away (#2345).
 	const gear = rules.gear
-		? createGear(
-				craft.speed,
-				heightAbove(gearGround(mission, rules.gear), craft.position),
-				rules.gear.tuning
+		? stowedOutOfFighter(
+				createGear(
+					craft.speed,
+					heightAbove(gearGround(mission, rules.gear), craft.position),
+					rules.gear.tuning
+				),
+				stood ? { form: 'guardian', progress: 1, stand: 0 } : null
 			)
 		: null;
 	return stampFoes({
@@ -1696,13 +1707,15 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	return settleLying(
 		gearCued(
 			was,
-			lostWithCar(
-				was,
-				carFuses(
-					flewBy(acquired(was, alarmed(was, movedStruck(heard, rules), rules), body.run), rules),
+			gearStowed(
+				lostWithCar(
+					was,
+					carFuses(
+						flewBy(acquired(was, alarmed(was, movedStruck(heard, rules), rules), body.run), rules),
+						rules
+					),
 					rules
-				),
-				rules
+				)
 			)
 		),
 		rules
@@ -5543,6 +5556,18 @@ function bellyReach(rules: RunRules): number {
 	let reach = 0;
 	for (const ball of shape) reach = Math.max(reach, ball.radius - ball.at.y);
 	return reach;
+}
+
+/**
+ * Only a Fighter at rest has its gear out (#2345): whatever branch stepped the
+ * run (flight, Guardian, the hangar's lift, on foot), the gear is stowed with
+ * the transform out of Fighter and stays stowed in Guardian and Battloid.
+ */
+function gearStowed(step: RunStep): RunStep {
+	const { gear, mode } = step.run;
+	if (!gear) return step;
+	const stowed = stowedOutOfFighter(gear, mode);
+	return stowed === gear ? step : { ...step, run: { ...step.run, gear: stowed } };
 }
 
 /**
