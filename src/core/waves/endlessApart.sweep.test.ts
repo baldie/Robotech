@@ -49,8 +49,8 @@ describe('an endless wave of eight in the default game (#2010)', () => {
 			const r = cityRules(seed);
 			expect(r.raid?.landing).toBe(true);
 			let run = createRun(r, 'chase', 150);
-			// Wave 13 (#2252) has the cap's eight foes, the boss leading.
-			const index = 12;
+			// Wave 14 (#2252) has the cap's eight foes, the boss leading.
+			const index = 13;
 			run = {
 				...run,
 				lead: down(run.lead!),
