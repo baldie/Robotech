@@ -223,6 +223,35 @@ export interface Cassette {
 	readonly from: number | null;
 }
 
+/**
+ * When the radar marks the boomboxes (#2312). David, 2026-12-20: "not show
+ * them on the radar until you have a [Minmei] disc in your possession. That
+ * way, it's guiding you to where the disc is first, and once you have the
+ * disc, then it's guiding you to where the boombox is." So by default
+ * (`disc`) they are marked only while the disc is carried; put down, back on
+ * a shelf or playing, they are not, and the radar leads to the disc. The
+ * disc is one shared errand (#1482), so in co-op `carried` is any teammate
+ * holding it. `always` is #690's rule, marked from the start, for comparing
+ * (Options > Experimental, boomboxRadar.experiment.ts).
+ */
+export type BoomboxRadar = 'disc' | 'always';
+
+/** `?boomboxradar=always` is #690's rule; anything else is the default, `disc` (#2312). */
+export function pickBoomboxRadar(search: string): BoomboxRadar {
+	const raw = new URLSearchParams(search).get('boomboxradar')?.trim().toLowerCase();
+	// view: only what the radar and the flight marks show, never the rules.
+	return raw === 'always' ? 'always' : 'disc';
+}
+
+/** Whether the standing boomboxes are marked on the radar and from the cockpit now (#690, #2312). */
+export function boomboxesMarked(
+	phase: CassettePhase | null | undefined,
+	rule: BoomboxRadar = 'disc'
+): boolean {
+	if (rule === 'always') return phase === 'shelf' || phase === 'carried' || phase === 'dropped';
+	return phase === 'carried';
+}
+
 /** A fresh run's: every disc on its shelf, every boombox standing, one of each per shop in `sites`. */
 export function createCassette(
 	sites: Pick<CassetteSites, 'stores' | 'stereos'> | null = null

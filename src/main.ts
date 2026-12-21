@@ -79,6 +79,7 @@ import { learnedDrives } from './core/mind/enabled';
 import type { LearnedCode } from './core/mind/cityLearned';
 import {
 	CASSETTE,
+	pickBoomboxRadar,
 	cassetteShown,
 	cutsceneOn,
 	playingStereo,
@@ -341,7 +342,7 @@ import { pickTiltAll } from './core/input/touch';
 import { createGunView, DAMAGE_TRACERS, GUN_LOOK, INTRUDER_GUN_LOOK } from './render/gun';
 import { pickGunFx } from './core/gun/fx';
 import { createMissileView } from './render/missiles';
-import { createWingtipTrailsView, pickWingtipLook } from './render/wingtipTrails';
+import { createWingtipTrailsView } from './render/wingtipTrails';
 import { createMetalSparksView, METAL_SPARKS, pickMetalSparks } from './render/metalSparks';
 import { MISSILE } from './core/missile/missile';
 import { blastPoints } from './core/missile/dumbfire';
@@ -469,7 +470,7 @@ import {
 } from './core/camera/shotCam';
 import { miaHushed, pickMiaHush } from './core/audio/miaHush';
 import { landsOn, pickMuffle } from './core/audio/muffle';
-import { inTunnel, pickTunnelAudio } from './core/audio/tunnel';
+import { inTunnel } from './core/audio/tunnel';
 import { tunnelOf } from './core/city/tunnel';
 import {
 	pickShipHits,
@@ -760,8 +761,6 @@ const miaHushOn = pickMiaHush(search);
 // Muffled indoors (#719, standard since #919): the battle outside goes dull through
 // the walls with the pilot on foot under a roof. `?muffle=off` is its kill switch.
 const muffleOn = pickMuffle(search);
-// Boulevard tunnel acoustics (#2225): concrete slapback + low-mid body boost inside the tunnel.
-const tunnelAudioOn = pickTunnelAudio(search);
 /** The building the pilot is hiding in, as the muffle last heard it, and its city's roam world; null outdoors. */
 let muffleHome: { world: RoamRules['world']; building: number } | null = null;
 // Ship hits outside (#743, standard since #919): `?shiphits=off` is its kill switch.
@@ -1554,10 +1553,9 @@ const gunView = createGunView(game.scene, GUN_LOOK, gunFx);
 const intruderGunView = createGunView(game.scene, INTRUDER_GUN_LOOK, gunFx);
 // The missiles' smoke, heads and bursts (#221): two draw calls, pooled.
 const missileView = createMissileView(game.scene, { lowPower: isLowPower() });
-// Cel-inked wingtip condensation ribbons (#2143, standard since #2250; its look #2277).
+// Soft wingtip condensation ribbons (#2143, standard since #2250; soft look settled on #2270).
 const wingtipTrails = createWingtipTrailsView(game.scene, {
-	lowPower: isLowPower(),
-	look: pickWingtipLook(search)
+	lowPower: isLowPower()
 });
 // The Low Poly VFX Kit's metal sparks (#2175, Experimental choice `?metalsparks=`):
 // trailing a driven car's scrape, bursting from a dying ceiling light.
@@ -2046,6 +2044,8 @@ const songNoteOn = pickSongNote(search);
 const songMarks = createSongMarks(songMarkElement(hud));
 const machineMarker = createMachineMark(hud);
 // Minmei's disc and the stereo while you fly (#690); `?shopmark=off` the debug kill switch.
+// When the boomboxes are marked from the cockpit (#2312), as on the scope.
+const boomboxRadar = pickBoomboxRadar(search);
 const shopMarker = createShopMarks(pickShopMarks(search) ? shopMarkElement(hud) : () => null);
 /**
  * First contact this pass (#221 review): the Missiles button waits for it, so
@@ -4703,7 +4703,7 @@ engine.runRenderLoop(() => {
 		if (document.body.dataset['muffle'] !== said) document.body.dataset['muffle'] = said;
 	}
 	// Boulevard tunnel acoustics (#2225): shift engine, gunfire, footsteps, and car audio inside the tunnel.
-	if (tunnelAudioOn) {
+	{
 		const tunnel = cityNow ? tunnelOf(cityNow.layout) : null;
 		const inside = !!(tunnel && inTunnel(tunnel, pilotNow?.position ?? run.craft.position));
 		engineSound.tunnel(inside);
@@ -5824,7 +5824,8 @@ engine.runRenderLoop(() => {
 	const shopsShown = shopMarks(shopKit && shopSites ? run.cassette?.phase : null, {
 		flying: caps.body === 'machine' && !run.autopilot,
 		ended: ended !== null,
-		beacon: rules.beacon ? (run.beacon?.phase ?? null) : null
+		beacon: rules.beacon ? (run.beacon?.phase ?? null) : null,
+		boomboxes: boomboxRadar
 	}).flatMap((kind) => {
 		const at =
 			kind === 'beacon'

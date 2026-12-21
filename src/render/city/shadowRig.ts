@@ -64,7 +64,7 @@ import { gatherWorldCasters, WORLD_BUDGET, WORLD_BUDGET_LOW_POWER } from './worl
 import { cityRigCasts } from '../shadowPolicy';
 import { castFocus } from './shadowFocus';
 import { MapState, type Drawn } from './shadowRefresh';
-import { shadowTone, type ShadowMood } from './shadowLook';
+import { shadowTone } from './shadowLook';
 import { BAKED_AO_STRENGTH, bakeOpenness } from './ambient';
 import {
 	boxInSquare,
@@ -85,12 +85,8 @@ export interface RigOptions {
 	readonly look: CityLook;
 	/** The depots' comms masts cast (#1617): false with `?depotmast=off`, which takes them away. */
 	readonly masts?: boolean;
-	/** The shadows' tint (#2247, Shadow mood): today's by default. */
-	readonly mood?: ShadowMood;
 	/** Cel shadows (#2247): one hard compare and a darker tone. Off by default. */
 	readonly cel?: boolean;
-	/** City shading, baked (#2303, ambient.ts): the street's open sky in the field's blue. Off by default. */
-	readonly bakedAo?: boolean;
 }
 
 /** What the rig costs a frame, for the numbers in the PR and the debug log. */
@@ -146,7 +142,7 @@ const sourceOf = (mesh: AbstractMesh): AbstractMesh =>
 export function createShadowRig(
 	scene: Scene,
 	layout: CityLayout,
-	{ lowPower, look, masts = true, mood = 'today', cel = false, bakedAo = false }: RigOptions
+	{ lowPower, look, masts = true, cel = false }: RigOptions
 ): ShadowRig {
 	const engine = scene.getEngine();
 	const cascades = cascadesFor(lowPower, engine.version >= 2);
@@ -157,8 +153,8 @@ export function createShadowRig(
 
 	// The street's contact field.
 	const data = contactField(buildingFeet(layout), []);
-	// City shading, baked (#2303): worked out once here; blue stays 255 (open) while it is off.
-	if (bakedAo) bakeOpenness(data, layout);
+	// City shading, baked (#2303, standard): worked out once here.
+	bakeOpenness(data, layout);
 	const contact = new RawTexture(
 		data,
 		CONTACT_WIDTH,
@@ -182,7 +178,7 @@ export function createShadowRig(
 	const meshes: Mesh[] = [];
 	const eye = new Vector3();
 	const focus = new Vector3();
-	const tone = new Vector4(...shadowTone(mood, cel, look.bands[1]));
+	const tone = new Vector4(...shadowTone(cel, look.bands[1]));
 
 	// Per cascade: the map, its matrix and info as the shaders read them.
 	const maps: RenderTargetTexture[] = [];
@@ -593,7 +589,7 @@ export function createShadowRig(
 			if (kind === 'city') {
 				material.setTexture('contact', contact);
 				material.setVector4('contactBox', contactBox);
-				material.setFloat('contactAo', bakedAo ? BAKED_AO_STRENGTH : 0);
+				material.setFloat('contactAo', BAKED_AO_STRENGTH);
 			}
 			if (mode === 'full') {
 				material.setTexture('shadowMap0', maps[0]!);

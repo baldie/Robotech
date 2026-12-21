@@ -76,9 +76,8 @@ import { createBillboardView } from './billboardView';
 import { missMacross } from '../../core/city/billboard';
 import { createCityProps } from './props';
 import { createShadowRig } from './shadowRig';
-import { pickCelShadows, pickShadowMood } from './shadowLook';
+import { pickCelShadows } from './shadowLook';
 import { pickGlints, pickInkDepth } from './sheen';
-import { pickCityAo } from './ambient';
 import { dimUnderCover, setCover } from './cover';
 import { coveredSpaces } from '../../core/city/covered';
 import type { InteriorDebug } from './interiorDebug';
@@ -86,7 +85,7 @@ import type { KitViewer } from './kitViewer';
 import { pickKitViewer } from '../../core/city/kitViewer';
 import type { KitId } from '../../core/city/kits';
 import { CITY_LOOK, type CityLook } from './looks';
-import { createLightShaftsView, pickLightShafts, SHAFT_AIR } from './lightShafts';
+import { createLightShaftsView, SHAFT_AIR } from './lightShafts';
 import type { ShipHit } from '../../core/city/shipHits';
 import type { FootWorld } from '../../core/onfoot/world';
 import { createProtoculture, type Protoculture } from '../../core/onfoot/protoculture';
@@ -144,8 +143,13 @@ import { storeSigns } from '../../core/cassette/signs';
 import { cassetteSites, type CassetteSites, type Shop } from '../../core/cassette/sites';
 import type { Cassette } from '../../core/cassette/cassette';
 import { CASSETTE_TRIANGLES, createCassetteView, type CassetteView } from './cassetteView';
-import { cassetteEnabled } from '../../core/cassette/cassette';
 import { pickDeadRadio } from '../../core/cassette/deadRadio';
+import {
+	boomboxesMarked,
+	cassetteEnabled,
+	pickBoomboxRadar,
+	type BoomboxRadar
+} from '../../core/cassette/cassette';
 import { pickShopBoards, shopBoards, type ShopBoard } from '../../core/cassette/boards';
 import { createShopBoards, type ShopBoardsView } from './shopBoards';
 import { depotsOf, pickRepair, type Depot } from '../../core/depot/depots';
@@ -410,14 +414,13 @@ export function loadCityBiome(
 	// The shell leaves out what David's prop kits draw (#318), and the kits load after it.
 	// Building facades (#419, kept by David on #432): framed panes, tinted glass, cornices.
 	// `?glassfix=off` (#933): the city's own glass ends (#1980), on every material made with its look.
-	// Ceiling light shafts (#2248, Experimental): the height fog and the lights' glow on every
+	// Ceiling light shafts (#2248, standard): the height fog and the lights' glow on every
 	// material made with its look; the shafts themselves further down, not on low power.
-	const shaftsOn = pickLightShafts(search);
 	// City outlines and Glass and metal glints (#2249, sheen.ts): Experimental, off by default.
 	const look: CityLook = {
 		...CITY_LOOK,
 		...(layout.openEnds ? { openEnds: true as const } : {}),
-		...(shaftsOn ? { atmosphere: SHAFT_AIR } : {}),
+		atmosphere: SHAFT_AIR,
 		...(pickInkDepth(search) ? { inkDepth: true as const } : {}),
 		...(pickGlints(search) ? { glints: true as const } : {})
 	};
@@ -434,28 +437,20 @@ export function loadCityBiome(
 		pickShopBoards(search),
 		pickDeadRadio(search),
 		// Where held Zentraedi may stand (#786) and the roofs, from the sim side (core/city/simFoot).
-		sim
+		sim,
+		pickBoomboxRadar(search)
 	);
 	// The UN Spacy depots (#446): where they stand; their fittings built when a run asks.
 	const masts = pickDepotMast(search);
 	const depots = depotKit(scene, layout, look, pickRepairKit(search), masts);
-	// City shading (#2303, card #2298): today's, A baked into the contact field, or B SSAO (PC only).
-	const cityAo = pickCityAo(search, lowPower);
 	const rig = pickCityShadows(search)
 		? createShadowRig(scene, layout, {
 				lowPower,
 				look,
 				masts,
-				mood: pickShadowMood(search),
-				cel: pickCelShadows(search),
-				bakedAo: cityAo === 'baked'
+				cel: pickCelShadows(search)
 			})
 		: null;
-	// City shading B (#2303): half-resolution SSAO on a PC, its own chunk so today's city loads none of it.
-	if (cityAo === 'ssao')
-		void import('./ssaoView').then(({ createCitySsao }) =>
-			createCitySsao(scene, scene.activeCamera)
-		);
 	// City breakables (#224): whether the street's props break. They are instances
 	// either way (#412): the shell never bakes a street object a kit draws.
 	const breakable = pickBreakables(search);
@@ -727,7 +722,7 @@ export function loadCityBiome(
 			})
 		: null;
 	// The shafts from the dressed ceiling's lights (#2248): a desktop's only (lightShafts.ts says why).
-	const shafts = shaftsOn && dress && !lowPower ? createLightShaftsView(scene, dress, look) : null;
+	const shafts = dress && !lowPower ? createLightShaftsView(scene, dress, look) : null;
 	const view: CityView = {
 		...shell,
 		...(shafts
@@ -933,7 +928,9 @@ function cassetteKit(
 	/** The dead radio (#787): false is `?deadradio=off`. */
 	deadRadio: boolean,
 	/** The city's sim side: its roofs and where held Zentraedi stand (#786), core/city/simFoot. */
-	sim: CitySim
+	sim: CitySim,
+	/** When the boomboxes are marked (#2312): `?boomboxradar=always` is #690's from the start. */
+	boomboxRadar: BoomboxRadar
 ): CityBiome['cassette'] {
 	let sites: CassetteSites | null | undefined;
 	let view: CassetteView | null | undefined;
@@ -972,9 +969,12 @@ function cassetteKit(
 			const discs = s.stores.flatMap((shop, i) =>
 				c.phase === 'shelf' && c.stores[i]?.disc ? [target(`cassette.tape.${i}`, shop)] : []
 			);
-			const stereos = s.stereos.flatMap((shop, j) =>
-				c.stereos[j]?.standing ? [target(`cassette.stereo.${j}`, shop, 'stereo')] : []
-			);
+			// The boomboxes only once a disc is in hand (#2312): one errand at a time.
+			const stereos = boomboxesMarked(c.phase, boomboxRadar)
+				? s.stereos.flatMap((shop, j) =>
+						c.stereos[j]?.standing ? [target(`cassette.stereo.${j}`, shop, 'stereo')] : []
+					)
+				: [];
 			return [...discs, ...stereos];
 		},
 		// Looked up by cell (#892), the one table the rules' song run reads (core/city/simFoot).
