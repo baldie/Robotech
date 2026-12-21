@@ -458,6 +458,38 @@ class Fitter {
 		return true;
 	}
 
+	/**
+	 * Does a free-standing set keep `gap` from every curved outer wall's face, all
+	 * round its footprint (#2399)? A table too near a round tower's wall left the
+	 * floor behind it cut off on foot, as a bed did (#2376).
+	 */
+	walkwayAround(f: Footprint, gap: number): boolean {
+		const curved = this.curvedWalls();
+		if (!curved.length) return true;
+		const steps = (l: number) => Math.max(1, Math.ceil(l / 0.25));
+		// The perpendicular of u in the floor plane.
+		const v: XZ = [f.u[1], -f.u[0]];
+		const pts: XZ[] = [];
+		const at = (a: number, b: number): XZ => [
+			f.c[0] + f.u[0] * a + v[0] * b,
+			f.c[1] + f.u[1] * a + v[1] * b
+		];
+		for (let i = 0, m = steps(2 * f.hw); i <= m; i++)
+			for (const sg of [-1, 1]) pts.push(at(-f.hw + (2 * f.hw * i) / m, sg * f.hd));
+		for (let i = 0, m = steps(2 * f.hd); i <= m; i++)
+			for (const sg of [-1, 1]) pts.push(at(sg * f.hw, -f.hd + (2 * f.hd * i) / m));
+		for (const w of curved) {
+			const d = sub(w.b, w.a);
+			const l2 = dot(d, d) || 1;
+			for (const p of pts) {
+				const t = Math.max(0, Math.min(1, dot(sub(p, w.a), d) / l2));
+				const off = len(sub(p, [w.a[0] + d[0] * t, w.a[1] + d[1] * t])) - w.thickness / 2;
+				if (off < gap) return false;
+			}
+		}
+		return true;
+	}
+
 	/** Records a piece on the floor (or hung `dy` up). */
 	put(item: ItemRef, spot: Spot, dy = 0, solid = dy === 0): void {
 		if (solid) this.taken.push(spot.f);
@@ -615,6 +647,8 @@ class Fitter {
 					// The set's footprint: the table, its chairs either long side and room to pull them out.
 					const set: Footprint = { c, u, hw: tw / 2, hd: td / 2 + chd + ROOMS.pull };
 					if (!this.clear(set, ROOMS.walk - ROOMS.pull, 0)) continue;
+					// Room to walk round it, wherever a round tower's wall curves in (#2399).
+					if (!this.walkwayAround(set, ROOMS.walk)) continue;
 					const tf: Footprint = { c, u, hw: tw / 2, hd: td / 2 };
 					this.put(table, { f: tf, yaw });
 					const fwd: XZ = [Math.sin(yaw), Math.cos(yaw)];
