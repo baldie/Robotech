@@ -573,6 +573,7 @@ import { pickMpGhosts } from './core/net/mpGhosts';
 import { pickChatDemo, pickMpChat } from './core/net/mpChat';
 import { hushInput } from './core/net/hush';
 import { loadStartBiome, saveStartBiome, startBiomeSearch } from './core/startBiome';
+import { seatLivery, type Livery } from './core/livery/livery';
 
 removeCdnDependencies();
 
@@ -1033,6 +1034,8 @@ if (overlay) {
 									seat = guardianCode.view.pickSeat(mpSearch);
 								}
 								rules = cityRules(builtCity, false);
+								// The pilot's helmet in this seat's colour (#2343), as the others see it (#1737).
+								ownLivery = seatLivery(joined.client);
 								footStage?.dispose();
 								footStage = null;
 								offerGuardian(!!rules.guardian);
@@ -2083,6 +2086,8 @@ const padReplay = createPadReplay();
  * out in a city; put away with it.
  */
 let footStage: FootStage | null = null;
+/** The local pilot's helmet stripe (#2343): the seat's colour in multiplayer, else red. */
+let ownLivery: Livery = 'red';
 // The lifts (#465): the dip to black at a ride's end. Their buttons are on the car's wall (#577).
 const liftFade = document.querySelector<HTMLElement>('#lift-fade')!;
 let liftFadeShown = 0;
@@ -4599,7 +4604,7 @@ engine.runRenderLoop(() => {
 		showBattloidButton();
 	}
 	if (run.foot && cityNow && rules.foot)
-		footStage ??= cityNow.foot?.stage(rules.foot.tuning) ?? null;
+		footStage ??= cityNow.foot?.stage(rules.foot.tuning, ownLivery) ?? null;
 	const pilotNow =
 		run.foot && run.footBefore ? lookNow(lerpPilot(run.footBefore, run.foot, alpha)) : null;
 	// The repair kit, or (#918) Minmei's tape, in the right fist (#862): the arm takes it.

@@ -4,6 +4,7 @@
 import type { Scene } from '@babylonjs/core/scene';
 import { footStream, footWorldOf, simHoldSpots, simTops } from '../../core/city/simFoot';
 import { carsOnHatch } from '../../core/beacon/hatch';
+import type { Livery } from '../../core/livery/livery';
 import { floorIndex } from '../../core/collision/floor';
 import type { Graze, GrazeTuning } from '../../core/collision/graze';
 import { standingPosts } from '../../core/city/biome';
@@ -220,7 +221,8 @@ export interface CityBiome {
 		readonly protoculture: Protoculture | null;
 		/** The protoculture radar (#415), with the pickups: a scope that pings a ring going out. */
 		radar(): Radar | null;
-		stage(tuning: PilotTuning): FootStage;
+		/** The foot stage; `livery` is the local pilot's helmet stripe (#2343): red when not given. */
+		stage(tuning: PilotTuning, livery?: Livery): FootStage;
 		/**
 		 * Every building inside (#629): the insides round the Veritech while the
 		 * pilot is in it, from (x, y, z), this frame. Absent with the switch off.
@@ -1079,9 +1081,10 @@ function footKit(
 						pickRadarMap(search) ? createRadarPlanner(layout, world.at) : null
 					)
 				: null,
-		stage: (tuning) =>
+		stage: (tuning, livery) =>
 			createFootStage(scene, world, view, CITY_LOOK, tuning, protoculture, {
 				offices: pickOffices(search),
+				...(livery ? { livery } : {}),
 				pilot,
 				stream,
 				shutters: pickShutters(search),
