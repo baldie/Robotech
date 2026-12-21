@@ -396,6 +396,20 @@ in its inked cel shader. The packs are kept out of git
   its venues, shipped sealed (`public/assets/sealed/venue/`), never as a
   readable model.
 
+## Effects
+
+### Metal sparks: the Low Poly VFX Kit for Godot 4 by EH98 (#2175)
+
+| Effect | Author | Licence | Source |
+|---|---|---|---|
+| `metal_sparks` (hits) | EH98 | The kit's own licence: royalty-free in commercial and non-commercial projects, modifiable; the effects never resold or redistributed as-is or repacked as an asset pack | Low Poly VFX Kit for Godot 4, by EH98 (downloaded by David) |
+
+The kit ships Godot scenes and shaders, which this game cannot load, and none
+of its files are in the repo. `src/render/metalSparks.ts` rebuilds the one
+effect in Babylon from its published recipe (spark size, count, cone, speeds,
+damping, lifetime and colour ramp), for the Experimental `?metalsparks=`
+try-out. Its licence asks for no credit; this says where the look comes from.
+
 ## Textures
 
 | Asset | Author | Licence | Source |

@@ -285,6 +285,12 @@ export interface CityBiome {
 	 */
 	readonly ceilingDust: CeilingDustView | null;
 	/**
+	 * The hurt buildings' ceiling lights (#626): the panels going dark, for
+	 * the metal sparks' burst (#2175). Null with the lights' kill switch,
+	 * destruction off or no pilot on foot.
+	 */
+	readonly ceilingLights: CeilingLights | null;
+	/**
 	 * The shotengai's paper lanterns (#1056, standard): every shake that
 	 * reaches the street swings them. Null on low power, where none hang;
 	 * with `?lanterns=off` or reduced motion they hang still.
@@ -717,6 +723,11 @@ export function loadCityBiome(
 		`Macross City, seed ${seed}: ${layout.buildings.length} buildings, ${Math.round(view.stats.triangles / 1000)}k triangles in ${view.stats.meshes} meshes`
 	);
 	const loot = lootKit(scene, look, search, lowPower);
+	// Ceiling lights out with the harm (#626): standard, `?lightsout=off` the kill switch.
+	const ceilingLights =
+		pickFoot(search) && ruins && pickLightsOut(search)
+			? new CeilingLights(layout.seed, ruins.ruins)
+			: null;
 	foot = pickFoot(search)
 		? footKit(
 				scene,
@@ -730,8 +741,7 @@ export function loadCityBiome(
 				cassette.targets,
 				ruinsOn,
 				loot.radar,
-				// Ceiling lights out with the harm (#626): standard, `?lightsout=off` the kill switch.
-				ruins && pickLightsOut(search) ? new CeilingLights(layout.seed, ruins.ruins) : null,
+				ceilingLights,
 				farDoors
 			)
 		: null;
@@ -780,6 +790,7 @@ export function loadCityBiome(
 		relief,
 		roofPlant: plantView,
 		ceilingDust,
+		ceilingLights,
 		lanterns,
 		shelfGoods,
 		// Where each run's supplies lie and the spare's bays (#835 slice 5, core/city/simSupplies):

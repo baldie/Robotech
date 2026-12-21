@@ -165,3 +165,30 @@ describe('CeilingLights (#626)', () => {
 		expect(pickLightsOut('?lightsout=0')).toBe(false);
 	});
 });
+
+describe('CeilingLights.takeDarkened (#2175)', () => {
+	it('reports nothing on a first look at a building already hurt', () => {
+		const ruins = new Ruins(layout);
+		harm(ruins, 0.5 * (1 - RUIN.wounded));
+		const lights = new CeilingLights(layout.seed, ruins);
+		lights.update(id, inside);
+		expect(count(states(lights), 'out')).toBeGreaterThan(0);
+		expect(lights.takeDarkened()).toEqual([]);
+	});
+
+	it('reports a few panels going dark while drawn, once each, under their ceilings', () => {
+		const ruins = new Ruins(layout);
+		const lights = new CeilingLights(layout.seed, ruins);
+		lights.update(id, inside);
+		harm(ruins, 0.5 * (1 - RUIN.wounded));
+		lights.update(id, inside);
+		const dark = lights.takeDarkened();
+		expect(dark.length).toBeGreaterThan(0);
+		expect(dark.length).toBeLessThanOrEqual(LIGHTS_OUT.darkenedPerChange);
+		for (const d of dark) {
+			expect(d.id).toBe(id);
+			expect(Number.isFinite(d.at.x + d.at.y + d.at.z)).toBe(true);
+		}
+		expect(lights.takeDarkened()).toEqual([]);
+	});
+});
