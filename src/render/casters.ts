@@ -133,6 +133,14 @@ export interface RemoteCaster {
 	readonly meshes: Set<AbstractMesh>;
 	/** More meshes for it: a pilot's once its model is in. */
 	add(meshes: readonly AbstractMesh[]): void;
+	/**
+	 * Where a remote pilot on foot stands and how it is posed (#2344), for
+	 * the pilot's own fine map (city/pilotGroup.ts) beside the local pilot:
+	 * null for a Veritech, or a pilot not shown.
+	 */
+	readonly pilot: PilotCaster | null;
+	/** Sets `pilot`: the remote pilot view, each time it is shown or hidden. */
+	place(pilot: PilotCaster | null): void;
 	/** Takes it out of the pass: the copy is gone. */
 	remove(): void;
 }
@@ -159,6 +167,10 @@ export function addRemoteCaster(scene: Scene, meshes: readonly AbstractMesh[] = 
 	const set = remoteCasters(scene) as Set<RemoteCaster>;
 	const caster: RemoteCaster = {
 		meshes: new Set(),
+		pilot: null,
+		place() {
+			// Stub (#2344): the failing tests first.
+		},
 		add(more) {
 			for (const mesh of more) {
 				if (mesh.isDisposed() || caster.meshes.has(mesh)) continue;
