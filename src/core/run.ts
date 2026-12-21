@@ -298,6 +298,7 @@ import {
 } from './guide/roam';
 import { command } from './guide/tactics';
 import { paneAt, type Windows } from './guide/glassRounds';
+import { NO_WAKE, stepBoostWake, type BoostWakeRules, type BoostWakeState } from './city/boostWake';
 import {
 	createGun,
 	GUN,
@@ -763,6 +764,11 @@ export interface RunRules {
 	 * and every rule as it always was.
 	 */
 	readonly places?: PlaceWorld | null;
+	/**
+	 * The boost wake (#2403, city/boostWake): a low afterburner pass blows the
+	 * glass out behind the fighter. Null with the Experimental toggle off.
+	 */
+	readonly boostWake?: BoostWakeRules | null;
 	readonly spare?: {
 		readonly tuning: SpareTuning;
 		readonly bays: readonly Vec3[];
@@ -1053,6 +1059,8 @@ export interface Run {
 	 * Absent: none.
 	 */
 	readonly broken?: readonly string[];
+	/** The boost wake's points laid and not yet due (#2403, city/boostWake). Absent: none yet. */
+	readonly boostWake?: BoostWakeState;
 	/** The dolls and what was bought (#1616, core/economy); absent or null without the economy. */
 	readonly wallet?: Wallet | null;
 	/**
@@ -1342,6 +1350,11 @@ export interface RunStep {
 	 * foe a thrown one knocked down. Absent: none.
 	 */
 	readonly slammed?: readonly Slam[];
+	/**
+	 * Where the boost wake breaks the glass this step (#2403, city/boostWake):
+	 * points the fighter passed 0.25 to 0.4 s ago. Absent: none.
+	 */
+	readonly boostWake?: readonly Vec3[];
 	/**
 	 * The fighter went fast past a building's side this step (#1382,
 	 * flight/flyby): once per pass, for the whoosh. Absent: no pass.
@@ -1737,22 +1750,52 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 		? { ...sung, run: { ...sung.run, noise: racket(sung, rules) } }
 		: sung;
 	// What the dropped items lay on may have moved off (#1681): they rest on what is under them now.
-	return settleLying(
-		gearCued(
-			was,
-			gearStowed(
-				lostWithCar(
-					was,
-					carFuses(
-						flewBy(acquired(was, alarmed(was, movedStruck(heard, rules), rules), body.run), rules),
+	// The boost wake (#2403) last: the fighter's whole move this step is known.
+	return wakeBehind(
+		was,
+		settleLying(
+			gearCued(
+				was,
+				gearStowed(
+					lostWithCar(
+						was,
+						carFuses(
+							flewBy(
+								acquired(was, alarmed(was, movedStruck(heard, rules), rules), body.run),
+								rules
+							),
+							rules
+						),
 						rules
-					),
-					rules
+					)
 				)
-			)
+			),
+			rules
 		),
 		rules
 	);
+}
+
+/**
+ * The boost wake (#2403, city/boostWake): while the fighter is on the
+ * afterburner, in Fighter, flying (not on foot nor in a car), its path this
+ * step lays wake points; those due by the run's clock are said in the step
+ * for the city's glass. Points laid still come due after the burner is off.
+ */
+function wakeBehind(was: Run, step: RunStep, rules: RunRules): RunStep {
+	const wake = rules.boostWake;
+	if (!wake) return step;
+	const { run } = step;
+	// In Fighter, wings out (not mid-transform), the pilot in the cockpit on both ends of the step.
+	const fighter =
+		playerModeOf(run) === 'fighter' && playerModeOf(was) === 'fighter' && !run.mode?.progress;
+	const live = run.boost && fighter && !run.drive && !was.drive;
+	const state = run.boostWake ?? NO_WAKE;
+	if (!live && !state.pending.length && !state.carry) return step;
+	const next = stepBoostWake(state, was.craft.position, run.craft.position, live, run.clock, wake);
+	const moved = next.state === state ? run : { ...run, boostWake: next.state };
+	if (!next.due.length) return moved === run ? step : { ...step, run: moved };
+	return { ...step, run: moved, boostWake: next.due };
 }
 
 /**

@@ -2382,7 +2382,8 @@ const marks = wireCityMarks({
 });
 type CityHit = (
 	// A driven car's ram (#1343) goes to the glass and the props alone (`carRams`): no building, lantern or thud.
-	cause: Exclude<Parameters<GlassKit['hit']>[0], 'ram'>,
+	// The boost wake (#2403) is the glass's alone too (`breakGlass`).
+	cause: Exclude<Parameters<GlassKit['hit']>[0], 'ram' | 'wake'>,
 	at: Parameters<GlassKit['hit']>[1],
 	strength?: number,
 	delayMs?: number,
@@ -2639,6 +2640,9 @@ function breakGlass(
 	shots: readonly Shot[] = step.gun?.shots ?? []
 ) {
 	const now = step.run;
+	// The boost wake (#2403): core said where, on the tick, a beat behind the fighter;
+	// a point the fighter passed still breaks after the pilot is out.
+	for (const at of step.boostWake ?? []) glassNow()?.hit('wake', at);
 	if (now.foot) return;
 	if (step.contact) {
 		const speed = step.contact.impactSpeed;

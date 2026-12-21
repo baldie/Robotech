@@ -1,3 +1,4 @@
+import { seeded } from '../breach/random';
 import type { Vec3 } from '../math';
 
 /**
@@ -59,19 +60,68 @@ export interface BoostWakeRules {
 
 export const NO_WAKE: BoostWakeState = { pending: [], carry: 0, laid: 0 };
 
-/** `?boostwake=on` (#2403): the Experimental toggle. Stub: test-first (#1557). */
-export function pickBoostWake(_search: string): boolean {
-	return false;
+/** `?boostwake=on` (#2403): the Experimental toggle. Off unless it says on. */
+export function pickBoostWake(search: string): boolean {
+	const raw = new URLSearchParams(search).get('boostwake')?.trim().toLowerCase();
+	return raw === 'on' || raw === '1' || raw === 'true';
 }
 
-/** One tick of the wake. Stub: test-first (#1557); lays nothing. */
+/** Whether `at` is low enough over its street, and not on it, to leave a wake. */
+export function underRoofs(at: Vec3, rules: BoostWakeRules): boolean {
+	const over = at.y - rules.street(at.x, at.z);
+	return over >= rules.tuning.floor && over <= rules.tuning.ceiling;
+}
+
+/**
+ * One tick of the wake. `live` is whether the fighter is on the afterburner
+ * in Fighter this step; `from` and `to` its position before and after it.
+ * Returns the new state and the points due by `clock` (run clock, ms), in
+ * the order they were laid.
+ */
 export function stepBoostWake(
 	state: BoostWakeState,
-	_from: Vec3,
-	_to: Vec3,
-	_live: boolean,
-	_clock: number,
-	_rules: BoostWakeRules
+	from: Vec3,
+	to: Vec3,
+	live: boolean,
+	clock: number,
+	rules: BoostWakeRules
 ): { readonly state: BoostWakeState; readonly due: readonly Vec3[] } {
-	return { state, due: [] };
+	const t = rules.tuning;
+	let pending = state.pending;
+	let carry = live ? state.carry : 0;
+	let laid = state.laid;
+	if (live) {
+		const dx = to.x - from.x,
+			dy = to.y - from.y,
+			dz = to.z - from.z;
+		const length = Math.hypot(dx, dy, dz);
+		const added: WakePoint[] = [];
+		// Each point `spacing` on from the last, along this step's segment.
+		let s = t.spacing - carry;
+		while (length > 0 && s <= length && added.length < t.perStep) {
+			const k = s / length;
+			const at = { x: from.x + dx * k, y: from.y + dy * k, z: from.z + dz * k };
+			if (underRoofs(at, rules)) {
+				const [lo, hi] = t.delayMs;
+				const due = clock + lo + (hi - lo) * seeded(laid * 0x9e3779b1)();
+				added.push({ at, due });
+				laid++;
+			}
+			s += t.spacing;
+		}
+		carry = length > 0 ? Math.min(t.spacing, length - (s - t.spacing)) : carry;
+		if (added.length) {
+			pending = [...pending, ...added].sort((a, b) => a.due - b.due);
+			if (pending.length > t.queued) pending = pending.slice(pending.length - t.queued);
+		}
+	}
+	let i = 0;
+	while (i < pending.length && pending[i]!.due <= clock) i++;
+	const due = i ? pending.slice(0, i).map((p) => p.at) : NONE;
+	if (i) pending = pending.slice(i);
+	if (pending === state.pending && carry === state.carry && laid === state.laid)
+		return { state, due };
+	return { state: { pending, carry, laid }, due };
 }
+
+const NONE: readonly Vec3[] = [];
