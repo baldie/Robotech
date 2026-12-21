@@ -86,7 +86,7 @@ describe('Ruins (#454)', () => {
 		const max = ruins.max[i]!;
 		const rounds = Math.ceil(max * (1 - RUIN.wounded));
 		for (let k = 0; k < rounds; k++) ruins.hit('round', at, 0);
-		expect(core(ruins.step(0))).toEqual([{ kind: 'wounded', building: i }]);
+		expect(core(ruins.step(0))).toEqual([{ kind: 'wounded', building: i, where: at }]);
 		expect(ruins.stage(i)).toBe('wounded');
 		for (let k = 0; k < max; k++) ruins.hit('round', at, 1);
 		expect(core(ruins.step(1))).toEqual([{ kind: 'rumble', building: i }]);
