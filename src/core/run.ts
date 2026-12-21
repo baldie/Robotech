@@ -1042,9 +1042,12 @@ export interface Run {
 	 */
 	readonly climbOut?: boolean;
 	/**
-	 * The panes of glass rounds have broken this run (#1391, guide/glassRounds),
-	 * by id (city/glass Pane), in the order they broke: a foe's round flies in
-	 * through them. Absent: none.
+	 * The panes of glass broken this run (#1391, guide/glassRounds), by id
+	 * (city/glass Pane), in the order they broke: a round flies in through
+	 * them. Rounds core resolves add theirs on the tick; everything else that
+	 * breaks the drawn glass (a missile, the dumbfire, a slam, a car, a foot, a
+	 * wounded building) comes as the `glass` act (#2385, core/net/acts).
+	 * Absent: none.
 	 */
 	readonly broken?: readonly string[];
 	/** The dolls and what was bought (#1616, core/economy); absent or null without the economy. */
@@ -1842,8 +1845,12 @@ export function gunWindows(run: Run, rules: RunRules): Windows | null {
 	return { panes, broken: brokenSet(list) };
 }
 
-/** `run.broken` with `ids` added, the new ones only, in order; `run` itself if none is new. */
-function withBroken(run: Run, ids: readonly string[]): Run {
+/**
+ * `run.broken` with `ids` added, the new ones only, in order; `run` itself if
+ * none is new. Also the `glass` act's rule (#2385, core/net/acts): the panes
+ * the drawn glass broke, whatever broke them.
+ */
+export function withBroken(run: Run, ids: readonly string[]): Run {
 	if (!ids.length) return run;
 	const had = run.broken ?? [];
 	const seen = new Set(had);
