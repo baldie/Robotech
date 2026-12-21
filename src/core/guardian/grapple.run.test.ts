@@ -7,7 +7,8 @@ import { describe, expect, it } from 'vitest';
 import { defaultGrazeTuning, type Graze } from '../collision/graze';
 import { box, type Box } from '../collision/proxy';
 import { createHealth, isDown, type Tier } from '../combat/damage';
-import { FOE_SHIELDS } from '../combat/foeShield';
+import { armFoe, FOE_SHIELDS, shieldLeft } from '../combat/foeShield';
+import { shieldCapacity } from '../collision/shield';
 import { boxOccluders } from '../world/occlusion';
 import { headingOf } from '../onfoot/shape';
 import { createArcadeModel } from '../flight/arcade';
@@ -18,6 +19,7 @@ import { defaultMissionTuning } from '../mission/sequencer';
 import * as onFootCode from '../onfoot';
 import { PILOT } from '../onfoot';
 import {
+	applyHit,
 	createRun,
 	grabNow,
 	stepRun,
@@ -189,8 +191,14 @@ describe('Battloid grapples and throws, in the run (#2313)', () => {
 	});
 });
 
-/** A second foe of `role`, `ahead` m past the first along the throw. */
-function skittle(run: Run, at: { x: number; y: number; z: number }, ahead: number): Run {
+/** A second foe of `role` (an officer by default), `ahead` m past the first along the throw. */
+function skittle(
+	run: Run,
+	at: { x: number; y: number; z: number },
+	ahead: number,
+	role: Role = 'officer',
+	tier: Tier = 'heavy'
+): Run {
 	const pos = { ...at, z: at.z + ahead };
 	const foe: Lead = {
 		id: 8,
@@ -199,8 +207,8 @@ function skittle(run: Run, at: { x: number; y: number; z: number }, ahead: numbe
 		before: pos,
 		orientation: { x: 0, y: 1, z: 0, w: 0 },
 		moving: false,
-		health: createHealth('heavy'),
-		role: 'officer'
+		health: createHealth(tier),
+		role
 	};
 	return { ...run, waves: { ...(run.waves ?? ({} as never)), escorts: [foe] }, foeSerial: 8 };
 }
@@ -244,14 +252,38 @@ describe('Battloid grapple, slice 2 part 2 (#2355)', () => {
 		expect(other.health.left).toBeCloseTo(other.health.max * (1 - t.bowled), 3);
 	});
 
+	for (const [role, tier] of [
+		['boss', 'leader'],
+		['siege', 'siege']
+	] as const)
+		it(`thrown into the ${role}: it stops there, and the ${role} is never knocked down (#2400)`, () => {
+			const { run: one, r, at } = standoff('tactical', 'grunt');
+			const run = skittle(one, at, 20, role, tier);
+			const out = go(run, player({ g: mash(6) }), 120, r);
+			const slams = out.steps.flatMap((s) => s.slammed ?? []);
+			expect(slams).toHaveLength(1);
+			expect(slams[0]!.bowled).toBeUndefined();
+			expect(slams[0]!.at.z).toBeLessThan(at.z + 20);
+			const big = out.run.waves!.escorts[0]!;
+			expect(big.id).toBe(8);
+			expect(big.grappled ?? null).toBeNull();
+			expect(big.health.left).toBe(big.health.max);
+		});
+
 	it('a grunt already shot still dies of the slam with foe shields on', () => {
 		const { run, r } = standoff('tactical', 'grunt');
 		const shielded: RunRules = { ...r, foeShields: FOE_SHIELDS };
-		// Its shield already dented and its health down a little: a shot grunt.
-		const hurt = {
-			...run,
-			lead: { ...run.lead!, health: { ...run.lead!.health, left: run.lead!.health.max * 0.6 } }
-		};
+		// Armed, then shot once: its shield dented, its hull whole (#2400). The
+		// hull's health alone (a slam of `max`) leaves it standing.
+		const armed = { ...run, lead: armFoe(run.lead!, FOE_SHIELDS) };
+		const hurt = applyHit(armed, { victim: { kind: 'foe', index: 0 }, damage: 1 }, shielded).run;
+		const lead = hurt.lead!;
+		expect(lead.shield).toBeTruthy();
+		expect(lead.health.left).toBe(lead.health.max);
+		expect(shieldLeft(lead.shield!, hurt.clock, FOE_SHIELDS.shield)).toBeGreaterThan(0);
+		expect(shieldLeft(lead.shield!, hurt.clock, FOE_SHIELDS.shield)).toBeLessThan(
+			shieldCapacity(lead.shield!, FOE_SHIELDS.shield)
+		);
 		const out = go(hurt, player({ g: mash(6) }), 120, shielded);
 		expect(out.steps.filter((s) => s.slammed)).toHaveLength(1);
 		expect(isDown(out.run.lead!.health)).toBe(true);

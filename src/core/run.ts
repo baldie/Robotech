@@ -5439,7 +5439,9 @@ function slamWhole(foe: Lead, rules: RunRules): number {
  * A thrown foe still in the air that flies into another foe (#2355,
  * guardian/grapple `bowledInto`): it stops there and comes down, the other
  * is knocked down where it stands, both stunned; the slams go on `landed`.
- * A foe already in a grapple (held, flying, stunned) is not in the way.
+ * One the grab can't hold (no `presses` entry: the boss, a siege walker,
+ * #2400) stops it all the same and is not knocked down. A foe already in
+ * a grapple (held, flying, stunned) is not in the way.
  */
 function bowling(
 	run: Run,
@@ -5467,14 +5469,16 @@ function bowling(
 			position: at,
 			grappled: { phase: 'stunned', ms: 0, wall: false }
 		});
-		run = withFoe(run, hit.slot, {
-			...other,
-			grappled: { phase: 'stunned', ms: 0, wall: false }
-		});
 		landed.push({
 			slot: k,
 			at,
 			damage: slamDamage(foe.role ?? 'armour', foe.health.max, false, tuning, slamWhole(foe, rules))
+		});
+		// One the grab can't hold (the boss, a siege walker, #2400) stops it and stands.
+		if (tuning.presses[other.role ?? 'armour'] === undefined) continue;
+		run = withFoe(run, hit.slot, {
+			...other,
+			grappled: { phase: 'stunned', ms: 0, wall: false }
 		});
 		landed.push({
 			slot: hit.slot,
