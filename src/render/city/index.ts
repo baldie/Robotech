@@ -52,6 +52,7 @@ import { coplanar } from '../coplanar';
 import { IndexEditor } from './indexEditor';
 import { fitAspect, letter, onSignFonts, signFace, signWords, type LetteredQuad } from './signText';
 import { casting, castShadow, noShadow } from '../shadowPolicy';
+import { sheenDefines } from './sheen';
 
 export interface CityView {
 	readonly meshes: readonly Mesh[];
@@ -261,7 +262,9 @@ export function cityMaterial(
 				...(hole ? ['#define HOLE', `#define HOLES ${cuts}`] : []),
 				...(see ? ['#define SEE', `#define SEE_INWARD ${SEE_INWARD.toFixed(2)}`] : []),
 				// `?glassfix=off` (#933): the facades' glass open to their far corners, as before.
-				...(look.openEnds ? ['#define GLASS_OPEN_ENDS'] : [])
+				...(look.openEnds ? ['#define GLASS_OPEN_ENDS'] : []),
+				// City outlines and Glass and metal glints (#2249).
+				...sheenDefines(look)
 			]
 		}
 	);

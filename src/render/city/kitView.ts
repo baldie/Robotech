@@ -57,6 +57,7 @@ import {
 } from './hiddenFloors';
 import { drawnRect, seatPlaneOf } from '../../core/city/prefabs';
 import { coplanar, type OverlayKind } from '../coplanar';
+import { sheenDefines } from './sheen';
 
 /**
  * One item, ready to instance: a mesh per texture, disabled, never drawn
@@ -338,7 +339,9 @@ export function propMaterial(
 				...cover.defines,
 				...(slotTint ? ['#define SLOT_TINT'] : []),
 				...(charred ? ['#define CHAR'] : []),
-				...(glass ? ['#define GLASS'] : [])
+				...(glass ? ['#define GLASS'] : []),
+				// City outlines and Glass and metal glints (#2249).
+				...sheenDefines(look)
 			],
 			uniforms: [
 				'world',

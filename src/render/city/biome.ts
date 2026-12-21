@@ -76,6 +76,7 @@ import { missMacross } from '../../core/city/billboard';
 import { createCityProps } from './props';
 import { createShadowRig } from './shadowRig';
 import { pickCelShadows, pickShadowMood } from './shadowLook';
+import { pickGlints, pickInkDepth } from './sheen';
 import { pickCityAo } from './ambient';
 import { dimUnderCover, setCover } from './cover';
 import { coveredSpaces } from '../../core/city/covered';
@@ -410,10 +411,13 @@ export function loadCityBiome(
 	// Ceiling light shafts (#2248, Experimental): the height fog and the lights' glow on every
 	// material made with its look; the shafts themselves further down, not on low power.
 	const shaftsOn = pickLightShafts(search);
+	// City outlines and Glass and metal glints (#2249, sheen.ts): Experimental, off by default.
 	const look: CityLook = {
 		...CITY_LOOK,
 		...(layout.openEnds ? { openEnds: true as const } : {}),
-		...(shaftsOn ? { atmosphere: SHAFT_AIR } : {})
+		...(shaftsOn ? { atmosphere: SHAFT_AIR } : {}),
+		...(pickInkDepth(search) ? { inkDepth: true as const } : {}),
+		...(pickGlints(search) ? { glints: true as const } : {})
 	};
 	// Under a roof, out of the sun (#1085): every material made from here on takes the city's covered spaces.
 	const covered = coveredSpaces(layout);
