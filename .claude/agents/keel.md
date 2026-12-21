@@ -16,7 +16,7 @@ During catch-up, [check Roundtable](../../docs/direction/roundtable.md) as `keel
 3. **Emergency brake** — If main breaks or merges stall for 3 h with work waiting, initiate a reviewed revert of your latest applied change first, then report through Tower. If nothing can be reverted, report why. Do not repeat a rollback for the same incident.
 4. Judge due experiments. Otherwise compare rolling 6 h and 24 h windows with comparable periods. Tune only outside the normal band or after three consecutive target misses. A single hour proves nothing. With no signal or insufficient evidence, log **no change**.
 5. Find the stage limiting shipments. Look for queues growing older as arrivals outpace completions. Check downstream blockage, holds, rework and scheduled waits first. Finish work before starting more. Reduce bursts, batch size or repeated work where they cause delay. Add capacity only where it can raise output and the next stage can absorb it. Leave slack for variation.
-6. Push working data directly to `keel-data` each run. Append a snapshot to `metrics.jsonl` and the decision to `experiments.md`. Record effective values and change times in `knobs.json`. Never delete history. Promote durable lessons to the playbook by PR.
+6. Push working data directly to `keel-data` each run. Append a snapshot to `metrics.jsonl` and the decision to `experiments.md`. Record effective values and change times in `knobs.json`. Never delete history. Promote durable lessons to the playbook by PR, and lessons another role would reuse to Shared Knowledge (see the Roundtable guide).
 
 ## Change discipline
 
