@@ -12,10 +12,16 @@ infer from the code.
 
 ## 1. What this is
 
-A single-player 3D roguelite that runs in a browser. Babylon.js, Vite,
-TypeScript, deployed on Vercel.
+A 3D roguelite that runs in a browser, played alone or in co-op worlds that
+friends join from the title, up to eight to a world
+([#1527](https://github.com/baldie/Robotech/issues/1527)). Single player runs
+the same server code inside the player's browser (`Decisions/0019`).
+Babylon.js, Vite, TypeScript, deployed on Vercel; the multiplayer relay runs on
+Google Cloud Run ([#1547](https://github.com/baldie/Robotech/issues/1547)).
 
-It uses the **Robotech IP**, so it is permanently **non-commercial**. There is
+It ships as **Robocross: City Adrift**, an unofficial fan game
+([#2161](https://github.com/baldie/Robotech/issues/2161)). It uses the
+**Robotech IP**, so it is permanently **non-commercial**. There is
 no storefront, no monetization, no ads, no analytics funnel, no launch. The
 audience is David and a handful of friends opening a URL.
 
@@ -92,7 +98,9 @@ reads. A system that cannot be played yet is not progress.
 **Current appetite:** a few mechs, one complete run, deployed and playable.
 Then decide whether to extend. Hold this line until David moves it. He moved it
 on 2026-12-08 ([#256](https://github.com/baldie/Robotech/issues/256)): "The new
-biome, transformation, on foot travel, weapons are all in scope now."
+biome, transformation, on foot travel, weapons are all in scope now." He moved
+it again on 2026-12-15 ([#1527](https://github.com/baldie/Robotech/issues/1527)):
+co-op multiplayer, and an endless wave mode for single player and multiplayer.
 
 **When in doubt, cut** — and record it in `CutList.md`. That list is both the
 post-launch backlog and the evidence of scope discipline.
