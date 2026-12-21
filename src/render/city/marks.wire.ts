@@ -30,6 +30,8 @@ import {
 	hopLanding,
 	pickHopCracks
 } from '../../core/guardian/hopCracks';
+import { entries, isGone } from '../../core/world/world';
+import { SOLID } from '../../core/world/layers';
 import { pickScorch, transformBurst, type Jet } from '../../core/exhaust/scorch';
 
 export interface CityMarksWireDeps {
@@ -66,7 +68,11 @@ export function wireCityMarks(deps: CityMarksWireDeps) {
 			scorchAsked = true;
 			void import('./scorchKit')
 				.then(({ createScorchKit }) => {
-					scorch = createScorchKit(deps.scene, kit.proxies, { lowPower: isLowPower() });
+					// kit.proxies is the world's SOLID view, in order (#2388): a car whose prop is gone casts no scorch.
+					const solids = entries(kit.world, SOLID);
+					scorch = createScorchKit(deps.scene, kit.proxies, { lowPower: isLowPower() }, (i) =>
+						isGone(kit.world, solids[i]!)
+					);
 				})
 				.catch((error: unknown) => console.error('Scorch marks could not load', error));
 		}

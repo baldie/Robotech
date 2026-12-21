@@ -32,11 +32,13 @@ export interface ScorchKit {
 export function createScorchKit(
 	scene: Scene,
 	boxes: readonly Box[],
-	{ lowPower }: { lowPower: boolean }
+	{ lowPower }: { lowPower: boolean },
+	/** Whether box `i` of `boxes` has left the world (#2388): a blown-up car. */
+	gone?: (i: number) => boolean
 ): ScorchKit {
 	const cap = lowPower ? SCORCH_CAP_LOW_POWER : SCORCH_CAP;
 	const pool = createScorchPool(cap);
-	const surfaces = scorchSurfaces(boxes);
+	const surfaces = scorchSurfaces(boxes, gone);
 	const view = createScorchView(scene, cap, { ...SCORCH_LOOK, hazeRange: CITY_LOOK.hazeRange });
 	return {
 		pool,
