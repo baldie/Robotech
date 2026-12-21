@@ -8,6 +8,7 @@ import type { PlaceDef } from '../place/kinds';
 import { roofDressing, type RoofMemory } from './roofs';
 import { withTallLobbies } from './tallLobby';
 import { hitsWay, locate, onWay, pointAt, segments, wayLength } from './ways';
+import { parkPlan, plantingAt, type ParkPlan } from './parkPlan';
 import {
 	HULL_EDGE,
 	hullCut,
@@ -417,6 +418,12 @@ export interface Prop {
 	readonly height: number;
 	/** Index into PALETTE, for the props that take a body colour. */
 	readonly color: number;
+	/**
+	 * Where a park's or plaza's tree or planter was drawn, before its plan stood
+	 * it on a slot (#2274): the dressing spends that spot's accent draws, so no
+	 * street prop's pick after it moves.
+	 */
+	readonly drawnAt?: readonly [number, number];
 }
 
 /** A raised walkway over a street, between two buildings. */
@@ -714,6 +721,13 @@ const LOBBY_GLASS = 4;
 type Rnd = () => number;
 
 const range = (rnd: Rnd, a: number, b: number) => a + (b - a) * rnd();
+
+/** A park's or plaza's `t`th tree or planter stood on its plan's slot (#2274): where it was drawn without one. */
+const onPlan = (plan: ParkPlan | null, t: number, p: Prop): Prop => {
+	if (!plan) return p;
+	const [x, z] = plantingAt(plan, t);
+	return { ...p, x, z, drawnAt: [p.x, p.z] };
+};
 const pick = <T>(rnd: Rnd, list: readonly T[]): T => list[Math.floor(rnd() * list.length)]!;
 
 /** Street centres across one axis, perimeter to perimeter. */
@@ -1212,34 +1226,43 @@ export function cityLayout(seed: number, options: CityOptions = {}): CityLayout 
 			const cut = (r: Rect) =>
 				merged || ways.some((w) => hitsWay(w, r, w.width / 2)) || inSquare(square, r) || walled(r);
 			if (kind < 0.06) {
-				(cut(ground) ? lost : into).open.push({ ...ground, kind: 'park' });
+				const lose = cut(ground);
+				(lose ? lost : into).open.push({ ...ground, kind: 'park' });
+				// Its trees on its plan (#2274), the same draws spent; a cut one's where they fell.
+				const plan = lose ? null : parkPlan(ground, 'park');
 				for (let t = 0; t < 14; t++) {
-					into.props.push({
-						kind: 'tree',
-						x: range(rnd, ground.x0 + 4, ground.x1 - 4),
-						z: range(rnd, ground.z0 + 4, ground.z1 - 4),
-						y: 0,
-						yaw: rnd() * 6.28,
-						size: range(rnd, 0.9, 1.5),
-						height: 13,
-						color: 10
-					});
+					into.props.push(
+						onPlan(plan, t, {
+							kind: 'tree',
+							x: range(rnd, ground.x0 + 4, ground.x1 - 4),
+							z: range(rnd, ground.z0 + 4, ground.z1 - 4),
+							y: 0,
+							yaw: rnd() * 6.28,
+							size: range(rnd, 0.9, 1.5),
+							height: 13,
+							color: 10
+						})
+					);
 				}
 				continue;
 			}
 			if (kind < 0.09) {
-				(cut(ground) ? lost : into).open.push({ ...ground, kind: 'plaza' });
+				const lose = cut(ground);
+				(lose ? lost : into).open.push({ ...ground, kind: 'plaza' });
+				const plan = lose ? null : parkPlan(ground, 'plaza', { planters: true });
 				for (let t = 0; t < 6; t++) {
-					into.props.push({
-						kind: 'planter',
-						x: range(rnd, ground.x0 + 5, ground.x1 - 5),
-						z: range(rnd, ground.z0 + 5, ground.z1 - 5),
-						y: 0,
-						yaw: 0,
-						size: range(rnd, 1, 1.6),
-						height: 9,
-						color: 2
-					});
+					into.props.push(
+						onPlan(plan, t, {
+							kind: 'planter',
+							x: range(rnd, ground.x0 + 5, ground.x1 - 5),
+							z: range(rnd, ground.z0 + 5, ground.z1 - 5),
+							y: 0,
+							yaw: 0,
+							size: range(rnd, 1, 1.6),
+							height: 9,
+							color: 2
+						})
+					);
 				}
 				continue;
 			}
@@ -1776,13 +1799,19 @@ function superblock(rnd: Rnd, m: Superblock, props: Prop[], open: Open[]): Build
 	const ground = inset(m, SIDEWALK);
 	const w = ground.x1 - ground.x0,
 		d = ground.z1 - ground.z0;
-	const tree = (x: number, z: number, size: number) =>
-		props.push({ kind: 'tree', x, y: 0, z, yaw: rnd() * 6.28, size, height: 13, color: 10 });
+	// Its park's or courtyard's trees on that place's plan (#2274), the same draws spent.
+	const tree = (plan: ParkPlan | null, t: number, x: number, z: number, size: number) =>
+		props.push(
+			onPlan(plan, t, { kind: 'tree', x, y: 0, z, yaw: rnd() * 6.28, size, height: 13, color: 10 })
+		);
 	if (m.kind === 'park') {
 		open.push({ ...ground, kind: 'park' });
+		const plan = parkPlan(ground, 'park');
 		const n = Math.round((w * d) / 900);
 		for (let t = 0; t < n; t++)
 			tree(
+				plan,
+				t,
 				range(rnd, ground.x0 + 4, ground.x1 - 4),
 				range(rnd, ground.z0 + 4, ground.z1 - 4),
 				range(rnd, 0.9, 1.6)
@@ -1849,9 +1878,12 @@ function superblock(rnd: Rnd, m: Superblock, props: Prop[], open: Open[]): Build
 	const yard = inset({ ...inner, x0: inner.x0 + depth, x1: inner.x1 - depth }, 4);
 	if (yard.x1 - yard.x0 > 12 && yard.z1 - yard.z0 > 12) {
 		open.push({ ...yard, kind: 'plaza' });
+		const plan = parkPlan(yard, 'plaza');
 		const n = Math.max(2, Math.round(((yard.x1 - yard.x0) * (yard.z1 - yard.z0)) / 900));
 		for (let t = 0; t < n; t++)
 			tree(
+				plan,
+				t,
 				range(rnd, yard.x0 + 4, yard.x1 - 4),
 				range(rnd, yard.z0 + 4, yard.z1 - 4),
 				range(rnd, 0.9, 1.3)

@@ -261,3 +261,29 @@ export const PROPS_2111: Partial<
 	'macrossCity(7)': { proxiesJam: '37a83bf4:341255' },
 	'macrossCity(31)': { proxiesJam: '08480070:337736' }
 };
+
+/**
+ * Laid-out parks and plazas (#2274, core/city/parkPlan): a park's lawn in
+ * pieces between its paths and a plaza's green (the ground), their trees and
+ * planters stood on the plan (the posts, and every list with them in it), and
+ * benches and tables set out (the dressing). The draws are still spent, so
+ * nothing outside the parks and plazas moved. Over every table above.
+ */
+export const AFTER_2274: Partial<Record<keyof typeof GOLDEN, Record<string, string>>> = {
+	'cityLayout(7)': { ground: '675c6b09:587723', posts: 'd0fc636d:719694' },
+	'macrossCity(7)': { ground: '5729b8d8:585622', posts: '811b8590:715343' },
+	'macrossCity(31)': { ground: 'b17f23fc:491654', posts: '057b2c3e:706831' }
+};
+
+/**
+ * The same (#2274), over PROPS_1045's lists with the new props. A moved tree
+ * spends its accent draws where it was drawn (`Prop.drawnAt`), so no street
+ * prop's pick outside the parks and plazas changed.
+ */
+export const PROPS_2274: Partial<
+	Record<keyof typeof PROPS_1045, Partial<Record<'posts' | 'dressing' | 'proxiesJam', string>>>
+> = {
+	'cityLayout(7)': { posts: 'bf1db4d1:706885', dressing: '785f5e64:181405' },
+	'macrossCity(7)': { posts: 'f4ecce82:704200', dressing: 'dfa1d873:179327' },
+	'macrossCity(31)': { posts: '43c47659:687978', dressing: 'e9825cbf:158171' }
+};
