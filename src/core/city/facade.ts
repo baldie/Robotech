@@ -312,6 +312,8 @@ export function facadeGlass(
 	if (facade === 'plain') return false;
 	if (y < FIRST_GLASS || y >= faceTop - TOP_MARGIN) return false;
 	const g = GLAZING[facade];
+	// A part made by hand with no facade of the city's (a test's cover block): no glass.
+	if (!g) return false;
 	return across(g.across) && inBand(y, g.up);
 }
 

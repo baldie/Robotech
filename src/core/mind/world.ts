@@ -20,7 +20,7 @@ import { HULL_WALLS, hullDepth, type Hull } from '../city/hull';
 import { mouthFootprints, TUNNEL, type Tunnel } from '../city/tunnel';
 import { decksClear, type Decks } from '../city/decks';
 import { cityDecks } from '../world/structure';
-import { glazingOf, holds, intoWindow, type Glazed } from '../city/windowSight';
+import { acrossWindows, glazingOf, holds, intoWindow, type Glazed } from '../city/windowSight';
 
 /**
  * What a thing can be seen as. The issue's list (#627) also has roof, truck,
@@ -435,11 +435,14 @@ export function clearLine(
 }
 
 /**
- * What its eyes make of the line from a to b (#731): 0 blocked, 1 clear, 2 in
- * through a window of the building b stands in. `clearLine`, but a part b is
- * inside lets the line in where it is glazed, on b's storey, never through
- * its roof or a floor. Rounds (`onTarget`) keep `clearLine`. Without the
- * world's glazing (`?windowsight=off`) it is `clearLine`.
+ * What its eyes make of the line from a to b (#731, #2353): 0 blocked, 1
+ * clear, 2 through glass: in at a window of the building b stands in, or
+ * across a building and out the far side. `clearLine`, but a part b is inside
+ * lets the line in where it is glazed, on b's storey, never through its roof
+ * or a floor; and a part b is not inside lets it across when it goes in one
+ * window and out another on one storey (city/windowSight `acrossWindows`).
+ * Rounds (`onTarget`) keep `clearLine`. Without the world's glazing
+ * (`?windowsight=off`) it is `clearLine`.
  */
 export function sightLine(
 	w: MindWorld,
@@ -458,7 +461,6 @@ export function sightLine(
 		const g = glazing[k];
 		if (g && holds(g, bx, by, bz)) home = k;
 	}
-	if (home < 0) return clearLine(w, ax, ay, az, bx, by, bz) ? 1 : 0;
 	if (deckOn(w, ax, ay, az, bx, by, bz)) return 0;
 	const dx = bx - ax;
 	const dz = bz - az;
@@ -468,6 +470,11 @@ export function sightLine(
 	const step = CELL / 2;
 	const n = Math.max(1, Math.ceil(len / step));
 	let through = false;
+	const solid = (x: number, y: number, z: number) =>
+		(w.solidCells.get(key(cellOf(x), cellOf(z))) ?? []).some((j) => {
+			const g = glazing[j];
+			return g ? holds(g, x, y, z) : false;
+		});
 	for (let i = 0; i <= n; i++) {
 		const f = i / n;
 		const cx = cellOf(ax + dx * f);
@@ -486,7 +493,11 @@ export function sightLine(
 			const t0 = Math.max(0, hit.t0);
 			const t1 = Math.min(1, hit.t1);
 			if (t0 > t1) continue;
-			if (inside(s, ax, ay, az, dx, dy, dz, t0, t1)) return 0;
+			if (!inside(s, ax, ay, az, dx, dy, dz, t0, t1)) continue;
+			// Across it through glass (#2353), with no other part just past either side.
+			const g = glazing[k];
+			if (!g || !acrossWindows(g, ax, ay, az, bx, by, bz, solid)) return 0;
+			through = true;
 		}
 	}
 	return through ? 2 : 1;

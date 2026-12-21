@@ -27,7 +27,7 @@
  */
 import { raycast } from '../collision/proxy';
 import { dot, length, rotateVector, sub, type Quat, type Vec3 } from '../math';
-import { holds, intoWindow } from '../city/windowSight';
+import { acrossWindows, holds, intoWindow } from '../city/windowSight';
 import { overFloor, ray } from '../world/occlusion';
 import type { WorldBox } from '../world/world';
 import { buildingsNear, sheltered, type RoamWorld } from './roam';
@@ -147,6 +147,8 @@ export interface Alert {
 	readonly lookMs: number;
 	/** What its last look found. */
 	readonly sees: boolean;
+	/** It sees you only through a building's glass (#2353, `glimpse`): in at a window, or across and out. */
+	readonly glass?: true;
 	/** Heard, and what it heard was a sound of the world, not the player (#1150, guide/worldNoise). */
 	readonly world?: true;
 	/**
@@ -290,16 +292,23 @@ export function clearLine(
 }
 
 /**
- * What its eyes make of the line from `from` to `to` (#731): `blocked`, `clear`,
- * or `window`, in through a window of the building `to` stands in. Rounds and
- * cover (#689) keep `clearLine`, where every building is a solid box.
+ * What its eyes make of the line from `from` to `to` (#731, #2353): `blocked`,
+ * `clear`, `window` (in through a window of the building `to` stands in), or
+ * `across` (out in the open, but seen through a building's glass, in one window
+ * and out another). Rounds and cover (#689) keep `clearLine`, where every
+ * building is a solid box.
  *
  * `clearLine`, but for a building `to` is inside: there each part it is inside
  * must be entered through glass on its storey (city/windowSight), and every
- * other part missed. Without the city's glazing (`?windowsight=off`) it is
- * `clearLine`.
+ * other part missed; and any other building in the way must be crossed through
+ * glass, in and out on one storey, part by part (`acrossWindows`). Without the
+ * city's glazing (`?windowsight=off`) it is `clearLine`.
  */
-export function sightLine(w: RoamWorld, from: Vec3, to: Vec3): 'blocked' | 'clear' | 'window' {
+export function sightLine(
+	w: RoamWorld,
+	from: Vec3,
+	to: Vec3
+): 'blocked' | 'clear' | 'window' | 'across' {
 	const glazing = w.glazing;
 	if (!glazing) return clearLine(w, from, to) ? 'clear' : 'blocked';
 	const line = sub(to, from);
@@ -310,10 +319,19 @@ export function sightLine(w: RoamWorld, from: Vec3, to: Vec3): 'blocked' | 'clea
 	let home = -1;
 	for (const b of buildingsNear(w, to.x, to.z))
 		for (const g of glazing[b] ?? []) if (holds(g, to.x, to.y, to.z)) home = b;
-	if (home < 0) return clearLine(w, from, to) ? 'clear' : 'blocked';
-	// Everything else in the way, the home building aside (#971 S2).
-	const skip = (e: WorldBox) => e.building === home;
-	if (ray(w.occluders, from, to, 'enemySight', { short: 0.5, skip })) return 'blocked';
+	// Buildings it sees across (#2353), and the next thing in its way, the home building aside (#971 S2).
+	const crossed: number[] = [];
+	const skip = (e: WorldBox) =>
+		e.building !== undefined && (e.building === home || crossed.includes(e.building));
+	for (;;) {
+		const hit = ray(w.occluders, from, to, 'enemySight', { short: 0.5, skip });
+		if (!hit) break;
+		const b = hit.entry?.building;
+		if (b === undefined || crossed.length >= ACROSS_MOST) return 'blocked';
+		if (!acrossBuilding(w, b, from, to, dir, reach)) return 'blocked';
+		crossed.push(b);
+	}
+	if (home < 0) return crossed.length ? 'across' : 'clear';
 	const building = w.buildings[home]!;
 	const parts = glazing[home] ?? [];
 	for (let j = 0; j < parts.length; j++) {
@@ -326,6 +344,39 @@ export function sightLine(w: RoamWorld, from: Vec3, to: Vec3): 'blocked' | 'clea
 		}
 	}
 	return 'window';
+}
+
+/** Buildings one look sees across (#2353): a street of glass towers is not a window to the far side of the city. */
+const ACROSS_MOST = 2;
+
+/**
+ * Whether the line from `from` to `to` crosses building `b` through its glass
+ * (#2353): every part the line meets, in a window and out another on one
+ * storey, and no part of any building just past either crossing.
+ */
+function acrossBuilding(
+	w: RoamWorld,
+	b: number,
+	from: Vec3,
+	to: Vec3,
+	dir: Vec3,
+	reach: number
+): boolean {
+	const parts = w.glazing?.[b];
+	const building = w.buildings[b];
+	if (!parts || !building) return false;
+	// A part, of this building or the one abutting it, just past a crossing: a seam, not a window.
+	const solid = (x: number, y: number, z: number) =>
+		buildingsNear(w, x, z).some((k) => w.glazing?.[k]?.some((g) => holds(g, x, y, z)));
+	let met = false;
+	for (let j = 0; j < parts.length; j++) {
+		const box = building.boxes[j];
+		if (!box || raycast([box], from, dir, reach - 0.5) === null) continue;
+		met = true;
+		const g = parts[j]!;
+		if (!acrossWindows(g, from.x, from.y, from.z, to.x, to.y, to.z, solid)) return false;
+	}
+	return met;
 }
 
 /** The player, as its eyes and ears read them. */
@@ -343,6 +394,22 @@ export function sees(
 	quarry: Seen,
 	t: AlertTuning = ALERT
 ): boolean {
+	return glimpse(w, eye, orientation, quarry, t) !== null;
+}
+
+/**
+ * How, from `eye` facing `orientation`, it sees the player (#2353): `open`, in
+ * plain view; `glass`, only through a building's glass (in at a window, or
+ * across a building and out the far side); null, not at all. What it does
+ * with a sighting through glass is its own (guide/roam `aimsAcrossGlass`).
+ */
+export function glimpse(
+	w: RoamWorld,
+	eye: Vec3,
+	orientation: Quat,
+	quarry: Seen,
+	t: AlertTuning = ALERT
+): 'open' | 'glass' | null {
 	// The pilot's chest, or the machine.
 	const target = overFloor(
 		w.occluders,
@@ -352,10 +419,10 @@ export function sees(
 	);
 	const toward = sub(target, eye);
 	const d = length(toward);
-	if (d > (quarry.afoot ? t.sight.foot : t.sight.machine)) return false;
+	if (d > (quarry.afoot ? t.sight.foot : t.sight.machine)) return null;
 	// Under a roof, only a window shows it (#731); with `?windowsight=off`, nothing does.
 	const under = quarry.afoot && sheltered(w, quarry.position);
-	if (under && !w.glazing) return false;
+	if (under && !w.glazing) return null;
 	if (d > t.near) {
 		const forward = rotateVector(orientation, { x: 0, y: 0, z: 1 });
 		// Its eyes sweep level: how far round, not how far down.
@@ -363,11 +430,12 @@ export function sees(
 		const fl = Math.hypot(forward.x, forward.z);
 		if (flat > 1e-6 && fl > 1e-6) {
 			const cos = (forward.x * toward.x + forward.z * toward.z) / (flat * fl);
-			if (cos < Math.cos((t.cone * Math.PI) / 180)) return false;
-		} else if (dot(forward, toward) < 0) return false;
+			if (cos < Math.cos((t.cone * Math.PI) / 180)) return null;
+		} else if (dot(forward, toward) < 0) return null;
 	}
 	const line = sightLine(w, eye, target);
-	return under ? line === 'window' : line !== 'blocked';
+	if (under ? line !== 'window' : line === 'blocked') return null;
+	return line === 'window' || line === 'across' ? 'glass' : 'open';
 }
 
 export interface AlertStep {
@@ -392,9 +460,12 @@ export function stepAlert(
 	heeds: readonly WorldSound[] | null = null
 ): AlertStep {
 	let { lookMs, sees: seeing } = alert;
+	let glass = !!alert.glass;
 	lookMs -= dtMs;
 	if (lookMs <= 0) {
-		seeing = sees(w, eye, orientation, quarry, t);
+		const got = glimpse(w, eye, orientation, quarry, t);
+		seeing = got !== null;
+		glass = got === 'glass';
 		lookMs += t.lookMs;
 		if (lookMs <= 0) lookMs = t.lookMs;
 	}
@@ -403,7 +474,12 @@ export function stepAlert(
 	const ears =
 		alert.state === 'heard' && alert.shot ? quarry.noise?.filter((n) => !n.fire) : quarry.noise;
 	const noise = heard(eye, ears, t.ear);
-	const base = { lookMs, sees: seeing, seeMs };
+	const base = {
+		lookMs,
+		sees: seeing,
+		seeMs,
+		...(seeing && glass ? { glass: true as const } : {})
+	};
 
 	// Already spotted, seeing you again keeps it on you at once without waiting
 	// out `spotMs` (#2094); otherwise a glimpse does not spot you until `spotMs`.
