@@ -604,6 +604,9 @@ const search = withSkipIntro(
 	),
 	consumeSkipIntroOnce(sessionStore())
 );
+// The centre square on foot only (#2306, Experimental, view): theme.css reads this.
+if (new URLSearchParams(search).get('sightfoot') === 'on')
+	document.body.dataset['sightFoot'] = 'on';
 const resetButton = document.querySelector<HTMLButtonElement>('#reset')!;
 resetButton.hidden = !restartShown({
 	unlocked: deviceUnlocked,
@@ -5814,7 +5817,8 @@ engine.runRenderLoop(() => {
 				: game.mission.project(lockAt)
 			: null,
 		launchable && sensors ? (missiles?.lock ?? null) : null,
-		lockAt ? length(sub(lockAt, run.craft.position)) : null
+		lockAt ? length(sub(lockAt, run.craft.position)) : null,
+		lockOnLead || !run.waves
 	);
 	// The name entry (#1589) once the stamp has landed and the retry is due.
 	if (scorePending && retryDue()) {
