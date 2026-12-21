@@ -449,14 +449,17 @@ export async function createScene(
 		meshes[0]!.parent = aircraftHeading;
 		setCraftMeshes(scene, meshes, aircraftHeading);
 		// Its shadow cast through stand-ins while it holds a pose (#795, #2230).
-		lighting.standIn(meshes, aircraftHeading);
+		// Legs get their own bucket only on a craft that walks (#2311); the fighter-only variant keeps one.
+		lighting.standIn(meshes, aircraftHeading, !!make);
 		// Drawn by material while it holds a pose (#795, #2230): upper body stays merged while legs walk.
 		snapshot?.dispose();
 		snapshot = createCraftSnapshot(
 			scene,
 			aircraftHeading,
 			meshes[0]! as unknown as TransformNode,
-			meshes
+			meshes,
+			undefined,
+			!!make
 		);
 		// With the autopilot the fighter flies on into the hold: draw it after the city.
 		if (autopilot) mission.drawOverBreach(meshes);

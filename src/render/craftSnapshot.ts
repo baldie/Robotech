@@ -91,14 +91,16 @@ export function createCraftSnapshot(
 	pivot: TransformNode,
 	root: TransformNode,
 	meshes: readonly AbstractMesh[],
-	settleFrames = POSE_SETTLE_FRAMES
+	settleFrames = POSE_SETTLE_FRAMES,
+	// A craft whose legs never walk (the fighter-only variant) keeps one bucket (#2311).
+	splitLegs = true
 ): CraftSnapshot {
 	const place = new Matrix();
 	// Grouped by body/leg bucket, material and vertex layout, in the parts' own order.
 	const byKey = new Map<string, { limb: 'body' | 'leg'; list: Mesh[] }>();
 	for (const mesh of meshes) {
 		if (!mergeable(mesh) || !placeUnder(mesh, root, place) || place.determinant() <= 0) continue;
-		const limb: 'body' | 'leg' = isLegPart(mesh, root) ? 'leg' : 'body';
+		const limb: 'body' | 'leg' = splitLegs && isLegPart(mesh, root) ? 'leg' : 'body';
 		const key = [
 			limb,
 			mesh.material!.uniqueId,

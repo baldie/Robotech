@@ -40,7 +40,7 @@ export interface Lighting {
 	 * The craft's parts, hung under `root`, cast through one stand-in while
 	 * they hold a pose (#795, standIn.ts); replaces the last craft's. Shade them first.
 	 */
-	standIn(meshes: readonly AbstractMesh[], root: TransformNode): void;
+	standIn(meshes: readonly AbstractMesh[], root: TransformNode, splitLegs?: boolean): void;
 	/**
 	 * Adds another craft's shadow stand-in under `root` alongside existing ones
 	 * (#2171: remote Veritechs in multiplayer), until `dispose` runs. Shade them first.
@@ -189,10 +189,10 @@ export function createLighting(
 				received.delete(mesh);
 			}
 		},
-		standIn(meshes, root) {
+		standIn(meshes, root, splitLegs = true) {
 			heroStandIn?.dispose();
-			const body = meshes.filter((m) => !isLegPart(m, root));
-			const legs = meshes.filter((m) => isLegPart(m, root));
+			const body = meshes.filter((m) => !splitLegs || !isLegPart(m, root));
+			const legs = splitLegs ? meshes.filter((m) => isLegPart(m, root)) : [];
 			const bodyHeld = addStandIn(body, root);
 			const legsHeld = legs.length >= 2 ? addStandIn(legs, root) : null;
 			heroStandIn = {
