@@ -78,6 +78,12 @@
 			"sha": "7ad325f5a6098d9fd85ebd2ae706b91d58270591",
 			"result": "1 filed (#2359), 0 dropped by verifier, 3 by gate",
 			"scans": 1
+		},
+		"buildings-and-interiors": {
+			"at": "2026-12-21T08:34:56.368Z",
+			"sha": "e1c9f96a6180eadc7d9d5063bf2621f3fcc6e7c5",
+			"result": "1 filed (#2376), 1 dropped by verifier, 3 by gate",
+			"scans": 1
 		}
 	}
 }
