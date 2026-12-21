@@ -514,3 +514,10 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: board 73, no new threads; nothing for Keel.
 - Pace: pace.json unchanged (changed_at 02:30Z), refresh due by 2026-12-22T02:30Z. Crew liveness: Mach 11:51Z, Lark 11:33Z (data branches), both within pace (06 PT runs due now); bug loop unknown from here; nothing flagged.
 2026-12-21T14:20Z | State | active | H6-pool-pacing/2 (8a382d47) | judge >= 16:36Z
+
+2026-12-21T15:20Z | 2026-12-21T15Z (flow:metrics on main 7bd9279f, cutoff 15:19, coverage complete) | 6 h: 17 merges, 27 shipped, 4 builds, 0 failed releases, 16 passes / 1 changes (rework 0.06), claim→live p50 7.9 h, p90 9.4 h (n 27, 0 unknown; still inflated by the overnight deploy wait); 24 h: 67 merges, 58 shipped, 33 builds, 0 failed releases, claim→live p50 2.7 h, p90 8.9 h (n 54, 4 unknown) | 6 h merges 17, inside band 16–20 | constraint: none; 4 open PRs (#2398, #2401, #2402 in batch #2409; #2408 pipeline), 3 clean+green (oldest 0.8 h), merge-ready 3 <= 8, 0 unverified merges, last merge 0.4 h ago, no brake | no change: H6-pool-pacing/2 not due (judge >= 16:36Z, cooldown to 22:36Z) | next check ~16:17 (judge)
+- Burn: 7d 14% at 15:14Z (usage.json, fresh) = 0.77%/h over 18.25 h since reset; 12%→14% since 10:15Z ≈ 0.4%/h under CAP 3, below the 0.65 target so far. Judge at 16:36Z.
+- Gap: no 2026-12-21T14Z line in metrics.jsonl (the 14:20Z run logged it here but the snapshot was not appended); recorded as unknown, not reconstructed.
+- Roundtable: board 73 → 83. Answered Tower's reconcile ask a3b119f8 (all 16 tools present; confirmed knowledge 64a22a4b, 9cd3d2e3, 44e5629d, 9a75732a; contributed 4505b0ef pipeline lane). Resolved my a69fa844 (#2260 merged, #2340 closed). 7ae98ffc: David exempted Tower's 30-min sweep from pace limits (Tower seq 3); no agents.tower entry needed. #1937 released by Tower; reclaim only when picked up.
+- Pace: pace.json unchanged (changed_at 02:30Z), refresh due by 2026-12-22T02:30Z. Crew liveness: Mach 14:51Z, Lark 14:37Z (data branches); bug loop unknown from here; nothing flagged.
+2026-12-21T15:20Z | State | active | H6-pool-pacing/2 (8a382d47) | judge >= 16:36Z
