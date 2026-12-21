@@ -1,5 +1,5 @@
 // The way into Macross City high on the end wall (#594), seen from inside the
-// hold: a torn wound in the wall's plating, its edge still glowing, plates
+// hold: a torn wound in the wall's plating, backed by a grey plate that seals it to the frame, plates
 // peeled back into the hold round it, and set in it a heavy hazard-striped
 // frame with two blast doors that slide apart into the frame's sides.
 // Plain arrays, so a test can check them without a GPU.
@@ -26,7 +26,10 @@ const SOOT_PROUD = 0.3;
 
 const DARK: readonly [number, number, number] = [0.012, 0.014, 0.018];
 const SOOT: readonly [number, number, number] = [0.06, 0.055, 0.05];
-const GLOW: readonly [number, number, number] = [1, 0.42, 0.1];
+/** The backing plate that seals the wound round the frame (#2278): bare grey metal, no glow. */
+const BACKING: readonly [number, number, number] = [0.3, 0.32, 0.34];
+/** The torn edge of that plate, brighter where the metal is freshly exposed. */
+const BARE: readonly [number, number, number] = [0.5, 0.52, 0.55];
 /** The hold's wall paint (render/city build.ts C.wall, #9fada7), in shadow: peeled plates. */
 const PLATE: readonly [number, number, number] = [0.42, 0.47, 0.45];
 const STEEL: readonly [number, number, number] = [0.2, 0.22, 0.24];
@@ -112,25 +115,48 @@ export function wallGeometry(
 	const at = frameOf(breach);
 	const seed = options.seed ?? 5940;
 	const rim = woundRim(breach, seed);
-	// The dark: a fan from the middle out to a sooty ring, then a band to the
-	// rim that warms to the glow of hot metal at its very edge.
+	// The backing plate (#2278): solid grey metal from the opening's edge out to
+	// the ragged rim, so the frame meets material on all four sides, corners
+	// included. Its torn edge is bare metal, not a glow. Where no opening is cut
+	// (the doorway behind is dark), the doorway itself is filled dark.
 	const v = (p: number[], c: readonly number[]) => g.vertex(p[0]!, p[1]!, p[2]!, c);
-	const open = options.open;
-	// Each rim point's way in, put on the opening's edge: the ring's inner side.
-	const mouth = open
-		? rim.map((p) => {
-				const k = 1 / Math.max(Math.abs(p.u) / open.u, Math.abs(p.v) / open.v);
-				return v(at(p.u * k, p.v * k, SOOT_PROUD), DARK);
-			})
-		: null;
-	const centre = mouth ? -1 : v(at(0, 0, SOOT_PROUD), DARK);
-	const inner = rim.map((p) => v(at(p.u * 0.9, p.v * 0.9, SOOT_PROUD), SOOT));
-	const edge = rim.map((p) => v(at(p.u, p.v, SOOT_PROUD), GLOW));
+	const open = options.open ?? doorway(breach);
+	if (!options.open) {
+		g.quad(
+			at(-open.u, -open.v, SOOT_PROUD),
+			at(open.u, -open.v, SOOT_PROUD),
+			at(open.u, open.v, SOOT_PROUD),
+			at(-open.u, open.v, SOOT_PROUD),
+			DARK
+		);
+	}
+	// Each rim point's way in, put on the opening's edge: the plate's inner side.
+	const mouth = rim.map((p) => {
+		const k = 1 / Math.max(Math.abs(p.u) / open.u, Math.abs(p.v) / open.v);
+		return v(at(p.u * k, p.v * k, SOOT_PROUD), BACKING);
+	});
+	const inner = rim.map((p) => v(at(p.u * 0.9, p.v * 0.9, SOOT_PROUD), BACKING));
+	const edge = rim.map((p) => v(at(p.u, p.v, SOOT_PROUD), BARE));
 	for (let i = 0; i < RIM; i++) {
 		const j = (i + 1) % RIM;
-		if (mouth) g.indices.push(mouth[i]!, inner[i]!, inner[j]!, mouth[i]!, inner[j]!, mouth[j]!);
-		else g.indices.push(centre, inner[i]!, inner[j]!);
+		g.indices.push(mouth[i]!, inner[i]!, inner[j]!, mouth[i]!, inner[j]!, mouth[j]!);
 		g.indices.push(inner[i]!, edge[i]!, edge[j]!, inner[i]!, edge[j]!, inner[j]!);
+	}
+	// Scorch (#2278): soot tongues licking out from the rim over the hull, on
+	// their own stream so the tear above keeps its shape.
+	const burn = seeded(seed + 2);
+	for (let i = 0; i < RIM; i++) {
+		const a = rim[i]!;
+		const b = rim[(i + 1) % RIM]!;
+		// Every other stretch only, and straight out from the middle, so no two tongues overlap.
+		if (i % 2 || burn() > 0.7) continue;
+		const mid = { u: (a.u + b.u) / 2, v: (a.v + b.v) / 2 };
+		const n = Math.hypot(mid.u, mid.v) || 1;
+		const reach = 3 + burn() * 7;
+		const tip = at(mid.u + (mid.u / n) * reach, mid.v + (mid.v / n) * reach, SOOT_PROUD);
+		const shade = 0.7 + burn() * 0.6;
+		const c = SOOT.map((x) => x * shade);
+		g.indices.push(v(at(a.u, a.v, SOOT_PROUD), c), v(at(b.u, b.v, SOOT_PROUD), c), v(tip, c));
 	}
 	// Torn plates: one off each stretch of rim, peeled back into the hold and out.
 	const rnd = seeded(seed + 1);
@@ -148,9 +174,8 @@ export function wallGeometry(
 			length * Math.sin(peel)
 		);
 		const shade = 0.75 + rnd() * 0.35;
-		const hot = GLOW.map((c) => c * 0.8);
-		const p = v(at(a.u, a.v, SOOT_PROUD + 0.1), hot);
-		const q = v(at(b.u, b.v, SOOT_PROUD + 0.1), hot);
+		const p = v(at(a.u, a.v, SOOT_PROUD + 0.1), BARE);
+		const q = v(at(b.u, b.v, SOOT_PROUD + 0.1), BARE);
 		const t = v(
 			tip,
 			PLATE.map((c) => c * shade)

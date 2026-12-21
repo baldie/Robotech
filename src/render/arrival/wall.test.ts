@@ -21,6 +21,18 @@ describe('the doors high on the end wall, drawn (#594)', () => {
 		}
 	});
 
+	it('seals the wound with grey metal: nothing orange left on its edge (#2278)', () => {
+		for (const options of [{}, { open: doorway(breach) }]) {
+			const g = wallGeometry(breach, options);
+			for (let i = 0; i < g.colors.length; i += 4) {
+				const [r, gr, b] = [g.colors[i]!, g.colors[i + 1]!, g.colors[i + 2]!];
+				// Hazard yellow is the frame's; nothing else may glow orange.
+				const orange = r > 0.8 && gr < 0.6 && b < 0.2;
+				expect(orange).toBe(false);
+			}
+		}
+	});
+
 	it('stands on the wall, into the hold, never behind it', () => {
 		const g = wallGeometry(breach);
 		expect(g.indices.length % 3).toBe(0);
