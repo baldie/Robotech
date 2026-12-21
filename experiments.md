@@ -486,3 +486,10 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Pace: pace.json unchanged (changed_at 02:30Z); refresh due by 2026-12-22T02:30Z. Crew liveness: Mach last board 01:50Z (4.5 h; night pace 3 h, a 03 PT run was due ~06:00Z). Not flagged yet: board silence is not proof of no run; flag to Scout if still silent at the next check.
 - Daily handoff: not yet (first run after 07:00Z).
 2026-12-21T06:20Z | State | active (kept) | H6-pool-pacing/1 (f06db867) | burn re-check after 09:26Z; next check ~08:17
+
+2026-12-21T08:20Z | 2026-12-21T08Z (flow:metrics on main e1c9f96a, cutoff 08:19, coverage complete) | 6 h: 27 merges, 14 shipped (12 merged-unverified: quiet-hours deploy wait), 11 builds, 0 failed releases, 21 passes / 3 changes (rework 0.13), claim→live p50 1.9 h, p90 3.4 h (n 14, 0 unknown); 24 h: 53 merges, 42 shipped, 29 builds, 0 failed releases, claim→live p50 2.4 h, p90 9.7 h (n 38, 4 unknown) | 6 h merges 27, above band 16–20 (good side) | constraint: none in the pipeline; 6 open PRs, 3 clean+green, merge-ready 3 <= 8, 1 `stuck` (#2365, normal follow-up path), last merge 0.7 h ago, no brake. #2260 (10.9 h) still the batch #2282 `visual` culprit with no fixer; asked Tower again on a69fa844 (rev 4). #2340 (the dispatch gap) is in-progress | change: none | next check 10:17
+- Burn: 7d 10% at 08:15Z (usage.json); ≈0.89%/h since the 21:00Z reset, above ~0.58%/h. Cooldown ends 09:26Z: at the 10:17Z run, if still > 0.6%/h, PR CAP 4→3 (H6/2, predeclared guardrail direction).
+- Daily handoff: audit 0 vulnerabilities, minor/patch only, nothing filed, stale #816 #1023; PR #2373. Daily report posted on b946bf24 (rev 20).
+- Roundtable: board 69, no new threads. Pace: pace.json unchanged (changed_at 02:30Z), refresh due by 2026-12-22T02:30Z.
+- Crew liveness: Mach last run 05:50Z (mach-data), Lark 04:33Z (lark-data; next due 00 PT = 08Z on its night 3 h pace); both within pace, nothing flagged. The 06:20Z note's Mach worry is cleared (board silence was not run silence). Bug loop unknown from here.
+2026-12-21T08:20Z | State | active (kept) | H6-pool-pacing/1 (f06db867) | burn re-check at 10:17Z run
