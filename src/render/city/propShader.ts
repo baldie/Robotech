@@ -198,7 +198,7 @@ void main() {
 	// every roof and bonnet in the darkest band (#330).
 	if (dot(n, eye - vPos) < 0.0) n = -n;
 #ifdef GLINTS
-	// The ceiling's lights in a car's glass and paint (#2249, sheen.ts): outside any branch, for its derivatives.
+	// The ceiling's lights in a car's glass and roof (#2249, sheen.ts): outside any branch, for its derivatives.
 	float glint = ceilingGlint(vPos, n);
 #endif
 	vec3 albedo = texture2D(map, vUV).rgb;
@@ -265,13 +265,13 @@ ${COVER_AT}
 		}
 	}
 #ifdef GLINTS
-	// Glass and painted metal (a car's body, a kit's tinted slot) catch them; a charred or wrecked one never.
+	// Glass, and painted metal only where it faces up (a car's roof, #2415), catch them; a charred or wrecked one never.
 	float shine = 0.0;
 #ifdef GLASS
 	shine = 1.0;
 #endif
 #ifdef SLOT_TINT
-	shine = max(shine, 0.8 * step(0.5, vPaint.a));
+	shine = max(shine, 0.8 * step(0.5, vPaint.a) * smoothstep(0.7, 0.9, n.y));
 #endif
 #ifdef CHAR
 	shine *= 1.0 - step(0.05, abs(vChar));
