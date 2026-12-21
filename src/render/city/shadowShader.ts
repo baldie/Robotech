@@ -29,7 +29,8 @@ export const SHADOW_UNIFORMS: readonly string[] = [
 	'shadowInfo2',
 	'shadowTone',
 	'shadowCel',
-	'contactBox'
+	'contactBox',
+	'contactAo'
 ];
 
 /** What the city's shaders do: nothing, the contact bands alone (WebGL 1), or the bands and cast shadows. */
@@ -44,6 +45,18 @@ uniform vec4 contactBox;
 float groundContact(vec3 pos) {
 	vec2 f = texture2D(contact, (pos.xz - contactBox.xy) * contactBox.zw).rg;
 	return (1.0 - 0.34 * (1.0 - smoothstep(0.0, 0.62, f.r))) * (1.0 - 0.3 * (1.0 - smoothstep(0.0, 0.7, f.g)));
+}
+// City shading, baked (#2303, ambient.ts): how much a fully hidden street darkens, 0 for off.
+uniform float contactAo;
+// The street's share of open sky, from the field's blue channel: walls read it
+// just off their face, fading up the wall; roofs and raised decks take none.
+float bakedAo(vec3 pos, vec3 n) {
+	bool side = abs(n.y) < 0.5;
+	if (!side && (n.y < 0.5 || pos.y > 1.0)) return 1.0;
+	vec2 at = side ? pos.xz + normalize(n.xz + vec2(1e-6)) * 2.5 : pos.xz;
+	float open = texture2D(contact, (at - contactBox.xy) * contactBox.zw).b;
+	float fade = side ? 1.0 - smoothstep(0.0, 16.0, pos.y) : 1.0;
+	return 1.0 - contactAo * (1.0 - open) * fade;
 }`;
 
 /** The samplers a fully shadowed shader reads: the two cascades and the pilot's map (#935). */

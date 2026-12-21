@@ -662,6 +662,8 @@ ${
 		} else if (abs(n.y) < 0.5) {
 			touch = 1.0 - 0.3 * (1.0 - smoothstep(0.2, 3.4, vPos.y));
 		}
+		// City shading, baked (#2303): one uniform branch, nothing read while it is off.
+		if (contactAo > 0.0 && cov < 0.5) touch *= bakedAo(vPos, n);
 		color *= touch;`
 		: `
 #ifdef COVER
