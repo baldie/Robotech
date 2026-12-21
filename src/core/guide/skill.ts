@@ -190,18 +190,14 @@ export function skillEnabled(search: string): boolean {
 }
 
 /**
- * The foes' edge (#1824, David: "Keep climbing"): past the endless waves' cap
- * and all-officer mix (core/waves `edgeOf`), every wave's foes carry one more
- * level of it, and every level is a step sharper. Smarter and better armed
- * before tougher (Scout's lean): over the first `steps` levels each lever
- * eases from the foe's own profile to `SHARPEST`; its rounds' weight climbs
- * from the first level and never stops, so a pilot with every upgrade still
- * meets a wave that gets him. (Its hull, from core/waves `HULL`, comes later.)
+ * The foes' edge (#1824, David: "Keep climbing"): past red Miriya's wave 15
+ * (core/waves `waveFoes`), every wave's foes carry one more level of it. Their
+ * aim stays their type's (#2200, #2252); their rounds' weight climbs from the
+ * first level and never stops, so a pilot with every upgrade still meets a
+ * wave that gets him. (Speed is `CLIMB`; hull, core/waves `HULL`, comes later.)
  * Taste call (taste:pacing): every number a guess, not yet seen by David.
  */
 export const EDGE = {
-	/** Levels over which reaction, aim and awareness reach `SHARPEST`. */
-	steps: 10,
 	/** Each level adds this share of a round's weight to its rounds, without a ceiling. */
 	weightStep: 0.03
 } as const;
@@ -230,7 +226,7 @@ export const SHARPEST: Omit<Skill, 'roundWeight'> = {
 
 /**
  * The endless climb's order (#1953, David: "We can give them speed, shields,
- * aim, and health"): aim, reaction and awareness first (`EDGE`, from edge 1),
+ * aim, and health"): rounds' weight first (`EDGE`, from edge 1; aim stays per type, #2252),
  * then speed, then a refilling shield on the green Raus and the boss
  * (core/combat/foeShield `EDGE_SHIELD`, edge 5 to 10), then health (core/waves
  * `HULL`, from edge 6). Speed climbs over edge levels `from` to `full`, to
@@ -260,62 +256,30 @@ export function climbEnabled(search: string): boolean {
 export const MIRIYA: Skill = { ...SHARPEST, roundWeight: FULL.roundWeight };
 
 const SHARPENED = new WeakMap<Skill, Map<number, Skill>>();
-const FIXED_SHARPENED = new WeakMap<Skill, Map<number, Skill>>();
 
 /**
  * `skill` at edge level `edge` (#1824): itself at 0; made once per skill and
- * level. With `climb` (#1953, unless `?climb=off`) it is quicker too (`CLIMB`).
- * With `fixedAim` (#2200, `?arrivals=gradual`), reaction, aim and awareness
- * stay fixed at `skill`'s own profile; only `roundWeight` and `quick` climb.
+ * level. Its reaction, aim and awareness stay fixed at `skill`'s own profile
+ * (#2200, the only way since #2252); its rounds' weight climbs, and with
+ * `climb` (#1953, unless `?climb=off`) it is quicker too (`CLIMB`).
  */
-export function sharpen(skill: Skill, edge: number, climb = true, fixedAim = false): Skill {
+export function sharpen(skill: Skill, edge: number, climb = true): Skill {
 	const e = Math.max(0, Math.floor(edge));
 	if (e === 0) return skill;
-	const cache = fixedAim ? FIXED_SHARPENED : SHARPENED;
-	let made = cache.get(skill);
+	let made = SHARPENED.get(skill);
 	if (!made) {
 		made = new Map();
-		cache.set(skill, made);
+		SHARPENED.set(skill, made);
 	}
 	const key = climb ? e : -e;
 	let out = made.get(key);
 	if (!out) {
 		const quick = climb ? quickness(e) * (skill.quick ?? 1) : (skill.quick ?? 1);
-		if (fixedAim) {
-			out = {
-				...skill,
-				roundWeight: skill.roundWeight * (1 + EDGE.weightStep * e),
-				...(quick !== 1 ? { quick } : {})
-			};
-		} else {
-			const f = Math.min(1, e / EDGE.steps);
-			const to = SHARPEST;
-			const mix = (a: number, b: number) => a + (b - a) * f;
-			out = {
-				hz: Math.round(mix(skill.hz, Math.max(skill.hz, to.hz))),
-				spotMs: mix(skill.spotMs, Math.min(skill.spotMs, to.spotMs)),
-				telegraphMs: mix(skill.telegraphMs, Math.min(skill.telegraphMs, to.telegraphMs)),
-				firstMiss: mix(skill.firstMiss, Math.min(skill.firstMiss, to.firstMiss)),
-				missStep: mix(skill.missStep, Math.max(skill.missStep, to.missStep)),
-				spread: mix(skill.spread, Math.min(skill.spread, to.spread)),
-				huntGapMs: mix(skill.huntGapMs, Math.min(skill.huntGapMs, to.huntGapMs)),
-				burstRounds: Math.round(
-					mix(skill.burstRounds, Math.max(skill.burstRounds, to.burstRounds))
-				),
-				roundWeight: skill.roundWeight * (1 + EDGE.weightStep * e),
-				track: mix(skill.track, Math.max(skill.track, to.track)),
-				sight: {
-					foot: mix(skill.sight.foot, Math.max(skill.sight.foot, to.sight.foot)),
-					machine: mix(skill.sight.machine, Math.max(skill.sight.machine, to.sight.machine))
-				},
-				cone: mix(skill.cone, Math.max(skill.cone, to.cone)),
-				ear: mix(skill.ear, Math.max(skill.ear, to.ear)),
-				lostMs: mix(skill.lostMs, Math.max(skill.lostMs, to.lostMs)),
-				heardMs: mix(skill.heardMs, Math.max(skill.heardMs, to.heardMs)),
-				tactics: mix(skill.tactics, Math.max(skill.tactics, to.tactics)),
-				...(quick !== 1 ? { quick } : {})
-			};
-		}
+		out = {
+			...skill,
+			roundWeight: skill.roundWeight * (1 + EDGE.weightStep * e),
+			...(quick !== 1 ? { quick } : {})
+		};
 		made.set(key, out);
 	}
 	return out;
@@ -323,16 +287,14 @@ export function sharpen(skill: Skill, edge: number, climb = true, fixedAim = fal
 
 /**
  * The skill a foe of `role` runs under `rules`: the full kit with skills off,
- * or without a role; sharpened by its `edge` (#1824), when it has one. Under
- * `fixedAim` (#2200), red Miriya (`role === 'boss'` and not `ace`) runs
- * `MIRIYA` (`SHARPEST`) from her first wave, and aim never climbs with edge.
+ * or without a role; sharpened by its `edge` (#1824), when it has one. Red
+ * Miriya (`role === 'boss'` and not `ace`, #2200) runs `MIRIYA` (`SHARPEST`)
+ * from her first wave.
  */
 export function skillOf(rules: RoamRules, role: Role | undefined, edge = 0, ace = false): Skill {
 	const base =
-		rules.fixedAim && rules.skill && role === 'boss' && !ace
-			? MIRIYA
-			: (role && rules.skill?.[role]) || FULL;
-	return sharpen(base, edge, rules.climb !== false, !!rules.fixedAim);
+		rules.skill && role === 'boss' && !ace ? MIRIYA : (role && rules.skill?.[role]) || FULL;
+	return sharpen(base, edge, rules.climb !== false);
 }
 
 /** The rules as one unit type runs them: its own reaction, aim and awareness; and its two rolling levers. */

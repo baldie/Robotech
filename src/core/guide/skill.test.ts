@@ -30,6 +30,7 @@ import {
 	GRUNT,
 	sharpen,
 	SIEGE,
+	MIRIYA,
 	SHARPEST,
 	SKILLS,
 	skilled,
@@ -104,7 +105,8 @@ describe('instinct skill levels (#909)', () => {
 		expect(skillEnabled('?skill=off')).toBe(false);
 		expect(skillOf(standard, 'tactical')).toBe(GRUNT);
 		expect(skillOf(standard, 'officer')).toBe(FULL);
-		expect(skillOf(standard, 'boss')).toBe(FULL);
+		expect(skillOf(standard, 'boss', 0, true)).toBe(FULL);
+		expect(skillOf(standard, 'boss')).toBe(MIRIYA);
 		expect(skillOf(standard, undefined)).toBe(FULL);
 		expect(skillOf(off, 'tactical')).toBe(FULL);
 		// The full kit is the rules untouched.
@@ -423,33 +425,27 @@ describe('the Torrak siege walker (#1836)', () => {
 	});
 });
 
-describe('the foes’ edge past the endless plateau (#1824)', () => {
+describe('the foes’ edge past wave 15 (#1824)', () => {
 	it('is the profile itself at edge 0', () => {
 		expect(sharpen(FULL, 0)).toBe(FULL);
 		expect(skillOf(standard, 'officer')).toBe(FULL);
 	});
 
-	it('each level is a step sharper and better armed, never worse, the mind capped at SHARPEST', () => {
+	it('each level is better armed, without a ceiling, its aim its type’s (#2252)', () => {
 		for (const base of [FULL, GRUNT]) {
 			let last = base;
 			for (let e = 1; e <= 40; e++) {
 				const s = sharpen(base, e);
-				expect(s.spotMs).toBeLessThanOrEqual(last.spotMs);
-				expect(s.telegraphMs).toBeLessThanOrEqual(last.telegraphMs);
-				expect(s.firstMiss).toBeLessThanOrEqual(last.firstMiss);
-				expect(s.huntGapMs).toBeLessThanOrEqual(last.huntGapMs);
-				expect(s.spread).toBeLessThanOrEqual(last.spread);
-				expect(s.hz).toBeGreaterThanOrEqual(last.hz);
-				expect(s.hz).toBeLessThanOrEqual(Math.max(base.hz, SHARPEST.hz));
-				expect(s.track).toBeGreaterThanOrEqual(last.track);
-				expect(s.sight.machine).toBeGreaterThanOrEqual(last.sight.machine);
-				expect(s.burstRounds).toBeGreaterThanOrEqual(last.burstRounds);
+				expect(s.firstMiss).toBe(base.firstMiss);
+				expect(s.spotMs).toBe(base.spotMs);
+				expect(s.telegraphMs).toBe(base.telegraphMs);
+				expect(s.spread).toBe(base.spread);
+				expect(s.track).toBe(base.track);
+				expect(s.hz).toBe(base.hz);
 				// Its rounds weigh more every level, without a ceiling.
 				expect(s.roundWeight).toBeGreaterThan(last.roundWeight);
 				last = s;
 			}
-			expect(sharpen(base, EDGE.steps).firstMiss).toBeCloseTo(SHARPEST.firstMiss);
-			expect(sharpen(base, 2 * EDGE.steps).firstMiss).toBeCloseTo(SHARPEST.firstMiss);
 		}
 	});
 
@@ -458,7 +454,7 @@ describe('the foes’ edge past the endless plateau (#1824)', () => {
 		const rules = standard;
 		expect(skilled(rules, 'officer', 7)).toBe(skilled(rules, 'officer', 7));
 		expect(skilled(rules, 'officer', 7).roundWeight).toBeCloseTo(1 + 7 * EDGE.weightStep);
-		expect(skilled(rules, 'officer', 7).rules.tuning.firstMiss).toBeLessThan(
+		expect(skilled(rules, 'officer', 7).rules.tuning.firstMiss).toBe(
 			skilled(rules, 'officer').rules.tuning.firstMiss
 		);
 	});
@@ -498,7 +494,7 @@ describe('the endless climb’s speed step (#1953)', () => {
 
 describe('fixed aim per type and red Miriya at SHARPEST (#2200)', () => {
 	it('keeps aim, reaction and awareness fixed across edge levels while roundWeight and speed still climb', () => {
-		const fixed = { ...standard, fixedAim: true as const };
+		const fixed = standard;
 		const grunt0 = skillOf(fixed, 'tactical', 0);
 		const grunt10 = skillOf(fixed, 'tactical', 10);
 		expect(grunt10.firstMiss).toBe(grunt0.firstMiss);
@@ -511,7 +507,7 @@ describe('fixed aim per type and red Miriya at SHARPEST (#2200)', () => {
 	});
 
 	it('gives red Miriya SHARPEST from her first wave while the blue ace keeps FULL', () => {
-		const fixed = { ...standard, fixedAim: true as const };
+		const fixed = standard;
 		const miriya = skillOf(fixed, 'boss', 0, false);
 		expect(miriya.firstMiss).toBe(SHARPEST.firstMiss);
 		expect(miriya.spotMs).toBe(SHARPEST.spotMs);

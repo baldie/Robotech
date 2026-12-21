@@ -299,10 +299,10 @@ that makes a scene feel real or feel like toys, and all three of these are
   Female Power Armor (Palladium's Robotech role-playing game uses it).
   [likely] robotech.com's database has no entry for it (checked 2026-12-18);
   use "Male Power Armor" in anything a player reads, never "Nousjadeul-Ger".
-  **In this game (#2047, Options > Experimental > SD foes, `?sdfoes=off`):**
+  **In this game (#2047, always on since #2251):**
   tipatat's SD figure of it (`CREDITS.md`, kit item `battlesuit`), at
   16.40 m, its gun in its left hand. It is a look some tactical battle pods'
-  slots wear from wave 2: the pod's hits, mind and guns, on a man's legs.
+  slots wear (spotlit at wave 6 since #2252): the pod's hits, mind and guns, on a man's legs.
   The collection's blue Queadluun-Rau was not added: in the Quadrono's blue it
   would read as the endless boss (#1831), Miriya's armour painted blue.
 

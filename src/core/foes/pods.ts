@@ -54,7 +54,7 @@ import {
 export type FoeModelId = 'queadluun' | 'regult' | 'glaug' | 'miriya' | 'torrak' | 'battlesuit';
 
 /**
- * A look a foe wears over its role's (#2047, core/waves `withSuits`): the
+ * A look a foe wears over its role's (#2047, core/waves `waveFoes`): the
  * Zentraedi Male Power Armor (Canon.md), on a tactical pod's slot, its role,
  * hits and mind kept, so a wave is more varied and no harder.
  */

@@ -17,7 +17,7 @@ import type { Quat, Vec3 } from '../math';
 import { cityWorld } from '../world/city';
 import { bossMoment, FLIGHT, flightSeed } from './flight';
 import { landingGround, pickHole, pickLanding, RAID } from './raid';
-import { dropFoe, stepDrop, WAVES, type RaidEntry } from './waves';
+import { dropFoe, stepDrop, WAVES, type RaidEntry, type Slot } from './waves';
 
 /** One foe's flight, a sample a step: where it was, its facing, its speed, its stage. */
 export interface Trace {
@@ -61,19 +61,20 @@ const PLAYER = { x: (CITY.x0 + CITY.x1) / 2, y: 40, z: (CITY.z0 + CITY.z1) / 2 }
 /**
  * Wave `wave` (1 or 2) of run `seed` in city `city` flown in, smooth (#1471)
  * or `rigid`; without `landing` (`?landing=off`), each levels out over its
- * spot and is loose (its `landedAt` the step it got there).
+ * spot and is loose (its `landedAt` the step it got there). `slots` flies
+ * other foes in that wave's place (a boss-led wave, #2252).
  */
 export function flyIn(
 	city: number,
 	seed: number,
 	wave: number,
 	rigid = false,
-	landing = true
+	landing = true,
+	slots: readonly Slot[] = WAVES.lineup[wave]!
 ): FlyIn {
 	const { doors, world, hall } = cityOf(city);
 	const occ = world.occluders;
 	const hole = pickHole(hall, doors, [], seed, wave);
-	const slots = WAVES.lineup[wave]!;
 	const top = WAVES.settle + RAID.headroom;
 	const street = (x: number, z: number) => landingGround(occ, x, z, top);
 	const to = pickLanding(

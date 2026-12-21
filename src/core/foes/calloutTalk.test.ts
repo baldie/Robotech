@@ -1,6 +1,6 @@
 // Officer callout vs. conversation hold (#2105): during an active firefight in
-// Wave 2 (all grunts already spotted) or Wave 3 (Boss + Officer + Armour, zero
-// tactical grunts), an Officer's Pod that has already spotted the player must
+// Wave 2 (all grunts already spotted) or a wave of a boss, officers and armour
+// (wave 13 since #2252; wave 3 before it), an Officer's Pod that has already spotted the player must
 // not force itself and a nearby ally (including the Boss or an already-spotted
 // Battle Pod) into a 2.2 s `talk` hold.
 import { describe, expect, it } from 'vitest';
@@ -29,9 +29,25 @@ const still: RunInput = {
 	intent: () => ({ pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false })
 };
 
-/** Advance from wave 1 to `targetWave` (0-indexed: 1 = Wave 2, 2 = Wave 3) with every foe roaming. */
+/**
+ * Advance to `targetWave` (0-indexed: 1 = Wave 2) with every foe roaming. Past
+ * the lineup, the run jumps to the rumble before it in endless (wave 13, index
+ * 12: a boss, officers and a Rau, #2252).
+ */
 function reachWave(targetWave: number): Run {
 	let run = startRun(rules, { from: 'chase', speed: 150, stages: [] });
+	if (targetWave >= rules.waves!.lineup.length)
+		run = {
+			...run,
+			lead: run.lead && { ...run.lead, health: { ...run.lead.health, left: 0 } },
+			waves: {
+				index: targetWave - 1,
+				phase: 'rumble',
+				phaseMs: rules.waves!.rumbleMs,
+				escorts: [],
+				endless: { seed: 5 }
+			}
+		};
 	for (let step = 0; step < 3000; step++) {
 		const w = run.waves!;
 		const foes = allFoes(run);
@@ -67,9 +83,9 @@ function reachWave(targetWave: number): Run {
 }
 
 describe('officer callout must not halt an active firefight to chat (#2105)', () => {
-	it('Wave 3 (Boss + Officer + Armour, zero grunts): neither Boss nor Officer enters a talk hold mid-firefight', () => {
+	it('Wave 13 (Boss + Officers + Armour): neither Boss nor Officer enters a talk hold mid-firefight', () => {
 		expect(rules.mien).toBe(MIEN);
-		let run = reachWave(2);
+		let run = reachWave(12);
 		const foes0 = allFoes(run);
 		const officer0 = foes0.find((f) => f?.role === 'officer')!;
 		const boss0 = foes0.find((f) => f?.role === 'boss')!;
@@ -90,6 +106,7 @@ describe('officer callout must not halt an active firefight to chat (#2105)', ()
 
 		let bothSpottedAt = -1;
 		let talksAfterSpotted = 0;
+		let watched = 0;
 		const steps = Math.round(25000 / STEP_MS);
 		for (let k = 0; k < steps; k++) {
 			const altPitch = run.craft.position.y < 160 ? 0.3 : run.craft.position.y > 220 ? -0.3 : 0;
@@ -113,12 +130,14 @@ describe('officer callout must not halt an active firefight to chat (#2105)', ()
 			// Once both have spotted the player (and any initial spotting talk is over),
 			// no further talk hold may start.
 			if (bothSpottedAt >= 0 && k > bothSpottedAt + Math.round(3000 / STEP_MS)) {
+				watched++;
 				if (officer.mien?.hold === 'talk' || boss.mien?.hold === 'talk') talksAfterSpotted++;
 			}
 		}
 
-		expect(run.death.mia).toBeNull();
+		// Eight foes may bring the craft down: what counts is a long firefight watched.
 		expect(bothSpottedAt).toBeGreaterThanOrEqual(0);
+		expect(watched * STEP_MS).toBeGreaterThan(5000);
 		expect(talksAfterSpotted).toBe(0);
 	});
 

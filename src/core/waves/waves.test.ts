@@ -8,16 +8,10 @@ import {
 	canGoAgain,
 	canGoEndless,
 	createWaves,
-	bossBarrage,
-	edgeOf,
 	ENDLESS,
-	endlessLineup,
 	HULL,
-	plateauOf,
 	slotHits,
 	goEndless,
-	waveSlots,
-	waveStrength,
 	dropFoe,
 	engaged,
 	firstTier,
@@ -29,18 +23,26 @@ import {
 	stepWaves,
 	victorious,
 	WAVES,
+	type Slot,
 	type Waves,
-	withRau,
 	waveFoes,
-	rauCount,
 	pickRau,
-	withRauSwitch,
-	withSuits,
-	pickSdFoes,
-	withSdFoesSwitch
+	withRauSwitch
 } from './waves';
 
 const breach = ceilingBreach(cityLayout(7));
+/** How tough a wave is: the hits it takes to bring every foe of it down. */
+const strength = (slots: readonly Slot[]) => slots.reduce((sum, s) => sum + slotHits(s), 0);
+/** Endless waves under `seed`, for reading `waveFoes` past the third. */
+const endlessAt = (seed: number): Waves => ({
+	index: 2,
+	phase: 'fighting',
+	phaseMs: 0,
+	escorts: [],
+	endless: { seed }
+});
+/** Wave `n`'s foes (1 the first) under `seed`. */
+const foesAt = (n: number, seed = 7, tuning = WAVES) => waveFoes(tuning, n - 1, endlessAt(seed));
 const down = (lead: Lead): Lead => ({ ...lead, health: { ...lead.health, left: 0 } });
 
 /** Steps the waves `ms` on with no foe hit. */
@@ -56,12 +58,14 @@ function wait(waves: Waves, lead: Lead | null, ms: number) {
 }
 
 describe('the waves (#447)', () => {
-	it("is David's lineup: one tactical pod, then an officer's with two, then the boss with two officers", () => {
+	it('is the gradual arrivals’ first three (#2252): a pod, an officer with two, a Torrak with two', () => {
 		expect(LINEUP.map((wave) => wave.map((slot) => slot.role))).toEqual([
 			['tactical'],
 			['officer', 'tactical', 'tactical'],
-			['boss', 'officer', 'officer']
+			['siege', 'tactical', 'tactical']
 		]);
+		for (let i = 0; i < LINEUP.length; i++)
+			expect(waveFoes(WAVES, i, createWaves(WAVES))).toEqual(LINEUP[i]);
 		// The boss keeps the leader tier; the pods are far below it, the officer's the stronger.
 		expect(SLOTS.boss.tier).toBe('leader');
 		expect(TIERS[SLOTS.tactical.tier]).toBeLessThan(TIERS[SLOTS.officer.tier]);
@@ -122,16 +126,20 @@ describe('the waves (#447)', () => {
 		expect(canGoAgain(ready.waves, WAVES)).toBe(true);
 	});
 
-	it('takes a lineup from data: one slot a wave and two waves is a short run', () => {
+	it('runs as many waves as the lineup has: two waves is a short run', () => {
 		const short = { ...WAVES, lineup: [[SLOTS.tactical], [SLOTS.boss]] };
 		const lead = dropFoe(SLOTS.tactical, 0, breach, 0, short);
 		let { waves, lead: next } = stepWaves(createWaves(), down(lead), breach, STEP_MS, short);
 		for (let t = 0; t < short.quietMs + short.rumbleMs + 2 * STEP_MS; t += STEP_MS)
 			({ waves, lead: next } = stepWaves(waves, next, breach, STEP_MS, short));
 		expect(waves.index).toBe(1);
-		expect(next!.role).toBe('boss');
-		expect(waves.escorts).toEqual([]);
-		const won = stepWaves(waves, down(next!), breach, STEP_MS, short);
+		const won = stepWaves(
+			{ ...waves, escorts: waves.escorts.map(down) },
+			down(next!),
+			breach,
+			STEP_MS,
+			short
+		);
 		expect(won.events.won).toBe(true);
 	});
 });
@@ -205,9 +213,7 @@ describe('endless waves (#1590)', () => {
 		lead = out.lead;
 		expect(waves.index).toBe(3);
 		expect(waves.phase).toBe('fighting');
-		expect([lead, ...waves.escorts].map((f) => f!.role)).toEqual(
-			withRau(endlessLineup(1, 7), 3).map((s) => s.role)
-		);
+		expect([lead, ...waves.escorts].map((f) => f!.role)).toEqual(foesAt(4, 7).map((s) => s.role));
 		// Every foe of it down: the quiet again, not victory.
 		const cleared = stepWaves(
 			{ ...waves, escorts: waves.escorts.map(down) },
@@ -221,61 +227,35 @@ describe('endless waves (#1590)', () => {
 		expect(cleared.events.cleared).toBe(3);
 	});
 
-	it('brings Torrak siege walkers (#1836) into every endless wave, 2 from wave 9 (#1953), none with ?siege=off', () => {
-		for (let k = 1; k <= 30; k++) {
-			expect(endlessLineup(k, 5).filter((s) => s.role === 'siege')).toHaveLength(k < 6 ? 1 : 2);
-			expect(endlessLineup(k, 5, ENDLESS, false).some((s) => s.role === 'siege')).toBe(false);
-		}
-		expect(LINEUP.flat().some((s) => s.role === 'siege')).toBe(false);
-		expect(pickWaves('?siege=off')?.siege).toBe(false);
+	it('brings Torrak siege walkers (#1836) from wave 3, none with ?siege=off', () => {
+		const off = pickWaves('?siege=off')!;
+		expect(off.siege).toBe(false);
 		expect(pickWaves('')?.siege).toBeUndefined();
-	});
-
-	it('wave N+1 is never easier than wave N, from the boss wave on', () => {
-		let last = waveStrength(LINEUP[2]!);
-		let count = LINEUP[2]!.length;
-		for (let k = 1; k <= 80; k++) {
-			const slots = endlessLineup(k, 1234);
-			expect(waveStrength(slots)).toBeGreaterThanOrEqual(last);
-			expect(slots.length).toBeGreaterThanOrEqual(count);
-			expect(slots.length).toBeLessThanOrEqual(ENDLESS.cap);
-			last = waveStrength(slots);
-			count = slots.length;
+		for (let w = 1; w <= 30; w++) {
+			expect(foesAt(w).some((s) => s.role === 'siege')).toBe(
+				w >= 3 && w !== 6 && w !== 9 && w !== 12 && w !== 15
+			);
+			expect(foesAt(w, 7, off).some((s) => s.role === 'siege')).toBe(false);
+			expect(foesAt(w, 7, off)).toHaveLength(foesAt(w).length);
 		}
-		// It does climb: more foes first, then a tougher mix.
-		expect(endlessLineup(4, 1).length).toBeGreaterThan(endlessLineup(1, 1).length);
-		expect(waveStrength(endlessLineup(20, 1))).toBeGreaterThan(waveStrength(endlessLineup(5, 1)));
 	});
 
-	it("the endless boss is a Quadrono ace, the lineup's Miriya is not (#1831)", () => {
-		for (let k = 1; k <= 12; k++) {
-			for (const s of endlessLineup(k, 5)) expect(s.ace === true).toBe(s.role === 'boss');
-		}
-		expect(LINEUP[2]![0]!.ace).toBeUndefined();
-	});
-
-	it('keeps climbing past wave 14 (#1824): every wave a level of edge sharper, and tougher without a ceiling', () => {
-		// Wave 14 (k = 11) is the plateau: eight foes, all officers but the boss.
-		expect(plateauOf()).toBe(11);
-		expect(endlessLineup(11, 3).every((s) => s.role !== 'tactical' && !s.edge)).toBe(true);
-		let lastEdge = 0;
-		let last = waveStrength(endlessLineup(11, 3));
-		for (let k = 12; k <= 200; k++) {
-			const slots = endlessLineup(k, 3);
-			const edge = slots[0]!.edge ?? 0;
-			// Every foe of the wave carries the wave's edge, one more than the last wave's.
-			expect(slots.every((s) => s.edge === edge)).toBe(true);
-			expect(edge).toBe(lastEdge + 1);
-			expect(waveStrength(slots)).toBeGreaterThanOrEqual(last);
-			lastEdge = edge;
-			last = waveStrength(slots);
+	it('keeps climbing past wave 15 (#1824): every wave a level of edge sharper, and tougher without a ceiling', () => {
+		expect(foesAt(15).every((s) => !s.edge)).toBe(true);
+		let last = strength(foesAt(15, 3));
+		for (let w = 16; w <= 200; w++) {
+			const slots = foesAt(w, 3);
+			// Every foe of the wave carries the wave's edge.
+			expect(slots.every((s) => s.edge === w - 15)).toBe(true);
+			expect(strength(slots)).toBeGreaterThanOrEqual(last);
+			last = strength(slots);
 		}
 		// Hulls rise from HULL.from on, and never stop.
-		const at = (k: number) => waveStrength(endlessLineup(k, 3));
-		expect(at(11 + HULL.from)).toBeGreaterThan(at(11 + HULL.from - 1));
+		const at = (w: number) => strength(foesAt(w, 3));
+		expect(at(15 + HULL.from)).toBeGreaterThan(at(15 + HULL.from - 1));
 		expect(at(200)).toBeGreaterThan(at(100));
 		// The lead stays the toughest: the boss's hull rises with the rest.
-		const hp = endlessLineup(60, 3).map(slotHits);
+		const hp = foesAt(60, 3).map(slotHits);
 		expect(hp[0]).toBe(Math.max(...hp));
 	});
 
@@ -289,8 +269,8 @@ describe('endless waves (#1590)', () => {
 	});
 
 	it('leads with its toughest foe, and one boss at most (Miriya is one pilot)', () => {
-		for (let k = 1; k <= 30; k++) {
-			const slots = endlessLineup(k, 99);
+		for (let w = 1; w <= 30; w++) {
+			const slots = foesAt(w, 99);
 			const hp = slots.map((s) => TIERS[s.tier]);
 			expect(hp[0]).toBe(Math.max(...hp));
 			expect(slots.filter((s) => s.role === 'boss').length).toBeLessThanOrEqual(1);
@@ -298,13 +278,15 @@ describe('endless waves (#1590)', () => {
 	});
 
 	it('the same seed gives the same waves; the seed only changes the order', () => {
-		for (let k = 1; k <= 12; k++) {
-			expect(endlessLineup(k, 42)).toEqual(endlessLineup(k, 42));
-			expect(waveStrength(endlessLineup(k, 42))).toBe(waveStrength(endlessLineup(k, 43)));
+		const sorted = (slots: readonly Slot[]) => slots.map((x) => x.role).sort();
+		for (let w = 1; w <= 20; w++) {
+			expect(foesAt(w, 42)).toEqual(foesAt(w, 42));
+			expect(sorted(foesAt(w, 42))).toEqual(sorted(foesAt(w, 43)));
+			expect(foesAt(w, 42)[0]).toEqual(foesAt(w, 43)[0]);
 		}
 		const orders = new Set(
 			Array.from({ length: 8 }, (_, s) =>
-				endlessLineup(8, s)
+				foesAt(8, s)
 					.map((x) => x.role)
 					.join()
 			)
@@ -312,10 +294,10 @@ describe('endless waves (#1590)', () => {
 		expect(orders.size).toBeGreaterThan(1);
 	});
 
-	it('reads the lineup past the third wave only in endless', () => {
-		expect(waveSlots(WAVES, 3, won)).toEqual([]);
-		expect(waveSlots(WAVES, 3, { ...won, endless: { seed: 5 } })).toEqual(endlessLineup(1, 5));
-		expect(waveSlots(WAVES, 1, { ...won, endless: { seed: 5 } })).toBe(LINEUP[1]);
+	it('reads the waves past the third only in endless', () => {
+		expect(waveFoes(WAVES, 3, won)).toEqual([]);
+		expect(waveFoes(WAVES, 3, { ...won, endless: { seed: 5 } })).toEqual(foesAt(4, 5));
+		expect(foesAt(4, 5).length).toBeGreaterThan(0);
 	});
 
 	it('counts every foe brought down once, the lead too', () => {
@@ -378,186 +360,31 @@ describe('endless waves (#1590)', () => {
 });
 
 describe('the green Queadluun-Rau (#1834)', () => {
-	it('flies from wave 3, one escort, two from wave 6', () => {
-		expect([0, 1, 2, 3, 4, 5, 9].map((i) => rauCount(i))).toEqual([0, 0, 1, 1, 1, 2, 2]);
-	});
-
-	it("takes an officer's place in wave 3, never the boss's, so the wave is as many and as tough", () => {
-		const slots = withRau(LINEUP[2]!, 2);
-		expect(slots.map((s) => s.role)).toEqual(['boss', 'officer', 'armour']);
-		expect(waveStrength(slots)).toBe(waveStrength(LINEUP[2]!));
-		expect(withRau(LINEUP[0]!, 0)).toEqual(LINEUP[0]);
-		expect(withRau(LINEUP[1]!, 1)).toEqual(LINEUP[1]);
-	});
-
-	it("takes pods' places when no officer is left, and never the lead's", () => {
-		const pods = [SLOTS.tactical, SLOTS.tactical, SLOTS.tactical];
-		expect(withRau(pods, 6).map((s) => s.role)).toEqual(['tactical', 'armour', 'armour']);
-		expect(withRau([SLOTS.officer], 6)).toEqual([SLOTS.officer]);
-	});
-
-	it('keeps every endless wave its count, under the cap, with its boss', () => {
-		for (let k = 1; k <= 20; k++) {
-			const plain = endlessLineup(k, 11);
-			const mixed = withRau(plain, LINEUP.length - 1 + k);
-			expect(mixed.length).toBe(plain.length);
-			// Wave 4 and 5 (k 1, 2) one, wave 6 on (k 3) two, wave 11 on (k 8, #1953) three; every endless wave has escorts enough.
-			expect(mixed.filter((s) => s.role === 'armour').length).toBe(k < 3 ? 1 : k < 8 ? 2 : 3);
-			expect(mixed[0]!.role).toBe('boss');
-		}
-	});
-
-	it('keeps anything else a slot carries', () => {
-		const sharp = { ...SLOTS.officer, edge: 3 } as typeof SLOTS.officer;
-		expect(withRau([SLOTS.boss, sharp], 5)[1]).toEqual({ ...SLOTS.armour, edge: 3 });
-	});
-
-	it('?rau=off is the kill switch: the waves as before', () => {
+	it('?rau=off is the kill switch: an officer in each Rau’s place', () => {
 		expect(pickRau('')).toBe(true);
 		expect(pickRau('?rau=off')).toBe(false);
 		const off = withRauSwitch(WAVES, '?rau=off')!;
 		expect(off.rau).toBe(false);
 		expect(withRauSwitch(WAVES, '')).toBe(WAVES);
 		expect(withRauSwitch(null, '?rau=off')).toBeNull();
-		const waves = createWaves(WAVES);
-		expect(waveFoes(off, 2, waves)).toEqual(LINEUP[2]);
-		expect(waveFoes(WAVES, 2, waves).map((s) => s.role)).toEqual(['boss', 'officer', 'armour']);
+		expect(foesAt(9).every((s) => s.role === 'armour')).toBe(true);
+		for (let w = 1; w <= 30; w++) {
+			expect(foesAt(w, 7, off).some((s) => s.role === 'armour')).toBe(false);
+			expect(foesAt(w, 7, off)).toHaveLength(foesAt(w).length);
+		}
 	});
 });
 
-describe('the Male Power Armor (#2047)', () => {
-	it("wears one of wave 2's two pods, the last, never the lead's or wave 1's intruder", () => {
-		expect(withSuits(LINEUP[0]!, 0)).toEqual(LINEUP[0]);
-		const slots = withSuits(LINEUP[1]!, 1);
-		expect(slots.map((s) => [s.role, s.look])).toEqual([
-			['officer', undefined],
-			['tactical', undefined],
-			['tactical', 'battlesuit']
-		]);
-		// A look only: as many foes, as tough.
-		expect(waveStrength(slots)).toBe(waveStrength(LINEUP[1]!));
-		expect(withSuits([SLOTS.tactical], 5)).toEqual([SLOTS.tactical]);
-	});
-
-	it('takes every other pod escort from the back, and nothing but pods', () => {
-		const pods = [SLOTS.tactical, SLOTS.tactical, SLOTS.tactical, SLOTS.officer, SLOTS.tactical];
-		expect(withSuits(pods, 4).map((s) => s.look ?? s.role)).toEqual([
-			'tactical',
-			'battlesuit',
-			'tactical',
-			'officer',
-			'battlesuit'
-		]);
-		expect(withSuits(LINEUP[2]!, 2)).toEqual(LINEUP[2]);
-	});
-
-	it('keeps every endless wave its count, its roles and its strength', () => {
-		for (let k = 1; k <= 20; k++) {
-			const plain = withRau(endlessLineup(k, 11), LINEUP.length - 1 + k);
-			const suited = withSuits(plain, LINEUP.length - 1 + k);
-			expect(suited.map((s) => s.role)).toEqual(plain.map((s) => s.role));
-			expect(waveStrength(suited)).toBe(waveStrength(plain));
-		}
-	});
-
-	it('carries its look onto the foe it drops', () => {
-		const slot = withSuits(LINEUP[1]!, 1)[2]!;
-		expect(dropFoe(slot, 2, breach, 0, WAVES).look).toBe('battlesuit');
+describe('the Male Power Armor (#2047, always on since #2251)', () => {
+	it('is a tactical pod’s role and tier in its look, and the foe it drops carries the look', () => {
+		const slot = foesAt(6)[0]!;
+		expect(slot).toEqual({ ...SLOTS.tactical, look: 'battlesuit' });
+		expect(dropFoe(slot, 0, breach, 0, WAVES).look).toBe('battlesuit');
 		expect(dropFoe(SLOTS.tactical, 1, breach, 0, WAVES).look).toBeUndefined();
 	});
-
-	it('?sdfoes=off is the kill switch: the waves as before', () => {
-		expect(pickSdFoes('')).toBe(true);
-		expect(pickSdFoes('?sdfoes=on')).toBe(true);
-		expect(pickSdFoes('?sdfoes=off')).toBe(false);
-		const off = withSdFoesSwitch(WAVES, '?sdfoes=off')!;
-		expect(off.sdfoes).toBe(false);
-		expect(withSdFoesSwitch(WAVES, '')).toBe(WAVES);
-		expect(withSdFoesSwitch(null, '?sdfoes=off')).toBeNull();
-		const waves = createWaves(WAVES);
-		expect(waveFoes(off, 1, waves)).toEqual(LINEUP[1]);
-		// Read with the waves' own words, as the run's rules read them.
-		expect(pickWaves('?sdfoes=off')!.sdfoes).toBe(false);
-		expect(pickWaves('?siege=off&sdfoes=off')).toMatchObject({ siege: false, sdfoes: false });
-		expect(pickWaves('')).toBe(WAVES);
-		expect(waveFoes(WAVES, 1, waves)[2]!.look).toBe('battlesuit');
-	});
 });
 
-describe('endless climb v2 (#1953)', () => {
-	const wave = (k: number) => LINEUP.length + k;
-	const foes = (k: number, seed = 5) => withRau(endlessLineup(k, seed), wave(k) - 1);
-	const count = (k: number, role: string) => foes(k).filter((s) => s.role === role).length;
-
-	it('a boss leads every endless wave', () => {
-		for (let k = 1; k <= 40; k++) {
-			const slots = foes(k);
-			expect(slots[0]!.role).toBe('boss');
-			expect(slots.filter((s) => s.role === 'boss')).toHaveLength(1);
-			expect(slots.length).toBeLessThanOrEqual(ENDLESS.cap);
-		}
-	});
-
-	it('flies green Raus 1 from wave 3, 2 from wave 6, 3 from wave 11, inside the cap', () => {
-		expect([0, 1, 2, 4, 5, 9, 10, 30].map((i) => rauCount(i))).toEqual([0, 0, 1, 1, 2, 2, 3, 3]);
-		for (let k = 1; k <= 40; k++) {
-			const n = wave(k);
-			expect(count(k, 'armour')).toBe(n < 6 ? 1 : n < 11 ? 2 : 3);
-			expect(count(k, 'siege')).toBe(n < 9 ? 1 : 2);
-		}
-	});
-
-	it('grows the boss’s barrage a salvo every third endless wave, up to 4', () => {
-		expect([1, 2, 3, 5, 6, 8, 9, 12, 40].map((k) => bossBarrage(k))).toEqual([
-			1, 1, 2, 2, 3, 3, 4, 4, 4
-		]);
-		expect(endlessLineup(1, 5)[0]!.bay).toBeUndefined();
-		expect(endlessLineup(9, 5)[0]!.bay).toBe(4);
-		expect(
-			endlessLineup(9, 5)
-				.slice(1)
-				.every((s) => s.bay === undefined)
-		).toBe(true);
-		expect(dropFoe(endlessLineup(6, 5)[0]!, 0, breach, 0, WAVES).bay).toBe(3);
-	});
-
-	it('keeps the plateau and the edge as they were: one number on the slot', () => {
-		expect(plateauOf()).toBe(11);
-		expect(edgeOf(11)).toBe(0);
-		expect(edgeOf(12)).toBe(1);
-		expect(pickWaves('?endlessboss=fifth')).toEqual(pickWaves(''));
-	});
-});
-
-describe('one boss an endless wave (#2010)', () => {
-	it('leads every endless wave with exactly one boss, the ace, over a long climb', () => {
-		for (const seed of [1, 7, 99])
-			for (let k = 1; k <= 40; k++) {
-				const slots = endlessLineup(k, seed);
-				expect(slots.filter((s) => s.role === 'boss')).toHaveLength(1);
-				expect(slots[0]).toMatchObject({ role: 'boss', ace: true });
-			}
-	});
-});
-
-describe('gradual enemy arrivals (#2200)', () => {
-	const gradual = () => pickWaves('?arrivals=gradual')!;
-	const endless = (seed = 7): Waves => ({
-		index: 2,
-		phase: 'fighting',
-		phaseMs: 0,
-		escorts: [],
-		endless: { seed }
-	});
-	const foesAt = (waveNum: number, seed = 7, tuning = gradual()) =>
-		waveFoes(tuning, waveNum - 1, endless(seed));
-
-	it('ships behind ?arrivals=gradual, defaulting to Today', () => {
-		expect(pickWaves('')).toBe(WAVES);
-		expect(pickWaves('?arrivals=today')).toBe(WAVES);
-		expect(pickWaves('?arrivals=gradual')?.gradual).toBe(true);
-	});
-
+describe('gradual enemy arrivals (#2200, the only schedule since #2252)', () => {
 	it('introduces each enemy type on its spotlight wave and never earlier', () => {
 		// Wave 1: Regult only
 		expect(foesAt(1)).toEqual([SLOTS.tactical]);
