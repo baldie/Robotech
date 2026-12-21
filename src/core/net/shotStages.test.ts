@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { TIERS } from '../combat/damage';
 import { beaconPose } from '../beacon/pose';
 import { allFoes } from '../body/foes';
-import { placeFoes, shotFoes, streetSpots, SHOT_FOES_RING } from '../body/placeFoes';
+import { placeFoes, shotFoes, shotGrab, streetSpots, SHOT_FOES_RING } from '../body/placeFoes';
+import { headingOf } from '../onfoot/shape';
 import { stepGuardian } from '../guardian/guardian';
 import { gunAim } from '../guardian/view';
 import * as onFoot from '../onfoot';
@@ -399,5 +400,63 @@ describe('?shotcarside= (#2356)', () => {
 		expect(run.mode?.form).toBe('battloid');
 		expect(liftNow(run, r)).not.toBeNull();
 		expect(useOffer(run, r)).toBe('lift');
+	});
+});
+
+describe('?shotgrab= (#2395): one pod in front of the craft, for the grapple’s shots', () => {
+	/** The direct-city page the grapple's shots open: no arrival, so no roam brain. */
+	const direct = buildCityRules(
+		cityRulesData('?cityseed=5&death=off&at=backtohull&grapple=on', {
+			seed: 5,
+			lowPower: false,
+			arrival: false
+		}),
+		code
+	);
+	const ahead = (run: Run, n: number) => {
+		const foes = allFoes(run).filter((f) => f !== null);
+		const c = run.craft.position;
+		const h = headingOf(run.craft);
+		return foes.map((f) => (f.position.x - c.x) * Math.sin(h) + (f.position.z - c.z) * Math.cos(h))[
+			n
+		];
+	};
+
+	it('reads 1 to 40 m, else none', () => {
+		expect(shotGrab('')).toBeNull();
+		expect(shotGrab('?shotgrab=12')).toBe(12);
+		expect(shotGrab('?shotgrab=0')).toBeNull();
+		expect(shotGrab('?shotgrab=90')).toBeNull();
+	});
+
+	it('the wire takes the stage, and only a number for `ahead`', () => {
+		const start = {
+			from: 'title' as const,
+			speed: 0,
+			stages: [{ kind: 'foes' as const, count: 1, ahead: 12 }]
+		};
+		expect(isRunStart(start)).toBe(true);
+		expect(isRunStart({ ...start, stages: [{ kind: 'foes', count: 1, ahead: 'x' }] })).toBe(false);
+		expect(isRunStart({ ...start, stages: [{ kind: 'foes', count: 1, ahead: 900 }] })).toBe(false);
+	});
+
+	it('stands one grunt 12 m ahead of a Battloid in the direct city, where no roam brain is', () => {
+		expect(direct.roam).toBeNull();
+		const run = startRun(direct, {
+			from: 'title',
+			speed: 0,
+			stages: [{ kind: 'foes', count: 1, ahead: 12 }]
+		});
+		const foes = allFoes(run).filter((f) => f !== null);
+		expect(foes).toHaveLength(1);
+		expect(ahead(run, 0)).toBeCloseTo(12, 3);
+		expect(foes[0]!.health.max).toBe(TIERS.grunt);
+		expect(run.lead).toBe(foes[0]);
+	});
+
+	it('stands one grunt ahead of the craft on the arrival’s chase pose too', () => {
+		const run = placeFoes(startRun(rules, { from: 'chase', speed: 150, stages: [] }), rules, 1, 12);
+		expect(allFoes(run).filter((f) => f !== null)).toHaveLength(1);
+		expect(ahead(run, 0)).toBeCloseTo(12, 3);
 	});
 });

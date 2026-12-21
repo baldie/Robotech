@@ -13,7 +13,7 @@ import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { createTransformView, GUARDIAN_CLIP } from './transform';
-import { createScene } from './scene';
+import { createScene, intruderLoads } from './scene';
 import { createMission } from '../core/mission/sequencer';
 import { BACKDROP_GROUP, WORLD_GROUP } from './groups';
 import { CRAFTS, INTRUDER_CRAFT, PLAYER_CRAFT, type CraftId } from '../core/craft';
@@ -548,5 +548,15 @@ describe('the hero swapped in on the arrival (#302, #332)', () => {
 		const q = wing!.rotationQuaternion!;
 		expect(Math.abs(q.w)).toBeCloseTo(1, 6);
 		game.scene.dispose();
+	});
+});
+
+describe('intruderLoads (#2395): which pages load the foe models', () => {
+	it('always off the city; in it only with a foe to show', () => {
+		expect(intruderLoads('space', '')).toBe(true);
+		expect(intruderLoads('city', '?at=chase')).toBe(true);
+		expect(intruderLoads('city', '?at=backtohull')).toBe(false);
+		expect(intruderLoads('city', '?at=backtohull&shotgrab=12')).toBe(true);
+		expect(intruderLoads('city', '?at=reach&shotgrab=0')).toBe(false);
 	});
 });

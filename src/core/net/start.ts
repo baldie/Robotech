@@ -16,7 +16,7 @@
 import { beaconPose, type BeaconPoseKind } from '../beacon/pose';
 import { CUT_SHOTS, type CutShot } from '../beacon/cutscene';
 import { tramPose, type TramPoseKind } from '../city/tramPose';
-import { placeFoes } from '../body/placeFoes';
+import { placeFoes, SHOT_GRAB_MAX } from '../body/placeFoes';
 import { stageHoles } from '../waves/raid';
 import { placePilot } from '../onfoot/placePilot';
 import { heightAbove } from '../gear/gear';
@@ -70,8 +70,11 @@ export type StartStage =
 	  }
 	/** `?trampose=` (#1016): in a train at the first station, or on its island. */
 	| { readonly kind: 'tram'; readonly pose: TramPoseKind }
-	/** `?shotfoes=` (#1315): pods on the street round the beacon or the craft. */
-	| { readonly kind: 'foes'; readonly count: number }
+	/**
+	 * `?shotfoes=` (#1315): pods on the street round the beacon or the craft;
+	 * `?shotgrab=` (#2395): one pod `ahead` m in front of the craft, to grab.
+	 */
+	| { readonly kind: 'foes'; readonly count: number; readonly ahead?: number }
 	/** `?shotholes=` (#1398): raid holes already blasted in the hold's walls, no foe through them. */
 	| { readonly kind: 'holes'; readonly count: number }
 	/** `?shotpilot=` (#1315): the pilot on foot at a spot, looking along `yaw`. */
@@ -257,7 +260,7 @@ function staged(r: Run, rules: RunRules, stage: StartStage): Run {
 		case 'tram':
 			return tramPose(r, rules, stage.pose) || r;
 		case 'foes':
-			return placeFoes(r, rules, stage.count);
+			return placeFoes(r, rules, stage.count, stage.ahead);
 		case 'holes':
 			return stageHoles(r, rules.raid, rules.arrival, stage.count);
 		case 'pilot':
@@ -513,6 +516,12 @@ function isStage(x: unknown): x is StartStage {
 		case 'tram':
 			return TRAM.includes(x['pose']);
 		case 'foes':
+			return (
+				isFinite(x['count']) &&
+				Number.isInteger(x['count']) &&
+				(x['ahead'] === undefined ||
+					(isFinite(x['ahead']) && Math.abs(x['ahead'] as number) <= SHOT_GRAB_MAX))
+			);
 		case 'holes':
 			return isFinite(x['count']) && Number.isInteger(x['count']);
 		case 'drive':

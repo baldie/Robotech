@@ -9,8 +9,8 @@
  *   side of its cone (core/gun/aim edgeTurn), as before. A and D strafe.
  * - Pad: the right stick's x (free in the machine; its y tilts the view,
  *   #546), and LB / RB as before. The left stick's x strafes.
- * - Touch, drag: the second finger's sideways drag (its up drag still boosts
- *   past the gate). The first finger's sideways drag strafes.
+ * - Touch, drag: the right thumb's sideways drag (the left thumb's up drag boosts
+ *   past the gate). The left thumb's sideways drag strafes.
  * - Touch, tilt: the bank still turns; tilt has no strafe (it is a yoke).
  *
  * On foot the stick was already sideways against the look (core/onfoot/pilot);
@@ -61,7 +61,7 @@ export function padGround(pad: {
 }
 
 /**
- * Touch: the first finger's sideways drag strafes and the second finger's
+ * Touch: the left thumb's sideways drag strafes and the right thumb's
  * turns (drag); tilt's bank turns and nothing strafes. Both -1..1, already
  * dead-zoned (core/input/touch).
  */
