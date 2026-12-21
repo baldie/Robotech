@@ -70,8 +70,11 @@ export type StartStage =
 	  }
 	/** `?trampose=` (#1016): in a train at the first station, or on its island. */
 	| { readonly kind: 'tram'; readonly pose: TramPoseKind }
-	/** `?shotfoes=` (#1315): pods on the street round the beacon or the craft. */
-	| { readonly kind: 'foes'; readonly count: number }
+	/**
+	 * `?shotfoes=` (#1315): pods on the street round the beacon or the craft;
+	 * `?shotgrab=` (#2395): one pod `ahead` m in front of the craft, to grab.
+	 */
+	| { readonly kind: 'foes'; readonly count: number; readonly ahead?: number }
 	/** `?shotholes=` (#1398): raid holes already blasted in the hold's walls, no foe through them. */
 	| { readonly kind: 'holes'; readonly count: number }
 	/** `?shotpilot=` (#1315): the pilot on foot at a spot, looking along `yaw`. */

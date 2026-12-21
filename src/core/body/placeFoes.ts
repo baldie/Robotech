@@ -64,8 +64,16 @@ export function streetSpots(
 	return out;
 }
 
-/** `run` with `count` pods on the street round its beacon or craft; the same run where it cannot. */
-export function placeFoes(run: Run, rules: RunRules, count: number): Run {
+/** `?shotgrab=` as asked (#2395): metres in front, 1 to 40, else null (none). Stub until the stage lands. */
+export function shotGrab(_search: string): number | null {
+	return null;
+}
+
+/**
+ * `run` with `count` pods on the street round its beacon or craft, or (`ahead`,
+ * #2395) one `ahead` m in front of the craft; the same run where it cannot.
+ */
+export function placeFoes(run: Run, rules: RunRules, count: number, _ahead?: number): Run {
 	const roam = rules.roam;
 	const g = rules.guardian;
 	if (!roam || !g || count <= 0) return run;
