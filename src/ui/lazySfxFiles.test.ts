@@ -8,6 +8,7 @@ import { BLAST_CLIP } from '../core/audio/blastDoors';
 import { REPAIR_CLIP } from '../core/audio/repair';
 import { BEACON_CLIP } from '../core/audio/beacon';
 import { TRAM_CLIP } from '../core/audio/tram';
+import { SHELL_CLIP_NAMES } from '../core/audio/casings';
 import { DRIVE_CLIP_NAMES, IDLE_CLIP_NAMES } from '../core/audio/drive';
 
 describe('lazySfxFiles (#570)', () => {
@@ -31,7 +32,9 @@ describe('lazySfxFiles (#570)', () => {
 			'landing_gear',
 			// The shop's purchase feedback (#2178): loaded when a run has the economy.
 			'purchase_completed',
-			'purchase_failed'
+			'purchase_failed',
+			// The GU-11's brass (#2310): loaded once the Gun pod brass toggle is on in the city.
+			...SHELL_CLIP_NAMES
 		];
 		for (const name of names) {
 			expect(files[`${name}.ogg`], `${name}.ogg`).toMatch(/\.ogg$/);

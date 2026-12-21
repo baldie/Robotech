@@ -404,7 +404,11 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 	// David's shop purchase success chime (#2178): 1.080 s one-shot, encoded 3 dB down for codec headroom.
 	{ name: 'purchase_completed', master: 'purchase_completed.wav', gainDb: -3 },
 	// David's shop insufficient-Protoculture cue (#2178): 0.350 s one-shot (auto-trimmed from 1.000 s), peak -1.3 dBFS.
-	{ name: 'purchase_failed', master: 'purchase_failed.wav' }
+	{ name: 'purchase_failed', master: 'purchase_failed.wav' },
+	// David's GU-11 brass clatters (#2310, #2327): 3 s masters, 48 kHz stereo, auto-trimmed to
+	// 1.87 s (shells_1, peak -5.4 dBFS) and 2.01 s (shells_2, peak -11.9 dBFS); core/audio/casings levels them.
+	{ name: 'shells_1', master: 'shells_1.wav' },
+	{ name: 'shells_2', master: 'shells_2.wav' }
 	// `npm run audio:add` registers new one-shots above this line (#1187).
 ];
 
