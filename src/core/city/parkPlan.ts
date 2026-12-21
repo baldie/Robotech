@@ -22,6 +22,8 @@ import type { XZ } from './ways';
 export const PLAN_MIN = 30;
 /** A park's paths, corner to court, metres wide. */
 export const PARK_PATH = 5;
+/** How far in from a park path's edge its benches stand, metres: past the lawn's stepped foot ground. */
+const LAWN_EDGE = 3;
 /** A plaza's cross of paths through its green, metres wide. */
 export const PLAZA_PATH = 4;
 
@@ -210,7 +212,10 @@ function park(area: Rect): ParkPlan {
 		for (const s of [-1, 1]) {
 			const n: XZ = [-p.u[1] * s, p.u[0] * s];
 			const at = 0.56 * p.len;
-			const off = h + 1;
+			// In past the lawn's diagonal edge as the pilot's ground lays it (2 m strips,
+			// core/city/ground slabBoxes, each as narrow as its narrower edge), so the
+			// bench stands on the lawn it is drawn on, never at the path's height under it.
+			const off = h + LAWN_EDGE;
 			seats.push({
 				kind: 'bench',
 				x: p.a[0] + p.u[0] * at + n[0] * off,

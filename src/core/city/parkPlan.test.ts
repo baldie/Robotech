@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { dressCity, facing } from './dressing';
 import { frontYaw } from './kits';
+import { KERB, LAWN } from './ground';
+
 import { cityLayout, type CityLayout, type Rect } from './layout';
-import { macrossCity } from './levels';
+import { groundAt, macrossCity } from './levels';
 import { PARK_PATH, PLAN_MIN, parkPlan, type ParkPlan } from './parkPlan';
 import type { XZ } from './ways';
 
@@ -140,6 +142,18 @@ describe.each(CITIES.map((c) => [c.seed, c] as const))(
 				expect(trees.length).toBeGreaterThan(0);
 				for (const t of trees) expect(onLawn(plan, t.x, t.z), `tree at ${t.x},${t.z}`).toBe(true);
 			}
+		});
+
+		it('stands every seat on the lawn or paving it is drawn on, never under the lawn (#2274 review)', () => {
+			for (const { o, plan } of planned)
+				for (const p of placed) {
+					if (!within(o, p.x, p.z) || (p.item !== 'street/cafe' && !p.item.endsWith('/bench')))
+						continue;
+					if (!onLawn(plan, p.x, p.z, 0.5)) continue;
+					// On a lawn: it stands on the lawn's top, as core/city/ground lays it.
+					const top = (groundAt(layout, (o.x0 + o.x1) / 2, (o.z0 + o.z1) / 2) || KERB) + LAWN;
+					expect(p.y, `${p.item} at ${p.x},${p.z}`).toBeCloseTo(top, 6);
+				}
 		});
 
 		it('sets out most of each plan’s seats, each benches facing the way its plan says', () => {
