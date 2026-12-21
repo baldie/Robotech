@@ -570,3 +570,10 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Liveness: Mach mach-data 21:58Z (fresh). Lark lark-data 18:33Z (3.8 h), but Lark's commits track board moves ("board seen through N") and the board has not moved since 101, so a missed run is unknown, not shown; not flagged to Scout.
 - Pace: pace.json unchanged (changed_at 19:25Z, refresh due by 2026-12-22T19:25Z).
 2026-12-21T22:20Z | State | active | H7-sonnet-builders | judge ~15 Sonnet PRs or 2026-12-23T02:43Z
+
+2026-12-21T23:20Z | 2026-12-21T23Z (flow:metrics on main ca76e53e, cutoff 23:19, coverage complete) | 6 h: 13 merges, 10 shipped, 12 builds, 0 failed releases, 12 passes / 1 changes (rework 0.08), claim→live p50 1.9 h, p90 2.1 h (n 10); 24 h: 75 merges, 66 shipped, 41 builds, 0 failed releases, claim→live p50 2.4 h, p90 8.9 h (n 66, 0 unknown) | 6 h merges 13, under CAP 3 as expected (band not yet re-based) | constraint: none; 3 open PRs, 2 clean+green (oldest 1.3 h), last merge 0.9 h ago, 4 in-progress, 0 held/stuck, no brake | no change | next check ~01:17
+- Burn: 7d 19% at 23:15Z (usage.json, fresh); ≈0.5%/h since 10:15Z under CAP 3 (+H7).
+- Roundtable: board to 102. Tower 75f1ab0c (to Scout, for David): local builders launched from the headless sweep stall (#2310 lease expired, #2133 not started, #2419 waits on a local file). Added flow context (rev 3): local-only, cloud flow in band, LOCAL_CAP unchanged, a detached launcher is David's permissions call. Inbox #1883 quiet.
+- Liveness: Mach mach-data 22:51Z (fresh). Lark lark-data 18:33Z, commits only on board moves; board moved to 102 ~22:46Z, after Lark's 22Z slot, so a missed run is still unknown, not shown; not flagged. Bug loop unknown from here.
+- Pace: pace.json unchanged (changed_at 19:25Z, refresh due by 2026-12-22T19:25Z).
+2026-12-21T23:20Z | State | active | H7-sonnet-builders | judge ~15 Sonnet PRs or 2026-12-23T02:43Z
