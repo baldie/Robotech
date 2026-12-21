@@ -1,24 +1,11 @@
 // City shading (#2303, for card #2298): ambient occlusion in the creases where
-// the streets meet the walls, as two looks to choose between. Options >
-// Experimental > City shading.
-// - baked (A): how much sky each patch of street sees, worked out once at load
-//   from the buildings' massing and kept in the contact field's spare blue
-//   channel (contact.ts), so the city's shader reads it with no new pass.
-// - ssao (B): Babylon's SSAO2 at half resolution, on a PC only (ssaoView.ts).
+// the streets meet the walls. Standard since David's verdict on card #2298
+// (baked): how much sky each patch of street sees, worked out once at load
+// from the buildings' massing and kept in the contact field's spare blue
+// channel (contact.ts), so the city's shader reads it with no new pass.
 // Engine-free: ambient.test.ts checks it in node.
 import { CITY, type CityLayout } from '../../core/city/layout';
 import { CONTACT_HEIGHT, CONTACT_TEXEL, CONTACT_WIDTH } from './contact';
-
-export type CityAo = 'off' | 'baked' | 'ssao';
-
-// `?cityao=baked|ssao` (render/city/ambient; render/city/shadowRig, render/city/ssaoView): `view`.
-// SSAO is a PC look only (Mach's budget on #2298): a touch device falls back to off.
-export function pickCityAo(search: string, lowPower: boolean): CityAo {
-	const raw = new URLSearchParams(search).get('cityao')?.trim().toLowerCase();
-	if (raw === 'baked') return 'baked';
-	if (raw === 'ssao') return lowPower ? 'off' : 'ssao';
-	return 'off';
-}
 
 /** Metres a cell of the sky bake spans: coarser than the contact field, read through it bilinearly. */
 export const AO_TEXEL = 4;
