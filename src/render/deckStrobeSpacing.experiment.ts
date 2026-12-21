@@ -8,7 +8,7 @@ export const order = 211;
 
 export default choice({
 	param: 'strobespacing',
-	label: 'Deck strobe spacing',
+	label: 'Deck strobes',
 	about:
 		'Spacing and pulse rhythm of the Prometheus deck strobes: Current, Moderate (25 % tighter) or Dense (half)',
 	issue: 2269,

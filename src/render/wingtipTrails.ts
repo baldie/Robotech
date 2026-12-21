@@ -88,11 +88,6 @@ void main(void) {
 Effect.ShadersStore['wingtipTrailVertexShader'] = WINGTIP_VERTEX;
 Effect.ShadersStore['wingtipTrailFragmentShader'] = WINGTIP_FRAGMENT;
 
-// view: `?wingtiptrails=on` (Experimental toggle, off by default until decided, #2143).
-export function pickWingtipTrails(search: string): boolean {
-	return new URLSearchParams(search).get('wingtiptrails')?.trim().toLowerCase() === 'on';
-}
-
 /**
  * The looks card #2270 compares (`?wingtiplook=`, Experimental choice): A `current`
  * cel-shaded ribbons; B `soft` smooth, no ink; C `thin` cel at half width; D

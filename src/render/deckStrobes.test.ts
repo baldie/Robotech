@@ -4,21 +4,12 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { PROMETHEUS_DECK } from '../core/intro/launch';
 import {
 	createDeckStrobes,
+	DECK_STROBE_LOOK,
+	deckStrobeLookFor,
 	deckStrobeUniforms,
 	pickDeckStrobeSpacing,
-	pickDeckStrobes,
-	STROBE_PAIRS,
-	strobePairsFor
+	STROBE_PAIRS
 } from './deckStrobes';
-
-describe('pickDeckStrobes', () => {
-	it('is off by default and turns on with ?deckstrobes=on', () => {
-		expect(pickDeckStrobes('')).toBe(false);
-		expect(pickDeckStrobes('?deckstrobes=off')).toBe(false);
-		expect(pickDeckStrobes('?deckstrobes=on')).toBe(true);
-		expect(pickDeckStrobes('?foo=1&deckstrobes=ON')).toBe(true);
-	});
-});
 
 describe('deckStrobeUniforms', () => {
 	it('returns steady dim markers with no chase pulse when reduced motion is preferred', () => {
@@ -108,23 +99,24 @@ describe('deck strobe spacing (#2276, card #2269)', () => {
 	});
 
 	it('closes the gap between pairs by 25 % (moderate) and half (dense)', () => {
-		expect(strobePairsFor('current')).toBe(STROBE_PAIRS);
-		expect(STROBE_PAIRS / strobePairsFor('moderate')).toBeCloseTo(0.75, 1);
-		expect(strobePairsFor('dense')).toBe(STROBE_PAIRS * 2);
+		expect(deckStrobeLookFor('current')).toBe(DECK_STROBE_LOOK);
+		expect(STROBE_PAIRS / deckStrobeLookFor('moderate').pairs).toBeCloseTo(0.75, 1);
+		expect(deckStrobeLookFor('dense').pairs).toBe(STROBE_PAIRS * 2);
 		for (const spacing of ['current', 'moderate', 'dense'] as const) {
 			engine?.dispose();
 			engine = new NullEngine();
-			const view = createDeckStrobes(new Scene(engine), false, spacing);
-			expect(view.mesh.getTotalIndices() / 3).toBe(strobePairsFor(spacing) * 4);
+			const look = deckStrobeLookFor(spacing);
+			const view = createDeckStrobes(new Scene(engine), false, look);
+			expect(view.mesh.getTotalIndices() / 3).toBe(look.pairs * 4);
 			view.dispose();
 		}
 	});
 
 	it('shortens the pulse interval by the same scale, keeping brightness', () => {
 		for (const phase of ['deck', 'launch'] as const) {
-			const a = deckStrobeUniforms(phase, 1000, false, 'current');
-			const b = deckStrobeUniforms(phase, 750, false, 'moderate');
-			const c = deckStrobeUniforms(phase, 500, false, 'dense');
+			const a = deckStrobeUniforms(phase, 1000, false, deckStrobeLookFor('current'));
+			const b = deckStrobeUniforms(phase, 750, false, deckStrobeLookFor('moderate'));
+			const c = deckStrobeUniforms(phase, 500, false, deckStrobeLookFor('dense'));
 			expect(b.wavePos).toBeCloseTo(a.wavePos, 6);
 			expect(c.wavePos).toBeCloseTo(a.wavePos, 6);
 			expect(b.pulse).toBe(a.pulse);

@@ -19,6 +19,7 @@ import { describeProgress, frameCount, passIntro, pollFrames, waitForFrames } fr
 import { PROBE_TIMEOUT_MS, flightWait } from './intro-wait.ts';
 import { defaultProfiles, parseProfile, profileOptions, type Profile } from './devices.ts';
 import { Fingers } from './touch.ts';
+import { answerRelay } from './relay.ts';
 
 export { CHROMIUM_ARGS } from './chromium.ts';
 
@@ -90,6 +91,8 @@ async function bootOne(
 			if (m.type() === 'error') errors.push(m.text());
 		});
 		page.on('pageerror', (e) => errors.push(e.message));
+		// The title's world list (#2258): a cold or down relay is not a broken build.
+		await answerRelay(page);
 
 		try {
 			await page.goto(url, { waitUntil: 'load', timeout: readyTimeout });
