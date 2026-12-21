@@ -118,7 +118,8 @@ note and no label. Tower's queue sweep starts a follow-up for every PR labelled
 
 **Hold a ticket** (#1178) that waits on David's word (with `--card`), a
 download, or something no ticket tracks: `npm run status -- <n> hold "<reason>"`,
-which adds `held`. The dispatcher lists it under Skipped as `held: <reason>`
+which adds `held`. A hold on a download, upload, install, sign-in or any
+other owner-only action needs `--card` too (#2423). The dispatcher lists it under Skipped as `held: <reason>`
 and never under Next; a `held` label with no status counts too. Lift it with
 `npm run status -- <n> unhold`.
 

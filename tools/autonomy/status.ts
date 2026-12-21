@@ -444,6 +444,35 @@ export function liveLease(lease: Lease | null, now: Date): Lease | null {
 /** A hold reason that waits on David himself, not a download or another ticket. */
 export const NAMES_DAVID = /\bDavid\b|\bhis (?:OK|word|call|verdict|go-ahead)\b/i;
 
+/**
+ * Actions only the owner can do (#2423): a download, upload, a file he must
+ * provide, an install, a purchase, signing in, an account, access, an approval,
+ * or a file "not found on disk". Waiting on another ticket, a measurement, CI or
+ * a PR is agent-side and matches none of these.
+ */
+export const OWNER_ONLY_ACTION = new RegExp(
+	[
+		String.raw`\b(?:down|up)load(?:s|ed|ing)?\b`,
+		String.raw`\b(?:provide|supply|supplies|supplied|providing|supplying)\b[^.;]{0,40}\bfiles?\b`,
+		String.raw`\bfiles?\b[^.;]{0,40}\b(?:provided|supplied|from him)\b`,
+		String.raw`\binstall(?:s|ed|ing|ation)?\b`,
+		String.raw`\b(?:buy|buys|bought|buying|purchase[sd]?|purchasing)\b`,
+		String.raw`\bsign(?:s|ed|ing)?[ -]?in\b`,
+		String.raw`\blog(?:s|ged|ging)?[ -]?in\b`,
+		String.raw`\b(?:create|creates|created|creating|set ?up|sets up|setting up)\b[^.;]{0,20}\baccounts?\b`,
+		String.raw`\bgrant(?:s|ed|ing)?\b[^.;]{0,20}\baccess\b`,
+		String.raw`\baccess\b[^.;]{0,20}\bgranted\b`,
+		String.raw`\bapprov(?:e|es|ed|al|ing)\b`,
+		String.raw`\bnot found on disk\b`
+	].join('|'),
+	'i'
+);
+
+/** A hold reason that waits on David by name or on something only he can do. */
+export function waitsOnOwner(reason: string): boolean {
+	return NAMES_DAVID.test(reason) || OWNER_ONLY_ACTION.test(reason);
+}
+
 export type Command =
 	| { kind: 'claim'; who: string; run: string; until: string }
 	| { kind: 'release'; who?: string; run?: string; card?: number; note?: string }
@@ -464,8 +493,8 @@ export function refuse(cmd: Command): string | null {
 	if (cmd.kind === 'hold') {
 		if (!cmd.reason.trim()) return 'a hold needs a reason';
 		if (/-->/.test(cmd.reason)) return 'a hold reason cannot contain -->';
-		if (NAMES_DAVID.test(cmd.reason) && !cmd.card) {
-			return 'this hold waits on David, and every wait on David is a decision card (#1414): file the card first, then pass --card <n>';
+		if (waitsOnOwner(cmd.reason) && !cmd.card) {
+			return 'this hold waits on David (or on something only he can do, like a download), and every wait on David is a decision card (#1414, #2423): file the card first (letters: A done, B Something else: talk to Tower, C still working on it, as in #1587), then pass --card <n>';
 		}
 	}
 	if ((cmd.kind === 'revising' || cmd.kind === 'settled') && !cmd.note.trim()) {
