@@ -7,6 +7,7 @@ import {
 	heightOf,
 	onBuilding,
 	pickRuins,
+	pileRectAt,
 	restoreBoxes,
 	rubbleShape,
 	RUIN,
@@ -180,6 +181,26 @@ describe('the rubble (#454)', () => {
 		});
 		// Two wrecks are not one shape.
 		expect(rubbleShape(layout, 0).crest).not.toEqual(rubbleShape(layout, 1).crest);
+	});
+
+	it('burns its fires on the pile at their own height, never in the air beside it (#2387)', () => {
+		// The worst cases #2387 found were on seed 4; seed 5 is this file's layout.
+		for (const city of [layout, macrossCity(4, { avenue: false, hull: false })])
+			city.buildings.forEach((_, i) => {
+				const s = rubbleShape(city, i);
+				for (const p of s.fires) {
+					const up = (p.y - s.ground) / s.height;
+					expect(up).toBeGreaterThan(0);
+					expect(up).toBeLessThanOrEqual(1);
+					// The pile's plan at the fire's height holds it: the heap is there, not air.
+					const r = pileRectAt(s, up);
+					const at = `fire (${p.x.toFixed(1)}, ${p.z.toFixed(1)}) of building ${i} off its pile`;
+					expect(p.x, at).toBeGreaterThanOrEqual(r.x0 - 1e-6);
+					expect(p.x, at).toBeLessThanOrEqual(r.x1 + 1e-6);
+					expect(p.z, at).toBeGreaterThanOrEqual(r.z0 - 1e-6);
+					expect(p.z, at).toBeLessThanOrEqual(r.z1 + 1e-6);
+				}
+			});
 	});
 
 	it('gives the pilot terraces under their step-up, all the way to the crest', () => {
