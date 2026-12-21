@@ -13,6 +13,13 @@ export default {
 		frame: 30,
 		hud: true
 	},
+	'spare-deck-street': {
+		about:
+			"The spare's mark from the street (#2335): the spare down on the lowered deck, the pilot across the road from its depot (cityseed 5's furthest hangar); the orange icon over the depot's blast door, not at the pilot's feet",
+		query: `${CALM}&spare=deck&shotpilot=830:0:-400:150`,
+		frame: 30,
+		hud: true
+	},
 	'spare-deck-aboard': {
 		about:
 			"Aboard the spare on the lowered deck (#1774, `?spare=deckin`): the street door shut over it, the prompt's hold F rides the deck up",

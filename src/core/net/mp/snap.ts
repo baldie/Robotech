@@ -3,10 +3,11 @@
  * posed seat's id, its pose's tick, its body (#1607), its form and transform
  * (#1644) and planted stance (#2244), position and orientation, then 1 and the parked craft's form,
  * transform, position and orientation for a pilot on foot, or 0 (#1737), as
- * one list of numbers.
+ * one list of numbers. The flag also carries a pilot's stance (#2348): 2 more
+ * crouched, 4 more in the air, so a crouch or a jump costs no number.
  */
 import type { Form } from '../../guardian/mode';
-import type { ParkedCraft, SeatBody, Snap } from './messages';
+import type { ParkedCraft, PilotStance, SeatBody, Snap } from './messages';
 
 /** Numbers each seat takes: id, the pose's tick, its body, form, progress, stand, park (#2244), x, y, z, qx, qy, qz, qw, and the parked flag. */
 const PER_SEAT = 15;
@@ -17,6 +18,11 @@ const BODIES: readonly SeatBody[] = ['craft', 'pilot'];
 /** The form as a number on the wire (#1644): its index here. */
 const FORMS: readonly Form[] = ['fighter', 'guardian', 'battloid'];
 const unit = (n: number) => n >= 0 && n <= 1;
+/** The flag's bits: a parked craft follows (#1737); the pilot's stance (#2348). */
+const PARKED = 1;
+const STANCE_BITS: Readonly<Record<PilotStance, number>> = { crouch: 2, air: 4 };
+/** The flags a seat can have: parked or not, standing, crouched or in the air (never both). */
+const FLAGS = [0, 1, 2, 3, 4, 5] as const;
 
 export function encodeSnap(snap: Snap): number[] {
 	const out = [snap.tick, snap.players.length];
@@ -36,7 +42,7 @@ export function encodeSnap(snap: Snap): number[] {
 			p.qy,
 			p.qz,
 			p.qw,
-			p.parked ? 1 : 0
+			(p.parked ? PARKED : 0) + (p.stance ? STANCE_BITS[p.stance] : 0)
 		);
 		const k = p.parked;
 		if (k)
@@ -74,9 +80,11 @@ export function decodeSnap(data: readonly number[]): Snap | null {
 		const body = BODIES[b!];
 		const form = FORMS[f!];
 		if (!body || !form || !unit(progress!) || !unit(stand!) || !unit(park!)) return null;
-		if (flag !== 0 && flag !== 1) return null;
+		if (!(FLAGS as readonly number[]).includes(flag!)) return null;
+		const stance: PilotStance | undefined =
+			flag! & STANCE_BITS.crouch ? 'crouch' : flag! & STANCE_BITS.air ? 'air' : undefined;
 		let parked: ParkedCraft | undefined;
-		if (flag === 1) {
+		if (flag! & PARKED) {
 			if (at + PER_PARKED > data.length) return null;
 			const [kf, kp, ks, kk, kx, ky, kz, kqx, kqy, kqz, kqw] = data.slice(
 				at,
@@ -115,7 +123,8 @@ export function decodeSnap(data: readonly number[]): Snap | null {
 				qy: qy!,
 				qz: qz!,
 				qw: qw!,
-				...(parked && { parked })
+				...(parked && { parked }),
+				...(stance && { stance })
 			}
 		});
 	}

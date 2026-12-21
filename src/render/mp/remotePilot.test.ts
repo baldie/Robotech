@@ -111,3 +111,31 @@ describe("the other player's pilot in their colour (#1737)", () => {
 		expect(remoteCasters(scene).size).toBe(0);
 	});
 });
+
+describe("the other player's pilot's legs (#2348)", () => {
+	it('walking poses draw a moving stride and gait, never a pilot standing still', async () => {
+		const copy = createRemotePilot(scene, '#2f6fe0');
+		await copy.view.ready;
+		const show = vi.spyOn(copy.view, 'show');
+		for (let tick = 0; tick <= 60; tick++)
+			copy.place?.({
+				tick,
+				body: 'pilot',
+				form: 'fighter',
+				progress: 0,
+				stand: 0,
+				park: 0,
+				x: 0,
+				y: 0,
+				z: (5 * tick) / 60,
+				qx: 0,
+				qy: 0,
+				qz: 0,
+				qw: 1
+			});
+		const last = show.mock.calls.at(-1)![0]!;
+		expect(last.stride).toBeGreaterThan(1);
+		expect(last.gait).toBeGreaterThan(0.5);
+		copy.dispose();
+	});
+});

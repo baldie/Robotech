@@ -52,6 +52,7 @@ import { coplanar } from '../coplanar';
 import { IndexEditor } from './indexEditor';
 import { fitAspect, letter, onSignFonts, signFace, signWords, type LetteredQuad } from './signText';
 import { casting, castShadow, noShadow } from '../shadowPolicy';
+import { sheenDefines } from './sheen';
 
 export interface CityView {
 	readonly meshes: readonly Mesh[];
@@ -184,8 +185,15 @@ const uniforms = [
 	'tram',
 	'pixel',
 	'clock',
-	'shipHit'
+	'shipHit',
+	'atmos'
 ];
+
+/** The `atmos` uniform (shader.ts ATMOS_DECL, #2248): all zero without the look's atmosphere. */
+function atmosOf(look: CityLook): Vector4 {
+	const a = look.atmosphere;
+	return a ? new Vector4(a.fog, a.fogHeight, a.lampGlow, 0) : new Vector4(0, 1, 0, 0);
+}
 
 /** One asphalt texture a scene, made in code (asphalt.ts): every city material shares it. */
 const asphaltOf = new WeakMap<Scene, RawTexture>();
@@ -254,7 +262,9 @@ export function cityMaterial(
 				...(hole ? ['#define HOLE', `#define HOLES ${cuts}`] : []),
 				...(see ? ['#define SEE', `#define SEE_INWARD ${SEE_INWARD.toFixed(2)}`] : []),
 				// `?glassfix=off` (#933): the facades' glass open to their far corners, as before.
-				...(look.openEnds ? ['#define GLASS_OPEN_ENDS'] : [])
+				...(look.openEnds ? ['#define GLASS_OPEN_ENDS'] : []),
+				// City outlines and Glass and metal glints (#2249).
+				...sheenDefines(look)
 			]
 		}
 	);
@@ -276,6 +286,7 @@ export function cityMaterial(
 	m.setFloat('pixel', 0.0015);
 	m.setFloat('clock', 0);
 	m.setVector4('shipHit', new Vector4(0, 0, 0, 0));
+	m.setVector4('atmos', atmosOf(look));
 	return m;
 }
 
@@ -852,13 +863,14 @@ function signMesh(
 		{ vertexSource: SIMPLE_VERTEX, fragmentSource: SIGN_FRAGMENT },
 		{
 			attributes: ['position', 'uv', 'color'],
-			uniforms: ['world', 'viewProjection', 'eye', 'haze', 'hazeRange'],
+			uniforms: ['world', 'viewProjection', 'eye', 'haze', 'hazeRange', 'atmos'],
 			samplers: ['atlas']
 		}
 	);
 	m.setTexture('atlas', signAtlas(scene));
 	m.setVector3('haze', new Vector3(...look.haze));
 	m.setVector3('hazeRange', new Vector3(...look.hazeRange));
+	m.setVector4('atmos', atmosOf(look));
 	coplanar(m, 'sign');
 	mesh.material = m;
 	return mesh;

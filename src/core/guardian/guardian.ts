@@ -377,7 +377,8 @@ export function stepGuardian(
 			...(crouch > 0 || mode.crouch !== undefined ? { crouch } : {}),
 			...(mode.peekMs !== undefined ? { peekMs: mode.peekMs } : {}),
 			...(burn > 0 || mode.hop !== undefined ? { hop: burn } : {}),
-			...(mode.reach !== undefined ? { reach: mode.reach } : {})
+			...(mode.reach !== undefined ? { reach: mode.reach } : {}),
+			...(mode.grip !== undefined ? { grip: mode.grip } : {})
 		},
 		craft: { ...moved, position },
 		footfall,
@@ -427,7 +428,8 @@ function drift(
 			...(now.crouch > 0 || mode.crouch !== undefined ? { crouch: now.crouch } : {}),
 			...(mode.peekMs !== undefined ? { peekMs: mode.peekMs } : {}),
 			...(now.burn > 0 || mode.hop !== undefined ? { hop: now.burn } : {}),
-			...(mode.reach !== undefined ? { reach: mode.reach } : {})
+			...(mode.reach !== undefined ? { reach: mode.reach } : {}),
+			...(mode.grip !== undefined ? { grip: mode.grip } : {})
 		},
 		craft: { ...moved, position: state.position },
 		footfall: false,
@@ -495,6 +497,28 @@ export function footThrust(
 	if ((mode.hop ?? 0) > 0) return down;
 	const walk = clamp(Math.abs(speed) / tuning.walkSpeed, 0, 1) * FOOT_IDLE;
 	return (boost ? 1 : walk) * down * (1 - mode.park);
+}
+
+/**
+ * The thrust the two upper nozzles burn at (#2245), 0..1, for the plumes
+ * (render/exhaust/upper): the FAST pack's rear-facing boosters on Guardian's
+ * back fire while the stick drives it forward in the air, as hard as the stick
+ * is pushed, and go out the moment it is let go, coasting or not. The feet
+ * (footThrust) keep showing the lift either way. Dark on the ground (the walk
+ * is the feet's), as a fighter (its tail burner is that one's), in Battloid,
+ * and with the pilot out. Render only: `intent` is the step's input record
+ * (core/net InputRecord `stick`), read, never changed; eased by the burner.
+ */
+export function upperThrust(
+	mode: ModeState | null,
+	intent: Pick<InputIntent, 'pitch'> | null,
+	out: boolean
+): number {
+	if (!mode || !intent || out || mode.form === 'fighter' || mode.grounded) return 0;
+	// Forward on the stick, as the step reads it (W, the stick's forward: -pitch).
+	const drive = clamp(-intent.pitch, 0, 1);
+	if (drive <= 0) return 0;
+	return drive * smoothstep(0.9, 1, mode.progress) * (1 - mode.stand);
 }
 
 /** How far (m) the legs reach out from the pivot, seen from above. */

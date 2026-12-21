@@ -182,6 +182,34 @@ describe('a pose track (#1556)', () => {
 		expect(mid.parked).toEqual(parked);
 	});
 
+	it("keeps a pilot's stance between poses: the newer pose's, never lost (#2348)", () => {
+		const track = createPoseTrack({ delayMs: 0 });
+		const walk = {
+			tick: 0,
+			body: 'pilot' as const,
+			form: 'fighter' as const,
+			progress: 0,
+			stand: 0,
+			park: 0,
+			x: 0,
+			y: 0,
+			z: 0,
+			qx: 0,
+			qy: 0,
+			qz: 0,
+			qw: 1
+		};
+		track.push({ ...walk, stance: 'crouch' });
+		track.sample(0);
+		track.push({ ...walk, tick: 6, x: 6, stance: 'crouch' });
+		expect(track.sample(50)!.stance).toBe('crouch');
+		// Stood up: the newer pose has none, so the drawn pose has none.
+		track.push({ ...walk, tick: 12, x: 12 });
+		const up = track.sample(150)!;
+		expect(up.x).toBeGreaterThan(6);
+		expect(up).not.toHaveProperty('stance');
+	});
+
 	it('plays a transform between poses rather than snapping to the newest (#1644)', () => {
 		const track = createPoseTrack({ delayMs: 0 });
 		const fighter = line(0, 0);

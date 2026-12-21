@@ -28,7 +28,9 @@ export const SHADOW_UNIFORMS: readonly string[] = [
 	'shadowM2',
 	'shadowInfo2',
 	'shadowTone',
-	'contactBox'
+	'shadowCel',
+	'contactBox',
+	'contactAo'
 ];
 
 /** What the city's shaders do: nothing, the contact bands alone (WebGL 1), or the bands and cast shadows. */
@@ -43,6 +45,18 @@ uniform vec4 contactBox;
 float groundContact(vec3 pos) {
 	vec2 f = texture2D(contact, (pos.xz - contactBox.xy) * contactBox.zw).rg;
 	return (1.0 - 0.34 * (1.0 - smoothstep(0.0, 0.62, f.r))) * (1.0 - 0.3 * (1.0 - smoothstep(0.0, 0.7, f.g)));
+}
+// City shading, baked (#2303, ambient.ts): how much a fully hidden street darkens, 0 for off.
+uniform float contactAo;
+// The street's share of open sky, from the field's blue channel: walls read it
+// just off their face, fading up the wall; roofs and raised decks take none.
+float bakedAo(vec3 pos, vec3 n) {
+	bool side = abs(n.y) < 0.5;
+	if (!side && (n.y < 0.5 || pos.y > 1.0)) return 1.0;
+	vec2 at = side ? pos.xz + normalize(n.xz + vec2(1e-6)) * 2.5 : pos.xz;
+	float open = texture2D(contact, (at - contactBox.xy) * contactBox.zw).b;
+	float fade = side ? 1.0 - smoothstep(0.0, 16.0, pos.y) : 1.0;
+	return 1.0 - contactAo * (1.0 - open) * fade;
 }`;
 
 /** The samplers a fully shadowed shader reads: the two cascades and the pilot's map (#935). */
@@ -66,6 +80,8 @@ uniform vec4 shadowInfo1;
 uniform vec4 shadowInfo2;
 // rgb: the colour a shadow multiplies in, a: the most light a shadowed face keeps.
 uniform vec4 shadowTone;
+// 1 for Cel shadows (#2247): one hard compare at the nearest texel, else #334's four.
+uniform float shadowCel;
 ${UNPACK}
 // 1 where the point is lit. Four hard comparisons, blended by the texel
 // fraction and cut at one half: the edge is a clean line, not a stair and
@@ -78,6 +94,7 @@ float litIn(sampler2D map, vec3 q, vec4 info) {
 	vec2 t = (i + 0.5) / size;
 	float e = 1.0 / size;
 	float z = q.z - info.z;
+	if (shadowCel > 0.5) return step(z, unpackDepth(texture2D(map, (floor(q.xy * size) + 0.5) / size)));
 	float a = step(z, unpackDepth(texture2D(map, t)));
 	float b = step(z, unpackDepth(texture2D(map, t + vec2(e, 0.0))));
 	float c = step(z, unpackDepth(texture2D(map, t + vec2(0.0, e))));

@@ -136,12 +136,6 @@ describe('the Male Power Armor (#2047)', () => {
 		expect(walker.boosters).toBeUndefined();
 		expect(walker.earthbound).toBeUndefined();
 	});
-
-	it('is in Options > Experimental, on by default, Off its kill switch', () => {
-		const entry = EXPERIMENTS.find((e) => e.param === 'sdfoes')!;
-		expect(entry.issue).toBe(2047);
-		expect(entry.options.map((o) => o.value)).toEqual([null, 'off']);
-	});
 });
 
 describe('the flight loop only plays in the air (#1865)', () => {

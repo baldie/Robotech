@@ -98,6 +98,9 @@ class FakeFilter extends FakeNode {
 	Q = new FakeParam();
 	gain = new FakeParam();
 }
+class FakeDelay extends FakeNode {
+	delayTime = new FakeParam();
+}
 class FakeAnalyser extends FakeNode {
 	fftSize = 2048;
 	samples: number[] = [];
@@ -142,6 +145,12 @@ class FakeContext {
 		const f = new FakeFilter();
 		this.filters.push(f);
 		return f;
+	}
+	delays: FakeDelay[] = [];
+	createDelay() {
+		const d = new FakeDelay();
+		this.delays.push(d);
+		return d;
 	}
 	analysers: FakeAnalyser[] = [];
 	createAnalyser() {
@@ -925,6 +934,22 @@ describe('the intruder flight sound (#145)', () => {
 		expect(nodes().intruder.gain.target).toBeCloseTo(0.5);
 	});
 
+	it('keeps intruder playbackRate at 1 when ?flybydoppler is off, and glides it when on (#2227)', async () => {
+		const off = setup('');
+		off.audio.resume();
+		await settle();
+		off.audio.intruder({ gain: 0.5, pan: 0, rate: 1.18 });
+		expect(off.nodes().intruderSource!.playbackRate.target).toBeNull();
+
+		const on = setup('?flybydoppler=on');
+		on.audio.resume();
+		await settle();
+		on.audio.intruder({ gain: 0.5, pan: 0, rate: 1.18 });
+		expect(on.nodes().intruderSource!.playbackRate.target).toBeCloseTo(1.18);
+		on.audio.intruder({ gain: 0.5, pan: 0, rate: 0.85 });
+		expect(on.nodes().intruderSource!.playbackRate.target).toBeCloseTo(0.85);
+	});
+
 	it('reports its live gain and pan to the probe', async () => {
 		const { audio, nodes, probe } = setup();
 		audio.resume();
@@ -1299,5 +1324,79 @@ describe('the film clips on the engine’s bus (#310)', () => {
 		const { audio, probe } = setup();
 		expect(() => audio.film.footfall(1, true)).not.toThrow();
 		expect(probe().film).toBeUndefined();
+	});
+});
+
+describe('tunnel acoustics (#2225)', () => {
+	function setTunnel(audio: unknown, inside: boolean) {
+		(audio as { tunnel?: (v: boolean) => void }).tunnel?.(inside);
+	}
+
+	function tunnelProbe(probe: unknown): boolean | null | undefined {
+		return (probe as { inTunnel?: () => boolean | null }).inTunnel?.();
+	}
+
+	it('off by default (no word in the link), builds no delay branch', async () => {
+		const { audio, ctx, probe } = setup('', {}, true, true);
+		audio.resume();
+		await settle();
+		expect(ctx().delays).toHaveLength(0);
+		expect(tunnelProbe(probe())).toBeNull();
+	});
+
+	it('on (?tunnelacoustics=on), builds a parallel delay branch feeding master, bypassed outside', async () => {
+		const { audio, ctx, probe } = setup('?muffle=off&tunnelacoustics=on', {}, true);
+		audio.resume();
+		await settle();
+		const master = ctx().gains[0]!;
+		expect(ctx().delays).toHaveLength(1);
+		const delay = ctx().delays[0]!;
+		expect(delay.delayTime.value).toBeGreaterThanOrEqual(0.025);
+		expect(delay.delayTime.value).toBeLessThanOrEqual(0.05);
+		const input = ctx().gains.find((g) => g.connected.includes(delay))!;
+		expect(input).toBeDefined();
+		expect(audio.bus()).toEqual({ ctx: ctx(), out: input });
+		const dry = input.connected.find((n) => n !== delay) as FakeGain;
+		expect(dry.connected).toEqual([master]);
+		expect(dry.gain.value).toBe(1);
+		const shelf = ctx().filters.find((f) => f.type === 'lowshelf')!;
+		expect(shelf).toBeDefined();
+		const wet = shelf.connected[0] as FakeGain;
+		expect(wet.connected).toEqual([master]);
+		expect(wet.gain.value).toBe(0);
+		expect(tunnelProbe(probe())).toBe(false);
+	});
+
+	it('glides into concrete echo inside the tunnel and back to open air outside', async () => {
+		const { audio, ctx, probe } = setup('?muffle=off&tunnelacoustics=on', {}, true);
+		audio.resume();
+		await settle();
+		const delay = ctx().delays[0]!;
+		const input = ctx().gains.find((g) => g.connected.includes(delay))!;
+		const dry = input.connected.find((n) => n !== delay) as FakeGain;
+		const shelf = ctx().filters.find((f) => f.type === 'lowshelf')!;
+		const wet = shelf.connected[0] as FakeGain;
+
+		setTunnel(audio, true);
+		expect(tunnelProbe(probe())).toBe(true);
+		expect(wet.gain.target).toBeGreaterThan(0);
+		expect(wet.gain.tau).toBeCloseTo(0.18 / 3);
+		expect(shelf.gain.target).toBeGreaterThan(0);
+
+		setTunnel(audio, false);
+		expect(tunnelProbe(probe())).toBe(false);
+		expect(dry.gain.target).toBe(1);
+		expect(wet.gain.target).toBe(0);
+	});
+
+	it('remembers tunnel state from before the launch press builds the graph', async () => {
+		const { audio, ctx, probe } = setup('?muffle=off&tunnelacoustics=on', {}, true);
+		setTunnel(audio, true);
+		audio.resume();
+		await settle();
+		const shelf = ctx().filters.find((f) => f.type === 'lowshelf')!;
+		const wet = shelf.connected[0] as FakeGain;
+		expect(wet.gain.value).toBeGreaterThan(0);
+		expect(tunnelProbe(probe())).toBe(true);
 	});
 });

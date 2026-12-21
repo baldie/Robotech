@@ -35,8 +35,8 @@ import {
 import { HULLS, type HullsLook } from './fleet';
 import { buildFleet, LOD_NAMES, prepareHero, prepareTemplates } from './hulls';
 import { additive, Attribute, finish, indices16, quadIndices } from './buffers';
-import { buildDebris, buildSalvos, FLASH_PLACE, HASH } from './effects';
-import { generateSalvos } from './salvos';
+import { buildDebris, buildLasers, FLASH_PLACE, HASH } from './effects';
+import { generateLasers } from './lasers';
 
 // Inside the star sphere (STAR_RADIUS) and backdrop box so the silhouettes
 // hide the stars behind them. Camera-relative, so it is never any nearer.
@@ -345,12 +345,12 @@ function scaled(d: Vec3, r: number): [number, number, number] {
 export interface BattleOptions {
 	/** Flat silhouettes or the 3D flagship (`?hulls=`, fleet.ts); flat when omitted. */
 	readonly hulls?: HullsLook;
-	/** A low-power device (devices/phone.ts isLowPower) gets the light model only, and half the missiles. */
+	/** A low-power device (devices/phone.ts isLowPower) gets the light model only, and half the laser beams. */
 	readonly lowPower?: boolean;
 	/** Sparks, ember rings and halos after each flash (#197, `?explosions=off` for none); on when omitted. */
 	readonly explosions?: boolean;
-	/** Missile salvos with smoke trails (#197, `?salvos=off` for none); on when omitted. */
-	readonly salvos?: boolean;
+	/** Laser volleys that appear at full length and fade (#2236, `?lasers=off` for none); on when omitted. */
+	readonly lasers?: boolean;
 }
 
 /**
@@ -362,13 +362,13 @@ export function createBattle(scene: Scene, look: BattleLook, options: BattleOpti
 	const plan = generateBattle(look);
 	const ships = options.hulls?.model ? null : buildShips(scene, plan);
 	const lowPower = options.lowPower ?? false;
-	const salvos =
-		options.salvos === false
-			? []
-			: buildSalvos(scene, generateSalvos(look, plan, { lowPower }), FIRE_RADIUS, { lowPower });
+	const lasers =
+		options.lasers === false
+			? null
+			: buildLasers(scene, generateLasers(look, plan, { lowPower }), FIRE_RADIUS);
 	const debris =
 		options.explosions === false ? null : buildDebris(scene, plan.flashes, FIRE_RADIUS);
-	const animated = [buildTracers(scene, plan), buildFlashes(scene, plan), debris, ...salvos].filter(
+	const animated = [buildTracers(scene, plan), buildFlashes(scene, plan), debris, lasers].filter(
 		(m): m is Mesh => m !== null
 	);
 	const meshes = ships ? [ships, ...animated] : animated;

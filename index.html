@@ -3,7 +3,17 @@
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-		<title>Robotech · Flight test</title>
+		<title>Robocross: City Adrift</title>
+		<meta
+			name="description"
+			content="Robocross: City Adrift, an unofficial, noncommercial fan game you play in the browser."
+		/>
+		<meta property="og:type" content="website" />
+		<meta property="og:title" content="Robocross: City Adrift" />
+		<meta
+			property="og:description"
+			content="An unofficial, noncommercial fan game you play in the browser."
+		/>
 		<link rel="icon" href="data:," />
 		<link rel="stylesheet" href="/src/style.css" />
 		<!-- JavaScript off: the noscript line replaces a "Loading…" that would never move. -->
@@ -22,7 +32,10 @@
 	<body data-intro="title">
 		<section id="intro" aria-labelledby="intro-title">
 			<p class="intro-eyebrow">SDF-1 · Prometheus flight deck</p>
-			<h1 id="intro-title">Robotech</h1>
+			<h1 id="intro-title">
+				Robocross<span class="visually-hidden">:</span>
+				<span class="intro-title-sub">City Adrift</span>
+			</h1>
 			<p class="intro-sub">Veritech launch</p>
 			<div
 				class="intro-progress"
@@ -36,6 +49,15 @@
 			</div>
 			<p class="intro-prompt" role="status" aria-live="polite">Loading…</p>
 			<noscript><p class="intro-prompt">Turn on JavaScript to fly.</p></noscript>
+			<!-- The fan-project notice (#2161): also in the README and Menu → Credits. -->
+			<p class="intro-notice">
+				Robocross: City Adrift is an unofficial, noncommercial fan game. It is independent of and
+				not endorsed by the owners of Robotech or Macross. All third-party rights remain with their
+				respective owners. Rights holders:
+				<a class="intro-notice-link" href="mailto:contact@pocketsquire.com"
+					>contact@pocketsquire.com</a
+				>.
+			</p>
 		</section>
 		<script>
 			// ?intro=0 skips the title, and so does a page that opens in Macross City
@@ -86,7 +108,7 @@
 		     the h1 stays once the title screen is gone. Siblings keep their order,
 		     for the `~` rules in style.css and intro.css. -->
 		<main>
-			<h1 class="visually-hidden">Robotech</h1>
+			<h1 class="visually-hidden">Robocross: City Adrift</h1>
 			<canvas
 				id="scene"
 				tabindex="0"
@@ -180,6 +202,12 @@
 							</p>
 						</div>
 					</section>
+					<!-- The players in this world (#2241, src/ui/mp/roster.ts): shown only in a
+				     multiplayer world with chat on. Mute is local: nobody else is told. -->
+					<section id="mp-roster" aria-labelledby="settings-players" hidden>
+						<h3 id="settings-players">Players</h3>
+						<ul id="mp-roster-list"></ul>
+					</section>
 					<!-- The shared high-score board (#1589): the top 10 from the relay, asked each
 				     time it is shown (src/ui/settings/hiscores.ts). -->
 					<section id="hiscores" aria-labelledby="settings-hiscores">
@@ -231,7 +259,7 @@
 						</button>
 						<p id="tilt-steer-about" class="settings-about" hidden>Drag a finger to steer</p>
 						<button id="music" type="button">Mute music</button>
-						<p class="settings-about">The Battle Stations track</p>
+						<p class="settings-about">The soundtrack: silent for now</p>
 						<button id="sound" type="button">Mute sound</button>
 						<p class="settings-about">Engine, shield, intruder and every other effect</p>
 					</section>

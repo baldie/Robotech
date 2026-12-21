@@ -15,12 +15,14 @@
 import { pushClear } from '../onfoot/pilot';
 import type { FootSurroundings } from '../onfoot/exit';
 import type { Box } from '../collision/proxy';
+import { floorBelow } from '../collision/floor';
 import type { Placement } from '../city/dressing';
 import { fireOf } from './fuse';
 import { ramBreaks } from '../city/breakables';
 import {
 	carNow,
 	carsWorld,
+	groundTilt,
 	DRIVE,
 	type CarCondition,
 	type CarShove,
@@ -319,6 +321,7 @@ function atRest(m: MovedCar, vx: number, vz: number, spin: number): MovedCar {
 		health: m.health,
 		dead: m.dead,
 		...(m.doorOpen !== undefined ? { doorOpen: m.doorOpen } : {}),
+		...(m.tilt ? { tilt: m.tilt } : {}),
 		...fireOf(m)
 	};
 	if (Math.hypot(vx, vz) < 0.05 && Math.abs(spin) < 0.02) return base;
@@ -396,7 +399,14 @@ export function slideCars(
 				vz += (pz / push) * into;
 			}
 		}
-		const next = atRest({ ...m, x, z, heading }, vx, vz, spin);
+		// Shoved onto a kerb or down a slope, it sits on the ground there (#2331).
+		const tilt = groundTilt(
+			(wx, wy, wz) => floorBelow(boxes, wx, wy, wz),
+			{ x, y: m.y, z, heading },
+			car,
+			t.kerb
+		);
+		const next = atRest({ ...m, x, z, heading, tilt }, vx, vz, spin);
 		out = out.map((c) => (c.id === m.id ? next : c));
 	}
 	return out;

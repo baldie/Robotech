@@ -266,6 +266,91 @@ export interface MovedCar extends CarFire {
 	readonly spin?: number;
 	/** Its driver's door stands open (#1333): never, once somebody got in, which shuts it. Absent reads as shut. */
 	readonly doorOpen?: boolean;
+	/**
+	 * How it sits on the ground under its four wheels (#2331), eased on the
+	 * fixed step while driven and kept once parked. Absent reads as level.
+	 */
+	readonly tilt?: CarTilt;
+}
+
+/**
+ * A car's body set to the ground under its wheels (#2331): `pitch` about its
+ * width, + its nose down, and `roll` about its length, + its right side up
+ * (the springs' own signs, `Drive.roll`/`pitch`), radians, and `lift`, m, the
+ * height of the wheels' plane at its middle over the car's `y`. The car's `y`
+ * stays the floor under its middle, which collision and physics read; only the
+ * view reads the tilt.
+ */
+export interface CarTilt {
+	readonly pitch: number;
+	readonly roll: number;
+	readonly lift: number;
+}
+
+/** Where each tyre meets the ground (#2331): shares of the car's half-width and half-length. */
+export const WHEEL_SPOT = { across: 0.8, along: 0.72 } as const;
+/** How far under the car's floor a wheel's ground is read (m): past it, a wheel hangs over a drop. */
+export const WHEEL_DROP = 0.6;
+/** The steepest a car's body tilts to the ground under it, either way (rad). */
+export const TILT_MAX = 0.35;
+/** How fast the tilt eases to the ground (#2331), per second: a kerb's step settles in a few frames. */
+export const TILT_RATE = 14;
+
+/**
+ * The ground's tilt under a car's four wheels (#2331), un-eased: each wheel's
+ * floor (no higher than a kerb over the car's, no lower than WHEEL_DROP under
+ * it) and the plane through them, fitted by least squares, whose slope along
+ * and across the car is its pitch and roll and whose height at the middle is
+ * its lift.
+ */
+export function groundTilt(
+	floor: (x: number, y: number, z: number) => number,
+	car: { readonly x: number; readonly y: number; readonly z: number; readonly heading: number },
+	size: { readonly hw: number; readonly hd: number },
+	kerb: number
+): CarTilt {
+	const s = Math.sin(car.heading),
+		c = Math.cos(car.heading);
+	const ax = size.hw * WHEEL_SPOT.across,
+		az = size.hd * WHEEL_SPOT.along;
+	// A wheel `r` across to the right (cos, -sin) and `f` along the nose (sin, cos).
+	const wheel = (r: number, f: number) => {
+		const g = floor(car.x + c * r + s * f, car.y + kerb, car.z - s * r + c * f);
+		return Number.isFinite(g) ? clamp(g - car.y, -WHEEL_DROP, kerb) : -WHEEL_DROP;
+	};
+	const fl = wheel(-ax, az),
+		fr = wheel(ax, az),
+		rl = wheel(-ax, -az),
+		rr = wheel(ax, -az);
+	const level = (v: number) => (Math.abs(v) < 1e-6 ? 0 : v);
+	return {
+		pitch: level(clamp(Math.atan2((rl + rr - fl - fr) / 2, 2 * az), -TILT_MAX, TILT_MAX)),
+		roll: level(clamp(Math.atan2((fr + rr - fl - rl) / 2, 2 * ax), -TILT_MAX, TILT_MAX)),
+		lift: level((fl + fr + rl + rr) / 4)
+	};
+}
+
+/**
+ * The tilt one fixed step on (#2331): toward `want` at TILT_RATE. On the
+ * ground both steps, the body's height eases where it stands in the world, so
+ * the car's `y` climbing a kerb (by its middle) never jolts it; off the ground,
+ * its lift eases over its own `y`.
+ */
+export function tiltStep(
+	was: CarTilt | undefined,
+	want: CarTilt,
+	rise: number | null,
+	dt: number
+): CarTilt {
+	const from = was ?? { pitch: 0, roll: 0, lift: 0 };
+	const ease = 1 - Math.exp(-TILT_RATE * dt);
+	const settle = (v: number) => (Math.abs(v) < 1e-5 ? 0 : v);
+	const lift = rise === null ? from.lift : from.lift - rise;
+	return {
+		pitch: settle(from.pitch + (want.pitch - from.pitch) * ease),
+		roll: settle(from.roll + (want.roll - from.roll) * ease),
+		lift: settle(lift + (want.lift - lift) * ease)
+	};
 }
 
 /** The car the pilot drives. */
@@ -441,7 +526,8 @@ export const SEAT_FLOOR: Readonly<Partial<Record<ItemRef, number>>> = {
 export function carNow(
 	car: ParkedCar,
 	moved: readonly MovedCar[] | undefined
-): ParkedCar & CarFire & { readonly health: number | null; readonly dead: boolean } {
+): ParkedCar &
+	CarFire & { readonly health: number | null; readonly dead: boolean; readonly tilt?: CarTilt } {
 	const m = moved?.find((c) => c.id === car.id);
 	if (!m) return { ...car, health: null, dead: false };
 	return {
@@ -453,6 +539,7 @@ export function carNow(
 		health: m.health,
 		dead: m.dead,
 		doorOpen: m.doorOpen ?? false,
+		...(m.tilt ? { tilt: m.tilt } : {}),
 		...fireOf(m)
 	};
 }
@@ -517,6 +604,8 @@ export function boardCar(
 		health: car.health ?? t.classes[car.cls].health,
 		dead: !offer.runs,
 		doorOpen: false,
+		// It sits as it was left (#2331).
+		...(car.tilt ? { tilt: car.tilt } : {}),
 		// A burning car keeps its fuse (#1853): getting in never relights it.
 		...fireOf(car),
 		vx: 0,
@@ -551,6 +640,8 @@ export function parkCar(d: Drive): MovedCar {
 		health: d.health,
 		dead: d.dead,
 		doorOpen: d.doorOpen ?? false,
+		// Parked on a slope or half on a kerb, it keeps its angle (#2331).
+		...(d.tilt ? { tilt: d.tilt } : {}),
 		...fireOf(d)
 	};
 }
@@ -596,7 +687,28 @@ export interface DriveEvent {
 	 * it ran in (m/s). They stop it as a wall and never give way.
 	 */
 	readonly struck?: readonly BodyStrike[];
+	/**
+	 * Sliding along a wall, a parked car or a solid body this step (#2175):
+	 * where the body touches it, the wall's face (`nx`, `nz`, out toward the
+	 * car) and how fast it slides along that face (m/s). Absent once they part
+	 * or the slide drops under SCRAPE_SLIDE. Metal sparks trail from it.
+	 */
+	readonly scrape?: DriveScrape;
 }
+
+/** A car's side dragged along something (#2175): see DriveEvent `scrape`. */
+export interface DriveScrape {
+	readonly at: Vec3;
+	readonly nx: number;
+	readonly nz: number;
+	/** The way the car slides along the face, a unit vector across the normal. */
+	readonly ax: number;
+	readonly az: number;
+	readonly speed: number;
+}
+
+/** m/s along a face under which a car touching it is only leaning on it, not scraping (#2175). */
+export const SCRAPE_SLIDE = 2;
 
 /** A solid body a driven car meets (#1510): it never gives way, and the run harms it by the impact. */
 export interface SolidBody {
@@ -842,6 +954,7 @@ export function stepDrive(
 	}
 	let bump: number | undefined;
 	let ram: DriveEvent['ram'];
+	let scrape: DriveScrape | undefined;
 	let health = d.health;
 	const push = Math.hypot(px, pz);
 	if (push > 1e-6) {
@@ -872,6 +985,22 @@ export function stepDrive(
 					};
 			}
 		}
+		// Sliding along the face (#2175): what is left of the speed once the push took the part into it.
+		if (walled && touch) {
+			const into2 = vx * nx + vz * nz;
+			const sx = vx - nx * into2,
+				sz = vz - nz * into2;
+			const slide = Math.hypot(sx, sz);
+			if (slide >= SCRAPE_SLIDE)
+				scrape = {
+					at: { x: touch.x, y: d.y + car.h * 0.35, z: touch.z },
+					nx,
+					nz,
+					ax: sx / slide,
+					az: sz / slide,
+					speed: slide
+				};
+		}
 		// Forgiving (#413): scraping a wall swings the nose round along its face.
 		const nose = { x: Math.sin(heading), z: Math.cos(heading) };
 		const side = nose.x * -nz + nose.z * nx >= 0 ? 1 : -1;
@@ -894,6 +1023,14 @@ export function stepDrive(
 			vy = 0;
 		}
 	}
+	// Its body to the ground under its four wheels (#2331): up the kerb nose first, along a slope.
+	const under = groundTilt(
+		(wx, wy, wz) => floorBelow(walls, wx, wy, wz),
+		{ x, y, z, heading },
+		car,
+		t.kerb
+	);
+	const tilt = tiltStep(d.tilt, under, vy === 0 && d.vy === 0 ? y - d.y : null, dt);
 	const died = !d.dead && health <= 0;
 	const drive: Drive = {
 		...d,
@@ -901,6 +1038,7 @@ export function stepDrive(
 		y,
 		z,
 		heading,
+		tilt,
 		vx,
 		vz,
 		vy,
@@ -922,7 +1060,8 @@ export function stepDrive(
 			...(rev ? { rev: true } : {}),
 			...(smashed.length ? { smashed } : {}),
 			...(ram ? { ram } : {}),
-			...(struck.length ? { struck } : {})
+			...(struck.length ? { struck } : {}),
+			...(scrape ? { scrape } : {})
 		}
 	};
 }

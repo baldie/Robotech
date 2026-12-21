@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { SEAT_COLOURS, pickColour } from './colour';
 import { NAME_MAX, cleanName } from './names';
 import { decodeSnap, encodeSnap } from './snap';
-import type { Snap } from './messages';
+import type { Pose, Snap } from './messages';
+
+const withoutStance = (pose: Pose): Pose => {
+	const rest: { -readonly [K in keyof Pose]?: Pose[K] } = { ...pose };
+	delete rest.stance;
+	return rest as Pose;
+};
 
 const hex = (name: string) => SEAT_COLOURS.find((c) => c.name === name)!.hex;
 
@@ -139,6 +145,50 @@ describe('the snapshot packs and unpacks (#1556)', () => {
 		const back = decodeSnap(structuredClone(encodeSnap(walking)));
 		expect(back?.players.map((p) => p.pose.body)).toEqual(['pilot', 'craft']);
 		expect(back).toEqual(walking);
+	});
+
+	it("carries a pilot's stance, crouched or in the air, in the seat's flag: no number more (#2348)", () => {
+		const base = { ...snap.players[0]!.pose, body: 'pilot' as const };
+		const k = {
+			form: 'guardian' as const,
+			progress: 1,
+			stand: 0,
+			park: 0,
+			x: 1,
+			y: 2,
+			z: 3,
+			qx: 0,
+			qy: 0,
+			qz: 0,
+			qw: 1
+		};
+		const stances: Snap = {
+			tick: 62,
+			players: [
+				{ id: 1, pose: { ...base, stance: 'crouch' } },
+				{ id: 2, pose: { ...base, stance: 'air', parked: k } },
+				{ id: 3, pose: base },
+				{ id: 4, pose: { ...base, stance: 'crouch', parked: k } }
+			]
+		};
+		const data = encodeSnap(stances);
+		expect(data.length).toBe(
+			encodeSnap({
+				...stances,
+				players: stances.players.map((p) => ({ ...p, pose: withoutStance(p.pose) }))
+			}).length
+		);
+		const back = decodeSnap(structuredClone(data));
+		expect(back?.players.map((p) => p.pose.stance)).toEqual(['crouch', 'air', undefined, 'crouch']);
+		expect(back).toEqual(stances);
+		expect(back?.players[2]!.pose).not.toHaveProperty('stance');
+		// A flag that is no stance, or crouched and in the air at once, is no snapshot.
+		const flagAt = 2 + 14; // the seat's last number, after `park` (#2244)
+		for (const bad of [6, 7, 8, 0.5, -1]) {
+			const broken = [...encodeSnap({ tick: 1, players: [{ id: 1, pose: base }] })];
+			broken[flagAt] = bad;
+			expect(decodeSnap(broken)).toBeNull();
+		}
 	});
 
 	it('carries each form of the Veritech: Fighter, Guardian and Battloid (#1644)', () => {

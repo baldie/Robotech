@@ -63,15 +63,23 @@ void main(void) {
 }`;
 
 // Flat cel bands across the ribbon: ink, lit, shade, ink (same pattern as render/missiles.ts).
+// With `soft` (#2270 B and D): a smooth lit-to-shade ramp, no ink, edges fading out.
 const WINGTIP_FRAGMENT = /* glsl */ `
 precision highp float;
 uniform vec3 shade;
 uniform vec3 ink;
+uniform float soft;
 varying vec4 vColor;
 varying float vSide;
 void main(void) {
 	float s = abs(vSide);
 	if (vColor.a <= 0.003 || s > 1.0) discard;
+	if (soft > 0.5) {
+		vec3 sc = mix(vColor.rgb, shade, 0.85 * (1.0 - smoothstep(-1.0, 0.6, vSide)));
+		float edge = 1.0 - smoothstep(0.35, 1.0, s);
+		gl_FragColor = vec4(sc, vColor.a * edge);
+		return;
+	}
 	vec3 c = vSide < -0.2 ? mix(vColor.rgb, shade, 0.85) : vColor.rgb;
 	if (s > 0.8) c = ink;
 	gl_FragColor = vec4(c, vColor.a);
@@ -80,9 +88,28 @@ void main(void) {
 Effect.ShadersStore['wingtipTrailVertexShader'] = WINGTIP_VERTEX;
 Effect.ShadersStore['wingtipTrailFragmentShader'] = WINGTIP_FRAGMENT;
 
-// view: `?wingtiptrails=on` (Experimental toggle, off by default until decided, #2143).
-export function pickWingtipTrails(search: string): boolean {
-	return new URLSearchParams(search).get('wingtiptrails')?.trim().toLowerCase() === 'on';
+/**
+ * The looks card #2270 compares (`?wingtiplook=`, Experimental choice): A `current`
+ * cel-shaded ribbons; B `soft` smooth, no ink; C `thin` cel at half width; D
+ * `softthin` both. Duration and flight path are the same in every look.
+ */
+export const WINGTIP_LOOKS = ['current', 'soft', 'thin', 'softthin'] as const;
+export type WingtipLookName = (typeof WINGTIP_LOOKS)[number];
+
+// view: `?wingtiplook=soft|thin|softthin` (Experimental choice, #2277; current by default until #2270 decides).
+export function pickWingtipLook(search: string): WingtipLookName {
+	const word = new URLSearchParams(search).get('wingtiplook')?.trim().toLowerCase();
+	return (WINGTIP_LOOKS as readonly string[]).includes(word ?? '')
+		? (word as WingtipLookName)
+		: 'current';
+}
+
+/** What a look changes: smooth shading without ink, and the ribbon's width scale. */
+export function wingtipLookStyle(look: WingtipLookName): { soft: boolean; widthScale: number } {
+	return {
+		soft: look === 'soft' || look === 'softthin',
+		widthScale: look === 'thin' || look === 'softthin' ? 0.5 : 1
+	};
 }
 
 export function wingtipPointCount(lowPower: boolean): number {
@@ -141,8 +168,10 @@ interface TipRing {
 
 export function createWingtipTrailsView(
 	scene: Scene,
-	{ lowPower = false } = {}
+	{ lowPower = false, look = 'current' as WingtipLookName } = {}
 ): WingtipTrailsView {
+	const style = wingtipLookStyle(look);
+	const baseWidth = WINGTIP_LOOK.width * style.widthScale;
 	const points = wingtipPointCount(lowPower);
 	const sampleMs = lowPower ? WINGTIP_LOOK.sampleMs * 2 : WINGTIP_LOOK.sampleMs;
 
@@ -164,7 +193,7 @@ export function createWingtipTrailsView(
 
 	const material = new ShaderMaterial('wingtip trails', scene, 'wingtipTrail', {
 		attributes: ['position', 'color', 'side'],
-		uniforms: ['viewProjection', 'shade', 'ink'],
+		uniforms: ['viewProjection', 'shade', 'ink', 'soft'],
 		needAlphaBlending: true
 	});
 	material.alphaMode = Constants.ALPHA_COMBINE;
@@ -172,6 +201,7 @@ export function createWingtipTrailsView(
 	material.disableDepthWrite = true;
 	material.setColor3('shade', color3(WINGTIP_LOOK.shade));
 	material.setColor3('ink', color3(WINGTIP_LOOK.ink));
+	material.setFloat('soft', style.soft ? 1 : 0);
 
 	const mesh = new Mesh('wingtip trails', scene);
 	mesh.setVerticesData(VertexBuffer.PositionKind, positions, true, 3);
@@ -272,7 +302,7 @@ export function createWingtipTrailsView(
 			const n = Math.hypot(across.x, across.y, across.z);
 			const age = Math.min(1, (clock - at[p]!) / WINGTIP_LOOK.lifeMs);
 			const width = Math.max(
-				WINGTIP_LOOK.width * (1 + (WINGTIP_LOOK.spread - 1) * Math.sqrt(age)),
+				baseWidth * (1 + (WINGTIP_LOOK.spread - 1) * Math.sqrt(age)),
 				distance * pixel * WINGTIP_LOOK.minPixels
 			);
 			const w = n > 1e-9 ? width / n : 0;

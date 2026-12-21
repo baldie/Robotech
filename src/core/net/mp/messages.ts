@@ -17,10 +17,12 @@ import type { Press } from '../messages';
  * The room protocol's version: bumped when one of these changes shape. 7
  * (#1758): a pilot's pose carries `parked` only when it changes, so a pose
  * without it no longer means nothing is parked; a version 6 page would read
- * it so and blink the craft out. 8 (#2244): a pose and a parked craft carry
- * `park`, the Guardian's planted stance, and a snapshot packs it.
+ * it so and blink the craft out. 8 (#2348): a pilot's pose may carry
+ * `stance`, which a version 7 room refuses at the door.
+ * 9 (#2244): a pose and a parked craft carry `park`, the Guardian's planted
+ * stance, and a snapshot packs it.
  */
-export const MP_VERSION = 8;
+export const MP_VERSION = 9;
 
 /** A seat's id in its room: 1, 2, ... in join order, never reused while the room lives. */
 export type SeatId = number;
@@ -88,7 +90,17 @@ export interface Pose {
 	 * last one still stands; the room and client fill it back in.
 	 */
 	readonly parked?: ParkedCraft;
+	/**
+	 * On foot only (#2348): what the motion cannot say. `crouch`, down more than
+	 * halfway; `air`, off the ground. Absent, on its feet. The legs' walk, run
+	 * and lean come from the drawn motion on the other page
+	 * (render/mp/remoteGait), never from animation frames on the wire.
+	 */
+	readonly stance?: PilotStance;
 }
+
+/** A pilot on foot's stance on the wire (#2348): crouched, or in the air. */
+export type PilotStance = 'crouch' | 'air';
 
 /**
  * The flight stick on the wire: what the hands did, nothing derived
@@ -160,6 +172,21 @@ export type RoomUp =
 	| { readonly kind: 'input'; readonly records: readonly WireRecord[]; readonly pose: Pose | null }
 	/** Page went hidden or menu opened: stick lets go and a subsequent drop holds 120 s (#2216). */
 	| { readonly kind: 'suspend' }
+	/**
+	 * A chat line (#2239, spec section 7.3): the room cleans it, rate-limits it
+	 * and passes it on as `chat`. Not sim state: it never reaches the step.
+	 */
+	| { readonly kind: 'say'; readonly text: string }
+	/**
+	 * A quick phrase by its id (#2240, core/net/mp/phrases): passed on as its
+	 * words in a `chat`, under the same rate as `say`. An unknown id is refused.
+	 */
+	| { readonly kind: 'phrase'; readonly id: number }
+	/**
+	 * The typing marker (#2240): sent on its edges only (started, stopped),
+	 * capped at two a second by the room. Never reaches the step.
+	 */
+	| { readonly kind: 'typing'; readonly on: boolean }
 	/** Leaving: the page is going away. */
 	| { readonly kind: 'bye' };
 
@@ -210,6 +237,12 @@ export type RoomDown =
 	| { readonly kind: 'idleWarning'; readonly secondsLeft: number }
 	/** Seat freed by the server (e.g. idle kick at 3:00, #2216). */
 	| { readonly kind: 'bye'; readonly why: 'idle' | 'closed' }
+	/** A chat line, cleaned by the room (#2239): to every seat in the world, the sender too. */
+	| { readonly kind: 'chat'; readonly from: SeatId; readonly text: string }
+	/** The sender alone: its line was over the rate and dropped (#2239). */
+	| { readonly kind: 'slow' }
+	/** Another seat started or stopped typing (#2240): to every other seat in the world. */
+	| { readonly kind: 'typing'; readonly from: SeatId; readonly on: boolean }
 	/** Someone joined or left: the whole roster. */
 	| { readonly kind: 'roster'; readonly roster: readonly RosterEntry[] }
 	/**

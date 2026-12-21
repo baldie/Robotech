@@ -47,12 +47,3 @@ export function barrierHitDue(last: number | null, now: number): boolean {
 	const since = now - last;
 	return !(since >= 0 && since < BARRIER_HIT_GAP_S - 1e-9);
 }
-
-/**
- * `?barrieraudio=on` (or 1, true): `view`. Opts into the SDF-1 pinpoint
- * barrier crackle over the deck (#2141); off by default until David turns it on.
- */
-export function pickBarrierAudio(search: string): boolean {
-	const raw = new URLSearchParams(search).get('barrieraudio')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
-}

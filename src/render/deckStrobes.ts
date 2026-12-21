@@ -14,28 +14,102 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import { PROMETHEUS_DECK, type IntroPhase } from '../core/intro/launch';
+import { coplanar } from './coplanar';
 import { WORLD_GROUP } from './groups';
 
-/** Number of port/starboard strobe pairs along the launch lane (16 pairs = 64 tris < 100). */
-export const STROBE_PAIRS = 16;
+/**
+ * The look, in one place (#2142; standard since #2250). Spacing and the pulse
+ * rhythm per phase are named here so an A/B/C choice (#2276) can pass its own
+ * look to `deckStrobeUniforms` / `createDeckStrobes` without touching the code.
+ * Metres, seconds, normalized lane units (0 = island, 1 = bow).
+ */
+export interface DeckStrobeLook {
+	/** Port/starboard strobe pairs along the launch lane (16 pairs = 64 tris). */
+	readonly pairs: number;
+	/** Lateral half-width flanking the catapult centerline. */
+	readonly laneHalfWidth: number;
+	/** Each marker's half-size along X (runway) and Z (lateral). */
+	readonly markerHalfX: number;
+	readonly markerHalfZ: number;
+	/** The slow bow-ward wave on the title and the deck. */
+	readonly deck: DeckStrobePulse;
+	/** The rapid chase ripple ahead of the nose at launch. */
+	readonly launch: DeckStrobePulse;
+	/** Steady dim markers once airborne, or with reduced motion. */
+	readonly steadyBase: number;
+}
+
+/** One phase's rhythm: the wave front runs `rate` lane-lengths a second, repeating every `cycle`. */
+export interface DeckStrobePulse {
+	readonly rate: number;
+	/** Wrap length in lane units: the pulse interval is `cycle / rate` seconds. */
+	readonly cycle: number;
+	/** Where the front starts (slightly behind the island). */
+	readonly lead: number;
+	readonly waveWidth: number;
+	readonly pulse: number;
+	readonly base: number;
+}
+
+export const DECK_STROBE_LOOK: DeckStrobeLook = {
+	pairs: 16,
+	laneHalfWidth: 14,
+	markerHalfX: 2.4,
+	markerHalfZ: 1.1,
+	// ~2.5 s per sweep.
+	deck: { rate: 0.55, cycle: 1.4, lead: 0.2, waveWidth: 0.22, pulse: 0.85, base: 0.18 },
+	// ~0.6 s per sweep.
+	launch: { rate: 2.1, cycle: 1.25, lead: 0.12, waveWidth: 0.14, pulse: 1.0, base: 0.22 },
+	steadyBase: 0.3
+};
+
+/** Number of port/starboard strobe pairs along the launch lane in the shipped look. */
+export const STROBE_PAIRS = DECK_STROBE_LOOK.pairs;
+
+/** Spacing and pulse rhythm of the strobes (#2276, card #2269). */
+export type DeckStrobeSpacing = 'current' | 'moderate' | 'dense';
+
+/**
+ * Fraction of today's gap (between pairs and between pulses) each spacing keeps:
+ * Moderate is 25 % less, Dense is half.
+ */
+export const STROBE_SPACING_SCALE: Readonly<Record<DeckStrobeSpacing, number>> = {
+	current: 1,
+	moderate: 0.75,
+	dense: 0.5
+};
+
+/**
+ * `?strobespacing=moderate|dense` (#2276, `view`): the strobe spacing and pulse
+ * rhythm for card #2269. Anything else is today's (`current`).
+ */
+export function pickDeckStrobeSpacing(search: string): DeckStrobeSpacing {
+	// `view` switch (#2276): visual-only marker spacing and pulse rhythm.
+	const raw = new URLSearchParams(search).get('strobespacing')?.trim().toLowerCase();
+	return raw === 'moderate' || raw === 'dense' ? raw : 'current';
+}
+
+/**
+ * The shipped look with a spacing's gaps: more pairs over the same lane, and
+ * the same wave run faster so the pulse interval shrinks by the same scale.
+ * Colour, brightness, wave width and marker size are unchanged.
+ */
+export function deckStrobeLookFor(
+	spacing: DeckStrobeSpacing,
+	look: DeckStrobeLook = DECK_STROBE_LOOK
+): DeckStrobeLook {
+	const scale = STROBE_SPACING_SCALE[spacing];
+	if (scale === 1) return look;
+	return {
+		...look,
+		pairs: Math.round(look.pairs / scale),
+		deck: { ...look.deck, rate: look.deck.rate / scale },
+		launch: { ...look.launch, rate: look.launch.rate / scale }
+	};
+}
 
 /** Height above the deck surface to avoid z-fighting on the carrier proxy. */
 const DECK_OFFSET_Y = 0.08;
-/** Lateral half-width flanking the catapult centerline (metres). */
-const LANE_HALF_WIDTH = 14;
-/** Each strobe marker's dimensions along X (runway) and Z (lateral), metres. */
-const MARKER_HALF_X = 2.4;
-const MARKER_HALF_Z = 1.1;
-
-/**
- * `?deckstrobes=on` enables the Prometheus runway guide strobes (#2142, `view`).
- * Off by default until promoted out of Experimental.
- */
-export function pickDeckStrobes(search: string): boolean {
-	// `view` switch (#2142): visual-only deck markers, no simulation effect.
-	const raw = new URLSearchParams(search).get('deckstrobes')?.trim().toLowerCase();
-	return raw === 'on';
-}
 
 export interface DeckStrobeUniforms {
 	/** Normalized wave front position along the lane (0 = island, 1 = bow). */
@@ -48,13 +122,6 @@ export interface DeckStrobeUniforms {
 	readonly base: number;
 }
 
-const STEADY_UNIFORMS: DeckStrobeUniforms = {
-	wavePos: -1,
-	waveWidth: 0.2,
-	pulse: 0,
-	base: 0.3
-};
-
 /**
  * Computes the shader uniforms for the current intro phase and elapsed phase time.
  * Respects `prefers-reduced-motion` by returning steady dim markers with no chase flash.
@@ -62,32 +129,23 @@ const STEADY_UNIFORMS: DeckStrobeUniforms = {
 export function deckStrobeUniforms(
 	phase: IntroPhase | null,
 	phaseMs: number,
-	reducedMotion: boolean
+	reducedMotion: boolean,
+	look: DeckStrobeLook = DECK_STROBE_LOOK
 ): DeckStrobeUniforms {
-	if (reducedMotion || phase === null || phase === 'flight') {
-		return STEADY_UNIFORMS;
-	}
+	if (reducedMotion || phase === null || phase === 'flight') return steadyUniforms(look);
+	// 'title' or 'deck' run the slow wave; 'launch' the rapid chase.
+	const p = phase === 'launch' ? look.launch : look.deck;
 	const sec = Math.max(0, phaseMs) / 1000;
-	if (phase === 'launch') {
-		// Rapid bow-ward chase ripple (~0.55 s per sweep).
-		const cycle = 1.25;
-		const wavePos = ((sec * 2.1) % cycle) - 0.12;
-		return {
-			wavePos,
-			waveWidth: 0.14,
-			pulse: 1.0,
-			base: 0.22
-		};
-	}
-	// 'title' or 'deck': slow rhythmic bow-ward wave (~2.4 s per sweep).
-	const cycle = 1.4;
-	const wavePos = ((sec * 0.55) % cycle) - 0.2;
 	return {
-		wavePos,
-		waveWidth: 0.22,
-		pulse: 0.85,
-		base: 0.18
+		wavePos: ((sec * p.rate) % p.cycle) - p.lead,
+		waveWidth: p.waveWidth,
+		pulse: p.pulse,
+		base: p.base
 	};
+}
+
+function steadyUniforms(look: DeckStrobeLook): DeckStrobeUniforms {
+	return { wavePos: -1, waveWidth: 0.2, pulse: 0, base: look.steadyBase };
 }
 
 const vertexSource = /* glsl */ `
@@ -142,7 +200,11 @@ export interface DeckStrobesView {
  * Builds the single-draw-call additive quad-strip mesh flanking the Prometheus
  * catapult lane (`PROMETHEUS_DECK.islandX` to `PROMETHEUS_DECK.bowX`).
  */
-export function createDeckStrobes(scene: Scene, reducedMotion: boolean): DeckStrobesView {
+export function createDeckStrobes(
+	scene: Scene,
+	reducedMotion: boolean,
+	look: DeckStrobeLook = DECK_STROBE_LOOK
+): DeckStrobesView {
 	const positions: number[] = [];
 	const uvs: number[] = [];
 	const uvs2: number[] = [];
@@ -151,28 +213,28 @@ export function createDeckStrobes(scene: Scene, reducedMotion: boolean): DeckStr
 	const y = PROMETHEUS_DECK.top + DECK_OFFSET_Y;
 	const startX = PROMETHEUS_DECK.islandX;
 	const spanX = PROMETHEUS_DECK.bowX - PROMETHEUS_DECK.islandX;
-	const sides = [-LANE_HALF_WIDTH, LANE_HALF_WIDTH] as const;
+	const sides = [-look.laneHalfWidth, look.laneHalfWidth] as const;
 
 	let vert = 0;
-	for (let i = 0; i < STROBE_PAIRS; i++) {
-		const lane = (i + 0.5) / STROBE_PAIRS;
+	for (let i = 0; i < look.pairs; i++) {
+		const lane = (i + 0.5) / look.pairs;
 		const cx = startX + lane * spanX;
 		for (const side of sides) {
 			const cz = PROMETHEUS_DECK.z + side;
 			// Four corners of the flat deck marker quad (facing +Y).
 			positions.push(
-				cx - MARKER_HALF_X,
+				cx - look.markerHalfX,
 				y,
-				cz - MARKER_HALF_Z,
-				cx + MARKER_HALF_X,
+				cz - look.markerHalfZ,
+				cx + look.markerHalfX,
 				y,
-				cz - MARKER_HALF_Z,
-				cx + MARKER_HALF_X,
+				cz - look.markerHalfZ,
+				cx + look.markerHalfX,
 				y,
-				cz + MARKER_HALF_Z,
-				cx - MARKER_HALF_X,
+				cz + look.markerHalfZ,
+				cx - look.markerHalfX,
 				y,
-				cz + MARKER_HALF_Z
+				cz + look.markerHalfZ
 			);
 			uvs.push(0, 0, 1, 0, 1, 1, 0, 1);
 			uvs2.push(lane, 0, lane, 0, lane, 0, lane, 0);
@@ -201,6 +263,8 @@ export function createDeckStrobes(scene: Scene, reducedMotion: boolean): DeckStr
 	);
 	material.alphaMode = Constants.ALPHA_ADD;
 	material.disableDepthWrite = true;
+	// On the deck, 0.08 m up: the coplanar rule pulls it over the deck (#2276).
+	coplanar(material, 'deckStrobe');
 	material.backFaceCulling = false;
 
 	mesh.material = material;
@@ -214,12 +278,12 @@ export function createDeckStrobes(scene: Scene, reducedMotion: boolean): DeckStr
 		material.setFloat('pulse', u.pulse);
 		material.setFloat('base', u.base);
 	};
-	apply(STEADY_UNIFORMS);
+	apply(steadyUniforms(look));
 
 	return {
 		mesh,
 		update(phase, phaseMs) {
-			apply(deckStrobeUniforms(phase, phaseMs, reducedMotion));
+			apply(deckStrobeUniforms(phase, phaseMs, reducedMotion, look));
 		},
 		dispose() {
 			mesh.dispose(false, true);

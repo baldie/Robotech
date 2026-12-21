@@ -11,7 +11,9 @@ import type { InputIntent } from '../../input/intent';
 import type { FootIntent } from '../../onfoot';
 import { axis, clamp, clampFlight, clampWalk } from '../axes';
 import { PRESSES, type InputRecord } from '../messages';
+import { CHAT_MAX, CHAT_WIRE_MAX } from './chat';
 import type { Pose, RoomDown, RoomUp, WireRecord } from './messages';
+import { isPhraseId } from './phrases';
 
 /**
  * Where a field of the page's intent goes: on the wire (`hands`), computed by
@@ -226,7 +228,7 @@ export const isPose = shaped(
 		qz: num,
 		qw: num
 	},
-	{ parked: isParked }
+	{ parked: isParked, stance: (x) => x === 'crouch' || x === 'air' }
 ) as (x: unknown) => x is Pose;
 const name = (x: unknown) => typeof x === 'string' && x.length <= NAME_WIRE_MAX;
 
@@ -244,6 +246,15 @@ const UP: Record<RoomUp['kind'], (x: unknown) => boolean> = {
 		pose: nullOr(isPose)
 	}),
 	suspend: shaped({ kind: () => true }),
+	// A chat line (#2239): bounded here, cleaned and cut to `CHAT_MAX` by the room.
+	say: shaped({
+		kind: () => true,
+		text: (x) => typeof x === 'string' && x.length <= CHAT_WIRE_MAX
+	}),
+	// A quick phrase (#2240): a known id only, so an unknown one never reaches the room.
+	phrase: shaped({ kind: () => true, id: isPhraseId }),
+	// The typing marker's edge (#2240).
+	typing: shaped({ kind: () => true, on: bool }),
 	bye: shaped({ kind: () => true })
 };
 
@@ -281,6 +292,15 @@ const DOWN: Record<RoomDown['kind'], (x: unknown) => boolean> = {
 	idleWarning: shaped({ kind: () => true, secondsLeft: (x) => num(x) && x >= 0 }),
 	bye: shaped({ kind: () => true, why: (x) => x === 'idle' || x === 'closed' }),
 	roster: shaped({ kind: () => true, roster: isRoster }),
+	// A chat line (#2239), as the room cleaned it: `CHAT_MAX` characters, two code units at most each.
+	chat: shaped({
+		kind: () => true,
+		from: tick,
+		text: (x) => typeof x === 'string' && x.length <= CHAT_MAX * 2
+	}),
+	slow: shaped({ kind: () => true }),
+	// Another seat's typing marker (#2240).
+	typing: shaped({ kind: () => true, from: tick, on: bool }),
 	snap: shaped(
 		{
 			kind: () => true,

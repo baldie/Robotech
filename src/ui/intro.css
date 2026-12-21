@@ -27,11 +27,12 @@
 }
 #intro h1 {
 	margin: 0;
-	font-size: clamp(2.6rem, 9vw, 5.5rem);
+	/* Robocross is nine letters (#2161): sized so it fits a 320 px phone. */
+	font-size: clamp(2rem, 7.5vw, 5rem);
 	font-weight: 700;
-	letter-spacing: 0.32em;
+	letter-spacing: 0.24em;
 	/* Letter-spacing trails the last glyph; pull it back to stay centred. */
-	margin-right: -0.32em;
+	margin-right: -0.24em;
 	line-height: 1.1;
 	text-transform: uppercase;
 	color: var(--ui-paper);
@@ -39,6 +40,35 @@
 	-webkit-text-stroke: 0.03em var(--ui-ink);
 	paint-order: stroke fill;
 	text-shadow: 0.06em 0.06em 0 var(--ui-frame-dim);
+}
+/* The title's second line, City Adrift: smaller, the same cel ink. */
+.intro-title-sub {
+	display: block;
+	margin-top: 0.15em;
+	font-size: 0.42em;
+	letter-spacing: 0.4em;
+	margin-right: -0.4em;
+}
+/* The fan-project notice (#2161): small and quiet, but legible, at the foot. */
+.intro-notice {
+	position: absolute;
+	left: 50%;
+	bottom: max(var(--ui-space-4), env(safe-area-inset-bottom));
+	transform: translateX(-50%);
+	width: min(40rem, calc(100% - 2 * var(--ui-space-4)));
+	margin: 0;
+	font-size: var(--ui-step--1);
+	line-height: 1.4;
+	color: var(--ui-phos-dim);
+	text-wrap: balance;
+}
+/* A short screen (a phone on its side): in the flow, so it never meets the prompt. */
+@media (max-height: 440px) {
+	.intro-notice {
+		position: static;
+		transform: none;
+		margin-top: var(--ui-space-2);
+	}
 }
 .intro-eyebrow,
 .intro-sub {
@@ -122,4 +152,12 @@ body[data-intro='flight'] #controls {
 }
 body[data-intro='flight'] :is(nav, #fps) {
 	animation: ui-power 360ms 840ms both;
+}
+.intro-notice-link {
+	color: inherit;
+	text-decoration: underline;
+}
+.intro-notice-link:focus-visible {
+	outline: 2px solid currentColor;
+	outline-offset: 2px;
 }

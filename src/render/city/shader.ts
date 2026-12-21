@@ -14,6 +14,8 @@
 import {
 	frameExpression,
 	GLASS_END_GLSL,
+	UNDER_SLANT_GLSL,
+	paneBands,
 	glassExpression,
 	glassGate,
 	lobbyExpression,
@@ -30,6 +32,7 @@ import { ROAD, WORD_LENGTH } from '../../core/city/roadMarks';
 import { STOP_WORD, STROKE_HALF } from './stopWord';
 import { CONTACT_DECL, shade, SHADOW_DECL, type ShadeMode } from './shadowShader';
 import { COVER_AT, COVER_DECL, COVER_HAZE } from './cover';
+import { GLINT_GLSL, GLINT_RGB, INK_GLSL } from './sheen';
 
 /** GLSL float literal. */
 const f = (n: number) => (Number.isInteger(n) ? `${n}.0` : `${n}`);
@@ -181,6 +184,7 @@ const HOLD_CEILING = /* glsl */ `
 		lamp *= shipDip(faceSeed);
 		albedo = mix(albedo, vec3(1.0, 0.98, 0.9), lamp);
 		emissive = lamp > 0.5;
+		glow = lamp;
 `;
 
 const RIPPLE = SHIP_HITS.ripple;
@@ -190,7 +194,7 @@ const RIPPLE = SHIP_HITS.ripple;
  * seconds since, w its seed (0: none, as an unset uniform reads). 0 a light
  * blinked out, 1 as it was: core/city/shipHits blinkOut, the same rule.
  */
-const SHIP_DIP = /* glsl */ `
+export const SHIP_DIP = /* glsl */ `
 float shipDip(float seed) {
 	if (shipHit.w <= 0.0) return 1.0;
 	float pick = hash(vec2(seed * 97.0 + 1.7, shipHit.w * 113.0));
@@ -200,6 +204,22 @@ float shipDip(float seed) {
 	float out1 = step(0.0, t) * (1.0 - step(${f(RIPPLE.offS)}, t));
 	float out2 = step(${f(RIPPLE.offS + RIPPLE.onS)}, t) * (1.0 - step(${f(RIPPLE.offS + RIPPLE.onS + RIPPLE.againS)}, t));
 	return 1.0 - max(out1, out2);
+}`;
+
+/**
+ * The hold's air (#2248, Ceiling light shafts in Options > Experimental): a
+ * height fog under the distance haze, and the ceiling lights' glow. `atmos`
+ * is x the fog's most at the street, y the height (m) it halves over and a
+ * bit, z how far a ceiling light cuts through the haze (0 today, 1 all the
+ * way). All zero, the city is drawn as before: no shader variant, no pass.
+ * The fog reads the eye's distance too, so nothing near the eye mists over.
+ */
+export const ATMOS_DECL = /* glsl */ `
+uniform vec4 atmos;
+float atmosHaze(float h, float y, float far) {
+	if (atmos.x <= 0.0) return h;
+	float fog = atmos.x * exp(-max(y, 0.0) / max(atmos.y, 1.0)) * smoothstep(hazeRange.x * 0.4, hazeRange.x * 5.0, far);
+	return 1.0 - (1.0 - h) * (1.0 - fog);
 }`;
 
 /** Hazard stripes (#670): a hatch's frame in black and yellow, its middle dark steel. */
@@ -418,6 +438,7 @@ uniform vec3 curtainTint;
 uniform float clock;
 // A hit on the hull outside (#743): xy where on plan, z seconds since, w its seed (0: none).
 uniform vec4 shipHit;
+${ATMOS_DECL}
 // The road's asphalt (#331, asphalt.ts): red the fine grain, green the wear, blue the broad drift.
 uniform sampler2D asphalt;${mode === 'off' ? '' : CONTACT_DECL}${mode === 'full' ? SHADOW_DECL : ''}${COVER_DECL}
 #ifdef SEE
@@ -462,7 +483,10 @@ float seg(vec2 p, vec2 a, vec2 b) {
 	return length(p - a - ab * t);
 }
 ${GLASS_END_GLSL}
+${UNDER_SLANT_GLSL}
 ${SHIP_DIP}
+${INK_GLSL}
+${GLINT_GLSL}
 
 void main() {
 #ifdef HOLE
@@ -474,6 +498,10 @@ void main() {
 	}
 #endif
 	vec3 n = normalize(vNormal);
+#ifdef GLINTS
+	// The ceiling's lights in the glass (#2249, sheen.ts): taken here, outside any branch, for its derivatives.
+	float glint = ceilingGlint(vPos, n);
+#endif
 	float pattern = floor(vFace.z + 0.5);
 	float flags = floor(vFace.w + 0.5);
 	bool shops = mod(flags, 2.0) > 0.5;
@@ -487,11 +515,23 @@ void main() {
 	vec2 fw = fwidth(uv);
 	float y = vExtra.x + uv.y;
 	float fy = fw.y;
+	// A wedge's gable carries its top corner by corner (#2246, geometry.ts wedge):
+	// how far that top rises a metre along u, and where it stands at u 0. Taken
+	// here, outside any branch, so the derivatives hold; 0 on every flat-topped face.
+	vec2 dTop = vec2(dFdx(vFace.y), dFdy(vFace.y));
+	vec2 dU = vec2(dFdx(uv.x), dFdy(uv.x));
+	float slope = dot(dTop, dU) / max(dot(dU, dU), 1e-12);
+	if (abs(slope) < 1e-3) slope = 0.0;
+	float faceTop = vExtra.x + vFace.y - slope * uv.x;
+	vec4 paneU = vec4(0.0, 0.0, 1.0, 1.0);
+	vec3 paneY = vec3(0.0, 1.0, 1.0);
 	vec3 albedo = vColor;
 	float glass = 0.0;
 	vec3 glassColor = glassTint;
 	bool wall = abs(n.y) < 0.5;
 	bool emissive = false;
+	// How much of this pixel is a ceiling light (#2248's selective bloom): 0 anywhere else.
+	float glow = 0.0;
 	// Ink the plated hold wall (#359) draws inside its face, 0-1.
 	float plateInk = 0.0;
 	// Sampled for every face, outside any branch, so the mip level's derivatives hold.
@@ -507,23 +547,29 @@ void main() {
 		if (pattern < 1.5) {
 			// Ribbon windows: a dark band along every storey.
 			glass = ${glassExpression('ribbon')};
+			${paneBands('ribbon')}
 		} else if (pattern < 2.5) {
 			// Punched windows, few and large.
 			glass = ${glassExpression('grid')};
+			${paneBands('grid')}
 		} else if (pattern < 3.5) {
 			// Vertical fins: tall glass strips between solid piers.
 			glass = ${glassExpression('fins')};
+			${paneBands('fins')}
 		} else if (pattern < 4.5) {
 			glass = ${glassExpression('curtain')};
+			${paneBands('curtain')}
 			glassColor = curtainTint;
 		} else if (pattern < 5.5) {
 			// Big flat panels, mostly wall, one wide window to each.
 			float seams = max(pulse(uv.x, 0.0, 0.18, 8.0, fw.x), pulse(y, 0.0, 0.18, 8.0, fy));
 			albedo *= 1.0 - 0.22 * seams;
 			glass = ${glassExpression('panel')};
+			${paneBands('panel')}
 		} else {
 			// Ribbon windows over a coloured band: the stills' striped blocks.
 			glass = ${glassExpression('banded')};
+			${paneBands('banded')}
 			float band = pulse(y, 3.25, 4.0, 4.0, fy);
 			albedo = mix(albedo, vec3(0.32, 0.43, 0.76), 0.8 * band);
 		}
@@ -584,6 +630,7 @@ void main() {
 		lamp *= shipDip(floor(vPos.x / 80.0) + floor(vPos.z / 30.0) * 0.37);
 		albedo = mix(albedo, vec3(1.0, 0.98, 0.9), lamp);
 		emissive = lamp > 0.5;
+		glow = lamp;
 	} else if (pattern > 13.5 && pattern < 14.5) {
 		float tiles = max(pulse(vPos.x, 0.0, 0.1, 3.0, fwidth(vPos.x)), pulse(vPos.z, 0.0, 0.1, 3.0, fwidth(vPos.z)));
 		albedo *= 1.0 - 0.1 * tiles;
@@ -643,6 +690,8 @@ ${
 		} else if (abs(n.y) < 0.5) {
 			touch = 1.0 - 0.3 * (1.0 - smoothstep(0.2, 3.4, vPos.y));
 		}
+		// City shading, baked (#2303): one uniform branch, nothing read while it is off.
+		if (contactAo > 0.0 && cov < 0.5) touch *= bakedAo(vPos, n);
 		color *= touch;`
 		: `
 #ifdef COVER
@@ -651,22 +700,33 @@ ${
 		color *= lit;`
 }
 	}
+#ifdef GLINTS
+	// Glass catches the ceiling's lights in hard steps (#2249), after the bands so a lit step stays lit.
+	color = mix(color, ${GLINT_RGB}, glass * glint);
+#endif
 
 	// Ink: a dark line round every face, so many pixels wide wherever it is.
 	if (!noInk && vFace.x > 0.0 && vFace.y > 0.0) {
 		vec2 e = min(uv, vFace.xy - uv) / max(fw, vec2(1e-4));
-		float edge = 1.0 - smoothstep(ink.y * 0.5, ink.y, min(e.x, e.y));
 		float dist = length(vPos - eye);
+		// Thinner and cooler with distance under City outlines (#2249, sheen.ts INK_GLSL); today's ink without.
+		float w = inkPx(dist);
+		float edge = 1.0 - smoothstep(w * 0.5, w, min(e.x, e.y));
 		edge *= ink.x * (1.0 - smoothstep(ink.z * 0.4, ink.z, dist));
-		color = mix(color, color * 0.32, edge);
+		color = mix(color, inked(color, dist), edge);
 	}
 	if (plateInk > 0.0) {
-		float reach = 1.0 - smoothstep(ink.z * 0.4, ink.z, length(vPos - eye));
-		color = mix(color, color * 0.32, plateInk * ink.x * reach);
+		float dist = length(vPos - eye);
+		float reach = 1.0 - smoothstep(ink.z * 0.4, ink.z, dist);
+		color = mix(color, inked(color, dist), plateInk * ink.x * reach);
 	}
 
 	float far = length(vPos - eye);
 	float h = smoothstep(hazeRange.x, hazeRange.y, far) * hazeRange.z;
+	h = atmosHaze(h, vPos.y, far);
+	// Selective bloom (#2248): a ceiling light cuts through the haze and burns white.
+	h *= 1.0 - atmos.z * glow;
+	color = mix(color, vec3(1.0), atmos.z * glow);
 ${COVER_HAZE}
 	gl_FragColor = vec4(mix(color, hz, h), 1.0);
 }`;
@@ -712,11 +772,12 @@ uniform sampler2D atlas;
 uniform vec3 eye;
 uniform vec3 haze;
 uniform vec3 hazeRange;
+${ATMOS_DECL}
 void main() {
 	float a = texture2D(atlas, vUV).a;
 	if (a < 0.35) discard;
 	float far = length(vPos - eye);
-	float h = smoothstep(hazeRange.x, hazeRange.y, far) * hazeRange.z;
+	float h = atmosHaze(smoothstep(hazeRange.x, hazeRange.y, far) * hazeRange.z, vPos.y, far);
 	gl_FragColor = vec4(mix(vColor, haze, h), 1.0);
 }`;
 

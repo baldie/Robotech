@@ -6,7 +6,13 @@
 import { describe, expect, it } from 'vitest';
 import { interiorFor } from '../city/interior';
 import { cityLayout } from '../city/layout';
-import { pickupFloors, protocultureCounts, type Pickup } from '../city/protoculture';
+import {
+	PICKUP_HOVER,
+	PICKUP_KINDS,
+	pickupFloors,
+	protocultureCounts,
+	type Pickup
+} from '../city/protoculture';
 import { defaultReachTuning, REACH_AT } from './reach';
 import { createReachFinder, nearestOnOutline, type ReachSource } from './reachTargets';
 
@@ -94,7 +100,7 @@ describe('reach targets (#701)', () => {
 		expect(createReachFinder(layout, () => null)(h.from, defaultReachTuning.arm)).toEqual([]);
 	});
 
-	it('protoculture out on rubble: the hand goes to it on the pile', () => {
+	it('protoculture out on rubble: the hand goes to the doll on the pile (#2272)', () => {
 		const loose: Pickup = { id: '9.2', kind: 'crystal', building: 9, floor: 2, x: 3, y: 4, z: 5 };
 		const find = createReachFinder(layout, () => source({ loose: () => [loose] }));
 		const far = { x: 100000, y: 0, z: 100000 };
@@ -103,7 +109,7 @@ describe('reach targets (#701)', () => {
 				id: '9.2',
 				kind: 'protoculture',
 				through: 'rubble',
-				hand: { x: 3, y: 4.3, z: 5 },
+				hand: { x: 3, y: 4 + PICKUP_HOVER + PICKUP_KINDS.crystal.height / 2, z: 5 },
 				building: 9
 			}
 		]);

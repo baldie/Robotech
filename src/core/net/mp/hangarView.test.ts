@@ -17,6 +17,7 @@ import { buildCityRules } from '../cityRules';
 import type { RemotePlayer } from './client';
 import type { ParkedCraft, Pose } from './messages';
 import { belowInHangar, remotesOnRadar, seenRemotes, type HangarSight } from './hangarView';
+import { taggedRemotes } from './tags';
 
 const code: GuardianCode = { core: { stepGuardian }, view: { gunAim }, foot: onFoot };
 const rules = buildCityRules(
@@ -149,5 +150,52 @@ describe('each player’s own hangar, in the relay phases (#1771)', () => {
 		expect(remotesOnRadar(world, [a])).toEqual([
 			{ id: 2, colour: '#fff', x: h2.at.x, y: h2.ground, z: h2.at.z }
 		]);
+	});
+});
+
+describe('name tags and the hangar (#2241, spec section 7.3: hidden for a player in the other zone)', () => {
+	it('a player down in their hangar shows no tag, even with their Veritech parked in the street', () => {
+		const parked = parkedAt(street);
+		const down = seat(2, pilot(hallFloor, parked));
+		// Their craft is still drawn where it stands (#1771)...
+		expect(seenRemotes(atStreet, [down]).map((r) => r.pose.body)).toEqual(['craft']);
+		// ...but the tag is theirs, and they are below; a friend in the street keeps theirs.
+		const friend = seat(3, pilot(street));
+		expect(taggedRemotes(atStreet, [down, friend]).map((r) => r.id)).toEqual([3]);
+	});
+
+	it('a Veritech riding down in the shaft loses its tag with its body; on the street it keeps it', () => {
+		const up = seat(2, onDeck(0));
+		const sunk = seat(3, onDeck(1));
+		expect(taggedRemotes(atStreet, [up, sunk]).map((r) => r.id)).toEqual([2]);
+	});
+
+	it('a pilot on the street keeps their tag where they stand, their craft parked below or not', () => {
+		const walker = seat(2, pilot(street, parkedAt(hallFloor)));
+		const down = seat(3, pilot(hallFloor));
+		const tags = taggedRemotes(atStreet, [walker, down]);
+		expect(tags.map((r) => r.id)).toEqual([2]);
+		const [tagged] = tags;
+		expect(tagged?.id).toBe(2);
+		expect(tagged?.pose.body).toBe('pilot');
+		expect(tagged?.pose.x).toBe(street.x);
+	});
+
+	it('from down in your own hangar, nobody has a tag', () => {
+		const friend = seat(2, pilot(street));
+		expect(taggedRemotes(atStreet, [friend]).map((r) => r.id)).toEqual([2]);
+		expect(taggedRemotes({ world, mine: below }, [friend])).toEqual([]);
+	});
+
+	it('in another depot’s hangar too', () => {
+		const m = mid(h2.hall);
+		const p = mid(h2.pad);
+		const away = seat(
+			2,
+			pilot({ x: m.x + (m.x - p.x) * 0.5, y: h2.floor, z: m.z + (m.z - p.z) * 0.5 })
+		);
+		expect(belowInHangar(world, away.pose)).toBe(true);
+		const near = seat(3, pilot(street));
+		expect(taggedRemotes(atStreet, [away, near]).map((r) => r.id)).toEqual([3]);
 	});
 });

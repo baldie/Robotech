@@ -1,5 +1,3 @@
-import ogg from '../../assets/audio/music/Battle Stations.ogg?url';
-import aac from '../../assets/audio/music/Battle Stations.m4a?url';
 import type { Sfx } from './engineAudio';
 import { loadMute, saveMute } from '../core/audio/mutePrefs';
 
@@ -33,6 +31,20 @@ export interface Music {
 	duck(volume: number): void;
 }
 
+/** One recording, in both codecs: OGG Vorbis where it plays, else AAC. */
+export interface Track {
+	readonly ogg: string;
+	readonly aac: string;
+}
+
+/**
+ * The soundtrack: none for now (#2161). Battle Stations was removed from the
+ * source tree and the build (CutList.md); the slot stays, silent, for
+ * David's replacement. Put it here as `{ ogg, aac }` from `?url` imports of
+ * `assets/audio/music/`. With none, the Music button only keeps its mute.
+ */
+const SOUNDTRACK: Track | null = null;
+
 /** Most the music's volume moves per `duck` call: about 0.3 s end to end at 60 fps. */
 const DUCK_STEP = 0.05;
 
@@ -41,7 +53,12 @@ type Store = Parameters<typeof loadMute>[0];
 export function startMusic(
 	button: HTMLButtonElement,
 	soundButton: HTMLButtonElement,
-	{ onLaunch = false, sfx, store }: { onLaunch?: boolean; sfx: Sfx; store?: Store }
+	{
+		onLaunch = false,
+		sfx,
+		store,
+		track = SOUNDTRACK
+	}: { onLaunch?: boolean; sfx: Sfx; store?: Store; track?: Track | null }
 ): Music {
 	const mutes = loadMute(store);
 	const music = new Audio();
@@ -51,7 +68,8 @@ export function startMusic(
 	const musicLabel = () => (mutes.music ? 'Unmute music' : 'Mute music');
 	soundButton.textContent = soundLabel();
 	button.textContent = musicLabel();
-	music.src = music.canPlayType('audio/ogg; codecs="vorbis"') ? ogg : aac;
+	// No track (#2161): the element never gets a source and never plays.
+	if (track) music.src = music.canPlayType('audio/ogg; codecs="vorbis"') ? track.ogg : track.aac;
 	music.loop = true;
 	const unlock = new AbortController();
 	const GESTURES = ['click', 'keydown', 'pointerup', 'touchend'];
@@ -87,6 +105,7 @@ export function startMusic(
 	function play() {
 		sfx.resume();
 		armSfx();
+		if (!track) return;
 		void music.play().then(
 			() => {
 				unlock.abort();
@@ -109,10 +128,10 @@ export function startMusic(
 	function resume(event: Event) {
 		if (event.target !== button) play();
 	}
-	if (!onLaunch) resumeOnInput();
+	if (!onLaunch && track) resumeOnInput();
 	button.addEventListener('click', () => {
 		if (musicBroken) return;
-		if (music.paused) {
+		if (track && music.paused) {
 			play();
 			return;
 		}

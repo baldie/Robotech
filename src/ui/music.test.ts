@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { startMusic } from './music';
+import { startMusic as startSilent, type Track } from './music';
 import type { Sfx } from './engineAudio';
 
 /** Just enough of <audio> for startMusic: play() resolves or rejects as told. */
@@ -44,6 +44,14 @@ function fakeButton() {
 const quiet = { resume() {}, setMuted() {} };
 
 const sound = () => fakeButton() as unknown as HTMLButtonElement;
+
+/** A recording to play: the game ships none for now (#2161). */
+const TRACK: Track = { ogg: 'track.ogg', aac: 'track.m4a' };
+const startMusic = (
+	button: HTMLButtonElement,
+	soundButton: HTMLButtonElement,
+	options: Parameters<typeof startSilent>[2]
+) => startSilent(button, soundButton, { track: TRACK, ...options });
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -413,5 +421,28 @@ describe('startMusic', () => {
 				expect(state.running, type).toBe(true);
 			}
 		});
+	});
+
+	it('with no track (#2161) the slot is silent: nothing plays, the mute still toggles and is kept', async () => {
+		const button = fakeButton();
+		const saved: string[] = [];
+		const store = {
+			getItem: () => null,
+			setItem: (_key: string, value: string) => void saved.push(value)
+		};
+		let resumed = 0;
+		const { play } = startSilent(button as unknown as HTMLButtonElement, sound(), {
+			onLaunch: true,
+			sfx: { resume: () => resumed++, setMuted() {} },
+			store
+		});
+		play();
+		await settle();
+		expect(FakeAudio.instances.every((a) => a.plays === 0 && a.src === '')).toBe(true);
+		expect(resumed).toBe(1);
+		expect(button.textContent).toBe('Mute music');
+		button.dispatchEvent(new Event('click'));
+		expect(button.textContent).toBe('Unmute music');
+		expect(saved).toHaveLength(1);
 	});
 });

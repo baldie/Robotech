@@ -99,4 +99,20 @@ describe('the pose a page sends for its own seat (#1607)', () => {
 		// In the seat, the craft is the pose itself: nothing parked.
 		expect(seatPose({ craft: parked, foot: null, mode }, 11)).not.toHaveProperty('parked');
 	});
+
+	it('on foot, says when the pilot is crouched or in the air, and nothing standing (#2348)', () => {
+		const pilot = createPilot({ x: 2, y: 0, z: 3 }, 0);
+		const stance = (foot: typeof pilot) => seatPose({ craft: parked, foot, mode: null }, 12).stance;
+		// On its feet, moving or not: the motion says the rest, so nothing rides.
+		expect(seatPose({ craft: parked, foot: pilot, mode: null }, 12)).not.toHaveProperty('stance');
+		expect(stance({ ...pilot, vx: 5.2, gait: 1 })).toBeUndefined();
+		// Down more than halfway (core eases the crouch): crouched.
+		expect(stance({ ...pilot, crouch: 0.4 })).toBeUndefined();
+		expect(stance({ ...pilot, crouch: 0.6 })).toBe('crouch');
+		// Off the ground, crouched or not: in the air.
+		expect(stance({ ...pilot, grounded: false, vy: 6 })).toBe('air');
+		expect(stance({ ...pilot, grounded: false, crouch: 1 })).toBe('air');
+		// In the seat: no stance.
+		expect(seatPose({ craft: parked, foot: null, mode: null }, 13)).not.toHaveProperty('stance');
+	});
 });

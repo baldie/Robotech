@@ -238,6 +238,16 @@ describe('the deep wire check refuses every bad shape (#1556, spec section 4.4)'
 		expect(isRoomUp(input([good], { ...pose, body: 'pilot', parked: short }))).toBe(false);
 	});
 
+	it('takes a pilot pose crouched or in the air, and refuses any other stance (#2348)', () => {
+		const foot = { ...pose, body: 'pilot' };
+		expect(isRoomUp(input([good], foot))).toBe(true);
+		expect(isRoomUp(input([good], { ...foot, stance: 'crouch' }))).toBe(true);
+		expect(isRoomUp(input([good], { ...foot, stance: 'air' }))).toBe(true);
+		expect(isRoomUp(input([good], { ...foot, stance: 'prone' }))).toBe(false);
+		expect(isRoomUp(input([good], { ...foot, stance: null }))).toBe(false);
+		expect(isRoomUp(input([good], { ...foot, stance: 1 }))).toBe(false);
+	});
+
 	it('refuses a room message of the wrong shape, and takes the right ones', () => {
 		expect(isRoomDown({ kind: 'snap', data: [1, 'x'] })).toBe(false);
 		expect(isRoomDown({ kind: 'welcome', v: MP_VERSION, you: 'one', tick: 0, roster: [] })).toBe(

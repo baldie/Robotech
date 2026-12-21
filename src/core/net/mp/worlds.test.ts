@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { EXPERIMENTS, experimentSearch } from '../../experiments';
 import { pickColour, SEAT_COLOURS } from './colour';
@@ -12,7 +14,8 @@ import {
 	loadSavedName,
 	medianPing,
 	mpHttpUrl,
-	pickMpJoin,
+	rowStateFrom,
+	WORLDS_TIMEOUT_MS,
 	pickWorldParam,
 	reconcileDirectory,
 	saveName,
@@ -22,29 +25,72 @@ import {
 	type WorldInfo
 } from './worlds';
 
-describe('mpjoin switch and single-player isolation (#2213)', () => {
-	it('registers mpjoin in Experimental, off by default', () => {
-		const exp = EXPERIMENTS.find((e) => e.param === 'mpjoin');
-		expect(exp).toBeDefined();
-		expect(exp?.label).toBe('Multiplayer: title and world list');
-		expect(exp?.options[0]?.value).toBeNull();
-		expect(exp?.options[0]?.label).toBe('Off');
-		expect(exp?.options.some((o) => o.value === 'on')).toBe(true);
+describe('world row ships on for everyone (#2258, card #2254 A)', () => {
+	it('has no Experimental switch: a fresh visitor needs no option to see it', () => {
+		expect(EXPERIMENTS.find((e) => e.param === 'mpjoin')).toBeUndefined();
+		expect(new URLSearchParams(experimentSearch('', {})).get('mpjoin')).toBeNull();
 	});
 
-	it('pickMpJoin is off by default and on with ?mpjoin=on', () => {
-		expect(pickMpJoin('')).toBe(false);
-		expect(pickMpJoin('?mpjoin=off')).toBe(false);
-		expect(pickMpJoin('?mpjoin=on')).toBe(true);
+	it('the page mounts the row on every title, with no mpjoin picker left', () => {
+		const main = readFileSync(resolve(__dirname, '../../../main.ts'), 'utf8');
+		expect(main).not.toMatch(/pickMpJoin/);
+		expect(main).toMatch(/if \(overlay\) \{[\s\S]{0,400}import\('\.\/ui\/mp\/titleJoin'\)/);
+		// The boot chunk stays as #2213 left it: the row's code is only ever imported dynamically.
+		expect(main).not.toMatch(/^import[^;]*ui\/mp\/titleJoin/m);
+	});
+});
+
+describe('an unreachable or slow relay never gets in the way of the title (#2258)', () => {
+	it('keeps the row hidden while the relay has not answered, and when it is down', () => {
+		expect(worldsRowView({ kind: 'waking' }).hidden).toBe(true);
+		expect(worldsRowView({ kind: 'offline' }).hidden).toBe(true);
+		expect(worldsRowView({ kind: 'offline' }).buttons).toHaveLength(0);
+		expect(worldsRowView({ kind: 'empty' }).hidden).toBe(false);
 	});
 
-	it('a stored mpjoin pick never changes what a single-player launch does', () => {
-		const search = experimentSearch('', { mpjoin: 'on' });
-		const params = new URLSearchParams(search);
-		expect(params.get('mpjoin')).toBe('on');
-		expect(params.get('biome')).toBeNull();
-		expect(params.get('waves')).toBeNull();
-		expect(params.get('intro')).toBeNull();
+	it('a refused connection becomes a hidden row, never a throw', async () => {
+		const refused = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+		const res = await fetchWorlds('wss://relay.invalid', { fetchImpl: refused });
+		expect(rowStateFrom(res, null)).toEqual({ kind: 'offline' });
+		expect(worldsRowView(rowStateFrom(res, null)).hidden).toBe(true);
+	});
+
+	it('a relay that never answers is given up on at the 2 s limit, hidden', async () => {
+		vi.useFakeTimers();
+		try {
+			const hang = vi.fn(
+				(_url: string, init?: RequestInit) =>
+					new Promise<Response>((_resolve, reject) => {
+						init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+					})
+			);
+			const pending = fetchWorlds('wss://relay.invalid', {
+				fetchImpl: hang as unknown as typeof fetch
+			});
+			await vi.advanceTimersByTimeAsync(WORLDS_TIMEOUT_MS);
+			const res = await pending;
+			expect(res).toEqual({ ok: false, reason: 'timeout' });
+			expect(worldsRowView(rowStateFrom(res, null)).hidden).toBe(true);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('an answer with worlds shows them, an empty one says so', () => {
+		const world: WorldInfo = {
+			id: 'w',
+			biome: 'City',
+			wave: 2,
+			playing: 1,
+			seats: 8,
+			taken: []
+		};
+		const ready = rowStateFrom({ ok: true, data: { worlds: [world], playing: 1 }, pingMs: 30 }, 12);
+		expect(ready).toEqual({ kind: 'ready', playing: 1, worlds: [world], pingMs: 12 });
+		expect(worldsRowView(ready).hidden).toBe(false);
+		expect(rowStateFrom({ ok: true, data: { worlds: [], playing: 0 }, pingMs: 30 }, null)).toEqual({
+			kind: 'empty'
+		});
 	});
 });
 

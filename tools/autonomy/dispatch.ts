@@ -77,6 +77,7 @@ import {
 	stuckCauses,
 	type CheckRun
 } from './merge-sweep.ts';
+import { culpritShas, isCulprit } from './merge-batch.ts';
 import { reviewRunning, type ReviewGate, type ReviewStatus } from './review-gate.ts';
 import { plannedNotQueued, type ClosedIdea, type Orphan } from './planned.ts';
 import { togglesToSettle, type ToggleIssue, type ToggleToSettle } from './toggles.ts';
@@ -103,8 +104,12 @@ import {
 	type RedBug
 } from './red-main.ts';
 
-/** Builder slots, David 2026-12-13 (#1161). The one constant. */
-export const CAP = 6;
+/**
+ * Builder slots. David set 6 on 2026-12-13 (#1161); Keel paced it to 4 on
+ * 2026-12-20 (Keel H6-pool-pacing, David's "Yes" via Scout on Roundtable) so
+ * the Claude weekly pool alone runs the crew all week, with a 15% floor.
+ */
+export const CAP = 4;
 /**
  * Of those, slots for local builders on David's PC (#1316, David 2026-12-13:
  * "cap local builders at two"): more at once made tests time out under load.
@@ -115,9 +120,9 @@ export const LOCAL_CAP = 2;
  * code, so it cannot conflict, and counting it against CAP left only 3 or 4
  * of the 6 slots building. A reviewer is a live `pending` review status, or a
  * follow-up lease whose run id starts `rv` (REVIEW_RUN). Fixers still count
- * against CAP.
+ * against CAP. Paced from 3 to 2 with CAP (Keel H6-pool-pacing, 2026-12-20).
  */
-export const REVIEW_CAP = 3;
+export const REVIEW_CAP = 2;
 /** A follow-up lease run id that marks a reviewer, not a fixer. */
 export const REVIEW_RUN = /^rv/;
 /** The builder name a local (machine-only) claim or follow-up lease carries. */
@@ -309,11 +314,24 @@ export function issueOfBranch(ref: string): number | null {
 }
 
 /**
+ * Whether the newest `batch-culprit` note from a trusted author names the PR's
+ * current head (#2340). The merge sweep keeps such a PR out of batches and
+ * merges until its head moves, so a fixer must start; a push clears it.
+ */
+export function namedBatchCulprit(pr: AgentPr): boolean {
+	if (!pr.headSha) return false;
+	const named = culpritShas(trusted(pr.comments));
+	const newest = named.at(-1);
+	return newest !== undefined && isCulprit(pr.headSha, [newest]);
+}
+
+/**
  * Why an agent PR needs a follow-up builder: the `stuck` label, a conflict, a
  * red check, or a review that requested changes on its head (#1424).
  */
 export function prTrouble(pr: AgentPr): string[] {
 	const out = stuckCauses(pr.mergeableState, pr.runs).map((c) => c.cause);
+	if (namedBatchCulprit(pr)) out.push('merge batch culprit');
 	if (pr.review?.needed && pr.review.state === 'changes') out.push('review requested changes');
 	if (pr.labels.includes(STUCK_LABEL)) out.unshift(STUCK_LABEL);
 	return out;

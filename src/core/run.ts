@@ -136,6 +136,16 @@ import { canKneel, inCover, stepCover } from './guardian/cover';
 import { scoreOf } from './score/score';
 import { REACH_AT, reachOffer, stepReach, type ReachTarget } from './guardian/reach';
 import {
+	grabOffer,
+	shovedBack,
+	slamDamage,
+	stepGrappled,
+	stepGrip,
+	throwFrom,
+	type GrabOffer,
+	type GrappleTuning
+} from './guardian/grapple';
+import {
 	alignWindowReach,
 	playsCutScenes,
 	startWindowCut,
@@ -247,7 +257,7 @@ import { supplyAsBody } from './world/pickups';
 import { LAYER } from './world/layers';
 import type { MoverFrame } from './world/movers';
 import { faces, spot, type Footprint } from './onfoot/facing';
-import { headingOf, machineBox, machineSolids } from './onfoot/shape';
+import { headingOf, machineBox, machineFeet, machineSolids } from './onfoot/shape';
 import { stepGaze, type LookAround } from './foes/lookAround';
 import { stepCuriosity } from './foes/curiosity';
 import { RAU_MOTION, stepRauPose } from './foes/rauRig';
@@ -363,6 +373,7 @@ import {
 	blockedOver,
 	runwayHeading,
 	stepRoll,
+	climbOut,
 	TAKEOFF,
 	type Wheels
 } from './spare/takeoff';
@@ -1019,6 +1030,11 @@ export interface Run {
 	 */
 	readonly wheels?: Wheels | null;
 	/**
+	 * Just off its wheels (#2279, spare/takeoff `climbOut`): the flight model's
+	 * speed held to the roll's gain until it gains no faster. Absent or false otherwise.
+	 */
+	readonly climbOut?: boolean;
+	/**
 	 * The panes of glass rounds have broken this run (#1391, guide/glassRounds),
 	 * by id (city/glass Pane), in the order they broke: a foe's round flies in
 	 * through them. Absent: none.
@@ -1301,6 +1317,15 @@ export interface RunStep {
 	 */
 	readonly punched?: { readonly pane: string; readonly at: Vec3 };
 	/**
+	 * The Battloid's grapple this step (#2313, guardian/grapple): it took hold
+	 * of a foe (`grab`), threw it (`throw`), the foe broke free (`broke`), or
+	 * one that can't be held shoved it off (`shoved`); where the foe was.
+	 * Absent: none of it.
+	 */
+	readonly grapple?: GrappleEvent;
+	/** Where thrown foes came down this step (#2313): the slam, for the thud and the shake. Absent: none. */
+	readonly slammed?: readonly Vec3[];
+	/**
 	 * The fighter went fast past a building's side this step (#1382,
 	 * flight/flyby): once per pass, for the whoosh. Absent: no pass.
 	 */
@@ -1561,7 +1586,8 @@ function nextGear(
 	craft: FlightState,
 	mission: MissionState,
 	rules: RunRules,
-	mode: ModeState | null = null
+	mode: ModeState | null = null,
+	before: Vec3 | null = null
 ): GearState | null {
 	if (!gear || !rules.gear || !flying(mission)) return gear;
 	// Away while Guardian's legs are down (#218): it stands on its feet. Over
@@ -1572,7 +1598,9 @@ function nextGear(
 		return playerModeOf({ foot: null, mode }) === 'fighter' ? { ...held, quiet: true } : held;
 	}
 	const height = heightAbove(gearGround(mission, rules.gear), craft.position);
-	const next = stepGear(gear, craft.speed, height, STEP_MS, rules.gear.tuning);
+	// Its real speed this step (#2271): the gravity sink and any drift on top of the airspeed.
+	const actual = before ? length(sub(craft.position, before)) / (STEP_MS / 1000) : craft.speed;
+	const next = stepGear(gear, craft.speed, height, STEP_MS, rules.gear.tuning, actual);
 	// Quiet holds through the transform's own gear cycle (#1850 review): until the
 	// gear is stowed again (the step it flips up included), and no longer once
 	// it is fully down or the craft heads for another form, so a real landing,
@@ -1653,11 +1681,15 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const led = body.run.lead && rules.lead ? stepIntruder(body, rules.lead, glazed) : body;
 	// Every body has moved: one contact step (#971 S3), before anything fires.
 	// ...and the green Rau's body and limbs follow its thrust (#2045), drawn only.
-	const escorted = foesPosed(
-		contactStep(
-			talked(commanded(glassBroken(stepEscorts(led, glazed)), rules), knocked, rules),
-			run,
-			knocked,
+	// ...and the foes a Battloid has hold of are held, fly or come down (#2313).
+	const escorted = grappledFoes(
+		foesPosed(
+			contactStep(
+				talked(commanded(glassBroken(stepEscorts(led, glazed)), rules), knocked, rules),
+				run,
+				knocked,
+				rules
+			),
 			rules
 		),
 		rules
@@ -2625,6 +2657,12 @@ function useTape(
  * `pick`: the pilot's hand (#918): pick up what lies at their feet; with the
  * hand full, the press swaps (#1254).
  */
+/** What the Battloid's grapple did this step (#2313). */
+export interface GrappleEvent {
+	readonly kind: 'grab' | 'throw' | 'broke' | 'shoved';
+	readonly at: Vec3;
+}
+
 export type UseOffer =
 	| 'out'
 	| 'in'
@@ -2634,6 +2672,9 @@ export type UseOffer =
 	| 'repair'
 	| 'inRepair'
 	| 'reach'
+	// Battloid's grapple (#2313): a foe in front within arm's reach, and the mash once it has hold.
+	| 'grab'
+	| 'wrestle'
 	| 'pick'
 	| 'board'
 	| 'alight'
@@ -2673,7 +2714,10 @@ export function repairNow(run: Run, rules: RunRules): RepairOffer {
 		run.repair,
 		r.racks,
 		run.foot?.position ?? null,
-		run.craft.position,
+		// Its feet, not its pivot (#2359): the hold never reaches through a floor.
+		run.mode && rules.guardian
+			? machineFeet(run.craft, run.mode, rules.guardian.tuning)
+			: run.craft.position,
 		run.death.hits,
 		r.tuning,
 		racksOut(run),
@@ -2866,6 +2910,9 @@ export function useOffer(run: Run, rules: RunRules): UseOffer {
 	if (run.arrival?.phase === 'descent') return null;
 	// Reaching in (#701): while the hand is out, the button rests.
 	if (run.mode.reach) return null;
+	// The grapple (#2313): in a grip, mash it; a foe in front within arm's reach, grab it.
+	if (run.mode.grip) return 'wrestle';
+	if (grabNow(run, rules)) return 'grab';
 	// A pickup in front (#701).
 	if (reachNow(run, rules)) return 'reach';
 	// The hangar's lift (#1258): green, the hold rides; riding, nobody gets out.
@@ -3313,6 +3360,8 @@ function stepFoe(
 		const lead = held(foe, rules, quarry);
 		return { lead, shots: [], blasts: [] };
 	}
+	// A Battloid has hold of it (#2313): held, thrown or stunned, its mind and guns rest.
+	if (foe.grappled && leadAlive(foe)) return { lead: grappledRest(foe), shots: [], blasts: [] };
 	if (!foe.roam || !rules.roam || !leadAlive(foe))
 		return { lead: { ...foe, before: foe.position, moving: false }, shots: [], blasts: [] };
 	const out = roamed(foe, foe, rules.roam, rules, quarry, others, salt);
@@ -4464,7 +4513,8 @@ function onWheels(
 	wheels: Wheels,
 	intent: InputIntent,
 	out: boolean,
-	guardian: NonNullable<RunRules['guardian']>
+	guardian: NonNullable<RunRules['guardian']>,
+	ground: readonly Box[]
 ): {
 	step: { mode: ModeState; craft: FlightState; footfall: false; landed: null };
 	wheels: Wheels;
@@ -4472,12 +4522,12 @@ function onWheels(
 } {
 	const street = craft.position.y - TAKEOFF.rideHeight;
 	const clear = wheels.taxi ? { ...TAKEOFF, clearHeight: LANDING.clearHeight } : TAKEOFF;
-	const blocked = out ? null : blockedOver(guardian.ground, street, clear);
+	const blocked = out ? null : blockedOver(ground, street, clear);
 	// Landed on its gear (#1513): the taxi, or past its throttle the take-off roll.
 	const roll = !blocked
 		? null
 		: wheels.taxi
-			? { ...taxiOn(guardian.ground, street, stepTaxi(craft, intent, STEP_MS, blocked)), wheels }
+			? { ...taxiOn(ground, street, stepTaxi(craft, intent, STEP_MS, blocked)), wheels }
 			: stepRoll(craft, wheels, intent, STEP_MS, blocked);
 	const swing = (out ? STEP_MS : -STEP_MS) / 1000 / guardian.tuning.canopySeconds;
 	return {
@@ -4698,6 +4748,165 @@ function tapeTargets(run: Run, rules: RunRules): ReachTarget[] {
 const storeOfReach = (target: ReachTarget): number => Number(target.id.split('.')[1] ?? 0) || 0;
 
 /**
+ * The foe the Use would grab now (#2313, guardian/grapple): with the grapple
+ * on, a Battloid stood on its feet, not reaching or already in a grip, the
+ * nearest live foe on the street in front within arm's reach. Its `need` is
+ * null for one that can't be held (the boss): the press only shoves you off.
+ */
+export function grabNow(run: Run, rules: RunRules): GrabOffer | null {
+	const tuning = rules.guardian?.tuning.grapple;
+	const mode = run.mode;
+	if (!tuning || !mode || run.foot || run.drive || run.death.mia || !flying(run.mission))
+		return null;
+	if (mode.grip || mode.reach || mode.form !== 'battloid' || mode.stand < 1 || !mode.grounded)
+		return null;
+	const foes = foesOf(run).flatMap((f, k) =>
+		f && !f.grappled && !f.drop
+			? [{ id: idOf(f, k), slot: k, position: f.position, role: f.role ?? 'armour' }]
+			: []
+	);
+	return foes.length ? grabOffer(run.craft.position, headingOf(run.craft), foes, tuning) : null;
+}
+
+/** In a grip (#2313) the Battloid plants its feet: it turns to aim the throw, and walks, strafes and hops nowhere. */
+function planted(intent: InputIntent, mode: ModeState): InputIntent {
+	if (!mode.grip) return intent;
+	const g = intent.ground;
+	return {
+		...intent,
+		pitch: 0,
+		boost: false,
+		hop: false,
+		...(g ? { ground: { ...g, strafe: 0 } } : {})
+	};
+}
+
+/** `mode` with no grip (#2313). */
+function ungripped(mode: ModeState): ModeState {
+	if (mode.grip === undefined) return mode;
+	const next: { -readonly [K in keyof ModeState]: ModeState[K] } = { ...mode };
+	delete next.grip;
+	return next;
+}
+
+/** How far (m) from `from` toward `to` the first built thing stands (#2313), or null: clear. */
+function wallOf(rules: RunRules): ((from: Vec3, to: Vec3) => number | null) | null {
+	const occ = occludersOf(rules);
+	return occ ? (from, to) => ray(occ, from, to, 'enemySight')?.distance ?? null : null;
+}
+
+/**
+ * The Battloid's grapple this step (#2313, guardian/grapple), before it
+ * steps: a press with a foe in front takes hold of it (or, one that can't be
+ * held, shoves the Battloid back); in a grip the press counts, and the grip
+ * ends in a throw, the foe breaking free, or letting go (no longer a Battloid
+ * on its feet, the foe gone or down). The foe's side goes on its record.
+ */
+function gripStep(
+	run: Run,
+	mode: ModeState,
+	craft: FlightState,
+	pressed: boolean,
+	grab: GrabOffer | null,
+	tuning: GrappleTuning,
+	rules: RunRules
+): { run: Run; mode: ModeState; craft: FlightState; event: GrappleEvent | null } {
+	const heading = headingOf(craft);
+	const shove = (): FlightState => {
+		const back = shovedBack(craft.position, heading, tuning);
+		const wall = wallOf(rules)?.(craft.position, back) ?? null;
+		const to =
+			wall === null
+				? back
+				: shovedBack(craft.position, heading, {
+						...tuning,
+						shove: Math.max(0, wall - 1)
+					});
+		return { ...craft, position: to };
+	};
+	const grip = mode.grip;
+	if (grip) {
+		const foes = allFoes(run);
+		const k = slotOf(foes, grip.foe);
+		const foe = k < 0 ? null : foes[k]!;
+		const freed = (f: Lead): Run => withFoe(run, k, { ...f, grappled: null });
+		if (!foe || !leadAlive(foe) || mode.form !== 'battloid' || !mode.grounded)
+			return { run: foe ? freed(foe) : run, mode: ungripped(mode), craft, event: null };
+		const s = stepGrip(grip, pressed, STEP_MS, tuning);
+		if (s.outcome === 'won') {
+			const thrown = throwFrom(foe.position, heading, tuning, wallOf(rules));
+			return {
+				run: withFoe(run, k, { ...foe, grappled: thrown }),
+				mode: ungripped(mode),
+				craft,
+				event: { kind: 'throw', at: foe.position }
+			};
+		}
+		if (s.outcome === 'lost')
+			return {
+				run: freed(foe),
+				mode: ungripped(mode),
+				craft: shove(),
+				event: { kind: 'broke', at: foe.position }
+			};
+		return { run, mode: { ...mode, grip: s.grip! }, craft, event: null };
+	}
+	if (!pressed || !grab) return { run, mode, craft, event: null };
+	const foe = allFoes(run)[grab.slot]!;
+	if (grab.need === null)
+		return { run, mode, craft: shove(), event: { kind: 'shoved', at: foe.position } };
+	return {
+		run: withFoe(run, grab.slot, { ...foe, grappled: { phase: 'held' } }),
+		mode: { ...mode, grip: { foe: grab.id, ms: 0, presses: 0, need: grab.need } },
+		craft,
+		event: { kind: 'grab', at: foe.position }
+	};
+}
+
+/** A foe a Battloid has hold of (#2313), in its own step: its mind and guns rest (`grappledFoes` moves it). */
+function grappledRest(foe: Lead): Lead {
+	return { ...foe, before: foe.position, moving: false };
+}
+
+/**
+ * Every foe a Battloid has hold of (#2313, guardian/grapple), once every body
+ * has moved: held it stays put, thrown it flies its arc, stunned it lies there
+ * till it comes to. One that came down this step takes the slam through
+ * `applyHit`, as any blow: a grunt's whole health, the rest's share, worse
+ * into a wall. `slammed` says where. Without the grapple's rules, every one is
+ * let go.
+ */
+function grappledFoes(step: RunStep, rules: RunRules): RunStep {
+	const tuning = rules.guardian?.tuning.grapple;
+	const landed: { slot: number; at: Vec3; damage: number }[] = [];
+	let run = mapFoes(step.run, (foe, k) => {
+		if (!foe?.grappled) return foe;
+		if (!tuning || !leadAlive(foe)) return { ...foe, grappled: null };
+		const g = stepGrappled(foe.grappled, foe.position, STEP_MS, tuning);
+		const moved =
+			g.position === foe.position
+				? { ...foe, grappled: g.grappled }
+				: { ...foe, before: foe.position, position: g.position, grappled: g.grappled };
+		if (g.grappled?.phase !== 'stunned' || !g.grappled.landed) return moved;
+		const wall = g.grappled.wall;
+		landed.push({
+			slot: k,
+			at: g.position,
+			damage: slamDamage(foe.role ?? 'armour', foe.health.max, wall, tuning)
+		});
+		return { ...moved, grappled: { phase: 'stunned', ms: 0, wall } };
+	});
+	for (const l of landed)
+		run = applyHit(
+			run,
+			{ victim: { kind: 'foe', index: l.slot }, damage: l.damage, source: l.at },
+			rules
+		).run;
+	if (landed.length) return { ...step, run, slammed: landed.map((l) => l.at) };
+	return run === step.run ? step : { ...step, run };
+}
+
+/**
  * What the context button reaches in for now (#701, guardian/reach): the
  * pickup most nearly in front of a Battloid on its feet, behind a window, a
  * door or on rubble within the arm; or nothing. main.ts shows *Reach in* on
@@ -4887,6 +5096,9 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 		// Running to it (#892), its feet land on the street like any pod's (core/body/gait `gaitStep`).
 		return { ...body, run: { ...run, lead: out } };
 	}
+	// A Battloid has hold of it (#2313): held, thrown or stunned, its mind and guns rest.
+	if (lead.grappled && leadAlive(lead))
+		return { ...body, run: { ...run, lead: grappledRest(lead) } };
 	// A wave's lead (#447) breaking in through the ceiling, or loose: never on the route again.
 	if (rules.waves && (lead.drop || (run.waves && run.waves.index > 0))) {
 		const out = stepFoe(
@@ -5055,7 +5267,7 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 				intro,
 				craftBefore: run.craft,
 				craft: intro.craft,
-				gear: nextGear(run.gear, intro.craft, run.mission, rules),
+				gear: nextGear(run.gear, intro.craft, run.mission, rules, null, run.craft.position),
 				clock: run.clock + STEP_MS
 			},
 			contact: null,
@@ -5105,7 +5317,12 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 	run = beaconHeld.run;
 	// Reaching in (#701): a pickup in front. While it reaches, the button rests.
 	const reaching = !!run.mode?.reach;
-	const reach = offer || fix || reaching ? null : reachNow(run, rules);
+	// The grapple (#2313): a foe in front within arm's reach takes the press before a pickup does;
+	// in a grip, every press is the mash's.
+	const gripping = !!run.mode?.grip;
+	const grabFor = offer || fix || reaching || gripping ? null : grabNow(run, rules);
+	const grappling = gripping || !!grabFor;
+	const reach = offer || fix || reaching || grabFor ? null : reachNow(run, rules);
 	const handPress = grab === 'pick';
 	// The hangar's lift (#1258): green on its deck at the street, or parked down in the
 	// hall (#1490), a tap gets out (the hold rides it); riding it, nobody gets out.
@@ -5121,6 +5338,7 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 					!signalling &&
 					!reach &&
 					!reaching &&
+					!grappling &&
 					!watching) ||
 					(tapped && fix === 'repair' && !watching));
 	// Drivable cars (#810) on the Use (#1383): in a car it gets out; on foot a
@@ -5136,6 +5354,7 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 				!signalling &&
 				!reach &&
 				!reaching &&
+				!grappling &&
 				!watching &&
 				!boardable(run, rules)));
 	const firing = input.fire?.() ?? false;
@@ -5227,13 +5446,29 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 			guardian.tuning.reach
 		));
 	}
+	// The grapple (#2313): the grab, the mash, the throw or the foe breaking free.
+	let grappled: GrappleEvent | null = null;
+	const grapple = guardian?.tuning.grapple;
+	if (mode && grapple && live && !out) {
+		const g = gripStep(run, mode, craft, pressed, grabFor, grapple, rules);
+		({ run, mode, craft } = g);
+		grappled = g.event;
+	}
 	const wheeled = !!wheels && !!mode && !grounded(mode);
 	if (guardian && mode && live && (grounded(mode) || wheeled)) {
 		// Parked, it stands where it was left (#222); a spare rides its lift up (#451).
 		const lifted = (out ? onLift({ ...run, clock }, rules) : null) ?? onSpacyLift(run, rules);
 		const rolled =
 			!lifted && wheels && wheeled
-				? onWheels(mode, craft, wheels, parked ? PARKED : intent, out, guardian)
+				? onWheels(
+						mode,
+						craft,
+						wheels,
+						parked ? PARKED : intent,
+						out,
+						guardian,
+						wheelsGround(run.mission, rules, guardian)
+					)
 				: null;
 		if (rolled) wheels = rolled.wheels;
 		const airborne = rolled?.airborne ?? false;
@@ -5244,7 +5479,7 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 				: guardian.step(
 						mode,
 						craft,
-						out || parked ? PARKED : aimed(intent, mode, sight, guardian),
+						out || parked ? PARKED : aimed(planted(intent, mode), mode, sight, guardian),
 						STEP_MS,
 						guardian.tuning,
 						{
@@ -5303,6 +5538,7 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 				...fellDead,
 				hangar,
 				...(run.wheels !== undefined || wheels ? { wheels: airborne ? null : wheels } : {}),
+				...(run.climbOut || airborne ? { climbOut: airborne } : {}),
 				foot: onFoot.pilot,
 				footBefore: onFoot.before,
 				...(driven ? { drive: driven.drive } : {}),
@@ -5334,7 +5570,7 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 				gear:
 					wheeled && run.gear && !airborne
 						? { down: true, extension: 1 }
-						: nextGear(run.gear, step.craft, run.mission, rules, mode),
+						: nextGear(run.gear, step.craft, run.mission, rules, mode, run.craft.position),
 				clock
 			},
 			contact: null,
@@ -5346,6 +5582,7 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 			},
 			...(onFoot.event ? { foot: onFoot.event } : {}),
 			...(driven?.event ? { drive: driven.event } : {}),
+			...(grappled ? { grapple: grappled } : {}),
 			...('death' in fellDead && !run.death.mia ? { death: { hull: false, mia: true } } : {})
 		};
 		const harmed = rammedHarm(stepped, rules);
@@ -5380,6 +5617,7 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 			? useBeacon(handed2, signal, rules)
 			: handed2;
 	}
+	let climbing = false;
 	let autopilot = run.autopilot;
 	const pilot = rules.autopilot;
 	const breach = run.mission.ship.breach;
@@ -5392,6 +5630,8 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 	} else if (live) {
 		const collide = breachOpen(run.mission) ? rules.hull.open : rules.hull.sealed;
 		let moved = rules.fly(craft, intent, STEP_MS);
+		// Just off its wheels (#2279): the speed builds on at the roll's pace, no surge.
+		if (run.climbOut) ({ craft: moved, climbing } = climbOut(craft, moved, intent.boost, STEP_MS));
 		// A bounce off the intruder (#903) carries the craft on top of its own flight, into the hull's test.
 		const drift = run.ram?.craftDrift;
 		if (drift && rules.ram)
@@ -5413,6 +5653,7 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 		// Crossed under its own control: it carries on in while the doors close.
 		craft = coast(craft, STEP_MS);
 	}
+	if (touchdown) climbing = false;
 	let shield = run.shield;
 	let hit: ShieldHit | null = null;
 	if (contact && rules.shield) {
@@ -5447,8 +5688,9 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 			arrival,
 			fall,
 			mode,
-			gear: nextGear(run.gear, craft, run.mission, rules, mode),
+			gear: nextGear(run.gear, craft, run.mission, rules, mode, run.craft.position),
 			...(touchdown ? { wheels: landedWheels(intent.throttle) } : {}),
+			...(run.climbOut || climbing ? { climbOut: climbing } : {}),
 			shield,
 			clock
 		},
@@ -5459,10 +5701,28 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 }
 
 /**
+ * What the wheels land and roll on (#2266): the gear's ground, the hull the run
+ * collides with in this phase. In the city that is the city's solids, as
+ * Guardian's ground; in space it is the SDF-1's hull, the Prometheus's and the
+ * Daedalus's decks among it, where Guardian has no ground at all. Without the
+ * gear's rules (`?gear=off`), Guardian's ground, as before.
+ */
+function wheelsGround(
+	mission: MissionState,
+	rules: RunRules,
+	guardian: NonNullable<RunRules['guardian']>
+): readonly Box[] {
+	const gear = rules.gear;
+	if (!gear) return guardian.ground;
+	return breachOpen(mission) ? gear.ground.open : gear.ground.sealed;
+}
+
+/**
  * The craft set down on its gear this step (#1513, gear/landing), or null: a
- * Fighter in free flight over ground with Guardian's rules (so its wheels have
- * a step to roll on), its gear down, coming down gently. Anything else meets
- * the ground as it always has.
+ * Fighter in free flight over the gear's ground with Guardian's rules (so its
+ * wheels have a step to roll on), its gear down, coming down gently: a city
+ * street, a roof or a deck, or the SDF-1's flight decks in space (#2266).
+ * Anything else meets the ground as it always has.
  */
 function touchdownOf(
 	run: Run,
@@ -5471,8 +5731,7 @@ function touchdownOf(
 	mode: ModeState | null,
 	rules: RunRules
 ): FlightState | null {
-	const guardian = rules.guardian;
-	if (!rules.gear || !guardian || guardian.space || !mode) return null;
+	if (!rules.gear || !rules.guardian || !mode) return null;
 	if (playerModeOf({ ...run, mode }) !== 'fighter') return null;
 	if (grounded(mode) || run.wheels || run.autopilot) return null;
 	const height = heightAbove(gearGround(run.mission, rules.gear), after.position);
@@ -5490,7 +5749,7 @@ function wheelsTake(
 	mode: ModeState | null,
 	rules: RunRules
 ): boolean {
-	if (!rules.gear || !rules.guardian || rules.guardian.space || !mode) return false;
+	if (!rules.gear || !rules.guardian || !mode) return false;
 	if (playerModeOf({ ...run, mode }) !== 'fighter') return false;
 	return contact.normal.y > 0.7 && onGear(before, after, run.gear, STEP_MS);
 }
@@ -6159,7 +6418,7 @@ function descend(run: Run, rules: RunRules): Run {
 		yaw: 0,
 		boost: false,
 		fall,
-		gear: nextGear(run.gear, craft, run.mission, rules),
+		gear: nextGear(run.gear, craft, run.mission, rules, null, run.craft.position),
 		clock: run.clock + STEP_MS
 	};
 }

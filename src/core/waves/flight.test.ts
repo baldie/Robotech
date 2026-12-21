@@ -14,6 +14,7 @@ import type { Lead } from '../guide/lead';
 import { bossMoment, FLIGHT, flightSeed, pickBossZoom, pickRaidFlight } from './flight';
 import { flyIn, roughFlights, turnBetween } from './flight.checks';
 import { RAID, raidView } from './raid';
+import { SLOTS } from './waves';
 
 const turnCap = FLIGHT.turnRate * (STEP_MS / 1000);
 
@@ -125,7 +126,9 @@ describe('raid flight (#1471)', () => {
 });
 
 describe("the boss's moment (#1471)", () => {
-	const { hole, foes } = flyIn(7, 3, 2);
+	// A boss-led wave (wave 12's, #2252) in the third wave's place.
+	const led = [{ ...SLOTS.boss, ace: true as const }, SLOTS.tactical, SLOTS.tactical];
+	const { hole, foes } = flyIn(7, 3, 2, false, true, led);
 	const boss = foes[0]!;
 	const escort = foes[1]!;
 
@@ -168,7 +171,7 @@ describe("the boss's moment (#1471)", () => {
 	});
 
 	it('her wave runs about that much longer than without it', () => {
-		const rigid = flyIn(7, 3, 2, true).foes[0]!;
+		const rigid = flyIn(7, 3, 2, true, true, led).foes[0]!;
 		expect((boss.landedAt - rigid.landedAt) * STEP_MS).toBeGreaterThan(FLIGHT.moment.ms * 0.6);
 	});
 

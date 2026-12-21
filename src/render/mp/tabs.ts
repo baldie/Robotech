@@ -20,10 +20,16 @@ import '@babylonjs/loaders/glTF/2.0/index.js';
 import { CRAFTS, PLAYER_CRAFT } from '../../core/craft';
 import type { Vec3 } from '../../core/math';
 import type { InputRecord } from '../../core/net/messages';
-import { createMpClient, type MpClient, type RemotePlayer } from '../../core/net/mp/client';
+import {
+	createMpClient,
+	type ChatLine,
+	type MpClient,
+	type RemotePlayer
+} from '../../core/net/mp/client';
 import { remotesOnRadar, seenRemotes, type HangarSight } from '../../core/net/mp/hangarView';
 import { createRoomHost } from '../../core/net/mp/host';
-import type { RoomDown, RoomUp } from '../../core/net/mp/messages';
+import { tagFade, taggedRemotes } from '../../core/net/mp/tags';
+import type { RoomDown, RoomUp, SeatId } from '../../core/net/mp/messages';
 import { ghostRemotes } from '../../core/net/mp/ghosts';
 import { createRoom } from '../../core/net/mp/room';
 import { seatPose, type SeatSource } from '../../core/net/mp/seat';
@@ -42,6 +48,7 @@ import type { Projected } from '../../ui/hud/targetMarker';
 import { transformVariant, variantRoot } from '../gameAssets';
 import { createTransformView } from '../transform';
 import { watchLoad, type NoticeLine } from './loadNotice';
+import { createBubbles } from './bubbles';
 import { createNameTags } from './nameTags';
 import { pickPipe } from './pipe';
 import { castingCopy, createRemoteSeats, tagLift, type CraftCopy } from './remoteCraft';
@@ -54,14 +61,24 @@ const STILL = { right: 0, left: 0, bob: 0 } as const;
 const NAME_KEY = 'robotech.mp.name';
 const CHANNEL = 'robotech-mptabs';
 
+/** What the bubbles read (#2239): the page's chat lines and its own seat; and who is typing (#2240). */
+export interface ChatFeed {
+	readonly chat: readonly ChatLine[];
+	readonly you: SeatId | null;
+	readonly typers: ReadonlySet<SeatId>;
+	/** The seats this page muted (#2241): no bubble over them, even one already up. */
+	readonly muted?: ReadonlySet<SeatId>;
+}
+
 export interface MpTabs {
 	/** After each fixed step: the record it took and the run after it (its craft and its pilot on foot). */
 	step(record: InputRecord | null, seat: SeatSource, tick: number): void;
 	/**
 	 * Each frame: the other players drawn at render time `nowMs`, as `sight`
 	 * allows (#1771: nobody below in a hangar, and nobody at all from below).
+	 * Their tags fade by distance from `eye`, the camera (#2241).
 	 */
-	draw(nowMs: number, project: (p: Vec3) => Projected, sight: HangarSight): void;
+	draw(nowMs: number, project: (p: Vec3) => Projected, sight: HangarSight, eye: Vec3): void;
 	/**
 	 * The other players at render time `nowMs`, for the radar (#1592): where each
 	 * body is, and their colour; one below in a hangar at its lift (#1771).
@@ -268,7 +285,13 @@ export function startMpTabs(
 	 */
 	ghosts = 0,
 	standIn?: (meshes: readonly AbstractMesh[], root: TransformNode) => () => void,
-	quiet = false
+	quiet = false,
+	/**
+	 * Chat (#2239, `mpchat`): the lines the room passed on, drawn as a bubble
+	 * over each other sender's tag, and the dots over anyone typing (#2240).
+	 * Null: no bubbles, no dots.
+	 */
+	chat: ChatFeed | null = null
 ): MpTabs {
 	const scripted = ghosts > 0;
 	const notice = scripted || quiet ? hud.ownerDocument.createElement('div') : mountNameField(hud);
@@ -363,6 +386,9 @@ export function startMpTabs(
 	}
 	const view = createRemoteSeats(makers);
 	const tags = createNameTags(hud);
+	const bubbles = createBubbles();
+	/** The newest chat line given a bubble: older ones are not said again. */
+	let bubbled = -1;
 	const lifted = { x: 0, y: 0, z: 0 };
 	let firstFrameDone = false;
 	return {
@@ -379,7 +405,7 @@ export function startMpTabs(
 			if (!client || !record) return;
 			client.send(record, seatPose(seat, tick));
 		},
-		draw(nowMs, project, sight) {
+		draw(nowMs, project, sight, eye) {
 			if (!client && !scripted) return;
 			// The scripted seats are there from frame one, before the scene has drawn once
 			// and has a transform matrix to project a tag with: they start on the second.
@@ -389,14 +415,33 @@ export function startMpTabs(
 			}
 			// The room gone (the server stopped): nobody else is drawn frozen where they last were.
 			// Down in a hangar (#1771): nobody below is drawn, and from below nobody at all.
-			const remotes = host?.link.open === false ? [] : seenRemotes(sight, remotesAt(nowMs));
+			const all = host?.link.open === false ? [] : remotesAt(nowMs);
+			const remotes = seenRemotes(sight, all);
 			view.update(remotes);
+			// New lines from others become bubbles; your own goes in your log only (#2239).
+			if (chat)
+				for (const line of chat.chat)
+					if (line.seq > bubbled) {
+						bubbled = line.seq;
+						if (line.from !== chat.you) bubbles.say(line.from, line.text, nowMs);
+					}
+			// Tags (#2241): only for a player in this page's place (core/net/mp/tags), through walls,
+			// fading with distance to a pip.
 			tags.update(
-				remotes.map((r) => {
+				taggedRemotes(sight, all).map((r) => {
 					lifted.x = r.pose.x;
 					lifted.y = r.pose.y + tagLift(r.pose.body);
 					lifted.z = r.pose.z;
-					return { id: r.id, name: r.name, colour: r.colour, at: project(lifted) };
+					const muted = chat?.muted?.has(r.id) ?? false;
+					return {
+						id: r.id,
+						name: r.name,
+						colour: r.colour,
+						at: project(lifted),
+						bubble: muted ? null : bubbles.at(r.id, nowMs),
+						typing: !muted && (chat?.typers.has(r.id) ?? false),
+						fade: tagFade(Math.hypot(lifted.x - eye.x, lifted.y - eye.y, lifted.z - eye.z))
+					};
 				})
 			);
 		},

@@ -1,0 +1,167 @@
+// The other player's Veritech looks like yours (#2237): lit by the same sun
+// (no unlit colour painted over it) and casting on the road in the city's
+// shadow pass at the budget that pass really runs with. remoteShadows.test
+// gathered with an unlimited budget, where a whole Veritech always fits; the
+// lite model (vermillion/battloid-lite) is 151k triangles, 105k of them in
+// parts under the foes' part cap, and the pass takes whole foes only.
+import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
+import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
+import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
+import { Color3 } from '@babylonjs/core/Maths/math.color';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import { Scene } from '@babylonjs/core/scene';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { RemotePlayer } from '../../core/net/mp/client';
+import { addFoeCaster } from '../casters';
+import { gatherFoeCasters } from '../city/foeCasters';
+import { FOE_BUDGET, FOE_BUDGET_LOW_POWER } from '../city/shadowMath';
+import { castingCopy, createRemoteCraft, type CraftCopy } from './remoteCraft';
+
+let engine: NullEngine;
+let scene: Scene;
+beforeEach(() => {
+	engine = new NullEngine();
+	scene = new Scene(engine);
+	new FreeCamera('eye', new Vector3(0, 2, -10), scene);
+});
+afterEach(() => {
+	scene.dispose();
+	engine.dispose();
+});
+
+/** A part of `tris` triangles, `size` metres across, under `parent`. */
+function part(name: string, tris: number, size: number, parent: TransformNode): Mesh {
+	const mesh = new Mesh(name, scene);
+	const h = size / 2;
+	mesh.setVerticesData('position', [-h, 0, -h, h, 0, -h, 0, h, h]);
+	mesh.setVerticesData('normal', [0, 1, 0, 0, 1, 0, 0, 1, 0]);
+	mesh.setIndices(Array.from({ length: tris * 3 }, (_, i) => i % 3));
+	mesh.parent = parent;
+	return mesh;
+}
+
+/**
+ * A Veritech as the lite model's part sizes run (95 parts, 151k triangles):
+ * two parts over every cap, the wings and body in parts of 4k to 11k, and a
+ * long tail of small ones.
+ */
+function veritech(at: number): CraftCopy {
+	const root = new TransformNode('mp-craft', scene);
+	root.position.set(at, 0, 0);
+	const sizes = [27514, 18575, 10828, 10827, 6765, 5966, 5731, 4994, 4967, 4004];
+	const meshes: AbstractMesh[] = sizes.map((tris, i) => part(`big ${i}`, tris, 6 - i * 0.3, root));
+	for (let i = 0; i < 85; i++) meshes.push(part(`small ${i}`, 600, 0.8, root));
+	return {
+		root,
+		meshes,
+		dispose() {
+			for (const m of meshes) m.dispose();
+			root.dispose();
+		}
+	};
+}
+
+const FOCUS = { x: 0, y: 0, z: 0 };
+
+describe("the other player's Veritech casts on the road at the city pass's budget (#2237)", () => {
+	for (const [label, budget] of [
+		['desktop', FOE_BUDGET],
+		['low power', FOE_BUDGET_LOW_POWER]
+	] as const)
+		it(`${label}: its biggest parts are in the pass`, () => {
+			const copy = castingCopy(scene, veritech(20));
+			const casting = gatherFoeCasters(scene, FOCUS, budget, []);
+			const own = casting.filter((m) => copy.meshes.includes(m));
+			expect(own.length, 'parts of the remote Veritech drawn into the shadow pass').toBeGreaterThan(
+				0
+			);
+			// Its wings and body: the largest parts the pass can draw.
+			expect(own.map((m) => m.name)).toContain('big 2');
+			const tris = own.reduce((n, m) => n + m.getTotalIndices() / 3, 0);
+			expect(tris).toBeLessThanOrEqual(budget);
+		});
+
+	it('a pod nearer the player still casts beside it', () => {
+		const copy = castingCopy(scene, veritech(20));
+		const podRoot = new TransformNode('pod', scene);
+		const pod = part('pod', 7000, 4, podRoot);
+		addFoeCaster(scene, [pod]);
+		const casting = gatherFoeCasters(scene, FOCUS, FOE_BUDGET_LOW_POWER, []);
+		expect(casting).toContain(pod);
+		expect(casting.some((m) => copy.meshes.includes(m))).toBe(true);
+	});
+
+	it('two remote Veritechs both cast', () => {
+		const a = castingCopy(scene, veritech(20));
+		const b = castingCopy(scene, veritech(-20));
+		const casting = gatherFoeCasters(scene, FOCUS, FOE_BUDGET, []);
+		expect(casting.some((m) => a.meshes.includes(m))).toBe(true);
+		expect(casting.some((m) => b.meshes.includes(m))).toBe(true);
+	});
+});
+
+describe("the other player's Veritech is lit as yours is (#2237)", () => {
+	const player = (colour: string): RemotePlayer => ({
+		id: 2,
+		name: 'P2',
+		colour,
+		pose: {
+			tick: 1,
+			body: 'craft',
+			form: 'fighter',
+			progress: 0,
+			stand: 0,
+			park: 0,
+			x: 0,
+			y: 0,
+			z: 0,
+			qx: 0,
+			qy: 0,
+			qz: 0,
+			qw: 1
+		}
+	});
+	/** Copies sharing one white PBR paint, as instantiateModelsToScene shares the container's. */
+	function maker() {
+		const paint = new PBRMaterial('Aircraft_BASE_color', scene);
+		paint.albedoColor = Color3.White();
+		const made: CraftCopy[] = [];
+		const make = (): CraftCopy => {
+			const root = new TransformNode('mp-craft', scene);
+			const hull = part('hull', 12, 4, root);
+			hull.material = paint;
+			const copy = { root, meshes: [hull], dispose: () => root.dispose() };
+			made.push(copy);
+			return copy;
+		};
+		return { paint, made, make };
+	}
+
+	it('paints no unlit colour over its armour', () => {
+		const { made, make } = maker();
+		createRemoteCraft(make).update([player('#8a4fd6')]);
+		expect(made[0]!.meshes[0]!.renderOverlay).toBeFalsy();
+	});
+
+	it("wears the seat's colour in its own lit paint, the shared paint untouched", () => {
+		const { paint, made, make } = maker();
+		const view = createRemoteCraft(make);
+		view.update([player('#2f6fe0')]);
+		const hull = made[0]!.meshes[0]!;
+		const worn = hull.material as PBRMaterial;
+		expect(worn).toBeInstanceOf(PBRMaterial);
+		expect(worn).not.toBe(paint);
+		expect(paint.albedoColor.equals(Color3.White())).toBe(true);
+		// Blue: a cool white, never darker than the armour's own paint in its brightest channel.
+		const c = worn.albedoColor;
+		expect(c.b).toBeCloseTo(1, 6);
+		expect(c.r).toBeLessThan(c.b);
+		expect(c.r).toBeGreaterThan(0.6);
+		// Gone with the copy.
+		view.dispose();
+		expect(scene.materials).not.toContain(worn);
+	});
+});
