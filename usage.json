@@ -1,0 +1,11 @@
+{
+  "source": "tower-local status line on David's PC",
+  "updated_at": "2026-12-21T01:43:24.076Z",
+  "five_hour": null,
+  "seven_day": {
+    "used_percentage": 3,
+    "resets_at": "2026-12-27T21:00:00.000Z"
+  },
+  "stale_after_minutes": 60,
+  "note": "Pushed only while Tower's local Claude Code session is running and a whole-percent value changed, at most every 10 min. Past stale_after_minutes, or a window past its resets_at, do not trust it."
+}
