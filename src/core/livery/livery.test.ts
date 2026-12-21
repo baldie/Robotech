@@ -4,6 +4,7 @@ import {
 	HELMET_STRIPE,
 	LIVERY_NAMES,
 	liveryOf,
+	seatLivery,
 	liveryShift,
 	onStripe,
 	recolour,
@@ -108,5 +109,20 @@ describe('liveryOf: a seat colour as a livery (#1737)', () => {
 	it("a colour it cannot read is red, today's, never a broken stripe", () => {
 		expect(liveryOf('')).toBe('red');
 		expect(liveryOf('blue')).toBe('red');
+	});
+});
+
+describe('seatLivery: the local pilot wears its own seat colour (#2343)', () => {
+	const roster = SEAT_COLOURS.map((c, i) => ({ id: i + 1, name: c.name, colour: c.hex }));
+
+	it("is this page's own seat colour, for every one of the five, red included", () => {
+		for (const [i, c] of SEAT_COLOURS.entries())
+			expect(seatLivery({ you: i + 1, roster })).toBe(c.name);
+	});
+
+	it('is red in single player, before a seat, or for a seat not on the roster', () => {
+		expect(seatLivery(null)).toBe('red');
+		expect(seatLivery({ you: null, roster })).toBe('red');
+		expect(seatLivery({ you: 99, roster })).toBe('red');
 	});
 });
