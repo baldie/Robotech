@@ -3,8 +3,8 @@
  * no-amends slice; #813: state in core).
  *
  * Some of what changes the run is found on the client's side: the street's
- * breakables, the falling buildings and the protoculture's pickup are render
- * kits today, and a pause is the page's. Before this slice main.ts wrote the
+ * breakables, the falling buildings, the breaking glass (#2385) and the
+ * protoculture's pickup are render kits today, and a pause is the page's. Before this slice main.ts wrote the
  * changed run itself and the loopback sent it whole (an `amend`, same thread
  * only). Now the client sends what happened, as plain data, and core applies
  * it on both sides the same way: `applyAct` is the one place each rule lives.
