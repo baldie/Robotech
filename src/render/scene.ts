@@ -77,7 +77,7 @@ import { loadSealedModel, SEALED_BYTES } from './sealedModel';
 import { pickDeckDetail } from '../core/deckDetail';
 import { hullDetail } from '../core/hullPlating';
 import { applyDeckDetail } from './deckDetail';
-import { createDeckStrobes } from './deckStrobes';
+import { createDeckStrobes, deckStrobeLookFor, pickDeckStrobeSpacing } from './deckStrobes';
 import type { IntroPhase } from '../core/intro/launch';
 import { setSunCasting } from './shadowPolicy';
 
@@ -326,7 +326,13 @@ export async function createScene(
 	);
 	// Prometheus runway guide strobes (#2142, standard since #2250): space-only, hidden in city.
 	const deckStrobesView =
-		biome !== 'city' ? createDeckStrobes(scene, prefersReducedMotion()) : null;
+		biome !== 'city'
+			? createDeckStrobes(
+					scene,
+					prefersReducedMotion(),
+					deckStrobeLookFor(pickDeckStrobeSpacing(search))
+				)
+			: null;
 	// The city is inside the ship: its hull is all around, never in view, so the
 	// city never downloads it (#244).
 	// The SDF-1 (#282, the standard since #595) is sealed (core/sealed.ts): fetched,
