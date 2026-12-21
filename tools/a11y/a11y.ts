@@ -59,7 +59,14 @@ const SCREENS: Screen[] = [
 		},
 		tabRoot: '#settings'
 	},
-	{ name: 'hud', about: 'Free flight with the HUD', query: 'intro=0', tabRoot: 'body', raid: true }
+	{ name: 'hud', about: 'Free flight with the HUD', query: 'intro=0', tabRoot: 'body', raid: true },
+	{
+		// The scripted seats' lines (`?mpchatdemo=open`, debug): the real panel, no server.
+		name: 'chat',
+		about: 'Multiplayer chat (#2239): the log and the open chat field',
+		query: 'intro=0&mpghosts=2&mpchatdemo=open',
+		tabRoot: '.mp-chat'
+	}
 ];
 
 async function waitForFrames(page: Page, n: number): Promise<void> {
