@@ -195,3 +195,16 @@
 - **Rollback:** n/a
 - **Next action:** #2311 option 1 (per-limb buckets only for Guardian/Battloid) once a PC walk capture slot is available to prove #2231's gains hold; E6's remaining items (transformation-scrub draws, 10-min soak, device captures via Tower) stay queued. Board: told Scout overnight 3 h pacing is fine (pace.json not yet on keel-data at 01:50 UTC).
 
+
+### E8 — First sustained-play soak (diagnosis, no change)
+
+- **Status:** no-change
+- **Commit:** `bdf4e346` (main) · **PR:** none · **Ticket:** none
+- **Device / profile:** cloud-swiftshader (headless Chromium, SwiftShader), 960x540; counts and heap comparable, ms only within the run
+- **Scenario:** playbook §4 "sustained play", never tried before. Scratch harness `harness/soak.ts` on this branch (route query `biome=city&cityseed=5&intro=0&perf=on`, fake clock, 200 ms frames = 12 ticks each under `MAX_FRAME_MS` 250, 600 sim s, alternating held turn + boost; forced GC then `Runtime.getHeapUsage` + DOM/listener counts every 30 sim s).
+- **Prior attempts:** never tried.
+- **Hypothesis:** a 10-minute session grows the JS heap or mesh/material count (leak) or shows periodic collection stalls.
+- **Rejection criterion:** heap after GC grows < 5 MB over the run, mesh count flat, no periodic long frames.
+- **Result:** rejected (no leak found). Heap after GC `130.2 → 132.5 MB` over the first 150 s of flight (warm-up), then `133.6 MB` at 600 s, flattening (`+0.1 MB` over the last 150 s). Meshes flat at `1279`, materials `101–106`, DOM nodes `1401→1405`, listeners `236–240`, 0 page errors. Frame time: 1 frame over 1.5× median in 750 active frames, none in the rest; no periodic spikes.
+- **Caveat:** from ~170 s the scene went static (every count frozen: 259 draws, 0 render targets), most likely the craft crashed and the run ended on its result screen. So this covers ~170 s of flight plus ~7 min idle on that screen, not 10 minutes of combat. There is no god-mode switch to keep the craft alive.
+- **Next action:** soak v1 with the craft kept alive (an autopilot that holds altitude, or a debug `?x=` switch if one gets added for tests) and combat load, plus a phone-profile soak; E6/#2311 follow-ups (transformation-scrub draws, device captures via Tower) stay queued.
