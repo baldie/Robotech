@@ -19,14 +19,14 @@ import { createRun, missileTarget, stepRun, type Run, type RunInput, type RunRul
 import {
 	WAVES,
 	canGoEndless,
-	endlessLineup,
+	waveFoes,
 	msSinceVictory,
 	victorious,
 	type WaveEvents
 } from './waves';
 import { applyAct } from '../net/acts';
 import { createLoopback, createNetClient, startRun, type RunStart } from '../net';
-import { pickWaves, withRau } from './waves';
+import { pickWaves } from './waves';
 import type { RunStep } from '../run';
 import { DEATH } from '../death/death';
 import { killShot } from '../net/probes';
@@ -254,7 +254,7 @@ describe('the waves in a run (#447)', () => {
 		expect(new Set(downed.map((p) => `${p.x},${p.z}`)).size).toBe(3);
 	});
 
-	it('ends in victory after the boss, the world held under the stamp', () => {
+	it('ends in victory after the third wave, the world held under the stamp', () => {
 		// The pods on, as in a normal run (#448): each role wears its own model.
 		const r = rules({ pods: PODS });
 		let run = createRun(r, 'chase', 150);
@@ -267,13 +267,15 @@ describe('the waves in a run (#447)', () => {
 				waves: { ...run.waves!, escorts: run.waves!.escorts.map(down) }
 			};
 			if (wave === 1) expect(run.lead!.role).toBe('officer');
-			if (wave === 2) expect(run.lead!.role).toBe('boss');
-			if (wave === 2) expect(run.lead!.health.max).toBe(TIERS.leader);
+			// The third wave is a Torrak's (#2252): the boss comes at wave 12.
+			if (wave === 2) expect(run.lead!.role).toBe('siege');
+			if (wave === 2) expect(run.lead!.health.max).toBe(TIERS.siege);
 			// The boss wears Miriya's Queadluun-Rau (#1289); the power armour
 			// (the Meltrandi David picked before, #1151) is `?pods=off`'s.
 			if (wave === 2) {
-				expect(foeLook(run.lead!, PODS).model).toBe('miriya');
-				expect(foeLook(run.lead!, null).model).toBe('queadluun');
+				const boss = { ...run.lead!, role: 'boss' as const };
+				expect(foeLook(boss, PODS).model).toBe('miriya');
+				expect(foeLook(boss, null).model).toBe('queadluun');
 				expect(existsSync('public/assets/kits/queadluun/scene.glb')).toBe(true);
 				expect(CRAFTS.queadluun.model).toBe('meltrandi');
 				expect(existsSync('public/assets/meltrandi/slice/scene.gltf')).toBe(true);
@@ -335,7 +337,7 @@ describe('endless waves after victory (#1590)', () => {
 		return { run, out };
 	}
 
-	it('the endless act lifts the stamp and the fourth wave breaks in from the endless lineup', () => {
+	it('the endless act lifts the stamp and the fourth wave breaks in from the endless waves', () => {
 		const won = stamped();
 		expect(canGoEndless(won.waves, r.waves)).toBe(true);
 		const run = applyAct(won, r, { kind: 'endless' });
@@ -343,9 +345,8 @@ describe('endless waves after victory (#1590)', () => {
 		expect(victorious(run.waves, r.waves)).toBe(false);
 		const broke = until(run, r, (now) => now.waves!.index === 3, 60 * 40).run;
 		expect(broke.waves!.phase).toBe('fighting');
-		const seed = broke.waves!.endless!.seed;
 		expect([broke.lead, ...broke.waves!.escorts].map((f) => f!.role)).toEqual(
-			withRau(endlessLineup(1, seed), 3).map((s) => s.role)
+			waveFoes(r.waves!, 3, broke.waves!).map((s) => s.role)
 		);
 		// Mid-run the act does nothing.
 		expect(applyAct(broke, r, { kind: 'endless' })).toBe(broke);
@@ -433,7 +434,7 @@ describe('a run opened on a later wave (#447, ?wave=)', () => {
 		expect(run.lead!.health.left).toBe(0);
 		const broke = until(run, r, (now) => now.waves!.phase === 'fighting', 60 * 10);
 		expect(broke.run.waves!.index).toBe(2);
-		expect(broke.run.lead!.role).toBe('boss');
+		expect(broke.run.lead!.role).toBe('siege');
 	});
 });
 

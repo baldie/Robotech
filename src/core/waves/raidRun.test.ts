@@ -275,8 +275,8 @@ describe('an endless raid wave of eight (#2010)', () => {
 		for (const seed of [1, 2, 3, 5, 8]) {
 			const r = rules(seed);
 			let run = createRun(r, 'chase', 150);
-			// Endless wave 5 (k = 5) and later have the cap's eight foes.
-			const index = WAVES.lineup.length - 1 + 5;
+			// Wave 13 (#2252) has the cap's eight foes, the boss leading.
+			const index = 12;
 			run = {
 				...run,
 				lead: down(run.lead!),

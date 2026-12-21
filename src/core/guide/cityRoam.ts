@@ -31,7 +31,6 @@ import { tacticsEnabled } from './tactics';
 import { routesEnabled } from './wayfind';
 import { worldNoiseEnabled } from './worldNoise';
 import { pickPods } from '../foes/pods';
-import { gradualArrivals } from '../waves/waves';
 
 /**
  * The roam brain over `world` with `behaviour`, as the query sets it; null
@@ -53,10 +52,8 @@ export function cityRoam(
 	const plain = skillEnabled(search) ? grounded : { ...grounded, skill: null };
 	// The endless climb's speed step (#1953, standard; `?climb=off`, sim): edge foes never quicken.
 	const climbed = climbEnabled(search) ? plain : { ...plain, climb: false as const };
-	// Fixed aim per type (#2200, `?arrivals=gradual`, sim): aim stays per type, red Miriya at SHARPEST.
-	const skilled = gradualArrivals(search) ? { ...climbed, fixedAim: true as const } : climbed;
 	// Officer and boss tactics (#910, standard since #1027; `?tactics=off`, sim).
-	const tactical = tacticsEnabled(search) ? skilled : { ...skilled, tactics: null };
+	const tactical = tacticsEnabled(search) ? climbed : { ...climbed, tactics: null };
 	// Footwork (#1150, standard; `?footwork=off`, sim).
 	const footed = footworkEnabled(search) ? tactical : { ...tactical, footwork: null };
 	// Falling back on low shields (#1150, standard; `?fallback=off`, sim).

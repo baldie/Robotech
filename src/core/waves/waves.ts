@@ -1,8 +1,8 @@
 /**
  * The run's waves (#447, the roguelike loop; design note PR #429). A run
  * through Macross City is three waves: the intruder you followed in, then
- * two more that tear in through the ceiling breach, the third with a boss.
- * Beat the boss and the run ends in victory (until the next biome exists).
+ * two more that tear in through the ceiling breach, the third led by a Torrak siege walker (#2252).
+ * Clear it and the run ends in victory (until the next biome exists).
  *
  *   fighting -> (every foe down) -> quiet -> rumble -> (the breach) -> fighting
  *   ... the last wave down -> won
@@ -57,7 +57,7 @@ export interface Slot {
 	 */
 	readonly ace?: true;
 	/**
-	 * The look it wears over its role's (#2047, `withSuits`): the Male Power
+	 * The look it wears over its role's (#2047, `waveFoes`): the Male Power
 	 * Armor on a tactical pod's slot, its hits and mind the pod's. Render and
 	 * the body read it (core/foes/pods `foeModel`).
 	 */
@@ -89,105 +89,31 @@ export const SLOTS: Readonly<Record<Role, Slot>> = {
 	siege: { role: 'siege', tier: 'siege' }
 };
 
-/** David's lineup (#447), wave by wave: the first slot of each is the wave's lead. */
+/**
+ * The run's three waves (#447; since #2252 the gradual arrivals' first three,
+ * `waveFoes`), wave by wave: the first slot of each is the wave's lead.
+ */
 export const LINEUP: readonly (readonly Slot[])[] = [
 	[SLOTS.tactical],
 	[SLOTS.officer, SLOTS.tactical, SLOTS.tactical],
-	[SLOTS.boss, SLOTS.officer, SLOTS.officer]
+	[SLOTS.siege, SLOTS.tactical, SLOTS.tactical]
 ];
 
 /**
- * The green Queadluun-Rau (#1834, David: "the original green rau we replaced
- * with Miriya"): the first intruder's power armour back as a rank-and-file
- * flyer in the waves, below the boss. From wave `from` (0 the first, so wave
- * 3) one escort in each wave flies one, from wave `two` (wave 6, the third
- * endless) two, from wave `three` (wave 11, #1953) three. They take an escort's place, an officer's first (the same
- * hits) and then a pod's, so a wave never grows past its count or the cap,
- * and never the lead's. `?rau=off` (`sim`) is the kill switch. Taste call
- * (taste:pacing): the waves are guesses, not yet seen by David.
- */
-export const RAU = { from: 2, two: 5, three: 10 } as const;
-
-/** How many green Queadluun-Rau fly in wave `index` (0 the first, #1834): 1 from wave 3, 2 from 6, 3 from 11 (#1953). */
-export function rauCount(index: number, t: typeof RAU = RAU): number {
-	return index < t.from ? 0 : index < t.two ? 1 : index < t.three ? 2 : 3;
-}
-
-/**
- * Wave `index`'s slots with its green Queadluun-Rau (#1834): from the back,
- * officers' slots become the armour's, then pods'; the lead and the boss
- * never. Anything else on a slot (its edge, #1824) it keeps.
- */
-export function withRau(slots: readonly Slot[], index: number, t: typeof RAU = RAU): Slot[] {
-	const out = [...slots];
-	let left = rauCount(index, t);
-	for (const role of ['officer', 'tactical'] as const) {
-		for (let k = out.length - 1; k >= 1 && left > 0; k--) {
-			if (out[k]!.role !== role) continue;
-			out[k] = { ...out[k]!, ...SLOTS.armour };
-			left--;
-		}
-	}
-	return out;
-}
-
-/**
- * The Male Power Armor (#2047, David: "for more diversity"): from the SD
- * Macross Collection, the Zentraedi battle suit (Canon.md) as a look some
- * tactical battle pods wear. In each wave from wave `from` (0 the first, so
- * wave 2), the last tactical escort and every other one before it wear it:
- * one of wave 2's two pods. Its role, hits and mind stay the pod's, so a wave
- * is more varied and no harder; never the lead, so never the intruder you
- * followed in. `?sdfoes=off` (`sim`, Options > Experimental) is the kill
- * switch. Taste call (taste:pacing): the share is a guess, not yet seen by David.
- */
-export const SUITS = { from: 1 } as const;
-
-/** Wave `index`'s slots with its Male Power Armor (#2047): every other tactical escort, from the back. */
-export function withSuits(slots: readonly Slot[], index: number, t: typeof SUITS = SUITS): Slot[] {
-	const out = [...slots];
-	if (index < t.from) return out;
-	let nth = 0;
-	for (let k = out.length - 1; k >= 1; k--) {
-		const slot = out[k]!;
-		if (slot.role !== 'tactical' || slot.look) continue;
-		if (nth++ % 2 === 0) out[k] = { ...slot, look: 'battlesuit' };
-	}
-	return out;
-}
-
-/**
- * Wave `index`'s foes (#1834): its slots (`waveSlots`), with its green
- * Queadluun-Rau unless `?rau=off`, and its Male Power Armor (#2047) unless
- * `?sdfoes=off`.
- */
-export function waveFoes(tuning: WaveTuning, index: number, waves: Waves): readonly Slot[] {
-	if (tuning.gradual) return gradualWaveFoes(tuning, index, waves);
-	const slots = waveSlots(tuning, index, waves);
-	const raus = tuning.rau === false ? slots : withRau(slots, index);
-	return tuning.sdfoes === false ? raus : withSuits(raus, index);
-}
-
-/** `?arrivals=gradual` (#2200), `sim`: gradual enemy arrivals and fixed aim per type. Today otherwise. */
-export function gradualArrivals(search: string): boolean {
-	return new URLSearchParams(search).get('arrivals')?.trim().toLowerCase() === 'gradual';
-}
-
-/**
- * Gradual enemy arrivals (#2200, Options > Experimental > Enemy arrivals: Gradual):
- * one new enemy type every three waves from wave 3, everything in by wave 15,
+ * Wave `index`'s foes: gradual enemy arrivals (#2200, the only schedule since
+ * #2252), one new enemy type every three waves from wave 3, everything in by wave 15,
  * red Miriya last. Spotlight waves (1, 2, 3, 6, 9, 12, 15) feature the newcomer;
  * waves between grow in count and mix up to `ENDLESS.cap` (8). Edge 1 starts at
  * wave 16, the first wave after red Miriya's arrival. Taste call (taste:pacing):
  * the waves and mixes are guesses, not yet seen by David.
  */
-export function gradualWaveFoes(tuning: WaveTuning, index: number, waves: Waves): readonly Slot[] {
+export function waveFoes(tuning: WaveTuning, index: number, waves: Waves): readonly Slot[] {
 	const past = index - tuning.lineup.length + 1;
 	if (past >= 1 && !waves.endless) return [];
 	const siege: Slot = tuning.siege === false ? SLOTS.officer : SLOTS.siege;
 	const rau: Slot = tuning.rau === false ? SLOTS.officer : SLOTS.armour;
-	const suit: Slot =
-		tuning.sdfoes === false ? SLOTS.tactical : { ...SLOTS.tactical, look: 'battlesuit' };
+	// The Male Power Armor (#2047, kept on by #2251): a tactical pod's role, hits and mind.
+	const suit: Slot = { ...SLOTS.tactical, look: 'battlesuit' };
 	const wave = index + 1;
 
 	// Spotlight waves: unshuffled so the newcomer leads cleanly.
@@ -258,17 +184,6 @@ export function gradualWaveFoes(tuning: WaveTuning, index: number, waves: Waves)
 	return edge > 0 ? slots.map((s) => ({ ...s, edge })) : slots;
 }
 
-/** `?sdfoes=off` (#2047), `sim`: no Male Power Armor in the waves. On otherwise. */
-export function pickSdFoes(search: string): boolean {
-	const raw = new URLSearchParams(search).get('sdfoes')?.trim().toLowerCase();
-	return !(raw === 'off' || raw === '0' || raw === 'false');
-}
-
-/** The waves with the SD foes' kill switch read (#2047): `sdfoes: false` with `?sdfoes=off`. */
-export function withSdFoesSwitch(tuning: WaveTuning | null, search: string): WaveTuning | null {
-	return tuning && !pickSdFoes(search) ? { ...tuning, sdfoes: false } : tuning;
-}
-
 /** `?rau=off` (#1834), `sim`: no green Queadluun-Rau in the waves. On otherwise. */
 export function pickRau(search: string): boolean {
 	const raw = new URLSearchParams(search).get('rau')?.trim().toLowerCase();
@@ -337,8 +252,6 @@ export type WaveTuning = Omit<typeof WAVES, 'lineup'> & {
 	readonly lineup: readonly (readonly Slot[])[];
 	/** False (`?rau=off`, #1834): no green Queadluun-Rau in the waves. Absent: they fly from wave 3. */
 	readonly rau?: false;
-	/** False (`?sdfoes=off`, #2047): no Male Power Armor in the waves. Absent: some tactical pods wear it from wave 2. */
-	readonly sdfoes?: false;
 	/**
 	 * The wave a run opens on, 0 the first (capture and debug only, `?wave=3`):
 	 * past the first, the run opens with the intruder down and the ceiling
@@ -349,10 +262,8 @@ export type WaveTuning = Omit<typeof WAVES, 'lineup'> & {
 	readonly endless?: boolean;
 	/** The run opens won, the boss just down (#1590, `?wave=won`): capture of the Victory choice. */
 	readonly won?: boolean;
-	/** False (`?siege=off`, #1836): no Torrak siege walker in the endless waves. Absent: on. */
+	/** False (`?siege=off`, #1836): no Torrak siege walker in the waves (an officer in its place). Absent: on. */
 	readonly siege?: boolean;
-	/** True (`?arrivals=gradual`, #2200): gradual enemy arrivals and fixed aim per type. */
-	readonly gradual?: true;
 };
 
 /** A raid's break-in (#834): the hole blasted for the wave, its foes' entry, and the blast's wait. */
@@ -374,7 +285,7 @@ export interface Waves {
 	readonly escorts: readonly Lead[];
 	/**
 	 * Endless (#1590): chosen at the Victory screen, the waves go on past the
-	 * lineup from `endlessLineup`, its order drawn from `seed`. Absent: the
+	 * lineup from `waveFoes`, its order drawn from `seed`. Absent: the
 	 * three waves and victory.
 	 */
 	readonly endless?: Endless;
@@ -848,37 +759,18 @@ export function canGoAgain(waves: Waves | null, tuning: WaveTuning | null | unde
  * this generator: it knows nothing of the player, only the wave's number and
  * a seed, and the foes find their targets as ever (they take them as arguments).
  *
- * The curve, endless wave `k` (k = 1 is the fourth wave): more foes first, up
- * to `cap`, then a tougher mix, every tactical pod in turn an officer's.
- * One boss in every wave (Miriya is one pilot: a wave never has two). Then
- * (#1824, David: "Keep climbing") every wave past that plateau, about wave
- * 15, is a level of edge sharper: smarter and better armed first, tougher
- * later (`HULL`), with no ceiling, so even a maxed-out run ends. Taste call
- * (taste:pacing): every number is a guess, not yet seen by David.
+ * The waves (since #2252, `waveFoes`) bring one new enemy type every three
+ * waves through wave 15, then (#1824, David: "Keep climbing") every wave past
+ * it is a level of edge sharper, tougher later (`HULL`), with no ceiling, so
+ * even a maxed-out run ends. Taste call (taste:pacing): every number is a
+ * guess, not yet seen by David.
  */
 export const ENDLESS = {
 	/** The most foes in one wave: past this it only gets tougher, never bigger (phones). */
 	cap: 8,
-	/** The first endless wave has this many foes: the boss wave's three and one more. */
-	first: 4,
-	/** Officer's pods in the first endless wave (the boss wave had two)... */
-	officers: 2,
-	/** ...and one more every this many waves. */
-	officerEvery: 2,
-	/**
-	 * The Torrak siege walker (#1836): one in every endless wave from this one
-	 * (1, the fourth wave), in an escort's place, inside the cap. Taste
-	 * call (taste:pacing): a guess, not yet seen by David.
-	 */
-	siegeFrom: 1,
-	/**
-	 * A second Torrak from this endless wave (#1953, 6: wave 9), in another
-	 * escort's place. Taste call (taste:pacing): a guess, not yet seen by David.
-	 */
-	siegeTwo: 6,
 	/**
 	 * The endless boss's swarm (#1953, core/foes/bossMoves): its barrage grows
-	 * by one salvo every `bayEvery` endless waves (wave 6, 9, 12), up to
+	 * by one salvo every `bayEvery` waves from wave 12 (wave 15, 18, 21), up to
 	 * `bayMost`; the lock warning stays its length. Taste call (taste:pacing).
 	 */
 	bayEvery: 3,
@@ -908,121 +800,6 @@ function slotHealth(slot: Slot) {
 /** The slot's edge for the foe's record (#1824), only when it has one. */
 const edgeOn = (slot: Slot): { edge?: number } => (slot.edge ? { edge: slot.edge } : {});
 
-/** How tough a wave is: the hits it takes to bring every foe of it down. */
-export function waveStrength(slots: readonly Slot[]): number {
-	return slots.reduce((sum, s) => sum + slotHits(s), 0);
-}
-
-/**
- * Endless wave `k` (1 the first, after the lineup's three): its slots, the
- * lead first (the boss, #1953: a boss leads every wave), the escorts in an
- * order drawn from `seed` and `k`. The same `k` and seed give the same wave;
- * the seed never changes how tough.
- */
-export function endlessLineup(
-	k: number,
-	seed: number,
-	t: typeof ENDLESS = ENDLESS,
-	siege = true
-): Slot[] {
-	const n = Math.max(1, Math.floor(k));
-	const [lead, ...escorts] = withSiege(plainLineup(n, t), n, t, siege);
-	// Which escort comes through first, drawn from the seed (seeded(), never Math.random).
-	const rnd = seeded((seed ^ Math.imul(n, 0x9e3779b1)) >>> 0);
-	for (let i = escorts.length - 1; i > 0; i--) {
-		const j = Math.floor(rnd() * (i + 1));
-		[escorts[i], escorts[j]] = [escorts[j]!, escorts[i]!];
-	}
-	// The endless boss is a Quadrono ace in blue, never Miriya (#1831, spec §8.3),
-	// and its swarm's barrage grows with the waves (#1953, `bossBarrage`).
-	const bay = bossBarrage(n, t);
-	const slots = [lead!, ...escorts].map((s) =>
-		s.role === 'boss' ? { ...s, ace: true as const, ...(bay > 1 ? { bay } : {}) } : s
-	);
-	// Past the plateau (#1824), every foe of the wave carries its edge.
-	const edge = edgeOf(n, t);
-	return edge > 0 ? slots.map((s) => ({ ...s, edge })) : slots;
-}
-
-/** How many Torrak siege walkers march in endless wave `n` (#1836, #1953): 1 from `siegeFrom`, 2 from `siegeTwo`. */
-export function siegeCount(n: number, t: typeof ENDLESS = ENDLESS): number {
-	return n < t.siegeFrom ? 0 : n < t.siegeTwo ? 1 : 2;
-}
-
-/**
- * The endless boss's swarm bay (#1953): salvos rippled out after one lock
- * (core/foes/bossMoves), one more every `bayEvery` endless waves, up to `bayMost`.
- */
-export function bossBarrage(n: number, t: typeof ENDLESS = ENDLESS): number {
-	return Math.min(t.bayMost, 1 + Math.floor(Math.max(1, Math.floor(n)) / t.bayEvery));
-}
-
-/**
- * The Torrak siege walkers (#1836, #1953, `siegeCount`) among the escorts, each
- * in an escort's place inside the cap: a tactical pod's if there is one, else
- * the last officer's, so they are never crowded out as the officers grow;
- * never the lead's. Applied after the plateau's count (#1824), so the plateau
- * and edge are unchanged.
- */
-function withSiege(slots: Slot[], n: number, t: typeof ENDLESS, siege: boolean): Slot[] {
-	if (!siege) return slots;
-	const out = slots.slice();
-	for (let left = siegeCount(n, t); left > 0; left--) {
-		const tactical = out.findIndex((s, i) => i > 0 && s.role === 'tactical');
-		let officer = out.length - 1;
-		while (officer > 0 && out[officer]!.role !== 'officer') officer--;
-		const at = tactical > 0 ? tactical : officer;
-		if (at < 1) break;
-		out[at] = SLOTS.siege;
-	}
-	return out;
-}
-
-/** Endless wave `n`'s slots before the shuffle and the edge: the lead (its toughest) first. */
-function plainLineup(n: number, t: typeof ENDLESS): Slot[] {
-	const count = Math.min(t.cap, t.first + n - 1);
-	const officers = Math.min(count - 1, t.officers + Math.floor((n - 1) / t.officerEvery));
-	return [
-		SLOTS.boss,
-		...Array.from({ length: officers }, () => SLOTS.officer),
-		...Array.from({ length: count - 1 - officers }, () => SLOTS.tactical)
-	];
-}
-
-/** A wave at the plateau (#1824): the cap's count, and no tactical pod left in it. */
-const full = (slots: readonly Slot[], t: typeof ENDLESS) =>
-	slots.length >= t.cap && slots.every((s) => s.role !== 'tactical');
-
-const PLATEAU = new Map<string, number>();
-
-/**
- * The first endless wave at the plateau (#1824): the cap's count, all
- * officers (and the boss). Today's curve reaches it at k = 11 (wave 14).
- */
-export function plateauOf(t: typeof ENDLESS = ENDLESS): number {
-	const key = `${t.cap}/${t.first}/${t.officers}/${t.officerEvery}`;
-	let k = PLATEAU.get(key);
-	if (k === undefined) {
-		k = 1;
-		while (k < 1000 && !full(plainLineup(k, t), t)) k++;
-		PLATEAU.set(key, k);
-	}
-	return k;
-}
-
-/** Endless wave `k`'s edge (#1824): how many waves past the plateau it is; 0 up to it. */
-export function edgeOf(k: number, t: typeof ENDLESS = ENDLESS): number {
-	return Math.max(0, Math.floor(k) - plateauOf(t));
-}
-
-/** Wave `index`'s slots: the lineup's, then (endless, #1590) the generator's. */
-export function waveSlots(tuning: WaveTuning, index: number, waves: Waves): readonly Slot[] {
-	const past = index - tuning.lineup.length + 1;
-	if (waves.endless && past >= 1)
-		return endlessLineup(past, waves.endless.seed, ENDLESS, tuning.siege !== false);
-	return tuning.lineup[index] ?? [];
-}
-
 /** The Victory screen may offer Endless (#1590): the stamp is down and a press goes. */
 export function canGoEndless(waves: Waves | null, tuning: WaveTuning | null | undefined): boolean {
 	return canGoAgain(waves, tuning) && !waves!.endless && !waves!.over;
@@ -1044,14 +821,11 @@ export function pickWaves(search: string): WaveTuning | null {
 	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	if (raw === 'off' || raw === '0' || raw === 'false') return null;
 	const tuning = pickWave(params);
-	// `?siege=off` (#1836), sim: no Torrak siege walker in the endless waves.
+	// `?siege=off` (#1836), sim: no Torrak siege walker in the waves.
 	const siege = params.get('siege')?.trim().toLowerCase();
 	const sieged =
 		siege === 'off' || siege === '0' || siege === 'false' ? { ...tuning, siege: false } : tuning;
-	// `?sdfoes=off` (#2047), sim: no Male Power Armor on the tactical pods.
-	const suited = withSdFoesSwitch(sieged, search);
-	// `?arrivals=gradual` (#2200), sim: gradual enemy arrivals, red Miriya at wave 15.
-	return suited && gradualArrivals(search) ? { ...suited, gradual: true } : suited;
+	return sieged;
 }
 
 /** The waves' tuning for the `?wave=` word (capture and debug). */
