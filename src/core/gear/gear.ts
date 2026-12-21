@@ -132,6 +132,32 @@ export function stepGear(
 	return { down, extension };
 }
 
+/**
+ * The transform's share (0 Fighter .. 1 Guardian) by which the gear is stowed
+ * (#2345): it folds away with the opening of the transform, so the wheels never
+ * show on Guardian or Battloid.
+ */
+export const STOWED_BY = 0.3;
+
+/**
+ * The gear outside Fighter (#2345): only a Fighter at rest carries its gear
+ * down. From the step a transform out of Fighter starts it is headed up, and it
+ * stands out no further than the transform leaves room for: fully stowed by
+ * `STOWED_BY`, and stowed throughout Guardian and Battloid, parked or slow.
+ * Back at Fighter at rest, the normal deploy rules (`stepGear`) take it again.
+ * `mode` is the run's transform (guardian/mode); null, or a Fighter at rest,
+ * leaves the gear as it is.
+ */
+export function stowedOutOfFighter(
+	state: GearState,
+	mode: { readonly form: string; readonly progress: number; readonly stand: number } | null
+): GearState {
+	if (!mode || (mode.form === 'fighter' && mode.progress <= 0 && mode.stand <= 0)) return state;
+	const room = mode.stand > 0 ? 0 : clamp(1 - mode.progress / STOWED_BY, 0, 1);
+	if (!state.down && state.extension <= room) return state;
+	return { ...state, down: false, extension: Math.min(state.extension, room) };
+}
+
 /** The pivot nodes the pipeline keeps in the slice; names shared with tools/assets/config.ts. */
 export const GEAR_PARTS = [
 	'Gear.Nose',
