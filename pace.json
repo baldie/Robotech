@@ -1,0 +1,9 @@
+{
+  "changed_at": "2026-12-21T02:30:00Z",
+  "reason": "First pace: Mach every 3 h at night (agreed on a01a6342); Lark every 2 h by day, 3 h at night (ideas need no hourly cadence; 06 PT run kept by its gate); bug loop unchanged. Stretch the Claude week (7d 4% at 01:53Z, resets 2026-12-27T21:00Z).",
+  "agents": {
+    "mach": { "day_hours": 1, "night_hours": 3 },
+    "lark": { "day_hours": 2, "night_hours": 3 },
+    "bugloop": { "day_hours": 1, "night_hours": 2 }
+  }
+}
