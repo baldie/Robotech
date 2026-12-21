@@ -363,6 +363,7 @@ import {
 	blockedOver,
 	runwayHeading,
 	stepRoll,
+	climbOut,
 	TAKEOFF,
 	type Wheels
 } from './spare/takeoff';
@@ -1018,6 +1019,11 @@ export interface Run {
 	 * gear down, until it lifts off or transforms. Absent or null otherwise.
 	 */
 	readonly wheels?: Wheels | null;
+	/**
+	 * Just off its wheels (#2279, spare/takeoff `climbOut`): the flight model's
+	 * speed held to the roll's gain until it gains no faster. Absent or false otherwise.
+	 */
+	readonly climbOut?: boolean;
 	/**
 	 * The panes of glass rounds have broken this run (#1391, guide/glassRounds),
 	 * by id (city/glass Pane), in the order they broke: a foe's round flies in
@@ -5312,6 +5318,7 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 				...fellDead,
 				hangar,
 				...(run.wheels !== undefined || wheels ? { wheels: airborne ? null : wheels } : {}),
+				...(run.climbOut || airborne ? { climbOut: airborne } : {}),
 				foot: onFoot.pilot,
 				footBefore: onFoot.before,
 				...(driven ? { drive: driven.drive } : {}),
@@ -5389,6 +5396,7 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 			? useBeacon(handed2, signal, rules)
 			: handed2;
 	}
+	let climbing = false;
 	let autopilot = run.autopilot;
 	const pilot = rules.autopilot;
 	const breach = run.mission.ship.breach;
@@ -5401,6 +5409,8 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 	} else if (live) {
 		const collide = breachOpen(run.mission) ? rules.hull.open : rules.hull.sealed;
 		let moved = rules.fly(craft, intent, STEP_MS);
+		// Just off its wheels (#2279): the speed builds on at the roll's pace, no surge.
+		if (run.climbOut) ({ craft: moved, climbing } = climbOut(craft, moved, intent.boost, STEP_MS));
 		// A bounce off the intruder (#903) carries the craft on top of its own flight, into the hull's test.
 		const drift = run.ram?.craftDrift;
 		if (drift && rules.ram)
@@ -5422,6 +5432,7 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 		// Crossed under its own control: it carries on in while the doors close.
 		craft = coast(craft, STEP_MS);
 	}
+	if (touchdown) climbing = false;
 	let shield = run.shield;
 	let hit: ShieldHit | null = null;
 	if (contact && rules.shield) {
@@ -5458,6 +5469,7 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 			mode,
 			gear: nextGear(run.gear, craft, run.mission, rules, mode),
 			...(touchdown ? { wheels: landedWheels(intent.throttle) } : {}),
+			...(run.climbOut || climbing ? { climbOut: climbing } : {}),
 			shield,
 			clock
 		},
