@@ -31,6 +31,10 @@ export interface CityLook {
 	 * (`CityLayout.openEnds`, #1980). Absent: closed.
 	 */
 	readonly openEnds?: true;
+	/** City outlines (#2249, sheen.ts, Experimental): the ink thins and cools with distance. */
+	readonly inkDepth?: true;
+	/** Glass and metal glints (#2249, sheen.ts, Experimental): hard glints of the ceiling's lights. */
+	readonly glints?: true;
 }
 
 /** The references' pastels and creams, inked like the cels (#242 verdict A). */

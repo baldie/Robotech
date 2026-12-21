@@ -31,6 +31,7 @@ import { COVER_AT, COVER_DECL, COVER_HAZE } from './cover';
 import { HAZARDS } from '../../core/city/hazards';
 import { CAR_WRECK } from '../../core/city/breakables';
 import { LIVERY_GLSL } from './pilotLivery';
+import { GLINT_GLSL, GLINT_RGB, INK_GLSL } from './sheen';
 
 /** `mode` (#334, the Options toggle) adds the foot's contact shading, and 'full' the cast shadows; 'off' is the shader as it was. */
 export const propVertex = (mode: ShadeMode): string => /* glsl */ `
@@ -147,6 +148,8 @@ uniform vec3 haze;
 uniform vec3 hazeRange;
 uniform vec3 ink;
 uniform vec3 bands;${mode === 'full' ? SHADOW_DECL : ''}${COVER_DECL}${LIVERY_GLSL}
+${INK_GLSL}
+${GLINT_GLSL}
 // 4x4 Bayer index 0-15, without array indexing (GLSL ES 1.00).
 float bayer(vec2 c) {
 	vec2 lo = mod(c, 2.0);
@@ -194,6 +197,10 @@ void main() {
 	// gl_FrontFacing: Babylon's winding is the mirror of the kits', so that lit
 	// every roof and bonnet in the darkest band (#330).
 	if (dot(n, eye - vPos) < 0.0) n = -n;
+#ifdef GLINTS
+	// The ceiling's lights in a car's glass and paint (#2249, sheen.ts): outside any branch, for its derivatives.
+	float glint = ceilingGlint(vPos, n);
+#endif
 	vec3 albedo = texture2D(map, vUV).rgb;
 #ifdef LIVERY
 	// The pilot's helmet stripe in the player's colour (#1578, pilotLivery): never on for red.
@@ -257,11 +264,27 @@ ${COVER_AT}
 				: ''
 		}
 	}
+#ifdef GLINTS
+	// Glass and painted metal (a car's body, a kit's tinted slot) catch them; a charred or wrecked one never.
+	float shine = 0.0;
+#ifdef GLASS
+	shine = 1.0;
+#endif
+#ifdef SLOT_TINT
+	shine = max(shine, 0.8 * step(0.5, vPaint.a));
+#endif
+#ifdef CHAR
+	shine *= 1.0 - step(0.05, abs(vChar));
+#endif
+	color = mix(color, ${GLINT_RGB}, shine * glint);
+#endif
 	vec3 e = vBary / max(fwidth(vBary), vec3(1e-5));
-	float edge = 1.0 - smoothstep(ink.y * 0.5, ink.y, min(min(e.x, e.y), e.z));
 	float far = length(vPos - eye);
+	// Thinner and cooler with distance under City outlines (#2249, sheen.ts INK_GLSL); today's ink without.
+	float w = inkPx(far);
+	float edge = 1.0 - smoothstep(w * 0.5, w, min(min(e.x, e.y), e.z));
 	edge *= ink.x * (1.0 - smoothstep(ink.z * 0.4, ink.z, far));
-	color = mix(color, color * 0.32, edge);
+	color = mix(color, inked(color, far), edge);
 	float h = smoothstep(hazeRange.x, hazeRange.y, far) * hazeRange.z;
 ${COVER_HAZE}
 #ifdef GLASS

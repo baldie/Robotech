@@ -32,6 +32,7 @@ import { ROAD, WORD_LENGTH } from '../../core/city/roadMarks';
 import { STOP_WORD, STROKE_HALF } from './stopWord';
 import { CONTACT_DECL, shade, SHADOW_DECL, type ShadeMode } from './shadowShader';
 import { COVER_AT, COVER_DECL, COVER_HAZE } from './cover';
+import { GLINT_GLSL, GLINT_RGB, INK_GLSL } from './sheen';
 
 /** GLSL float literal. */
 const f = (n: number) => (Number.isInteger(n) ? `${n}.0` : `${n}`);
@@ -466,6 +467,8 @@ float seg(vec2 p, vec2 a, vec2 b) {
 ${GLASS_END_GLSL}
 ${UNDER_SLANT_GLSL}
 ${SHIP_DIP}
+${INK_GLSL}
+${GLINT_GLSL}
 
 void main() {
 #ifdef HOLE
@@ -477,6 +480,10 @@ void main() {
 	}
 #endif
 	vec3 n = normalize(vNormal);
+#ifdef GLINTS
+	// The ceiling's lights in the glass (#2249, sheen.ts): taken here, outside any branch, for its derivatives.
+	float glint = ceilingGlint(vPos, n);
+#endif
 	float pattern = floor(vFace.z + 0.5);
 	float flags = floor(vFace.w + 0.5);
 	bool shops = mod(flags, 2.0) > 0.5;
@@ -670,18 +677,25 @@ ${
 		color *= lit;`
 }
 	}
+#ifdef GLINTS
+	// Glass catches the ceiling's lights in hard steps (#2249), after the bands so a lit step stays lit.
+	color = mix(color, ${GLINT_RGB}, glass * glint);
+#endif
 
 	// Ink: a dark line round every face, so many pixels wide wherever it is.
 	if (!noInk && vFace.x > 0.0 && vFace.y > 0.0) {
 		vec2 e = min(uv, vFace.xy - uv) / max(fw, vec2(1e-4));
-		float edge = 1.0 - smoothstep(ink.y * 0.5, ink.y, min(e.x, e.y));
 		float dist = length(vPos - eye);
+		// Thinner and cooler with distance under City outlines (#2249, sheen.ts INK_GLSL); today's ink without.
+		float w = inkPx(dist);
+		float edge = 1.0 - smoothstep(w * 0.5, w, min(e.x, e.y));
 		edge *= ink.x * (1.0 - smoothstep(ink.z * 0.4, ink.z, dist));
-		color = mix(color, color * 0.32, edge);
+		color = mix(color, inked(color, dist), edge);
 	}
 	if (plateInk > 0.0) {
-		float reach = 1.0 - smoothstep(ink.z * 0.4, ink.z, length(vPos - eye));
-		color = mix(color, color * 0.32, plateInk * ink.x * reach);
+		float dist = length(vPos - eye);
+		float reach = 1.0 - smoothstep(ink.z * 0.4, ink.z, dist);
+		color = mix(color, inked(color, dist), plateInk * ink.x * reach);
 	}
 
 	float far = length(vPos - eye);

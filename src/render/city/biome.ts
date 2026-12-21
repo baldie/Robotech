@@ -76,6 +76,7 @@ import { missMacross } from '../../core/city/billboard';
 import { createCityProps } from './props';
 import { createShadowRig } from './shadowRig';
 import { pickCelShadows, pickShadowMood } from './shadowLook';
+import { pickGlints, pickInkDepth } from './sheen';
 import { dimUnderCover, setCover } from './cover';
 import { coveredSpaces } from '../../core/city/covered';
 import type { InteriorDebug } from './interiorDebug';
@@ -404,7 +405,19 @@ export function loadCityBiome(
 	// The shell leaves out what David's prop kits draw (#318), and the kits load after it.
 	// Building facades (#419, kept by David on #432): framed panes, tinted glass, cornices.
 	// `?glassfix=off` (#933): the city's own glass ends (#1980), on every material made with its look.
-	const look = layout.openEnds ? { ...CITY_LOOK, openEnds: true as const } : CITY_LOOK;
+	// City outlines and Glass and metal glints (#2249, sheen.ts): Experimental, off by default.
+	// Today's look stays the one CITY_LOOK object when nothing is switched, so kit materials keyed by it still share.
+	const inkDepth = pickInkDepth(search);
+	const glints = pickGlints(search);
+	const look: CityLook =
+		layout.openEnds || inkDepth || glints
+			? {
+					...CITY_LOOK,
+					...(layout.openEnds ? { openEnds: true as const } : {}),
+					...(inkDepth ? { inkDepth: true as const } : {}),
+					...(glints ? { glints: true as const } : {})
+				}
+			: CITY_LOOK;
 	// Under a roof, out of the sun (#1085): every material made from here on takes the city's covered spaces.
 	const covered = coveredSpaces(layout);
 	setCover(scene, covered);
