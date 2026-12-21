@@ -13,13 +13,13 @@ const ring = (speed: number, surface: 'concrete' | 'grass' = 'concrete', r = 0.5
 	casingClink(CASINGS_IDLE, strike(speed), surface, 4, () => r).play!;
 
 describe('pickGunBrass', () => {
-	it('opts in on on, 1, or true and stays off otherwise', () => {
-		expect(pickGunBrass('')).toBe(false);
-		expect(pickGunBrass('?gunbrass=off')).toBe(false);
+	it('is on by default and off only on off, 0, or false (#2310)', () => {
+		expect(pickGunBrass('')).toBe(true);
 		expect(pickGunBrass('?gunbrass=on')).toBe(true);
-		expect(pickGunBrass('?gunbrass=1')).toBe(true);
-		expect(pickGunBrass('?gunbrass=true')).toBe(true);
-		expect(pickGunBrass('?gunbrass=ON')).toBe(true);
+		expect(pickGunBrass('?gunbrass=off')).toBe(false);
+		expect(pickGunBrass('?gunbrass=OFF')).toBe(false);
+		expect(pickGunBrass('?gunbrass=0')).toBe(false);
+		expect(pickGunBrass('?gunbrass=false')).toBe(false);
 	});
 });
 

@@ -69,13 +69,13 @@ export type CasingSoundState = number;
 export const CASINGS_IDLE: CasingSoundState = -1;
 
 /**
- * `?gunbrass=on` (or 1, true): `view`. Opts into the GU-11's ejected brass,
- * seen and heard, in Guardian/Battloid (#2226, #2310); off by default until
- * David turns it on.
+ * `?gunbrass=off` (or 0, false): `view`. Kill switch for the GU-11's ejected
+ * brass, seen and heard, in Guardian/Battloid (#2226); on by default since
+ * David kept it (#2310).
  */
 export function pickGunBrass(search: string): boolean {
 	const raw = new URLSearchParams(search).get('gunbrass')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
 /**
