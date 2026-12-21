@@ -191,11 +191,7 @@ import {
 	smoking,
 	type SmokeTuning
 } from './core/smoke/puffs';
-import {
-	catapultSteamTuning,
-	emitCatapultSteam,
-	pickCatapultSteam
-} from './core/intro/catapultSteam';
+import { catapultSteamTuning, emitCatapultSteam } from './core/intro/catapultSteam';
 import { standOf } from './core/foes/bodies';
 import {
 	alarmDue,
@@ -342,15 +338,11 @@ import {
 import { leadAlive, type Lead } from './core/guide/lead';
 import { pickStrafe } from './core/input/strafe';
 import { pickFighterKeys } from './core/input/fighterKeys';
-import { pickTiltAll, pickTouchSplit } from './core/input/touch';
+import { pickTiltAll } from './core/input/touch';
 import { createGunView, DAMAGE_TRACERS, GUN_LOOK, INTRUDER_GUN_LOOK } from './render/gun';
 import { pickGunFx } from './core/gun/fx';
 import { createMissileView } from './render/missiles';
-import {
-	createWingtipTrailsView,
-	pickWingtipLook,
-	pickWingtipTrails
-} from './render/wingtipTrails';
+import { createWingtipTrailsView, pickWingtipLook } from './render/wingtipTrails';
 import { createMetalSparksView, METAL_SPARKS, pickMetalSparks } from './render/metalSparks';
 import { MISSILE } from './core/missile/missile';
 import { blastPoints } from './core/missile/dumbfire';
@@ -492,7 +484,6 @@ import type { LanternView } from './render/city/lanternView';
 import type { ShelfGoodsView } from './render/city/shelfGoodsView';
 import { roomLanterns } from './render/city/roomLanterns';
 import { pickBlastDoors } from './core/audio/blastDoors';
-import { pickBarrierAudio } from './core/audio/barrier';
 import {
 	pickActiveLiftDeck,
 	pickLiftDeckAudio,
@@ -580,7 +571,6 @@ import {
 	unlockFromLink
 } from './core/devDevice';
 import { pickMpGhosts } from './core/net/mpGhosts';
-import { pickMpJoin } from './core/net/mpJoin';
 import { pickChatDemo, pickMpChat } from './core/net/mpChat';
 import { hushInput } from './core/net/hush';
 import { loadStartBiome, saveStartBiome, startBiomeSearch } from './core/startBiome';
@@ -729,8 +719,6 @@ const strafe = pickStrafe(search);
 const fighterKeys = pickFighterKeys(search);
 /** Tilt steers only the fighter (#931); `?tiltall=on`, a debug kill switch, brings it back to Guardian and Battloid. */
 const tiltAll = pickTiltAll(search);
-/** Split-screen touch controls (#2054): left half moves, right half aims; `?touchsplit=off` brings back one-finger drag. */
-const touchSplit = pickTouchSplit(search);
 /** The street seat's tilt a step back (#546), to draw it between steps. */
 let lookBefore = 0;
 const input = createFlightInput(canvas, {
@@ -741,7 +729,6 @@ const input = createFlightInput(canvas, {
 	strafe,
 	fighterKeys,
 	tiltAll,
-	touchSplit,
 	...startPrefs,
 	scheme: startPrefs.tilt ? 'tilt' : 'drag'
 });
@@ -790,8 +777,6 @@ const camClipOn = pickCamClip(search);
 const blastDoorsOn = pickBlastDoors(search);
 // David's shield hit (#720, standard) on each hit the shield absorbs: `?shieldsfx=off` is its kill switch.
 const shieldSfxOn = pickShieldSfx(search);
-// The SDF-1's pinpoint barrier crackle (#2141, Experimental, off by default): `?barrieraudio=on`.
-const barrierAudioOn = pickBarrierAudio(search);
 // The spare bay & U.N. Spacy hangar lift hydraulic groan and latch/stop sounds (#2228, Experimental, off by default): `?liftdeckaudio=on`.
 const liftDeckAudioOn = pickLiftDeckAudio(search);
 // GU-11 55 mm brass casing clatter (#2226, Experimental, off by default): `?gunbrass=on`.
@@ -1005,9 +990,10 @@ if (pickPrecompile(search)) precompile(game.scene);
 loading.remove();
 overlay?.ready();
 // Multiplayer phase 2, slice 1 (#2213): world row under the title launch line and
-// join window, loaded dynamically only when `mpjoin=on` so single player and the
-// boot chunk never change with it off.
-if (overlay && pickMpJoin(search)) {
+// join window, on every title since #2258 (card #2254 A). Loaded dynamically after
+// the title is up, so the boot chunk does not grow; the row stays hidden until the
+// relay answers, so a slow or down relay changes nothing a visitor sees.
+if (overlay) {
 	const introRoot = document.querySelector<HTMLElement>('#intro');
 	const mpOverride = new URLSearchParams(search).get('mpserver')?.trim() ?? '';
 	const serverUrl = /^wss?:\/\/[^\s/]+/i.test(mpOverride)
@@ -1553,10 +1539,11 @@ const gunView = createGunView(game.scene, GUN_LOOK, gunFx);
 const intruderGunView = createGunView(game.scene, INTRUDER_GUN_LOOK, gunFx);
 // The missiles' smoke, heads and bursts (#221): two draw calls, pooled.
 const missileView = createMissileView(game.scene, { lowPower: isLowPower() });
-// Cel-inked wingtip condensation ribbons (#2143, Experimental toggle `?wingtiptrails=on`).
-const wingtipTrails = pickWingtipTrails(search)
-	? createWingtipTrailsView(game.scene, { lowPower: isLowPower(), look: pickWingtipLook(search) })
-	: null;
+// Cel-inked wingtip condensation ribbons (#2143, standard since #2250; its look #2277).
+const wingtipTrails = createWingtipTrailsView(game.scene, {
+	lowPower: isLowPower(),
+	look: pickWingtipLook(search)
+});
 // The Low Poly VFX Kit's metal sparks (#2175, Experimental choice `?metalsparks=`):
 // trailing a driven car's scrape, bursting from a dying ceiling light.
 const metalSparksUse = pickMetalSparks(search);
@@ -1577,19 +1564,12 @@ game.mission.onGlint(() => engineSound.glint());
 // The SDF-1's pinpoint barrier (#265, kept by David 2026-12-09): space only.
 const barrier = barrierFor(game.scene, biome === 'city', {
 	lowPower: isLowPower(),
-	...(barrierAudioOn
-		? {
-				onHit: (point) => {
-					const listener = game.scene.activeCamera?.globalPosition ?? run.craft.position;
-					const distance = Math.hypot(
-						point.x - listener.x,
-						point.y - listener.y,
-						point.z - listener.z
-					);
-					shieldSound.barrierHit(distance);
-				}
-			}
-		: {})
+	// Its crackle as Zentraedi bolts splash against it (#2141, standard since #2250).
+	onHit: (point) => {
+		const listener = game.scene.activeCamera?.globalPosition ?? run.craft.position;
+		const distance = Math.hypot(point.x - listener.x, point.y - listener.y, point.z - listener.z);
+		shieldSound.barrierHit(distance);
+	}
 });
 const shield = shieldOn
 	? createShieldBubble(game.scene, shieldTuning, grazeTuning.radius, { tinted: shieldTintOn })
@@ -1741,13 +1721,12 @@ const TOUCHDOWN_DUST: SmokeTuning = {
 const touchdownPuffs = createPuffs(TOUCHDOWN_DUST);
 const touchdownView = createSmokeView(game.scene, touchdownPuffs);
 // Prometheus catapult steam (#2140): cel smoke puffs erupting behind the
-// Veritech during launch, off by default behind Options > Experimental.
-const catapultSteam = pickCatapultSteam(search)
-	? (() => {
-			const puffs = createPuffs(catapultSteamTuning(isLowPower()));
-			return { puffs, view: createSmokeView(game.scene, puffs) };
-		})()
-	: null;
+// Veritech during launch (standard since #2250).
+const catapultSteamPuffs = createPuffs(catapultSteamTuning(isLowPower()));
+const catapultSteam = {
+	puffs: catapultSteamPuffs,
+	view: createSmokeView(game.scene, catapultSteamPuffs)
+};
 /** Its ring: this many puffs, this far out from its centre on plan, metres. */
 const TOUCHDOWN_RING = { puffs: 6, radius: 7 } as const;
 function touchdownDust(feet: Vec3) {
@@ -3553,7 +3532,7 @@ function reset(again = false) {
 	gunView.reset();
 	intruderGunView.reset();
 	missileView.reset();
-	wingtipTrails?.reset();
+	wingtipTrails.reset();
 	clearTrail(leadTrail);
 	clearPuffs(smokePuffs);
 	clearPuffs(touchdownPuffs);
@@ -3562,7 +3541,7 @@ function reset(again = false) {
 		clearBooms(bigBoom.small);
 	}
 	if (hullSmoke) clearPuffs(hullSmoke.puffs);
-	if (catapultSteam) clearPuffs(catapultSteam.puffs);
+	clearPuffs(catapultSteam.puffs);
 	sparkMs = 0;
 	seekingSpare = (spareStaged(search) && !!run.hangar?.bay) || spareDeckStaged(search) === 'foot';
 	marks.reset();
@@ -4972,10 +4951,8 @@ engine.runRenderLoop(() => {
 		});
 	woundView.frame(fxClock);
 	touchdownView.frame(fxClock);
-	if (catapultSteam) {
-		if (!paused && !frozen) emitCatapultSteam(catapultSteam.puffs, run.intro, run.clock);
-		catapultSteam.view.frame(fxClock);
-	}
+	if (!paused && !frozen) emitCatapultSteam(catapultSteam.puffs, run.intro, run.clock);
+	catapultSteam.view.frame(fxClock);
 	gunSmoke?.view.frame(fxClock);
 	// A damaged hull (#441), with no bar: smoke once hit, and one hit from MIA
 	// sparks too (its alarm repeats through step.alarm, #1173). Not once MIA: the world holds.
@@ -5668,7 +5645,7 @@ engine.runRenderLoop(() => {
 			pose.orientation,
 			wake ? lean + (prefersReducedMotion() ? 0 : wakeShiver(wake, run.clock)) : lean
 		);
-		wingtipTrails?.frame({
+		wingtipTrails.frame({
 			inCity: inCity && ended === null,
 			form: run.foot ? 'foot' : (run.mode?.form ?? 'fighter'),
 			arriving: !!run.arrival && !arrivalOver(run.arrival),
@@ -5682,6 +5659,8 @@ engine.runRenderLoop(() => {
 			eye: eyeNow,
 			pixel: pixelAngle()
 		});
+		// The pilot out on foot (#398): the seat empty, every thruster dark.
+		const pilotOut = !!run.foot;
 		if (!holdFrame)
 			game.render(
 				{
@@ -5713,13 +5692,19 @@ engine.runRenderLoop(() => {
 									}
 								: null,
 						canopy: run.mode.canopy,
-						out: !!run.foot,
+						out: pilotOut,
 						plume: guardianCode.core.footThrust(
 							run.mode,
 							run.boost,
 							run.craft.speed,
-							!!run.foot,
+							pilotOut,
 							rules.guardian.tuning
+						),
+						// Forward thrust in the air (#2245): the step's input record, read only.
+						upper: guardianCode.core.upperThrust(
+							run.mode,
+							netClient.record?.stick?.intent ?? null,
+							pilotOut
 						),
 						gait: guardianCode.core.gait(run.mode, rules.guardian.tuning),
 						turn: bodyYaw

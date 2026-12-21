@@ -31,10 +31,25 @@ export interface CityLook {
 	 * (`CityLayout.openEnds`, #1980). Absent: closed.
 	 */
 	readonly openEnds?: true;
+	/**
+	 * The hold's air (#2248, Ceiling light shafts in Options > Experimental):
+	 * height fog under the haze and the ceiling lights' glow. Absent: as before.
+	 */
+	readonly atmosphere?: Atmosphere;
 	/** City outlines (#2249, sheen.ts, Experimental): the ink thins and cools with distance. */
 	readonly inkDepth?: true;
 	/** Glass and metal glints (#2249, sheen.ts, Experimental): hard glints of the ceiling's lights. */
 	readonly glints?: true;
+}
+
+/** The hold's air (#2248): shader.ts ATMOS_DECL reads it as the `atmos` uniform. */
+export interface Atmosphere {
+	/** 0-1: the height fog's most, at the street and far enough off. */
+	readonly fog: number;
+	/** Metres: the fog thins to about a third this high up. */
+	readonly fogHeight: number;
+	/** 0-1: how far a ceiling light cuts through the haze, burning white (bloom's threshold, #1248's lights only). */
+	readonly lampGlow: number;
 }
 
 /** The references' pastels and creams, inked like the cels (#242 verdict A). */

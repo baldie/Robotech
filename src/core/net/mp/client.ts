@@ -27,6 +27,7 @@ import {
 import { PARKED_AGAIN, createParkedMemory, createParkedSender } from './parked';
 import { NO_NAME } from './names';
 import { decodeSnap } from './snap';
+import { createTypingSender } from './typing';
 import { RECORDS_MAX, isRoomDown, toWire } from './wire';
 import type { Link } from './sim';
 
@@ -122,6 +123,15 @@ export interface MpClient {
 	readonly chat: readonly ChatLine[];
 	/** How many of this page's lines the room dropped for the rate (#2239): the view says "Slow down" on a change. */
 	readonly slowed: number;
+	/** Says quick phrase `id` (#2240, core/net/mp/phrases): the room passes on its words as a line. */
+	phrase(id: number): void;
+	/**
+	 * Whether this page's player is typing at `nowMs` (#2240), each frame: only
+	 * its edges go up, paced under the room's cap.
+	 */
+	typing(on: boolean, nowMs: number): void;
+	/** The other seats typing now (#2240): the view draws their dots. */
+	readonly typers: ReadonlySet<SeatId>;
 	/** Leaves the room. */
 	close(): void;
 }
@@ -174,6 +184,9 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 	let chat: readonly ChatLine[] = [];
 	let chatSeq = 0;
 	let slowed = 0;
+	/** The other seats typing now (#2240), and this page's own edges, paced. */
+	const typers = new Set<SeatId>();
+	const typingUp = createTypingSender();
 	const tracks = new Map<SeatId, PoseTrack>();
 	const latest = new Map<SeatId, Pose>();
 	/** The parked craft rides up only when it changes, and every `PARKED_AGAIN`th message (#1758). */
@@ -224,6 +237,9 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 				if (m.token !== undefined) token = m.token;
 				// A new seat knows nothing parked: the next pose carries it.
 				parkedUp.reset();
+				// Nor anyone typing (#2240): the room tells this page afresh, and forgot its own.
+				typingUp.reset();
+				typers.clear();
 				seed = m.seed;
 				arriveDelayMs = m.arriveDelayMs ?? 0;
 				if (reseat) resend();
@@ -250,13 +266,24 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 					text: m.text
 				};
 				chat = [...chat, line].slice(-LOG_LINES);
+				// The line ends the sender's dots (#2240), as the room ends its typing.
+				typers.delete(m.from);
+				if (m.from === you) typingUp.said();
 				return;
 			}
+			case 'typing':
+				if (m.from === you) return;
+				if (m.on) typers.add(m.from);
+				else typers.delete(m.from);
+				return;
 			case 'slow':
 				slowed++;
 				return;
 			case 'roster':
 				roster = m.roster;
+				// Nobody gone or held is typing (#2240).
+				for (const id of [...typers])
+					if (!roster.some((r) => r.id === id && !r.held)) typers.delete(id);
 				for (const id of [...tracks.keys()])
 					if (!roster.some((r) => r.id === id)) {
 						tracks.delete(id);
@@ -349,6 +376,14 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 		},
 		get slowed() {
 			return slowed;
+		},
+		phrase: (id) => send({ kind: 'phrase', id }),
+		typing(on, nowMs) {
+			const edge = typingUp.update(on, nowMs);
+			if (edge !== null) send({ kind: 'typing', on: edge });
+		},
+		get typers() {
+			return typers;
 		},
 		close() {
 			send({ kind: 'bye' });

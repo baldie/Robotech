@@ -5,22 +5,8 @@ import {
 	BARRIER_MAX_DIST,
 	BARRIER_REF_DIST,
 	barrierHitDue,
-	barrierHitGain,
-	pickBarrierAudio
+	barrierHitGain
 } from './barrier';
-
-describe('pickBarrierAudio', () => {
-	it('is off by default and on only when opted in', () => {
-		expect(pickBarrierAudio('')).toBe(false);
-		expect(pickBarrierAudio('?barrieraudio=off')).toBe(false);
-		expect(pickBarrierAudio('?barrieraudio=0')).toBe(false);
-		expect(pickBarrierAudio('?barrieraudio=false')).toBe(false);
-		expect(pickBarrierAudio('?barrieraudio=on')).toBe(true);
-		expect(pickBarrierAudio('?barrieraudio=1')).toBe(true);
-		expect(pickBarrierAudio('?barrieraudio=true')).toBe(true);
-		expect(pickBarrierAudio('?barrieraudio=ON')).toBe(true);
-	});
-});
 
 describe('barrierHitGain', () => {
 	it('sits at full gain within the reference distance and tapers to zero at max distance', () => {

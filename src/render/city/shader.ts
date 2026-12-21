@@ -184,6 +184,7 @@ const HOLD_CEILING = /* glsl */ `
 		lamp *= shipDip(faceSeed);
 		albedo = mix(albedo, vec3(1.0, 0.98, 0.9), lamp);
 		emissive = lamp > 0.5;
+		glow = lamp;
 `;
 
 const RIPPLE = SHIP_HITS.ripple;
@@ -193,7 +194,7 @@ const RIPPLE = SHIP_HITS.ripple;
  * seconds since, w its seed (0: none, as an unset uniform reads). 0 a light
  * blinked out, 1 as it was: core/city/shipHits blinkOut, the same rule.
  */
-const SHIP_DIP = /* glsl */ `
+export const SHIP_DIP = /* glsl */ `
 float shipDip(float seed) {
 	if (shipHit.w <= 0.0) return 1.0;
 	float pick = hash(vec2(seed * 97.0 + 1.7, shipHit.w * 113.0));
@@ -203,6 +204,22 @@ float shipDip(float seed) {
 	float out1 = step(0.0, t) * (1.0 - step(${f(RIPPLE.offS)}, t));
 	float out2 = step(${f(RIPPLE.offS + RIPPLE.onS)}, t) * (1.0 - step(${f(RIPPLE.offS + RIPPLE.onS + RIPPLE.againS)}, t));
 	return 1.0 - max(out1, out2);
+}`;
+
+/**
+ * The hold's air (#2248, Ceiling light shafts in Options > Experimental): a
+ * height fog under the distance haze, and the ceiling lights' glow. `atmos`
+ * is x the fog's most at the street, y the height (m) it halves over and a
+ * bit, z how far a ceiling light cuts through the haze (0 today, 1 all the
+ * way). All zero, the city is drawn as before: no shader variant, no pass.
+ * The fog reads the eye's distance too, so nothing near the eye mists over.
+ */
+export const ATMOS_DECL = /* glsl */ `
+uniform vec4 atmos;
+float atmosHaze(float h, float y, float far) {
+	if (atmos.x <= 0.0) return h;
+	float fog = atmos.x * exp(-max(y, 0.0) / max(atmos.y, 1.0)) * smoothstep(hazeRange.x * 0.4, hazeRange.x * 5.0, far);
+	return 1.0 - (1.0 - h) * (1.0 - fog);
 }`;
 
 /** Hazard stripes (#670): a hatch's frame in black and yellow, its middle dark steel. */
@@ -421,6 +438,7 @@ uniform vec3 curtainTint;
 uniform float clock;
 // A hit on the hull outside (#743): xy where on plan, z seconds since, w its seed (0: none).
 uniform vec4 shipHit;
+${ATMOS_DECL}
 // The road's asphalt (#331, asphalt.ts): red the fine grain, green the wear, blue the broad drift.
 uniform sampler2D asphalt;${mode === 'off' ? '' : CONTACT_DECL}${mode === 'full' ? SHADOW_DECL : ''}${COVER_DECL}
 #ifdef SEE
@@ -512,6 +530,8 @@ void main() {
 	vec3 glassColor = glassTint;
 	bool wall = abs(n.y) < 0.5;
 	bool emissive = false;
+	// How much of this pixel is a ceiling light (#2248's selective bloom): 0 anywhere else.
+	float glow = 0.0;
 	// Ink the plated hold wall (#359) draws inside its face, 0-1.
 	float plateInk = 0.0;
 	// Sampled for every face, outside any branch, so the mip level's derivatives hold.
@@ -610,6 +630,7 @@ void main() {
 		lamp *= shipDip(floor(vPos.x / 80.0) + floor(vPos.z / 30.0) * 0.37);
 		albedo = mix(albedo, vec3(1.0, 0.98, 0.9), lamp);
 		emissive = lamp > 0.5;
+		glow = lamp;
 	} else if (pattern > 13.5 && pattern < 14.5) {
 		float tiles = max(pulse(vPos.x, 0.0, 0.1, 3.0, fwidth(vPos.x)), pulse(vPos.z, 0.0, 0.1, 3.0, fwidth(vPos.z)));
 		albedo *= 1.0 - 0.1 * tiles;
@@ -700,6 +721,10 @@ ${
 
 	float far = length(vPos - eye);
 	float h = smoothstep(hazeRange.x, hazeRange.y, far) * hazeRange.z;
+	h = atmosHaze(h, vPos.y, far);
+	// Selective bloom (#2248): a ceiling light cuts through the haze and burns white.
+	h *= 1.0 - atmos.z * glow;
+	color = mix(color, vec3(1.0), atmos.z * glow);
 ${COVER_HAZE}
 	gl_FragColor = vec4(mix(color, hz, h), 1.0);
 }`;
@@ -745,11 +770,12 @@ uniform sampler2D atlas;
 uniform vec3 eye;
 uniform vec3 haze;
 uniform vec3 hazeRange;
+${ATMOS_DECL}
 void main() {
 	float a = texture2D(atlas, vUV).a;
 	if (a < 0.35) discard;
 	float far = length(vPos - eye);
-	float h = smoothstep(hazeRange.x, hazeRange.y, far) * hazeRange.z;
+	float h = atmosHaze(smoothstep(hazeRange.x, hazeRange.y, far) * hazeRange.z, vPos.y, far);
 	gl_FragColor = vec4(mix(vColor, haze, h), 1.0);
 }`;
 

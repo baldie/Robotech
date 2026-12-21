@@ -19,7 +19,7 @@ import {
 	type Quarry,
 	type RoamRules
 } from './roam';
-import { GRUNT } from './skill';
+import { GRUNT, MIRIYA } from './skill';
 
 const layout = cityLayout(7);
 const world = roamWorld(layout, cityProxies(layout));
@@ -123,7 +123,13 @@ describe('the second look (#1150): a foe that has just had you fires sooner', ()
 
 		for (const role of ['tactical', 'officer', 'boss', undefined] as const) {
 			const name = role ?? 'the power armour (no role)';
-			const full = role === 'tactical' ? GRUNT.telegraphMs : ROAM.telegraphMs;
+			// A boss that is no ace is red Miriya, at her own quicker telegraph (#2200, #2252).
+			const full =
+				role === 'tactical'
+					? GRUNT.telegraphMs
+					: role === 'boss'
+						? MIRIYA.telegraphMs
+						: ROAM.telegraphMs;
 			const share = retellOf(RETELL, role).share;
 
 			it(`${name}: the first time it stands its whole telegraph; having just had you, a share of it`, () => {

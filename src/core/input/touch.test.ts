@@ -4,7 +4,6 @@ import {
 	defaultTouchTuning as tuning,
 	formScheme,
 	pickTiltAll,
-	pickTouchSplit,
 	screenAttitude,
 	tiltHandover,
 	tiltStick,
@@ -75,16 +74,15 @@ describe('tiltStick', () => {
 	});
 });
 
-/** Roles in landing order, as flightInput.ts assigns them: steer, then lever. */
-const finger = (dx: number, dy: number, role: Finger['role'] = 'steer'): Finger => ({
+/** A finger on the right half (aim) or, with `left`, the left half (move). */
+const finger = (dx: number, dy: number, role: Finger['role'] = 'right'): Finger => ({
 	dx,
 	dy,
 	role
 });
-const lever = (dx: number, dy: number) => finger(dx, dy, 'lever');
 const R = 100;
 
-describe('touchCommands, drag scheme', () => {
+describe('touchCommands, drag scheme (split screen, #2253)', () => {
 	const drag = (fingers: Finger[], throttle = 0.5) =>
 		touchCommands({ scheme: 'drag', fingers, radius: R, tilt: null, throttle }, tuning);
 
@@ -97,33 +95,6 @@ describe('touchCommands, drag scheme', () => {
 			boost: false,
 			ground: { turn: 0, strafe: 0 }
 		});
-	});
-
-	it('steers by the first finger offset from where it landed: up is nose up, like the mouse', () => {
-		expect(drag([finger(0, 0)])).toMatchObject({ pitch: 0, yaw: 0 });
-		expect(drag([finger(5, -5)])).toMatchObject({ pitch: 0, yaw: 0 });
-		const half = drag([finger(55, -55)]);
-		expect(half.yaw).toBeCloseTo(0.5);
-		expect(half.pitch).toBeCloseTo(0.5);
-		expect(drag([finger(-400, 400)])).toMatchObject({ pitch: -1, yaw: -1 });
-	});
-
-	it('uses a second finger as a throttle lever, boosting past the gate', () => {
-		const up = drag([finger(0, 0), lever(0, -55)]);
-		expect(up.throttleRate).toBeCloseTo(0.5);
-		expect(up.boost).toBe(false);
-		expect(drag([finger(0, 0), lever(0, 400)])).toMatchObject({ throttleRate: -1, boost: false });
-		expect(drag([finger(0, 0), lever(0, -200)])).toMatchObject({ throttleRate: 1, boost: true });
-	});
-
-	it('keeps the lever a lever when the steering finger lifts (#82 review)', () => {
-		// The lever is held at boost and the steering thumb lifts: no full nose-up.
-		const leverOnly = drag([lever(0, -200)]);
-		expect(leverOnly).toMatchObject({ pitch: 0, yaw: 0, throttleRate: 1, boost: true });
-		// A new finger landing then steers, and the lever keeps the throttle.
-		const resumed = drag([lever(0, -200), finger(55, 0)]);
-		expect(resumed.yaw).toBeCloseTo(0.5);
-		expect(resumed.boost).toBe(true);
 	});
 });
 
@@ -141,7 +112,10 @@ describe('touchCommands, tilt scheme', () => {
 	it('boosts while one finger is held and brakes with two', () => {
 		expect(fly([]).boost).toBe(false);
 		expect(fly([finger(0, 0)]).boost).toBe(true);
-		expect(fly([finger(0, 0), lever(0, 0)])).toMatchObject({ boost: false, throttleRate: -1 });
+		expect(fly([finger(0, 0), finger(0, 0, 'left')])).toMatchObject({
+			boost: false,
+			throttleRate: -1
+		});
 	});
 
 	it('eases the throttle back to cruise once the brake is released', () => {
@@ -150,7 +124,7 @@ describe('touchCommands, tilt scheme', () => {
 		expect(fly([], 0.9).throttleRate).toBeLessThan(0);
 	});
 
-	it('falls back to drag steering when no orientation reading has arrived', () => {
+	it('falls back to split-screen steering when no orientation reading has arrived', () => {
 		const out = fly([finger(55, 0)], 0.5, null);
 		expect(out.yaw).toBeCloseTo(0.5);
 		expect(out.boost).toBe(false);
@@ -199,26 +173,14 @@ describe('split-screen touch controls (#2054)', () => {
 	const left = (dx: number, dy: number): Finger => ({ dx, dy, role: 'left' });
 	const right = (dx: number, dy: number): Finger => ({ dx, dy, role: 'right' });
 
-	it('reads ?touchsplit=off as the kill switch, on by default', () => {
-		expect(pickTouchSplit('')).toBe(true);
-		expect(pickTouchSplit('?touchsplit=on')).toBe(true);
-		expect(pickTouchSplit('?touchsplit=off')).toBe(false);
-		expect(pickTouchSplit('?touchsplit=0')).toBe(false);
-		expect(pickTouchSplit('?touchsplit=false')).toBe(false);
-	});
-
-	it('assigns left/right roles by screen half in split mode, and steer/lever in drag mode', () => {
+	it('assigns left/right roles by screen half', () => {
 		const empty = new Set<string>();
-		expect(touchFingerRole(true, empty, true)).toBe('left');
-		expect(touchFingerRole(false, empty, true)).toBe('right');
-		expect(touchFingerRole(false, new Set(['left']), true)).toBe('right');
-		expect(touchFingerRole(true, new Set(['left']), true)).toBe('extra');
-		expect(touchFingerRole(true, new Set(['right']), true)).toBe('left');
-		expect(touchFingerRole(false, new Set(['right']), true)).toBe('extra');
-		// Drag mode ignores screen half.
-		expect(touchFingerRole(false, empty, false)).toBe('steer');
-		expect(touchFingerRole(true, new Set(['steer']), false)).toBe('lever');
-		expect(touchFingerRole(true, new Set(['steer', 'lever']), false)).toBe('extra');
+		expect(touchFingerRole(true, empty)).toBe('left');
+		expect(touchFingerRole(false, empty)).toBe('right');
+		expect(touchFingerRole(false, new Set(['left']))).toBe('right');
+		expect(touchFingerRole(true, new Set(['left']))).toBe('extra');
+		expect(touchFingerRole(true, new Set(['right']))).toBe('left');
+		expect(touchFingerRole(false, new Set(['right']))).toBe('extra');
 	});
 
 	describe('Guardian and Battloid (fighter: false)', () => {
@@ -230,7 +192,6 @@ describe('split-screen touch controls (#2054)', () => {
 					radius: R,
 					tilt: null,
 					throttle: 0.5,
-					split: true,
 					fighter: false
 				},
 				tuning
@@ -305,7 +266,6 @@ describe('split-screen touch controls (#2054)', () => {
 					radius: R,
 					tilt,
 					throttle: 0.5,
-					split: true,
 					fighter: true
 				},
 				tuning

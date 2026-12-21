@@ -6,7 +6,7 @@ export default {
 	'wingtip-arrival': {
 		about:
 			'Wingtip condensation trails on entry into Macross City (#2143, card #2270): the fighter just in through the breach, ribbons off both wingtips; add `--query wingtiplook=soft|thin|softthin` for the looks',
-		query: `${SHOT_CITY}&at=arrival&wingtiptrails=on`,
+		query: `${SHOT_CITY}&at=arrival`,
 		frame: 110,
 		// The game's own chase eye: the ribbons face the eye that draws, so a `?shotcam=` eye sees them edge-on.
 		// Reduced motion turns the trails off.

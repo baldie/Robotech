@@ -229,54 +229,54 @@ function touch(type: string, id: number, x: number, y: number) {
 function orient(beta: number | null, gamma: number | null) {
 	emit(window as unknown as EventTarget, 'deviceorientation', { beta, gamma });
 }
-function withScheme(scheme: 'tilt' | 'drag', touchSplit = true) {
+function withScheme(scheme: 'tilt' | 'drag') {
 	input.dispose();
-	input = createFlightInput(canvas as unknown as HTMLCanvasElement, { scheme, touchSplit });
+	input = createFlightInput(canvas as unknown as HTMLCanvasElement, { scheme });
 }
 
-it('drag: steers by the first finger from where it landed, with no mouse reticle jump', () => {
-	withScheme('drag', false);
-	const down = touch('pointerdown', 1, 100, 60);
+it('drag: the right half aims from where the finger landed, with no mouse reticle jump', () => {
+	withScheme('drag');
+	const down = touch('pointerdown', 1, 150, 60);
 	expect(down.defaultPrevented).toBe(true);
 	expect(input.device).toBe('touch');
 	expect(input.sampleStep(16)).toMatchObject({ pitch: 0, yaw: 0 });
-	touch('pointermove', 1, 115, 45);
+	touch('pointermove', 1, 165, 45);
 	expect(input.sampleStep(16)).toMatchObject({ pitch: 1, yaw: 1 });
 	// The reticle shows the stick, so a touch player sees where they steer.
 	expect(input.reticle).toEqual({ x: 1, y: -1 });
 	// A compatibility mousemove from the same tap must not grab the mouse.
 	emit(canvas, 'mousemove', { clientX: 20, clientY: 30 });
 	expect(input.device).toBe('touch');
-	touch('pointerup', 1, 115, 45);
+	touch('pointerup', 1, 165, 45);
 	expect(input.sampleStep(16)).toMatchObject({ pitch: 0, yaw: 0 });
 });
 
-it('drag: a second finger moves the throttle, and the keyboard still flies afterwards', () => {
-	withScheme('drag', false);
-	touch('pointerdown', 1, 100, 60);
-	touch('pointerdown', 2, 180, 60);
-	touch('pointermove', 2, 180, 45);
+it('drag: the left half moves the throttle, and the keyboard still flies afterwards', () => {
+	withScheme('drag');
+	touch('pointerdown', 1, 150, 60);
+	touch('pointerdown', 2, 50, 60);
+	touch('pointermove', 2, 50, 45);
 	expect(input.sampleStep(400).throttle).toBeCloseTo(0.7);
-	touch('pointermove', 2, 180, 20);
+	touch('pointermove', 2, 50, 20);
 	expect(input.sampleStep(16).boost).toBe(true);
-	touch('pointercancel', 2, 180, 20);
-	touch('pointerup', 1, 100, 60);
+	touch('pointercancel', 2, 50, 20);
+	touch('pointerup', 1, 150, 60);
 	// A desktop with a touchscreen: the keys still fly after a touch.
 	emit(canvas, 'keydown', { code: 'KeyD' });
 	expect(input.device).toBe('mouse');
 	expect(input.sampleStep(16).yaw).toBe(1);
 });
 
-it('drag: lifting the steering thumb leaves the lever a lever (#82 review)', () => {
-	withScheme('drag', false);
-	touch('pointerdown', 1, 100, 60);
-	touch('pointerdown', 2, 180, 60);
-	touch('pointermove', 2, 180, 20);
-	touch('pointerup', 1, 100, 60);
+it('drag: lifting the aiming thumb leaves the throttle held (#82 review)', () => {
+	withScheme('drag');
+	touch('pointerdown', 1, 150, 60);
+	touch('pointerdown', 2, 50, 60);
+	touch('pointermove', 2, 50, 20);
+	touch('pointerup', 1, 150, 60);
 	expect(input.sampleStep(16)).toMatchObject({ pitch: 0, yaw: 0, boost: true });
-	// The next finger down steers; the lever still holds boost.
-	touch('pointerdown', 3, 100, 60);
-	touch('pointermove', 3, 115, 60);
+	// The next finger down on the right aims; the left still holds boost.
+	touch('pointerdown', 3, 150, 60);
+	touch('pointermove', 3, 165, 60);
 	expect(input.sampleStep(16)).toMatchObject({ yaw: 1, boost: true });
 });
 
@@ -1523,14 +1523,14 @@ describe('strafing on the ground (#657)', () => {
 		expect(input.sampleStep(16)).toMatchObject({ yaw: 0, ground: { turn: -1, strafe: 0 } });
 	});
 
-	it('drag: the first finger strafes and the second turns', () => {
-		withScheme('drag', false);
-		touch('pointerdown', 1, 100, 60);
-		touch('pointermove', 1, 115, 60);
-		expect(input.sampleStep(16)).toMatchObject({ yaw: 1, ground: { turn: 0, strafe: 1 } });
-		touch('pointerdown', 2, 180, 60);
-		touch('pointermove', 2, 165, 60);
-		expect(input.sampleStep(16)).toMatchObject({ ground: { turn: -1, strafe: 1 } });
+	it('drag: the left half strafes and the right half turns', () => {
+		withScheme('drag');
+		touch('pointerdown', 1, 50, 60);
+		touch('pointermove', 1, 65, 60);
+		expect(input.sampleStep(16)).toMatchObject({ ground: { turn: 0, strafe: 1 } });
+		touch('pointerdown', 2, 150, 60);
+		touch('pointermove', 2, 135, 60);
+		expect(input.sampleStep(16)).toMatchObject({ yaw: -1, ground: { turn: -1, strafe: 1 } });
 	});
 
 	it('with ?strafe=off reads no ground, so A and D turn the machine as before', () => {

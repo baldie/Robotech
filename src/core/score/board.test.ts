@@ -67,7 +67,7 @@ describe('the relay refuses a run the game cannot make (#1589, light anti-cheat)
 	it('counts the foes the waves spawn: the lineup, then the endless waves up to the cap', () => {
 		expect(killsMost(1)).toBe(LINEUP[0]!.length);
 		expect(killsMost(3)).toBe(LINEUP.flat().length);
-		expect(killsMost(4)).toBe(LINEUP.flat().length + ENDLESS.first);
+		expect(killsMost(4)).toBe(LINEUP.flat().length + 4);
 		const far = killsMost(40) - killsMost(39);
 		expect(far).toBe(ENDLESS.cap);
 	});

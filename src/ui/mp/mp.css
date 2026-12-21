@@ -11,6 +11,11 @@
 	cursor: default;
 }
 
+/* Hidden until the relay answers, and while it cannot be reached (#2258). */
+.mp-row[hidden] {
+	display: none;
+}
+
 .mp-row-heading {
 	margin: 0;
 	font-size: var(--ui-step--1);

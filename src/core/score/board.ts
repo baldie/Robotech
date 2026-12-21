@@ -5,7 +5,7 @@
  * (src/server/scores) and the page (ui/settings/hiscores) run the same code.
  */
 import { TIERS } from '../combat/damage';
-import { ENDLESS, LINEUP } from '../waves/waves';
+import { WAVES, waveFoes, type Waves } from '../waves/waves';
 import { nameRefusal, type NameRefusal } from './vulgar';
 
 /** How many the relay keeps, how many the menu shows, a build label's most characters. */
@@ -107,16 +107,23 @@ export function tidyName(raw: string): string {
 	return raw.normalize('NFKC').replace(/\s+/g, ' ').trim();
 }
 
+/** Endless waves, for counting their foes: the seed only orders them, never how many. */
+const COUNTED: Waves = {
+	index: 0,
+	phase: 'fighting',
+	phaseMs: 0,
+	escorts: [],
+	endless: { seed: 0 }
+};
+
 /**
- * The most foes the waves spawn through wave `wave` (1 the first): the
- * lineup's, then each endless wave's, which grows by one up to the cap
- * (core/waves `endlessLineup`). Every kill is one of them.
+ * The most foes the waves spawn through wave `wave` (1 the first): each
+ * wave's count (core/waves `waveFoes`, up to the cap). Every kill is one of them.
  */
 export function killsMost(wave: number): number {
 	const n = Math.max(0, Math.floor(wave));
 	let most = 0;
-	for (let i = 0; i < Math.min(n, LINEUP.length); i++) most += LINEUP[i]!.length;
-	for (let k = 1; k <= n - LINEUP.length; k++) most += Math.min(ENDLESS.cap, ENDLESS.first + k - 1);
+	for (let i = 0; i < n; i++) most += waveFoes(WAVES, i, COUNTED).length;
 	return most;
 }
 

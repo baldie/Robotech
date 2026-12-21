@@ -5,22 +5,9 @@ import {
 	CATAPULT_STEAM_LOW_POWER,
 	catapultSteamPoint,
 	catapultSteamTuning,
-	emitCatapultSteam,
-	pickCatapultSteam
+	emitCatapultSteam
 } from './catapultSteam';
 import { PROMETHEUS_DECK, createIntro, defaultIntroTuning, stepIntro } from './launch';
-
-describe('pickCatapultSteam', () => {
-	it('is off by default and on for on/1/true', () => {
-		expect(pickCatapultSteam('')).toBe(false);
-		expect(pickCatapultSteam('?catapultsteam=off')).toBe(false);
-		expect(pickCatapultSteam('?catapultsteam=0')).toBe(false);
-		expect(pickCatapultSteam('?catapultsteam=nonsense')).toBe(false);
-		expect(pickCatapultSteam('?catapultsteam=on')).toBe(true);
-		expect(pickCatapultSteam('?catapultsteam=1')).toBe(true);
-		expect(pickCatapultSteam('?catapultsteam= TRUE ')).toBe(true);
-	});
-});
 
 describe('catapultSteamTuning', () => {
 	it('halves capacity on low power and fades over ~1.5s', () => {

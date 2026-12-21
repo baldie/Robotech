@@ -44,7 +44,7 @@ const radius = Math.min(PHONE.width, PHONE.height) * defaultTouchTuning.radiusFr
 
 /** The reticle a touch stick puts on the phone, held in the mode's play area. */
 function dragged(mode: keyof typeof LAYOUTS, dy: number) {
-	const steer: Finger = { dx: 0, dy, role: 'steer' };
+	const steer: Finger = { dx: 0, dy, role: 'right' };
 	const c = touchCommands(
 		{ scheme: 'drag', fingers: [steer], radius, tilt: null, throttle: 0.5 },
 		defaultTouchTuning

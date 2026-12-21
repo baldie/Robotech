@@ -616,11 +616,6 @@ export interface RoamRules {
 	 */
 	readonly climb?: false;
 	/**
-	 * Fixed aim per type (#2200, `?arrivals=gradual`): reaction, aim and awareness
-	 * never climb with edge, and red Miriya runs `SHARPEST` from her first wave.
-	 */
-	readonly fixedAim?: true;
-	/**
 	 * Officer and boss tactics (#910, guide/tactics): the ambush, the callout,
 	 * the siege, the cars, the sweep. Absent or null (`?tactics=off`): none.
 	 */
