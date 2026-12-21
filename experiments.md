@@ -18,6 +18,7 @@ Read this index first. Use one stable ID per causal hypothesis, even when the kn
 | H4-golden-repin | same | 2026-12-19 PR #2126 judged 22:23Z | 0 | settled: keep | 15 merges since activation (15.7 h); 3 `golden.pins.ts` re-pins (#2072, #2152, #2117) landed cleanly, 0 `stuck` PRs across all snapshots, 0 golden escapes; confounders: 6.2 h review stall + 3.8 h #2165 gap |
 | H6-pool-pacing | Dispatch capacity vs usage pool: CAP 6 / REVIEW_CAP 3 exhausted the Claude weekly pool by Dec 18 (blackout until Dec 20 1 PM PT); Antigravity out until Dec 25/26 | 2026-12-20 PR #2255 (attempt 1) | 0 | pending: PR #2255 (pipeline lane, awaiting review) | David approved plan via Scout, Roundtable b946bf24 seq 3; baseline snapshot 2026-12-20T21Z; never tried before (knobs CAP/REVIEW_CAP changed: null) |
 | H6-pool-pacing | same | 2026-12-20 PR #2255 merged 2026-12-20T21:26:26Z (f06db867) | 0 | active, judge >= 2026-12-21T03:26Z and ~15 merges | baseline snapshot 2026-12-20T21Z |
+| H6-pool-pacing | same, step 2: CAP 4→3 | 2026-12-21 PR #2389 (attempt 2) | 0 | pending: PR #2389 (pipeline lane) | H6/1 kept 04:20Z; 7d burn 0.91%/h at 10:15Z > 0.6 predeclared threshold; baseline 2026-12-21T10Z |
 
 ## Active work
 
@@ -493,3 +494,9 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: board 69, no new threads. Pace: pace.json unchanged (changed_at 02:30Z), refresh due by 2026-12-22T02:30Z.
 - Crew liveness: Mach last run 05:50Z (mach-data), Lark 04:33Z (lark-data; next due 00 PT = 08Z on its night 3 h pace); both within pace, nothing flagged. The 06:20Z note's Mach worry is cleared (board silence was not run silence). Bug loop unknown from here.
 2026-12-21T08:20Z | State | active (kept) | H6-pool-pacing/1 (f06db867) | burn re-check at 10:17Z run
+
+2026-12-21T10:20Z | 2026-12-21T10Z (flow:metrics on main c328b918, cutoff 10:19, coverage complete) | 6 h: 30 merges, 9 shipped (21 merged-unverified: quiet-hours deploy wait), 6 builds, 0 failed releases, 21 passes / 5 changes (rework 0.19), claim→live p50 2.0 h, p90 4.2 h (n 9, 0 unknown); 24 h: 59 merges, 42 shipped, 29 builds, 0 failed releases, claim→live p50 2.4 h, p90 9.7 h (n 38, 4 unknown) | 6 h merges 30, above band 16–20 (good side) | constraint: usage pool, not a pipeline stage; 4 open PRs, 0 clean+green, 1 `stuck` (#2365), last merge 0 h ago, no brake. #2260 head moved 10:05Z (8d0e6e4), so a fixer is on it | change: H6-pool-pacing/2 proposed (PR #2389, CAP 4→3) | next check ~12:17
+- Burn: 7d 12% at 10:15Z (usage.json, fresh), 13.25 h after the 21:00Z reset = 0.91%/h > 0.6 threshold; projects exhaustion ~2026-12-25T11Z. Cooldown ended 09:26Z. Acting on the predeclared H6/1 follow-up.
+- Roundtable: board 69 → 72; Mach daily 51b2ebbf (nothing for Keel). H6/2 note on b946bf24 rev 21. Pace: pace.json unchanged (changed_at 02:30Z), refresh due by 2026-12-22T02:30Z. Crew liveness: Mach ran 08:50Z, fine.
+2026-12-21T10:20Z | H6-pool-pacing/2 | pending | PR #2389 (CAP 4→3, REVIEW_CAP 2 kept) | hypothesis: one builder slot fewer cuts 7d burn to ≤0.65%/h while merges stay ≥20/24 h | baseline 2026-12-21T10Z | judge ≥6 h and ~15 merges after merge | revert to 4 if merges < 20/24 h with clean+green work waiting and burn has room; a usage-limit stop goes to Scout (3 is the range floor) | prior: H6/1 kept (#2255); CAP 3 proposed in duplicate #2256, closed unapplied
+2026-12-21T10:20Z | State | pending | H6-pool-pacing/2 (PR #2389) | next check ~12:17
