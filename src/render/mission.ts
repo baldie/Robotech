@@ -40,6 +40,7 @@ import type { CraftBurner, Exhaust } from './exhaust';
 import { FOE_THRUST, foeThrust } from '../core/exhaust/foeThrust';
 import { footJetNozzles, footJetThrust } from '../core/exhaust/footJets';
 import { STEP_MS } from '../core/loop';
+import { swapWhenReady } from './readySwap';
 
 /** What the beat sequencer puts in the world: the intruder and the breach. */
 export interface MissionView {
@@ -435,9 +436,11 @@ export function createMissionView(
 		const blue = foeCelMaterial(scene, null, undefined, 'ace');
 		const want = ace ? blue : plain;
 		// Only the map-less cel meshes swap; a textured foe's own colour map (the Torrak's) is left alone.
+		// The ace's shader is first made here, mid-fight: each mesh takes it once compiled (#2458),
+		// keeping the plain paint meanwhile rather than going blank. Called every frame, so it lands.
 		for (const mesh of meshes)
 			if ((mesh.material === plain || mesh.material === blue) && mesh.material !== want)
-				mesh.material = want;
+				swapWhenReady([mesh], want);
 	}
 
 	/** A model hung and posed under its pivot: a walker, or a flyer on legs of its own (#1289, Miriya). */
