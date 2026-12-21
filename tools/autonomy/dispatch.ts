@@ -87,7 +87,7 @@ import { parseOptions, talkLetter, TALK_TO_TOWER } from './verdict.ts';
 import {
 	codeSpans,
 	liveLease,
-	NAMES_DAVID,
+	waitsOnOwner,
 	prose,
 	ticketView,
 	TRUSTED_AUTHORS,
@@ -482,7 +482,7 @@ export function waitingOnDavid(input: {
 	for (const i of own) {
 		if (i.labels.includes('decision')) continue;
 		const h = holdMark(i);
-		if (!h || !NAMES_DAVID.test(h.reason)) continue;
+		if (!h || !waitsOnOwner(h.reason)) continue;
 		const linked = [
 			...new Set([
 				...(h.card !== undefined && isCard.has(h.card) ? [h.card] : []),

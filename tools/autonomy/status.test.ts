@@ -190,6 +190,38 @@ describe('state changes', () => {
 		});
 		expect(labelChanges({ kind: 'overtaken', by: 1 })).toEqual({ add: [], remove: [] });
 	});
+	const OWNER_ONLY = [
+		'Needs download: low-poly-sci-fi-station-modular-kit not found on disk (assets/private/x)',
+		'needs a download',
+		'upload the screenshot',
+		'provide the model file',
+		'supply a file for the kit',
+		'needs install of the toolchain',
+		'must buy the asset pack',
+		'sign in to Sketchfab',
+		'create an account on the site',
+		'needs access granted to the repo',
+		'waiting for approval',
+		'kit not found on disk',
+		'waiting on David',
+		'needs his OK'
+	];
+	const AGENT_SIDE = [
+		'after #12 merges',
+		'waits on #1771 to land',
+		'waiting on a perf measurement',
+		'ci is red on main',
+		'PR #55 is in review',
+		'blocked by the shadows sweep'
+	];
+	it.each(OWNER_ONLY)('refuses an owner-only hold with no card: %s', (reason) => {
+		expect(refuse({ kind: 'hold', reason })).toMatch(/card/);
+		expect(refuse({ kind: 'hold', reason, card: 7 })).toBeNull();
+	});
+	it.each(AGENT_SIDE)('allows an agent-side hold with no card: %s', (reason) => {
+		expect(refuse({ kind: 'hold', reason })).toBeNull();
+	});
+
 	it('refuses a hold on David with no card: every wait on David is a card', () => {
 		expect(refuse({ kind: 'hold', reason: 'deletes files: waiting on David' })).toMatch(/card/);
 		expect(refuse({ kind: 'hold', reason: 'needs his OK' })).toMatch(/card/);
