@@ -1791,8 +1791,9 @@ function grabStage(): StartStage[] {
 	const ahead = shotGrab(search);
 	return ahead === null ? [] : [{ kind: 'foes', count: 1, ahead }];
 }
+/** The chase's stages, and the grapple's pod (`grabStage`) on any start. */
 function chaseStages(): StartStage[] {
-	if (!startChase) return [];
+	if (!startChase) return grabStage();
 	const stages: StartStage[] = [];
 	const repair = repairPoseKind(search);
 	if (repair) {
@@ -1850,7 +1851,7 @@ function chaseStages(): StartStage[] {
 	// `?shotkills=N` (#1589, capture only; `sim`): N grunts already down, for the score.
 	const kills = shotKills(search);
 	if (kills) stages.push({ kind: 'tally', kills });
-	return stages;
+	return [...stages, ...grabStage()];
 }
 /**
  * `?shotcam=` (#1315, capture and debug only; `view`): the eye that draws aimed
@@ -2029,8 +2030,8 @@ function arrivalStart(stages: readonly StartStage[]): RunStart {
 }
 let run = begin(
 	startArriving
-		? arrivalStart([...spareStage(), ...chaseStages(), ...grabStage()])
-		: { from: 'title', speed: 0, stages: [...spareStage(), ...chaseStages(), ...grabStage()] }
+		? arrivalStart([...spareStage(), ...chaseStages()])
+		: { from: 'title', speed: 0, stages: [...spareStage(), ...chaseStages()] }
 );
 seekingSpare = (spareStaged(search) && !!run.hangar?.bay) || spareDeckStaged(search) === 'foot';
 dollsOut = (p) => dollShown(run, p);
@@ -3584,8 +3585,7 @@ function replayStart(back: boolean): RunStart {
 	// It draws on from where the run before it stopped (#1980): new supplies, as every retry.
 	const draw = run.draw ?? 0;
 	if (back) return { from: 'arrival', speed: entrySpeed, stages: spareStage(), draw };
-	if (startArriving)
-		return { ...arrivalStart([...chaseStages(), ...spareStage(), ...grabStage()]), draw };
+	if (startArriving) return { ...arrivalStart([...chaseStages(), ...spareStage()]), draw };
 	return { from: 'deck', speed: 0, stages: [...spareStage(), ...grabStage()], draw };
 }
 /**
