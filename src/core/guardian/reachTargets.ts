@@ -30,19 +30,21 @@ import {
 } from '../city/protoculture';
 import type { WindowDoll } from '../city/windowDolls';
 import type { Vec3 } from '../math';
+import type { DollOpen } from '../onfoot/protoculture';
 import { REACH_AT, type ReachTarget } from './reach';
 
 /** The protoculture a finder reads (core/onfoot/protoculture). */
+/**
+ * Where the dolls lie, taken or not (#2425): which are still to take is the
+ * run's word, handed to the finder as `open` (core/run `dollShown`).
+ */
 export interface ReachSource {
 	/** A building's pickups if placed already, else null. */
-	known(building: number): readonly Pickup[] | null;
-	/** Those out on rubble within `reach` m on plan of (x, z). */
-	loose(x: number, z: number, reach: number): readonly Pickup[];
-	readonly collected: ReadonlySet<string>;
-	/** The window dolls (#1483), collected or not; absent: none. */
+	placed(building: number): readonly Pickup[] | null;
+	/** Those out on rubble within `reach` m on plan of (x, z), nearest first. */
+	rubble(x: number, z: number, reach: number): readonly Pickup[];
+	/** The window dolls (#1483); absent: none. */
 	windows?(): readonly WindowDoll[];
-	/** Whether a doll is in the city now (#1822, the Endless economy's arrivals); absent, every one. */
-	shown?(p: { readonly id: string; readonly building: number }): boolean;
 }
 
 /** A doll's middle, where the hand closes on it (#2272): over its spot, half its height over its hover. */
@@ -109,8 +111,11 @@ interface Held {
 	readonly floors: readonly { readonly y: number; readonly outline: readonly XZ[] }[];
 }
 
-/** What a machine at `from` could reach in for within `radius` m on plan. */
-export type ReachFinder = (from: Vec3, radius: number) => ReachTarget[];
+/**
+ * What a machine at `from` could reach in for within `radius` m on plan, of
+ * the dolls `open` says are still to take (#2425).
+ */
+export type ReachFinder = (from: Vec3, radius: number, open: DollOpen) => ReachTarget[];
 
 const lotDistance = (r: { x0: number; x1: number; z0: number; z1: number }, x: number, z: number) =>
 	Math.hypot(Math.max(r.x0 - x, 0, x - r.x1), Math.max(r.z0 - z, 0, z - r.z1));
@@ -144,7 +149,7 @@ export function createReachFinder(
 		}
 		return h;
 	};
-	return (from, radius) => {
+	return (from, radius, open) => {
 		const found = source();
 		if (!found) return [];
 		const out: ReachTarget[] = [];
@@ -154,14 +159,13 @@ export function createReachFinder(
 			if (!b || lotDistance(b.lot, from.x, from.z) > radius || fallen(id)) continue;
 			const h = inside(id);
 			// Its own floors once placed, else the guess.
-			const placed = found.known(id);
+			const placed = found.placed(id);
 			const floors = placed
 				? placed.map((p) => ({ id: p.id, floor: p.floor }))
 				: h.guess.map((floor) => ({ id: `${id}.${floor}`, floor }));
 			for (const { id: pid, floor } of floors) {
-				if (found.collected.has(pid)) continue;
-				// Not come yet (#1822), or a rooftop doll (`floor` -1): taken by setting down beside it.
-				if (floor < 0 || (found.shown && !found.shown({ id: pid, building: id }))) continue;
+				// Taken, not come yet (#1822), or a rooftop doll (`floor` -1): taken by setting down beside it.
+				if (floor < 0 || !open({ id: pid, building: id })) continue;
 				const f = h.floors[floor];
 				if (!f) continue;
 				const wall = nearestOnOutline(f.outline, from.x, from.z);
@@ -189,19 +193,20 @@ export function createReachFinder(
 			}
 		}
 		for (const d of found.windows?.() ?? []) {
-			if (found.collected.has(d.id) || fallen(d.building)) continue;
+			if (!open(d) || fallen(d.building)) continue;
 			const b = layout.buildings[d.building];
 			if (!b || lotDistance(b.lot, from.x, from.z) > radius) continue;
 			out.push(windowTarget(d));
 		}
-		for (const p of found.loose(from.x, from.z, radius))
-			out.push({
-				id: p.id,
-				kind: 'protoculture',
-				through: 'rubble',
-				hand: dollMiddle(p),
-				building: p.building
-			});
+		for (const p of found.rubble(from.x, from.z, radius))
+			if (open(p))
+				out.push({
+					id: p.id,
+					kind: 'protoculture',
+					through: 'rubble',
+					hand: dollMiddle(p),
+					building: p.building
+				});
 		return out;
 	};
 }

@@ -830,12 +830,12 @@ export interface RunRules {
 	 */
 	readonly reach?: {
 		/** `open` says which dolls are still to take (#2425, core/run `dollShown`). */
-		readonly targets: (at: Vec3, radius: number, open?: DollOpen) => readonly ReachTarget[];
+		readonly targets: (at: Vec3, radius: number, open: DollOpen) => readonly ReachTarget[];
 		/**
 		 * The window dolls still to take (#1483, city/windowDolls): what
 		 * glints, and the cut's eye for each. Absent: none.
 		 */
-		readonly windows?: (open?: DollOpen) => readonly WindowDoll[];
+		readonly windows?: (open: DollOpen) => readonly WindowDoll[];
 	} | null;
 	/**
 	 * Protoculture pickups (#361, #2425): where they lie, for the step to pick
@@ -1363,8 +1363,8 @@ export interface RunStep {
 	readonly barrage?: BarrageView;
 	/**
 	 * A Battloid's hand closed on a pickup this step (#701, guardian/reach):
-	 * the tape is taken here (`cassette`); protoculture is the city's to
-	 * collect (main.ts, core/onfoot/protoculture `take`).
+	 * the tape is taken here (`cassette`); protoculture is picked up by the
+	 * step's `pickedUp` (#2425).
 	 */
 	readonly reached?: ReachTarget;
 	/**
@@ -1408,8 +1408,7 @@ export interface RunStep {
 	};
 	/**
 	 * A Guardian or Battloid set down beside a rooftop doll this step (#1822):
-	 * its id, for the page's protoculture to take (core/onfoot/protoculture
-	 * `take`), which pays it through the `collect` act.
+	 * its id, which the step picks up (`pickedUp`, #2425).
 	 */
 	readonly roofDoll?: string;
 	/**
@@ -1727,6 +1726,13 @@ export function stepReads(run: Run, rules: RunRules): { stick: boolean; skip: bo
 }
 
 export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
+	const step = stepped(run, input, rules);
+	// What the pilot walked into or a hand closed on (#2425), on every path the step took.
+	return step.over ? step : pickedUp(step, rules);
+}
+
+/** The step, all but its pickups (`stepRun`). */
+function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 	// Every foe carries its id before anything saves a reference to it (#1540).
 	run = stampFoes(run);
 	// The run over (#1590): said once, then held as below.
@@ -3902,9 +3908,38 @@ function shop(step: RunStep, input: RunInput, rules: RunRules): RunStep {
  * as `collectDoll` pays it, and said in `collected`.
  */
 export function pickedUp(step: RunStep, rules: RunRules): RunStep {
-	void rules;
-	return step;
+	const { run } = step;
+	const source = rules.pickups?.source ?? null;
+	const found: PickedUp[] = [];
+	const hand = step.reached?.kind === 'protoculture' ? step.reached : null;
+	if (hand) found.push({ id: hand.id, kind: source?.kindOf(hand.id) ?? 'crystal', at: hand.hand });
+	if (step.roofDoll) {
+		const s = rules.dolls?.spots.find((d) => d.id === step.roofDoll);
+		const at = s ? { x: s.x, y: s.y, z: s.z } : run.craft.position;
+		found.push({ id: step.roofDoll, kind: source?.kindOf(step.roofDoll) ?? 'roof', at });
+	}
+	// On foot (not driving, not on the tram): what the soles walk into.
+	const walking = playerModeOf(run) === 'foot' && !run.drive && !run.tramRide && !run.death.mia;
+	const feet = walking ? bodyAt(run) : null;
+	if (source && feet)
+		for (const p of source.within(feet.x, feet.y, feet.z))
+			if (dollShown(run, p)) found.push({ id: p.id, kind: p.kind, at: { x: p.x, y: p.y, z: p.z } });
+	if (!found.length) return step;
+	let next = run;
+	const picked: PickedUp[] = [];
+	for (const p of found) {
+		if (next.collected?.includes(p.id)) continue;
+		next = { ...collectDoll(next, rules, p.id), collected: [...(next.collected ?? []), p.id] };
+		picked.push(p);
+	}
+	return picked.length ? { ...step, run: next, collected: picked } : step;
 }
+
+/** Whether a doll is still to take in `run` (#2425): `dollShown`, for reach and the window dolls. */
+export const dollOpen =
+	(run: Run): DollOpen =>
+	(p) =>
+		dollShown(run, p);
 
 /**
  * A doll picked up (#361, #1616, #1822): its worth into the wallet with the
@@ -3921,11 +3956,16 @@ export function collectDoll(run: Run, rules: RunRules, id = ''): Run {
 	};
 }
 
-/** Whether doll `p` is in the city now (#1822): always without the economy's order. */
+/**
+ * Whether doll `p` is in the city now (#1822): always without the economy's
+ * order, and never once the run has picked it up (#2425).
+ */
 export function dollShown(
 	run: Run,
 	p: { readonly id: string; readonly building: number }
 ): boolean {
+	// Picked up already (#2425): gone for the rest of the run.
+	if (run.collected?.includes(p.id)) return false;
 	return !run.dolls || dollOut(run.dolls, p);
 }
 
@@ -4012,7 +4052,7 @@ const ROOF_TAKE = { plan: 7, over: 12 } as const;
 
 /**
  * A Guardian or Battloid set down on a roof beside a rooftop doll that is
- * out and not yet taken (#1822): its id for the page to take, once a step.
+ * out and not yet taken (#1822): its id for `pickedUp` to take (#2425).
  */
 function roofDollReach(step: RunStep, rules: RunRules): RunStep {
 	const { run } = step;
@@ -5579,7 +5619,7 @@ export function reachNow(run: Run, rules: RunRules): ReachTarget | null {
 		at.y - tuningAt(guardian.tuning, mode.stand, mode.park, mode.crouch ?? 0).footHeight;
 	// The hand full (#918): the discs stay on their shelves.
 	const tapes = heldBy(run, rules) ? [] : tapeTargets(run, rules);
-	const city = rules.reach?.targets(at, tuning.arm) ?? [];
+	const city = rules.reach?.targets(at, tuning.arm, dollOpen(run)) ?? [];
 	const targets = tapes.length ? [...city, ...tapes] : city;
 	if (!targets.length) return null;
 	return reachOffer(
@@ -5628,7 +5668,7 @@ function windowReach(was: Run, step: RunStep, rules: RunRules): RunStep {
 	const aligned = alignWindowReach(reach.target.window, step.run.craft.position);
 	const craft = { ...step.run.craft, ...aligned };
 	if (!playsCutScenes(rules)) return { ...step, run: { ...step.run, craft } };
-	const doll = rules.reach?.windows?.().find((d) => d.id === reach.target.id);
+	const doll = rules.reach?.windows?.(dollOpen(step.run)).find((d) => d.id === reach.target.id);
 	if (!doll) return { ...step, run: { ...step.run, craft } };
 	return {
 		...step,

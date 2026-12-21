@@ -325,12 +325,11 @@ function reachRules(data: CityRulesData, sim: CitySim, built: CityBuilt): CityRe
 	if (!targets) {
 		finders.set(source, (targets = createReachFinder(sim.layout, () => source, fallen)));
 	}
-	// Window dolls (#1483, on for all since #1778): the ones still behind their glass,
-	// in a building still standing (#1619): a fallen one's doll is on its rubble.
+	// Window dolls (#1483, on for all since #1778): the ones still behind their glass, by the
+	// run's word (#2425), in a building still standing (#1619): a fallen one's doll is on its rubble.
 	return {
 		targets,
-		windows: () =>
-			source.windows().filter((d) => !source.collected.has(d.id) && !fallen(d.building))
+		windows: (open) => source.windows().filter((d) => open(d) && !fallen(d.building))
 	};
 }
 

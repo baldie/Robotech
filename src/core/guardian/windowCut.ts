@@ -18,6 +18,7 @@
  */
 import { windowGlints, type WindowDoll, type WindowSpot } from '../city/windowDolls';
 import { clamp, smoothstep, type Quat, type Vec3 } from '../math';
+import type { DollOpen } from '../onfoot/protoculture';
 
 /* Pacing guesses (taste:pacing, #1483): about two seconds, not yet seen by David. */
 export const WINDOW_CUT = {
@@ -161,11 +162,14 @@ export function glintsNow(
 		readonly foot: unknown;
 		readonly mode?: { readonly reach?: { readonly target: { readonly id: string } } } | null;
 	},
-	rules: { readonly reach?: { readonly windows?: () => readonly WindowDoll[] } | null }
+	rules: {
+		readonly reach?: { readonly windows?: (open: DollOpen) => readonly WindowDoll[] } | null;
+	},
+	open: DollOpen
 ): Vec3[] {
 	// Not the one the hand is going in for: its moment is the punch.
 	const reaching = run.mode?.reach?.target.id;
-	const dolls = (rules.reach?.windows?.() ?? []).filter((d) => d.id !== reaching);
+	const dolls = (rules.reach?.windows?.(open) ?? []).filter((d) => d.id !== reaching);
 	return windowGlints(dolls, new Set(), !!run.foot);
 }
 
@@ -175,7 +179,10 @@ export function glintsNow(
  */
 export function dollsShown(
 	run: { readonly foot: unknown },
-	rules: { readonly reach?: { readonly windows?: () => readonly WindowDoll[] } | null }
+	rules: {
+		readonly reach?: { readonly windows?: (open: DollOpen) => readonly WindowDoll[] } | null;
+	},
+	open: DollOpen
 ): readonly WindowDoll[] {
-	return run.foot ? [] : (rules.reach?.windows?.() ?? []);
+	return run.foot ? [] : (rules.reach?.windows?.(open) ?? []);
 }

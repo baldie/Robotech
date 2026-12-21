@@ -1,9 +1,9 @@
 /**
- * Protoculture on foot (#361): what is in the building the pilot is in, and
- * what they have picked up this run. Collecting is walking within `REACH` of
- * one: it is gone, a `collected` event says which, and it stays gone until the
- * run starts over (`reset`). Nothing counts them: no meter, no effect.
- * Engine-free.
+ * Protoculture on foot (#361): where it lies, in the buildings, behind their
+ * windows, on their roofs and out on rubble. Collecting is walking within
+ * `REACH` of one, and since #2425 that is the run's step (core/run
+ * `pickedUp`, `Run.collected`): this says only where they are, and mirrors
+ * the run's picks for the views. Engine-free.
  */
 import type { Interior } from '../city/interior';
 import { pickupsSteps, type Pickup, type PickupKind } from '../city/protoculture';
@@ -25,12 +25,7 @@ const SAME_FLOOR = 1.5;
 export type DollOpen = (p: Pick<Pickup, 'id' | 'building'>) => boolean;
 
 /** Where the pickups lie (#2425): what the step reads. What is taken is the run's. */
-export type PickupSource = Pick<Protoculture, 'in' | 'within' | 'kindOf'>;
-
-export interface Collected {
-	readonly id: string;
-	readonly kind: PickupKind;
-}
+export type PickupSource = Pick<Protoculture, 'in' | 'within' | 'kindOf' | 'placed' | 'rubble'>;
 
 export interface Protoculture {
 	/** A building's pickups, collected or not. Built the first time it is asked for. */
@@ -41,6 +36,10 @@ export interface Protoculture {
 	 * whether one is taken is the run's (`Run.collected`, core/run `pickedUp`).
 	 */
 	within(x: number, y: number, z: number): Pickup[];
+	/** A building's pickups if placed already, else null, taken or not (#2425): for the step and reach. */
+	placed(building: number): readonly Pickup[] | null;
+	/** Every pickup out on rubble within `reach` m on plan of (x, z), taken or not, nearest first (#2425). */
+	rubble(x: number, z: number, reach: number): Pickup[];
 	/** What pickup `id` is (#2425): a crystal unless placed as something else. */
 	kindOf(id: string): PickupKind;
 	/**
@@ -59,17 +58,7 @@ export interface Protoculture {
 	warm(building: number, inside: Interior, budgetMs: number, now?: () => number): boolean;
 	/** The pickups in a building still to collect. */
 	left(building: number): Pickup[];
-	/** The pilot (feet at x, y, z) is here: collects what is within reach, and returns it. */
-	step(x: number, y: number, z: number): Pickup[];
-	/**
-	 * Taken by its id from outside the building (#701): a Battloid's hand
-	 * through a window or a door, or off the rubble. Collected, and its
-	 * `collected` event fired; false if it was collected already.
-	 */
-	take(id: string): boolean;
-	/** Called on every `collected` event; returns the way to stop listening. */
-	on(event: 'collected', listener: (e: Collected) => void): () => void;
-	/** The ids picked up this run. */
+	/** The ids picked up this run, as last mirrored from the run (`mirror`): for the views. */
 	readonly collected: ReadonlySet<string>;
 	/**
 	 * A building fell (#531): these of its pickups lie out on its rubble now
@@ -78,7 +67,7 @@ export interface Protoculture {
 	scatter(pickups: readonly Pickup[]): void;
 	/** Those on the rubble still to collect within `reach` m on plan of (x, z), nearest first. */
 	loose(x: number, z: number, reach: number): Pickup[];
-	/** A new run, or a restart pass: they are all back, and the buildings stand. */
+	/** A new run, or a restart pass: the rubble's are gone, the buildings stand, the mirror empties. */
 	reset(): void;
 	/**
 	 * The window dolls (#1483, city/windowDolls), collected or not: on foot
@@ -142,12 +131,18 @@ export function createProtoculture(
 	let gate: ((p: Pick<Pickup, 'id' | 'building'>) => boolean) | null = null;
 	const shown = (p: Pick<Pickup, 'id' | 'building'>) => !gate || gate(p);
 	const built = new Map<number, readonly Pickup[]>();
+	/** The run's picks, mirrored for the views (#2425). */
 	const collected = new Set<string>();
-	const listeners = new Set<(e: Collected) => void>();
 	/** Out on the rubble (#531). */
 	const thrown: Pickup[] = [];
 	/** Placed in part, ahead of need (#675): finished where they are wanted. */
 	const placing = new Map<number, Generator<void, Pickup[], void>>();
+	const rubble = (x: number, z: number, reach: number): Pickup[] =>
+		thrown
+			.map((p) => ({ p, d: Math.hypot(p.x - x, p.z - z) }))
+			.filter(({ d }) => d <= reach)
+			.sort((a, b) => a.d - b.d)
+			.map(({ p }) => p);
 	const inBuilding = (id: number) => {
 		let list = built.get(id);
 		if (!list) {
@@ -190,57 +185,33 @@ export function createProtoculture(
 			} while (now() - t0 < budgetMs);
 			return false;
 		},
-		within: () => [],
-		kindOf: () => 'crystal',
-		mirror() {},
+		within(x, y, z) {
+			const near = (p: Pickup) =>
+				Math.abs(y - p.y) <= SAME_FLOOR && Math.hypot(x - p.x, z - p.z) <= REACH;
+			const out: Pickup[] = [];
+			for (const id of world.at(x, z, 0)) for (const p of inBuilding(id)) if (near(p)) out.push(p);
+			for (const p of thrown) if (near(p) && !out.includes(p)) out.push(p);
+			return out;
+		},
+		kindOf: (id) =>
+			thrown.find((p) => p.id === id)?.kind ??
+			windowList?.find((p) => p.id === id)?.kind ??
+			roofList?.find((p) => p.id === id)?.kind ??
+			[...built.values()].flat().find((p) => p.id === id)?.kind ??
+			'crystal',
+		mirror(ids) {
+			if (ids.length === collected.size && ids.every((id) => collected.has(id))) return;
+			collected.clear();
+			for (const id of ids) collected.add(id);
+		},
 		left: (id) => inBuilding(id).filter((p) => !collected.has(p.id) && shown(p)),
-		step(x, y, z) {
-			const got: Pickup[] = [];
-			for (const id of world.at(x, z, 0))
-				for (const p of inBuilding(id)) {
-					if (collected.has(p.id) || !shown(p) || Math.abs(y - p.y) > SAME_FLOOR) continue;
-					if (Math.hypot(x - p.x, z - p.z) > REACH) continue;
-					collected.add(p.id);
-					got.push(p);
-				}
-			for (const p of thrown) {
-				if (collected.has(p.id) || !shown(p) || Math.abs(y - p.y) > SAME_FLOOR) continue;
-				if (Math.hypot(x - p.x, z - p.z) > REACH) continue;
-				collected.add(p.id);
-				got.push(p);
-			}
-			for (const p of got) for (const l of listeners) l({ id: p.id, kind: p.kind });
-			return got;
-		},
-		take(id) {
-			if (collected.has(id)) return false;
-			const building = Number(id.split('.')[0]);
-			if (!shown({ id, building })) return false;
-			collected.add(id);
-			const kind =
-				thrown.find((p) => p.id === id)?.kind ??
-				windowList?.find((p) => p.id === id)?.kind ??
-				roofList?.find((p) => p.id === id)?.kind ??
-				[...built.values()].flat().find((p) => p.id === id)?.kind ??
-				'crystal';
-			for (const l of listeners) l({ id, kind });
-			return true;
-		},
-		on(_, listener) {
-			listeners.add(listener);
-			return () => listeners.delete(listener);
-		},
 		collected,
 		scatter(pickups) {
 			for (const p of pickups) if (!thrown.some((t) => t.id === p.id)) thrown.push(p);
 		},
-		loose(x, z, reach) {
-			return thrown
-				.map((p) => ({ p, d: Math.hypot(p.x - x, p.z - z) }))
-				.filter(({ p, d }) => d <= reach && !collected.has(p.id) && shown(p))
-				.sort((a, b) => a.d - b.d)
-				.map(({ p }) => p);
-		},
+		placed: (id) => built.get(id) ?? null,
+		rubble,
+		loose: (x, z, reach) => rubble(x, z, reach).filter((p) => !collected.has(p.id) && shown(p)),
 		reset() {
 			collected.clear();
 			thrown.length = 0;
