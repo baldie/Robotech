@@ -34,7 +34,8 @@ import '@babylonjs/core/Shaders/ShadersInclude/bonesDeclaration';
 import '@babylonjs/core/Shaders/ShadersInclude/bonesVertex';
 import { CITY, type CityLayout } from '../../core/city/layout';
 import { castReachOf } from '../../core/city/budget';
-import { craftMeshes, pilotCaster, playerFocus } from '../casters';
+import { craftMeshes, pilotCaster, playerFocus, remoteCasters } from '../casters';
+import { pilotGroup } from './pilotGroup';
 import { WORLD_GROUP } from '../groups';
 import {
 	buildingFeet,
@@ -76,7 +77,6 @@ import {
 	FOE_BUDGET,
 	FOE_BUDGET_LOW_POWER,
 	lightMatrix,
-	PILOT_MAP,
 	pilotMapFor
 } from './shadowMath';
 
@@ -330,6 +330,9 @@ export function createShadowRig(
 	}
 	const foeBox = new Float32Array(16);
 	const inSquare = inSquareOf(foeBox);
+	/** This frame's pilots in the pilot's own map (#2344): no cascade draws them. */
+	let pilotMapped: ReadonlySet<AbstractMesh> = new Set();
+	const inSquareUnmapped = (m: AbstractMesh) => !pilotMapped.has(m) && inSquare(m);
 	const foeList: AbstractMesh[] = [];
 	const worldList: AbstractMesh[] = [];
 
@@ -365,8 +368,9 @@ export function createShadowRig(
 					if (inSquare(m)) list.push(m);
 				}
 			}
-			// The enemies whose box reaches this cascade's square.
-			for (const m of gatherFoeCasters(scene, focus, foeBudget, foeList, inSquare)) {
+			// The enemies whose box reaches this cascade's square; the other players'
+			// pilots the pilot's map draws (#2344) left out, or they cast twice.
+			for (const m of gatherFoeCasters(scene, focus, foeBudget, foeList, inSquareUnmapped)) {
 				castFoe(m);
 				list.push(m);
 			}
@@ -409,7 +413,11 @@ export function createShadowRig(
 	// The pilot on foot (#935): a small map of the pilot alone, square on the
 	// light round their middle. Its own, so a walking pilot redraws a few
 	// thousand triangles into 256² texels, and the cascades not at all.
-	const pilotSpec = cascades.length ? pilotMapFor(lowPower) : null;
+	const pilotFixed = cascades.length ? pilotMapFor(lowPower) : null;
+	/** The pilot map's square this frame: a lone pilot's, widened for others beside them (#2344). */
+	const pilotSpec: { size: number; half: number; bias: number } | null = pilotFixed
+		? { ...pilotFixed }
+		: null;
 	const pilotMatrix = Matrix.Identity();
 	const pilotRaw = new Float32Array(16);
 	const pilotInfo = pilotSpec
@@ -462,26 +470,37 @@ export function createShadowRig(
 	}
 	let pilotStale = true;
 
-	/** This frame's pilot, into the list and the matrix; false with nobody on foot. */
+	/**
+	 * This frame's pilots, into the list and the matrix; false with nobody on
+	 * foot. The local pilot, and the other players' pilots standing near
+	 * (#2344, pilotGroup.ts): left to the cascades, theirs was a smudge.
+	 */
 	function gatherPilot(): boolean {
 		pilotList.length = 0;
 		pilotDrawn.length = 0;
-		const pilot = pilotCaster(scene);
-		if (!pilot || !pilotSpec || !pilotMap) return false;
-		for (const mesh of pilot.meshes) {
-			if (mesh.isDisposed() || mesh.getTotalVertices() === 0) continue;
-			if (!pilotCasting.has(mesh)) {
-				pilotCasting.add(mesh);
-				pilotMap.setMaterialForRendering(mesh, skinCaster);
+		pilotMapped = new Set();
+		if (!pilotSpec || !pilotMap) return false;
+		const group = pilotGroup(pilotCaster(scene), remoteCasters(scene), focus);
+		if (!group) return false;
+		for (const pilot of group.members)
+			for (const mesh of pilot.meshes) {
+				if (mesh.isDisposed() || mesh.getTotalVertices() === 0) continue;
+				if (!pilotCasting.has(mesh)) {
+					pilotCasting.add(mesh);
+					mesh.onDisposeObservable.addOnce(() => pilotCasting.delete(mesh));
+					pilotMap.setMaterialForRendering(mesh, skinCaster);
+				}
+				pilotList.push(mesh);
+				pilotDrawn.push({ mesh, world: mesh.computeWorldMatrix().m });
 			}
-			pilotList.push(mesh);
-			pilotDrawn.push({ mesh, world: mesh.computeWorldMatrix().m });
-		}
 		if (!pilotList.length) return false;
-		pilotPose = pilot.pose;
-		center[0] = pilot.x;
-		center[1] = pilot.y + PILOT_MAP.middle;
-		center[2] = pilot.z;
+		pilotMapped = group.meshes;
+		pilotPose = group.pose;
+		center[0] = group.center[0];
+		center[1] = group.center[1];
+		center[2] = group.center[2];
+		pilotSpec.half = group.half;
+		pilotInfo.y = (2 * group.half) / pilotSpec.size;
 		lightMatrix(pilotRaw, look.key, center, pilotSpec);
 		Matrix.FromArrayToRef(pilotRaw, 0, pilotMatrix);
 		return true;
@@ -549,12 +568,8 @@ export function createShadowRig(
 	const before = scene.onBeforeRenderTargetsRenderObservable.add(() => {
 		if (!drawing || decided === scene.getFrameId()) return;
 		decided = scene.getFrameId();
-		maps.forEach((map, i) => {
-			const drawn = gathers[i]!();
-			const changed = states[i]!.changed(raw[i]!, edits, drawn);
-			setAttached(changed || stale[i]!, map);
-		});
-		// The pilot's map (#935): drawn when the pilot moved or took another pose, else kept.
+		// The pilot's map (#935): drawn when a pilot in it moved or took another pose, else kept.
+		// Gathered first: the cascades leave out the other players' pilots it draws (#2344).
 		if (pilotMap) {
 			const on = gatherPilot();
 			pilotInfo.w = on ? 1 : 0;
@@ -562,6 +577,11 @@ export function createShadowRig(
 			const changed = on && pilotState.changed(pilotRaw, pilotPose, pilotDrawn);
 			setAttached(on && (changed || pilotStale), pilotMap);
 		}
+		maps.forEach((map, i) => {
+			const drawn = gathers[i]!();
+			const changed = states[i]!.changed(raw[i]!, edits, drawn);
+			setAttached(changed || stale[i]!, map);
+		});
 	});
 
 	const rig: ShadowRig = {

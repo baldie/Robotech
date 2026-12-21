@@ -456,8 +456,19 @@ export function createPilotView(
 				contact.material.setFloat('alpha', under.alpha);
 			}
 		}
-		// A remote pilot casts through its remote caster: hidden, its meshes draw in no pass.
-		if (remoteCaster) return;
+		// A remote pilot casts through its remote caster: hidden, its meshes draw in no
+		// pass; shown, it stands on the caster for the pilot's fine map (#2344).
+		if (remoteCaster) {
+			if (!pose || !drawn || pose.seat) {
+				lastPose = null;
+				remoteCaster.place(null);
+				return;
+			}
+			if (!lastPose || !samePose(lastPose, pose)) poseStamp++;
+			lastPose = pose;
+			remoteCaster.place({ meshes, x: pose.x, y: pose.y, z: pose.z, pose: poseStamp });
+			return;
+		}
 		// Sat in a car (#1333, core's run.drive.seat), the car casts and the
 		// pilot does not (#1492): back on their feet, the shadow comes back.
 		if (!pose || pose.seat) {
