@@ -296,12 +296,12 @@ ${COVER_AT}
 		}
 	}
 #ifdef GLINTS
-	// Glass, and painted metal only where it faces up (a car's roof, #2415), catch them; a charred or wrecked one never.
+	// Glass, and a car's paint only where it faces up (its roof, #2415), catch them; a charred or wrecked one never.
 	float shine = 0.0;
 #ifdef GLASS
 	shine = 1.0;
 #endif
-#ifdef SLOT_TINT
+#if defined(SLOT_TINT) && defined(CAR_ROOF)
 	shine = max(shine, 0.8 * step(0.5, vPaint.a) * smoothstep(0.7, 0.9, n.y));
 #endif
 #ifdef CHAR
