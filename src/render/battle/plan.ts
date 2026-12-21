@@ -48,8 +48,8 @@ export interface BattleFront {
 	 */
 	readonly scale: number;
 	readonly hero?: HeroShip;
-	/** Missile launchers firing salvos (#197, salvos.ts), RDF and Zentraedi in turn; 2 when omitted. */
-	readonly salvos?: number;
+	/** Guns firing laser volleys (#2236, lasers.ts), RDF and Zentraedi in turn; 2 when omitted. */
+	readonly volleys?: number;
 }
 
 export interface BattleLook {
@@ -127,7 +127,7 @@ export const LOOKS: Readonly<Record<BattleId, BattleLook>> = {
 				spread: [36, 8],
 				scale: 1.8,
 				hero: { x: 12, y: 3, size: 26, roll: -0.05 },
-				salvos: 3
+				volleys: 3
 			},
 			{
 				centre: OPENING_FRONT_CENTRE,
@@ -159,7 +159,7 @@ export const LOOKS: Readonly<Record<BattleId, BattleLook>> = {
 				spread: [40, 9],
 				scale: 2.2,
 				hero: { x: 9, y: 4, size: 38, roll: -0.05 },
-				salvos: 3
+				volleys: 3
 			},
 			{
 				centre: OPENING_FRONT_CENTRE,
