@@ -77,6 +77,7 @@ import { createCityProps } from './props';
 import { createShadowRig } from './shadowRig';
 import { pickCelShadows, pickShadowMood } from './shadowLook';
 import { pickGlints, pickInkDepth } from './sheen';
+import { pickCityAo } from './ambient';
 import { dimUnderCover, setCover } from './cover';
 import { coveredSpaces } from '../../core/city/covered';
 import type { InteriorDebug } from './interiorDebug';
@@ -436,15 +437,23 @@ export function loadCityBiome(
 	// The UN Spacy depots (#446): where they stand; their fittings built when a run asks.
 	const masts = pickDepotMast(search);
 	const depots = depotKit(scene, layout, look, pickRepairKit(search), masts);
+	// City shading (#2303, card #2298): today's, A baked into the contact field, or B SSAO (PC only).
+	const cityAo = pickCityAo(search, lowPower);
 	const rig = pickCityShadows(search)
 		? createShadowRig(scene, layout, {
 				lowPower,
 				look,
 				masts,
 				mood: pickShadowMood(search),
-				cel: pickCelShadows(search)
+				cel: pickCelShadows(search),
+				bakedAo: cityAo === 'baked'
 			})
 		: null;
+	// City shading B (#2303): half-resolution SSAO on a PC, its own chunk so today's city loads none of it.
+	if (cityAo === 'ssao')
+		void import('./ssaoView').then(({ createCitySsao }) =>
+			createCitySsao(scene, scene.activeCamera)
+		);
 	// City breakables (#224): whether the street's props break. They are instances
 	// either way (#412): the shell never bakes a street object a kit draws.
 	const breakable = pickBreakables(search);

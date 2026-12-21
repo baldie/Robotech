@@ -64,6 +64,7 @@ import { cityRigCasts } from '../shadowPolicy';
 import { castFocus } from './shadowFocus';
 import { MapState, type Drawn } from './shadowRefresh';
 import { shadowTone, type ShadowMood } from './shadowLook';
+import { BAKED_AO_STRENGTH, bakeOpenness } from './ambient';
 import {
 	boxInSquare,
 	cascadeCenter,
@@ -88,6 +89,8 @@ export interface RigOptions {
 	readonly mood?: ShadowMood;
 	/** Cel shadows (#2247): one hard compare and a darker tone. Off by default. */
 	readonly cel?: boolean;
+	/** City shading, baked (#2303, ambient.ts): the street's open sky in the field's blue. Off by default. */
+	readonly bakedAo?: boolean;
 }
 
 /** What the rig costs a frame, for the numbers in the PR and the debug log. */
@@ -143,7 +146,7 @@ const sourceOf = (mesh: AbstractMesh): AbstractMesh =>
 export function createShadowRig(
 	scene: Scene,
 	layout: CityLayout,
-	{ lowPower, look, masts = true, mood = 'today', cel = false }: RigOptions
+	{ lowPower, look, masts = true, mood = 'today', cel = false, bakedAo = false }: RigOptions
 ): ShadowRig {
 	const engine = scene.getEngine();
 	const cascades = cascadesFor(lowPower, engine.version >= 2);
@@ -154,6 +157,8 @@ export function createShadowRig(
 
 	// The street's contact field.
 	const data = contactField(buildingFeet(layout), []);
+	// City shading, baked (#2303): worked out once here; blue stays 255 (open) while it is off.
+	if (bakedAo) bakeOpenness(data, layout);
 	const contact = new RawTexture(
 		data,
 		CONTACT_WIDTH,
@@ -568,6 +573,7 @@ export function createShadowRig(
 			if (kind === 'city') {
 				material.setTexture('contact', contact);
 				material.setVector4('contactBox', contactBox);
+				material.setFloat('contactAo', bakedAo ? BAKED_AO_STRENGTH : 0);
 			}
 			if (mode === 'full') {
 				material.setTexture('shadowMap0', maps[0]!);
