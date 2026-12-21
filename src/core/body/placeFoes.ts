@@ -13,6 +13,7 @@
  * sends. Escorts need a wave to hold them, so without the waves' rules only
  * the lead is placed. Engine-free and seeded: the same run every time.
  */
+import { createHealth } from '../combat/damage';
 import { heightAbove } from '../gear/gear';
 import type { Lead } from '../guide/lead';
 import { startRoam, type RoamWorld } from '../guide/roam';
@@ -81,8 +82,20 @@ export function shotGrab(search: string): number | null {
 export function placeFoes(run: Run, rules: RunRules, count: number, ahead?: number): Run {
 	const roam = rules.roam;
 	const g = rules.guardian;
-	if (!roam || !g || count <= 0) return run;
-	const template = run.lead ?? createRun(rules, 'chase', 150).lead;
+	// The one in front (#2355) needs only the ground: a pose with no roam brain still takes it.
+	if (!g || count <= 0 || (!roam && ahead === undefined)) return run;
+	// The one in front (#2355) is a grunt, made here where no lead comes in this pose.
+	const template =
+		ahead === undefined
+			? (run.lead ?? createRun(rules, 'chase', 150).lead)
+			: {
+					travelled: 0,
+					position: run.craft.position,
+					before: run.craft.position,
+					orientation: run.craft.orientation,
+					moving: false,
+					health: createHealth('grunt')
+				};
 	if (!template) return run;
 	const waves = run.waves ?? (rules.waves ? createWaves(rules.waves) : null);
 	const n = waves ? count : 1;
@@ -91,7 +104,7 @@ export function placeFoes(run: Run, rules: RunRules, count: number, ahead?: numb
 		ahead === undefined ? (run.beacon?.planted?.at ?? run.craft.position) : run.craft.position;
 	const spots =
 		ahead === undefined
-			? streetSpots(roam.world, centre, n)
+			? streetSpots(roam!.world, centre, n)
 			: [{ x: centre.x + Math.sin(h) * ahead, z: centre.z + Math.cos(h) * ahead }];
 	const foes: Lead[] = [];
 	spots.forEach((s, k) => {
@@ -114,7 +127,7 @@ export function placeFoes(run: Run, rules: RunRules, count: number, ahead?: numb
 			stuck: null,
 			role: 'tactical'
 		};
-		const walker = asWalker(startRoam(base, roam, k + 1), rules.pods);
+		const walker = asWalker(roam ? startRoam(base, roam, k + 1) : base, rules.pods);
 		if (!walker.walker) {
 			foes.push(walker);
 			return;

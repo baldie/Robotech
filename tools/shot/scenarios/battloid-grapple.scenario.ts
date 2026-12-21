@@ -6,14 +6,16 @@ export const order = 445;
  * Battloid's grapple (#2313, #2355; Options > Experimental > Battloid grapple
  * and throw): a Battloid on the street with a pod 12 m in front of it
  * (`?shotgrab=12`, capture only) presses Use to grab it, its left hand on the
- * pod, then mashes Use: the pod flies ahead and comes down hard.
+ * pod, then mashes Use: the pod flies ahead and comes down hard. In this
+ * direct-city pose the pod itself is not drawn yet (follow-up of #2355): the
+ * shots show the Battloid, and `--said grapple,slams` what core did.
  */
 const STREET = `${SHOT_CITY}&at=backtohull&death=off&grapple=on&shotgrab=12`;
 const GRAB = [{ frame: 20, press: ['KeyF'] }];
 /** The grab, then five more presses a few frames apart: a grunt overpowered. */
 const MASH = [...GRAB, ...[26, 32, 38, 44, 50].map((frame) => ({ frame, press: ['KeyF'] }))];
-const SIDE = 'craft,55,~270,8';
-const WIDE = 'craft,90,~300,12';
+const SIDE = 'craft,45,~60,10';
+const WIDE = 'craft,70,~40,12';
 
 export default {
 	'battloid-grapple-grab': {
