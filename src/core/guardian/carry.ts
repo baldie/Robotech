@@ -23,9 +23,16 @@
  * `run.cars` (drive/drive `MovedCar`), the flight on `run.hurled`. Every
  * number is a taste guess (pacing), logged in Taste.md. Engine-free.
  */
-import type { Vec3 } from '../math';
+import { clamp, type Vec3 } from '../math';
 import type { Role } from '../waves/waves';
-import type { Grappled, GrappleTuning } from './grapple';
+import {
+	flightAt,
+	groundAt,
+	heldAt,
+	throwFrom,
+	type Grappled,
+	type GrappleTuning
+} from './grapple';
 
 export interface CarryTuning {
 	/** A car's middle within this (m, level) of the Battloid's pivot. */
@@ -106,45 +113,78 @@ export interface LiftCandidate {
 	readonly z: number;
 }
 
-/** Typed stubs (#2356): the tests come first; the code lands in the next commit. */
-const NOWHERE = { x: 0, y: 0, z: 0, heading: 0 } as const;
-
+/**
+ * The car in front within reach the lift takes: the nearest in the cone, or
+ * null. `at` is the Battloid's pivot, `soles` the height of its feet, and
+ * `heading` its facing (radians, 0 along +z, as `atan2(x, z)`).
+ */
 export function liftCar(
-	_at: Vec3,
-	_soles: number,
-	_heading: number,
-	_cars: readonly LiftCandidate[],
-	_tuning: CarryTuning
+	at: Vec3,
+	soles: number,
+	heading: number,
+	cars: readonly LiftCandidate[],
+	tuning: CarryTuning
 ): number | null {
-	return null;
+	let best: number | null = null;
+	let bestD = Infinity;
+	const cone = Math.cos((tuning.facing * Math.PI) / 180);
+	const fx = Math.sin(heading);
+	const fz = Math.cos(heading);
+	for (const c of cars) {
+		const dx = c.x - at.x;
+		const dz = c.z - at.z;
+		if (Math.abs(dx) > tuning.reach || Math.abs(dz) > tuning.reach) continue;
+		const d = Math.hypot(dx, dz);
+		if (d > tuning.reach || Math.abs(c.y - soles) > tuning.rise) continue;
+		if (d > 1e-6 && (dx * fx + dz * fz) / d < cone) continue;
+		if (d >= bestD) continue;
+		bestD = d;
+		best = c.id;
+	}
+	return best;
 }
 
 /** A wall `wall(from, to)` finds: its distance (m) from `from`, or null for clear. */
 export type WallFinder = ((from: Vec3, to: Vec3) => number | null) | null;
 
+/**
+ * Where the car is held: `hold` m in front of the pivot (short of a wall
+ * there), its floor `lift` over the pivot, turned crosswise, broadside to
+ * what is in front.
+ */
 export function heldCar(
-	_at: Vec3,
-	_heading: number,
-	_tuning: CarryTuning,
-	_wall: WallFinder = null
+	at: Vec3,
+	heading: number,
+	tuning: CarryTuning,
+	wall: WallFinder = null
 ): { readonly x: number; readonly y: number; readonly z: number; readonly heading: number } {
-	return NOWHERE;
+	const y = at.y + tuning.lift;
+	const p = heldAt(at, heading, tuning.hold, y, wall);
+	return { x: p.x, y, z: p.z, heading: heading + Math.PI / 2 };
 }
 
+/** Where the car goes down when set down: where it is held, on the ground `ground` (its height there). */
 export function setDownAt(
-	_at: Vec3,
-	_heading: number,
-	_ground: number,
-	_tuning: CarryTuning,
-	_wall: WallFinder = null
+	at: Vec3,
+	heading: number,
+	ground: number,
+	tuning: CarryTuning,
+	wall: WallFinder = null
 ): { readonly x: number; readonly y: number; readonly z: number; readonly heading: number } {
-	return NOWHERE;
+	return { ...heldCar(at, heading, tuning, wall), y: ground };
 }
 
-export function soaks(_at: Vec3, _heading: number, _from: Vec3, _tuning: CarryTuning): boolean {
-	return false;
+/** Whether fire coming from `from` meets the car held in front: within `cover` degrees of the nose. */
+export function soaks(at: Vec3, heading: number, from: Vec3, tuning: CarryTuning): boolean {
+	const dx = from.x - at.x;
+	const dz = from.z - at.z;
+	const d = Math.hypot(dx, dz);
+	if (d < 1e-6) return false;
+	const cos = (dx * Math.sin(heading) + dz * Math.cos(heading)) / d;
+	return cos >= Math.cos((tuning.cover * Math.PI) / 180);
 }
 
+/** The stick under a car (#2356): the walk slowed to `walk`, no dash and no hop. */
 export function burdened<
 	I extends {
 		readonly pitch: number;
@@ -152,33 +192,63 @@ export function burdened<
 		readonly hop?: boolean;
 		readonly ground?: { readonly turn: number; readonly strafe: number };
 	}
->(intent: I, _tuning: CarryTuning): I {
-	return intent;
+>(intent: I, tuning: CarryTuning): I {
+	const g = intent.ground;
+	return {
+		...intent,
+		pitch: intent.pitch * tuning.walk,
+		boost: false,
+		hop: false,
+		...(g ? { ground: { ...g, strafe: g.strafe * tuning.walk } } : {})
+	};
 }
 
+/** The grapple's throw at the car's numbers: its range, flight and arc, the grapple's wall stop. */
+function hurlTuning(grapple: GrappleTuning, tuning: CarryTuning): GrappleTuning {
+	return { ...grapple, range: tuning.range, flightMs: tuning.flightMs, arc: tuning.arc };
+}
+
+/**
+ * The hurl (#2356): from where the car is held, `range` m along `heading`,
+ * short of the first wall `wall(from, to)` finds, down to `ground` there.
+ */
 export function hurl(
 	car: number,
 	from: Vec3,
-	_heading: number,
-	_grapple: GrappleTuning,
-	_tuning: CarryTuning,
-	_wall: WallFinder,
-	_ground: number = from.y
+	heading: number,
+	grapple: GrappleTuning,
+	tuning: CarryTuning,
+	wall: WallFinder,
+	ground: number = from.y
 ): Hurled {
-	return { car, flight: { phase: 'flying', from, to: from, ms: 0, wall: false } };
+	const g = throwFrom(from, heading, hurlTuning(grapple, tuning), wall) as Extract<
+		Grappled,
+		{ phase: 'flying' }
+	>;
+	// It comes down on the street (`ground`), not at the height it left the hands.
+	return { car, flight: { ...g, to: { ...g.to, y: ground } } };
 }
 
+/**
+ * One step of a hurled car's flight: on along its arc (`position`), or down
+ * (`landed`, at its end: `to`, and `wall` if a wall stopped it there).
+ */
 export function stepHurled(
 	h: Hurled,
-	_dtMs: number,
-	_grapple: GrappleTuning,
-	_tuning: CarryTuning
+	dtMs: number,
+	grapple: GrappleTuning,
+	tuning: CarryTuning
 ): { readonly hurled: Hurled | null; readonly position: Vec3; readonly landed: boolean } {
-	return { hurled: h, position: h.flight.from, landed: false };
+	const t = hurlTuning(grapple, tuning);
+	const ms = h.flight.ms + dtMs;
+	if (ms >= t.flightMs) return { hurled: null, position: h.flight.to, landed: true };
+	const flight = { ...h.flight, ms };
+	return { hurled: { ...h, flight }, position: flightAt(flight, t), landed: false };
 }
 
-export function hurledDown(h: Hurled, _grapple: GrappleTuning, _tuning: CarryTuning): Vec3 {
-	return h.flight.from;
+/** Where a hurled car comes down when a foe stops it mid-flight: on its line, off the arc. */
+export function hurledDown(h: Hurled, grapple: GrappleTuning, tuning: CarryTuning): Vec3 {
+	return groundAt(h.flight, hurlTuning(grapple, tuning));
 }
 
 /** A foe in a flying car's way. */
@@ -187,21 +257,37 @@ export interface Struck {
 	readonly position: Vec3;
 }
 
+/** The first foe a flying car at `at` meets: within `strike` m level and `rise` up or down, nearest first. */
 export function struckBy(
-	_at: Vec3,
-	_foes: readonly Struck[],
-	_grapple: GrappleTuning,
-	_tuning: CarryTuning
+	at: Vec3,
+	foes: readonly Struck[],
+	grapple: GrappleTuning,
+	tuning: CarryTuning
 ): Struck | null {
-	return null;
+	let best: Struck | null = null;
+	let bestD = Infinity;
+	for (const f of foes) {
+		const d = Math.hypot(f.position.x - at.x, f.position.z - at.z);
+		if (d > tuning.strike || d >= bestD) continue;
+		if (Math.abs(f.position.y - at.y) > grapple.rise) continue;
+		best = f;
+		bestD = d;
+	}
+	return best;
 }
 
+/**
+ * What a hurled car does to a foe it strikes: a grunt's all (`whole`, its
+ * shield too); one the grapple can't hold (`holdable` false) `heavy` of
+ * `max`; else `blow` of `max`.
+ */
 export function strikeDamage(
-	_role: Role,
-	_max: number,
-	_tuning: CarryTuning,
-	_whole = _max,
-	_holdable = true
+	role: Role,
+	max: number,
+	tuning: CarryTuning,
+	whole = max,
+	holdable = true
 ): number {
-	return 0;
+	if (role === 'tactical') return Math.max(max, whole);
+	return max * clamp(holdable ? tuning.blow : tuning.heavy, 0, 1);
 }

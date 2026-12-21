@@ -6,7 +6,7 @@
 import { G } from '../arrival/debris';
 import type { Biome } from '../city/pick';
 import { smoothstep } from '../math';
-import type { Carry, CarryTuning } from './carry';
+import { defaultCarryTuning, type Carry, type CarryTuning } from './carry';
 import { defaultCoverTuning, pickCrouch, type CoverTuning } from './cover';
 import { defaultGrappleTuning, pickGrapple, type GrappleTuning, type Grip } from './grapple';
 import { defaultHopTuning, pickHopTuning, type HopTuning } from './hop';
@@ -247,7 +247,9 @@ export function pickGuardian(search: string, biome: Biome): GuardianTuning | nul
 		hop: pickHopTuning(search),
 		reach: pickReach(search) ? defaultReachTuning : null,
 		// Grapple and throw (#2313): the Experimental toggle, off by default.
-		grapple: pickGrapple(search) ? defaultGrappleTuning : null
+		grapple: pickGrapple(search) ? defaultGrappleTuning : null,
+		// The car carried and hurled (#2356): the grapple's toggle, so one switch for both.
+		carry: pickGrapple(search) ? defaultCarryTuning : null
 	};
 }
 
