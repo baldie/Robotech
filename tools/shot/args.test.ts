@@ -35,6 +35,8 @@ describe('npm run shot (#1315)', () => {
 		expect(ok(['destroid-volley', '--camera', 'game']).query).not.toContain('shotcam');
 		expect(ok(['spawn']).hud).toBe(true);
 		expect(ok(['spawn', '--no-hud']).hud).toBe(false);
+		expect(ok(['spawn']).motion).toBe(false);
+		expect(ok(['spawn', '--motion']).motion).toBe(true);
 	});
 
 	it('takes a raw query, more words, a frame, a strip and the upload', () => {
