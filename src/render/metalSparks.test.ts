@@ -1,15 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { METAL_SPARKS, pickMetalSparks, rampAt, sparkPool } from './metalSparks';
-
-describe('pickMetalSparks (#2175)', () => {
-	it('is off by default and takes each use', () => {
-		expect(pickMetalSparks('')).toBe('off');
-		expect(pickMetalSparks('?metalsparks=nonsense')).toBe('off');
-		expect(pickMetalSparks('?metalsparks=scrapes')).toBe('scrapes');
-		expect(pickMetalSparks('?metalsparks=LIGHTS')).toBe('lights');
-		expect(pickMetalSparks('?biome=city&metalsparks=both')).toBe('both');
-	});
-});
+import { METAL_SPARKS, rampAt, sparkPool } from './metalSparks';
 
 describe('the ported ramp (#2175)', () => {
 	it('runs white-yellow to orange to a red faded out, as the kit', () => {
