@@ -20,7 +20,7 @@ export interface DemoChat {
 	readonly chat: readonly ChatLine[];
 	readonly you: number;
 	readonly slowed: number;
-	/** The scripted seat typing (#2240): the last one, so a shot shows the dots. */
+	/** The scripted seat typing (#2240): the first, in view in the captures, so a shot shows the dots. */
 	readonly typers: ReadonlySet<number>;
 	say(text: string): void;
 	phrase(id: number): void;
@@ -48,7 +48,7 @@ export function demoChat(seats: number): DemoChat {
 		},
 		you: 0,
 		slowed: 0,
-		typers: new Set([Math.max(1, seats)]),
+		typers: new Set([1]),
 		say,
 		phrase(id) {
 			const words = phraseText(id);

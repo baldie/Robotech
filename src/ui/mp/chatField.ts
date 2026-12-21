@@ -75,8 +75,9 @@ export function phraseKey(value: string, key: string): PhraseId | null {
 
 /**
  * The phrase row's buttons into `row` (#2240): six plain buttons in order,
- * each labelled with its words, Tab-reachable; a tap or click picks it. On a
- * keyboard (`keys`) each shows its number key, kept out of its label.
+ * each named by its words (its text, so the name is what shows), Tab-reachable;
+ * a tap or click picks it. On a keyboard (`keys`) each shows its number key,
+ * hidden from its name.
  */
 export function drawPhrases(row: HTMLElement, pick: (id: PhraseId) => void, keys: boolean): void {
 	row.replaceChildren(
@@ -84,7 +85,6 @@ export function drawPhrases(row: HTMLElement, pick: (id: PhraseId) => void, keys
 			const button = document.createElement('button');
 			button.type = 'button';
 			button.className = 'mp-phrase';
-			button.setAttribute('aria-label', words);
 			if (keys) {
 				const key = document.createElement('span');
 				key.className = 'mp-phrase-key';

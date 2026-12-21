@@ -19,6 +19,7 @@ export default {
 		frame: 40,
 		hud: true,
 		device: 'phone',
-		steps: LIFT
+		// The finger that brings the touch layout up closes the field: the chat button opens it again.
+		steps: [...LIFT, { frame: 16, click: '.mp-chat-open' }]
 	}
 } satisfies Record<string, Scenario>;

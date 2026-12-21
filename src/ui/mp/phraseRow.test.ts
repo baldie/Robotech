@@ -67,6 +67,10 @@ function el(tag: string): FakeEl {
 }
 const all = (e: FakeEl): FakeEl[] => [e, ...e.children.flatMap(all)];
 const text = (e: FakeEl): string => e.textContent + e.children.map(text).join('');
+/** The accessible name: an aria-label, else the text not hidden from it. */
+const named = (e: FakeEl): string =>
+	e.attrs['aria-label'] ??
+	(e.attrs['aria-hidden'] === 'true' ? '' : e.textContent + e.children.map(named).join(''));
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -83,7 +87,7 @@ describe('the phrase row (#2240)', () => {
 	it('six buttons in order, each a plain button labelled with its words', () => {
 		const { buttons } = row(false);
 		expect(buttons).toHaveLength(6);
-		expect(buttons.map((b) => b.attrs['aria-label'])).toEqual([...PHRASES]);
+		expect(buttons.map(named)).toEqual([...PHRASES]);
 		expect(buttons.map((b) => text(b))).toEqual([...PHRASES]);
 		for (const b of buttons) {
 			expect(b.type).toBe('button');
@@ -103,7 +107,9 @@ describe('the phrase row (#2240)', () => {
 	it('on a keyboard each shows its number key, kept out of its label', () => {
 		const { buttons } = row(true);
 		expect(buttons).toHaveLength(6);
-		expect(buttons.map((b) => b.attrs['aria-label'])).toEqual([...PHRASES]);
+		expect(buttons.map(named)).toEqual([...PHRASES]);
+		// Its name is part of what shows (no label that differs from the text, axe's rule).
+		buttons.forEach((b) => expect(b.attrs['aria-label']).toBeUndefined());
 		buttons.forEach((b, i) => {
 			const key = all(b).find((e) => e.className === 'mp-phrase-key');
 			expect(key?.textContent).toBe(String(i + 1));
