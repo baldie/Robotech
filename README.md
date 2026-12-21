@@ -2,7 +2,7 @@
 
 An unofficial, noncommercial 3D browser game built by fans.
 
-> Robocross: City Adrift is an unofficial, noncommercial fan game. It is independent of and not endorsed by the owners of Robotech or Macross. All third-party rights remain with their respective owners.
+> Robocross: City Adrift is an unofficial, noncommercial fan game. It is independent of and not endorsed by the owners of Robotech or Macross. All third-party rights remain with their respective owners. Rights holders: [contact@pocketsquire.com](mailto:contact@pocketsquire.com).
 
 - **Game** — TypeScript, Babylon.js and Vite
 - **Networking** — Node.js and WebSockets

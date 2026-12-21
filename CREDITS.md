@@ -2,7 +2,8 @@
 
 Robocross: City Adrift is an unofficial, noncommercial fan game. It is
 independent of and not endorsed by the owners of Robotech or Macross. All
-third-party rights remain with their respective owners.
+third-party rights remain with their respective owners. Rights holders:
+contact@pocketsquire.com.
 
 Third-party work used in this game, with the attribution its licence requires.
 The 3D models here are **CC Attribution (CC-BY)**: free to use, author must be
