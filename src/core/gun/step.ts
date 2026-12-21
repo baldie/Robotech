@@ -27,6 +27,7 @@ import {
 	foesOf,
 	forwardOf,
 	gunTuningOf,
+	gunWindows,
 	missileTarget,
 	occludersOf,
 	pickFoe,
@@ -144,7 +145,17 @@ export function fire(
 	// Each round carries its foe's id (#1540), never its slot: the slots shift
 	// when a foe goes down, while rounds fired at it are still in the air.
 	const tag = foe === null ? -1 : idOf(foesOf(run)[foe]!, foe);
-	const shot = stepGun(run.gun, trigger, ready, line, { occluders, target, tag }, STEP_MS, tuning);
+	// Through the run's broken windows (#2349): a round flies in one and out another.
+	const windows = gunWindows(run, rules);
+	const shot = stepGun(
+		run.gun,
+		trigger,
+		ready,
+		line,
+		{ occluders, target, tag, windows },
+		STEP_MS,
+		tuning
+	);
 	let hitRun = run;
 	let events: readonly HitEvent[] = [];
 	let hull: Vec3 | null = null;
