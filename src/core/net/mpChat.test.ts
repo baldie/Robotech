@@ -3,26 +3,22 @@ import { EXPERIMENTS } from '../experiments';
 import { pickChatDemo, pickMpChat } from './mpChat';
 
 describe('the mpchat switch (#2239, spec section 10)', () => {
-	it('is in Experimental as "Multiplayer: chat", off by default, and its row says it needs mpjoin', () => {
+	it('is in Experimental as "Multiplayer: chat", off by default', () => {
 		const exp = EXPERIMENTS.find((e) => e.param === 'mpchat');
 		expect(exp, 'an mpchat entry').toBeDefined();
 		expect(exp?.label).toBe('Multiplayer: chat');
 		expect(exp?.issue).toBe(2239);
 		expect(exp?.options[0]).toEqual({ value: null, label: 'Off' });
 		expect(exp?.options.some((o) => o.value === 'on')).toBe(true);
-		const mpjoin = EXPERIMENTS.find((e) => e.param === 'mpjoin');
-		expect(exp?.about).toContain(mpjoin!.label);
-		// After mpjoin in the menu: the row it stacks on comes first.
-		expect(EXPERIMENTS.indexOf(exp!)).toBeGreaterThan(EXPERIMENTS.indexOf(mpjoin!));
+		// The world list it used to stack on ships for everyone now (#2258): no switch to name.
+		expect(exp?.about).not.toMatch(/Needs Multiplayer/i);
 	});
 
-	it('is on only with mpjoin on too: alone it does nothing', () => {
+	it('is on with mpchat=on alone, now the world list is on for everyone (#2258)', () => {
 		expect(pickMpChat('')).toBe(false);
-		expect(pickMpChat('?mpchat=on')).toBe(false);
-		expect(pickMpChat('?mpjoin=on')).toBe(false);
-		expect(pickMpChat('?mpjoin=on&mpchat=off')).toBe(false);
-		expect(pickMpChat('?mpjoin=on&mpchat=on')).toBe(true);
-		expect(pickMpChat('?mpchat=ON&mpjoin=on')).toBe(true);
+		expect(pickMpChat('?mpchat=off')).toBe(false);
+		expect(pickMpChat('?mpchat=on')).toBe(true);
+		expect(pickMpChat('?mpchat=ON')).toBe(true);
 	});
 });
 
