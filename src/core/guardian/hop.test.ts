@@ -23,7 +23,15 @@ import {
 	type GuardianWorld,
 	type ModeState
 } from './guardian';
-import { canHop, defaultHopTuning, hopPeak, pickHop } from './hop';
+import {
+	canHop,
+	defaultHopTuning,
+	highHopTuning,
+	hopPeak,
+	hopRise,
+	pickHop,
+	pickHopTuning
+} from './hop';
 
 const tuning: GuardianTuning = defaultGuardianTuning;
 const b = defaultBattloidTuning;
@@ -180,5 +188,67 @@ describe('the thruster hop (#705)', () => {
 		const { craft, mode } = fly(battloid(), at(0), { ...walk, hop: true }, walk, 4, world);
 		expect(mode.grounded).toBe(true);
 		expect(craft.position.x).toBeGreaterThan(40);
+	});
+});
+
+describe('the high hop (#2354, `?hop=high`)', () => {
+	const high: GuardianTuning = { ...tuning, hop: highHopTuning };
+
+	it('is the Experimental choice: today first, high only when the link says so', () => {
+		expect(pickHopTuning('')).toBe(defaultHopTuning);
+		expect(pickHopTuning('?hop=high')).toBe(highHopTuning);
+		expect(pickHopTuning('?hop=HIGH')).toBe(highHopTuning);
+		expect(pickHopTuning('?hop=off')).toBeNull();
+		expect(pickHopTuning('?hop=current')).toBe(defaultHopTuning);
+		expect(pickGuardian('?hop=high', 'city')?.hop).toBe(highHopTuning);
+		expect(pickHop('?hop=high')).toBe(true);
+	});
+
+	it('rises about 20 m, reaching the top far quicker than today', () => {
+		const peak = hopPeak(highHopTuning, G);
+		expect(peak).toBeGreaterThan(18);
+		expect(peak).toBeLessThan(22);
+		const today = hopRise(defaultHopTuning, G);
+		expect(hopRise(highHopTuning, G)).toBeLessThan(today * 0.7);
+		const { soles } = fly(battloid(), at(0), jump, still, 3, flat, high);
+		expect(Math.max(...soles)).toBeCloseTo(peak, 0);
+		const top = soles.indexOf(Math.max(...soles));
+		expect(((top + 1) * STEP_MS) / 1000).toBeCloseTo(hopRise(highHopTuning, G), 1);
+	});
+
+	it('is still a hop: down on its own sooner than today, hard, and boost lifts it no higher', () => {
+		const { mode, soles, landed, hops } = fly(battloid(), at(0), jump, still, 3, flat, high);
+		expect(hops).toBe(1);
+		expect(mode.grounded).toBe(true);
+		expect(soles.at(-1)).toBeCloseTo(0, 3);
+		expect(landed).toHaveLength(1);
+		expect(landed[0]).toBeGreaterThan(30);
+		const boosted = fly(battloid(), at(0), jump, { ...still, boost: true }, 3, flat, high);
+		expect(Math.max(...boosted.soles)).toBeCloseTo(Math.max(...soles), 3);
+		expect(boosted.mode.grounded).toBe(true);
+	});
+
+	it('flares the foot thrusters for its shorter burn', () => {
+		const { plumes } = fly(battloid(), at(0), jump, still, 2, flat, high);
+		const burnSteps = Math.floor((highHopTuning.burnSeconds * 1000) / STEP_MS);
+		expect(plumes.slice(0, burnSteps).every((p) => p === 1)).toBe(true);
+		expect(plumes.at(-1)).toBe(0);
+	});
+
+	it("takes it up onto a 20 m roof that today's hop cannot reach", () => {
+		const roof = box({ x: 50, y: 9, z: 0 }, { x: 40, y: 9, z: 20 });
+		const world = worldOf([street, roof]);
+		const walk: InputIntent = { ...still, pitch: -1 };
+		const today = fly(battloid(), at(0), { ...walk, hop: true }, walk, 4, world);
+		expect(today.soles.at(-1)).toBeCloseTo(0, 1);
+		const hopped = fly(battloid(), at(0), { ...walk, hop: true }, walk, 3, world, high);
+		expect(hopped.mode.grounded).toBe(true);
+		expect(hopped.soles.at(-1)).toBeCloseTo(18, 1);
+	});
+
+	it("leaves Guardian's fall alone", () => {
+		const air = (t: GuardianTuning) =>
+			stepGuardian({ ...guardian(), grounded: false }, at(0, 30), still, STEP_MS, t, flat).mode.vy;
+		expect(air(high)).toBeCloseTo(air(tuning), 6);
 	});
 });

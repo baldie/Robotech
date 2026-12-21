@@ -9,8 +9,9 @@
  * Jump stays its own control, as on foot (#416): Space, the pad's X, and on
  * a phone its own button in the thumb column. Never the Use button.
  *
- * Ships standard; `?hop=off` is the kill switch. Every number is a taste
- * guess (pacing), logged in Taste.md. Engine-free.
+ * Ships standard; `?hop=off` is the kill switch. `?hop=high` (#2354, the
+ * Options > Experimental choice) is the bigger, snappier hop. Every number is
+ * a taste guess (pacing), logged in Taste.md. Engine-free.
  */
 import type { ModeState } from './mode';
 
@@ -21,6 +22,12 @@ export interface HopTuning {
 	readonly thrust: number;
 	/** Seconds the thrusters burn from the push: the visible flare. */
 	readonly burnSeconds: number;
+	/**
+	 * m/s^2 down on a Battloid all the way up and off its feet, in place of the
+	 * city's gravity (#2354): a heavier machine that rises quickly and comes
+	 * down hard. Absent: the city's gravity.
+	 */
+	readonly gravity?: number;
 }
 
 /**
@@ -34,11 +41,33 @@ export const defaultHopTuning: HopTuning = {
 	burnSeconds: 0.45
 };
 
-/** `?hop=off` (#705): the kill switch. The hop is on unless it says off. */
-export function pickHop(search: string): boolean {
+/**
+ * The high hop (#2354, `?hop=high`): about 20 m, onto most mid-rise roofs, at
+ * the top in about 1.07 s (today's 1.7) and down again in 2.1 s (3.3). A 30 m/s
+ * push and 0.3 s of burn at 36 m/s^2, against 38 m/s^2 of the Battloid's own
+ * weight in the air: quicker than the city's 9.81 lets anything rise that far.
+ * Lands at about 39 m/s (today's 15). Still a hop: no hover.
+ */
+export const highHopTuning: HopTuning = {
+	speed: 30,
+	thrust: 36,
+	burnSeconds: 0.3,
+	gravity: 38
+};
+
+/**
+ * `?hop=off` (#705) the kill switch, `?hop=high` (#2354) the Experimental
+ * choice. The hop is on unless it says off. A `sim` switch: it changes the rules.
+ */
+export function pickHopTuning(search: string): HopTuning | null {
 	const raw = new URLSearchParams(search).get('hop')?.trim().toLowerCase();
-	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
-	return !(raw === 'off' || raw === '0' || raw === 'false');
+	if (raw === 'off' || raw === '0' || raw === 'false') return null;
+	return raw === 'high' ? highHopTuning : defaultHopTuning;
+}
+
+/** Whether the hop is on (`?hop=off`, #705). */
+export function pickHop(search: string): boolean {
+	return pickHopTuning(search) !== null;
 }
 
 /**
@@ -56,10 +85,22 @@ export function canHop(mode: ModeState): boolean {
 	);
 }
 
-/** How high (m) the soles rise on a hop under `gravity`, for the tests and the tuning's comment. */
-export function hopPeak(t: HopTuning, gravity: number): number {
+/**
+ * How high (m) the soles rise on a hop under `gravity` (the tuning's own, if it
+ * has one), for the tests and the tuning's comment. Continuous: the 60 Hz step
+ * lands within a few centimetres.
+ */
+export function hopPeak(t: HopTuning, city: number): number {
+	const gravity = t.gravity ?? city;
 	const net = t.thrust - gravity;
 	const v = t.speed + net * t.burnSeconds;
 	const burn = t.speed * t.burnSeconds + 0.5 * net * t.burnSeconds ** 2;
 	return burn + (v * v) / (2 * gravity);
+}
+
+/** Seconds from the push to the top of a hop under `city` gravity (or the tuning's own). */
+export function hopRise(t: HopTuning, city: number): number {
+	const gravity = t.gravity ?? city;
+	const v = t.speed + (t.thrust - gravity) * t.burnSeconds;
+	return t.burnSeconds + v / gravity;
 }
