@@ -59,3 +59,11 @@ export function drawLog(list: HTMLElement, lines: readonly ChatLine[]): void {
 		})
 	);
 }
+
+/** Quick phrase for a key on the field (#2240): stub. */
+export function phraseKey(_value: string, _key: string): number | null {
+	return null;
+}
+
+/** The phrase row's buttons (#2240): stub. */
+export function drawPhrases(_row: HTMLElement, _pick: (id: number) => void, _keys: boolean): void {}

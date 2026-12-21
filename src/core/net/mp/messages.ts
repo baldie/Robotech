@@ -156,6 +156,10 @@ export type RoomUp =
 	 * and passes it on as `chat`. Not sim state: it never reaches the step.
 	 */
 	| { readonly kind: 'say'; readonly text: string }
+	/** A quick phrase by its id (#2240): stub. */
+	| { readonly kind: 'phrase'; readonly id: number }
+	/** The typing marker's edge (#2240): stub. */
+	| { readonly kind: 'typing'; readonly on: boolean }
 	/** Leaving: the page is going away. */
 	| { readonly kind: 'bye' };
 
@@ -210,6 +214,8 @@ export type RoomDown =
 	| { readonly kind: 'chat'; readonly from: SeatId; readonly text: string }
 	/** The sender alone: its line was over the rate and dropped (#2239). */
 	| { readonly kind: 'slow' }
+	/** Another seat's typing marker (#2240): stub. */
+	| { readonly kind: 'typing'; readonly from: SeatId; readonly on: boolean }
 	/** Someone joined or left: the whole roster. */
 	| { readonly kind: 'roster'; readonly roster: readonly RosterEntry[] }
 	/**

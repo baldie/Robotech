@@ -54,6 +54,8 @@ export function createNameTags(parent: HTMLElement) {
 				at: Projected;
 				/** The chat line over this head (#2239), or none. */
 				bubble?: string | null;
+				/** Whether they are typing (#2240): stub. */
+				typing?: boolean;
 			}[]
 		) {
 			const seen = new Set<number>();

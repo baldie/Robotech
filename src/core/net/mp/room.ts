@@ -489,6 +489,8 @@ export function createRoom(options: RoomOptions = {}): Room {
 				return [];
 			}
 			if (message.kind === 'say') return say(seat, message.text);
+			// Stub (#2240): phrases and typing are not passed on yet.
+			if (message.kind === 'phrase' || message.kind === 'typing') return [];
 			if (message.records.length > 0) seat.suspended = false;
 			for (const record of message.records) {
 				const clamped = clampWire(record);

@@ -248,6 +248,9 @@ const UP: Record<RoomUp['kind'], (x: unknown) => boolean> = {
 		kind: () => true,
 		text: (x) => typeof x === 'string' && x.length <= CHAT_WIRE_MAX
 	}),
+	// Stubs (#2240): refused until built.
+	phrase: () => false,
+	typing: () => false,
 	bye: shaped({ kind: () => true })
 };
 
@@ -292,6 +295,8 @@ const DOWN: Record<RoomDown['kind'], (x: unknown) => boolean> = {
 		text: (x) => typeof x === 'string' && x.length <= CHAT_MAX * 2
 	}),
 	slow: shaped({ kind: () => true }),
+	// Stub (#2240): refused until built.
+	typing: () => false,
 	snap: shaped(
 		{
 			kind: () => true,

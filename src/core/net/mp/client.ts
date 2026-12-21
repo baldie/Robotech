@@ -122,6 +122,12 @@ export interface MpClient {
 	readonly chat: readonly ChatLine[];
 	/** How many of this page's lines the room dropped for the rate (#2239): the view says "Slow down" on a change. */
 	readonly slowed: number;
+	/** Sends a quick phrase by id (#2240): stub. */
+	phrase(id: number): void;
+	/** The typing marker's state (#2240): stub. */
+	typing(on: boolean, nowMs: number): void;
+	/** Other seats typing now (#2240): stub. */
+	readonly typers: ReadonlySet<SeatId>;
 	/** Leaves the room. */
 	close(): void;
 }
@@ -350,6 +356,9 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 		get slowed() {
 			return slowed;
 		},
+		phrase: () => {},
+		typing: () => {},
+		typers: new Set<SeatId>(),
 		close() {
 			send({ kind: 'bye' });
 			off();
