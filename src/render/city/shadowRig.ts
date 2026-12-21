@@ -63,6 +63,7 @@ import { gatherWorldCasters, WORLD_BUDGET, WORLD_BUDGET_LOW_POWER } from './worl
 import { cityRigCasts } from '../shadowPolicy';
 import { castFocus } from './shadowFocus';
 import { MapState, type Drawn } from './shadowRefresh';
+import { shadowTone, type ShadowMood } from './shadowLook';
 import {
 	boxInSquare,
 	cascadeCenter,
@@ -83,6 +84,10 @@ export interface RigOptions {
 	readonly look: CityLook;
 	/** The depots' comms masts cast (#1617): false with `?depotmast=off`, which takes them away. */
 	readonly masts?: boolean;
+	/** The shadows' tint (#2247, Shadow mood): today's by default. */
+	readonly mood?: ShadowMood;
+	/** Cel shadows (#2247): one hard compare and a darker tone. Off by default. */
+	readonly cel?: boolean;
 }
 
 /** What the rig costs a frame, for the numbers in the PR and the debug log. */
@@ -134,13 +139,11 @@ const HIDDEN_FROM_CAMERAS = 0x10000000;
 /** The mesh an instance draws through, or the mesh itself. */
 const sourceOf = (mesh: AbstractMesh): AbstractMesh =>
 	(mesh as { sourceMesh?: AbstractMesh }).sourceMesh ?? mesh;
-/** The shadow's tone: a cool multiplier, and the most light a shadowed face keeps. */
-const TONE: readonly [number, number, number] = [0.88, 0.91, 1.06];
 
 export function createShadowRig(
 	scene: Scene,
 	layout: CityLayout,
-	{ lowPower, look, masts = true }: RigOptions
+	{ lowPower, look, masts = true, mood = 'today', cel = false }: RigOptions
 ): ShadowRig {
 	const engine = scene.getEngine();
 	const cascades = cascadesFor(lowPower, engine.version >= 2);
@@ -174,7 +177,7 @@ export function createShadowRig(
 	const meshes: Mesh[] = [];
 	const eye = new Vector3();
 	const focus = new Vector3();
-	const tone = new Vector4(TONE[0], TONE[1], TONE[2], look.bands[1] * 0.9);
+	const tone = new Vector4(...shadowTone(mood, cel, look.bands[1]));
 
 	// Per cascade: the map, its matrix and info as the shaders read them.
 	const maps: RenderTargetTexture[] = [];
@@ -561,6 +564,7 @@ export function createShadowRig(
 		meshes,
 		receive(material, kind) {
 			material.setVector4('shadowTone', tone);
+			material.setFloat('shadowCel', cel ? 1 : 0);
 			if (kind === 'city') {
 				material.setTexture('contact', contact);
 				material.setVector4('contactBox', contactBox);

@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
 	WINGTIP_LOOK,
 	WINGTIP_POINTS,
+	pickWingtipLook,
 	pickWingtipTrails,
+	wingtipLookStyle,
 	wingtipPointCount,
 	wingtipTrailsActive,
 	wingtipWorldPositions,
@@ -104,5 +106,20 @@ describe('wingtipWorldPositions', () => {
 		expect(left.y).toBeCloseTo(-6.54, 4);
 		expect(right.x).toBeCloseTo(0, 4);
 		expect(right.y).toBeCloseTo(6.54, 4);
+	});
+});
+
+describe('wingtip trails look (#2277, card #2270)', () => {
+	it("defaults to the current look, the card's A", () => {
+		expect(pickWingtipLook('')).toBe('current');
+		expect(pickWingtipLook('?wingtiplook=nonsense')).toBe('current');
+		expect(pickWingtipLook('?wingtiplook=SoftThin')).toBe('softthin');
+	});
+
+	it('B and D drop the ink for smooth shading; C and D halve the width', () => {
+		expect(wingtipLookStyle('current')).toEqual({ soft: false, widthScale: 1 });
+		expect(wingtipLookStyle('soft')).toEqual({ soft: true, widthScale: 1 });
+		expect(wingtipLookStyle('thin')).toEqual({ soft: false, widthScale: 0.5 });
+		expect(wingtipLookStyle('softthin')).toEqual({ soft: true, widthScale: 0.5 });
 	});
 });
