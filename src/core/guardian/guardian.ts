@@ -377,7 +377,8 @@ export function stepGuardian(
 			...(crouch > 0 || mode.crouch !== undefined ? { crouch } : {}),
 			...(mode.peekMs !== undefined ? { peekMs: mode.peekMs } : {}),
 			...(burn > 0 || mode.hop !== undefined ? { hop: burn } : {}),
-			...(mode.reach !== undefined ? { reach: mode.reach } : {})
+			...(mode.reach !== undefined ? { reach: mode.reach } : {}),
+			...(mode.grip !== undefined ? { grip: mode.grip } : {})
 		},
 		craft: { ...moved, position },
 		footfall,
@@ -427,7 +428,8 @@ function drift(
 			...(now.crouch > 0 || mode.crouch !== undefined ? { crouch: now.crouch } : {}),
 			...(mode.peekMs !== undefined ? { peekMs: mode.peekMs } : {}),
 			...(now.burn > 0 || mode.hop !== undefined ? { hop: now.burn } : {}),
-			...(mode.reach !== undefined ? { reach: mode.reach } : {})
+			...(mode.reach !== undefined ? { reach: mode.reach } : {}),
+			...(mode.grip !== undefined ? { grip: mode.grip } : {})
 		},
 		craft: { ...moved, position: state.position },
 		footfall: false,

@@ -1,0 +1,181 @@
+/**
+ * Battloid grapples and throws a foe, in the run (#2313): the Use grabs the
+ * foe in front, the mash overpowers it, it flies and comes down hard. All on
+ * the fixed tick through `stepRun`, the foe's side on its own record.
+ */
+import { describe, expect, it } from 'vitest';
+import { defaultGrazeTuning, type Graze } from '../collision/graze';
+import { box, type Box } from '../collision/proxy';
+import { createHealth, isDown, type Tier } from '../combat/damage';
+import { createArcadeModel } from '../flight/arcade';
+import { defaultTuning } from '../flight/model';
+import type { Lead } from '../guide/lead';
+import { STEP_MS } from '../loop';
+import { defaultMissionTuning } from '../mission/sequencer';
+import * as onFootCode from '../onfoot';
+import { PILOT } from '../onfoot';
+import {
+	createRun,
+	grabNow,
+	stepRun,
+	useOffer,
+	type Run,
+	type RunInput,
+	type RunRules,
+	type RunStep
+} from '../run';
+import type { Role } from '../waves/waves';
+import { defaultGrappleTuning } from './grapple';
+import { defaultGuardianTuning, stepGuardian } from './guardian';
+
+const t = defaultGrappleTuning;
+const street: Box = box({ x: 0, y: -30, z: 0 }, { x: 5000, y: 30, z: 5000 });
+const passThrough: Graze = (_, after) => ({ state: after, contact: null });
+
+function rules(grapple: boolean): RunRules {
+	return {
+		fly: createArcadeModel(defaultTuning),
+		hull: { sealed: passThrough, open: passThrough },
+		flight: { ...defaultTuning },
+		graze: { ...defaultGrazeTuning },
+		mission: { ...defaultMissionTuning, freeFlightSeconds: Infinity },
+		intro: null,
+		spawn: { position: { x: 0, y: 30, z: 0 }, orientation: { x: 0, y: 0, z: 0, w: 1 } },
+		guardian: {
+			tuning: { ...defaultGuardianTuning, grapple: grapple ? t : null },
+			ground: [street],
+			step: stepGuardian,
+			aim: (craft) => ({ origin: craft.position, direction: { x: 0, y: 0, z: 1 } })
+		},
+		foot: { tuning: PILOT, world: { near: () => [street] }, code: onFootCode }
+	};
+}
+
+/** The player: G on the listed steps, the stand held once to Battloid. */
+function player(script: { g?: readonly number[]; stand?: boolean }): RunInput {
+	let step = -1;
+	let held = 0;
+	return {
+		launch: () => false,
+		intent: () => {
+			step++;
+			return { pitch: 0, yaw: 0, roll: 0, throttle: 0.5, boost: false };
+		},
+		transform: () => false,
+		hold: () => !!script.stand && held++ === 0,
+		exit: () => script.g?.includes(step) ?? false,
+		fire: () => false,
+		foot: () => onFootCode.STAND_STILL
+	};
+}
+
+function go(run: Run, input: RunInput, n: number, r: RunRules): { run: Run; steps: RunStep[] } {
+	const steps: RunStep[] = [];
+	for (let i = 0; i < n; i++) {
+		const s = stepRun(run, input, r);
+		run = s.run;
+		steps.push(s);
+	}
+	return { run, steps };
+}
+
+/** A Battloid stood on the street, a foe of `role` 10 m in front of its nose. */
+function standoff(role: Role, tier: Tier, grapple = true) {
+	const r = rules(grapple);
+	const up = go(createRun(r, 'deck'), player({ stand: true }), 60 * 8, r).run;
+	expect(up.mode).toMatchObject({ form: 'battloid', stand: 1, grounded: true });
+	const p = up.craft.position;
+	const at = { x: p.x, y: p.y - 2, z: p.z + 10 };
+	const foe: Lead = {
+		id: 7,
+		travelled: 0,
+		position: at,
+		before: at,
+		orientation: { x: 0, y: 1, z: 0, w: 0 },
+		moving: false,
+		health: createHealth(tier),
+		role
+	};
+	return { run: { ...up, lead: foe, foeSerial: 7 }, r, at };
+}
+
+/** Steps 0, 4, 8, …: `n` presses, the first the grab. */
+const mash = (n: number) => Array.from({ length: n }, (_, k) => k * 4);
+
+describe('Battloid grapples and throws, in the run (#2313)', () => {
+	it('a grunt in front: G grabs it, five more presses throw it, it lands and dies', () => {
+		const { run, r, at } = standoff('tactical', 'grunt');
+		expect(grabNow(run, r)?.id).toBe(7);
+		expect(useOffer(run, r)).toBe('grab');
+		const grabbed = go(run, player({ g: [0] }), 2, r);
+		expect(grabbed.steps[0]!.grapple).toEqual({ kind: 'grab', at });
+		expect(grabbed.run.mode?.grip).toMatchObject({ foe: 7, need: 5 });
+		expect(grabbed.run.lead?.grappled).toEqual({ phase: 'held' });
+		expect(useOffer(grabbed.run, r)).toBe('wrestle');
+		// No getting out on the grab, or on the mash.
+		const out = go(run, player({ g: mash(6) }), 120, r);
+		expect(out.steps.some((s) => s.foot?.exited)).toBe(false);
+		expect(out.steps.filter((s) => s.grapple?.kind === 'throw')).toHaveLength(1);
+		expect(out.steps.filter((s) => s.slammed)).toHaveLength(1);
+		expect(out.run.mode?.grip).toBeUndefined();
+		// Thrown where the Battloid faces, out in the open the full way, and down.
+		const lead = out.run.lead!;
+		expect(lead.position.z).toBeCloseTo(at.z + t.range, 3);
+		expect(isDown(lead.health)).toBe(true);
+	});
+
+	it('flies an arc over the street on the way', () => {
+		const { run, r, at } = standoff('tactical', 'grunt');
+		const mid = go(run, player({ g: mash(6) }), 20 + Math.round(t.flightMs / 2 / STEP_MS), r);
+		expect(mid.run.lead?.grappled?.phase).toBe('flying');
+		expect(mid.run.lead!.position.y).toBeGreaterThan(at.y + t.arc / 2);
+	});
+
+	it('the officer comes out badly hurt, stunned a while, then free', () => {
+		const { run, r } = standoff('officer', 'heavy');
+		const out = go(run, player({ g: mash(11) }), 60 + Math.round(t.flightMs / STEP_MS), r);
+		const lead = out.run.lead!;
+		expect(isDown(lead.health)).toBe(false);
+		expect(lead.health.left).toBeLessThan(lead.health.max / 2);
+		expect(lead.grappled?.phase).toBe('stunned');
+		const after = go(out.run, player({}), Math.round(t.stunMs / STEP_MS) + 5, r);
+		expect(after.run.lead?.grappled ?? null).toBeNull();
+	});
+
+	it('too few presses in the window: it breaks free and shoves the Battloid back', () => {
+		const { run, r } = standoff('officer', 'heavy');
+		const z = run.craft.position.z;
+		const out = go(run, player({ g: mash(3) }), Math.round(t.windowMs / STEP_MS) + 10, r);
+		expect(out.steps.filter((s) => s.grapple?.kind === 'broke')).toHaveLength(1);
+		expect(out.run.mode?.grip).toBeUndefined();
+		expect(out.run.lead?.grappled ?? null).toBeNull();
+		expect(out.run.lead!.health.left).toBe(out.run.lead!.health.max);
+		expect(out.run.craft.position.z).toBeLessThan(z - t.shove / 2);
+	});
+
+	it('the boss can’t be held: G shoves the Battloid off, and she is never gripped', () => {
+		const { run, r } = standoff('boss', 'leader');
+		const z = run.craft.position.z;
+		const out = go(run, player({ g: [0] }), 30, r);
+		expect(out.steps[0]!.grapple?.kind).toBe('shoved');
+		expect(out.run.mode?.grip).toBeUndefined();
+		expect(out.run.lead?.grappled ?? null).toBeNull();
+		expect(out.run.craft.position.z).toBeLessThan(z - t.shove / 2);
+	});
+
+	it('off by default: the Use gets out as ever, the foe untouched', () => {
+		const { run, r } = standoff('tactical', 'grunt', false);
+		expect(grabNow(run, r)).toBeNull();
+		const out = go(run, player({ g: [0] }), 30, r);
+		expect(out.steps.some((s) => s.foot?.exited)).toBe(true);
+		expect(out.steps.some((s) => s.grapple)).toBe(false);
+		expect(out.run.lead?.grappled).toBeUndefined();
+	});
+
+	it('the same presses give the same throw, step for step', () => {
+		const { run, r } = standoff('tactical', 'grunt');
+		const a = go(run, player({ g: mash(6) }), 90, r).run;
+		const b = go(run, player({ g: mash(6) }), 90, r).run;
+		expect(JSON.stringify(a)).toBe(JSON.stringify(b));
+	});
+});
