@@ -1,7 +1,8 @@
 /**
- * The cassette's song (#450), heard from the stereo: David's recording,
- * `assets/audio/music/minmei_song_1` (his verdict on #524, option C; #569),
- * credited in CREDITS.md as Battle Stations is. ui/cassetteAudio streams it;
+ * The cassette's song (#450), heard from the stereo. Its recording,
+ * `minmei_song_1` (#524, #569), was removed in #2161 (CutList.md): the slot
+ * is silent until David's replacement, and core keeps the tape's timing.
+ * ui/cassetteAudio streams whatever fills it;
  * this says how loud and to which side it is from the camera, and how far the
  * soundtrack ducks under it. Engine-free. Every number is a guess.
  */
@@ -9,8 +10,8 @@ import { clamp, cross, dot, length, sub, type Vec3 } from '../math';
 import type { Ear } from './intruder';
 
 /**
- * The recording's length (s): `minmei_song_1` is 6 min 30 s (ffprobe, both
- * encodes). The song plays once in full, then stops (#1969), so core ends it
+ * The song's length (s): the removed `minmei_song_1` was 6 min 30 s (#2161
+ * keeps the tape's timing, so the boombox and the foes' reactions do not move). The song plays once in full, then stops (#1969), so core ends it
  * on the sim clock after this long (core/cassette `songMs`).
  */
 export const MINMEI_SONG_SECONDS = 390;

@@ -1,5 +1,4 @@
-// Minmei's cassette, heard (#450): David's recording (#569, his verdict on
-// #524) from the stereo while it plays, once in full (#1969: core ends the song
+// Minmei's cassette, heard (#450): a recording from the stereo while it plays, once in full (#1969: core ends the song
 // on the sim clock, and it never loops), on the engine's bus (so the
 // Sound mute and the hidden-tab suspend cover it), its level and pan following
 // the camera every frame; it cuts out the moment the stereo is destroyed.
@@ -13,13 +12,20 @@
 // level, a ConvolverNode on a generated impulse (core/audio/songVerb) and its
 // wet gain join the dry, panned song at the bus. Every other sound stays dry.
 // `?songverb=off` leaves it out.
-import ogg from '../../assets/audio/music/minmei_song_1.ogg?url';
-import aac from '../../assets/audio/music/minmei_song_1.m4a?url';
+//
+// No recording ships now (#2161): `minmei_song_1` was removed from the source
+// tree and the build (CutList.md). The slot stays, silent, for David's
+// replacement: put it in CASSETTE_SONG. Core still plays the tape on the sim
+// clock, so the boombox, its sounds and the foes' reactions keep their timing.
 import { songVoice } from '../core/audio/cassetteSong';
 import { SONG_VERB, songImpulse } from '../core/audio/songVerb';
 import type { Ear } from '../core/audio/intruder';
 import type { Vec3 } from '../core/math';
 import type { EngineAudio } from './engineAudio';
+import type { Track } from './music';
+
+/** The cassette's song, `{ ogg, aac }` from `?url` imports: none for now (#2161). */
+const CASSETTE_SONG: Track | null = null;
 
 /** Seconds the level and pan follow the camera over (and the song fades in over). */
 const FOLLOW_S = 0.05;
@@ -60,6 +66,8 @@ export interface CassetteAudioDeps {
 	readonly onGesture?: (retry: () => void) => void;
 	/** The ghost-town reverb on the song (#748); false with `?songverb=off`. On if absent. */
 	readonly verb?: boolean;
+	/** The recording; CASSETTE_SONG if absent. With none, the stereo is silent here. */
+	readonly song?: Track | null;
 }
 
 function nextGesture(retry: () => void) {
@@ -74,8 +82,16 @@ function nextGesture(retry: () => void) {
 
 export function createCassetteAudio(
 	engine: Pick<EngineAudio, 'bus'>,
-	{ element = () => new Audio(), onGesture = nextGesture, verb = true }: CassetteAudioDeps = {}
+	{
+		element = () => new Audio(),
+		onGesture = nextGesture,
+		verb = true,
+		song = CASSETTE_SONG
+	}: CassetteAudioDeps = {}
 ): CassetteAudio {
+	// No recording: nothing fetched, nothing heard, nothing ducked.
+	if (!song) return { frame: () => 0, rewind() {} };
+	const { ogg, aac } = song;
 	function fetchSong(): SongElement {
 		const el = element();
 		el.loop = false;
