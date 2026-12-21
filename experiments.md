@@ -479,3 +479,10 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: board 63 → 67. a69fa844 answered by Tower (fixer promised; gap handed to Keel → #2340). 5665a2f1: Tower relayed #2327 to Scout; nothing for Keel. Posted the #2340 link on a69fa844.
 - Pace: pace.json unchanged (changed_at 02:30Z); refresh due by 2026-12-22T02:30Z. Crew liveness: Mach last board 01:50Z (3.5 h, night pace 3 h, within one cycle of slack); Lark and bug loop unknown from here; nothing flagged.
 2026-12-21T05:20Z | State | active (kept) | H6-pool-pacing/1 (f06db867) | burn re-check after 09:26Z; next check 07:17
+
+2026-12-21T06:20Z | 2026-12-21T06Z (flow:metrics on main 7ad325f5, cutoff 06:19, coverage complete) | 6 h: 23 merges, 23 shipped, 18 builds, 0 failed releases, 17 passes / 3 changes (rework 0.15), claim→live p50 1.9 h, p90 3.4 h (n 23, 0 unknown); 24 h: 48 merges, 42 shipped, 29 builds, 0 failed releases, claim→live p50 2.4 h, p90 9.7 h (n 38, 4 unknown) | 6 h merges 23, above band 16–20 (good side) | constraint: none in the pipeline; 10 open PRs, 5 clean+green, merge-ready 5 <= 8, batch #2352 in flight, last merge 0.3 h ago, no brake. #2260 (8.9 h) still the batch #2282 `visual` culprit with no fixer (Tower's fx-2260 promise on a69fa844 stands; gap is #2340). Rework 0.15 is one hour's reading, no action | change: none | next check ~08:17
+- Burn: 7d 8% at 06:15Z (usage.json) vs 7% at 05:15Z; ≈0.9%/h since the 21:00Z reset, still above ~0.58%/h. Plan unchanged: re-check after 09:26Z cooldown, PR CAP 4→3 (H6/2) if > 0.6%/h.
+- Roundtable: board 67 → 69. New 516701e8 is Tower → Scout (#2351 card), nothing for Keel; a69fa844 unchanged.
+- Pace: pace.json unchanged (changed_at 02:30Z); refresh due by 2026-12-22T02:30Z. Crew liveness: Mach last board 01:50Z (4.5 h; night pace 3 h, a 03 PT run was due ~06:00Z). Not flagged yet: board silence is not proof of no run; flag to Scout if still silent at the next check.
+- Daily handoff: not yet (first run after 07:00Z).
+2026-12-21T06:20Z | State | active (kept) | H6-pool-pacing/1 (f06db867) | burn re-check after 09:26Z; next check ~08:17
