@@ -35,7 +35,7 @@ import { seeded } from '../breach/random';
 import type { Placement } from './dressing';
 import type { Floor, Interior, XZ } from './interior';
 import { itemSize, type ItemRef, type RoomPiece } from './kits';
-import type { Footprint, FloorSite } from './office';
+import type { Footprint, FloorSite, Wall } from './office';
 
 /** What a flat's room is for. */
 export type HomeUse = 'living' | 'kitchen' | 'bedroom';
@@ -390,14 +390,48 @@ class Fitter {
 	}
 
 	/**
-	 * Does a piece standing against a wall (its front `n`) keep a walkway to
-	 * every outer wall off its back (#2376)? Its foot and sides, all but the
-	 * 0.3 m nearest its back, keep `gap` from the outer walls' faces: a round
-	 * tower's wall curving in to nearly meet a bed's foot left the floor
-	 * beyond it cut off on foot.
+	 * The floor's curved outer walls: a round tower's facets, each meeting the
+	 * next at a shallow turn (under 30°, where a chamfer turns 45° and a stepped
+	 * or block corner 90°). Worked out once per floor.
 	 */
-	walkwayToOuter(f: Footprint, n: XZ, gap: number): boolean {
-		const back = 0.3;
+	private curvedWalls(): readonly Wall[] {
+		if (this.curved) return this.curved;
+		const outer = this.site.walls.filter((w) => w.kind === 'outer');
+		const dir = (w: Wall): XZ => {
+			const d = sub(w.b, w.a);
+			const l = len(d) || 1;
+			return [d[0] / l, d[1] / l];
+		};
+		// Ends this near meet: each wall is moved in by half the skin on its own normal.
+		const meet = 0.5;
+		const shallow = Math.cos((30 * Math.PI) / 180),
+			straight = Math.cos((2 * Math.PI) / 180);
+		this.curved = outer.filter((w) =>
+			outer.some((o) => {
+				if (o === w) return false;
+				const joined = [w.a, w.b].some((p) => [o.a, o.b].some((q) => len(sub(p, q)) < meet));
+				if (!joined) return false;
+				const c = Math.abs(dot(dir(w), dir(o)));
+				return c > shallow && c < straight;
+			})
+		);
+		return this.curved;
+	}
+	private curved: readonly Wall[] | null = null;
+
+	/**
+	 * Does a piece standing against a wall (its front `n`) keep a walkway to a
+	 * round tower's curved wall (#2376)? Its foot, and its sides past
+	 * `walk + backed` from its back, keep `gap` from every curved outer wall's
+	 * face: one curving in to nearly meet a bed's foot left the floor beyond it
+	 * cut off on foot. Straight outer walls are not checked: a gap beside one is
+	 * a dead end, not a cut-off pocket, and a bed tucked against one is fine.
+	 * Nor is the headboard's own end, which stands snug to its wall.
+	 */
+	walkwayToCurved(f: Footprint, n: XZ, gap: number): boolean {
+		const curved = this.curvedWalls();
+		if (!curved.length) return true;
+		const back = ROOMS.walk + ROOMS.backed;
 		const pts: XZ[] = [];
 		const at = (along: number, out: number): XZ => [
 			f.c[0] + f.u[0] * along + n[0] * out,
@@ -407,13 +441,12 @@ class Fitter {
 		// The foot, corner to corner.
 		for (let i = 0, m = steps(2 * f.hw); i <= m; i++)
 			pts.push(at(-f.hw + (2 * f.hw * i) / m, f.hd));
-		// Each side, from near the back to the foot.
+		// Each side, from clear of the back's wall to the foot.
 		const l = 2 * f.hd - back;
 		if (l > 0)
 			for (let i = 0, m = steps(l); i <= m; i++)
 				for (const sgn of [-1, 1]) pts.push(at(sgn * f.hw, -f.hd + back + (l * i) / m));
-		for (const w of this.site.walls) {
-			if (w.kind !== 'outer') continue;
+		for (const w of curved) {
 			const d = sub(w.b, w.a);
 			const l2 = dot(d, d) || 1;
 			for (const p of pts) {
@@ -755,8 +788,8 @@ class Fitter {
 			for (const at of ats) {
 				const spot = this.againstWall(bed, s, at, { margin: 0.4 });
 				if (!spot) continue;
-				// Room to walk round its foot, wherever an outer wall curves in (#2376).
-				if (!this.walkwayToOuter(spot.f, this.side(s).n, ROOMS.walk)) continue;
+				// Room to walk round its foot, wherever a round tower's wall curves in (#2376).
+				if (!this.walkwayToCurved(spot.f, this.side(s).n, ROOMS.walk)) continue;
 				this.put(bed, spot);
 				bedSide = s;
 				// A nightstand each side of the headboard, as far as they fit.

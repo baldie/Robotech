@@ -28,6 +28,14 @@ describe('furnished flats, every home on another seed (#1290; seed 5 is the forc
 			expect(tally.floors).toBeGreaterThan(50);
 			for (const use of HOME_USES)
 				expect((tally.keyed.get(use) ?? 0) / (tally.rooms.get(use) ?? 1), use).toBeGreaterThan(0.8);
+			// Bedrooms with no bed stay near main's count (#2376, PR #2398): 41 of
+			// 2,421 before the round-tower walkway rule, 47 with it, 96 when it
+			// wrongly held beds off every straight outer wall too.
+			const bedrooms = tally.rooms.get('bedroom') ?? 0;
+			const bedless = bedrooms - (tally.keyed.get('bedroom') ?? 0);
+			expect(bedless, `${bedless} of ${bedrooms} bedrooms with no bed`).toBeLessThanOrEqual(
+				Math.ceil(bedrooms * 0.022)
+			);
 		}, 600_000);
 
 	it('every plan times every use times every archetype: doors, discs and windows kept clear', () => {
