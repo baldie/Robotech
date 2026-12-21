@@ -83,6 +83,8 @@ import type { KitViewer } from './kitViewer';
 import { pickKitViewer } from '../../core/city/kitViewer';
 import type { KitId } from '../../core/city/kits';
 import { CITY_LOOK, type CityLook } from './looks';
+import { createLightShaftsView, pickLightShafts, SHAFT_AIR } from './lightShafts';
+import type { ShipHit } from '../../core/city/shipHits';
 import type { FootWorld } from '../../core/onfoot/world';
 import { createProtoculture, type Protoculture } from '../../core/onfoot/protoculture';
 import { pickupGuess } from '../../core/city/protoculture';
@@ -404,7 +406,14 @@ export function loadCityBiome(
 	// The shell leaves out what David's prop kits draw (#318), and the kits load after it.
 	// Building facades (#419, kept by David on #432): framed panes, tinted glass, cornices.
 	// `?glassfix=off` (#933): the city's own glass ends (#1980), on every material made with its look.
-	const look = layout.openEnds ? { ...CITY_LOOK, openEnds: true as const } : CITY_LOOK;
+	// Ceiling light shafts (#2248, Experimental): the height fog and the lights' glow on every
+	// material made with its look; the shafts themselves further down, not on low power.
+	const shaftsOn = pickLightShafts(search);
+	const look: CityLook = {
+		...CITY_LOOK,
+		...(layout.openEnds ? { openEnds: true as const } : {}),
+		...(shaftsOn ? { atmosphere: SHAFT_AIR } : {})
+	};
 	// Under a roof, out of the sun (#1085): every material made from here on takes the city's covered spaces.
 	const covered = coveredSpaces(layout);
 	setCover(scene, covered);
@@ -439,6 +448,7 @@ export function loadCityBiome(
 	const ruinsOn = pickRuins(search);
 	// The hold dressed as a ship's inside (#670): standard, `?holddress=off` the kill switch.
 	const holdDressOn = pickHoldDress(search);
+	const dress = holdDressOn ? holdDress(layout, { endDoors: pickEndDoors(search) }) : null;
 	// Closed doors where the roads meet the hold's walls (#863): standard, `?enddoors=off` the kill switch.
 	const endDoorsOn = pickEndDoors(search);
 	// The rooftop plant (#1215, the city upgrade's slice N6): standard (David's verdict on #1252).
@@ -527,7 +537,7 @@ export function loadCityBiome(
 	const join = createHoldJoinView(
 		scene,
 		holdJoinPlacements(
-			holdJoin(layout, holdDressOn ? holdDress(layout, { endDoors: endDoorsOn }) : null, {
+			holdJoin(layout, dress, {
 				lowPower,
 				endDoors: endDoorsOn
 			})
@@ -701,9 +711,20 @@ export function loadCityBiome(
 				fires: carFires
 			})
 		: null;
+	// The shafts from the dressed ceiling's lights (#2248): a desktop's only (lightShafts.ts says why).
+	const shafts = shaftsOn && dress && !lowPower ? createLightShaftsView(scene, dress, look) : null;
 	const view: CityView = {
 		...shell,
+		...(shafts
+			? {
+					shipHit(hit: ShipHit | null) {
+						shell.shipHit?.(hit);
+						shafts.shipHit(hit);
+					}
+				}
+			: {}),
 		meshes: [
+			...(shafts ? [shafts.mesh] : []),
 			...shell.meshes,
 			props.root,
 			...signs.meshes,
