@@ -9,7 +9,16 @@
  * only). Now the client sends what happened, as plain data, and core applies
  * it on both sides the same way: `applyAct` is the one place each rule lives.
  */
-import { collectDoll, endlessRun, quitRun, suspendRun, type Run, type RunRules } from '../run';
+import {
+	collectDoll,
+	endlessRun,
+	quitRun,
+	suspendRun,
+	withBroken,
+	type Run,
+	type RunRules
+} from '../run';
+import { GLASS } from '../city/glass';
 import type { Vec3 } from '../math';
 import { buildingDownAt, knockedThrough, type FallenBox, type StreetKnocked } from '../worldStep';
 import { killShot, ramCourse, shieldProbe, transfixAll } from './probes';
@@ -21,6 +30,12 @@ export type RunAct =
 	| ({ readonly kind: 'through' } & StreetKnocked)
 	/** Building `building` started to come down (#454): who and what was under its roof. */
 	| { readonly kind: 'fell'; readonly building: number; readonly box: FallenBox }
+	/**
+	 * The drawn glass broke these panes (#2385, city/glass `taken`): a missile,
+	 * the dumbfire, a slam, a car, a foot or a wounded building. The run's from
+	 * now on (`Run.broken`), so a round flies in through them.
+	 */
+	| { readonly kind: 'glass'; readonly panes: readonly string[] }
 	/** A pause (blur, a hidden tab, the menu): the stick let go, the craft drawn where it stands. */
 	| { readonly kind: 'suspend' }
 	/**
@@ -46,6 +61,7 @@ export const ACTS = [
 	'collect',
 	'through',
 	'fell',
+	'glass',
 	'suspend',
 	'strand',
 	'endless',
@@ -78,6 +94,8 @@ export function applyAct(run: Run, rules: RunRules, act: RunAct): Run {
 			return knockedThrough(run, rules, act);
 		case 'fell':
 			return buildingDownAt(run, rules, act.building, act.box);
+		case 'glass':
+			return withBroken(run, act.panes);
 		case 'suspend':
 			return suspendRun(run);
 		case 'strand':
@@ -122,6 +140,12 @@ const isRoofs = (x: unknown) =>
 					isNumbers([r['slope']['drop']])))
 	);
 
+/** Pane ids (city/glass Pane, `0.0.2.290.424`): never more than the glass may hold broken, each short. */
+const isPaneIds = (x: unknown) =>
+	Array.isArray(x) &&
+	x.length <= GLASS.maxBroken.desktop &&
+	x.every((id) => typeof id === 'string' && id.length <= 32);
+
 /** True when `x` is an act of the right shape, as it comes off the wire. */
 export function isRunAct(x: unknown): x is RunAct {
 	if (!isRecord(x)) return false;
@@ -139,6 +163,8 @@ export function isRunAct(x: unknown): x is RunAct {
 				(b['roofs'] === undefined || isRoofs(b['roofs']))
 			);
 		}
+		case 'glass':
+			return isPaneIds(x['panes']);
 		case 'suspend':
 		case 'strand':
 		case 'endless':

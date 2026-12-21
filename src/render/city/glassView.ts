@@ -513,6 +513,8 @@ export interface GlassKit {
 	readonly meshes: readonly Mesh[];
 	/** Something hit near glass: breaks what is in reach, rippling out, from `delayMs` on. */
 	hit(cause: GlassCause, at: Vec3, strength?: number, delayMs?: number): number;
+	/** The panes broken since the last call (#2385, core/city/glass `taken`): for core's `Run.broken`. */
+	taken(): readonly string[];
 	/** Every fixed step (#813): `dtMs` of game time (0 once MIA freezes). Breaks what is due. */
 	step(dtMs: number): void;
 	/**
@@ -942,6 +944,9 @@ export function createGlassKit(
 		},
 		hit(cause, at, strength = 1, delayMs = 0) {
 			return glass.hit(cause, at, now, strength, delayMs);
+		},
+		taken() {
+			return glass.taken();
 		},
 		step(dtMs) {
 			now += dtMs;

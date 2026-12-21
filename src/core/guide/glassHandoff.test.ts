@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { box } from '../collision/proxy';
 import { Glass } from '../city/glass';
 import { cityLayout, type Building, type CityLayout, type Part } from '../city/layout';
-import { applyAct, type RunAct } from '../net/acts';
+import { applyAct, isRunAct } from '../net/acts';
 import { gunWindows, type Run, type RunRules } from '../run';
 import { paneAt, roundEnd } from './glassRounds';
 import { roamRules, roamWorld } from './roam';
@@ -54,8 +54,8 @@ const from = {
 
 /** What main.ts does after a step: the panes the drawn glass broke, handed to core. */
 function handOver(run: Run, glass: Glass): Run {
-	const panes = (glass as { taken?: () => readonly string[] }).taken?.() ?? [];
-	return panes.length ? applyAct(run, rules, { kind: 'glass', panes } as unknown as RunAct) : run;
+	const panes = glass.taken();
+	return panes.length ? applyAct(run, rules, { kind: 'glass', panes }) : run;
 }
 
 describe('glass a missile breaks is the run’s too (#2385)', () => {
@@ -85,5 +85,15 @@ describe('glass a missile breaks is the run’s too (#2385)', () => {
 		expect(new Set(run.broken)).toEqual(new Set(drawn.map((p) => p.id)));
 		// Handed over once: the next step brings nothing new.
 		expect(handOver(run, glass)).toBe(run);
+	});
+
+	it('crosses the wire as plain data, and a shape off the wire is checked', () => {
+		expect(isRunAct(JSON.parse(JSON.stringify({ kind: 'glass', panes: ['0.0.2.290.424'] })))).toBe(
+			true
+		);
+		expect(isRunAct({ kind: 'glass' })).toBe(false);
+		expect(isRunAct({ kind: 'glass', panes: [3] })).toBe(false);
+		expect(isRunAct({ kind: 'glass', panes: ['x'.repeat(33)] })).toBe(false);
+		expect(isRunAct({ kind: 'glass', panes: Array.from({ length: 5000 }, () => '1') })).toBe(false);
 	});
 });

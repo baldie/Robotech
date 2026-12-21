@@ -4511,6 +4511,10 @@ engine.runRenderLoop(() => {
 		// The destructible city moves on with the step (#813), after every hit it took:
 		// the glass due breaks, the cars due blow and the buildings due come down.
 		stepCity(worldStepMs(run, rules, collapseShotPlays()));
+		// Every pane the glass broke this step is the run's too (#2385): a missile's, a
+		// slam's, a car's, a wounded building's. Core decides where a round flies in.
+		const broke = glassNow()?.taken();
+		if (broke?.length) actOn({ kind: 'glass', panes: broke });
 		if (step.contact) graze.contact(step.contact);
 		// The damage warning (#1173, #1269, core/death/alarm): David's clip, once per
 		// burst on the sim clock, for a shield-down hit, the hull falling to one hit
