@@ -170,6 +170,14 @@ export const OVERLAYS = {
 		issue: 1028,
 		on: ['doorLeaf'],
 		slope: 2
+	},
+	// 0.08 m over the Prometheus deck, seen from 100 m and more: it lost every
+	// pixel to the deck until it had a pull (#2276).
+	deckStrobe: {
+		about: 'Prometheus runway guide strobes on the carrier deck',
+		issue: 2276,
+		on: [],
+		slope: 2
 	}
 } as const satisfies Record<string, OverlayDef>;
 

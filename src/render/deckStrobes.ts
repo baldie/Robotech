@@ -14,6 +14,7 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import { PROMETHEUS_DECK, type IntroPhase } from '../core/intro/launch';
+import { coplanar } from './coplanar';
 import { WORLD_GROUP } from './groups';
 
 /** Number of port/starboard strobe pairs along the launch lane (16 pairs = 64 tris < 100). */
@@ -35,6 +36,34 @@ export function pickDeckStrobes(search: string): boolean {
 	// `view` switch (#2142): visual-only deck markers, no simulation effect.
 	const raw = new URLSearchParams(search).get('deckstrobes')?.trim().toLowerCase();
 	return raw === 'on';
+}
+
+/** Spacing and pulse rhythm of the strobes (#2276, card #2269). */
+export type DeckStrobeSpacing = 'current' | 'moderate' | 'dense';
+
+/**
+ * Fraction of today's gap (between pairs and between pulses) each spacing keeps:
+ * Moderate is 25 % less, Dense is half.
+ */
+export const STROBE_SPACING_SCALE: Readonly<Record<DeckStrobeSpacing, number>> = {
+	current: 1,
+	moderate: 0.75,
+	dense: 0.5
+};
+
+/**
+ * `?strobespacing=moderate|dense` (#2276, `view`): the strobe spacing and pulse
+ * rhythm for card #2269. Anything else is today's (`current`).
+ */
+export function pickDeckStrobeSpacing(search: string): DeckStrobeSpacing {
+	// `view` switch (#2276): visual-only marker spacing and pulse rhythm.
+	const raw = new URLSearchParams(search).get('strobespacing')?.trim().toLowerCase();
+	return raw === 'moderate' || raw === 'dense' ? raw : 'current';
+}
+
+/** Pairs along the lane for a spacing: the gap between pairs shrinks by its scale. */
+export function strobePairsFor(spacing: DeckStrobeSpacing): number {
+	return Math.round(STROBE_PAIRS / STROBE_SPACING_SCALE[spacing]);
 }
 
 export interface DeckStrobeUniforms {
@@ -62,12 +91,14 @@ const STEADY_UNIFORMS: DeckStrobeUniforms = {
 export function deckStrobeUniforms(
 	phase: IntroPhase | null,
 	phaseMs: number,
-	reducedMotion: boolean
+	reducedMotion: boolean,
+	spacing: DeckStrobeSpacing = 'current'
 ): DeckStrobeUniforms {
 	if (reducedMotion || phase === null || phase === 'flight') {
 		return STEADY_UNIFORMS;
 	}
-	const sec = Math.max(0, phaseMs) / 1000;
+	// A shorter pulse interval is the same wave run faster (sim time, #2276).
+	const sec = Math.max(0, phaseMs) / 1000 / STROBE_SPACING_SCALE[spacing];
 	if (phase === 'launch') {
 		// Rapid bow-ward chase ripple (~0.55 s per sweep).
 		const cycle = 1.25;
@@ -142,7 +173,12 @@ export interface DeckStrobesView {
  * Builds the single-draw-call additive quad-strip mesh flanking the Prometheus
  * catapult lane (`PROMETHEUS_DECK.islandX` to `PROMETHEUS_DECK.bowX`).
  */
-export function createDeckStrobes(scene: Scene, reducedMotion: boolean): DeckStrobesView {
+export function createDeckStrobes(
+	scene: Scene,
+	reducedMotion: boolean,
+	spacing: DeckStrobeSpacing = 'current'
+): DeckStrobesView {
+	const pairs = strobePairsFor(spacing);
 	const positions: number[] = [];
 	const uvs: number[] = [];
 	const uvs2: number[] = [];
@@ -154,8 +190,8 @@ export function createDeckStrobes(scene: Scene, reducedMotion: boolean): DeckStr
 	const sides = [-LANE_HALF_WIDTH, LANE_HALF_WIDTH] as const;
 
 	let vert = 0;
-	for (let i = 0; i < STROBE_PAIRS; i++) {
-		const lane = (i + 0.5) / STROBE_PAIRS;
+	for (let i = 0; i < pairs; i++) {
+		const lane = (i + 0.5) / pairs;
 		const cx = startX + lane * spanX;
 		for (const side of sides) {
 			const cz = PROMETHEUS_DECK.z + side;
@@ -201,6 +237,8 @@ export function createDeckStrobes(scene: Scene, reducedMotion: boolean): DeckStr
 	);
 	material.alphaMode = Constants.ALPHA_ADD;
 	material.disableDepthWrite = true;
+	// On the deck, 0.08 m up: the coplanar rule pulls it over the deck (#2276).
+	coplanar(material, 'deckStrobe');
 	material.backFaceCulling = false;
 
 	mesh.material = material;
@@ -219,7 +257,7 @@ export function createDeckStrobes(scene: Scene, reducedMotion: boolean): DeckStr
 	return {
 		mesh,
 		update(phase, phaseMs) {
-			apply(deckStrobeUniforms(phase, phaseMs, reducedMotion));
+			apply(deckStrobeUniforms(phase, phaseMs, reducedMotion, spacing));
 		},
 		dispose() {
 			mesh.dispose(false, true);

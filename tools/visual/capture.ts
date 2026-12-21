@@ -235,6 +235,11 @@ export interface CaptureOptions {
 	viewport?: { width: number; height: number };
 	/** An expression the page evaluates on the shot frame, after the screenshot (#1650, the shadow check). */
 	probe?: string;
+	/**
+	 * True plays motion a player who has not asked for less would see (#2276:
+	 * the deck strobes' pulse). Shots emulate `prefers-reduced-motion` otherwise.
+	 */
+	motion?: boolean;
 }
 
 export async function capture(
@@ -248,7 +253,7 @@ export async function capture(
 	const context = await browser.newContext({
 		...device,
 		viewport: opts.viewport ?? device.viewport ?? { width: 1280, height: 720 },
-		reducedMotion: 'reduce'
+		reducedMotion: opts.motion ? 'no-preference' : 'reduce'
 	});
 	const errors: string[] = [];
 	try {
