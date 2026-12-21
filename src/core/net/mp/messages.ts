@@ -79,7 +79,17 @@ export interface Pose {
 	 * last one still stands; the room and client fill it back in.
 	 */
 	readonly parked?: ParkedCraft;
+	/**
+	 * On foot only (#2348): what the motion cannot say. `crouch`, down more than
+	 * halfway; `air`, off the ground. Absent, on its feet. The legs' walk, run
+	 * and lean come from the drawn motion on the other page
+	 * (render/mp/remoteGait), never from animation frames on the wire.
+	 */
+	readonly stance?: PilotStance;
 }
+
+/** A pilot on foot's stance on the wire (#2348): crouched, or in the air. */
+export type PilotStance = 'crouch' | 'air';
 
 /**
  * The flight stick on the wire: what the hands did, nothing derived
