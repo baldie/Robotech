@@ -6,6 +6,7 @@
  */
 import type { ChatLine } from '../../core/net/mp/client';
 import { ghostRemotes } from '../../core/net/mp/ghosts';
+import { phraseText } from '../../core/net/mp/phrases';
 import { mountChat, type ChatPanel } from './chat';
 
 const LINES: readonly [number, string][] = [
@@ -19,7 +20,11 @@ export interface DemoChat {
 	readonly chat: readonly ChatLine[];
 	readonly you: number;
 	readonly slowed: number;
+	/** The scripted seat typing (#2240): the first, in view in the captures, so a shot shows the dots. */
+	readonly typers: ReadonlySet<number>;
 	say(text: string): void;
+	phrase(id: number): void;
+	typing(on: boolean, nowMs: number): void;
 }
 
 /** The demo's lines: seat 0 is this page ("You"), the rest the scripted seats. */
@@ -34,15 +39,22 @@ export function demoChat(seats: number): DemoChat {
 		colour: who(from).colour,
 		text
 	}));
+	const say = (text: string) => {
+		chat = [...chat, { seq: chat.length + 1, from: 0, ...who(0), text }].slice(-8);
+	};
 	return {
 		get chat() {
 			return chat;
 		},
 		you: 0,
 		slowed: 0,
-		say(text) {
-			chat = [...chat, { seq: chat.length + 1, from: 0, ...who(0), text }].slice(-8);
-		}
+		typers: new Set([1]),
+		say,
+		phrase(id) {
+			const words = phraseText(id);
+			if (words) say(words);
+		},
+		typing() {}
 	};
 }
 

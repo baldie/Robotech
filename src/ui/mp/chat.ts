@@ -8,10 +8,16 @@
  * field's. Enter sends and closes, Escape closes, and on a pad any new press
  * closes it, so a pad can never be stuck in it. The log holds the last eight
  * lines over the field, dimmed when quiet. Everything is set as text.
+ *
+ * Slice 2 (#2240): while the field is open a row of the six quick phrases sits
+ * over it (a tap sends one; on a keyboard each shows its number, and 1 to 6
+ * on an empty field send), and the page tells the room it is typing from the
+ * first keystroke until it sends, cancels or types nothing for 10 s.
  */
 import type { MpClient } from '../../core/net/mp/client';
 import { CHAT_MAX } from '../../core/net/mp/chat';
-import { chatKey, drawLog, logDim, padLeaves } from './chatField';
+import { isTyping } from '../../core/net/mp/typing';
+import { chatKey, drawLog, drawPhrases, logDim, padLeaves, phraseKey } from './chatField';
 import './chat.css';
 
 /** How long "Slow down" shows after a dropped line. */
@@ -31,7 +37,7 @@ export interface ChatPanel {
 
 export interface ChatOptions {
 	readonly root: HTMLElement;
-	readonly client: Pick<MpClient, 'say' | 'chat' | 'slowed'>;
+	readonly client: Pick<MpClient, 'say' | 'chat' | 'slowed' | 'phrase' | 'typing'>;
 	/** Hands the keys back to the game once the field closes (the canvas's focus). */
 	readonly refocus: () => void;
 	/** Whether the touch layout is up: the chat button shows. */
@@ -81,7 +87,13 @@ export function mountChat(options: ChatOptions): ChatPanel {
 	field.enterKeyHint = 'send';
 	field.placeholder = 'Enter to send, Esc to close';
 	form.append(label, field);
-	panel.append(log, slow, form);
+	// The quick phrases (#2240): over the field while it is open, wrapping on a narrow phone.
+	const phrases = doc.createElement('div');
+	phrases.className = 'mp-phrases';
+	phrases.setAttribute('role', 'group');
+	phrases.setAttribute('aria-label', 'Quick phrases');
+	phrases.hidden = true;
+	panel.append(log, slow, phrases, form);
 	const button = doc.createElement('button');
 	button.type = 'button';
 	button.className = 'mp-chat-open';
@@ -97,6 +109,11 @@ export function mountChat(options: ChatOptions): ChatPanel {
 	let slowUntil = 0;
 	/** The pads' buttons as last polled: a button held as the field opens is no way out. */
 	let padsBefore: (readonly boolean[])[] = [];
+	/** The frame clock as last seen, and the last keystroke in the field on it (#2240): the dots. */
+	let frameMs = 0;
+	let lastKeyMs: number | null = null;
+	/** Whether the phrase row shows number keys (a keyboard), as last drawn; null before. */
+	let phraseKeys: boolean | null = null;
 	/** When the block was last lifted clear of the instruments: a layout read, so once a second. */
 	let liftedAt = -Infinity;
 	/** Keeps the block above the flight instruments when they sit along the bottom. */
@@ -112,7 +129,9 @@ export function mountChat(options: ChatOptions): ChatPanel {
 	const show = () => {
 		if (open) return;
 		open = true;
+		lastKeyMs = null;
 		form.hidden = false;
+		phrases.hidden = false;
 		panel.classList.add('mp-chat-typing');
 		field.value = '';
 		field.focus({ preventScroll: true });
@@ -120,10 +139,18 @@ export function mountChat(options: ChatOptions): ChatPanel {
 	const hide = () => {
 		if (!open) return;
 		open = false;
+		lastKeyMs = null;
+		client.typing(false, frameMs);
 		form.hidden = true;
+		phrases.hidden = true;
 		panel.classList.remove('mp-chat-typing');
 		field.blur();
 		options.refocus();
+	};
+	/** Quick phrase `id` (#2240): sent as a line is, and the field closes as after one. */
+	const sendPhrase = (id: number) => {
+		client.phrase(id);
+		hide();
 	};
 	const send = () => {
 		const text = field.value;
@@ -147,17 +174,50 @@ export function mountChat(options: ChatOptions): ChatPanel {
 		// The keys are the field's while it is open: none reach the game.
 		event.stopPropagation();
 		const act = chatKey({ open, inWorld: true }, event.key);
-		if (act === 'send') {
+		// 1 to 6 on an empty field send a quick phrase (#2240); once typed in, digits are text.
+		const quick =
+			event.ctrlKey || event.altKey || event.metaKey ? null : phraseKey(field.value, event.key);
+		if (quick !== null) {
+			event.preventDefault();
+			sendPhrase(quick);
+		} else if (act === 'send') {
 			event.preventDefault();
 			send();
 		} else if (act === 'cancel') {
 			event.preventDefault();
 			hide();
 		} else if (event.key === 'Tab') {
-			// Every key is the field's while open, Tab too: Esc is the way out, as from a dialog.
+			// Tab stays in the panel, as in a dialog: the field and the phrase row (#2240). Esc is the way out.
 			event.preventDefault();
+			cycle(field, event.shiftKey);
 		}
 	});
+	// The first keystroke starts the dots (#2240); each one keeps them for another 10 s.
+	field.addEventListener('input', () => {
+		lastKeyMs = frameMs;
+	});
+	/** The panel's stops for Tab while open: the field, then the phrases. */
+	const cycle = (from: Element, back: boolean) => {
+		const stops: HTMLElement[] = [field, ...phrases.querySelectorAll<HTMLElement>('button')];
+		const at = stops.indexOf(from as HTMLElement);
+		stops[(at + (back ? -1 : 1) + stops.length) % stops.length]?.focus({ preventScroll: true });
+	};
+	// The row's keys are its own too: none reach the game. Esc closes; Enter and Space press the button.
+	// eslint-disable-next-line robotech/input-through-presses -- the chat panel's own keys, never the game's
+	phrases.addEventListener('keydown', (event) => {
+		event.stopPropagation();
+		if (event.key === 'Escape') {
+			event.preventDefault();
+			hide();
+		} else if (event.key === 'Tab') {
+			event.preventDefault();
+			cycle(event.target as Element, event.shiftKey);
+		}
+	});
+	for (const type of ['keyup', 'keypress'] as const)
+		phrases.addEventListener(type, (event) => event.stopPropagation());
+	// A tap on a phrase keeps the field's focus (so the field does not close under the finger).
+	phrases.addEventListener('mousedown', (event) => event.preventDefault());
 	for (const type of ['keyup', 'keypress'] as const)
 		field.addEventListener(type, (event) => event.stopPropagation());
 	form.addEventListener('submit', (event) => {
@@ -165,8 +225,10 @@ export function mountChat(options: ChatOptions): ChatPanel {
 		send();
 	});
 	// Focus gone elsewhere (a tap on the scene, the pause menu): the field closes, nothing sent.
-	field.addEventListener('blur', () => {
-		if (open) hide();
+	// Within the panel (the field and its phrase row, #2240) it stays open.
+	panel.addEventListener('focusout', (event) => {
+		const next = event.relatedTarget;
+		if (open && !(next instanceof Node && panel.contains(next))) hide();
 	});
 	button.addEventListener('click', () => (open ? hide() : show()));
 
@@ -176,6 +238,14 @@ export function mountChat(options: ChatOptions): ChatPanel {
 		},
 		show,
 		frame(nowMs) {
+			frameMs = nowMs;
+			// The dots (#2240): only their edges go up, paced under the room's cap.
+			client.typing(isTyping(open, lastKeyMs, nowMs), nowMs);
+			const keys = !options.touch();
+			if (keys !== phraseKeys) {
+				phraseKeys = keys;
+				drawPhrases(phrases, sendPhrase, keys);
+			}
 			if (nowMs - liftedAt >= 1000 || nowMs < liftedAt) {
 				liftedAt = nowMs;
 				lift();
