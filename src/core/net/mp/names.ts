@@ -110,24 +110,33 @@ function foldWord(word: string): string {
 	return out;
 }
 
-function filterWords(text: string): string {
-	const filtered = text.replace(/[\p{L}\p{N}@$!]+/gu, (word) =>
+/** Listed whole words starred out, after folding case and look-alikes (#2217): names and chat (#2239). */
+export function starWords(text: string): string {
+	return text.replace(/[\p{L}\p{N}@$!]+/gu, (word) =>
 		WORD_LIST.has(foldWord(word)) ? '*'.repeat([...word].length) : word
 	);
-	return /^[\s*]*$/.test(filtered) ? NO_NAME : filtered;
+}
+
+/**
+ * The character rules names and chat share (#2217, #2239): NFKC, control and
+ * format characters (zero-width joiners, byte-order marks, direction
+ * overrides) removed, whitespace collapsed, cut to `max` characters.
+ */
+export function cleanText(raw: string, max: number): string {
+	const clean = raw
+		.normalize('NFKC')
+		.replace(/[\p{Cc}\p{Cf}]/gu, (c) => (/\s/.test(c) ? ' ' : ''))
+		.replace(/\s+/g, ' ')
+		.trim();
+	return [...clean].slice(0, max).join('').trim();
 }
 
 export function cleanName(raw: unknown): string {
 	if (typeof raw !== 'string') return NO_NAME;
-	const clean = raw
-		.normalize('NFKC')
-		// Control and format characters: zero-width joiners, byte-order marks, direction overrides.
-		.replace(/[\p{Cc}\p{Cf}]/gu, (c) => (/\s/.test(c) ? ' ' : ''))
-		.replace(/\s+/g, ' ')
-		.trim();
-	const cut = [...clean].slice(0, NAME_MAX).join('').trim();
+	const cut = cleanText(raw, NAME_MAX);
 	if (cut === '') return NO_NAME;
-	return filterWords(cut);
+	const filtered = starWords(cut);
+	return /^[\s*]*$/.test(filtered) ? NO_NAME : filtered;
 }
 
 /**

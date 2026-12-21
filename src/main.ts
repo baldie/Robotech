@@ -572,6 +572,8 @@ import {
 } from './core/devDevice';
 import { pickMpGhosts } from './core/net/mpGhosts';
 import { pickMpJoin } from './core/net/mpJoin';
+import { pickChatDemo, pickMpChat } from './core/net/mpChat';
+import { hushInput } from './core/net/hush';
 import { loadStartBiome, saveStartBiome, startBiomeSearch } from './core/startBiome';
 
 removeCdnDependencies();
@@ -871,19 +873,41 @@ const game = await createScene(engine, overlay?.progress, {
 // The perf harness's scripted remote craft (#1808, `?mpghosts=N`, debug only), in their own
 // chunk. The Multiplayer tracer toggle that also used it was deleted (#1880 A, #1898).
 let mpTabs: import('./render/mp/tabs').MpTabs | null = null;
+/**
+ * The chat field and log (#2239, `mpchat`), once a world is joined; null in
+ * single player. While its field is open the page's hands are hushed.
+ */
+let mpChat: import('./ui/mp/chat').ChatPanel | null = null;
+/** The chat's hands back to the game: the scene takes the keys again. */
+const chatRefocus = () => canvas.focus({ preventScroll: true });
 if (pickMpGhosts(search) > 0)
-	void import('./render/mp/tabs')
-		.then(({ startMpTabs }) =>
-			startMpTabs(
+	void Promise.all([
+		import('./render/mp/tabs'),
+		// `?mpchatdemo=1|open` (#2239, capture and a11y only, debug): the scripted seats talk.
+		pickChatDemo(search) ? import('./ui/mp/chatDemo') : null
+	])
+		.then(([{ startMpTabs }, demo]) => {
+			const feed = demo?.demoChat(pickMpGhosts(search)) ?? null;
+			if (demo && feed)
+				mpChat = demo.mountDemoChat(
+					feed,
+					document.body,
+					chatRefocus,
+					pickChatDemo(search) || 'log',
+					() => isPhone() || input.device === 'touch'
+				);
+			return startMpTabs(
 				game.scene,
 				document.body,
 				game.shade,
 				null,
 				null,
 				pickMpGhosts(search),
-				game.standIn
-			)
-		)
+				game.standIn,
+				false,
+				feed
+			);
+		})
 		.then((mp) => (mpTabs = mp))
 		.catch((error: unknown) => console.warn('The scripted remote craft could not start', error));
 /**
@@ -1021,6 +1045,7 @@ if (overlay && pickMpJoin(search)) {
 								holdAt = null;
 								accumulator = createAccumulator();
 								run = begin({ from: 'deck', speed: 0, stages: [] });
+								const chatOn = pickMpChat(search);
 								mpTabs = tabsMod.startMpTabs(
 									game.scene,
 									document.body,
@@ -1029,8 +1054,21 @@ if (overlay && pickMpJoin(search)) {
 									null,
 									0,
 									game.standIn,
-									true
+									true,
+									chatOn ? joined.client : null
 								);
+								// Chat (#2239): Enter or the button, in this world only.
+								if (chatOn)
+									void import('./ui/mp/chat')
+										.then(({ mountChat }) => {
+											mpChat = mountChat({
+												root: document.body,
+												client: joined.client,
+												refocus: chatRefocus,
+												touch: () => isPhone() || input.device === 'touch'
+											});
+										})
+										.catch((error: unknown) => console.warn('Chat could not start', error));
 								const leaveBtn = document.querySelector<HTMLButtonElement>('#leave-world');
 								if (leaveBtn) {
 									leaveBtn.hidden = false;
@@ -1439,35 +1477,40 @@ let seat = guardianCode ? guardianCode.view.pickSeat(search) : null;
 const seatDist = Number(new URLSearchParams(search).get('seatdist')) || 1;
 /** The speed the craft crossed the breach at: a retry after MIA (#441) comes down at it again. */
 let entrySpeed = 150;
-const runInput: RunInput = {
-	launch: () => overlay?.consume() ?? false,
-	intent: () => input.sampleStep(STEP_MS),
-	transform: () => input.consumeTransform(),
-	hold: () => input.consumeHold(),
-	battloid: () => input.consumeBattloid(),
-	fire: () => input.firing,
-	aim: () => sightNow(),
-	look: () => input.lookTilt,
-	missile: () => input.consumeMissile(),
-	exit: () => input.consumeExit(),
-	exitHeld: () => input.exitHeld(),
-	drop: () => input.consumeDrop(),
-	exitTap: () => input.consumeExitTap(),
-	// A tap or click on the scene skips a cutscene (#1030); the Use skips one too (core/run).
-	skip: () => {
-		const asked = cutSkip;
-		cutSkip = false;
-		return asked;
+// While the chat field is open (#2239) the hands are hushed: no key, button or stick reaches
+// the record. With no chat (single player) it is the input exactly as it was.
+const runInput: RunInput = hushInput(
+	{
+		launch: () => overlay?.consume() ?? false,
+		intent: () => input.sampleStep(STEP_MS),
+		transform: () => input.consumeTransform(),
+		hold: () => input.consumeHold(),
+		battloid: () => input.consumeBattloid(),
+		fire: () => input.firing,
+		aim: () => sightNow(),
+		look: () => input.lookTilt,
+		missile: () => input.consumeMissile(),
+		exit: () => input.consumeExit(),
+		exitHeld: () => input.exitHeld(),
+		drop: () => input.consumeDrop(),
+		exitTap: () => input.consumeExitTap(),
+		// A tap or click on the scene skips a cutscene (#1030); the Use skips one too (core/run).
+		skip: () => {
+			const asked = cutSkip;
+			cutSkip = false;
+			return asked;
+		},
+		// The depot's store and Ready (#1616): 1 to 4 and N, or the store's chips.
+		buy: (item) => input.consumeBuy(item),
+		ready: () => input.consumeReady(),
+		foot: () => {
+			const intent = footSteer(run.foot) ?? input.sampleFoot(STEP_MS);
+			// A lift's ride (#465) holds the pilot still, then moves them once under the black.
+			return footStage?.intent(intent) ?? intent;
+		}
 	},
-	// The depot's store and Ready (#1616): 1 to 4 and N, or the store's chips.
-	buy: (item) => input.consumeBuy(item),
-	ready: () => input.consumeReady(),
-	foot: () => {
-		const intent = footSteer(run.foot) ?? input.sampleFoot(STEP_MS);
-		// A lift's ride (#465) holds the pilot still, then moves them once under the black.
-		return footStage?.intent(intent) ?? intent;
-	}
-};
+	() => mpChat?.open ?? false
+);
 // Single player through the local server (#835, Decision 0019; standard, #1176): every
 // step goes as an input record through a server on this thread, as multiplayer will.
 const netClient = createNetClient(createLoopback());
@@ -3875,6 +3918,8 @@ engine.runRenderLoop(() => {
 	waves.victoryScreen.pollPads(nameEntry.open ? [] : pads);
 	menu.pollPads(nameEntry.open ? [] : pads);
 	overlay?.pollPads(pads);
+	// A pad can never be stuck in the chat field (#2239): any new press closes it.
+	mpChat?.pollPads(pads);
 	if (padRestart && !paused && canReplay(run)) reset();
 	else if (padRestart && !paused && retryDue()) reset(true);
 	// MIA (#460): the killing blow plays out slowly on screen, then the frame holds;
@@ -5593,6 +5638,8 @@ engine.runRenderLoop(() => {
 			world: rules.places,
 			mine: run.places?.[SOLO_PILOT]
 		});
+		// The chat log, "Slow down", the phone's button and a pad's way out of the field (#2239).
+		mpChat?.frame(performance.now());
 		// A hit-stop's held frame (#1604): nothing draws, so the last frame stays up.
 		const drawnOrientation = leanOrientation(
 			pose.orientation,

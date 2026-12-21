@@ -24,7 +24,7 @@ import { pickAutopilot } from '../core/mission/autopilot';
 import { pickMotes } from '../core/motes/field';
 import { pickBattle } from './battle/plan';
 import { pickExplosions } from './battle/explosion';
-import { pickSalvos } from './battle/salvos';
+import { pickLasers } from './battle/lasers';
 import { isLowPower } from './devices/phone';
 import { createStars } from './sky';
 import { createEarth } from './earth';
@@ -371,9 +371,9 @@ export async function createScene(
 	const battle = loadBattle(scene, pickBattle(search), {
 		hulls: pickHulls(search),
 		lowPower,
-		// Explosion debris and missile salvos (#197; `?explosions=off`, `?salvos=off`).
+		// Explosion debris (#197) and laser volleys (#2236; `?explosions=off`, `?lasers=off`).
 		explosions: pickExplosions(search),
-		salvos: pickSalvos(search)
+		lasers: pickLasers(search)
 	});
 	// Earth behind the SDF-1 (#153; `?earth=off` for none). Its maps pop in when
 	// they arrive: the game never waits on a decorative load (settle.ts).

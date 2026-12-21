@@ -508,31 +508,19 @@ nothing like the Veritech's transforming fighter.
   Monster, scaled to 22.5 m: its proportions are stubbier than the show's,
   which is the model's style, not canon.
 
-### Missiles in the battle
+### Lasers in the battle
 
-What the backdrop battle's missile salvos (#197, `src/render/battle/salvos.ts`)
-rest on. Backdrop only: the player's weapons stay cut (`CutList.md`).
+What the backdrop battle's laser volleys (#2236, `src/render/battle/lasers.ts`)
+rest on. They replaced #197's missile salvos. Backdrop only.
 
-- **The SDF-1 carries missile launchers.** Robotech's own database lists, for
-  the ship after its 2009 Earth refit, "48 x ten-tube missile launcher box,
-  firing defensive missiles, scattered around the hull", "12 x torpedo tube,
-  capable of launching strategic missiles", a secondary forward turret later
-  "refitted with six missile launchers", and numerous single-use launchers the
-  crew added before the battle against Dolza's fortress. Source:
-  <https://robotech.com/roboverse/mecha/sdf-1> [solid]. The Macross
-  Compendium agrees in kind, without counts: "large automatic anti-ship
-  missile launchers" and "various missile emplacements":
-  <https://macross.anime.net/mecha/united_nations/ships/macross/index.html>
-  [solid].
-- **The Zentraedi flagship class carries missile turrets** and torpedo tubes
-  (Zentraedi warships, above). [solid]
-- **In the game:** the RDF's salvos rise from its side of the front, where its
-  tracer fire comes from, and land on the Zentraedi warships; they stand for
-  the SDF-1's launcher boxes, which are not drawn at that distance. The
-  Zentraedi salvos leave a warship's hull and land on the RDF side. Swarming
-  missiles on curling smoke trails are the look the animation is known for;
-  their colours, counts and timing are a taste guess on #197, not canon.
-  [unverified as to look]
+- **The Zentraedi flagship class carries about 200 beam turrets** (Zentraedi
+  warships, above). [solid] The Zentraedi volleys leave a warship's hull and
+  land on the RDF side of the front.
+- **In the game:** the RDF's volleys rise from its side of the front, where its
+  tracer fire comes from, and land on the Zentraedi warships. They stand for the
+  RDF's guns, which are not drawn at that distance. Each beam is thin, appears
+  at full length at once and fades evenly. That look, the colours, the counts
+  and the timing are a taste guess on #2236, not canon. [unverified as to look]
 
 ### Exhaust and thrusters
 

@@ -11,6 +11,8 @@
  * once, after the room seats this page again.
  */
 import type { InputRecord } from '../messages';
+import { PAPER_WHITE } from '../radarMark';
+import { LOG_LINES } from './chat';
 import { createPoseTrack, type PoseTrack } from './interp';
 import {
 	MP_VERSION,
@@ -23,6 +25,7 @@ import {
 	type WireRecord
 } from './messages';
 import { PARKED_AGAIN, createParkedMemory, createParkedSender } from './parked';
+import { NO_NAME } from './names';
 import { decodeSnap } from './snap';
 import { RECORDS_MAX, isRoomDown, toWire } from './wire';
 import type { Link } from './sim';
@@ -35,6 +38,19 @@ export interface RemotePlayer {
 	readonly pose: Pose;
 	/** True while the seat is held after a drop (#2216): drawn faded and stopped. */
 	readonly held?: boolean;
+}
+
+/**
+ * A chat line as the page keeps it (#2239): who said it, as the roster named
+ * and coloured them when it arrived, and a number that only grows, so the
+ * view can tell a new line from one it has drawn.
+ */
+export interface ChatLine {
+	readonly seq: number;
+	readonly from: SeatId;
+	readonly name: string;
+	readonly colour: string;
+	readonly text: string;
 }
 
 /** `sessionStorage` key for the per-tab reconnect token (#2216). */
@@ -100,6 +116,12 @@ export interface MpClient {
 	readonly doorsOpen: number;
 	/** Delay in ms before this joiner's arrival slot begins (#2215). */
 	readonly arriveDelayMs: number;
+	/** Says a line (#2239): the room cleans it and passes it on, or answers `slow`. */
+	say(text: string): void;
+	/** The last `LOG_LINES` chat lines the room passed on, this page's own too, oldest first (#2239). */
+	readonly chat: readonly ChatLine[];
+	/** How many of this page's lines the room dropped for the rate (#2239): the view says "Slow down" on a change. */
+	readonly slowed: number;
 	/** Leaves the room. */
 	close(): void;
 }
@@ -148,6 +170,10 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 	let unacked: WireRecord[] = [];
 	/** The room let this page go: send the unacknowledged records again on the next welcome. */
 	let reseat = false;
+	/** The chat log (#2239): the last `LOG_LINES` lines, oldest first. */
+	let chat: readonly ChatLine[] = [];
+	let chatSeq = 0;
+	let slowed = 0;
 	const tracks = new Map<SeatId, PoseTrack>();
 	const latest = new Map<SeatId, Pose>();
 	/** The parked craft rides up only when it changes, and every `PARKED_AGAIN`th message (#1758). */
@@ -212,6 +238,22 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 				kicked = m.why;
 				you = null;
 				options.onKicked?.(m.why);
+				return;
+			case 'chat': {
+				// Named and coloured as the roster has the sender now: a line outlives its seat.
+				const who = roster.find((r) => r.id === m.from);
+				const line: ChatLine = {
+					seq: ++chatSeq,
+					from: m.from,
+					name: who?.name ?? NO_NAME,
+					colour: who?.colour ?? PAPER_WHITE,
+					text: m.text
+				};
+				chat = [...chat, line].slice(-LOG_LINES);
+				return;
+			}
+			case 'slow':
+				slowed++;
 				return;
 			case 'roster':
 				roster = m.roster;
@@ -300,6 +342,13 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 				if (drawn) out.push({ ...entry, pose: drawn });
 			}
 			return out;
+		},
+		say: (text) => send({ kind: 'say', text }),
+		get chat() {
+			return chat;
+		},
+		get slowed() {
+			return slowed;
 		},
 		close() {
 			send({ kind: 'bye' });
