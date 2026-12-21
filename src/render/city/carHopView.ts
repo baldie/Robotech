@@ -25,6 +25,8 @@ export interface CarHopView {
 	reset(): void;
 	/** The hops themselves, for the tests and a headless check. */
 	readonly hops: CarHops<Placement>;
+	/** Footfalls kicked and cars hopped this run, for a headless check (body data-car-hops). */
+	readonly counts: { kicks: number; cars: number };
 }
 
 /** The grid the cars are bucketed in for a footfall's look-up (m). */
@@ -97,10 +99,13 @@ export function createCarHopView(
 				for (const p of grid.get(cellKey(cx, cz)) ?? []) found.push(p);
 		return found;
 	};
+	const counts = { kicks: 0, cars: 0 };
 	const view: CarHopView = {
 		hops,
+		counts,
 		kick(at, weight = 1) {
 			if (!cars.length || weight <= 0) return;
+			counts.kicks++;
 			const struck: { p: Placement; amp: number }[] = [];
 			for (const p of near(at, hopReach(weight))) {
 				const amp = hopAmp(at, p, weight);
@@ -110,7 +115,7 @@ export function createCarHopView(
 			for (const { p, amp } of struck.slice(0, CAR_HOP.most)) {
 				// Its near side lifts first: which side of it (its own x) the foot came down on.
 				const right = (at.x - p.x) * Math.cos(p.yaw) - (at.z - p.z) * Math.sin(p.yaw);
-				hops.kick(p, amp, right < 0 ? -1 : 1);
+				if (hops.kick(p, amp, right < 0 ? -1 : 1)) counts.cars++;
 			}
 		},
 		step(dtMs) {
@@ -128,6 +133,7 @@ export function createCarHopView(
 		reset() {
 			const items = new Set<ItemRef>([...drawn, ...hops.reset().map((p) => p.item)]);
 			drawn = new Set();
+			counts.kicks = counts.cars = 0;
 			if (items.size) props.refresh(items);
 		}
 	};

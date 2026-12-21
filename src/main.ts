@@ -2760,7 +2760,12 @@ function stepCity(ms: number) {
 	// The lanterns swing on (#1056), view-only, on the step's clock.
 	lanternsNow()?.step(ms);
 	// The parked cars hopping under a mecha's feet (#2404): the same.
-	carHopNow()?.step(ms);
+	const hop = carHopNow();
+	if (hop) {
+		hop.step(ms);
+		// Counted for a headless check (#2404): footfalls felt, cars hopped.
+		document.body.dataset['carHops'] = `${hop.counts.kicks}:${hop.counts.cars}`;
+	}
 	roomLanterns.step(ms);
 	// The shop shelves (#1061): stocked as the pilot comes to a shop, their knocked goods falling.
 	shelvesNow()?.step(ms, feet);
