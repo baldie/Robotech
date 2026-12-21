@@ -874,6 +874,10 @@ let mpTabs: import('./render/mp/tabs').MpTabs | null = null;
  * single player. While its field is open the page's hands are hushed.
  */
 let mpChat: import('./ui/mp/chat').ChatPanel | null = null;
+/** The roster in the pause menu (#2241, `mpchat`): everyone in the world, and Mute. Null in single player. */
+let mpRoster: import('./ui/mp/roster').RosterPanel | null = null;
+/** The pause menu's roster section (index.html), hidden until a world mounts it. */
+const rosterSection = () => document.querySelector<HTMLElement>('#mp-roster');
 /** The chat's hands back to the game: the scene takes the keys again. */
 const chatRefocus = () => canvas.focus({ preventScroll: true });
 if (pickMpGhosts(search) > 0)
@@ -892,6 +896,8 @@ if (pickMpGhosts(search) > 0)
 					pickChatDemo(search) || 'log',
 					() => isPhone() || input.device === 'touch'
 				);
+			const section = rosterSection();
+			if (demo && feed && section) mpRoster = demo.mountDemoRoster(feed, section);
 			return startMpTabs(
 				game.scene,
 				document.body,
@@ -1056,14 +1062,17 @@ if (overlay) {
 								);
 								// Chat (#2239): Enter or the button, in this world only.
 								if (chatOn)
-									void import('./ui/mp/chat')
-										.then(({ mountChat }) => {
+									void Promise.all([import('./ui/mp/chat'), import('./ui/mp/roster')])
+										.then(([{ mountChat }, { mountRoster }]) => {
 											mpChat = mountChat({
 												root: document.body,
 												client: joined.client,
 												refocus: chatRefocus,
 												touch: () => isPhone() || input.device === 'touch'
 											});
+											// The roster and Mute (#2241), in the pause menu.
+											const section = rosterSection();
+											if (section) mpRoster = mountRoster(section, joined.client);
 										})
 										.catch((error: unknown) => console.warn('Chat could not start', error));
 								const leaveBtn = document.querySelector<HTMLButtonElement>('#leave-world');
@@ -5634,12 +5643,17 @@ engine.runRenderLoop(() => {
 		footStage?.see(footDrawn && seen === footDrawn ? drawn.eye : null, dt);
 		// The other windows' craft and names (#1556), drawn 100 ms behind the room's newest.
 		// Down in a hangar (#1771), its own: nobody below is drawn, and from below nobody at all.
-		mpTabs?.draw(performance.now(), game.project, {
-			world: rules.places,
-			mine: run.places?.[SOLO_PILOT]
-		});
+		// Their tags fade with distance from the eye (#2241).
+		mpTabs?.draw(
+			performance.now(),
+			game.project,
+			{ world: rules.places, mine: run.places?.[SOLO_PILOT] },
+			drawn.eye
+		);
 		// The chat log, "Slow down", the phone's button and a pad's way out of the field (#2239).
 		mpChat?.frame(performance.now());
+		// The pause menu's roster (#2241): redrawn only when someone comes, goes or is muted.
+		mpRoster?.redraw();
 		// A hit-stop's held frame (#1604): nothing draws, so the last frame stays up.
 		const drawnOrientation = leanOrientation(
 			pose.orientation,

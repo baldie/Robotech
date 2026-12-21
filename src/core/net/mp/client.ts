@@ -193,6 +193,8 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 	let slowed = 0;
 	/** The other seats typing now (#2240), and this page's own edges, paced. */
 	const typers = new Set<SeatId>();
+	/** The seats this page muted (#2241): local only, dropped when the seat is gone. */
+	const muted = new Set<SeatId>();
 	const typingUp = createTypingSender();
 	const tracks = new Map<SeatId, PoseTrack>();
 	const latest = new Map<SeatId, Pose>();
@@ -263,6 +265,8 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 				options.onKicked?.(m.why);
 				return;
 			case 'chat': {
+				// A muted seat's lines are not shown here (#2241): local only, the room still passes them on.
+				if (muted.has(m.from)) return;
 				// Named and coloured as the roster has the sender now: a line outlives its seat.
 				const who = roster.find((r) => r.id === m.from);
 				const line: ChatLine = {
@@ -279,7 +283,7 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 				return;
 			}
 			case 'typing':
-				if (m.from === you) return;
+				if (m.from === you || muted.has(m.from)) return;
 				if (m.on) typers.add(m.from);
 				else typers.delete(m.from);
 				return;
@@ -291,6 +295,8 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 				// Nobody gone or held is typing (#2240).
 				for (const id of [...typers])
 					if (!roster.some((r) => r.id === id && !r.held)) typers.delete(id);
+				// Mute lasts the life of the seat (#2241): a held seat keeps it, a gone one forgets it.
+				for (const id of [...muted]) if (!roster.some((r) => r.id === id)) muted.delete(id);
 				for (const id of [...tracks.keys()])
 					if (!roster.some((r) => r.id === id)) {
 						tracks.delete(id);
@@ -392,9 +398,20 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 		get typers() {
 			return typers;
 		},
-		// STUB (#2241, test first).
-		muted: new Set<SeatId>(),
-		mute() {},
+		get muted() {
+			return muted;
+		},
+		mute(id, on) {
+			if (!on) {
+				muted.delete(id);
+				return;
+			}
+			if (id === you || !roster.some((r) => r.id === id)) return;
+			muted.add(id);
+			// Never seen again here: what they said goes from the log, and their dots.
+			chat = chat.filter((line) => line.from !== id);
+			typers.delete(id);
+		},
 		close() {
 			send({ kind: 'bye' });
 			off();
