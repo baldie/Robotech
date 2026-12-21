@@ -40,7 +40,13 @@ export type GlassCause =
 	/** The dumbfire's blast (#445): glass for blocks around. */
 	| 'dumbfire'
 	/** A driven car into a shop front (#1343): the pane or two it hits, far below a slam. */
-	| 'ram';
+	| 'ram'
+	/**
+	 * The boost wake (#2403, city/boostWake): a low afterburner pass's
+	 * pressure, a beat behind the fighter. Only the panes at or below where it
+	 * flew, a few a point, so a long street goes in a line, not all at once.
+	 */
+	| 'wake';
 
 /** The tuning, one place. Taste call (materials, pacing): every number here is a guess. */
 export const GLASS = {
@@ -58,7 +64,8 @@ export const GLASS = {
 		round: [0.6, 0.6],
 		missile: [12, 14],
 		dumbfire: [60, 72],
-		ram: [1.2, 2.2]
+		ram: [1.2, 2.2],
+		wake: [16, 16]
 	} satisfies Record<GlassCause, readonly [number, number]>,
 	/** How hard each cause throws its glass out (scales the shards' speed). */
 	force: {
@@ -70,7 +77,8 @@ export const GLASS = {
 		round: 0.6,
 		missile: 1.2,
 		dumbfire: 1.5,
-		ram: 0.45
+		ram: 0.45,
+		wake: 0.8
 	} satisfies Record<GlassCause, number>,
 	/** Panes one hit may break, nearest first. */
 	perHit: { desktop: 28, lowPower: 16 },
@@ -80,6 +88,8 @@ export const GLASS = {
 	 * at most a fifth of it on a desktop, the same on low power.
 	 */
 	blastPerHit: { desktop: 420, lowPower: 200 },
+	/** ...and one boost wake point (#2403): a few a point, one laid every few metres. */
+	wakePerHit: { desktop: 6, lowPower: 3 },
 	/**
 	 * Panes the run may hold broken: past this the glass holds. Two triangles
 	 * each, never culled, so this is the budget's line (render/city/build.test:
@@ -466,6 +476,7 @@ export class Glass {
 	private fresh: string[] = [];
 	private readonly perHit: number;
 	private readonly blastPerHit: number;
+	private readonly wakePerHit: number;
 	private readonly max: number;
 
 	constructor(layout: CityLayout, { lowPower, cede = 0, attachments }: GlassOptions) {
@@ -485,6 +496,7 @@ export class Glass {
 		});
 		this.perHit = lowPower ? GLASS.perHit.lowPower : GLASS.perHit.desktop;
 		this.blastPerHit = lowPower ? GLASS.blastPerHit.lowPower : GLASS.blastPerHit.desktop;
+		this.wakePerHit = lowPower ? GLASS.wakePerHit.lowPower : GLASS.wakePerHit.desktop;
 		this.max = (lowPower ? GLASS.maxBroken.lowPower : GLASS.maxBroken.desktop) - cede;
 	}
 
@@ -507,10 +519,13 @@ export class Glass {
 		const force = GLASS.force[cause] * (0.6 + 0.4 * Math.min(Math.max(strength, 0), 1));
 		let n = 0;
 		let last = -Infinity;
-		const most = cause === 'dumbfire' ? this.blastPerHit : this.perHit;
+		const wake = cause === 'wake';
+		const most = cause === 'dumbfire' ? this.blastPerHit : wake ? this.wakePerHit : this.perHit;
 		for (const { pane, distance } of this.panes.near(at, reach)) {
 			if (n >= most || this.broken.size >= this.max) break;
 			if (this.broken.has(pane.id)) continue;
+			// The wake (#2403): only glass at or below the fighter's height.
+			if (wake && pane.y - pane.height / 2 > at.y) continue;
 			if (this.gone(buildingOf(pane))) continue;
 			this.broken.add(pane.id);
 			this.fresh.push(pane.id);
