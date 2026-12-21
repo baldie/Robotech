@@ -1,7 +1,8 @@
 /**
- * Multiplayer phase 2, slice 1 (#2213): the title's world row and join window.
- * Loaded dynamically only when `mpjoin=on`, so with the switch off the boot
- * chunk and first screen do not change and the page never contacts the server.
+ * Multiplayer phase 2, slice 1 (#2213): the title's world row and join window,
+ * on every title since #2258 (card #2254 A). Loaded dynamically once the title
+ * is up, so the boot chunk does not grow; the row stays hidden until the relay
+ * answers, so a slow or unreachable relay never shows on the first screen.
  */
 import './mp.css';
 import {
@@ -21,6 +22,7 @@ import {
 	loadSavedName,
 	medianPing,
 	pickWorldParam,
+	rowStateFrom,
 	saveName,
 	worldsRowView,
 	type WorldInfo,
@@ -50,6 +52,11 @@ export interface TitleJoinHandle {
 }
 
 const REFRESH_MS = 3000;
+/**
+ * The longest the first `GET /worlds` waits for an idle moment (#2258): a busy title
+ * render loop can leave none, and the row would then never ask at all.
+ */
+const FIRST_POLL_MAX_MS = 1500;
 const WAKING_NOTICE_MS = 2000;
 const PING_SAMPLES = 3;
 const PING_TIMEOUT_MS = 2000;
@@ -108,6 +115,7 @@ export function mountTitleJoin(options: TitleJoinOptions): TitleJoinHandle {
 	const store = options.storage !== undefined ? options.storage : globalThis.localStorage;
 	const row = document.createElement('div');
 	row.className = 'mp-row';
+	row.hidden = true;
 
 	const heading = document.createElement('p');
 	heading.className = 'mp-row-heading';
@@ -404,6 +412,7 @@ export function mountTitleJoin(options: TitleJoinOptions): TitleJoinHandle {
 	const renderRow = (state: WorldsRowState) => {
 		if (state.kind === 'ready') lastReadyState = state;
 		const view = worldsRowView(state);
+		row.hidden = view.hidden;
 		heading.textContent = view.heading;
 		list.replaceChildren();
 		const buttonsById = new Map<string, HTMLButtonElement>();
@@ -454,25 +463,15 @@ export function mountTitleJoin(options: TitleJoinOptions): TitleJoinHandle {
 		if (destroyed || options.introRoot.classList.contains('gone')) return;
 		const res = await fetchWorlds(options.serverUrl, { now: () => performance.now() });
 		if (destroyed || options.introRoot.classList.contains('gone')) return;
-		if (!res.ok) {
-			renderRow({ kind: 'offline' });
-		} else if (res.data.worlds.length === 0) {
-			renderRow({ kind: 'empty' });
-		} else {
-			if (cachedPingMs === null) refreshPing();
-			renderRow({
-				kind: 'ready',
-				playing: res.data.playing,
-				worlds: res.data.worlds,
-				pingMs: cachedPingMs ?? res.pingMs
-			});
-		}
+		const state = rowStateFrom(res, cachedPingMs);
+		if (state.kind === 'ready' && cachedPingMs === null) refreshPing();
+		renderRow(state);
 		timer = setTimeout(() => void poll(), REFRESH_MS);
 	};
 
 	// Fetch once the page is loaded and idle, never in front of a launch.
 	if (typeof requestIdleCallback === 'function') {
-		requestIdleCallback(() => void poll());
+		requestIdleCallback(() => void poll(), { timeout: FIRST_POLL_MAX_MS });
 	} else {
 		timer = setTimeout(() => void poll(), 0);
 	}

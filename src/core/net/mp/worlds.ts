@@ -1,10 +1,9 @@
 /**
- * Multiplayer phase 2, slice 1 (#2213): the `mpjoin` switch, the title's
+ * Multiplayer phase 2, slice 1 (#2213; on for everyone since #2258): the title's
  * world row data and quiet states, `GET /worlds` fetching (2 s limit),
  * `robotech.name` storage, and colour-fallback wording.
  */
 import { SEAT_COLOURS } from './colour';
-export { pickMpJoin } from '../mpJoin';
 
 export const NAME_STORAGE_KEY = 'robotech.name';
 export const WORLDS_TIMEOUT_MS = 2000;
@@ -153,8 +152,11 @@ export interface WorldButtonView {
 }
 
 export interface WorldsRowView {
-	/** Stub (#2258, test first). */
-	readonly hidden?: boolean;
+	/**
+	 * True until the relay answers, and whenever it cannot be reached (#2258): every
+	 * visitor's title contacts it, so a slow or down relay shows nothing at all.
+	 */
+	readonly hidden: boolean;
 	readonly heading: string;
 	readonly buttons: readonly WorldButtonView[];
 }
@@ -170,13 +172,14 @@ export function formatWorldButton(world: WorldInfo, pingMs: number | null): stri
 export function worldsRowView(state: WorldsRowState): WorldsRowView {
 	switch (state.kind) {
 		case 'waking':
-			return { heading: 'MULTIPLAYER · waking up…', buttons: [] };
+			return { hidden: true, heading: 'MULTIPLAYER · waking up…', buttons: [] };
 		case 'offline':
-			return { heading: 'Multiplayer offline', buttons: [] };
+			return { hidden: true, heading: 'Multiplayer offline', buttons: [] };
 		case 'empty':
-			return { heading: 'MULTIPLAYER · No worlds yet', buttons: [] };
+			return { hidden: false, heading: 'MULTIPLAYER · No worlds yet', buttons: [] };
 		case 'ready':
 			return {
+				hidden: false,
 				heading: `MULTIPLAYER · ${state.playing} playing`,
 				buttons: sortWorlds(state.worlds).map((world) => ({
 					world,
@@ -294,7 +297,18 @@ export function colourNotice(wanted: string | null, assigned: string): string | 
 	return `${colourName(wanted)} was taken: you're ${colourName(assigned)}`;
 }
 
-/** Stub (#2258, test first): the row's state from one `GET /worlds` answer. */
-export function rowStateFrom(_res: FetchWorldsResult, _pingMs: number | null): WorldsRowState {
-	return { kind: 'waking' };
+/**
+ * The row's state from one `GET /worlds` answer (#2258): any failure, refused or
+ * timed out, is `offline` (hidden); `pingMs` is the socket ping once measured,
+ * else the fetch's own round trip.
+ */
+export function rowStateFrom(res: FetchWorldsResult, pingMs: number | null): WorldsRowState {
+	if (!res.ok) return { kind: 'offline' };
+	if (res.data.worlds.length === 0) return { kind: 'empty' };
+	return {
+		kind: 'ready',
+		playing: res.data.playing,
+		worlds: res.data.worlds,
+		pingMs: pingMs ?? res.pingMs
+	};
 }

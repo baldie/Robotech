@@ -17,6 +17,7 @@ import {
 } from '../../src/render/settle.ts';
 import { readTouchControls, touchLayoutProblems } from './touchLayout.ts';
 import { noCard } from './noCard.ts';
+import { answerRelay } from '../release/relay.ts';
 
 /** What the menu's build line reads in every shot (#936). */
 export const FIXED_BUILD_LABEL = 'Build 412 · Dec 12 02:41';
@@ -258,6 +259,8 @@ export async function capture(
 		});
 		page.on('pageerror', (e) => errors.push(e.message));
 		if (!shot.locked) await page.addInitScript(UNLOCK_DEVICE);
+		// The title's world list (#2258): a fixed relay answer, the same every run.
+		await answerRelay(page);
 		// Paused from the first script on: no frame renders until stepped.
 		await page.clock.install({ time: 0 });
 		await page.clock.pauseAt(1000);
