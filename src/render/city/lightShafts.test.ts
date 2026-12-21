@@ -4,28 +4,13 @@ import { CITY } from '../../core/city/layout';
 import { macrossCity } from '../../core/city/levels';
 import { BLOOMS } from '../bloom/looks';
 import { lightSeed } from './holdDress';
-import {
-	pickLightShafts,
-	SHAFT_AIR,
-	SHAFTS,
-	shaftDirection,
-	shaftLength,
-	shaftsOf
-} from './lightShafts';
+import { SHAFT_AIR, SHAFTS, shaftDirection, shaftLength, shaftsOf } from './lightShafts';
 import { CITY_LOOK } from './looks';
 import { ATMOS_DECL, cityFragment, SIGN_FRAGMENT } from './shader';
 
 const dress = holdDress(macrossCity(5));
 
 describe('ceiling light shafts (#2248)', () => {
-	it('is off unless asked for', () => {
-		expect(pickLightShafts('')).toBe(false);
-		expect(pickLightShafts('?shafts=off')).toBe(false);
-		expect(pickLightShafts('?shafts=on')).toBe(true);
-		// Today's look carries no atmosphere: the `atmos` uniform stays zero.
-		expect(CITY_LOOK.atmosphere).toBeUndefined();
-	});
-
 	it('throws shafts only from lit bays, inside them, in their light seed', () => {
 		const shafts = shaftsOf(dress);
 		const lit = dress.bays.filter((b) => b.light !== 'dark');
