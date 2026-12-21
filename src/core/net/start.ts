@@ -116,7 +116,9 @@ export type StartStage =
 	/** `?shothull=N` (#1823): N hull hits already taken, short of the last; the shield full. */
 	| { readonly kind: 'hull'; readonly hits: number }
 	/** `?shotkills=N` (#1589): N foes already brought down, each a grunt, for the score. */
-	| { readonly kind: 'tally'; readonly kills: number };
+	| { readonly kind: 'tally'; readonly kills: number }
+	/** `?shotcarside=N` (#2356): a standing Battloid moved to face the nearest car. Typed stub. */
+	| { readonly kind: 'carside'; readonly ahead: number };
 
 /**
  * `?shotstore=30:12[:2103]` (#1616, capture only; `sim`): the countdown's
@@ -270,6 +272,8 @@ function staged(r: Run, rules: RunRules, stage: StartStage): Run {
 			return hullPose(r, rules, stage.hits);
 		case 'tally':
 			return tallyPose(r, stage.kills);
+		case 'carside':
+			return r;
 	}
 }
 
@@ -520,4 +524,9 @@ export function isRunStart(x: unknown): x is RunStart {
 		Array.isArray(x['stages']) &&
 		x['stages'].every(isStage)
 	);
+}
+
+/** `?shotcarside=N` (#2356, capture only; `sim`). Typed stub: the code lands in the next commit. */
+export function shotCarSide(_search: string): number {
+	return 0;
 }
