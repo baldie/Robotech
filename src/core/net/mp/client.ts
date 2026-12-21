@@ -11,6 +11,8 @@
  * once, after the room seats this page again.
  */
 import type { InputRecord } from '../messages';
+import { PAPER_WHITE } from '../radarMark';
+import { LOG_LINES } from './chat';
 import { createPoseTrack, type PoseTrack } from './interp';
 import {
 	MP_VERSION,
@@ -23,6 +25,7 @@ import {
 	type WireRecord
 } from './messages';
 import { PARKED_AGAIN, createParkedMemory, createParkedSender } from './parked';
+import { NO_NAME } from './names';
 import { decodeSnap } from './snap';
 import { RECORDS_MAX, isRoomDown, toWire } from './wire';
 import type { Link } from './sim';
@@ -167,6 +170,10 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 	let unacked: WireRecord[] = [];
 	/** The room let this page go: send the unacknowledged records again on the next welcome. */
 	let reseat = false;
+	/** The chat log (#2239): the last `LOG_LINES` lines, oldest first. */
+	let chat: readonly ChatLine[] = [];
+	let chatSeq = 0;
+	let slowed = 0;
 	const tracks = new Map<SeatId, PoseTrack>();
 	const latest = new Map<SeatId, Pose>();
 	/** The parked craft rides up only when it changes, and every `PARKED_AGAIN`th message (#1758). */
@@ -231,6 +238,22 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 				kicked = m.why;
 				you = null;
 				options.onKicked?.(m.why);
+				return;
+			case 'chat': {
+				// Named and coloured as the roster has the sender now: a line outlives its seat.
+				const who = roster.find((r) => r.id === m.from);
+				const line: ChatLine = {
+					seq: ++chatSeq,
+					from: m.from,
+					name: who?.name ?? NO_NAME,
+					colour: who?.colour ?? PAPER_WHITE,
+					text: m.text
+				};
+				chat = [...chat, line].slice(-LOG_LINES);
+				return;
+			}
+			case 'slow':
+				slowed++;
 				return;
 			case 'roster':
 				roster = m.roster;
@@ -320,10 +343,13 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 			}
 			return out;
 		},
-		// Stubs (#2239 test-first): chat lands with its code.
-		say: () => {},
-		chat: [],
-		slowed: 0,
+		say: (text) => send({ kind: 'say', text }),
+		get chat() {
+			return chat;
+		},
+		get slowed() {
+			return slowed;
+		},
 		close() {
 			send({ kind: 'bye' });
 			off();

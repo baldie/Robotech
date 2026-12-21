@@ -5,14 +5,89 @@
  * drained from its device (a key pressed while typing never fires later) and
  * read as none, the stick's axes and buttons are let go, the throttle lever
  * stays where it was, and the page-only parts of the pilot's intent (a lift's
- * ride, a warp) pass untouched.
+ * ride, a warp) and the sight's point pass untouched.
  *
  * Kept outside `core/net/mp/` so single player's boot chunk never loads
  * multiplayer code (#1559): with nothing open it is the input as it was.
  */
+import type { InputIntent } from '../input/intent';
+import type { FootIntent } from '../onfoot';
 import type { RunInput } from '../run';
 
-export function hushInput(source: RunInput, _hushed: () => boolean): RunInput {
-	// Stub (#2239 test-first): the hush lands with its code.
-	return source;
+/** The stick let go: the axes and buttons to rest, the throttle lever and the derived wake kept. */
+function letGo(intent: InputIntent): InputIntent {
+	return {
+		...intent,
+		pitch: 0,
+		yaw: 0,
+		roll: 0,
+		boost: false,
+		...(intent.ground ? { ground: { turn: 0, strafe: 0 } } : {}),
+		...(intent.hop === undefined ? {} : { hop: false }),
+		...(intent.crouch === undefined ? {} : { crouch: false })
+	};
+}
+
+/** The pilot's hands let go; the page's own parts (`taken`, `warp`, `ride`) kept. */
+function standStill(foot: FootIntent): FootIntent {
+	return {
+		...foot,
+		forward: 0,
+		right: 0,
+		turn: 0,
+		tilt: 0,
+		sprint: false,
+		jump: false,
+		crouch: false,
+		use: false,
+		radar: false
+	};
+}
+
+/**
+ * `source` while `hushed()` is false; while it is true, the same devices read
+ * (so their timers run and their latches drain) and no hands passed on.
+ */
+export function hushInput(source: RunInput, hushed: () => boolean): RunInput {
+	/** A press read from the device, and dropped while hushed. */
+	const press = (read: (() => boolean) | undefined) => read && (() => (read() ? !hushed() : false));
+	const held = <T>(read: (() => T) | undefined, rest: T) =>
+		read && (() => (hushed() ? (read(), rest) : read()));
+	const out: RunInput = {
+		launch: () => (source.launch() ? !hushed() : false),
+		intent: () => {
+			const intent = source.intent();
+			return hushed() ? letGo(intent) : intent;
+		}
+	};
+	const presses = {
+		transform: press(source.transform?.bind(source)),
+		hold: press(source.hold?.bind(source)),
+		battloid: press(source.battloid?.bind(source)),
+		missile: press(source.missile?.bind(source)),
+		exit: press(source.exit?.bind(source)),
+		drop: press(source.drop?.bind(source)),
+		exitTap: press(source.exitTap?.bind(source)),
+		skip: press(source.skip?.bind(source)),
+		ready: press(source.ready?.bind(source)),
+		fire: held(source.fire?.bind(source), false),
+		exitHeld: held(source.exitHeld?.bind(source), false),
+		look: held(source.look?.bind(source), 0),
+		// Where the sight sits is not a hand on a control: kept, so nothing snaps when the field closes.
+		aim: source.aim?.bind(source)
+	};
+	for (const [key, read] of Object.entries(presses))
+		if (read) (out as unknown as Record<string, unknown>)[key] = read;
+	if (source.buy) {
+		const buy = source.buy.bind(source);
+		out.buy = (item) => (buy(item) ? !hushed() : false);
+	}
+	if (source.foot) {
+		const foot = source.foot.bind(source);
+		out.foot = () => {
+			const intent = foot();
+			return hushed() ? standStill(intent) : intent;
+		};
+	}
+	return out;
 }

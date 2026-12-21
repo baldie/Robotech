@@ -10,8 +10,8 @@ export const BUBBLE_MS = 4000;
 export const BUBBLE_MS_A_CHARACTER = 50;
 
 /** How long a line's bubble shows. */
-export function bubbleMs(_text: string): number {
-	return 0; // Stub (#2239 test-first).
+export function bubbleMs(text: string): number {
+	return BUBBLE_MS + BUBBLE_MS_A_CHARACTER * [...text].length;
 }
 
 export interface Bubbles {
@@ -22,6 +22,17 @@ export interface Bubbles {
 }
 
 export function createBubbles(): Bubbles {
-	// Stub (#2239 test-first).
-	return { say: () => {}, at: () => null };
+	const lines = new Map<SeatId, { text: string; until: number }>();
+	return {
+		say(id, text, nowMs) {
+			lines.set(id, { text, until: nowMs + bubbleMs(text) });
+		},
+		at(id, nowMs) {
+			const line = lines.get(id);
+			if (!line) return null;
+			if (nowMs < line.until) return line.text;
+			lines.delete(id);
+			return null;
+		}
+	};
 }

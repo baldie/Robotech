@@ -5,6 +5,7 @@
  * as text).
  */
 import type { ChatLine } from '../../core/net/mp/client';
+import { tagLook } from '../../core/net/radarMark';
 
 /** The log dims after this long without a new line, unless the field is open. */
 export const LOG_DIM_MS = 15_000;
@@ -16,8 +17,11 @@ export type ChatKey = 'open' | 'send' | 'cancel' | null;
  * player, and the title before any world, keep Enter as it was); while open,
  * Enter sends and Escape cancels, and every other key is the field's.
  */
-export function chatKey(_state: { open: boolean; inWorld: boolean }, _key: string): ChatKey {
-	return null; // Stub (#2239 test-first).
+export function chatKey(state: { open: boolean; inWorld: boolean }, key: string): ChatKey {
+	if (!state.open) return state.inWorld && key === 'Enter' ? 'open' : null;
+	if (key === 'Enter') return 'send';
+	if (key === 'Escape') return 'cancel';
+	return null;
 }
 
 /**
@@ -25,16 +29,33 @@ export function chatKey(_state: { open: boolean; inWorld: boolean }, _key: strin
  * was not pressed last look. A pad has no text, so any new press closes it,
  * and a button already held when the field opened does not.
  */
-export function padLeaves(_before: readonly boolean[] | null, _now: readonly boolean[]): boolean {
-	return false; // Stub (#2239 test-first).
+export function padLeaves(before: readonly boolean[] | null, now: readonly boolean[]): boolean {
+	return now.some((down, i) => down && !before?.[i]);
 }
 
 /** Whether the log is dimmed: quiet for `LOG_DIM_MS` and the field shut. */
-export function logDim(_nowMs: number, _lastLineMs: number | null, _open: boolean): boolean {
-	return false; // Stub (#2239 test-first).
+export function logDim(nowMs: number, lastLineMs: number | null, open: boolean): boolean {
+	if (open) return false;
+	return lastLineMs === null || nowMs - lastLineMs >= LOG_DIM_MS;
 }
 
 /** Draws the log's lines into `list`, one row each: a colour dot, the name in white, the line, all as text. */
-export function drawLog(_list: HTMLElement, _lines: readonly ChatLine[]): void {
-	// Stub (#2239 test-first).
+export function drawLog(list: HTMLElement, lines: readonly ChatLine[]): void {
+	list.replaceChildren(
+		...lines.map((line) => {
+			const row = document.createElement('li');
+			row.className = 'mp-chat-line';
+			const dot = document.createElement('span');
+			dot.className = 'mp-chat-dot';
+			dot.style.background = tagLook(line.colour).dot;
+			const name = document.createElement('span');
+			name.className = 'mp-chat-name';
+			name.textContent = line.name;
+			const text = document.createElement('span');
+			text.className = 'mp-chat-text';
+			text.textContent = line.text;
+			row.append(dot, name, text);
+			return row;
+		})
+	);
 }

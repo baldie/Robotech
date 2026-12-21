@@ -22,6 +22,7 @@ import {
 	type SeatId,
 	type WireRecord
 } from './messages';
+import { cleanChat, sayBucket, takeSay, type SayBucket } from './chat';
 import { assignName } from './names';
 import { PARKED_AGAIN, createParkedMemory, createParkedSender } from './parked';
 import { encodeSnap } from './snap';
@@ -250,6 +251,8 @@ interface Seat {
 	held: boolean;
 	/** Car currently driven by this seat, if any (#2216, OWN-11). */
 	drivenCar: DrivenCar | null;
+	/** The seat's chat rate (#2239): one line a second, a burst of two. */
+	sayBucket: SayBucket;
 }
 
 export function createRoom(options: RoomOptions = {}): Room {
@@ -344,6 +347,22 @@ export function createRoom(options: RoomOptions = {}): Room {
 		while (at > 0 && seat.queue[at - 1]!.tick > t) at--;
 		seat.queue.splice(at, 0, record);
 	};
+	/**
+	 * A chat line (#2239, spec section 7.3): over the rate it is dropped and
+	 * the sender alone told; cleaned, it goes to every seat connected in this
+	 * room, the sender too. It never reaches a seat's queue or the step.
+	 */
+	const say = (seat: Seat, raw: string): Outgoing[] => {
+		const text = cleanChat(raw);
+		if (text === '') return [];
+		const taken = takeSay(seat.sayBucket, ticks);
+		seat.sayBucket = taken.bucket;
+		if (!taken.ok) return seat.conn === null ? [] : [{ to: seat.conn, message: { kind: 'slow' } }];
+		return [...seatsById.values()]
+			.filter((s) => s.conn !== null)
+			.sort((a, b) => a.id - b.id)
+			.map((s) => ({ to: s.conn!, message: { kind: 'chat', from: seat.id, text } }));
+	};
 	return {
 		receive(conn, message) {
 			if (!isRoomUp(message)) return [];
@@ -428,7 +447,8 @@ export function createRoom(options: RoomOptions = {}): Room {
 					coastUntil: 0,
 					holdUntil: 0,
 					held: false,
-					drivenCar: null
+					drivenCar: null,
+					sayBucket: sayBucket(ticks)
 				};
 				seatsByConn.set(conn, created);
 				seatsById.set(id, created);
@@ -468,8 +488,7 @@ export function createRoom(options: RoomOptions = {}): Room {
 				if (seat.last) seat.last = zeroStick(seat.last);
 				return [];
 			}
-			// Stub (#2239 test-first): chat lands with its code.
-			if (message.kind === 'say') return [];
+			if (message.kind === 'say') return say(seat, message.text);
 			if (message.records.length > 0) seat.suspended = false;
 			for (const record of message.records) {
 				const clamped = clampWire(record);

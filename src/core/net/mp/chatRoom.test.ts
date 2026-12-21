@@ -143,20 +143,24 @@ describe('chat on the page (#2239)', () => {
 });
 
 describe('chat through the simulated pipes (#2239, spec section 11)', () => {
-	/** Rick says `n` lines 1.1 s apart (under the rate); what Lisa's page holds after. */
-	function talk(pipe: SimOptions, n: number) {
+	/** Rick says `n` lines 1.1 s apart (under the rate) over his pipe; Lisa listens over hers. */
+	function talk(pipe: SimOptions, n: number, lisa: SimOptions = pipe) {
 		const h = createHarness({
 			players: 2,
 			clock: 'host',
-			pipes: pipe,
+			pipes: [pipe, lisa],
 			seed: 5,
 			names: ['Rick', 'Lisa']
 		});
 		h.run(500);
+		// A page keeps alive while it sits still, as the game's does: a silent seat is let go.
+		const still = () => h.clients.forEach((c) => c.keepAlive());
 		for (let i = 0; i < n; i++) {
 			h.clients[0]!.say(`line ${i}`);
+			still();
 			h.run(1100);
 		}
+		still();
 		h.run(3000);
 		return h;
 	}
@@ -169,7 +173,9 @@ describe('chat through the simulated pipes (#2239, spec section 11)', () => {
 	});
 
 	it('a stall delivers them late and once', () => {
-		const h = talk({ delay: 50, stalls: [{ at: 1000, ms: 4000 }] }, 6);
+		// Lisa's pipe stalls for 4 s. (A stall on Rick's own pipe bunches his lines into one
+		// burst, and the room's rate, two at once, drops the rest: the rule, not a loss.)
+		const h = talk({ delay: 50 }, 6, { delay: 50, stalls: [{ at: 1000, ms: 4000 }] });
 		const texts = h.clients[1]!.chat.map((l) => l.text);
 		expect(texts).toEqual(Array.from({ length: 6 }, (_, i) => `line ${i}`));
 		// The sender sees its own lines once too.

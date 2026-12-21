@@ -4,6 +4,7 @@
  * state: it rides the room's messages beside the snapshots and never touches
  * the step.
  */
+import { cleanText, starWords } from './names';
 
 /** A line's length after cleaning, in characters. */
 export const CHAT_MAX = 80;
@@ -20,9 +21,12 @@ export const SAY_BURST = 2;
  * A line as the room passes it on: the name rules on characters (#2217), cut
  * to `CHAT_MAX`, listed whole words starred. Empty when nothing is left.
  */
-export function cleanChat(_raw: unknown): string {
-	return '?'; // Stub (#2239 test-first): the cleaning lands with its code.
+export function cleanChat(raw: unknown): string {
+	return typeof raw === 'string' ? starWords(cleanText(raw, CHAT_MAX)) : '';
 }
+
+/** The room's tick rate. */
+const TICKS_A_SECOND = 60;
 
 /** A seat's token bucket for `say`, on the room's 60 Hz tick. */
 export interface SayBucket {
@@ -33,10 +37,16 @@ export interface SayBucket {
 
 /** A full bucket at `tick`. */
 export function sayBucket(tick: number): SayBucket {
-	return { tokens: 0, at: tick };
+	return { tokens: SAY_BURST, at: tick };
 }
 
 /** One `say` at `tick`: taken when a token is there, else refused (the line is dropped). */
 export function takeSay(bucket: SayBucket, tick: number): { ok: boolean; bucket: SayBucket } {
-	return { ok: false, bucket: { ...bucket, at: tick } }; // Stub (#2239 test-first).
+	const filled = Math.min(
+		SAY_BURST,
+		bucket.tokens + (Math.max(0, tick - bucket.at) * SAY_PER_SECOND) / TICKS_A_SECOND
+	);
+	// A whisker under one is one: a second of ticks adds up in floating point.
+	if (filled < 1 - 1e-9) return { ok: false, bucket: { tokens: filled, at: tick } };
+	return { ok: true, bucket: { tokens: Math.max(0, filled - 1), at: tick } };
 }
