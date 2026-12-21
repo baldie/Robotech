@@ -462,6 +462,8 @@ export class Glass {
 	/** Each building's glazing hangs on its walls (#1762): fallen (#454), it is gone and breaks no more. */
 	readonly attachments: Attachments;
 	private pending: Pending[] = [];
+	/** Panes broken since the last `taken` (#2385): for core's `Run.broken`, in the order they broke. */
+	private fresh: string[] = [];
 	private readonly perHit: number;
 	private readonly blastPerHit: number;
 	private readonly max: number;
@@ -511,6 +513,7 @@ export class Glass {
 			if (this.broken.has(pane.id)) continue;
 			if (this.gone(buildingOf(pane))) continue;
 			this.broken.add(pane.id);
+			this.fresh.push(pane.id);
 			const jitter = pane.seed * GLASS.jitterMs;
 			// Never sooner than the pane before it: nearest first, always.
 			const t = Math.max(last, now + delayMs + (distance / GLASS.rippleSpeed) * 1000 + jitter);
@@ -538,6 +541,7 @@ export class Glass {
 			if (this.broken.size >= this.max) break;
 			const pane = all[Math.floor(k)]!;
 			this.broken.add(pane.id);
+			this.fresh.push(pane.id);
 			const t = now + ((pane.y - y0) / GLASS.rippleSpeed) * 1000 + pane.seed * GLASS.jitterMs * 4;
 			this.pending.push({ at: t, brk: { pane, force: GLASS.force.missile, distance: 0 } });
 			n++;
@@ -573,9 +577,23 @@ export class Glass {
 		return out;
 	}
 
+	/**
+	 * The panes broken since the last call, in the order they broke (#2385),
+	 * those about to break included: main.ts hands them to core each step (the
+	 * `glass` act, core/net/acts), so `Run.broken` holds every pane drawn broken
+	 * and a round flies in through it, whatever broke it.
+	 */
+	taken(): readonly string[] {
+		if (!this.fresh.length) return NO_IDS;
+		const out = this.fresh;
+		this.fresh = [];
+		return out;
+	}
+
 	/** A new run: every pane whole again. */
 	reset(): void {
 		this.broken.clear();
+		this.fresh = [];
 		this.attachments.reset();
 		this.pending = [];
 	}
@@ -587,6 +605,7 @@ const buildingOf = (pane: Pick<Pane, 'id'>): number => Number.parseInt(pane.id, 
 const glazingOf = (building: number): string => `glass:${building}`;
 
 const NONE: Break[] = [];
+const NO_IDS: readonly string[] = [];
 
 /** A falling shard: plain arrays, one slot each, so a burst allocates nothing. */
 export class Shards {
