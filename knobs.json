@@ -1,17 +1,16 @@
 {
   "_note": "Settings Keel owns. value = effective on main; changed = when it last changed (UTC, null = before Keel). Source in each entry.",
   "CAP": {
-    "value": 4,
+    "value": 3,
     "range": [
       3,
       8
     ],
-    "source": "tools/autonomy/dispatch.ts (PR #2255, merged f06db867)",
-    "changed": "2026-12-20T21:26Z",
-    "cooldownUntil": "2026-12-21T09:26Z",
-    "judge": "2026-12-21T03:26Z and ~15 merges (H6-pool-pacing/1)",
-    "judged": "2026-12-21T04:20Z keep (H6-pool-pacing/1); burn re-check after 09:26Z, CAP 4→3 if 7d burn > 0.6%/h; 2026-12-21T10:20Z burn 0.91%/h > 0.6 -> PR #2389",
-    "pending": "3 via PR #2389 (H6-pool-pacing/2), opened 2026-12-21T10:25Z; not yet effective"
+    "source": "tools/autonomy/dispatch.ts (PR #2389, merged 8a382d47)",
+    "changed": "2026-12-21T10:36Z",
+    "cooldownUntil": "2026-12-21T22:36Z",
+    "judge": "2026-12-21T16:36Z and ~15 merges (H6-pool-pacing/2)",
+    "judged": "2026-12-21T04:20Z keep (H6-pool-pacing/1); burn re-check after 09:26Z, CAP 4→3 if 7d burn > 0.6%/h; 2026-12-21T10:20Z burn 0.91%/h > 0.6 -> PR #2389"
   },
   "REVIEW_CAP": {
     "value": 2,

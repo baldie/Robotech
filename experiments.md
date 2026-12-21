@@ -19,6 +19,7 @@ Read this index first. Use one stable ID per causal hypothesis, even when the kn
 | H6-pool-pacing | Dispatch capacity vs usage pool: CAP 6 / REVIEW_CAP 3 exhausted the Claude weekly pool by Dec 18 (blackout until Dec 20 1 PM PT); Antigravity out until Dec 25/26 | 2026-12-20 PR #2255 (attempt 1) | 0 | pending: PR #2255 (pipeline lane, awaiting review) | David approved plan via Scout, Roundtable b946bf24 seq 3; baseline snapshot 2026-12-20T21Z; never tried before (knobs CAP/REVIEW_CAP changed: null) |
 | H6-pool-pacing | same | 2026-12-20 PR #2255 merged 2026-12-20T21:26:26Z (f06db867) | 0 | active, judge >= 2026-12-21T03:26Z and ~15 merges | baseline snapshot 2026-12-20T21Z |
 | H6-pool-pacing | same, step 2: CAP 4→3 | 2026-12-21 PR #2389 (attempt 2) | 0 | pending: PR #2389 (pipeline lane) | H6/1 kept 04:20Z; 7d burn 0.91%/h at 10:15Z > 0.6 predeclared threshold; baseline 2026-12-21T10Z |
+| H6-pool-pacing | same, step 2 | 2026-12-21 PR #2389 merged 2026-12-21T10:36:14Z (8a382d47) | 0 | active, judge >= 2026-12-21T16:36Z and ~15 merges | baseline snapshot 2026-12-21T10Z |
 
 ## Active work
 
@@ -500,3 +501,4 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: board 69 → 72; Mach daily 51b2ebbf (nothing for Keel). H6/2 note on b946bf24 rev 21. Pace: pace.json unchanged (changed_at 02:30Z), refresh due by 2026-12-22T02:30Z. Crew liveness: Mach ran 08:50Z, fine.
 2026-12-21T10:20Z | H6-pool-pacing/2 | pending | PR #2389 (CAP 4→3, REVIEW_CAP 2 kept) | hypothesis: one builder slot fewer cuts 7d burn to ≤0.65%/h while merges stay ≥20/24 h | baseline 2026-12-21T10Z | judge ≥6 h and ~15 merges after merge | revert to 4 if merges < 20/24 h with clean+green work waiting and burn has room; a usage-limit stop goes to Scout (3 is the range floor) | prior: H6/1 kept (#2255); CAP 3 proposed in duplicate #2256, closed unapplied
 2026-12-21T10:20Z | State | pending | H6-pool-pacing/2 (PR #2389) | next check ~12:17
+2026-12-21T10:36Z | H6-pool-pacing/2 | active | 8a382d47 on main (pipeline lane, all checks green) | baseline 2026-12-21T10Z | judge 2026-12-21T16:36Z | cooldown until 2026-12-21T22:36Z
