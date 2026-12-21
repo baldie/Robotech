@@ -342,7 +342,7 @@ import { pickTiltAll, pickTouchSplit } from './core/input/touch';
 import { createGunView, DAMAGE_TRACERS, GUN_LOOK, INTRUDER_GUN_LOOK } from './render/gun';
 import { pickGunFx } from './core/gun/fx';
 import { createMissileView } from './render/missiles';
-import { createWingtipTrailsView } from './render/wingtipTrails';
+import { createWingtipTrailsView, pickWingtipLook } from './render/wingtipTrails';
 import { createMetalSparksView, METAL_SPARKS, pickMetalSparks } from './render/metalSparks';
 import { MISSILE } from './core/missile/missile';
 import { blastPoints } from './core/missile/dumbfire';
@@ -1542,8 +1542,11 @@ const gunView = createGunView(game.scene, GUN_LOOK, gunFx);
 const intruderGunView = createGunView(game.scene, INTRUDER_GUN_LOOK, gunFx);
 // The missiles' smoke, heads and bursts (#221): two draw calls, pooled.
 const missileView = createMissileView(game.scene, { lowPower: isLowPower() });
-// Cel-inked wingtip condensation ribbons (#2143, standard since #2250).
-const wingtipTrails = createWingtipTrailsView(game.scene, { lowPower: isLowPower() });
+// Cel-inked wingtip condensation ribbons (#2143, standard since #2250; its look #2277).
+const wingtipTrails = createWingtipTrailsView(game.scene, {
+	lowPower: isLowPower(),
+	look: pickWingtipLook(search)
+});
 // The Low Poly VFX Kit's metal sparks (#2175, Experimental choice `?metalsparks=`):
 // trailing a driven car's scrape, bursting from a dying ceiling light.
 const metalSparksUse = pickMetalSparks(search);

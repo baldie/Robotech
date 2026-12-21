@@ -75,6 +75,7 @@ import { createBillboardView } from './billboardView';
 import { missMacross } from '../../core/city/billboard';
 import { createCityProps } from './props';
 import { createShadowRig } from './shadowRig';
+import { pickCelShadows, pickShadowMood } from './shadowLook';
 import { dimUnderCover, setCover } from './cover';
 import { coveredSpaces } from '../../core/city/covered';
 import type { InteriorDebug } from './interiorDebug';
@@ -423,7 +424,13 @@ export function loadCityBiome(
 	const masts = pickDepotMast(search);
 	const depots = depotKit(scene, layout, look, pickRepairKit(search), masts);
 	const rig = pickCityShadows(search)
-		? createShadowRig(scene, layout, { lowPower, look, masts })
+		? createShadowRig(scene, layout, {
+				lowPower,
+				look,
+				masts,
+				mood: pickShadowMood(search),
+				cel: pickCelShadows(search)
+			})
 		: null;
 	// City breakables (#224): whether the street's props break. They are instances
 	// either way (#412): the shell never bakes a street object a kit draws.
