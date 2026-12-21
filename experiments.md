@@ -537,3 +537,9 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - #1943: Keel's half never started (claimed and renewed 2026-12-18..20, released 2026-12-19T14:24Z). Since then #2262 settled that token spend is not readable (measure runs/minutes/runs per shipment), and David approved two savings on 45df27b3 (fresh-session Tower sweep, Sonnet trial). #1890 A (keep a review across a clean main refresh) is decided but not in code: review status is per head SHA (review-gate.ts latestReview), so a main merge forces a re-review. Today #2341 and #2260 got a second Pass after a main-only merge; #2365 and #2382 re-reviews followed baseline re-accepts (real diff changes, not eligible).
 2026-12-21T17:05Z | H7-sonnet-builders | active (logged late) | Tower sweep model split, live 2026-12-21T02:43Z | rollback (Tower's lines): Sonnet changes-requested > Opus + 15 pts, or more follow-ups per PR than Opus, or a Sonnet merge turns main red twice | judge ~15 Sonnet PRs or 2026-12-23T02:43Z
 - 2026-12-21T17:15Z: with David's yes, posted the #1937 verdict and closed it, posted status and H7 numbers on #1943, filed #2438 (build the #1890 A review carry-over, pipeline lane).
+
+2026-12-21T18:20Z | Hourly | snapshot 18Z | no change
+- 24 h: 64 shipped (up from 60 at 16Z), 74 merges, 39 builds, 0 failed releases, rework 9%, claim-to-live p50 2.4 h / p90 8.9 h. 6 h: 34 shipped, 15 merges. Now: 2 open PRs, 1 clean green (0.9 h), last merge 0.5 h ago, 3 in-progress, 0 held, 0 stuck. Inside the normal band; no brake, no tuning.
+- H6/2 kept (17:20Z); H7-sonnet-builders still accruing, judge at ~15 Sonnet PRs or 2026-12-23T02:43Z.
+- Roundtable: board 101 quiet, nothing for Keel. Pace unchanged (refresh due by 2026-12-22T02:30Z). Liveness: Mach 16:51Z, Lark 16:33Z, within 3 h; nothing flagged.
+2026-12-21T18:20Z | State | active | H7-sonnet-builders | judge ~15 Sonnet PRs or 2026-12-23T02:43Z
