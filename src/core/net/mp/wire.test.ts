@@ -24,6 +24,7 @@ const pose = {
 	form: 'fighter',
 	progress: 0,
 	stand: 0,
+	park: 0,
 	x: 1,
 	y: 2,
 	z: 3,
@@ -199,6 +200,12 @@ describe('the deep wire check refuses every bad shape (#1556, spec section 4.4)'
 		expect(isRoomUp(input([good], { ...pose, progress: 1.5 }))).toBe(false);
 		expect(isRoomUp(input([good], { ...pose, stand: -0.25 }))).toBe(false);
 		expect(isRoomUp(input([good], { ...pose, stand: '1' }))).toBe(false);
+		// The legs' planted stance (#2244): 0..1, and a version 7 pose without it refused.
+		expect(isRoomUp(input([good], { ...pose, form: 'guardian', progress: 1, park: 1 }))).toBe(true);
+		expect(isRoomUp(input([good], { ...pose, park: 1.2 }))).toBe(false);
+		const standless: Record<string, unknown> = { ...pose };
+		delete standless['park'];
+		expect(isRoomUp(input([good], standless))).toBe(false);
 	});
 
 	it('takes a pose with the craft it left parked, and refuses a bad one (#1737)', () => {
@@ -206,6 +213,7 @@ describe('the deep wire check refuses every bad shape (#1556, spec section 4.4)'
 			form: 'battloid',
 			progress: 1,
 			stand: 1,
+			park: 0,
 			x: 1,
 			y: 2,
 			z: 3,

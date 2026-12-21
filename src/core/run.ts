@@ -294,7 +294,7 @@ import {
 	type RoamStep
 } from './guide/roam';
 import { command } from './guide/tactics';
-import { paneAt } from './guide/glassRounds';
+import { paneAt, type Windows } from './guide/glassRounds';
 import {
 	createGun,
 	GUN,
@@ -1816,12 +1816,30 @@ function glassRules(run: Run, rules: RunRules): RunRules {
 	const roam = rules.roam;
 	const list = run.broken;
 	if (!roam?.foeGlass || !list?.length) return rules;
+	return { ...rules, roam: { ...roam, broken: brokenSet(list) } };
+}
+
+function brokenSet(list: readonly string[]): ReadonlySet<string> {
 	let broken = brokenSets.get(list);
 	if (!broken) {
 		broken = new Set(list);
 		brokenSets.set(list, broken);
 	}
-	return { ...rules, roam: { ...roam, broken } };
+	return broken;
+}
+
+/**
+ * The windows the player's gun meets (#2349, guide/glassRounds): the city's
+ * panes and the run's broken ones, so a round flies through a building's
+ * broken windows to a foe beyond. Null with `foeGlass` off (`?foeglass=off`,
+ * the same sim switch the foes' rounds read), outside the city, or with no
+ * glass broken: every building a solid box, as before.
+ */
+export function gunWindows(run: Run, rules: RunRules): Windows | null {
+	const panes = rules.roam?.foeGlass ? rules.roam.world.panes : undefined;
+	const list = run.broken;
+	if (!panes || !list?.length) return null;
+	return { panes, broken: brokenSet(list) };
 }
 
 /** `run.broken` with `ids` added, the new ones only, in order; `run` itself if none is new. */
@@ -1854,6 +1872,11 @@ function gunBroken(step: RunStep, rules: RunRules): RunStep {
 	const ids: string[] = [];
 	for (const shot of gun.shots) {
 		if (shot.lands !== 'world') continue;
+		// A pane struck from inside, through a broken one (#2349): the gun says which.
+		if (shot.pane) {
+			ids.push(shot.pane);
+			continue;
+		}
 		const pane = paneAt(panes, shot.to, sub(shot.to, gun.from));
 		if (pane) ids.push(pane.id);
 	}

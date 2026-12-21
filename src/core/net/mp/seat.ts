@@ -11,7 +11,7 @@ import type { Pilot } from '../../onfoot/pilot';
 import type { PilotStance, Pose } from './messages';
 
 /** The Fighter, no transform under way. */
-const AT_REST = { form: 'fighter', progress: 0, stand: 0 } as const;
+const AT_REST = { form: 'fighter', progress: 0, stand: 0, park: 0 } as const;
 
 /** What of the run the seat's pose is read from. */
 export interface SeatSource {
@@ -34,7 +34,8 @@ export function seatPose(seat: SeatSource, tick: number): Pose {
 	const foot = seat.foot;
 	const { position: p, orientation: q } = seat.craft;
 	const m = seat.mode;
-	const form = m ? { form: m.form, progress: m.progress, stand: m.stand } : AT_REST;
+	// The legs' planted stance too (#2244): the feet the other page draws on the street.
+	const form = m ? { form: m.form, progress: m.progress, stand: m.stand, park: m.park } : AT_REST;
 	if (foot) {
 		// The soles, and the body's heading as a turn about up (render/city/pilotView draws it so).
 		const { x, y, z } = foot.position;

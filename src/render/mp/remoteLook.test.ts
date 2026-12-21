@@ -114,6 +114,7 @@ describe("the other player's Veritech is lit as yours is (#2237)", () => {
 			form: 'fighter',
 			progress: 0,
 			stand: 0,
+			park: 0,
 			x: 0,
 			y: 0,
 			z: 0,
