@@ -196,6 +196,8 @@ export interface RuinEvent {
 	readonly building: number;
 	/** The stage it reached, on a `stage` event. */
 	readonly stage?: DamageStage;
+	/** Where the hit that wounded it landed, on a `wounded` event (#2386). */
+	readonly where?: Vec3;
 }
 
 /** A building's volume, m³: every part's plan by its height (a cylinder's ellipse). */
@@ -818,7 +820,7 @@ export class Ruins {
 					keep.push(p);
 					continue;
 				}
-				if (this.harm(p.building, p.damage, now)) {
+				if (this.harm(p.building, p.damage, now, p.where)) {
 					const list = this.landed[p.building]!;
 					if (list.length < HITS_KEPT) list.push(p.where);
 				}
@@ -857,7 +859,7 @@ export class Ruins {
 	}
 
 	/** Harms it: false if it was already coming down. */
-	private harm(id: number, damage: number, now: number): boolean {
+	private harm(id: number, damage: number, now: number, where: Vec3): boolean {
 		if (this.rumbleAt[id]! > -Infinity) return false;
 		const max = this.max[id]!;
 		const hp = Math.max(0, this.hp[id]! - damage);
@@ -876,7 +878,7 @@ export class Ruins {
 		}
 		if (!this.wound[id] && hp <= max * this.woundedShare) {
 			this.wound[id] = true;
-			this.events.push({ kind: 'wounded', building: id });
+			this.events.push({ kind: 'wounded', building: id, where });
 		}
 		if (hp <= 0 && this.floorOver(id, now)) this.startRumble(id, now);
 		return true;
