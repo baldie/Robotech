@@ -1,6 +1,6 @@
 {
-  "source": "tower-local: status line, or a headless sweep's rate_limit_event",
-  "updated_at": "2026-12-21T15:45:15.960Z",
+  "source": "tower-local status line on David's PC",
+  "updated_at": "2026-12-21T16:25:51.395Z",
   "five_hour": null,
   "seven_day": {
     "used_percentage": 15,
@@ -12,21 +12,21 @@
     "scope": "Local Claude Code sessions on David's PC only (Tower, its local builders, reviewers and helper subagents). Cloud scheduled runs (Keel, Mach, Lark, bug loop, cloud builders and reviewers) are not counted: their run logs carry no token usage.",
     "hour_buckets_utc": true,
     "last_24h": {
-      "since": "2026-12-20T15:45:16.126Z",
+      "since": "2026-12-20T16:25:57.085Z",
       "by_agent": {
         "tower": {
-          "input": 1778,
-          "output": 388072,
-          "cache_write": 3797337,
-          "cache_read": 114088021,
-          "messages": 749
+          "input": 1855,
+          "output": 405726,
+          "cache_write": 3890772,
+          "cache_read": 120628622,
+          "messages": 783
         },
         "builders": {
-          "input": 210,
-          "output": 61598,
-          "cache_write": 295925,
-          "cache_read": 12924499,
-          "messages": 100
+          "input": 250,
+          "output": 68747,
+          "cache_write": 384121,
+          "cache_read": 14379703,
+          "messages": 120
         }
       }
     },
@@ -35,18 +35,18 @@
       "basis": "plan week (seven_day.resets_at minus 7 days)",
       "by_agent": {
         "tower": {
-          "input": 1778,
-          "output": 388072,
-          "cache_write": 3797337,
-          "cache_read": 114088021,
-          "messages": 749
+          "input": 1855,
+          "output": 405726,
+          "cache_write": 3890772,
+          "cache_read": 120628622,
+          "messages": 783
         },
         "builders": {
-          "input": 210,
-          "output": 61598,
-          "cache_write": 295925,
-          "cache_read": 12924499,
-          "messages": 100
+          "input": 250,
+          "output": 68747,
+          "cache_write": 384121,
+          "cache_read": 14379703,
+          "messages": 120
         }
       }
     }
