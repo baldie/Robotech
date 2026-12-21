@@ -129,7 +129,35 @@ exactly why it needs a rule.
 
 Thin on purpose. It grows from playing the game, not from planning it.
 
-- *(nothing recorded yet — the tracer bullet comes first)*
+David set these on a call on 2026-12-20, recorded in
+[#2309](https://github.com/baldie/Robotech/pull/2309). Lines marked † were
+drafted by Scout from his earlier calls and confirmed by him on that call.
+
+- **Easy to pick up, then it bites.** Early fights are fun from the start and
+  reward good aim and smart use of the Veritech. Big foes and bosses should feel
+  smart, and the player should feel in danger.
+- **Smart, not psychic.** A boss can outthink you, but never sees or hits you
+  from across the map with perfect vision and aim.
+- **The city is your toolkit.** A well-played final boss is a narrow win, earned
+  by using everything: the city, protoculture, the beacon, cars to escape, the
+  spare Veritech.
+- **Smashing the city is the reward.** † Glass, cars, poles and buildings break
+  easily and often.
+- **Glorious chaos.** Co-op means more destruction and wilder fights. Close
+  calls come from play, never from a script.
+- **Skill sets the pace.** An ace can breeze through a run; a careful, tactical
+  player takes longer, and both are fine.
+- **Every mode earns its place.** Battloid must be worth the two transforms
+  from fighter, not just a step past Guardian.
+- **Explains itself.** † Players learn by playing, with as few instructions as
+  possible.
+- **No homework.** You don't need to know Robotech to play; everything you need
+  is on screen.
+- **Hidden nods.** Fans spot details and smile; newcomers miss nothing they
+  need.
+- **Flight is awe.** † Open flight feels big and free; rolling belongs to space
+  fighter mode only.
+- **Death keeps you going.** † Losing a run should make you want the next one.
 
 **Taste is precedent.** `Taste.md` records David's verdicts and the rule each
 implies. Read it before any taste guess. Taste calls fall into fixed categories
