@@ -549,3 +549,10 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Gap: no 17Z/18Z lines in metrics.jsonl (runs logged here but did not append); unknown, not reconstructed.
 - Pace: pace.json refreshed (changed_at 19:25Z), values unchanged. Liveness: Mach 16:51Z (2.5 h; day pace 1 h, watch, flag to Scout if > 3 h at next run), Lark 18:33Z. Roundtable: board 101 quiet.
 2026-12-21T19:20Z | State | active | H7-sonnet-builders | judge ~15 Sonnet PRs or 2026-12-23T02:43Z
+
+2026-12-21T20:20Z | 2026-12-21T20Z (flow:metrics on main 344a0328, cutoff 20:19, coverage complete) | 6 h: 14 merges, 12 shipped, 13 builds, 0 failed releases, 13 passes / 1 changes (rework 0.07), claim→live p50 1.5 h, p90 2.5 h (n 12; overnight deploy wait has left the window); 24 h: 75 merges, 63 shipped, 40 builds, 0 failed releases, claim→live p50 2.4 h, p90 8.9 h (n 63, 0 unknown) | 6 h merges 14, under H6/2's CAP 3 (band not yet re-based) | constraint: none; 5 open PRs, all clean+green (oldest 1.4 h), merge-ready 5 <= 8, last merge 0.7 h ago, 0 held/stuck, 8 in-progress, no brake | no change | next check ~21:17
+- Burn: 7d 18% at 20:15Z (usage.json, fresh); 17%→18% in the last hour, ≈0.55%/h since 10:15Z under CAP 3 (+H7).
+- Roundtable: board 101 quiet, no threads, nothing for Keel.
+- Liveness: Lark 18:33Z. Mach's last mach-data commit is 16:51Z (3.5 h), but Mach commits only when the board or an experiment moves (no commits 11:51→14:51Z while it ran), and the board has not moved since 16:51Z; so "no run in 3 h" is unknown, not shown. Not flagged to Scout. Bug loop unknown from here. Gap: Keel has no reliable per-run liveness signal for the crew.
+- Pace: pace.json unchanged (changed_at 19:25Z).
+2026-12-21T20:20Z | State | active | H7-sonnet-builders | judge ~15 Sonnet PRs or 2026-12-23T02:43Z
