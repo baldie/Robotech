@@ -144,7 +144,9 @@ import { scoreOf } from './score/score';
 import { REACH_AT, reachOffer, stepReach, type ReachTarget } from './guardian/reach';
 import {
 	bowledInto,
+	brokeApart,
 	grabOffer,
+	newGrip,
 	groundAt,
 	heldAt,
 	shovedBack,
@@ -1757,7 +1759,11 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 		? barraged(strike(escorted, rules.beacon, rules, occludersOf(rules)), was.beacon, rules.beacon)
 		: escorted;
 	// Both hands on a car (#2356): the gun and the missiles are quiet, as is the step that hurled it.
-	const armed = was.mode?.carry || step.run.mode?.carry ? unarmed(input) : input;
+	// So in a grip (#2418): both hands on the foe, from the grab to the throw.
+	const armed =
+		was.mode?.carry || step.run.mode?.carry || was.mode?.grip || step.run.mode?.grip
+			? unarmed(input)
+			: input;
 	const fought = scavenge(
 		backblast(
 			reckon(launch(gunBroken(fire(step, armed, rules, sight), rules), armed, rules), rules),
@@ -5014,6 +5020,31 @@ function gripStep(
 					});
 		return { ...craft, position: to };
 	};
+	/** How far (m, level, short of a wall) `from` can go `d` m along `heading` (back when `d` < 0). */
+	const along = (from: Vec3, d: number): Vec3 => {
+		const sign = Math.sign(d);
+		const far = {
+			x: from.x + Math.sin(heading) * d,
+			y: from.y,
+			z: from.z + Math.cos(heading) * d
+		};
+		const wall = wallOf(rules)?.(from, far) ?? null;
+		const go = wall === null ? Math.abs(d) : Math.min(Math.abs(d), Math.max(0, wall - 1));
+		return {
+			x: from.x + Math.sin(heading) * go * sign,
+			y: from.y,
+			z: from.z + Math.cos(heading) * go * sign
+		};
+	};
+	const apart = (foe: Lead): { craft: Vec3; foe: Vec3 } => {
+		const p = craft.position;
+		const gap = Math.hypot(foe.position.x - p.x, foe.position.z - p.z);
+		const need = brokeApart(gap, tuning);
+		const back = along(p, -need);
+		const went = Math.hypot(back.x - p.x, back.z - p.z);
+		const rest = need - went;
+		return { craft: back, foe: rest > 1e-3 ? along(foe.position, rest) : foe.position };
+	};
 	const grip = mode.grip;
 	if (grip) {
 		const foes = allFoes(run);
@@ -5032,13 +5063,17 @@ function gripStep(
 				event: { kind: 'throw', at: foe.position }
 			};
 		}
-		if (s.outcome === 'lost')
+		if (s.outcome === 'lost') {
+			// The foe wins (#2418): the two pushed apart past arm's reach, the Battloid back as far
+			// as the street behind it lets it go, the foe ahead the rest of the way.
+			const parted = apart(foe);
 			return {
-				run: freed(foe),
+				run: withFoe(run, k, { ...foe, position: parted.foe, grappled: null }),
 				mode: ungripped(mode),
-				craft: shove(),
+				craft: { ...craft, position: parted.craft },
 				event: { kind: 'broke', at: foe.position }
 			};
+		}
 		return {
 			run,
 			mode: { ...mode, grip: s.grip! },
@@ -5054,14 +5089,13 @@ function gripStep(
 		run: withFoe(run, grab.slot, { ...foe, grappled: { phase: 'held' } }),
 		mode: {
 			...mode,
-			grip: {
-				foe: grab.id,
-				ms: 0,
-				presses: 0,
-				need: grab.need,
-				// Held where it was taken, in front as the Battloid turns (#2355).
-				reach: Math.hypot(foe.position.x - craft.position.x, foe.position.z - craft.position.z)
-			}
+			// Held where it was taken, in front as the Battloid turns (#2355); the ring part full (#2418).
+			grip: newGrip(
+				grab.id,
+				grab.need,
+				Math.hypot(foe.position.x - craft.position.x, foe.position.z - craft.position.z),
+				tuning
+			)
 		},
 		craft,
 		event: { kind: 'grab', at: foe.position }

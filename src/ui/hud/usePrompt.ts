@@ -118,17 +118,22 @@ export const TAP_TO_THROW = 'Tap fast to throw';
 
 /**
  * The prompt for this frame, or null (hidden): the glyph, the words, and the
- * ring round the cap while a hold fills (`held`, past a tap) to `fill`.
+ * ring round the cap while a hold fills (`held`, past a tap) to `fill`. In a
+ * grapple (#2418) the ring is the mash's meter: `mash` (core's `Grip.fill`),
+ * drawn the whole grip, filling with each press and draining between them.
  */
 export function useView(
 	offer: ExitOffer,
 	device: InputDevice,
 	held: boolean,
-	fill: number
+	fill: number,
+	mash: number | null = null
 ): RadialView | null {
 	// On touch the prompt is the button (#2355): no key to mash, so it says tap.
 	const label = offer === 'wrestle' && device === 'touch' ? TAP_TO_THROW : useLabel(offer);
 	if (!label) return null;
+	if (offer === 'wrestle' && mash !== null)
+		return { fill: mash, held: true, key: useGlyph(device), label, ring: true };
 	const filling = held && holdOffer(offer);
 	return { fill: filling ? fill : 0, held: filling, key: useGlyph(device), label, ring: filling };
 }
