@@ -131,6 +131,25 @@ describe('the landing gear (#229)', () => {
 		expect(run(down, fast, 3, 3000)).toEqual({ down: true, extension: 1 });
 	});
 
+	it('starts nothing down that low at speed: a fast skim keeps it up (#2271)', () => {
+		const up = createGear(fast, high, T);
+		expect(run(up, T.deploySpeed + 1, 3, 3000)).toEqual({ down: false, extension: 0 });
+		expect(run(up, slow, 3, T.cycleSeconds * 1000 + 50)).toEqual({ down: true, extension: 1 });
+	});
+
+	it('judges the deploy cutoff on the actual speed too, the airspeed for retraction (#2271)', () => {
+		const up = createGear(fast, high, T);
+		const step = (s: GearState, air: number, actual: number) =>
+			stepGear(s, air, low, STEP_MS, T, actual);
+		// Airspeed 69, really moving 71 (the sink on top): stays up.
+		expect(step(up, 69, 71).down).toBe(false);
+		// 70 or below by both: comes down.
+		expect(step(up, 69, T.deploySpeed).down).toBe(true);
+		// Once down, the actual speed in the hysteresis band does not put it away.
+		const down = run(up, slow, low, 3000);
+		expect(step(down, 80, 89).down).toBe(true);
+	});
+
 	it('stays down along the catapult stroke and is tucked away soon after the bow', () => {
 		let intro: IntroState = createIntro('deck');
 		let gear = createGear(0, heightAbove(sdf1SealedProxies, intro.craft.position), T);

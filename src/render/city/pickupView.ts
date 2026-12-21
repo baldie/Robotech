@@ -16,7 +16,7 @@ import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import type { Scene } from '@babylonjs/core/scene';
 import '@babylonjs/core/Shaders/ShadersInclude/instancesDeclaration';
 import '@babylonjs/core/Shaders/ShadersInclude/instancesVertex';
-import { PICKUP_KINDS, type Pickup } from '../../core/city/protoculture';
+import { PICKUP_HOVER, PICKUP_KINDS, type Pickup } from '../../core/city/protoculture';
 import { WORLD_GROUP } from '../groups';
 import { rgb } from './geometry';
 import type { CityLook } from './looks';
@@ -32,7 +32,7 @@ export const PICKUP_LOOK = {
 	burstRim: [1, 0.82, 0.9],
 	burstCore: [1, 1, 1],
 	/** The crystal's bottom tip over the floor (m): it hovers about knee high. */
-	hover: 0.55,
+	hover: PICKUP_HOVER,
 	/** The burst: its widest radius (m) and how long it lasts (ms). */
 	burstRadius: 0.75,
 	burstMs: 320
