@@ -284,3 +284,21 @@ describe('fitFace', () => {
 		expect(s.hit.point.z).toBe(0);
 	});
 });
+
+describe('a box that has left the world (#2388)', () => {
+	// A car's box on the street, 1.5 m tall: blown up, it is rubble, no roof.
+	const car = box({ x: 0, y: 0.75, z: 0 }, { x: 1, y: 0.75, z: 2 });
+	const down = jet({ origin: { x: 0, y: 6, z: 0 } });
+
+	it('scorches the street, not the roof of a car that is gone', () => {
+		let carGone = false;
+		const both = scorchSurfaces([street, car], (i) => carGone && i === 1);
+		expect(jetScorch(both, down)!.hit.point.y).toBeCloseTo(1.5, 1);
+		carGone = true;
+		expect(jetScorch(both, down)!.hit.point.y).toBeCloseTo(0, 5);
+		expect(castSurface(both, { x: 0, y: 6, z: 0 }, { x: 0, y: -1, z: 0 }, 10)!.point.y).toBeCloseTo(
+			0,
+			5
+		);
+	});
+});

@@ -143,9 +143,17 @@ export interface ScorchSurfaces {
 	readonly boxes: readonly Box[];
 	/** Each box's world bounds: min xyz, max xyz, six floats a box. */
 	readonly bounds: Float64Array;
+	/**
+	 * Whether box `i` has left the world (#2388, World.gone): a car blown to
+	 * rubble leaves no roof to scorch. `castSurface` skips it, as every ray does.
+	 */
+	readonly gone?: (i: number) => boolean;
 }
 
-export function scorchSurfaces(boxes: readonly Box[]): ScorchSurfaces {
+export function scorchSurfaces(
+	boxes: readonly Box[],
+	gone?: (i: number) => boolean
+): ScorchSurfaces {
 	const bounds = new Float64Array(boxes.length * 6);
 	boxes.forEach((b, i) => {
 		const ax = rotateVector(b.orientation, { x: b.half.x, y: 0, z: 0 });
@@ -166,7 +174,7 @@ export function scorchSurfaces(boxes: readonly Box[]): ScorchSurfaces {
 			i * 6
 		);
 	});
-	return { boxes, bounds };
+	return gone ? { boxes, bounds, gone } : { boxes, bounds };
 }
 
 export interface SurfaceHit {
@@ -196,7 +204,7 @@ export function castSurface(
 	direction: Vec3,
 	maxDistance: number
 ): SurfaceHit | null {
-	const { boxes, bounds } = surfaces;
+	const { boxes, bounds, gone } = surfaces;
 	// The segment's own bounds, to skip every box nowhere near it.
 	const ex = origin.x + direction.x * maxDistance;
 	const ey = origin.y + direction.y * maxDistance;
@@ -222,6 +230,7 @@ export function castSurface(
 			bounds[o6 + 2]! > hz
 		)
 			continue;
+		if (gone?.(i)) continue;
 		const b = boxes[i]!;
 		const inverse = {
 			x: -b.orientation.x,
