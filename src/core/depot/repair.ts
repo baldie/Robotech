@@ -36,7 +36,13 @@ export const REPAIR = {
 	 * beside its feet, and from every spot the pilot could get back in from
 	 * (onfoot/exit BOARD_REACH round its box; checked in depot/run.test, #754).
 	 */
-	craftReach: 9
+	craftReach: 9,
+	/**
+	 * ...and this far over or under its feet (m, #2359): on its own floor, never
+	 * from the bunker room under the apron or a roof over the street. The same
+	 * bound as getting in (onfoot/exit canBoard).
+	 */
+	craftFloor: 2.5
 } as const;
 
 export type RepairTuning = typeof REPAIR;
@@ -91,7 +97,7 @@ export function rackAt(
 }
 
 /**
- * The pilot's feet at `pilot` (null in the machine), the Veritech at `craft`,
+ * The pilot's feet at `pilot` (null in the machine), the Veritech's feet at `craft`,
  * its hull hits `hits`: what the press, or the hold, does. A rack whose kit
  * is out (`empty`, #925) offers nothing; nor does one not `usable` (#1175:
  * not faced). The Veritech's facing is the caller's (core/run repairNow).
@@ -109,6 +115,7 @@ export function repairOffer(
 	if (!r || !pilot) return null;
 	if (r.toolkit) {
 		if (hits <= 0) return null;
+		if (Math.abs(pilot.y - craft.y) > t.craftFloor) return null;
 		return Math.hypot(pilot.x - craft.x, pilot.z - craft.z) <= t.craftReach ? 'repair' : null;
 	}
 	return rackAt(racks, pilot, empty, t, usable) ? 'kit' : null;

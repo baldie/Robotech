@@ -12,7 +12,7 @@
 import type { Box } from '../collision/proxy';
 import type { FlightState } from '../flight/model';
 import { tuningAt, type GuardianTuning, type ModeState } from '../guardian/mode';
-import { rotateVector } from '../math';
+import { rotateVector, type Vec3 } from '../math';
 import { TAKEOFF } from '../spare/takeoff';
 
 /**
@@ -30,6 +30,15 @@ export function headingOf(craft: FlightState): number {
 /** Whether `mode` is fully in Fighter form (no legs out, not mid-transform): the pose that rests on wheels. */
 export function wheeledFighter(mode: ModeState): boolean {
 	return mode.form === 'fighter' && mode.progress === 0 && mode.stand === 0;
+}
+
+/**
+ * Where the parked machine stands (#2359): the middle of its box on plan, at
+ * its soles (machineBox), not its pivot some metres up.
+ */
+export function machineFeet(craft: FlightState, mode: ModeState, tuning: GuardianTuning): Vec3 {
+	const box = machineBox(craft, mode, tuning);
+	return { x: box.center.x, y: box.center.y - box.half.y, z: box.center.z };
 }
 
 /**
