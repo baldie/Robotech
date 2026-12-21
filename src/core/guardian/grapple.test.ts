@@ -6,8 +6,12 @@ import { describe, expect, it } from 'vitest';
 import { pickGuardian } from './mode';
 import {
 	defaultGrappleTuning,
+	bowledInto,
 	flightAt,
 	grabOffer,
+	gripHands,
+	groundAt,
+	heldAt,
 	pickGrapple,
 	shovedBack,
 	slamDamage,
@@ -140,5 +144,51 @@ describe('the throw (#2313)', () => {
 
 	it('a shove is straight back from the facing', () => {
 		expect(shovedBack(at, 0, t)).toEqual({ x: 0, y: 10, z: -t.shove });
+	});
+});
+
+describe('slice 2 part 2 (#2355)', () => {
+	it('a throw into a wall says where it meets the face', () => {
+		const g = throwFrom(at, 0, t, () => 20);
+		expect(g).toMatchObject({ wall: true, face: { x: 0, y: at.y, z: 20 } });
+		expect(throwFrom(at, 0, t, () => null)).not.toHaveProperty('face');
+	});
+
+	it('the held foe is in front as the Battloid turns, short of a wall there', () => {
+		expect(heldAt(at, 0, 10, 8, null)).toEqual({ x: 0, y: 8, z: 10 });
+		const turned = heldAt(at, Math.PI, 10, 8, null);
+		expect(turned.z).toBeCloseTo(-10, 9);
+		expect(heldAt(at, 0, 10, 8, () => 6).z).toBeCloseTo(5, 9);
+	});
+
+	it('the hands close on the foe as the grip starts', () => {
+		const grip = { foe: 1, ms: 0, presses: 0, need: 5 };
+		expect(gripHands(grip, t)).toBe(0);
+		expect(gripHands({ ...grip, ms: t.handMs / 2 }, t)).toBeCloseTo(0.5, 9);
+		expect(gripHands({ ...grip, ms: t.windowMs }, t)).toBe(1);
+	});
+
+	it('a thrown foe flies into the nearest foe within its reach, not one far off or high above', () => {
+		const p = { x: 0, y: 8, z: 0 };
+		const near = { slot: 1, position: { x: 3, y: 8, z: 0 } };
+		const nearer = { slot: 2, position: { x: 0, y: 8, z: 2 } };
+		const far = { slot: 3, position: { x: t.bowl + 1, y: 8, z: 0 } };
+		const high = { slot: 4, position: { x: 1, y: 8 + t.rise + 1, z: 0 } };
+		expect(bowledInto(p, [near, nearer, far], t)).toBe(nearer);
+		expect(bowledInto(p, [far, high], t)).toBeNull();
+	});
+
+	it('stopped mid-flight, it comes down on its line, off the arc', () => {
+		const g = {
+			...(throwFrom(at, 0, t, null) as Extract<Grappled, { phase: 'flying' }>),
+			ms: t.flightMs / 2
+		};
+		expect(groundAt(g, t)).toEqual({ x: 0, y: at.y, z: t.range / 2 });
+	});
+
+	it('a grunt’s slam is whatever downs it, its shield included', () => {
+		expect(slamDamage('tactical', 4, false, t, 7)).toBe(7);
+		expect(slamDamage('tactical', 4, false, t)).toBe(4);
+		expect(slamDamage('officer', 10, false, t, 99)).toBeCloseTo(10 * t.slam.open, 9);
 	});
 });
