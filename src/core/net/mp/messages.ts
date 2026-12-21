@@ -151,6 +151,11 @@ export type RoomUp =
 	| { readonly kind: 'input'; readonly records: readonly WireRecord[]; readonly pose: Pose | null }
 	/** Page went hidden or menu opened: stick lets go and a subsequent drop holds 120 s (#2216). */
 	| { readonly kind: 'suspend' }
+	/**
+	 * A chat line (#2239, spec section 7.3): the room cleans it, rate-limits it
+	 * and passes it on as `chat`. Not sim state: it never reaches the step.
+	 */
+	| { readonly kind: 'say'; readonly text: string }
 	/** Leaving: the page is going away. */
 	| { readonly kind: 'bye' };
 
@@ -201,6 +206,10 @@ export type RoomDown =
 	| { readonly kind: 'idleWarning'; readonly secondsLeft: number }
 	/** Seat freed by the server (e.g. idle kick at 3:00, #2216). */
 	| { readonly kind: 'bye'; readonly why: 'idle' | 'closed' }
+	/** A chat line, cleaned by the room (#2239): to every seat in the world, the sender too. */
+	| { readonly kind: 'chat'; readonly from: SeatId; readonly text: string }
+	/** The sender alone: its line was over the rate and dropped (#2239). */
+	| { readonly kind: 'slow' }
 	/** Someone joined or left: the whole roster. */
 	| { readonly kind: 'roster'; readonly roster: readonly RosterEntry[] }
 	/**

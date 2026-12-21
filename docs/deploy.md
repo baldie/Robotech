@@ -44,3 +44,8 @@ Vercel's Git integration needs to be connected once. After that every push to
 The bar from `CONSTITUTION.md` §4 is a friend clicking a link on an unknown
 device and playing within seconds. Test it the way they will: a phone, on
 mobile data, cold cache. Not localhost.
+
+## Pausing public access
+
+To pause and resume public distribution (#2161), see
+[`distribution-pause.md`](distribution-pause.md).

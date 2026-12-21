@@ -126,6 +126,7 @@ function setup({
 				return el;
 			},
 			onGesture: (retry) => gestures.push(retry),
+			song: { ogg: 'song.ogg', aac: 'song.m4a' },
 			...(verb === undefined ? {} : { verb })
 		}
 	);
@@ -137,10 +138,10 @@ describe("Minmei's cassette's song from the stereo (#569)", () => {
 	it('fetches the recording when made (the pickup), as a stream played once (#1969), OGG where it plays', () => {
 		const { elements } = setup();
 		expect(elements).toHaveLength(1);
-		expect(elements[0]!.src).toMatch(/minmei_song_1\.ogg/);
+		expect(elements[0]!.src).toBe('song.ogg');
 		expect(elements[0]!.loop).toBe(false);
 		expect(elements[0]!.preload).toBe('auto');
-		expect(setup({ ogg: false }).elements[0]!.src).toMatch(/minmei_song_1\.m4a/);
+		expect(setup({ ogg: false }).elements[0]!.src).toBe('song.m4a');
 	});
 
 	it('never starts again once played to its end, till a new disc rewinds it (#1969)', async () => {
@@ -277,5 +278,16 @@ describe("Minmei's cassette's song from the stereo (#569)", () => {
 		expect(elements[0]!.plays).toBe(1);
 		expect(err).toHaveBeenCalled();
 		err.mockRestore();
+	});
+
+	it('with no recording (#2161) fetches nothing and is silent: the stereo still plays in core', () => {
+		const made: unknown[] = [];
+		const audio = createCassetteAudio(
+			{ bus: () => null },
+			{ element: () => (made.push(1), new FakeElement(true)), song: null }
+		);
+		expect(made).toHaveLength(0);
+		expect(audio.frame(stereo, true, ear)).toBe(0);
+		audio.rewind();
 	});
 });

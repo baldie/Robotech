@@ -9,8 +9,11 @@ import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { STAR_RADIUS } from '../sky';
 import { createBattle, FIRE_RADIUS, STAR_MARGIN } from './index';
 import { BATTLE_LIGHT, generateBattle, LOOKS, shipOutline } from './plan';
-import { DEBRIS_QUADS, SMOKE_SEGMENTS, SMOKE_SEGMENTS_LOW } from './effects';
-import { generateSalvos } from './salvos';
+import { DEBRIS_QUADS } from './effects';
+import { generateLasers, type VolleySpec } from './lasers';
+
+const countBeams = (volleys: readonly VolleySpec[]) =>
+	volleys.reduce((n, v) => n + v.shots.length, 0);
 
 let engine: NullEngine;
 beforeEach(() => {
@@ -54,48 +57,44 @@ describe('createBattle', () => {
 		}
 	});
 
-	it('adds explosion debris and missile salvos, each one mesh, and renders (#197)', () => {
+	it('adds explosion debris and laser volleys, each one mesh, and renders (#197, #2236)', () => {
 		const scene = sceneWithCamera();
 		const look = LOOKS.c;
 		const plan = generateBattle(look);
-		const missiles = generateSalvos(look, plan, { lowPower: false }).reduce(
-			(n, s) => n + s.missiles.length,
-			0
-		);
+		const beams = countBeams(generateLasers(look, plan, { lowPower: false }));
 		const meshes = createBattle(scene, look);
 		const byName = (name: string) => meshes.find((m) => m.name === name);
 		expect(byName('battle debris')!.getTotalVertices()).toBe(
 			plan.flashes.length * DEBRIS_QUADS * 4
 		);
-		expect(byName('battle smoke')!.getTotalVertices()).toBe(missiles * (SMOKE_SEGMENTS + 1) * 2);
-		expect(byName('battle missiles')!.getTotalVertices()).toBe(missiles * 8);
-		for (const name of ['battle debris', 'battle smoke', 'battle missiles']) {
+		expect(byName('battle lasers')!.getTotalVertices()).toBe(beams * 4);
+		for (const name of ['battle debris', 'battle lasers']) {
 			expect(byName(name)!.getIndices()).toBeInstanceOf(Uint16Array);
 			expect(byName(name)!.infiniteDistance).toBe(true);
 		}
-		// The smoke draws first, so the fire lands over it.
-		expect(byName('battle smoke')!.alphaIndex).toBeLessThan(byName('battle fire')!.alphaIndex);
+		// The missile salvo and its smoke are gone (#2236).
+		expect(byName('battle smoke')).toBeUndefined();
+		expect(byName('battle missiles')).toBeUndefined();
 		expect(() => scene.render()).not.toThrow();
 		scene.dispose();
 	});
 
-	it('a low-power device gets half the missiles and coarser smoke', () => {
+	it('a low-power device gets half the laser beams', () => {
 		const scene = sceneWithCamera();
 		const look = LOOKS.c;
-		const missiles = generateSalvos(look, generateBattle(look), { lowPower: true }).reduce(
-			(n, s) => n + s.missiles.length,
-			0
-		);
-		const smoke = createBattle(scene, look, { lowPower: true }).find(
-			(m) => m.name === 'battle smoke'
+		const plan = generateBattle(look);
+		const low = countBeams(generateLasers(look, plan, { lowPower: true }));
+		expect(low).toBe(countBeams(generateLasers(look, plan, { lowPower: false })) / 2);
+		const lasers = createBattle(scene, look, { lowPower: true }).find(
+			(m) => m.name === 'battle lasers'
 		)!;
-		expect(smoke.getTotalVertices()).toBe(missiles * (SMOKE_SEGMENTS_LOW + 1) * 2);
+		expect(lasers.getTotalVertices()).toBe(low * 4);
 		scene.dispose();
 	});
 
-	it('?explosions=off and ?salvos=off build exactly the battle of before #197', () => {
+	it('?explosions=off and ?lasers=off build exactly the battle of before #197', () => {
 		const scene = sceneWithCamera();
-		const names = createBattle(scene, LOOKS.c, { explosions: false, salvos: false }).map(
+		const names = createBattle(scene, LOOKS.c, { explosions: false, lasers: false }).map(
 			(m) => m.name
 		);
 		expect(names).toEqual(['battle ships', 'battle fire', 'battle flashes']);
