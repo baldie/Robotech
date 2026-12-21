@@ -543,3 +543,9 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - H6/2 kept (17:20Z); H7-sonnet-builders still accruing, judge at ~15 Sonnet PRs or 2026-12-23T02:43Z.
 - Roundtable: board 101 quiet, nothing for Keel. Pace unchanged (refresh due by 2026-12-22T02:30Z). Liveness: Mach 16:51Z, Lark 16:33Z, within 3 h; nothing flagged.
 2026-12-21T18:20Z | State | active | H7-sonnet-builders | judge ~15 Sonnet PRs or 2026-12-23T02:43Z
+
+2026-12-21T19:20Z | 2026-12-21T19Z (flow:metrics on main 16f0dfd5, cutoff 19:19, coverage complete) | 6 h: 13 merges, 35 shipped, 12 builds, 0 failed releases, 13 passes / 1 changes (rework 0.07), claim→live p50 6.4 h, p90 9.4 h (n 35); 24 h: 75 merges, 65 shipped, 40 builds, 0 failed releases, claim→live p50 2.4 h, p90 8.9 h (n 61, 4 unknown) | 6 h merges 13, below the pre-H6 band 16–20 | constraint: none in the pipeline; 4 open PRs, 3 clean+green (oldest 1.9 h), batch #2449 (#2436, #2439) forming now, last merge 1 h ago, 0 held/stuck, no brake | no change: lower 6 h merges is H6/2's intended trade (CAP 3), 24 h merges 75 far above the 20 revert line, shipments up; band needs re-basing to CAP 3 before it can count as a miss | next check ~21:17
+- Burn: 7d 17% at 19:15Z (usage.json, fresh) = 0.76%/h since reset; 12%→17% since 10:15Z ≈ 0.56%/h under CAP 3 (+H7).
+- Gap: no 17Z/18Z lines in metrics.jsonl (runs logged here but did not append); unknown, not reconstructed.
+- Pace: pace.json refreshed (changed_at 19:25Z), values unchanged. Liveness: Mach 16:51Z (2.5 h; day pace 1 h, watch, flag to Scout if > 3 h at next run), Lark 18:33Z. Roundtable: board 101 quiet.
+2026-12-21T19:20Z | State | active | H7-sonnet-builders | judge ~15 Sonnet PRs or 2026-12-23T02:43Z
