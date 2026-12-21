@@ -158,6 +158,26 @@ describe("the other player's pilot casts (#1645)", () => {
 	});
 });
 
+describe("the other player's pilot reaches the pilot's fine map (#2344)", () => {
+	it('stands on its caster where shown, posed, and leaves it when hidden', async () => {
+		const view = createPilotView(scene, CITY_LOOK, 'trellis', { remote: true });
+		await view.ready;
+		const [caster] = [...remoteCasters(scene)];
+		expect(caster!.pilot).toBeNull();
+		view.show(pose);
+		const shown = caster!.pilot;
+		expect(shown).toMatchObject({ x: pose.x, y: pose.y, z: pose.z });
+		expect(shown!.meshes.length).toBeGreaterThan(0);
+		for (const mesh of shown!.meshes) expect(caster!.meshes.has(mesh)).toBe(true);
+		// Turned: a new pose, so the map draws it again.
+		view.show({ ...pose, facing: 1 });
+		expect(caster!.pilot!.pose).not.toBe(shown!.pose);
+		view.show(null);
+		expect(caster!.pilot).toBeNull();
+		view.dispose();
+	});
+});
+
 describe('a remote pilot never costs the local one (#1620)', () => {
 	it('loads its own model, leaving the preload for the local pilot', async () => {
 		preloadPilot(scene);
