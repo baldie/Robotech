@@ -110,6 +110,24 @@ describe('createCraftSnapshot', () => {
 		expect(snap.standing).toBe(true);
 	});
 
+	it('keeps one bucket for a craft whose legs never walk (#2311)', () => {
+		const { engine, scene, pivot, root, paint, a, b } = rig();
+		dispose = () => engine.dispose();
+		const legPivotL = new TransformNode('LEG.UPPER.L_1', scene);
+		const legPivotR = new TransformNode('LEG.UPPER.R_2', scene);
+		legPivotL.parent = root;
+		legPivotR.parent = root;
+		const legL = CreateBox('legL', { size: 1 }, scene);
+		const legR = CreateBox('legR', { size: 1 }, scene);
+		legL.material = paint;
+		legR.material = paint;
+		legL.parent = legPivotL;
+		legR.parent = legPivotR;
+		const snap = createCraftSnapshot(scene, pivot, root, [a, b, legL, legR], undefined, false);
+		expect(snap.meshes).toHaveLength(1);
+		expect(snap.meshes[0]!.name).not.toContain('(legs)');
+	});
+
 	it('keeps upper-body parts merged and standing while leg parts walk (#2230)', () => {
 		const { engine, scene, pivot, root, paint, a, b, frame, settle } = rig();
 		dispose = () => engine.dispose();
