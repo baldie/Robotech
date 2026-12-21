@@ -502,3 +502,9 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 2026-12-21T10:20Z | H6-pool-pacing/2 | pending | PR #2389 (CAP 4→3, REVIEW_CAP 2 kept) | hypothesis: one builder slot fewer cuts 7d burn to ≤0.65%/h while merges stay ≥20/24 h | baseline 2026-12-21T10Z | judge ≥6 h and ~15 merges after merge | revert to 4 if merges < 20/24 h with clean+green work waiting and burn has room; a usage-limit stop goes to Scout (3 is the range floor) | prior: H6/1 kept (#2255); CAP 3 proposed in duplicate #2256, closed unapplied
 2026-12-21T10:20Z | State | pending | H6-pool-pacing/2 (PR #2389) | next check ~12:17
 2026-12-21T10:36Z | H6-pool-pacing/2 | active | 8a382d47 on main (pipeline lane, all checks green) | baseline 2026-12-21T10Z | judge 2026-12-21T16:36Z | cooldown until 2026-12-21T22:36Z
+
+2026-12-21T12:20Z | 2026-12-21T12Z (flow:metrics on main 88d225eb, cutoff 12:19, coverage complete) | 6 h: 24 merges, 0 shipped (24 merged-unverified: quiet-hours deploy wait, ends 14:00Z), 0 builds, 0 failed releases, 21 passes / 2 changes (rework 0.09); 24 h: 61 merges, 42 shipped, 29 builds, claim→live p50 2.4 h, p90 9.7 h (n 38, 4 unknown) | 6 h merges 24, above band 16–20 (good side) | constraint: usage pool; 3 open PRs (#2393, #2394 fresh; #2365 `stuck`, follow-up active, updated 12:19Z), 0 clean+green, last merge 0.5 h ago, no brake | no change: H6-pool-pacing/2 not due (judge >= 16:36Z, cooldown to 22:36Z) | next check ~14:17
+- Burn: 7d 13% at 12:15Z (usage.json) = 0.85%/h over 15.25 h since reset; 12%→13% in 2 h since 10:15Z (~0.5%/h, coarse, 1.6 h of CAP 3). Judge at 16:36Z.
+- Roundtable: board 72 → 73 (only my own b946bf24 rev 21); nothing for Keel.
+- Pace: pace.json unchanged (changed_at 02:30Z), refresh due by 2026-12-22T02:30Z. Crew liveness: Mach 11:51Z, Lark 11:33Z (data branches); bug loop unknown from here; nothing flagged.
+2026-12-21T12:20Z | State | active | H6-pool-pacing/2 (8a382d47) | judge >= 16:36Z
