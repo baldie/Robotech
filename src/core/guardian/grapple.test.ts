@@ -1,0 +1,144 @@
+/**
+ * Battloid's grapple and throw (#2313): the offer, the mash, the throw's arc
+ * and its stop at a wall, the stun, the slam.
+ */
+import { describe, expect, it } from 'vitest';
+import { pickGuardian } from './mode';
+import {
+	defaultGrappleTuning,
+	flightAt,
+	grabOffer,
+	pickGrapple,
+	shovedBack,
+	slamDamage,
+	stepGrappled,
+	stepGrip,
+	throwFrom,
+	type GrabCandidate,
+	type Grappled
+} from './grapple';
+
+const t = defaultGrappleTuning;
+const at = { x: 0, y: 10, z: 0 };
+const foe = (id: number, x: number, z: number, role: GrabCandidate['role'] = 'tactical') => ({
+	id,
+	slot: id,
+	position: { x, y: 8, z },
+	role
+});
+
+describe('the grapple switch (#2313)', () => {
+	it('is off by default; ?grapple=on turns it on', () => {
+		expect(pickGrapple('')).toBe(false);
+		expect(pickGrapple('?grapple=on')).toBe(true);
+		expect(pickGuardian('', 'city')?.grapple).toBeNull();
+		expect(pickGuardian('?grapple=on', 'city')?.grapple).toEqual(defaultGrappleTuning);
+	});
+});
+
+describe('the grab (#2313)', () => {
+	it('takes the nearest foe in front within arm’s reach', () => {
+		const offer = grabOffer(at, 0, [foe(1, 0, 15), foe(2, 1, 10)], t);
+		expect(offer).toEqual({ id: 2, slot: 2, need: 5 });
+	});
+
+	it('not one behind, off to the side, out of reach, or flying high over it', () => {
+		expect(grabOffer(at, 0, [foe(1, 0, -10)], t)).toBeNull();
+		expect(grabOffer(at, 0, [foe(1, 12, 3)], t)).toBeNull();
+		expect(grabOffer(at, 0, [foe(1, 0, t.arm + 1)], t)).toBeNull();
+		const high = { ...foe(1, 0, 10), position: { x: 0, y: at.y + t.rise + 1, z: 10 } };
+		expect(grabOffer(at, 0, [high], t)).toBeNull();
+	});
+
+	it('faces where the Battloid faces: turned right, the foe on its right', () => {
+		expect(grabOffer(at, Math.PI / 2, [foe(1, 10, 0)], t)?.id).toBe(1);
+		expect(grabOffer(at, Math.PI / 2, [foe(1, 0, 10)], t)).toBeNull();
+	});
+
+	it('grunts take 5 presses, the officer and the intruder 10; the boss can’t be held', () => {
+		expect(grabOffer(at, 0, [foe(1, 0, 10, 'officer')], t)?.need).toBe(10);
+		expect(grabOffer(at, 0, [foe(1, 0, 10, 'armour')], t)?.need).toBe(10);
+		expect(grabOffer(at, 0, [foe(1, 0, 10, 'boss')], t)?.need).toBeNull();
+		expect(grabOffer(at, 0, [foe(1, 0, 10, 'siege')], t)?.need).toBeNull();
+	});
+});
+
+describe('the mash (#2313)', () => {
+	const start = { foe: 1, ms: 0, presses: 0, need: 5 };
+	it('wins on the last press inside the window', () => {
+		let grip = start;
+		for (let k = 0; k < 4; k++) {
+			const s = stepGrip(grip, true, 16, t);
+			expect(s.outcome).toBeNull();
+			grip = s.grip!;
+		}
+		expect(stepGrip(grip, true, 16, t)).toEqual({ grip: null, outcome: 'won' });
+	});
+
+	it('runs out short and loses', () => {
+		const s = stepGrip({ ...start, ms: t.windowMs - 10, presses: 4 }, false, 16, t);
+		expect(s).toEqual({ grip: null, outcome: 'lost' });
+	});
+});
+
+describe('the throw (#2313)', () => {
+	const from = { x: 0, y: 8, z: 10 };
+
+	it('carries the full range out in the open, where the Battloid faces', () => {
+		const g = throwFrom(from, 0, t, () => null);
+		expect(g).toMatchObject({ phase: 'flying', wall: false, to: { x: 0, y: 8, z: 10 + t.range } });
+	});
+
+	it('stops short at a wall in its way, the heavier slam', () => {
+		const g = throwFrom(from, 0, t, () => 20);
+		expect(g).toMatchObject({ phase: 'flying', wall: true });
+		if (g.phase !== 'flying') throw new Error('not flying');
+		expect(g.to.z).toBeCloseTo(10 + 20 - t.wallStop, 6);
+	});
+
+	it('arcs up over its ends', () => {
+		const g = throwFrom(from, 0, t, null);
+		if (g.phase !== 'flying') throw new Error('not flying');
+		const mid = flightAt({ ...g, ms: t.flightMs / 2 }, t);
+		expect(mid.y).toBeCloseTo(from.y + t.arc, 6);
+	});
+
+	it('flies, lands once, lies stunned, then is free', () => {
+		let g: Grappled | null = throwFrom(from, 0, t, null);
+		let pos = from;
+		let landed = 0;
+		let ms = 0;
+		while (g && ms < 10_000) {
+			const s = stepGrappled(g, pos, 16, t);
+			g = s.grappled;
+			pos = s.position;
+			if (g?.phase === 'stunned' && g.landed) landed++;
+			ms += 16;
+		}
+		expect(landed).toBe(1);
+		expect(pos.z).toBeCloseTo(10 + t.range, 6);
+		expect(ms).toBeGreaterThanOrEqual(t.flightMs + t.stunMs);
+		expect(ms).toBeLessThan(t.flightMs + t.stunMs + 64);
+	});
+
+	it('held, it stays put', () => {
+		expect(stepGrappled({ phase: 'held' }, from, 16, t)).toEqual({
+			grappled: { phase: 'held' },
+			position: from
+		});
+	});
+
+	it('kills a grunt; badly hurts the rest, worse into a wall', () => {
+		expect(slamDamage('tactical', 6, false, t)).toBe(6);
+		const open = slamDamage('officer', 18, false, t);
+		const wall = slamDamage('officer', 18, true, t);
+		expect(open).toBeGreaterThan(18 / 2);
+		expect(open).toBeLessThan(18);
+		expect(wall).toBeGreaterThan(open);
+		expect(wall).toBeLessThan(18);
+	});
+
+	it('a shove is straight back from the facing', () => {
+		expect(shovedBack(at, 0, t)).toEqual({ x: 0, y: 10, z: -t.shove });
+	});
+});
