@@ -38,6 +38,7 @@ import {
 	type Hazard,
 	type Hider,
 	type KitItems,
+	type Nudge,
 	type Poser
 } from './kitView';
 import { lampGeometry, lampHeadGeometry } from './build';
@@ -60,6 +61,12 @@ export interface CityProps {
 	 * asked after `setPoser`'s, for what that one leaves standing.
 	 */
 	setSwing(swing: Poser | null): void;
+	/**
+	 * Car hop (#2404, render/city/carHopView): a nudge to the drawn matrix of
+	 * what stands, after both posers; the shadow casters never take it.
+	 * `refresh` writes it again.
+	 */
+	setNudge(nudge: Nudge | null): void;
 	/**
 	 * Burnt trees (#480): how charred each tree is; a street lamp out, -1
 	 * (#1055); `refresh` writes it again.
@@ -151,6 +158,7 @@ export function createCityProps(
 		poser && swing ? (p, out, at) => poser!(p, out, at) || swing!(p, out, at) : (poser ?? swing);
 	let charrer: Charrer | null = null;
 	let hazard: Hazard | null = null;
+	let nudge: Nudge | null = null;
 	const gathered = new Vector3(Infinity, 0, 0);
 	let observer: ReturnType<typeof scene.onBeforeRenderObservable.add> | null = null;
 	let disposed = false;
@@ -187,6 +195,7 @@ export function createCityProps(
 			set.setPoser(posing());
 			set.setCharrer(charrer);
 			set.setHazard(hazard);
+			set.setNudge(nudge);
 			set.setHider(hider);
 			const eye = new Vector3();
 			observer = scene.onBeforeRenderObservable.add(() => {
@@ -228,6 +237,10 @@ export function createCityProps(
 		setHazard(next) {
 			hazard = next;
 			set?.setHazard(next);
+		},
+		setNudge(next) {
+			nudge = next;
+			set?.setNudge(next);
 		},
 		setGone(next) {
 			gone = next;
