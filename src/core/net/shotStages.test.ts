@@ -9,13 +9,14 @@ import { placeFoes, shotFoes, streetSpots, SHOT_FOES_RING } from '../body/placeF
 import { stepGuardian } from '../guardian/guardian';
 import { gunAim } from '../guardian/view';
 import * as onFoot from '../onfoot';
-import { stepRun, type Run, type RunInput, type RunRules } from '../run';
+import { liftNow, stepRun, useOffer, type Run, type RunInput, type RunRules } from '../run';
 import { buildCityRules } from './cityRules';
 import { cityRulesData, type GuardianCode } from '.';
 import {
 	isRunStart,
 	SHOT_KILLS_MAX,
 	SHOT_WRECKS_MAX,
+	shotCarSide,
 	shotHull,
 	shotKills,
 	shotWrecks,
@@ -375,5 +376,28 @@ describe('?shotkills= (#1589)', () => {
 		expect(isRunStart(start)).toBe(true);
 		const run = startRun(fresh(), start);
 		expect(run.waves).toMatchObject({ kills: 12, worth: 12 * TIERS.grunt });
+	});
+});
+
+describe('?shotcarside= (#2356)', () => {
+	it('stands a Battloid across the nearest car, so the Use lifts it', () => {
+		expect(shotCarSide('?shotcarside=9')).toBe(9);
+		expect(shotCarSide('?shotcarside=x')).toBe(0);
+		expect(shotCarSide('')).toBe(0);
+		const search = '?cityseed=5&death=off&at=backtohull&grapple=on';
+		const r = buildCityRules(
+			cityRulesData(search, { seed: 5, lowPower: false, arrival: true }),
+			code
+		);
+		const start = {
+			from: 'title' as const,
+			speed: 0,
+			stages: [{ kind: 'carside' as const, ahead: 9 }]
+		};
+		expect(isRunStart(start)).toBe(true);
+		const run = startRun(r, start);
+		expect(run.mode?.form).toBe('battloid');
+		expect(liftNow(run, r)).not.toBeNull();
+		expect(useOffer(run, r)).toBe('lift');
 	});
 });

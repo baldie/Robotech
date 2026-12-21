@@ -155,6 +155,7 @@ import {
 	type GrabOffer,
 	type GrappleTuning
 } from './guardian/grapple';
+import type { Hurled } from './guardian/carry';
 import {
 	alignWindowReach,
 	playsCutScenes,
@@ -951,6 +952,8 @@ export interface Run {
 	readonly drive?: Drive | null;
 	/** The cars the player has moved this run (#810), where each was left. Absent: none. */
 	readonly cars?: readonly MovedCar[];
+	/** Cars a Battloid hurled (#2356, guardian/carry), in the air. Absent: none. */
+	readonly hurled?: readonly Hurled[];
 	/**
 	 * The street props a driven car has broken this run (#1343), by id
 	 * (`rules.drive.props`): out of its way from then on. Absent: none.
@@ -1342,6 +1345,8 @@ export interface RunStep {
 	 * foe a thrown one knocked down. Absent: none.
 	 */
 	readonly slammed?: readonly Slam[];
+	/** What the Battloid did with a car this step (#2356, guardian/carry). Absent: nothing. */
+	readonly carried?: CarryEvent;
 	/**
 	 * The fighter went fast past a building's side this step (#1382,
 	 * flight/flyby): once per pass, for the whoosh. Absent: no pass.
@@ -2719,6 +2724,15 @@ export interface GrappleEvent {
 	readonly at: Vec3;
 }
 
+/**
+ * What the Battloid did with a car this step (#2356): lifted it, set it down,
+ * hurled it, or let it fall (no longer a Battloid on its feet, the car blown).
+ */
+export interface CarryEvent {
+	readonly kind: 'lift' | 'down' | 'hurl' | 'drop';
+	readonly at: Vec3;
+}
+
 /** A foe brought down hard this step (#2313, #2355). */
 export interface Slam {
 	/** Where it came down. */
@@ -2741,6 +2755,9 @@ export type UseOffer =
 	// Battloid's grapple (#2313): a foe in front within arm's reach, and the mash once it has hold.
 	| 'grab'
 	| 'wrestle'
+	// A car in front to lift (#2356), and the one in its hands to set down (Fire hurls it).
+	| 'lift'
+	| 'carry'
 	| 'pick'
 	| 'board'
 	| 'alight'
@@ -4942,6 +4959,22 @@ function gripStep(
 		craft,
 		event: { kind: 'grab', at: foe.position }
 	};
+}
+
+/** The car the Use would lift now (#2356, guardian/carry). Stub (the TDD gate's test commit). */
+export function liftNow(_run: Run, _rules: RunRules): number | null {
+	return null;
+}
+
+/** Fire from the front on a Battloid holding a car (#2356). Stub (the TDD gate's test commit). */
+export function carSoaks(
+	run: Run,
+	shots: readonly RoamShot[],
+	blasts: readonly Vec3[],
+	_death: DeathTuning,
+	_rules: RunRules
+): { run: Run; shots: readonly RoamShot[]; blasts: readonly Vec3[]; struck: CarStruck[] } {
+	return { run, shots, blasts, struck: [] };
 }
 
 /** A foe in a Battloid's hands (#2355): held, not yet thrown. */
