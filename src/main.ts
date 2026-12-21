@@ -571,7 +571,6 @@ import {
 	unlockFromLink
 } from './core/devDevice';
 import { pickMpGhosts } from './core/net/mpGhosts';
-import { pickMpJoin } from './core/net/mpJoin';
 import { pickChatDemo, pickMpChat } from './core/net/mpChat';
 import { hushInput } from './core/net/hush';
 import { loadStartBiome, saveStartBiome, startBiomeSearch } from './core/startBiome';
@@ -994,9 +993,10 @@ if (pickPrecompile(search)) precompile(game.scene);
 loading.remove();
 overlay?.ready();
 // Multiplayer phase 2, slice 1 (#2213): world row under the title launch line and
-// join window, loaded dynamically only when `mpjoin=on` so single player and the
-// boot chunk never change with it off.
-if (overlay && pickMpJoin(search)) {
+// join window, on every title since #2258 (card #2254 A). Loaded dynamically after
+// the title is up, so the boot chunk does not grow; the row stays hidden until the
+// relay answers, so a slow or down relay changes nothing a visitor sees.
+if (overlay) {
 	const introRoot = document.querySelector<HTMLElement>('#intro');
 	const mpOverride = new URLSearchParams(search).get('mpserver')?.trim() ?? '';
 	const serverUrl = /^wss?:\/\/[^\s/]+/i.test(mpOverride)
