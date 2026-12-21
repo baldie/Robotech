@@ -148,11 +148,6 @@ export interface FlightInputOptions {
 	/** `?tiltall=on` (#931, core/input/touch formScheme): tilt steers Guardian and Battloid too. Default off: Fighter only. */
 	tiltAll?: boolean;
 	/**
-	 * Split-screen touch controls (#2054): left half moves/throttles, right half aims.
-	 * Default on; false with `?touchsplit=off` (restores one-finger drag).
-	 */
-	touchSplit?: boolean;
-	/**
 	 * Where the radar is drawn (#1477, core/input/foot onRadar), null while it
 	 * is not: a finger landing on it on foot holds the suit's radar button.
 	 * Default: the `#radar` canvas's box, unless hidden.
@@ -179,7 +174,6 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	/** In Fighter (#908), where the keys may read the other way round; set each frame by the run. */
 	let fighterKeysForm = true;
 	const tiltAll = opts.tiltAll ?? false;
-	const touchSplit = opts.touchSplit ?? true;
 	/** The scheme the fingers steer by in this form (#931): tilt only in Fighter. */
 	const formTouch = () => formScheme(scheme, fighterKeysForm, tiltAll);
 	const transformKey = (code: string) =>
@@ -209,7 +203,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			x: number;
 			y: number;
 			/** `radar` (#1477): landed on the radar, it holds the suit's radar button until it lifts. */
-			role: 'steer' | 'lever' | 'left' | 'right' | 'extra' | 'move' | 'look' | 'radar';
+			role: 'left' | 'right' | 'extra' | 'move' | 'look' | 'radar';
 			/** When it landed (ms): a short still touch on the look half is a use press (#577). */
 			t0: number;
 		}
@@ -447,7 +441,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			useTouch();
 			center();
 			const { clientX: x, clientY: y } = event;
-			// A role is fixed on landing: the first free of steer, then lever. On
+			// A role is fixed on landing, by the half it lands on (#2054). On
 			// foot (#222), by where it lands: the radar holds the radar (#1477), the
 			// left half moves, the right looks. The right half is the camera's alone,
 			// even where the enlarged radar reaches over it (#1583 review).
@@ -460,7 +454,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 					: left && !taken.has('move')
 						? 'move'
 						: 'look'
-				: touchFingerRole(left, taken, touchSplit);
+				: touchFingerRole(left, taken);
 			// A touch on the radar between two steps still holds it for one (#1477).
 			if (role === 'radar') radarLatch = true;
 			fingers.set(event.pointerId, { x0: x, y0: y, x, y, role, t0: performance.now() });
@@ -904,7 +898,6 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 				radius,
 				tilt,
 				throttle,
-				split: touchSplit,
 				fighter: fighterKeysForm
 			},
 			touchTuning

@@ -3,9 +3,10 @@
  * on phones and tablets (#182, Decisions/0012), drag otherwise. The settings menu switches
  * them and `?touch=tilt|drag` forces one (prefs.ts):
  *
- * - **drag**: an invisible relative stick. The first finger steers by
- *   its offset from where it landed; a second finger is a throttle lever, up
- *   for faster, down for slower, and pushed past the gate it boosts.
+ * - **drag**: split screen (#2054, the only layout since #2253), two invisible
+ *   relative sticks. A finger on the left half moves (in Fighter it rolls and
+ *   is the throttle, pushed past the gate it boosts); one on the right half
+ *   aims, by its offset from where it landed.
  * - **tilt**: hold the phone or tablet like a yoke. Attitude relative to the
  *   centre taken at handover steers; one finger held boosts, two fingers
  *   brake, and the throttle eases back to cruise when they lift. Waiting for
@@ -32,32 +33,13 @@ export function pickTiltAll(search: string): boolean {
 }
 
 /**
- * `?touchsplit=off` (#2054): `view` kill switch. Split-screen touch controls
- * (left half moves, right half aims) are on by default; `off` restores one-finger drag.
+ * Assigns a landing finger's role in the machine (Fighter, Guardian, Battloid),
+ * split screen (#2054): the left half claims `left` if free, the right half
+ * claims `right` if free, otherwise `extra`.
  */
-export function pickTouchSplit(search: string): boolean {
-	const raw = new URLSearchParams(search).get('touchsplit')?.trim().toLowerCase();
-	return !(raw === 'off' || raw === '0' || raw === 'false');
-}
-
-/**
- * Assigns a landing finger's role in the machine (Fighter, Guardian, Battloid).
- * - In split-screen mode (#2054): the left half claims `left` if free, the right
- *   half claims `right` if free, otherwise `extra`.
- * - In one-finger drag mode: first free of `steer`, then `lever`, else `extra`.
- */
-export function touchFingerRole(
-	left: boolean,
-	taken: ReadonlySet<string>,
-	split: boolean
-): Finger['role'] {
-	if (split) {
-		if (left) return taken.has('left') ? 'extra' : 'left';
-		return taken.has('right') ? 'extra' : 'right';
-	}
-	if (!taken.has('steer')) return 'steer';
-	if (!taken.has('lever')) return 'lever';
-	return 'extra';
+export function touchFingerRole(left: boolean, taken: ReadonlySet<string>): Finger['role'] {
+	if (left) return taken.has('left') ? 'extra' : 'left';
+	return taken.has('right') ? 'extra' : 'right';
 }
 
 /**
@@ -177,11 +159,10 @@ export interface Finger {
 	dx: number;
 	dy: number;
 	/**
-	 * The finger's job, fixed when it lands:
-	 * - drag scheme: `steer` (first), `lever` (second), `extra` (#82 review)
-	 * - split scheme (#2054): `left` (left half: move/throttle), `right` (right half: aim/turn), `extra`
+	 * The finger's job, fixed when it lands (#2054): `left` (left half:
+	 * move/throttle), `right` (right half: aim/turn), `extra`.
 	 */
-	role: 'steer' | 'lever' | 'left' | 'right' | 'extra';
+	role: 'left' | 'right' | 'extra';
 }
 
 export interface TouchInput {
@@ -194,8 +175,6 @@ export interface TouchInput {
 	tilt: { pitch: number; yaw: number } | null;
 	/** The current retained throttle, for the tilt scheme's return to cruise. */
 	throttle: number;
-	/** Split-screen layout (#2054): left half moves, right half aims. */
-	split?: boolean;
 	/** True in Fighter, false in Guardian and Battloid (#2054). */
 	fighter?: boolean;
 }
@@ -213,9 +192,8 @@ export interface TouchCommands {
 	 */
 	aimPitch?: number;
 	/**
-	 * The same fingers in Guardian and Battloid (#657, core/input/strafe): drag,
-	 * the first finger's sideways strafes and the second's turns; split, the left
-	 * finger's sideways strafes and the right's turns; tilt, the bank turns.
+	 * The same fingers in Guardian and Battloid (#657, core/input/strafe): the
+	 * left finger's sideways strafes and the right's turns; tilt, the bank turns.
 	 */
 	ground: GroundSteer;
 }
@@ -245,46 +223,31 @@ export function touchCommands(input: TouchInput, tuning: TouchTuning): TouchComm
 			ground: touchGround({ tilt: true, steerX: input.tilt.yaw, leverX: 0 })
 		};
 	}
-	if (input.split) {
-		const left = fingers.find((f) => f.role === 'left');
-		const right = fingers.find((f) => f.role === 'right');
-		const leftX = left ? axis(left.dx / radius, tuning.dragDeadzone, 1) : 0;
-		const leftUp = left ? -left.dy / radius : 0;
-		const rightX = right ? axis(right.dx / radius, tuning.dragDeadzone, 1) : 0;
-		const rightUp = right ? axis(-right.dy / radius, tuning.dragDeadzone, 1) : 0;
-		const boost = leftUp >= tuning.boostGate;
-		if (input.fighter ?? true) {
-			return {
-				pitch: rightUp,
-				yaw: rightX,
-				roll: leftX,
-				throttleRate: axis(leftUp, tuning.dragDeadzone, 1),
-				boost,
-				ground: touchGround({ tilt: false, steerX: leftX, leverX: rightX })
-			};
-		}
-		const drivePitch = left ? axis(left.dy / radius, tuning.dragDeadzone, 1) : 0;
+	const left = fingers.find((f) => f.role === 'left');
+	const right = fingers.find((f) => f.role === 'right');
+	const leftX = left ? axis(left.dx / radius, tuning.dragDeadzone, 1) : 0;
+	const leftUp = left ? -left.dy / radius : 0;
+	const rightX = right ? axis(right.dx / radius, tuning.dragDeadzone, 1) : 0;
+	const rightUp = right ? axis(-right.dy / radius, tuning.dragDeadzone, 1) : 0;
+	const boost = leftUp >= tuning.boostGate;
+	if (input.fighter ?? true) {
 		return {
-			pitch: drivePitch,
+			pitch: rightUp,
 			yaw: rightX,
-			roll: 0,
-			throttleRate: 0,
+			roll: leftX,
+			throttleRate: axis(leftUp, tuning.dragDeadzone, 1),
 			boost,
-			aimPitch: rightUp,
 			ground: touchGround({ tilt: false, steerX: leftX, leverX: rightX })
 		};
 	}
-	const steer = fingers.find((f) => f.role === 'steer');
-	const lever = fingers.find((f) => f.role === 'lever');
-	const travel = lever ? -lever.dy / radius : 0;
-	const yaw = steer ? axis(steer.dx / radius, tuning.dragDeadzone, 1) : 0;
-	const leverX = lever ? axis(lever.dx / radius, tuning.dragDeadzone, 1) : 0;
+	const drivePitch = left ? axis(left.dy / radius, tuning.dragDeadzone, 1) : 0;
 	return {
-		pitch: steer ? axis(-steer.dy / radius, tuning.dragDeadzone, 1) : 0,
-		yaw,
+		pitch: drivePitch,
+		yaw: rightX,
 		roll: 0,
-		throttleRate: axis(travel, tuning.dragDeadzone, 1),
-		boost: travel >= tuning.boostGate,
-		ground: touchGround({ tilt: false, steerX: yaw, leverX })
+		throttleRate: 0,
+		boost,
+		aimPitch: rightUp,
+		ground: touchGround({ tilt: false, steerX: leftX, leverX: rightX })
 	};
 }

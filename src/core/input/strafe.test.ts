@@ -46,15 +46,16 @@ describe('strafing on the ground (#657)', () => {
 		const drag = touchCommands(
 			{
 				scheme: 'drag',
-				fingers: [finger(100, 'steer'), finger(-100, 'lever')],
+				fingers: [finger(100, 'left'), finger(-100, 'right')],
+				fighter: false,
 				radius: 100,
 				tilt: null,
 				throttle: 0.5
 			},
 			defaultTouchTuning
 		);
-		// The fighter's reading is as it was: the first finger yaws.
-		expect(drag.yaw).toBe(1);
+		// Out of Fighter the right finger turns.
+		expect(drag.yaw).toBe(-1);
 		expect(drag.ground).toEqual({ turn: -1, strafe: 1 });
 		const tilt = touchCommands(
 			{
