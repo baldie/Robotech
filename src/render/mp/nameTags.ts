@@ -6,6 +6,7 @@
  * The name is paper white with a small dot of the player's colour beside it
  * (#1592, the radar's rule from card #1552): red on the HUD stays an enemy.
  */
+import type { TagFade } from '../../core/net/mp/tags';
 import { tagLook } from '../../core/net/radarMark';
 import type { Projected } from '../../ui/hud/targetMarker';
 
@@ -84,6 +85,8 @@ export function createNameTags(parent: HTMLElement) {
 				bubble?: string | null;
 				/** Whether they are typing (#2240): the three dots show. */
 				typing?: boolean;
+				/** How far it is (#2241, core/net/mp/tags `tagFade`): absent, a near tag. */
+				fade?: TagFade;
 			}[]
 		) {
 			const seen = new Set<number>();

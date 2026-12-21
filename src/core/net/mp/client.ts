@@ -132,6 +132,13 @@ export interface MpClient {
 	typing(on: boolean, nowMs: number): void;
 	/** The other seats typing now (#2240): the view draws their dots. */
 	readonly typers: ReadonlySet<SeatId>;
+	/**
+	 * The seats this page has muted (#2241, spec section 7.3): local only, for
+	 * the life of the seat. Their lines, phrases and dots are not shown here.
+	 */
+	readonly muted: ReadonlySet<SeatId>;
+	/** Mutes (or unmutes) seat `id` on this page alone; never this page's own seat. */
+	mute(id: SeatId, on: boolean): void;
 	/** Leaves the room. */
 	close(): void;
 }
@@ -385,6 +392,9 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 		get typers() {
 			return typers;
 		},
+		// STUB (#2241, test first).
+		muted: new Set<SeatId>(),
+		mute() {},
 		close() {
 			send({ kind: 'bye' });
 			off();
