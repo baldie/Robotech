@@ -83,7 +83,7 @@ describe('the parked craft rides the wire only when it changes (#1758)', () => {
 			if (m.kind !== 'snap') return;
 			snaps++;
 			// A seat with a parked craft: a parked flag of 1 (core/net/mp/snap).
-			if (m.data.length > 2 + 14) carried++;
+			if (m.data.length > 2 + 15) carried++;
 		});
 		h.run(200);
 		const packed = packParked(walk(0).parked!);

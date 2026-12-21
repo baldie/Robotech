@@ -82,6 +82,8 @@ function blend(a: Pose, b: Pose, t: number, tick: number): Pose {
 		form: b.form,
 		progress: a.progress + (b.progress - a.progress) * t,
 		stand: a.stand + (b.stand - a.stand) * t,
+		// The feet coming down onto the street, or lifting (#2244).
+		park: a.park + (b.park - a.park) * t,
 		x: a.x + (b.x - a.x) * t,
 		y: a.y + (b.y - a.y) * t,
 		z: a.z + (b.z - a.z) * t,

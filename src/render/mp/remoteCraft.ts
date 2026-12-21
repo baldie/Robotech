@@ -30,10 +30,11 @@ export interface CraftCopy {
 	place?(pose: Pose): void;
 	/**
 	 * Scrubs the craft's transform to a form (#1644): `progress` 0 Fighter .. 1
-	 * Guardian, `stand` 0 Guardian .. 1 Battloid. Absent on a copy whose model
-	 * has no transform clip: it can draw the Fighter only.
+	 * Guardian, `stand` 0 Guardian .. 1 Battloid, `park` 0 .. 1 a stopped
+	 * Guardian's legs down into the planted stance (#2244). Absent on a copy
+	 * whose model has no transform clip: it can draw the Fighter only.
 	 */
-	form?(progress: number, stand: number): void;
+	form?(progress: number, stand: number, park: number): void;
 	dispose(): void;
 }
 
@@ -119,7 +120,7 @@ function poseCraft(copy: CraftCopy, at: Omit<Pose, 'tick' | 'body' | 'parked'>):
 	// Its form (#1644): scrubbed to the transform, or, on a model that can show
 	// only the Fighter, nothing at all rather than the wrong form.
 	const shape = copy.form;
-	if (shape) shape(at.progress, at.stand);
+	if (shape) shape(at.progress, at.stand, at.park);
 	root.setEnabled(!!shape || (at.progress === 0 && at.stand === 0));
 }
 
