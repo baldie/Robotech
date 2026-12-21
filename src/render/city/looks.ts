@@ -36,7 +36,7 @@ export interface CityLook {
 	 * height fog under the haze and the ceiling lights' glow. Absent: as before.
 	 */
 	readonly atmosphere?: Atmosphere;
-	/** City outlines (#2249, sheen.ts, Experimental): the ink thins and cools with distance. */
+	/** City outlines (#2249, sheen.ts, standard in the city since #2414): the ink thins and cools with distance. */
 	readonly inkDepth?: true;
 }
 
