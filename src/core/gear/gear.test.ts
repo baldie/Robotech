@@ -20,6 +20,8 @@ import {
 	heightAbove,
 	pickGear,
 	stepGear,
+	stowedOutOfFighter,
+	STOWED_BY,
 	type GearState
 } from './gear';
 
@@ -235,5 +237,38 @@ describe('pickGear (#229)', () => {
 		expect(pickGear('?gear=off')).toBeNull();
 		expect(pickGear('?gear=OFF')).toBeNull();
 		expect(pickGear('?gear=0')).toBeNull();
+	});
+});
+
+describe('the gear outside Fighter (#2345)', () => {
+	const down = { down: true, extension: 1 };
+	const fighter = { form: 'fighter', progress: 0, stand: 0 };
+
+	it('leaves a Fighter at rest, or a run without the transform, alone', () => {
+		expect(stowedOutOfFighter(down, fighter)).toBe(down);
+		expect(stowedOutOfFighter(down, null)).toBe(down);
+	});
+
+	it('heads up from the press and is fully away by STOWED_BY of the transform', () => {
+		const pressed = stowedOutOfFighter(down, { ...fighter, form: 'guardian' });
+		expect(pressed).toEqual({ down: false, extension: 1 });
+		const half = stowedOutOfFighter(down, { form: 'guardian', progress: STOWED_BY / 2, stand: 0 });
+		expect(half.extension).toBeCloseTo(0.5, 9);
+		for (const mode of [
+			{ form: 'guardian', progress: STOWED_BY, stand: 0 },
+			{ form: 'guardian', progress: 1, stand: 0 },
+			{ form: 'battloid', progress: 1, stand: 0.5 },
+			{ form: 'fighter', progress: 0.5, stand: 0 }
+		])
+			expect(stowedOutOfFighter(down, mode)).toEqual({ down: false, extension: 0 });
+	});
+
+	it('keeps the quiet flag of the transform back to Fighter (#1850)', () => {
+		const quiet = { down: true, extension: 1, quiet: true };
+		expect(stowedOutOfFighter(quiet, { form: 'fighter', progress: 1, stand: 0 })).toEqual({
+			down: false,
+			extension: 0,
+			quiet: true
+		});
 	});
 });

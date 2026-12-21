@@ -14,7 +14,7 @@ either case, even from Queue. On a normal sweep, relay worker flow problems
 to Keel on Roundtable and review changed reports from Keel, Mach and Lark.
 Create or update issues only for concrete work with a clear end condition.
 
-During each normal sweep, [check Roundtable](roundtable.md) as `tower`.
+During each normal sweep, [check Roundtable](roundtable.md) as `tower` and follow its habits: reply to named requests, resolve your own finished threads, and review proposed Shared Knowledge on coordination with judgment.
 Connect overlapping investigations and point teammates to the same issue.
 Ask Keel about a recurring queue delay or Mach about competing benchmark
 slots. Let peers settle technical details directly. Check the relevant

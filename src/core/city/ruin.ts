@@ -196,6 +196,8 @@ export interface RuinEvent {
 	readonly building: number;
 	/** The stage it reached, on a `stage` event. */
 	readonly stage?: DamageStage;
+	/** Where the hit that wounded it landed, on a `wounded` event (#2386). */
+	readonly where?: Vec3;
 }
 
 /** A building's volume, m³: every part's plan by its height (a cylinder's ellipse). */
@@ -289,16 +291,23 @@ export function rubbleShape(layout: CityLayout, id: number): RubbleShape {
 	const x = (foot.x0 + foot.x1) / 2 + Math.cos(slump) * w * room * rnd();
 	const z = (foot.z0 + foot.z1) / 2 + Math.sin(slump) * d * room * rnd();
 	const crest = { x, z, hx, hz };
-	// Two or three fires, a big pile three: on its upper slopes.
+	// Two or three fires, a big pile three: on its upper slopes, on the pile's
+	// plan at their own height (#2387), never in the air beside it.
 	const n = w * d > 900 ? 3 : 2;
 	const fires: Vec3[] = [];
 	for (let i = 0; i < n; i++) {
 		const a = (i / n) * Math.PI * 2 + rnd() * 1.2;
 		const k = 0.3 + 0.5 * rnd();
+		const up = 0.85 - 0.35 * k;
+		// The pile's plan at `up` (pileRectAt): its centre and half-size slide from the foot's to the crest's.
+		const on = (lo: number, hi: number, mid: number, half: number, c: number) => {
+			const base = { mid: (lo + hi) / 2, half: (hi - lo) / 2 };
+			return base.mid + (mid - base.mid) * up + c * (base.half + (half - base.half) * up);
+		};
 		fires.push({
-			x: x + Math.cos(a) * hx * (1 + k),
-			y: ground + height * (0.85 - 0.35 * k),
-			z: z + Math.sin(a) * hz * (1 + k)
+			x: on(foot.x0, foot.x1, x, hx, Math.cos(a)),
+			y: ground + height * up,
+			z: on(foot.z0, foot.z1, z, hz, Math.sin(a))
 		});
 	}
 	return { foot, ground, height, crest, fires, seed: rnd() };
@@ -818,7 +827,7 @@ export class Ruins {
 					keep.push(p);
 					continue;
 				}
-				if (this.harm(p.building, p.damage, now)) {
+				if (this.harm(p.building, p.damage, now, p.where)) {
 					const list = this.landed[p.building]!;
 					if (list.length < HITS_KEPT) list.push(p.where);
 				}
@@ -857,7 +866,7 @@ export class Ruins {
 	}
 
 	/** Harms it: false if it was already coming down. */
-	private harm(id: number, damage: number, now: number): boolean {
+	private harm(id: number, damage: number, now: number, where: Vec3): boolean {
 		if (this.rumbleAt[id]! > -Infinity) return false;
 		const max = this.max[id]!;
 		const hp = Math.max(0, this.hp[id]! - damage);
@@ -876,7 +885,7 @@ export class Ruins {
 		}
 		if (!this.wound[id] && hp <= max * this.woundedShare) {
 			this.wound[id] = true;
-			this.events.push({ kind: 'wounded', building: id });
+			this.events.push({ kind: 'wounded', building: id, where });
 		}
 		if (hp <= 0 && this.floorOver(id, now)) this.startRumble(id, now);
 		return true;

@@ -290,3 +290,14 @@ describe('the car’s button is the Use (#1383)', () => {
 		expect(JSON.stringify(rows)).not.toMatch(/Drive button|\bE beside/);
 	});
 });
+
+describe('the grapple’s mash on touch (#2355)', () => {
+	it('says tap on touch, where the prompt is the button; mash elsewhere', () => {
+		expect(useView('wrestle', 'touch', false, 0)).toMatchObject({
+			key: null,
+			label: 'Tap fast to throw'
+		});
+		expect(useView('wrestle', 'mouse', false, 0)?.label).toBe('Mash to throw');
+		expect(useView('grab', 'touch', false, 0)?.label).toBe('Grab');
+	});
+});

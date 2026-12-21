@@ -12,7 +12,14 @@
  * the heavier slam; out in the open it flies the full way. Either way it is
  * stunned where it lands, its guns quiet. A grunt dies of it; the officer and
  * the intruder come out badly hurt. Run out of time and it breaks free and
- * shoves the Battloid back a step. The boss (and the siege walker) can't be
+ * shoves the Battloid back a step.
+ *
+ * #2355 (slice 2, part 2): while held the foe stays in the Battloid's hands,
+ * in front of it as it turns, so the throw always goes ahead and never back
+ * through it. Into a building it lands on the face (`face`) and the building
+ * takes a slam (core/run `slammed`, the city's hit on the tick). A thrown foe
+ * that flies into another foe knocks both down: it stops there, both are
+ * stunned, and the other takes its own share of a slam. The boss (and the siege walker) can't be
  * overpowered: the grab shoves you off at once. Other foes keep shooting.
  *
  * The player's side of it is the machine's (`ModeState.grip`); the foe's is
@@ -50,6 +57,17 @@ export interface GrappleTuning {
 	readonly slam: { readonly open: number; readonly wall: number };
 	/** A wall this close (m) in front of the thrown foe stops it short there. */
 	readonly wallStop: number;
+	/** How hard (0..1, a slam's strength in core/city/ruin) a thrown foe hits a building's face. */
+	readonly wallHit: number;
+	/**
+	 * A thrown foe flying within this (m, level; within `rise` up or down) of
+	 * another knocks it down (#2355): both stunned, the other takes `bowled`
+	 * of its full health.
+	 */
+	readonly bowl: number;
+	readonly bowled: number;
+	/** Ms the hands take to close on the foe once it is grabbed (the look, #2355). */
+	readonly handMs: number;
 }
 
 export const defaultGrappleTuning: GrappleTuning = {
@@ -64,7 +82,11 @@ export const defaultGrappleTuning: GrappleTuning = {
 	stunMs: 2500,
 	shove: 4,
 	slam: { open: 0.55, wall: 0.75 },
-	wallStop: 2
+	wallStop: 2,
+	wallHit: 1,
+	bowl: 8,
+	bowled: 0.3,
+	handMs: 200
 };
 
 /** The Battloid's grip on a foe (`ModeState.grip`): whose, how long, how many presses of how many. */
@@ -74,6 +96,8 @@ export interface Grip {
 	readonly ms: number;
 	readonly presses: number;
 	readonly need: number;
+	/** How far (m, level) in front it holds the foe (#2355): where it took it. Absent: where it stands. */
+	readonly reach?: number;
 }
 
 /** What has hold of a foe (`Lead.grappled`): in the Battloid's hands, flying, or stunned where it landed. */
@@ -84,8 +108,10 @@ export type Grappled =
 			readonly from: Vec3;
 			readonly to: Vec3;
 			readonly ms: number;
-			/** It stops at a wall (`to` is on its face): the heavier slam. */
+			/** It stops at a wall (`to` is short of its face): the heavier slam. */
 			readonly wall: boolean;
+			/** Where it meets the wall's face (#2355): the building's hit. */
+			readonly face?: Vec3;
 	  }
 	| {
 			readonly phase: 'stunned';
@@ -179,7 +205,72 @@ export function throwFrom(
 	const hit = wall ? wall(from, far) : null;
 	const reach = hit === null ? tuning.range : clamp(hit - tuning.wallStop, 0, tuning.range);
 	const to = { x: from.x + fx * reach, y: from.y, z: from.z + fz * reach };
-	return { phase: 'flying', from, to, ms: 0, wall: hit !== null };
+	if (hit === null) return { phase: 'flying', from, to, ms: 0, wall: false };
+	const face = { x: from.x + fx * hit, y: from.y, z: from.z + fz * hit };
+	return { phase: 'flying', from, to, ms: 0, wall: true, face };
+}
+
+/**
+ * Where the Battloid holds a foe (#2355): `reach` m in front of its pivot `at`
+ * along `heading`, at the foe's own height `y`, or short of a wall the
+ * `wall(from, to)` finds there, so it swings round in front as the Battloid
+ * turns and the throw always goes ahead.
+ */
+export function heldAt(
+	at: Vec3,
+	heading: number,
+	reach: number,
+	y: number,
+	wall: ((from: Vec3, to: Vec3) => number | null) | null
+): Vec3 {
+	const fx = Math.sin(heading);
+	const fz = Math.cos(heading);
+	const far = { x: at.x + fx * reach, y, z: at.z + fz * reach };
+	const hit = wall ? wall({ x: at.x, y, z: at.z }, far) : null;
+	const d = hit === null ? reach : clamp(hit - 1, 0, reach);
+	return { x: at.x + fx * d, y, z: at.z + fz * d };
+}
+
+/** How far out (0..1) the Battloid's hands are on the foe (#2355, the look): closing as the grip starts. */
+export function gripHands(grip: Grip, tuning: GrappleTuning): number {
+	return clamp(grip.ms / tuning.handMs, 0, 1);
+}
+
+/** A foe in the thrown one's way: where it is. */
+export interface Skittle {
+	readonly slot: number;
+	readonly position: Vec3;
+}
+
+/**
+ * The first foe a thrown one at `at` flies into (#2355): within `bowl` m of
+ * it, level, and `rise` up or down; nearest first. Null: a clear way.
+ */
+export function bowledInto(
+	at: Vec3,
+	others: readonly Skittle[],
+	tuning: GrappleTuning
+): Skittle | null {
+	let best: Skittle | null = null;
+	let bestD = Infinity;
+	for (const o of others) {
+		const d = Math.hypot(o.position.x - at.x, o.position.z - at.z);
+		if (d > tuning.bowl || d >= bestD) continue;
+		if (Math.abs(o.position.y - at.y) > tuning.rise) continue;
+		best = o;
+		bestD = d;
+	}
+	return best;
+}
+
+/** Where a foe flying on `g` comes down when it is stopped mid-flight (#2355): on its line, off the arc. */
+export function groundAt(g: Extract<Grappled, { phase: 'flying' }>, tuning: GrappleTuning): Vec3 {
+	const u = clamp(g.ms / tuning.flightMs, 0, 1);
+	return {
+		x: g.from.x + (g.to.x - g.from.x) * u,
+		y: g.from.y + (g.to.y - g.from.y) * u,
+		z: g.from.z + (g.to.z - g.from.z) * u
+	};
 }
 
 /** Where a flying foe is `ms` into its flight: along the line, up the arc and down. */
@@ -217,9 +308,19 @@ export function stepGrappled(
 	return { grappled: { phase: 'stunned', ms, wall: g.wall }, position: at };
 }
 
-/** The slam's damage on landing: a grunt's whole health; else its share of `max`, by where it landed. */
-export function slamDamage(role: Role, max: number, wall: boolean, tuning: GrappleTuning): number {
-	if (role === 'tactical') return max;
+/**
+ * The slam's damage on landing: a grunt's whole health; else its share of
+ * `max`, by where it landed. `whole` is what downs it whatever it wears
+ * (#2355: its shield's whole capacity on top of its health); absent, `max`.
+ */
+export function slamDamage(
+	role: Role,
+	max: number,
+	wall: boolean,
+	tuning: GrappleTuning,
+	whole: number = max
+): number {
+	if (role === 'tactical') return Math.max(max, whole);
 	return max * (wall ? tuning.slam.wall : tuning.slam.open);
 }
 
@@ -230,4 +331,24 @@ export function shovedBack(at: Vec3, heading: number, tuning: GrappleTuning): Ve
 		y: at.y,
 		z: at.z - Math.cos(heading) * tuning.shove
 	};
+}
+
+/**
+ * How the grapple feels (#2355, the view's numbers; render only reads them):
+ * the camera's kick for each of the grapple's moments, and for a slam close
+ * by, falling to none at `far` m. The strain's footfall at `strain` (0..1).
+ * Taste guesses, logged in Taste.md (audio, pacing).
+ */
+export const GRAPPLE_FELT = {
+	shake: { grab: 0.25, strain: 0.06, throw: 0.3, broke: 0.35, shoved: 0.35 },
+	slam: 0.9,
+	bowled: 0.6,
+	far: 150,
+	strain: 0.3
+} as const;
+
+/** The camera's kick for a slam `d` m off (#2355): full close by, none past `far`. */
+export function slamShake(d: number, bowled: boolean): number {
+	const k = clamp(1 - d / GRAPPLE_FELT.far, 0, 1);
+	return (bowled ? GRAPPLE_FELT.bowled : GRAPPLE_FELT.slam) * k;
 }

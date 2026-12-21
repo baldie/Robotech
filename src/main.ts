@@ -343,7 +343,7 @@ import { createGunView, DAMAGE_TRACERS, GUN_LOOK, INTRUDER_GUN_LOOK } from './re
 import { pickGunFx } from './core/gun/fx';
 import { createMissileView } from './render/missiles';
 import { createWingtipTrailsView } from './render/wingtipTrails';
-import { createMetalSparksView, METAL_SPARKS, pickMetalSparks } from './render/metalSparks';
+import { createMetalSparksView, METAL_SPARKS } from './render/metalSparks';
 import { MISSILE } from './core/missile/missile';
 import { blastPoints } from './core/missile/dumbfire';
 import { bindMissileButton } from './ui/hud/missileButton';
@@ -429,6 +429,13 @@ import { gearPose } from './core/gear/gear';
 import { pickGuardian, tuningAt } from './core/guardian/mode';
 import { pickSpaceTransform } from './core/guardian/space';
 import { reachArm, reachLean } from './core/guardian/reach';
+import {
+	GRAPPLE_FELT,
+	gripHands,
+	slamShake,
+	type GrappleTuning,
+	type Grip
+} from './core/guardian/grapple';
 import { createGuardianLoad } from './core/guardian/load';
 import { calmed, createShake, kick, settle } from './core/collision/shake';
 import { fallShake, pickFootShake, pilotGroundShake, worldJolt } from './core/onfoot/footShake';
@@ -1566,13 +1573,9 @@ const missileView = createMissileView(game.scene, { lowPower: isLowPower() });
 const wingtipTrails = createWingtipTrailsView(game.scene, {
 	lowPower: isLowPower()
 });
-// The Low Poly VFX Kit's metal sparks (#2175, Experimental choice `?metalsparks=`):
-// trailing a driven car's scrape, bursting from a dying ceiling light.
-const metalSparksUse = pickMetalSparks(search);
-const metalSparks =
-	metalSparksUse === 'off' ? null : createMetalSparksView(game.scene, { lowPower: isLowPower() });
-const sparksOnScrapes = metalSparksUse === 'scrapes' || metalSparksUse === 'both';
-const sparksOnLights = metalSparksUse === 'lights' || metalSparksUse === 'both';
+// The Low Poly VFX Kit's metal sparks (#2175, standard since #2370): trailing a driven
+// car's scrape, bursting from a dying ceiling light.
+const metalSparks = createMetalSparksView(game.scene, { lowPower: isLowPower() });
 let scrapeSteps = 0;
 const shotSparks = new URLSearchParams(search).get('shotsparks') === '1';
 let shotSparkMs = 900;
@@ -2641,6 +2644,10 @@ function breakGlass(
 		);
 	}
 	if (now.boost) hit('burner', now.craft.position);
+	// A thrown foe into a building's face (#2355): core said where, on the tick; the
+	// city takes a slam there, its glass and the building's harm (#454) alike.
+	const wallHit = rules.guardian?.tuning.grapple?.wallHit ?? 1;
+	for (const s of step.slammed ?? []) if (s.wall) hit('slam', s.wall, wallHit);
 	// A round a tree stopped (#480) is a new shot in place of the gun's: it sounds on the tree (#561).
 	const fired = step.gun?.shots ?? [];
 	// A round an air conditioner stopped (#1124) clanks on it and harms nothing behind it.
@@ -2673,11 +2680,11 @@ function carRams(step: NonNullable<ReturnType<typeof stepRun>['drive']>['step'])
 	for (const s of step.smashed ?? []) street?.hit('ram', s.at, s.strength);
 	if (step.ram) glassNow()?.hit('ram', step.ram.at, step.ram.strength);
 	// Dragged along a wall, a parked car or the Veritech (#2175): core says where, each step.
-	if (step.scrape && sparksOnScrapes) {
-		metalSparks?.scrape(step.scrape, STEP_MS);
+	if (step.scrape) {
+		metalSparks.scrape(step.scrape, STEP_MS);
 		// Steps scraped, and sparks alive, for a headless check.
 		scrapeSteps++;
-		document.body.dataset['scrapes'] = `${scrapeSteps}:${metalSparks?.live() ?? 0}`;
+		document.body.dataset['scrapes'] = `${scrapeSteps}:${metalSparks.live()}`;
 	}
 	for (const s of [...(step.shoved ?? []), ...(step.struck ?? []).filter((b) => b.hard)]) {
 		graze.spark(s.at, CAR_BLAST.sparkSize);
@@ -2685,6 +2692,43 @@ function carRams(step: NonNullable<ReturnType<typeof stepRun>['drive']>['step'])
 		const distance = Math.hypot(s.at.x - ear.x, s.at.y - ear.y, s.at.z - ear.z);
 		cityAudio?.hear([{ event: 'carHit', distance }]);
 	}
+}
+/**
+ * The Battloid's grapple felt and heard (#2355): the hands' clang on the grab,
+ * the Battloid's weight shifting on each press of the mash, the throw's whoosh,
+ * the slam's thud and shake where a thrown foe comes down (and one it knocked
+ * over). Core decided each on the tick (`RunStep.grapple`, `slammed`); this
+ * only answers it, with clips the game already has (a taste guess, Taste.md).
+ * Counted for a headless check: body data-grapple, data-slams.
+ */
+let slams = 0;
+function grappleFelt(step: ReturnType<typeof stepRun>) {
+	const g = step.grapple;
+	const ear = bodyAt(run);
+	const far = (at: Vec3) => Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z);
+	if (g) {
+		if (g.kind === 'grab' || g.kind === 'broke' || g.kind === 'shoved')
+			cityAudio?.hear([{ event: 'carHit', distance: far(g.at) }]);
+		else if (g.kind === 'strain') engineSound.film.footfall(GRAPPLE_FELT.strain, false);
+		else engineSound.flyby();
+		thud = kick(thud, GRAPPLE_FELT.shake[g.kind]);
+		document.body.dataset['grapple'] = g.kind;
+	}
+	for (const s of step.slammed ?? []) {
+		const d = far(s.at);
+		cityAudio?.hear([{ event: 'heavy', distance: d, force: s.bowled ? 0.7 : 1 }]);
+		thud = kick(thud, slamShake(d, !!s.bowled));
+		slams++;
+		document.body.dataset['slams'] = String(slams);
+	}
+}
+/**
+ * The Battloid's hand on the foe it grips (#2355): the reach's arm (#701) out
+ * to the foe where core holds it, closing as the grip starts. Read only.
+ */
+function gripReach(grip: Grip, tuning: GrappleTuning) {
+	const foe = foeById(run, grip.foe);
+	return foe ? { amount: gripHands(grip, tuning), target: foe.position, lean: 0 } : null;
 }
 /** Since the last frame (#813): the cars that blew up, and the buildings' changes, for the frame's star and sound. */
 const carBlasts: Vec3[] = [];
@@ -4511,6 +4555,10 @@ engine.runRenderLoop(() => {
 		// The destructible city moves on with the step (#813), after every hit it took:
 		// the glass due breaks, the cars due blow and the buildings due come down.
 		stepCity(worldStepMs(run, rules, collapseShotPlays()));
+		// Every pane the glass broke this step is the run's too (#2385): a missile's, a
+		// slam's, a car's, a wounded building's. Core decides where a round flies in.
+		const broke = glassNow()?.taken();
+		if (broke?.length) actOn({ kind: 'glass', panes: broke });
 		if (step.contact) graze.contact(step.contact);
 		// The damage warning (#1173, #1269, core/death/alarm): David's clip, once per
 		// burst on the sim clock, for a shield-down hit, the hull falling to one hit
@@ -4518,6 +4566,8 @@ engine.runRenderLoop(() => {
 		if (step.alarm) shieldSound.warn();
 		// First contact (#266): the target brackets fly in once the intruder is in view.
 		if (step.acquired) marker.acquire();
+		// The grapple (#2313, #2355): core decided each moment on the tick; this only hears and shakes it.
+		grappleFelt(step);
 		// A fly-by (#1382, core/flight/flyby): the fighter fast past a building's side,
 		// decided on the tick; the whoosh only answers it. Counted for a headless check.
 		if (step.flyby) {
@@ -5468,12 +5518,12 @@ engine.runRenderLoop(() => {
 	// Ceiling dust (#806): what is sifting falls and fades.
 	if (rules !== spaceRules) cityHere()?.ceilingDust?.frame(frozen || paused ? 0 : fxDt);
 	// A ceiling panel going dark in a hurt building (#2175): a short burst straight down.
-	if (rules !== spaceRules && sparksOnLights)
+	if (rules !== spaceRules)
 		for (const d of cityHere()?.ceilingLights?.takeDarkened() ?? [])
-			metalSparks?.burst(d.at, { x: 0, y: -1, z: 0 }, METAL_SPARKS.light);
+			metalSparks.burst(d.at, { x: 0, y: -1, z: 0 }, METAL_SPARKS.light);
 	// `?shotsparks=1` (debug, shots only, `view`): a scrape's stream and, each second, a
 	// dying light's burst beside the parked craft, so the two looks sit side by side.
-	if (metalSparks && shotSparks && !(frozen || paused)) {
+	if (shotSparks && !(frozen || paused)) {
 		const c = run.craft.position;
 		shotSparkMs += fxDt;
 		metalSparks.scrape(
@@ -5489,7 +5539,7 @@ engine.runRenderLoop(() => {
 			);
 		}
 	}
-	metalSparks?.frame(frozen || paused ? 0 : fxDt);
+	metalSparks.frame(frozen || paused ? 0 : fxDt);
 	// Goods off a shop's shelves hitting the floor (#1061), in the building the pilot is in.
 	cityAudio?.hear(shelvesNow()?.heard(eyeNow) ?? []);
 	// Building destruction (#454): what was hit lands, and what was finished off comes down.
@@ -5761,20 +5811,22 @@ engine.runRenderLoop(() => {
 						stand: run.mode.stand,
 						park: run.mode.park,
 						crouch: run.mode.crouch ?? 0,
-						// The left hand out to the opening (#701).
+						// The left hand out to the opening (#701), or on the foe it grips (#2355).
 						reach:
-							run.mode.reach && rules.guardian.tuning.reach
-								? {
-										amount: reachArm(run.mode.reach, rules.guardian.tuning.reach),
-										target: run.mode.reach.target.hand,
-										lean: reachLean(
-											run.mode.reach,
-											pose.position,
-											rotateVector(pose.orientation, { x: 0, y: 0, z: 1 }),
-											rules.guardian.tuning.reach
-										)
-									}
-								: null,
+							run.mode.grip && rules.guardian.tuning.grapple
+								? gripReach(run.mode.grip, rules.guardian.tuning.grapple)
+								: run.mode.reach && rules.guardian.tuning.reach
+									? {
+											amount: reachArm(run.mode.reach, rules.guardian.tuning.reach),
+											target: run.mode.reach.target.hand,
+											lean: reachLean(
+												run.mode.reach,
+												pose.position,
+												rotateVector(pose.orientation, { x: 0, y: 0, z: 1 }),
+												rules.guardian.tuning.reach
+											)
+										}
+									: null,
 						canopy: run.mode.canopy,
 						out: pilotOut,
 						plume: guardianCode.core.footThrust(

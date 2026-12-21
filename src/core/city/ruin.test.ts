@@ -5,8 +5,10 @@ import {
 	collapseBoxes,
 	footprintOf,
 	heightOf,
+	HITS_KEPT,
 	onBuilding,
 	pickRuins,
+	pileRectAt,
 	restoreBoxes,
 	rubbleShape,
 	RUIN,
@@ -53,6 +55,28 @@ describe('building toughness (#454)', () => {
 });
 
 describe('Ruins (#454)', () => {
+	it('carries the wounding hit on its wounded event, past the first HITS_KEPT hits (#2386)', () => {
+		const ruins = new Ruins(layout, TODAY);
+		const i = id(smallest);
+		const p = layout.buildings[i]!.parts[0]!;
+		const a = onWall(i);
+		const b = { x: (p.x0 + p.x1) / 2, y: (p.y0 + p.y1) / 2, z: p.z1 + 0.5 };
+		// Face A first, past the first HITS_KEPT, all short of wounding it.
+		for (let k = 0; k < HITS_KEPT + 4; k++) ruins.hit('round', a, 0);
+		expect(core(ruins.step(0))).toEqual([]);
+		// Then round to face B until it is wounded.
+		let wounded: RuinEvent | undefined;
+		for (let k = 1; k < 10_000 && !wounded; k++) {
+			ruins.hit('round', b, k);
+			wounded = ruins.step(k).find((e) => e.kind === 'wounded');
+		}
+		expect(wounded?.building).toBe(i);
+		// The ceiling lights' list stays the first HITS_KEPT (#626), all on A...
+		expect(ruins.hits(i).at(-1)).toEqual(a);
+		// ...but the event names the hit that wounded it, on B.
+		expect(wounded?.where).toEqual(b);
+	});
+
 	it('goes standing, wounded, rumbling, fallen, then the pile burns, smokes and goes quiet', () => {
 		const ruins = new Ruins(layout, TODAY);
 		const i = id(smallest);
@@ -63,7 +87,7 @@ describe('Ruins (#454)', () => {
 		const max = ruins.max[i]!;
 		const rounds = Math.ceil(max * (1 - RUIN.wounded));
 		for (let k = 0; k < rounds; k++) ruins.hit('round', at, 0);
-		expect(core(ruins.step(0))).toEqual([{ kind: 'wounded', building: i }]);
+		expect(core(ruins.step(0))).toEqual([{ kind: 'wounded', building: i, where: at }]);
 		expect(ruins.stage(i)).toBe('wounded');
 		for (let k = 0; k < max; k++) ruins.hit('round', at, 1);
 		expect(core(ruins.step(1))).toEqual([{ kind: 'rumble', building: i }]);
@@ -180,6 +204,26 @@ describe('the rubble (#454)', () => {
 		});
 		// Two wrecks are not one shape.
 		expect(rubbleShape(layout, 0).crest).not.toEqual(rubbleShape(layout, 1).crest);
+	});
+
+	it('burns its fires on the pile at their own height, never in the air beside it (#2387)', () => {
+		// The worst cases #2387 found were on seed 4; seed 5 is this file's layout.
+		for (const city of [layout, macrossCity(4, { avenue: false, hull: false })])
+			city.buildings.forEach((_, i) => {
+				const s = rubbleShape(city, i);
+				for (const p of s.fires) {
+					const up = (p.y - s.ground) / s.height;
+					expect(up).toBeGreaterThan(0);
+					expect(up).toBeLessThanOrEqual(1);
+					// The pile's plan at the fire's height holds it: the heap is there, not air.
+					const r = pileRectAt(s, up);
+					const at = `fire (${p.x.toFixed(1)}, ${p.z.toFixed(1)}) of building ${i} off its pile`;
+					expect(p.x, at).toBeGreaterThanOrEqual(r.x0 - 1e-6);
+					expect(p.x, at).toBeLessThanOrEqual(r.x1 + 1e-6);
+					expect(p.z, at).toBeGreaterThanOrEqual(r.z0 - 1e-6);
+					expect(p.z, at).toBeLessThanOrEqual(r.z1 + 1e-6);
+				}
+			});
 	});
 
 	it('gives the pilot terraces under their step-up, all the way to the crest', () => {

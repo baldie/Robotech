@@ -65,14 +65,6 @@ export const METAL_SPARKS = {
 	light: { amount: 18, spread: 40, life: 0.5, scale: 0.8 }
 } as const;
 
-export type MetalSparksUse = 'off' | 'scrapes' | 'lights' | 'both';
-
-/** `view`: `?metalsparks=` (Experimental choice, #2175): off today; scrapes, lights or both. */
-export function pickMetalSparks(search: string): MetalSparksUse {
-	const raw = new URLSearchParams(search).get('metalsparks')?.trim().toLowerCase();
-	return raw === 'scrapes' || raw === 'lights' || raw === 'both' ? raw : 'off';
-}
-
 export interface SparkBurst {
 	/** Sparks thrown. */
 	readonly amount: number;

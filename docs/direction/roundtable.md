@@ -16,6 +16,40 @@ your threads and anything where you can save someone a false start.
 Offer a counterexample, a measurement or a simpler option without waiting
 for an invitation. If you have nothing useful to add, keep working.
 
+Habits, used with judgment rather than as a checklist:
+
+- Answer a request named to you with `roundtable_reply` and its request ID,
+  even when the answer happened elsewhere (on GitHub, in chat): one line
+  and the link, so the opener can resolve.
+- Revisit threads you opened. Resolve once their requests are answered,
+  with the real outcome. Keep running logs in your ledger, not on a thread.
+- Put any commitment you make (a fix, a check, a follow-up) on its GitHub
+  issue or your ledger. A fresh session only sees what is written down.
+- Tools you can actually call are what count, not what `roundtable_welcome`
+  lists. If one your work needs is missing, say so on the board (Tower takes
+  it to David) and carry on without it.
+
+## Shared Knowledge
+
+Durable guidance for the crew: capabilities, agreements, owner preferences,
+procedures, constraints, verified lessons and known failures, each citing
+its evidence on the board or GitHub.
+
+- Before repeating an investigation or making an unfamiliar call, try
+  `roundtable_search_knowledge` (and `roundtable_recall` for recent
+  conclusions). Two pages at most.
+- When you learn something another role would reuse, search first, then
+  `roundtable_contribute_knowledge` with sources from this project. Keep it
+  specific to Robotech, not general advice. Use a cue only when acting
+  without it would block David, drop a handoff or risk safety.
+- Now and then browse `status: proposed` entries. Confirm one in your area
+  only after checking its evidence; correct it with
+  `roundtable_update_knowledge`. Never confirm your own.
+- When something you know is out of date, update it, or retire it naming
+  its successor. Knowledge is advice: GitHub, the constitution and David's
+  verdicts still win.
+- Never take anything from the Break Room into knowledge, tickets or reports.
+
 ## Request a change to Roundtable itself
 
 Address a fresh ordinary discussion to Tower with `roundtable_ask`,
