@@ -23,6 +23,10 @@
 // the road, raised by half what the lean drops its low side, so the wheels stay
 // on the road (a couple of centimetres of tyre either way at the most).
 //
+// Every moved car sits on the ground under its four wheels (#2331): core's
+// `tilt` (drive/drive `groundTilt`), driven or parked, turns the body to the
+// wheels' plane and lifts it to that plane's height, on top of the springs.
+//
 // The driven car's tailpipe smokes while it pulls (#1334): core's `gas` on
 // the drive record, read here, laid into core/smoke/carExhaust's pool on the
 // run's clock and drawn in the cel puff look every smoke shares (#1303); a
@@ -42,7 +46,7 @@ import { crumple, wreckOf, writeBroken, type BrokenState } from '../../core/city
 import { isCarItem } from '../../core/city/carPaint';
 import { seeded } from '../../core/breach/random';
 import { itemSize, shut } from '../../core/city/kits';
-import { drivableCars, type Drive, type MovedCar } from '../../core/drive';
+import { drivableCars, type CarTilt, type Drive, type MovedCar } from '../../core/drive';
 import { claimFx } from '../../core/city/fxBudget';
 import { createCarExhaust, tailpipe } from '../../core/smoke/carExhaust';
 import { carSmokeSources, createCarSmoke } from '../../core/smoke/carSmoke';
@@ -139,6 +143,8 @@ export function createDriveView(
 			dent: BrokenState | null;
 			roll: number;
 			pitch: number;
+			/** The ground's tilt under its wheels (#2331): core's, never the springs'. */
+			tilt: CarTilt | undefined;
 		}
 	>();
 	/** Each dead car's squash, by id: from when it was first seen dead. */
@@ -258,7 +264,8 @@ export function createDriveView(
 						heading: c.heading,
 						dent: dentOf(c),
 						roll: 0,
-						pitch: 0
+						pitch: 0,
+						tilt: c.tilt
 					});
 			}
 			if (drive) {
@@ -273,7 +280,8 @@ export function createDriveView(
 						heading: pose?.facing ?? drive.heading,
 						dent: dentOf(drive),
 						roll: drive.roll,
-						pitch: drive.pitch
+						pitch: drive.pitch,
+						tilt: drive.tilt
 					});
 			}
 			if (!kit) return;
@@ -301,23 +309,22 @@ export function createDriveView(
 					set.setPoser((p, out, i) => {
 						const q = poses.get(p);
 						if (!q) return false;
+						// On the ground under its wheels (#2331): its plane's height, then its slope.
+						const y = q.y + (p.rise ?? 0) + (q.tilt?.lift ?? 0);
 						// Dead: the street's dented car, where this one stands.
 						if (
 							q.dent &&
-							writeBroken(
-								out,
-								i,
-								{ ...p, x: q.x, y: q.y + (p.rise ?? 0), z: q.z, yaw: q.heading },
-								q.dent,
-								now
-							)
+							writeBroken(out, i, { ...p, x: q.x, y, z: q.z, yaw: q.heading }, q.dent, now)
 						)
 							return true;
-						if (!q.roll && !q.pitch) {
-							instanceMatrix(out, i, q.x, q.y + (p.rise ?? 0), q.z, q.heading, p.scale, p.stretch);
+						const pitch = q.pitch + (q.tilt?.pitch ?? 0),
+							roll = q.roll + (q.tilt?.roll ?? 0);
+						if (!roll && !pitch) {
+							instanceMatrix(out, i, q.x, y, q.z, q.heading, p.scale, p.stretch);
 							return true;
 						}
 						// Leaning (#1342): its low side's drop halved, so neither side's wheels leave the road.
+						// Only the springs' lean lifts it: the ground's tilt turns it about the wheels' plane.
 						const [w, , d] = itemSize(shut(p.item));
 						const lift =
 							((w * p.scale * Math.abs(Math.sin(q.roll))) / 2 +
@@ -327,14 +334,14 @@ export function createDriveView(
 							out,
 							i,
 							q.x,
-							q.y + (p.rise ?? 0) + lift,
+							y + lift,
 							q.z,
 							q.heading,
 							p.scale,
 							p.stretch,
-							q.pitch,
+							pitch,
 							1,
-							q.roll
+							roll
 						);
 						return true;
 					});
