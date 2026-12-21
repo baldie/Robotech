@@ -49,9 +49,7 @@ export const CASING = {
 	/** Spare slots for the ones fading, so the newest never wait on them. */
 	fadeSlots: 12,
 	/** A casing lies this long at most (ms), then fades on its own. */
-	lifeMs: 25_000,
-	/** Falling further than this (m) below the pod and it is gone: a long drop off a roof. */
-	maxDrop: 60
+	lifeMs: 25_000
 } as const;
 
 export interface Casing {
@@ -184,11 +182,21 @@ export function ejectCasing(
 	slot.fadingMs = null;
 }
 
+/** The floor under a point (m): the street, or the roof or deck below `y` there. */
+export type FloorAt = (x: number, z: number, y: number) => number;
+
 /**
  * Moves every casing on by `dtS` seconds, pushing each strike on the floor
- * into `strikes`. A fade that ends frees its slot.
+ * into `strikes`. A fade that ends frees its slot. With `floorAt`, a moving
+ * casing finds the floor under it as it goes, so one thrown off a roof's edge
+ * falls on to the street rather than stopping in the air at roof height.
  */
-export function stepCasings(pool: CasingPool, dtS: number, strikes: CasingStrike[] = []) {
+export function stepCasings(
+	pool: CasingPool,
+	dtS: number,
+	strikes: CasingStrike[] = [],
+	floorAt?: FloorAt
+) {
 	if (dtS <= 0) return strikes;
 	const dtMs = dtS * 1000;
 	for (const c of pool.casings) {
@@ -206,10 +214,10 @@ export function stepCasings(pool: CasingPool, dtS: number, strikes: CasingStrike
 		c.x += c.vx * dtS;
 		c.y += c.vy * dtS;
 		c.z += c.vz * dtS;
+		if (floorAt) c.floorY = floorAt(c.x, c.z, c.y);
 		const lie = c.floorY + CASING.radius;
 		if (c.y > lie) {
 			c.pitch += c.spin * dtS;
-			if (c.y < c.floorY - CASING.maxDrop) c.live = false;
 			continue;
 		}
 		// On the floor: rolling, or it struck.

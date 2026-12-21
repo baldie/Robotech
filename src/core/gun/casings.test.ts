@@ -99,4 +99,16 @@ describe('the GU-11 brass (#2310)', () => {
 		for (let i = 0; i < 60 * 4; i++) stepCasings(pool, 1 / 60);
 		expect(pool.casings.filter((c) => c.live && c.resting)).toHaveLength(5);
 	});
+
+	it('falls off a roof edge to the street when the floor under it drops away', () => {
+		const pool = createCasingPool(4);
+		// A roof at 6 m for x < 1, the street (0 m) beyond.
+		const floorAt = (x: number, _z: number, y: number) => (x < 1 && y >= 5.5 ? 6 : 0);
+		ejectCasing(pool, { x: 0, y: 8, z: 0 }, RIGHT, 6, () => 0.5);
+		const c = pool.casings.find((k) => k.live)!;
+		for (let i = 0; i < 60 * 5; i++) stepCasings(pool, 1 / 60, [], floorAt);
+		expect(c.x).toBeGreaterThan(1);
+		expect(c.resting).toBe(true);
+		expect(c.y).toBeCloseTo(CASING.radius);
+	});
 });

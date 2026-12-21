@@ -5425,7 +5425,10 @@ engine.runRenderLoop(() => {
 					ejectCasing(brass.pool, port, right, floorY, brass.random, carry);
 			}
 			brass.lastPort = port;
-			const strikes = stepCasings(brass.pool, dtS);
+			const layout = activeCity.layout;
+			const strikes = stepCasings(brass.pool, dtS, [], (x, z, y) =>
+				floorUnder(layout, { x, y, z })
+			);
 			brass.view.draw(brass.pool);
 			if (casingsAudio && strikes.length) {
 				const pos = run.craft.position;
