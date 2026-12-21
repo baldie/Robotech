@@ -19,6 +19,7 @@
 | `craftSnapshot` / hero stand-in body/leg split (#2231) adds ~8 `(legs)` merged meshes + 1 caster where Fighter legs never walk (route v1 draws `283→301`) → one bucket while legs cannot walk | 0 | open (#2311) | E7 |
 | Perf trend `p95Ms` flags at `51aa6da3`, `0e06417c`, `7bd9279f` (2026-12-21) are regressions | 0 | closed: runner noise; `0be01376` (contains `51aa6da3`) ran at `1542/2808 ms`, draws flat `285`, no 3-in-a-row (#1994) | E9 |
 | #2353 glass sight (`acrossWindows`, sight closure in `mind/world.ts`) raises enemy AI step cost | 0 | closed: `ai:bench` within noise, at most `+4 µs`/step for 10 foes | E9 |
+| Car hop (#2404) `props.refresh` every step while cars hop costs measurable step time | 1 | closed: within noise on carside walk (E10) | E10 |
 
 ## Experiments
 
@@ -226,3 +227,18 @@
 - **Trend flags:** `51aa6da3` (`p95 5956 ms`), `0e06417c` (`5996`), `7bd9279f` (`4581`) are runner noise: `0be01376`, which contains `51aa6da3`, ran `2808`; draws `285` / active `176` flat since `8a382d47` (+1 from `284`, not chased). Runner modes ~1500 / ~2000 / ~3100 ms p50 as before.
 - **Visual evidence:** none (no change)
 - **Next action:** soak v1 with the craft kept alive and combat load (E8), then a phone-profile soak; Battloid grapple (#2355) and Metal sparks default (#2370) are new moments to price with `perf --phone` on a combat pose; device captures via Tower still queued.
+
+
+### E10 — Car hop (#2404, Experimental `carhop`) per-step cost while a Guardian walks (pricing, no change)
+
+- **Status:** no-change
+- **Commit:** `e2b2cf1d` (main) · **PR:** none · **Ticket:** none
+- **Device / profile:** cloud-swiftshader, headless Chromium, 960x540, real clock, `?perf=on`
+- **Scenario:** `biome=city&cityseed=5&intro=0&at=carside&death=off` (the `car-hop` shot's walk), W held, probe reset after 1.5 s, 10 s sample; carhop on vs off, 3 reps each, order alternated (harness `harness/carhop.ts`)
+- **Prior attempts:** never tried
+- **Hypothesis:** `carHopView.step` calls `props.refresh(items)` every 60 Hz step while any car hops, re-running `updateFixed` over every instance of each hopping car's item (posedDistance + nudge Map lookup + full matrix/tint upload) → `stepMs` per frame rises by more than the rep spread.
+- **Rejection criterion:** on and off overlap in `stepMs` and draws are equal.
+- **Before / after (off → on, per displayed frame, ~28 steps/frame at ~460 ms frames):** step `38.4–39.5` → `34.3–43.2 ms`; loop `50.6–51.6` → `46.0–56.6 ms`; render `12.1–12.3` → `11.6–13.4 ms`; interval p50 `454–470` → `459–466 ms`; draws `332–333` → `332–334`. Kicks/cars hopped per sample `14–15 / 2–3`.
+- **Result:** rejected (within noise). Resolution about 0.15 ms per step; no new draws or meshes, as designed (casters untouched, City shadow cache kept). Caveat: carside hops only 2–3 cars in 10 s; a Battloid sprint down a parked-car street, or co-op with several walkers, writes more items per step: price it with `--phone` if the toggle is chosen.
+- **Visual evidence:** none (no change)
+- **Next action:** E8 soak with the craft kept alive and combat load; price #2356 car carry/hurl and #2403 boost-wake glass break on a combat pose; device captures via Tower still queued.
