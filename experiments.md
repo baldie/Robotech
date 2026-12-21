@@ -16,6 +16,7 @@
 | `shadowRig.ts` draws `29–49` unmerged Veritech parts per `City shadow` cascade and skips `inSquare` cascade-square culling → merged `CityCraftCaster` stand-in + `inSquare` cull | 1 | kept (PR #2210, #2207) | E5 |
 | `reliefView.ts` calls `set.replace(nearby(at))` + unfiltered `set.updateFixed(at)` every frame while any building rumbles/sinks (`9.6%` CPU) → `updateFixed(gathered, movingItems)` | 1 | kept (PR #2211, #2208; combined with #2210 pulled PC strike+collapse+10foes `p95` `13.8→12.3 ms`, `step` `4.0→2.0 ms`) | E6 |
 | Veritech stand-ins (`CraftSnapshot`, `CasterStandIn`, `CityCraftCaster`) re-bake on 1-frame sub-step gaps between 60 Hz ticks (`28–45` bakes / `398–618 MB` VBO churn in `7.6 s`) and un-merge all `151` upper-body parts while `26` leg parts walk → `POSE_SETTLE_FRAMES = 10` + `aircraftHeading` body/leg split + fast normal/bounds bake | 1 | kept (PR #2231, #2230; PC `2560x1305` uncapped `p95` `26.4→15.6 ms`, `renderP95` `24.4→12.6 ms`; 60 Hz VSync `p95` `27.9→19.4 ms`; missed vsyncs `-86%` to `-94%`) | E6 |
+| `craftSnapshot` / hero stand-in body/leg split (#2231) adds ~8 `(legs)` merged meshes + 1 caster where Fighter legs never walk (route v1 draws `283→301`) → one bucket while legs cannot walk | 0 | open (#2311) | E7 |
 
 ## Experiments
 
@@ -177,3 +178,20 @@
 - **Next action:**
   - Verify PR #2231 lands cleanly; investigate full-body active transformation draw count (`~856` draws during the `0.6 s` `Fighter↔Guardian↔Battloid` scrub: e.g. grouping rigid parts that share both a glTF `TransformNode` track and material, or skipping `opaqueSceneTexture` 256 px canopy self-refraction redraw of exterior parts during transformation) to eliminate the last `3–6` missed vsyncs at `2560x1305` 60 Hz VSync.
   - Run sustained 10-minute city soak (memory growth / GC stalls, playbook §4) and obtain an on-device phone capture (`david-phone`, #1993) and a post-#2210/#2211/#2231 real-play PC capture from David via Tower.
+
+### E7 — Route v1 draw step `283→301` at #2231 (diagnosis, no change)
+
+- **Status:** no-change
+- **Commit:** `50714791` vs `db27c10a` (#2231 merge) · **PR:** none · **Ticket:** #2311
+- **Device / profile:** cloud-swiftshader (headless Chromium, SwiftShader); counts only, ms used for ranking within the run
+- **Scenario:** `perf` route v1, 600 frames, 1 rep per commit; `perf:city --poses spare --reps 1 --seconds 2 --breakdown` per commit
+- **Prior attempts:** never tried (step first seen on `perf/main.jsonl` at `db27c10a`, holds through `82d95f99`)
+- **Hypothesis:** the draw step comes from #2231's body/leg split of the camera snapshot and hero stand-in; it is not a culling leak.
+- **Rejection criterion:** step does not reproduce between the two commits, or breakdown shows non-craft groups growing.
+- **Before / after:** route v1 `283/175` → `301/183` draws/active meshes (median `563.8→560.6 ms`, p95 `741.8→759.6 ms`, noise). `spare`: `236→253` draws; camera `160→168`, `sun_CSMShadowMap` `7→8`, `opaqueSceneTexture` `68→76` (every other frame). The new groups are all `Craft snapshot: <material> (legs)` (Aircraft_BASE_color.010, Armor.005, Black_.002, Nozzles.006, Engine_Nozzle.003, Leg_Spine_Dark_Gray.001, Pilot_TRIM.003, …).
+- **Wider suite:** n/a
+- **Visual evidence:** none (no change)
+- **Outcome:** confirmed: an intended trade-off from E6 whose cost lands in Fighter mode, where the legs never walk. Filed #2311 (task, agent-proposed) with the fix options and a finish condition. PC ms impact is likely ~0.1 ms; on phone it is unmeasured.
+- **Rollback:** n/a
+- **Next action:** #2311 option 1 (per-limb buckets only for Guardian/Battloid) once a PC walk capture slot is available to prove #2231's gains hold; E6's remaining items (transformation-scrub draws, 10-min soak, device captures via Tower) stay queued. Board: told Scout overnight 3 h pacing is fine (pace.json not yet on keel-data at 01:50 UTC).
+
