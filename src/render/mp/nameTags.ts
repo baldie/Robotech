@@ -39,11 +39,39 @@ const BUBBLE_STYLE = {
 	textShadow: 'none'
 } as const;
 
+/**
+ * The typing marker's place (#2240): three dots centred over the name, under
+ * any bubble, which then sits `TYPING_LIFT` higher. Their look and their
+ * stepped blink, one after another on twos (#505), still with reduced motion,
+ * are in src/ui/mp/chat.css. A guess (ui), cheap to change.
+ */
+const TYPING_STYLE = {
+	position: 'absolute',
+	left: '50%',
+	bottom: '100%',
+	transform: 'translate(-50%, -6px)',
+	display: 'none',
+	gap: '4px',
+	padding: '4px 7px',
+	borderRadius: '9px',
+	background: 'var(--ui-fill, #04150b)',
+	border: '1px solid var(--ui-frame, #2fbf5a)'
+} as const;
+const BUBBLE_AT = 'translate(-50%, -6px)';
+/** The bubble over the dots: their height and a gap. */
+const BUBBLE_OVER_DOTS = 'translate(-50%, -28px)';
+
 /** One tag per other player, in `parent`, set only as text. */
 export function createNameTags(parent: HTMLElement) {
 	const tags = new Map<
 		number,
-		{ el: HTMLDivElement; dot: HTMLSpanElement; name: HTMLSpanElement; bubble: HTMLDivElement }
+		{
+			el: HTMLDivElement;
+			dot: HTMLSpanElement;
+			name: HTMLSpanElement;
+			bubble: HTMLDivElement;
+			typing: HTMLDivElement;
+		}
 	>();
 	return {
 		update(
@@ -54,12 +82,12 @@ export function createNameTags(parent: HTMLElement) {
 				at: Projected;
 				/** The chat line over this head (#2239), or none. */
 				bubble?: string | null;
-				/** Whether they are typing (#2240): stub. */
+				/** Whether they are typing (#2240): the three dots show. */
 				typing?: boolean;
 			}[]
 		) {
 			const seen = new Set<number>();
-			for (const { id, name, colour, at, bubble } of list) {
+			for (const { id, name, colour, at, bubble, typing } of list) {
 				seen.add(id);
 				let held = tags.get(id);
 				if (!held) {
@@ -93,9 +121,19 @@ export function createNameTags(parent: HTMLElement) {
 					line.className = 'mp-bubble';
 					line.hidden = true;
 					Object.assign(line.style, BUBBLE_STYLE);
-					tag.append(line, dot, label);
+					// The typing marker (#2240): three dots, no text, on the HUD layer with the name.
+					const dots = document.createElement('div');
+					dots.className = 'mp-typing';
+					dots.hidden = true;
+					Object.assign(dots.style, TYPING_STYLE);
+					for (let i = 0; i < 3; i++) {
+						const blip = document.createElement('span');
+						blip.className = 'mp-typing-dot';
+						dots.append(blip);
+					}
+					tag.append(line, dots, dot, label);
 					parent.append(tag);
-					held = { el: tag, dot, name: label, bubble: line };
+					held = { el: tag, dot, name: label, bubble: line, typing: dots };
 					tags.set(id, held);
 				}
 				const tag = held.el;
@@ -103,6 +141,12 @@ export function createNameTags(parent: HTMLElement) {
 				const look = tagLook(colour);
 				tag.style.color = look.text;
 				held.dot.style.background = look.dot;
+				const typed = typing ?? false;
+				held.typing.hidden = !typed;
+				// Shown by its style too, as the tag's own sheet sets nothing on `hidden`.
+				held.typing.style.display = typed ? 'flex' : 'none';
+				const lift = typed ? BUBBLE_OVER_DOTS : BUBBLE_AT;
+				if (held.bubble.style.transform !== lift) held.bubble.style.transform = lift;
 				const said = bubble ?? null;
 				held.bubble.hidden = said === null;
 				if (said !== null && held.bubble.textContent !== said) held.bubble.textContent = said;

@@ -60,10 +60,11 @@ const STILL = { right: 0, left: 0, bob: 0 } as const;
 const NAME_KEY = 'robotech.mp.name';
 const CHANNEL = 'robotech-mptabs';
 
-/** What the bubbles read (#2239): the page's chat lines and its own seat. */
+/** What the bubbles read (#2239): the page's chat lines and its own seat; and who is typing (#2240). */
 export interface ChatFeed {
 	readonly chat: readonly ChatLine[];
 	readonly you: SeatId | null;
+	readonly typers: ReadonlySet<SeatId>;
 }
 
 export interface MpTabs {
@@ -283,7 +284,8 @@ export function startMpTabs(
 	quiet = false,
 	/**
 	 * Chat (#2239, `mpchat`): the lines the room passed on, drawn as a bubble
-	 * over each other sender's tag. Null: no bubbles.
+	 * over each other sender's tag, and the dots over anyone typing (#2240).
+	 * Null: no bubbles, no dots.
 	 */
 	chat: ChatFeed | null = null
 ): MpTabs {
@@ -427,7 +429,8 @@ export function startMpTabs(
 						name: r.name,
 						colour: r.colour,
 						at: project(lifted),
-						bubble: bubbles.at(r.id, nowMs)
+						bubble: bubbles.at(r.id, nowMs),
+						typing: chat?.typers.has(r.id) ?? false
 					};
 				})
 			);

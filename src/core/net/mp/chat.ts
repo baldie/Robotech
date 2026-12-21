@@ -40,11 +40,21 @@ export function sayBucket(tick: number): SayBucket {
 	return { tokens: SAY_BURST, at: tick };
 }
 
-/** One `say` at `tick`: taken when a token is there, else refused (the line is dropped). */
+/** One `say` (or quick phrase, #2240) at `tick`: taken when a token is there, else refused (the line is dropped). */
 export function takeSay(bucket: SayBucket, tick: number): { ok: boolean; bucket: SayBucket } {
+	return takeToken(bucket, tick, SAY_PER_SECOND, SAY_BURST);
+}
+
+/** A token bucket refilled at `perSecond` on the room's tick, holding at most `burst`. */
+export function takeToken(
+	bucket: SayBucket,
+	tick: number,
+	perSecond: number,
+	burst: number
+): { ok: boolean; bucket: SayBucket } {
 	const filled = Math.min(
-		SAY_BURST,
-		bucket.tokens + (Math.max(0, tick - bucket.at) * SAY_PER_SECOND) / TICKS_A_SECOND
+		burst,
+		bucket.tokens + (Math.max(0, tick - bucket.at) * perSecond) / TICKS_A_SECOND
 	);
 	// A whisker under one is one: a second of ticks adds up in floating point.
 	if (filled < 1 - 1e-9) return { ok: false, bucket: { tokens: filled, at: tick } };

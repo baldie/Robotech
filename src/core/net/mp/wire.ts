@@ -13,6 +13,7 @@ import { axis, clamp, clampFlight, clampWalk } from '../axes';
 import { PRESSES, type InputRecord } from '../messages';
 import { CHAT_MAX, CHAT_WIRE_MAX } from './chat';
 import type { Pose, RoomDown, RoomUp, WireRecord } from './messages';
+import { isPhraseId } from './phrases';
 
 /**
  * Where a field of the page's intent goes: on the wire (`hands`), computed by
@@ -248,9 +249,10 @@ const UP: Record<RoomUp['kind'], (x: unknown) => boolean> = {
 		kind: () => true,
 		text: (x) => typeof x === 'string' && x.length <= CHAT_WIRE_MAX
 	}),
-	// Stubs (#2240): refused until built.
-	phrase: () => false,
-	typing: () => false,
+	// A quick phrase (#2240): a known id only, so an unknown one never reaches the room.
+	phrase: shaped({ kind: () => true, id: isPhraseId }),
+	// The typing marker's edge (#2240).
+	typing: shaped({ kind: () => true, on: bool }),
 	bye: shaped({ kind: () => true })
 };
 
@@ -295,8 +297,8 @@ const DOWN: Record<RoomDown['kind'], (x: unknown) => boolean> = {
 		text: (x) => typeof x === 'string' && x.length <= CHAT_MAX * 2
 	}),
 	slow: shaped({ kind: () => true }),
-	// Stub (#2240): refused until built.
-	typing: () => false,
+	// Another seat's typing marker (#2240).
+	typing: shaped({ kind: () => true, from: tick, on: bool }),
 	snap: shaped(
 		{
 			kind: () => true,

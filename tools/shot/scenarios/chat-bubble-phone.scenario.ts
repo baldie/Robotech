@@ -11,5 +11,14 @@ export default {
 		hud: true,
 		device: 'phone',
 		steps: LIFT
+	},
+	'chat-phrases-phone': {
+		about:
+			'Quick phrases on a phone (#2240): the chat field open with the row of six phrases over it, wrapping, and the dots over a scripted seat that is typing',
+		query: 'intro=0&mpghosts=2&mpchatdemo=open',
+		frame: 40,
+		hud: true,
+		device: 'phone',
+		steps: LIFT
 	}
 } satisfies Record<string, Scenario>;
