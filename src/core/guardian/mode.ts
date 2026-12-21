@@ -6,6 +6,7 @@
 import { G } from '../arrival/debris';
 import type { Biome } from '../city/pick';
 import { smoothstep } from '../math';
+import { defaultCarryTuning, type Carry, type CarryTuning } from './carry';
 import { defaultCoverTuning, pickCrouch, type CoverTuning } from './cover';
 import { defaultGrappleTuning, pickGrapple, type GrappleTuning, type Grip } from './grapple';
 import { defaultHopTuning, pickHopTuning, type HopTuning } from './hop';
@@ -80,6 +81,8 @@ export interface GuardianTuning {
 	reach?: ReachTuning | null;
 	/** Battloid grapples and throws a foe (#2313, ./grapple); absent or null unless `?grapple=on`. */
 	grapple?: GrappleTuning | null;
+	/** Battloid carries a car as a shield and hurls it (#2356, ./carry): with the grapple, `?grapple=on`. */
+	carry?: CarryTuning | null;
 }
 
 /**
@@ -181,7 +184,8 @@ export const defaultGuardianTuning: GuardianTuning = {
 	hop: defaultHopTuning,
 	reach: defaultReachTuning,
 	// Off until David plays it (#2313): `pickGuardian` turns it on with `?grapple=on`.
-	grapple: null
+	grapple: null,
+	carry: null
 };
 
 /**
@@ -243,7 +247,9 @@ export function pickGuardian(search: string, biome: Biome): GuardianTuning | nul
 		hop: pickHopTuning(search),
 		reach: pickReach(search) ? defaultReachTuning : null,
 		// Grapple and throw (#2313): the Experimental toggle, off by default.
-		grapple: pickGrapple(search) ? defaultGrappleTuning : null
+		grapple: pickGrapple(search) ? defaultGrappleTuning : null,
+		// The car carried and hurled (#2356): the grapple's toggle, so one switch for both.
+		carry: pickGrapple(search) ? defaultCarryTuning : null
 	};
 }
 
@@ -288,6 +294,8 @@ export interface ModeState {
 	readonly reach?: ReachState;
 	/** A foe in its hands, being overpowered (#2313, ./grapple). Absent: none. */
 	readonly grip?: Grip;
+	/** A car in its hands (#2356, ./carry). Absent: none. */
+	readonly carry?: Carry;
 }
 
 export function createMode(): ModeState {
