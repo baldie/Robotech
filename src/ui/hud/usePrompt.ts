@@ -51,6 +51,9 @@ const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	// Within reach: a press gets in, a hold repairs (#920 item 4).
 	inRepair: 'Get in · Hold: Repair',
 	reach: 'Reach in',
+	// Battloid's grapple (#2313): grab the foe in front, then mash the Use to overpower and throw it.
+	grab: 'Grab',
+	wrestle: 'Mash to throw',
 	// The pilot's hand (#918): one item at a time; full, the press swaps (#1254).
 	pick: 'Pick up',
 	// The tram (#932): beside the waiting train, and riding it at a stop.

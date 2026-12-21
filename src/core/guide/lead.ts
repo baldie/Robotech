@@ -43,6 +43,7 @@ import type { Curiosity } from '../foes/curiosity';
 import type { Mien } from '../foes/mien';
 import type { ExtraLook } from '../foes/pods';
 import type { RauPose } from '../foes/rauRig';
+import type { Grappled } from '../guardian/grapple';
 
 export const LEAD = {
 	/** Metres in front of the player on the way down, along the same route. */
@@ -162,6 +163,12 @@ export interface Lead {
 	 * or null: another model, or not stepped yet.
 	 */
 	readonly rau?: RauPose | null;
+	/**
+	 * A Battloid has hold of it (#2313, core/guardian/grapple): held in its
+	 * hands, thrown and flying, or stunned where it landed. Its own mind and
+	 * guns rest the while. Absent or null: free.
+	 */
+	readonly grappled?: Grappled | null;
 }
 
 /** A walker's legs (#448): where it stands, whether it is on them, how far it has walked. */
