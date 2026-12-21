@@ -9,7 +9,8 @@
     "source": "tools/autonomy/dispatch.ts (PR #2255, merged f06db867)",
     "changed": "2026-12-20T21:26Z",
     "cooldownUntil": "2026-12-21T09:26Z",
-    "judge": "2026-12-21T03:26Z and ~15 merges (H6-pool-pacing/1)"
+    "judge": "2026-12-21T03:26Z and ~15 merges (H6-pool-pacing/1)",
+    "judged": "2026-12-21T04:20Z keep (H6-pool-pacing/1); burn re-check after 09:26Z, CAP 4\u21923 if 7d burn > 0.6%/h"
   },
   "REVIEW_CAP": {
     "value": 2,
@@ -20,7 +21,8 @@
     "source": "tools/autonomy/dispatch.ts (PR #2255, merged f06db867)",
     "changed": "2026-12-20T21:26Z",
     "cooldownUntil": "2026-12-21T09:26Z",
-    "judge": "2026-12-21T03:26Z and ~15 merges (H6-pool-pacing/1)"
+    "judge": "2026-12-21T03:26Z and ~15 merges (H6-pool-pacing/1)",
+    "judged": "2026-12-21T04:20Z keep (H6-pool-pacing/1); burn re-check after 09:26Z, CAP 4\u21923 if 7d burn > 0.6%/h"
   },
   "LOCAL_CAP": {
     "value": 2,
