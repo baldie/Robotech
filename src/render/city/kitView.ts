@@ -401,6 +401,13 @@ export const PROP_BANDS = [0.82, 1] as const;
  */
 export type Poser = (p: Placement, out: Float32Array, at: number) => boolean;
 
+/**
+ * Car hop (#2404): nudges a placement's drawn matrix, already written, in slot
+ * `at` of `out`. The shadow casters never take it, so a nudge never redraws
+ * the City shadows (#795).
+ */
+export type Nudge = (p: Placement, out: Float32Array, at: number) => void;
+
 /** Burnt trees (#480): how charred a placement is, 0 to 1; -1, a street lamp out (#1055). */
 export type Charrer = (p: Placement) => number;
 /** A slot tint of its own (#1051): the facade relief's trim, per building; null keeps the car paint. */
@@ -535,6 +542,7 @@ export class InstanceSet {
 	private tinter: Tinter | null = null;
 	private hazard: Hazard | null = null;
 	private hider: Hider | null = null;
+	private nudge: Nudge | null = null;
 	/** The kit geometries this set draws shared, its claim on each freed with it (#1251). */
 	private readonly claims: Geometry[] = [];
 
@@ -718,6 +726,11 @@ export class InstanceSet {
 		this.hazard = hazard;
 	}
 
+	/** Car hop (#2404): drawn instances only, after the poser; the casters stand still. None set, no change. */
+	setNudge(nudge: Nudge | null): void {
+		this.nudge = nudge;
+	}
+
 	/** Blown cars and their rubble (#1044): a placement the hider names is not drawn. None set, all are. */
 	setHider(hider: Hider | null): void {
 		this.hider = hider;
@@ -732,6 +745,7 @@ export class InstanceSet {
 		const charrer = this.charrer;
 		const hazard = this.hazard;
 		const hider = this.hider;
+		const nudge = this.nudge;
 		for (const g of this.groups) {
 			if (only && !only.has(g.item)) continue;
 			let n = 0;
@@ -742,6 +756,7 @@ export class InstanceSet {
 				if (hider?.(p)) continue;
 				const d2 = posedDistance(poser, p, g.buffer, n, eye);
 				if (d2 > r2 || d2 < n2) continue;
+				nudge?.(p, g.buffer, n);
 				if (g.tints) {
 					g.tints.set(this.tinter?.(p) ?? carTint(p), n * 4);
 					g.tints[n * 4 + 3] = hazard ? hazard(p) : 0;
