@@ -1,4 +1,4 @@
-// Cel-inked wingtip condensation ribbons (#2143): thin pale-white cel ribbons
+// Soft wingtip condensation ribbons (#2143): thin pale-white ribbons
 // streaming off both VF-1 wingtips (x = ±6.54 m on `public/assets/vermillion/slice`,
 // `core/collision/fighterShape.ts`) on entry into Macross City's pressurized hold
 // and during hard banks or boost at speed in Fighter mode.
@@ -27,11 +27,10 @@ export const WINGTIP_LOOK = {
 	spread: 1.6,
 	/** Never thinner than this many pixels so the ribbon stays legible at chase distance. */
 	minPixels: 1.0,
-	/** Pale white on the lit side, cool pale-blue in shadow, inked at its edges. */
+	/** Pale white on the lit side, cool pale-blue in shadow. */
 	lit: [0.97, 0.98, 1.0],
 	shade: [0.85, 0.89, 0.96],
 	aged: [0.88, 0.91, 0.97],
-	ink: [0.36, 0.35, 0.48],
 	/** Fresh opacity at the wingtip. */
 	alpha: 0.78,
 	/** Minimum Fighter speed (m/s) for condensation ribbons. */
@@ -62,55 +61,22 @@ void main(void) {
 	gl_Position = viewProjection * vec4(position, 1.0);
 }`;
 
-// Flat cel bands across the ribbon: ink, lit, shade, ink (same pattern as render/missiles.ts).
-// With `soft` (#2270 B and D): a smooth lit-to-shade ramp, no ink, edges fading out.
+// Soft ribbons (David's verdict on #2270): a smooth lit-to-shade ramp, no ink, edges fading out.
 const WINGTIP_FRAGMENT = /* glsl */ `
 precision highp float;
 uniform vec3 shade;
-uniform vec3 ink;
-uniform float soft;
 varying vec4 vColor;
 varying float vSide;
 void main(void) {
 	float s = abs(vSide);
 	if (vColor.a <= 0.003 || s > 1.0) discard;
-	if (soft > 0.5) {
-		vec3 sc = mix(vColor.rgb, shade, 0.85 * (1.0 - smoothstep(-1.0, 0.6, vSide)));
-		float edge = 1.0 - smoothstep(0.35, 1.0, s);
-		gl_FragColor = vec4(sc, vColor.a * edge);
-		return;
-	}
-	vec3 c = vSide < -0.2 ? mix(vColor.rgb, shade, 0.85) : vColor.rgb;
-	if (s > 0.8) c = ink;
-	gl_FragColor = vec4(c, vColor.a);
+	vec3 sc = mix(vColor.rgb, shade, 0.85 * (1.0 - smoothstep(-1.0, 0.6, vSide)));
+	float edge = 1.0 - smoothstep(0.35, 1.0, s);
+	gl_FragColor = vec4(sc, vColor.a * edge);
 }`;
 
 Effect.ShadersStore['wingtipTrailVertexShader'] = WINGTIP_VERTEX;
 Effect.ShadersStore['wingtipTrailFragmentShader'] = WINGTIP_FRAGMENT;
-
-/**
- * The looks card #2270 compares (`?wingtiplook=`, Experimental choice): A `current`
- * cel-shaded ribbons; B `soft` smooth, no ink; C `thin` cel at half width; D
- * `softthin` both. Duration and flight path are the same in every look.
- */
-export const WINGTIP_LOOKS = ['current', 'soft', 'thin', 'softthin'] as const;
-export type WingtipLookName = (typeof WINGTIP_LOOKS)[number];
-
-// view: `?wingtiplook=soft|thin|softthin` (Experimental choice, #2277; current by default until #2270 decides).
-export function pickWingtipLook(search: string): WingtipLookName {
-	const word = new URLSearchParams(search).get('wingtiplook')?.trim().toLowerCase();
-	return (WINGTIP_LOOKS as readonly string[]).includes(word ?? '')
-		? (word as WingtipLookName)
-		: 'current';
-}
-
-/** What a look changes: smooth shading without ink, and the ribbon's width scale. */
-export function wingtipLookStyle(look: WingtipLookName): { soft: boolean; widthScale: number } {
-	return {
-		soft: look === 'soft' || look === 'softthin',
-		widthScale: look === 'thin' || look === 'softthin' ? 0.5 : 1
-	};
-}
 
 export function wingtipPointCount(lowPower: boolean): number {
 	return lowPower ? Math.ceil(WINGTIP_POINTS / 2) : WINGTIP_POINTS;
@@ -168,10 +134,9 @@ interface TipRing {
 
 export function createWingtipTrailsView(
 	scene: Scene,
-	{ lowPower = false, look = 'current' as WingtipLookName } = {}
+	{ lowPower = false } = {}
 ): WingtipTrailsView {
-	const style = wingtipLookStyle(look);
-	const baseWidth = WINGTIP_LOOK.width * style.widthScale;
+	const baseWidth = WINGTIP_LOOK.width;
 	const points = wingtipPointCount(lowPower);
 	const sampleMs = lowPower ? WINGTIP_LOOK.sampleMs * 2 : WINGTIP_LOOK.sampleMs;
 
@@ -193,15 +158,13 @@ export function createWingtipTrailsView(
 
 	const material = new ShaderMaterial('wingtip trails', scene, 'wingtipTrail', {
 		attributes: ['position', 'color', 'side'],
-		uniforms: ['viewProjection', 'shade', 'ink', 'soft'],
+		uniforms: ['viewProjection', 'shade'],
 		needAlphaBlending: true
 	});
 	material.alphaMode = Constants.ALPHA_COMBINE;
 	material.backFaceCulling = false;
 	material.disableDepthWrite = true;
 	material.setColor3('shade', color3(WINGTIP_LOOK.shade));
-	material.setColor3('ink', color3(WINGTIP_LOOK.ink));
-	material.setFloat('soft', style.soft ? 1 : 0);
 
 	const mesh = new Mesh('wingtip trails', scene);
 	mesh.setVerticesData(VertexBuffer.PositionKind, positions, true, 3);

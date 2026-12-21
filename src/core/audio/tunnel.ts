@@ -4,7 +4,7 @@
  * car audio into a tight concrete-and-steel resonance (~35 ms slapback echo
  * plus a warm low-mid body boost) that snaps back to open air outside.
  *
- * Ships behind an Experimental toggle (`?tunnelacoustics=on`), off by default.
+ * Standard since David's verdict on #2225.
  * Pure, engine-free. Numbers are guesses for David's ear (Taste.md, audio).
  */
 import { TUNNEL, type Tunnel } from '../city/tunnel';
@@ -52,13 +52,4 @@ export function tunnelMix(inside: boolean): TunnelMix {
 	return inside
 		? { dry: TUNNEL_AUDIO.dryGain, wet: TUNNEL_AUDIO.wetGain, shelfDb: TUNNEL_AUDIO.shelfDb }
 		: { dry: 1, wet: 0, shelfDb: 0 };
-}
-
-/**
- * Tunnel acoustics experiment (#2225): off by default, `?tunnelacoustics=on` turns it on.
- * Tag: view (audio mix only; never changes simulation rules).
- */
-export function pickTunnelAudio(search: string): boolean {
-	const raw = new URLSearchParams(search).get('tunnelacoustics')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
 }

@@ -102,73 +102,33 @@ describe('playCasingCascade', () => {
 });
 
 describe('createCasingsAudio', () => {
-	it('caps active voices to 1 on lowPower and routes through engine bus', () => {
+	const strike = { at: { x: 0, y: 0, z: 0 }, speed: 6, first: true };
+
+	it('plays a ping per strike, up to the voice cap, on the engine bus', () => {
 		const { ctx, raw, oscillators } = fakeContext(10);
 		const out = {} as AudioNode;
-		const engine = {
-			bus: () => ({ ctx, out, outside: out })
-		};
+		const engine = { bus: () => ({ ctx, out, outside: out }) };
 		const audio = createCasingsAudio(engine as never, { lowPower: true, random: () => 0.5 });
 
-		// Trigger first cascade
-		audio.frame({
-			nowMs: 1000,
-			fired: 3,
-			form: 'guardian',
-			inCity: true,
-			heightM: 3,
-			surface: 'concrete'
-		});
-		audio.frame({
-			nowMs: 1000 + CASINGS.burstReleaseMs,
-			fired: 0,
-			form: 'guardian',
-			inCity: true,
-			heightM: 3,
-			surface: 'concrete'
-		});
-		const afterFirst = oscillators.length;
-		expect(afterFirst).toBeGreaterThan(0);
+		audio.strikes([strike], 'concrete', 4);
+		const one = oscillators.length;
+		expect(one).toBeGreaterThan(0);
 
-		// While first voice is still active on ctx.currentTime, a second cascade past cooldown is capped at 1 voice
-		const t2 = 1000 + CASINGS.burstReleaseMs + CASINGS.cooldownMs + 10;
-		audio.frame({
-			nowMs: t2,
-			fired: 3,
-			form: 'guardian',
-			inCity: true,
-			heightM: 3,
-			surface: 'concrete'
-		});
-		audio.frame({
-			nowMs: t2 + CASINGS.burstReleaseMs,
-			fired: 0,
-			form: 'guardian',
-			inCity: true,
-			heightM: 3,
-			surface: 'concrete'
-		});
-		expect(oscillators.length).toBe(afterFirst);
+		// Past the low-power cap, the rest of the frame's strikes are dropped.
+		audio.strikes(Array(10).fill(strike), 'concrete', 4);
+		expect(oscillators.length).toBe(one * CASINGS.voices.lowPower);
 
-		// Advance ctx.currentTime past the first cascade; now a new cascade plays
+		// Once those have rung out, new strikes are heard again.
 		raw.currentTime = 12;
-		const t3 = t2 + CASINGS.burstReleaseMs + CASINGS.cooldownMs + 10;
-		audio.frame({
-			nowMs: t3,
-			fired: 3,
-			form: 'guardian',
-			inCity: true,
-			heightM: 3,
-			surface: 'concrete'
-		});
-		audio.frame({
-			nowMs: t3 + CASINGS.burstReleaseMs,
-			fired: 0,
-			form: 'guardian',
-			inCity: true,
-			heightM: 3,
-			surface: 'concrete'
-		});
-		expect(oscillators.length).toBeGreaterThan(afterFirst);
+		audio.strikes([strike], 'concrete', 4);
+		expect(oscillators.length).toBe(one * (CASINGS.voices.lowPower + 1));
+	});
+
+	it('is silent with the pod too high above the floor', () => {
+		const { ctx, oscillators } = fakeContext(10);
+		const out = {} as AudioNode;
+		const audio = createCasingsAudio({ bus: () => ({ ctx, out }) } as never, { lowPower: false });
+		audio.strikes([strike], 'concrete', Infinity);
+		expect(oscillators).toHaveLength(0);
 	});
 });

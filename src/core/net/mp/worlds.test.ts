@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { EXPERIMENTS, experimentSearch } from '../../experiments';
 import { pickColour, SEAT_COLOURS } from './colour';
 import { createRoom } from './room';
+import { MP_VERSION } from './messages';
 import {
 	colourNotice,
 	EMPTY_CLOSE_MS,
@@ -192,17 +193,17 @@ describe('name storage and colour fallback (#2213)', () => {
 		const blue = SEAT_COLOURS[1]!.hex;
 		const green = SEAT_COLOURS[2]!.hex;
 
-		const out1 = room.receive(1, { kind: 'hello', v: 7, name: 'A', colour: blue });
+		const out1 = room.receive(1, { kind: 'hello', v: MP_VERSION, name: 'A', colour: blue });
 		expect(out1[0]?.message.kind).toBe('welcome');
 		expect(room.roster[0]?.colour).toBe(blue);
 
 		// Second player asks for blue too: never refused, gets red (lowest free)
-		const out2 = room.receive(2, { kind: 'hello', v: 7, name: 'B', colour: blue });
+		const out2 = room.receive(2, { kind: 'hello', v: MP_VERSION, name: 'B', colour: blue });
 		expect(out2[0]?.message.kind).toBe('welcome');
 		expect(room.roster.find((r) => r.name === 'B')?.colour).toBe(red);
 
 		// Third player asks for green: gets green
-		const out3 = room.receive(3, { kind: 'hello', v: 7, name: 'C', colour: green });
+		const out3 = room.receive(3, { kind: 'hello', v: MP_VERSION, name: 'C', colour: green });
 		expect(out3[0]?.message.kind).toBe('welcome');
 		expect(room.roster.find((r) => r.name === 'C')?.colour).toBe(green);
 	});

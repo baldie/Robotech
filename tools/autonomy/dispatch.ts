@@ -77,6 +77,7 @@ import {
 	stuckCauses,
 	type CheckRun
 } from './merge-sweep.ts';
+import { culpritShas, isCulprit } from './merge-batch.ts';
 import { reviewRunning, type ReviewGate, type ReviewStatus } from './review-gate.ts';
 import { plannedNotQueued, type ClosedIdea, type Orphan } from './planned.ts';
 import { togglesToSettle, type ToggleIssue, type ToggleToSettle } from './toggles.ts';
@@ -313,11 +314,24 @@ export function issueOfBranch(ref: string): number | null {
 }
 
 /**
+ * Whether the newest `batch-culprit` note from a trusted author names the PR's
+ * current head (#2340). The merge sweep keeps such a PR out of batches and
+ * merges until its head moves, so a fixer must start; a push clears it.
+ */
+export function namedBatchCulprit(pr: AgentPr): boolean {
+	if (!pr.headSha) return false;
+	const named = culpritShas(trusted(pr.comments));
+	const newest = named.at(-1);
+	return newest !== undefined && isCulprit(pr.headSha, [newest]);
+}
+
+/**
  * Why an agent PR needs a follow-up builder: the `stuck` label, a conflict, a
  * red check, or a review that requested changes on its head (#1424).
  */
 export function prTrouble(pr: AgentPr): string[] {
 	const out = stuckCauses(pr.mergeableState, pr.runs).map((c) => c.cause);
+	if (namedBatchCulprit(pr)) out.push('merge batch culprit');
 	if (pr.review?.needed && pr.review.state === 'changes') out.push('review requested changes');
 	if (pr.labels.includes(STUCK_LABEL)) out.unshift(STUCK_LABEL);
 	return out;

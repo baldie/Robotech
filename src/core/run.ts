@@ -264,7 +264,7 @@ import { supplyAsBody } from './world/pickups';
 import { LAYER } from './world/layers';
 import type { MoverFrame } from './world/movers';
 import { faces, spot, type Footprint } from './onfoot/facing';
-import { headingOf, machineBox, machineSolids } from './onfoot/shape';
+import { headingOf, machineBox, machineFeet, machineSolids } from './onfoot/shape';
 import { stepGaze, type LookAround } from './foes/lookAround';
 import { stepCuriosity } from './foes/curiosity';
 import { RAU_MOTION, stepRauPose } from './foes/rauRig';
@@ -2727,7 +2727,10 @@ export function repairNow(run: Run, rules: RunRules): RepairOffer {
 		run.repair,
 		r.racks,
 		run.foot?.position ?? null,
-		run.craft.position,
+		// Its feet, not its pivot (#2359): the hold never reaches through a floor.
+		run.mode && rules.guardian
+			? machineFeet(run.craft, run.mode, rules.guardian.tuning)
+			: run.craft.position,
 		run.death.hits,
 		r.tuning,
 		racksOut(run),

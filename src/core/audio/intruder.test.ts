@@ -15,7 +15,6 @@ import {
 	dopplerRate,
 	intruderFalloff,
 	intruderVoice,
-	pickFlybyDoppler,
 	pickIntruderLevel,
 	pickRolloff,
 	voiceAt,
@@ -232,15 +231,5 @@ describe('closingSpeed (#2227)', () => {
 		expect(closingSpeed(50, 40, -16)).toBe(0);
 		expect(closingSpeed(500, 10, 16)).toBe(0);
 		expect(Math.abs(closingSpeed(100, 100 - (DOPPLER_CUT_SPEED + 10) * 0.016, 16))).toBe(0);
-	});
-});
-
-describe('pickFlybyDoppler (#2227)', () => {
-	it('is off by default and turns on with ?flybydoppler=on', () => {
-		expect(pickFlybyDoppler('')).toBe(false);
-		expect(pickFlybyDoppler('?flybydoppler=off')).toBe(false);
-		expect(pickFlybyDoppler('?flybydoppler=on')).toBe(true);
-		expect(pickFlybyDoppler('?flybydoppler=1')).toBe(true);
-		expect(pickFlybyDoppler('?flybydoppler=true')).toBe(true);
 	});
 });

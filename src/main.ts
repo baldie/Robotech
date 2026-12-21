@@ -342,7 +342,7 @@ import { pickTiltAll } from './core/input/touch';
 import { createGunView, DAMAGE_TRACERS, GUN_LOOK, INTRUDER_GUN_LOOK } from './render/gun';
 import { pickGunFx } from './core/gun/fx';
 import { createMissileView } from './render/missiles';
-import { createWingtipTrailsView, pickWingtipLook } from './render/wingtipTrails';
+import { createWingtipTrailsView } from './render/wingtipTrails';
 import { createMetalSparksView, METAL_SPARKS, pickMetalSparks } from './render/metalSparks';
 import { MISSILE } from './core/missile/missile';
 import { blastPoints } from './core/missile/dumbfire';
@@ -470,7 +470,7 @@ import {
 } from './core/camera/shotCam';
 import { miaHushed, pickMiaHush } from './core/audio/miaHush';
 import { landsOn, pickMuffle } from './core/audio/muffle';
-import { inTunnel, pickTunnelAudio } from './core/audio/tunnel';
+import { inTunnel } from './core/audio/tunnel';
 import { tunnelOf } from './core/city/tunnel';
 import {
 	pickShipHits,
@@ -492,6 +492,15 @@ import {
 	spareBaySample
 } from './core/audio/liftDeck';
 import { pickGunBrass } from './core/audio/casings';
+import {
+	CASING,
+	createCasingPool,
+	ejectCasing,
+	stepCasings,
+	type CasingPool
+} from './core/gun/casings';
+import { createCasingView, type CasingView } from './render/casingView';
+import { seeded } from './core/breach/random';
 import type { CasingsAudio } from './ui/casingsAudio';
 import { pickShieldSfx, shieldAbsorbed } from './core/audio/shield';
 import { createWaveHud } from './ui/hud/waveHud';
@@ -761,8 +770,6 @@ const miaHushOn = pickMiaHush(search);
 // Muffled indoors (#719, standard since #919): the battle outside goes dull through
 // the walls with the pilot on foot under a roof. `?muffle=off` is its kill switch.
 const muffleOn = pickMuffle(search);
-// Boulevard tunnel acoustics (#2225): concrete slapback + low-mid body boost inside the tunnel.
-const tunnelAudioOn = pickTunnelAudio(search);
 /** The building the pilot is hiding in, as the muffle last heard it, and its city's roam world; null outdoors. */
 let muffleHome: { world: RoamRules['world']; building: number } | null = null;
 // Ship hits outside (#743, standard since #919): `?shiphits=off` is its kill switch.
@@ -1555,10 +1562,9 @@ const gunView = createGunView(game.scene, GUN_LOOK, gunFx);
 const intruderGunView = createGunView(game.scene, INTRUDER_GUN_LOOK, gunFx);
 // The missiles' smoke, heads and bursts (#221): two draw calls, pooled.
 const missileView = createMissileView(game.scene, { lowPower: isLowPower() });
-// Cel-inked wingtip condensation ribbons (#2143, standard since #2250; its look #2277).
+// Soft wingtip condensation ribbons (#2143, standard since #2250; soft look settled on #2270).
 const wingtipTrails = createWingtipTrailsView(game.scene, {
-	lowPower: isLowPower(),
-	look: pickWingtipLook(search)
+	lowPower: isLowPower()
 });
 // The Low Poly VFX Kit's metal sparks (#2175, Experimental choice `?metalsparks=`):
 // trailing a driven car's scrape, bursting from a dying ceiling light.
@@ -2533,6 +2539,33 @@ let cityAudioAsked = false;
 let casingsAudio: CasingsAudio | null = null;
 let casingsAudioAsked = false;
 let casingShots = 0;
+/** The GU-11's spent brass (#2310), made on the first frame in a city with the toggle on. */
+let brass: {
+	pool: CasingPool;
+	view: CasingView | null;
+	random: () => number;
+	lastPort: Vec3 | null;
+} | null = null;
+/** The ejection port, metres back from the muzzle along the barrels (#2310). */
+const CASING_PORT_BACK = 4.6;
+/** The pod's own drift a casing keeps (m/s), at most: a transform's snap is not a throw. */
+const CASING_CARRY_MAX = 30;
+function clampCarry(v: Vec3): Vec3 {
+	const speed = Math.hypot(v.x, v.y, v.z);
+	if (speed <= CASING_CARRY_MAX) return v;
+	const k = CASING_CARRY_MAX / speed;
+	return { x: v.x * k, y: v.y * k, z: v.z * k };
+}
+/** The floor below `at`: the street, or the highest roof or deck under it (#2226). */
+function floorUnder(layout: CityBiome['layout'], at: Vec3): number {
+	let floorY = groundTop(layout, at.x, at.z);
+	for (const p of buildingParts(layout)) {
+		if (at.x < p.x0 || at.x > p.x1 || at.z < p.z0 || at.z > p.z1) continue;
+		const top = wallTopAt(p, at.x, at.z);
+		if (top <= at.y + 0.5 && top > floorY) floorY = top;
+	}
+	return floorY;
+}
 /** Rounds sound where they land off the buildings, and from their side (#561); `?impactsfx=off` (debug) for as before. */
 const impactSound = pickImpactSound(search);
 let cityClock = 0;
@@ -4706,7 +4739,7 @@ engine.runRenderLoop(() => {
 		if (document.body.dataset['muffle'] !== said) document.body.dataset['muffle'] = said;
 	}
 	// Boulevard tunnel acoustics (#2225): shift engine, gunfire, footsteps, and car audio inside the tunnel.
-	if (tunnelAudioOn) {
+	{
 		const tunnel = cityNow ? tunnelOf(cityNow.layout) : null;
 		const inside = !!(tunnel && inTunnel(tunnel, pilotNow?.position ?? run.craft.position));
 		engineSound.tunnel(inside);
@@ -5346,31 +5379,67 @@ engine.runRenderLoop(() => {
 		doorAudio?.warm();
 	}
 	cityClock += frozen || paused ? 0 : fxDt;
-	if (gunBrassOn && casingsAudio) {
+	if (gunBrassOn) {
+		// The GU-11's spent brass (#2310): out of the pod's side with each round
+		// in Guardian or Battloid, arcing to the floor below, heard as it strikes.
 		const activeCity = cityHere();
 		const mode = playerModeOf(run);
-		const form = mode === 'guardian' || mode === 'battloid' ? mode : 'fighter';
-		let heightM = Infinity;
-		let surface: 'concrete' | 'grass' = 'concrete';
-		if (inCity && activeCity && (form === 'guardian' || form === 'battloid')) {
-			const pos = run.craft.position;
-			let floorY = groundTop(activeCity.layout, pos.x, pos.z);
-			for (const p of buildingParts(activeCity.layout)) {
-				if (pos.x < p.x0 || pos.x > p.x1 || pos.z < p.z0 || pos.z > p.z1) continue;
-				const top = wallTopAt(p, pos.x, pos.z);
-				if (top <= pos.y + 0.5 && top > floorY) floorY = top;
+		const held = mode === 'guardian' || mode === 'battloid';
+		if (!inCity || !activeCity) {
+			if (brass?.view) {
+				for (const c of brass.pool.casings) c.live = false;
+				brass.view.draw(brass.pool);
 			}
-			heightM = Math.max(0, pos.y - floorY);
-			surface = groundSurface(activeCity.layout, { x: pos.x, y: floorY, z: pos.z });
+		} else {
+			brass ??= {
+				pool: createCasingPool(isLowPower() ? CASING.cap.lowPower : CASING.cap.desktop),
+				view: null,
+				random: seeded(2310),
+				lastPort: null
+			};
+			brass.view ??= createCasingView(game.scene, brass.pool.casings.length);
+			const muzzle = held ? game.muzzle() : null;
+			const barrel = held ? game.barrel() : null;
+			const dtS = frozen || paused ? 0 : fxDt / 1000;
+			let port: Vec3 | null = null;
+			if (muzzle && barrel) {
+				port = {
+					x: muzzle.x - barrel.x * CASING_PORT_BACK,
+					y: muzzle.y - barrel.y * CASING_PORT_BACK,
+					z: muzzle.z - barrel.z * CASING_PORT_BACK
+				};
+				// Out of the pod's right side, across the barrels on plan.
+				const flat = Math.hypot(barrel.x, barrel.z) || 1;
+				const right = { x: barrel.z / flat, y: 0, z: -barrel.x / flat };
+				const last = brass.lastPort;
+				const carry =
+					last && dtS > 0
+						? clampCarry({
+								x: (port.x - last.x) / dtS,
+								y: (port.y - last.y) / dtS,
+								z: (port.z - last.z) / dtS
+							})
+						: undefined;
+				const floorY = floorUnder(activeCity.layout, port);
+				for (let i = 0; i < casingShots; i++)
+					ejectCasing(brass.pool, port, right, floorY, brass.random, carry);
+			}
+			brass.lastPort = port;
+			const layout = activeCity.layout;
+			const strikes = stepCasings(brass.pool, dtS, [], (x, z, y) =>
+				floorUnder(layout, { x, y, z })
+			);
+			brass.view.draw(brass.pool);
+			if (casingsAudio && strikes.length) {
+				const pos = run.craft.position;
+				const floorY = floorUnder(activeCity.layout, pos);
+				casingsAudio.strikes(
+					strikes,
+					groundSurface(activeCity.layout, { x: pos.x, y: floorY, z: pos.z }),
+					held ? Math.max(0, pos.y - floorY) : Infinity
+				);
+			}
 		}
-		casingsAudio.frame({
-			nowMs: cityClock,
-			fired: casingShots,
-			form,
-			inCity,
-			heightM,
-			surface
-		});
 	}
 	casingShots = 0;
 	// City breakables (#224): the props that are breaking move on.
