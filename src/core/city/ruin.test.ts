@@ -5,6 +5,7 @@ import {
 	collapseBoxes,
 	footprintOf,
 	heightOf,
+	HITS_KEPT,
 	onBuilding,
 	pickRuins,
 	restoreBoxes,
@@ -53,6 +54,28 @@ describe('building toughness (#454)', () => {
 });
 
 describe('Ruins (#454)', () => {
+	it('carries the wounding hit on its wounded event, past the first HITS_KEPT hits (#2386)', () => {
+		const ruins = new Ruins(layout, TODAY);
+		const i = id(smallest);
+		const p = layout.buildings[i]!.parts[0]!;
+		const a = onWall(i);
+		const b = { x: (p.x0 + p.x1) / 2, y: (p.y0 + p.y1) / 2, z: p.z1 + 0.5 };
+		// Face A first, past the first HITS_KEPT, all short of wounding it.
+		for (let k = 0; k < HITS_KEPT + 4; k++) ruins.hit('round', a, 0);
+		expect(core(ruins.step(0))).toEqual([]);
+		// Then round to face B until it is wounded.
+		let wounded: RuinEvent | undefined;
+		for (let k = 1; k < 10_000 && !wounded; k++) {
+			ruins.hit('round', b, k);
+			wounded = ruins.step(k).find((e) => e.kind === 'wounded');
+		}
+		expect(wounded?.building).toBe(i);
+		// The ceiling lights' list stays the first HITS_KEPT (#626), all on A...
+		expect(ruins.hits(i).at(-1)).toEqual(a);
+		// ...but the event names the hit that wounded it, on B.
+		expect(wounded?.where).toEqual(b);
+	});
+
 	it('goes standing, wounded, rumbling, fallen, then the pile burns, smokes and goes quiet', () => {
 		const ruins = new Ruins(layout, TODAY);
 		const i = id(smallest);
