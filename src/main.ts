@@ -404,6 +404,7 @@ import { liftHangar, machineBelow } from './core/spacy/lift';
 import type { BayView } from './render/city/bayView';
 import type { SpacyHangarView } from './render/city/spacyHangarView';
 import { createMachineMark, machineMark } from './ui/hud/machineMark';
+import { spareAnchor } from './ui/hud/spareAnchor';
 import {
 	createShopMarks,
 	pickShopMarks,
@@ -5799,7 +5800,18 @@ engine.runRenderLoop(() => {
 		run.hangar && spareTuning && !run.death.mia
 			? machineMark(!!run.foot, underAttack(run.hangar, run.clock, spareTuning), true)
 			: null;
-	machineMarker.update(machine, machine ? game.project(pose.position) : null);
+	// The spare down on its hangar's deck is marked over its depot from the street (#2335).
+	const machineAt =
+		machine === 'spare'
+			? spareAnchor(
+					pose.position,
+					run.hangar?.deck,
+					rules.spacy?.hangars,
+					(i) => cityHere()?.layout.buildings[i]?.bunker,
+					run.foot?.position ?? null
+				)
+			: pose.position;
+	machineMarker.update(machine, machine ? game.project(machineAt) : null);
 	// Minmei's disc and the stereo while you fly (#690): over their shops' billboards.
 	// The targeting beacon too (#998), over where it lies or stands: every kind the radar always shows.
 	const shopKit = cityHere()?.cassette ?? null;
