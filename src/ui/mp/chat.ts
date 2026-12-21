@@ -55,7 +55,7 @@ export function mountChat(options: ChatOptions): ChatPanel {
 	const panel = doc.createElement('section');
 	panel.className = 'mp-chat';
 	panel.setAttribute('aria-label', 'Chat');
-	const log = doc.createElement('ol');
+	const log = doc.createElement('div');
 	log.className = 'mp-chat-log';
 	log.setAttribute('role', 'log');
 	log.setAttribute('aria-live', 'polite');
@@ -97,6 +97,17 @@ export function mountChat(options: ChatOptions): ChatPanel {
 	let slowUntil = 0;
 	/** The pads' buttons as last polled: a button held as the field opens is no way out. */
 	let padsBefore: (readonly boolean[])[] = [];
+	/** When the block was last lifted clear of the instruments: a layout read, so once a second. */
+	let liftedAt = -Infinity;
+	/** Keeps the block above the flight instruments when they sit along the bottom. */
+	const lift = () => {
+		const under = doc.querySelector('#instruments');
+		const view = doc.defaultView;
+		if (!under || !view) return;
+		const box = under.getBoundingClientRect();
+		const low = box.height > 0 && box.top > view.innerHeight / 2;
+		panel.style.bottom = low ? `${Math.round(view.innerHeight - box.top + 8)}px` : '';
+	};
 
 	const show = () => {
 		if (open) return;
@@ -142,6 +153,9 @@ export function mountChat(options: ChatOptions): ChatPanel {
 		} else if (act === 'cancel') {
 			event.preventDefault();
 			hide();
+		} else if (event.key === 'Tab') {
+			// Every key is the field's while open, Tab too: Esc is the way out, as from a dialog.
+			event.preventDefault();
 		}
 	});
 	for (const type of ['keyup', 'keypress'] as const)
@@ -162,6 +176,10 @@ export function mountChat(options: ChatOptions): ChatPanel {
 		},
 		show,
 		frame(nowMs) {
+			if (nowMs - liftedAt >= 1000 || nowMs < liftedAt) {
+				liftedAt = nowMs;
+				lift();
+			}
 			const lines = client.chat;
 			const newest = lines.at(-1)?.seq ?? -1;
 			if (newest !== drawn) {

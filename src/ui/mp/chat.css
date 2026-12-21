@@ -1,7 +1,8 @@
 /* Multiplayer chat, slice 1 (#2239): the log, the field and the phone's chat button.
  * Decision 0011's Cel cockpit tokens (src/ui/theme.css). Where things sit is a
  * guess (ui), cheap to change: the log bottom left above the field, the field
- * across the bottom, the button on the top edge away from the thumbs. */
+ * under it, both over the flight instruments (chat.ts lifts the block clear of
+ * them), and the button top left under the frame rate, away from the thumbs. */
 
 .mp-chat {
 	position: fixed;
@@ -70,6 +71,11 @@
 	text-transform: uppercase;
 }
 
+.mp-chat-form[hidden],
+.mp-chat-log[hidden] {
+	display: none;
+}
+
 .mp-chat-form {
 	display: flex;
 	align-items: center;
@@ -109,9 +115,9 @@
 
 .mp-chat-open {
 	position: fixed;
-	top: var(--ui-space-2);
-	left: 50%;
-	transform: translateX(-50%);
+	/* Under the frame rate on the top left: clear of the top right's buttons and the thumbs. */
+	top: calc(var(--ui-space-2) + 3.25rem);
+	left: var(--ui-space-4);
 	min-width: var(--ui-target);
 	min-height: var(--ui-target);
 	padding: 0 var(--ui-space-4);

@@ -51,9 +51,10 @@ export function mountDemoChat(
 	feed: DemoChat,
 	root: HTMLElement,
 	refocus: () => void,
-	mode: 'log' | 'open'
+	mode: 'log' | 'open',
+	touch: () => boolean
 ): ChatPanel {
-	const panel = mountChat({ root, client: feed, refocus, touch: () => false });
+	const panel = mountChat({ root, client: feed, refocus, touch });
 	if (mode === 'open') panel.show();
 	return panel;
 }

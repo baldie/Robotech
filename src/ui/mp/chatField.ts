@@ -43,7 +43,7 @@ export function logDim(nowMs: number, lastLineMs: number | null, open: boolean):
 export function drawLog(list: HTMLElement, lines: readonly ChatLine[]): void {
 	list.replaceChildren(
 		...lines.map((line) => {
-			const row = document.createElement('li');
+			const row = document.createElement('div');
 			row.className = 'mp-chat-line';
 			const dot = document.createElement('span');
 			dot.className = 'mp-chat-dot';

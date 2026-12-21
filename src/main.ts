@@ -899,7 +899,8 @@ if (pickMpGhosts(search) > 0)
 					feed,
 					document.body,
 					chatRefocus,
-					pickChatDemo(search) || 'log'
+					pickChatDemo(search) || 'log',
+					() => isPhone() || input.device === 'touch'
 				);
 			return startMpTabs(
 				game.scene,
