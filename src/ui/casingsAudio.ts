@@ -1,17 +1,16 @@
 /**
- * Procedural Web Audio synth for GU-11 55 mm brass casings (#2226):
- * bandpass-filtered short metallic pings with pitch jitter and 2-bounce decay,
- * capped at 1 voice on low power and 2 on desktop, routed through the engine
- * bus so mute, hidden-tab suspend, and MIA hush cover it.
+ * Procedural Web Audio synth for GU-11 55 mm brass casings (#2226): a
+ * bandpass-filtered metallic ping per casing strike (#2310, core/gun/casings),
+ * capped at CASINGS.voices, routed through the engine bus so mute, hidden-tab
+ * suspend, and MIA hush cover it.
  */
 import {
 	CASINGS,
-	CASINGS_IDLE,
-	stepCasings,
+	casingClink,
 	type CasingCascade,
-	type CasingInput,
-	type CasingState
+	type CasingSurface
 } from '../core/audio/casings';
+import type { CasingStrike } from '../core/gun/casings';
 import type { EngineAudio } from './engineAudio';
 
 const BOUNCE_OFFSETS_S = [0, 0.055, 0.095] as const;
@@ -93,35 +92,36 @@ export function playCasingCascade(
 }
 
 export interface CasingsAudio {
-	frame(input: CasingInput): void;
+	/** Casings struck the floor this frame on `surface`, `heightM` below the pod. */
+	strikes(strikes: readonly CasingStrike[], surface: CasingSurface, heightM: number): void;
 }
 
 /**
- * Creates the GU-11 brass casing audio controller on `engine`'s bus.
+ * Creates the GU-11 brass casing audio controller on `engine`'s bus: one ping
+ * per strike, timed to it, past the voice cap dropped.
  */
 export function createCasingsAudio(
 	engine: Pick<EngineAudio, 'bus'>,
 	{ lowPower, random = Math.random }: { lowPower: boolean; random?: () => number }
 ): CasingsAudio {
 	const maxVoices = lowPower ? CASINGS.voices.lowPower : CASINGS.voices.desktop;
-	let state: CasingState = CASINGS_IDLE;
 	let activeUntil: number[] = [];
 
 	return {
-		frame(input) {
+		strikes(strikes, surface, heightM) {
+			if (!strikes.length) return;
 			const bus = engine.bus();
 			if (!bus) return;
-			const step = stepCasings(state, input, random);
-			state = step.state;
-			if (!step.play) return;
-
 			const nowS = bus.ctx.currentTime;
 			activeUntil = activeUntil.filter((endS) => endS > nowS);
-			if (activeUntil.length >= maxVoices) return;
-
 			const out = bus.outside ?? bus.out;
-			const durS = playCasingCascade(bus.ctx, out, nowS, step.play);
-			if (durS > 0) activeUntil.push(nowS + durS);
+			for (const strike of strikes) {
+				if (activeUntil.length >= maxVoices) return;
+				const play = casingClink(strike, surface, heightM, random);
+				if (!play) continue;
+				const durS = playCasingCascade(bus.ctx, out, nowS, play);
+				if (durS > 0) activeUntil.push(nowS + durS);
+			}
 		}
 	};
 }
