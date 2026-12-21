@@ -754,6 +754,29 @@ describe('reviews (#1424)', () => {
 		]);
 	});
 
+	it('lists a PR named merge-batch culprit on its current head as a follow-up, until a push (#2340)', () => {
+		const sha = 'abc1234def5678abc1234def5678abc1234def56';
+		const note = {
+			author: APP,
+			at: LATER,
+			body: `<!-- batch-culprit: ${sha} -->\nMerge batch culprit.`
+		};
+		const named = run([issue(70)], [pr(101, 70, { headSha: sha, comments: [note] })]);
+		expect(named.next.map((i) => [i.tier, i.number, i.detail])).toEqual([
+			['follow-up', 101, 'merge batch culprit']
+		]);
+		const pushed = run(
+			[issue(70)],
+			[pr(101, 70, { headSha: 'fff9999def5678abc1234def5678abc1234def56', comments: [note] })]
+		);
+		expect(pushed.next.map((i) => i.tier)).not.toContain('follow-up');
+		const stranger = run(
+			[issue(70)],
+			[pr(101, 70, { headSha: sha, comments: [{ ...note, author: 'stranger' }] })]
+		);
+		expect(stranger.next.map((i) => i.tier)).not.toContain('follow-up');
+	});
+
 	it('a review under way holds a slot until its lease runs out, then is listed again', () => {
 		const live = run([issue(70)], [pr(101, 70, { ...needs('pending'), ...pending(EARLIER) })]);
 		expect(live.inFlight.map((s) => [s.kind, s.number])).toEqual([['reviewing', 101]]);
