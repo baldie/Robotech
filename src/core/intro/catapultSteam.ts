@@ -4,20 +4,11 @@
  * billowing outward and dissolving over ~1.5 s as the fighter clears the bow.
  *
  * Pure and engine-free; reuses the cel smoke pool (`core/smoke/puffs`,
- * `render/smoke`). Off by default behind Options > Experimental (`?catapultsteam=on`).
+ * `render/smoke`). Standard since #2250 (David chose A on #2140).
  */
 import type { Vec3 } from '../math';
 import { emitPuff, type Puffs, type SmokeTuning } from '../smoke/puffs';
 import { PROMETHEUS_DECK, type IntroState } from './launch';
-
-/**
- * `?catapultsteam=on` (#2140): view-only toggle for Prometheus deck launch
- * steam. Off by default until David turns it on.
- */
-export function pickCatapultSteam(search: string): boolean {
-	const raw = new URLSearchParams(search).get('catapultsteam')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
-}
 
 /**
  * Taste call (pacing, colour-lighting): 24 deck-level puffs dissolving over

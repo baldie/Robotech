@@ -76,7 +76,7 @@ import { loadSealedModel, SEALED_BYTES } from './sealedModel';
 import { pickDeckDetail } from '../core/deckDetail';
 import { hullDetail } from '../core/hullPlating';
 import { applyDeckDetail } from './deckDetail';
-import { createDeckStrobes, pickDeckStrobes } from './deckStrobes';
+import { createDeckStrobes } from './deckStrobes';
 import type { IntroPhase } from '../core/intro/launch';
 import { setSunCasting } from './shadowPolicy';
 
@@ -133,7 +133,7 @@ export interface GameScene {
 	 * brings them back as they were.
 	 */
 	showSpace(on: boolean): void;
-	/** Updates the Prometheus runway guide strobes (#2142, `?deckstrobes=on`). */
+	/** Updates the Prometheus runway guide strobes (#2142, standard since #2250). */
 	deckStrobes(phase: IntroPhase | null, phaseMs: number): void;
 	/** Tips the backdrop battle up about +z (#1013, core/city/skyBattle): the city raises it over its roofs. */
 	tiltBattle(radians: number): void;
@@ -321,11 +321,9 @@ export async function createScene(
 	const breachMeshes = scene.meshes.filter(
 		(mesh) => !beforeMission.has(mesh) && !mesh.isDescendantOf(mission.intruder)
 	);
-	// Prometheus runway guide strobes (#2142, `?deckstrobes=on`): space-only, hidden in city.
+	// Prometheus runway guide strobes (#2142, standard since #2250): space-only, hidden in city.
 	const deckStrobesView =
-		biome !== 'city' && pickDeckStrobes(search)
-			? createDeckStrobes(scene, prefersReducedMotion())
-			: null;
+		biome !== 'city' ? createDeckStrobes(scene, prefersReducedMotion()) : null;
 	// The city is inside the ship: its hull is all around, never in view, so the
 	// city never downloads it (#244).
 	// The SDF-1 (#282, the standard since #595) is sealed (core/sealed.ts): fetched,

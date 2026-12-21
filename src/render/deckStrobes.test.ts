@@ -2,21 +2,7 @@ import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { Scene } from '@babylonjs/core/scene';
 import { afterEach, describe, expect, it } from 'vitest';
 import { PROMETHEUS_DECK } from '../core/intro/launch';
-import {
-	createDeckStrobes,
-	deckStrobeUniforms,
-	pickDeckStrobes,
-	STROBE_PAIRS
-} from './deckStrobes';
-
-describe('pickDeckStrobes', () => {
-	it('is off by default and turns on with ?deckstrobes=on', () => {
-		expect(pickDeckStrobes('')).toBe(false);
-		expect(pickDeckStrobes('?deckstrobes=off')).toBe(false);
-		expect(pickDeckStrobes('?deckstrobes=on')).toBe(true);
-		expect(pickDeckStrobes('?foo=1&deckstrobes=ON')).toBe(true);
-	});
-});
+import { createDeckStrobes, deckStrobeUniforms, STROBE_PAIRS } from './deckStrobes';
 
 describe('deckStrobeUniforms', () => {
 	it('returns steady dim markers with no chase pulse when reduced motion is preferred', () => {
