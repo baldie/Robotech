@@ -70,11 +70,8 @@ export type StartStage =
 	  }
 	/** `?trampose=` (#1016): in a train at the first station, or on its island. */
 	| { readonly kind: 'tram'; readonly pose: TramPoseKind }
-	/**
-	 * `?shotfoes=` (#1315): pods on the street round the beacon or the craft;
-	 * `?shotgrab=` (#2355): one pod `ahead` m in front of the craft, to grab.
-	 */
-	| { readonly kind: 'foes'; readonly count: number; readonly ahead?: number }
+	/** `?shotfoes=` (#1315): pods on the street round the beacon or the craft. */
+	| { readonly kind: 'foes'; readonly count: number }
 	/** `?shotholes=` (#1398): raid holes already blasted in the hold's walls, no foe through them. */
 	| { readonly kind: 'holes'; readonly count: number }
 	/** `?shotpilot=` (#1315): the pilot on foot at a spot, looking along `yaw`. */
@@ -254,7 +251,7 @@ function staged(r: Run, rules: RunRules, stage: StartStage): Run {
 		case 'tram':
 			return tramPose(r, rules, stage.pose) || r;
 		case 'foes':
-			return placeFoes(r, rules, stage.count, stage.ahead);
+			return placeFoes(r, rules, stage.count);
 		case 'holes':
 			return stageHoles(r, rules.raid, rules.arrival, stage.count);
 		case 'pilot':
@@ -472,12 +469,6 @@ function isStage(x: unknown): x is StartStage {
 		case 'tram':
 			return TRAM.includes(x['pose']);
 		case 'foes':
-			return (
-				isFinite(x['count']) &&
-				Number.isInteger(x['count']) &&
-				(x['ahead'] === undefined ||
-					(isFinite(x['ahead']) && Math.abs(x['ahead'] as number) <= 200))
-			);
 		case 'holes':
 			return isFinite(x['count']) && Number.isInteger(x['count']);
 		case 'drive':

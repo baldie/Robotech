@@ -5,8 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { TIERS } from '../combat/damage';
 import { beaconPose } from '../beacon/pose';
 import { allFoes } from '../body/foes';
-import { placeFoes, shotFoes, shotGrab, streetSpots, SHOT_FOES_RING } from '../body/placeFoes';
-import { headingOf } from '../onfoot/shape';
+import { placeFoes, shotFoes, streetSpots, SHOT_FOES_RING } from '../body/placeFoes';
 import { stepGuardian } from '../guardian/guardian';
 import { gunAim } from '../guardian/view';
 import * as onFoot from '../onfoot';
@@ -376,32 +375,5 @@ describe('?shotkills= (#1589)', () => {
 		expect(isRunStart(start)).toBe(true);
 		const run = startRun(fresh(), start);
 		expect(run.waves).toMatchObject({ kills: 12, worth: 12 * TIERS.grunt });
-	});
-});
-
-describe('?shotgrab= (#2355): one pod in front of the craft, for the grapple’s shots', () => {
-	it('reads 1 to 40 m, else none', () => {
-		expect(shotGrab('')).toBeNull();
-		expect(shotGrab('?shotgrab=12')).toBe(12);
-		expect(shotGrab('?shotgrab=0')).toBeNull();
-		expect(shotGrab('?shotgrab=90')).toBeNull();
-	});
-
-	it('stands one grunt that far ahead of the craft, on the street, and the wire takes it', () => {
-		const run = placeFoes(startRun(rules, { from: 'chase', speed: 150, stages: [] }), rules, 1, 12);
-		const foes = allFoes(run).filter((f) => f !== null);
-		expect(foes).toHaveLength(1);
-		const c = run.craft.position;
-		const f = foes[0]!.position;
-		const h = headingOf(run.craft);
-		expect((f.x - c.x) * Math.sin(h) + (f.z - c.z) * Math.cos(h)).toBeCloseTo(12, 3);
-		expect(foes[0]!.health.max).toBe(TIERS.grunt);
-		const start = {
-			from: 'chase' as const,
-			speed: 150,
-			stages: [{ kind: 'foes' as const, count: 1, ahead: 12 }]
-		};
-		expect(isRunStart(start)).toBe(true);
-		expect(isRunStart({ ...start, stages: [{ kind: 'foes', count: 1, ahead: 'x' }] })).toBe(false);
 	});
 });

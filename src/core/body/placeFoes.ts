@@ -6,14 +6,10 @@
  * other poses, so a `?beaconpose=` has planted first; from then on `stepRun`
  * does the rest (the beacon marks them, the volley flies at them).
  *
- * `?shotgrab=<m>` (#2355, capture only; `sim`): one pod alone, `m` metres in
- * front of the craft on its street, facing it: a foe to grab and throw.
- *
  * Each is the run's own intruder, cloned: the same model and tier the city
  * sends. Escorts need a wave to hold them, so without the waves' rules only
  * the lead is placed. Engine-free and seeded: the same run every time.
  */
-import { createHealth } from '../combat/damage';
 import { heightAbove } from '../gear/gear';
 import type { Lead } from '../guide/lead';
 import { startRoam, type RoamWorld } from '../guide/roam';
@@ -22,7 +18,6 @@ import { asWalker } from '../foes/pods';
 import { lookRotation } from '../mission/sequencer';
 import { createWaves } from '../waves/waves';
 import { createRun, type Run, type RunRules } from '../run';
-import { headingOf } from '../onfoot/shape';
 import { withFoes } from './foes';
 
 /** The most a shot places: a wave's worth. */
@@ -69,43 +64,17 @@ export function streetSpots(
 	return out;
 }
 
-/** `?shotgrab=` as asked (#2355): metres in front, 1 to 40, else null (none). */
-export function shotGrab(search: string): number | null {
-	const n = Number(new URLSearchParams(search).get('shotgrab'));
-	return Number.isFinite(n) && n >= 1 && n <= 40 ? n : null;
-}
-
-/**
- * `run` with `count` pods on the street round its beacon or craft, or (`ahead`,
- * #2355) one `ahead` m in front of the craft; the same run where it cannot.
- */
-export function placeFoes(run: Run, rules: RunRules, count: number, ahead?: number): Run {
+/** `run` with `count` pods on the street round its beacon or craft; the same run where it cannot. */
+export function placeFoes(run: Run, rules: RunRules, count: number): Run {
 	const roam = rules.roam;
 	const g = rules.guardian;
-	// The one in front (#2355) needs only the ground: a pose with no roam brain still takes it.
-	if (!g || count <= 0 || (!roam && ahead === undefined)) return run;
-	// The one in front (#2355) is a grunt, made here where no lead comes in this pose.
-	const template =
-		ahead === undefined
-			? (run.lead ?? createRun(rules, 'chase', 150).lead)
-			: {
-					travelled: 0,
-					position: run.craft.position,
-					before: run.craft.position,
-					orientation: run.craft.orientation,
-					moving: false,
-					health: createHealth('grunt')
-				};
+	if (!roam || !g || count <= 0) return run;
+	const template = run.lead ?? createRun(rules, 'chase', 150).lead;
 	if (!template) return run;
 	const waves = run.waves ?? (rules.waves ? createWaves(rules.waves) : null);
 	const n = waves ? count : 1;
-	const h = headingOf(run.craft);
-	const centre =
-		ahead === undefined ? (run.beacon?.planted?.at ?? run.craft.position) : run.craft.position;
-	const spots =
-		ahead === undefined
-			? streetSpots(roam!.world, centre, n)
-			: [{ x: centre.x + Math.sin(h) * ahead, z: centre.z + Math.cos(h) * ahead }];
+	const centre = run.beacon?.planted?.at ?? run.craft.position;
+	const spots = streetSpots(roam.world, centre, n);
 	const foes: Lead[] = [];
 	spots.forEach((s, k) => {
 		const drop = heightAbove(g.ground, { x: s.x, y: centre.y + 200, z: s.z });
@@ -127,7 +96,7 @@ export function placeFoes(run: Run, rules: RunRules, count: number, ahead?: numb
 			stuck: null,
 			role: 'tactical'
 		};
-		const walker = asWalker(roam ? startRoam(base, roam, k + 1) : base, rules.pods);
+		const walker = asWalker(startRoam(base, roam, k + 1), rules.pods);
 		if (!walker.walker) {
 			foes.push(walker);
 			return;

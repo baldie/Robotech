@@ -105,7 +105,7 @@ import {
 } from './core/beacon/cutscene';
 import { destroidGait } from './core/beacon/gait';
 import { beaconCutShot, beaconFireIn, beaconPoseKind } from './core/beacon/pose';
-import { shotFoes, shotGrab } from './core/body/placeFoes';
+import { shotFoes } from './core/body/placeFoes';
 import { pickShotPilot, shotPilotSpot } from './core/city/shotSpots';
 import { pickShotLift } from './core/spacy/pose';
 import { nearestBuilding, pickShotRuin, roundsTo, wallPoint } from './core/city/ruinPose';
@@ -1786,14 +1786,8 @@ function spareStage(): StartStage[] {
 	if (deck) return [{ kind: 'spareDeck', aboard: deck === 'aboard' }];
 	return spareStaged(search) ? [{ kind: 'spare' }] : [];
 }
-/** `?shotgrab=<m>` (#2355, capture only; `sim`): one pod that far in front of the craft, to grab, on any start. */
-function grabStage(): StartStage[] {
-	const ahead = shotGrab(search);
-	return ahead === null ? [] : [{ kind: 'foes', count: 1, ahead }];
-}
-/** The chase's stages, and the grapple's pod (`grabStage`) on any start. */
 function chaseStages(): StartStage[] {
-	if (!startChase) return grabStage();
+	if (!startChase) return [];
 	const stages: StartStage[] = [];
 	const repair = repairPoseKind(search);
 	if (repair) {
@@ -1851,7 +1845,7 @@ function chaseStages(): StartStage[] {
 	// `?shotkills=N` (#1589, capture only; `sim`): N grunts already down, for the score.
 	const kills = shotKills(search);
 	if (kills) stages.push({ kind: 'tally', kills });
-	return [...stages, ...grabStage()];
+	return stages;
 }
 /**
  * `?shotcam=` (#1315, capture and debug only; `view`): the eye that draws aimed
@@ -3586,7 +3580,7 @@ function replayStart(back: boolean): RunStart {
 	const draw = run.draw ?? 0;
 	if (back) return { from: 'arrival', speed: entrySpeed, stages: spareStage(), draw };
 	if (startArriving) return { ...arrivalStart([...chaseStages(), ...spareStage()]), draw };
-	return { from: 'deck', speed: 0, stages: [...spareStage(), ...grabStage()], draw };
+	return { from: 'deck', speed: 0, stages: spareStage(), draw };
 }
 /**
  * A new pass. `again`, the retry after MIA (#441): straight back down through
