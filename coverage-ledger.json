@@ -90,6 +90,12 @@
 			"sha": "349eef786a8ca27c5140db26801f04e4575fc346",
 			"result": "4 filed (#2385, #2386, #2387, #2388), 0 dropped by verifier, 1 by gate",
 			"scans": 1
+		},
+		"input-and-controls": {
+			"at": "2026-12-21T12:08:59.623Z",
+			"sha": "88d225eb93561a8920caaaa9b50620fba8ba4a9f",
+			"result": "1 filed (#2392), 0 dropped by verifier, 0 by gate",
+			"scans": 1
 		}
 	}
 }
