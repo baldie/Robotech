@@ -75,6 +75,7 @@ import { createEvacuationView } from './evacuationView';
 import { createBillboardView } from './billboardView';
 import { missMacross } from '../../core/city/billboard';
 import { createCityProps } from './props';
+import { pickSignalsRunning } from '../../core/city/signals';
 import { createShadowRig } from './shadowRig';
 import { pickGlints } from './sheen';
 import { dimUnderCover, setCover } from './cover';
@@ -479,9 +480,12 @@ export function loadCityBiome(
 	// Alleys and building backs (#1216): standard (David's verdict on #1252). Drawn only,
 	// walked through, so the sim holds none of it.
 	const alleyProps = alleyPlacements(alleysIn(sim.world, { lowPower }));
+	// Signals still running (#2406, Experimental, off by default): drawn by the breakables' clock.
+	const signalsOn = pickSignalsRunning(search);
 	const props = createCityProps(scene, layout, {
 		lowPower,
 		look,
+		signals: signalsOn,
 		// The evacuation's jam cars (#336), what the shops left on the pavements (#1212), and
 		// the UN Spacy's checkpoints at the road exits (#1211): drawn (and broken) as props.
 		// And the alleys' bins, bags, meters and stains (#1216): drawn only, laid round the world.
@@ -580,6 +584,7 @@ export function loadCityBiome(
 		? createBreakablesKit(props, {
 				lowPower,
 				alarms: pickCarAlarm(search),
+				signals: signalsOn,
 				// One car in four has one (#1327), fixed per car by the city's seed.
 				seed,
 				blast: carFires,
