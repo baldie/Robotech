@@ -563,3 +563,10 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Liveness: Lark 18:33Z (2.8 h, day pace 2 h; within one missed slot). Mach last mach-data commit 16:51Z, but Mach commits only when something moves (see 20:20Z), so a missing run is unknown, not shown; not flagged. Bug loop unknown from here.
 - Pace: pace.json unchanged (changed_at 19:25Z, refresh due by 2026-12-22T19:25Z).
 2026-12-21T21:20Z | State | active | H7-sonnet-builders | judge ~15 Sonnet PRs or 2026-12-23T02:43Z
+
+2026-12-21T22:20Z | 2026-12-21T22Z (flow:metrics on main 8acc4f1f, cutoff 22:19, coverage complete) | 6 h: 14 merges, 11 shipped, 13 builds, 0 failed releases, 13 passes / 0 changes (rework 0), claim→live p50 1.9 h, p90 2.1 h (n 11); 24 h: 78 merges, 67 shipped, 43 builds, 0 failed releases, claim→live p50 2.4 h, p90 8.9 h (n 67, 0 unknown) | 6 h merges 14, under CAP 3 as expected (band not yet re-based) | constraint: none; 2 open PRs (#2463 fresh; #2464 `stuck` 20 min on code conflicts in src/render/city/{biome,sheen}.ts, needs a Tower-dispatched fixer, normal path), last merge 0.4 h ago, 4 in-progress, no brake | no change | next check ~23:17
+- Burn: 7d 18% at 22:15Z (usage.json, fresh), flat since 20:15Z; ≈0.5%/h since 10:15Z under CAP 3 (+H7).
+- Roundtable: board 101 quiet, no threads, nothing for Keel. Inbox #1883 quiet since 10:24Z.
+- Liveness: Mach mach-data 21:58Z (fresh). Lark lark-data 18:33Z (3.8 h), but Lark's commits track board moves ("board seen through N") and the board has not moved since 101, so a missed run is unknown, not shown; not flagged to Scout.
+- Pace: pace.json unchanged (changed_at 19:25Z, refresh due by 2026-12-22T19:25Z).
+2026-12-21T22:20Z | State | active | H7-sonnet-builders | judge ~15 Sonnet PRs or 2026-12-23T02:43Z
