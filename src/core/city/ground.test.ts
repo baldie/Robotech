@@ -10,8 +10,22 @@ it('raises the paving to the kerb, every park its lawn, the median its planter (
 	const paving = slabs.filter((s) => s.kind === 'paving');
 	expect(paving.length).toBeGreaterThan(10);
 	for (const s of paving) expect(s.y1 - s.y0).toBeCloseTo(KERB, 6);
-	const parks = layout.open.filter((o) => o.kind === 'park');
-	expect(slabs.filter((s) => s.kind === 'park')).toHaveLength(parks.length);
+	// Every park its lawn, in pieces between its paths when it is laid out (#2274, core/city/parkPlan).
+	const lawns = slabs.filter((s) => s.kind === 'park');
+	for (const o of layout.open.filter((o) => o.kind === 'park'))
+		expect(
+			lawns.some(
+				(s) =>
+					s.x0 >= o.x0 - 1e-6 && s.x1 <= o.x1 + 1e-6 && s.z0 >= o.z0 - 1e-6 && s.z1 <= o.z1 + 1e-6
+			)
+		).toBe(true);
+	for (const s of lawns)
+		expect(
+			layout.open.some(
+				(o) =>
+					s.x0 >= o.x0 - 1e-6 && s.x1 <= o.x1 + 1e-6 && s.z0 >= o.z0 - 1e-6 && s.z1 <= o.z1 + 1e-6
+			)
+		).toBe(true);
 	for (const s of slabs.filter((s) => s.kind === 'park')) expect(s.y1 - s.y0).toBeCloseTo(LAWN, 6);
 	for (const s of slabs.filter((s) => s.kind === 'median')) expect(s.y1).toBeCloseTo(MEDIAN_TOP, 6);
 });

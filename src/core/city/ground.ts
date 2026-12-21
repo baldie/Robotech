@@ -17,6 +17,7 @@ import { bunkerPavingHoles, bunkerPits } from './bunker';
 import { near, topOver } from '../world/placement';
 import { roadSurface, type RoadSurface } from './roadMarks';
 import { MEDIAN_PIECE, medianSpans } from './median';
+import { parkPlan } from './parkPlan';
 
 /** The top of a block's paving: a kerb's height over the road. */
 export const KERB = 0.25;
@@ -98,19 +99,36 @@ export function groundSlabs(layout: CityLayout): GroundSlab[] {
 	}
 	for (const m of supers) out.push(...paving(layout, m));
 	for (const o of layout.open) {
-		if (o.kind !== 'park') continue;
+		// Laid out (#2274): a park's lawn in pieces between its paths, a plaza's green round its court.
+		const plan = parkPlan(o, o.kind);
+		if (o.kind !== 'park' && !plan?.lawns.length) continue;
 		// On a terrace or a deck: the lawn on its top.
 		const y = groundAt(layout, (o.x0 + o.x1) / 2, (o.z0 + o.z1) / 2) || KERB;
-		out.push({
-			kind: 'park',
-			x0: o.x0,
-			x1: o.x1,
-			y0: y,
-			y1: y + LAWN,
-			z0: o.z0,
-			z1: o.z1,
-			at: [(o.x0 + o.x1) / 2, (o.z0 + o.z1) / 2]
-		});
+		if (!plan) {
+			out.push({
+				kind: 'park',
+				x0: o.x0,
+				x1: o.x1,
+				y0: y,
+				y1: y + LAWN,
+				z0: o.z0,
+				z1: o.z1,
+				at: [(o.x0 + o.x1) / 2, (o.z0 + o.z1) / 2]
+			});
+			continue;
+		}
+		for (const poly of plan.lawns) {
+			const b = bounds(poly);
+			const rect = poly.length === 4 && sameRect(poly, b);
+			out.push({
+				kind: 'park',
+				...b,
+				y0: y,
+				y1: y + LAWN,
+				at: [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2],
+				...(rect ? {} : { poly })
+			});
+		}
 	}
 	for (const s of layout.streets.filter((m) => m.median > 0))
 		for (const [a, b] of medianSpans(layout, s))

@@ -22,6 +22,7 @@ import { buildingAt } from './interior';
 import { itemSize } from './kits';
 import { withOldProps, type CityLayout } from './layout';
 import { isLampItem } from './streetProps';
+import { parkPlan } from './parkPlan';
 
 /** Room to sit or stand in front of a bench, a shelter, a machine or a post box, metres. */
 export const FRONT_ROOM = 0.6;
@@ -34,6 +35,13 @@ export interface FrontChecks {
 	readonly cities: readonly CityLayout[];
 	/** The fewest checked placements of each kind, so it never passes on nothing. */
 	readonly min: { readonly street: number; readonly walk: number; readonly lamp: number };
+}
+
+/** Inside a park or plaza with a plan (#2274): its benches face in, not the street. */
+function inLaidOut(city: CityLayout, p: Placement): boolean {
+	return city.open.some(
+		(o) => p.x > o.x0 && p.x < o.x1 && p.z > o.z0 && p.z < o.z1 && parkPlan(o, o.kind) !== null
+	);
 }
 
 /** The unit vector a placement's real front points along, from its measured baked front. */
@@ -65,6 +73,9 @@ export function frontChecks({ cities, min }: FrontChecks): void {
 							const yaw = city.props[p.prop]!.yaw;
 							want = [Math.sin(yaw), Math.cos(yaw)];
 							seen.lamp++;
+						} else if (/\/bench$/.test(p.item) && inLaidOut(city, p)) {
+							// A park's or plaza's bench faces its court, its green or its path (#2274, parkPlan.test).
+							continue;
 						} else if (TO_STREET.test(p.item) || TO_WALK.test(p.item)) {
 							const street = towardStreet(city, p);
 							const sign = TO_WALK.test(p.item) ? -1 : 1;
