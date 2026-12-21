@@ -5018,6 +5018,7 @@ engine.runRenderLoop(() => {
 	if (holeOpen !== holeShown) {
 		holeShown = holeOpen;
 		game.mission.breachOpen(holeOpen);
+		game.spaceDressBreach(holeOpen);
 	}
 	// The wounded intruder trails smoke from the first hit until it is through the breach.
 	const flier = run.mission.intruder;

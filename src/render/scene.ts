@@ -78,6 +78,8 @@ import { pickDeckDetail } from '../core/deckDetail';
 import { hullDetail } from '../core/hullPlating';
 import { applyDeckDetail } from './deckDetail';
 import { createDeckStrobes } from './deckStrobes';
+import { createSpaceDressView } from './spaceDressView';
+import { pickSpaceDress } from '../core/spaceDress';
 import type { IntroPhase } from '../core/intro/launch';
 import { setSunCasting } from './shadowPolicy';
 
@@ -138,6 +140,8 @@ export interface GameScene {
 	showSpace(on: boolean): void;
 	/** Updates the Prometheus runway guide strobes (#2142, standard since #2250). */
 	deckStrobes(phase: IntroPhase | null, phaseMs: number): void;
+	/** The breach blown open or shut (#1023): the space dressing's torn hull shows with the hole. */
+	spaceDressBreach(open: boolean): void;
 	/** Tips the backdrop battle up about +z (#1013, core/city/skyBattle): the city raises it over its roofs. */
 	tiltBattle(radians: number): void;
 	/**
@@ -332,6 +336,9 @@ export async function createScene(
 	// Prometheus runway guide strobes (#2142, standard since #2250): space-only, hidden in city.
 	const deckStrobesView =
 		biome !== 'city' ? createDeckStrobes(scene, prefersReducedMotion()) : null;
+	// The chase dressed with EH98 kit pieces (#1023, Options > Experimental, off by default): space-only.
+	const spaceDress =
+		biome !== 'city' ? createSpaceDressView(scene, pickSpaceDress(search), { lowPower }) : null;
 	// The city is inside the ship: its hull is all around, never in view, so the
 	// city never downloads it (#244).
 	// The SDF-1 (#282, the standard since #595) is sealed (core/sealed.ts): fetched,
@@ -390,7 +397,7 @@ export async function createScene(
 	// the city letters its signs; a sign drawn first is drawn again (signText.ts).
 	const signFonts = loadSignFonts();
 	// Decorative loads the capture waits for, and play never does (settle.ts).
-	void announceSettled([earth?.ready, battle.hulls, signFonts]);
+	void announceSettled([earth?.ready, battle.hulls, signFonts, spaceDress?.ready]);
 	// The breach's city paints a few frames in, so it has its own flag (settle.ts).
 	void announceSettled([mission.breachReady], undefined, BREACH_SETTLED);
 	// Speed motes (#154; `?motes=a|b|off`).
@@ -602,7 +609,8 @@ export async function createScene(
 				const spaceMeshes = [
 					...(carrier ?? []),
 					...breachMeshes,
-					...(deckStrobesView ? [deckStrobesView.mesh] : [])
+					...(deckStrobesView ? [deckStrobesView.mesh] : []),
+					...(spaceDress ? [spaceDress.root] : [])
 				];
 				for (const mesh of spaceMeshes) {
 					hidden.set(mesh, mesh.isEnabled(false));
@@ -615,6 +623,9 @@ export async function createScene(
 		},
 		deckStrobes(phase, phaseMs) {
 			deckStrobesView?.update(phase, phaseMs);
+		},
+		spaceDressBreach(open) {
+			spaceDress?.breachOpen(open);
 		},
 		get craftShown() {
 			return craftFade.shown;
