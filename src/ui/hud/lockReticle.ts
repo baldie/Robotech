@@ -50,6 +50,14 @@ export function createLockReticle(parent: HTMLElement) {
 	parent.append(el);
 	let state = '';
 	let said = '';
+	// The marker's brackets go orange while a lock holds (#2306); CSS reads this.
+	let held = false;
+	const setHeld = (next: boolean) => {
+		if (next === held) return;
+		held = next;
+		if (next) document.body.dataset['lock'] = 'locked';
+		else delete document.body.dataset['lock'];
+	};
 	return {
 		/** `distance`: metres from the craft to the intruder, for the fade with range. */
 		update(target: Projected | null, lock: Lock | null, distance: number | null = null) {
@@ -58,11 +66,13 @@ export function createLockReticle(parent: HTMLElement) {
 				target && placeMarker(target, window.innerWidth / Math.max(1, window.innerHeight));
 			if (!pose || !place || place.kind !== 'box') {
 				if (!el.hidden) el.hidden = true;
+				setHeld(false);
 				return;
 			}
 			if (el.hidden) el.hidden = false;
 			const nextState = pose.locked ? 'locked' : 'seeking';
 			if (state !== nextState) el.className = state = nextState;
+			setHeld(pose.locked);
 			const dim = lockDim(lockFar(distance));
 			const scale = pose.scale * dim.size;
 			const next = `${(place.x * 100).toFixed(2)}|${(place.y * 100).toFixed(2)}|${scale.toFixed(3)}|${pose.turn.toFixed(1)}|${dim.opacity.toFixed(2)}`;

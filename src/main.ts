@@ -605,6 +605,9 @@ const search = withSkipIntro(
 	),
 	consumeSkipIntroOnce(sessionStore())
 );
+// The centre square on foot only (#2306, Experimental, view): theme.css reads this.
+if (new URLSearchParams(search).get('sightfoot') === 'on')
+	document.body.dataset['sightFoot'] = 'on';
 const resetButton = document.querySelector<HTMLButtonElement>('#reset')!;
 resetButton.hidden = !restartShown({
 	unlocked: deviceUnlocked,
