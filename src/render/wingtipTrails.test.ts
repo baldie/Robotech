@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
 	WINGTIP_LOOK,
 	WINGTIP_POINTS,
-	pickWingtipTrails,
 	wingtipPointCount,
 	wingtipTrailsActive,
 	wingtipWorldPositions,
@@ -18,15 +17,6 @@ const baseConditions: WingtipTrailConditions = {
 	boost: false,
 	reducedMotion: false
 };
-
-describe('pickWingtipTrails', () => {
-	it('is off by default and turns on with ?wingtiptrails=on', () => {
-		expect(pickWingtipTrails('')).toBe(false);
-		expect(pickWingtipTrails('?wingtiptrails=off')).toBe(false);
-		expect(pickWingtipTrails('?wingtiptrails=on')).toBe(true);
-		expect(pickWingtipTrails('?biome=city&wingtiptrails=ON')).toBe(true);
-	});
-});
 
 describe('wingtipPointCount', () => {
 	it('uses 16 points normally and halves to 8 on lowPower', () => {

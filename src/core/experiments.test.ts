@@ -292,6 +292,7 @@ describe('the experiment registry (#255)', () => {
 			'alertmark',
 			'autopilot',
 			'barrier',
+			'barrieraudio',
 			'battloid',
 			'billboard',
 			'biome',
@@ -299,7 +300,9 @@ describe('the experiment registry (#255)', () => {
 			'buildings',
 			'carcolours',
 			'cassette',
+			'catapultsteam',
 			'death',
+			'deckstrobes',
 			'dumbcrate',
 			'enemy',
 			'evacuation',
@@ -328,7 +331,8 @@ describe('the experiment registry (#255)', () => {
 			'spare',
 			'speedlines',
 			'sting',
-			'stray'
+			'stray',
+			'wingtiptrails'
 		]) {
 			expect(params).not.toContain(decided);
 		}

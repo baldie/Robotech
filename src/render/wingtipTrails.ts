@@ -44,6 +44,16 @@ export const WINGTIP_LOOK = {
 	tipZ: -4.4
 } as const;
 
+/**
+ * A ribbon look: width, spread, spacing (`sampleMs`) and the cel shading are
+ * all here, so an A/B/C choice (#2277) passes its own to `createWingtipTrailsView`.
+ */
+export type WingtipLook = {
+	readonly [K in keyof typeof WINGTIP_LOOK]: (typeof WINGTIP_LOOK)[K] extends number
+		? number
+		: readonly [number, number, number];
+};
+
 /** Points kept per wingtip trail (halved on low-power devices). */
 export const WINGTIP_POINTS = 16;
 const TIPS = 2;
@@ -79,11 +89,6 @@ void main(void) {
 
 Effect.ShadersStore['wingtipTrailVertexShader'] = WINGTIP_VERTEX;
 Effect.ShadersStore['wingtipTrailFragmentShader'] = WINGTIP_FRAGMENT;
-
-// view: `?wingtiptrails=on` (Experimental toggle, off by default until decided, #2143).
-export function pickWingtipTrails(search: string): boolean {
-	return new URLSearchParams(search).get('wingtiptrails')?.trim().toLowerCase() === 'on';
-}
 
 export function wingtipPointCount(lowPower: boolean): number {
 	return lowPower ? Math.ceil(WINGTIP_POINTS / 2) : WINGTIP_POINTS;
@@ -141,10 +146,10 @@ interface TipRing {
 
 export function createWingtipTrailsView(
 	scene: Scene,
-	{ lowPower = false } = {}
+	{ lowPower = false, look = WINGTIP_LOOK }: { lowPower?: boolean; look?: WingtipLook } = {}
 ): WingtipTrailsView {
 	const points = wingtipPointCount(lowPower);
-	const sampleMs = lowPower ? WINGTIP_LOOK.sampleMs * 2 : WINGTIP_LOOK.sampleMs;
+	const sampleMs = lowPower ? look.sampleMs * 2 : look.sampleMs;
 
 	const verts = TIPS * points * 2;
 	const positions = new Float32Array(verts * 3);
@@ -170,8 +175,8 @@ export function createWingtipTrailsView(
 	material.alphaMode = Constants.ALPHA_COMBINE;
 	material.backFaceCulling = false;
 	material.disableDepthWrite = true;
-	material.setColor3('shade', color3(WINGTIP_LOOK.shade));
-	material.setColor3('ink', color3(WINGTIP_LOOK.ink));
+	material.setColor3('shade', color3(look.shade));
+	material.setColor3('ink', color3(look.ink));
 
 	const mesh = new Mesh('wingtip trails', scene);
 	mesh.setVerticesData(VertexBuffer.PositionKind, positions, true, 3);
@@ -226,7 +231,7 @@ export function createWingtipTrailsView(
 		let first = -1;
 		for (let j = 0; j < ring.count; j++) {
 			const p = (oldest + j) % points;
-			if (clock - at[p]! < WINGTIP_LOOK.lifeMs) {
+			if (clock - at[p]! < look.lifeMs) {
 				first = j;
 				break;
 			}
@@ -270,15 +275,15 @@ export function createWingtipTrailsView(
 			const distance = Math.hypot(toward.x, toward.y, toward.z);
 			cross(across, along, toward);
 			const n = Math.hypot(across.x, across.y, across.z);
-			const age = Math.min(1, (clock - at[p]!) / WINGTIP_LOOK.lifeMs);
+			const age = Math.min(1, (clock - at[p]!) / look.lifeMs);
 			const width = Math.max(
-				WINGTIP_LOOK.width * (1 + (WINGTIP_LOOK.spread - 1) * Math.sqrt(age)),
-				distance * pixel * WINGTIP_LOOK.minPixels
+				look.width * (1 + (look.spread - 1) * Math.sqrt(age)),
+				distance * pixel * look.minPixels
 			);
 			const w = n > 1e-9 ? width / n : 0;
-			const alpha = WINGTIP_LOOK.alpha * Math.pow(1 - age, 1.4);
-			const lit = WINGTIP_LOOK.lit,
-				aged = WINGTIP_LOOK.aged;
+			const alpha = look.alpha * Math.pow(1 - age, 1.4);
+			const lit = look.lit,
+				aged = look.aged;
 			for (let side = 0; side < 2; side++) {
 				const sign = side === 0 ? -1 : 1;
 				const o = (v + side) * 3;
