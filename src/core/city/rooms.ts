@@ -389,6 +389,42 @@ class Fitter {
 		});
 	}
 
+	/**
+	 * Does a piece standing against a wall (its front `n`) keep a walkway to
+	 * every outer wall off its back (#2376)? Its foot and sides, all but the
+	 * 0.3 m nearest its back, keep `gap` from the outer walls' faces: a round
+	 * tower's wall curving in to nearly meet a bed's foot left the floor
+	 * beyond it cut off on foot.
+	 */
+	walkwayToOuter(f: Footprint, n: XZ, gap: number): boolean {
+		const back = 0.3;
+		const pts: XZ[] = [];
+		const at = (along: number, out: number): XZ => [
+			f.c[0] + f.u[0] * along + n[0] * out,
+			f.c[1] + f.u[1] * along + n[1] * out
+		];
+		const steps = (l: number) => Math.max(1, Math.ceil(l / 0.25));
+		// The foot, corner to corner.
+		for (let i = 0, m = steps(2 * f.hw); i <= m; i++)
+			pts.push(at(-f.hw + (2 * f.hw * i) / m, f.hd));
+		// Each side, from near the back to the foot.
+		const l = 2 * f.hd - back;
+		if (l > 0)
+			for (let i = 0, m = steps(l); i <= m; i++)
+				for (const sgn of [-1, 1]) pts.push(at(sgn * f.hw, -f.hd + back + (l * i) / m));
+		for (const w of this.site.walls) {
+			if (w.kind !== 'outer') continue;
+			const d = sub(w.b, w.a);
+			const l2 = dot(d, d) || 1;
+			for (const p of pts) {
+				const t = Math.max(0, Math.min(1, dot(sub(p, w.a), d) / l2));
+				const off = len(sub(p, [w.a[0] + d[0] * t, w.a[1] + d[1] * t])) - w.thickness / 2;
+				if (off < gap) return false;
+			}
+		}
+		return true;
+	}
+
 	/** Records a piece on the floor (or hung `dy` up). */
 	put(item: ItemRef, spot: Spot, dy = 0, solid = dy === 0): void {
 		if (solid) this.taken.push(spot.f);
@@ -719,6 +755,8 @@ class Fitter {
 			for (const at of ats) {
 				const spot = this.againstWall(bed, s, at, { margin: 0.4 });
 				if (!spot) continue;
+				// Room to walk round its foot, wherever an outer wall curves in (#2376).
+				if (!this.walkwayToOuter(spot.f, this.side(s).n, ROOMS.walk)) continue;
 				this.put(bed, spot);
 				bedSide = s;
 				// A nightstand each side of the headboard, as far as they fit.
