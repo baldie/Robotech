@@ -596,7 +596,28 @@ export interface DriveEvent {
 	 * it ran in (m/s). They stop it as a wall and never give way.
 	 */
 	readonly struck?: readonly BodyStrike[];
+	/**
+	 * Sliding along a wall, a parked car or a solid body this step (#2175):
+	 * where the body touches it, the wall's face (`nx`, `nz`, out toward the
+	 * car) and how fast it slides along that face (m/s). Absent once they part
+	 * or the slide drops under SCRAPE_SLIDE. Metal sparks trail from it.
+	 */
+	readonly scrape?: DriveScrape;
 }
+
+/** A car's side dragged along something (#2175): see DriveEvent `scrape`. */
+export interface DriveScrape {
+	readonly at: Vec3;
+	readonly nx: number;
+	readonly nz: number;
+	/** The way the car slides along the face, a unit vector across the normal. */
+	readonly ax: number;
+	readonly az: number;
+	readonly speed: number;
+}
+
+/** m/s along a face under which a car touching it is only leaning on it, not scraping (#2175). */
+export const SCRAPE_SLIDE = 2;
 
 /** A solid body a driven car meets (#1510): it never gives way, and the run harms it by the impact. */
 export interface SolidBody {
@@ -842,6 +863,7 @@ export function stepDrive(
 	}
 	let bump: number | undefined;
 	let ram: DriveEvent['ram'];
+	let scrape: DriveScrape | undefined;
 	let health = d.health;
 	const push = Math.hypot(px, pz);
 	if (push > 1e-6) {
@@ -871,6 +893,22 @@ export function stepDrive(
 						strength: ramStrength(into, t.impacts.glass, t)
 					};
 			}
+		}
+		// Sliding along the face (#2175): what is left of the speed once the push took the part into it.
+		if (walled && touch) {
+			const into2 = vx * nx + vz * nz;
+			const sx = vx - nx * into2,
+				sz = vz - nz * into2;
+			const slide = Math.hypot(sx, sz);
+			if (slide >= SCRAPE_SLIDE)
+				scrape = {
+					at: { x: touch.x, y: d.y + car.h * 0.35, z: touch.z },
+					nx,
+					nz,
+					ax: sx / slide,
+					az: sz / slide,
+					speed: slide
+				};
 		}
 		// Forgiving (#413): scraping a wall swings the nose round along its face.
 		const nose = { x: Math.sin(heading), z: Math.cos(heading) };
@@ -922,7 +960,8 @@ export function stepDrive(
 			...(rev ? { rev: true } : {}),
 			...(smashed.length ? { smashed } : {}),
 			...(ram ? { ram } : {}),
-			...(struck.length ? { struck } : {})
+			...(struck.length ? { struck } : {}),
+			...(scrape ? { scrape } : {})
 		}
 	};
 }

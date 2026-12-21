@@ -31,8 +31,19 @@ export const LIGHTS_OUT = {
 	/** Share of the survivors in a hurt, standing building that flicker. */
 	flicker: 0.12,
 	/** Metres of seeded spread added to a panel's distance from the nearest hit. */
-	spread: 8
+	spread: 8,
+	/**
+	 * Most panels one harm change reports going dark (#2175, `takeDarkened`),
+	 * nearest the hit first: a wounding hit puts half a building out at once.
+	 */
+	darkenedPerChange: 3
 } as const;
+
+/** A panel that went dark while its building's inside was drawn (#2175): where it hangs. */
+export interface Darkened {
+	readonly id: number;
+	readonly at: Vec3;
+}
 
 export type LightState = 'on' | 'flicker' | 'out';
 
@@ -75,6 +86,8 @@ const STRIDE = 1 << 16;
 export class CeilingLights {
 	private readonly lit = new Map<number, Lit>();
 	private run: number;
+	/** Panels gone dark since the last `takeDarkened`, nearest a hit first. */
+	private darkened: Darkened[] = [];
 
 	constructor(
 		/** The city's seed: the spread and the flicker follow it. */
@@ -96,8 +109,11 @@ export class CeilingLights {
 		if (this.source.run !== this.run) {
 			this.run = this.source.run;
 			this.lit.clear();
+			this.darkened = [];
 		}
 		let l = this.lit.get(id);
+		// The first look at a building catches up on harm done before it was drawn: nothing to see go dark.
+		const first = !l;
 		if (!l) this.lit.set(id, (l = { out: new Set(), hurt: false, version: 0 }));
 		const health = this.source.health(id);
 		const hurt = health.hp < health.max || health.stage !== 'standing';
@@ -111,7 +127,7 @@ export class CeilingLights {
 		if (want <= l.out.size) return l.version;
 		// The rest, nearest a hit first, ragged by the seeded spread.
 		const hits = this.source.hits(id);
-		const rest: { key: number; score: number }[] = [];
+		const rest: { key: number; score: number; at: Vec3 }[] = [];
 		inside.floors.forEach((f, k) =>
 			f.lights.forEach((r, j) => {
 				const key = k * STRIDE + j;
@@ -122,13 +138,39 @@ export class CeilingLights {
 				const y = ceilingAt(f, x, z);
 				let d = hits.length ? Infinity : 0;
 				for (const h of hits) d = Math.min(d, Math.hypot(h.x - x, h.y - y, h.z - z));
-				rest.push({ key, score: d + LIGHTS_OUT.spread * this.salt(id, k, j, 1) });
+				rest.push({
+					key,
+					score: d + LIGHTS_OUT.spread * this.salt(id, k, j, 1),
+					// Just under the panel, where its sparks fall from.
+					at: { x, y: y - 0.05, z }
+				});
 			})
 		);
 		rest.sort((a, b) => a.score - b.score || a.key - b.key);
-		for (let i = 0; l.out.size < want && i < rest.length; i++) l.out.add(rest[i]!.key);
+		let told = 0;
+		for (let i = 0; l.out.size < want && i < rest.length; i++) {
+			l.out.add(rest[i]!.key);
+			if (!first && told < LIGHTS_OUT.darkenedPerChange) {
+				this.darkened.push({ id, at: rest[i]!.at });
+				told++;
+				// Nobody taking them (the sparks off): the latest few only, never a growing list.
+				if (this.darkened.length > 32) this.darkened.shift();
+			}
+		}
 		l.version++;
 		return l.version;
+	}
+
+	/**
+	 * The panels that went dark since the last call (#2175), once each: at
+	 * most `darkenedPerChange` a harm change, none on a building's first look.
+	 * A new run forgets any not taken.
+	 */
+	takeDarkened(): Darkened[] {
+		if (this.source.run !== this.run) return (this.darkened = []);
+		const out = this.darkened;
+		this.darkened = [];
+		return out;
 	}
 
 	/** Floor `k`'s light `j` in building `id`, as of its last `update`. */
