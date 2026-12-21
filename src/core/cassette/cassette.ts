@@ -231,24 +231,11 @@ export interface Cassette {
  * (`disc`) they are marked only while the disc is carried; put down, back on
  * a shelf or playing, they are not, and the radar leads to the disc. The
  * disc is one shared errand (#1482), so in co-op `carried` is any teammate
- * holding it. `always` is #690's rule, marked from the start, for comparing
- * (Options > Experimental, boomboxRadar.experiment.ts).
+ * holding it. David kept it on 2026-12-21 (#2414); #690's from-the-start
+ * rule is gone.
  */
-export type BoomboxRadar = 'disc' | 'always';
-
-/** `?boomboxradar=always` is #690's rule; anything else is the default, `disc` (#2312). */
-export function pickBoomboxRadar(search: string): BoomboxRadar {
-	const raw = new URLSearchParams(search).get('boomboxradar')?.trim().toLowerCase();
-	// view: only what the radar and the flight marks show, never the rules.
-	return raw === 'always' ? 'always' : 'disc';
-}
-
 /** Whether the standing boomboxes are marked on the radar and from the cockpit now (#690, #2312). */
-export function boomboxesMarked(
-	phase: CassettePhase | null | undefined,
-	rule: BoomboxRadar = 'disc'
-): boolean {
-	if (rule === 'always') return phase === 'shelf' || phase === 'carried' || phase === 'dropped';
+export function boomboxesMarked(phase: CassettePhase | null | undefined): boolean {
 	return phase === 'carried';
 }
 

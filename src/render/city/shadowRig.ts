@@ -85,8 +85,6 @@ export interface RigOptions {
 	readonly look: CityLook;
 	/** The depots' comms masts cast (#1617): false with `?depotmast=off`, which takes them away. */
 	readonly masts?: boolean;
-	/** Cel shadows (#2247): one hard compare and a darker tone. Off by default. */
-	readonly cel?: boolean;
 }
 
 /** What the rig costs a frame, for the numbers in the PR and the debug log. */
@@ -142,7 +140,7 @@ const sourceOf = (mesh: AbstractMesh): AbstractMesh =>
 export function createShadowRig(
 	scene: Scene,
 	layout: CityLayout,
-	{ lowPower, look, masts = true, cel = false }: RigOptions
+	{ lowPower, look, masts = true }: RigOptions
 ): ShadowRig {
 	const engine = scene.getEngine();
 	const cascades = cascadesFor(lowPower, engine.version >= 2);
@@ -178,7 +176,7 @@ export function createShadowRig(
 	const meshes: Mesh[] = [];
 	const eye = new Vector3();
 	const focus = new Vector3();
-	const tone = new Vector4(...shadowTone(cel, look.bands[1]));
+	const tone = new Vector4(...shadowTone(look.bands[1]));
 
 	// Per cascade: the map, its matrix and info as the shaders read them.
 	const maps: RenderTargetTexture[] = [];
@@ -585,7 +583,6 @@ export function createShadowRig(
 		meshes,
 		receive(material, kind) {
 			material.setVector4('shadowTone', tone);
-			material.setFloat('shadowCel', cel ? 1 : 0);
 			if (kind === 'city') {
 				material.setTexture('contact', contact);
 				material.setVector4('contactBox', contactBox);

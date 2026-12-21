@@ -28,7 +28,6 @@ export const SHADOW_UNIFORMS: readonly string[] = [
 	'shadowM2',
 	'shadowInfo2',
 	'shadowTone',
-	'shadowCel',
 	'contactBox',
 	'contactAo'
 ];
@@ -80,26 +79,13 @@ uniform vec4 shadowInfo1;
 uniform vec4 shadowInfo2;
 // rgb: the colour a shadow multiplies in, a: the most light a shadowed face keeps.
 uniform vec4 shadowTone;
-// 1 for Cel shadows (#2247): one hard compare at the nearest texel, else #334's four.
-uniform float shadowCel;
 ${UNPACK}
-// 1 where the point is lit. Four hard comparisons, blended by the texel
-// fraction and cut at one half: the edge is a clean line, not a stair and
-// not a soft gradient.
+// 1 where the point is lit. Cel shadows (#2247, kept by David, #2414): one
+// hard compare at the nearest texel, so the edge reads as a painted cel.
 float litIn(sampler2D map, vec3 q, vec4 info) {
 	float size = info.x;
-	vec2 p = q.xy * size - 0.5;
-	vec2 i = floor(p);
-	vec2 f = p - i;
-	vec2 t = (i + 0.5) / size;
-	float e = 1.0 / size;
 	float z = q.z - info.z;
-	if (shadowCel > 0.5) return step(z, unpackDepth(texture2D(map, (floor(q.xy * size) + 0.5) / size)));
-	float a = step(z, unpackDepth(texture2D(map, t)));
-	float b = step(z, unpackDepth(texture2D(map, t + vec2(e, 0.0))));
-	float c = step(z, unpackDepth(texture2D(map, t + vec2(0.0, e))));
-	float d = step(z, unpackDepth(texture2D(map, t + vec2(e, e))));
-	return step(0.5, mix(mix(a, b, f.x), mix(c, d, f.x), f.y));
+	return step(z, unpackDepth(texture2D(map, (floor(q.xy * size) + 0.5) / size)));
 }
 // 0 lit, 1 in shadow by the city: the cascades.
 float cascadeShadow(vec3 pos, vec3 n, float lean) {

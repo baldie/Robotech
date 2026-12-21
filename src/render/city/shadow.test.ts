@@ -246,7 +246,10 @@ describe('the shaders with City shadows off (#334)', () => {
 
 	it('test a thresholded depth: hard edges, no soft filtering, never black', () => {
 		const full = cityFragment('full');
-		expect(full).toContain('step(0.5, mix(mix(a, b, f.x)');
+		// Cel shadows (#2247, #2414): one hard compare at the nearest texel.
+		expect(full).toContain(
+			'return step(z, unpackDepth(texture2D(map, (floor(q.xy * size) + 0.5) / size)));'
+		);
 		expect(full).not.toMatch(/smoothstep\([^)]*litIn/);
 		expect(full).toContain('shadowTone.a');
 	});

@@ -79,7 +79,6 @@ import { learnedDrives } from './core/mind/enabled';
 import type { LearnedCode } from './core/mind/cityLearned';
 import {
 	CASSETTE,
-	pickBoomboxRadar,
 	cassetteShown,
 	cutsceneOn,
 	playingStereo,
@@ -626,9 +625,6 @@ const search = withSkipIntro(
 	),
 	consumeSkipIntroOnce(sessionStore())
 );
-// The centre square on foot only (#2306, Experimental, view): theme.css reads this.
-if (new URLSearchParams(search).get('sightfoot') === 'on')
-	document.body.dataset['sightFoot'] = 'on';
 const resetButton = document.querySelector<HTMLButtonElement>('#reset')!;
 resetButton.hidden = !restartShown({
 	unlocked: deviceUnlocked,
@@ -2074,8 +2070,6 @@ const songNoteOn = pickSongNote(search);
 const songMarks = createSongMarks(songMarkElement(hud));
 const machineMarker = createMachineMark(hud);
 // Minmei's disc and the stereo while you fly (#690); `?shopmark=off` the debug kill switch.
-// When the boomboxes are marked from the cockpit (#2312), as on the scope.
-const boomboxRadar = pickBoomboxRadar(search);
 const shopMarker = createShopMarks(pickShopMarks(search) ? shopMarkElement(hud) : () => null);
 /**
  * First contact this pass (#221 review): the Missiles button waits for it, so
@@ -6028,8 +6022,7 @@ engine.runRenderLoop(() => {
 	const shopsShown = shopMarks(shopKit && shopSites ? run.cassette?.phase : null, {
 		flying: caps.body === 'machine' && !run.autopilot,
 		ended: ended !== null,
-		beacon: rules.beacon ? (run.beacon?.phase ?? null) : null,
-		boomboxes: boomboxRadar
+		beacon: rules.beacon ? (run.beacon?.phase ?? null) : null
 	}).flatMap((kind) => {
 		const at =
 			kind === 'beacon'
