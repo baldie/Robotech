@@ -184,8 +184,15 @@ const uniforms = [
 	'tram',
 	'pixel',
 	'clock',
-	'shipHit'
+	'shipHit',
+	'atmos'
 ];
+
+/** The `atmos` uniform (shader.ts ATMOS_DECL, #2248): all zero without the look's atmosphere. */
+function atmosOf(look: CityLook): Vector4 {
+	const a = look.atmosphere;
+	return a ? new Vector4(a.fog, a.fogHeight, a.lampGlow, 0) : new Vector4(0, 1, 0, 0);
+}
 
 /** One asphalt texture a scene, made in code (asphalt.ts): every city material shares it. */
 const asphaltOf = new WeakMap<Scene, RawTexture>();
@@ -276,6 +283,7 @@ export function cityMaterial(
 	m.setFloat('pixel', 0.0015);
 	m.setFloat('clock', 0);
 	m.setVector4('shipHit', new Vector4(0, 0, 0, 0));
+	m.setVector4('atmos', atmosOf(look));
 	return m;
 }
 
@@ -852,13 +860,14 @@ function signMesh(
 		{ vertexSource: SIMPLE_VERTEX, fragmentSource: SIGN_FRAGMENT },
 		{
 			attributes: ['position', 'uv', 'color'],
-			uniforms: ['world', 'viewProjection', 'eye', 'haze', 'hazeRange'],
+			uniforms: ['world', 'viewProjection', 'eye', 'haze', 'hazeRange', 'atmos'],
 			samplers: ['atlas']
 		}
 	);
 	m.setTexture('atlas', signAtlas(scene));
 	m.setVector3('haze', new Vector3(...look.haze));
 	m.setVector3('hazeRange', new Vector3(...look.hazeRange));
+	m.setVector4('atmos', atmosOf(look));
 	coplanar(m, 'sign');
 	mesh.material = m;
 	return mesh;
