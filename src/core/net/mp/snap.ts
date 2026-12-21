@@ -1,7 +1,7 @@
 /**
  * The snapshot, packed (#1556, spec section 4.5): the room's tick, then each
  * posed seat's id, its pose's tick, its body (#1607), its form and transform
- * (#1644), position and orientation, then 1 and the parked craft's form,
+ * (#1644) and planted stance (#2244), position and orientation, then 1 and the parked craft's form,
  * transform, position and orientation for a pilot on foot, or 0 (#1737), as
  * one list of numbers. The flag also carries a pilot's stance (#2348): 2 more
  * crouched, 4 more in the air, so a crouch or a jump costs no number.
@@ -9,10 +9,10 @@
 import type { Form } from '../../guardian/mode';
 import type { ParkedCraft, PilotStance, SeatBody, Snap } from './messages';
 
-/** Numbers each seat takes: id, the pose's tick, its body, form, progress, stand, x, y, z, qx, qy, qz, qw, and the parked flag. */
-const PER_SEAT = 14;
-/** Numbers a parked craft adds (#1737): form, progress, stand, x, y, z, qx, qy, qz, qw. */
-const PER_PARKED = 10;
+/** Numbers each seat takes: id, the pose's tick, its body, form, progress, stand, park (#2244), x, y, z, qx, qy, qz, qw, and the parked flag. */
+const PER_SEAT = 15;
+/** Numbers a parked craft adds (#1737): form, progress, stand, park (#2244), x, y, z, qx, qy, qz, qw. */
+const PER_PARKED = 11;
 /** The body as a number on the wire (#1607): its index here. */
 const BODIES: readonly SeatBody[] = ['craft', 'pilot'];
 /** The form as a number on the wire (#1644): its index here. */
@@ -34,6 +34,7 @@ export function encodeSnap(snap: Snap): number[] {
 			FORMS.indexOf(p.form),
 			p.progress,
 			p.stand,
+			p.park,
 			p.x,
 			p.y,
 			p.z,
@@ -45,7 +46,19 @@ export function encodeSnap(snap: Snap): number[] {
 		);
 		const k = p.parked;
 		if (k)
-			out.push(FORMS.indexOf(k.form), k.progress, k.stand, k.x, k.y, k.z, k.qx, k.qy, k.qz, k.qw);
+			out.push(
+				FORMS.indexOf(k.form),
+				k.progress,
+				k.stand,
+				k.park,
+				k.x,
+				k.y,
+				k.z,
+				k.qx,
+				k.qy,
+				k.qz,
+				k.qw
+			);
 	}
 	return out;
 }
@@ -59,31 +72,32 @@ export function decodeSnap(data: readonly number[]): Snap | null {
 	let at = 2;
 	for (let i = 0; i < count; i++) {
 		if (at + PER_SEAT > data.length) return null;
-		const [id, t, b, f, progress, stand, x, y, z, qx, qy, qz, qw, flag] = data.slice(
+		const [id, t, b, f, progress, stand, park, x, y, z, qx, qy, qz, qw, flag] = data.slice(
 			at,
 			at + PER_SEAT
 		) as number[];
 		at += PER_SEAT;
 		const body = BODIES[b!];
 		const form = FORMS[f!];
-		if (!body || !form || !unit(progress!) || !unit(stand!)) return null;
+		if (!body || !form || !unit(progress!) || !unit(stand!) || !unit(park!)) return null;
 		if (!(FLAGS as readonly number[]).includes(flag!)) return null;
 		const stance: PilotStance | undefined =
 			flag! & STANCE_BITS.crouch ? 'crouch' : flag! & STANCE_BITS.air ? 'air' : undefined;
 		let parked: ParkedCraft | undefined;
 		if (flag! & PARKED) {
 			if (at + PER_PARKED > data.length) return null;
-			const [kf, kp, ks, kx, ky, kz, kqx, kqy, kqz, kqw] = data.slice(
+			const [kf, kp, ks, kk, kx, ky, kz, kqx, kqy, kqz, kqw] = data.slice(
 				at,
 				at + PER_PARKED
 			) as number[];
 			at += PER_PARKED;
 			const kform = FORMS[kf!];
-			if (!kform || !unit(kp!) || !unit(ks!)) return null;
+			if (!kform || !unit(kp!) || !unit(ks!) || !unit(kk!)) return null;
 			parked = {
 				form: kform,
 				progress: kp!,
 				stand: ks!,
+				park: kk!,
 				x: kx!,
 				y: ky!,
 				z: kz!,
@@ -101,6 +115,7 @@ export function decodeSnap(data: readonly number[]): Snap | null {
 				form,
 				progress: progress!,
 				stand: stand!,
+				park: park!,
 				x: x!,
 				y: y!,
 				z: z!,

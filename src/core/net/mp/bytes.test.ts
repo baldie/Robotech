@@ -10,8 +10,11 @@ import { snapBytes, upBytesPerSecond, wireBytes, withRepeats } from './bytes';
  * The spec's goal by phase 8 is 10 KB/s down and 3 KB/s up per client at 8.
  */
 const BUDGET = {
-	/** A snapshot for 2 seats: 312 bytes measured. */
-	snap2: 344,
+	/**
+	 * A snapshot for 2 seats: 312 bytes measured; 344 by #2216, the budget's
+	 * edge; 348 once each seat packs its legs' planted stance (#2244), plus 10%.
+	 */
+	snap2: 383,
 	/** A snapshot for 8 seats: 1,174 bytes measured. */
 	snap8: 1292,
 	/** Up, a second, one client on an ordered, reliable pipe: 24,351 bytes measured. */

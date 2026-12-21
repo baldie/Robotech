@@ -97,6 +97,7 @@ describe('the snapshot packs and unpacks (#1556)', () => {
 					form: 'fighter',
 					progress: 0,
 					stand: 0,
+					park: 0,
 					x: 12.5,
 					y: -3.25,
 					z: 4e3,
@@ -114,6 +115,7 @@ describe('the snapshot packs and unpacks (#1556)', () => {
 					form: 'fighter',
 					progress: 0,
 					stand: 0,
+					park: 0,
 					x: -1,
 					y: 0,
 					z: 1e-3,
@@ -151,6 +153,7 @@ describe('the snapshot packs and unpacks (#1556)', () => {
 			form: 'guardian' as const,
 			progress: 1,
 			stand: 0,
+			park: 0,
 			x: 1,
 			y: 2,
 			z: 3,
@@ -180,7 +183,7 @@ describe('the snapshot packs and unpacks (#1556)', () => {
 		expect(back).toEqual(stances);
 		expect(back?.players[2]!.pose).not.toHaveProperty('stance');
 		// A flag that is no stance, or crouched and in the air at once, is no snapshot.
-		const flagAt = 2 + 13;
+		const flagAt = 2 + 14; // the seat's last number, after `park` (#2244)
 		for (const bad of [6, 7, 8, 0.5, -1]) {
 			const broken = [...encodeSnap({ tick: 1, players: [{ id: 1, pose: base }] })];
 			broken[flagAt] = bad;
@@ -193,9 +196,9 @@ describe('the snapshot packs and unpacks (#1556)', () => {
 		const forms: Snap = {
 			tick: 60,
 			players: [
-				{ id: 1, pose: { ...base, form: 'fighter', progress: 0, stand: 0 } },
-				{ id: 2, pose: { ...base, form: 'guardian', progress: 1, stand: 0 } },
-				{ id: 3, pose: { ...base, form: 'battloid', progress: 1, stand: 1 } }
+				{ id: 1, pose: { ...base, form: 'fighter', progress: 0, stand: 0, park: 0 } },
+				{ id: 2, pose: { ...base, form: 'guardian', progress: 1, stand: 0, park: 0 } },
+				{ id: 3, pose: { ...base, form: 'battloid', progress: 1, stand: 1, park: 0 } }
 			]
 		};
 		const back = decodeSnap(structuredClone(encodeSnap(forms)));
@@ -208,9 +211,9 @@ describe('the snapshot packs and unpacks (#1556)', () => {
 		const midway: Snap = {
 			tick: 61,
 			players: [
-				{ id: 1, pose: { ...base, form: 'guardian', progress: 0.375, stand: 0 } },
-				{ id: 2, pose: { ...base, form: 'battloid', progress: 1, stand: 0.625 } },
-				{ id: 3, pose: { ...base, form: 'fighter', progress: 0.25, stand: 0 } }
+				{ id: 1, pose: { ...base, form: 'guardian', progress: 0.375, stand: 0, park: 0 } },
+				{ id: 2, pose: { ...base, form: 'battloid', progress: 1, stand: 0.625, park: 0 } },
+				{ id: 3, pose: { ...base, form: 'fighter', progress: 0.25, stand: 0, park: 0 } }
 			]
 		};
 		const back = decodeSnap(structuredClone(encodeSnap(midway)));
@@ -225,10 +228,15 @@ describe('the snapshot packs and unpacks (#1556)', () => {
 	it('refuses a snapshot in the old shape, with no form, and a form or transform out of range (#1644)', () => {
 		// Version 3's seat: id, tick, body, x, y, z, qx, qy, qz, qw.
 		expect(decodeSnap([5, 1, 1, 900, 0, 12.5, -3.25, 4e3, 0, 0.7071, 0, 0.7071])).toBeNull();
-		const one = (form: number, progress: number, stand: number) =>
-			decodeSnap([5, 1, 1, 900, 0, form, progress, stand, 12.5, -3.25, 4e3, 0, 0, 0, 1, 0]);
+		const one = (form: number, progress: number, stand: number, park = 0) =>
+			decodeSnap([5, 1, 1, 900, 0, form, progress, stand, park, 12.5, -3.25, 4e3, 0, 0, 0, 1, 0]);
 		// Version 5's seat, with no parked flag (#1737): refused.
-		expect(decodeSnap([5, 1, 1, 900, 0, 1, 1, 0, 12.5, -3.25, 4e3, 0, 0, 0, 1])).toBeNull();
+		expect(decodeSnap([5, 1, 1, 900, 0, 1, 1, 0, 0, 12.5, -3.25, 4e3, 0, 0, 0, 1])).toBeNull();
+		// Version 7's seat, with no planted stance (#2244): refused.
+		expect(decodeSnap([5, 1, 1, 900, 0, 1, 1, 0, 12.5, -3.25, 4e3, 0, 0, 0, 1, 0])).toBeNull();
+		expect(one(1, 1, 0, 1)?.players[0]?.pose.park).toBe(1);
+		expect(one(1, 1, 0, 1.5)).toBeNull();
+		expect(one(1, 1, 0, -0.5)).toBeNull();
 		expect(one(1, 1, 0)?.players[0]?.pose.form).toBe('guardian');
 		expect(one(3, 1, 0)).toBeNull();
 		expect(one(-1, 1, 0)).toBeNull();
@@ -242,6 +250,7 @@ describe('the snapshot packs and unpacks (#1556)', () => {
 			form: 'guardian' as const,
 			progress: 1,
 			stand: 0,
+			park: 0,
 			x: -884.5,
 			y: 7.9,
 			z: -57.2,

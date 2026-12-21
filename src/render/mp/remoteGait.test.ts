@@ -15,6 +15,7 @@ function at(tick: number, x: number, z: number, facing = 0, more: Partial<Pose> 
 		form: 'fighter',
 		progress: 0,
 		stand: 0,
+		park: 0,
 		x,
 		y: 0,
 		z,
