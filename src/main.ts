@@ -524,6 +524,7 @@ import {
 	cityRulesData,
 	createLoopback,
 	createNetClient,
+	shotCarSide,
 	shotHull,
 	shotKills,
 	shotStore,
@@ -1784,13 +1785,23 @@ function spareStage(): StartStage[] {
 	if (deck) return [{ kind: 'spareDeck', aboard: deck === 'aboard' }];
 	return spareStaged(search) ? [{ kind: 'spare' }] : [];
 }
+/**
+ * `?shotcarside=N` (#2356, capture only; `sim`): a Battloid stood up by
+ * `?at=backtohull` moved N m across the nearest car, to lift it. On the title's
+ * start, not `?at=chase` (no Battloid stands there).
+ */
+function carSideStage(): StartStage[] {
+	const ahead = shotCarSide(search);
+	return ahead ? [{ kind: 'carside', ahead }] : [];
+}
 /** `?shotgrab=<m>` (#2395, capture only; `sim`): one grunt that far in front of the craft, to grab, on any start. */
 function grabStage(): StartStage[] {
 	const ahead = shotGrab(search);
 	return ahead === null ? [] : [{ kind: 'foes', count: 1, ahead }];
 }
 function chaseStages(): StartStage[] {
-	if (!startChase) return [];
+	// Off `?at=chase`, the one pose that needs a Battloid already stood up (#2356).
+	if (!startChase) return carSideStage();
 	const stages: StartStage[] = [];
 	const repair = repairPoseKind(search);
 	if (repair) {
@@ -2741,6 +2752,27 @@ function grappleFelt(step: ReturnType<typeof stepRun>) {
 function gripReach(grip: Grip, tuning: GrappleTuning) {
 	const foe = foeById(run, grip.foe);
 	return foe ? { amount: gripHands(grip, tuning), target: foe.position, lean: 0 } : null;
+}
+/** The Battloid's hand on the car it carries (#2356): the reach's arm (#701) out to it, where core holds it. Read only. */
+function carryReach(id: number) {
+	const car = run.cars?.find((c) => c.id === id);
+	return car ? { amount: 1, target: { x: car.x, y: car.y + 0.8, z: car.z }, lean: 0 } : null;
+}
+/**
+ * The car lifted, set down, hurled or let fall (#2356): the metal's clang,
+ * the hurl's whoosh, and the camera's kick. Core decided each on the tick
+ * (`RunStep.carried`); a car's landing thuds through `slammed` with the
+ * grapple's. Counted for a headless check: body data-carried.
+ */
+function carryFelt(step: ReturnType<typeof stepRun>) {
+	const c = step.carried;
+	if (!c) return;
+	const ear = bodyAt(run);
+	const d = Math.hypot(c.at.x - ear.x, c.at.y - ear.y, c.at.z - ear.z);
+	if (c.kind === 'hurl') engineSound.flyby();
+	else cityAudio?.hear([{ event: 'carHit', distance: d }]);
+	thud = kick(thud, c.kind === 'hurl' ? GRAPPLE_FELT.shake.throw : GRAPPLE_FELT.shake.grab);
+	document.body.dataset['carried'] = c.kind;
 }
 /** Since the last frame (#813): the cars that blew up, and the buildings' changes, for the frame's star and sound. */
 const carBlasts: Vec3[] = [];
@@ -4607,6 +4639,8 @@ engine.runRenderLoop(() => {
 		if (step.acquired) marker.acquire();
 		// The grapple (#2313, #2355): core decided each moment on the tick; this only hears and shakes it.
 		grappleFelt(step);
+		// The car carried and hurled (#2356): the same, for its own moments.
+		carryFelt(step);
 		// A fly-by (#1382, core/flight/flyby): the fighter fast past a building's side,
 		// decided on the tick; the whoosh only answers it. Counted for a headless check.
 		if (step.flyby) {
@@ -5057,6 +5091,7 @@ engine.runRenderLoop(() => {
 	if (holeOpen !== holeShown) {
 		holeShown = holeOpen;
 		game.mission.breachOpen(holeOpen);
+		game.spaceDressBreach(holeOpen);
 	}
 	// The wounded intruder trails smoke from the first hit until it is through the breach.
 	const flier = run.mission.intruder;
@@ -5854,18 +5889,20 @@ engine.runRenderLoop(() => {
 						reach:
 							run.mode.grip && rules.guardian.tuning.grapple
 								? gripReach(run.mode.grip, rules.guardian.tuning.grapple)
-								: run.mode.reach && rules.guardian.tuning.reach
-									? {
-											amount: reachArm(run.mode.reach, rules.guardian.tuning.reach),
-											target: run.mode.reach.target.hand,
-											lean: reachLean(
-												run.mode.reach,
-												pose.position,
-												rotateVector(pose.orientation, { x: 0, y: 0, z: 1 }),
-												rules.guardian.tuning.reach
-											)
-										}
-									: null,
+								: run.mode.carry
+									? carryReach(run.mode.carry.car)
+									: run.mode.reach && rules.guardian.tuning.reach
+										? {
+												amount: reachArm(run.mode.reach, rules.guardian.tuning.reach),
+												target: run.mode.reach.target.hand,
+												lean: reachLean(
+													run.mode.reach,
+													pose.position,
+													rotateVector(pose.orientation, { x: 0, y: 0, z: 1 }),
+													rules.guardian.tuning.reach
+												)
+											}
+										: null,
 						canopy: run.mode.canopy,
 						out: pilotOut,
 						plume: guardianCode.core.footThrust(

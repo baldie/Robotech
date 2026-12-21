@@ -156,6 +156,21 @@ import {
 	type GrappleTuning
 } from './guardian/grapple';
 import {
+	burdened,
+	heldCar,
+	hurl,
+	hurledDown,
+	liftCar,
+	setDownAt,
+	soaks,
+	stepHurled,
+	strikeDamage,
+	struckBy,
+	type CarryTuning,
+	type Hurled,
+	type LiftCandidate
+} from './guardian/carry';
+import {
 	alignWindowReach,
 	playsCutScenes,
 	startWindowCut,
@@ -360,6 +375,7 @@ import {
 	createDeath,
 	fireOnMachine,
 	pilotKiller,
+	segmentDistance,
 	type Kneeling,
 	hullStruck,
 	pilotKilled,
@@ -951,6 +967,8 @@ export interface Run {
 	readonly drive?: Drive | null;
 	/** The cars the player has moved this run (#810), where each was left. Absent: none. */
 	readonly cars?: readonly MovedCar[];
+	/** Cars a Battloid hurled (#2356, guardian/carry), in the air. Absent: none. */
+	readonly hurled?: readonly Hurled[];
 	/**
 	 * The street props a driven car has broken this run (#1343), by id
 	 * (`rules.drive.props`): out of its way from then on. Absent: none.
@@ -1342,6 +1360,8 @@ export interface RunStep {
 	 * foe a thrown one knocked down. Absent: none.
 	 */
 	readonly slammed?: readonly Slam[];
+	/** What the Battloid did with a car this step (#2356, guardian/carry). Absent: nothing. */
+	readonly carried?: CarryEvent;
 	/**
 	 * The fighter went fast past a building's side this step (#1382,
 	 * flight/flyby): once per pass, for the whoosh. Absent: no pass.
@@ -1703,12 +1723,16 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	// Every body has moved: one contact step (#971 S3), before anything fires.
 	// ...and the green Rau's body and limbs follow its thrust (#2045), drawn only.
 	// ...and the foes a Battloid has hold of are held, fly or come down (#2313).
-	const escorted = grappledFoes(
-		foesPosed(
-			contactStep(
-				talked(commanded(glassBroken(stepEscorts(led, glazed)), rules), knocked, rules),
-				run,
-				knocked,
+	// ...and the car in a Battloid's hands is held, and hurled ones fly or come down (#2356).
+	const escorted = carriedCars(
+		grappledFoes(
+			foesPosed(
+				contactStep(
+					talked(commanded(glassBroken(stepEscorts(led, glazed)), rules), knocked, rules),
+					run,
+					knocked,
+					rules
+				),
 				rules
 			),
 			rules
@@ -1719,9 +1743,11 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const step = rules.beacon
 		? barraged(strike(escorted, rules.beacon, rules, occludersOf(rules)), was.beacon, rules.beacon)
 		: escorted;
+	// Both hands on a car (#2356): the gun and the missiles are quiet, as is the step that hurled it.
+	const armed = was.mode?.carry || step.run.mode?.carry ? unarmed(input) : input;
 	const fought = scavenge(
 		backblast(
-			reckon(launch(gunBroken(fire(step, input, rules, sight), rules), input, rules), rules),
+			reckon(launch(gunBroken(fire(step, armed, rules, sight), rules), armed, rules), rules),
 			rules
 		),
 		rules
@@ -1956,7 +1982,13 @@ export function movedStruck(step: RunStep, rules: RunRules): RunStep {
 		rounds.push({ from: shot.from, to: shot.to, travelMs: shot.travelMs, damage: fire.foeRound });
 	for (const at of step.intruderFire?.blasts ?? [])
 		bursts.push({ at, reach: fire.burstReach, damage: fire.burstDamage });
-	const booked = kit.code.aimAtCars(kit.cars, run.cars, driving, rounds, bursts, run.clock);
+	// The car in a Battloid's hands takes fire by the cone ahead (#2356, `carSoaks`), and one in the air none.
+	const carried = run.mode?.carry?.car;
+	const aimable =
+		carried === undefined && !run.hurled?.length
+			? run.cars
+			: run.cars?.filter((c) => c.id !== carried && !run.hurled?.some((h) => h.car === c.id));
+	const booked = kit.code.aimAtCars(kit.cars, aimable, driving, rounds, bursts, run.clock);
 	const all = booked.length ? [...(run.carStrikes ?? []), ...booked] : (run.carStrikes ?? []);
 	const landed = kit.code.landStrikes(run.cars, all, run.clock, driving);
 	if (!booked.length && !landed.struck.length) return step;
@@ -1966,7 +1998,7 @@ export function movedStruck(step: RunStep, rules: RunRules): RunStep {
 		carStrikes: landed.pending
 	};
 	return landed.struck.length
-		? { ...step, run: next, cars: landed.struck }
+		? { ...step, run: next, cars: [...(step.cars ?? []), ...landed.struck] }
 		: { ...step, run: next };
 }
 
@@ -2719,6 +2751,15 @@ export interface GrappleEvent {
 	readonly at: Vec3;
 }
 
+/**
+ * What the Battloid did with a car this step (#2356): lifted it, set it down,
+ * hurled it, or let it fall (no longer a Battloid on its feet, the car blown).
+ */
+export interface CarryEvent {
+	readonly kind: 'lift' | 'down' | 'hurl' | 'drop';
+	readonly at: Vec3;
+}
+
 /** A foe brought down hard this step (#2313, #2355). */
 export interface Slam {
 	/** Where it came down. */
@@ -2741,6 +2782,9 @@ export type UseOffer =
 	// Battloid's grapple (#2313): a foe in front within arm's reach, and the mash once it has hold.
 	| 'grab'
 	| 'wrestle'
+	// A car in front to lift (#2356), and the one in its hands to set down (Fire hurls it).
+	| 'lift'
+	| 'carry'
 	| 'pick'
 	| 'board'
 	| 'alight'
@@ -2978,9 +3022,13 @@ export function useOffer(run: Run, rules: RunRules): UseOffer {
 	if (run.mode.reach) return null;
 	// The grapple (#2313): in a grip, mash it; a foe in front within arm's reach, grab it.
 	if (run.mode.grip) return 'wrestle';
+	// A car in its hands (#2356): the press sets it down (the trigger hurls it).
+	if (run.mode.carry) return 'carry';
 	if (grabNow(run, rules)) return 'grab';
 	// A pickup in front (#701).
 	if (reachNow(run, rules)) return 'reach';
+	// A car in front (#2356): lift it.
+	if (liftNow(run, rules) !== null) return 'lift';
 	// The hangar's lift (#1258): green, the hold rides; riding, nobody gets out.
 	const deck = spacyUse(run, rules);
 	if (deck === 'tap') return 'lower';
@@ -4332,9 +4380,19 @@ function reckon(step: RunStep, rules: RunRules): RunStep {
 	// A ram's (#903) did already, in the contact step.
 	if (hit?.down && !step.ram)
 		run = applyHit(run, { victim: { kind: 'machine' }, damage: 0, source: null }, rules).run;
-	const shots = step.intruderFire?.shots ?? [];
+	let shots = step.intruderFire?.shots ?? [];
 	// The Destroid's rounds (#927) land as the foes' shells do on whoever is under them.
-	const blasts = [...(step.intruderFire?.blasts ?? []), ...(step.beacon?.landed ?? [])];
+	let blasts: readonly Vec3[] = [
+		...(step.intruderFire?.blasts ?? []),
+		...(step.beacon?.landed ?? [])
+	];
+	// A car held in front (#2356): what comes from ahead lands on it, until it is emptied.
+	let soaked: CarStruck[] = [];
+	if (run.mode?.carry && playerModeOf(run) === 'battloid') {
+		const s = carSoaks(run, shots, blasts, tuning, rules);
+		({ run, shots, blasts } = s);
+		soaked = s.struck;
+	}
 	// What its rounds and shells stop on (#971 S2): a wall, a deck, a car between shields you.
 	const occluders = occludersOf(rules);
 	let parked = step.parked ?? null;
@@ -4389,11 +4447,13 @@ function reckon(step: RunStep, rules: RunRules): RunStep {
 	}
 	if (run === step.run && hit === step.hit) return step;
 	const hull = run.death.hits > before.death.hits || !!step.death?.hull;
+	const cars = soaked.length ? { cars: [...(step.cars ?? []), ...soaked] } : {};
 	const mia = (!!run.death.mia && !before.death.mia) || !!step.death?.mia;
 	return {
 		...step,
 		run,
 		hit,
+		...cars,
 		...(hull || mia ? { death: { hull, mia } } : {}),
 		...(parked ? { parked } : {})
 	};
@@ -4679,6 +4739,15 @@ function placed(run: Run, input: RunInput, rules: RunRules): { run: Run; input: 
 	return { run: next, input: quiet };
 }
 
+/** `input` with the gun's trigger and the missiles quiet, each still read once (#2356). */
+function unarmed(input: RunInput): RunInput {
+	return {
+		...input,
+		fire: () => (input.fire?.(), false),
+		missile: () => (input.missile?.(), false)
+	};
+}
+
 /** Where the player stands: the pilot's soles on foot, else under the machine (its feet, or its wheels). */
 function solesAt(run: Run, rules: RunRules): Vec3 {
 	const p = bodyAt(run);
@@ -4826,6 +4895,8 @@ export function grabNow(run: Run, rules: RunRules): GrabOffer | null {
 		return null;
 	if (mode.grip || mode.reach || mode.form !== 'battloid' || mode.stand < 1 || !mode.grounded)
 		return null;
+	// Both hands on a car (#2356): nothing else is grabbed.
+	if (mode.carry) return null;
 	const foes = foesOf(run).flatMap((f, k) =>
 		f && !f.grappled && !f.drop
 			? [{ id: idOf(f, k), slot: k, position: f.position, role: f.role ?? 'armour' }]
@@ -4845,6 +4916,16 @@ function planted(intent: InputIntent, mode: ModeState): InputIntent {
 		hop: false,
 		...(g ? { ground: { ...g, strafe: 0 } } : {})
 	};
+}
+
+/** A car in its hands (#2356, guardian/carry): the walk slowed, no dash and no hop. */
+function laden(
+	intent: InputIntent,
+	mode: ModeState,
+	guardian: { tuning: GuardianTuning }
+): InputIntent {
+	const t = guardian.tuning.carry;
+	return mode.carry && t ? burdened(intent, t) : intent;
 }
 
 /** `mode` with no grip (#2313). */
@@ -4942,6 +5023,294 @@ function gripStep(
 		craft,
 		event: { kind: 'grab', at: foe.position }
 	};
+}
+
+/**
+ * The car the Use would lift now (#2356, guardian/carry): with the carry on, a
+ * Battloid stood on its feet, its hands free, the nearest car on the street
+ * in front within reach. Not one already gone (blown to rubble, cleared off,
+ * blown up where it was left) or burning where the city parked it (its fuse
+ * is the street kit's, not core's), nor one in the air.
+ */
+export function liftNow(run: Run, rules: RunRules): number | null {
+	const guardian = rules.guardian;
+	const tuning = guardian?.tuning.carry;
+	const kit = rules.drive;
+	const mode = run.mode;
+	if (!guardian || !tuning || !kit || !mode || run.drive || run.death.mia) return null;
+	if (playerModeOf(run) !== 'battloid') return null;
+	if (!flying(run.mission)) return null;
+	if (mode.carry || mode.grip || mode.reach || mode.stand < 1) return null;
+	if (!mode.grounded) return null;
+	const at = run.craft.position;
+	const soles =
+		at.y - tuningAt(guardian.tuning, mode.stand, mode.park, mode.crouch ?? 0).footHeight;
+	const moved = run.cars?.length ? new Map(run.cars.map((m) => [m.id, m])) : null;
+	const flying_ = run.hurled ?? [];
+	const near: LiftCandidate[] = [];
+	for (const parked of kit.cars) {
+		const m = moved?.get(parked.id);
+		const c = m ?? parked;
+		if (Math.abs(c.x - at.x) > tuning.reach || Math.abs(c.z - at.z) > tuning.reach) continue;
+		if (m ? m.blown : ['gone', 'burning'].includes(kit.condition(parked.id))) continue;
+		if (flying_.some((h) => h.car === parked.id)) continue;
+		near.push({ id: parked.id, x: c.x, y: c.y, z: c.z });
+	}
+	return near.length ? liftCar(at, soles, headingOf(run.craft), near, tuning) : null;
+}
+
+/** `mode` with no car in its hands (#2356). */
+function uncarried(mode: ModeState): ModeState {
+	if (mode.carry === undefined) return mode;
+	const next: { -readonly [K in keyof ModeState]: ModeState[K] } = { ...mode };
+	delete next.carry;
+	return next;
+}
+
+/** The street's height under `p` (#2356): the first floor below a probe just over it, or `p.y` with none. */
+function groundUnder(rules: RunRules, p: Vec3): number {
+	const ground = rules.guardian?.ground;
+	if (!ground) return p.y;
+	const probe = { x: p.x, y: p.y + 3, z: p.z };
+	const drop = heightAbove(ground, probe);
+	return Number.isFinite(drop) ? probe.y - drop : p.y;
+}
+
+/** `cars` with the car `id` changed by `f`; `cars` itself when it is not there. */
+function withCar(
+	cars: readonly MovedCar[] | undefined,
+	id: number,
+	f: (car: MovedCar) => MovedCar
+): readonly MovedCar[] {
+	if (!cars?.some((c) => c.id === id)) return cars ?? [];
+	return cars.map((c) => (c.id === id ? f(c) : c));
+}
+
+/**
+ * The Battloid and a car this step (#2356, guardian/carry), before it steps:
+ * a press with a car in front lifts it; with one in its hands, the trigger
+ * (let go since the lift) hurls it, and a press sets it down. It falls where
+ * it is held when the Battloid is no longer on its feet, or the car is blown.
+ */
+function carryStep(
+	run: Run,
+	mode: ModeState,
+	craft: FlightState,
+	pressed: boolean,
+	firing: boolean,
+	lift: number | null,
+	tuning: CarryTuning,
+	grapple: GrappleTuning | null | undefined,
+	rules: RunRules
+): { run: Run; mode: ModeState; event: CarryEvent | null } {
+	const kit = rules.drive;
+	if (!kit) return { run, mode: uncarried(mode), event: null };
+	const heading = headingOf(craft);
+	const walls = wallOf(rules);
+	const carry = mode.carry;
+	if (carry) {
+		const car = run.cars?.find((c) => c.id === carry.car);
+		const at = car ? { x: car.x, y: car.y, z: car.z } : craft.position;
+		const standing =
+			playerModeOf({ foot: run.foot, mode }) === 'battloid' &&
+			mode.grounded &&
+			mode.stand >= 1 &&
+			!run.death.mia;
+		if (!car) return { run, mode: uncarried(mode), event: null };
+		const put = (p: { x: number; y: number; z: number; heading: number }): Run => ({
+			...run,
+			cars: withCar(run.cars, car.id, (c) => ({ ...c, ...p }))
+		});
+		if (car.blown || !standing)
+			return {
+				run: put({ x: car.x, y: groundUnder(rules, at), z: car.z, heading: car.heading }),
+				mode: uncarried(mode),
+				event: { kind: 'drop', at }
+			};
+		if (firing && carry.armed && grapple) {
+			const h = hurl(car.id, at, heading, grapple, tuning, walls);
+			const down = groundUnder(rules, { ...h.flight.to, y: h.flight.to.y + 1 });
+			const flight = { ...h.flight, to: { ...h.flight.to, y: down } };
+			return {
+				run: { ...run, hurled: [...(run.hurled ?? []), { ...h, flight }] },
+				mode: uncarried(mode),
+				event: { kind: 'hurl', at }
+			};
+		}
+		if (pressed) {
+			const held = heldCar(craft.position, heading, tuning, walls);
+			const spot = setDownAt(craft.position, heading, groundUnder(rules, held), tuning, walls);
+			return { run: put(spot), mode: uncarried(mode), event: { kind: 'down', at: spot } };
+		}
+		const armed = carry.armed || !firing;
+		return {
+			run,
+			mode: { ...mode, carry: { ...carry, ms: carry.ms + STEP_MS, armed } },
+			event: null
+		};
+	}
+	if (!pressed || lift === null) return { run, mode, event: null };
+	const parked = kit.cars[lift];
+	if (!parked) return { run, mode, event: null };
+	const now = kit.code.carNow(parked, run.cars);
+	const was = now.health === null ? kit.condition(lift) : 'whole';
+	const held = heldCar(craft.position, heading, tuning, walls);
+	const car: MovedCar = {
+		id: parked.id,
+		...held,
+		health: now.health ?? kit.tuning.classes[parked.cls].health,
+		// A dented car comes up as dented as it was (#1404): it will not start again.
+		dead: now.health === null ? was !== 'whole' : now.dead,
+		...kit.code.fireOf(now)
+	};
+	return {
+		run: { ...run, cars: kit.code.withMoved(run.cars, car) },
+		mode: { ...mode, carry: { car: parked.id, ms: 0, armed: !firing } },
+		event: { kind: 'lift', at: { x: now.x, y: now.y, z: now.z } }
+	};
+}
+
+/**
+ * The car in the Battloid's hands and the cars in the air (#2356,
+ * guardian/carry), once every body has moved: held, it stays in front of the
+ * cockpit as the Battloid turns and walks; hurled, it flies its arc. One that
+ * flies into a foe stops there and strikes it down (`applyHit`: a grunt dies,
+ * the rest take `blow` of their health), the foe stunned. Down, it is a wreck:
+ * emptied, its fuse lit on the step's end (`carFuses`), and blown at once if
+ * it was burning. `slammed` says where, and where a building's face took it.
+ */
+function carriedCars(step: RunStep, rules: RunRules): RunStep {
+	const tuning = rules.guardian?.tuning.carry;
+	const grapple = rules.guardian?.tuning.grapple;
+	let run = step.run;
+	if (!run.mode?.carry && !run.hurled?.length) return step;
+	if (!tuning || !grapple) {
+		const next: { -readonly [K in keyof Run]: Run[K] } = { ...run };
+		delete next.hurled;
+		return { ...step, run: { ...next, mode: next.mode && uncarried(next.mode) } };
+	}
+	const carry = run.mode?.carry;
+	if (carry) {
+		const held = heldCar(run.craft.position, headingOf(run.craft), tuning, wallOf(rules));
+		run = { ...run, cars: withCar(run.cars, carry.car, (c) => ({ ...c, ...held })) };
+	}
+	if (!run.hurled?.length) return run === step.run ? step : { ...step, run };
+	const slammed: Slam[] = [];
+	const hits: { slot: number; damage: number; at: Vec3 }[] = [];
+	const still: Hurled[] = [];
+	for (const h of run.hurled) {
+		const s = stepHurled(h, STEP_MS, grapple, tuning);
+		let at = s.position;
+		let down = s.landed;
+		let struckFoe = false;
+		if (!down) {
+			const foes = allFoes(run).flatMap((f, k) =>
+				f && !f.grappled && !f.drop && leadAlive(f) ? [{ slot: k, position: f.position }] : []
+			);
+			const hit = struckBy(at, foes, grapple, tuning);
+			if (hit) {
+				const foe = allFoes(run)[hit.slot]!;
+				// One too big to hold (#2400: the boss, the siege walker) takes a lighter blow and stands.
+				const role = foe.role ?? 'armour';
+				const holdable = grapple.presses[role] !== undefined;
+				const point = hurledDown(h, grapple, tuning);
+				at = { ...point, y: groundUnder(rules, { ...point, y: Math.max(point.y, at.y) }) };
+				down = true;
+				struckFoe = true;
+				hits.push({
+					slot: hit.slot,
+					at: foe.position,
+					damage: strikeDamage(role, foe.health.max, tuning, slamWhole(foe, rules), holdable)
+				});
+				if (holdable)
+					run = withFoe(run, hit.slot, {
+						...foe,
+						grappled: { phase: 'stunned', ms: 0, wall: false }
+					});
+				slammed.push({ at: foe.position, bowled: true });
+			}
+		}
+		const clock = run.clock;
+		run = {
+			...run,
+			cars: withCar(run.cars, h.car, (c) => {
+				const moved = { ...c, x: at.x, y: at.y, z: at.z };
+				if (!down) return moved;
+				// Down as a wreck: emptied, so it burns and blows (drive/fuse); burning already, it blows now.
+				return {
+					...moved,
+					health: 0,
+					dead: true,
+					...(c.burning ? { burning: { until: Math.min(c.burning.until, clock) } } : {})
+				};
+			})
+		};
+		if (!down) {
+			still.push(s.hurled!);
+			continue;
+		}
+		const face = !struckFoe && h.flight.wall ? h.flight.face : undefined;
+		slammed.push({ at, ...(face ? { wall: face } : {}) });
+	}
+	for (const l of hits)
+		run = applyHit(
+			run,
+			{ victim: { kind: 'foe', index: l.slot }, damage: l.damage, source: l.at },
+			rules
+		).run;
+	const next: { -readonly [K in keyof Run]: Run[K] } = { ...run, hurled: still };
+	if (!still.length) delete next.hurled;
+	return slammed.length
+		? { ...step, run: next, slammed: [...(step.slammed ?? []), ...slammed] }
+		: { ...step, run: next };
+}
+
+/**
+ * Fire from the front on a Battloid holding a car (#2356, guardian/carry
+ * `soaks`): each round and shell from inside the cone ahead lands on the car
+ * instead, until it is emptied. `shots` and `blasts` are what still reach the
+ * machine; `run` has the car's hits worn off it, and `struck` where they
+ * landed. Exported for the tests.
+ */
+export function carSoaks(
+	run: Run,
+	shots: readonly RoamShot[],
+	blasts: readonly Vec3[],
+	death: DeathTuning,
+	rules: RunRules
+): { run: Run; shots: readonly RoamShot[]; blasts: readonly Vec3[]; struck: CarStruck[] } {
+	const tuning = rules.guardian?.tuning.carry;
+	const carry = run.mode?.carry;
+	const car = carry && run.cars?.find((c) => c.id === carry.car);
+	if (!tuning || !car || car.dead || car.health <= 0 || (!shots.length && !blasts.length))
+		return { run, shots, blasts, struck: [] };
+	const at = run.craft.position;
+	const heading = headingOf(run.craft);
+	const middle = { x: car.x, y: car.y, z: car.z };
+	let health = car.health;
+	const struck: CarStruck[] = [];
+	const take = (damage: number, from: Vec3): boolean => {
+		if (health <= 0 || !soaks(at, heading, from, tuning)) return false;
+		health = Math.max(0, health - damage);
+		struck.push(health <= 0 ? { id: car.id, at: middle, died: true } : { id: car.id, at: middle });
+		return true;
+	};
+	// Only what would have reached the machine: a round on its line, a shell within its reach.
+	const rest = shots.filter(
+		(s) =>
+			s.kind !== 'pulse' ||
+			segmentDistance(s.from, s.to, at) > death.craftRadius ||
+			!take(tuning.round * (s.weight ?? 1), s.from)
+	);
+	const open = blasts.filter(
+		(b) => length(sub(b, at)) > death.blastRadius || !take(tuning.shell, b)
+	);
+	if (!struck.length) return { run, shots, blasts, struck };
+	const next = {
+		...run,
+		cars: withCar(run.cars, car.id, (c) => ({ ...c, health, dead: c.dead || health <= 0 }))
+	};
+	return { run: next, shots: rest, blasts: open, struck };
 }
 
 /** A foe in a Battloid's hands (#2355): held, not yet thrown. */
@@ -5084,7 +5453,7 @@ export function reachNow(run: Run, rules: RunRules): ReachTarget | null {
 	const guardian = rules.guardian;
 	const tuning = guardian?.tuning.reach;
 	if (!guardian || !tuning || !run.mode || run.foot || !canKneel(run.mode)) return null;
-	if (run.mode.cover || run.mode.reach) return null;
+	if (run.mode.cover || run.mode.reach || run.mode.carry) return null;
 	const mode = run.mode;
 	const at = run.craft.position;
 	const soles =
@@ -5489,8 +5858,15 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 	// in a grip, every press is the mash's.
 	const gripping = !!run.mode?.grip;
 	const grabFor = offer || fix || reaching || gripping ? null : grabNow(run, rules);
-	const grappling = gripping || !!grabFor;
 	const reach = offer || fix || reaching || grabFor ? null : reachNow(run, rules);
+	// A car (#2356): one in its hands takes every press (it sets it down); a car in front
+	// takes the press after a foe and a pickup.
+	const carrying = !!run.mode?.carry;
+	const liftFor =
+		offer || fix || reaching || gripping || grabFor || reach || carrying
+			? null
+			: liftNow(run, rules);
+	const grappling = gripping || !!grabFor || carrying || liftFor !== null;
 	const handPress = grab === 'pick';
 	// The hangar's lift (#1258): green on its deck at the street, or parked down in the
 	// hall (#1490), a tap gets out (the hold rides it); riding it, nobody gets out.
@@ -5622,6 +5998,14 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 		({ run, mode, craft } = g);
 		grappled = g.event;
 	}
+	// The car (#2356): lifted, carried, set down or hurled.
+	let carried: CarryEvent | null = null;
+	const carryTuning = guardian?.tuning.carry;
+	if (mode && carryTuning && live && !out && (mode.carry || liftFor !== null)) {
+		const c = carryStep(run, mode, craft, pressed, firing, liftFor, carryTuning, grapple, rules);
+		({ run, mode } = c);
+		carried = c.event;
+	}
 	const wheeled = !!wheels && !!mode && !grounded(mode);
 	if (guardian && mode && live && (grounded(mode) || wheeled)) {
 		// Parked, it stands where it was left (#222); a spare rides its lift up (#451).
@@ -5647,7 +6031,9 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 				: guardian.step(
 						mode,
 						craft,
-						out || parked ? PARKED : aimed(planted(intent, mode), mode, sight, guardian),
+						out || parked
+							? PARKED
+							: aimed(laden(planted(intent, mode), mode, guardian), mode, sight, guardian),
 						STEP_MS,
 						guardian.tuning,
 						{
@@ -5753,6 +6139,7 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 			...(onFoot.event ? { foot: onFoot.event } : {}),
 			...(driven?.event ? { drive: driven.event } : {}),
 			...(grappled ? { grapple: grappled } : {}),
+			...(carried ? { carried } : {}),
 			...('death' in fellDead && !run.death.mia ? { death: { hull: false, mia: true } } : {})
 		};
 		const harmed = rammedHarm(stepped, rules);

@@ -54,6 +54,9 @@ const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	// Battloid's grapple (#2313): grab the foe in front, then mash the Use to overpower and throw it.
 	grab: 'Grab',
 	wrestle: 'Mash to throw',
+	// The car (#2356): lift the one in front; carrying it, the press sets it down and Fire hurls it.
+	lift: 'Lift car',
+	carry: 'Set down · Fire: Throw',
 	// The pilot's hand (#918): one item at a time; full, the press swaps (#1254).
 	pick: 'Pick up',
 	// The tram (#932): beside the waiting train, and riding it at a stop.
