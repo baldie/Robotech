@@ -369,11 +369,13 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 			}
 			case 'tree': {
 				const { item, clearAs } = pickTree(rnd);
+				// Where it was drawn (#2274): a tree a park's plan moved spends that spot's draws.
+				const [ax, az] = p.drawnAt ?? [p.x, p.z];
 				const inPark = layout.open.some(
-					(o) => o.kind === 'park' && p.x >= o.x0 && p.x <= o.x1 && p.z >= o.z0 && p.z <= o.z1
+					(o) => o.kind === 'park' && ax >= o.x0 && ax <= o.x1 && az >= o.z0 && az <= o.z1
 				);
-				const shotengai = characterAt(layout, p.x, p.z) === 'shotengai';
-				holdAccentDraws(layout, inPark, shotengai, p.x, p.z, props);
+				const shotengai = characterAt(layout, ax, az) === 'shotengai';
+				holdAccentDraws(layout, inPark, shotengai, ax, az, props);
 				// A median tree off its planter (#1715): its draws and its room spent, none planted.
 				if (p.y === 0 && bareMedian(p.x, p.z)) {
 					clear.add(p.x, p.z, footprint(clearAs, p.size) * 0.8);

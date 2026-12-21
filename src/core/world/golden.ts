@@ -275,11 +275,15 @@ export const AFTER_2274: Partial<Record<keyof typeof GOLDEN, Record<string, stri
 	'macrossCity(31)': { ground: 'b17f23fc:491654', posts: '057b2c3e:706831' }
 };
 
-/** The same (#2274), over PROPS_1045's lists with the new props. */
+/**
+ * The same (#2274), over PROPS_1045's lists with the new props. A moved tree
+ * spends its accent draws where it was drawn (`Prop.drawnAt`), so no street
+ * prop's pick outside the parks and plazas changed.
+ */
 export const PROPS_2274: Partial<
 	Record<keyof typeof PROPS_1045, Partial<Record<'posts' | 'dressing' | 'proxiesJam', string>>>
 > = {
-	'cityLayout(7)': { posts: 'abb4a8ce:707010', dressing: 'a193781a:181787' },
+	'cityLayout(7)': { posts: 'bf1db4d1:706885', dressing: 'cb1fc573:181980' },
 	'macrossCity(7)': { posts: 'f4ecce82:704200', dressing: 'c656eac0:179902' },
-	'macrossCity(31)': { posts: '89525ba7:687988', dressing: '55e7223a:158116' }
+	'macrossCity(31)': { posts: '43c47659:687978', dressing: '50a05895:158169' }
 };

@@ -418,6 +418,12 @@ export interface Prop {
 	readonly height: number;
 	/** Index into PALETTE, for the props that take a body colour. */
 	readonly color: number;
+	/**
+	 * Where a park's or plaza's tree or planter was drawn, before its plan stood
+	 * it on a slot (#2274): the dressing spends that spot's accent draws, so no
+	 * street prop's pick after it moves.
+	 */
+	readonly drawnAt?: readonly [number, number];
 }
 
 /** A raised walkway over a street, between two buildings. */
@@ -720,7 +726,7 @@ const range = (rnd: Rnd, a: number, b: number) => a + (b - a) * rnd();
 const onPlan = (plan: ParkPlan | null, t: number, p: Prop): Prop => {
 	if (!plan) return p;
 	const [x, z] = plantingAt(plan, t);
-	return { ...p, x, z };
+	return { ...p, x, z, drawnAt: [p.x, p.z] };
 };
 const pick = <T>(rnd: Rnd, list: readonly T[]): T => list[Math.floor(rnd() * list.length)]!;
 
