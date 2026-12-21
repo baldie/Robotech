@@ -1,6 +1,6 @@
 {
   "source": "tower-local status line on David's PC",
-  "updated_at": "2026-12-21T11:15:00.329Z",
+  "updated_at": "2026-12-21T11:56:40.622Z",
   "five_hour": null,
   "seven_day": {
     "used_percentage": 12,
@@ -12,21 +12,21 @@
     "scope": "Local Claude Code sessions on David's PC only (Tower, its local builders, reviewers and helper subagents). Cloud scheduled runs (Keel, Mach, Lark, bug loop, cloud builders and reviewers) are not counted: their run logs carry no token usage.",
     "hour_buckets_utc": true,
     "last_24h": {
-      "since": "2026-12-20T11:15:03.637Z",
+      "since": "2026-12-20T11:56:42.024Z",
       "by_agent": {
         "tower": {
-          "input": 1258,
-          "output": 278426,
-          "cache_write": 2626700,
-          "cache_read": 82951164,
-          "messages": 530
+          "input": 1299,
+          "output": 286637,
+          "cache_write": 2691883,
+          "cache_read": 84605146,
+          "messages": 548
         },
         "builders": {
-          "input": 174,
-          "output": 47456,
-          "cache_write": 194781,
-          "cache_read": 11556264,
-          "messages": 82
+          "input": 210,
+          "output": 61598,
+          "cache_write": 295925,
+          "cache_read": 12924499,
+          "messages": 100
         }
       }
     },
@@ -35,18 +35,18 @@
       "basis": "plan week (seven_day.resets_at minus 7 days)",
       "by_agent": {
         "tower": {
-          "input": 1258,
-          "output": 278426,
-          "cache_write": 2626700,
-          "cache_read": 82951164,
-          "messages": 530
+          "input": 1299,
+          "output": 286637,
+          "cache_write": 2691883,
+          "cache_read": 84605146,
+          "messages": 548
         },
         "builders": {
-          "input": 174,
-          "output": 47456,
-          "cache_write": 194781,
-          "cache_read": 11556264,
-          "messages": 82
+          "input": 210,
+          "output": 61598,
+          "cache_write": 295925,
+          "cache_read": 12924499,
+          "messages": 100
         }
       }
     }
