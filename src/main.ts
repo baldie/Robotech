@@ -346,7 +346,11 @@ import { pickTiltAll, pickTouchSplit } from './core/input/touch';
 import { createGunView, DAMAGE_TRACERS, GUN_LOOK, INTRUDER_GUN_LOOK } from './render/gun';
 import { pickGunFx } from './core/gun/fx';
 import { createMissileView } from './render/missiles';
-import { createWingtipTrailsView, pickWingtipTrails } from './render/wingtipTrails';
+import {
+	createWingtipTrailsView,
+	pickWingtipLook,
+	pickWingtipTrails
+} from './render/wingtipTrails';
 import { MISSILE } from './core/missile/missile';
 import { blastPoints } from './core/missile/dumbfire';
 import { bindMissileButton } from './ui/hud/missileButton';
@@ -1507,7 +1511,7 @@ const intruderGunView = createGunView(game.scene, INTRUDER_GUN_LOOK, gunFx);
 const missileView = createMissileView(game.scene, { lowPower: isLowPower() });
 // Cel-inked wingtip condensation ribbons (#2143, Experimental toggle `?wingtiptrails=on`).
 const wingtipTrails = pickWingtipTrails(search)
-	? createWingtipTrailsView(game.scene, { lowPower: isLowPower() })
+	? createWingtipTrailsView(game.scene, { lowPower: isLowPower(), look: pickWingtipLook(search) })
 	: null;
 const graze = createGrazeFeedback(
 	game.scene,
