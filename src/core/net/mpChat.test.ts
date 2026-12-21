@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EXPERIMENTS } from '../experiments';
-import { pickMpChat } from './mpChat';
+import { pickChatDemo, pickMpChat } from './mpChat';
 
 describe('the mpchat switch (#2239, spec section 10)', () => {
 	it('is in Experimental as "Multiplayer: chat", off by default, and its row says it needs mpjoin', () => {
@@ -23,5 +23,16 @@ describe('the mpchat switch (#2239, spec section 10)', () => {
 		expect(pickMpChat('?mpjoin=on&mpchat=off')).toBe(false);
 		expect(pickMpChat('?mpjoin=on&mpchat=on')).toBe(true);
 		expect(pickMpChat('?mpchat=ON&mpjoin=on')).toBe(true);
+	});
+});
+
+describe('the chat demo for captures (#2239, debug only)', () => {
+	it('is off unless asked, shows the log with 1 or on, and opens the field with open', () => {
+		expect(pickChatDemo('')).toBe(false);
+		expect(pickChatDemo('?mpchat=on&mpjoin=on')).toBe(false);
+		expect(pickChatDemo('?mpchatdemo=1')).toBe('log');
+		expect(pickChatDemo('?mpchatdemo=on')).toBe('log');
+		expect(pickChatDemo('?mpchatdemo=open')).toBe('open');
+		expect(pickChatDemo('?mpchatdemo=nope')).toBe(false);
 	});
 });
