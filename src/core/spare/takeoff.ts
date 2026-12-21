@@ -284,3 +284,36 @@ export function stepRoll(
 		airborne: true
 	};
 }
+
+/**
+ * The climb-out (#2279): the steps after the wheels leave the ground, the
+ * flight model's speed held to the roll's own gain, `accel` (`boostAccel` on
+ * boost). That model chases its throttle's speed on a 0.2 s response
+ * (flight/arcade), so from the 70 m/s rotation it would surge some 300 m/s^2;
+ * held here, the speed carries on building as it did on the wheels. `before`
+ * is the craft as the step began, `after` as the flight model moved it; the
+ * step's travel shrinks with its speed, along the same line. Once the model
+ * gains no more than the roll would, the climb-out is over: `climbing` false,
+ * the step as the model gave it, and the flight model has it from then on.
+ */
+export function climbOut(
+	before: FlightState,
+	after: FlightState,
+	boost: boolean,
+	dtMs: number,
+	t: TakeoffTuning = TAKEOFF
+): { readonly craft: FlightState; readonly climbing: boolean } {
+	const cap = before.speed + ((boost ? t.boostAccel : t.accel) * dtMs) / 1000;
+	if (!(after.speed > cap) || after.speed <= 0) return { craft: after, climbing: false };
+	const k = cap / after.speed;
+	const b = before.position,
+		a = after.position;
+	return {
+		craft: {
+			...after,
+			speed: cap,
+			position: { x: b.x + (a.x - b.x) * k, y: b.y + (a.y - b.y) * k, z: b.z + (a.z - b.z) * k }
+		},
+		climbing: true
+	};
+}
