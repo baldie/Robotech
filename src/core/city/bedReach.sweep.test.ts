@@ -127,4 +127,13 @@ describe('bedrooms on foot (#2376)', () => {
 		it(`seed 1, building ${id} floor ${k}: no floor cut off on foot`, () => {
 			expect(cutOff(id, k)).toEqual([]);
 		}, 120_000);
+
+	// A kitchen's dining set near the curved wall did the same (#2399).
+	for (const [id, k] of [
+		[240, 3],
+		[522, 4]
+	] as const)
+		it(`seed 1, building ${id} floor ${k}: the dining set leaves no floor cut off`, () => {
+			expect(cutOff(id, k)).toEqual([]);
+		}, 120_000);
 });
