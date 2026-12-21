@@ -1,0 +1,140 @@
+/* Multiplayer chat, slice 1 (#2239): the log, the field and the phone's chat button.
+ * Decision 0011's Cel cockpit tokens (src/ui/theme.css). Where things sit is a
+ * guess (ui), cheap to change: the log bottom left above the field, the field
+ * under it, both over the flight instruments (chat.ts lifts the block clear of
+ * them), and the button top left under the frame rate, away from the thumbs. */
+
+.mp-chat {
+	position: fixed;
+	left: var(--ui-space-4);
+	right: var(--ui-space-4);
+	bottom: var(--ui-space-4);
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--ui-space-2);
+	pointer-events: none;
+	z-index: 6;
+	font-family: var(--ui-font);
+}
+
+.mp-chat-log {
+	margin: 0;
+	padding: var(--ui-space-2) var(--ui-space-3);
+	list-style: none;
+	max-width: min(26rem, 70vw);
+	background: color-mix(in srgb, var(--ui-fill) 72%, transparent);
+	border-left: var(--ui-line) solid var(--ui-frame);
+	font-size: var(--ui-step--1);
+	line-height: 1.35;
+	color: var(--ui-paper);
+	transition: opacity 600ms;
+}
+
+.mp-chat-log.mp-chat-dim {
+	opacity: 0.35;
+}
+
+.mp-chat-line {
+	overflow-wrap: anywhere;
+}
+
+.mp-chat-dot {
+	display: inline-block;
+	width: 8px;
+	height: 8px;
+	margin-right: 5px;
+	border-radius: 50%;
+	border: var(--ui-ink-width) solid var(--ui-ink);
+	vertical-align: 1px;
+}
+
+/* The name in white with the dot beside it (#1552, #1592): red stays the enemy's. */
+.mp-chat-name {
+	font-weight: var(--ui-weight);
+	color: var(--ui-paper);
+	margin-right: 0.5em;
+}
+
+.mp-chat-text {
+	color: var(--ui-paper);
+}
+
+.mp-chat-slow {
+	margin: 0;
+	padding: var(--ui-space-1) var(--ui-space-3);
+	background: var(--ui-fill);
+	color: var(--ui-amber);
+	font-size: var(--ui-step--1);
+	font-weight: var(--ui-weight);
+	letter-spacing: var(--ui-track);
+	text-transform: uppercase;
+}
+
+.mp-chat-form[hidden],
+.mp-chat-log[hidden] {
+	display: none;
+}
+
+.mp-chat-form {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-2);
+	width: min(36rem, 100%);
+	pointer-events: auto;
+}
+
+.mp-chat-label {
+	color: var(--ui-phos);
+	font-size: var(--ui-step--1);
+	font-weight: var(--ui-weight);
+	letter-spacing: var(--ui-track);
+	text-transform: uppercase;
+}
+
+#mp-chat-field {
+	flex: 1;
+	min-width: 0;
+	min-height: var(--ui-target);
+	padding: 0 var(--ui-space-3);
+	border: var(--ui-line) solid var(--ui-frame);
+	background: var(--ui-fill);
+	color: var(--ui-paper);
+	font: inherit;
+	font-size: var(--ui-step-0);
+}
+
+#mp-chat-field::placeholder {
+	color: var(--ui-phos-dim);
+}
+
+#mp-chat-field:focus-visible {
+	outline: 2px solid var(--ui-amber);
+	outline-offset: 2px;
+}
+
+.mp-chat-open {
+	position: fixed;
+	/* Under the frame rate on the top left: clear of the top right's buttons and the thumbs. */
+	top: calc(var(--ui-space-2) + 3.25rem);
+	left: var(--ui-space-4);
+	min-width: var(--ui-target);
+	min-height: var(--ui-target);
+	padding: 0 var(--ui-space-4);
+	border: var(--ui-line) solid var(--ui-frame);
+	background: var(--ui-fill);
+	color: var(--ui-paper);
+	font: inherit;
+	font-family: var(--ui-font);
+	font-size: var(--ui-step--1);
+	font-weight: var(--ui-weight);
+	letter-spacing: var(--ui-track);
+	text-transform: uppercase;
+	z-index: 7;
+	touch-action: manipulation;
+}
+
+.mp-chat-open:focus-visible {
+	outline: 2px solid var(--ui-amber);
+	outline-offset: 2px;
+}

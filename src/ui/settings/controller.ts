@@ -52,6 +52,13 @@ export interface MenuControllerOptions {
 }
 
 const isMenuKey = (code: string) => (KEYS.menu as readonly string[]).includes(code);
+/** A text field has the keys (#2239): an `<input>` that takes text, or a `<textarea>`. */
+const typingIn = (target: EventTarget | null) =>
+	!!target &&
+	typeof (target as { tagName?: unknown }).tagName === 'string' &&
+	(target as Element).matches?.(
+		'textarea, input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=button])'
+	) === true;
 
 export function createMenuController(options: MenuControllerOptions) {
 	const { dialog, win, focus } = options;
@@ -97,6 +104,8 @@ export function createMenuController(options: MenuControllerOptions) {
 				return;
 			}
 			if (event.repeat || !isMenuKey(event.code) || !settled()) return;
+			// Esc in a text field is the field's (the chat line, #2239): it closes that, not opens this.
+			if (typingIn(event.target)) return;
 			event.preventDefault();
 			show('key');
 		},
