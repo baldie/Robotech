@@ -20,6 +20,7 @@ const UNHAZED: Readonly<Record<string, string>> = {
 	'City window glass': 'a faint tint over the city behind it, which is hazed already',
 	'Tram glass': 'a faint tint over the train, which is hazed already',
 	'City beacons': 'lamps, meant to stay bright at any distance',
+	'City light shafts': 'additive pale light that is the haze made visible, standard since #2338',
 	'wounded smoke': 'the fighter’s own damage trail, always close to the eye',
 	'City shadow': 'shadow-map depth, never drawn as colour',
 	'Last-leg soot': 'wall decals that fade out over the haze’s range themselves (#1710, hazeRange)'

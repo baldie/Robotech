@@ -7,20 +7,11 @@ import {
 	bakeOpenness,
 	heightsOf,
 	opennessOf,
-	paintOpenness,
-	pickCityAo
+	paintOpenness
 } from './ambient';
 import { CONTACT_HEIGHT, CONTACT_TEXEL, CONTACT_WIDTH, contactField } from './contact';
 
 describe('City shading (#2303)', () => {
-	it('is today unless asked, and SSAO falls back to off on a low-power device', () => {
-		expect(pickCityAo('', false)).toBe('off');
-		expect(pickCityAo('?cityao=baked', true)).toBe('baked');
-		expect(pickCityAo('?cityao=ssao', false)).toBe('ssao');
-		expect(pickCityAo('?cityao=ssao', true)).toBe('off');
-		expect(pickCityAo('?cityao=nonsense', false)).toBe('off');
-	});
-
 	/** Two 40 m slabs either side of a 16 m street, along z, at the city's middle. */
 	const canyon = {
 		buildings: [-1, 1].map((side) => ({

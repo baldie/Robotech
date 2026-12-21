@@ -73,7 +73,9 @@
 }
 
 #mp-join::backdrop {
-	background: rgb(0 0 0 / 0.72);
+	/* Dim the title (logo, launch prompt) so the panel reads on its own (#2342). */
+	background: rgb(0 0 0 / 0.9);
+	backdrop-filter: blur(3px);
 }
 
 .mp-join-title {

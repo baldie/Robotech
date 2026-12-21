@@ -1,0 +1,104 @@
+/**
+ * Another player's pilot on foot, its legs (#2348): the walk, run, lean,
+ * crouch-walk and jump the local pilot's stage gives its own pilot
+ * (render/city/footStage), worked out from the drawn poses alone. The pace,
+ * which way it moves and how fast it rises come from how far the interpolated
+ * pose moved since the last frame, in the sender's own ticks; the crouch and
+ * the air from the pose's `stance`, the one thing the motion cannot say. No
+ * animation frame crosses the wire.
+ *
+ * Render only reads: this is the view's own easing, as footStage's is, and it
+ * changes nothing in the run.
+ */
+import { approach } from '../../core/math';
+import type { Pose } from '../../core/net/mp/messages';
+import { PILOT, POSE_JUMP, strideLengthAt } from '../../core/onfoot/pilot';
+import {
+	BREATH_START,
+	easeMoving,
+	easePace,
+	easeTravel,
+	isStill,
+	stepBreath,
+	type BreathState
+} from '../../core/onfoot/pilotRig';
+import type { PilotPose } from '../city/pilotView';
+
+/** Milliseconds a sender tick lasts: the fixed 60 Hz step. */
+const TICK_MS = 1000 / 60;
+/** Seconds the body goes into or out of its jump: footStage's AIR_EASE (#421). */
+const AIR_EASE = 0.08;
+/** Seconds the gait eases over: core/onfoot/pilot's. */
+const GAIT_EASE = 0.12;
+/**
+ * Faster than this (m/s, either way) between two drawn poses is a cut, not a
+ * run: a respawn, a lift's warp, a rejoin. The pilot's sprint is 8.5 m/s.
+ */
+const CUT_SPEED = 20;
+
+export interface RemoteGait {
+	/** The view's pose for the drawn pose `pose`: where it is, and what its legs do. */
+	step(pose: Pose): PilotPose;
+}
+
+export function createRemoteGait(): RemoteGait {
+	let last: Pick<Pose, 'tick' | 'x' | 'y' | 'z'> | null = null;
+	let stride = 0;
+	let gait = 0;
+	let crouch = 0;
+	let air = 0;
+	let vy = 0;
+	let moving = 0;
+	let travel = 0;
+	let pace = 0;
+	let breath: BreathState = BREATH_START;
+	return {
+		step(pose) {
+			const facing = 2 * Math.atan2(pose.qy, pose.qw);
+			const dtMs = last ? (pose.tick - last.tick) * TICK_MS : 0;
+			// A held stall, or the same pose again: the legs hold where they are.
+			if (last && dtMs > 0) {
+				const dt = dtMs / 1000;
+				let vx = (pose.x - last.x) / dt;
+				let vz = (pose.z - last.z) / dt;
+				let rise = (pose.y - last.y) / dt;
+				if (Math.hypot(vx, vz) > CUT_SPEED || Math.abs(rise) > CUT_SPEED) vx = vz = rise = 0;
+				const grounded = pose.stance !== 'air';
+				air = approach(air, grounded ? 0 : 1, dtMs, AIR_EASE);
+				crouch = approach(crouch, pose.stance === 'crouch' ? 1 : 0, dtMs, PILOT.crouchTime / 3);
+				vy = rise;
+				// As core steps the local pilot's (core/onfoot/pilot): the gait toward the
+				// pace over the jog, the stride by the ground covered at that gait's length.
+				const speed = Math.hypot(vx, vz);
+				const gaitTarget = grounded ? Math.min(1, speed / PILOT.jog) : 0.3;
+				gait = approach(gait, gaitTarget, dtMs, GAIT_EASE);
+				if (grounded)
+					stride += (speed / strideLengthAt(crouch, PILOT, Math.max(gait, gaitTarget))) * dt;
+				moving = easeMoving(moving, vx, vz, dtMs);
+				travel = easeTravel(travel, vx, vz, facing, dtMs);
+				pace = easePace(pace, vx, vz, dtMs);
+				breath = stepBreath(breath, isStill(grounded, vx, vz, crouch), dtMs);
+			}
+			last = pose;
+			return {
+				x: pose.x,
+				y: pose.y,
+				z: pose.z,
+				facing,
+				stride,
+				gait,
+				crouch,
+				air,
+				// The air pose reads the rise on the scale it was drawn for (#1008).
+				vy: (vy * POSE_JUMP) / PILOT.jumpSpeed,
+				moving,
+				travel,
+				pace,
+				...(breath.idle > 0 ? { breath: breath.phase, idle: breath.idle } : {}),
+				// The soles' height as the floor (#1737): a jump's floor does not cross the
+				// wire, so a jumping pilot's disc rises with them.
+				floor: pose.y
+			};
+		}
+	};
+}

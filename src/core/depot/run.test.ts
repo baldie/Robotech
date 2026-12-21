@@ -12,6 +12,7 @@ import { boulevardZ, leadRoute } from '../guide/route';
 import { lookRotation, defaultMissionTuning } from '../mission/sequencer';
 import * as onFootCode from '../onfoot';
 import { PILOT } from '../onfoot';
+import { machineFeet } from '../onfoot/shape';
 import { createRun, repairNow, stepRun, type Run, type RunInput, type RunRules } from '../run';
 import type { Vec3 } from '../math';
 import { REPAIR, repairOffer, type Rack } from './repair';
@@ -176,6 +177,30 @@ describe('repair in a run (#446)', () => {
 	});
 });
 
+describe('repair never through a floor (#2359)', () => {
+	/** The pilot's floor `dy` from the street, a slab there for them to stand on. */
+	function floorAt(dy: number) {
+		const slab = box({ x: 0, y: dy - 1, z: 0 }, { x: 5000, y: 1, z: 5000 });
+		return { ...r, foot: { ...r.foot!, world: { near: () => [slab] } } } as RunRules;
+	}
+
+	for (const dy of [-4.5, 10]) {
+		it(`${dy} m from the street, 3 m from the machine on plan: no offer, and a held Use mends nothing`, () => {
+			const rules = floorAt(dy);
+			let run = go(standing(racks[0]!.at), input([0]), 2).run;
+			expect(run.repair!.toolkit).toBe(true);
+			const at = { x: run.craft.position.x + 3, y: dy, z: run.craft.position.z };
+			run = { ...run, foot: onFootCode.createPilot(at, 0) };
+			expect(repairNow(run, rules)).toBeNull();
+			const i = input([0], () => true);
+			for (let k = 0; k < steps; k++) run = stepRun(run, i, rules).run;
+			expect(run.foot!.position.y).toBeCloseTo(dy, 0);
+			expect(run.death.hits).toBe(2);
+			expect(run.repair!.toolkit).toBe(true);
+		});
+	}
+});
+
 describe('repair, wherever David can reach it (#754)', () => {
 	const parked = standing(racks[0]!.at);
 
@@ -184,6 +209,7 @@ describe('repair, wherever David can reach it (#754)', () => {
 		const mode = parked.mode!;
 		const craft = parked.craft;
 		const g = r.guardian!.tuning;
+		const feet = machineFeet(craft, mode, g);
 		let tried = 0;
 		for (let a = 0; a < 360; a += 5) {
 			for (let d = 0; d < 30; d += 0.25) {
@@ -197,7 +223,7 @@ describe('repair, wherever David can reach it (#754)', () => {
 				if (!onFootCode.canBoard(pilot, craft, mode, g)) continue;
 				tried++;
 				expect(
-					repairOffer({ toolkit: true, heldMs: 0 }, racks, at, craft.position, 1),
+					repairOffer({ toolkit: true, heldMs: 0 }, racks, at, feet, 1),
 					`${a} deg, ${d} m`
 				).toBe('repair');
 			}

@@ -18,7 +18,8 @@ const racks: Rack[] = [
 	{ building: 4, at: { x: 100, y: 0, z: 0 } },
 	{ building: 9, at: { x: -300, y: 0, z: 40 } }
 ];
-const craft = { x: 0, y: 6, z: 0 };
+/** The Veritech's feet (#2359): the offer measures height from where it stands. */
+const craft = { x: 0, y: 0, z: 0 };
 
 describe('repairOffer (#446)', () => {
 	it('offers a toolkit beside a standing rack, on its floor, and nothing in the machine', () => {
@@ -41,6 +42,19 @@ describe('repairOffer (#446)', () => {
 		expect(repairOffer(r, racks, { x: 4, y: 0, z: 3 }, craft, 0)).toBeNull();
 		// One at a time: no second toolkit from a rack.
 		expect(repairOffer(r, racks, { x: 100, y: 0, z: 0 }, craft, 2)).toBeNull();
+	});
+
+	it('never through a floor (#2359): not from the bunker room under it, nor from a roof over it', () => {
+		const r = takeToolkit(createRepair());
+		// Beside it on its own floor, a step or a kerb either way.
+		expect(repairOffer(r, racks, { x: 4, y: 1, z: 3 }, craft, 2)).toBe('repair');
+		expect(repairOffer(r, racks, { x: 4, y: -1, z: 3 }, craft, 2)).toBe('repair');
+		// The bunker room, 4.5 m under the street (BUNKER.depth).
+		expect(repairOffer(r, racks, { x: 3, y: -4.5, z: 0 }, craft, 2)).toBeNull();
+		expect(repairOffer(r, racks, { x: 3, y: -10, z: 0 }, craft, 2)).toBeNull();
+		// A roof or an upper floor over the street.
+		expect(repairOffer(r, racks, { x: 3, y: 10, z: 0 }, craft, 2)).toBeNull();
+		expect(repairOffer(r, racks, { x: 3, y: 30, z: 0 }, craft, 2)).toBeNull();
 	});
 });
 
