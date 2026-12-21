@@ -5,9 +5,8 @@ import { PROMETHEUS_DECK } from '../core/intro/launch';
 import {
 	createDeckStrobes,
 	DECK_STROBE_LOOK,
-	deckStrobeLookFor,
+	deckStrobeMarkers,
 	deckStrobeUniforms,
-	pickDeckStrobeSpacing,
 	STROBE_PAIRS
 } from './deckStrobes';
 
@@ -83,45 +82,42 @@ describe('createDeckStrobes', () => {
 	});
 });
 
-describe('deck strobe spacing (#2276, card #2269)', () => {
-	let engine: NullEngine | null = null;
-	afterEach(() => {
-		engine?.dispose();
-		engine = null;
+describe('deck strobe layout (#2339, card #2269)', () => {
+	it('ships Moderate: a quarter fewer metres between pairs and between pulses than the first look', () => {
+		// The first look: 16 pairs, deck wave 0.55 and launch 2.1 lane lengths a second.
+		expect(16 / DECK_STROBE_LOOK.pairs).toBeCloseTo(0.75, 1);
+		expect(0.55 / DECK_STROBE_LOOK.deck.rate).toBeCloseTo(0.75, 2);
+		expect(2.1 / DECK_STROBE_LOOK.launch.rate).toBeCloseTo(0.75, 2);
 	});
 
-	it('is today’s spacing unless the link says moderate or dense', () => {
-		expect(pickDeckStrobeSpacing('')).toBe('current');
-		expect(pickDeckStrobeSpacing('?strobespacing=current')).toBe('current');
-		expect(pickDeckStrobeSpacing('?strobespacing=bogus')).toBe('current');
-		expect(pickDeckStrobeSpacing('?strobespacing=moderate')).toBe('moderate');
-		expect(pickDeckStrobeSpacing('?x=1&strobespacing=DENSE')).toBe('dense');
-	});
-
-	it('closes the gap between pairs by 25 % (moderate) and half (dense)', () => {
-		expect(deckStrobeLookFor('current')).toBe(DECK_STROBE_LOOK);
-		expect(STROBE_PAIRS / deckStrobeLookFor('moderate').pairs).toBeCloseTo(0.75, 1);
-		expect(deckStrobeLookFor('dense').pairs).toBe(STROBE_PAIRS * 2);
-		for (const spacing of ['current', 'moderate', 'dense'] as const) {
-			engine?.dispose();
-			engine = new NullEngine();
-			const look = deckStrobeLookFor(spacing);
-			const view = createDeckStrobes(new Scene(engine), false, look);
-			expect(view.mesh.getTotalIndices() / 3).toBe(look.pairs * 4);
-			view.dispose();
+	it('puts every strobe wholly on the Prometheus deck, none dropped', () => {
+		const markers = deckStrobeMarkers();
+		expect(markers).toHaveLength(STROBE_PAIRS * 2);
+		for (const m of markers) {
+			expect(m.minX).toBeGreaterThanOrEqual(PROMETHEUS_DECK.islandX);
+			expect(m.maxX).toBeLessThanOrEqual(PROMETHEUS_DECK.bowX);
+			expect(m.minZ).toBeGreaterThanOrEqual(PROMETHEUS_DECK.portZ);
+			expect(m.maxZ).toBeLessThanOrEqual(PROMETHEUS_DECK.starboardZ);
 		}
 	});
 
-	it('shortens the pulse interval by the same scale, keeping brightness', () => {
-		for (const phase of ['deck', 'launch'] as const) {
-			const a = deckStrobeUniforms(phase, 1000, false, deckStrobeLookFor('current'));
-			const b = deckStrobeUniforms(phase, 750, false, deckStrobeLookFor('moderate'));
-			const c = deckStrobeUniforms(phase, 500, false, deckStrobeLookFor('dense'));
-			expect(b.wavePos).toBeCloseTo(a.wavePos, 6);
-			expect(c.wavePos).toBeCloseTo(a.wavePos, 6);
-			expect(b.pulse).toBe(a.pulse);
-			expect(c.base).toBe(a.base);
-			expect(c.waveWidth).toBe(a.waveWidth);
+	it('pulls a wider or longer look back onto the deck instead of drawing off it', () => {
+		const wide = deckStrobeMarkers({ ...DECK_STROBE_LOOK, laneHalfWidth: 5000, markerHalfX: 40 });
+		for (const m of wide) {
+			expect(m.minX).toBeGreaterThanOrEqual(PROMETHEUS_DECK.islandX);
+			expect(m.maxX).toBeLessThanOrEqual(PROMETHEUS_DECK.bowX);
+			expect(m.minZ).toBeGreaterThanOrEqual(PROMETHEUS_DECK.portZ);
+			expect(m.maxZ).toBeLessThanOrEqual(PROMETHEUS_DECK.starboardZ);
 		}
+	});
+
+	it('builds the mesh from those same markers', () => {
+		const engine = new NullEngine();
+		const view = createDeckStrobes(new Scene(engine), false);
+		const xs = view.mesh.getVerticesData('position')!.filter((_, i) => i % 3 === 0);
+		expect(Math.min(...xs)).toBeGreaterThanOrEqual(PROMETHEUS_DECK.islandX);
+		expect(Math.max(...xs)).toBeLessThanOrEqual(PROMETHEUS_DECK.bowX);
+		view.dispose();
+		engine.dispose();
 	});
 });

@@ -103,7 +103,15 @@ export const PROMETHEUS_DECK = {
 	/** The island's forward face: the takeoff run starts in front of it. */
 	islandX: shipLength(-290),
 	/** Down the middle of the deck's main width (z 120..220). */
-	z: shipLength(170)
+	z: shipLength(170),
+	/**
+	 * The deck's side edges at their narrowest, the bow section (x -84..-47):
+	 * measured on carrier 1011's mesh (its top-face vertices at y -118 run
+	 * z 135..198 there, wider behind), so a marker between them is on the deck
+	 * at every x between the island and the bow (#2339).
+	 */
+	portZ: shipLength(135),
+	starboardZ: shipLength(198)
 } as const;
 
 /** The shortest run catapultX allows. */
