@@ -110,6 +110,9 @@ export const holdOffer = (offer: ExitOffer) =>
 	offer === 'raise' ||
 	offer === 'plant';
 
+/** The mash's words on touch (#2355), where the prompt itself is tapped. */
+export const TAP_TO_THROW = 'Tap fast to throw';
+
 /**
  * The prompt for this frame, or null (hidden): the glyph, the words, and the
  * ring round the cap while a hold fills (`held`, past a tap) to `fill`.
@@ -120,7 +123,8 @@ export function useView(
 	held: boolean,
 	fill: number
 ): RadialView | null {
-	const label = useLabel(offer);
+	// On touch the prompt is the button (#2355): no key to mash, so it says tap.
+	const label = offer === 'wrestle' && device === 'touch' ? TAP_TO_THROW : useLabel(offer);
 	if (!label) return null;
 	const filling = held && holdOffer(offer);
 	return { fill: filling ? fill : 0, held: filling, key: useGlyph(device), label, ring: filling };

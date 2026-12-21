@@ -7,6 +7,9 @@ import { describe, expect, it } from 'vitest';
 import { defaultGrazeTuning, type Graze } from '../collision/graze';
 import { box, type Box } from '../collision/proxy';
 import { createHealth, isDown, type Tier } from '../combat/damage';
+import { FOE_SHIELDS } from '../combat/foeShield';
+import { boxOccluders } from '../world/occlusion';
+import { headingOf } from '../onfoot/shape';
 import { createArcadeModel } from '../flight/arcade';
 import { defaultTuning } from '../flight/model';
 import type { Lead } from '../guide/lead';
@@ -51,15 +54,21 @@ function rules(grapple: boolean): RunRules {
 	};
 }
 
-/** The player: G on the listed steps, the stand held once to Battloid. */
-function player(script: { g?: readonly number[]; stand?: boolean }): RunInput {
+/** The player: G on the listed steps, the stand held once to Battloid, turning at `yaw` from step `turnFrom`. */
+function player(script: {
+	g?: readonly number[];
+	stand?: boolean;
+	yaw?: number;
+	turnFrom?: number;
+}): RunInput {
 	let step = -1;
 	let held = 0;
 	return {
 		launch: () => false,
 		intent: () => {
 			step++;
-			return { pitch: 0, yaw: 0, roll: 0, throttle: 0.5, boost: false };
+			const yaw = step >= (script.turnFrom ?? 0) ? (script.yaw ?? 0) : 0;
+			return { pitch: 0, yaw, roll: 0, throttle: 0.5, boost: false };
 		},
 		transform: () => false,
 		hold: () => !!script.stand && held++ === 0,
@@ -177,5 +186,103 @@ describe('Battloid grapples and throws, in the run (#2313)', () => {
 		const a = go(run, player({ g: mash(6) }), 90, r).run;
 		const b = go(run, player({ g: mash(6) }), 90, r).run;
 		expect(JSON.stringify(a)).toBe(JSON.stringify(b));
+	});
+});
+
+/** A second foe of `role`, `ahead` m past the first along the throw. */
+function skittle(run: Run, at: { x: number; y: number; z: number }, ahead: number): Run {
+	const pos = { ...at, z: at.z + ahead };
+	const foe: Lead = {
+		id: 8,
+		travelled: 0,
+		position: pos,
+		before: pos,
+		orientation: { x: 0, y: 1, z: 0, w: 0 },
+		moving: false,
+		health: createHealth('heavy'),
+		role: 'officer'
+	};
+	return { ...run, waves: { ...(run.waves ?? ({} as never)), escorts: [foe] }, foeSerial: 8 };
+}
+
+describe('Battloid grapple, slice 2 part 2 (#2355)', () => {
+	it('into a building: it stops short, and the slam lands on the wall’s face', () => {
+		const { run, r, at } = standoff('officer', 'heavy');
+		const face = at.z + 25;
+		const wall = box({ x: at.x, y: at.y, z: face + 10 }, { x: 40, y: 40, z: 10 });
+		const walled: RunRules = { ...r, occluders: boxOccluders([wall]) };
+		const out = go(run, player({ g: mash(11) }), 60 + Math.round(t.flightMs / STEP_MS), walled);
+		const slams = out.steps.flatMap((s) => s.slammed ?? []);
+		expect(slams).toHaveLength(1);
+		expect(slams[0]!.wall?.z).toBeCloseTo(face, 1);
+		expect(slams[0]!.at.z).toBeCloseTo(face - t.wallStop, 1);
+		expect(out.run.lead!.health.left).toBeCloseTo(out.run.lead!.health.max * (1 - t.slam.wall), 3);
+	});
+
+	it('out in the open, the slam is on no building', () => {
+		const { run, r } = standoff('tactical', 'grunt');
+		const out = go(run, player({ g: mash(6) }), 120, r);
+		const slams = out.steps.flatMap((s) => s.slammed ?? []);
+		expect(slams).toHaveLength(1);
+		expect(slams[0]!.wall).toBeUndefined();
+	});
+
+	it('thrown into another foe: both go down, stunned, the other takes its share', () => {
+		const { run: one, r, at } = standoff('tactical', 'grunt');
+		const run = skittle(one, at, 20);
+		const out = go(run, player({ g: mash(6) }), 60, r);
+		const slams = out.steps.flatMap((s) => s.slammed ?? []);
+		expect(slams).toHaveLength(2);
+		expect(slams.filter((s) => s.bowled)).toHaveLength(1);
+		// The thrown one stopped there, well short of its full flight.
+		const thrown = slams.find((s) => !s.bowled)!;
+		expect(thrown.at.z).toBeLessThan(at.z + 20);
+		expect(thrown.at.y).toBeCloseTo(at.y, 3);
+		const other = out.run.waves!.escorts[0] ?? out.run.lead!;
+		expect(other.id).toBe(8);
+		expect(other.grappled?.phase).toBe('stunned');
+		expect(other.health.left).toBeCloseTo(other.health.max * (1 - t.bowled), 3);
+	});
+
+	it('a grunt already shot still dies of the slam with foe shields on', () => {
+		const { run, r } = standoff('tactical', 'grunt');
+		const shielded: RunRules = { ...r, foeShields: FOE_SHIELDS };
+		// Its shield already dented and its health down a little: a shot grunt.
+		const hurt = {
+			...run,
+			lead: { ...run.lead!, health: { ...run.lead!.health, left: run.lead!.health.max * 0.6 } }
+		};
+		const out = go(hurt, player({ g: mash(6) }), 120, shielded);
+		expect(out.steps.filter((s) => s.slammed)).toHaveLength(1);
+		expect(isDown(out.run.lead!.health)).toBe(true);
+	});
+
+	it('the held foe stays in front as the Battloid turns, so the throw goes ahead', () => {
+		const { run, r } = standoff('officer', 'heavy');
+		// Grab, turn hard for two seconds, then mash it out.
+		const turn = 120;
+		const g = [0, ...mash(10).map((k) => k + turn)];
+		const held = go(run, player({ g, yaw: 1, turnFrom: 2 }), turn, r);
+		expect(held.run.mode?.grip).toBeDefined();
+		const c = held.run.craft;
+		const h = headingOf(c);
+		const f = held.run.lead!.position;
+		const ahead = (f.x - c.position.x) * Math.sin(h) + (f.z - c.position.z) * Math.cos(h);
+		expect(Math.abs(h)).toBeGreaterThan(1);
+		expect(ahead).toBeGreaterThan(5);
+		const out = go(held.run, player({ g: mash(10), yaw: 0 }), 50, r);
+		expect(out.steps.some((s) => s.grapple?.kind === 'throw')).toBe(true);
+		const thrown = out.run.lead!.grappled;
+		expect(thrown?.phase).toBe('flying');
+		if (thrown?.phase !== 'flying') return;
+		const dx = thrown.to.x - c.position.x;
+		const dz = thrown.to.z - c.position.z;
+		expect(dx * Math.sin(h) + dz * Math.cos(h)).toBeGreaterThan(t.range);
+	});
+
+	it('each press of the mash that has not won yet strains', () => {
+		const { run, r } = standoff('officer', 'heavy');
+		const out = go(run, player({ g: mash(4) }), 20, r);
+		expect(out.steps.filter((s) => s.grapple?.kind === 'strain')).toHaveLength(3);
 	});
 });

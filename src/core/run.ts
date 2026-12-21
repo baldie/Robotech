@@ -143,7 +143,10 @@ import { canKneel, inCover, stepCover } from './guardian/cover';
 import { scoreOf } from './score/score';
 import { REACH_AT, reachOffer, stepReach, type ReachTarget } from './guardian/reach';
 import {
+	bowledInto,
 	grabOffer,
+	groundAt,
+	heldAt,
 	shovedBack,
 	slamDamage,
 	stepGrappled,
@@ -314,7 +317,7 @@ import {
 	type HitEvent,
 	type Tier
 } from './combat/damage';
-import type { FoeShieldTuning } from './combat/foeShield';
+import { armFoe, type FoeShieldTuning } from './combat/foeShield';
 import {
 	AIM_UNNAMED,
 	createMissiles,
@@ -1333,8 +1336,12 @@ export interface RunStep {
 	 * Absent: none of it.
 	 */
 	readonly grapple?: GrappleEvent;
-	/** Where thrown foes came down this step (#2313): the slam, for the thud and the shake. Absent: none. */
-	readonly slammed?: readonly Vec3[];
+	/**
+	 * Where thrown foes came down this step (#2313): the slam, for the thud and
+	 * the shake; into a building, where its face takes the hit (#2355); and a
+	 * foe a thrown one knocked down. Absent: none.
+	 */
+	readonly slammed?: readonly Slam[];
 	/**
 	 * The fighter went fast past a building's side this step (#1382,
 	 * flight/flyby): once per pass, for the whoosh. Absent: no pass.
@@ -2141,7 +2148,8 @@ export function bodiesOf(
 		refs.push({ who: 'pilot' });
 	}
 	foesOf(run).forEach((foe, index) => {
-		if (!foe) return;
+		// In the Battloid's hands (#2355), no body: it would push the Battloid off it every step.
+		if (!foe || inHands(foe)) return;
 		const kind = foeKind(foe, rules);
 		const stand = foe.walker ? foe.walker.stand : 0;
 		bodies.push({
@@ -2152,7 +2160,12 @@ export function bodiesOf(
 			base: foe.position.y - stand,
 			grounded: !!foe.walker?.grounded,
 			// Falling in through the ceiling, or on the lead-in's route: where its script says.
-			scripted: !!foe.drop || !foe.roam || (BODY_KINDS[kind].base === 'soles' && !foe.walker)
+			// Thrown (#2355), on its arc.
+			scripted:
+				!!foe.drop ||
+				!foe.roam ||
+				foe.grappled?.phase === 'flying' ||
+				(BODY_KINDS[kind].base === 'soles' && !foe.walker)
 		});
 		refs.push({ who: 'foe', index });
 	});
@@ -2700,10 +2713,20 @@ function useTape(
  * `pick`: the pilot's hand (#918): pick up what lies at their feet; with the
  * hand full, the press swaps (#1254).
  */
-/** What the Battloid's grapple did this step (#2313). */
+/** What the Battloid's grapple did this step (#2313); `strain`: a press of the mash that did not yet win (#2355). */
 export interface GrappleEvent {
-	readonly kind: 'grab' | 'throw' | 'broke' | 'shoved';
+	readonly kind: 'grab' | 'strain' | 'throw' | 'broke' | 'shoved';
 	readonly at: Vec3;
+}
+
+/** A foe brought down hard this step (#2313, #2355). */
+export interface Slam {
+	/** Where it came down. */
+	readonly at: Vec3;
+	/** Thrown into a building (#2355): where on its face, for the city's hit (the glass, the building's harm). */
+	readonly wall?: Vec3;
+	/** Knocked down by a thrown foe flying into it (#2355), where it stood. */
+	readonly bowled?: true;
 }
 
 export type UseOffer =
@@ -4892,7 +4915,12 @@ function gripStep(
 				craft: shove(),
 				event: { kind: 'broke', at: foe.position }
 			};
-		return { run, mode: { ...mode, grip: s.grip! }, craft, event: null };
+		return {
+			run,
+			mode: { ...mode, grip: s.grip! },
+			craft,
+			event: pressed ? { kind: 'strain', at: foe.position } : null
+		};
 	}
 	if (!pressed || !grab) return { run, mode, craft, event: null };
 	const foe = allFoes(run)[grab.slot]!;
@@ -4900,11 +4928,24 @@ function gripStep(
 		return { run, mode, craft: shove(), event: { kind: 'shoved', at: foe.position } };
 	return {
 		run: withFoe(run, grab.slot, { ...foe, grappled: { phase: 'held' } }),
-		mode: { ...mode, grip: { foe: grab.id, ms: 0, presses: 0, need: grab.need } },
+		mode: {
+			...mode,
+			grip: {
+				foe: grab.id,
+				ms: 0,
+				presses: 0,
+				need: grab.need,
+				// Held where it was taken, in front as the Battloid turns (#2355).
+				reach: Math.hypot(foe.position.x - craft.position.x, foe.position.z - craft.position.z)
+			}
+		},
 		craft,
 		event: { kind: 'grab', at: foe.position }
 	};
 }
+
+/** A foe in a Battloid's hands (#2355): held, not yet thrown. */
+const inHands = (foe: Lead): boolean => foe.grappled?.phase === 'held';
 
 /** A foe a Battloid has hold of (#2313), in its own step: its mind and guns rest (`grappledFoes` moves it). */
 function grappledRest(foe: Lead): Lead {
@@ -4913,19 +4954,30 @@ function grappledRest(foe: Lead): Lead {
 
 /**
  * Every foe a Battloid has hold of (#2313, guardian/grapple), once every body
- * has moved: held it stays put, thrown it flies its arc, stunned it lies there
- * till it comes to. One that came down this step takes the slam through
- * `applyHit`, as any blow: a grunt's whole health, the rest's share, worse
- * into a wall. `slammed` says where. Without the grapple's rules, every one is
- * let go.
+ * has moved: held it stays in the Battloid's hands, in front as it turns
+ * (#2355); thrown it flies its arc; stunned it lies there till it comes to.
+ * One that came down this step takes the slam through `applyHit`, as any
+ * blow: a grunt's whole health (its shield's too, #2355), the rest's share,
+ * worse into a wall, whose face takes a hit of its own (`Slam.wall`). One that
+ * flies into another foe stops there and knocks it down (#2355): both
+ * stunned, the other taking its `bowled` share. `slammed` says where. Without
+ * the grapple's rules, every one is let go.
  */
 function grappledFoes(step: RunStep, rules: RunRules): RunStep {
 	const tuning = rules.guardian?.tuning.grapple;
-	const landed: { slot: number; at: Vec3; damage: number }[] = [];
+	const landed: { slot: number; at: Vec3; damage: number; wall?: Vec3; bowled?: true }[] = [];
+	const grip = step.run.mode?.grip;
+	const craft = step.run.craft;
+	const walls = tuning ? wallOf(rules) : null;
 	let run = mapFoes(step.run, (foe, k) => {
 		if (!foe?.grappled) return foe;
 		if (!tuning || !leadAlive(foe)) return { ...foe, grappled: null };
-		const g = stepGrappled(foe.grappled, foe.position, STEP_MS, tuning);
+		const was = foe.grappled;
+		const held =
+			was.phase === 'held' && grip?.reach !== undefined && grip.foe === idOf(foe, k)
+				? heldAt(craft.position, headingOf(craft), grip.reach, foe.position.y, walls)
+				: foe.position;
+		const g = stepGrappled(was, held, STEP_MS, tuning);
 		const moved =
 			g.position === foe.position
 				? { ...foe, grappled: g.grappled }
@@ -4935,18 +4987,91 @@ function grappledFoes(step: RunStep, rules: RunRules): RunStep {
 		landed.push({
 			slot: k,
 			at: g.position,
-			damage: slamDamage(foe.role ?? 'armour', foe.health.max, wall, tuning)
+			damage: slamDamage(foe.role ?? 'armour', foe.health.max, wall, tuning, slamWhole(foe, rules)),
+			...(was.phase === 'flying' && was.face ? { wall: was.face } : {})
 		});
 		return { ...moved, grappled: { phase: 'stunned', ms: 0, wall } };
 	});
+	if (tuning) run = bowling(run, rules, tuning, landed);
 	for (const l of landed)
 		run = applyHit(
 			run,
 			{ victim: { kind: 'foe', index: l.slot }, damage: l.damage, source: l.at },
 			rules
 		).run;
-	if (landed.length) return { ...step, run, slammed: landed.map((l) => l.at) };
+	if (landed.length)
+		return {
+			...step,
+			run,
+			slammed: landed.map((l) => ({
+				at: l.at,
+				...(l.wall ? { wall: l.wall } : {}),
+				...(l.bowled ? { bowled: true as const } : {})
+			}))
+		};
 	return run === step.run ? step : { ...step, run };
+}
+
+/**
+ * What downs a foe whatever it wears (#2355): its health, and on top of it
+ * the whole of the shield it has, or would be given on the first blow.
+ */
+function slamWhole(foe: Lead, rules: RunRules): number {
+	const shields = rules.foeShields;
+	if (!shields || !shields.models[foeModel(foe, rules.pods ?? null)]) return foe.health.max;
+	const armed = armFoe(foe, shields);
+	return armed.health.max + (armed.shield ? shieldCapacity(armed.shield, shields.shield) : 0);
+}
+
+/**
+ * A thrown foe still in the air that flies into another foe (#2355,
+ * guardian/grapple `bowledInto`): it stops there and comes down, the other
+ * is knocked down where it stands, both stunned; the slams go on `landed`.
+ * A foe already in a grapple (held, flying, stunned) is not in the way.
+ */
+function bowling(
+	run: Run,
+	rules: RunRules,
+	tuning: GrappleTuning,
+	landed: { slot: number; at: Vec3; damage: number; wall?: Vec3; bowled?: true }[]
+): Run {
+	const foes = allFoes(run);
+	for (let k = 0; k < foes.length; k++) {
+		const foe = allFoes(run)[k];
+		const g = foe?.grappled;
+		if (!foe || g?.phase !== 'flying' || !leadAlive(foe)) continue;
+		const others = allFoes(run).flatMap((f, j) =>
+			f && j !== k && !f.grappled && !f.drop && leadAlive(f)
+				? [{ slot: j, position: f.position }]
+				: []
+		);
+		const hit = bowledInto(foe.position, others, tuning);
+		if (!hit) continue;
+		const at = groundAt(g, tuning);
+		const other = allFoes(run)[hit.slot]!;
+		run = withFoe(run, k, {
+			...foe,
+			before: foe.position,
+			position: at,
+			grappled: { phase: 'stunned', ms: 0, wall: false }
+		});
+		run = withFoe(run, hit.slot, {
+			...other,
+			grappled: { phase: 'stunned', ms: 0, wall: false }
+		});
+		landed.push({
+			slot: k,
+			at,
+			damage: slamDamage(foe.role ?? 'armour', foe.health.max, false, tuning, slamWhole(foe, rules))
+		});
+		landed.push({
+			slot: hit.slot,
+			at: other.position,
+			damage: other.health.max * tuning.bowled,
+			bowled: true
+		});
+	}
+	return run;
 }
 
 /**
@@ -5536,7 +5661,9 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 							bodies: guardian.space
 								? []
 								: foeBodiesNear(
-										foesOf(run).map(ownsFoes(machineKind(run), rules)),
+										foesOf(run).map((f) =>
+											f && inHands(f) ? null : ownsFoes(machineKind(run), rules)(f)
+										),
 										rules.pods,
 										craft.position.x,
 										craft.position.z,
