@@ -12,6 +12,7 @@ import { boulevardZ, leadRoute } from '../guide/route';
 import { lookRotation, defaultMissionTuning } from '../mission/sequencer';
 import * as onFootCode from '../onfoot';
 import { PILOT } from '../onfoot';
+import { machineFeet } from '../onfoot/shape';
 import { createRun, repairNow, stepRun, type Run, type RunInput, type RunRules } from '../run';
 import type { Vec3 } from '../math';
 import { REPAIR, repairOffer, type Rack } from './repair';
@@ -208,6 +209,7 @@ describe('repair, wherever David can reach it (#754)', () => {
 		const mode = parked.mode!;
 		const craft = parked.craft;
 		const g = r.guardian!.tuning;
+		const feet = machineFeet(craft, mode, g);
 		let tried = 0;
 		for (let a = 0; a < 360; a += 5) {
 			for (let d = 0; d < 30; d += 0.25) {
@@ -221,7 +223,7 @@ describe('repair, wherever David can reach it (#754)', () => {
 				if (!onFootCode.canBoard(pilot, craft, mode, g)) continue;
 				tried++;
 				expect(
-					repairOffer({ toolkit: true, heldMs: 0 }, racks, at, craft.position, 1),
+					repairOffer({ toolkit: true, heldMs: 0 }, racks, at, feet, 1),
 					`${a} deg, ${d} m`
 				).toBe('repair');
 			}
