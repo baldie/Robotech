@@ -1,7 +1,7 @@
 /**
  * Amber-green runway guide strobes flanking the Prometheus catapult lane (#2142).
  *
- * One additive quad-strip mesh (21 pairs = 42 quads = 84 triangles, 1 draw call,
+ * One additive quad-strip mesh (18 pairs = 36 quads = 72 triangles, 1 draw call,
  * no shadows, hidden inside Macross City) at `PROMETHEUS_DECK.top + 0.08`, driven
  * by `run.intro.phase` and `run.intro.phaseMs`:
  * - `title` / `deck`: slow rhythmic bow-ward wave
@@ -24,7 +24,7 @@ import { WORLD_GROUP } from './groups';
  * (0 = island, 1 = bow).
  */
 export interface DeckStrobeLook {
-	/** Port/starboard strobe pairs along the launch lane (21 pairs = 84 tris). */
+	/** Port/starboard strobe pairs along the launch lane (18 pairs = 72 tris). */
 	readonly pairs: number;
 	/** Lateral half-width flanking the catapult centerline. */
 	readonly laneHalfWidth: number;
@@ -52,10 +52,12 @@ export interface DeckStrobePulse {
 }
 
 // Moderate spacing, David's verdict on card #2269 (#2339): 25 % less space
-// between pairs (16 / 0.75 = 21 pairs) and 25 % less time between pulses (the
-// wave rates run 1 / 0.75 faster than the first look's 0.55 and 2.1).
+// between pairs and 25 % less time between pulses (the wave rates run 1 / 0.75
+// faster than the first look's 0.55 and 2.1). The first look laid 16 pairs over
+// 1,215 m (76 m apart); Moderate is ~57 m apart, so the lane, which now ends
+// where the level deck does (`deckEndX`, 1,000 m from the island), holds 18.
 export const DECK_STROBE_LOOK: DeckStrobeLook = {
-	pairs: 21,
+	pairs: 18,
 	laneHalfWidth: 14,
 	markerHalfX: 2.4,
 	markerHalfZ: 1.1,
@@ -160,18 +162,35 @@ export interface DeckStrobeMarker {
 	readonly maxZ: number;
 }
 
+/** The strobe lane along X: from the island's forward face to where the level deck ends. */
+export const STROBE_LANE = {
+	startX: PROMETHEUS_DECK.islandX,
+	endX: PROMETHEUS_DECK.deckEndX
+} as const;
+
 /**
- * Where every strobe sits, derived from the Prometheus deck (#2339): the row
- * runs from the island's forward face to the bow, inset by one marker length at
- * each end so the first and last quads clear the edge, and the port/starboard
- * rows flank the centerline but are pulled in to the deck's narrowest edges
- * (`portZ` / `starboardZ`) if a wider look would put them past it. A marker that
+ * Whether a marker lies wholly on the visible Prometheus deck (#2339): between
+ * the island's face and the level deck's forward end (`deckEndX`, not the bow
+ * tip, which lies below the deck past it), and between its side edges.
+ */
+export function onPrometheusDeck(m: DeckStrobeMarker): boolean {
+	return (
+		m.minX >= PROMETHEUS_DECK.islandX &&
+		m.maxX <= PROMETHEUS_DECK.deckEndX &&
+		m.minZ >= PROMETHEUS_DECK.portZ &&
+		m.maxZ <= PROMETHEUS_DECK.starboardZ
+	);
+}
+
+/**
+ * Where every strobe sits, derived from the Prometheus deck (#2339): the pairs
+ * are spread evenly along `STROBE_LANE`, each half a spacing in from its ends,
+ * and the port/starboard rows flank the centerline but are pulled in to the
+ * deck's side edges if a wider look would put them past it. A marker that
  * would still not fit wholly on the deck is dropped, never drawn off it.
  */
 export function deckStrobeMarkers(look: DeckStrobeLook = DECK_STROBE_LOOK): DeckStrobeMarker[] {
-	const inset = 2 * look.markerHalfX;
-	const startX = PROMETHEUS_DECK.islandX + inset;
-	const spanX = PROMETHEUS_DECK.bowX - PROMETHEUS_DECK.islandX - 2 * inset;
+	const spanX = STROBE_LANE.endX - STROBE_LANE.startX;
 	const reachZ = Math.min(
 		look.laneHalfWidth,
 		PROMETHEUS_DECK.z - PROMETHEUS_DECK.portZ - look.markerHalfZ,
@@ -179,7 +198,7 @@ export function deckStrobeMarkers(look: DeckStrobeLook = DECK_STROBE_LOOK): Deck
 	);
 	const markers: DeckStrobeMarker[] = [];
 	for (let i = 0; i < look.pairs; i++) {
-		const cx = startX + ((i + 0.5) / look.pairs) * spanX;
+		const cx = STROBE_LANE.startX + ((i + 0.5) / look.pairs) * spanX;
 		for (const side of [-reachZ, reachZ]) {
 			const cz = PROMETHEUS_DECK.z + side;
 			const m = {
@@ -189,13 +208,7 @@ export function deckStrobeMarkers(look: DeckStrobeLook = DECK_STROBE_LOOK): Deck
 				minZ: cz - look.markerHalfZ,
 				maxZ: cz + look.markerHalfZ
 			};
-			if (
-				m.minX >= PROMETHEUS_DECK.islandX &&
-				m.maxX <= PROMETHEUS_DECK.bowX &&
-				m.minZ >= PROMETHEUS_DECK.portZ &&
-				m.maxZ <= PROMETHEUS_DECK.starboardZ
-			)
-				markers.push(m);
+			if (onPrometheusDeck(m)) markers.push(m);
 		}
 	}
 	return markers;
@@ -209,7 +222,7 @@ export interface DeckStrobesView {
 
 /**
  * Builds the single-draw-call additive quad-strip mesh flanking the Prometheus
- * catapult lane (`PROMETHEUS_DECK.islandX` to `PROMETHEUS_DECK.bowX`).
+ * catapult lane (`STROBE_LANE`: the island to the level deck's end).
  */
 export function createDeckStrobes(
 	scene: Scene,
@@ -222,8 +235,8 @@ export function createDeckStrobes(
 	const indices: number[] = [];
 
 	const y = PROMETHEUS_DECK.top + DECK_OFFSET_Y;
-	const startX = PROMETHEUS_DECK.islandX;
-	const spanX = PROMETHEUS_DECK.bowX - PROMETHEUS_DECK.islandX;
+	const startX = STROBE_LANE.startX;
+	const spanX = STROBE_LANE.endX - STROBE_LANE.startX;
 
 	let vert = 0;
 	for (const m of deckStrobeMarkers(look)) {

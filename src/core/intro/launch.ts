@@ -105,13 +105,23 @@ export const PROMETHEUS_DECK = {
 	/** Down the middle of the deck's main width (z 120..220). */
 	z: shipLength(170),
 	/**
-	 * The deck's side edges at their narrowest, the bow section (x -84..-47):
-	 * measured on carrier 1011's mesh (its top-face vertices at y -118 run
-	 * z 135..198 there, wider behind), so a marker between them is on the deck
-	 * at every x between the island and the bow (#2339).
+	 * Where the level deck ends at the bow, as the player sees it (#2339). The
+	 * sealed SDF-1 (#281) is drawn, not carrier 1011: its deck's level top
+	 * plane (y -118, `pose.deck` in public/assets/sealed/sealed.json, 341.4 m
+	 * long) runs from x -422 to x -90 across its width (only two 5 m side
+	 * strips, z 136..141 and 198..203, reach on to -80.5), and ahead of that the
+	 * bow falls away below the deck height (to y -167) out to `bowX`. Measured
+	 * from the committed model by tools/assets/sealedDeck.test.ts, which fails if
+	 * a re-bake moves it.
 	 */
-	portZ: shipLength(135),
-	starboardZ: shipLength(198)
+	deckEndX: shipLength(-90),
+	/**
+	 * The level deck's side edges at their narrowest, its forward end (the
+	 * sealed model's top plane spans z 121.5..220.1 there, wider behind), so a
+	 * marker between them is on the deck at every x it is laid (#2339).
+	 */
+	portZ: shipLength(121.5),
+	starboardZ: shipLength(220.1)
 } as const;
 
 /** The shortest run catapultX allows. */
