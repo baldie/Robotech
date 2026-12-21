@@ -283,7 +283,7 @@ export const AFTER_2274: Partial<Record<keyof typeof GOLDEN, Record<string, stri
 export const PROPS_2274: Partial<
 	Record<keyof typeof PROPS_1045, Partial<Record<'posts' | 'dressing' | 'proxiesJam', string>>>
 > = {
-	'cityLayout(7)': { posts: 'bf1db4d1:706885', dressing: 'cb1fc573:181980' },
-	'macrossCity(7)': { posts: 'f4ecce82:704200', dressing: 'c656eac0:179902' },
-	'macrossCity(31)': { posts: '43c47659:687978', dressing: '50a05895:158169' }
+	'cityLayout(7)': { posts: 'bf1db4d1:706885', dressing: '785f5e64:181405' },
+	'macrossCity(7)': { posts: 'f4ecce82:704200', dressing: 'dfa1d873:179327' },
+	'macrossCity(31)': { posts: '43c47659:687978', dressing: 'e9825cbf:158171' }
 };
