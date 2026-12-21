@@ -11,7 +11,10 @@
  * found the target near the line. Each round flies at `roundSpeed` and lands
  * when it gets there: on a building or the street (an impact), on the
  * intruder (a hit for the damage model, core/combat/damage), or nowhere past
- * `range`.
+ * `range`. A building's broken pane is no wall (#2349, guide/glassRounds): a
+ * round flies in through it, and out through a broken one across the room,
+ * to whatever is beyond; a wall, a frame, a floor or intact glass still stops
+ * it.
  *
  * Only in Guardian or Battloid, fully down on its legs, or in Fighter all the
  * way folded (#547, `gunReady`): never mid-transform. In Fighter the pod rides
@@ -24,6 +27,7 @@
  * a taste guess (pacing), in this one place.
  */
 import { ray, rayDistance, type Occluders } from '../world/occlusion';
+import { roundEnd, type Windows } from '../guide/glassRounds';
 import type { FlightState } from '../flight/model';
 import type { ModeState } from '../guardian/mode';
 import { add, dot, length, rotateVector, sub, type Vec3 } from '../math';
@@ -133,6 +137,11 @@ export interface Shot {
 	readonly travelMs: number;
 	/** What it lands on: the target, the world (a building, the street), or nothing. */
 	readonly lands: 'target' | 'world' | 'none';
+	/**
+	 * The intact pane it stopped on, when its windows said (#2349, `GunWorld.windows`):
+	 * broken by it. Absent: something else, or the run had no windows to read.
+	 */
+	readonly pane?: string;
 }
 
 export interface GunWorld {
@@ -148,6 +157,13 @@ export interface GunWorld {
 	 * lands only on a target there the step it lands.
 	 */
 	readonly tag?: number;
+	/**
+	 * The city's panes and the run's broken ones (#2349, core/run `Run.broken`):
+	 * a round flies in and out through broken glass (guide/glassRounds
+	 * `roundEnd`). Absent or null (space, `?foeglass=off`): every building is
+	 * a solid box to it, as before.
+	 */
+	readonly windows?: Windows | null;
 }
 
 export interface GunStep {
@@ -241,7 +257,8 @@ export function aimAt(rawAim: Aim, world: GunWorld, t: GunTuning = GUN): Shot {
 	const aim = clipAim(rawAim, world.occluders);
 	const { origin, direction } = aim;
 	const speed = t.roundSpeed + (aim.carry ?? 0);
-	const wall = stop(world, origin, direction, t.range);
+	const met = stopOn(world, origin, direction, t.range);
+	const wall = met?.distance ?? null;
 	let reach = wall ?? t.range;
 	let lands: Shot['lands'] = wall === null ? 'none' : 'world';
 	let to: Vec3 = {
@@ -288,13 +305,7 @@ export function aimAt(rawAim: Aim, world: GunWorld, t: GunTuning = GUN): Shot {
 			if (barrel) return { to: barrel.point, travelMs: 0, lands: 'world' };
 		}
 		const muzzleEnd = lands === 'target' && target ? target : to;
-		const muzzleHit = ray(
-			world.occluders,
-			aim.muzzle,
-			muzzleEnd,
-			'playerRound',
-			lands === 'world' ? { short: 0.05 } : undefined
-		);
+		const muzzleHit = lineStop(world, aim.muzzle, muzzleEnd, lands === 'world' ? 0.05 : 0);
 		if (muzzleHit) {
 			return {
 				to: muzzleHit.point,
@@ -303,14 +314,77 @@ export function aimAt(rawAim: Aim, world: GunWorld, t: GunTuning = GUN): Shot {
 			};
 		}
 	}
-	return { to, travelMs: (reach / speed) * 1000, lands };
+	const travelMs = (reach / speed) * 1000;
+	return lands === 'world' && met?.pane
+		? { to, travelMs, lands, pane: met.pane }
+		: { to, travelMs, lands };
 }
 
-/** Where the gun's round down `direction` first meets the world (#971 S2: MASKS.playerRound), or null. */
+/** The run's windows when any of them is broken (#2349): with none, a plain ray says the same, cheaper. */
+const openWindows = (world: GunWorld): Windows | null =>
+	world.windows && world.windows.broken.size > 0 ? world.windows : null;
+
+/**
+ * Where the gun's round down `direction` first meets the world (#971 S2:
+ * MASKS.playerRound), or null; in through a broken pane and on (#2349).
+ */
 function stop(world: GunWorld, origin: Vec3, direction: Vec3, max: number): number | null {
-	return world.occluders
-		? rayDistance(world.occluders, origin, direction, max, 'playerRound')
-		: null;
+	return stopOn(world, origin, direction, max)?.distance ?? null;
+}
+
+/** `stop`, and the intact pane it stopped on, when the windows say (#2349). */
+function stopOn(
+	world: GunWorld,
+	origin: Vec3,
+	direction: Vec3,
+	max: number
+): { readonly distance: number; readonly pane?: string } | null {
+	if (!world.occluders) return null;
+	const windows = openWindows(world);
+	if (!windows) {
+		const distance = rayDistance(world.occluders, origin, direction, max, 'playerRound');
+		return distance === null ? null : { distance };
+	}
+	const to = {
+		x: origin.x + direction.x * max,
+		y: origin.y + direction.y * max,
+		z: origin.z + direction.z * max
+	};
+	const end = roundEnd(world.occluders, origin, to, 'playerRound', windows);
+	if (end.reached) return null;
+	const distance = length(sub(end.point, origin));
+	return end.hit ? { distance, pane: end.hit } : { distance };
+}
+
+/**
+ * Where a round from `from` toward `to` first stops short of it (`short`
+ * metres before it, so what stands at `to` does not hide itself), or null if
+ * it gets there; through broken panes as `stop` (#2349).
+ */
+function lineStop(
+	world: GunWorld,
+	from: Vec3,
+	to: Vec3,
+	short: number
+): { readonly point: Vec3; readonly distance: number } | null {
+	if (!world.occluders) return null;
+	const windows = openWindows(world);
+	if (!windows) {
+		const hit = ray(world.occluders, from, to, 'playerRound', short > 0 ? { short } : undefined);
+		return hit ? { point: hit.point, distance: hit.distance } : null;
+	}
+	const span = sub(to, from);
+	const total = length(span);
+	if (total <= short) return null;
+	const k = (total - short) / total;
+	const end = roundEnd(
+		world.occluders,
+		from,
+		{ x: from.x + span.x * k, y: from.y + span.y * k, z: from.z + span.z * k },
+		'playerRound',
+		windows
+	);
+	return end.reached ? null : { point: end.point, distance: length(sub(end.point, from)) };
 }
 
 /** Whether `to` (at `distance`) is within `deg` of `direction` any way round (#547). */
