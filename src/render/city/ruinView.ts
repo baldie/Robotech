@@ -353,8 +353,8 @@ export function createRuinKit(
 					// Its offices wrecked from now on (#531).
 					stream()?.wreck(e.building);
 					smoke.wound(e.building, wallSpots(layout, e.building, 14, 0.15, 0.95, 0.6), seconds);
-					// Its air conditioners come loose off the wall the hit landed on (#1060).
-					acUnits?.wound(e.building, ruins.hits(e.building).at(-1) ?? null, seconds);
+					// Its air conditioners come loose off the wall the wounding hit landed on (#1060, #2386).
+					acUnits?.wound(e.building, e.where ?? null, seconds);
 					relief?.wound?.(e.building);
 				} else if (e.kind === 'rumble') {
 					smoke.rumble(e.building, wallSpots(layout, e.building, 18, 0.45, 1, 1.2, 1), seconds);
