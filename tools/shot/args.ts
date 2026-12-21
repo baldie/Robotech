@@ -21,6 +21,8 @@ export interface ShotArgs {
 	check: boolean;
 	/** `--locked`: a friend's device (#1597), no Restart pass or Experimental menu; unlocked by default. */
 	locked: boolean;
+	/** `--motion`: no reduced-motion preference, for effects it turns off (wingtip trails, #2277). */
+	motion: boolean;
 }
 
 /** `--check`'s shot: the spawn scenario, this many frames. */
@@ -48,7 +50,8 @@ export const USAGE = `usage: npm run shot -- <scenario | "query"> [options]
                     (data-beacon: phase:marked:landed…, data-foot: the pilot x,y,z,yaw,building)
   --list            the scenarios
   --check           the timing check: a 5-frame shot, failing past its budget
-  --locked          a friend's locked device (#1597); unlocked, as David's, by default`;
+  --locked          a friend's locked device (#1597); unlocked, as David's, by default
+  --motion          no reduced-motion preference (default reduce): effects it turns off show`;
 
 /** The URL words joined, later ones winning; `shotcam=` set, dropped (null) or left (undefined). */
 export function shotQuery(base: string, extra: string, camera?: string | null): string {
@@ -83,7 +86,8 @@ export function parseShotArgs(argv: readonly string[]): ShotArgs | 'list' | stri
 		hud: boolean | undefined,
 		said: string[] = [],
 		check = false,
-		locked = false;
+		locked = false,
+		motion = false;
 	const num = (flag: string, v: string | undefined): number | string => {
 		const n = Number(v);
 		return Number.isInteger(n) && n > 0 ? n : `${flag} wants a whole number above 0`;
@@ -98,6 +102,9 @@ export function parseShotArgs(argv: readonly string[]): ShotArgs | 'list' | stri
 				break;
 			case '--locked':
 				locked = true;
+				break;
+			case '--motion':
+				motion = true;
 				break;
 			case '--camera':
 				camera = rest.shift() ?? '';
@@ -166,6 +173,7 @@ export function parseShotArgs(argv: readonly string[]): ShotArgs | 'list' | stri
 		hud: hud ?? scenario.hud ?? false,
 		said,
 		check,
-		locked
+		locked,
+		motion
 	};
 }

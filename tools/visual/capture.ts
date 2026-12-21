@@ -235,10 +235,7 @@ export interface CaptureOptions {
 	viewport?: { width: number; height: number };
 	/** An expression the page evaluates on the shot frame, after the screenshot (#1650, the shadow check). */
 	probe?: string;
-	/**
-	 * True plays motion a player who has not asked for less would see (#2276:
-	 * the deck strobes' pulse). Shots emulate `prefers-reduced-motion` otherwise.
-	 */
+	/** True drops the reduced-motion preference (`npm run shot -- --motion`, #2277); reduce by default. */
 	motion?: boolean;
 }
 

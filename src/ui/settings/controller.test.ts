@@ -93,6 +93,18 @@ describe('the settings menu controller (#128)', () => {
 		expect(menu.open).toBe(true);
 	});
 
+	it('leaves Esc typed in a text field to the field: the chat line closes, the menu stays shut (#2239)', () => {
+		const typed = key('Escape');
+		const field = { tagName: 'INPUT', matches: (sel: string) => sel.includes('input') };
+		Object.defineProperty(typed, 'target', { value: field });
+		win.dispatchEvent(typed);
+		expect(menu.open).toBe(false);
+		expect(typed.defaultPrevented).toBe(false);
+		// Anywhere else it still opens.
+		win.dispatchEvent(key('Escape'));
+		expect(menu.open).toBe(true);
+	});
+
 	it('ignores a held Esc (key repeat)', () => {
 		win.dispatchEvent(key('Escape', { repeat: true }));
 		expect(menu.open).toBe(false);

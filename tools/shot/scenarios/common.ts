@@ -29,7 +29,7 @@ export interface Scenario {
 	device?: 'phone' | 'phone-landscape';
 	/** False shoots the canvas alone (default: no HUD, so the moment fills the frame). */
 	hud?: boolean;
-	/** True shoots without `prefers-reduced-motion` (capture.ts `motion`, #2276). */
+	/** True drops the reduced-motion preference, for effects it turns off (wingtip trails, #2277). */
 	motion?: boolean;
 }
 

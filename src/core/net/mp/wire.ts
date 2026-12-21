@@ -11,6 +11,7 @@ import type { InputIntent } from '../../input/intent';
 import type { FootIntent } from '../../onfoot';
 import { axis, clamp, clampFlight, clampWalk } from '../axes';
 import { PRESSES, type InputRecord } from '../messages';
+import { CHAT_MAX, CHAT_WIRE_MAX } from './chat';
 import type { Pose, RoomDown, RoomUp, WireRecord } from './messages';
 
 /**
@@ -242,6 +243,11 @@ const UP: Record<RoomUp['kind'], (x: unknown) => boolean> = {
 		pose: nullOr(isPose)
 	}),
 	suspend: shaped({ kind: () => true }),
+	// A chat line (#2239): bounded here, cleaned and cut to `CHAT_MAX` by the room.
+	say: shaped({
+		kind: () => true,
+		text: (x) => typeof x === 'string' && x.length <= CHAT_WIRE_MAX
+	}),
 	bye: shaped({ kind: () => true })
 };
 
@@ -279,6 +285,13 @@ const DOWN: Record<RoomDown['kind'], (x: unknown) => boolean> = {
 	idleWarning: shaped({ kind: () => true, secondsLeft: (x) => num(x) && x >= 0 }),
 	bye: shaped({ kind: () => true, why: (x) => x === 'idle' || x === 'closed' }),
 	roster: shaped({ kind: () => true, roster: isRoster }),
+	// A chat line (#2239), as the room cleaned it: `CHAT_MAX` characters, two code units at most each.
+	chat: shaped({
+		kind: () => true,
+		from: tick,
+		text: (x) => typeof x === 'string' && x.length <= CHAT_MAX * 2
+	}),
+	slow: shaped({ kind: () => true }),
 	snap: shaped(
 		{
 			kind: () => true,
