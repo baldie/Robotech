@@ -17,9 +17,10 @@ import type { Press } from '../messages';
  * The room protocol's version: bumped when one of these changes shape. 7
  * (#1758): a pilot's pose carries `parked` only when it changes, so a pose
  * without it no longer means nothing is parked; a version 6 page would read
- * it so and blink the craft out.
+ * it so and blink the craft out. 8 (#2348): a pilot's pose may carry
+ * `stance`, which a version 7 room refuses at the door.
  */
-export const MP_VERSION = 7;
+export const MP_VERSION = 8;
 
 /** A seat's id in its room: 1, 2, ... in join order, never reused while the room lives. */
 export type SeatId = number;
@@ -79,7 +80,17 @@ export interface Pose {
 	 * last one still stands; the room and client fill it back in.
 	 */
 	readonly parked?: ParkedCraft;
+	/**
+	 * On foot only (#2348): what the motion cannot say. `crouch`, down more than
+	 * halfway; `air`, off the ground. Absent, on its feet. The legs' walk, run
+	 * and lean come from the drawn motion on the other page
+	 * (render/mp/remoteGait), never from animation frames on the wire.
+	 */
+	readonly stance?: PilotStance;
 }
+
+/** A pilot on foot's stance on the wire (#2348): crouched, or in the air. */
+export type PilotStance = 'crouch' | 'air';
 
 /**
  * The flight stick on the wire: what the hands did, nothing derived

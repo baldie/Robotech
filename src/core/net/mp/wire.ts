@@ -226,7 +226,7 @@ export const isPose = shaped(
 		qz: num,
 		qw: num
 	},
-	{ parked: isParked }
+	{ parked: isParked, stance: (x) => x === 'crouch' || x === 'air' }
 ) as (x: unknown) => x is Pose;
 const name = (x: unknown) => typeof x === 'string' && x.length <= NAME_WIRE_MAX;
 
