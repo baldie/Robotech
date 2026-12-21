@@ -154,6 +154,11 @@ export interface GameScene {
 	 */
 	muzzle(): Vec3 | null;
 	/**
+	 * Which way the gun pod's barrels point (#2310), a unit vector, as last
+	 * drawn; null without the pod's bone. The same object every call.
+	 */
+	barrel(): Vec3 | null;
+	/**
 	 * The gun reticle in the world (#983, render/reticle): hidden by the
 	 * player's craft where it is nearer, by nothing else. Null without a
 	 * stencil buffer: main.ts then keeps the HUD's 2D mark.
@@ -583,6 +588,11 @@ export async function createScene(
 			muzzleAt.y = p.y + barrel.y * MUZZLE_REACH;
 			muzzleAt.z = p.z + barrel.z * MUZZLE_REACH;
 			return muzzleAt;
+		},
+		barrel() {
+			if (!gunBone) return null;
+			Vector3.TransformNormalFromFloatsToRef(0, 0, 1, fighter.getWorldMatrix(), barrel);
+			return barrel.normalize();
 		},
 		reticle,
 		tiltBattle: (radians) => battle.tilt(radians),

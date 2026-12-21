@@ -1,0 +1,256 @@
+/**
+ * The GU-11's spent brass (#2310): each round fired in Guardian or Battloid
+ * kicks a low-poly 55 mm casing out of the pod's side in a short arc. It
+ * strikes the floor below the pod (the street, or the roof the Veritech stands
+ * on), bounces once or twice, rolls to a stop and lies there. Every strike is a
+ * `CasingStrike`: the clatter (src/ui/casingsAudio) is timed to it.
+ *
+ * A pool of fixed size, bounded however long the trigger is held: past
+ * `cap` lying or flying, each new casing starts the oldest fading (shrinking
+ * away over `fadeMs`), so the newest always show and the count never grows.
+ * Let go of the trigger and no new ones come; those in the air finish.
+ *
+ * Purely a look (`view`): nothing in the run reads it. Stepped on frame time
+ * by main.ts like the gun's tracers, with its own seeded jitter, never the run.
+ *
+ * Taste calls (taste:audio for the clatter, a guess for the look): the size,
+ * the kick and the cap are guesses, cheap to change here.
+ */
+import type { Vec3 } from '../math';
+
+export const CASING = {
+	/** The drawn casing, metres: about twice a real 55 mm case so it reads beside a 14 m mech. */
+	length: 0.42,
+	radius: 0.07,
+	/** Sideways kick out of the port (m/s), the share of it upward, and the spread either way. */
+	kick: 4.2,
+	up: 3.4,
+	spread: 0.35,
+	/** It tumbles end over end this fast in the air (rad/s), give or take half. */
+	tumble: 14,
+	gravity: 9.81,
+	/** Of the speed into the floor, what it keeps on the bounce; along the floor, what it keeps. */
+	bounce: 0.38,
+	skid: 0.55,
+	/** Slower than this into the floor (m/s) and it stops bouncing and lies down. */
+	settle: 1.1,
+	/** Rolling to a stop along the floor (m/s lost per second). */
+	rollDrag: 6,
+	/** Struck harder than this (m/s), the strike is heard. */
+	heard: 0.9,
+	/**
+	 * Most in the world, flying or lying, before the oldest fades (#2310):
+	 * 1,200 rounds a minute is 20 a second, so desktop keeps three seconds of
+	 * fire on the ground and a phone half that. One draw call either way.
+	 */
+	cap: { desktop: 64, lowPower: 32 },
+	/** How long the oldest takes to shrink away once pushed past the cap (ms). */
+	fadeMs: 450,
+	/** Spare slots for the ones fading, so the newest never wait on them. */
+	fadeSlots: 12,
+	/** A casing lies this long at most (ms), then fades on its own. */
+	lifeMs: 25_000
+} as const;
+
+export interface Casing {
+	live: boolean;
+	/** Born this order: the oldest fades first. */
+	born: number;
+	x: number;
+	y: number;
+	z: number;
+	vx: number;
+	vy: number;
+	vz: number;
+	/** The floor it falls to (m, its centre lies a radius above). */
+	floorY: number;
+	/** Heading of its long axis on plan, and its tumble about its short axis (rad). */
+	yaw: number;
+	pitch: number;
+	spin: number;
+	/** Lying still on the floor. */
+	resting: boolean;
+	/** Strikes so far. */
+	strikes: number;
+	ageMs: number;
+	/** Null until it starts fading; then ms into the fade. */
+	fadingMs: number | null;
+}
+
+/** A casing striking the floor: where, how hard (m/s), and whether it is its first. */
+export interface CasingStrike {
+	readonly at: Vec3;
+	readonly speed: number;
+	readonly first: boolean;
+}
+
+export interface CasingPool {
+	readonly cap: number;
+	readonly casings: Casing[];
+	born: number;
+}
+
+export function createCasingPool(cap: number): CasingPool {
+	const casings: Casing[] = [];
+	for (let i = 0; i < cap + CASING.fadeSlots; i++)
+		casings.push({
+			live: false,
+			born: 0,
+			x: 0,
+			y: 0,
+			z: 0,
+			vx: 0,
+			vy: 0,
+			vz: 0,
+			floorY: 0,
+			yaw: 0,
+			pitch: 0,
+			spin: 0,
+			resting: false,
+			strikes: 0,
+			ageMs: 0,
+			fadingMs: null
+		});
+	return { cap, casings, born: 0 };
+}
+
+/** How many are flying or lying and not yet fading. */
+export function standing(pool: CasingPool): number {
+	let n = 0;
+	for (const c of pool.casings) if (c.live && c.fadingMs === null) n++;
+	return n;
+}
+
+/** How many are drawn: standing and fading. Never more than cap + fadeSlots. */
+export function drawn(pool: CasingPool): number {
+	let n = 0;
+	for (const c of pool.casings) if (c.live) n++;
+	return n;
+}
+
+/** Its size as drawn, 1 whole to 0 gone: it shrinks away as it fades. */
+export function casingScale(c: Casing): number {
+	if (c.fadingMs === null) return 1;
+	const t = Math.min(1, c.fadingMs / CASING.fadeMs);
+	// Eased, so it lingers a moment then goes.
+	return 1 - t * t * (3 - 2 * t);
+}
+
+/**
+ * One casing out of the port at `port`, kicked along `right` (a unit vector
+ * across the pod, flat or not) and up, with the pod's own drift `carry`
+ * (m/s), to fall to `floorY`. Past the cap, the oldest standing starts fading.
+ */
+export function ejectCasing(
+	pool: CasingPool,
+	port: Vec3,
+	right: Vec3,
+	floorY: number,
+	random: () => number,
+	carry: Vec3 = { x: 0, y: 0, z: 0 }
+): void {
+	if (standing(pool) >= pool.cap) {
+		let oldest: Casing | null = null;
+		for (const c of pool.casings)
+			if (c.live && c.fadingMs === null && (!oldest || c.born < oldest.born)) oldest = c;
+		if (oldest) oldest.fadingMs = 0;
+	}
+	let slot = pool.casings.find((c) => !c.live);
+	if (!slot) {
+		// Every spare is still fading: the one furthest gone makes way.
+		for (const c of pool.casings)
+			if (c.fadingMs !== null && (!slot || c.fadingMs > (slot.fadingMs ?? 0))) slot = c;
+	}
+	if (!slot) return;
+	const jitter = () => (random() - 0.5) * 2 * CASING.spread;
+	const kick = CASING.kick * (1 + jitter() * 0.5);
+	slot.live = true;
+	slot.born = pool.born++;
+	slot.x = port.x;
+	slot.y = port.y;
+	slot.z = port.z;
+	slot.vx = carry.x + (right.x + jitter()) * kick;
+	slot.vy = carry.y + CASING.up * (1 + jitter() * 0.5) + right.y * kick;
+	slot.vz = carry.z + (right.z + jitter()) * kick;
+	slot.floorY = floorY;
+	slot.yaw = Math.atan2(right.x, right.z) + Math.PI / 2 + jitter();
+	slot.pitch = random() * Math.PI * 2;
+	slot.spin = CASING.tumble * (0.5 + random()) * (random() < 0.5 ? -1 : 1);
+	slot.resting = false;
+	slot.strikes = 0;
+	slot.ageMs = 0;
+	slot.fadingMs = null;
+}
+
+/** The floor under a point (m): the street, or the roof or deck below `y` there. */
+export type FloorAt = (x: number, z: number, y: number) => number;
+
+/**
+ * Moves every casing on by `dtS` seconds, pushing each strike on the floor
+ * into `strikes`. A fade that ends frees its slot. With `floorAt`, a moving
+ * casing finds the floor under it as it goes, so one thrown off a roof's edge
+ * falls on to the street rather than stopping in the air at roof height.
+ */
+export function stepCasings(
+	pool: CasingPool,
+	dtS: number,
+	strikes: CasingStrike[] = [],
+	floorAt?: FloorAt
+) {
+	if (dtS <= 0) return strikes;
+	const dtMs = dtS * 1000;
+	for (const c of pool.casings) {
+		if (!c.live) continue;
+		c.ageMs += dtMs;
+		if (c.fadingMs !== null) {
+			c.fadingMs += dtMs;
+			if (c.fadingMs >= CASING.fadeMs) {
+				c.live = false;
+				continue;
+			}
+		} else if (c.ageMs >= CASING.lifeMs) c.fadingMs = 0;
+		if (c.resting) continue;
+		c.vy -= CASING.gravity * dtS;
+		c.x += c.vx * dtS;
+		c.y += c.vy * dtS;
+		c.z += c.vz * dtS;
+		if (floorAt) c.floorY = floorAt(c.x, c.z, c.y);
+		const lie = c.floorY + CASING.radius;
+		if (c.y > lie) {
+			c.pitch += c.spin * dtS;
+			continue;
+		}
+		// On the floor: rolling, or it struck.
+		c.y = lie;
+		if (c.vy < 0) {
+			const speed = -c.vy;
+			if (speed >= CASING.heard)
+				strikes.push({ at: { x: c.x, y: c.floorY, z: c.z }, speed, first: c.strikes === 0 });
+			c.strikes++;
+			if (speed < CASING.settle) {
+				c.vy = 0;
+				// It lies on its side, long axis flat: the tumble settles.
+				c.pitch = 0;
+				c.spin = 0;
+			} else {
+				c.vy = speed * CASING.bounce;
+				c.vx *= CASING.skid;
+				c.vz *= CASING.skid;
+				c.spin *= 0.6;
+				continue;
+			}
+		}
+		// Rolling along the floor to a stop.
+		const along = Math.hypot(c.vx, c.vz);
+		const left = Math.max(0, along - CASING.rollDrag * dtS);
+		if (left <= 0.02) {
+			c.vx = 0;
+			c.vz = 0;
+			c.resting = true;
+		} else {
+			c.vx *= left / along;
+			c.vz *= left / along;
+		}
+	}
+	return strikes;
+}
