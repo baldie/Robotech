@@ -5,6 +5,7 @@ import { seeded } from '../breach/random';
 import { itemSize, type ItemRef } from './kits';
 import type { CityLayout, Rect } from './layout';
 import { spread } from './placement';
+import { parkPlan } from './parkPlan';
 
 /** A place that gets a landmark: a plaza, a park, or the square where the avenue crosses the boulevard. */
 export interface LandmarkPlace {
@@ -78,6 +79,25 @@ export function landmarks(
 			out.push({ item, x, z, yaw });
 			break;
 		}
+	}
+	// A laid-out park or plaza the spread passed over (#2274): its paths still
+	// lead to something. One at its court's middle, not the nearest one's twin,
+	// the larger first; after the spread, so none above moves.
+	for (const place of landmarkPlaces(layout)) {
+		const a = place.area;
+		if (place.kind === 'square') continue;
+		if (out.some((m) => m.x >= a.x0 && m.x <= a.x1 && m.z >= a.z0 && m.z <= a.z1)) continue;
+		const plan = parkPlan(place.area, place.kind);
+		if (!plan?.court) continue;
+		const [x, z] = plan.centre;
+		const nearest = [...out].sort(
+			(a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z)
+		)[0];
+		const choices = [...BY_PLACE[place.kind]]
+			.filter((item) => item !== nearest?.item)
+			.sort((a, b) => itemSize(b)[0] - itemSize(a)[0]);
+		const item = choices.find((i) => fits(i, x, z, 0));
+		if (item) out.push({ item, x, z, yaw: 0 });
 	}
 	return out;
 }

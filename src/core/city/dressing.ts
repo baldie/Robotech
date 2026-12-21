@@ -57,6 +57,7 @@ import {
 	type PropRole
 } from './streetProps';
 import { landmarks } from './landmarks';
+import { parkPlan } from './parkPlan';
 import { breakKindOf } from './breakables';
 import { offDoorways } from './doorways';
 import { roofCar } from './roofCar';
@@ -488,9 +489,9 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 		}
 	}
 
-	// Cafe tables in the plazas.
+	// Cafe tables in the plazas: a laid-out one's are its plan's, set out below (#2274).
 	for (const o of layout.open) {
-		if (o.kind !== 'plaza') continue;
+		if (o.kind !== 'plaza' || parkPlan(o, o.kind)) continue;
 		const n = lowPower ? 2 : 5;
 		for (let k = 0, tries = 0; k < n && tries < 30; tries++) {
 			const x = o.x0 + 4 + rnd() * (o.x1 - o.x0 - 8);
@@ -523,7 +524,8 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 					([cx, cz]) =>
 						groundAt(layout, cx, cz) === y && groundTop(layout, cx, cz) === groundTop(layout, x, z)
 				) &&
-				groundTop(layout, x, z) > y
+				// On paving or lawn, or a park's or plaza's own deck (its court is the deck, #2274).
+				(groundTop(layout, x, z) > y || y > 0)
 			);
 		}))
 			put({
@@ -535,6 +537,43 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 				scale: 1,
 				prop: -1
 			});
+
+	// Each laid-out park's and plaza's seats (#2274, core/city/parkPlan): benches
+	// round its court and its green and along its paths, tables grouped by its
+	// trees and planters. After the landmarks, which keep their room; on their
+	// own stream, so nothing above moves.
+	const seatProps = seeded(layout.seed * 47 + 2274);
+	for (const o of layout.open) {
+		const planters = layout.props.some(
+			(p) => p.kind === 'planter' && p.x > o.x0 && p.x < o.x1 && p.z > o.z0 && p.z < o.z1
+		);
+		const plan = parkPlan(o, o.kind, { planters });
+		if (!plan) continue;
+		for (const s of plan.seats) {
+			if (lowPower && s.spare) continue;
+			const item: ItemRef =
+				s.kind === 'table'
+					? 'street/cafe'
+					: layout.oldProps
+						? OLD_PROPS.bench
+						: propFor('bench', characterAt(layout, s.x, s.z), seatProps);
+			const y = groundAt(layout, s.x, s.z);
+			const r = footprint(item) * 0.8;
+			if (!clear.free(s.x, s.z, r) || !standable(s.x, s.z, y, r)) continue;
+			put({ item, x: s.x, y, z: s.z, yaw: facing(s.face), scale: 1, prop: -1 });
+		}
+		// A plaza's green lined with trees, round the seats already set out.
+		plan.greenTrees.forEach(([x, z], k) => {
+			const { item, clearAs } = pickTree(seatProps);
+			const yaw = seatProps() * Math.PI * 2;
+			const scale = 0.9 + seatProps() * 0.3;
+			if (lowPower && k % 2) return;
+			const y = groundAt(layout, x, z);
+			const r = footprint(clearAs, scale) * 0.5;
+			if (!clear.free(x, z, r) || !standable(x, z, y, r)) return;
+			put({ item, x, y, z, yaw, scale, prop: -1 }, clearAs);
+		});
+	}
 
 	// The street lamps (#386, always since #412): each at the layout's own spot
 	// and heading, and on low power every other one, as the shell kept them

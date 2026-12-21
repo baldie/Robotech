@@ -261,3 +261,25 @@ export const PROPS_2111: Partial<
 	'macrossCity(7)': { proxiesJam: '37a83bf4:341255' },
 	'macrossCity(31)': { proxiesJam: '08480070:337736' }
 };
+
+/**
+ * Laid-out parks and plazas (#2274, core/city/parkPlan): a park's lawn in
+ * pieces between its paths and a plaza's green (the ground), their trees and
+ * planters stood on the plan (the posts, and every list with them in it), and
+ * benches and tables set out (the dressing). The draws are still spent, so
+ * nothing outside the parks and plazas moved. Over every table above.
+ */
+export const AFTER_2274: Partial<Record<keyof typeof GOLDEN, Record<string, string>>> = {
+	'cityLayout(7)': { ground: '675c6b09:587723', posts: 'd0fc636d:719694' },
+	'macrossCity(7)': { ground: '5729b8d8:585622', posts: '811b8590:715343' },
+	'macrossCity(31)': { ground: 'b17f23fc:491654', posts: '057b2c3e:706831' }
+};
+
+/** The same (#2274), over PROPS_1045's lists with the new props. */
+export const PROPS_2274: Partial<
+	Record<keyof typeof PROPS_1045, Partial<Record<'posts' | 'dressing' | 'proxiesJam', string>>>
+> = {
+	'cityLayout(7)': { posts: 'abb4a8ce:707010', dressing: 'a193781a:181787' },
+	'macrossCity(7)': { posts: 'f4ecce82:704200', dressing: 'c656eac0:179902' },
+	'macrossCity(31)': { posts: '89525ba7:687988', dressing: '55e7223a:158116' }
+};
