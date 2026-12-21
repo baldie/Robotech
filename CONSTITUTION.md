@@ -155,7 +155,7 @@ drafted by Scout from his earlier calls and confirmed by him on that call.
   is on screen.
 - **Hidden nods.** Fans spot details and smile; newcomers miss nothing they
   need.
-- **Flight is awe.** † Open flight feels big and free; rolling belongs to space
+- **Flight is awe.** † Open flight feels big and free; rolling belongs to
   fighter mode only.
 - **Death keeps you going.** † Losing a run should make you want the next one.
 
