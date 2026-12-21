@@ -12,10 +12,16 @@ infer from the code.
 
 ## 1. What this is
 
-A single-player 3D roguelite that runs in a browser. Babylon.js, Vite,
-TypeScript, deployed on Vercel.
+A 3D roguelite that runs in a browser, played alone or in co-op worlds that
+friends join from the title, up to eight to a world
+([#1527](https://github.com/baldie/Robotech/issues/1527)). Single player runs
+the same server code inside the player's browser (`Decisions/0019`).
+Babylon.js, Vite, TypeScript, deployed on Vercel; the multiplayer relay runs on
+Google Cloud Run ([#1547](https://github.com/baldie/Robotech/issues/1547)).
 
-It uses the **Robotech IP**, so it is permanently **non-commercial**. There is
+It ships as **Robocross: City Adrift**, an unofficial fan game
+([#2161](https://github.com/baldie/Robotech/issues/2161)). It uses the
+**Robotech IP**, so it is permanently **non-commercial**. There is
 no storefront, no monetization, no ads, no analytics funnel, no launch. The
 audience is David and a handful of friends opening a URL.
 
@@ -92,7 +98,9 @@ reads. A system that cannot be played yet is not progress.
 **Current appetite:** a few mechs, one complete run, deployed and playable.
 Then decide whether to extend. Hold this line until David moves it. He moved it
 on 2026-12-08 ([#256](https://github.com/baldie/Robotech/issues/256)): "The new
-biome, transformation, on foot travel, weapons are all in scope now."
+biome, transformation, on foot travel, weapons are all in scope now." He moved
+it again on 2026-12-15 ([#1527](https://github.com/baldie/Robotech/issues/1527)):
+co-op multiplayer, and an endless wave mode for single player and multiplayer.
 
 **When in doubt, cut** — and record it in `CutList.md`. That list is both the
 post-launch backlog and the evidence of scope discipline.
@@ -121,7 +129,35 @@ exactly why it needs a rule.
 
 Thin on purpose. It grows from playing the game, not from planning it.
 
-- *(nothing recorded yet — the tracer bullet comes first)*
+David set these on a call on 2026-12-20, recorded in
+[#2309](https://github.com/baldie/Robotech/pull/2309). Lines marked † were
+drafted by Scout from his earlier calls and confirmed by him on that call.
+
+- **Easy to pick up, then it bites.** Early fights are fun from the start and
+  reward good aim and smart use of the Veritech. Big foes and bosses should feel
+  smart, and the player should feel in danger.
+- **Smart, not psychic.** A boss can outthink you, but never sees or hits you
+  from across the map with perfect vision and aim.
+- **The city is your toolkit.** A well-played final boss is a narrow win, earned
+  by using everything: the city, protoculture, the beacon, cars to escape, the
+  spare Veritech.
+- **Smashing the city is the reward.** † Glass, cars, poles and buildings break
+  easily and often.
+- **Glorious chaos.** Co-op means more destruction and wilder fights. Close
+  calls come from play, never from a script.
+- **Skill sets the pace.** An ace can breeze through a run; a careful, tactical
+  player takes longer, and both are fine.
+- **Every mode earns its place.** Battloid must be worth the two transforms
+  from fighter, not just a step past Guardian.
+- **Explains itself.** † Players learn by playing, with as few instructions as
+  possible.
+- **No homework.** You don't need to know Robotech to play; everything you need
+  is on screen.
+- **Hidden nods.** Fans spot details and smile; newcomers miss nothing they
+  need.
+- **Flight is awe.** † Open flight feels big and free; rolling belongs to
+  fighter mode only.
+- **Death keeps you going.** † Losing a run should make you want the next one.
 
 **Taste is precedent.** `Taste.md` records David's verdicts and the rule each
 implies. Read it before any taste guess. Taste calls fall into fixed categories
