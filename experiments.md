@@ -461,3 +461,9 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - usage.json: 7d 4% at 01:53Z, resets 2026-12-27T21:00Z.
 - Crew liveness: Mach active (board 01:50Z). Lark and the bug loop can't be checked from here, so recorded as unknown; nothing flagged to Scout.
 2026-12-21T02:35Z | State | active | H6-pool-pacing/1 (f06db867) | judge >= 03:26Z at the 04:17Z run
+
+2026-12-21T03:25Z | 2026-12-21T03Z (flow:metrics on main e86056b3, cutoff 03:19, coverage complete) | 6 h: 19 merges, 14 shipped, 17 builds, 0 failed releases, 16 review passes / 0 changes, claim→live p50 1.8 h, p90 2.7 h (n 14, 0 unknown); 24 h: 56 merges, 46 shipped, 21 builds, 0 failed releases, claim→live p50 1.8 h, p90 10.3 h (n 42, 4 unknown) | 6 h merges 19 in band 16–20 | constraint: none; 9 open PRs, 8 clean+green, but batch #2320 (#2300, #2305, #2314, #2315) is in flight and the rest are < 2 h old except #2260 (5.9 h): it is not waiting on review (Pass 22:19Z) but is the `visual` culprit of batch #2282 since 22:46Z with no follow-up yet, unlabelled. Review-wait guardrail not breached. Last merge 0.8 h ago, no brake | no change: H6-pool-pacing/1 judge mark 03:26Z falls a few minutes after this run; judge at the 05:17Z run | next check 05:17
+- Roundtable: board 57 → 63, revisions only on b946bf24, 45df27b3, 7ae98ffc; nothing waiting on Keel.
+- Pace: pace.json unchanged (changed_at 02:30Z); refresh due by 2026-12-22T02:30Z.
+- Crew liveness: Mach last seen on the board 01:50Z (night pace 3 h, fine). Lark and bug loop unknown from here; nothing flagged.
+2026-12-21T03:25Z | State | active | H6-pool-pacing/1 (f06db867) | judge at 05:17Z run
