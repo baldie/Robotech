@@ -5682,6 +5682,8 @@ engine.runRenderLoop(() => {
 			eye: eyeNow,
 			pixel: pixelAngle()
 		});
+		// The pilot out on foot (#398): the seat empty, every thruster dark.
+		const pilotOut = !!run.foot;
 		if (!holdFrame)
 			game.render(
 				{
@@ -5713,13 +5715,19 @@ engine.runRenderLoop(() => {
 									}
 								: null,
 						canopy: run.mode.canopy,
-						out: !!run.foot,
+						out: pilotOut,
 						plume: guardianCode.core.footThrust(
 							run.mode,
 							run.boost,
 							run.craft.speed,
-							!!run.foot,
+							pilotOut,
 							rules.guardian.tuning
+						),
+						// Forward thrust in the air (#2245): the step's input record, read only.
+						upper: guardianCode.core.upperThrust(
+							run.mode,
+							netClient.record?.stick?.intent ?? null,
+							pilotOut
 						),
 						gait: guardianCode.core.gait(run.mode, rules.guardian.tuning),
 						turn: bodyYaw

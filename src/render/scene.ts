@@ -42,6 +42,7 @@ import { foeBurnAlways } from '../core/exhaust/foeThrust';
 import { footJetsOn } from '../core/exhaust/footJets';
 import { pickRauRig } from '../core/foes/rauRig';
 import { createFootBurners } from './exhaust/feet';
+import { createUpperBurner } from './exhaust/upper';
 import { createShimmer } from './exhaust/shimmer';
 import { createBloom } from './bloom';
 import { pickBloom } from './bloom/looks';
@@ -121,6 +122,8 @@ export interface GameScene {
 			readonly out?: boolean;
 			/** The foot thrusters' target, 0..1 (#398, core/guardian footThrust). */
 			readonly plume?: number;
+			/** The two upper nozzles' target, 0..1 (#2245, core/guardian upperThrust): forward thrust in the air. */
+			readonly upper?: number;
 		} | null,
 		engines?: boolean,
 		/** The eye follows the craft (#1090): it fades as the camera comes in on it. False on foot or in a cutscene. */
@@ -419,6 +422,8 @@ export async function createScene(
 	let cockpit: CockpitView | null = null;
 	// Guardian's foot thrusters (#398): one plume per nozzle, hung on the leg's own pivot.
 	let footBurners: CraftBurner[] = [];
+	// Its upper nozzles (#2245): the FAST pack's boosters, hung on the torso's pivot.
+	let upperBurner: CraftBurner | null = null;
 	let posed = 0;
 	let gunBone: TransformNode | null = null;
 	const muzzleAt: Vec3 = { x: 0, y: 0, z: 0 };
@@ -468,6 +473,9 @@ export async function createScene(
 			b.mesh.dispose();
 		}
 		footBurners = make && exhaust.look ? createFootBurners(exhaust, nodes) : [];
+		upperBurner?.mesh.setEnabled(false);
+		upperBurner?.mesh.dispose();
+		upperBurner = make && exhaust.look ? createUpperBurner(exhaust, nodes) : null;
 		// The glTF loader plays a model's first clip as it loads, so a variant
 		// fetched on the way in (#302) arrives wherever that clip got to: Guardian,
 		// with the run still a fighter (#332). Unknown, so the next frame poses it
@@ -610,6 +618,13 @@ export async function createScene(
 				b.drive(form?.plume ?? 0, engine.getDeltaTime());
 				const lit = b.thrust > 0.001 || (form?.plume ?? 0) > 0;
 				if (b.mesh.isEnabled() !== lit) b.mesh.setEnabled(lit);
+			}
+			// The upper nozzles (#2245): only while it thrusts forward in the air.
+			if (upperBurner) {
+				const want = form?.upper ?? 0;
+				upperBurner.drive(want, engine.getDeltaTime());
+				const lit = upperBurner.thrust > 0.001 || want > 0;
+				if (upperBurner.mesh.isEnabled() !== lit) upperBurner.mesh.setEnabled(lit);
 			}
 			// Leaning in after the hand (#701): the model along the nose, the pivot where it was.
 			aircraftHeading.position.z = form?.reach?.lean ?? 0;
