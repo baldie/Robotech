@@ -4464,7 +4464,8 @@ function onWheels(
 	wheels: Wheels,
 	intent: InputIntent,
 	out: boolean,
-	guardian: NonNullable<RunRules['guardian']>
+	guardian: NonNullable<RunRules['guardian']>,
+	ground: readonly Box[]
 ): {
 	step: { mode: ModeState; craft: FlightState; footfall: false; landed: null };
 	wheels: Wheels;
@@ -4472,12 +4473,12 @@ function onWheels(
 } {
 	const street = craft.position.y - TAKEOFF.rideHeight;
 	const clear = wheels.taxi ? { ...TAKEOFF, clearHeight: LANDING.clearHeight } : TAKEOFF;
-	const blocked = out ? null : blockedOver(guardian.ground, street, clear);
+	const blocked = out ? null : blockedOver(ground, street, clear);
 	// Landed on its gear (#1513): the taxi, or past its throttle the take-off roll.
 	const roll = !blocked
 		? null
 		: wheels.taxi
-			? { ...taxiOn(guardian.ground, street, stepTaxi(craft, intent, STEP_MS, blocked)), wheels }
+			? { ...taxiOn(ground, street, stepTaxi(craft, intent, STEP_MS, blocked)), wheels }
 			: stepRoll(craft, wheels, intent, STEP_MS, blocked);
 	const swing = (out ? STEP_MS : -STEP_MS) / 1000 / guardian.tuning.canopySeconds;
 	return {
@@ -5233,7 +5234,15 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 		const lifted = (out ? onLift({ ...run, clock }, rules) : null) ?? onSpacyLift(run, rules);
 		const rolled =
 			!lifted && wheels && wheeled
-				? onWheels(mode, craft, wheels, parked ? PARKED : intent, out, guardian)
+				? onWheels(
+						mode,
+						craft,
+						wheels,
+						parked ? PARKED : intent,
+						out,
+						guardian,
+						wheelsGround(run.mission, rules, guardian)
+					)
 				: null;
 		if (rolled) wheels = rolled.wheels;
 		const airborne = rolled?.airborne ?? false;
@@ -5459,10 +5468,28 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 }
 
 /**
+ * What the wheels land and roll on (#2266): the gear's ground, the hull the run
+ * collides with in this phase. In the city that is the city's solids, as
+ * Guardian's ground; in space it is the SDF-1's hull, the Prometheus's and the
+ * Daedalus's decks among it, where Guardian has no ground at all. Without the
+ * gear's rules (`?gear=off`), Guardian's ground, as before.
+ */
+function wheelsGround(
+	mission: MissionState,
+	rules: RunRules,
+	guardian: NonNullable<RunRules['guardian']>
+): readonly Box[] {
+	const gear = rules.gear;
+	if (!gear) return guardian.ground;
+	return breachOpen(mission) ? gear.ground.open : gear.ground.sealed;
+}
+
+/**
  * The craft set down on its gear this step (#1513, gear/landing), or null: a
- * Fighter in free flight over ground with Guardian's rules (so its wheels have
- * a step to roll on), its gear down, coming down gently. Anything else meets
- * the ground as it always has.
+ * Fighter in free flight over the gear's ground with Guardian's rules (so its
+ * wheels have a step to roll on), its gear down, coming down gently: a city
+ * street, a roof or a deck, or the SDF-1's flight decks in space (#2266).
+ * Anything else meets the ground as it always has.
  */
 function touchdownOf(
 	run: Run,
@@ -5471,8 +5498,7 @@ function touchdownOf(
 	mode: ModeState | null,
 	rules: RunRules
 ): FlightState | null {
-	const guardian = rules.guardian;
-	if (!rules.gear || !guardian || guardian.space || !mode) return null;
+	if (!rules.gear || !rules.guardian || !mode) return null;
 	if (playerModeOf({ ...run, mode }) !== 'fighter') return null;
 	if (grounded(mode) || run.wheels || run.autopilot) return null;
 	const height = heightAbove(gearGround(run.mission, rules.gear), after.position);
@@ -5490,7 +5516,7 @@ function wheelsTake(
 	mode: ModeState | null,
 	rules: RunRules
 ): boolean {
-	if (!rules.gear || !rules.guardian || rules.guardian.space || !mode) return false;
+	if (!rules.gear || !rules.guardian || !mode) return false;
 	if (playerModeOf({ ...run, mode }) !== 'fighter') return false;
 	return contact.normal.y > 0.7 && onGear(before, after, run.gear, STEP_MS);
 }
