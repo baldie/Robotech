@@ -191,7 +191,6 @@ import {
 	smoking,
 	type SmokeTuning
 } from './core/smoke/puffs';
-import { catapultSteamTuning, emitCatapultSteam } from './core/intro/catapultSteam';
 import { standOf } from './core/foes/bodies';
 import {
 	alarmDue,
@@ -1723,13 +1722,6 @@ const TOUCHDOWN_DUST: SmokeTuning = {
 };
 const touchdownPuffs = createPuffs(TOUCHDOWN_DUST);
 const touchdownView = createSmokeView(game.scene, touchdownPuffs);
-// Prometheus catapult steam (#2140): cel smoke puffs erupting behind the
-// Veritech during launch (standard since #2250).
-const catapultSteamPuffs = createPuffs(catapultSteamTuning(isLowPower()));
-const catapultSteam = {
-	puffs: catapultSteamPuffs,
-	view: createSmokeView(game.scene, catapultSteamPuffs)
-};
 /** Its ring: this many puffs, this far out from its centre on plan, metres. */
 const TOUCHDOWN_RING = { puffs: 6, radius: 7 } as const;
 function touchdownDust(feet: Vec3) {
@@ -3544,7 +3536,6 @@ function reset(again = false) {
 		clearBooms(bigBoom.small);
 	}
 	if (hullSmoke) clearPuffs(hullSmoke.puffs);
-	clearPuffs(catapultSteam.puffs);
 	sparkMs = 0;
 	seekingSpare = (spareStaged(search) && !!run.hangar?.bay) || spareDeckStaged(search) === 'foot';
 	marks.reset();
@@ -4954,8 +4945,6 @@ engine.runRenderLoop(() => {
 		});
 	woundView.frame(fxClock);
 	touchdownView.frame(fxClock);
-	if (!paused && !frozen) emitCatapultSteam(catapultSteam.puffs, run.intro, run.clock);
-	catapultSteam.view.frame(fxClock);
 	gunSmoke?.view.frame(fxClock);
 	// A damaged hull (#441), with no bar: smoke once hit, and one hit from MIA
 	// sparks too (its alarm repeats through step.alarm, #1173). Not once MIA: the world holds.
