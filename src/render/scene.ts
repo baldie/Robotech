@@ -77,7 +77,7 @@ import { loadSealedModel, SEALED_BYTES } from './sealedModel';
 import { pickDeckDetail } from '../core/deckDetail';
 import { hullDetail } from '../core/hullPlating';
 import { applyDeckDetail } from './deckDetail';
-import { createDeckStrobes, pickDeckStrobes } from './deckStrobes';
+import { createDeckStrobes, pickDeckStrobeSpacing, pickDeckStrobes } from './deckStrobes';
 import type { IntroPhase } from '../core/intro/launch';
 import { setSunCasting } from './shadowPolicy';
 
@@ -327,7 +327,7 @@ export async function createScene(
 	// Prometheus runway guide strobes (#2142, `?deckstrobes=on`): space-only, hidden in city.
 	const deckStrobesView =
 		biome !== 'city' && pickDeckStrobes(search)
-			? createDeckStrobes(scene, prefersReducedMotion())
+			? createDeckStrobes(scene, prefersReducedMotion(), pickDeckStrobeSpacing(search))
 			: null;
 	// The city is inside the ship: its hull is all around, never in view, so the
 	// city never downloads it (#244).

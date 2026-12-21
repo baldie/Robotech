@@ -5,8 +5,10 @@ import { PROMETHEUS_DECK } from '../core/intro/launch';
 import {
 	createDeckStrobes,
 	deckStrobeUniforms,
+	pickDeckStrobeSpacing,
 	pickDeckStrobes,
-	STROBE_PAIRS
+	STROBE_PAIRS,
+	strobePairsFor
 } from './deckStrobes';
 
 describe('pickDeckStrobes', () => {
@@ -87,5 +89,47 @@ describe('createDeckStrobes', () => {
 		view.update('flight', 2000);
 		view.update(null, 0);
 		view.dispose();
+	});
+});
+
+describe('deck strobe spacing (#2276, card #2269)', () => {
+	let engine: NullEngine | null = null;
+	afterEach(() => {
+		engine?.dispose();
+		engine = null;
+	});
+
+	it('is today’s spacing unless the link says moderate or dense', () => {
+		expect(pickDeckStrobeSpacing('')).toBe('current');
+		expect(pickDeckStrobeSpacing('?strobespacing=current')).toBe('current');
+		expect(pickDeckStrobeSpacing('?strobespacing=bogus')).toBe('current');
+		expect(pickDeckStrobeSpacing('?strobespacing=moderate')).toBe('moderate');
+		expect(pickDeckStrobeSpacing('?x=1&strobespacing=DENSE')).toBe('dense');
+	});
+
+	it('closes the gap between pairs by 25 % (moderate) and half (dense)', () => {
+		expect(strobePairsFor('current')).toBe(STROBE_PAIRS);
+		expect(STROBE_PAIRS / strobePairsFor('moderate')).toBeCloseTo(0.75, 1);
+		expect(strobePairsFor('dense')).toBe(STROBE_PAIRS * 2);
+		for (const spacing of ['current', 'moderate', 'dense'] as const) {
+			engine?.dispose();
+			engine = new NullEngine();
+			const view = createDeckStrobes(new Scene(engine), false, spacing);
+			expect(view.mesh.getTotalIndices() / 3).toBe(strobePairsFor(spacing) * 4);
+			view.dispose();
+		}
+	});
+
+	it('shortens the pulse interval by the same scale, keeping brightness', () => {
+		for (const phase of ['deck', 'launch'] as const) {
+			const a = deckStrobeUniforms(phase, 1000, false, 'current');
+			const b = deckStrobeUniforms(phase, 750, false, 'moderate');
+			const c = deckStrobeUniforms(phase, 500, false, 'dense');
+			expect(b.wavePos).toBeCloseTo(a.wavePos, 6);
+			expect(c.wavePos).toBeCloseTo(a.wavePos, 6);
+			expect(b.pulse).toBe(a.pulse);
+			expect(c.base).toBe(a.base);
+			expect(c.waveWidth).toBe(a.waveWidth);
+		}
 	});
 });
