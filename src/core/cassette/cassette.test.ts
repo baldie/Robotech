@@ -8,6 +8,8 @@ import { STEP_MS } from '../loop';
 import { FILM_CLIPS } from '../audio/film';
 import { rotateVector, type Vec3 } from '../math';
 import {
+	boomboxesMarked,
+	pickBoomboxRadar,
 	beatEnds,
 	beatOver,
 	CASSETTE,
@@ -537,5 +539,26 @@ describe('the rapture on each foe (#1969)', () => {
 		expect(done.on).toBeNull();
 		expect(stereoStands(done, 0)).toBe(true);
 		expect(songEnded(done)).toBe(done);
+	});
+});
+
+describe('the boomboxes on the radar only with a disc in hand (#2312)', () => {
+	it('marks them while the disc is carried, by anyone, and never before or after', () => {
+		expect(boomboxesMarked('shelf')).toBe(false);
+		expect(boomboxesMarked('carried')).toBe(true);
+		expect(boomboxesMarked('dropped')).toBe(false);
+		expect(boomboxesMarked('playing')).toBe(false);
+		expect(boomboxesMarked('silent')).toBe(false);
+		expect(boomboxesMarked(null)).toBe(false);
+	});
+
+	it("keeps #690's rule, from the start, behind `?boomboxradar=always`", () => {
+		expect(pickBoomboxRadar('')).toBe('disc');
+		expect(pickBoomboxRadar('?boomboxradar=always')).toBe('always');
+		expect(pickBoomboxRadar('?boomboxradar=nonsense')).toBe('disc');
+		for (const phase of ['shelf', 'carried', 'dropped'] as const)
+			expect(boomboxesMarked(phase, 'always'), phase).toBe(true);
+		expect(boomboxesMarked('playing', 'always')).toBe(false);
+		expect(boomboxesMarked('silent', 'always')).toBe(false);
 	});
 });

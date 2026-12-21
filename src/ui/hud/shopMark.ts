@@ -7,7 +7,8 @@
  * the screen's edge with a small dart pointing its way when it is not, so you
  * can fly toward it and land nearby. On foot the scope marks them instead.
  *
- * The disc's goes once it is taken; the stereo's once the song plays or the
+ * The disc's goes once it is taken; the stereo's shows only while the disc is
+ * carried (#2312: one errand at a time) and goes once the song plays or the
  * stereo is destroyed (the tape's phase is then `playing` or `silent`).
  *
  * Taste call (taste:ui, #690; a guess, not yet seen by David, for a card): the
@@ -24,7 +25,11 @@
  * with the pilot, and the pilot carries it on foot only.
  */
 import type { BeaconPhase } from '../../core/beacon/beacon';
-import type { CassettePhase } from '../../core/cassette/cassette';
+import {
+	boomboxesMarked,
+	type BoomboxRadar,
+	type CassettePhase
+} from '../../core/cassette/cassette';
 import type { RadarKind } from '../../core/onfoot/loot';
 import { placeMarker, type Projected } from './targetMarker';
 
@@ -53,7 +58,8 @@ export function pickShopMarks(search: string): boolean {
 
 /**
  * What is marked: while flying in a run that goes on, the disc till taken, the
- * stereo till it plays or falls, and the beacon (#998) till it is spent,
+ * stereo while the disc is carried (#2312; from the start with `always`, #690)
+ * till it plays or falls, and the beacon (#998) till it is spent,
  * unless the pilot carries it.
  */
 export function shopMarks(
@@ -61,16 +67,20 @@ export function shopMarks(
 	{
 		flying,
 		ended = false,
-		beacon = null
-	}: { flying: boolean; ended?: boolean; beacon?: BeaconPhase | null }
+		beacon = null,
+		boomboxes = 'disc'
+	}: {
+		flying: boolean;
+		ended?: boolean;
+		beacon?: BeaconPhase | null;
+		/** When the boombox is marked (#2312): `always` is #690's rule, from the start. */
+		boomboxes?: BoomboxRadar;
+	}
 ): ShopMarkKind[] {
 	if (!flying || ended) return [];
-	const out: ShopMarkKind[] =
-		phase === 'shelf'
-			? ['disc', 'stereo']
-			: phase === 'carried' || phase === 'dropped'
-				? ['stereo']
-				: [];
+	const out: ShopMarkKind[] = phase === 'shelf' ? ['disc'] : [];
+	// The boombox only once a disc is in hand (#2312), as on the scope (core/cassette boomboxesMarked).
+	if (boomboxesMarked(phase, boomboxes)) out.push('stereo');
 	if (beacon === 'shelf' || beacon === 'dropped' || beacon === 'planted') out.push('beacon');
 	return out;
 }
