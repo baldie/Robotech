@@ -1,16 +1,14 @@
 // The battle's richer effects (#197): what an explosion leaves behind it
-// (sparks, an ember ring, a wash of light on the hulls) and the missile
-// salvos with their smoke. Each is one mesh, drawn in one call, with all the
-// motion in its vertex shader off the battle's time uniform, like the tracers
-// and flashes in index.ts. explosion.ts and salvos.ts hold the numbers and
-// the curves these shaders mirror, under unit tests.
+// (sparks, an ember ring, a wash of light on the hulls) and the laser volleys
+// (#2236, in place of the missile salvos). Each is one mesh, drawn in one call,
+// with all the motion in its vertex shader off the battle's time uniform, like
+// the tracers and flashes in index.ts. explosion.ts and lasers.ts hold the
+// numbers these shaders mirror, under unit tests.
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
-import { Constants } from '@babylonjs/core/Engines/constants';
-import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import type { Vec3 } from '../vec3';
-import { additive, Attribute, finish, indices16, quadIndices } from './buffers';
+import { additive, Attribute, finish, quadIndices } from './buffers';
 import {
 	FLASH_LIFE,
 	HALO_LIFE,
@@ -26,7 +24,7 @@ import {
 	SPARKS
 } from './explosion';
 import type { FlashSpec } from './plan';
-import { IMPACT_LIFE, SMOKE_LIFE, type SalvoSpec } from './salvos';
+import { LASER_LIFE, type VolleySpec } from './lasers';
 
 const f = (x: number) => x.toFixed(4);
 
@@ -190,282 +188,100 @@ export function buildDebris(
 }
 
 /**
- * One missile's clock and arc (salvos.ts missileClock and arcPoint), shared by
- * the smoke and the heads. `since` is seconds since it left its rail.
+ * A laser beam (lasers.ts laserVertex): a straight line from its gun to its
+ * target, a fixed few pixels wide. Each end of the quad sits on its own end of
+ * the beam at every moment, so the beam is at full length from its first
+ * visible frame and neither grows nor shrinks. Its brightness depends only on
+ * its age, never on the place along it, so it fades evenly end to end.
+ * corner: x the end (0 gun, 1 target), y the side (-1, 1).
+ * clock: the volley's period and phase, the beam's delay, its half-width.
  */
-const MISSILE = (radius: number) => /* glsl */ `
-float sinceLaunch() {
-	return fract(time / clock.x + clock.y) * clock.x - clock.z;
-}
-vec3 arc(float u) {
-	float a = (1.0 - u) * (1.0 - u), b = 2.0 * u * (1.0 - u), c = u * u;
-	float swing = sin(6.2831853 * spin.x * u + spin.y) * 4.0 * u * (1.0 - u);
-	return normalize(a * position + b * ctrl + c * target + curl * swing) * ${f(radius)};
-}`;
-
-const MISSILE_ATTRIBUTES = /* glsl */ `
+const laserVertex = /* glsl */ `
+precision highp float;
 attribute vec3 position;
-attribute vec3 ctrl;
-attribute vec3 target;
-attribute vec3 curl;
+attribute vec3 laneEnd;
+attribute vec2 corner;
 attribute vec4 clock;
-attribute vec4 spin;
+attribute vec3 color;
 uniform mat4 worldViewProjection;
 uniform vec2 pixel;
-uniform float time;`;
-
-/** A missile head's radius in pixels at 800 px of render height. */
-const HEAD_SIZE = 1.7;
-
-/** Smoke ribbon segments per missile; a low-power device gets fewer. */
-export const SMOKE_SEGMENTS = 16;
-export const SMOKE_SEGMENTS_LOW = 8;
-
-// spin: curl swings, curl phase, place along the trail (0 head, 1 tail), side.
-const smokeVertex = (radius: number) => /* glsl */ `
-precision highp float;
-${MISSILE_ATTRIBUTES}
-attribute float width;
-varying float vSide;
-varying float vFade;
-varying float vAge;
-${MISSILE(radius)}
-void main() {
-	float since = sinceLaunch();
-	float flight = clock.w;
-	if (since < 0.0 || since >= flight + ${f(SMOKE_LIFE)}) {
-		${HIDE}
-		vSide = 0.0; vFade = 0.0; vAge = 0.0;
-		return;
-	}
-	float head = min(since / flight, 1.0);
-	float tail = clamp((since - ${f(SMOKE_LIFE)}) / flight, 0.0, 1.0);
-	float s = mix(head, tail, spin.z);
-	float age = since - s * flight;
-	vec4 a = worldViewProjection * vec4(arc(s), 1.0);
-	// The ribbon's direction here, from a step either side along the arc.
-	vec4 back = worldViewProjection * vec4(arc(max(s - 0.005, 0.0)), 1.0);
-	vec4 b = worldViewProjection * vec4(arc(min(s + 0.005, 1.0)), 1.0);
-	if (a.w <= 0.0 || b.w <= 0.0 || back.w <= 0.0) {
-		${HIDE}
-		vSide = 0.0; vFade = 0.0; vAge = 0.0;
-		return;
-	}
-	vec2 d = (b.xy / b.w - back.xy / back.w) / pixel;
-	vec2 normal = normalize(vec2(-d.y, d.x) + 1e-6);
-	// The smoke spreads as it ages.
-	a.xy += normal * spin.w * width * (1.0 + 1.6 * age / ${f(SMOKE_LIFE)}) * pixel * a.w;
-	gl_Position = a;
-	vSide = spin.w;
-	vAge = age / ${f(SMOKE_LIFE)};
-	vFade = age < 0.0 ? 0.0 : pow(max(1.0 - vAge, 0.0), 1.5);
-}`;
-
-// Fresh smoke is lit by the motor, warm white; it cools to a pale grey.
-const smokeFragment = /* glsl */ `
-precision highp float;
-varying float vSide;
-varying float vFade;
-varying float vAge;
-void main() {
-	vec3 c = vAge < 0.08 ? vec3(1.0, 0.94, 0.8) : vAge < 0.45 ? vec3(0.9, 0.91, 0.93) : vec3(0.7, 0.73, 0.78);
-	float edge = 1.0 - smoothstep(0.65, 1.0, abs(vSide));
-	gl_FragColor = vec4(c, 0.62 * vFade * edge);
-}`;
-
-// spin: curl swings, curl phase, kind (0 head, 1 impact), impact radius.
-const headVertex = (radius: number) => /* glsl */ `
-precision highp float;
-${MISSILE_ATTRIBUTES}
-attribute vec2 corner;
-attribute vec3 color;
-varying vec2 vCorner;
-varying float vAge;
-varying float vKind;
+uniform float time;
 varying vec3 vColor;
-${MISSILE(radius)}
+varying float vSide;
+varying float vFade;
 void main() {
-	float since = sinceLaunch();
-	float flight = clock.w;
-	float age = (since - flight) / ${f(IMPACT_LIFE)};
-	bool impact = spin.z > 0.5;
-	bool shown = impact ? age >= 0.0 && age < 1.0 : since >= 0.0 && since < flight;
-	vec4 clip = worldViewProjection * vec4(impact ? target : arc(since / flight), 1.0);
-	if (!shown || clip.w <= 0.0) {
+	float since = fract(time / clock.x + clock.y) * clock.x - clock.z;
+	float fade = since < 0.0 || since >= ${f(LASER_LIFE)} ? 0.0 : 1.0 - since / ${f(LASER_LIFE)};
+	vec4 a = worldViewProjection * vec4(position, 1.0);
+	vec4 b = worldViewProjection * vec4(laneEnd, 1.0);
+	if (fade <= 0.0 || a.w <= 0.0 || b.w <= 0.0) {
 		${HIDE}
-		vCorner = vec2(0.0); vAge = 1.0; vKind = 0.0; vColor = vec3(0.0);
+		vColor = vec3(0.0); vSide = 0.0; vFade = 0.0;
 		return;
 	}
-	float size = impact ? spin.w * (0.4 + 0.6 * sqrt(age)) : ${f(HEAD_SIZE)};
-	clip.xy += corner * size * pixel * clip.w;
+	vec4 clip = corner.x < 0.5 ? a : b;
+	vec2 d = (b.xy / b.w - a.xy / a.w) / pixel;
+	vec2 n = normalize(vec2(-d.y, d.x) + 1e-6);
+	clip.xy += n * corner.y * clock.w * pixel * clip.w;
 	gl_Position = clip;
-	vCorner = corner;
-	vAge = impact ? age : 0.0;
-	vKind = spin.z;
 	vColor = color;
+	vSide = corner.y;
+	vFade = fade;
 }`;
 
-// A head is a hot dot in its side's colour; an impact a small cel pop.
-const headFragment = /* glsl */ `
+// White-hot down the middle into its side's colour at the edge, like the
+// tracers (#74), but the same all along its length: nothing marks a head or tail.
+const laserFragment = /* glsl */ `
 precision highp float;
-varying vec2 vCorner;
-varying float vAge;
-varying float vKind;
 varying vec3 vColor;
+varying float vSide;
+varying float vFade;
 void main() {
-	float r = length(vCorner);
-	if (r > 1.0) discard;
-	vec3 c;
-	if (vKind < 0.5) {
-		c = r < 0.5 ? vec3(1.0) : vColor;
-	} else {
-		c = vec3(1.0, 0.42, 0.14);
-		if (r < 0.72) c = vec3(1.0, 0.82, 0.34);
-		if (r < 0.45 * (1.0 - vAge * 0.8)) c = vec3(1.0, 1.0, 0.96);
-		c *= 1.0 - vAge;
-	}
-	gl_FragColor = vec4(c, 1.0);
+	float s = abs(vSide);
+	float edge = 1.0 - smoothstep(0.85, 1.0, s);
+	vec3 c = mix(vColor, vec3(1.0, 0.98, 0.93), 0.6 * (1.0 - s));
+	gl_FragColor = vec4(c * edge * vFade, 1.0);
 }`;
 
-interface MissileAttributes {
-	position: Attribute;
-	ctrl: Attribute;
-	target: Attribute;
-	curl: Attribute;
-	clock: Attribute;
-	spin: Attribute;
-}
-
-function missileAttributes(v: number): MissileAttributes {
-	return {
-		position: new Attribute(VertexBuffer.PositionKind, 3, v),
-		ctrl: new Attribute('ctrl', 3, v),
-		target: new Attribute('target', 3, v),
-		curl: new Attribute('curl', 3, v),
-		clock: new Attribute('clock', 4, v),
-		spin: new Attribute('spin', 4, v)
-	};
-}
-
-function eachMissile(
-	salvos: readonly SalvoSpec[],
-	fn: (salvo: SalvoSpec, missile: SalvoSpec['missiles'][number], index: number) => void
-): void {
-	let i = 0;
-	for (const salvo of salvos) for (const missile of salvo.missiles) fn(salvo, missile, i++);
-}
-
-/** The salvos' smoke trails (alpha-blended) and their heads and impacts (additive). */
-export function buildSalvos(
+/** The volleys' laser beams, one additive mesh, one quad a beam. */
+export function buildLasers(
 	scene: Scene,
-	salvos: readonly SalvoSpec[],
-	radius: number,
-	{ lowPower }: { lowPower: boolean }
-): Mesh[] {
-	const count = salvos.reduce((n, s) => n + s.missiles.length, 0);
-	if (count === 0) return [];
-	return [
-		buildSmoke(scene, salvos, count, radius, lowPower),
-		buildHeads(scene, salvos, count, radius)
-	];
-}
-
-function setMissile(
-	m: MissileAttributes,
-	i: number,
-	salvo: SalvoSpec,
-	missile: SalvoSpec['missiles'][number],
+	volleys: readonly VolleySpec[],
 	radius: number
-): void {
-	m.position.set(i, ...scaled(salvo.from, radius));
-	m.ctrl.set(i, ...scaled(missile.ctrl, radius));
-	m.target.set(i, ...scaled(missile.to, radius));
-	m.curl.set(i, ...scaled(missile.curl, radius));
-	m.clock.set(i, salvo.period, salvo.phase, missile.delay, missile.flight);
-}
-
-function buildSmoke(
-	scene: Scene,
-	salvos: readonly SalvoSpec[],
-	count: number,
-	radius: number,
-	lowPower: boolean
-): Mesh {
-	const segments = lowPower ? SMOKE_SEGMENTS_LOW : SMOKE_SEGMENTS;
-	const perMissile = (segments + 1) * 2;
-	const v = count * perMissile;
-	const m = missileAttributes(v);
-	const width = new Attribute('width', 1, v);
-	const indices: number[] = [];
-	eachMissile(salvos, (salvo, missile, index) => {
-		const base = index * perMissile;
-		for (let j = 0; j <= segments; j++) {
-			for (let side = 0; side < 2; side++) {
-				const i = base + j * 2 + side;
-				setMissile(m, i, salvo, missile, radius);
-				m.spin.set(i, missile.curlFreq, missile.curlPhase, j / segments, side ? 1 : -1);
-				width.set(i, salvo.smokeWidth);
-			}
-			if (j < segments) {
-				const a = base + j * 2;
-				indices.push(a, a + 1, a + 3, a, a + 3, a + 2);
-			}
-		}
-	});
-	const attributes = [m.position, m.ctrl, m.target, m.curl, m.clock, m.spin, width];
-	const mesh = new Mesh('battle smoke', scene);
-	const material = new ShaderMaterial(
-		'battle smoke',
-		scene,
-		{ vertexSource: smokeVertex(radius), fragmentSource: smokeFragment },
-		{
-			attributes: attributes.map((a) => a.kind),
-			uniforms: ['worldViewProjection', 'pixel', 'time'],
-			needAlphaBlending: true
-		}
-	);
-	material.alphaMode = Constants.ALPHA_COMBINE;
-	material.backFaceCulling = false;
-	material.disableDepthWrite = true;
-	mesh.material = material;
-	// Smoke first among the battle's see-through meshes, so the fire lands on top of it.
-	mesh.alphaIndex = 0;
-	return finish(mesh, attributes, indices16(indices, v, 'battle smoke'));
-}
-
-function buildHeads(
-	scene: Scene,
-	salvos: readonly SalvoSpec[],
-	count: number,
-	radius: number
-): Mesh {
-	// Two quads a missile: its head in flight, then its impact.
-	const v = count * 8;
-	const m = missileAttributes(v);
-	const corner = new Attribute('corner', 2, v),
+): Mesh | null {
+	const n = volleys.reduce((sum, v) => sum + v.shots.length, 0);
+	if (n === 0) return null;
+	const v = n * 4;
+	const position = new Attribute(VertexBuffer.PositionKind, 3, v),
+		laneEnd = new Attribute('laneEnd', 3, v),
+		corner = new Attribute('corner', 2, v),
+		clock = new Attribute('clock', 4, v),
 		color = new Attribute(VertexBuffer.ColorKind, 3, v);
-	const corners = [-1, -1, 1, -1, 1, 1, -1, 1];
-	eachMissile(salvos, (salvo, missile, index) => {
-		for (let kind = 0; kind < 2; kind++) {
+	const corners = [0, -1, 1, -1, 1, 1, 0, 1];
+	let quad = 0;
+	for (const volley of volleys) {
+		for (const shot of volley.shots) {
 			for (let q = 0; q < 4; q++) {
-				const i = index * 8 + kind * 4 + q;
-				setMissile(m, i, salvo, missile, radius);
-				m.spin.set(i, missile.curlFreq, missile.curlPhase, kind, salvo.impactSize);
+				const i = quad * 4 + q;
+				position.set(i, ...scaled(volley.from, radius));
+				laneEnd.set(i, ...scaled(shot.to, radius));
 				corner.set(i, corners[q * 2]!, corners[q * 2 + 1]!);
-				color.set(i, ...salvo.color);
+				clock.set(i, volley.period, volley.phase, shot.delay, volley.width);
+				color.set(i, ...volley.color);
 			}
+			quad++;
 		}
-	});
-	const attributes = [m.position, m.ctrl, m.target, m.curl, m.clock, m.spin, corner, color];
-	const mesh = new Mesh('battle missiles', scene);
+	}
+	const mesh = new Mesh('battle lasers', scene);
+	const attributes = [position, laneEnd, corner, clock, color];
 	mesh.material = additive(
 		scene,
-		'battle missiles',
-		headVertex(radius),
-		headFragment,
+		'battle lasers',
+		laserVertex,
+		laserFragment,
 		attributes.map((a) => a.kind)
 	);
-	return finish(mesh, attributes, quadIndices(count * 2, 'battle missiles'));
+	return finish(mesh, attributes, quadIndices(n, 'battle lasers'));
 }
 
 function scaled(d: Vec3, r: number): [number, number, number] {
