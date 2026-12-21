@@ -153,6 +153,8 @@ export interface WorldButtonView {
 }
 
 export interface WorldsRowView {
+	/** Stub (#2258, test first). */
+	readonly hidden?: boolean;
 	readonly heading: string;
 	readonly buttons: readonly WorldButtonView[];
 }
@@ -290,4 +292,9 @@ export function colourName(hex: string): string {
 export function colourNotice(wanted: string | null, assigned: string): string | null {
 	if (!wanted || wanted.toLowerCase() === assigned.toLowerCase()) return null;
 	return `${colourName(wanted)} was taken: you're ${colourName(assigned)}`;
+}
+
+/** Stub (#2258, test first): the row's state from one `GET /worlds` answer. */
+export function rowStateFrom(_res: FetchWorldsResult, _pingMs: number | null): WorldsRowState {
+	return { kind: 'waking' };
 }
