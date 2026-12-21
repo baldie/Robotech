@@ -217,7 +217,10 @@ export function stepGuardian(
 		} else {
 			speed = approach(speed, target, dtMs, mode.grounded ? t.groundResponse : t.airResponse);
 			side = approach(side, sideways, dtMs, mode.grounded ? t.groundResponse : t.airResponse);
-			vy -= t.gravity * dt;
+			// The high hop (#2354, ./hop): a Battloid off its feet is heavier.
+			const air =
+				mode.form === 'battloid' && mode.progress >= 1 && !mode.grounded ? hop?.gravity : undefined;
+			vy -= (air ?? t.gravity) * dt;
 			if (intent.boost && !mode.grounded) vy += t.hoverThrust * dt;
 		}
 		// The thruster hop (#705, ./hop): one push from its feet, then the burn.

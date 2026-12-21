@@ -8,7 +8,7 @@ import type { Biome } from '../city/pick';
 import { smoothstep } from '../math';
 import { defaultCoverTuning, pickCrouch, type CoverTuning } from './cover';
 import { defaultGrappleTuning, pickGrapple, type GrappleTuning, type Grip } from './grapple';
-import { defaultHopTuning, pickHop, type HopTuning } from './hop';
+import { defaultHopTuning, pickHopTuning, type HopTuning } from './hop';
 import { defaultReachTuning, pickReach, type ReachState, type ReachTuning } from './reach';
 
 export interface GuardianTuning {
@@ -231,7 +231,8 @@ export function pickGuardian(search: string, biome: Biome): GuardianTuning | nul
 	const raw = new URLSearchParams(search).get('guardian')?.trim().toLowerCase();
 	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	if (raw === 'off' || raw === '0' || raw === 'false') return null;
-	// Cover (#689) and the hop (#705): standard, `?crouch=off` and `?hop=off` the kill switches.
+	// Cover (#689) and the hop (#705): standard, `?crouch=off` and `?hop=off` the kill switches;
+	// `?hop=high` (#2354) the Experimental choice.
 	// Reaching in (#701): standard, `?reach=off` the kill switch.
 	// Battloid's pace (#789): faster than Guardian, `?battloidpace=old` the kill switch.
 	const oldPace = new URLSearchParams(search).get('battloidpace')?.trim() === 'old';
@@ -239,7 +240,7 @@ export function pickGuardian(search: string, biome: Biome): GuardianTuning | nul
 		...defaultGuardianTuning,
 		battloid: oldPace ? oldBattloidPace : defaultBattloidTuning,
 		cover: pickCrouch(search) ? defaultCoverTuning : null,
-		hop: pickHop(search) ? defaultHopTuning : null,
+		hop: pickHopTuning(search),
 		reach: pickReach(search) ? defaultReachTuning : null,
 		// Grapple and throw (#2313): the Experimental toggle, off by default.
 		grapple: pickGrapple(search) ? defaultGrappleTuning : null
