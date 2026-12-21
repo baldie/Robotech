@@ -16,7 +16,7 @@
 import { beaconPose, type BeaconPoseKind } from '../beacon/pose';
 import { CUT_SHOTS, type CutShot } from '../beacon/cutscene';
 import { tramPose, type TramPoseKind } from '../city/tramPose';
-import { placeFoes } from '../body/placeFoes';
+import { placeFoes, SHOT_GRAB_MAX } from '../body/placeFoes';
 import { stageHoles } from '../waves/raid';
 import { placePilot } from '../onfoot/placePilot';
 import { heightAbove } from '../gear/gear';
@@ -254,7 +254,7 @@ function staged(r: Run, rules: RunRules, stage: StartStage): Run {
 		case 'tram':
 			return tramPose(r, rules, stage.pose) || r;
 		case 'foes':
-			return placeFoes(r, rules, stage.count);
+			return placeFoes(r, rules, stage.count, stage.ahead);
 		case 'holes':
 			return stageHoles(r, rules.raid, rules.arrival, stage.count);
 		case 'pilot':
@@ -472,6 +472,12 @@ function isStage(x: unknown): x is StartStage {
 		case 'tram':
 			return TRAM.includes(x['pose']);
 		case 'foes':
+			return (
+				isFinite(x['count']) &&
+				Number.isInteger(x['count']) &&
+				(x['ahead'] === undefined ||
+					(isFinite(x['ahead']) && Math.abs(x['ahead'] as number) <= SHOT_GRAB_MAX))
+			);
 		case 'holes':
 			return isFinite(x['count']) && Number.isInteger(x['count']);
 		case 'drive':

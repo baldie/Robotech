@@ -16,6 +16,7 @@ import manifest from '../../public/assets/manifest.json';
 import { createMissionView, type MissionView } from './mission';
 import { pickPodWalk } from '../core/foes/podGait';
 import { pickPods } from '../core/foes/pods';
+import { shotGrab } from '../core/body/placeFoes';
 import { loadBattle } from './battle';
 import { pickHulls } from './battle/fleet';
 import { createMotes, NO_MOTES, prefersReducedMotion, type Motes } from './motes';
@@ -257,6 +258,20 @@ function countRequests(
 	};
 }
 
+/**
+ * Whether the mission's foe models may load. The city has no mission
+ * (core/city/pick.ts): its foes show there only leading the arrival in (#226,
+ * `?at=arrival` on a city start), held by the song at `?at=song` (#786), and
+ * as the grunt `?shotgrab=` stands before the craft on any pose (#2395).
+ */
+export function intruderLoads(biome: string, search: string): boolean {
+	if (biome !== 'city') return true;
+	return (
+		['arrival', 'chase', 'song'].includes(new URLSearchParams(search).get('at') ?? '') ||
+		shotGrab(search) !== null
+	);
+}
+
 /** `onProgress` reports the model download, 0..1, never backward (see loadProgress). */
 export async function createScene(
 	engine: Engine,
@@ -305,12 +320,7 @@ export async function createScene(
 		reducedMotion: prefersReducedMotion(),
 		// The doors behind the craft come with the autopilot (#200, `?autopilot=on`).
 		doors: autopilot,
-		// The city has no mission (core/city/pick.ts): the intruder shows there
-		// only leading the arrival in (#226, `?at=arrival` on a city start), and
-		// held by the song at `?at=song` (#786).
-		intruder:
-			biome !== 'city' ||
-			['arrival', 'chase', 'song'].includes(new URLSearchParams(search).get('at') ?? ''),
+		intruder: intruderLoads(biome, search),
 		// City foes burn full in the air (#481); `?foeburn=off` (debug) only while they move.
 		foeBurn: foeBurnAlways(search),
 		// ...and their feet well off the ground (#785); `?footjets=off` (a kill switch) as before.

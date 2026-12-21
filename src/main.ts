@@ -105,7 +105,7 @@ import {
 } from './core/beacon/cutscene';
 import { destroidGait } from './core/beacon/gait';
 import { beaconCutShot, beaconFireIn, beaconPoseKind } from './core/beacon/pose';
-import { shotFoes } from './core/body/placeFoes';
+import { shotFoes, shotGrab } from './core/body/placeFoes';
 import { pickShotPilot, shotPilotSpot } from './core/city/shotSpots';
 import { pickShotLift } from './core/spacy/pose';
 import { nearestBuilding, pickShotRuin, roundsTo, wallPoint } from './core/city/ruinPose';
@@ -1782,6 +1782,11 @@ function spareStage(): StartStage[] {
 	if (deck) return [{ kind: 'spareDeck', aboard: deck === 'aboard' }];
 	return spareStaged(search) ? [{ kind: 'spare' }] : [];
 }
+/** `?shotgrab=<m>` (#2395, capture only; `sim`): one grunt that far in front of the craft, to grab, on any start. */
+function grabStage(): StartStage[] {
+	const ahead = shotGrab(search);
+	return ahead === null ? [] : [{ kind: 'foes', count: 1, ahead }];
+}
 function chaseStages(): StartStage[] {
 	if (!startChase) return [];
 	const stages: StartStage[] = [];
@@ -2020,8 +2025,8 @@ function arrivalStart(stages: readonly StartStage[]): RunStart {
 }
 let run = begin(
 	startArriving
-		? arrivalStart([...spareStage(), ...chaseStages()])
-		: { from: 'title', speed: 0, stages: [...spareStage(), ...chaseStages()] }
+		? arrivalStart([...spareStage(), ...chaseStages(), ...grabStage()])
+		: { from: 'title', speed: 0, stages: [...spareStage(), ...chaseStages(), ...grabStage()] }
 );
 seekingSpare = (spareStaged(search) && !!run.hangar?.bay) || spareDeckStaged(search) === 'foot';
 dollsOut = (p) => dollShown(run, p);
@@ -3575,8 +3580,9 @@ function replayStart(back: boolean): RunStart {
 	// It draws on from where the run before it stopped (#1980): new supplies, as every retry.
 	const draw = run.draw ?? 0;
 	if (back) return { from: 'arrival', speed: entrySpeed, stages: spareStage(), draw };
-	if (startArriving) return { ...arrivalStart([...chaseStages(), ...spareStage()]), draw };
-	return { from: 'deck', speed: 0, stages: spareStage(), draw };
+	if (startArriving)
+		return { ...arrivalStart([...chaseStages(), ...spareStage(), ...grabStage()]), draw };
+	return { from: 'deck', speed: 0, stages: [...spareStage(), ...grabStage()], draw };
 }
 /**
  * A new pass. `again`, the retry after MIA (#441): straight back down through

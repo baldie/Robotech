@@ -77,7 +77,7 @@ describe('the launch intro (beats 1-3)', () => {
 			'intro: introEnabled(search) ? pickIntroTuning(search) : null'
 		);
 		expect(source).toContain(
-			"{ from: 'title', speed: 0, stages: [...spareStage(), ...chaseStages()] }"
+			"{ from: 'title', speed: 0, stages: [...spareStage(), ...chaseStages(), ...grabStage()] }"
 		);
 		expect(source).toMatch(/let run = begin\(/);
 		expect(source).toContain('startMusic(music, soundMute, { onLaunch: intro, ');
