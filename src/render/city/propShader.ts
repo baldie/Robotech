@@ -224,8 +224,8 @@ void main() {
 	float banded = vColor.a;
 #ifdef SLOT_TINT
 	// A car's body paint (#358): the tint replaces the pack's swatch; glass, tyres and lights are paint 0 or less.
-	// Any other kit's tinted slots the same way (#1043).
-	float paint = max(vPaint.a, 0.0);
+	// Any other kit's tinted slots the same way (#1043). Paint that keeps its colour (2, BARE_TAG) takes none.
+	float paint = vPaint.a > 1.5 ? 0.0 : max(vPaint.a, 0.0);
 	albedo = mix(albedo, vPaint.rgb, paint);
 	// Its hazards (#807): a lamp (paint -1) lit amber, drawn as a light, unbanded.
 	if (vPaint.a < -0.5 && vPaint.a > -1.5 && vHazard > 0.5) {
