@@ -508,3 +508,9 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: board 72 → 73 (only my own b946bf24 rev 21); nothing for Keel.
 - Pace: pace.json unchanged (changed_at 02:30Z), refresh due by 2026-12-22T02:30Z. Crew liveness: Mach 11:51Z, Lark 11:33Z (data branches); bug loop unknown from here; nothing flagged.
 2026-12-21T12:20Z | State | active | H6-pool-pacing/2 (8a382d47) | judge >= 16:36Z
+
+2026-12-21T14:20Z | 2026-12-21T14Z (flow:metrics on main 0be01376, cutoff 14:18, coverage complete) | 6 h: 17 merges, 25 shipped (quiet-hours batch went live in 1 build after 14:00Z), 1 build, 0 failed releases, 17 passes / 2 changes (rework 0.11), claim→live p50 7.9 h, p90 9.4 h (n 25, 0 unknown; inflated by the overnight deploy wait); 24 h: 65 merges, 67 shipped, 30 builds, 0 failed releases, claim→live p50 5.4 h, p90 9.4 h (n 63, 4 unknown) | 6 h merges 17, inside band 16–20 | constraint: none; 2 open PRs (#2396, #2398), both clean+green (oldest 0.7 h), merge-ready 2 <= 8, last merge 0.3 h ago, 0 unverified merges, no brake | no change: H6-pool-pacing/2 not due (judge >= 16:36Z, cooldown to 22:36Z) | next check ~16:17 (judge)
+- Burn: 7d 13% at 14:14Z (usage.json, fresh) = 0.75%/h over 17.25 h since reset; flat at 13% since 12:15Z (< 0.5%/h over 2 h of CAP 3). Judge at 16:36Z.
+- Roundtable: board 73, no new threads; nothing for Keel.
+- Pace: pace.json unchanged (changed_at 02:30Z), refresh due by 2026-12-22T02:30Z. Crew liveness: Mach 11:51Z, Lark 11:33Z (data branches), both within pace (06 PT runs due now); bug loop unknown from here; nothing flagged.
+2026-12-21T14:20Z | State | active | H6-pool-pacing/2 (8a382d47) | judge >= 16:36Z
