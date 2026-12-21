@@ -116,3 +116,43 @@ describe('the chat bubble rides on the name tag (#2239, spec section 7.3)', () =
 		expect(bubbleOf(parent)?.textContent).toBe('again');
 	});
 });
+
+describe('the typing marker rides on the name tag (#2240, spec section 7.3)', () => {
+	const at = { x: 0, y: 0, behind: false };
+	const BLUE = SEAT_COLOURS[1]!.hex;
+	const dotsOf = (parent: FakeEl) =>
+		all(parent.children[0]!).find((e) => e.className === 'mp-typing');
+
+	function tagsTyping(typing: boolean, bubble: string | null = null) {
+		vi.stubGlobal('document', { createElement: el });
+		const parent = el('div');
+		const tags = createNameTags(parent as unknown as HTMLElement);
+		tags.update([{ id: 2, name: 'Lisa', colour: BLUE, at, bubble, typing }]);
+		return { parent, tags };
+	}
+
+	it('three dots over the head while they type, and no text added to the tag', () => {
+		const { parent } = tagsTyping(true);
+		const dots = dotsOf(parent);
+		expect(dots, 'the marker').toBeDefined();
+		expect(dots!.hidden).toBe(false);
+		expect(dots!.children.filter((c) => c.className === 'mp-typing-dot')).toHaveLength(3);
+		expect(text(parent.children[0]!)).toBe('Lisa');
+	});
+
+	it('gone when they stop, back when they start again', () => {
+		const { parent, tags } = tagsTyping(true);
+		tags.update([{ id: 2, name: 'Lisa', colour: BLUE, at, typing: false }]);
+		expect(dotsOf(parent)?.hidden).toBe(true);
+		tags.update([{ id: 2, name: 'Lisa', colour: BLUE, at, typing: true }]);
+		expect(dotsOf(parent)?.hidden).toBe(false);
+	});
+
+	it('hidden for a player not typing, and the bubble shows beside it unchanged', () => {
+		const { parent } = tagsTyping(false, 'hi');
+		expect(dotsOf(parent)?.hidden).toBe(true);
+		const bubble = all(parent.children[0]!).find((e) => e.className === 'mp-bubble');
+		expect(bubble?.hidden).toBe(false);
+		expect(bubble?.textContent).toBe('hi');
+	});
+});

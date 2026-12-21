@@ -23,6 +23,8 @@ import {
 	type WireRecord
 } from './messages';
 import { cleanChat, sayBucket, takeSay, type SayBucket } from './chat';
+import { phraseText } from './phrases';
+import { takeTyping, typingBucket } from './typing';
 import { assignName } from './names';
 import { PARKED_AGAIN, createParkedMemory, createParkedSender } from './parked';
 import { encodeSnap } from './snap';
@@ -251,8 +253,12 @@ interface Seat {
 	held: boolean;
 	/** Car currently driven by this seat, if any (#2216, OWN-11). */
 	drivenCar: DrivenCar | null;
-	/** The seat's chat rate (#2239): one line a second, a burst of two. */
+	/** The seat's chat rate (#2239): one line a second, a burst of two. Quick phrases spend it too (#2240). */
 	sayBucket: SayBucket;
+	/** The seat's typing marker as the room last passed it on (#2240). */
+	typing: boolean;
+	/** The seat's typing rate (#2240): two edges a second, a burst of two. */
+	typingBucket: SayBucket;
 }
 
 export function createRoom(options: RoomOptions = {}): Room {
@@ -310,15 +316,16 @@ export function createRoom(options: RoomOptions = {}): Room {
 		if (holdTicks <= 0) return freeSeat(seat);
 		seatsByConn.delete(conn);
 		seat.conn = null;
+		const stopped = stopTyping(seat);
 		seat.droppedAt = ticks;
 		seat.coastUntil = ticks + dropCoastTicks;
 		seat.holdUntil = seat.coastUntil + (seat.suspended ? hiddenHoldTicks : holdTicks);
 		if (breach) arrivalQueue = dropArrival(arrivalQueue, seat.id);
 		if (dropCoastTicks <= 0) {
 			seat.held = true;
-			return tellOthers(null);
+			return [...stopped, ...tellOthers(null)];
 		}
-		return [];
+		return stopped;
 	};
 	/**
 	 * One record heard (#1558): a repeat is dropped; a record newer than the
@@ -352,16 +359,48 @@ export function createRoom(options: RoomOptions = {}): Room {
 	 * the sender alone told; cleaned, it goes to every seat connected in this
 	 * room, the sender too. It never reaches a seat's queue or the step.
 	 */
-	const say = (seat: Seat, raw: string): Outgoing[] => {
-		const text = cleanChat(raw);
+	const say = (seat: Seat, raw: string): Outgoing[] => sayClean(seat, cleanChat(raw));
+	/** A line already clean (a typed one after `cleanChat`, or a quick phrase's words, #2240). */
+	const sayClean = (seat: Seat, text: string): Outgoing[] => {
 		if (text === '') return [];
 		const taken = takeSay(seat.sayBucket, ticks);
 		seat.sayBucket = taken.bucket;
 		if (!taken.ok) return seat.conn === null ? [] : [{ to: seat.conn, message: { kind: 'slow' } }];
+		// The line ends the typing (#2240): every page, the sender's too, clears it on the chat.
+		seat.typing = false;
 		return [...seatsById.values()]
 			.filter((s) => s.conn !== null)
 			.sort((a, b) => a.id - b.id)
 			.map((s) => ({ to: s.conn!, message: { kind: 'chat', from: seat.id, text } }));
+	};
+	/**
+	 * The typing marker (#2240, spec section 7.3): an edge (a change from what
+	 * the room last passed on) goes to every other seat connected in this room;
+	 * the same state again, or one over the seat's two a second, is dropped
+	 * without a word. A page paces its own edges, so only a flood is.
+	 */
+	/**
+	 * The room forgets a seat's typing (#2240) when it drops or is seated
+	 * again: the others are told it stopped, so no dots outlive the link.
+	 */
+	const stopTyping = (seat: Seat): Outgoing[] => {
+		if (!seat.typing) return [];
+		seat.typing = false;
+		return [...seatsById.values()]
+			.filter((s) => s.conn !== null && s !== seat)
+			.sort((a, b) => a.id - b.id)
+			.map((s) => ({ to: s.conn!, message: { kind: 'typing', from: seat.id, on: false } }));
+	};
+	const typing = (seat: Seat, on: boolean): Outgoing[] => {
+		if (on === seat.typing) return [];
+		const taken = takeTyping(seat.typingBucket, ticks);
+		seat.typingBucket = taken.bucket;
+		if (!taken.ok) return [];
+		seat.typing = on;
+		return [...seatsById.values()]
+			.filter((s) => s.conn !== null && s !== seat)
+			.sort((a, b) => a.id - b.id)
+			.map((s) => ({ to: s.conn!, message: { kind: 'typing', from: seat.id, on } }));
 	};
 	return {
 		receive(conn, message) {
@@ -375,6 +414,8 @@ export function createRoom(options: RoomOptions = {}): Room {
 					seed = message.seed;
 				if (seat)
 					return [
+						// Seated again, the page starts as not typing (#2240): so does the room.
+						...stopTyping(seat),
 						{
 							to: conn,
 							message: {
@@ -448,7 +489,9 @@ export function createRoom(options: RoomOptions = {}): Room {
 					holdUntil: 0,
 					held: false,
 					drivenCar: null,
-					sayBucket: sayBucket(ticks)
+					sayBucket: sayBucket(ticks),
+					typing: false,
+					typingBucket: typingBucket(ticks)
 				};
 				seatsByConn.set(conn, created);
 				seatsById.set(id, created);
@@ -489,6 +532,9 @@ export function createRoom(options: RoomOptions = {}): Room {
 				return [];
 			}
 			if (message.kind === 'say') return say(seat, message.text);
+			// A quick phrase (#2240): its words, as a typed line; an unknown id says nothing.
+			if (message.kind === 'phrase') return sayClean(seat, phraseText(message.id) ?? '');
+			if (message.kind === 'typing') return typing(seat, message.on);
 			if (message.records.length > 0) seat.suspended = false;
 			for (const record of message.records) {
 				const clamped = clampWire(record);
