@@ -66,6 +66,20 @@ const SCREENS: Screen[] = [
 		about: 'Multiplayer chat (#2239): the log and the open chat field',
 		query: 'intro=0&mpghosts=2&mpchatdemo=open',
 		tabRoot: '.mp-chat'
+	},
+	{
+		// The demo's roster (`?mpchatdemo=1`, debug): the real Players section, no server.
+		name: 'roster',
+		about: 'The pause menu in a multiplayer world (#2241): Players, and Mute on each other one',
+		query: 'intro=0&mpghosts=2&mpchatdemo=1',
+		reach: async (page) => {
+			await page.locator('#scene').focus();
+			await page.keyboard.press('Escape');
+			await page.waitForSelector('#settings[open] #mp-roster:not([hidden]) button', {
+				timeout: 10_000
+			});
+		},
+		tabRoot: '#mp-roster'
 	}
 ];
 
