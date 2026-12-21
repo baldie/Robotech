@@ -1,6 +1,6 @@
 # Lark's ideas
 
-**Hit rate:** 16 kept of 29 decided or acted on (55%); 21 of 29 accepted (A, or built and kept, 72%); 8 vetoed, 1 accepted then removed with its prop; 4 prototyped behind toggles (#2140–#2143). Plus 4 proposed on 2026-12-20, not yet decided. Recompute each run.
+**Hit rate:** 21 kept of 33 decided or acted on (64%); 25 of 33 accepted (A, or built and kept, 76%); 8 vetoed; 2 accepted then removed (#496 with its prop, #2140's steam in #2268); 2 prototyped behind toggles (#2226, #2228). Plus 4 proposed on 2026-12-21, not yet decided. Recompute each run.
 
 Status: proposed / prototyped (behind a toggle) / kept (default) / vetoed (closed by David; quote his reason) / removed (accepted, later taken out) / ignored.
 
@@ -10,9 +10,10 @@ Status: proposed / prototyped (behind a toggle) / kept (default) / vetoed (close
 - 2026-12-12, theme: **new assets, the EH98 Low Poly Everything Bundle** (David's request through Tower; it overrides the rotation). #1054 to #1062.
 - 2026-12-14, White Dragon interior (#1318).
 - 2026-12-19, theme: **the first 60 seconds**. #2140 to #2144.
-- 2026-12-20, theme: **sound**. #2225 to #2228. Next run rotates to **the city**.
+- 2026-12-20, theme: **sound**. #2225 to #2228. All four A, built the same day (#2232 to #2235).
+- 2026-12-21, theme: **the city**. #2403 to #2406. Next run rotates to **canon moments**.
 
-**What the outcomes say:** David keeps juice and environmental reactions the world performs on its own (speed lines, slipstream, glint, target acquire, barrier, ship hits, muffle, car alarm, billboard, transformer blackout, swinging lanterns, break-room TVs, falling AC units, shaking shelves, White Dragon interior). He dropped both narrative audio ideas (radio voice #264, siren #269), the one thing that moved in the opening seconds unasked across the flight path (#262), and loose micro-prop clutter (#1054 runaway wheel, #1057 vending cans, #1058 domino bikes, #1062 wild-card fireworks). So: more physical/sensory world reactions anchored to the player's action, less voice/announcement and less loose prop scatter.
+**What the outcomes say:** The sound run (2026-12-20) went 4 for 4, and three are already standard: world sounds caused by the player's own action land. #2140's steam was removed because it read as smoke from the Veritech, so an effect near the player's mech must never look like damage to it. David keeps juice and environmental reactions the world performs on its own (speed lines, slipstream, glint, target acquire, barrier, ship hits, muffle, car alarm, billboard, transformer blackout, swinging lanterns, break-room TVs, falling AC units, shaking shelves, White Dragon interior). He dropped both narrative audio ideas (radio voice #264, siren #269), the one thing that moved in the opening seconds unasked across the flight path (#262), and loose micro-prop clutter (#1054 runaway wheel, #1057 vending cans, #1058 domino bikes, #1062 wild-card fireworks). So: more physical/sensory world reactions anchored to the player's action, less voice/announcement and less loose prop scatter.
 
 | Issue | Date | Category | Idea | Status | David's reason |
 |---|---|---|---|---|---|
@@ -40,14 +41,18 @@ Status: proposed / prototyped (behind a toggle) / kept (default) / vetoed (close
 | #1061 | 2026-12-12 | pacing | Shakes knock goods off shop shelves (needs the Supermarket pack) | kept (standard since #1305) | |
 | #1062 | 2026-12-12 | colour-lighting | Wild card: the pageant's unused fireworks go off over the park | vetoed (B) | |
 | #1318 | 2026-12-14 | materials | Walk into the White Dragon and find Minmei's family restaurant | kept (standard since #1784) | |
-| #2140 | 2026-12-19 | pacing | Steam bursts off the Prometheus catapult track at launch (top 3) | prototyped | |
-| #2141 | 2026-12-19 | audio | Pinpoint barrier crackles as Zentraedi bolts splash against it (top 3) | prototyped | |
-| #2142 | 2026-12-19 | colour-lighting | Amber-green runway strobes race down the Prometheus launch lane (top 3) | prototyped | |
-| #2143 | 2026-12-19 | silhouettes | Cel-inked wingtip condensation ribbons on city entry and hard banks | prototyped | |
+| #2140 | 2026-12-19 | pacing | Steam bursts off the Prometheus catapult track at launch (top 3) | removed (A, then taken out in #2268) | #2268: the steam "looks like smoke coming from the Veritech" |
+| #2141 | 2026-12-19 | audio | Pinpoint barrier crackles as Zentraedi bolts splash against it (top 3) | kept (standard since #2250) | |
+| #2142 | 2026-12-19 | colour-lighting | Amber-green runway strobes race down the Prometheus launch lane (top 3) | kept (Moderate spacing, standard since #2339) | |
+| #2143 | 2026-12-19 | silhouettes | Cel-inked wingtip condensation ribbons on city entry and hard banks | kept (Soft look, standard since #2338) | |
 | #2144 | 2026-12-19 | pacing | SDF-1 fires defensive flak bursts from its upper hull in opening battle | vetoed (B) | |
-| #2225 | 2026-12-20 | audio | Boulevard tunnel shifts engine, gunfire, and footsteps into a booming concrete echo (top 3) | proposed | |
-| #2226 | 2026-12-20 | audio | Releasing the GU-11 trigger in Guardian/Battloid drops 55 mm brass casings onto the street (top 3) | proposed | |
-| #2227 | 2026-12-20 | audio | Zentraedi flyer close-pass sweeps a sharp Doppler pitch-drop across the sky (top 3) | proposed | |
-| #2228 | 2026-12-20 | audio | Heavy hydraulic groan and latch clunk on spare Veritech street bay and U.N. Spacy hangar lift | proposed | |
+| #2225 | 2026-12-20 | audio | Boulevard tunnel shifts engine, gunfire, and footsteps into a booming concrete echo (top 3) | kept (standard since #2338) | |
+| #2226 | 2026-12-20 | audio | Releasing the GU-11 trigger in Guardian/Battloid drops 55 mm brass casings onto the street (top 3) | prototyped (#2232; sounds and ejected shells being redone in #2310) | |
+| #2227 | 2026-12-20 | audio | Zentraedi flyer close-pass sweeps a sharp Doppler pitch-drop across the sky (top 3) | kept (standard since #2338) | |
+| #2228 | 2026-12-20 | audio | Heavy hydraulic groan and latch clunk on spare Veritech street bay and U.N. Spacy hangar lift | prototyped (#2235) | |
+| #2403 | 2026-12-21 | pacing | Low full-boost pass down a street blows out the windows behind you in a rippling wake (top 3) | proposed | |
+| #2404 | 2026-12-21 | pacing | Each Battloid footfall makes nearby parked cars hop on their springs (top 3) | proposed | |
+| #2405 | 2026-12-21 | silhouettes | Hovering low in Guardian bows park trees and flattens grass under the leg thrusters (top 3) | proposed | |
+| #2406 | 2026-12-21 | colour-lighting | Traffic signals still cycle for empty streets, blink amber when felled, die in a blackout | proposed | |
 
-Ranking summaries: 2026-12-08 https://github.com/baldie/Robotech/issues/43#issuecomment-7525335270 ; 2026-12-12 https://github.com/baldie/Robotech/issues/43#issuecomment-7658566842 ; 2026-12-19 https://github.com/baldie/Robotech/issues/43#issuecomment-7868996768 ; 2026-12-20 https://github.com/baldie/Robotech/issues/43#issuecomment-7888850310
+Ranking summaries: 2026-12-08 https://github.com/baldie/Robotech/issues/43#issuecomment-7525335270 ; 2026-12-12 https://github.com/baldie/Robotech/issues/43#issuecomment-7658566842 ; 2026-12-19 https://github.com/baldie/Robotech/issues/43#issuecomment-7868996768 ; 2026-12-20 https://github.com/baldie/Robotech/issues/43#issuecomment-7888850310 ; 2026-12-21 https://github.com/baldie/Robotech/issues/43#issuecomment-7915702830 , Roundtable report 4f923cf9

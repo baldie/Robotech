@@ -34,7 +34,7 @@ import { defaultIntruderAi } from './mission/tactics';
 import { STEP_MS } from './loop';
 import { DAMAGE, INCOMING } from './combat/damage';
 import { sdf1Proxies, sdf1SealedProxies } from './collision/sdf1';
-import { defaultGearTuning } from './gear/gear';
+import { defaultGearTuning, STOWED_BY } from './gear/gear';
 import { gearCues } from './audio/gear';
 import { gearActuated } from './audio/film';
 import { box, type Box } from './collision/proxy';
@@ -911,9 +911,45 @@ describe('Guardian mode in the run (#218)', () => {
 		const r = guardianRules();
 		const run = { ...createRun(r, 'deck'), gear: { down: true, extension: 1 } };
 		const first = fly(run, pilot([0]), 1, r).run;
-		expect(first.gear!.extension).toBeGreaterThan(0.95);
+		// Not in one frame, but tied to the transform (#2345): away by STOWED_BY of it.
+		expect(first.gear!.extension).toBeGreaterThan(0.9);
 		const later = fly(first, pilot(), Math.ceil(defaultGearTuning.cycleSeconds * 60) + 1, r).run;
 		expect(later.gear!.extension).toBe(0);
+	});
+
+	it('stows the gear as it leaves Fighter and keeps it stowed in Guardian and Battloid, parked or slow (#2345)', () => {
+		const tuning = { ...defaultGuardianTuning, battloid: { ...defaultBattloidTuning } };
+		const r = guardianRules({ guardian: { tuning, ground: [street], step: stepGuardian } });
+		const start = createRun(r, 'deck');
+		// Slow and low with the gear down: everything the deploy rule asks for.
+		let run: Run = {
+			...start,
+			gear: { down: true, extension: 1 },
+			craft: { ...start.craft, speed: defaultGearTuning.deploySpeed - 20 }
+		};
+		// To Guardian, landed and parked, then a hold up to Battloid and a while standing.
+		const input = pilot([0], [60 * 4]);
+		const seen: string[] = [];
+		for (let i = 0; i < 60 * 9; i++) {
+			run = stepRun(run, input, r).run;
+			const { form, progress, stand } = run.mode!;
+			if (progress >= STOWED_BY || form !== 'fighter') expect(run.gear!.down).toBe(false);
+			if (progress >= STOWED_BY || stand > 0) {
+				expect(run.gear!.extension).toBe(0);
+				if (!seen.includes(form)) seen.push(form);
+			}
+		}
+		expect(seen).toEqual(['guardian', 'battloid']);
+		expect(run.mode).toMatchObject({ form: 'battloid', stand: 1, grounded: true });
+	});
+
+	it('starts a capture stood as Guardian or Battloid with its gear away (#2345)', () => {
+		for (const stood of ['guardian', true] as const) {
+			const r = guardianRules({
+				spawn: { position: { x: 0, y: 3, z: 0 }, orientation: { x: 0, y: 0, z: 0, w: 1 }, stood }
+			});
+			expect(createRun(r, 'deck').gear).toEqual({ down: false, extension: 0 });
+		}
 	});
 
 	it('takes off with the second press and hands back to the flight model', () => {

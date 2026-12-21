@@ -343,7 +343,7 @@ import { createGunView, DAMAGE_TRACERS, GUN_LOOK, INTRUDER_GUN_LOOK } from './re
 import { pickGunFx } from './core/gun/fx';
 import { createMissileView } from './render/missiles';
 import { createWingtipTrailsView } from './render/wingtipTrails';
-import { createMetalSparksView, METAL_SPARKS, pickMetalSparks } from './render/metalSparks';
+import { createMetalSparksView, METAL_SPARKS } from './render/metalSparks';
 import { MISSILE } from './core/missile/missile';
 import { blastPoints } from './core/missile/dumbfire';
 import { bindMissileButton } from './ui/hud/missileButton';
@@ -1566,13 +1566,9 @@ const missileView = createMissileView(game.scene, { lowPower: isLowPower() });
 const wingtipTrails = createWingtipTrailsView(game.scene, {
 	lowPower: isLowPower()
 });
-// The Low Poly VFX Kit's metal sparks (#2175, Experimental choice `?metalsparks=`):
-// trailing a driven car's scrape, bursting from a dying ceiling light.
-const metalSparksUse = pickMetalSparks(search);
-const metalSparks =
-	metalSparksUse === 'off' ? null : createMetalSparksView(game.scene, { lowPower: isLowPower() });
-const sparksOnScrapes = metalSparksUse === 'scrapes' || metalSparksUse === 'both';
-const sparksOnLights = metalSparksUse === 'lights' || metalSparksUse === 'both';
+// The Low Poly VFX Kit's metal sparks (#2175, standard since #2370): trailing a driven
+// car's scrape, bursting from a dying ceiling light.
+const metalSparks = createMetalSparksView(game.scene, { lowPower: isLowPower() });
 let scrapeSteps = 0;
 const shotSparks = new URLSearchParams(search).get('shotsparks') === '1';
 let shotSparkMs = 900;
@@ -2673,11 +2669,11 @@ function carRams(step: NonNullable<ReturnType<typeof stepRun>['drive']>['step'])
 	for (const s of step.smashed ?? []) street?.hit('ram', s.at, s.strength);
 	if (step.ram) glassNow()?.hit('ram', step.ram.at, step.ram.strength);
 	// Dragged along a wall, a parked car or the Veritech (#2175): core says where, each step.
-	if (step.scrape && sparksOnScrapes) {
-		metalSparks?.scrape(step.scrape, STEP_MS);
+	if (step.scrape) {
+		metalSparks.scrape(step.scrape, STEP_MS);
 		// Steps scraped, and sparks alive, for a headless check.
 		scrapeSteps++;
-		document.body.dataset['scrapes'] = `${scrapeSteps}:${metalSparks?.live() ?? 0}`;
+		document.body.dataset['scrapes'] = `${scrapeSteps}:${metalSparks.live()}`;
 	}
 	for (const s of [...(step.shoved ?? []), ...(step.struck ?? []).filter((b) => b.hard)]) {
 		graze.spark(s.at, CAR_BLAST.sparkSize);
@@ -5472,12 +5468,12 @@ engine.runRenderLoop(() => {
 	// Ceiling dust (#806): what is sifting falls and fades.
 	if (rules !== spaceRules) cityHere()?.ceilingDust?.frame(frozen || paused ? 0 : fxDt);
 	// A ceiling panel going dark in a hurt building (#2175): a short burst straight down.
-	if (rules !== spaceRules && sparksOnLights)
+	if (rules !== spaceRules)
 		for (const d of cityHere()?.ceilingLights?.takeDarkened() ?? [])
-			metalSparks?.burst(d.at, { x: 0, y: -1, z: 0 }, METAL_SPARKS.light);
+			metalSparks.burst(d.at, { x: 0, y: -1, z: 0 }, METAL_SPARKS.light);
 	// `?shotsparks=1` (debug, shots only, `view`): a scrape's stream and, each second, a
 	// dying light's burst beside the parked craft, so the two looks sit side by side.
-	if (metalSparks && shotSparks && !(frozen || paused)) {
+	if (shotSparks && !(frozen || paused)) {
 		const c = run.craft.position;
 		shotSparkMs += fxDt;
 		metalSparks.scrape(
@@ -5493,7 +5489,7 @@ engine.runRenderLoop(() => {
 			);
 		}
 	}
-	metalSparks?.frame(frozen || paused ? 0 : fxDt);
+	metalSparks.frame(frozen || paused ? 0 : fxDt);
 	// Goods off a shop's shelves hitting the floor (#1061), in the building the pilot is in.
 	cityAudio?.hear(shelvesNow()?.heard(eyeNow) ?? []);
 	// Building destruction (#454): what was hit lands, and what was finished off comes down.

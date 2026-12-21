@@ -412,8 +412,8 @@ in its inked cel shader. The packs are kept out of git
 The kit ships Godot scenes and shaders, which this game cannot load, and none
 of its files are in the repo. `src/render/metalSparks.ts` rebuilds the one
 effect in Babylon from its published recipe (spark size, count, cone, speeds,
-damping, lifetime and colour ramp), for the Experimental `?metalsparks=`
-try-out. Its licence asks for no credit; this says where the look comes from.
+damping, lifetime and colour ramp), for the metal sparks (#2175).
+Its licence asks for no credit; this says where the look comes from.
 
 ## Textures
 
