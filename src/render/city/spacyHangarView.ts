@@ -1,10 +1,9 @@
 // The U.N. Spacy hangar on screen (#1258, core/city/spacyHangar, core/spacy/lift):
 //
 // - on the depot's apron, a hazard-banded collar round the lift, and its two
-//   grey leaves with the U.N. Spacy-style roundel painted across them (the
-//   depots' own roundel, render/city/depotView: a white ring, a UN-blue field,
-//   a white arrowhead; shapes only, nothing copied from the show's artwork),
-//   which slide apart as the door opens;
+//   grey leaves with the U.N. Spacy emblem painted across them (David's
+//   UN_Spacy_Logo.svg, #2346, render/city/emblem; the depots' marks are the
+//   same), which slide apart as the door opens;
 // - a lamp at each of the door's corners, yellow, green or red as the lift's
 //   light is;
 // - the lift's deck, riding the shaft, and the shaft's walls; at the bottom the
@@ -53,6 +52,8 @@ import { createLift, deckTop, type LiftLight, type SpacyLift } from '../../core/
 import { WORLD_GROUP } from '../groups';
 import { coplanar } from '../coplanar';
 import { rgb } from './geometry';
+import { emblemHalf } from './emblem/unSpacyEmblem';
+import { EMBLEM_COLOUR } from './emblem/emblemColour';
 import { standing } from './destroidStance';
 import { placementMatrix } from './kitFrame';
 import { InstanceSet, loadKit } from './kitView';
@@ -168,30 +169,6 @@ function frameOf(h: SpacyHangar) {
 	return { o, s, at };
 }
 
-/** A fan in (u, v) about the door's middle, angles a0..a1, at height y, wound up; only the rim inked. */
-function fan(
-	g: G,
-	at: (u: number, v: number, y: number) => P,
-	r: number,
-	y: number,
-	a0: number,
-	a1: number,
-	colour: readonly [number, number, number],
-	n = 8
-) {
-	for (let i = 0; i < n; i++) {
-		const p = a0 + ((a1 - a0) * i) / n,
-			q = a0 + ((a1 - a0) * (i + 1)) / n;
-		g.tri(
-			at(0, 0, y),
-			at(Math.cos(q) * r, Math.sin(q) * r, y),
-			at(Math.cos(p) * r, Math.sin(p) * r, y),
-			colour,
-			[true, false, false]
-		);
-	}
-}
-
 /**
  * The leaf's paint layers apart, metres (#1531): over FIGHT_GAP (render/coplanar),
  * so a layer holds clear of the one under it at play distance.
@@ -240,15 +217,12 @@ function leafModel(h: SpacyHangar, sign: 1 | -1): Geometry {
 				at(0, v1, top + step),
 				L.hazard
 			);
-	// Its half of the roundel: -u is angles 90..270 degrees, +u -90..90.
-	const a0 = sign < 0 ? Math.PI / 2 : -Math.PI / 2;
-	fan(g, at, R, top + step, a0, a0 + Math.PI, L.white);
-	fan(g, at, R * 0.8, top + 2 * step, a0, a0 + Math.PI, L.field);
-	// The arrowhead, pointing out of the depot's front: its half on this side of the spine.
-	const yA = top + 3 * step;
-	const q = (u: number, v: number) => at(u * R, v * R, yA);
-	if (sign < 0) g.tri(q(0, 0.6), q(0, -0.15), q(-0.42, -0.4), L.white);
-	else g.tri(q(0, 0.6), q(0.42, -0.4), q(0, -0.15), L.white);
+	// Its half of the emblem (#2346): each layer a step over the last, the kite's tip out of the depot's front.
+	for (const t of emblemHalf(sign)) {
+		const colour = EMBLEM_COLOUR[t.colour];
+		const q = (p: readonly [number, number]) => at(p[0] * R, p[1] * R, top + (t.layer + 1) * step);
+		g.tri(q(t.a), q(t.b), q(t.c), colour, [false, false, false]);
+	}
 	return g;
 }
 

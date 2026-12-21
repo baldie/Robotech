@@ -5,9 +5,8 @@
 // (render/city/build depotBody), so the depot falls with #454's buildings.
 //
 // Made here in code, in the supplies' cel look (render/city/supplyView: the
-// city's light bands, ink on the outlines, haze). The roof mark is an
-// original UN Spacy-style roundel: a white ring round a UN-blue field and a
-// white arrowhead, shapes only. Nothing is copied from the show's artwork.
+// city's light bands, ink on the outlines, haze). The roof mark is the
+// UN Spacy emblem, David's UN_Spacy_Logo.svg (#2346, render/city/emblem).
 // Taste: materials, a guess not yet seen by David.
 //
 // Two meshes, two draw calls: the fittings of every depot still standing,
@@ -32,6 +31,8 @@ import { Vector3 } from '@babylonjs/core/Maths/math';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
+import { EMBLEM_COLOUR } from './emblem/emblemColour';
+import { emblemTriangles } from './emblem/unSpacyEmblem';
 import { coplanar } from '../coplanar';
 import { carriedKit, type KitCarrier } from '../../core/depot/carry';
 import { DEPOT, type Depot } from '../../core/depot/depots';
@@ -92,10 +93,11 @@ export const MAST_TRIANGLES = 6 * 3 * 2 + 3 * 12 + 8;
 
 /**
  * Each depot's fittings at most: a shed's three doors, the band, the rack, the
- * roof mark; a bunker's (#1074) leaf, hazard band, rack and two marks are fewer;
+ * roof mark (a bunker's two marks bound it); a bunker's (#1074) leaf, hazard band, rack and two marks are fewer;
  * and the comms mast (#1617).
  */
-export const DEPOT_FITTING_TRIANGLES = 3 * 8 + 2 + 12 + 14 + 18 + MAST_TRIANGLES;
+export const DEPOT_FITTING_TRIANGLES =
+	3 * 8 + 2 + 12 + 14 + 2 * emblemTriangles('lite').length + MAST_TRIANGLES;
 /** The toolkit in the pilot's hand. */
 export const TOOLKIT_TRIANGLES = 14;
 /**
@@ -135,9 +137,9 @@ function toolkit(g: G, x: number, y: number, z: number, ax: { x: number; z: numb
 }
 
 /**
- * The UN Spacy-style roundel (#446): a white ring round a blue field and a
- * white arrowhead pointing `out`, centred on (cx, cz), lying at y, each coat
- * `rise` over the last. 18 triangles.
+ * The UN Spacy emblem (#446, #2346, UN_Spacy_Logo.svg): red roundel in a black
+ * outline, a white kite pointing `out`, centred on (cx, cz), lying at y, each
+ * layer `rise` over the last. EMBLEM_TRIANGLES triangles.
  */
 function roundel(
 	g: G,
@@ -148,28 +150,16 @@ function roundel(
 	rise: number,
 	out: { x: number; z: number }
 ) {
-	const L = DEPOT_LOOK;
 	const s = { x: out.z, z: -out.x };
-	const disc = (radius: number, h: number, colour: typeof L.white) => {
-		const n = 8;
-		const at = (i: number): P => {
-			const a = ((i + 0.5) / n) * Math.PI * 2;
-			return [cx + Math.cos(a) * radius, h, cz + Math.sin(a) * radius];
-		};
-		// A fan, wound to face up; only the rim is inked.
-		for (let i = 0; i < n; i++) g.tri([cx, h, cz], at(i + 1), at(i), colour, [true, false, false]);
-	};
-	disc(R, y + rise, L.white);
-	disc(R * 0.8, y + rise * 2, L.field);
-	const h = y + rise * 3;
-	const q = (u: number, v: number): P => [
-		cx + s.x * u * R + out.x * v * R,
-		h,
-		cz + s.z * u * R + out.z * v * R
-	];
-	// The arrowhead: two halves either side of its spine, the notch at its tail.
-	g.tri(q(0, 0.6), q(0, -0.15), q(-0.42, -0.4), L.white);
-	g.tri(q(0, 0.6), q(0.42, -0.4), q(0, -0.15), L.white);
+	for (const t of emblemTriangles('lite')) {
+		const h = y + rise * (t.layer + 1);
+		const q = (p: readonly [number, number]): P => [
+			cx + s.x * p[0] * R + out.x * p[1] * R,
+			h,
+			cz + s.z * p[0] * R + out.z * p[1] * R
+		];
+		g.tri(q(t.a), q(t.b), q(t.c), EMBLEM_COLOUR[t.colour], [false, false, false]);
+	}
 }
 
 /**
@@ -366,7 +356,7 @@ export function fittings(g: G, d: Depot, top: number, kit = true, mast = true): 
 	const r = d.rack;
 	g.box([r.x, r.y + 0.35, r.z], [0.45, 0.35, 0.45], L.crate);
 	if (kit) toolkit(g, r.x, r.y + 0.7, r.z, s);
-	// The roof mark: a white ring, a blue field, a white arrowhead pointing out of the front.
+	// The roof mark: the UN Spacy emblem (#2346), its kite pointing out of the front.
 	roundel(
 		g,
 		(foot.x0 + foot.x1) / 2,
