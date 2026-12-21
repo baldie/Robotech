@@ -6,8 +6,8 @@
  *
  * The back way into the base: a heavy door in the bunker room's side wall,
  * near its far end (the wall the room's pipes run along, core/city/bunkerDress),
- * then a short corridor at the room's floor, a stairwell of switchbacks down
- * through the slab, and a flat service passage that comes out through the
+ * then a short corridor at the room's floor, a stairwell of two flights and one
+ * landing (#2337) down through the slab, and a flat service passage that comes out through the
  * hall's front wall onto its floor. All of it is dug out of the hold's floor
  * slab, as the room and the hall are (`passageHoles`): its walls, floors and
  * ceilings are the slab itself. The well's landings and the spine between its
@@ -52,9 +52,13 @@ export const PASSAGE = {
 	/** Each of the well's two lanes, and the spine between them. */
 	lane: 1.3,
 	spine: 0.2,
-	/** Flights down the well, risers a flight, a tread's run. */
-	flights: 10,
-	risers: 15,
+	/**
+	 * Two flights down the well and one landing between them, the pilot turning
+	 * 180° there once (#2337, as the tram stairs' switchback, #932): risers a
+	 * flight (about 0.22 m each, a step the pilot takes), a tread's run.
+	 */
+	flights: 2,
+	risers: 62,
 	tread: 0.28,
 	/** The landings: at the door's end (the corridor and the exit meet them), at the other end. */
 	nearLanding: 2.6,

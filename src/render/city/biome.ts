@@ -4,6 +4,7 @@
 import type { Scene } from '@babylonjs/core/scene';
 import { footStream, footWorldOf, simHoldSpots, simTops } from '../../core/city/simFoot';
 import { carsOnHatch } from '../../core/beacon/hatch';
+import type { Livery } from '../../core/livery/livery';
 import { floorIndex } from '../../core/collision/floor';
 import type { Graze, GrazeTuning } from '../../core/collision/graze';
 import { standingPosts } from '../../core/city/biome';
@@ -143,8 +144,13 @@ import { storeSigns } from '../../core/cassette/signs';
 import { cassetteSites, type CassetteSites, type Shop } from '../../core/cassette/sites';
 import type { Cassette } from '../../core/cassette/cassette';
 import { CASSETTE_TRIANGLES, createCassetteView, type CassetteView } from './cassetteView';
-import { cassetteEnabled } from '../../core/cassette/cassette';
 import { pickDeadRadio } from '../../core/cassette/deadRadio';
+import {
+	boomboxesMarked,
+	cassetteEnabled,
+	pickBoomboxRadar,
+	type BoomboxRadar
+} from '../../core/cassette/cassette';
 import { pickShopBoards, shopBoards, type ShopBoard } from '../../core/cassette/boards';
 import { createShopBoards, type ShopBoardsView } from './shopBoards';
 import { depotsOf, pickRepair, type Depot } from '../../core/depot/depots';
@@ -220,7 +226,8 @@ export interface CityBiome {
 		readonly protoculture: Protoculture | null;
 		/** The protoculture radar (#415), with the pickups: a scope that pings a ring going out. */
 		radar(): Radar | null;
-		stage(tuning: PilotTuning): FootStage;
+		/** The foot stage; `livery` is the local pilot's helmet stripe (#2343): red when not given. */
+		stage(tuning: PilotTuning, livery?: Livery): FootStage;
 		/**
 		 * Every building inside (#629): the insides round the Veritech while the
 		 * pilot is in it, from (x, y, z), this frame. Absent with the switch off.
@@ -432,7 +439,8 @@ export function loadCityBiome(
 		pickShopBoards(search),
 		pickDeadRadio(search),
 		// Where held Zentraedi may stand (#786) and the roofs, from the sim side (core/city/simFoot).
-		sim
+		sim,
+		pickBoomboxRadar(search)
 	);
 	// The UN Spacy depots (#446): where they stand; their fittings built when a run asks.
 	const masts = pickDepotMast(search);
@@ -931,7 +939,9 @@ function cassetteKit(
 	/** The dead radio (#787): false is `?deadradio=off`. */
 	deadRadio: boolean,
 	/** The city's sim side: its roofs and where held Zentraedi stand (#786), core/city/simFoot. */
-	sim: CitySim
+	sim: CitySim,
+	/** When the boomboxes are marked (#2312): `?boomboxradar=always` is #690's from the start. */
+	boomboxRadar: BoomboxRadar
 ): CityBiome['cassette'] {
 	let sites: CassetteSites | null | undefined;
 	let view: CassetteView | null | undefined;
@@ -970,9 +980,12 @@ function cassetteKit(
 			const discs = s.stores.flatMap((shop, i) =>
 				c.phase === 'shelf' && c.stores[i]?.disc ? [target(`cassette.tape.${i}`, shop)] : []
 			);
-			const stereos = s.stereos.flatMap((shop, j) =>
-				c.stereos[j]?.standing ? [target(`cassette.stereo.${j}`, shop, 'stereo')] : []
-			);
+			// The boomboxes only once a disc is in hand (#2312): one errand at a time.
+			const stereos = boomboxesMarked(c.phase, boomboxRadar)
+				? s.stereos.flatMap((shop, j) =>
+						c.stereos[j]?.standing ? [target(`cassette.stereo.${j}`, shop, 'stereo')] : []
+					)
+				: [];
 			return [...discs, ...stereos];
 		},
 		// Looked up by cell (#892), the one table the rules' song run reads (core/city/simFoot).
@@ -1079,9 +1092,10 @@ function footKit(
 						pickRadarMap(search) ? createRadarPlanner(layout, world.at) : null
 					)
 				: null,
-		stage: (tuning) =>
+		stage: (tuning, livery) =>
 			createFootStage(scene, world, view, CITY_LOOK, tuning, protoculture, {
 				offices: pickOffices(search),
+				...(livery ? { livery } : {}),
 				pilot,
 				stream,
 				shutters: pickShutters(search),

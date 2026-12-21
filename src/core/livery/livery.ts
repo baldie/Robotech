@@ -104,6 +104,21 @@ export function liveryOf(hex: string): Livery {
 	return { hue: toHsl(hexRgb(want))[0] };
 }
 
+/**
+ * This page's own livery (#2343): its seat's colour from the roster, as the
+ * other pages see it (#1737), so the local pilot's helmet matches. Red, today's,
+ * in single player, before a seat, or for a seat not on the roster.
+ */
+export function seatLivery(
+	seat: {
+		readonly you: number | null;
+		readonly roster: readonly { readonly id: number; readonly colour: string }[];
+	} | null
+): Livery {
+	const mine = seat && seat.you !== null ? seat.roster.find((r) => r.id === seat.you) : undefined;
+	return mine ? liveryOf(mine.colour) : 'red';
+}
+
 /** `rgb` in the livery's colour: its hue turned as red's would be, lightness and saturation kept. */
 export function recolour(rgb: Rgb, livery: Livery): Rgb {
 	const shift = liveryShift(livery);

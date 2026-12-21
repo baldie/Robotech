@@ -79,6 +79,7 @@ import { learnedDrives } from './core/mind/enabled';
 import type { LearnedCode } from './core/mind/cityLearned';
 import {
 	CASSETTE,
+	pickBoomboxRadar,
 	cassetteShown,
 	cutsceneOn,
 	playingStereo,
@@ -404,6 +405,7 @@ import { liftHangar, machineBelow } from './core/spacy/lift';
 import type { BayView } from './render/city/bayView';
 import type { SpacyHangarView } from './render/city/spacyHangarView';
 import { createMachineMark, machineMark } from './ui/hud/machineMark';
+import { spareAnchor } from './ui/hud/spareAnchor';
 import {
 	createShopMarks,
 	pickShopMarks,
@@ -573,6 +575,7 @@ import { pickMpGhosts } from './core/net/mpGhosts';
 import { pickChatDemo, pickMpChat } from './core/net/mpChat';
 import { hushInput } from './core/net/hush';
 import { loadStartBiome, saveStartBiome, startBiomeSearch } from './core/startBiome';
+import { seatLivery, type Livery } from './core/livery/livery';
 
 removeCdnDependencies();
 
@@ -1042,6 +1045,8 @@ if (overlay) {
 									seat = guardianCode.view.pickSeat(mpSearch);
 								}
 								rules = cityRules(builtCity, false);
+								// The pilot's helmet in this seat's colour (#2343), as the others see it (#1737).
+								ownLivery = seatLivery(joined.client);
 								footStage?.dispose();
 								footStage = null;
 								offerGuardian(!!rules.guardian);
@@ -2042,6 +2047,8 @@ const songNoteOn = pickSongNote(search);
 const songMarks = createSongMarks(songMarkElement(hud));
 const machineMarker = createMachineMark(hud);
 // Minmei's disc and the stereo while you fly (#690); `?shopmark=off` the debug kill switch.
+// When the boomboxes are marked from the cockpit (#2312), as on the scope.
+const boomboxRadar = pickBoomboxRadar(search);
 const shopMarker = createShopMarks(pickShopMarks(search) ? shopMarkElement(hud) : () => null);
 /**
  * First contact this pass (#221 review): the Missiles button waits for it, so
@@ -2095,6 +2102,8 @@ const padReplay = createPadReplay();
  * out in a city; put away with it.
  */
 let footStage: FootStage | null = null;
+/** The local pilot's helmet stripe (#2343): the seat's colour in multiplayer, else red. */
+let ownLivery: Livery = 'red';
 // The lifts (#465): the dip to black at a ride's end. Their buttons are on the car's wall (#577).
 const liftFade = document.querySelector<HTMLElement>('#lift-fade')!;
 let liftFadeShown = 0;
@@ -4611,7 +4620,7 @@ engine.runRenderLoop(() => {
 		showBattloidButton();
 	}
 	if (run.foot && cityNow && rules.foot)
-		footStage ??= cityNow.foot?.stage(rules.foot.tuning) ?? null;
+		footStage ??= cityNow.foot?.stage(rules.foot.tuning, ownLivery) ?? null;
 	const pilotNow =
 		run.foot && run.footBefore ? lookNow(lerpPilot(run.footBefore, run.foot, alpha)) : null;
 	// The repair kit, or (#918) Minmei's tape, in the right fist (#862): the arm takes it.
@@ -5799,7 +5808,18 @@ engine.runRenderLoop(() => {
 		run.hangar && spareTuning && !run.death.mia
 			? machineMark(!!run.foot, underAttack(run.hangar, run.clock, spareTuning), true)
 			: null;
-	machineMarker.update(machine, machine ? game.project(pose.position) : null);
+	// The spare down on its hangar's deck is marked over its depot from the street (#2335).
+	const machineAt =
+		machine === 'spare'
+			? spareAnchor(
+					pose.position,
+					run.hangar?.deck,
+					rules.spacy?.hangars,
+					(i) => cityHere()?.layout.buildings[i]?.bunker,
+					run.foot?.position ?? null
+				)
+			: pose.position;
+	machineMarker.update(machine, machine ? game.project(machineAt) : null);
 	// Minmei's disc and the stereo while you fly (#690): over their shops' billboards.
 	// The targeting beacon too (#998), over where it lies or stands: every kind the radar always shows.
 	const shopKit = cityHere()?.cassette ?? null;
@@ -5807,7 +5827,8 @@ engine.runRenderLoop(() => {
 	const shopsShown = shopMarks(shopKit && shopSites ? run.cassette?.phase : null, {
 		flying: caps.body === 'machine' && !run.autopilot,
 		ended: ended !== null,
-		beacon: rules.beacon ? (run.beacon?.phase ?? null) : null
+		beacon: rules.beacon ? (run.beacon?.phase ?? null) : null,
+		boomboxes: boomboxRadar
 	}).flatMap((kind) => {
 		const at =
 			kind === 'beacon'
