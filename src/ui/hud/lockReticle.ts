@@ -1,7 +1,7 @@
 /**
  * The missiles' lock (#221), read without a word: a diamond round the
  * intruder's marker. While the lock builds it is amber and closes in from
- * wide, turning as it comes; locked, it snaps tight and goes red. Nothing
+ * wide, turning as it comes; locked, it snaps tight and goes orange. Nothing
  * shows with no lock building, or with the intruder off screen (its marker's
  * edge arrow says where to turn). Its centre is open so the intruder shows
  * through, and with range it thins and fades (lockFar). The look is in
@@ -59,8 +59,13 @@ export function createLockReticle(parent: HTMLElement) {
 		else delete document.body.dataset['lock'];
 	};
 	return {
-		/** `distance`: metres from the craft to the intruder, for the fade with range. */
-		update(target: Projected | null, lock: Lock | null, distance: number | null = null) {
+		/** `distance`: metres from the craft to the intruder, for the fade with range. `onMarker`: the lock is on the foe the target marker tracks, so its brackets may go orange (#2306). */
+		update(
+			target: Projected | null,
+			lock: Lock | null,
+			distance: number | null = null,
+			onMarker = true
+		) {
 			const pose = lockPose(lock);
 			const place =
 				target && placeMarker(target, window.innerWidth / Math.max(1, window.innerHeight));
@@ -72,7 +77,7 @@ export function createLockReticle(parent: HTMLElement) {
 			if (el.hidden) el.hidden = false;
 			const nextState = pose.locked ? 'locked' : 'seeking';
 			if (state !== nextState) el.className = state = nextState;
-			setHeld(pose.locked);
+			setHeld(pose.locked && onMarker);
 			const dim = lockDim(lockFar(distance));
 			const scale = pose.scale * dim.size;
 			const next = `${(place.x * 100).toFixed(2)}|${(place.y * 100).toFixed(2)}|${scale.toFixed(3)}|${pose.turn.toFixed(1)}|${dim.opacity.toFixed(2)}`;

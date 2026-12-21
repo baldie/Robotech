@@ -5828,7 +5828,8 @@ engine.runRenderLoop(() => {
 				: game.mission.project(lockAt)
 			: null,
 		launchable && sensors ? (missiles?.lock ?? null) : null,
-		lockAt ? length(sub(lockAt, run.craft.position)) : null
+		lockAt ? length(sub(lockAt, run.craft.position)) : null,
+		lockOnLead || !run.waves
 	);
 	// The name entry (#1589) once the stamp has landed and the retry is due.
 	if (scorePending && retryDue()) {
