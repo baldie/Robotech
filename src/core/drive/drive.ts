@@ -935,7 +935,11 @@ export function stepDrive(
 	let touch: { x: number; z: number } | null = null;
 	for (const c of circles) {
 		const was = { x: c.x, z: c.z };
-		pushClear(walls, c, d.y + t.kerb, d.y + car.h, radius);
+		// A kerb over each end's own floor (#2410): up a 1:6 ramp a long car's nose
+		// meets the slope more than a kerb over the floor under its middle, which
+		// read as a wall at every few metres and wrecked it. Never under the middle's.
+		const own = floorBelow(walls, c.x, d.y + t.kerb, c.z);
+		pushClear(walls, c, Math.max(d.y, own) + t.kerb, d.y + car.h, radius);
 		const wx = c.x - was.x,
 			wz = c.z - was.z;
 		const wl = Math.hypot(wx, wz);
