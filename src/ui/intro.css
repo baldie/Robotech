@@ -153,3 +153,11 @@ body[data-intro='flight'] #controls {
 body[data-intro='flight'] :is(nav, #fps) {
 	animation: ui-power 360ms 840ms both;
 }
+.intro-notice-link {
+	color: inherit;
+	text-decoration: underline;
+}
+.intro-notice-link:focus-visible {
+	outline: 2px solid currentColor;
+	outline-offset: 2px;
+}
