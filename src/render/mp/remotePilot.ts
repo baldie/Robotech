@@ -3,8 +3,9 @@
  * generic U.N. Spacy pilot, helmet on, standing, in a remote view (its own
  * model load, its own shadow, never the local pilot's), its helmet stripe in
  * the seat's colour (#1737, core/livery liveryOf), as the radar dot and name
- * tag are (#1592), and a contact shadow under the feet (#1737). Render only
- * reads: it draws the pose it is handed.
+ * tag are (#1592), and a contact shadow under the feet (#1737), its legs
+ * walking, running, crouching and jumping as it moves (#2348, ./remoteGait).
+ * Render only reads: it draws the pose it is handed.
  */
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
@@ -12,6 +13,7 @@ import { liveryOf } from '../../core/livery/livery';
 import { CITY_LOOK } from '../city/looks';
 import { createPilotView, type PilotView } from '../city/pilotView';
 import type { CraftCopy } from './remoteCraft';
+import { createRemoteGait } from './remoteGait';
 
 export interface RemotePilot extends CraftCopy {
 	readonly view: PilotView;
@@ -24,16 +26,15 @@ export function createRemotePilot(scene: Scene, colour: string): RemotePilot {
 		livery: liveryOf(colour)
 	});
 	const root = new TransformNode('mp-pilot', scene);
+	const gait = createRemoteGait();
 	return {
 		root,
 		meshes: [],
 		view,
 		place(pose) {
-			const facing = 2 * Math.atan2(pose.qy, pose.qw);
-			// The soles' height as the floor (#1737): the contact shadow the local pilot
-			// has (#935), on any ground, the cascades' cast one aside. A jump's floor does
-			// not cross the wire, so a jumping pilot's disc rises with them.
-			view.show({ x: pose.x, y: pose.y, z: pose.z, facing, stride: 0, gait: 0, floor: pose.y });
+			// Its legs from its motion and stance (#2348), and the contact shadow the
+			// local pilot has (#935, #1737) under the soles, on any ground.
+			view.show(gait.step(pose));
 		},
 		dispose() {
 			root.dispose();
