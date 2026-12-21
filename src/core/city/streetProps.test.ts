@@ -1,3 +1,4 @@
+import { parkPlan } from './parkPlan';
 import { describe, expect, it } from 'vitest';
 import { offPlanter } from './median';
 import { seeded } from '../breach/random';
@@ -144,7 +145,11 @@ describe('the accent trees and the landmarks, dressed (#1045)', () => {
 		const spots = city.props.filter(
 			(p) => p.kind === 'planter' || (p.kind === 'tree' && !(p.y === 0 && bare(p.x, p.z)))
 		).length;
-		expect(trees.length).toBe(spots);
+		// And a plaza's green lined with trees (#2274, core/city/parkPlan): the ones with room.
+		const greens = city.open.flatMap((o) => parkPlan(o, o.kind)?.greenTrees ?? []);
+		const lining = trees.filter((t) => greens.some(([x, z]) => t.x === x && t.z === z)).length;
+		expect(lining).toBeGreaterThan(0);
+		expect(trees.length).toBe(spots + lining);
 		for (const item of PACK_TREES) {
 			expect(breakKindOf(item)).toBe('tree');
 			expect(isTreeItem(item)).toBe(true);
