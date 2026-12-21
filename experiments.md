@@ -17,6 +17,8 @@
 | `reliefView.ts` calls `set.replace(nearby(at))` + unfiltered `set.updateFixed(at)` every frame while any building rumbles/sinks (`9.6%` CPU) → `updateFixed(gathered, movingItems)` | 1 | kept (PR #2211, #2208; combined with #2210 pulled PC strike+collapse+10foes `p95` `13.8→12.3 ms`, `step` `4.0→2.0 ms`) | E6 |
 | Veritech stand-ins (`CraftSnapshot`, `CasterStandIn`, `CityCraftCaster`) re-bake on 1-frame sub-step gaps between 60 Hz ticks (`28–45` bakes / `398–618 MB` VBO churn in `7.6 s`) and un-merge all `151` upper-body parts while `26` leg parts walk → `POSE_SETTLE_FRAMES = 10` + `aircraftHeading` body/leg split + fast normal/bounds bake | 1 | kept (PR #2231, #2230; PC `2560x1305` uncapped `p95` `26.4→15.6 ms`, `renderP95` `24.4→12.6 ms`; 60 Hz VSync `p95` `27.9→19.4 ms`; missed vsyncs `-86%` to `-94%`) | E6 |
 | `craftSnapshot` / hero stand-in body/leg split (#2231) adds ~8 `(legs)` merged meshes + 1 caster where Fighter legs never walk (route v1 draws `283→301`) → one bucket while legs cannot walk | 0 | open (#2311) | E7 |
+| Perf trend `p95Ms` flags at `51aa6da3`, `0e06417c`, `7bd9279f` (2026-12-21) are regressions | 0 | closed: runner noise; `0be01376` (contains `51aa6da3`) ran at `1542/2808 ms`, draws flat `285`, no 3-in-a-row (#1994) | E9 |
+| #2353 glass sight (`acrossWindows`, sight closure in `mind/world.ts`) raises enemy AI step cost | 0 | closed: `ai:bench` within noise, at most `+4 µs`/step for 10 foes | E9 |
 
 ## Experiments
 
@@ -208,3 +210,19 @@
 - **Result:** rejected (no leak found). Heap after GC `130.2 → 132.5 MB` over the first 150 s of flight (warm-up), then `133.6 MB` at 600 s, flattening (`+0.1 MB` over the last 150 s). Meshes flat at `1279`, materials `101–106`, DOM nodes `1401→1405`, listeners `236–240`, 0 page errors. Frame time: 1 frame over 1.5× median in 750 active frames, none in the rest; no periodic spikes.
 - **Caveat:** from ~170 s the scene went static (every count frozen: 259 draws, 0 render targets), most likely the craft crashed and the run ended on its result screen. So this covers ~170 s of flight plus ~7 min idle on that screen, not 10 minutes of combat. There is no god-mode switch to keep the craft alive.
 - **Next action:** soak v1 with the craft kept alive (an autopilot that holds altitude, or a debug `?x=` switch if one gets added for tests) and combat load, plus a phone-profile soak; E6/#2311 follow-ups (transformation-scrub draws, device captures via Tower) stay queued.
+
+
+### E9 — Enemy glass sight (#2353) AI cost, and the 2026-12-21 trend flags (diagnosis, no change)
+
+- **Status:** no-change
+- **Commit:** `51aa6da3` (#2394 merge) vs parent `9b17b14b` · **PR:** none · **Ticket:** none
+- **Device / profile:** cloud container CPU (Node, `npx tsx tools/ai-bench.ts`); timing is the machine's, comparison only within the run
+- **Scenario:** playbook §4 rotation (AI, never benched for #2353): `ai:bench` 3 rounds per commit, alternating parent/merge; each line is already min-of-3 inside the tool
+- **Prior attempts:** never tried
+- **Hypothesis:** #2353's sight-through-glass (`acrossWindows` facet walk, per-call `solid` closure over `solidCells`) and the alert/roam changes add measurable per-step AI cost → `hearing and looking` and `at large` lines rise by more than 10%.
+- **Rejection criterion:** every line within the round-to-round spread, or under 10% and under 0.05 ms per step.
+- **Before / after (µs per step, 10 foes, min–max of 3):** at large `80.8–85.6` → `81.0–84.1`; with watchdog `80.0–82.3` → `83.0–89.5`; hearing and looking `91.5–94.2` → `94.0–98.6`; charging a Veritech `91.0–95.3` → `94.2–100.9`; 10 tactics `4.8–5.1` → `5.0–5.6`.
+- **Result:** rejected. Worst case is about `+4 µs` per step for ten foes (`0.004 ms` of the `13.33 ms` target). The bench's lines of sight cross glass only sometimes, so this is a bound on typical cost, not the worst foe standing behind a glazed tower; the new path is a bounded loop over one building's facets, run only when the clear line fails.
+- **Trend flags:** `51aa6da3` (`p95 5956 ms`), `0e06417c` (`5996`), `7bd9279f` (`4581`) are runner noise: `0be01376`, which contains `51aa6da3`, ran `2808`; draws `285` / active `176` flat since `8a382d47` (+1 from `284`, not chased). Runner modes ~1500 / ~2000 / ~3100 ms p50 as before.
+- **Visual evidence:** none (no change)
+- **Next action:** soak v1 with the craft kept alive and combat load (E8), then a phone-profile soak; Battloid grapple (#2355) and Metal sparks default (#2370) are new moments to price with `perf --phone` on a combat pose; device captures via Tower still queued.
