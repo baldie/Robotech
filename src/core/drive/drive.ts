@@ -537,44 +537,96 @@ export function seatSide(
 }
 
 /**
+ * Each River City car's front seats and steering wheel (#2461), m in the car's
+ * frame (`up` over the ground, `ahead` along the nose), read off the baked
+ * models (core/drive/seatFit.test.ts holds the pose to the models themselves):
+ * `cushion` the seat's top, `back` the rear edge of the cushion, where the
+ * seat's back rises, and `wheel` the rim's centre. A car of no kind here takes
+ * shares of its own size (`SEAT_SPOT`).
+ */
+export const CABINS: Readonly<
+	Partial<
+		Record<
+			ItemRef,
+			{
+				readonly cushion: number;
+				readonly back: number;
+				readonly wheel: { readonly up: number; readonly ahead: number };
+			}
+		>
+	>
+> = {
+	'rivercars/hatch': { cushion: 0.365, back: -0.25, wheel: { up: 0.676, ahead: 0.28 } },
+	'rivercars/ev': { cushion: 0.362, back: -0.085, wheel: { up: 0.673, ahead: 0.455 } },
+	'rivercars/classic': { cushion: 0.385, back: -0.285, wheel: { up: 0.695, ahead: 0.155 } },
+	'rivercars/sedan': { cushion: 0.373, back: -0.145, wheel: { up: 0.683, ahead: 0.405 } },
+	'rivercars/taxi': { cushion: 0.373, back: -0.145, wheel: { up: 0.683, ahead: 0.405 } },
+	'rivercars/van': { cushion: 0.441, back: 0.58, wheel: { up: 0.751, ahead: 1.03 } }
+};
+
+/**
+ * How the seated pose fits a `CABINS` seat (m): the seats' middle out from the
+ * car's, the pose's floor under the cushion, and the hips ahead of the
+ * cushion's rear edge, so the suit's back clears the seat's.
+ */
+export const SEAT_FIT = { across: 0.33, floor: 0.148, hips: 0.23 } as const;
+
+/** seatSpot's shares of the half-width, height and half-length of a car `CABINS` does not know. */
+export const SEAT_SPOT = { across: 0.3, floor: 0.15, back: 0.08 } as const;
+
+/**
  * Where the pilot sits in the car (#1333), in its frame from where it stands
  * (m: `right` across, `up` to the floor the seated pose rests on, `ahead`
- * along the nose). A silhouettes guess (Taste.md): about the River City cars'
- * cabins, each seat a little under half the half-width out, the hips a little
- * behind the middle. The floor is the car kind's own (`SEAT_FLOOR`, #1646), so
- * no boot shows under the sill; a car of no kind there takes a share of its height.
+ * along the nose to the hips), and the steering wheel's centre from there
+ * (#2461), for the driver's hands: on the cushion, clear of the seat's back
+ * (`CABINS`).
  */
 export function seatSpot(
 	car: Pick<ParkedCar, 'hw' | 'hd' | 'h'> & { readonly item?: ItemRef },
 	seat: CarSeat
-): { right: number; up: number; ahead: number } {
+): {
+	right: number;
+	up: number;
+	ahead: number;
+	wheel?: { readonly up: number; readonly ahead: number };
+} {
 	const side = seat === 'driver' ? DRIVER_SIDE : -DRIVER_SIDE;
+	const cabin = car.item && CABINS[shut(car.item)];
+	if (!cabin)
+		return {
+			right: side * car.hw * SEAT_SPOT.across,
+			up: car.h * SEAT_SPOT.floor,
+			ahead: -car.hd * SEAT_SPOT.back
+		};
+	const up = cabin.cushion - SEAT_FIT.floor;
+	const ahead = cabin.back + SEAT_FIT.hips;
 	return {
-		right: side * car.hw * SEAT_SPOT.across,
-		up: (car.item && SEAT_FLOOR[shut(car.item)]) ?? car.h * SEAT_SPOT.floor,
-		ahead: -car.hd * SEAT_SPOT.back
+		right: side * SEAT_FIT.across,
+		up,
+		ahead,
+		wheel: { up: cabin.wheel.up - up, ahead: cabin.wheel.ahead - ahead }
 	};
 }
 
-/** seatSpot's shares of the car's half-width, height and half-length. */
-export const SEAT_SPOT = { across: 0.3, floor: 0.15, back: 0.08 } as const;
-
 /**
- * The floor the seated pose's soles rest on in each River City car (#1646),
- * m over the ground, read off the baked models (core/drive/seatFit.test.ts
- * holds the pose inside each): the cabin floor, just over the sill (the side's
- * bottom, 0.17 to 0.24 m), for the cars; the van's driver sits up high in its
- * cab, so its pose's floor is a footrest over the van's floor, the hips on its
- * high seat and the head up in the windscreen.
+ * How a car's body stands over where it is: the ground's tilt under its wheels
+ * (#2331) with the springs' lean (#1342) on top. The low side's drop is
+ * halved, so neither side's wheels leave the road; only the springs' lean lifts
+ * it, as the ground's tilt turns it about the wheels' plane. The car and
+ * whoever sits in it are drawn by this (#2461).
  */
-export const SEAT_FLOOR: Readonly<Partial<Record<ItemRef, number>>> = {
-	'rivercars/hatch': 0.22,
-	'rivercars/ev': 0.21,
-	'rivercars/classic': 0.24,
-	'rivercars/sedan': 0.22,
-	'rivercars/taxi': 0.22,
-	'rivercars/van': 0.55
-};
+export function bodyTilt(
+	car: { readonly roll: number; readonly pitch: number; readonly tilt?: CarTilt | undefined },
+	size: { readonly hw: number; readonly hd: number }
+): CarTilt {
+	return {
+		pitch: car.pitch + (car.tilt?.pitch ?? 0),
+		roll: car.roll + (car.tilt?.roll ?? 0),
+		lift:
+			(car.tilt?.lift ?? 0) +
+			(size.hw * Math.abs(Math.sin(car.roll)) + size.hd * Math.abs(Math.sin(car.pitch))) / 2
+	};
+}
 
 /** A car as it stands now: where it was parked, or where it was left. */
 export function carNow(

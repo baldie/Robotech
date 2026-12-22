@@ -25,10 +25,16 @@
 import {
 	approach,
 	clamp,
+	cross,
+	dot,
+	length,
 	multiply,
+	normalizeQuat,
 	rotateVector,
+	scale,
 	slerp,
 	smoothstep,
+	sub,
 	type Quat,
 	type Vec3
 } from '../math';
@@ -166,6 +172,18 @@ export interface PilotBodyInput {
 	 * Absent: on its feet as ever.
 	 */
 	readonly seat?: 'driver' | 'passenger';
+	/**
+	 * Where the steering wheel's centre is, from the model's floor under the
+	 * hips (#2461, core/drive seatSpot): the driver's fists close on its rim
+	 * (`wheelArms`). Absent: held out before the chest (`SEATED.wheel`).
+	 */
+	readonly wheel?: WheelSpot;
+}
+
+/** A steering wheel's centre (#2461): m over the seated pose's floor, and ahead of its hips. */
+export interface WheelSpot {
+	readonly up: number;
+	readonly ahead: number;
 }
 
 /**
@@ -799,18 +817,19 @@ const KNEEL: Angles = {
 /**
  * Sat in a car (#1333), a silhouettes guess (Taste.md), from the rig's own
  * joints: low in the seat as a car's driver sits (#1646: the cars' cabins are
- * only 1.2 m from floor to roof), the thighs tipped up ahead, the shins
- * reaching forward to soles flat on the car's floor, the back leant into the
- * seat's back `lean`. The driver's arms reach
- * forward to the wheel (`wheel`: swung forward, the forearms folded up to it);
- * the passenger's rest on the knees (`lap`). `hips` is the hip joint's height
- * over the floor the pose sits on (core/drive seatSpot puts that floor in the car).
+ * only 1.2 m from floor to roof), the knees up and open either side of the
+ * wheel (`open`), the soles flat on the floor (`seatedLegs`), the
+ * chest a touch forward (`lean`): the suit's own back slopes more than the
+ * seat's (#2461). The driver's fists go to the car's own wheel (`wheelArms`),
+ * or with none told are held out before the chest (`wheel`); the passenger's
+ * rest on the knees (`lap`). `hips` is the hip joint's height over the floor
+ * the pose sits on (core/drive seatSpot puts that floor in the car).
  */
 export const SEATED = {
-	hips: 0.3,
-	thigh: 1.9,
-	knee: 1.047,
-	lean: -0.22,
+	hips: 0.27,
+	ankle: 0.515,
+	open: 0.65,
+	lean: 0.08,
 	wheel: { drop: 1.4, swing: 0.95, elbow: 0.8, curl: 1.2 },
 	lap: { drop: 1.5, swing: 0.3, elbow: 0.9, curl: 0.5 }
 } as const;
@@ -823,15 +842,15 @@ function seatedAngles(seat: 'driver' | 'passenger'): Angles {
 		pitch: 0,
 		lean: S.lean,
 		twist: 0,
-		thighL: S.thigh,
-		thighR: S.thigh,
-		splayL: 0.08,
-		splayR: -0.08,
-		kneeL: S.knee,
-		kneeR: S.knee,
-		// Soles flat on the floor: the foot turns back what the shin leans.
-		ankleL: S.thigh - S.knee,
-		ankleR: S.thigh - S.knee,
+		// The legs are `seatedLegs`'.
+		thighL: 0,
+		thighR: 0,
+		splayL: 0,
+		splayR: 0,
+		kneeL: 0,
+		kneeR: 0,
+		ankleL: 0,
+		ankleR: 0,
 		drop: arms.drop,
 		swingL: arms.swing,
 		swingR: arms.swing,
@@ -841,6 +860,135 @@ function seatedAngles(seat: 'driver' | 'passenger'): Angles {
 		gap: 0,
 		breath: 0
 	};
+}
+
+/**
+ * The seated legs (#2461): the ankles `SEATED.ankle` ahead of the hips, soles
+ * flat on the floor and toes ahead, the knees fallen open about the line from
+ * hip to ankle, so they pass either side of the wheel and under the dash.
+ */
+function seatedLegs(): Partial<Record<PilotJoint, Quat>> {
+	const down = SEATED.hips + PILOT_REST.upper_leg_L.at.y + SOLE.y;
+	const { thigh, knee } = reach(0, down, SEATED.ankle);
+	// Turned about the unit line from the hip to the ankle: the left knee out to +x.
+	const d = Math.hypot(down, SEATED.ankle);
+	const s = -Math.sin(SEATED.open / 2);
+	const open = {
+		x: 0,
+		y: (-down / d) * s,
+		z: (SEATED.ankle / d) * s,
+		w: Math.cos(SEATED.open / 2)
+	};
+	const up = multiply(open, about('x', -thigh));
+	const shin = multiply(up, about('x', knee));
+	const foot = { x: -shin.x, y: -shin.y, z: -shin.z, w: shin.w };
+	return {
+		upper_leg_L: up,
+		lower_leg_L: about('x', knee),
+		foot_L: foot,
+		upper_leg_R: { ...up, y: -up.y, z: -up.z },
+		lower_leg_R: about('x', knee),
+		foot_R: { ...foot, y: -foot.y, z: -foot.z }
+	};
+}
+
+/**
+ * David's TRELLIS pilot's left arm (m, #649, #2461; the right is its mirror to
+ * a centimetre): its shoulder in the chest's frame, set further back than the
+ * rig's rest, the upper arm, and the forearm to the middle of the closed fist.
+ */
+export const ARM = {
+	shoulder: { x: 0.198, y: 0.147, z: -0.075 },
+	upper: 0.227,
+	fist: 0.315
+} as const;
+
+/**
+ * The River City cars' steering wheel (#2461), one model in them all: the
+ * rim's radius (m) to the middle of its tube, how far its top leans away from
+ * upright (rad), and how far up the rim from level the hands hold it (rad).
+ */
+export const WHEEL_RIM = { radius: 0.155, rake: 1.08, grip: 0.25 } as const;
+
+/** Where the driver's left fist holds the wheel, in the model's frame (m); the right's is its mirror. */
+export function wheelGrip(wheel: WheelSpot): Vec3 {
+	const { radius, rake, grip } = WHEEL_RIM;
+	const up = radius * Math.sin(grip);
+	return {
+		x: radius * Math.cos(grip),
+		y: wheel.up + up * Math.cos(rake),
+		z: wheel.ahead + up * Math.sin(rake)
+	};
+}
+
+/**
+ * The driver's arms on the wheel (#2461): each fist to the rim, the elbow
+ * hanging down and out. Two bones reaching a point, turned so the elbow's own
+ * fold (about the arm's y, `rotations`) lies in the plane the elbow hangs in.
+ */
+function wheelArms(wheel: WheelSpot): Partial<Record<PilotJoint, Quat>> {
+	const lean = about('x', SEATED.lean);
+	// The chest, up the leant spine from the hips.
+	const spine = PILOT_REST.spine.at.y;
+	const rise = rotateVector(about('x', SEATED.lean * 0.6), {
+		x: 0,
+		y: PILOT_REST.chest.at.y,
+		z: 0
+	});
+	const grip = wheelGrip(wheel);
+	// The fist and the way the elbow hangs, from the shoulder, in the chest's frame.
+	const back = { ...lean, x: -lean.x };
+	const inChest = rotateVector(back, {
+		x: grip.x,
+		y: grip.y - SEATED.hips - spine - rise.y,
+		z: grip.z - rise.z
+	});
+	const to = sub(inChest, ARM.shoulder);
+	const a = ARM.upper,
+		b = ARM.fist;
+	const d = clamp(length(to), Math.abs(a - b) + 1e-3, a + b - 1e-3);
+	const fold = Math.acos(clamp((d * d - a * a - b * b) / (2 * a * b), -1, 1));
+	// The arm at rest along +x, folded: turned about its own y until the fist lies along +x.
+	const swing = about('y', Math.atan2(b * Math.sin(fold), a + b * Math.cos(fold)));
+	const u = scale(to, 1 / length(to));
+	// Square to the reach, the way opposite the elbow's: the fold's z side.
+	const hang = rotateVector(back, ELBOW_HANG);
+	const w0 = sub(scale(u, dot(hang, u)), hang);
+	const w = scale(w0, 1 / length(w0));
+	const armL = multiply(fromAxes(u, cross(w, u), w), swing);
+	return {
+		upper_arm_L: armL,
+		lower_arm_L: about('y', -fold),
+		// Mirrored across the body.
+		upper_arm_R: { x: armL.x, y: -armL.y, z: -armL.z, w: armL.w },
+		lower_arm_R: about('y', fold),
+		hand_L: IDENTITY,
+		hand_R: IDENTITY
+	};
+}
+
+/** The way the driver's left elbow hangs from the line of the reach (model frame): down, a little out. */
+const ELBOW_HANG: Vec3 = { x: 0.35, y: -1, z: 0 };
+
+/** The rotation taking x, y and z to the square unit axes `x`, `y` and `z`. */
+function fromAxes(x: Vec3, y: Vec3, z: Vec3): Quat {
+	// From the largest of the four, so nothing divides by a near zero.
+	const t = [
+		1 + x.x + y.y + z.z,
+		1 + x.x - y.y - z.z,
+		1 - x.x + y.y - z.z,
+		1 - x.x - y.y + z.z
+	] as const;
+	const most = Math.max(...t);
+	const q =
+		most === t[0]
+			? { x: y.z - z.y, y: z.x - x.z, z: x.y - y.x, w: most }
+			: most === t[1]
+				? { x: most, y: x.y + y.x, z: z.x + x.z, w: y.z - z.y }
+				: most === t[2]
+					? { x: x.y + y.x, y: most, z: y.z + z.y, w: z.x - x.z }
+					: { x: z.x + x.z, y: y.z + z.y, z: most, w: x.y - y.x };
+	return normalizeQuat(q);
 }
 
 /** In the air (#416): the knees tucked, one ahead, the arms out a little for balance. */
@@ -1007,7 +1155,11 @@ export function pilotBody(input: PilotBodyInput): PilotBodyPose {
 	// In a car (#1333): the whole pose, the hips on the seat over the floor.
 	if (input.seat)
 		return {
-			joints: rotations(seatedAngles(input.seat)),
+			joints: {
+				...rotations(seatedAngles(input.seat)),
+				...seatedLegs(),
+				...(input.seat === 'driver' && input.wheel ? wheelArms(input.wheel) : {})
+			},
 			lift: { x: 0, y: SEATED.hips - PILOT_REST.hips.at.y, z: 0 }
 		};
 	const air = clamp(input.air, 0, 1);

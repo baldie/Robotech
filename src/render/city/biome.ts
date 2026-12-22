@@ -689,7 +689,8 @@ export function loadCityBiome(
 				lowPower,
 				// A street car a hit crushed smokes as a dead one (#1497).
 				wrecked: (id) => ['dented', 'burning'].includes(street!.condition(id)),
-				fires: carFires
+				fires: carFires,
+				tunnel: layout.tunnel ?? null
 			})
 		: null;
 	// The shafts from the dressed ceiling's lights (#2248): a desktop's only (lightShafts.ts says why).
