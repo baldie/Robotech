@@ -105,9 +105,12 @@ import { refreshable } from './refresh.ts';
 import { runReviewRecordPass, type ReviewComment, type ReviewRecordDeps } from './review-record.ts';
 import { STATUS_WRITERS, ticketView, writeStatus } from './status.ts';
 import {
+	REVIEW_CONTEXT,
 	needsReview,
+	planCarry,
 	reviewAllows,
 	reviewState,
+	type CarryDeps,
 	type ReviewGate,
 	type ReviewStatus
 } from './review-gate.ts';
@@ -322,6 +325,20 @@ export interface ReviewDeps {
 	prFiles(n: number): Promise<string[]>;
 	/** The commit statuses on `sha`, any order. */
 	reviewStatuses(sha: string): Promise<ReviewStatus[]>;
+	/**
+	 * Carrying a Pass across a clean main refresh (#2438): the reads against
+	 * one main head, and the write of the carried status. Absent: no carry.
+	 */
+	carry?: {
+		reads: Omit<CarryDeps, 'reviewStatuses'>;
+		setReviewStatus(s: {
+			sha: string;
+			state: 'success';
+			context: string;
+			description: string;
+			targetUrl: string | null;
+		}): Promise<void>;
+	};
 }
 
 /**
@@ -333,7 +350,7 @@ export async function readReviewGate(
 	deps: ReviewDeps,
 	pr: { number: number; headRef?: string; body?: string },
 	headSha: string
-): Promise<ReviewGate & { error?: string }> {
+): Promise<ReviewGate & { error?: string; carry?: string }> {
 	let paths: string[];
 	let error: string | undefined;
 	try {
@@ -344,11 +361,32 @@ export async function readReviewGate(
 	}
 	const need = needsReview({ body: pr.body ?? '', headRef: pr.headRef ?? '', paths });
 	if (!need.needed) return { ...need, state: null, ...(error ? { error } : {}) };
+	let state: ReviewGate['state'];
 	try {
-		return { ...need, state: reviewState(await deps.reviewStatuses(headSha), headSha) };
+		state = reviewState(await deps.reviewStatuses(headSha), headSha);
 	} catch (e) {
 		return { ...need, state: null, error: (e as Error).message };
 	}
+	if (state !== 'none' || !deps.carry) return { ...need, state };
+	// No review on this head: a Pass on the head before a clean main refresh
+	// carries (#2438). Any doubt, or a status it cannot write, waits for review.
+	const plan = await planCarry(
+		{ ...deps.carry.reads, reviewStatuses: (sha) => deps.reviewStatuses(sha) },
+		headSha
+	);
+	if (!plan.carry) return { ...need, state, carry: `no carry: ${plan.reason}` };
+	try {
+		await deps.carry.setReviewStatus({
+			sha: headSha,
+			state: 'success',
+			context: REVIEW_CONTEXT,
+			description: plan.description,
+			targetUrl: plan.source.targetUrl ?? null
+		});
+	} catch (e) {
+		return { ...need, state, carry: `carry not written, ${(e as Error).message}` };
+	}
+	return { ...need, state: 'passed', carry: plan.description };
 }
 
 /** The issue reads the shot rule needs (#1444). */
@@ -803,6 +841,8 @@ export interface SweepDeps {
 	/** The review gate's reads (#1424). Absent: every PR that needs review is held. */
 	prFiles?: ReviewDeps['prFiles'];
 	reviewStatuses?: ReviewDeps['reviewStatuses'];
+	/** Carrying a Pass across a clean main refresh (#2438). Absent, or without `mainHead`: no carry. */
+	reviewCarry?: ReviewCarryDeps;
 	/** The shot rule's reads and its one comment (#1444). Absent: every PR closing an issue is held. */
 	issueLabels?: ShotDeps['issueLabels'];
 	issueComments?(n: number): Promise<{ body: string }[]>;
@@ -820,6 +860,16 @@ export interface SweepDeps {
 	 * `mainHead`: one at a time, as #1678 left it.
 	 */
 	batch?: BatchDeps;
+}
+
+/** The GitHub reads and write a review carry needs (#2438), against main's head `main`. */
+export interface ReviewCarryDeps {
+	commit: CarryDeps['commit'];
+	/** Whether `sha` is `main` or one of its ancestors. */
+	inMain(sha: string, main: string): Promise<boolean>;
+	/** The PR's own diff at `sha`: `main...sha`. */
+	prDiff(sha: string, main: string): ReturnType<CarryDeps['prDiff']>;
+	setReviewStatus: NonNullable<ReviewDeps['carry']>['setReviewStatus'];
 }
 
 /** The GitHub side of merge batches (#1776); see merge-batch.ts. */
@@ -855,12 +905,14 @@ async function gatedVerdict(deps: SweepDeps, pr: OpenPr, input: PrInput): Promis
 	const gate = await readReviewGate(
 		{
 			prFiles: deps.prFiles ?? (() => Promise.reject(new Error('no file reader'))),
-			reviewStatuses: deps.reviewStatuses ?? (() => Promise.reject(new Error('no status reader')))
+			reviewStatuses: deps.reviewStatuses ?? (() => Promise.reject(new Error('no status reader'))),
+			...(await carryDeps(deps))
 		},
 		pr,
 		input.checkedSha
 	);
 	if (gate.error) deps.log(`#${pr.number}: review gate read failed, ${gate.error}`);
+	if (gate.carry) deps.log(`#${pr.number}: ${gate.carry}`);
 	const shots = await readShotGate(
 		{ issueLabels: deps.issueLabels ?? (() => Promise.reject(new Error('no label reader'))) },
 		pr,
@@ -869,6 +921,29 @@ async function gatedVerdict(deps: SweepDeps, pr: OpenPr, input: PrInput): Promis
 	if (shots.error) deps.log(`#${pr.number}: shot rule read failed, ${shots.error}`);
 	if (shots.missing) await noteMissingShots(deps, pr.number, shots.bugs ?? []);
 	return decide({ ...input, review: gate, shots });
+}
+
+/** The carry reads pinned to main's head now (#2438); none when main or the reads are missing. */
+async function carryDeps(deps: SweepDeps): Promise<{ carry?: NonNullable<ReviewDeps['carry']> }> {
+	const c = deps.reviewCarry;
+	if (!c || !deps.mainHead) return {};
+	let main: string;
+	try {
+		main = await deps.mainHead();
+	} catch (e) {
+		deps.log(`review carry: main unreadable, ${(e as Error).message}`);
+		return {};
+	}
+	return {
+		carry: {
+			reads: {
+				commit: (sha) => c.commit(sha),
+				inMain: (sha) => c.inMain(sha, main),
+				prDiff: (sha) => c.prDiff(sha, main)
+			},
+			setReviewStatus: (s) => c.setReviewStatus(s)
+		}
+	};
 }
 
 /** Named culprit of a red batch at this very head (#1776). Unreadable: not a culprit. */
@@ -1768,6 +1843,50 @@ export function githubDeps(
 		},
 		async merge(n, sha) {
 			await api(`/pulls/${n}/merge`, { method: 'PUT', body: { merge_method: 'merge', sha } });
+		},
+		reviewCarry: {
+			async commit(sha) {
+				type RawCommit = { sha: string; parents: { sha: string }[]; commit: { message: string } };
+				const c = await api<RawCommit>(`/commits/${sha}`);
+				return { sha: c.sha, parents: c.parents.map((p) => p.sha), message: c.commit.message };
+			},
+			async inMain(sha, main) {
+				const c = await api<{ status: string }>(`/compare/${sha}...${main}`);
+				return c.status === 'identical' || c.status === 'ahead';
+			},
+			async prDiff(sha, main) {
+				type RawFile = {
+					filename: string;
+					previous_filename?: string;
+					status: string;
+					sha?: string | null;
+					patch?: string;
+				};
+				const c = await api<{ files?: RawFile[] }>(`/compare/${main}...${sha}`);
+				const files = c.files ?? [];
+				return {
+					// GitHub lists at most 300 files on a compare.
+					complete: files.length < 300,
+					files: files.map((f) => ({
+						filename: f.filename,
+						previousFilename: f.previous_filename ?? null,
+						status: f.status,
+						blobSha: f.sha ?? null,
+						patch: f.patch ?? null
+					}))
+				};
+			},
+			async setReviewStatus(s) {
+				await api(`/statuses/${s.sha}`, {
+					method: 'POST',
+					body: {
+						state: s.state,
+						context: s.context,
+						description: s.description,
+						...(s.targetUrl ? { target_url: s.targetUrl } : {})
+					}
+				});
+			}
 		}
 	};
 }
