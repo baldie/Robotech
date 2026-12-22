@@ -129,10 +129,12 @@ describe('the street breaks in the step (#2425)', () => {
 		expect(said[0]?.rang).toEqual([idOf(car)]);
 		expect(said[0]?.sparks).toHaveLength(1);
 		expect(down(run, car)?.kind).toBe('car');
-		expect(run.street?.damage.fuses.map((f) => f.key)).toEqual([idOf(car)]);
+		// Beside the city's own, on fire since the run began (#2486).
+		const lit = sim.start.damage.fuses.map((f) => f.key);
+		expect(run.street?.damage.fuses.map((f) => f.key)).toEqual([...lit, idOf(car)]);
 		expect(run.street?.breaks.gone[idOf(car)]).toBeUndefined();
 		const after = on(run, CAR_FUSE.ms + 100);
-		expect(after.said.flatMap((s) => s.blasts ?? []).map((b) => b.id)).toEqual([idOf(car)]);
+		expect(after.said.flatMap((s) => s.blasts ?? []).map((b) => b.id)).toEqual([...lit, idOf(car)]);
 		expect(after.run.street?.breaks.gone[idOf(car)]).toBe('blown');
 		// The world every ray and contact reads is where the run is: gone with it, back without it.
 		sim.stand(after.run.street, after.run.clock);

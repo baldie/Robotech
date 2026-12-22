@@ -38,6 +38,7 @@ import { stompGlass } from '../body/stomp';
 import type { Box } from '../collision/proxy';
 import { VERITECH } from '../combat/damage';
 import type { CarCondition } from '../drive';
+import { lightFuse } from '../drive/fuse';
 import { FOE_LOOKS } from '../foes/pods';
 import { footfallThudAt, landingThud } from '../guardian/view';
 import type { Shot } from '../gun/gun';
@@ -50,6 +51,7 @@ import { breakThroughStreet } from '../worldStep';
 import { standingPosts } from './biome';
 import { isTransformerPole } from './blackout';
 import {
+	BREAKABLES,
 	breakKindOf,
 	Breakables,
 	WHOLE_STREET,
@@ -87,7 +89,7 @@ export interface Street {
 	readonly hatch?: number;
 }
 
-/** A street nothing has touched: every new run's. */
+/** A street nothing has touched: a new run's, but for the cars the evacuation left on fire (`StreetSim.start`). */
 export const WHOLE: Street = {
 	breaks: WHOLE_STREET,
 	damage: WHOLE_CARS,
@@ -131,6 +133,8 @@ export interface StreetOptions {
 	readonly drivable?: readonly Placement[];
 	/** The foot world's boxes that break: each one's prop (core/world/city). */
 	readonly posts?: ReadonlyMap<Box, Placement>;
+	/** The cars standing on fire as the city loads (#2486, `carsOnFire`). */
+	readonly alight?: readonly Placement[];
 	/** `?shotcrush=` (#1335, capture only; `sim`): a stomp on the street on the run's first step. */
 	readonly crush?: ShotCrush | null;
 }
@@ -148,10 +152,12 @@ export class StreetSim {
 	private readonly damage: CarDamage<number> | null;
 	private readonly alarms: CarAlarms<number> | null;
 	private readonly gone: Set<Placement>;
+	/** Every new run's street (#2486): whole, but the cars left on fire wrecked and burning. */
+	readonly start: Street;
 	private trips = WHOLE.trips;
 	private hatch: number | undefined;
 	/** The record it stands at. */
-	private at = WHOLE;
+	private at: Street;
 	/** The run's clock it stands at, ms. */
 	private now = 0;
 
@@ -169,12 +175,39 @@ export class StreetSim {
 				)
 			: null;
 		this.gone = options.gone ?? new Set();
+		this.start = this.at = this.startWith(options.alight ?? []);
+		this.breaks.state = this.start.breaks;
+		if (this.damage) this.damage.state = this.start.damage;
 	}
 
-	/** Stands the street, and the world's boxes, as a run left them at `clock`; undefined: all whole. */
+	/**
+	 * The street with `alight` on fire at the run's clock 0 (#2486): what a car the
+	 * guns emptied is (`tick`, 'ignite'), its settle already over and nothing to hear.
+	 */
+	private startWith(alight: readonly Placement[]): Street {
+		if (!alight.length) return WHOLE;
+		const { breaks } = this;
+		for (const p of alight) breaks.knock(p, p, -BREAKABLES.car.durMs[1]);
+		// Said long ago, and drawn apart from the run's own falls: those stay as they were.
+		const { down } = breaks.state;
+		const ids = alight.map((p) => breaks.idOf(p));
+		return {
+			...WHOLE,
+			breaks: { ...WHOLE.breaks, down },
+			damage: this.damage
+				? {
+						...WHOLE.damage,
+						taken: Object.fromEntries(ids.map((id) => [id, CAR_BLAST.hp])),
+						fuses: ids.map((key) => ({ key, fuse: lightFuse(0) }))
+					}
+				: WHOLE.damage
+		};
+	}
+
+	/** Stands the street, and the world's boxes, as a run left them at `clock`; undefined: as a run starts. */
 	stand(street: Street | undefined, clock: number): void {
 		this.now = clock;
-		this.at = street ?? WHOLE;
+		this.at = street ?? this.start;
 		const { breaks, damage, alarms, trips, hatch } = this.at;
 		this.breaks.state = breaks;
 		if (this.damage) this.damage.state = damage;
@@ -377,7 +410,7 @@ export class StreetSim {
 	step(was: Run, step: RunStep, rules: RunRules): RunStep {
 		this.stand(was.street, was.clock);
 		const { crush } = this.options;
-		if (crush && !was.street)
+		if (crush && was.clock === 0)
 			this.hit('stomp', crushAt(crush, step.run.foot?.position ?? step.run.craft.position));
 		const shots = this.takeHits(step, rules);
 		// Running over a car, tree, light or sign breaks it and slows, never stops (#413).
@@ -521,6 +554,12 @@ export function streetProps(sim: CitySim): readonly Placement[] {
 	];
 }
 
+/** The evacuation's cars that stand on fire (#336): where a car's smoke rises, the car it rises from. */
+export function carsOnFire({ smokes, cars }: CitySim['evacuation']): Placement[] {
+	const burning = smokes.filter((s) => s.kind === 'car');
+	return cars.filter((c) => burning.some((s) => s.x === c.x && s.z === c.z));
+}
+
 /** `sim`'s street, by the query's switches; null with `?breakables=off`. `drivable`: the cars the drive counts. */
 export function cityStreet(
 	sim: CitySim,
@@ -538,6 +577,7 @@ export function cityStreet(
 		seed: sim.seed,
 		...(world.gone ? { gone: world.gone } : {}),
 		drivable,
+		alight: carsOnFire(sim.evacuation),
 		posts: new Map([...postsOf(world), ...carsOf(world), ...heapsOf(world)]),
 		crush: pickShotCrush(search)
 	});

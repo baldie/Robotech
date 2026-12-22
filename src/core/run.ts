@@ -924,6 +924,8 @@ export interface RunRules {
 	 * the step. Absent or null (space, `?breakables=off`): nothing breaks.
 	 */
 	readonly street?: {
+		/** Every new run's street: the evacuation's cars on fire (#2486), all else whole. */
+		readonly start: Street;
 		readonly stand: (street: Street | undefined, clock: number) => void;
 		readonly step: (was: Run, step: RunStep, rules: RunRules) => RunStep;
 	} | null;
@@ -1133,8 +1135,8 @@ export interface Run {
 	readonly collected?: readonly string[];
 	/**
 	 * What the street's cars, poles, trees and crates have been through (#2425,
-	 * core/city/street), by prop id. Absent before a run's first step in a
-	 * city, and wherever nothing breaks: every prop whole.
+	 * core/city/street), by prop id: from the start, the cars the evacuation left
+	 * on fire (#2486). Absent wherever nothing breaks.
 	 */
 	readonly street?: Street;
 }
@@ -1542,7 +1544,7 @@ export function createRun(
 	entrySpeed = 0,
 	draw = 0
 ): Run {
-	// Every prop of the city standing again (#2425).
+	// Every prop of the city as a run finds it (#2425).
 	rules.street?.stand(undefined, 0);
 	// The run's own draws (#1980), in the page's order: its raid's seed, then its supplies.
 	let drawn = draw;
@@ -1604,6 +1606,7 @@ export function createRun(
 		gear,
 		shield: createShield(),
 		clock: 0,
+		...(rules.street ? { street: rules.street.start } : {}),
 		mode: rules.guardian
 			? stood
 				? rules.spawn?.stood === 'guardian'
