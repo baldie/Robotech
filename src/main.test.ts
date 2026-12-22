@@ -52,10 +52,11 @@ describe('collision wiring', () => {
 		// #57 review: an always-open notch let a craft push 8 m into the chest
 		// before the intruder had gone in. run.test.ts tests when each is used;
 		// sdf1.test.ts pins both proxy sets.
-		// The hull is the SDF-1's (#282): core/collision/sdf1b.ts hullProxies,
+		// The hull is the SDF-1's (#282): core/collision/sdf1b.ts hullProxies
+		// with the deck's hardware on it (#2457, core/deckGear.ts spaceHull),
 		// and the mission's breach and way in are the same ship's (#589).
 		// The space rules are built from data (#835 slice 3, core/net/rules.ts).
-		expect(spaceRulesSource).toContain('const hull = hullProxies();');
+		expect(spaceRulesSource).toContain('const hull = spaceHull();');
 		expect(spaceRulesSource).toContain('ship: NEW_SDF1_LAYOUT,');
 		expect(spaceRulesSource).toContain('sealed: createGraze(hull.sealed, data.graze)');
 		expect(spaceRulesSource).toContain('open: createGraze(hull.open, data.graze)');

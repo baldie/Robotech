@@ -336,6 +336,8 @@ describe('the press latch (#835, #813: press edges from the input record)', () =
 });
 
 describe('the loopback and the direct loop (#835): same seed, same inputs, same run', () => {
+	/** Ticks: the deck's 4 s, the 5.5 s launch (#2457) and over 2 s of play. */
+	const PAST_LAUNCH = 720;
 	const cases: [string, () => { r: RunRules; start: RunStart }][] = [
 		[
 			'from the deck, through the launch',
@@ -346,7 +348,7 @@ describe('the loopback and the direct loop (#835): same seed, same inputs, same 
 	for (const [name, make] of cases)
 		it(name, () => {
 			const { r, start } = make();
-			const beats = script(835, 600);
+			const beats = script(835, PAST_LAUNCH);
 			const a = direct(startRun(r, start), r, beats);
 			const b = viaLoopback(start, r, beats);
 			// The device was read the same: every stateful stick sample, no more.
@@ -387,7 +389,7 @@ describe('the loopback and the direct loop (#835): same seed, same inputs, same 
 
 	it('the scripts reach past the rails and into play, so the comparison means something', () => {
 		const r = rules({ intro: { ...defaultIntroTuning } });
-		const a = direct(createRun(r, 'deck'), r, script(835, 600));
+		const a = direct(createRun(r, 'deck'), r, script(835, PAST_LAUNCH));
 		expect(a.runs[0]!.intro?.phase).not.toBe('flight');
 		expect(stepReads(a.runs[0]!, r).stick).toBe(false);
 		expect(a.runs.at(-1)!.intro?.phase).toBe('flight');
