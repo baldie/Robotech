@@ -2,7 +2,7 @@ import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Scene } from '@babylonjs/core/scene';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { BOOM, createBooms, startBoom } from '../../core/boom/boom';
+import { BOOM, BOOM_SIZE, BOOM_SMALL, createBooms, startBoom } from '../../core/boom/boom';
 import type { CeilingBreach } from '../../core/arrival/arrival';
 import { AIR_RUSH, airRushStreaks, type AirRush } from '../../core/waves/airRush';
 import { createBoomView } from '../boom';
@@ -53,20 +53,26 @@ it('is one mesh, off until the air goes and again once the last sheet is down (#
 	}
 });
 
-it('bends the explosion at the hole outward, and draws it as ever without a rush', () => {
-	const booms = createBooms(BOOM);
-	startBoom(booms, { x: 8, y: 400, z: 0 }, 0);
-	const view = createBoomView(scene, booms);
-	const mean = () => {
-		const p = view.mesh.getVerticesData('position')!;
-		let sum = 0;
-		for (let i = 0; i < view.drawn; i++) sum += p[i * 12]!;
-		return sum / view.drawn;
-	};
-	view.frame(1300, eye);
-	const plain = mean();
-	view.frame(1300, eye, rush);
-	expect(mean()).toBeLessThan(plain - 20);
-	view.frame(1300, eye, null);
-	expect(mean()).toBeCloseTo(plain, 6);
-});
+it.each([
+	['big', BOOM, BOOM_SIZE.breach, 0],
+	['small one at its edge', BOOM_SMALL, BOOM_SIZE.breachEdge, 24]
+] as const)(
+	'bends the %s explosion outward, and draws it as ever without a rush',
+	(_, tuning, size, z) => {
+		const booms = createBooms(tuning);
+		startBoom(booms, { x: 8, y: 400, z }, 0, { size });
+		const view = createBoomView(scene, booms);
+		const mean = () => {
+			const p = view.mesh.getVerticesData('position')!;
+			let sum = 0;
+			for (let i = 0; i < view.drawn; i++) sum += p[i * 12]!;
+			return sum / view.drawn;
+		};
+		view.frame(1300, eye);
+		const plain = mean();
+		view.frame(1300, eye, rush);
+		expect(mean()).toBeLessThan(plain - 20);
+		view.frame(1300, eye, null);
+		expect(mean()).toBeCloseTo(plain, 6);
+	}
+);

@@ -73,6 +73,13 @@ describe('air rushing out of a raid’s hole (#2583)', () => {
 		expect(stepAirRush(null, over, [false], 50)).toBeNull();
 	});
 
+	it('stops with the run, its foes frozen in the hole and the shutter never shut', () => {
+		const ended = stepAirRush(open, at(blasted, 2000), [true], 3000, true)!;
+		expect(ended.stopAt).toBe(3000);
+		expect(airRushing(ended, 3000)).toBe(false);
+		expect(stepAirRush(ended, at(blasted, 2000), [true], 60_000, true)).toBe(ended);
+	});
+
 	it('drags the blast’s smoke out through the opening, and none of it into the wall', () => {
 		const from = {
 			x: hole.hole.x + hole.heading.x * 8,

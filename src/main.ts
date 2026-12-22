@@ -4991,7 +4991,7 @@ engine.runRenderLoop(() => {
 		}
 		shuttersOpen = wanted;
 		if (airRushOn) {
-			airRush = stepAirRush(airRush, run.raid, wanted, fxClock);
+			airRush = stepAirRush(airRush, run.raid, wanted, fxClock, !!run.waves?.over);
 			if (airRush && !airRushAsked) {
 				airRushAsked = true;
 				void import('./ui/airRushAudio')
@@ -5009,6 +5009,11 @@ engine.runRenderLoop(() => {
 			// For a headless check (#2583): the air is going out.
 			document.body.dataset['airRush'] = howls ? 'on' : 'off';
 		}
+	} else if (airRush) {
+		// Out of the city (Restart pass): the rush, and its howl, stay behind (#2583).
+		airRush = null;
+		airRushAudio?.frame(0, 0);
+		document.body.dataset['airRush'] = 'off';
 	}
 	// The HUD rides the descent hidden and powers up at the handover, as it
 	// does off the catapult (ui/intro.css, #180).
@@ -5421,7 +5426,7 @@ engine.runRenderLoop(() => {
 	intruderGunView.frame(frozen || paused ? 0 : fxDt, eyeNow, pixelAngle());
 	bigBoom?.view.frame(fxClock, eyeNow, airRush);
 	arrivalCity?.airRush?.frame(airRush, fxClock, eyeNow);
-	bigBoom?.smallView.frame(fxClock, eyeNow);
+	bigBoom?.smallView.frame(fxClock, eyeNow, airRush);
 	// Capture and test only (#797): `?boomat=<metres>` sets off one boom that far ahead of the eye.
 	if (boomAt > 0 && run.clock >= 500) {
 		const { eye: e, target: t } = view;

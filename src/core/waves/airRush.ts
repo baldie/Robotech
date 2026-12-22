@@ -74,13 +74,15 @@ export interface AirRush {
  * The rush this frame, from the last frame's: one begins with each raid's
  * blast, and stops as its shutter, no longer `wanted` open, hits the bottom.
  * `wanted` is per open hole, as the shutters' own (absent: not open yet). A
- * run that no longer has the hole (a restart) has no rush.
+ * run that no longer has the hole (a restart) has no rush. With the run `over`
+ * its foes freeze in the hole and the shutter never shuts, so the air stops then.
  */
 export function stepAirRush(
 	prev: AirRush | null,
 	raid: Raid | null | undefined,
 	wanted: readonly boolean[],
-	now: number
+	now: number,
+	over = false
 ): AirRush | null {
 	if (!raid) return null;
 	const scene = raid.scene;
@@ -101,6 +103,7 @@ export function stepAirRush(
 			openAt: now - scene.ms + scene.openMs,
 			stopAt: Infinity
 		};
+	if (rush && over && now < rush.stopAt) rush = { ...rush, stopAt: now };
 	if (rush && rush.stopAt === Infinity && wanted[rush.index] === false)
 		rush = { ...rush, stopAt: now + RAID.shutMs };
 	return rush;

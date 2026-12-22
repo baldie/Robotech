@@ -202,7 +202,7 @@ export const FX_SHARES = {
 	/**
 	 * Dust and paper sucked out through a raid's hole (#2583, Experimental), 40
 	 * quads (16 on low power): core/waves/airRush AIR_RUSH.streaks. Its own
-	 * share, not an idle pool's: co-op plays on through a raid. Paid by the
+	 * share, not an idle pool's: any pool can be busy as a raid begins. Paid by the
 	 * glass's glitter.
 	 */
 	airRush: { desktop: 80, lowPower: 32, issue: 2583, what: 'Air rushing out of a raid hole' }
