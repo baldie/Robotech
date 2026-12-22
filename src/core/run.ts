@@ -6154,11 +6154,12 @@ export function lockedAt(run: Run): Vec3 | null {
  * on foot, or no solid trains: as they were.
  */
 function doorHolds(run: Run, rules: RunRules): Run['tramHolds'] {
+	const { foot: pilot } = run;
 	const kit = rules.foot;
 	const line = kit?.tram;
 	if (!kit || !line || kit.tramRide === 'classic' || !flying(run.mission)) return run.tramHolds;
 	const bodies = [
-		...(run.foot && !run.drive && !run.tramRide ? [run.foot.position] : []),
+		...(pilot && !run.drive && !run.tramRide ? [pilot.position] : []),
 		...(run.others?.onFoot ?? [])
 	];
 	if (!bodies.length) return run.tramHolds;
