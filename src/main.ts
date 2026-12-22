@@ -4847,11 +4847,15 @@ engine.runRenderLoop(() => {
 		caps.observer === 'shoulder' && seat === null && footView ? footView : chase;
 	observerView = observe(camera);
 	// Drivable cars (#810): the car driven, where the pilot sits between steps, and every car moved.
+	const ownCar =
+		run.drive && pilotNow
+			? { id: run.drive.id, position: pilotNow.position, facing: pilotNow.facing }
+			: null;
 	cityNow?.drive?.frame(
 		run.drive,
-		// One another player drives, where they are drawn (#2489).
-		mpTabs ? mpTabs.drawnCars(performance.now(), run.cars, rules.drive?.cars) : run.cars,
-		run.drive && pilotNow ? { position: pilotNow.position, facing: pilotNow.facing } : null,
+		// One another player drives, where they are drawn (#2489); whoever shares ours, in it (#2490).
+		mpTabs ? mpTabs.drawnCars(performance.now(), run.cars, rules.drive?.cars, ownCar) : run.cars,
+		ownCar,
 		observerView.eye,
 		// The effects' clock: the burning car plays slowly through MIA's slow blow (#1604).
 		fxClock
