@@ -83,7 +83,9 @@ export function decide(
 	let best = -1;
 	for (let i = 0; i < 5; i++) if (legal[i] && (best < 0 || scores[i]! > scores[best]!)) best = i;
 	const ruled = choices[best]!;
-	const gen2 = lab.gen2 ? lostContact(lab.gen2, seen, track, alert, last, dt, evidence, gates) : null;
+	const gen2 = lab.gen2
+		? lostContact(lab.gen2, seen, track, alert, last, dt, evidence, gates)
+		: null;
 	const choice = gen2?.gaveUp ? 'patrol' : ruled;
 	return {
 		mask,
@@ -108,8 +110,7 @@ function lostContact(
 	evidence: BuildingEvidence | undefined,
 	gates: Gates | undefined
 ): Pick<Decision, 'lost' | 'lostMs' | 'age' | 'gaveUp'> {
-	const lost: LostKind =
-		evidence?.witnessedBuilding != null ? 2 : track && !alert.world ? 1 : 0;
+	const lost: LostKind = evidence?.witnessedBuilding != null ? 2 : track && !alert.world ? 1 : 0;
 	const lostMs = lost !== 0 && last?.lost ? (last.lostMs ?? 0) + dt : 0;
 	const age = ageBucket(lostMs);
 	const obs = {

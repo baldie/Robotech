@@ -86,7 +86,7 @@ function inAnyLot(world: RoamWorld, p: V2): boolean {
 }
 
 /** Points that stay on open ground along a path. */
-function open(world: RoamWorld, path: readonly Vec3[], own: number): boolean {
+function open(world: RoamWorld, path: readonly Vec3[]): boolean {
 	for (let k = 0; k + 1 < path.length; k++) {
 		const a = path[k]!;
 		const b = path[k + 1]!;
@@ -94,11 +94,15 @@ function open(world: RoamWorld, path: readonly Vec3[], own: number): boolean {
 		for (let i = 0; i <= n; i++) {
 			const p = at(a.x + ((b.x - a.x) * i) / n, a.z + ((b.z - a.z) * i) / n);
 			if (sheltered(world, p) || inAnyLot(world, p)) return false;
-			if (p.x < world.xs[0]! || p.x > world.xs.at(-1)! || p.z < world.zs[0]! || p.z > world.zs.at(-1)!)
+			if (
+				p.x < world.xs[0]! ||
+				p.x > world.xs.at(-1)! ||
+				p.z < world.zs[0]! ||
+				p.z > world.zs.at(-1)!
+			)
 				return false;
 		}
 	}
-	void own;
 	return true;
 }
 
@@ -131,9 +135,9 @@ export function encounters(seed: number, max = 3): Encounter[] {
 		if (front === undefined || lot.z0 - front > 70) continue;
 		const podStart: Vec3 = { x: cx, y: 13, z: front };
 		if (sheltered(world, { x: podStart.x, y: 1, z: podStart.z })) continue;
-		if (!open(world, [pts.outside!, pts.fr!, pts.side!, pts.br!, pts.far!], b)) continue;
-		if (!open(world, [pts.back!, pts.bl!, pts.fl!], b)) continue;
-		if (!open(world, [podStart, pts.outside!], b)) continue;
+		if (!open(world, [pts.outside!, pts.fr!, pts.side!, pts.br!, pts.far!])) continue;
+		if (!open(world, [pts.back!, pts.bl!, pts.fl!])) continue;
+		if (!open(world, [podStart, pts.outside!])) continue;
 		if (out.some((e) => flat(e.pts.inside!, inside) < 150)) continue;
 		// Placed as the game's pods are (foes/pods asWalker, foes/unstick.checks foeAt).
 		const pod = asWalker(
@@ -163,7 +167,11 @@ type Family = 'W' | 'O';
 interface Variant {
 	readonly name: string;
 	/** Hidden: what the pilot does after hiding (ms after reaching cover). */
-	readonly after: { readonly ms: number; readonly route: readonly string[]; readonly hunt?: boolean };
+	readonly after: {
+		readonly ms: number;
+		readonly route: readonly string[];
+		readonly hunt?: boolean;
+	};
 }
 export const VARIANTS: Record<Family, readonly Variant[]> = {
 	W: [
@@ -312,7 +320,12 @@ function rollout(
 		if (lead.roam?.trial?.gaveUp && out.gaveUpMs < 0) out.gaveUpMs = i * STEP_MS;
 		if (lostOf(lead) !== 0) out.legalSteps++;
 		if (flat(before, lead.position) < 0.3 * (STEP_MS / 1000)) out.stuckMs += STEP_MS;
-		if (!out.reacq && !out.ambushed && pilot.hunting && flat(pilot.pos, lead.position) <= AMBUSH_RANGE)
+		if (
+			!out.reacq &&
+			!out.ambushed &&
+			pilot.hunting &&
+			flat(pilot.pos, lead.position) <= AMBUSH_RANGE
+		)
 			out.ambushed = true;
 	}
 	return { out, trace };
@@ -527,7 +540,9 @@ async function fanOut(mode: string, seeds: number[], extra: string[]): Promise<s
 				);
 				let text = '';
 				child.stdout.on('data', (d) => (text += d));
-				child.on('exit', (code) => (code === 0 ? done(text) : fail(new Error(`seed ${seeds[k]}: ${code}`))));
+				child.on('exit', (code) =>
+					code === 0 ? done(text) : fail(new Error(`seed ${seeds[k]}: ${code}`))
+				);
 			});
 			process.stderr.write(`seed ${seeds[k]} done\n`);
 		}
@@ -541,7 +556,8 @@ async function main() {
 	if (mode !== 'collect' && mode !== 'eval') throw new Error('usage: harness.ts collect|eval ...');
 	const worker = arg('worker');
 	if (worker) {
-		const rows = mode === 'collect' ? collectSeed(Number(worker)) : evalSeed(Number(worker), controllersOf());
+		const rows =
+			mode === 'collect' ? collectSeed(Number(worker)) : evalSeed(Number(worker), controllersOf());
 		process.stdout.write(rows.map((r) => JSON.stringify(r)).join('\n') + (rows.length ? '\n' : ''));
 		return;
 	}
@@ -554,7 +570,9 @@ async function main() {
 	const start = Date.now();
 	const text = await fanOut(mode, seeds, extra);
 	writeFileSync(out, text);
-	process.stderr.write(`${text.split('\n').filter(Boolean).length} rows in ${((Date.now() - start) / 1000).toFixed(1)} s -> ${out}\n`);
+	process.stderr.write(
+		`${text.split('\n').filter(Boolean).length} rows in ${((Date.now() - start) / 1000).toFixed(1)} s -> ${out}\n`
+	);
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) void main();
