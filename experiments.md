@@ -854,3 +854,4 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Liveness: Mach mach-data 21:51Z, Lark lark-data 20:34Z. Bug loop is nightly, last 12:21Z per the earlier entries. Nothing to flag.
 - Pace: pace.json unchanged (changed_at 2026-12-22T14:20Z, refresh due by 2026-12-23T14:20Z).
 2026-12-22T22:20Z | State | active | H9-shadow-check-time/2 | judge >= 2026-12-23T02:26Z and ~15 merges; H5-claim-liveness queued; H8 watch for first carry; #2645 to land
+- 2026-12-22T22:20Z note: `metrics.jsonl` lines 90, 92, 96 and 99 are stray `[exited with code 0]` text from earlier runs, not snapshots. Left in place (history is not deleted); a reader must skip lines that do not start with `{`. Append only the line matching `^{"schema"`.

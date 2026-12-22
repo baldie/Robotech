@@ -1,9 +1,0 @@
-Model Information:
-* title:	Low Poly Zombies & Military Checkpoint, from the Low Poly Everything Bundle (eleven of its checkpoint pieces, recoloured; none of its zombies)
-* source:	https://eh98.itch.io (bought by David)
-* author:	EH98
-
-Model License:
-* license type:	The bundle's own licence
-* requirements:	Use and modify inside a product; no attribution required; the source files
-  are never redistributed. This is a modified, game-ready derivative.

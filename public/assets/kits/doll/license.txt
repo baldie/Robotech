@@ -1,3 +1,0 @@
-Doll: David's own model, generated with Gemini.
-Source: assets/models/Powerups/doll.glb
-Supplied and authorised by David for use in Robotech.
