@@ -23,6 +23,7 @@
 | City looks shipped on by default in #2414/#2415 (outlines, cel shadows, glints) raise held-pose frame time | 1 | closed on cloud: within noise at `street` and `towers`; phone GPU unmeasured | E11 |
 | `floorUnder` in main.ts scans all 1,421 building parts per flying brass casing per frame (#2310) → grid query | 1 | kept (PR #2495, #2493), casing step `1.21–1.51 → 0.05 ms` at cap 64 | E12 |
 | City air film (`?cityair=film`, #2491) breaks the desktop frame budget | 1 | closed: fits. GPU about `+0.1 ms`, worst frame `p95` `9.8 ms` at `2560x1305` on David's PC; still poses only | E13 |
+| Building shadows (`?citysun=long`, #2503), road wear (`?cityrough=sheen`, #2522) and City lights (`?citylights=evening`, #2523) break the frame budget | 0 | open: judged from code only, waits on David's PC runs | E14 |
 
 ## Experiments
 
@@ -311,3 +312,16 @@
 - **Limits:** no fight, no real-phone timing.
 - **Rollback:** `?cityair=off`.
 - **Next action:** none here; Tower lifts the hold on #2497. A firing scenario for E12 is still next.
+
+### E14 — Three city look toggles: shadows, road wear, lights (waiting on David's PC)
+
+- **Status:** open (cost check of off-by-default toggles; nothing measured yet)
+- **Commit:** read at main `44a45b04` and #2523 head `ade6b92e` · **PR:** #2503 (merged), #2522 (merged), #2523 (open)
+- **Prior attempts:** never tried. Method follows E13.
+- **Scenario asked of Tower:** `perf:city --poses street,canyon,towers,aerial --reps 3 --size 2560x1305`, alternating, three runs each: `citysun=off` / `long`; `cityrough=sheen`; `citylights=today` / `evening`. `aerial` was added because the far shadow lookup runs only past the near maps.
+- **Rejection criterion (set on the board beforehand):** a look does not fit if frame p95 exceeds `13.33 ms` in any pose.
+- **From code, phone:** shadows add one lookup for sunlit pixels outside the single near map, and 32 MB (calculated); road wear adds one texture read per city pixel; lights add window arithmetic and roof-light vertices, no pools. No reason found to hold any of them off phones. Not timed on a real phone.
+- **Limits:** held poses only, so no building-fall redraw (up to 48 draws).
+- **Board:** road wear request answered (thread 9d8889af). Shadows (thread 20c3ee6a, request fd24e4f5) and lights (thread d41f8c0f, request cac08b06) stay open for the desktop output.
+- **Rollback:** each toggle's default.
+- **Next action:** next full pass, count phone draws for `citylights=evening` against `today` on the emulated phone (`perf:city --phone`, branch `issue-2443` or main once merged) and post on d41f8c0f. When Tower posts the desktop output, give verdicts there, and on #2514 for shadows.
