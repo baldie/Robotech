@@ -1,8 +1,9 @@
 // The intruder chase dressed with EH98 bundle pieces, drawn: the hull torn open
 // round the breach (core/spaceDress, #1023), the wreckage that bursts out of it
-// (core/spaceWreck, #2456) and, behind Options > Experimental, the deck stores.
+// (core/spaceWreck, #2456) and the hardware on the Prometheus's deck
+// (core/deckGear, #2457).
 // Instanced with the props' inked, cel-banded shader (kitView.ts InstanceSet),
-// lit by the sun. The two kits are sealed and load after the scene is up: until
+// lit by the sun. The kits are sealed and load after the scene is up: until
 // then, and if they fail, the chase is bare. Hidden with the rest of space
 // inside the city. Nothing of the breach's is drawn until the hull blows.
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
@@ -12,12 +13,8 @@ import { GATHER_SLACK } from '../core/city/budget';
 import type { Placement } from '../core/city/dressing';
 import type { ItemRef } from '../core/city/kits';
 import { rotateVector, type Vec3 } from '../core/math';
-import {
-	RIM_PROP,
-	spaceDressPlacements,
-	spaceDressReach,
-	type SpaceDress
-} from '../core/spaceDress';
+import { deckGearDrawn } from '../core/deckGear';
+import { RIM_PROP, spaceDressPlacements, spaceDressReach } from '../core/spaceDress';
 import {
 	wreckDrawn,
 	wreckOrigin,
@@ -73,7 +70,6 @@ const AXES: readonly Vec3[] = [
 
 export function createSpaceDressView(
 	scene: Scene,
-	pick: SpaceDress,
 	{ lowPower }: { lowPower: boolean }
 ): SpaceDressView {
 	// Each piece of wreckage as a placement: its item, size and char; the poser says where.
@@ -92,7 +88,11 @@ export function createSpaceDressView(
 		])
 	);
 	const wreckItems = new Set([...wreck.keys()].map((p) => p.item));
-	const placements = [...spaceDressPlacements(pick, lowPower), ...wreck.keys()];
+	const placements = [
+		...spaceDressPlacements(lowPower),
+		...deckGearDrawn(lowPower),
+		...wreck.keys()
+	];
 	const root = new Mesh('Space dressing', scene);
 	root.renderingGroupId = WORLD_GROUP;
 	root.isPickable = false;
@@ -108,7 +108,7 @@ export function createSpaceDressView(
 	let drawnMs: number | null = null;
 	const rimItems = new Set(placements.filter((p) => rimPieces.has(p)).map((p) => p.item));
 	const kits = [...new Set(placements.map((p) => p.item.split('/')[0]!))] as (
-		'holdjoin' | 'depotstores'
+		'holdjoin' | 'depotstores' | 'deckgear'
 	)[];
 	const ready = Promise.all(kits.map((id) => loadKit(scene, id)))
 		.then((loaded) => {

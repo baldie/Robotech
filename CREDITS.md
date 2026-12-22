@@ -374,6 +374,11 @@ bundle above is.
   and long piston, and Low Poly Utilities & Grime's flanged pipe, recoloured
   and shipped sealed (`public/assets/sealed/holdjoin/`), never as a readable
   model.
+- The hardware on the Prometheus's flight deck (#2457): Low Poly Hard-Surface
+  Kitbash's armour plate, vented panel, tank, gas canister, mushroom vent,
+  intake scoop, square fan, heat sink, large dish, mast, radar panel, greeble
+  block and stack, tube bank and light bar, recoloured and shipped sealed
+  (`public/assets/sealed/deckgear/`), never as a readable model.
 - The rooftop plant (#1215): Low Poly Utilities & Grime Kit's duct straight,
   elbow and grille end, its louvre, turbine vent, transformer and electrical
   cabinets, and its large pipe straight, elbow, stand and cap, recoloured and

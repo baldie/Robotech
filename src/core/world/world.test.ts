@@ -44,6 +44,7 @@ import {
 } from './golden';
 import { furnitureBoxes, streetPropBoxes } from '../city/solids';
 import { LAYER, LAYER_NAMES, type LayerName } from './layers';
+import { deckGear, deckGearBox, deckGearSolid, spaceHull } from '../deckGear';
 import { spaceWorld } from './space';
 import { entries, view } from './world';
 import type { Biome } from '../city/pick';
@@ -254,11 +255,16 @@ describe('the space world', () => {
 	it('is the SDF-1 hull, sealed and open, the same boxes the run grazes', () => {
 		const sealed = view(spaceWorld(), LAYER.HULL);
 		const open = view(spaceWorld(), LAYER.HULL_OPEN);
-		expect(sealed).toHaveLength(sdf1bProxies.length);
-		sealed.forEach((b, i) => expect(b).toBe(sdf1bProxies[i]));
-		open.forEach((b, i) => expect(b).toBe(sdf1bOpenProxies[i]));
-		expect(f(sealed)).toBe(GOLDEN.space.sealed);
-		expect(f(open)).toBe(GOLDEN.space.open);
+		// The ship first, then the hardware standing on the Prometheus's deck (#2457), the same in both.
+		const ship = sdf1bProxies.length;
+		const gear = deckGear().filter(deckGearSolid).map(deckGearBox);
+		expect(sealed.slice(ship)).toEqual(gear);
+		expect(open.slice(sdf1bOpenProxies.length)).toEqual(gear);
+		expect(sealed).toEqual(spaceHull().sealed);
+		sdf1bProxies.forEach((b, i) => expect(sealed[i]).toBe(b));
+		sdf1bOpenProxies.forEach((b, i) => expect(open[i]).toBe(b));
+		expect(f(sealed.slice(0, ship))).toBe(GOLDEN.space.sealed);
+		expect(f(open.slice(0, sdf1bOpenProxies.length))).toBe(GOLDEN.space.open);
 	});
 });
 
