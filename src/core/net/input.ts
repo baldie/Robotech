@@ -89,10 +89,16 @@ export interface Latches {
 	clear(id: PlayerId): void;
 }
 
-/** A stub: one latch for everybody. */
 export function createLatches(): Latches {
-	const all = createLatch();
-	return { of: () => all, clear: () => all.pending.clear() };
+	const seats = new Map<PlayerId, Latch>();
+	return {
+		of(id) {
+			let own = seats.get(id);
+			if (!own) seats.set(id, (own = createLatch()));
+			return own;
+		},
+		clear: (id) => void seats.delete(id)
+	};
 }
 
 /** A record's edges into the latch: a press already waiting stays one press. */

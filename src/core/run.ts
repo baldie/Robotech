@@ -1216,7 +1216,19 @@ export interface Others {
 	readonly onFoot: readonly Vec3[];
 	/** The racks (by building) whose kit is in one of their hands (#925). */
 	readonly racks: readonly number[];
+	/** One of them is not MIA (#2429): this one's death neither ends the run nor freezes it. */
+	readonly up?: true;
+	/**
+	 * Another player's step has moved the world on this tick already (#2429,
+	 * `stepPlayer`): the foes, the waves, the strike, the trams' doors (`holds`,
+	 * as they are after the tick) and all that lies about. This one moves its
+	 * own player only. Never outside a step.
+	 */
+	readonly worldMoved?: { readonly holds: Run['tramHolds'] };
 }
+
+/** Whether the world's part of this tick is done, so this step is its player's alone (#2429). */
+const worldDone = (run: Run): boolean => !!run.others?.worldMoved;
 
 /**
  * What a step reads from the player. Pulled rather than passed, because
@@ -1595,11 +1607,13 @@ export function quitRun(run: Run): Run {
 /** How the run ends this step (#1590), if it does: a death, or End run. */
 function overNow(run: Run): RunOver | null {
 	const w = run.waves;
-	if (!w || w.over || (!run.death.mia && !w.quit)) return null;
+	// In a shared world (#2429) only the last one's death ends it, and one step says so.
+	const dead = !!run.death.mia && !run.others?.up;
+	if (!w || w.over || worldDone(run) || (!dead && !w.quit)) return null;
 	const kills = w.kills ?? 0;
 	const worth = w.worth ?? 0;
 	return {
-		why: run.death.mia ? 'mia' : 'quit',
+		why: dead ? 'mia' : 'quit',
 		kills,
 		worth,
 		score: scoreOf({ kills, worth, ms: run.clock }),
@@ -1886,9 +1900,33 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	return rules.glass ? rules.glass.step(run, fallen, rules) : fallen;
 }
 
-/** One player's part of a tick (#2429). A stub: nothing moves. */
-export function stepPlayer(run: Run, _input: RunInput, _rules: RunRules): RunStep {
-	return { run, contact: null, hit: null };
+/** Nobody else: a player alone, their part stepped apart from the world. */
+const NOBODY: Others = { onFoot: [], racks: [] };
+
+/**
+ * One player's own part of a tick (#2429; multiplayer spec sections 4.2 and
+ * 4.7): `stepRun` with the world's part left out, by the same rules in the
+ * same order. The foes, the waves, the strike, the trams' doors and all that
+ * lies about stay as `run` has them; what this player does to them (a round
+ * that lands, a supply taken, a wall brought down) is done.
+ *
+ * `stepWorld` runs it for everyone after the first, `run` being the world
+ * after the tick with its clock and its trains' holds a tick back, and `holds`
+ * the trains' after it. A page predicts its own player with it, on its latest
+ * view of the world.
+ */
+export function stepPlayer(
+	run: Run,
+	input: RunInput,
+	rules: RunRules,
+	holds: Run['tramHolds'] = doorHolds(run, rules)
+): RunStep {
+	const { others } = run;
+	const view: Run = { ...run, others: { ...(others ?? NOBODY), worldMoved: { holds } } };
+	const step = stepRun(view, input, rules);
+	const after: { -readonly [K in keyof Run]: Run[K] } = { ...step.run };
+	delete after.others;
+	return { ...step, run: others ? { ...after, others } : after };
 }
 
 /** The step, all but its pickups (`stepRun`). */
@@ -1919,39 +1957,38 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 	if (rules.places) ({ run, input } = placed(run, input, rules));
 	const was = run;
 	// An item left lying too long goes home (#924, #925).
-	run = itemsGoHome(run, rules);
+	const moveWorld = !worldDone(run);
+	if (moveWorld) run = itemsGoHome(run, rules);
 	const sight = input.aim?.() ?? null;
 	const knocked = unknock(run, rules);
 	const holds = doorHolds(run, rules);
-	const moved = stepBody(knocked, input, rules, sight, holds);
+	const moved = skidded(stepBody(knocked, input, rules, sight, holds), rules);
 	const looks = looked({ ...moved, run: withHolds(moved.run, holds) }, input, rules, sight);
 	// The hangar's lift (#1258): its door, lights and deck, on where the machine now stands.
 	const body = rules.spacy ? spacyStep(looks, input, rules) : looks;
 	// The foes see the run's broken glass (#1391): their rounds fly in through it.
 	const glazed = glassRules(body.run, rules);
-	const led = body.run.lead && rules.lead ? stepIntruder(body, rules.lead, glazed) : body;
+	// In a shared world they move in one player's step a tick (#2429): in the rest they stand as they are.
+	const led =
+		moveWorld && body.run.lead && rules.lead ? stepIntruder(body, rules.lead, glazed) : body;
+	const ordered = moveWorld
+		? talked(commanded(glassBroken(stepEscorts(led, glazed)), rules), knocked, rules)
+		: body;
 	// Every body has moved: one contact step (#971 S3), before anything fires.
 	// ...and the green Rau's body and limbs follow its thrust (#2045), drawn only.
 	// ...and the foes a Battloid has hold of are held, fly or come down (#2313).
 	// ...and the car in a Battloid's hands is held, and hurled ones fly or come down (#2356).
 	const escorted = carriedCars(
-		grappledFoes(
-			foesPosed(
-				contactStep(
-					talked(commanded(glassBroken(stepEscorts(led, glazed)), rules), knocked, rules),
-					run,
-					knocked,
-					rules
-				),
-				rules
-			),
-			rules
-		),
+		grappledFoes(foesPosed(contactStep(ordered, run, knocked, rules), rules), rules),
 		rules
 	);
 	// The Destroid's strike (#927), before the player's guns: its rounds land, then theirs.
 	const step = rules.beacon
-		? barraged(strike(escorted, rules.beacon, rules, occludersOf(rules)), was.beacon, rules.beacon)
+		? barraged(
+				moveWorld ? strike(escorted, rules.beacon, rules, occludersOf(rules)) : escorted,
+				was.beacon,
+				rules.beacon
+			)
 		: escorted;
 	// Both hands on a car (#2356): the gun and the missiles are quiet, as is the step that hurled it.
 	// So in a grip (#2418): both hands on the foe, from the grab to the throw.
@@ -2045,7 +2082,11 @@ export function carFuses(step: RunStep, rules: RunRules): RunStep {
 	const kit = rules.drive;
 	const { run } = step;
 	if (!kit || (!run.drive && !run.cars?.length)) return step;
-	const f = kit.code.stepFuses(run.drive, run.cars, run.clock);
+	// In a shared world (#2429) a car somebody has burns in its driver's step alone: the
+	// record of it here, and a passenger's own, follow (`rideAlong`).
+	const mine = run.others && run.drive?.drivenBy !== undefined ? null : run.drive;
+	const theirs = run.others ? (c: MovedCar) => c.drivenBy !== undefined : undefined;
+	const f = kit.code.stepFuses(mine, run.cars, run.clock, undefined, theirs);
 	if (!f.lit.length && !f.blew.length) return step;
 	const next: Run = {
 		...run,
@@ -2322,6 +2363,8 @@ const IDLE_RAM: RamState = {
  * it from there, and `rammed` knocks it off again. The same run without a knock.
  */
 function unknock(run: Run, rules: RunRules): Run {
+	// Knocked already, by the step that moved it (#2429): it stays where that left it.
+	if (worldDone(run)) return run;
 	const offset = run.ram?.foeOffset;
 	const intruder = run.mission.intruder;
 	if (!rules.ram || !offset || !intruder || offset === STILL) return run;
@@ -2530,13 +2573,17 @@ function contactStep(step: RunStep, before: Run, knocked: Run, rules: RunRules):
 	const space = !rules.lead && !run.lead;
 	const flown = !onRails(before) && flying(run.mission) && !run.autopilot && !run.foot;
 	// The bounce's drifts fade, and the intruder eases back to its course (#903).
+	const done = worldDone(run);
 	let craftDrift = t && flown ? driftOn(state.craftDrift, STEP_MS, t) : STILL;
-	let foeDrift = t ? driftOn(state.foeDrift, STEP_MS, t) : STILL;
-	let foeOffset = t
-		? add(scale(state.foeOffset, decay(STEP_MS, t.returnTau)), scale(foeDrift, dt))
-		: STILL;
+	let { foeDrift, foeOffset } = state;
+	if (!done) {
+		foeDrift = t ? driftOn(state.foeDrift, STEP_MS, t) : STILL;
+		foeOffset = t
+			? add(scale(state.foeOffset, decay(STEP_MS, t.returnTau)), scale(foeDrift, dt))
+			: STILL;
+	}
 	const intruder = run.mission.intruder;
-	if (space && t && intruder)
+	if (space && t && intruder && !done)
 		run = {
 			...run,
 			mission: {
@@ -2546,7 +2593,7 @@ function contactStep(step: RunStep, before: Run, knocked: Run, rules: RunRules):
 		};
 	// The trams' cars (#1016): what lies in one rides with it, and they are the world too.
 	const trains = trainFrames(before, run, rules);
-	if (trains) run = carryLying(run, trains.was, trains.now, rules);
+	if (trains && !done) run = carryLying(run, trains.was, trains.now, rules);
 	const { bodies, refs } = bodiesOf(run, before, rules);
 	const table = contactTable(rules);
 	const world = occludersOf(rules);
@@ -2557,6 +2604,10 @@ function contactStep(step: RunStep, before: Run, knocked: Run, rules: RunRules):
 				...(trains ? { movers: trains.now } : {})
 			})
 		: null;
+	// The world's bodies have met each other this tick already (#2429): only what met this player counts.
+	const own = (i: number | null) => i !== null && ['craft', 'pilot'].includes(refs[i]!.who);
+	const contacts = (out?.contacts ?? []).filter((c) => !done || own(c.a) || own(c.b));
+	const met = (i: number) => !done || own(i) || contacts.some((c) => c.a === i || c.b === i);
 	let hit = step.hit;
 	let event: RunStep['ram'] = undefined;
 	let lastAt = state.lastAt;
@@ -2566,6 +2617,7 @@ function contactStep(step: RunStep, before: Run, knocked: Run, rules: RunRules):
 		const foes = [...allFoes(run)];
 		let foesMoved = false;
 		refs.forEach((ref, i) => {
+			if (!met(i)) return;
 			const push = out.push[i]!;
 			const kick = out.kick[i]!;
 			const floor = out.floor[i] ?? null;
@@ -2605,7 +2657,7 @@ function contactStep(step: RunStep, before: Run, knocked: Run, rules: RunRules):
 		});
 		if (foesMoved) run = withFoes(run, foes);
 		// A ram that closed hard enough (#903), once a cooldown: both take it, through applyHit.
-		for (const c of out.contacts) {
+		for (const c of contacts) {
 			if (c.what !== 'ram' || !t || c.b === null) continue;
 			const craftAt = refs[c.a]!.who === 'craft' ? c.a : refs[c.b]!.who === 'craft' ? c.b : -1;
 			if (craftAt < 0) continue;
@@ -2665,11 +2717,11 @@ function contactStep(step: RunStep, before: Run, knocked: Run, rules: RunRules):
 			...run,
 			// The mission stepped from the unknocked intruder; it is drawn from the knocked one.
 			missionBefore:
-				t && run.missionBefore === knocked.mission ? before.mission : run.missionBefore,
+				t && !done && run.missionBefore === knocked.mission ? before.mission : run.missionBefore,
 			...(ram ? { ram } : {})
 		},
 		hit,
-		...(out?.contacts.length ? { contacts: out.contacts } : {}),
+		...(contacts.length ? { contacts } : {}),
 		...(event ? { ram: event } : {}),
 		...(death ? { death } : {})
 	};
@@ -2829,6 +2881,8 @@ function song(step: RunStep, rules: CassetteRules): RunStep {
 	const event = step.cassette ?? { taken: false, played: false, silenced: false };
 	if (stereoBlown(stereo, killed, dumbs, tuning))
 		return { ...step, run: silenceStereo(run), cassette: { ...event, silenced: true } };
+	// The rest of it, once a tick (#2429).
+	if (worldDone(run)) return step;
 	// Played out in full (#1969): it stops, and every Zentraedi it still holds wakes.
 	if (songDone(c, run.clock, tuning))
 		return {
@@ -3588,7 +3642,7 @@ function firedOnParked(step: RunStep, onParked: boolean | undefined): RunStep {
  */
 function strikeWaits(run: Run): Run {
 	const b = run.beacon;
-	return b?.phase === 'planted' && b.strike
+	return !worldDone(run) && b?.phase === 'planted' && b.strike
 		? { ...run, beacon: { ...b, strike: strikeDelayed(b.strike, STEP_MS) } }
 		: run;
 }
@@ -3607,6 +3661,7 @@ function watchRaid(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const still = strikeWaits(heldInCut(run, input, rules, used));
 	if (skip && still.raid)
 		return { run: { ...still, raid: { ...still.raid, scene: null } }, contact: null, hit: null };
+	if (worldDone(run)) return { run: still, contact: null, hit: null };
 	// Touched down (#1033), each stands on the street until the cutscene lets it go.
 	const fly = (foe: Lead | null, slot: number): Lead | null => {
 		if (!foe?.drop) return foe && { ...foe, before: foe.position, moving: false };
@@ -3654,14 +3709,12 @@ function watchCut(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const used = input.exit?.() ?? false;
 	const skip = tapped || used;
 	const still = heldInCut(run, input, rules, used);
+	const holding: RunStep = { run: still, contact: null, hit: null };
 	const step = barraged(
-		strike(
-			{ run: still, contact: null, hit: null },
-			rules.beacon!,
-			rules,
-			occludersOf(rules),
-			skip
-		),
+		// Played on once a tick (#2429); a press of anybody's skips it.
+		worldDone(run) && !skip
+			? holding
+			: strike(holding, rules.beacon!, rules, occludersOf(rules), skip),
 		run.beacon,
 		rules.beacon!
 	);
@@ -3823,6 +3876,7 @@ function gazed<S extends { readonly lead: Lead }>(
  */
 function foesPosed(step: RunStep, rules: RunRules): RunStep {
 	const { run } = step;
+	if (worldDone(run)) return step;
 	const posed = (foe: Lead): Lead => {
 		if (!leadAlive(foe)) return foe;
 		const model = foeModel(foe, rules.pods);
@@ -3954,7 +4008,7 @@ export function storeNow(run: Run, rules: RunRules): number | null {
  */
 export function countdownPaused(run: Run, rules: RunRules): boolean {
 	if (rules.economy?.pauseInStore === false) return false;
-	if ((rules.players ?? 1) > 1) return false;
+	if ((rules.players ?? 1) > 1 || run.others) return false;
 	return storeNow(run, rules) !== null;
 }
 
@@ -4246,7 +4300,7 @@ function roofDollReach(step: RunStep, rules: RunRules): RunStep {
 
 function advanceWaves(step: RunStep, rules: RunRules): RunStep {
 	const { run } = step;
-	if (!run.waves || !rules.waves || !rules.arrival || run.death.mia) return step;
+	if (!run.waves || !rules.waves || !rules.arrival || run.death.mia || worldDone(run)) return step;
 	// Raids (#834): the cutscene runs on until the wave is down; the next breaks in elsewhere.
 	const raid = run.raid && rules.raid ? raidStep(run, rules) : null;
 	const before = raid?.raid ?? null;
@@ -4665,11 +4719,20 @@ function frozen(run: Run, input: RunInput, used = false): Run {
 	for (const item of STORE_ITEMS) input.buy?.(item);
 	input.ready?.();
 	const lead = run.lead && { ...run.lead, before: run.lead.position };
-	return {
+	const still: Run = {
 		...owing(run, (exit || !!run.tapOwed) && !tap && !held),
 		craftBefore: run.craft,
-		missionBefore: run.mission,
 		footBefore: run.foot,
+		roll: 0,
+		yaw: 0,
+		boost: false,
+		clock: run.clock + STEP_MS
+	};
+	// The world goes on without them (#2429): only the player holds.
+	if (worldDone(run)) return still;
+	return {
+		...still,
+		missionBefore: run.mission,
 		lead,
 		// The victory stamp's clock (#447) runs on under it, but not under MIA (#1570):
 		// a death in the won window cancels the win, so the run ends one way only.
@@ -4678,11 +4741,7 @@ function frozen(run: Run, input: RunInput, used = false): Run {
 			(run.waves?.phase === 'won' || run.waves?.over === 'quit') && !run.death.mia
 				? { ...run.waves, phaseMs: run.waves.phaseMs + STEP_MS }
 				: run.waves
-		),
-		roll: 0,
-		yaw: 0,
-		boost: false,
-		clock: run.clock + STEP_MS
+		)
 	};
 }
 
@@ -4703,7 +4762,7 @@ function heldInCut(run: Run, input: RunInput, rules: RunRules, used = false): Ru
 		const { carry } = trainsStep(run, kit, kit.tram, still.clock, holds);
 		still = { ...still, foot: carry(pilot, pilot.grounded ? 0 : 2) };
 	}
-	const trains = trainFrames(run, still, rules);
+	const trains = worldDone(run) ? null : trainFrames(run, still, rules);
 	return trains ? carryLying(still, trains.was, trains.now, rules) : still;
 }
 
@@ -5579,7 +5638,8 @@ function carriedCars(step: RunStep, rules: RunRules): RunStep {
 		const held = heldCar(run.craft.position, headingOf(run.craft), tuning, wallOf(rules));
 		run = { ...run, cars: withCar(run.cars, carry.car, (c) => ({ ...c, ...held })) };
 	}
-	if (!run.hurled?.length) return run === step.run ? step : { ...step, run };
+	// Those in the air fly on once a tick (#2429), whoever hurled them.
+	if (!run.hurled?.length || worldDone(run)) return run === step.run ? step : { ...step, run };
 	const slammed: Slam[] = [];
 	const hits: { slot: number; damage: number; at: Vec3; by?: PlayerId }[] = [];
 	const still: Hurled[] = [];
@@ -5744,6 +5804,8 @@ function grappledFoes(step: RunStep, rules: RunRules): RunStep {
 			was.phase === 'held' && grip?.reach !== undefined && grip.foe === idOf(foe, k)
 				? heldAt(craft.position, headingOf(craft), grip.reach, foe.position.y, walls)
 				: foe.position;
+		// One this player holds is in their hands in their own step; the rest move once a tick (#2429).
+		if (worldDone(step.run)) return held === foe.position ? foe : { ...foe, position: held };
 		const g = stepGrappled(was, held, STEP_MS, tuning);
 		const moved =
 			g.position === foe.position
@@ -5760,7 +5822,7 @@ function grappledFoes(step: RunStep, rules: RunRules): RunStep {
 		});
 		return { ...moved, grappled: { phase: 'stunned', ms: 0, wall } };
 	});
-	if (tuning) run = bowling(run, rules, tuning, landed);
+	if (tuning && !worldDone(step.run)) run = bowling(run, rules, tuning, landed);
 	for (const l of landed)
 		run = applyHit(
 			run,
@@ -6215,6 +6277,7 @@ export function lockedAt(run: Run): Vec3 | null {
  * on foot, or no solid trains: as they were.
  */
 function doorHolds(run: Run, rules: RunRules): Run['tramHolds'] {
+	if (run.others?.worldMoved) return run.others.worldMoved.holds;
 	const { foot: pilot } = run;
 	const kit = rules.foot;
 	const line = kit?.tram;
@@ -6231,6 +6294,31 @@ function doorHolds(run: Run, rules: RunRules): Run['tramHolds'] {
 /** `run` with the tick's door holds on it. */
 const withHolds = (run: Run, holds: Run['tramHolds']): Run =>
 	holds === run.tramHolds ? run : { ...run, tramHolds: holds! };
+
+/**
+ * The mission a step on, by where `craft` is and its shield's share; as it
+ * was once another's step has moved it this tick (#2429).
+ */
+function missionOn(
+	run: Run,
+	craft: FlightState,
+	shield: number,
+	rules: RunRules
+): Pick<Run, 'mission' | 'missionBefore'> {
+	if (worldDone(run)) return { missionBefore: run.missionBefore, mission: run.mission };
+	return {
+		missionBefore: run.mission,
+		mission: stepMission(
+			run.mission,
+			craft,
+			STEP_MS,
+			rules.mission,
+			rules.intruderAi ?? null,
+			shield,
+			intruderWounded(run)
+		)
+	};
+}
 
 function stepBody(
 	run: Run,
@@ -6525,7 +6613,10 @@ function stepBody(
 		mode = step.mode;
 		const driven = drive(run, drivePress, footIntent, rules);
 		// The cars a driven car shoved (#1343) skid on to a stop.
-		const slid = slideMoved(driven?.cars ?? run.cars, rules, driven?.drive?.id ?? null);
+		// In a shared world they skid on once a tick, whatever this player flies (`skidded`).
+		const slid = run.others
+			? driven?.cars
+			: slideMoved(driven?.cars ?? run.cars, rules, driven?.drive?.id ?? null);
 		const onFoot = driven
 			? { pilot: driven.pilot, before: driven.before, event: null, tram: run.tramRide ?? null }
 			: foot(run, mode, step.craft, exitPress, footIntent, rules, holds, tramPress, clock);
@@ -6568,16 +6659,7 @@ function stepBody(
 				...(onFoot.tram || run.tramRide ? { tramRide: onFoot.tram ?? null } : {}),
 				craftBefore: run.craft,
 				craft: step.craft,
-				missionBefore: run.mission,
-				mission: stepMission(
-					run.mission,
-					step.craft,
-					STEP_MS,
-					rules.mission,
-					rules.intruderAi ?? null,
-					foe(run.shield, clock, rules),
-					intruderWounded(run)
-				),
+				...missionOn(run, step.craft, foe(run.shield, clock, rules), rules),
 				// Nothing rolls under gravity, and the turn is the heading's own.
 				roll: 0,
 				yaw: 0,
@@ -6695,16 +6777,7 @@ function stepBody(
 			intro,
 			craftBefore: run.craft,
 			craft,
-			missionBefore: run.mission,
-			mission: stepMission(
-				run.mission,
-				craft,
-				STEP_MS,
-				rules.mission,
-				rules.intruderAi ?? null,
-				foe(shield, clock, rules),
-				intruderWounded(run)
-			),
+			...missionOn(run, craft, foe(shield, clock, rules), rules),
 			roll: flown ? intent.roll : 0,
 			yaw: flown ? intent.yaw : 0,
 			boost: flown && intent.boost,
@@ -6969,7 +7042,7 @@ function drive(
 	const { foot: pilot } = run;
 	if (!kit || !foot || !pilot || run.tramRide || !flying(run.mission)) return null;
 	const { code, tuning } = kit;
-	const d = run.drive;
+	const d = rideAlong(run, code);
 	if (d) {
 		const car = kit.cars[d.id]!;
 		// Off the street where it was parked; every car moved before it solid where it was left.
@@ -7198,6 +7271,26 @@ function rammedHarm(step: RunStep, rules: RunRules): RunStep {
 	const hull = run.death.hits > before.hits || !!step.death?.hull;
 	const mia = (!!run.death.mia && !before.mia) || !!step.death?.mia;
 	return { ...step, run, hit, ...(hull || mia ? { death: { hull, mia } } : {}) };
+}
+
+/** A shared world's shoved cars skid on (#2429), in the one step a tick that moves the world. */
+function skidded(step: RunStep, rules: RunRules): RunStep {
+	const { run } = step;
+	if (!run.others || worldDone(run)) return step;
+	const cars = slideMoved(run.cars, rules, run.drive?.id ?? null);
+	return cars === run.cars || !cars ? step : { ...step, run: { ...run, cars } };
+}
+
+/**
+ * The car this pilot is a passenger of, in a shared world (#2429), as its
+ * driver's step left it this tick: carried there, burning or blown with it.
+ * The driver gone, it is this pilot's to roll to rest. Nobody else has the seat.
+ */
+function rideAlong(run: Run, code: NonNullable<RunRules['drive']>['code']): Drive | null {
+	const d = run.drive ?? null;
+	const car = run.others && d?.seat === 'passenger' && run.cars?.find((c) => c.id === d.id);
+	if (!d || !car) return d;
+	return code.rideNow(d, { ...car, seatFree: 'passenger' }, STEP_MS) ?? d;
 }
 
 /** How far round the driven car (m) another car is checked for a hit (#1343): two car lengths. */
@@ -7522,7 +7615,7 @@ export function lyingWorld(run: Run, rules: RunRules, moving = true): FootSurrou
 function settleLying(step: RunStep, rules: RunRules): RunStep {
 	const { run } = step;
 	const hand = run.hand;
-	if (!hand?.dropped.length || !rules.foot) return step;
+	if (!hand?.dropped.length || !rules.foot || worldDone(run)) return step;
 	const world = lyingWorld(run, rules);
 	const still = lyingWorld(run, rules, false);
 	const t = rules.hand?.tuning;
@@ -7550,8 +7643,12 @@ function descend(run: Run, rules: RunRules): Run {
 		arrival,
 		craftBefore: run.craft,
 		craft,
-		missionBefore: run.mission,
-		mission: stepMission(run.mission, craft, STEP_MS, rules.mission),
+		...(worldDone(run)
+			? {}
+			: {
+					missionBefore: run.mission,
+					mission: stepMission(run.mission, craft, STEP_MS, rules.mission)
+				}),
 		roll: 0,
 		yaw: 0,
 		boost: false,
