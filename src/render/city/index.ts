@@ -53,6 +53,7 @@ import { coplanar } from '../coplanar';
 import { IndexEditor } from './indexEditor';
 import { fitAspect, letter, onSignFonts, signFace, signWords, type LetteredQuad } from './signText';
 import { casting, castShadow, noShadow } from '../shadowPolicy';
+import { roughDefines } from './roughness';
 import { sheenDefines } from './sheen';
 
 export interface CityView {
@@ -265,7 +266,9 @@ export function cityMaterial(
 				// `?glassfix=off` (#933): the facades' glass open to their far corners, as before.
 				...(look.openEnds ? ['#define GLASS_OPEN_ENDS'] : []),
 				// City outlines and Glass and metal glints (#2249).
-				...sheenDefines(look)
+				...sheenDefines(look),
+				// Rough and smooth patches on the street's asphalt and concrete (#2444).
+				...(shaded ? roughDefines(look.rough) : [])
 			]
 		}
 	);

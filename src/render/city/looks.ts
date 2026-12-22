@@ -1,5 +1,6 @@
 // How Macross City is drawn (#216). One look: pastel, inked (#242 verdict A).
 import { PALETTE } from '../../core/city/layout';
+import type { CityRough } from './roughness';
 
 type V3 = readonly [number, number, number];
 
@@ -44,6 +45,8 @@ export interface CityLook {
 	 * keeps today. Absent: as before.
 	 */
 	readonly farShadows?: { readonly keep: number };
+	/** Rough and smooth patches on the street's asphalt and concrete (#2444, roughness.ts). Absent: flat, as before. */
+	readonly rough?: CityRough;
 }
 
 /** The hold's air (#2248): shader.ts ATMOS_DECL reads it as the `atmos` uniform. */
