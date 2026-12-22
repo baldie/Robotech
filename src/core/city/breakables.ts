@@ -1178,6 +1178,20 @@ export function squash(u: number): number {
 }
 
 /**
+ * How far crushed car `s` has settled at `now` (#1335), at `scale`: a wreck
+ * keeps its shape, and its wheels gone it sinks onto its belly, lopsided. The
+ * roll and pitch are in the car's own frame, before its yaw.
+ */
+export function carSettle(
+	s: Pick<BrokenState, 'at' | 'durMs' | 'sink' | 'roll' | 'pitch'>,
+	now: number,
+	scale = 1
+): { roll: number; pitch: number; lift: number } {
+	const k = clamp01(squash((now - s.at) / s.durMs));
+	return { roll: s.roll * k, pitch: s.pitch * k, lift: -s.sink * scale * k };
+}
+
+/**
  * Writes the instance matrix of broken prop `p` at `now` into `out` slot `at`
  * (row-major, as kitView.instanceMatrix: a row is where a local axis goes), and
  * returns whether it did: false while the prop still stands.
@@ -1199,15 +1213,11 @@ export function writeBroken(
 	];
 	let lift: number;
 	if (s.kind === 'car') {
-		// A wreck keeps its shape (#1335): its wheels gone, it sinks onto its belly.
-		const k = squash(u);
-		lift = -s.sink * p.scale * clamp01(k);
-		// Roll and pitch, in the car's own frame, before its yaw.
-		const roll = s.roll * clamp01(k),
-			pitch = s.pitch * clamp01(k);
+		const down = carSettle(s, now, p.scale);
+		lift = down.lift;
 		for (let i = 0; i < 3; i++) {
-			let v = turn(e[i]!, [0, 0, 1], roll);
-			v = turn(v, [1, 0, 0], pitch);
+			let v = turn(e[i]!, [0, 0, 1], down.roll);
+			v = turn(v, [1, 0, 0], down.pitch);
 			e[i] = v;
 		}
 	} else {
