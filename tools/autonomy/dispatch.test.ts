@@ -17,6 +17,7 @@ import {
 	releasedWaitingOn,
 	render,
 	towerOwes,
+	type Mention,
 	FOLLOW_UP_GRACE_MS,
 	waited,
 	waitingOnDavid,
@@ -1042,11 +1043,7 @@ describe('Tower owes (#1447)', () => {
 		});
 	const closed = (n: number, letter: string, h: number, over: Partial<Issue> = {}) =>
 		card(n, [`decided:${letter}`], { closedAt: at(h), ...over });
-	const owes = (input: {
-		issues?: Issue[];
-		closedCards?: Issue[];
-		mentions?: { number: number; body: string }[];
-	}) =>
+	const owes = (input: { issues?: Issue[]; closedCards?: Issue[]; mentions?: Mention[] }) =>
 		towerOwes({
 			issues: input.issues ?? [],
 			closedCards: input.closedCards ?? [],
@@ -1118,7 +1115,7 @@ describe('Tower owes (#1447)', () => {
 		expect(
 			owes({
 				closedCards: [closed(1298, 'a', 5)],
-				mentions: [{ number: 1510, body: 'Builds the verdict on #1298.' }]
+				mentions: [{ number: 1510, body: 'Builds the verdict on #1298.', createdAt: at(4) }]
 			})
 		).toEqual([]);
 	});
@@ -1135,24 +1132,76 @@ describe('Tower owes (#1447)', () => {
 		expect(owes({ closedCards: [closed(1353, 'a', 1)] })).toEqual([]);
 		// Named by an open issue, a closed one or a PR: done. #13530 is not #1353.
 		for (const body of ['Fixes the deploy (#1353).', 'Closes #1534, from #1353']) {
-			expect(owes({ closedCards: [vercel], mentions: [{ number: 1534, body }] })).toEqual([]);
+			expect(
+				owes({ closedCards: [vercel], mentions: [{ number: 1534, body, createdAt: at(2) }] })
+			).toEqual([]);
 		}
 		expect(
-			owes({ closedCards: [vercel], issues: [issue(1534, ['task'], { body: 'per #1353' })] })
+			owes({
+				closedCards: [vercel],
+				issues: [issue(1534, ['task'], { body: 'per #1353', createdAt: at(2) })]
+			})
 		).toEqual([]);
 		expect(
 			owes({
 				closedCards: [vercel],
-				issues: [issue(1535, ['task'], { body: 'per #1353', author: 'stranger' })]
+				issues: [issue(1535, ['task'], { body: 'per #1353', author: 'stranger', createdAt: at(2) })]
 			})
 		).toHaveLength(1);
 		expect(
-			owes({ closedCards: [vercel], mentions: [{ number: 1, body: 'see #13530' }] })
+			owes({
+				closedCards: [vercel],
+				mentions: [{ number: 1, body: 'see #13530', createdAt: at(2) }]
+			})
 		).toHaveLength(1);
 		// The card naming itself does not count.
 		expect(
-			owes({ closedCards: [vercel], mentions: [{ number: 1353, body: '#1353' }] })
+			owes({ closedCards: [vercel], mentions: [{ number: 1353, body: '#1353', createdAt: at(2) }] })
 		).toHaveLength(1);
+	});
+
+	it('does not let a mention from before the verdict clear an answered card (#2513)', () => {
+		const answered = closed(2307, 'a', 3);
+		const listed = (input: { issues?: Issue[]; mentions?: Mention[] }) =>
+			nums(owes({ closedCards: [answered], ...input }));
+		// The audit's own PR, merged before David answered the reopened card.
+		const audit = { number: 2330, body: 'Closes #2307.', createdAt: at(30), closedAt: at(29) };
+		expect(listed({ mentions: [audit] })).toEqual([2307]);
+		// Open when he answered and merged later: it still named the card before the verdict.
+		expect(listed({ mentions: [{ ...audit, closedAt: at(1) }] })).toEqual([2307]);
+		// An older open ticket that only lists the card.
+		const lists = issue(2513, ['task'], { body: 'such as #198 or #2307', createdAt: at(10) });
+		expect(listed({ issues: [lists] })).toEqual([2307]);
+		// Undated: nothing says it came after.
+		expect(listed({ mentions: [{ number: 2330, body: 'See #2307.' }] })).toEqual([2307]);
+		// A ticket or PR filed after the verdict clears it, beside the old mention.
+		const after = { number: 2560, body: 'Builds #2307, A.', createdAt: at(2) };
+		expect(listed({ mentions: [audit, after] })).toEqual([]);
+		expect(
+			listed({ issues: [issue(2560, ['task'], { body: 'per #2307', createdAt: at(2) })] })
+		).toEqual([]);
+	});
+
+	it('lets an older ticket ordered after the card carry its verdict (#2513)', () => {
+		const answered = closed(2307, 'a', 3);
+		const listed = (input: { issues?: Issue[]; mentions?: Mention[] }) =>
+			nums(owes({ closedCards: [answered], ...input }));
+		const old = { createdAt: at(10) };
+		expect(listed({ issues: [issue(2400, ['task'], { ...old, body: 'after #2307' })] })).toEqual(
+			[]
+		);
+		const note = (author: string) =>
+			issue(2400, ['task'], {
+				...old,
+				comments: [{ author, body: 'Waits on #2307.', at: at(9) }]
+			});
+		expect(listed({ issues: [note(APP)] })).toEqual([]);
+		expect(listed({ issues: [note('stranger')] })).toEqual([2307]);
+		// Closed since the verdict, it was carried out; closed before it, it was not.
+		const dep = { number: 2400, body: 'after #2307', ...old };
+		expect(listed({ mentions: [{ ...dep, closedAt: at(1) }] })).toEqual([]);
+		expect(listed({ mentions: [dep] })).toEqual([]);
+		expect(listed({ mentions: [{ ...dep, closedAt: at(5) }] })).toEqual([2307]);
 	});
 
 	it('lets a ticket held on the card count as naming it', () => {

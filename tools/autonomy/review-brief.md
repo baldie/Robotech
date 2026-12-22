@@ -96,6 +96,11 @@ npx tsx tools/autonomy/app-token.ts gh api -X POST repos/baldie/Robotech/statuse
    $(git merge-base origin/main <sha>)..<sha>`) and verify that a failing
    player-reachable repro test was added before the fix (and would fail against
    `origin/main`, not pass vacuously).
+6. **Open question check (#2513):** if the work leaves a question for David (an
+   audit, research or a report whose findings need his pick), the PR must say
+   `Part of #{{ISSUE}}`, not `Closes`, and the issue must be open, hold the
+   report, carry the `decision` label, and have lettered options with the
+   options marker in its body. A PR that would close the question is a Blocker.
 
 ## 3. Find
 
