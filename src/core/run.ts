@@ -1057,6 +1057,12 @@ export interface Run {
 	 */
 	readonly tapOwed?: boolean;
 	/**
+	 * Just after a throw (#2475, guardian/grapple `exitQuietMs`): until the
+	 * run's clock reaches this (ms), a Use never gets the pilot out, so the end
+	 * of the mash can't. Absent: nothing thrown yet.
+	 */
+	readonly exitQuietUntil?: number;
+	/**
 	 * The punch-in cut (#1483, guardian/windowCut): a Battloid reaching in for
 	 * a window doll, seen from inside the room. Absent or null: none playing.
 	 */

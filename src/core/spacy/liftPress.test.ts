@@ -31,14 +31,19 @@ const rules: RunRules = buildCityRules(
 const level: InputIntent = { pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false };
 
 /** One step, through the input record as the local server reads it (#835). */
-function step(run: Run, held: boolean, tick: number): Run {
+function step(
+	run: Run,
+	held: boolean,
+	tick: number,
+	presses: { exit?: boolean; exitTap?: boolean } = {}
+): Run {
 	const device: RunInput = {
 		launch: () => false,
 		intent: () => level,
 		fire: () => false,
 		missile: () => false,
-		exit: () => false,
-		exitTap: () => false,
+		exit: () => presses.exit ?? false,
+		exitTap: () => presses.exitTap ?? false,
 		exitHeld: () => held,
 		foot: () => onFoot.STAND_STILL
 	};
@@ -112,5 +117,23 @@ describe("the lift's hold, from the press (#1842)", () => {
 		for (let i = 0; i < 60; i++) run = step(run, false, 2000 + i);
 		expect(run.spacy?.ride).toBeNull();
 		expect(run.spacy?.deck).toBe(0);
+	});
+});
+
+describe('the quiet after a throw, on the deck (#2475), where the tap gets out on its release', () => {
+	/** The Use tapped: down on step 0, let go on step `up`; whether the pilot is out after `n` steps. */
+	function tap(run: Run, up: number, n: number): Run {
+		for (let i = 0; i < n; i++)
+			run = step(run, false, 4000 + i, { exit: i === 0, exitTap: i === up });
+		return run;
+	}
+
+	it('a press in the quiet let go after it never gets out; a fresh tap does', () => {
+		const street = atStreet();
+		expect(tap(street, 6, 10).foot).not.toBeNull();
+		const quiet: Run = { ...street, exitQuietUntil: street.clock + 3 * STEP_MS };
+		const after = tap(quiet, 6, 30);
+		expect(after.foot).toBeNull();
+		expect(tap(after, 6, 10).foot).not.toBeNull();
 	});
 });

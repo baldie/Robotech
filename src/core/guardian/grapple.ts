@@ -68,9 +68,10 @@ export interface GrappleTuning {
 	readonly shove: number;
 	/**
 	 * The slam, as a share of its full health: out in the open, and into a
-	 * wall. A grunt (`tactical`) always dies of it.
+	 * wall; a grunt (`tactical`) takes `grunt` of its health and its shield's
+	 * capacity together, wherever it lands.
 	 */
-	readonly slam: { readonly open: number; readonly wall: number };
+	readonly slam: { readonly open: number; readonly wall: number; readonly grunt: number };
 	/** A wall this close (m) in front of the thrown foe stops it short there. */
 	readonly wallStop: number;
 	/** How hard (0..1, a slam's strength in core/city/ruin) a thrown foe hits a building's face. */
@@ -84,6 +85,8 @@ export interface GrappleTuning {
 	readonly bowled: number;
 	/** Ms the hands take to close on the foe once it is grabbed (the look, #2355). */
 	readonly handMs: number;
+	/** Ms after a throw in which a press of the Use never gets the pilot out (#2475). */
+	readonly exitQuietMs: number;
 }
 
 export const defaultGrappleTuning: GrappleTuning = {
@@ -100,12 +103,13 @@ export const defaultGrappleTuning: GrappleTuning = {
 	arc: 9,
 	stunMs: 2500,
 	shove: 4,
-	slam: { open: 0.55, wall: 0.75 },
+	slam: { open: 0.55, wall: 0.75, grunt: 1 },
 	wallStop: 2,
 	wallHit: 1,
 	bowl: 8,
 	bowled: 0.3,
-	handMs: 200
+	handMs: 200,
+	exitQuietMs: 1000
 };
 
 /** The Battloid's grip on a foe (`ModeState.grip`): whose, how long, how many presses of how many. */
