@@ -1,7 +1,31 @@
-/** Cars shared between the players in a room (#2489). Typed stubs. */
+/**
+ * The world's moved cars, shared between the players in a room (#2489).
+ *
+ * Each page steps its own run (the relay phases, core/net/mp/room), so a car
+ * one player drove off in stood where it was parked for everyone else. Now:
+ *
+ * - **A driven car is its driver's**, as a Veritech is (multiplayer spec
+ *   section 7.4). It rides their pose (`Pose.car`): where the pose is, the car
+ *   is, so it is drawn on the same smoothed track as they are. First in wins:
+ *   the room takes a second claim off the pose the others see, and the page
+ *   that lost gets its pilot out (core/run `sharedCars`).
+ * - **A car nobody drives is the room's**: where each moved car stands, with a
+ *   count of its changes (`rev`). A page that changes one (its driver got out
+ *   of it, it was shoved, shot, or carried) says so until the room says it
+ *   back; a change made by a page that had not heard of the last one is
+ *   refused. Every seat is told of each change once, a new seat of every car,
+ *   and one car more now and then in case a snapshot was lost.
+ * - **Each page's run holds them** as its own moved cars (the `cars` act), so
+ *   the street, the pilot's feet and the view need no second list.
+ *
+ * A car's name on the wire is where the city parked it (`carKey`), never its
+ * index: a phone's city parks fewer cars in its jams than a desktop's, so past
+ * the street's own cars an index means another car there.
+ */
 import type { Drive, MovedCar, ParkedCar } from '../../drive';
+import type { RunAct } from '../acts';
 import type { RemotePlayer } from './client';
-import type { CarDown, CarUp, Pose, SeatId } from './messages';
+import type { CarDown, CarRide, CarUp, Pose, SeatId, SharedCar } from './messages';
 
 /** What of a page's run and rules its cars are read from. */
 export interface CarWorld {
@@ -11,8 +35,144 @@ export interface CarWorld {
 	readonly stock: readonly ParkedCar[];
 }
 
+/** Cars a room keeps at most: past every car a city parks (about 680), so only a stranger's nonsense meets it. */
+export const CARS_MOST = 1024;
+/** Cars a snapshot tells one seat of at most: a joiner hears of a busy city over a few. */
+export const CARS_A_SNAP = 16;
+/** Cars a page's message carries up at most: with six records and a pose, inside the server's payload cap. */
+export const CARS_UP = 4;
+/** A car told again to everyone every this many snapshots (one a second). */
+export const CARS_AGAIN = 20;
+
+/** A car's name on every page: where the city parked it, to 10 cm on plan and a metre up (a deck over a street). */
+export function carKey(car: Pick<ParkedCar, 'x' | 'y' | 'z'>): number {
+	const part = (v: number, per: number, half: number) =>
+		Math.min(2 * half - 1, Math.max(0, Math.round(v * per) + half));
+	return (part(car.x, 10, 5e4) * 1e5 + part(car.z, 10, 5e4)) * 1e3 + part(car.y, 1, 500);
+}
+
+/** The names of a city's cars, both ways, made once a list. */
+interface Names {
+	readonly keys: readonly number[];
+	readonly ids: ReadonlyMap<number, number>;
+}
+const named = new WeakMap<readonly ParkedCar[], Names>();
+function namesOf(stock: readonly ParkedCar[]): Names {
+	let names = named.get(stock);
+	if (!names) {
+		const keys = stock.map(carKey);
+		named.set(stock, (names = { keys, ids: new Map(keys.map((k, id) => [k, id])) }));
+	}
+	return names;
+}
+
+/** The id in this city of the car named `key`, or undefined when it parks no such car. */
+export function carId(stock: readonly ParkedCar[], key: number): number | undefined {
+	return namesOf(stock).ids.get(key);
+}
+
+/** To the millimetre, and an angle to a ten-thousandth: as the parked craft crosses (core/net/mp/parked). */
+const mm = (n: number) => Math.round(n * 1000) / 1000 || 0;
+const tenk = (n: number) => Math.round(n * 10000) / 10000 || 0;
+const turn = (a: number) => tenk(Math.atan2(Math.sin(a), Math.cos(a)));
+
+/** A driven car on its driver's pose, or undefined for a car this city does not have. */
+export function rideOf(drive: Drive, stock: readonly ParkedCar[]): CarRide | undefined {
+	const key = namesOf(stock).keys[drive.id];
+	if (key === undefined) return undefined;
+	const t = drive.tilt;
+	return {
+		key,
+		seat: drive.seat,
+		// The springs' lean and the ground's tilt as one: the page that draws it only turns the body.
+		pitch: tenk(drive.pitch + (t?.pitch ?? 0)),
+		roll: tenk(drive.roll + (t?.roll ?? 0)),
+		lift: mm(t?.lift ?? 0),
+		health: tenk(drive.health),
+		dead: drive.dead,
+		blown: !!drive.blown
+	};
+}
+
+/** The car a pose sits in, as the room keeps it. */
+function carOf(pose: Pose, car: CarRide): SharedCar {
+	return {
+		key: car.key,
+		x: mm(pose.x),
+		y: mm(pose.y),
+		z: mm(pose.z),
+		heading: turn(2 * Math.atan2(pose.qy, pose.qw)),
+		pitch: car.pitch,
+		roll: car.roll,
+		lift: car.lift,
+		health: car.health,
+		dead: car.dead,
+		blown: car.blown
+	};
+}
+
+/** A run's moved car as the wire packs it. */
+function packCar(key: number, c: MovedCar): SharedCar {
+	return {
+		key,
+		x: mm(c.x),
+		y: mm(c.y),
+		z: mm(c.z),
+		heading: turn(c.heading),
+		pitch: tenk(c.tilt?.pitch ?? 0),
+		roll: tenk(c.tilt?.roll ?? 0),
+		lift: mm(c.tilt?.lift ?? 0),
+		health: tenk(c.health),
+		dead: c.dead,
+		blown: !!c.blown
+	};
+}
+
+/** The shared car as a run holds one. */
+function movedCar(id: number, c: SharedCar, driver: SeatId | null): MovedCar {
+	const level = !c.pitch && !c.roll && !c.lift;
+	return {
+		id,
+		x: c.x,
+		y: c.y,
+		z: c.z,
+		heading: c.heading,
+		health: c.health,
+		dead: c.dead,
+		...(level ? {} : { tilt: { pitch: c.pitch, roll: c.roll, lift: c.lift } }),
+		...(c.blown ? { blown: true as const } : {}),
+		...(driver === null ? {} : { drivenBy: driver })
+	};
+}
+
+function sameCar(a: SharedCar, b: SharedCar): boolean {
+	return (
+		a.x === b.x &&
+		a.y === b.y &&
+		a.z === b.z &&
+		a.heading === b.heading &&
+		a.pitch === b.pitch &&
+		a.roll === b.roll &&
+		a.lift === b.lift &&
+		a.health === b.health &&
+		a.dead === b.dead &&
+		a.blown === b.blown
+	);
+}
+
+/** One car as the room, or a page's copy of it, has it. */
+interface Entry {
+	car: SharedCar;
+	rev: number;
+	/** The seat that changed it last. */
+	by: SeatId;
+	/** The seat in it, or null. */
+	driver: SeatId | null;
+}
+
 export interface RoomCars {
 	join(seat: SeatId): void;
+	/** A seat let go: the car it drove stands where it was, nobody in it (spec section 6.3). */
 	leave(seat: SeatId): void;
 	/** A seat's pose heard: the pose as the others may see it. */
 	pose(seat: SeatId, pose: Pose): Pose;
@@ -25,29 +185,222 @@ export interface RoomCars {
 	readonly count: number;
 }
 
-export const CARS_MOST = 1024;
-export const CARS_A_SNAP = 16;
-
-export function carKey(_car: Pick<ParkedCar, 'x' | 'y' | 'z'>): number {
-	return 0;
-}
-
 export function createRoomCars(): RoomCars {
+	const entries = new Map<number, Entry>();
+	/** The car each seat is in. */
+	const driving = new Map<SeatId, number>();
+	/** The cars each seat has still to be told of. */
+	const due = new Map<SeatId, Set<number>>();
+	let turnOf = 0;
+	const tell = (key: number) => {
+		for (const keys of due.values()) keys.add(key);
+	};
+	const release = (seat: SeatId) => {
+		const key = driving.get(seat);
+		if (key === undefined) return;
+		driving.delete(seat);
+		const e = entries.get(key)!;
+		e.driver = null;
+		e.rev++;
+		tell(key);
+	};
 	return {
-		join() {},
-		leave() {},
-		pose: (_, pose) => pose,
-		up() {},
-		down: () => [],
-		again() {},
-		count: 0
+		join(seat) {
+			due.set(seat, new Set(entries.keys()));
+		},
+		leave(seat) {
+			release(seat);
+			due.delete(seat);
+		},
+		pose(seat, pose) {
+			const ride = pose.car;
+			if (driving.get(seat) !== ride?.key) release(seat);
+			if (!ride) return pose;
+			const e = entries.get(ride.key);
+			const taken = e ? e.driver !== null && e.driver !== seat : entries.size >= CARS_MOST;
+			if (taken) {
+				const rest: { -readonly [K in keyof Pose]: Pose[K] } = { ...pose };
+				delete rest.car;
+				return rest;
+			}
+			const car = carOf(pose, ride);
+			if (e) Object.assign(e, { car, by: seat, driver: seat });
+			else entries.set(ride.key, { car, rev: 1, by: seat, driver: seat });
+			driving.set(seat, ride.key);
+			return pose;
+		},
+		up(seat, cars) {
+			for (const { rev, ...car } of cars) {
+				const e = entries.get(car.key);
+				if (!e) {
+					if (entries.size >= CARS_MOST) continue;
+					entries.set(car.key, { car, rev: 1, by: seat, driver: null });
+				} else {
+					if (e.driver !== null) continue;
+					// Heard already, or from a page that missed the last change: it is told how the car stands.
+					if (sameCar(e.car, car) || (rev < e.rev && e.by !== seat)) {
+						due.get(seat)?.add(car.key);
+						continue;
+					}
+					Object.assign(e, { car, by: seat, rev: e.rev + 1 });
+				}
+				tell(car.key);
+			}
+		},
+		down(seat) {
+			const keys = due.get(seat);
+			if (!keys?.size) return [];
+			const out: CarDown[] = [];
+			for (const key of keys) {
+				if (out.length >= CARS_A_SNAP) break;
+				keys.delete(key);
+				const e = entries.get(key)!;
+				// A driven one rides its driver's pose, and is told once they are out.
+				if (e.driver === null) out.push({ ...e.car, rev: e.rev, by: e.by });
+			}
+			return out;
+		},
+		again() {
+			if (!entries.size) return;
+			turnOf = (turnOf + 1) % entries.size;
+			tell([...entries.keys()][turnOf]!);
+		},
+		get count() {
+			return entries.size;
+		}
 	};
 }
 
+/** A page's end (#2489): what the room says of the cars, and what its own run changed. */
+export interface PageCars {
+	/** A new seat: the room tells it of every car again. */
+	reset(): void;
+	/** The seats in a snapshot, by their poses: who drives what now. */
+	poses(players: readonly { readonly id: SeatId; readonly pose: Pose }[], you: SeatId | null): void;
+	/** A seat gone from the room: nobody is in the car it drove. */
+	gone(seat: SeatId): void;
+	/** The cars a snapshot told of. */
+	heard(cars: readonly CarDown[], you: SeatId | null): void;
+	/** What the page's run has not heard, before its next step; null for nothing. */
+	act(world: CarWorld): RunAct | null;
+	/** After a step: the cars it changed, kept to send. */
+	stepped(world: CarWorld): void;
+	/** What to send up now: each change until the room says it back. */
+	up(): readonly CarUp[];
+}
+
+export function createPageCars(): PageCars {
+	const entries = new Map<number, Entry>();
+	/** Each car as this page's run and the room last agreed: a run's car that differs was changed here. */
+	const known = new Map<number, SharedCar>();
+	/** Changed here, and not said back yet. */
+	const pending = new Map<number, SharedCar>();
+	const free = (seat: SeatId, but?: number) => {
+		for (const [key, e] of entries) if (e.driver === seat && key !== but) e.driver = null;
+	};
+	return {
+		reset() {
+			entries.clear();
+			known.clear();
+			pending.clear();
+		},
+		poses(players, you) {
+			for (const { id, pose } of players) {
+				if (id === you) continue;
+				const ride = pose.car;
+				free(id, ride?.key);
+				if (!ride) continue;
+				const rev = entries.get(ride.key)?.rev ?? 0;
+				entries.set(ride.key, { car: carOf(pose, ride), rev, by: id, driver: id });
+				// Theirs now: whatever this page did to it is past.
+				pending.delete(ride.key);
+			}
+		},
+		gone: (seat) => free(seat),
+		heard(cars, you) {
+			for (const { rev, by, ...car } of cars) {
+				const e = entries.get(car.key);
+				if (e && (e.driver !== null || rev < e.rev)) continue;
+				entries.set(car.key, { car, rev, by, driver: null });
+				const mine = pending.get(car.key);
+				// Its own change said back is done with; an older one of its own is not. Anyone else's wins.
+				if (mine && (by !== you || sameCar(mine, car))) pending.delete(car.key);
+			}
+		},
+		act({ drive, cars, stock }) {
+			const { ids } = namesOf(stock);
+			const out: MovedCar[] = [];
+			for (const [key, e] of entries) {
+				const id = ids.get(key);
+				if (id === undefined || pending.has(key)) continue;
+				const local = cars?.find((c) => c.id === id);
+				const now = local && packCar(key, local);
+				if (e.driver === null) {
+					if (drive?.id === id) continue;
+					if (now && local.drivenBy === undefined) {
+						// The same already, or changed here since: that is on its way up instead.
+						const was = known.get(key);
+						if (sameCar(now, e.car) || (was && !sameCar(now, was))) continue;
+					}
+				} else if (now && local.drivenBy === e.driver && sameCar(now, e.car)) continue;
+				known.set(key, e.car);
+				out.push(movedCar(id, e.car, e.driver));
+			}
+			return out.length ? { kind: 'cars', cars: out } : null;
+		},
+		stepped({ drive, cars, stock }) {
+			const { keys } = namesOf(stock);
+			for (const c of cars ?? []) {
+				// The one driven rides the pose; its old record here says only where it was left before.
+				if (c.drivenBy !== undefined || c.id === drive?.id) continue;
+				const key = keys[c.id];
+				if (key === undefined || (entries.get(key)?.driver ?? null) !== null) continue;
+				const now = packCar(key, c);
+				const was = known.get(key);
+				if (was && sameCar(now, was)) continue;
+				known.set(key, now);
+				pending.set(key, now);
+			}
+		},
+		up() {
+			const out: CarUp[] = [];
+			for (const [key, car] of pending) {
+				if (out.length >= CARS_UP) break;
+				out.push({ ...car, rev: entries.get(key)?.rev ?? 0 });
+			}
+			return out;
+		}
+	};
+}
+
+/**
+ * The run's moved cars as this page draws them (#2489): one another player
+ * sits in is drawn on their track (100 ms back, smoothed), under their drawn
+ * pilot, not where the last snapshot put it. Render only reads it.
+ */
 export function drawnCars(
 	cars: readonly MovedCar[] | undefined,
-	_remotes: readonly RemotePlayer[],
-	_stock: readonly ParkedCar[]
+	remotes: readonly RemotePlayer[],
+	stock: readonly ParkedCar[]
 ): readonly MovedCar[] | undefined {
-	return cars;
+	if (!cars?.length || !remotes.some((r) => r.pose.car)) return cars;
+	const { ids } = namesOf(stock);
+	const drawn = new Map<number, Pose>();
+	for (const { pose } of remotes) {
+		const id = pose.car && ids.get(pose.car.key);
+		if (id !== undefined) drawn.set(id, pose);
+	}
+	return cars.map((c) => {
+		const pose = drawn.get(c.id);
+		if (!pose?.car) return c;
+		const { pitch, roll, lift } = pose.car;
+		return {
+			...c,
+			x: pose.x,
+			y: pose.y,
+			z: pose.z,
+			heading: 2 * Math.atan2(pose.qy, pose.qw),
+			tilt: { pitch, roll, lift }
+		};
+	});
 }

@@ -5,13 +5,13 @@
  * the seat's colour (#1737, core/livery liveryOf), as the radar dot and name
  * tag are (#1592), and a contact shadow under the feet (#1737), its legs
  * walking, running, crouching and jumping as it moves (#2348, ./remoteGait).
- * Render only reads: it draws the pose it is handed.
+ * In a car (#2489) it sits in its seat. Render only reads: it draws the pose it is handed.
  */
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import { liveryOf } from '../../core/livery/livery';
 import type { CarRide } from '../../core/net/mp/messages';
-import type { CarSeatPose } from '../city/footStage';
+import { seatedPose, type CarSeatPose } from '../city/seatedPose';
 import { cityLookOf } from '../city/haze';
 import { createPilotView, type PilotView } from '../city/pilotView';
 import type { CraftCopy } from './remoteCraft';
@@ -24,23 +24,35 @@ export interface RemotePilot extends CraftCopy {
 /** Where in a car's frame its pilot sits (#2489): null for a car this page does not know. */
 export type SeatOf = (car: CarRide) => CarSeatPose | null;
 
-/** A remote pilot copy in the seat colour `colour` (`#rrggbb`), sat in the car it is in by `_seatOf`. */
+/** A remote pilot copy in the seat colour `colour` (`#rrggbb`), sat in the car it is in by `seatOf`. */
 export function createRemotePilot(
 	scene: Scene,
 	colour: string,
-	_seatOf: SeatOf = () => null
+	seatOf: SeatOf = () => null
 ): RemotePilot {
 	const view = createPilotView(scene, cityLookOf(scene), 'trellis', {
 		remote: true,
 		livery: liveryOf(colour)
 	});
 	const root = new TransformNode('mp-pilot', scene);
-	const gait = createRemoteGait();
+	let gait = createRemoteGait();
+	let sat = false;
 	return {
 		root,
 		meshes: [],
 		view,
 		place(pose) {
+			// In a car (#2489), sat in the seat they took as the local pilot is (#1333), legs still.
+			const seat = pose.car && seatOf(pose.car);
+			if (seat) {
+				sat = true;
+				const facing = 2 * Math.atan2(pose.qy, pose.qw);
+				view.show(seatedPose(pose.x, pose.y, pose.z, facing, seat));
+				return;
+			}
+			// Out of it: a fresh stride, none of the car's speed in it.
+			if (sat) gait = createRemoteGait();
+			sat = false;
 			// Its legs from its motion and stance (#2348), and the contact shadow the
 			// local pilot has (#935, #1737) under the soles, on any ground.
 			view.show(gait.step(pose));

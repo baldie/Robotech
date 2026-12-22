@@ -533,7 +533,12 @@ export function carNow(
 	car: ParkedCar,
 	moved: readonly MovedCar[] | undefined
 ): ParkedCar &
-	CarFire & { readonly health: number | null; readonly dead: boolean; readonly tilt?: CarTilt } {
+	CarFire & {
+		readonly health: number | null;
+		readonly dead: boolean;
+		readonly tilt?: CarTilt;
+		readonly drivenBy?: number;
+	} {
 	const m = moved?.find((c) => c.id === car.id);
 	if (!m) return { ...car, health: null, dead: false };
 	return {
@@ -546,6 +551,7 @@ export function carNow(
 		dead: m.dead,
 		doorOpen: m.doorOpen ?? false,
 		...(m.tilt ? { tilt: m.tilt } : {}),
+		...(m.drivenBy !== undefined ? { drivenBy: m.drivenBy } : {}),
 		...fireOf(m)
 	};
 }
@@ -578,6 +584,8 @@ export function carOffer(
 	const far = 4 + t.reach;
 	for (const parked of cars) {
 		const car = carNow(parked, moved);
+		// Another player's (#2489): one driver a car, first in wins.
+		if (car.drivenBy !== undefined) continue;
 		if (Math.abs(car.x - x) > far || Math.abs(car.z - z) > far) continue;
 		if (y > car.y + car.h || y + 1.75 < car.y) continue;
 		const d = carDistance(car, x, z);
@@ -1263,7 +1271,10 @@ export function carsWorld(
 	for (const id of loose) if (cars[id] && !spots.includes(cars[id])) spots.push(cars[id]);
 	if (!spots.length) return world;
 	const bare = withoutCars(world, spots);
-	const solid = left.map((m) => ({ at: m, box: carBox(cars[m.id]!, m) }));
+	// One another player drives (#2489) is solid to nobody here: it would shove whoever it met (#1788).
+	const solid = left
+		.filter((m) => m.drivenBy === undefined)
+		.map((m) => ({ at: m, box: carBox(cars[m.id]!, m) }));
 	if (!solid.length) return bare;
 	const out: Box[] = [];
 	return {

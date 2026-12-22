@@ -5,13 +5,15 @@ import { request } from 'node:http';
 import { connect } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
+import { walked, walking, wireBytes } from '../core/net/mp/bytes';
+import { CARS_UP } from '../core/net/mp/cars';
 import { createMpClient } from '../core/net/mp/client';
 import { MP_VERSION, type RoomDown, type RoomUp } from '../core/net/mp/messages';
 import { flight } from '../core/net/mp/script.checks';
 import { socketLink, type SocketLike } from '../core/net/mp/socketLink';
-import { isRoomDown } from '../core/net/mp/wire';
+import { isRoomDown, isRoomUp, RECORDS_MAX, toWire } from '../core/net/mp/wire';
 import { addressOf, createAddressCap, FORWARDED_HEADER } from './address';
-import { startMpServer, type MpServer, type MpServerOptions } from './host';
+import { PAYLOAD_MOST, startMpServer, type MpServer, type MpServerOptions } from './host';
 import { answerHttp, type WorldsList } from './http';
 import { ALLOWED_ORIGINS, originAllowed } from './origins';
 
@@ -515,5 +517,28 @@ describe('many worlds on one server (#2214)', () => {
 		const b = await dial(server.port);
 		b.send(hello('P2'));
 		expect(await waitFor(kindOf(b, 'refused'))).toEqual({ kind: 'refused', why: 'busy' });
+	});
+});
+
+describe('the cars on the wire (#2489)', () => {
+	it('the fullest message a page sends is inside the payload cap', () => {
+		const long = -1234.567;
+		const state = { pitch: -0.1234, roll: -0.1234, lift: -0.123, health: 0.1234 };
+		const car = { key: 9_999_999_999_999, ...state, dead: false, blown: false };
+		const message: RoomUp = {
+			kind: 'input',
+			records: Array.from({ length: RECORDS_MAX }, (_, i) => toWire(walking(0, 60_000 + i))),
+			pose: { ...walked(0, 60_000), car: { ...car, seat: 'passenger' } },
+			cars: Array.from({ length: CARS_UP }, () => ({
+				...car,
+				x: long,
+				y: long,
+				z: long,
+				heading: -3.1234,
+				rev: 99_999
+			}))
+		};
+		expect(isRoomUp(message)).toBe(true);
+		expect(wireBytes(message)).toBeLessThanOrEqual(PAYLOAD_MOST);
 	});
 });

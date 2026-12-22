@@ -11,7 +11,15 @@
  * only). Now the client sends what happened, as plain data, and core applies
  * it on both sides the same way: `applyAct` is the one place each rule lives.
  */
-import { endlessRun, quitRun, suspendRun, withBroken, type Run, type RunRules } from '../run';
+import {
+	endlessRun,
+	quitRun,
+	sharedCars,
+	suspendRun,
+	withBroken,
+	type Run,
+	type RunRules
+} from '../run';
 import { GLASS } from '../city/glass';
 import { startCard, type CardEntry } from '../biomeCard/card';
 
@@ -113,7 +121,7 @@ export function applyAct(run: Run, rules: RunRules, act: RunAct): Run {
 		case 'quit':
 			return quitRun(run);
 		case 'cars':
-			return run;
+			return sharedCars(run, rules, act.cars);
 		case 'shieldProbe':
 			return shieldProbe(run, rules, act.hits);
 		case 'ramCourse':
@@ -156,6 +164,26 @@ const isPaneIds = (x: unknown) =>
 	x.length <= GLASS.maxBroken.desktop &&
 	x.every((id) => typeof id === 'string' && id.length <= 32);
 
+/** Moved cars (#2489): plain records, never more than a city parks. */
+const isMovedCars = (x: unknown) =>
+	Array.isArray(x) &&
+	x.length <= 1024 &&
+	x.every(
+		(c) =>
+			isRecord(c) &&
+			isCarId(c['id']) &&
+			isNumbers(['x', 'y', 'z', 'heading', 'health'].map((k) => c[k])) &&
+			typeof c['dead'] === 'boolean' &&
+			(c['blown'] === undefined || c['blown'] === true) &&
+			(c['drivenBy'] === undefined || isCarId(c['drivenBy'])) &&
+			(c['tilt'] === undefined ||
+				(isRecord(c['tilt']) &&
+					isNumbers(
+						['pitch', 'roll', 'lift'].map((k) => (c['tilt'] as Record<string, unknown>)[k])
+					)))
+	);
+const isCarId = (x: unknown) => Number.isSafeInteger(x) && (x as number) >= 0;
+
 /** True when `x` is an act of the right shape, as it comes off the wire. */
 export function isRunAct(x: unknown): x is RunAct {
 	if (!isRecord(x)) return false;
@@ -173,6 +201,8 @@ export function isRunAct(x: unknown): x is RunAct {
 			return isPaneIds(x['panes']);
 		case 'card':
 			return CARD_ENTRIES.includes(x['entry'] as CardEntry) && typeof x['cut'] === 'boolean';
+		case 'cars':
+			return isMovedCars(x['cars']);
 		case 'shown':
 		case 'suspend':
 		case 'strand':

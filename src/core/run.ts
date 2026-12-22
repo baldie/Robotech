@@ -5272,6 +5272,8 @@ export function liftNow(run: Run, rules: RunRules): number | null {
 		const m = moved?.get(parked.id);
 		const c = m ?? parked;
 		if (Math.abs(c.x - at.x) > tuning.reach || Math.abs(c.z - at.z) > tuning.reach) continue;
+		// Nor another player's (#2489).
+		if (m?.drivenBy !== undefined) continue;
 		if (m ? m.blown : ['gone', 'burning'].includes(kit.condition(parked.id))) continue;
 		if (flying_.some((h) => h.car === parked.id)) continue;
 		near.push({ id: parked.id, x: c.x, y: c.y, z: c.z });
@@ -6779,6 +6781,54 @@ function drive(
 		}
 	};
 	return { pilot: seated, before: seated, drive: boarded, cars: run.cars, event };
+}
+
+/**
+ * A car as another page says it is now (#2489), its fire kept as this run has
+ * it: burning on, its fuse is this run's own. Said to have blown while it
+ * burns here, its fuse is cut to `clock`, so the step's own rule (`carFuses`)
+ * blows it, once; a car this run never saw burn is found a wreck.
+ */
+function withFireOf(car: MovedCar, here: MovedCar | undefined, clock: number): MovedCar {
+	if (car.health > 0 || !here?.burning || here.blown) return car;
+	const next: { -readonly [K in keyof MovedCar]: MovedCar[K] } = { ...car };
+	next.burning = car.blown ? { until: Math.min(here.burning.until, clock) } : here.burning;
+	delete next.blown;
+	return next;
+}
+
+/**
+ * The cars other players moved or are driving (#2489, core/net/mp/cars), as
+ * the room has them: this run's moved cars from now on, so the street loses
+ * each from where it was parked and every rule finds it where it is. A car
+ * this run's pilot is in that another had first is theirs: the pilot is out
+ * beside it, on foot. One in a Battloid's hands or in the air is let go of.
+ */
+export function sharedCars(run: Run, rules: RunRules, cars: readonly MovedCar[]): Run {
+	const kit = rules.drive;
+	if (!kit) return run;
+	const theirs = new Set<number>();
+	const byId = new Map((run.cars ?? []).map((c) => [c.id, c]));
+	for (const car of cars) {
+		const parked = kit.cars[car.id];
+		if (!parked) continue;
+		if (car.drivenBy !== undefined) theirs.add(car.id);
+		else if (run.drive?.id === car.id) continue;
+		byId.set(car.id, withFireOf(car, byId.get(car.id), run.clock));
+	}
+	let next: Run = { ...run, cars: [...byId.values()] };
+	const d = run.drive;
+	if (d && theirs.has(d.id) && run.foot && rules.foot) {
+		const world = kit.code.carsWorld(rules.foot.world, kit.cars, next.cars, d.id);
+		const beside = kit.code.leaveCar(d, kit.cars[d.id]!, world, rules.foot.tuning);
+		const foot = beside ?? { ...run.foot, vx: 0, vz: 0 };
+		next = { ...next, drive: null, foot, footBefore: foot };
+	}
+	if (next.mode?.carry && theirs.has(next.mode.carry.car))
+		next = { ...next, mode: uncarried(next.mode) };
+	if (next.hurled?.some((h) => theirs.has(h.car)))
+		next = { ...next, hurled: next.hurled.filter((h) => !theirs.has(h.car)) };
+	return next;
 }
 
 /**

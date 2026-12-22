@@ -78,15 +78,20 @@ const jaunt =
 		return v > 0.4 ? { foot: { forward: -1 } } : {};
 	};
 
-/** Walks to the car and presses the Use once it offers a seat. */
+/** Walks to the driver's door and presses the Use there (#1333: from the other side the car never starts). */
 const board =
 	(id: number) =>
 	(run: Run): Hands => {
 		const car = carIn(run, id);
 		if (run.drive || !run.foot || !car) return {};
-		if (driveOffer(run, rules) === 'in') return { use: true };
 		const { position: p, yaw } = run.foot;
-		const want = Math.atan2(car.x - p.x, car.z - p.z) - yaw;
+		const out = kit.cars[id]!.hw + 0.9;
+		const door = {
+			x: car.x - Math.cos(car.heading) * out,
+			z: car.z + Math.sin(car.heading) * out
+		};
+		if (apart(p, door) < 0.5 && driveOffer(run, rules) === 'in') return { use: true };
+		const want = Math.atan2(door.x - p.x, door.z - p.z) - yaw;
 		const turn = Math.atan2(Math.sin(want), Math.cos(want));
 		return { foot: { turn, forward: Math.abs(turn) < 0.3 ? 1 : 0 } };
 	};
@@ -193,7 +198,8 @@ describe('a car one player drives, on the other page (#2489)', () => {
 		driveAndLeave(s, s.a, s.b, 1);
 		s.a.hands = (r) => ({ use: !!r.drive });
 		s.b.hands = board(s.id);
-		s.run(900);
+		for (let i = 0; i < 900 && !s.b.run.drive; i++) s.run(1);
+		s.run(12);
 		expect(s.b.run.drive?.id).toBe(s.id);
 		expect(s.a.run.drive ?? null).toBeNull();
 		const { start, worst, copies, stopped } = driveAndLeave(s, s.b, s.a, 0);

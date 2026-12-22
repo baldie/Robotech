@@ -20,9 +20,10 @@ import type { Press } from '../messages';
  * it so and blink the craft out. 8 (#2348): a pilot's pose may carry
  * `stance`, which a version 7 room refuses at the door.
  * 9 (#2244): a pose and a parked craft carry `park`, the Guardian's planted
- * stance, and a snapshot packs it.
+ * stance, and a snapshot packs it. 10 (#2489): a pilot's pose may carry the
+ * car they sit in, and inputs and snapshots the cars nobody drives.
  */
-export const MP_VERSION = 9;
+export const MP_VERSION = 10;
 
 /** A seat's id in its room: 1, 2, ... in join order, never reused while the room lives. */
 export type SeatId = number;

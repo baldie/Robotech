@@ -18,6 +18,7 @@ import { PRESSES, type Press } from '../messages';
 import { SEAT_COLOURS } from './colour';
 import {
 	MP_VERSION,
+	type CarUp,
 	type Pose,
 	type RoomDown,
 	type RoomUp,
@@ -71,7 +72,34 @@ function pose(random: Random): Pose {
 		qy: Math.sin(h),
 		qz: 0,
 		qw: Math.cos(h),
-		...(parked && { parked })
+		...(parked && { parked }),
+		// Sat in a car (#2489), now and then.
+		...(body === 'pilot' && chance(random, 0.4) && { car: { ...carState(random), seat: 'driver' } })
+	};
+}
+
+/** A car's state (#2489), as a pose, an input and a snapshot carry it. */
+function carState(random: Random) {
+	return {
+		key: int(random, 1e12),
+		pitch: between(random, -0.3, 0.3),
+		roll: between(random, -0.3, 0.3),
+		lift: between(random, 0, 0.4),
+		health: between(random, 0, 7),
+		dead: chance(random, 0.2),
+		blown: chance(random, 0.1)
+	};
+}
+
+/** A car nobody drives (#2489), up. */
+function sharedCar(random: Random): CarUp {
+	return {
+		...carState(random),
+		x: between(random, -3000, 3000),
+		y: between(random, 0, 20),
+		z: between(random, -3000, 3000),
+		heading: between(random, -Math.PI, Math.PI),
+		rev: int(random, 1000)
 	};
 }
 
@@ -134,7 +162,12 @@ function goodUp(random: Random): RoomUp {
 	const records = Array.from({ length: int(random, RECORDS_MAX + 1) }, (_, i) =>
 		wireRecord(random, start + i)
 	);
-	return { kind: 'input', records, pose: chance(random, 0.8) ? pose(random) : null };
+	return {
+		kind: 'input',
+		records,
+		pose: chance(random, 0.8) ? pose(random) : null,
+		...(chance(random, 0.2) && { cars: [sharedCar(random)] })
+	};
 }
 
 function roster(random: Random): RosterEntry[] {
@@ -166,7 +199,8 @@ function goodDown(random: Random): RoomDown {
 	return {
 		kind: 'snap',
 		data: encodeSnap({ tick: int(random, 10_000), players }),
-		ack: chance(random, 0.2) ? null : int(random, 10_000)
+		ack: chance(random, 0.2) ? null : int(random, 10_000),
+		...(chance(random, 0.2) && { cars: [{ ...sharedCar(random), by: 1 }] })
 	};
 }
 

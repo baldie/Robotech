@@ -90,6 +90,8 @@ export function nearCars(
 		if (Math.abs(now.y - d.y) > 2) continue;
 		const m = moved?.find((c) => c.id === parked.id);
 		if (m) {
+			// Another player's (#2489) is passed through: they are never moved from here (#1788).
+			if (m.drivenBy !== undefined) continue;
 			out.push({ car: parked, at: m });
 			continue;
 		}

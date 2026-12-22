@@ -22,6 +22,7 @@ import {
 	type SeatId,
 	type WireRecord
 } from './messages';
+import { CARS_AGAIN, createRoomCars } from './cars';
 import { cleanChat, sayBucket, takeSay, type SayBucket } from './chat';
 import { phraseText } from './phrases';
 import { takeTyping, typingBucket } from './typing';
@@ -49,20 +50,6 @@ export interface RoomTick {
 	readonly reads: ReadonlyMap<SeatId, SeatRead>;
 }
 
-/** A car currently driven by a seat (#2216, OWN-11). */
-export interface DrivenCar {
-	readonly id: string;
-	readonly x: number;
-	readonly y: number;
-	readonly z: number;
-	readonly yaw: number;
-}
-
-/** A car parked when its driver left or was freed (#2216, OWN-11). */
-export interface ParkedCar extends DrivenCar {
-	readonly driver: SeatId | null;
-}
-
 export interface Room {
 	/** One message from a connection, checked at the door: a bad one is dropped. */
 	receive(conn: number, message: unknown): readonly Outgoing[];
@@ -79,10 +66,6 @@ export interface Room {
 	readonly seed: number | null;
 	/** Shared wall doors openness (0 shut .. 1 open), stepped on the 60 Hz tick (#2215). */
 	readonly doorsOpen: number;
-	/** Records which car a seat is driving so it can be parked driverless on leave (#2216, OWN-11). */
-	setDrivenCar(seat: SeatId, car: DrivenCar | null): void;
-	/** Cars parked driverless when their driver left or was freed (#2216, OWN-11). */
-	readonly parkedCars: readonly ParkedCar[];
 }
 
 export interface RoomOptions {
@@ -251,8 +234,8 @@ interface Seat {
 	holdUntil: number;
 	/** True once past the 2 s coast and waiting for reconnect (#2216). */
 	held: boolean;
-	/** Car currently driven by this seat, if any (#2216, OWN-11). */
-	drivenCar: DrivenCar | null;
+	/** The tick of the last pose whose cars were taken (#2489): an older message's are not. */
+	carsAt: number;
 	/** The seat's chat rate (#2239): one line a second, a burst of two. Quick phrases spend it too (#2240). */
 	sayBucket: SayBucket;
 	/** The seat's typing marker as the room last passed it on (#2240). */
@@ -272,7 +255,8 @@ export function createRoom(options: RoomOptions = {}): Room {
 	const idleKickTicks = options.idleKickTicks ?? IDLE_KICK_TICKS;
 	const seatsByConn = new Map<number, Seat>();
 	const seatsById = new Map<SeatId, Seat>();
-	const parkedCars: ParkedCar[] = [];
+	/** The cars the players moved, and who drives which (#2489). */
+	const cars = createRoomCars();
 	/** Each seat's parked craft as its poses last carried it: they carry it only when it changes (#1758). */
 	const parkedUp = createParkedMemory<SeatId>();
 	let ticks = 0;
@@ -304,10 +288,8 @@ export function createRoom(options: RoomOptions = {}): Room {
 		seatsById.delete(seat.id);
 		parkedUp.forget(seat.id);
 		if (breach) arrivalQueue = dropArrival(arrivalQueue, seat.id);
-		if (seat.drivenCar) {
-			parkedCars.push({ ...seat.drivenCar, driver: null });
-			seat.drivenCar = null;
-		}
+		// A car it drove stands where it stopped, nobody in it (#2216 OWN-11, #2489).
+		cars.leave(seat.id);
 		return tellOthers(null);
 	};
 	const dropConn = (conn: number): Outgoing[] => {
@@ -412,7 +394,9 @@ export function createRoom(options: RoomOptions = {}): Room {
 				// The first seed heard is the room's for its life (#1753), host gone or not.
 				if (seed === null && message.seed !== undefined && (seatsById.size < most || seat))
 					seed = message.seed;
-				if (seat)
+				if (seat) {
+					// Welcomed again, the page forgets the cars it knew (#2489): it is told of every one.
+					cars.join(seat.id);
 					return [
 						// Seated again, the page starts as not typing (#2240): so does the room.
 						...stopTyping(seat),
@@ -429,6 +413,7 @@ export function createRoom(options: RoomOptions = {}): Room {
 							}
 						}
 					];
+				}
 				// Token reclaim: token decides who gets a held seat back, never the name (#2216).
 				if (message.token !== undefined) {
 					const heldSeat = [...seatsById.values()].find(
@@ -442,6 +427,8 @@ export function createRoom(options: RoomOptions = {}): Room {
 						heldSeat.heard = ticks;
 						heldSeat.lastActiveTick = ticks;
 						heldSeat.idleWarned = false;
+						// The page may have loaded afresh (#2489): it is told of every car again.
+						cars.join(heldSeat.id);
 						seatsByConn.set(conn, heldSeat);
 						return [
 							{
@@ -488,13 +475,14 @@ export function createRoom(options: RoomOptions = {}): Room {
 					coastUntil: 0,
 					holdUntil: 0,
 					held: false,
-					drivenCar: null,
+					carsAt: -1,
 					sayBucket: sayBucket(ticks),
 					typing: false,
 					typingBucket: typingBucket(ticks)
 				};
 				seatsByConn.set(conn, created);
 				seatsById.set(id, created);
+				cars.join(id);
 				let arriveDelayMs: number | undefined;
 				if (breach) {
 					const enq = enqueueArrival(arrivalQueue, id, ticks);
@@ -547,7 +535,12 @@ export function createRoom(options: RoomOptions = {}): Room {
 			while (seat.queue.length > QUEUE_MOST) skip(seat);
 			const pose = message.pose;
 			if (pose && (!seat.pose || pose.tick > seat.pose.tick))
-				seat.pose = parkedUp.fill(seat.id, pose);
+				seat.pose = cars.pose(seat.id, parkedUp.fill(seat.id, pose));
+			// Cars it changed (#2489): from its newest pose on, so a late message undoes nothing.
+			if (pose && message.cars && pose.tick >= seat.carsAt) {
+				seat.carsAt = pose.tick;
+				cars.up(seat.id, message.cars);
+			}
 			return [];
 		},
 		leave: dropConn,
@@ -615,9 +608,11 @@ export function createRoom(options: RoomOptions = {}): Room {
 						pose: s.parkedDown.wire(s.pose!, (snaps + s.id) % PARKED_AGAIN === 0)
 					}));
 				const data = encodeSnap({ tick: ticks, players });
+				if (snaps % CARS_AGAIN === 0) cars.again();
 				const alarms = pendingAlarms.length > 0 ? pendingAlarms : undefined;
 				pendingAlarms = [];
-				for (const seat of seatsByConn.values())
+				for (const seat of seatsByConn.values()) {
+					const told = cars.down(seat.id);
 					out.push({
 						to: seat.conn!,
 						message: {
@@ -625,9 +620,11 @@ export function createRoom(options: RoomOptions = {}): Room {
 							data,
 							ack: seat.ack,
 							...(breach ? { doors: doorsOpen } : {}),
-							...(alarms ? { alarms } : {})
+							...(alarms ? { alarms } : {}),
+							...(told.length ? { cars: told } : {})
 						}
 					});
+				}
 			}
 			return { tick: ticks, out, reads };
 		},
@@ -642,13 +639,6 @@ export function createRoom(options: RoomOptions = {}): Room {
 		},
 		get doorsOpen() {
 			return doorsOpen;
-		},
-		setDrivenCar(id, car) {
-			const seat = seatsById.get(id);
-			if (seat) seat.drivenCar = car;
-		},
-		get parkedCars() {
-			return parkedCars;
 		},
 		queued: (id) => seatsById.get(id)?.queue.length ?? 0,
 		acked: (id) => seatsById.get(id)?.ack ?? null

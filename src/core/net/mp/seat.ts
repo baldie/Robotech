@@ -9,6 +9,7 @@ import type { FlightState } from '../../flight/model';
 import type { ModeState } from '../../guardian/mode';
 import type { Drive, ParkedCar } from '../../drive';
 import type { Pilot } from '../../onfoot/pilot';
+import { rideOf } from './cars';
 import type { PilotStance, Pose } from './messages';
 
 /** The Fighter, no transform under way. */
@@ -37,9 +38,10 @@ export function seatPose(
 	seat: SeatSource,
 	tick: number,
 	/** The city's drivable cars (`rules.drive.cars`), to name the one driven. */
-	_cars: readonly ParkedCar[] = []
+	cars: readonly ParkedCar[] = []
 ): Pose {
 	const foot = seat.foot;
+	const car = seat.drive ? rideOf(seat.drive, cars) : undefined;
 	const { position: p, orientation: q } = seat.craft;
 	const m = seat.mode;
 	// The legs' planted stance too (#2244): the feet the other page draws on the street.
@@ -60,7 +62,8 @@ export function seatPose(
 			qz: 0,
 			qw: Math.cos(half),
 			parked: { ...form, x: p.x, y: p.y, z: p.z, qx: q.x, qy: q.y, qz: q.z, qw: q.w },
-			...stanceOf(foot)
+			// Sat in a car (#2489), the car's is the whole of it.
+			...(car ? { car } : stanceOf(foot))
 		};
 	}
 	return {

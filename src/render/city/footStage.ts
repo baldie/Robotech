@@ -76,7 +76,8 @@ import type { CeilingLights } from '../../core/city/ceilingLights';
 import type { CityLook } from './looks';
 import { createPickupView, PICKUP_SLOTS, type PickupView } from './pickupView';
 import { dollScale } from '../../core/economy/dolls';
-import { createPilotView, type PilotPose, type PilotView } from './pilotView';
+import { createPilotView, type PilotView } from './pilotView';
+import { seatedPose, type CarSeatPose } from './seatedPose';
 import type { PilotModel } from '../../core/onfoot/pilotModel';
 import type { Livery } from '../../core/livery/livery';
 import {
@@ -110,36 +111,6 @@ export const FRAME_MS = { desktop: 3, lowPower: 2 } as const;
 
 /** Protoculture out on a fallen building's rubble (#531) is drawn within this (m) of the pilot. */
 const LOOSE_REACH = 40;
-
-/** The seat the pilot sits in (#1333): which, and where in the car's frame (core/drive seatSpot). */
-export interface CarSeatPose {
-	readonly seat: 'driver' | 'passenger';
-	readonly right: number;
-	readonly up: number;
-	readonly ahead: number;
-}
-
-/** The pilot sat in the car (#1333): the seat's spot turned to the car's heading from its middle (x, y, z). */
-export function seatedPose(
-	x: number,
-	y: number,
-	z: number,
-	facing: number,
-	seat: CarSeatPose
-): PilotPose {
-	// The car's right is (cos, -sin), its nose (sin, cos): core/drive carDistance's frame.
-	const c = Math.cos(facing),
-		s = Math.sin(facing);
-	return {
-		x: x + c * seat.right + s * seat.ahead,
-		y: y + seat.up,
-		z: z - s * seat.right + c * seat.ahead,
-		facing,
-		stride: 0,
-		gait: 0,
-		seat: seat.seat
-	};
-}
 
 export interface FootStageOptions {
 	readonly offices?: boolean;

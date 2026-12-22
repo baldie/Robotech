@@ -19,7 +19,10 @@ import type { Scene } from '@babylonjs/core/scene';
 import '@babylonjs/loaders/glTF/2.0/index.js';
 import { CRAFTS, PLAYER_CRAFT } from '../../core/craft';
 import type { Vec3 } from '../../core/math';
+import { seatSpot } from '../../core/drive/drive';
+import type { RunAct } from '../../core/net/acts';
 import type { InputRecord } from '../../core/net/messages';
+import { carId, drawnCars, type CarWorld } from '../../core/net/mp/cars';
 import {
 	createMpClient,
 	type ChatLine,
@@ -52,7 +55,7 @@ import { createBubbles } from './bubbles';
 import { createNameTags } from './nameTags';
 import { pickPipe } from './pipe';
 import { castingCopy, createRemoteSeats, tagLift, type CraftCopy } from './remoteCraft';
-import { createRemotePilot } from './remotePilot';
+import { createRemotePilot, type SeatOf } from './remotePilot';
 
 /** The legs at rest: a remote seat's walk does not cross the wire yet (#1644). */
 const STILL = { right: 0, left: 0, bob: 0 } as const;
@@ -70,9 +73,20 @@ export interface ChatFeed {
 	readonly muted?: ReadonlySet<SeatId>;
 }
 
+/** What of the page's run its cars are read from (#2489), and the city's drivable cars, by id. */
+type Cars = Omit<CarWorld, 'stock'>;
+type Stock = CarWorld['stock'] | undefined;
+
 export interface MpTabs {
 	/** After each fixed step: the record it took and the run after it (its craft and its pilot on foot). */
-	step(record: InputRecord | null, seat: SeatSource, tick: number): void;
+	step(record: InputRecord | null, seat: SeatSource & Cars, tick: number, stock: Stock): void;
+	/**
+	 * Before each fixed step (#2489): what the page's run has not heard of the
+	 * cars the others moved or drive, to apply to it; null for nothing.
+	 */
+	cars(run: Cars, stock: Stock): RunAct | null;
+	/** Each frame: the run's moved cars, one another player drives where they are drawn at `nowMs` (#2489). */
+	drawnCars(nowMs: number, cars: Cars['cars'], stock: Stock): Cars['cars'];
 	/**
 	 * Each frame: the other players drawn at render time `nowMs`, as `sight`
 	 * allows (#1771: nobody below in a hangar, and nobody at all from below).
@@ -357,10 +371,16 @@ export function startMpTabs(
 		};
 	});
 	// The pilot on foot (remotePilot.ts): a remote view in the seat's colour (#1737).
+	/** The city's drivable cars, as the last step had them, and where in one its pilot sits (#2489). */
+	let parked: CarWorld['stock'] = [];
+	const seatOf: SeatOf = (car) => {
+		const of = parked[carId(parked, car.key) ?? -1];
+		return of ? { seat: car.seat, ...seatSpot(of, car.seat) } : null;
+	};
 	/** Whether a pilot's load is watched or has been: the notice says a failure once. */
 	let pilotWatched = false;
 	function makePilot(colour: string): CraftCopy {
-		const pilot = createRemotePilot(scene, colour);
+		const pilot = createRemotePilot(scene, colour, seatOf);
 		const { view } = pilot;
 		let gone = false;
 		if (!pilotWatched) {
@@ -393,7 +413,8 @@ export function startMpTabs(
 	let firstFrameDone = false;
 	return {
 		client,
-		step(record, seat, tick) {
+		step(record, seat, tick, stock = []) {
+			parked = stock;
 			if (scripted) {
 				const at = seat.craft.position;
 				player.x = at.x;
@@ -403,7 +424,16 @@ export function startMpTabs(
 				return;
 			}
 			if (!client || !record) return;
-			client.send(record, seatPose(seat, tick));
+			const { drive, cars } = seat;
+			client.send(record, seatPose(seat, tick, stock), { drive, cars, stock });
+		},
+		cars(run, stock) {
+			if (!client || !stock) return null;
+			return client.carsAct({ drive: run.drive, cars: run.cars, stock });
+		},
+		drawnCars(nowMs, cars, stock) {
+			if (!client || !stock || !cars?.length || host?.link.open === false) return cars;
+			return drawnCars(cars, client.remotes(nowMs), stock);
 		},
 		draw(nowMs, project, sight, eye) {
 			if (!client && !scripted) return;

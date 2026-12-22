@@ -13,7 +13,7 @@
 import type { RunAct } from '../acts';
 import type { InputRecord } from '../messages';
 import { PAPER_WHITE } from '../radarMark';
-import type { CarWorld } from './cars';
+import { createPageCars, type CarWorld } from './cars';
 import { LOG_LINES } from './chat';
 import { createPoseTrack, type PoseTrack } from './interp';
 import {
@@ -210,6 +210,12 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 	let messages = 0;
 	/** And comes down the same way: each seat's last one, filled back in (#1758). */
 	const parkedDown = createParkedMemory<SeatId>();
+	/** The shared cars (#2489): what the room says of them, and what this page's run changed. */
+	const shared = createPageCars();
+	const wireCars = () => {
+		const cars = pose ? shared.up() : [];
+		return cars.length ? { cars } : {};
+	};
 	const wirePose = (due: boolean) => pose && parkedUp.wire(pose, due);
 	const send = (m: RoomUp) => {
 		if (link.open) link.send(m);
@@ -231,7 +237,8 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 		send({
 			kind: 'input',
 			records: [...repeats, ...records],
-			pose: wirePose(messages++ % PARKED_AGAIN === 0)
+			pose: wirePose(messages++ % PARKED_AGAIN === 0),
+			...wireCars()
 		});
 		unacked.push(...records);
 		if (unacked.length > UNACKED_MOST) unacked = unacked.slice(-UNACKED_MOST);
@@ -253,6 +260,7 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 				if (m.token !== undefined) token = m.token;
 				// A new seat knows nothing parked: the next pose carries it.
 				parkedUp.reset();
+				shared.reset();
 				// Nor anyone typing (#2240): the room tells this page afresh, and forgot its own.
 				typingUp.reset();
 				typers.clear();
@@ -309,6 +317,7 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 						tracks.delete(id);
 						latest.delete(id);
 						parkedDown.forget(id);
+						shared.gone(id);
 					}
 				return;
 			case 'refused':
@@ -326,6 +335,8 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 				if (m.alarms) for (const alarm of m.alarms) options.onAlarm?.(alarm);
 				const snap = decodeSnap(m.data);
 				if (!snap) return;
+				shared.poses(snap.players, you);
+				if (m.cars) shared.heard(m.cars, you);
 				for (const p of snap.players) {
 					if (p.id === you) continue;
 					const whole = parkedDown.fill(p.id, p.pose);
@@ -369,15 +380,16 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 		get arriveDelayMs() {
 			return arriveDelayMs;
 		},
-		send(record, at) {
+		send(record, at, cars) {
 			idleWarning = null;
 			batch.push(toWire(record));
 			if (at) pose = at;
+			if (cars) shared.stepped(cars);
 			if (batch.length < RECORDS_A_MESSAGE) return;
 			input(batch);
 			batch = [];
 		},
-		carsAct: () => null,
+		carsAct: (world) => shared.act(world),
 		// With the latest pose (#1607): a seat the room let go comes back where it was, not invisible until it moves.
 		keepAlive: () => input([]),
 		suspend: () => send({ kind: 'suspend' }),

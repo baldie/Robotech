@@ -475,7 +475,7 @@ One window, opened by choosing a world on the title (6.1): the name and colour f
 - **A hidden tab** sends `suspend` (the stick lets go) and the craft stays in the world, as with the menu open. If the socket then drops, the hold above applies.
 - **Leaving and coming back** to the same world inside the same wave gives the same seat state: a player who was MIA is still MIA (section 8.2). The token decides, not the name.
 - **Idle**: no input for 3 minutes frees the seat, with a warning line at 2:30.
-- **A driven car is parked on leave** (#1942 audit, OWN-11; phase 2): a player who leaves or is freed while driving leaves the car parked where it stopped, with no driver.
+- **A driven car is parked on leave** (#1942 audit, OWN-11; phase 2): a player who leaves or is freed while driving leaves the car parked where it stopped, with no driver. *Done in the relay with #2489 (`core/net/mp/cars`): a driven car rides its driver's pose, the room keeps every moved car nobody drives, and the first in a car has it.*
 
 ## 7. In the world
 
