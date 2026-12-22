@@ -695,6 +695,7 @@ body[data-prompts] :is(#repair-radial, #use-hold) .say {
 	color: #000;
 }
 /* Reload to apply (#255): shows only while a change waits, lit to be seen. */
+#settings #graphics-reload:not(:focus-visible),
 #settings #experiments-reload:not(:focus-visible),
 #settings #dev-reload:not(:focus-visible) {
 	color: var(--ui-amber);
