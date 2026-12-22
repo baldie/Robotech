@@ -46,4 +46,8 @@ describe('checkFlight (#2645)', () => {
 			/mouse wheel did not move the throttle/
 		);
 	});
+
+	it('says so when rendering stops as the throttle eases off', async () => {
+		expect(await checkFlight(craft({ speed: 200, stalls: true }))).toMatch(/Rendering stalled/);
+	});
 });
