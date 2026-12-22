@@ -35,6 +35,9 @@ import { diorama } from '../../core/arrival/diorama';
 import type { BreachCut } from '../city';
 import { cityHaze } from '../city/hazePlugin';
 import { noShadow } from '../shadowPolicy';
+import { pickAirRush } from '../../core/waves/airRush';
+import { createAirRushView, type AirRushView } from './airRushView';
+import { prefersReducedMotion } from '../motes';
 
 export interface ArrivalCity {
 	readonly city: CityBiome;
@@ -62,6 +65,8 @@ export interface ArrivalCity {
 	 * as `open` says. A replay's empty list takes them all away.
 	 */
 	holes(holes: readonly CeilingBreach[], open: readonly boolean[], dtMs: number): void;
+	/** The dust and paper a raid's hole sucks out (#2583, Experimental); null when off, or with reduced motion. */
+	readonly airRush: AirRushView | null;
 }
 
 /** The hold's wall cut out in `breach`'s opening (#1398): the mouth of the box behind it. */
@@ -252,6 +257,10 @@ export function loadArrivalCity(
 		return plate;
 	});
 	const own: Mesh[] = [...city.view.meshes, hole, ...(doorSpace ? [doorSpace] : [])];
+	const airRush =
+		pickAirRush(search) && !prefersReducedMotion()
+			? createAirRushView(scene, options.lowPower)
+			: null;
 	const show = (on: boolean) => {
 		for (const mesh of own) mesh.setEnabled(on);
 		// The doors show as far as they are shut.
@@ -270,6 +279,7 @@ export function loadArrivalCity(
 		breach,
 		hall: city.sim.hall,
 		route: city.sim.route,
+		airRush,
 		show,
 		frame(arrival) {
 			const t = arrival && debrisClock(arrival);

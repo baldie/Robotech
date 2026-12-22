@@ -133,6 +133,7 @@ import { doorsWanted } from './core/arrival/doors';
 import { openHoles, RAID, raidCut, raidView, shotHoles, shutterWanted } from './core/waves/raid';
 import { bossMoment, FLIGHT, pickBossZoom } from './core/waves/flight';
 import { shutterSlams, slamFalloff } from './core/audio/raidShutter';
+import { airRushing, pickAirRush, stepAirRush, type AirRush } from './core/waves/airRush';
 import { createLetterbox } from './ui/hud/letterbox';
 import { createArrivalFlow } from './core/arrival/flow';
 import type { CityBiome } from './render/city/biome';
@@ -289,6 +290,7 @@ import { LANDING_FULL, pickJumpSfx } from './core/audio/steps';
 import type { DoorAudio } from './ui/doorAudio';
 import type { BlastDoorAudio } from './ui/blastDoorAudio';
 import type { LiftDeckAudio } from './ui/liftDeckAudio';
+import type { AirRushAudio } from './ui/airRushAudio';
 import type { Quat, Vec3 } from './core/math';
 import type { Ear } from './core/audio/intruder';
 import { buildingEvent, impactEvent, pickImpactSound } from './core/audio/city';
@@ -2431,6 +2433,11 @@ let liftDeckAudio: LiftDeckAudio | null = null;
 let liftDeckAsked = false;
 // Whether each raid hole's shutter was wanted open last frame (#834): a slam sounds as one shuts (#850).
 let shuttersOpen: readonly boolean[] = [];
+// Air rushing out of the last raid's hole (#2583, Options > Experimental): `?airrush=on`, `view`.
+const airRushOn = pickAirRush(search);
+let airRush: AirRush | null = null;
+let airRushAudio: AirRushAudio | null = null;
+let airRushAsked = false;
 /** A broken pane's glitter this near (m) a foot crunches under it. */
 const GLASS_UNDERFOOT_M = 0.6;
 /**
@@ -4999,6 +5006,30 @@ engine.runRenderLoop(() => {
 			engineSound.film.shutterSlam(slamFalloff(d), alarmVoice(at, ear).pan);
 		}
 		shuttersOpen = wanted;
+		if (airRushOn) {
+			airRush = stepAirRush(airRush, run.raid, wanted, fxClock, !!run.waves?.over);
+			if (airRush && !airRushAsked) {
+				airRushAsked = true;
+				void import('./ui/airRushAudio')
+					.then(({ createAirRushAudio }) => {
+						airRushAudio = createAirRushAudio(engineSound);
+					})
+					.catch((error: unknown) => console.error('Air rush sound could not load', error));
+			}
+			const howls = airRush && ear && !frozen && !paused && airRushing(airRush, fxClock);
+			const at = howls ? airRush!.hole.hole : null;
+			airRushAudio?.frame(
+				at ? slamFalloff(Math.hypot(at.x - ear!.eye.x, at.y - ear!.eye.y, at.z - ear!.eye.z)) : 0,
+				at ? alarmVoice(at, ear).pan : 0
+			);
+			// For a headless check (#2583): the air is going out.
+			document.body.dataset['airRush'] = howls ? 'on' : 'off';
+		}
+	} else if (airRush) {
+		// Out of the city (Restart pass): the rush, and its howl, stay behind (#2583).
+		airRush = null;
+		airRushAudio?.frame(0, 0);
+		document.body.dataset['airRush'] = 'off';
 	}
 	// The HUD rides the descent hidden and powers up at the handover, as it
 	// does off the catapult (ui/intro.css, #180).
@@ -5409,8 +5440,9 @@ engine.runRenderLoop(() => {
 	}
 	gunView.frame(frozen || paused ? 0 : fxDt, eyeNow, pixelAngle());
 	intruderGunView.frame(frozen || paused ? 0 : fxDt, eyeNow, pixelAngle());
-	bigBoom?.view.frame(fxClock, eyeNow);
-	bigBoom?.smallView.frame(fxClock, eyeNow);
+	bigBoom?.view.frame(fxClock, eyeNow, airRush);
+	arrivalCity?.airRush?.frame(airRush, fxClock, eyeNow);
+	bigBoom?.smallView.frame(fxClock, eyeNow, airRush);
 	// Capture and test only (#797): `?boomat=<metres>` sets off one boom that far ahead of the eye.
 	if (boomAt > 0 && run.clock >= 500) {
 		const { eye: e, target: t } = view;
