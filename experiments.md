@@ -657,3 +657,4 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Liveness: Mach mach-data 05:52Z, Lark lark-data 04:34Z (night pace 3 h). Bug loop unknown from here. Nothing to flag.
 - Pace: pace.json unchanged (changed_at 2026-12-21T19:25Z, refresh due by 2026-12-22T19:25Z).
 2026-12-22T06:20Z | State | active | H8-review-carry/1 | judge >= 2026-12-22T06:58Z and ~15 merges; H7 recount at 30 Sonnet PRs
+- 2026-12-22T06:22Z: metrics.jsonl lines 90, 92, 96 and 99 are stray "[exited with code 0]" text from earlier runs, not snapshots. Left in place (history is never deleted); parsers must skip them.
