@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { carOverlaps, dressCity, entryAprons, parkedCars } from './dressing';
+import { carOverlaps, deckCars, dressCity, entryAprons, parkedCars } from './dressing';
 import {
 	evacuate,
 	MAX_THINGS_PER_BLOCK,
@@ -152,6 +152,34 @@ describe('evacuate (#336)', () => {
 		}
 		expect(onDeck).toBeGreaterThan(0);
 		expect(offenders).toEqual([]);
+	});
+
+	it('faces the highway’s jam the way the abandoned cars on its side of the road face (#2545)', () => {
+		for (const { seed, layout, full, lite } of runs) {
+			const hw = layout.highway!;
+			// The side of the road each car on the deck keeps to, looking the way it faces.
+			const sides = (cars: readonly { x: number; y: number; z: number; yaw: number }[]) =>
+				cars
+					.filter((c) => Math.abs(c.y - hw.y) < 0.01)
+					.map((c) => {
+						const s = hw.spans.find((q) => {
+							const dx = c.x - q.x,
+								dz = c.z - q.z;
+							const along = dx * Math.sin(q.yaw) + dz * Math.cos(q.yaw);
+							const across = dx * Math.cos(q.yaw) - dz * Math.sin(q.yaw);
+							return Math.abs(along) <= q.length / 2 + 0.01 && Math.abs(across) <= hw.width / 2;
+						})!;
+						const across = (c.x - s.x) * Math.cos(s.yaw) - (c.z - s.z) * Math.sin(s.yaw);
+						return across * Math.cos(c.yaw - s.yaw) > 0 ? 'right' : 'left';
+					});
+			const abandoned = new Set(sides(deckCars(layout)));
+			expect(abandoned.size, `seed ${seed}: the abandoned cars keep to one side`).toBe(1);
+			for (const e of [full, lite]) {
+				const jam = sides(e.cars);
+				expect(jam.length, `seed ${seed}`).toBeGreaterThanOrEqual(3);
+				expect(new Set(jam), `seed ${seed}: the jam keeps to theirs`).toEqual(abandoned);
+			}
+		}
 	});
 
 	it('leaves a few things a block, none in a building, on a ramp or on a lamp, and fewer on a phone', () => {
