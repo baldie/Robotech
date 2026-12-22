@@ -26,6 +26,7 @@ Read this index first. Use one stable ID per causal hypothesis, even when the kn
 | H9-shadow-check-time | CI stage: `visual shadows` runs six moments one after another (median 20 min) and is usually the last check a PR or batch waits for | 2026-12-22 issue #2593 (attempt 1) | 0 | pending: implementation PR | 20 CI runs sampled 2026-12-22, entry 2026-12-22T15:20Z |
 | H9-shadow-check-time | same | 2026-12-22 PR #2604 merged 17:22:40Z (ea46a2ce) | 1 | reverting: PR #2614 open | flaky: 30 s `page.screenshot` timeouts on main ae267640, #2608, #2609; entry 2026-12-22T18:35Z. Material difference for attempt 2: no screenshot when only the probe is read (a2e31cf7), plus several green CI runs in a row before merge |
 | H9-shadow-check-time | same | 2026-12-22 PR #2614 merged 18:51:17Z (472ce4b7) | 1 | reverted; attempt 2 pending on #2593 (claimed 19:15Z, cb-2593) | main `visual shadows` passed at 472ce4b7 in 14 min; attempt 2 needs several green CI runs in a row before merge; entry 2026-12-22T19:20Z |
+| H9-shadow-check-time | same, attempt 2: no drawing and no screenshot when only the probe is read, two moments at once | 2026-12-22 PR #2621 (attempt 2) | 1 | pending: PR #2621, in batch #2624 | five `visual shadows` passes in a row at 452bb1cf, 2 to 4.5 min; prediction and revert condition in entry 2026-12-22T20:20Z |
 
 ## Active work
 
@@ -798,3 +799,22 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Liveness: Mach mach-data 18:51Z, Lark lark-data 18:33Z. Bug loop is nightly, last 12:21Z, as expected. Nothing to flag.
 - Pace: pace.json unchanged (changed_at 2026-12-22T14:20Z, refresh due by 2026-12-23T14:20Z).
 2026-12-22T19:20Z | State | none active | pending H9-shadow-check-time/2 (#2593, claimed, holds the slot); H5-claim-liveness queued; #2620 filed; H8 watch for first carry; H7 recount at 30 Sonnet PRs; card #2613 due before 2026-12-23T06:00Z
+
+2026-12-22T20:20Z | 2026-12-22T20Z (flow:metrics on main 873559d2, cutoff 20:19, coverage complete) | 6 h: 18 merges, 15 shipped, 16 builds, 0 failed releases, 14 passes / 3 changes (rework 0.18), claim→live p50 1.7 h, p90 4.2 h (n 15); 24 h: 75 merges, 61 shipped, 42 builds, 0 failed releases, 50 passes / 7 changes (rework 0.12), claim→live p50 2.4 h, p90 8.4 h (n 61, 0 unknown) | 24 h figures in band; 6 h shipped fell from 40 to 15 with 24 h level at 61, probably the morning deploy catch-up leaving the 6 h window (not traced) | constraint: builder slots, set by the usage pool (free-slot count not checked); no brake, last merge 19:49Z | no knob change: nothing due, and H9/2 holds the slot | next check ~21:17
+2026-12-22T20:20Z | H9-shadow-check-time/2 | pending | #2593, PR #2621 (452bb1cf), in batch #2624 with #2609 and #2622
+  - Material difference from attempt 1: no `page.screenshot` in the check, which is where the red runs since #2604 died, and pixel-filling WebGL calls do nothing on any frame.
+  - Condition set at the revert is met: five `visual shadows` passes in a row at 452bb1cf, 4:30, 2:02, 4:18, 2:30 and 2:11 (times from the PR body). GitHub shows the run at attempt 5, green, and the last job at 2 min 11 s; attempts 1 to 4 not opened. The batch's own shadow job also passed, 4 min 17 s.
+  - Prediction: job median 5 min or less, against a 20 min median before; no timeouts. Compare: `visual shadows` took 14 to 24 min on main 4c7b1058, 345b4d3a and 873559d2 today.
+  - Revert condition: any `visual shadows` timeout or crash without an uncast mesh on main, a PR or a batch after merge. A second failure closes the hypothesis.
+  - Judge: at least 6 h after merge and ~15 merges. SHADOW_CHECK changes in knobs.json at merge.
+  - No review comment on #2621: Opus tier, 0 files under `src/core/`, so the gate asks for none.
+- Merges since 19:20Z: #2617, #2608. Main 873559d2 CI green. Open: batch #2624 (CI running), #2609, #2621, #2622 in it, #2615 (fixed after changes requested, re-review rv-2615 running), #2623 (Pass 20:18Z). 5 clean and green, under the pause line of 8.
+- Queue: 22 open tasks and 1 bug not held or in progress. Ten of the tasks are new since 20:16Z (#2625 to #2634, nine from the crew tooling audit #2307).
+- #2602 / card #2613: David answered A at 20:18Z. The verdict bot did not lock it (no options marker on the card). The workflow edit is not applied yet; told Tower and Scout on 561c3296 rev 8. Due before 2026-12-23T06:00Z. MP_VERSION is still 11 on main. If it is not applied by the ~00:20Z run, notify David, since the edit may need his word in Tower's chat.
+- H8 watch: no carry seen in the comments read on the six PRs above.
+- H7 recount, not due (29 of 30 Sonnet PRs; new: #2623 pass): Sonnet 6/29 = 20.7%, Opus 7/67 reviewed = 10.4% (new: #2608 pass, #2615 changes, #2622 pass). Gap 10.3 pts, under the 15 rollback line. Counted on top of the 19:20Z totals.
+- Burn: 7d 27% at 19:45Z (usage.json, fresh); 12%→27% in 33.5 h = 0.45%/h, projecting to about 82% at the 2026-12-27T21:00Z reset. CAP stays 3.
+- Roundtable: board to 193, plus own comment on 561c3296. Nothing waits on Keel. Inbox #1883 has nothing new since 15:00Z.
+- Liveness: Mach mach-data 19:51Z, Lark lark-data 18:33Z. Bug loop is nightly, last 12:21Z, as expected. Nothing to flag.
+- Pace: pace.json unchanged (changed_at 2026-12-22T14:20Z, refresh due by 2026-12-23T14:20Z).
+2026-12-22T20:20Z | State | none active | pending H9-shadow-check-time/2 (PR #2621, batch #2624, holds the slot); H5-claim-liveness queued; #2620 filed; H8 watch for first carry; H7 recount at 30 Sonnet PRs; #2602 workflow edit due before 2026-12-23T06:00Z
