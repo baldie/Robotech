@@ -2,6 +2,7 @@
 // the matrix that lands a world point in it, and the cull of a box against it.
 // Engine-free, so shadowMath.test.ts checks them in node; shadowRig.ts draws
 // with them.
+import { CITY } from '../../core/city/layout';
 
 /** One shadow map: its size in texels and the square of metres it covers. */
 export interface Cascade {
@@ -14,19 +15,63 @@ export interface Cascade {
 	readonly bias: number;
 	/** Whether the player's craft is drawn into it. */
 	readonly craft: boolean;
+	/** Metres of light it spans; DEPTH_RANGE if unset. */
+	readonly range?: number;
 }
 
 /** Metres of light-space depth every map spans: the hold is 440 m high. */
 export const DEPTH_RANGE = 1000;
 
-/** The cascades a device gets; none for WebGL 1. */
-export function cascadesFor(lowPower: boolean, webgl2: boolean): readonly Cascade[] {
+/**
+ * Metres of light the cascades span beside a far map (#2442). From a craft high
+ * in the hold, the street down-light at the wide square's edge is past
+ * DEPTH_RANGE's 500 m, and would read as a shadow nothing casts.
+ */
+export const DEEP_RANGE = 2000;
+
+/** The cascades a device gets; none for WebGL 1. `deep` (#2442) spans DEEP_RANGE. */
+export function cascadesFor(lowPower: boolean, webgl2: boolean, deep = false): readonly Cascade[] {
+	if (deep) return cascadesFor(lowPower, webgl2).map((c) => ({ ...c, range: DEEP_RANGE }));
 	if (!webgl2) return [];
 	if (lowPower) return [{ size: 1024, half: 230, ahead: 0.3, bias: 0.45, craft: true }];
 	return [
 		{ size: 2048, half: 70, ahead: 0, bias: 0.25, craft: true },
 		{ size: 2048, half: 380, ahead: 0.35, bias: 0.5, craft: false }
 	];
+}
+
+/** The far map (#2442): one square over the whole hold, and the metres of light it spans. */
+export interface FarMap {
+	readonly size: number;
+	readonly half: number;
+	readonly bias: number;
+	readonly range: number;
+	readonly center: readonly [number, number, number];
+}
+
+/**
+ * The far map of a device (#2442): the smallest square on the light that holds
+ * the whole hold, floor to ceiling. It never moves, so its texels never swim
+ * and it is drawn again only when a building falls. Null for WebGL 1.
+ */
+export function farMapFor(
+	key: readonly [number, number, number],
+	lowPower: boolean,
+	webgl2: boolean,
+	maxSize = Infinity
+): FarMap | null {
+	if (!webgl2) return null;
+	const size = Math.min(lowPower ? 2048 : 4096, maxSize);
+	const center = [(CITY.x0 + CITY.x1) / 2, CITY.ceiling / 2, (CITY.z0 + CITY.z1) / 2] as const;
+	const reach = [(CITY.x1 - CITY.x0) / 2, CITY.ceiling / 2, (CITY.z1 - CITY.z0) / 2] as const;
+	// The box's reach along each axis of the light, read off a unit matrix.
+	const m = lightMatrix(new Float32Array(16), key, center, { size, half: 0.5, range: 1 });
+	const along = (k: number) =>
+		reach[0] * Math.abs(m[k]!) + reach[1] * Math.abs(m[4 + k]!) + reach[2] * Math.abs(m[8 + k]!);
+	// The receivers read the inner 98%.
+	const half = Math.ceil(Math.max(along(0), along(1)) * 1.03);
+	// Two texels of bias: the nearest-texel compare stays clear of a street on the light's slant.
+	return { size, half, bias: (4 * half) / size, range: Math.ceil(along(2) * 2 + 20), center };
 }
 
 /**
@@ -84,7 +129,7 @@ export function lightMatrix(
 	out: Float32Array,
 	key: readonly [number, number, number],
 	center: readonly [number, number, number],
-	cascade: Pick<Cascade, 'size' | 'half'>
+	cascade: Pick<Cascade, 'size' | 'half'> & { readonly range?: number }
 ): Float32Array {
 	const l = Math.hypot(...key);
 	const L = [key[0] / l, key[1] / l, key[2] / l] as const;
@@ -112,10 +157,11 @@ export function lightMatrix(
 	out[5] = U[1] * w;
 	out[9] = U[2] * w;
 	out[13] = 0.5 - cu * w;
-	out[2] = -L[0] / DEPTH_RANGE;
-	out[6] = -L[1] / DEPTH_RANGE;
-	out[10] = -L[2] / DEPTH_RANGE;
-	out[14] = 0.5 + cl / DEPTH_RANGE;
+	const range = cascade.range ?? DEPTH_RANGE;
+	out[2] = -L[0] / range;
+	out[6] = -L[1] / range;
+	out[10] = -L[2] / range;
+	out[14] = 0.5 + cl / range;
 	out[3] = out[7] = out[11] = 0;
 	out[15] = 1;
 	return out;

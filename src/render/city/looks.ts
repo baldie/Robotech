@@ -38,6 +38,12 @@ export interface CityLook {
 	readonly atmosphere?: Atmosphere;
 	/** City outlines (#2249, sheen.ts, standard in the city since #2414): the ink thins and cools with distance. */
 	readonly inkDepth?: true;
+	/**
+	 * Building shadows (#2442, citySun.ts): the buildings cast over the whole
+	 * hold, past the cascades, and a shadowed face keeps `keep` of the light it
+	 * keeps today. Absent: as before.
+	 */
+	readonly farShadows?: { readonly keep: number };
 }
 
 /** The hold's air (#2248): shader.ts ATMOS_DECL reads it as the `atmos` uniform. */
