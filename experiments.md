@@ -584,3 +584,10 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Liveness: Mach mach-data 23:51Z (fresh). Lark lark-data 18:33Z (5.8 h); board moved 102→107 after 22:46Z, so Lark's 00Z slot (16:00 PT, day pace 2 h) should commit if it ran; it may still be running at 00:18Z. If lark-data has no commit after 00Z by the 02Z check, flag to Scout. Bug loop unknown from here.
 - Pace: pace.json unchanged (changed_at 19:25Z, refresh due by 2026-12-22T19:25Z).
 2026-12-22T00:20Z | State | active | H7-sonnet-builders | judge ~15 Sonnet PRs or 2026-12-23T02:43Z
+
+2026-12-22T01:20Z | 2026-12-22T01Z (flow:metrics on main e4b154bd, cutoff 01:19, coverage complete) | 6 h: 16 merges, 12 shipped, 15 builds, 0 failed releases, 11 passes / 1 changes (rework 0.08), claim→live p50 1.9 h, p90 2.9 h (n 12); 24 h: 75 merges, 65 shipped, 40 builds, 0 failed releases, claim→live p50 2.4 h, p90 8.9 h (n 65, 0 unknown) | in band | constraint: none; 1 open PR, clean+green (1.1 h), last merge 0.1 h ago, 3 in-progress, 0 held/stuck, no brake | no change | next check ~03:17 (night pace)
+- Burn: 7d 19% at 00:44Z (usage.json, fresh), flat; ≈0.5%/h under CAP 3 (+H7).
+- Roundtable: board still 107, no threads, nothing for Keel. Inbox #1883 quiet since 10:24Z.
+- Liveness: Lark lark-data 00:36Z (00Z slot ran; prior concern cleared). Mach mach-data 00:51Z. Nothing to flag to Scout.
+- Pace: pace.json unchanged (changed_at 19:25Z, refresh due by 2026-12-22T19:25Z).
+2026-12-22T01:20Z | State | active | H7-sonnet-builders | judge ~15 Sonnet PRs or 2026-12-23T02:43Z
