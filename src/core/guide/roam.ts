@@ -87,6 +87,7 @@ import type { Lead, Walker } from './lead';
 import type { Role } from '../waves/waves';
 import {
 	ALERT,
+	clearLine,
 	createAlert,
 	sees,
 	stepAlert,
@@ -2138,6 +2139,20 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	const listening =
 		action === 'wander' && !plan && !backing && !fled ? (searching ?? roamNow.alert?.at) : null;
 	const stays = !!listening && !!rank && same(node, nearestNode(w, listening));
+	// A witnessed building's viewpoint (#2473) stands off the building's face,
+	// off the street grid: from the intersection nearest it, along its street,
+	// or off the grid, it walks straight there when nothing stands between, so
+	// it can dwell, look at the face and go on to the next one.
+	const viewpoint = buildingKept && listening ? buildingSearchGoal(buildingKept) : null;
+	const toViewpoint =
+		!!viewpoint &&
+		!corner &&
+		(stays || !joined || onStreet(w, from, node, viewpoint)) &&
+		clearLine(
+			w,
+			{ x: lead.position.x, y: lead.position.y, z: lead.position.z },
+			{ x: viewpoint.x, y: lead.position.y, z: viewpoint.z }
+		);
 	// Open paved esplanade east of the last city street (#2114): once a foe reaches
 	// the easternmost street while pursuing/investigating a target on the esplanade,
 	// let it walk across the open paving (clamped clear of the space window glass and
@@ -2158,7 +2173,12 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	const esplanadePursuit = !!esplanadeGoal && esplanadeGoal.x > eastStreet + 1 && atEastEdge;
 	if (esplanadePursuit) {
 		joined = true;
-	} else if (!corner && !stays && (flat(lead.position, goal) < t.arrive || abreast)) {
+	} else if (
+		!corner &&
+		!stays &&
+		!toViewpoint &&
+		(flat(lead.position, goal) < t.arrive || abreast)
+	) {
 		const next = choose(w, node, from, rank, r);
 		from = node;
 		node = next;
@@ -2170,11 +2190,15 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 				x: clamp(esplanadeGoal.x, eastStreet, CITY.x1 - WINDOW_DEPTH - 12),
 				z: clamp(esplanadeGoal.z, CITY.z0 + 16, CITY.z1 - 16)
 			}
-		: plan && !plan.lot && onStreet(w, from, node, plan.goal)
-			? plan.goal
-			: at(w, node);
+		: toViewpoint
+			? viewpoint!
+			: plan && !plan.lot && onStreet(w, from, node, plan.goal)
+				? plan.goal
+				: at(w, node);
 	// Joining the grid from below the roofs and off the street to it: up first.
+	// Not on its way to a viewpoint (#2473): that is a walk with nothing in the way.
 	const onLine =
+		toViewpoint ||
 		Math.abs(lead.position.x - target.x) < w.xw[node.i]! / 2 ||
 		Math.abs(lead.position.z - target.z) < w.zw[node.j]! / 2;
 	const climbFirst = joining && lead.position.y < t.clear && !onLine;

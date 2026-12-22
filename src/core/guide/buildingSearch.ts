@@ -26,6 +26,11 @@ export const BUILDING_SEARCH = {
 	maxMs: 22000,
 	/** Time (ms) spent checking each viewpoint before moving to the next. */
 	dwellMs: 2500,
+	/**
+	 * Time (ms) it may spend walking to one viewpoint (#2473) before it skips
+	 * it as out of reach and makes for the next.
+	 */
+	reachMs: 8000,
 	/** Distance (m) from a viewpoint to count as arrived. */
 	viewpointThere: 16,
 	/** Stand-off distance (m) outside a building face for a viewpoint. */
@@ -56,6 +61,8 @@ export interface BuildingSearch {
 	readonly index: number;
 	/** Elapsed dwell time (ms) at the current viewpoint. */
 	readonly dwellMs: number;
+	/** Time (ms) spent making for the current viewpoint without reaching it (#2473). */
+	readonly legMs: number;
 	/** Total elapsed search time (ms), tracked separately from alert contact timers. */
 	readonly searchMs: number;
 	/** Whether the local search is active. */
@@ -136,17 +143,29 @@ export function buildingViewpoints(
 	pushFace(cx, lot.z1 + out, cx, lot.z1 + 1);
 	pushFace(lot.x0 - out, cz, lot.x0 - 1, cz);
 
-	const kept: BuildingViewpoint[] = [];
+	const clear: BuildingViewpoint[] = [];
 	for (const c of candidates) {
 		if (c.at.x < lo.x || c.at.x > hi.x || c.at.z < lo.z || c.at.z > hi.z) continue;
 		if (inLot(w, c.at.x, c.at.z)) continue;
-		if (kept.some((k) => flat(k.at, c.at) < 10)) continue;
+		if (clear.some((k) => flat(k.at, c.at) < 10)) continue;
 		const eye = { x: c.at.x, y: c.at.y + t.eye, z: c.at.z };
 		const look = { x: c.look.x, y: c.look.y + 1.4, z: c.look.z };
 		if (!clearLine(w, eye, look)) continue;
-		kept.push(c);
+		clear.push(c);
 	}
-	return kept.length > 0 ? kept : [{ at: entrance, look: entrance }];
+	if (clear.length === 0) return [{ at: entrance, look: entrance }];
+	// A walk round the building (#2473): from the witnessed entrance, each next
+	// the nearest left, so it goes round a corner rather than through the block.
+	const kept = [clear[0]!];
+	const left = clear.slice(1);
+	while (left.length > 0) {
+		const from = kept[kept.length - 1]!.at;
+		let best = 0;
+		for (let k = 1; k < left.length; k++)
+			if (flat(left[k]!.at, from) < flat(left[best]!.at, from)) best = k;
+		kept.push(left.splice(best, 1)[0]!);
+	}
+	return kept;
 }
 
 /**
@@ -227,6 +246,7 @@ export function stepBuildingSearch(
 			viewpoints,
 			index: 0,
 			dwellMs: 0,
+			legMs: 0,
 			searchMs: 0,
 			active: true
 		};
@@ -244,10 +264,17 @@ export function stepBuildingSearch(
 		if (blocked || dwellMs >= t.dwellMs) {
 			const nextIndex = was.index + 1;
 			if (nextIndex >= was.viewpoints.length) return undefined;
-			return { ...was, index: nextIndex, dwellMs: 0, searchMs };
+			return { ...was, index: nextIndex, dwellMs: 0, legMs: 0, searchMs };
 		}
 		return { ...was, dwellMs, searchMs };
 	}
 
-	return { ...was, searchMs };
+	// Out of reach (#2473): it does not spend the whole search on one viewpoint.
+	const legMs = was.legMs + i.dtMs;
+	if (legMs >= t.reachMs) {
+		const nextIndex = was.index + 1;
+		if (nextIndex >= was.viewpoints.length) return undefined;
+		return { ...was, index: nextIndex, dwellMs: 0, legMs: 0, searchMs };
+	}
+	return { ...was, legMs, searchMs };
 }

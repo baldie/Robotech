@@ -148,6 +148,30 @@ describe('Regult witnessed building search (#2115)', () => {
 		expect(slippedOut.roam?.buildingSearch).toEqual(stayHidden.roam?.buildingSearch);
 	});
 
+	it.each([7, 34])(
+		'walks to its viewpoints rather than standing at the nearest intersection, city seed %i (#2473)',
+		(seed) => {
+			const enc = witnessedBuildingEncounter(seed);
+			const outsideQ: Quarry = { position: enc.outside, afoot: true, forward: null };
+			let lead = advance(enc.lead, enc.rules, outsideQ, 1500).lead;
+			const insideQ: Quarry = { position: enc.inside, afoot: true, forward: null };
+			// Every viewpoint it stood at, by index, over one whole search.
+			const reached = new Set<number>();
+			let count = 0;
+			for (let i = 0; i < BUILDING_SEARCH.maxMs / STEP_MS + 120; i++) {
+				lead = stepRoam(lead, enc.rules, insideQ, STEP_MS).lead;
+				const bs = lead.roam?.buildingSearch;
+				if (!bs) continue;
+				count = bs.viewpoints.length;
+				const vp = bs.viewpoints[bs.index]!;
+				const off = Math.hypot(lead.position.x - vp.at.x, lead.position.z - vp.at.z);
+				if (off <= BUILDING_SEARCH.viewpointThere) reached.add(bs.index);
+			}
+			expect(count).toBeGreaterThanOrEqual(2);
+			expect([...reached].length).toBeGreaterThanOrEqual(2);
+		}
+	);
+
 	it('redirects immediately on a witnessed exit', () => {
 		const enc = witnessedBuildingEncounter(7);
 		const outsideQ: Quarry = { position: enc.outside, afoot: true, forward: null };
@@ -199,6 +223,7 @@ describe('Regult witnessed building search (#2115)', () => {
 			viewpoints: [blockedVp, clearVp],
 			index: 0,
 			dwellMs: 0,
+			legMs: 0,
 			searchMs: 1000,
 			active: true
 		};
