@@ -20,6 +20,8 @@
 | Perf trend `p95Ms` flags at `51aa6da3`, `0e06417c`, `7bd9279f` (2026-12-21) are regressions | 0 | closed: runner noise; `0be01376` (contains `51aa6da3`) ran at `1542/2808 ms`, draws flat `285`, no 3-in-a-row (#1994) | E9 |
 | #2353 glass sight (`acrossWindows`, sight closure in `mind/world.ts`) raises enemy AI step cost | 0 | closed: `ai:bench` within noise, at most `+4 µs`/step for 10 foes | E9 |
 | Car hop (#2404) `props.refresh` every step while cars hop costs measurable step time | 1 | closed: within noise on carside walk (E10) | E10 |
+| City looks shipped on by default in #2414/#2415 (outlines, cel shadows, glints) raise held-pose frame time | 1 | closed on cloud: within noise at `street` and `towers`; phone GPU unmeasured | E11 |
+| `floorUnder` in main.ts scans all 1,421 building parts per flying brass casing per frame (#2310) → grid query | 1 | open: PR #2495 (#2493), casing step `1.21–1.51 → 0.05 ms` at cap 64 | E12 |
 
 ## Experiments
 
@@ -242,3 +244,34 @@
 - **Result:** rejected (within noise). Resolution about 0.15 ms per step; no new draws or meshes, as designed (casters untouched, City shadow cache kept). Caveat: carside hops only 2–3 cars in 10 s; a Battloid sprint down a parked-car street, or co-op with several walkers, writes more items per step: price it with `--phone` if the toggle is chosen.
 - **Visual evidence:** none (no change)
 - **Next action:** E8 soak with the craft kept alive and combat load; price #2356 car carry/hurl and #2403 boost-wake glass break on a combat pose; device captures via Tower still queued.
+
+
+### E11 — City looks on by default since the last pass (#2414 outlines and cel shadows, #2415 glints) (no change)
+
+- **Status:** no-change
+- **Commit:** `73f1c129` (main) vs `e2b2cf1d` · **PR:** none · **Ticket:** none
+- **Device / profile:** cloud-swiftshader, headless Chromium, 960x540, `?perf=hold`, seed 5
+- **Scenario:** new harness `harness/interleave.ts`: three arms loaded together in one browser (base; base with `inkdepth=on&glints=on&celshadows=on`; main), requestAnimationFrame gated so one page renders at a time, interleaved rounds. `street` 5 rounds × 8 frames, `towers` 6 × 4.
+- **Prior attempts:** never tried
+- **Hypothesis:** the three looks add fragment work in every city material, so mean frame time rises above the round spread.
+- **Rejection criterion:** arms' ranges overlap.
+- **Before / after (mean frame ms, median, range):** street base `729 (642–787)`, base+looks `733 (632–777)`, main `751 (708–762)`; towers `1239 (1051–1371)`, `1145 (1068–1261)`, `1213 (1074–1326)`. Counts +1 draw, +1 active mesh, +1 material on main in both, all of it `gun brass` (E12).
+- **Partial run:** a `perf:city` count pass of both builds side by side was cut at 580 s after 6 of 17 poses (roofs, street, streetback, window, wallnear, holdwall). Camera draws +1 in five, +3 in `wallnear` (+2 there not explained). The other 11 poses were not run.
+- **Result:** rejected within noise (spread about ±10%, so a rise under that would not show). SwiftShader is not a phone GPU.
+- **Next action:** price the looks on a real phone when a capture is available.
+
+
+### E12 — GU-11 brass casings scan the whole city for their floor (open, PR #2495)
+
+- **Status:** open (PR awaiting review and merge)
+- **Commit:** `73f1c129` (before), `e173e29a` (after) · **PR:** #2495 · **Ticket:** #2493
+- **Device / profile:** cloud container CPU (Node); casing step only, not whole frames
+- **Scenario:** `harness/casingFloor.ts`: seed 5, 20 rounds/s held past the cap, port 9 m up, frames 300–900, 3 alternating runs
+- **Prior attempts:** same pattern as E5 (`nextGear`, kept)
+- **Hypothesis:** `floorUnder`'s scan of 1,421 parts per moving casing explains #2474's `+1.3 ms` uncapped p95 on David's PC.
+- **Rejection criterion:** scan under 0.2 ms a frame, or grid answers differ. Set while writing the harness, not before the lead was found.
+- **Before / after (mean per frame):** cap 64 `1.21–1.51 → 0.045–0.050 ms`; cap 32 `0.62–0.93 → 0.017–0.032 ms`. 0 of 20,000 random answers differ. Also hides the casing mesh at zero instances: it was drawn once at the world origin on every city frame (+1 draw).
+- **Wider suite:** `ci:fast` and `build` pass locally; PR `ci` and `visual` pending at time of writing.
+- **Outcome:** pending merge. That this removes the PC's +1.3 ms is inferred from the matching size, not measured there.
+- **Rollback:** revert #2495.
+- **Next action:** confirm merge, then brass on/off under sustained fire on PC and phone (Tower slot). Then E8's soak with the craft kept alive; `ai:bench` for #2473's building search (not run this pass).
