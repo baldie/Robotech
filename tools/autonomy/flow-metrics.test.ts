@@ -3,6 +3,7 @@ import {
 	closingIssues,
 	containsKey,
 	inWindow,
+	mapLimit,
 	parseCutoff,
 	percentile,
 	reader,
@@ -393,5 +394,24 @@ describe('reader', () => {
 		);
 		expect(await pages<number>('/pulls', () => false, 2)).toHaveLength(200);
 		expect(gaps).toEqual(['page cap 2 /pulls']);
+	});
+});
+
+describe('mapLimit', () => {
+	it('keeps input order and never runs more than the limit at once', async () => {
+		let running = 0;
+		let most = 0;
+		const out = await mapLimit([5, 1, 4, 2, 3], 2, async (n) => {
+			most = Math.max(most, ++running);
+			for (let i = 0; i < n; i++) await Promise.resolve();
+			running--;
+			return n * 10;
+		});
+		expect(out).toEqual([50, 10, 40, 20, 30]);
+		expect(most).toBe(2);
+	});
+
+	it('handles no items', async () => {
+		expect(await mapLimit([], 8, async (n) => n)).toEqual([]);
 	});
 });
