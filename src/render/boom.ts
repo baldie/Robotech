@@ -27,6 +27,7 @@ import {
 import { CEL_PUFF_GLSL, CEL_UNIFORMS, setCelFire } from './celPuff';
 import { SMOKE_LOOK } from './smoke';
 import { WORLD_GROUP } from './groups';
+import { bendPuff, type AirRush } from '../core/waves/airRush';
 
 export { BOOM_LOOK } from './celPuff';
 
@@ -84,8 +85,11 @@ export interface BoomView {
 	readonly mesh: Mesh;
 	/** Puffs drawn last frame. */
 	readonly drawn: number;
-	/** Every frame: draw the live booms at `now` (their clock, ms), seen from `eye`. */
-	frame(now: number, eye: { x: number; y: number; z: number }): void;
+	/**
+	 * Every frame: draw the live booms at `now` (their clock, ms), seen from
+	 * `eye`; with a raid's `rush` of air (#2583), those by its hole dragged out through it.
+	 */
+	frame(now: number, eye: { x: number; y: number; z: number }, rush?: AirRush | null): void;
 }
 
 const CORNERS = [-1, -1, 1, -1, 1, 1, -1, 1] as const;
@@ -167,7 +171,7 @@ export function createBoomView(scene: Scene, booms: Booms): BoomView {
 		get drawn() {
 			return shown;
 		},
-		frame(now, eye) {
+		frame(now, eye, rush = null) {
 			const alive = liveBooms(booms, now);
 			let count = 0;
 			for (let k = 0; k < alive; k++) {
@@ -175,7 +179,8 @@ export function createBoomView(scene: Scene, booms: Booms): BoomView {
 				const bx = booms.data[d]!;
 				const by = booms.data[d + 1]!;
 				const bz = booms.data[d + 2]!;
-				const age = now - booms.data[d + 3]!;
+				const born = booms.data[d + 3]!;
+				const age = now - born;
 				const seed = booms.data[d + 4]!;
 				const size = booms.data[d + 5]!;
 				const dust = booms.data[d + 6]!;
@@ -189,6 +194,7 @@ export function createBoomView(scene: Scene, booms: Booms): BoomView {
 					p.x += bx;
 					p.y += by;
 					p.z += bz;
+					if (rush) bendPuff(rush, now, born, { x: bx, y: by, z: bz }, p);
 					depth[count] = (p.x - eye.x) ** 2 + (p.y - eye.y) ** 2 + (p.z - eye.z) ** 2;
 					order[count] = count;
 					count++;
