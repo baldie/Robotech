@@ -63,6 +63,7 @@ import {
 	type CeilingBreach
 } from './arrival/arrival';
 import type { Contact, Graze, GrazeTuning } from './collision/graze';
+import { withWreck } from './spaceWreck';
 import {
 	createShield,
 	knockNose,
@@ -494,6 +495,8 @@ export interface RunRules {
 	 * until the intruder has gone in (#57 review).
 	 */
 	readonly hull: { readonly sealed: Graze; readonly open: Graze };
+	/** The wreckage out of the breach is solid (#2456, core/spaceWreck): the space run's. Absent: none is. */
+	readonly wreck?: boolean;
 	/** The tunings are read live: the dev panel edits them in place. */
 	readonly flight: FlightTuning;
 	readonly graze: GrazeTuning;
@@ -1722,6 +1725,13 @@ const onRails = (run: Run) => run.intro !== null && run.intro.phase !== 'flight'
 /** Flight and collision freeze with the run, so a craft on the hull cannot shake through the ending. */
 export const flying = (mission: MissionState) => mission.phase !== 'ended';
 const breachOpen = (mission: MissionState) => mission.phase === 'entry' || mission.opened;
+/** What the craft collides with this step: the hull, and the wreckage blown out of it (#2456). */
+function hullNow(mission: MissionState, rules: RunRules): Graze {
+	const { openedMs } = mission;
+	const hull = breachOpen(mission) ? rules.hull.open : rules.hull.sealed;
+	if (!rules.wreck || openedMs === null) return hull;
+	return withWreck(hull, openedMs + STEP_MS, rules.graze);
+}
 
 /**
  * Which of the player's samples the next `stepRun` reads (#835): the stick
@@ -6225,8 +6235,7 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 						STEP_MS,
 						guardian.tuning,
 						{
-							graze:
-								guardian.space && breachOpen(run.mission) ? rules.hull.open : rules.hull.sealed,
+							graze: guardian.space ? hullNow(run.mission, rules) : rules.hull.sealed,
 							grazeRadius: rules.graze.radius,
 							ground: guardian.ground,
 							minSpeed: rules.flight.minSpeed,
@@ -6373,7 +6382,7 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 		// Scripted, through the middle of the opening: no hull to collide with.
 		({ autopilot, craft } = stepAutopilot(autopilot, craft, STEP_MS, pilot));
 	} else if (live) {
-		const collide = breachOpen(run.mission) ? rules.hull.open : rules.hull.sealed;
+		const collide = hullNow(run.mission, rules);
 		let moved = rules.fly(craft, intent, STEP_MS);
 		// Just off its wheels (#2279): the speed builds on at the roll's pace, no surge.
 		if (run.climbOut) ({ craft: moved, climbing } = climbOut(craft, moved, intent.boost, STEP_MS));

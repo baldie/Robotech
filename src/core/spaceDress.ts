@@ -1,23 +1,19 @@
 /**
  * Dressing the intruder chase in space with pieces cut from EH98's Low Poly
- * Everything Bundle (#1023): the audit's three strongest ideas, each a try-out
- * behind Options > Experimental > Space chase dressing until David picks one.
+ * Everything Bundle (#1023).
  *
- * - `wreck`: battle wreckage adrift down the way in between the carriers, the
- *   corridor the intruder runs for the breach: torn armour plates, vent and
- *   radiator panels, struts and pipe runs from the Hard-Surface Kitbash cut
- *   (the `holdjoin` kit), scaled up to warship size, scorched, and a few
- *   spilled UN Spacy containers and drums (`depotstores`).
- * - `deck`: UN Spacy deck hardware on the Prometheus at the fighter's own
- *   scale, clear of the launch lane: containers, generators, a radio mast,
- *   floodlights, a truck and stores (`depotstores`). A scale cue at launch.
- * - `rim`: the hull torn open round the breach: plates bent up out of the
- *   hull, struts and pipes laid bare, radiators and vents, charred toward the
- *   wound (`holdjoin`).
- * - `all`: the three together.
+ * - The torn hull (standard since David's verdict on #2440, #2456): plates
+ *   bent up out of the hull round the breach, struts and pipes laid bare,
+ *   radiators and vents, charred toward the wound (the `holdjoin` kit), shown
+ *   once the hole is blown.
+ * - `deck`, a try-out behind Options > Experimental > Space chase dressing:
+ *   UN Spacy deck hardware on the Prometheus at the fighter's own scale, clear
+ *   of the launch lane: containers, generators, a radio mast, floodlights, a
+ *   truck and stores (`depotstores`). A scale cue at launch.
  *
- * Every piece is drawn only (`still`): no collision, nothing breaks. Both kits
- * are already baked and committed (sealed), so the try-out ships no new model.
+ * These are drawn only (`still`): no collision, nothing breaks. The wreckage
+ * that bursts out of the hole is core/spaceWreck. Both kits are baked and
+ * committed (sealed).
  *
  * Engine-free: where each piece stands. render/spaceDressView.ts draws them.
  */
@@ -29,20 +25,13 @@ import type { Placement } from './city/dressing';
 import type { ItemRef } from './city/kits';
 import type { Vec3 } from './math';
 
-export const SPACE_DRESS = ['off', 'wreck', 'deck', 'rim', 'all'] as const;
+export const SPACE_DRESS = ['off', 'deck'] as const;
 export type SpaceDress = (typeof SPACE_DRESS)[number];
 
-/** `?spacedress=wreck|deck|rim|all` (`view`, Options > Experimental): absent or anything else is today's bare chase. */
+/** `?spacedress=deck` (`view`, Options > Experimental): absent or anything else has no deck stores. */
 export function pickSpaceDress(search: string): SpaceDress {
 	const word = new URLSearchParams(search).get('spacedress')?.trim().toLowerCase();
-	return (SPACE_DRESS as readonly string[]).includes(word ?? '') ? (word as SpaceDress) : 'off';
-}
-
-/** Which of the three slices a pick draws. */
-export function slicesOf(pick: SpaceDress): readonly ('wreck' | 'deck' | 'rim')[] {
-	if (pick === 'off') return [];
-	if (pick === 'all') return ['wreck', 'deck', 'rim'];
-	return [pick];
+	return word === 'deck' ? 'deck' : 'off';
 }
 
 /**
@@ -61,26 +50,12 @@ export function orient(up: Vec3, front: Vec3): { yaw: number; tip: number; roll:
 	return { yaw, tip, roll };
 }
 
-/** One kind of wreckage: its item, its scale range, and how often it is picked. */
+/** One kind of torn piece: its item, its scale range, and how often it is picked. */
 interface Piece {
 	readonly item: ItemRef;
 	readonly scale: readonly [number, number];
 	readonly weight: number;
 }
-
-/** Warship-sized wreckage from the Kitbash plating (sizes in kits.json: plates 1 m, the strut 0.96 m, the pipe 2 m). */
-const WRECK_PIECES: readonly Piece[] = [
-	{ item: 'holdjoin/plate', scale: [7, 16], weight: 3 },
-	{ item: 'holdjoin/plate-b', scale: [7, 16], weight: 3 },
-	{ item: 'holdjoin/plate-vented', scale: [6, 12], weight: 2 },
-	{ item: 'holdjoin/radiator', scale: [8, 14], weight: 1.5 },
-	{ item: 'holdjoin/louvre', scale: [8, 14], weight: 1 },
-	{ item: 'holdjoin/greeble', scale: [10, 18], weight: 1.5 },
-	{ item: 'holdjoin/piston', scale: [10, 20], weight: 1.5 },
-	{ item: 'holdjoin/pipe', scale: [3, 5], weight: 1.5 },
-	{ item: 'depotstores/container', scale: [1, 1], weight: 1 },
-	{ item: 'depotstores/drum', scale: [1.5, 2], weight: 0.6 }
-];
 
 /** Torn hull round the breach: bent plates, bared struts and pipes, panels. */
 const RIM_PIECES: readonly Piece[] = [
@@ -104,14 +79,6 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 /** The tuning, in one place: every figure is a taste guess, cheap to change. */
 export const SPACE_DRESS_LOOK = {
-	/** Wreckage pieces down the way in (half on low power). */
-	wreckCount: 150,
-	/** Metres off the intruder's line a piece keeps: none in the fighter's path. */
-	wreckClear: 30,
-	/** Metres off the line the field reaches. */
-	wreckSpread: 150,
-	/** How far past the mouth of the way in, out into open space, the field starts (m). */
-	wreckOut: shipLength(120),
 	/** Torn pieces round the breach (half on low power). */
 	rimCount: 84,
 	/** The ring they lie in, in ellipse radii of the hole. */
@@ -125,7 +92,6 @@ const HOLE_HALF = { u: shipLength(7.5), v: shipLength(5.75) };
 /** The hull's face round the hole, behind the portal plane (core/breach/tear: the elbow's face, 2 m canon). */
 const HULL_DEPTH = shipLength(2);
 
-const sub = (a: Vec3, b: Vec3): Vec3 => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
 const addS = (a: Vec3, b: Vec3, k: number): Vec3 => ({
 	x: a.x + b.x * k,
 	y: a.y + b.y * k,
@@ -141,80 +107,6 @@ const cross = (a: Vec3, b: Vec3): Vec3 => ({
 	y: a.z * b.x - a.x * b.z,
 	z: a.x * b.y - a.y * b.x
 });
-
-/**
- * The intruder's line into the ship: out past the mouth, down the way in, to
- * the breach (mission/breach.ts Sdf1Layout). The wreck is laid along it.
- */
-export function wreckLine(): Vec3[] {
-	const { wayIn, breach } = NEW_SDF1_LAYOUT;
-	const mouth = wayIn[0]!;
-	const inward = norm(sub(wayIn[1]!, mouth));
-	return [addS(mouth, inward, -SPACE_DRESS_LOOK.wreckOut), ...wayIn, breach.center];
-}
-
-/** Squared distance from `p` to the polyline. */
-export function distanceToLine(p: Vec3, line: readonly Vec3[]): number {
-	let best = Infinity;
-	for (let i = 0; i + 1 < line.length; i++) {
-		const a = line[i]!,
-			b = line[i + 1]!;
-		const ab = sub(b, a);
-		const t = Math.max(
-			0,
-			Math.min(
-				1,
-				((p.x - a.x) * ab.x + (p.y - a.y) * ab.y + (p.z - a.z) * ab.z) / (len(ab) ** 2 || 1)
-			)
-		);
-		const d = sub(p, addS(a, ab, t));
-		best = Math.min(best, d.x * d.x + d.y * d.y + d.z * d.z);
-	}
-	return Math.sqrt(best);
-}
-
-function wreck(lowPower: boolean): Placement[] {
-	const L = SPACE_DRESS_LOOK;
-	const rnd = seeded(1023);
-	const line = wreckLine();
-	// The breach's last stretch stays clear: the rim's own pieces dress it.
-	const lengths = line.slice(1).map((p, i) => len(sub(p, line[i]!)));
-	const total = lengths.slice(0, -1).reduce((s, l) => s + l, 0);
-	const out: Placement[] = [];
-	const count = lowPower ? Math.round(L.wreckCount / 2) : L.wreckCount;
-	let tries = 0;
-	while (out.length < count && tries++ < count * 20) {
-		// A spot along the line, weighted toward the mouth, where the chase is longest in view.
-		let s = Math.pow(rnd(), 1.3) * total;
-		let i = 0;
-		while (i < lengths.length - 2 && s > lengths[i]!) s -= lengths[i++]!;
-		const a = line[i]!,
-			b = line[i + 1]!;
-		const dir = norm(sub(b, a));
-		const side = norm(cross(dir, { x: 0, y: 1, z: 0 }));
-		const up = cross(side, dir);
-		const at = addS(a, dir, Math.min(s, lengths[i]!));
-		const angle = rnd() * Math.PI * 2;
-		const r = lerp(L.wreckClear, L.wreckSpread, Math.sqrt(rnd()));
-		const p = addS(addS(at, side, Math.cos(angle) * r), up, Math.sin(angle) * r * 0.7);
-		if (distanceToLine(p, line) < L.wreckClear) continue;
-		const piece = pick(WRECK_PIECES, rnd);
-		out.push({
-			item: piece.item,
-			x: p.x,
-			y: p.y,
-			z: p.z,
-			yaw: rnd() * Math.PI * 2,
-			tip: (rnd() - 0.5) * Math.PI * 2,
-			roll: (rnd() - 0.5) * Math.PI * 2,
-			scale: lerp(piece.scale[0], piece.scale[1], rnd()),
-			prop: -1,
-			still: true,
-			char: piece.item.startsWith('depotstores') ? 0.2 * rnd() : 0.1 + 0.45 * rnd()
-		});
-	}
-	return out;
-}
 
 function rim(lowPower: boolean): Placement[] {
 	const L = SPACE_DRESS_LOOK;
@@ -324,15 +216,9 @@ function deck(): Placement[] {
 	return out;
 }
 
-/** Every piece the pick draws, the same every run. */
+/** Every standing piece: the torn hull round the breach, and what the pick adds. The same every run. */
 export function spaceDressPlacements(pick: SpaceDress, lowPower = false): Placement[] {
-	const out: Placement[] = [];
-	for (const slice of slicesOf(pick)) {
-		if (slice === 'wreck') out.push(...wreck(lowPower));
-		if (slice === 'deck') out.push(...deck());
-		if (slice === 'rim') out.push(...rim(lowPower));
-	}
-	return out;
+	return [...rim(lowPower), ...(pick === 'deck' ? deck() : [])];
 }
 
 /** Metres within which each piece is drawn: the wreck's big pieces from afar, the deck's stores near. */

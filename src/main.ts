@@ -5144,6 +5144,10 @@ engine.runRenderLoop(() => {
 		game.mission.breachOpen(holeOpen);
 		game.spaceDressBreach(holeOpen);
 	}
+	// The wreckage out of it (#2456), where it is between the two steps, as the craft is.
+	const { openedMs } = run.mission;
+	const openedWas = run.missionBefore.openedMs ?? openedMs;
+	game.spaceWreckage(openedMs === null ? null : openedWas! + (openedMs - openedWas!) * alpha);
 	// The wounded intruder trails smoke from the first hit until it is through the breach.
 	const flier = run.mission.intruder;
 	if (

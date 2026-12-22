@@ -1,21 +1,18 @@
 import { choice } from './experimentEntry';
 
-// `?spacedress=wreck|deck|rim|all` (core/spaceDress pickSpaceDress; render/spaceDressView): `view`.
-// The intruder chase dressed with EH98 bundle pieces (#1023): wreckage down the
-// way in, UN Spacy stores on the Prometheus deck, the hull torn round the breach.
+// `?spacedress=deck` (core/spaceDress pickSpaceDress; render/spaceDressView): `view`.
+// UN Spacy stores on the Prometheus deck in the space chase (#1023). The other
+// two try-outs, the wreckage and the torn hull, are standard since #2456.
 export const order = 240;
 
 export default choice({
 	param: 'spacedress',
 	label: 'Space chase dressing',
 	about:
-		'Kit pieces in the chase to the breach: None (today), Wreckage adrift down the way in, Deck stores on the Prometheus, Torn hull round the breach, or All three',
+		'UN Spacy containers, generators and trucks on the Prometheus deck: None (today) or Deck stores',
 	issue: 1023,
 	options: [
 		{ value: 'off', label: 'None' },
-		{ value: 'wreck', label: 'A Wreckage' },
-		{ value: 'deck', label: 'B Deck stores' },
-		{ value: 'rim', label: 'C Torn hull' },
-		{ value: 'all', label: 'D All three' }
+		{ value: 'deck', label: 'Deck stores' }
 	]
 });

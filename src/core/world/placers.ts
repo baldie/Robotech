@@ -915,8 +915,8 @@ export type PlacerName = keyof typeof PLACERS;
  * each file to exist.
  */
 export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
-	// The space chase's kit dressing (#1023, an Experimental try-out): drawn only, in space, off the
-	// intruder's line and on the deck clear of the launch lane, held there by its own test.
+	// The space chase's kit dressing (#1023): drawn only, in space, the torn hull round the breach and
+	// (an Experimental try-out) stores on the deck clear of the launch lane, held there by its own test.
 	'spaceDress.ts#spaceDressPlacements': 'spaceDress.test.ts',
 	// The facade relief reacting to damage (#1291): a piece posed off its own wall (hung, rattled,
 	// sunk with its shell), a torn shopfront's rags on its shopfront's wall, and a fallen building's

@@ -2,14 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { PROMETHEUS_DECK } from './intro/launch';
 import { NEW_SDF1_LAYOUT } from './mission/breach';
 import {
-	distanceToLine,
 	orient,
 	pickSpaceDress,
 	RIM_PROP,
-	slicesOf,
 	SPACE_DRESS_LOOK,
-	spaceDressPlacements,
-	wreckLine
+	spaceDressPlacements
 } from './spaceDress';
 import type { Vec3 } from './math';
 
@@ -27,17 +24,24 @@ function axes(yaw: number, tip: number, roll: number): { y: Vec3; z: Vec3 } {
 	};
 }
 
+const deckStores = () => spaceDressPlacements('deck').filter((p) => p.prop !== RIM_PROP);
+
 describe('space chase dressing (#1023)', () => {
-	it('is off unless the menu picks a slice', () => {
+	it('always has the torn hull, and the deck stores only when the menu picks them', () => {
 		expect(pickSpaceDress('')).toBe('off');
-		expect(pickSpaceDress('?spacedress=bogus')).toBe('off');
-		expect(pickSpaceDress('?spacedress=Wreck')).toBe('wreck');
-		expect(spaceDressPlacements('off')).toEqual([]);
-		expect(slicesOf('all')).toEqual(['wreck', 'deck', 'rim']);
+		// The words decided on #2440 are gone from the menu: a stored one is today's game.
+		for (const old of ['wreck', 'rim', 'all', 'bogus'])
+			expect(pickSpaceDress(`?spacedress=${old}`)).toBe('off');
+		expect(pickSpaceDress('?spacedress=Deck')).toBe('deck');
+		const rim = spaceDressPlacements('off');
+		expect(rim.length).toBe(SPACE_DRESS_LOOK.rimCount);
+		expect(rim.every((p) => p.prop === RIM_PROP)).toBe(true);
+		expect(spaceDressPlacements('off', true).length).toBe(SPACE_DRESS_LOOK.rimCount / 2);
+		expect(deckStores().length).toBeGreaterThan(0);
 	});
 
 	it('is the same every run', () => {
-		expect(spaceDressPlacements('all')).toEqual(spaceDressPlacements('all'));
+		expect(spaceDressPlacements('deck')).toEqual(spaceDressPlacements('deck'));
 	});
 
 	it('stands an item up along any normal, facing any way square to it', () => {
@@ -69,18 +73,9 @@ describe('space chase dressing (#1023)', () => {
 		}
 	});
 
-	it('keeps the wreck off the line the intruder and the fighter fly', () => {
-		const line = wreckLine();
-		const wreck = spaceDressPlacements('wreck');
-		expect(wreck.length).toBe(SPACE_DRESS_LOOK.wreckCount);
-		for (const p of wreck)
-			expect(distanceToLine(p, line)).toBeGreaterThanOrEqual(SPACE_DRESS_LOOK.wreckClear - 1e-6);
-		expect(spaceDressPlacements('wreck', true).length).toBe(SPACE_DRESS_LOOK.wreckCount / 2);
-	});
-
 	it('lays the deck stores on the deck, clear of the launch lane', () => {
 		const D = PROMETHEUS_DECK;
-		for (const p of spaceDressPlacements('deck')) {
+		for (const p of deckStores()) {
 			expect(p.y).toBe(D.top);
 			expect(p.x).toBeGreaterThan(D.islandX - 400);
 			expect(p.x).toBeLessThan(D.deckEndX);
@@ -92,7 +87,7 @@ describe('space chase dressing (#1023)', () => {
 
 	it('lays the torn hull on the breach face, round the hole, marked so it shows only with the hole', () => {
 		const { center, normal } = NEW_SDF1_LAYOUT.breach;
-		const rim = spaceDressPlacements('rim');
+		const rim = spaceDressPlacements('off');
 		expect(rim.length).toBe(SPACE_DRESS_LOOK.rimCount);
 		for (const p of rim) {
 			expect(p.prop).toBe(RIM_PROP);
@@ -102,6 +97,5 @@ describe('space chase dressing (#1023)', () => {
 			// Outside the hole itself.
 			expect(Math.hypot(off.x / 37.5, off.y / 28.75)).toBeGreaterThan(1);
 		}
-		expect(spaceDressPlacements('wreck').every((p) => p.prop !== RIM_PROP)).toBe(true);
 	});
 });
