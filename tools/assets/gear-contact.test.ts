@@ -1,5 +1,6 @@
 /**
- * The landed Fighter's tyres rest on the pavement (#2487): the committed
+ * The landed Fighter's tyres rest on the pavement (#2487), and the parked one's
+ * on the Prometheus's deck through the opening (#2500): the committed
  * models the game draws, put where the run puts a landed craft. Each tyre is
  * checked on its own (the nose wheel, each main wheel), with the pilot aboard
  * and once they have climbed out, on their own screen and on a room-mate's,
@@ -24,6 +25,7 @@ import { defaultGravity } from '../../src/core/flight/gravity';
 import { defaultTuning } from '../../src/core/flight/model';
 import { defaultGearTuning, gearPose } from '../../src/core/gear/gear';
 import { defaultGuardianTuning, stepGuardian } from '../../src/core/guardian/guardian';
+import { defaultIntroTuning, PROMETHEUS_DECK } from '../../src/core/intro/launch';
 import { defaultMissionTuning } from '../../src/core/mission/sequencer';
 import { createHarness } from '../../src/core/net/mp/harness';
 import { line, record } from '../../src/core/net/mp/script.checks';
@@ -205,5 +207,40 @@ describe("the same Fighter on a room-mate's screen (#2487)", () => {
 
 	it.each(TYRES)('%s still rests on it once the pilot has climbed out', (tyre) => {
 		expect(Math.abs(drawnByRoomMate(left()) + low(tyre))).toBeLessThan(REST);
+	});
+});
+
+/**
+ * The opening's run from the title through the launch press to the last step
+ * over the level deck: every height (m) the pivot rides over the deck, per beat.
+ */
+function openingHeights(): Record<'title' | 'deck' | 'launch', number[]> {
+	const opening: RunRules = { ...rules, intro: { ...defaultIntroTuning } };
+	const heights = { title: [] as number[], deck: [] as number[], launch: [] as number[] };
+	let run = createRun(opening, 'title');
+	for (let i = 0; i < 60 * 30; i++) {
+		const phase = run.intro!.phase;
+		if (phase === 'flight' || run.craft.position.x > PROMETHEUS_DECK.deckEndX) break;
+		heights[phase].push(run.craft.position.y - PROMETHEUS_DECK.top);
+		run = stepRun(
+			run,
+			{
+				launch: () => i === 30,
+				intent: () => ({ pitch: 0, yaw: 0, roll: 0, throttle: 0.5, boost: false })
+			},
+			opening
+		).run;
+	}
+	return heights;
+}
+
+describe.each(VARIANTS)("the opening Fighter's tyres on the Prometheus's deck (#2500), %s", (v) => {
+	describe.each(TYRES)('%s', (tyre) => {
+		it.each(['title', 'deck', 'launch'] as const)('rests on it through the %s beat', (beat) => {
+			const heights = openingHeights()[beat];
+			expect(heights.length).toBeGreaterThan(20);
+			const gaps = heights.map((y) => Math.abs(y + lows.get(v)![tyre]));
+			expect(Math.max(...gaps)).toBeLessThan(REST);
+		});
 	});
 });
