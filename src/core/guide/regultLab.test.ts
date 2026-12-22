@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createAlert, ALERT } from './alert';
-import { decide, validPolicy } from './regultLab';
+import { choices, decide, validPolicy } from './regultLab';
 import policy from './regultPolicy.json';
 import { roamRules, roamWorld, startRoam, stepRoam } from './roam';
 import { cityLayout } from '../city/layout';
@@ -79,30 +79,100 @@ describe('Regult decision experiment', () => {
 
 import {
 	EXPERIMENTS,
+	EXPERIMENTS_KEY,
 	deviceExperiments,
 	experimentSearch,
 	saveExperiments,
 	stepExperiment
 } from '../experiments';
-import { loadTrial } from './regultLab';
+import {
+	experimentOf,
+	GENERATION_LABEL,
+	GENERATIONS,
+	legalChoices,
+	loadGeneration,
+	pickGeneration
+} from './regultLab';
+import candidate from './regultGen2.candidate.json';
 
-it('enables the city policy after a menu reload and restores the default after switching off', async () => {
-	const item = EXPERIMENTS.find((e) => e.label === 'Learned Regult AI')!;
-	let value = '';
-	const store = {
-		getItem: () => value,
-		setItem: (_key: string, next: string) => {
-			value = next;
+describe('Rules, Gen 1 or Gen 2 from the menu (#2100)', () => {
+	const item = EXPERIMENTS.find((e) => e.param === 'regultlab')!;
+	function device(raw = '') {
+		let value = raw;
+		const store = {
+			getItem: (key: string) => (key === EXPERIMENTS_KEY ? value : null),
+			setItem: (_key: string, next: string) => {
+				value = next;
+			}
+		};
+		return {
+			store,
+			boot: (unlocked = true, query = '') =>
+				pickGeneration(experimentSearch(query, deviceExperiments(store, unlocked)))
+		};
+	}
+
+	it('offers the three on an unlocked device, Rules first, and steps back round to Rules', () => {
+		expect(item.kind).toBe('choice');
+		expect(item.options.map((o) => o.label)).toEqual(GENERATIONS.map((g) => GENERATION_LABEL[g]));
+		const { store, boot } = device();
+		expect(boot()).toBe('rules');
+		for (const expected of ['gen1', 'gen2', 'rules'] as const) {
+			saveExperiments(store, stepExperiment(deviceExperiments(store, true), item));
+			expect(boot()).toBe(expected);
+			expect(boot(false)).toBe('rules');
+			expect(boot(true, '?regultlab=off')).toBe('rules');
+			expect(boot(true, '?regultai=off')).toBe('rules');
 		}
-	};
-	const boot = (unlocked = true, query = '') =>
-		loadTrial(experimentSearch(query, deviceExperiments(store, unlocked)));
-	expect(await boot()).toBeNull();
-	saveExperiments(store, stepExperiment({}, item));
-	expect(await boot()).toEqual(policy);
-	expect(await boot(false)).toBeNull();
-	expect(await boot(true, '?regultlab=off')).toBeNull();
-	expect(await boot(true, '?regultai=off')).toBeNull();
-	saveExperiments(store, stepExperiment(deviceExperiments(store, true), item));
-	expect(await boot()).toBeNull();
+	});
+
+	it('keeps a pick saved by the old switch: on is Gen 1, off is Rules', () => {
+		expect(device('{"regultlab":"on"}').boot()).toBe('gen1');
+		expect(device('{}').boot()).toBe('rules');
+		expect(device('{"regultlab":"off"}').boot()).toBe('rules');
+	});
+
+	it('loads each generation whole: Gen 1 is the 60-step table alone', async () => {
+		expect(await loadGeneration('rules')).toBeNull();
+		const gen1 = (await loadGeneration('gen1'))!;
+		expect(gen1).toEqual({ generation: 'gen1', policy, gen2: null });
+		expect(experimentOf(gen1, () => [])).not.toHaveProperty('gen2');
+		const gen2 = (await loadGeneration('gen2'))!;
+		expect(gen2).toEqual({ generation: 'gen2', policy, gen2: candidate });
+		expect(experimentOf(gen2, () => []).gen2).toEqual(candidate);
+	});
+
+	it('plays by the rules when a table is missing or malformed', async () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const missing = async () => {
+			throw new Error('404');
+		};
+		const good = { gen1: async () => policy, gen2: async () => candidate };
+		for (const gen2 of [
+			missing,
+			async () => undefined,
+			async () => ({}),
+			async () => ({ ...candidate, schema: 'regult-gen2/obs-v0' }),
+			async () => ({ ...candidate, rows: candidate.rows.slice(1) })
+		]) {
+			expect(await loadGeneration('gen2', { ...good, gen2 })).toBeNull();
+			// Gen 1 never asks for Gen 2's table, so a bad one cannot take it down.
+			expect(await loadGeneration('gen1', { ...good, gen2 })).not.toBeNull();
+		}
+		for (const gen1 of [missing, async () => null, async () => policy.slice(1)])
+			for (const g of ['gen1', 'gen2'] as const)
+				expect(await loadGeneration(g, { ...good, gen1 })).toBeNull();
+		expect(warn).toHaveBeenCalled();
+		warn.mockRestore();
+	});
+
+	it('lists the choices an observation allows', () => {
+		// Bits: 1 sees it, 2 remembers it, 4 vulnerable, 8 hears an alarm.
+		const names = (mask: number) => choices.filter((_, k) => legalChoices(mask)[k]);
+		expect(names(0)).toEqual(['patrol']);
+		expect(names(1)).toEqual(['attack']);
+		expect(names(1 + 4)).toEqual(['attack', 'withdraw']);
+		expect(names(2 + 4 + 8)).toEqual(['search']);
+		expect(names(8)).toEqual(['investigate', 'patrol']);
+	});
 });

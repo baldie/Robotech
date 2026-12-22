@@ -75,7 +75,7 @@ import {
 import { ACTIONS, type Behaviour } from './core/ai/utility';
 import { CITY_ACTIONS } from './core/ai/behaviour';
 import { roamEnabled, shelterOf, type LearnedRules, type RoamRules } from './core/guide/roam';
-import { loadTrial } from './core/guide/regultLab';
+import { experimentOf, loadGeneration, pickGeneration } from './core/guide/regultLab';
 import { learnedDrives } from './core/mind/enabled';
 import type { LearnedCode } from './core/mind/cityLearned';
 import {
@@ -1281,7 +1281,9 @@ function cityRules(city: CityBiome, arrival: boolean): RunRules {
 // The AI behaviour editor (#286, Options > Experimental): with it on, the intruder
 // flies the stored table, and edits swap it at once. Off, the shipped table, always.
 const aiEdit = aiEditEnabled(search);
-let trialPolicy = await loadTrial(search);
+// The Regult on trial (#2100): the menu's pick, null for the rules or a table that would not load.
+const regultAsked = pickGeneration(search);
+let regultTrial = await loadGeneration(regultAsked);
 // The city intruder at large (#411): its table, the editor's edits with it on.
 let liveCityBehaviour = pickCityBehaviour(search, browserStore());
 const roaming = roamEnabled(search);
@@ -1335,10 +1337,10 @@ function roamFor(city: CityBiome): RoamRules | null {
 	const final = cityRoam(roamWorldOf(city), liveCityBehaviour, search, learned);
 	if (!final) return null;
 	const control =
-		trialPolicy && !learnedOn
+		regultTrial && !learnedOn
 			? {
 					...final,
-					lab: { policy: trialPolicy, alarms: () => city.breakables?.alarms?.list() ?? [] }
+					lab: experimentOf(regultTrial, () => city.breakables?.alarms?.list() ?? [])
 				}
 			: final;
 	const selected = flightLog ? { ...control, observe: flightLog.observe } : control;
@@ -3766,7 +3768,7 @@ if (import.meta.env.DEV || import.meta.env.VITE_FLIGHT_REVIEW === '1') {
 		mountGrazePanel(grazeTuning, graze.showProxies);
 	});
 }
-if (aiEdit || trialPolicy) {
+if (aiEdit || regultAsked !== 'rules') {
 	void import('./ui/aiEditor/panel').then(({ mountAiEditor, recorder }) => {
 		const log = recorder();
 		flightLog = log;
@@ -3818,18 +3820,17 @@ if (aiEdit || trialPolicy) {
 					build: buildLabel(runningBuild()),
 					commit: runningBuild().commit,
 					seed: cityHere()?.seed,
-					policy: trialPolicy && !learnedOn ? 'regult-32' : learnedOn ? 'motor' : 'rules'
+					policy: learnedOn ? 'motor' : (regultTrial?.generation ?? 'rules'),
+					gen2: regultTrial?.gen2?.id ?? null
 				})
 			},
 			...(!learnedOn && {
 				lab: {
-					initial: trialPolicy,
-					set(policy) {
-						trialPolicy = policy;
+					asked: regultAsked,
+					initial: regultTrial,
+					set(trial) {
+						regultTrial = trial;
 						roamMade = null;
-					},
-					read() {
-						return log.latest()?.trace?.proposal ?? undefined;
 					}
 				}
 			}),

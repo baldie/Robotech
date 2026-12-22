@@ -4,7 +4,14 @@ import { learnedDrives } from '../mind/enabled';
 import type { Vec3 } from '../math';
 import type { Alert } from './alert';
 import type { BuildingEvidence } from './buildingSearch';
-import { ageBucket, gen2GivesUp, giveUpLegal, type Gen2Policy, type LostKind } from './regultGen2';
+import {
+	ageBucket,
+	gen2GivesUp,
+	giveUpLegal,
+	validGen2,
+	type Gen2Policy,
+	type LostKind
+} from './regultGen2';
 export type Policy = readonly (readonly number[])[];
 export type Experiment = {
 	policy: Policy;
@@ -25,6 +32,8 @@ export interface Decision {
 	readonly lost?: LostKind;
 	readonly lostMs?: number;
 	readonly age?: number;
+	/** Gen 2 only: giving up was a legal choice this step (contact lost, no hard gate). */
+	readonly mayGiveUp?: boolean;
 	/** Gen 2 gave up the search this step: the pod forgets its lead (guide/roam). */
 	readonly gaveUp?: true;
 }
@@ -44,6 +53,14 @@ export function validPolicy(p: Policy) {
 				Math.abs(row.reduce((a, b) => a + b, 0) - 10000) <= 3
 		)
 	);
+}
+/** The choices an observation allows, in `choices` order: hard rules, never learned. */
+export function legalChoices(mask: number): readonly boolean[] {
+	const seen = !!(mask & 1);
+	const track = !!(mask & 2);
+	const weak = !!(mask & 4);
+	const listening = !!(mask & 8);
+	return [seen, track, seen && weak, listening && !seen && !track, !seen && !track];
 }
 export function decide(
 	lab: Experiment,
@@ -79,7 +96,7 @@ export function decide(
 		8 * Number(listening) +
 		16 * Number(familiar);
 	const scores = lab.policy[mask]!;
-	const legal = [seen, track, seen && weak, listening && !seen && !track, !seen && !track];
+	const legal = legalChoices(mask);
 	let best = -1;
 	for (let i = 0; i < 5; i++) if (legal[i] && (best < 0 || scores[i]! > scores[best]!)) best = i;
 	const ruled = choices[best]!;
@@ -109,7 +126,7 @@ function lostContact(
 	dt: number,
 	evidence: BuildingEvidence | undefined,
 	gates: Gates | undefined
-): Pick<Decision, 'lost' | 'lostMs' | 'age' | 'gaveUp'> {
+): Pick<Decision, 'lost' | 'lostMs' | 'age' | 'mayGiveUp' | 'gaveUp'> {
 	const lost: LostKind = evidence?.witnessedBuilding != null ? 2 : track && !alert.world ? 1 : 0;
 	const lostMs = lost !== 0 && last?.lost ? (last.lostMs ?? 0) + dt : 0;
 	const age = ageBucket(lostMs);
@@ -124,18 +141,71 @@ function lostContact(
 		lost,
 		lostMs,
 		age,
-		...(giveUpLegal(obs) && gen2GivesUp(policy, obs) ? { gaveUp: true as const } : {})
+		mayGiveUp: giveUpLegal(obs),
+		...(gen2GivesUp(policy, obs) ? { gaveUp: true as const } : {})
 	};
 }
 
-/** The saved menu preference is already in search. Keep the older motor experiment exclusive. */
-export async function loadTrial(search: string): Promise<Policy | null> {
-	if (new URLSearchParams(search).get('regultlab') !== 'on' || learnedDrives(search)) return null;
+/** What drives the one grounded Regult on trial (#2100): the shipped rules, or a learned table. */
+export const GENERATIONS = ['rules', 'gen1', 'gen2'] as const;
+export type Generation = (typeof GENERATIONS)[number];
+export const GENERATION_LABEL: Readonly<Record<Generation, string>> = {
+	rules: 'Rules',
+	gen1: 'Gen 1',
+	gen2: 'Gen 2'
+};
+
+/** A learned generation with its tables loaded and checked. */
+export interface Trial {
+	readonly generation: Exclude<Generation, 'rules'>;
+	readonly policy: Policy;
+	/** Gen 2's lost-contact table; null for Gen 1. */
+	readonly gen2: Gen2Policy | null;
+}
+
+/** Where the tables come from: each its own chunk, fetched only when asked for. */
+export interface TableSource {
+	gen1(): Promise<unknown>;
+	gen2(): Promise<unknown>;
+}
+const SHIPPED: TableSource = {
+	gen1: async () => (await import('./regultPolicy.json')).default,
+	gen2: async () => (await import('./regultGen2.candidate.json')).default
+};
+
+/**
+ * The generation the link asks for; the saved menu pick is already in
+ * `search`. `on` was the switch's word before Gen 2, so it stays Gen 1's.
+ * Keeps the older motor experiment (`?regultai=off`) exclusive.
+ */
+export function pickGeneration(search: string): Generation {
+	if (learnedDrives(search)) return 'rules';
+	const word = new URLSearchParams(search).get('regultlab')?.trim().toLowerCase();
+	return word === 'on' ? 'gen1' : word === 'gen2' ? 'gen2' : 'rules';
+}
+
+/** Loads a generation. Null for the rules, and whenever a table is missing or malformed. */
+export async function loadGeneration(
+	generation: Generation,
+	tables: TableSource = SHIPPED
+): Promise<Trial | null> {
+	if (generation === 'rules') return null;
 	try {
-		const { default: policy } = await import('./regultPolicy.json');
-		if (validPolicy(policy)) return policy;
+		const [policy, gen2] = await Promise.all([
+			tables.gen1(),
+			generation === 'gen2' ? tables.gen2() : null
+		]);
+		if (!Array.isArray(policy) || !validPolicy(policy)) throw new Error('Malformed Gen 1 table');
+		if (generation === 'gen1') return { generation, policy, gen2: null };
+		if (!validGen2(gen2)) throw new Error('Malformed Gen 2 table');
+		return { generation, policy, gen2 };
 	} catch (error) {
 		console.warn('Could not load learned Regult AI. Using the regular rules.', error);
+		return null;
 	}
-	return null;
+}
+
+/** The experiment a loaded trial gives the roam rules. */
+export function experimentOf(trial: Trial, alarms: Experiment['alarms']): Experiment {
+	return { policy: trial.policy, alarms, ...(trial.gen2 ? { gen2: trial.gen2 } : {}) };
 }
