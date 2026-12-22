@@ -74,6 +74,12 @@
  * and 20 on low power (914 to 894): the glitter lies on the street, out of
  * sight from under it. The slice grew by as much on both and the line's total
  * is unchanged.
+ *
+ * The air rushing out of a raid's hole (#2583), 40 dust streaks and sheets of
+ * paper (16 on low power), took 80 more flakes of it on a desktop (356 to
+ * 276): a flake is one triangle and a streak two, and the line had 9 to spare.
+ * Low power gave 16 (894 to 878) and the other 16 fit in its room. The slice
+ * grew by 80 and 32.
  */
 import { LOBBIES } from './stream';
 import { worstTriangles } from './glass';
@@ -85,7 +91,7 @@ export interface Tiers {
 }
 
 /** The effects' slice of the line: every pool's share together stays under it. */
-export const FX_BUDGET: Tiers = { desktop: 2_748, lowPower: 1_106 };
+export const FX_BUDGET: Tiers = { desktop: 2_828, lowPower: 1_138 };
 
 /** A pool that draws from the slice: its most triangles at once, and where it came from. */
 export interface FxShare extends Tiers {
@@ -192,7 +198,14 @@ export const FX_SHARES = {
 	 * SOOT_STREAKS.cap. Paid by 28 flakes of the glass's glitter on a
 	 * desktop, 12 on low power.
 	 */
-	sootStreaks: { desktop: 28, lowPower: 12, issue: 1710, what: 'Last-leg soot streaks' }
+	sootStreaks: { desktop: 28, lowPower: 12, issue: 1710, what: 'Last-leg soot streaks' },
+	/**
+	 * Dust and paper sucked out through a raid's hole (#2583, Experimental), 40
+	 * quads (16 on low power): core/waves/airRush AIR_RUSH.streaks. Its own
+	 * share, not an idle pool's: co-op plays on through a raid. Paid by the
+	 * glass's glitter.
+	 */
+	airRush: { desktop: 80, lowPower: 32, issue: 2583, what: 'Air rushing out of a raid hole' }
 } as const satisfies Record<string, FxShare>;
 
 export type FxPool = keyof typeof FX_SHARES;
