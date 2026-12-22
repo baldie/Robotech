@@ -62,7 +62,7 @@ const SHOP: Glazing = {
  * facade's own bays (a plain facade takes the punched windows'). Not on a
  * shop part, whose shopfronts and windows stand as they are.
  */
-const LOBBY_TOP = 8;
+export const LOBBY_TOP = 8;
 const LOBBY_UP: Band = { period: 100, a: 0.6, b: 7 };
 const lobbyAcross = (facade: Facade): Band =>
 	facade === 'plain' ? GLAZING.grid.across : GLAZING[facade].across;
@@ -132,7 +132,7 @@ float glassEnd(float u, float fw, float w, float lead, float start, float width,
 const FIRST_GLASS = 4.2;
 /** ...nor in the last stretch under the face's top. */
 const TOP_MARGIN = 0.6;
-const SHOP_TOP = 4.4;
+export const SHOP_TOP = 4.4;
 
 /** A GLSL float literal: always with a point. */
 const glsl = (n: number) => {
@@ -371,6 +371,23 @@ export function windowRects(
 			Math.min(y1, faceTop - TOP_MARGIN)
 		);
 	return out;
+}
+
+/**
+ * Which pane of a facade (u, y) is in or nearest: its place across and up the
+ * facade's grid, as underSlant counts them, and the grid's period along u.
+ */
+export function paneCell(
+	facade: Exclude<Facade, 'plain'>,
+	u: number,
+	y: number
+): { across: number; up: number; period: number } {
+	const g = GLAZING[facade];
+	const at = (v: number, band: Band) => {
+		const [, start, width] = endShape(band);
+		return Math.floor((v - start - width / 2) / band.period + 0.5);
+	};
+	return { across: at(u, g.across), up: at(y, g.up), period: g.across.period };
 }
 
 /** The shopfront bays' period along the wall: shop units and their doors line up with it. */

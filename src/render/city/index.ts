@@ -34,6 +34,7 @@ import type { ShipHit } from '../../core/city/shipHits';
 import { WORLD_GROUP } from '../groups';
 import { ASPHALT_SIZE, asphaltTexels } from './asphalt';
 import { createBeacons } from './beacons';
+import type { Beacon } from './build';
 import { buildCity, SIGN_DEPTH, SIGN_INKS } from './build';
 import { LEAF_SLIDE, trainGeometry } from './trains';
 import { Geo, rgb } from './geometry';
@@ -54,6 +55,7 @@ import { IndexEditor } from './indexEditor';
 import { fitAspect, letter, onSignFonts, signFace, signWords, type LetteredQuad } from './signText';
 import { casting, castShadow, noShadow } from '../shadowPolicy';
 import { sheenDefines } from './sheen';
+import { roofLights, WARM_DEFINE, warmthOf } from './cityLights';
 
 export interface CityView {
 	readonly meshes: readonly Mesh[];
@@ -248,7 +250,8 @@ export function cityMaterial(
 				...(hole ? [...uniforms, 'holes', 'holeAxes'] : uniforms),
 				...(mode === 'off' ? [] : SHADOW_UNIFORMS),
 				...cover.uniforms,
-				...(see ? ['seeRect'] : [])
+				...(see ? ['seeRect'] : []),
+				...(look.lights ? ['warmth'] : [])
 			],
 			samplers: [
 				...(mode === 'off'
@@ -265,7 +268,8 @@ export function cityMaterial(
 				// `?glassfix=off` (#933): the facades' glass open to their far corners, as before.
 				...(look.openEnds ? ['#define GLASS_OPEN_ENDS'] : []),
 				// City outlines and Glass and metal glints (#2249).
-				...sheenDefines(look)
+				...sheenDefines(look),
+				...(look.lights ? [WARM_DEFINE] : [])
 			]
 		}
 	);
@@ -288,6 +292,7 @@ export function cityMaterial(
 	m.setFloat('clock', 0);
 	m.setVector4('shipHit', new Vector4(0, 0, 0, 0));
 	m.setVector4('atmos', atmosOf(look));
+	if (look.lights) m.setVector3('warmth', new Vector3(...warmthOf(look.lights)));
 	return m;
 }
 
@@ -358,6 +363,10 @@ export function toMesh(
 	mesh.doNotSyncBoundingInfo = true;
 	return mesh;
 }
+
+/** Whether a red warning light stands over this building's lot. */
+const redLit = (b: CityLayout['buildings'][number], beacons: readonly Beacon[]): boolean =>
+	beacons.some((l) => l.x >= b.lot.x0 && l.x <= b.lot.x1 && l.z >= b.lot.z0 && l.z <= b.lot.z1);
 
 export function createCity(
 	scene: Scene,
@@ -434,10 +443,23 @@ export function createCity(
 	const lettered: number[] = [];
 	const signs = signMesh(scene, geometry.signs, look, lettered, withRuins);
 	if (signs) meshes.push(signs);
-	const beacons = createBeacons(scene, geometry.beacons);
+	// City lights (#2443): amber lights on the lower roofs, drawn with the red ones, gone with their building.
+	const amber = look.lights
+		? roofLights(
+				layout.buildings,
+				look.lights,
+				new Set(layout.buildings.flatMap((b, i) => (redLit(b, geometry.beacons) ? [i] : [])))
+			)
+		: [];
+	const roofed = {
+		...geometry,
+		beacons: [...geometry.beacons, ...amber.map((l) => ({ ...l, phase: 0, amber: true }))],
+		beaconOwners: [...(geometry.beaconOwners ?? []), ...amber.map((l) => l.owner)]
+	};
+	const beacons = createBeacons(scene, roofed.beacons);
 	if (beacons) meshes.push(beacons.mesh);
 	const ruins = withRuins
-		? cityRuins(geometry, editors, signs, lettered, beacons?.mesh ?? null, (geo, id) => {
+		? cityRuins(roofed, editors, signs, lettered, beacons?.mesh ?? null, (geo, id) => {
 				const mesh = toMesh(geo, `City building ${id}, sinking`, scene);
 				mesh.material = material;
 				// Its hull stops casting as it falls (#454): the sinking body casts instead (#1650).

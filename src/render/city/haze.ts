@@ -8,6 +8,7 @@ import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Scene } from '@babylonjs/core/scene';
 import type { CityAir } from './cityAir';
+import type { CityLights } from './cityLights';
 import { TODAYS_SUN, type CitySun } from './citySun';
 import { CITY_LOOK, type CityLook } from './looks';
 
@@ -16,11 +17,17 @@ type HazeLook = Pick<CityLook, 'haze' | 'hazeRange'>;
 const looks = new WeakMap<Scene, CityLook>();
 
 /**
- * Sets where this scene's haze starts (#2441, cityAir.ts) and where its light
- * comes from (#2442, citySun.ts): before anything in the hold is made.
+ * Sets where this scene's haze starts (#2441, cityAir.ts), where its light
+ * comes from (#2442, citySun.ts) and its own warm lights (#2443,
+ * cityLights.ts): before anything in the hold is made.
  */
-export function setCityAir(scene: Scene, air: CityAir, sun: CitySun = TODAYS_SUN): void {
-	if (air.hazeNear === null && !sun.key) {
+export function setCityAir(
+	scene: Scene,
+	air: CityAir,
+	sun: CitySun = TODAYS_SUN,
+	lights: CityLights | null = null
+): void {
+	if (air.hazeNear === null && !sun.key && !lights) {
 		looks.delete(scene);
 		return;
 	}
@@ -28,7 +35,8 @@ export function setCityAir(scene: Scene, air: CityAir, sun: CitySun = TODAYS_SUN
 	looks.set(scene, {
 		...CITY_LOOK,
 		hazeRange: [air.hazeNear ?? near, far, most],
-		...(sun.key ? { key: sun.key, farShadows: { keep: sun.keep } } : {})
+		...(sun.key ? { key: sun.key, farShadows: { keep: sun.keep } } : {}),
+		...(lights ? { lights } : {})
 	});
 }
 

@@ -35,6 +35,7 @@ import {
 } from '../../core/city/interior';
 import { PALETTE, type Building } from '../../core/city/layout';
 import type { Lift } from '../../core/city/lifts';
+import { litPane, type CityLights } from './cityLights';
 import { Geo, P, rgb, scaleRGB, type FaceStyle, type Pattern, type RGB } from './geometry';
 
 export interface InteriorGeometry {
@@ -73,7 +74,12 @@ export interface InteriorOptions {
 	 * without their windows' reveals or panes, the city's own glass in front.
 	 */
 	readonly lite?: boolean;
+	/** City lights (#2443): which panes are lit, in the pane faces' seed (WARM_STEP a tone). Absent: none. */
+	readonly lights?: CityLights | undefined;
 }
+
+/** A lit pane's seed is this times litPane's answer: 0, unlit; the pane's shader reads it back. */
+export const WARM_STEP = 0.25;
 
 const C = {
 	wall: rgb('#f2efe6'),
@@ -244,7 +250,9 @@ function perimeter(
 	lite = false,
 	pane: FaceStyle = face(C.glass, P.plain, { ink: false }),
 	/** A storey under this one (paneQuad). */
-	storeyBelow = false
+	storeyBelow = false,
+	/** The pane at (u, y), the facade's u: its look, lit or not (#2443). */
+	lit: ((u: number, y: number) => number) | null = null
 ) {
 	const l = len(sub(w.b, w.a));
 	const dir: XZ = [(w.b[0] - w.a[0]) / l, (w.b[1] - w.a[1]) / l];
@@ -313,21 +321,24 @@ function perimeter(
 	}
 	// Each pane reaches into the frame round it (#933, paneQuad), in front of the reveals.
 	// None where a bridge's end stands against the wall outside (#1531, `behind`).
-	for (const g0 of w.glass)
+	for (const g0 of w.glass) {
+		const on = lit?.(w.u0 + ((g0.u0 + g0.u1) / 2) * w.uScale, (g0.y0 + g0.y1) / 2) ?? 0;
+		const look = on ? { ...pane, seed: on * WARM_STEP } : pane;
 		for (const p of spansLess(paneQuad(w, g0, storeyBelow), w.behind ?? [])) {
 			if (!slant) {
-				panel(glass, at(p.u0, PANE_DEPTH), at(p.u1, PANE_DEPTH), p.y0, p.y1, inward, pane);
+				panel(glass, at(p.u0, PANE_DEPTH), at(p.u1, PANE_DEPTH), p.y0, p.y1, inward, look);
 				continue;
 			}
 			const cut = clipUnder(p, line);
 			if (cut.length >= 3)
-				uprightPoly(glass, cut, (m) => at(m, PANE_DEPTH), inward, pane, {
+				uprightPoly(glass, cut, (m) => at(m, PANE_DEPTH), inward, look, {
 					u0: p.u0,
 					u1: p.u1,
 					v0: p.y0,
 					v1: p.y1
 				});
 		}
+	}
 }
 
 /** `r` less every one of `cuts`: the rectangles left, none overlapping (#1531). */
@@ -809,7 +820,7 @@ export function buildInterior(
 export function* buildInteriorSteps(
 	inside: Interior,
 	building: Building,
-	{ palette = PALETTE, floors, leaves = true, lite = false }: InteriorOptions = {}
+	{ palette = PALETTE, floors, leaves = true, lite = false, lights: warm }: InteriorOptions = {}
 ): Generator<void, InteriorGeometry, void> {
 	const solid = new Geo();
 	const glass = new Geo();
@@ -852,10 +863,13 @@ export function* buildInteriorSteps(
 		// milliseconds on a phone, a hitch on its own.
 		yield;
 		const pane = paneStyle(building, f.part, f.level);
+		const lit = warm
+			? (u: number, y: number) => litPane(warm, building, inside.id, f.part, u, y)
+			: null;
 		// A walk-in pre-built building's (#1381) outer walls and glass are its model's: none of ours.
 		if (!building.prefab?.open)
 			for (const w of f.perimeter)
-				perimeter(solid, glass, w, wall, f.ceiling, lite, pane, f.level > 0);
+				perimeter(solid, glass, w, wall, f.ceiling, lite, pane, f.level > 0, lit);
 		yield;
 		const faces: WallFace[] = [];
 		const caps: Cap[] = [];
