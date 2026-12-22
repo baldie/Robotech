@@ -1,6 +1,6 @@
 /**
  * Rough and smooth patches on the city's asphalt and concrete (#2444,
- * Options > Experimental). The cel shader has no roughness channel: a face is
+ * standard since #2625). The cel shader has no roughness channel: a face is
  * one flat tone. This gives the big plain surfaces one, and a soft sheen from
  * the ceiling's light that reads it: a smoother patch catches the light, a
  * rougher one does not, and the patches shift as the eye moves.
@@ -13,31 +13,19 @@
  *
  * It multiplies the lit colour, so a shadow stays as deep as it was, and is
  * drawn before the glints and the ink, which lie over it untouched. A
- * compile-time define: with Today the shader is what it was.
+ * compile-time define, so turned off it costs nothing.
  *
- * Taste call (materials): every number is a guess, not yet seen by David
- * (Taste.md).
+ * David's verdict (materials, #2534): "B, Brighter sheen" (Taste.md).
  */
 export interface CityRough {
-	/** How far the patches go either side of the surface's middle smoothness. */
-	readonly noise: number;
-	/** How strongly the sheen lights the surface. */
-	readonly strength: number;
-	/** 0: patches alone, a surface's average tone kept as today. 1: the whole sheen, laid over it. */
-	readonly sheen: number;
 	/** Low power: one read of the noise, not two. */
 	readonly lite: boolean;
 }
 
-export const CITY_ROUGHS = {
-	worn: { noise: 3.5, strength: 0.4, sheen: 0 },
-	sheen: { noise: 4.5, strength: 0.5, sheen: 0.5 }
-} as const satisfies Record<string, Omit<CityRough, 'lite'>>;
-
-/** `?cityrough=worn|sheen`: `view`. Anything else is today's, null. */
+/** `?cityrough=off`: `view`, null for none: what Options > Graphics turns off (graphics.ts). */
 export function pickCityRough(search: string, lowPower: boolean): CityRough | null {
 	const raw = new URLSearchParams(search).get('cityrough')?.trim().toLowerCase();
-	return raw === 'worn' || raw === 'sheen' ? { ...CITY_ROUGHS[raw], lite: lowPower } : null;
+	return raw === 'off' ? null : { lite: lowPower };
 }
 
 /** Metres a side the noise repeats over, at its two reads: no multiple of each other, nor of the road's own. */
@@ -45,6 +33,12 @@ export const ROUGH_SCALES = [97, 23.7] as const;
 
 /** A surface's middle smoothness, 0-1. */
 const GLOSS = 0.4;
+/** How far the patches go either side of it. */
+const NOISE = 4.5;
+/** How strongly the sheen lights the surface. */
+const STRENGTH = 0.5;
+/** 0: patches alone, a surface's average tone kept. 1: the whole sheen, laid over it. */
+const SHEEN = 0.5;
 /** The brightest a surface may come out: under bloom's threshold (0.92), as a kit's (propShader.ts PROP_LIT_CAP). */
 export const ROUGH_CAP = 0.88;
 /** A plain face counts as concrete from this many metres on its short side: not a pole, a rail or a kerb. */
@@ -52,16 +46,10 @@ export const ROUGH_FACE = [1.2, 2.4] as const;
 
 const f = (v: number) => v.toFixed(3);
 
-/** The defines a street material takes for it: none with Today. */
+/** The defines a street material takes for it: none turned off. */
 export function roughDefines(rough: CityRough | undefined): string[] {
 	if (!rough) return [];
-	return [
-		'#define ROUGH',
-		`#define ROUGH_NOISE ${f(rough.noise)}`,
-		`#define ROUGH_STRENGTH ${f(rough.strength)}`,
-		`#define ROUGH_SHEEN ${f(rough.sheen)}`,
-		...(rough.lite ? ['#define ROUGH_LITE'] : [])
-	];
+	return ['#define ROUGH', ...(rough.lite ? ['#define ROUGH_LITE'] : [])];
 }
 
 /** The sheen at a smoothness: more at a graze, and where the eye meets the ceiling's light mirrored. */
@@ -106,9 +94,9 @@ export const ROUGH_SHADE = /* glsl */ `
 		float graze = 1.0 - clamp(dot(n, toEye), 0.0, 1.0);
 		graze *= graze * graze;
 		float nh = clamp(dot(n, normalize(toEye + key)), 0.0, 1.0);
-		float gloss = clamp(${f(GLOSS)} + ROUGH_NOISE * roughNoise, 0.05, 1.0);
-		float level = roughSheen(${f(GLOSS)}, graze, nh) * (1.0 - ROUGH_SHEEN);
-		float shine = (roughSheen(gloss, graze, nh) - level) * ROUGH_STRENGTH * stony;
+		float gloss = clamp(${f(GLOSS)} + ${f(NOISE)} * roughNoise, 0.05, 1.0);
+		float level = roughSheen(${f(GLOSS)}, graze, nh) * ${f(1 - SHEEN)};
+		float shine = (roughSheen(gloss, graze, nh) - level) * ${f(STRENGTH)} * stony;
 		color = min(color * (1.0 + shine), max(color, vec3(${f(ROUGH_CAP)})));
 	}
 #endif`;

@@ -1,5 +1,5 @@
 /**
- * The city's own warm light (#2443, Options > Experimental): a seeded scatter
+ * The city's own warm light (#2443, standard since #2625): a seeded scatter
  * of lit windows, the street lamps with a pool of light under each
  * (lampPools.ts), and amber lights on the lower roofs (beacons.ts), against the
  * cold ceiling. Kept free of Babylon so it can be tested in node.
@@ -14,8 +14,7 @@
  * lamps, the roof lights and the few hot windows far off are, so the rest glow
  * by colour alone and no sign near them smears (#1248).
  *
- * Taste call (colour-lighting): every number is a guess, not yet seen by David
- * (Taste.md).
+ * David's verdict (colour-lighting, #2541): "A, Lived in" (Taste.md).
  */
 import type { Building } from '../../core/city/layout';
 import { hasTallLobby } from '../../core/city/tallLobby';
@@ -37,19 +36,20 @@ export interface CityLights {
 }
 
 export const CITY_LIGHTS = {
-	lived: { windows: [0.05, 0.4], shops: 0.6, roofs: 0.4, pool: { radius: 6.5, strength: 0.42 } },
-	evening: { windows: [0.2, 0.7], shops: 0.85, roofs: 0.6, pool: { radius: 8, strength: 0.6 } }
-} as const satisfies Record<string, CityLights>;
+	windows: [0.05, 0.4],
+	shops: 0.6,
+	roofs: 0.4,
+	pool: { radius: 6.5, strength: 0.42 }
+} as const satisfies CityLights;
 
 /**
- * `?citylights=lived|evening`: `view`. Anything else is today's, null. A
- * low-power device draws no pools: they are blended over the street, and fill
+ * `?citylights=off`: `view`, null for none: what Options > Graphics turns off
+ * (graphics.ts). A low-power device draws no pools: they are blended over the street, and fill
  * is what a phone is short of.
  */
 export function pickCityLights(search: string, lowPower: boolean): CityLights | null {
-	const raw = new URLSearchParams(search).get('citylights')?.trim().toLowerCase();
-	if (raw !== 'lived' && raw !== 'evening') return null;
-	return lowPower ? { ...CITY_LIGHTS[raw], pool: null } : CITY_LIGHTS[raw];
+	if (new URLSearchParams(search).get('citylights')?.trim().toLowerCase() === 'off') return null;
+	return lowPower ? { ...CITY_LIGHTS, pool: null } : CITY_LIGHTS;
 }
 
 /** A lit window's colour, by tone: amber, gold, pale gold. None blooms: up close a pane that did would burn out white. */

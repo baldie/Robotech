@@ -52,7 +52,6 @@ import type { CityLook } from './looks';
 import {
 	CASTER_FRAGMENT,
 	CASTER_VERTEX,
-	FAR_SHADOW_DEFINE,
 	INSTANCE_CASTER_VERTEX,
 	SKIN_CASTER_VERTEX,
 	type ShadeMode
@@ -87,8 +86,6 @@ export interface RigOptions {
 	readonly look: CityLook;
 	/** The depots' comms masts cast (#1617): false with `?depotmast=off`, which takes them away. */
 	readonly masts?: boolean;
-	/** A far map of every building over the whole hold (#2442, citySun.ts): shadows past the cascades. */
-	readonly far?: boolean;
 }
 
 /** What the rig costs a frame, for the numbers in the PR and the debug log. */
@@ -107,7 +104,7 @@ export interface RigStats {
 	readonly hullTriangles: number;
 	/** The pilot's map (#935): passes drawn since the rig was made, and whether it is in use now. */
 	readonly pilot: { readonly passes: number; readonly on: boolean };
-	/** The far map (#2442): passes drawn since the rig was made; null without one. */
+	/** The far map (#2442): passes drawn since the rig was made; null on WebGL 1. */
 	readonly far: { readonly passes: number; readonly size: number } | null;
 }
 
@@ -146,10 +143,10 @@ const sourceOf = (mesh: AbstractMesh): AbstractMesh =>
 export function createShadowRig(
 	scene: Scene,
 	layout: CityLayout,
-	{ lowPower, look, masts = true, far = false }: RigOptions
+	{ lowPower, look, masts = true }: RigOptions
 ): ShadowRig {
 	const engine = scene.getEngine();
-	const cascades = cascadesFor(lowPower, engine.version >= 2, far);
+	const cascades = cascadesFor(lowPower, engine.version >= 2);
 	const mode: ShadeMode = cascades.length ? 'full' : 'contact';
 	const craftBudget = lowPower ? CRAFT_BUDGET_LOW_POWER : CRAFT_BUDGET;
 	const foeBudget = lowPower ? FOE_BUDGET_LOW_POWER : FOE_BUDGET;
@@ -182,14 +179,14 @@ export function createShadowRig(
 	const meshes: Mesh[] = [];
 	const eye = new Vector3();
 	const focus = new Vector3();
-	const tone = new Vector4(...shadowTone(look.bands[1], look.farShadows?.keep));
+	const tone = new Vector4(...shadowTone(look.bands[1]));
 
 	// Per cascade: the map, its matrix and info as the shaders read them.
 	const maps: RenderTargetTexture[] = [];
 	const matrices = cascades.map(() => Matrix.Identity());
 	const raw = cascades.map(() => new Float32Array(16));
 	const infos = cascades.map(
-		(c) => new Vector4(c.size, (2 * c.half) / c.size, c.bias / (c.range ?? DEPTH_RANGE), 1)
+		(c) => new Vector4(c.size, (2 * c.half) / c.size, c.bias / c.range, 1)
 	);
 	const passes = cascades.map(() => ({
 		drawCalls: 0,
@@ -469,10 +466,12 @@ export function createShadowRig(
 	// The far map (#2442): every building's hull over the whole hold, for what
 	// stands past the cascades. It never moves, so it is drawn once, and again
 	// only when a building falls.
-	const farSpec =
-		far && cascades.length
-			? farMapFor(look.key, lowPower, engine.version >= 2, engine.getCaps().maxTextureSize)
-			: null;
+	const farSpec = farMapFor(
+		look.key,
+		lowPower,
+		engine.version >= 2,
+		engine.getCaps().maxTextureSize
+	);
 	const farMatrix = Matrix.Identity();
 	let farMap: RenderTargetTexture | null = null;
 	let farDrawn = -1;
@@ -636,7 +635,6 @@ export function createShadowRig(
 				material.setMatrix('shadowM2', pilotMatrix);
 				material.setVector4('shadowInfo2', pilotInfo);
 				if (farMap && farSpec) {
-					material.options.defines.push(FAR_SHADOW_DEFINE);
 					material.setTexture('shadowMap3', farMap);
 					material.setMatrix('shadowM3', farMatrix);
 					material.setVector4(

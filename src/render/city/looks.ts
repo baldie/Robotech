@@ -1,6 +1,7 @@
 // How Macross City is drawn (#216). One look: pastel, inked (#242 verdict A).
 import { PALETTE } from '../../core/city/layout';
 import type { CityLights } from './cityLights';
+import { CITY_SUN } from './citySun';
 import type { CityRough } from './roughness';
 
 type V3 = readonly [number, number, number];
@@ -9,7 +10,7 @@ export interface CityLook {
 	readonly name: string;
 	/** Building colours, '#rrggbb', indexed like core's PALETTE. */
 	readonly palette: readonly string[];
-	/** Toward the light: the ceiling's daylight, high and a little off the axes. */
+	/** Toward the light: the ceiling's daylight, high and off the axes (citySun.ts). */
 	readonly key: V3;
 	/** Light bands: how many, the darkest and the brightest multiplier. */
 	readonly bands: V3;
@@ -42,15 +43,9 @@ export interface CityLook {
 	readonly inkDepth?: true;
 	/** Glints on glass and car roofs (#2415, sheen.ts): false when the player turned them off (#2445). Absent: drawn. */
 	readonly glints?: false;
-	/**
-	 * Building shadows (#2442, citySun.ts): the buildings cast over the whole
-	 * hold, past the cascades, and a shadowed face keeps `keep` of the light it
-	 * keeps today. Absent: as before.
-	 */
-	readonly farShadows?: { readonly keep: number };
-	/** City lights (#2443, cityLights.ts): warm windows, street lamps and roof lights. Absent: as before. */
+	/** City lights (#2443, cityLights.ts): warm windows, street lamps and roof lights. Absent: turned off (#2445). */
 	readonly lights?: CityLights;
-	/** Rough and smooth patches on the street's asphalt and concrete (#2444, roughness.ts). Absent: flat, as before. */
+	/** Rough and smooth patches on the street's asphalt and concrete (#2444, roughness.ts). Absent: flat, turned off (#2445). */
 	readonly rough?: CityRough;
 }
 
@@ -68,7 +63,7 @@ export interface Atmosphere {
 export const CITY_LOOK: CityLook = {
 	name: 'Pastel, inked',
 	palette: PALETTE,
-	key: [0.42, 0.85, 0.3],
+	key: CITY_SUN,
 	bands: [3, 0.7, 0.93],
 	ink: 1,
 	inkWidth: 1.6,
