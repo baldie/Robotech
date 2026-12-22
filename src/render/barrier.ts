@@ -287,9 +287,17 @@ export interface BarrierMoment {
 }
 
 /**
- * Whether the barrier may go now: from the launch press until first contact,
- * whose beat is its own frame (#67).
+ * Whether the barrier may go now: in space, from the launch press until first
+ * contact, whose beat is its own frame (#67). A city is in free flight for good,
+ * and a joined world's has no arrival either (#2510), so it is the rules that
+ * say where the run is. Not `pageCity`: the arrival's city stays built after a
+ * replay goes back to space.
  */
-export function barrierAllowed({ run }: BarrierMoment): boolean {
-	return run.intro?.phase !== 'title' && run.mission.phase === 'free-flight' && !run.arrival;
+export function barrierAllowed({ run, rules, spaceRules }: BarrierMoment): boolean {
+	return (
+		rules === spaceRules &&
+		run.intro?.phase !== 'title' &&
+		run.mission.phase === 'free-flight' &&
+		!run.arrival
+	);
 }
