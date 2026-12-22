@@ -68,3 +68,10 @@ assets/private/
 # the Standard Unity Asset Store EULA: never commit its raw files. David's copy
 # lives here; the bake reads a copy in assets/private/. See assets/private.md.
 assets/models/office/
+
+# Reference pictures (#2610, David's verdict on #2606): on David's PC only, never
+# committed. Only the index (README.md) and the empty folders' .gitkeep are public.
+Reference/**
+!Reference/**/
+!Reference/README.md
+!Reference/**/.gitkeep
