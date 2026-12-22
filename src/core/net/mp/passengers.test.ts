@@ -2,17 +2,10 @@
 // free, rides where the driver takes them, and gets out alone. Two pages in one
 // room, each stepping its own run of the same real city, as main.ts does.
 import { beforeAll, describe, expect, it } from 'vitest';
-import {
-	carFuses,
-	driveOffer,
-	lostWithCar,
-	type Run,
-	type RunRules,
-	type RunStep
-} from '../../run';
+import { carFuses, lostWithCar, type Run, type RunRules, type RunStep } from '../../run';
 import { applyAct, isRunAct } from '../acts';
 import { boardCar, hitCar, type Drive, type MovedCar } from '../../drive';
-import { apart, carIn, carPages, quietCity, type Hands } from './carPages.checks';
+import { apart, carIn, carPages, getOut, quietCity, until } from './carPages.checks';
 import { carKey, createRoomCars, seatedRemotes } from './cars';
 import type { CarRide, Pose } from './messages';
 
@@ -27,12 +20,6 @@ beforeAll(() => {
 
 type Session = ReturnType<ReturnType<typeof carPages>['session']>;
 const pair = (s: Session) => [s.a, s.b] as const;
-
-/** Steps until `done`, or fails. */
-function until(s: Session, done: () => boolean, most = 900) {
-	for (let i = 0; i < most && !done(); i++) s.run(1);
-	expect(done()).toBe(true);
-}
 
 /** The other player as page `i` draws them, sat where the car is drawn. */
 function other(s: Session, i: 0 | 1) {
@@ -92,26 +79,9 @@ function rideAlong(s: Session, driver: 0 | 1) {
 	expect(apart(rider.run.foot!.position, ridden)).toBeLessThan(1e-6);
 }
 
-const useWhen =
-	(ok: (seat: string | undefined) => boolean) =>
-	(r: { drive?: Drive | null }): Hands => ({ use: ok(r.drive?.seat) });
-const getOut = useWhen((seat) => seat !== undefined);
-
-/** One at the wheel, the other in beside them. */
-function together(door: 'driver' | 'passenger' = 'passenger') {
-	const s = pages.session(undefined, door);
-	s.run(30);
-	expect(driveOffer(s.b.run, rules)).toBe('in');
-	s.b.hands = (r) => ({ use: !r.drive });
-	until(s, () => !!s.b.run.drive, 5);
-	s.b.hands = () => ({});
-	s.run(30);
-	return s;
-}
-
 describe('a second player in the car (#2490)', () => {
 	it('takes the passenger seat, the driver still at the wheel, and rides where they drive', () => {
-		const s = together();
+		const s = pages.together();
 		expect(s.b.run.drive).toMatchObject({ id: s.id, seat: 'passenger', drivenBy: 1 });
 		agreed(s, { driver: 1, passenger: 2 });
 		rideAlong(s, 0);
@@ -119,12 +89,12 @@ describe('a second player in the car (#2490)', () => {
 	});
 
 	it("takes the free seat from the driver's side too", () => {
-		const s = together('driver');
+		const s = pages.together('driver');
 		agreed(s, { driver: 1, passenger: 2 });
 	});
 
 	it('gets out at a stop, not before, and the driver drives on', () => {
-		const s = together();
+		const s = pages.together();
 		s.a.hands = () => ({ foot: { forward: 1 } });
 		s.run(60);
 		s.b.hands = getOut;
@@ -146,7 +116,7 @@ describe('a second player in the car (#2490)', () => {
 	});
 
 	it('and the same with the players swapped', () => {
-		const s = together();
+		const s = pages.together();
 		rideAlong(s, 0);
 		// Both out, then each in by the other's door.
 		s.a.hands = s.b.hands = getOut;
@@ -173,7 +143,7 @@ describe('a second player in the car (#2490)', () => {
 	});
 
 	it('stays when the driver gets out, the car where it stopped on both pages; and another may drive', () => {
-		const s = together();
+		const s = pages.together();
 		rideAlong(s, 0);
 		s.b.hands = () => ({ foot: { forward: 1 } });
 		s.a.hands = getOut;
@@ -196,7 +166,7 @@ describe('a second player in the car (#2490)', () => {
 	});
 
 	it('stays when the driver leaves the world, and can still get out', () => {
-		const s = together();
+		const s = pages.together();
 		s.h.clients[0]!.close();
 		s.run(60);
 		expect(s.b.run.drive).toMatchObject({ seat: 'passenger' });
@@ -260,9 +230,9 @@ describe("the car's seats (#2490)", () => {
 		cars.pose(2, pose(2, 8));
 		expect(cars.down(3)).toEqual([]);
 		expect(cars.pose(3, pose(3, 9, ride('passenger'))).car).toBeDefined();
-		// The driver out: still the passenger's, until they are out too.
+		// The driver out: the passenger's from where it was left (#2552), nobody else's, until they are out too.
 		cars.pose(1, pose(2, 11));
-		cars.up(1, [
+		cars.up(2, [
 			{
 				key: 7,
 				x: 50,
@@ -278,9 +248,10 @@ describe("the car's seats (#2490)", () => {
 				rev: 9
 			}
 		]);
-		expect(cars.down(2)).toEqual([]);
-		cars.pose(3, pose(4, 12, ride('passenger')));
-		cars.pose(3, pose(5, 13));
+		expect(cars.down(2)).toMatchObject([{ key: 7, x: 10 }]);
+		cars.pose(3, pose(4, 10, ride('passenger')));
+		cars.pose(3, pose(5, 12, ride('passenger')));
+		cars.pose(3, pose(6, 13));
 		expect(cars.down(2)).toMatchObject([{ key: 7, x: 12 }]);
 	});
 

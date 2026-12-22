@@ -1,5 +1,6 @@
 // Two pages in one room, each stepping its own run of the same real city by
 // `stepRun`, as main.ts does: what the shared cars' tests play on (#2489, #2490).
+import { expect } from 'vitest';
 import * as onFoot from '../../onfoot';
 import { stepGuardian } from '../../guardian/guardian';
 import { gunAim } from '../../guardian/view';
@@ -14,7 +15,7 @@ import type { createMpClient } from './client';
 import { seatPose } from './seat';
 import type { SimOptions } from './sim';
 import type { StartStage } from '../start';
-import type { CarSeat } from '../../drive';
+import { hitCar, type CarSeat, type Drive } from '../../drive';
 
 const code: GuardianCode = { core: { stepGuardian }, view: { gunAim }, foot: onFoot };
 
@@ -37,6 +38,15 @@ export const apart = (
 	b: { x: number; z: number } | undefined
 ) => (a && b ? Math.hypot(a.x - b.x, a.z - b.z) : Infinity);
 
+/** Presses the Use while the pilot sits in a car. */
+export const getOut = (r: { drive?: Drive | null }): Hands => ({ use: !!r.drive });
+
+/** Steps until `done`, or fails. */
+export function until(s: { run: (ticks: number) => void }, done: () => boolean, most = 900) {
+	for (let i = 0; i < most && !done(); i++) s.run(1);
+	expect(done()).toBe(true);
+}
+
 /** The pages of a city by its `rules` (`quietCity`). */
 export function carPages(rules: RunRules) {
 	const kit = rules.drive!;
@@ -46,15 +56,34 @@ export function carPages(rules: RunRules) {
 		readonly net = createNetClient(createLoopback());
 		run: Run;
 		hands: (run: Run, tick: number) => Hands = () => ({});
+		/** Hits the car takes in its next step at the wheel. */
+		hits = 0;
+		/** This page's rules: the city's, and its `hits` on the car it drives. */
+		readonly rules: RunRules = {
+			...rules,
+			drive: {
+				...kit,
+				code: {
+					...kit.code,
+					stepDrive: (...args) => {
+						const ran = kit.code.stepDrive(...args);
+						if (!this.hits) return ran;
+						const { drive } = hitCar(ran.drive, this.hits);
+						this.hits = 0;
+						return { ...ran, drive };
+					}
+				}
+			}
+		};
 		constructor(stages: readonly StartStage[]) {
-			this.run = this.net.start({ from: 'chase', speed: 150, stages }, rules);
+			this.run = this.net.start({ from: 'chase', speed: 150, stages }, this.rules);
 		}
 		get world(): CarWorld {
 			return { drive: this.run.drive, cars: this.run.cars, stock: kit.cars };
 		}
 		step(client: ReturnType<typeof createMpClient>, tick: number) {
 			const act = client.carsAct(this.world);
-			if (act) this.run = this.net.act(this.run, act, rules);
+			if (act) this.run = this.net.act(this.run, act, this.rules);
 			const { foot = {}, use = false } = this.hands(this.run, tick);
 			const input: RunInput = {
 				launch: () => false,
@@ -62,7 +91,7 @@ export function carPages(rules: RunRules) {
 				foot: () => ({ ...onFoot.STAND_STILL, ...foot }),
 				exit: () => use
 			};
-			this.run = this.net.step(this.run, input, rules).run;
+			this.run = this.net.step(this.run, input, this.rules).run;
 			return {
 				record: this.net.record!,
 				pose: seatPose(this.run, tick, kit.cars),
@@ -177,5 +206,17 @@ export function carPages(rules: RunRules) {
 		return { start, worst, copies, stopped: driver.run.drive! };
 	}
 
-	return { Page, jaunt, board, session, driveAndLeave };
+	/** One at the wheel, the other in beside them. */
+	function together(door: CarSeat = 'passenger', pipes?: SimOptions) {
+		const s = session(pipes, door);
+		s.run(30);
+		expect(driveOffer(s.b.run, rules)).toBe('in');
+		s.b.hands = (r) => ({ use: !r.drive });
+		until(s, () => !!s.b.run.drive, 5);
+		s.b.hands = () => ({});
+		s.run(30);
+		return s;
+	}
+
+	return { Page, jaunt, board, session, driveAndLeave, together };
 }
