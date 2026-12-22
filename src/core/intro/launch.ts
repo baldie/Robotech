@@ -16,6 +16,7 @@ import { CHASE_BOOM, type ChaseView } from '../camera/chase';
 import type { FlightState } from '../flight/model';
 import { EPSILON_MS, smoothstep, type Quat, type Vec3 } from '../math';
 import { shipLength } from '../sdf1';
+import { TAKEOFF } from '../spare/takeoff';
 import { pickBiome } from '../city/pick';
 
 export type IntroPhase = 'title' | 'deck' | 'launch' | 'flight';
@@ -168,8 +169,8 @@ export function releaseX(grazeRadius: number): number {
 	return PROMETHEUS_DECK.bowX + grazeRadius + RELEASE_MARGIN;
 }
 
-/** Craft origin above the deck surface: the fighter sits on its gear. Taste call. */
-const RIDE_HEIGHT = 3;
+/** Craft origin above the deck surface: the fighter sits on its gear, its tyres on the deck (#2500). */
+const RIDE_HEIGHT = TAKEOFF.rideHeight;
 
 /** Nose along +X, wings level: a yaw of +90 degrees. */
 const BOW: Quat = { x: 0, y: Math.SQRT1_2, z: 0, w: Math.SQRT1_2 };
