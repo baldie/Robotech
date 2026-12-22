@@ -18,7 +18,7 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import { shadowOnly } from '../casters';
-import { applyBounds, isLegPart, placeUnder, POSE_SETTLE_FRAMES } from '../craftPose';
+import { applyBounds, isKeptLive, isLegPart, placeUnder, POSE_SETTLE_FRAMES } from '../craftPose';
 import { WORLD_GROUP } from '../groups';
 
 /** The layer no camera draws: render targets, which ignore it, still do. */
@@ -246,13 +246,21 @@ function createBucketCaster(
 export function createCityCraftCaster(
 	scene: Scene,
 	root: TransformNode | null,
-	selected: readonly AbstractMesh[],
+	all: readonly AbstractMesh[],
 	material: Material,
 	/** Whether the shadow pass can draw the merged stand-in yet (its effect compiled). */
 	ready: (mesh: Mesh) => boolean,
 	onBake?: () => void,
 	settleFrames = POSE_SETTLE_FRAMES
 ): CityCraftCaster {
+	// A head that follows the aim (#2603) casts by its own parts, beside the merged rest.
+	const live = all.filter(isKeptLive);
+	if (live.length) {
+		const rest = all.filter((m) => !isKeptLive(m));
+		const caster = createCityCraftCaster(scene, root, rest, material, ready, onBake, settleFrames);
+		return { meshes: () => [...caster.meshes(), ...live], dispose: () => caster.dispose() };
+	}
+	const selected = all;
 	if (!root || selected.length < 2) {
 		return {
 			meshes: () => selected,

@@ -68,6 +68,8 @@ import { createReticleView, markCraft, type ReticleView } from './reticle';
 import { hasStencil } from './stencil';
 import type { GearPose } from '../core/gear/gear';
 import { createGearView, type GearView } from './gear';
+import { pickHeadLook, type HeadLook, type HeadTurn } from './headLook';
+import { keepHeadLive } from './craftPose';
 import type { ArmReach, createTransformView, TransformView } from './transform';
 import type { Gait } from '../core/guardian/guardian';
 import {
@@ -124,6 +126,8 @@ export interface GameScene {
 			readonly crouch?: number;
 			/** Battloid's left hand reaching in (#701, render/transform ArmReach); absent or null: at its side. */
 			readonly reach?: ArmReach | null;
+			/** What Battloid's head faces (#2603, render/headLook); absent: it stays as the clip has it. */
+			readonly look?: HeadLook | null;
 			/** 0..1 (#398): the canopy's swing. */
 			readonly canopy?: number;
 			/** The pilot is out on foot: the seat is empty. */
@@ -176,6 +180,8 @@ export interface GameScene {
 	 * stencil buffer: main.ts then keeps the HUD's 2D mark.
 	 */
 	readonly reticle: ReticleView | null;
+	/** Battloid's head's turn (#2603), radians, plus right and up: for a headless check. */
+	head(): HeadTurn | null;
 	/** Where Battloid's left fist is while it reaches in (#701), else null: for a headless check. */
 	fist(): Vec3 | null;
 	/**
@@ -446,6 +452,7 @@ export async function createScene(
 	// Film contrast (#2441), over the bloomed frame, and only while the city is what is drawn.
 	const cityFilm = cityAir.film && pickFilmPass(search) ? createFilmPass(scene, camera) : null;
 	cityFilm?.show(biome === 'city');
+	const headLook = pickHeadLook(search);
 	const canopyLook = pickCanopy(search, lowPower, biome === 'city');
 	let heroMeshes: readonly AbstractMesh[] = [];
 	let dropCanopy = () => {};
@@ -499,6 +506,7 @@ export async function createScene(
 		setCraftMeshes(scene, meshes, aircraftHeading);
 		// Fighter form starts whole: legs split off only once it leaves Fighter (#2311).
 		splitLegs = false;
+		if (headLook) keepHeadLive(meshes);
 		holdPose(meshes);
 		// With the autopilot the fighter flies on into the hold: draw it after the city.
 		if (autopilot) mission.drawOverBreach(meshes);
@@ -598,6 +606,7 @@ export async function createScene(
 			};
 		},
 		fist: () => transform?.fist() ?? null,
+		head: () => transform?.head() ?? null,
 		muzzle() {
 			if (!gunBone) return null;
 			const world = gunBone.getWorldMatrix();
@@ -687,7 +696,8 @@ export async function createScene(
 				splitLegs = wantSplit;
 				holdPose(heroMeshes);
 			}
-			if (transform && (progress > 0 || posed > 0)) {
+			const posing = !!transform && (progress > 0 || posed > 0);
+			if (transform && posing) {
 				const gait = form?.gait ?? AT_REST;
 				transform.pose(
 					progress,
@@ -714,6 +724,8 @@ export async function createScene(
 				Quaternion.RotationAxisToRef(Vector3.Up(), turn, bodyTurn);
 				fighter.rotationQuaternion!.multiplyInPlace(bodyTurn);
 			}
+			// Its head toward the aim (#2603): once the body is where it draws this frame.
+			if (transform && posing && form?.look) transform.look(form.look, form.stand ?? 0);
 			camera.position.copyFromFloats(chase.eye.x, chase.eye.y, chase.eye.z);
 			camera.aim.copyFromFloats(chase.target.x, chase.target.y, chase.target.z);
 			camera.upVector.copyFromFloats(chase.up.x, chase.up.y, chase.up.z);
