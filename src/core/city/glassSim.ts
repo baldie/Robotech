@@ -1,17 +1,128 @@
-/** The city's glass in the run (#2425): a typed stub, for the tests written first. */
-import type { Run, RunRules, RunStep } from '../run';
-import type { Break, Glass } from './glass';
+/**
+ * The city's glass in the run (#363, #2425; multiplayer spec section 10, phase
+ * 4a item 3): what breaks it, read off the step on the fixed tick after the
+ * street (city/street) and the buildings (city/ruinSim). The page draws and
+ * sounds what the step says (`RunStep.glass`) and decides nothing.
+ *
+ * - **What breaks it** (`takeHits`): a window doll's punch, a driven car's ram,
+ *   a car's blast, the boost wake, a slam or a scrape, the burner, a thrown
+ *   foe, the player's and the foes' rounds and shells, the missiles, a foe's
+ *   landing, the Destroid's rounds, the machine's own feet, and a building
+ *   badly hurt.
+ * - **The rules** of what a hit breaks, how far and in what order, stay in
+ *   city/glass.
+ * - **The record** is `Run.broken`, the panes by id, the ones a round flies in
+ *   through (guide/glassRounds). A pane is broken there at once; when it bursts
+ *   on screen is its `Break.at`, the ripple running out from the hit. A fallen
+ *   building's glass went with it, by `Run.ruins`. There is nothing else to
+ *   keep, so a step depends on its run and nothing else.
+ *
+ * Its own module, in the city's chunk with core/net/cityRules, never the boot's.
+ */
+import type { Vec3 } from '../math';
+import { withBroken, type Run, type RunRules, type RunStep } from '../run';
+import { ruinCede } from '../smoke/ruinSmoke';
+import { slamOf } from './breakThrough';
+import { CAR_BLAST } from './carBlast';
+import { Glass, type Break, type GlassCause } from './glass';
+import { pickGlass } from './pick';
+import { pickRuins } from './ruin';
+import type { Ruined } from './ruinSim';
+import type { CitySim } from './simCity';
+import { foeLandings, ownFeet } from './street';
 
 /** What the glass did this step, for the eye and the ear. */
 export interface GlassStep {
-	/** The panes this step broke. */
+	/** The panes this step broke, and when on the run's clock each one goes. */
 	readonly broke: readonly Break[];
 }
 
-export class GlassSim {
-	constructor(readonly glass: Glass | null) {}
+const NO_IDS: readonly string[] = [];
+const NO_FALLS: readonly number[] = [];
 
-	step(_was: Run, step: RunStep, _rules: RunRules): RunStep {
-		return step;
+/** The buildings a run has seen fall, by id. */
+function fallenIn(ruined: Ruined | undefined): readonly number[] {
+	if (!ruined) return NO_FALLS;
+	return Object.entries(ruined.buildings.hurt)
+		.filter(([, h]) => h.fallAt !== undefined)
+		.map(([id]) => Number(id));
+}
+
+/** The glass's rules over one run at a time. */
+export class GlassSim {
+	constructor(private readonly glass: Glass) {}
+
+	/** One fixed step: everything of it that breaks glass, and the panes broken, the run's from now on. */
+	step(was: Run, step: RunStep, rules: RunRules): RunStep {
+		const { glass } = this;
+		glass.stand(was.broken ?? NO_IDS, fallenIn(was.ruins));
+		this.takeHits(step, rules, was.clock);
+		// The cars that blew and the buildings that moved on did at the step's end.
+		const now = step.run.clock;
+		for (const { at } of step.street?.blasts ?? [])
+			glass.hit('missile', at, now, CAR_BLAST.knockStrength);
+		for (const { kind, building } of step.ruins?.events ?? [])
+			if (kind === 'wounded') glass.shatter(building, now);
+			else if (kind === 'fall') glass.fell(building);
+		const broke = glass.due(Infinity);
+		if (!broke.length) return step;
+		const ids = broke.map((b) => b.pane.id);
+		return { ...step, run: withBroken(step.run, ids), glass: { broke } };
 	}
+
+	/** The step's own hits, in the order the page used to ask its render kit. */
+	private takeHits(step: RunStep, rules: RunRules, now: number): void {
+		const { run } = step;
+		const hit = (cause: GlassCause, at: Vec3, strength = 1, delayMs = 0) =>
+			this.glass.hit(cause, at, now, strength, delayMs);
+		// The fist through a window doll's pane (#1483): that pane or two.
+		if (step.punched) hit('ram', step.punched.at, 0);
+		// A driven car into a shop front (#1343).
+		const ram = step.drive?.step?.ram;
+		if (ram) hit('ram', ram.at, ram.strength);
+		// A driven or moved car whose fuse burnt down (#1853).
+		for (const { at } of step.carBlasts ?? [])
+			hit('missile', { x: at.x, y: at.y + 1, z: at.z }, CAR_BLAST.knockStrength);
+		// The boost wake (#2403): a point the fighter passed still breaks after the pilot is out.
+		for (const at of step.boostWake ?? []) hit('wake', at);
+		if (!run.foot) {
+			if (step.contact) {
+				const { cause, strength } = slamOf(step.contact.impactSpeed);
+				hit(cause, step.contact.point, strength);
+			}
+			if (run.boost) hit('burner', run.craft.position);
+			// A thrown foe into a building's face (#2355).
+			const wallHit = rules.guardian?.tuning.grapple?.wallHit ?? 1;
+			for (const s of step.slammed ?? []) if (s.wall) hit('slam', s.wall, wallHit);
+			for (const shot of step.gun?.shots ?? [])
+				if (shot.lands === 'world') hit('round', shot.to, 1, shot.travelMs);
+			for (const burst of step.missiles?.bursts ?? [])
+				if (burst.dumb) hit('dumbfire', burst.at);
+				else if (!burst.onTarget) hit('missile', burst.at);
+		}
+		for (const { cause, at, strength } of foeLandings(step)) hit(cause, at, strength);
+		for (const shot of step.intruderFire?.shots ?? [])
+			if (shot.kind === 'pulse') hit('round', shot.to, 1, shot.travelMs);
+		for (const at of step.intruderFire?.blasts ?? []) hit('missile', at);
+		for (const at of step.beacon?.landed ?? []) hit('dumbfire', at);
+		const feet = ownFeet(step, rules);
+		if (feet) hit(feet.cause, feet.at, feet.strength);
+	}
+}
+
+/** Panes of the run's cap given to the falling buildings' smoke (#454, #519): none with `?buildings=off`. */
+export const glassCede = (search: string, lowPower: boolean): number =>
+	pickRuins(search) ? ruinCede(lowPower) : 0;
+
+/** `sim`'s glass, by the query's switches; null with `?glass=off`: only rounds break a pane then. */
+export function cityGlass(sim: CitySim, search: string, lowPower: boolean): GlassSim | null {
+	if (!pickGlass(search)) return null;
+	const { panes } = sim.roam;
+	return new GlassSim(
+		new Glass(sim.layout, {
+			lowPower,
+			cede: glassCede(search, lowPower),
+			...(panes ? { panes } : {})
+		})
+	);
 }

@@ -960,7 +960,11 @@ export interface RunRules {
 		readonly fallen: (building: number) => boolean;
 		readonly open: (world: FootSurroundings, feet: Vec3) => FootSurroundings;
 	} | null;
-	/** The city's glass (#2425, core/city/glassSim). */
+	/**
+	 * The city's glass (#363, #2425, core/city/glassSim): `step` breaks what the
+	 * step hit, last, after the street and the buildings. Absent or null (space,
+	 * `?glass=off`): only the rounds core resolves break a pane.
+	 */
 	readonly glass?: {
 		readonly step: (was: Run, step: RunStep, rules: RunRules) => RunStep;
 	} | null;
@@ -1153,10 +1157,9 @@ export interface Run {
 	/**
 	 * The panes of glass broken this run (#1391, guide/glassRounds), by id
 	 * (city/glass Pane), in the order they broke: a round flies in through
-	 * them. Rounds core resolves add theirs on the tick; everything else that
-	 * breaks the drawn glass (a missile, the dumbfire, a slam, a car, a foot, a
-	 * wounded building) comes as the `glass` act (#2385, core/net/acts).
-	 * Absent: none.
+	 * them. The rounds add the panes they stopped on as they are resolved;
+	 * everything that hit the city adds the rest at the step's end (#2425,
+	 * city/glassSim). Absent: none.
 	 */
 	readonly broken?: readonly string[];
 	/** The boost wake's points laid and not yet due (#2403, city/boostWake). Absent: none yet. */
@@ -1461,7 +1464,7 @@ export interface RunStep {
 	readonly reached?: ReachTarget;
 	/**
 	 * A Battloid's fist went through a window doll's pane this step (#1483):
-	 * the pane (also in `run.broken`) and its middle, for the glass to break.
+	 * the pane (also in `run.broken`) and its middle, where the glass breaks.
 	 */
 	readonly punched?: { readonly pane: string; readonly at: Vec3 };
 	/**
@@ -1512,7 +1515,7 @@ export interface RunStep {
 	readonly street?: StreetStep;
 	/** What the city's buildings did this step (#2425, core/city/ruinSim); absent for nothing. */
 	readonly ruins?: RuinStep;
-	/** The panes of the city's glass this step broke (#2425). */
+	/** The panes of the city's glass this step broke (#2425, core/city/glassSim); absent for none. */
 	readonly glass?: GlassStep;
 }
 
@@ -1851,7 +1854,9 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	// Everything that hit the street this step has happened: it breaks (#2425).
 	const broken = rules.street ? rules.street.step(run, picked, rules) : picked;
 	// ...and the buildings take theirs, the street's blasts with it, and come down (#454).
-	return rules.ruins ? rules.ruins.step(run, broken, rules) : broken;
+	const fallen = rules.ruins ? rules.ruins.step(run, broken, rules) : broken;
+	// ...and last the glass, from all of it (#363).
+	return rules.glass ? rules.glass.step(run, fallen, rules) : fallen;
 }
 
 /** The step, all but its pickups (`stepRun`). */
@@ -2085,8 +2090,7 @@ export function gunWindows(run: Run, rules: RunRules): Windows | null {
 
 /**
  * `run.broken` with `ids` added, the new ones only, in order; `run` itself if
- * none is new. Also the `glass` act's rule (#2385, core/net/acts): the panes
- * the drawn glass broke, whatever broke them.
+ * none is new. The one way a pane breaks, whatever broke it (city/glassSim).
  */
 export function withBroken(run: Run, ids: readonly string[]): Run {
 	if (!ids.length) return run;
