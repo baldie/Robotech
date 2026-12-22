@@ -39,7 +39,7 @@ import { seeded } from '../breach/random';
 
 /** The dressing's sizes and caps (metres, triangles). Guesses (silhouettes, pacing), not yet seen by David. */
 export const BUNKER_DRESS = {
-	/** Triangles a room at most: the slice's budget (the spec, G5), indoor only. */
+	/** Triangles a room's dressing at most, its store console apart: the slice's budget (the spec, G5), indoor only. */
 	budget: 10_000,
 	/** The rack's take radius (core/depot/repair): nothing on the floor inside it. */
 	rackReach: 2.4,
@@ -174,7 +174,7 @@ const yawAlong = (d: XZ) => Math.atan2(-d[1], d[0]);
 
 /**
  * Every piece of a bunker's room (#1214): placements and solids in the
- * world's frame, at most `BUNKER_DRESS.budget` triangles. `seed` is the
+ * world's frame, at most `BUNKER_DRESS.budget` triangles and the console's. `seed` is the
  * room's own stream (`bunkerDressSeed`).
  */
 export function bunkerDress(
@@ -337,8 +337,6 @@ export function bunkerDress(
 		z: f.o[1] + f.s[1] * consoleU + f.into[1] * consoleV,
 		yaw: yawTo(dirOf(f, -bSide, 0))
 	};
-	list.push({ group: 'core', p: consolePlacement(console) });
-	solids.push({ group: 'core', box: consoleBox(console) });
 	// ---- The pipe wall's lamp, and a beacon either side where the stair comes down.
 	const lampV = f.v0 + Math.max(3.6, (f.v1 - f.v0) * 0.6);
 	const clearOfDoor =
@@ -379,8 +377,12 @@ export function bunkerDress(
 		left.delete(g);
 	}
 	return {
-		placements: list.filter((e) => left.has(e.group)).map((e) => e.p),
-		solids: solids.filter((e) => left.has(e.group)).map((e) => e.box),
+		// The console over and above the budget (#2176): it costs a room none of its dressing.
+		placements: [
+			...list.filter((e) => left.has(e.group)).map((e) => e.p),
+			consolePlacement(console)
+		],
+		solids: [...solids.filter((e) => left.has(e.group)).map((e) => e.box), consoleBox(console)],
 		console
 	};
 }

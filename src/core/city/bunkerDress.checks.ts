@@ -16,6 +16,7 @@ import { bunkerDress, bunkerDressSeed, BUNKER_DRESS } from './bunkerDress';
 import { interiorFor } from './interior';
 import { itemSize, itemTriangles, ITEM_TRIANGLES } from './kits';
 import { withPlainBunkers, type CityLayout } from './layout';
+import { CONSOLE_ITEM } from './storeConsole';
 import { SKIN } from './stairFrame';
 import type { Placement } from './dressing';
 import type { Box } from '../collision/proxy';
@@ -76,7 +77,16 @@ export function checkBunkerDress(layout: CityLayout): void {
 			at
 		).toBe(true);
 		// Within the slice's budget, every piece one the kit has (itemTriangles throws otherwise).
-		const triangles = dress.reduce((n, p) => n + itemTriangles(p.item), 0);
+		// The store's console (#2176) is over and above it: it costs a room none of its dressing.
+		const dressing = dress.filter((p) => p.item !== CONSOLE_ITEM);
+		expect(dress.length - dressing.length, `${at}: one console`).toBe(1);
+		const triangles = dressing.reduce((n, p) => n + itemTriangles(p.item), 0);
+		const beacons = dressing.filter((p) => p.item === 'bunkerdress/beacon').length;
+		if (beacons < 2)
+			expect(
+				triangles + itemTriangles('bunkerdress/beacon'),
+				`${at}: its second beacon left out only for the budget`
+			).toBeGreaterThan(t.budget);
 		expect(triangles, `${at}: triangles`).toBeLessThanOrEqual(t.budget);
 		expect(triangles, `${at}: dressed`).toBeGreaterThan(t.budget * 0.6);
 		for (const p of dress) expect(ITEM_TRIANGLES[p.item], `${at}: ${p.item}`).toBeDefined();
