@@ -85,7 +85,6 @@ import { hullDetail } from '../core/hullPlating';
 import { applyDeckDetail } from './deckDetail';
 import { createDeckStrobes } from './deckStrobes';
 import { createSpaceDressView } from './spaceDressView';
-import { pickSpaceDress } from '../core/spaceDress';
 import type { IntroPhase } from '../core/intro/launch';
 import { setSunCasting } from './shadowPolicy';
 
@@ -356,9 +355,8 @@ export async function createScene(
 	// Prometheus runway guide strobes (#2142, standard since #2250): space-only, hidden in city.
 	const deckStrobesView =
 		biome !== 'city' ? createDeckStrobes(scene, prefersReducedMotion()) : null;
-	// The breach's torn hull and wreckage (#1023, #2456), and the deck stores try-out: space-only.
-	const spaceDress =
-		biome !== 'city' ? createSpaceDressView(scene, pickSpaceDress(search), { lowPower }) : null;
+	// The breach's torn hull and wreckage (#1023, #2456), and the Prometheus's deck hardware (#2457): space-only.
+	const spaceDress = biome !== 'city' ? createSpaceDressView(scene, { lowPower }) : null;
 	// The city is inside the ship: its hull is all around, never in view, so the
 	// city never downloads it (#244).
 	// The SDF-1 (#282, the standard since #595) is sealed (core/sealed.ts): fetched,

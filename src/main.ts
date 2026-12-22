@@ -4,7 +4,7 @@ import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { advance, createAccumulator, STEP_MS } from './core/loop';
 import { defaultTuning } from './core/flight/model';
 import { defaultGrazeTuning } from './core/collision/graze';
-import { hullProxies } from './core/collision/sdf1b';
+import { spaceHull } from './core/deckGear';
 import {
 	interpolatePose,
 	boxCaster,
@@ -1587,7 +1587,7 @@ const shotSparks = new URLSearchParams(search).get('shotsparks') === '1';
 let shotSparkMs = 900;
 const graze = createGrazeFeedback(
 	game.scene,
-	city ? city.proxies : hullProxies().open,
+	city ? city.proxies : spaceHull().open,
 	grazeTuning,
 	prefersReducedMotion
 );

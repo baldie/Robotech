@@ -230,6 +230,12 @@ describe('switches David has decided (#302)', () => {
 		const params = EXPERIMENTS.map((e) => e.param);
 		for (const gone of Object.keys(old)) expect(params).not.toContain(gone);
 	});
+	it('drops the space chase dressing, decided on #2440 and standard since #2457, harmlessly', () => {
+		const stored = loadExperiments(memory(JSON.stringify({ spacedress: 'deck' })));
+		expect(stored).toEqual({});
+		expect(experimentSearch('', stored)).toBe('');
+		expect(EXPERIMENTS.map((e) => e.param)).not.toContain('spacedress');
+	});
 	it('drops the ceiling dust switch made standard in #986, harmlessly', () => {
 		const stored = loadExperiments(memory(JSON.stringify({ ceilingdust: 'on' })));
 		expect(stored).toEqual({});
