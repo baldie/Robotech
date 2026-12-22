@@ -6721,6 +6721,11 @@ function drive(
 				};
 			}
 		}
+		// Another player drives (#2490): the car is where they took it (`sharedCars`), the look their own.
+		if (d.drivenBy !== undefined) {
+			const carried = code.seatedPilot(pilot, d, intent ?? code.STILL, foot.tuning);
+			return { pilot: carried, before: pilot, drive: d, cars: run.cars, event: null };
+		}
 		// The cars it may hit this step (#1343) are no walls to it: they give way (drive/impact).
 		const others = code.nearCars(kit.cars, run.cars, kit.condition, d, NEAR_CARS, tuning);
 		const open = others.length
@@ -6803,23 +6808,31 @@ function withFireOf(car: MovedCar, here: MovedCar | undefined, clock: number): M
 /**
  * The cars other players moved or are driving (#2489, core/net/mp/cars), as
  * the room has them: this run's moved cars from now on, so the street loses
- * each from where it was parked and every rule finds it where it is. A car
- * this run's pilot is in that another had first is theirs: the pilot is out
- * beside it, on foot. One in a Battloid's hands or in the air is let go of.
+ * each from where it was parked and every rule finds it where it is. The car
+ * this run's pilot is in carries them as another's passenger (#2490, drive
+ * `rideNow`); a seat another had first is theirs: the pilot is out beside
+ * it, on foot. One in a Battloid's hands or in the air is let go of.
  */
 export function sharedCars(run: Run, rules: RunRules, cars: readonly MovedCar[]): Run {
 	const kit = rules.drive;
 	if (!kit) return run;
 	const theirs = new Set<number>();
+	let ride = run.drive;
 	const byId = new Map((run.cars ?? []).map((c) => [c.id, c]));
 	for (const car of cars) {
 		const parked = kit.cars[car.id];
 		if (!parked) continue;
+		if (run.drive?.id === car.id) {
+			const kept = kit.code.rideNow(run.drive, withFireOf(car, run.drive, run.clock), STEP_MS);
+			if (kept) {
+				ride = kept;
+				continue;
+			}
+		}
 		if (car.drivenBy !== undefined) theirs.add(car.id);
-		else if (run.drive?.id === car.id) continue;
 		byId.set(car.id, withFireOf(car, byId.get(car.id), run.clock));
 	}
-	let next: Run = { ...run, cars: [...byId.values()] };
+	let next: Run = { ...run, cars: [...byId.values()], ...(ride ? { drive: ride } : {}) };
 	const d = run.drive;
 	const { foot: pilot } = run;
 	if (d && theirs.has(d.id) && pilot && rules.foot) {

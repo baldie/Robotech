@@ -9,6 +9,9 @@
  *   is, so it is drawn on the same smoothed track as they are. First in wins:
  *   the room takes a second claim off the pose the others see, and the page
  *   that lost gets its pilot out (core/run `sharedCars`).
+ * - **It seats two** (#2490), each seat first in wins. A passenger's page
+ *   carries them along the driver's track, a fixed step at a time; their pose
+ *   says only which seat they hold. Left alone in it, the car is theirs.
  * - **A car nobody drives is the room's**: where each moved car stands, with a
  *   count of its changes (`rev`). A page that changes one (its driver got out
  *   of it, it was shoved, shot, or carried) says so until the room says it
@@ -22,9 +25,10 @@
  * index: a phone's city parks fewer cars in its jams than a desktop's, so past
  * the street's own cars an index means another car there.
  */
-import type { Drive, MovedCar, ParkedCar } from '../../drive';
+import type { CarSeat, Drive, MovedCar, ParkedCar } from '../../drive';
 import type { RunAct } from '../acts';
 import type { RemotePlayer } from './client';
+import { createPoseTrack, type PoseTrack } from './interp';
 import type { CarDown, CarRide, CarUp, Pose, SeatId, SharedCar } from './messages';
 
 /** What of a page's run and rules its cars are read from. */
@@ -128,8 +132,10 @@ function packCar(key: number, c: MovedCar): SharedCar {
 	};
 }
 
-/** The shared car as a run holds one. */
-function movedCar(id: number, c: SharedCar, driver: SeatId | null): MovedCar {
+/** The shared car as a run holds one, held by whoever sits in it. */
+function movedCar(id: number, c: SharedCar, e: Seats & { readonly speed?: number }): MovedCar {
+	const by = holderOf(e);
+	const free = freeOf(e);
 	const level = !c.pitch && !c.roll && !c.lift;
 	return {
 		id,
@@ -141,9 +147,19 @@ function movedCar(id: number, c: SharedCar, driver: SeatId | null): MovedCar {
 		dead: c.dead,
 		...(level ? {} : { tilt: { pitch: c.pitch, roll: c.roll, lift: c.lift } }),
 		...(c.blown ? { blown: true as const } : {}),
-		...(driver === null ? {} : { drivenBy: driver })
+		...(by === null ? {} : { drivenBy: by }),
+		...(by !== null && free ? { seatFree: free } : {}),
+		...(by !== null && e.speed ? { speed: e.speed } : {})
 	};
 }
+
+/** The seats in a car, each the player in it or null (#2490). */
+type Seats = Readonly<Record<CarSeat, SeatId | null>>;
+const CAR_SEATS: readonly CarSeat[] = ['driver', 'passenger'];
+/** Whose the car is: its driver's, or a passenger's alone in it. */
+const holderOf = (e: Seats): SeatId | null => e.driver ?? e.passenger;
+/** The seat nobody holds in a car somebody is in. */
+const freeOf = (e: Seats): CarSeat | undefined => CAR_SEATS.find((seat) => e[seat] === null);
 
 function sameCar(a: SharedCar, b: SharedCar): boolean {
 	return (
@@ -166,8 +182,17 @@ interface Entry {
 	rev: number;
 	/** The seat that changed it last. */
 	by: SeatId;
-	/** The seat in it, or null. */
+	/** The players in it (#2490), or null. */
 	driver: SeatId | null;
+	passenger: SeatId | null;
+}
+
+/** A page's copy of one: its driver's track too, which their passenger rides. */
+interface PageEntry extends Entry {
+	track: PoseTrack | null;
+	/** The holder's tick of the pose it was last read from, and how fast it went since the one before (m/s). */
+	at: number;
+	speed: number;
 }
 
 export interface RoomCars {
@@ -187,8 +212,8 @@ export interface RoomCars {
 
 export function createRoomCars(): RoomCars {
 	const entries = new Map<number, Entry>();
-	/** The car each seat is in. */
-	const driving = new Map<SeatId, number>();
+	/** The car each player is in, and the seat they hold in it. */
+	const riding = new Map<SeatId, CarRide>();
 	/** The cars each seat has still to be told of. */
 	const due = new Map<SeatId, Set<number>>();
 	let turnOf = 0;
@@ -196,13 +221,15 @@ export function createRoomCars(): RoomCars {
 		for (const keys of due.values()) keys.add(key);
 	};
 	const release = (seat: SeatId) => {
-		const key = driving.get(seat);
-		if (key === undefined) return;
-		driving.delete(seat);
-		const e = entries.get(key)!;
-		e.driver = null;
+		const was = riding.get(seat);
+		if (!was) return;
+		riding.delete(seat);
+		const e = entries.get(was.key)!;
+		e[was.seat] = null;
+		// Somebody is in it yet (#2490): it rides their pose.
+		if (holderOf(e) !== null) return;
 		e.rev++;
-		tell(key);
+		tell(was.key);
 	};
 	return {
 		join(seat) {
@@ -214,19 +241,23 @@ export function createRoomCars(): RoomCars {
 		},
 		pose(seat, pose) {
 			const ride = pose.car;
-			if (driving.get(seat) !== ride?.key) release(seat);
+			const was = riding.get(seat);
+			if (was?.key !== ride?.key || was?.seat !== ride?.seat) release(seat);
 			if (!ride) return pose;
-			const e = entries.get(ride.key);
-			const taken = e ? e.driver !== null && e.driver !== seat : entries.size >= CARS_MOST;
+			let e = entries.get(ride.key);
+			const by = e?.[ride.seat] ?? null;
+			const taken = e ? by !== null && by !== seat : entries.size >= CARS_MOST;
 			if (taken) {
 				const rest: { -readonly [K in keyof Pose]: Pose[K] } = { ...pose };
 				delete rest.car;
 				return rest;
 			}
 			const car = carOf(pose, ride);
-			if (e) Object.assign(e, { car, by: seat, driver: seat });
-			else entries.set(ride.key, { car, rev: 1, by: seat, driver: seat });
-			driving.set(seat, ride.key);
+			if (!e) entries.set(ride.key, (e = { car, rev: 1, by: seat, driver: null, passenger: null }));
+			e[ride.seat] = seat;
+			// Where it stands is its holder's word: a passenger's page is behind the driver's.
+			if (holderOf(e) === seat) Object.assign(e, { car, by: seat });
+			riding.set(seat, ride);
 			return pose;
 		},
 		up(seat, cars) {
@@ -234,9 +265,9 @@ export function createRoomCars(): RoomCars {
 				const e = entries.get(car.key);
 				if (!e) {
 					if (entries.size >= CARS_MOST) continue;
-					entries.set(car.key, { car, rev: 1, by: seat, driver: null });
+					entries.set(car.key, { car, rev: 1, by: seat, driver: null, passenger: null });
 				} else {
-					if (e.driver !== null) continue;
+					if (holderOf(e) !== null) continue;
 					// Heard already, or from a page that missed the last change: it is told how the car stands.
 					if (sameCar(e.car, car) || (rev < e.rev && e.by !== seat)) {
 						due.get(seat)?.add(car.key);
@@ -256,7 +287,7 @@ export function createRoomCars(): RoomCars {
 				keys.delete(key);
 				const e = entries.get(key)!;
 				// A driven one rides its driver's pose, and is told once they are out.
-				if (e.driver === null) out.push({ ...e.car, rev: e.rev, by: e.by });
+				if (holderOf(e) === null) out.push({ ...e.car, rev: e.rev, by: e.by });
 			}
 			return out;
 		},
@@ -288,11 +319,28 @@ export interface PageCars {
 }
 
 export function createPageCars(): PageCars {
-	const entries = new Map<number, Entry>();
+	const entries = new Map<number, PageEntry>();
+	/** The fixed steps taken (ms): what a ridden car's track plays on, never the frame's clock. */
+	let clock = 0;
 	/** Each car as this page's run and the room last agreed: a run's car that differs was changed here. */
 	const known = new Map<number, SharedCar>();
 	/** Changed here, and not said back yet. */
 	const pending = new Map<number, SharedCar>();
+	/**
+	 * What to tell the pilot in the car itself (#2490), or null for nothing:
+	 * its place on the driver's track, a step on, while they are carried (and
+	 * after the driver is out, to the track's end: where they left it); or, for
+	 * a seat another had first, the car as it is.
+	 */
+	const seated = (drive: Drive, e: PageEntry): MovedCar | null => {
+		if (e[drive.seat] !== null) return movedCar(drive.id, e.car, e);
+		const driver = e.driver ?? drive.drivenBy;
+		if (drive.seat === 'driver' || driver === undefined) return null;
+		const pose = e.track?.sample(clock);
+		const car = pose?.car ? carOf(pose, pose.car) : e.car;
+		if (e.driver === null && sameCar(car, e.car)) return movedCar(drive.id, car, e);
+		return movedCar(drive.id, car, { driver, passenger: null });
+	};
 	return {
 		reset() {
 			entries.clear();
@@ -300,47 +348,88 @@ export function createPageCars(): PageCars {
 			pending.clear();
 		},
 		poses(players, you) {
-			const inCar = new Map(players.map(({ id, pose }) => [id, pose.car?.key]));
+			const inCar = new Map(players.map(({ id, pose }) => [id, pose.car]));
 			for (const [key, e] of entries)
-				if (e.driver !== null && inCar.get(e.driver) !== key) e.driver = null;
+				for (const seat of CAR_SEATS) {
+					const ride = e[seat] === null ? undefined : inCar.get(e[seat]);
+					if (ride?.key !== key || ride.seat !== seat) e[seat] = null;
+				}
+			const mine = you === null ? undefined : inCar.get(you);
 			for (const { id, pose } of players) {
 				if (id === you) continue;
 				const ride = pose.car;
 				if (!ride) continue;
-				const rev = entries.get(ride.key)?.rev ?? 0;
-				entries.set(ride.key, { car: carOf(pose, ride), rev, by: id, driver: id });
 				// Theirs now: whatever this page did to it is past.
 				pending.delete(ride.key);
+				let e = entries.get(ride.key);
+				if (!e) {
+					const car = carOf(pose, ride);
+					e = { car, rev: 0, by: id, driver: null, passenger: null, track: null, at: -1, speed: 0 };
+					entries.set(ride.key, e);
+				}
+				if (ride.seat === 'driver') {
+					if (e.driver !== id) e.track = createPoseTrack();
+					e.track!.push(pose);
+				}
+				e[ride.seat] = id;
+				// Its driver's word, in whatever order the seats come, this page's own included; else its passenger's.
+				const led =
+					ride.seat === 'passenger' &&
+					((mine?.key === ride.key && mine.seat === 'driver') ||
+						players.some((p) => p.pose.car?.key === ride.key && p.pose.car.seat === 'driver'));
+				if (led) continue;
+				const car = carOf(pose, ride);
+				if (e.by !== id || pose.tick < e.at) e.speed = 0;
+				else if (pose.tick > e.at) {
+					const m = Math.hypot(car.x - e.car.x, car.z - e.car.z);
+					e.speed = mm((m * 60) / (pose.tick - e.at));
+				}
+				Object.assign(e, { car, by: id, at: pose.tick });
 			}
 		},
 		heard(cars, you) {
 			for (const { rev, by, ...car } of cars) {
 				const e = entries.get(car.key);
-				if (e && (e.driver !== null || rev < e.rev)) continue;
-				entries.set(car.key, { car, rev, by, driver: null });
+				if (e && (holderOf(e) !== null || rev < e.rev)) continue;
+				const nobody = { driver: null, passenger: null, track: null, at: -1, speed: 0 };
+				entries.set(car.key, { car, rev, by, ...nobody });
 				const mine = pending.get(car.key);
 				// Its own change said back is done with; an older one of its own is not. Anyone else's wins.
 				if (mine && (by !== you || sameCar(mine, car))) pending.delete(car.key);
 			}
 		},
 		act({ drive, cars, stock }) {
+			clock += 1000 / 60;
 			const { ids } = namesOf(stock);
 			const out: MovedCar[] = [];
 			for (const [key, e] of entries) {
 				const id = ids.get(key);
-				if (id === undefined || pending.has(key)) continue;
+				if (id === undefined) continue;
+				if (drive?.id === id) {
+					const car = seated(drive, e);
+					if (car) out.push(car);
+					continue;
+				}
+				if (pending.has(key)) continue;
 				const local = cars?.find((c) => c.id === id);
 				const now = local && packCar(key, local);
-				if (e.driver === null) {
-					if (drive?.id === id) continue;
+				const holder = holderOf(e);
+				if (holder === null) {
 					if (now && local.drivenBy === undefined) {
 						// The same already, or changed here since: that is on its way up instead.
 						const was = known.get(key);
 						if (sameCar(now, e.car) || (was && !sameCar(now, was))) continue;
 					}
-				} else if (now && local.drivenBy === e.driver && sameCar(now, e.car)) continue;
+				} else if (
+					now &&
+					local.drivenBy === holder &&
+					local.seatFree === freeOf(e) &&
+					(local.speed ?? 0) === e.speed &&
+					sameCar(now, e.car)
+				)
+					continue;
 				known.set(key, e.car);
-				out.push(movedCar(id, e.car, e.driver));
+				out.push(movedCar(id, e.car, e));
 			}
 			return out.length ? { kind: 'cars', cars: out } : null;
 		},
@@ -350,7 +439,8 @@ export function createPageCars(): PageCars {
 				// The one driven rides the pose; its old record here says only where it was left before.
 				if (c.drivenBy !== undefined || c.id === drive?.id) continue;
 				const key = keys[c.id];
-				if (key === undefined || (entries.get(key)?.driver ?? null) !== null) continue;
+				const e = key === undefined ? undefined : entries.get(key);
+				if (key === undefined || (e && holderOf(e) !== null)) continue;
 				const now = packCar(key, c);
 				const was = known.get(key);
 				if (was && sameCar(now, was)) continue;
@@ -384,7 +474,8 @@ export function drawnCars(
 	const drawn = new Map<number, Pose>();
 	for (const { pose } of remotes) {
 		const id = pose.car && ids.get(pose.car.key);
-		if (id !== undefined) drawn.set(id, pose);
+		// Its driver's track, never their passenger's, which is behind it (#2490).
+		if (id !== undefined && (pose.car!.seat === 'driver' || !drawn.has(id))) drawn.set(id, pose);
 	}
 	return cars.map((c) => {
 		const pose = drawn.get(c.id);
@@ -408,11 +499,31 @@ export interface OwnCar {
 	readonly facing: number;
 }
 
-/** Stub (#2490): the other players sat in the car as it is drawn here. */
+/**
+ * The other players as this page draws them (#2490): one in a car sits in the
+ * car where it is drawn here, this page's own (`own`) or its driver's, not
+ * where their own page, a trip behind, has it. Render only reads it.
+ */
 export function seatedRemotes(
-	_remotes: readonly RemotePlayer[],
-	_own: OwnCar | null,
-	_stock: readonly ParkedCar[]
+	remotes: readonly RemotePlayer[],
+	own: OwnCar | null,
+	stock: readonly ParkedCar[]
 ): readonly RemotePlayer[] {
-	return [];
+	if (!remotes.some((r) => r.pose.car)) return remotes;
+	const ownKey = own ? namesOf(stock).keys[own.id] : undefined;
+	return remotes.map((r) => {
+		const { car } = r.pose;
+		if (!car) return r;
+		if (own && car.key === ownKey) {
+			const { x, y, z } = own.position;
+			const half = own.facing / 2;
+			const at = { x, y, z, qx: 0, qy: Math.sin(half), qz: 0, qw: Math.cos(half) };
+			return { ...r, pose: { ...r.pose, ...at } };
+		}
+		if (car.seat === 'driver') return r;
+		const led = remotes.find((d) => d.pose.car?.key === car.key && d.pose.car.seat === 'driver');
+		if (!led) return r;
+		const { x, y, z, qx, qy, qz, qw } = led.pose;
+		return { ...r, pose: { ...r.pose, x, y, z, qx, qy, qz, qw } };
+	});
 }

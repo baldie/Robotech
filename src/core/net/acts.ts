@@ -176,6 +176,8 @@ const isMovedCars = (x: unknown) =>
 			typeof c['dead'] === 'boolean' &&
 			(c['blown'] === undefined || c['blown'] === true) &&
 			(c['drivenBy'] === undefined || isCarId(c['drivenBy'])) &&
+			[undefined, 'driver', 'passenger'].includes(c['seatFree'] as undefined) &&
+			(c['speed'] === undefined || isNumbers([c['speed']])) &&
 			(c['tilt'] === undefined ||
 				(isRecord(c['tilt']) &&
 					isNumbers(

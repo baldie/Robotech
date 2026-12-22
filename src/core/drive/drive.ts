@@ -275,6 +275,8 @@ export interface MovedCar extends CarFire {
 	 * Another player has it (#2489): their seat id. Theirs as a Veritech is
 	 * (multiplayer spec 7.4): nobody here gets in, shoves, lifts or shoots it,
 	 * and it is solid to nobody until it is parked. Absent: nobody has it.
+	 * On the car this pilot sits in (`Drive`, #2490): the player at its wheel,
+	 * this pilot their passenger, carried where the driver takes it.
 	 */
 	readonly drivenBy?: number;
 	/** The seat nobody holds in another player's car (#2490): the one this pilot may take. Absent: none. */
@@ -414,9 +416,51 @@ export function boosted(
 	};
 }
 
-/** Whether the driven car's engine runs (#1333): not dead, and somebody at the wheel. */
-export function engineOn(d: Pick<Drive, 'dead' | 'seat'>): boolean {
-	return !d.dead && d.seat === 'driver';
+/** Whether the driven car's engine runs (#1333): not dead, and somebody at the wheel, another player too (#2490). */
+export function engineOn(d: Pick<Drive, 'dead' | 'seat' | 'drivenBy'>): boolean {
+	return !d.dead && (d.seat === 'driver' || d.drivenBy !== undefined);
+}
+
+/** Faster than this (m/s) in one step is no ride but a jump (a stalled link caught up): read as standing. */
+const RIDE_MOST = 60;
+
+/**
+ * The car this pilot sits in, as the shared cars say it is now (#2490). The
+ * passenger of another player's car is carried where `car` has it; the driver
+ * gone, it is theirs to roll to rest from there. The one at the wheel is their
+ * own word on it. Null: somebody else holds this pilot's seat (first in wins).
+ */
+export function rideNow(d: Drive, car: MovedCar, dtMs: number): Drive | null {
+	if (d.seat === 'driver') return car.drivenBy === undefined ? d : null;
+	if (car.drivenBy === undefined && d.drivenBy === undefined) return d;
+	if (car.drivenBy !== undefined && car.seatFree !== 'passenger') return null;
+	const next: { -readonly [K in keyof Drive]: Drive[K] } = { ...d };
+	delete next.drivenBy;
+	delete next.tilt;
+	delete next.burning;
+	delete next.blown;
+	const perS = 1000 / dtMs;
+	const vx = (car.x - d.x) * perS,
+		vz = (car.z - d.z) * perS;
+	const carried = Math.hypot(vx, vz) <= RIDE_MOST;
+	return {
+		...next,
+		x: car.x,
+		y: car.y,
+		z: car.z,
+		heading: car.heading,
+		health: car.health,
+		dead: car.dead,
+		vx: carried ? vx : 0,
+		vz: carried ? vz : 0,
+		vy: 0,
+		// The springs' lean crosses the wire in the tilt (core/net/mp/cars `rideOf`).
+		roll: 0,
+		pitch: 0,
+		...(car.tilt ? { tilt: car.tilt } : {}),
+		...(car.drivenBy !== undefined ? { drivenBy: car.drivenBy } : {}),
+		...fireOf(car)
+	};
 }
 
 /** A car's shape class, from its item. */
@@ -541,8 +585,7 @@ export function carNow(
 		readonly health: number | null;
 		readonly dead: boolean;
 		readonly tilt?: CarTilt;
-		readonly drivenBy?: number;
-	} {
+	} & Pick<MovedCar, 'drivenBy' | 'seatFree' | 'speed'> {
 	const m = moved?.find((c) => c.id === car.id);
 	if (!m) return { ...car, health: null, dead: false };
 	return {
@@ -556,6 +599,8 @@ export function carNow(
 		doorOpen: m.doorOpen ?? false,
 		...(m.tilt ? { tilt: m.tilt } : {}),
 		...(m.drivenBy !== undefined ? { drivenBy: m.drivenBy } : {}),
+		...(m.seatFree ? { seatFree: m.seatFree } : {}),
+		...(m.speed ? { speed: m.speed } : {}),
 		...fireOf(m)
 	};
 }
@@ -565,7 +610,7 @@ export interface CarOffer {
 	readonly car: ParkedCar;
 	/** It will start (whole, or moved and alive), or not (dented, or died). */
 	readonly runs: boolean;
-	/** The seat on the side the pilot stands (#1333). Absent reads as the driver's. */
+	/** The seat on the side the pilot stands (#1333), or the one free in another player's car (#2490). Absent reads as the driver's. */
 	readonly seat?: CarSeat;
 }
 
@@ -588,8 +633,8 @@ export function carOffer(
 	const far = 4 + t.reach;
 	for (const parked of cars) {
 		const car = carNow(parked, moved);
-		// Another player's (#2489): one driver a car, first in wins.
-		if (car.drivenBy !== undefined) continue;
+		// Another player's (#2489): only the seat they left free (#2490), and only at a stop.
+		if (car.drivenBy !== undefined && (!car.seatFree || (car.speed ?? 0) > GET_OUT_SPEED)) continue;
 		if (Math.abs(car.x - x) > far || Math.abs(car.z - z) > far) continue;
 		if (y > car.y + car.h || y + 1.75 < car.y) continue;
 		const d = carDistance(car, x, z);
@@ -597,7 +642,11 @@ export function carOffer(
 		const was = car.health === null ? condition(car.id) : 'whole';
 		if (was === 'gone' || was === 'burning') continue;
 		bestD = d;
-		best = { car: parked, runs: was === 'whole' && !car.dead, seat: seatSide(car, x, z) };
+		best = {
+			car: parked,
+			runs: was === 'whole' && !car.dead,
+			seat: car.seatFree ?? seatSide(car, x, z)
+		};
 	}
 	return best;
 }
@@ -631,6 +680,8 @@ export function boardCar(
 		vy: 0,
 		steer: 0,
 		seat: offer.seat ?? 'driver',
+		// In beside another player at the wheel (#2490); a passenger alone holds no wheel to be carried by.
+		...(car.drivenBy !== undefined && offer.seat === 'passenger' ? { drivenBy: car.drivenBy } : {}),
 		roll: 0,
 		pitch: 0,
 		gas: 0,
@@ -660,6 +711,8 @@ export function parkCar(d: Drive): MovedCar {
 		doorOpen: d.doorOpen ?? false,
 		// Parked on a slope or half on a kerb, it keeps its angle (#2331).
 		...(d.tilt ? { tilt: d.tilt } : {}),
+		// Out of another player's car (#2490): it is theirs still, this seat free again.
+		...(d.drivenBy !== undefined ? { drivenBy: d.drivenBy, seatFree: d.seat } : {}),
 		...fireOf(d)
 	};
 }
@@ -1115,8 +1168,12 @@ function intoBox(
 	return best;
 }
 
-/** A hit on the car (#810): a foe's round, or a blast that would have taken the pilot. */
+/**
+ * A hit on the car (#810): a foe's round, or a blast that would have taken the
+ * pilot. Another player's car (#2490) takes none here: their own page counts it.
+ */
 export function hitCar(d: Drive, hits = 1): { drive: Drive; died: boolean } {
+	if (d.drivenBy !== undefined) return { drive: d, died: false };
 	const health = Math.max(0, d.health - hits);
 	const died = !d.dead && health <= 0;
 	return { drive: { ...d, health, dead: d.dead || died }, died };
