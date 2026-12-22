@@ -4,7 +4,8 @@
 //
 // All of it is one 512 px canvas texture drawn in code, in the shop signs'
 // inked pastel style: lettering and an abstract sunburst, no character, no
-// likeness, nothing copied from the show. One mesh, one draw call.
+// likeness, nothing copied from the show. One mesh per building it stands or
+// hangs on (#2542), so a fallen building takes its own piece with it.
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
 import { Vector3 } from '@babylonjs/core/Maths/math';
@@ -61,22 +62,38 @@ void main() {
 export interface BillboardView {
 	readonly meshes: readonly Mesh[];
 	readonly triangles: number;
+	/** The buildings the pieces belong to, each with its mesh: for a headless check. */
+	readonly pieces: readonly { readonly building: number; readonly mesh: Mesh }[];
 }
 
 export function createBillboardView(
 	scene: Scene,
 	placed: MissMacross,
-	look: CityLook
+	look: CityLook,
+	/** Render only reads (#2542): true once the building has fallen; its piece is then not drawn. */
+	fallen?: (building: number) => boolean
 ): BillboardView | null {
 	// No canvas (node, the tests): nothing to letter it with.
 	const canvas = typeof document !== 'undefined' || typeof OffscreenCanvas !== 'undefined';
 	if (!placed.billboard || !canvas) return null;
-	const g = new Geo();
-	board(g, placed.billboard);
-	placed.posters.forEach((p, i) => poster(g, p, i % 2 ? CELLS.posterB : CELLS.posterA));
-	const mesh = toMesh(g, 'Miss Macross billboard', scene);
+	// Each building's pieces in one mesh, the board's first.
+	const groups = new Map<number, Geo>();
+	const geoOf = (building: number) => {
+		let g = groups.get(building);
+		if (!g) groups.set(building, (g = new Geo()));
+		return g;
+	};
+	if (placed.billboard) board(geoOf(placed.billboard.building), placed.billboard);
+	placed.posters.forEach((p, i) =>
+		poster(geoOf(p.building), p, i % 2 ? CELLS.posterB : CELLS.posterA)
+	);
+	const pieces = [...groups].map(([building, g]) => ({
+		building,
+		mesh: toMesh(g, `Miss Macross billboard ${building}`, scene)
+	}));
+	const meshes = pieces.map((x) => x.mesh);
 	// The board on its roof and the posters by the boulevard cast (#1650).
-	castShadow(scene, [mesh]);
+	castShadow(scene, meshes);
 	const m = new ShaderMaterial(
 		'Miss Macross billboard',
 		scene,
@@ -91,15 +108,31 @@ export function createBillboardView(
 	m.setVector3('haze', new Vector3(...look.haze));
 	m.setVector3('hazeRange', new Vector3(...look.hazeRange));
 	coplanar(m, 'billboard');
-	mesh.material = m;
+	for (const mesh of meshes) mesh.material = m;
 	const eye = new Vector3();
-	mesh.onBeforeRenderObservable.add(() => {
-		const camera = scene.activeCamera;
-		if (!camera) return;
-		eye.copyFrom(camera.globalPosition);
-		m.setVector3('eye', eye);
-	});
-	return { meshes: [mesh], triangles: mesh.getTotalIndices() / 3 };
+	// Any piece may be down while another stands: each hands the shader the eye.
+	for (const mesh of meshes)
+		mesh.onBeforeRenderObservable.add(() => {
+			const camera = scene.activeCamera;
+			if (!camera) return;
+			eye.copyFrom(camera.globalPosition);
+			m.setVector3('eye', eye);
+		});
+	// A fallen building's piece goes with it; a new run's reset brings it back.
+	if (fallen) {
+		const frame = scene.onBeforeRenderObservable.add(() => {
+			for (const { building, mesh } of pieces) {
+				const up = !fallen(building);
+				if (mesh.isEnabled() !== up) mesh.setEnabled(up);
+			}
+		});
+		pieces[0]?.mesh.onDisposeObservable.add(() => scene.onBeforeRenderObservable.remove(frame));
+	}
+	return {
+		meshes,
+		pieces,
+		triangles: meshes.reduce((n, mesh) => n + mesh.getTotalIndices() / 3, 0)
+	};
 }
 
 /** A cell's corners in texture space: DynamicTexture is flipped, row 0 the canvas's top. */
