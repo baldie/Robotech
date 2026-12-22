@@ -25,6 +25,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import { craftStandIns } from './casters';
 import {
 	applyBounds,
+	isKeptLive,
 	isLegPart,
 	placeUnder,
 	POSE_SETTLE_FRAMES,
@@ -99,6 +100,7 @@ export function createCraftSnapshot(
 	// Grouped by body/leg bucket, material and vertex layout, in the parts' own order.
 	const byKey = new Map<string, { limb: 'body' | 'leg'; list: Mesh[] }>();
 	for (const mesh of meshes) {
+		if (isKeptLive(mesh)) continue;
 		if (!mergeable(mesh) || !placeUnder(mesh, root, place) || place.determinant() <= 0) continue;
 		const limb: 'body' | 'leg' = splitLegs && isLegPart(mesh, root) ? 'leg' : 'body';
 		const key = [

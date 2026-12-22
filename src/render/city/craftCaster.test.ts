@@ -7,7 +7,7 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Scene } from '@babylonjs/core/scene';
 import { describe, expect, it } from 'vitest';
 import { setCraftMeshes, shadowOnly } from '../casters';
-import { POSE_SETTLE_FRAMES } from '../craftPose';
+import { keepHeadLive, POSE_SETTLE_FRAMES } from '../craftPose';
 import { auditShadows } from '../shadowPolicy';
 import { createCityCraftCaster, type CityCraftCaster } from './craftCaster';
 import { inSquareOf } from './foeCasters';
@@ -177,6 +177,28 @@ describe('createCityCraftCaster (#2207, #2230)', () => {
 		settle(scene, caster, POSE_SETTLE_FRAMES);
 		expect(caster.meshes()).toHaveLength(2);
 		expect(bakes).toBe(3);
+		caster.dispose();
+	});
+
+	it('casts a head that follows the aim by its own part, the rest still one stand-in (#2603)', () => {
+		const scene = new Scene(new NullEngine());
+		const pivot = new TransformNode('Flight pivot', scene);
+		const [body, tail, head] = ['body', 'tail', 'head'].map((n) => CreateBox(n, {}, scene));
+		const neck = new TransformNode('Transform:Bone.Head_178', scene);
+		for (const n of [body!, tail!, neck]) n.parent = pivot;
+		head!.parent = neck;
+		const all = [body!, tail!, head!];
+		keepHeadLive(all);
+		const hull = new StandardMaterial('City shadow hull', scene);
+		const caster = createCityCraftCaster(scene, pivot, all, hull, () => true);
+		caster.meshes();
+		settle(scene, caster);
+		neck.rotation.y = 0.4;
+		advanceFrame(scene);
+		const now = caster.meshes();
+		expect(now).toHaveLength(2);
+		expect(now).toContain(head);
+		expect(now).not.toContain(body);
 		caster.dispose();
 	});
 
