@@ -17,6 +17,8 @@ const ENTRIES = [
 	'tools/autonomy/verdict.ts',
 	'tools/ci/scope.ts'
 ];
+/** Run by relay-deploy.yml once its change from #2602 is applied; safe to list before. */
+const RELAY_ENTRY = 'tools/release/relay-deploy.ts';
 
 function closure(entry: string): string[] {
 	const seen = new Set<string>();
@@ -48,7 +50,7 @@ describe('scripts the workflows run with bare node', () => {
 		expect([...new Set(run)].sort()).toEqual([...ENTRIES].sort());
 	});
 
-	for (const entry of ENTRIES) {
+	for (const entry of [...ENTRIES, RELAY_ENTRY]) {
 		it(`${entry} and its imports survive strip-only mode`, () => {
 			for (const file of closure(entry)) {
 				expect(
