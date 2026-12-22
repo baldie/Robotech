@@ -99,7 +99,7 @@ export interface CityView {
 	shipHit?(hit: ShipHit | null): void;
 	/**
 	 * The trams' time (#932, #1016): from this frame each train is drawn where
-	 * the run puts it `seconds` in, its doors held `holds` (ms, one per track,
+	 * the run puts it `seconds` in, its doors held `holds` (ms, one per track, none when omitted,
 	 * core/city/trams), so a pilot in a car stands in the car drawn. Their own
 	 * clock runs on from there between calls (and slows with MIA, #460).
 	 */
@@ -568,7 +568,8 @@ export function createCity(
 		},
 		tramAt(at, holds) {
 			tramSet = at;
-			if (holds) tramHolds = holds;
+			// No holds means none held (a new run starts without any): never keep last run's.
+			tramHolds = holds ?? NO_HOLDS;
 		},
 		trams: () => tramStates,
 		...(see
