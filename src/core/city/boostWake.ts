@@ -15,10 +15,11 @@ import type { Vec3 } from '../math';
  * either side and below the height it was laid at. Render and sound only
  * read it: the glass's own break, shards and tinkle.
  *
- * Off by default: Options > Experimental > Boost wake (`?boostwake=on`).
+ * Ships standard since #2476 (David: "keep boost wake"); `?boostwake=off` is
+ * the kill switch.
  */
 
-/** The tuning, one place. Taste call (pacing): every number here is a guess. */
+/** The tuning, one place (pacing): played and kept by David on 2026-12-21, #2476. */
 export const BOOST_WAKE = {
 	/** Highest (m) over the street under it a pass still leaves a wake: under the roofline. */
 	ceiling: 30,
@@ -60,10 +61,13 @@ export interface BoostWakeRules {
 
 export const NO_WAKE: BoostWakeState = { pending: [], carry: 0, laid: 0 };
 
-/** `?boostwake=on` (#2403): the Experimental toggle. Off unless it says on. */
+/**
+ * `?boostwake=off` (#2403, #2476) the kill switch: the wake is on unless it
+ * says off. A `sim` switch: it changes the rules.
+ */
 export function pickBoostWake(search: string): boolean {
 	const raw = new URLSearchParams(search).get('boostwake')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
+	return raw !== 'off' && raw !== '0' && raw !== 'false';
 }
 
 /** Whether `at` is low enough over its street, and not on it, to leave a wake. */

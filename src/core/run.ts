@@ -800,7 +800,7 @@ export interface RunRules {
 	readonly places?: PlaceWorld | null;
 	/**
 	 * The boost wake (#2403, city/boostWake): a low afterburner pass blows the
-	 * glass out behind the fighter. Null with the Experimental toggle off.
+	 * glass out behind the fighter. Null with `?boostwake=off`, absent in space.
 	 */
 	readonly boostWake?: BoostWakeRules | null;
 	readonly spare?: {
