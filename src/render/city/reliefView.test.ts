@@ -167,7 +167,12 @@ describe('createReliefView moving-only updates (#2208)', () => {
 		// Membership change: tore() must call replace() and full updateFixed().
 		replaceSpy.mockClear();
 		updateSpy.mockClear();
-		view.tore([shop]);
+		view.tore([
+			view
+				.pieces()
+				.filter((p) => p.kind === 'shop')
+				.indexOf(shop)
+		]);
 		expect(replaceSpy).toHaveBeenCalledTimes(1);
 		expect(updateSpy).toHaveBeenCalledTimes(1);
 		expect(updateSpy.mock.calls[0]![1]).toBeUndefined();

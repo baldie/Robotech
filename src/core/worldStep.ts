@@ -1,11 +1,11 @@
 // The run's part in the destructible city, on the fixed step (#813).
 //
 // The street's breakables are the run's own (#2425, core/city/street, which
-// asks `breakThroughStreet` here what running over them costs). The glass and
-// the buildings still keep their own state and clock (core/city/glass, ruin),
-// advanced once per fixed 60 Hz step, never on frame time; what a falling
-// building does back to the run, to a pilot under it, is here too, and main.ts
-// calls it inside the step loop.
+// asks `breakThroughStreet` here what running over them costs), and so are the
+// buildings that come down (core/city/ruinSim, which asks `buildingDownAt`
+// what a fall does to a pilot under it). The glass still keeps its own state
+// and clock (core/city/glass), advanced once per fixed 60 Hz step, never on
+// frame time: main.ts calls it inside the step loop.
 import { STEP_MS } from './loop';
 import { breakThroughAll, INTRUDER_BODY, slowLead, type Body } from './city/breakThrough';
 import { footprintOf } from './city/ruin';
@@ -150,7 +150,7 @@ export function breakThroughStreet(
 /** A walker's legs, its body `stand` over its soles (#971 S3). */
 const walkerLegs = (stand: number) => ({ reach: 3, below: stand, above: 2 });
 
-/** A fallen building's ground and roof (#835: the `fell` act carries it, plain data). */
+/** A fallen building's ground and roof, plain data. */
 export interface FallenBox {
 	readonly x0: number;
 	readonly x1: number;
@@ -188,7 +188,7 @@ const roofOf = (p: Part): FallenRoof => ({
 });
 
 /** Whether (x, z) is within roof `r`'s plan. */
-function withinPlan(r: FallenRoof, x: number, z: number): boolean {
+export function withinPlan(r: FallenRoof, x: number, z: number): boolean {
 	if (x < r.x0 || x > r.x1 || z < r.z0 || z > r.z1) return false;
 	if (r.round) {
 		const u = (2 * x - r.x0 - r.x1) / (r.x1 - r.x0);
@@ -200,7 +200,7 @@ function withinPlan(r: FallenRoof, x: number, z: number): boolean {
 }
 
 /** Standing on a roof, a step's rounding is still on it (m). */
-const ON_ROOF = 0.05;
+export const ON_ROOF = 0.05;
 
 /** Whether the pilot at `at` is in the fallen building, under a roof of it. */
 function underRoof(box: FallenBox, at: Vec3): boolean {

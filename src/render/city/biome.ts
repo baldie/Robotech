@@ -6,10 +6,15 @@ import { footStream, footWorldOf, simHoldSpots, simTops } from '../../core/city/
 import type { Livery } from '../../core/livery/livery';
 import { floorIndex } from '../../core/collision/floor';
 import type { Graze, GrazeTuning } from '../../core/collision/graze';
-import { standingPosts } from '../../core/city/biome';
 import { citySim, type CitySim } from '../../core/city/simCity';
 import { spareBays, supplyPlacer } from '../../core/city/simSupplies';
-import { buildCityRules, drivingStock, streetOf } from '../../core/net/cityRules';
+import {
+	buildCityRules,
+	drivingStock,
+	ruinsOf,
+	standingCity,
+	streetOf
+} from '../../core/net/cityRules';
 import { drivablePlacements } from '../../core/drive';
 import { pickDrive } from '../../core/city/pick';
 import { createDriveView, type DriveView } from './driveView';
@@ -21,8 +26,7 @@ import {
 	pickRuinFloor,
 	pickDepotFall,
 	pickRuins,
-	pickRuinStages,
-	ruinedWorld
+	pickRuinStages
 } from '../../core/city/ruin';
 import { createRuinStageView, type RuinStageView } from './ruinStageView';
 import { createRuinInsideView, type RuinInsideView } from './ruinInsideView';
@@ -85,7 +89,7 @@ import { pickWaves } from '../../core/waves/waves';
 import { createRadar, type Radar, type Target as RadarTarget } from '../../core/onfoot/radar';
 import { createRadarPlanner, pickRadarMap } from '../../core/onfoot/radarPlan';
 import type { PilotTuning } from '../../core/onfoot/pilot';
-import { createFootStage, FRAME_MS, type FootStage } from './footStage';
+import { createFootStage, FRAME_MS, type FootStage, type FootStageOptions } from './footStage';
 import { createAllInsides } from './allInsides';
 import { preloadPilot } from './pilotView';
 import { pickPilotModel } from '../../core/onfoot/pilotModel';
@@ -105,7 +109,6 @@ import { createReliefView, type ReliefView } from './reliefView';
 import { createPrefabView } from './prefabView';
 import { createDepotStoresView } from './depotStoresView';
 import { createHoldJoinView } from './holdJoinView';
-import { isStore } from '../../core/city/depotStores';
 import { createRoofPlantView, type RoofPlantView } from './roofPlantView';
 import { pickAcUnits } from '../../core/city/acUnits';
 import { CITY_SMOKE_LOOK } from '../smokeView';
@@ -595,25 +598,9 @@ export function loadCityBiome(
 		: null;
 	const { proxies, solid, collider } = sim;
 	const footProxies = footBoxes(world);
-	// A fallen building's rubble (#454): the pilot's terraces up it, filled as buildings fall.
-	const terraces = new Map<number, readonly Box[]>();
-	const shells = new Set<Box>();
-	// A fallen depot's stores (#1213) leave the foot world with it.
-	const storeBoxes = new Map(
-		world.boxes.flatMap((e) =>
-			e.placement && isStore(e.placement.item) ? [[e.box, e.placement] as const] : []
-		)
-	);
-	const storeOwner = new Map(sim.stores.map((p) => [p.placement, p.building]));
-	const standing = (world: FootWorld) => {
-		const kept =
-			ruinsOn && storeBoxes.size
-				? standingPosts(world, storeBoxes, (p) => !!ruins?.ruins.fallen(storeOwner.get(p) ?? -1))
-				: world;
-		// A post knocked down, a car blown, a crate broken: core's word (#412, #2425).
-		const up = street?.standing(kept) ?? kept;
-		return ruinsOn ? ruinedWorld(up, terraces, shells) : up;
-	};
+	// The buildings that come down (#454, #2425): core's, the ones the rules step.
+	const ruinSim = ruinsOf(sim, search);
+	const standing = (world: FootWorld) => standingCity(world, street, ruinSim);
 	let foot: CityBiome['foot'] = null;
 	// Every building's street doors from the Veritech (#923): standard, `?fardoors=off` the kill switch.
 	const farDoors = pickFarDoors(search)
@@ -627,22 +614,15 @@ export function loadCityBiome(
 					lowPower,
 					city: shell.ruins,
 					glass,
-					boxes: [...new Set([proxies, solid, collider.proxies])],
-					stream: () => foot?.world.interiors ?? null,
-					terraces,
-					shells,
-					footBoxes: footProxies,
 					shadows: rig,
 					doors: farDoors,
-					protoculture: () => foot?.protoculture ?? null,
 					acUnits,
 					relief,
 					stores,
 					roofPlant: plantView,
 					prefabs,
-					// #1632: the last leg's floor and twice the toughness (`?ruinfloor=off`, sim);
+					// As core/city/ruinSim reads them, so a building's toughness reads the same;
 					// the rubble's long smoke goes with the stages' look (`?ruinstages=off`, view).
-					// #1955: a depot never takes harm; `?depotfall=on` (sim) brings back #454's falling depots.
 					options: {
 						floor: pickRuinFloor(search),
 						longSmoke: pickRuinStages(search),
@@ -757,24 +737,25 @@ export function loadCityBiome(
 				ruinsOn,
 				loot.radar,
 				ceilingLights,
-				farDoors
+				farDoors,
+				ruinSim ? (world, feet) => ruinSim.open(world, feet) : null
 			)
 		: null;
 	return {
 		seed,
 		layout,
 		sim,
-		// On foot (#835 slice 6): its rules stand on the page's foot world, which the ruins change,
-		// and step the street this draws (#2425). Reach (#835 slice 7) reads the protoculture the
-		// pilot collects and skips the fallen; the learned minds hear the street's car alarms.
+		// On foot (#835 slice 6): its rules stand on the page's foot world, and step the street
+		// and the buildings this draws (#2425). Reach (#835 slice 7) reads the protoculture the
+		// pilot collects; the learned minds hear the street's car alarms.
 		rules: (data, code, base, learned) =>
 			buildCityRules(data, code, {
 				sim,
 				base,
 				foot: foot?.world ?? null,
 				street,
+				ruins: ruinSim,
 				protoculture: foot?.protoculture ?? null,
-				fallen: (id) => ruins?.ruins.fallen(id) ?? false,
 				learned: learned ?? null
 			}),
 		learned: (code) => cityLearned(sim, code, search, street?.sounding),
@@ -1007,7 +988,9 @@ function footKit(
 	/** A hurt building's ceiling lights going out (#626): null with it or destruction off. */
 	lights: CeilingLights | null = null,
 	/** Every building's street doors from afar (#923): the near shutters take theirs over. */
-	farDoors: FarDoorView | null = null
+	farDoors: FarDoorView | null = null,
+	/** The world as the pilot meets it from their feet (core/city/ruinSim `open`). */
+	open: FootStageOptions['open'] = null
 ): NonNullable<CityBiome['foot']> {
 	// Office interiors (#374) are furniture to run into as well as to see.
 	// The insides streamed round the pilot (#410), unless `?interiors=off`.
@@ -1075,7 +1058,8 @@ function footKit(
 				wrecks,
 				lights,
 				all,
-				farDoors
+				farDoors,
+				open
 			}),
 		...(all
 			? {

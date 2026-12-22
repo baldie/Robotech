@@ -78,37 +78,41 @@ export function scatterPickups(
 
 /**
  * A fallen building's own protoculture not yet collected (#531), for
- * `scatterPickups`: what its pickups were placed as, or the roll's guess if
- * the pilot never warmed them, and its window doll (#1483) either way, first,
- * so it is always one thrown onto the pile (#1619): never left in mid-air
- * where the second floor was, nor buried with the guess.
+ * `scatterPickups`: the floors the roll puts them on, and its window doll
+ * (#1483) and rooftop doll (#1822) first, so the window's is always one thrown
+ * onto the pile (#1619): never left in mid-air where the second floor was,
+ * nor buried with the rest.
+ *
+ * From the roll alone, never from what a pilot's walking in has placed since
+ * (#2425): which insides are built is each player's own, and the rubble must be
+ * the same for all. The roll names another floor only where the one it picked
+ * had no clear spot; one taken there still counts, so none comes back.
  */
 export function ruinPickups(
 	layout: CityLayout,
 	id: number,
 	found: {
-		known(building: number): readonly Pick<Pickup, 'id' | 'kind' | 'floor'>[] | null;
 		windows(): readonly Pick<Pickup, 'id' | 'kind' | 'floor' | 'building'>[];
-		/** Rooftop dolls (#1822): a fallen roof's doll lies on the rubble too. */
 		roofs?(): readonly Pick<Pickup, 'id' | 'kind' | 'floor' | 'building'>[];
-		readonly collected: ReadonlySet<string>;
-	}
+	},
+	/** The run's (`Run.collected`). */
+	collected: ReadonlySet<string>
 ): Pick<Pickup, 'id' | 'kind' | 'floor'>[] {
-	const dolls = [...found.windows(), ...(found.roofs?.() ?? [])].filter((d) => d.building === id);
-	const own =
-		found.known(id) ??
-		pickupGuess(layout, id).map((f) => ({
-			id: `${id}.${f.floor}`,
-			kind: 'crystal' as const,
-			floor: f.floor
-		}));
-	const kept = (p: Pick<Pickup, 'id' | 'kind' | 'floor'>) => ({
-		id: p.id,
-		kind: p.kind,
-		floor: p.floor
-	});
+	const dolls = [...found.windows(), ...(found.roofs?.() ?? [])]
+		.filter((d) => d.building === id)
+		.map(({ id, kind, floor }) => ({ id, kind, floor }));
+	const guess = pickupGuess(layout, id).map((f) => ({
+		id: `${id}.${f.floor}`,
+		kind: 'crystal' as const,
+		floor: f.floor
+	}));
+	const left = guess.filter((p) => !collected.has(p.id));
+	const elsewhere = [...collected].filter(
+		(c) =>
+			c.startsWith(`${id}.`) && !dolls.some((d) => d.id === c) && !guess.some((p) => p.id === c)
+	);
 	return [
-		...dolls.map(kept),
-		...own.filter((p) => !dolls.some((d) => d.id === p.id)).map(kept)
-	].filter((p) => !found.collected.has(p.id));
+		...dolls.filter((d) => !collected.has(d.id)),
+		...left.slice(0, Math.max(0, left.length - elsewhere.length))
+	];
 }

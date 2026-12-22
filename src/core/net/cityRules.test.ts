@@ -18,6 +18,9 @@ import { dollsShown, glintsNow } from '../guardian/windowCut';
 import type { LearnedRules } from '../guide/roam';
 import { cityLearned, type LearnedCode } from '../mind/cityLearned';
 import type { Vec3 } from '../math';
+import type { FootWorld } from '../onfoot/world';
+import { NO_TEARS } from '../city/reliefRuin';
+import type { Ruined } from '../city/ruinSim';
 import { cassetteSites } from '../cassette/sites';
 import {
 	cityRulesData,
@@ -91,6 +94,17 @@ const direct = (rules: RunRules) => (run: Run, input: RunInput) => stepRun(run, 
 
 /** Every doll still to take (#2425: the run's word). */
 const all = () => true;
+/** The run's record with building `id` come down and settled (#2425). */
+const fellAt = (id: number): Ruined => ({
+	buildings: {
+		hurt: {
+			[id]: { hp: 0, level: 4, wound: true, rumbleAt: 0, fallAt: 4, settled: true, hits: [] }
+		},
+		pending: []
+	},
+	tears: NO_TEARS,
+	thrown: []
+});
 
 describe('city rules from data (#835 slice 4)', () => {
 	it('is plain data: the same through structuredClone and JSON, and checked at the wire', () => {
@@ -373,7 +387,7 @@ describe('city rules from data (#835 slice 4)', () => {
 		expect(here.foot?.position).not.toEqual(start.foot?.position);
 	});
 
-	it("builds reach from data alone, and reads the page's protoculture and fallen buildings when handed them (#835 slice 7)", () => {
+	it("builds reach from data alone, reads the page's protoculture when handed it, and the run's fallen buildings (#835 slice 7, #2425)", () => {
 		const s = sim();
 		const server = buildCityRules(data(), afoot, { sim: s });
 		// Beside a building that holds protoculture, at a Battloid's reach.
@@ -392,12 +406,10 @@ describe('city rules from data (#835 slice 4)', () => {
 		expect(page.reach!.targets).not.toBe(server.reach!.targets);
 		expect(page.reach!.targets(at, 12, all)).toEqual(found);
 		// Its fallen buildings hold nothing to reach in for.
-		const ruined = buildCityRules(data(), afoot, {
-			sim: s,
-			protoculture: createProtoculture(world, { offices: true }),
-			fallen: (b) => b === id
-		});
-		expect(ruined.reach!.targets(at, 12, all).some((t) => t.building === id)).toBe(false);
+		server.ruins!.stand(fellAt(id), 60_000);
+		expect(server.reach!.targets(at, 12, all).some((t) => t.building === id)).toBe(false);
+		server.ruins!.stand(undefined, 0);
+		expect(server.reach!.targets(at, 12, all)).toEqual(found);
 		// No protoculture handed in (the page's foot off), or the switches: no reach.
 		expect(buildCityRules(data(), afoot, { sim: s, protoculture: null }).reach).toBeNull();
 		const off = (q: string) =>
@@ -408,7 +420,7 @@ describe('city rules from data (#835 slice 4)', () => {
 		expect(off('guardian=off').reach).toBeNull();
 	});
 
-	it('leaves a fallen building out of the window dolls: no glint over its rubble (#1619)', () => {
+	it('leaves a building the run felled out of the window dolls: no glint over its rubble (#1619, #2425)', () => {
 		const s = sim();
 		const on = cityRulesData(SEARCH, city);
 		const world = simFootWorld(s, SEARCH, false);
@@ -418,15 +430,31 @@ describe('city rules from data (#835 slice 4)', () => {
 		const id = dolls[0]!.building;
 		const up = buildCityRules(on, afoot, { sim: s, protoculture: standing });
 		expect(up.reach!.windows!(all).map((d) => d.id)).toEqual(dolls.map((d) => d.id));
-		const ruined = buildCityRules(on, afoot, {
-			sim: s,
-			protoculture: createProtoculture(world, { offices: true, windows: true }),
-			fallen: (b) => b === id
-		});
+		const ruined = up;
+		ruined.ruins!.stand(fellAt(id), 60_000);
 		expect(ruined.reach!.windows!(all).some((d) => d.building === id)).toBe(false);
 		const run = { foot: null, mode: null };
 		expect(glintsNow(run, ruined, all)).toHaveLength(dolls.length - 1);
 		expect(dollsShown(run, ruined, all).some((d) => d.building === id)).toBe(false);
+		ruined.ruins!.stand(undefined, 0);
+	});
+
+	it('steps the buildings that come down (#454, #2425), on the page and a server alike; `?buildings=off`, none do', () => {
+		const s = sim();
+		const rules = buildCityRules(data(), afoot, { sim: s });
+		const id = s.layout.buildings.findIndex((b) => !b.depot);
+		// The server's own foot world: closed over the rubble, and open again for a run it stands in.
+		const { x0, x1, z0, z1 } = s.layout.buildings[id]!.lot;
+		const at = () =>
+			(rules.foot!.world as FootWorld).at((x0 + x1) / 2, (z0 + z1) / 2, 0).includes(id);
+		expect(at()).toBe(true);
+		rules.ruins!.stand(fellAt(id), 60_000);
+		expect(at()).toBe(false);
+		expect(rules.ruins!.fallen(id)).toBe(true);
+		rules.ruins!.stand(undefined, 0);
+		expect(at()).toBe(true);
+		const off = buildCityRules(cityRulesData(`${SEARCH}&buildings=off`, city), afoot, { sim: s });
+		expect(off.ruins).toBeNull();
 	});
 
 	it('gives the roam brain the learned minds when their code is handed in, hearing the alarm list (#835 slice 7)', () => {

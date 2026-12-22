@@ -65,8 +65,8 @@ export interface StageSource {
 
 export interface RuinStageView {
 	readonly meshes: readonly Mesh[];
-	/** Every fixed step (#813): `dtMs` of game time, and what the ruins said this step. */
-	step(dtMs: number, events: readonly RuinEvent[], ruins: StageSource): void;
+	/** Every fixed step (#813): the run's clock (ms), and what the ruins said this step. */
+	step(clock: number, events: readonly RuinEvent[], ruins: StageSource): void;
 	/** Every frame: the smoke moved on by the steps' clock, and drawn. */
 	draw(): void;
 	/** A new run: the city stands again, nothing smokes. */
@@ -134,8 +134,8 @@ export function createRuinStageView(
 
 	return {
 		meshes: [view.mesh, sootView.mesh],
-		step(dtMs, events, ruins) {
-			seconds += dtMs / 1000;
+		step(clock, events, ruins) {
+			seconds = clock / 1000;
 			for (const e of events) {
 				if (e.kind === 'stage' && e.stage) stage(e.building, e.stage);
 				else if (e.kind === 'fall') {
@@ -167,8 +167,9 @@ export function createRuinStageView(
 			piles.clear();
 			clearWreckScorch(soot);
 			sootOn.clear();
+			// A new run's clock starts at 0.
+			seconds = drawn = 0;
 			sootView.frame(soot, seconds);
-			drawn = seconds;
 			view.frame(smoke.system, seconds, budget);
 		}
 	};

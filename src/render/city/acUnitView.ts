@@ -255,6 +255,8 @@ export function createAcUnitView(
 		reset() {
 			core?.reset();
 			hits?.reset();
+			// A new run's clock starts at 0.
+			clock = 0;
 			landed = [];
 			sparks = [];
 			clanks = [];
