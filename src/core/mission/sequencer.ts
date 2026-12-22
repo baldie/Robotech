@@ -94,6 +94,12 @@ export interface MissionState {
 	 * run. Until then the elbow is plain, solid hull. Set once, never unset.
 	 */
 	readonly opened: boolean;
+	/**
+	 * Milliseconds since the breach was torn open (#2456), 0 on that step; null
+	 * until then. The wreckage bursting out of it is a function of this
+	 * (core/spaceWreck), so it keeps the sim's time and a replay clears it.
+	 */
+	readonly openedMs: number | null;
 	/** The SDF-1 it plays out on (#589): its breach, the way in and the hull's box. */
 	readonly ship: Sdf1Layout;
 }
@@ -124,6 +130,7 @@ export function createMission(
 		player: null,
 		tactics: null,
 		opened: false,
+		openedMs: null,
 		ship
 	};
 	if (start === 'free-flight') return fresh;
