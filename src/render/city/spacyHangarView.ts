@@ -67,6 +67,7 @@ import { Constants } from '@babylonjs/core/Engines/constants';
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { floorTexels } from './hangarFloorTexture';
+import { deckTexels } from './deckTexture';
 
 type P = [number, number, number];
 type G = ReturnType<typeof geometry>;
@@ -612,10 +613,13 @@ export function hangarPose(h: SpacyHangar, lift: LiftPose | null) {
  * shaft or over the hall's plan (2 m round it). Over it from anywhere else the
  * street hides the hall, so it is off; from anywhere in the hall or the shaft
  * it is on, and its faces draw both sides, never culled on their bounds.
+ * With the lift's door `open`, an eye over the shaft above the street sees the
+ * hall down it too (#2419: the camera overhead on the ride).
  */
-export function hallShown(h: SpacyHangar, eye: Vec3): boolean {
-	if (eye.y >= h.ground - SPACY_LOOK.below) return false;
+export function hallShown(h: SpacyHangar, eye: Vec3, open = false): boolean {
 	const inShaft = eye.x > h.pad.x0 && eye.x < h.pad.x1 && eye.z > h.pad.z0 && eye.z < h.pad.z1;
+	if (open && inShaft) return true;
+	if (eye.y >= h.ground - SPACY_LOOK.below) return false;
 	const r = h.hall;
 	return inShaft || (eye.x > r.x0 - 2 && eye.x < r.x1 + 2 && eye.z > r.z0 - 2 && eye.z < r.z1 + 2);
 }
@@ -717,6 +721,35 @@ export function createSpacyHangarView(
 	// The lift's signal lamps: lit glass, light rather than a solid (#1650).
 	noShadow([lamps.yellow, lamps.green, lamps.red], 'vfx');
 	const deck = add('Hangar: deck', hangarDeck(h));
+	// The deck's tread plate (#2419): its own material, made the first time the deck shows.
+	let deckTexture: RawTexture | null = null;
+	let deckMat: ShaderMaterial | null = null;
+	const makeDeck = () => {
+		if (deckMat) return;
+		const half = h.side / 2 - SPACY_LOOK.pitClear;
+		const t = deckTexels(half, lowPower);
+		deckTexture = new RawTexture(
+			t.data,
+			t.size,
+			t.size,
+			Constants.TEXTUREFORMAT_RGBA,
+			scene,
+			true,
+			false,
+			Texture.TRILINEAR_SAMPLINGMODE
+		);
+		deckTexture.name = 'Hangar deck';
+		deckTexture.wrapU = deckTexture.wrapV = Texture.CLAMP_ADDRESSMODE;
+		deckTexture.anisotropicFilteringLevel = lowPower ? 2 : 8;
+		deckMat = material(scene, look, 'U.N. Spacy hangar: deck', {
+			texture: deckTexture,
+			origin: [h.at.x - half, h.at.z - half],
+			s: [1, 0],
+			w: [0, 1],
+			size: [t.side, t.side]
+		});
+		deck.material = deckMat;
+	};
 	const shaft = add('Hangar: shaft', hangarShaft(h));
 	const hall = add('Hangar: hall', hallModel(h, false));
 	// The floor, its own material once the texture is made (`makeFloor`); off until then.
@@ -819,9 +852,11 @@ export function createSpacyHangarView(
 			// The shaft shows once the leaves part.
 			deck.position.y = pose.deckY;
 			deck.setEnabled(pose.deckShown);
+			if (pose.deckShown) makeDeck();
 			// Down the passage (#1773), below the hall's ceiling, the hall shows through its exit.
 			const showHall =
-				hallShown(h, eye) || (!!pass && eye.y < h.ceiling && passageShown(pass, h.ground, eye));
+				hallShown(h, eye, door > 0.01) ||
+				(!!pass && eye.y < h.ceiling && passageShown(pass, h.ground, eye));
 			if (passage && pass) {
 				const on = showHall || passageShown(pass, h.ground, eye);
 				if (on !== passageOn) {
@@ -876,6 +911,8 @@ export function createSpacyHangarView(
 			floorMat?.dispose();
 			floorShadowMat?.dispose();
 			texture?.dispose();
+			deckMat?.dispose();
+			deckTexture?.dispose();
 		}
 	};
 }

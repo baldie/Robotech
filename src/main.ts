@@ -265,6 +265,8 @@ import type { CarAlarmAudio } from './ui/carAlarmAudio';
 import { alarmVoice, pickCarAlarm } from './core/audio/carAlarm';
 import { blastFalloff, CAR_BLAST } from './core/city/carBlast';
 import { chimeFalloff } from './core/audio/liftChime';
+import { hangarLiftFalloff } from './core/audio/hangarLift';
+import { liftOverhead, liftOverheadWeight } from './core/camera/liftOverhead';
 import { isSmoking, VERITECH } from './core/combat/damage';
 import { dispatch, stings } from './core/body/events';
 import { allFoes, foeById } from './core/body/foes';
@@ -396,7 +398,7 @@ import { supplySeedStart, supplyVisit } from './core/city/supplies';
 import { cityRoam } from './core/guide/cityRoam';
 import { pickSpare, riseOf, spareDeckStaged, spareStaged, underAttack } from './core/spare/spare';
 import { pickTakeoffHint, waitingOnBrakes } from './core/spare/takeoff';
-import { liftHangar, machineBelow } from './core/spacy/lift';
+import { machineBelow } from './core/spacy/lift';
 import type { BayView } from './render/city/bayView';
 import type { SpacyHangarView } from './render/city/spacyHangarView';
 import { createMachineMark, machineMark } from './ui/hud/machineMark';
@@ -490,12 +492,7 @@ import { CAR_HOP, craftHopWeight } from './core/city/carHop';
 import type { ShelfGoodsView } from './render/city/shelfGoodsView';
 import { roomLanterns } from './render/city/roomLanterns';
 import { pickBlastDoors } from './core/audio/blastDoors';
-import {
-	pickActiveLiftDeck,
-	pickLiftDeckAudio,
-	spacyLiftSample,
-	spareBaySample
-} from './core/audio/liftDeck';
+import { pickActiveLiftDeck, pickLiftDeckAudio, spareBaySample } from './core/audio/liftDeck';
 import { pickGunBrass } from './core/audio/casings';
 import {
 	CASING,
@@ -4606,6 +4603,14 @@ engine.runRenderLoop(() => {
 		}
 		// The actuator answers the same core gear event as the landing_gear clip (#1850 review).
 		if (gearActuated(step.landing)) engineSound.film.gear();
+		// The U.N. Spacy hangar's deck left a stop (#2419): David's lift, at the deck, both ways.
+		if (step.spacyRide) {
+			const ear = heardFrom();
+			engineSound.film.hangarLift(
+				hangarLiftFalloff(step.spacyRide.at, ear?.eye),
+				alarmVoice(step.spacyRide.at, ear).pan
+			);
+		}
 		if (alarmDue(prev, run)) engineSound.film.alarm();
 		// The breach torn open (#390): the explosion, the double alarm, and the heavy smoke.
 		if (breachTorn(prev, run)) {
@@ -5465,6 +5470,15 @@ engine.runRenderLoop(() => {
 		view = keepInHull(clip.view, holdOf(cityNow), HOLD_CLEARANCE.craft);
 		boomReach = clip.reach;
 	} else boomReach = null;
+	// Riding the U.N. Spacy hangar's lift (#2419): the camera eases up overhead,
+	// looking straight down on the machine down the shaft's middle, and back to
+	// the chase seat as the deck stops; the seat's own state is untouched.
+	const liftWeight = caps.observer === 'chase' && seat === null ? liftOverheadWeight(run.spacy) : 0;
+	if (liftWeight > 0) {
+		const lifted = liftOverhead(view, pose.position, pose.orientation, liftWeight);
+		view =
+			camClipOn && cityNow ? keepInHull(lifted, holdOf(cityNow), HOLD_CLEARANCE.craft) : lifted;
+	}
 	// Tracers, stars, booms, missiles and pickups face and size for the eye that draws (#966 §2.3).
 	const eyeNow = observe(view).eye;
 	// The damage upgrade's rounds (#1822): a colour a level.
@@ -5787,25 +5801,18 @@ engine.runRenderLoop(() => {
 	const spacyKit = cityHere()?.spacy ?? null;
 	if (spacyKit && run.spacy) spacyView ??= spacyKit.view();
 	spacyView?.frame(run.spacy ?? null, eyeNow);
-	if (liftDeckAudioOn && (bay || run.spacy)) {
+	// #2228's synthesised groan, now for the spare's street bay alone: David's
+	// recording (#2419, FILM_USES.hangarLift) is the U.N. Spacy hangar lift's.
+	if (liftDeckAudioOn && bay) {
 		if (!liftDeckAsked) {
 			liftDeckAsked = true;
 			void import('./ui/liftDeckAudio')
 				.then(({ createLiftDeckAudio }) => {
 					liftDeckAudio = createLiftDeckAudio(engineSound);
 				})
-				.catch((error: unknown) => console.error('Hangar lift sound could not load', error));
+				.catch((error: unknown) => console.error('Spare bay lift sound could not load', error));
 		}
-		const activeLift = pickActiveLiftDeck(
-			[
-				spareBaySample(bay, bayRise),
-				spacyLiftSample(
-					rules.spacy ? liftHangar(rules.spacy.hangars, run.spacy) : undefined,
-					run.spacy
-				)
-			],
-			eye?.eye ?? eyeNow
-		);
+		const activeLift = pickActiveLiftDeck([spareBaySample(bay, bayRise)], eye?.eye ?? eyeNow);
 		liftDeckAudio?.frame(activeLift, eye);
 	}
 	if (run.spacy) {

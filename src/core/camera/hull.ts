@@ -231,6 +231,15 @@ export function spacyVolume(
 			let best = hold.depth(q);
 			const inShaft = Math.min(q.x - p.x0, p.x1 - q.x, q.z - p.z0, p.z1 - q.z);
 			if (inShaft > best && q.y >= h.ceiling && q.y <= h.ground) best = inShaft;
+			// Over the shaft's mouth (#2419) the street is a hole, not a floor: the
+			// nearest of it is the lip's edge, as the hall's ceiling is under it. Near
+			// the street only, and never past the hold's other faces there.
+			const over = q.y - h.ground;
+			if (inShaft > 0 && over > 0 && over < inShaft) {
+				const lip = Math.hypot(inShaft, over);
+				const rest = hold.depth({ x: q.x, y: h.ground + inShaft, z: q.z });
+				best = Math.max(best, Math.min(lip, rest));
+			}
 			const across = Math.min(q.x - r.x0, r.x1 - q.x, q.z - r.z0, r.z1 - q.z);
 			if (across > best && q.y < h.ceiling + 0.01) {
 				const toCeiling =
