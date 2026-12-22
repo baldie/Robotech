@@ -50,6 +50,7 @@ import { pickRaids, pickTouchdown } from '../waves/raid';
 import { pickRaidFlight } from '../waves/flight';
 import { gearRules, missionRules, wantsDoors, wantsInterior, wantsSong } from '../city/pick';
 import { citySim, type CitySim } from '../city/simCity';
+import { StreetSim, streetProps } from '../city/street';
 import { pickFoeShields } from '../combat/foeShield';
 import { pickDeath } from '../death/death';
 import { pickLookAround } from '../foes/lookAround';
@@ -253,6 +254,7 @@ export function buildCityRules(
 		// The supplies that fill them (#443), new spots every run.
 		supplies: pickMeters(search) ? { place: (n: number) => place(draw(n)) } : null,
 		...footRules(data, code, sim, built),
+		street: new StreetSim(streetProps(sim)),
 		death,
 		// Battloid reaches in (#701): the city's protoculture, through its windows
 		// and doors and off its rubble. Minmei's tape is the run's own.

@@ -30,7 +30,7 @@ import {
 	streetCrossings,
 	worldStepMs
 } from './worldStep';
-import { applyAct, isRunAct, type RunAct } from './net/acts';
+import { ACTS, applyAct, isRunAct, type RunAct } from './net/acts';
 import { createHealth } from './combat/damage';
 import type { Lead } from './guide/lead';
 import { LEGACY_CONTACT } from './world/contact';
@@ -289,6 +289,11 @@ describe('the destructible city on the fixed step (#813)', () => {
 		const one = { x0: 0, x1: 1, z0: 0, z1: 1, y0: 0, y1: 5 };
 		expect(isRunAct(fell([{ ...one, slope: { side: 'up', drop: 1 } }]))).toBe(false);
 		expect(isRunAct(fell(Array.from({ length: 65 }, () => one)))).toBe(false);
+	});
+
+	it('what the street broke is no act any more, and off the wire it is refused (#2425)', () => {
+		expect(ACTS).not.toContain('through');
+		expect(isRunAct({ kind: 'through', craft: [1400], lead: [] })).toBe(false);
 	});
 
 	it('refuses an act of the wrong shape', () => {

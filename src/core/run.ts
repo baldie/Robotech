@@ -257,6 +257,7 @@ import {
 } from './hand/hand';
 import { cutWatching, strikeDelayed, type CutTuning } from './beacon/cutscene';
 import type { HatchSite } from './beacon/hatch';
+import type { Street, StreetStep } from './city/street';
 import { type BarrageTuning, type BarrageView } from './beacon/barrage';
 import {
 	createBeacon,
@@ -907,6 +908,15 @@ export interface RunRules {
 	 * world (spec phase 4) gives its seats. Absent reads as 1.
 	 */
 	readonly players?: number;
+	/**
+	 * The street's breakables (#2425, core/city/street): `stand` puts the city
+	 * where a run left it, `step` hits, breaks and burns it after the rest of
+	 * the step. Absent or null (space, `?breakables=off`): nothing breaks.
+	 */
+	readonly street?: {
+		readonly stand: (street: Street | undefined, clock: number) => void;
+		readonly step: (was: Run, step: RunStep, rules: RunRules) => RunStep;
+	} | null;
 }
 
 export interface Run {
@@ -1111,6 +1121,12 @@ export interface Run {
 	 * doll. Each once (`pickedUp`). Absent: none yet.
 	 */
 	readonly collected?: readonly string[];
+	/**
+	 * What the street's cars, poles, trees and crates have been through (#2425,
+	 * core/city/street), by prop id. Absent before a run's first step in a
+	 * city, and wherever nothing breaks: every prop whole.
+	 */
+	readonly street?: Street;
 }
 
 /**
@@ -1206,6 +1222,8 @@ export interface RunStep {
 		readonly shots: readonly Shot[];
 		/** Where this step's rounds left the gun's line (#810: the cars on it take them). Absent: none fired. */
 		readonly from?: Vec3;
+		/** The muzzle they left (#2425), where that is not `from`: Guardian's and Battloid's line starts at the seat's eye. */
+		readonly muzzle?: Vec3;
 		readonly events: readonly HitEvent[];
 		/** Where a shielded foe's hull took rounds this step (#796): small explosions on its body. */
 		readonly hull?: readonly Vec3[];
@@ -1431,6 +1449,8 @@ export interface RunStep {
 	 * where, for the chime, the burst and the pickup word. Absent: none.
 	 */
 	readonly collected?: readonly PickedUp[];
+	/** What the street's breakables did this step (#2425, core/city/street); absent for nothing. */
+	readonly street?: StreetStep;
 }
 
 /** A pickup taken this step (#2425): its id, its kind and where it was. */
