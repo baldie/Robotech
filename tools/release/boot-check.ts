@@ -15,7 +15,8 @@ import type { Browser, Page } from 'playwright';
 import { readTouchControls, touchLayoutProblems } from '../visual/touchLayout.ts';
 import { launchChromium } from './chromium.ts';
 import { diagnoseUrl, unexpectedErrors } from './console.ts';
-import { describeProgress, frameCount, passIntro, pollFrames, waitForFrames } from './frames.ts';
+import { checkFlight, type Helm } from './flight-check.ts';
+import { frameCount, passIntro, pollFrames, waitForFrames } from './frames.ts';
 import { PROBE_TIMEOUT_MS, flightWait } from './intro-wait.ts';
 import { defaultProfiles, parseProfile, profileOptions, type Profile } from './devices.ts';
 import { Fingers } from './touch.ts';
@@ -35,6 +36,8 @@ export interface BootOptions {
 }
 
 const MIN_FRAMES = 30;
+/** How long the speed has to fall once the throttle eases off; a slow renderer gets flightWait's frames. */
+const EASE_OFF_MS = 10_000;
 
 export async function bootCheck(url: string, opts: BootOptions = {}): Promise<BootResult> {
 	const profiles = opts.profiles ?? defaultProfiles();
@@ -56,10 +59,10 @@ export async function bootCheck(url: string, opts: BootOptions = {}): Promise<Bo
 
 /** Where the phone's two thumbs land and slide to, as fractions of the view (#1430). */
 export const PHONE_THUMBS = {
-	/** The steering finger: lands left of centre, slides left (a left turn). */
-	steer: { from: { x: 0.4, y: 0.55 }, to: { x: 0.2, y: 0.55 } },
-	/** The throttle lever: lands lower, clear of the right-hand thumb buttons, slides up (open). */
-	lever: { from: { x: 0.55, y: 0.75 }, to: { x: 0.55, y: 0.55 } }
+	/** The steering finger: lands on the right half, which aims (#2054), slides left (a left turn). */
+	steer: { from: { x: 0.7, y: 0.55 }, to: { x: 0.52, y: 0.55 } },
+	/** The throttle lever: lands on the left half, slides up (open, short of boost), then back past its start (shut). */
+	lever: { from: { x: 0.3, y: 0.6 }, to: { x: 0.3, y: 0.51 }, back: { x: 0.3, y: 0.69 } }
 };
 
 async function bootOne(
@@ -109,29 +112,15 @@ async function bootOne(
 			const intro = await passIntro(page, undefined, phone ? 'tap' : 'key');
 			if (intro) return fail(intro);
 
-			// The readout comes from the flight step, so a frozen one means the
-			// simulation stopped taking input even if frames still render.
-			const speedBefore = await page.locator('#speed').textContent();
-			const flight = phone ? await flyByTouch(page, flightMs) : await flyByKeys(page, flightMs);
-			if (!flight.ok) return fail(`Rendering stalled in flight: ${describeProgress(flight)}`);
-			const throttle = await page.locator('#throttle').textContent();
-			if (throttle === '50%')
-				return fail(
-					phone
-						? 'The second finger did not move the throttle off 50%'
-						: 'The mouse wheel did not move the throttle off 50%'
-				);
-			const speedAfter = await page.locator('#speed').textContent();
-			if (speedAfter === speedBefore) {
-				return fail(
-					`Speed stayed at ${speedBefore} m/s with the throttle open: the flight step is not running`
-				);
-			}
+			const broken = await checkFlight(
+				phone ? await touchHelm(page, flightMs) : keyHelm(page, flightMs)
+			);
+			if (broken) return fail(broken);
 			if (phone) {
 				// The controls line names the device in use (ui/hud/controls.ts): a
-				// touch player's reads "… to steer", a keyboard's names keys.
+				// touch player's reads "right thumb steers" or "Tilt to steer", a keyboard's names keys.
 				const hint = (await page.locator('#controls').textContent()) ?? '';
-				if (!/to steer/.test(hint))
+				if (!/to steer|thumb steers/.test(hint))
 					return fail(`The game did not read the phone as touch: its controls line says "${hint}"`);
 				const layout = touchLayoutProblems(await readTouchControls(page));
 				if (layout.length > 0) return fail(`Touch controls: ${layout.join('; ')}`);
@@ -149,37 +138,68 @@ async function bootOne(
 	}
 }
 
-/** The desktop's flight: the throttle open on the wheel, a held left turn on A. */
-async function flyByKeys(page: Page, flightMs: number) {
-	await page.locator('#scene').focus();
-	// Throttle is on the mouse wheel (#123): open it up from the centre of the
-	// canvas, where the mouse holds no turn, then fly a held left turn (A in Fighter, #908).
-	const view = page.viewportSize();
-	if (view) await page.mouse.move(view.width / 2, view.height / 2);
-	for (let i = 0; i < 10; i++) await page.mouse.wheel(0, -100);
-	await page.keyboard.down('KeyA');
-	const flight = await pollFrames(page, (p) => flightWait(p, flightMs));
-	await page.keyboard.up('KeyA');
-	return flight;
+function readouts(page: Page) {
+	return {
+		speed: () => page.locator('#speed').textContent(),
+		throttle: () => page.locator('#throttle').textContent(),
+		until: (arrived: () => Promise<boolean>) =>
+			pollFrames(page, (p) => flightWait(p, EASE_OFF_MS), arrived)
+	};
+}
+
+/** The desktop's flight: the throttle on the wheel, a held left turn on A. */
+function keyHelm(page: Page, flightMs: number): Helm {
+	return {
+		...readouts(page),
+		lever: 'The mouse wheel',
+		async fly() {
+			await page.locator('#scene').focus();
+			// Throttle is on the mouse wheel (#123): open it up from the centre of the
+			// canvas, where the mouse holds no turn, then fly a held left turn (A in Fighter, #908).
+			const view = page.viewportSize();
+			if (view) await page.mouse.move(view.width / 2, view.height / 2);
+			for (let i = 0; i < 10; i++) await page.mouse.wheel(0, -100);
+			await page.keyboard.down('KeyA');
+			const flight = await pollFrames(page, (p) => flightWait(p, flightMs));
+			await page.keyboard.up('KeyA');
+			return flight;
+		},
+		async easeOff() {
+			// Few, big notches: each event costs a slow runner several frames.
+			for (let i = 0; i < 3; i++) await page.mouse.wheel(0, 300);
+		}
+	};
 }
 
 /**
  * The phone's flight, by touch alone (#1430): one thumb drags a left turn and
  * holds it, a second drags the throttle lever up and holds it, as a friend
  * flies with drag steering (or with tilt and no motion sensor, which falls
- * back to drag). Both stay down for the whole flight, then lift.
+ * back to drag). Both stay down until the lever has been pulled back.
  */
-async function flyByTouch(page: Page, flightMs: number) {
+async function touchHelm(page: Page, flightMs: number): Promise<Helm> {
 	const view = page.viewportSize() ?? { width: 412, height: 839 };
 	const at = (p: { x: number; y: number }) => ({ x: p.x * view.width, y: p.y * view.height });
 	const fingers = await Fingers.on(page);
-	const steer = await fingers.press(at(PHONE_THUMBS.steer.from));
-	await fingers.drag(steer, at(PHONE_THUMBS.steer.to));
-	const lever = await fingers.press(at(PHONE_THUMBS.lever.from));
-	await fingers.drag(lever, at(PHONE_THUMBS.lever.to));
-	const flight = await pollFrames(page, (p) => flightWait(p, flightMs));
-	await fingers.lift();
-	return flight;
+	let lever = 0;
+	const { until, ...reads } = readouts(page);
+	return {
+		...reads,
+		lever: 'The second finger',
+		async fly() {
+			const steer = await fingers.press(at(PHONE_THUMBS.steer.from));
+			await fingers.drag(steer, at(PHONE_THUMBS.steer.to));
+			lever = await fingers.press(at(PHONE_THUMBS.lever.from));
+			await fingers.drag(lever, at(PHONE_THUMBS.lever.to));
+			return pollFrames(page, (p) => flightWait(p, flightMs));
+		},
+		easeOff: () => fingers.drag(lever, at(PHONE_THUMBS.lever.back)),
+		async until(arrived) {
+			const eased = await until(arrived);
+			await fingers.lift();
+			return eased;
+		}
+	};
 }
 
 function envMs(name: string): number | undefined {
