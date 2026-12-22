@@ -12,6 +12,9 @@
  */
 import { endlessRun, quitRun, suspendRun, withBroken, type Run, type RunRules } from '../run';
 import { GLASS } from '../city/glass';
+import { startCard, type CardEntry } from '../biomeCard/card';
+
+const CARD_ENTRIES: readonly CardEntry[] = ['start', 'arrival'];
 import type { Vec3 } from '../math';
 import { buildingDownAt, knockedThrough, type FallenBox, type StreetKnocked } from '../worldStep';
 import { killShot, ramCourse, shieldProbe, transfixAll } from './probes';
@@ -27,6 +30,14 @@ export type RunAct =
 	 * now on (`Run.broken`), so a round flies in through them.
 	 */
 	| { readonly kind: 'glass'; readonly panes: readonly string[] }
+	/**
+	 * The biome card raised (#1756, #2426): the title's launch, the boot with no
+	 * title, or the arrival into the city. The player's: it holds their run
+	 * until it opens. `cut`, reduced motion: no fade.
+	 */
+	| { readonly kind: 'card'; readonly entry: CardEntry; readonly cut: boolean }
+	/** The renderer drew the biome under the card (render/biomeReady): it may fade. */
+	| { readonly kind: 'shown' }
 	/** A pause (blur, a hidden tab, the menu): the stick let go, the craft drawn where it stands. */
 	| { readonly kind: 'suspend' }
 	/**
@@ -52,6 +63,8 @@ export const ACTS = [
 	'through',
 	'fell',
 	'glass',
+	'card',
+	'shown',
 	'suspend',
 	'strand',
 	'endless',
@@ -84,6 +97,10 @@ export function applyAct(run: Run, rules: RunRules, act: RunAct): Run {
 			return buildingDownAt(run, rules, act.building, act.box);
 		case 'glass':
 			return withBroken(run, act.panes);
+		case 'card':
+			return { ...run, card: startCard(act.entry, act.cut) };
+		case 'shown':
+			return run.card ? { ...run, card: { ...run.card, shown: true } } : run;
 		case 'suspend':
 			return suspendRun(run);
 		case 'strand':
@@ -151,6 +168,9 @@ export function isRunAct(x: unknown): x is RunAct {
 		}
 		case 'glass':
 			return isPaneIds(x['panes']);
+		case 'card':
+			return CARD_ENTRIES.includes(x['entry'] as CardEntry) && typeof x['cut'] === 'boolean';
+		case 'shown':
 		case 'suspend':
 		case 'strand':
 		case 'endless':

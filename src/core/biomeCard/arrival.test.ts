@@ -81,7 +81,14 @@ describe('the biome card on the arrival (#2006)', () => {
 		expect(built!.card!.phase).toBe('open');
 		expect(entered!.entered).toBe(true);
 		expect(entered!.run).toBe(inCity);
-		expect(entered!.card).toEqual({ phase: 'black', phaseMs: 0, capped: false, entry: 'arrival' });
+		expect(entered!.card).toEqual({
+			phase: 'black',
+			phaseMs: 0,
+			capped: false,
+			entry: 'arrival',
+			shown: false,
+			cut: false
+		});
 		expect(cardCover(entered!.card)).toBe(1);
 		expect(biomeName('city').name).toBe('City Section 2');
 	});

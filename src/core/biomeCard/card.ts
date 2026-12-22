@@ -7,11 +7,14 @@
  *
  *   black -> fade -> open
  *
- * A sim state, not a render trick: main.ts steps the card instead of the run
- * on every fixed tick while the card holds, so waves, timers and foes have not
- * started when the picture appears. Readiness (shaders compiled, meshes and
- * textures in, frames drawn behind the black) is the renderer's fact, handed
- * in each step like an input (render/biomeReady.ts). The black holds at least
+ * A sim state, not a render trick, and the player's own (#2426): it lives on
+ * the run (`Run.card`), raised by an act, and `stepRun` steps it instead of
+ * the run on every fixed tick while it holds, so waves, timers and foes have
+ * not started when the picture appears. The client steps every tick under it,
+ * as it does under a hit-stop (#1604); the page no longer holds the feed of
+ * steps. Readiness (shaders compiled, meshes and textures in, frames drawn
+ * behind the black) is the renderer's fact, sent once as the `shown` act
+ * (render/biomeReady.ts) and kept on the card. The black holds at least
  * `minMs` so the name can be read, and at most `capMs` of sim time: a slow
  * phone fades in anyway rather than hang on black.
  *
@@ -36,6 +39,10 @@ export interface BiomeCard {
 	/** Whether the black gave up waiting (the cap) rather than saw the renderer ready. */
 	readonly capped: boolean;
 	readonly entry: CardEntry;
+	/** The renderer's word that the biome is in (the `shown` act): handed to each step. */
+	readonly shown: boolean;
+	/** Reduced motion (the player's): the card cuts instead of fading. */
+	readonly cut: boolean;
 }
 
 export interface CardTuning {
@@ -68,8 +75,18 @@ export function pickBiomeCard(search: string): boolean {
 }
 
 /** A card just raised: all black. */
-export function startCard(entry: CardEntry = 'start'): BiomeCard {
-	return { phase: 'black', phaseMs: 0, capped: false, entry };
+export function startCard(entry: CardEntry = 'start', cut = false): BiomeCard {
+	return { phase: 'black', phaseMs: 0, capped: false, entry, shown: false, cut };
+}
+
+/** The card's own tuning: the default, its fade cut for reduced motion. */
+export function cardTuningOf(card: BiomeCard | null): CardTuning {
+	return card?.cut ? { ...defaultCardTuning, fadeMs: 0 } : defaultCardTuning;
+}
+
+/** One fixed step of the run's card (core/run): its own readiness and tuning. */
+export function stepRunCard(card: BiomeCard): BiomeCard {
+	return stepCard(card, card.shown, cardTuningOf(card));
 }
 
 /**
@@ -81,9 +98,10 @@ export function startCard(entry: CardEntry = 'start'): BiomeCard {
 export function cardOnEntry(
 	on: boolean,
 	entered: boolean,
-	card: BiomeCard | null
+	card: BiomeCard | null,
+	cut = false
 ): BiomeCard | null {
-	return on && entered ? startCard('arrival') : card;
+	return on && entered ? startCard('arrival', cut) : card;
 }
 
 /**
