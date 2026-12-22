@@ -28,6 +28,7 @@ import {
 	type RunInput,
 	type RunRules
 } from '../run';
+import { TAKEOFF } from '../spare/takeoff';
 import { inSpacyHangar } from '../city/spacyHangar';
 import { HOLDS } from '../hold/hold';
 import { LIFT } from './lift';
@@ -192,7 +193,7 @@ describe('parked on the lift in the hall (#1490)', () => {
 		const at = parked();
 		const craft = {
 			...at.craft,
-			position: { ...at.craft.position, y: hangar!.floor + 3 }
+			position: { ...at.craft.position, y: hangar!.floor + TAKEOFF.rideHeight }
 		};
 		let fighter: Run = {
 			...at,
@@ -201,7 +202,7 @@ describe('parked on the lift in the hall (#1490)', () => {
 			mode: { ...at.mode!, form: 'fighter', progress: 0, stand: 0, grounded: false, park: 0 },
 			gear: { down: true, extension: 1 },
 			wheels: { rolling: true, throttle: 0, taxi: true },
-			spacy: { ...at.spacy!, rider: 3 }
+			spacy: { ...at.spacy!, rider: TAKEOFF.rideHeight }
 		};
 		fighter = play(fighter, {}, 5);
 		expect(fighter.mode?.form).toBe('fighter');

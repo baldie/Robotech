@@ -82,7 +82,7 @@ import { createMissiles } from './missile/missile';
 import { createDeath, DEATH, deadlyRoam } from './death/death';
 import { ALARM } from './death/alarm';
 import { riseOf, SPARE } from './spare/spare';
-import { TAKEOFF } from './spare/takeoff';
+import { TAKEOFF, wheelHeight } from './spare/takeoff';
 import { bayCandidates } from './spare/bays';
 import { startRoam } from './guide/roam';
 import { baseMeters, METERS } from './meters/meters';
@@ -2134,7 +2134,9 @@ describe('the parked Veritech and its spare (#451)', () => {
 			while (run.wheels && n++ < 400) {
 				run = stepRun(run, flying(0.8), r).run;
 				rolled = Math.hypot(run.craft.position.x - start.x, run.craft.position.z - start.z);
-				if (run.wheels) expect(run.craft.position.y).toBeCloseTo(start.y, 9);
+				// On its wheels all the way, the pivot rising only with the nose (#2507).
+				const up = wheelHeight(run.craft.orientation) - TAKEOFF.rideHeight;
+				if (run.wheels) expect(run.craft.position.y).toBeCloseTo(start.y + up, 9);
 			}
 			expect(run.wheels).toBeNull();
 			expect(n * STEP_MS).toBeLessThan(5000);

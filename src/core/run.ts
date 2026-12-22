@@ -428,7 +428,9 @@ import {
 	parkedWheels,
 	blockedOver,
 	runwayHeading,
+	heldOnWheels,
 	stepRoll,
+	wheelHeight,
 	climbOut,
 	TAKEOFF,
 	type Wheels
@@ -2366,7 +2368,7 @@ export function bodiesOf(
 		const walking = kind !== 'fighter' && run.mode && g && !g.space;
 		const soles = walking
 			? run.wheels
-				? craft.position.y - TAKEOFF.rideHeight
+				? craft.position.y - wheelHeight(craft.orientation)
 				: craft.position.y -
 					tuningAt(g.tuning, run.mode!.stand, run.mode!.park, run.mode!.crouch ?? 0).footHeight
 			: craft.position.y;
@@ -4853,7 +4855,7 @@ export function spareInHangar(run: Run, deck: number, lost: Vec3, rules: RunRule
 
 /** The pivot's height over the street of the machine waiting at a bay: on its wheels, or its feet. */
 export function standHeight(run: Run, rules: RunRules, piloted = false): number {
-	if (run.wheels) return TAKEOFF.rideHeight;
+	if (run.wheels) return wheelHeight(run.craft.orientation);
 	const t = rules.guardian?.tuning;
 	return (piloted ? t?.footHeight : t?.parkFootHeight) ?? 0;
 }
@@ -4949,7 +4951,7 @@ function onWheels(
 	wheels: Wheels;
 	airborne: boolean;
 } {
-	const street = craft.position.y - TAKEOFF.rideHeight;
+	const street = craft.position.y - wheelHeight(craft.orientation);
 	const clear = wheels.taxi ? { ...TAKEOFF, clearHeight: LANDING.clearHeight } : TAKEOFF;
 	const blocked = out ? null : blockedOver(ground, street, clear);
 	// Landed on its gear (#1513): the taxi, or past its throttle the take-off roll.
@@ -4962,7 +4964,7 @@ function onWheels(
 	return {
 		step: {
 			mode: { ...mode, grounded: false, canopy: clamp(mode.canopy + swing, 0, 1) },
-			craft: roll ? roll.craft : { ...craft, speed: 0 },
+			craft: roll ? roll.craft : heldOnWheels(craft, STEP_MS),
 			footfall: false,
 			landed: null
 		},
@@ -6317,7 +6319,7 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 	// stands it up off them, its soles on the street, and it is Guardian's.
 	let wheels = run.wheels ?? null;
 	if (wheels && mode && guardian && mode.form !== 'fighter') {
-		const street = craft.position.y - TAKEOFF.rideHeight;
+		const street = craft.position.y - wheelHeight(craft.orientation);
 		const y = street + guardian.tuning.footHeight;
 		craft = { ...craft, position: { ...craft.position, y } };
 		mode = { ...mode, grounded: true, vy: 0 };
@@ -6415,7 +6417,8 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 					);
 		// The backstop (#902): whatever put it there, a machine under the floor
 		// is put back on top at the nearest open spot, never inside a building.
-		if (!lifted) step = keepOverFloor(craft, step, rolled ? TAKEOFF.rideHeight : null, guardian);
+		const ride = rolled ? wheelHeight(rolled.step.craft.orientation) : null;
+		if (!lifted) step = keepOverFloor(craft, step, ride, guardian);
 		mode = step.mode;
 		const driven = drive(run, drivePress, footIntent, rules);
 		// The cars a driven car shoved (#1343) skid on to a stop.
@@ -6557,7 +6560,10 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 			const before = craft;
 			({ state: craft, contact } = collide(craft, moved, STEP_MS, rules.fighterShape));
 			// The floor met on its wheels, as on the rotation off them (#1513): no hit.
-			if (contact && wheelsTake(run, before, moved, contact, mode, rules)) contact = null;
+			if (contact && wheelsTake(run, before, moved, contact, mode, rules)) {
+				contact = null;
+				craft = { ...craft, position: offWheels(run, before, moved, craft, rules) };
+			}
 		}
 	} else if (pilot) {
 		// Crossed under its own control: it carries on in while the doors close.
@@ -6663,6 +6669,27 @@ function wheelsTake(
 	if (!rules.gear || !rules.guardian || !mode) return false;
 	if (playerModeOf({ ...run, mode }) !== 'fighter') return false;
 	return contact.normal.y > 0.7 && onGear(before, after, run.gear, STEP_MS);
+}
+
+/**
+ * Where the hull leaves a craft whose wheels take the floor (#2507): never
+ * pushed up past where it stood or flew this step, for its balls reach a little
+ * under its tyres, and going over a roof's edge they would hop it that much.
+ * Ground rising under the pivot still carries it, at its wheels' height.
+ */
+function offWheels(
+	run: Run,
+	before: FlightState,
+	moved: FlightState,
+	pushed: FlightState,
+	rules: RunRules
+): Vec3 {
+	const p = pushed.position;
+	const free = Math.max(before.position.y, moved.position.y);
+	if (p.y <= free) return p;
+	const ground = gearGround(run.mission, rules.gear!);
+	const stand = p.y - heightAbove(ground, p) + TAKEOFF.rideHeight;
+	return { ...p, y: Math.min(p.y, Math.max(free, stand)) };
 }
 
 /** How far (m) the fighter's body reaches below its pivot: its balls (#721), or the old sphere. */

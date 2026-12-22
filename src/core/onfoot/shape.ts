@@ -13,7 +13,7 @@ import type { Box } from '../collision/proxy';
 import type { FlightState } from '../flight/model';
 import { tuningAt, type GuardianTuning, type ModeState } from '../guardian/mode';
 import { rotateVector, type Vec3 } from '../math';
-import { TAKEOFF } from '../spare/takeoff';
+import { wheelHeight } from '../spare/takeoff';
 
 /**
  * The VF-1 Fighter as the pilot meets it on its wheels (#674): its fuselage,
@@ -53,7 +53,7 @@ export function machineBox(craft: FlightState, mode: ModeState, tuning: Guardian
 	// `rideHeight` over the street. The wings stand clear over the pilot's head.
 	const wheels = wheeledFighter(mode);
 	const t = tuningAt(tuning, mode.stand, mode.park);
-	const sole = craft.position.y - (wheels ? TAKEOFF.rideHeight : t.footHeight);
+	const sole = craft.position.y - (wheels ? wheelHeight(craft.orientation) : t.footHeight);
 	const top = craft.position.y + (wheels ? WHEELED_BODY.top : 2 + mode.stand);
 	const half = wheels
 		? { x: WHEELED_BODY.halfWidth, y: (top - sole) / 2, z: WHEELED_BODY.halfLength }
