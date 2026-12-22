@@ -34,6 +34,8 @@ describe('the MIA screen hides the HUD (#1286)', () => {
 						'music',
 						'sound',
 						'experiments-reload',
+						// The Graphics section's (#2445), in the menu too.
+						'graphics-reload',
 						'experiments-lock',
 						// The Dev section's (#2024, #2122, #2160), in the menu too.
 						'start-biome',

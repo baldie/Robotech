@@ -356,6 +356,10 @@ export async function capture(
 				await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
 			}
 			if (step.click) {
+				// Below a scrolled panel's fold (the menu's, #2445) there is nothing under the mouse.
+				await page
+					.locator(step.click)
+					.evaluate((element) => element.scrollIntoView({ block: 'nearest' }));
 				const box = await page.locator(step.click).boundingBox();
 				if (!box) throw new Error(`nothing to click at ${step.click} on frame ${step.frame}`);
 				await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);

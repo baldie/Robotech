@@ -587,6 +587,7 @@ import { pickMpGhosts } from './core/net/mpGhosts';
 import { pickChatDemo, pickMpChat } from './core/net/mpChat';
 import { hushInput } from './core/net/hush';
 import { loadStartBiome, saveStartBiome, startBiomeSearch } from './core/startBiome';
+import { bootGraphicsSearch, loadGraphics, saveGraphics } from './render/graphics';
 import { seatLivery, type Livery } from './core/livery/livery';
 
 removeCdnDependencies();
@@ -612,9 +613,15 @@ const bootExperiments = deviceExperiments(browserStore(), deviceUnlocked);
 // on an unlocked device only; link words (`biome=`/`at=`, `perf=`) still win.
 const bootStartBiome = loadStartBiome(browserStore(), deviceUnlocked);
 const bootPerfCapture = loadPerfCapture(browserStore(), deviceUnlocked);
+// Graphics (#2445): what the player turned off, on any device, over the experiments' looks.
+const bootGraphics = loadGraphics(browserStore());
+const experimentWords = experimentSearch(location.search, bootExperiments);
 const search = withSkipIntro(
 	perfCaptureSearch(
-		startBiomeSearch(experimentSearch(location.search, bootExperiments), bootStartBiome),
+		startBiomeSearch(
+			bootGraphicsSearch(location.search, experimentWords, bootGraphics),
+			bootStartBiome
+		),
 		bootPerfCapture
 	),
 	consumeSkipIntroOnce(sessionStore())
@@ -3774,6 +3781,17 @@ const menu = createSettingsMenu({
 	endRun: {
 		shown: () => !!run.waves?.endless && !run.waves.over && !run.waves.quit && !run.death.mia,
 		end: () => actOn({ kind: 'quit' })
+	},
+	graphics: {
+		link: location.search,
+		search: experimentWords,
+		lowPower: isLowPower(),
+		booted: bootGraphics,
+		save: (off) => saveGraphics(browserStore(), off),
+		reload: () => {
+			markSkipIntroOnce(sessionStore());
+			location.reload();
+		}
 	},
 	experiments: {
 		unlocked: deviceUnlocked,

@@ -42,7 +42,10 @@ import { type CityLayout } from '../../core/city/layout';
 import {
 	pickTreeFire,
 	pickCitySeed,
+	pickCityInk,
 	pickCityShadows,
+	pickGlints,
+	pickShafts,
 	pickFoot,
 	pickGlass,
 	pickPanes,
@@ -396,6 +399,15 @@ export interface KitViewerHandle {
 	dispose(): void;
 }
 
+/** The scene's city look without what the player turned off in Options > Graphics (#2445): outlines, glints. */
+function playerLook(scene: Scene, search: string): CityLook {
+	return {
+		...cityLookOf(scene),
+		...(pickCityInk(search) ? {} : { ink: 0 }),
+		...(pickGlints(search) ? {} : { glints: false as const })
+	};
+}
+
 export function loadCityBiome(
 	scene: Scene,
 	search: string,
@@ -415,10 +427,11 @@ export function loadCityBiome(
 	// City outlines (#2249, sheen.ts): standard since #2414. Glints (#2415) are standard too.
 	// Rough and smooth patches on its asphalt and concrete (#2444, roughness.ts): Experimental.
 	const rough = pickCityRough(search, lowPower);
+	const air = pickShafts(search);
 	const look: CityLook = {
-		...cityLookOf(scene),
+		...playerLook(scene, search),
 		...(layout.openEnds ? { openEnds: true as const } : {}),
-		atmosphere: SHAFT_AIR,
+		...(air ? { atmosphere: SHAFT_AIR } : {}),
 		inkDepth: true,
 		...(rough ? { rough } : {})
 	};
@@ -679,7 +692,7 @@ export function loadCityBiome(
 			})
 		: null;
 	// The shafts from the dressed ceiling's lights (#2248): a desktop's only (lightShafts.ts says why).
-	const shafts = dress && !lowPower ? createLightShaftsView(scene, dress, look) : null;
+	const shafts = dress && air && !lowPower ? createLightShaftsView(scene, dress, look) : null;
 	const view: CityView = {
 		...shell,
 		...(shafts
@@ -1001,7 +1014,7 @@ function footKit(
 	// The city at human scale as a server builds it (core/city/simFoot), the street's breakables and ruins on top.
 	const world = standing(footWorldOf(layout, proxies, ground, search, lowPower));
 	const all = allOn
-		? createAllInsides(scene, world, view, cityLookOf(scene), tuning, {
+		? createAllInsides(scene, world, view, playerLook(scene, search), tuning, {
 				offices: pickOffices(search),
 				wrecks,
 				lights,
@@ -1037,7 +1050,7 @@ function footKit(
 					)
 				: null,
 		stage: (tuning, livery) =>
-			createFootStage(scene, world, view, cityLookOf(scene), tuning, protoculture, {
+			createFootStage(scene, world, view, playerLook(scene, search), tuning, protoculture, {
 				offices: pickOffices(search),
 				...(livery ? { livery } : {}),
 				pilot,

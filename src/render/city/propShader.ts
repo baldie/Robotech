@@ -324,13 +324,15 @@ ${COVER_AT}
 #endif
 	color = mix(color, ${GLINT_RGB}, shine * glint);
 #endif
-	vec3 e = vBary / max(fwidth(vBary), vec3(1e-5));
 	float far = length(vPos - eye);
-	// Thinner and cooler with distance under City outlines (#2249, sheen.ts INK_GLSL); today's ink without.
-	float w = inkPx(far);
-	float edge = 1.0 - smoothstep(w * 0.5, w, min(min(e.x, e.y), e.z));
-	edge *= ink.x * (1.0 - smoothstep(ink.z * 0.4, ink.z, far));
-	color = mix(color, inked(color, far), edge);
+	if (ink.x > 0.0) {
+		vec3 e = vBary / max(fwidth(vBary), vec3(1e-5));
+		// Thinner and cooler with distance under City outlines (#2249, sheen.ts INK_GLSL); today's ink without.
+		float w = inkPx(far);
+		float edge = 1.0 - smoothstep(w * 0.5, w, min(min(e.x, e.y), e.z));
+		edge *= ink.x * (1.0 - smoothstep(ink.z * 0.4, ink.z, far));
+		color = mix(color, inked(color, far), edge);
+	}
 	float h = smoothstep(hazeRange.x, hazeRange.y, far) * hazeRange.z;
 #ifdef WARM_LAMP
 	if (banded < 0.5) h *= 1.0 - ${WARM_THROUGH.toFixed(2)};

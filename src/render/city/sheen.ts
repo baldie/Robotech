@@ -104,7 +104,13 @@ float ceilingGlint(vec3 p, vec3 n) {
 export const GLINT_RGB = `vec3(${GLINT.rgb.map(f).join(', ')})`;
 
 /** The defines a city or prop material takes for its look's switches. */
-export function sheenDefines(look: { readonly inkDepth?: true }): string[] {
-	// Glints are standard (#2415): always compiled in.
-	return [...(look.inkDepth ? ['#define INK_DEPTH'] : []), '#define GLINTS'];
+export function sheenDefines(look: {
+	readonly inkDepth?: true;
+	readonly glints?: false;
+}): string[] {
+	// Glints are standard (#2415): compiled in unless the player turned them off (#2445).
+	return [
+		...(look.inkDepth ? ['#define INK_DEPTH'] : []),
+		...(look.glints === false ? [] : ['#define GLINTS'])
+	];
 }
