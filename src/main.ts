@@ -50,6 +50,7 @@ import {
 	driveOffer,
 	deathTuningOf,
 	dollShown,
+	gearGround,
 	type Run,
 	type RunStep,
 	type RunInput,
@@ -420,7 +421,7 @@ import {
 	withSkipIntro
 } from './core/intro/launch';
 import { catapultShudder, pickShudderScale } from './core/intro/shudder';
-import { gearPose } from './core/gear/gear';
+import { gearPose, heightAbove } from './core/gear/gear';
 import { pickGuardian, tuningAt } from './core/guardian/mode';
 import { pickSpaceTransform } from './core/guardian/space';
 import { reachArm, reachLean } from './core/guardian/reach';
@@ -5875,11 +5876,14 @@ engine.runRenderLoop(() => {
 		// The other windows' craft and names (#1556), drawn 100 ms behind the room's newest.
 		// Down in a hangar (#1771), its own: nobody below is drawn, and from below nobody at all.
 		// Their tags fade with distance from the eye (#2241).
+		const gearSurface = mpTabs && rules.gear ? gearGround(run.mission, rules.gear) : null;
 		mpTabs?.draw(
 			performance.now(),
 			game.project,
 			{ world: rules.places, mine: run.places?.[SOLO_PILOT] },
-			drawn.eye
+			drawn.eye,
+			// Their landing gear (#2501), by the height over what this page's own is measured from.
+			gearSurface && ((p) => heightAbove(gearSurface, p))
 		);
 		// The chat log, "Slow down", the phone's button and a pad's way out of the field (#2239).
 		mpChat?.frame(performance.now());
