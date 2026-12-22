@@ -38,6 +38,8 @@ export interface IntroTuning {
 	deckSeconds: number;
 	/** Speed at the bow, m/s. The flight model's 50% throttle cruise is 120. */
 	launchSpeed: number;
+	/** Stub (#2457). */
+	handoverSeconds: number;
 	/**
 	 * Metres of deck between the parked craft and the bow: the takeoff run.
 	 * David on #93: it started "right next to the edge". Clamped to the deck by
@@ -62,6 +64,7 @@ export interface IntroTuning {
 export const defaultIntroTuning: IntroTuning = {
 	deckSeconds: 4,
 	launchSpeed: 120,
+	handoverSeconds: 0,
 	takeoffRun: 350,
 	stroke: 0.4
 };
@@ -246,6 +249,21 @@ export function stepIntro(
 }
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+
+/** Stub (#2457): never hands over. */
+export function handingOver(_state: IntroState | null, _tuning: IntroTuning | null): boolean {
+	return false;
+}
+
+/** Stub (#2457): the player's throttle, uneased. */
+export function handoverThrottle(
+	_state: IntroState,
+	throttle: number,
+	_tuning: IntroTuning,
+	_flight: { readonly minSpeed: number; readonly maxSpeed: number }
+): number {
+	return throttle;
+}
 
 /*
  * Beat 2's camera move: an orbit around the parked craft, from low ahead of it

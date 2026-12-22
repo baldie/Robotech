@@ -5,9 +5,13 @@ import { sdf1Proxies } from '../collision/sdf1';
 import { rotateVector, type Vec3 } from '../math';
 import { STEP_MS } from '../loop';
 import { shipLength } from '../sdf1';
+import { createArcadeModel } from '../flight/arcade';
+import { defaultTuning } from '../flight/model';
 import {
 	PROMETHEUS_DECK,
 	catapultX,
+	handingOver,
+	handoverThrottle,
 	createIntro,
 	defaultIntroTuning,
 	introCamera,
@@ -86,7 +90,11 @@ describe('the launch intro (beats 1-3)', () => {
 
 	it('parks well back from the bow, with a real takeoff run ahead of it (#93)', () => {
 		const { position } = createIntro().craft;
-		expect(PROMETHEUS_DECK.bowX - position.x).toBeGreaterThanOrEqual(300);
+		// Further back since David's word on #2440 (#2457): most of the level deck lies ahead of it.
+		expect(PROMETHEUS_DECK.bowX - position.x).toBeGreaterThanOrEqual(700);
+		expect(PROMETHEUS_DECK.deckEndX - position.x).toBeGreaterThan(
+			(PROMETHEUS_DECK.deckEndX - PROMETHEUS_DECK.islandX) / 2
+		);
 	});
 
 	it('waits on the title for as long as it takes, then the launch press goes to the deck', () => {
@@ -146,16 +154,15 @@ describe('the launch intro (beats 1-3)', () => {
 			return { seconds: (speeds.length - 1) * (STEP_MS / 1000), speeds, end: state };
 		};
 		const now = stroke(tuning);
-		const before = stroke({ ...tuning, stroke: 1 });
-		// The old pull: about 6 s at a constant 20 m/s^2 over the 360 m stroke.
-		expect(before.seconds).toBeGreaterThan(5.8);
-		expect(before.seconds).toBeLessThan(6.2);
-		// Now about 4.2 s, to the same speed at the same release.
-		expect(now.seconds).toBeGreaterThan(3.9);
-		expect(now.seconds).toBeLessThan(4.5);
+		const before = stroke({ ...tuning, stroke: 1, launchSpeed: 120 });
+		// The old pull down today's 800 m run: far too long.
+		expect(before.seconds).toBeGreaterThan(13);
+		// Now about 5.5 s (#2457; 4.2 s when the run was 350 m), over twice the deck.
+		expect(now.seconds).toBeGreaterThan(5);
+		expect(now.seconds).toBeLessThan(6);
 		expect(now.end.craft.speed).toBeCloseTo(tuning.launchSpeed, -1);
 		expect(now.end.craft.position.x).toBeGreaterThanOrEqual(releaseX(R));
-		// The kick: half launch speed inside the first second, which the old pull took 3 s to reach.
+		// The kick: half launch speed inside the first second.
 		expect(now.speeds[60]!).toBeGreaterThan(tuning.launchSpeed / 2);
 		expect(before.speeds[60]!).toBeLessThan(tuning.launchSpeed / 4);
 		// Hardest at the kick, easing off, still pulling at release.
@@ -198,6 +205,48 @@ describe('the launch intro (beats 1-3)', () => {
 		const a = until(createIntro('deck'), 'flight').states;
 		const b = until(createIntro('deck'), 'flight').states;
 		expect(a).toEqual(b);
+	});
+});
+
+describe('the handover to the player off the bow (#2457)', () => {
+	/** Speeds step by step from the bow, the player holding `throttle`. */
+	const speeds = (throttle: number, t: IntroTuning = tuning) => {
+		const fly = createArcadeModel(defaultTuning);
+		let intro = until(createIntro('deck'), 'flight').state;
+		let craft = intro.craft;
+		const out = [craft.speed];
+		for (let i = 0; i < 60 * 6; i++) {
+			const eased = handingOver(intro, t)
+				? handoverThrottle(intro, throttle, t, defaultTuning)
+				: throttle;
+			intro = stepIntro(intro, STEP_MS, false, t, R);
+			craft = fly(craft, { pitch: 0, yaw: 0, roll: 0, throttle: eased, boost: false }, STEP_MS);
+			out.push(craft.speed);
+		}
+		return out;
+	};
+	const hardest = (v: readonly number[]) =>
+		Math.max(...v.slice(1).map((x, i) => (v[i]! - x) / (STEP_MS / 1000)));
+
+	it('comes down to the cruise without a visible brake', () => {
+		const eased = speeds(0.5);
+		expect(eased.at(-1)).toBeCloseTo(120, 0);
+		// Nothing at the bow itself, and never a hard pull: with no easing it is over 350 m/s^2.
+		expect(eased[0]! - eased[6]!).toBeLessThan(1);
+		expect(hardest(eased)).toBeLessThan(40);
+		expect(hardest(speeds(0.5, { ...tuning, handoverSeconds: 0 }))).toBeGreaterThan(300);
+	});
+
+	it('keeps the speed for a player already at full throttle', () => {
+		for (const v of speeds(1)) expect(v).toBeGreaterThan(195);
+	});
+
+	it('is over after handoverSeconds, and never on the deck', () => {
+		const flight = until(createIntro('deck'), 'flight').state;
+		expect(handingOver(flight, tuning)).toBe(true);
+		expect(handingOver({ ...flight, phaseMs: tuning.handoverSeconds * 1000 }, tuning)).toBe(false);
+		expect(handingOver(createIntro('deck'), tuning)).toBe(false);
+		expect(handingOver(null, null)).toBe(false);
 	});
 });
 

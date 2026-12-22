@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { defaultMissionTuning } from '../mission/sequencer';
 import { box } from '../collision/proxy';
 import { sdf1bOpenProxies, sdf1bProxies } from '../collision/sdf1b';
+import { spaceHull } from '../deckGear';
 import { heightAbove } from '../gear/gear';
 import {
 	gearRules,
@@ -58,8 +59,10 @@ describe('gearRules', () => {
 
 	it('measures the space run over the SDF-1 (#589)', () => {
 		const rules = gearRules('?', null)!;
-		expect(rules.ground.sealed).toBe(sdf1bProxies);
-		expect(rules.ground.open).toBe(sdf1bOpenProxies);
+		// The ship's boxes, then the Prometheus's deck hardware (#2457): what the run collides with.
+		expect(rules.ground).toBe(spaceHull());
+		expect(rules.ground.sealed.slice(0, sdf1bProxies.length)).toEqual(sdf1bProxies);
+		expect(rules.ground.open.slice(0, sdf1bOpenProxies.length)).toEqual(sdf1bOpenProxies);
 	});
 
 	it('measures the city over its own boxes, so the gear drops over streets and roofs', () => {

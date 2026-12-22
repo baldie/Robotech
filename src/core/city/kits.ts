@@ -99,6 +99,9 @@ export const STRIKE_KITS: readonly KitId[] = ['destroid'];
  */
 export const FOE_KITS: readonly KitId[] = ['queadluun', 'torrak'];
 
+/** Stub (#2457). */
+export const SPACE_KITS: readonly KitId[] = [];
+
 /**
  * Kits shipped sealed (#632, core/sealed.ts): their licence forbids any form a
  * player could extract, so the game fetches an encrypted blob and opens it in
