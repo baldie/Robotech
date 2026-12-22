@@ -50,20 +50,26 @@ export default {
 	},
 	'battloid-look-eye': {
 		about: 'The head turned up and left with the reticle (#2603), from the player’s own eye',
-		query: ON,
-		steps: mouse(0.2, 0.2),
-		frame
+		// Stood up out of Guardian in the open lane, where no wall pulls the camera in.
+		query: `${SHOT_CITY}&at=guardianstreet&death=off&headlook=on`,
+		frameMs: 200,
+		steps: [
+			{ frame: 2, down: ['KeyX'] },
+			{ frame: 5, up: ['KeyX'] },
+			{ frame: 15, mouse: { x: 0.25, y: 0.2 } }
+		],
+		frame: 17
 	},
 	'battloid-look-phone': {
 		about: 'On a phone (#2603): the lite Battloid’s head following the thumb’s reticle up and left',
 		query: ON,
 		device: 'phone-landscape',
 		steps: [
-			{ frame: 10, touch: { x: 0.75, y: 0.5 } },
-			{ frame: 12, touch: { x: 0.7, y: 0.4 } },
-			{ frame: 14, touch: { x: 0.62, y: 0.3 } }
+			{ frame: 3, touch: { x: 0.75, y: 0.5 } },
+			{ frame: 4, touch: { x: 0.7, y: 0.4 } },
+			{ frame: 5, touch: { x: 0.62, y: 0.3 } }
 		],
-		frame,
-		camera: FACE
+		frame: 14,
+		camera: 'craft,21,~180,-5,2'
 	}
 } satisfies Record<string, Scenario>;
