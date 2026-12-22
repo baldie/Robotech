@@ -14,6 +14,12 @@
 // and comments nothing. The bug may be a closed red-ci bug (its marker) or one
 // filed by hand by the owner, naming the test's file and its name in prose.
 //
+// A red `visual` on main reports the same way (#2620): the latest `visual` run
+// is red when a `visual <shard>` or `visual shadows` job failed; its key is
+// `<job> > <shot>` for each `FAIL <shot>:` line in the log, else `job: <job>`.
+// Its run id shares the workflow run's number with `ci`, so it rides in a
+// `<!-- red-visual-run: <id> -->` marker and is tracked apart from `ci`'s.
+//
 // Failing test names come from the failed jobs' logs (`actions: read`); with no
 // log, the key is the failing job's name. Runs on plain Node (erasable
 // TypeScript); the merge-sweep types are imported as types only. The sweep
@@ -94,6 +100,8 @@ export interface RedDeps {
 	listOpenPrs(): Promise<OpenPr[]>;
 	/** Test names a failed job's log reports; [] when it cannot be read. */
 	failedTests(job: CheckRun): Promise<string[]>;
+	/** Shot names a failed `visual` job's log reports; [] when it cannot be read (#2620). */
+	failedShots(job: CheckRun): Promise<string[]>;
 	/** Run ids already carried in a bug body or comment since then. */
 	reportedRuns(since: Date): Promise<Set<number>>;
 	/** Open `bug` issues carrying a red-ci marker. */
@@ -110,6 +118,8 @@ export type RedAction =
 export const testMarker = (key: string): string =>
 	`<!-- red-ci-test: ${encodeURIComponent(key)} -->`;
 export const runMarker = (runId: number): string => `<!-- red-ci-run: ${runId} -->`;
+export const visualRunMarker = (runId: number): string => `<!-- red-visual-run: ${runId} -->`;
+const VISUAL_RUN_MARKER = /<!-- red-visual-run: (\d+) -->/g;
 const TEST_MARKER = /<!-- red-ci-test: (\S+) -->/g;
 export const RUN_MARKER = /<!-- red-ci-run: (\d+) -->/g;
 
@@ -118,9 +128,12 @@ export function testsNamedBy(body: string): string[] {
 	return [...body.matchAll(TEST_MARKER)].map((m) => decodeURIComponent(m[1]!));
 }
 
-/** Actions run ids carried by markers in a body. */
+/** Actions run ids carried by markers in a body; a `visual` run is its id negated (#2620). */
 export function runsNamedBy(body: string): number[] {
-	return [...body.matchAll(RUN_MARKER)].map((m) => Number(m[1]));
+	return [
+		...[...body.matchAll(RUN_MARKER)].map((m) => Number(m[1])),
+		...[...body.matchAll(VISUAL_RUN_MARKER)].map((m) => -Number(m[1]))
+	];
 }
 
 const runIdIn = (run: CheckRun): number | null => {
@@ -132,6 +145,16 @@ const runIdIn = (run: CheckRun): number | null => {
 const ANSI = /\x1b\[[0-9;]*[A-Za-z]/g;
 const STAMP = /^\d{4}-\d\d-\d\dT[\d:.]+Z /;
 const FAIL = /^\s*FAIL\s+(\S+\.test\.[cm]?[jt]sx?)(?:\s+>\s+(.+?))?(?:\s+\d+ms)?\s*$/;
+
+/** The shot names in a `visual` job log's `FAIL <shot>: ...` lines, first-seen order (#2620). */
+export function failedShotsIn(log: string): string[] {
+	const seen = new Set<string>();
+	for (const raw of log.replace(ANSI, '').split(/\r?\n/)) {
+		const m = /^FAIL ([\w.-]+):/.exec(raw.replace(STAMP, ''));
+		if (m) seen.add(m[1]!);
+	}
+	return [...seen];
+}
 
 /** Vitest's `FAIL file > suite > test` headers in a job log, in first-seen order. */
 export function failedTestsIn(log: string): string[] {
@@ -150,7 +173,11 @@ function latest(runs: CheckRun[], name: string): CheckRun | null {
 		.reduce<CheckRun | null>((a, r) => (a === null || r.id > a.id ? r : a), null);
 }
 
+type Family = 'ci' | 'visual';
+const FAMILIES: Family[] = ['ci', 'visual'];
+
 interface RedRun {
+	family: Family;
 	runId: number;
 	ci: CheckRun;
 	keys: string[];
@@ -158,6 +185,7 @@ interface RedRun {
 
 /** A head's latest red `ci` and every test behind it, sorted (#1678). */
 export interface FailingRun {
+	family: Family;
 	runId: number;
 	ci: CheckRun;
 	keys: string[];
@@ -171,15 +199,16 @@ export interface FailingRun {
 export async function failingRun(
 	runs: CheckRun[],
 	failedTests: (job: CheckRun) => Promise<string[]>,
-	log: (line: string) => void
+	log: (line: string) => void,
+	family: Family = 'ci'
 ): Promise<FailingRun | null> {
-	const ci = latest(runs, 'ci');
+	const ci = latest(runs, family);
 	if (!ci || ci.status !== 'completed' || ci.conclusion !== 'failure') return null;
 	const runId = runIdIn(ci) ?? ci.id;
-	// Only `ci ...` parts: the `visual` shards share the run but are their own check.
+	// Only this family's parts: the `visual` shards share the run but are their own check.
 	const jobs = runs.filter(
 		(r) =>
-			r.name.startsWith('ci ') &&
+			r.name.startsWith(`${family} `) &&
 			r.status === 'completed' &&
 			r.conclusion === 'failure' &&
 			(runIdIn(r) ?? runId) === runId
@@ -195,9 +224,9 @@ export async function failingRun(
 			log(`red ci ${runId}: no log for ${job.name}, ${(e as Error).message}`);
 		}
 		if (names.length === 0) keys.add(`job: ${job.name}`);
-		for (const n of names) keys.add(n);
+		for (const n of names) keys.add(family === 'visual' ? `${job.name} > ${n}` : n);
 	}
-	return { runId, ci, keys: [...keys].sort() };
+	return { family, runId, ci, keys: [...keys].sort() };
 }
 
 /**
@@ -218,17 +247,27 @@ export function redBugFor(keys: string[], bugs: RedBug[]): number | null {
 }
 
 /** A red `ci` (conclusion `failure`) and the tests behind it; null for anything else. */
-async function redRun(deps: RedDeps, sha: string): Promise<RedRun | null> {
-	const run = await failingRun(await deps.checkRuns(sha), (job) => deps.failedTests(job), deps.log);
+async function redRun(deps: RedDeps, sha: string, family: Family): Promise<RedRun | null> {
+	const run = await failingRun(
+		await deps.checkRuns(sha),
+		(job) => (family === 'visual' ? deps.failedShots(job) : deps.failedTests(job)),
+		deps.log,
+		family
+	);
 	return run && { ...run, keys: run.keys.slice(0, MAX_TESTS) };
 }
 
 const runUrl = (repo: string, runId: number) => `https://github.com/${repo}/actions/runs/${runId}`;
+/** What the sweep remembers a run by: a `visual` run shares `ci`'s number, so it is negated. */
+const reportKey = (run: { family: Family; runId: number }): number =>
+	run.family === 'visual' ? -run.runId : run.runId;
+const marker = (run: { family: Family; runId: number }): string =>
+	run.family === 'visual' ? visualRunMarker(run.runId) : runMarker(run.runId);
 const SIGN = '---\n_Merge sweep (#1536)_';
 
 function bugBody(deps: RedDeps, sha: string, run: RedRun, keys: string[]): string {
 	return [
-		`\`ci\` went red on a push to \`main\`.`,
+		`\`${run.family}\` went red on a push to \`main\`.`,
 		'',
 		`- Merge: [\`${sha.slice(0, 7)}\`](https://github.com/${deps.repo}/commit/${sha})`,
 		`- Run: ${runUrl(deps.repo, run.runId)}`,
@@ -237,7 +276,7 @@ function bugBody(deps: RedDeps, sha: string, run: RedRun, keys: string[]): strin
 		'',
 		'Later red runs of the same test, on main or on a PR, are commented here with their run id.',
 		'',
-		runMarker(run.runId),
+		marker(run),
 		...keys.map(testMarker),
 		'',
 		SIGN
@@ -250,7 +289,7 @@ function commentBody(deps: RedDeps, run: RedRun, keys: string[], where: string):
 		'',
 		...keys.map((k) => `- ${code(k)}`),
 		'',
-		runMarker(run.runId),
+		marker(run),
 		'',
 		SIGN
 	].join('\n');
@@ -292,62 +331,64 @@ export async function runRedCi(deps: RedDeps): Promise<RedAction[]> {
 			actions.push({ kind: 'commented', bug: n, runId: run.runId });
 			deps.log(`red ci ${run.runId}: commented on #${n} (${where})`);
 		}
-		if (byBug.size > 0) reported.add(run.runId);
+		if (byBug.size > 0) reported.add(reportKey(run));
 		return rest;
 	};
 
 	// Main, oldest merge first, so the first failure files the bug.
 	const main = await deps.mainCommits(since);
 	let filed = 0;
-	for (const c of firstParentChain(main.headSha, main.commits)) {
-		try {
-			const red = await redRun(deps, c.sha);
-			if (!red || reported.has(red.runId)) continue;
-			const keys = red.keys.filter((k) => {
-				const fix = fixedAfter(k, c.date);
-				if (fix) deps.log(`red ci ${red.runId}: ${k} already fixed by #${fix.number}`);
-				return !fix;
-			});
-			if (keys.length === 0) continue;
-			const run = { ...red, keys };
-			const fresh = await commentKnown(
-				run,
-				`main at \`${c.sha.slice(0, 7)}\``,
-				filed >= MAX_FILINGS
-			);
-			if (fresh === null) {
-				deps.log(`red ci ${run.runId}: left for the next sweep (${MAX_FILINGS} filed this run)`);
-				continue;
+	for (const family of FAMILIES)
+		for (const c of firstParentChain(main.headSha, main.commits)) {
+			try {
+				const red = await redRun(deps, c.sha, family);
+				if (!red || reported.has(reportKey(red))) continue;
+				const keys = red.keys.filter((k) => {
+					const fix = fixedAfter(k, c.date);
+					if (fix) deps.log(`red ci ${red.runId}: ${k} already fixed by #${fix.number}`);
+					return !fix;
+				});
+				if (keys.length === 0) continue;
+				const run = { ...red, keys };
+				const fresh = await commentKnown(
+					run,
+					`main at \`${c.sha.slice(0, 7)}\``,
+					filed >= MAX_FILINGS
+				);
+				if (fresh === null) {
+					deps.log(`red ci ${run.runId}: left for the next sweep (${MAX_FILINGS} filed this run)`);
+					continue;
+				}
+				if (fresh.length === 0) continue;
+				filed++;
+				const n = await deps.fileBug(
+					`Red ${family} on main: ${fresh[0]}${fresh.length > 1 ? ` (+${fresh.length - 1})` : ''} at ${c.sha.slice(0, 7)}`,
+					bugBody(deps, c.sha, run, fresh)
+				);
+				bugs.push({ number: n, body: bugBody(deps, c.sha, run, fresh) });
+				reported.add(reportKey(run));
+				actions.push({ kind: 'filed', bug: n, runId: run.runId });
+				deps.log(`red ci ${run.runId}: filed #${n}`);
+			} catch (e) {
+				deps.log(`red ci at ${c.sha.slice(0, 7)} failed, ${(e as Error).message}`);
 			}
-			if (fresh.length === 0) continue;
-			filed++;
-			const n = await deps.fileBug(
-				`Red ci on main: ${fresh[0]}${fresh.length > 1 ? ` (+${fresh.length - 1})` : ''} at ${c.sha.slice(0, 7)}`,
-				bugBody(deps, c.sha, run, fresh)
-			);
-			bugs.push({ number: n, body: bugBody(deps, c.sha, run, fresh) });
-			reported.add(run.runId);
-			actions.push({ kind: 'filed', bug: n, runId: run.runId });
-			deps.log(`red ci ${run.runId}: filed #${n}`);
-		} catch (e) {
-			deps.log(`red ci at ${c.sha.slice(0, 7)} failed, ${(e as Error).message}`);
 		}
-	}
 
 	// Open PRs: only a test a bug already names.
-	for (const pr of await deps.listOpenPrs()) {
-		try {
-			const found = await redRun(deps, pr.headSha);
-			if (!found || reported.has(found.runId)) continue;
-			// A job-name key matches any unrelated failure of that job: never on a PR.
-			const keys = found.keys.filter((k) => !k.startsWith('job: '));
-			if (keys.length === 0) continue;
-			const run = { ...found, keys };
-			await commentKnown(run, `PR #${pr.number} at \`${pr.headSha.slice(0, 7)}\``);
-		} catch (e) {
-			deps.log(`red ci on #${pr.number} failed, ${(e as Error).message}`);
+	for (const pr of await deps.listOpenPrs())
+		for (const family of FAMILIES) {
+			try {
+				const found = await redRun(deps, pr.headSha, family);
+				if (!found || reported.has(reportKey(found))) continue;
+				// A job-name key matches any unrelated failure of that job: never on a PR.
+				const keys = found.keys.filter((k) => !k.startsWith('job: '));
+				if (keys.length === 0) continue;
+				const run = { ...found, keys };
+				await commentKnown(run, `PR #${pr.number} at \`${pr.headSha.slice(0, 7)}\``);
+			} catch (e) {
+				deps.log(`red ci on #${pr.number} failed, ${(e as Error).message}`);
+			}
 		}
-	}
 	return actions;
 }
 
@@ -431,6 +472,11 @@ export function redDeps(
 			const res = await call(`/actions/jobs/${job.id}/logs`);
 			if (!res.ok) throw new Error(`job log ${res.status}`);
 			return failedTestsIn(await res.text());
+		},
+		async failedShots(job) {
+			const res = await call(`/actions/jobs/${job.id}/logs`);
+			if (!res.ok) throw new Error(`job log ${res.status}`);
+			return failedShotsIn(await res.text());
 		},
 		async reportedRuns(since) {
 			const out = new Set<number>();

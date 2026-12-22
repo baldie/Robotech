@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
 	MAX_FILINGS,
 	code,
+	failedShotsIn,
 	failedTestsIn,
 	failingRun,
 	redBugFor,
@@ -10,6 +11,7 @@ import {
 	namesTest,
 	runRedCi,
 	testMarker,
+	visualRunMarker,
 	trustedRunIds,
 	type ClosedBug,
 	type RedDeps
@@ -39,6 +41,7 @@ interface World {
 	runs?: Record<string, CheckRun[]>;
 	prs?: OpenPr[];
 	tests?: Record<string, string[]>;
+	shots?: Record<string, string[]>;
 	reported?: number[];
 	bugs?: { number: number; body: string }[];
 	closed?: ClosedBug[];
@@ -56,6 +59,7 @@ function fake(w: World) {
 		checkRuns: async (sha) => w.runs?.[sha] ?? [],
 		listOpenPrs: async () => w.prs ?? [],
 		failedTests: async (job) => w.tests?.[job.name] ?? [],
+		failedShots: async (job) => w.shots?.[job.name] ?? [],
 		reportedRuns: async () => new Set(w.reported ?? []),
 		openRedBugs: async () => bugs,
 		closedBugs: async () => w.closed ?? [],
@@ -502,5 +506,90 @@ describe('failingRun and redBugFor (#1678)', () => {
 	});
 	it('reads a test named only in prose as not named: a marker is the bug’s own record', () => {
 		expect(redBugFor([TEST], [{ number: 9, body: `Fails: ${TEST}` }])).toBeNull();
+	});
+});
+
+describe('a red visual on main (#2620)', () => {
+	const SHOT = 'visual 2/3 > flight-open';
+	const redVisual = (runId: number) => [
+		check('ci', 'success', runId),
+		check('visual', 'failure', runId),
+		check('visual 1/3', 'success', runId),
+		check('visual 2/3', 'failure', runId)
+	];
+
+	it('files one bug naming the merge, run and shot', async () => {
+		const w = fake({
+			commits: [commit('vis1111111')],
+			runs: { vis1111111: redVisual(700) },
+			shots: { 'visual 2/3': ['flight-open'] }
+		});
+		await runRedCi(w.deps);
+		expect(w.filed).toHaveLength(1);
+		const { title, body } = w.filed[0]!;
+		expect(title).toContain('Red visual on main');
+		expect(title).toContain(SHOT);
+		expect(body).toContain('vis1111');
+		expect(body).toContain('/actions/runs/700');
+		expect(body).toContain(testMarker(SHOT));
+		expect(body).toContain(visualRunMarker(700));
+	});
+
+	it('keys on the job when the log names no shot', async () => {
+		const w = fake({ commits: [commit('vis2222222')], runs: { vis2222222: redVisual(701) } });
+		await runRedCi(w.deps);
+		expect(w.filed[0]!.body).toContain(testMarker('job: visual 2/3'));
+	});
+
+	it('comments on the open bug for a repeat, on main and on a PR', async () => {
+		const w = fake({
+			commits: [commit('vis3333333')],
+			prs: [{ number: 7, draft: false, headSha: 'pr7sha', headRepo: REPO }],
+			runs: { vis3333333: redVisual(702), pr7sha: redVisual(703) },
+			shots: { 'visual 2/3': ['flight-open'] },
+			bugs: [{ number: 42, body: testMarker(SHOT) }]
+		});
+		await runRedCi(w.deps);
+		expect(w.filed).toHaveLength(0);
+		expect(w.comments.map((c) => c.n)).toEqual([42, 42]);
+		expect(w.comments[1]!.body).toContain('#7');
+	});
+
+	it('files nothing for a cancelled visual run', async () => {
+		const w = fake({
+			commits: [commit('vis4444444')],
+			runs: { vis4444444: [check('visual', 'failure', 704), check('visual 1/3', 'cancelled', 704)] }
+		});
+		await runRedCi(w.deps);
+		expect(w.filed).toHaveLength(0);
+	});
+
+	it('reports a run once, and a ci report of the same run id does not hide it', async () => {
+		const w = fake({
+			commits: [commit('vis5555555')],
+			runs: {
+				vis5555555: [
+					...redVisual(705),
+					check('ci', 'failure', 705),
+					check('ci fast', 'failure', 705)
+				]
+			},
+			tests: { 'ci fast': [TEST] },
+			shots: { 'visual 2/3': ['flight-open'] }
+		});
+		await runRedCi(w.deps);
+		expect(w.filed).toHaveLength(2);
+		w.deps.reportedRuns = async () => new Set([705, -705]);
+		await runRedCi(w.deps);
+		expect(w.filed).toHaveLength(2);
+	});
+
+	it('leaves ci red as it was, and reads shots from a log', () => {
+		expect(trustedRunIds([{ login: 'github-actions[bot]', body: visualRunMarker(9) }])).toEqual([
+			-9
+		]);
+		expect(
+			failedShotsIn('2026-12-22T01:00:00.1Z FAIL flight-open: worst block 90/255\n  diff: x')
+		).toEqual(['flight-open']);
 	});
 });

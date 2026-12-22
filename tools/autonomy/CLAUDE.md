@@ -112,7 +112,7 @@ at once and its comment names the cause; a refresh that could not run gets a
 note and no label. Tower's queue sweep starts a follow-up for every PR labelled
 `stuck`, briefed with `tools/autonomy/follow-up-brief.md`.
 
-**Red main files a bug** (#1536, `red-main.ts`, run by the merge sweep; `tsx tools/autonomy/merge-sweep.ts --dry-run` previews it, writing nothing). A `failure` `ci` on main files one `bug`+`high` naming the merge, run and failing test; repeats and red PR runs of a test an open bug names comment there. Cancelled runs count for nothing; each run id is reported once. A red main run of a test that a bug (red-ci, or the owner's by hand naming the test's file and name) closed after that merge landed files nothing (#1655).
+**Red main files a bug** (#1536, `red-main.ts`, run by the merge sweep; `tsx tools/autonomy/merge-sweep.ts --dry-run` previews it, writing nothing). A `failure` `ci` on main files one `bug`+`high` naming the merge, run and failing test; repeats and red PR runs of a test an open bug names comment there. Cancelled runs count for nothing; each run id is reported once. A `failure` `visual` on main files the same way (#2620), keyed by failing job and shot (`visual 2/3 > <shot>`, else `job: visual 2/3`). A red main run of a test that a bug (red-ci, or the owner's by hand naming the test's file and name) closed after that merge landed files nothing (#1655).
 
 ## Holds, follow-ups and worktrees
 
