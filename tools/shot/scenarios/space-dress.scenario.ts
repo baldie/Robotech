@@ -42,13 +42,16 @@ export default {
 		about:
 			'The Prometheus deck’s hardware (#2457) from the parked chase seat, the step before the catapult fires',
 		query: '',
-		frame: 243,
+		// 48 ms frames, as the visual check's deck shot: the orbit is four seconds long.
+		frameMs: 48,
+		frame: 86,
 		steps: [{ frame: 5, press: ['Space'] }]
 	},
 	'space-dress-run': {
 		about: 'The Prometheus deck’s hardware (#2457) going by, 2 s into the takeoff run',
 		query: '',
-		frame: 366,
+		frameMs: 48,
+		frame: 130,
 		steps: [{ frame: 5, press: ['Space'] }]
 	},
 	'space-dress-rim': {

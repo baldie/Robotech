@@ -20,6 +20,7 @@ import {
 	stepIntro
 } from './intro/launch';
 import { STEP_MS } from './loop';
+import { createRun, stepRun } from './run';
 import { buildSpaceRules, spaceRulesData } from './net/rules';
 
 const D = PROMETHEUS_DECK;
@@ -123,6 +124,28 @@ describe('the hardware on the Prometheus deck (#2457)', () => {
 		const ship = hullProxies();
 		expect(spaceHull().sealed.slice(0, ship.sealed.length)).toEqual(ship.sealed);
 		expect(spaceHull().open.slice(0, ship.open.length)).toEqual(ship.open);
+	});
+
+	it('launches a whole run past it: about 5.5 s, no contact, and no brake at the bow', () => {
+		const rules = buildSpaceRules(spaceRulesData(''), null);
+		const input = {
+			launch: () => false,
+			intent: () => ({ pitch: 0, yaw: 0, roll: 0, throttle: 0.5, boost: false })
+		};
+		let run = createRun(rules, 'deck');
+		let launching = 0;
+		let hardest = 0;
+		for (let i = 0; i < 60 * 16; i++) {
+			const s = stepRun(run, input, rules);
+			expect(s.contact).toBeNull();
+			if (s.run.intro?.phase === 'launch') launching++;
+			hardest = Math.max(hardest, (run.craft.speed - s.run.craft.speed) / (STEP_MS / 1000));
+			run = s.run;
+		}
+		expect((launching * STEP_MS) / 1000).toBeGreaterThan(5);
+		expect((launching * STEP_MS) / 1000).toBeLessThan(6);
+		expect(hardest).toBeLessThan(40);
+		expect(run.craft.speed).toBeCloseTo(120, 0);
 	});
 
 	it('draws every solid piece on low power, and nothing but them', () => {

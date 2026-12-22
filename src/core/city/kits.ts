@@ -856,7 +856,7 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 	'checkposts/sign.far': [1.6, 2.1, 0.067],
 	// The hold's join (#1217): the packs' own sizes, as baked; placed 3 to 8 times over.
 	// The Prometheus's deck hardware (#2457).
-	'deckgear/plate': [1, 0.095, 1],
+	'deckgear/plate': [1, 0.12, 1],
 	'deckgear/vented': [1, 0.043, 1],
 	'deckgear/tank': [0.6, 0.278, 0.256],
 	'deckgear/canister': [0.14, 0.5, 0.14],
@@ -1310,7 +1310,7 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'checkposts/sign': 1496,
 	'checkposts/sign.far': 100,
 	// The Prometheus's deck hardware (#2457).
-	'deckgear/plate': 132,
+	'deckgear/plate': 24,
 	'deckgear/vented': 128,
 	'deckgear/tank': 468,
 	'deckgear/canister': 320,

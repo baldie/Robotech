@@ -931,7 +931,7 @@ const BUNKER_DRESS_FILES: Readonly<Record<(typeof BUNKER_DRESS)[number], string>
 /** The hold join's files (#1217), by our name: each under its pack's folder. */
 /** The Kitbash part each piece of the Prometheus's deck hardware is (#2457). */
 const DECK_GEAR_FILES: Readonly<Record<(typeof DECK_GEAR_ITEMS)[number], string>> = {
-	plate: 'Panels/kb_panel_raised',
+	plate: 'Panels/kb_panel_armor_a',
 	vented: 'Panels/kb_panel_vented',
 	tank: 'Hydraulics/kb_tank_horizontal',
 	canister: 'Hydraulics/kb_gas_canister',
@@ -1943,8 +1943,8 @@ Model License:
 	// The hardware on the Prometheus's flight deck (#2457, core/deckGear): Kitbash's
 	// plating, vents, tanks, pipes, greebles, dish, radar and mast, stood 14 to 50
 	// times over as carrier deck machinery (David's pick on #2440). The pack's own
-	// sizes, each centred on its footprint, so its box is its bounds. The plating's
-	// grey is the hold join's, the hull's own: a colour-lighting guess.
+	// sizes, each centred on its footprint, so its box is its bounds. The plating is
+	// the hold join's hull grey, a shade darker against the deck: a colour-lighting guess.
 	{
 		id: 'deckgear',
 		source: EH98_PACKS.kitbash,
@@ -1959,7 +1959,7 @@ Model License:
 		maxTextureSize: 64,
 		...SOFT,
 		rules: EH98_RULES.kitbash,
-		materials: { KB_Base: { color: '#7c8b8c' } }
+		materials: { KB_Base: { color: '#667274' } }
 	},
 	// What a shopping street left in the evacuation (#1212, the city upgrade's
 	// slice N3, core/city/evacuationGoods): the Supermarket pack's cart, basket,
