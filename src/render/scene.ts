@@ -47,6 +47,9 @@ import { createUpperBurner } from './exhaust/upper';
 import { createShimmer } from './exhaust/shimmer';
 import { createBloom } from './bloom';
 import { pickBloom } from './bloom/looks';
+import { pickCityAir } from './city/cityAir';
+import { createFilmPass } from './city/filmPass';
+import { setCityAir } from './city/haze';
 import { pickBurner } from '../core/exhaust/plume';
 import type { Jet } from '../core/exhaust/scorch';
 import { shimmerAllowed } from '../core/exhaust/shimmer';
@@ -306,6 +309,9 @@ export async function createScene(
 		(meshes) => lighting.shade(meshes),
 		(meshes) => lighting.unshade(meshes)
 	);
+	// The city's air (#2441, Options > Experimental): its haze, before anything takes it; its film below.
+	const cityAir = pickCityAir(search, lowPower);
+	setCityAir(scene, cityAir);
 	const fighter = new TransformNode('Flight pivot', scene);
 	fighter.rotationQuaternion = Quaternion.Identity();
 	// The craft dissolves when the camera is pulled in on it (#1090).
@@ -434,6 +440,9 @@ export async function createScene(
 	// Bloom on bright highlights (#196; `?bloom=a|b|off`), none on low power.
 	// After the shimmer, so it glows the distorted frame.
 	createBloom(scene, camera, pickBloom(search, lowPower));
+	// Film contrast (#2441), over the bloomed frame, and only while the city is what is drawn.
+	const cityFilm = cityAir.film ? createFilmPass(scene, camera) : null;
+	cityFilm?.show(biome === 'city');
 	const canopyLook = pickCanopy(search, lowPower, biome === 'city');
 	let heroMeshes: readonly AbstractMesh[] = [];
 	let dropCanopy = () => {};
@@ -612,6 +621,7 @@ export async function createScene(
 			for (const b of footBurners) b.jets(into, burst);
 		},
 		showSpace(on) {
+			cityFilm?.show(!on);
 			// The breach's smoke and sparks are not meshes: they stop with it.
 			mission.breachEffects(on);
 			if (!on && !hidden) {

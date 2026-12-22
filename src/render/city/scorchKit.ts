@@ -17,7 +17,7 @@ import {
 	type ScorchPool
 } from '../../core/exhaust/scorch';
 import { createScorchView, SCORCH_LOOK, type ScorchView } from '../scorchView';
-import { CITY_LOOK } from './looks';
+import { cityLookOf } from './haze';
 
 export interface ScorchKit {
 	readonly pool: ScorchPool;
@@ -39,7 +39,10 @@ export function createScorchKit(
 	const cap = lowPower ? SCORCH_CAP_LOW_POWER : SCORCH_CAP;
 	const pool = createScorchPool(cap);
 	const surfaces = scorchSurfaces(boxes, gone);
-	const view = createScorchView(scene, cap, { ...SCORCH_LOOK, hazeRange: CITY_LOOK.hazeRange });
+	const view = createScorchView(scene, cap, {
+		...SCORCH_LOOK,
+		hazeRange: cityLookOf(scene).hazeRange
+	});
 	return {
 		pool,
 		view,

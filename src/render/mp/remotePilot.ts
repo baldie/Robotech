@@ -10,7 +10,7 @@
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import { liveryOf } from '../../core/livery/livery';
-import { CITY_LOOK } from '../city/looks';
+import { cityLookOf } from '../city/haze';
 import { createPilotView, type PilotView } from '../city/pilotView';
 import type { CraftCopy } from './remoteCraft';
 import { createRemoteGait } from './remoteGait';
@@ -21,7 +21,7 @@ export interface RemotePilot extends CraftCopy {
 
 /** A remote pilot copy in the seat colour `colour` (`#rrggbb`). */
 export function createRemotePilot(scene: Scene, colour: string): RemotePilot {
-	const view = createPilotView(scene, CITY_LOOK, 'trellis', {
+	const view = createPilotView(scene, cityLookOf(scene), 'trellis', {
 		remote: true,
 		livery: liveryOf(colour)
 	});

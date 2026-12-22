@@ -26,7 +26,8 @@ import '@babylonjs/core/Shaders/ShadersInclude/instancesDeclaration';
 import '@babylonjs/core/Shaders/ShadersInclude/instancesVertex';
 import { coverMaterial, coverOptions } from './city/cover';
 import { inkGeometry } from './city/ink';
-import { CITY_LOOK, type CityLook } from './city/looks';
+import { cityLookOf } from './city/haze';
+import type { CityLook } from './city/looks';
 import { propFragment, propVertex } from './city/propShader';
 
 /**
@@ -145,7 +146,7 @@ export function isFoeCel(material: Material | null | undefined): boolean {
 export function foeCelMaterial(
 	scene: Scene,
 	map: BaseTexture | null = null,
-	look: CityLook = CITY_LOOK,
+	look: CityLook = cityLookOf(scene),
 	paint: 'plain' | 'ace' = 'plain'
 ): ShaderMaterial {
 	const cache = paint === 'ace' ? aceMaterials : materials;

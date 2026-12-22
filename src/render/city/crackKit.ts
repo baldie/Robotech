@@ -23,7 +23,7 @@ import {
 } from '../../core/guardian/hopCracks';
 import type { Vec3 } from '../../core/math';
 import { createCrackView, CRACK_LOOK, type CrackView } from '../crackView';
-import { CITY_LOOK } from './looks';
+import { cityLookOf } from './haze';
 
 export interface CrackKit {
 	readonly pool: CrackPool;
@@ -59,7 +59,10 @@ export function createCrackKit(
 	const ground = (at: Vec3) => groundSurface(layout, at);
 	// Two triangles a mark, every slot full: its share of the effects' slice (#519).
 	claimFx('hopCracks', lowPower, 2 * cap);
-	const view = createCrackView(scene, cap, { ...CRACK_LOOK, hazeRange: CITY_LOOK.hazeRange });
+	const view = createCrackView(scene, cap, {
+		...CRACK_LOOK,
+		hazeRange: cityLookOf(scene).hazeRange
+	});
 	return {
 		pool,
 		view,
