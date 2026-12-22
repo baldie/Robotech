@@ -3,6 +3,7 @@
  * evidence, how long it has searched, what it was allowed to do, what it
  * chose, and whether its body did that. Text only, from the recorder's frame.
  */
+import type { Alert } from '../../core/guide/alert';
 import type { Roam, RoamTrace } from '../../core/guide/roam';
 import { AGE_BUCKETS, gen2Row } from '../../core/guide/regultGen2';
 import {
@@ -24,9 +25,35 @@ export interface Evidence {
 	readonly ms: number;
 }
 
-/** The pod's own evidence, from its memory alone. Null while it sees the target or has no lead. */
+/**
+ * How a pod's lead began (#2498). Its alert fades from `spotted` to `heard`
+ * with its clock at 0 and no word of why, just as if it had heard a sound, so
+ * the recorder follows the alert step by step to tell the two apart.
+ */
+export interface LeadTrack {
+	readonly alert: Alert;
+	/** How long it had been out of sight when the alert faded; null when the lead is not a lost sighting. */
+	readonly lostMs: number | null;
+}
+
+/** One fixed step of following a pod's lead. */
+export function followLead(was: LeadTrack | undefined, alert: Alert, dtMs: number): LeadTrack {
+	let lostMs: number | null = null;
+	if (was && alert.state === 'heard' && !alert.world && !alert.shot) {
+		// From spotted, only a loss leads to `heard` (guide/alert). After that, a new sound restarts its clock.
+		if (was.alert.state === 'spotted') lostMs = was.alert.unseenMs + dtMs;
+		else if (alert.ms > was.alert.ms) lostMs = was.lostMs;
+	}
+	return { alert, lostMs };
+}
+
+/**
+ * The pod's own evidence, from its memory alone. Null while it sees the target
+ * or has no lead. `lostMs` is `followLead`'s.
+ */
 export function evidenceOf(
-	roam: Pick<Roam, 'alert' | 'buildingSearch'> | undefined
+	roam: Pick<Roam, 'alert' | 'buildingSearch'> | undefined,
+	lostMs: number | null = null
 ): Evidence | null {
 	const alert = roam?.alert;
 	if (!alert || alert.sees) return null;
@@ -34,8 +61,10 @@ export function evidenceOf(
 	if (building?.active)
 		return { kind: 'watched it enter a building', at: building.entrance, ms: building.searchMs };
 	if (!alert.at) return null;
-	return alert.state === 'spotted'
-		? { kind: 'lost sight of it', at: alert.at, ms: alert.unseenMs }
+	if (alert.state === 'spotted')
+		return { kind: 'lost sight of it', at: alert.at, ms: alert.unseenMs };
+	return lostMs !== null
+		? { kind: 'lost sight of it', at: alert.at, ms: lostMs + alert.ms }
 		: { kind: 'heard something', at: alert.at, ms: alert.ms };
 }
 
@@ -60,8 +89,10 @@ export function outcome(
 	if (trace.source === 'retreat')
 		return d.choice === 'withdraw' ? 'as chosen' : 'overridden: still retreating';
 	if (trace.source === 'stand ground') return 'overridden: cannot withdraw yet, fights on';
-	// Gen 1 has no say in this: its alert faded, but the building search (#2115) still walks it.
-	if (d.choice === 'patrol' && evidence?.kind === 'watched it enter a building')
+	// Gen 1 has no say in this: its alert faded, but the building search (#2115) still walks it,
+	// past an alarm it would look into too (#2498).
+	const elsewhere = d.choice === 'patrol' || d.choice === 'investigate';
+	if (elsewhere && evidence?.kind === 'watched it enter a building')
 		return 'overridden: the rules still search the building';
 	const fights = d.choice === 'attack' || d.choice === 'withdraw';
 	return trace.action === (fights ? 'hunt' : 'wander') ? 'as chosen' : 'MISMATCH';
