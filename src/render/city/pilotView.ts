@@ -26,9 +26,15 @@ import type { Scene } from '@babylonjs/core/scene';
 import '@babylonjs/core/Shaders/ShadersInclude/bonesDeclaration';
 import '@babylonjs/core/Shaders/ShadersInclude/bonesVertex';
 import '@babylonjs/loaders/glTF/2.0/index.js';
-import { PILOT_JOINTS, PILOT_REST, pilotBody, type PilotJoint } from '../../core/onfoot/pilotRig';
+import {
+	PILOT_JOINTS,
+	PILOT_REST,
+	pilotBody,
+	type PilotJoint,
+	type WheelSpot
+} from '../../core/onfoot/pilotRig';
 import type { PilotModel } from '../../core/onfoot/pilotModel';
-import type { Vec3 } from '../../core/math';
+import type { Quat, Vec3 } from '../../core/math';
 import { contactShadow, FOOT_CONTACT } from '../../core/onfoot/shadow';
 import { addRemoteCaster, pilotCaster, setPilotCaster, type PilotCaster } from '../casters';
 import { coplanar } from '../coplanar';
@@ -80,6 +86,10 @@ export interface PilotPose {
 	readonly floor?: number | null;
 	/** Sat in a car (#1333, pilotRig SEATED): the whole pose, at the wheel or beside it. Absent: on its feet. */
 	readonly seat?: 'driver' | 'passenger';
+	/** The steering wheel from the pose's floor (#2461, pilotRig wheelArms): the driver's hands go to its rim. */
+	readonly wheel?: WheelSpot;
+	/** The whole turn of the body, tipped with the car it sits in (#2461). Absent: upright, by `facing`. */
+	readonly turn?: Quat;
 }
 
 export interface PilotViewOptions {
@@ -491,7 +501,9 @@ export function createPilotView(
 		shade(pose);
 		if (!pose || !meshes.length) return;
 		root.position.set(pose.x, pose.y, pose.z);
-		root.rotationQuaternion!.set(0, Math.sin(pose.facing / 2), 0, Math.cos(pose.facing / 2));
+		const q = pose.turn;
+		if (q) root.rotationQuaternion!.set(q.x, q.y, q.z, q.w);
+		else root.rotationQuaternion!.set(0, Math.sin(pose.facing / 2), 0, Math.cos(pose.facing / 2));
 		const body = pilotBody({
 			stride: pose.stride,
 			gait: pose.gait,
@@ -505,7 +517,8 @@ export function createPilotView(
 			...(pose.idle ? { breath: { phase: pose.breath ?? 0, idle: pose.idle } } : {}),
 			...(pose.guard ? { guard: pose.guard } : {}),
 			...(pose.press ? { press: pose.press } : {}),
-			...(pose.seat ? { seat: pose.seat } : {})
+			...(pose.seat ? { seat: pose.seat } : {}),
+			...(pose.wheel ? { wheel: pose.wheel } : {})
 		});
 		for (const name of PILOT_JOINTS) {
 			const node = joints[name];

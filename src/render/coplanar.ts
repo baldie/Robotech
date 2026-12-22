@@ -126,6 +126,12 @@ export const OVERLAYS = {
 		on: ['lanePaint', 'glassFlake', 'evacuation', 'kitFlat'],
 		slope: 2
 	},
+	headlight: {
+		about: "A driven car's headlights on the tunnel's road and lane paint",
+		issue: 2461,
+		on: ['lanePaint', 'glassFlake', 'evacuation', 'kitFlat'],
+		slope: 2
+	},
 	// Marks: blended, writing no depth, over the road, the walls and whatever lies on them.
 	scorch: {
 		about: 'Exhaust scorch',
