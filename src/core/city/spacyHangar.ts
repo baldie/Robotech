@@ -21,7 +21,8 @@
  *
  * The hall's dressing: three Destroid Monsters (Canon.md, the only Destroid
  * model in the repo) against its far wall, powered off; two Veritech fighters
- * on service rigs beside the lift. Solid to a machine (`spacySolids`). Its
+ * on service rigs beside the lift; the store's console (#2176) against its
+ * front wall, off the passage's exit. Solid to a machine (`spacySolids`). Its
  * walls' pipes, trays, boxes, vents and lamps are relief, never solid
  * (core/city/spacyDress, #1489).
  *
@@ -40,6 +41,7 @@ import { CITY, type CityLayout, type Rect } from './layout';
 import { tunnelPlan } from './tunnel';
 import type { XZ } from './stairFrame';
 import type { PlaceDef } from '../place/kinds';
+import { consoleBox, CONSOLE, type ConsoleSpot } from './storeConsole';
 import { inPassage, passagePlan, type SpacyPassage } from './spacyPassage';
 
 /** The hangar's sizes, metres. Taste guesses (silhouettes, pacing), not yet seen by David. */
@@ -71,7 +73,9 @@ export const SPACY = {
 	/** The two Veritechs on their rigs: this far either side of the lift's middle, along the front. */
 	veritechOff: 34,
 	/** A fighter's box on its rig (Canon.md VF-1: about 14 m long and wide). */
-	veritechBox: { width: 15, depth: 15, height: 5 }
+	veritechBox: { width: 15, depth: 15, height: 5 },
+	/** The store's console (#2176): off the front wall's face, and along it from the lift's middle, away from the passage's exit. */
+	console: { gap: 0.1, along: 5 }
 } as const;
 
 export type SpacyTuning = typeof SPACY;
@@ -108,6 +112,8 @@ export interface SpacyHangar {
 	readonly destroids: readonly HallPiece[];
 	/** The Veritechs on their rigs, noses into the hall. */
 	readonly veritechs: readonly HallPiece[];
+	/** The store's console (#2176), against the front wall, its screens to the lift. */
+	readonly console: ConsoleSpot;
 	/**
 	 * The passage on foot from the depot's room down to the hall (#1773,
 	 * core/city/spacyPassage), or null where none keeps the hangar's clearances.
@@ -219,6 +225,15 @@ function planOn(
 				return { x: q[0], y: floor, z: q[1], yaw: inward };
 			});
 			const passage = passagePlan(layout, building, b, { pad, hall, floor }, t.clear);
+			// The console on the lift's other side from the way out of the passage (#2176).
+			const exit = passage?.exit;
+			const exitU = exit
+				? ((exit.x0 + exit.x1) / 2 - c[0]) * s[0] + ((exit.z0 + exit.z1) / 2 - c[1]) * s[1]
+				: 0;
+			const screen = P(
+				uc + (exitU > 0 ? -1 : 1) * t.console.along,
+				v0 + t.console.gap + CONSOLE.back
+			);
 			return {
 				building,
 				ground,
@@ -232,6 +247,7 @@ function planOn(
 				lights,
 				destroids,
 				veritechs,
+				console: { x: screen[0], y: floor, z: screen[1], yaw: inward },
 				passage
 			};
 		}
@@ -393,8 +409,8 @@ function pieceBox(p: HallPiece, width: number, depth: number, height: number): B
 
 /**
  * What the hangar adds to the city's box set, solid: the deck closing the
- * shaft's head at the street (the lift when up), and the Destroids and the
- * Veritechs on their rigs in the hall.
+ * shaft's head at the street (the lift when up), and the Destroids, the
+ * Veritechs on their rigs and the store's console in the hall.
  */
 export function spacySolids(h: SpacyHangar | null | undefined, t: SpacyTuning = SPACY): Box[] {
 	if (!h) return [];
@@ -403,6 +419,7 @@ export function spacySolids(h: SpacyHangar | null | undefined, t: SpacyTuning = 
 	return [
 		rectBox(h.pad, h.ground - t.deck, h.ground),
 		...h.destroids.map((p) => pieceBox(p, d.width, d.depth, d.height)),
-		...h.veritechs.map((p) => pieceBox(p, v.width, v.depth, v.height))
+		...h.veritechs.map((p) => pieceBox(p, v.width, v.depth, v.height)),
+		consoleBox(h.console)
 	];
 }

@@ -27,6 +27,7 @@ const H: SpacyHangar = {
 	lights: [],
 	destroids: [],
 	veritechs: [],
+	console: { x: 0, y: -32, z: -13, yaw: 0 },
 	passage: null
 };
 

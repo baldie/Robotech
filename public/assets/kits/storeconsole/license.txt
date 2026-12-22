@@ -1,0 +1,9 @@
+Model Information:
+* title:	Low Poly Sci-Fi Station (its console, recoloured)
+* source:	https://eh98.itch.io (downloaded by David)
+* author:	EH98
+
+Model License:
+* license type:	The pack's own licence
+* requirements:	Royalty-free in commercial and non-commercial projects, modifiable; the models
+  are never resold or redistributed, as-is or repacked. This is a modified, game-ready derivative.

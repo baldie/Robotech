@@ -1869,6 +1869,32 @@ export const KITS: readonly KitConfig[] = [
 		rules: [...EH98_RULES.utilities, ...EH98_RULES.kitbash, ...EH98_RULES.market],
 		materials: { MK_StretchWrap: { drop: true } }
 	},
+	// The depots' store console (#2176): the two-screen console David outlined, from
+	// EH98's Low Poly Sci-Fi Station, one in each depot's room and one in its hangar
+	// (core/depot/console). The pack's own size and pivot, its front on +z, every
+	// triangle. Sealed: the pack may be used and modified in a game, never redistributed.
+	{
+		id: 'storeconsole',
+		source: EH98_PACKS.station,
+		private: true,
+		licence: `Model Information:
+* title:	Low Poly Sci-Fi Station (its console, recoloured)
+* source:	https://eh98.itch.io (downloaded by David)
+* author:	EH98
+
+Model License:
+* license type:	The pack's own licence
+* requirements:	Royalty-free in commercial and non-commercial projects, modifiable; the models
+  are never resold or redistributed, as-is or repacked. This is a modified, game-ready derivative.
+`,
+		sealed: { title: "The depots' store console, from Low Poly Sci-Fi Station (EH98)" },
+		scale: 1,
+		origin: 'pack',
+		items: [{ id: 'console', file: 'props/console.glb' }],
+		maxTextureSize: 64,
+		...SOFT,
+		rules: EH98_RULES.station
+	},
 	// The hold's wall base and end doors in plated, vented, piped detail (#1217,
 	// the city upgrade's slice N8): Kitbash's armour plates, vented panel,
 	// louvre, radiator, greeble block and long piston, and Utilities & Grime's

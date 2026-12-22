@@ -4,8 +4,13 @@ import { withDepots } from '../depot/depots';
 import { isHome } from './homes';
 import { buildingAt } from './interior';
 import { macrossCity } from './levels';
+import { cityLayout } from './simCity';
+import { consoleGap } from './storeConsole';
+import { storeConsoles } from '../depot/console';
+import { ECONOMY } from '../economy/economy';
 import {
 	bunkerStairSpot,
+	CONSOLE_STEP,
 	pickShotPilot,
 	roomSpot,
 	shotPilotSpot,
@@ -51,6 +56,19 @@ describe('?shotpilot= (#1315)', () => {
 			expect(buildingAt(city, spot.at.x, spot.at.z), use).toBeGreaterThanOrEqual(0);
 			expect(shotPilotSpot(city, { kind: 'venue', use })).toEqual(spot);
 		}
+	});
+
+	it("steps up to a depot's store console, and a bunker's, facing it, its store in reach (#2176)", () => {
+		const whole = cityLayout('', 5);
+		for (const room of ['depot', 'bunker'] as const) {
+			expect(pickShotPilot(`?shotpilot=console:${room}`)).toEqual({ kind: 'console', room });
+			const spot = shotPilotSpot(whole, { kind: 'console', room })!;
+			const at = storeConsoles(whole).find((c) => c.room === room)!.at;
+			expect(consoleGap(at, spot.at.x, spot.at.z)).toBeCloseTo(CONSOLE_STEP, 6);
+			expect(CONSOLE_STEP).toBeLessThan(ECONOMY.reach);
+			expect(Math.cos(spot.yaw - at.yaw)).toBeCloseTo(-1, 6);
+		}
+		expect(pickShotPilot('?shotpilot=console:street')).toBeNull();
 	});
 
 	it("stands on the bunker's flight, below the street, facing down it", () => {

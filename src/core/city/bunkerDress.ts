@@ -8,7 +8,9 @@
  * wall, a valve loop at hand height under it, a cable tray under the ceiling
  * along the other wall, a breaker panel or cabinet and a meter there, lamps
  * and beacons, Kitbash plating, a round hatch with rungs up to it and kick
- * plates on the far wall, and a pallet rack of stores in the far corner.
+ * plates on the far wall, and a pallet rack of stores in the far corner. Between
+ * the power gear and that rack stands the store's console (#2176,
+ * core/city/storeConsole), its screens to the room.
  *
  * Only in the room past the blockhouse: nothing over the stair (whose flight
  * fills the blockhouse's width), nothing near the door (up the stair, on the
@@ -31,12 +33,13 @@ import type { Placement } from './dressing';
 import type { Bunker } from './bunker';
 import { BUNKER } from './bunker';
 import { itemTriangles, packPose, type BunkerDressItem, type ItemRef } from './kits';
+import { consoleBox, consolePlacement, CONSOLE, type ConsoleSpot } from './storeConsole';
 import { SKIN, interiorSeed, type XZ } from './stairFrame';
 import { seeded } from '../breach/random';
 
 /** The dressing's sizes and caps (metres, triangles). Guesses (silhouettes, pacing), not yet seen by David. */
 export const BUNKER_DRESS = {
-	/** Triangles a room at most: the slice's budget (the spec, G5), indoor only. */
+	/** Triangles a room's dressing at most, its store console apart: the slice's budget (the spec, G5), indoor only. */
 	budget: 10_000,
 	/** The rack's take radius (core/depot/repair): nothing on the floor inside it. */
 	rackReach: 2.4,
@@ -61,6 +64,8 @@ export const BUNKER_DRESS = {
 	beaconAt: 2.6,
 	/** The pallet rack: off its wall (its half depth and a gap), off the far wall, and its decks (the pack's). */
 	rack: { half: 0.54, gap: 0.03, end: 0.05, length: 2.9, decks: [0, 1.42] as const },
+	/** The store's console (#2176): off its wall, and the power gear's end past the room's start, which it stands beyond. */
+	console: { gap: 0.03, from: 2.4 },
 	/** The far wall: the hatch's middle and its side offset, the access panel's middle, the vented panel's. */
 	hatch: { u: 2.3, y: 2.2 },
 	access: { y: 1.75 },
@@ -83,6 +88,8 @@ export interface PassageDoorSpot {
 export interface BunkerDress {
 	readonly placements: readonly Placement[];
 	readonly solids: readonly Box[];
+	/** Where the store's console stands (#2176); it is among both. */
+	readonly console: ConsoleSpot;
 }
 
 /** The groups the budget leaves out first, in order, when a room's dressing comes to more than it. */
@@ -167,7 +174,7 @@ const yawAlong = (d: XZ) => Math.atan2(-d[1], d[0]);
 
 /**
  * Every piece of a bunker's room (#1214): placements and solids in the
- * world's frame, at most `BUNKER_DRESS.budget` triangles. `seed` is the
+ * world's frame, at most `BUNKER_DRESS.budget` triangles and the console's. `seed` is the
  * room's own stream (`bunkerDressSeed`).
  */
 export function bunkerDress(
@@ -320,6 +327,16 @@ export function bunkerDress(
 		put('box2', 'pallet-boxes', ru, along(-end), f.floor + r.decks[1], ryaw);
 		put('marks', 'oil-stain', bSide * (f.half - 2.2), rv, f.floor + t.mark, rnd() * Math.PI * 2);
 	}
+	// ---- The store's console (#2176): against the same wall, midway between the power gear and the
+	// pallet rack. Never the pipe wall, whose passage door is a walk away from the stair.
+	const consoleV = (f.v0 + t.console.from + f.v1 - t.rack.end - t.rack.length) / 2;
+	const consoleU = bSide * (f.half - CONSOLE.back - t.console.gap);
+	const console: ConsoleSpot = {
+		x: f.o[0] + f.s[0] * consoleU + f.into[0] * consoleV,
+		y: f.floor,
+		z: f.o[1] + f.s[1] * consoleU + f.into[1] * consoleV,
+		yaw: yawTo(dirOf(f, -bSide, 0))
+	};
 	// ---- The pipe wall's lamp, and a beacon either side where the stair comes down.
 	const lampV = f.v0 + Math.max(3.6, (f.v1 - f.v0) * 0.6);
 	const clearOfDoor =
@@ -360,8 +377,13 @@ export function bunkerDress(
 		left.delete(g);
 	}
 	return {
-		placements: list.filter((e) => left.has(e.group)).map((e) => e.p),
-		solids: solids.filter((e) => left.has(e.group)).map((e) => e.box)
+		// The console over and above the budget (#2176): it costs a room none of its dressing.
+		placements: [
+			...list.filter((e) => left.has(e.group)).map((e) => e.p),
+			consolePlacement(console)
+		],
+		solids: [...solids.filter((e) => left.has(e.group)).map((e) => e.box), consoleBox(console)],
+		console
 	};
 }
 
