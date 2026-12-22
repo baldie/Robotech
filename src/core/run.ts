@@ -3555,7 +3555,7 @@ function watchRaid(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const used = input.exit?.() ?? false;
 	const skip = tapped || used;
 	// The beacon's strike waits it out, so its own cutscene never plays under this one.
-	const still = strikeWaits(frozen(run, input, used));
+	const still = strikeWaits(heldInCut(run, input, rules, used));
 	if (skip && still.raid)
 		return { run: { ...still, raid: { ...still.raid, scene: null } }, contact: null, hit: null };
 	// Touched down (#1033), each stands on the street until the cutscene lets it go.
@@ -3605,7 +3605,7 @@ function watchCut(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const tapped = input.skip?.() ?? false;
 	const used = input.exit?.() ?? false;
 	const skip = tapped || used;
-	const still = frozen(run, input, used);
+	const still = heldInCut(run, input, rules, used);
 	const step = barraged(
 		strike(
 			{ run: still, contact: null, hit: null },
@@ -4606,6 +4606,26 @@ function frozen(run: Run, input: RunInput, used = false): Run {
 		boost: false,
 		clock: run.clock + STEP_MS
 	};
+}
+
+/**
+ * `frozen` under a cutscene, with the trams running on (#2560): the pilot in a
+ * car, and whatever lies in one, go with it as in play, so the scene never
+ * leaves them behind on the beam; a pilot in a doorway holds its doors. The
+ * classic ride (`tramRide`) finds its place again from the clock.
+ */
+function heldInCut(run: Run, input: RunInput, rules: RunRules, used = false): Run {
+	let still = frozen(run, input, used);
+	const kit = rules.foot;
+	if (!kit?.tram || kit.tramRide === 'classic') return still;
+	const pilot = run.foot;
+	if (pilot && !run.drive) {
+		const { holds, carry } = trainsStep(run, kit, kit.tram, still.clock, pilot);
+		const foot = carry(pilot, pilot.grounded ? 0 : 2);
+		still = { ...still, foot, ...(holds !== run.tramHolds ? { tramHolds: holds } : {}) };
+	}
+	const trains = trainFrames(run, still, rules);
+	return trains ? carryLying(still, trains.was, trains.now, rules) : still;
 }
 
 /** Just after a throw (#2475): a Use never gets the pilot out. */
@@ -5844,7 +5864,7 @@ function watchWindowCut(run: Run, input: RunInput, rules: RunRules): RunStep {
 		ready: () => press(input.ready?.()),
 		...(input.foot ? { foot: () => input.foot!() } : {})
 	};
-	const still = frozen(run, seen);
+	const still = heldInCut(run, seen, rules);
 	const g = rules.guardian;
 	const tuning = g?.tuning.reach;
 	let mode = still.mode;
