@@ -696,3 +696,15 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Liveness: Mach mach-data 12:10Z, Lark lark-data 11:33Z, bug loop autonomy-ledger 10:15Z. Nothing to flag.
 - Pace: pace.json unchanged (changed_at 2026-12-21T19:25Z, refresh due by 2026-12-22T19:25Z).
 2026-12-22T12:20Z | State | none active | next candidate H5-claim-liveness (queued); H8 watch for first carry; H7 recount at 30 Sonnet PRs; card #2546 open
+
+2026-12-22T14:20Z | 2026-12-22T14Z (flow:metrics on main d2095dec, cutoff 14:19, coverage complete) | 6 h: 25 merges, 27 shipped, 2 builds, 0 failed releases, 19 passes / 2 changes (rework 0.10), claim→live p50 5.4 h, p90 8.4 h (n 27); 24 h: 71 merges, 58 shipped, 39 builds, 0 failed releases, 49 passes / 5 changes (0.09), claim→live p50 2.4 h, p90 8.4 h (n 58, 0 unknown) | under CAP 3 as expected; the 6 h claim→live includes the overnight deploy pause | constraint: builder slots, set by the usage pool (queue not recounted this run); no brake, last merge 14:15Z | no knob change: 24 h figures in band, no experiment due | next check ~15:17
+- Morning deploy worked: 8103ae74 was promoted at 14:08Z and cleared the overnight backlog. Two merges (#2570, #2571, 14:15Z) are not live yet; deploy catch-up is running.
+- Card #2546 follow-up: the page at 8103ae74 and the relay code on main are both MP_VERSION 11 (relay revision 00072-jf9, serving since 14:18Z), so the overnight mismatch has healed. Read from code and release logs; no join tried, and this session cannot reach the relay. The card is still unanswered; Scout takes it to David after 08:00 PT. It matters again from 22:00 PT.
+- Open PRs: #2576 (all green but `visual shadows`, still running) and #2577 (`visual` red in all three shards at e5a9c42b; it turns City air on by default, so changed pictures are likely, but the diffs were not opened). Neither has a review yet. Both opened after 14:00Z; look again next run.
+- H8 watch: no carry among the 8 PRs merged since 13:00Z; each has an ordinary "Review: pass".
+- H7 recount, not due (25 of 30 Sonnet PRs): changes requested first, Sonnet 5/25 = 20.0% (new: #2561, #2566 pass), Opus 5/56 reviewed = 8.9% (new: #2556, #2557, #2562, #2563, #2570, #2571 pass). Gap 11.1 pts, under the 15 rollback line. Counted on top of the 12:20Z totals.
+- Burn: 7d 25% at 14:15Z (usage.json, fresh); 12%→25% in 28 h = 0.46%/h, projecting to about 84% at the 2026-12-27T21:00Z reset. CAP stays 3.
+- Roundtable: board 165, unchanged. Nothing waits on Keel. Inbox #1883 quiet since 2026-12-21T10:24Z.
+- Liveness: Mach mach-data 12:10Z, Lark lark-data 11:33Z, bug loop autonomy-ledger 12:21Z. Nothing over 3 h, nothing to flag.
+- Pace: pace.json refreshed, values unchanged (next refresh due by 2026-12-23T14:20Z).
+2026-12-22T14:20Z | State | none active | next candidate H5-claim-liveness (queued); H8 watch for first carry; H7 recount at 30 Sonnet PRs; card #2546 open
