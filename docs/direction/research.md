@@ -64,3 +64,18 @@ Add to this each run; do not redo it. Link sources.
 - **Scale through a secondary reaction:** Jurassic Park's water cup sold the T-Rex's footsteps by showing a small thing react, not the source. Its sound is mostly low sub-bass booms (Rydstrom). https://filmstories.co.uk/features/jurassic-park-the-simple-genius-behind-its-lowest-tech-most-effective-effects-shot/ (#2404)
 - **What the city already reacts with** (read in code, so no duplicates): glass causes `slam scrape burner stomp landing round missile dumbfire` (`core/city/glass.ts`, burner 8 to 10 m); lantern `kick`; AC units shaken loose by a heavy foot or a burst; car alarm on stomp; signals and lamps as leaning breakables (`core/city/breakables.ts`); blackout per block (`core/city/blackout.ts`). There are still no overhead wires or tram catenary in the city.
 - **Invented, marked as such:** the pressure wake breaking glass (#2403), signals still cycling after the evacuation (#2406). The second is consistent with the stopped cars of #331.
+
+## Canon moments (2026-12-22)
+- **Source limits this run:** robotech.com and Wikipedia did not resolve from the cloud session, so these rest on search extracts, not on pages read in full. Recheck before building on a detail.
+- **Zentraedi and Minmei dolls:** the spies are fascinated by a shop full of dolls and steal one (https://www.goodreads.com/author_blog_posts/6996222-robotech-rewatch-16-don-t-make-dinner-plans); in ep. 23, "Reckless", soldiers find a broken doll in the city's rubble and try to desert (https://www.goodreads.com/author_blog_posts/7193612-robotech-rewatch-21-breaking-into-the-asylum). Fan recaps, no official synopsis found that mentions them. (#2582)
+- **Miriya and Max:** she follows him into the SDF-1 (ep. 18, https://robotech.com/roboverse/episode/farewell-big-brother), loses to him at the video arcade (ep. 24, https://robotech.com/roboverse/episode/showdown), then marries him. She survives the war, so a boss Miriya who explodes is off canon. How the ep. 18 duel ends is not confirmed. (#2585, #2586)
+- **The Battloid's head** is the laser turret, and a VF-1 family page puts its video surveillance system there (https://www.oocities.org/area51/crater/1397/VF1.html). (#2584)
+- **No source found** for air rushing out of a hull breach into the city. Invented. (#2583)
+
+## What the code already has (2026-12-22)
+- Searching pods squat at windows and prod cars (`core/foes/mien.ts`), tilt their heads (`curiosity.ts`) and look round (`lookAround.ts`). The player's Battloid has no head motion; its head is separate pieces, `Object_335` to `337`, `340`, `341` and `344` (from `Bone.Head` in the source rig).
+- Raid holes blast, stay open while the wave flies in, then shutter (`core/waves/raid.ts`). The three-wave run ends on a Torrak; red Miriya first comes at endless wave 15, then every third wave (`core/waves/waves.ts`).
+- Shops signed GAMES and TOYS get only a counter and end caps (`core/city/shopFit.ts`).
+
+## Game-feel techniques (2026-12-22)
+- **Points of interest for enemies** make their attention readable: https://blendogames.com/news/post/2025-07-07-skindeepenemybrains/ (#2582)
