@@ -84,6 +84,7 @@ import type { KitViewer } from './kitViewer';
 import { pickKitViewer } from '../../core/city/kitViewer';
 import type { KitId } from '../../core/city/kits';
 import { cityLookOf } from './haze';
+import { pickCityRough } from './roughness';
 import type { CityLook } from './looks';
 import { createLightShaftsView, SHAFT_AIR } from './lightShafts';
 import type { ShipHit } from '../../core/city/shipHits';
@@ -419,11 +420,14 @@ export function loadCityBiome(
 	// Ceiling light shafts (#2248, standard): the height fog and the lights' glow on every
 	// material made with its look; the shafts themselves further down, not on low power.
 	// City outlines (#2249, sheen.ts): standard since #2414. Glints (#2415) are standard too.
+	// Rough and smooth patches on its asphalt and concrete (#2444, roughness.ts): Experimental.
+	const rough = pickCityRough(search, lowPower);
 	const look: CityLook = {
 		...cityLookOf(scene),
 		...(layout.openEnds ? { openEnds: true as const } : {}),
 		atmosphere: SHAFT_AIR,
-		inkDepth: true
+		inkDepth: true,
+		...(rough ? { rough } : {})
 	};
 	// Under a roof, out of the sun (#1085): every material made from here on takes the city's covered spaces.
 	const covered = coveredSpaces(layout);
