@@ -90,6 +90,16 @@ describe('the I panel over a witnessed entry (#2100)', () => {
 		}
 	});
 
+	it('owns up when the rules’ building search, not Gen 1’s patrol, walks the body', () => {
+		const words = (g: 'gen1' | 'gen2') =>
+			runs[g].frames
+				.filter((f) => f.trace?.proposal?.choice === 'patrol')
+				.map((f) => outcome(f.trace!.proposal!, f.trace!, f.evidence));
+		expect(words('gen1')).toContain('overridden: the rules still search the building');
+		// Gen 2's patrol is a real one: it dropped the building with the choice.
+		expect(new Set(words('gen2'))).toEqual(new Set(['as chosen']));
+	});
+
 	it('Gen 2 gives up where Gen 1 searches on, and the panel still says so later', () => {
 		expect(runs.gen1.frames.some((f) => f.gaveUp)).toBe(false);
 		const quit = runs.gen2.frames.find((f) => f.gaveUp)!;

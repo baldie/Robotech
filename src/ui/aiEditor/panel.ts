@@ -463,7 +463,13 @@ export function mountAiEditor(options: AiEditorOptions) {
 			if (options.lab && monitor) {
 				const frame = monitor.log.latest();
 				const lines = trial
-					? labLines(trial, frame?.trace ?? null, frame?.gaveUp ?? null, frame?.ms ?? 0).join('\n')
+					? labLines(
+							trial,
+							frame?.trace ?? null,
+							frame?.gaveUp ?? null,
+							frame?.ms ?? 0,
+							frame?.evidence ?? null
+						).join('\n')
 					: '';
 				if (detail.textContent !== lines) detail.textContent = lines;
 			}

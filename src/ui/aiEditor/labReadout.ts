@@ -54,11 +54,15 @@ export interface GaveUp {
 /** Whether the body did what the policy chose, or what took over. */
 export function outcome(
 	d: Pick<Decision, 'choice'>,
-	trace: Pick<RoamTrace, 'action' | 'source'>
+	trace: Pick<RoamTrace, 'action' | 'source'>,
+	evidence: Evidence | null = null
 ): string {
 	if (trace.source === 'retreat')
 		return d.choice === 'withdraw' ? 'as chosen' : 'overridden: still retreating';
 	if (trace.source === 'stand ground') return 'overridden: cannot withdraw yet, fights on';
+	// Gen 1 has no say in this: its alert faded, but the building search (#2115) still walks it.
+	if (d.choice === 'patrol' && evidence?.kind === 'watched it enter a building')
+		return 'overridden: the rules still search the building';
 	const fights = d.choice === 'attack' || d.choice === 'withdraw';
 	return trace.action === (fights ? 'hunt' : 'wander') ? 'as chosen' : 'MISMATCH';
 }
@@ -68,7 +72,8 @@ export function labLines(
 	trial: Trial,
 	trace: Pick<RoamTrace, 'action' | 'source' | 'proposal' | 'waypoint'> | null,
 	gaveUp: GaveUp | null,
-	nowMs: number
+	nowMs: number,
+	evidence: Evidence | null = null
 ): string[] {
 	const title =
 		`${GENERATION_LABEL[trial.generation]} is driving` + (trial.gen2 ? ` · ${trial.gen2.id}` : '');
@@ -83,7 +88,7 @@ export function labLines(
 	const lines = [
 		title,
 		`Objective · ${d.choice}${d.target ? ` at ${spot(d.target)}` : ''}`,
-		`Body · ${trace.action} toward ${spot(trace.waypoint)} · ${outcome(d, trace)}`,
+		`Body · ${trace.action} toward ${spot(trace.waypoint)} · ${outcome(d, trace, evidence)}`,
 		`Allowed · ${allowed.join(', ')}${d.mayGiveUp ? ', give up' : ''}`,
 		`Alarm · ${d.listening ? 'heard' : 'none'}${d.familiar ? ', familiar' : ', new to it'}`,
 		`Scores · ${choices.map((c, k) => `${c} ${Math.round(scores[k]! / 100)}%`).join(' / ')}`
