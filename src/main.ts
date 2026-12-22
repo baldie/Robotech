@@ -800,7 +800,7 @@ const blastDoorsOn = pickBlastDoors(search);
 const shieldSfxOn = pickShieldSfx(search);
 // The spare bay & U.N. Spacy hangar lift hydraulic groan and latch/stop sounds (#2228, Experimental, off by default): `?liftdeckaudio=on`.
 const liftDeckAudioOn = pickLiftDeckAudio(search);
-// GU-11 55 mm brass casing clatter (#2226, Experimental, off by default): `?gunbrass=on`.
+// GU-11 55 mm brass casings, seen and heard (#2226, standard since #2310): `?gunbrass=off` is its kill switch.
 const gunBrassOn = pickGunBrass(search);
 // The parked Veritech can be found and lost, and one spare rises from bay doors
 // (#451, standard since #619, `?spare=off`): with death on only.
@@ -2573,7 +2573,7 @@ let cityAudioAsked = false;
 let casingsAudio: CasingsAudio | null = null;
 let casingsAudioAsked = false;
 let casingShots = 0;
-/** The GU-11's spent brass (#2310), made on the first frame in a city with the toggle on. */
+/** The GU-11's spent brass (#2310), made on the first frame in a city (on unless `?gunbrass=off`). */
 let brass: {
 	pool: CasingPool;
 	view: CasingView | null;

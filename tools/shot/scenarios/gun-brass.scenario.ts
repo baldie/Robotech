@@ -3,11 +3,11 @@ import { SHOT_CITY, type Scenario } from './common.ts';
 export const order = 443;
 
 /**
- * The GU-11's spent brass (#2310, `?gunbrass=on`): Battloid on the street
+ * The GU-11's spent brass (#2310, on by default): Battloid on the street
  * holds the trigger, the casings arc out of the pod's side to the street, and
  * past the cap the oldest shrink away. Seen from its right, the side they go.
  */
-const BRASS = `${SHOT_CITY}&at=backtohull&death=off&gunbrass=on`;
+const BRASS = `${SHOT_CITY}&at=backtohull&death=off`;
 const FIRE = [{ frame: 10, down: ['KeyQ'] }];
 
 export default {
