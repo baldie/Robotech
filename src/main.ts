@@ -4093,6 +4093,9 @@ engine.runRenderLoop(() => {
 		// The renderer's word that the biome is in (#1756) goes to the run's card once (#2426).
 		if (biomeIn && run.card?.phase === 'black' && !run.card.shown)
 			run = netClient.act(run, { kind: 'shown' }, rules);
+		// The cars the other players moved or drive (#2489): this run's from now on.
+		const others = mpTabs?.cars(run, rules.drive?.cars);
+		if (others) run = netClient.act(run, others, rules);
 		const step = netClient.step(run, runInput, rules);
 		// The biome card held the run (#1756, #2426): only the card moved, so nothing to answer.
 		if (step.held === 'card') {
@@ -4135,7 +4138,7 @@ engine.runRenderLoop(() => {
 		else clearTrail(leadTrail);
 		// The tracer (#1556) relays the record this step took and the body the player is in
 		// after it: the craft, or the pilot on foot (#1607).
-		mpTabs?.step(netClient.record, run, netClient.tick);
+		mpTabs?.step(netClient.record, run, netClient.tick, rules.drive?.cars);
 		// Minmei's cassette (#450): taken, the pickup chime; put on, or the stereo gone, for a headless check.
 		if (step.cassette) {
 			if (step.cassette.taken) {
@@ -4846,7 +4849,8 @@ engine.runRenderLoop(() => {
 	// Drivable cars (#810): the car driven, where the pilot sits between steps, and every car moved.
 	cityNow?.drive?.frame(
 		run.drive,
-		run.cars,
+		// One another player drives, where they are drawn (#2489).
+		mpTabs ? mpTabs.drawnCars(performance.now(), run.cars, rules.drive?.cars) : run.cars,
 		run.drive && pilotNow ? { position: pilotNow.position, facing: pilotNow.facing } : null,
 		observerView.eye,
 		// The effects' clock: the burning car plays slowly through MIA's slow blow (#1604).
