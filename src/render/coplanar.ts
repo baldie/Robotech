@@ -120,6 +120,12 @@ export const OVERLAYS = {
 		on: ['kitFloor', 'lanePaint'],
 		slope: 2
 	},
+	lampPool: {
+		about: "City lights' pools of lamplight on the pavement and the road",
+		issue: 2443,
+		on: ['lanePaint', 'glassFlake', 'evacuation', 'kitFlat'],
+		slope: 2
+	},
 	// Marks: blended, writing no depth, over the road, the walls and whatever lies on them.
 	scorch: {
 		about: 'Exhaust scorch',

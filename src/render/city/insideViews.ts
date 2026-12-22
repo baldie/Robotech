@@ -97,6 +97,7 @@ export function createInsideViews(
 			inside,
 			job: buildInteriorSteps(inside, b, {
 				palette: look.palette,
+				lights: look.lights,
 				leaves: false,
 				...(kind === 'lobby' ? { floors: [0], lite: true } : {})
 			}),

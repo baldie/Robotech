@@ -44,6 +44,7 @@ import {
 } from './kitView';
 import { lampGeometry, lampHeadGeometry } from './build';
 import type { ItemRef } from '../../core/city/kits';
+import { createLampPools } from './lampPools';
 import type { CityLook } from './looks';
 
 export interface CityProps {
@@ -166,6 +167,19 @@ export function createCityProps(
 	let charrer: Charrer | null = null;
 	let hazard: Hazard | null = null;
 	let nudge: Nudge | null = null;
+	// City lights (#2443): the light under each lamp, out when the lamp is broken or its power cut.
+	const scratch = new Float32Array(16);
+	const pools = look.lights?.pool
+		? createLampPools(
+				scene,
+				layout,
+				placements.filter((p) => isStreetLamp(p.item)),
+				look,
+				look.lights.pool,
+				(p) => !hider(p) && (charrer?.(p) ?? 0) > -0.5 && !poser?.(p, scratch, 0)
+			)
+		: null;
+	if (pools) pools.mesh.parent = root;
 	const gathered = new Vector3(Infinity, 0, 0);
 	let observer: ReturnType<typeof scene.onBeforeRenderObservable.add> | null = null;
 	let disposed = false;
@@ -262,6 +276,7 @@ export function createCityProps(
 			return car.item.startsWith('rivercars/') && isCar(car.item) ? rubbleFor(car.x, car.z) : null;
 		},
 		refresh(items) {
+			if (pools && [...items].some(isStreetLamp)) pools.update();
 			if (set && Number.isFinite(gathered.x)) set.updateFixed(gathered, items);
 		},
 		holdSettle(load) {
@@ -271,6 +286,7 @@ export function createCityProps(
 			disposed = true;
 			if (observer) scene.onBeforeRenderObservable.remove(observer);
 			set?.dispose();
+			pools?.dispose();
 			root.dispose();
 		}
 	};
