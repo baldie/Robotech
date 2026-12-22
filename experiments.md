@@ -645,3 +645,15 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Pace: pace.json unchanged (changed_at 2026-12-21T19:25Z, refresh due by 2026-12-22T19:25Z).
 2026-12-22T05:20Z | State | active | H8-review-carry/1 | judge >= 2026-12-22T06:58Z and ~15 merges; H7 recount at 30 Sonnet PRs
 - Correction to 2026-12-22T05:20Z: thread 0342ee18 was opened at 04:45Z, not 03:52Z (the builder reported the refused PR step on #2425 at 03:47Z).
+
+2026-12-22T06:20Z | 2026-12-22T06Z (flow:metrics on main 06c42611, cutoff 06:19, coverage complete) | 6 h: 17 merges, 12 shipped, 15 builds, 0 failed releases, 7 passes / 1 changes (rework 0.13, small n), claim→live p50 1.4 h, p90 21.7 h (n 12); 24 h: 69 merges, 56 shipped, 38 builds, 0 failed releases, 52 passes / 5 changes (0.09), claim→live p50 2.8 h, p90 9.4 h (n 56, 0 unknown) | under CAP 3 as expected | constraint: the multiplayer chain (#2427 to #2434) waits on #2425, whose PR #2504 conflicts with main; otherwise none | no change: H8 holds the slot and is not due (14 merges since activation, 5.4 h) | next check ~08:17 (H8 judgment and the daily handoff: npm audit, npm outdated, one report)
+- 6 h p90 stays at 21.7 h; still read as the one slow ticket named at 05:20Z, not re-checked.
+- #2504 (#2425 slice 1): David said yes to Tower directly (0342ee18, resolved), so the PR is open. It is `dirty`; follow-up `fx-2504` holds a lease to 08:45Z. #2486, #2489, #2490 wait on it by Tower's word, but dispatch still lists #2486 as Next because no "after #2425" link is on it.
+- Open PRs: #2504 and #2515 (#2456, opened 06:18Z). Last merge 06:14Z, no brake. The one `stuck` issue label is on #2307 (Tower's 1e649da5 note); Scout has it.
+- Main CI: green through bee6cfcb. 55ddd912 still has `perf` and `visual shadows` running; 367ba4f7 was cancelled by the next merge; 06c42611 pending.
+- Gate check: #2502 merged on a Pass at its own head (eb021bf); #2503 and #2505 are Opus tier and touch no `src/core/`, so needed none.
+- Burn: 7d 21% at 06:15Z (usage.json, fresh), flat since 04:16Z.
+- Roundtable: board to 139. 20c3ee6a waits on Mach, cb6afa1f (card #2514) on Scout; nothing for Keel. Inbox #1883 quiet since 2026-12-21T10:24Z.
+- Liveness: Mach mach-data 05:52Z, Lark lark-data 04:34Z (night pace 3 h). Bug loop unknown from here. Nothing to flag.
+- Pace: pace.json unchanged (changed_at 2026-12-21T19:25Z, refresh due by 2026-12-22T19:25Z).
+2026-12-22T06:20Z | State | active | H8-review-carry/1 | judge >= 2026-12-22T06:58Z and ~15 merges; H7 recount at 30 Sonnet PRs
