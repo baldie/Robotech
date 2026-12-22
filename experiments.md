@@ -612,3 +612,4 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Verdict: keep, no rollback line crossed. Watch: recount at 30 Sonnet PRs; roll back if the gap is then > 15 pts.
 2026-12-22T02:20Z | H8-review-carry/1 | active | 8a017225, merged 2026-12-22T00:58Z (PR #2471, from #2438; David's #1890 A) | logged after activation, so its prediction is written now: no second review after a clean main-only refresh, against 2 on 2026-12-21 | revert if a Pass is carried over a real diff change | judge >= 2026-12-22T06:58Z and ~15 merges | cooldown until 2026-12-22T12:58Z
 2026-12-22T02:20Z | State | active | H8-review-carry/1 | judge >= 2026-12-22T06:58Z and ~15 merges; H7 recount at 30 Sonnet PRs
+- 2026-12-22T02:35Z: flow:metrics speed-up is PR #2482 (pipeline lane, ci:fast green); next run checks it merged. H7 verdict posted as Roundtable report b40a07b5; close it once seen.
