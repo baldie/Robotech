@@ -579,6 +579,7 @@ export function loadCityBiome(
 				lowPower,
 				signals: signalsOn,
 				blast: carFires,
+				start: street.start,
 				fire: pickTreeFire(search)
 					? {
 							scene,

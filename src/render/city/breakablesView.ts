@@ -98,6 +98,7 @@ export function createBreakablesKit(
 		lowPower,
 		fire = null,
 		blast = null,
+		start = WHOLE,
 		signals = false
 	}: {
 		lowPower: boolean;
@@ -107,6 +108,8 @@ export function createBreakablesKit(
 		fire?: TreeFireView | null;
 		/** Cars blow up under fire (#479): their fires, or null with `?carblast=off`. */
 		blast?: CarFireView | null;
+		/** The street every run starts at (#2486, core/city/street `StreetSim.start`): cars on fire. */
+		start?: Street;
 	}
 ): BreakablesKit {
 	/** Every prop's id (#2425): its index here, as core counts them (core/city/street `streetProps`). */
@@ -114,10 +117,11 @@ export function createBreakablesKit(
 	const idOf = (p: Placement) => ids.get(p) ?? -1;
 	const at = (id: number) => props.placements[id]!;
 	/** The run's street as the last step shown left it, and the clock it did. */
-	let street: Street = WHOLE;
+	let street: Street = start;
 	let now = 0;
 	const stateOf = (p: Placement): BrokenState | undefined => street.breaks.down[idOf(p)];
 	const motion = new BreakMotion(props.placements);
+	motion.see(start.breaks.down);
 	// Gone from where it stood: a blown car leaves its rubble (#1044), a heap its pieces
 	// (#1210), a car taken off the street whole nothing (#1129).
 	props.setGone((p) => street.breaks.gone[idOf(p)] !== undefined);
@@ -223,7 +227,7 @@ export function createBreakablesKit(
 		step(next, said, clock) {
 			// The clock went back: another run.
 			if (clock < now) kit.reset();
-			street = next ?? WHOLE;
+			street = next ?? start;
 			now = clock;
 			motion.see(street.breaks.down);
 			for (const { pole, at: when } of street.trips.slice(tripped)) blackout.trip(at(pole), when);
@@ -327,9 +331,10 @@ export function createBreakablesKit(
 			for (const id of Object.keys(street.breaks.down)) items.add(at(Number(id)).item);
 			for (const id of lit) items.add(at(id).item);
 			lit = new Set();
-			street = WHOLE;
+			street = start;
 			gone = street.breaks.gone;
 			motion.reset();
+			motion.see(start.breaks.down);
 			tripped = 0;
 			now = 0;
 			for (const item of blackout.reset()) items.add(item);

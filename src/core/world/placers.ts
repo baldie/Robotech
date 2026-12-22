@@ -1021,6 +1021,8 @@ export const NOT_PLACERS: Readonly<Record<string, string>> = {
 		"the world's boxes of the breaking props to their props (#1210): reads, places nothing",
 	'city/street.ts#streetProps':
 		'the dressing, the jams, the goods and the checkpoints already placed, in id order',
+	'city/street.ts#carsOnFire':
+		'which of the evacuation’s cars already placed its smoke rises from (#2486): reads, places nothing',
 	'city/breakables.ts#heapStacks':
 		'groups the heaps already placed by the spot they stand on (#1210): reads, places nothing',
 	'city/dressing.ts#leftOpen':
