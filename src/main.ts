@@ -208,15 +208,10 @@ import { biomeReady } from './render/biomeReady';
 import {
 	biomeName,
 	arrivalBlack,
-	cardAfterReset,
 	cardCover,
-	cardHolds,
 	cardOnEntry,
-	defaultCardTuning,
-	pickBiomeCard,
-	startCard,
-	stepCard,
-	type BiomeCard
+	cardTuningOf,
+	pickBiomeCard
 } from './core/biomeCard/card';
 import { createBiomeCardView } from './ui/biomeCard';
 import { doorsClosed } from './core/mission/doors';
@@ -1127,22 +1122,18 @@ if (overlay) {
 }
 // The biome card (#1756, on for everyone since #2021): after the start (the title's launch
 // press, or the boot with no title), black with the biome's name until the renderer has
-// drawn all of the biome once (render/biomeReady), then a fade; the run is not stepped
-// until it has ended (core/biomeCard). `?biomecard=off` is its `view` kill switch.
+// drawn all of the biome once (render/biomeReady), then a fade. The card is the run's
+// (#2426): raised by an act, it holds the run's clock in the step until it has ended
+// (core/biomeCard), and the page steps every tick under it. `?biomecard=off` is its kill switch.
 const cardOn = pickBiomeCard(search);
-const cardTuning = {
-	...defaultCardTuning,
-	// Reduced motion cuts instead of fading.
-	fadeMs: prefersReducedMotion() ? 0 : defaultCardTuning.fadeMs
-};
+/** Reduced motion cuts instead of fading. */
+const cardCut = prefersReducedMotion();
 const cardView = cardOn
 	? createBiomeCardView(document.querySelector<HTMLElement>('#biome-card')!, biomeName(biome))
 	: null;
-/** The card, while it is up or once it has opened; null before the start raises it. */
-let card: BiomeCard | null = cardOn && !intro ? startCard() : null;
 /** The title's launch press raises the card (the title itself is never held). */
 let cardArmed = cardOn && !!intro;
-/** The renderer's word that the biome is in, or gave up waiting (#1756): handed to the card each step. */
+/** The renderer's word that the biome is in, or gave up waiting (#1756): sent to the card as `shown`. */
 let biomeIn = false;
 /**
  * Wall-clock ms the readiness wait may take before the card fades in anyway: long enough
@@ -2039,6 +2030,9 @@ let run = begin(
 		? arrivalStart([...spareStage(), ...chaseStages(), ...grabStage()])
 		: { from: 'title', speed: 0, stages: [...spareStage(), ...chaseStages(), ...grabStage()] }
 );
+// With no title the boot itself raises the card (#1756), on the run (#2426).
+if (cardOn && !intro)
+	run = netClient.act(run, { kind: 'card', entry: 'start', cut: cardCut }, rules);
 seekingSpare = (spareStaged(search) && !!run.hangar?.bay) || spareDeckStaged(search) === 'foot';
 dollsOut = (p) => dollShown(run, p);
 let camera: ChaseView | null = null;
@@ -3686,7 +3680,6 @@ function reset(again = false) {
 	// Only a run that arrived goes back to space: `?biome=city` stays in the city.
 	if (!back) arrivalFlow.reset();
 	// A card raised for an arrival is done with: a retry's arrival has its own black (#2006).
-	card = cardAfterReset(card);
 	run = begin(replayStart(back));
 	delete document.body.dataset['runOver'];
 	scorePending = null;
@@ -4114,12 +4107,15 @@ engine.runRenderLoop(() => {
 	// the sim runs at full rate under it (#1604), so the frame's time is the sim's.
 	accumulator = advance(accumulator, dt);
 	for (let i = 0; i < accumulator.steps; i++) {
-		// The biome card holds the run (#1756): its step instead of the run's, the clock still.
-		if (cardHolds(card)) {
-			card = stepCard(card!, biomeIn, cardTuning);
+		// The renderer's word that the biome is in (#1756) goes to the run's card once (#2426).
+		if (biomeIn && run.card?.phase === 'black' && !run.card.shown)
+			run = netClient.act(run, { kind: 'shown' }, rules);
+		const step = netClient.step(run, runInput, rules);
+		// The biome card held the run (#1756, #2426): only the card moved, so nothing to answer.
+		if (step.held === 'card') {
+			run = step.run;
 			continue;
 		}
-		const step = netClient.step(run, runInput, rules);
 		// The run over (#1590): its score's inputs, for the high scores (#1589) and the checks.
 		if (step.over) {
 			document.body.dataset['runOver'] =
@@ -4145,7 +4141,7 @@ engine.runRenderLoop(() => {
 		// The launch press left the title: the card goes up before the deck moves (#1756).
 		if (cardArmed && prev.intro?.phase === 'title' && run.intro?.phase !== 'title') {
 			cardArmed = false;
-			card = startCard();
+			run = netClient.act(run, { kind: 'card', entry: 'start', cut: cardCut }, rules);
 		}
 		// The barrage's warning (#1618): what the step said of it, for the ring, the siren and the alert.
 		barrage.heard(step.barrage ?? null);
@@ -4759,15 +4755,16 @@ engine.runRenderLoop(() => {
 	if (handoff.slow) discardDelta = true;
 	// Into the city (#2006): the card goes up on the arrival's black with the city's name,
 	// and holds the run until the city is ready, as at the start (core/biomeCard).
-	const raised = cardOnEntry(cardOn, handoff.entered, card);
-	if (raised !== card) {
-		card = raised;
+	const raised = cardOnEntry(cardOn, handoff.entered, null, cardCut);
+	if (raised) {
+		run = netClient.act(run, { kind: 'card', entry: raised.entry, cut: raised.cut }, rules);
 		cardView?.name(biomeName('city'));
 		awaitBiome(true);
 	}
 	// The biome card (#1756): only read here, as black as its step left it.
 	if (cardView) {
-		cardView.show(cardCover(card, cardTuning), card?.phase === 'black' ? card.phaseMs : 0);
+		const card = run.card ?? null;
+		cardView.show(cardCover(card, cardTuningOf(card)), card?.phase === 'black' ? card.phaseMs : 0);
 		const cardSaid = card?.phase ?? 'armed';
 		if (document.body.dataset['card'] !== cardSaid) document.body.dataset['card'] = cardSaid;
 	}
@@ -6134,7 +6131,7 @@ engine.runRenderLoop(() => {
 	ending.update(ended, input.device, run.doors, {
 		arrives: run.arrives,
 		// Under a card raised for the arrival, the card's black is the arrival's (#2006).
-		cover: run.arrival ? arrivalBlack(card, arrivalCover(run.arrival)) : 0,
+		cover: run.arrival ? arrivalBlack(run.card ?? null, arrivalCover(run.arrival)) : 0,
 		failed: arrivalFlow.failed
 	});
 	// The run's meters (#442): the bars while the run goes on; the shield's from its own state.

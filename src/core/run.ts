@@ -25,7 +25,7 @@
  * draws it; a rule that depends on the phase lives here, not in the render loop.
  */
 import { alarmCause, alarmDue } from './death/alarm';
-import type { BiomeCard } from './biomeCard/card';
+import { cardHolds, stepRunCard, type BiomeCard } from './biomeCard/card';
 import {
 	dollFresh,
 	dollOut,
@@ -1032,7 +1032,12 @@ export interface Run {
 	 * a window doll, seen from inside the room. Absent or null: none playing.
 	 */
 	readonly windowCut?: WindowCut | null;
-	/** The biome card (#2426), stub: not stepped yet. */
+	/**
+	 * The biome card (#1756), the player's (#2426): raised by the `card` act, it
+	 * holds this run's clock while it is up (`stepRun`). Absent or null: none
+	 * raised. Per player, as #1604 made hit-stop and MIA the screen's: phase 4a
+	 * item 5 moves it onto the player's record with the rest of the hold.
+	 */
 	readonly card?: BiomeCard | null;
 	/** The supplies still lying about the city this run (#443); null without them. */
 	readonly supplies: readonly Supply[] | null;
@@ -1148,7 +1153,7 @@ export interface RunInput {
 
 export interface RunStep {
 	readonly run: Run;
-	/** The biome card held the run this step (#2426), stub: never set yet. */
+	/** The biome card held the run this step (#2426): only the card moved. Absent: it did not. */
 	readonly held?: 'card';
 	/** The hull contact this step made, if any. */
 	readonly contact: Contact | null;
@@ -1689,6 +1694,8 @@ const breachOpen = (mission: MissionState) => mission.phase === 'entry' || missi
  * branch that reads input differently changes this too.
  */
 export function stepReads(run: Run, rules: RunRules): { stick: boolean; skip: boolean } {
+	// The biome card (#2426) reads nothing: presses wait in the latch for the run.
+	if (cardHolds(run.card ?? null)) return { stick: false, skip: false };
 	// Frozen reads the skip too, so none banks up under MIA (#1564).
 	if (run.death.mia || run.waves?.quit || victorious(run.waves, rules.waves))
 		return { stick: true, skip: true };
@@ -1705,6 +1712,10 @@ export function stepReads(run: Run, rules: RunRules): { stick: boolean; skip: bo
 }
 
 export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
+	// The biome card (#1756, #2426): the player's black, then its fade. Only the card
+	// steps: the clock, the waves and every foe wait, and no input is read.
+	if (run.card && cardHolds(run.card))
+		return { run: { ...run, card: stepRunCard(run.card) }, contact: null, hit: null, held: 'card' };
 	// Every foe carries its id before anything saves a reference to it (#1540).
 	run = stampFoes(run);
 	// The run over (#1590): said once, then held as below.
