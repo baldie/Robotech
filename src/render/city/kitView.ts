@@ -295,7 +295,9 @@ async function buildKit(scene: Scene, id: KitId): Promise<KitItems> {
 			triangles += g.indices.length / 3;
 		});
 		if (painted.length) {
-			const top = roofTop(painted);
+			// A far hull (two boxes) paints only its low body box, so it has no roof to find: no glint (#2478).
+			const far = node.name.endsWith('.far');
+			const top = far ? Infinity : roofTop(painted);
 			for (const p of painted)
 				p.mesh.setVerticesData('roof', roofVertices(p.positions, p.tags, top), false, 1);
 		}

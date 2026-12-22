@@ -163,4 +163,8 @@ describe('a car’s roof glint (#2478)', () => {
 		expect(top).toBe(1.47);
 		expect([...roofVertices(positions, tags, top)]).toEqual([1, 1, 0, 0, 0, 0]);
 	});
+
+	it('tags nothing when the car has no roof to find (a far hull, top Infinity)', () => {
+		expect([...roofVertices([0, 0.82, 0, 0, 0.5, 0], [1, 1], Infinity)]).toEqual([0, 0]);
+	});
 });

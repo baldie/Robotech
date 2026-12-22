@@ -79,8 +79,9 @@ export function wheelVertices(positions: ArrayLike<number>, count: number): Uint
 
 /**
  * How far under a car's highest paint its roof panel reaches, m (#2478): the
- * baked cars' roofs stand 1.47 m (sedan, classic, taxi), 1.5 (hatch), 1.2 (ev)
- * and 2.04 (van), their bonnets and boots 0.2 m or more lower.
+ * baked cars' roofs stand 1.47 m (sedan, classic, taxi), 1.5 (hatch) and 2.04 (van),
+ * their bonnets and boots 0.2 m or more lower. The ev's roof is glass (1.52 m):
+ * its paint tops out at 1.22 m, so it does not glint near by.
  */
 export const ROOF_DEPTH = 0.12;
 
