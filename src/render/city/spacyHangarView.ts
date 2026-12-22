@@ -832,6 +832,7 @@ export function createSpacyHangarView(
 					ownGeometry: true
 				});
 				kitSet.replace([]);
+				kitSet.updateFixed(eyeAt);
 				kitShown = false;
 			})
 			.catch((e: unknown) => console.warn('Hangar: the Destroid model did not load', e));
@@ -878,11 +879,14 @@ export function createSpacyHangarView(
 				shadows?.setEnabled(showHall);
 			}
 			if (kitSet) {
-				if (kitShown !== showHall) {
+				const changed = kitShown !== showHall;
+				if (changed) {
 					kitShown = showHall;
 					kitSet.replace(showHall ? placements : []);
 				}
-				if (showHall) {
+				// Leaving uploads the empty list once: \`replace\` only swaps the lists, so the
+				// meshes disable in \`updateFixed\` (#2569).
+				if (showHall || changed) {
 					kitSet.setEye(eyeAt.set(eye.x, eye.y, eye.z));
 					kitSet.updateFixed(eyeAt);
 				}
