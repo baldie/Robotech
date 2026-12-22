@@ -35,12 +35,16 @@ function stubIntroDom() {
 		querySelector: (sel: string) => (sel === '.intro-progress' ? bar : prompt)
 	};
 	const body = { dataset: {} as Record<string, string> };
+	const page = { dialogOpen: false };
 	vi.stubGlobal('document', {
 		body,
-		querySelector: (sel: string) => (sel === '#intro' ? root : null)
+		querySelector: (sel: string) => {
+			if (sel === 'dialog[open]') return page.dialogOpen ? {} : null;
+			return sel === '#intro' ? root : null;
+		}
 	});
 	vi.stubGlobal('window', { addEventListener: vi.fn() });
-	return { classes, attrs, body };
+	return { classes, attrs, body, page };
 }
 
 describe('IntroOverlay launch and dismiss (#2213)', () => {
@@ -71,5 +75,44 @@ describe('IntroOverlay launch and dismiss (#2213)', () => {
 		overlay.update('title', 'mouse');
 		expect(classes.has('gone')).toBe(true);
 		expect(body.dataset['intro']).toBe('flight');
+	});
+});
+
+describe('a gamepad behind an open dialog (#2509)', () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	const pad = (...down: number[]) =>
+		({ buttons: Array.from({ length: 16 }, (_, i) => ({ pressed: down.includes(i) })) }) as never;
+
+	function readyOverlay() {
+		const { page } = stubIntroDom();
+		const onLaunch = vi.fn();
+		const overlay = createIntroOverlay(onLaunch);
+		overlay.ready();
+		return { page, onLaunch, overlay };
+	}
+
+	it.each([
+		['A', 0],
+		['Start', 9]
+	])('%s does not launch while the join window is open', (_name, button) => {
+		const { page, onLaunch, overlay } = readyOverlay();
+		page.dialogOpen = true;
+		overlay.pollPads([pad(button)]);
+		expect(onLaunch).not.toHaveBeenCalled();
+		expect(overlay.consume()).toBe(false);
+	});
+
+	it('a button held as the window closes is not a fresh press; the next one launches', () => {
+		const { page, onLaunch, overlay } = readyOverlay();
+		page.dialogOpen = true;
+		overlay.pollPads([pad(0)]);
+		page.dialogOpen = false;
+		overlay.pollPads([pad(0)]);
+		expect(onLaunch).not.toHaveBeenCalled();
+		overlay.pollPads([pad()]);
+		overlay.pollPads([pad(0)]);
+		expect(onLaunch).toHaveBeenCalledTimes(1);
+		expect(overlay.consume()).toBe(true);
 	});
 });
