@@ -6,7 +6,7 @@ import { Scene } from '@babylonjs/core/scene';
 import { describe, expect, it } from 'vitest';
 import { CITY, cityLayout } from '../../core/city/layout';
 import { EXPERIMENTS } from '../../core/experiments';
-import { pickCityAir, TODAYS_AIR } from './cityAir';
+import { pickCityAir, PLAIN_AIR } from './cityAir';
 import { CITY_SUNS, pickCitySun, TODAYS_SUN } from './citySun';
 import { cityLookOf, setCityAir } from './haze';
 import { CITY_LOOK } from './looks';
@@ -37,15 +37,15 @@ describe('building shadows (#2442)', () => {
 		}
 	});
 
-	it('goes with either City air, and leaves the look alone when off', () => {
+	it('goes with the city’s air on or off, and leaves the look alone when off', () => {
 		const scene = new Scene(new NullEngine());
-		const film = pickCityAir('?cityair=film', false);
+		const film = pickCityAir('', false);
 		setCityAir(scene, film, CITY_SUNS.long);
 		expect(cityLookOf(scene).hazeRange[0]).toBe(film.hazeNear);
 		expect(cityLookOf(scene).key).toBe(CITY_SUNS.long.key);
-		setCityAir(scene, TODAYS_AIR, CITY_SUNS.angled);
+		setCityAir(scene, PLAIN_AIR, CITY_SUNS.angled);
 		expect(cityLookOf(scene).hazeRange).toEqual(CITY_LOOK.hazeRange);
-		setCityAir(scene, TODAYS_AIR, TODAYS_SUN);
+		setCityAir(scene, PLAIN_AIR, TODAYS_SUN);
 		expect(cityLookOf(scene)).toBe(CITY_LOOK);
 		scene.dispose();
 	});

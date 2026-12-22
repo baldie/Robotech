@@ -14,7 +14,7 @@ import { mouthRects } from '../../core/city/tunnel';
 import { bakedFronts } from '../../../tools/assets/fronts';
 import { EXPERIMENTS } from '../../core/experiments';
 import { BLOOMS } from '../bloom/looks';
-import { TODAYS_AIR } from './cityAir';
+import { PLAIN_AIR } from './cityAir';
 import {
 	CITY_LIGHTS,
 	facadeSeed,
@@ -60,7 +60,7 @@ describe('the city’s warm lights (#2443)', () => {
 		const plain = cityMaterial(scene, 'plain', cityLookOf(scene));
 		expect(cityLookOf(scene)).toBe(CITY_LOOK);
 		expect(plain.options.defines).not.toContain('#define WARM');
-		setCityAir(scene, TODAYS_AIR, undefined, CITY_LIGHTS.lived);
+		setCityAir(scene, PLAIN_AIR, undefined, CITY_LIGHTS.lived);
 		const warm = cityMaterial(scene, 'warm', cityLookOf(scene));
 		expect(warm.options.defines).toContain('#define WARM');
 		expect(warm.options.uniforms).toContain('warmth');
@@ -241,7 +241,7 @@ describe('the city’s warm lights (#2443)', () => {
 
 	it('follows the street: a lamp whose power is cut, or that is knocked down, loses its pool', () => {
 		const scene = new Scene(new NullEngine());
-		setCityAir(scene, TODAYS_AIR, undefined, CITY_LIGHTS.lived);
+		setCityAir(scene, PLAIN_AIR, undefined, CITY_LIGHTS.lived);
 		const dressing = lamps.slice(0, 4);
 		const props = createCityProps(scene, open, {
 			lowPower: true,

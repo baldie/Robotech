@@ -8,30 +8,28 @@ import { EXPERIMENTS } from '../../core/experiments';
 import { createBloom } from '../bloom';
 import { BLOOMS } from '../bloom/looks';
 import { foeCelMaterial } from '../foeCel';
-import { FAR_HAZE_NEAR, film, pickCityAir, TODAYS_AIR } from './cityAir';
+import { FAR_HAZE_NEAR, film, pickCityAir, PLAIN_AIR } from './cityAir';
 import { createFilmPass } from './filmPass';
 import { cityLookOf, hazeAmount, setCityAir } from './haze';
 import { CityHazePlugin } from './hazePlugin';
 import { CITY_LOOK } from './looks';
 
 describe('the city’s air (#2441)', () => {
-	it('is an Experimental choice whose first option is today’s look', () => {
-		const entry = EXPERIMENTS.find((e) => e.param === 'cityair')!;
-		expect(entry.options.map((o) => o.value)).toEqual([null, 'far', 'film']);
-		for (const search of ['', '?cityair=off', '?cityair=nope'])
-			expect(pickCityAir(search, false)).toBe(TODAYS_AIR);
+	it('is standard (#2497): no Experimental entry, and `?cityair=off` turns it off', () => {
+		expect(EXPERIMENTS.some((e) => e.param === 'cityair')).toBe(false);
+		for (const lowPower of [false, true])
+			expect(pickCityAir('?cityair=off', lowPower)).toBe(PLAIN_AIR);
 	});
 
 	it('gives a low-power device the haze and no extra pass', () => {
-		expect(pickCityAir('?cityair=film', false)).toEqual({ hazeNear: FAR_HAZE_NEAR, film: true });
-		expect(pickCityAir('?cityair=film', true)).toEqual({ hazeNear: FAR_HAZE_NEAR, film: false });
-		expect(pickCityAir('?cityair=far', false).film).toBe(false);
+		expect(pickCityAir('', false)).toEqual({ hazeNear: FAR_HAZE_NEAR, film: true });
+		expect(pickCityAir('', true)).toEqual({ hazeNear: FAR_HAZE_NEAR, film: false });
 	});
 
-	it('clears the near blocks and leaves the far end as deep as today', () => {
+	it('clears the near blocks and leaves the far end as deep', () => {
 		const scene = new Scene(new NullEngine());
 		expect(cityLookOf(scene)).toBe(CITY_LOOK);
-		setCityAir(scene, pickCityAir('?cityair=far', false));
+		setCityAir(scene, pickCityAir('', false));
 		const look = cityLookOf(scene);
 		expect(hazeAmount(250)).toBeGreaterThan(0);
 		expect(hazeAmount(250, look)).toBe(0);
@@ -40,7 +38,7 @@ describe('the city’s air (#2441)', () => {
 		expect(foeCelMaterial(scene)['_vectors3']['hazeRange'].x).toBe(FAR_HAZE_NEAR);
 		const plugin = new CityHazePlugin(new StandardMaterial('m', scene));
 		expect(plugin['look'].hazeRange[0]).toBe(FAR_HAZE_NEAR);
-		setCityAir(scene, TODAYS_AIR);
+		setCityAir(scene, PLAIN_AIR);
 		expect(cityLookOf(scene)).toBe(CITY_LOOK);
 		scene.dispose();
 	});
