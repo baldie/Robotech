@@ -1176,6 +1176,11 @@ export interface RunStep {
 		readonly gear?: 'down' | 'up';
 		readonly touchdown?: { readonly at: Vec3; readonly speed: number };
 	};
+	/**
+	 * The U.N. Spacy hangar's deck left a stop this step (#2419, core/spacy/step
+	 * rideStart): which way, and where its top is. David's lift sound starts on it.
+	 */
+	readonly spacyRide?: { readonly dir: 'down' | 'up'; readonly at: Vec3 };
 	/** What Guardian's feet did this step (#218), while it steps the craft. */
 	readonly guardian?: {
 		readonly footfall: boolean;

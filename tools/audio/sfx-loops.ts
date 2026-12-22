@@ -404,7 +404,13 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 	// David's shop purchase success chime (#2178): 1.080 s one-shot, encoded 3 dB down for codec headroom.
 	{ name: 'purchase_completed', master: 'purchase_completed.wav', gainDb: -3 },
 	// David's shop insufficient-Protoculture cue (#2178): 0.350 s one-shot (auto-trimmed from 1.000 s), peak -1.3 dBFS.
-	{ name: 'purchase_failed', master: 'purchase_failed.wav' }
+	{ name: 'purchase_failed', master: 'purchase_failed.wav' },
+	// David's hangar lift (#2419), supplied by him: 8 s, 48 kHz stereo, true
+	// peak -0.9 dBFS; auto-trimmed to 7.385 s (from 0.075 s). The motor winds up,
+	// runs, and stops on a clunk 5.1 s in, then rings out. It plays as a film clip
+	// (core/audio/film FILM_USES.hangarLift) as the U.N. Spacy hangar's deck
+	// leaves a stop, both ways, so it is kept out of SFX_FILM's Ogg-to-AAC pass.
+	{ name: 'hangar_lift', master: 'hangar_lift.wav' }
 	// `npm run audio:add` registers new one-shots above this line (#1187).
 ];
 

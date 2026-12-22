@@ -66,6 +66,7 @@ import { Constants } from '@babylonjs/core/Engines/constants';
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { floorTexels } from './hangarFloorTexture';
+import { deckTexels } from './deckTexture';
 
 type P = [number, number, number];
 type G = ReturnType<typeof geometry>;
@@ -714,6 +715,35 @@ export function createSpacyHangarView(
 	// The lift's signal lamps: lit glass, light rather than a solid (#1650).
 	noShadow([lamps.yellow, lamps.green, lamps.red], 'vfx');
 	const deck = add('Hangar: deck', hangarDeck(h));
+	// The deck's tread plate (#2419): its own material, made the first time the deck shows.
+	let deckTexture: RawTexture | null = null;
+	let deckMat: ShaderMaterial | null = null;
+	const makeDeck = () => {
+		if (deckMat) return;
+		const half = h.side / 2 - SPACY_LOOK.pitClear;
+		const t = deckTexels(half, lowPower);
+		deckTexture = new RawTexture(
+			t.data,
+			t.size,
+			t.size,
+			Constants.TEXTUREFORMAT_RGBA,
+			scene,
+			true,
+			false,
+			Texture.TRILINEAR_SAMPLINGMODE
+		);
+		deckTexture.name = 'Hangar deck';
+		deckTexture.wrapU = deckTexture.wrapV = Texture.CLAMP_ADDRESSMODE;
+		deckTexture.anisotropicFilteringLevel = lowPower ? 2 : 8;
+		deckMat = material(scene, look, 'U.N. Spacy hangar: deck', {
+			texture: deckTexture,
+			origin: [h.at.x - half, h.at.z - half],
+			s: [1, 0],
+			w: [0, 1],
+			size: [t.side, t.side]
+		});
+		deck.material = deckMat;
+	};
 	const shaft = add('Hangar: shaft', hangarShaft(h));
 	const hall = add('Hangar: hall', hallModel(h, false));
 	// The floor, its own material once the texture is made (`makeFloor`); off until then.
@@ -815,6 +845,7 @@ export function createSpacyHangarView(
 			// The shaft shows once the leaves part.
 			deck.position.y = pose.deckY;
 			deck.setEnabled(pose.deckShown);
+			if (pose.deckShown) makeDeck();
 			// Down the passage (#1773), below the hall's ceiling, the hall shows through its exit.
 			const showHall =
 				hallShown(h, eye) || (!!pass && eye.y < h.ceiling && passageShown(pass, h.ground, eye));
@@ -872,6 +903,8 @@ export function createSpacyHangarView(
 			floorMat?.dispose();
 			floorShadowMat?.dispose();
 			texture?.dispose();
+			deckMat?.dispose();
+			deckTexture?.dispose();
 		}
 	};
 }

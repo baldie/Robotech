@@ -41,8 +41,13 @@ import { fromPress, stepHold, type Hold } from '../hold/hold';
 export const LIFT = {
 	/** The door slides open or shut over this, ms. */
 	doorMs: 1400,
-	/** The deck's ride from the street to the hall's floor, ms. */
-	rideMs: 7000,
+	/**
+	 * The deck's ride from the street to the hall's floor, ms. #2419: David's
+	 * lift sound (FILM_USES.hangarLift) runs its motor 5.1 s from its start to
+	 * the stop's clunk, so the ride is that long and the clunk lands as the
+	 * deck stops (was 7000). A pacing guess, not yet seen by David.
+	 */
+	rideMs: 5100,
 	/** The door opens for a machine this close to the lift's middle on plan, m, on the street. */
 	near: 45,
 	/** A Zentradi this close to the lift's middle, m, turns the lights red. */
