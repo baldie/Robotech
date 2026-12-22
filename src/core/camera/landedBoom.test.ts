@@ -1,7 +1,7 @@
 /**
  * A fighter landed on its gear keeps its chase seat (#1841). David: landed and
  * stopped in the city, the camera "somehow locks" low inside the craft. The
- * pivot rides 3 m over the street (spare/takeoff TAKEOFF.rideHeight), nearer
+ * pivot rides 2.55 m over the street (spare/takeoff TAKEOFF.rideHeight), nearer
  * the hold's floor than the lens's clearance, and the hold's cast read 0 from
  * any origin there, so the boom sat at its nearest reach and the body fade hid
  * the craft. The seat is solved the way main.ts solves it: the chase boom,

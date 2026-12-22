@@ -437,7 +437,8 @@ export function loadCityBiome(
 		? createShadowRig(scene, layout, {
 				lowPower,
 				look,
-				masts
+				masts,
+				far: !!look.farShadows
 			})
 		: null;
 	// The street's breakables (#224, `?breakables=off` null), stepped by core with the run
