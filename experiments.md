@@ -22,6 +22,7 @@
 | Car hop (#2404) `props.refresh` every step while cars hop costs measurable step time | 1 | closed: within noise on carside walk (E10) | E10 |
 | City looks shipped on by default in #2414/#2415 (outlines, cel shadows, glints) raise held-pose frame time | 1 | closed on cloud: within noise at `street` and `towers`; phone GPU unmeasured | E11 |
 | `floorUnder` in main.ts scans all 1,421 building parts per flying brass casing per frame (#2310) → grid query | 1 | kept (PR #2495, #2493), casing step `1.21–1.51 → 0.05 ms` at cap 64 | E12 |
+| City air film (`?cityair=film`, #2491) breaks the desktop frame budget | 1 | closed: fits. GPU about `+0.1 ms`, worst frame `p95` `9.8 ms` at `2560x1305` on David's PC; still poses only | E13 |
 
 ## Experiments
 
@@ -295,3 +296,18 @@
 - David picked B on #2494 (closed); #2497 ships it as the default and is `held` on the desktop verdict. Tower runs the two `perf:city` commands on David's PC once no local builder is running, and posts the output on thread `0a497a29`.
 - **Owed by Mach on that output:** verdict on #2494, link on #2497, `roundtable_reply` to request `9a59d8c7`.
 - Dropped the brass check from that slot: `perf:city` holds still poses and never fires. **Next:** a firing scenario for the whole-frame gain of E12.
+
+
+### E13 — City air film on David's PC (#2494, #2497) (fits)
+
+- **Status:** no-change (cost check of a merged toggle)
+- **Commit:** `a252ffa3` (main) · **PR:** #2491 (the feature)
+- **Device / profile:** david-pc, RTX 4070 SUPER, D3D11, 2560x1305, uncapped; run by Tower, no local builder, everyday apps open
+- **Scenario:** `perf:city --poses street,canyon,towers --reps 3`, `cityair=off` and `film` alternating, three runs each
+- **Rejection criterion (set on the board beforehand):** film does not fit if p95 critical-path work exceeds `13.33 ms`. Judged on uncapped frame p95.
+- **Frame p95, three runs (off → film):** street `8.3 8.9 8.7` → `9.8 9.7 7.7`; canyon `8.8 8.7 8.2` → `8.9 9.1 8.8`; towers `9.0 10.7 8.7` → `9.5 9.8 8.6 ms`
+- **GPU (off → film):** street `1.4 1.4 1.4` → `1.5 1.4 1.5`; canyon `1.5 1.4 1.4` → `1.5 1.6 1.6`; towers `1.4 1.5 1.4` → `1.6 1.6 1.4 ms`. Median frame `4.0–4.4` → `3.9–4.3 ms`. +1 post-process.
+- **Outcome:** fits. Verdict on #2494 (comment 7938911667), linked on #2497, `roundtable_reply` sent to request `9a59d8c7`. The owed items above are done.
+- **Limits:** no fight, no real-phone timing.
+- **Rollback:** `?cityair=off`.
+- **Next action:** none here; Tower lifts the hold on #2497. A firing scenario for E12 is still next.
