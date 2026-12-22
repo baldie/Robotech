@@ -17,7 +17,7 @@
 | `docs/superpowers/specs/` | Design docs. |
 | `Artifacts/` | Reference material. |
 | `docs/direction/` | Crew briefs and ledgers. Workers can skip. |
-| `Reference/` | Visual reference images, indexed in its `README.md`. Check it before creating any visual asset. |
+| `Reference/` | Visual references. Read its `README.md` index before creating any visual asset; the pictures are git-ignored, on David's PC only. |
 | `assets/private/` | Git-ignored Sketchfab Standard sources (#318): never commit them, only their baked kits. See `assets/private.md`. |
 
 ## Folder files
