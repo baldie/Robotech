@@ -1746,8 +1746,8 @@ function openingLead(lead: Lead, waves: WaveTuning | null): Lead {
 	return { ...lead, health: { ...lead.health, left: 0 } };
 }
 
-/** The hull the run collides with in this phase: the gear measures height over it. */
-function gearGround(
+/** The hull the run collides with in this phase: the gear measures height over it (another player's too, #2501). */
+export function gearGround(
 	mission: MissionState,
 	gear: NonNullable<RunRules['gear']>
 ): readonly Box[] | FloorIndex {

@@ -12,8 +12,7 @@
  * nothing here touches the run.
  */
 import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
-import { Quaternion } from '@babylonjs/core/Maths/math.vector';
-import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { Scene } from '@babylonjs/core/scene';
 import '@babylonjs/loaders/glTF/2.0/index.js';
@@ -40,6 +39,7 @@ import { createRoomHost } from '../../core/net/mp/host';
 import { tagFade, taggedRemotes } from '../../core/net/mp/tags';
 import type { RoomDown, RoomUp, SeatId } from '../../core/net/mp/messages';
 import { ghostRemotes } from '../../core/net/mp/ghosts';
+import type { HeightOver } from '../../core/net/mp/remoteGear';
 import { createRoom } from '../../core/net/mp/room';
 import { seatPose, type SeatSource } from '../../core/net/mp/seat';
 import type { PlayerAt } from '../../core/net/radarMark';
@@ -55,16 +55,13 @@ import { isRoomDown } from '../../core/net/mp/wire';
 import type { Port } from '../../core/net/port';
 import type { Projected } from '../../ui/hud/targetMarker';
 import { transformVariant, variantRoot } from '../gameAssets';
-import { createTransformView } from '../transform';
 import { watchLoad, type NoticeLine } from './loadNotice';
 import { createBubbles } from './bubbles';
 import { createNameTags } from './nameTags';
 import { pickPipe } from './pipe';
 import { castingCopy, createRemoteSeats, tagLift, type CraftCopy } from './remoteCraft';
 import { createRemotePilot, type SeatOf } from './remotePilot';
-
-/** The legs at rest: a remote seat's walk does not cross the wire yet (#1644). */
-const STILL = { right: 0, left: 0, bob: 0 } as const;
+import { veritechCopy } from './veritechCopy';
 
 /** Where the player's name is kept between visits. */
 const NAME_KEY = 'robotech.mp.name';
@@ -100,9 +97,17 @@ export interface MpTabs {
 	/**
 	 * Each frame: the other players drawn at render time `nowMs`, as `sight`
 	 * allows (#1771: nobody below in a hangar, and nobody at all from below).
-	 * Their tags fade by distance from `eye`, the camera (#2241).
+	 * Their tags fade by distance from `eye`, the camera (#2241). `height` is the
+	 * clearance over what this page's gear is measured from, for their landing
+	 * gear (#2501); null leaves it as modelled (`?gear=off`).
 	 */
-	draw(nowMs: number, project: (p: Vec3) => Projected, sight: HangarSight, eye: Vec3): void;
+	draw(
+		nowMs: number,
+		project: (p: Vec3) => Projected,
+		sight: HangarSight,
+		eye: Vec3,
+		height: HeightOver | null
+	): void;
 	/**
 	 * The other players at render time `nowMs`, for the radar (#1592): where each
 	 * body is, and their colour; one below in a hangar at its lift (#1771).
@@ -334,7 +339,6 @@ export function startMpTabs(
 			? ghostRemotes(ghosts, player, player.tick)
 			: seatedRemotes(client?.remotes(nowMs) ?? [], ownCar, parked);
 	const craft = CRAFTS[PLAYER_CRAFT];
-	const a = craft.alignment;
 	// The relay starts at once; each body draws once its model is in.
 	const makers: { craft: (() => CraftCopy) | null; pilot: (colour: string) => CraftCopy } = {
 		craft: null,
@@ -347,43 +351,8 @@ export function startMpTabs(
 	).then((container) => {
 		if (!container) return;
 		makers.craft = (): CraftCopy => {
-			const entries = container.instantiateModelsToScene((n) => `mp-${n}`, false, {
-				doNotInstantiate: true
-			});
-			// Held at the clip's first frame, the Fighter, until the transform view scrubs it.
-			for (const g of entries.animationGroups) {
-				g.start(false, 0, g.from, g.from);
-				g.goToFrame(g.from);
-			}
-			// The copy's clips keep their own names (the transform view finds its clip by name),
-			// though the name function above prefixed them with the nodes.
-			for (const g of entries.animationGroups) g.name = g.name.replace(/^mp-/, '');
-			// The local Veritech's own transform (#1644): the seat's form, partway too. With no
-			// clip it stays a Fighter, and the remote seats hide it in any other form.
-			const forms = createTransformView(entries.animationGroups);
-			const root = new TransformNode('mp-craft', scene);
-			const align = new TransformNode('mp-align', scene);
-			align.parent = root;
-			align.rotationQuaternion = new Quaternion(a.x, a.y, a.z, a.w);
-			for (const node of entries.rootNodes) node.parent = align;
 			// It casts as the player's craft does (#1645): the sun's cascades and the city's pass.
-			return castingCopy(
-				scene,
-				{
-					root,
-					meshes: root.getChildMeshes(),
-					...(forms && {
-						form: (progress: number, stand: number, park: number) =>
-							forms.pose(progress, STILL, stand, park)
-					}),
-					dispose() {
-						entries.dispose();
-						root.dispose();
-					}
-				},
-				shade,
-				standIn
-			);
+			return castingCopy(scene, veritechCopy(scene, container, craft.alignment), shade, standIn);
 		};
 	});
 	// The pilot on foot (remotePilot.ts): a remote view in the seat's colour (#1737).
@@ -451,7 +420,7 @@ export function startMpTabs(
 			if (!client || !stock || !cars?.length || host?.link.open === false) return cars;
 			return drawnCars(cars, client.remotes(nowMs), stock);
 		},
-		draw(nowMs, project, sight, eye) {
+		draw(nowMs, project, sight, eye, height) {
 			if (!client && !scripted) return;
 			// The scripted seats are there from frame one, before the scene has drawn once
 			// and has a transform matrix to project a tag with: they start on the second.
@@ -463,7 +432,7 @@ export function startMpTabs(
 			// Down in a hangar (#1771): nobody below is drawn, and from below nobody at all.
 			const all = host?.link.open === false ? [] : remotesAt(nowMs);
 			const remotes = seenRemotes(sight, all);
-			view.update(remotes);
+			view.update(remotes, height);
 			// New lines from others become bubbles; your own goes in your log only (#2239).
 			if (chat)
 				for (const line of chat.chat)

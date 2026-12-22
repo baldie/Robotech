@@ -17,8 +17,15 @@ import { Quaternion } from '@babylonjs/core/Maths/math.vector';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
+import { gearPose, type GearPose, type GearState } from '../../core/gear/gear';
 import type { RemotePlayer } from '../../core/net/mp/client';
 import type { Pose, SeatBody } from '../../core/net/mp/messages';
+import {
+	createRemoteGear,
+	parkedGear,
+	type HeightOver,
+	type RemoteGear
+} from '../../core/net/mp/remoteGear';
 import { addRemoteCaster } from '../casters';
 import { tagWorld } from '../groups';
 
@@ -35,6 +42,8 @@ export interface CraftCopy {
 	 * whose model has no transform clip: it can draw the Fighter only.
 	 */
 	form?(progress: number, stand: number, park: number): void;
+	/** Turns the craft's landing gear (#2501). Absent on a copy whose model has no gear pivots. */
+	gear?(pose: GearPose): void;
 	dispose(): void;
 }
 
@@ -71,8 +80,12 @@ export function tintOf(colour: string): Color3 {
 }
 
 export interface RemoteCraft {
-	/** This frame's other players: copies made, posed and tinted; gone players' copies removed. */
-	update(remotes: readonly RemotePlayer[]): void;
+	/**
+	 * This frame's other players: copies made, posed and tinted; gone players'
+	 * copies removed. `height`, the clearance over this page's surfaces, works
+	 * out their landing gear (#2501); without it the gear stays as modelled.
+	 */
+	update(remotes: readonly RemotePlayer[], height?: HeightOver | null): void;
 	readonly count: number;
 	dispose(): void;
 }
@@ -111,8 +124,15 @@ function made(make: (colour: string) => CraftCopy, colour: string): CraftCopy {
 	};
 }
 
-/** Puts a Veritech copy at a place in its form (#1644): hidden in a form its model cannot show. */
-function poseCraft(copy: CraftCopy, at: Omit<Pose, 'tick' | 'body' | 'parked'>): void {
+/**
+ * Puts a Veritech copy at a place in its form (#1644), hidden in a form its
+ * model cannot show, with its landing gear as `gear` has it (#2501; null as modelled).
+ */
+function poseCraft(
+	copy: CraftCopy,
+	at: Omit<Pose, 'tick' | 'body' | 'parked'>,
+	gear: GearState | null
+): void {
 	const root = copy.root;
 	root.position.set(at.x, at.y, at.z);
 	root.rotationQuaternion ??= new Quaternion();
@@ -120,7 +140,13 @@ function poseCraft(copy: CraftCopy, at: Omit<Pose, 'tick' | 'body' | 'parked'>):
 	// Its form (#1644): scrubbed to the transform, or, on a model that can show
 	// only the Fighter, nothing at all rather than the wrong form.
 	const shape = copy.form;
+	const turned = gear && copy.gear ? gearPose(gear.extension) : null;
+	// The clip holds the main gear doors, which ride on the legs: its pose of them wins while
+	// it transforms (as render/scene.ts has it), the gear's on a Fighter at rest.
+	const atRest = at.progress <= 0 && at.stand <= 0;
+	if (turned && !atRest) copy.gear!(turned);
 	if (shape) shape(at.progress, at.stand, at.park);
+	if (turned && atRest) copy.gear!(turned);
 	root.setEnabled(!!shape || (at.progress === 0 && at.stand === 0));
 }
 
@@ -129,7 +155,10 @@ function poseCraft(copy: CraftCopy, at: Omit<Pose, 'tick' | 'body' | 'parked'>):
  * Veritech where they left it (#1737); a body whose maker is null draws nothing yet.
  */
 export function createRemoteSeats(makers: SeatMakers): RemoteCraft {
-	const copies = new Map<number, { copy: CraftCopy; body: SeatBody; colour: string }>();
+	const copies = new Map<
+		number,
+		{ copy: CraftCopy; body: SeatBody; colour: string; gear: RemoteGear }
+	>();
 	/** The Veritech each seat on foot left parked (#1737). */
 	const parkedCopies = new Map<number, { copy: CraftCopy; colour: string }>();
 	const drop = (id: number) => {
@@ -141,7 +170,7 @@ export function createRemoteSeats(makers: SeatMakers): RemoteCraft {
 		parkedCopies.delete(id);
 	};
 	return {
-		update(remotes) {
+		update(remotes, height = null) {
 			const seen = new Set<number>();
 			for (const { id, colour, pose, held: isHeld } of remotes) {
 				seen.add(id);
@@ -165,17 +194,23 @@ export function createRemoteSeats(makers: SeatMakers): RemoteCraft {
 					parkedCopies.set(id, left);
 				}
 				if (parked && left) {
-					poseCraft(left.copy, parked);
+					poseCraft(left.copy, parked, height && parkedGear(parked));
 					for (const m of left.copy.meshes) m.visibility = alpha;
 				}
 				if (!held) {
 					const make = makers[pose.body];
 					if (!make) continue;
-					held = { copy: made(make, colour), body: pose.body, colour };
+					held = {
+						copy: made(make, colour),
+						body: pose.body,
+						colour,
+						gear: createRemoteGear()
+					};
 					copies.set(id, held);
 				}
 				for (const m of held.copy.meshes) m.visibility = alpha;
-				if (held.body === 'craft') poseCraft(held.copy, pose);
+				if (held.body === 'craft')
+					poseCraft(held.copy, pose, height && held.gear.step(pose, height));
 				else {
 					const root = held.copy.root;
 					root.position.set(pose.x, pose.y, pose.z);
