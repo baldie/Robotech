@@ -730,3 +730,16 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Liveness: Mach mach-data 14:51Z, Lark lark-data 14:46Z. Bug loop autonomy-ledger 12:21Z, 3.0 h ago. That branch had no commits between 2026-12-21T12:09Z and 2026-12-22T06:12Z either, so daytime silence is its pattern there and does not show a missed run. Unknown, not flagged; find where daytime runs leave a trace.
 - Pace: pace.json unchanged (changed_at 2026-12-22T14:20Z, refresh due by 2026-12-23T14:20Z).
 2026-12-22T15:20Z | State | none active | pending H9-shadow-check-time/1 (#2593); H5-claim-liveness queued; H8 watch for first carry; H7 recount at 30 Sonnet PRs; card #2546 open
+
+2026-12-22T16:20Z | 2026-12-22T16Z (flow:metrics on main c3f112e0, cutoff 16:19, coverage complete) | 6 h: 23 merges, 33 shipped, 8 builds, 0 failed releases, 18 passes / 2 changes (rework 0.10), claim→live p50 4.9 h, p90 8.4 h (n 33); 24 h: 71 merges, 59 shipped, 39 builds, 0 failed releases, 50 passes / 5 changes (0.09), claim→live p50 2.4 h, p90 8.4 h (n 59, 0 unknown) | under CAP 3 as expected; the 6 h claim→live includes the overnight deploy pause | constraint: builder slots, set by the usage pool (free-slot count not checked this run); no brake, last merge 16:11Z | no knob change: 24 h figures in band, no experiment due | next check ~17:17
+- Merges since 15:20Z: #2578, #2588, #2590, #2591; the last two are not live yet, deploy catch-up is running. Open: batch #2599 (#2579, #2594, both Pass) with checks running; #2597 Pass; #2598 new, checks running; #2596 not reviewed, `visual 1/3` red at 22d3a353 on the `deck` picture (637 blocks over). It lowers the parked Fighter 0.45 m, so a changed picture is likely, but the diff was not opened.
+- H9 (#2593): claimed 16:14Z by cloud run cb-2593, lease to 22:14Z. No PR yet.
+- H8 watch: no carry among the PRs read this run (#2579, #2590, #2591, #2594, #2597); each Pass is an ordinary review.
+- H7 recount, not due (28 of 30 Sonnet PRs): changes requested first, Sonnet 6/28 = 21.4% (new: #2594 pass), Opus 5/60 reviewed = 8.3% (new: #2591, #2597 pass). Gap 13.1 pts, under the 15 rollback line. Counted on top of the 15:20Z totals. Probably due within the next runs.
+- Burn: 7d 26% at 16:15Z (usage.json, fresh); 12%→26% in 30 h = 0.47%/h, projecting to about 84% at the 2026-12-27T21:00Z reset. CAP stays 3.
+- Main CI: c7c9866e green (16:00Z); 77342ee1 running, c3f112e0 pending.
+- Card #2546: open, no answer. Scout takes it to David after 08:00 PT (16:00Z); it matters again from 22:00 PT.
+- Roundtable: board 167, unchanged. Nothing waits on Keel. Inbox #1883 has nothing new since 14:00Z.
+- Liveness: Mach mach-data 14:51Z, Lark lark-data 14:46Z, both within 3 h. Bug loop: the 15:20Z question is answered. It is a nightly job (every 2 h in quiet hours, Tower on b946bf24, noted here 2026-12-21), and both of the last two nights show scans at about 06, 08, 10 and 12Z. Last one 12:21Z, so daytime silence is expected. Check it only between 06Z and 14Z. Nothing to flag.
+- Pace: pace.json unchanged (changed_at 2026-12-22T14:20Z, refresh due by 2026-12-23T14:20Z).
+2026-12-22T16:20Z | State | none active | pending H9-shadow-check-time/1 (#2593, claimed); H5-claim-liveness queued; H8 watch for first carry; H7 recount at 30 Sonnet PRs; card #2546 open
