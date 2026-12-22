@@ -346,6 +346,37 @@ describe("what one player's step does to another (#2429, the reviews of #2608 an
 		expect(after.world.players['cat']!.mia).toBeNull();
 	});
 
+	it('a burning car with only a passenger in it blows up once too, whoever joined first', () => {
+		const run = start(rules, { kind: 'drive', dying: false });
+		const burning = { until: run.clock + 4 * STEP_MS - 1 };
+		const drive = { ...run.drive!, health: 0, dead: true, burning };
+		const alone: Run = { ...run, drive: { ...drive, seat: 'passenger' } };
+		const riding: Run = { ...run, drive: { ...drive, seat: 'passenger', drivenBy: 'ada' } };
+		const idle = { ada: hands(), ben: hands(), cat: hands() };
+		const worlds: [World, Inputs][] = [
+			[two(afoot(rules), alone), idle],
+			[joinWorld(createWorld(alone, 'ben'), 'ada', afoot(rules)), idle],
+			// The driver gets out on the first tick, and the passenger stays in.
+			[joinWorld(two({ ...run, drive }, riding), 'cat', afoot(rules)), { ...idle, ada: use }]
+		];
+		for (const [world, first] of worlds) {
+			const { world: after, events } = go(world, 7, (t) => (t ? idle : first));
+			const blasts = kinds(events, 'carBlasts').flatMap((e) => e.said as { id: number }[]);
+			expect(blasts.map((b) => b.id)).toEqual([drive.id]);
+			expect(after.players['ben']!.mia).not.toBeNull();
+			expect(after.players['ada']!.mia).toBeNull();
+		}
+	});
+
+	it('a car with only a passenger in it is somebody’s, its wheel free to take', () => {
+		const run = start(calm, { kind: 'drive', dying: false });
+		const alone: Run = { ...run, drive: { ...run.drive!, seat: 'passenger' } };
+		const { world } = go(two(afoot(calm), alone), 2, { ada: hands(), ben: hands() }, calm);
+		const car = seatOf(world, 'ada').cars!.find((c) => c.id === run.drive!.id);
+		expect(car).toMatchObject({ drivenBy: 'ben', seatFree: 'driver' });
+		expect((seatOf(world, 'ben').cars ?? []).some((c) => c.id === run.drive!.id)).toBe(false);
+	});
+
 	it("the last boombox falls in another's step: whoever carries the disc loses its tick, as alone", () => {
 		const { stereos } = rules.cassette!.sites;
 		const last = stereos[0]!.building;
