@@ -49,6 +49,7 @@ import { createBloom } from './bloom';
 import { pickBloom } from './bloom/looks';
 import { pickCityAir } from './city/cityAir';
 import { createFilmPass } from './city/filmPass';
+import { pickCitySun } from './city/citySun';
 import { setCityAir } from './city/haze';
 import { pickBurner } from '../core/exhaust/plume';
 import type { Jet } from '../core/exhaust/scorch';
@@ -311,7 +312,7 @@ export async function createScene(
 	);
 	// The city's air (#2441, Options > Experimental): its haze, before anything takes it; its film below.
 	const cityAir = pickCityAir(search, lowPower);
-	setCityAir(scene, cityAir);
+	setCityAir(scene, cityAir, pickCitySun(search));
 	const fighter = new TransformNode('Flight pivot', scene);
 	fighter.rotationQuaternion = Quaternion.Identity();
 	// The craft dissolves when the camera is pulled in on it (#1090).
