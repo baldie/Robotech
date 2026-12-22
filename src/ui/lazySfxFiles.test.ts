@@ -33,7 +33,7 @@ describe('lazySfxFiles (#570)', () => {
 			// The shop's purchase feedback (#2178): loaded when a run has the economy.
 			'purchase_completed',
 			'purchase_failed',
-			// The GU-11's brass (#2310): loaded once the Gun pod brass toggle is on in the city.
+			// The GU-11's brass (#2310): loaded on the first frame in a city (on by default).
 			...SHELL_CLIP_NAMES
 		];
 		for (const name of names) {

@@ -2573,7 +2573,7 @@ let cityAudioAsked = false;
 let casingsAudio: CasingsAudio | null = null;
 let casingsAudioAsked = false;
 let casingShots = 0;
-/** The GU-11's spent brass (#2310), made on the first frame in a city with the toggle on. */
+/** The GU-11's spent brass (#2310), made on the first frame in a city (on unless `?gunbrass=off`). */
 let brass: {
 	pool: CasingPool;
 	view: CasingView | null;
