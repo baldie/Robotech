@@ -23,6 +23,11 @@ const ALLOWED = [
 	"grep -n 'gh api' CLAUDE.md",
 	"echo '$ROBOTECH_APP_PEM'",
 	'ls .github/workflows',
+	'grep -n uses .github/workflows/ci.yml 2>/dev/null',
+	'cat .github/workflows/ci.yml 2>&1 | head -20',
+	'sed -n 1,40p .github/workflows/ci.yml',
+	'cp .github/workflows/ci.yml /tmp/ci.yml',
+	'for n in 1 2; do npm run -s gh:app -- api repos/baldie/Robotech/issues/$n; done',
 	'cat .github/workflows/ci.yml',
 	'git diff origin/main -- .github/workflows',
 	'env GIT_LFS_SKIP_SMUDGE=1 npm ci',
@@ -64,7 +69,16 @@ const REFUSED: Array<[string, RegExp]> = [
 	['sed -i s/a/b/ .github/workflows/ci.yml', /workflows/],
 	['echo x >> .github/workflows/ci.yml', /workflows/],
 	['rm .github\\workflows\\ci.yml', /workflows/],
-	['cp /tmp/ci.yml .github/workflows/ci.yml', /workflows/]
+	['cp /tmp/ci.yml .github/workflows/ci.yml', /workflows/],
+	['echo x>.github/workflows/ci.yml', /workflows/],
+	['sed -ni 1p .github/workflows/ci.yml', /workflows/],
+	['for n in 1 2; do gh api repos/baldie/Robotech/issues/$n; done', /gh:app/],
+	['if gh auth status; then echo ok; fi', /gh:app/],
+	['! gh pr view 1', /gh:app/],
+	['timeout 30 gh pr list', /gh:app/],
+	['xargs -n1 gh api', /gh:app/],
+	['env -u GH_TOKEN gh api user', /gh:app/],
+	['while read n; do gh issue view $n; done', /gh:app/]
 ];
 
 describe('guard: allowed commands', () => {

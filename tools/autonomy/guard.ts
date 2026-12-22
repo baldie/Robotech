@@ -37,19 +37,14 @@ const REFUSE = {
 
 const WRAPPERS = new Set(['command', 'builtin', 'exec', 'sudo', 'time', 'nohup', 'nice', 'xargs']);
 const SHELLS = new Set(['bash', 'sh', 'zsh', 'dash']);
-const WORKFLOW_WRITERS = new Set([
-	'sed',
-	'tee',
-	'cp',
-	'mv',
-	'rm',
-	'truncate',
-	'perl',
-	'dd',
-	'install',
-	'ln',
-	'touch'
-]);
+// Commands that change a path whatever its position among the arguments.
+const WORKFLOW_WRITERS = new Set(['tee', 'mv', 'rm', 'truncate', 'touch']);
+// Commands that write only their last argument.
+const WORKFLOW_COPIERS = new Set(['cp', 'ln', 'install']);
+// Words that start a command without being one: shell keywords and wrappers' flags.
+const KEYWORDS = new Set(['!', 'if', 'then', 'do', 'else', 'elif', 'while', 'until', 'time']);
+// Wrapper flags that take the next word as their value.
+const FLAG_VALUES = new Set(['-u', '-C', '-n', '-P', '-I', '-L', '-S', '-s', '-d', '-k']);
 // A segment starting with one of these only names a path or key as text.
 const TEXT_ONLY = new Set(['git', 'echo', 'printf']);
 
@@ -189,14 +184,37 @@ const base = (word: string): string =>
 /** Drops leading `VAR=value` words and wrappers such as `command` or `sudo`. */
 function head(words: Word[]): Word[] {
 	let k = 0;
+	const at = (i: number) => words[i]?.text ?? '';
 	while (k < words.length) {
-		const w = words[k]?.text ?? '';
-		if (/^[A-Za-z_]\w*=/.test(w)) k++;
-		else if (WRAPPERS.has(base(w))) k++;
-		else if (base(w) === 'env' && k + 1 < words.length) k++;
-		else break;
+		const w = at(k);
+		const name = base(w);
+		if (/^[A-Za-z_]\w*=/.test(w) || KEYWORDS.has(w)) k++;
+		else if ((WRAPPERS.has(name) || name === 'env' || name === 'timeout') && k + 1 < words.length) {
+			k++;
+			while (k < words.length && at(k).startsWith('-')) k += FLAG_VALUES.has(at(k)) ? 2 : 1;
+			if (name === 'timeout' && /^\d+(\.\d+)?[smhd]?$/.test(at(k))) k++;
+		} else break;
 	}
 	return words.slice(k);
+}
+
+const WORKFLOWS = /\.github[\\/]workflows/;
+
+/** True when the command changes `.github/workflows/`; reading it is fine. */
+function writesWorkflows(cmd: string, words: Word[], args: string[]): boolean {
+	// Output redirection, attached (`x>f`) or apart (`> f`); `2>&1` names no file.
+	for (let i = 0; i < words.length; i++) {
+		const m = /\d*>>?(.*)$/.exec(words[i]?.text ?? '');
+		if (!m) continue;
+		const target = m[1] || words[i + 1]?.text || '';
+		if (WORKFLOWS.test(target)) return true;
+	}
+	if (!args.some((a) => WORKFLOWS.test(a))) return false;
+	if (WORKFLOW_WRITERS.has(cmd)) return true;
+	if (WORKFLOW_COPIERS.has(cmd)) return WORKFLOWS.test(args[args.length - 1] ?? '');
+	if (cmd === 'sed' || cmd === 'perl') return args.some((a) => /^-[a-zA-Z]*i|^--in-place/.test(a));
+	if (cmd === 'dd') return args.some((a) => /^of=/.test(a) && WORKFLOWS.test(a));
+	return false;
 }
 
 /** The refusal message for a shell command, or null when it may run. */
@@ -233,11 +251,7 @@ export function check(command: string, depth = 0): string | null {
 				args.slice(0, 3).some((a) => a === 'dev' || a === 'preview'));
 		if (isServer && args.some((a) => /^--port(=|$)/.test(a))) return REFUSE.port;
 
-		const touchesWorkflows = words.some((w) => /\.github[\\/]workflows/.test(w.text));
-		if (touchesWorkflows) {
-			const redirect = words.some((w) => /^\d*>>?/.test(w.text) || /^>/.test(w.text));
-			if (WORKFLOW_WRITERS.has(cmd) || redirect) return REFUSE.workflows;
-		}
+		if (writesWorkflows(cmd, words, args)) return REFUSE.workflows;
 	}
 	return null;
 }
