@@ -10,6 +10,8 @@
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import { liveryOf } from '../../core/livery/livery';
+import type { CarRide } from '../../core/net/mp/messages';
+import type { CarSeatPose } from '../city/footStage';
 import { cityLookOf } from '../city/haze';
 import { createPilotView, type PilotView } from '../city/pilotView';
 import type { CraftCopy } from './remoteCraft';
@@ -19,8 +21,15 @@ export interface RemotePilot extends CraftCopy {
 	readonly view: PilotView;
 }
 
-/** A remote pilot copy in the seat colour `colour` (`#rrggbb`). */
-export function createRemotePilot(scene: Scene, colour: string): RemotePilot {
+/** Where in a car's frame its pilot sits (#2489): null for a car this page does not know. */
+export type SeatOf = (car: CarRide) => CarSeatPose | null;
+
+/** A remote pilot copy in the seat colour `colour` (`#rrggbb`), sat in the car it is in by `_seatOf`. */
+export function createRemotePilot(
+	scene: Scene,
+	colour: string,
+	_seatOf: SeatOf = () => null
+): RemotePilot {
 	const view = createPilotView(scene, cityLookOf(scene), 'trellis', {
 		remote: true,
 		livery: liveryOf(colour)

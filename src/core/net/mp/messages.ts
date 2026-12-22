@@ -52,6 +52,43 @@ export interface ParkedCraft {
 	readonly qw: number;
 }
 
+/**
+ * The car a pilot sits in (#2489): the pose's own place and turn are the
+ * car's, so this is only what they cannot say. `key` names the car by where
+ * the city parked it (core/net/mp/cars `carKey`), the same on every page.
+ */
+export interface CarRide {
+	readonly key: number;
+	/** The seat they sit in (#1333). One seat a car today: whoever holds it, holds the car. */
+	readonly seat: 'driver' | 'passenger';
+	/** Its body's lean and the ground's tilt together (rad), and its lift (m). */
+	readonly pitch: number;
+	readonly roll: number;
+	readonly lift: number;
+	readonly health: number;
+	readonly dead: boolean;
+	/** It blew up (#1853). */
+	readonly blown: boolean;
+}
+
+/** A car somebody moved, as the room keeps it (#2489): where it stands and what state it is in. */
+export interface SharedCar extends Omit<CarRide, 'seat'> {
+	readonly x: number;
+	readonly y: number;
+	readonly z: number;
+	readonly heading: number;
+}
+
+/** A car this page changed, up: `rev` is the room's count for it that the page last heard (0: never). */
+export interface CarUp extends SharedCar {
+	readonly rev: number;
+}
+
+/** A car nobody drives, down: the room's count of its changes, and the seat that made the last one. */
+export interface CarDown extends CarUp {
+	readonly by: SeatId;
+}
+
 /** Where a seat's body is and which way it faces, at the sender's own tick. */
 export interface Pose {
 	/** The sender's client tick (its own fixed-step count). */
@@ -97,6 +134,8 @@ export interface Pose {
 	 * (render/mp/remoteGait), never from animation frames on the wire.
 	 */
 	readonly stance?: PilotStance;
+	/** In a car only (#2489): which, and how it sits. The car is where the pose is. */
+	readonly car?: CarRide;
 }
 
 /** A pilot on foot's stance on the wire (#2348): crouched, or in the air. */
@@ -169,7 +208,13 @@ export type RoomUp =
 	 * Up to six numbered records (three a message in play), and the craft's
 	 * latest pose. Empty records is a keep-alive, with the latest pose if it has one (#1607).
 	 */
-	| { readonly kind: 'input'; readonly records: readonly WireRecord[]; readonly pose: Pose | null }
+	| {
+			readonly kind: 'input';
+			readonly records: readonly WireRecord[];
+			readonly pose: Pose | null;
+			/** Cars this page changed and nobody drives (#2489), until the room says them back. */
+			readonly cars?: readonly CarUp[];
+	  }
 	/** Page went hidden or menu opened: stick lets go and a subsequent drop holds 120 s (#2216). */
 	| { readonly kind: 'suspend' }
 	/**
@@ -259,4 +304,6 @@ export type RoomDown =
 			readonly doors?: number;
 			/** Arrival alarm events fired since the previous snapshot (#2215). */
 			readonly alarms?: readonly ArrivalAlarm[];
+			/** Moved cars nobody drives that this seat has not been told of (#2489); a driven one rides its driver's pose. */
+			readonly cars?: readonly CarDown[];
 	  };

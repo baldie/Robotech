@@ -10,8 +10,10 @@
  * reliable link a repeat is bytes for nothing, so they are sent again only
  * once, after the room seats this page again.
  */
+import type { RunAct } from '../acts';
 import type { InputRecord } from '../messages';
 import { PAPER_WHITE } from '../radarMark';
+import type { CarWorld } from './cars';
 import { LOG_LINES } from './chat';
 import { createPoseTrack, type PoseTrack } from './interp';
 import {
@@ -102,7 +104,12 @@ export interface MpClient {
 	/** Reason the server ended this seat (e.g. 'idle', #2216), or null. */
 	readonly kicked: 'idle' | 'closed' | null;
 	/** One local fixed tick: the record the local server took, and the craft's pose after it. */
-	send(record: InputRecord, pose: Pose | null): void;
+	send(record: InputRecord, pose: Pose | null, cars?: CarWorld): void;
+	/**
+	 * What this page's run has not heard of the shared cars (#2489), to apply
+	 * before its next step; null for nothing new.
+	 */
+	carsAct(world: CarWorld): RunAct | null;
 	/** Tells the room this page is still here (a hidden tab sends no records), and where it last was. */
 	keepAlive(): void;
 	/** Tells the room the page went hidden or menu opened: stick lets go and drop holds 120 s (#2216). */
@@ -370,6 +377,7 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 			input(batch);
 			batch = [];
 		},
+		carsAct: () => null,
 		// With the latest pose (#1607): a seat the room let go comes back where it was, not invisible until it moves.
 		keepAlive: () => input([]),
 		suspend: () => send({ kind: 'suspend' }),

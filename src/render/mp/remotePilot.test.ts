@@ -11,6 +11,7 @@ import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Scene } from '@babylonjs/core/scene';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { CarRide, Pose } from '../../core/net/mp/messages';
 import { liveryShift } from '../../core/livery/livery';
 import { remoteCasters } from '../casters';
 import { createRemotePilot } from './remotePilot';
@@ -136,6 +137,55 @@ describe("the other player's pilot's legs (#2348)", () => {
 		const last = show.mock.calls.at(-1)![0]!;
 		expect(last.stride).toBeGreaterThan(1);
 		expect(last.gait).toBeGreaterThan(0.5);
+		copy.dispose();
+	});
+});
+
+describe("the other player's pilot in a car (#2489)", () => {
+	const at = (tick: number, car?: CarRide): Pose => ({
+		tick,
+		body: 'pilot',
+		form: 'fighter',
+		progress: 0,
+		stand: 0,
+		park: 0,
+		x: 10,
+		y: 1,
+		z: (20 * tick) / 60,
+		qx: 0,
+		qy: 0,
+		qz: 0,
+		qw: 1,
+		...(car ? { car } : {})
+	});
+	const ride: CarRide = {
+		key: 7,
+		seat: 'driver',
+		pitch: 0,
+		roll: 0,
+		lift: 0,
+		health: 3,
+		dead: false,
+		blown: false
+	};
+
+	it('sits in its seat while driven, legs still, and is on its feet once out', async () => {
+		const copy = createRemotePilot(scene, '#2f6fe0', (car) =>
+			car.key === 7 ? { seat: car.seat, right: -0.25, up: 0.2, ahead: -0.1 } : null
+		);
+		await copy.view.ready;
+		const show = vi.spyOn(copy.view, 'show');
+		const last = () => show.mock.calls.at(-1)![0]!;
+		for (let tick = 0; tick <= 30; tick++) copy.place?.(at(tick, ride));
+		expect(last().seat).toBe('driver');
+		expect(last().x).toBeCloseTo(9.75, 6);
+		expect(last().y).toBeCloseTo(1.2, 6);
+		expect(last().z).toBeCloseTo(9.9, 6);
+		expect(last().gait).toBe(0);
+		copy.place?.({ ...at(31), z: 10 });
+		expect(last().seat).toBeUndefined();
+		// Back on its feet, not carrying the car's 20 m/s into a run.
+		expect(last().gait).toBe(0);
 		copy.dispose();
 	});
 });

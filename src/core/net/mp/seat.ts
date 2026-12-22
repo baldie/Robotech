@@ -7,6 +7,7 @@
  */
 import type { FlightState } from '../../flight/model';
 import type { ModeState } from '../../guardian/mode';
+import type { Drive, ParkedCar } from '../../drive';
 import type { Pilot } from '../../onfoot/pilot';
 import type { PilotStance, Pose } from './messages';
 
@@ -19,6 +20,8 @@ export interface SeatSource {
 	readonly foot: Pilot | null;
 	/** The craft's form and its transform (#1644); null for a craft with no modes. */
 	readonly mode: ModeState | null;
+	/** The car the pilot sits in (#2489). */
+	readonly drive?: Drive | null;
 }
 
 /**
@@ -30,7 +33,12 @@ function stanceOf(foot: Pilot): { stance?: PilotStance } {
 	return (foot.crouch ?? 0) >= 0.5 ? { stance: 'crouch' } : {};
 }
 
-export function seatPose(seat: SeatSource, tick: number): Pose {
+export function seatPose(
+	seat: SeatSource,
+	tick: number,
+	/** The city's drivable cars (`rules.drive.cars`), to name the one driven. */
+	_cars: readonly ParkedCar[] = []
+): Pose {
 	const foot = seat.foot;
 	const { position: p, orientation: q } = seat.craft;
 	const m = seat.mode;

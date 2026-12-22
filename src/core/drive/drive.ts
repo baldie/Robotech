@@ -271,6 +271,12 @@ export interface MovedCar extends CarFire {
 	 * fixed step while driven and kept once parked. Absent reads as level.
 	 */
 	readonly tilt?: CarTilt;
+	/**
+	 * Another player has it (#2489): their seat id. Theirs as a Veritech is
+	 * (multiplayer spec 7.4): nobody here gets in, shoves, lifts or shoots it,
+	 * and it is solid to nobody until it is parked. Absent: nobody has it.
+	 */
+	readonly drivenBy?: number;
 }
 
 /**

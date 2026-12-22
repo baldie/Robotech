@@ -16,6 +16,7 @@ import { GLASS } from '../city/glass';
 import { startCard, type CardEntry } from '../biomeCard/card';
 
 const CARD_ENTRIES: readonly CardEntry[] = ['start', 'arrival'];
+import type { MovedCar } from '../drive';
 import type { Vec3 } from '../math';
 import { buildingDownAt, type FallenBox } from '../worldStep';
 import { killShot, ramCourse, shieldProbe, transfixAll } from './probes';
@@ -48,6 +49,11 @@ export type RunAct =
 	| { readonly kind: 'endless' }
 	/** The ESC menu's End run in an endless run (#1590): the run over, its score to keep. */
 	| { readonly kind: 'quit' }
+	/**
+	 * Cars other players moved or are driving (#2489, core/net/mp/cars), as the
+	 * room has them: the run's own moved cars from now on.
+	 */
+	| { readonly kind: 'cars'; readonly cars: readonly MovedCar[] }
 	// The capture and test probes (core/net/probes), never sent in play:
 	/** `?shieldprobe=1` (#796's card): `hits` full hits on the shield from ahead. */
 	| { readonly kind: 'shieldProbe'; readonly hits: number }
@@ -67,6 +73,7 @@ export const ACTS = [
 	'strand',
 	'endless',
 	'quit',
+	'cars',
 	'shieldProbe',
 	'ramCourse',
 	'transfix',
@@ -105,6 +112,8 @@ export function applyAct(run: Run, rules: RunRules, act: RunAct): Run {
 			return endlessRun(run);
 		case 'quit':
 			return quitRun(run);
+		case 'cars':
+			return run;
 		case 'shieldProbe':
 			return shieldProbe(run, rules, act.hits);
 		case 'ramCourse':
