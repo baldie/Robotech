@@ -108,7 +108,7 @@ import { beaconCutShot, beaconFireIn, beaconPoseKind } from './core/beacon/pose'
 import { shotFoes, shotGrab } from './core/body/placeFoes';
 import { pickShotPilot, shotPilotSpot } from './core/city/shotSpots';
 import { pickShotLift } from './core/spacy/pose';
-import { nearestBuilding, pickShotRuin, roundsTo, wallPoint } from './core/city/ruinPose';
+import type { RuinStep } from './core/city/ruinSim';
 import type { StreetStep } from './core/city/street';
 import type { BeaconAudio } from './ui/beaconAudio';
 import type { TramAudio } from './ui/tramAudio';
@@ -258,7 +258,8 @@ import { feelsTremor, footprintOf, RUIN_STAGES, type RuinEvent } from './core/ci
 import { buildingHeight, collapseDone, collapseShakeAt } from './core/city/collapseShake';
 import { attachmentsOf } from './core/city/attachments';
 import { joltOf, slamOf } from './core/city/breakThrough';
-import { fallenBox, worldStepMs } from './core/worldStep';
+import { nearestBuilding } from './core/city/ruinPose';
+import { worldStepMs } from './core/worldStep';
 import type { GlassAudio } from './ui/glassAudio';
 import type { CityAudio } from './ui/cityAudio';
 import type { CarAlarmAudio } from './ui/carAlarmAudio';
@@ -267,7 +268,7 @@ import { blastFalloff, CAR_BLAST } from './core/city/carBlast';
 import { chimeFalloff } from './core/audio/liftChime';
 import { hangarLiftFalloff } from './core/audio/hangarLift';
 import { liftOverhead, liftOverheadWeight } from './core/camera/liftOverhead';
-import { isSmoking, VERITECH } from './core/combat/damage';
+import { isSmoking } from './core/combat/damage';
 import { dispatch, stings } from './core/body/events';
 import { allFoes, foeById } from './core/body/foes';
 import {
@@ -1549,9 +1550,8 @@ const runInput: RunInput = hushInput(
 const netClient = createNetClient(createLoopback());
 /**
  * What happened between steps that the page found (#835's no-amends slice,
- * core/net/acts): the street knocked over, a building down, protoculture
- * taken, a pause. Core applies it, here and on the server alike; the page
- * never writes the run for these itself.
+ * core/net/acts): the drawn glass broken, a pause. Core applies it, here and
+ * on the server alike; the page never writes the run for these itself.
  */
 function actOn(act: RunAct) {
 	run = acted(run, act);
@@ -2288,59 +2288,6 @@ if (import.meta.env.MODE !== 'production')
 		return { spots, at, facing, drawn, foot: !!run.foot, doors };
 	};
 /**
- * A headless check's hand on the relief's damage (#1291, tools): the nearest
- * relief-wearing building with a shopfront in front of the camera (`pick`),
- * then a round on its shopfront that tears it (`tear`), enough of its
- * toughness gone to wound it (`wound`), or all (`fell`). Dev and test builds only.
- */
-if (import.meta.env.MODE !== 'production')
-	(
-		globalThis as {
-			__robotechReliefRuin?: (
-				act: 'pick' | 'tear' | 'wound' | 'fell',
-				id?: number
-			) => { id: number; stage: string; at: Vec3; eye: Vec3; d: number } | null;
-		}
-	).__robotechReliefRuin = (act, id) => {
-		const kit = cityHere();
-		const ruins = ruinsNow();
-		const camera = game.scene.activeCamera;
-		const pieces = kit?.relief?.pieces() ?? [];
-		if (!kit || !ruins || !camera || !pieces.length) return null;
-		const eye = camera.globalPosition;
-		const fwd = camera.getDirection(new Vector3(0, 0, 1));
-		const shops = pieces.filter((p) => p.kind === 'shop');
-		const ahead = (p: (typeof shops)[number]) => {
-			const dx = p.placement.x - eye.x,
-				dz = p.placement.z - eye.z;
-			const d = Math.hypot(dx, dz);
-			const facing = -(dx * p.out[0] + dz * p.out[1]) / Math.max(d, 1e-3);
-			return (dx * fwd.x + dz * fwd.z) / Math.max(d, 1e-3) > 0.5 && facing > 0.2 ? d : 1e9 + d;
-		};
-		const shop =
-			id === undefined
-				? shops.reduce((a, b) => (ahead(b) < ahead(a) ? b : a), shops[0]!)
-				: shops.find((p) => p.building === id);
-		if (!shop) return null;
-		const b = shop.building;
-		const at = {
-			x: shop.placement.x,
-			y: (shop.up[0] + shop.up[1]) / 2,
-			z: shop.placement.z
-		};
-		const h = ruins.health(b);
-		if (act === 'tear') ruins.hit('round', at);
-		if (act === 'wound') ruins.hit('round', at, 1, 0, Math.max(0, h.hp - h.max * 0.3));
-		if (act === 'fell') ruins.hit('round', at, 1, 0, h.hp + 1);
-		return {
-			id: b,
-			stage: ruins.health(b).stage,
-			at,
-			eye: { x: eye.x, y: eye.y, z: eye.z },
-			d: ahead(shop)
-		};
-	};
-/**
  * A headless check's hand on the shop shelves (#1061, tools): stocks the shops
  * round `at` (the camera's feet by default) and shakes them by `amp`. Dev and
  * test builds only.
@@ -2410,16 +2357,13 @@ type CityHit = (
 	strength?: number,
 	delayMs?: number,
 	/** A round a tree stopped (#480): it sounds on the tree (#561). */
-	onTree?: boolean,
-	/** Its share of full damage on buildings and cars: the Veritech's own at VERITECH's (#638). */
-	weight?: number,
-	/** A building it never harms: the roof the targeting beacon stands on (#927). */
-	spare?: number
+	onTree?: boolean
 ) => void;
 /**
- * What a hit on the street does: breaks its glass (#363) and its props (#224)
- * when those are on, and always sounds on the buildings it lands on (#225);
- * null when the run is not in the city.
+ * What a hit on the street shows: it breaks the drawn glass (#363), shakes what
+ * hangs near, and always sounds on the buildings it lands on (#225); null when
+ * the run is not in the city. What it does to the street's props and to the
+ * buildings is the step's own (#2425, core/city/street, ruinSim).
  */
 /** The pilot's footsteps (#416), fetched the first time the pilot gets out. */
 let stepAudio: StepAudio | null = null;
@@ -2521,11 +2465,10 @@ function cityHit(): CityHit | null {
 	const kit = cityHere();
 	if (!kit) return null;
 	const glass = glassNow();
-	const ruins = ruinsNow();
 	const ac = acUnitsNow();
 	const parts = buildingParts(kit.layout);
 	const lanterns = lanternsNow();
-	return (cause, at, strength, delayMs, onTree = false, weight = 1, spare = -1) => {
+	return (cause, at, strength, delayMs, onTree = false) => {
 		glass?.hit(cause, at, strength, delayMs);
 		// Every shake that reaches the street swings the shotengai's lanterns (#1056).
 		lanterns?.kick(cause, at, strength ?? 1, delayMs);
@@ -2533,8 +2476,6 @@ function cityHit(): CityHit | null {
 		roomLanterns.kick(cause, at, strength ?? 1, delayMs);
 		// A burst or a heavy foot close by shakes the air conditioners loose (#1124); rounds are `shoot`'s.
 		ac?.hit(cause, at, strength, delayMs);
-		// Buildings take it too (#454): rounds, missiles, the dumbfire, a slam; the player's and the foe's.
-		ruins?.hit(cause, at, strength, delayMs, weight, spare);
 		// The concrete, the roof and the heavy slam (#225): always on, no toggle.
 		// And where a round lands off the buildings (#561), the player's or the foe's:
 		// the street, a lawn, a tree, from its side of the ear.
@@ -2642,8 +2583,8 @@ let glassAudio: GlassAudio | null = null;
 let glassAudioAsked = false;
 let glassClock = 0;
 /**
- * Everything that breaks glass or harms a building this step (the street's props
- * are core's, #2425): a slam or scrape, the lit burner, a foot, a round, a missile.
+ * Everything that breaks the drawn glass this step (the street's props and the
+ * buildings are core's, #2425): a slam or scrape, the lit burner, a foot, a round, a missile.
  */
 function breakGlass(
 	hit: CityHit,
@@ -2661,18 +2602,17 @@ function breakGlass(
 	}
 	if (now.boost) hit('burner', now.craft.position);
 	// A thrown foe into a building's face (#2355): core said where, on the tick; the
-	// city takes a slam there, its glass and the building's harm (#454) alike.
+	// city takes a slam there, its glass as the building's harm (#454, core/city/ruinSim).
 	const wallHit = rules.guardian?.tuning.grapple?.wallHit ?? 1;
 	for (const s of step.slammed ?? []) if (s.wall) hit('slam', s.wall, wallHit);
 	// A round a tree stopped (#480) sounds on the tree (#561).
-	// A round an air conditioner stopped (#1124) clanks on it and harms nothing behind it.
+	// A round an air conditioner stopped (#1124) clanks on it and breaks no glass behind it.
 	for (const shot of shots)
 		if (shot.lands === 'world' && !acStopped.has(shot))
-			hit('round', shot.to, 1, shot.travelMs, !!shot.tree, VERITECH.round);
+			hit('round', shot.to, 1, shot.travelMs, !!shot.tree);
 	for (const burst of step.missiles?.bursts ?? [])
 		if (burst.dumb) hit('dumbfire', burst.at);
-		// The Veritech's rounds and missiles at their share of full damage (#638); the dumbfire whole.
-		else if (!burst.onTarget) hit('missile', burst.at, 1, 0, false, VERITECH.missile);
+		else if (!burst.onTarget) hit('missile', burst.at);
 }
 /**
  * A driven car's collisions (#1343, core/drive): the shop window it ran into
@@ -2796,15 +2736,14 @@ function carryFelt(step: ReturnType<typeof stepRun>) {
 /** Since the last frame (#813): the cars that blew up, and the buildings' changes, for the frame's star and sound. */
 const carBlasts: Vec3[] = [];
 const ruinEvents: RuinEvent[] = [];
-const shotRuin = pickShotRuin(search);
-let shotRuinLanded = false;
+/** What the buildings did under MIA's freeze (#460): shown once the world runs on, if it does. */
+let ruinsHeld: RuinStep[] = [];
 /**
  * One fixed step of the destructible city (#813), `ms` of game time: its
- * glass, then the street as core stepped it (#2425), whose car blasts hit the
- * glass and the walls round them, then its buildings, whose fall is the run's
- * too. Nothing on frame time.
+ * glass, then the street and the buildings as core stepped them (#2425), the
+ * street's car blasts hitting the glass round them. Nothing on frame time.
  */
-function stepCity(ms: number, said: StreetStep | undefined) {
+function stepCity(ms: number, said: StreetStep | undefined, fell: RuinStep | undefined) {
 	const feet = run.foot?.position ?? null;
 	glassNow()?.step(ms);
 	// The lanterns swing on (#1056), view-only, on the step's clock.
@@ -2833,38 +2772,17 @@ function stepCity(ms: number, said: StreetStep | undefined) {
 	}
 	const ruins = ruinsNow();
 	if (!ruins) return;
-	const layout = cityHere()?.layout;
-	// `?shotruin=` (#1315, capture only): a building brought to a ruin stage on the
-	// first step, by the rounds a gun would land on its wall.
-	if (shotRuin && !shotRuinLanded && layout) {
-		shotRuinLanded = true;
-		const id =
-			shotRuin.building === 'near'
-				? nearestBuilding(layout, feet ?? run.craft.position)
-				: shotRuin.building;
-		const at = wallPoint(layout, id);
-		const n = at ? roundsTo(ruins.health(id), shotRuin.stage) : 0;
-		// Past the last leg (#1632): it comes down at once, as the shot's clock expects.
-		if (
-			shotRuin.stage === 'rumbling' ||
-			shotRuin.stage === 'falling' ||
-			shotRuin.stage === 'rubble'
-		)
-			ruins.ruins.waive(id);
-		for (let k = 0; k < n; k++) ruins.hit('round', at!);
-	}
-	const stepped = ruins.step(ms, feet);
+	if (fell) ruinsHeld.push(fell);
+	if (ms <= 0) return;
+	const events = ruinsHeld.flatMap((r) => r.events ?? []);
+	const torn = ruinsHeld.flatMap((r) => r.torn ?? []);
+	ruinsHeld = [];
+	ruins.step(run.ruins, { events, torn }, run.clock);
 	// The four damage stages' smoke and fire (#1632): render reacting to the step's events.
-	cityHere()?.ruinStages?.step(ms, stepped, ruins.ruins);
+	cityHere()?.ruinStages?.step(run.clock, events, ruins.ruins);
 	// Inside a hurt building (#1709): render reading the building the pilot's feet are in.
-	cityHere()?.ruinInside?.step(ms, stepped, ruins.ruins, feet, cameraFacing());
-	for (const e of stepped) {
-		if (e.kind === 'fall' && layout) {
-			const box = fallenBox(layout, e.building);
-			if (box) actOn({ kind: 'fell', building: e.building, box });
-		}
-		ruinEvents.push(e);
-	}
+	cityHere()?.ruinInside?.step(ms, events, ruins.ruins, feet, cameraFacing());
+	ruinEvents.push(...events);
 }
 /**
  * Ship hits outside (#743, core/city/shipHits): steps the timer by `dtMs`
@@ -2979,7 +2897,7 @@ function ruinEvent(kit: RuinKit, e: RuinEvent, ear: Vec3, feet: Vec3 | null) {
 	const record = attachmentsOf(layout);
 	const on = (m: Vec3) => record.carries(e.building, m);
 	marks.drop(on);
-	// The pilot inside killed, and what stood in it gone, was the step's (core/worldStep buildingDown).
+	// The pilot inside killed, and what stood in it gone, was the step's (core/city/ruinSim).
 	document.body.dataset['fallen'] = String(Number(document.body.dataset['fallen'] ?? 0) + 1);
 }
 /** The buildings whose rumble or fall (#1869) still shakes the view: named by their core events. */
@@ -3717,6 +3635,7 @@ function reset(again = false) {
 	cityHere()?.ruins?.reset();
 	cityHere()?.ruinStages?.reset();
 	cityHere()?.ruinInside?.reset();
+	ruinsHeld = [];
 	// Ceiling dust (#806): none left in the air.
 	cityHere()?.ceilingDust?.reset();
 	// The lanterns (#1056): every one still, and hung again.
@@ -4159,7 +4078,7 @@ engine.runRenderLoop(() => {
 		// on it (#701) or a rooftop doll set down beside (#1822). It chimes and flies its word;
 		// the pickup kit mirrors the run's picks for what it draws.
 		heardPickups(prev, step);
-		cityHere()?.foot?.protoculture?.mirror(run.collected ?? []);
+		cityHere()?.foot?.protoculture?.mirror(run.collected ?? [], run.ruins?.thrown);
 		if (step.reached) document.body.dataset['reached'] = step.reached.id;
 		// A window doll's glass (#1483): the fist went through it. Core broke the pane;
 		// the glass kit shatters and sounds it, the pane or two round the fist.
@@ -4505,8 +4424,7 @@ engine.runRenderLoop(() => {
 				boom(at, { size: BOOM_SIZE.dumbfire });
 				for (const p of blastPoints(at).slice(1)) boom(p, { size: BOOM_SIZE.missile });
 				engineSound.film.kill();
-				// The roof the beacon stands on never takes it (#927): the player's roof is safe.
-				blastHit?.('dumbfire', at, 1, 0, false, 1, run.beacon?.planted?.building ?? -1);
+				blastHit?.('dumbfire', at);
 				const ear = bodyAt(run);
 				const d = Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z);
 				// In a car (#1735), only a round landing within its blast of the car rocks the seat.
@@ -4647,7 +4565,7 @@ engine.runRenderLoop(() => {
 		}
 		// The destructible city moves on with the step (#813), after every hit it took:
 		// the glass due breaks, the cars due blow and the buildings due come down.
-		stepCity(worldStepMs(run, rules, collapseShotPlays()), step.street);
+		stepCity(worldStepMs(run, rules, collapseShotPlays()), step.street, step.ruins);
 		// Every pane the glass broke this step is the run's too (#2385): a missile's, a
 		// slam's, a car's, a wounded building's. Core decides where a round flies in.
 		const broke = glassNow()?.taken();

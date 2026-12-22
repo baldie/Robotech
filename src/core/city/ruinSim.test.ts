@@ -187,6 +187,7 @@ describe('buildings come down in the step (#2425)', () => {
 	});
 
 	it('its boxes come down with it for every ray and body, and stand again for a run it stands in', () => {
+		sim.stand(undefined, 0);
 		const was = top(id);
 		const sinking = felled(id, TO_FALL + RUIN.sinkS * 0.7).run;
 		sim.stand(sinking.ruins, sinking.clock);

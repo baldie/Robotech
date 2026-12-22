@@ -184,6 +184,7 @@ import {
 import type { WindowDoll } from './city/windowDolls';
 import type { Pickup, PickupKind } from './city/protoculture';
 import type { DollOpen, PickupSource } from './onfoot/protoculture';
+import { inReach } from './onfoot/pickupReach';
 import { nearBreach, type SpaceThrustTuning } from './guardian/space';
 import { floorAt, floorSpot, LEG_REACH, underFloor, type Floor } from './guardian/floor';
 import { clearLine, createAlert, noises, shotFrom, type Noise } from './guide/alert';
@@ -1576,6 +1577,8 @@ export function createRun(
 ): Run {
 	// Every prop of the city as a run finds it (#2425).
 	rules.street?.stand(undefined, 0);
+	// ...and every building standing (#454).
+	rules.ruins?.stand(undefined, 0);
 	// The run's own draws (#1980), in the page's order: its raid's seed, then its supplies.
 	let drawn = draw;
 	// `'chase'` (#392, the test start) is the arrival already over: level in the
@@ -1821,11 +1824,14 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 		return { run: { ...run, card: stepRunCard(run.card) }, contact: null, hit: null, held: 'card' };
 	// The city as this run left it (#2425): the boxes gone from it, the posts down.
 	rules.street?.stand(run.street, run.clock);
+	rules.ruins?.stand(run.ruins, run.clock);
 	const step = stepped(run, input, rules);
 	// What the pilot walked into or a hand closed on (#2425), on every path the step took.
 	const picked = step.over ? step : pickedUp(step, rules);
 	// Everything that hit the street this step has happened: it breaks (#2425).
-	return rules.street ? rules.street.step(run, picked, rules) : picked;
+	const broken = rules.street ? rules.street.step(run, picked, rules) : picked;
+	// ...and the buildings take theirs, the street's blasts with it, and come down (#454).
+	return rules.ruins ? rules.ruins.step(run, broken, rules) : broken;
 }
 
 /** The step, all but its pickups (`stepRun`). */
@@ -4019,9 +4025,14 @@ export function pickedUp(step: RunStep, rules: RunRules): RunStep {
 	// On foot (not driving, not on the tram): what the soles walk into.
 	const walking = playerModeOf(run) === 'foot' && !run.drive && !run.tramRide && !run.death.mia;
 	const feet = walking ? bodyAt(run) : null;
-	if (source && feet)
-		for (const p of source.within(feet.x, feet.y, feet.z))
+	if (source && feet) {
+		const { x, y, z } = feet;
+		// Nothing left in a building that came down (#531) but what its fall threw out.
+		const inside = source.within(x, y, z).filter((p) => !rules.ruins?.fallen(p.building));
+		const rubble = (run.ruins?.thrown ?? []).filter((p) => inReach(p, x, y, z));
+		for (const p of [...inside, ...rubble])
 			if (dollShown(run, p)) found.push({ id: p.id, kind: p.kind, at: { x: p.x, y: p.y, z: p.z } });
+	}
 	if (!found.length) return step;
 	let next = run;
 	const picked: PickedUp[] = [];
@@ -5719,7 +5730,7 @@ export function reachNow(run: Run, rules: RunRules): ReachTarget | null {
 		at.y - tuningAt(guardian.tuning, mode.stand, mode.park, mode.crouch ?? 0).footHeight;
 	// The hand full (#918): the discs stay on their shelves.
 	const tapes = heldBy(run, rules) ? [] : tapeTargets(run, rules);
-	const city = rules.reach?.targets(at, tuning.arm, dollOpen(run)) ?? [];
+	const city = rules.reach?.targets(at, tuning.arm, dollOpen(run), run.ruins?.thrown) ?? [];
 	const targets = tapes.length ? [...city, ...tapes] : city;
 	if (!targets.length) return null;
 	return reachOffer(
@@ -7081,7 +7092,14 @@ function foot(
 	// Out as far as a step can carry it: a strafe-jump chain has no top speed (#1008).
 	const reach = 2.5 + (Math.hypot(vx, vz) * STEP_MS) / 1000;
 	const boxes = [
-		...world.near(at.x, at.z, reach, at.y - 3, at.y + tuning.height + 3),
+		// A building sinking round them has no shell to them (#2425): they drop onto its pile.
+		...(rules.ruins?.open(world, at) ?? world).near(
+			at.x,
+			at.z,
+			reach,
+			at.y - 3,
+			at.y + tuning.height + 3
+		),
 		...solids,
 		// The passages' doors not open for this player (#1773): a shut leaf is a wall.
 		...(rules.spacy ? passageDoorBoxes(rules.spacy.hangars, run.spacy, at, reach) : []),

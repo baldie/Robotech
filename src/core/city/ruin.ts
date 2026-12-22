@@ -24,12 +24,13 @@
  *             burns, then smokes, then goes quiet, and stays for the run.
  *
  * Engine-free: the toughness, the hits, the clock and the rubble's shape as
- * plain numbers. render/city/ruinView.ts draws it; main.ts wires the hits.
+ * plain numbers. It is the run's own state (#2425, `Run.ruins`), hit and moved
+ * on by the step (core/city/ruinSim); render/city/ruinView.ts draws it.
  *
  * `health` is what #193's scorer reads to bring a building down on a player
  * inside it; the scorer itself is not built here.
  */
-import { seeded } from '../breach/random';
+import { drawFrom, seeded } from '../breach/random';
 import { box, type Box, type BoxSlope } from '../collision/proxy';
 import type { Vec3 } from '../math';
 import type { Building, CityLayout, Rect } from './layout';
@@ -710,46 +711,31 @@ export interface RuinState {
 export const ALL_STAND: RuinState = { hurt: {}, pending: [] };
 
 /**
- * The run's buildings: what each has left, and its stage. Times are seconds
- * on the fixed step's clock (render/city/ruinView sums the steps, #813).
+ * A run's buildings: what each has left, and its stage. Times are seconds on
+ * the run's clock.
+ *
+ * Everything the run changes is in `state` (#2425), one plain record replaced
+ * as it changes, so core/city/ruinSim stands this at any run's, and the
+ * renderer keeps one of its own to read (render/city/ruinView).
  */
 export class Ruins {
 	/** Each building's toughness, by its size. */
 	readonly max: readonly number[];
-	private readonly hp: number[];
+	/** The record this stands at: a run's (`Run.ruins`), or none hurt. */
+	state: RuinState = ALL_STAND;
 	/**
 	 * The buildings that never take harm (#1955, David: depots are
 	 * "underground bunkers basically"): every depot, unless `depotFall`.
 	 */
 	private readonly bunker: boolean[];
-	/** When it started to rumble, and fell; -Infinity for not yet. */
-	private readonly rumbleAt: number[];
-	private readonly fallAt: number[];
-	/** Whether its sink is over and it is rubble (#581). */
-	private readonly settled: boolean[];
-	private readonly wound: boolean[];
-	/** Its damage stage (#1632): 0 untouched, 1..4 DAMAGE_STAGES. */
-	private readonly level: number[];
-	/** When its last leg started (#1632); -Infinity for not yet. */
-	private readonly lastLegAt: number[];
-	/** The floor waived for it (a capture's `?shotruin=`): finished off, it rumbles at once. */
-	private readonly waived: boolean[];
-	/** When its next tremor is due, and the seeded picks of its gaps (#1632). */
-	private readonly tremorAt: number[];
-	private readonly tremorRnd: (() => number)[];
-	/** The buildings in their heavy stage or last leg, standing: the ones that shake. */
-	private readonly shaking = new Set<number>();
 	/** Whether the floor and the doubled toughness are on (#1632, `?ruinfloor=off` sim). */
 	readonly floor: boolean;
 	private readonly longSmoke: boolean;
 	/** Share of toughness left at which a building is `wounded`. */
 	readonly woundedShare: number;
-	/** Where each building's hits landed this run, the first HITS_KEPT (#626). */
-	private readonly landed: Vec3[][];
 	/** Counts the runs: a new one (`reset`) puts every building back as it was. */
 	private runs = 0;
 	private readonly grid = new Map<number, number[]>();
-	private pending: Pending[] = [];
 	private events: RuinEvent[] = [];
 
 	constructor(
@@ -761,18 +747,7 @@ export class Ruins {
 		this.woundedShare = floor ? RUIN_STAGES.wounded : RUIN.wounded;
 		const mul = floor ? RUIN_STAGES.hpMul : 1;
 		this.max = layout.buildings.map((b) => toughness(b, { mul }));
-		this.hp = [...this.max];
 		this.bunker = layout.buildings.map((b) => !depotFall && !!b.depot);
-		this.rumbleAt = this.max.map(() => -Infinity);
-		this.fallAt = this.max.map(() => -Infinity);
-		this.settled = this.max.map(() => false);
-		this.wound = this.max.map(() => false);
-		this.level = this.max.map(() => 0);
-		this.lastLegAt = this.max.map(() => -Infinity);
-		this.waived = this.max.map(() => false);
-		this.tremorAt = this.max.map(() => Infinity);
-		this.tremorRnd = this.max.map((_, id) => this.tremorSeed(id));
-		this.landed = this.max.map(() => []);
 		layout.buildings.forEach((b, id) => {
 			const f = footprintOf(b);
 			for (let cx = Math.floor(f.x0 / CELL); cx <= Math.floor(f.x1 / CELL); cx++)
@@ -783,6 +758,21 @@ export class Ruins {
 					else this.grid.set(k, [id]);
 				}
 		});
+	}
+
+	/** Building `id`'s record: one never hit, whole. */
+	private of(id: number): Hurt {
+		return this.state.hurt[id] ?? { hp: this.max[id]!, level: 0, hits: [] };
+	}
+
+	private set(id: number, change: Partial<Hurt>): void {
+		const { hurt } = this.state;
+		this.state = { ...this.state, hurt: { ...hurt, [id]: { ...this.of(id), ...change } } };
+	}
+
+	/** Every building hurt so far, by id. */
+	hurtIds(): number[] {
+		return Object.keys(this.state.hurt).map(Number);
 	}
 
 	/** Metres from `at` to the nearest of the building's parts (0 inside one). */
@@ -841,137 +831,139 @@ export class Ruins {
 		const near = this.near(at, none);
 		// A round, a slam: the one building it lands on, never the one across the street.
 		const hit = cause === 'round' || cause === 'slam' ? near.slice(0, 1) : near;
-		const out: number[] = [];
+		const sent: Pending[] = [];
 		for (const { id, d } of hit) {
-			if (id === spare || this.bunker[id] || this.rumbleAt[id]! > -Infinity) continue;
+			if (id === spare || this.bunker[id] || this.of(id).rumbleAt !== undefined) continue;
 			const fall = none > full ? Math.min(1, Math.max(0, (none - d) / (none - full))) : 1;
 			const damage = base * fall;
 			if (damage <= 0) continue;
-			this.pending.push({
+			sent.push({
 				at: now + delayS,
 				building: id,
 				damage,
 				where: { x: at.x, y: at.y, z: at.z }
 			});
-			out.push(id);
 		}
-		return out;
+		if (sent.length) this.state = { ...this.state, pending: [...this.state.pending, ...sent] };
+		return sent.map((p) => p.building);
 	}
 
 	/** Lands what is due by `now` and moves every building on through its stages. */
 	step(now: number): readonly RuinEvent[] {
 		this.events = [];
-		if (this.pending.length) {
-			const keep: Pending[] = [];
-			for (const p of this.pending) {
-				if (p.at > now) {
-					keep.push(p);
-					continue;
-				}
-				if (this.harm(p.building, p.damage, now, p.where)) {
-					const list = this.landed[p.building]!;
-					if (list.length < HITS_KEPT) list.push(p.where);
-				}
+		const { pending } = this.state;
+		if (pending.some((p) => p.at <= now)) {
+			this.state = { ...this.state, pending: pending.filter((p) => p.at > now) };
+			for (const p of pending) {
+				if (p.at > now || !this.harm(p.building, p.damage, now)) continue;
+				this.woundedBy(p.building, p.where);
+				const { hits } = this.of(p.building);
+				if (hits.length < HITS_KEPT) this.set(p.building, { hits: [...hits, p.where] });
+				if (this.of(p.building).hp <= 0 && this.floorOver(p.building, now))
+					this.startRumble(p.building, now);
 			}
-			this.pending = keep;
 		}
-		for (const id of this.shaking) {
-			if (this.rumbleAt[id]! > -Infinity) {
-				this.shaking.delete(id);
-				continue;
-			}
+		const ids = this.hurtIds();
+		for (const id of ids) {
+			const h = this.of(id);
+			// Its heavy stage or last leg, standing: it shakes.
+			if (h.tremorAt === undefined || h.rumbleAt !== undefined) continue;
 			// Finished off in its last leg: it comes down once the floor has held.
-			if (this.hp[id]! <= 0 && this.floorOver(id, now)) {
-				this.startRumble(id, now);
-				this.shaking.delete(id);
-				continue;
-			}
-			if (now >= this.tremorAt[id]!) {
+			if (h.hp <= 0 && this.floorOver(id, now)) this.startRumble(id, now);
+			else if (now >= h.tremorAt) {
 				this.events.push({ kind: 'tremor', building: id });
-				this.tremorAt[id] = now + this.tremorGap(id);
+				this.set(id, this.nextTremor(id, now));
 			}
 		}
-		this.rumbleAt.forEach((t, id) => {
-			if (t > -Infinity && this.fallAt[id] === -Infinity && now - t >= RUIN.rumbleS) {
-				this.fallAt[id] = t + RUIN.rumbleS;
-				this.events.push({ kind: 'fall', building: id });
-			}
-		});
-		this.fallAt.forEach((t, id) => {
-			if (t > -Infinity && !this.settled[id] && now - t >= RUIN.sinkS) {
-				this.settled[id] = true;
-				this.events.push({ kind: 'settle', building: id });
-			}
-		});
+		for (const id of ids) {
+			const { rumbleAt, fallAt } = this.of(id);
+			if (rumbleAt === undefined || fallAt !== undefined || now - rumbleAt < RUIN.rumbleS) continue;
+			this.set(id, { fallAt: rumbleAt + RUIN.rumbleS });
+			this.events.push({ kind: 'fall', building: id });
+		}
+		for (const id of ids) {
+			const { fallAt, settled } = this.of(id);
+			if (fallAt === undefined || settled || now - fallAt < RUIN.sinkS) continue;
+			this.set(id, { settled: true });
+			this.events.push({ kind: 'settle', building: id });
+		}
 		return this.events;
 	}
 
 	/** Harms it: false if it was already coming down. */
-	private harm(id: number, damage: number, now: number, where: Vec3): boolean {
-		if (this.rumbleAt[id]! > -Infinity) return false;
+	private harm(id: number, damage: number, now: number): boolean {
+		const was = this.of(id);
+		if (was.rumbleAt !== undefined) return false;
 		const max = this.max[id]!;
-		const hp = Math.max(0, this.hp[id]! - damage);
-		this.hp[id] = hp;
+		const hp = Math.max(0, was.hp - damage);
+		this.set(id, { hp });
 		// Its damage stages (#1632), each once and in order, however big the hit.
-		while (this.level[id]! < DAMAGE_STAGES.length) {
-			const stage = DAMAGE_STAGES[this.level[id]!]!;
+		for (let level = was.level; level < DAMAGE_STAGES.length; level++) {
+			const stage = DAMAGE_STAGES[level]!;
 			if (hp > max * RUIN_STAGES.share[stage]) break;
-			this.level[id]!++;
+			this.set(id, { level: level + 1 });
 			this.events.push({ kind: 'stage', building: id, stage });
-			if (stage === 'lastLeg') this.lastLegAt[id] = now;
+			if (stage === 'lastLeg') this.set(id, { lastLegAt: now });
 			if (stage === 'heavy' || stage === 'lastLeg') {
-				this.shaking.add(id);
-				this.tremorAt[id] = Math.min(this.tremorAt[id]!, now + this.tremorGap(id));
+				const next = this.nextTremor(id, now);
+				this.set(id, {
+					...next,
+					tremorAt: Math.min(this.of(id).tremorAt ?? Infinity, next.tremorAt)
+				});
 			}
 		}
-		if (!this.wound[id] && hp <= max * this.woundedShare) {
-			this.wound[id] = true;
-			this.events.push({ kind: 'wounded', building: id, where });
-		}
-		if (hp <= 0 && this.floorOver(id, now)) this.startRumble(id, now);
 		return true;
 	}
 
+	/** Badly hurt by the hit at `where`, if that is what it did: said once. */
+	private woundedBy(id: number, where: Vec3): void {
+		const { wound, hp } = this.of(id);
+		if (wound || hp > this.max[id]! * this.woundedShare) return;
+		this.set(id, { wound: true });
+		this.events.push({ kind: 'wounded', building: id, where });
+	}
+
 	private startRumble(id: number, now: number) {
-		this.rumbleAt[id] = now;
+		this.set(id, { rumbleAt: now });
 		this.events.push({ kind: 'rumble', building: id });
 	}
 
 	/** Whether its last leg has held as long as the floor asks (#1632): always, with the floor off. */
 	private floorOver(id: number, now: number): boolean {
-		return !this.floor || this.waived[id]! || now - this.lastLegAt[id]! >= RUIN_STAGES.floorS;
+		const { waived, lastLegAt } = this.of(id);
+		return (
+			!this.floor || !!waived || (lastLegAt !== undefined && now - lastLegAt >= RUIN_STAGES.floorS)
+		);
 	}
 
-	private tremorSeed(id: number): () => number {
-		return seeded(ruinSeed(this.layout.seed, id) + 1632);
-	}
-
-	/** Seconds to its next tremor: a seeded pick in its stage's range. */
-	private tremorGap(id: number): number {
-		const [lo, hi] = RUIN_STAGES.tremor[this.level[id]! >= 4 ? 'lastLeg' : 'heavy'];
-		return lo + (hi - lo) * this.tremorRnd[id]!();
+	/** Its next tremor: a seeded pick in its stage's range, and its place in the sequence after it. */
+	private nextTremor(id: number, now: number): { tremorAt: number; draws: number } {
+		const { level, draws = (ruinSeed(this.layout.seed, id) + 1632) >>> 0 } = this.of(id);
+		const [lo, hi] = RUIN_STAGES.tremor[level >= 4 ? 'lastLeg' : 'heavy'];
+		const { value, next } = drawFrom(draws);
+		return { tremorAt: now + lo + (hi - lo) * value, draws: next };
 	}
 
 	/** Its damage stage (#1632), or null while untouched. */
 	damageStage(id: number): DamageStage | null {
-		const n = this.level[id]!;
+		const n = this.of(id).level;
 		return n > 0 ? DAMAGE_STAGES[n - 1]! : null;
 	}
 
 	/** Seconds into its last leg (#1632), or null when not in it (or already coming down). */
 	lastLeg(id: number, now: number): number | null {
-		const t = this.lastLegAt[id]!;
-		return t > -Infinity && this.rumbleAt[id] === -Infinity ? now - t : null;
+		const { lastLegAt, rumbleAt } = this.of(id);
+		return lastLegAt !== undefined && rumbleAt === undefined ? now - lastLegAt : null;
 	}
 
 	/** A capture's `?shotruin=` (sim, capture only): building `id` comes down as soon as it is finished off. */
 	waive(id: number): void {
-		this.waived[id] = true;
+		this.set(id, { waived: true });
 	}
 
 	/** Where its hits have landed this run, the first HITS_KEPT, oldest first (#626). */
 	hits(id: number): readonly Vec3[] {
-		return this.landed[id]!;
+		return this.of(id).hits;
 	}
 
 	/** Which run this is: goes up by one at every `reset`. */
@@ -980,20 +972,16 @@ export class Ruins {
 	}
 
 	stage(id: number): RuinStage {
-		if (this.fallAt[id]! > -Infinity) return 'fallen';
-		if (this.rumbleAt[id]! > -Infinity) return 'rumbling';
-		return this.wound[id] ? 'wounded' : 'standing';
+		const { fallAt, rumbleAt, wound } = this.of(id);
+		if (fallAt !== undefined) return 'fallen';
+		if (rumbleAt !== undefined) return 'rumbling';
+		return wound ? 'wounded' : 'standing';
 	}
 
 	/** #193's read: what a building has left, and its stage. */
 	health(id: number): RuinHealth {
-		return {
-			hp: this.hp[id]!,
-			max: this.max[id]!,
-			stage: this.stage(id),
-			level: this.level[id]!,
-			wounded: this.woundedShare
-		};
+		const { hp, level } = this.of(id);
+		return { hp, max: this.max[id]!, stage: this.stage(id), level, wounded: this.woundedShare };
 	}
 
 	/** Whether it can never be harmed (#1955): a depot, unless `depotFall`. */
@@ -1003,23 +991,23 @@ export class Ruins {
 
 	/** Whether it stands: neither fallen nor coming down. */
 	standing(id: number): boolean {
-		return this.rumbleAt[id] === -Infinity;
+		return this.state.hurt[id]?.rumbleAt === undefined;
 	}
 
 	fallen(id: number): boolean {
-		return this.fallAt[id]! > -Infinity;
+		return this.state.hurt[id]?.fallAt !== undefined;
 	}
 
 	/** Seconds into its rumble (0 to RUMBLE_S), or null when not rumbling. */
 	rumbling(id: number, now: number): number | null {
-		const t = this.rumbleAt[id]!;
-		return t > -Infinity && this.fallAt[id] === -Infinity ? now - t : null;
+		const { rumbleAt, fallAt } = this.of(id);
+		return rumbleAt !== undefined && fallAt === undefined ? now - rumbleAt : null;
 	}
 
 	/** Seconds into its sink (0 to RUIN.sinkS), or null when not sinking (#581). */
 	sinking(id: number, now: number): number | null {
-		const t = this.fallAt[id]!;
-		return t > -Infinity && !this.settled[id] ? now - t : null;
+		const { fallAt, settled } = this.of(id);
+		return fallAt !== undefined && !settled ? now - fallAt : null;
 	}
 
 	/**
@@ -1028,15 +1016,18 @@ export class Ruins {
 	 * null when not.
 	 */
 	collapseClock(id: number, now: number): CollapseClock {
-		const fell = this.fallAt[id]!;
-		return { rumbleT: this.rumbling(id, now), fallT: fell > -Infinity ? now - fell : null };
+		const { fallAt } = this.of(id);
+		return {
+			rumbleT: this.rumbling(id, now),
+			fallT: fallAt !== undefined ? now - fallAt : null
+		};
 	}
 
 	/** Its pile now: burning, smoking, or quiet; null while it stands. */
 	phase(id: number, now: number): RubblePhase | null {
-		const t = this.fallAt[id]!;
-		if (t === -Infinity) return null;
-		const s = now - t;
+		const { fallAt } = this.of(id);
+		if (fallAt === undefined) return null;
+		const s = now - fallAt;
 		const long = this.longSmoke;
 		const burn = long ? RUIN_STAGES.burnS : RUIN.burnS;
 		const smoke = long ? RUIN_STAGES.smokeS : RUIN.smokeS;
@@ -1045,31 +1036,13 @@ export class Ruins {
 
 	/** The buildings fallen so far. */
 	fallenIds(): number[] {
-		const out: number[] = [];
-		this.fallAt.forEach((t, id) => {
-			if (t > -Infinity) out.push(id);
-		});
-		return out;
+		return this.hurtIds().filter((id) => this.fallen(id));
 	}
 
 	/** A new run: the city stands again (the layout is the run's, the damage is not). */
 	reset(): void {
-		this.max.forEach((m, id) => {
-			this.hp[id] = m;
-			this.rumbleAt[id] = -Infinity;
-			this.fallAt[id] = -Infinity;
-			this.settled[id] = false;
-			this.wound[id] = false;
-			this.level[id] = 0;
-			this.lastLegAt[id] = -Infinity;
-			this.waived[id] = false;
-			this.tremorAt[id] = Infinity;
-			this.tremorRnd[id] = this.tremorSeed(id);
-			this.landed[id] = [];
-		});
-		this.shaking.clear();
+		this.state = ALL_STAND;
 		this.runs++;
-		this.pending = [];
 		this.events = [];
 	}
 }

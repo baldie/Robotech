@@ -96,6 +96,21 @@ export function goldenView(run: Run) {
 		// The street's breakables (#2425): what is down, and what has left it. A city run's only.
 		...(run.street
 			? { street: { down: Object.keys(run.street.breaks.down), gone: run.street.breaks.gone } }
+			: {}),
+		// The buildings that come down (#2425): each one hurt, how badly, and what lies on the rubble.
+		...(run.ruins
+			? {
+					ruins: {
+						hurt: Object.entries(run.ruins.buildings.hurt).map(([id, h]) => [
+							Number(id),
+							r3(h.hp),
+							h.level,
+							h.fallAt !== undefined
+						]),
+						torn: run.ruins.tears.torn,
+						thrown: run.ruins.thrown.map((p) => p.id)
+					}
+				}
 			: {})
 	};
 }

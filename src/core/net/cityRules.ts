@@ -85,7 +85,7 @@ export interface CityBuilt {
 	readonly base?: RunRules;
 	/**
 	 * The page's foot world (#222): the same city, with what the street's
-	 * breakables and its ruins do to it on top (render/city/biome `standing`).
+	 * breakables and its ruins do to it on top (`standingCity`).
 	 * Absent, the rules build their own as the city stands (core/city/simFoot).
 	 */
 	readonly foot?: FootWorld | null;
@@ -101,12 +101,6 @@ export interface CityBuilt {
 	 * with none. Absent, the rules make their own (core/city/simFoot).
 	 */
 	readonly protoculture?: Protoculture | null;
-	/**
-	 * Which buildings have fallen (#454): reach skips them, their protoculture
-	 * on the rubble or buried. The page's ruin kit, a render kit still (#813);
-	 * absent, none has.
-	 */
-	readonly fallen?: (building: number) => boolean;
 	/**
 	 * The learned minds' code (#627), once its chunk is in; only with
 	 * `?regultai=off`. Absent or null, the rules roam alone.
@@ -127,14 +121,13 @@ export interface CityBuilt {
  *
  * On foot and what hangs off it (#835 slice 6): the pilot's world, the
  * cassette, repair, the hand and the beacon, from the city's layout and the
- * query, with Guardian's on-foot code. The page hands in its own foot world,
- * which the ruins change as it breaks, and the street's breakables (#2425),
- * which every city steps in core; a server makes both.
+ * query, with Guardian's on-foot code. The page hands in its own foot world
+ * and the street's breakables (#2425); a server makes both. What the street
+ * and the buildings do to either is core's.
  *
  * Reach (#701) and the learned minds (#627) with their alarm list (#835
- * slice 7): the page hands in its protoculture, its fallen buildings and the
- * minds' code; a server built from the data reads its own protoculture in a
- * city that stands, and roams by the rules (it does not load the minds'
+ * slice 7): the page hands in its protoculture and the minds' code; a server
+ * built from the data reads its own protoculture, and roams by the rules (it does not load the minds'
  * chunk). The alarms are the street's own.
  */
 export function buildCityRules(
@@ -156,6 +149,8 @@ export function buildCityRules(
 	const seeds = supplyIndex(data.supplySeed);
 	// The street's breakables (#2425): cars, poles, trees and crates, stepped with the run.
 	const street = built.street === undefined ? streetOf(sim, search, data.lowPower) : built.street;
+	// The buildings that come down (#454, #2425): the city's own, the page's and a server's alike.
+	const ruins = ruinsOf(sim, search);
 	const place = supplyPlacer(sim, search);
 	const death = pickDeath(search);
 	// The parked Veritech and its spare (#451): with death on only.
@@ -248,13 +243,13 @@ export function buildCityRules(
 		meters: pickMeters(search),
 		// The supplies that fill them (#443), new spots every run.
 		supplies: pickMeters(search) ? { place: (n: number) => place(draw(n)) } : null,
-		...footRules(data, code, sim, built, street),
+		...footRules(data, code, sim, built, street, ruins),
 		street,
-		ruins: ruinsOf(sim, search),
+		ruins,
 		death,
 		// Battloid reaches in (#701): the city's protoculture, through its windows
 		// and doors and off its rubble. Minmei's tape is the run's own.
-		reach: reachRules(data, sim, built),
+		reach: reachRules(data, sim, built, ruins),
 		// Protoculture (#361, #2425): what the pilot walks into, picked up on the step.
 		pickups: pickupRules(data, sim, built),
 		// The U.N. Spacy hangars (#1258, #1771: one under every depot): the player's own lift at
@@ -285,7 +280,8 @@ export function buildCityRules(
 
 type CityReach = NonNullable<RunRules['reach']> | null;
 
-const finders = new WeakMap<Protoculture, ReachFinder>();
+/** One finder a protoculture and its city's ruins: null for a city whose buildings stand. */
+const finders = new WeakMap<Protoculture, Map<RuinSim | null, ReachFinder>>();
 
 /**
  * The protoculture's pickups in `sim` (#361, #2425): the page's, or the
@@ -310,7 +306,12 @@ function pickupRules(
  * protoculture, kept. Null without Guardian's reach, on foot (no buildings
  * to walk into, no protoculture) or protoculture (`?protoculture=off`).
  */
-function reachRules(data: CityRulesData, sim: CitySim, built: CityBuilt): CityReach {
+function reachRules(
+	data: CityRulesData,
+	sim: CitySim,
+	built: CityBuilt,
+	ruins: RuinSim | null
+): CityReach {
 	const { search } = data;
 	if (!data.guardian?.reach || !pickFoot(search) || !pickProtoculture(search)) return null;
 	const source =
@@ -318,11 +319,12 @@ function reachRules(data: CityRulesData, sim: CitySim, built: CityBuilt): CityRe
 			? built.protoculture
 			: simProtoculture(sim, search, data.lowPower);
 	if (!source) return null;
-	const fallen = built.fallen ?? (() => false);
-	let targets = finders.get(source);
-	if (!targets) {
-		finders.set(source, (targets = createReachFinder(sim.layout, () => source, fallen)));
-	}
+	// Nothing to reach in for in a building the run felled: it is on the rubble or buried.
+	const fallen = ruins?.fallen ?? (() => false);
+	let made = finders.get(source);
+	if (!made) finders.set(source, (made = new Map()));
+	let targets = made.get(ruins);
+	if (!targets) made.set(ruins, (targets = createReachFinder(sim.layout, () => source, fallen)));
 	// Window dolls (#1483, on for all since #1778): the ones still behind their glass, by the
 	// run's word (#2425), in a building still standing (#1619): a fallen one's doll is on its rubble.
 	return {
@@ -344,14 +346,15 @@ function footRules(
 	code: GuardianCode | null,
 	sim: CitySim,
 	built: CityBuilt,
-	street: StreetSim | null
+	street: StreetSim | null,
+	ruins: RuinSim | null
 ): FootRules {
 	const { search } = data;
 	const pilot = data.guardian && pickFoot(search) ? (code?.foot ?? null) : null;
 	if (!pilot)
 		return { foot: null, cassette: null, repair: null, hand: null, beacon: null, drive: null };
 	const whole = built.foot ? null : simFootWorld(sim, search, data.lowPower);
-	const world = built.foot ?? street?.standing(whole!) ?? whole!;
+	const world = built.foot ?? standingCity(whole!, street, ruins);
 	const tramRide = pickTramRide(search);
 	const hand = handEnabled(search);
 	const shops = cassetteSites(sim.layout);
@@ -430,6 +433,19 @@ export function streetOf(sim: CitySim, search: string, lowPower: boolean): Stree
 }
 
 const ruinSims = new WeakMap<CitySim, Map<string, RuinSim | null>>();
+
+/**
+ * `world` with what the run's street and buildings have done to it (#2425): the
+ * page's foot world and a server's, the same way.
+ */
+export function standingCity(
+	world: FootWorld,
+	street: StreetSim | null,
+	ruins: RuinSim | null
+): FootWorld {
+	const broken = (w: FootWorld) => street?.standing(w) ?? w;
+	return ruins?.standing(world, broken) ?? broken(world);
+}
 
 /** `sim`'s buildings that come down (#2425): made once a city and query. */
 export function ruinsOf(sim: CitySim, search: string): RuinSim | null {
