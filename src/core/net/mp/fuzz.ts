@@ -74,7 +74,10 @@ function pose(random: Random): Pose {
 		qw: Math.cos(h),
 		...(parked && { parked }),
 		// Sat in a car (#2489), now and then.
-		...(body === 'pilot' && chance(random, 0.4) && { car: { ...carState(random), seat: 'driver' } })
+		...(body === 'pilot' &&
+			chance(random, 0.4) && {
+				car: { ...carState(random), seat: pick(random, ['driver', 'passenger'] as const) }
+			})
 	};
 }
 
@@ -226,8 +229,9 @@ function places(root: { value: unknown }): Node[] {
 /** Names no message has, among them the object prototype's own. */
 const FOREIGN_KEYS = ['zz', 'constructor', 'toString', '__proto__', 'valueOf', 'hasOwnProperty'];
 
-/** Fields a hello may leave out (#1753: its city seed). */
-const OPTIONAL_KEYS: readonly string[] = ['seed'];
+/** Fields a message or a pose may go without: a hello's city seed (#1753), the cars (#2489), a pose's parked craft and car. */
+const optional = (o: Record<string, unknown>): readonly string[] =>
+	o['kind'] === 'hello' ? ['seed'] : 'body' in o ? ['parked', 'car'] : 'kind' in o ? ['cars'] : [];
 
 /** Gives `o` an own property `key`, `__proto__` included (plain assignment would set the prototype). */
 const define = (o: object, key: string, value: unknown) =>
@@ -264,8 +268,8 @@ function breakValue(random: Random, value: unknown): unknown {
 			case 1:
 				return define(copy, pick(random, FOREIGN_KEYS), pick(random, [1, 'x', null, {}]));
 			case 2: {
-				// Leaving out a field a message may go without (the hello's seed) breaks nothing.
-				const needed = keys.filter((k) => !(copy['kind'] === 'hello' && OPTIONAL_KEYS.includes(k)));
+				// Leaving out a field it may go without breaks nothing.
+				const needed = keys.filter((k) => !optional(copy).includes(k));
 				if (needed.length === 0) return [];
 				delete copy[pick(random, needed)];
 				return copy;

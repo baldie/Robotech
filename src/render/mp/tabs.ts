@@ -22,7 +22,13 @@ import type { Vec3 } from '../../core/math';
 import { seatSpot } from '../../core/drive/drive';
 import type { RunAct } from '../../core/net/acts';
 import type { InputRecord } from '../../core/net/messages';
-import { carId, drawnCars, type CarWorld } from '../../core/net/mp/cars';
+import {
+	carId,
+	drawnCars,
+	seatedRemotes,
+	type CarWorld,
+	type OwnCar
+} from '../../core/net/mp/cars';
 import {
 	createMpClient,
 	type ChatLine,
@@ -85,8 +91,12 @@ export interface MpTabs {
 	 * cars the others moved or drive, to apply to it; null for nothing.
 	 */
 	cars(run: Cars, stock: Stock): RunAct | null;
-	/** Each frame: the run's moved cars, one another player drives where they are drawn at `nowMs` (#2489). */
-	drawnCars(nowMs: number, cars: Cars['cars'], stock: Stock): Cars['cars'];
+	/**
+	 * Each frame, before `draw` and `players`: the run's moved cars, one another
+	 * player drives where they are drawn at `nowMs` (#2489). `own` is the car this
+	 * page's pilot sits in, as it is drawn: whoever shares it is drawn in it (#2490).
+	 */
+	drawnCars(nowMs: number, cars: Cars['cars'], stock: Stock, own: OwnCar | null): Cars['cars'];
 	/**
 	 * Each frame: the other players drawn at render time `nowMs`, as `sight`
 	 * allows (#1771: nobody below in a hangar, and nobody at all from below).
@@ -315,8 +325,14 @@ export function startMpTabs(
 	addEventListener('pagehide', () => client?.close());
 	/** Where the player's craft is, and the tick: the scripted seats fly round it. */
 	const player = { x: 0, y: 0, z: 0, tick: 0 };
+	/** The city's drivable cars, as the last step had them (#2489). */
+	let parked: CarWorld['stock'] = [];
+	/** The car this page's own pilot sits in, as this frame draws it (#2490). */
+	let ownCar: OwnCar | null = null;
 	const remotesAt = (nowMs: number): readonly RemotePlayer[] =>
-		scripted ? ghostRemotes(ghosts, player, player.tick) : (client?.remotes(nowMs) ?? []);
+		scripted
+			? ghostRemotes(ghosts, player, player.tick)
+			: seatedRemotes(client?.remotes(nowMs) ?? [], ownCar, parked);
 	const craft = CRAFTS[PLAYER_CRAFT];
 	const a = craft.alignment;
 	// The relay starts at once; each body draws once its model is in.
@@ -371,8 +387,7 @@ export function startMpTabs(
 		};
 	});
 	// The pilot on foot (remotePilot.ts): a remote view in the seat's colour (#1737).
-	/** The city's drivable cars, as the last step had them, and where in one its pilot sits (#2489). */
-	let parked: CarWorld['stock'] = [];
+	/** Where in a car its pilot sits (#2489). */
 	const seatOf: SeatOf = (car) => {
 		const of = parked[carId(parked, car.key) ?? -1];
 		return of ? { seat: car.seat, ...seatSpot(of, car.seat) } : null;
@@ -431,7 +446,8 @@ export function startMpTabs(
 			if (!client || !stock) return null;
 			return client.carsAct({ drive: run.drive, cars: run.cars, stock });
 		},
-		drawnCars(nowMs, cars, stock) {
+		drawnCars(nowMs, cars, stock, own) {
+			ownCar = own;
 			if (!client || !stock || !cars?.length || host?.link.open === false) return cars;
 			return drawnCars(cars, client.remotes(nowMs), stock);
 		},

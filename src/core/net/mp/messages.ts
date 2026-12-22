@@ -21,9 +21,11 @@ import type { Press } from '../messages';
  * `stance`, which a version 7 room refuses at the door.
  * 9 (#2244): a pose and a parked craft carry `park`, the Guardian's planted
  * stance, and a snapshot packs it. 10 (#2489): a pilot's pose may carry the
- * car they sit in, and inputs and snapshots the cars nobody drives.
+ * car they sit in, and inputs and snapshots the cars nobody drives. 11 (#2490):
+ * two seats a car. The shape is 10's, but a version 10 page would put its
+ * driver out for a passenger.
  */
-export const MP_VERSION = 10;
+export const MP_VERSION = 11;
 
 /** A seat's id in its room: 1, 2, ... in join order, never reused while the room lives. */
 export type SeatId = number;
@@ -60,7 +62,7 @@ export interface ParkedCraft {
  */
 export interface CarRide {
 	readonly key: number;
-	/** The seat they sit in (#1333). One seat a car today: whoever holds it, holds the car. */
+	/** The seat they sit in (#1333), one player each (#2490): the driver has the car, or a passenger left alone in it. */
 	readonly seat: 'driver' | 'passenger';
 	/** Its body's lean and the ground's tilt together (rad), and its lift (m). */
 	readonly pitch: number;
