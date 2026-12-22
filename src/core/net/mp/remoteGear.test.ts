@@ -132,4 +132,15 @@ describe("another player's gear from their poses (#2501)", () => {
 		const banked = { qx: 0, qy: 0, qz: Math.sin(0.2), qw: Math.cos(0.2) };
 		expect(play(createRemoteGear(), flight({ z: 0 }, 25, 2, banked))).toEqual(UP);
 	});
+
+	it('landed while this page looked away, it is down, not frozen (#2564)', () => {
+		const gear = createRemoteGear();
+		play(gear, flight({ z: 140 }, 200, 1));
+		// Five seconds on, a few hundred metres off: stopped on the street.
+		expect(play(gear, flight({ z: 0 }, 3, 1, {}, 360, 500))).toEqual(DOWN);
+	});
+
+	it('first seen waiting on a lift, the shaft open under it here, it is down (#2564)', () => {
+		expect(play(createRemoteGear(), flight({ z: 0 }, 16.5, 1))).toEqual(DOWN);
+	});
 });
