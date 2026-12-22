@@ -610,10 +610,13 @@ export function hangarPose(h: SpacyHangar, lift: LiftPose | null) {
  * shaft or over the hall's plan (2 m round it). Over it from anywhere else the
  * street hides the hall, so it is off; from anywhere in the hall or the shaft
  * it is on, and its faces draw both sides, never culled on their bounds.
+ * With the lift's door `open`, an eye over the shaft above the street sees the
+ * hall down it too (#2419: the camera overhead on the ride).
  */
-export function hallShown(h: SpacyHangar, eye: Vec3): boolean {
-	if (eye.y >= h.ground - SPACY_LOOK.below) return false;
+export function hallShown(h: SpacyHangar, eye: Vec3, open = false): boolean {
 	const inShaft = eye.x > h.pad.x0 && eye.x < h.pad.x1 && eye.z > h.pad.z0 && eye.z < h.pad.z1;
+	if (open && inShaft) return true;
+	if (eye.y >= h.ground - SPACY_LOOK.below) return false;
 	const r = h.hall;
 	return inShaft || (eye.x > r.x0 - 2 && eye.x < r.x1 + 2 && eye.z > r.z0 - 2 && eye.z < r.z1 + 2);
 }
@@ -848,7 +851,8 @@ export function createSpacyHangarView(
 			if (pose.deckShown) makeDeck();
 			// Down the passage (#1773), below the hall's ceiling, the hall shows through its exit.
 			const showHall =
-				hallShown(h, eye) || (!!pass && eye.y < h.ceiling && passageShown(pass, h.ground, eye));
+				hallShown(h, eye, door > 0.01) ||
+				(!!pass && eye.y < h.ceiling && passageShown(pass, h.ground, eye));
 			if (passage && pass) {
 				const on = showHall || passageShown(pass, h.ground, eye);
 				if (on !== passageOn) {
