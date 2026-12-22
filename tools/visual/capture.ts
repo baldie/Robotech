@@ -18,6 +18,7 @@ import {
 import { readTouchControls, touchLayoutProblems } from './touchLayout.ts';
 import { noCard } from './noCard.ts';
 import { answerRelay } from '../release/relay.ts';
+import { UNDRAWN } from './undrawn.ts';
 
 /** What the menu's build line reads in every shot (#936). */
 export const FIXED_BUILD_LABEL = 'Build 412 · Dec 12 02:41';
@@ -225,6 +226,8 @@ export interface Captured {
 	 * capped at BACKDROP_WAIT_MS on a timeout (#1692: the margin, in the report).
 	 */
 	propsMs?: number;
+	/** The waits that ran out with their load still going, also in `errors`; empty when the scene was whole. */
+	unsettled: string[];
 }
 
 /** What `npm run shot` (#1315) asks of a capture beyond the visual check's. */
@@ -238,6 +241,13 @@ export interface CaptureOptions {
 	probe?: string;
 	/** True drops the reduced-motion preference (`npm run shot -- --motion`, #2277); reduce by default. */
 	motion?: boolean;
+	/**
+	 * True draws no frame and takes no screenshot (undrawn.ts, #2593): `png` is
+	 * empty and a strip is refused. For a `probe` that reads the scene.
+	 */
+	undrawn?: boolean;
+	/** How long each load the capture waits on may take, in ms (default BACKDROP_WAIT_MS). */
+	settleMs?: number;
 }
 
 export async function capture(
@@ -247,6 +257,7 @@ export async function capture(
 	timeoutMs = shotDeadlineMs(shot),
 	opts: CaptureOptions = {}
 ): Promise<Captured> {
+	if (opts.undrawn && opts.strip?.length) throw new Error('An undrawn capture has no strip');
 	const device = profileOptions(shot.device ?? 'desktop');
 	const context = await browser.newContext({
 		...device,
@@ -254,6 +265,12 @@ export async function capture(
 		reducedMotion: opts.motion ? 'no-preference' : 'reduce'
 	});
 	const errors: string[] = [];
+	const unsettled: string[] = [];
+	const settleMs = opts.settleMs ?? BACKDROP_WAIT_MS;
+	const late = (what: string, risk: string) => {
+		unsettled.push(what);
+		errors.push(`${what} not settled after ${settleMs} ms: the shot may ${risk}`);
+	};
 	try {
 		const page = await context.newPage();
 		page.on('console', (m) => {
@@ -261,6 +278,7 @@ export async function capture(
 		});
 		page.on('pageerror', (e) => errors.push(e.message));
 		if (!shot.locked) await page.addInitScript(UNLOCK_DEVICE);
+		if (opts.undrawn) await page.addInitScript(UNDRAWN);
 		// The title's world list (#2258): a fixed relay answer, the same every run.
 		await answerRelay(page);
 		// Paused from the first script on: no frame renders until stepped.
@@ -269,29 +287,21 @@ export async function capture(
 		// The game's own frames, not the biome card's black, unless the shot asks for the card (#2021).
 		await page.goto(`${baseUrl}?${noCard(shot.query ?? '')}`, { waitUntil: 'load' });
 		const deadline = Date.now() + timeoutMs;
-		if (!(await waitForBackdrop(page))) {
-			errors.push(
-				`backdrop not settled after ${BACKDROP_WAIT_MS} ms: the shot may catch it loading`
-			);
-		}
+		if (!(await waitForBackdrop(page, settleMs))) late('backdrop', 'catch it loading');
 		// Macross City's prop kits (#318) load after the city: wait for them too.
 		let propsMs: number | undefined;
 		if (/(^|&)biome=city(&|$)/.test(shot.query ?? '')) {
 			const waited = Date.now();
-			const settled = await waitForFlag(page, CITY_PROPS_SETTLED);
+			const settled = await waitForFlag(page, CITY_PROPS_SETTLED, settleMs);
 			propsMs = Date.now() - waited;
-			if (!settled)
-				errors.push(`city props not settled after ${BACKDROP_WAIT_MS} ms: the shot may miss them`);
+			if (!settled) late('city props', 'miss them');
 		}
 		await page.locator('#scene').focus();
 		const breachAt = breachWaitFrame(shot);
 		if (breachAt !== null) {
 			await stepTo(page, breachAt, deadline, shot.frameMs);
-			if (!(await waitForFlag(page, BREACH_SETTLED))) {
-				errors.push(
-					`breach not settled after ${BACKDROP_WAIT_MS} ms: the shot may catch its placeholder`
-				);
-			}
+			if (!(await waitForFlag(page, BREACH_SETTLED, settleMs)))
+				late('breach', 'catch its placeholder');
 		}
 		const strip: Buffer[] = [];
 		const stripAt = [...(opts.strip ?? [])].filter((f) => f < shot.frame && f > (breachAt ?? 0));
@@ -366,7 +376,9 @@ export async function capture(
 			}
 		}
 		await reach(shot.frame);
-		const png = await snap();
+		// Nothing was drawn, so there is no picture to wait for. That wait is what
+		// timed out at random when the last frame was still drawn (#2614).
+		const png = opts.undrawn ? Buffer.alloc(0) : await snap();
 		const said = (await page.evaluate('({ ...document.body.dataset })')) as Record<string, string>;
 		const layout =
 			shot.device === 'phone' ? touchLayoutProblems(await readTouchControls(page)) : [];
@@ -377,6 +389,7 @@ export async function capture(
 			strip,
 			said,
 			layout,
+			unsettled,
 			...(opts.probe ? { probed } : {}),
 			...(propsMs !== undefined ? { propsMs } : {})
 		};

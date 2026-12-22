@@ -332,8 +332,8 @@ describe('the cost', () => {
 		// render/city/build.test: the heaviest of seeds 0-39 is 436,175 (desktop) and 232,561 (low power), with #670's hold dressing.
 		expect(436_175 + worstTriangles(false)).toBeLessThan(450_000);
 		expect(232_561 + worstTriangles(true)).toBeLessThan(300_000);
-		expect(worstTriangles(false)).toBe(9_068); // 64 glitter flakes to the loot beams (#556), 136 to the hold (#670), 48 to the wreck scorch (#788), 64 to the hop cracks (#804), 16 to the ceiling dust (#806), 24 to the car exhaust (#1334), 96 to the damaged cars’ smoke (#1497), 192 to the damaged buildings' stages (#1632), 128 to the smoke inside them (#1709), 28 to the last leg's soot (#1710), 48 to the underground ceilings' dust (#2460)
-		expect(worstTriangles(true)).toBe(5_150); // 26 glitter flakes to the damaged buildings' stages (#1632), 48 to the smoke inside them (#1709), 12 to the last leg's soot (#1710), 20 to the underground ceilings' dust (#2460)
+		expect(worstTriangles(false)).toBe(8_988); // 64 glitter flakes to the loot beams (#556), 136 to the hold (#670), 48 to the wreck scorch (#788), 64 to the hop cracks (#804), 16 to the ceiling dust (#806), 24 to the car exhaust (#1334), 96 to the damaged cars’ smoke (#1497), 192 to the damaged buildings' stages (#1632), 128 to the smoke inside them (#1709), 28 to the last leg's soot (#1710), 48 to the underground ceilings' dust (#2460), 80 to the air rushing out of a raid's hole (#2583)
+		expect(worstTriangles(true)).toBe(5_134); // 26 glitter flakes to the damaged buildings' stages (#1632), 48 to the smoke inside them (#1709), 12 to the last leg's soot (#1710), 20 to the underground ceilings' dust (#2460), 16 to the air rushing out of a raid's hole (#2583)
 	});
 });
 
