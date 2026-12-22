@@ -148,9 +148,19 @@ describe('the blackout reaches the signals (#2406)', () => {
 		expect(blackout.cutAt(near, SIGNALS.lampSpacingM)).toBeUndefined();
 	});
 
+	it('a second pole the first one fed cuts the signals near it too (#2543)', () => {
+		const a = at(UTILITY_POLE_ITEM, 0, 0);
+		const b = at(UTILITY_POLE_ITEM, 40, 0);
+		const s = at('megaprops/signal', 80, 0, Math.PI / 2);
+		const blackout = new Blackout([a, b, s]);
+		blackout.trip(a, 0);
+		expect(blackout.cutAt(s, SIGNALS.lampSpacingM)).toBeUndefined();
+		blackout.trip(b, 5000);
+		expect(blackout.cutAt(s, SIGNALS.lampSpacingM)).toBeGreaterThan(5000);
+	});
+
 	it('takes the earliest of two pops', () => {
 		const a = at(UTILITY_POLE_ITEM, 0, 0);
-		// Further apart than a pole feeds, so each pops (a pole a pop has darkened never does).
 		const b = at(UTILITY_POLE_ITEM, BLACKOUT.reach + 10, 0);
 		const s = at('megaprops/signal', 50, 0, Math.PI / 2);
 		const blackout = new Blackout([a, b, s]);
