@@ -21,12 +21,12 @@ const options = { lowPower: false, reducedMotion: false };
  * Builds the breach against a WebGL context whose real attributes say whether
  * it got a stencil buffer, then puts NullEngine's own context back for drawing.
  */
-function build(look: 'torn' | 'box', stencil = true, doors = false) {
+function build(look: 'torn' | 'box', stencil = true, doors = false, reducedMotion = false) {
 	const holder = engine as unknown as { _gl: unknown };
 	const own = holder._gl;
 	holder._gl = { getContextAttributes: () => ({ stencil }) };
 	try {
-		return createBreach(scene, look, { ...options, doors });
+		return createBreach(scene, look, { ...options, reducedMotion, doors });
 	} finally {
 		holder._gl = own;
 	}
@@ -237,5 +237,20 @@ describe('the breach effects inside the city (#253 review)', () => {
 
 	it('the plain plane has none, and takes the call', () => {
 		expect(() => build('box').effects(false)).not.toThrow();
+	});
+});
+
+describe('the breach sparks under reduced motion (#2511)', () => {
+	it('the tear gives no flash, so the steady trickle is left running', () => {
+		const { center: c, normal: n } = SDF1_BREACH;
+		new FreeCamera('eye', new Vector3(c.x + n.x * 200, c.y + n.y * 200, c.z + n.z * 200), scene);
+		const view = build('torn', true, false, true);
+		scene.render();
+		view.burst();
+		scene.render();
+		const sparks = scene.particleSystems.find((p) => p.name === 'Breach sparks')!;
+		// A manual count other than -1 makes Babylon ignore emitRate for good.
+		expect(sparks.manualEmitCount).toBe(-1);
+		expect(sparks.emitRate).toBeGreaterThan(0);
 	});
 });
