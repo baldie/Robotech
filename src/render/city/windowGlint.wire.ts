@@ -9,7 +9,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import { WINDOW_WARM_MS } from '../../core/city/windowDolls';
 import { dollsShown, glintsNow } from '../../core/guardian/windowCut';
 import type { Vec3 } from '../../core/math';
-import { dollNew, roofDollsOut, type Run, type RunRules } from '../../core/run';
+import { dollNew, dollOpen, roofDollsOut, type Run, type RunRules } from '../../core/run';
 import type { Pickup } from '../../core/city/protoculture';
 import { DOLLS, dollScale } from '../../core/economy/dolls';
 import { isLowPower } from '../devices/phone';
@@ -60,7 +60,7 @@ export function wireWindowGlint(deps: WindowGlintWireDeps) {
 			for (const tag of r.dolls.fresh) {
 				if (!tag.endsWith('.i')) continue;
 				for (const p of found.known(Number(tag.split('.')[0])) ?? [])
-					if (p.kind !== 'roof' && dollNew(r, rr, p) && !found.collected.has(p.id))
+					if (p.kind !== 'roof' && dollNew(r, rr, p) && !r.collected?.includes(p.id))
 						out.push({ x: p.x, y: p.y + 0.95, z: p.z, scale: dollScale(p.id, true) });
 			}
 		// The rooftop dolls out, for a headless check and the shot (#1822).
@@ -123,7 +123,7 @@ export function wireWindowGlint(deps: WindowGlintWireDeps) {
 			}
 			return;
 		}
-		const glints = dollGlints(windows ? glintsNow(run(), rules()) : [], drawn.eye);
+		const glints = dollGlints(windows ? glintsNow(run(), rules(), dollOpen(run())) : [], drawn.eye);
 		const reach = run().mode?.reach;
 		// Grabbed: the doll comes from its spot, out through the broken pane, to the fist over the pull.
 		let held: Vec3 | null = null;
@@ -155,7 +155,10 @@ export function wireWindowGlint(deps: WindowGlintWireDeps) {
 		const up = Vector3.Cross(forward, right).normalize();
 		windowGlintView.frame(
 			glints,
-			[...(windows ? dollsShown(run(), rules()) : []), ...roofDollsDrawn(drawn.eye)],
+			[
+				...(windows ? dollsShown(run(), rules(), dollOpen(run())) : []),
+				...roofDollsDrawn(drawn.eye)
+			],
 			held,
 			dtMs,
 			eye,

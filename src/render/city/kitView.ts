@@ -25,7 +25,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import '@babylonjs/core/Shaders/ShadersInclude/instancesDeclaration';
 import '@babylonjs/core/Shaders/ShadersInclude/instancesVertex';
 import '@babylonjs/loaders/glTF/2.0/index.js';
-import { carTint, isPaintedItem, paintTags } from '../../core/city/carPaint';
+import { carTint, isCarItem, isPaintedItem, paintTags } from '../../core/city/carPaint';
 import type { Placement } from '../../core/city/dressing';
 import {
 	kitOverlay,
@@ -315,7 +315,8 @@ export function propMaterial(
 	slotTint = false,
 	shaded = false,
 	charred = false,
-	glass = false
+	glass = false,
+	carRoof = false
 ): ShaderMaterial {
 	const rig = shaded ? rigOf(scene) : null;
 	const mode = rig?.mode ?? 'off';
@@ -340,6 +341,8 @@ export function propMaterial(
 				...(slotTint ? ['#define SLOT_TINT'] : []),
 				...(charred ? ['#define CHAR'] : []),
 				...(glass ? ['#define GLASS'] : []),
+				// A car's up-facing paint glints (#2415); other tinted kits (building trim) never.
+				...(carRoof ? ['#define CAR_ROOF'] : []),
 				// City outlines and Glass and metal glints (#2249).
 				...sheenDefines(look)
 			],
@@ -596,6 +599,7 @@ export class InstanceSet {
 					!!options.shaded,
 					!!chars,
 					!!glass,
+					isCarItem(drawn),
 					OVERLAY_OF[kitOverlay(drawn) ?? (source.rests ? 'flat' : 'none')]
 				);
 				this.materials.add(material);
@@ -899,11 +903,12 @@ function sharedMaterial(
 	shaded: boolean,
 	charred: boolean,
 	glass: boolean,
+	carRoof: boolean,
 	overlay: OverlayKind | null = null
 ): ShaderMaterial {
 	let lookId = lookIds.get(look);
 	if (lookId === undefined) lookIds.set(look, (lookId = nextLook++));
-	const key = `${map.uniqueId}|${lookId}|${reach}|${near}|${+slotTint}|${+shaded}|${+charred}|${+glass}|${overlay ?? ''}`;
+	const key = `${map.uniqueId}|${lookId}|${reach}|${near}|${+slotTint}|${+shaded}|${+charred}|${+glass}|${+carRoof}|${overlay ?? ''}`;
 	let byKey = sharedMaterials.get(scene);
 	if (!byKey) sharedMaterials.set(scene, (byKey = new Map()));
 	let shared = byKey.get(key);
@@ -918,7 +923,8 @@ function sharedMaterial(
 			slotTint,
 			shaded,
 			charred,
-			glass
+			glass,
+			carRoof
 		);
 		// Floor tiles and paper-thin pieces in front of what they lie on, at any range (#1515).
 		if (overlay) coplanar(material, overlay);

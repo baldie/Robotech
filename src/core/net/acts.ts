@@ -3,21 +3,14 @@
  * no-amends slice; #813: state in core).
  *
  * Some of what changes the run is found on the client's side: the street's
- * breakables, the falling buildings, the breaking glass (#2385) and the
- * protoculture's pickup are render kits today, and a pause is the page's. Before this slice main.ts wrote the
+ * breakables, the falling buildings and the breaking glass (#2385) are render
+ * kits today, and a pause is the page's. The protoculture's pickup is the
+ * step's own since #2425 (core/run `pickedUp`): no act. Before this slice main.ts wrote the
  * changed run itself and the loopback sent it whole (an `amend`, same thread
  * only). Now the client sends what happened, as plain data, and core applies
  * it on both sides the same way: `applyAct` is the one place each rule lives.
  */
-import {
-	collectDoll,
-	endlessRun,
-	quitRun,
-	suspendRun,
-	withBroken,
-	type Run,
-	type RunRules
-} from '../run';
+import { endlessRun, quitRun, suspendRun, withBroken, type Run, type RunRules } from '../run';
 import { GLASS } from '../city/glass';
 import { startCard, type CardEntry } from '../biomeCard/card';
 
@@ -27,8 +20,6 @@ import { buildingDownAt, knockedThrough, type FallenBox, type StreetKnocked } fr
 import { killShot, ramCourse, shieldProbe, transfixAll } from './probes';
 
 export type RunAct =
-	/** A doll (protoculture) `id` picked up (#361, #444): a tick more on every bar, or (#1616, #1822) its worth in the wallet. */
-	| { readonly kind: 'collect'; readonly id: string }
 	/** The street's breakables knocked over these masses (#413): the speed it cost. */
 	| ({ readonly kind: 'through' } & StreetKnocked)
 	/** Building `building` started to come down (#454): who and what was under its roof. */
@@ -69,7 +60,6 @@ export type RunAct =
 	| { readonly kind: 'kill'; readonly from: Vec3 };
 
 export const ACTS = [
-	'collect',
 	'through',
 	'fell',
 	'glass',
@@ -101,8 +91,6 @@ export function strandRun(run: Run): Run {
 /** The run after `act`: the same rule wherever it runs, the client's or the server's. */
 export function applyAct(run: Run, rules: RunRules, act: RunAct): Run {
 	switch (act.kind) {
-		case 'collect':
-			return collectDoll(run, rules, act.id);
 		case 'through':
 			return knockedThrough(run, rules, act);
 		case 'fell':
@@ -167,8 +155,6 @@ const isPaneIds = (x: unknown) =>
 export function isRunAct(x: unknown): x is RunAct {
 	if (!isRecord(x)) return false;
 	switch (x['kind']) {
-		case 'collect':
-			return typeof x['id'] === 'string';
 		case 'through':
 			return isNumbers(x['craft']) && isNumbers(x['lead']);
 		case 'fell': {

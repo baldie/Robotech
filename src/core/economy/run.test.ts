@@ -15,13 +15,13 @@ import { defaultGuardianTuning, stepGuardian } from '../guardian/guardian';
 import { boulevardZ, leadRoute } from '../guide/route';
 import { gunBar, METERS } from '../meters/meters';
 import { lookRotation, defaultMissionTuning } from '../mission/sequencer';
-import { applyAct } from '../net/acts';
 import { createLatch, latch, replayInput, sampleInput } from '../net/input';
 import { PRESSES } from '../net/messages';
 import * as onFootCode from '../onfoot';
 import { PILOT } from '../onfoot';
 import {
 	buildingFell,
+	collectDoll,
 	countdownLeft,
 	createRun,
 	deathTuningOf,
@@ -137,16 +137,16 @@ describe('the economy in a run (#1616)', () => {
 
 	it('puts a doll’s worth in the wallet and leaves the bars as they were', () => {
 		const run = createRun(r, 'chase', 150);
-		const after = applyAct(run, r, { kind: 'collect', id: '12.3' });
+		const after = collectDoll(run, r, '12.3');
 		expect(after.wallet?.dolls).toBe(2);
 		// A rooftop or window doll is worth 4 (#1822).
-		expect(applyAct(run, r, { kind: 'collect', id: '12.r' }).wallet?.dolls).toBe(4);
-		expect(applyAct(run, r, { kind: 'collect', id: '12.w' }).wallet?.dolls).toBe(4);
+		expect(collectDoll(run, r, '12.r').wallet?.dolls).toBe(4);
+		expect(collectDoll(run, r, '12.w').wallet?.dolls).toBe(4);
 		expect(after.meters).toEqual(run.meters);
 		expect(after.shield).toEqual(run.shield);
 		// Off, a doll is a tick on every bar as before (#444).
 		const off = createRun({ ...r, economy: null }, 'chase', 150);
-		const raised = applyAct(off, { ...r, economy: null }, { kind: 'collect', id: 'p1' });
+		const raised = collectDoll(off, { ...r, economy: null }, 'p1');
 		expect(raised.meters!.missiles.max).toBe(off.meters!.missiles.max + 1);
 	});
 
@@ -455,8 +455,8 @@ describe('the economy’s dolls in a run (#1822)', () => {
 
 	it('pays each doll once, and no doll comes to a building that fell', () => {
 		let run = createRun(rd, 'chase', 150);
-		run = applyAct(run, rd, { kind: 'collect', id: '300.r' });
-		run = applyAct(run, rd, { kind: 'collect', id: '300.r' });
+		run = collectDoll(run, rd, '300.r');
+		run = collectDoll(run, rd, '300.r');
 		expect(run.wallet?.dolls).toBe(4);
 		expect(run.dolls?.taken).toEqual(['300.r']);
 		const fell = buildingFell(run, rd, 306);
@@ -472,13 +472,14 @@ describe('the economy’s dolls in a run (#1822)', () => {
 			position: { x: spot.x + 3, y: spot.y + defaultGuardianTuning.footHeight, z: spot.z }
 		};
 		const landed = { ...run, foot: null, craft, craftBefore: craft };
-		const s = stepRun(landed, shopper([]), rd);
-		expect(s.roofDoll).toBe(spot.id);
 		expect(roofDollsOut(landed, rd).map((d) => d.id)).toContain(spot.id);
-		// Taken (the page's `collect`), it is no longer offered.
-		const paid = applyAct(s.run, rd, { kind: 'collect', id: spot.id });
-		expect(roofDollsOut(paid, rd).map((d) => d.id)).not.toContain(spot.id);
-		// On foot beside it, the page's own pickup takes it: no machine's reach.
-		expect(stepRun(run, shopper([]), rd).roofDoll).toBeUndefined();
+		// Taken on the step (#2425): paid, said, and no longer offered.
+		const s = stepRun(landed, shopper([]), rd);
+		expect(s.collected?.map((c) => c.id)).toEqual([spot.id]);
+		expect(s.run.dolls?.taken).toContain(spot.id);
+		expect(s.run.wallet?.dolls).toBe(landed.wallet!.dolls + 4);
+		expect(roofDollsOut(s.run, rd).map((d) => d.id)).not.toContain(spot.id);
+		// On foot beside it, the machine's reach takes nothing (the pilot's own pickup is the step's too).
+		expect(stepRun(run, shopper([]), rd).run.dolls?.taken ?? []).not.toContain(spot.id);
 	});
 });

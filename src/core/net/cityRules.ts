@@ -33,7 +33,7 @@ import { REPAIR } from '../depot/repair';
 import { CITY_FLOOR } from '../guardian/floor';
 import { createReachFinder, type ReachFinder } from '../guardian/reachTargets';
 import { cityLearned, type AlarmList, type LearnedCode } from '../mind/cityLearned';
-import type { Protoculture } from '../onfoot/protoculture';
+import type { PickupSource, Protoculture } from '../onfoot/protoculture';
 import { ECONOMY, pickStorePause } from '../economy/economy';
 import { dollOrder } from '../economy/dolls';
 import { HAND, handEnabled } from '../hand/hand';
@@ -257,6 +257,8 @@ export function buildCityRules(
 		// Battloid reaches in (#701): the city's protoculture, through its windows
 		// and doors and off its rubble. Minmei's tape is the run's own.
 		reach: reachRules(data, sim, built),
+		// Protoculture (#361, #2425): what the pilot walks into, picked up on the step.
+		pickups: pickupRules(data, sim, built),
 		// The U.N. Spacy hangars (#1258, #1771: one under every depot): the player's own lift at
 		// each, with Guardian to ride it.
 		spacy:
@@ -288,6 +290,24 @@ type CityReach = NonNullable<RunRules['reach']> | null;
 const finders = new WeakMap<Protoculture, ReachFinder>();
 
 /**
+ * The protoculture's pickups in `sim` (#361, #2425): the page's, or the
+ * sim's own. Null on foot's or protoculture's kill switch.
+ */
+function pickupRules(
+	data: CityRulesData,
+	sim: CitySim,
+	built: CityBuilt
+): { readonly source: PickupSource } | null {
+	const { search } = data;
+	if (!data.guardian || !pickFoot(search) || !pickProtoculture(search)) return null;
+	const source =
+		built.protoculture !== undefined
+			? built.protoculture
+			: simProtoculture(sim, search, data.lowPower);
+	return source ? { source } : null;
+}
+
+/**
  * Reaching in (#701), in `sim`: a finder over the protoculture, one a
  * protoculture, kept. Null without Guardian's reach, on foot (no buildings
  * to walk into, no protoculture) or protoculture (`?protoculture=off`).
@@ -305,12 +325,11 @@ function reachRules(data: CityRulesData, sim: CitySim, built: CityBuilt): CityRe
 	if (!targets) {
 		finders.set(source, (targets = createReachFinder(sim.layout, () => source, fallen)));
 	}
-	// Window dolls (#1483, on for all since #1778): the ones still behind their glass,
-	// in a building still standing (#1619): a fallen one's doll is on its rubble.
+	// Window dolls (#1483, on for all since #1778): the ones still behind their glass, by the
+	// run's word (#2425), in a building still standing (#1619): a fallen one's doll is on its rubble.
 	return {
 		targets,
-		windows: () =>
-			source.windows().filter((d) => !source.collected.has(d.id) && !fallen(d.building))
+		windows: (open) => source.windows().filter((d) => open(d) && !fallen(d.building))
 	};
 }
 

@@ -51,6 +51,7 @@ import {
 	deathTuningOf,
 	dollShown,
 	type Run,
+	type RunStep,
 	type RunInput,
 	type RunOver,
 	type RunRules
@@ -1162,6 +1163,7 @@ if (cardOn) awaitBiome(biome === 'city');
 // Protoculture (#361), standard with On foot: the
 // chime when one is picked up, and its id on the page and as an event for a
 // headless check. With Run meters on, each adds a tick to every bar (#444).
+// Picking up is the run's step (#2425, core/run `pickedUp`): the page hears `step.collected`.
 const watched = new WeakSet<object>();
 /**
  * The run's word on which dolls are out (#1822, core/run `dollShown`): set
@@ -1171,17 +1173,26 @@ let dollsOut: ((p: { readonly id: string; readonly building: number }) => boolea
 function watchProtoculture(protoculture: Protoculture | null) {
 	if (!protoculture || watched.has(protoculture)) return;
 	watched.add(protoculture);
-	// The Endless economy's dolls come over time (#1822): the page shows and takes only those out (core/run).
+	// The Endless economy's dolls come over time (#1822): the page shows only those out, and not taken (core/run).
 	protoculture.gate((p) => !dollsOut || dollsOut(p));
-	protoculture.on('collected', (e) => {
-		const before = run;
-		actOn({ kind: 'collect', id: e.id });
-		// What it granted, for the pickup word's second line (#1157).
-		const gains = maxGains(before, run, rules.shield);
+}
+/**
+ * Protoculture the step picked up (#2425): the chime, the burst where it lay
+ * on foot, its id on the page and the event the pickup word flies on. `prev`
+ * is the run before the step: what it granted, for the word's second line (#1157).
+ */
+function heardPickups(prev: Run, step: RunStep): void {
+	const picked = step.collected;
+	if (!picked?.length) return;
+	const gains = maxGains(prev, step.run, rules.shield);
+	for (const c of picked) {
 		shieldSound.chime();
-		document.body.dataset['protoculture'] = e.id;
-		document.dispatchEvent(new CustomEvent('robotech:collected', { detail: { ...e, gains } }));
-	});
+		footStage?.burst(c.at);
+		document.body.dataset['protoculture'] = c.id;
+		document.dispatchEvent(
+			new CustomEvent('robotech:collected', { detail: { id: c.id, kind: c.kind, gains } })
+		);
+	}
 }
 watchProtoculture(city?.foot?.protoculture ?? null);
 // The pickup word (#488): PROTOCULTURE flies into the meters, and the bars
@@ -4169,15 +4180,12 @@ engine.runRenderLoop(() => {
 			}
 			document.body.dataset['cassette'] = run.cassette?.phase ?? '';
 		}
-		// A Battloid's hand closed on protoculture (#701): the city collects it, which
-		// chimes and flies its word as on foot. The tape was taken in the step (above).
-		// A Guardian or Battloid set down beside a rooftop doll (#1822): taken, and paid through `collect`.
-		if (step.roofDoll) cityHere()?.foot?.protoculture?.take(step.roofDoll);
-		if (step.reached) {
-			if (step.reached.kind === 'protoculture')
-				cityHere()?.foot?.protoculture?.take(step.reached.id);
-			document.body.dataset['reached'] = step.reached.id;
-		}
+		// Protoculture picked up on the step (#2425): walked into, a Battloid's hand closed
+		// on it (#701) or a rooftop doll set down beside (#1822). It chimes and flies its word;
+		// the pickup kit mirrors the run's picks for what it draws.
+		heardPickups(prev, step);
+		cityHere()?.foot?.protoculture?.mirror(run.collected ?? []);
+		if (step.reached) document.body.dataset['reached'] = step.reached.id;
 		// A window doll's glass (#1483): the fist went through it. Core broke the pane;
 		// the glass kit shatters and sounds it, the pane or two round the fist.
 		if (step.punched) {

@@ -38,8 +38,6 @@ export interface CityLook {
 	readonly atmosphere?: Atmosphere;
 	/** City outlines (#2249, sheen.ts, standard in the city since #2414): the ink thins and cools with distance. */
 	readonly inkDepth?: true;
-	/** Glass and metal glints (#2249, sheen.ts, Experimental): hard glints of the ceiling's lights. */
-	readonly glints?: true;
 }
 
 /** The hold's air (#2248): shader.ts ATMOS_DECL reads it as the `atmos` uniform. */
