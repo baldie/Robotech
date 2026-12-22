@@ -25,6 +25,8 @@
 | City air film (`?cityair=film`, #2491) breaks the desktop frame budget | 1 | closed: fits. GPU about `+0.1 ms`, worst frame `p95` `9.8 ms` at `2560x1305` on David's PC; still poses only | E13 |
 | Building shadows (`?citysun=long`, #2503), road wear (`?cityrough=sheen`, #2522) and City lights (`?citylights=evening`, #2523) break the frame budget | 1 | closed on desktop: each fits alone, worst frame `p95` `10.1 ms`; real phone and all three together unmeasured | E14 |
 | Shadows are the Options > Graphics switch that saves most on the phone profile (#2445) | 1 | closed on emulated phone: shadows off `-17.4%` / `-14.7%`; fog, glints, outlines, wear, lights not separable from noise | E15 |
+| Air rushing out of raid holes (`?airrush=on`, #2609) slows the raid cutscene on a phone | 1 | closed on emulated phone: +1 draw, time within noise in 3 loads; desktop and real phone untimed | E16 |
+| Trend p95 of about 5.9 s at `a6a398b4` and `c7c9866e` is City air's default (#2497) | 0 | closed: slow runner group, same level on 2026-12-21; the +1 draw is City air's pass | E16 |
 
 ## Experiments
 
@@ -366,9 +368,21 @@
 
 ### E16 — Air rushes out of raid holes: phone cost (#2583, PR #2609)
 
-- **Status:** open (predeclared before measuring)
+- **Status:** predeclared before measuring; closed, see the result below
 - **Commit:** PR head `cfb3355c` (after the first review's fix) · **Prior attempts:** never tried; priced from code for Lark on board thread c647214c.
 - **Scenario:** `harness/raidArms.ts`: emulated phone in landscape, city 3, wave 2, the cutscene's own camera, from the blast to the shutter closing and the last sheets down; `?airrush=on` against off, with a second off arm as noise floor. Fake clock, 100 ms a frame, arms in lockstep, three fresh loads, motion allowed.
 - **Hypothesis:** +1 draw and about 32 triangles while air rushes; frame time within noise.
 - **Rule set beforehand:** it costs something only if the window's paired difference has the same sign in all three loads and lies outside the off/off range. Over +5% on that basis: ask for a change before it could go on by default. The opening frames are read separately for a first-use hitch.
 - **Limits known beforehand:** SwiftShader, not a phone GPU; no phone milliseconds. Sound is not judged.
+- **Result, mean frame time blast to last sheet (frames 46-130), against off, loads 1 / 2 / 3:** on `-0.1 / -0.3 / +0.4%`; off again `-0.7 / -0.6 / -1.2%`. Mean frame `337 / 363 / 394 ms` off.
+- **Counts:** draws `155.8 -> 156.8`, exactly +1 on every frame of the window and 0 outside it; triangles `+24` on average.
+- **First use:** slowest frame, off / on / off again: `533 475 499`, `647 632 649`, `738 687 690 ms`. No repeatable spike at the blast.
+- **Outcome:** fits by the rule. Posted on PR #2609 (comment 7961998449); board request 64cbb713 answered. The debt from board c647214c is paid.
+- **Not covered:** desktop's 40 streaks, a real phone, the glitter cap change (both arms carry it).
+- **Rollback:** the toggle, off by default.
+
+### Trend note, 2026-12-22 (second)
+
+- Reviewed through `c7c9866e`. p95 falls in two groups since 2026-12-21, about `3.8 s` and about `5.9 s` (two faster runs near `2.7 s`), at equal counts: runner machines, not code. Slow-group runs: `5936 5949 5857 5907 5824 5777 5907` before City air's default, `5930 5894` after. Compare within a group.
+- Draws `287 -> 288` at `a6a398b4` (range `d2095dec..a6a398b4`), as expected from City air's +1 pass (E13).
+- **Next full pass:** the firing and combat scenario owed since E12.

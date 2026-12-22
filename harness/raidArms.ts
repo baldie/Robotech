@@ -4,7 +4,7 @@
 // Copy into tools/perf/ and run: npx tsx tools/perf/raidArms.ts <out.json> <last frame> [name=query ...]
 import { writeFileSync } from 'node:fs';
 import { launchChromium } from '../release/chromium.ts';
-import { PHONE_LANDSCAPE_OPTS } from './raidDevice.ts';
+import { PHONE_LANDSCAPE as PHONE_LANDSCAPE_OPTS } from '../release/devices.ts';
 import { serveDir } from '../visual/serve.ts';
 import { waitForBackdrop, waitForFlag } from '../visual/capture.ts';
 import { noCard } from '../visual/noCard.ts';
