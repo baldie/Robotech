@@ -64,11 +64,27 @@ Read and write only with `npm run -s gh:app -- api …`. Never use plain `gh`, n
   or one line `No shot: <reason>` (`No shot: enemy design` for pods, intruders
   or the boss).
 
+## If the work leaves a question for David
+
+An audit, research or a report whose findings need his pick counts (#2513).
+The ticket itself becomes the card and stays open until he answers:
+
+- The PR says `Part of #{{ISSUE}}`, never `Closes #{{ISSUE}}` (nor `Fixes` or
+  `Resolves`), so its merge does not close the question.
+- Put the report on the issue, in its body or a comment, not only in the PR.
+- Edit the issue body to end with lettered options, your recommendation and the
+  options marker, as "Decision cards" in `tools/autonomy/CLAUDE.md` describes.
+  Then add the `decision` label (and `taste:<category>` or `blocking` if they
+  apply) and take `task` off.
+- Release with a note that does not name the PR, so `in-progress` comes off:
+  `npm run status -- {{ISSUE}} release --note "report posted, waits on David's answer"`.
+
 ## Open the PR
 
 Write the body to a file. It needs:
 
-- `Closes #{{ISSUE}}`, or `Part of #{{ISSUE}}` if work on the ticket remains
+- `Closes #{{ISSUE}}`, or `Part of #{{ISSUE}}` if work on the ticket remains or
+  it leaves a question for David (above)
 - `Built by: <model> (<tier> tier)`, naming the model that built it
 - what you assumed
 - shots, or `No shot: <reason>`
@@ -82,7 +98,8 @@ npm run -s gh:app -- api repos/baldie/Robotech/pulls -f title="<title> (#{{ISSUE
 If a permission check blocks it, do not try another route: comment on the
 ticket with the branch name and the PR body, and stop, leaving the claim on.
 
-Once it is open, release the claim:
+Once it is open, release the claim (with the note above instead if the ticket
+is now a card):
 `npm run status -- {{ISSUE}} release --note "PR #<n>: <one line>"`.
 
 ## Start your own reviewer
