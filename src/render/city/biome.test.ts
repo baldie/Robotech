@@ -9,6 +9,7 @@ import { cityLayout } from '../../core/city/simCity';
 import { TOWER_IDS } from '../../core/city/kits';
 import { macrossCity } from '../../core/city/levels';
 import { breakKindOf } from '../../core/city/breakables';
+import { carsOnFire } from '../../core/city/street';
 import { loadCityBiome } from './biome';
 
 // Every test loads city 3, and the layout takes a second or more to make: make it
@@ -124,7 +125,9 @@ describe('loadCityBiome', () => {
 		const fires = scene.meshes.find((m) => m.name === 'Car fires')!;
 		expect(fires.isVisible).toBe(false);
 		expect(city.view.meshes.includes(fires as never)).toBe(true);
-		expect(city.breakables!.stats()).toEqual({ broken: 0, moving: 0, burning: 0 });
+		// Broken as it loads: only the cars the evacuation left on fire (#2486).
+		const alight = carsOnFire(city.sim.evacuation).length;
+		expect(city.breakables!.stats()).toEqual({ broken: alight, moving: 0, burning: 0 });
 		const smoke = scene.meshes.find((m) => m.name === 'Burning trees')!;
 		expect(smoke.isVisible).toBe(false);
 		// Core's street breaks (#2425), and the kit draws what it says; the ids are the props' own.
@@ -133,9 +136,9 @@ describe('loadCityBiome', () => {
 		expect(street!.hit('stomp', lamp)).toBeGreaterThan(0);
 		breakables!.step(street!.state, street!.tick(1000), 1000);
 		breakables!.frame();
-		expect(breakables!.stats().broken).toBeGreaterThan(0);
+		expect(breakables!.stats().broken).toBeGreaterThan(alight);
 		breakables!.reset();
-		expect(city.breakables!.stats().broken).toBe(0);
+		expect(city.breakables!.stats().broken).toBe(alight);
 		// `?treefire=off` (#480, debug): no burning trees' mesh (the car fires' and the
 		// tailpipe's and the damaged cars' smoke stay), nothing burns.
 		const count = scene.meshes.length;

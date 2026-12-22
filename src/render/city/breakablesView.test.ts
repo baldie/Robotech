@@ -201,6 +201,30 @@ describe('a blown River City car leaves rubble, nothing else (#1044, answer 7)',
 	});
 });
 
+describe('a car on fire as the city loads (#2486)', () => {
+	it('is drawn wrecked and burning before the first step, silent, and again in a new run', () => {
+		const props = fakeProps();
+		const smoulder = vi.fn();
+		const blast = { smoulder, ignite: vi.fn(), frame: vi.fn(), reset: vi.fn() };
+		const { start } = new StreetSim(props.placements, { lowPower: false, alight: [car] });
+		const kit = createBreakablesKit(props, { lowPower: false, start, blast: blast as never });
+		const charrer = props.setCharrer.mock.calls.at(-1)![0] as (p: Placement) => number;
+		const drawn = () => {
+			props.refresh.mockClear();
+			smoulder.mockClear();
+			const heard = kit.frame({ x: 0, y: 0, z: 0 });
+			expect(charrer(car)).toBe(1);
+			expect(props.refresh.mock.calls.some(([i]) => (i as Set<string>).has(car.item))).toBe(true);
+			expect(smoulder).toHaveBeenCalledWith(car, car);
+			expect(heard).toEqual([]);
+		};
+		drawn();
+		kit.step(undefined, undefined, 5000);
+		kit.reset();
+		drawn();
+	});
+});
+
 describe('the Destroid hatch clears the cars off its footprint, silently (#1129)', () => {
 	const at = (item: string, x: number, z: number) =>
 		({ item, x, y: 0, z, yaw: 0.3, scale: 1 }) as unknown as Placement;
