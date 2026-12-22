@@ -4829,7 +4829,12 @@ engine.runRenderLoop(() => {
 	const driveCar = run.drive && rules.drive ? rules.drive.cars[run.drive.id] : undefined;
 	footStage?.drive(
 		run.drive && driveCar && rules.drive
-			? { seat: run.drive.seat, ...rules.drive.code.seatSpot(driveCar, run.drive.seat) }
+			? {
+					seat: run.drive.seat,
+					...rules.drive.code.seatSpot(driveCar, run.drive.seat),
+					// Tipped with the car's body (#2461): up a ramp, round a turn.
+					tilt: rules.drive.code.bodyTilt(run.drive, driveCar)
+				}
 			: null
 	);
 	// Downed on foot (#1102): the pilot takes the guard under the MIA stamp and holds still.
