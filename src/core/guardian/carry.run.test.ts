@@ -216,7 +216,8 @@ describe('Battloid carries a car, in the run (#2356)', () => {
 		expect(out.run.cars![0]!.blown).toBe(true);
 	});
 
-	it('a grunt in its way is struck down, the car coming down there', () => {
+	/** The car lifted, a grunt 30 m ahead in the way of a hurl. */
+	function gruntAhead() {
 		const { run, r, p } = lifted();
 		const at = { x: p.x, y: p.y - 2, z: p.z + 30 };
 		const foe: Lead = {
@@ -229,17 +230,25 @@ describe('Battloid carries a car, in the run (#2356)', () => {
 			health: createHealth('grunt'),
 			role: 'tactical'
 		};
-		const withFoe = { ...run, lead: foe, foeSerial: 7 };
-		const out = go(
-			withFoe,
-			player({ fire: (s) => s === 0 }),
-			Math.ceil(t.flightMs / STEP_MS) + 4,
-			r
-		);
+		return { run: { ...run, lead: foe, foeSerial: 7 } as Run, r, at };
+	}
+	const flown = Math.ceil(t.flightMs / STEP_MS) + 4;
+
+	it('a grunt in its way is struck down, the car coming down there', () => {
+		const { run, r, at } = gruntAhead();
+		const out = go(run, player({ fire: (s) => s === 0 }), flown, r);
 		expect(isDown(out.run.lead!.health)).toBe(true);
 		const c = out.run.cars![0]!;
 		expect(Math.abs(c.z - at.z)).toBeLessThan(t.strike + 1);
 		expect(c.y).toBeCloseTo(0, 3);
+	});
+
+	it("what it strikes is the hurler's, whoever's step it lands in (#2428)", () => {
+		const { run, r } = gruntAhead();
+		const up = go({ ...run, you: 'ada' }, player({ fire: (s) => s === 0 }), 1, r).run;
+		expect(up.hurled).toHaveLength(1);
+		const out = go({ ...up, you: 'ben' }, player({}), flown, r);
+		expect(out.run.lead!.hitBy).toBe('ada');
 	});
 });
 

@@ -482,6 +482,7 @@ import {
 	type WaveTuning
 } from './waves/waves';
 import { add, clamp, decay, dot, length, rotateVector, scale, sub, type Vec3 } from './math';
+import { SOLO, type PlayerId } from './players/id';
 import {
 	createRaid,
 	landingGround,
@@ -1205,6 +1206,8 @@ export interface Run {
 	readonly ruins?: Ruined;
 	/** The world's other players, as this one meets them (#2427, core/players); absent alone. */
 	readonly others?: Others;
+	/** Whose run this is (#2428, core/players), for what they do to be theirs (`youOf`); absent: a player alone. */
+	readonly you?: PlayerId;
 }
 
 /** What a step needs of the players it is not stepping (#2427). */
@@ -2062,7 +2065,6 @@ export function lostWithCar(was: Run, step: RunStep, rules: RunRules): RunStep {
 	const b = step.run.drive;
 	if (!rules.death || !a || !b || a.id !== b.id || wrecked(a) || !wrecked(b)) return step;
 	if (step.run.death.mia) return step;
-	const at = bodyAt(step.run);
 	// A death in the won window cancels the win (#1570): the waves ran before this, so a
 	// stamp that landed on this very step is taken back (#1585); MIA freezes the waves after.
 	const w = step.run.waves;
@@ -2071,7 +2073,11 @@ export function lostWithCar(was: Run, step: RunStep, rules: RunRules): RunStep {
 	const waves = late ? { ...w, phaseMs: was.waves ? was.waves.phaseMs : 0 } : w;
 	return {
 		...step,
-		run: { ...step.run, waves, death: pilotKilled(step.run.death, step.run.clock, at) },
+		run: applyHit(
+			{ ...step.run, waves },
+			{ victim: { kind: 'pilot' }, damage: 1, through: true },
+			rules
+		).run,
 		drive: { ...step.drive, lost: true },
 		death: { hull: !!step.death?.hull, mia: true }
 	};
@@ -2640,7 +2646,7 @@ function contactStep(step: RunStep, before: Run, knocked: Run, rules: RunRules):
 				other.who === 'intruder' ? { kind: 'intruder' } : foeVictim(run, other.index);
 			const foeHit = applyHit(
 				run,
-				{ victim, damage: damage.foe, source: run.craft.position },
+				{ victim, damage: damage.foe, source: run.craft.position, by: youOf(run) },
 				rules
 			);
 			run = foeHit.run;
@@ -4263,7 +4269,9 @@ function advanceWaves(step: RunStep, rules: RunRules): RunStep {
 			...(after ? { raid: after } : {}),
 			...(dolls !== run.dolls ? { dolls } : {})
 		}),
-		...(out.events === NO_EVENTS ? {} : { waves: out.events })
+		...(out.events === NO_EVENTS
+			? {}
+			: { waves: raid?.blasted() ? { ...out.events, newHole: true as const } : out.events })
 	};
 }
 
@@ -4397,6 +4405,9 @@ export type Victim =
 	| { readonly kind: 'machine' }
 	| { readonly kind: 'pilot' };
 
+/** Whose run this is (#2428): what they hit is theirs. */
+export const youOf = (run: Pick<Run, 'you'>): PlayerId => run.you ?? SOLO;
+
 /** One hit (#971 S2), from any weapon, on any victim: `applyHit` is the only place damage is done. */
 export interface Hit {
 	readonly victim: Victim;
@@ -4406,7 +4417,10 @@ export interface Hit {
 	readonly damage: number;
 	/** On the machine: the shield's flare, toward where it came from (a unit vector). */
 	readonly flare?: { readonly strength: number; readonly direction: Vec3; readonly range?: number };
-	/** On the machine: it reaches the hull whatever the shield holds (a dumbfire point blank). */
+	/**
+	 * On the machine: it reaches the hull whatever the shield holds (a dumbfire
+	 * point blank). On the pilot: no car they sit in takes it for them.
+	 */
 	readonly through?: boolean;
 	/**
 	 * Where it came from (#771): on the machine, for the MIA camera; on a foe,
@@ -4422,6 +4436,13 @@ export interface Hit {
 	 * `shotFrom`). Absent: not the player's shot.
 	 */
 	readonly shooter?: Vec3;
+	/**
+	 * Whose blow it was (#2428): the foe it lands on remembers them
+	 * (`Lead.hitBy`), for kill credit. Absent: no player's.
+	 */
+	readonly by?: PlayerId;
+	/** On the pilot: the building that came down on them (#1518). */
+	readonly building?: number;
 }
 
 /** What a hit did. */
@@ -4495,7 +4516,8 @@ function shotAt(foe: Lead, hit: Hit, hits: number, rules?: RunRules): Lead {
  * - The machine, flown or parked: its shield (when the run has one), and the
  *   hull when the shield is down or the hit goes `through`; the hull only
  *   with death on (#441).
- * - The pilot on foot: one hit is MIA, with death on.
+ * - The pilot on foot: one hit is MIA, with death on. Every death of one is a
+ *   hit here (#2428): a round, a fall, a building, the car lost under them.
  */
 export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
 	const v = hit.victim;
@@ -4524,7 +4546,10 @@ export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
 			const roused = (foe: Lead) => (hits > 0 && foe.transfix?.state === 'held' ? wake(foe) : foe);
 			const shot = hurt(roused(foe), hits, hit.damage, armour);
 			const hitFoe = hits > 0 && leadAlive(foe) ? interruptTalk(shot.lead) : shot.lead;
-			const lead = shotAt(lamed(foe, hitFoe, hit, saltOf(foe, slot), rules), hit, hits, rules);
+			const met = shotAt(lamed(foe, hitFoe, hit, saltOf(foe, slot), rules), hit, hits, rules);
+			// The last player to hurt it (#2428); a blow on the wreck changes nothing.
+			const credit = hit.by !== undefined && hits > 0 && hit.damage > 0 && leadAlive(foe);
+			const lead = credit && met.hitBy !== hit.by ? { ...met, hitBy: hit.by } : met;
 			return {
 				run: lead === foe ? run : withFoe(run, slot, lead),
 				events: shot.events,
@@ -4578,12 +4603,12 @@ export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
 			const at = bodyAt(run);
 			// In a car (#810), the car takes it: a few and it dies, and the pilot with it
 			// (#1404, `lostWithCar`). A wreck shields nobody: a hit on one reaches the pilot.
-			if (run.drive && rules?.drive && !(rules.death && wrecked(run.drive))) {
+			if (run.drive && rules?.drive && !hit.through && !(rules.death && wrecked(run.drive))) {
 				const struck = rules.drive.code.hitCar(run.drive, 1);
 				return { run: { ...run, drive: struck.drive }, events: [], at, hull: false, shield: null };
 			}
 			const out = rules?.death
-				? { ...run, death: pilotKilled(run.death, run.clock, at, hit.source ?? null) }
+				? { ...run, death: pilotKilled(run.death, run.clock, at, hit.source ?? null, hit.building) }
 				: run;
 			return { run: out, events: [], at, hull: false, shield: null };
 		}
@@ -5330,7 +5355,7 @@ function gripStep(
 			const thrown = throwFrom(foe.position, heading, tuning, wallOf(rules));
 			return {
 				run: {
-					...withFoe(run, k, { ...foe, grappled: thrown }),
+					...withFoe(run, k, { ...foe, grappled: { ...thrown, by: youOf(run) } }),
 					// The end of the mash never gets the pilot out (#2475).
 					exitQuietUntil: run.clock + tuning.exitQuietMs
 				},
@@ -5487,7 +5512,7 @@ function carryStep(
 			const down = groundUnder(rules, { ...h.flight.to, y: h.flight.to.y + 1 });
 			const flight = { ...h.flight, to: { ...h.flight.to, y: down } };
 			return {
-				run: { ...run, hurled: [...(run.hurled ?? []), { ...h, flight }] },
+				run: { ...run, hurled: [...(run.hurled ?? []), { ...h, flight, by: youOf(run) }] },
 				mode: uncarried(mode),
 				event: { kind: 'hurl', at }
 			};
@@ -5551,7 +5576,7 @@ function carriedCars(step: RunStep, rules: RunRules): RunStep {
 	}
 	if (!run.hurled?.length) return run === step.run ? step : { ...step, run };
 	const slammed: Slam[] = [];
-	const hits: { slot: number; damage: number; at: Vec3 }[] = [];
+	const hits: { slot: number; damage: number; at: Vec3; by?: PlayerId }[] = [];
 	const still: Hurled[] = [];
 	for (const h of run.hurled) {
 		const s = stepHurled(h, STEP_MS, grapple, tuning);
@@ -5574,6 +5599,7 @@ function carriedCars(step: RunStep, rules: RunRules): RunStep {
 				struckFoe = true;
 				hits.push({
 					slot: hit.slot,
+					...(h.by ? { by: h.by } : {}),
 					at: foe.position,
 					damage: strikeDamage(role, foe.health.max, tuning, slamWhole(foe, rules), holdable)
 				});
@@ -5610,7 +5636,12 @@ function carriedCars(step: RunStep, rules: RunRules): RunStep {
 	for (const l of hits)
 		run = applyHit(
 			run,
-			{ victim: foeVictim(run, l.slot), damage: l.damage, source: l.at },
+			{
+				victim: foeVictim(run, l.slot),
+				damage: l.damage,
+				source: l.at,
+				...(l.by ? { by: l.by } : {})
+			},
 			rules
 		).run;
 	const next: { -readonly [K in keyof Run]: Run[K] } = { ...run, hurled: still };
@@ -5689,7 +5720,14 @@ function grappledRest(foe: Lead): Lead {
  */
 function grappledFoes(step: RunStep, rules: RunRules): RunStep {
 	const tuning = rules.guardian?.tuning.grapple;
-	const landed: { slot: number; at: Vec3; damage: number; wall?: Vec3; bowled?: true }[] = [];
+	const landed: {
+		slot: number;
+		at: Vec3;
+		damage: number;
+		wall?: Vec3;
+		bowled?: true;
+		by?: PlayerId;
+	}[] = [];
 	const grip = step.run.mode?.grip;
 	const craft = step.run.craft;
 	const walls = tuning ? wallOf(rules) : null;
@@ -5712,7 +5750,8 @@ function grappledFoes(step: RunStep, rules: RunRules): RunStep {
 			slot: k,
 			at: g.position,
 			damage: slamDamage(foe.role ?? 'armour', foe.health.max, wall, tuning, slamWhole(foe, rules)),
-			...(was.phase === 'flying' && was.face ? { wall: was.face } : {})
+			...(was.phase === 'flying' && was.face ? { wall: was.face } : {}),
+			...(was.phase === 'flying' && was.by ? { by: was.by } : {})
 		});
 		return { ...moved, grappled: { phase: 'stunned', ms: 0, wall } };
 	});
@@ -5720,7 +5759,12 @@ function grappledFoes(step: RunStep, rules: RunRules): RunStep {
 	for (const l of landed)
 		run = applyHit(
 			run,
-			{ victim: foeVictim(run, l.slot), damage: l.damage, source: l.at },
+			{
+				victim: foeVictim(run, l.slot),
+				damage: l.damage,
+				source: l.at,
+				...(l.by ? { by: l.by } : {})
+			},
 			rules
 		).run;
 	if (landed.length)
@@ -5759,7 +5803,7 @@ function bowling(
 	run: Run,
 	rules: RunRules,
 	tuning: GrappleTuning,
-	landed: { slot: number; at: Vec3; damage: number; wall?: Vec3; bowled?: true }[]
+	landed: { slot: number; at: Vec3; damage: number; wall?: Vec3; bowled?: true; by?: PlayerId }[]
 ): Run {
 	const foes = allFoes(run);
 	for (let k = 0; k < foes.length; k++) {
@@ -5775,6 +5819,7 @@ function bowling(
 		if (!hit) continue;
 		const at = groundAt(g, tuning);
 		const other = allFoes(run)[hit.slot]!;
+		const by = g.by ? { by: g.by } : {};
 		run = withFoe(run, k, {
 			...foe,
 			before: foe.position,
@@ -5784,7 +5829,14 @@ function bowling(
 		landed.push({
 			slot: k,
 			at,
-			damage: slamDamage(foe.role ?? 'armour', foe.health.max, false, tuning, slamWhole(foe, rules))
+			damage: slamDamage(
+				foe.role ?? 'armour',
+				foe.health.max,
+				false,
+				tuning,
+				slamWhole(foe, rules)
+			),
+			...by
 		});
 		// One the grab can't hold (the boss, a siege walker, #2400) stops it and stands.
 		if (tuning.presses[other.role ?? 'armour'] === undefined) continue;
@@ -5796,7 +5848,8 @@ function bowling(
 			slot: hit.slot,
 			at: other.position,
 			damage: other.health.max * tuning.bowled,
-			bowled: true
+			bowled: true,
+			...by
 		});
 	}
 	return run;
@@ -6487,7 +6540,13 @@ function stepBody(
 		// Fell more than three storeys (#1127): MIA where they landed, as a fatal hit on foot.
 		const fellDead =
 			onFoot.event?.fatal && onFoot.pilot
-				? { death: pilotKilled(run.death, clock, onFoot.pilot.position) }
+				? {
+						death: applyHit(
+							{ ...run, foot: onFoot.pilot, clock },
+							{ victim: { kind: 'pilot' }, damage: 1, through: true },
+							rules
+						).run.death
+					}
 				: {};
 		const stepped: RunStep = {
 			run: {
@@ -7119,7 +7178,12 @@ function rammedHarm(step: RunStep, rules: RunRules): RunStep {
 			if (!foe) continue;
 			run = applyHit(
 				run,
-				{ victim: foeVictim(run, s.key - 1), damage: harm * foe.health.max, at: s.at },
+				{
+					victim: foeVictim(run, s.key - 1),
+					damage: harm * foe.health.max,
+					at: s.at,
+					by: youOf(run)
+				},
 				rules
 			).run;
 		}

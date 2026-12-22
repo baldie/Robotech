@@ -8,9 +8,8 @@ import { breakThroughAll, INTRUDER_BODY, slowLead, type Body } from './city/brea
 import { footprintOf } from './city/ruin';
 import type { CityLayout, Part } from './city/layout';
 import { topAt, type Solid } from './mind/world';
-import { pilotKilled } from './death/death';
 import type { Vec3 } from './math';
-import { buildingFell, type Run, type RunRules } from './run';
+import { applyHit, buildingFell, type Run, type RunRules } from './run';
 import { CONTACT } from './world/contact';
 import { foeModel } from './foes/pods';
 import { engaged } from './waves/waves';
@@ -240,6 +239,10 @@ function sealedBelow(run: Run, rules: RunRules, at: Vec3): boolean {
 export function buildingDownAt(run: Run, rules: RunRules, building: number, box: FallenBox): Run {
 	const pilot = run.foot?.position;
 	if (pilot && rules.death && !sealedBelow(run, rules, pilot) && underRoof(box, pilot))
-		run = { ...run, death: pilotKilled(run.death, run.clock, pilot, null, building) };
+		run = applyHit(
+			run,
+			{ victim: { kind: 'pilot' }, damage: 1, through: true, building },
+			rules
+		).run;
 	return buildingFell(run, rules, building);
 }

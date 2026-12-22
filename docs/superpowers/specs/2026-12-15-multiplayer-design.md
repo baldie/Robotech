@@ -818,12 +818,12 @@ Two windows, not two tabs, and one pilot at a time. The review proposed "two tab
      - `holdTrams` is called once per world tick with every body, not inside one pilot's step. (The audit's table files this under item 7, `stepWorld`; it lands with whichever of 5 and 7 comes first.) *Done (#2427).*
      - Delete the page's `seekingSpare` flag in favour of the player's record. *Done (#2427).*
      - The player id comes from the phase-2 reconnect token, never the room's `SeatId` (a connection). *Done (#2427, `playerIdOf`); the first hosted room that steps a seat (4b) is the first to use it.*
-6. Events as one typed list with `who` and `at`; the page's local feedback keyed on its own id.
+6. Events as one typed list with `who` and `at`; the page's local feedback keyed on its own id. *Done (#2428, `core/players/events`): `stepEvents` tells a player's step as one list, and the server sends that; `TOLD` there says whose each field of a `RunStep` is, and a new field does not compile until it is listed. The page answers `heardBy(me)`: its own player's events, the world's and every foe's. A teammate's reach the page in the list and are not answered yet: drawing them comes with the view (4b) and the fights (5).*
    - *Deferred here by the #1942 audit* (CMB-4 / CMB-9, PRS-4 / PRS-5):
-     - `Hit.by` and a last hitter on the foe record, for kill credit (`Hit.shooter` is only a position today).
-     - The three direct `pilotKilled` calls (`worldStep.buildingDownAt` and run.ts's on-foot paths) go through `applyHit`.
-     - The effects the page derives by diffing two runs (`catapultFired`, `doorsShut`, `controlHandedOver`, `formChanged`, `tookOff`, `alarmDue`, `maxGains`) key on the local player's id.
-     - The raid tear is a `newHole` flag, not an object-identity compare.
+     - `Hit.by` and a last hitter on the foe record, for kill credit (`Hit.shooter` is only a position today). *Done (#2428): `Lead.hitBy`, told on the foe's `down` event (`by`). A thrown foe, a hurled car and a planted beacon remember whose they are, so a blow that lands in another player's step is still theirs.*
+     - The three direct `pilotKilled` calls (`worldStep.buildingDownAt` and run.ts's on-foot paths) go through `applyHit`. *Done (#2428).*
+     - The effects the page derives by diffing two runs (`catapultFired`, `doorsShut`, `controlHandedOver`, `formChanged`, `tookOff`, `alarmDue`, `maxGains`) key on the local player's id. *Done (#2428): core tells them (`Facts`), `breachTorn` too.*
+     - The raid tear is a `newHole` flag, not an object-identity compare. *Done (#2428). For 4b: `render/arrival` `holes()` still keeps a hole's meshes by object identity, so a run copied over a socket would rebuild them on every snapshot.*
 7. `stepWorld` over a map of inputs; `stepPlayer` split out for prediction; `stepReads` per player.
    - *Deferred here by the #1942 audit* (SIM-7 / SIM-8): the `clear` message is per seat; today it drops every seat's presses.
 8. The rest of #835's list that this needs: tap and hold timers, and **the lift's ride in `footStage`** (the source of `warp`, `ride` and `taken`), into the step. `footSteer` is only the test hook and moves with it.

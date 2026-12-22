@@ -21,7 +21,8 @@ import {
 	lockFoe,
 	missileReady,
 	missileTarget,
-	occludersOf
+	occludersOf,
+	youOf
 } from '../run';
 
 /** Every foe up, by id (#1540): what a missile may home on or meet. */
@@ -93,6 +94,7 @@ export function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep
 				hits: n,
 				damage,
 				shooter,
+				by: youOf(run),
 				...(source ? { source } : {})
 			},
 			rules

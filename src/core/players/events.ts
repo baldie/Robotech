@@ -1,0 +1,283 @@
+/**
+ * What happened in a step, as one typed list (#2428; multiplayer spec §4.2,
+ * phase 4a item 6): each event says what it is (`kind`), whose doing it was
+ * (`who`: a foe, a player, or null for the world's own) and where (`at`).
+ *
+ * `stepEvents` makes it from one player's `RunStep`, the only place a step's
+ * fields are given an actor; `TOLD` lists them, so a field added to `RunStep`
+ * does not compile until it is there. The list is what the server sends.
+ *
+ * `heardBy` is a page's side of it: the world's events, every foe's, and this
+ * player's own, by comparing `who` with its own id. A camera kick, a chime or
+ * a HUD word answers what `heardBy` gives, so a teammate's never sets one off.
+ *
+ * What the page once worked out by comparing two runs (the catapult, the
+ * handover, a change of form...) is told here too (`Facts`), for the player
+ * whose run it was.
+ */
+import { alarmDue, breachTorn, formChanged, tookOff } from '../audio/film';
+import type { BodyEvent } from '../body/events';
+import type { ModeState } from '../guardian/mode';
+import type { Vec3 } from '../math';
+import { maxGains, type MaxGains } from '../meters/gains';
+import { bodyAt } from '../playerMode';
+import {
+	catapultFired,
+	controlHandedOver,
+	doorsShut,
+	type Run,
+	type RunRules,
+	type RunStep
+} from '../run';
+import type { PlayerId } from './id';
+
+/** A player's own doing. A foe's is its `FoeRef`. */
+export interface PlayerRef {
+	readonly player: PlayerId;
+}
+
+/** The fields of a step that say something happened. */
+type Field = Exclude<keyof RunStep, 'run' | 'held' | 'events'>;
+/** The step's `hit` is the shield's: `hit` is already a foe's event (core/body/events). */
+type KindOf<K extends Field> = K extends 'hit' ? 'shield' : K;
+
+/** What a step did that only the run before and after it show, for the player whose run it was. */
+export interface Facts {
+	/** The catapult fired (#168). */
+	readonly catapult: true;
+	/** The doors met behind the craft (#200). */
+	readonly doors: true;
+	/** The player took the controls (#182). */
+	readonly controls: true;
+	/** A transform press landed: the form headed for, and whether that is a takeoff (#728). */
+	readonly form: { readonly to: ModeState['form']; readonly tookOff: boolean };
+	/** The SDF-1's alarm sounds (#310). */
+	readonly siren: true;
+	/** The breach was torn open (#390): the world's. */
+	readonly breach: true;
+	/** What the protoculture picked up this step raised (#1157), with `collected`. */
+	readonly gains: MaxGains;
+}
+
+type Payloads = { readonly [K in Field as KindOf<K>]: NonNullable<RunStep[K]> } & Facts;
+export type ToldKind = keyof Payloads;
+
+/** One thing a player or the world did: `said` is the payload of its kind. */
+export type ToldEvent = {
+	readonly [K in ToldKind]: {
+		readonly kind: K;
+		readonly who: PlayerRef | null;
+		/** Where; null for what has no one place (a wave's rumble). */
+		readonly at: Vec3 | null;
+		readonly said: Payloads[K];
+	};
+}[ToldKind];
+
+/** Everything a step can say. A foe's own (`BodyEvent`) carries its details flat, as ever. */
+export type WorldEvent = BodyEvent | ToldEvent;
+
+/** A step as the server tells it: the run after it, and what happened. */
+export interface Told {
+	readonly run: Run;
+	readonly held?: RunStep['held'];
+	readonly events: readonly WorldEvent[];
+}
+
+/** A step as one player's page hears it: their own events, the world's, and every foe's in `events`. */
+export type Heard = RunStep & Partial<Facts>;
+
+type Tell<K extends Field> = (
+	said: NonNullable<RunStep[K]>,
+	run: Run
+) => readonly {
+	/** Whose doing: the player whose step it was, or the world's. */
+	readonly whose: 'player' | 'world';
+	readonly at: Vec3 | null;
+	readonly said: NonNullable<RunStep[K]>;
+}[];
+
+/** The player's own, at `at` when it has a place of its own, else where they are. */
+const theirs =
+	<K extends Field>(at?: (said: NonNullable<RunStep[K]>) => Vec3 | null | undefined): Tell<K> =>
+	(said, run) => [{ whose: 'player', at: at?.(said) ?? bodyAt(run), said }];
+
+/** Nobody's: the world's, at `at` when it has one place. */
+const worlds =
+	<K extends Field>(at?: (said: NonNullable<RunStep[K]>) => Vec3 | null | undefined): Tell<K> =>
+	(said) => [{ whose: 'world', at: at?.(said) ?? null, said }];
+
+const any = (o: object) => Object.keys(o).length > 0;
+
+/** Whose each field of a step is, and where: every one, or it does not compile. */
+const TOLD: { readonly [K in Field]: Tell<K> } = {
+	contact: theirs((c) => c.point),
+	hit: theirs(),
+	landing: theirs((l) => l.touchdown?.at),
+	spacyRide: theirs((r) => r.at),
+	guardian: theirs(),
+	gun: theirs((g) => g.muzzle ?? g.from),
+	missiles: theirs(),
+	intruderFire: worlds((f) => f.shots[0]?.from ?? f.blasts[0]),
+	foeTurns: worlds((at) => at[0]),
+	foeJumps: worlds((at) => at[0]),
+	supplied: theirs(),
+	full: theirs(),
+	drive: theirs(),
+	cars: worlds((c) => c[0]?.at),
+	carBlasts: worlds((c) => c[0]?.at),
+	foot: theirs(),
+	ram: theirs((r) => r.at),
+	contacts: worlds(),
+	death: theirs(),
+	alarm: theirs(),
+	acquired: theirs(),
+	// Theirs, but where the machine stands, never the pilot out of it.
+	parked: (said, run) => [{ whose: 'player', at: said.lost ?? run.craft.position, said }],
+	waves: (said, run) => [
+		{
+			whose: 'world',
+			at: (said.newHole && run.raid?.holes.at(-1)?.hole) || null,
+			said
+		}
+	],
+	over: worlds(),
+	// The disc taken or put on is the player's; the song cut off or played out is the world's.
+	cassette: (c, run) => {
+		const cut = c.silenced || !!c.ended;
+		const { taken, played, ...end } = c;
+		return [
+			...(taken || played || !cut
+				? [
+						{
+							whose: 'player' as const,
+							at: bodyAt(run),
+							said: { taken, played, silenced: false }
+						}
+					]
+				: []),
+			...(cut
+				? [{ whose: 'world' as const, at: null, said: { taken: false, played: false, ...end } }]
+				: [])
+		];
+	},
+	repair: theirs(),
+	hand: theirs(),
+	// Taking and planting it is the player's; the Destroid and its strike are the world's.
+	beacon: ({ taken, planted, ...strike }, run) => [
+		...(taken || planted
+			? [
+					{
+						whose: 'player' as const,
+						at: bodyAt(run),
+						said: { ...(taken ? { taken } : {}), ...(planted ? { planted } : {}) }
+					}
+				]
+			: []),
+		...(any(strike)
+			? [
+					{
+						whose: 'world' as const,
+						at: strike.landed?.[0] ?? strike.footfall ?? strike.launched?.[0] ?? null,
+						said: strike
+					}
+				]
+			: [])
+	],
+	// Its zone is everybody's, but whether you stand in it is yours.
+	barrage: theirs(),
+	reached: theirs((r) => r.hand),
+	punched: theirs((p) => p.at),
+	grapple: theirs((g) => g.at),
+	slammed: worlds((s) => s[0]?.at),
+	carried: theirs((c) => c.at),
+	boostWake: theirs((at) => at[0]),
+	flyby: theirs((f) => f.at),
+	store: theirs(),
+	roofDoll: theirs(),
+	collected: theirs((c) => c[0]?.at),
+	// The jolt of what the machine ran over is the player's; what broke is the world's.
+	street: ({ lost, ...broke }, run) => [
+		...(lost === undefined ? [] : [{ whose: 'player' as const, at: bodyAt(run), said: { lost } }]),
+		...(any(broke)
+			? [{ whose: 'world' as const, at: broke.blasts?.[0]?.at ?? null, said: broke }]
+			: [])
+	],
+	ruins: worlds(),
+	glass: worlds()
+};
+
+const FIELDS = Object.keys(TOLD) as Field[];
+
+/** What `id`'s `step` from `was` did, as the one list. */
+export function stepEvents(
+	id: PlayerId,
+	was: Run,
+	step: RunStep,
+	rules: Pick<RunRules, 'shield'>
+): readonly WorldEvent[] {
+	// The biome card held the run: only the card moved, so nothing happened.
+	if (step.held) return [];
+	const { run } = step;
+	const you: PlayerRef = { player: id };
+	const out: WorldEvent[] = step.events ? [...step.events] : [];
+	for (const field of FIELDS) {
+		const said = step[field];
+		if (said === undefined || said === null) continue;
+		const kind = field === 'hit' ? 'shield' : field;
+		// `TOLD[field]` takes what `step[field]` holds, which the compiler cannot follow through the loop.
+		for (const t of (TOLD[field] as Tell<Field>)(said as never, run))
+			out.push({
+				kind,
+				who: t.whose === 'player' ? you : null,
+				at: t.at,
+				said: t.said
+			} as ToldEvent);
+	}
+	const fact = <K extends keyof Facts>(kind: K, said: Facts[K]) =>
+		out.push({ kind, who: you, at: bodyAt(run), said } as ToldEvent);
+	if (catapultFired(was, run)) fact('catapult', true);
+	if (doorsShut(was, run)) fact('doors', true);
+	if (controlHandedOver(was, run)) fact('controls', true);
+	if (run.mode && formChanged(was.mode, run.mode))
+		fact('form', { to: run.mode.form, tookOff: tookOff(was.mode, run.mode) });
+	if (alarmDue(was, run)) fact('siren', true);
+	if (step.collected?.length) fact('gains', maxGains(was, run, rules.shield));
+	if (breachTorn(was, run))
+		out.push({ kind: 'breach', who: null, at: run.mission.ship.breach.center, said: true });
+	return out;
+}
+
+/** Two of one kind as one: lists end to end, records field by field, nothing said lost. */
+function joined(a: unknown, b: unknown): unknown {
+	if (Array.isArray(a) && Array.isArray(b)) return [...a, ...b];
+	if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return a || b;
+	const out: Record<string, unknown> = { ...a };
+	for (const [k, v] of Object.entries(b)) out[k] = k in out ? joined(out[k], v) : v;
+	return out;
+}
+
+/** Whether `e` is a foe's own, by its body. */
+const foes = (e: WorldEvent): e is BodyEvent => !!e.who && 'foe' in e.who;
+
+/** `told` as `me`'s page answers it. */
+export function heardBy(me: PlayerId, told: Told): Heard {
+	const out: Record<string, unknown> = {};
+	const bodies: BodyEvent[] = [];
+	for (const e of told.events) {
+		if (foes(e)) {
+			bodies.push(e);
+			continue;
+		}
+		if (e.who && e.who.player !== me) continue;
+		const field = e.kind === 'shield' ? 'hit' : e.kind;
+		out[field] = field in out ? joined(out[field], e.said) : e.said;
+	}
+	return {
+		run: told.run,
+		contact: null,
+		hit: null,
+		...(told.held ? { held: told.held } : {}),
+		...(bodies.length ? { events: bodies } : {}),
+		...out
+	};
+}

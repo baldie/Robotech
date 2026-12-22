@@ -59,7 +59,10 @@ describe('a step reply crosses the wire as JSON (#1979)', () => {
 		// crosses too: the run's list of what is taken, and the step's word of it.
 		const doll = rules.dolls?.spots[0]?.id;
 		expect(doll, 'the economy lays out rooftop dolls').toBeTruthy();
-		const took = pickedUp({ ...replies[100]!.step, roofDoll: doll! }, rules);
+		const took = pickedUp(
+			{ run: replies[100]!.step.run, contact: null, hit: null, roofDoll: doll! },
+			rules
+		);
 		expect(took.run.collected).toEqual([doll]);
 		expect(took.collected?.map((c) => c.id)).toEqual([doll]);
 		expect(jsonUnsafe(took, 'the doll')).toEqual([]);

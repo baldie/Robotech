@@ -43,6 +43,7 @@
  * getting out takes a fresh press.
  */
 import { clamp, type Vec3 } from '../math';
+import type { PlayerId } from '../players/id';
 import type { Role } from '../waves/waves';
 
 export interface GrappleTuning {
@@ -145,6 +146,8 @@ export type Grappled =
 			readonly wall: boolean;
 			/** Where it meets the wall's face (#2355): the building's hit. */
 			readonly face?: Vec3;
+			/** Who threw it (#2428): the slam is theirs. */
+			readonly by?: PlayerId;
 	  }
 	| {
 			readonly phase: 'stunned';
@@ -243,7 +246,7 @@ export function throwFrom(
 	heading: number,
 	tuning: GrappleTuning,
 	wall: ((from: Vec3, to: Vec3) => number | null) | null
-): Grappled {
+): Extract<Grappled, { phase: 'flying' }> {
 	const fx = Math.sin(heading);
 	const fz = Math.cos(heading);
 	const far = { x: from.x + fx * tuning.range, y: from.y, z: from.z + fz * tuning.range };
