@@ -806,16 +806,16 @@ Two windows, not two tabs, and one pilot at a time. The review proposed "two tab
      - The `reach.windows` and `reach.targets` closures read the pickup kit's `collected` set, and `dollShown` does not filter `taken`. *Done with the pickups (#2469).*
 4. Time: hit-stop and MIA slow motion made screen-only, as call 8 decided (#1553 B). The single-player change lands first, on its own (#1604).
    - *Deferred here by the #1942 audit* (SIM-11 / PRS-10): the biome card (#1756) holds the run's steps on the page (`cardHolds`, skipping `netClient.step`, `main.ts:3507`). It must become screen-only or per player, as #1604 did for hit-stop and MIA.
-5. `Run` to `World`: players by id, machines as records, stable foe ids. Single player is one player.
+5. `Run` to `World`: players by id, machines as records, stable foe ids. Single player is one player. *Done (#2427, `core/players/world`): the server keeps a `World`; a `Run` is the view of it one player's step reads, made for the tick and taken back into it. `OWNER` there says whose each field of a run is, and a new field does not compile until it is listed. Stepping every player on one tick is item 7.*
    - *Deferred here by the #1942 audit* (NET-6 / SIM-9 / PRS-15 / ECO-6, SIM-15 / CMB-6, CMB-5, OWN-10, OWN-4, OWN-9, PRS-2, NET-3 / OWN-12):
-     - Split `suspend` (and `strand`, `endless`, `quit`) into per-player and world parts. Today `suspendRun` rewrites every foe's `before`.
-     - Per-foe salt comes from `foe.id`, not the slot (`index*8+k+1`, `run.ts:3022`), which shifts when the foe list compacts.
-     - `Victim` is keyed by id.
-     - A driven car gets `drivenBy` on the world's car record, and boarding removes the stale parked record (today `carOffer` can offer the car someone is driving).
-     - The hand slot goes on the `Player` (`heldOf` reads world phases).
-     - `holdTrams` is called once per world tick with every body, not inside one pilot's step. (The audit's table files this under item 7, `stepWorld`; it lands with whichever of 5 and 7 comes first.)
-     - Delete the page's `seekingSpare` flag in favour of the player's record.
-     - The player id comes from the phase-2 reconnect token, never the room's `SeatId` (a connection).
+     - Split `suspend` (and `strand`, `endless`, `quit`) into per-player and world parts. Today `suspendRun` rewrites every foe's `before`. *Done (#2427): `strand` lands on the player and `endless` and `quit` on the waves by whose field they change; `suspend` stills the foes only for a player alone.*
+     - Per-foe salt comes from `foe.id`, not the slot (`index*8+k+1`, `run.ts:3022`), which shifts when the foe list compacts. *Done (#2427).*
+     - `Victim` is keyed by id. *Done for foes (#2427). The machine and the pilot are always the stepped player's own until one step can hurt another (item 6's `Hit.by`).*
+     - A driven car gets `drivenBy` on the world's car record, and boarding removes the stale parked record (today `carOffer` can offer the car someone is driving). *Done (#2427).*
+     - The hand slot goes on the `Player` (`heldOf` reads world phases). *Done (#2427): `Player.carries`, and the kit in the player's own `repair`.*
+     - `holdTrams` is called once per world tick with every body, not inside one pilot's step. (The audit's table files this under item 7, `stepWorld`; it lands with whichever of 5 and 7 comes first.) *Done (#2427).*
+     - Delete the page's `seekingSpare` flag in favour of the player's record. *Done (#2427).*
+     - The player id comes from the phase-2 reconnect token, never the room's `SeatId` (a connection). *Done (#2427, `playerIdOf`); the first hosted room that steps a seat (4b) is the first to use it.*
 6. Events as one typed list with `who` and `at`; the page's local feedback keyed on its own id.
    - *Deferred here by the #1942 audit* (CMB-4 / CMB-9, PRS-4 / PRS-5):
      - `Hit.by` and a last hitter on the foe record, for kill credit (`Hit.shooter` is only a position today).

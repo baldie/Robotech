@@ -120,7 +120,8 @@ describe('the biome card holds the player in core (#2426)', () => {
 		for (let i = 0; i < 200; i++) {
 			if (i === 20) run = c.act(run, shown, rules);
 			run = c.step(run, input, rules).run;
-			expect(JSON.stringify(run)).toBe(JSON.stringify(direct[i]));
+			// As it would cross the wire. Not the string: the server's view puts its keys in its own order (#2427).
+			expect(JSON.parse(JSON.stringify(run))).toEqual(JSON.parse(JSON.stringify(direct[i])));
 		}
 		expect(run.card?.phase).toBe('open');
 	});

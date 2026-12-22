@@ -998,6 +998,8 @@ export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
  * line-up. Each with why.
  */
 export const NOT_PLACERS: Readonly<Record<string, string>> = {
+	'hand/hand.ts#carriedHere':
+		'whether the disc or the beacon is in this pilot’s hand (#2427): a question, places nothing',
 	'place/place.ts#placeWorld':
 		"the place lookup's world for a layout (#1763): the buildings and the hangar, places nothing",
 	'place/place.ts#placeClaims':

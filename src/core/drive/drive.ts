@@ -34,6 +34,8 @@ import type { FootSurroundings } from '../onfoot/exit';
 import type { Vec3 } from '../math';
 import { fireOf, type CarFire } from './fuse';
 
+export { parkCar, withMoved } from './left';
+
 /** The three ways a car drives (core/city/kits RIVER_CARS's shapes). */
 export type CarClass = 'car' | 'sedan' | 'van';
 
@@ -272,13 +274,13 @@ export interface MovedCar extends CarFire {
 	 */
 	readonly tilt?: CarTilt;
 	/**
-	 * Another player has it (#2489): their seat id. Theirs as a Veritech is
+	 * Another player has it (#2489): their seat id, or in a shared world (#2427) their player id. Theirs as a Veritech is
 	 * (multiplayer spec 7.4): nobody here gets in, shoves, lifts or shoots it,
 	 * and it is solid to nobody until it is parked. Absent: nobody has it.
 	 * On the car this pilot sits in (`Drive`, #2490): the player at its wheel,
 	 * this pilot their passenger, carried where the driver takes it.
 	 */
-	readonly drivenBy?: number;
+	readonly drivenBy?: number | string;
 	/** The seat nobody holds in another player's car (#2490): the one this pilot may take. Absent: none. */
 	readonly seatFree?: CarSeat;
 	/** How fast another player's car goes, m/s (#2490): nobody gets in until it has nearly stopped. Absent: at rest. */
@@ -748,30 +750,6 @@ export interface StreetProp {
 	readonly x: number;
 	readonly y: number;
 	readonly z: number;
-}
-
-/** The car left where it stands, at rest: what `run.cars` keeps of it. */
-export function parkCar(d: Drive): MovedCar {
-	return {
-		id: d.id,
-		x: d.x,
-		y: d.y,
-		z: d.z,
-		heading: d.heading,
-		health: d.health,
-		dead: d.dead,
-		doorOpen: d.doorOpen ?? false,
-		// Parked on a slope or half on a kerb, it keeps its angle (#2331).
-		...(d.tilt ? { tilt: d.tilt } : {}),
-		// Out of another player's car (#2490): it is theirs still, this seat free again.
-		...(d.drivenBy !== undefined ? { drivenBy: d.drivenBy, seatFree: d.seat } : {}),
-		...fireOf(d)
-	};
-}
-
-/** `moved` with `car` in place of any older record of it. */
-export function withMoved(moved: readonly MovedCar[] | undefined, car: MovedCar): MovedCar[] {
-	return [...(moved ?? []).filter((c) => c.id !== car.id), car];
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
