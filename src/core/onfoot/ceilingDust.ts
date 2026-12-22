@@ -11,7 +11,9 @@
  *
  * Its own small pool on the soft smoke system (#402): one draw call while
  * any dust is in the air, none after. Two triangles a puff, counted in the
- * effects' slice (core/city/fxBudget `ceilingDust`, #519).
+ * effects' slice (core/city/fxBudget `ceilingDust`, #519). Underground, the
+ * showers a foe's feet shake loose overhead (#2460, onfoot/overheadDust) fall
+ * from the same pool.
  *
  * Taste call (colour-lighting, pacing): David kept it, standard since
  * 2026-12-12 (#986). Sizes, counts and times are still the first guesses.
@@ -21,6 +23,7 @@ import { ceilingAt, type Interior } from '../city/interior';
 import type { CityLayout } from '../city/layout';
 import { ceilingSpots, type SpotsAround } from '../city/wreck';
 import type { Vec3 } from '../math';
+import { HALL_SHOWER, OVERHEAD_DUST, ROOM_SHOWER, type Shower } from './overheadDust';
 import {
 	addEmitter,
 	createSmokeSystem,
@@ -54,8 +57,10 @@ export const DUST_SIFT: SmokeSpec = {
 };
 
 export const CEILING_DUST = {
-	/** Puffs in the air at once: the pool, two triangles each (#519). */
+	/** Puffs the trickles hold in the air at once. */
 	puffs: { desktop: 16, lowPower: 6 },
+	/** The whole pool, two triangles a puff (#519): four of a walker's steps underground (#2460), or the trickles. */
+	pool: { desktop: 40, lowPower: 16 },
 	/** Puffs a trickle lays, one after another, `gap` seconds apart. */
 	perTrickle: { desktop: 4, lowPower: 3 },
 	gap: 0.14,
@@ -81,7 +86,7 @@ const tier = (lowPower: boolean): Tier => (lowPower ? 'lowPower' : 'desktop');
 
 /** Every puff the pool can hold. */
 export function ceilingDustCapacity(lowPower: boolean): number {
-	return CEILING_DUST.puffs[tier(lowPower)];
+	return CEILING_DUST.pool[tier(lowPower)];
 }
 
 /** How many trickles a shake of `amp` lets go: none under `least`, all the pool holds from `full`. */
@@ -163,6 +168,11 @@ export interface CeilingDust {
 	readonly capacity: number;
 	/** A trickle from each of `spots`, from `now` (seconds). One whose trickle is still falling is skipped. */
 	sift(spots: readonly Vec3[], now: number): void;
+	/**
+	 * A shower for each of `showers` (#2460), from `now`. A pool running low
+	 * thins them, never dropping one while two puffs are free.
+	 */
+	shower(showers: readonly Shower[], now: number): void;
 	/** A step of `dt` seconds ending at `now`. */
 	step(now: number, dt: number): void;
 	readonly busy: boolean;
@@ -181,9 +191,14 @@ export function createCeilingDust({
 	const per = CEILING_DUST.perTrickle[t];
 	const system = createSmokeSystem(capacity, rnd);
 	// One emitter a trickle, laid by hand (never steady): the pool's trickles at once.
-	const trickles: Emitter[] = Array.from({ length: Math.floor(capacity / per) }, () =>
+	const trickles: Emitter[] = Array.from({ length: Math.floor(CEILING_DUST.puffs[t] / per) }, () =>
 		addEmitter(system, DUST_SIFT, { at: { x: 0, y: 0, z: 0 }, cap: per, on: false })
 	);
+	// Every shower's source, moved to each in turn: a puff keeps the spot it was born at.
+	const source = (spec: SmokeSpec) =>
+		addEmitter(system, spec, { at: { x: 0, y: 0, z: 0 }, cap: capacity, on: false });
+	const room = source(ROOM_SHOWER);
+	const hall = source(HALL_SHOWER);
 	return {
 		system,
 		capacity,
@@ -200,6 +215,16 @@ export function createCeilingDust({
 				const lag = rnd() * 0.12;
 				for (let i = 0; i < per; i++)
 					spawn(system, e, now + lag + i * CEILING_DUST.gap * (0.8 + 0.4 * rnd()));
+			}
+		},
+		shower(showers, now) {
+			for (const s of showers) {
+				const e = s.hall ? hall : room;
+				e.x = s.at.x;
+				e.y = s.at.y;
+				e.z = s.at.z;
+				const n = Math.min(s.puffs, Math.ceil(system.freeCount / 2));
+				for (let i = 0; i < n; i++) spawn(system, e, now + (i / n) * OVERHEAD_DUST.over);
 			}
 		},
 		step(now, dt) {

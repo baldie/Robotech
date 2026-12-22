@@ -1,7 +1,8 @@
 // Ceiling dust (#806), drawn: the few trickles that sift from the ceiling
 // round the pilot indoors when the building shakes, from core/onfoot/ceilingDust's
-// pool on the smoke view (#402, cel since #1303). One mesh, one draw call while any dust
-// is in the air, hidden (no draw call) after. Its share of the effects' slice
+// pool, and the showers a foe's feet shake loose over a player underground
+// (#2460), on the smoke view (#402, cel since #1303). One mesh, one draw call
+// while any dust is in the air, hidden (no draw call) after. Its share of the effects' slice
 // is claimed here (#519).
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
@@ -10,7 +11,9 @@ import { claimFx } from '../../core/city/fxBudget';
 import type { Interior } from '../../core/city/interior';
 import type { CityLayout } from '../../core/city/layout';
 import type { Vec3 } from '../../core/math';
+import type { Stomp } from '../../core/body/stomp';
 import { createCeilingDust, dustSpots, tricklesFor } from '../../core/onfoot/ceilingDust';
+import { overheadShowers, undergrounds } from '../../core/onfoot/overheadDust';
 import { OVERDRAW_BUDGET } from '../../core/smoke/system';
 import { createSmokeView, type SmokeLook } from '../smokeView';
 import type { CityLook } from './looks';
@@ -41,6 +44,13 @@ export interface CeilingDustView {
 	 * trickles' spots.
 	 */
 	shake(feet: Vec3, facing: number, amp: number): readonly Vec3[];
+	/**
+	 * The foes' feet that came down this step (#2460), over a player whose
+	 * body is at `at`: a shower from the ceiling under each one overhead, in
+	 * the tunnel, a bunker or a hangar's hall. Anywhere else, nothing.
+	 * Returns how many fell.
+	 */
+	footfalls(at: Vec3, stomps: readonly Stomp[]): number;
 	/** Every frame: `dtMs` of game time (0 while paused). */
 	frame(dtMs: number): void;
 	/** A new run: no dust in the air. */
@@ -72,6 +82,7 @@ export function createCeilingDustView(
 		hazeRange: look.hazeRange
 	});
 	const budget = lowPower ? OVERDRAW_BUDGET.lowPower : OVERDRAW_BUDGET.desktop;
+	const spaces = undergrounds(layout);
 	let seconds = 0;
 	return {
 		meshes: [view.mesh],
@@ -81,6 +92,11 @@ export function createCeilingDustView(
 			const spots = dustSpots(layout, feet, facing, n, spotRnd, inside);
 			if (spots.length) dust.sift(spots, seconds);
 			return spots;
+		},
+		footfalls(at, stomps) {
+			const showers = overheadShowers(spaces, at, stomps, lowPower);
+			if (showers.length) dust.shower(showers, seconds);
+			return showers.length;
 		},
 		frame(dtMs) {
 			const dt = dtMs / 1000;
