@@ -1,0 +1,221 @@
+# tools/autonomy
+
+Merging, holds, follow-ups, review, decision cards and the runner. The root
+`CLAUDE.md` and `CONSTITUTION.md` still apply.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `npm run pr:refresh -- <pr>` | Brings an agent PR up to date without a builder round (#1189): merges `main` (never a rebase or force-push), takes main's baseline PNGs and keeps both sides of the append-only files, runs `ci:fast`, pushes; then, if the only failing shots are ones the PR had already accepted, takes CI's renders of those, pushes, and lists them in one PR comment. Any code conflict, red `ci`, or other failing shot stops it (exit 2) for a follow-up. `--no-wait` stops after the push |
+| `npm run worktrees:sweep [-- --dry-run]` | Removes stale worktrees safely (#1270). Never the main checkout, `Robotech-refresh`, `Robotech-latest` (#1378), the one it runs in, or anything outside David's Robotech folders; keeps any with uncommitted or unpushed work, an open PR, a live claim, follow-up lease or `in-progress` on its issue (from `issue-<n>…` or the folder's `Robotech-<n>`), a file modified in the last 6 h, or files under `assets/private/` (#1339), and keeps all if it cannot read GitHub. Deletes a local branch only when it is in `origin/main`, prunes, and prints what it removed and kept and why |
+
+## Merging
+
+**How PRs merge**. Tower merges green PRs back to back, 6 AM to 10 PM Pacific,
+keeping the rolling 24 h under 90 deploys (Vercel Hobby allows 100). Builders do
+not refresh their own PRs, and accept visual baselines once, to show the
+intended look; if a later refresh changes the shots, they are re-accepted just
+before the merge. The merge sweep (#1415, `tools/autonomy/sweep-refresh.ts`,
+sharing `refresh-merge.ts`) brings an `issue-*` PR that is `behind` or `dirty`
+up to date: it merges main's head, takes main's PNGs, keeps both sides of the
+append-only files (`Taste.md`, `CutList.md`, the `EXPERIMENTS` list), runs
+`ci:fast` and pushes with the Robotech Runner app token (so CI runs), at most 2
+PRs a run and once per PR head per main head. It trusts the real merge, not
+GitHub's `dirty`, which ignores the `union` driver `.gitattributes` gives
+`Taste.md` and `CutList.md` (#1412). Shot re-accepts still need
+`npm run pr:refresh -- <pr>` (#1189) by hand. Only a code conflict, a red `ci`
+or a shot the PR never accepted comes back to its author.
+
+**The merge sweeper runs on GitHub** (#816): `.github/workflows/merge-sweep.yml`
+merges every 5 minutes each open PR from this repo that is `clean` with `ci` and
+`visual` green, under the deploy cap. It skips drafts, so a stray draft never
+merges until marked ready.
+
+**Red main holds merges** (#1678). While the newest completed `ci` on main's
+head is `failure` (cancelled is not), the sweep merges only the fix: a
+`fix-main-*` branch, or a PR whose body closes an open red-ci bug, one a run;
+the rest log `skip, main red (#<bug>)`. A PR whose head does not contain main's
+head is an untested combination: it merges only while main's latest `ci` is
+green, one a run, so the next waits on main's `ci` for that merge; an
+up-to-date PR merges at once. A red PR failing only tests an open red-ci bug
+names is not labelled `stuck`, and `npm run dispatch` lists it under Skipped as
+`red main: waits on #<bug>` (no slot, no follow-up) and puts that bug first in
+Next.
+
+**Merge batches** (#1776, `merge-batch.ts`). When two or more PRs are ready
+(everything above passes), the sweep tests them together before merging:
+branch `batch/<main sha7>-<n>-…` is main plus each PR merged in, queue order,
+at most 4, built server-side (`POST /merges`); a PR that conflicts there drops
+out until the next round. It opens a PR from that branch as the app, so the
+ordinary `pull_request` CI runs `ci` and `visual` (no workflow change), and
+merges nothing else while it runs. Green: it merges each member, pinned to the
+tested head, and main lands on the tested tree, so no wait for main's `ci`.
+Red: the batch PR is closed and the next tests the first half (suspects ride
+in the batch body), down to one; a red batch of one gets a
+`<!-- batch-culprit: <sha> -->` comment and stays out of batches and merges
+until its head moves. Red main closes the batch; a batch whose CI never starts
+(15 min) or runs past 2 h is closed and the run merges one at a time. Never
+merge a `batch/*` PR by hand.
+
+**Review gate** (#1424). A PR whose `Built by: <model> (<tier> tier)` line
+names a tier other than Opus, an agent PR with no such line, and any PR whose
+diff touches `src/core/` merge only once a `review` commit status on the head
+commit is `success`, set by `baldie` or the app (`tools/autonomy/review-gate.ts`).
+A new push needs a new review. Every builder PR body states its `Built by:` line.
+`npm run dispatch` lists green PRs waiting on review under Next, in up to 3 review slots of their own outside the builder cap, after
+follow-ups and before new tickets; Tower starts each reviewer on Opus with
+`tools/autonomy/review-brief.md`, posting the usual follow-up lease on the PR
+first (a `pending` status also holds the slot for two hours). A cloud session
+cannot write statuses, so the merge sweep sets them from the reviewer's comment
+(#1635, `review-record.ts`, every 5 minutes as the app): the newest comment by
+`baldie` or the app whose first line is `Review of <sha7>:` then a bold Pass
+(or Changes requested) and which carries a `follow-up-done` marker sets
+`success` (or `failure`) on the head, linking the comment, only when `<sha7>` is
+the head. Anyone else's comments are ignored; a verdict status at least as new
+as the comment is left alone. `failure` (changes requested) sends the PR to a
+follow-up. Waiting on review is not stuck. Reviewers read
+`docs/review/orientation.md`.
+
+**Builders start their own reviewer** (#1635). Tower briefs every builder with
+`tools/autonomy/builder-brief.md` and gives its trigger the Agent tool. Once its
+PR is green and needs review, the builder sets the `rv-<pr>` follow-up lease
+and runs one fresh-context Opus reviewer subagent whose prompt is
+`review-brief.md`, filled in, and nothing else. It then leaves the PR alone
+unless the review requests changes: it fixes those once and pushes, and the new
+head goes through the normal flow. Dispatch's review slots still catch any PR
+whose builder did not.
+
+**Shot rule** (#1444, `tools/autonomy/shot-rule.ts`). A PR whose body closes
+(`Closes`/`Fixes`/`Resolves #n`) an issue labelled `bug` merges only once its
+body holds a `decision-media` shot URL (`npm run shot -- … --upload`, before on
+`main`, after on the branch) or a `No shot: <one-line reason>` line
+(`No shot: enemy design` for the pods, the intruders and the boss). Otherwise the sweep
+posts one comment saying what is missing; it is not `stuck`, and editing the
+body is enough. Issue labels it cannot read hold the PR.
+
+**Stuck PRs** (#1024). After merging, the sweep labels `stuck` (with one
+comment naming the cause and failing run, and the stuck key recorded in the
+PR's status comment, #1414) every open `issue-*` PR that conflicts with `main`
+or has `ci` / `visual` red and has had no commit or PR comment for 30 minutes.
+The label comes off on a new commit or once green and clean. When the sweep's
+own refresh (#1415) hits a code conflict or a red `ci:fast`, it labels `stuck`
+at once and its comment names the cause; a refresh that could not run gets a
+note and no label. Tower's queue sweep starts a follow-up for every PR labelled
+`stuck`, briefed with `tools/autonomy/follow-up-brief.md`.
+
+**Red main files a bug** (#1536, `red-main.ts`, run by the merge sweep; `tsx tools/autonomy/merge-sweep.ts --dry-run` previews it, writing nothing). A `failure` `ci` on main files one `bug`+`high` naming the merge, run and failing test; repeats and red PR runs of a test an open bug names comment there. Cancelled runs count for nothing; each run id is reported once. A red main run of a test that a bug (red-ci, or the owner's by hand naming the test's file and name) closed after that merge landed files nothing (#1655).
+
+## Holds, follow-ups and worktrees
+
+**Hold a ticket** (#1178) that waits on David's word, a download or another
+ticket: `npm run status -- <n> hold "<reason>"`, which adds `held`. The
+dispatcher lists it under Skipped as `held: <reason>` and never under Next; a
+`held` label with no status counts too. Lift it with `npm run status -- <n> unhold`.
+A ticket filed already held may carry a hold tag in its body, outside code; a
+later status supersedes it, as it does any old-style claim or hold tag.
+
+**Sweep worktrees** (#1270). Tower runs `npm run worktrees:sweep` on every
+queue sweep. Builders remove their own worktree once their PR merges.
+
+**Mark a running follow-up** (#1182). When Tower starts a follow-up builder or
+reviewer on a PR, it first runs `npm run status -- <pr> follow-up --run <id>`.
+While that lease is live the dispatcher counts the PR as in flight
+(`follow-up running`) and never lists it under Next. The builder renews it (the
+same command, same run id) while it works and ends it with
+`npm run status -- <pr> follow-up-done --run <id>` before its final comment; an
+expired lease frees the PR too.
+
+## Decision cards
+
+**Filing a decision card:** lettered options (A, B, …), one composed image
+when the choice is visual, a trade-off table, your recommendation, and what you
+already shipped as your guess. File it as the app with labels `decision` (plus
+`taste:<category>` or `blocking` as they apply), and put the options marker in
+the body — without it, nothing locks:
+
+    <!-- options: A=Keep today's level | B=No simplification | C=Something else: talk to Tower -->
+
+**Something else: talk to Tower** (#1447) is the last option on every card,
+idea cards too, at the next free letter after the real ones (so at most 4 real
+options: only A to E lock). `optionsMarker()` in `tools/autonomy/verdict.ts`
+writes the marker. End an option's title with `(no follow-up)` when choosing
+it needs no ticket (keep what shipped, say).
+
+**Anything filed for David is a card** (David, 2026-12-15). That includes work only
+he can do (an account to set up, something to try, a download): label it
+`decision`, never `task`, so dispatch keeps agents off it and it shows under
+Waiting on David. Give it letters like any card: A done (with what to put
+in a comment, if anything), B Something else: talk to Tower, C still
+working on it. Add letters only for a real choice. Example: #1587.
+
+**Card revision** (#1447). When David picks that letter, or raises a card in
+chat, Tower runs `npm run status -- <card> revising "<what he asked for>"`, then
+files the revised card naming the one it replaces and runs
+`npm run status -- <old> overtaken <new>`, which clears `revising` and closes
+the old card. An answered card whose verdict needs no ticket gets
+`npm run status -- <card> settled "<why>"`. `npm run dispatch` lists under
+**Tower owes**, until then: cards in `revising` (left out of Waiting on David),
+cards answered with the talk letter, and answered non-idea cards that no
+trusted issue or PR names two hours after the verdict (closed cards are read
+back 14 days).
+
+**Every option on a visual card is visible before you file it** (#1445): in the
+composed image, or in the game behind an Experimental `choice()`, with the menu
+path on the card (Options → Experimental → <label>). Pods, intruders and the
+boss always use the toggle. No option's PR merges before the answer unless it
+ships behind that toggle, defaulting to today's behaviour. `npm run dispatch`
+lists a taste card with neither an image nor a toggle label as "card not yet
+visible".
+
+David answers with a lone letter on the first line; a note may follow. The
+`Lock decision verdict` Action then labels it `decided:<letter>`, confirms with
+the option's title and a hash of the card body, and closes it. Do not edit a
+card's options after it is answered: the hash is how a change is caught. The
+lock ignores app-posted or agent-marked comments (`tools/autonomy/agent-comment.ts`).
+
+**Fewer cards** (#256). In `colour-lighting`, `silhouettes` and `pacing`, ship
+your best guess, log it in the PR and in `Taste.md` as a guess not yet seen by
+David, and file no card unless it is `blocking`. Cards still go to him for
+`materials`, `ui` and `audio`. He plays every merge; silence means aligned.
+
+**Images for cards** go on the `decision-media` branch, never `main`:
+`tools/autonomy/game-card.ts` screenshots the real game under two to five URL
+variants (`?battle=c`, `?battle=d`, …) from the same spawn pose and composes
+one labelled A|B PNG. It serves `dist/` itself on a free port, so
+`npm run build` first. Upload it as the app with the contents API
+(`branch=decision-media`) and link the `raw.githubusercontent.com` URL; the
+repo is public, so it renders in the GitHub mobile app. When a look must be
+judged at several ranges, `tools/autonomy/range-card.ts` lays variants out as
+rows against the spawn, a close pass about 150 m off the hull (`?at=close`) and
+the deck shot, stepped on the fake clock like the visual check. Embed the image
+with `![…](…)`, and the URL ends in `.png` (#1724): a link or a bare name only
+downloads on a phone, and dispatch flags such a card. Uploads add the extension.
+
+## The bug loop
+
+**The bug producer** (#1437) is one cloud scheduled task, hourly from 22:00 to
+06:00 Pacific (9 runs a night), running `tools/autonomy/bug-producer.md`.
+`npm run coverage:next` prints the area to scan as one JSON line, or
+`"skip": true` while 8 or more bugs other than `critical` are open (the flood
+cap); never-scanned areas go first, then the most commits on `main` under the
+area's paths since its last scan, the oldest scan breaking ties.
+`npm run coverage:stamp -- <area> "<result>" --sha <main sha>` records the scan
+on the `autonomy-ledger` branch with git plumbing. The areas are
+`tools/autonomy/coverage-areas.json`: add one when a new system lands outside
+every area's paths. Each run reports one line on #1163.
+
+**Bugs found by agents: repro first.** A builder that takes an
+`agent-proposed` bug writes a test that reproduces it before any fix: the test
+fails on `main` for the reason the issue gives, on a path a player can reach in
+the shipped game (an off-by-default Experimental toggle counts, a URL-only
+debug switch does not). Commit it first, then fix until it passes. If it
+cannot be reproduced that way, add the `repro-failed` label, release the issue
+with one line on why (`npm run status -- <n> release --note "repro-failed: <why>"`),
+and fix nothing. Dispatch skips `repro-failed` issues; taking the label off
+queues the bug again.
+
+## Pause and resume
+
+**Pause or resume the autonomous runner** by commenting `pause` or `resume` on
+the pinned issue labelled `autonomy-control`. The daily nudge posts there too.

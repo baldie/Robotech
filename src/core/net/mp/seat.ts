@@ -1,0 +1,59 @@
+/**
+ * The pose a page sends for its own seat (#1607): the body the player is in
+ * right now. On foot, `run.craft` is the machine parked where they got out,
+ * so the pose is the pilot's, carrying the parked craft and its form (#1737);
+ * in the seat, the craft's, in its form and partway through a transform as
+ * core has it (#1644).
+ */
+import type { FlightState } from '../../flight/model';
+import type { ModeState } from '../../guardian/mode';
+import type { Pilot } from '../../onfoot/pilot';
+import type { Pose } from './messages';
+
+/** The Fighter, no transform under way. */
+const AT_REST = { form: 'fighter', progress: 0, stand: 0 } as const;
+
+/** What of the run the seat's pose is read from. */
+export interface SeatSource {
+	readonly craft: FlightState;
+	readonly foot: Pilot | null;
+	/** The craft's form and its transform (#1644); null for a craft with no modes. */
+	readonly mode: ModeState | null;
+}
+
+export function seatPose(seat: SeatSource, tick: number): Pose {
+	const foot = seat.foot;
+	const { position: p, orientation: q } = seat.craft;
+	const m = seat.mode;
+	const form = m ? { form: m.form, progress: m.progress, stand: m.stand } : AT_REST;
+	if (foot) {
+		// The soles, and the body's heading as a turn about up (render/city/pilotView draws it so).
+		const { x, y, z } = foot.position;
+		const half = foot.facing / 2;
+		return {
+			tick,
+			body: 'pilot',
+			...AT_REST,
+			x,
+			y,
+			z,
+			qx: 0,
+			qy: Math.sin(half),
+			qz: 0,
+			qw: Math.cos(half),
+			parked: { ...form, x: p.x, y: p.y, z: p.z, qx: q.x, qy: q.y, qz: q.z, qw: q.w }
+		};
+	}
+	return {
+		tick,
+		body: 'craft',
+		...form,
+		x: p.x,
+		y: p.y,
+		z: p.z,
+		qx: q.x,
+		qy: q.y,
+		qz: q.z,
+		qw: q.w
+	};
+}

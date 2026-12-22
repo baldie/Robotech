@@ -1,0 +1,472 @@
+# Credits
+
+Third-party work used in this game, with the attribution its licence requires.
+The 3D models here are **CC Attribution (CC-BY)**: free to use, author must be
+credited. One, the large Zentraedi warships, is **CC-BY-NC-SA**: credited, never
+used commercially, and changed copies shared under the same licence.
+
+This file ships with the game: the build emits it as `credits.txt` and
+`index.html` links to it, so it is one click from the game. That is enforced -
+`npm run credits:verify` runs after the build in `npm run ci` and fails if the
+served copy is not byte-identical to this one, or if nothing in the UI links
+it. The sentence used to say the same thing with nothing holding it, and it was
+false for the whole branch.
+
+**Agents: add an entry here in the same commit that adds the asset.** An
+uncredited CC-BY asset is a licence breach, and the breach is silent.
+
+## 3D models
+
+CC-BY-4.0 and CC-BY-NC-SA-4.0 require the credit be reproduced wherever the
+work is shared. These are the attribution lines the authors supplied, verbatim.
+
+### Veritech fighter (hero)
+
+`assets/source/vermillion` — CC-BY-4.0
+
+> This work is based on "VF-1 Super Valkyrie Strike - Custom Heavy Arms" (https://sketchfab.com/3d-models/vf-1-super-valkyrie-strike-custom-heavy-arms-1c242a54990e4820a484ccfa9c0c9ff1) by cho3dman (https://sketchfab.com/cho3dman) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+### Veritech fighter (fallback, unused in the slice)
+
+`assets/source/veritech` — CC-BY-4.0
+
+> This work is based on "Macross Veritech Fighter Second Form" (https://sketchfab.com/3d-models/macross-veritech-fighter-second-form-1adb9a226b404ee49f4aded7a7034dd9) by Crusty Bread (https://sketchfab.com/CrustyBread) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+### SDF-1
+
+`assets/source/sdf1` — CC-BY-4.0
+
+> This work is based on "SDF-1 Macross" (https://sketchfab.com/3d-models/sdf-1-macross-356197246a82412dba845143d95685c8) by Hakuru15 (https://sketchfab.com/Hakuru15) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+### SDF-1 (CGTrader purchase, #280)
+
+`public/assets/sealed/sdf1b/` — CGTrader Royalty Free licence
+
+"Macross SDF-1 Low-poly" (https://www.cgtrader.com/3d-models/space/spaceship/macross-sdf-1),
+bought by David on CGTrader (#230). Its Royalty Free licence
+(https://www.cgtrader.com/pages/terms-and-conditions) requires no credit; it is
+credited anyway. Terms 21A.2-21A.3 allow the model in a game only "contained
+inside a proprietary format", with reasonable measures to stop a player
+extracting it, and 21A.6 forbids redistributing it. So its sources stay out of
+the repo (`assets/private.md`), and the game ships it only encrypted, in a
+format of its own that it opens in memory (`src/core/sealed.ts`), never as a
+glTF. Not drawn in the game yet (#282).
+
+### Queadluun-Rau power armour
+
+`assets/source/meltrandi` — CC-BY-4.0. Used in the author's own paint, not recoloured (#277).
+
+> This work is based on "Meltrand Queadluun-Rau Power Armor" (https://sketchfab.com/3d-models/meltrand-queadluun-rau-power-armor-36d551e360524dfa948a681c338673cf) by buritai (https://sketchfab.com/elvio.fernandez) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+### Zentraedi flagship (battle backdrop, the large ships)
+
+`assets/source/Nupetitet` — CC-BY-NC-SA-4.0 (http://creativecommons.org/licenses/by-nc-sa/4.0/)
+
+> This work is based on "Nupetitet Vergnitz" (https://sketchfab.com/3d-models/nupetitet-vergnitz-454823480c074facbda86615cad3dc06) by cardo2014 (https://sketchfab.com/cardo2014) licensed under CC-BY-NC-SA-4.0 (http://creativecommons.org/licenses/by-nc-sa/4.0/)
+
+The game ships a **modified version** of it, in `public/assets/nupetiet/`
+(#212): rescaled to 4,024 m, recentred, its material made non-metallic, its
+texture re-encoded as WebP, its geometry compressed, and in the low-power copy
+(`lite`) decimated to about 12,000 triangles with a smaller texture. In the
+game it is turned, merged into one mesh and can be recoloured. That modified
+version is shared under the same licence, CC-BY-NC-SA-4.0 (ShareAlike). The
+NonCommercial term fits this project, which is permanently non-commercial
+(`CONSTITUTION.md` §1).
+
+### Regult, Glaug and Miriya's power armour (SD figures, #436)
+
+`assets/source/sd_macross` — CC-BY-4.0. Not used in play yet.
+
+> This work is based on "SD Macross Collection" (https://sketchfab.com/3d-models/sd-macross-collection-683d29bd5a974b7cb5a757a1769f3b73) by tipatat (https://sketchfab.com/tipatat) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+The game ships a **modified version** of three of the collection's 21
+figures, in `public/assets/kits/sd_macross/`. Each figure is cut out of the
+collection, turned, rescaled to full size and joined by colour. Its colours
+are baked into the mesh and its geometry is stored as Draco, and it is drawn
+in the city's inked cel shader. The other 18 figures are not committed.
+
+### Zentraedi warships (battle backdrop, the smaller ships)
+
+`assets/source/flagship` — made for this project
+
+An original model, not based on any third-party mesh, drawing or texture. It
+is generated by `tools/flagship/generate.ts` in this repository (#155): the
+shape, paint, panelling and lights are all procedural. Nothing to credit
+beyond this note.
+
+### The pilot on foot (#649)
+
+`assets/source/pilot-trellis` — David's own model
+
+David made this pilot himself with TRELLIS (Microsoft's image-to-3D model),
+from his own reference images of an original, generic UN Spacy-style pilot,
+helmet on and visor down; not a canon character, and no third-party mesh,
+drawing or texture went into it. The game ships it rigged and lightened by
+`tools/pilot/rig.ts` in this repository: simplified, its textures packed
+into one atlas, bound to the on-foot rig's skeleton. Credit: David.
+
+### The previous pilot on foot (#421, `?pilot=old`)
+
+`assets/source/pilot` — made for this project
+
+An original, generic UN Spacy-style pilot, helmet on and visor down, not
+based on any third-party mesh, drawing or texture and not a canon character.
+It is generated by `assets/source/pilot/build_pilot.py` in this repository:
+shape, rig and colours are all procedural. Nothing to credit beyond this note.
+
+### Macross City's props (#318)
+
+Eleven packs David downloaded from Sketchfab for the city's streets and the
+buildings' insides. The game ships a **modified version** of each, in
+`public/assets/kits/`: parts cut out of the pack, rescaled, decimated, their
+textures shrunk and recoloured toward the city's pastels, stored as WebP and
+Draco, and drawn in the city's inked cel shader.
+
+**CC-BY-4.0**, sources in `assets/source/props/`. The authors' attribution
+lines, verbatim:
+
+> This work is based on "Free Pack - Boxes" (https://sketchfab.com/3d-models/free-pack-boxes-a700c3ac3a5c426f9203117cce4aa0da) by PolyOne Studio (https://sketchfab.com/polyone) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+> This work is based on "Free Pack - Tree" (https://sketchfab.com/3d-models/free-pack-tree-196525a9936a40c1ba7e74ce5c071d59) by PolyOne Studio (https://sketchfab.com/polyone) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+> This work is based on "Free Pack – Cozy Living Room" (https://sketchfab.com/3d-models/free-pack-cozy-living-room-91d11e0501034a8d97c689c6668f9607) by PolyOne Studio (https://sketchfab.com/polyone) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+**Sketchfab Standard** (https://sketchfab.com/licenses): use in a game is
+allowed, redistribution of the raw asset is not, so their sources are never
+committed (`assets/private.md`); only the baked kits ship. No attribution is
+required; they are credited anyway.
+
+| Model | Author | Source |
+|---|---|---|
+| 3D Traffic Lights Low Poy | Saif707 (https://sketchfab.com/saif193442) | https://sketchfab.com/3d-models/3d-traffic-lights-low-poy-2efcb7a9c75d412da86ac2ae5ae24acc |
+| Free Lowpoly City Props Pack \| By MaHa | Low Poly Models (https://sketchfab.com/LowPolyModelsWorld) | https://sketchfab.com/3d-models/free-lowpoly-city-props-pack-by-maha-c81469186c6f442e88dc8a29fedcd082 |
+| Pixel Vendine Machine | trashbinkr (https://sketchfab.com/ChristopherKR) | https://sketchfab.com/3d-models/pixel-vendine-machine-d0f82d3f6839481d8808df3426441f9b |
+
+### Macross City's trees: trees by LUX ART STUDIOS (#632)
+
+`public/assets/sealed/grove/` — LUX ART STUDIOS Asset License Agreement
+
+**Trees by LUX ART STUDIOS.** The city's trees are the ten trees of LUX ART
+STUDIOS' "Vegetation Stylized Kit" (Vegetation_Stylized_Pack_ByLuxArtStudios),
+supplied by David. The pack's own licence names no listing. It is most likely
+https://www.fab.com/listings/52498d47-a865-4e7e-a7ec-6a3fcbe9e5f3, which was found
+by search and is **not confirmed**. The licence asks for visible credit to
+"LUX ART STUDIOS" (section 1), hence this entry. It forbids redistributing the
+assets or making them "available in any format that allows third parties to
+extract or download them separately from a project" (section 2), and that holds for
+modified versions too (section 3). So the sources stay out of the repo
+(`assets/private.md`). The trees are cut down, recoloured and given the game's own
+leaf mask in place of the pack's textures (`tools/assets/blender/grove.py`,
+`tools/assets/leafMask.ts`), then shipped only encrypted, in the same sealed format
+as the SDF-1 (`src/core/sealed.ts`), never as a readable model.
+
+### Macross City's offices (#317)
+
+| Asset | Publisher | Licence | Source |
+|---|---|---|---|
+| 3D Props - Office Interiors | LAYERLAB | Standard Unity Asset Store EULA (https://unity.com/legal/as-terms) | https://assetstore.unity.com/packages/3d/props/interior/3d-props-office-interiors-99853 |
+
+Bought by David on the Unity Asset Store and exported from Unity to glTF. The
+EULA allows the assets inside a built product but not redistributing them as
+assets, so the raw files are never committed (`assets/private.md`). The game
+ships a **modified version**, `public/assets/kits/office/`: props and wall
+panels cut out of the pack, the walls cut to the city's storey, the palette
+nudged toward the city's pastels, stored as Draco and lossless WebP, and drawn
+in the city's inked cel shader. Committing that baked kit is David's call
+(2026-12-09, #317: option A).
+
+### The city's pickups (#539)
+
+Four models David downloaded from Sketchfab for the pickups: Minmei's tape and
+the stereo it plays on (#450), and the run's guided-salvo and dumbfire
+supplies (#443, #445). **CC-BY-4.0.** Their sources are kept out of git
+(`assets/private/`, `assets/private.md`), their textures alone being about
+50 MB; the game ships a **modified version** of each, in
+`public/assets/kits/<tape|boombox|missiles|dumbfire>/`: rescaled,
+decimated, the boombox's outline shell dropped and its display cut out to
+light only while the tape plays, textures shrunk and nudged toward the city's
+pastels, stored as WebP and Draco, and drawn in the city's inked cel shader.
+The tape's texture is also repainted: its orange panels turned pink and its
+label re-lettered MINMEI (`tools/assets/tape.ts`). The authors' attribution
+lines, verbatim:
+
+> This work is based on "Holotape" (https://sketchfab.com/3d-models/holotape-b5523bc9213046909cd74aca815c81ca) by C.U.V (https://sketchfab.com/C.U.V) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+> This work is based on "Boombox" (https://sketchfab.com/3d-models/boombox-8e5851d632404fd8be3ca626fde6882e) by vaedskalw (https://sketchfab.com/vaedskalw) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+> This work is based on "Ammo Box" (https://sketchfab.com/3d-models/ammo-box-b7035dba631945cdb17cc14e0176119c) by danbanana (https://sketchfab.com/danbanana) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+> This work is based on "Sci-Fi Ammo Box AMW-019" (https://sketchfab.com/3d-models/sci-fi-ammo-box-amw-019-f3e716a683374467a8fa520c39a0d75f) by BlackMike (https://sketchfab.com/BlackMike) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+### The depots' repair kit (#756)
+
+| Model | Author | Licence | Source |
+|---|---|---|---|
+| "Toolbox Photoscan LOWPOLY" (`public/assets/kits/repairkit/`) | sixonetwo | CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); licence per David (#758), the public page lists none | https://www.fab.com/listings/7d2a83fa-17c9-4be1-bc3f-578d0c4549c8 |
+
+The game ships a **modified version**: rescaled to a 56 cm toolbox, simplified
+from 440 to 220 triangles, its 2048 textures shrunk to 256 and nudged toward
+the city's pastels, stored as WebP and Draco, and drawn in the city's inked cel
+shader. The source is kept out of git (`assets/private/repair_kit/`,
+`assets/private.md`); only the baked kit ships.
+
+> This work is based on "Toolbox Photoscan LOWPOLY" (https://www.fab.com/listings/7d2a83fa-17c9-4be1-bc3f-578d0c4549c8) by sixonetwo licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+### The targeting beacon and the Destroid (#927)
+
+| Model | Author | Licence | Source |
+|---|---|---|---|
+| "Antenna SciFi" (`public/assets/kits/beacon/`) | Luciano O. Mollo (https://sketchfab.com/LM3D) | CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/) | https://sketchfab.com/3d-models/antenna-scifi-5d0a7b65df7a428fbbef9bda02b9c8ef |
+| "Sd Macross Monster Destroid" (`public/assets/kits/destroid/`) | tipatat (https://sketchfab.com/tipatat) | CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/) | https://sketchfab.com/3d-models/sd-macross-monster-destroid-d27a4f327c04436ca8412030c7ead69e |
+
+The game ships **modified versions**: the antenna rescaled to a 50 cm beacon
+carried in one hand, simplified from about 40,000 triangles to 890, its 2048
+texture shrunk to 256 and nudged toward the city's pastels; the Destroid scaled
+to the Destroid Monster's 22.5 m, turned to face forward, and cut into its body
+and two legs for the game's own stride, its six flat colours baked into vertex
+colours. Both are stored as Draco and drawn in the city's inked cel shader. The
+sources are kept out of git (`assets/private/beacon/`,
+`assets/private/destroid/`, `assets/private.md`); only the baked kits ship.
+
+> This work is based on "Antenna SciFi" (https://sketchfab.com/3d-models/antenna-scifi-5d0a7b65df7a428fbbef9bda02b9c8ef) by Luciano O. Mollo (https://sketchfab.com/LM3D) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+> This work is based on "Sd Macross Monster Destroid" (https://sketchfab.com/3d-models/sd-macross-monster-destroid-d27a4f327c04436ca8412030c7ead69e) by tipatat (https://sketchfab.com/tipatat) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+The Destroid Monster is a design owned by Harmony Gold, Big West and Studio
+Nue; the licence above covers the model, not the design.
+
+### The final boss: Miriya's Queadluun-Rau (#1289)
+
+| Model | Author | Licence | Source |
+|---|---|---|---|
+| "SD Macross Queadluun-Rau Miriya" (`public/assets/kits/queadluun/`) | tipatat (https://sketchfab.com/tipatat) | CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/) | https://sketchfab.com/3d-models/sd-macross-queadluun-rau-miriya-c45e5442673140cc828e38f1fed5ba2b |
+
+The game ships a **modified version**: turned to face forward, scaled to
+18.67 m (a battle pod's height, her proportions kept), the missile clusters
+sealed inside her shoulder pods left out (from about 17,400 triangles to
+6,270), her six flat colours baked into vertex colours, and stored as Draco.
+The game cuts her into a body and two legs at load for its own walk. The
+source is kept out of git (`assets/private/queadluun_miriya/`,
+`assets/private.md`); only the baked kit ships.
+
+> This work is based on "SD Macross Queadluun-Rau Miriya" (https://sketchfab.com/3d-models/sd-macross-queadluun-rau-miriya-c45e5442673140cc828e38f1fed5ba2b) by tipatat (https://sketchfab.com/tipatat) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+The Queadluun-Rau is a design owned by Harmony Gold, Big West and Studio Nue;
+the licence above covers the model, not the design.
+
+### The U.N. Spacy hangar's parked fighters (#1602)
+
+| Model | Author | Licence | Source |
+|---|---|---|---|
+| "Macross/Robotech VF-1S Batt-Roid Fighter/Mech" (`public/assets/kits/parkedvf1/`) | cho3dman (https://sketchfab.com/cho3dman) | CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/) | https://sketchfab.com/3d-models/macrossrobotech-vf-1s-batt-roid-fightermech-2dcd665e09e847218ef3b71a3e89f350 |
+
+The game ships a **modified version** of the version without armour: posed
+in Fighter as the file rests (its clip is not played), its pilot and decals
+left out, simplified from about 147,000 triangles to 8,600, its blue trim
+repainted grey so it never wears the player's colours, its textures shrunk
+to 64 and restyled to the city's look, scaled to the VF-1's 14.23 m and stored
+as Draco. The source is committed as a Git LFS file
+(`assets/source/vf1_noarmor/veritech_no_armor.glb`); the game loads only the
+baked kit.
+
+> This work is based on "Macross/Robotech VF-1S Batt-Roid Fighter/Mech" (https://sketchfab.com/3d-models/macrossrobotech-vf-1s-batt-roid-fightermech-2dcd665e09e847218ef3b71a3e89f350) by cho3dman (https://sketchfab.com/cho3dman) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+The VF-1 Valkyrie is a design owned by Harmony Gold, Big West and Studio Nue;
+the licence above covers the model, not the design.
+
+### Macross City's upgrade: the Low Poly Everything Bundle by EH98 (#1043)
+
+| Packs | Author | Licence | Source |
+|---|---|---|---|
+| Low Poly City Mega Kit, Low Poly Japanese Street, River City, Low Poly Supermarket, Zombies & Military Checkpoint, Low Poly Destructible Props, Low Poly Utilities & Grime, Low Poly Hard-Surface Kitbash, Low Poly Tactical City | EH98 | The bundle's own licence: use and modify inside a product; no attribution required; the source files never redistributed | https://eh98.itch.io (bought by David) |
+
+Its licence asks for no credit; this says where the city's newer models come
+from. The game will ship **modified versions** only: cut into props, car and
+facade pieces, recoloured toward the city's pastels, stored as Draco and drawn
+in its inked cel shader. The packs are kept out of git
+(`assets/private/eh98/`, `assets/private.md`); only baked kits ship.
+
+- The air conditioners on the low blocks' walls (#1060): Low Poly Japanese
+  Street's `ac_unit`, baked at 4/3 scale and shipped sealed
+  (`public/assets/sealed/acunit/`), never as a readable model.
+- The street props (#1045), each kit shipped sealed, never as a readable model:
+  Low Poly City Mega Kit's street lamp, traffic light, bench, bin and bus stop
+  (`public/assets/sealed/megaprops/`); Low Poly Japanese Street's street light,
+  utility pole, vending machine, phone booth, paper lantern, bench, mailbox,
+  bicycle, potted plants, and its sakura, maple and garden pine
+  (`public/assets/sealed/jsprops/`); River City's lamp and bench, and its
+  bandstand, rotunda, statue and ring sculpture (`public/assets/sealed/rcprops/`).
+- The facade relief on the low-rise streets (#1051): Low Poly Japanese
+  Street's eight shops cut to their awnings, fascias and signs, and its
+  apartment's balcony, recoloured and shipped sealed
+  (`public/assets/sealed/relief/`), never as a readable model.
+- The shop shelves and their goods (#1061): Low Poly Supermarket's empty wall
+  shelf and eight of its products (a tin, a soda can, a cereal box, a juice
+  bottle, a milk carton, a pasta box, a bag of chips and a jam jar), shipped
+  sealed (`public/assets/sealed/shopgoods/`), never as a readable model.
+- What the shops left in the evacuation (#1212): Low Poly Supermarket's
+  shopping cart, basket, hand truck and two cardboard boxes, shipped sealed
+  (`public/assets/sealed/marketprops/`), never as a readable model.
+- The evacuation checkpoints (#1211): eleven pieces of Low Poly Zombies &
+  Military Checkpoint's checkpoint half (a jersey barrier, a water barrier, a
+  concrete block, a traffic barrel and cone, a boom gate, a guard booth, a
+  floodlight tower, a T-wall, a chain-link gate and the CHECKPOINT sign),
+  recoloured and shipped sealed (`public/assets/sealed/checkposts/`), never as
+  a readable model. None of its zombies, quarantine or warning pieces ships.
+- The UN Spacy stores on the depots' aprons (#1213): Zombies & Military
+  Checkpoint's site office, blue container, generator, radio mast, floodlight,
+  flag pole (its cloth recoloured UN blue), supply crate and pallet, ammo box,
+  fuel drum, jerry can and military truck, their stencils left off, and Low
+  Poly Supermarket's boxed pallet, shipped sealed
+  (`public/assets/sealed/depotstores/`), never as a readable model. Nothing
+  of the pack's zombies ships.
+- The crates, carton, pallet and concrete barrier that break into a heap
+  (#1210): Low Poly Destructible Props' `crate_small`, `crate_large`,
+  `crate_long`, `cardboard_box`, `pallet` and `concrete_barrier`, each whole
+  and as its pre-fractured pieces laid on the ground, their cut faces
+  recoloured, shipped sealed (`public/assets/sealed/breakprops/`), never as a
+  readable model.
+- The depot bunker's room (#1214): Low Poly Utilities & Grime's pipes,
+  valve, cable tray, breaker panel, cabinet, meter, lamp, beacon and two floor
+  marks, Low Poly Hard-Surface Kitbash's access, vented and round-hatch panels,
+  ladder rungs and kick plate, and Low Poly Supermarket's pallet rack and
+  boxes, recoloured and shipped sealed (`public/assets/sealed/bunkerdress/`),
+  never as a readable model.
+- The hold's wall base and end doors (#1217): Low Poly Hard-Surface
+  Kitbash's two armour plates, vented panel, louvre, radiator, greeble block
+  and long piston, and Low Poly Utilities & Grime's flanged pipe, recoloured
+  and shipped sealed (`public/assets/sealed/holdjoin/`), never as a readable
+  model.
+- The rooftop plant (#1215): Low Poly Utilities & Grime Kit's duct straight,
+  elbow and grille end, its louvre, turbine vent, transformer and electrical
+  cabinets, and its large pipe straight, elbow, stand and cap, recoloured and
+  shipped sealed (`public/assets/sealed/roofplant/`), never as a readable model.
+- The alleys' clutter behind the buildings (#1216): Low Poly Utilities &
+  Grime's black and green bin bags, a pile of bags, a flat stack of cartons,
+  an open carton, paper litter, a meter box, a junction box and three floor
+  stains (an oil stain, a crack, a puddle), and Low Poly Tactical City's
+  dumpster, the stains recoloured, shipped sealed
+  (`public/assets/sealed/alleyprops/`), never as a readable model.
+- The shop units' floor fixtures (#1218): Low Poly Supermarket's checkout,
+  empty gondola, end cap, bakery case, deli counter, freezer chest and basket
+  stack, and Low Poly Tactical City's coffee bar, cafe table, barber chair and
+  shop counter, their glass left out, shipped sealed
+  (`public/assets/sealed/shopfit/`), never as a readable model.
+- The homes' flats (#1290): Low Poly City Mega Kit's living-room, kitchen
+  and bedroom furniture (sofa, armchair, coffee table, TV unit, rug, lamp,
+  bookcase, plant, print, dining table and chairs, counters, sink, stove,
+  fridge, wall cabinets, bed, nightstand, wardrobe, dresser), shipped sealed
+  (`public/assets/sealed/rooms/`), never as a readable model.
+- The pre-built buildings (#1295): Low Poly Tactical City's bank, its rooms,
+  furniture and plants cut away and its glass made opaque, shipped sealed
+  (`public/assets/sealed/prefabs/`), never as a readable model.
+- The pre-built buildings you can walk into (#1381): Low Poly Tactical City's
+  bank and cafe pavilion, their rooms, furniture and plants cut away and their
+  glass see-through, with copies whose glass is opaque for distance, shipped
+  sealed (`public/assets/sealed/openprefabs/`), never as a readable model.
+- The landmark towers (#1294): River City's twist, sail and diagrid towers
+  and its town hall, whole, recoloured, their glass made opaque and their
+  roof rails left out, with coarser copies for distance, shipped sealed
+  (`public/assets/sealed/towers/`), never as a readable model.
+- The shops' and lobbies' furniture (#1313): River City's tower lobby planter,
+  the Grand Hotel's potted tree, sofa and coffee table, Cafe Rosa's bistro
+  table and chairs and Restaurant La Riva's dining table and chairs, cut from
+  its venues, shipped sealed (`public/assets/sealed/venue/`), never as a
+  readable model.
+
+## Textures
+
+| Asset | Author | Licence | Source |
+|---|---|---|---|
+| Earth day map, night lights, clouds and specular (ocean) mask, 2K; day map and clouds, 8K (`assets/source/earth`) | Solar System Scope | CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/) | https://www.solarsystemscope.com/textures/ |
+
+> Earth textures by Solar System Scope (https://www.solarsystemscope.com/textures/), licensed under CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/). The game ships derivatives: resized, cut to the part of the globe the game shows, levelled, and the night lights and ocean mask packed into one image.
+
+## Fonts
+
+The city's sign lettering (#995). Each is under the **SIL Open Font License
+1.1**: free to use, modify and redistribute with software, never sold on its
+own, and a modified copy may not use a Reserved Font Name. The game ships
+subsets (only the letters, digits and few marks signs use), WOFF2, renamed
+"Robotech Sign …" because two of the originals reserve their names. Each
+licence, with its copyright line, ships beside its font in `public/fonts/signs/`,
+and the copyright lines stay in each file's name table.
+
+| Shipped as | Original | Copyright | Licence | Source |
+|---|---|---|---|---|
+| `sign-slab.woff2`, "Robotech Sign Slab" | Alfa Slab One | Copyright 2016 The Alfa Slab One Project Authors (http://www.jmsole.cl), Reserved Font Name "Alfa Slab" | OFL-1.1 (`OFL-alfa-slab-one.txt`) | Google Fonts, via the `@fontsource/alfa-slab-one` npm package |
+| `sign-condensed.woff2`, "Robotech Sign Condensed" | Bebas Neue | Copyright 2019 The Bebas Neue Project Authors (https://github.com/dharmatype/Bebas-Neue) | OFL-1.1 (`OFL-bebas-neue.txt`) | Google Fonts, via `@fontsource/bebas-neue` |
+| `sign-round.woff2`, "Robotech Sign Round" | Righteous | Copyright (c) 2011 by Brian J. Bonislawsky DBA Astigmatic (AOETI), Reserved Font Name "Righteous" | OFL-1.1 (`OFL-righteous.txt`) | Google Fonts, via `@fontsource/righteous` |
+| `sign-script.woff2`, "Robotech Sign Script" | Pacifico | Copyright 2018 The Pacifico Project Authors (https://github.com/googlefonts/Pacifico) | OFL-1.1 (`OFL-pacifico.txt`) | Google Fonts, via `@fontsource/pacifico` |
+
+## Audio
+
+| Asset | Author | Licence | Source |
+|---|---|---|---|
+| Battle Stations | Robotech original music © Harmony Gold Music, Inc. / Harmony Gold USA, Inc. (file metadata names TRONELAS MUSICA) | Licensed (David's verdict, #3, option D: "It is licensed") | User-supplied recording |
+| Minmei's song from the cassette, `minmei_song_1` (`assets/audio/music/`) | Robotech original music © Harmony Gold Music, Inc. / Harmony Gold USA, Inc. | Licensed (David's verdict, #3, option D: "It is licensed") | User-supplied recording (#524, option C; #569); the shipped OGG and M4A are encoded from it, folded to mono |
+| Jet engine and afterburner (`assets/audio/sfx/`) | David (recorded/sourced by the project owner) | **Unspecified — source not recorded** | User-supplied WAV masters; the shipped loops are derived from them by `npm run audio:sfx` |
+| Intruder flight, `meltrandi_flight.wav` (`assets/audio/sfx/`) | Unknown | **Unspecified — not cleared** | unknown — asked David in #145. User-supplied WAV master; the shipped loop is derived from it by `npm run audio:sfx` |
+| Catapult launch, `catapult.wav` (`assets/audio/sfx/`) | Generated by David with ElevenLabs | Owned by David, no attribution required (per David) | User-supplied WAV master (#168); the shipped one-shot is encoded from it by `npm run audio:sfx` |
+| City destruction sounds (`assets/audio/sfx/`): `car_damage_1`, `car_damage_2`, `concrete_damage`, `heavy_concrete_damage`, `large_tree_damage`, `roof_damage`, `small_generic_damage`, `small_tree_damage`, and the street bed `city_ambiance_loop` | David (his own files) | Owned by David, no attribution required | User-supplied WAV masters (#225); the shipped OGG and M4A are encoded from them by `npm run audio:sfx` |
+| Building collapse, `building_collapse.wav` (`assets/audio/sfx/`) | David (his own file) | Owned by David, no attribution required | User-supplied WAV master (#581); the shipped OGG and M4A are encoded from it by `npm run audio:sfx` with 4 dB of headroom |
+| Protoculture radar blip, `radar_blip.wav` (`assets/audio/sfx/`) | David (his own file) | Owned by David, no attribution required | User-supplied WAV master (#415); the shipped OGG and M4A are encoded from it by `npm run audio:sfx` with 4 dB of headroom |
+| Car alarms (`assets/audio/sfx/`): `car_alarm_1`, `car_alarm_2` | David (his own files) | Owned by David, no attribution required | User-supplied WAV masters (#430, #470); the shipped OGG and M4A loops are cut from them by `npm run audio:sfx`, folded to mono, with 4 dB of headroom |
+| The pilot's footsteps (`assets/audio/sfx/`): `footsteps_concrete`, `footsteps_grass`, `single_footstep_on_broken_glass` | David (his own files) | Owned by David, no attribution required | User-supplied WAV masters (#416); the shipped OGG and M4A are encoded from them by `npm run audio:sfx` |
+| The pilot's jump, `pilot_jump.wav` (`assets/audio/sfx/`) | David (his own file) | Owned by David, no attribution required | User-supplied WAV master (#757); the shipped OGG and M4A are encoded from it by `npm run audio:sfx`, as supplied. Played on the push off on foot; `?jumpsfx=off` silences it |
+| The shutter doors' sounds (`assets/audio/sfx/`): `door_1`, `door_2`, `door_3` | David (his own files) | Owned by David, no attribution required | User-supplied WAV masters (#420); the shipped OGG and M4A are encoded from them by `npm run audio:sfx` with 4 dB of headroom |
+| The end wall's blast doors (`assets/audio/sfx/`): `blast_doors` | David (his own file) | Owned by David, no attribution required | User-supplied WAV master (#658, decision #610); the shipped OGG and M4A are encoded from it by `npm run audio:sfx` with 4 dB of headroom |
+| Banking whoosh, `whoosh.wav` (`assets/audio/sfx/`): "Whoosh Fast Pass-By" | Qvantor | CC0-1.0 (https://creativecommons.org/publicdomain/zero/1.0/), no attribution required | https://freesound.org/people/Qvantor/sounds/877978/ (#228). The master is Freesound's high-quality Ogg preview, decoded to WAV; the shipped one-shot is encoded from it by `npm run audio:sfx` |
+| Distant battle ambience, `battle_ambience.wav` (`assets/audio/sfx/`): "Multiple Explosions/Fireworks Noisy" | Rudmer_Rotteveel | CC0-1.0 (https://creativecommons.org/publicdomain/zero/1.0/), no attribution required | https://freesound.org/people/Rudmer_Rotteveel/sounds/334040/ (#228). The master is Freesound's high-quality Ogg preview, decoded to WAV; the shipped loop is folded to mono, compressed and looped from it by `npm run audio:sfx` |
+| David's cleaner effects (`assets/audio/sfx/`): `building_explosion`, `exiting_veritech`, `explosion`, `heavy_laser_beam`, `mech_footstep_clean` (supplied as `mech_footstep.ogg`), `mech_gun_movement`, `mech_jump_1`, `mech_jump_2`, `mech_takeoff`, `single_laser_fired_1`, `single_laser_fired_2`, `veritech_gunfire`, `veritech_transform` | David (his own files) | Owned by David, no attribution required | User-supplied Ogg Vorbis (#728). Each .ogg ships as supplied; its .m4a copy is encoded from it by `npm run audio:sfx`. `?newsfx=off` plays the film clips they replaced |
+| Shield hit, `shield_hit.wav` (`assets/audio/sfx/`) | David (his own file, supplied as `shields_hit.wav`) | Owned by David, no attribution required | User-supplied WAV master (#720), replacing SpritePilot's CC0 placeholder (#190); the shipped OGG and M4A are encoded from it by `npm run audio:sfx`, as supplied |
+| The repair, `repair.wav` (`assets/audio/sfx/`) | David (his own file) | Owned by David, no attribution required | User-supplied WAV master (#754); the shipped OGG and M4A are encoded from it by `npm run audio:sfx`, as supplied, and looped whole in the game while the hold repairs |
+| The targeting beacon's pulse, `beacon_loop.wav` (`assets/audio/sfx/`) | David (his own file) | Owned by David, no attribution required | User-supplied WAV master (#927); the shipped OGG and M4A are encoded from it by `npm run audio:sfx` with 4 dB of headroom, and looped whole in the game from the beacon |
+| The gun's overheat, `gun_barrel_overheat.wav` (`assets/audio/sfx/`) | David (his own file) | Owned by David, no attribution required | User-supplied WAV master (#799), replaced on 2026-12-12 with a new file of his own (#1092); the shipped OGG and M4A are encoded from it by `npm run audio:sfx`, 3 dB down for codec headroom; plays once when the gun's charge runs out |
+| The trigger pulled while the gun cools, `trigger_pulled_but_not_cooled.wav` (`assets/audio/sfx/`) | David (his own file) | Owned by David, no attribution required | User-supplied WAV master (#799); the shipped OGG and M4A are encoded from it by `npm run audio:sfx`, 3 dB down for codec headroom; plays once per trigger press while the gun is locked |
+| The out-of-missiles click, `empty_missiles.wav` (`assets/audio/sfx/`) | David (his own file) | Owned by David, no attribution required | User-supplied WAV master (#989); the shipped OGG and M4A are encoded from it by `npm run audio:sfx`, 3 dB down for codec headroom; plays once per missile press with the bay empty |
+| The suit's radar button, `suit_button.wav` (`assets/audio/sfx/`) | David (his own file) | Owned by David, no attribution required | User-supplied WAV master (#1158); the shipped OGG and M4A are encoded from it by `npm run audio:sfx`, 3 dB down for codec headroom; plays once per press of the suit's radar button on foot |
+| The disc going into the boombox, `boombox_disc_insert.wav` (`assets/audio/sfx/`) | Supplied by David; source unknown | Unknown: David has not said where it came from or under what licence (#881) | User-supplied WAV master (#881); the shipped OGG and M4A are encoded from it by `npm run audio:sfx`, as supplied. Plays once when Minmei's disc goes into the boombox, before her song starts; `?newsfx=off` silences it |
+| Raid shutter slam, `airlock_close.wav` (`assets/audio/sfx/`) | Supplied by David; source unknown | Unknown: David has not said where it came from or under what licence (#850) | User-supplied WAV master (#850, his C); the shipped OGG and M4A are encoded from it by `npm run audio:sfx`, cut to 1.23-3.6 s so the clang lands as the shutter hits the bottom. Plays when a raid's emergency shutter slams shut behind a wave; `?newsfx=off` silences it |
+| Lift arrival chime, `elevator_has_arrived.wav` (`assets/audio/sfx/`) | Supplied by David; source unknown | Unknown: David has not said where it came from or under what licence (#867) | User-supplied WAV master (#867); the shipped OGG and M4A are encoded from it by `npm run audio:sfx`, as supplied. Plays when a building lift opens on the pilot's floor; `?newsfx=off` silences it |
+| Intruder alert, `intruder_alerted.ogg` (`assets/audio/sfx/`) | Supplied by David; source unknown | Unknown: David has not said where it came from or under what licence (#1007) | User-supplied Ogg Opus master (#1007), shipped untouched; the M4A is encoded from it by `npm run audio:sfx`. Plays when a Zentraedi hears or spots the pilot, replacing the synthesised sting; `?alertsfx=off` or `?newsfx=off` plays the sting instead |
+| Zentradi chatter, `zentradi_chatter.wav` (`assets/audio/sfx/`) | Supplied by David; source unknown | Unknown: David has not said where it came from or under what licence (#1257) | Cut from David's 30 s WAV with ffmpeg to six short call-outs, turned down 4 dB; the shipped OGG and M4A are encoded from that by `npm run audio:sfx`. Plays at an intruder calling to the others: spotting the pilot, the officer's callout, the boss's sweep |
+| Miriya's voice, `zentradi_chatter_miriya_b.wav` (`assets/audio/sfx/`) | Derived from David's Zentradi chatter above; source unknown | Unknown, as the chatter it comes from (#1257) | Pitch-shifted from David's chatter (#1257) with ffmpeg's rubberband for #1462: +5 semitones, formants raised 3 (David's pick, card #1568), brought back to the chatter's loudness. The shipped OGG and M4A are encoded from those by `npm run audio:sfx`. Only the final boss in Miriya's Queadluun-Rau calls out with it |
+| The Zentradi chatter every intruder but Miriya calls out in, `zentradi_chatter_low.wav` (`assets/audio/sfx/`) | Derived from David's Zentradi chatter above; source unknown | Unknown, as the chatter it comes from (#1257) | Pitch-shifted from David's chatter with ffmpeg's rubberband for #1588: -2 semitones, formants -1.5, a gentle -3 dB high shelf at 3 kHz, brought back to the chatter's loudness. The shipped OGG and M4A are encoded from it by `npm run audio:sfx`. Plays at an intruder calling to the others, in place of the original `zentradi_chatter.wav`, which stays as Miriya's source |
+| The pilot's indoor and metal footsteps, `footsteps_indoor.wav`, `footsteps_metal.wav` (`assets/audio/sfx/`) | Supplied by David; source unknown | Unknown: David has not said where they came from or under what licence (#1257) | Time-stretched with ffmpeg's atempo (pitch kept) to the concrete run's cadence, x1.0893 and x1.9524; the shipped OGG and M4A are encoded from those by `npm run audio:sfx`. Indoors on a building's floors, and on metal in a lift or tram car |
+| The machine's damage warning, `veritech_damage_warning.wav` (`assets/audio/sfx/`) | Supplied by David; source unknown | Unknown: David has not said where it came from or under what licence (#1269) | User-supplied WAV master (#1269); the shipped OGG and M4A are encoded from it by `npm run audio:sfx`, 3 dB down for codec headroom. Plays once, whole, at the first shield-down hit of a burst (or the hull falling to one hit from MIA, or a round at the parked Veritech), replacing the synthesised two-beep warning |
+| Drivable cars' sounds (`assets/audio/sfx/`): `car_door_slam`, `car_ignition_1`..`3`, `car_ignition_fail_1`, `car_ignition_fail_2`, `car_accelerate_1`, `car_accelerate_2`, `car_engine_sputtering_1`, `car_engine_sputtering_2`, `car_scrape_1`, `car_scrape_2`, `tire_squeal_1`, `tire_squeal_2` | Generated by David with ElevenLabs | Owned by David, no attribution required (per David) | User-supplied WAV masters (#810), brought in by `npm run audio:add`; the shipped OGG and M4A one-shots are encoded from them, silence trimmed, 4 dB down for codec headroom. Played from the car the pilot drives: getting in and out, the key, pulling away, a hard brake or slide, a scrape on a wall, the car dying |
+| Drivable cars' idle loops (`assets/audio/sfx/`): `car_idling`, `truck_idling` | Generated by David with ElevenLabs | Owned by David, no attribution required (per David) | User-supplied WAV masters (#810), brought in by `npm run audio:add`; the shipped OGG and M4A loops (`car_idling_loop`, `truck_idling_loop`) are cut from them by `npm run audio:sfx` with a 0.5 s crossfade, 4 dB down. The cars' and the van's engine, its pitch and level climbing with speed |
+
+"Unspecified" above means exactly that: nobody has established what licence
+the startup music carries, and bundling it into the deployed build (see
+`src/ui/music.ts`) has not changed that. Nothing in this repo should be read as
+clearing it. Only David can resolve it, from where the file came from.
+
+The same goes for the two engine recordings and the intruder's flight sound:
+David supplied them, and where they came from is not recorded yet. If they are from a sound library, its name
+and licence belong in the table above.
+
+### Film sound effects (#310)
+
+Ten clips David took from the film **The Super Dimension Fortress Macross: Do You Remember Love?** (超時空要塞マクロス 愛・おぼえていますか, 1984). The film is © 1984 Big West (ビックウエスト). It was produced by Big West, Tatsunoko Production, Mainichi Broadcasting System (MBS) and Shogakukan, animated by Tatsunoko Production from Studio Nue's original work with Artland's cooperation, and distributed by Toho. The clips are **used without permission** in a non-commercial fan project (`CONSTITUTION.md` §1). No licence has been granted, and nothing here claims one.
+
+| Asset | Author | Licence | Source |
+|---|---|---|---|
+| `actuator.ogg`, `afterburner.ogg`, `afterburner2.ogg`, `big_explosion.ogg`, `big_explosion2.ogg`, `gunfire.ogg`, `machine_gun.ogg`, `machine_gun_fire.ogg`, `mech_footstep.ogg`, `sdf1_alarm.ogg` (`assets/audio/sfx/`) | The Super Dimension Fortress Macross: Do You Remember Love? (1984), © 1984 Big West | **None: used without permission**, non-commercial fan use | Clipped from the film by David (#310). Each .ogg ships as supplied; its .m4a copy is encoded from it by `npm run audio:sfx` |
+
+Sources for the rights holders: the film's copyright line, "(C) 1984 ビックウエスト", on https://anime.eiga.com/program/102523/; its production companies, studios and distributor on https://ja.wikipedia.org/wiki/超時空要塞マクロス_愛・おぼえていますか (both read 2026-12-08).
+
+## A note on the underlying designs
+
+The Veritech, the SDF-1, the Queadluun-Rau, the Regult, the Glaug and the Zentraedi flagship are
+designs owned by Harmony Gold, Big West and Studio Nue. The CC licences above
+are granted by the people who modelled them and cover their meshes only — they do not and cannot
+grant rights to the designs themselves. This project is non-commercial for
+exactly that reason. See `Decisions/0003-hosting-and-domain.md`.
+
+## David's generated models
+
+| Asset | Author | Permission | Source |
+|---|---|---|---|
+| Protoculture doll (`public/assets/kits/doll/scene.glb`) | David, generated with Gemini | David's own model, supplied and authorised for use in Robotech | `assets/models/Powerups/doll.glb`; privately staged for baking, simplified and resized for the game |

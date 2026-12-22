@@ -1,0 +1,677 @@
+[
+	{
+		"id": "flagship",
+		"variant": "slice",
+		"source": "assets/source/flagship/scene.gltf",
+		"sourceHash": "2734a43502244465",
+		"outputs": [
+			"license.txt",
+			"scene.bin",
+			"scene.gltf",
+			"textures/hull_base.webp",
+			"textures/hull_lights.webp",
+			"textures/hull_normal.webp"
+		],
+		"bytes": 586723,
+		"sourceTriangles": 88474,
+		"triangles": 87959,
+		"primitives": 2,
+		"images": 3,
+		"settings": {
+			"targetTriangles": null,
+			"maxTriangles": 95000,
+			"pivot": "centre",
+			"maxTextureSize": 2048,
+			"keepMaps": [
+				"baseColor",
+				"normal",
+				"emissive"
+			],
+			"join": false,
+			"bakePose": false,
+			"compress": "draco",
+			"positionBits": 16,
+			"textureCompress": "webp"
+		}
+	},
+	{
+		"id": "meltrandi",
+		"variant": "slice",
+		"source": "assets/source/meltrandi/scene.gltf",
+		"sourceHash": "9ddc1cf5639eb60a",
+		"outputs": [
+			"license.txt",
+			"scene.bin",
+			"scene.gltf",
+			"textures/material_0_diffuse.webp"
+		],
+		"bytes": 3096883,
+		"sourceTriangles": 473542,
+		"triangles": 39774,
+		"primitives": 5,
+		"images": 1,
+		"settings": {
+			"targetTriangles": 40000,
+			"maxTriangles": 45000,
+			"pivot": "centre",
+			"maxTextureSize": 1024,
+			"keepMaps": [
+				"baseColor"
+			],
+			"join": false,
+			"bakePose": false,
+			"compress": "none",
+			"textureCompress": "webp"
+		}
+	},
+	{
+		"id": "nupetiet",
+		"variant": "lite",
+		"source": "assets/source/Nupetitet/scene.gltf",
+		"sourceHash": "419f18281cfef652",
+		"outputs": [
+			"license.txt",
+			"scene.bin",
+			"scene.gltf",
+			"textures/neptunian_baseColor.webp"
+		],
+		"bytes": 71837,
+		"sourceTriangles": 78862,
+		"triangles": 12080,
+		"primitives": 5,
+		"images": 1,
+		"settings": {
+			"targetTriangles": 12000,
+			"maxTriangles": 20000,
+			"pivot": "centre",
+			"maxTextureSize": 256,
+			"keepMaps": [
+				"baseColor"
+			],
+			"metallic": {
+				"neptunian": 0
+			},
+			"join": false,
+			"bakePose": false,
+			"compress": "draco",
+			"positionBits": 16,
+			"textureCompress": "webp"
+		}
+	},
+	{
+		"id": "nupetiet",
+		"variant": "slice",
+		"source": "assets/source/Nupetitet/scene.gltf",
+		"sourceHash": "419f18281cfef652",
+		"outputs": [
+			"license.txt",
+			"scene.bin",
+			"scene.gltf",
+			"textures/neptunian_baseColor.webp"
+		],
+		"bytes": 273370,
+		"sourceTriangles": 78862,
+		"triangles": 78862,
+		"primitives": 5,
+		"images": 1,
+		"settings": {
+			"targetTriangles": null,
+			"maxTriangles": 85000,
+			"pivot": "centre",
+			"maxTextureSize": 1024,
+			"keepMaps": [
+				"baseColor"
+			],
+			"metallic": {
+				"neptunian": 0
+			},
+			"join": false,
+			"bakePose": false,
+			"compress": "draco",
+			"positionBits": 16,
+			"textureCompress": "webp"
+		}
+	},
+	{
+		"id": "pilot",
+		"variant": "slice",
+		"source": "assets/source/pilot/pilot.glb",
+		"sourceHash": "6a285621be833b33",
+		"outputs": [
+			"README.md",
+			"license.txt",
+			"pilot.glb"
+		],
+		"bytes": 71526,
+		"sourceTriangles": 6290,
+		"triangles": 6290,
+		"primitives": 37,
+		"images": 0,
+		"settings": {
+			"targetTriangles": null,
+			"maxTriangles": 8000,
+			"pivot": "base",
+			"maxTextureSize": 256,
+			"keepMaps": [],
+			"join": false,
+			"bakePose": false,
+			"compress": "draco",
+			"textureCompress": "none"
+		}
+	},
+	{
+		"id": "pilot-trellis",
+		"variant": "slice",
+		"source": "assets/source/pilot-trellis/pilot.glb",
+		"sourceHash": "159d6601fcddd1fd",
+		"outputs": [
+			"README.md",
+			"license.txt",
+			"pilot.glb"
+		],
+		"bytes": 141632,
+		"sourceTriangles": 12787,
+		"triangles": 12787,
+		"primitives": 1,
+		"images": 1,
+		"settings": {
+			"targetTriangles": null,
+			"maxTriangles": 15000,
+			"pivot": "base",
+			"maxTextureSize": 1024,
+			"keepMaps": [
+				"baseColor"
+			],
+			"join": false,
+			"bakePose": false,
+			"compress": "draco",
+			"textureCompress": "webp"
+		}
+	},
+	{
+		"id": "sdf1",
+		"variant": "slice",
+		"source": "assets/source/sdf1/scene.gltf",
+		"sourceHash": "6e3af46ee03c1dfe",
+		"outputs": [
+			"license.txt",
+			"scene.bin",
+			"scene.gltf",
+			"textures/1001_baseColor.webp",
+			"textures/1002_baseColor.webp",
+			"textures/1003_baseColor.webp",
+			"textures/1004_baseColor.webp",
+			"textures/1005_baseColor.webp",
+			"textures/1006_baseColor.webp",
+			"textures/1007_baseColor.webp",
+			"textures/1007_emissive.webp",
+			"textures/1008_baseColor.webp",
+			"textures/1008_emissive.webp",
+			"textures/1009_baseColor.webp",
+			"textures/1010_baseColor.webp",
+			"textures/1011_baseColor.webp",
+			"textures/1012_baseColor.webp",
+			"textures/1013_baseColor.webp",
+			"textures/1016_baseColor.webp",
+			"textures/1016_emissive.webp",
+			"textures/1017_baseColor.webp",
+			"textures/1019_baseColor.webp",
+			"textures/1020_baseColor.webp",
+			"textures/1021_baseColor.webp",
+			"textures/1022_baseColor.webp"
+		],
+		"bytes": 355180,
+		"sourceTriangles": 10454,
+		"triangles": 10454,
+		"primitives": 28,
+		"images": 22,
+		"settings": {
+			"targetTriangles": null,
+			"maxTriangles": null,
+			"pivot": "centre",
+			"maxTextureSize": 1024,
+			"keepMaps": [
+				"baseColor",
+				"emissive"
+			],
+			"opaque": [
+				"1016"
+			],
+			"join": false,
+			"bakePose": false,
+			"compress": "draco",
+			"positionBits": 16,
+			"textureCompress": "webp"
+		}
+	},
+	{
+		"id": "veritech",
+		"variant": "slice",
+		"source": "assets/source/veritech/scene.gltf",
+		"sourceHash": "1a0d38a84cf128cf",
+		"outputs": [
+			"license.txt",
+			"scene.bin",
+			"scene.gltf"
+		],
+		"bytes": 977370,
+		"sourceTriangles": 19669,
+		"triangles": 19669,
+		"primitives": 2,
+		"images": 0,
+		"settings": {
+			"targetTriangles": null,
+			"maxTriangles": null,
+			"pivot": "centre",
+			"maxTextureSize": 1024,
+			"keepMaps": [
+				"baseColor"
+			],
+			"join": false,
+			"bakePose": false,
+			"compress": "none",
+			"textureCompress": "webp"
+		}
+	},
+	{
+		"id": "vermillion",
+		"variant": "battloid",
+		"source": "assets/source/vermillion/scene.gltf",
+		"sourceHash": "0fdb6145a3257796",
+		"outputs": [
+			"license.txt",
+			"scene.bin",
+			"scene.gltf",
+			"textures/housing2.004_0_baseColor.webp",
+			"textures/housing2.004_10_baseColor.webp",
+			"textures/housing2.004_11_baseColor.webp",
+			"textures/housing2.004_12_baseColor.webp",
+			"textures/housing2.004_13_baseColor.webp",
+			"textures/housing2.004_14_baseColor.webp",
+			"textures/housing2.004_2_baseColor.webp",
+			"textures/housing2.004_3_baseColor.webp",
+			"textures/housing2.004_4_baseColor.webp",
+			"textures/housing2.004_5_baseColor.webp",
+			"textures/housing2.004_6_baseColor.webp",
+			"textures/housing2.004_7_baseColor.webp",
+			"textures/housing2.004_9_baseColor.webp",
+			"textures/housing2.004_baseColor.webp"
+		],
+		"bytes": 2992304,
+		"sourceTriangles": 231189,
+		"triangles": 151504,
+		"primitives": 177,
+		"images": 14,
+		"settings": {
+			"targetTriangles": 90000,
+			"maxTriangles": 160000,
+			"pivot": "centre",
+			"maxTextureSize": 1024,
+			"keepMaps": [
+				"baseColor"
+			],
+			"mask": {
+				"housing2.004_5": 0.5,
+				"housing2.004_7": 0.5,
+				"housing2.004_10": 0.5,
+				"housing2.004_14": 0.5
+			},
+			"join": true,
+			"bakePose": true,
+			"articulate": {
+				"Gear.Nose": "Bone.gearFRONT_202",
+				"Gear.Main": "Bone.gearRear_3",
+				"GearDoor.NoseFront": "Bone.gearDOOR.FRONT_184",
+				"GearDoor.NoseL": "Bone.gearDOOR.L_192",
+				"GearDoor.NoseR": "Bone.gearDOOR.R_194",
+				"GearDoor.MainL": "Bone.GearDOORrear.L_135",
+				"GearDoor.MainR": "Bone.GearDOORrear.R_13"
+			},
+			"transform": {
+				"clip": "__ActionLegGERWALKgunner",
+				"from": 6.3,
+				"to": 15.999999999999998,
+				"step": 0.1,
+				"lead": 0.4,
+				"name": "Battloid",
+				"carry": [
+					"GearDoor.MainL",
+					"GearDoor.MainR"
+				]
+			},
+			"compress": "draco",
+			"textureCompress": "webp"
+		}
+	},
+	{
+		"id": "vermillion",
+		"variant": "battloid-lite",
+		"source": "assets/source/vermillion/scene.gltf",
+		"sourceHash": "0fdb6145a3257796",
+		"outputs": [
+			"license.txt",
+			"scene.bin",
+			"scene.gltf",
+			"textures/housing2.004_0_baseColor.webp",
+			"textures/housing2.004_10_baseColor.webp",
+			"textures/housing2.004_11_baseColor.webp",
+			"textures/housing2.004_12_baseColor.webp",
+			"textures/housing2.004_13_baseColor.webp",
+			"textures/housing2.004_14_baseColor.webp",
+			"textures/housing2.004_2_baseColor.webp",
+			"textures/housing2.004_3_baseColor.webp",
+			"textures/housing2.004_4_baseColor.webp",
+			"textures/housing2.004_5_baseColor.webp",
+			"textures/housing2.004_6_baseColor.webp",
+			"textures/housing2.004_7_baseColor.webp",
+			"textures/housing2.004_9_baseColor.webp",
+			"textures/housing2.004_baseColor.webp"
+		],
+		"bytes": 2569790,
+		"sourceTriangles": 231189,
+		"triangles": 151504,
+		"primitives": 95,
+		"images": 14,
+		"settings": {
+			"targetTriangles": 90000,
+			"maxTriangles": 160000,
+			"pivot": "centre",
+			"maxTextureSize": 1024,
+			"keepMaps": [
+				"baseColor"
+			],
+			"mask": {
+				"housing2.004_5": 0.5,
+				"housing2.004_7": 0.5,
+				"housing2.004_10": 0.5,
+				"housing2.004_14": 0.5
+			},
+			"vertexColours": {
+				"roughness": 0.15
+			},
+			"join": true,
+			"bakePose": true,
+			"articulate": {
+				"Gear.Nose": "Bone.gearFRONT_202",
+				"Gear.Main": "Bone.gearRear_3",
+				"GearDoor.NoseFront": "Bone.gearDOOR.FRONT_184",
+				"GearDoor.NoseL": "Bone.gearDOOR.L_192",
+				"GearDoor.NoseR": "Bone.gearDOOR.R_194",
+				"GearDoor.MainL": "Bone.GearDOORrear.L_135",
+				"GearDoor.MainR": "Bone.GearDOORrear.R_13"
+			},
+			"transform": {
+				"clip": "__ActionLegGERWALKgunner",
+				"from": 6.3,
+				"to": 15.999999999999998,
+				"step": 0.1,
+				"lead": 0.4,
+				"name": "Battloid",
+				"carry": [
+					"GearDoor.MainL",
+					"GearDoor.MainR"
+				]
+			},
+			"compress": "draco",
+			"textureCompress": "webp"
+		}
+	},
+	{
+		"id": "vermillion",
+		"variant": "guardian",
+		"source": "assets/source/vermillion/scene.gltf",
+		"sourceHash": "0fdb6145a3257796",
+		"outputs": [
+			"license.txt",
+			"scene.bin",
+			"scene.gltf",
+			"textures/housing2.004_0_baseColor.webp",
+			"textures/housing2.004_10_baseColor.webp",
+			"textures/housing2.004_11_baseColor.webp",
+			"textures/housing2.004_12_baseColor.webp",
+			"textures/housing2.004_13_baseColor.webp",
+			"textures/housing2.004_14_baseColor.webp",
+			"textures/housing2.004_2_baseColor.webp",
+			"textures/housing2.004_3_baseColor.webp",
+			"textures/housing2.004_4_baseColor.webp",
+			"textures/housing2.004_5_baseColor.webp",
+			"textures/housing2.004_6_baseColor.webp",
+			"textures/housing2.004_7_baseColor.webp",
+			"textures/housing2.004_9_baseColor.webp",
+			"textures/housing2.004_baseColor.webp"
+		],
+		"bytes": 2847871,
+		"sourceTriangles": 231189,
+		"triangles": 150453,
+		"primitives": 151,
+		"images": 14,
+		"settings": {
+			"targetTriangles": 90000,
+			"maxTriangles": 160000,
+			"pivot": "centre",
+			"maxTextureSize": 1024,
+			"keepMaps": [
+				"baseColor"
+			],
+			"mask": {
+				"housing2.004_5": 0.5,
+				"housing2.004_7": 0.5,
+				"housing2.004_10": 0.5,
+				"housing2.004_14": 0.5
+			},
+			"join": true,
+			"bakePose": true,
+			"articulate": {
+				"Gear.Nose": "Bone.gearFRONT_202",
+				"Gear.Main": "Bone.gearRear_3",
+				"GearDoor.NoseFront": "Bone.gearDOOR.FRONT_184",
+				"GearDoor.NoseL": "Bone.gearDOOR.L_192",
+				"GearDoor.NoseR": "Bone.gearDOOR.R_194",
+				"GearDoor.MainL": "Bone.GearDOORrear.L_135",
+				"GearDoor.MainR": "Bone.GearDOORrear.R_13"
+			},
+			"transform": {
+				"clip": "__ActionLegGERWALKgunner",
+				"from": 6.3,
+				"to": 10.8,
+				"step": 0.1,
+				"lead": 0.4,
+				"name": "Guardian",
+				"carry": [
+					"GearDoor.MainL",
+					"GearDoor.MainR"
+				]
+			},
+			"compress": "draco",
+			"textureCompress": "webp"
+		}
+	},
+	{
+		"id": "vermillion",
+		"variant": "guardian-lite",
+		"source": "assets/source/vermillion/scene.gltf",
+		"sourceHash": "0fdb6145a3257796",
+		"outputs": [
+			"license.txt",
+			"scene.bin",
+			"scene.gltf",
+			"textures/housing2.004_0_baseColor.webp",
+			"textures/housing2.004_10_baseColor.webp",
+			"textures/housing2.004_11_baseColor.webp",
+			"textures/housing2.004_12_baseColor.webp",
+			"textures/housing2.004_13_baseColor.webp",
+			"textures/housing2.004_14_baseColor.webp",
+			"textures/housing2.004_2_baseColor.webp",
+			"textures/housing2.004_3_baseColor.webp",
+			"textures/housing2.004_4_baseColor.webp",
+			"textures/housing2.004_5_baseColor.webp",
+			"textures/housing2.004_6_baseColor.webp",
+			"textures/housing2.004_7_baseColor.webp",
+			"textures/housing2.004_9_baseColor.webp",
+			"textures/housing2.004_baseColor.webp"
+		],
+		"bytes": 2447198,
+		"sourceTriangles": 231189,
+		"triangles": 150453,
+		"primitives": 83,
+		"images": 14,
+		"settings": {
+			"targetTriangles": 90000,
+			"maxTriangles": 160000,
+			"pivot": "centre",
+			"maxTextureSize": 1024,
+			"keepMaps": [
+				"baseColor"
+			],
+			"mask": {
+				"housing2.004_5": 0.5,
+				"housing2.004_7": 0.5,
+				"housing2.004_10": 0.5,
+				"housing2.004_14": 0.5
+			},
+			"vertexColours": {
+				"roughness": 0.15
+			},
+			"join": true,
+			"bakePose": true,
+			"articulate": {
+				"Gear.Nose": "Bone.gearFRONT_202",
+				"Gear.Main": "Bone.gearRear_3",
+				"GearDoor.NoseFront": "Bone.gearDOOR.FRONT_184",
+				"GearDoor.NoseL": "Bone.gearDOOR.L_192",
+				"GearDoor.NoseR": "Bone.gearDOOR.R_194",
+				"GearDoor.MainL": "Bone.GearDOORrear.L_135",
+				"GearDoor.MainR": "Bone.GearDOORrear.R_13"
+			},
+			"transform": {
+				"clip": "__ActionLegGERWALKgunner",
+				"from": 6.3,
+				"to": 10.8,
+				"step": 0.1,
+				"lead": 0.4,
+				"name": "Guardian",
+				"carry": [
+					"GearDoor.MainL",
+					"GearDoor.MainR"
+				]
+			},
+			"compress": "draco",
+			"textureCompress": "webp"
+		}
+	},
+	{
+		"id": "vermillion",
+		"variant": "rig",
+		"source": "assets/source/vermillion/scene.gltf",
+		"sourceHash": "0fdb6145a3257796",
+		"outputs": [
+			"license.txt",
+			"scene.bin",
+			"scene.gltf",
+			"textures/housing2.004_0_baseColor.webp",
+			"textures/housing2.004_0_normal.webp",
+			"textures/housing2.004_10_baseColor.webp",
+			"textures/housing2.004_11_baseColor.webp",
+			"textures/housing2.004_12_baseColor.webp",
+			"textures/housing2.004_12_normal.webp",
+			"textures/housing2.004_13_baseColor.webp",
+			"textures/housing2.004_13_normal.webp",
+			"textures/housing2.004_14_baseColor.webp",
+			"textures/housing2.004_2_baseColor.webp",
+			"textures/housing2.004_3_baseColor.webp",
+			"textures/housing2.004_3_normal.webp",
+			"textures/housing2.004_4_baseColor.webp",
+			"textures/housing2.004_4_normal.webp",
+			"textures/housing2.004_5_baseColor.webp",
+			"textures/housing2.004_6_baseColor.webp",
+			"textures/housing2.004_6_normal.webp",
+			"textures/housing2.004_7_baseColor.webp",
+			"textures/housing2.004_9_baseColor.webp",
+			"textures/housing2.004_baseColor.webp",
+			"textures/housing2.004_normal.webp"
+		],
+		"bytes": 5936157,
+		"sourceTriangles": 231189,
+		"triangles": 231189,
+		"primitives": 201,
+		"images": 21,
+		"settings": {
+			"targetTriangles": null,
+			"maxTriangles": null,
+			"pivot": "centre",
+			"maxTextureSize": 1024,
+			"keepMaps": [
+				"baseColor",
+				"normal"
+			],
+			"mask": {
+				"housing2.004_5": 0.5,
+				"housing2.004_7": 0.5,
+				"housing2.004_10": 0.5,
+				"housing2.004_14": 0.5
+			},
+			"join": false,
+			"bakePose": false,
+			"compress": "meshopt",
+			"textureCompress": "webp"
+		}
+	},
+	{
+		"id": "vermillion",
+		"variant": "slice",
+		"source": "assets/source/vermillion/scene.gltf",
+		"sourceHash": "0fdb6145a3257796",
+		"outputs": [
+			"license.txt",
+			"scene.bin",
+			"scene.gltf",
+			"textures/housing2.004_0_baseColor.webp",
+			"textures/housing2.004_10_baseColor.webp",
+			"textures/housing2.004_11_baseColor.webp",
+			"textures/housing2.004_12_baseColor.webp",
+			"textures/housing2.004_13_baseColor.webp",
+			"textures/housing2.004_14_baseColor.webp",
+			"textures/housing2.004_2_baseColor.webp",
+			"textures/housing2.004_3_baseColor.webp",
+			"textures/housing2.004_4_baseColor.webp",
+			"textures/housing2.004_5_baseColor.webp",
+			"textures/housing2.004_6_baseColor.webp",
+			"textures/housing2.004_7_baseColor.webp",
+			"textures/housing2.004_9_baseColor.webp",
+			"textures/housing2.004_baseColor.webp"
+		],
+		"bytes": 2576555,
+		"sourceTriangles": 231189,
+		"triangles": 147493,
+		"primitives": 66,
+		"images": 14,
+		"settings": {
+			"targetTriangles": 90000,
+			"maxTriangles": 160000,
+			"pivot": "centre",
+			"maxTextureSize": 1024,
+			"keepMaps": [
+				"baseColor"
+			],
+			"mask": {
+				"housing2.004_5": 0.5,
+				"housing2.004_7": 0.5,
+				"housing2.004_10": 0.5,
+				"housing2.004_14": 0.5
+			},
+			"join": true,
+			"bakePose": true,
+			"articulate": {
+				"Gear.Nose": "Bone.gearFRONT_202",
+				"Gear.Main": "Bone.gearRear_3",
+				"GearDoor.NoseFront": "Bone.gearDOOR.FRONT_184",
+				"GearDoor.NoseL": "Bone.gearDOOR.L_192",
+				"GearDoor.NoseR": "Bone.gearDOOR.R_194",
+				"GearDoor.MainL": "Bone.GearDOORrear.L_135",
+				"GearDoor.MainR": "Bone.GearDOORrear.R_13"
+			},
+			"compress": "draco",
+			"textureCompress": "webp"
+		}
+	}
+]

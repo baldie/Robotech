@@ -1,0 +1,62 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { miaPrompt, miaScreenShown } from './mia';
+
+describe('the MIA prompt (#441)', () => {
+	it('names the press for the device in hand', () => {
+		expect(miaPrompt('touch')).toBe('Tap to fly again');
+		expect(miaPrompt('mouse')).toBe('Press R to fly again');
+		expect(miaPrompt('gamepad')).toMatch(/^Press \S+ to fly again$/);
+	});
+});
+
+describe('the MIA screen hides the HUD (#1286)', () => {
+	it('covers it from the panel on, not in the slow motion or the run', () => {
+		expect(miaScreenShown(null)).toBe(false);
+		expect(miaScreenShown('slow')).toBe(false);
+		expect(miaScreenShown('panel')).toBe(true);
+		expect(miaScreenShown('stamped')).toBe(true);
+	});
+
+	const html = readFileSync(new URL('../../../index.html', import.meta.url), 'utf-8');
+	const css = readFileSync(new URL('../../style.css', import.meta.url), 'utf-8');
+	const rule = css.match(
+		/((?:body\.mia-screen[^,{]*,\s*)*body\.mia-screen[^,{]*)\{\s*visibility: hidden;/
+	);
+	const hidden = rule?.[1] ?? '';
+
+	it('hides every instrument, mark and button of the page under it', () => {
+		const buttons = [...html.matchAll(/<button id="([a-z-]+)"/g)]
+			.map((m) => m[1])
+			.filter(
+				(id) =>
+					![
+						'music',
+						'sound',
+						'experiments-reload',
+						'experiments-lock',
+						'build',
+						'resume',
+						'crash-clear',
+						// In the menu, as Resume (#1590).
+						'end-run'
+					].includes(id!)
+			);
+		const hud = [
+			'instruments',
+			'sight',
+			'reticle',
+			'fps',
+			'carried',
+			'repair-ring',
+			'repair-radial'
+		];
+		for (const id of [...buttons, ...hud]) expect(hidden).toContain(`#${id}`);
+		for (const id of ['radar', 'target', 'lock', 'waves', 'pickup-word', 'machine-mark'])
+			expect(hidden).toContain(`#${id}`);
+	});
+
+	it('keeps MENU on touch, the one way to the menu without a keyboard', () => {
+		expect(hidden).toContain('body.mia-screen:not(.mia-touch) #menu');
+	});
+});

@@ -1,0 +1,214 @@
+/**
+ * How Guardian mode (#218) looks and sounds from the chase seat: a street-level
+ * camera, and the thuds of its feet. Engine-free; main.ts applies them.
+ */
+import type { ChaseView } from '../camera/chase';
+import type { FlightState } from '../flight/model';
+import { aimRay, type AimPoint, type Gunner } from '../gun/aim';
+import { clamp, rotateVector, smoothstep, type Vec3 } from '../math';
+import type { GuardianTuning } from './guardian';
+import { tiltTarget } from './look';
+
+/**
+ * The street seat, relative to the craft along its heading: closer than the
+ * flight's chase boom (32 m back, 8 up), so the machine is big in a small
+ * street, and aimed down the street past it rather than at its back. Taste call.
+ */
+export const STREET_SEAT = { back: 22, up: 6.5, aimAhead: 12, aimUp: 2.5, side: 0 } as const;
+
+/**
+ * Battloid's seat (#219): over the standing robot's right shoulder, at about
+ * its head (the pivot is 11.4 m up, the head about 2.5 m over it), aimed down
+ * the street ahead rather than at its back, so the street is at eye level, the
+ * buildings tower, and the robot stands to one side of the view, its head and
+ * gun arm in silhouette rather than a wall of backpack. The gun pod is in the
+ * right hand, so the shoulder is where the gun (#220) will want the eye.
+ * Taste call (silhouettes, ship-and-log).
+ */
+export const BATTLOID_SEAT = { back: 19, up: 3, aimAhead: 30, aimUp: -2, side: 5.5 } as const;
+
+const lerp = (a: Vec3, b: Vec3, t: number): Vec3 => ({
+	x: a.x + (b.x - a.x) * t,
+	y: a.y + (b.y - a.y) * t,
+	z: a.z + (b.z - a.z) * t
+});
+
+/**
+ * The seat at `stand` (0 Guardian .. 1 Battloid), and the eye it puts the
+ * camera at; its target tilted `tilt` radians up about the eye (#546).
+ */
+function seatAt(pose: FlightState, stand: number, tilt = 0) {
+	const k = smoothstep(0, 1, stand);
+	const mix = (key: keyof typeof STREET_SEAT) =>
+		STREET_SEAT[key] + (BATTLOID_SEAT[key] - STREET_SEAT[key]) * k;
+	const seat = {
+		back: mix('back'),
+		up: mix('up'),
+		aimAhead: mix('aimAhead'),
+		aimUp: mix('aimUp'),
+		side: mix('side')
+	};
+	const f = rotateVector(pose.orientation, { x: 0, y: 0, z: 1 });
+	const flat = Math.hypot(f.x, f.z) || 1;
+	const ahead = { x: f.x / flat, y: 0, z: f.z / flat };
+	// To the machine's right, as seen from behind it.
+	const right = { x: ahead.z, z: -ahead.x };
+	const p = pose.position;
+	const eye = {
+		x: p.x - ahead.x * seat.back + right.x * seat.side,
+		y: p.y + seat.up,
+		z: p.z - ahead.z * seat.back + right.z * seat.side
+	};
+	const level = {
+		x: p.x + ahead.x * seat.aimAhead + right.x * seat.side,
+		y: p.y + seat.aimUp,
+		z: p.z + ahead.z * seat.aimAhead + right.z * seat.side
+	};
+	return { seat, ahead, eye, target: tiltTarget(eye, level, tilt) };
+}
+
+/**
+ * The gun's line (#220): from the street seat's eye, level, straight down the
+ * street ahead, through the middle of the screen. The camera looks a little
+ * down at the street, so its own line would put every round into the road a
+ * few dozen metres on; the gun's runs level instead, so the player aims by
+ * turning, as they walk. With the legs fully down (core/gun gunReady) the
+ * seat is all the street's, whatever the chase was doing.
+ *
+ * With the mouse's aim (#397, core/gun/aim) the line runs instead from the
+ * same eye through the reticle, on the street seat's own camera: up, down or
+ * to the side of the street. Without one, today's level line.
+ *
+ * Looking up or down (#546, core/guardian/look) tilts both: the reticle's ray
+ * leaves the tilted camera, and the line without one tilts `tilt` off level.
+ */
+export function gunAim(
+	pose: FlightState,
+	stand = 0,
+	point: AimPoint | null = null,
+	tilt = 0
+): { origin: Vec3; direction: Vec3 } {
+	const { ahead, eye, target } = seatAt(pose, stand, tilt);
+	if (point) return aimRay(eye, target, point);
+	if (tilt === 0) return { origin: eye, direction: ahead };
+	const c = Math.cos(tilt);
+	return {
+		origin: eye,
+		direction: { x: ahead.x * c, y: Math.sin(tilt), z: ahead.z * c }
+	};
+}
+
+/**
+ * The machine behind the gun (#929, core/gun/aim arcAim): the camera the
+ * reticle's ray leaves, as `gunAim` above, the gun's mount (the pivot: the
+ * pod rides at about its height, under Guardian's arms or in Battloid's
+ * hand), the machine's facing, and the ground under its soles, `footHeight`
+ * below the pivot.
+ */
+export function gunner(pose: FlightState, stand: number, tilt: number, footHeight: number): Gunner {
+	const { ahead, eye, target } = seatAt(pose, stand, tilt);
+	return {
+		eye,
+		target,
+		mount: pose.position,
+		facing: ahead,
+		ground: pose.position.y - footHeight
+	};
+}
+
+/**
+ * The chase view, eased toward the street seat as the transform runs (0 the
+ * flight chase, 1 Guardian), and on to Battloid's as it stands (`stand`, 0
+ * Guardian .. 1 Battloid, #219). In Guardian the craft is level, so its own
+ * forward is the street's. `tilt` looks up or down about the eye (#546).
+ */
+export function streetView(
+	chase: ChaseView,
+	pose: FlightState,
+	progress: number,
+	stand = 0,
+	tilt = 0
+): ChaseView {
+	const t = smoothstep(0, 1, progress);
+	if (t === 0) return chase;
+	const { eye, target } = seatAt(pose, stand, tilt);
+	return {
+		...chase,
+		eye: lerp(chase.eye, eye, t),
+		target: lerp(chase.target, target, t)
+	};
+}
+
+/** A thud: the camera's jolt (metres of aim, core/collision/shake) and the sound's strength (0..1). */
+export interface Thud {
+	readonly shake: number;
+	readonly sound: number;
+}
+
+/** Each footfall while it walks. Taste call. */
+export const footfallThud: Thud = { shake: 0.35, sound: 0.35 };
+
+/** Battloid's footfall (#219): the whole weight on one foot. Taste call. */
+export const battloidFootfallThud: Thud = { shake: 0.55, sound: 0.5 };
+
+/** The footfall at `stand` (0 Guardian .. 1 Battloid). */
+export function footfallThudAt(stand: number): Thud {
+	if (stand <= 0) return footfallThud;
+	const k = Math.min(1, stand);
+	return {
+		shake: footfallThud.shake + (battloidFootfallThud.shake - footfallThud.shake) * k,
+		sound: footfallThud.sound + (battloidFootfallThud.sound - footfallThud.sound) * k
+	};
+}
+
+/**
+ * A landing at `speed` m/s down: nothing below the tuning's thudSpeed (a step
+ * down), then harder the faster, full at 25 m/s (a drop of about 14 m).
+ */
+export function landingThud(speed: number, t: GuardianTuning): Thud | null {
+	if (speed < t.thudSpeed) return null;
+	const k = clamp((speed - t.thudSpeed) / (25 - t.thudSpeed), 0, 1);
+	return { shake: 0.6 + 1.6 * k, sound: 0.55 + 0.45 * k };
+}
+
+/**
+ * `?seat=<degrees>` (#218, debug): swings the camera round the craft by that
+ * much about the vertical, to see Guardian's silhouette side on or from the
+ * front, for a card or a bug report. Null without it: the seat is behind.
+ */
+export function pickSeat(search: string): number | null {
+	const raw = new URLSearchParams(search).get('seat')?.trim();
+	const n = raw ? Number(raw) : NaN;
+	return Number.isFinite(n) ? n : null;
+}
+
+/** The view swung `degrees` about the vertical through `centre`. */
+export function orbit(view: ChaseView, centre: Vec3, degrees: number): ChaseView {
+	if (degrees === 0) return view;
+	const a = (degrees * Math.PI) / 180;
+	const c = Math.cos(a);
+	const s = Math.sin(a);
+	const turn = (p: Vec3): Vec3 => {
+		const dx = p.x - centre.x;
+		const dz = p.z - centre.z;
+		return { x: centre.x + dx * c + dz * s, y: p.y, z: centre.z - dx * s + dz * c };
+	};
+	return { ...view, eye: turn(view.eye), target: turn(view.target), up: { x: 0, y: 1, z: 0 } };
+}
+
+/**
+ * The view's eye pulled `factor` times as far from `centre` along the ground and
+ * dropped to a hand's height over the soles (`?seatdist=`, debug): the machine
+ * side on, feet and all, for a card. The aim stays.
+ */
+export function pull(view: ChaseView, centre: Vec3, factor: number): ChaseView {
+	if (factor === 1) return view;
+	return {
+		...view,
+		eye: {
+			x: centre.x + (view.eye.x - centre.x) * factor,
+			y: centre.y - 5,
+			z: centre.z + (view.eye.z - centre.z) * factor
+		}
+	};
+}

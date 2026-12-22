@@ -1,0 +1,137 @@
+/**
+ * Streets and sidewalks only (#810, David): the places a driven car may not
+ * go, though nothing there stands taller than its kerb step (DRIVE.kerb,
+ * 0.45 m) to stop it. A park's lawn rises 0.35 m, a flight of stairs climbs in
+ * 0.4 m risers, a station's stair in 0.22 m ones, and a lobby's floor is level
+ * with its doorway: each would take a car. The road ramps and the bridges are
+ * streets (#297) and are not fenced.
+ *
+ * The fence is plain rectangles made once from the city's layout, the same on
+ * every side that builds it from the same seed, so it is rules, not state. The
+ * car is pushed off them as off a wall (drive/drive stepDrive), but softly: no
+ * damage and no bump for the ear, since the kerb it meets is no crash. The
+ * pilot on foot never meets them.
+ *
+ * Engine-free, as the rest of core.
+ */
+import { box, type Box } from '../collision/proxy';
+import type { CityLayout } from '../city/layout';
+import { grassAreas } from '../city/grass';
+import { levelsOf, stairOf } from '../city/levels';
+import type { FootSurroundings } from '../onfoot/exit';
+
+/** What a fence keeps a car off. */
+export type FenceKind = 'lawn' | 'stairs' | 'building';
+
+/** One rectangle a car keeps off, on plan, from `y0` to `y1`. */
+export interface FenceRect {
+	readonly kind: FenceKind;
+	readonly x0: number;
+	readonly x1: number;
+	readonly z0: number;
+	readonly z1: number;
+	readonly y0: number;
+	readonly y1: number;
+}
+
+/** How high a ground-level fence (a lawn) stands over its base: over any car's roof. */
+const FENCE_RISE = 4;
+
+/**
+ * Every rectangle a car keeps off in `layout` (#810): the parks' lawns and the
+ * medians' planted pieces (not the avenue's turned median, whose planter is
+ * taller than the kerb step anyway), every flight of stairs to a terrace or a
+ * deck, the tram stations' stairs, and every building's footprint (its walls
+ * stop the car already; this keeps it out through a wide door or a lobby).
+ */
+export function driveFence(layout: CityLayout): FenceRect[] {
+	const out: FenceRect[] = [];
+	for (const a of grassAreas(layout)) {
+		if (a.kind === 'roof' || a.poly) continue;
+		// A lawn lies on its ground: the fence stands from a kerb under its top.
+		const y0 = a.y - 0.6;
+		out.push({ kind: 'lawn', x0: a.x0, x1: a.x1, z0: a.z0, z1: a.z1, y0, y1: a.y + FENCE_RISE });
+	}
+	const levels = levelsOf(layout);
+	for (const r of levels.ramps) {
+		if (r.kind !== 'stairs') continue;
+		out.push({
+			kind: 'stairs',
+			x0: r.x0,
+			x1: r.x1,
+			z0: r.z0,
+			z1: r.z1,
+			y0: r.y0,
+			y1: r.y1 + FENCE_RISE
+		});
+	}
+	if (levels.tram)
+		for (const s of levels.tram.stations) {
+			const { rect, steps } = stairOf(levels.tram, s);
+			const top = Math.max(0, ...steps.map((st) => st.y));
+			out.push({ kind: 'stairs', ...rect, y0: 0, y1: top + FENCE_RISE });
+		}
+	for (const b of layout.buildings)
+		for (const p of b.parts) {
+			// A pre-built building's ramp (#1406, the parking garage's): driven up, as a road's.
+			if (b.prefab && p.shape === 'wedge') continue;
+			out.push({ kind: 'building', x0: p.x0, x1: p.x1, z0: p.z0, z1: p.z1, y0: p.y0, y1: p.y1 });
+		}
+	return out;
+}
+
+/** The plan grid the fence is looked up through, m a cell. */
+const CELL = 64;
+
+/** Whether (x, z) lies on any fence at a car standing at `y` (its wheels). */
+export function fencedAt(
+	fence: readonly FenceRect[],
+	x: number,
+	z: number,
+	y: number
+): FenceRect | null {
+	for (const f of fence)
+		if (x >= f.x0 && x <= f.x1 && z >= f.z0 && z <= f.z1 && y + 0.45 < f.y1 && y + 1.5 > f.y0)
+			return f;
+	return null;
+}
+
+/**
+ * The fence as boxes near a point (#810), the shape the car's step asks the
+ * walls in (onfoot/exit FootSurroundings), so the same push keeps it off both.
+ */
+export function fenceWorld(fence: readonly FenceRect[]): FootSurroundings {
+	const cells = new Map<number, Box[]>();
+	const key = (i: number, j: number) => i * 65536 + j;
+	const boxes = fence.map((f) =>
+		box(
+			{ x: (f.x0 + f.x1) / 2, y: (f.y0 + f.y1) / 2, z: (f.z0 + f.z1) / 2 },
+			{ x: (f.x1 - f.x0) / 2, y: (f.y1 - f.y0) / 2, z: (f.z1 - f.z0) / 2 }
+		)
+	);
+	fence.forEach((f, n) => {
+		for (let i = Math.floor(f.x0 / CELL); i <= Math.floor(f.x1 / CELL); i++)
+			for (let j = Math.floor(f.z0 / CELL); j <= Math.floor(f.z1 / CELL); j++) {
+				const k = key(i, j);
+				let list = cells.get(k);
+				if (!list) cells.set(k, (list = []));
+				list.push(boxes[n]!);
+			}
+	});
+	const out: Box[] = [];
+	return {
+		near(x, z, reach, y0, y1) {
+			out.length = 0;
+			for (let i = Math.floor((x - reach) / CELL); i <= Math.floor((x + reach) / CELL); i++)
+				for (let j = Math.floor((z - reach) / CELL); j <= Math.floor((z + reach) / CELL); j++)
+					for (const b of cells.get(key(i, j)) ?? []) {
+						if (out.includes(b)) continue;
+						if (b.center.y + b.half.y < y0 || b.center.y - b.half.y > y1) continue;
+						if (Math.abs(b.center.x - x) > reach + b.half.x) continue;
+						if (Math.abs(b.center.z - z) > reach + b.half.z) continue;
+						out.push(b);
+					}
+			return out;
+		}
+	};
+}

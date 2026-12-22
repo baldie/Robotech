@@ -1,0 +1,11 @@
+Model Information:
+* title:	Sd Macross Monster Destroid
+* source:	https://sketchfab.com/3d-models/sd-macross-monster-destroid-d27a4f327c04436ca8412030c7ead69e
+* author:	tipatat (https://sketchfab.com/tipatat)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Sd Macross Monster Destroid" (https://sketchfab.com/3d-models/sd-macross-monster-destroid-d27a4f327c04436ca8412030c7ead69e) by tipatat (https://sketchfab.com/tipatat) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

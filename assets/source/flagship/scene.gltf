@@ -1,0 +1,229 @@
+{
+  "asset": {
+    "generator": "glTF-Transform v4.5.1",
+    "version": "2.0"
+  },
+  "accessors": [
+    {
+      "type": "VEC3",
+      "componentType": 5126,
+      "count": 44007,
+      "max": [
+        2012,
+        367.568359375,
+        284.98699951171875
+      ],
+      "min": [
+        -2012,
+        -342.18988037109375,
+        -284.6158447265625
+      ],
+      "bufferView": 0,
+      "byteOffset": 0
+    },
+    {
+      "type": "VEC3",
+      "componentType": 5126,
+      "count": 44007,
+      "bufferView": 0,
+      "byteOffset": 12
+    },
+    {
+      "type": "VEC2",
+      "componentType": 5126,
+      "count": 44007,
+      "bufferView": 0,
+      "byteOffset": 24
+    },
+    {
+      "type": "SCALAR",
+      "componentType": 5123,
+      "count": 242994,
+      "bufferView": 1,
+      "byteOffset": 0
+    },
+    {
+      "type": "SCALAR",
+      "componentType": 5123,
+      "count": 22428,
+      "bufferView": 1,
+      "byteOffset": 485988
+    },
+    {
+      "type": "VEC3",
+      "componentType": 5126,
+      "count": 4543,
+      "max": [
+        2012,
+        346.34893798828125,
+        284.93212890625
+      ],
+      "min": [
+        -2012,
+        -342.1888732910156,
+        -284.43511962890625
+      ],
+      "bufferView": 2,
+      "byteOffset": 0
+    },
+    {
+      "type": "VEC3",
+      "componentType": 5126,
+      "count": 4543,
+      "bufferView": 2,
+      "byteOffset": 12
+    },
+    {
+      "type": "VEC2",
+      "componentType": 5126,
+      "count": 4543,
+      "bufferView": 2,
+      "byteOffset": 24
+    }
+  ],
+  "bufferViews": [
+    {
+      "buffer": 0,
+      "byteOffset": 0,
+      "byteLength": 1408224,
+      "byteStride": 32,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 1408224,
+      "byteLength": 530844,
+      "target": 34963
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 1939068,
+      "byteLength": 145376,
+      "byteStride": 32,
+      "target": 34962
+    }
+  ],
+  "samplers": [
+    {
+      "wrapS": 10497,
+      "wrapT": 10497
+    }
+  ],
+  "textures": [
+    {
+      "source": 0,
+      "sampler": 0
+    },
+    {
+      "source": 2,
+      "sampler": 0
+    },
+    {
+      "source": 1,
+      "sampler": 0
+    }
+  ],
+  "images": [
+    {
+      "name": "hull base",
+      "mimeType": "image/jpeg",
+      "uri": "textures/hull_base.jpg"
+    },
+    {
+      "name": "hull normal",
+      "mimeType": "image/jpeg",
+      "uri": "textures/hull_normal.jpg"
+    },
+    {
+      "name": "hull lights",
+      "mimeType": "image/png",
+      "uri": "textures/hull_lights.png"
+    }
+  ],
+  "buffers": [
+    {
+      "uri": "scene.bin",
+      "byteLength": 2084444
+    }
+  ],
+  "materials": [
+    {
+      "name": "flagship hull",
+      "pbrMetallicRoughness": {
+        "roughnessFactor": 0.55,
+        "metallicFactor": 0.3,
+        "baseColorTexture": {
+          "index": 0
+        }
+      },
+      "emissiveFactor": [
+        1,
+        1,
+        1
+      ],
+      "emissiveTexture": {
+        "index": 1
+      },
+      "normalTexture": {
+        "index": 2
+      }
+    }
+  ],
+  "meshes": [
+    {
+      "name": "flagship lod0",
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 0,
+            "NORMAL": 1,
+            "TEXCOORD_0": 2
+          },
+          "mode": 4,
+          "material": 0,
+          "indices": 3
+        }
+      ]
+    },
+    {
+      "name": "flagship lod1",
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 5,
+            "NORMAL": 6,
+            "TEXCOORD_0": 7
+          },
+          "mode": 4,
+          "material": 0,
+          "indices": 4
+        }
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "name": "flagship",
+      "children": [
+        1,
+        2
+      ]
+    },
+    {
+      "name": "flagship lod0",
+      "mesh": 0
+    },
+    {
+      "name": "flagship lod1",
+      "mesh": 1
+    }
+  ],
+  "scenes": [
+    {
+      "name": "flagship",
+      "nodes": [
+        0
+      ]
+    }
+  ]
+}

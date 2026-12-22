@@ -1,0 +1,8 @@
+Model Information:
+* title:	3D Props - Office Interiors
+* source:	https://assetstore.unity.com/packages/3d/props/interior/3d-props-office-interiors-99853
+* author:	LAYERLAB
+
+Model License:
+* license type:	Standard Unity Asset Store EULA (https://unity.com/legal/as-terms)
+* requirements:	Use in a built product; the raw asset files are not redistributed. This is a modified, game-ready derivative.

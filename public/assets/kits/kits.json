@@ -1,0 +1,4802 @@
+[
+	{
+		"id": "acunit",
+		"source": "assets/private/eh98/LowPolyJapaneseStreet_FBX_GLB_OBJ/LowPolyJapaneseStreet/props/",
+		"private": true,
+		"sourceHash": "cce1cc71cbdafb3f",
+		"configHash": "2ea1e74abcaef18e",
+		"outputs": [
+			"license.txt"
+		],
+		"bytes": 556,
+		"sourceTriangles": 72,
+		"triangles": 72,
+		"primitives": 1,
+		"items": [
+			{
+				"id": "unit",
+				"triangles": 72,
+				"size": [
+					1.2,
+					0.933,
+					0.467
+				]
+			}
+		],
+		"sealed": true
+	},
+	{
+		"id": "alleyprops",
+		"source": "assets/private/eh98/",
+		"private": true,
+		"sourceHash": "71781efe4dc5e989",
+		"configHash": "f83aa25acd9fd837",
+		"outputs": [
+			"license.txt"
+		],
+		"bytes": 496,
+		"sourceTriangles": 2324,
+		"triangles": 2312,
+		"primitives": 12,
+		"items": [
+			{
+				"id": "dumpster",
+				"triangles": 104,
+				"size": [
+					2.1,
+					1.38,
+					1.5
+				]
+			},
+			{
+				"id": "bags",
+				"triangles": 960,
+				"size": [
+					1.438,
+					0.786,
+					1.232
+				]
+			},
+			{
+				"id": "bag",
+				"triangles": 160,
+				"size": [
+					0.574,
+					0.6,
+					0.561
+				]
+			},
+			{
+				"id": "baggreen",
+				"triangles": 160,
+				"size": [
+					0.579,
+					0.586,
+					0.572
+				]
+			},
+			{
+				"id": "cardboard",
+				"triangles": 140,
+				"size": [
+					1.025,
+					0.09,
+					0.835
+				]
+			},
+			{
+				"id": "box",
+				"triangles": 48,
+				"size": [
+					0.781,
+					0.433,
+					0.4
+				]
+			},
+			{
+				"id": "litter",
+				"triangles": 84,
+				"size": [
+					1.312,
+					0.089,
+					1.277
+				]
+			},
+			{
+				"id": "meter",
+				"triangles": 192,
+				"size": [
+					0.24,
+					0.42,
+					0.133
+				]
+			},
+			{
+				"id": "junction",
+				"triangles": 144,
+				"size": [
+					0.21,
+					0.235,
+					0.097
+				]
+			},
+			{
+				"id": "oil",
+				"triangles": 58,
+				"size": [
+					1.632,
+					0,
+					1.873
+				]
+			},
+			{
+				"id": "crack",
+				"triangles": 212,
+				"size": [
+					1.922,
+					0,
+					1.485
+				]
+			},
+			{
+				"id": "puddle",
+				"triangles": 50,
+				"size": [
+					2.267,
+					0,
+					1.796
+				]
+			}
+		],
+		"sealed": true
+	},
+	{
+		"id": "beacon",
+		"source": "assets/private/beacon/scene.gltf",
+		"private": true,
+		"sourceHash": "709ab12abc226478",
+		"configHash": "873fb3c47d24db4d",
+		"outputs": [
+			"license.txt",
+			"scene.glb"
+		],
+		"bytes": 16868,
+		"sourceTriangles": 39930,
+		"triangles": 890,
+		"primitives": 1,
+		"items": [
+			{
+				"id": "beacon",
+				"triangles": 890,
+				"size": [
+					0.445,
+					0.499,
+					0.36
+				]
+			}
+		]
+	},
+	{
+		"id": "boombox",
+		"source": "assets/private/boombox/scene.gltf",
+		"private": true,
+		"sourceHash": "d02266a8dc70d6c8",
+		"configHash": "80b062fed3f661df",
+		"outputs": [
+			"license.txt",
+			"scene.glb"
+		],
+		"bytes": 11204,
+		"sourceTriangles": 1545,
+		"triangles": 503,
+		"primitives": 2,
+		"items": [
+			{
+				"id": "boombox",
+				"triangles": 398,
+				"size": [
+					1.395,
+					1.014,
+					0.468
+				]
+			},
+			{
+				"id": "display",
+				"triangles": 105,
+				"size": [
+					0.892,
+					0.173,
+					0
+				]
+			}
+		]
+	},
+	{
+		"id": "boxes",
+		"source": "assets/source/props/free_pack_-_boxes/scene.gltf",
+		"private": false,
+		"sourceHash": "d4a967dcb10b6372",
+		"configHash": "8b0e9dfa69794208",
+		"outputs": [
+			"license.txt",
+			"scene.glb"
+		],
+		"bytes": 9898,
+		"sourceTriangles": 2428,
+		"triangles": 1272,
+		"primitives": 5,
+		"items": [
+			{
+				"id": "open",
+				"triangles": 396,
+				"size": [
+					1.117,
+					0.457,
+					0.649
+				]
+			},
+			{
+				"id": "carton",
+				"triangles": 350,
+				"size": [
+					0.876,
+					0.455,
+					0.335
+				]
+			},
+			{
+				"id": "crate",
+				"triangles": 76,
+				"size": [
+					0.589,
+					0.455,
+					0.723
+				]
+			},
+			{
+				"id": "cube",
+				"triangles": 168,
+				"size": [
+					0.337,
+					0.307,
+					0.337
+				]
+			},
+			{
+				"id": "tote",
+				"triangles": 282,
+				"size": [
+					0.614,
+					0.282,
+					0.319
+				]
+			}
+		]
+	},
+	{
+		"id": "breakprops",
+		"source": "assets/private/eh98/LowPolyDestructibleProps_GLB_FBX_OBJ_BLEND/LowPolyDestructibleProps/",
+		"private": true,
+		"sourceHash": "e6d89c63870d6d51",
+		"configHash": "f805075e4dec9115",
+		"outputs": [
+			"license.txt"
+		],
+		"bytes": 463,
+		"sourceTriangles": 2896,
+		"triangles": 2325,
+		"primitives": 12,
+		"items": [
+			{
+				"id": "crate",
+				"triangles": 192,
+				"size": [
+					0.6,
+					0.612,
+					0.622
+				]
+			},
+			{
+				"id": "crate.broken",
+				"triangles": 466,
+				"size": [
+					0.986,
+					0.43,
+					1.169
+				]
+			},
+			{
+				"id": "crate-large",
+				"triangles": 192,
+				"size": [
+					1,
+					1.012,
+					1.022
+				]
+			},
+			{
+				"id": "crate-large.broken",
+				"triangles": 435,
+				"size": [
+					1.741,
+					0.674,
+					1.972
+				]
+			},
+			{
+				"id": "crate-long",
+				"triangles": 72,
+				"size": [
+					1.54,
+					0.4,
+					0.56
+				]
+			},
+			{
+				"id": "crate-long.broken",
+				"triangles": 161,
+				"size": [
+					2.249,
+					0.402,
+					1.016
+				]
+			},
+			{
+				"id": "carton",
+				"triangles": 36,
+				"size": [
+					0.51,
+					0.366,
+					0.41
+				]
+			},
+			{
+				"id": "carton.broken",
+				"triangles": 82,
+				"size": [
+					0.952,
+					0.244,
+					0.799
+				]
+			},
+			{
+				"id": "pallet",
+				"triangles": 132,
+				"size": [
+					1.2,
+					0.145,
+					1.2
+				]
+			},
+			{
+				"id": "pallet.broken",
+				"triangles": 301,
+				"size": [
+					2.065,
+					0.145,
+					1.856
+				]
+			},
+			{
+				"id": "barrier",
+				"triangles": 28,
+				"size": [
+					2,
+					0.8,
+					0.6
+				]
+			},
+			{
+				"id": "barrier.broken",
+				"triangles": 228,
+				"size": [
+					3.043,
+					0.6,
+					1.08
+				]
+			}
+		],
+		"sealed": true
+	},
+	{
+		"id": "bunkerdress",
+		"source": "assets/private/eh98/",
+		"private": true,
+		"sourceHash": "509026454afbcd3f",
+		"configHash": "76f688cd751036ca",
+		"outputs": [
+			"license.txt"
+		],
+		"bytes": 535,
+		"sourceTriangles": 8088,
+		"triangles": 8064,
+		"primitives": 29,
+		"items": [
+			{
+				"id": "pipe-m-050",
+				"triangles": 108,
+				"size": [
+					0.5,
+					0.238,
+					0.25
+				]
+			},
+			{
+				"id": "pipe-m-100",
+				"triangles": 108,
+				"size": [
+					1,
+					0.238,
+					0.25
+				]
+			},
+			{
+				"id": "pipe-m-200",
+				"triangles": 108,
+				"size": [
+					2,
+					0.238,
+					0.25
+				]
+			},
+			{
+				"id": "pipe-m-elbow",
+				"triangles": 208,
+				"size": [
+					0.375,
+					0.238,
+					0.375
+				]
+			},
+			{
+				"id": "pipe-m-tee",
+				"triangles": 216,
+				"size": [
+					0.5,
+					0.238,
+					0.375
+				]
+			},
+			{
+				"id": "pipe-m-clamp",
+				"triangles": 160,
+				"size": [
+					0.14,
+					0.237,
+					0.368
+				]
+			},
+			{
+				"id": "pipe-m-hanger",
+				"triangles": 144,
+				"size": [
+					0.092,
+					0.618,
+					0.237
+				]
+			},
+			{
+				"id": "valve-m-gate",
+				"triangles": 412,
+				"size": [
+					0.5,
+					0.57,
+					0.297
+				]
+			},
+			{
+				"id": "pipe-l-200",
+				"triangles": 276,
+				"size": [
+					2,
+					0.51,
+					0.51
+				]
+			},
+			{
+				"id": "pipe-l-elbow",
+				"triangles": 444,
+				"size": [
+					0.755,
+					0.51,
+					0.755
+				]
+			},
+			{
+				"id": "pipe-l-tee",
+				"triangles": 480,
+				"size": [
+					1,
+					0.51,
+					0.755
+				]
+			},
+			{
+				"id": "pipe-l-clamp",
+				"triangles": 160,
+				"size": [
+					0.2,
+					0.437,
+					0.718
+				]
+			},
+			{
+				"id": "tray",
+				"triangles": 144,
+				"size": [
+					2,
+					0.08,
+					0.34
+				]
+			},
+			{
+				"id": "tray-cables",
+				"triangles": 516,
+				"size": [
+					2.001,
+					0.037,
+					0.252
+				]
+			},
+			{
+				"id": "tray-hanger",
+				"triangles": 92,
+				"size": [
+					0.061,
+					0.54,
+					0.49
+				]
+			},
+			{
+				"id": "breaker-panel",
+				"triangles": 854,
+				"size": [
+					0.615,
+					0.9,
+					0.195
+				]
+			},
+			{
+				"id": "cabinet",
+				"triangles": 506,
+				"size": [
+					0.515,
+					0.7,
+					0.245
+				]
+			},
+			{
+				"id": "meter-box",
+				"triangles": 192,
+				"size": [
+					0.24,
+					0.42,
+					0.133
+				]
+			},
+			{
+				"id": "wall-lamp",
+				"triangles": 276,
+				"size": [
+					0.31,
+					0.359,
+					0.375
+				]
+			},
+			{
+				"id": "beacon",
+				"triangles": 136,
+				"size": [
+					0.114,
+					0.18,
+					0.16
+				]
+			},
+			{
+				"id": "panel-access",
+				"triangles": 308,
+				"size": [
+					1,
+					0.07,
+					0.7
+				]
+			},
+			{
+				"id": "panel-vented",
+				"triangles": 128,
+				"size": [
+					1,
+					0.043,
+					1
+				]
+			},
+			{
+				"id": "panel-hatch",
+				"triangles": 704,
+				"size": [
+					1,
+					0.1,
+					1
+				]
+			},
+			{
+				"id": "ladder-rungs",
+				"triangles": 204,
+				"size": [
+					0.321,
+					0.064,
+					0.524
+				]
+			},
+			{
+				"id": "kick-plate",
+				"triangles": 152,
+				"size": [
+					1,
+					0.016,
+					0.15
+				]
+			},
+			{
+				"id": "pallet-rack",
+				"triangles": 384,
+				"size": [
+					2.9,
+					3.713,
+					1.08
+				]
+			},
+			{
+				"id": "pallet-boxes",
+				"triangles": 456,
+				"size": [
+					1.2,
+					1.214,
+					0.8
+				]
+			},
+			{
+				"id": "oil-stain",
+				"triangles": 58,
+				"size": [
+					1.632,
+					0,
+					1.873
+				]
+			},
+			{
+				"id": "crack",
+				"triangles": 130,
+				"size": [
+					1.514,
+					0,
+					0.842
+				]
+			}
+		],
+		"sealed": true
+	},
+	{
+		"id": "checkposts",
+		"source": "assets/private/eh98/LowPolyZombiesCheckpoint_FBX_GLB_OBJ/LowPolyZombiesCheckpoint/checkpoint/",
+		"private": true,
+		"sourceHash": "f290b62e92f0290b",
+		"configHash": "8cfdbcc8fb5a960a",
+		"outputs": [
+			"license.txt"
+		],
+		"bytes": 453,
+		"sourceTriangles": 6676,
+		"triangles": 7434,
+		"primitives": 15,
+		"items": [
+			{
+				"id": "jersey",
+				"triangles": 88,
+				"size": [
+					3,
+					0.81,
+					0.626
+				]
+			},
+			{
+				"id": "water",
+				"triangles": 100,
+				"size": [
+					2.04,
+					1.01,
+					0.5
+				]
+			},
+			{
+				"id": "block",
+				"triangles": 160,
+				"size": [
+					1.24,
+					0.668,
+					0.64
+				]
+			},
+			{
+				"id": "barrel",
+				"triangles": 276,
+				"size": [
+					0.72,
+					1.02,
+					0.702
+				]
+			},
+			{
+				"id": "cone",
+				"triangles": 152,
+				"size": [
+					0.4,
+					0.72,
+					0.4
+				]
+			},
+			{
+				"id": "boom",
+				"triangles": 332,
+				"size": [
+					5.1,
+					1,
+					0.5
+				]
+			},
+			{
+				"id": "twall",
+				"triangles": 448,
+				"size": [
+					1.5,
+					3.68,
+					1.2
+				]
+			},
+			{
+				"id": "booth",
+				"triangles": 932,
+				"size": [
+					2.4,
+					2.96,
+					2.478
+				]
+			},
+			{
+				"id": "booth.far",
+				"triangles": 124,
+				"size": [
+					2.4,
+					2.96,
+					2.478
+				]
+			},
+			{
+				"id": "floodlight",
+				"triangles": 556,
+				"size": [
+					3.75,
+					7.08,
+					2.64
+				]
+			},
+			{
+				"id": "floodlight.far",
+				"triangles": 140,
+				"size": [
+					3.75,
+					7.08,
+					2.64
+				]
+			},
+			{
+				"id": "gate",
+				"triangles": 2136,
+				"size": [
+					6.289,
+					2.34,
+					0.129
+				]
+			},
+			{
+				"id": "gate.far",
+				"triangles": 394,
+				"size": [
+					6.271,
+					2.3,
+					0.071
+				]
+			},
+			{
+				"id": "sign",
+				"triangles": 1496,
+				"size": [
+					1.6,
+					2.1,
+					0.084
+				]
+			},
+			{
+				"id": "sign.far",
+				"triangles": 100,
+				"size": [
+					1.6,
+					2.1,
+					0.067
+				]
+			}
+		],
+		"sealed": true,
+		"pivots": {
+			"boom": {
+				"boom_gate_arm": [
+					-2.05,
+					0.92,
+					0
+				]
+			},
+			"gate": {
+				"chainlink_gate_leaf_left": [
+					-3,
+					0,
+					0
+				],
+				"chainlink_gate_leaf_right": [
+					3,
+					0,
+					0
+				]
+			},
+			"gate.far": {
+				"chainlink_gate_leaf_left": [
+					-3,
+					0,
+					0
+				],
+				"chainlink_gate_leaf_right": [
+					3,
+					0,
+					0
+				]
+			}
+		}
+	},
+	{
+		"id": "depotstores",
+		"source": "assets/private/eh98/",
+		"private": true,
+		"sourceHash": "5a35aedb9c8aad18",
+		"configHash": "00ef3646cc83f16e",
+		"outputs": [
+			"license.txt"
+		],
+		"bytes": 517,
+		"sourceTriangles": 9600,
+		"triangles": 6816,
+		"primitives": 13,
+		"items": [
+			{
+				"id": "office",
+				"triangles": 644,
+				"size": [
+					6.43,
+					4.39,
+					3.13
+				]
+			},
+			{
+				"id": "container",
+				"triangles": 748,
+				"size": [
+					6.17,
+					2.602,
+					2.58
+				]
+			},
+			{
+				"id": "generator",
+				"triangles": 492,
+				"size": [
+					2.1,
+					1.819,
+					1
+				]
+			},
+			{
+				"id": "mast",
+				"triangles": 780,
+				"size": [
+					6.189,
+					10.006,
+					5.4
+				]
+			},
+			{
+				"id": "floodlight",
+				"triangles": 556,
+				"size": [
+					3.75,
+					7.08,
+					2.64
+				]
+			},
+			{
+				"id": "flag",
+				"triangles": 212,
+				"size": [
+					1.8,
+					6.08,
+					0.5
+				]
+			},
+			{
+				"id": "crate",
+				"triangles": 84,
+				"size": [
+					1.7,
+					0.57,
+					0.62
+				]
+			},
+			{
+				"id": "pallet",
+				"triangles": 396,
+				"size": [
+					1.2,
+					1.032,
+					1
+				]
+			},
+			{
+				"id": "ammo",
+				"triangles": 72,
+				"size": [
+					0.8,
+					0.32,
+					0.39
+				]
+			},
+			{
+				"id": "drum",
+				"triangles": 296,
+				"size": [
+					0.6,
+					0.9,
+					0.585
+				]
+			},
+			{
+				"id": "can",
+				"triangles": 128,
+				"size": [
+					0.359,
+					0.5,
+					0.194
+				]
+			},
+			{
+				"id": "truck",
+				"triangles": 1952,
+				"size": [
+					2.94,
+					3.208,
+					7.382
+				]
+			},
+			{
+				"id": "boxes",
+				"triangles": 456,
+				"size": [
+					1.2,
+					1.214,
+					0.8
+				]
+			}
+		],
+		"sealed": true
+	},
+	{
+		"id": "destroid",
+		"source": "assets/private/destroid/scene.gltf",
+		"private": true,
+		"sourceHash": "0bd1885a40a42b65",
+		"configHash": "fe31598b0b377492",
+		"outputs": [
+			"license.txt",
+			"scene.glb"
+		],
+		"bytes": 20324,
+		"sourceTriangles": 7056,
+		"triangles": 7056,
+		"primitives": 3,
+		"items": [
+			{
+				"id": "legA",
+				"triangles": 764,
+				"size": [
+					6.649,
+					9.465,
+					11.63
+				]
+			},
+			{
+				"id": "legB",
+				"triangles": 764,
+				"size": [
+					5.79,
+					9.424,
+					11.652
+				]
+			},
+			{
+				"id": "body",
+				"triangles": 5528,
+				"size": [
+					23.098,
+					17.143,
+					30.727
+				]
+			}
+		]
+	},
+	{
+		"id": "doll",
+		"source": "assets/private/doll/doll.glb",
+		"private": true,
+		"sourceHash": "730c0fecdf01f112",
+		"configHash": "80c003b7c14af15e",
+		"outputs": [
+			"license.txt",
+			"scene.glb"
+		],
+		"bytes": 19414,
+		"sourceTriangles": 28162,
+		"triangles": 978,
+		"primitives": 1,
+		"items": [
+			{
+				"id": "doll",
+				"triangles": 978,
+				"size": [
+					0.345,
+					0.447,
+					0.205
+				]
+			}
+		]
+	},
+	{
+		"id": "dumbfire",
+		"source": "assets/private/missile_box_large/scene.gltf",
+		"private": true,
+		"sourceHash": "82417249329b6919",
+		"configHash": "fe9f48543e92021e",
+		"outputs": [
+			"license.txt",
+			"scene.glb"
+		],
+		"bytes": 43568,
+		"sourceTriangles": 11339,
+		"triangles": 995,
+		"primitives": 1,
+		"items": [
+			{
+				"id": "dumbfire",
+				"triangles": 995,
+				"size": [
+					3.6,
+					3.202,
+					2.077
+				]
+			}
+		]
+	},
+	{
+		"id": "furniture",
+		"source": "assets/source/props/home_furniture/scene.gltf",
+		"private": false,
+		"sourceHash": "10f1418043f5c307",
+		"configHash": "0e642fcf14713987",
+		"outputs": [
+			"license.txt",
+			"scene.glb"
+		],
+		"bytes": 19938,
+		"sourceTriangles": 13662,
+		"triangles": 4360,
+		"primitives": 10,
+		"items": [
+			{
+				"id": "sofa",
+				"triangles": 756,
+				"size": [
+					2.102,
+					0.836,
+					0.874
+				]
+			},
+			{
+				"id": "armchair",
+				"triangles": 452,
+				"size": [
+					1.005,
+					0.836,
+					0.874
+				]
+			},
+			{
+				"id": "table",
+				"triangles": 76,
+				"size": [
+					1.394,
+					0.426,
+					0.9
+				]
+			},
+			{
+				"id": "stool",
+				"triangles": 68,
+				"size": [
+					0.337,
+					0.417,
+					0.337
+				]
+			},
+			{
+				"id": "cabinet",
+				"triangles": 976,
+				"size": [
+					0.875,
+					1.998,
+					0.564
+				]
+			},
+			{
+				"id": "sideboard",
+				"triangles": 84,
+				"size": [
+					1.807,
+					0.425,
+					0.428
+				]
+			},
+			{
+				"id": "tv",
+				"triangles": 54,
+				"size": [
+					1.404,
+					0.767,
+					0.18
+				]
+			},
+			{
+				"id": "lamp",
+				"triangles": 246,
+				"size": [
+					0.548,
+					1.43,
+					0.548
+				]
+			},
+			{
+				"id": "plant",
+				"triangles": 804,
+				"size": [
+					1.254,
+					0.995,
+					1.178
+				]
+			},
+			{
+				"id": "fern",
+				"triangles": 844,
+				"size": [
+					0.5,
+					0.357,
+					0.545
+				]
+			}
+		]
+	},
+	{
+		"id": "grove",
+		"source": "assets/private/lux_vegetation/grove.glb",
+		"private": true,
+		"sourceHash": "b32c262191ba0b26",
+		"configHash": "a97d9b5394e337f4",
+		"outputs": [
+			"license.txt"
+		],
+		"bytes": 623,
+		"sourceTriangles": 8799,
+		"triangles": 8799,
+		"primitives": 30,
+		"items": [
+			{
+				"id": "a",
+				"triangles": 739,
+				"size": [
+					4.885,
+					8.126,
+					4.838
+				]
+			},
+			{
+				"id": "a.mid",
+				"triangles": 128,
+				"size": [
+					4.756,
+					8.125,
+					4.471
+				]
+			},
+			{
+				"id": "a.far",
+				"triangles": 22,
+				"size": [
+					4.305,
+					7.524,
+					3.659
+				]
+			},
+			{
+				"id": "b",
+				"triangles": 740,
+				"size": [
+					5.624,
+					8.669,
+					6.482
+				]
+			},
+			{
+				"id": "b.mid",
+				"triangles": 128,
+				"size": [
+					5.502,
+					8.669,
+					6.044
+				]
+			},
+			{
+				"id": "b.far",
+				"triangles": 22,
+				"size": [
+					4.702,
+					8.039,
+					4.916
+				]
+			},
+			{
+				"id": "c",
+				"triangles": 740,
+				"size": [
+					6.882,
+					9.404,
+					5.275
+				]
+			},
+			{
+				"id": "c.mid",
+				"triangles": 128,
+				"size": [
+					6.72,
+					9.404,
+					4.883
+				]
+			},
+			{
+				"id": "c.far",
+				"triangles": 22,
+				"size": [
+					5.886,
+					8.99,
+					4.406
+				]
+			},
+			{
+				"id": "d",
+				"triangles": 740,
+				"size": [
+					5.918,
+					7.382,
+					4.435
+				]
+			},
+			{
+				"id": "d.mid",
+				"triangles": 128,
+				"size": [
+					5.773,
+					7.382,
+					4.058
+				]
+			},
+			{
+				"id": "d.far",
+				"triangles": 22,
+				"size": [
+					5.089,
+					6.87,
+					3.761
+				]
+			},
+			{
+				"id": "e",
+				"triangles": 739,
+				"size": [
+					4.618,
+					7.841,
+					5.222
+				]
+			},
+			{
+				"id": "e.mid",
+				"triangles": 128,
+				"size": [
+					4.497,
+					7.841,
+					4.875
+				]
+			},
+			{
+				"id": "e.far",
+				"triangles": 22,
+				"size": [
+					4.201,
+					8.282,
+					4.336
+				]
+			},
+			{
+				"id": "f",
+				"triangles": 740,
+				"size": [
+					4.137,
+					6.741,
+					4.054
+				]
+			},
+			{
+				"id": "f.mid",
+				"triangles": 128,
+				"size": [
+					3.96,
+					6.741,
+					3.753
+				]
+			},
+			{
+				"id": "f.far",
+				"triangles": 22,
+				"size": [
+					3.447,
+					6.347,
+					3.396
+				]
+			},
+			{
+				"id": "g",
+				"triangles": 740,
+				"size": [
+					6.275,
+					8.477,
+					5.66
+				]
+			},
+			{
+				"id": "g.mid",
+				"triangles": 128,
+				"size": [
+					6.139,
+					8.474,
+					5.246
+				]
+			},
+			{
+				"id": "g.far",
+				"triangles": 22,
+				"size": [
+					5.09,
+					8.75,
+					4.681
+				]
+			},
+			{
+				"id": "h",
+				"triangles": 642,
+				"size": [
+					5.995,
+					9.539,
+					5.536
+				]
+			},
+			{
+				"id": "h.mid",
+				"triangles": 128,
+				"size": [
+					5.868,
+					9.484,
+					5.186
+				]
+			},
+			{
+				"id": "h.far",
+				"triangles": 22,
+				"size": [
+					5.347,
+					8.86,
+					4.554
+				]
+			},
+			{
+				"id": "i",
+				"triangles": 739,
+				"size": [
+					5.558,
+					7.897,
+					5.235
+				]
+			},
+			{
+				"id": "i.mid",
+				"triangles": 128,
+				"size": [
+					5.414,
+					7.897,
+					4.83
+				]
+			},
+			{
+				"id": "i.far",
+				"triangles": 22,
+				"size": [
+					4.037,
+					8.061,
+					3.973
+				]
+			},
+			{
+				"id": "j",
+				"triangles": 740,
+				"size": [
+					5.457,
+					10.709,
+					4.925
+				]
+			},
+			{
+				"id": "j.mid",
+				"triangles": 128,
+				"size": [
+					5.311,
+					10.709,
+					4.556
+				]
+			},
+			{
+				"id": "j.far",
+				"triangles": 22,
+				"size": [
+					4.88,
+					10.642,
+					4.222
+				]
+			}
+		],
+		"sealed": true
+	},
+	{
+		"id": "holdjoin",
+		"source": "assets/private/eh98/",
+		"private": true,
+		"sourceHash": "9aff633260d21727",
+		"configHash": "06cc34963117a6e9",
+		"outputs": [
+			"license.txt"
+		],
+		"bytes": 528,
+		"sourceTriangles": 1576,
+		"triangles": 1576,
+		"primitives": 8,
+		"items": [
+			{
+				"id": "plate",
+				"triangles": 24,
+				"size": [
+					1,
+					0.12,
+					1
+				]
+			},
+			{
+				"id": "plate-b",
+				"triangles": 148,
+				"size": [
+					1,
+					0.151,
+					0.9
+				]
+			},
+			{
+				"id": "plate-vented",
+				"triangles": 128,
+				"size": [
+					1,
+					0.043,
+					1
+				]
+			},
+			{
+				"id": "louvre",
+				"triangles": 260,
+				"size": [
+					0.6,
+					0.06,
+					0.5
+				]
+			},
+			{
+				"id": "radiator",
+				"triangles": 220,
+				"size": [
+					0.7,
+					0.12,
+					0.4
+				]
+			},
+			{
+				"id": "greeble",
+				"triangles": 220,
+				"size": [
+					0.4,
+					0.14,
+					0.3
+				]
+			},
+			{
+				"id": "piston",
+				"triangles": 300,
+				"size": [
+					0.96,
+					0.123,
+					0.097
+				]
+			},
+			{
+				"id": "pipe",
+				"triangles": 276,
+				"size": [
+					2,
+					0.51,
+					0.51
+				]
+			}
+		],
+		"sealed": true
+	},
+	{
+		"id": "jsprops",
+		"source": "assets/private/eh98/LowPolyJapaneseStreet_FBX_GLB_OBJ/LowPolyJapaneseStreet/",
+		"private": true,
+		"sourceHash": "00216f329a016e0f",
+		"configHash": "b47aa965620040f1",
+		"outputs": [
+			"license.txt"
+		],
+		"bytes": 556,
+		"sourceTriangles": 6791,
+		"triangles": 6475,
+		"primitives": 20,
+		"items": [
+			{
+				"id": "light",
+				"triangles": 124,
+				"size": [
+					0.361,
+					7.5,
+					2.291
+				]
+			},
+			{
+				"id": "pole",
+				"triangles": 1102,
+				"size": [
+					1.8,
+					10.5,
+					1.563
+				]
+			},
+			{
+				"id": "pole.far",
+				"triangles": 50,
+				"size": [
+					1.8,
+					9.56,
+					1.555
+				]
+			},
+			{
+				"id": "phone",
+				"triangles": 1622,
+				"size": [
+					1.1,
+					2.42,
+					1.119
+				]
+			},
+			{
+				"id": "phone.far",
+				"triangles": 50,
+				"size": [
+					1.1,
+					2.34,
+					1.119
+				]
+			},
+			{
+				"id": "vending",
+				"triangles": 1563,
+				"size": [
+					1,
+					1.83,
+					0.745
+				]
+			},
+			{
+				"id": "vending.far",
+				"triangles": 70,
+				"size": [
+					1,
+					1.83,
+					0.74
+				]
+			},
+			{
+				"id": "lantern",
+				"triangles": 192,
+				"size": [
+					0.475,
+					1.14,
+					0.505
+				]
+			},
+			{
+				"id": "bench",
+				"triangles": 132,
+				"size": [
+					2,
+					0.85,
+					0.47
+				]
+			},
+			{
+				"id": "mailbox",
+				"triangles": 140,
+				"size": [
+					0.5,
+					1.39,
+					0.42
+				]
+			},
+			{
+				"id": "bicycle",
+				"triangles": 468,
+				"size": [
+					0.577,
+					1.094,
+					1.795
+				]
+			},
+			{
+				"id": "plants",
+				"triangles": 272,
+				"size": [
+					1.895,
+					0.705,
+					0.417
+				]
+			},
+			{
+				"id": "sakura",
+				"triangles": 288,
+				"size": [
+					6.656,
+					5.825,
+					6.379
+				]
+			},
+			{
+				"id": "sakura.far",
+				"triangles": 18,
+				"size": [
+					4.382,
+					5.381,
+					5.19
+				]
+			},
+			{
+				"id": "maple",
+				"triangles": 132,
+				"size": [
+					3.625,
+					4.834,
+					3.34
+				]
+			},
+			{
+				"id": "maple.far",
+				"triangles": 18,
+				"size": [
+					2.787,
+					4.469,
+					3.127
+				]
+			},
+			{
+				"id": "niwaki",
+				"triangles": 220,
+				"size": [
+					3.204,
+					4.295,
+					1.646
+				]
+			},
+			{
+				"id": "niwaki.far",
+				"triangles": 14,
+				"size": [
+					2.145,
+					4.124,
+					1.556
+				]
+			}
+		],
+		"sealed": true
+	},
+	{
+		"id": "lights",
+		"source": "assets/private/3d_traffic_lights_low_poy/scene.gltf",
+		"private": true,
+		"sourceHash": "2925958c2fa286c8",
+		"configHash": "b78453e84726e55b",
+		"outputs": [
+			"license.txt",
+			"scene.glb"
+		],
+		"bytes": 15378,
+		"sourceTriangles": 2056,
+		"triangles": 2282,
+		"primitives": 8,
+		"items": [
+			{
+				"id": "signal",
+				"triangles": 1132,
+				"size": [
+					0.876,
+					6.499,
+					1.025
+				]
+			},
+			{
+				"id": "signal.far",
+				"triangles": 110,
+				"size": [
+					0.876,
+					6.499,
+					0.995
+				]
+			},
+			{
+				"id": "crossing",
+				"triangles": 924,
+				"size": [
+					0.63,
+					3.827,
+					0.671
+				]
+			},
+			{
+				"id": "crossing.far",
+				"triangles": 116,
+				"size": [
+					0.63,
+					3.827,
+					0.671
+				]
+			}
+		]
+	},
+	{
+		"id": "marketprops",
+		"source": "assets/private/eh98/LowPolySupermarket_FBX_GLB_OBJ/LowPolySupermarket/props/",
+		"private": true,
+		"sourceHash": "a709f8d710cc96d3",
+		"configHash": "4ea76e3755e04ab7",
+		"outputs": [
+			"license.txt"
+		],
+		"bytes": 446,
+		"sourceTriangles": 1212,
+		"triangles": 1212,
+		"primitives": 5,
+		"items": [
+			{
+				"id": "cart",
+				"triangles": 684,
+				"size": [
+					0.58,
+					1.015,
+					1.057
+				]
+			},
+			{
+				"id": "basket",
+				"triangles": 204,
+				"size": [
+					0.492,
+					0.409,
+					0.357
+				]
+			},
+			{
+				"id": "handtruck",
+				"triangles": 180,
+				"size": [
+					0.56,
+					1.314,
+					0.45
+				]
+			},
+			{
+				"id": "box",
+				"triangles": 60,
+				"size": [
+					0.61,
+					0.405,
+					0.405
+				]
+			},
+			{
+				"id": "boxopen",
+				"triangles": 84,
+				"size": [
+					0.61,
+					0.423,
+					0.724
+				]
+			}
+		],
+		"sealed": true
+	},
+	{
+		"id": "megaprops",
+		"source": "assets/private/eh98/LowPolyCityMegaKit_v1/LowPolyCityMegaKit/",
+		"private": true,
+		"sourceHash": "11b67de7bbf07847",
+		"configHash": "19f8e8a9bcfb2e3e",
+		"outputs": [
+			"license.txt"
+		],
+		"bytes": 444,
+		"sourceTriangles": 1196,
+		"triangles": 1606,
+		"primitives": 11,
+		"items": [
+			{
+				"id": "lamp",
+				"triangles": 108,
+				"size": [
+					0.559,
+					7.5,
+					2.326
+				]
+			},
+			{
+				"id": "signal",
+				"triangles": 276,
+				"size": [
+					1.077,
+					6.5,
+					0.962
+				]
+			},
+			{
+				"id": "signal.far",
+				"triangles": 18,
+				"size": [
+					1.077,
+					6.5,
+					0.635
+				]
+			},
+			{
+				"id": "crossing",
+				"triangles": 276,
+				"size": [
+					0.635,
+					3.83,
+					0.567
+				]
+			},
+			{
+				"id": "crossing.far",
+				"triangles": 18,
+				"size": [
+					0.635,
+					3.83,
+					0.374
+				]
+			},
+			{
+				"id": "bench",
+				"triangles": 132,
+				"size": [
+					1.8,
+					0.95,
+					0.57
+				]
+			},
+			{
+				"id": "bin",
+				"triangles": 156,
+				"size": [
+					0.556,
+					0.93,
+					0.57
+				]
+			},
+			{
+				"id": "shelter",
+				"triangles": 524,
+				"size": [
+					3.48,
+					2.9,
+					1.6
+				]
+			},
+			{
+				"id": "shelter.far",
+				"triangles": 98,
+				"size": [
+					3.47,
+					2.9,
+					1.6
+				]
+			}
+		],
+		"sealed": true
+	},
+	{
+		"id": "missiles",
+		"source": "assets/private/missile_box_small/scene.gltf",
+		"private": true,
+		"sourceHash": "40b192b7ee14c891",
+		"configHash": "994623292bf8fb3c",
+		"outputs": [
+			"license.txt",
+			"scene.glb"
+		],
+		"bytes": 14632,
+		"sourceTriangles": 92,
+		"triangles": 92,
+		"primitives": 1,
+		"items": [
+			{
+				"id": "missiles",
+				"triangles": 92,
+				"size": [
+					2.8,
+					1.344,
+					2.454
+				]
+			}
+		]
+	},
+	{
+		"id": "office",
+		"source": "assets/private/office_interiors/",
+		"private": true,
+		"sourceHash": "59558aa3cd6c423b",
+		"configHash": "e1de6a934e309f1b",
+		"outputs": [
+			"license.txt",
+			"scene.glb"
+		],
+		"bytes": 390898,
+		"sourceTriangles": 10613,
+		"triangles": 7085,
+		"primitives": 70,
+		"items": [
+			{
+				"id": "desk",
+				"triangles": 120,
+				"size": [
+					1.663,
+					0.758,
+					0.659
+				]
+			},
+			{
+				"id": "desk-wide",
+				"triangles": 28,
+				"size": [
+					1.842,
+					0.772,
+					0.891
+				]
+			},
+			{
+				"id": "desk-booth",
+				"triangles": 124,
+				"size": [
+					1.93,
+					1.125,
+					1.663
+				]
+			},
+			{
+				"id": "desk-corner",
+				"triangles": 128,
+				"size": [
+					1.726,
+					1.127,
+					1.157
+				]
+			},
+			{
+				"id": "shelf",
+				"triangles": 68,
+				"size": [
+					0.771,
+					0.275,
+					0.261
+				]
+			},
+			{
+				"id": "reception",
+				"triangles": 50,
+				"size": [
+					2.792,
+					1.097,
+					0.925
+				]
+			},
+			{
+				"id": "chair",
+				"triangles": 297,
+				"size": [
+					0.801,
+					1.184,
+					0.786
+				]
+			},
+			{
+				"id": "chair-blue",
+				"triangles": 113,
+				"size": [
+					0.479,
+					0.984,
+					0.561
+				]
+			},
+			{
+				"id": "chair-red",
+				"triangles": 113,
+				"size": [
+					0.479,
+					0.984,
+					0.561
+				]
+			},
+			{
+				"id": "chair-plain",
+				"triangles": 120,
+				"size": [
+					0.554,
+					1.023,
+					0.508
+				]
+			},
+			{
+				"id": "chair-stack",
+				"triangles": 283,
+				"size": [
+					0.43,
+					1.051,
+					0.439
+				]
+			},
+			{
+				"id": "cabinet-low",
+				"triangles": 70,
+				"size": [
+					0.592,
+					0.475,
+					0.606
+				]
+			},
+			{
+				"id": "cabinet-mid",
+				"triangles": 128,
+				"size": [
+					0.592,
+					0.949,
+					0.606
+				]
+			},
+			{
+				"id": "cabinet-tall",
+				"triangles": 160,
+				"size": [
+					1.157,
+					2.536,
+					0.539
+				]
+			},
+			{
+				"id": "bookshelf",
+				"triangles": 192,
+				"size": [
+					1.236,
+					2.646,
+					0.364
+				]
+			},
+			{
+				"id": "copier",
+				"triangles": 347,
+				"size": [
+					1.269,
+					1.802,
+					1.083
+				]
+			},
+			{
+				"id": "cooler",
+				"triangles": 120,
+				"size": [
+					0.486,
+					1.723,
+					0.542
+				]
+			},
+			{
+				"id": "plant",
+				"triangles": 273,
+				"size": [
+					0.783,
+					1.732,
+					0.765
+				]
+			},
+			{
+				"id": "flower",
+				"triangles": 148,
+				"size": [
+					0.12,
+					0.257,
+					0.12
+				]
+			},
+			{
+				"id": "whiteboard",
+				"triangles": 212,
+				"size": [
+					2.494,
+					2.649,
+					0.889
+				]
+			},
+			{
+				"id": "board",
+				"triangles": 115,
+				"size": [
+					1.656,
+					1.918,
+					0.046
+				]
+			},
+			{
+				"id": "canvas",
+				"triangles": 12,
+				"size": [
+					1.729,
+					1.72,
+					0.03
+				]
+			},
+			{
+				"id": "frame",
+				"triangles": 98,
+				"size": [
+					2.11,
+					1.194,
+					0.033
+				]
+			},
+			{
+				"id": "clock",
+				"triangles": 142,
+				"size": [
+					0.47,
+					0.447,
+					0.103
+				]
+			},
+			{
+				"id": "armchair",
+				"triangles": 114,
+				"size": [
+					0.835,
+					1.065,
+					0.826
+				]
+			},
+			{
+				"id": "armchair-wide",
+				"triangles": 158,
+				"size": [
+					1,
+					0.864,
+					1
+				]
+			},
+			{
+				"id": "armchair-blue",
+				"triangles": 108,
+				"size": [
+					0.872,
+					0.869,
+					0.992
+				]
+			},
+			{
+				"id": "armchair-green",
+				"triangles": 108,
+				"size": [
+					0.872,
+					0.869,
+					0.992
+				]
+			},
+			{
+				"id": "table-low",
+				"triangles": 86,
+				"size": [
+					1.108,
+					0.441,
+					0.553
+				]
+			},
+			{
+				"id": "table-high",
+				"triangles": 108,
+				"size": [
+					2.637,
+					0.98,
+					1.089
+				]
+			},
+			{
+				"id": "table-square",
+				"triangles": 140,
+				"size": [
+					1.767,
+					0.765,
+					1.767
+				]
+			},
+			{
+				"id": "table-long",
+				"triangles": 118,
+				"size": [
+					5.041,
+					0.765,
+					1.767
+				]
+			},
+			{
+				"id": "counter",
+				"triangles": 233,
+				"size": [
+					3.108,
+					1.431,
+					0.722
+				]
+			},
+			{
+				"id": "coffee",
+				"triangles": 238,
+				"size": [
+					0.465,
+					0.642,
+					0.68
+				]
+			},
+			{
+				"id": "microwave",
+				"triangles": 157,
+				"size": [
+					0.753,
+					0.448,
+					0.519
+				]
+			},
+			{
+				"id": "bin",
+				"triangles": 120,
+				"size": [
+					0.28,
+					0.314,
+					0.28
+				]
+			},
+			{
+				"id": "carton",
+				"triangles": 60,
+				"size": [
+					0.791,
+					0.679,
+					0.659
+				]
+			},
+			{
+				"id": "carton-small",
+				"triangles": 64,
+				"size": [
+					0.474,
+					0.393,
+					0.474
+				]
+			},
+			{
+				"id": "rug",
+				"triangles": 72,
+				"size": [
+					1.734,
+					0.049,
+					1.734
+				]
+			},
+			{
+				"id": "rug-wide",
+				"triangles": 12,
+				"size": [
+					2.128,
+					0.01,
+					2.736
+				]
+			},
+			{
+				"id": "monitor",
+				"triangles": 110,
+				"size": [
+					0.677,
+					0.584,
+					0.2
+				]
+			},
+			{
+				"id": "keyboard",
+				"triangles": 28,
+				"size": [
+					0.391,
+					0.01,
+					0.151
+				]
+			},
+			{
+				"id": "mouse",
+				"triangles": 40,
+				"size": [
+					0.058,
+					0.037,
+					0.083
+				]
+			},
+			{
+				"id": "cup",
+				"triangles": 40,
+				"size": [
+					0.116,
+					0.176,
+					0.116
+				]
+			},
+			{
+				"id": "mug",
+				"triangles": 38,
+				"size": [
+					0.199,
+					0.175,
+					0.129
+				]
+			},
+			{
+				"id": "takeaway",
+				"triangles": 50,
+				"size": [
+					0.104,
+					0.167,
+					0.104
+				]
+			},
+			{
+				"id": "paper",
+				"triangles": 6,
+				"size": [
+					0.59,
+					0,
+					0.515
+				]
+			},
+			{
+				"id": "laptop",
+				"triangles": 68,
+				"size": [
+					0.345,
+					0.331,
+					0.295
+				]
+			},
+			{
+				"id": "notebook",
+				"triangles": 60,
+				"size": [
+					0.321,
+					0.168,
+					0.247
+				]
+			},
+			{
+				"id": "books",
+				"triangles": 44,
+				"size": [
+					0.351,
+					0.113,
+					0.327
+				]
+			},
+			{
+				"id": "books-stack",
+				"triangles": 122,
+				"size": [
+					0.557,
+					0.379,
+					0.291
+				]
+			},
+			{
+				"id": "files",
+				"triangles": 119,
+				"size": [
+					0.329,
+					0.274,
+					0.346
+				]
+			},
+			{
+				"id": "file",
+				"triangles": 76,
+				"size": [
+					0.067,
+					0.267,
+					0.23
+				]
+			},
+			{
+				"id": "phone",
+				"triangles": 62,
+				"size": [
+					0.199,
+					0.089,
+					0.215
+				]
+			},
+			{
+				"id": "calculator",
+				"triangles": 76,
+				"size": [
+					0.115,
+					0.02,
+					0.176
+				]
+			},
+			{
+				"id": "pad",
+				"triangles": 28,
+				"size": [
+					0.614,
+					0.005,
+					0.274
+				]
+			},
+			{
+				"id": "desk-stand",
+				"triangles": 110,
+				"size": [
+					0.398,
+					0.681,
+					0.257
+				]
+			},
+			{
+				"id": "speaker",
+				"triangles": 49,
+				"size": [
+					0.073,
+					0.1,
+					0.093
+				]
+			},
+			{
+				"id": "crumple",
+				"triangles": 72,
+				"size": [
+					0.129,
+					0.114,
+					0.122
+				]
+			},
+			{
+				"id": "pedestal",
+				"triangles": 138,
+				"size": [
+					0.511,
+					0.679,
+					0.633
+				]
+			},
+			{
+				"id": "pedestal-drawer",
+				"triangles": 76,
+				"size": [
+					0.46,
+					0.223,
+					0.582
+				]
+			},
+			{
+				"id": "wall-a-4",
+				"triangles": 36,
+				"size": [
+					2.198,
+					3.7,
+					0.322
+				]
+			},
+			{
+				"id": "wall-a-2",
+				"triangles": 44,
+				"size": [
+					1.099,
+					3.7,
+					0.322
+				]
+			},
+			{
+				"id": "wall-a-1",
+				"triangles": 44,
+				"size": [
+					0.55,
+					3.7,
+					0.322
+				]
+			},
+			{
+				"id": "wall-b-4",
+				"triangles": 36,
+				"size": [
+					2.198,
+					3.7,
+					0.322
+				]
+			},
+			{
+				"id": "wall-b-2",
+				"triangles": 44,
+				"size": [
+					1.099,
+					3.7,
+					0.322
+				]
+			},
+			{
+				"id": "wall-b-1",
+				"triangles": 44,
+				"size": [
+					0.55,
+					3.7,
+					0.322
+				]
+			},
+			{
+				"id": "wall-c-4",
+				"triangles": 36,
+				"size": [
+					2.198,
+					3.7,
+					0.322
+				]
+			},
+			{
+				"id": "wall-c-2",
+				"triangles": 16,
+				"size": [
+					1.099,
+					3.7,
+					0.296
+				]
+			},
+			{
+				"id": "wall-c-1",
+				"triangles": 16,
+				"size": [
+					0.55,
+					3.7,
+					0.296
+				]
+			}
+		]
+	},
+	{
+		"id": "openprefabs",
+		"source": "assets/private/eh98/LowPolyTacticalCity_Models_FBX_GLB_OBJ/LowPolyTacticalCity/",
+		"private": true,
+		"sourceHash": "b3d7e29892830f1e",
+		"configHash": "ba0eef9b544430c8",
+		"outputs": [
+			"license.txt"
+		],
+		"bytes": 460,
+		"sourceTriangles": 124832,
+		"triangles": 83421,
+		"primitives": 15,
+		"items": [
+			{
+				"id": "bank",
+				"triangles": 4945,
+				"size": [
+					20.5,
+					12,
+					15.91
+				]
+			},
+			{
+				"id": "bank.far",
+				"triangles": 4945,
+				"size": [
+					20.5,
+					12,
+					15.91
+				]
+			},
+			{
+				"id": "cafe_pavilion",
+				"triangles": 4162,
+				"size": [
+					17.201,
+					5.2,
+					14.601
+				]
+			},
+			{
+				"id": "cafe_pavilion.far",
+				"triangles": 4162,
+				"size": [
+					17.201,
+					5.2,
+					14.601
+				]
+			},
+			{
+				"id": "shops_row",
+				"triangles": 23797,
+				"size": [
+					55.43,
+					10.95,
+					13.9
+				]
+			},
+			{
+				"id": "shops_row.far",
+				"triangles": 5712,
+				"size": [
+					55.43,
+					10.95,
+					13.88
+				]
+			},
+			{
+				"id": "apartments",
+				"triangles": 20484,
+				"size": [
+					36.565,
+					16.85,
+					15.825
+				]
+			},
+			{
+				"id": "apartments.far",
+				"triangles": 4356,
+				"size": [
+					36.485,
+					16.85,
+					15.731
+				]
+			},
+			{
+				"id": "city_hall",
+				"triangles": 8868,
+				"size": [
+					40.38,
+					12.55,
+					17.745
+				]
+			},
+			{
+				"id": "city_hall.far",
+				"triangles": 1990,
+				"size": [
+					40.38,
+					12.55,
+					17.745
+				]
+			}
+		],
+		"sealed": true
+	},
+	{
+		"id": "parkedvf1",
+		"source": "assets/source/vf1_noarmor/veritech_no_armor.glb",
+		"private": false,
+		"sourceHash": "b482ffe045c9cfb7",
+		"configHash": "2144b4e6f1b81994",
+		"outputs": [
+			"license.txt",
+			"scene.glb"
+		],
+		"bytes": 39679,
+		"sourceTriangles": 147340,
+		"triangles": 8563,
+		"primitives": 5,
+		"items": [
+			{
+				"id": "fighter",
+				"triangles": 8563,
+				"size": [
+					13.057,
+					4.063,
+					14.222
+				]
+			}
+		]
+	},
+	{
+		"id": "prefabs",
+		"source": "assets/private/eh98/LowPolyTacticalCity_Models_FBX_GLB_OBJ/LowPolyTacticalCity/",
+		"private": true,
+		"sourceHash": "1d6feb24006f17b9",
+		"configHash": "2f199accf2a2720f",
+		"outputs": [
+			"license.txt"
+		],
+		"bytes": 438,
+		"sourceTriangles": 148306,
+		"triangles": 73534,
+		"primitives": 7,
+		"items": [
+			{
+				"id": "bank",
+				"triangles": 4860,
+				"size": [
+					20.5,
+					12,
+					15.91
+				]
+			},
+			{
+				"id": "city_hall",
+				"triangles": 8624,
+				"size": [
+					40.38,
+					12.55,
+					17.745
+				]
+			},
+			{
+				"id": "shops_row",
+				"triangles": 23232,
+				"size": [
+					55.43,
+					10.95,
+					13.9
+				]
+			},
+			{
+				"id": "apartments",
+				"triangles": 20748,
+				"size": [
+					36.565,
+					16.85,
+					15.825
+				]
+			},
+			{
+				"id": "warehouse",
+				"triangles": 5708,
+				"size": [
+					36.315,
+					8.8,
+					33.6
+				]
+			},
+			{
+				"id": "cafe_pavilion",
+				"triangles": 4108,
+				"size": [
+					17.201,
+					5.2,
+					14.601
+				]
+			},
+			{
+				"id": "parking_garage",
+				"triangles": 6254,
+				"size": [
+					20.027,
+					10.5,
+					34.61
+				]
+			}
+		],
+		"sealed": true
+	},
+	{
+		"id": "queadluun",
+		"source": "assets/private/queadluun_miriya/queadluun-rau_miriya.glb",
+		"private": true,
+		"sourceHash": "e629451417c477d9",
+		"configHash": "eda43ca8eaa42614",
+		"outputs": [
+			"license.txt",
+			"scene.glb"
+		],
+		"bytes": 16500,
+		"sourceTriangles": 17366,
+		"triangles": 6270,
+		"primitives": 1,
+		"items": [
+			{
+				"id": "miriya",
+				"triangles": 6270,
+				"size": [
+					11.791,
+					18.67,
+					11.775
+				]
+			}
+		]
+	},
+	{
+		"id": "rcprops",
+		"source": "assets/private/eh98/RiverCity_Models_v1.1/RiverCity/models/",
+		"private": true,
+		"sourceHash": "7e6f1f936f20763f",
+		"configHash": "2edbaebfb6cee793",
+		"outputs": [
+			"license.txt"
+		],
+		"bytes": 443,
+		"sourceTriangles": 2766,
+		"triangles": 3084,
+		"primitives": 9,
+		"items": [
+			{
+				"id": "lamp",
+				"triangles": 128,
+				"size": [
+					0.559,
+					7.5,
+					2.772
+				]
+			},
+			{
+				"id": "bench",
+				"triangles": 40,
+				"size": [
+					2.517,
+					0.864,
+					0.6
+				]
+			},
+			{
+				"id": "bandstand",
+				"triangles": 314,
+				"size": [
+					11.6,
+					6.6,
+					11.6
+				]
+			},
+			{
+				"id": "bandstand.far",
+				"triangles": 104,
+				"size": [
+					11.6,
+					6.6,
+					11.6
+				]
+			},
+			{
+				"id": "rotunda",
+				"triangles": 1416,
+				"size": [
+					10.4,
+					9,
+					10.4
+				]
+			},
+			{
+				"id": "rotunda.far",
+				"triangles": 102,
+				"size": [
+					10.046,
+					9,
+					10.046
+				]
+			},
+			{
+				"id": "statue",
+				"triangles": 158,
+				"size": [
+					1.6,
+					3.79,
+					1.6
+				]
+			},
+			{
+				"id": "ring",
+				"triangles": 710,
+				"size": [
+					17.859,
+					18.935,
+					9.892
+				]
+			},
+			{
+				"id": "ring.far",
+				"triangles": 112,
+				"size": [
+					17.81,
+					18.021,
+					9.711
+				]
+			}
+		],
+		"sealed": true
+	},
+	{
+		"id": "relief",
+		"source": "assets/private/eh98/LowPolyJapaneseStreet_FBX_GLB_OBJ/LowPolyJapaneseStreet/",
+		"private": true,
+		"sourceHash": "43902c0d08132f81",
+		"configHash": "f73c8fbb1570bf40",
+		"outputs": [
+			"license.txt"
+		],
+		"bytes": 456,
+		"sourceTriangles": 39010,
+		"triangles": 2069,
+		"primitives": 13,
+		"items": [
+			{
+				"id": "shop-ramen",
+				"triangles": 198,
+				"size": [
+					5.72,
+					1.602,
+					0.37
+				]
+			},
+			{
+				"id": "shop-cafe",
+				"triangles": 217,
+				"size": [
+					5.7,
+					1.54,
+					1.334
+				]
+			},
+			{
+				"id": "shop-bakery",
+				"triangles": 164,
+				"size": [
+					5.7,
+					1.54,
+					1.334
+				]
+			},
+			{
+				"id": "shop-greengrocer",
+				"triangles": 192,
+				"size": [
+					6,
+					1.16,
+					0.22
+				]
+			},
+			{
+				"id": "shop-flowers",
+				"triangles": 162,
+				"size": [
+					5.7,
+					1.54,
+					1.334
+				]
+			},
+			{
+				"id": "shop-books",
+				"triangles": 174,
+				"size": [
+					5.7,
+					1.54,
+					1.328
+				]
+			},
+			{
+				"id": "shop-barber",
+				"triangles": 180,
+				"size": [
+					5.6,
+					1.16,
+					0.22
+				]
+			},
+			{
+				"id": "shop-laundromat",
+				"triangles": 188,
+				"size": [
+					5.34,
+					0.72,
+					0.132
+				]
+			},
+			{
+				"id": "plain-cafe",
+				"triangles": 170,
+				"size": [
+					5.7,
+					0.754,
+					1.334
+				]
+			},
+			{
+				"id": "plain-bakery",
+				"triangles": 170,
+				"size": [
+					5.7,
+					0.754,
+					1.334
+				]
+			},
+			{
+				"id": "plain-flowers",
+				"triangles": 170,
+				"size": [
+					5.7,
+					0.754,
+					1.334
+				]
+			},
+			{
+				"id": "plain-books",
+				"triangles": 60,
+				"size": [
+					5.7,
+					0.748,
+					1.328
+				]
+			},
+			{
+				"id": "balcony",
+				"triangles": 24,
+				"size": [
+					2,
+					0.95,
+					0.928
+				]
+			}
+		],
+		"sealed": true
+	},
+	{
+		"id": "repairkit",
+		"source": "assets/private/repair_kit/repair_kit.glb",
+		"private": true,
+		"sourceHash": "82c13a90f312aa4e",
+		"configHash": "42ada77f04c2bad5",
+		"outputs": [
+			"license.txt",
+			"scene.glb"
+		],
+		"bytes": 12548,
+		"sourceTriangles": 440,
+		"triangles": 220,
+		"primitives": 1,
+		"items": [
+			{
+				"id": "repairkit",
+				"triangles": 220,
+				"size": [
+					0.56,
+					0.315,
+					0.277
+				]
+			}
+		]
+	},
+	{
+		"id": "rivercars",
+		"source": "assets/private/eh98/RiverCity_Models_v1.1/RiverCity/models/vehicles_city/",
+		"private": true,
+		"sourceHash": "095ea378f27dfe54",
+		"configHash": "da2171708465860d",
+		"outputs": [
+			"license.txt",
+			"scene.glb"
+		],
+		"bytes": 128970,
+		"sourceTriangles": 33046,
+		"triangles": 36420,
+		"primitives": 30,
+		"items": [
+			{
+				"id": "hatch",
+				"triangles": 2322,
+				"size": [
+					2.081,
+					1.5,
+					4.044
+				]
+			},
+			{
+				"id": "hatch.open",
+				"triangles": 2322,
+				"size": [
+					2.709,
+					1.5,
+					4.044
+				]
+			},
+			{
+				"id": "hatch.far",
+				"triangles": 36,
+				"size": [
+					2.081,
+					1.5,
+					4.044
+				]
+			},
+			{
+				"id": "ev",
+				"triangles": 2764,
+				"size": [
+					2.038,
+					1.52,
+					3.894
+				]
+			},
+			{
+				"id": "ev.open",
+				"triangles": 2764,
+				"size": [
+					2.734,
+					1.52,
+					3.894
+				]
+			},
+			{
+				"id": "ev.far",
+				"triangles": 36,
+				"size": [
+					2.038,
+					1.52,
+					3.894
+				]
+			},
+			{
+				"id": "classic",
+				"triangles": 3212,
+				"size": [
+					1.99,
+					1.47,
+					4.494
+				]
+			},
+			{
+				"id": "classic.open",
+				"triangles": 3212,
+				"size": [
+					2.869,
+					1.47,
+					4.494
+				]
+			},
+			{
+				"id": "classic.far",
+				"triangles": 36,
+				"size": [
+					1.99,
+					1.47,
+					4.494
+				]
+			},
+			{
+				"id": "sedan",
+				"triangles": 3246,
+				"size": [
+					2.082,
+					1.47,
+					4.794
+				]
+			},
+			{
+				"id": "sedan.open",
+				"triangles": 3246,
+				"size": [
+					2.82,
+					1.47,
+					4.794
+				]
+			},
+			{
+				"id": "sedan.far",
+				"triangles": 36,
+				"size": [
+					2.082,
+					1.47,
+					4.794
+				]
+			},
+			{
+				"id": "taxi",
+				"triangles": 3230,
+				"size": [
+					2.082,
+					1.69,
+					4.794
+				]
+			},
+			{
+				"id": "taxi.open",
+				"triangles": 3230,
+				"size": [
+					2.82,
+					1.69,
+					4.794
+				]
+			},
+			{
+				"id": "taxi.far",
+				"triangles": 36,
+				"size": [
+					2.082,
+					1.69,
+					4.794
+				]
+			},
+			{
+				"id": "van",
+				"triangles": 3328,
+				"size": [
+					2.388,
+					2.044,
+					5.044
+				]
+			},
+			{
+				"id": "van.open",
+				"triangles": 3328,
+				"size": [
+					3.017,
+					2.044,
+					5.044
+				]
+			},
+			{
+				"id": "van.far",
+				"triangles": 36,
+				"size": [
+					2.388,
+					2.044,
+					5.044
+				]
+			}
+		],
+		"pivots": {
+			"hatch": {
+				"Door_L2_swing": [
+					0.873,
+					0.516,
+					-0.2
+				],
+				"Door_L_swing": [
+					0.872,
+					0.481,
+					0.76
+				],
+				"Door_R2_swing": [
+					-0.873,
+					0.516,
+					-0.2
+				],
+				"Door_R_swing": [
+					-0.872,
+					0.481,
+					0.76
+				],
+				"Wheel_FL": [
+					0.785,
+					0.3,
+					1.25
+				],
+				"Wheel_FR": [
+					-0.785,
+					0.3,
+					1.25
+				],
+				"Wheel_RL": [
+					0.805,
+					0.3,
+					-1.22
+				],
+				"Wheel_RR": [
+					-0.805,
+					0.3,
+					-1.22
+				]
+			},
+			"ev": {
+				"Door_L2_swing": [
+					0.892,
+					0.491,
+					-0.065
+				],
+				"Door_L_swing": [
+					0.892,
+					0.569,
+					0.925
+				],
+				"Door_R2_swing": [
+					-0.892,
+					0.491,
+					-0.065
+				],
+				"Door_R_swing": [
+					-0.892,
+					0.569,
+					0.925
+				],
+				"Wheel_FL": [
+					0.805,
+					0.31,
+					1.225
+				],
+				"Wheel_FR": [
+					-0.805,
+					0.31,
+					1.225
+				],
+				"Wheel_RL": [
+					0.825,
+					0.31,
+					-1.245
+				],
+				"Wheel_RR": [
+					-0.825,
+					0.31,
+					-1.245
+				]
+			},
+			"classic": {
+				"Door_L_swing": [
+					0.901,
+					0.509,
+					0.635
+				],
+				"Door_R_swing": [
+					-0.901,
+					0.509,
+					0.635
+				],
+				"Wheel_FL": [
+					0.83,
+					0.33,
+					1.355
+				],
+				"Wheel_FR": [
+					-0.83,
+					0.33,
+					1.355
+				],
+				"Wheel_RL": [
+					0.85,
+					0.33,
+					-1.345
+				],
+				"Wheel_RR": [
+					-0.85,
+					0.33,
+					-1.345
+				]
+			},
+			"sedan": {
+				"Door_L2_swing": [
+					0.914,
+					0.524,
+					-0.165
+				],
+				"Door_L_swing": [
+					0.912,
+					0.5,
+					0.875
+				],
+				"Door_R2_swing": [
+					-0.914,
+					0.524,
+					-0.165
+				],
+				"Door_R_swing": [
+					-0.912,
+					0.5,
+					0.875
+				],
+				"Wheel_FL": [
+					0.815,
+					0.32,
+					1.425
+				],
+				"Wheel_FR": [
+					-0.815,
+					0.32,
+					1.425
+				],
+				"Wheel_RL": [
+					0.835,
+					0.32,
+					-1.405
+				],
+				"Wheel_RR": [
+					-0.835,
+					0.32,
+					-1.405
+				]
+			},
+			"taxi": {
+				"Door_L2_swing": [
+					0.914,
+					0.524,
+					-0.165
+				],
+				"Door_L_swing": [
+					0.912,
+					0.5,
+					0.875
+				],
+				"Door_R2_swing": [
+					-0.914,
+					0.524,
+					-0.165
+				],
+				"Door_R_swing": [
+					-0.912,
+					0.5,
+					0.875
+				],
+				"Wheel_FL": [
+					0.815,
+					0.32,
+					1.425
+				],
+				"Wheel_FR": [
+					-0.815,
+					0.32,
+					1.425
+				],
+				"Wheel_RL": [
+					0.835,
+					0.32,
+					-1.405
+				],
+				"Wheel_RR": [
+					-0.835,
+					0.32,
+					-1.405
+				]
+			},
+			"van": {
+				"Door_L2_slide": [
+					0.992,
+					0.614,
+					0.34
+				],
+				"Door_L_swing": [
+					0.992,
+					0.798,
+					1.48
+				],
+				"Door_R2_slide": [
+					-0.992,
+					0.614,
+					0.34
+				],
+				"Door_R_swing": [
+					-0.992,
+					0.798,
+					1.48
+				],
+				"Wheel_FL": [
+					0.89,
+					0.34,
+					1.62
+				],
+				"Wheel_FR": [
+					-0.89,
+					0.34,
+					1.62
+				],
+				"Wheel_RL": [
+					0.89,
+					0.34,
+					-1.55
+				],
+				"Wheel_RR": [
+					-0.89,
+					0.34,
+					-1.55
+				]
+			}
+		}
+	},
+	{
+		"id": "roofplant",
+		"source": "assets/private/eh98/LowPolyUtilitiesGrimeKit_GLB_FBX_OBJ_BLEND/LowPolyUtilitiesGrimeKit/",
+		"private": true,
+		"sourceHash": "b76b0ad59d552bfd",
+		"configHash": "4ec6c4ab196cb1f3",
+		"outputs": [
+			"license.txt"
+		],
+		"bytes": 460,
+		"sourceTriangles": 2914,
+		"triangles": 2572,
+		"primitives": 11,
+		"items": [
+			{
+				"id": "duct-2",
+				"triangles": 48,
+				"size": [
+					2,
+					0.35,
+					0.55
+				]
+			},
+			{
+				"id": "duct-up",
+				"triangles": 76,
+				"size": [
+					0.691,
+					0.691,
+					0.55
+				]
+			},
+			{
+				"id": "duct-end",
+				"triangles": 144,
+				"size": [
+					0.255,
+					0.36,
+					0.56
+				]
+			},
+			{
+				"id": "louvre",
+				"triangles": 156,
+				"size": [
+					1.04,
+					0.78,
+					0.118
+				]
+			},
+			{
+				"id": "ventilator",
+				"triangles": 288,
+				"size": [
+					0.5,
+					0.72,
+					0.5
+				]
+			},
+			{
+				"id": "transformer",
+				"triangles": 404,
+				"size": [
+					1.32,
+					1.56,
+					0.72
+				]
+			},
+			{
+				"id": "cabinet",
+				"triangles": 296,
+				"size": [
+					0.515,
+					0.7,
+					0.245
+				]
+			},
+			{
+				"id": "pipe-2",
+				"triangles": 276,
+				"size": [
+					2,
+					0.51,
+					0.51
+				]
+			},
+			{
+				"id": "pipe-elbow",
+				"triangles": 444,
+				"size": [
+					0.755,
+					0.51,
+					0.755
+				]
+			},
+			{
+				"id": "pipe-stand",
+				"triangles": 232,
+				"size": [
+					0.3,
+					0.714,
+					0.52
+				]
+			},
+			{
+				"id": "pipe-cap",
+				"triangles": 208,
+				"size": [
+					0.175,
+					0.51,
+					0.51
+				]
+			}
+		],
+		"sealed": true
+	},
+	{
+		"id": "rooms",
+		"source": "assets/private/eh98/LowPolyCityMegaKit_v1/LowPolyCityMegaKit/",
+		"private": true,
+		"sourceHash": "ec80dae39e4074f9",
+		"configHash": "20b505045df6ac1f",
+		"outputs": [
+			"license.txt"
+		],
+		"bytes": 427,
+		"sourceTriangles": 3288,
+		"triangles": 3180,
+		"primitives": 25,
+		"items": [
+			{
+				"id": "sofa",
+				"triangles": 132,
+				"size": [
+					2.1,
+					0.95,
+					0.9
+				]
+			},
+			{
+				"id": "armchair",
+				"triangles": 108,
+				"size": [
+					0.9,
+					0.95,
+					0.84
+				]
+			},
+			{
+				"id": "coffee-table",
+				"triangles": 96,
+				"size": [
+					1.1,
+					0.475,
+					0.64
+				]
+			},
+			{
+				"id": "tv-unit",
+				"triangles": 164,
+				"size": [
+					1.8,
+					1.42,
+					0.51
+				]
+			},
+			{
+				"id": "rug",
+				"triangles": 24,
+				"size": [
+					2.4,
+					0.018,
+					1.7
+				]
+			},
+			{
+				"id": "floor-lamp",
+				"triangles": 100,
+				"size": [
+					0.4,
+					1.71,
+					0.4
+				]
+			},
+			{
+				"id": "bookshelf",
+				"triangles": 768,
+				"size": [
+					1.04,
+					1.91,
+					0.36
+				]
+			},
+			{
+				"id": "plant",
+				"triangles": 56,
+				"size": [
+					0.939,
+					1.53,
+					0.893
+				]
+			},
+			{
+				"id": "wall-art",
+				"triangles": 48,
+				"size": [
+					0.92,
+					0.64,
+					0.03
+				]
+			},
+			{
+				"id": "dining-table",
+				"triangles": 60,
+				"size": [
+					1.6,
+					0.76,
+					0.96
+				]
+			},
+			{
+				"id": "dining-chair",
+				"triangles": 72,
+				"size": [
+					0.42,
+					0.92,
+					0.42
+				]
+			},
+			{
+				"id": "counter",
+				"triangles": 84,
+				"size": [
+					1.24,
+					0.92,
+					0.665
+				]
+			},
+			{
+				"id": "sink",
+				"triangles": 108,
+				"size": [
+					1.24,
+					1.22,
+					0.665
+				]
+			},
+			{
+				"id": "stove",
+				"triangles": 380,
+				"size": [
+					0.94,
+					0.925,
+					0.665
+				]
+			},
+			{
+				"id": "fridge",
+				"triangles": 72,
+				"size": [
+					0.74,
+					1.86,
+					0.73
+				]
+			},
+			{
+				"id": "wall-cabinet",
+				"triangles": 60,
+				"size": [
+					1.2,
+					0.7,
+					0.375
+				]
+			},
+			{
+				"id": "bed",
+				"triangles": 132,
+				"size": [
+					1.68,
+					1.02,
+					2.18
+				]
+			},
+			{
+				"id": "nightstand",
+				"triangles": 180,
+				"size": [
+					0.52,
+					1.04,
+					0.452
+				]
+			},
+			{
+				"id": "wardrobe",
+				"triangles": 96,
+				"size": [
+					1.26,
+					2.06,
+					0.655
+				]
+			},
+			{
+				"id": "dresser",
+				"triangles": 176,
+				"size": [
+					1.36,
+					1.543,
+					0.535
+				]
+			},
+			{
+				"id": "wall",
+				"triangles": 24,
+				"size": [
+					3,
+					3.7,
+					0.18
+				]
+			},
+			{
+				"id": "skirting",
+				"triangles": 12,
+				"size": [
+					3,
+					0.1,
+					0.03
+				]
+			},
+			{
+				"id": "floor-wood",
+				"triangles": 84,
+				"size": [
+					3.008,
+					0.062,
+					3
+				]
+			},
+			{
+				"id": "floor-tiles",
+				"triangles": 132,
+				"size": [
+					3,
+					0.062,
+					3
+				]
+			},
+			{
+				"id": "sill",
+				"triangles": 12,
+				"size": [
+					1.68,
+					0.06,
+					0.33
+				]
+			}
+		],
+		"sealed": true
+	},
+	{
+		"id": "sd_macross",
+		"source": "assets/source/sd_macross/",
+		"private": false,
+		"sourceHash": "4290c3c2b971de4d",
+		"configHash": "c92f00327c150d60",
+		"outputs": [
+			"license.txt",
+			"scene.glb"
+		],
+		"bytes": 49940,
+		"sourceTriangles": 20708,
+		"triangles": 20686,
+		"primitives": 3,
+		"items": [
+			{
+				"id": "regult",
+				"triangles": 6580,
+				"size": [
+					8.155,
+					18.67,
+					8.686
+				]
+			},
+			{
+				"id": "glaug",
+				"triangles": 7836,
+				"size": [
+					10.795,
+					16.55,
+					17.187
+				]
+			},
+			{
+				"id": "miriya",
+				"triangles": 6270,
+				"size": [
+					10.202,
+					16.75,
+					8.773
+				]
+			}
+		]
+	},
+	{
+		"id": "shopfit",
+		"source": "assets/private/eh98/",
+		"private": true,
+		"sourceHash": "c13c30e6e494318e",
+		"configHash": "b5f849ff3b4baf71",
+		"outputs": [
+			"license.txt"
+		],
+		"bytes": 493,
+		"sourceTriangles": 5568,
+		"triangles": 5460,
+		"primitives": 11,
+		"items": [
+			{
+				"id": "checkout",
+				"triangles": 412,
+				"size": [
+					3.1,
+					2.4,
+					1.585
+				]
+			},
+			{
+				"id": "gondola",
+				"triangles": 636,
+				"size": [
+					2.46,
+					1.84,
+					1
+				]
+			},
+			{
+				"id": "endcap",
+				"triangles": 900,
+				"size": [
+					1.16,
+					1.95,
+					0.612
+				]
+			},
+			{
+				"id": "bakery",
+				"triangles": 616,
+				"size": [
+					1.84,
+					1.35,
+					0.81
+				]
+			},
+			{
+				"id": "deli",
+				"triangles": 204,
+				"size": [
+					2.4,
+					1.45,
+					1.02
+				]
+			},
+			{
+				"id": "freezer",
+				"triangles": 1404,
+				"size": [
+					2,
+					0.884,
+					0.9
+				]
+			},
+			{
+				"id": "baskets",
+				"triangles": 700,
+				"size": [
+					0.66,
+					1.12,
+					0.44
+				]
+			},
+			{
+				"id": "coffeebar",
+				"triangles": 184,
+				"size": [
+					3.06,
+					1.5,
+					0.76
+				]
+			},
+			{
+				"id": "cafetable",
+				"triangles": 244,
+				"size": [
+					1.315,
+					0.92,
+					1.725
+				]
+			},
+			{
+				"id": "barberchair",
+				"triangles": 112,
+				"size": [
+					0.7,
+					1.25,
+					0.62
+				]
+			},
+			{
+				"id": "counter",
+				"triangles": 48,
+				"size": [
+					2.46,
+					1.4,
+					0.76
+				]
+			}
+		],
+		"sealed": true
+	},
+	{
+		"id": "shopgoods",
+		"source": "assets/private/eh98/LowPolySupermarket_FBX_GLB_OBJ/LowPolySupermarket/",
+		"private": true,
+		"sourceHash": "1943e1a1c89534de",
+		"configHash": "3730c37980d0f0b6",
+		"outputs": [
+			"license.txt"
+		],
+		"bytes": 422,
+		"sourceTriangles": 624,
+		"triangles": 624,
+		"primitives": 9,
+		"items": [
+			{
+				"id": "shelf",
+				"triangles": 180,
+				"size": [
+					2.46,
+					2.35,
+					0.532
+				]
+			},
+			{
+				"id": "can",
+				"triangles": 96,
+				"size": [
+					0.082,
+					0.11,
+					0.082
+				]
+			},
+			{
+				"id": "soda",
+				"triangles": 48,
+				"size": [
+					0.066,
+					0.123,
+					0.066
+				]
+			},
+			{
+				"id": "cereal",
+				"triangles": 36,
+				"size": [
+					0.2,
+					0.3,
+					0.072
+				]
+			},
+			{
+				"id": "juice",
+				"triangles": 72,
+				"size": [
+					0.084,
+					0.24,
+					0.073
+				]
+			},
+			{
+				"id": "milk",
+				"triangles": 32,
+				"size": [
+					0.092,
+					0.25,
+					0.092
+				]
+			},
+			{
+				"id": "pasta",
+				"triangles": 24,
+				"size": [
+					0.18,
+					0.24,
+					0.062
+				]
+			},
+			{
+				"id": "chips",
+				"triangles": 56,
+				"size": [
+					0.2,
+					0.27,
+					0.082
+				]
+			},
+			{
+				"id": "jam",
+				"triangles": 80,
+				"size": [
+					0.084,
+					0.1,
+					0.084
+				]
+			}
+		],
+		"sealed": true
+	},
+	{
+		"id": "street",
+		"source": "assets/private/free_lowpoly_city_props_pack__by_maha/scene.gltf",
+		"private": true,
+		"sourceHash": "ba1e11d60ef51b4b",
+		"configHash": "0e6eb528a5deeeab",
+		"outputs": [
+			"license.txt",
+			"scene.glb"
+		],
+		"bytes": 77286,
+		"sourceTriangles": 24556,
+		"triangles": 8206,
+		"primitives": 24,
+		"items": [
+			{
+				"id": "bench",
+				"triangles": 328,
+				"size": [
+					1.791,
+					0.965,
+					0.624
+				]
+			},
+			{
+				"id": "bench.far",
+				"triangles": 190,
+				"size": [
+					1.791,
+					0.965,
+					0.624
+				]
+			},
+			{
+				"id": "bin",
+				"triangles": 228,
+				"size": [
+					0.557,
+					0.805,
+					0.583
+				]
+			},
+			{
+				"id": "bin.far",
+				"triangles": 116,
+				"size": [
+					0.557,
+					0.798,
+					0.583
+				]
+			},
+			{
+				"id": "basket",
+				"triangles": 1200,
+				"size": [
+					0.645,
+					0.797,
+					0.645
+				]
+			},
+			{
+				"id": "basket.far",
+				"triangles": 402,
+				"size": [
+					0.645,
+					0.797,
+					0.645
+				]
+			},
+			{
+				"id": "shelter",
+				"triangles": 432,
+				"size": [
+					3.43,
+					2.332,
+					1.323
+				]
+			},
+			{
+				"id": "shelter.far",
+				"triangles": 236,
+				"size": [
+					3.43,
+					2.317,
+					1.323
+				]
+			},
+			{
+				"id": "aboard",
+				"triangles": 232,
+				"size": [
+					0.483,
+					0.789,
+					0.4
+				]
+			},
+			{
+				"id": "aboard.far",
+				"triangles": 116,
+				"size": [
+					0.483,
+					0.789,
+					0.4
+				]
+			},
+			{
+				"id": "postbox",
+				"triangles": 176,
+				"size": [
+					0.853,
+					1.602,
+					0.601
+				]
+			},
+			{
+				"id": "postbox.far",
+				"triangles": 125,
+				"size": [
+					0.853,
+					1.602,
+					0.601
+				]
+			},
+			{
+				"id": "cone",
+				"triangles": 182,
+				"size": [
+					0.443,
+					0.811,
+					0.443
+				]
+			},
+			{
+				"id": "cone.far",
+				"triangles": 109,
+				"size": [
+					0.443,
+					0.811,
+					0.443
+				]
+			},
+			{
+				"id": "barrel",
+				"triangles": 454,
+				"size": [
+					0.695,
+					0.935,
+					0.695
+				]
+			},
+			{
+				"id": "barrel.far",
+				"triangles": 189,
+				"size": [
+					0.695,
+					0.935,
+					0.695
+				]
+			},
+			{
+				"id": "jersey",
+				"triangles": 200,
+				"size": [
+					2.541,
+					1.167,
+					0.49
+				]
+			},
+			{
+				"id": "jersey.far",
+				"triangles": 115,
+				"size": [
+					2.541,
+					1.167,
+					0.49
+				]
+			},
+			{
+				"id": "fence",
+				"triangles": 480,
+				"size": [
+					1.98,
+					0.919,
+					0.252
+				]
+			},
+			{
+				"id": "fence.far",
+				"triangles": 132,
+				"size": [
+					1.97,
+					0.918,
+					0.252
+				]
+			},
+			{
+				"id": "sawhorse",
+				"triangles": 466,
+				"size": [
+					1.716,
+					0.75,
+					0.331
+				]
+			},
+			{
+				"id": "sawhorse.far",
+				"triangles": 214,
+				"size": [
+					1.716,
+					0.75,
+					0.331
+				]
+			},
+			{
+				"id": "cafe",
+				"triangles": 1352,
+				"size": [
+					2.12,
+					1.132,
+					2.013
+				]
+			},
+			{
+				"id": "cafe.far",
+				"triangles": 532,
+				"size": [
+					2.12,
+					1.132,
+					2.013
+				]
+			}
+		]
+	},
+	{
+		"id": "tape",
+		"source": "assets/private/minmei_disc/scene.gltf",
+		"private": true,
+		"sourceHash": "8ee94c4336e181da",
+		"configHash": "d88b897e31b7ff5e",
+		"outputs": [
+			"license.txt",
+			"scene.glb"
+		],
+		"bytes": 5920,
+		"sourceTriangles": 524,
+		"triangles": 153,
+		"primitives": 1,
+		"items": [
+			{
+				"id": "tape",
+				"triangles": 153,
+				"size": [
+					0.15,
+					0.024,
+					0.124
+				]
+			}
+		]
+	},
+	{
+		"id": "towers",
+		"source": "assets/private/eh98/RiverCity_Models_v1.1/RiverCity/models/",
+		"private": true,
+		"sourceHash": "16f083c449046c98",
+		"configHash": "c1d4b109fc105cf2",
+		"outputs": [
+			"license.txt"
+		],
+		"bytes": 454,
+		"sourceTriangles": 36697,
+		"triangles": 44165,
+		"primitives": 8,
+		"items": [
+			{
+				"id": "twist",
+				"triangles": 5512,
+				"size": [
+					33.236,
+					155.2,
+					33.236
+				]
+			},
+			{
+				"id": "twist.far",
+				"triangles": 1132,
+				"size": [
+					32.952,
+					155.2,
+					32.951
+				]
+			},
+			{
+				"id": "sail",
+				"triangles": 8088,
+				"size": [
+					36.095,
+					140.8,
+					23.812
+				]
+			},
+			{
+				"id": "sail.far",
+				"triangles": 1640,
+				"size": [
+					36.095,
+					140.8,
+					23.299
+				]
+			},
+			{
+				"id": "diagrid",
+				"triangles": 13268,
+				"size": [
+					35.438,
+					147.65,
+					35.438
+				]
+			},
+			{
+				"id": "diagrid.far",
+				"triangles": 3784,
+				"size": [
+					35.436,
+					140.15,
+					35.436
+				]
+			},
+			{
+				"id": "town_hall",
+				"triangles": 9669,
+				"size": [
+					30.4,
+					44.34,
+					19.58
+				]
+			},
+			{
+				"id": "town_hall.far",
+				"triangles": 1072,
+				"size": [
+					30.4,
+					41.74,
+					19.58
+				]
+			}
+		],
+		"sealed": true
+	},
+	{
+		"id": "trees",
+		"source": "assets/source/props/free_pack_-_tree/scene.gltf",
+		"private": false,
+		"sourceHash": "20d74434df0ad1c8",
+		"configHash": "50c2ba99a12e593e",
+		"outputs": [
+			"license.txt",
+			"scene.glb"
+		],
+		"bytes": 45462,
+		"sourceTriangles": 7253,
+		"triangles": 4853,
+		"primitives": 12,
+		"items": [
+			{
+				"id": "pine",
+				"triangles": 1212,
+				"size": [
+					2.912,
+					8.045,
+					3.022
+				]
+			},
+			{
+				"id": "pine.mid",
+				"triangles": 197,
+				"size": [
+					2.912,
+					7.882,
+					3.022
+				]
+			},
+			{
+				"id": "pine.far",
+				"triangles": 24,
+				"size": [
+					2.498,
+					8.045,
+					2.602
+				]
+			},
+			{
+				"id": "fir",
+				"triangles": 1365,
+				"size": [
+					4.119,
+					9.412,
+					4.355
+				]
+			},
+			{
+				"id": "fir.mid",
+				"triangles": 217,
+				"size": [
+					3.902,
+					9.223,
+					4.355
+				]
+			},
+			{
+				"id": "fir.far",
+				"triangles": 24,
+				"size": [
+					3.178,
+					7.901,
+					3.314
+				]
+			},
+			{
+				"id": "spruce",
+				"triangles": 740,
+				"size": [
+					5.207,
+					10.228,
+					4.672
+				]
+			},
+			{
+				"id": "spruce.mid",
+				"triangles": 129,
+				"size": [
+					4.834,
+					10.003,
+					4.585
+				]
+			},
+			{
+				"id": "spruce.far",
+				"triangles": 24,
+				"size": [
+					4.676,
+					10.228,
+					4.28
+				]
+			},
+			{
+				"id": "sapling",
+				"triangles": 749,
+				"size": [
+					2.048,
+					4.546,
+					1.883
+				]
+			},
+			{
+				"id": "sapling.mid",
+				"triangles": 149,
+				"size": [
+					2.03,
+					4.543,
+					1.782
+				]
+			},
+			{
+				"id": "sapling.far",
+				"triangles": 23,
+				"size": [
+					1.66,
+					2.936,
+					1.621
+				]
+			}
+		]
+	},
+	{
+		"id": "vending",
+		"source": "assets/private/pixel_vendine_machine/scene.gltf",
+		"private": true,
+		"sourceHash": "f205647c13b527cc",
+		"configHash": "e6b79b20c4d9e8be",
+		"outputs": [
+			"license.txt",
+			"scene.glb"
+		],
+		"bytes": 27900,
+		"sourceTriangles": 5319,
+		"triangles": 729,
+		"primitives": 2,
+		"items": [
+			{
+				"id": "vending",
+				"triangles": 729,
+				"size": [
+					1.206,
+					1.804,
+					0.8
+				]
+			}
+		]
+	},
+	{
+		"id": "venue",
+		"source": "assets/private/eh98/RiverCity_Models_v1.1/RiverCity/models/",
+		"private": true,
+		"sourceHash": "0172d89b2d8d9c83",
+		"configHash": "c50e61232bc67539",
+		"outputs": [
+			"license.txt"
+		],
+		"bytes": 507,
+		"sourceTriangles": 84189,
+		"triangles": 8270,
+		"primitives": 12,
+		"items": [
+			{
+				"id": "planter",
+				"triangles": 188,
+				"size": [
+					1.6,
+					2.929,
+					1.6
+				]
+			},
+			{
+				"id": "potted-tree",
+				"triangles": 188,
+				"size": [
+					1.383,
+					2.476,
+					1.453
+				]
+			},
+			{
+				"id": "sofa",
+				"triangles": 96,
+				"size": [
+					3.4,
+					0.87,
+					0.85
+				]
+			},
+			{
+				"id": "coffee-table",
+				"triangles": 44,
+				"size": [
+					1.6,
+					0.42,
+					0.8
+				]
+			},
+			{
+				"id": "bistro-set",
+				"triangles": 216,
+				"size": [
+					0.76,
+					0.92,
+					1.68
+				]
+			},
+			{
+				"id": "dining-set",
+				"triangles": 204,
+				"size": [
+					1,
+					0.92,
+					1.88
+				]
+			},
+			{
+				"id": "desk-curved",
+				"triangles": 336,
+				"size": [
+					7.518,
+					1.14,
+					2.906
+				]
+			},
+			{
+				"id": "desk-long",
+				"triangles": 74,
+				"size": [
+					8.08,
+					1.1,
+					0.86
+				]
+			},
+			{
+				"id": "cafe-counter",
+				"triangles": 1908,
+				"size": [
+					7.68,
+					1.59,
+					0.86
+				]
+			},
+			{
+				"id": "cup-shelf",
+				"triangles": 1996,
+				"size": [
+					7.6,
+					1.02,
+					0.35
+				]
+			},
+			{
+				"id": "bar",
+				"triangles": 376,
+				"size": [
+					5.78,
+					1.1,
+					1.529
+				]
+			},
+			{
+				"id": "bakery-display",
+				"triangles": 2644,
+				"size": [
+					7.68,
+					1.45,
+					0.86
+				]
+			}
+		],
+		"sealed": true
+	}
+]

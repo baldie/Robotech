@@ -1,0 +1,473 @@
+import shieldOgg from '../../assets/audio/sfx/shield_hit.ogg?url';
+import shieldAac from '../../assets/audio/sfx/shield_hit.m4a?url';
+import blipOgg from '../../assets/audio/sfx/radar_blip.ogg?url';
+import blipAac from '../../assets/audio/sfx/radar_blip.m4a?url';
+import overheatOgg from '../../assets/audio/sfx/gun_barrel_overheat.ogg?url';
+import overheatAac from '../../assets/audio/sfx/gun_barrel_overheat.m4a?url';
+import dryOgg from '../../assets/audio/sfx/trigger_pulled_but_not_cooled.ogg?url';
+import dryAac from '../../assets/audio/sfx/trigger_pulled_but_not_cooled.m4a?url';
+import emptyOgg from '../../assets/audio/sfx/empty_missiles.ogg?url';
+import emptyAac from '../../assets/audio/sfx/empty_missiles.m4a?url';
+import suitOgg from '../../assets/audio/sfx/suit_button.ogg?url';
+import suitAac from '../../assets/audio/sfx/suit_button.m4a?url';
+import warnOgg from '../../assets/audio/sfx/veritech_damage_warning.ogg?url';
+import warnAac from '../../assets/audio/sfx/veritech_damage_warning.m4a?url';
+import { damageWarningGain } from '../core/audio/damageWarning';
+import { emptyMissilesGain } from '../core/audio/emptyMissiles';
+import { suitButtonGain } from '../core/audio/suitButton';
+import { overheatGain } from '../core/audio/overheat';
+import { BLIP, CHIME, shieldHitDue, shieldHitGain } from '../core/audio/shield';
+import type { AudioLevel, EngineAudioDeps, Sfx } from './engineAudio';
+import { masterLevel, MIA_HUSH_TAU } from '../core/audio/miaHush';
+import { preferPlaybackSession } from './audioSession';
+import { playSting } from './sting';
+
+/** The shield's hit sound (#190), driven by the same launch press and mute as the engine. */
+export interface ShieldAudio extends Sfx {
+	/**
+	 * The shield absorbed a hit (core/collision/shield touchShield, strikeShield)
+	 * of `strength`, 0-1: David's shield_hit (#720). One within
+	 * SHIELD_HIT_GAP_S of the last is dropped, so rapid fire does not stack.
+	 */
+	hit(strength: number): void;
+	/**
+	 * The machine's damage warning (#1269, core/death/alarm decides when):
+	 * David's veritech_damage_warning, played once, whole. Asked for while one
+	 * still sounds, nothing: never two voices at once.
+	 */
+	warn(): void;
+	/** A protoculture pickup (#361): a short two-note chime. */
+	chime(): void;
+	/** The protoculture radar's blip (#415): David's radar_blip, once. */
+	blip(): void;
+	/** The gun pod ran fully out (#799): David's gun_barrel_overheat, once. */
+	overheat(): void;
+	/** The trigger pulled while the pod cools (#799): David's trigger_pulled_but_not_cooled, once. */
+	dry(): void;
+	/** A missile press with the bay empty (#989): David's empty_missiles, once. */
+	emptyMissiles(): void;
+	/** The suit's radar button pressed on foot (#1158): David's suit_button, once. */
+	suitButton(): void;
+	/**
+	 * A Zentraedi has spotted you (#449): the sting, synthesised (ui/sting).
+	 * David's clip replaced it (#1007, core/audio/film alertSound); it plays
+	 * only under `?alertsfx=off`, `?newsfx=off` or `?film=off`.
+	 */
+	sting(): void;
+	/** Cuts whatever is still sounding: a restart (#232 review). */
+	stop(): void;
+	/** MIA (#637, core/audio/miaHush): true fades it all out in about 150 ms and starts nothing new; false brings it back. */
+	hush(hushed: boolean): void;
+}
+
+/**
+ * What the headless audio check (#241, tools/release/audio-check.ts) reads as
+ * `window.__robotechShield`: the shield has its own context, so it is not on
+ * the engine's probe. Reading costs nothing until level() is first called.
+ */
+export interface ShieldProbe {
+	/** Built URLs of the hit in both codecs, by file name, so the check can decode them. */
+	readonly files: Readonly<Record<string, string>>;
+	/** 'none' before the launch press, 'refused' if the browser would not make one, else the context's state. */
+	state(): string;
+	/** The codec the hit decoded in, once it has. */
+	codec(): 'ogg' | 'aac' | null;
+	/** How many hits have started playing. */
+	hits(): number;
+	/**
+	 * The master gain, which the mute takes to 0; null before the graph exists.
+	 * Chromium runs the glide only while a hit plays through it: read it then.
+	 */
+	gain(): number | null;
+	/**
+	 * The latest ~0.7 s of the shield's master, after the mute; null before
+	 * the graph exists. Long, so a slow main thread reading it now and then
+	 * still catches a hit.
+	 */
+	level(): AudioLevel | null;
+}
+
+declare global {
+	interface Window {
+		__robotechShield?: ShieldProbe;
+	}
+}
+
+export type ShieldAudioDeps = Pick<
+	EngineAudioDeps,
+	'createContext' | 'load' | 'ogg' | 'doc' | 'preparePlayback'
+> & {
+	/** Hands out the probe for the headless audio check. */
+	expose?: (probe: ShieldProbe) => void;
+};
+
+/**
+ * Seconds a sounding hit takes to fall away when the next one starts: a scrape
+ * retriggers every 250 ms and fire faster, and the 0.7 s strike would
+ * otherwise pile up.
+ */
+const CUT = 0.06;
+
+function browserDeps(): ShieldAudioDeps | null {
+	if (typeof AudioContext === 'undefined') return null;
+	return {
+		createContext: () => new AudioContext(),
+		load: async (url) => {
+			const response = await fetch(url);
+			if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+			return response.arrayBuffer();
+		},
+		ogg: new Audio().canPlayType('audio/ogg; codecs="vorbis"') !== '',
+		doc: document,
+		expose: (probe) => (window.__robotechShield = probe),
+		preparePlayback: () => preferPlaybackSession(navigator)
+	};
+}
+
+/** Several sounds as one, for the music's launch press and mute (src/ui/music.ts). */
+export function chainSfx(...all: Sfx[]): Sfx {
+	return {
+		resume: () => all.forEach((sfx) => sfx.resume()),
+		setMuted: (muted) => all.forEach((sfx) => sfx.setMuted(muted))
+	};
+}
+
+const silent: ShieldAudio = {
+	resume() {},
+	setMuted() {},
+	hit() {},
+	warn() {},
+	chime() {},
+	blip() {},
+	overheat() {},
+	dry() {},
+	emptyMissiles() {},
+	suitButton() {},
+	sting() {},
+	stop() {},
+	hush() {}
+};
+
+/**
+ * The shield hit's one-shot. Kept out of src/ui/engineAudio.ts, with its own
+ * small context, so the two can change apart; it follows the same rules: the
+ * file loads at once, the context is made on the launch press (resume), the
+ * mute and a hidden tab silence it, and a refused context plays nothing.
+ * `on` false (`?shield=off`) makes nothing.
+ */
+export function createShieldAudio(
+	on: boolean,
+	deps: ShieldAudioDeps | null = browserDeps()
+): ShieldAudio {
+	if (!on || !deps) return silent;
+	const { createContext, load, ogg, doc } = deps;
+	const file = load(ogg ? shieldOgg : shieldAac);
+	file.catch(() => {}); // reported once the context exists
+	// David's radar blip (#415): loaded with the hit, decoded the same way.
+	const blipFile = load(ogg ? blipOgg : blipAac);
+	blipFile.catch(() => {});
+	let blipBuffer: AudioBuffer | null = null;
+	// David's gun overheat sounds (#799): loaded with the hit, decoded the same way.
+	const overheatFile = load(ogg ? overheatOgg : overheatAac);
+	overheatFile.catch(() => {});
+	const dryFile = load(ogg ? dryOgg : dryAac);
+	dryFile.catch(() => {});
+	let overheatBuffer: AudioBuffer | null = null;
+	let dryBuffer: AudioBuffer | null = null;
+	// David's out-of-missiles click (#989): loaded with the hit, decoded the same way.
+	const emptyFile = load(ogg ? emptyOgg : emptyAac);
+	emptyFile.catch(() => {});
+	let emptyBuffer: AudioBuffer | null = null;
+	// David's suit radar button (#1158): loaded with the hit, decoded the same way.
+	const suitFile = load(ogg ? suitOgg : suitAac);
+	suitFile.catch(() => {});
+	let suitBuffer: AudioBuffer | null = null;
+	// David's damage warning (#1269): loaded with the hit, decoded the same way.
+	const warnFile = load(ogg ? warnOgg : warnAac);
+	warnFile.catch(() => {});
+	let warnBuffer: AudioBuffer | null = null;
+	let ctx: AudioContext | null = null;
+	let master: GainNode | null = null;
+	let buffer: AudioBuffer | null = null;
+	let muted = false;
+	/** MIA (#637): the master is down with the mute, and nothing new starts. */
+	let hushed = false;
+	let refused = false;
+	/** The hit still sounding, to cut when the next one starts. */
+	let last: GainNode | null = null;
+	/** When the warning sounding now ends (context seconds): one voice at a time (#1173). */
+	let warnUntil = -Infinity;
+	/** When the last hit started (context seconds): the guard against rapid fire (#720). */
+	let lastAt: number | null = null;
+	let codec: 'ogg' | 'aac' | null = null;
+	let hits = 0;
+	let analyser: AnalyserNode | null = null;
+	let samples: Float32Array<ArrayBuffer> | null = null;
+
+	function build(c: AudioContext) {
+		master = c.createGain();
+		master.gain.value = masterLevel(muted, hushed);
+		master.connect(c.destination);
+		// If the codec canPlayType chose will not load or decode, try the other once.
+		void file
+			.then((data) => c.decodeAudioData(data))
+			.then(
+				(decoded) => ({ decoded, codec: ogg ? ('ogg' as const) : ('aac' as const) }),
+				() =>
+					load(ogg ? shieldAac : shieldOgg)
+						.then((data) => c.decodeAudioData(data))
+						.then((decoded) => ({ decoded, codec: ogg ? ('aac' as const) : ('ogg' as const) }))
+			)
+			.then((got) => {
+				buffer = got.decoded;
+				codec = got.codec;
+			})
+			.catch((error: unknown) => console.warn('Shield sound unavailable:', error));
+		void blipFile
+			.then((data) => c.decodeAudioData(data))
+			.catch(() => load(ogg ? blipAac : blipOgg).then((data) => c.decodeAudioData(data)))
+			.then((decoded) => {
+				blipBuffer = decoded;
+			})
+			.catch((error: unknown) => console.warn('Radar blip unavailable:', error));
+		void overheatFile
+			.then((data) => c.decodeAudioData(data))
+			.catch(() => load(ogg ? overheatAac : overheatOgg).then((data) => c.decodeAudioData(data)))
+			.then((decoded) => {
+				overheatBuffer = decoded;
+			})
+			.catch((error: unknown) => console.warn('Gun overheat sound unavailable:', error));
+		void dryFile
+			.then((data) => c.decodeAudioData(data))
+			.catch(() => load(ogg ? dryAac : dryOgg).then((data) => c.decodeAudioData(data)))
+			.then((decoded) => {
+				dryBuffer = decoded;
+			})
+			.catch((error: unknown) => console.warn('Trigger-click sound unavailable:', error));
+		void emptyFile
+			.then((data) => c.decodeAudioData(data))
+			.catch(() => load(ogg ? emptyAac : emptyOgg).then((data) => c.decodeAudioData(data)))
+			.then((decoded) => {
+				emptyBuffer = decoded;
+			})
+			.catch((error: unknown) => console.warn('Empty-missiles sound unavailable:', error));
+		void suitFile
+			.then((data) => c.decodeAudioData(data))
+			.catch(() => load(ogg ? suitAac : suitOgg).then((data) => c.decodeAudioData(data)))
+			.then((decoded) => {
+				suitBuffer = decoded;
+			})
+			.catch((error: unknown) => console.warn('Suit button sound unavailable:', error));
+		void warnFile
+			.then((data) => c.decodeAudioData(data))
+			.catch(() => load(ogg ? warnAac : warnOgg).then((data) => c.decodeAudioData(data)))
+			.then((decoded) => {
+				warnBuffer = decoded;
+			})
+			.catch((error: unknown) => console.warn('Damage warning sound unavailable:', error));
+	}
+
+	/** One of David's empty-weapon files, once, at its level (#799, #989); not ready, or muted, nothing. */
+	function once(buffer: AudioBuffer | null, gain: number) {
+		if (!ctx || !master || !buffer || muted || hushed) return;
+		const voice = ctx.createGain();
+		voice.gain.value = gain;
+		voice.connect(master);
+		const source = ctx.createBufferSource();
+		source.buffer = buffer;
+		source.connect(voice);
+		source.onended = () => {
+			source.disconnect();
+			voice.disconnect();
+		};
+		source.start(ctx.currentTime);
+	}
+
+	doc.addEventListener('visibilitychange', () => {
+		if (!ctx) return;
+		void (doc.hidden ? ctx.suspend() : ctx.resume()).catch(() => {});
+	});
+
+	deps.expose?.({
+		files: {
+			'shield_hit.ogg': shieldOgg,
+			'shield_hit.m4a': shieldAac,
+			'radar_blip.ogg': blipOgg,
+			'radar_blip.m4a': blipAac,
+			'gun_barrel_overheat.ogg': overheatOgg,
+			'gun_barrel_overheat.m4a': overheatAac,
+			'trigger_pulled_but_not_cooled.ogg': dryOgg,
+			'trigger_pulled_but_not_cooled.m4a': dryAac,
+			'empty_missiles.ogg': emptyOgg,
+			'empty_missiles.m4a': emptyAac,
+			'suit_button.ogg': suitOgg,
+			'suit_button.m4a': suitAac,
+			'veritech_damage_warning.ogg': warnOgg,
+			'veritech_damage_warning.m4a': warnAac
+		},
+		state: () => (refused ? 'refused' : (ctx?.state ?? 'none')),
+		codec: () => codec,
+		hits: () => hits,
+		gain: () => master?.gain.value ?? null,
+		level() {
+			if (!ctx || !master) return null;
+			if (!analyser) {
+				analyser = ctx.createAnalyser();
+				analyser.fftSize = 32768;
+				master.connect(analyser);
+			}
+			if (samples?.length !== analyser.fftSize) samples = new Float32Array(analyser.fftSize);
+			analyser.getFloatTimeDomainData(samples);
+			let peak = 0,
+				sum = 0,
+				finite = true;
+			for (const x of samples) {
+				if (!Number.isFinite(x)) finite = false;
+				else {
+					peak = Math.max(peak, Math.abs(x));
+					sum += x * x;
+				}
+			}
+			return { peak, rms: Math.sqrt(sum / samples.length), finite };
+		}
+	});
+
+	/** Soft sine notes, one after another (the pickup chime): synthesised, no file. */
+	function notes(spec: {
+		readonly notes: readonly number[];
+		gain: number;
+		gap: number;
+		ring: number;
+	}) {
+		if (!ctx || !master || muted || hushed) return;
+		const t = ctx.currentTime;
+		spec.notes.forEach((hz, i) => {
+			const at = t + i * spec.gap;
+			const voice = ctx!.createGain();
+			voice.gain.value = 0;
+			voice.gain.setValueAtTime(0, at);
+			voice.gain.linearRampToValueAtTime(spec.gain, at + 0.008);
+			voice.gain.exponentialRampToValueAtTime(0.0005, at + spec.ring);
+			voice.connect(master!);
+			const tone = ctx!.createOscillator();
+			tone.type = 'sine';
+			tone.frequency.value = hz;
+			tone.connect(voice);
+			tone.onended = () => {
+				tone.disconnect();
+				voice.disconnect();
+			};
+			tone.start(at);
+			tone.stop(at + spec.ring + 0.02);
+		});
+	}
+
+	return {
+		resume() {
+			if (refused) return;
+			if (!ctx) {
+				try {
+					deps.preparePlayback?.();
+				} catch {
+					// A courtesy; the sound plays either way.
+				}
+				try {
+					ctx = createContext();
+				} catch (error) {
+					refused = true;
+					console.warn('Shield sound unavailable:', error);
+					return;
+				}
+				build(ctx);
+			}
+			if (ctx.state !== 'running' && !doc.hidden) void ctx.resume().catch(() => {});
+		},
+		setMuted(value) {
+			muted = value;
+			if (ctx && master)
+				master.gain.setTargetAtTime(masterLevel(muted, hushed), ctx.currentTime, 0.02);
+		},
+		hush(value) {
+			if (value === hushed) return;
+			hushed = value;
+			if (ctx && master) {
+				master.gain.setTargetAtTime(masterLevel(muted, hushed), ctx.currentTime, MIA_HUSH_TAU);
+			}
+		},
+		stop() {
+			if (ctx) last?.gain.setTargetAtTime(0, ctx.currentTime, CUT);
+			last = null;
+		},
+		warn() {
+			// David's file, once and whole (#1269); before it is ready, or muted, nothing.
+			if (!ctx || !master || !warnBuffer || muted || hushed) return;
+			const t = ctx.currentTime;
+			// One warning voice at a time (#1173): asked for again while it sounds, nothing.
+			if (t < warnUntil) return;
+			warnUntil = t + warnBuffer.duration;
+			once(warnBuffer, damageWarningGain());
+		},
+		chime() {
+			// Synthesised, so no audio file: two soft sine notes, a fifth apart.
+			notes(CHIME);
+		},
+		overheat() {
+			once(overheatBuffer, overheatGain('gun_barrel_overheat'));
+		},
+		dry() {
+			once(dryBuffer, overheatGain('trigger_pulled_but_not_cooled'));
+		},
+		emptyMissiles() {
+			once(emptyBuffer, emptyMissilesGain());
+		},
+		suitButton() {
+			once(suitBuffer, suitButtonGain());
+		},
+		sting() {
+			// Synthesised: no decode; muted, it is not started at all.
+			if (!ctx || !master || muted || hushed) return;
+			playSting(ctx, master, ctx.currentTime);
+		},
+		blip() {
+			// David's file, at its own level; before it is ready, or muted, nothing.
+			if (!ctx || !master || !blipBuffer || muted || hushed) return;
+			const voice = ctx.createGain();
+			voice.gain.value = BLIP.gain;
+			voice.connect(master);
+			const source = ctx.createBufferSource();
+			source.buffer = blipBuffer;
+			source.connect(voice);
+			source.onended = () => {
+				source.disconnect();
+				voice.disconnect();
+			};
+			source.start(ctx.currentTime);
+		},
+		hit(strength) {
+			// A hit before the sound is ready is dropped: late, it would not match the flare.
+			if (!ctx || !master || !buffer) return;
+			const gain = shieldHitGain(strength);
+			if (gain <= 0) return;
+			// Rapid fire (#720): a hit on the heels of the last is dropped, not stacked.
+			if (!shieldHitDue(lastAt, ctx.currentTime)) return;
+			lastAt = ctx.currentTime;
+			last?.gain.setTargetAtTime(0, ctx.currentTime, CUT);
+			const voice = ctx.createGain();
+			// Muted, the voice is silent itself: Chromium does not run an idle master's
+			// glide to 0, so the first tens of ms of a hit after a quiet mute leaked (#246 review).
+			voice.gain.value = muted || hushed ? 0 : gain;
+			voice.connect(master);
+			const source = ctx.createBufferSource();
+			source.buffer = buffer;
+			source.connect(voice);
+			source.onended = () => {
+				source.disconnect();
+				voice.disconnect();
+				if (last === voice) last = null;
+			};
+			source.start(ctx.currentTime);
+			last = voice;
+			hits++;
+		}
+	};
+}

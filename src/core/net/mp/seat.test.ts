@@ -1,0 +1,100 @@
+import { describe, expect, it } from 'vitest';
+import { createMode } from '../../guardian/mode';
+import { createPilot } from '../../onfoot/pilot';
+import { seatPose } from './seat';
+
+/** The machine parked where the pilot got out, nose turned a quarter. */
+const parked = {
+	position: { x: -884.5, y: 7.9, z: -57.2 },
+	orientation: { x: 0, y: Math.SQRT1_2, z: 0, w: Math.SQRT1_2 },
+	speed: 0
+};
+
+describe('the pose a page sends for its own seat (#1607)', () => {
+	it("is the pilot's on foot, never the parked craft's, and the craft's in the seat", () => {
+		const facing = 1.2;
+		const pilot = createPilot({ x: -730.7, y: 0, z: 60.2 }, facing);
+		const walking = seatPose({ craft: parked, foot: pilot, mode: null }, 40);
+		expect(walking.body).toBe('pilot');
+		expect([walking.x, walking.y, walking.z]).toEqual([-730.7, 0, 60.2]);
+		expect(walking.tick).toBe(40);
+		// The body's heading as a turn about up, as the pilot's own view draws it.
+		expect(walking.qx).toBe(0);
+		expect(walking.qz).toBe(0);
+		expect(walking.qy).toBeCloseTo(Math.sin(facing / 2), 12);
+		expect(walking.qw).toBeCloseTo(Math.cos(facing / 2), 12);
+
+		const flying = seatPose({ craft: parked, foot: null, mode: null }, 41);
+		expect(flying).toEqual({
+			tick: 41,
+			body: 'craft',
+			form: 'fighter',
+			progress: 0,
+			stand: 0,
+			x: -884.5,
+			y: 7.9,
+			z: -57.2,
+			qx: 0,
+			qy: Math.SQRT1_2,
+			qz: 0,
+			qw: Math.SQRT1_2
+		});
+	});
+
+	it("carries the craft's form and its transform from core's mode (#1644)", () => {
+		const form = (mode: ReturnType<typeof createMode> | null) => {
+			const p = seatPose({ craft: parked, foot: null, mode }, 7);
+			return [p.form, p.progress, p.stand];
+		};
+		expect(form(null)).toEqual(['fighter', 0, 0]);
+		expect(form(createMode())).toEqual(['fighter', 0, 0]);
+		// Transforming into Guardian, partway; Guardian; standing up into Battloid; Battloid.
+		expect(form({ ...createMode(), form: 'guardian', progress: 0.4 })).toEqual([
+			'guardian',
+			0.4,
+			0
+		]);
+		expect(form({ ...createMode(), form: 'guardian', progress: 1 })).toEqual(['guardian', 1, 0]);
+		expect(form({ ...createMode(), form: 'battloid', progress: 1, stand: 0.7 })).toEqual([
+			'battloid',
+			1,
+			0.7
+		]);
+		expect(form({ ...createMode(), form: 'battloid', progress: 1, stand: 1 })).toEqual([
+			'battloid',
+			1,
+			1
+		]);
+		// Folding back to the Fighter: headed there, the legs still partway down.
+		expect(form({ ...createMode(), form: 'fighter', progress: 0.3 })).toEqual(['fighter', 0.3, 0]);
+		// On foot, the pose is the pilot's: no form of its own, whatever the parked craft is in.
+		const pilot = createPilot({ x: 0, y: 0, z: 0 }, 0);
+		const walking = seatPose(
+			{ craft: parked, foot: pilot, mode: { ...createMode(), form: 'guardian', progress: 1 } },
+			8
+		);
+		expect([walking.form, walking.progress, walking.stand]).toEqual(['fighter', 0, 0]);
+	});
+
+	it('on foot, carries the parked craft where it was left, in its form (#1737)', () => {
+		const pilot = createPilot({ x: -730.7, y: 0, z: 60.2 }, 0.4);
+		const mode = { ...createMode(), form: 'battloid' as const, progress: 1, stand: 1 };
+		const walking = seatPose({ craft: parked, foot: pilot, mode }, 9);
+		expect(walking.parked).toEqual({
+			form: 'battloid',
+			progress: 1,
+			stand: 1,
+			x: -884.5,
+			y: 7.9,
+			z: -57.2,
+			qx: 0,
+			qy: Math.SQRT1_2,
+			qz: 0,
+			qw: Math.SQRT1_2
+		});
+		// A craft with no modes parks as the Fighter.
+		expect(seatPose({ craft: parked, foot: pilot, mode: null }, 10).parked?.form).toBe('fighter');
+		// In the seat, the craft is the pose itself: nothing parked.
+		expect(seatPose({ craft: parked, foot: null, mode }, 11)).not.toHaveProperty('parked');
+	});
+});

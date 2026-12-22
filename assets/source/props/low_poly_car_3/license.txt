@@ -1,0 +1,11 @@
+Model Information:
+* title:	PUMA GT
+* source:	https://sketchfab.com/3d-models/puma-gt-08bd2f663a4f46ca8851bd4e51d685e7
+* author:	HanabLS (https://sketchfab.com/HanabLS)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "PUMA GT" (https://sketchfab.com/3d-models/puma-gt-08bd2f663a4f46ca8851bd4e51d685e7) by HanabLS (https://sketchfab.com/HanabLS) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

@@ -1,0 +1,99 @@
+/**
+ * The local server (#835): the one authoritative sim, stepping the run on the
+ * fixed tick from the client's input records. In single player it runs in the
+ * player's own browser; multiplayer will run the same module on Node.
+ *
+ * Slice 1 runs it on the page's thread (core/net/transport `createLoopback`).
+ */
+import { stepRun, type Run, type RunRules } from '../run';
+import { applyAct } from './acts';
+import { startRun } from './start';
+import { createLatch, latch, replayInput } from './input';
+import type { buildCityRules } from './cityRules';
+import { buildSpaceRules, type GuardianCode } from './rules';
+import {
+	PRESSES,
+	type ClientMessage,
+	type LocalSync,
+	type Press,
+	type ServerMessage
+} from './messages';
+
+export interface LocalServer {
+	/** One message in; a step's reply out for an input, nothing for the rest. */
+	receive(message: ClientMessage | LocalSync): ServerMessage | null;
+	/** The run as the server holds it, null until the first `start`. */
+	readonly run: Run | null;
+	readonly rules: RunRules | null;
+	/** The presses latched that no step has read yet. */
+	readonly latched: readonly Press[];
+	/** Ticks stepped. */
+	readonly tick: number;
+}
+
+export interface ServerOptions {
+	/**
+	 * Guardian's code, for rules built from `world` data whose run transforms
+	 * (#905). Absent or null: the craft built from data is a fighter only.
+	 */
+	readonly guardian?: GuardianCode | null;
+	/**
+	 * The city's rules builder (core/net/cityRules, #835 slice 4), handed in so
+	 * a server that never goes to the city (the page's loopback, whose rules
+	 * the page syncs) never loads the city. Absent: `world` city data is refused.
+	 */
+	readonly city?: typeof buildCityRules;
+}
+
+export function createLocalServer(options: ServerOptions = {}): LocalServer {
+	let run: Run | null = null;
+	let rules: RunRules | null = null;
+	let tick = 0;
+	const pending = createLatch();
+	return {
+		receive(message) {
+			switch (message.kind) {
+				case 'rules':
+					rules = message.rules;
+					return null;
+				case 'world':
+					if (message.world.world === 'city') {
+						if (!options.city) throw new Error('local server: no city rules builder');
+						rules = options.city(message.world, options.guardian ?? null);
+					} else rules = buildSpaceRules(message.world, options.guardian ?? null);
+					return null;
+				case 'start':
+					if (!rules) throw new Error('local server: a start before the rules');
+					run = startRun(rules, message.start);
+					return null;
+				case 'clear':
+					pending.pending.clear();
+					return null;
+				case 'act':
+					if (!run || !rules) throw new Error('local server: an act before the run and rules');
+					run = applyAct(run, rules, message.act);
+					return null;
+				case 'input': {
+					if (!run || !rules) throw new Error('local server: input before the run and rules');
+					latch(pending, message.input);
+					const step = stepRun(run, replayInput(pending, message.input), rules);
+					run = step.run;
+					tick++;
+					return { kind: 'tick', tick: message.input.tick, step };
+				}
+			}
+		},
+		get run() {
+			return run;
+		},
+		get rules() {
+			return rules;
+		},
+		get latched() {
+			return PRESSES.filter((p) => pending.pending.has(p));
+		},
+		get tick() {
+			return tick;
+		}
+	};
+}

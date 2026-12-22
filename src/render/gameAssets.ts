@@ -1,0 +1,68 @@
+/**
+ * The models the game loads, and which pipeline variant of each. Craft models
+ * are named in the craft table (`src/core/craft.ts`):
+ * `scene.ts` and `mission.ts` read these, and a test checks that neither names
+ * an asset itself.
+ *
+ * Its own module so a test can check what actually ships against what the files
+ * contain (`tools/assets/committed-output.test.ts`): issue #6 is the hero rig's
+ * 90-joint skin, and the guard that keeps it dormant is that the game loads the
+ * baked, skinless `slice` variants.
+ */
+import { CRAFTS, PLAYER_CRAFT } from '../core/craft';
+import type { PilotModel } from '../core/onfoot/pilotModel';
+
+/**
+ * Loaded by `createScene` before the first frame: the player's craft. The SDF-1
+ * is sealed (core/sealed.ts, render/sealedModel.ts) and loads beside it.
+ */
+export const GAME_MODELS: readonly string[] = [CRAFTS[PLAYER_CRAFT].model];
+/** The backdrop battle's Zentraedi flagship (#155), loaded by src/render/battle. */
+export const FLEET_MODEL = 'flagship';
+/** The battle's hero warships (#212): David's download, at the flagship's canon length. */
+export const HERO_FLEET_MODEL = 'nupetiet';
+export const GAME_VARIANT = 'slice';
+/**
+ * The pilot on foot, skinned (23 joints), loaded by render/city/pilotView in
+ * the city only, the first time on foot is built: David's TRELLIS pilot
+ * (#649), or with `?pilot=old` (core/onfoot/pilotModel) the one it replaced
+ * (#421).
+ */
+export const PILOT_MODELS: Readonly<Record<PilotModel, string>> = {
+	trellis: 'pilot-trellis',
+	old: 'pilot'
+};
+/** Its file: the pipeline keeps the source's name, a .glb. */
+export const PILOT_FILE = 'pilot.glb';
+/** The hero with the whole transform, Guardian and Battloid (#218, #219), loaded instead of its slice in the city. */
+export const BATTLOID_VARIANT = 'battloid';
+/** What a low-power device loads instead of a model's slice, where the model has one (#212). */
+export const LOW_POWER_VARIANT = 'lite';
+
+/**
+ * The hero's transformable variant, the whole transform to Battloid (#219), or
+ * on a low-power device (devices/phone.ts isLowPower) its lite form (#258): the
+ * same pivots and clip, with its flat-colour materials folded into one
+ * (tools/assets mergeByVertexColour), so fewer draws.
+ */
+export function transformVariant(lite: boolean): string {
+	return lite ? `${BATTLOID_VARIANT}-lite` : BATTLOID_VARIANT;
+}
+/** Everything a player's browser can load: the scene's models, every craft's and the fleet's. */
+export const LOADED_MODELS: readonly string[] = [
+	...new Set([
+		...GAME_MODELS,
+		...Object.values(CRAFTS).map((craft) => craft.model),
+		FLEET_MODEL,
+		HERO_FLEET_MODEL
+	])
+];
+
+export function modelRoot(id: string): string {
+	return variantRoot(id, GAME_VARIANT);
+}
+
+/** A model's folder for a named variant, such as its low-power form. */
+export function variantRoot(id: string, variant: string): string {
+	return `/assets/${id}/${variant}/`;
+}

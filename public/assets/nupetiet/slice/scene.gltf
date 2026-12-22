@@ -1,0 +1,560 @@
+{
+  "asset": {
+    "generator": "glTF-Transform v4.5.1",
+    "version": "2.0",
+    "extras": {
+      "author": "cardo2014 (https://sketchfab.com/cardo2014)",
+      "license": "CC-BY-NC-SA-4.0 (http://creativecommons.org/licenses/by-nc-sa/4.0/)",
+      "source": "https://sketchfab.com/3d-models/nupetitet-vergnitz-454823480c074facbda86615cad3dc06",
+      "title": "Nupetitet Vergnitz"
+    }
+  },
+  "accessors": [
+    {
+      "type": "SCALAR",
+      "componentType": 5123,
+      "count": 768
+    },
+    {
+      "type": "VEC3",
+      "componentType": 5126,
+      "count": 136
+    },
+    {
+      "type": "VEC3",
+      "componentType": 5126,
+      "count": 136,
+      "max": [
+        1.3586387634277344,
+        1.807776927947998,
+        -58.050018310546875
+      ],
+      "min": [
+        -1.3586387634277344,
+        -2.826833963394165,
+        -69.53863525390625
+      ]
+    },
+    {
+      "type": "VEC2",
+      "componentType": 5126,
+      "count": 136
+    },
+    {
+      "type": "SCALAR",
+      "componentType": 5123,
+      "count": 153444
+    },
+    {
+      "type": "VEC3",
+      "componentType": 5126,
+      "count": 25834
+    },
+    {
+      "type": "VEC3",
+      "componentType": 5126,
+      "count": 25834,
+      "max": [
+        1.7039849758148193,
+        1.8245110511779785,
+        24.002849578857422
+      ],
+      "min": [
+        -1.772864818572998,
+        -2.890951633453369,
+        -45.4366455078125
+      ]
+    },
+    {
+      "type": "VEC2",
+      "componentType": 5126,
+      "count": 25834
+    },
+    {
+      "type": "SCALAR",
+      "componentType": 5123,
+      "count": 70398
+    },
+    {
+      "type": "VEC3",
+      "componentType": 5126,
+      "count": 12165
+    },
+    {
+      "type": "VEC3",
+      "componentType": 5126,
+      "count": 12165,
+      "max": [
+        2.1494009494781494,
+        2.966029644012451,
+        32.32577896118164
+      ],
+      "min": [
+        -2.169053554534912,
+        -2.2677600383758545,
+        -37.23094177246094
+      ]
+    },
+    {
+      "type": "VEC2",
+      "componentType": 5126,
+      "count": 12165
+    },
+    {
+      "type": "SCALAR",
+      "componentType": 5123,
+      "count": 3768
+    },
+    {
+      "type": "VEC3",
+      "componentType": 5126,
+      "count": 630
+    },
+    {
+      "type": "VEC3",
+      "componentType": 5126,
+      "count": 630,
+      "max": [
+        1.2612106800079346,
+        1.0720540285110474,
+        -42.815086364746094
+      ],
+      "min": [
+        -1.366621494293213,
+        -2.1435546875,
+        -58.91352081298828
+      ]
+    },
+    {
+      "type": "VEC2",
+      "componentType": 5126,
+      "count": 630
+    },
+    {
+      "type": "SCALAR",
+      "componentType": 5123,
+      "count": 8208
+    },
+    {
+      "type": "VEC3",
+      "componentType": 5126,
+      "count": 1394
+    },
+    {
+      "type": "VEC3",
+      "componentType": 5126,
+      "count": 1394,
+      "max": [
+        1.1221848726272583,
+        1.341794490814209,
+        -57.93777084350586
+      ],
+      "min": [
+        -1.0140931606292725,
+        -2.2999706268310547,
+        -67.50831604003906
+      ]
+    },
+    {
+      "type": "VEC2",
+      "componentType": 5126,
+      "count": 1394
+    }
+  ],
+  "bufferViews": [
+    {
+      "buffer": 0,
+      "byteOffset": 0,
+      "byteLength": 1596
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 1596,
+      "byteLength": 157289
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 158885,
+      "byteLength": 73445
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 232330,
+      "byteLength": 5709
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 238039,
+      "byteLength": 13966
+    }
+  ],
+  "samplers": [
+    {
+      "magFilter": 9729,
+      "minFilter": 9987,
+      "wrapS": 10497,
+      "wrapT": 10497
+    }
+  ],
+  "textures": [
+    {
+      "sampler": 0,
+      "extensions": {
+        "EXT_texture_webp": {
+          "source": 0
+        }
+      }
+    }
+  ],
+  "images": [
+    {
+      "mimeType": "image/webp",
+      "uri": "textures/neptunian_baseColor.webp"
+    }
+  ],
+  "buffers": [
+    {
+      "uri": "scene.bin",
+      "byteLength": 252005
+    }
+  ],
+  "materials": [
+    {
+      "name": "neptunian",
+      "doubleSided": true,
+      "pbrMetallicRoughness": {
+        "roughnessFactor": 0.7073170731707317,
+        "metallicFactor": 0,
+        "baseColorTexture": {
+          "index": 0
+        }
+      }
+    }
+  ],
+  "meshes": [
+    {
+      "name": "Circle.006_neptunian_0",
+      "primitives": [
+        {
+          "attributes": {
+            "NORMAL": 1,
+            "POSITION": 2,
+            "TEXCOORD_0": 3
+          },
+          "mode": 4,
+          "material": 0,
+          "indices": 0,
+          "extensions": {
+            "KHR_draco_mesh_compression": {
+              "bufferView": 0,
+              "attributes": {
+                "NORMAL": 0,
+                "POSITION": 1,
+                "TEXCOORD_0": 2
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Circle.002_neptunian_0",
+      "primitives": [
+        {
+          "attributes": {
+            "NORMAL": 5,
+            "POSITION": 6,
+            "TEXCOORD_0": 7
+          },
+          "mode": 4,
+          "material": 0,
+          "indices": 4,
+          "extensions": {
+            "KHR_draco_mesh_compression": {
+              "bufferView": 1,
+              "attributes": {
+                "NORMAL": 0,
+                "POSITION": 1,
+                "TEXCOORD_0": 2
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Circle.005_neptunian_0",
+      "primitives": [
+        {
+          "attributes": {
+            "NORMAL": 9,
+            "POSITION": 10,
+            "TEXCOORD_0": 11
+          },
+          "mode": 4,
+          "material": 0,
+          "indices": 8,
+          "extensions": {
+            "KHR_draco_mesh_compression": {
+              "bufferView": 2,
+              "attributes": {
+                "NORMAL": 0,
+                "POSITION": 1,
+                "TEXCOORD_0": 2
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Circle.004_neptunian_0",
+      "primitives": [
+        {
+          "attributes": {
+            "NORMAL": 13,
+            "POSITION": 14,
+            "TEXCOORD_0": 15
+          },
+          "mode": 4,
+          "material": 0,
+          "indices": 12,
+          "extensions": {
+            "KHR_draco_mesh_compression": {
+              "bufferView": 3,
+              "attributes": {
+                "NORMAL": 0,
+                "POSITION": 1,
+                "TEXCOORD_0": 2
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Circle.003_neptunian_0",
+      "primitives": [
+        {
+          "attributes": {
+            "NORMAL": 17,
+            "POSITION": 18,
+            "TEXCOORD_0": 19
+          },
+          "mode": 4,
+          "material": 0,
+          "indices": 16,
+          "extensions": {
+            "KHR_draco_mesh_compression": {
+              "bufferView": 4,
+              "attributes": {
+                "NORMAL": 0,
+                "POSITION": 1,
+                "TEXCOORD_0": 2
+              }
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "name": "Sketchfab_model",
+      "rotation": [
+        -0.7071067811865475,
+        0,
+        0,
+        0.7071067811865476
+      ],
+      "children": [
+        1
+      ]
+    },
+    {
+      "name": "Nupetitet Vergnitz.fbx",
+      "rotation": [
+        0.7071067811865475,
+        0,
+        0,
+        0.7071067811865476
+      ],
+      "children": [
+        2
+      ]
+    },
+    {
+      "name": "RootNode",
+      "children": [
+        3,
+        5,
+        7,
+        9,
+        11
+      ]
+    },
+    {
+      "name": "Circle.006",
+      "translation": [
+        1.5942044369722866e-14,
+        71.79658508300781,
+        456.5526123046875
+      ],
+      "rotation": [
+        0.0003867963872793211,
+        1.1106525880286156e-16,
+        -1.1106525055935476e-16,
+        0.9999999251942746
+      ],
+      "scale": [
+        16.02045249938965,
+        13.130228042602537,
+        13.130228042602537
+      ],
+      "children": [
+        4
+      ]
+    },
+    {
+      "name": "Circle.006_neptunian_0",
+      "mesh": 0
+    },
+    {
+      "name": "Circle.002",
+      "translation": [
+        8.388190146548912e-15,
+        37.77705001831055,
+        135.7774658203125
+      ],
+      "rotation": [
+        0.0003867963872793211,
+        1.1106525880286156e-16,
+        -1.1106525055935476e-16,
+        0.9999999251942746
+      ],
+      "scale": [
+        16.02045249938965,
+        13.130228042602537,
+        13.130228042602537
+      ],
+      "children": [
+        6
+      ]
+    },
+    {
+      "name": "Circle.002_neptunian_0",
+      "mesh": 1
+    },
+    {
+      "name": "Circle.005",
+      "translation": [
+        1.6964003173112335e-14,
+        76.39907836914062,
+        33.89067840576172
+      ],
+      "rotation": [
+        0.0003867963872793211,
+        1.1106525880286156e-16,
+        -1.1106525055935476e-16,
+        0.9999999251942746
+      ],
+      "scale": [
+        16.02045249938965,
+        13.130228042602537,
+        13.130228042602537
+      ],
+      "children": [
+        8
+      ]
+    },
+    {
+      "name": "Circle.005_neptunian_0",
+      "mesh": 2
+    },
+    {
+      "name": "Circle.004",
+      "translation": [
+        1.5942044369722866e-14,
+        71.79658508300781,
+        456.5526123046875
+      ],
+      "rotation": [
+        0.0003867963872793211,
+        1.1106525880286156e-16,
+        -1.1106525055935476e-16,
+        0.9999999251942746
+      ],
+      "scale": [
+        16.02045249938965,
+        13.130228042602537,
+        13.130228042602537
+      ],
+      "children": [
+        10
+      ]
+    },
+    {
+      "name": "Circle.004_neptunian_0",
+      "mesh": 3
+    },
+    {
+      "name": "Circle.003",
+      "translation": [
+        -0.8919928073883057,
+        71.79658508300781,
+        456.5526123046875
+      ],
+      "rotation": [
+        0.0003867963872793211,
+        1.1106525880286156e-16,
+        -1.1106525055935476e-16,
+        0.9999999251942746
+      ],
+      "scale": [
+        16.02045249938965,
+        13.130228042602537,
+        13.130228042602537
+      ],
+      "children": [
+        12
+      ]
+    },
+    {
+      "name": "Circle.003_neptunian_0",
+      "mesh": 4
+    },
+    {
+      "name": "AssetRoot",
+      "translation": [
+        0.6891941913302446,
+        -252.75694295176464,
+        5.446128187756358
+      ],
+      "scale": [
+        4.378009493295178,
+        4.378009493295178,
+        4.378009493295178
+      ],
+      "children": [
+        0
+      ]
+    }
+  ],
+  "scenes": [
+    {
+      "name": "Sketchfab_Scene",
+      "nodes": [
+        13
+      ]
+    }
+  ],
+  "scene": 0,
+  "extensionsUsed": [
+    "EXT_texture_webp",
+    "KHR_draco_mesh_compression"
+  ],
+  "extensionsRequired": [
+    "EXT_texture_webp",
+    "KHR_draco_mesh_compression"
+  ]
+}

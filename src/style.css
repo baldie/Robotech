@@ -1,0 +1,1462 @@
+/* Layout only. Colour, type, lines and motion come from the design language
+   in ./ui/theme.css (Decisions/0011). */
+@import './ui/theme.css';
+/* In the stylesheet, not imported by intro.ts, so the title and the hidden HUD
+   are in the first paint rather than after the bundle runs (#104). */
+@import './ui/intro.css';
+:root {
+	color-scheme: dark;
+}
+* {
+	box-sizing: border-box;
+}
+html,
+body {
+	height: 100%;
+	margin: 0;
+	overflow: hidden;
+	/* Touch flight (#76): no page pan, pinch or double-tap zoom under a thumb. */
+	touch-action: none;
+	overscroll-behavior: none;
+	/* No selection, callout or magnifier anywhere a finger goes in play (#324):
+	   iOS snaps a long press to the nearest selectable words, the HUD's included. */
+	user-select: none;
+	-webkit-user-select: none;
+	-webkit-touch-callout: none;
+}
+/* The menu's own text and its link keep what the browser gives them. */
+dialog {
+	user-select: text;
+	-webkit-user-select: text;
+	-webkit-touch-callout: default;
+}
+/* The page's landmark (#1468) is a block box like any other: it fills the body,
+   so #scene's 100% height is still the body's. A rule over body's children
+   must spare it (the raid rule below). */
+main {
+	height: 100%;
+}
+#scene {
+	display: block;
+	width: 100%;
+	height: 100%;
+	outline: none;
+	touch-action: none;
+	/* A held thumb is boost: no text selection, callout or magnifier. */
+	user-select: none;
+	-webkit-user-select: none;
+	-webkit-touch-callout: none;
+	-webkit-tap-highlight-color: transparent;
+}
+nav,
+#tuning,
+#instruments,
+#fps {
+	position: fixed;
+}
+/* The frame rate (#167), across from the nav. */
+#fps {
+	top: max(0.75rem, env(safe-area-inset-top));
+	left: max(0.75rem, env(safe-area-inset-left));
+	margin: 0;
+	pointer-events: none;
+	font-variant-numeric: tabular-nums;
+	display: flex;
+	align-items: baseline;
+	gap: 0.35rem;
+}
+#fps[hidden] {
+	display: none;
+}
+nav {
+	top: max(0.75rem, env(safe-area-inset-top));
+	right: max(0.75rem, env(safe-area-inset-right));
+	display: flex;
+	gap: 0.4rem;
+	flex-wrap: wrap;
+	justify-content: end;
+}
+button {
+	min-height: 44px;
+	padding: 0 12px;
+	cursor: pointer;
+}
+#instruments {
+	bottom: max(1.1rem, env(safe-area-inset-bottom));
+	left: max(1rem, env(safe-area-inset-left));
+	pointer-events: none;
+	font-variant-numeric: tabular-nums;
+	/* Clear of the thumb column at the bottom right (#324): on a narrow phone
+	   the readout wraps rather than run under Transform. */
+	max-width: calc(100% - 2.75rem - 6.5rem);
+}
+#instruments > div {
+	display: flex;
+	align-items: baseline;
+	flex-wrap: wrap;
+	gap: 0.4rem;
+}
+/* On foot (#495): speed and throttle are the Veritech's, and on a phone the
+   row sat over the pilot's legs. */
+#instruments > #gauge[hidden] {
+	display: none;
+}
+#instruments .throttle {
+	margin-left: 0.8rem;
+	display: inline-flex;
+	gap: 0.4rem;
+	align-items: baseline;
+}
+#controls {
+	margin: 0.15rem 0 0;
+}
+#sight,
+#reticle {
+	position: fixed;
+	pointer-events: none;
+	left: 50%;
+	top: 50%;
+	transform: translate(-50%, -50%);
+}
+#tuning {
+	right: 12px;
+	top: 66px;
+	width: min(320px, calc(100% - 24px));
+	max-height: calc(100% - 85px);
+	overflow: auto;
+	background: #0c1c2df5;
+	border: 1px solid #527589;
+	padding: 14px;
+	border-radius: 4px;
+	z-index: 1;
+	touch-action: pan-y;
+}
+#tuning h2 {
+	font-size: 1.1rem;
+	margin: 0 0 8px;
+}
+#tuning label {
+	display: block;
+	margin: 0.6em 0 0;
+}
+#tuning input {
+	display: block;
+	width: 100%;
+}
+#tuning output {
+	float: right;
+	font-variant-numeric: tabular-nums;
+}
+@media (max-width: 480px) {
+	nav {
+		left: 8px;
+		right: 8px;
+	}
+	nav button {
+		padding: 0 0.6rem;
+		font-size: var(--ui-step--1);
+	}
+}
+
+#loading {
+	position: fixed;
+	left: 50%;
+	top: 40%;
+	transform: translateX(-50%);
+	margin: 0;
+	max-width: calc(100% - 2rem);
+	text-align: center;
+}
+/* Mission HUD. The look is in ./ui/theme.css. */
+#target {
+	position: fixed;
+	pointer-events: none;
+	transform: translate(-50%, -50%);
+}
+#target.arrow {
+	transform: translate(-50%, -50%) rotate(var(--angle, 0deg));
+}
+/* The missiles' lock (#221): closes in and turns as it builds (ui/hud/lockReticle). */
+#lock {
+	position: fixed;
+	pointer-events: none;
+	transform: translate(-50%, -50%) scale(var(--lock-scale, 1)) rotate(var(--lock-turn, 0deg));
+}
+body.ended #lock {
+	visibility: hidden;
+}
+/* Your Veritech while you are out of it (#451, ui/hud/machineMark): under attack, or the spare. */
+#machine-mark {
+	position: fixed;
+	pointer-events: none;
+	transform: translate(-50%, -50%);
+}
+#machine-mark.arrow {
+	transform: translate(-50%, -50%) rotate(var(--angle, 0deg));
+}
+body.ended #machine-mark {
+	visibility: hidden;
+}
+/* Minmei's disc and the stereo while you fly (#690, ui/hud/shopMark). */
+.shop-mark {
+	position: fixed;
+	pointer-events: none;
+	transform: translate(-50%, -50%);
+}
+body.ended .shop-mark {
+	visibility: hidden;
+}
+/* The ? and ! over a Zentraedi that heard or spotted you (#449, ui/hud/alertMark):
+   its own element, over its head, apart from the HUD. */
+#alert-mark {
+	position: fixed;
+	pointer-events: none;
+	transform: translate(-50%, -100%);
+}
+body.ended #alert-mark {
+	visibility: hidden;
+}
+/* The pink note over a Zentraedi the song holds (#761, ui/hud/songMark):
+   over its head, like the ? and !. */
+.song-mark {
+	position: fixed;
+	pointer-events: none;
+	transform: translate(-50%, -100%);
+}
+body.ended .song-mark {
+	visibility: hidden;
+}
+#door-flash,
+#cut,
+#impact-frame {
+	position: fixed;
+	inset: 0;
+	pointer-events: none;
+	opacity: 0;
+}
+#replay {
+	position: fixed;
+	left: 50%;
+	top: 50%;
+	transform: translate(-50%, -50%);
+	margin: 0;
+	pointer-events: none;
+	width: max-content;
+	max-width: calc(100% - 2rem);
+}
+body.ended #instruments,
+body.ended #sight,
+body.ended #reticle,
+body.ended #target {
+	visibility: hidden;
+}
+#door-flash,
+#cut,
+#impact-frame {
+	z-index: 1;
+}
+/* The impact frame (#263): shown for two frames on a hard hit, never under reduced motion. */
+#impact-frame {
+	display: none;
+	opacity: 1;
+}
+#impact-frame.on {
+	display: block;
+}
+@media (prefers-reduced-motion: reduce) {
+	#impact-frame.on {
+		display: none;
+	}
+	body.impact #scene {
+		filter: none;
+	}
+}
+#impact-frame > div {
+	position: absolute;
+	inset: 0;
+}
+/* The MIA screen (#441, #460): over the frozen scene, under the menu; a tap on it retries. */
+#mia {
+	position: fixed;
+	inset: 0;
+	z-index: 1;
+	display: none;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: var(--ui-space-5);
+	user-select: none;
+	-webkit-user-select: none;
+	touch-action: manipulation;
+}
+#mia.on {
+	display: flex;
+}
+#mia p {
+	margin: 0;
+	text-align: center;
+	max-width: calc(100% - 2rem);
+}
+/* A phone on its side: the stamp and its caption sit high, clear of the
+   instruments' panel and the thumb column below them (#460). */
+@media (max-height: 520px) {
+	#mia {
+		justify-content: flex-start;
+		padding-top: 11vh;
+		gap: var(--ui-space-3);
+	}
+}
+/* The MIA screen hides the green phosphor HUD (#1286, ui/hud/mia): every
+   instrument, mark and button, until the next run. On touch, MENU stays, as a
+   caption of the panel (ui/theme.css); the tap on the panel is the restart. */
+body.mia-screen #instruments,
+body.mia-screen #sight,
+body.mia-screen #reticle,
+body.mia-screen #target,
+body.mia-screen #lock,
+body.mia-screen #machine-mark,
+body.mia-screen .shop-mark,
+body.mia-screen #alert-mark,
+body.mia-screen .song-mark,
+body.mia-screen #fps,
+body.mia-screen #radar,
+body.mia-screen #carried,
+body.mia-screen #waves,
+body.mia-screen #pickup-word,
+body.mia-screen #repair-ring,
+body.mia-screen #repair-radial,
+body.mia-screen #use-hold,
+body.mia-screen #speed-lines,
+body.mia-screen #reset,
+body.mia-screen:not(.mia-touch) #menu,
+body.mia-screen #transform,
+body.mia-screen #battloid,
+body.mia-screen #fire,
+body.mia-screen #missile,
+body.mia-screen #hop,
+body.mia-screen #crouch,
+body.mia-screen #exit,
+body.mia-screen #drop,
+body.mia-screen #drive {
+	visibility: hidden;
+}
+/* The comic panel's border (#460), round the whole screen; never takes a touch of its own. */
+#mia .panel {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+}
+nav,
+#replay,
+#transform,
+#battloid,
+#fire,
+#missile,
+#hop,
+#crouch,
+#exit,
+#drop,
+#drive {
+	z-index: 2;
+}
+/* Guardian's transform (#218): bottom right, under the thumb on a phone. A hold
+   is Battloid (#315): no text selection, callout or double-tap zoom. */
+#transform {
+	touch-action: none;
+	user-select: none;
+	-webkit-user-select: none;
+	-webkit-touch-callout: none;
+	position: fixed;
+	bottom: max(1.1rem, env(safe-area-inset-bottom));
+	right: max(1rem, env(safe-area-inset-right));
+	min-height: 56px;
+	padding: 0 1.2rem;
+}
+/* The phone's thumb buttons (#324): a column at the bottom right, under the
+   right thumb. Transform is the foot of it; each button above sits one slot
+   up (--thumb-slot). Battloid (#324) is slot 1 and the gun pod's Fire (#220),
+   held down, slot 2; with no Battloid button (desktop, or Battloid off) Fire
+   drops to slot 1. The same guards as Transform's. */
+#battloid,
+#fire,
+#missile {
+	--thumb-slot: 1;
+}
+#battloid:not([hidden]) ~ #fire {
+	--thumb-slot: 2;
+}
+/* The missiles (#221) are the fighter's: out of it they hide, so Missiles takes
+   Fire's slot. In Fighter the gun fires too (#547) and Missiles sits one slot
+   over Fire. In space, with no Transform button or gun, it is the foot of the
+   column. */
+#transform[hidden] ~ #missile {
+	--thumb-slot: 0;
+}
+#battloid:not([hidden]) ~ #missile {
+	--thumb-slot: 2;
+}
+#fire:not([hidden]) ~ #missile {
+	--thumb-slot: 2;
+}
+#battloid:not([hidden]) ~ #fire:not([hidden]) ~ #missile {
+	--thumb-slot: 3;
+}
+/* Battloid's Jump (#705), touch only: over Fire, in the slot the fighter's
+   Missiles leave empty on its legs. */
+#hop {
+	--thumb-slot: 1;
+}
+#battloid:not([hidden]) ~ #hop,
+#fire:not([hidden]) ~ #hop {
+	--thumb-slot: 2;
+}
+#battloid:not([hidden]) ~ #fire:not([hidden]) ~ #hop {
+	--thumb-slot: 3;
+}
+/* On foot on touch (#416, #971 S5): Jump is the pilot's, one slot over Drop's
+   foot of the column (shown or not, so the thumb finds it), and Crouch over it. */
+body:not([data-foot='in']) #hop {
+	--thumb-slot: 1;
+}
+#crouch {
+	--thumb-slot: 2;
+}
+/* In Battloid (#1108): Crouch over Jump, or over Fire with Jump off (?hop=off). */
+body[data-foot='in'] #crouch {
+	--thumb-slot: 1;
+}
+body[data-foot='in'] #battloid:not([hidden]) ~ #crouch,
+body[data-foot='in'] #fire:not([hidden]) ~ #crouch,
+body[data-foot='in'] #hop:not([hidden]) ~ #crouch {
+	--thumb-slot: 2;
+}
+body[data-foot='in'] #battloid:not([hidden]) ~ #fire:not([hidden]) ~ #crouch,
+body[data-foot='in'] #battloid:not([hidden]) ~ #hop:not([hidden]) ~ #crouch,
+body[data-foot='in'] #fire:not([hidden]) ~ #hop:not([hidden]) ~ #crouch {
+	--thumb-slot: 3;
+}
+body[data-foot='in'] #battloid:not([hidden]) ~ #fire:not([hidden]) ~ #hop:not([hidden]) ~ #crouch {
+	--thumb-slot: 4;
+}
+/* The Drop button (#918, #924), on foot: the foot of the column, where nothing
+   else of it shows on foot; under ?usekey=old always one slot over the Get out
+   box, so the thumb finds it. */
+#drop {
+	--thumb-slot: 0;
+}
+body[data-usekey='old'] #drop {
+	--thumb-slot: 1;
+}
+/* The Drive button (#810): over Crouch, the top of the on-foot column; in a car the same place. */
+#drive {
+	--thumb-slot: 3;
+}
+#battloid,
+#fire,
+#missile,
+#hop,
+#crouch,
+#exit,
+#drop,
+#drive {
+	touch-action: none;
+	user-select: none;
+	-webkit-user-select: none;
+	-webkit-touch-callout: none;
+	-webkit-tap-highlight-color: transparent;
+	position: fixed;
+	right: max(1rem, env(safe-area-inset-right));
+	bottom: calc(max(1.1rem, env(safe-area-inset-bottom)) + var(--thumb-slot) * (56px + 0.6rem));
+	min-height: 56px;
+	min-width: 6.5rem;
+	padding: 0 1.2rem;
+}
+
+/* The settings menu (#128). The look is in ./ui/theme.css. The dialog itself
+   does not scroll (its frame is a ::before), its body does. */
+#settings {
+	position: fixed;
+	inset: 0;
+	margin: auto;
+	width: min(44rem, calc(100% - 1.5rem));
+	max-width: none;
+	max-height: calc(100% - 1.5rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+	padding: 0;
+	overflow: hidden;
+	flex-direction: column;
+}
+#settings[open] {
+	display: flex;
+}
+#settings .settings-body {
+	overflow: auto;
+	overscroll-behavior: contain;
+	touch-action: pan-y;
+	padding: var(--ui-space-4) var(--ui-space-5) var(--ui-space-2);
+	min-height: 0;
+}
+#settings section {
+	margin-top: var(--ui-space-4);
+}
+#settings section > button {
+	display: flex;
+	width: 100%;
+	justify-content: space-between;
+	align-items: center;
+	gap: var(--ui-space-4);
+	margin-top: var(--ui-space-3);
+}
+#settings .settings-about {
+	margin: var(--ui-space-1) 0 0;
+}
+/* The tilt switch shows on touch screens only (#182). */
+#settings section > [hidden] {
+	display: none;
+}
+#controls-list {
+	width: 100%;
+	border-collapse: collapse;
+	margin-top: var(--ui-space-2);
+}
+#controls-list :is(th, td) {
+	text-align: left;
+	vertical-align: top;
+	padding: var(--ui-space-1) var(--ui-space-3) var(--ui-space-1) 0;
+}
+/* The build's panel (#936): the last builds, each PR a link a finger can hit. */
+#build-info[hidden] {
+	display: none;
+}
+#builds-list {
+	list-style: none;
+	margin: var(--ui-space-2) 0 0;
+	padding: 0;
+}
+#builds-list li {
+	padding: var(--ui-space-2) 0;
+}
+#builds-list .build-head {
+	margin: 0;
+	color: var(--ui-phos-dim);
+	font-size: var(--ui-step--1);
+	font-weight: var(--ui-weight);
+	letter-spacing: var(--ui-track);
+}
+/* The build reads as David wrote it: `Build 412 · Dec 12 02:41` (#1029). */
+#build-label {
+	text-transform: none;
+}
+#builds-list a {
+	display: flex;
+	align-items: center;
+	margin-top: var(--ui-space-1);
+	padding: var(--ui-space-1) var(--ui-space-3);
+	text-transform: none;
+	letter-spacing: normal;
+	font-weight: normal;
+	overflow-wrap: anywhere;
+}
+/* The crash line (#1429): quiet, at the top of the menu, only while errors are
+   stored. Its link reads as written, like the builds' PR links. */
+#crash-line {
+	display: flex;
+	gap: var(--ui-space-3);
+	margin-top: var(--ui-space-3);
+	flex-wrap: wrap;
+}
+#crash-line[hidden] {
+	display: none;
+}
+#crash-line > * {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+}
+#crash-line > #crash-report {
+	flex: 3 1 14rem;
+	justify-content: flex-start;
+	text-transform: none;
+	letter-spacing: normal;
+	font-weight: normal;
+	color: var(--ui-phos-dim);
+}
+#crash-line > #crash-clear {
+	flex: 1 1 6rem;
+}
+/* The boot fallback (#1429): plain HTML in place of a frozen canvas, only when
+   the game failed to boot (src/ui/crash/catcher.ts). */
+#boot-fail {
+	position: fixed;
+	inset: 0;
+	z-index: 10;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: var(--ui-space-3);
+	padding: max(1rem, env(safe-area-inset-top)) 1rem;
+	text-align: center;
+	color: var(--ui-phos);
+	background: #000;
+	font-family: var(--ui-font);
+}
+#boot-fail h2,
+#boot-fail p {
+	margin: 0;
+}
+#boot-fail .boot-fail-actions {
+	display: flex;
+	gap: var(--ui-space-3);
+	flex-wrap: wrap;
+	justify-content: center;
+}
+#boot-fail a,
+#boot-fail button {
+	display: inline-flex;
+	align-items: center;
+	min-height: 44px;
+	padding: 0 1.2rem;
+	font: inherit;
+	color: var(--ui-phos);
+	background: var(--ui-fill, #111);
+	border: 2px solid var(--ui-frame, currentColor);
+	text-decoration: none;
+}
+#settings .settings-actions {
+	display: flex;
+	justify-content: space-between;
+	gap: var(--ui-space-3);
+	padding: var(--ui-space-3) var(--ui-space-5) var(--ui-space-4);
+	flex-wrap: wrap;
+}
+#settings .settings-actions > * {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: 1 1 8rem;
+}
+/* The build button (#943) sits between Credits and Resume. Its label
+   (`Build 412 · Dec 12 02:41`, #1029) gets the widest cell and wraps to even
+   lines, so the three share one row; on a phone the row stacks in order. */
+#settings .settings-actions > #build {
+	flex: 3 1 14rem;
+	gap: var(--ui-space-3);
+}
+#settings .settings-actions > #build > #build-label {
+	text-wrap: balance;
+}
+/* A phone: each control row stacks, every cell naming its device. */
+@media (max-width: 600px) {
+	#controls-list thead {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+	}
+	#controls-list tr {
+		display: block;
+		padding: var(--ui-space-2) 0;
+	}
+	#controls-list :is(th, td) {
+		display: block;
+		padding: 0;
+	}
+	#controls-list td::before {
+		content: attr(data-device) ' · ';
+	}
+	#settings .settings-body {
+		padding: var(--ui-space-3) var(--ui-space-4) var(--ui-space-2);
+	}
+	#settings .settings-actions {
+		padding: var(--ui-space-3) var(--ui-space-4);
+	}
+}
+
+/* The AI behaviour editor (#286): layout only; the look is in ui/theme.css.
+   Fixed below the nav, scrolls inside itself, and on a phone spans the width
+   and stops short of the thumb column at the bottom. */
+#ai-editor {
+	position: fixed;
+	z-index: 2;
+	top: calc(max(0.75rem, env(safe-area-inset-top)) + 3.4rem);
+	right: max(0.75rem, env(safe-area-inset-right));
+	width: min(24rem, calc(100vw - 1.5rem));
+}
+#ai-editor .ai-body {
+	max-height: calc(100dvh - 12rem);
+	box-sizing: border-box;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	padding: var(--ui-space-4);
+}
+#ai-editor[hidden] {
+	display: none;
+}
+#ai-editor .ai-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--ui-space-2);
+}
+#ai-editor .ai-score {
+	display: grid;
+	grid-template-columns: 5rem 1fr 3rem;
+	align-items: center;
+	gap: var(--ui-space-2);
+}
+#ai-editor .ai-score output {
+	text-align: right;
+}
+#ai-editor .ai-field {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--ui-space-2);
+}
+#ai-editor .ai-field input {
+	width: 5.5rem;
+}
+#ai-editor .ai-consideration {
+	margin: var(--ui-space-2) 0;
+	padding-top: var(--ui-space-2);
+	border-top: 1px solid var(--ui-ghost);
+}
+#ai-editor .ai-ends {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+	gap: var(--ui-space-1) var(--ui-space-3);
+}
+#ai-editor .ai-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--ui-space-2);
+	margin-top: var(--ui-space-2);
+}
+@media (max-width: 480px) {
+	#ai-editor {
+		left: 8px;
+		right: 8px;
+		width: auto;
+	}
+	#ai-editor .ai-body {
+		/* The thumb column (Transform, Fire, Missiles) lives at the bottom right. */
+		max-height: calc(100dvh - 15rem);
+	}
+}
+/* Speed lines (#270): hairlines at the edges at full boost, over the scene, under the HUD. */
+#speed-lines {
+	position: fixed;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	pointer-events: none;
+}
+#speed-lines[hidden] {
+	display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+	#speed-lines {
+		display: none;
+	}
+}
+
+/* The ride's dip to black (#465): main.ts sets its opacity. */
+#lift-fade {
+	position: fixed;
+	inset: 0;
+	background: #000;
+	opacity: 0;
+	pointer-events: none;
+	z-index: 1;
+}
+
+/* The biome card (#1756): black over everything but the menu until the biome
+   is ready; its type and colours are the theme's. */
+#biome-card {
+	position: fixed;
+	inset: 0;
+	z-index: 3;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: var(--ui-space-2);
+	padding: var(--ui-space-4);
+	text-align: center;
+	pointer-events: none;
+}
+#biome-card[hidden],
+#biome-card > [hidden] {
+	display: none;
+}
+#biome-card > p {
+	margin: 0;
+}
+
+/* The wave cutscene (#834; David picked C on #849): film bars slide in top and
+   bottom and the HUD goes, and both lift when control returns. The bars are
+   transforms only, so a phone does no layout. They are thinner on a narrow
+   screen (9vw) so a portrait phone keeps most of the picture. Under reduced
+   motion --ui-dur is 0 and they simply appear. */
+#letterbox {
+	position: fixed;
+	inset: 0;
+	pointer-events: none;
+	z-index: 1;
+}
+#letterbox::before,
+#letterbox::after {
+	content: '';
+	position: absolute;
+	left: 0;
+	right: 0;
+	height: min(12vh, 9vw);
+	background: #000;
+	transform: translateY(-100%);
+	transition: transform calc(var(--ui-dur) * 3) steps(3, end);
+}
+#letterbox::before {
+	top: 0;
+}
+#letterbox::after {
+	bottom: 0;
+	transform: translateY(100%);
+}
+body[data-scene='raid'] #letterbox::before,
+body[data-scene='raid'] #letterbox::after {
+	transform: none;
+}
+/* Everything but the scene, its bars and effects, the pause menu and the debug
+   panels: the HUD, the thumb buttons and the marks, the radar too. The page's
+   <main> (#1468) holds the scene and the HUD, so it stays and the same
+   keep-list hides the HUD inside it; `npm run a11y` checks both. */
+body[data-scene='raid']
+	> :not(
+		main,
+		#scene,
+		#letterbox,
+		#settings,
+		#lift-fade,
+		#cut,
+		#door-flash,
+		#impact-frame,
+		#intro,
+		#tuning,
+		#ai-editor,
+		script
+	),
+body[data-scene='raid']
+	main
+	> :not(
+		#scene,
+		#letterbox,
+		#settings,
+		#lift-fade,
+		#cut,
+		#door-flash,
+		#impact-frame,
+		#intro,
+		#tuning,
+		#ai-editor,
+		script
+	) {
+	visibility: hidden;
+}
+
+/* The protoculture radar (#415): on foot, top left under the frame rate, clear
+   of the thumb buttons along the bottom of a phone. Never takes a touch itself:
+   the game canvas under it reads a finger landing on it (#1477, core/input/foot
+   onRadar) as the suit's radar button. That button (#1158), held (#1236),
+   grows it up to 3x (ui/hud/radar
+   sets its width and height, so the marks keep their size), never over a
+   control. */
+#radar {
+	position: fixed;
+	top: calc(max(0.75rem, env(safe-area-inset-top)) + 2.6rem);
+	left: max(0.75rem, env(safe-area-inset-left));
+	width: clamp(104px, 9rem, 180px);
+	height: clamp(104px, 9rem, 180px);
+	pointer-events: none;
+	z-index: 1;
+}
+#radar[hidden] {
+	display: none;
+}
+
+/* The run's meters (#442): tick bars at the top of the instruments' panel,
+   inside its width, so they keep clear of the thumb column on a phone. The
+   look is in ./ui/theme.css. */
+#instruments > #meters {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: 0.2rem;
+	margin-bottom: var(--ui-space-1);
+}
+#instruments > #meters[hidden] {
+	display: none;
+}
+#meters .meter {
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+}
+#meters .label {
+	min-width: 2.8rem;
+}
+#meters .ticks {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 2px;
+	/* Protoculture lengthens the bars for the run (#444): past this they wrap
+	   to a second line, so the panel never grows across a landscape phone. */
+	max-width: 15rem;
+}
+/* Square LED blocks, as the speed readout's unlit segments (#461: C). */
+#meters .tick {
+	display: block;
+	width: 0.62rem;
+	height: 0.62rem;
+}
+
+/* Repair (#446): the plain ring, kept as `?repairhud=old`'s (#754). Its rules
+   were lost in #548's merge, which left it unstyled below the screen. */
+#repair-ring {
+	position: fixed;
+	left: 50%;
+	top: 50%;
+	width: 5.5rem;
+	height: 5.5rem;
+	transform: translate(-50%, -50%) rotate(-90deg);
+	pointer-events: none;
+}
+#repair-ring[hidden] {
+	display: none;
+}
+#repair-ring circle {
+	fill: none;
+	stroke-width: 9;
+}
+#repair-ring .track {
+	stroke: rgba(20, 22, 18, 0.45);
+}
+#repair-ring .fill {
+	stroke: #eeeee6;
+	stroke-dasharray: 100;
+	stroke-dashoffset: 100;
+}
+body.ended #repair-ring {
+	visibility: hidden;
+}
+/* The repair radial (#754): in the centre of the screen, round the Use key's
+   letter, the same size at every HUD size and never under a thumb (the column
+   is at the edge). Never takes a touch. The look is in ./ui/theme.css. */
+#repair-radial {
+	position: fixed;
+	left: 50%;
+	top: 50%;
+	width: clamp(4.75rem, 13vmin, 6.5rem);
+	height: clamp(4.75rem, 13vmin, 6.5rem);
+	transform: translate(-50%, -50%);
+	display: grid;
+	place-items: center;
+	pointer-events: none;
+	z-index: 1;
+}
+#repair-radial[hidden] {
+	display: none;
+}
+#repair-radial svg {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	/* Twelve o'clock, then clockwise: the circle's stroke starts at three. */
+	transform: rotate(-90deg);
+}
+body.ended #repair-radial,
+body.ended #use-hold {
+	visibility: hidden;
+}
+/* The Use prompt (#920): the same cap, the action's words just to its right,
+   the cap staying in the centre. On touch it is the button: it takes the
+   finger, as the side box did. */
+#repair-radial .say {
+	position: absolute;
+	left: calc(100% + 0.5rem);
+	top: 50%;
+	transform: translateY(-50%);
+	white-space: nowrap;
+}
+#repair-radial .say[hidden] {
+	display: none;
+}
+#repair-radial.tap {
+	pointer-events: auto;
+	touch-action: none;
+	user-select: none;
+	-webkit-user-select: none;
+	-webkit-touch-callout: none;
+	-webkit-tap-highlight-color: transparent;
+}
+/* The thumb buttons' keys (#920 item 7): "Transform (X)". Set only off touch.
+   Not with Input prompts' chips (#1480), where the key sits in the cap. */
+body:not([data-prompts])
+	:is(#transform, #fire, #missile, #drive, #hop, #drop, #exit)[data-key]::after {
+	content: ' (' attr(data-key) ')';
+}
+
+/* Input prompts (#1480, #1593 C): every press one chip. The look
+   is in ./ui/theme.css. The centre's hold chip sits under the tap chip, cap
+   under cap, each word to its cap's right. */
+#use-hold {
+	position: fixed;
+	left: 50%;
+	top: calc(50% + 0.92 * clamp(4.75rem, 13vmin, 6.5rem));
+	width: clamp(4.75rem, 13vmin, 6.5rem);
+	height: clamp(4.75rem, 13vmin, 6.5rem);
+	transform: translate(-50%, -50%);
+	display: grid;
+	place-items: center;
+	pointer-events: none;
+	z-index: 1;
+}
+#use-hold[hidden] {
+	display: none;
+}
+#use-hold svg {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	transform: rotate(-90deg);
+}
+#use-hold .say {
+	position: absolute;
+	left: calc(100% + 0.5rem);
+	top: 50%;
+	transform: translateY(-50%);
+	white-space: nowrap;
+}
+#use-hold .say[hidden] {
+	display: none;
+}
+#use-hold.tap {
+	pointer-events: auto;
+	touch-action: none;
+	user-select: none;
+	-webkit-user-select: none;
+	-webkit-touch-callout: none;
+	-webkit-tap-highlight-color: transparent;
+}
+/* The column's chips: the cap on the outer edge, the word inside it (mirrored,
+   so the word never runs off screen). The button stays the press target, as
+   tall as the cap. */
+:root:root
+	body[data-prompts]
+	:is(#transform, #battloid, #fire, #missile, #hop, #crouch, #exit, #drop, #drive):not([hidden]) {
+	display: flex;
+	flex-direction: row-reverse;
+	align-items: center;
+	gap: 0.55rem;
+	min-width: 0;
+	min-height: var(--hud-thumb, 56px);
+	padding: 0;
+}
+:root:root
+	body[data-prompts]
+	:is(#transform, #battloid, #fire, #missile, #hop, #crouch, #exit, #drop, #drive)::before {
+	content: attr(data-key);
+	flex: none;
+	display: grid;
+	place-items: center;
+	width: var(--hud-thumb, 56px);
+	height: var(--hud-thumb, 56px);
+	box-sizing: border-box;
+}
+:root:root body[data-prompts] #battloid.hold::after {
+	content: '';
+	position: absolute;
+	right: -8px;
+	top: 50%;
+	width: calc(var(--hud-thumb, 56px) + 16px);
+	height: calc(var(--hud-thumb, 56px) + 16px);
+	transform: translateY(-50%);
+	pointer-events: none;
+}
+/* Transform's tap chip over its hold chip (#1480: tap on top, hold underneath). */
+:root:root body[data-prompts] #battloid {
+	--thumb-slot: 0;
+}
+:root:root body[data-prompts]:has(#battloid:not([hidden])) #transform {
+	--thumb-slot: 1;
+}
+:root:root body[data-prompts] #transform {
+	bottom: calc(
+		var(--hud-bottom, max(1.1rem, env(safe-area-inset-bottom))) + var(--thumb-slot, 0) *
+			(var(--hud-thumb, 56px) + 0.6rem)
+	);
+}
+/* A plate (#1480 option C) pads the word off the cap's far side. */
+:root:root
+	body[data-prompts]
+	:is(#transform, #battloid, #fire, #missile, #hop, #crouch, #exit, #drop, #drive):not([hidden]) {
+	padding-left: 0.9rem;
+}
+
+/* What the pilot carries (#548, #555, #620): Minmei's disc, then the repair
+   kit, in one row just above the instruments' panel, on its left edge, over
+   the scene; either alone takes the first spot. The panel's height is kept in
+   --instruments-height by src/ui/hud/discMark.ts, so the row stands on the
+   panel however tall that is. Never takes a touch. The look is in
+   ./ui/theme.css. */
+#carried {
+	position: fixed;
+	left: max(1rem, env(safe-area-inset-left));
+	bottom: calc(
+		max(1.1rem, env(safe-area-inset-bottom)) + var(--instruments-height, 5.5rem) + 0.35rem
+	);
+	display: flex;
+	align-items: center;
+	gap: 1rem;
+	pointer-events: none;
+	z-index: 1;
+}
+#disc,
+#kit {
+	display: flex;
+	align-items: center;
+	gap: 0.45rem;
+}
+#disc[hidden],
+#kit[hidden] {
+	display: none;
+}
+#disc .art,
+#kit .art {
+	display: block;
+	width: 3.6rem;
+	height: 2.77rem;
+	flex: none;
+}
+body.ended #carried {
+	visibility: hidden;
+}
+
+/* The waves (#447): a pip a wave, top centre, clear of the radar and the
+   thumb column; never takes a touch. The victory stamp lies over the frozen
+   scene like the MIA screen's, and a tap on it goes again. */
+#waves {
+	position: fixed;
+	top: max(0.75rem, env(safe-area-inset-top));
+	left: 50%;
+	transform: translateX(-50%);
+	display: flex;
+	align-items: center;
+	gap: 0.7rem;
+	pointer-events: none;
+	z-index: 1;
+}
+#waves[hidden] {
+	display: none;
+}
+/* The barrage's alert (#1618): top centre, under the waves; never takes a touch. */
+#barrage-alert {
+	position: fixed;
+	top: calc(max(0.75rem, env(safe-area-inset-top)) + 2.5rem);
+	left: 50%;
+	transform: translateX(-50%);
+	max-width: calc(100vw - 2rem);
+	text-align: center;
+	pointer-events: none;
+	z-index: 1;
+}
+#barrage-alert[hidden] {
+	display: none;
+}
+/* On a phone the top centre is the radar's row (#1727): the alert drops under
+   the radar, full width between the gutters, its headline a step smaller. */
+@media (max-width: 600px) {
+	#barrage-alert {
+		top: calc(max(0.75rem, env(safe-area-inset-top)) + 3.1rem + clamp(104px, 9rem, 180px));
+	}
+	#barrage-alert strong {
+		font-size: var(--ui-step-1);
+	}
+}
+#victory {
+	position: fixed;
+	inset: 0;
+	z-index: 1;
+	display: none;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: var(--ui-space-5);
+	user-select: none;
+	-webkit-user-select: none;
+	touch-action: manipulation;
+}
+#victory.on {
+	display: flex;
+}
+#victory p {
+	margin: 0;
+	text-align: center;
+	max-width: calc(100% - 2rem);
+}
+/* The Victory choice (#1590): the menu's buttons, stacked, as wide as the longest. */
+#victory .choices {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: var(--ui-space-3);
+	max-width: calc(100% - 2rem);
+}
+#victory .choices:empty {
+	display: none;
+}
+#settings .settings-actions > #end-run[hidden] {
+	display: none;
+}
+
+/* The pickup word (#488): a little above the middle, clear of the sight, over
+   the scene and under the menu. It flies to the meters by its own animation
+   (src/ui/hud/pickupWord.ts), which keeps this centring. Never takes a touch. */
+#pickup-word {
+	position: fixed;
+	left: 50%;
+	top: 40%;
+	transform: translate(-50%, -50%);
+	margin: 0;
+	max-width: calc(100% - 2rem);
+	white-space: nowrap;
+	pointer-events: none;
+	z-index: 1;
+}
+#pickup-word[hidden] {
+	display: none;
+}
+
+/* The compact phone HUD (#687): on a phone on its side the game view
+   dominates, and the cockpit tucks into the corners. It is the only phone
+   HUD (the full-HUD choice was retired, #718); `:root:root` keeps the
+   specificity the rules had. Desktop never matches: it has no coarse
+   pointer. The edges keep clear of the rounded corners and, at the bottom, of
+   the gesture bar. The look is in ./ui/theme.css. */
+@media (pointer: coarse) and (max-height: 540px) {
+	:root:root {
+		--hud-x: max(0.85rem, calc(env(safe-area-inset-left) + 0.35rem));
+		--hud-right: max(0.7rem, calc(env(safe-area-inset-right) + 0.35rem));
+		--hud-bottom: max(0.85rem, calc(env(safe-area-inset-bottom) + 0.35rem));
+		/* A thumb button: Android's 48 dp minimum, never under it. */
+		--hud-thumb: 48px;
+	}
+	:root:root #instruments {
+		bottom: var(--hud-bottom);
+		left: var(--hud-x);
+		max-width: calc(100% - 2 * var(--hud-x) - 6rem);
+	}
+	:root:root #instruments > div {
+		gap: 0.3rem;
+	}
+	:root:root #instruments .throttle {
+		margin-left: 0.5rem;
+		gap: 0.3rem;
+	}
+	:root:root #controls {
+		margin: 0.1rem 0 0;
+	}
+	/* The hint wraps inside the readouts' width rather than widen the panel;
+	   alone on foot, it sets the width itself. */
+	:root:root #instruments:has(> #meters:not([hidden]), > #gauge:not([hidden])) > #controls {
+		width: 0;
+		min-width: 100%;
+	}
+	/* On foot with nothing to read (#495), no empty frame is left behind. */
+	:root:root
+		#instruments:not(
+			:has(> #meters:not([hidden]), > #gauge:not([hidden]), > #controls:not([data-hint='gone']))
+		) {
+		display: none;
+	}
+	:root:root #controls[data-hint='gone'] {
+		display: none;
+	}
+	:root:root #instruments > #meters {
+		gap: 0.12rem;
+		margin-bottom: 0.15rem;
+	}
+	:root:root #meters .meter {
+		gap: 0.3rem;
+	}
+	:root:root #meters .label {
+		min-width: 2.1rem;
+	}
+	:root:root #meters .ticks {
+		gap: 1.5px;
+		max-width: 9rem;
+	}
+	:root:root #meters .tick {
+		width: 0.42rem;
+		height: 0.42rem;
+	}
+	:root:root #carried {
+		left: var(--hud-x);
+		bottom: calc(var(--hud-bottom) + var(--instruments-height, 4rem) + 0.3rem);
+		gap: 0.7rem;
+	}
+	:root:root :is(#disc, #kit) .art {
+		width: 2.6rem;
+		height: 2rem;
+	}
+	/* RESTART PASS and MENU: small plates, each still a 44 px target. */
+	:root:root nav {
+		top: max(0.5rem, env(safe-area-inset-top));
+		right: var(--hud-right);
+		gap: 0.3rem;
+	}
+	/* The thumb column: shorter and closer to the edge, every button still
+	   --hud-thumb tall. */
+	:root:root #transform {
+		bottom: var(--hud-bottom);
+		right: var(--hud-right);
+		min-height: var(--hud-thumb);
+		min-width: 4.4rem;
+		padding: 0 0.5rem;
+	}
+	:root:root :is(#battloid, #fire, #missile, #hop, #crouch, #exit, #drop, #drive) {
+		right: var(--hud-right);
+		bottom: calc(var(--hud-bottom) + var(--thumb-slot) * (var(--hud-thumb) + 0.4rem));
+		min-height: var(--hud-thumb);
+		min-width: 4.4rem;
+		padding: 0 0.5rem;
+	}
+}
+
+/* Read by a screen reader, never drawn (#1468): the page's h1 once the title is gone. */
+.visually-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+	border: 0;
+}
+/* The title card has its own h1 (#intro-title) while it shows: the page's
+   hidden one waits, so a screen reader hears one "Robotech" heading (#1468). */
+body[data-intro='title'] main > h1.visually-hidden {
+	display: none;
+}
+
+/* Input prompts (#1480): the chips' words sit beside their caps, so the
+   instruments keep clear of a cap and a word, not a panel's width. */
+:root:root body[data-prompts] #instruments {
+	max-width: calc(100% - 2 * max(1rem, env(safe-area-inset-left)) - var(--hud-thumb, 56px) - 7rem);
+}
+
+/* The endless-waves economy (#1616): the wallet top left under the radar's
+   row, the countdown under the wave pips, the store at a depot: #1686's side
+   list, centred (#1723). The look is in ui/theme.css. */
+#economy {
+	pointer-events: none;
+	z-index: 1;
+}
+#economy[hidden],
+#economy [hidden] {
+	display: none !important;
+}
+#economy .wallet {
+	position: fixed;
+	/* Under the radar (#radar's top and size), on its left edge. */
+	top: calc(max(0.75rem, env(safe-area-inset-top)) + 3.1rem + clamp(104px, 9rem, 180px));
+	left: max(0.75rem, env(safe-area-inset-left));
+	margin: 0;
+	display: flex;
+	align-items: baseline;
+	gap: 0.5rem;
+}
+#economy .countdown {
+	position: fixed;
+	top: calc(max(0.75rem, env(safe-area-inset-top)) + 2.2rem);
+	left: 50%;
+	transform: translateX(-50%);
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 0.5rem;
+}
+#economy .clock {
+	margin: 0;
+}
+#economy .chip {
+	pointer-events: auto;
+	display: inline-flex;
+	align-items: center;
+	gap: 0.5rem;
+	min-height: var(--ui-target);
+	cursor: pointer;
+}
+/* The store, centred across the screen (#1723). The middle of the screen is
+   the Use chips' (#use-hold, #repair-radial: a cap of --use-cap at 50%), and
+   the depot's Take is one of them, so the list stands just clear of that cap:
+   under it on a wide screen (clear of the controls line, bottom left), over
+   it on an upright one, where the thumb column holds the lower right and the
+   countdown leaves room above. There the wallet's line under the radar would
+   run into the list, so while the store is open the count moves into the
+   store's title (.held). */
+#economy .store {
+	--use-cap: clamp(4.75rem, 13vmin, 6.5rem);
+	position: fixed;
+	left: 50%;
+	top: calc(50% + var(--use-cap) / 2 + 0.25rem);
+	transform: translateX(-50%);
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: 0.45rem;
+	width: max-content;
+	min-width: 16rem;
+	max-width: calc(100vw - 2rem);
+}
+@media (orientation: portrait) {
+	#economy .store {
+		top: auto;
+		bottom: calc(50% + var(--use-cap) / 2 + 0.25rem);
+	}
+	#economy[data-store='open'] .wallet {
+		display: none;
+	}
+}
+/* A phone held sideways (#1768, 863×360 with the browser's bars): four chips
+   in one column run off the bottom under the Use cap, and on touch they are
+   the only way to buy. So a short landscape screen lays them out two by two,
+   still under the cap, between the controls line and the thumb column. */
+@media (orientation: landscape) and (max-height: 30rem) {
+	#economy .store {
+		display: grid;
+		grid-template-columns: repeat(2, max-content);
+		justify-content: center;
+		gap: 0.35rem 0.5rem;
+		min-width: 0;
+	}
+	#economy .store .title {
+		grid-column: 1 / -1;
+	}
+}
+#economy .store .title {
+	margin: 0;
+	text-align: center;
+}
+#economy .store .held {
+	display: none;
+}
+@media (orientation: portrait) {
+	#economy .store .held {
+		display: inline;
+	}
+}

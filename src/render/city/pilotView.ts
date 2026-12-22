@@ -1,0 +1,551 @@
+// The pilot on foot (#222, #421, #649): David's own pilot, made with TRELLIS
+// (assets/source/pilot-trellis, rigged by tools/pilot/rig.ts), an original
+// generic UN Spacy-style pilot, not a canon character (Canon.md). 1.80 m to
+// the top of the helmet, human scale beside a 14 m Battloid. `?pilot=old`
+// (core/onfoot/pilotModel) draws #421's instead (assets/source/pilot).
+//
+// Loaded once, the first time on foot is built, and drawn in the city's look:
+// the props' cel shader (propShader.ts: the city's key light in bands, its
+// haze, ink on every crease) with the skin added (pilotGeometry). David's
+// pilot is one draw, its texture an atlas; the old one is three, the body
+// and `accent` and `squadron` on their own for a player's colours.
+// The rig has no clips: core/onfoot/pilotRig poses its joints from the run
+// cycle, the crouch, the crouch-walk and the jump, and keeps a foot on the floor.
+import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
+import type { AssetContainer } from '@babylonjs/core/assetContainer';
+import { Constants } from '@babylonjs/core/Engines/constants';
+import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
+import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
+import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
+import { Color3, Quaternion, Vector3 } from '@babylonjs/core/Maths/math';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import type { Scene } from '@babylonjs/core/scene';
+import '@babylonjs/core/Shaders/ShadersInclude/bonesDeclaration';
+import '@babylonjs/core/Shaders/ShadersInclude/bonesVertex';
+import '@babylonjs/loaders/glTF/2.0/index.js';
+import { PILOT_JOINTS, PILOT_REST, pilotBody, type PilotJoint } from '../../core/onfoot/pilotRig';
+import type { PilotModel } from '../../core/onfoot/pilotModel';
+import type { Vec3 } from '../../core/math';
+import { contactShadow, FOOT_CONTACT } from '../../core/onfoot/shadow';
+import { addRemoteCaster, pilotCaster, setPilotCaster, type PilotCaster } from '../casters';
+import { coplanar } from '../coplanar';
+import { castsAgain, noShadow } from '../shadowPolicy';
+import { GAME_VARIANT, PILOT_FILE, PILOT_MODELS, variantRoot } from '../gameAssets';
+import { WORLD_GROUP } from '../groups';
+import type { CityLook } from './looks';
+import { pilotParts, toDisplay, type PilotPrimitive, type PilotSlot } from './pilotGeometry';
+import { PROP_BANDS } from './kitView';
+import { propFragment } from './propShader';
+import { coverMaterial, coverOptions } from './cover';
+import { pilotLivery } from './pilotLivery';
+import type { Livery } from '../../core/livery/livery';
+
+export interface PilotPose {
+	readonly x: number;
+	readonly y: number;
+	readonly z: number;
+	/** The body's heading (radians, 0 faces +z, turning toward +x). */
+	readonly facing: number;
+	readonly stride: number;
+	readonly gait: number;
+	/** 0 standing .. 1 crouched (#416): down on one knee, the other foot planted ahead. */
+	readonly crouch?: number;
+	/** 0 on the ground .. 1 in the air (#416), eased by the stage. */
+	readonly air?: number;
+	/** m/s up: a rising jump tucks, a fall reaches for the ground. */
+	readonly vy?: number;
+	/** 0 still .. 1 moving on the ground (#521), eased by the stage: crouched, kneel or crouch-walk. */
+	readonly moving?: number;
+	/** Which way it moves against the way it faces (#521, pilotRig travelOf): 0 ahead. */
+	readonly travel?: number;
+	/** The ground speed (m/s), eased: the lean in from the hips (#659, pilotRig leanAt). 0 upright. */
+	readonly pace?: number;
+	/** 0 empty-handed .. 1 the repair kit in the right fist (#862, pilotRig CARRY_ARM). */
+	readonly carry?: number;
+	/** Breaths so far (#1001, pilotRig stepBreath): with `idle`, the breathing idle. */
+	readonly breath?: number;
+	/** 0 moving .. 1 stood still a moment (#1001): how much it breathes. Absent: not at all. */
+	readonly idle?: number;
+	/** 0 .. 1 into the MIA guard (#1102, pilotRig GUARD): arms up before the helmet. Absent: none. */
+	readonly guard?: number;
+	/** 0 .. 1 into the suit's radar button (#1158, pilotRig BUTTON_POSE): the hand on the cuff. Absent: none. */
+	readonly press?: number;
+	/**
+	 * The floor under the feet (m, core/onfoot/shadow floorUnder): the contact
+	 * shadow lies on it (#935). Null or absent: none, the pilot off every floor.
+	 */
+	readonly floor?: number | null;
+	/** Sat in a car (#1333, pilotRig SEATED): the whole pose, at the wheel or beside it. Absent: on its feet. */
+	readonly seat?: 'driver' | 'passenger';
+}
+
+export interface PilotViewOptions {
+	/** The pilot casts (#935): the city's sun shadow and the contact shadow. `?pilotshadow=off` is false. */
+	readonly shadow?: boolean;
+	/**
+	 * Another player's pilot (#1620, #1645): loads its own model, leaving the
+	 * scene's preload to the local pilot, and casts as a remote caster
+	 * (casters.ts), never in the local pilot's one slot.
+	 */
+	readonly remote?: boolean;
+	/**
+	 * The player's colour on the helmet stripe (#1578, core/livery/livery):
+	 * red, today's, by default.
+	 */
+	readonly livery?: Livery;
+}
+
+export interface PilotView {
+	show(pose: PilotPose | null): void;
+	/**
+	 * The right fist's centre in the scene (m) as last shown (#862): where a
+	 * carried kit hangs. Null with the pilot hidden or not yet loaded.
+	 */
+	grip(): Vec3 | null;
+	/**
+	 * How much of the model draws (#1090), 1 all .. 0 none, dissolved by the
+	 * screen door: the camera pulled in to it. The cast and contact shadows stay.
+	 */
+	fade(k: number): void;
+	/** Settles once the model is in; `show` before then draws nothing. */
+	readonly ready: Promise<void>;
+	/** The pilot's materials by slot, once loaded: `accent` and `squadron` take a player's colours. */
+	readonly materials: ReadonlyMap<PilotSlot, ShaderMaterial>;
+	dispose(): void;
+}
+
+/** The props' vertex stage (propShader.ts) with the skin: Babylon's bones includes move each corner. */
+const PILOT_VERTEX = /* glsl */ `
+precision highp float;
+attribute vec3 position;
+attribute vec3 normal;
+attribute vec4 color;
+attribute vec2 uv;
+attribute vec3 bary;
+#include<bonesDeclaration>
+uniform mat4 world;
+uniform mat4 viewProjection;
+uniform vec3 tint;
+uniform float fade;
+varying vec3 vPos;
+varying vec3 vNormal;
+varying vec2 vUV;
+varying vec4 vColor;
+varying vec3 vBary;
+varying vec2 vFade;
+void main() {
+	mat4 finalWorld = world;
+#include<bonesVertex>
+	vec4 p = finalWorld * vec4(position, 1.0);
+	vPos = p.xyz;
+	vNormal = normalize(mat3(finalWorld) * normal);
+	vUV = uv;
+	vColor = vec4(color.rgb * tint, color.a);
+	vBary = bary;
+	// The camera close in (#1090): the screen door dissolves the pilot, 1 whole .. 0 gone.
+	vFade = vec2(fade, 1.0);
+	gl_Position = viewProjection * p;
+}`;
+
+/** The contact shadow (#935): a flat disc, darkest in the middle, gone at its rim. */
+const CONTACT_VERTEX = /* glsl */ `
+precision highp float;
+attribute vec3 position;
+attribute vec2 uv;
+uniform mat4 worldViewProjection;
+varying vec2 vUV;
+void main() {
+	vUV = uv * 2.0 - 1.0;
+	gl_Position = worldViewProjection * vec4(position, 1.0);
+}`;
+
+const CONTACT_FRAGMENT = /* glsl */ `
+precision highp float;
+uniform float alpha;
+varying vec2 vUV;
+void main() {
+	float r = length(vUV);
+	float a = alpha * (1.0 - smoothstep(0.15, 1.0, r));
+	gl_FragColor = vec4(0.0, 0.0, 0.0, a);
+}`;
+
+/** The disc's lift off its floor (m): clear of the slab, never seen floating. */
+const CONTACT_LIFT = 0.015;
+
+function contactDisc(scene: Scene): { mesh: Mesh; material: ShaderMaterial } {
+	const mesh = new Mesh('Pilot contact shadow', scene);
+	const data = new VertexData();
+	const r = FOOT_CONTACT.radius;
+	data.positions = [-r, 0, -r, r, 0, -r, r, 0, r, -r, 0, r];
+	data.uvs = [0, 0, 1, 0, 1, 1, 0, 1];
+	data.indices = [0, 2, 1, 0, 3, 2];
+	data.applyToMesh(mesh, false);
+	const material = new ShaderMaterial(
+		'Pilot contact shadow',
+		scene,
+		{ vertexSource: CONTACT_VERTEX, fragmentSource: CONTACT_FRAGMENT },
+		{
+			attributes: ['position', 'uv'],
+			uniforms: ['worldViewProjection', 'alpha'],
+			needAlphaBlending: true
+		}
+	);
+	material.backFaceCulling = false;
+	material.disableDepthWrite = true;
+	material.alphaMode = Constants.ALPHA_COMBINE;
+	// Drawn over the floor it lies on, wherever the depth buffer's precision runs out.
+	coplanar(material, 'pilotContact');
+	material.setFloat('alpha', FOOT_CONTACT.alpha);
+	mesh.material = material;
+	mesh.renderingGroupId = WORLD_GROUP;
+	mesh.isPickable = false;
+	mesh.alwaysSelectAsActiveMesh = true;
+	mesh.setEnabled(false);
+	return { mesh, material };
+}
+
+function pilotMaterial(
+	scene: Scene,
+	name: string,
+	look: CityLook,
+	tint: readonly [number, number, number],
+	map: BaseTexture,
+	livery: Livery
+): ShaderMaterial {
+	// On foot in the tunnel, under its roof (#1085, cover.ts).
+	const cover = coverOptions(scene);
+	// The helmet stripe in the player's colour (#1578): nothing added for red.
+	const paint = pilotLivery(livery);
+	const m = new ShaderMaterial(
+		name,
+		scene,
+		{ vertexSource: PILOT_VERTEX, fragmentSource: propFragment('off') },
+		{
+			attributes: ['position', 'normal', 'color', 'uv', 'bary'],
+			uniforms: [
+				'world',
+				'viewProjection',
+				'tint',
+				'fade',
+				'eye',
+				'key',
+				'haze',
+				'hazeRange',
+				'ink',
+				'bands',
+				...cover.uniforms,
+				...paint.uniforms
+			],
+			samplers: ['map'],
+			defines: [...cover.defines, ...paint.defines]
+		}
+	);
+	if (paint.uniforms.length) m.setFloat('liveryShift', paint.shift);
+	coverMaterial(scene, m, PROP_BANDS[1] / look.bands[2]);
+	m.setTexture('map', map);
+	m.setColor3('tint', new Color3(...tint));
+	m.setFloat('fade', 1);
+	m.setVector3('key', new Vector3(...look.key).normalize());
+	m.setVector3('haze', new Vector3(...look.haze));
+	m.setVector3('hazeRange', new Vector3(...look.hazeRange));
+	m.setVector3('ink', new Vector3(look.ink, look.inkWidth, look.inkFade));
+	m.setVector3('bands', new Vector3(look.bands[0], ...PROP_BANDS));
+	// Every corner its own normal, turned to the eye by the shader: no winding to get wrong.
+	m.backFaceCulling = false;
+	m.alphaMode = Constants.ALPHA_DISABLE;
+	return m;
+}
+
+/**
+ * The model's primitives as plain arrays, colours in display values, and the
+ * texture they share, if any (#649: David's pilot is one atlas).
+ */
+function primitives(container: AssetContainer): {
+	prims: PilotPrimitive[];
+	from: AbstractMesh[];
+	map: BaseTexture | null;
+} {
+	const prims: PilotPrimitive[] = [];
+	const from: AbstractMesh[] = [];
+	let map: BaseTexture | null = null;
+	for (const mesh of container.meshes) {
+		const positions = mesh.getVerticesData('position');
+		const indices = mesh.getIndices();
+		const joints = mesh.getVerticesData('matricesIndices');
+		const weights = mesh.getVerticesData('matricesWeights');
+		if (!positions || !indices || !joints || !weights || !mesh.material) continue;
+		const material = mesh.material as { albedoColor?: Color3; albedoTexture?: BaseTexture | null };
+		const base = material.albedoColor ?? Color3.White();
+		map ??= material.albedoTexture ?? null;
+		prims.push({
+			material: mesh.material.name,
+			color: [toDisplay(base.r), toDisplay(base.g), toDisplay(base.b)],
+			positions,
+			indices,
+			joints,
+			weights,
+			uvs: material.albedoTexture ? mesh.getVerticesData('uv') : null
+		});
+		from.push(mesh);
+	}
+	return { prims, from, map };
+}
+
+/** A load started ahead of the first time on foot (`preloadPilot`), not yet taken. */
+const preloads = new WeakMap<Scene, { model: PilotModel; load: Promise<AssetContainer> }>();
+
+const loadPilot = (scene: Scene, model: PilotModel) =>
+	LoadAssetContainerAsync(`${variantRoot(PILOT_MODELS[model], GAME_VARIANT)}${PILOT_FILE}`, scene);
+
+/**
+ * Starts fetching the pilot with the city (140 KB; the old one 71 KB), so it
+ * is in by the time the pilot gets out. The next `createPilotView` on the
+ * scene takes it; one after that loads its own (each view disposes what it
+ * took). The same `model` as the views', or a view loads its own.
+ */
+export function preloadPilot(scene: Scene, model: PilotModel = 'trellis'): void {
+	if (preloads.has(scene)) return;
+	const load = loadPilot(scene, model);
+	// Nobody may ever take it: a failure is reported when it is taken.
+	load.catch(() => undefined);
+	preloads.set(scene, { model, load });
+}
+
+/** The fist's centre in the right hand joint's frame (m): toward the knuckles, under the palm. */
+const GRIP = { x: -0.05, y: -0.025, z: 0.01 } as const;
+
+export function createPilotView(
+	scene: Scene,
+	look: CityLook,
+	model: PilotModel = 'trellis',
+	{ shadow = true, remote = false, livery = 'red' }: PilotViewOptions = {}
+): PilotView {
+	const root = new TransformNode('Pilot', scene);
+	root.rotationQuaternion = Quaternion.Identity();
+	root.setEnabled(false);
+	const materials = new Map<PilotSlot, ShaderMaterial>();
+	const meshes: Mesh[] = [];
+	let container: AssetContainer | null = null;
+	let white: RawTexture | null = null;
+	let joints: Partial<Record<PilotJoint, TransformNode>> = {};
+	let disposed = false;
+	let wanted: PilotPose | null = null;
+	let fist: Vec3 | null = null;
+	/** How much of the model draws (#1090): materials made later take it too. */
+	let faded = 1;
+	const gripAt = new Vector3();
+	const gripLocal = new Vector3(GRIP.x, GRIP.y, GRIP.z);
+	const contact = shadow ? contactDisc(scene) : null;
+	/** Another player's pilot casts as a remote caster (#1645), its meshes added once built. */
+	const remoteCaster = shadow && remote ? addRemoteCaster(scene) : null;
+	/** What this view put in the scene's one pilot slot, if it holds it: only that is cleared (#1620). */
+	let owned: PilotCaster | null = null;
+	const release = () => {
+		if (owned && pilotCaster(scene) === owned) setPilotCaster(scene, null);
+		owned = null;
+	};
+	/** Counts the poses shown, each one that differs from the last (#935): the shadow map redraws on a change. */
+	let poseStamp = 0;
+	let lastPose: PilotPose | null = null;
+
+	function build(loaded: AssetContainer) {
+		container = loaded;
+		const { prims, from, map } = primitives(loaded);
+		const texture =
+			map ??
+			(white = RawTexture.CreateRGBATexture(
+				new Uint8Array([255, 255, 255, 255]),
+				1,
+				1,
+				scene,
+				false
+			));
+		const skeleton = from[0]?.skeleton ?? null;
+		const parent = from[0]?.parent ?? null;
+		for (const part of pilotParts(prims)) {
+			const mesh = new Mesh(`Pilot ${part.slot}`, scene);
+			const data = new VertexData();
+			data.positions = part.positions;
+			data.normals = part.normals;
+			data.colors = part.colors;
+			data.uvs = part.uvs;
+			data.indices = part.indices;
+			data.applyToMesh(mesh, false);
+			mesh.setVerticesData('bary', part.bary, false, 3);
+			mesh.setVerticesData('matricesIndices', part.joints, false, 4);
+			mesh.setVerticesData('matricesWeights', part.weights, false, 4);
+			mesh.parent = parent;
+			mesh.skeleton = skeleton;
+			mesh.numBoneInfluencers = 4;
+			mesh.renderingGroupId = WORLD_GROUP;
+			mesh.isPickable = false;
+			// Skinned, its bounds are the bind pose's: never culled by them.
+			mesh.alwaysSelectAsActiveMesh = true;
+			const material = pilotMaterial(scene, `Pilot ${part.slot}`, look, part.tint, texture, livery);
+			material.setFloat('fade', faded);
+			mesh.material = material;
+			materials.set(part.slot, material);
+			meshes.push(mesh);
+		}
+		remoteCaster?.add(meshes);
+		// The loader's own meshes and their PBR materials are not drawn.
+		for (const m of from) {
+			m.material?.dispose();
+			m.dispose();
+		}
+		loaded.addAllToScene();
+		// The loader's root (glTF to the scene's frame) under the pilot's own.
+		const top = loaded.meshes.find((m) => m.name === '__root__');
+		if (top) top.parent = root;
+		for (const bone of skeleton?.bones ?? []) {
+			const node = bone.getTransformNode();
+			if (node && bone.name in PILOT_REST) {
+				node.rotationQuaternion ??= Quaternion.Identity();
+				joints[bone.name as PilotJoint] = node;
+			}
+		}
+		for (const name of PILOT_JOINTS)
+			if (!joints[name]) console.warn(`Pilot: the model has no joint ${name}`);
+		apply(wanted);
+	}
+
+	// Another player's pilot loads its own (#1620): the preload is the local pilot's.
+	const preloaded = remote ? undefined : preloads.get(scene);
+	if (!remote) preloads.delete(scene);
+	if (preloaded && preloaded.model !== model)
+		void preloaded.load.then((c) => c.dispose()).catch(() => undefined);
+	const load = preloaded?.model === model ? preloaded.load : loadPilot(scene, model);
+	const ready = load
+		.then((loaded) => (disposed ? loaded.dispose() : build(loaded)))
+		.catch((error: unknown) => console.error('The pilot could not load', error));
+
+	// The eye uniform follows the camera, for the ink's fade and the haze.
+	const follow = scene.onBeforeRenderObservable.add(() => {
+		const camera = scene.activeCamera;
+		if (!camera) return;
+		for (const m of materials.values()) m.setVector3('eye', camera.globalPosition);
+	});
+
+	/** The right fist in the scene, the rig's chain worked down from the pilot's root. */
+	function findGrip(): Vec3 | null {
+		const hand = joints.hand_R;
+		if (!hand) return null;
+		const chain: TransformNode[] = [];
+		for (let n: TransformNode | null = hand; n; n = n.parent as TransformNode | null) chain.push(n);
+		for (let i = chain.length - 1; i >= 0; i--) chain[i]!.computeWorldMatrix(true);
+		Vector3.TransformCoordinatesToRef(gripLocal, hand.getWorldMatrix(), gripAt);
+		return { x: gripAt.x, y: gripAt.y, z: gripAt.z };
+	}
+
+	/** The contact shadow under the feet and the cast one's registration (#935). */
+	function shade(pose: PilotPose | null) {
+		if (!shadow) return;
+		const drawn = !!pose && meshes.length > 0;
+		const under =
+			drawn && pose.floor !== undefined && pose.floor !== null
+				? contactShadow(pose.y - pose.floor)
+				: null;
+		if (contact) {
+			contact.mesh.setEnabled(!!under);
+			if (under && pose && pose.floor !== undefined && pose.floor !== null) {
+				contact.mesh.position.set(pose.x, pose.floor + CONTACT_LIFT, pose.z);
+				contact.mesh.scaling.set(under.scale, 1, under.scale);
+				contact.material.setFloat('alpha', under.alpha);
+			}
+		}
+		// A remote pilot casts through its remote caster: hidden, its meshes draw in no pass.
+		if (remoteCaster) return;
+		// Sat in a car (#1333, core's run.drive.seat), the car casts and the
+		// pilot does not (#1492): back on their feet, the shadow comes back.
+		if (!pose || pose.seat) {
+			lastPose = null;
+			release();
+			// In the car's cabin, inside its shadow (#1650): lifted once they stand.
+			if (pose?.seat) noShadow(meshes, 'interior-only');
+			return;
+		}
+		castsAgain(meshes);
+		if (!lastPose || !samePose(lastPose, pose)) poseStamp++;
+		lastPose = pose;
+		owned = { meshes, x: pose.x, y: pose.y, z: pose.z, pose: poseStamp };
+		setPilotCaster(scene, owned);
+	}
+
+	function apply(pose: PilotPose | null) {
+		root.setEnabled(!!pose && meshes.length > 0);
+		fist = null;
+		shade(pose);
+		if (!pose || !meshes.length) return;
+		root.position.set(pose.x, pose.y, pose.z);
+		root.rotationQuaternion!.set(0, Math.sin(pose.facing / 2), 0, Math.cos(pose.facing / 2));
+		const body = pilotBody({
+			stride: pose.stride,
+			gait: pose.gait,
+			crouch: pose.crouch ?? 0,
+			air: pose.air ?? 0,
+			vy: pose.vy ?? 0,
+			...(pose.moving === undefined ? {} : { moving: pose.moving }),
+			travel: pose.travel ?? 0,
+			pace: pose.pace ?? 0,
+			carry: pose.carry ?? 0,
+			...(pose.idle ? { breath: { phase: pose.breath ?? 0, idle: pose.idle } } : {}),
+			...(pose.guard ? { guard: pose.guard } : {}),
+			...(pose.press ? { press: pose.press } : {}),
+			...(pose.seat ? { seat: pose.seat } : {})
+		});
+		for (const name of PILOT_JOINTS) {
+			const node = joints[name];
+			if (!node) continue;
+			const q = body.joints[name];
+			if (q) node.rotationQuaternion!.set(q.x, q.y, q.z, q.w);
+			else node.rotationQuaternion!.set(0, 0, 0, 1);
+		}
+		const hips = joints.hips;
+		if (hips) {
+			const rest = PILOT_REST.hips.at;
+			hips.position.set(rest.x + body.lift.x, rest.y + body.lift.y, rest.z + body.lift.z);
+		}
+		fist = findGrip();
+	}
+
+	return {
+		ready: ready.then(() => undefined),
+		materials,
+		show(pose) {
+			wanted = pose;
+			apply(pose);
+		},
+		grip: () => fist,
+		fade(k) {
+			if (k === faded) return;
+			faded = k;
+			for (const m of materials.values()) m.setFloat('fade', k);
+		},
+		dispose() {
+			disposed = true;
+			scene.onBeforeRenderObservable.remove(follow);
+			// Only its own shadow goes (#1620): never the local pilot's for a remote copy's.
+			remoteCaster?.remove();
+			release();
+			contact?.mesh.dispose();
+			contact?.material.dispose();
+			for (const m of meshes) m.dispose();
+			for (const m of materials.values()) m.dispose();
+			white?.dispose();
+			container?.dispose();
+			container = null;
+			joints = {};
+			root.dispose();
+		}
+	};
+}
+
+/** Whether two poses draw the same body in the same place: every field the same. */
+function samePose(a: PilotPose, b: PilotPose): boolean {
+	const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof PilotPose>;
+	for (const k of keys) if (a[k] !== b[k]) return false;
+	return true;
+}

@@ -1,0 +1,11 @@
+Model Information:
+* title:	Holotape
+* source:	https://sketchfab.com/3d-models/holotape-b5523bc9213046909cd74aca815c81ca
+* author:	C.U.V (https://sketchfab.com/C.U.V)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Holotape" (https://sketchfab.com/3d-models/holotape-b5523bc9213046909cd74aca815c81ca) by C.U.V (https://sketchfab.com/C.U.V) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

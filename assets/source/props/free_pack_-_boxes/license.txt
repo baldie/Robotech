@@ -1,0 +1,11 @@
+Model Information:
+* title:	Free Pack - Boxes
+* source:	https://sketchfab.com/3d-models/free-pack-boxes-a700c3ac3a5c426f9203117cce4aa0da
+* author:	PolyOne Studio (https://sketchfab.com/polyone)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Free Pack - Boxes" (https://sketchfab.com/3d-models/free-pack-boxes-a700c3ac3a5c426f9203117cce4aa0da) by PolyOne Studio (https://sketchfab.com/polyone) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

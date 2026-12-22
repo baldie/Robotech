@@ -1,0 +1,152 @@
+import { describe, expect, it } from 'vitest';
+import { defaultMissionTuning } from '../mission/sequencer';
+import { box } from '../collision/proxy';
+import { sdf1bOpenProxies, sdf1bProxies } from '../collision/sdf1b';
+import { heightAbove } from '../gear/gear';
+import {
+	gearRules,
+	missionRules,
+	pickCityShadows,
+	pickFoot,
+	pickAllInteriors,
+	pickInteriors,
+	pickLifts,
+	pickLiftRide,
+	pickShutters,
+	pickOffices,
+	pickTunnel,
+	wantsChase,
+	wantsSong,
+	wantsInterior
+} from './pick';
+import { defaultGravity } from '../flight/gravity';
+
+describe('missionRules', () => {
+	it('passes the space run its debug starts', () => {
+		const rules = missionRules('space', '?mission=entry&autopilot=on');
+		expect(rules.missionStart).toBe('entry');
+		expect(rules.autopilot).not.toBeNull();
+		expect(rules.mission).toEqual(defaultMissionTuning);
+	});
+
+	it('gives space no gravity, and goes on into the city with the autopilot (#215)', () => {
+		expect(missionRules('space', '?autopilot=on').gravity).toBeNull();
+		expect(missionRules('space', '?autopilot=on').arrives).toBe(true);
+		expect(missionRules('space', '?autopilot=on&arrival=off').arrives).toBe(false);
+		// The arrival is how the game plays now (#302): a fresh load goes on into the city.
+		expect(missionRules('space', '').arrives).toBe(true);
+		expect(missionRules('space', '').autopilot).not.toBeNull();
+		expect(missionRules('space', '?autopilot=off').arrives).toBe(false);
+	});
+
+	it('gives the city gravity, unless ?gravity=off (#215)', () => {
+		expect(missionRules('city', '').gravity).toEqual(defaultGravity);
+		expect(missionRules('city', '?gravity=off').gravity).toBeNull();
+		expect(missionRules('city', '?autopilot=on').arrives).toBe(false);
+	});
+
+	it('keeps the city in free flight forever, whatever the URL asks', () => {
+		const rules = missionRules('city', '?mission=entry&autopilot=on');
+		expect(rules.missionStart).toBe('free-flight');
+		expect(rules.autopilot).toBeNull();
+		expect(rules.mission.freeFlightSeconds).toBe(Infinity);
+	});
+});
+
+describe('gearRules', () => {
+	const ground = [box({ x: 0, y: -1, z: 0 }, { x: 500, y: 1, z: 500 })];
+
+	it('measures the space run over the SDF-1 (#589)', () => {
+		const rules = gearRules('?', null)!;
+		expect(rules.ground.sealed).toBe(sdf1bProxies);
+		expect(rules.ground.open).toBe(sdf1bOpenProxies);
+	});
+
+	it('measures the city over its own boxes, so the gear drops over streets and roofs', () => {
+		const rules = gearRules('?', ground)!;
+		expect(rules.ground.sealed).toBe(ground);
+		expect(rules.ground.open).toBe(ground);
+		expect(heightAbove(rules.ground.sealed, { x: 10, y: 20, z: 10 })).toBeCloseTo(20, 6);
+	});
+
+	it('is off with ?gear=off, either way', () => {
+		expect(gearRules('?gear=off', ground)).toBeNull();
+		expect(gearRules('?gear=off', null)).toBeNull();
+	});
+});
+
+describe('wantsChase (#392)', () => {
+	it('is asked for by ?at=chase only', () => {
+		expect(wantsChase('?at=chase')).toBe(true);
+		expect(wantsChase('?at=%20CHASE')).toBe(true);
+		expect(wantsChase('?at=inside')).toBe(false);
+		expect(wantsChase('')).toBe(false);
+	});
+});
+
+describe('wantsSong (#786)', () => {
+	it('is asked for by ?at=song only: capture and debug', () => {
+		expect(wantsSong('?biome=city&at=song')).toBe(true);
+		expect(wantsSong('?at=chase')).toBe(false);
+		expect(wantsSong('')).toBe(false);
+	});
+});
+
+describe('wantsInterior', () => {
+	it('is asked for by ?interior= or ?at=inside, and by nothing else (#217)', () => {
+		expect(wantsInterior('?biome=city&interior=4')).toBe(true);
+		expect(wantsInterior('?biome=city&at=inside')).toBe(true);
+		expect(wantsInterior('?biome=city&at=bunkerstair')).toBe(true);
+		expect(wantsInterior('?biome=city&at=street')).toBe(false);
+		expect(wantsInterior('?biome=city&interior=')).toBe(false);
+		expect(wantsInterior('')).toBe(false);
+	});
+});
+
+describe('pickCityShadows (#334)', () => {
+	it('is on unless the debug kill switch says off (kept by David, 2026-12-09)', () => {
+		expect(pickCityShadows('')).toBe(true);
+		expect(pickCityShadows('?cityshadows=on')).toBe(true);
+		expect(pickCityShadows('?cityshadows=off')).toBe(false);
+		expect(pickCityShadows('?biome=city&cityshadows=0')).toBe(false);
+	});
+});
+
+describe('pickFoot, pickOffices, pickInteriors, pickShutters, pickLifts, pickLiftRide and pickTunnel (David, 2026-12-09 to 2026-12-12)', () => {
+	it('are on unless the debug kill switch says off', () => {
+		for (const [pick, param] of [
+			[pickFoot, 'foot'],
+			[pickOffices, 'office'],
+			[pickInteriors, 'interiors'],
+			[pickShutters, 'shutters'],
+			[pickLifts, 'elevators'],
+			[pickLiftRide, 'liftride'],
+			[pickTunnel, 'tunnel']
+		] as const) {
+			expect(pick('')).toBe(true);
+			expect(pick(`?${param}=on`)).toBe(true);
+			expect(pick(`?${param}=off`)).toBe(false);
+			expect(pick(`?biome=city&${param}=0`)).toBe(false);
+			expect(pick(`?${param}=false`)).toBe(false);
+		}
+	});
+});
+
+describe('pickAllInteriors (#629)', () => {
+	it('is off unless the link or the Experimental switch says all', () => {
+		// Standard since #919: on by default, off with the kill switch.
+		expect(pickAllInteriors('')).toBe(true);
+		expect(pickAllInteriors('?interiors=on')).toBe(true);
+		expect(pickAllInteriors('?biome=city&interiors=all')).toBe(true);
+		expect(pickAllInteriors('?interiors=ALL')).toBe(true);
+		expect(pickAllInteriors('?interiors=off')).toBe(false);
+		expect(pickAllInteriors('?interiors=0')).toBe(false);
+		// #410's stream round the pilot alone, without the far insides.
+		expect(pickAllInteriors('?interiors=near')).toBe(false);
+		expect(pickInteriors('?interiors=near')).toBe(true);
+	});
+
+	it('streams the insides as ever when all', () => {
+		expect(pickInteriors('?interiors=all')).toBe(true);
+	});
+});

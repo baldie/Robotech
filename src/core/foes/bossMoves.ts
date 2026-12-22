@@ -1,0 +1,552 @@
+/**
+ * The boss lands, walks, and fires its swarm in retreat (#1395). David,
+ * 2026-12-14: "Allow the boss to land and walk purposefully. Boss can also
+ * fire swarm missiles when damaged, but only has a bay size of 1 and fires in
+ * retreat. Player hears warning of missile lock. When this particular enemy
+ * fires it must fly backwards and upwards away from player."
+ *
+ * Two things, both on the boss's own record (`Lead.boss`), stepped on the
+ * fixed tick after its roam (guide/roam), seeded, its target an argument:
+ *
+ * - **Its feet.** Every so often in the air it chooses to come down on the
+ *   street under it and walk somewhere with a reason: to the intersection
+ *   short of its target (`close`), or to one off its target's side (`flank`).
+ *   It walks the streets to it (along its own street, then along the cross
+ *   street), never over a lot or a run a superblock built over; it holds there
+ *   facing the target, then takes off again and the roam has it back. Its
+ *   guns keep firing as the roam fires them throughout.
+ * - **Its swarm.** At or under `threshold` of its health it carries one salvo
+ *   (a bay of 1). With its target spotted and in range it locks on, which the
+ *   player hears (the `lock` body event), and after `lockMs` it springs back
+ *   and up, away from the target, and ripples the salvo out as it goes (the
+ *   `salvo` event). Then the bay takes `reloadMs` before it can lock again.
+ *   Each missile lands as an impact-cannon shell does (a shot drawn from its
+ *   launcher, a shell that bursts where it lands): the same blast on the
+ *   player, the street and the buildings, through the same pipe.
+ *
+ * The model is a single scan with no joints (craft `queadluun`), so its walk
+ * is a procedural gait of the whole body: `bossGait` gives the bob and sway
+ * from its stride, and how far it has stood up out of its flying pose, for
+ * the render to read (core/foes/pods `foeLook`).
+ *
+ * Engine-free, deterministic. Taste call (pacing): every number in
+ * BOSS_MOVES is a guess, not yet seen by David. `?bossmoves=off` (sim) is the
+ * kill switch.
+ */
+import type { Lead } from '../guide/lead';
+import { landing, type Quarry, type RoamShot, type RoamStep, type RoamWorld } from '../guide/roam';
+import { edgeKey } from '../city/ways';
+import { healthFraction, isDown } from '../combat/damage';
+import { rotateVector, type Quat, type Vec3 } from '../math';
+import { BOSS_GAIT } from './bossGait';
+
+export { bossGait } from './bossGait';
+
+export const BOSS_MOVES = {
+	// Its gait, drawn (core/foes/bossGait): its stride, dip, sway and stand-up.
+	...BOSS_GAIT,
+	// --- Its feet ---
+	/** Ms in the air before it next thinks of landing, between these. */
+	airMs: [8000, 15000] as const,
+	/** Ms before it tries again when there was nowhere worth walking to. */
+	retryMs: 2000,
+	// `stand`, its body's centre over its soles: BOSS_GAIT's (#1289: Miriya hangs by it too).
+	/** M/s it comes down, and goes back up. */
+	descend: 16,
+	ascend: 18,
+	/** M over the street it climbs to before the roam has it back (the roam's hunting height). */
+	liftTo: 44,
+	/** M/s it walks: under a Regult's 24, an armour stalking, not running. */
+	walkSpeed: 12,
+	/** Ms it may stay on its feet, between these, before it takes off. */
+	walkMs: [15000, 20000] as const,
+	/** Ms it holds at its goal, facing the target, before it takes off. */
+	holdMs: 2500,
+	/** M short of its target the `close` goal aims. */
+	closeStop: 120,
+	/** M off its target's side the `flank` goal aims. */
+	flankOff: 160,
+	/** Out of ten goals, how many are `flank` (the rest `close`). */
+	flankShare: 0.4,
+	/**
+	 * Its goal must be at least this far by the streets, at most what it walks
+	 * in its shortest stay (`walkSpeed` x `walkMs[0]`, about a block), and its
+	 * target within `sense`.
+	 */
+	minWalk: 40,
+	sense: 900,
+	/** M it keeps inside a street's edge as it lands and walks. */
+	kerb: 4,
+	// --- Its swarm ---
+	/** Its health share at or under which it carries the salvo. */
+	threshold: 0.5,
+	/** Ms from the lock (the player hears it) to the first missile. */
+	lockMs: 1800,
+	/** Missiles in the one salvo, and ms between them. */
+	salvo: 8,
+	rippleMs: 70,
+	/** Ms the bay takes to fill again after the salvo is out. */
+	reloadMs: 15000,
+	/** M/s it backs away from the target, and climbs, as it fires. */
+	retreat: { back: 40, up: 24 },
+	/** Ms it keeps backing up and climbing: the whole ripple, and a beat after it. */
+	retreatMs: 1500,
+	/** M it locks on from, between these. */
+	range: [100, 900] as const,
+	/** It never climbs past this, m (the roam's ceiling); it only locks with room to climb under it. */
+	ceiling: 190,
+	/** M/s a missile flies, and how far round the target they land (m). */
+	missileSpeed: 300,
+	scatter: 14
+} as const;
+
+type Widen<T> = T extends number
+	? number
+	: T extends readonly [infer A, infer B]
+		? readonly [Widen<A>, Widen<B>]
+		: T extends object
+			? { readonly [K in keyof T]: Widen<T[K]> }
+			: T;
+export type BossTuning = Widen<typeof BOSS_MOVES>;
+
+export type BossFeet = 'air' | 'landing' | 'afoot' | 'lifting';
+export type BossBay = 'loaded' | 'lock' | 'away' | 'reload';
+
+/** The boss's own state (#1395), on its record. */
+export interface BossMoves {
+	/** Its generator's state. */
+	readonly seed: number;
+	readonly feet: BossFeet;
+	/** In the air, ms to its next thought of landing; on its feet, ms it may stay. */
+	readonly feetMs: number;
+	/** Where it walks to, and why. Null in the air. */
+	readonly goal: Vec3 | null;
+	readonly why: 'close' | 'flank' | null;
+	/** Ms it has held at its goal. */
+	readonly heldMs: number;
+	/** M walked, for its footfalls and its gait. */
+	readonly stride: number;
+	/** How far it stands up out of its flying pose, 0-1. */
+	readonly upright: number;
+	readonly bay: BossBay;
+	/** Ms left of the lock, the retreat or the reload. */
+	readonly bayMs: number;
+	/** Missiles still to leave in this salvo, and ms to the next. */
+	readonly queue: number;
+	readonly rippleMs: number;
+	/** Its velocity while it backs away firing; null otherwise. */
+	readonly retreat: Vec3 | null;
+	/** How many locks it has begun, and salvos it has fired: their events read the change. */
+	readonly locks: number;
+	readonly salvos: number;
+	/** Where it locked on: its target as it locked. */
+	readonly lockedAt: Vec3 | null;
+}
+
+/** `?bossmoves=off` (#1395): the kill switch. Sim: it changes what the boss does. On by default. */
+export function pickBossMoves(search: string): BossTuning | null {
+	const raw = new URLSearchParams(search).get('bossmoves')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
+	return raw === 'off' || raw === '0' || raw === 'false' ? null : BOSS_MOVES;
+}
+
+/** Mulberry32, one draw: the value and the generator's next state. */
+function draw(s: number): [number, number] {
+	const next = (s + 0x6d2b79f5) >>> 0;
+	let t = next;
+	t = Math.imul(t ^ (t >>> 15), t | 1);
+	t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+	return [((t ^ (t >>> 14)) >>> 0) / 4294967296, next];
+}
+
+/** A boss fresh in the city: in the air, bay loaded. `salt` sets one apart from another. */
+export function createBoss(seed: number, salt = 0, t: BossTuning = BOSS_MOVES): BossMoves {
+	const [r, s] = draw((seed ^ 0x1395 ^ Math.imul(salt + 1, 0x9e3779b1)) >>> 0);
+	return {
+		seed: s,
+		feet: 'air',
+		feetMs: t.airMs[0] + r * (t.airMs[1] - t.airMs[0]),
+		goal: null,
+		why: null,
+		heldMs: 0,
+		stride: 0,
+		upright: 0,
+		bay: 'loaded',
+		bayMs: 0,
+		queue: 0,
+		rippleMs: 0,
+		retreat: null,
+		locks: 0,
+		salvos: 0,
+		lockedAt: null
+	};
+}
+
+/** Whether it is on its feet or on its way to or from them: the boss, not the roam, moves it. */
+export function bossGrounded(foe: Lead): boolean {
+	return !!foe.boss && foe.boss.feet !== 'air';
+}
+
+/** Whether the boss, not the roam, places it this step: on its feet, or backing away firing. */
+export function bossDriving(foe: Lead): boolean {
+	return !!foe.boss && (foe.boss.feet !== 'air' || foe.boss.bay === 'away');
+}
+
+const yawQuat = (dx: number, dz: number, or: Quat): Quat => {
+	if (Math.hypot(dx, dz) < 1e-6) return or;
+	const yaw = Math.atan2(dx, dz);
+	return { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) };
+};
+
+/** The street running along z whose band holds `x` (inside its kerb), or -1. */
+function laneOf(list: readonly number[], widths: readonly number[], v: number, kerb: number) {
+	for (let k = 0; k < list.length; k++)
+		if (Math.abs(v - list[k]!) <= widths[k]! / 2 - kerb) return k;
+	return -1;
+}
+
+/** The index of the grid line nearest `v`. */
+function nearest(list: readonly number[], v: number): number {
+	let best = 0;
+	for (let k = 1; k < list.length; k++)
+		if (Math.abs(list[k]! - v) < Math.abs(list[best]! - v)) best = k;
+	return best;
+}
+
+/** Whether every run of street along line `k` between `a` and `b` (indices on the other axis) is open. */
+function runOpen(w: RoamWorld, alongZ: boolean, k: number, a: number, b: number): boolean {
+	if (!w.closed?.size) return true;
+	const lo = Math.min(a, b),
+		hi = Math.max(a, b);
+	for (let m = lo; m < hi; m++) {
+		const key = alongZ ? edgeKey(k, m, k, m + 1) : edgeKey(m, k, m + 1, k);
+		if (w.closed.has(key)) return false;
+	}
+	return true;
+}
+
+/** Whether `p` is over a building's lot. */
+function overLot(w: RoamWorld, p: { x: number; z: number }): boolean {
+	for (const b of w.buildings)
+		if (p.x >= b.lot.x0 && p.x <= b.lot.x1 && p.z >= b.lot.z0 && p.z <= b.lot.z1) return true;
+	return false;
+}
+
+/**
+ * The street walk from `p` to the intersection `goal` (#1395): along the
+ * street it stands on, then along the cross street. Null if it stands on no
+ * street, or a run on the way is built over.
+ */
+export function streetWalk(
+	w: RoamWorld,
+	p: { x: number; z: number },
+	goal: { i: number; j: number },
+	kerb: number
+): { x: number; z: number }[] | null {
+	const gx = w.xs[goal.i]!,
+		gz = w.zs[goal.j]!;
+	const a = laneOf(w.xs, w.xw, p.x, kerb); // on a street along z
+	if (a >= 0) {
+		const jFrom = nearest(w.zs, p.z);
+		if (runOpen(w, true, a, jFrom, goal.j) && runOpen(w, false, goal.j, a, goal.i))
+			return [
+				{ x: p.x, z: gz },
+				{ x: gx, z: gz }
+			];
+	}
+	const b = laneOf(w.zs, w.zw, p.z, kerb); // on a street along x
+	if (b >= 0) {
+		const iFrom = nearest(w.xs, p.x);
+		if (runOpen(w, false, b, iFrom, goal.i) && runOpen(w, true, goal.i, b, goal.j))
+			return [
+				{ x: gx, z: p.z },
+				{ x: gx, z: gz }
+			];
+	}
+	return null;
+}
+
+const pathLength = (p: { x: number; z: number }, legs: readonly { x: number; z: number }[]) => {
+	let d = 0,
+		at = p;
+	for (const q of legs) {
+		d += Math.abs(q.x - at.x) + Math.abs(q.z - at.z);
+		at = q;
+	}
+	return d;
+};
+
+/**
+ * Where it walks to with a reason (#1395), if anywhere: the intersection
+ * short of `target` (`close`) or off its side (`flank`), reachable by the
+ * streets from where it stands. Null: nothing worth the walk.
+ */
+export function pickGoal(
+	w: RoamWorld,
+	at: Vec3,
+	target: Vec3,
+	flank: boolean,
+	side: number,
+	t: BossTuning = BOSS_MOVES
+): { goal: Vec3; why: 'close' | 'flank' } | null {
+	const dx = target.x - at.x,
+		dz = target.z - at.z;
+	const d = Math.hypot(dx, dz);
+	if (d > t.sense || d < 1e-6) return null;
+	const ux = dx / d,
+		uz = dz / d;
+	const far = flank
+		? { x: target.x - uz * side * t.flankOff, z: target.z + ux * side * t.flankOff }
+		: {
+				x: target.x - ux * Math.min(t.closeStop, d),
+				z: target.z - uz * Math.min(t.closeStop, d)
+			};
+	// The intersection one walk reaches (a block or so) nearest that point.
+	const reach = (t.walkSpeed * t.walkMs[0]) / 1000;
+	let best: { x: number; z: number } | null = null;
+	let bestD = Infinity;
+	for (let i = 0; i < w.xs.length; i++) {
+		const gx = w.xs[i]!;
+		if (Math.abs(gx - at.x) > reach) continue;
+		for (let j = 0; j < w.zs.length; j++) {
+			const gz = w.zs[j]!;
+			const walk = Math.abs(gx - at.x) + Math.abs(gz - at.z);
+			if (walk > reach || walk < t.minWalk) continue;
+			const off = Math.hypot(gx - far.x, gz - far.z);
+			if (off >= bestD) continue;
+			const legs = streetWalk(w, at, { i, j }, t.kerb);
+			if (!legs || pathLength(at, legs) > reach) continue;
+			best = legs[legs.length - 1]!;
+			bestD = off;
+		}
+	}
+	if (!best) return null;
+	return { goal: { x: best.x, y: 0, z: best.z }, why: flank ? 'flank' : 'close' };
+}
+
+/**
+ * The boss's own step (#1395), after its roam: `was` before the step, `out`
+ * what the roam made of it, `target` what it fights (passed in: never "the
+ * player"). It lands and walks, or backs away firing its swarm; the roam's
+ * own movement gives way to both, its guns do not.
+ */
+export function stepBoss(
+	was: Lead,
+	out: RoamStep,
+	target: Quarry,
+	w: RoamWorld,
+	t: BossTuning,
+	dtMs: number,
+	salt = 0
+): RoamStep {
+	const lead = out.lead;
+	const roam = lead.roam;
+	if (!roam || isDown(lead.health)) return out;
+	let b: BossMoves = was.boss ?? createBoss(w.seed, salt, t);
+	let seed = b.seed;
+	const r = () => {
+		const [v, s] = draw(seed);
+		seed = s;
+		return v;
+	};
+	const dt = dtMs / 1000;
+	const from = was.position;
+	let position = lead.position;
+	let velocity = roam.velocity;
+	let orientation = lead.orientation;
+	let moving = lead.moving;
+	let driven = false;
+	const shots: RoamShot[] = [];
+	const shells: { leftMs: number; at: Vec3 }[] = [];
+	const goal = target.position;
+	const range = Math.hypot(goal.x - from.x, goal.y - from.y, goal.z - from.z);
+	const spotted = !roam.alert || roam.alert.state === 'spotted';
+
+	// --- Its swarm ---
+	let { bay, bayMs, queue, rippleMs, retreat, locks, salvos, lockedAt } = b;
+	const room = t.ceiling - from.y >= (t.retreat.up * t.retreatMs) / 1000;
+	if (bay === 'loaded') {
+		if (
+			healthFraction(lead.health) <= t.threshold &&
+			spotted &&
+			room &&
+			range >= t.range[0] &&
+			range <= t.range[1]
+		) {
+			bay = 'lock';
+			bayMs = t.lockMs;
+			locks++;
+			lockedAt = goal;
+		}
+	} else if (bay === 'lock') {
+		bayMs -= dtMs;
+		if (bayMs <= 0) {
+			// Away: back from the target and up, wherever it stood.
+			const dx = from.x - goal.x,
+				dz = from.z - goal.z;
+			const d = Math.hypot(dx, dz);
+			const f = rotateVector(lead.orientation, { x: 0, y: 0, z: 1 });
+			const ux = d > 1e-6 ? dx / d : -f.x,
+				uz = d > 1e-6 ? dz / d : -f.z;
+			bay = 'away';
+			bayMs = Math.max(t.retreatMs, t.salvo * t.rippleMs);
+			queue = t.salvo;
+			rippleMs = 0;
+			retreat = { x: ux * t.retreat.back, y: t.retreat.up, z: uz * t.retreat.back };
+		}
+	}
+	if (bay === 'away' && retreat) {
+		driven = true;
+		position = {
+			x: from.x + retreat.x * dt,
+			y: Math.min(t.ceiling, from.y + retreat.y * dt),
+			z: from.z + retreat.z * dt
+		};
+		velocity = retreat;
+		moving = true;
+		orientation = yawQuat(goal.x - position.x, goal.z - position.z, orientation);
+		// Its feet leave the street: the salvo takes it up.
+		if (b.feet !== 'air') b = { ...b, feet: 'air', goal: null, why: null, heldMs: 0 };
+		rippleMs -= dtMs;
+		while (queue > 0 && rippleMs <= 0) {
+			if (queue === t.salvo) salvos++;
+			const muzzle = { x: position.x, y: position.y + 2, z: position.z };
+			const a = r() * Math.PI * 2,
+				k = Math.sqrt(r()) * t.scatter;
+			const aim = { x: goal.x + Math.cos(a) * k, y: goal.y, z: goal.z + Math.sin(a) * k };
+			const to = landing(w, muzzle, aim);
+			const dist = Math.hypot(to.x - muzzle.x, to.y - muzzle.y, to.z - muzzle.z);
+			const travelMs = (dist / t.missileSpeed) * 1000;
+			shots.push({ from: muzzle, to, travelMs, lands: 'world', kind: 'cannon' });
+			shells.push({ leftMs: travelMs, at: to });
+			queue--;
+			rippleMs += t.rippleMs;
+		}
+		bayMs -= dtMs;
+		if (bayMs <= 0 && queue === 0) {
+			bay = 'reload';
+			bayMs = t.reloadMs;
+			retreat = null;
+		}
+	} else if (bay === 'reload') {
+		bayMs -= dtMs;
+		if (bayMs <= 0) {
+			bay = 'loaded';
+			bayMs = 0;
+		}
+	}
+
+	// --- Its feet ---
+	let { feet, feetMs, why, heldMs, stride, upright } = b;
+	let walkTo = b.goal;
+	const ground = t.stand;
+	if (!driven) {
+		if (feet === 'air') {
+			feetMs -= dtMs;
+			if (feetMs <= 0 && bay !== 'lock') {
+				const flank = r() < t.flankShare;
+				const side = r() < 0.5 ? -1 : 1;
+				const picked = overLot(w, from) ? null : pickGoal(w, from, goal, flank, side, t);
+				if (picked) {
+					feet = 'landing';
+					walkTo = picked.goal;
+					why = picked.why;
+					heldMs = 0;
+				} else feetMs = t.retryMs;
+			}
+		}
+		if (feet === 'landing') {
+			driven = true;
+			const y = Math.max(ground, from.y - t.descend * dt);
+			position = { x: from.x, y, z: from.z };
+			velocity = { x: 0, y: (y - from.y) / dt, z: 0 };
+			moving = true;
+			if (walkTo) orientation = yawQuat(walkTo.x - from.x, walkTo.z - from.z, orientation);
+			if (y <= ground + 1e-6) {
+				feet = 'afoot';
+				feetMs = t.walkMs[0] + r() * (t.walkMs[1] - t.walkMs[0]);
+			}
+		} else if (feet === 'afoot') {
+			driven = true;
+			feetMs -= dtMs;
+			const legs = walkTo
+				? streetWalk(w, from, { i: nearest(w.xs, walkTo.x), j: nearest(w.zs, walkTo.z) }, t.kerb)
+				: null;
+			let p = { x: from.x, z: from.z };
+			let step = t.walkSpeed * dt;
+			let walked = 0;
+			if (legs) {
+				for (const q of legs) {
+					const dx = q.x - p.x,
+						dz = q.z - p.z;
+					const d = Math.abs(dx) + Math.abs(dz);
+					if (d < 1e-6) continue;
+					const go = Math.min(step, d);
+					p = { x: p.x + (dx / d) * go, z: p.z + (dz / d) * go };
+					walked += go;
+					step -= go;
+					if (step <= 1e-9) break;
+				}
+			}
+			position = { x: p.x, y: ground, z: p.z };
+			velocity = { x: (p.x - from.x) / dt, y: 0, z: (p.z - from.z) / dt };
+			moving = walked > 1e-6;
+			stride += walked;
+			if (moving) orientation = yawQuat(p.x - from.x, p.z - from.z, orientation);
+			else orientation = yawQuat(goal.x - p.x, goal.z - p.z, orientation);
+			const there = !legs || (walkTo && Math.hypot(walkTo.x - p.x, walkTo.z - p.z) < 0.5);
+			if (there) heldMs += dtMs;
+			if (feetMs <= 0 || heldMs >= t.holdMs) feet = 'lifting';
+		} else if (feet === 'lifting') {
+			driven = true;
+			const y = from.y + t.ascend * dt;
+			position = { x: from.x, y, z: from.z };
+			velocity = { x: 0, y: t.ascend, z: 0 };
+			moving = true;
+			if (y >= t.liftTo) {
+				feet = 'air';
+				feetMs = t.airMs[0] + r() * (t.airMs[1] - t.airMs[0]);
+				walkTo = null;
+				why = null;
+				heldMs = 0;
+			}
+		}
+	}
+	// It stands up as it comes down, and leans back into flight as it goes up.
+	const standing = feet === 'landing' || feet === 'afoot';
+	upright = Math.min(1, Math.max(0, upright + ((standing ? 1 : -1) * dtMs) / t.uprightMs));
+
+	b = {
+		seed,
+		feet,
+		feetMs,
+		goal: walkTo,
+		why,
+		heldMs,
+		stride,
+		upright,
+		bay,
+		bayMs,
+		queue,
+		rippleMs,
+		retreat,
+		locks,
+		salvos,
+		lockedAt
+	};
+	const nowRoam = {
+		...roam,
+		...(driven ? { velocity } : {}),
+		...(shells.length ? { shells: [...roam.shells, ...shells] } : {})
+	};
+	return {
+		...out,
+		lead: {
+			...lead,
+			...(driven ? { position, orientation, moving, before: from } : {}),
+			roam: nowRoam,
+			boss: b
+		},
+		shots: shots.length ? [...out.shots, ...shots] : out.shots
+	};
+}

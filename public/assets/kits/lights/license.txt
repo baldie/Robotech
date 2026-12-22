@@ -1,0 +1,8 @@
+Model Information:
+* title:	3D Traffic Lights Low Poy
+* source:	https://sketchfab.com/3d-models/3d-traffic-lights-low-poy-2efcb7a9c75d412da86ac2ae5ae24acc
+* author:	Saif707 (https://sketchfab.com/saif193442)
+
+Model License:
+* license type:	SKETCHFAB Standard (https://sketchfab.com/licenses)
+* requirements:	Under basic restrictions, use worldwide, on all types of media, commercially or not, and in all types of derivative works

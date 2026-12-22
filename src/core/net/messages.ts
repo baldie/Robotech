@@ -1,0 +1,104 @@
+/**
+ * The messages between the client and the local server (#835, Decision 0019).
+ *
+ * Single player is a client talking to a server that happens to run in the
+ * same browser; multiplayer will only move the server. These are the one
+ * protocol for both, so everything on the wire is plain data: no closures, no
+ * references into render objects, safe through `structuredClone` (a Web
+ * Worker) and JSON (a WebSocket). #813's input records and core events are
+ * these messages.
+ */
+import type { FootIntent } from '../onfoot';
+import type { InputIntent } from '../input/intent';
+import type { Sight } from '../gun/aim';
+import type { RunRules, RunStep } from '../run';
+import type { RulesData } from './rules';
+import type { RunAct } from './acts';
+import type { RunStart } from './start';
+
+/** The protocol's version: bumped when a message changes shape. */
+export const NET_VERSION = 1;
+
+/**
+ * The presses a record carries as edges: each true at most once per press on
+ * the device. The server latches them until the step reads them, as the device
+ * latch does in the direct loop, so a press is never lost or counted twice.
+ */
+export const PRESSES = [
+	'launch',
+	'transform',
+	'hold',
+	'battloid',
+	'missile',
+	'exit',
+	'drop',
+	'exitTap',
+	'skip',
+	// The depot's store (#1616): one press an item, in STORE_ITEMS order, then Ready.
+	'buyBeacon',
+	'buySwarm',
+	'buyRockets',
+	'buyMax',
+	'ready'
+] as const;
+export type Press = (typeof PRESSES)[number];
+
+/** What the player did over one fixed tick: the input to one `stepRun`. */
+export interface InputRecord {
+	readonly v: typeof NET_VERSION;
+	/** The client's tick: one record per fixed step. */
+	readonly tick: number;
+	/** The press edges since the last record, in `PRESSES` order. */
+	readonly presses: readonly Press[];
+	/**
+	 * The stick, sampled once: the flight intent and the on-foot intent (whose
+	 * hop, jump and use are edges already; null for a client with no feet). Null on a step that reads neither,
+	 * the deck's rails (core/run `stepReads`).
+	 */
+	readonly stick: { readonly intent: InputIntent; readonly foot: FootIntent | null } | null;
+	/** Levels, read as often as the step likes. */
+	readonly held: {
+		readonly fire: boolean;
+		readonly exitHeld: boolean;
+		readonly look: number;
+		readonly aim: Sight | null;
+	};
+}
+
+/** Client to server, on the wire. */
+export type ClientMessage =
+	| { readonly kind: 'input'; readonly input: InputRecord }
+	/**
+	 * What the rules are made of (#835 slice 3, core/net/rules): the server
+	 * builds its own rules from it, since rules are code and never cross.
+	 */
+	| { readonly kind: 'world'; readonly world: RulesData }
+	/**
+	 * A new run (core/net/start): the boot, a replay, the arrival's handoff.
+	 * The server builds it itself from the rules it holds.
+	 */
+	| { readonly kind: 'start'; readonly start: RunStart }
+	/** The device was cleared (a new run, a suspend): drop the latched presses. */
+	| { readonly kind: 'clear' }
+	/**
+	 * What happened between steps that the client found (core/net/acts): the
+	 * street knocked over, a building down, protoculture taken, a pause. The
+	 * server applies it to its run before the next record.
+	 */
+	| { readonly kind: 'act'; readonly act: RunAct };
+
+/** Server to client, on the wire: the step's snapshot (`step.run`) and its events (the rest). */
+export type ServerMessage = {
+	readonly kind: 'tick';
+	readonly tick: number;
+	readonly step: RunStep;
+};
+
+/**
+ * Same thread only, never on the wire: main.ts swapped the rules (the
+ * arrival's city). Rules are code (the flight model, the proxies): across the
+ * wire the client sends `world`, their data, instead. (Slice 1's `amend`, the
+ * run replaced between steps, is gone: every change the page makes to the run
+ * is a `start` or an `act` now, #835's no-amends slices.)
+ */
+export type LocalSync = { readonly kind: 'rules'; readonly rules: RunRules };

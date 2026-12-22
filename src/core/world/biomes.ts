@@ -1,0 +1,23 @@
+import type { CityLayout } from '../city/layout';
+import type { Biome } from '../city/pick';
+import { cityWorld } from './city';
+import { spaceWorld } from './space';
+import type { World } from './world';
+
+/**
+ * Every biome's world (#971 S1), by biome. A `Record` over `Biome`, so a new
+ * biome is a compile error until it says how its world is built, and the
+ * tests that iterate `BIOMES` then hold it to the same rules.
+ */
+const BUILDERS: { readonly [B in Biome]: (layout: CityLayout) => World } = {
+	space: () => spaceWorld(),
+	city: (layout) => cityWorld(layout)
+};
+
+/** Every biome, in a fixed order. */
+export const BIOMES = Object.keys(BUILDERS) as Biome[];
+
+/** `biome`'s world; `layout` is the city's, read only by biomes that have one. */
+export function worldOf(biome: Biome, layout: CityLayout): World {
+	return BUILDERS[biome](layout);
+}

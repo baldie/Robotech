@@ -1,0 +1,275 @@
+// What of the city's dressing the pilot on foot cannot walk through (#1012).
+// Engine-free.
+//
+// The city draws two kinds of dressing: the layout's props the shell builds
+// (render/city/build.ts: planters, roof machinery), and the kit items
+// dressing.ts places (cars, poles, trees, benches, shelters, boxes...). Each
+// used to get a solid only where some system remembered it: cars and poles
+// did, a planter did not, so the pilot stood waist-deep in one (#1012).
+//
+// Now every kind says what it is to the pilot, in an exhaustive table:
+// `PROP_SOLIDS` over every PropKind (a new kind is a compile error until it
+// has a row), `kitSolidity` over every kit item (anything without a rule of
+// its own is solid as its baked box), and `THING_SOLIDS` over the
+// evacuation's litter. A row is a shape (the boxes it stands as), or a
+// pointer to whoever owns its solid, or walk-through with the reason why.
+// The world (core/world/city) and the roof exit (interior.ts roofKit) build
+// their boxes from here; solids.test and solids.sweep.test hold every kind
+// in a sample of cities, and in every city, to what render draws.
+import { box, type Box } from '../collision/proxy';
+import { breakKindOf } from './breakables';
+import { itemSize, type ItemRef } from './kits';
+import type { Prop, PropKind } from './layout';
+import { BEACON_POST, ROOF_DIMS } from './roofs';
+import type { Placement } from './dressing';
+import type { ThingKind } from './evacuation';
+
+/** A planter's box at size 1 (render/city/build.ts draws it): its half-width and its soil's top, metres. */
+export const PLANTER = { half: 3, top: 1 } as const;
+
+/** Where a prop's solid lives in the world. */
+export type Solidity =
+	/** In the street's box set (core/world/city, LAYER.DRESSING): these boxes. */
+	| { readonly by: 'street'; readonly shape: (p: Prop) => Box[] }
+	/** On a roof, the roof exit's (interior.ts roofKit), the one way a pilot gets up there: these boxes. */
+	| { readonly by: 'roof'; readonly shape: (p: Prop) => Box[] }
+	/** Someone else's solid: drawn as a kit item (its placement's rule), or built by the roof exit. */
+	| { readonly by: 'own'; readonly why: string }
+	/** Walk-through on purpose. */
+	| { readonly by: 'open'; readonly why: string };
+
+const yawQuat = (yaw: number) => ({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) });
+
+/** A box on plan at (x, z), turned by `yaw`, its local half sizes hx, hz, from y0 up to y1. */
+export function standing(
+	x: number,
+	z: number,
+	yaw: number,
+	hx: number,
+	hz: number,
+	y0: number,
+	y1: number
+): Box {
+	return box({ x, y: (y0 + y1) / 2, z }, { x: hx, y: (y1 - y0) / 2, z: hz }, yawQuat(yaw));
+}
+
+/**
+ * A disc as nine boxes turned every 20°, each a thin slab whose corners lie
+ * on its rim (10° either side of its axis): nowhere more than 1.5% of its
+ * radius short of the rim, and never past it.
+ */
+function disc(x: number, z: number, r: number, y0: number, y1: number): Box[] {
+	const half = (10 * Math.PI) / 180;
+	return Array.from({ length: 9 }, (_, k) =>
+		standing(x, z, (k * 20 * Math.PI) / 180, r * Math.sin(half), r * Math.cos(half), y0, y1)
+	);
+}
+
+/** A ball pressed flat on its floor (render's blob: radius r, half-height ry, centre cy), as tiers of discs inside it. */
+function ellipsoid(x: number, z: number, cy: number, r: number, ry: number, floor: number): Box[] {
+	const out: Box[] = [];
+	// Tiers up from its floor (or its belly) to its top, each as wide as the ball at its own top.
+	const bottom = Math.max(floor, cy - ry);
+	const steps = [0, 0.3, 0.55, 0.75, 0.9].map((s) => cy + s * ry);
+	const levels = [bottom, ...steps.filter((y) => y > bottom + 1e-6)];
+	for (let i = 0; i < levels.length; i++) {
+		const y0 = levels[i]!;
+		const y1 = levels[i + 1] ?? cy + 0.97 * ry;
+		const s = Math.max(Math.abs(y0 - cy), Math.abs(y1 - cy)) / ry;
+		if (s >= 1) continue;
+		out.push(...disc(x, z, r * Math.sqrt(1 - s * s), y0, y1));
+	}
+	return out;
+}
+
+/** A roof machine's box, as the roof exit has stood it since #409: its dims, the pole alone for a mast or an aerial. */
+function machine(p: Prop): Box[] {
+	const dims = ROOF_DIMS[p.kind as keyof typeof ROOF_DIMS];
+	const thin = p.kind === 'mast' || p.kind === 'aerial';
+	const hx = thin ? 0.2 : dims.hx * p.size,
+		hz = thin ? 0.2 : dims.hz * p.size;
+	const turned = Math.abs(Math.sin(p.yaw)) > 0.5;
+	return [standing(p.x, p.z, 0, turned ? hz : hx, turned ? hx : hz, p.y, p.y + p.height)];
+}
+
+const KIT =
+	'drawn as a kit item (dressing.ts MODELLED_KINDS): its placement is solid by kitSolidity';
+
+/**
+ * Every layout prop kind, to the pilot on foot. Exhaustive: a new PropKind
+ * does not compile until it says.
+ */
+export const PROP_SOLIDS: { readonly [K in PropKind]: Solidity } = {
+	lamp: { by: 'own', why: KIT },
+	crate: { by: 'own', why: KIT },
+	canister: { by: 'own', why: KIT },
+	tree: { by: 'own', why: KIT },
+	car: { by: 'own', why: KIT },
+	sedan: { by: 'own', why: KIT },
+	van: { by: 'own', why: KIT },
+	bench: { by: 'own', why: KIT },
+	signal: { by: 'own', why: KIT },
+	// The concrete box with its grass on top (#1012): too tall to step onto (0.45 m), low enough to jump onto.
+	planter: {
+		by: 'street',
+		shape: (p) => [
+			standing(
+				p.x,
+				p.z,
+				p.yaw,
+				PLANTER.half * p.size,
+				PLANTER.half * p.size,
+				p.y,
+				p.y + PLANTER.top * p.size
+			)
+		]
+	},
+	ac: { by: 'roof', shape: machine },
+	tank: { by: 'roof', shape: machine },
+	mast: { by: 'roof', shape: machine },
+	vent: { by: 'roof', shape: machine },
+	chiller: { by: 'roof', shape: machine },
+	duct: { by: 'roof', shape: machine },
+	housing: { by: 'roof', shape: machine },
+	stilt: { by: 'roof', shape: machine },
+	dish: { by: 'roof', shape: machine },
+	aerial: { by: 'roof', shape: machine },
+	// A garden roof's bush: render's blob at 1.2 m, 1.6 m round and 1.3 m half-high, on the roof.
+	shrub: {
+		by: 'roof',
+		shape: (p) => ellipsoid(p.x, p.z, p.y + 1.2 * p.size, 1.6 * p.size, 1.3 * p.size, p.y)
+	},
+	// Sized in metres: the drum (1.04 r round, 1.5 m high), then the dome on it, pressed flat on the drum.
+	dome: {
+		by: 'roof',
+		shape: (p) => [
+			...disc(p.x, p.z, p.size * 1.04, p.y, p.y + 1.5),
+			...ellipsoid(p.x, p.z, p.y + 1.5, p.size, p.size * 0.75, p.y + 1.5)
+		]
+	},
+	// Sized in metres: its 0.6 m frame, then the glass pyramid to its height, in tiers inside it.
+	skylight: {
+		by: 'roof',
+		shape: (p) => {
+			const s = p.size / 2;
+			const out = [standing(p.x, p.z, p.yaw, s, s, p.y, p.y + 0.6)];
+			const rise = p.height - 0.6;
+			// Each tier 0.85 the width of the last, up to where the pyramid is a fifth as wide.
+			for (let a = 0; rise > 0 && 1 - a > 0.2;) {
+				const b = 1 - (1 - a) * 0.85;
+				const h = s * (1 - b);
+				out.push(standing(p.x, p.z, p.yaw, h, h, p.y + 0.6 + a * rise, p.y + 0.6 + b * rise));
+				a = b;
+			}
+			return out;
+		}
+	},
+	headhouse: {
+		by: 'own',
+		why: 'the roof exit builds the headhouse, its walls and its door (interior.ts RoofExit)'
+	},
+	rail: {
+		by: 'own',
+		why: 'the roof exit builds the edge rails round the roof it comes out on (interior.ts RoofExit)'
+	},
+	// A warning light: on its own stub post at a tower's corner (color 1), or on a mast's tip, which is solid itself.
+	beacon: {
+		by: 'roof',
+		shape: (p) => (p.color === 1 ? [standing(p.x, p.z, 0, 0.15, 0.15, p.y, p.y + BEACON_POST)] : [])
+	}
+};
+
+/** What a kit item is to the pilot on foot. */
+export type KitSolidity =
+	/** An abandoned car: LAYER.CAR (core/world/city carEntry), knocked over with its box. */
+	| 'car'
+	/** A pole or a tree: LAYER.POST (core/world/city postsByBox), its post or trunk, dropped once it is down. */
+	| 'post'
+	/** Street furniture: LAYER.DRESSING, these boxes (`kitBoxes`). */
+	| 'dressing';
+
+/** Kit items whose baked box is mostly air: the boxes of what is really there, in its own frame (x, y up from its foot, z its front). */
+const KIT_SHAPES: Partial<Record<ItemRef, (w: number, h: number, d: number) => Box[]>> = {
+	// A bus shelter is open at the front (+z): its back wall and its roof stop you, not the bench's air.
+	'street/shelter': (w, h, d) => [
+		box({ x: 0, y: h / 2, z: -d / 2 + 0.15 }, { x: w / 2, y: h / 2, z: 0.15 }),
+		box({ x: 0, y: h - 0.15, z: 0 }, { x: w / 2, y: 0.15, z: d / 2 })
+	]
+};
+
+/** Every kit item, to the pilot: a car or a pole or tree by breakables' kind, anything else street furniture. */
+export function kitSolidity(item: ItemRef): KitSolidity {
+	const kind = breakKindOf(item);
+	if (kind === 'car') return 'car';
+	if (kind === 'pole' || kind === 'tree') return 'post';
+	return 'dressing';
+}
+
+/**
+ * A street-furniture placement's boxes in the world: its baked box (or the
+ * pieces `KIT_SHAPES` gives it), scaled, turned to its heading, on its
+ * surface. Nothing for one knocked over (#531): it lies where it fell.
+ */
+export function kitBoxes(p: Placement): Box[] {
+	if (p.tip) return [];
+	const [w, h, d] = itemSize(p.item).map((v) => v * p.scale) as [number, number, number];
+	const local = KIT_SHAPES[p.item]?.(w, h, d) ?? [
+		box({ x: 0, y: h / 2, z: 0 }, { x: w / 2, y: h / 2, z: d / 2 })
+	];
+	const c = Math.cos(p.yaw),
+		s = Math.sin(p.yaw);
+	const lift = p.y + (p.rise ?? 0);
+	return local.map((b) =>
+		box(
+			{
+				x: p.x + b.center.x * c + b.center.z * s,
+				y: lift + b.center.y,
+				z: p.z - b.center.x * s + b.center.z * c
+			},
+			b.half,
+			yawQuat(p.yaw)
+		)
+	);
+}
+
+/**
+ * The evacuation's things left on the pavement (#336), to the pilot: all
+ * walk-through on purpose: litter you kick through, never a wall to walk
+ * round.
+ */
+export const THING_SOLIDS: { readonly [K in ThingKind]: Solidity } = {
+	suitcase: {
+		by: 'open',
+		why: 'a dropped case, 0.4 m flat or 0.9 m on end and a hand thick: kicked aside, not climbed'
+	},
+	bag: { by: 'open', why: 'a soft bag on the ground, 0.3 m high' },
+	bike: { by: 'open', why: 'lying on its side: its wheels flat, 0.2 m high' },
+	papers: { by: 'open', why: 'sheets of paper flat on the pavement' },
+	sign: { by: 'open', why: 'a 0.1 m post leaning hard, its board overhead' },
+	// What the shops left (#1212).
+	cart: { by: 'open', why: 'a wire shopping cart on wheels, or on its side: shoved aside' },
+	basket: { by: 'open', why: 'a plastic basket on the ground, 0.5 m high' },
+	handtruck: { by: 'open', why: 'a hand truck, a frame of thin tubes: shoved aside' },
+	box: { by: 'open', why: 'an empty cardboard box, 0.5 m high: kicked aside' },
+	// A bakery's and a cafe's (#1280).
+	tray: { by: 'open', why: 'an empty bread tray, 0.4 m high: kicked aside' },
+	menu: { by: 'open', why: 'a menu board, knee high or flat on its face: kicked aside' },
+	stool: { by: 'open', why: 'a cafe stool, knee high or on its side: kicked aside' }
+};
+
+/** The street props' boxes (`by: 'street'`), for the world's DRESSING layer: each with the prop it stands for. */
+export function streetPropBoxes(props: readonly Prop[]): Box[] {
+	const out: Box[] = [];
+	for (const p of props) {
+		const rule = PROP_SOLIDS[p.kind];
+		if (rule.by === 'street') out.push(...rule.shape(p));
+	}
+	return out;
+}
+
+/** The street furniture's boxes among `placements`, for the world's DRESSING layer. */
+export function furnitureBoxes(placements: readonly Placement[]): Box[] {
+	const out: Box[] = [];
+	for (const p of placements) if (kitSolidity(p.item) === 'dressing') out.push(...kitBoxes(p));
+	return out;
+}
