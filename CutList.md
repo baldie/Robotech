@@ -59,6 +59,7 @@ appended past that heading stop rendering as a table.
 | 2026-12-21 | Regult Gen 2's first pass (#2133) trains only the lost-contact search: ordinary sound vs Minmei's song memory, hit and shield-recovery retreat persistence, and multi-step reinforcement learning | The first experiment the ticket names is the search scenario; its harness, schema and paired-outcome trainer are the base the other families reuse. Sound and retreat families need their own encounter scripts and observation fields, and multi-step RL needs successive choices the one-step pairs do not give. Gen 1's table still makes those choices. | Later |
 | 2026-12-22 | Idea #2585: the GAMES shop's arcade machines still running, with MAX at the top of the high scores | David dropped it (B) on its idea card. | No |
 | 2026-12-22 | Idea #2586: Miriya escapes with broken armour instead of exploding when beaten in endless | David dropped it (B) on its idea card. | No |
+| 2026-12-22 | The city looks David did not pick: Angled shadows (`?citysun=angled`), Worn without the sheen (`?cityrough=worn`), Evening lights (`?citylights=evening`), and the city's old light from ahead with shadows only to about 500 m | David chose Long and deep (#2514), the brighter sheen (#2534) and Lived in (#2541); shipped as standard in #2625 and the three Experimental rows deleted. The sheen and the lights can still be turned off in Options > Graphics; the old light cannot. Restore from git history before that PR if wanted back. | No |
 
 ## Back in scope
 

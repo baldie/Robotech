@@ -68,9 +68,6 @@ export const SHADOW_SAMPLERS: readonly string[] = [
 	'shadowMap3'
 ];
 
-/** Defined by the rig on every receiver when it has a far map (#2442): without it the shader compiles as before. */
-export const FAR_SHADOW_DEFINE = '#define CITY_FAR_SHADOW';
-
 /**
  * The two cascades' maps, the pilot's (#935: the pilot alone, in a few metres
  * round them, so the cascades never redraw for a walking pilot), and the test
@@ -97,7 +94,6 @@ float litIn(sampler2D map, vec3 q, vec4 info) {
 	float z = q.z - info.z;
 	return step(z, unpackDepth(texture2D(map, (floor(q.xy * size) + 0.5) / size)));
 }
-#ifdef CITY_FAR_SHADOW
 uniform sampler2D shadowMap3;
 uniform mat4 shadowM3;
 uniform vec4 shadowInfo3;
@@ -112,10 +108,6 @@ float farShadow(vec3 pos, vec3 n, float lean) {
 float wallBias(vec4 info, float lean) {
 	return info.z * 2.0 * lean;
 }
-#else
-#define farShadow(pos, n, lean) 0.0
-#define wallBias(info, lean) 0.0
-#endif
 // 0 lit, 1 in shadow by the city: the cascades, then the far map.
 float cascadeShadow(vec3 pos, vec3 n, float lean) {
 	if (shadowInfo0.w > 0.5) {

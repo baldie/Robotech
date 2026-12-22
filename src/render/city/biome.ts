@@ -426,7 +426,7 @@ export function loadCityBiome(
 	// Ceiling light shafts (#2248, standard): the height fog and the lights' glow on every
 	// material made with its look; the shafts themselves further down, not on low power.
 	// City outlines (#2249, sheen.ts): standard since #2414. Glints (#2415) are standard too.
-	// Rough and smooth patches on its asphalt and concrete (#2444, roughness.ts): Experimental.
+	// Rough and smooth patches on its asphalt and concrete (#2444, roughness.ts): standard since #2625.
 	const rough = pickCityRough(search, lowPower);
 	const air = pickShafts(search);
 	const look: CityLook = {
@@ -458,8 +458,7 @@ export function loadCityBiome(
 		? createShadowRig(scene, layout, {
 				lowPower,
 				look,
-				masts,
-				far: !!look.farShadows
+				masts
 			})
 		: null;
 	// The street's breakables (#224, `?breakables=off` null), stepped by core with the run

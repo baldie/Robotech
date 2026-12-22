@@ -1,5 +1,5 @@
-// The light under the street lamps (#2443, City lights in Options >
-// Experimental): one soft disc in hard cel steps on the ground under each
+// The light under the street lamps (#2443, City lights,
+// standard since #2625): one soft disc in hard cel steps on the ground under each
 // lamp's head, blended over the pavement and the road. One mesh, one draw
 // call, no light and no pass. A lamp that is broken, or whose power is cut
 // (#1055), takes its pool with it: `update` reads the lamps again when the

@@ -11,8 +11,8 @@ import {
 import { sheenDefines } from './city/sheen';
 
 const ALL = GRAPHICS.map((effect) => effect.id);
-/** Every City try-out on, as David may have it: the most there is to turn off. */
-const TRIED = '?citysun=long&citylights=evening&cityrough=sheen';
+/** A stored experiment beside them, as David may have one: it must survive a switch. */
+const TRIED = '?carhop=on';
 
 function memory(raw: string | null = null) {
 	let kept = raw;
@@ -32,13 +32,9 @@ describe('Options > Graphics (#2445)', () => {
 			expect(bootGraphicsSearch(search, search, off)).toBe(search);
 	});
 
-	it('offers only what the device draws: no bloom or film on a phone, no try-out left at Today', () => {
-		expect(ids('', false)).toEqual(['shadows', 'bloom', 'film', 'shafts', 'glints', 'outlines']);
-		expect(ids('', true)).toEqual(['shadows', 'shafts', 'glints', 'outlines']);
-		expect(graphicsRows('', TRIED, false, [], []).map((row) => row.id)).toEqual(ALL);
-		expect(graphicsRows('', TRIED, true, [], []).map((row) => row.id)).toEqual(
-			ALL.filter((id) => id !== 'bloom' && id !== 'film')
-		);
+	it('offers only what the device draws: no bloom or film on a phone', () => {
+		expect(ids('', false)).toEqual(ALL);
+		expect(ids('', true)).toEqual(ALL.filter((id) => id !== 'bloom' && id !== 'film'));
 	});
 
 	it('names a phone’s shafts by what it draws of them: the fog', () => {
@@ -53,6 +49,7 @@ describe('Options > Graphics (#2445)', () => {
 			for (const search of ['', TRIED])
 				for (const { id } of GRAPHICS) {
 					const booted = bootGraphicsSearch('', search, [id]);
+					if (search) expect(booted).toContain('carhop=on');
 					for (const other of GRAPHICS)
 						expect(other.drawn(booted, lowPower), `${other.id} with ${id} off`).toBe(
 							other.id !== id && other.drawn(search, lowPower)

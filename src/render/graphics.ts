@@ -4,7 +4,7 @@
  * node. Not experiments: nothing here waits for a verdict.
  *
  * A switch only ever turns an effect off. An effect this device would not draw
- * anyway (bloom on a phone, a City lights try-out left at Today) has no row, so
+ * anyway (bloom on a phone) has no row, so
  * nobody who never opens the section sees a change. Each effect stands for the
  * URL words that already switch it off, added at boot over the stored
  * experiments; a word in the link itself still wins for the visit.

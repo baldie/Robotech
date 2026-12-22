@@ -5,26 +5,28 @@ import { EXPERIMENTS } from '../../core/experiments';
 import { ASPHALT_BROAD, ASPHALT_FINE, ASPHALT_WEAR } from './asphalt';
 import { cityMaterial } from './index';
 import { CITY_LOOK } from './looks';
-import { CITY_ROUGHS, pickCityRough, ROUGH_CAP, ROUGH_SCALES, roughDefines } from './roughness';
+import { pickCityRough, ROUGH_CAP, ROUGH_SCALES, roughDefines } from './roughness';
 import { cityFragment } from './shader';
 
 describe('road and concrete wear (#2444)', () => {
-	it('is an Experimental choice whose first option is today’s look', () => {
-		const entry = EXPERIMENTS.find((e) => e.param === 'cityrough')!;
-		expect(entry.options.map((o) => o.value)).toEqual([null, ...Object.keys(CITY_ROUGHS)]);
-		for (const search of ['', '?cityrough=off', '?cityrough=nope'])
-			expect(pickCityRough(search, false)).toBeNull();
+	it('is standard (#2625): no Experimental entry, and `?cityrough=off` turns it off', () => {
+		expect(EXPERIMENTS.some((e) => e.param === 'cityrough')).toBe(false);
+		for (const lowPower of [false, true]) {
+			for (const search of ['', '?cityrough=worn', '?cityrough=nope'])
+				expect(pickCityRough(search, lowPower)).toEqual({ lite: lowPower });
+			expect(pickCityRough('?cityrough=off', lowPower)).toBeNull();
+		}
 	});
 
 	it('reads the noise once on a low-power device, twice elsewhere', () => {
-		const lite = (low: boolean) => roughDefines(pickCityRough('?cityrough=worn', low)!);
+		const lite = (low: boolean) => roughDefines(pickCityRough('', low)!);
 		expect(lite(true)).toContain('#define ROUGH_LITE');
 		expect(lite(false)).not.toContain('#define ROUGH_LITE');
 	});
 
-	it('is in the street’s shader only, and in none with Today', () => {
+	it('is in the street’s shader only, and in none when off', () => {
 		const scene = new Scene(new NullEngine());
-		const rough = pickCityRough('?cityrough=sheen', false)!;
+		const rough = pickCityRough('', false)!;
 		const defines = (on: boolean, shaded: boolean) =>
 			cityMaterial(scene, 'm', on ? { ...CITY_LOOK, rough } : CITY_LOOK, { shaded }).options
 				.defines;
