@@ -173,8 +173,9 @@ function toSegment(p: Vec3, a: Vec3, b: Vec3): number {
 function clear(from: Vec3, way: Vec3, run: number, radius: number): boolean {
 	const { breach, wayIn } = NEW_SDF1_LAYOUT;
 	const line = [...wayIn, breach.center];
-	const steps = Math.ceil(run / 5);
-	for (let i = 0; i <= steps; i++) {
+	// The far end first: it is what fails the most, and the rest is then not looked at.
+	const steps = Math.ceil(run / 10);
+	for (let i = steps; i >= 0; i--) {
 		const p = add(from, scale(way, (run * i) / steps));
 		const off = sub(p, breach.center);
 		const out = dot(off, breach.normal);
