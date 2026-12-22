@@ -33,6 +33,7 @@ import { STOP_WORD, STROKE_HALF } from './stopWord';
 import { CONTACT_DECL, shade, SHADOW_DECL, type ShadeMode } from './shadowShader';
 import { COVER_AT, COVER_DECL, COVER_HAZE } from './cover';
 import { GLINT_GLSL, GLINT_RGB, INK_GLSL } from './sheen';
+import { WARM_GLSL, WARM_HAZE, WARM_WINDOWS } from './cityLights';
 import { ROUGH_DECL, ROUGH_READ, ROUGH_SHADE } from './roughness';
 
 /** GLSL float literal. */
@@ -490,6 +491,7 @@ ${UNDER_SLANT_GLSL}
 ${SHIP_DIP}
 ${INK_GLSL}
 ${GLINT_GLSL}
+${WARM_GLSL}
 ${ROUGH_DECL}
 
 void main() {
@@ -710,6 +712,8 @@ ${ROUGH_SHADE}
 	// Glass catches the ceiling's lights in hard steps (#2249), after the bands so a lit step stays lit.
 	color = mix(color, ${GLINT_RGB}, glass * glint);
 #endif
+	// City lights (#2443, cityLights.ts): the lit windows, unshaded.
+${WARM_WINDOWS}
 
 	// Ink: a dark line round every face, so many pixels wide wherever it is.
 	if (!noInk && vFace.x > 0.0 && vFace.y > 0.0) {
@@ -733,6 +737,7 @@ ${ROUGH_SHADE}
 	// Selective bloom (#2248): a ceiling light cuts through the haze and burns white.
 	h *= 1.0 - atmos.z * glow;
 	color = mix(color, LAMP_BURN, atmos.z * glow);
+${WARM_HAZE}
 ${COVER_HAZE}
 	gl_FragColor = vec4(mix(color, hz, h), 1.0);
 }`;

@@ -33,6 +33,7 @@ import { CAR_WRECK } from '../../core/city/breakables';
 import { SIGNALS } from '../../core/city/signals';
 import { LIVERY_GLSL } from './pilotLivery';
 import { GLINT_GLSL, GLINT_RGB, INK_GLSL } from './sheen';
+import { LAMP_WARM, WARM_THROUGH } from './cityLights';
 
 /** `mode` (#334, the Options toggle) adds the foot's contact shading, and 'full' the cast shadows; 'off' is the shader as it was. */
 export const propVertex = (mode: ShadeMode): string => /* glsl */ `
@@ -285,6 +286,10 @@ void main() {
 		}
 	}
 #endif
+	// City lights (#2443, cityLights.ts): a street lamp's lit head, warm; one that is out is banded by now.
+#ifdef WARM_LAMP
+	if (banded < 0.5) albedo = ${vec3(LAMP_WARM)};
+#endif
 	vec3 color = albedo;
 	// Under a roof (#1085, cover.ts): the roof's own light, never the sun's.
 ${COVER_AT}
@@ -327,6 +332,9 @@ ${COVER_AT}
 	edge *= ink.x * (1.0 - smoothstep(ink.z * 0.4, ink.z, far));
 	color = mix(color, inked(color, far), edge);
 	float h = smoothstep(hazeRange.x, hazeRange.y, far) * hazeRange.z;
+#ifdef WARM_LAMP
+	if (banded < 0.5) h *= 1.0 - ${WARM_THROUGH.toFixed(2)};
+#endif
 ${COVER_HAZE}
 #ifdef GLASS
 	gl_FragColor = vec4(mix(color, hz, h), ${GLASS_ALPHA.toFixed(2)});

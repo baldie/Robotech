@@ -33,6 +33,7 @@ import {
 	roofTop,
 	roofVertices
 } from '../../core/city/carPaint';
+import { isStreetLamp } from '../../core/city/blackout';
 import type { Placement } from '../../core/city/dressing';
 import {
 	kitOverlay,
@@ -333,7 +334,8 @@ export function propMaterial(
 	shaded = false,
 	charred = false,
 	glass = false,
-	carRoof = false
+	carRoof = false,
+	warmLamp = false
 ): ShaderMaterial {
 	const rig = shaded ? rigOf(scene) : null;
 	const mode = rig?.mode ?? 'off';
@@ -362,7 +364,9 @@ export function propMaterial(
 				// A car's up-facing paint glints (#2415); other tinted kits (building trim) never.
 				...(carRoof ? ['#define CAR_ROOF'] : []),
 				// City outlines and Glass and metal glints (#2249).
-				...sheenDefines(look)
+				...sheenDefines(look),
+				// City lights (#2443): a street lamp's head burns warm.
+				...(warmLamp ? ['#define WARM_LAMP'] : [])
 			],
 			uniforms: [
 				'world',
@@ -618,7 +622,8 @@ export class InstanceSet {
 					!!chars,
 					!!glass,
 					isCarItem(drawn),
-					OVERLAY_OF[kitOverlay(drawn) ?? (source.rests ? 'flat' : 'none')]
+					OVERLAY_OF[kitOverlay(drawn) ?? (source.rests ? 'flat' : 'none')],
+					!!options.look.lights && isStreetLamp(item)
 				);
 				this.materials.add(material);
 				m.material = material;
@@ -922,11 +927,12 @@ function sharedMaterial(
 	charred: boolean,
 	glass: boolean,
 	carRoof: boolean,
-	overlay: OverlayKind | null = null
+	overlay: OverlayKind | null = null,
+	warmLamp = false
 ): ShaderMaterial {
 	let lookId = lookIds.get(look);
 	if (lookId === undefined) lookIds.set(look, (lookId = nextLook++));
-	const key = `${map.uniqueId}|${lookId}|${reach}|${near}|${+slotTint}|${+shaded}|${+charred}|${+glass}|${+carRoof}|${overlay ?? ''}`;
+	const key = `${map.uniqueId}|${lookId}|${reach}|${near}|${+slotTint}|${+shaded}|${+charred}|${+glass}|${+carRoof}|${overlay ?? ''}|${+warmLamp}`;
 	let byKey = sharedMaterials.get(scene);
 	if (!byKey) sharedMaterials.set(scene, (byKey = new Map()));
 	let shared = byKey.get(key);
@@ -942,7 +948,8 @@ function sharedMaterial(
 			shaded,
 			charred,
 			glass,
-			carRoof
+			carRoof,
+			warmLamp
 		);
 		// Floor tiles and paper-thin pieces in front of what they lie on, at any range (#1515).
 		if (overlay) coplanar(material, overlay);

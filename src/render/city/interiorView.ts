@@ -9,11 +9,12 @@ import type { Scene } from '@babylonjs/core/scene';
 import type { Interior } from '../../core/city/interior';
 import type { Building } from '../../core/city/layout';
 import { cityMaterial, hasGeometry, toMesh } from './index';
-import { buildInterior, LIGHT_VERTICES, type InteriorGeometry } from './interior';
+import { buildInterior, LIGHT_VERTICES, WARM_STEP, type InteriorGeometry } from './interior';
 import { P } from './geometry';
 import type { LightState } from '../../core/city/ceilingLights';
 import type { CityLook } from './looks';
 import { SHOP_GLASS } from './shader';
+import { WARM_DEFINE, WARM_THROUGH, WARM_TONE_GLSL } from './cityLights';
 import { furnishInterior } from '../../core/city/furnish';
 import { furnishView } from './furnishView';
 import { officeView } from './officeView';
@@ -55,7 +56,10 @@ export const PANE_LOOK = {
 	edge: 0.85,
 	reflect: 0.6,
 	/** How sharply the reflection rises toward the slant (Schlick's 5 is a real pane's; lower reads from further round). */
-	power: 3
+	power: 3,
+	/** A lit window (#2443): how much of the pane is its light, and how opaque it is at least, the room still showing. */
+	warm: 0.85,
+	warmAlpha: 0.72
 } as const;
 
 /** The CPU's copy of PANE_FRAGMENT's street opacity, before the glint: `cosine` of the eye's angle off the pane's normal. */
@@ -74,6 +78,10 @@ attribute vec3 normal;
 attribute vec2 uv;
 attribute vec4 color;
 attribute vec4 face;
+#ifdef WARM
+attribute vec2 uv2;
+varying float vWarm;
+#endif
 uniform mat4 world;
 uniform mat4 viewProjection;
 varying vec3 vPos;
@@ -89,6 +97,9 @@ void main() {
 	vUV = uv;
 	vColor = color.rgb;
 	vFace = face;
+#ifdef WARM
+	vWarm = uv2.y;
+#endif
 	gl_Position = viewProjection * p;
 }`;
 
@@ -106,6 +117,10 @@ uniform vec3 curtainTint;
 uniform vec3 shopTint;
 uniform vec3 haze;
 uniform vec3 hazeRange;
+#ifdef WARM
+varying float vWarm;
+${WARM_TONE_GLSL}
+#endif
 void main() {
 	vec3 n = normalize(vNormal);
 	vec3 toEye = eye - vPos;
@@ -131,6 +146,15 @@ void main() {
 	c = mix(c, vec3(0.92, 0.97, 1.0), 0.55 * glint);
 	float a = mix(${glsl(PANE_LOOK.street)}, ${glsl(PANE_LOOK.edge)}, fresnel) + 0.3 * glint;
 	float h = smoothstep(hazeRange.x, hazeRange.y, d) * hazeRange.z;
+#ifdef WARM
+	// City lights (#2443): lit as the facade's own window is (interior.ts, WARM_STEP a tone).
+	float lit = floor(vWarm / ${glsl(WARM_STEP)} + 0.5);
+	if (lit > 0.5) {
+		c = mix(c, warmTone(lit - 1.0), ${glsl(PANE_LOOK.warm)});
+		a = max(a, ${glsl(PANE_LOOK.warmAlpha)});
+		h *= 1.0 - ${glsl(WARM_THROUGH)};
+	}
+#endif
 	gl_FragColor = vec4(mix(c, haze, h), clamp(a, 0.0, 1.0));
 }`;
 
@@ -164,6 +188,7 @@ export function createInteriorView(
 		options.geometry ??
 		buildInterior(inside, building, {
 			palette: look.palette,
+			lights: look.lights,
 			leaves: options.leaves ?? true
 		});
 	const material = cityMaterial(scene, `Interior ${inside.id}`, look);
@@ -188,7 +213,8 @@ export function createInteriorView(
 			scene,
 			{ vertexSource: PANE_VERTEX, fragmentSource: PANE_FRAGMENT },
 			{
-				attributes: ['position', 'normal', 'uv', 'color', 'face'],
+				attributes: ['position', 'normal', 'uv', 'color', 'face', ...(look.lights ? ['uv2'] : [])],
+				defines: look.lights ? [WARM_DEFINE] : [],
 				uniforms: [
 					'world',
 					'viewProjection',
