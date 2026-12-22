@@ -1,12 +1,19 @@
 import type { Lead } from '../../core/guide/lead';
+import type { Generation } from '../../core/guide/regultLab';
 import type { RoamTrace } from '../../core/guide/roam';
 import { shieldFraction } from '../../core/collision/shield';
 import { FOE_SHIELDS } from '../../core/combat/foeShield';
 import { STEP_MS } from '../../core/loop';
 import { leadAlive } from '../../core/guide/lead';
-import { evidenceLine, evidenceOf, type GaveUp } from './labReadout';
+import { evidenceLine, evidenceOf, followLead, type GaveUp, type LeadTrack } from './labReadout';
 
-function sample(ms: number, foe: Lead, trace: RoamTrace | null, gaveUp: GaveUp | null) {
+function sample(
+	ms: number,
+	foe: Lead,
+	trace: RoamTrace | null,
+	gaveUp: GaveUp | null,
+	lostMs: number | null
+) {
 	const r = foe.roam!;
 	return {
 		ms,
@@ -22,7 +29,7 @@ function sample(ms: number, foe: Lead, trace: RoamTrace | null, gaveUp: GaveUp |
 		perception: r.alert?.state,
 		sees: r.alert?.sees,
 		lastEvidence: r.alert?.at,
-		evidence: evidenceOf(r),
+		evidence: evidenceOf(r, lostMs),
 		gaveUp,
 		baseline: r.brain.action,
 		scores: r.brain.scores,
@@ -43,7 +50,11 @@ export function recorder() {
 	let id: number | undefined,
 		pending: RoamTrace | null = null,
 		last: Frame | undefined,
-		gaveUp: GaveUp | null = null;
+		gaveUp: GaveUp | null = null,
+		drives: Generation | undefined,
+		lastMs: number | undefined;
+	/** Every pod's lead, by id, so one picked in mid-search says how it began too (#2498). */
+	let leads = new Map<number, LeadTrack>();
 	let frames: Frame[] = [],
 		next = 0;
 	function select(value?: number) {
@@ -65,15 +76,26 @@ export function recorder() {
 		observe(foeId: number | undefined, trace: RoamTrace) {
 			if (foeId !== undefined && foeId === id) pending = trace;
 		},
-		tick(ms: number, foes: readonly (Lead | null)[]) {
+		/** One fixed step. `generation`: what drives the pod on trial; a switch drops the old one's give-up (#2498). */
+		tick(ms: number, foes: readonly (Lead | null)[], generation?: Generation) {
 			if (last && ms < last.ms) select();
+			if (generation !== drives) gaveUp = null;
+			drives = generation;
+			if (ms !== lastMs) {
+				const was = lastMs !== undefined && ms > lastMs ? leads : null;
+				leads = new Map();
+				for (const f of foes)
+					if (f?.id !== undefined && f.roam?.alert)
+						leads.set(f.id, followLead(was?.get(f.id), f.roam.alert, STEP_MS));
+				lastMs = ms;
+			}
 			if (id === undefined) id = foes.find((f) => leadAlive(f) && f.roam && f.id !== undefined)?.id;
 			const f = selected(foes);
 			if (f && id !== undefined && last?.ms !== ms) {
 				// One step long, so it is kept: a frame can show several steps.
 				const d = pending?.proposal;
 				if (d?.gaveUp) gaveUp = { ms, afterMs: d.lostMs ?? 0 };
-				last = sample(ms, f, pending, gaveUp);
+				last = sample(ms, f, pending, gaveUp, leads.get(id)?.lostMs ?? null);
 				frames[next] = last;
 				next = (next + 1) % capacity;
 			}

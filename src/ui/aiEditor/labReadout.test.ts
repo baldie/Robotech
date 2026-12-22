@@ -155,16 +155,21 @@ describe('the readout’s words (#2100)', () => {
 /** The same pod after an ordinary loss: seen in the street, then gone with no sound and no way in watched. */
 function loseIt(
 	trial: Trial | null,
-	{ ms = 12000, soundAt = Infinity }: { ms?: number; soundAt?: number } = {}
+	{
+		ms = 12000,
+		soundAt = Infinity,
+		pickAt = 0
+	}: { ms?: number; soundAt?: number; pickAt?: number } = {}
 ) {
 	const e = encounters(7)[2]!;
 	const log = recorder();
 	let lead: Lead = { ...e.lead, id: 1 };
-	log.select(1);
+	log.select(pickAt ? 2 : 1);
 	const rules = { ...e.rules, lab: trial && experimentOf(trial, () => []), observe: log.observe };
 	const from = e.pts.outside!;
 	const gone = { x: from.x, y: 1, z: from.z + 5000 };
 	for (let t = 0; t < ms; t += STEP_MS) {
+		if (pickAt && t >= pickAt && log.id() !== 1) log.select(1);
 		const sound = t >= soundAt && t < soundAt + STEP_MS;
 		const quarry = {
 			position: t < 2000 ? from : gone,
@@ -191,6 +196,14 @@ describe('three wrong lines (#2498)', () => {
 			for (let k = 1; k < lost.length; k++)
 				expect(lost[k]!.evidence!.ms - lost[k - 1]!.evidence!.ms, g).toBeCloseTo(STEP_MS, 6);
 		}
+	});
+
+	it('says so of a pod picked in mid-fade too', () => {
+		const all = loseIt(null);
+		const pickAt = all.find((f) => f.perception === 'heard')!.ms + 1000;
+		const picked = loseIt(null, { pickAt });
+		expect(picked[0]!.evidence?.kind).toBe('lost sight of it');
+		expect(picked[0]!.evidence).toEqual(all.find((f) => f.ms === picked[0]!.ms)!.evidence);
 	});
 
 	it('says "heard something", from 0, once a real sound takes over the fade', () => {
