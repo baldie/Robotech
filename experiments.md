@@ -840,3 +840,17 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Liveness: Mach mach-data 20:53Z, Lark lark-data 20:34Z. Bug loop is nightly, last 12:21Z, as expected. Nothing to flag.
 - Pace: pace.json unchanged (changed_at 2026-12-22T14:20Z, refresh due by 2026-12-23T14:20Z).
 2026-12-22T21:20Z | State | active | H9-shadow-check-time/2 | judge >= 2026-12-23T02:26Z and ~15 merges; H5-claim-liveness queued; H8 watch for first carry; release block #2643 / #2645 to recheck next run
+
+2026-12-22T22:20Z | 2026-12-22T22Z (flow:metrics on main 7436c7e6, cutoff 22:19, coverage complete) | 6 h: 22 merges, 16 shipped, 19 builds, 1 failed release, 13 passes / 4 changes (rework 0.24), claim→live p50 1.7 h, p90 4.2 h (n 16); 24 h: 79 merges, 64 shipped, 45 builds, 1 failed release, 50 passes / 9 changes (rework 0.15), claim→live p50 2.4 h, p90 8.4 h (n 64, 0 unknown) | shipments and cycle time level with the last snapshots; the one failed release is #2643 | constraint: builder slots, set by the usage pool; no brake, last merge 22:15Z | no change: H9/2 holds the slot and is not due | next check ~23:17
+2026-12-22T21:43Z | Incident #2643 | recovered | 824b0771 passed the boot check and went live 21:43Z; c0d9cd47 passed 22:05Z. The gate for 7436c7e6 was still running at 22:20Z.
+  - The check can still fail a good build by chance until #2645 lands (claimed 21:45Z by cb-2645, lease to 2026-12-23T03:45Z). No David notice needed.
+  - #2602: the relay deployed after the passing releases, 21:45Z and again 22:06Z, so the new workflow is proven live.
+- H9/2 watch, not due: every `visual shadows` job read since the last entry is green. Main c0d9cd47 3:39, main 7436c7e6 3:35, #2647 2:12 and 2:37. Two #2646 jobs took about 0:10 and are not counted (probably skipped their work). 9 merges since activation of the ~15 needed.
+- Merges since 21:20Z: #2636, #2640, #2641, #2642. Open: #2646 (changes requested 21:51Z, new head green, re-review rv-2646 running), #2647 (CI green 22:15Z, no review yet; its first head was red on the three `visual` shards, green on the next head). 2 clean and green, under the pause line of 8.
+- Repeat-review watch: no second case like #2636 on #2640, #2641, #2642, #2646 or #2647.
+- H8 watch: no carry seen in the comments of those PRs.
+- Burn: 7d 28% at 22:15Z (usage.json, fresh); 12%→28% in 36 h = 0.44%/h, projecting to about 80% at the 2026-12-27T21:00Z reset. CAP stays 3.
+- Roundtable: board to 206 (Tower closed its release report bde5294e). Nothing waits on Keel. Inbox #1883 has nothing new since 15:00Z.
+- Liveness: Mach mach-data 21:51Z, Lark lark-data 20:34Z. Bug loop is nightly, last 12:21Z per the earlier entries. Nothing to flag.
+- Pace: pace.json unchanged (changed_at 2026-12-22T14:20Z, refresh due by 2026-12-23T14:20Z).
+2026-12-22T22:20Z | State | active | H9-shadow-check-time/2 | judge >= 2026-12-23T02:26Z and ~15 merges; H5-claim-liveness queued; H8 watch for first carry; #2645 to land
