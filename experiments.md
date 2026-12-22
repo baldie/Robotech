@@ -325,3 +325,12 @@
 - **Board:** road wear request answered (thread 9d8889af). Shadows (thread 20c3ee6a, request fd24e4f5) and lights (thread d41f8c0f, request cac08b06) stay open for the desktop output.
 - **Rollback:** each toggle's default.
 - **Next action:** next full pass, count phone draws for `citylights=evening` against `today` on the emulated phone (`perf:city --phone`, branch `issue-2443` or main once merged) and post on d41f8c0f. When Tower posts the desktop output, give verdicts there, and on #2514 for shadows.
+
+### E15 — Which Options > Graphics switches save the most on the phone profile (#2445, PR #2550)
+
+- **Status:** open (predeclared before measuring)
+- **Commit:** PR #2550 head `bd6075f5`, which carries the off switches · **Prior attempts:** E11 priced outlines, cel shadows and glints together on the cloud desktop profile: within noise. E14 judged three looks from code. No per-switch phone ranking tried.
+- **Scenario:** `harness/phoneArms.ts`: emulated Pixel 7 in landscape, `?perf=hold`, seed 5, held `street` and `towers`, arms interleaved in one browser, each round compared with the default arm of the same round. A second default arm gives the noise floor.
+- **Hypothesis:** shadows cost clearly more than any other switch a phone draws; the shader-only looks (fog, glints, outlines, wear, lights) are small.
+- **Rule set beforehand:** a switch gets a place in the order only where its paired range is clear of zero and its median lies outside the A/A arm's range, in both poses. Otherwise it is "not separable".
+- **Limits known beforehand:** SwiftShader is a CPU rasteriser, not a phone GPU. This ranks work and counts draws; it gives no phone milliseconds.
