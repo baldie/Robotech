@@ -862,6 +862,158 @@
 		}
 	},
 	{
+		"id": "deckgear",
+		"source": "assets/private/eh98/LowPolyKitbashKit_Blender_GLB_FBX_OBJ/LowPolyKitbashKit/GLB/",
+		"private": true,
+		"sourceHash": "f2eaf50a0c96e8a0",
+		"configHash": "8c6236c6a618ea36",
+		"outputs": [
+			"license.txt"
+		],
+		"bytes": 484,
+		"sourceTriangles": 3900,
+		"triangles": 3900,
+		"primitives": 15,
+		"items": [
+			{
+				"id": "plate",
+				"triangles": 24,
+				"size": [
+					1,
+					0.12,
+					1
+				]
+			},
+			{
+				"id": "vented",
+				"triangles": 128,
+				"size": [
+					1,
+					0.043,
+					1
+				]
+			},
+			{
+				"id": "tank",
+				"triangles": 468,
+				"size": [
+					0.6,
+					0.278,
+					0.256
+				]
+			},
+			{
+				"id": "canister",
+				"triangles": 320,
+				"size": [
+					0.14,
+					0.5,
+					0.14
+				]
+			},
+			{
+				"id": "mushroom",
+				"triangles": 228,
+				"size": [
+					0.26,
+					0.2,
+					0.26
+				]
+			},
+			{
+				"id": "scoop",
+				"triangles": 24,
+				"size": [
+					0.453,
+					0.12,
+					0.3
+				]
+			},
+			{
+				"id": "fan",
+				"triangles": 312,
+				"size": [
+					0.4,
+					0.09,
+					0.4
+				]
+			},
+			{
+				"id": "heatsink",
+				"triangles": 440,
+				"size": [
+					0.4,
+					0.14,
+					0.3
+				]
+			},
+			{
+				"id": "dish",
+				"triangles": 376,
+				"size": [
+					0.6,
+					0.39,
+					0.6
+				]
+			},
+			{
+				"id": "mast",
+				"triangles": 520,
+				"size": [
+					0.181,
+					0.604,
+					0.114
+				]
+			},
+			{
+				"id": "radar",
+				"triangles": 204,
+				"size": [
+					0.5,
+					0.28,
+					0.12
+				]
+			},
+			{
+				"id": "greeble",
+				"triangles": 220,
+				"size": [
+					0.4,
+					0.14,
+					0.3
+				]
+			},
+			{
+				"id": "stack",
+				"triangles": 176,
+				"size": [
+					0.3,
+					0.17,
+					0.24
+				]
+			},
+			{
+				"id": "pipes",
+				"triangles": 404,
+				"size": [
+					0.36,
+					0.128,
+					0.14
+				]
+			},
+			{
+				"id": "light",
+				"triangles": 56,
+				"size": [
+					0.4,
+					0.042,
+					0.08
+				]
+			}
+		],
+		"sealed": true
+	},
+	{
 		"id": "depotstores",
 		"source": "assets/private/eh98/",
 		"private": true,

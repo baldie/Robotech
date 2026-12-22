@@ -44,7 +44,8 @@ export const KIT_IDS = [
 	'openprefabs',
 	'parkedvf1',
 	'torrak',
-	'storeconsole'
+	'storeconsole',
+	'deckgear'
 ] as const;
 
 export type KitId = (typeof KIT_IDS)[number];
@@ -99,9 +100,6 @@ export const STRIKE_KITS: readonly KitId[] = ['destroid'];
  */
 export const FOE_KITS: readonly KitId[] = ['queadluun', 'torrak'];
 
-/** Stub (#2457). */
-export const SPACE_KITS: readonly KitId[] = [];
-
 /**
  * Kits shipped sealed (#632, core/sealed.ts): their licence forbids any form a
  * player could extract, so the game fetches an encrypted blob and opens it in
@@ -129,7 +127,8 @@ export const SEALED_KITS: readonly KitId[] = [
 	'towers',
 	'venue',
 	'openprefabs',
-	'storeconsole'
+	'storeconsole',
+	'deckgear'
 ];
 
 /**
@@ -374,6 +373,33 @@ export const HOLD_JOIN_ITEMS = [
 	'pipe'
 ] as const;
 export type HoldJoinItem = (typeof HOLD_JOIN_ITEMS)[number];
+
+/**
+ * The hardware on the Prometheus's flight deck (#2457, core/deckGear): the
+ * `deckgear` kit's items, cut from EH98's Hard-Surface Kitbash. Hand sized in
+ * the pack, so they stand on the deck 14 to 50 times over.
+ */
+export const DECK_GEAR_ITEMS = [
+	'plate',
+	'vented',
+	'tank',
+	'canister',
+	'mushroom',
+	'scoop',
+	'fan',
+	'heatsink',
+	'dish',
+	'mast',
+	'radar',
+	'greeble',
+	'stack',
+	'pipes',
+	'light'
+] as const;
+export type DeckGearItem = (typeof DECK_GEAR_ITEMS)[number];
+
+/** Kits the space run draws, never the city: outside the street's fetch and its budget. */
+export const SPACE_KITS: readonly KitId[] = ['deckgear'];
 
 /**
  * The UN Spacy stores round each depot's blockhouse (#1213, core/city/depotStores):
@@ -829,6 +855,22 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 	'checkposts/sign': [1.6, 2.1, 0.084],
 	'checkposts/sign.far': [1.6, 2.1, 0.067],
 	// The hold's join (#1217): the packs' own sizes, as baked; placed 3 to 8 times over.
+	// The Prometheus's deck hardware (#2457).
+	'deckgear/plate': [1, 0.12, 1],
+	'deckgear/vented': [1, 0.043, 1],
+	'deckgear/tank': [0.6, 0.278, 0.256],
+	'deckgear/canister': [0.14, 0.5, 0.14],
+	'deckgear/mushroom': [0.26, 0.2, 0.26],
+	'deckgear/scoop': [0.453, 0.12, 0.3],
+	'deckgear/fan': [0.4, 0.09, 0.4],
+	'deckgear/heatsink': [0.4, 0.14, 0.3],
+	'deckgear/dish': [0.6, 0.39, 0.6],
+	'deckgear/mast': [0.181, 0.604, 0.114],
+	'deckgear/radar': [0.5, 0.28, 0.12],
+	'deckgear/greeble': [0.4, 0.14, 0.3],
+	'deckgear/stack': [0.3, 0.17, 0.24],
+	'deckgear/pipes': [0.36, 0.128, 0.14],
+	'deckgear/light': [0.4, 0.042, 0.08],
 	'holdjoin/plate': [1, 0.12, 1],
 	'holdjoin/plate-b': [1, 0.151, 0.9],
 	'holdjoin/plate-vented': [1, 0.043, 1],
@@ -1267,6 +1309,22 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'checkposts/gate.far': 394,
 	'checkposts/sign': 1496,
 	'checkposts/sign.far': 100,
+	// The Prometheus's deck hardware (#2457).
+	'deckgear/plate': 24,
+	'deckgear/vented': 128,
+	'deckgear/tank': 468,
+	'deckgear/canister': 320,
+	'deckgear/mushroom': 228,
+	'deckgear/scoop': 24,
+	'deckgear/fan': 312,
+	'deckgear/heatsink': 440,
+	'deckgear/dish': 376,
+	'deckgear/mast': 520,
+	'deckgear/radar': 204,
+	'deckgear/greeble': 220,
+	'deckgear/stack': 176,
+	'deckgear/pipes': 404,
+	'deckgear/light': 56,
 	// The hold's join (#1217).
 	'holdjoin/plate': 24,
 	'holdjoin/plate-b': 148,

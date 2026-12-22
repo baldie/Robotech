@@ -26,13 +26,14 @@ export interface ShudderTuning {
  * Taste call (pacing): every value is a guess. A graze shakes 0.25 m when it
  * scrapes and up to 2 m when it hits; the kick sits between, and the rumble at
  * a scrape's level. The rumble's decay brings it under the graze shake's REST
- * by the handover, so the shake ends without a visible cut.
+ * by the handover, so the shake ends without a visible cut (longer since the
+ * run did, #2457).
  */
 export const defaultShudder: ShudderTuning = {
 	jolt: 0.9,
 	joltDecay: 0.05,
 	rumble: 0.25,
-	rumbleDecay: 1.25,
+	rumbleDecay: 1.65,
 	reducedMotion: 0.25
 };
 
