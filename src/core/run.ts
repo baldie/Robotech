@@ -1199,6 +1199,16 @@ export interface Run {
 	 * shopfronts, and the protoculture out on the rubble. Absent: all whole.
 	 */
 	readonly ruins?: Ruined;
+	/** The world's other players, as this one meets them (#2427, core/players); absent alone. */
+	readonly others?: Others;
+}
+
+/** What a step needs of the players it is not stepping (#2427). */
+export interface Others {
+	/** The soles of each one on foot, in no car and on no classic tram ride: they hold a train's doors too. */
+	readonly onFoot: readonly Vec3[];
+	/** The racks (by building) whose kit is in one of their hands (#925). */
+	readonly racks: readonly number[];
 }
 
 /**

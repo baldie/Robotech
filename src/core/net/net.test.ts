@@ -12,6 +12,7 @@ import type { InputIntent } from '../input/intent';
 import { defaultMissionTuning } from '../mission/sequencer';
 import { defaultShieldTuning } from '../collision/shield';
 import { pickDeath } from '../death/death';
+import { seatOf, SOLO } from '../players/world';
 import {
 	countdownLeft,
 	createRun,
@@ -655,6 +656,18 @@ describe('a new run is a start the server builds (#835, no-amends 2)', () => {
 		run = client.step(run, device().input, r).run;
 		run = client.act(run, { kind: 'suspend' }, r);
 		expect(run).toBe(server.run);
+	});
+
+	it('what the server keeps is a world with one player, and the run is that player’s view (#2427)', () => {
+		const r = rules();
+		const server = createLocalServer();
+		const client = createNetClient(createLoopback(server));
+		let run = client.start(DECK, r);
+		expect(Object.keys(server.world?.players ?? {})).toEqual([SOLO]);
+		for (let t = 0; t < 30; t++) run = client.step(run, device().input, r).run;
+		expect(server.world!.clock).toBe(run.clock);
+		expect(Object.values(server.world!.machines).map((m) => m.craft)).toEqual([run.craft]);
+		expect(seatOf(server.world!, SOLO)).toEqual(run);
 	});
 
 	it('a start needs the rules first, and a stage the run cannot take leaves it as it was', () => {

@@ -421,7 +421,8 @@ export function createPageCars(): PageCars {
 	const seated = (drive: Drive, e: PageEntry): MovedCar | null => {
 		if (e[drive.seat] !== null) return movedCar(drive.id, e.car, e);
 		if (drive.seat === 'driver') return null;
-		const driver = e.driver ?? drive.drivenBy;
+		// This page's shared cars name a driver by seat id (`MovedCar.drivenBy`).
+		const driver = e.driver ?? (drive.drivenBy as SeatId | undefined);
 		if (driver === undefined) {
 			// Let go already, and only now told how it was left (#2574: the first word was lost): put there once.
 			if (e.left && !caughtUp(packCar(e.car.key, drive), e.car))

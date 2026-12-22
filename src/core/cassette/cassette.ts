@@ -221,6 +221,8 @@ export interface Cassette {
 	readonly on: number | null;
 	/** The record store the disc out came from (its index), so it goes home to that shelf (#924); null with none out. */
 	readonly from: number | null;
+	/** `carried` in another player's hand (#2427): their id. Absent: this one's own, or nobody's. */
+	readonly heldBy?: string;
 }
 
 /**

@@ -226,6 +226,8 @@ export interface Beacon {
 	 * A hold begun anywhere else (off the roof, on the pick-up) never does.
 	 */
 	readonly pressed?: true;
+	/** `carried` in another player's hand (#2427): their id. Absent: this one's own, or nobody's. */
+	readonly heldBy?: string;
 }
 
 export function createBeacon(): Beacon {

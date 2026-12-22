@@ -5,6 +5,7 @@
  *
  * Slice 1 runs it on the page's thread (core/net/transport `createLoopback`).
  */
+import type { World } from '../players/world';
 import { stepRun, type Run, type RunRules } from '../run';
 import { applyAct } from './acts';
 import { startRun } from './start';
@@ -24,6 +25,8 @@ export interface LocalServer {
 	receive(message: ClientMessage | LocalSync): ServerMessage | null;
 	/** The run as the server holds it, null until the first `start`. */
 	readonly run: Run | null;
+	/** The world it steps (#2427), null until the first `start`. */
+	readonly world: World | null;
 	readonly rules: RunRules | null;
 	/** The presses latched that no step has read yet. */
 	readonly latched: readonly Press[];
@@ -86,6 +89,9 @@ export function createLocalServer(options: ServerOptions = {}): LocalServer {
 		},
 		get run() {
 			return run;
+		},
+		get world() {
+			return null;
 		},
 		get rules() {
 			return rules;

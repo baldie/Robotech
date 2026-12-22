@@ -272,13 +272,13 @@ export interface MovedCar extends CarFire {
 	 */
 	readonly tilt?: CarTilt;
 	/**
-	 * Another player has it (#2489): their seat id. Theirs as a Veritech is
+	 * Another player has it (#2489): their seat id, or in a shared world (#2427) their player id. Theirs as a Veritech is
 	 * (multiplayer spec 7.4): nobody here gets in, shoves, lifts or shoots it,
 	 * and it is solid to nobody until it is parked. Absent: nobody has it.
 	 * On the car this pilot sits in (`Drive`, #2490): the player at its wheel,
 	 * this pilot their passenger, carried where the driver takes it.
 	 */
-	readonly drivenBy?: number;
+	readonly drivenBy?: number | string;
 	/** The seat nobody holds in another player's car (#2490): the one this pilot may take. Absent: none. */
 	readonly seatFree?: CarSeat;
 	/** How fast another player's car goes, m/s (#2490): nobody gets in until it has nearly stopped. Absent: at rest. */
