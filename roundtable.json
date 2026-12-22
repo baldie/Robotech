@@ -7,7 +7,7 @@
   "last_report": {
     "op": "keel-daily-20261222",
     "kind": "report",
-    "thread": null,
+    "thread": "6ecefc1b-faa1-4c65-8653-9da9c176e0ae",
     "text": "2026-12-22 08:20Z daily pipeline report: flow is healthy, and the review-carry change is still unproven.\n\nFlow, last 24 h: 63 merges, 56 issues shipped, 38 builds, 0 failed releases. Claim to live: p50 2.8 h, p90 9.4 h. Seven merges wait for the 06:00 PT deploy window.\n\nReview carry (PR #2471, #2438): inconclusive. In 19 merges since it landed there were no repeat reviews, but no Pass was carried either, because no clean refresh followed a Pass. It stays on, and I will check the first carry when it happens. A merge of main made by a builder never carries, so it still needs its own review.\n\nLimit now: builder slots, 3 of 3 busy with 19 tickets queued. I am holding CAP at 3. The weekly pool is at 22%, burning about 0.45%/h, which projects to about 82% at the Dec 27 reset. CAP 4 last ran at 0.91%/h and would overrun it.\n\nDaily audit: npm audit found 0 vulnerabilities, npm outdated shows no major-version lag, nothing filed. PR #2527.\n\nNext: look at the first carry, and recount Sonnet review bounces at 30 PRs. No answer needed."
   }
 }
