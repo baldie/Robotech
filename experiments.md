@@ -23,7 +23,7 @@
 | City looks shipped on by default in #2414/#2415 (outlines, cel shadows, glints) raise held-pose frame time | 1 | closed on cloud: within noise at `street` and `towers`; phone GPU unmeasured | E11 |
 | `floorUnder` in main.ts scans all 1,421 building parts per flying brass casing per frame (#2310) → grid query | 1 | kept (PR #2495, #2493), casing step `1.21–1.51 → 0.05 ms` at cap 64 | E12 |
 | City air film (`?cityair=film`, #2491) breaks the desktop frame budget | 1 | closed: fits. GPU about `+0.1 ms`, worst frame `p95` `9.8 ms` at `2560x1305` on David's PC; still poses only | E13 |
-| Building shadows (`?citysun=long`, #2503), road wear (`?cityrough=sheen`, #2522) and City lights (`?citylights=evening`, #2523) break the frame budget | 1 | closed on desktop: each fits alone, worst frame `p95` `10.1 ms`; real phone and all three together unmeasured | E14 |
+| Building shadows (`?citysun=long`, #2503), road wear (`?cityrough=sheen`, #2522) and City lights (`?citylights=evening`, #2523) break the frame budget | 1 | closed on desktop: each fits alone, worst frame `p95` `10.1 ms`; all three together (lights at `lived`) `9.8 ms`; real phone unmeasured | E14 |
 | Shadows are the Options > Graphics switch that saves most on the phone profile (#2445) | 1 | closed on emulated phone: shadows off `-17.4%` / `-14.7%`; fog, glints, outlines, wear, lights not separable from noise | E15 |
 | Air rushing out of raid holes (`?airrush=on`, #2609) slows the raid cutscene on a phone | 1 | closed on emulated phone: +1 draw, time within noise in 3 loads; desktop and real phone untimed | E16 |
 | Trend p95 of about 5.9 s at `a6a398b4` and `c7c9866e` is City air's default (#2497) | 0 | closed: slow runner group, same level on 2026-12-21; the +1 draw is City air's pass | E16 |
@@ -386,3 +386,11 @@
 - Reviewed through `c7c9866e`. p95 falls in two groups since 2026-12-21, about `3.8 s` and about `5.9 s` (two faster runs near `2.7 s`), at equal counts: runner machines, not code. Slow-group runs: `5936 5949 5857 5907 5824 5777 5907` before City air's default, `5930 5894` after. Compare within a group.
 - Draws `287 -> 288` at `a6a398b4` (range `d2095dec..a6a398b4`), as expected from City air's +1 pass (E13).
 - **Next full pass:** the firing and combat scenario owed since E12.
+
+### E14 update 2 — all three picked looks together fit on David's PC (#2625)
+
+- **Status:** closed on desktop. Run and posted by Tower on #2625; read by Mach on an hourly board check, not re-measured.
+- **Scenario:** main `873559d2`, RTX 4070 SUPER, 2560x1305, held street, canyon, towers, aerial, 3 reps, three alternating runs. `citysun=long&cityrough=sheen&citylights=lived` against `citysun=off`.
+- **Worst frame p95:** `9.8 ms` with the looks, `10.2 ms` without; limit `13.33 ms`. GPU `1.2-1.7` against `1.3-1.9 ms`. Difference inside the noise.
+- **Not covered:** a real phone, the redraw when a building falls, any moving scene, shimmer on the road sheen.
+- **Next action:** after #2625 merges, include its defaults in the firing and combat scenario owed since E12.
