@@ -1299,6 +1299,33 @@
 		}
 	},
 	{
+		"id": "storeconsole",
+		"title": "The depots' store console, from Low Poly Sci-Fi Station (EH98)",
+		"source": "assets/private/eh98/LowPolySciFiStation_FBX_GLB_OBJ/LowPolySciFiStation/",
+		"sourceHash": "14f5fc21702803d5",
+		"file": "model.bin",
+		"bytes": 1716,
+		"hash": "ea7fc819d9b00342",
+		"plainBytes": 1680,
+		"plainHash": "5f0c9aac5fe8278a",
+		"kit": true,
+		"runtime": {
+			"nodes": 1,
+			"meshes": 1,
+			"primitives": 1,
+			"triangles": 156,
+			"vertices": 104,
+			"materials": 1,
+			"textures": [],
+			"animations": [],
+			"size": [
+				1.64,
+				1.5,
+				0.77
+			]
+		}
+	},
+	{
 		"id": "towers",
 		"title": "Landmark towers, from River City (EH98)",
 		"source": "assets/private/eh98/RiverCity_Models_v1.1/RiverCity/models/",

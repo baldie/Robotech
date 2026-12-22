@@ -244,6 +244,7 @@ describe('the prop kits (#318)', () => {
 		// And the shop units' fixtures (#1218), with the office kit.
 		// And the homes' furniture (#1290), and the shops' and lobbies' (#1313, `venue`).
 		// And the hangar's parked fighters (#1602), when the U.N. Spacy hall is first built.
+		// And the store console (#2176), with the room or the hall it stands in.
 		expect(INDOOR_KITS).toEqual([
 			'office',
 			'shopgoods',
@@ -251,7 +252,8 @@ describe('the prop kits (#318)', () => {
 			'shopfit',
 			'rooms',
 			'venue',
-			'parkedvf1'
+			'parkedvf1',
+			'storeconsole'
 		]);
 		expect(statSync(join(OUT, 'office', KIT_FILE)).size).toBeLessThan(450_000);
 	});

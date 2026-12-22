@@ -925,6 +925,8 @@ export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
 	'city/reliefRuin.ts#reliefPose': 'city/relief.ruin.checks.ts',
 	'city/reliefRuin.ts#rubbleDebris': 'city/relief.ruin.checks.ts',
 	'city/reliefRuin.ts#tornPlacement': 'city/reliefRuin.test.ts',
+	// The store's console (#2176), indoors: in each depot's room and each bunker, against a wall.
+	'city/storeConsole.ts#consolePlacement': 'depot/console.test.ts',
 	// A heap where its prop stood, on the ground of its stack (#1210): drawn once the prop is gone.
 	'city/breakables.ts#brokenHeaps': 'city/breakProps.test.ts',
 	// Hung under the awnings, off the ground: the dressing's ground rules are not theirs (#1056).
@@ -1041,6 +1043,8 @@ export const NOT_PLACERS: Readonly<Record<string, string>> = {
 		"reads a lobby's lounge or a cafe's table set for the pilot's shot (#1313): places nothing",
 	'city/shotSpots.ts#dragonSpot':
 		"reads the White Dragon's street door for the pilot's shot (#1318): places nothing",
+	'city/shotSpots.ts#consoleSpot':
+		"reads a store console for the pilot's shot (#2176): places nothing",
 	'city/shotSpots.ts#bunkerStairSpot':
 		"reads the bunker's flight for the pilot's shot (#1315): places nothing",
 	'city/shotSpots.ts#sealedRoofSpot':

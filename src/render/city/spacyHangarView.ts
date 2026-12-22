@@ -47,6 +47,7 @@ import {
 	passageShown
 } from './passageView';
 import { spacyDress } from '../../core/city/spacyDress';
+import { consolePlacement } from '../../core/city/storeConsole';
 import type { Vec3 } from '../../core/math';
 import { createLift, deckTop, type LiftLight, type SpacyLift } from '../../core/spacy/lift';
 import { WORLD_GROUP } from '../groups';
@@ -500,6 +501,8 @@ export function hallCasters(h: SpacyHangar): Placement[] {
 			prop: -1
 		});
 	}
+	// The store's console by the front wall (#2176).
+	out.push(consolePlacement(h.console));
 	return out;
 }
 
@@ -756,11 +759,12 @@ export function createSpacyHangarView(
 			loadKit(scene, 'destroid'),
 			loadKit(scene, 'depotstores'),
 			loadKit(scene, 'bunkerdress'),
-			loadKit(scene, 'parkedvf1')
+			loadKit(scene, 'parkedvf1'),
+			loadKit(scene, 'storeconsole')
 		])
-			.then(([destroid, stores, bunkerdress, fighters]) => {
+			.then(([destroid, stores, bunkerdress, fighters, consoles]) => {
 				if (disposed) return;
-				const items = new Map([...destroid, ...stores, ...bunkerdress, ...fighters]);
+				const items = new Map([...destroid, ...stores, ...bunkerdress, ...fighters, ...consoles]);
 				// The casters' shadows on the floor (#1489), from the very triangles drawn.
 				const sources = new Map<ItemRef, ShadowSource[]>();
 				for (const [item, source] of items)

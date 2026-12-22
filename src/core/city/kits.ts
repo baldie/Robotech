@@ -43,7 +43,8 @@ export const KIT_IDS = [
 	'venue',
 	'openprefabs',
 	'parkedvf1',
-	'torrak'
+	'torrak',
+	'storeconsole'
 ] as const;
 
 export type KitId = (typeof KIT_IDS)[number];
@@ -60,7 +61,9 @@ export const INDOOR_KITS: readonly KitId[] = [
 	'rooms',
 	'venue',
 	// The U.N. Spacy hangar's two parked fighters (#1602): fetched when the hall is first built.
-	'parkedvf1'
+	'parkedvf1',
+	// The depots' store consoles (#2176): fetched with the room or the hall one stands in.
+	'storeconsole'
 ];
 
 /**
@@ -122,7 +125,8 @@ export const SEALED_KITS: readonly KitId[] = [
 	'prefabs',
 	'towers',
 	'venue',
-	'openprefabs'
+	'openprefabs',
+	'storeconsole'
 ];
 
 /**
@@ -576,6 +580,7 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 	'destroid/body': [23.098, 17.143, 30.727],
 	'queadluun/miriya': [11.791, 18.67, 11.775],
 	'torrak/torrak': [16.005, 18.67, 11.148],
+	'storeconsole/console': [1.64, 1.5, 0.768],
 	'parkedvf1/fighter': [13.057, 4.063, 14.222],
 	'boxes/open': [1.117, 0.457, 0.649],
 	'boxes/carton': [0.876, 0.455, 0.335],
@@ -1014,6 +1019,7 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'destroid/body': 5528,
 	'queadluun/miriya': 6270,
 	'torrak/torrak': 8000,
+	'storeconsole/console': 156,
 	'parkedvf1/fighter': 8563,
 	'boxes/open': 396,
 	'boxes/carton': 350,
