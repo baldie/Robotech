@@ -949,6 +949,85 @@ describe('readReviewGate', () => {
 	});
 });
 
+describe('readReviewGate carrying a Pass (#2438)', () => {
+	const sonnet = {
+		number: 7,
+		headRef: 'issue-7',
+		body: 'Built by: Claude Sonnet 5.5 (Sonnet tier)'
+	};
+	const PATCH = '@@ -1 +1,2 @@\n a\n+b';
+	const files = [{ filename: 'src/a.ts', status: 'modified', blobSha: 'x', patch: PATCH }];
+	const passed: ReviewStatus = {
+		id: 1,
+		sha: 'passed',
+		context: 'review',
+		state: 'success',
+		creator: 'robotech-runner[bot]',
+		targetUrl: 'https://example.test/c'
+	};
+	function setup(message: string, fail = false) {
+		const written: { sha: string; description: string; targetUrl: string | null }[] = [];
+		const deps = {
+			prFiles: async () => ['src/a.ts'],
+			reviewStatuses: async (sha: string) => (sha === 'passed' ? [passed] : []),
+			carry: {
+				reads: {
+					commit: async (sha: string) => ({ sha, parents: ['passed', 'abc1234'], message }),
+					inMain: async (sha: string) => sha === 'abc1234',
+					prDiff: async () => ({ complete: true, files })
+				},
+				async setReviewStatus(st: { sha: string; description: string; targetUrl: string | null }) {
+					if (fail) throw new Error('403');
+					written.push(st);
+				}
+			}
+		};
+		return { deps, written };
+	}
+
+	it('writes the carried Pass on the head, naming the passed sha, and passes', async () => {
+		const { deps, written } = setup('Merge main (abc1234) into issue-7 (pr:refresh, #1189)');
+		const g = await readReviewGate(deps, sonnet, 'head');
+		expect(g).toMatchObject({ needed: true, state: 'passed' });
+		expect(written).toEqual([
+			{
+				sha: 'head',
+				state: 'success',
+				context: 'review',
+				description: 'Pass carried from passed: 1 main-only merge, same diff (#2438)',
+				targetUrl: 'https://example.test/c'
+			}
+		]);
+	});
+
+	it('a merge the refresh did not make waits for review and writes nothing', async () => {
+		const { deps, written } = setup('Merge main into issue-7: fix the clash');
+		const g = await readReviewGate(deps, sonnet, 'head');
+		expect(g).toMatchObject({
+			state: 'none',
+			carry: 'no carry: head is a merge the refresh did not make'
+		});
+		expect(written).toEqual([]);
+	});
+
+	it('a carried status it cannot write holds the PR', async () => {
+		const { deps } = setup('Merge main (abc1234) into issue-7 (pr:refresh, #1189)', true);
+		const g = await readReviewGate(deps, sonnet, 'head');
+		expect(g).toMatchObject({ state: 'none', carry: 'carry not written, 403' });
+	});
+
+	it('without carry reads, a head with no review waits as before', async () => {
+		const { deps } = setup('Merge main (abc1234) into issue-7 (pr:refresh, #1189)');
+		const g = await readReviewGate(
+			{ prFiles: deps.prFiles, reviewStatuses: deps.reviewStatuses },
+			sonnet,
+			'head'
+		);
+		expect(g).toMatchObject({ state: 'none' });
+		expect(g.carry).toBeUndefined();
+	});
+});
+
 describe('runSweep with the shot rule (#1444)', () => {
 	const SHOT =
 		'https://raw.githubusercontent.com/baldie/Robotech/decision-media/shots/2026-12-15/a.png';
