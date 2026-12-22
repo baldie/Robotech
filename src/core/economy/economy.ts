@@ -13,8 +13,9 @@
  * - The wallet carries over between waves (David: "That much I'm sure about").
  * - Between waves a countdown runs (`countdownMs`, in the waves' quiet); the
  *   next wave comes at zero, or at once on the Ready press.
- * - The store is open only in the countdown, to a pilot on foot within
- *   `reach` of a standing depot's rack. It sells the two missile loads, the
+ * - The store is open only in the countdown, to a pilot on foot stepped up to
+ *   (`reach`) one of a depot's consoles (#2176, core/depot/console): one in its
+ *   room, one in the bunker below. Elsewhere in either room it stays shut. It sells the two missile loads, the
  *   targeting beacon and four upgrade lines of three levels each: rate of
  *   fire, gun capacity, damage and armour plating (#1822). The upgrades are
  *   lines in the list only, with nothing on the rack (David: "they'll only be
@@ -72,9 +73,9 @@ export const ECONOMY = {
 	damagePerLevel: 0.25,
 	/** Armour plating: hull hits more under the shield a level (3, 4, 5, 6). */
 	armourHits: 1,
-	/** Within this on plan (m) of a standing depot's rack, the pilot is at its store. */
-	reach: 6,
-	/** ...and this far over or under the rack (m): at street level, not a roof above it. */
+	/** Within this on plan (m) of a store console's sides, the pilot has stepped up to it (#2176; pacing guess). */
+	reach: 1.4,
+	/** ...and this far over or under its foot (m): in its room, not on the apron above it. */
 	sameFloor: 2.5,
 	/** Swarm Missiles bought: this many salvo ticks into the bay (the supply crate's fill). */
 	swarmTicks: 4

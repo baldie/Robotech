@@ -313,6 +313,16 @@ facade pieces, recoloured toward the city's pastels, stored as Draco and drawn
 in its inked cel shader. The packs are kept out of git
 (`assets/private/eh98/`, `assets/private.md`); only baked kits ship.
 
+### The depots' store console: Low Poly Sci-Fi Station by EH98 (#2176)
+
+| Model | Author | Licence | Source |
+|---|---|---|---|
+| Two-screen console (`storeconsole`) | EH98 | The pack's own licence: royalty-free in commercial and non-commercial projects, modifiable; the models never resold or redistributed as-is or repacked as an asset pack | Low Poly Sci-Fi Station, by EH98 (downloaded by David) |
+
+A **modified version**: recoloured toward the city's pastels, stored as Draco,
+sealed, and drawn in the inked cel shader. The pack is kept out of git, as the
+bundle above is.
+
 - The air conditioners on the low blocks' walls (#1060): Low Poly Japanese
   Street's `ac_unit`, baked at 4/3 scale and shipped sealed
   (`public/assets/sealed/acunit/`), never as a readable model.

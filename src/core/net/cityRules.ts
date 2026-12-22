@@ -30,6 +30,7 @@ import type { CarCondition } from '../drive';
 import { simFootWorld, simHatches, simHoldSpots, simProtoculture, simTops } from '../city/simFoot';
 import { depotsOf, pickRepair } from '../depot/depots';
 import { REPAIR } from '../depot/repair';
+import { storeConsoles } from '../depot/console';
 import { CITY_FLOOR } from '../guardian/floor';
 import { createReachFinder, type ReachFinder } from '../guardian/reachTargets';
 import { cityLearned, type AlarmList, type LearnedCode } from '../mind/cityLearned';
@@ -207,6 +208,8 @@ export function buildCityRules(
 				? ECONOMY
 				: { ...ECONOMY, pauseInStore: false }
 			: null,
+		// ...spent at the depots' consoles (#2176), in their rooms and their bunkers.
+		consoles: pickWaves(search) ? storeConsoles(sim.layout) : null,
 		// ...whose dolls come over time (#1822): a third at the start, more each cleared wave.
 		dolls: pickWaves(search) && pickProtoculture(search) ? dollOrder(sim.layout) : null,
 		// Raids (#834, `?raids=off`): a fresh seed every raid; touchdown (#1033), `?landing=off` hovers;

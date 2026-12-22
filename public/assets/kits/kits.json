@@ -4185,6 +4185,32 @@
 		"sealed": true
 	},
 	{
+		"id": "storeconsole",
+		"source": "assets/private/eh98/LowPolySciFiStation_FBX_GLB_OBJ/LowPolySciFiStation/",
+		"private": true,
+		"sourceHash": "14f5fc21702803d5",
+		"configHash": "32e198d26695d87c",
+		"outputs": [
+			"license.txt"
+		],
+		"bytes": 395,
+		"sourceTriangles": 156,
+		"triangles": 156,
+		"primitives": 1,
+		"items": [
+			{
+				"id": "console",
+				"triangles": 156,
+				"size": [
+					1.64,
+					1.5,
+					0.768
+				]
+			}
+		],
+		"sealed": true
+	},
+	{
 		"id": "street",
 		"source": "assets/private/free_lowpoly_city_props_pack__by_maha/scene.gltf",
 		"private": true,

@@ -237,6 +237,7 @@ import {
 	type RepairTuning
 } from './depot/repair';
 import type { StoreConsole } from './depot/console';
+import { consoleGap } from './city/storeConsole';
 import type { Hold } from './hold/hold';
 import {
 	createHand,
@@ -3785,28 +3786,29 @@ export function countdownLeft(run: Run, rules: RunRules): number | null {
 	return secondsLeft(w.phaseMs, economy);
 }
 
-/** Within reach of a depot's rack (#1616): its building, or null. A depot never falls (#1955). */
-function depotNear(run: Run, rules: RunRules): number | null {
+/** Stepped up to one of a depot's store consoles (#2176): its building, or null. A depot never falls (#1955). */
+function consoleNear(run: Run, rules: RunRules): number | null {
 	const economy = rules.economy;
-	const racks = rules.repair?.racks;
-	if (!economy || !racks || playerModeOf(run) !== 'foot' || run.drive || run.tramRide) return null;
+	const consoles = rules.consoles;
+	if (!economy || !consoles || playerModeOf(run) !== 'foot' || run.drive || run.tramRide)
+		return null;
 	const pilot = bodyAt(run);
-	const rack = racks.find(
-		(k) =>
-			Math.hypot(pilot.x - k.at.x, pilot.z - k.at.z) <= economy.reach &&
-			Math.abs(pilot.y - k.at.y) <= economy.sameFloor
+	const at = consoles.find(
+		(c) =>
+			consoleGap(c.at, pilot.x, pilot.z) <= economy.reach &&
+			Math.abs(pilot.y - c.at.y) <= economy.sameFloor
 	);
-	return rack ? rack.building : null;
+	return at ? at.building : null;
 }
 
 /**
  * The depot store the pilot stands at (#1616): its building while the
- * countdown runs and the pilot is on foot beside a standing depot, else null.
+ * countdown runs and the pilot is on foot at one of its consoles (#2176), else null.
  * The HUD shows the store's chips on it; the step sells only then.
  */
 export function storeNow(run: Run, rules: RunRules): number | null {
 	if (!run.wallet || countdownLeft(run, rules) === null) return null;
-	return depotNear(run, rules);
+	return consoleNear(run, rules);
 }
 
 /**
