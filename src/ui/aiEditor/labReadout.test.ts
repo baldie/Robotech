@@ -14,15 +14,23 @@ import { evidenceLine, evidenceOf, labLines, outcome } from './labReadout';
 import { explain, recorder } from './recorder';
 
 /** One witnessed entry (#2115's encounter), watched through the panel's recorder. */
-function play(trial: Trial | null, exit: 'inside' | 'br', ms = 16000) {
+function play(
+	trial: Trial | null,
+	exit: 'inside' | 'br',
+	ms = 16000,
+	/** When a car alarm starts in the street (#2498). */
+	alarmAt = Infinity
+) {
 	const e = encounters(7)[2]!;
 	const log = recorder();
 	let lead: Lead = { ...e.lead, id: 1 };
 	log.select(1);
 	const traces: (RoamTrace | null)[] = [];
+	let now = 0;
+	const alarms = () => (now >= alarmAt ? [{ at: e.pts.far! }] : []);
 	const rules = {
 		...e.rules,
-		lab: trial && experimentOf(trial, () => []),
+		lab: trial && experimentOf(trial, alarms),
 		observe: (id: number | undefined, trace: RoamTrace) => {
 			traces.push(trace);
 			log.observe(id, trace);
@@ -32,6 +40,7 @@ function play(trial: Trial | null, exit: 'inside' | 'br', ms = 16000) {
 	const inside = e.pts.inside!;
 	const far = Math.hypot(inside.x - from.x, inside.z - from.z);
 	for (let t = 0; t < ms; t += STEP_MS) {
+		now = t;
 		// Seen at the door, walks in, and from 6 s is wherever `exit` says.
 		const k = Math.max(0, Math.min(1, (5.2 * (t - 1500)) / 1000 / far));
 		const position =
@@ -39,7 +48,7 @@ function play(trial: Trial | null, exit: 'inside' | 'br', ms = 16000) {
 				? e.pts[exit]!
 				: { x: from.x + (inside.x - from.x) * k, y: 1, z: from.z + (inside.z - from.z) * k };
 		lead = stepRoam(lead, rules, { position, afoot: true, forward: null }, STEP_MS).lead;
-		log.tick(t + STEP_MS, [lead]);
+		log.tick(t + STEP_MS, [lead], trial?.generation);
 	}
 	return { lead, log, frames: log.history(), traces };
 }
@@ -140,5 +149,80 @@ describe('the readout’s words (#2100)', () => {
 	it('has nothing to look for without a lead', () => {
 		expect(evidenceOf(undefined)).toBeNull();
 		expect(evidenceLine(null)).toBe('Evidence · none');
+	});
+});
+
+/** The same pod after an ordinary loss: seen in the street, then gone with no sound and no way in watched. */
+function loseIt(
+	trial: Trial | null,
+	{ ms = 12000, soundAt = Infinity }: { ms?: number; soundAt?: number } = {}
+) {
+	const e = encounters(7)[2]!;
+	const log = recorder();
+	let lead: Lead = { ...e.lead, id: 1 };
+	log.select(1);
+	const rules = { ...e.rules, lab: trial && experimentOf(trial, () => []), observe: log.observe };
+	const from = e.pts.outside!;
+	const gone = { x: from.x, y: 1, z: from.z + 5000 };
+	for (let t = 0; t < ms; t += STEP_MS) {
+		const sound = t >= soundAt && t < soundAt + STEP_MS;
+		const quarry = {
+			position: t < 2000 ? from : gone,
+			afoot: true,
+			forward: null,
+			...(sound ? { noise: [{ at: from, reach: 1000 }] } : {})
+		};
+		lead = stepRoam(lead, rules, quarry, STEP_MS).lead;
+		log.tick(t + STEP_MS, [lead]);
+	}
+	return log.history();
+}
+
+describe('three wrong lines (#2498)', () => {
+	it('keeps "lost sight of it" and its clock through the alert’s fade', async () => {
+		for (const g of GENERATIONS) {
+			const frames = loseIt(await loadGeneration(g));
+			const fading = frames.filter((f) => f.perception === 'heard' && !f.sees);
+			expect(fading.length, g).toBeGreaterThan(60);
+			expect(new Set(fading.map((f) => f.evidence?.kind)), g).toEqual(
+				new Set(['lost sight of it'])
+			);
+			const lost = frames.filter((f) => f.evidence);
+			for (let k = 1; k < lost.length; k++)
+				expect(lost[k]!.evidence!.ms - lost[k - 1]!.evidence!.ms, g).toBeCloseTo(STEP_MS, 6);
+		}
+	});
+
+	it('says "heard something", from 0, once a real sound takes over the fade', () => {
+		const quiet = loseIt(null);
+		const fade = quiet.find((f) => f.perception === 'heard')!.ms;
+		const frames = loseIt(null, { soundAt: fade + 1000, ms: fade + 3000 });
+		const first = frames.find((f) => f.evidence?.kind === 'heard something')!;
+		expect(first.ms).toBeGreaterThan(fade + 900);
+		expect(first.evidence!.ms).toBe(0);
+		expect(frames.at(-1)!.evidence!.kind).toBe('heard something');
+	});
+
+	it('names the building search when an alarm sounds during it, under Gen 1', async () => {
+		const frames = play(await loadGeneration('gen1'), 'inside', 17000, 15500).log.history();
+		const alarmed = frames.filter(
+			(f) =>
+				f.trace?.proposal?.choice === 'investigate' &&
+				f.evidence?.kind === 'watched it enter a building'
+		);
+		expect(alarmed.length).toBeGreaterThan(10);
+		expect(new Set(alarmed.map((f) => outcome(f.trace!.proposal!, f.trace!, f.evidence)))).toEqual(
+			new Set(['overridden: the rules still search the building'])
+		);
+	});
+
+	it('drops the give-up line when the generation is switched', async () => {
+		const { lead, log } = play(await loadGeneration('gen2'), 'inside');
+		const { ms, gaveUp } = log.latest()!;
+		expect(gaveUp).not.toBeNull();
+		log.tick(ms + STEP_MS, [lead], 'gen2');
+		expect(log.latest()!.gaveUp).toEqual(gaveUp);
+		log.tick(ms + 2 * STEP_MS, [lead], 'gen1');
+		expect(log.latest()!.gaveUp).toBeNull();
 	});
 });
