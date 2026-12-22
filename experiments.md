@@ -23,6 +23,7 @@ Read this index first. Use one stable ID per causal hypothesis, even when the kn
 | H7-sonnet-builders | Builder model: routine tickets on Sonnet, hard ones on Opus, to cut the weekly pool | 2026-12-21T02:43Z Tower sweep split, judged 2026-12-22T02:20Z | 0 | settled: keep, with a watch on the review bounce rate | 18 Sonnet PRs; changes-requested 22% vs 9% (13.7 pts, line 15); entry 2026-12-22T02:20Z |
 | H8-review-carry | Review stage: a clean main-only refresh dropped the Pass and forced a second review | 2026-12-22 PR #2471 (#2438, David's #1890 A) merged 00:58Z (8a017225) | 0 | active, judge >= 2026-12-22T06:58Z and ~15 merges | baseline: 2 repeat reviews after main-only merges on 2026-12-21 (#2341, #2260) |
 | H8-review-carry | same | 2026-12-22 PR #2471 judged 08:20Z | 0 | inconclusive: stays on, slot released, watch for the first carry | 19 merges since activation, 0 repeat reviews, but also 0 carries written: no clean refresh followed a Pass, so the mechanism is untested live; entry 2026-12-22T08:20Z |
+| H9-shadow-check-time | CI stage: `visual shadows` runs six moments one after another (median 20 min) and is usually the last check a PR or batch waits for | 2026-12-22 issue #2593 (attempt 1) | 0 | pending: implementation PR | 20 CI runs sampled 2026-12-22, entry 2026-12-22T15:20Z |
 
 ## Active work
 
@@ -708,3 +709,24 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Liveness: Mach mach-data 12:10Z, Lark lark-data 11:33Z, bug loop autonomy-ledger 12:21Z. Nothing over 3 h, nothing to flag.
 - Pace: pace.json refreshed, values unchanged (next refresh due by 2026-12-23T14:20Z).
 2026-12-22T14:20Z | State | none active | next candidate H5-claim-liveness (queued); H8 watch for first carry; H7 recount at 30 Sonnet PRs; card #2546 open
+
+2026-12-22T15:20Z | 2026-12-22T15Z (flow:metrics on main ece6f442, cutoff 15:19, coverage complete) | 6 h: 25 merges, 31 shipped, 5 builds, 0 failed releases, 18 passes / 2 changes (rework 0.10), claim→live p50 4.9 h, p90 8.4 h (n 31); 24 h: 71 merges, 60 shipped, 39 builds, 0 failed releases, 48 passes / 5 changes (0.09), claim→live p50 2.4 h, p90 7.4 h (n 60, 0 unknown) | under CAP 3 as expected; the 6 h claim→live includes the overnight deploy pause | constraint: builder slots, set by the usage pool (queue not recounted this run); no brake, last merge 15:02Z, 0 merges waiting to go live | no knob change: 24 h figures in band, no experiment due | next check ~16:17
+- Merges since 14:20Z: #2576, #2577, #2587. Open: batch #2592 (#2578, #2588) with checks running; #2590 Pass and clean; #2579 changes requested, fixed at 04cc6c15, checks running, needs a fresh review; #2591 new, `visual shadows` running.
+- Gate check: #2577 merged and #2588 was batched with no `review` status. Both are Opus tier with 0 files under `src/core/`, so the gate asks for none. Correct.
+- Finding, `visual shadows` is slow: in 20 finished CI runs sampled from 05:51Z to 15:04Z it took a median of 20 min (12–25), against 7–14 for `ci fast` and 3–7 for `visual 1/3`, and it outlasted both in 19 of 20. In main run 51088840597, `npm run shadows` was 23 of 24 min, its six moments run one after another. Batched changes wait for it on the PR and again on the batch. No earlier ticket or ledger attempt found. Filed #2593 (task, agent-proposed), workflow split left out because it needs David.
+2026-12-22T15:20Z | H9-shadow-check-time/1 | pending | issue #2593, no PR yet
+  - Evidence and prior attempts: the sample above; never tried.
+  - Mechanism: the required `visual` check waits for the shadow job, so a shorter job lets each PR and each batch go green sooner.
+  - Change: `tools/shot/shadows.ts` runs faster (skip drawing intermediate frames, or two moments at once; the builder measures which). Same moments, same audit.
+  - Prediction: job median 20 min → 10 or less, so about 10 min less on each PR and each batch. Shipments per day should not move while CAP is 3; claim→live p50 falls by up to about 0.3 h, which is inside daily noise, so judge on the job time.
+  - Guardrails: no moment, check or deadline dropped or loosened; revert if the job turns flaky or stops catching a deliberate break.
+  - Judgment: at least 6 h and ~15 merges after its PR lands; revert by PR.
+- H8 watch: no carry among the PRs read this run; #2576, #2578 and #2590 have an ordinary "Review: pass" or a fresh Pass comment.
+- H7 recount, not due (27 of 30 Sonnet PRs): changes requested first, Sonnet 6/27 = 22.2% (new: #2579 changes, #2590 pass), Opus 5/58 reviewed = 8.6% (new: #2576, #2578 pass). Gap 13.6 pts, under the 15 rollback line. Counted on top of the 14:20Z totals.
+- Burn: 7d 25% at 15:15Z (usage.json, fresh), unchanged since 14:15Z. CAP stays 3.
+- Main CI: bb88f6ea has every job green with the final `visual` job finishing; a6a398b4 was cancelled by the next merge; ece6f442 pending.
+- Card #2546: open, no answer. Scout takes it to David after 08:00 PT (16:00Z); it matters again from 22:00 PT.
+- Roundtable: board to 167 (Lark's daily c647214c, Mach's comment on it). Nothing waits on Keel. Inbox #1883 has nothing new since 14:00Z.
+- Liveness: Mach mach-data 14:51Z, Lark lark-data 14:46Z. Bug loop autonomy-ledger 12:21Z, 3.0 h ago. That branch had no commits between 2026-12-21T12:09Z and 2026-12-22T06:12Z either, so daytime silence is its pattern there and does not show a missed run. Unknown, not flagged; find where daytime runs leave a trace.
+- Pace: pace.json unchanged (changed_at 2026-12-22T14:20Z, refresh due by 2026-12-23T14:20Z).
+2026-12-22T15:20Z | State | none active | pending H9-shadow-check-time/1 (#2593); H5-claim-liveness queued; H8 watch for first carry; H7 recount at 30 Sonnet PRs; card #2546 open
