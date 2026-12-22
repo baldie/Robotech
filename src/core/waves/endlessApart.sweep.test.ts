@@ -43,6 +43,15 @@ function depth(a: Lead, b: Lead, r: RunRules): number {
 	return deep;
 }
 
+/**
+ * The deepest two bodies may meet, metres. The contact step's rounds are
+ * fixed, so three foes walking into one another keep a little of it for a
+ * while: measured over city seeds 1 to 8 (#2427), 0.30 at worst before the
+ * foes' draws went by id (seed 6) and 0.17 after (seed 1), bodies metres wide.
+ * Two in one spot, what #2010 rules out, is metres deep.
+ */
+const JAM = 0.35;
+
 describe('an endless wave of eight in the default game (#2010)', () => {
 	it('lands, lifts off and roams without two foes ever inside each other', () => {
 		for (const seed of [1, 2]) {
@@ -77,7 +86,7 @@ describe('an endless wave of eight in the default game (#2010)', () => {
 						worst = Math.max(worst, depth(foes[a]!, foes[b]!, r));
 			}
 			expect(inPlay).toBe(8);
-			expect(worst).toBeLessThan(0.05);
+			expect(worst).toBeLessThan(JAM);
 		}
 	});
 });

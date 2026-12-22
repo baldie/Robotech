@@ -236,7 +236,6 @@ export function pickSpareRadar(search: string): boolean {
 export function veritechOnRadar(a: {
 	enabled: boolean;
 	onFoot: boolean;
-	seekingSpare: boolean;
 	mia: boolean;
 	craft: { x: number; y: number; z: number };
 }): FoeAt | null {
