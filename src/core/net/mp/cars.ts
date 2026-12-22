@@ -14,7 +14,8 @@
  *   says only which seat they hold. Left alone in it, the car is theirs, from
  *   where its driver left it (#2552). The driver's page says how, as for a car
  *   nobody is in; the passenger's is a trip behind, so its word counts once it
- *   has caught up with that (`behind`).
+ *   has caught up with that (`behind`). A hit from a page that has not heard
+ *   of them yet counts too, until they change the car themselves (#2600).
  * - **A car nobody drives is the room's**: where each moved car stands, with a
  *   count of its changes (`rev`). A page that changes one (its driver got out
  *   of it, it was shoved, shot, or carried) says so until the room says it
@@ -213,6 +214,10 @@ const caughtUp = (car: SharedCar, left: SharedCar): boolean =>
 	(car.dead || !left.dead) &&
 	(car.blown || !left.blown);
 
+/** Whether a word on a car changes nothing of it: the same place, the same harm. */
+const unchanged = (a: SharedCar, b: SharedCar): boolean =>
+	samePlace(a, b) && a.health === b.health && a.dead === b.dead && a.blown === b.blown;
+
 /** Whether a passenger's word on the car at their `tick` is from before its driver left it; done with once it is not. */
 function behind(e: { left: Left | null }, car: SharedCar, tick: number): boolean {
 	const { left } = e;
@@ -283,6 +288,8 @@ export function createRoomCars(): RoomCars {
 			if (was.seat === 'passenger' || !out) return;
 			// Left to its passenger: everyone is told how (#2552).
 		}
+		// Theirs until now, whether or not they changed it; one whose page never caught up left it as told.
+		if (!e.left) e.by = seat;
 		// One getting in now may not have heard how it was left (#2574).
 		e.left = { car: e.car, from: null };
 		e.rev++;
@@ -318,7 +325,11 @@ export function createRoomCars(): RoomCars {
 			e[ride.seat] = seat;
 			if (ride.seat === 'driver') e.left = null;
 			// Where it stands is its holder's word: a passenger's page is behind the driver's.
-			if (holderOf(e) === seat && !behind(e, car, pose.tick)) Object.assign(e, { car, by: seat });
+			if (holderOf(e) === seat && !behind(e, car, pose.tick)) {
+				// A passenger who changed nothing leaves the last change its maker's, who may not have heard of them (#2600).
+				if (ride.seat === 'driver') Object.assign(e, { car, by: seat });
+				else if (!unchanged(car, e.car)) Object.assign(e, { car, by: seat, rev: e.rev + 1 });
+			}
 			riding.set(seat, ride);
 			return pose;
 		},
@@ -336,9 +347,12 @@ export function createRoomCars(): RoomCars {
 						left: null
 					});
 				} else {
-					// Somebody's: only the driver who just left it to them says how (#2552).
+					// Somebody's: only the driver who just left it to them says how (#2552); and a page that
+					// had not heard of a passenger, of a hit on it, until that passenger changes it (#2600).
 					const leaver = e.left !== null && e.by === seat;
-					if (holderOf(e) !== null && !leaver) continue;
+					const unheard =
+						e.driver === null && e.passenger !== seat && (e.by === seat || rev === e.rev);
+					if (holderOf(e) !== null && !leaver && !unheard) continue;
 					// Heard already, or from a page that missed the last change: it is told how the car stands.
 					if (sameCar(e.car, car) || (rev < e.rev && e.by !== seat)) {
 						due.get(seat)?.add(car.key);
@@ -346,6 +360,7 @@ export function createRoomCars(): RoomCars {
 					}
 					Object.assign(e, { car, by: seat, rev: e.rev + 1 });
 					if (e.left) e.left = { ...e.left, car };
+					else if (holderOf(e) !== null) e.left = { car, from: null };
 				}
 				tell(car.key);
 			}
@@ -583,6 +598,8 @@ export function createPageCars(): PageCars {
 				if (was && sameCar(now, was)) continue;
 				known.set(key, now);
 				pending.set(key, now);
+				// Changed since it was left (#2600): that is how it was left, to one getting in unheard of.
+				if (e?.left) Object.assign(e, { car: now, left: { car: now, from: null, own: true } });
 			}
 		},
 		up() {

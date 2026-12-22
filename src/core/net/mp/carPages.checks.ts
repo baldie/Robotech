@@ -58,6 +58,8 @@ export function carPages(rules: RunRules) {
 		hands: (run: Run, tick: number) => Hands = () => ({});
 		/** Hits the car takes in its next step at the wheel. */
 		hits = 0;
+		/** A hit in its next step on a car nobody is in there, as this page has heard; left here when somebody is. */
+		struck: { readonly id: number; readonly health: number } | null = null;
 		/** This page's rules: the city's, and its `hits` on the car it drives. */
 		readonly rules: RunRules = {
 			...rules,
@@ -84,6 +86,13 @@ export function carPages(rules: RunRules) {
 		step(client: ReturnType<typeof createMpClient>, tick: number) {
 			const act = client.carsAct(this.world);
 			if (act) this.run = this.net.act(this.run, act, this.rules);
+			const { struck } = this;
+			const empty = struck && this.run.cars?.find((c) => c.id === struck.id);
+			if (empty && empty.drivenBy === undefined) {
+				const cars = [{ ...empty, health: struck.health }];
+				this.run = this.net.act(this.run, { kind: 'cars', cars }, this.rules);
+				this.struck = null;
+			}
 			const { foot = {}, use = false } = this.hands(this.run, tick);
 			const input: RunInput = {
 				launch: () => false,

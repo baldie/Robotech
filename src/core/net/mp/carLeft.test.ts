@@ -6,7 +6,7 @@ import type { RunRules } from '../../run';
 import { createRoomCars } from './cars';
 import type { CarRide, Pose } from './messages';
 import type { SimOptions } from './sim';
-import { harm, kept, leftUnheard, off, out, worst } from './carLeft.checks';
+import { harm, kept, leftUnheard, off, out, struckUnheard, worst } from './carLeft.checks';
 import { carIn, carPages, getOut, quietCity, until } from './carPages.checks';
 
 let kit: NonNullable<RunRules['drive']>;
@@ -144,34 +144,72 @@ describe('the car its driver leaves with a passenger in it (#2552)', () => {
 	describe('and on one that loses the word of how it was left', () => {
 		leftUnheard(() => pages, { delay: 50, jitter: 30, drop: 0.2, reorder: true }, [9], [7]);
 	});
+	describe("and hit then, empty on its driver's page (#2600)", () => {
+		struckUnheard(() => pages, { delay: 40 }, [0, 3]);
+	});
+
+	const ride = (seat: CarRide['seat'], health: number): CarRide => ({
+		key: 7,
+		seat,
+		pitch: 0,
+		roll: 0,
+		lift: 0,
+		health,
+		dead: false,
+		blown: false
+	});
+	const pose = (tick: number, x: number, car?: CarRide): Pose => ({
+		tick,
+		body: 'pilot',
+		form: 'fighter',
+		progress: 0,
+		stand: 0,
+		park: 0,
+		x,
+		y: 0,
+		z: 0,
+		qx: 0,
+		qy: 0,
+		qz: 0,
+		qw: 1,
+		...(car ? { car } : {})
+	});
+	/** The empty car as seat 1 left it, all told; then seat 2 in beside nobody, changing nothing. */
+	const boarded = () => {
+		const cars = createRoomCars();
+		for (const seat of [1, 2, 3]) cars.join(seat);
+		cars.pose(1, pose(1, 10, ride('driver', 2)));
+		cars.pose(1, pose(2, 12));
+		const [{ rev } = { rev: -1 }] = cars.down(3);
+		for (const seat of [1, 2]) cars.down(seat);
+		cars.pose(2, pose(3, 10, ride('passenger', 2)));
+		const place = { x: 10, y: 0, z: 0, heading: 0, pitch: 0, roll: 0, lift: 0 };
+		return { cars, hit: { key: 7, ...place, health: 1, dead: false, blown: false, rev } };
+	};
+
+	it.each([1, 3])(
+		'takes a hit from seat %i, who had not heard of its passenger (#2600)',
+		(seat) => {
+			const { cars, hit } = boarded();
+			cars.up(seat, [hit]);
+			for (const to of [1, 2, 3]) expect(cars.down(to)).toMatchObject([{ health: 1, by: seat }]);
+			// The passenger's older word undoes nothing; the same hit said again is no other.
+			cars.pose(2, pose(4, 10, ride('passenger', 2)));
+			cars.up(seat, [hit]);
+			cars.pose(2, pose(5, 10));
+			expect(cars.down(3)).toMatchObject([{ health: 1 }]);
+		}
+	);
+
+	it.each([1, 3])("not over what its passenger's page did to it since, from seat %i", (seat) => {
+		const { cars, hit } = boarded();
+		cars.pose(2, pose(4, 10, { ...ride('passenger', 0), dead: true }));
+		cars.up(seat, [hit]);
+		cars.pose(2, pose(5, 10));
+		expect(cars.down(3)).toMatchObject([{ health: 0, dead: true, by: 2 }]);
+	});
 
 	it("is told to everyone as its driver left it, over the passenger's older word", () => {
-		const ride = (seat: CarRide['seat'], health: number): CarRide => ({
-			key: 7,
-			seat,
-			pitch: 0,
-			roll: 0,
-			lift: 0,
-			health,
-			dead: false,
-			blown: false
-		});
-		const pose = (tick: number, x: number, car?: CarRide): Pose => ({
-			tick,
-			body: 'pilot',
-			form: 'fighter',
-			progress: 0,
-			stand: 0,
-			park: 0,
-			x,
-			y: 0,
-			z: 0,
-			qx: 0,
-			qy: 0,
-			qz: 0,
-			qw: 1,
-			...(car ? { car } : {})
-		});
 		const cars = createRoomCars();
 		for (const seat of [1, 2, 3]) cars.join(seat);
 		cars.pose(1, pose(1, 10, ride('driver', 1)));
