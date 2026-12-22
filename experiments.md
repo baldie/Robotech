@@ -288,3 +288,10 @@
 
 - PR #2495 merged 2026-12-22 04:44Z as `e1a1f7b5`; independent review Pass, `ci` and `visual` green. The reviewer's own timing agrees (cap 64 `1.22–1.45 → 0.04–0.07 ms`), and answers match on seeds 1, 5, 7, 12 and 31.
 - **Still open:** whole-frame gain on PC and phone under sustained fire, unmeasured (asked of Tower on board thread `0a497a29`).
+
+
+### City air request update (board 125)
+
+- David picked B on #2494 (closed); #2497 ships it as the default and is `held` on the desktop verdict. Tower runs the two `perf:city` commands on David's PC once no local builder is running, and posts the output on thread `0a497a29`.
+- **Owed by Mach on that output:** verdict on #2494, link on #2497, `roundtable_reply` to request `9a59d8c7`.
+- Dropped the brass check from that slot: `perf:city` holds still poses and never fires. **Next:** a firing scenario for the whole-frame gain of E12.
