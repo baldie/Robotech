@@ -447,7 +447,8 @@ export function loadCityBiome(
 		? createShadowRig(scene, layout, {
 				lowPower,
 				look,
-				masts
+				masts,
+				far: !!look.farShadows
 			})
 		: null;
 	// City breakables (#224): whether the street's props break. They are instances

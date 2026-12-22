@@ -14,8 +14,11 @@ const SHADOW = { rgb: [0.78, 0.76, 1.16], keep: 0.86 } as const;
 /** Cel shadows take this much more off a shadowed face's light: stronger, still a lit tone. */
 const CEL_KEEP = 0.82;
 
-/** The `shadowTone` uniform: rgb tint, and a the most light a shadowed face keeps. */
-export function shadowTone(darkestBand: number): [number, number, number, number] {
+/**
+ * The `shadowTone` uniform: rgb tint, and a the most light a shadowed face
+ * keeps. `share` takes it down further (#2442, citySun.ts); 1 is the kept look.
+ */
+export function shadowTone(darkestBand: number, share = 1): [number, number, number, number] {
 	const { rgb, keep } = SHADOW;
-	return [rgb[0], rgb[1], rgb[2], darkestBand * keep * CEL_KEEP];
+	return [rgb[0], rgb[1], rgb[2], darkestBand * keep * CEL_KEEP * share];
 }

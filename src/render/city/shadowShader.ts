@@ -27,6 +27,8 @@ export const SHADOW_UNIFORMS: readonly string[] = [
 	'shadowInfo1',
 	'shadowM2',
 	'shadowInfo2',
+	'shadowM3',
+	'shadowInfo3',
 	'shadowTone',
 	'contactBox',
 	'contactAo'
@@ -58,8 +60,16 @@ float bakedAo(vec3 pos, vec3 n) {
 	return 1.0 - contactAo * (1.0 - open) * fade;
 }`;
 
-/** The samplers a fully shadowed shader reads: the two cascades and the pilot's map (#935). */
-export const SHADOW_SAMPLERS: readonly string[] = ['shadowMap0', 'shadowMap1', 'shadowMap2'];
+/** The samplers a fully shadowed shader reads: the two cascades, the pilot's map (#935) and the far map (#2442). */
+export const SHADOW_SAMPLERS: readonly string[] = [
+	'shadowMap0',
+	'shadowMap1',
+	'shadowMap2',
+	'shadowMap3'
+];
+
+/** Defined by the rig on every receiver when it has a far map (#2442): without it the shader compiles as before. */
+export const FAR_SHADOW_DEFINE = '#define CITY_FAR_SHADOW';
 
 /**
  * The two cascades' maps, the pilot's (#935: the pilot alone, in a few metres
@@ -87,20 +97,42 @@ float litIn(sampler2D map, vec3 q, vec4 info) {
 	float z = q.z - info.z;
 	return step(z, unpackDepth(texture2D(map, (floor(q.xy * size) + 0.5) / size)));
 }
-// 0 lit, 1 in shadow by the city: the cascades.
+#ifdef CITY_FAR_SHADOW
+uniform sampler2D shadowMap3;
+uniform mat4 shadowM3;
+uniform vec4 shadowInfo3;
+// Past the cascades (#2442): the buildings over the whole hold, one map that stands still.
+float farShadow(vec3 pos, vec3 n, float lean) {
+	vec3 q = (shadowM3 * vec4(pos + n * (shadowInfo3.y * 1.6 * lean + 0.04), 1.0)).xyz;
+	vec2 m = abs(q.xy - 0.5);
+	return max(m.x, m.y) < 0.49 ? 1.0 - litIn(shadowMap3, q, shadowInfo3) : 0.0;
+}
+// A wall the light grazes takes up to three times the bias: a ledge's shadow
+// thinner than the map's texel there drops out whole, not as a sawtooth.
+float wallBias(vec4 info, float lean) {
+	return info.z * 2.0 * lean;
+}
+#else
+#define farShadow(pos, n, lean) 0.0
+#define wallBias(info, lean) 0.0
+#endif
+// 0 lit, 1 in shadow by the city: the cascades, then the far map.
 float cascadeShadow(vec3 pos, vec3 n, float lean) {
 	if (shadowInfo0.w > 0.5) {
 		vec3 q = (shadowM0 * vec4(pos + n * (shadowInfo0.y * 1.6 * lean + 0.04), 1.0)).xyz;
+		q.z -= wallBias(shadowInfo0, lean);
 		vec2 m = abs(q.xy - 0.5);
 		if (max(m.x, m.y) < 0.46) return 1.0 - litIn(shadowMap0, q, shadowInfo0);
 	}
 	if (shadowInfo1.w > 0.5) {
 		vec3 q = (shadowM1 * vec4(pos + n * (shadowInfo1.y * 1.6 * lean + 0.04), 1.0)).xyz;
+		q.z -= wallBias(shadowInfo1, lean);
 		vec2 m = abs(q.xy - 0.5);
 		float edge = max(m.x, m.y);
-		if (edge < 0.49) return (1.0 - litIn(shadowMap1, q, shadowInfo1)) * (1.0 - smoothstep(0.36, 0.49, edge));
+		if (edge < 0.36) return 1.0 - litIn(shadowMap1, q, shadowInfo1);
+		if (edge < 0.49) return mix(1.0 - litIn(shadowMap1, q, shadowInfo1), farShadow(pos, n, lean), smoothstep(0.36, 0.49, edge));
 	}
-	return 0.0;
+	return farShadow(pos, n, lean);
 }
 // 0 lit, 1 in shadow. A face turned from the light is shadowed by its normal,
 // so the maps are only asked about the faces the sun reaches. The pilot's map
