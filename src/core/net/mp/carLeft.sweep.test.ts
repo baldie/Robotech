@@ -1,0 +1,20 @@
+// The driver out at every tick from the passenger's Use until their page has
+// heard of them (#2574), on three pipes: carLeft.test.ts runs a sample.
+import { beforeAll, describe } from 'vitest';
+import { leftUnheard } from './carLeft.checks';
+import { carPages, quietCity } from './carPages.checks';
+
+let pages: ReturnType<typeof carPages>;
+beforeAll(() => {
+	pages = carPages(quietCity());
+}, 60_000);
+
+const GAPS = Array.from({ length: 16 }, (_, gap) => gap);
+
+describe.each([
+	['a steady', { delay: 40 }],
+	['a jittery', { delay: 60, jitter: 40 }],
+	['a lossy', { delay: 50, jitter: 30, drop: 0.2, reorder: true }]
+])('the car left before its driver has heard of the passenger (#2574), on %s pipe', (_, pipes) => {
+	leftUnheard(() => pages, pipes, GAPS, [2, 7]);
+});
