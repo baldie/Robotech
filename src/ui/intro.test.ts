@@ -107,7 +107,7 @@ describe('a joined city that could not load gives the title back (#2512)', () =>
 		overlay.ready();
 		overlay.dismiss();
 		overlay.update('title', 'mouse');
-		(overlay as { restore?: (message: string) => void }).restore?.(FAILED);
+		overlay.restore(FAILED);
 		const phaseAfterStep = () =>
 			stepIntro(
 				createIntro('title', defaultIntroTuning),
@@ -146,7 +146,7 @@ describe('a joined city that could not load gives the title back (#2512)', () =>
 		const s = stranded();
 		s.overlay.dismiss();
 		s.overlay.pollPads(pad(true));
-		(s.overlay as { restore?: (message: string) => void }).restore?.(FAILED);
+		s.overlay.restore(FAILED);
 		s.overlay.pollPads(pad(true));
 		expect(s.phaseAfterStep()).toBe('title');
 	});

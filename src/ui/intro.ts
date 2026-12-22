@@ -26,6 +26,8 @@ export interface IntroOverlay {
 	launch(): void;
 	/** Dismisses the title without launching single player (e.g. joining a multiplayer world). */
 	dismiss(): void;
+	/** Undoes `dismiss` when the joined world could not load (#2512): the title again, armed, saying why. */
+	restore(message: string): void;
 	/**
 	 * Reflects the intro phase on <body data-intro>, which hides the HUD until
 	 * flight, and names the launch input for the device in use.
@@ -70,6 +72,11 @@ export function createIntroOverlay(
 	let dismissed = false;
 	let phase: IntroPhase = 'title';
 	let inUse = device;
+	/** What went wrong, said ahead of the launch prompt; '' until something has (#2512). */
+	let said = '';
+	const offer = () => {
+		prompt.textContent = `${said}${launchPrompt(inUse, scheme())}`;
+	};
 	document.body.dataset['intro'] = phase;
 
 	function launch() {
@@ -85,6 +92,7 @@ export function createIntroOverlay(
 		(event) => {
 			const target = event.target as HTMLElement | null;
 			if (
+				dismissed ||
 				event.repeat ||
 				target?.closest('button, a, input, select, dialog') ||
 				document.querySelector('dialog[open]')
@@ -123,7 +131,7 @@ export function createIntroOverlay(
 			bar.hidden = false;
 			this.progress(1);
 			root.classList.add('ready');
-			prompt.textContent = launchPrompt(inUse, scheme());
+			offer();
 			armed = true;
 		},
 		pollPads(pads) {
@@ -138,17 +146,25 @@ export function createIntroOverlay(
 		dismiss() {
 			dismissed = true;
 			armed = false;
-			events.abort();
 			phase = 'flight';
 			document.body.dataset['intro'] = 'flight';
 			root.classList.add('gone');
 			root.toggleAttribute('inert', true);
 			root.setAttribute('aria-hidden', 'true');
 		},
+		restore(message) {
+			if (!dismissed) return;
+			dismissed = false;
+			said = `${message} `;
+			this.update('title', inUse);
+			offer();
+			armed = true;
+		},
 		update(next, device) {
 			if (dismissed) return;
-			if (armed && device !== inUse) prompt.textContent = launchPrompt(device, scheme());
+			const changed = device !== inUse;
 			inUse = device;
+			if (armed && changed) offer();
 			if (next === phase) return;
 			phase = next;
 			document.body.dataset['intro'] = next;
