@@ -2,25 +2,16 @@
  * What the client tells the server happened between steps (#835, the
  * no-amends slice; #813: state in core).
  *
- * Some of what changes the run is found on the client's side: the breaking
- * glass (#2385) is a render kit today, and a pause is the page's. The
- * protoculture's pickup (core/run `pickedUp`), the street's breakables
- * (core/city/street) and the falling buildings (core/city/ruinSim) are the
- * step's own since #2425: no act. Before this slice main.ts wrote the
+ * Some of what changes the run is found on the client's side: a pause is the
+ * page's. Everything that happens in the city is the step's own since #2425,
+ * no act: the protoculture's pickup (core/run `pickedUp`), the street's
+ * breakables (core/city/street), the falling buildings (core/city/ruinSim)
+ * and the breaking glass (core/city/glassSim). Before this slice main.ts wrote the
  * changed run itself and the loopback sent it whole (an `amend`, same thread
  * only). Now the client sends what happened, as plain data, and core applies
  * it on both sides the same way: `applyAct` is the one place each rule lives.
  */
-import {
-	endlessRun,
-	quitRun,
-	sharedCars,
-	suspendRun,
-	withBroken,
-	type Run,
-	type RunRules
-} from '../run';
-import { GLASS } from '../city/glass';
+import { endlessRun, quitRun, sharedCars, suspendRun, type Run, type RunRules } from '../run';
 import { startCard, type CardEntry } from '../biomeCard/card';
 
 const CARD_ENTRIES: readonly CardEntry[] = ['start', 'arrival'];
@@ -29,12 +20,6 @@ import type { Vec3 } from '../math';
 import { killShot, ramCourse, shieldProbe, transfixAll } from './probes';
 
 export type RunAct =
-	/**
-	 * The drawn glass broke these panes (#2385, city/glass `taken`): a missile,
-	 * the dumbfire, a slam, a car, a foot or a wounded building. The run's from
-	 * now on (`Run.broken`), so a round flies in through them.
-	 */
-	| { readonly kind: 'glass'; readonly panes: readonly string[] }
 	/**
 	 * The biome card raised (#1756, #2426): the title's launch, the boot with no
 	 * title, or the arrival into the city. The player's: it holds their run
@@ -70,7 +55,6 @@ export type RunAct =
 	| { readonly kind: 'kill'; readonly from: Vec3 };
 
 export const ACTS = [
-	'glass',
 	'card',
 	'shown',
 	'suspend',
@@ -100,8 +84,6 @@ export function strandRun(run: Run): Run {
 /** The run after `act`: the same rule wherever it runs, the client's or the server's. */
 export function applyAct(run: Run, rules: RunRules, act: RunAct): Run {
 	switch (act.kind) {
-		case 'glass':
-			return withBroken(run, act.panes);
 		case 'card':
 			return { ...run, card: startCard(act.entry, act.cut) };
 		case 'shown':
@@ -134,12 +116,6 @@ const isNumbers = (x: unknown) =>
 /** A small whole number: a probe's hits, never a loop a stranger can make endless. */
 const isCount = (x: unknown) => Number.isInteger(x) && (x as number) >= 0 && (x as number) <= 1000;
 
-/** Pane ids (city/glass Pane, `0.0.2.290.424`): never more than the glass may hold broken, each short. */
-const isPaneIds = (x: unknown) =>
-	Array.isArray(x) &&
-	x.length <= GLASS.maxBroken.desktop &&
-	x.every((id) => typeof id === 'string' && id.length <= 32);
-
 /** Moved cars (#2489): plain records, never more than a city parks. */
 const isMovedCars = (x: unknown) =>
 	Array.isArray(x) &&
@@ -166,8 +142,6 @@ const isCarId = (x: unknown) => Number.isSafeInteger(x) && (x as number) >= 0;
 export function isRunAct(x: unknown): x is RunAct {
 	if (!isRecord(x)) return false;
 	switch (x['kind']) {
-		case 'glass':
-			return isPaneIds(x['panes']);
 		case 'card':
 			return CARD_ENTRIES.includes(x['entry'] as CardEntry) && typeof x['cut'] === 'boolean';
 		case 'cars':

@@ -277,7 +277,7 @@ describe('a hit', () => {
 });
 
 describe('the falling glass and the glitter', () => {
-	const breaks = (): Break[] => {
+	const breaks = (): readonly Break[] => {
 		const glass = new Glass(layout(), { lowPower: false });
 		glass.hit('missile', { x: 30, y: 20, z: -2 }, 0, 1);
 		return glass.due(10_000);

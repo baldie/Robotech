@@ -109,8 +109,8 @@ import { beaconCutShot, beaconFireIn, beaconPoseKind } from './core/beacon/pose'
 import { shotFoes, shotGrab } from './core/body/placeFoes';
 import { pickShotPilot, shotPilotSpot } from './core/city/shotSpots';
 import { pickShotLift } from './core/spacy/pose';
+import type { GlassCause } from './core/city/glass';
 import type { RuinStep } from './core/city/ruinSim';
-import type { StreetStep } from './core/city/street';
 import type { BeaconAudio } from './ui/beaconAudio';
 import type { TramAudio } from './ui/tramAudio';
 import { tramChimeFalloff, tramChimePan } from './core/audio/tram';
@@ -260,7 +260,6 @@ import { buildingHeight, collapseDone, collapseShakeAt } from './core/city/colla
 import { attachmentsOf } from './core/city/attachments';
 import { joltOf, slamOf } from './core/city/breakThrough';
 import { nearestBuilding } from './core/city/ruinPose';
-import { worldStepMs } from './core/worldStep';
 import type { GlassAudio } from './ui/glassAudio';
 import type { CityAudio } from './ui/cityAudio';
 import type { CarAlarmAudio } from './ui/carAlarmAudio';
@@ -1558,7 +1557,7 @@ const runInput: RunInput = hushInput(
 const netClient = createNetClient(createLoopback());
 /**
  * What happened between steps that the page found (#835's no-amends slice,
- * core/net/acts): the drawn glass broken, a pause. Core applies it, here and
+ * core/net/acts): a pause, the biome drawn. Core applies it, here and
  * on the server alike; the page never writes the run for these itself.
  */
 function actOn(act: RunAct) {
@@ -2358,20 +2357,20 @@ const marks = wireCityMarks({
 	muzzle: (now) => muzzleOf(now) ?? earAt
 });
 type CityHit = (
-	// A driven car's ram (#1343) goes to the glass and the props alone (`carRams`): no building, lantern or thud.
-	// The boost wake (#2403) is the glass's alone too (`breakGlass`).
-	cause: Exclude<Parameters<GlassKit['hit']>[0], 'ram' | 'wake'>,
-	at: Parameters<GlassKit['hit']>[1],
+	// A driven car's ram (#1343) and the boost wake (#2403) are the glass's and the props'
+	// alone, core's (city/glassSim): no building, lantern or thud.
+	cause: Exclude<GlassCause, 'ram' | 'wake'>,
+	at: Vec3,
 	strength?: number,
 	delayMs?: number,
 	/** A round a tree stopped (#480): it sounds on the tree (#561). */
 	onTree?: boolean
 ) => void;
 /**
- * What a hit on the street shows: it breaks the drawn glass (#363), shakes what
- * hangs near, and always sounds on the buildings it lands on (#225); null when
- * the run is not in the city. What it does to the street's props and to the
- * buildings is the step's own (#2425, core/city/street, ruinSim).
+ * What a hit on the street shows: it shakes what hangs near, and always sounds
+ * on the buildings it lands on (#225); null when the run is not in the city.
+ * What it does to the glass, to the street's props and to the buildings is the
+ * step's own (#2425, core/city/glassSim, street, ruinSim).
  */
 /** The pilot's footsteps (#416), fetched the first time the pilot gets out. */
 let stepAudio: StepAudio | null = null;
@@ -2472,12 +2471,10 @@ function cityHit(): CityHit | null {
 	if (rules === spaceRules) return null;
 	const kit = cityHere();
 	if (!kit) return null;
-	const glass = glassNow();
 	const ac = acUnitsNow();
 	const parts = buildingParts(kit.layout);
 	const lanterns = lanternsNow();
 	return (cause, at, strength, delayMs, onTree = false) => {
-		glass?.hit(cause, at, strength, delayMs);
 		// Every shake that reaches the street swings the shotengai's lanterns (#1056).
 		lanterns?.kick(cause, at, strength ?? 1, delayMs);
 		// And the White Dragon's, indoors (#1318), while its room is drawn.
@@ -2590,19 +2587,13 @@ let carAlarmAudioAsked = false;
 let glassAudio: GlassAudio | null = null;
 let glassAudioAsked = false;
 let glassClock = 0;
-/**
- * Everything that breaks the drawn glass this step (the street's props and the
- * buildings are core's, #2425): a slam or scrape, the lit burner, a foot, a round, a missile.
- */
-function breakGlass(
+/** The player's own hits on the city this step, shown (`cityHit`): a slam or scrape, the lit burner, a round, a missile. */
+function showHits(
 	hit: CityHit,
 	step: ReturnType<typeof stepRun>,
 	shots: readonly Shot[] = step.gun?.shots ?? []
 ) {
 	const now = step.run;
-	// The boost wake (#2403): core said where, on the tick, a beat behind the fighter;
-	// a point the fighter passed still breaks after the pilot is out.
-	for (const at of step.boostWake ?? []) glassNow()?.hit('wake', at);
 	if (now.foot) return;
 	if (step.contact) {
 		const { cause, strength } = slamOf(step.contact.impactSpeed);
@@ -2610,11 +2601,11 @@ function breakGlass(
 	}
 	if (now.boost) hit('burner', now.craft.position);
 	// A thrown foe into a building's face (#2355): core said where, on the tick; the
-	// city takes a slam there, its glass as the building's harm (#454, core/city/ruinSim).
+	// city takes a slam there.
 	const wallHit = rules.guardian?.tuning.grapple?.wallHit ?? 1;
 	for (const s of step.slammed ?? []) if (s.wall) hit('slam', s.wall, wallHit);
 	// A round a tree stopped (#480) sounds on the tree (#561).
-	// A round an air conditioner stopped (#1124) clanks on it and breaks no glass behind it.
+	// A round an air conditioner stopped (#1124) clanks on it alone.
 	for (const shot of shots)
 		if (shot.lands === 'world' && !acStopped.has(shot))
 			hit('round', shot.to, 1, shot.travelMs, !!shot.tree);
@@ -2623,15 +2614,13 @@ function breakGlass(
 		else if (!burst.onTarget) hit('missile', burst.at);
 }
 /**
- * A driven car's collisions (#1343, core/drive): the shop window it ran into
- * breaks (the props it broke are core's, city/street), and a car it shoved
- * hard sparks and clangs where they met, as one rammed hard into the parked
- * Veritech or an intruder does (#1510). Core decided all of it; this only
- * hands it to the kits that draw and sound it.
+ * A driven car's collisions (#1343, core/drive): a car it shoved hard sparks
+ * and clangs where they met, as one rammed hard into the parked Veritech or an
+ * intruder does (#1510). Core decided all of it; this only hands it to the
+ * kits that draw and sound it.
  */
 function carRams(step: NonNullable<ReturnType<typeof stepRun>['drive']>['step']) {
 	if (!step) return;
-	if (step.ram) glassNow()?.hit('ram', step.ram.at, step.ram.strength);
 	// Dragged along a wall, a parked car or the Veritech (#2175): core says where, each step.
 	if (step.scrape) {
 		metalSparks.scrape(step.scrape, STEP_MS);
@@ -2747,13 +2736,20 @@ const ruinEvents: RuinEvent[] = [];
 /** What the buildings did under MIA's freeze (#460): shown once the world runs on, if it does. */
 let ruinsHeld: RuinStep[] = [];
 /**
- * One fixed step of the destructible city (#813), `ms` of game time: its
- * glass, then the street and the buildings as core stepped them (#2425), the
- * street's car blasts hitting the glass round them. Nothing on frame time.
+ * How long the MIA screen has run on the blow, ms, or null (core/death): what
+ * the effects and the city's picture both slow and hold by (`miaFxScale`).
  */
-function stepCity(ms: number, said: StreetStep | undefined, fell: RuinStep | undefined) {
+const miaMs = (): number | null => msIntoMia(run.death, run.clock, collapseShotPlays());
+/**
+ * One fixed step of the destructible city shown (#813): its glass, the street
+ * and the buildings as core stepped them (#2425). Nothing on frame time. The
+ * city runs on in core whatever the screen does; its picture holds with the
+ * frame at MIA's freeze (#460), by the effects' own rule.
+ */
+function stepCity({ street: said, ruins: fell, glass: broke }: ReturnType<typeof stepRun>) {
+	const ms = miaFxScale(miaMs()) > 0 ? STEP_MS : 0;
 	const feet = run.foot?.position ?? null;
-	glassNow()?.step(ms);
+	glassNow()?.step(ms, broke, run.clock);
 	// The lanterns swing on (#1056), view-only, on the step's clock.
 	lanternsNow()?.step(ms);
 	// The parked cars hopping under a mecha's feet (#2404): the same.
@@ -4099,12 +4095,8 @@ engine.runRenderLoop(() => {
 		heardPickups(prev, step);
 		cityHere()?.foot?.protoculture?.mirror(run.collected ?? [], run.ruins?.thrown);
 		if (step.reached) document.body.dataset['reached'] = step.reached.id;
-		// A window doll's glass (#1483): the fist went through it. Core broke the pane;
-		// the glass kit shatters and sounds it, the pane or two round the fist.
-		if (step.punched) {
-			glassNow()?.hit('ram', step.punched.at, 0);
-			document.body.dataset['punched'] = step.punched.pane;
-		}
+		// A window doll's glass (#1483): the fist went through it, for a headless check.
+		if (step.punched) document.body.dataset['punched'] = step.punched.pane;
 		// Repair (#446): a repair kit taken, the pickup chime; the hull mended, the chime again.
 		if (step.repair) {
 			shieldSound.chime();
@@ -4196,7 +4188,7 @@ engine.runRenderLoop(() => {
 		acStopped =
 			gunShots === treeShots ? new Set() : new Set(gunShots.filter((s, i) => s !== treeShots[i]));
 		const streetHit = cityHit();
-		if (streetHit) breakGlass(streetHit, step, gunShots);
+		if (streetHit) showHits(streetHit, step, gunShots);
 		// Bullet holes (#483): where this step's rounds will land; not those a tree stopped.
 		marks.holeShots(step, gunShots);
 		// What the machine ran over slowed it (#413, core/city/street): the jolt.
@@ -4215,7 +4207,7 @@ engine.runRenderLoop(() => {
 				foeHeard.push({ kind: 'step', at: e.at, loud: stompLoud(e) });
 				stomps.push(e);
 			},
-			// A landing: louder by its speed; heavy, it breaks the glass round its feet,
+			// A landing: louder by its speed; heavy, it is heard on the buildings round its feet,
 			// cracks the street (with the cracks on, #804) and kicks the cockpit.
 			land: (e) => {
 				foeHeard.push({ kind: 'step', at: e.at, loud: stompLoud(e) });
@@ -4325,7 +4317,7 @@ engine.runRenderLoop(() => {
 		// A battle pod pushing off into a jump (#728): its thrusters.
 		for (const at of step.foeJumps ?? []) foeHeard.push({ kind: 'jump', at });
 		// The city intruder's fire (#411): its tracers, and where it lands the
-		// street takes it as it takes the player's: glass, props, the buildings' sound.
+		// street shows it as it does the player's: the lanterns, the buildings' sound.
 		// The parked Veritech (#451): the alarm from the first round at it, sparks
 		// where it is hit, and where it is lost the kill's burst; the spare comes up.
 		if (step.parked) {
@@ -4460,7 +4452,7 @@ engine.runRenderLoop(() => {
 					? null
 					: landingThud(step.guardian.landed, rules.guardian.tuning);
 			const hit = landed ?? (step.guardian.footfall ? footfallThud : null);
-			// A foot coming down, or a landing, breaks the glass close by (#363).
+			// A foot coming down, or a landing, is heard on what is close by (#225).
 			const glass = hit && cityHit();
 			if (glass && hit) {
 				// Its own soles (#966 §2.4): Battloid's are lower than Guardian's.
@@ -4583,12 +4575,8 @@ engine.runRenderLoop(() => {
 			}
 		}
 		// The destructible city moves on with the step (#813), after every hit it took:
-		// the glass due breaks, the cars due blow and the buildings due come down.
-		stepCity(worldStepMs(run, rules, collapseShotPlays()), step.street, step.ruins);
-		// Every pane the glass broke this step is the run's too (#2385): a missile's, a
-		// slam's, a car's, a wounded building's. Core decides where a round flies in.
-		const broke = glassNow()?.taken();
-		if (broke?.length) actOn({ kind: 'glass', panes: broke });
+		// the glass due bursts, the cars due blow and the buildings due come down.
+		stepCity(step);
 		if (step.contact) graze.contact(step.contact);
 		// The damage warning (#1173, #1269, core/death/alarm): David's clip, once per
 		// burst on the sim clock, for a shield-down hit, the hull falling to one hit
@@ -4657,7 +4645,7 @@ engine.runRenderLoop(() => {
 		if (kill) actOn({ kind: 'kill', from: { x: kill.x, y: kill.y, z: kill.z } });
 	}
 	// Into the MIA screen (#460), after a collapse's shot of the building coming down (#1518).
-	const down = rules.death ? msIntoMia(run.death, run.clock, collapseShotPlays()) : null;
+	const down = miaMs();
 	// MIA silences the world (#637): the killing blow's explosion aside, until the next run.
 	const hushed = miaHushed(miaHushOn, down);
 	engineSound.hush(hushed);

@@ -146,6 +146,40 @@ const stoodAt = new WeakMap<Set<Placement>, ByProp<GoneWhy>>();
 const said = <K extends string, T>(key: K, list: readonly T[]) =>
 	(list.length ? { [key]: list } : {}) as { readonly [k in K]?: readonly T[] };
 
+/** Feet come down hard: where, a metre over the soles, and how hard. */
+export interface FootHit {
+	readonly cause: 'landing' | 'stomp';
+	readonly at: Vec3;
+	readonly strength: number;
+}
+
+/** Each foe's heavy landing this step: what the props and the glass round its feet take. */
+export function foeLandings(step: RunStep): FootHit[] {
+	const out: FootHit[] = [];
+	for (const e of step.events ?? []) {
+		if (e.kind !== 'land') continue;
+		const strength = stompGlass(e);
+		const y = e.at.y - (FOE_LOOKS[e.who.model].stand ?? 0) + 1;
+		if (strength > 0) out.push({ cause: 'landing', at: { ...e.at, y }, strength });
+	}
+	return out;
+}
+
+/** The machine's own landing or footfall this step, the same; null for none. */
+export function ownFeet(step: RunStep, rules: RunRules): FootHit | null {
+	const feet = step.guardian;
+	const tuning = rules.guardian?.tuning;
+	if (!feet || !tuning) return null;
+	const landed = feet.landed === null ? null : landingThud(feet.landed, tuning);
+	if (!landed && !feet.footfall) return null;
+	const { craft, mode } = step.run;
+	// Its own soles (#966 section 2.4): Battloid's are lower than Guardian's.
+	const at = { ...craft.position, y: craft.position.y - machineBody(step.run, tuning).below + 1 };
+	return landed
+		? { cause: 'landing', at, strength: (landed.sound - 0.55) / 0.45 }
+		: { cause: 'stomp', at, strength: footfallThudAt(mode?.stand ?? 0).sound };
+}
+
 /** The street's rules over one run's record at a time (`stand`). */
 export class StreetSim {
 	readonly breaks: Breakables;
@@ -470,13 +504,7 @@ export class StreetSim {
 
 	/** The foes' feet and fire, the Destroid's rounds, and the machine's own feet. */
 	private takeFire(step: RunStep, rules: RunRules): void {
-		const { run } = step;
-		for (const e of step.events ?? []) {
-			if (e.kind !== 'land') continue;
-			const strength = stompGlass(e);
-			const y = e.at.y - (FOE_LOOKS[e.who.model].stand ?? 0) + 1;
-			if (strength > 0) this.hit('landing', { ...e.at, y }, strength);
-		}
+		for (const { cause, at, strength } of foeLandings(step)) this.hit(cause, at, strength);
 		for (const shot of step.intruderFire?.shots ?? []) {
 			if (shot.kind === 'pulse') this.hit('round', shot.to, 1, shot.travelMs);
 			// Its fire blows up cars as the player's does (#479).
@@ -484,16 +512,8 @@ export class StreetSim {
 		}
 		for (const at of step.intruderFire?.blasts ?? []) this.hit('missile', at);
 		for (const at of step.beacon?.landed ?? []) this.hit('dumbfire', at);
-		const feet = step.guardian;
-		const tuning = rules.guardian?.tuning;
-		if (!feet || !tuning) return;
-		const landed = feet.landed === null ? null : landingThud(feet.landed, tuning);
-		if (!landed && !feet.footfall) return;
-		const at = run.craft.position;
-		// Its own soles (#966 section 2.4): Battloid's are lower than Guardian's.
-		const soles = { ...at, y: at.y - machineBody(run, tuning).below + 1 };
-		if (landed) this.hit('landing', soles, (landed.sound - 0.55) / 0.45);
-		else this.hit('stomp', soles, footfallThudAt(run.mode?.stand ?? 0).sound);
+		const feet = ownFeet(step, rules);
+		if (feet) this.hit(feet.cause, feet.at, feet.strength);
 	}
 
 	/** Where the car alarms sound now (#430): what the learned minds hear. */

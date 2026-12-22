@@ -63,10 +63,10 @@ export const DEATH: DeathTuning = {
  * runs at full rate under it, so these are real ms too. What slows is the
  * effects: the bursts and booms, the sparks, tracers and smoke run at
  * `slowScale` on the effects' clock (`miaFxClock`) and the frame's own delta
- * (`miaFxScale`). The destructible city does not: its glass, props, shelves,
- * lanterns and ruins are core state stepped on the fixed tick
- * (`worldStepMs`), so they move at full speed through the slow blow and stop
- * at the freeze.
+ * (`miaFxScale`). The destructible city does not: core steps its glass, props
+ * and ruins on the fixed tick whatever the screen does (#2425), so the page
+ * shows them at full speed through the slow blow, and holds its picture of
+ * them at the freeze (main.ts `stepCity`), as it holds its effects.
  */
 export interface MiaTimeline {
 	/** Ms of slow motion on screen, on the sim clock at full rate. */
