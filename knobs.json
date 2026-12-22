@@ -87,5 +87,11 @@
     "cooldownUntil": "2026-12-22T12:58Z",
     "judge": "2026-12-22T06:58Z and ~15 merges (H8-review-carry/1)",
     "judged": "2026-12-22T08:20Z inconclusive, stays on (H8-review-carry/1: 0 carries in 19 merges); watch for the first carry"
+  },
+  "SHADOW_CHECK": {
+    "value": "on main: last frame only, two moments at once (PR #2604, ea46a2ce); revert PR #2614 open",
+    "source": "tools/shot/shadows.ts / tools/visual/undrawn.ts (#2593)",
+    "changed": "2026-12-22T17:22Z",
+    "judged": "2026-12-22T18:35Z revert (H9-shadow-check-time/1: flaky screenshot timeouts)"
   }
 }

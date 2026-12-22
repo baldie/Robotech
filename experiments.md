@@ -24,6 +24,7 @@ Read this index first. Use one stable ID per causal hypothesis, even when the kn
 | H8-review-carry | Review stage: a clean main-only refresh dropped the Pass and forced a second review | 2026-12-22 PR #2471 (#2438, David's #1890 A) merged 00:58Z (8a017225) | 0 | active, judge >= 2026-12-22T06:58Z and ~15 merges | baseline: 2 repeat reviews after main-only merges on 2026-12-21 (#2341, #2260) |
 | H8-review-carry | same | 2026-12-22 PR #2471 judged 08:20Z | 0 | inconclusive: stays on, slot released, watch for the first carry | 19 merges since activation, 0 repeat reviews, but also 0 carries written: no clean refresh followed a Pass, so the mechanism is untested live; entry 2026-12-22T08:20Z |
 | H9-shadow-check-time | CI stage: `visual shadows` runs six moments one after another (median 20 min) and is usually the last check a PR or batch waits for | 2026-12-22 issue #2593 (attempt 1) | 0 | pending: implementation PR | 20 CI runs sampled 2026-12-22, entry 2026-12-22T15:20Z |
+| H9-shadow-check-time | same | 2026-12-22 PR #2604 merged 17:22:40Z (ea46a2ce) | 1 | reverting: PR #2614 open | flaky: 30 s `page.screenshot` timeouts on main ae267640, #2608, #2609; entry 2026-12-22T18:35Z. Material difference for attempt 2: no screenshot when only the probe is read (a2e31cf7), plus several green CI runs in a row before merge |
 
 ## Active work
 
@@ -758,3 +759,23 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Liveness: Mach mach-data 16:51Z, Lark lark-data 16:34Z. Bug loop is nightly, last 12:21Z, as expected. Nothing to flag.
 - Pace: pace.json unchanged (changed_at 2026-12-22T14:20Z, refresh due by 2026-12-23T14:20Z).
 2026-12-22T17:20Z | State | none active | pending H9-shadow-check-time/1 (PR #2604, in batch #2605); H5-claim-liveness queued; H8 watch for first carry; H7 recount at 30 Sonnet PRs; #2602 workflow diff due before 2026-12-23T06:00Z
+
+2026-12-22T18:35Z | 2026-12-22T18Z (flow:metrics on main ae267640, cutoff 18:32, coverage complete) | 6 h: 25 merges, 39 shipped, 14 builds, 0 failed releases, 16 passes / 2 changes (rework 0.11), claim→live p50 3.4 h, p90 8.4 h (n 39); 24 h: 73 merges, 60 shipped, 40 builds, 0 failed releases, 49 passes / 6 changes (rework 0.11), claim→live p50 2.4 h, p90 8.4 h (n 60) | 24 h figures in band | constraint: `visual shadows` fails at random since 17:22Z, so any PR or batch can go red; builder slots stay the longer-term limit (free-slot count not checked) | EMERGENCY BRAKE: reverting H9, no other knob change | next check ~19:17
+2026-12-22T17:22Z | H9-shadow-check-time/1 | active | ea46a2ce (PR #2604) | baseline snapshot 2026-12-22T17Z | judge was due 23:22Z and ~15 merges | recorded late, at 18:35Z
+2026-12-22T18:35Z | H9-shadow-check-time/1 | judged early on its revert condition ("the job turns flaky") | failure count 1 | revert PR #2614 (branch fix-main-2593-shadow-revert), CI running
+  - Observed: job time 4 to 10 min in the runs read, against a 20 min median before, so the speed gain was real.
+  - Failure: `page.screenshot: Timeout 30000ms exceeded`, no uncast mesh reported. Logs read here: main run 51130282501 (ae267640, a merge touching only tools/ release and test files), #2608 run 51121983646 and #2609 run 51127199149 (latest attempt of each). Their builders report the first attempts failed the same way. Passed with the change in: main 51121960010, #2612 51128042853, and the PR and batch runs before merge.
+  - Cause: not proven. The #2608 builder's theory is that the undrawn frames leave all drawing to the last one while a second moment competes for the cores. Their fix takes no screenshot when only the probe is read; it is ported into #2609 (a2e31cf7) and has passed the job once.
+  - Why revert and not wait for that fix: the criterion was set beforehand, the fix sits in a game PR that still needs a fresh review, and one pass proves little for an intermittent failure.
+  - Lesson: PR, batch and main all passed before the first red. For a CI timing change, ask for several runs in a row before merge.
+  - Local checks on the revert: tools/shot and tools/visual identical to f3b0e93c; typecheck, prettier, eslint and build pass; 75 tests in the touched folders pass; the full unit test run did not finish in 580 s here, so CI decides that.
+- Gap seen: main at ae267640 has `ci` green and `visual` red. The sweep's red-main hold and the red-main bug filer read only `ci`, so nothing was held or filed. Candidate ticket, not filed: search for an earlier decision on it first.
+- Merges since 17:20Z: #2596, #2604, #2612. Open: #2614 (revert), #2609 (changes requested once, fixed, needs a fresh review; asked Tower to hold its merge until #2614 lands), #2608 (stuck only on the shadow timeout, follow-up fx-2608 running).
+- #2602: script merged (#2612), held on card #2613 (blocking): David's OK for the workflow diff, before 2026-12-23T06:00Z. Scout is taking it to David.
+- H8 watch: no carry seen among the PRs read this run.
+- H7 recount, not due (28 of 30 Sonnet PRs, none new): Sonnet 6/28 = 21.4%, Opus 6/63 reviewed = 9.5% (new: #2609 changes). Gap 11.9 pts, under the 15 rollback line. Counted on top of the 17:20Z totals.
+- Burn: 7d 26% at 18:16Z (usage.json, fresh); 12%→26% in 32 h = 0.44%/h, projecting to about 80% at the 2026-12-27T21:00Z reset. CAP stays 3.
+- Roundtable: board to 189 read; opened fe2c58fe to Tower (review #2614, hold #2609). Inbox #1883 has nothing new since 15:00Z.
+- Liveness: Mach mach-data 18:04Z, Lark lark-data 16:34Z. Bug loop is nightly, last 12:21Z, as expected. Nothing to flag.
+- Pace: pace.json unchanged (changed_at 2026-12-22T14:20Z, refresh due by 2026-12-23T14:20Z).
+2026-12-22T18:35Z | State | slot held by the H9-shadow-check-time/1 revert (PR #2614); H5-claim-liveness queued; H8 watch for first carry; H7 recount at 30 Sonnet PRs; card #2613 due before 2026-12-23T06:00Z
