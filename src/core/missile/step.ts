@@ -4,7 +4,7 @@
  * `launch` where it always has; the order list stays in core/run.
  */
 import { STEP_MS } from '../loop';
-import { allFoes, idOf, slotOf } from '../body/foes';
+import { allFoes, foeVictim, idOf, slotOf } from '../body/foes';
 import { DAMAGE, type HitEvent } from '../combat/damage';
 import { copyMissiles, stepMissiles, type MissileFoe } from './missile';
 import { backblast as backblastOn, blastHits, blastKillsPilot, DUMBFIRE } from './dumbfire';
@@ -89,7 +89,7 @@ export function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep
 		const struck = applyHit(
 			hitRun,
 			{
-				victim: { kind: 'foe', id: i },
+				victim: foeVictim(hitRun, i),
 				hits: n,
 				damage,
 				shooter,

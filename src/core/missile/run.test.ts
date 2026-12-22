@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { foeVictim } from '../body/foes';
 import { boxOccluders } from '../world/occlusion';
 import { defaultGrazeTuning, type Graze } from '../collision/graze';
 import { box } from '../collision/proxy';
@@ -227,7 +228,7 @@ describe("a foe's shield flares from the hit's own side (#1978)", () => {
 	const flare = (extra: object) => {
 		const struck = applyHit(
 			run,
-			{ victim: { kind: 'foe', id: 0 }, damage: DAMAGE.dumbfire, ...extra },
+			{ victim: foeVictim(run, 0), damage: DAMAGE.dumbfire, ...extra },
 			r
 		);
 		return struck.run.lead!.shield!.direction;

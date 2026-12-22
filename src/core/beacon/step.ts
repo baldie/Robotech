@@ -23,7 +23,7 @@ import {
 	type BeaconOffer,
 	type Strike
 } from './beacon';
-import { allFoes, foeSpots, idOf, slotOf } from '../body/foes';
+import { allFoes, foeSpots, foeVictim, idOf, slotOf } from '../body/foes';
 import { exposure, bodyTarget, type Occluders } from '../world/occlusion';
 import { DAMAGE, type HitEvent } from '../combat/damage';
 import {
@@ -206,7 +206,7 @@ export function strike(
 			const struck = applyHit(
 				hitRun,
 				{
-					victim: { kind: 'foe', id: i },
+					victim: foeVictim(hitRun, i),
 					hits: n,
 					damage: DAMAGE.dumbfire,
 					// Its shield flares toward the burst (#1978), never the craft.

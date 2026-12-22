@@ -400,7 +400,7 @@ describe('the parked Veritech on the scope (#1507)', () => {
 	const nothing = { known: () => [] as Pickup[], collected: new Set<string>() };
 	const at = { x: c.x, y: 0, z: c.z };
 	const parked = { x: c.x + 40, y: 0, z: c.z };
-	const out = { enabled: true, onFoot: true, seekingSpare: false, mia: false, craft: parked };
+	const out = { enabled: true, onFoot: true, mia: false, craft: parked };
 	const spareOf = (f: RadarFrame) => f.contacts.filter((k) => k.kind === 'spare');
 
 	it('is a contact with the spare kind and mark once the pilot is out', () => {
@@ -429,8 +429,8 @@ describe('the parked Veritech on the scope (#1507)', () => {
 	});
 
 	it('is gone once the parked Veritech is destroyed (the spare, if any, is the contact then)', () => {
-		expect(veritechOnRadar({ ...out, seekingSpare: true, craft: parked })).toEqual(parked);
-		expect(veritechOnRadar({ ...out, seekingSpare: true, mia: true })).toBeNull();
+		expect(veritechOnRadar({ ...out, craft: parked })).toEqual(parked);
+		expect(veritechOnRadar({ ...out, mia: true })).toBeNull();
 	});
 
 	it('honours the ?spareradar=off kill switch', () => {

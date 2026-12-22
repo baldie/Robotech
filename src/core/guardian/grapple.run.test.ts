@@ -4,6 +4,7 @@
  * the fixed tick through `stepRun`, the foe's side on its own record.
  */
 import { describe, expect, it } from 'vitest';
+import { foeVictim } from '../body/foes';
 import { defaultGrazeTuning, type Graze } from '../collision/graze';
 import { box, type Box } from '../collision/proxy';
 import { createHealth, isDown, type Tier } from '../combat/damage';
@@ -301,7 +302,7 @@ describe('Battloid grapple, slice 2 part 2 (#2355)', () => {
 		// Armed, then shot once: its shield dented, its hull whole (#2400). The
 		// hull's health alone (a slam of `max`) leaves it standing.
 		const armed = { ...run, lead: armFoe(run.lead!, FOE_SHIELDS) };
-		const hurt = applyHit(armed, { victim: { kind: 'foe', id: 0 }, damage: 1 }, shielded).run;
+		const hurt = applyHit(armed, { victim: foeVictim(armed, 0), damage: 1 }, shielded).run;
 		const lead = hurt.lead!;
 		expect(lead.shield).toBeTruthy();
 		expect(lead.health.left).toBe(lead.health.max);
