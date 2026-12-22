@@ -6,6 +6,7 @@
  * player today), so the mode that could regress unseen is tested too.
  */
 import type { InputRecord } from '../messages';
+import type { CarWorld } from './cars';
 import { createMpClient, type MpClient } from './client';
 import { createManualClock, type ManualClock } from './clock';
 import { createRoomHost } from './host';
@@ -28,7 +29,10 @@ export interface HarnessOptions {
 	 * clock): the record its local server took and its craft's pose after.
 	 * Absent: the clients send nothing on their own.
 	 */
-	readonly script?: (player: number, tick: number) => { record: InputRecord; pose: Pose } | null;
+	readonly script?: (
+		player: number,
+		tick: number
+	) => { record: InputRecord; pose: Pose; cars?: CarWorld } | null;
 }
 
 export interface Harness {
@@ -87,7 +91,7 @@ export function createHarness(options: HarnessOptions): Harness {
 		if (options.script)
 			for (let i = 0; i < clients.length; i++) {
 				const did = options.script(i, frame);
-				if (did) clients[i]!.send(did.record, did.pose);
+				if (did) clients[i]!.send(did.record, did.pose, did.cars);
 			}
 		if (options.clock === 'host') tickRoom();
 		frame++;

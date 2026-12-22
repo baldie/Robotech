@@ -68,6 +68,8 @@ export function createPoseTrack(options: TrackOptions = {}): PoseTrack {
 function blend(a: Pose, b: Pose, t: number, tick: number): Pose {
 	// Out of the craft or back in it (#1607): the body it has reached, where it is, never halfway.
 	if (a.body !== b.body) return { ...b, tick };
+	// Into a car or out of it (#2489): as the body, never halfway to its door.
+	if (a.car?.key !== b.car?.key) return { ...b, tick };
 	const dot = a.qx * b.qx + a.qy * b.qy + a.qz * b.qz + a.qw * b.qw;
 	const s = dot < 0 ? -1 : 1;
 	const qx = a.qx + (s * b.qx - a.qx) * t;
@@ -94,6 +96,16 @@ function blend(a: Pose, b: Pose, t: number, tick: number): Pose {
 		// Where they left their craft (#1737): it stands still, so the newer pose's.
 		...(b.parked && { parked: b.parked }),
 		// A pilot's crouch or jump (#2348): the newer pose's, eased on the page that draws it.
-		...(b.stance && { stance: b.stance })
+		...(b.stance && { stance: b.stance }),
+		// The car they sit in (#2489): its lean eased, its state the newer pose's.
+		...(a.car &&
+			b.car && {
+				car: {
+					...b.car,
+					pitch: a.car.pitch + (b.car.pitch - a.car.pitch) * t,
+					roll: a.car.roll + (b.car.roll - a.car.roll) * t,
+					lift: a.car.lift + (b.car.lift - a.car.lift) * t
+				}
+			})
 	};
 }

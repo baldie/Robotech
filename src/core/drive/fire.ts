@@ -74,7 +74,8 @@ function targets(
 	const out: { m: MovedCar; car: ParkedCar }[] = [];
 	for (const m of moved ?? []) {
 		const car = cars[m.id];
-		if (car && m.id !== driving) out.push({ m, car });
+		// Nor another player's (#2489): their own page takes its fire (multiplayer spec 7.4).
+		if (car && m.id !== driving && m.drivenBy === undefined) out.push({ m, car });
 	}
 	return out;
 }
@@ -173,7 +174,7 @@ export function landStrikes(
 	const struck: CarStruck[] = [];
 	for (const s of due) {
 		const m = byId.get(s.id);
-		if (!m || s.id === driving) continue;
+		if (!m || s.id === driving || m.drivenBy !== undefined) continue;
 		const health = Math.max(0, m.health - s.damage);
 		const died = !m.dead && health <= 0;
 		byId.set(s.id, { ...m, health, dead: m.dead || died });

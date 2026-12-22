@@ -243,29 +243,40 @@ describe('staying seated: reconnect, held seats, idle, leaving (#2216)', () => {
 	});
 
 	it('parks a driven car driverless where it stopped when its driver leaves or is freed', () => {
-		const room = createRoom({ seed: 106 }) as ReturnType<typeof createRoom> & {
-			setDrivenCar?: (
-				seat: number,
-				car: { id: string; x: number; y: number; z: number; yaw: number } | null
-			) => void;
-			parkedCars?: readonly {
-				id: string;
-				x: number;
-				y: number;
-				z: number;
-				yaw: number;
-				driver: number | null;
-			}[];
-		};
+		const room = createRoom({ seed: 106 });
 		room.receive(1, hello('Rick'));
-		expect(typeof room.setDrivenCar).toBe('function');
-		room.setDrivenCar!(1, { id: 'car-7', x: 120, y: 0, z: -45, yaw: 1.2 });
-
-		// Driver leaves cleanly
+		room.receive(2, hello('Lisa'));
+		const car = {
+			key: 7,
+			seat: 'driver',
+			pitch: 0,
+			roll: 0,
+			lift: 0,
+			health: 3,
+			dead: false,
+			blown: false
+		} as const;
+		const half = 1.2 / 2;
+		room.receive(1, {
+			kind: 'input',
+			records: [],
+			pose: {
+				...{ tick: 1, body: 'pilot', form: 'fighter', progress: 0, stand: 0, park: 0 },
+				...{ x: 120, y: 0, z: -45, qx: 0, qy: Math.sin(half), qz: 0, qw: Math.cos(half) },
+				car
+			}
+		});
+		/** The parked cars Lisa's next snapshot tells of. */
+		const told = () => {
+			for (let i = 0; i < 3; i++)
+				for (const { to, message } of room.tick().out)
+					if (to === 2 && message.kind === 'snap') return message.cars ?? [];
+			return [];
+		};
+		// Driven, it rides its driver's pose.
+		expect(told()).toEqual([]);
 		room.receive(1, { kind: 'bye' });
-		expect(room.parkedCars).toEqual([
-			{ id: 'car-7', x: 120, y: 0, z: -45, yaw: 1.2, driver: null }
-		]);
+		expect(told()).toMatchObject([{ key: 7, x: 120, y: 0, z: -45, heading: 1.2, by: 1 }]);
 	});
 
 	it('over the simulated pipe: hides mid-arrival (suspend + socket close), then reconnects a minute later', () => {
