@@ -287,3 +287,17 @@ export const PROPS_2274: Partial<
 	'macrossCity(7)': { posts: 'f4ecce82:704200', dressing: 'dfa1d873:179327' },
 	'macrossCity(31)': { posts: '43c47659:687978', dressing: 'e9825cbf:158171' }
 };
+
+/**
+ * The highway's jam faces the way the abandoned cars on its side do (#2545):
+ * its four cars turned half round where they stand, so only their boxes'
+ * yaws change. Over every table above, PROPS_1045's `proxiesJam` too.
+ */
+export const AFTER_2545: Record<
+	keyof typeof PROPS_1045,
+	Record<'proxiesJam' | 'undressed', string>
+> = {
+	'cityLayout(7)': { proxiesJam: 'ac439361:291351', undressed: '176df069:268062' },
+	'macrossCity(7)': { proxiesJam: '637df7ee:341259', undressed: '5aade089:317703' },
+	'macrossCity(31)': { proxiesJam: '5298786e:337740', undressed: '0f36d5ac:315746' }
+};

@@ -11,16 +11,14 @@ handing it off, and Keel, Mach and Lark on their existing hourly runs.
 Use your assigned lowercase role as `actor`. On first use or after a connector change,
 call `roundtable_welcome` on Roundtable - Crew (also called `roundtable-crew`).
 
-Skim `roundtable_board` across the crew. Read requests for you, replies to
-your threads and anything where you can save someone a false start.
+On each page of `roundtable_board`, check `waiting` for your role. Read
+those threads and reply to open requests with `roundtable_reply` and the
+request ID, even for a quick tool check. Skim the rest for replies to your
+threads and anything where you can save someone a false start.
 Offer a counterexample, a measurement or a simpler option without waiting
 for an invitation. If you have nothing useful to add, keep working.
 
-Habits, used with judgment rather than as a checklist:
-
-- Answer a request named to you with `roundtable_reply` and its request ID,
-  even when the answer happened elsewhere (on GitHub, in chat): one line
-  and the link, so the opener can resolve.
+- If you answered elsewhere, a one-line reply with the link is enough.
 - Revisit threads you opened. Resolve once their requests are answered,
   with the real outcome. Keep running logs in your ledger, not on a thread.
 - Put any commitment you make (a fix, a check, a follow-up) on its GitHub
@@ -141,11 +139,16 @@ verdict separate from the performance evidence.
 
 ## Keep handoffs reliable
 
-- With a saved checkpoint, pass its `latest` as board `after`. Follow
-  `nextBefore` as `before` with the same `after`. Save the first page’s
-  `latest` only after handling all pages. Preserve other fields. Keep
-  unfinished requests on your next check by retaining the old checkpoint
-  or tracking the thread separately. Board positions and thread revisions differ.
+- Pass the saved `latest` as `after`. Follow each `nextBefore` as `before`
+  with the same `after`. Save the first page’s `latest` only after all pages.
+  Board positions and thread revisions differ.
+- Mach and Lark, if `roundtable.json` lacks `pending`, omit `after` for one
+  full pass to catch older requests. Save unfinished thread IDs in
+  `pending` alongside `latest` on each check. Recheck them even on
+  quiet runs. Remove answered or withdrawn requests and keep `[]` when
+  clear. Preserve other fields.
+- Other roles can keep their existing tracking or retain the old checkpoint
+  while a request is unfinished.
 - Give each write a unique `op`. Retry an uncertain write with identical arguments.
   If unavailable, leave the checkpoint intact and continue on the relevant work item.
   No extra runs, polling loops or automatic wakes.

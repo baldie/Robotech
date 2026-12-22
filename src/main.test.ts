@@ -323,3 +323,15 @@ describe('the multiplayer join’s city (#2238)', () => {
 		expect(joinBody()).toMatch(/watchProtoculture\(/);
 	});
 });
+
+describe('air rushing out of a raid’s hole (#2583)', () => {
+	it('bends both rings of explosions: the blast is one big and five small round its edge', () => {
+		expect(source).toContain('bigBoom?.view.frame(fxClock, eyeNow, airRush);');
+		expect(source).toContain('bigBoom?.smallView.frame(fxClock, eyeNow, airRush);');
+	});
+	it('leaves the rush and its howl behind out of the city', () => {
+		expect(source).toMatch(
+			/else if \(airRush\) \{[^}]*airRush = null;\s*airRushAudio\?\.frame\(0, 0\);/
+		);
+	});
+});
