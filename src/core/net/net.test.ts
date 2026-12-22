@@ -53,7 +53,7 @@ import {
 } from '.';
 import { BUY_PRESS } from './input';
 import { ECONOMY } from '../economy/economy';
-import { REPAIR, type Rack } from '../depot/repair';
+import type { StoreConsole } from '../depot/console';
 import { METERS } from '../meters/meters';
 import { WAVES } from '../waves/waves';
 import { DEATH } from '../death/death';
@@ -206,8 +206,12 @@ function viaLoopback(start: RunStart, r: RunRules, beats: readonly Beat[]) {
 	return { runs, reads: d.reads };
 }
 
-/** A depot's rack by the spawn: the pilot stands at its store (#1616). */
-const rack: Rack = { building: 3, at: { x: 10, y: 0, z: 0 } };
+/** A depot's store console by the spawn: the pilot stands at it (#1616, #2176). */
+const desk: StoreConsole = {
+	building: 3,
+	room: 'depot',
+	at: { x: 10, y: 0, z: 0, yaw: Math.PI / 2 }
+};
 const DOLLS = 20;
 
 /** The endless economy's rules, the wave just cleared, the pilot out at the depot with dolls in hand. */
@@ -218,8 +222,8 @@ function economyRun(): { r: RunRules; start: RunStart } {
 		death: DEATH,
 		meters: METERS,
 		waves: WAVES,
-		repair: { racks: [rack], tuning: REPAIR },
 		economy: ECONOMY,
+		consoles: [desk],
 		// The waves step only with an arrival (the next wave breaks in through it).
 		arrival: ceilingBreach(cityLayout(7))
 	});
@@ -228,7 +232,7 @@ function economyRun(): { r: RunRules; start: RunStart } {
 		speed: 0,
 		stages: [
 			{ kind: 'store', left: 40, dolls: DOLLS },
-			{ kind: 'pilot', at: { x: rack.at.x + 2, y: 0, z: rack.at.z }, yaw: 0 }
+			{ kind: 'pilot', at: { x: desk.at.x + 1.2, y: 0, z: desk.at.z }, yaw: 0 }
 		]
 	};
 	return { r, start };
@@ -361,7 +365,7 @@ describe('the loopback and the direct loop (#835): same seed, same inputs, same 
 		expect(b.runs.at(-1)).toEqual(a.runs.at(-1));
 		// The comparison means something: the store opened, sold, and Ready ended the countdown.
 		const first = a.runs[0]!;
-		expect(storeNow(first, r)).toBe(rack.building);
+		expect(storeNow(first, r)).toBe(desk.building);
 		expect(first.waves?.phase).toBe('quiet');
 		const sold = a.runs.find((run) => run.wallet!.levels.rate > 0);
 		expect(sold?.wallet?.dolls).toBeLessThan(DOLLS);

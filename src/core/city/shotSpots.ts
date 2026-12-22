@@ -32,6 +32,7 @@
  */
 import type { Vec3 } from '../math';
 import { bunkersOf } from './bunker';
+import type { StoreConsole } from '../depot/console';
 import { isHome } from './homes';
 import { createInteriors } from './interior';
 import { WHITE_DRAGON, type CityLayout } from './layout';
@@ -51,6 +52,7 @@ export type ShotPilot =
 	| { readonly kind: 'room'; readonly use: HomeUse }
 	| { readonly kind: 'venue'; readonly use: VenueUse }
 	| { readonly kind: 'bunker' }
+	| { readonly kind: 'console'; readonly room: StoreConsole['room'] }
 	| { readonly kind: 'dragon'; readonly where: 'door' | 'room' }
 	| { readonly kind: 'sealed' }
 	| { readonly kind: 'walkin'; readonly prefab: string; readonly where: WalkInWhere };
@@ -158,6 +160,7 @@ export function pickShotPilot(search: string): ShotPilot | null {
 export function shotPilotSpot(layout: CityLayout, asked: ShotPilot): PilotSpot | null {
 	if (asked.kind === 'point') return asked.spot;
 	if (asked.kind === 'bunker') return bunkerStairSpot(layout);
+	if (asked.kind === 'console') return null;
 	if (asked.kind === 'venue') return venueSpot(layout, asked.use);
 	if (asked.kind === 'dragon') return dragonSpot(layout, asked.where);
 	if (asked.kind === 'sealed') return sealedRoofSpot(layout);
@@ -235,6 +238,9 @@ export function bunkerStairSpot(layout: CityLayout, share = STAIR_SHARE): PilotS
 		yaw: Math.atan2(fx - hx, fz - hz)
 	};
 }
+
+/** How far out from a console's front `console:` stands (m) (#2176): a stub. */
+export const CONSOLE_STEP = 0;
 
 /** At the White Dragon's widest unit's street door, out on the pavement or just in, facing in. */
 export function dragonSpot(layout: CityLayout, where: 'door' | 'room'): PilotSpot | null {

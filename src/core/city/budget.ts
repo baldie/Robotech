@@ -31,6 +31,8 @@ const REACH: Readonly<Record<string, number>> = {
 	shopgoods: 40,
 	// The bunker's dressing (#1214): one room underground, its far wall about 10 m off.
 	bunkerdress: 30,
+	// The store consoles (#2176): one in the bunker's room, one in the hangar's hall, seen from the lift.
+	storeconsole: 60,
 	// The shop units' floor fixtures (#1218): indoors, a unit at most 18 m across.
 	shopfit: 40,
 	// The homes' furniture (#1290): indoors, one floor, a flat at most a corridor's length.

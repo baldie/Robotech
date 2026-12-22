@@ -236,6 +236,7 @@ import {
 	type RepairOffer,
 	type RepairTuning
 } from './depot/repair';
+import type { StoreConsole } from './depot/console';
 import type { Hold } from './hold/hold';
 import {
 	createHand,
@@ -895,6 +896,11 @@ export interface RunRules {
 	 * sell in it (core/economy). Absent or null (space): no wallet, no store.
 	 */
 	readonly economy?: EconomyTuning | null;
+	/**
+	 * Where the store opens (#2176, core/depot/console): the depots' consoles,
+	 * in their rooms and their bunkers. Absent or null: nowhere.
+	 */
+	readonly consoles?: readonly StoreConsole[] | null;
 	/**
 	 * The order the city's dolls come in with the economy (#1822,
 	 * core/economy/dolls `dollOrder`): a third at the start, more each
