@@ -385,7 +385,7 @@ describe('?shotcarside= (#2356)', () => {
 		expect(shotCarSide('?shotcarside=9')).toBe(9);
 		expect(shotCarSide('?shotcarside=x')).toBe(0);
 		expect(shotCarSide('')).toBe(0);
-		const search = '?cityseed=5&death=off&at=backtohull&grapple=on';
+		const search = '?cityseed=5&death=off&at=backtohull';
 		const r = buildCityRules(
 			cityRulesData(search, { seed: 5, lowPower: false, arrival: true }),
 			code
@@ -406,7 +406,7 @@ describe('?shotcarside= (#2356)', () => {
 describe('?shotgrab= (#2395): one pod in front of the craft, for the grapple’s shots', () => {
 	/** The direct-city page the grapple's shots open: no arrival, so no roam brain. */
 	const direct = buildCityRules(
-		cityRulesData('?cityseed=5&death=off&at=backtohull&grapple=on', {
+		cityRulesData('?cityseed=5&death=off&at=backtohull', {
 			seed: 5,
 			lowPower: false,
 			arrival: false

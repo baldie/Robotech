@@ -32,7 +32,7 @@ import {
 } from '../run';
 import { defaultCarryTuning } from './carry';
 import { defaultGrappleTuning } from './grapple';
-import { defaultGuardianTuning, stepGuardian } from './guardian';
+import { defaultGuardianTuning, pickGuardian, stepGuardian } from './guardian';
 
 const t = defaultCarryTuning;
 const street: Box = box({ x: 0, y: -30, z: 0 }, { x: 5000, y: 30, z: 5000 });
@@ -128,7 +128,9 @@ function lifted(n = 2, ahead = 8) {
 }
 
 describe('Battloid carries a car, in the run (#2356)', () => {
-	it('a car in front: the Use reads Lift car, and only with the toggle on', () => {
+	it('a car in front: the Use reads Lift car, on by default, never with `?grapple=off` (#2476)', () => {
+		expect(pickGuardian('', 'city')?.carry).toEqual(t);
+		expect(pickGuardian('?grapple=off', 'city')?.carry).toBeNull();
 		const { run, r } = beside();
 		expect(liftNow(run, r)).toBe(0);
 		expect(useOffer(run, r)).toBe('lift');
