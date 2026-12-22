@@ -1018,8 +1018,8 @@ if (overlay) {
 		: mpServerUrl(import.meta.env.PROD);
 	if (introRoot) {
 		void import('./ui/mp/titleJoin')
-			.then(({ mountTitleJoin, leaveWorld }) => {
-				mountTitleJoin({
+			.then(({ mountTitleJoin, leaveWorld, abandonJoin }) => {
+				const title: Parameters<typeof mountTitleJoin>[0] = {
 					serverUrl,
 					introRoot,
 					onPlaySinglePlayer: () => {
@@ -1108,10 +1108,16 @@ if (overlay) {
 							})
 							.catch((error: unknown) => {
 								console.error('Could not enter multiplayer city', error);
-								joined.client.close();
+								// In the city already, there is no title to go back to.
+								if (joinedCity) joined.client.close();
+								else
+									abandonJoin(joined, overlay.restore.bind(overlay), () =>
+										mountTitleJoin({ ...title, initialWorld: null })
+									);
 							});
 					}
-				});
+				};
+				mountTitleJoin(title);
 			})
 			.catch((error: unknown) => console.warn('Multiplayer title row could not load', error));
 	}
