@@ -275,3 +275,10 @@
 - **Outcome:** pending merge. That this removes the PC's +1.3 ms is inferred from the matching size, not measured there.
 - **Rollback:** revert #2495.
 - **Next action:** confirm merge, then brass on/off under sustained fire on PC and phone (Tower slot). Then E8's soak with the craft kept alive; `ai:bench` for #2473's building search (not run this pass).
+
+
+### Pending request — City air cost (Tower, board thread `0a497a29`, card #2494)
+
+- **Phone:** answered from counts on `e173e29a` (contains #2491): `perf:city --phone --poses street` with `cityair=off` and `film` both 146 draws, 0 post-processes, 56 materials. No timing on a real phone.
+- **Desktop:** not measured. Asked Tower for a david-pc slot (`perf:city --poses street,canyon,towers --reps 3`, off against film, alternating). Request left open on the board.
+- **Next action:** when the output arrives, give the verdict on #2494 against `≤13.33 ms` p95 work and reply on the thread.
