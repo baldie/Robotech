@@ -77,6 +77,45 @@ export function wheelVertices(positions: ArrayLike<number>, count: number): Uint
 	return out;
 }
 
+/**
+ * How far under a car's highest paint its roof panel reaches, m (#2478): the
+ * baked cars' roofs stand 1.47 m (sedan, classic, taxi), 1.5 (hatch) and 2.04 (van),
+ * their bonnets and boots 0.2 m or more lower. The ev's roof is glass (1.52 m):
+ * its paint tops out at 1.22 m, so it does not glint near by.
+ */
+export const ROOF_DEPTH = 0.12;
+
+/**
+ * The height of a car's roof (#2478): the highest vertex of its paint (body
+ * or accent tags, not a lamp or wheel) over all its parts. `-Infinity` if none.
+ * `parts` pair a part's positions with its `paintTags`.
+ */
+export function roofTop(
+	parts: readonly { positions: ArrayLike<number>; tags: ArrayLike<number> }[]
+): number {
+	let top = -Infinity;
+	for (const { positions, tags } of parts)
+		for (let i = 0; i < tags.length; i++)
+			if (tags[i]! > 0) top = Math.max(top, positions[i * 3 + 1]!);
+	return top;
+}
+
+/**
+ * 1 on each paint vertex of one part within ROOF_DEPTH of the car's `top`
+ * (#2478): the roof above the cabin, the only paint that glints. Bonnet, boot,
+ * doors and sills stand lower, so they never do.
+ */
+export function roofVertices(
+	positions: ArrayLike<number>,
+	tags: ArrayLike<number>,
+	top: number
+): Float32Array {
+	const out = new Float32Array(tags.length);
+	for (let i = 0; i < tags.length; i++)
+		if (tags[i]! > 0 && positions[i * 3 + 1]! >= top - ROOF_DEPTH) out[i] = 1;
+	return out;
+}
+
 /** A wheel touches the ground: its lowest point under this, m. */
 const WHEEL_GROUND = 0.03;
 /** ...and its top under this, m: the cars' wheels stand 0.6 to 0.7 m. */
