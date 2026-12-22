@@ -29,6 +29,7 @@ import {
 	type BarrierLook,
 	type BarrierState
 } from '../core/barrier/barrier';
+import type { Run, RunRules } from '../core/run';
 import { ZENTRAEDI_FIRE } from './battle/plan';
 import { WORLD_GROUP } from './groups';
 import { BANDS_GLSL } from './shield';
@@ -276,4 +277,19 @@ export function barrierFor(
 	options: { lowPower?: boolean; onHit?: (point: Vec3) => void } = {}
 ): BarrierView | null {
 	return !inCity ? createBarrierView(scene, options) : null;
+}
+
+/** What the barrier's gate reads: the run, the rules it is on now, and the page's space rules. */
+export interface BarrierMoment {
+	readonly run: Pick<Run, 'intro' | 'mission' | 'arrival'>;
+	readonly rules: RunRules;
+	readonly spaceRules: RunRules;
+}
+
+/**
+ * Whether the barrier may go now: from the launch press until first contact,
+ * whose beat is its own frame (#67).
+ */
+export function barrierAllowed({ run }: BarrierMoment): boolean {
+	return run.intro?.phase !== 'title' && run.mission.phase === 'free-flight' && !run.arrival;
 }
