@@ -14,7 +14,8 @@ import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Node } from '@babylonjs/core/node';
 import type { Gait } from '../core/guardian/guardian';
-import { legOf } from './craftPose';
+import { HEAD_PART, legOf } from './craftPose';
+import { AHEAD, easeHead, headTurnTo, type HeadLook, type HeadTurn } from './headLook';
 
 import {
 	BATTLOID_CLIP,
@@ -57,6 +58,14 @@ export interface TransformView {
 		crouch?: number,
 		reach?: ArmReach | null
 	): void;
+	/**
+	 * Turns a Battloid's head toward a point in the world (#2603), eased, on top
+	 * of the `pose` just set: call it after that, once the craft is placed. Off
+	 * the Battloid pose, or with no point, it eases back to the clip's own.
+	 */
+	look(at: HeadLook, stand: number): void;
+	/** The head's turn as last looked (#2603): for a headless check. */
+	head(): HeadTurn;
 	/** Where the left fist is in the world, this pose (#701): for a headless check. */
 	fist(): Vector3 | null;
 }
@@ -198,6 +207,13 @@ const GUN_ARM = {
  */
 export const GUN_DOWN = { down: 0.85, ahead: 0.35 } as const;
 
+/**
+ * The neck (#2603): the source rig's head bone, whose pivot the bake kept. In
+ * the Battloid pose it sits at the foot of the head, sunk in the collar. The
+ * lasers' two pivots ride on it.
+ */
+const NECK = /Bone\.Head_\d+$/;
+
 /** No turn: what the feet's levelling eases from (#2573). */
 const LEVEL = Quaternion.Identity();
 
@@ -311,6 +327,13 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 	type Chain = ReturnType<typeof chainOf>;
 	const arm = chainOf(ARM);
 	const gunArm = chainOf(GUN_ARM);
+	// The head and its lasers (#2603): flat like the rest, all turned about the neck.
+	const headParts = tracks.filter((t) => HEAD_PART.test(t.node.name));
+	const neck = headParts.find((t) => NECK.test(t.node.name))?.node;
+	let headTurn: HeadTurn = AHEAD;
+	const headQ = new Quaternion();
+	const headPitch = new Quaternion();
+	const neckAt = new Vector3();
 	const inv = new Matrix();
 	const goal = new Vector3();
 	const s = new Vector3();
@@ -350,6 +373,13 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 			foreTurn.multiplyToRef(node.rotationQuaternion!, node.rotationQuaternion!);
 		}
 	};
+	/** `parent`'s world matrix, inverted into `inv`, with every node above it worked down afresh. */
+	const invertAfresh = (parent: TransformNode) => {
+		const chain: TransformNode[] = [];
+		for (let n: Node | null = parent; n; n = n.parent) chain.unshift(n as TransformNode);
+		for (const n of chain) n.computeWorldMatrix(true);
+		parent.getWorldMatrix().invertToRef(inv);
+	};
 	/**
 	 * Carries the left hand out toward `reach.target` (#701), on top of
 	 * whatever the clip posed, and brings the gun arm down to its side
@@ -359,11 +389,8 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 		const { upper, fore, hand } = arm;
 		const parent = upper?.node.parent as TransformNode | null | undefined;
 		if (!upper || !fore || !hand || !parent) return;
-		// Its lean (render/scene) moved a node above it this frame: work the chain down afresh.
-		const chain: TransformNode[] = [];
-		for (let n: Node | null = parent; n; n = n.parent) chain.unshift(n as TransformNode);
-		for (const n of chain) n.computeWorldMatrix(true);
-		parent.getWorldMatrix().invertToRef(inv);
+		// Its lean (render/scene) moved a node above it this frame.
+		invertAfresh(parent);
 		Vector3.TransformCoordinatesFromFloatsToRef(
 			reach.target.x,
 			reach.target.y,
@@ -398,6 +425,31 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 	};
 	return {
 		fist: () => fistAt,
+		head: () => headTurn,
+		look({ target, dtMs }, stand) {
+			const parent = neck?.parent as TransformNode | null | undefined;
+			if (!neck || !parent) return;
+			neckAt.copyFrom(neck.position);
+			let to = AHEAD;
+			if (target && stand >= 1) {
+				invertAfresh(parent);
+				Vector3.TransformCoordinatesFromFloatsToRef(target.x, target.y, target.z, inv, goal);
+				goal.subtractInPlace(neckAt);
+				// The glTF's frame: the nose is -z and up is y, so its right is +x.
+				to = headTurnTo(goal.x, goal.y, -goal.z);
+			}
+			headTurn = easeHead(headTurn, to, dtMs);
+			if (headTurn.yaw === 0 && headTurn.pitch === 0) return;
+			Quaternion.RotationAxisToRef(Vector3.Up(), -headTurn.yaw, headQ);
+			Quaternion.RotationAxisToRef(Vector3.Right(), headTurn.pitch, headPitch);
+			headQ.multiplyInPlace(headPitch);
+			for (const { node } of headParts) {
+				node.position.subtractToRef(neckAt, offset);
+				offset.rotateByQuaternionToRef(headQ, offset);
+				neckAt.addToRef(offset, node.position);
+				headQ.multiplyToRef(node.rotationQuaternion!, node.rotationQuaternion!);
+			}
+		},
 		pose(progress, gait, stand = 0, park = 0, crouch = 0, reach = null) {
 			fistAt = null;
 			const seconds = clipSeconds(battloid, progress, stand);
