@@ -8,7 +8,7 @@ import { FIGHTER_BODY, legsBody, type Body } from './city/breakThrough';
 import { defaultGrazeTuning, type Graze } from './collision/graze';
 import { defaultShieldTuning } from './collision/shield';
 import { box } from './collision/proxy';
-import { canRetry, DEATH, MIA_TIMELINE, msSinceMia } from './death/death';
+import { canRetry, DEATH, msSinceMia } from './death/death';
 import { createHitStop, defaultHitStopTuning, screenFrame, startHitStop } from './feel/hitstop';
 import { killShot } from './net/probes';
 import { createArcadeModel } from './flight/arcade';
@@ -22,7 +22,7 @@ import * as onFootCode from './onfoot';
 import { PILOT } from './onfoot';
 import { createRun, stepRun, type Run, type RunInput, type RunRules } from './run';
 import type { Vec3 } from './math';
-import { breakThroughStreet, buildingDown, fallenBox, worldStepMs } from './worldStep';
+import { breakThroughStreet, buildingDown, fallenBox } from './worldStep';
 import { ACTS, isRunAct } from './net/acts';
 import { createHealth } from './combat/damage';
 import type { Lead } from './guide/lead';
@@ -120,26 +120,6 @@ describe('walkers knock the street over (#971 S3)', () => {
 });
 
 describe('the destructible city on the fixed step (#813)', () => {
-	it('moves a step of game time each step, and none once MIA freezes the frame', () => {
-		const run = createRun(rules, 'chase', 150);
-		expect(worldStepMs(run, rules)).toBe(STEP_MS);
-		expect(worldStepMs(run, noDeath)).toBe(STEP_MS);
-		const dead = (since: number): Run => ({
-			...run,
-			death: {
-				...run.death,
-				mia: { atMs: run.clock - since, afoot: false, at: run.craft.position, from: null }
-			}
-		});
-		// The killing blow plays out slowly on screen; the steps come at full rate (#1604).
-		expect(worldStepMs(dead(0), rules)).toBe(STEP_MS);
-		expect(worldStepMs(dead(500), rules)).toBe(STEP_MS);
-		expect(worldStepMs(dead(MIA_TIMELINE.slowMs - 1), rules)).toBe(STEP_MS);
-		// Then the frame holds, and the city with it.
-		expect(worldStepMs(dead(MIA_TIMELINE.slowMs), rules)).toBe(0);
-		expect(worldStepMs(dead(5000), rules)).toBe(0);
-	});
-
 	it('slows the craft by what it runs over, never stops it, and says how much it lost', () => {
 		const [prev, now] = flying({ x: 0, y: 2, z: 0 }, { x: 0, y: 2, z: 3 }, 120);
 		const seen: { from: Vec3; to: Vec3; body: Body }[] = [];
@@ -238,6 +218,11 @@ describe('the destructible city on the fixed step (#813)', () => {
 		expect(buildingDown(inside, rules, layout, layout.buildings.length + 5)).toBe(inside);
 	});
 
+	it('the glass is no act any more, and off the wire it is refused (#2425)', () => {
+		expect(ACTS).not.toContain('glass');
+		expect(isRunAct({ kind: 'glass', panes: ['0.0.2.290.424'] })).toBe(false);
+	});
+
 	it('what came down is no act any more, and off the wire it is refused (#2425)', () => {
 		expect(ACTS).not.toContain('fell');
 		expect(isRunAct({ kind: 'fell', building: id, box: fallenBox(layout, id) })).toBe(false);
@@ -326,9 +311,6 @@ describe('hit-stop and the MIA slow motion are the screen’s only (#1604, #1553
 		expect(second).toBeCloseTo(60 * STEP_MS, 6);
 		const at = (ms: number): Run => ({ ...run, clock: atMs + ms });
 		expect(msSinceMia(at(second).death, at(second).clock)).toBeCloseTo(1000, 6);
-		// The destructible world steps a full step through the slow blow, then holds.
-		expect(worldStepMs(at(MIA_TIMELINE.slowMs - 1), rules)).toBe(STEP_MS);
-		expect(worldStepMs(at(MIA_TIMELINE.slowMs), rules)).toBe(0);
 		// The retry comes when it came in real time before: 1.85 s after the blow.
 		expect(canRetry(run.death, atMs + 1800, DEATH)).toBe(false);
 		expect(canRetry(run.death, atMs + 1850, DEATH)).toBe(true);

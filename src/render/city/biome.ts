@@ -30,7 +30,7 @@ import {
 } from '../../core/city/ruin';
 import { createRuinStageView, type RuinStageView } from './ruinStageView';
 import { createRuinInsideView, type RuinInsideView } from './ruinInsideView';
-import { createRuinKit, ruinPuffs, type RuinKit } from './ruinView';
+import { createRuinKit, type RuinKit } from './ruinView';
 import { createFarDoorView, type FarDoorView } from './farDoorView';
 import { CeilingLights, pickLightsOut } from '../../core/city/ceilingLights';
 import { holdDress, pickHoldDress } from '../../core/city/holdDress';
@@ -65,6 +65,7 @@ import type { SpawnPose } from '../../core/sdf1';
 import { shellLayout } from '../../core/city/dressing';
 import { roofPlant, withoutReplaced } from '../../core/city/roofPlant';
 import type { Evacuation } from '../../core/city/evacuation';
+import { glassCede } from '../../core/city/glassSim';
 import { streetProps, type StreetSim } from '../../core/city/street';
 import { alleyPlacements, alleysIn } from '../../core/city/alleys';
 import { createCity, type CityView } from './index';
@@ -576,7 +577,7 @@ export function loadCityBiome(
 	const glass = pickGlass(search)
 		? createGlassKit(scene, layout, look, {
 				lowPower,
-				cede: ruinsOn ? ruinPuffs(lowPower) : 0,
+				cede: glassCede(search, lowPower),
 				// Cracked into shards (#565); `?panes=round` is #363's star-shaped hole.
 				panes: pickPanes(search),
 				// Every building inside (#629): a hole opens onto the rooms drawn behind it (#651).

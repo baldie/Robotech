@@ -85,8 +85,8 @@ export type ClientMessage =
 	| { readonly kind: 'clear' }
 	/**
 	 * What happened between steps that the client found (core/net/acts): a
-	 * building down, glass broken, a pause. The
-	 * server applies it to its run before the next record.
+	 * pause, the biome drawn. The server applies it to its run before the next
+	 * record.
 	 */
 	| { readonly kind: 'act'; readonly act: RunAct };
 

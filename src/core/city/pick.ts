@@ -312,11 +312,10 @@ export function pickProtoculture(search: string): boolean {
 /**
  * Breaking glass (#363): Macross City's windows shatter when a mech comes
  * close. Standard since David kept it (2026-12-09). `?glass=off` is a debug
- * kill switch (capture, tests).
+ * kill switch (capture, tests): `sim`, since only a round breaks a pane with it.
  */
 export function pickGlass(search: string): boolean {
 	const raw = new URLSearchParams(search).get('glass')?.trim().toLowerCase();
-	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 

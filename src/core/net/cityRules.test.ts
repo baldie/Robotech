@@ -478,6 +478,21 @@ describe('city rules from data (#835 slice 4)', () => {
 		expect(off.ruins).toBeNull();
 	});
 
+	it('breaks the glass (#363, #2425), on the page and a server alike; `?glass=off`, only rounds do', () => {
+		const s = sim();
+		const pane = s.roam.panes!.ofBuilding(s.layout.buildings.findIndex((b) => !b.depot))[0]!;
+		const at = { x: pane.x + pane.out[0], y: pane.y, z: pane.z + pane.out[1] };
+		const broken = (search: string) => {
+			const rules = buildCityRules(cityRulesData(search, city), afoot, { sim: s });
+			const run = createRun(rules, 'chase');
+			const blast = { intruderFire: { shots: [], blasts: [at] } };
+			const step = { run, contact: null, hit: null, ...blast };
+			return (rules.glass?.step(run, step, rules) ?? step).run.broken ?? [];
+		};
+		expect(broken(SEARCH)).toContain(pane.id);
+		expect(broken(`${SEARCH}&glass=off`)).toEqual([]);
+	});
+
 	it('gives the roam brain the learned minds when their code is handed in, hearing the alarm list (#835 slice 7)', () => {
 		// The minds are made once a city, and kept: no other test hands the shared city any.
 		const s = sim();

@@ -52,7 +52,7 @@ export function breaksNearFlight(glass: Glass, fl: CityFlight, i: number): Break
 	for (const [x, z] of [f.from, f.to])
 		glass.hit('slam', { x, y: Math.max(f.y0, f.y1) + 2, z }, 0, 1);
 	// Gently: most of its shards come down on the flight itself.
-	return [...glass.due(Infinity), { pane: paneOver(fl, i), force: 0.25, distance: 0 }];
+	return [...glass.due(Infinity), { pane: paneOver(fl, i), at: 0, force: 0.25, distance: 0 }];
 }
 
 /** Where a flake lies off the floor under (x, z), over or under it: within ON_FLOOR, or how far. */

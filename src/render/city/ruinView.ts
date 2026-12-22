@@ -48,9 +48,6 @@ export const RUIN_SMOKE_LOOK: Omit<SmokeLook, 'key' | 'haze' | 'hazeRange'> = {
 	dark: [0.36, 0.34, 0.37]
 };
 
-/** Panes at most that go at once when a building is badly hurt: under the run's glass cap. */
-export const SHATTER_MOST = { desktop: 260, lowPower: 90 } as const;
-
 export interface RuinKit {
 	/** The run's buildings as last stepped (`step`), to read. */
 	readonly ruins: Ruins;
@@ -167,7 +164,6 @@ export function createRuinKit(
 		hazeRange: look.hazeRange
 	});
 	const budget = lowPower ? OVERDRAW_BUDGET.lowPower : OVERDRAW_BUDGET.desktop;
-	const most = lowPower ? SHATTER_MOST.lowPower : SHATTER_MOST.desktop;
 	/** The buildings sinking now (#581): their rubble's shape, height, and mesh. */
 	const sinking = new Map<
 		number,
@@ -255,7 +251,6 @@ export function createRuinKit(
 			if (said?.torn) relief?.tore?.(said.torn);
 			for (const e of said?.events ?? []) {
 				if (e.kind === 'wounded') {
-					glass?.shatter(e.building, most);
 					smoke.wound(e.building, wallSpots(layout, e.building, 14, 0.15, 0.95, 0.6), seconds);
 					// Its air conditioners come loose off the wall the wounding hit landed on (#1060, #2386).
 					acUnits?.wound(e.building, e.where ?? null, seconds);
@@ -316,6 +311,3 @@ export function createRuinKit(
 		}
 	};
 }
-
-/** Panes the broken glass gives up for the pool on this device (#519). */
-export const ruinPuffs = (lowPower: boolean): number => ruinCede(lowPower);
