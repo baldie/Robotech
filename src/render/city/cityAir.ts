@@ -1,5 +1,5 @@
 /**
- * The city's air (#2441, Options > Experimental): the distance haze pushed past
+ * The city's air (#2441, standard since #2497): the distance haze pushed past
  * the near blocks, and a filmic curve over the city's frame. Kept free of
  * Babylon so it can be tested in node; haze.ts and filmPass.ts draw it.
  *
@@ -7,11 +7,10 @@
  * in lighting/index.ts reaches Babylon's materials only), so the curve goes
  * over the finished frame instead.
  *
- * Taste call (colour-lighting): every number is a guess, not yet seen by David
- * (Taste.md).
+ * Seen and picked by David: B, far haze with film contrast (#2494, Taste.md).
  */
 
-/** Haze near (m): today's is 90 (looks.ts). The street's height fog scales with it (shader.ts atmosHaze). */
+/** Haze near (m): the look's own is 90 (looks.ts). The street's height fog scales with it (shader.ts atmosHaze). */
 export const FAR_HAZE_NEAR = 300;
 
 /**
@@ -28,16 +27,17 @@ export interface CityAir {
 	readonly film: boolean;
 }
 
-export const TODAYS_AIR: CityAir = { hazeNear: null, film: false };
+/** The look's own haze and no film: `?cityair=off`. */
+export const PLAIN_AIR: CityAir = { hazeNear: null, film: false };
 
 /**
- * `?cityair=far|film`: `view`. Anything else is today's. A low-power device
- * gets no film: it draws straight to the canvas, with no pass to add to (#206).
+ * On by default (#2497); `?cityair=off` is its kill switch: `view`. A low-power
+ * device gets the haze and no film: it draws straight to the canvas, with no
+ * pass to add to (#206).
  */
 export function pickCityAir(search: string, lowPower: boolean): CityAir {
 	const raw = new URLSearchParams(search).get('cityair')?.trim().toLowerCase();
-	if (raw !== 'far' && raw !== 'film') return TODAYS_AIR;
-	return { hazeNear: FAR_HAZE_NEAR, film: raw === 'film' && !lowPower };
+	return raw === 'off' ? PLAIN_AIR : { hazeNear: FAR_HAZE_NEAR, film: !lowPower };
 }
 
 /** Narkowicz's fit of the ACES curve, on linear light. */
