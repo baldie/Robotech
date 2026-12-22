@@ -22,7 +22,8 @@ import type { Pickup } from '../../core/city/protoculture';
 import { WINDOW_GLINT } from '../../core/city/windowDolls';
 import type { Vec3 } from '../../core/math';
 import { WORLD_GROUP } from '../groups';
-import { CITY_LOOK, type CityLook } from './looks';
+import { cityLookOf } from './haze';
+import type { CityLook } from './looks';
 import { instanceMatrix } from './kitView';
 import { createPickupView, PICKUP_LOOK, PICKUP_SLOTS, type PickupView } from './pickupView';
 
@@ -93,7 +94,7 @@ export interface WindowGlintView {
 
 export function createWindowGlintView(
 	scene: Scene,
-	look: CityLook = CITY_LOOK,
+	look: CityLook = cityLookOf(scene),
 	/** Each doll's height over the plain one's (#1822, render/city/pickupView); absent, all 1. */
 	scaleOf: ((p: Pickup) => number) | null = null
 ): WindowGlintView {

@@ -83,7 +83,8 @@ import type { InteriorDebug } from './interiorDebug';
 import type { KitViewer } from './kitViewer';
 import { pickKitViewer } from '../../core/city/kitViewer';
 import type { KitId } from '../../core/city/kits';
-import { CITY_LOOK, type CityLook } from './looks';
+import { cityLookOf } from './haze';
+import type { CityLook } from './looks';
 import { createLightShaftsView, SHAFT_AIR } from './lightShafts';
 import type { ShipHit } from '../../core/city/shipHits';
 import type { FootWorld } from '../../core/onfoot/world';
@@ -419,7 +420,7 @@ export function loadCityBiome(
 	// material made with its look; the shafts themselves further down, not on low power.
 	// City outlines (#2249, sheen.ts): standard since #2414. Glints (#2415) are standard too.
 	const look: CityLook = {
-		...CITY_LOOK,
+		...cityLookOf(scene),
 		...(layout.openEnds ? { openEnds: true as const } : {}),
 		atmosphere: SHAFT_AIR,
 		inkDepth: true
@@ -1057,7 +1058,7 @@ function footKit(
 	// The city at human scale as a server builds it (core/city/simFoot), the street's breakables and ruins on top.
 	const world = standing(footWorldOf(layout, proxies, ground, search, lowPower));
 	const all = allOn
-		? createAllInsides(scene, world, view, CITY_LOOK, tuning, {
+		? createAllInsides(scene, world, view, cityLookOf(scene), tuning, {
 				offices: pickOffices(search),
 				wrecks,
 				lights,
@@ -1093,7 +1094,7 @@ function footKit(
 					)
 				: null,
 		stage: (tuning, livery) =>
-			createFootStage(scene, world, view, CITY_LOOK, tuning, protoculture, {
+			createFootStage(scene, world, view, cityLookOf(scene), tuning, protoculture, {
 				offices: pickOffices(search),
 				...(livery ? { livery } : {}),
 				pilot,
@@ -1138,7 +1139,7 @@ function kitViewerHandle(
 	let disposed = false;
 	const ready = import('./kitViewer').then(({ startKitViewer }) => {
 		if (disposed) return null;
-		viewer = startKitViewer(scene, layout, CITY_LOOK, kit);
+		viewer = startKitViewer(scene, layout, cityLookOf(scene), kit);
 		return viewer;
 	});
 	return {
@@ -1163,7 +1164,7 @@ function interiorHandle(
 	let disposed = false;
 	const ready = import('./interiorDebug').then(({ startInteriorFromSearch }) => {
 		if (disposed) return null;
-		debug = startInteriorFromSearch(scene, search, layout, CITY_LOOK, !!seeInto);
+		debug = startInteriorFromSearch(scene, search, layout, cityLookOf(scene), !!seeInto);
 		if (debug) seeInto?.(new Set([debug.building]));
 		return debug;
 	});
