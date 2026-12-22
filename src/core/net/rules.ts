@@ -113,6 +113,8 @@ export function buildSpaceRules(data: SpaceRulesData, code: GuardianCode | null)
 			sealed: createGraze(hull.sealed, data.graze),
 			open: createGraze(hull.open, data.graze)
 		},
+		// The wreckage out of the breach is solid (#2456).
+		wreck: true,
 		flight: data.flight,
 		graze: data.graze,
 		// The fighter in its own shape (#721); `?fighterbox=old`, the 7 m sphere again.

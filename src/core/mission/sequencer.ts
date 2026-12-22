@@ -104,16 +104,20 @@ export interface MissionState {
 	readonly ship: Sdf1Layout;
 }
 
-export type MissionStart = 'free-flight' | 'entry';
+export type MissionStart = 'free-flight' | 'entry' | 'blown';
+
+/** The way-in start's `openedMs`: blown long enough ago that its wreckage lies still. */
+const LONG_OPEN_MS = 60_000;
 
 /**
  * `?mission=entry` is a debug start (#200): the breach open and the intruder
  * already gone in, as if the chase had just ended, so the way in can be flown
  * without the chase. With `?intro=0&at=breach` the player starts lined up on it.
+ * `?mission=blown` (a capture pose, #2456) is the same with the hull blowing now.
  */
 export function pickMissionStart(search: string): MissionStart {
 	const value = new URLSearchParams(search).get('mission')?.trim().toLowerCase();
-	return value === 'entry' ? 'entry' : 'free-flight';
+	return value === 'entry' || value === 'blown' ? value : 'free-flight';
 }
 
 export function createMission(
@@ -147,6 +151,7 @@ export function createMission(
 		...fresh,
 		phase: 'entry',
 		opened: true,
+		openedMs: start === 'blown' ? 0 : LONG_OPEN_MS,
 		path,
 		travelled: path.total,
 		breachAt: path.knots[route.length - 2]!,
@@ -453,7 +458,15 @@ function chaseWithTactics(
 	return { ...next, phase: 'entry', phaseMs: 0, opened: true };
 }
 
-export function stepMission(
+/** One fixed step, and the time since the breach blew (#2456) with it. */
+export function stepMission(...args: Parameters<typeof stepPhase>): MissionState {
+	const [state, , dtMs] = args;
+	const next = stepPhase(...args);
+	if (!next.opened) return next;
+	return { ...next, openedMs: state.openedMs === null ? 0 : state.openedMs + dtMs };
+}
+
+function stepPhase(
 	state: MissionState,
 	player: PlayerPose,
 	dtMs: number,
