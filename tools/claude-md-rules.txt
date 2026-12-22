@@ -31,6 +31,7 @@
 **Chromium for the Playwright tools**
 **Claim before you start, release when you stop.**
 **Deploy batching**
+**The relay follows the page**
 **Dispatch by script**
 **Experimental**
 **Fewer cards**

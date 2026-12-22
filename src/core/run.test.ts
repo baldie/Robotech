@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { foeVictim } from './body/foes';
 import { FOE_SHIELDS } from './combat/foeShield';
 import { MIEN, createMien } from './foes/mien';
 import policy from './guide/regultPolicy.json';
@@ -1609,7 +1610,7 @@ describe('the intruder leading the arrival in (#226)', () => {
 				applyHit(
 					run,
 					{
-						victim: { kind: 'foe', index: 0 },
+						victim: foeVictim(run, 0),
 						hits: 1,
 						damage: DAMAGE.round,
 						...(shooter ? { shooter } : {})
@@ -1638,7 +1639,7 @@ describe('the intruder leading the arrival in (#226)', () => {
 						craft: { ...run.craft, position: { ...from, x: from.x + 500 } }
 					};
 					const hit = {
-						victim: { kind: 'foe' as const, index: 0 },
+						victim: foeVictim(start, 0),
 						damage: DAMAGE.round,
 						shooter: from
 					};
@@ -1765,7 +1766,7 @@ describe('the intruder leading the arrival in (#226)', () => {
 				const deaf = city({ roam: roamRules(roamWorld(layout, cityWorld(layout))) });
 				const hit = applyHit(
 					run,
-					{ victim: { kind: 'foe', index: 0 }, damage: DAMAGE.round, shooter: run.craft.position },
+					{ victim: foeVictim(run, 0), damage: DAMAGE.round, shooter: run.craft.position },
 					deaf
 				).run;
 				expect(hit.lead!.roam!.alert).toBeUndefined();
