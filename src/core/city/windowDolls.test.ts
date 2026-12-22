@@ -72,7 +72,6 @@ describe('window dolls (#1483)', () => {
 			expect(dolls.length).toBeGreaterThan(0);
 			const finder = createReachFinder(layout, () => ({
 				placed: () => null,
-				rubble: () => [],
 				windows: () => dolls
 			}));
 			for (const d of dolls) {

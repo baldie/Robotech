@@ -24,8 +24,8 @@
  * truth). Nothing here moves a box, a street, a lot or a pickup.
  *
  * Engine-free and pure: the poses are functions of the piece, the building's
- * stage and the ruins' clock; the tears are core state stepped on the fixed
- * tick with the ruins (render/city/ruinView). Every draw is on its own stream
+ * stage and the ruins' clock; the tears are the run's, stepped on the fixed
+ * tick with the ruins (core/city/ruinSim). Every draw is on its own stream
  * (`seed * k + 1291`). render/city/reliefView only reads.
  */
 import { seeded } from '../breach/random';
@@ -240,75 +240,80 @@ export function rubbleDebris(
 export type TearCause = 'round' | 'missile' | 'dumbfire' | 'slam';
 
 /**
+ * A run's torn shopfronts (#2425, `Run.ruins`), as plain data: each by its
+ * place among the city's (`shopfrontsOf`). Replaced, never written in place.
+ */
+export interface TearState {
+	readonly torn: readonly number[];
+	/** Hits on their way to a shopfront, landing at `at` (the run's clock, s). */
+	readonly pending: readonly {
+		readonly at: number;
+		readonly cause: TearCause;
+		readonly where: Vec3;
+	}[];
+}
+
+/** Every shopfront whole: a new run's. */
+export const NO_TEARS: TearState = { torn: [], pending: [] };
+
+/**
  * The run's torn shopfronts (#1291): a round or a blast at a shopfront tears
- * its cloth, for the run. Core state, stepped on the fixed tick with the ruins;
- * the view swaps a torn shopfront for `TORN`. `shops` are the relief's pieces
- * (only its shopfronts are kept), given once the relief is up; a hit before
- * then tears nothing, as it does with the relief off.
+ * its cloth, for the run. Core state in `state` (#2425), stepped on the fixed
+ * tick with the ruins; the view swaps a torn shopfront for `TORN`. `shops` are
+ * the city's shopfronts (core/city/relief `shopfrontsOf`): a torn one is known
+ * by its place among them. Asked for at the first hit, never before.
  */
 export class ReliefDamage {
-	private shops: ReliefPiece[] = [];
+	/** The record this stands at: a run's (`Run.ruins`), or every shopfront whole. */
+	state: TearState = NO_TEARS;
+	private known: readonly ReliefPiece[] | null = null;
 	private readonly grid = new Map<string, number[]>();
-	private readonly torn = new Set<ReliefPiece>();
-	private pending: { at: number; cause: TearCause; where: Vec3 }[] = [];
-	private fresh: ReliefPiece[] = [];
 
-	/** The relief's pieces, once up: its shopfronts are what tears. */
-	setPieces(pieces: readonly ReliefPiece[]): void {
-		this.shops = pieces.filter((p) => p.kind === 'shop');
-		this.grid.clear();
-		this.shops.forEach((p, i) => {
+	constructor(private readonly shops: () => readonly ReliefPiece[]) {}
+
+	private get all(): readonly ReliefPiece[] {
+		if (this.known) return this.known;
+		this.known = this.shops();
+		this.known.forEach((p, i) => {
 			const k = cellKey(Math.floor(p.placement.x / CELL), Math.floor(p.placement.z / CELL));
 			const list = this.grid.get(k);
 			if (list) list.push(i);
 			else this.grid.set(k, [i]);
 		});
+		return this.known;
 	}
 
-	/** A hit at `where`, landing at `at` (the ruins' clock, s). */
+	/** A hit at `where`, landing at `at` (the run's clock, s): kept only if it will reach a whole shopfront. */
 	hit(cause: string, where: Vec3, at: number): void {
 		if (!(cause in RELIEF_RUIN.tear)) return;
-		this.pending.push({ at, cause: cause as TearCause, where: { ...where } });
+		const hit = { at, cause: cause as TearCause, where: { x: where.x, y: where.y, z: where.z } };
+		if (this.reached(hit).length)
+			this.state = { ...this.state, pending: [...this.state.pending, hit] };
 	}
 
-	/** Lands what is due by `now`: the shopfronts it tore this step. */
-	step(now: number): readonly ReliefPiece[] {
-		this.fresh = [];
-		if (!this.pending.length) return [];
-		const keep: typeof this.pending = [];
-		for (const h of this.pending) {
-			if (h.at > now) {
-				keep.push(h);
-				continue;
-			}
-			const reach = RELIEF_RUIN.tear[h.cause]!;
-			for (const i of this.near(h.where, reach)) {
-				const shop = this.shops[i]!;
-				if (this.torn.has(shop)) continue;
-				if (distanceTo(shop, h.where) > reach) continue;
-				this.torn.add(shop);
-				this.fresh.push(shop);
-			}
+	/** Lands what is due by `now`: the shopfronts it tore this step, by their places. */
+	step(now: number): readonly number[] {
+		const { pending } = this.state;
+		if (!pending.some((h) => h.at <= now)) return [];
+		this.state = { ...this.state, pending: pending.filter((h) => h.at > now) };
+		const fresh: number[] = [];
+		for (const h of pending) {
+			if (h.at > now) continue;
+			const torn = this.reached(h);
+			if (!torn.length) continue;
+			this.state = { ...this.state, torn: [...this.state.torn, ...torn] };
+			fresh.push(...torn);
 		}
-		this.pending = keep;
-		return this.fresh;
+		return fresh;
 	}
 
-	/** Whether this shopfront is torn. */
-	isTorn(piece: ReliefPiece): boolean {
-		return this.torn.has(piece);
-	}
-
-	/** Every torn shopfront. */
-	tornPieces(): ReliefPiece[] {
-		return [...this.torn];
-	}
-
-	/** A new run: every shopfront whole. */
-	reset(): void {
-		this.torn.clear();
-		this.pending = [];
-		this.fresh = [];
+	/** The whole shopfronts in a hit's reach. */
+	private reached({ cause, where }: { cause: TearCause; where: Vec3 }): number[] {
+		const { all } = this;
+		const reach = RELIEF_RUIN.tear[cause]!;
+		return this.near(where, reach).filter(
+			(i) => distanceTo(all[i]!, where) <= reach && !this.state.torn.includes(i)
+		);
 	}
 
 	private near(at: Vec3, reach: number): number[] {

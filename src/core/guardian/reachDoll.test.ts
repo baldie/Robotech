@@ -53,7 +53,6 @@ describe('the window doll reach-in aims at the doll (#2272)', () => {
 			const w = d.window;
 			const finder = createReachFinder(layout, () => ({
 				placed: () => null,
-				rubble: () => [],
 				windows: () => [d]
 			}));
 			for (const off of [7, 8]) {
@@ -84,14 +83,13 @@ describe('the window doll reach-in aims at the doll (#2272)', () => {
 		}
 	});
 
-	it('a doll on rubble (#531): the hand goes to the doll too, not under its foot', () => {
+	it('a doll on the run’s rubble (#531, #2425): the hand goes to the doll too, not under its foot', () => {
 		const p: Pickup = { id: '7.1', kind: 'crystal', building: 7, floor: 1, x: 10, y: 2, z: -4 };
 		const layout = placed[0]!.layout;
 		const find = createReachFinder(layout, () => ({
-			placed: () => [],
-			rubble: () => [p]
+			placed: () => []
 		}));
-		const t = find({ x: 10, y: 12, z: 0 }, defaultReachTuning.arm, () => true).find(
+		const t = find({ x: 10, y: 12, z: 0 }, defaultReachTuning.arm, () => true, [p]).find(
 			(r) => r.id === p.id
 		);
 		expect(t?.through).toBe('rubble');

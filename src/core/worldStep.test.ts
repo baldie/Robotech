@@ -23,7 +23,7 @@ import { PILOT } from './onfoot';
 import { createRun, stepRun, type Run, type RunInput, type RunRules } from './run';
 import type { Vec3 } from './math';
 import { breakThroughStreet, buildingDown, fallenBox, worldStepMs } from './worldStep';
-import { ACTS, applyAct, isRunAct, type RunAct } from './net/acts';
+import { ACTS, isRunAct } from './net/acts';
 import { createHealth } from './combat/damage';
 import type { Lead } from './guide/lead';
 import { LEGACY_CONTACT } from './world/contact';
@@ -229,12 +229,6 @@ describe('the destructible city on the fixed step (#813)', () => {
 		expect(buildingDown(inside, noDeath, layout, id).death.mia).toBeNull();
 	});
 
-	it('a `fell` act that kills the pilot carries the building id onto the MIA (#1518)', () => {
-		const inside = afoot({ ...middle, y: 1 });
-		const act: RunAct = { kind: 'fell', building: id, box: fallenBox(layout, id)! };
-		expect(applyAct(inside, rules, act).death.mia).toMatchObject({ afoot: true, building: id });
-	});
-
 	it('spares the pilot outside it, or on its roof, and ignores a building not there', () => {
 		const outside = afoot({ x: f.x1 + 5, y: 1, z: middle.z });
 		expect(buildingDown(outside, rules, layout, id).death.mia).toBeNull();
@@ -244,30 +238,9 @@ describe('the destructible city on the fixed step (#813)', () => {
 		expect(buildingDown(inside, rules, layout, layout.buildings.length + 5)).toBe(inside);
 	});
 
-	// #835, the no-amends slice: the client sends what happened as plain data
-	// and core applies it, the same rule as the direct call.
-	it("a `fell` act carries the building's box and kills the pilot under its roof as the call does", () => {
-		const inside = afoot({ ...middle, y: 1 });
-		const box = fallenBox(layout, id)!;
-		expect(box).toMatchObject({ x0: f.x0, x1: f.x1, z0: f.z0, z1: f.z1, top });
-		expect(box.roofs).toHaveLength(b.parts.length);
-		expect(fallenBox(layout, layout.buildings.length + 5)).toBeNull();
-		const act = structuredClone({ kind: 'fell', building: id, box } as RunAct);
-		expect(isRunAct(act)).toBe(true);
-		expect(applyAct(inside, rules, act)).toEqual(buildingDown(inside, rules, layout, id));
-		expect(applyAct(inside, rules, act).death.mia).not.toBeNull();
-	});
-
-	it('a `fell` act refuses roofs of the wrong shape (#2059)', () => {
-		const box = fallenBox(layout, id)!;
-		const fell = (roofs: unknown) => ({ kind: 'fell', building: id, box: { ...box, roofs } });
-		expect(isRunAct(fell(box.roofs))).toBe(true);
-		expect(isRunAct(fell(undefined))).toBe(true);
-		expect(isRunAct(fell('roof'))).toBe(false);
-		expect(isRunAct(fell([{ x0: 0 }]))).toBe(false);
-		const one = { x0: 0, x1: 1, z0: 0, z1: 1, y0: 0, y1: 5 };
-		expect(isRunAct(fell([{ ...one, slope: { side: 'up', drop: 1 } }]))).toBe(false);
-		expect(isRunAct(fell(Array.from({ length: 65 }, () => one)))).toBe(false);
+	it('what came down is no act any more, and off the wire it is refused (#2425)', () => {
+		expect(ACTS).not.toContain('fell');
+		expect(isRunAct({ kind: 'fell', building: id, box: fallenBox(layout, id) })).toBe(false);
 	});
 
 	it('what the street broke is no act any more, and off the wire it is refused (#2425)', () => {
@@ -276,12 +249,7 @@ describe('the destructible city on the fixed step (#813)', () => {
 	});
 
 	it('refuses an act of the wrong shape', () => {
-		for (const bad of [
-			null,
-			{ kind: 'amend' },
-			{ kind: 'collect' },
-			{ kind: 'fell', building: 1, box: { x0: 0 } }
-		])
+		for (const bad of [null, { kind: 'amend' }, { kind: 'collect' }])
 			expect(isRunAct(bad)).toBe(false);
 		expect(isRunAct({ kind: 'suspend' })).toBe(true);
 	});
@@ -386,8 +354,7 @@ describe('a collapse and the roof under the pilot (#2059)', () => {
 			...createRun(rules, 'chase', 0),
 			foot: onFootCode.createPilot(at, 0)
 		}) as Run;
-	const fell = (run: Run, id: number) =>
-		applyAct(run, rules, { kind: 'fell', building: id, box: fallenBox(shipped, id)! });
+	const fell = (run: Run, id: number) => buildingDown(run, rules, shipped, id);
 	const covers = (p: Part, x: number, z: number) => x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1;
 	/** A spot well inside part `low`'s box roof that no taller part stands over, or null. */
 	const lowSpot = (b: Building, low: Part): { x: number; z: number } | null => {

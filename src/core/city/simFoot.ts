@@ -10,8 +10,7 @@
  * reads, as a server holds it.
  *
  * What the street's breakables do to the foot world is core/city/street
- * `standing`'s (#2425). What the ruins do (core/city/ruin `ruinedWorld`) is
- * still the page's: they live in a render kit until #2425's next slice.
+ * `standing`'s (#2425), and what the ruins do is core/city/ruinSim's.
  */
 import { roofTops, type Tops } from '../cassette/songRun';
 import { cassetteSites, holdSpots } from '../cassette/sites';

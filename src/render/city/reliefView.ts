@@ -42,6 +42,7 @@ import {
 	reliefGeometry,
 	RELIEF_BOXES,
 	reliefSteps,
+	shopfrontsOf,
 	type ReliefPiece
 } from '../../core/city/relief';
 import {
@@ -101,8 +102,8 @@ export interface ReliefView {
 	fell(id: number): void;
 	/** Building `id` is rubble (#1291): its pieces are gone, a few lie on the heap, in `room` triangles at most. */
 	settle(id: number, room?: number): void;
-	/** Shopfronts torn this step (#1291, core/city/reliefRuin ReliefDamage): drawn as their rags. */
-	tore(pieces: readonly ReliefPiece[]): void;
+	/** Shopfronts torn (#1291), by their places in core/city/relief `shopfrontsOf`: drawn as their rags. */
+	tore(shops: readonly number[]): void;
 	/**
 	 * Every frame (#1291): where each building is in its fall, read off the
 	 * ruins; the pieces of one rattling or sinking are posed again.
@@ -156,6 +157,10 @@ export function createReliefView(
 	const hurt = new Set<number>();
 	const moving = new Set<number>();
 	const torn = new Set<ReliefPiece>();
+	/** The run's torn shopfronts, by their places: kept, for any torn before the pieces are up. */
+	const tornAt = new Set<number>();
+	/** This view's own shopfronts, once up, in that order. */
+	let shops: readonly ReliefPiece[] = [];
 	const rags = new Map<Placement, ReliefPiece>();
 	const ragOf = new Map<ReliefPiece, Placement>();
 	const ragShop = new Map<Placement, ReliefPiece>();
@@ -248,6 +253,10 @@ export function createReliefView(
 						since = performance.now();
 					}
 				}
+			// The step's hits find the same shopfronts (#2425): laid here, never on the tick.
+			shopfrontsOf(layout, all);
+			shops = all.filter((p) => p.kind === 'shop');
+			for (const i of tornAt) torn.add(shops[i]!);
 			for (const p of all) {
 				byPlacement.set(p.placement, p);
 				const own = byBuilding.get(p.building);
@@ -416,9 +425,13 @@ export function createReliefView(
 			reads.clear();
 			refresh();
 		},
-		tore(pieces) {
-			if (!damage || !pieces.length) return;
-			for (const p of pieces) torn.add(p);
+		tore(places) {
+			if (!damage || !places.length) return;
+			for (const i of places) {
+				tornAt.add(i);
+				const shop = shops[i];
+				if (shop) torn.add(shop);
+			}
 			refresh();
 		},
 		frame(state) {
@@ -433,6 +446,7 @@ export function createReliefView(
 			hurt.clear();
 			moving.clear();
 			torn.clear();
+			tornAt.clear();
 			debris.clear();
 			debrisOf.clear();
 			reads.clear();

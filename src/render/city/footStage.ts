@@ -26,6 +26,7 @@ import {
 import { approach, smoothstep, type Vec3 } from '../../core/math';
 import type { Pilot, PilotTuning } from '../../core/onfoot/pilot';
 import type { Protoculture } from '../../core/onfoot/protoculture';
+import type { FootSurroundings } from '../../core/onfoot/exit';
 import { pickBuilding, type FootWorld } from '../../core/onfoot/world';
 import type { CityView } from './index';
 import { distanceToDoor, LOBBIES, pickCuts, pickLobbies } from '../../core/city/stream';
@@ -152,6 +153,12 @@ export interface FootStageOptions {
 	 * in, since the far door was already there. Absent, #420's fade as ever.
 	 */
 	readonly farDoors?: { near(keys: ReadonlySet<string>): void } | null;
+	/**
+	 * The world as a pilot at `feet` meets it (#2425, core/city/ruinSim `open`):
+	 * no shell round them of a building coming down, for the camera as for their
+	 * body. Null, the world as it is.
+	 */
+	readonly open?: ((world: FootSurroundings, feet: Vec3) => FootSurroundings) | null;
 	/** Building destruction (#626): a hurt building's ceiling lights go out. Null, never. */
 	readonly lights?: CeilingLights | null;
 	/** Which model the pilot is drawn with (#649): David's TRELLIS pilot, or `?pilot=old`. */
@@ -278,6 +285,7 @@ export function createFootStage(
 		wrecks = false,
 		all = null,
 		farDoors = null,
+		open = null,
 		lights = null,
 		pilot: pilotModel = 'trellis',
 		livery = 'red',
@@ -768,7 +776,8 @@ export function createFootStage(
 					...doorLeaves(inside.roof ? [...inside.doors, inside.roof.door] : inside.doors)
 				);
 			}
-			const boxes = [...world.near(x, z, 4, y - 2, y + 5), ...leaves, ...moverBoxes];
+			const met = open?.(world, { x, y, z }) ?? world;
+			const boxes = [...met.near(x, z, 4, y - 2, y + 5), ...leaves, ...moverBoxes];
 			// A ride's move (#465) is a cut: the camera starts again behind the pilot.
 			if (warped) camera = null;
 			warped = false;
