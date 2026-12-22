@@ -19,11 +19,11 @@ import {
 	storeNow,
 	stepRun,
 	suspendRun,
+	withBroken,
 	type Run,
 	type RunInput,
 	type RunRules
 } from '../run';
-import { knockedThrough } from '../worldStep';
 import {
 	createLatch,
 	createLocalServer,
@@ -159,13 +159,13 @@ function device() {
 }
 
 /**
- * The script with an act now and then, as main.ts sends them: something run
- * over, a pause. Written as the direct loop applied them before the acts.
+ * The script with an act now and then, as main.ts sends them: a pane broken,
+ * a pause. Written as the direct loop applied them before the acts.
  */
 function withActs(beats: readonly Beat[]): Beat[] {
 	return beats.map((b, t) =>
 		t % 41 === 40
-			? { ...b, act: { kind: 'through', craft: [1400], lead: [] } }
+			? { ...b, act: { kind: 'glass', panes: [`0.0.0.${t}`] } }
 			: t % 97 === 96
 				? { ...b, act: { kind: 'suspend' } }
 				: b
@@ -173,9 +173,9 @@ function withActs(beats: readonly Beat[]): Beat[] {
 }
 
 /** An act as main.ts applied it before this slice: the run written by the call itself. */
-function written(run: Run, r: RunRules, act: RunAct): Run {
+function written(run: Run, act: RunAct): Run {
 	if (act.kind === 'suspend') return suspendRun(run);
-	if (act.kind === 'through') return knockedThrough(run, r, act);
+	if (act.kind === 'glass') return withBroken(run, act.panes);
 	throw new Error('not scripted: ' + act.kind);
 }
 
@@ -186,7 +186,7 @@ function direct(start: Run, r: RunRules, beats: readonly Beat[]) {
 	for (const b of beats) {
 		d.beat(b);
 		run = stepRun(run, d.input, r).run;
-		if (b.act) run = written(run, r, b.act);
+		if (b.act) run = written(run, b.act);
 		runs.push(run);
 	}
 	return { runs, reads: d.reads };
@@ -478,7 +478,7 @@ async function viaPort(from: RunStart, r: RunRules, beats: readonly Beat[]) {
 		// An act crosses the wire; the client keeps the same rule's run as the server.
 		if (b.act) {
 			transport.send({ kind: 'act', act: b.act });
-			run = written(run, r, b.act);
+			run = written(run, b.act);
 		}
 		runs.push(run);
 	}
@@ -552,8 +552,8 @@ describe('the wire check (#835): only client messages reach the server', () => {
 
 	it('takes an act of the right shape, and refuses one of the wrong', () => {
 		expect(isClientMessage({ kind: 'act', act: { kind: 'suspend' } })).toBe(true);
-		const through = { kind: 'act', act: { kind: 'through', craft: [1400], lead: [] } };
-		expect(isClientMessage(JSON.parse(JSON.stringify(through)))).toBe(true);
+		const glass = { kind: 'act', act: { kind: 'glass', panes: ['0.0.2.290.424'] } };
+		expect(isClientMessage(JSON.parse(JSON.stringify(glass)))).toBe(true);
 		expect(isClientMessage({ kind: 'act', act: { kind: 'amend' } })).toBe(false);
 		// The Victory choice and the ESC menu's End run (#1590).
 		expect(isClientMessage({ kind: 'act', act: { kind: 'endless' } })).toBe(true);

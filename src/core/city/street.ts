@@ -1,0 +1,544 @@
+/**
+ * The street's breakables in the run (#2425; multiplayer spec section 10,
+ * phase 4a item 3): what every car, pole, tree and crate has been through, as
+ * plain records by prop id (`Run.street`), stepped on the fixed tick after the
+ * rest of `stepRun`. The page draws and sounds what the step says (`RunStep.street`)
+ * and decides nothing.
+ *
+ * - **What hits it** (`stepStreet`) is read off the step, in the order the page
+ *   used to ask its render kit: a driven car's bumps, a moved car's blast, the
+ *   player's rounds (trees stop them, cars take them), a slam, a scrape, the
+ *   burner, a thrown foe, the missiles, whoever runs over it (and the speed
+ *   that costs, #413), the foes' landings and fire, the Destroid's rounds and
+ *   the machine's own feet.
+ * - **The rules** of each prop stay in core/city/breakables, carBlast and
+ *   audio/carAlarm. `StreetSim` runs the three over one run's record.
+ * - **One street, many runs.** A `StreetSim` is made once a city and holds
+ *   where the props stand. `stand(run.street)` puts it, and the world's `gone`
+ *   boxes, where that run left them: `stepRun` does it first, so a step depends
+ *   on its run and nothing else.
+ *
+ * Burning trees' puffs (treeFire), a block's lamps dying (blackout) and the
+ * hazard lights (hazards) are looks: the views work them out from `down`,
+ * `trips` and `alarms` here.
+ *
+ * Its own module, in the city's chunk with core/net/cityRules, never the boot's.
+ */
+import {
+	CAR_ALARM,
+	CAR_ALARM_SHARE,
+	CarAlarms,
+	hasCarAlarm,
+	pickCarAlarm,
+	QUIET
+} from '../audio/carAlarm';
+import type { AlarmState, Sounding } from '../audio/carAlarm';
+import { carsOnHatch } from '../beacon/hatch';
+import { stompGlass } from '../body/stomp';
+import type { Box } from '../collision/proxy';
+import { VERITECH } from '../combat/damage';
+import type { CarCondition } from '../drive';
+import { FOE_LOOKS } from '../foes/pods';
+import { footfallThudAt, landingThud } from '../guardian/view';
+import type { Shot } from '../gun/gun';
+import type { Vec3 } from '../math';
+import type { FootWorld } from '../onfoot/world';
+import { machineBody } from '../playerMode';
+import type { Run, RunRules, RunStep } from '../run';
+import { carsOf, heapsOf, postsOf } from '../world/city';
+import { breakThroughStreet } from '../worldStep';
+import { standingPosts } from './biome';
+import { isTransformerPole } from './blackout';
+import {
+	breakKindOf,
+	Breakables,
+	WHOLE_STREET,
+	type BreakCause,
+	type BreakKind,
+	type BreakState,
+	type ByProp,
+	type GoneWhy
+} from './breakables';
+import { massOf, slamOf, type Body } from './breakThrough';
+import { CAR_BLAST, CarDamage, pickCarBlast, WHOLE_CARS, type DamageState } from './carBlast';
+import { crushAt, pickShotCrush, type ShotCrush } from './crushPose';
+import type { Placement } from './dressing';
+import { goodsPlacements } from './evacuationGoods';
+import { pickBreakables, pickTreeFire } from './pick';
+import type { CitySim } from './simCity';
+
+/** A utility pole's transformer that popped (#1055): which, and when it began to fall. */
+export interface Trip {
+	readonly pole: number;
+	readonly at: number;
+}
+
+/** The street this run (#2425): plain data by prop id, serialisable. */
+export interface Street {
+	/** What is broken, breaking, worn or gone. */
+	readonly breaks: BreakState;
+	/** What the parked cars have taken, and their fuses (#479, #1853). */
+	readonly damage: DamageState<number>;
+	/** The car alarms (#430). */
+	readonly alarms: AlarmState<number>;
+	/** The power cuts (#1055), in order. */
+	readonly trips: readonly Trip[];
+	/** When the beacon was planted whose strike's hatch had its cars taken away (#1129); absent: none has. */
+	readonly hatch?: number;
+}
+
+/** A street nothing has touched: every new run's. */
+export const WHOLE: Street = {
+	breaks: WHOLE_STREET,
+	damage: WHOLE_CARS,
+	alarms: QUIET,
+	trips: []
+};
+
+/** What the street did this step, for the eye and the ear. Each part absent for nothing. */
+export interface StreetStep {
+	/** Props that began to break, in order (#225). */
+	readonly broke?: readonly { readonly id: number; readonly kind: BreakKind }[];
+	/** Cars a round or a missile rang on (#479), once a hit. */
+	readonly rang?: readonly number[];
+	/** Where rounds struck cars (#890). */
+	readonly sparks?: readonly Vec3[];
+	/** Poles whose transformer popped (#1055). */
+	readonly pops?: readonly number[];
+	/** Cars that blew up (#479), and where. */
+	readonly blasts?: readonly { readonly id: number; readonly at: Vec3 }[];
+	/** Alarms finished off (#430): each one bleats. */
+	readonly choked?: readonly Sounding<number>[];
+	/** The speed the machine lost to what it ran over, m/s (#413): the jolt. */
+	readonly lost?: number;
+}
+
+export interface StreetOptions {
+	readonly lowPower: boolean;
+	/** Shot trees fall and burn (#480); `?treefire=off` is false. */
+	readonly treeFire?: boolean;
+	/** Cars blow up under fire (#479); `?carblast=off` is false. */
+	readonly blast?: boolean;
+	/** Car alarms (#430); `?caralarm=off` is false. */
+	readonly alarms?: boolean;
+	/** The city's seed (#1327): with a car's prop id, whether it has an alarm. */
+	readonly seed?: number;
+	/** The share of cars with an alarm: CAR_ALARM_SHARE unless a test fits them all. */
+	readonly alarmShare?: number;
+	/** The world's `gone` (core/world World.gone): the boxes that have left it, kept in step by `stand`. */
+	readonly gone?: Set<Placement>;
+	/** The drivable cars (#810) in the order their ids count (core/drive `drivablePlacements`). */
+	readonly drivable?: readonly Placement[];
+	/** The foot world's boxes that break: each one's prop (core/world/city). */
+	readonly posts?: ReadonlyMap<Box, Placement>;
+	/** `?shotcrush=` (#1335, capture only; `sim`): a stomp on the street on the run's first step. */
+	readonly crush?: ShotCrush | null;
+}
+
+/** Which run's record each world's `gone` stands at: two streets may share one world. */
+const stoodAt = new WeakMap<Set<Placement>, ByProp<GoneWhy>>();
+
+/** `list` as a field of the step, or nothing for an empty one. */
+const said = <K extends string, T>(key: K, list: readonly T[]) =>
+	(list.length ? { [key]: list } : {}) as { readonly [k in K]?: readonly T[] };
+
+/** The street's rules over one run's record at a time (`stand`). */
+export class StreetSim {
+	readonly breaks: Breakables;
+	private readonly damage: CarDamage<number> | null;
+	private readonly alarms: CarAlarms<number> | null;
+	private readonly gone: Set<Placement>;
+	private trips = WHOLE.trips;
+	private hatch: number | undefined;
+	/** The record it stands at. */
+	private at = WHOLE;
+	/** The run's clock it stands at, ms. */
+	private now = 0;
+
+	constructor(
+		/** Every prop of the street, by id. */
+		readonly placements: readonly Placement[],
+		private readonly options: StreetOptions
+	) {
+		const { lowPower, treeFire = true, blast = true, alarms = true, seed = 0 } = options;
+		this.breaks = new Breakables(placements, { lowPower, treeFire });
+		this.damage = blast ? new CarDamage<number>() : null;
+		this.alarms = alarms
+			? new CarAlarms<number>(lowPower, (id) =>
+					hasCarAlarm(seed, id, options.alarmShare ?? CAR_ALARM_SHARE)
+				)
+			: null;
+		this.gone = options.gone ?? new Set();
+	}
+
+	/** Stands the street, and the world's boxes, as a run left them at `clock`; undefined: all whole. */
+	stand(street: Street | undefined, clock: number): void {
+		this.now = clock;
+		this.at = street ?? WHOLE;
+		const { breaks, damage, alarms, trips, hatch } = this.at;
+		this.breaks.state = breaks;
+		if (this.damage) this.damage.state = damage;
+		if (this.alarms) this.alarms.state = alarms;
+		this.trips = trips;
+		this.hatch = hatch;
+		this.clearWorld();
+	}
+
+	/** The world's `gone` as this record has it: the one mirror of it, every ray's and contact's. */
+	private clearWorld(): void {
+		const { gone } = this.breaks.state;
+		if (stoodAt.get(this.gone) === gone) return;
+		this.gone.clear();
+		for (const id of Object.keys(gone)) this.gone.add(this.placements[Number(id)]!);
+		stoodAt.set(this.gone, gone);
+	}
+
+	/** The record as it stands: the same one while nothing on the street has changed. */
+	get state(): Street {
+		const breaks = this.breaks.state;
+		const damage = this.damage?.state ?? WHOLE.damage;
+		const alarms = this.alarms?.state ?? WHOLE.alarms;
+		const was = this.at;
+		if (
+			breaks === was.breaks &&
+			damage === was.damage &&
+			alarms === was.alarms &&
+			this.trips === was.trips &&
+			this.hatch === was.hatch
+		)
+			return was;
+		return (this.at = {
+			breaks,
+			damage,
+			alarms,
+			trips: this.trips,
+			...(this.hatch === undefined ? {} : { hatch: this.hatch })
+		});
+	}
+
+	/** Something hit near the street: breaks the props in reach, rippling out from `delayMs` on. How many it set going. */
+	hit(cause: BreakCause, at: Vec3, strength = 1, delayMs = 0, weight = 1): number {
+		const due = this.now + delayMs;
+		// A dented car this lands on, its alarm going: finished off (#430).
+		if (this.alarms?.sounding)
+			for (const p of this.breaks.brokenCarsNear(at, CAR_ALARM.finishReach[cause]))
+				this.alarms.strike(this.breaks.idOf(p), due);
+		// A missile on a car hurts it (#479); the dumbfire's blast blows it.
+		const [reach, harm] =
+			cause === 'missile'
+				? [CAR_BLAST.missileReach, CAR_BLAST.missileDamage * weight]
+				: cause === 'dumbfire'
+					? [CAR_BLAST.dumbfireReach, CAR_BLAST.hp]
+					: [0, 0];
+		if (this.damage && reach)
+			for (const p of this.breaks.carsNear(at, reach))
+				this.damage.shoot(this.breaks.idOf(p), due, harm);
+		return this.breaks.hit(cause, at, this.now, strength, delayMs);
+	}
+
+	/**
+	 * A round going from `from` to `to`, landing `delayMs` on (#479): the first
+	 * car on its line takes `weight` of a round (the Veritech's, #638: 1/8).
+	 */
+	shoot(from: Vec3, to: Vec3, delayMs = 0, weight = 1): void {
+		if (!this.damage) return;
+		const car = this.breaks.carOnLine(from, to, CAR_BLAST.pad);
+		if (!car) return;
+		// It lands on the car a share of the way along its flight.
+		const t = car.t;
+		this.damage.shoot(this.breaks.idOf(car.placement), this.now + delayMs * t, weight, {
+			x: from.x + (to.x - from.x) * t,
+			y: from.y + (to.y - from.y) * t,
+			z: from.z + (to.z - from.z) * t
+		});
+	}
+
+	/**
+	 * Rounds fired from `from` (#480): each that strikes a standing tree on its
+	 * way lands on the tree instead (`tree`), and wears it down; enough, and it
+	 * falls away from the gun, burning. The rest pass unchanged.
+	 */
+	shootTrees(from: Vec3, shots: readonly Shot[]): readonly Shot[] {
+		let out: Shot[] | null = null;
+		shots.forEach((shot, i) => {
+			if (shot.lands === 'target') return;
+			const strike = this.breaks.shoot(from, shot.to, this.now, shot.travelMs);
+			if (!strike) return;
+			out ??= [...shots];
+			out[i] = {
+				to: strike.at,
+				travelMs: shot.travelMs * strike.t,
+				lands: 'world',
+				tree: true
+			};
+		});
+		return out ?? shots;
+	}
+
+	/**
+	 * A mover's `body` going from `from` to `to` (#413): knocks over every whole
+	 * prop it runs into and returns their masses (kg), in the order it met them.
+	 */
+	through(from: Vec3, to: Vec3, body: Body): number[] {
+		// Walked or flown back onto a dented car whose alarm is going (#430).
+		if (this.alarms?.sounding)
+			for (const p of this.breaks.crossed(from, to, body, true))
+				this.alarms.strike(this.breaks.idOf(p), this.now);
+		const masses: number[] = [];
+		for (const p of this.breaks.crossed(from, to, body))
+			if (this.breaks.knock(p, from, this.now)) masses.push(massOf(p.item, p.scale));
+		return masses;
+	}
+
+	/**
+	 * Takes cars off the street whole, silently: the Destroid's hatch's
+	 * (#1129), and one the player moved (#810), the run's own from then on. No
+	 * blast, no alarm, no wreck counted. How many it took.
+	 */
+	clear(cars: readonly Placement[]): number {
+		const taken = cars.filter((p) => breakKindOf(p.item) === 'car' && !this.breaks.goneBy(p));
+		if (!taken.length) return 0;
+		this.breaks.clear(taken);
+		for (const p of taken) {
+			this.alarms?.silence(this.breaks.idOf(p));
+			this.damage?.drop(this.breaks.idOf(p));
+		}
+		return taken.length;
+	}
+
+	/**
+	 * The street on to `now`: the rounds and missiles due land on their cars, a
+	 * fuse that has burnt down blows its car, and what is due to break does.
+	 */
+	tick(now: number): StreetStep {
+		this.now = now;
+		const rang: number[] = [];
+		const sparks: Vec3[] = [];
+		const blasts: { id: number; at: Vec3 }[] = [];
+		const pops: number[] = [];
+		for (const { key: id, kind, point } of this.damage?.frame(now) ?? []) {
+			const p = this.placements[id]!;
+			if (kind === 'blast') {
+				// It goes, box and all, its alarm choked (#1044).
+				this.alarms?.blow(id);
+				this.breaks.blow(p);
+				blasts.push({ id, at: { x: p.x, y: p.y + 1, z: p.z } });
+				continue;
+			}
+			rang.push(id);
+			if (point) sparks.push(point);
+			// It dents once it has taken enough (#890), away from the hit; the round that empties
+			// it (#1853) crumples it too, if it stood whole: it burns dented.
+			if (kind === 'dent' || kind === 'ignite')
+				this.breaks.knock(p, point ?? { x: p.x, y: p.y + 1, z: p.z }, now);
+		}
+		const broke = this.breaks.started(now).map(({ placement: p, kind }) => {
+			const id = this.breaks.idOf(p);
+			// A car's alarm starts as it crumples (#430).
+			if (kind === 'car')
+				this.alarms?.start(id, { x: p.x, y: p.y + CAR_ALARM.height * p.scale, z: p.z }, now);
+			// A utility pole going over (#1055): its transformer pops, its street goes dark.
+			if (isTransformerPole(p.item)) {
+				pops.push(id);
+				this.trips = [...this.trips, { pole: id, at: this.breaks.stateOf(p)!.at }];
+			}
+			return { id, kind };
+		});
+		this.alarms?.frame(now);
+		this.breaks.stepHeaps(now);
+		return {
+			...said('broke', broke),
+			...said('rang', rang),
+			...said('sparks', sparks),
+			...said('pops', pops),
+			...said('blasts', blasts),
+			...said('choked', this.alarms?.takeChoked() ?? [])
+		};
+	}
+
+	/** Cars off the hatch the Destroid comes up through (#1129), once a strike. */
+	private clearHatch(run: Run): void {
+		const { strike, planted } = run.beacon ?? {};
+		if (!strike?.cut || !planted || planted.clock === this.hatch) return;
+		this.hatch = planted.clock;
+		this.clear(carsOnHatch(this.placements, { at: strike.from, yaw: strike.cut.yaw }));
+	}
+
+	/** The cars the player moved (#810) are the run's own records now: off the street. */
+	private clearMoved(run: Run): void {
+		const { drivable = [] } = this.options;
+		const moved = [...(run.cars ?? []), ...(run.drive ? [run.drive] : [])]
+			.map((c) => drivable[c.id])
+			.filter((p) => p !== undefined);
+		if (moved.length) this.clear(moved);
+	}
+
+	/** One fixed step (`stepStreet`). */
+	step(was: Run, step: RunStep, rules: RunRules): RunStep {
+		this.stand(was.street, was.clock);
+		const { crush } = this.options;
+		if (crush && !was.street)
+			this.hit('stomp', crushAt(crush, step.run.foot?.position ?? step.run.craft.position));
+		const shots = this.takeHits(step, rules);
+		// Running over a car, tree, light or sign breaks it and slows, never stops (#413).
+		const crossed = breakThroughStreet(was, step.run, rules, (from, to, body) =>
+			this.through(from, to, body)
+		);
+		this.takeFire(step, rules);
+		this.clearHatch(crossed.run);
+		this.clearMoved(crossed.run);
+		const ticked = this.tick(step.run.clock);
+		// A car's blast hits the street round it (#479): its neighbours dent, one that took fire may go.
+		for (const b of ticked.blasts ?? []) this.hit('missile', b.at, CAR_BLAST.knockStrength);
+		const event = { ...ticked, ...(crossed.lost ? { lost: crossed.lost } : {}) };
+		this.clearWorld();
+		const street = this.state;
+		const same = street === was.street && crossed.run === step.run;
+		return {
+			...step,
+			run: same ? step.run : { ...crossed.run, street },
+			...(shots === step.gun?.shots || !step.gun || !shots ? {} : { gun: { ...step.gun, shots } }),
+			...(Object.keys(event).length ? { street: event } : {})
+		};
+	}
+
+	/** The player's own hits on the street, before anyone runs over it. The rounds as the trees left them. */
+	private takeHits(step: RunStep, rules: RunRules): readonly Shot[] | undefined {
+		const { run } = step;
+		// What a driven car broke running into it (#1343).
+		for (const s of step.drive?.step?.smashed ?? []) this.hit('ram', s.at, s.strength);
+		// A driven or moved car whose fuse burnt down (#1853) blows as a street car does.
+		for (const { at } of step.carBlasts ?? [])
+			this.hit('missile', { x: at.x, y: at.y + 1, z: at.z }, CAR_BLAST.knockStrength);
+		const gun = step.gun;
+		// From the muzzle, not the seat's eye the gun's line starts at: what stands between stops nothing.
+		const from = gun?.muzzle ?? gun?.from;
+		const shots = from && gun?.shots.length ? this.shootTrees(from, gun.shots) : gun?.shots;
+		if (run.foot) return shots;
+		if (step.contact) {
+			const { cause, strength } = slamOf(step.contact.impactSpeed);
+			this.hit(cause, step.contact.point, strength);
+		}
+		if (run.boost) this.hit('burner', run.craft.position);
+		// A thrown foe into a building's face (#2355).
+		const wallHit = rules.guardian?.tuning.grapple?.wallHit ?? 1;
+		for (const s of step.slammed ?? []) if (s.wall) this.hit('slam', s.wall, wallHit);
+		for (const shot of shots ?? [])
+			if (shot.lands === 'world') this.hit('round', shot.to, 1, shot.travelMs, VERITECH.round);
+		// A car on a round's line takes it (#479); a round a tree stopped never reaches the car behind.
+		if (from)
+			for (const shot of shots ?? [])
+				if (shot.lands !== 'target') this.shoot(from, shot.to, shot.travelMs, VERITECH.round);
+		for (const burst of step.missiles?.bursts ?? [])
+			if (burst.dumb) this.hit('dumbfire', burst.at);
+			else if (!burst.onTarget) this.hit('missile', burst.at, 1, 0, VERITECH.missile);
+		return shots;
+	}
+
+	/** The foes' feet and fire, the Destroid's rounds, and the machine's own feet. */
+	private takeFire(step: RunStep, rules: RunRules): void {
+		const { run } = step;
+		for (const e of step.events ?? []) {
+			if (e.kind !== 'land') continue;
+			const strength = stompGlass(e);
+			const y = e.at.y - (FOE_LOOKS[e.who.model].stand ?? 0) + 1;
+			if (strength > 0) this.hit('landing', { ...e.at, y }, strength);
+		}
+		for (const shot of step.intruderFire?.shots ?? []) {
+			if (shot.kind === 'pulse') this.hit('round', shot.to, 1, shot.travelMs);
+			// Its fire blows up cars as the player's does (#479).
+			this.shoot(shot.from, shot.to, shot.travelMs);
+		}
+		for (const at of step.intruderFire?.blasts ?? []) this.hit('missile', at);
+		for (const at of step.beacon?.landed ?? []) this.hit('dumbfire', at);
+		const feet = step.guardian;
+		const tuning = rules.guardian?.tuning;
+		if (!feet || !tuning) return;
+		const landed = feet.landed === null ? null : landingThud(feet.landed, tuning);
+		if (!landed && !feet.footfall) return;
+		const at = run.craft.position;
+		// Its own soles (#966 section 2.4): Battloid's are lower than Guardian's.
+		const soles = { ...at, y: at.y - machineBody(run, tuning).below + 1 };
+		if (landed) this.hit('landing', soles, (landed.sound - 0.55) / 0.45);
+		else this.hit('stomp', soles, footfallThudAt(run.mode?.stand ?? 0).sound);
+	}
+
+	/** Where the car alarms sound now (#430): what the learned minds hear. */
+	readonly sounding = (): readonly Sounding<number>[] => this.alarms?.list() ?? [];
+
+	/** Whether a prop is down, or set going. */
+	isDown(p: Placement): boolean {
+		return this.breaks.isBroken(p);
+	}
+
+	/** Whether a car stands as it was parked: on the street, not dented, not burning. */
+	isWhole(p: Placement): boolean {
+		return !this.breaks.goneBy(p) && !this.isDown(p) && !this.isBurning(p);
+	}
+
+	/** Whether a car is burning, its fuse lit (#1853): nobody gets in. */
+	isBurning(p: Placement): boolean {
+		return !!this.damage?.isBurning(this.breaks.idOf(p));
+	}
+
+	/** What the street holds of drivable car `id` (#810), for the drive's rules. */
+	readonly condition = (id: number): CarCondition => {
+		const p = this.options.drivable?.[id];
+		if (!p || this.breaks.goneBy(p)) return 'gone';
+		if (this.isBurning(p)) return 'burning';
+		return this.isDown(p) ? 'dented' : 'whole';
+	};
+
+	/**
+	 * `world` as the pilot meets it with the street as it stands (#412, #1044,
+	 * #1210): a post knocked down, a car blown or a crate broken leaves no box,
+	 * and a fallen tree lies where it fell (#485).
+	 */
+	standing(world: FootWorld): FootWorld {
+		return standingPosts(
+			world,
+			this.options.posts ?? new Map(),
+			(p) => {
+				const kind = breakKindOf(p.item);
+				return kind === 'car' || kind === 'heap' ? !!this.breaks.goneBy(p) : this.isDown(p);
+			},
+			(x, z, reach) => this.breaks.lyingNear(x, z, reach, this.now)
+		);
+	}
+}
+
+/**
+ * The street's props in `sim`, by id (#2425): the dressing, the jams' cars,
+ * what the shops left out, and the checkpoints' pieces. The page draws these
+ * very objects first, then what nothing breaks (the alleys', the lanterns).
+ */
+export function streetProps(sim: CitySim): readonly Placement[] {
+	return [
+		...sim.dressing,
+		...sim.evacuation.cars,
+		...goodsPlacements(sim.evacuation.things),
+		...sim.checkpointPieces
+	];
+}
+
+/** `sim`'s street, by the query's switches; null with `?breakables=off`. `drivable`: the cars the drive counts. */
+export function cityStreet(
+	sim: CitySim,
+	search: string,
+	lowPower: boolean,
+	drivable: readonly Placement[]
+): StreetSim | null {
+	if (!pickBreakables(search)) return null;
+	const { world } = sim;
+	return new StreetSim(streetProps(sim), {
+		lowPower,
+		treeFire: pickTreeFire(search),
+		blast: pickCarBlast(search),
+		alarms: pickCarAlarm(search),
+		seed: sim.seed,
+		...(world.gone ? { gone: world.gone } : {}),
+		drivable,
+		posts: new Map([...postsOf(world), ...carsOf(world), ...heapsOf(world)]),
+		crush: pickShotCrush(search)
+	});
+}

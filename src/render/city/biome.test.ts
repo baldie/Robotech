@@ -8,6 +8,7 @@ import { evacuate } from '../../core/city/evacuation';
 import { cityLayout } from '../../core/city/simCity';
 import { TOWER_IDS } from '../../core/city/kits';
 import { macrossCity } from '../../core/city/levels';
+import { breakKindOf } from '../../core/city/breakables';
 import { loadCityBiome } from './biome';
 
 // Every test loads city 3, and the layout takes a second or more to make: make it
@@ -126,10 +127,14 @@ describe('loadCityBiome', () => {
 		expect(city.breakables!.stats()).toEqual({ broken: 0, moving: 0, burning: 0 });
 		const smoke = scene.meshes.find((m) => m.name === 'Burning trees')!;
 		expect(smoke.isVisible).toBe(false);
-		city.breakables!.step(16);
-		city.breakables!.frame();
-		expect(city.breakables!.hit('stomp', { x: 0, y: 0, z: 0 })).toBeGreaterThanOrEqual(0);
-		city.breakables!.reset();
+		// Core's street breaks (#2425), and the kit draws what it says; the ids are the props' own.
+		const { street, breakables } = city;
+		const lamp = street!.placements.find((p) => p.item.includes('lamp'))!;
+		expect(street!.hit('stomp', lamp)).toBeGreaterThan(0);
+		breakables!.step(street!.state, street!.tick(1000), 1000);
+		breakables!.frame();
+		expect(breakables!.stats().broken).toBeGreaterThan(0);
+		breakables!.reset();
 		expect(city.breakables!.stats().broken).toBe(0);
 		// `?treefire=off` (#480, debug): no burning trees' mesh (the car fires' and the
 		// tailpipe's and the damaged cars' smoke stay), nothing burns.
@@ -150,8 +155,11 @@ describe('loadCityBiome', () => {
 			graze: defaultGrazeTuning
 		});
 		expect(scene.meshes.some((m) => m.name === 'Car fires')).toBe(false);
-		city.breakables!.shoot({ x: 0, y: 30, z: 0 }, { x: 0, y: -1, z: 0 });
-		city.breakables!.step(16);
+		const car = city.street!.placements.find((p) => breakKindOf(p.item) === 'car')!;
+		for (let i = 0; i < 40; i++) city.street!.shoot({ ...car, y: 30 }, { ...car, y: -1 });
+		const said = city.street!.tick(1000);
+		expect(said.rang).toBeUndefined();
+		city.breakables!.step(city.street!.state, said, 1000);
 		city.breakables!.frame();
 		expect(city.breakables!.wrecks).toBe(0);
 	});

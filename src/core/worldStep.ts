@@ -1,11 +1,11 @@
 // The run's part in the destructible city, on the fixed step (#813).
 //
-// The city's breakables, glass and buildings keep their own state and clock
-// (core/city/breakables, glass, ruin), advanced once per fixed 60 Hz step,
-// never on frame time. What they do back to the run lives here, in core:
-// a machine slowed by the props it runs over, a pilot under a building as it
-// falls. main.ts only calls these inside the step loop and reacts to what
-// they return, so a second machine stepping the same run gets the same city.
+// The street's breakables are the run's own (#2425, core/city/street, which
+// asks `breakThroughStreet` here what running over them costs). The glass and
+// the buildings still keep their own state and clock (core/city/glass, ruin),
+// advanced once per fixed 60 Hz step, never on frame time; what a falling
+// building does back to the run, to a pilot under it, is here too, and main.ts
+// calls it inside the step loop.
 import { STEP_MS } from './loop';
 import { breakThroughAll, INTRUDER_BODY, slowLead, type Body } from './city/breakThrough';
 import { footprintOf } from './city/ruin';
@@ -51,9 +51,8 @@ export interface StreetCrossing {
 
 /**
  * What the street's breakables knocked over, by whose path: the masses (kg)
- * the player's machine and the intruder ran through (#835: the no-amends
- * slice's `through` act, plain data). A walker's are left out: they cost it
- * nothing.
+ * the player's machine and the intruder ran through. A walker's are left out:
+ * they cost it nothing.
  */
 export interface StreetKnocked {
 	readonly craft: readonly number[];
