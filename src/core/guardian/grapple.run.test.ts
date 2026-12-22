@@ -301,7 +301,7 @@ describe('Battloid grapple, slice 2 part 2 (#2355)', () => {
 		// Armed, then shot once: its shield dented, its hull whole (#2400). The
 		// hull's health alone (a slam of `max`) leaves it standing.
 		const armed = { ...run, lead: armFoe(run.lead!, FOE_SHIELDS) };
-		const hurt = applyHit(armed, { victim: { kind: 'foe', index: 0 }, damage: 1 }, shielded).run;
+		const hurt = applyHit(armed, { victim: { kind: 'foe', id: 0 }, damage: 1 }, shielded).run;
 		const lead = hurt.lead!;
 		expect(lead.shield).toBeTruthy();
 		expect(lead.health.left).toBe(lead.health.max);

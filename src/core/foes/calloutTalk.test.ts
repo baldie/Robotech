@@ -64,7 +64,7 @@ function reachWave(targetWave: number): Run {
 				if (f && !isDown(f.health)) {
 					run = applyHit(
 						run,
-						{ victim: { kind: 'foe', index: i }, damage: 10000, hits: 10 },
+						{ victim: { kind: 'foe', id: i }, damage: 10000, hits: 10 },
 						rules
 					).run;
 				}

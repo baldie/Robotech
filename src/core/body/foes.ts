@@ -30,6 +30,13 @@ export function idOf(foe: Lead, slot: number): number {
 	return foe.id ?? slot;
 }
 
+/**
+ * What a foe's own draws are seeded by. Stub (#2427).
+ */
+export function saltOf(_foe: Lead, slot: number): number {
+	return slot;
+}
+
 /** The slot of the foe with `id` in `foes` (as `allFoes` lists them), or -1 when it is gone. */
 export function slotOf(foes: readonly (Lead | null)[], id: number): number {
 	for (let k = 0; k < foes.length; k++) {

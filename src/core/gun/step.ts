@@ -180,7 +180,7 @@ export function fire(
 		const struck = applyHit(
 			hitRun,
 			{
-				victim: { kind: 'foe', index: i },
+				victim: { kind: 'foe', id: i },
 				hits: n,
 				// The damage upgrade (#1822): a quarter more a round a level.
 				damage: DAMAGE.round * (rules.economy ? damageScale(run.wallet, rules.economy) : 1),

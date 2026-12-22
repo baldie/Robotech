@@ -227,7 +227,7 @@ describe("a foe's shield flares from the hit's own side (#1978)", () => {
 	const flare = (extra: object) => {
 		const struck = applyHit(
 			run,
-			{ victim: { kind: 'foe', index: 0 }, damage: DAMAGE.dumbfire, ...extra },
+			{ victim: { kind: 'foe', id: 0 }, damage: DAMAGE.dumbfire, ...extra },
 			r
 		);
 		return struck.run.lead!.shield!.direction;

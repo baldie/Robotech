@@ -2611,7 +2611,7 @@ function contactStep(step: RunStep, before: Run, knocked: Run, rules: RunRules):
 			};
 			if (other.who !== 'intruder' && other.who !== 'foe') continue;
 			const victim: Victim =
-				other.who === 'intruder' ? { kind: 'intruder' } : { kind: 'foe', index: other.index };
+				other.who === 'intruder' ? { kind: 'intruder' } : { kind: 'foe', id: other.index };
 			const foeHit = applyHit(
 				run,
 				{ victim, damage: damage.foe, source: run.craft.position },
@@ -4365,7 +4365,7 @@ export function occludersOf(rules: RunRules): Occluders | null {
 
 /** Who a hit lands on (#971 S2). */
 export type Victim =
-	| { readonly kind: 'foe'; readonly index: number }
+	| { readonly kind: 'foe'; readonly id: number }
 	| { readonly kind: 'intruder' }
 	| { readonly kind: 'machine' }
 	| { readonly kind: 'pilot' };
@@ -4484,12 +4484,13 @@ export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
 				atMs: run.clock
 			};
 			const roused = (foe: Lead) => (hits > 0 && foe.transfix?.state === 'held' ? wake(foe) : foe);
-			const foe = allFoes(run)[v.index]!;
+			const slot = Math.min(v.id, allFoes(run).length - 1);
+			const foe = allFoes(run)[slot]!;
 			const shot = hurt(roused(foe), hits, hit.damage, armour);
 			const hitFoe = hits > 0 && leadAlive(foe) ? interruptTalk(shot.lead) : shot.lead;
-			const lead = shotAt(lamed(foe, hitFoe, hit, v.index, rules), hit, hits, rules);
+			const lead = shotAt(lamed(foe, hitFoe, hit, slot, rules), hit, hits, rules);
 			return {
-				run: lead === foe ? run : withFoe(run, v.index, lead),
+				run: lead === foe ? run : withFoe(run, slot, lead),
 				events: shot.events,
 				at: foe.position,
 				hull: shot.hull,
@@ -5572,7 +5573,7 @@ function carriedCars(step: RunStep, rules: RunRules): RunStep {
 	for (const l of hits)
 		run = applyHit(
 			run,
-			{ victim: { kind: 'foe', index: l.slot }, damage: l.damage, source: l.at },
+			{ victim: { kind: 'foe', id: l.slot }, damage: l.damage, source: l.at },
 			rules
 		).run;
 	const next: { -readonly [K in keyof Run]: Run[K] } = { ...run, hurled: still };
@@ -5682,7 +5683,7 @@ function grappledFoes(step: RunStep, rules: RunRules): RunStep {
 	for (const l of landed)
 		run = applyHit(
 			run,
-			{ victim: { kind: 'foe', index: l.slot }, damage: l.damage, source: l.at },
+			{ victim: { kind: 'foe', id: l.slot }, damage: l.damage, source: l.at },
 			rules
 		).run;
 	if (landed.length)
@@ -7019,7 +7020,7 @@ function rammedHarm(step: RunStep, rules: RunRules): RunStep {
 			if (!foe) continue;
 			run = applyHit(
 				run,
-				{ victim: { kind: 'foe', index: s.key - 1 }, damage: harm * foe.health.max, at: s.at },
+				{ victim: { kind: 'foe', id: s.key - 1 }, damage: harm * foe.health.max, at: s.at },
 				rules
 			).run;
 		}

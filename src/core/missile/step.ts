@@ -89,7 +89,7 @@ export function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep
 		const struck = applyHit(
 			hitRun,
 			{
-				victim: { kind: 'foe', index: i },
+				victim: { kind: 'foe', id: i },
 				hits: n,
 				damage,
 				shooter,
