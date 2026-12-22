@@ -291,9 +291,7 @@ import type { LiftDeckAudio } from './ui/liftDeckAudio';
 import type { Quat, Vec3 } from './core/math';
 import type { Ear } from './core/audio/intruder';
 import { buildingEvent, impactEvent, pickImpactSound } from './core/audio/city';
-import { buildingParts, groundSurface, surfaceAt } from './core/city/surface';
-import { groundTop } from './core/city/ground';
-import { wallTopAt } from './core/city/stairFrame';
+import { buildingParts, groundSurface, roofOrGroundUnder, surfaceAt } from './core/city/surface';
 import { footSurface } from './core/place/underfoot';
 import { canShootNow, SOLO_PILOT } from './core/place/place';
 import {
@@ -2580,16 +2578,6 @@ function clampCarry(v: Vec3): Vec3 {
 	if (speed <= CASING_CARRY_MAX) return v;
 	const k = CASING_CARRY_MAX / speed;
 	return { x: v.x * k, y: v.y * k, z: v.z * k };
-}
-/** The floor below `at`: the street, or the highest roof or deck under it (#2226). */
-function floorUnder(layout: CityBiome['layout'], at: Vec3): number {
-	let floorY = groundTop(layout, at.x, at.z);
-	for (const p of buildingParts(layout)) {
-		if (at.x < p.x0 || at.x > p.x1 || at.z < p.z0 || at.z > p.z1) continue;
-		const top = wallTopAt(p, at.x, at.z);
-		if (top <= at.y + 0.5 && top > floorY) floorY = top;
-	}
-	return floorY;
 }
 /** Rounds sound where they land off the buildings, and from their side (#561); `?impactsfx=off` (debug) for as before. */
 const impactSound = pickImpactSound(search);
@@ -5615,19 +5603,19 @@ engine.runRenderLoop(() => {
 								z: (port.z - last.z) / dtS
 							})
 						: undefined;
-				const floorY = floorUnder(activeCity.layout, port);
+				const floorY = roofOrGroundUnder(activeCity.layout, port);
 				for (let i = 0; i < casingShots; i++)
 					ejectCasing(brass.pool, port, right, floorY, brass.random, carry);
 			}
 			brass.lastPort = port;
 			const layout = activeCity.layout;
 			const strikes = stepCasings(brass.pool, dtS, [], (x, z, y) =>
-				floorUnder(layout, { x, y, z })
+				roofOrGroundUnder(layout, { x, y, z })
 			);
 			brass.view.draw(brass.pool);
 			if (casingsAudio && strikes.length) {
 				const pos = run.craft.position;
-				const floorY = floorUnder(activeCity.layout, pos);
+				const floorY = roofOrGroundUnder(activeCity.layout, pos);
 				casingsAudio.strikes(
 					strikes,
 					groundSurface(activeCity.layout, { x: pos.x, y: floorY, z: pos.z }),

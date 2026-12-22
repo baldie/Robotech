@@ -3,6 +3,7 @@ import type { Building, CityLayout, Part } from './layout';
 import { wallTopAt } from './stairFrame';
 import type { PlaceDef } from '../place/kinds';
 import { grassAreas, overGrass } from './grass';
+import { groundTop } from './ground';
 import type { Surface } from '../audio/city';
 
 /** A point this near (m) a building's surface is on it. */
@@ -43,6 +44,53 @@ export function buildingParts(layout: CityLayout): readonly Part[] {
 		PARTS.set(layout, parts);
 	}
 	return parts;
+}
+
+/** Side (m) of the cells `partsOver` sorts the parts into. */
+const PART_CELL = 16;
+const PART_GRID = new WeakMap<CityLayout, Map<number, Map<number, Part[]>>>();
+const NO_PARTS: readonly Part[] = [];
+
+/**
+ * The parts whose footprint may cover (x, z) on plan (#2493): the grid cell's
+ * share of `buildingParts`, for a query asked many times a frame.
+ */
+function partsOver(layout: CityLayout, x: number, z: number): readonly Part[] {
+	let grid = PART_GRID.get(layout);
+	if (!grid) {
+		grid = new Map();
+		const cell = (v: number) => Math.floor(v / PART_CELL);
+		for (const p of buildingParts(layout))
+			for (let i = cell(p.x0); i <= cell(p.x1); i++) {
+				let column = grid.get(i);
+				if (!column) grid.set(i, (column = new Map()));
+				for (let k = cell(p.z0); k <= cell(p.z1); k++) {
+					const list = column.get(k);
+					if (list) list.push(p);
+					else column.set(k, [p]);
+				}
+			}
+		PART_GRID.set(layout, grid);
+	}
+	return grid.get(Math.floor(x / PART_CELL))?.get(Math.floor(z / PART_CELL)) ?? NO_PARTS;
+}
+
+/** A roof this far (m) over a point still counts as under it. */
+const ROOF_REACH = 0.5;
+
+/**
+ * The floor a loose thing at `at` falls to: the highest roof or deck at or
+ * just over its height there, else the ground. Reads only the parts near the
+ * point: every flying casing asks each frame (#2493).
+ */
+export function roofOrGroundUnder(layout: CityLayout, at: Vec3): number {
+	let floorY = groundTop(layout, at.x, at.z);
+	for (const p of partsOver(layout, at.x, at.z)) {
+		if (at.x < p.x0 || at.x > p.x1 || at.z < p.z0 || at.z > p.z1) continue;
+		const top = wallTopAt(p, at.x, at.z);
+		if (top <= at.y + ROOF_REACH && top > floorY) floorY = top;
+	}
+	return floorY;
 }
 
 /** A foot this near (m) over a median's top or a garden roof is on it. */
