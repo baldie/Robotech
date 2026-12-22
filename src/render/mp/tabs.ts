@@ -359,7 +359,10 @@ export function startMpTabs(
 	/** Where in a car its pilot sits (#2489). */
 	const seatOf: SeatOf = (car) => {
 		const of = parked[carId(parked, car.key) ?? -1];
-		return of ? { seat: car.seat, ...seatSpot(of, car.seat) } : null;
+		if (!of) return null;
+		// Tipped with the car's body (#2461), as the ride says it.
+		const tilt = { pitch: car.pitch, roll: car.roll, lift: car.lift };
+		return { seat: car.seat, ...seatSpot(of, car.seat), tilt };
 	};
 	/** Whether a pilot's load is watched or has been: the notice says a failure once. */
 	let pilotWatched = false;

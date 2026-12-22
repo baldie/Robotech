@@ -540,7 +540,13 @@ export function createCity(
 			}
 			const centres = new Array<number>(BREACH_CUTS * 4).fill(0);
 			const axes = new Array<number>(BREACH_CUTS * 4).fill(0);
-			cuts.slice(0, BREACH_CUTS).forEach((c, i) => {
+			// Past the limit keep the first (the doors') and the newest: the hole the raid is
+			// looking at is the last one (#2559); the old ones' shutters are shut.
+			const kept =
+				cuts.length > BREACH_CUTS
+					? [cuts[0]!, ...cuts.slice(cuts.length - (BREACH_CUTS - 1))]
+					: cuts;
+			kept.forEach((c, i) => {
 				centres.splice(i * 4, 4, c.centre.x, c.centre.y, c.centre.z, c.u);
 				axes.splice(i * 4, 4, c.across.x, c.across.z, c.v, BREACH_CUT_DEPTH);
 			});

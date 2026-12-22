@@ -37,6 +37,8 @@
 // into its pool on the run's clock for the few damaged cars nearest the eye:
 // a wisp after one hit, thick by the last, a wreck's dark smoke for good. One
 // more mesh, hidden while no puff is up.
+//
+// A car with someone at the wheel lights the tunnel's road ahead of it (#2461, headlights.ts).
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
@@ -45,7 +47,14 @@ import { crumple, wreckOf, writeBroken, type BrokenState } from '../../core/city
 import { isCarItem } from '../../core/city/carPaint';
 import { seeded } from '../../core/breach/random';
 import { itemSize, shut } from '../../core/city/kits';
-import { drivableCars, type CarTilt, type Drive, type MovedCar } from '../../core/drive';
+import {
+	bodyTilt,
+	drivableCars,
+	engineOn,
+	type CarTilt,
+	type Drive,
+	type MovedCar
+} from '../../core/drive';
 import { claimFx } from '../../core/city/fxBudget';
 import { createCarExhaust, tailpipe } from '../../core/smoke/carExhaust';
 import { carSmokeSources, createCarSmoke } from '../../core/smoke/carSmoke';
@@ -53,11 +62,13 @@ import { OVERDRAW_BUDGET } from '../../core/smoke/system';
 import type { Vec3 } from '../../core/math';
 import { CITY_SMOKE_LOOK, createSmokeView } from '../smokeView';
 import type { CarFireView } from './carFireView';
+import type { Tunnel } from '../../core/city/tunnel';
+import { createHeadlights, type LitCar } from './headlights';
 import { instanceMatrix, InstanceSet, loadKit, type KitItems } from './kitView';
 import type { CityLook } from './looks';
 
 export interface DriveView {
-	/** The tailpipe's smoke and the damaged cars', for the city's list: hidden while no puff is up. */
+	/** The tailpipe's smoke, the damaged cars' and the headlights' light, for the city's list: each hidden while there is none. */
 	readonly meshes: readonly Mesh[];
 	/**
 	 * This frame: `drive` and `cars` from the run, and the driven car's pose
@@ -87,13 +98,16 @@ export function createDriveView(
 	{
 		lowPower = false,
 		wrecked = () => false,
-		fires = null
+		fires = null,
+		tunnel = null
 	}: {
 		lowPower?: boolean;
 		/** A street car, by id, that a hit crushed where it was parked: it smokes as a dead one (#1497). */
 		wrecked?: (id: number) => boolean;
 		/** The city's car fires (#479): a burning car's fire (#1853) and its blast. Null with `?carblast=off`. */
 		fires?: CarFireView | null;
+		/** The road tunnel (#671), whose road the driven cars' headlights light (#2461). Null: a city without one. */
+		tunnel?: Tunnel | null;
 	} = {}
 ): DriveView {
 	let kit: KitItems | null = null;
@@ -117,6 +131,7 @@ export function createDriveView(
 		haze: look.haze,
 		hazeRange: look.hazeRange
 	});
+	const headlights = tunnel ? createHeadlights(scene, tunnel, look) : null;
 	const budget = lowPower ? OVERDRAW_BUDGET.lowPower : OVERDRAW_BUDGET.desktop;
 	/** The run's clock last frame, seconds; NaN before the first. */
 	let lastS = Number.NaN;
@@ -224,11 +239,29 @@ export function createDriveView(
 		exhaust.step(s, dt, source);
 		smoke.frame(exhaust.system, s, budget);
 	};
+	/** Every car with someone at the wheel (#2461), its engine on: ours where it is drawn, and the other players'. */
+	const lit = (
+		drive: Drive | null | undefined,
+		cars: readonly MovedCar[] | undefined,
+		pose: { position: Vec3; facing: number } | null
+	): LitCar[] => {
+		const out: LitCar[] = [];
+		const add = (id: number, at: Vec3, heading: number) => {
+			const size = sizes[id];
+			if (size) out.push({ x: at.x, y: at.y, z: at.z, heading, hw: size.hw, hd: size.hd });
+		};
+		if (drive && engineOn(drive))
+			add(drive.id, pose?.position ?? drive, pose?.facing ?? drive.heading);
+		for (const c of cars ?? [])
+			if (c.drivenBy !== undefined && !c.dead && c.id !== drive?.id) add(c.id, c, c.heading);
+		return out;
+	};
 	return {
-		meshes: [smoke.mesh, damageSmoke.mesh],
+		meshes: [smoke.mesh, damageSmoke.mesh, ...(headlights ? [headlights.mesh] : [])],
 		frame(drive, cars, pose, at, clock = 0) {
 			now = clock;
 			smokeFrame(drive, cars, pose, at, clock);
+			headlights?.frame(lit(drive, cars, pose));
 			const ids = new Set<number>((cars ?? []).map((c) => c.id));
 			if (drive) ids.add(drive.id);
 			// A new run: every car back where it was parked (core/city/street puts them back).
@@ -301,27 +334,25 @@ export function createDriveView(
 					set.setPoser((p, out, i) => {
 						const q = poses.get(p);
 						if (!q) return false;
-						// On the ground under its wheels (#2331): its plane's height, then its slope.
-						const y = q.y + (p.rise ?? 0) + (q.tilt?.lift ?? 0);
+						const y = q.y + (p.rise ?? 0);
 						// Dead: the street's dented car, where this one stands.
 						if (
 							q.dent &&
-							writeBroken(out, i, { ...p, x: q.x, y, z: q.z, yaw: q.heading }, q.dent, now)
+							writeBroken(
+								out,
+								i,
+								{ ...p, x: q.x, y: y + (q.tilt?.lift ?? 0), z: q.z, yaw: q.heading },
+								q.dent,
+								now
+							)
 						)
 							return true;
-						const pitch = q.pitch + (q.tilt?.pitch ?? 0),
-							roll = q.roll + (q.tilt?.roll ?? 0);
-						if (!roll && !pitch) {
-							instanceMatrix(out, i, q.x, y, q.z, q.heading, p.scale, p.stretch);
-							return true;
-						}
-						// Leaning (#1342): its low side's drop halved, so neither side's wheels leave the road.
-						// Only the springs' lean lifts it: the ground's tilt turns it about the wheels' plane.
+						// On the ground under its wheels (#2331), leaning on its springs (#1342).
 						const [w, , d] = itemSize(shut(p.item));
-						const lift =
-							((w * p.scale * Math.abs(Math.sin(q.roll))) / 2 +
-								(d * p.scale * Math.abs(Math.sin(q.pitch))) / 2) /
-							2;
+						const { pitch, roll, lift } = bodyTilt(q, {
+							hw: (w * p.scale) / 2,
+							hd: (d * p.scale) / 2
+						});
 						instanceMatrix(
 							out,
 							i,
@@ -351,6 +382,7 @@ export function createDriveView(
 			disposed = true;
 			smoke.dispose();
 			damageSmoke.dispose();
+			headlights?.dispose();
 			set?.dispose();
 			set = null;
 		}
