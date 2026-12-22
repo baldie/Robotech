@@ -644,8 +644,8 @@ export interface RunRules {
 	/**
 	 * Drivable cars (#810, standard since #1385, `?drive=off`): the street's
 	 * cars the pilot can get into, by id (drive/drive `drivableCars`), what the
-	 * street's breakables hold of each nobody has moved yet (`condition`: a
-	 * render kit's still, #224; whole when absent), the handling and the code.
+	 * street's breakables hold of each nobody has moved yet (`condition`,
+	 * core/city/street, #2425), the handling and the code.
 	 * Absent or null: no car opens.
 	 */
 	readonly drive?: {
@@ -1532,6 +1532,8 @@ export function createRun(
 	entrySpeed = 0,
 	draw = 0
 ): Run {
+	// Every prop of the city standing again (#2425).
+	rules.street?.stand(undefined, 0);
 	// The run's own draws (#1980), in the page's order: its raid's seed, then its supplies.
 	let drawn = draw;
 	// `'chase'` (#392, the test start) is the arrival already over: level in the
@@ -1767,9 +1769,13 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	// steps: the clock, the waves and every foe wait, and no input is read.
 	if (run.card && cardHolds(run.card))
 		return { run: { ...run, card: stepRunCard(run.card) }, contact: null, hit: null, held: 'card' };
+	// The city as this run left it (#2425): the boxes gone from it, the posts down.
+	rules.street?.stand(run.street, run.clock);
 	const step = stepped(run, input, rules);
 	// What the pilot walked into or a hand closed on (#2425), on every path the step took.
-	return step.over ? step : pickedUp(step, rules);
+	const picked = step.over ? step : pickedUp(step, rules);
+	// Everything that hit the street this step has happened: it breaks (#2425).
+	return rules.street ? rules.street.step(run, picked, rules) : picked;
 }
 
 /** The step, all but its pickups (`stepRun`). */

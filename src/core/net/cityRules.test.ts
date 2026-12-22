@@ -296,20 +296,14 @@ describe('city rules from data (#835 slice 4)', () => {
 		expect(off('strafe=off').foot?.tuning.faceLook).toBe(false);
 	});
 
-	it("stands on the page's own foot world when handed it, and asks the page to clear a hatch's cars", () => {
+	it("stands on the page's own foot world when handed it", () => {
 		const s = sim();
 		const world = simFootWorld(s, SEARCH, false);
-		const cleared: unknown[] = [];
 		const rules = buildCityRules(data(), afoot, {
 			sim: s,
-			foot: world,
-			clearHatch: (site) => cleared.push(site)
+			foot: world
 		});
 		expect(rules.foot?.world).toBe(world);
-		const shelf = rules.beacon!.site.at;
-		const hatch = rules.beacon!.cut!.hatch(shelf, []);
-		expect(hatch).not.toBeNull();
-		expect(cleared).toEqual([hatch]);
 		// Built with no foot world, the rules build their own from the sim.
 		expect(buildCityRules(data(), afoot, { sim: s }).foot?.world).not.toBe(world);
 	});
@@ -452,14 +446,13 @@ describe('city rules from data (#835 slice 4)', () => {
 				return minds;
 			}
 		} as unknown as LearnedCode;
-		const sounding = [{ at: { x: 1, y: 0, z: 2 } }];
 		const q = `${SEARCH}&regultai=off`;
 		const d = cityRulesData(q, city);
-		const rules = buildCityRules(d, code, { sim: s, learned, alarms: () => sounding });
+		const rules = buildCityRules(d, code, { sim: s, learned });
 		expect(rules.roam?.learned).toBe(minds);
 		expect(made).toHaveLength(1);
 		expect(made[0]!.layout).toBe(s.layout);
-		expect(made[0]!.alarms()).toBe(sounding);
+		expect(made[0]!.alarms()).toEqual([]);
 		expect(made[0]!.windows).toBe(true);
 		// Built again: the same minds, made once.
 		expect(buildCityRules(d, code, { sim: s, learned }).roam?.learned).toBe(minds);

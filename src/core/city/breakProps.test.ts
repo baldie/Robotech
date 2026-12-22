@@ -69,19 +69,15 @@ describe('the breaking props (#1210)', () => {
 describe('a heap breaking (#1210)', () => {
 	it('goes, box and all, once its turn in the ripple comes, and comes back on a new run', () => {
 		const crate = at('breakprops/crate', 0, 0);
-		const gone = new Set<Placement>();
-		const b = new Breakables([crate, at('lights/signal', 30, 0)], {
-			lowPower: false,
-			heapsGone: gone
-		});
+		const b = new Breakables([crate, at('lights/signal', 30, 0)], { lowPower: false });
 		expect(b.hit('stomp', { x: 3, y: 0, z: 0 }, 1000)).toBe(1);
 		expect(b.stateOf(crate)?.kind).toBe('heap');
 		// Not before it starts.
 		expect(b.stepHeaps(999)).toEqual([]);
-		expect(gone.size).toBe(0);
+		expect(b.goneBy(crate)).toBeUndefined();
 		const start = b.stateOf(crate)!.at;
 		expect(b.stepHeaps(start)).toEqual([crate]);
-		expect(gone.has(crate)).toBe(true);
+		expect(b.goneBy(crate)).toBe('heap');
 		// Once each.
 		expect(b.stepHeaps(start + 1000)).toEqual([]);
 		// Never posed: it is gone, its heap drawn in its place.
@@ -95,14 +91,13 @@ describe('a heap breaking (#1210)', () => {
 		const base = at('breakprops/crate-large', 5, 5);
 		const top = at('breakprops/carton', 5, 5, { y: 1.012, yaw: 0.6 });
 		const beside = at('breakprops/carton', 9, 5);
-		const gone = new Set<Placement>();
-		const b = new Breakables([base, top, beside], { lowPower: false, heapsGone: gone });
+		const b = new Breakables([base, top, beside], { lowPower: false });
 		// Run into the top carton alone: the crate under it goes too.
 		expect(b.knock(top, { x: 3, y: 1.2, z: 5 }, 0)).toBe(true);
 		expect(b.isBroken(base) && b.isBroken(top)).toBe(true);
 		expect(b.isBroken(beside)).toBe(false);
 		b.stepHeaps(10_000);
-		expect([...gone]).toEqual(expect.arrayContaining([base, top]));
+		expect([base, top, beside].map((p) => b.goneBy(p))).toEqual(['heap', 'heap', undefined]);
 	});
 
 	it('lays each heap on the ground of its stack, where its prop stood', () => {

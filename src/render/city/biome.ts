@@ -3,28 +3,19 @@
 // separate chunk the space boot never downloads.
 import type { Scene } from '@babylonjs/core/scene';
 import { footStream, footWorldOf, simHoldSpots, simTops } from '../../core/city/simFoot';
-import { carsOnHatch } from '../../core/beacon/hatch';
 import type { Livery } from '../../core/livery/livery';
 import { floorIndex } from '../../core/collision/floor';
 import type { Graze, GrazeTuning } from '../../core/collision/graze';
 import { standingPosts } from '../../core/city/biome';
 import { citySim, type CitySim } from '../../core/city/simCity';
 import { spareBays, supplyPlacer } from '../../core/city/simSupplies';
-import { buildCityRules, drivingStock } from '../../core/net/cityRules';
-import { drivablePlacements, type CarCondition } from '../../core/drive';
+import { buildCityRules, drivingStock, streetOf } from '../../core/net/cityRules';
+import { drivablePlacements } from '../../core/drive';
 import { pickDrive } from '../../core/city/pick';
 import { createDriveView, type DriveView } from './driveView';
 import type { CityRulesData, GuardianCode } from '../../core/net/rules';
 import type { RunRules } from '../../core/run';
-import {
-	footBoxes,
-	groundBoxes,
-	landBoxes,
-	carsOf,
-	heapsOf,
-	postsOf,
-	type CityWorld
-} from '../../core/world/city';
+import { footBoxes, groundBoxes, landBoxes, type CityWorld } from '../../core/world/city';
 import {
 	pickInsideSmoke,
 	pickRuinFloor,
@@ -45,7 +36,6 @@ import { pickEndDoors } from '../../core/city/endDoors';
 import type { Box } from '../../core/collision/proxy';
 import { type CityLayout } from '../../core/city/layout';
 import {
-	pickBreakables,
 	pickTreeFire,
 	pickCitySeed,
 	pickCityShadows,
@@ -68,7 +58,7 @@ import type { SpawnPose } from '../../core/sdf1';
 import { shellLayout } from '../../core/city/dressing';
 import { roofPlant, withoutReplaced } from '../../core/city/roofPlant';
 import type { Evacuation } from '../../core/city/evacuation';
-import { goodsPlacements } from '../../core/city/evacuationGoods';
+import { streetProps, type StreetSim } from '../../core/city/street';
 import { alleyPlacements, alleysIn } from '../../core/city/alleys';
 import { createCity, type CityView } from './index';
 import { createEvacuationView } from './evacuationView';
@@ -136,9 +126,7 @@ import { pickPilotShadow } from '../../core/onfoot/shadow';
 import { createBayView, type BayView } from './bayView';
 import { createSpacyHangarsView, type SpacyHangarView } from './spacyHangarView';
 import type { Vec3 } from '../../core/math';
-import { pickCarAlarm } from '../../core/audio/carAlarm';
 import { pickCarBlast } from '../../core/city/carBlast';
-import { breakKindOf } from '../../core/city/breakables';
 import { createCarFireView } from './carFireView';
 import { storeSigns } from '../../core/cassette/signs';
 import { cassetteSites, type CassetteSites, type Shop } from '../../core/cassette/sites';
@@ -247,6 +235,8 @@ export interface CityBiome {
 	 * the debug kill switch `?breakables=off`: nothing is created and the props are drawn as ever.
 	 */
 	readonly breakables: BreakablesKit | null;
+	/** The street core steps (#2425), which `breakables` draws; null with it. */
+	readonly street: StreetSim | null;
 	/**
 	 * Building destruction (#454, standard since #619): what each building has
 	 * left, its fall, its rubble. Null with `?buildings=off`: the city is built and drawn exactly as without it.
@@ -449,9 +439,10 @@ export function loadCityBiome(
 				masts
 			})
 		: null;
-	// City breakables (#224): whether the street's props break. They are instances
-	// either way (#412): the shell never bakes a street object a kit draws.
-	const breakable = pickBreakables(search);
+	// The street's breakables (#224, `?breakables=off` null), stepped by core with the run
+	// (#2425, core/city/street): what breaks, its alarms (#430), blasts (#479) and burning
+	// trees (#480), and the cars the player moves. Its props are instances either way (#412): the shell never bakes a street object a kit draws.
+	const street = streetOf(sim, search, lowPower);
 	// Building destruction (#454): standard since #619; `?buildings=off` is the kill switch.
 	const ruinsOn = pickRuins(search);
 	// The hold dressed as a ship's inside (#670): standard, `?holddress=off` the kill switch.
@@ -488,9 +479,8 @@ export function loadCityBiome(
 		// the UN Spacy's checkpoints at the road exits (#1211): drawn (and broken) as props.
 		// And the alleys' bins, bags, meters and stains (#1216): drawn only, laid round the world.
 		extra: [
-			...evacuation.cars,
-			...goodsPlacements(evacuation.things),
-			...sim.checkpointPieces,
+			// First, and in core's order, what the street breaks: a prop's id is its place here (#2425).
+			...(street?.placements ?? streetProps(sim)).slice(sim.dressing.length),
 			...alleyProps
 		],
 		// The same props the world's boxes were made from (core/city/simCity): one object each.
@@ -573,23 +563,16 @@ export function loadCityBiome(
 				floor: land
 			})
 		: null;
-	// Car alarms (#430, standard since #545, `?caralarm=off`): a dented car's alarm goes off.
 	// Cars blow up under fire (#479): standard, `?carblast=off` the kill switch.
 	const carFires =
-		breakable && pickCarBlast(search) ? createCarFireView(scene, look, { lowPower }) : null;
-	// Shot trees fall and burn (#480; `?treefire=off`, debug): their smoke in the evacuation's look.
-	const breakables = breakable
+		street && pickCarBlast(search) ? createCarFireView(scene, look, { lowPower }) : null;
+	// What of it is drawn, from the run's record. Shot trees fall and burn (#480; `?treefire=off`,
+	// debug): their smoke in the evacuation's look.
+	const breakables = street
 		? createBreakablesKit(props, {
 				lowPower,
-				alarms: pickCarAlarm(search),
 				signals: signalsOn,
-				// One car in four has one (#1327), fixed per car by the city's seed.
-				seed,
 				blast: carFires,
-				// River City's cars (#1044, answer 7): a blown one leaves scorch and rubble, its box gone.
-				gone: world.gone!,
-				// A car the Destroid's hatch clears (#1129) leaves the world too.
-				world: world.gone!,
 				fire: pickTreeFire(search)
 					? {
 							scene,
@@ -604,12 +587,6 @@ export function loadCityBiome(
 			})
 		: null;
 	const { proxies, solid, collider } = sim;
-	// The pilot on foot breaks nothing (#412): every car, post and trunk stops
-	// them, while it stands. Once it is down, its box goes with it.
-	// A car blown to rubble (#1044) leaves the world: its box goes too (World.gone).
-	// A crate or the barrier broken into a heap (#1210) leaves it the same way.
-	const posts = new Map([...postsOf(world), ...carsOf(world), ...heapsOf(world)]);
-	const gone = world.gone!;
 	const footProxies = footBoxes(world);
 	// A fallen building's rubble (#454): the pilot's terraces up it, filled as buildings fall.
 	const terraces = new Map<number, readonly Box[]>();
@@ -626,17 +603,8 @@ export function loadCityBiome(
 			ruinsOn && storeBoxes.size
 				? standingPosts(world, storeBoxes, (p) => !!ruins?.ruins.fallen(storeOwner.get(p) ?? -1))
 				: world;
-		const up = breakables
-			? standingPosts(
-					kept,
-					posts,
-					(p) => {
-						const kind = breakKindOf(p.item);
-						return kind === 'car' || kind === 'heap' ? gone.has(p) : breakables.isDown(p);
-					},
-					(x, z, reach) => breakables.lyingNear(x, z, reach)
-				)
-			: kept;
+		// A post knocked down, a car blown, a crate broken: core's word (#412, #2425).
+		const up = street?.standing(kept) ?? kept;
 		return ruinsOn ? ruinedWorld(up, terraces, shells) : up;
 	};
 	let foot: CityBiome['foot'] = null;
@@ -706,30 +674,20 @@ export function loadCityBiome(
 			})
 		: null;
 	// Car hop (#2404, Experimental): whole parked cars hop under a mecha's feet; a dented,
-	// burning, blown, driven or carried one (the breakables clear a moved car) stays put.
+	// burning, blown, driven or carried one (a moved car is off the street) stays put.
 	const carHop = pickCarHop(search)
 		? createCarHopView(props, {
-				still: (p) =>
-					!gone.has(p) &&
-					(!breakables ||
-						(!breakables.isDown(p) && !breakables.isCleared(p) && !breakables.isBurning(p)))
+				still: (p) => street?.isWhole(p) ?? true
 			})
 		: null;
 	// Drivable cars (#810, standard since #1385; `?drive=off` the kill switch): by id, as the
-	// rules count them; each one's state the breakables hold.
-	const drivable = pickDrive(search) && breakables ? drivablePlacements(drivingStock(sim)) : [];
-	const carCondition = (id: number): CarCondition => {
-		const p = drivable[id];
-		if (!p || !breakables || breakables.isCleared(p) || gone.has(p)) return 'gone';
-		// Burning (#1853): its fuse is the street's, so nobody gets in.
-		if (breakables.isBurning(p)) return 'burning';
-		return breakables.isDown(p) ? 'dented' : 'whole';
-	};
+	// rules count them; each one's state is the street's.
+	const drivable = pickDrive(search) && street ? drivablePlacements(drivingStock(sim)) : [];
 	const drive = drivable.length
-		? createDriveView(scene, look, drivable, breakables, {
+		? createDriveView(scene, look, drivable, {
 				lowPower,
 				// A street car a hit crushed smokes as a dead one (#1497).
-				wrecked: (id) => carCondition(id) !== 'whole' && carCondition(id) !== 'gone',
+				wrecked: (id) => ['dented', 'burning'].includes(street!.condition(id)),
 				fires: carFires
 			})
 		: null;
@@ -795,29 +753,24 @@ export function loadCityBiome(
 				farDoors
 			)
 		: null;
-	// The street's alarm list (#430): where its dented cars' alarms sound, which the learned minds hear.
-	const alarms = () => breakables?.alarms?.list() ?? [];
 	return {
 		seed,
 		layout,
 		sim,
-		// On foot (#835 slice 6): its rules stand on the page's foot world, which the street's
-		// breakables and ruins change, and a hatch's cars come off the page's breakables.
-		// Reach (#835 slice 7) reads the protoculture the pilot collects and skips the fallen;
-		// the learned minds hear the street's car alarms.
+		// On foot (#835 slice 6): its rules stand on the page's foot world, which the ruins change,
+		// and step the street this draws (#2425). Reach (#835 slice 7) reads the protoculture the
+		// pilot collects and skips the fallen; the learned minds hear the street's car alarms.
 		rules: (data, code, base, learned) =>
 			buildCityRules(data, code, {
 				sim,
 				base,
 				foot: foot?.world ?? null,
-				clearHatch: (site) => breakables?.clear((all) => carsOnHatch(all, site)),
+				street,
 				protoculture: foot?.protoculture ?? null,
 				fallen: (id) => ruins?.ruins.fallen(id) ?? false,
-				learned: learned ?? null,
-				alarms,
-				carCondition
+				learned: learned ?? null
 			}),
-		learned: (code) => cityLearned(sim, code, search, alarms),
+		learned: (code) => cityLearned(sim, code, search, street?.sounding),
 		spawn: sim.spawn,
 		graze: collider.graze,
 		world,
@@ -831,6 +784,7 @@ export function loadCityBiome(
 		kitViewer: kitViewerHandle(scene, pickKitViewer(search), layout),
 		foot,
 		glass,
+		street,
 		breakables,
 		ruins,
 		ruinStages,

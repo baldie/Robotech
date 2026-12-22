@@ -36,9 +36,9 @@
  * the learned minds pass over a `foe` sound. The heed rows still list `guns`
  * and `blast`, so lifting the rule is one line in `heardWorld`.
  *
- * Not here yet: a building coming down and a car alarm. Both still live in
- * render kits (`RuinKit`, `BreakablesKit`), which core cannot read (#813);
- * they become sources here once that state is in core.
+ * Not here yet: a building coming down and a car alarm. The first still lives
+ * in a render kit (`RuinKit`), which core cannot read (#813); the alarms are
+ * the run's since #2425 (core/city/street) and can become a source here.
  *
  * How it sits in the sim (#813): the noises are made in core/run `racket`
  * from the step's own events (`RunStep.events`, `intruderFire`, `beacon`),

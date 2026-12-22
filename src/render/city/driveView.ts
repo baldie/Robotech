@@ -1,8 +1,7 @@
 // Drivable cars (#810), drawn: the car the pilot drives and every car moved
 // this run, where core says each is (core/drive, `run.drive` and `run.cars`).
-// Render only reads: the parked car's own instance is taken off the street
-// through the breakables kit (as the Destroid's hatch takes its cars, #1129),
-// and this draws the same kit item, painted the same (its placement keeps its
+// Render only reads: core takes the parked car off the street
+// (core/city/street, as it does the Destroid's hatch's, #1129), and this draws the same kit item, painted the same (its placement keeps its
 // spot, so carTint gives the same paint), as its own thin instances: one
 // draw call per part of each kind of car moved, none before the first.
 //
@@ -53,7 +52,6 @@ import { carSmokeSources, createCarSmoke } from '../../core/smoke/carSmoke';
 import { OVERDRAW_BUDGET } from '../../core/smoke/system';
 import type { Vec3 } from '../../core/math';
 import { CITY_SMOKE_LOOK, createSmokeView } from '../smokeView';
-import type { BreakablesKit } from './breakablesView';
 import type { CarFireView } from './carFireView';
 import { instanceMatrix, InstanceSet, loadKit, type KitItems } from './kitView';
 import type { CityLook } from './looks';
@@ -86,7 +84,6 @@ export function createDriveView(
 	look: CityLook,
 	/** The drivable cars' placements, in id order (core/drive drivablePlacements). */
 	placements: readonly Placement[],
-	breakables: BreakablesKit | null,
 	{
 		lowPower = false,
 		wrecked = () => false,
@@ -132,7 +129,8 @@ export function createDriveView(
 	let set: InstanceSet | null = null;
 	/** The ids the set was built with. */
 	let built = '';
-	const taken = new Set<number>();
+	/** Whether the last frame had a moved car. */
+	let any = false;
 	const poses = new Map<
 		Placement,
 		{
@@ -233,18 +231,12 @@ export function createDriveView(
 			smokeFrame(drive, cars, pose, at, clock);
 			const ids = new Set<number>((cars ?? []).map((c) => c.id));
 			if (drive) ids.add(drive.id);
-			// A new run: every car back where it was parked (the breakables kit puts them back).
-			if (!ids.size && taken.size) {
-				taken.clear();
+			// A new run: every car back where it was parked (core/city/street puts them back).
+			if (!ids.size && any) {
 				dents.clear();
 				alive.clear();
 			}
-			for (const id of ids)
-				if (!taken.has(id)) {
-					taken.add(id);
-					const p = placements[id];
-					if (p) breakables?.clear((all) => (all.includes(p) ? [p] : []));
-				}
+			any = ids.size > 0;
 			// Burning on a lit fuse (#1853): the fire on each car core says burns, the driven one where it is drawn.
 			if (fires) {
 				for (const c of cars ?? []) if (c.burning && drive?.id !== c.id) fires.smoulder(c.id, c);

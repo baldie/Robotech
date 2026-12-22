@@ -84,8 +84,8 @@ export type ClientMessage =
 	/** The device was cleared (a new run, a suspend): drop the latched presses. */
 	| { readonly kind: 'clear' }
 	/**
-	 * What happened between steps that the client found (core/net/acts): the
-	 * street knocked over, a building down, protoculture taken, a pause. The
+	 * What happened between steps that the client found (core/net/acts): a
+	 * building down, glass broken, a pause. The
 	 * server applies it to its run before the next record.
 	 */
 	| { readonly kind: 'act'; readonly act: RunAct };

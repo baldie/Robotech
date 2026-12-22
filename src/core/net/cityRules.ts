@@ -18,7 +18,7 @@ import { placeWorld } from '../place/place';
 import { BEACON, beaconEnabled, destroidPost } from '../beacon/beacon';
 import { barrageWarn } from '../beacon/barrage';
 import { DESTROID_CUT, destroidCutOn } from '../beacon/cutscene';
-import { pickHatch, type HatchSite } from '../beacon/hatch';
+import { pickHatch } from '../beacon/hatch';
 import { beaconSite, roofParts } from '../beacon/site';
 import { cassetteEnabled, cassetteTuning } from '../cassette/cassette';
 import { allShops, cassetteSites } from '../cassette/sites';
@@ -26,13 +26,12 @@ import { clearLine, songRunEnabled } from '../cassette/songRun';
 import { pickDrive, pickFoot, pickProtoculture, pickTramRide } from '../city/pick';
 import * as driveCode from '../drive';
 import { heapsOf, postsOf } from '../world/city';
-import type { CarCondition } from '../drive';
 import { simFootWorld, simHatches, simHoldSpots, simProtoculture, simTops } from '../city/simFoot';
 import { depotsOf, pickRepair } from '../depot/depots';
 import { REPAIR } from '../depot/repair';
 import { CITY_FLOOR } from '../guardian/floor';
 import { createReachFinder, type ReachFinder } from '../guardian/reachTargets';
-import { cityLearned, type AlarmList, type LearnedCode } from '../mind/cityLearned';
+import { cityLearned, type LearnedCode } from '../mind/cityLearned';
 import type { PickupSource, Protoculture } from '../onfoot/protoculture';
 import { ECONOMY, pickStorePause } from '../economy/economy';
 import { dollOrder } from '../economy/dolls';
@@ -50,7 +49,7 @@ import { pickRaids, pickTouchdown } from '../waves/raid';
 import { pickRaidFlight } from '../waves/flight';
 import { gearRules, missionRules, wantsDoors, wantsInterior, wantsSong } from '../city/pick';
 import { citySim, type CitySim } from '../city/simCity';
-import { StreetSim, streetProps } from '../city/street';
+import { cityStreet, type StreetSim } from '../city/street';
 import { pickFoeShields } from '../combat/foeShield';
 import { pickDeath } from '../death/death';
 import { pickLookAround } from '../foes/lookAround';
@@ -84,16 +83,16 @@ export interface CityBuilt {
 	readonly base?: RunRules;
 	/**
 	 * The page's foot world (#222): the same city, with what the street's
-	 * breakables and ruins do to it on top (render/city/biome `standing`).
+	 * breakables and its ruins do to it on top (render/city/biome `standing`).
 	 * Absent, the rules build their own as the city stands (core/city/simFoot).
 	 */
 	readonly foot?: FootWorld | null;
 	/**
-	 * Takes the cars off a hatch the Destroid comes up through (#1129): the
-	 * page's breakables kit. A render kit written from the step, so the
-	 * no-amends work's (#813); absent, nothing is cleared.
+	 * The street's breakables (#2425, core/city/street), the page's city's own,
+	 * so what it draws and what the step breaks are one. Absent, the rules make
+	 * theirs; null, nothing breaks.
 	 */
-	readonly clearHatch?: (site: HatchSite) => void;
+	readonly street?: StreetSim | null;
 	/**
 	 * The page's protoculture (#361), the one the pilot collects
 	 * (render/city/biome `foot.protoculture`), which reach (#701) reads; null
@@ -111,17 +110,6 @@ export interface CityBuilt {
 	 * `?regultai=off`. Absent or null, the rules roam alone.
 	 */
 	readonly learned?: LearnedCode | null;
-	/**
-	 * The street's alarm list (#430), which the learned minds hear: the
-	 * page's breakables kit (#813). Absent, none sounds.
-	 */
-	readonly alarms?: AlarmList;
-	/**
-	 * What the street's breakables hold of each drivable car nobody has moved
-	 * (#810, by `drivableCars` id): the page's breakables kit, a render kit
-	 * still (#224). Absent, every car stands whole.
-	 */
-	readonly carCondition?: (id: number) => CarCondition;
 }
 
 /**
@@ -138,13 +126,14 @@ export interface CityBuilt {
  * On foot and what hangs off it (#835 slice 6): the pilot's world, the
  * cassette, repair, the hand and the beacon, from the city's layout and the
  * query, with Guardian's on-foot code. The page hands in its own foot world,
- * which the street's breakables and ruins change as it breaks.
+ * which the ruins change as it breaks, and the street's breakables (#2425),
+ * which every city steps in core; a server makes both.
  *
  * Reach (#701) and the learned minds (#627) with their alarm list (#835
- * slice 7): the page hands in its protoculture, its fallen buildings, the
- * minds' code and the street's alarms; a server built from the data reads
- * its own protoculture in a city that stands, with no alarm sounding, and
- * roams by the rules (it does not load the minds' chunk).
+ * slice 7): the page hands in its protoculture, its fallen buildings and the
+ * minds' code; a server built from the data reads its own protoculture in a
+ * city that stands, and roams by the rules (it does not load the minds'
+ * chunk). The alarms are the street's own.
  */
 export function buildCityRules(
 	data: CityRulesData,
@@ -163,6 +152,8 @@ export function buildCityRules(
 	// The run's supply seeds (#443): the spare's bay pick first, at the build, as the page always drew
 	// it; then each run's raid and supplies from the run's own place in the sequence (#1980, `Run.draw`).
 	const seeds = supplyIndex(data.supplySeed);
+	// The street's breakables (#2425): cars, poles, trees and crates, stepped with the run.
+	const street = built.street === undefined ? streetOf(sim, search, data.lowPower) : built.street;
 	const place = supplyPlacer(sim, search);
 	const death = pickDeath(search);
 	// The parked Veritech and its spare (#451): with death on only.
@@ -194,7 +185,7 @@ export function buildCityRules(
 					sim.roam,
 					data.cityBehaviour,
 					search,
-					cityLearned(sim, built.learned ?? null, search, built.alarms)
+					cityLearned(sim, built.learned ?? null, search, street?.sounding)
 				)
 			: null,
 		// The waves (#447): the intruder you followed in is the first.
@@ -253,8 +244,8 @@ export function buildCityRules(
 		meters: pickMeters(search),
 		// The supplies that fill them (#443), new spots every run.
 		supplies: pickMeters(search) ? { place: (n: number) => place(draw(n)) } : null,
-		...footRules(data, code, sim, built),
-		street: new StreetSim(streetProps(sim)),
+		...footRules(data, code, sim, built, street),
+		street,
 		death,
 		// Battloid reaches in (#701): the city's protoculture, through its windows
 		// and doors and off its rubble. Minmei's tape is the run's own.
@@ -347,13 +338,15 @@ function footRules(
 	data: CityRulesData,
 	code: GuardianCode | null,
 	sim: CitySim,
-	built: CityBuilt
+	built: CityBuilt,
+	street: StreetSim | null
 ): FootRules {
 	const { search } = data;
 	const pilot = data.guardian && pickFoot(search) ? (code?.foot ?? null) : null;
 	if (!pilot)
 		return { foot: null, cassette: null, repair: null, hand: null, beacon: null, drive: null };
-	const world = built.foot ?? simFootWorld(sim, search, data.lowPower);
+	const whole = built.foot ? null : simFootWorld(sim, search, data.lowPower);
+	const world = built.foot ?? street?.standing(whole!) ?? whole!;
 	const tramRide = pickTramRide(search);
 	const hand = handEnabled(search);
 	const shops = cassetteSites(sim.layout);
@@ -393,12 +386,13 @@ function footRules(
 		// The pilot's hand (#918, standard, `?hand=off`): one item held, dropped and picked up.
 		hand: hand ? { tuning: HAND } : null,
 		// The targeting beacon (#927, `?beacon=off`): in hand only.
-		beacon: hand && beaconEnabled(search) ? beaconRules(data, sim, built) : null,
+		beacon: hand && beaconEnabled(search) ? beaconRules(data, sim) : null,
 		// Drivable cars (#810, standard since #1385, `?drive=off`): the street's cars and the jams', by id.
 		drive: pickDrive(search)
 			? {
 					cars: driveCode.drivableCars(drivingStock(sim)),
-					condition: built.carCondition ?? (() => 'whole'),
+					// With `?breakables=off` a parked car is a box nothing takes off the street.
+					condition: street?.condition ?? (() => 'gone'),
 					// Streets and sidewalks only: off the lawns, the stairs and the buildings.
 					fence: driveCode.fenceWorld(driveCode.driveFence(sim.layout)),
 					// What it breaks running into it (#1343): bins, signs, crates; not lamps or trees.
@@ -415,16 +409,27 @@ export function drivingStock(sim: CitySim) {
 	return [...sim.dressing, ...sim.evacuation.cars];
 }
 
+const streets = new WeakMap<CitySim, Map<string, StreetSim | null>>();
+
+/** `sim`'s street (#2425), its drivable cars counted as the drive counts them: made once a city and query. */
+export function streetOf(sim: CitySim, search: string, lowPower: boolean): StreetSim | null {
+	let made = streets.get(sim);
+	if (!made) streets.set(sim, (made = new Map()));
+	const key = `${lowPower}${search}`;
+	let street = made.get(key);
+	if (street === undefined) {
+		const drivable = driveCode.drivablePlacements(drivingStock(sim));
+		made.set(key, (street = cityStreet(sim, search, lowPower, drivable)));
+	}
+	return street;
+}
+
 /**
  * The targeting beacon's rules in `sim` (#927): its shelf in a shop away from
  * Minmei's two, the roofs it plants on, and where the Destroid walks out to,
  * a few blocks off with a building between. Null with no shop for it.
  */
-function beaconRules(
-	data: CityRulesData,
-	sim: CitySim,
-	built: CityBuilt
-): NonNullable<RunRules['beacon']> | null {
+function beaconRules(data: CityRulesData, sim: CitySim): NonNullable<RunRules['beacon']> | null {
 	const shops = cassetteSites(sim.layout);
 	const site = beaconSite(sim.layout, shops ? allShops(shops).map((s) => s.at) : []);
 	if (!site) return null;
@@ -443,12 +448,8 @@ function beaconRules(
 		// The strike as a cutscene (#1030), up through a floor hatch far off; `?destroidcut=off` the walk-out.
 		cut: destroidCutOn(data.search)
 			? {
-					hatch: (at, foes) => {
-						const site = pickHatch(simHatches(sim), at, foes);
-						// No car on its doors or down its shaft (#1129): taken away, silently.
-						if (site) built.clearHatch?.(site);
-						return site;
-					},
+					// No car on its doors or down its shaft (#1129): core/city/street takes them away.
+					hatch: (at, foes) => pickHatch(simHatches(sim), at, foes),
 					tuning: DESTROID_CUT
 				}
 			: null,
