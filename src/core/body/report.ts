@@ -50,7 +50,8 @@ export function foeEvents(
 	if (!isDown(was.health)) {
 		if (healthFraction(now.health) < healthFraction(was.health) - 1e-9)
 			out.push({ kind: 'hit', who, at });
-		if (isDown(now.health)) out.push({ kind: 'down', who, at });
+		if (isDown(now.health))
+			out.push({ kind: 'down', who, at, ...(now.hitBy ? { by: now.hitBy } : {}) });
 		else if (isSmoking(now.health) && !isSmoking(was.health))
 			out.push({ kind: 'smoking', who, at });
 	}

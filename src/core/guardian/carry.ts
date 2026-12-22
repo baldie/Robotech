@@ -224,10 +224,7 @@ export function hurl(
 	wall: WallFinder,
 	ground: number = from.y
 ): Hurled {
-	const g = throwFrom(from, heading, hurlTuning(grapple, tuning), wall) as Extract<
-		Grappled,
-		{ phase: 'flying' }
-	>;
+	const g = throwFrom(from, heading, hurlTuning(grapple, tuning), wall);
 	// It comes down on the street (`ground`), not at the height it left the hands.
 	return { car, flight: { ...g, to: { ...g.to, y: ground } } };
 }

@@ -86,11 +86,15 @@ export function createLocalServer(options: ServerOptions = {}): LocalServer {
 					// Only what hands make (#1977): a real stick never leaves these ranges.
 					const hands = replayInput(pending, handsOnly(message.input));
 					const out = stepSeat(world, SOLO, hands, rules);
-					const { step } = out;
 					world = out.world;
-					run = step.run;
+					run = out.step.run;
 					tick++;
-					return { kind: 'tick', tick: message.input.tick, step };
+					const { held } = out.step;
+					return {
+						kind: 'tick',
+						tick: message.input.tick,
+						step: { run, ...(held ? { held } : {}), events: out.events }
+					};
 				}
 			}
 		},

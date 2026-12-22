@@ -29,14 +29,11 @@ import { holdProgress, pressHold } from './core/hold/hold';
 import {
 	activeHold,
 	canReplay,
-	catapultFired,
 	countdownLeft,
 	racksOut,
 	repairNow,
 	heldBy,
 	homeStands,
-	controlHandedOver,
-	doorsShut,
 	contactMade,
 	intruderWounded,
 	spaceGunReady,
@@ -52,11 +49,11 @@ import {
 	dollShown,
 	gearGround,
 	type Run,
-	type RunStep,
 	type RunInput,
 	type RunOver,
 	type RunRules
 } from './core/run';
+import type { Heard } from './core/players/events';
 import { levelOf, podTicks } from './core/economy/economy';
 import { dollWorth } from './core/economy/dolls';
 import { createFlightInput } from './render/devices/flightInput';
@@ -194,16 +191,7 @@ import {
 	type SmokeTuning
 } from './core/smoke/puffs';
 import { standOf } from './core/foes/bodies';
-import {
-	alarmDue,
-	breachTorn,
-	formChanged,
-	gearActuated,
-	pickFilmSet,
-	pickFilmLevel,
-	alertSound,
-	tookOff
-} from './core/audio/film';
+import { gearActuated, pickFilmSet, pickFilmLevel, alertSound } from './core/audio/film';
 import { createReadySignal } from './ui/ready';
 import { pickPrecompile, precompile } from './render/precompile';
 import { biomeReady } from './render/biomeReady';
@@ -315,7 +303,7 @@ import { freshLoot, lootNow } from './core/onfoot/lootNow';
 import type { LootBeams } from './render/city/lootBeams';
 import type { SupplyKind } from './core/meters/supplies';
 import { fullNotice, quietNotice } from './core/meters/fullNotice';
-import { maxGains, NO_GAINS, type MaxGains } from './core/meters/gains';
+import { NO_GAINS, type MaxGains } from './core/meters/gains';
 import { fighterMuzzle, GUN, gunReady, type Shot } from './core/gun/gun';
 import {
 	aimLimits,
@@ -1196,13 +1184,13 @@ function watchProtoculture(protoculture: Protoculture | null) {
 }
 /**
  * Protoculture the step picked up (#2425): the chime, the burst where it lay
- * on foot, its id on the page and the event the pickup word flies on. `prev`
- * is the run before the step: what it granted, for the word's second line (#1157).
+ * on foot, its id on the page and the event the pickup word flies on, with what
+ * it granted for the word's second line (#1157).
  */
-function heardPickups(prev: Run, step: RunStep): void {
+function heardPickups(step: Heard): void {
 	const picked = step.collected;
 	if (!picked?.length) return;
-	const gains = maxGains(prev, step.run, rules.shield);
+	const gains = step.gains ?? NO_GAINS;
 	for (const c of picked) {
 		shieldSound.chime();
 		footStage?.burst(c.at);
@@ -4052,6 +4040,8 @@ engine.runRenderLoop(() => {
 		// The cars the other players moved or drive (#2489): this run's from now on.
 		const others = mpTabs?.cars(run, rules.drive?.cars);
 		if (others) run = netClient.act(run, others, rules);
+		// What this page's player hears of the step (#2428, core/players/events): the world's
+		// events, the foes' and their own, by id. Every kick, chime and word below answers it.
 		const step = netClient.step(run, runInput, rules);
 		// The biome card held the run (#1756, #2426): only the card moved, so nothing to answer.
 		if (step.held === 'card') {
@@ -4067,13 +4057,13 @@ engine.runRenderLoop(() => {
 		const prev = run;
 		lookBefore = run.look ?? 0;
 		// The kick: the sound's hit lands on the shudder's jolt (#168).
-		if (catapultFired(run, step.run)) engineSound.catapult();
-		if (doorsShut(run, step.run)) engineSound.doors();
+		if (step.catapult) engineSound.catapult();
+		if (step.doors) engineSound.doors();
 		// The autopilot takes the craft in: fetch Guardian for the city now (#302).
 		if (step.run.autopilot && !run.autopilot && step.run.arrives) void guardianLoad.start();
 		// Control is the player's now: tilt's neutral is how they hold the device
 		// (#182); the HUD powers up on its own, with no words (#187).
-		if (controlHandedOver(run, step.run)) {
+		if (step.controls) {
 			input.recentre();
 		}
 		run = step.run;
@@ -4114,7 +4104,7 @@ engine.runRenderLoop(() => {
 		// Protoculture picked up on the step (#2425): walked into, a Battloid's hand closed
 		// on it (#701) or a rooftop doll set down beside (#1822). It chimes and flies its word;
 		// the pickup kit mirrors the run's picks for what it draws.
-		heardPickups(prev, step);
+		heardPickups(step);
 		cityHere()?.foot?.protoculture?.mirror(run.collected ?? [], run.ruins?.thrown);
 		if (step.reached) document.body.dataset['reached'] = step.reached.id;
 		// A window doll's glass (#1483): the fist went through it, for a headless check.
@@ -4509,12 +4499,12 @@ engine.runRenderLoop(() => {
 			}
 		}
 		// The film clips' triggers (#310): the transform's and the gear's actuator, the SDF-1's alarm.
-		if (formChanged(prev.mode, run.mode)) {
+		if (step.form) {
 			engineSound.film.transform();
 			// Back to Fighter (#728): the takeoff's thrust under the transform.
-			if (tookOff(prev.mode, run.mode)) engineSound.film.takeoff();
+			if (step.form.tookOff) engineSound.film.takeoff();
 			// The form the craft heads for, on the page for tests and capture (#324).
-			document.body.dataset['form'] = run.mode?.form ?? 'fighter';
+			document.body.dataset['form'] = step.form.to;
 		}
 		// The actuator answers the same core gear event as the landing_gear clip (#1850 review).
 		if (gearActuated(step.landing)) engineSound.film.gear();
@@ -4526,9 +4516,9 @@ engine.runRenderLoop(() => {
 				alarmVoice(step.spacyRide.at, ear).pan
 			);
 		}
-		if (alarmDue(prev, run)) engineSound.film.alarm();
+		if (step.siren) engineSound.film.alarm();
 		// The breach torn open (#390): the explosion, the double alarm, and the heavy smoke.
-		if (breachTorn(prev, run)) {
+		if (step.breach) {
 			engineSound.film.breachTorn();
 			game.mission.breachBurst();
 			// The intruder's boom (#1303), the wound's size, and three round its lip.
@@ -4561,7 +4551,7 @@ engine.runRenderLoop(() => {
 				graze.jolt(worldJolt(run, 'wave', shieldTuning.downShake * 0.35));
 			}
 			const blasted = run.raid?.scene && run.raid.holes[run.raid.scene.hole];
-			if (step.waves.breach !== null && blasted && blasted !== prev.raid?.holes.at(-1)) {
+			if (step.waves.newHole && blasted) {
 				// A raid (#834): a wall tears open in an explosion somewhere new.
 				const { hole: at, half: size, heading: h } = blasted;
 				const on = (u: number, v: number) => ({

@@ -356,7 +356,9 @@ export function seatOf(world: World, id: PlayerId): Run {
 						...(spare ? { untouched: m.reservedFor !== null } : {}),
 						...(m.deck === undefined ? {} : { deck: m.deck })
 					},
-		...(others ? { others } : {})
+		...(others ? { others } : {}),
+		// A player alone is nobody by name: their run is as it always was.
+		...(id === SOLO ? {} : { you: id })
 	};
 }
 

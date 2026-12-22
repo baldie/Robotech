@@ -246,7 +246,7 @@ export function throwFrom(
 	heading: number,
 	tuning: GrappleTuning,
 	wall: ((from: Vec3, to: Vec3) => number | null) | null
-): Grappled {
+): Extract<Grappled, { phase: 'flying' }> {
 	const fx = Math.sin(heading);
 	const fz = Math.cos(heading);
 	const far = { x: from.x + fx * tuning.range, y: from.y, z: from.z + fz * tuning.range };

@@ -11,7 +11,8 @@
 import type { FootIntent } from '../onfoot';
 import type { InputIntent } from '../input/intent';
 import type { Sight } from '../gun/aim';
-import type { RunRules, RunStep } from '../run';
+import type { Told } from '../players/events';
+import type { RunRules } from '../run';
 import type { RulesData } from './rules';
 import type { RunAct } from './acts';
 import type { RunStart } from './start';
@@ -90,11 +91,11 @@ export type ClientMessage =
 	 */
 	| { readonly kind: 'act'; readonly act: RunAct };
 
-/** Server to client, on the wire: the step's snapshot (`step.run`) and its events (the rest). */
+/** Server to client, on the wire: the step's snapshot (`step.run`) and what happened, one list (core/players/events). */
 export type ServerMessage = {
 	readonly kind: 'tick';
 	readonly tick: number;
-	readonly step: RunStep;
+	readonly step: Told;
 };
 
 /**
