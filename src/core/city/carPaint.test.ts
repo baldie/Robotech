@@ -11,6 +11,8 @@ import {
 	isPaintedItem,
 	paintIndex,
 	paintTags,
+	roofTop,
+	roofVertices,
 	wheelVertices
 } from './carPaint';
 import { KIT_IDS, type ItemRef } from './kits';
@@ -149,5 +151,16 @@ describe('a car’s wheels (#1335)', () => {
 		// Without positions, as before: no wheels.
 		const plain = paintTags('rivercars/sedan' as ItemRef, colours, null, count)!;
 		expect([...plain].includes(WHEEL_TAG)).toBe(false);
+	});
+});
+
+describe('a car’s roof glint (#2478)', () => {
+	it('tags only paint within ROOF_DEPTH of the car’s highest paint', () => {
+		// Vertices at height: roof 1.47, bonnet 1.0, a lamp at 1.47, an untagged glass at 1.47.
+		const positions = [0, 1.47, 0, 0, 1.4, 0, 0, 1.0, 1.5, 0, 0.5, 2, 0, 1.47, 1, 0, 1.47, -1];
+		const tags = [1, 2, 1, 2, -1, 0];
+		const top = roofTop([{ positions, tags }]);
+		expect(top).toBe(1.47);
+		expect([...roofVertices(positions, tags, top)]).toEqual([1, 1, 0, 0, 0, 0]);
 	});
 });

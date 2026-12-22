@@ -25,7 +25,14 @@ import type { Scene } from '@babylonjs/core/scene';
 import '@babylonjs/core/Shaders/ShadersInclude/instancesDeclaration';
 import '@babylonjs/core/Shaders/ShadersInclude/instancesVertex';
 import '@babylonjs/loaders/glTF/2.0/index.js';
-import { carTint, isCarItem, isPaintedItem, paintTags } from '../../core/city/carPaint';
+import {
+	carTint,
+	isCarItem,
+	isPaintedItem,
+	paintTags,
+	roofTop,
+	roofVertices
+} from '../../core/city/carPaint';
 import type { Placement } from '../../core/city/dressing';
 import {
 	kitOverlay,
@@ -248,6 +255,8 @@ async function buildKit(scene: Scene, id: KitId): Promise<KitItems> {
 		);
 		const parts: { mesh: Mesh; map: BaseTexture; glass?: boolean }[] = [];
 		const drawn: { positions: Float32Array; indices: ArrayLike<number> }[] = [];
+		// A car's paint parts, for its roof (#2478): found once all are read.
+		const painted: { mesh: Mesh; positions: Float32Array; tags: Float32Array }[] = [];
 		let triangles = 0;
 		// A pre-built model's seat on the pavement, in the frame it is drawn in (x negated).
 		const seatAt = seatPlaneOf(`${id}/${node.name}`);
@@ -275,6 +284,7 @@ async function buildKit(scene: Scene, id: KitId): Promise<KitItems> {
 				paintTags(ref, g.colors, g.uv2, verts, g.positions) ??
 				(isPaintedItem(ref) ? new Float32Array(verts) : null);
 			if (paint) mesh.setVerticesData('paint', paint, false, 1);
+			if (paint && isCarItem(ref)) painted.push({ mesh, positions: g.positions, tags: paint });
 			mesh.setEnabled(false);
 			mesh.isPickable = false;
 			const albedo = (prim.material as { albedoTexture?: BaseTexture | null } | null)
@@ -284,6 +294,11 @@ async function buildKit(scene: Scene, id: KitId): Promise<KitItems> {
 			parts.push(isGlassPart(g.uv2, verts) ? { mesh, map, glass: true } : { mesh, map });
 			triangles += g.indices.length / 3;
 		});
+		if (painted.length) {
+			const top = roofTop(painted);
+			for (const p of painted)
+				p.mesh.setVerticesData('roof', roofVertices(p.positions, p.tags, top), false, 1);
+		}
 		if (parts.length)
 			items.set(`${id}/${node.name}`, { parts, triangles, rests: restsFlat(drawn) });
 	}
@@ -334,6 +349,7 @@ export function propMaterial(
 				'color',
 				'bary',
 				...(slotTint ? ['paint', 'tint'] : []),
+				...(carRoof ? ['roof'] : []),
 				...(charred ? ['burnt'] : [])
 			],
 			defines: [
