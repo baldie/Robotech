@@ -10,8 +10,8 @@
  * presses inside the window overpower it: it is thrown where the Battloid
  * faces, flies, and lands hard. Into a building's wall it stops there and takes
  * the heavier slam; out in the open it flies the full way. Either way it is
- * stunned where it lands, its guns quiet. A grunt dies of it; the officer and
- * the intruder come out badly hurt. Run out of time and it breaks free and
+ * stunned where it lands, its guns quiet, and hurt (halved in #2475: a fresh
+ * grunt lives through one throw). Run out of time and it breaks free and
  * shoves the Battloid back a step.
  *
  * #2355 (slice 2, part 2): while held the foe stays in the Battloid's hands,
@@ -36,6 +36,10 @@
  * nor fires. One grip per foe: a held foe is never offered again (its own
  * record, `Lead.grappled`, is the lock). The strain of both bodies against
  * each other is the view's, read from the grip (`gripStrain`).
+ *
+ * #2475: the Use also gets the pilot out, so for `exitQuietMs` after a throw
+ * it never does (`Run.exitQuietUntil`): the end of the mash is dropped, and
+ * getting out takes a fresh press.
  */
 import { clamp, type Vec3 } from '../math';
 import type { Role } from '../waves/waves';
@@ -68,9 +72,10 @@ export interface GrappleTuning {
 	readonly shove: number;
 	/**
 	 * The slam, as a share of its full health: out in the open, and into a
-	 * wall. A grunt (`tactical`) always dies of it.
+	 * wall; a grunt (`tactical`) takes `grunt` of its health and its shield's
+	 * capacity together, wherever it lands.
 	 */
-	readonly slam: { readonly open: number; readonly wall: number };
+	readonly slam: { readonly open: number; readonly wall: number; readonly grunt: number };
 	/** A wall this close (m) in front of the thrown foe stops it short there. */
 	readonly wallStop: number;
 	/** How hard (0..1, a slam's strength in core/city/ruin) a thrown foe hits a building's face. */
@@ -84,6 +89,8 @@ export interface GrappleTuning {
 	readonly bowled: number;
 	/** Ms the hands take to close on the foe once it is grabbed (the look, #2355). */
 	readonly handMs: number;
+	/** Ms after a throw in which a press of the Use never gets the pilot out (#2475). */
+	readonly exitQuietMs: number;
 }
 
 export const defaultGrappleTuning: GrappleTuning = {
@@ -100,12 +107,13 @@ export const defaultGrappleTuning: GrappleTuning = {
 	arc: 9,
 	stunMs: 2500,
 	shove: 4,
-	slam: { open: 0.55, wall: 0.75 },
+	slam: { open: 0.275, wall: 0.375, grunt: 0.5 },
 	wallStop: 2,
 	wallHit: 1,
 	bowl: 8,
-	bowled: 0.3,
-	handMs: 200
+	bowled: 0.15,
+	handMs: 200,
+	exitQuietMs: 1000
 };
 
 /** The Battloid's grip on a foe (`ModeState.grip`): whose, how long, how many presses of how many. */
@@ -341,8 +349,8 @@ export function stepGrappled(
 }
 
 /**
- * The slam's damage on landing: a grunt's whole health; else its share of
- * `max`, by where it landed. `whole` is what downs it whatever it wears
+ * The slam's damage on landing: a grunt's share of `whole`; else a share of
+ * `max`, by where it landed. `whole` is all it has whatever it wears
  * (#2355: its shield's whole capacity on top of its health); absent, `max`.
  */
 export function slamDamage(
@@ -352,7 +360,7 @@ export function slamDamage(
 	tuning: GrappleTuning,
 	whole: number = max
 ): number {
-	if (role === 'tactical') return Math.max(max, whole);
+	if (role === 'tactical') return Math.max(max, whole) * tuning.slam.grunt;
 	return max * (wall ? tuning.slam.wall : tuning.slam.open);
 }
 

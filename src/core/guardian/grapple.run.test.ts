@@ -114,7 +114,7 @@ function standoff(role: Role, tier: Tier, grapple = true) {
 const mash = (n: number) => Array.from({ length: n }, (_, k) => k * 4);
 
 describe('Battloid grapples and throws, in the run (#2313)', () => {
-	it('a grunt in front: G grabs it, a few more presses fill the ring and throw it, it lands and dies', () => {
+	it('a grunt in front: G grabs it, a few more presses fill the ring and throw it, it lands at half health (#2475)', () => {
 		const { run, r, at } = standoff('tactical', 'grunt');
 		expect(grabNow(run, r)?.id).toBe(7);
 		expect(useOffer(run, r)).toBe('grab');
@@ -132,7 +132,8 @@ describe('Battloid grapples and throws, in the run (#2313)', () => {
 		// Thrown where the Battloid faces, out in the open the full way, and down.
 		const lead = out.run.lead!;
 		expect(lead.position.z).toBeCloseTo(at.z + t.range, 3);
-		expect(isDown(lead.health)).toBe(true);
+		expect(isDown(lead.health)).toBe(false);
+		expect(lead.health.left).toBeCloseTo(lead.health.max / 2, 6);
 	});
 
 	it('flies an arc over the street on the way', () => {
@@ -142,12 +143,12 @@ describe('Battloid grapples and throws, in the run (#2313)', () => {
 		expect(mid.run.lead!.position.y).toBeGreaterThan(at.y + t.arc / 2);
 	});
 
-	it('the officer comes out badly hurt, stunned a while, then free', () => {
+	it('the officer comes out hurt, stunned a while, then free', () => {
 		const { run, r } = standoff('officer', 'heavy');
 		const out = go(run, player({ g: mash(11) }), 60 + Math.round(t.flightMs / STEP_MS), r);
 		const lead = out.run.lead!;
 		expect(isDown(lead.health)).toBe(false);
-		expect(lead.health.left).toBeLessThan(lead.health.max / 2);
+		expect(lead.health.left).toBeCloseTo(lead.health.max * (1 - 0.275), 3);
 		expect(lead.grappled?.phase).toBe('stunned');
 		const after = go(out.run, player({}), Math.round(t.stunMs / STEP_MS) + 5, r);
 		expect(after.run.lead?.grappled ?? null).toBeNull();
@@ -292,7 +293,7 @@ describe('Battloid grapple, slice 2 part 2 (#2355)', () => {
 			expect(big.health.left).toBe(big.health.max);
 		});
 
-	it('a grunt already shot still dies of the slam with foe shields on', () => {
+	it('the slam reaches a shot grunt’s hull through what is left of its shield (#2475)', () => {
 		const { run, r } = standoff('tactical', 'grunt');
 		const shielded: RunRules = { ...r, foeShields: FOE_SHIELDS };
 		// Armed, then shot once: its shield dented, its hull whole (#2400). The
@@ -308,7 +309,7 @@ describe('Battloid grapple, slice 2 part 2 (#2355)', () => {
 		);
 		const out = go(hurt, player({ g: mash(6) }), 120, shielded);
 		expect(out.steps.filter((s) => s.slammed)).toHaveLength(1);
-		expect(isDown(out.run.lead!.health)).toBe(true);
+		expect(out.run.lead!.health.left).toBeLessThan(lead.health.max);
 	});
 
 	it('the held foe stays in front as the Battloid turns, so the throw goes ahead', () => {
@@ -338,5 +339,46 @@ describe('Battloid grapple, slice 2 part 2 (#2355)', () => {
 		const { run, r } = standoff('officer', 'heavy');
 		const out = go(run, player({ g: mash(4) }), 20, r);
 		expect(out.steps.filter((s) => s.grapple?.kind === 'strain')).toHaveLength(3);
+	});
+});
+
+describe('the quiet after a throw: the mash never gets the pilot out (#2475)', () => {
+	const quiet = Math.round(t.exitQuietMs / STEP_MS);
+	const exits = (steps: readonly RunStep[]) => steps.filter((s) => s.foot?.exited).length;
+	/** Mashed until the throw: the run just after it. */
+	function justThrown() {
+		const { run, r } = standoff('tactical', 'grunt');
+		const out = go(run, player({ g: mash(5) }), 17, r);
+		expect(out.steps.at(-1)!.grapple?.kind).toBe('throw');
+		return { run: out.run, r };
+	}
+
+	it('presses through the release and on are dropped, and none gets out later; a fresh one does', () => {
+		const { run, r } = justThrown();
+		const tapping = Array.from({ length: Math.floor((quiet - 2) / 4) }, (_, k) => 2 + k * 4);
+		const out = go(run, player({ g: tapping }), quiet + 120, r);
+		expect(exits(out.steps)).toBe(0);
+		expect(out.run.foot).toBeNull();
+		const fresh = go(out.run, player({ g: [0] }), 2, r);
+		expect(fresh.steps[0]!.foot?.exited).toBe(true);
+	});
+
+	it('ends on the clock: a press just before does nothing, the first one after gets out', () => {
+		const { run, r } = justThrown();
+		expect(exits(go(run, player({ g: [quiet - 3] }), quiet + 30, r).steps)).toBe(0);
+		expect(exits(go(run, player({ g: [quiet + 1] }), quiet + 3, r).steps)).toBe(1);
+	});
+
+	it('the Use does not offer Get out while it would do nothing', () => {
+		const { run, r } = justThrown();
+		expect(useOffer(run, r)).toBeNull();
+		expect(useOffer(go(run, player({}), quiet + 1, r).run, r)).toBe('out');
+	});
+
+	it('only a throw starts it: with nothing thrown the press gets out at once', () => {
+		const { run, r } = standoff('tactical', 'grunt');
+		const alone = { ...run, lead: null };
+		expect(useOffer(alone, r)).toBe('out');
+		expect(go(alone, player({ g: [0] }), 1, r).steps[0]!.foot?.exited).toBe(true);
 	});
 });

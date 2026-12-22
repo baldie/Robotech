@@ -1059,6 +1059,12 @@ export interface Run {
 	 */
 	readonly tapOwed?: boolean;
 	/**
+	 * Just after a throw (#2475, guardian/grapple `exitQuietMs`): until the
+	 * run's clock reaches this (ms), a Use never gets the pilot out, so the end
+	 * of the mash can't. Absent: nothing thrown yet.
+	 */
+	readonly exitQuietUntil?: number;
+	/**
 	 * The punch-in cut (#1483, guardian/windowCut): a Battloid reaching in for
 	 * a window doll, seen from inside the room. Absent or null: none playing.
 	 */
@@ -3184,7 +3190,7 @@ export function useOffer(run: Run, rules: RunRules): UseOffer {
 	if (deck === 'none') return null;
 	// Parked in the hall (#1490): green, a tap gets out and the hold rides up; else out as ever.
 	if (deck === 'hall' && liftOffer(run.spacy) === 'raise') return 'raise';
-	return kit.code.canExit(run.mode, run.craft, !!run.wheels) ? 'out' : null;
+	return !exitQuiet(run) && kit.code.canExit(run.mode, run.craft, !!run.wheels) ? 'out' : null;
 }
 
 /** The pilot could climb back in from where they stand now (#222). */
@@ -4554,6 +4560,9 @@ function frozen(run: Run, input: RunInput, used = false): Run {
 	};
 }
 
+/** Just after a throw (#2475): a Use never gets the pilot out. */
+const exitQuiet = (run: Run): boolean => run.clock < (run.exitQuietUntil ?? 0);
+
 /** `run` owing the tap of a dropped Use (#1564), or not: the same run when nothing changes. */
 function owing(run: Run, owed: boolean): Run {
 	return owed === !!run.tapOwed ? run : { ...run, tapOwed: owed };
@@ -5203,7 +5212,11 @@ function gripStep(
 		if (s.outcome === 'won') {
 			const thrown = throwFrom(foe.position, heading, tuning, wallOf(rules));
 			return {
-				run: withFoe(run, k, { ...foe, grappled: thrown }),
+				run: {
+					...withFoe(run, k, { ...foe, grappled: thrown }),
+					// The end of the mash never gets the pilot out (#2475).
+					exitQuietUntil: run.clock + tuning.exitQuietMs
+				},
 				mode: ungripped(mode),
 				craft,
 				event: { kind: 'throw', at: foe.position }
@@ -5551,7 +5564,7 @@ function grappledRest(foe: Lead): Lead {
  * has moved: held it stays in the Battloid's hands, in front as it turns
  * (#2355); thrown it flies its arc; stunned it lies there till it comes to.
  * One that came down this step takes the slam through `applyHit`, as any
- * blow: a grunt's whole health (its shield's too, #2355), the rest's share,
+ * blow: a grunt's share of its health and shield (#2355, #2475), the rest's share,
  * worse into a wall, whose face takes a hit of its own (`Slam.wall`). One that
  * flies into another foe stops there and knocks it down (#2355): both
  * stunned, the other taking its `bowled` share. `slammed` says where. Without
@@ -6076,7 +6089,9 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 	// The release of a Use a frozen step dropped (#1564: it skipped a cutscene) is
 	// spent with it: it never gets in or out. Owed until it comes or turns into a hold.
 	const tapped = tap && !run.tapOwed;
-	run = owing(run, !!run.tapOwed && !tap && !holding);
+	// So is the release of one pressed in the quiet after a throw (#2475), if it comes later.
+	const quiet = exitQuiet(run);
+	run = owing(run, (!!run.tapOwed || (quiet && used)) && !tap && !holding);
 	// Planting takes the short hold (#1868): the press on the roof arms it, the
 	// hold from that press plants it, a tap plants nothing and does nothing else.
 	const beaconHeld = beaconHold(run, watching ? null : signal, pressed, holding, tap);
@@ -6101,7 +6116,8 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 	// hall (#1490), a tap gets out (the hold rides it); riding it, nobody gets out.
 	const deck = spacyUse(run, rules);
 	const exitPress =
-		deck === 'tap' || deck === 'hall'
+		!quiet &&
+		(deck === 'tap' || deck === 'hall'
 			? tapped
 			: deck !== 'none' &&
 				((pressed &&
@@ -6113,7 +6129,7 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 					!reaching &&
 					!grappling &&
 					!watching) ||
-					(tapped && fix === 'repair' && !watching));
+					(tapped && fix === 'repair' && !watching)));
 	// Drivable cars (#810) on the Use (#1383): in a car it gets out; on foot a
 	// car beside the pilot is the Use's last job, after the tram, the tape, the
 	// repair, a pickup, the beacon and getting into the Veritech.
