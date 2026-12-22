@@ -716,7 +716,7 @@ ${ROUGH_SHADE}
 ${WARM_WINDOWS}
 
 	// Ink: a dark line round every face, so many pixels wide wherever it is.
-	if (!noInk && vFace.x > 0.0 && vFace.y > 0.0) {
+	if (!noInk && ink.x > 0.0 && vFace.x > 0.0 && vFace.y > 0.0) {
 		vec2 e = min(uv, vFace.xy - uv) / max(fw, vec2(1e-4));
 		float dist = length(vPos - eye);
 		// Thinner and cooler with distance under City outlines (#2249, sheen.ts INK_GLSL); today's ink without.
@@ -725,7 +725,7 @@ ${WARM_WINDOWS}
 		edge *= ink.x * (1.0 - smoothstep(ink.z * 0.4, ink.z, dist));
 		color = mix(color, inked(color, dist), edge);
 	}
-	if (plateInk > 0.0) {
+	if (plateInk * ink.x > 0.0) {
 		float dist = length(vPos - eye);
 		float reach = 1.0 - smoothstep(ink.z * 0.4, ink.z, dist);
 		color = mix(color, inked(color, dist), plateInk * ink.x * reach);

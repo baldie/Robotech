@@ -48,6 +48,7 @@ import { createShimmer } from './exhaust/shimmer';
 import { createBloom } from './bloom';
 import { pickBloom } from './bloom/looks';
 import { pickCityAir } from './city/cityAir';
+import { pickFilmPass } from '../core/city/pick';
 import { createFilmPass } from './city/filmPass';
 import { pickCityLights } from './city/cityLights';
 import { pickCitySun } from './city/citySun';
@@ -443,7 +444,7 @@ export async function createScene(
 	// After the shimmer, so it glows the distorted frame.
 	createBloom(scene, camera, pickBloom(search, lowPower));
 	// Film contrast (#2441), over the bloomed frame, and only while the city is what is drawn.
-	const cityFilm = cityAir.film ? createFilmPass(scene, camera) : null;
+	const cityFilm = cityAir.film && pickFilmPass(search) ? createFilmPass(scene, camera) : null;
 	cityFilm?.show(biome === 'city');
 	const canopyLook = pickCanopy(search, lowPower, biome === 'city');
 	let heroMeshes: readonly AbstractMesh[] = [];

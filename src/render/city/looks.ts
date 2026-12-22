@@ -40,6 +40,8 @@ export interface CityLook {
 	readonly atmosphere?: Atmosphere;
 	/** City outlines (#2249, sheen.ts, standard in the city since #2414): the ink thins and cools with distance. */
 	readonly inkDepth?: true;
+	/** Glints on glass and car roofs (#2415, sheen.ts): false when the player turned them off (#2445). Absent: drawn. */
+	readonly glints?: false;
 	/**
 	 * Building shadows (#2442, citySun.ts): the buildings cast over the whole
 	 * hold, past the cascades, and a shadowed face keeps `keep` of the light it

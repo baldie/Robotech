@@ -74,6 +74,7 @@ import { DOOR_CUTS } from './index';
 import { createInsideViews } from './insideViews';
 import type { AllInsides } from './allInsides';
 import type { CeilingLights } from '../../core/city/ceilingLights';
+import { cityLookOf } from './haze';
 import type { CityLook } from './looks';
 import { createPickupView, PICKUP_SLOTS, type PickupView } from './pickupView';
 import { dollScale } from '../../core/economy/dolls';
@@ -293,7 +294,8 @@ export function createFootStage(
 	}: FootStageOptions = {}
 ): FootStage {
 	// Made with the stage, so the model is in by the time the pilot gets out (#421).
-	let pilotView: PilotView | null = createPilotView(scene, look, pilotModel, {
+	// The scene's own look: City outlines off (#2445) leaves every figure its line, as the foes keep theirs.
+	let pilotView: PilotView | null = createPilotView(scene, cityLookOf(scene), pilotModel, {
 		shadow: pilotShadow,
 		livery
 	});
@@ -576,7 +578,10 @@ export function createFootStage(
 				near = cam.minZ;
 				cam.minZ = NEAR;
 			}
-			pilotView ??= createPilotView(scene, look, pilotModel, { shadow: pilotShadow, livery });
+			pilotView ??= createPilotView(scene, cityLookOf(scene), pilotModel, {
+				shadow: pilotShadow,
+				livery
+			});
 			// The ride (#465), stepped first: riding its shaft (#634), the car carries the pilot.
 			const r = liftDoors ? ride.step(dtMs) : null;
 			if (r && r.car !== null) rideY = r.car;

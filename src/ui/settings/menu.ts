@@ -13,6 +13,7 @@ import type { TouchScheme } from '../../core/input/touch';
 import { createMenuController, createMenuFocus, type MenuVia } from './controller';
 import { stepExperiment, type Experiment, type StoredExperiments } from '../../core/experiments';
 import { experimentRows, focusAfterHide } from './experiments';
+import { graphicsRows, toggleGraphics, type GraphicsOff } from '../../render/graphics';
 import { experimentsShown } from '../../core/devDevice';
 import type { Biome } from '../../core/city/pick';
 import { perfCaptureRow } from '../../core/perf';
@@ -25,7 +26,7 @@ import { mountCrashLine } from '../crash/menuLine';
  * The settings menu (#128), the game's first menu (#99). Esc, a pad's Start or
  * the HUD's Menu button opens it, and the game pauses while it is open. It
  * holds the invert toggles, the tilt switch on touch screens (#182), the one
- * mute button (#105), the Experimental switches (#255), the controls list,
+ * mute button (#105), the Graphics switches (#2445), the Experimental switches (#255), the controls list,
  * the build and its last merges (#936) and the credits.
  *
  * A modal <dialog>: the page behind it is inert and focus stays inside. The
@@ -67,6 +68,8 @@ export interface SettingsMenuOptions {
 	canOpen(via: MenuVia): boolean;
 	onOpen(): void;
 	onClose(): void;
+	/** The Graphics section (#2445), on every device. */
+	graphics: GraphicsOptions;
 	/** The Experimental section (#255); hidden when the registry is empty or the device locked (#1597). */
 	experiments: ExperimentOptions;
 	/**
@@ -92,6 +95,19 @@ export interface DevOptions {
 	perfBooted: boolean;
 	savePerf(on: boolean): void;
 	/** Applies either control: both are read at boot. */
+	reload(): void;
+}
+
+export interface GraphicsOptions {
+	/** The link as typed (`location.search`): its words lock their rows. */
+	link: string;
+	/** The link and the stored experiments: which effects there are to turn off. */
+	search: string;
+	lowPower: boolean;
+	/** What was off when the page loaded: what is running. */
+	booted: GraphicsOff;
+	save(off: GraphicsOff): void;
+	/** Applies them: every effect is built at boot. */
 	reload(): void;
 }
 
@@ -130,6 +146,7 @@ export function createSettingsMenu(options: SettingsMenuOptions) {
 	};
 	const { overrides, defaults } = options;
 	let saved = { ...options.saved };
+	mountGraphics(dialog, options.graphics);
 	const experiments = mountExperiments(dialog, options.experiments);
 	if (options.dev) mountDev(dialog, options.dev);
 	const build = mountBuild(dialog);
@@ -235,6 +252,60 @@ export function createSettingsMenu(options: SettingsMenuOptions) {
 
 	render();
 	return controller;
+}
+
+/**
+ * The Graphics section (#2445): a switch per effect this device draws, with the
+ * same markup as the settings above it. A tap stores the pick; the Reload
+ * button shows while the next boot would differ.
+ */
+function mountGraphics(dialog: HTMLDialogElement, options: GraphicsOptions) {
+	const { link, search, lowPower, booted } = options;
+	const reload = dialog.querySelector<HTMLButtonElement>('#graphics-reload')!;
+	let off = booted;
+	const states = () => graphicsRows(link, search, lowPower, booted, off);
+	const rows = states().map(({ id: effect, label }, i) => {
+		const id = `graphics-${effect}`;
+		const button = document.createElement('button');
+		button.type = 'button';
+		button.id = id;
+		button.setAttribute('role', 'switch');
+		button.setAttribute('aria-describedby', `${id}-about`);
+		const name = document.createElement('span');
+		name.textContent = label;
+		const lamp = document.createElement('b');
+		lamp.setAttribute('aria-hidden', 'true');
+		button.append(name, ' ', lamp);
+		const about = document.createElement('p');
+		about.id = `${id}-about`;
+		about.className = 'settings-about';
+		reload.before(button, about);
+		button.addEventListener('click', () => {
+			off = toggleGraphics(off, effect);
+			options.save(off);
+			last = i;
+			render();
+		});
+		return { button, lamp, about };
+	});
+	let last = 0;
+	reload.addEventListener('click', () => options.reload());
+
+	function render() {
+		const now = states();
+		for (const [i, { button, lamp, about }] of rows.entries()) {
+			const row = now[i]!;
+			button.setAttribute('aria-checked', String(row.on));
+			button.disabled = row.locked;
+			lamp.textContent = row.on ? 'On' : 'Off';
+			about.textContent = row.about;
+		}
+		const pending = now.some((row) => row.pending);
+		// Focus stays on the last-used switch when the Reload button hides (#290).
+		if (!pending && reload.contains(document.activeElement)) rows[last]?.button.focus();
+		reload.hidden = !pending;
+	}
+	render();
 }
 
 /**
