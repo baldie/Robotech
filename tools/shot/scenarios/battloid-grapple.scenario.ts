@@ -6,8 +6,8 @@ export const order = 445;
  * Battloid's grapple (#2313, #2355, #2395; Options > Experimental > Battloid grapple
  * and throw): a Battloid on the street with a pod 12 m in front of it
  * (`?shotgrab=12`, capture only) presses Use to grab it, its left hand on the
- * pod, then mashes Use: the pod flies ahead and comes down hard. A grunt
- * dies of the slam, so the last shot is its burst where it landed. The
+ * pod, then mashes Use: the pod flies ahead and comes down hard. A fresh
+ * grunt lives through it (#2475), stunned where it landed. The
  * direct-city pose loads the foe models for `?shotgrab=` (#2395,
  * render/scene `intruderLoads`); `--said grapple,slams` prints what core did.
  */
