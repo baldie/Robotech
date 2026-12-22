@@ -40,11 +40,12 @@ export const CASINGS = {
 	 */
 	voices: { lowPower: 4, desktop: 10 },
 	/**
-	 * A hard strike right under the pod, in LUFS of its file at the ear: over
-	 * the pilot's own footsteps (-31, core/audio/steps), under the Battloid's
-	 * footfall (-21).
+	 * A hard strike right under the pod, in LUFS of its file at the ear: half
+	 * as loud as before (#2492), perceived loudness, 10 dB down from -28, so
+	 * under the pilot's own footsteps (-31, core/audio/steps) and the
+	 * Battloid's footfall (-21), still audible beside the gun.
 	 */
-	lufs: -28,
+	lufs: -38,
 	/** Gain scale on grass relative to concrete/asphalt. */
 	grassGain: 0.42,
 	/** Lowpass cutoff (Hz) on grass: brass landing in turf rings duller. */
