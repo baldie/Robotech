@@ -118,9 +118,9 @@ async function bootOne(
 			if (broken) return fail(broken);
 			if (phone) {
 				// The controls line names the device in use (ui/hud/controls.ts): a
-				// touch player's reads "… to steer", a keyboard's names keys.
+				// touch player's reads "right thumb steers" or "Tilt to steer", a keyboard's names keys.
 				const hint = (await page.locator('#controls').textContent()) ?? '';
-				if (!/to steer/.test(hint))
+				if (!/to steer|thumb steers/.test(hint))
 					return fail(`The game did not read the phone as touch: its controls line says "${hint}"`);
 				const layout = touchLayoutProblems(await readTouchControls(page));
 				if (layout.length > 0) return fail(`Touch controls: ${layout.join('; ')}`);
