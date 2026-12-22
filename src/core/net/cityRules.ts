@@ -52,6 +52,7 @@ import { gearRules, missionRules, wantsDoors, wantsInterior, wantsSong } from '.
 import { citySim, type CitySim } from '../city/simCity';
 import { cityStreet, type StreetSim } from '../city/street';
 import { cityRuins, type RuinSim } from '../city/ruinSim';
+import { cityGlass, type GlassSim } from '../city/glassSim';
 import { pickFoeShields } from '../combat/foeShield';
 import { pickDeath } from '../death/death';
 import { pickLookAround } from '../foes/lookAround';
@@ -252,6 +253,8 @@ export function buildCityRules(
 		...footRules(data, code, sim, built, street, ruins),
 		street,
 		ruins,
+		// The windows and shopfronts that shatter (#363, #2425).
+		glass: glassOf(sim, search, data.lowPower),
 		death,
 		// Battloid reaches in (#701): the city's protoculture, through its windows
 		// and doors and off its rubble. Minmei's tape is the run's own.
@@ -460,6 +463,18 @@ export function ruinsOf(sim: CitySim, search: string): RuinSim | null {
 	let ruins = made.get(search);
 	if (ruins === undefined) made.set(search, (ruins = cityRuins(sim, search)));
 	return ruins;
+}
+
+const glasses = new WeakMap<CitySim, Map<string, GlassSim | null>>();
+
+/** `sim`'s glass (#2425): made once a city and query. */
+function glassOf(sim: CitySim, search: string, lowPower: boolean): GlassSim | null {
+	let made = glasses.get(sim);
+	if (!made) glasses.set(sim, (made = new Map()));
+	const key = `${lowPower}${search}`;
+	let glass = made.get(key);
+	if (glass === undefined) made.set(key, (glass = cityGlass(sim, search, lowPower)));
+	return glass;
 }
 
 /**

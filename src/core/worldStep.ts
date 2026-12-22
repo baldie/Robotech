@@ -3,15 +3,12 @@
 // The street's breakables are the run's own (#2425, core/city/street, which
 // asks `breakThroughStreet` here what running over them costs), and so are the
 // buildings that come down (core/city/ruinSim, which asks `buildingDownAt`
-// what a fall does to a pilot under it). The glass still keeps its own state
-// and clock (core/city/glass), advanced once per fixed 60 Hz step, never on
-// frame time: main.ts calls it inside the step loop.
-import { STEP_MS } from './loop';
+// what a fall does to a pilot under it). The glass (core/city/glassSim) breaks last.
 import { breakThroughAll, INTRUDER_BODY, slowLead, type Body } from './city/breakThrough';
 import { footprintOf } from './city/ruin';
 import type { CityLayout, Part } from './city/layout';
 import { topAt, type Solid } from './mind/world';
-import { miaFxScale, msIntoMia, pilotKilled } from './death/death';
+import { pilotKilled } from './death/death';
 import type { Vec3 } from './math';
 import { buildingFell, type Run, type RunRules } from './run';
 import { CONTACT } from './world/contact';
@@ -21,19 +18,6 @@ import { capsOf } from './playerMode';
 import { placeAt } from './place/place';
 import { inSpacyPlace } from './city/spacyHangar';
 import { liftLive } from './spacy/lift';
-
-/**
- * Game time (ms) the destructible world moves on one fixed step: a step's,
- * or none once MIA's freeze frame holds (#460), the frame's effects frozen
- * with it. The steps come at full rate through MIA's slow motion, which is
- * the screen's only (#1604): the world never slows for it. Through a collapse
- * shot (#1518, `shot`: it plays) the world runs on, so the building is seen
- * coming down.
- */
-export function worldStepMs(run: Run, rules: RunRules, shot = false): number {
-	if (!rules.death) return STEP_MS;
-	return miaFxScale(msIntoMia(run.death, run.clock, shot)) > 0 ? STEP_MS : 0;
-}
 
 /** Knocks over every whole prop a body crosses going `from` to `to`; their masses (kg), in order. */
 export type StreetThrough = (from: Vec3, to: Vec3, body: Body) => number[];

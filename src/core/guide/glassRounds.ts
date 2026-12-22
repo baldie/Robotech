@@ -13,10 +13,10 @@
  * - **wall** (no pane there) stops it, as before.
  *
  * Which panes are broken is the run's (`Run.broken`, stepped on the fixed
- * tick), handed to the foes each step as `Windows`. Rounds core resolves
- * break a pane in it on the tick: the foes' and the player's gun. Whatever
- * else breaks the drawn glass (a slam, a missile, the dumbfire, a car, a
- * wounded building) reaches it as the `glass` act (#2385, core/net/acts).
+ * tick), handed to the foes each step as `Windows`. A round, the foes' or
+ * the player's, breaks the pane it stops on; whatever else breaks glass (a
+ * slam, a missile, the dumbfire, a car, a wounded building) does at the
+ * step's end (#2425, city/glassSim).
  *
  * Engine-free and deterministic: the panes are found on demand (a coarse grid,
  * then the walls near the hit), nothing rolls.

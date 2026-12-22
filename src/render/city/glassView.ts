@@ -1,6 +1,7 @@
 // Breaking glass (#363), drawn: the broken panes, the falling shards and the
-// glitter they leave on the pavement. core/city/glass decides what breaks and
-// where the glass goes; this draws it in the city's pastel, inked look (#242).
+// glitter they leave on the pavement. core/city/glassSim decides what breaks
+// and when, on the step, and core/city/glass where the glass goes; this draws
+// it in the city's pastel, inked look (#242).
 //
 // Why an overlay and not a mask in the city's shader: a broken pane is a quad
 // laid 3 cm proud of its pane, drawn by a shader of its own, and the city's
@@ -26,12 +27,12 @@ import type { Heard } from '../../core/audio/glass';
 import {
 	Debris,
 	flakeCorners,
+	BreakQueue,
 	GLASS,
-	Glass,
 	type Break,
-	type GlassCause,
 	type Pane
 } from '../../core/city/glass';
+import type { GlassStep } from '../../core/city/glassSim';
 import { attachmentsOf } from '../../core/city/attachments';
 import type { CityLayout } from '../../core/city/layout';
 import type { FloorIndex } from '../../core/collision/floor';
@@ -511,12 +512,12 @@ void main(void) {
 
 export interface GlassKit {
 	readonly meshes: readonly Mesh[];
-	/** Something hit near glass: breaks what is in reach, rippling out, from `delayMs` on. */
-	hit(cause: GlassCause, at: Vec3, strength?: number, delayMs?: number): number;
-	/** The panes broken since the last call (#2385, core/city/glass `taken`): for core's `Run.broken`. */
-	taken(): readonly string[];
-	/** Every fixed step (#813): `dtMs` of game time (0 once MIA freezes). Breaks what is due. */
-	step(dtMs: number): void;
+	/**
+	 * Every fixed step (#813): `dtMs` of it shown (0 while MIA's freeze holds
+	 * the screen), what the step said broke, and the run's clock (ms), by which
+	 * each pane bursts in its turn.
+	 */
+	step(dtMs: number, said: GlassStep | undefined, clock: number): void;
 	/**
 	 * Every frame, and where the ear is: draws what broke since the last
 	 * frame and drops the glass by the steps' clock; returns those breaks as
@@ -529,9 +530,7 @@ export interface GlassKit {
 	readonly inside: number;
 	/** A new run: every pane whole, no glass in the air or on the ground. */
 	reset(): void;
-	/** A building badly hurt (#454): all its glass at once, up to `most` panes. */
-	shatter(building: number, most: number): number;
-	/** A building fallen (#454): its broken panes go with it, and its glass breaks no more. */
+	/** A building fallen (#454): its broken panes go with it. */
 	fell(building: number): void;
 	/** Whether broken glass lies on the ground within `reach` m of `at` (#416: a footstep's crunch). */
 	underfoot(at: Vec3, reach: number): boolean;
@@ -639,7 +638,8 @@ export function createGlassKit(
 	// The city's one attachment record (#1762), shared with its air conditioners: a new kit, every host standing.
 	const attachments = attachmentsOf(layout);
 	attachments.reset();
-	const glass = new Glass(layout, { lowPower, cede, attachments });
+	/** Broken in the run, and not yet burst here: the ripple running out. */
+	const waiting = new BreakQueue();
 	const debris = new Debris({ lowPower });
 	debris.floor = floor;
 	const maxPanes = (lowPower ? GLASS.maxBroken.lowPower : GLASS.maxBroken.desktop) - cede;
@@ -751,7 +751,7 @@ export function createGlassKit(
 	let now = 0;
 	/** The steps' clock when last drawn, and what broke since: a frame draws those. */
 	let drawn = 0;
-	let due: Break[] = [];
+	let due: readonly Break[] = [];
 	/** How many of `due` are written already: a building's fall writes them first, to take them down with it. */
 	let written = 0;
 	// The eye the shaders face, slide toward and haze from is the camera that
@@ -942,15 +942,11 @@ export function createGlassKit(
 		get inside() {
 			return insideOf;
 		},
-		hit(cause, at, strength = 1, delayMs = 0) {
-			return glass.hit(cause, at, now, strength, delayMs);
-		},
-		taken() {
-			return glass.taken();
-		},
-		step(dtMs) {
+		step(dtMs, said, clock) {
+			if (said) waiting.add(said.broke);
+			if (dtMs <= 0) return;
 			now += dtMs;
-			const breaks = glass.due(now);
+			const breaks = waiting.due(clock);
 			if (breaks.length) due = due.length ? [...due, ...breaks] : breaks;
 		},
 		frame(eye, inside = NO_INSIDE) {
@@ -966,11 +962,9 @@ export function createGlassKit(
 			if (debris.shards.count > 0 || shards.mesh.isVisible) writeShards();
 			return breaks.length ? breaks.map((b) => heardOf(b, eye)) : NONE;
 		},
-		shatter(building, most) {
-			return glass.shatter(building, now, most);
-		},
 		fell(building) {
-			glass.fell(building);
+			attachments.fell(building);
+			waiting.fell(building);
 			// What broke since the last frame is up first, so its panes here go too.
 			if (due.length > written) broke(due.slice(written));
 			written = due.length;
@@ -1003,7 +997,8 @@ export function createGlassKit(
 			drawFirst(panes.mesh, paneCount, 4, 6);
 		},
 		reset() {
-			glass.reset();
+			attachments.reset();
+			waiting.clear();
 			debris.clear();
 			due = [];
 			written = 0;

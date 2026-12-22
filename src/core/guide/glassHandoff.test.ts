@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { box } from '../collision/proxy';
 import { Glass } from '../city/glass';
 import { cityLayout, type Building, type CityLayout, type Part } from '../city/layout';
-import { applyAct, isRunAct } from '../net/acts';
-import { gunWindows, type Run, type RunRules } from '../run';
+import { GlassSim } from '../city/glassSim';
+import { gunWindows, type Run, type RunRules, type RunStep } from '../run';
 import { paneAt, roundEnd } from './glassRounds';
 import { roamRules, roamWorld } from './roam';
 
@@ -11,8 +11,8 @@ import { roamRules, roamWorld } from './roam';
  * #2385: glass broken by anything but a round (a missile, the dumbfire, a
  * slam, a car, a stomp, a wounded building) was broken only in the drawn
  * glass (the kit's `Glass`), never in the run's `Run.broken`, so a foe's
- * round stopped in mid-air at the open frame. The kit now hands each pane it
- * breaks to core as a `glass` act (core/net/acts), as main.ts does every step.
+ * round stopped in mid-air at the open frame. Core breaks every pane itself on
+ * the step since #2425 (city/glassSim).
  *
  * The block is glassRounds.test's: 30 m square, six storeys of punched windows,
  * its south wall at z = 50 fronting the boulevard; glass at x = 42.
@@ -52,22 +52,20 @@ const from = {
 	z: layout.streets.find((s) => s.axis === 'x' && s.at > 0 && s.at < WALL_Z)!.at
 };
 
-/** What main.ts does after a step: the panes the drawn glass broke, handed to core. */
-function handOver(run: Run, glass: Glass): Run {
-	const panes = glass.taken();
-	return panes.length ? applyAct(run, rules, { kind: 'glass', panes }) : run;
-}
+const flying = { clock: 0, foot: null } as unknown as Run;
+/** The glass's part of a step that said `said`. */
+const step = (sim: GlassSim, was: Run, said: Partial<RunStep>) =>
+	sim.step(was, { run: was, contact: null, hit: null, ...said }, rules);
+const blast = (at: { x: number; y: number; z: number }, dumb = false) =>
+	({ missiles: { bursts: [{ at, onTarget: false, ...(dumb ? { dumb } : {}) }] } }) as never;
 
 describe('glass a missile breaks is the run’s too (#2385)', () => {
 	it('a foe round flies in through a window the player’s missile blew out', () => {
 		const pane = paneAt(world.panes!, { x: GLASS_X, y: 9.5, z: WALL_Z }, north)!;
 		expect(pane).not.toBeNull();
-		const glass = new Glass(layout, { lowPower: false });
-		// A missile bursting a metre out from the pane, as `breakGlass` hands it to the kit.
-		expect(glass.hit('missile', { x: GLASS_X, y: 9.5, z: WALL_Z - 1 }, 0)).toBeGreaterThan(0);
-		expect(glass.isBroken(pane.id)).toBe(true);
-
-		const run = handOver({ clock: 0 } as unknown as Run, glass);
+		const sim = new GlassSim(new Glass(layout, { lowPower: false }));
+		// A missile bursting a metre out from the pane.
+		const { run } = step(sim, flying, blast({ x: GLASS_X, y: 9.5, z: WALL_Z - 1 }));
 		expect(run.broken ?? []).toContain(pane.id);
 		const end = roundEnd(world.occluders, from, chest, 'enemyRound', gunWindows(run, rules));
 		expect(end.hit).toBeUndefined();
@@ -76,24 +74,20 @@ describe('glass a missile breaks is the run’s too (#2385)', () => {
 	});
 
 	it('every pane the drawn glass breaks reaches the run, a wounded building’s too', () => {
-		const glass = new Glass(layout, { lowPower: false });
-		glass.shatter(0, 0, 40);
-		glass.hit('dumbfire', { x: 55, y: 4, z: WALL_Z - 20 }, 0);
-		const drawn = world.panes!.ofBuilding(0).filter((p) => glass.isBroken(p.id));
+		const sim = new GlassSim(new Glass(layout, { lowPower: false }));
+		const said = {
+			...(blast({ x: 55, y: 4, z: WALL_Z - 20 }, true) as object),
+			ruins: { events: [{ kind: 'wounded', building: 0 }] }
+		} as Partial<RunStep>;
+		const { run, glass } = step(sim, flying, said);
+		const drawn = glass?.broke.map((b) => b.pane.id) ?? [];
 		expect(drawn.length).toBeGreaterThan(40);
-		const run = handOver({ clock: 0 } as unknown as Run, glass);
-		expect(new Set(run.broken)).toEqual(new Set(drawn.map((p) => p.id)));
-		// Handed over once: the next step brings nothing new.
-		expect(handOver(run, glass)).toBe(run);
-	});
-
-	it('crosses the wire as plain data, and a shape off the wire is checked', () => {
-		expect(isRunAct(JSON.parse(JSON.stringify({ kind: 'glass', panes: ['0.0.2.290.424'] })))).toBe(
-			true
-		);
-		expect(isRunAct({ kind: 'glass' })).toBe(false);
-		expect(isRunAct({ kind: 'glass', panes: [3] })).toBe(false);
-		expect(isRunAct({ kind: 'glass', panes: ['x'.repeat(33)] })).toBe(false);
-		expect(isRunAct({ kind: 'glass', panes: Array.from({ length: 5000 }, () => '1') })).toBe(false);
+		expect(new Set(run.broken)).toEqual(new Set(drawn));
+		expect(run.broken).toHaveLength(drawn.length);
+		// The same again breaks none of them twice.
+		const again = step(sim, run, said);
+		const more = again.glass?.broke.map((b) => b.pane.id) ?? [];
+		expect(more.filter((id) => drawn.includes(id))).toEqual([]);
+		expect(again.run.broken).toEqual([...drawn, ...more]);
 	});
 });
