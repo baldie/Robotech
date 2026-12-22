@@ -4618,8 +4618,8 @@ function heldInCut(run: Run, input: RunInput, rules: RunRules, used = false): Ru
 	let still = frozen(run, input, used);
 	const kit = rules.foot;
 	if (!kit?.tram || kit.tramRide === 'classic') return still;
-	const pilot = run.foot;
-	if (pilot && !run.drive) {
+	const pilot = still.footBefore;
+	if (pilot && playerModeOf(run) === 'foot' && !run.drive) {
 		const { holds, carry } = trainsStep(run, kit, kit.tram, still.clock, pilot);
 		const foot = carry(pilot, pilot.grounded ? 0 : 2);
 		still = { ...still, foot, ...(holds !== run.tramHolds ? { tramHolds: holds } : {}) };
