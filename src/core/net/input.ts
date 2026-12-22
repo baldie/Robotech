@@ -11,6 +11,7 @@ import { STAND_STILL } from '../onfoot';
 import type { InputIntent } from '../input/intent';
 import type { RunInput } from '../run';
 import { STORE_ITEMS, type StoreItem } from '../economy/economy';
+import type { PlayerId } from '../players/id';
 import { clampFlight, clampWalk } from './axes';
 import { NET_VERSION, PRESSES, type InputRecord, type Press } from './messages';
 
@@ -78,6 +79,20 @@ export interface Latch {
 
 export function createLatch(): Latch {
 	return { pending: new Set() };
+}
+
+/** Every seat's own latch, by its player (#2429). */
+export interface Latches {
+	/** `id`'s latch, made when first asked for. */
+	of(id: PlayerId): Latch;
+	/** `id`'s device was cleared: their waiting presses are dropped. */
+	clear(id: PlayerId): void;
+}
+
+/** A stub: one latch for everybody. */
+export function createLatches(): Latches {
+	const all = createLatch();
+	return { of: () => all, clear: () => all.pending.clear() };
 }
 
 /** A record's edges into the latch: a press already waiting stays one press. */

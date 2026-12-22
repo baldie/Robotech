@@ -1886,6 +1886,11 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	return rules.glass ? rules.glass.step(run, fallen, rules) : fallen;
 }
 
+/** One player's part of a tick (#2429). A stub: nothing moves. */
+export function stepPlayer(run: Run, _input: RunInput, _rules: RunRules): RunStep {
+	return { run, contact: null, hit: null };
+}
+
 /** The step, all but its pickups (`stepRun`). */
 function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 	// Every foe carries its id before anything saves a reference to it (#1540).

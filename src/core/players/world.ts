@@ -394,6 +394,22 @@ export function stepSeat(
 	return { world: withSeat(world, id, step.run), step, events: stepEvents(id, was, step, rules) };
 }
 
+/** One tick of a world: the world after it, each player's own step, and everything that happened, as one list. */
+export interface WorldStep {
+	readonly world: World;
+	readonly steps: Readonly<Record<PlayerId, RunStep>>;
+	readonly events: readonly WorldEvent[];
+}
+
+/** One tick for everybody in `world` (#2429). A stub: nobody moves. */
+export function stepWorld(
+	world: World,
+	_inputs: Readonly<Record<PlayerId, RunInput>>,
+	_rules: RunRules
+): WorldStep {
+	return { world, steps: {}, events: [] };
+}
+
 /**
  * What `id` told the server between steps (core/net/acts). What an act changes
  * lands where it belongs: `strand` on the player, `endless` and `quit` on the
