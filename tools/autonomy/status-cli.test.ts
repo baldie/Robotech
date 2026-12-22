@@ -29,9 +29,9 @@ describe('parseArgs', () => {
 			card: 40,
 			note: 'PR #41 open'
 		});
-		expect(cmd('hold', 'asset', 'pack', 'not', 'downloaded')).toEqual({
+		expect(cmd('hold', 'waits', 'on', 'the', 'boss', 'rig')).toEqual({
 			kind: 'hold',
-			reason: 'asset pack not downloaded'
+			reason: 'waits on the boss rig'
 		});
 		expect(cmd('hold', 'deletes files: waiting on David', '--card', '12')).toEqual({
 			kind: 'hold',

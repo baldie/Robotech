@@ -317,7 +317,7 @@ describe('tilt steers only the fighter (#931)', () => {
 		expect(input.touchScheme).toBe('drag');
 		expect(input.tiltUnavailable).toBe(false);
 		expect(input.sampleStep(16)).toMatchObject({ pitch: 0, yaw: 0, ground: { turn: 0 } });
-		// The thumbs steer instead: the first finger strafes, the second turns.
+		// The thumbs steer instead: the left thumb strafes, the right turns.
 		touch('pointerdown', 1, 100, 60);
 		touch('pointermove', 1, 115, 60);
 		expect(input.sampleStep(16)).toMatchObject({ boost: false, ground: { strafe: 1, turn: 0 } });

@@ -200,6 +200,11 @@ export interface FootStage {
 	 * pilot in the machine, which puts everything away. Returns the camera.
 	 */
 	frame(pilot: Pilot | null, dtMs: number): ChaseView | null;
+	/**
+	 * A doll the run picked up at `at` (#2425, core/run `pickedUp`): its burst,
+	 * drawn on the next frame on foot. Render only: the step took it.
+	 */
+	burst(at: Vec3): void;
 	/** Which building's inside is drawn, or -1: for a headless check. */
 	readonly building: number;
 	/** The shutters that started up or down this frame (#420), for their sounds. */
@@ -350,6 +355,8 @@ export function createFootStage(
 	const budget = lowPower ? FRAME_MS.lowPower : FRAME_MS.desktop;
 	let lobbies: number[] = [];
 	let pickupView: PickupView | null = null;
+	/** Bursts the steps asked for since the last frame (#2425). */
+	const bursts: Vec3[] = [];
 	const right = new Vector3();
 	const up = new Vector3();
 	const eye = new Vector3();
@@ -580,6 +587,8 @@ export function createFootStage(
 		},
 		frame(pilot, dtMs) {
 			if (!pilot) {
+				// In the machine a doll's burst is not drawn (#2425): the hand's take has its word.
+				bursts.length = 0;
 				if (near !== null || building >= 0) putAway();
 				return null;
 			}
@@ -830,7 +839,8 @@ export function createFootStage(
 					look,
 					protoculture.economy ? (p) => dollScale(p.id, true) : null
 				);
-				for (const p of protoculture.step(x, y, z)) pickupView.burst(p.x, p.y, p.z);
+				for (const p of bursts) pickupView.burst(p.x, p.y, p.z);
+				bursts.length = 0;
 				const view = cam.getViewMatrix().m;
 				right.set(view[0]!, view[4]!, view[8]!);
 				up.set(view[1]!, view[5]!, view[9]!);
@@ -851,6 +861,9 @@ export function createFootStage(
 				);
 			}
 			return view;
+		},
+		burst(at) {
+			if (protoculture) bursts.push(at);
 		},
 		dispose() {
 			putAway();

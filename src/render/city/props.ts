@@ -27,6 +27,7 @@ import {
 import { rubbleFor, rubbleGeometry } from '../../core/city/carRubble';
 import { brokenHeaps } from '../../core/city/breakables';
 import { isStreetLamp } from '../../core/city/blackout';
+import { isSignal } from '../../core/city/signals';
 import { isCarItem } from '../../core/city/carPaint';
 import { WORLD_GROUP } from '../groups';
 import { CITY_PROPS_SETTLED, type SettledTarget } from '../settle';
@@ -38,6 +39,7 @@ import {
 	type Hazard,
 	type Hider,
 	type KitItems,
+	type Nudge,
 	type Poser
 } from './kitView';
 import { lampGeometry, lampHeadGeometry } from './build';
@@ -60,6 +62,12 @@ export interface CityProps {
 	 * asked after `setPoser`'s, for what that one leaves standing.
 	 */
 	setSwing(swing: Poser | null): void;
+	/**
+	 * Car hop (#2404, render/city/carHopView): a nudge to the drawn matrix of
+	 * what stands, after both posers; the shadow casters never take it.
+	 * `refresh` writes it again.
+	 */
+	setNudge(nudge: Nudge | null): void;
 	/**
 	 * Burnt trees (#480): how charred each tree is; a street lamp out, -1
 	 * (#1055); `refresh` writes it again.
@@ -104,10 +112,16 @@ export function createCityProps(
 		lowPower,
 		look,
 		extra = [],
-		dressing = dressCity(layout, { lowPower })
+		dressing = dressCity(layout, { lowPower }),
+		signals = false
 	}: {
 		lowPower: boolean;
 		look: CityLook;
+		/**
+		 * Signals still running (#2406, the Options toggle): the traffic signals
+		 * take the char channel too, for their lens's aspect (core/city/signals).
+		 */
+		signals?: boolean;
 		/** Placed beside the dressing: the evacuation's jam cars (#336), the checkpoints (#1211). */
 		extra?: readonly Placement[];
 		/**
@@ -151,6 +165,7 @@ export function createCityProps(
 		poser && swing ? (p, out, at) => poser!(p, out, at) || swing!(p, out, at) : (poser ?? swing);
 	let charrer: Charrer | null = null;
 	let hazard: Hazard | null = null;
+	let nudge: Nudge | null = null;
 	const gathered = new Vector3(Infinity, 0, 0);
 	let observer: ReturnType<typeof scene.onBeforeRenderObservable.add> | null = null;
 	let disposed = false;
@@ -181,12 +196,15 @@ export function createCityProps(
 					standIns: (item) => standInsOf(item, lowPower),
 					// Trees burn (#480); a street lamp's power is cut (#1055, the same channel below zero);
 					// a car is wrecked (#1335, the same channel: its char, its wheels and glass).
-					charrable: (item) => isTreeItem(item) || isStreetLamp(item) || isCarItem(item)
+					// A traffic signal's lens (#2406, the same channel below -1), with its toggle on.
+					charrable: (item) =>
+						isTreeItem(item) || isStreetLamp(item) || isCarItem(item) || (signals && isSignal(item))
 				}
 			);
 			set.setPoser(posing());
 			set.setCharrer(charrer);
 			set.setHazard(hazard);
+			set.setNudge(nudge);
 			set.setHider(hider);
 			const eye = new Vector3();
 			observer = scene.onBeforeRenderObservable.add(() => {
@@ -228,6 +246,10 @@ export function createCityProps(
 		setHazard(next) {
 			hazard = next;
 			set?.setHazard(next);
+		},
+		setNudge(next) {
+			nudge = next;
+			set?.setNudge(next);
 		},
 		setGone(next) {
 			gone = next;

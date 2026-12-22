@@ -216,6 +216,8 @@ float shipDip(float seed) {
  */
 export const ATMOS_DECL = /* glsl */ `
 uniform vec4 atmos;
+// A lit ceiling panel's burn (#2446): at bloom's threshold (bloom/looks.ts), not pure white, so fixtures do not smear into one band and the panels between stay readable.
+const vec3 LAMP_BURN = vec3(0.92, 0.91, 0.86);
 float atmosHaze(float h, float y, float far) {
 	if (atmos.x <= 0.0) return h;
 	float fog = atmos.x * exp(-max(y, 0.0) / max(atmos.y, 1.0)) * smoothstep(hazeRange.x * 0.4, hazeRange.x * 5.0, far);
@@ -726,7 +728,7 @@ ${
 	h = atmosHaze(h, vPos.y, far);
 	// Selective bloom (#2248): a ceiling light cuts through the haze and burns white.
 	h *= 1.0 - atmos.z * glow;
-	color = mix(color, vec3(1.0), atmos.z * glow);
+	color = mix(color, LAMP_BURN, atmos.z * glow);
 ${COVER_HAZE}
 	gl_FragColor = vec4(mix(color, hz, h), 1.0);
 }`;

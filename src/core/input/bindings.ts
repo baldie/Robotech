@@ -336,13 +336,13 @@ export function controlRows(
 					action: 'Guardian / Battloid: strafe',
 					keys: `${keyOf('rollLeft')} / ${keyOf('rollRight')}`,
 					pad: 'Left stick left / right',
-					touch: tilt ? '—' : 'First finger left / right'
+					touch: 'Left thumb left / right'
 				},
 				{
 					action: 'Guardian / Battloid: turn',
 					keys: `${keyOf('yawLeft')} ${keyOf('yawRight')} · mouse to the edge`,
 					pad: `Right stick · ${padOf('rollLeft')} / ${padOf('rollRight')}`,
-					touch: tilt ? 'Tilt left / right' : 'Second finger left / right'
+					touch: 'Right thumb left / right'
 				},
 				// The gun pod (#220): Guardian and Battloid, on their legs; Fighter (#547) too.
 				{
@@ -466,32 +466,32 @@ export function controlRows(
 			action: 'Turn',
 			keys: fighter.turn,
 			pad: 'Left stick',
-			touch: tilt ? 'Tilt left / right' : 'Drag left / right'
+			touch: tilt ? 'Tilt left / right' : 'Right thumb left / right'
 		},
 		{
 			action: 'Nose down / up',
 			// The arrows pitch too only under `?usekey=old` (#920): they are the throttle now.
 			keys: [`${keyOf(down)} / ${keyOf(up)}`, ...pitchArrows(down, up)].join(' · '),
 			pad: invertPitch ? 'Left stick back / forward' : 'Left stick forward / back',
-			touch: tilt ? 'Tip top edge away / toward you' : 'Drag down / up'
+			touch: tilt ? 'Tip top edge away / toward you' : 'Right thumb down / up'
 		},
 		{
 			action: 'Roll',
 			keys: fighter.roll,
 			pad: `${padOf('rollLeft')} / ${padOf('rollRight')}`,
-			touch: '—'
+			touch: tilt ? '—' : 'Left thumb left / right'
 		},
 		{
 			action: 'Throttle',
 			keys: `Wheel · ${keyOf('throttleUp')} / ${keyOf('throttleDown')}`,
 			pad: `${padOf('throttleDown')} / ${padOf('throttleUp')}`,
-			touch: tilt ? 'Two fingers brake' : 'Second finger up / down'
+			touch: tilt ? 'Two fingers brake' : 'Left thumb up / down'
 		},
 		{
 			action: 'Boost',
 			keys: keyOf('boost'),
 			pad: padOf('boost'),
-			touch: tilt ? 'Hold one finger' : 'Second finger far up'
+			touch: tilt ? 'Hold one finger' : 'Left thumb far up'
 		},
 		// The missiles (#221): the fighter's, in every run. One key fires what
 		// the bay holds: the Swarm Missiles' salvo or the Heavy Rocket (#1298).

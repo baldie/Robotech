@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { controlRows } from '../../core/input/bindings';
 import { controlsHint, footHint, takeoffHint } from './controls';
 
 describe('controlsHint', () => {
@@ -11,12 +12,14 @@ describe('controlsHint', () => {
 		);
 	});
 	it('names the touch scheme in force (#76)', () => {
-		expect(controlsHint('touch', 'drag')).toBe('Drag to steer · second finger up/down throttle');
+		expect(controlsHint('touch', 'drag')).toBe(
+			'Drag · right thumb steers · left thumb rolls, throttles up/down'
+		);
 		expect(controlsHint('touch', 'tilt')).toBe('Tilt to steer · hold to boost · two fingers brake');
 	});
 	it('says when tilt was wanted but motion is off, and drag steers instead (#182)', () => {
 		expect(controlsHint('touch', 'drag', true)).toBe(
-			'Motion off: drag to steer · second finger up/down throttle'
+			'Motion off: drag · right thumb steers · left thumb rolls, throttles up/down'
 		);
 		expect(controlsHint('mouse', 'drag', true)).toBe(controlsHint('mouse', 'drag'));
 	});
@@ -83,5 +86,26 @@ describe('takeoffHint (#769)', () => {
 		expect(takeoffHint('mouse')).toBe('Throttle up (Wheel / ↑) to roll · Shift boost to launch');
 		expect(takeoffHint('gamepad')).toBe('RT throttle up to roll · A boost to launch');
 		expect(takeoffHint('touch')).toBe('Throttle up to roll · boost to launch');
+	});
+});
+
+describe('touch drag hints name the screen halves (#2392)', () => {
+	const touch = (action: string, tilt = false) =>
+		controlRows(tilt ? 'tilt' : 'drag', false, true).find((r) => r.action === action)?.touch;
+	it('the hint says the left thumb throttles, not a second finger', () => {
+		expect(controlsHint('touch', 'drag')).not.toMatch(/second finger/i);
+		expect(controlsHint('touch', 'drag')).toMatch(/left thumb/i);
+		expect(controlsHint('touch', 'drag', true)).toMatch(/left thumb/i);
+	});
+	it('the list puts roll, throttle and boost on the left thumb', () => {
+		expect(touch('Roll')).toMatch(/left thumb/i);
+		expect(touch('Throttle')).toMatch(/left thumb/i);
+		expect(touch('Boost')).toMatch(/left thumb/i);
+		expect(touch('Turn')).toMatch(/right thumb/i);
+		expect(touch('Nose down / up')).toMatch(/right thumb/i);
+	});
+	it('the Guardian and Battloid rows name the halves, not the landing order', () => {
+		expect(touch('Guardian / Battloid: strafe')).toMatch(/left thumb/i);
+		expect(touch('Guardian / Battloid: turn')).toMatch(/right thumb/i);
 	});
 });

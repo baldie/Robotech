@@ -217,7 +217,7 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 	// The hangar's deck at the street, and what stands in its hall (#1258).
 	for (const b of (layout.spacyHangars ?? []).flatMap((h) => spacySolids(h)))
 		out.push({ box: b, layers: LAYER.STRUCTURE });
-	// Each passage's landings and the spine between its well's lanes (#1773).
+	// Each passage's landings, the spine between its well's lanes and its guard (#1773, #2421).
 	for (const b of passagesOf(layout).flatMap(passageSolids))
 		out.push({ box: b, layers: LAYER.STRUCTURE });
 	// Each depot's comms mast (#1699): built, so the craft, the rounds and the pilot all meet

@@ -47,7 +47,7 @@ export function controlsHint(
 	if (device === 'touch')
 		return scheme === 'tilt'
 			? 'Tilt to steer · hold to boost · two fingers brake'
-			: `${tiltUnavailable ? 'Motion off: drag' : 'Drag'} to steer · second finger up/down throttle`;
+			: `${tiltUnavailable ? 'Motion off: drag' : 'Drag'} · right thumb steers · left thumb rolls, throttles up/down`;
 	const fighter = fighterKeyLabels(fighterKeys);
 	// The arrows throttle since #920; `?usekey=old` names the wheel alone, as before.
 	const throttle =

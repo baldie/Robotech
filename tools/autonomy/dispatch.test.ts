@@ -639,7 +639,8 @@ describe('waiting on David (#1354)', () => {
 		const holds = w.filter((x) => x.kind === 'hold');
 		expect(holds.map((x) => [x.number, x.needsCard ?? false, x.since])).toEqual([
 			[1190, false, at(30)],
-			[800, true, at(29)]
+			[800, true, at(29)],
+			[1061, true, at(5)]
 		]);
 		expect(holds[0]!.action).toBe('answer #1500 (held: one line in ci.yml: David)');
 		expect(holds[1]!.action).toBe("held: deletes David's files: waiting on his OK");
@@ -958,6 +959,36 @@ describe('the status comment (#1414)', () => {
 			[2, true, 'held: waits on David']
 		]);
 	});
+
+	it.each([
+		'Needs download: low-poly-sci-fi-station-modular-kit not found on disk (assets/private/x)',
+		'upload the screenshot',
+		'provide the model file',
+		'needs install of the toolchain',
+		'must buy the asset pack',
+		'sign in to Sketchfab',
+		'create an account',
+		'grant access to the bucket',
+		'waiting for approval'
+	])('lists an owner-only hold as needing a card: %s', (reason) => {
+		const i = issue(1, ['task'], { comments: [st({ state: 'held', reason })] });
+		const w = waitingOnDavid({ issues: [i], prs: [], open: new Set([1]), now: NOW });
+		expect(w.filter((x) => x.kind === 'hold').map((x) => [x.number, x.needsCard])).toEqual([
+			[1, true]
+		]);
+		const card = issue(9, ['decision'], { body: 'about #1' });
+		const w2 = waitingOnDavid({ issues: [card, i], prs: [], open: new Set([1, 9]), now: NOW });
+		expect(w2.find((x) => x.kind === 'hold')?.needsCard).toBeUndefined();
+	});
+
+	it.each(['after #12 merges', 'waiting on a perf measurement', 'ci is red', 'PR #5 in review'])(
+		'does not list an agent-side hold: %s',
+		(reason) => {
+			const i = issue(1, ['task'], { comments: [st({ state: 'held', reason })] });
+			const w = waitingOnDavid({ issues: [i], prs: [], open: new Set([1]), now: NOW });
+			expect(w.filter((x) => x.kind === 'hold')).toEqual([]);
+		}
+	);
 
 	it('lists a status release waiting on an open card', () => {
 		const card = issue(9, ['decision']);

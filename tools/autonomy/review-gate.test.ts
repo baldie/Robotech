@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
+	CARRY_MAX_MERGES,
 	REVIEW_LEASE_MS,
 	builtByLines,
+	hunks,
+	notCleanRefresh,
+	planCarry,
+	prDiffChange,
+	type CarryCommit,
+	type CarryDeps,
+	type PrDiff,
 	isAgentRef,
 	latestReview,
 	needsReview,
@@ -178,5 +186,382 @@ describe('the review record', () => {
 			expect(reviewAllows(g(s)).ok).toBe(false);
 		}
 		expect(reviewAllows({ needed: false, why: [], state: null }).ok).toBe(true);
+	});
+});
+
+// --- Carrying a Pass across a clean main refresh (#2438) --------------------
+
+const MAIN1 = 'aaaa111aaaa111aaaa111aaaa111aaaa111aaaa';
+const MAIN2 = 'bbbb222bbbb222bbbb222bbbb222bbbb222bbbb';
+const NOT_MAIN = 'cccc333cccc333cccc333cccc333cccc333cccc';
+
+const refresh = (sha: string, parent: string, main = MAIN1): CarryCommit => ({
+	sha,
+	parents: [parent, main],
+	message: `Merge main (${main.slice(0, 7)}) into issue-7 (pr:refresh, #1189)`
+});
+
+const PATCH = '@@ -10,3 +10,4 @@ export function f() {\n a\n+b\n c';
+const diff = (over: Partial<PrDiff> = {}): PrDiff => ({
+	complete: true,
+	files: [
+		{ filename: 'src/core/a.ts', status: 'modified', blobSha: 'blob-a', patch: PATCH },
+		{ filename: 'tools/visual/baselines/linux/x.png', status: 'modified', blobSha: 'png-1' }
+	],
+	...over
+});
+
+const pass = (sha: string, over: Partial<ReviewStatus> = {}): ReviewStatus =>
+	status({ sha, targetUrl: 'https://example.test/review', ...over });
+
+/** Fake reads: commits by sha, statuses by sha, main's ancestry, diffs by sha. */
+function carryDeps(o: {
+	commits: CarryCommit[];
+	statuses?: ReviewStatus[];
+	main?: string[];
+	diffs?: Record<string, PrDiff>;
+}): CarryDeps & { reads: string[] } {
+	const reads: string[] = [];
+	const main = o.main ?? [MAIN1, MAIN2];
+	return {
+		reads,
+		async commit(sha) {
+			reads.push(`commit ${sha}`);
+			const c = o.commits.find((x) => x.sha === sha);
+			if (!c) throw new Error(`no commit ${sha}`);
+			return c;
+		},
+		async reviewStatuses(sha) {
+			return (o.statuses ?? []).filter((s) => s.sha === sha);
+		},
+		async inMain(sha) {
+			return main.includes(sha);
+		},
+		async prDiff(sha) {
+			reads.push(`diff ${sha}`);
+			const d = o.diffs?.[sha];
+			if (!d) throw new Error(`no diff ${sha}`);
+			return d;
+		}
+	};
+}
+
+describe('notCleanRefresh (#2438)', () => {
+	it('passes a merge the refresh made, in either message form', () => {
+		expect(notCleanRefresh(refresh('h', 'p'), true)).toBeNull();
+		const origin = {
+			sha: 'h',
+			parents: ['p', MAIN1],
+			message: 'Merge origin/main into issue-7 (pr:refresh, #1189)'
+		};
+		expect(notCleanRefresh(origin, true)).toBeNull();
+		const retried = {
+			...refresh('h', 'p'),
+			message: `${refresh('h', 'p').message}\n\nci:fast timed out under load on a.test.ts; each passed alone (#1356).`
+		};
+		expect(notCleanRefresh(retried, true)).toBeNull();
+	});
+
+	it('refuses a plain commit: a new edit or a re-accepted baseline', () => {
+		const reaccept = {
+			sha: 'h',
+			parents: ['p'],
+			message: 'Re-accept city-street after merging main (pr:refresh, #1189)'
+		};
+		expect(notCleanRefresh(reaccept, true)).toBe('a commit, not a merge');
+	});
+
+	it('refuses a merge a builder resolved by hand', () => {
+		const byHand = {
+			sha: 'h',
+			parents: ['p', MAIN1],
+			message: 'Merge main into issue-7: keep both'
+		};
+		expect(notCleanRefresh(byHand, true)).toBe('a merge the refresh did not make');
+		const branch = {
+			sha: 'h',
+			parents: ['p', 'q'],
+			message: "Merge remote-tracking branch 'origin/issue-7' into issue-7"
+		};
+		expect(notCleanRefresh(branch, true)).toBe('a merge the refresh did not make');
+	});
+
+	it('refuses a refresh that resolved files without a builder', () => {
+		const resolved = {
+			...refresh('h', 'p'),
+			message: `${refresh('h', 'p').message}\n\nResolved without a builder:\n- Taste.md`
+		};
+		expect(notCleanRefresh(resolved, true)).toBe('a merge with files resolved without a builder');
+	});
+
+	it('refuses a merge of anything but main', () => {
+		expect(notCleanRefresh(refresh('h', 'p'), false)).toBe('a merge of something not on main');
+		const named = { ...refresh('h', 'p'), parents: ['p', NOT_MAIN] };
+		expect(notCleanRefresh(named, true)).toMatch(/names main aaaa111, not its parent cccc333/);
+		expect(notCleanRefresh({ ...refresh('h', 'p'), parents: ['p', MAIN1, MAIN2] }, true)).toBe(
+			'an octopus merge'
+		);
+	});
+});
+
+describe('prDiffChange (#2438)', () => {
+	it('the same diff, hunks moved by main elsewhere in the file, is the same', () => {
+		expect(prDiffChange(diff(), diff())).toBeNull();
+		const moved = diff({
+			files: [
+				{
+					...diff().files[0]!,
+					blobSha: 'blob-a2',
+					patch: PATCH.replace('-10,3 +10,4', '-14,3 +14,4')
+				},
+				diff().files[1]!
+			]
+		});
+		expect(prDiffChange(diff(), moved)).toBeNull();
+		expect(hunks(PATCH)).toBe(hunks(moved.files[0]!.patch!));
+	});
+
+	it('a changed line, a changed context line, or another file is a change', () => {
+		const edited = (patch: string) =>
+			diff({ files: [{ ...diff().files[0]!, patch }, diff().files[1]!] });
+		expect(prDiffChange(diff(), edited(PATCH.replace('+b', '+B')))).toMatch(/different patch/);
+		expect(prDiffChange(diff(), edited(PATCH.replace(' c', ' main-c')))).toMatch(/different patch/);
+		const more = diff({
+			files: [...diff().files, { filename: 'b.ts', status: 'added', blobSha: 'b', patch: '+x' }]
+		});
+		expect(prDiffChange(diff(), more)).toBe('2 changed files became 3');
+	});
+
+	it('a baseline taken from main (a new blob, or gone from the diff) is a change', () => {
+		const taken = diff({ files: [diff().files[0]!, { ...diff().files[1]!, blobSha: 'png-main' }] });
+		expect(prDiffChange(diff(), taken)).toMatch(/x\.png differs/);
+		const dropped = diff({ files: [diff().files[0]!] });
+		expect(prDiffChange(diff(), dropped)).toBe('2 changed files became 1');
+	});
+
+	it('doubt is a change: a cut-short list, an empty diff, a missing blob or patch', () => {
+		expect(prDiffChange(diff(), diff({ complete: false }))).toBe('a diff too large to compare');
+		expect(prDiffChange(diff({ files: [] }), diff({ files: [] }))).toBe('an empty diff');
+		const noBlob = diff({ files: [diff().files[0]!, { ...diff().files[1]!, blobSha: null }] });
+		expect(prDiffChange(noBlob, noBlob)).toMatch(/no blob/);
+		const noPatch = diff({ files: [{ ...diff().files[0]!, patch: null }, diff().files[1]!] });
+		expect(prDiffChange(diff(), noPatch)).toMatch(/patch at only one head/);
+	});
+});
+
+describe('planCarry (#2438)', () => {
+	it('a clean main-only refresh keeps the Pass, naming the passed sha', async () => {
+		const deps = carryDeps({
+			commits: [refresh('head', 'passed')],
+			statuses: [pass('passed')],
+			diffs: { passed: diff(), head: diff() }
+		});
+		const plan = await planCarry(deps, 'head');
+		expect(plan).toMatchObject({ carry: true, from: 'passed', merges: ['head'] });
+		if (plan.carry) {
+			expect(plan.description).toBe(
+				'Pass carried from passed: 1 main-only merge, same diff (#2438)'
+			);
+			expect(plan.description.length).toBeLessThanOrEqual(140);
+			expect(plan.source.targetUrl).toBe('https://example.test/review');
+		}
+	});
+
+	it('carries across two clean refreshes in a row', async () => {
+		const deps = carryDeps({
+			commits: [refresh('head', 'mid', MAIN2), refresh('mid', 'passed', MAIN1)],
+			statuses: [pass('passed')],
+			diffs: { passed: diff(), head: diff() }
+		});
+		expect(await planCarry(deps, 'head')).toMatchObject({ carry: true, merges: ['head', 'mid'] });
+	});
+
+	it('a conflict-resolved merge does not', async () => {
+		const deps = carryDeps({
+			commits: [
+				{
+					sha: 'head',
+					parents: ['passed', MAIN1],
+					message: 'Merge main into issue-7: fix the clash'
+				}
+			],
+			statuses: [pass('passed')],
+			diffs: { passed: diff(), head: diff() }
+		});
+		expect(await planCarry(deps, 'head')).toEqual({
+			carry: false,
+			reason: 'head is a merge the refresh did not make'
+		});
+	});
+
+	it('a refresh merge whose resolution changed the PR diff does not, whatever its message', async () => {
+		const changed = diff({
+			files: [{ ...diff().files[0]!, patch: PATCH.replace('+b', '+b2') }, diff().files[1]!]
+		});
+		const deps = carryDeps({
+			commits: [refresh('head', 'passed')],
+			statuses: [pass('passed')],
+			diffs: { passed: diff(), head: changed }
+		});
+		expect(await planCarry(deps, 'head')).toMatchObject({
+			carry: false,
+			reason: expect.stringMatching(
+				/diff changed since passed: src\/core\/a\.ts has a different patch/
+			)
+		});
+	});
+
+	it('a re-accepted baseline does not', async () => {
+		const deps = carryDeps({
+			commits: [
+				{
+					sha: 'head',
+					parents: ['merge'],
+					message: 'Re-accept city-street after merging main (pr:refresh, #1189)'
+				},
+				refresh('merge', 'passed')
+			],
+			statuses: [pass('passed')],
+			diffs: { passed: diff(), head: diff() }
+		});
+		expect(await planCarry(deps, 'head')).toEqual({
+			carry: false,
+			reason: 'head is a commit, not a merge'
+		});
+	});
+
+	it('a new commit does not, even under a later clean refresh', async () => {
+		const deps = carryDeps({
+			commits: [
+				refresh('head', 'edit'),
+				{ sha: 'edit', parents: ['passed'], message: 'Tweak the thing (#7)' }
+			],
+			statuses: [pass('passed')],
+			diffs: { passed: diff(), head: diff() }
+		});
+		expect(await planCarry(deps, 'head')).toEqual({
+			carry: false,
+			reason: 'edit is a commit, not a merge'
+		});
+	});
+
+	it('a merge of a branch that is not main does not', async () => {
+		const deps = carryDeps({
+			commits: [refresh('head', 'passed', NOT_MAIN)],
+			statuses: [pass('passed')],
+			diffs: { passed: diff(), head: diff() }
+		});
+		expect(await planCarry(deps, 'head')).toEqual({
+			carry: false,
+			reason: 'head is a merge of something not on main'
+		});
+	});
+
+	it('only a trusted Pass carries; changes requested or pending stops the walk', async () => {
+		const base = { commits: [refresh('head', 'passed')], diffs: { passed: diff(), head: diff() } };
+		expect(
+			await planCarry(
+				carryDeps({ ...base, statuses: [pass('passed', { creator: 'mallory' })] }),
+				'head'
+			)
+		).toMatchObject({ carry: false });
+		expect(
+			await planCarry(
+				carryDeps({ ...base, statuses: [pass('passed', { state: 'failure' })] }),
+				'head'
+			)
+		).toEqual({
+			carry: false,
+			reason: 'the review on passed is failure'
+		});
+		expect(
+			await planCarry(
+				carryDeps({
+					...base,
+					statuses: [pass('passed'), pass('passed', { id: 2, state: 'pending' })]
+				}),
+				'head'
+			)
+		).toEqual({ carry: false, reason: 'the review on passed is pending' });
+	});
+
+	it('a head with its own review is left alone', async () => {
+		const deps = carryDeps({
+			commits: [refresh('head', 'passed')],
+			statuses: [pass('passed'), pass('head', { state: 'failure' })],
+			diffs: { passed: diff(), head: diff() }
+		});
+		expect(await planCarry(deps, 'head')).toEqual({
+			carry: false,
+			reason: 'the head has its own review (failure)'
+		});
+		expect(deps.reads).toEqual([]);
+	});
+
+	it('gives up after CARRY_MAX_MERGES refreshes and on any read that fails', async () => {
+		const commits: CarryCommit[] = [];
+		for (let i = 0; i <= CARRY_MAX_MERGES; i++) commits.push(refresh(`m${i}`, `m${i + 1}`));
+		const far = carryDeps({ commits, statuses: [pass(`m${CARRY_MAX_MERGES + 1}`)] });
+		expect(await planCarry(far, 'm0')).toEqual({
+			carry: false,
+			reason: `no review within ${CARRY_MAX_MERGES} refresh merges`
+		});
+		const unread = carryDeps({ commits: [refresh('head', 'passed')], statuses: [pass('passed')] });
+		expect(await planCarry(unread, 'head')).toEqual({
+			carry: false,
+			reason: 'could not check, no diff passed'
+		});
+	});
+
+	// The two repeat reviews #2438 names (#1943, 2026-12-21), replayed from
+	// their recorded commits. Neither was a clean main-only refresh, so the
+	// strict rule rightly sends both to a fresh review.
+	it('replays #2341 (5e2872f → c4a8c8c): a re-accept on top of a resolving refresh, refused', async () => {
+		const P = '5e2872f';
+		const commits: CarryCommit[] = [
+			{
+				sha: 'c4a8c8c',
+				parents: ['9969702'],
+				message:
+					'Re-accept city-bunkerstair, city-checkpoint, city-depot, city-guardian, city-roofs, city-street, city-towers after merging main (pr:refresh, #1189)\n\nCI renders from run 50747006676; this PR had accepted each shot before.'
+			},
+			{
+				sha: '9969702',
+				parents: ['61e5472', '7ef6805'],
+				message: 'Merge origin/main into issue-2312 (pr:refresh, #1189)'
+			},
+			{
+				sha: '61e5472',
+				parents: [P, '7ad325f'],
+				message:
+					'Merge main (7ad325f) into issue-2312 (pr:refresh, #1189)\n\nResolved without a builder:\n- tools/visual/baselines/linux/city-street.png'
+			}
+		];
+		const main = ['7ef6805', '7ad325f'];
+		expect(await planCarry(carryDeps({ commits, main, statuses: [pass(P)] }), 'c4a8c8c')).toEqual({
+			carry: false,
+			reason: 'c4a8c8c is a commit, not a merge'
+		});
+		// Without the re-accept, the refresh that took main's shots still refuses.
+		expect(await planCarry(carryDeps({ commits, main, statuses: [pass(P)] }), '9969702')).toEqual({
+			carry: false,
+			reason: '61e5472 is a merge with files resolved without a builder'
+		});
+	});
+
+	it('replays #2260 (95b2b87 → 8d0e6e4): a conflict resolved by hand, refused', async () => {
+		const commits: CarryCommit[] = [
+			{
+				sha: '8d0e6e4',
+				parents: ['95b2b87', '0d89809'],
+				message:
+					"Merge main into issue-2244: room protocol 9, park in #2348's poses\n\nMain's #2348 took MP_VERSION 8 for the pilot's `stance`, so this PR's\n`park` is version 9."
+			}
+		];
+		const deps = carryDeps({ commits, main: ['0d89809'], statuses: [pass('95b2b87')] });
+		expect(await planCarry(deps, '8d0e6e4')).toEqual({
+			carry: false,
+			reason: '8d0e6e4 is a merge the refresh did not make'
+		});
 	});
 });

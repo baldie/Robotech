@@ -2,6 +2,7 @@
 // body paint of the baked kit is ever tinted.
 import { describe, expect, it } from 'vitest';
 import {
+	BARE_TAG,
 	LAMP_TAG,
 	PAINTS,
 	WHEEL_TAG,
@@ -56,6 +57,26 @@ describe('paintTags (#1043)', () => {
 	it('tags a car’s lit lamps -1 (#807), and leaves the taxi’s body untinted (#1044)', () => {
 		expect([...paintTags('rivercars/taxi', colours, [1, 0, 1, 0, 1, 0], 3)!]).toEqual([0, -1, 0]);
 		expect(paintTags('rivercars/hatch', colours, null, 3)![1]).toBe(-1);
+	});
+
+	it('marks paint that keeps its colour BARE_TAG (#2415): the taxi’s body, every car’s accent', () => {
+		// Slot codes: 3 glass, 4 body, 5 accent (core/city/slots SLOTS); the middle vertex is a lit lamp.
+		const opaque = [0.5, 0.5, 0.5, 1, 0.5, 0.5, 0.5, 1, 0.5, 0.5, 0.5, 1];
+		expect([...paintTags('rivercars/taxi', opaque, [4, 0, 5, 0, 3, 0], 3)!]).toEqual([
+			BARE_TAG,
+			BARE_TAG,
+			0
+		]);
+		expect([...paintTags('rivercars/classic', opaque, [4, 0, 5, 0, 3, 0], 3)!]).toEqual([
+			1,
+			BARE_TAG,
+			0
+		]);
+		expect([...paintTags('rivercars/classic', colours, [4, 0, 5, 0, 3, 0], 3)!]).toEqual([
+			1,
+			LAMP_TAG,
+			0
+		]);
 	});
 
 	it('tints nothing of any kit that names no tinted slot: every kit today but the cars and the relief', () => {

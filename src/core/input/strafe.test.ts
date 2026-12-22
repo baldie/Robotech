@@ -33,7 +33,7 @@ describe('strafing on the ground (#657)', () => {
 		expect(padGround({ leftX: 0, rightX: 0.8, shoulders: 1 }).turn).toBe(1);
 	});
 
-	it('strafes on the first finger and turns on the second (drag); tilt only turns', () => {
+	it('strafes on the left thumb and turns on the right (drag); tilt only turns', () => {
 		expect(touchGround({ tilt: false, steerX: 0.6, leverX: -0.4 })).toEqual({
 			turn: -0.4,
 			strafe: 0.6

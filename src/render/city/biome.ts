@@ -75,9 +75,8 @@ import { createEvacuationView } from './evacuationView';
 import { createBillboardView } from './billboardView';
 import { missMacross } from '../../core/city/billboard';
 import { createCityProps } from './props';
+import { pickSignalsRunning } from '../../core/city/signals';
 import { createShadowRig } from './shadowRig';
-import { pickCelShadows } from './shadowLook';
-import { pickGlints, pickInkDepth } from './sheen';
 import { dimUnderCover, setCover } from './cover';
 import { coveredSpaces } from '../../core/city/covered';
 import type { InteriorDebug } from './interiorDebug';
@@ -102,6 +101,8 @@ import { pickCeilingDust } from '../../core/onfoot/ceilingDust';
 import { createCeilingDustView, type CeilingDustView } from './ceilingDustView';
 import { isLantern, pickLanterns } from '../../core/city/lanterns';
 import { createLanternView, type LanternView } from './lanternView';
+import { createCarHopView, type CarHopView } from './carHopView';
+import { pickCarHop } from '../../core/city/carHop';
 import { pickShelves } from '../../core/onfoot/shelfGoods';
 import { createShelfGoodsView, type ShelfGoodsView } from './shelfGoodsView';
 import { prefersReducedMotion } from '../motes';
@@ -144,12 +145,7 @@ import { cassetteSites, type CassetteSites, type Shop } from '../../core/cassett
 import type { Cassette } from '../../core/cassette/cassette';
 import { CASSETTE_TRIANGLES, createCassetteView, type CassetteView } from './cassetteView';
 import { pickDeadRadio } from '../../core/cassette/deadRadio';
-import {
-	boomboxesMarked,
-	cassetteEnabled,
-	pickBoomboxRadar,
-	type BoomboxRadar
-} from '../../core/cassette/cassette';
+import { boomboxesMarked, cassetteEnabled } from '../../core/cassette/cassette';
 import { pickShopBoards, shopBoards, type ShopBoard } from '../../core/cassette/boards';
 import { createShopBoards, type ShopBoardsView } from './shopBoards';
 import { depotsOf, pickRepair, type Depot } from '../../core/depot/depots';
@@ -308,6 +304,11 @@ export interface CityBiome {
 	 */
 	readonly lanterns: LanternView | null;
 	/**
+	 * Car hop (#2404, Experimental `?carhop=on`, off by default): every mecha
+	 * footfall makes the parked cars near it hop on their springs. Null when off.
+	 */
+	readonly carHop: CarHopView | null;
+	/**
 	 * Shelves that shake (#1061, standard since #1305): the shop units'
 	 * stocked shelves, whose goods every shake knocks off. Null with
 	 * `?shelves=off` or when the pilot cannot walk.
@@ -416,13 +417,12 @@ export function loadCityBiome(
 	// `?glassfix=off` (#933): the city's own glass ends (#1980), on every material made with its look.
 	// Ceiling light shafts (#2248, standard): the height fog and the lights' glow on every
 	// material made with its look; the shafts themselves further down, not on low power.
-	// City outlines and Glass and metal glints (#2249, sheen.ts): Experimental, off by default.
+	// City outlines (#2249, sheen.ts): standard since #2414. Glints (#2415) are standard too.
 	const look: CityLook = {
 		...CITY_LOOK,
 		...(layout.openEnds ? { openEnds: true as const } : {}),
 		atmosphere: SHAFT_AIR,
-		...(pickInkDepth(search) ? { inkDepth: true as const } : {}),
-		...(pickGlints(search) ? { glints: true as const } : {})
+		inkDepth: true
 	};
 	// Under a roof, out of the sun (#1085): every material made from here on takes the city's covered spaces.
 	const covered = coveredSpaces(layout);
@@ -437,8 +437,7 @@ export function loadCityBiome(
 		pickShopBoards(search),
 		pickDeadRadio(search),
 		// Where held Zentraedi may stand (#786) and the roofs, from the sim side (core/city/simFoot).
-		sim,
-		pickBoomboxRadar(search)
+		sim
 	);
 	// The UN Spacy depots (#446): where they stand; their fittings built when a run asks.
 	const masts = pickDepotMast(search);
@@ -447,8 +446,7 @@ export function loadCityBiome(
 		? createShadowRig(scene, layout, {
 				lowPower,
 				look,
-				masts,
-				cel: pickCelShadows(search)
+				masts
 			})
 		: null;
 	// City breakables (#224): whether the street's props break. They are instances
@@ -480,9 +478,12 @@ export function loadCityBiome(
 	// Alleys and building backs (#1216): standard (David's verdict on #1252). Drawn only,
 	// walked through, so the sim holds none of it.
 	const alleyProps = alleyPlacements(alleysIn(sim.world, { lowPower }));
+	// Signals still running (#2406, Experimental, off by default): drawn by the breakables' clock.
+	const signalsOn = pickSignalsRunning(search);
 	const props = createCityProps(scene, layout, {
 		lowPower,
 		look,
+		signals: signalsOn,
 		// The evacuation's jam cars (#336), what the shops left on the pavements (#1212), and
 		// the UN Spacy's checkpoints at the road exits (#1211): drawn (and broken) as props.
 		// And the alleys' bins, bags, meters and stains (#1216): drawn only, laid round the world.
@@ -581,6 +582,7 @@ export function loadCityBiome(
 		? createBreakablesKit(props, {
 				lowPower,
 				alarms: pickCarAlarm(search),
+				signals: signalsOn,
 				// One car in four has one (#1327), fixed per car by the city's seed.
 				seed,
 				blast: carFires,
@@ -701,6 +703,16 @@ export function loadCityBiome(
 		? createLanternView(props, layout, {
 				on: pickLanterns(search, prefersReducedMotion()),
 				fallen: ruins ? (id) => ruins.health(id).stage === 'fallen' : undefined
+			})
+		: null;
+	// Car hop (#2404, Experimental): whole parked cars hop under a mecha's feet; a dented,
+	// burning, blown, driven or carried one (the breakables clear a moved car) stays put.
+	const carHop = pickCarHop(search)
+		? createCarHopView(props, {
+				still: (p) =>
+					!gone.has(p) &&
+					(!breakables ||
+						(!breakables.isDown(p) && !breakables.isCleared(p) && !breakables.isBurning(p)))
 			})
 		: null;
 	// Drivable cars (#810, standard since #1385; `?drive=off` the kill switch): by id, as the
@@ -830,6 +842,7 @@ export function loadCityBiome(
 		ceilingDust,
 		ceilingLights,
 		lanterns,
+		carHop,
 		shelfGoods,
 		// Where each run's supplies lie and the spare's bays (#835 slice 5, core/city/simSupplies):
 		// asked of the sim side, as a server's rules ask it.
@@ -928,9 +941,7 @@ function cassetteKit(
 	/** The dead radio (#787): false is `?deadradio=off`. */
 	deadRadio: boolean,
 	/** The city's sim side: its roofs and where held Zentraedi stand (#786), core/city/simFoot. */
-	sim: CitySim,
-	/** When the boomboxes are marked (#2312): `?boomboxradar=always` is #690's from the start. */
-	boomboxRadar: BoomboxRadar
+	sim: CitySim
 ): CityBiome['cassette'] {
 	let sites: CassetteSites | null | undefined;
 	let view: CassetteView | null | undefined;
@@ -970,7 +981,7 @@ function cassetteKit(
 				c.phase === 'shelf' && c.stores[i]?.disc ? [target(`cassette.tape.${i}`, shop)] : []
 			);
 			// The boomboxes only once a disc is in hand (#2312): one errand at a time.
-			const stereos = boomboxesMarked(c.phase, boomboxRadar)
+			const stereos = boomboxesMarked(c.phase)
 				? s.stereos.flatMap((shop, j) =>
 						c.stereos[j]?.standing ? [target(`cassette.stereo.${j}`, shop, 'stereo')] : []
 					)

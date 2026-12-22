@@ -1,28 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { pickCelShadows, shadowTone } from './shadowLook';
+import { shadowTone } from './shadowLook';
 import { CITY_LOOK } from './looks';
 import { SHADOW_DECL, SHADOW_UNIFORMS } from './shadowShader';
 
 describe('shadow look (#2247)', () => {
-	it('ships the cel blue tint (David on #2247), cel shadows off by default', () => {
-		expect(pickCelShadows('')).toBe(false);
-		expect(pickCelShadows('?celshadows=on')).toBe(true);
+	it('ships the cel blue tint (David on #2247) and the darker cel tone (#2414)', () => {
 		const band = CITY_LOOK.bands[1];
-		expect(shadowTone(false, band)).toEqual([0.78, 0.76, 1.16, band * 0.86]);
+		expect(shadowTone(band)).toEqual([0.78, 0.76, 1.16, band * 0.86 * 0.82]);
 	});
 
 	it("is bluer than #334's pale tone, and never goes black (#87)", () => {
 		const band = CITY_LOOK.bands[1];
-		const blue = shadowTone(false, band);
-		expect(blue[2] - blue[0]).toBeGreaterThan(1.06 - 0.88);
-		const t = shadowTone(true, band);
-		expect(t[3]).toBeLessThan(blue[3]);
+		const t = shadowTone(band);
+		expect(t[2] - t[0]).toBeGreaterThan(1.06 - 0.88);
 		expect(t[3]).toBeGreaterThan(0.4);
 		expect(Math.min(t[0], t[1], t[2]) * t[3]).toBeGreaterThan(0.25);
 	});
 
-	it('the cel compare is a uniform branch, not a new shader', () => {
-		expect(SHADOW_UNIFORMS).toContain('shadowCel');
-		expect(SHADOW_DECL).toContain('shadowCel > 0.5');
+	it('one hard compare a texel, no branch and no uniform for it', () => {
+		expect(SHADOW_UNIFORMS).not.toContain('shadowCel');
+		expect(SHADOW_DECL).not.toContain('shadowCel');
 	});
 });

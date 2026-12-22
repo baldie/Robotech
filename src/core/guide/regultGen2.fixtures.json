@@ -1,0 +1,446 @@
+{
+	"schema": "regult-gen2/obs-v1",
+	"candidate": "gen2-outcome-label-30-s1",
+	"note": "Regult Gen 2 observation fixtures (#2133) for #2100. givesUp is the candidate table; netGivesUp the trained network before export (rows with training support only).",
+	"netGivesUp": {
+		"0": false,
+		"4": false,
+		"5": true,
+		"6": true,
+		"7": true
+	},
+	"cases": [
+		{
+			"obs": {
+				"lost": 0,
+				"age": 0,
+				"seen": false,
+				"shot": false,
+				"retreating": false
+			},
+			"row": -1,
+			"legal": false,
+			"givesUp": false
+		},
+		{
+			"obs": {
+				"lost": 0,
+				"age": 0,
+				"seen": true,
+				"shot": false,
+				"retreating": false
+			},
+			"row": -1,
+			"legal": false,
+			"givesUp": false
+		},
+		{
+			"obs": {
+				"lost": 0,
+				"age": 0,
+				"seen": false,
+				"shot": true,
+				"retreating": false
+			},
+			"row": -1,
+			"legal": false,
+			"givesUp": false
+		},
+		{
+			"obs": {
+				"lost": 0,
+				"age": 0,
+				"seen": false,
+				"shot": false,
+				"retreating": true
+			},
+			"row": -1,
+			"legal": false,
+			"givesUp": false
+		},
+		{
+			"obs": {
+				"lost": 1,
+				"age": 0,
+				"seen": false,
+				"shot": false,
+				"retreating": false
+			},
+			"row": 0,
+			"legal": true,
+			"givesUp": false
+		},
+		{
+			"obs": {
+				"lost": 1,
+				"age": 0,
+				"seen": true,
+				"shot": false,
+				"retreating": false
+			},
+			"row": 0,
+			"legal": false,
+			"givesUp": false
+		},
+		{
+			"obs": {
+				"lost": 1,
+				"age": 0,
+				"seen": false,
+				"shot": true,
+				"retreating": false
+			},
+			"row": 0,
+			"legal": false,
+			"givesUp": false
+		},
+		{
+			"obs": {
+				"lost": 1,
+				"age": 0,
+				"seen": false,
+				"shot": false,
+				"retreating": true
+			},
+			"row": 0,
+			"legal": false,
+			"givesUp": false
+		},
+		{
+			"obs": {
+				"lost": 1,
+				"age": 1,
+				"seen": false,
+				"shot": false,
+				"retreating": false
+			},
+			"row": 1,
+			"legal": true,
+			"givesUp": false
+		},
+		{
+			"obs": {
+				"lost": 1,
+				"age": 1,
+				"seen": true,
+				"shot": false,
+				"retreating": false
+			},
+			"row": 1,
+			"legal": false,
+			"givesUp": false
+		},
+		{
+			"obs": {
+				"lost": 1,
+				"age": 1,
+				"seen": false,
+				"shot": true,
+				"retreating": false
+			},
+			"row": 1,
+			"legal": false,
+			"givesUp": false
+		},
+		{
+			"obs": {
+				"lost": 1,
+				"age": 1,
+				"seen": false,
+				"shot": false,
+				"retreating": true
+			},
+			"row": 1,
+			"legal": false,
+			"givesUp": false
+		},
+		{
+			"obs": {
+				"lost": 1,
+				"age": 2,
+				"seen": false,
+				"shot": false,
+				"retreating": false
+			},
+			"row": 2,
+			"legal": true,
+			"givesUp": false
+		},
+		{
+			"obs": {
+				"lost": 1,
+				"age": 2,
+				"seen": true,
+				"shot": false,
+				"retreating": false
+			},
+			"row": 2,
+			"legal": false,
+			"givesUp": false
+		},
+		{
+			"obs": {
+				"lost": 1,
+				"age": 2,
+				"seen": false,
+				"shot": true,
+				"retreating": false
+			},
+			"row": 2,
+			"legal": false,
+			"givesUp": false
+		},
+		{
+			"obs": {
+				"lost": 1,
+				"age": 2,
+				"seen": false,
+				"shot": false,
+				"retreating": true
+			},
+			"row": 2,
+			"legal": false,
+			"givesUp": false
+		},
+		{
+			"obs": {
+				"lost": 1,
+				"age": 3,
+				"seen": false,
+				"shot": false,
+				"retreating": false
+			},
+			"row": 3,
+			"legal": true,
+			"givesUp": false
+		},
+		{
+			"obs": {
+				"lost": 1,
+				"age": 3,
+				"seen": true,
+				"shot": false,
+				"retreating": false
+			},
+			"row": 3,
+			"legal": false,
+			"givesUp": false
+		},
+		{
+			"obs": {
+				"lost": 1,
+				"age": 3,
+				"seen": false,
+				"shot": true,
+				"retreating": false
+			},
+			"row": 3,
+			"legal": false,
+			"givesUp": false
+		},
+		{
+			"obs": {
+				"lost": 1,
+				"age": 3,
+				"seen": false,
+				"shot": false,
+				"retreating": true
+			},
+			"row": 3,
+			"legal": false,
+			"givesUp": false
+		},
+		{
+			"obs": {
+				"lost": 2,
+				"age": 0,
+				"seen": false,
+				"shot": false,
+				"retreating": false
+			},
+			"row": 4,
+			"legal": true,
+			"givesUp": false
+		},
+		{
+			"obs": {
+				"lost": 2,
+				"age": 0,
+				"seen": true,
+				"shot": false,
+				"retreating": false
+			},
+			"row": 4,
+			"legal": false,
+			"givesUp": false
+		},
+		{
+			"obs": {
+				"lost": 2,
+				"age": 0,
+				"seen": false,
+				"shot": true,
+				"retreating": false
+			},
+			"row": 4,
+			"legal": false,
+			"givesUp": false
+		},
+		{
+			"obs": {
+				"lost": 2,
+				"age": 0,
+				"seen": false,
+				"shot": false,
+				"retreating": true
+			},
+			"row": 4,
+			"legal": false,
+			"givesUp": false
+		},
+		{
+			"obs": {
+				"lost": 2,
+				"age": 1,
+				"seen": false,
+				"shot": false,
+				"retreating": false
+			},
+			"row": 5,
+			"legal": true,
+			"givesUp": true
+		},
+		{
+			"obs": {
+				"lost": 2,
+				"age": 1,
+				"seen": true,
+				"shot": false,
+				"retreating": false
+			},
+			"row": 5,
+			"legal": false,
+			"givesUp": false
+		},
+		{
+			"obs": {
+				"lost": 2,
+				"age": 1,
+				"seen": false,
+				"shot": true,
+				"retreating": false
+			},
+			"row": 5,
+			"legal": false,
+			"givesUp": false
+		},
+		{
+			"obs": {
+				"lost": 2,
+				"age": 1,
+				"seen": false,
+				"shot": false,
+				"retreating": true
+			},
+			"row": 5,
+			"legal": false,
+			"givesUp": false
+		},
+		{
+			"obs": {
+				"lost": 2,
+				"age": 2,
+				"seen": false,
+				"shot": false,
+				"retreating": false
+			},
+			"row": 6,
+			"legal": true,
+			"givesUp": true
+		},
+		{
+			"obs": {
+				"lost": 2,
+				"age": 2,
+				"seen": true,
+				"shot": false,
+				"retreating": false
+			},
+			"row": 6,
+			"legal": false,
+			"givesUp": false
+		},
+		{
+			"obs": {
+				"lost": 2,
+				"age": 2,
+				"seen": false,
+				"shot": true,
+				"retreating": false
+			},
+			"row": 6,
+			"legal": false,
+			"givesUp": false
+		},
+		{
+			"obs": {
+				"lost": 2,
+				"age": 2,
+				"seen": false,
+				"shot": false,
+				"retreating": true
+			},
+			"row": 6,
+			"legal": false,
+			"givesUp": false
+		},
+		{
+			"obs": {
+				"lost": 2,
+				"age": 3,
+				"seen": false,
+				"shot": false,
+				"retreating": false
+			},
+			"row": 7,
+			"legal": true,
+			"givesUp": true
+		},
+		{
+			"obs": {
+				"lost": 2,
+				"age": 3,
+				"seen": true,
+				"shot": false,
+				"retreating": false
+			},
+			"row": 7,
+			"legal": false,
+			"givesUp": false
+		},
+		{
+			"obs": {
+				"lost": 2,
+				"age": 3,
+				"seen": false,
+				"shot": true,
+				"retreating": false
+			},
+			"row": 7,
+			"legal": false,
+			"givesUp": false
+		},
+		{
+			"obs": {
+				"lost": 2,
+				"age": 3,
+				"seen": false,
+				"shot": false,
+				"retreating": true
+			},
+			"row": 7,
+			"legal": false,
+			"givesUp": false
+		}
+	]
+}

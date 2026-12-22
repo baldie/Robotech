@@ -86,7 +86,7 @@ describe('controlRows (#128)', () => {
 		expect(controlRows('drag', false)[1]!.pad).toBe('Left stick forward / back');
 		expect(controlRows('drag', true)[1]!.pad).toBe('Left stick back / forward');
 		expect(controlRows('tilt', false)[0]!.touch).toBe('Tilt left / right');
-		expect(controlRows('drag', false)[0]!.touch).toBe('Drag left / right');
+		expect(controlRows('drag', false)[0]!.touch).toBe('Right thumb left / right');
 	});
 });
 

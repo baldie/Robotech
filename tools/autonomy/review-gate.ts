@@ -10,7 +10,8 @@
 // The record is a commit status named `review` on the PR's head commit, set
 // by the reviewer (tools/autonomy/review-brief.md): `success` passes,
 // `failure` (or `error`) is changes requested, `pending` is a review under
-// way. A status belongs to one commit, so a new push needs a new review. Only
+// way. A status belongs to one commit, so a new push needs a new review
+// (a clean main refresh carries the Pass: see planCarry below, #2438). Only
 // statuses from David's account (a cloud reviewer posts as `baldie`, #1064)
 // or the Robotech Runner app count. Why a status and not a native review:
 // GitHub will not let `baldie` approve a PR `baldie` opened, and every cloud
@@ -167,5 +168,186 @@ export function reviewAllows(gate: ReviewGate): { ok: boolean; reason: string } 
 			return { ok: false, reason: `waiting for review (${why})` };
 		default:
 			return { ok: false, reason: `review status unreadable, holding (${why})` };
+	}
+}
+
+// --- Carrying a Pass across a clean main refresh (#2438, #1890 A) ----------
+//
+// David decided on #1890 (A) that a PR keeps its review when it only took in
+// main's changes. A status belongs to one commit, so the sweep's refresh merge
+// would otherwise drop the Pass. The sweep (merge-sweep.ts) may copy a trusted
+// Pass to a new head, naming the passed SHA, only when every one of these
+// holds, and holds back on any doubt (a read that fails, a diff too big to
+// compare):
+//
+//   - the head has no review status of its own;
+//   - walking first parents back from the head, every commit until the passed
+//     one is a merge the refresh made (`Merge main (<sha7>) into <ref>
+//     (pr:refresh, #1189)` or `Merge origin/main into …`), with exactly two
+//     parents, its second parent on main (and the one its message names), and
+//     no "Resolved without a builder" note (a baseline or append-only file
+//     taken from one side is a resolution);
+//   - the nearest trusted review status on that walk is a Pass (a Changes
+//     requested or pending one stops it), at most CARRY_MAX_MERGES back;
+//   - the PR's own diff against main (`main...<sha>`) is the same at both
+//     heads, and not empty: the same files and statuses, and the same patches
+//     (changed and context lines; only the hunks' line numbers may move, as
+//     with `git patch-id`). A file with no patch (a binary such as a baseline
+//     PNG, or one too large to show) must have the same blob at both heads.
+//
+// A re-accepted baseline or any new edit is a commit that is not such a merge,
+// and a hand-resolved conflict is either a merge without the refresh's message
+// or a merge that changed the PR's diff. CI on the new head is still required:
+// the sweep reads the review gate only for a PR whose `ci` and `visual` are
+// green on that head.
+
+/** How many refresh merges a Pass may be carried across in one walk. */
+export const CARRY_MAX_MERGES = 6;
+
+/** The first line of a merge the refresh (refresh-merge.ts) commits. */
+const REFRESH_MERGE =
+	/^Merge (?:main \(([0-9a-f]{7,40})\)|origin\/main) into [\w./-]+ \(pr:refresh, #1189\)$/;
+/** The note the refresh adds when it resolved a file without a builder. */
+const RESOLVED_NOTE = /^Resolved without a builder:/m;
+
+export interface CarryCommit {
+	sha: string;
+	parents: string[];
+	message: string;
+}
+
+/**
+ * Why `c` is not a clean main-only refresh merge, or null when it is.
+ * `secondParentInMain` says whether its second parent is on main.
+ */
+export function notCleanRefresh(c: CarryCommit, secondParentInMain: boolean): string | null {
+	if (c.parents.length < 2) return 'a commit, not a merge';
+	if (c.parents.length > 2) return 'an octopus merge';
+	const first = c.message.split('\n', 1)[0]!.trim();
+	const m = REFRESH_MERGE.exec(first);
+	if (!m) return 'a merge the refresh did not make';
+	if (m[1] && !c.parents[1]!.toLowerCase().startsWith(m[1].toLowerCase())) {
+		return `its message names main ${m[1]}, not its parent ${c.parents[1]!.slice(0, 7)}`;
+	}
+	if (RESOLVED_NOTE.test(c.message)) return 'a merge with files resolved without a builder';
+	if (!secondParentInMain) return 'a merge of something not on main';
+	return null;
+}
+
+export interface PrDiffFile {
+	filename: string;
+	previousFilename?: string | null;
+	status: string;
+	/** The file's blob at the head; null when GitHub did not say. */
+	blobSha: string | null;
+	/** Absent for binaries and patches too large to show. */
+	patch?: string | null;
+}
+
+export interface PrDiff {
+	files: PrDiffFile[];
+	/** False when GitHub cut the file list short (300 files). */
+	complete: boolean;
+}
+
+/** Why the PR's own diff differs between two heads, or null when it is the same. */
+export function prDiffChange(before: PrDiff, after: PrDiff): string | null {
+	if (!before.complete || !after.complete) return 'a diff too large to compare';
+	if (before.files.length === 0 || after.files.length === 0) return 'an empty diff';
+	const key = (f: PrDiffFile) => f.filename;
+	const a = [...before.files].sort((x, y) => key(x).localeCompare(key(y)));
+	const b = [...after.files].sort((x, y) => key(x).localeCompare(key(y)));
+	if (a.length !== b.length) return `${a.length} changed files became ${b.length}`;
+	for (let i = 0; i < a.length; i++) {
+		const x = a[i]!;
+		const y = b[i]!;
+		if (x.filename !== y.filename) return `changed files differ (${x.filename}, ${y.filename})`;
+		if ((x.previousFilename ?? null) !== (y.previousFilename ?? null) || x.status !== y.status) {
+			return `${x.filename} changed differently`;
+		}
+		const px = x.patch ?? null;
+		const py = y.patch ?? null;
+		if (px !== null && py !== null) {
+			if (hunks(px) !== hunks(py)) return `${x.filename} has a different patch`;
+			continue;
+		}
+		if (px !== null || py !== null) return `${x.filename} has a patch at only one head`;
+		// No patch (a binary, or too large to show): the file itself must match.
+		if (x.blobSha === null || y.blobSha === null) return `${x.filename} has no blob to compare`;
+		if (x.blobSha !== y.blobSha) return `${x.filename} differs`;
+	}
+	return null;
+}
+
+/**
+ * A patch without its hunks' line numbers, as `git patch-id` sees it: the
+ * same changed and context lines, moved by main's edits elsewhere in the file.
+ */
+export function hunks(patch: string): string {
+	return patch.replace(/^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@/gm, '@@ @@');
+}
+
+/** The reads a carry needs, all against one main head. */
+export interface CarryDeps {
+	commit(sha: string): Promise<CarryCommit>;
+	reviewStatuses(sha: string): Promise<ReviewStatus[]>;
+	/** Whether `sha` is main's head or one of its ancestors. */
+	inMain(sha: string): Promise<boolean>;
+	/** The PR's own diff at `sha`: from its merge base with main to `sha`. */
+	prDiff(sha: string): Promise<PrDiff>;
+}
+
+export type CarryPlan =
+	| { carry: false; reason: string }
+	| {
+			carry: true;
+			/** The passed head the Pass is carried from. */
+			from: string;
+			source: ReviewStatus;
+			/** The refresh merges it is carried across, newest first. */
+			merges: string[];
+			description: string;
+	  };
+
+/**
+ * Whether the trusted Pass on an earlier head carries to `headSha`. Never
+ * throws: a read that fails is a refusal, so the PR waits for a fresh review.
+ */
+export async function planCarry(deps: CarryDeps, headSha: string): Promise<CarryPlan> {
+	const no = (reason: string): CarryPlan => ({ carry: false, reason });
+	try {
+		const own = latestReview(await deps.reviewStatuses(headSha), headSha);
+		if (own) return no(`the head has its own review (${own.state})`);
+		const merges: string[] = [];
+		let sha = headSha;
+		for (let i = 0; i < CARRY_MAX_MERGES; i++) {
+			const c = await deps.commit(sha);
+			const onMain = c.parents.length === 2 ? await deps.inMain(c.parents[1]!) : false;
+			const why = notCleanRefresh(c, onMain);
+			if (why) return no(`${sha.slice(0, 7)} is ${why}`);
+			merges.push(sha);
+			const prev = c.parents[0]!;
+			const review = latestReview(await deps.reviewStatuses(prev), prev);
+			if (!review) {
+				sha = prev;
+				continue;
+			}
+			if (review.state !== 'success') {
+				return no(`the review on ${prev.slice(0, 7)} is ${review.state}`);
+			}
+			const change = prDiffChange(await deps.prDiff(prev), await deps.prDiff(headSha));
+			if (change) return no(`the PR's diff changed since ${prev.slice(0, 7)}: ${change}`);
+			const n = merges.length;
+			return {
+				carry: true,
+				from: prev,
+				source: review,
+				merges,
+				description: `Pass carried from ${prev.slice(0, 7)}: ${n} main-only merge${n === 1 ? '' : 's'}, same diff (#2438)`
+			};
+		}
+		return no(`no review within ${CARRY_MAX_MERGES} refresh merges`);
+	} catch (e) {
+		return no(`could not check, ${(e as Error).message}`);
 	}
 }
