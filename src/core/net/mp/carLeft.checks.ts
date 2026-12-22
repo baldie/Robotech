@@ -136,24 +136,29 @@ export function struckUnheard(pages: () => Pages, pipes: SimOptions, gaps: reado
 		return s.a.struck ? null : { s, hit: { ...car, health: 1 } };
 	};
 
-	it.each(gaps)('counts on both pages, the driver out %i ticks after their Use', (gap) => {
-		const lost: string[] = [];
-		let after = 0;
-		for (; after < 90; after++) {
-			const now = struck(gap, after);
-			if (!now) break;
-			const { s, hit } = now;
-			// Past the longest a passenger's word is held back (2 s).
-			const most = worst(s, 0, hit, 150);
-			const [a, b] = [off(s, 0, hit), off(s, 1, hit)];
-			const far = Math.max(most.place, a.place, b.place);
-			if (most.health || a.health || b.health || far >= 0.003)
-				lost.push(`${after}: a ${most.health}/${a.health}, b ${b.health}, ${far.toFixed(3)} m`);
-			expect(s.b.run.drive).toMatchObject({ seat: 'passenger' });
-		}
-		// The page does hear of them, and not at once: some ticks were tried.
-		expect(after).toBeGreaterThan(0);
-		expect(after).toBeLessThan(90);
-		expect(lost).toEqual([]);
-	});
+	it.each(gaps)(
+		'counts on both pages, the driver out %i ticks after their Use',
+		(gap) => {
+			const lost: string[] = [];
+			let after = 0;
+			for (; after < 90; after++) {
+				const now = struck(gap, after);
+				if (!now) break;
+				const { s, hit } = now;
+				// Past the longest a passenger's word is held back (2 s).
+				const most = worst(s, 0, hit, 150);
+				const [a, b] = [off(s, 0, hit), off(s, 1, hit)];
+				const far = Math.max(most.place, a.place, b.place);
+				if (most.health || a.health || b.health || far >= 0.003)
+					lost.push(`${after}: a ${most.health}/${a.health}, b ${b.health}, ${far.toFixed(3)} m`);
+				expect(s.b.run.drive).toMatchObject({ seat: 'passenger' });
+			}
+			// The page does hear of them, and not at once: some ticks were tried.
+			expect(after).toBeGreaterThan(0);
+			expect(after).toBeLessThan(90);
+			expect(lost).toEqual([]);
+			// A run a tick: up to 18 s of them on a slow pipe.
+		},
+		60_000
+	);
 }

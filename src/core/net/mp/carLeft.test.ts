@@ -183,8 +183,8 @@ describe('the car its driver leaves with a passenger in it (#2552)', () => {
 		const [{ rev } = { rev: -1 }] = cars.down(3);
 		for (const seat of [1, 2]) cars.down(seat);
 		cars.pose(2, pose(3, 10, ride('passenger', 2)));
-		const { seat: _, ...as } = ride('driver', 1);
-		return { cars, hit: { ...as, x: 10, y: 0, z: 0, heading: 0, rev } };
+		const place = { x: 10, y: 0, z: 0, heading: 0, pitch: 0, roll: 0, lift: 0 };
+		return { cars, hit: { key: 7, ...place, health: 1, dead: false, blown: false, rev } };
 	};
 
 	it.each([1, 3])(
