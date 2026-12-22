@@ -192,4 +192,34 @@ describe('no hop at liftoff (#2507)', () => {
 			const at = { x: 0, z: 25, psi: 0, speed, taxi: true };
 			expectSmooth(takeOff(onItsWheels(rules, at), rules, { throttle: 0.6 }));
 		});
+
+	// Its tail swings down onto the edge as the pilot pulls up over it (review of #2615).
+	for (const pitch of [1, 0.5])
+		it(`off a roof's edge with the stick ${pitch} back: no hit, no jump forward, at any speed or place`, () => {
+			const rules = cityOn([street, roof(30)]);
+			const hits: string[] = [];
+			let jump = 0;
+			for (let speed = 12; speed <= 68; speed += 4)
+				for (let z = 20; z < 28; z++) {
+					let run = onItsWheels(rules, { x: 0, z, psi: 0, speed, taxi: true });
+					const input: RunInput = {
+						launch: () => false,
+						intent: () => ({ pitch, yaw: 0, roll: 0, throttle: 0.6, boost: false })
+					};
+					for (let i = 0; i < 90; i++) {
+						const was = run;
+						const s = stepRun(run, input, rules);
+						run = s.run;
+						if (s.hit) hits.push(`${speed} m/s from ${z}`);
+						const went = run.craft.position.z - was.craft.position.z;
+						jump = Math.max(
+							jump,
+							went - (Math.max(was.craft.speed, run.craft.speed) * STEP_MS) / 1000
+						);
+						if (was.wheels == null && s.landing?.touchdown) break;
+					}
+				}
+			expect(hits).toEqual([]);
+			expect(jump, 'the furthest a step went past its own speed, m').toBeLessThan(0.1);
+		});
 });
