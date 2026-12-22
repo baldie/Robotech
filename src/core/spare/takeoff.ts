@@ -260,6 +260,17 @@ export function wheelHeight(orientation: Quat): number {
 }
 
 /**
+ * How far (m) the hull's balls (fitted a little loose) reach below the ground a
+ * craft on its wheels stands on: 0.25 level, none from the nose fully up.
+ */
+export function hullUnderWheels(orientation: Quat): number {
+	return Math.max(
+		0,
+		hullReach(Math.min(FULL_PITCH, noseUp(orientation))) - wheelHeight(orientation)
+	);
+}
+
+/**
  * The craft at `x`, `z` on its wheels, on heading `psi`, its nose a step
  * nearer fully `up` or level, the pivot rising or sinking with it.
  */

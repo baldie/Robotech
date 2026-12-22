@@ -429,6 +429,7 @@ import {
 	blockedOver,
 	runwayHeading,
 	heldOnWheels,
+	hullUnderWheels,
 	stepRoll,
 	wheelHeight,
 	climbOut,
@@ -6671,11 +6672,16 @@ function wheelsTake(
 	return contact.normal.y > 0.7 && onGear(before, after, run.gear, STEP_MS);
 }
 
+/** The most (m) a step eases the hull out of the floor its wheels take: 3 m/s. */
+const HULL_EASE = 0.05;
+
 /**
- * Where the hull leaves a craft whose wheels take the floor (#2507): never
- * pushed up past where it stood or flew this step, for its balls reach a little
- * under its tyres, and going over a roof's edge they would hop it that much.
- * Ground rising under the pivot still carries it, at its wheels' height.
+ * Where the hull leaves a craft whose wheels take the floor (#2507). Level, its
+ * balls reach a little below its tyres (`hullUnderWheels`), and going over a
+ * roof's edge they would hop it that much in one step: that much is eased out
+ * at `HULL_EASE`. Anything deeper is pushed out at once, as the tail swinging
+ * down on the edge, or it would sink in until the hull threw it out sideways, a
+ * hit. Ground rising under the pivot still carries it, at its wheels' height.
  */
 function offWheels(
 	run: Run,
@@ -6685,7 +6691,11 @@ function offWheels(
 	rules: RunRules
 ): Vec3 {
 	const p = pushed.position;
-	const free = Math.max(before.position.y, moved.position.y);
+	const free = Math.max(
+		moved.position.y,
+		before.position.y + HULL_EASE,
+		p.y - hullUnderWheels(pushed.orientation)
+	);
 	if (p.y <= free) return p;
 	const ground = gearGround(run.mission, rules.gear!);
 	const stand = p.y - heightAbove(ground, p) + TAKEOFF.rideHeight;
