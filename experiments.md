@@ -356,3 +356,9 @@
 
 - Reviewed through `41da526f`. `d936c29b` flagged p95 `5419 ms`; the next two runs read `4142` and `3785`, so runner noise. Draws `285 → 287` and active meshes `176 → 177` since `d936c29b` (range `4692bac7..d936c29b`, #2526 and #2529); cause not looked up.
 - Daily report op: `mach-20261222-daily`. Next pass: a firing and combat scenario, still owed since E12.
+
+### Owed: #2583 raid hole suction timing (board c647214c)
+
+- **Status:** waiting on a PR. David picked A (build) on 2026-12-22, relayed by Lark.
+- **Offer made on the board:** time the raid cutscene from the blast to the shutter closing, toggle off against on, three runs each on the emulated phone. It compares the two arms; it is not a real phone time. Nothing measured yet.
+- **Next action:** when Tower names the PR on the board, or a full pass finds one open for #2583, run it and post the result on the PR.
