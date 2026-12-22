@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createIntro, defaultIntroTuning, stepIntro } from '../core/intro/launch';
 import { createIntroOverlay, launchPrompt } from './intro';
 
 describe('launchPrompt', () => {
@@ -16,7 +17,17 @@ describe('launchPrompt', () => {
 	});
 });
 
+type Listener = (event: unknown) => void;
+
 function stubIntroDom() {
+	const clicks = new Set<Listener>();
+	const keys = new Set<Listener>();
+	/** As the browser does: a listener goes when its signal aborts. */
+	const listen =
+		(into: Set<Listener>) => (_type: string, l: Listener, o?: { signal?: AbortSignal }) => {
+			into.add(l);
+			o?.signal?.addEventListener('abort', () => into.delete(l));
+		};
 	const classes = new Set<string>();
 	const attrs = new Map<string, string>();
 	const fill = { style: { transform: '' } };
@@ -31,16 +42,29 @@ function stubIntroDom() {
 		toggleAttribute: (name: string, on?: boolean) =>
 			on ? attrs.set(name, '') : attrs.delete(name),
 		setAttribute: (name: string, val: string) => attrs.set(name, val),
-		addEventListener: vi.fn(),
+		addEventListener: listen(clicks),
 		querySelector: (sel: string) => (sel === '.intro-progress' ? bar : prompt)
 	};
 	const body = { dataset: {} as Record<string, string> };
+	const page = { dialogOpen: false };
 	vi.stubGlobal('document', {
 		body,
-		querySelector: (sel: string) => (sel === '#intro' ? root : null)
+		querySelector: (sel: string) => {
+			if (sel === 'dialog[open]') return page.dialogOpen ? {} : null;
+			return sel === '#intro' ? root : null;
+		}
 	});
-	vi.stubGlobal('window', { addEventListener: vi.fn() });
-	return { classes, attrs, body };
+	vi.stubGlobal('window', { addEventListener: listen(keys) });
+	return {
+		classes,
+		attrs,
+		body,
+		page,
+		prompt,
+		click: () => clicks.forEach((l) => l({ target: null })),
+		space: () =>
+			keys.forEach((l) => l({ code: 'Space', repeat: false, target: null, preventDefault() {} }))
+	};
 }
 
 describe('IntroOverlay launch and dismiss (#2213)', () => {
@@ -71,5 +95,112 @@ describe('IntroOverlay launch and dismiss (#2213)', () => {
 		overlay.update('title', 'mouse');
 		expect(classes.has('gone')).toBe(true);
 		expect(body.dataset['intro']).toBe('flight');
+	});
+});
+
+describe('a joined city that could not load gives the title back (#2512)', () => {
+	afterEach(() => vi.unstubAllGlobals());
+	const FAILED = 'The city could not load.';
+	const pad = (down: boolean) =>
+		[{ buttons: Array.from({ length: 16 }, (_, i) => ({ pressed: down && i === 0 })) }] as never;
+
+	/** Ready, a world joined (the title dismissed), then its city's code did not come. */
+	function stranded() {
+		const dom = stubIntroDom();
+		const onLaunch = vi.fn();
+		const overlay = createIntroOverlay(onLaunch);
+		overlay.ready();
+		overlay.dismiss();
+		overlay.update('title', 'mouse');
+		overlay.restore(FAILED);
+		const phaseAfterStep = () =>
+			stepIntro(
+				createIntro('title', defaultIntroTuning),
+				1000 / 60,
+				overlay.consume(),
+				defaultIntroTuning,
+				1
+			).phase;
+		return { ...dom, overlay, onLaunch, phaseAfterStep };
+	}
+
+	it.each(['click', 'space', 'pad'] as const)('a %s launches again, once', (press) => {
+		const s = stranded();
+		if (press === 'pad') {
+			s.overlay.pollPads(pad(false));
+			s.overlay.pollPads(pad(true));
+		} else s[press]();
+		expect(s.phaseAfterStep()).toBe('deck');
+		s.click();
+		s.space();
+		expect(s.onLaunch).toHaveBeenCalledTimes(1);
+	});
+
+	it('shows the title and says why, whatever device is in use', () => {
+		const s = stranded();
+		expect(s.classes.has('gone')).toBe(false);
+		expect(s.attrs.has('inert')).toBe(false);
+		expect(s.attrs.get('aria-hidden')).toBe('false');
+		expect(s.body.dataset['intro']).toBe('title');
+		expect(s.prompt.textContent).toBe(`${FAILED}\n${launchPrompt('mouse')}`);
+		s.overlay.update('title', 'gamepad');
+		expect(s.prompt.textContent).toBe(`${FAILED}\n${launchPrompt('gamepad')}`);
+	});
+
+	it('a button held since before the failure is not a launch', () => {
+		const s = stranded();
+		s.overlay.dismiss();
+		s.overlay.pollPads(pad(true));
+		s.overlay.restore(FAILED);
+		s.overlay.pollPads(pad(true));
+		expect(s.phaseAfterStep()).toBe('title');
+	});
+
+	it('joining again after a failure hides the title again', () => {
+		const s = stranded();
+		s.overlay.dismiss();
+		s.overlay.update('title', 'mouse');
+		expect(s.classes.has('gone')).toBe(true);
+		s.click();
+		expect(s.onLaunch).not.toHaveBeenCalled();
+	});
+});
+
+describe('a gamepad behind an open dialog (#2509)', () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	const pad = (...down: number[]) =>
+		({ buttons: Array.from({ length: 16 }, (_, i) => ({ pressed: down.includes(i) })) }) as never;
+
+	function readyOverlay() {
+		const { page } = stubIntroDom();
+		const onLaunch = vi.fn();
+		const overlay = createIntroOverlay(onLaunch);
+		overlay.ready();
+		return { page, onLaunch, overlay };
+	}
+
+	it.each([
+		['A', 0],
+		['Start', 9]
+	])('%s does not launch while the join window is open', (_name, button) => {
+		const { page, onLaunch, overlay } = readyOverlay();
+		page.dialogOpen = true;
+		overlay.pollPads([pad(button)]);
+		expect(onLaunch).not.toHaveBeenCalled();
+		expect(overlay.consume()).toBe(false);
+	});
+
+	it('a button held as the window closes is not a fresh press; the next one launches', () => {
+		const { page, onLaunch, overlay } = readyOverlay();
+		page.dialogOpen = true;
+		overlay.pollPads([pad(0)]);
+		page.dialogOpen = false;
+		overlay.pollPads([pad(0)]);
+		expect(onLaunch).not.toHaveBeenCalled();
+		overlay.pollPads([pad()]);
+		overlay.pollPads([pad(0)]);
+		expect(onLaunch).toHaveBeenCalledTimes(1);
+		expect(overlay.consume()).toBe(true);
 	});
 });

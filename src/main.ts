@@ -142,7 +142,7 @@ import { createGrazeFeedback } from './render/graze';
 import { createShieldBubble } from './render/shield';
 import { createFoeShieldView, type FoeShieldDraw } from './render/foeShields';
 import { pickFoeShields } from './core/combat/foeShield';
-import { barrierFor } from './render/barrier';
+import { barrierAllowed, barrierFor } from './render/barrier';
 import {
 	defaultShieldTuning,
 	oldShieldTuning,
@@ -1018,8 +1018,8 @@ if (overlay) {
 		: mpServerUrl(import.meta.env.PROD);
 	if (introRoot) {
 		void import('./ui/mp/titleJoin')
-			.then(({ mountTitleJoin, leaveWorld }) => {
-				mountTitleJoin({
+			.then(({ mountTitleJoin, leaveWorld, abandonJoin }) => {
+				const title: Parameters<typeof mountTitleJoin>[0] = {
 					serverUrl,
 					introRoot,
 					onPlaySinglePlayer: () => {
@@ -1108,10 +1108,16 @@ if (overlay) {
 							})
 							.catch((error: unknown) => {
 								console.error('Could not enter multiplayer city', error);
-								joined.client.close();
+								// In the city already, there is no title to go back to.
+								if (joinedCity) joined.client.close();
+								else
+									abandonJoin(joined, overlay.restore.bind(overlay), () =>
+										mountTitleJoin({ ...title, initialWorld: null })
+									);
 							});
 					}
-				});
+				};
+				mountTitleJoin(title);
 			})
 			.catch((error: unknown) => console.warn('Multiplayer title row could not load', error));
 	}
@@ -4745,11 +4751,8 @@ engine.runRenderLoop(() => {
 	// The impact frame inks the fighter; the bubble's flare would swallow it whole.
 	if (impact) shield?.reset();
 	else shield?.frame(pose.position, run.shield, fxClock);
-	// The pinpoint barrier (#265): from the launch press until first contact, whose beat is its own frame (#67).
-	barrier?.frame(
-		dt,
-		run.intro?.phase !== 'title' && run.mission.phase === 'free-flight' && !run.arrival
-	);
+	// The pinpoint barrier (#265): in space only, never in a joined world's city (#2510).
+	barrier?.frame(dt, barrierAllowed({ run, rules, spaceRules }));
 	// A reset clears the chase camera: the motes take the jump as a cut (#154).
 	game.motes.frame(fxDt, camera === null);
 	// ...and the boom's pull-in (#864) takes it as a cut.
