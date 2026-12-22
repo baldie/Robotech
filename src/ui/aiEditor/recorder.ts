@@ -4,8 +4,9 @@ import { shieldFraction } from '../../core/collision/shield';
 import { FOE_SHIELDS } from '../../core/combat/foeShield';
 import { STEP_MS } from '../../core/loop';
 import { leadAlive } from '../../core/guide/lead';
+import { evidenceLine, evidenceOf, type GaveUp } from './labReadout';
 
-function sample(ms: number, foe: Lead, trace: RoamTrace | null) {
+function sample(ms: number, foe: Lead, trace: RoamTrace | null, gaveUp: GaveUp | null) {
 	const r = foe.roam!;
 	return {
 		ms,
@@ -21,6 +22,8 @@ function sample(ms: number, foe: Lead, trace: RoamTrace | null) {
 		perception: r.alert?.state,
 		sees: r.alert?.sees,
 		lastEvidence: r.alert?.at,
+		evidence: evidenceOf(r),
+		gaveUp,
 		baseline: r.brain.action,
 		scores: r.brain.scores,
 		hold: foe.mien?.hold,
@@ -39,7 +42,8 @@ const capacity = Math.ceil(60000 / STEP_MS);
 export function recorder() {
 	let id: number | undefined,
 		pending: RoamTrace | null = null,
-		last: Frame | undefined;
+		last: Frame | undefined,
+		gaveUp: GaveUp | null = null;
 	let frames: Frame[] = [],
 		next = 0;
 	function select(value?: number) {
@@ -48,6 +52,7 @@ export function recorder() {
 		next = 0;
 		last = undefined;
 		pending = null;
+		gaveUp = null;
 	}
 	function selected(foes: readonly (Lead | null)[]) {
 		return foes.find((f) => f && f.id === id && leadAlive(f) && f.roam) ?? null;
@@ -65,7 +70,10 @@ export function recorder() {
 			if (id === undefined) id = foes.find((f) => leadAlive(f) && f.roam && f.id !== undefined)?.id;
 			const f = selected(foes);
 			if (f && id !== undefined && last?.ms !== ms) {
-				last = sample(ms, f, pending);
+				// One step long, so it is kept: a frame can show several steps.
+				const d = pending?.proposal;
+				if (d?.gaveUp) gaveUp = { ms, afterMs: d.lostMs ?? 0 };
+				last = sample(ms, f, pending, gaveUp);
 				frames[next] = last;
 				next = (next + 1) % capacity;
 			}
@@ -109,5 +117,5 @@ export function explain(f: Frame) {
 				? ' ' + Math.round(f.actionMs) + '/' + Math.round(t.tell) + ' ms'
 				: '')
 		: 'Guns · unknown';
-	return [status, health, act, gun].join('\n');
+	return [status, evidenceLine(f.evidence), health, act, gun].join('\n');
 }

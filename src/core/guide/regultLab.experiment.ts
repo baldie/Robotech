@@ -1,10 +1,17 @@
-import { toggle } from '../experimentEntry';
+import { choice } from '../experimentEntry';
 
+// `?regultlab=on|gen2` (guide/regultLab pickGeneration): `sim`. Gen 1 keeps the
+// word `on` it had as a switch, so a pick saved before Gen 2 still means Gen 1.
 export const order = 190;
-export default toggle({
+export default choice({
 	param: 'regultlab',
-	on: 'on',
-	label: 'Learned Regult AI',
-	about: 'One walking Regult in Macross City uses learned tactics. Press I to inspect its choices.',
-	issue: 2100
+	label: 'Regult AI',
+	about:
+		'What drives one walking Regult in Macross City: Rules (today), or the learned Gen 1 or Gen 2 tactics. Gen 2 can give up a search. Press I to inspect or switch.',
+	issue: 2100,
+	options: [
+		{ value: 'rules', label: 'Rules' },
+		{ value: 'on', label: 'Gen 1' },
+		{ value: 'gen2', label: 'Gen 2' }
+	]
 });
