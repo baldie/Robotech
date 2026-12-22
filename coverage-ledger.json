@@ -114,6 +114,12 @@
 			"sha": "3ea9db7865aa1b30aaf1a76d40d9d68aa119ea75",
 			"result": "4 filed (#2542, #2543, #2544, #2545), 0 dropped by verifier, 3 by gate",
 			"scans": 1
+		},
+		"waves-and-arrivals": {
+			"at": "2026-12-22T12:21:16.715Z",
+			"sha": "e2efc28abf798bddb0ed46bcdbfb78e2bd60863d",
+			"result": "2 filed (#2559, #2560), 0 dropped by verifier, 2 by gate",
+			"scans": 1
 		}
 	}
 }
