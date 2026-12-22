@@ -855,3 +855,16 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Pace: pace.json unchanged (changed_at 2026-12-22T14:20Z, refresh due by 2026-12-23T14:20Z).
 2026-12-22T22:20Z | State | active | H9-shadow-check-time/2 | judge >= 2026-12-23T02:26Z and ~15 merges; H5-claim-liveness queued; H8 watch for first carry; #2645 to land
 - 2026-12-22T22:20Z note: `metrics.jsonl` lines 90, 92, 96 and 99 are stray `[exited with code 0]` text from earlier runs, not snapshots. Left in place (history is not deleted); a reader must skip lines that do not start with `{`. Append only the line matching `^{"schema"`.
+
+2026-12-22T23:20Z | 2026-12-22T23Z (flow:metrics on main 7d9ef959, cutoff 23:19, coverage complete) | 6 h: 21 merges, 16 shipped, 18 builds, 1 failed release (#2643, recovered 21:43Z), 11 passes / 7 changes (rework 0.39), claim→live p50 1.8 h, p90 4.2 h (n 16); 24 h: 81 merges, 67 shipped, 47 builds, 1 failed release, 50 passes / 11 changes (rework 0.18), claim→live p50 2.4 h, p90 8.4 h (n 67, 0 unknown) | shipments up slightly, cycle time level | constraint: builder slots, set by the usage pool; no brake, last merge 22:52Z, main CI green and the release gate passed at 7d9ef959 | no change: H9/2 holds the slot and is not due | next check ~00:17
+- Rework watch: 6 h rate 0.12, 0.24, 0.39 over the last three snapshots. The latest four (#2646, #2650, #2652, #2653) each named a real defect in the comments, and #2650, #2652 and #2653 had a fix posted 1 to 3 min after the review. Small sample; no cause tested. If the 6 h rate is still above 0.3 at the ~02:20Z run, sort the bounces by cause (missed ticket item, brief gap, model) before proposing anything.
+- #2645 landed: PR #2649 merged 22:52Z, so the boot check now eases the throttle off and needs the speed to fall. Release gate green on 7d9ef959. The incident's follow-up is closed.
+- H9/2 watch: main 36d079bf 3:23, main 7d9ef959 4:06, batch #2646+#2649 3:30, #2650 3:10, #2652 3:40 and 2:32, all green. #2653 took 0:20, not counted. 12 merges since activation of the ~15 needed; earliest judge time 2026-12-23T02:26Z.
+- Merges since 22:20Z: #2647, #2646, #2649. #2647 had no review comment: Opus tier, no files under `src/core/`, so the gate asks for none. Open: #2650 (re-review rv-2650 running since 23:14Z, 28 min after its new head), #2652 (fixed 23:09Z, CI running), #2653 (fixed 23:20Z). 1 clean and green, under the pause line of 8.
+- Queue: 15 open tasks and 2 bugs not held or in progress. In progress: #2627, #2628, #2629, #2429.
+- H8 watch: no carry seen in the comments of the PRs read.
+- Burn: 7d 28% at 23:15Z (usage.json, fresh); 12%→28% in 37 h = 0.43%/h, projecting to about 79% at the 2026-12-27T21:00Z reset. CAP stays 3.
+- Roundtable: board to 208. Nothing waits on Keel. Inbox #1883 has nothing new since 15:00Z.
+- Liveness: Mach mach-data 22:51Z, Lark lark-data 22:35Z. Bug loop is nightly, last 12:21Z per the earlier entries. Nothing to flag.
+- Pace: pace.json unchanged (changed_at 2026-12-22T14:20Z, refresh due by 2026-12-23T14:20Z).
+2026-12-22T23:20Z | State | active | H9-shadow-check-time/2 | judge >= 2026-12-23T02:26Z and ~15 merges; H5-claim-liveness queued; H8 watch for first carry; rework watch
