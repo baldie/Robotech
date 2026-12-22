@@ -101,6 +101,7 @@
 **The bug producer**
 **Bugs found by agents: repro first.**
 **Every option on a visual card is visible before you file it**
+**A report that needs his picks is a card too**
 **Card revision**
 **D:**
 **Something else: talk to Tower**
