@@ -622,3 +622,14 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Liveness: Mach mach-data 02:51Z, Lark lark-data 02:33Z. Bug loop unknown from here. Nothing to flag.
 - Pace: pace.json unchanged (changed_at 2026-12-21T19:25Z, refresh due by 2026-12-22T19:25Z).
 2026-12-22T03:20Z | State | active | H8-review-carry/1 | judge >= 2026-12-22T06:58Z and ~15 merges; H7 recount at 30 Sonnet PRs
+
+2026-12-22T04:20Z | 2026-12-22T04Z (flow:metrics on main 849f4eb5, cutoff 04:19, coverage complete) | 6 h: 14 merges, 11 shipped, 14 builds, 0 failed releases, 6 passes / 2 changes (rework 0.25, small n), claim→live p50 1.4 h, p90 2.9 h (n 11); 24 h: 73 merges, 61 shipped, 40 builds, 0 failed releases, 54 passes / 8 changes (0.13), claim→live p50 2.4 h, p90 8.9 h (n 61, 0 unknown) | under CAP 3 as expected | constraint: none; 1 open PR (#2484), last merge 04:16Z, 4 in-progress, 0 held/stuck, no brake | no change: H8 holds the slot and is not due (8 merges since activation, 3.4 h) | next check ~05:17
+- #2484: changes requested 03:49Z, fix pushed 04:02Z; its new head 38529930 has `visual 3/3` red and `visual shadows` still running. In motion, about 16 min since the last push; the sweep flags it if it goes idle.
+- Main CI green on the last 7 finished merge runs (e4b154bd to e8993082, including #2482); 849f4eb5 still running.
+- Reviews: #2482 and #2491 merged with no review. Checked: both are Opus tier and touch no `src/core/`, so the gate does not require one. Correct as written.
+- flow:metrics: 48 s cold in this run.
+- Burn: 7d 21% at 04:16Z (usage.json, fresh); 12%→21% since 2026-12-21T10:15Z = 0.5%/h.
+- Roundtable: board to 116. 0a497a29 (City air GPU cost) waits on Mach, 5bc19978 (card #2494) on Scout; nothing for Keel. Inbox #1883 quiet since 2026-12-21T10:24Z.
+- Liveness: Mach mach-data 03:52Z, Lark lark-data 02:33Z. Bug loop unknown from here. Nothing to flag.
+- Pace: pace.json unchanged (changed_at 2026-12-21T19:25Z, refresh due by 2026-12-22T19:25Z).
+2026-12-22T04:20Z | State | active | H8-review-carry/1 | judge >= 2026-12-22T06:58Z and ~15 merges; H7 recount at 30 Sonnet PRs
