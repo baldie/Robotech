@@ -138,6 +138,8 @@ export function createBreachEffects(
 			enabled = on;
 		},
 		burst() {
+			// Reduced motion has no flash (#2511): a manual count other than -1 would also make Babylon ignore emitRate, ending the trickle.
+			if (!budget.sparkBursts) return;
 			// A shower of sparks, whatever the camera range: asleep ones start now. The cloud is the tear's booms.
 			sparks.manualEmitCount = Math.round(budget.sparks * 0.6);
 		}
