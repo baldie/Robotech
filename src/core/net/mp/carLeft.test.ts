@@ -6,7 +6,7 @@ import type { RunRules } from '../../run';
 import { createRoomCars } from './cars';
 import type { CarRide, Pose } from './messages';
 import type { SimOptions } from './sim';
-import { harm, kept, leftUnheard, off, out, worst } from './carLeft.checks';
+import { harm, kept, leftUnheard, off, out, struckUnheard, worst } from './carLeft.checks';
 import { carIn, carPages, getOut, quietCity, until } from './carPages.checks';
 
 let kit: NonNullable<RunRules['drive']>;
@@ -143,6 +143,9 @@ describe('the car its driver leaves with a passenger in it (#2552)', () => {
 	});
 	describe('and on one that loses the word of how it was left', () => {
 		leftUnheard(() => pages, { delay: 50, jitter: 30, drop: 0.2, reorder: true }, [9], [7]);
+	});
+	describe("and hit then, empty on its driver's page (#2600)", () => {
+		struckUnheard(() => pages, { delay: 40 }, [0, 3]);
 	});
 
 	it("is told to everyone as its driver left it, over the passenger's older word", () => {

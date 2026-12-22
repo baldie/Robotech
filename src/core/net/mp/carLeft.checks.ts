@@ -111,3 +111,50 @@ export function leftUnheard(
 		kept(worst(s, 0, left, 60));
 	});
 }
+
+/**
+ * A hit on the empty car on its driver's page (#2600), at every tick after
+ * they got out until that page has heard of the passenger, who pressed Use
+ * `gap` ticks before the driver was out: it counts on both pages.
+ */
+export function struckUnheard(pages: () => Pages, pipes: SimOptions, gaps: readonly number[]) {
+	/** The driver out at health 2, a hit `after` ticks on; null once their page has heard of the passenger. */
+	const struck = (gap: number, after: number) => {
+		const s = pages().session(pipes, 'passenger');
+		s.run(30);
+		harm(s, 2);
+		s.run(30);
+		s.b.hands = (r) => ({ use: !r.drive });
+		s.run(gap);
+		out(s);
+		s.b.hands = () => ({});
+		s.run(after);
+		const car = carIn(s.a.run, s.id)!;
+		if (car.drivenBy !== undefined) return null;
+		expect(car.health).toBe(2);
+		const hit = { ...car, health: 1 };
+		s.a.struck = hit;
+		s.run(1);
+		return { s, hit };
+	};
+
+	it.each(gaps)('counts on both pages, the driver out %i ticks after their Use', (gap) => {
+		const lost: string[] = [];
+		let after = 0;
+		for (; after < 90; after++) {
+			const now = struck(gap, after);
+			if (!now) break;
+			const { s, hit } = now;
+			const most = worst(s, 0, hit, 90);
+			const [a, b] = [off(s, 0, hit), off(s, 1, hit)];
+			const far = Math.max(most.place, a.place, b.place);
+			if (most.health || a.health || b.health || far >= 0.003)
+				lost.push(`${after}: a ${most.health}/${a.health}, b ${b.health}, ${far.toFixed(3)} m`);
+			expect(s.b.run.drive).toMatchObject({ seat: 'passenger' });
+		}
+		// The page does hear of them, and not at once: some ticks were tried.
+		expect(after).toBeGreaterThan(0);
+		expect(after).toBeLessThan(90);
+		expect(lost).toEqual([]);
+	});
+}
