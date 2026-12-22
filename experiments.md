@@ -362,3 +362,13 @@
 - **Status:** waiting on a PR. David picked A (build) on 2026-12-22, relayed by Lark.
 - **Offer made on the board:** time the raid cutscene from the blast to the shutter closing, toggle off against on, three runs each on the emulated phone. It compares the two arms; it is not a real phone time. Nothing measured yet.
 - **Next action:** when Tower names the PR on the board, or a full pass finds one open for #2583, run it and post the result on the PR.
+
+
+### E16 — Air rushes out of raid holes: phone cost (#2583, PR #2609)
+
+- **Status:** open (predeclared before measuring)
+- **Commit:** PR head `cfb3355c` (after the first review's fix) · **Prior attempts:** never tried; priced from code for Lark on board thread c647214c.
+- **Scenario:** `harness/raidArms.ts`: emulated phone in landscape, city 3, wave 2, the cutscene's own camera, from the blast to the shutter closing and the last sheets down; `?airrush=on` against off, with a second off arm as noise floor. Fake clock, 100 ms a frame, arms in lockstep, three fresh loads, motion allowed.
+- **Hypothesis:** +1 draw and about 32 triangles while air rushes; frame time within noise.
+- **Rule set beforehand:** it costs something only if the window's paired difference has the same sign in all three loads and lies outside the off/off range. Over +5% on that basis: ask for a change before it could go on by default. The opening frames are read separately for a first-use hitch.
+- **Limits known beforehand:** SwiftShader, not a phone GPU; no phone milliseconds. Sound is not judged.
