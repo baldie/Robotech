@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SCRIPTS, rulesOf, type Script } from '../golden.checks';
-import type { Run } from '../run';
+import { pickedUp, type Run } from '../run';
 import { NET_VERSION, type InputRecord, type ServerMessage } from './messages';
 import { createLocalServer } from './server';
 import { jsonUnsafe, throughJson } from './json.checks';
@@ -32,18 +32,15 @@ const input = (tick: number, fire: boolean): InputRecord => ({
 });
 
 describe('a step reply crosses the wire as JSON (#1979)', () => {
-	it('fires, is hit, loses a machine and takes a doll: every reply equals its JSON round trip', () => {
+	it('fires, is hit, takes a doll on the step and loses a machine: every reply equals its JSON round trip', () => {
 		const rules = rulesOf(CITY);
 		const server = createLocalServer();
 		server.receive({ kind: 'rules', rules });
 		server.receive({ kind: 'start', start: CITY.start });
-		const doll = rules.dolls?.spots[0]?.id;
-		expect(doll, 'the economy lays out rooftop dolls').toBeTruthy();
 		const replies: ServerMessage[] = [];
 		const runs: Run[] = [];
 		for (let t = 0; t < 180; t++) {
 			if (t === 40) server.receive({ kind: 'act', act: { kind: 'shieldProbe', hits: 1 } });
-			if (t === 80) server.receive({ kind: 'act', act: { kind: 'collect', id: doll! } });
 			if (t === 120)
 				server.receive({ kind: 'act', act: { kind: 'kill', from: { x: 0, y: 0, z: 30 } } });
 			const reply = server.receive({ kind: 'input', input: input(t, t % 3 !== 0) })!;
@@ -51,13 +48,25 @@ describe('a step reply crosses the wire as JSON (#1979)', () => {
 			runs.push(reply.step.run);
 		}
 		// The script did what it is for: the gun fired, the shield took a hit,
-		// a doll went into the wallet and the machine was lost.
+		// and the machine was lost.
 		expect(runs.some((r) => r.meters !== null && Number.isFinite(r.meters?.gunIdleMs ?? NaN))).toBe(
 			true
 		);
 		expect(runs.some((r) => typeof r.shield.hitAt === 'number' && r.shield.hitAt > 0)).toBe(true);
-		expect(runs.at(-1)!.dolls?.taken).toContain(doll);
 		expect(runs.at(-1)!.death.mia).toBeTruthy();
+
+		// A doll picked up on the step (#2425: a rooftop one a machine set down beside)
+		// crosses too: the run's list of what is taken, and the step's word of it.
+		const doll = rules.dolls?.spots[0]?.id;
+		expect(doll, 'the economy lays out rooftop dolls').toBeTruthy();
+		const took = pickedUp(
+			{ run: replies[100]!.step.run, contact: null, hit: null, roofDoll: doll! },
+			rules
+		);
+		expect(took.run.collected).toEqual([doll]);
+		expect(took.collected?.map((c) => c.id)).toEqual([doll]);
+		expect(jsonUnsafe(took, 'the doll')).toEqual([]);
+		expect(throughJson(took)).toEqual(took);
 
 		for (const [t, reply] of replies.entries()) {
 			expect(jsonUnsafe(reply, `tick ${t}`)).toEqual([]);

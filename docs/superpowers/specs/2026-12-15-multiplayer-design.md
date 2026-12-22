@@ -475,7 +475,7 @@ One window, opened by choosing a world on the title (6.1): the name and colour f
 - **A hidden tab** sends `suspend` (the stick lets go) and the craft stays in the world, as with the menu open. If the socket then drops, the hold above applies.
 - **Leaving and coming back** to the same world inside the same wave gives the same seat state: a player who was MIA is still MIA (section 8.2). The token decides, not the name.
 - **Idle**: no input for 3 minutes frees the seat, with a warning line at 2:30.
-- **A driven car is parked on leave** (#1942 audit, OWN-11; phase 2): a player who leaves or is freed while driving leaves the car parked where it stopped, with no driver.
+- **A driven car is parked on leave** (#1942 audit, OWN-11; phase 2): a player who leaves or is freed while driving leaves the car parked where it stopped, with no driver. *Done in the relay with #2489 (`core/net/mp/cars`): a driven car rides its driver's pose, the room keeps every moved car nobody drives, and the first in a car has it. Since #2490 a car seats two, each seat first in: the passenger is carried by the driver's page, gets out alone, and has the car if left alone in it.*
 
 ## 7. In the world
 
@@ -528,7 +528,7 @@ One window, opened by choosing a world on the title (6.1): the name and colour f
 
 ### 7.4 Co-op rules
 
-- **No friendly fire, with one exception: the beacon's Destroid barrage** (David, 2026-12-15, #1618). It hurts any player in its zone, after a fair warning: from the plant to its first round, a siren round the zone, a red ring on the ground, and a HUD alert for anyone inside a building there (`core/beacon/barrage`; never under `warnMs`, 5 s). Its rounds kill any player on foot in their reach (`caughtIn`), and a building it brings down harms everyone under it (`fellHarms`), as a foe's does; the planter is safe on their own roof, which no round lands near. Everything below is about players' own fire.
+- **No friendly fire, with one exception: the beacon's Destroid barrage** (David, 2026-12-15, #1618). It hurts any player in its zone, after a fair warning: from the plant to its first round, a siren round the zone, a red ring on the ground, and a HUD alert for anyone inside a building there (`core/beacon/barrage`; never under `warnMs`, 5 s). Its rounds kill any player on foot in their reach (`caughtIn`) and **also damage a teammate's Veritech caught in the zone, as they do a foe's machine** (David, #1976 A, 2026-12-22), and a building it brings down harms everyone under it (`fellHarms`), as a foe's does; the planter is safe on their own roof, which no round lands near. Everything below is about players' own fire.
 - **No friendly fire.** A player's rounds and missiles are tested against foes and the world only: "shots pass through teammates". The dumbfire's backblast keeps hurting its own firer and nobody else. Blast damage from a player's weapons skips every player but the firer.
 - **The world does not carry friendly fire either.** A building one player brings down harms no other player (the barrage's is the world's, above): today `buildingDownAt` kills whoever is on foot under it (`src/core/worldStep.ts:177-188`), and in a shared world a building a player's fire brings down checks only that player. One a foe brings down is the world's hazard and checks everyone under it, as today. A car a player is driving is theirs, as a Veritech is: other players' rounds and blasts pass through it (`movedStruck` spares only the one `driving` id today, `run.ts:1516-1549`). One driver a car, first in wins; an empty car anyone may shoot or take. Trams and lifts carry anyone at once and belong to nobody, except the U.N. Spacy hangar's lift (#1771): each player has their own copy of every hangar (its door, deck, lights, hall and what is parked there), the lift answers only its owner, and nothing shared (foes, empty cars, debris, crates) rides it or falls into its shaft: to the world its door is solid street. The hangar is sealed both ways: a building falling over the hall or the shaft kills nobody below.
 - **Time is nobody's to stop.** Hit-stop and MIA slow motion never change a shared world's step rate. **Decided (#1553 B): they are screen-only everywhere**, single player included; the single-player change is #1604.
@@ -537,6 +537,8 @@ One window, opened by choosing a world on the title (6.1): the name and colour f
 - **A parked machine is a target**, as today. Foes that destroy it bring that pilot's spare up.
 - **Pickups** go to whoever takes them. Supplies and protoculture are not duplicated per player; the endless mode's wave budget brings more (section 8.3).
 - **The world's single objects** (the cassette, the beacon, the repair kit) have one holder at a time. A held item drops where its holder goes MIA or leaves.
+- **A repair kit mends anyone's Veritech**, not only its holder's own (David, #1976 A, 2026-12-22). Holding the kit is the only condition. Ownership (`canBoard`) is about who may fly a machine, not who may fix it.
+- **After the wave 3 boss nobody chooses in a shared world: the waves go on** (David, #1976 A, #1548). No Victory screen, no "Go for high score" or "Continue" prompt, no client's `endless` or `quit` act can end or fork a shared world. Single player keeps its choice (#1554).
 - **Cutscenes do not take anyone's stick in a shared world.** The raid's wall blast happens live; the Destroid's strike happens live for everyone, warned first and hurting anyone caught in it (#1618, above), but may still frame itself for the player who called it, only if they are safe. The cassette's watching beat is skipped. **No wave cut scenes in multiplayer** (David, 2026-12-15, #1599). (Single player keeps all of them as they are.)
 - **Restart pass never appears in multiplayer** (David, 2026-12-15, #1597).
 - **MIA** is per player: section 8.2.
@@ -798,30 +800,30 @@ Two windows, not two tabs, and one pilot at a time. The review proposed "two tab
 2. Hidden state into the run: the supply seed's position, the missile pool as a value (if 1a's prediction work has not already done it), the alarm list.
 3. Breakables, glass, ruins **and the protoculture pickups** into core, stepped on the tick; the `through`, `fell` and `collect` acts removed. The golden is re-pinned once here, on purpose, with a reviewer comparing before and after in shots.
    - *Deferred here by the #1942 audit* (SIM-5, SIM-6 / PRS-8, PRS-6, PRS-7, PRS-9, ECO-8 / ECO-9 / NET-7):
-     - The step's calls back into the page: `CityBuilt.clearHatch` and `carCondition` (`cityRules.ts:373, 421`).
-     - The ruin kit keeps floor shells only for the one pilot's feet (`ruinView.fall`, `ruins.step(ms, feet)`).
-     - The glass causes decided on the page: the burner, the contact slam, stomps, foe landings and the foe pulse (`main.ts breakGlass`).
-     - Tree, A/C and car rays start at the drawn muzzle (`muzzleOf`) instead of `step.gun.from`.
-     - `worldStepMs`: a page copy of the MIA freeze, gated by a view switch (its rule is phase 5's too).
-     - The `reach.windows` and `reach.targets` closures read the pickup kit's `collected` set, and `dollShown` does not filter `taken`.
+     - The step's calls back into the page: `CityBuilt.clearHatch` and `carCondition` (`cityRules.ts:373, 421`). *Done with the breakables (#2425).*
+     - The ruin kit keeps floor shells only for the one pilot's feet (`ruinView.fall`, `ruins.step(ms, feet)`). *Done with the ruins (#2425): core answers for any pilot from their own feet (`core/city/ruinSim` `open`).*
+     - The glass causes decided on the page: the burner, the contact slam, stomps, foe landings and the foe pulse (`main.ts breakGlass`). *Done with the glass (#2425, `core/city/glassSim`), and the `glass` act (#2385) removed with them.*
+     - Tree, A/C and car rays start at the drawn muzzle (`muzzleOf`) instead of `step.gun.from`. *Done with the breakables (#2425), from core's own muzzle, `step.gun.muzzle`: `from` is the seat's eye for a walker, metres behind the gun.*
+     - `worldStepMs`: a page copy of the MIA freeze, gated by a view switch (its rule is phase 5's too). *Done (#2425): gone. Core's city runs on under the freeze; the page holds its picture by the effects' own rule.*
+     - The `reach.windows` and `reach.targets` closures read the pickup kit's `collected` set, and `dollShown` does not filter `taken`. *Done with the pickups (#2469).*
 4. Time: hit-stop and MIA slow motion made screen-only, as call 8 decided (#1553 B). The single-player change lands first, on its own (#1604).
    - *Deferred here by the #1942 audit* (SIM-11 / PRS-10): the biome card (#1756) holds the run's steps on the page (`cardHolds`, skipping `netClient.step`, `main.ts:3507`). It must become screen-only or per player, as #1604 did for hit-stop and MIA.
-5. `Run` to `World`: players by id, machines as records, stable foe ids. Single player is one player.
+5. `Run` to `World`: players by id, machines as records, stable foe ids. Single player is one player. *Done (#2427, `core/players/world`): the server keeps a `World`; a `Run` is the view of it one player's step reads, made for the tick and taken back into it. `OWNER` there says whose each field of a run is, and a new field does not compile until it is listed. Stepping every player on one tick is item 7.*
    - *Deferred here by the #1942 audit* (NET-6 / SIM-9 / PRS-15 / ECO-6, SIM-15 / CMB-6, CMB-5, OWN-10, OWN-4, OWN-9, PRS-2, NET-3 / OWN-12):
-     - Split `suspend` (and `strand`, `endless`, `quit`) into per-player and world parts. Today `suspendRun` rewrites every foe's `before`.
-     - Per-foe salt comes from `foe.id`, not the slot (`index*8+k+1`, `run.ts:3022`), which shifts when the foe list compacts.
-     - `Victim` is keyed by id.
-     - A driven car gets `drivenBy` on the world's car record, and boarding removes the stale parked record (today `carOffer` can offer the car someone is driving).
-     - The hand slot goes on the `Player` (`heldOf` reads world phases).
-     - `holdTrams` is called once per world tick with every body, not inside one pilot's step. (The audit's table files this under item 7, `stepWorld`; it lands with whichever of 5 and 7 comes first.)
-     - Delete the page's `seekingSpare` flag in favour of the player's record.
-     - The player id comes from the phase-2 reconnect token, never the room's `SeatId` (a connection).
-6. Events as one typed list with `who` and `at`; the page's local feedback keyed on its own id.
+     - Split `suspend` (and `strand`, `endless`, `quit`) into per-player and world parts. Today `suspendRun` rewrites every foe's `before`. *Done (#2427): `strand` lands on the player and `endless` and `quit` on the waves by whose field they change; `suspend` stills the foes only for a player alone.*
+     - Per-foe salt comes from `foe.id`, not the slot (`index*8+k+1`, `run.ts:3022`), which shifts when the foe list compacts. *Done (#2427).*
+     - `Victim` is keyed by id. *Done for foes (#2427). The machine and the pilot are always the stepped player's own until one step can hurt another (item 6's `Hit.by`).*
+     - A driven car gets `drivenBy` on the world's car record, and boarding removes the stale parked record (today `carOffer` can offer the car someone is driving). *Done (#2427).*
+     - The hand slot goes on the `Player` (`heldOf` reads world phases). *Done (#2427): `Player.carries`, and the kit in the player's own `repair`.*
+     - `holdTrams` is called once per world tick with every body, not inside one pilot's step. (The audit's table files this under item 7, `stepWorld`; it lands with whichever of 5 and 7 comes first.) *Done (#2427).*
+     - Delete the page's `seekingSpare` flag in favour of the player's record. *Done (#2427).*
+     - The player id comes from the phase-2 reconnect token, never the room's `SeatId` (a connection). *Done (#2427, `playerIdOf`); the first hosted room that steps a seat (4b) is the first to use it.*
+6. Events as one typed list with `who` and `at`; the page's local feedback keyed on its own id. *Done (#2428, `core/players/events`): `stepEvents` tells a player's step as one list, and the server sends that; `TOLD` there says whose each field of a `RunStep` is, and a new field does not compile until it is listed. The page answers `heardBy(me)`: its own player's events, the world's and every foe's. A teammate's reach the page in the list and are not answered yet: drawing them comes with the view (4b) and the fights (5).*
    - *Deferred here by the #1942 audit* (CMB-4 / CMB-9, PRS-4 / PRS-5):
-     - `Hit.by` and a last hitter on the foe record, for kill credit (`Hit.shooter` is only a position today).
-     - The three direct `pilotKilled` calls (`worldStep.buildingDownAt` and run.ts's on-foot paths) go through `applyHit`.
-     - The effects the page derives by diffing two runs (`catapultFired`, `doorsShut`, `controlHandedOver`, `formChanged`, `tookOff`, `alarmDue`, `maxGains`) key on the local player's id.
-     - The raid tear is a `newHole` flag, not an object-identity compare.
+     - `Hit.by` and a last hitter on the foe record, for kill credit (`Hit.shooter` is only a position today). *Done (#2428): `Lead.hitBy`, told on the foe's `down` event (`by`). A thrown foe, a hurled car and a planted beacon remember whose they are, so a blow that lands in another player's step is still theirs.*
+     - The three direct `pilotKilled` calls (`worldStep.buildingDownAt` and run.ts's on-foot paths) go through `applyHit`. *Done (#2428).*
+     - The effects the page derives by diffing two runs (`catapultFired`, `doorsShut`, `controlHandedOver`, `formChanged`, `tookOff`, `alarmDue`, `maxGains`) key on the local player's id. *Done (#2428): core tells them (`Facts`), `breachTorn` too.*
+     - The raid tear is a `newHole` flag, not an object-identity compare. *Done (#2428). For 4b: `render/arrival` `holes()` still keeps a hole's meshes by object identity, so a run copied over a socket would rebuild them on every snapshot.*
 7. `stepWorld` over a map of inputs; `stepPlayer` split out for prediction; `stepReads` per player.
    - *Deferred here by the #1942 audit* (SIM-7 / SIM-8): the `clear` message is per seat; today it drops every seat's presses.
 8. The rest of #835's list that this needs: tap and hold timers, and **the lift's ride in `footStage`** (the source of `warp`, `ride` and `taken`), into the step. `footSteer` is only the test hook and moves with it.
@@ -873,20 +875,21 @@ Two windows, not two tabs, and one pilot at a time. The review proposed "two tab
 - The route lead's pacing reads `run.craft` (`stepLead`): a sixth "player" input beside `quarryOf`.
 - Split `run.noise` into a per-player racket and one world list, with `who` on player noises.
 - `AlertEvent` and `LockEvent` carry a target player id.
-- One barrage-harm path. `beacon/barrage` `caughtIn` and `fellHarms` have no caller, and the live path also drains machines. **Open question for David, not decided:** section 7.4 says the barrage hurts players "on foot"; whether it should also drain machines is his call.
+- One barrage-harm path. `beacon/barrage` `caughtIn` and `fellHarms` have no caller, and the live path also drains machines. **Decided (#1976 A): the barrage also damages a teammate's Veritech in its zone**, so the live path's machine drain stays and is kept for players too; the single path covers people on foot and every Veritech, with the same warning (section 7.4).
 - The punch-in window cut holds nobody (today it freezes the whole world, `run.ts:1581`).
 - Ready is per player (already written on #1688).
 - The MIA gates in `advanceWaves`, `countdownLeft`, `endlessRun` and `quitRun` read one `death.mia`; each becomes a per-player or all-players rule.
 - A held seat's machines cannot be targeted, and a freed seat removes them.
 - At most one live machine per owner: an MIA return takes the waiting machine (#1774).
 - The spare bay seed (`spare.seed ^ clock`) gets a player term.
-- **Open:** who chooses at a shared Victory (today `endless` and `quit` come from any one client).
+- **Decided (#1976 A): nobody chooses at a shared Victory; the waves go on** (#1548). In a shared world the wave 3 boss's fall leads straight to wave 4 from the endless generator, and `endless` and `quit` from a client are ignored there. Single player keeps its choice.
 - Ship-hit ambience (the SDF-1 hull hits, on `Math.random` and the page clock today) comes from the world's seed and clock.
-- **Open:** whose machine a repair kit may fix.
+- **Decided (#1976 A): a player may use their repair kit on anyone's Veritech**, not only their own.
 
 **Tests, written first**
 - Units: `quarriesOf` (on foot, parked, arriving and MIA players); target choice as a table (seen over heard, near over far, the commit bonus, the switch on being hit, the cap of four alerts, the squad spread); with one player every choice equals today's (golden); landing and bay placement avoid all players.
 - Units: **a player's round passes through a teammate and hits the foe behind**; a player's blast harms no teammate; a backblast harms only its firer; a foe's round hits whichever player it reaches; **players bump softly outside U.N. Spacy grounds with no damage and pass through on them; nobody can be pinned in a doorway** (#1788, `core/net/mp/bump.test.ts`); **a building one player fells harms no other player on foot under it**, and one a foe fells harms whoever is under it; **a teammate's rounds pass through a car another player is driving**; a second player cannot take a car that has a driver.
+- Units: **the barrage damages a teammate's Veritech in its zone**; **a kit repairs another player's Veritech**; **the wave 3 boss's fall in a shared world starts wave 4 with no choice, and a client's `endless` or `quit` changes nothing there**.
 - Units: MIA holds one player and not the world; the return through the doors; a held item drops at MIA and on leaving; a pickup taken by one is gone for all.
 - Two-client loopback: both see the same foe go down at the same tick, credited to the same player; a foe switches target between two scripted players as the table says.
 - Simulated transport: a kill under 300 ms and jitter is counted once; a player who drops mid-fight is no longer a target after the hold; **a held seat is not a target and cannot be hit**; an arriving craft cannot be hit until its handover ends.

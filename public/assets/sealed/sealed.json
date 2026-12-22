@@ -135,6 +135,33 @@
 		}
 	},
 	{
+		"id": "deckgear",
+		"title": "The Prometheus's deck hardware, from Low Poly Hard-Surface Kitbash (EH98)",
+		"source": "assets/private/eh98/LowPolyKitbashKit_Blender_GLB_FBX_OBJ/LowPolyKitbashKit/GLB/",
+		"sourceHash": "f2eaf50a0c96e8a0",
+		"file": "model.bin",
+		"bytes": 19552,
+		"hash": "1823957a4f0423ad",
+		"plainBytes": 19516,
+		"plainHash": "24583d1f408aed42",
+		"kit": true,
+		"runtime": {
+			"nodes": 15,
+			"meshes": 15,
+			"primitives": 15,
+			"triangles": 3900,
+			"vertices": 2112,
+			"materials": 1,
+			"textures": [],
+			"animations": [],
+			"size": [
+				1,
+				0.6,
+				1
+			]
+		}
+	},
+	{
 		"id": "depotstores",
 		"title": "UN Spacy depot stores, from Military Checkpoint and Low Poly Supermarket (EH98)",
 		"source": "assets/private/eh98/",
@@ -1295,6 +1322,33 @@
 				2.46,
 				2.35,
 				0.53
+			]
+		}
+	},
+	{
+		"id": "storeconsole",
+		"title": "The depots' store console, from Low Poly Sci-Fi Station (EH98)",
+		"source": "assets/private/eh98/LowPolySciFiStation_FBX_GLB_OBJ/LowPolySciFiStation/",
+		"sourceHash": "14f5fc21702803d5",
+		"file": "model.bin",
+		"bytes": 1716,
+		"hash": "ea7fc819d9b00342",
+		"plainBytes": 1680,
+		"plainHash": "5f0c9aac5fe8278a",
+		"kit": true,
+		"runtime": {
+			"nodes": 1,
+			"meshes": 1,
+			"primitives": 1,
+			"triangles": 156,
+			"vertices": 104,
+			"materials": 1,
+			"textures": [],
+			"animations": [],
+			"size": [
+				1.64,
+				1.5,
+				0.77
 			]
 		}
 	},

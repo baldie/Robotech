@@ -194,3 +194,51 @@ describe("the hangar's parked fighters (#1602)", () => {
 			engine.dispose();
 		});
 });
+
+// #2569: leaving the hall used to empty the dressing's list without uploading it.
+describe('the hangar dressing is not drawn once you leave the hall (#2569)', () => {
+	it('enabled in the hall, none enabled after leaving, all again on re-entering', async () => {
+		const engine = new NullEngine();
+		const scene = new Scene(engine);
+		const h = cityLayout('?unhangar=on', 5).spacyHangars?.[0] as SpacyHangar;
+		const items = new Set<ItemRef>([
+			...hallCasters(h).map((p) => p.item),
+			...spacyDress(h, true).map((p) => p.placement.item)
+		]);
+		const { positions, indices } = cube();
+		const kit: KitItems = new Map(
+			[...items].map((item) => [
+				item,
+				proceduralSource(scene, `stand-in ${item}`, {
+					positions: new Float32Array(positions),
+					indices: new Uint32Array(indices),
+					colors: new Float32Array((positions.length / 3) * 4).fill(1)
+				})
+			])
+		);
+		vi.mocked(loadKit).mockResolvedValue(kit);
+		const view = createSpacyHangarView(scene, h, CITY_LOOK, { lowPower: true });
+		for (let i = 0; i < 5; i++) await Promise.resolve();
+		const dressing = () =>
+			scene.meshes.filter(
+				(m) =>
+					m.name.startsWith('Hangar: dressing') && !m.name.includes('stand-in') && m.isEnabled()
+			).length;
+		const r = h.hall;
+		const inside = { x: (r.x0 + r.x1) / 2, y: h.floor + 2, z: (r.z0 + r.z1) / 2 };
+		const outside = { x: r.x0 - 200, y: h.ground + 2, z: r.z0 - 200 };
+		view.frame(createLift(), outside);
+		expect(dressing(), 'before entering').toBe(0);
+		view.frame(createLift(), inside);
+		const shown = dressing();
+		expect(shown, 'in the hall').toBeGreaterThan(0);
+		view.frame(createLift(), outside);
+		view.frame(createLift(), outside);
+		expect(dressing(), 'after leaving').toBe(0);
+		view.frame(createLift(), inside);
+		expect(dressing(), 'entering again').toBe(shown);
+		view.dispose();
+		scene.dispose();
+		engine.dispose();
+	});
+});

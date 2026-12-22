@@ -426,6 +426,26 @@ export function cityRelief(layout: CityLayout): ReliefPiece[] {
 	}
 }
 
+const shopfronts = new WeakMap<CityLayout, readonly ReliefPiece[]>();
+
+/**
+ * The city's shopfronts, in the relief's order (#2425): a torn one is known by
+ * its place here, on every side that lays out the same city. Worked out once a
+ * layout; `relief` is the whole of it when it has been laid already (the view's,
+ * a slice a frame), so the step never pays for it on the page.
+ */
+export function shopfrontsOf(
+	layout: CityLayout,
+	relief?: readonly ReliefPiece[]
+): readonly ReliefPiece[] {
+	let shops = shopfronts.get(layout);
+	if (!shops) {
+		shops = (relief ?? cityRelief(layout)).filter((p) => p.kind === 'shop');
+		shopfronts.set(layout, shops);
+	}
+	return shops;
+}
+
 /**
  * The same, a building at a time (a few dozen milliseconds in all on a
  * desktop, more on a phone): the view takes a slice a frame, so the city

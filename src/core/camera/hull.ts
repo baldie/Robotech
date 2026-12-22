@@ -231,6 +231,15 @@ export function spacyVolume(
 			let best = hold.depth(q);
 			const inShaft = Math.min(q.x - p.x0, p.x1 - q.x, q.z - p.z0, p.z1 - q.z);
 			if (inShaft > best && q.y >= h.ceiling && q.y <= h.ground) best = inShaft;
+			// Over the shaft's mouth (#2419) the street is a hole, not a floor: the
+			// nearest of it is the lip's edge, as the hall's ceiling is under it. Near
+			// the street only, and never past the hold's other faces there.
+			const over = q.y - h.ground;
+			if (inShaft > 0 && over > 0 && over < inShaft) {
+				const lip = Math.hypot(inShaft, over);
+				const rest = hold.depth({ x: q.x, y: h.ground + inShaft, z: q.z });
+				best = Math.max(best, Math.min(lip, rest));
+			}
 			const across = Math.min(q.x - r.x0, r.x1 - q.x, q.z - r.z0, r.z1 - q.z);
 			if (across > best && q.y < h.ceiling + 0.01) {
 				const toCeiling =
@@ -312,7 +321,7 @@ const SETTLED = 1e-4;
  * when the whole ray keeps it; 0 when `origin` is outside the hold.
  *
  * An origin inside but nearer a face than the clearance (a fighter landed on
- * its gear sits 3 m over the street, #1841) is lifted off it first, square to
+ * its gear sits 2.55 m over the street, #1841) is lifted off it first, square to
  * the face, and the march starts there, as keepInHull does (#1478): else every
  * boom from a craft on the floor read 0 and the eye sat on the pivot.
  */

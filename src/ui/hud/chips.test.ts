@@ -158,3 +158,16 @@ describe('a centre chip drawn by the radial (#1480)', () => {
 		expect(chipRadial(useChips('roof', null, 'mouse', false, 0)[0]!).dim).toBe(true);
 	});
 });
+
+describe('the grapple’s ring (#2418)', () => {
+	it('is the mash’s meter: the ring drawn round the cap at the grip’s fill, a press chip still', () => {
+		const [chip] = useChips('wrestle', null, 'mouse', false, 0, 0.42);
+		expect(chip).toMatchObject({ word: 'Mash to throw', key: 'F', role: 'press', fill: 0.42 });
+		expect(chipRadial(chip!)).toMatchObject({ ring: true, fill: 0.42, held: true });
+		expect(useChips('wrestle', null, 'touch', false, 0, 0.1)[0]?.word).toBe('Tap fast to throw');
+	});
+
+	it('no grip, no meter: the plain press as before', () => {
+		expect(brief(useChips('wrestle', null, 'mouse', false, 0))).toEqual(['F Mash to throw']);
+	});
+});

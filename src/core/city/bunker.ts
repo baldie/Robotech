@@ -32,7 +32,7 @@ import type { Flight } from '../world/flight';
 import type { Floor, Interior, PerimeterWall, Span, StreetDoor } from './interior';
 import type { CityLayout, Part, Rect } from './layout';
 import { facetsOf, interiorSeed, SKIN, type Facet, type XZ } from './stairFrame';
-import { bunkerDress, bunkerDressSeed } from './bunkerDress';
+import { bunkerDress, bunkerDressSeed, type BunkerDress } from './bunkerDress';
 
 /** The bunker's sizes, metres. Taste guesses (silhouettes, pacing), not yet seen by David. */
 export const BUNKER = {
@@ -469,6 +469,19 @@ function panel(at: XZ, along: XZ): Rect {
 	return { x0: at[0] - hx, x1: at[0] + hx, z0: at[1] - hz, z1: at[1] + hz };
 }
 
+/** The passage down to depot `id`'s hangar (#1773, core/city/spacyHangar), its door in the room's side wall; null with none. */
+const passageOf = (layout: CityLayout, id: number) =>
+	layout.spacyHangars?.find((h) => h.building === id)?.passage ?? null;
+
+/** Bunker `id`'s room as this city dresses it (#1214): its own stream, clear of its passage's door. */
+export function bunkerDressOf(layout: CityLayout, id: number): BunkerDress {
+	return bunkerDress(
+		layout.buildings[id]!.bunker!,
+		bunkerDressSeed(layout.seed, id),
+		passageOf(layout, id)?.door ?? null
+	);
+}
+
 /**
  * A bunker's inside (#1074), as every building's inside is shaped
  * (core/city/interior): the blockhouse's floor (the landing, the well open in
@@ -539,11 +552,8 @@ export function bunkerInterior(layout: CityLayout, id: number): Interior {
 	const reach = Math.abs(inward[0]) > 0.5 ? past.x1 - past.x0 : past.z1 - past.z0;
 	const gap = Math.min(3, reach / 3);
 	// Its pipes, power gear, plating and rack (#1214), unless a test left it bare (`withPlainBunkers`).
-	// The passage down to the depot's hangar (#1773, core/city/spacyHangar): its door in a side wall.
-	const passage = layout.spacyHangars?.find((h) => h.building === id)?.passage ?? null;
-	const dress = layout.plainBunkers
-		? null
-		: bunkerDress(b, bunkerDressSeed(layout.seed, id), passage?.door ?? null);
+	const passage = passageOf(layout, id);
+	const dress = layout.plainBunkers ? null : bunkerDressOf(layout, id);
 	const roomFacets = facets(b.room, b.deep, b.ground, null);
 	const passageWall = (f: Facet): PerimeterWall => {
 		const w = wall(f, false, b.deep, b.ground);

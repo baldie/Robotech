@@ -144,6 +144,30 @@ describe('the blackout over a run (#1055)', () => {
 		expect(b.light(s.sameKerb[2]!, 340)).toBe(0);
 	});
 
+	it('a second pole the first one fed still darkens its own stretch (#2543)', () => {
+		const pole = at(UTILITY_POLE_ITEM, 0, 0);
+		const second = at(UTILITY_POLE_ITEM, 40, 0);
+		const far = at('jsprops/light', 80, 0); // out of the first pole's reach
+		const b = new Blackout([pole, second, far]);
+		b.trip(pole, 0);
+		expect(b.light(second, 4000)).toBe(0); // its lamp died with the first pole's block
+		expect(b.light(far, 4000)).toBe(1);
+		b.trip(second, 5000);
+		expect(b.light(far, 60_000)).toBe(0);
+		expect(b.light(second, 5060)).toBe(0); // dead already: it does not flicker again
+		expect(b.trip(second, 6000)).toBe(false);
+	});
+
+	it('a pole felled before its fed lamp died is left to its pop: no fizz after it (#2543)', () => {
+		const pole = at(UTILITY_POLE_ITEM, 0, 0);
+		const second = at(UTILITY_POLE_ITEM, 40, 0);
+		const b = new Blackout([pole, second]);
+		b.trip(pole, 0); // the second's lamp is due at 120
+		b.trip(second, 50);
+		expect(b.light(second, 50)).toBe(0);
+		expect(b.dying(10_000)).toEqual([]);
+	});
+
 	it("tells the ear of each lamp as it starts to die, once, the pole's own left to its pop", () => {
 		const s = street();
 		const b = new Blackout(s.all);

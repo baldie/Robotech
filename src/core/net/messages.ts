@@ -11,7 +11,8 @@
 import type { FootIntent } from '../onfoot';
 import type { InputIntent } from '../input/intent';
 import type { Sight } from '../gun/aim';
-import type { RunRules, RunStep } from '../run';
+import type { Told } from '../players/events';
+import type { RunRules } from '../run';
 import type { RulesData } from './rules';
 import type { RunAct } from './acts';
 import type { RunStart } from './start';
@@ -84,17 +85,17 @@ export type ClientMessage =
 	/** The device was cleared (a new run, a suspend): drop the latched presses. */
 	| { readonly kind: 'clear' }
 	/**
-	 * What happened between steps that the client found (core/net/acts): the
-	 * street knocked over, a building down, protoculture taken, a pause. The
-	 * server applies it to its run before the next record.
+	 * What happened between steps that the client found (core/net/acts): a
+	 * pause, the biome drawn. The server applies it to its run before the next
+	 * record.
 	 */
 	| { readonly kind: 'act'; readonly act: RunAct };
 
-/** Server to client, on the wire: the step's snapshot (`step.run`) and its events (the rest). */
+/** Server to client, on the wire: the step's snapshot (`step.run`) and what happened, one list (core/players/events). */
 export type ServerMessage = {
 	readonly kind: 'tick';
 	readonly tick: number;
-	readonly step: RunStep;
+	readonly step: Told;
 };
 
 /**

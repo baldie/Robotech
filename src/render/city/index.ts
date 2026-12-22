@@ -28,11 +28,13 @@ import {
 import { levelsOf, TRACKS } from '../../core/city/levels';
 import { NO_HOLDS, tramState } from '../../core/city/trams';
 import { doorCutBox } from '../../core/city/doorCut';
+import { swapWhenReady } from '../readySwap';
 import { createSeeMask, SEE_CELL, SEE_INWARD, type SeeMask } from '../../core/city/seeMask';
 import type { ShipHit } from '../../core/city/shipHits';
 import { WORLD_GROUP } from '../groups';
 import { ASPHALT_SIZE, asphaltTexels } from './asphalt';
 import { createBeacons } from './beacons';
+import type { Beacon } from './build';
 import { buildCity, SIGN_DEPTH, SIGN_INKS } from './build';
 import { LEAF_SLIDE, trainGeometry } from './trains';
 import { Geo, rgb } from './geometry';
@@ -52,7 +54,9 @@ import { coplanar } from '../coplanar';
 import { IndexEditor } from './indexEditor';
 import { fitAspect, letter, onSignFonts, signFace, signWords, type LetteredQuad } from './signText';
 import { casting, castShadow, noShadow } from '../shadowPolicy';
+import { roughDefines } from './roughness';
 import { sheenDefines } from './sheen';
+import { roofLights, WARM_DEFINE, warmthOf } from './cityLights';
 
 export interface CityView {
 	readonly meshes: readonly Mesh[];
@@ -95,7 +99,7 @@ export interface CityView {
 	shipHit?(hit: ShipHit | null): void;
 	/**
 	 * The trams' time (#932, #1016): from this frame each train is drawn where
-	 * the run puts it `seconds` in, its doors held `holds` (ms, one per track,
+	 * the run puts it `seconds` in, its doors held `holds` (ms, one per track, none when omitted,
 	 * core/city/trams), so a pilot in a car stands in the car drawn. Their own
 	 * clock runs on from there between calls (and slows with MIA, #460).
 	 */
@@ -247,7 +251,8 @@ export function cityMaterial(
 				...(hole ? [...uniforms, 'holes', 'holeAxes'] : uniforms),
 				...(mode === 'off' ? [] : SHADOW_UNIFORMS),
 				...cover.uniforms,
-				...(see ? ['seeRect'] : [])
+				...(see ? ['seeRect'] : []),
+				...(look.lights ? ['warmth'] : [])
 			],
 			samplers: [
 				...(mode === 'off'
@@ -264,7 +269,10 @@ export function cityMaterial(
 				// `?glassfix=off` (#933): the facades' glass open to their far corners, as before.
 				...(look.openEnds ? ['#define GLASS_OPEN_ENDS'] : []),
 				// City outlines and Glass and metal glints (#2249).
-				...sheenDefines(look)
+				...sheenDefines(look),
+				...(look.lights ? [WARM_DEFINE] : []),
+				// Rough and smooth patches on the street's asphalt and concrete (#2444).
+				...(shaded ? roughDefines(look.rough) : [])
 			]
 		}
 	);
@@ -287,6 +295,7 @@ export function cityMaterial(
 	m.setFloat('clock', 0);
 	m.setVector4('shipHit', new Vector4(0, 0, 0, 0));
 	m.setVector4('atmos', atmosOf(look));
+	if (look.lights) m.setVector3('warmth', new Vector3(...warmthOf(look.lights)));
 	return m;
 }
 
@@ -358,6 +367,10 @@ export function toMesh(
 	return mesh;
 }
 
+/** Whether a red warning light stands over this building's lot. */
+const redLit = (b: CityLayout['buildings'][number], beacons: readonly Beacon[]): boolean =>
+	beacons.some((l) => l.x >= b.lot.x0 && l.x <= b.lot.x1 && l.z >= b.lot.z0 && l.z <= b.lot.z1);
+
 export function createCity(
 	scene: Scene,
 	layout: CityLayout,
@@ -415,6 +428,10 @@ export function createCity(
 	hold.material = material;
 	// The ways in cut through its wall (#1398): made the first time there is one.
 	let holdCut: ShaderMaterial | null = null;
+	// Whether the hold should wear it: put on once compiled (#2458, render/readySwap).
+	let holdCutWanted = false;
+	// Whether a frame has drawn the city yet.
+	let drawn = false;
 	// The hold encloses the camera: never culled.
 	hold.alwaysSelectAsActiveMesh = true;
 	// The hold's walls and roof stand for the horizon round the city, and enclose the sun's whole square (#1650).
@@ -429,10 +446,23 @@ export function createCity(
 	const lettered: number[] = [];
 	const signs = signMesh(scene, geometry.signs, look, lettered, withRuins);
 	if (signs) meshes.push(signs);
-	const beacons = createBeacons(scene, geometry.beacons);
+	// City lights (#2443): amber lights on the lower roofs, drawn with the red ones, gone with their building.
+	const amber = look.lights
+		? roofLights(
+				layout.buildings,
+				look.lights,
+				new Set(layout.buildings.flatMap((b, i) => (redLit(b, geometry.beacons) ? [i] : [])))
+			)
+		: [];
+	const roofed = {
+		...geometry,
+		beacons: [...geometry.beacons, ...amber.map((l) => ({ ...l, phase: 0, amber: true }))],
+		beaconOwners: [...(geometry.beaconOwners ?? []), ...amber.map((l) => l.owner)]
+	};
+	const beacons = createBeacons(scene, roofed.beacons);
 	if (beacons) meshes.push(beacons.mesh);
 	const ruins = withRuins
-		? cityRuins(geometry, editors, signs, lettered, beacons?.mesh ?? null, (geo, id) => {
+		? cityRuins(roofed, editors, signs, lettered, beacons?.mesh ?? null, (geo, id) => {
 				const mesh = toMesh(geo, `City building ${id}, sinking`, scene);
 				mesh.material = material;
 				// Its hull stops casting as it falls (#454): the sinking body casts instead (#1650).
@@ -481,6 +511,8 @@ export function createCity(
 		material.setFloat('pixel', pixel);
 		holed?.setFloat('pixel', pixel);
 		holdCut?.setFloat('pixel', pixel);
+		if (holdCutWanted && holdCut) swapWhenReady([hold], holdCut);
+		drawn = true;
 	});
 
 	const triangles = meshes.reduce((n, m) => n + m.getTotalIndices() / 3, 0);
@@ -493,6 +525,7 @@ export function createCity(
 		doors,
 		breaches(cuts) {
 			if (!cuts.length) {
+				holdCutWanted = false;
 				hold.material = material;
 				return;
 			}
@@ -507,13 +540,24 @@ export function createCity(
 			}
 			const centres = new Array<number>(BREACH_CUTS * 4).fill(0);
 			const axes = new Array<number>(BREACH_CUTS * 4).fill(0);
-			cuts.slice(0, BREACH_CUTS).forEach((c, i) => {
+			// Past the limit keep the first (the doors') and the newest: the hole the raid is
+			// looking at is the last one (#2559); the old ones' shutters are shut.
+			const kept =
+				cuts.length > BREACH_CUTS
+					? [cuts[0]!, ...cuts.slice(cuts.length - (BREACH_CUTS - 1))]
+					: cuts;
+			kept.forEach((c, i) => {
 				centres.splice(i * 4, 4, c.centre.x, c.centre.y, c.centre.z, c.u);
 				axes.splice(i * 4, 4, c.across.x, c.across.z, c.v, BREACH_CUT_DEPTH);
 			});
 			holdCut.setArray4('holes', centres);
 			holdCut.setArray4('holeAxes', axes);
-			hold.material = holdCut;
+			holdCutWanted = true;
+			// Before the first frame (the doors' cut, at load) straight on: the load's
+			// precompile and wait cover it. Mid-play (a raid's first hole) not before its
+			// shader is compiled (#2458): the frame's check puts it on then.
+			if (drawn) swapWhenReady([hold], holdCut);
+			else hold.material = holdCut;
 		},
 		...(ruins ? { ruins } : {}),
 		shipHit(hit) {
@@ -524,7 +568,8 @@ export function createCity(
 		},
 		tramAt(at, holds) {
 			tramSet = at;
-			if (holds) tramHolds = holds;
+			// No holds means none held (a new run starts without any): never keep last run's.
+			tramHolds = holds ?? NO_HOLDS;
 		},
 		trams: () => tramStates,
 		...(see
@@ -553,8 +598,11 @@ export function createCity(
 		}
 		const want = list.length > 0;
 		if (want === cut) return;
+		// The cut's shader compiles the first time a door opens (#2458): till it is
+		// done the tiles keep the city's, as Babylon draws none of them meanwhile.
+		// The foot stage calls this every frame, so the swap lands once it is.
+		if (!swapWhenReady(tiles, want ? holed! : material)) return;
 		cut = want;
-		for (const tile of tiles) tile.material = want ? holed : material;
 	}
 }
 

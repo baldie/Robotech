@@ -383,7 +383,8 @@ export function createPickupView(
 		frame(pickups, dtMs, eye, right, up) {
 			if (disposed) return;
 			time += dtMs / 1000;
-			const key = pickups.map((p) => p.id).join();
+			// Id alone is not enough: rubble scatter moves a pickup and keeps its id (#2524).
+			const key = pickups.map((p) => `${p.id}@${p.x},${p.y},${p.z}*${scaleOf?.(p) ?? 1}`).join();
 			if (key !== shown) {
 				shown = key;
 				pickups.forEach((p, i) => {

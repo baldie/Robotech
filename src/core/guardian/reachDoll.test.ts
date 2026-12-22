@@ -52,9 +52,7 @@ describe('the window doll reach-in aims at the doll (#2272)', () => {
 		for (const { seed, layout, d } of placed) {
 			const w = d.window;
 			const finder = createReachFinder(layout, () => ({
-				known: () => null,
-				loose: () => [],
-				collected: new Set(),
+				placed: () => null,
 				windows: () => [d]
 			}));
 			for (const off of [7, 8]) {
@@ -64,7 +62,14 @@ describe('the window doll reach-in aims at the doll (#2272)', () => {
 				const soles = groundAt(layout, x, z);
 				const at = { x, y: soles + defaultBattloidTuning.footHeight, z };
 				const nose = { x: -w.out[0], y: 0, z: -w.out[1] };
-				const offer = reachOffer(battloid(), at, soles, nose, finder(at, t.arm), t);
+				const offer = reachOffer(
+					battloid(),
+					at,
+					soles,
+					nose,
+					finder(at, t.arm, () => true),
+					t
+				);
 				expect(offer?.id, where).toBe(d.id);
 				// What the arm (reach's shoulder and length) and the lean carry the fist to, level.
 				const { hand } = offer!;
@@ -78,15 +83,15 @@ describe('the window doll reach-in aims at the doll (#2272)', () => {
 		}
 	});
 
-	it('a doll on rubble (#531): the hand goes to the doll too, not under its foot', () => {
+	it('a doll on the run’s rubble (#531, #2425): the hand goes to the doll too, not under its foot', () => {
 		const p: Pickup = { id: '7.1', kind: 'crystal', building: 7, floor: 1, x: 10, y: 2, z: -4 };
 		const layout = placed[0]!.layout;
 		const find = createReachFinder(layout, () => ({
-			known: () => [],
-			loose: () => [p],
-			collected: new Set()
+			placed: () => []
 		}));
-		const t = find({ x: 10, y: 12, z: 0 }, defaultReachTuning.arm).find((r) => r.id === p.id);
+		const t = find({ x: 10, y: 12, z: 0 }, defaultReachTuning.arm, () => true, [p]).find(
+			(r) => r.id === p.id
+		);
 		expect(t?.through).toBe('rubble');
 		expect(Math.hypot(t!.hand.x - p.x, t!.hand.z - p.z)).toBeLessThan(0.15);
 		expect(t!.hand.y).toBeGreaterThan(p.y + PICKUP_HOVER);

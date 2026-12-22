@@ -398,11 +398,14 @@ export function createSupplyView(
 	}
 	return {
 		frame(supplies, eye) {
-			if (supplies !== shown) {
+			const changed = supplies !== shown;
+			if (changed) {
 				shown = supplies;
 				lay(supplies);
 			}
-			if (supplies?.length) {
+			// A list that goes empty or null still uploads once: `replace` only swaps the
+			// lists, so the kit's instance counts and meshes clear in `updateFixed` (#2525).
+			if (supplies?.length || changed) {
 				at.set(eye.x, eye.y, eye.z);
 				mat.setVector3('eye', at);
 				if (set) {

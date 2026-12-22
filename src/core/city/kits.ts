@@ -43,7 +43,9 @@ export const KIT_IDS = [
 	'venue',
 	'openprefabs',
 	'parkedvf1',
-	'torrak'
+	'torrak',
+	'storeconsole',
+	'deckgear'
 ] as const;
 
 export type KitId = (typeof KIT_IDS)[number];
@@ -60,7 +62,9 @@ export const INDOOR_KITS: readonly KitId[] = [
 	'rooms',
 	'venue',
 	// The U.N. Spacy hangar's two parked fighters (#1602): fetched when the hall is first built.
-	'parkedvf1'
+	'parkedvf1',
+	// The depots' store consoles (#2176): fetched with the room or the hall one stands in.
+	'storeconsole'
 ];
 
 /**
@@ -122,7 +126,9 @@ export const SEALED_KITS: readonly KitId[] = [
 	'prefabs',
 	'towers',
 	'venue',
-	'openprefabs'
+	'openprefabs',
+	'storeconsole',
+	'deckgear'
 ];
 
 /**
@@ -369,6 +375,33 @@ export const HOLD_JOIN_ITEMS = [
 export type HoldJoinItem = (typeof HOLD_JOIN_ITEMS)[number];
 
 /**
+ * The hardware on the Prometheus's flight deck (#2457, core/deckGear): the
+ * `deckgear` kit's items, cut from EH98's Hard-Surface Kitbash. Hand sized in
+ * the pack, so they stand on the deck 14 to 50 times over.
+ */
+export const DECK_GEAR_ITEMS = [
+	'plate',
+	'vented',
+	'tank',
+	'canister',
+	'mushroom',
+	'scoop',
+	'fan',
+	'heatsink',
+	'dish',
+	'mast',
+	'radar',
+	'greeble',
+	'stack',
+	'pipes',
+	'light'
+] as const;
+export type DeckGearItem = (typeof DECK_GEAR_ITEMS)[number];
+
+/** Kits the space run draws, never the city: outside the street's fetch and its budget. */
+export const SPACE_KITS: readonly KitId[] = ['deckgear'];
+
+/**
  * The UN Spacy stores round each depot's blockhouse (#1213, core/city/depotStores):
  * the `depotstores` kit's items, from the Military Checkpoint pack and the
  * Supermarket's boxed pallet.
@@ -576,6 +609,7 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 	'destroid/body': [23.098, 17.143, 30.727],
 	'queadluun/miriya': [11.791, 18.67, 11.775],
 	'torrak/torrak': [16.005, 18.67, 11.148],
+	'storeconsole/console': [1.64, 1.5, 0.768],
 	'parkedvf1/fighter': [13.057, 4.063, 14.222],
 	'boxes/open': [1.117, 0.457, 0.649],
 	'boxes/carton': [0.876, 0.455, 0.335],
@@ -821,6 +855,22 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 	'checkposts/sign': [1.6, 2.1, 0.084],
 	'checkposts/sign.far': [1.6, 2.1, 0.067],
 	// The hold's join (#1217): the packs' own sizes, as baked; placed 3 to 8 times over.
+	// The Prometheus's deck hardware (#2457).
+	'deckgear/plate': [1, 0.12, 1],
+	'deckgear/vented': [1, 0.043, 1],
+	'deckgear/tank': [0.6, 0.278, 0.256],
+	'deckgear/canister': [0.14, 0.5, 0.14],
+	'deckgear/mushroom': [0.26, 0.2, 0.26],
+	'deckgear/scoop': [0.453, 0.12, 0.3],
+	'deckgear/fan': [0.4, 0.09, 0.4],
+	'deckgear/heatsink': [0.4, 0.14, 0.3],
+	'deckgear/dish': [0.6, 0.39, 0.6],
+	'deckgear/mast': [0.181, 0.604, 0.114],
+	'deckgear/radar': [0.5, 0.28, 0.12],
+	'deckgear/greeble': [0.4, 0.14, 0.3],
+	'deckgear/stack': [0.3, 0.17, 0.24],
+	'deckgear/pipes': [0.36, 0.128, 0.14],
+	'deckgear/light': [0.4, 0.042, 0.08],
 	'holdjoin/plate': [1, 0.12, 1],
 	'holdjoin/plate-b': [1, 0.151, 0.9],
 	'holdjoin/plate-vented': [1, 0.043, 1],
@@ -1014,6 +1064,7 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'destroid/body': 5528,
 	'queadluun/miriya': 6270,
 	'torrak/torrak': 8000,
+	'storeconsole/console': 156,
 	'parkedvf1/fighter': 8563,
 	'boxes/open': 396,
 	'boxes/carton': 350,
@@ -1258,6 +1309,22 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'checkposts/gate.far': 394,
 	'checkposts/sign': 1496,
 	'checkposts/sign.far': 100,
+	// The Prometheus's deck hardware (#2457).
+	'deckgear/plate': 24,
+	'deckgear/vented': 128,
+	'deckgear/tank': 468,
+	'deckgear/canister': 320,
+	'deckgear/mushroom': 228,
+	'deckgear/scoop': 24,
+	'deckgear/fan': 312,
+	'deckgear/heatsink': 440,
+	'deckgear/dish': 376,
+	'deckgear/mast': 520,
+	'deckgear/radar': 204,
+	'deckgear/greeble': 220,
+	'deckgear/stack': 176,
+	'deckgear/pipes': 404,
+	'deckgear/light': 56,
 	// The hold's join (#1217).
 	'holdjoin/plate': 24,
 	'holdjoin/plate-b': 148,

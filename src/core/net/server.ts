@@ -1,12 +1,13 @@
 /**
  * The local server (#835): the one authoritative sim, stepping the run on the
- * fixed tick from the client's input records. In single player it runs in the
+ * fixed tick from the client's input records. What it keeps is a `World`
+ * (core/players/world), in single player with one player; it runs in the
  * player's own browser; multiplayer will run the same module on Node.
  *
  * Slice 1 runs it on the page's thread (core/net/transport `createLoopback`).
  */
-import { stepRun, type Run, type RunRules } from '../run';
-import { applyAct } from './acts';
+import { actSeat, createWorld, seatOf, SOLO, stepSeat, type World } from '../players/world';
+import type { Run, RunRules } from '../run';
 import { startRun } from './start';
 import { createLatch, handsOnly, latch, replayInput } from './input';
 import type { buildCityRules } from './cityRules';
@@ -24,6 +25,8 @@ export interface LocalServer {
 	receive(message: ClientMessage | LocalSync): ServerMessage | null;
 	/** The run as the server holds it, null until the first `start`. */
 	readonly run: Run | null;
+	/** The world it steps (#2427), null until the first `start`. */
+	readonly world: World | null;
 	readonly rules: RunRules | null;
 	/** The presses latched that no step has read yet. */
 	readonly latched: readonly Press[];
@@ -46,6 +49,8 @@ export interface ServerOptions {
 }
 
 export function createLocalServer(options: ServerOptions = {}): LocalServer {
+	let world: World | null = null;
+	/** What its one player was last given: their view of `world` (#2427), the very object (#1176). */
 	let run: Run | null = null;
 	let rules: RunRules | null = null;
 	let tick = 0;
@@ -64,28 +69,40 @@ export function createLocalServer(options: ServerOptions = {}): LocalServer {
 					return null;
 				case 'start':
 					if (!rules) throw new Error('local server: a start before the rules');
-					run = startRun(rules, message.start);
+					world = createWorld(startRun(rules, message.start));
+					run = seatOf(world, SOLO);
 					return null;
 				case 'clear':
 					pending.pending.clear();
 					return null;
 				case 'act':
-					if (!run || !rules) throw new Error('local server: an act before the run and rules');
-					run = applyAct(run, rules, message.act);
+					if (!world || !rules) throw new Error('local server: an act before the run and rules');
+					world = actSeat(world, SOLO, message.act, rules);
+					run = seatOf(world, SOLO);
 					return null;
 				case 'input': {
-					if (!run || !rules) throw new Error('local server: input before the run and rules');
+					if (!world || !rules) throw new Error('local server: input before the run and rules');
 					latch(pending, message.input);
 					// Only what hands make (#1977): a real stick never leaves these ranges.
-					const step = stepRun(run, replayInput(pending, handsOnly(message.input)), rules);
-					run = step.run;
+					const hands = replayInput(pending, handsOnly(message.input));
+					const out = stepSeat(world, SOLO, hands, rules);
+					world = out.world;
+					run = out.step.run;
 					tick++;
-					return { kind: 'tick', tick: message.input.tick, step };
+					const { held } = out.step;
+					return {
+						kind: 'tick',
+						tick: message.input.tick,
+						step: { run, ...(held ? { held } : {}), events: out.events }
+					};
 				}
 			}
 		},
 		get run() {
 			return run;
+		},
+		get world() {
+			return world;
 		},
 		get rules() {
 			return rules;

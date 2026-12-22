@@ -9,19 +9,20 @@ import { defaultShieldTuning } from '../collision/shield';
 import { box } from '../collision/proxy';
 import { DEATH, hullBar, hullStruck } from '../death/death';
 import { REPAIR, type Rack } from '../depot/repair';
+import type { StoreConsole } from '../depot/console';
 import { createArcadeModel } from '../flight/arcade';
 import { defaultTuning } from '../flight/model';
 import { defaultGuardianTuning, stepGuardian } from '../guardian/guardian';
 import { boulevardZ, leadRoute } from '../guide/route';
 import { gunBar, METERS } from '../meters/meters';
 import { lookRotation, defaultMissionTuning } from '../mission/sequencer';
-import { applyAct } from '../net/acts';
 import { createLatch, latch, replayInput, sampleInput } from '../net/input';
 import { PRESSES } from '../net/messages';
 import * as onFootCode from '../onfoot';
 import { PILOT } from '../onfoot';
 import {
 	buildingFell,
+	collectDoll,
 	countdownLeft,
 	createRun,
 	deathTuningOf,
@@ -49,6 +50,12 @@ const route = leadRoute(breach, boulevardZ(layout, breach));
 const boulevard = layout.streets.find((s) => s.median > 0)!.at;
 const street = box({ x: 0, y: -30, z: 0 }, { x: 5000, y: 30, z: 5000 });
 const rack: Rack = { building: 3, at: { x: 40, y: 0, z: boulevard - 20 } };
+/** The store's console (#2176) in the same depot, 10 m along from the rack, its screens to the street. */
+const desk: StoreConsole = {
+	building: 3,
+	room: 'depot',
+	at: { x: 50, y: 0, z: boulevard - 20, yaw: Math.PI / 2 }
+};
 const site: BeaconSite = { building: 1, at: { x: -400, y: 0, z: boulevard - 30 }, yaw: 0 };
 
 const r: RunRules = {
@@ -74,7 +81,8 @@ const r: RunRules = {
 	repair: { racks: [rack], tuning: REPAIR },
 	hand: null,
 	beacon: { site, roofs: [], post: () => null, tuning: BEACON },
-	economy: ECONOMY
+	economy: ECONOMY,
+	consoles: [desk]
 };
 
 /** Parked on the boulevard, the pilot out at `at`, the first wave cleared `ms` ago, `dolls` held. */
@@ -126,7 +134,7 @@ function shopper(items: StoreItem[], readyOn = -1): RunInput {
 	};
 }
 
-const atRack = { x: rack.at.x + 2, y: 0, z: rack.at.z };
+const atDesk = { x: desk.at.x + 1.2, y: 0, z: desk.at.z };
 const farOff = { x: rack.at.x + 60, y: 0, z: rack.at.z };
 
 describe('the economy in a run (#1616)', () => {
@@ -137,16 +145,16 @@ describe('the economy in a run (#1616)', () => {
 
 	it('puts a doll’s worth in the wallet and leaves the bars as they were', () => {
 		const run = createRun(r, 'chase', 150);
-		const after = applyAct(run, r, { kind: 'collect', id: '12.3' });
+		const after = collectDoll(run, r, '12.3');
 		expect(after.wallet?.dolls).toBe(2);
 		// A rooftop or window doll is worth 4 (#1822).
-		expect(applyAct(run, r, { kind: 'collect', id: '12.r' }).wallet?.dolls).toBe(4);
-		expect(applyAct(run, r, { kind: 'collect', id: '12.w' }).wallet?.dolls).toBe(4);
+		expect(collectDoll(run, r, '12.r').wallet?.dolls).toBe(4);
+		expect(collectDoll(run, r, '12.w').wallet?.dolls).toBe(4);
 		expect(after.meters).toEqual(run.meters);
 		expect(after.shield).toEqual(run.shield);
 		// Off, a doll is a tick on every bar as before (#444).
 		const off = createRun({ ...r, economy: null }, 'chase', 150);
-		const raised = applyAct(off, { ...r, economy: null }, { kind: 'collect', id: 'p1' });
+		const raised = collectDoll(off, { ...r, economy: null }, 'p1');
 		expect(raised.meters!.missiles.max).toBe(off.meters!.missiles.max + 1);
 	});
 
@@ -161,7 +169,7 @@ describe('the economy in a run (#1616)', () => {
 	});
 
 	it('pauses the countdown in single player while at the store, and Ready still ends it (#2177)', () => {
-		let run = between(atRack, 5, 10_000);
+		let run = between(atDesk, 5, 10_000);
 		const input = shopper([]);
 		for (let k = 0; k < 60; k++) run = stepRun(run, input, r).run;
 		expect(run.waves?.phase).toBe('quiet');
@@ -177,13 +185,13 @@ describe('the economy in a run (#1616)', () => {
 		for (let k = 0; k < 60; k++) away = stepRun(away, input, r).run;
 		expect(away.waves?.phaseMs).toBeGreaterThan(10_000);
 		// Co-op keeps the countdown running even while at the store.
-		let coopRun = between(atRack, 5, 10_000);
+		let coopRun = between(atDesk, 5, 10_000);
 		const coop = { ...r, players: 2 };
 		for (let k = 0; k < 60; k++) coopRun = stepRun(coopRun, input, coop).run;
 		expect(coopRun.waves?.phase).toBe('quiet');
 		expect(coopRun.waves?.phaseMs).toBeGreaterThan(10_000);
 		// The storepause kill switch keeps the countdown running in single player.
-		let noPauseRun = between(atRack, 5, 10_000);
+		let noPauseRun = between(atDesk, 5, 10_000);
 		const noPause = { ...r, economy: { ...ECONOMY, pauseInStore: false } };
 		for (let k = 0; k < 60; k++) noPauseRun = stepRun(noPauseRun, input, noPause).run;
 		expect(noPauseRun.waves?.phase).toBe('quiet');
@@ -191,16 +199,62 @@ describe('the economy in a run (#1616)', () => {
 	});
 
 	it('opens the store only at a depot in the countdown', () => {
-		expect(storeNow(between(atRack, 5), r)).toBe(rack.building);
+		expect(storeNow(between(atDesk, 5), r)).toBe(desk.building);
 		expect(storeNow(between(farOff, 5), r)).toBeNull();
-		const fighting = between(atRack, 5, 0);
+		const fighting = between(atDesk, 5, 0);
 		expect(
 			storeNow({ ...fighting, waves: { ...fighting.waves!, phase: 'fighting' } }, r)
 		).toBeNull();
 	});
 
+	it('stays shut in the room and at the toolkit rack until the pilot steps up to the console (#2176)', () => {
+		expect(storeNow(between({ x: rack.at.x + 2, y: 0, z: rack.at.z }, 5), r)).toBeNull();
+		expect(storeNow(between({ x: desk.at.x + 3, y: 0, z: desk.at.z }, 5), r)).toBeNull();
+		// On another floor over it: not at it.
+		expect(storeNow(between({ ...atDesk, y: 4.5 }, 5), r)).toBeNull();
+		// No console, no store.
+		expect(storeNow(between(atDesk, 5), { ...r, consoles: null })).toBeNull();
+	});
+
+	for (const room of ['depot', 'bunker'] as const)
+		it(`opens as the pilot walks up to the ${room}'s console, shuts as they leave, and opens again (#2176)`, () => {
+			// The bunker's console 27.5 m under the street, on a floor of its own.
+			const y = room === 'bunker' ? -27.5 : 0;
+			const at = { ...desk.at, y };
+			const floor = box({ x: 50, y: y - 1, z: at.z }, { x: 20, y: 1, z: 20 });
+			const rules: RunRules = {
+				...r,
+				consoles: [{ building: 3, room, at }],
+				foot: { ...r.foot!, world: { near: () => [floor] } }
+			};
+			let run = between({ x: at.x + 6, y, z: at.z }, 20);
+			// Facing the console (-x), walking on and back off it, no press but the stick.
+			run = { ...run, foot: { ...run.foot!, yaw: -Math.PI / 2, facing: -Math.PI / 2 } };
+			const go = (forward: number, buy: StoreItem | null = null): RunInput => ({
+				...shopper([]),
+				foot: () => ({ ...onFootCode.STAND_STILL, forward }),
+				buy: (item) => item === buy
+			});
+			const walk = (forward: number, open: boolean) => {
+				let k = 0;
+				for (; k < 300 && (storeNow(run, rules) !== null) !== open; k++)
+					run = stepRun(run, go(forward), rules).run;
+				expect(k, `${open ? 'opened' : 'shut'} on the way`).toBeGreaterThan(0);
+				expect(storeNow(run, rules)).toBe(open ? 3 : null);
+			};
+			walk(1, true);
+			// Before the console, not past it at the toolkit's rack.
+			expect(run.foot!.position.x).toBeGreaterThan(at.x);
+			const bought = stepRun(run, go(0, 'rate'), rules);
+			expect(bought.store?.bought).toBe('rate');
+			run = bought.run;
+			walk(-1, false);
+			expect(stepRun(run, go(0, 'damage'), rules).store?.refused?.why).toBe('closed');
+			walk(1, true);
+		});
+
 	it('sells a salvo restock into the bay wherever the Veritech is parked', () => {
-		const run = between(atRack, 5);
+		const run = between(atDesk, 5);
 		const empty = {
 			...run,
 			meters: { ...run.meters!, missiles: { ...run.meters!.missiles, level: 0 } }
@@ -212,11 +266,11 @@ describe('the economy in a run (#1616)', () => {
 	});
 
 	it('refuses what the wallet cannot pay for, or what has nowhere to go, and charges nothing', () => {
-		const short = stepRun(between(atRack, 1), shopper(['rate']), r);
+		const short = stepRun(between(atDesk, 1), shopper(['rate']), r);
 		expect(short.store?.refused).toEqual({ item: 'rate', why: 'short' });
 		expect(short.run.wallet?.dolls).toBe(1);
 		// A full salvo bay takes no more.
-		const full = stepRun(between(atRack, 9), shopper(['swarm']), r);
+		const full = stepRun(between(atDesk, 9), shopper(['swarm']), r);
 		expect(full.store?.refused).toEqual({ item: 'swarm', why: 'full' });
 		expect(full.run.wallet?.dolls).toBe(9);
 		// Away from a depot the store is shut.
@@ -225,7 +279,7 @@ describe('the economy in a run (#1616)', () => {
 	});
 
 	it('sells gun capacity: three more ticks on the pod’s meter, filled, a level the wallet keeps', () => {
-		const run = between(atRack, 10);
+		const run = between(atDesk, 10);
 		const s = stepRun(run, shopper(['capacity']), r);
 		expect(s.store?.bought).toBe('capacity');
 		// The level is the upgrade (#1981): the bar reads it, the machine's own max stays.
@@ -239,7 +293,7 @@ describe('the economy in a run (#1616)', () => {
 	});
 
 	it('refuses a maxed line, charging nothing (#1822)', () => {
-		const run = between(atRack, 50, 0, {
+		const run = between(atDesk, 50, 0, {
 			wallet: { dolls: 50, levels: { ...NO_LEVELS, armour: 3 } }
 		});
 		const s = stepRun(run, shopper(['armour']), r);
@@ -248,7 +302,7 @@ describe('the economy in a run (#1616)', () => {
 	});
 
 	it('gives armour plating one more hull hit a level, read as the hull’s maximum (#1823)', () => {
-		const run = between(atRack, 0);
+		const run = between(atDesk, 0);
 		expect(hullMax(run, r)).toBe(DEATH.hullHits);
 		for (let k = 1; k <= 3; k++) {
 			const plated = { ...run, wallet: { dolls: 0, levels: { ...NO_LEVELS, armour: k } } };
@@ -273,7 +327,7 @@ describe('the economy in a run (#1616)', () => {
 	});
 
 	it('sells the beacon into an empty hand, one in the city at a time', () => {
-		const run = between(atRack, 40, 0, {
+		const run = between(atDesk, 40, 0, {
 			beacon: { ...createRun(r, 'chase', 150).beacon!, phase: 'spent' }
 		});
 		const s = stepRun(run, shopper(['beacon']), r);
@@ -288,7 +342,7 @@ describe('the economy in a run (#1616)', () => {
 	it('keeps a bought beacon that went home for its buyer, free at any depot (#1822 review 3)', () => {
 		const shelf = createRun(r, 'chase', 150).beacon!;
 		// Bought, dropped, and gone home to its shelf unspent.
-		const home = between(atRack, 3, 0, {
+		const home = between(atDesk, 3, 0, {
 			beacon: { ...shelf, phase: 'shelf' },
 			wallet: { dolls: 3, levels: NO_LEVELS, beacon: 'held' }
 		});
@@ -366,7 +420,7 @@ describe('gun capacity on the wallet alone (#1981)', () => {
 	const base = METERS.gun.base;
 
 	it('buys capacity 1 then 2: the same bars as before, the machine’s own max left alone', () => {
-		const one = stepRun(between(atRack, 30), shopper(['capacity']), r).run;
+		const one = stepRun(between(atDesk, 30), shopper(['capacity']), r).run;
 		expect(one.wallet!.levels.capacity).toBe(1);
 		expect(bar(one)).toEqual({ level: base + 3, max: base + 3 });
 		const two = stepRun(one, shopper(['capacity']), r).run;
@@ -376,7 +430,7 @@ describe('gun capacity on the wallet alone (#1981)', () => {
 	});
 
 	it('shrinks the bar on the parked machine when the wallet loses a level', () => {
-		const two = between(atRack, 0, 0, {
+		const two = between(atDesk, 0, 0, {
 			wallet: { dolls: 0, levels: { ...NO_LEVELS, capacity: 2 } }
 		});
 		const full = { ...two, meters: { ...two.meters!, gun: { level: base + 6, max: base } } };
@@ -455,8 +509,8 @@ describe('the economy’s dolls in a run (#1822)', () => {
 
 	it('pays each doll once, and no doll comes to a building that fell', () => {
 		let run = createRun(rd, 'chase', 150);
-		run = applyAct(run, rd, { kind: 'collect', id: '300.r' });
-		run = applyAct(run, rd, { kind: 'collect', id: '300.r' });
+		run = collectDoll(run, rd, '300.r');
+		run = collectDoll(run, rd, '300.r');
 		expect(run.wallet?.dolls).toBe(4);
 		expect(run.dolls?.taken).toEqual(['300.r']);
 		const fell = buildingFell(run, rd, 306);
@@ -472,13 +526,14 @@ describe('the economy’s dolls in a run (#1822)', () => {
 			position: { x: spot.x + 3, y: spot.y + defaultGuardianTuning.footHeight, z: spot.z }
 		};
 		const landed = { ...run, foot: null, craft, craftBefore: craft };
-		const s = stepRun(landed, shopper([]), rd);
-		expect(s.roofDoll).toBe(spot.id);
 		expect(roofDollsOut(landed, rd).map((d) => d.id)).toContain(spot.id);
-		// Taken (the page's `collect`), it is no longer offered.
-		const paid = applyAct(s.run, rd, { kind: 'collect', id: spot.id });
-		expect(roofDollsOut(paid, rd).map((d) => d.id)).not.toContain(spot.id);
-		// On foot beside it, the page's own pickup takes it: no machine's reach.
-		expect(stepRun(run, shopper([]), rd).roofDoll).toBeUndefined();
+		// Taken on the step (#2425): paid, said, and no longer offered.
+		const s = stepRun(landed, shopper([]), rd);
+		expect(s.collected?.map((c) => c.id)).toEqual([spot.id]);
+		expect(s.run.dolls?.taken).toContain(spot.id);
+		expect(s.run.wallet?.dolls).toBe(landed.wallet!.dolls + 4);
+		expect(roofDollsOut(s.run, rd).map((d) => d.id)).not.toContain(spot.id);
+		// On foot beside it, the machine's reach takes nothing (the pilot's own pickup is the step's too).
+		expect(stepRun(run, shopper([]), rd).run.dolls?.taken ?? []).not.toContain(spot.id);
 	});
 });

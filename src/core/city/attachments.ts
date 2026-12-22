@@ -51,8 +51,8 @@ export const UNMOVED: Readonly<Record<string, string>> = {
 	'src/render/city/prefabView.ts': 'street-front prefabs',
 	'src/render/city/roofPlantView.ts': 'roof plant',
 	'src/render/city/farDoorView.ts': 'far doors',
-	'src/render/city/biome.ts':
-		"the depot stores' posts, and the `fallen` test it hands the foot kit",
+	'src/core/city/ruinSim.ts': "the depot stores' posts",
+	'src/core/run.ts': 'protoculture, taken off the rubble and never from a fallen building',
 	'src/main.ts':
 		"rooftop billboards, cassettes, depot racks, protoculture and new wreck scorch reading `fallen` (the marks' clean-up is moved)"
 };

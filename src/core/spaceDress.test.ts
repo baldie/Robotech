@@ -1,16 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { PROMETHEUS_DECK } from './intro/launch';
 import { NEW_SDF1_LAYOUT } from './mission/breach';
-import {
-	distanceToLine,
-	orient,
-	pickSpaceDress,
-	RIM_PROP,
-	slicesOf,
-	SPACE_DRESS_LOOK,
-	spaceDressPlacements,
-	wreckLine
-} from './spaceDress';
+import { orient, RIM_PROP, SPACE_DRESS_LOOK, spaceDressPlacements } from './spaceDress';
 import type { Vec3 } from './math';
 
 // The kitFrame order (render/city/kitFrame rolledMatrix): its own y and z axes in the world.
@@ -28,16 +18,12 @@ function axes(yaw: number, tip: number, roll: number): { y: Vec3; z: Vec3 } {
 }
 
 describe('space chase dressing (#1023)', () => {
-	it('is off unless the menu picks a slice', () => {
-		expect(pickSpaceDress('')).toBe('off');
-		expect(pickSpaceDress('?spacedress=bogus')).toBe('off');
-		expect(pickSpaceDress('?spacedress=Wreck')).toBe('wreck');
-		expect(spaceDressPlacements('off')).toEqual([]);
-		expect(slicesOf('all')).toEqual(['wreck', 'deck', 'rim']);
-	});
-
-	it('is the same every run', () => {
-		expect(spaceDressPlacements('all')).toEqual(spaceDressPlacements('all'));
+	it('is the torn hull alone, half of it on low power, the same every run', () => {
+		const rim = spaceDressPlacements();
+		expect(rim.length).toBe(SPACE_DRESS_LOOK.rimCount);
+		expect(rim.every((p) => p.prop === RIM_PROP)).toBe(true);
+		expect(spaceDressPlacements(true).length).toBe(SPACE_DRESS_LOOK.rimCount / 2);
+		expect(spaceDressPlacements()).toEqual(rim);
 	});
 
 	it('stands an item up along any normal, facing any way square to it', () => {
@@ -69,30 +55,9 @@ describe('space chase dressing (#1023)', () => {
 		}
 	});
 
-	it('keeps the wreck off the line the intruder and the fighter fly', () => {
-		const line = wreckLine();
-		const wreck = spaceDressPlacements('wreck');
-		expect(wreck.length).toBe(SPACE_DRESS_LOOK.wreckCount);
-		for (const p of wreck)
-			expect(distanceToLine(p, line)).toBeGreaterThanOrEqual(SPACE_DRESS_LOOK.wreckClear - 1e-6);
-		expect(spaceDressPlacements('wreck', true).length).toBe(SPACE_DRESS_LOOK.wreckCount / 2);
-	});
-
-	it('lays the deck stores on the deck, clear of the launch lane', () => {
-		const D = PROMETHEUS_DECK;
-		for (const p of spaceDressPlacements('deck')) {
-			expect(p.y).toBe(D.top);
-			expect(p.x).toBeGreaterThan(D.islandX - 400);
-			expect(p.x).toBeLessThan(D.deckEndX);
-			expect(p.z).toBeGreaterThan(D.portZ);
-			expect(p.z).toBeLessThan(D.starboardZ);
-			expect(Math.abs(p.z - D.z)).toBeGreaterThan(25);
-		}
-	});
-
 	it('lays the torn hull on the breach face, round the hole, marked so it shows only with the hole', () => {
 		const { center, normal } = NEW_SDF1_LAYOUT.breach;
-		const rim = spaceDressPlacements('rim');
+		const rim = spaceDressPlacements();
 		expect(rim.length).toBe(SPACE_DRESS_LOOK.rimCount);
 		for (const p of rim) {
 			expect(p.prop).toBe(RIM_PROP);
@@ -102,6 +67,5 @@ describe('space chase dressing (#1023)', () => {
 			// Outside the hole itself.
 			expect(Math.hypot(off.x / 37.5, off.y / 28.75)).toBeGreaterThan(1);
 		}
-		expect(spaceDressPlacements('wreck').every((p) => p.prop !== RIM_PROP)).toBe(true);
 	});
 });

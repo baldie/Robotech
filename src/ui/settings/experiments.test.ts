@@ -84,7 +84,9 @@ describe('the Experimental section as it ships (#302)', () => {
 		for (const gone of [
 			'Autopilot and arrival',
 			'Battle outside',
+			'Battloid grapple, carry and throw',
 			'Battloid mode',
+			'Boost wake',
 			'Building facades',
 			'Car colours',
 			'City levels',

@@ -13,7 +13,8 @@ import { storeyOpenings } from './openings';
  * Breaking glass (#363): Macross City's windows burst when a mech comes close.
  * #10's model A: a pane is swapped for a broken one under an effect; nothing
  * is simulated as physics. Engine-free: which panes a hit breaks, in what
- * order, and the falling shards and the glitter they leave, as plain numbers;
+ * order, and the falling shards and the glitter they leave, as plain numbers.
+ * city/glassSim asks it what each step's hits break (`Run.broken`, #2425);
  * render/city/glassView.ts draws them and ui/glassAudio.ts sounds them.
  *
  * The panes are the facade's own (facade.ts windowRects), the table the city's
@@ -25,7 +26,7 @@ import { storeyOpenings } from './openings';
  * bay's pane, and a double-height lobby's its tall ones (#633), and a broken
  * pane there would hang its cracks and its dark over the door.
  *
- * Broken stays broken for the run: `reset` (a new run) mends them all.
+ * Broken stays broken for the run.
  */
 
 /** What broke the glass. */
@@ -90,6 +91,8 @@ export const GLASS = {
 	blastPerHit: { desktop: 420, lowPower: 200 },
 	/** ...and one boost wake point (#2403): a few a point, one laid every few metres. */
 	wakePerHit: { desktop: 6, lowPower: 3 },
+	/** ...and one building badly hurt (#454), all over it at once. */
+	shatter: { desktop: 260, lowPower: 90 },
 	/**
 	 * Panes the run may hold broken: past this the glass holds. Two triangles
 	 * each, never culled, so this is the budget's line (render/city/build.test:
@@ -115,9 +118,11 @@ export const GLASS = {
 	 * damaged cars’ smoke (#1497) 96 more, and the buildings' damage stages
 	 * (#1632) 192 more, and 26 on low power, the smoke and fire inside a
 	 * hurt building (#1709) 128 more, and 48 on low power, and the last leg's
-	 * soot streaks (#1710) 28 more, and 12 on low power.
+	 * soot streaks (#1710) 28 more, and 12 on low power, and the dust
+	 * from an underground ceiling (#2460) 48 more, and 20 on low power, and
+	 * the air rushing out of a raid's hole (#2583) 80 more, and 16 on low power.
 	 */
-	glitter: { desktop: 404, lowPower: 914 },
+	glitter: { desktop: 276, lowPower: 878 },
 	/** Of the shards that land, how many leave a flake. */
 	glitterShare: 0.75,
 	/** m/s². The city's own gravity is the fighter's; glass falls as glass does. */
@@ -170,18 +175,43 @@ export interface Pane {
 /** How many broken looks a pane can take (render/city/glassView.ts draws each). */
 export const VARIANTS = 4;
 
-/** A pane breaking now: the pane, and how hard it went. */
+/** A pane breaking: which, when, and how hard it goes. */
 export interface Break {
 	readonly pane: Pane;
+	/** When it goes, ms on the clock its hit was timed by (the run's): the ripple's, after the hit. */
+	readonly at: number;
 	/** 0..1.2: how hard the glass is thrown. */
 	readonly force: number;
 	/** Metres from the hit, for the sound's level. */
 	readonly distance: number;
 }
 
-interface Pending {
-	readonly at: number;
-	readonly brk: Break;
+/** Breaks waiting for their moment, in the order they go. */
+export class BreakQueue {
+	private waiting: readonly Break[] = NONE;
+
+	add(breaks: readonly Break[]): void {
+		if (breaks.length) this.waiting = [...this.waiting, ...breaks].sort((a, b) => a.at - b.at);
+	}
+
+	/** Takes out the breaks whose time has come by `now`. */
+	due(now: number): readonly Break[] {
+		let i = 0;
+		while (i < this.waiting.length && this.waiting[i]!.at <= now) i++;
+		if (!i) return NONE;
+		const out = this.waiting.slice(0, i);
+		this.waiting = this.waiting.slice(i);
+		return out;
+	}
+
+	/** Building `id` has fallen: what was about to break on it does not. */
+	fell(id: number): void {
+		this.waiting = this.waiting.filter((b) => buildingOf(b.pane) !== id);
+	}
+
+	clear(): void {
+		this.waiting = NONE;
+	}
 }
 
 /** FNV-1a: a pane id to 32 bits, for its look. */
@@ -453,6 +483,8 @@ export interface GlassOptions {
 	readonly cede?: number;
 	/** Whose glass goes with whom (#1762): the game's shared record, else one of its own. */
 	readonly attachments?: Attachments;
+	/** The city's panes, where they are found already (guide/roam); absent, its own. */
+	readonly panes?: Panes;
 }
 
 /** How far a cause reaches at `strength` (0..1). */
@@ -463,24 +495,27 @@ export function reachOf(cause: GlassCause, strength = 1): number {
 }
 
 /**
- * The run's glass: what is broken, and what is about to be. Times are ms on
- * whatever clock the caller keeps (main.ts: the frame's, frozen when paused).
+ * The rules of a run's glass: what a hit breaks, given what is broken already
+ * (`stand`). Times are ms on whatever clock the caller keeps (city/glassSim:
+ * the run's).
  */
 export class Glass {
 	readonly panes: Panes;
 	private readonly broken = new Set<string>();
 	/** Each building's glazing hangs on its walls (#1762): fallen (#454), it is gone and breaks no more. */
 	readonly attachments: Attachments;
-	private pending: Pending[] = [];
-	/** Panes broken since the last `taken` (#2385): for core's `Run.broken`, in the order they broke. */
-	private fresh: string[] = [];
+	private readonly pending = new BreakQueue();
+	/** The list and the falls it stands at; null once it has broken more. */
+	private at: readonly string[] | null = NO_IDS;
+	private down: readonly number[] = [];
 	private readonly perHit: number;
 	private readonly blastPerHit: number;
 	private readonly wakePerHit: number;
 	private readonly max: number;
+	private readonly shatterMost: number;
 
-	constructor(layout: CityLayout, { lowPower, cede = 0, attachments }: GlassOptions) {
-		this.panes = new Panes(layout);
+	constructor(layout: CityLayout, { lowPower, cede = 0, attachments, panes }: GlassOptions) {
+		this.panes = panes ?? new Panes(layout);
 		this.attachments = attachments ?? new Attachments(layout);
 		layout.buildings.forEach((b, host) => {
 			const p = b.parts[0];
@@ -498,6 +533,22 @@ export class Glass {
 		this.blastPerHit = lowPower ? GLASS.blastPerHit.lowPower : GLASS.blastPerHit.desktop;
 		this.wakePerHit = lowPower ? GLASS.wakePerHit.lowPower : GLASS.wakePerHit.desktop;
 		this.max = (lowPower ? GLASS.maxBroken.lowPower : GLASS.maxBroken.desktop) - cede;
+		this.shatterMost = lowPower ? GLASS.shatter.lowPower : GLASS.shatter.desktop;
+	}
+
+	/** Stands the glass as a run left it (#2425): its panes `broken`, by id, and its buildings `fallen`. */
+	stand(broken: readonly string[], fallen: readonly number[]): void {
+		const same = fallen.length === this.down.length && fallen.every((id, i) => id === this.down[i]);
+		if (same && broken === this.at) return;
+		if (!same) {
+			this.attachments.reset();
+			for (const id of fallen) this.attachments.fell(id);
+		}
+		this.broken.clear();
+		for (const id of broken) if (!this.gone(Number.parseInt(id, 10))) this.broken.add(id);
+		this.pending.clear();
+		this.at = broken;
+		this.down = fallen;
 	}
 
 	/** Panes broken, or about to break. */
@@ -517,27 +568,31 @@ export class Glass {
 	hit(cause: GlassCause, at: Vec3, now: number, strength = 1, delayMs = 0): number {
 		const reach = reachOf(cause, strength);
 		const force = GLASS.force[cause] * (0.6 + 0.4 * Math.min(Math.max(strength, 0), 1));
-		let n = 0;
+		const breaks: Break[] = [];
 		let last = -Infinity;
 		const wake = cause === 'wake';
 		const most = cause === 'dumbfire' ? this.blastPerHit : wake ? this.wakePerHit : this.perHit;
 		for (const { pane, distance } of this.panes.near(at, reach)) {
-			if (n >= most || this.broken.size >= this.max) break;
+			if (breaks.length >= most || this.broken.size >= this.max) break;
 			if (this.broken.has(pane.id)) continue;
 			// The wake (#2403): only glass at or below the fighter's height.
 			if (wake && pane.y - pane.height / 2 > at.y) continue;
 			if (this.gone(buildingOf(pane))) continue;
 			this.broken.add(pane.id);
-			this.fresh.push(pane.id);
 			const jitter = pane.seed * GLASS.jitterMs;
 			// Never sooner than the pane before it: nearest first, always.
 			const t = Math.max(last, now + delayMs + (distance / GLASS.rippleSpeed) * 1000 + jitter);
 			last = t;
-			this.pending.push({ at: t, brk: { pane, force, distance } });
-			n++;
+			breaks.push({ at: t, pane, force, distance });
 		}
-		if (n) this.pending.sort((a, b) => a.at - b.at);
-		return n;
+		return this.breaking(breaks);
+	}
+
+	/** `breaks` on their way; how many. */
+	private breaking(breaks: readonly Break[]): number {
+		if (breaks.length) this.at = null;
+		this.pending.add(breaks);
+		return breaks.length;
 	}
 
 	/**
@@ -545,24 +600,21 @@ export class Glass {
 	 * panes (the run's cap still holds), rippling up from the street from
 	 * `now`. Returns how many it set going.
 	 */
-	shatter(building: number, now: number, most: number): number {
+	shatter(building: number, now: number, most = this.shatterMost): number {
 		if (this.gone(building)) return 0;
 		const all = this.panes.ofBuilding(building).filter((p) => !this.broken.has(p.id));
 		// Evenly through them, the street's first, when there are more than it may take.
 		const step = Math.max(1, all.length / Math.max(1, most));
 		const y0 = all[0]?.y ?? 0;
-		let n = 0;
-		for (let k = 0; k < all.length && n < most; k += step) {
+		const breaks: Break[] = [];
+		for (let k = 0; k < all.length && breaks.length < most; k += step) {
 			if (this.broken.size >= this.max) break;
 			const pane = all[Math.floor(k)]!;
 			this.broken.add(pane.id);
-			this.fresh.push(pane.id);
 			const t = now + ((pane.y - y0) / GLASS.rippleSpeed) * 1000 + pane.seed * GLASS.jitterMs * 4;
-			this.pending.push({ at: t, brk: { pane, force: GLASS.force.missile, distance: 0 } });
-			n++;
+			breaks.push({ at: t, pane, force: GLASS.force.missile, distance: 0 });
 		}
-		if (n) this.pending.sort((a, b) => a.at - b.at);
-		return n;
+		return this.breaking(breaks);
 	}
 
 	/**
@@ -574,7 +626,8 @@ export class Glass {
 		this.attachments.fell(building);
 		const prefix = `${building}.`;
 		for (const id of [...this.broken]) if (id.startsWith(prefix)) this.broken.delete(id);
-		this.pending = this.pending.filter((p) => buildingOf(p.brk.pane) !== building);
+		this.pending.fell(building);
+		this.at = null;
 	}
 
 	/** Whether building `id`'s glass went with it (#1762). */
@@ -583,43 +636,24 @@ export class Glass {
 	}
 
 	/** The breaks whose time has come by `now`, in the order they go. */
-	due(now: number): Break[] {
-		let i = 0;
-		while (i < this.pending.length && this.pending[i]!.at <= now) i++;
-		if (!i) return NONE;
-		const out = this.pending.slice(0, i).map((p) => p.brk);
-		this.pending = this.pending.slice(i);
-		return out;
-	}
-
-	/**
-	 * The panes broken since the last call, in the order they broke (#2385),
-	 * those about to break included: main.ts hands them to core each step (the
-	 * `glass` act, core/net/acts), so `Run.broken` holds every pane drawn broken
-	 * and a round flies in through it, whatever broke it.
-	 */
-	taken(): readonly string[] {
-		if (!this.fresh.length) return NO_IDS;
-		const out = this.fresh;
-		this.fresh = [];
-		return out;
+	due(now: number): readonly Break[] {
+		return this.pending.due(now);
 	}
 
 	/** A new run: every pane whole again. */
 	reset(): void {
-		this.broken.clear();
-		this.fresh = [];
+		this.at = null;
 		this.attachments.reset();
-		this.pending = [];
+		this.stand(NO_IDS, []);
 	}
 }
 
 /** The building a pane is in: its id starts with the building's index. */
-const buildingOf = (pane: Pick<Pane, 'id'>): number => Number.parseInt(pane.id, 10);
+export const buildingOf = (pane: Pick<Pane, 'id'>): number => Number.parseInt(pane.id, 10);
 /** A building's glazing in the attachment record (#1762): one record a building, its panes cut from its walls. */
 const glazingOf = (building: number): string => `glass:${building}`;
 
-const NONE: Break[] = [];
+const NONE: readonly Break[] = [];
 const NO_IDS: readonly string[] = [];
 
 /** A falling shard: plain arrays, one slot each, so a burst allocates nothing. */

@@ -577,7 +577,8 @@ export function evacuate(
 		}
 	}
 
-	// The highway's approach: a few nose to tail in one lane of the deck.
+	// The highway's approach: a few nose to tail in one lane of the deck, on the
+	// left as they face, like the deck's abandoned cars (dressing.ts deckCars, #2545).
 	const hw = layout.highway;
 	const onDeck = placed.filter((p) => p.y > 1 && isCar(p.item));
 	if (hw && hw.spans.length) {
@@ -587,7 +588,7 @@ export function evacuate(
 			if (s.length < 40) continue;
 			const side = rnd() < 0.5 ? -1 : 1;
 			const lane = (hw.width / 4) * side;
-			const dirYaw = s.yaw + (side > 0 ? 0 : Math.PI);
+			const dirYaw = s.yaw + (side > 0 ? Math.PI : 0);
 			const start = range(rnd, -s.length / 2 + 8, s.length / 2 - 8 - n * 6);
 			const batch: Placement[] = [];
 			let t = start;

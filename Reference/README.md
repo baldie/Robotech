@@ -8,6 +8,17 @@ a prop, a sky, a UI image. References here are precedent: work that goes
 against them should say so in its PR or issue. If you are not making images,
 you can ignore this folder.
 
+**The pictures are on David's PC only** (#2610, his verdict on #2606). Git
+ignores everything here except this file and the `.gitkeep` files, so a clone, a
+cloud session or a new worktree has the index below and no pictures. **Never
+commit a picture here**, not even with `git add -f`: the repo is public.
+
+- **In the cloud:** work from the descriptions below.
+- **On David's PC:** look at the pictures in `C:/Users/David/Robotech/Reference/`
+  (read only). The backup, with the same subfolders, is
+  `C:/Users/David/.robotech-tower/reference-pictures/`. Never delete it. If a
+  picture is missing from `Reference/`, copy it back from there.
+
 ## Categories
 
 | Folder | What goes in it |
@@ -20,15 +31,19 @@ you can ignore this folder.
 
 ## Adding a reference
 
-Drop the file into its category and add a row to the index below: file, what
-it shows, source, licence. Keep the long edge at 1024 px or less (the repo is
-public, and these are references, not assets). Unknown source? Say so; do not
-guess.
+1. On David's PC, put the picture into its category folder and the same folder
+   of the backup. Keep the long edge at 1024 px or less. Git ignores both.
+2. Add a row to the index below: file, what it shows, source, licence. Describe
+   it well enough to build from, since the row is all a cloud builder sees.
+   Unknown source? Say so; do not guess.
+3. Commit only this README.
 
 Not this folder: images for **decision cards** go on the `decision-media`
 branch, never `main`. That branch is for card images only.
 
 ## Index
+
+The files named here are on David's PC, not in the repo.
 
 ### city-exteriors
 
@@ -64,9 +79,9 @@ Empty so far. David is collecting city-interior references.
 
 Empty so far. Waiting for: the SDF-1 breach concept image from #195
 (`sdf1-breach-city-daylit.webp`, the daylit version). It exists only as a
-local path on another machine; add it here when it reaches this repo.
+local path on another machine; add it as above when it reaches David's PC.
 
 ## Notes
 
-- Copies here are resized to 1024 px or less and re-encoded as JPEG. David's
+- The pictures are resized to 1024 px or less and re-encoded as JPEG. David's
   full-size originals stay in his own collection.

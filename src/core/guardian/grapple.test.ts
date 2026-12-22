@@ -3,15 +3,19 @@
  * and its stop at a wall, the stun, the slam.
  */
 import { describe, expect, it } from 'vitest';
+import { defaultCarryTuning } from './carry';
 import { pickGuardian } from './mode';
 import {
 	defaultGrappleTuning,
 	bowledInto,
+	brokeApart,
 	flightAt,
 	grabOffer,
 	gripHands,
+	gripStrain,
 	groundAt,
 	heldAt,
+	newGrip,
 	pickGrapple,
 	shovedBack,
 	slamDamage,
@@ -32,11 +36,17 @@ const foe = (id: number, x: number, z: number, role: GrabCandidate['role'] = 'ta
 });
 
 describe('the grapple switch (#2313)', () => {
-	it('is off by default; ?grapple=on turns it on', () => {
-		expect(pickGrapple('')).toBe(false);
+	it('is on for everyone, `?grapple=off` the kill switch for it and the car (#2476)', () => {
+		expect(pickGrapple('')).toBe(true);
+		// An old link's or a stored pick's word changes nothing.
 		expect(pickGrapple('?grapple=on')).toBe(true);
-		expect(pickGuardian('', 'city')?.grapple).toBeNull();
-		expect(pickGuardian('?grapple=on', 'city')?.grapple).toEqual(defaultGrappleTuning);
+		expect(pickGuardian('', 'city')?.grapple).toEqual(defaultGrappleTuning);
+		expect(pickGuardian('', 'city')?.carry).toEqual(defaultCarryTuning);
+		for (const word of ['off', 'OFF', '0', 'false']) {
+			expect(pickGrapple(`?grapple=${word}`), word).toBe(false);
+			expect(pickGuardian(`?grapple=${word}`, 'city')?.grapple, word).toBeNull();
+			expect(pickGuardian(`?grapple=${word}`, 'city')?.carry, word).toBeNull();
+		}
 	});
 });
 
@@ -67,21 +77,98 @@ describe('the grab (#2313)', () => {
 	});
 });
 
-describe('the mash (#2313)', () => {
-	const start = { foe: 1, ms: 0, presses: 0, need: 5 };
-	it('wins on the last press inside the window', () => {
-		let grip = start;
-		for (let k = 0; k < 4; k++) {
-			const s = stepGrip(grip, true, 16, t);
-			expect(s.outcome).toBeNull();
-			grip = s.grip!;
-		}
-		expect(stepGrip(grip, true, 16, t)).toEqual({ grip: null, outcome: 'won' });
+describe('the mash (#2313), a ring that fills and drains (#2418)', () => {
+	const start = newGrip(1, 5, 10, t);
+	const ms = 16;
+
+	it('starts part full, and each press fills a share of it', () => {
+		expect(start.fill).toBe(t.start);
+		const s = stepGrip(start, true, ms, t);
+		expect(s.outcome).toBeNull();
+		expect(s.grip!.fill).toBeCloseTo(t.start + 1 / 5 - (t.drain * ms) / 1000, 9);
+		expect(s.grip!.presses).toBe(1);
 	});
 
-	it('runs out short and loses', () => {
-		const s = stepGrip({ ...start, ms: t.windowMs - 10, presses: 4 }, false, 16, t);
+	it('drains between presses as the foe fights back', () => {
+		const s = stepGrip(start, false, 500, t);
+		expect(s.grip!.fill).toBeCloseTo(t.start - t.drain / 2, 9);
+		expect(s.grip!.presses).toBe(0);
+	});
+
+	it('wins the step it fills', () => {
+		let grip = start;
+		let won = false;
+		for (let k = 0; k < 10 && !won; k++) {
+			const s = stepGrip(grip, true, ms, t);
+			won = s.outcome === 'won';
+			if (!won) grip = s.grip!;
+		}
+		expect(won).toBe(true);
+		// From the start's share, fewer than `need` presses: a quick masher wins sooner.
+		expect(grip.presses).toBeLessThan(5);
+	});
+
+	it('stopping midway: it drains empty and the foe wins', () => {
+		let grip = stepGrip(start, true, ms, t).grip!;
+		let out: 'won' | 'lost' | null = null;
+		let steps = 0;
+		while (!out && steps < 10_000) {
+			const s = stepGrip(grip, false, ms, t);
+			out = s.outcome;
+			if (s.grip) grip = s.grip;
+			steps++;
+		}
+		expect(out).toBe('lost');
+		expect(steps * ms).toBeLessThan(t.windowMs);
+	});
+
+	it('a slow masher still loses when the window shuts', () => {
+		const s = stepGrip({ ...start, ms: t.windowMs - 10, fill: 0.5 }, false, ms, t);
 		expect(s).toEqual({ grip: null, outcome: 'lost' });
+	});
+
+	it('an intruder (10 presses) falls to a quick masher in a few seconds, and beats a slow one', () => {
+		const mash = (perSecond: number) => {
+			let grip = newGrip(1, 10, 10, t);
+			const every = Math.round(60 / perSecond);
+			for (let k = 1; k < 60 * 10; k++) {
+				const s = stepGrip(grip, k % every === 0, 1000 / 60, t);
+				if (s.outcome) return { outcome: s.outcome, seconds: k / 60 };
+				grip = s.grip!;
+			}
+			return { outcome: null, seconds: 10 };
+		};
+		const quick = mash(7.5);
+		expect(quick.outcome).toBe('won');
+		expect(quick.seconds).toBeLessThan(3);
+		expect(mash(2).outcome).toBe('lost');
+	});
+
+	it('the foe that wins parts the two past arm’s reach, never less than the shove', () => {
+		expect(10 + brokeApart(10, t)).toBeGreaterThan(t.arm);
+		expect(brokeApart(t.arm + 10, t)).toBe(t.shove);
+	});
+});
+
+describe('the strain (#2418)', () => {
+	const grip = newGrip(1, 10, 10, t);
+
+	it('pushes along the facing toward whoever is losing, nothing at an even ring', () => {
+		const late = t.handMs * 2;
+		expect(gripStrain({ ...grip, fill: 0.9 }, late, t).push).toBeGreaterThan(0);
+		expect(gripStrain({ ...grip, fill: 0.1 }, late, t).push).toBeLessThan(0);
+		expect(gripStrain({ ...grip, fill: 0.5 }, late, t).push).toBeCloseTo(0, 9);
+	});
+
+	it('shakes and twists while in contact, the same twice, and none before the hands close', () => {
+		const shakes = Array.from({ length: 60 }, (_, k) => gripStrain(grip, 300 + k * 16, t));
+		expect(Math.max(...shakes.map((s) => Math.abs(s.shake)))).toBeGreaterThan(0.05);
+		expect(Math.max(...shakes.map((s) => Math.abs(s.twist)))).toBeGreaterThan(0.03);
+		expect(gripStrain(grip, 777, t)).toEqual(gripStrain(grip, 777, t));
+		const none = gripStrain(grip, 0, t);
+		expect([none.push, none.shake, none.twist].map(Math.abs)).toEqual([0, 0, 0]);
+		const still = gripStrain(grip, 777, t, 0);
+		expect([still.push, still.shake, still.twist].map(Math.abs)).toEqual([0, 0, 0]);
 	});
 });
 
@@ -132,14 +219,14 @@ describe('the throw (#2313)', () => {
 		});
 	});
 
-	it('kills a grunt; badly hurts the rest, worse into a wall', () => {
-		expect(slamDamage('tactical', 6, false, t)).toBe(6);
-		const open = slamDamage('officer', 18, false, t);
-		const wall = slamDamage('officer', 18, true, t);
-		expect(open).toBeGreaterThan(18 / 2);
-		expect(open).toBeLessThan(18);
-		expect(wall).toBeGreaterThan(open);
-		expect(wall).toBeLessThan(18);
+	it('halved (#2475): 27.5% in the open, 37.5% into a wall, a grunt half of all it has', () => {
+		expect(slamDamage('officer', 20, false, t)).toBeCloseTo(20 * 0.275, 9);
+		expect(slamDamage('officer', 20, true, t)).toBeCloseTo(20 * 0.375, 9);
+		expect(slamDamage('armour', 20, false, t)).toBeCloseTo(20 * 0.275, 9);
+		expect(slamDamage('armour', 20, true, t)).toBeCloseTo(20 * 0.375, 9);
+		expect(slamDamage('tactical', 6, false, t)).toBe(3);
+		expect(slamDamage('tactical', 6, true, t)).toBe(3);
+		expect(t.bowled).toBeCloseTo(0.15, 9);
 	});
 
 	it('a shove is straight back from the facing', () => {
@@ -162,7 +249,7 @@ describe('slice 2 part 2 (#2355)', () => {
 	});
 
 	it('the hands close on the foe as the grip starts', () => {
-		const grip = { foe: 1, ms: 0, presses: 0, need: 5 };
+		const grip = newGrip(1, 5, 10, t);
 		expect(gripHands(grip, t)).toBe(0);
 		expect(gripHands({ ...grip, ms: t.handMs / 2 }, t)).toBeCloseTo(0.5, 9);
 		expect(gripHands({ ...grip, ms: t.windowMs }, t)).toBe(1);
@@ -186,9 +273,9 @@ describe('slice 2 part 2 (#2355)', () => {
 		expect(groundAt(g, t)).toEqual({ x: 0, y: at.y, z: t.range / 2 });
 	});
 
-	it('a grunt’s slam is whatever downs it, its shield included', () => {
-		expect(slamDamage('tactical', 4, false, t, 7)).toBe(7);
-		expect(slamDamage('tactical', 4, false, t)).toBe(4);
+	it('a grunt’s slam counts its shield too: half of both (#2475)', () => {
+		expect(slamDamage('tactical', 4, false, t, 7)).toBe(3.5);
+		expect(slamDamage('tactical', 4, false, t)).toBe(2);
 		expect(slamDamage('officer', 10, false, t, 99)).toBeCloseTo(10 * t.slam.open, 9);
 	});
 });

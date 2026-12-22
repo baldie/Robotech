@@ -31,6 +31,7 @@
 **Chromium for the Playwright tools**
 **Claim before you start, release when you stop.**
 **Deploy batching**
+**The relay follows the page**
 **Dispatch by script**
 **Experimental**
 **Fewer cards**
@@ -101,6 +102,7 @@
 **The bug producer**
 **Bugs found by agents: repro first.**
 **Every option on a visual card is visible before you file it**
+**A report that needs his picks is a card too**
 **Card revision**
 **D:**
 **Something else: talk to Tower**

@@ -47,6 +47,7 @@
  * not yet seen by David.
  */
 import type { Lead } from '../guide/lead';
+import { carriedHere } from '../hand/hand';
 import { heard, type Noise } from '../guide/alert';
 import { clamp, length, multiply, rotateVector, slerp, sub, type Quat, type Vec3 } from '../math';
 import { CRAFTS } from '../craft';
@@ -221,6 +222,8 @@ export interface Cassette {
 	readonly on: number | null;
 	/** The record store the disc out came from (its index), so it goes home to that shelf (#924); null with none out. */
 	readonly from: number | null;
+	/** `carried` in another player's hand (#2427): their id. Absent: this one's own, or nobody's. */
+	readonly heldBy?: string;
 }
 
 /**
@@ -231,24 +234,11 @@ export interface Cassette {
  * (`disc`) they are marked only while the disc is carried; put down, back on
  * a shelf or playing, they are not, and the radar leads to the disc. The
  * disc is one shared errand (#1482), so in co-op `carried` is any teammate
- * holding it. `always` is #690's rule, marked from the start, for comparing
- * (Options > Experimental, boomboxRadar.experiment.ts).
+ * holding it. David kept it on 2026-12-21 (#2414); #690's from-the-start
+ * rule is gone.
  */
-export type BoomboxRadar = 'disc' | 'always';
-
-/** `?boomboxradar=always` is #690's rule; anything else is the default, `disc` (#2312). */
-export function pickBoomboxRadar(search: string): BoomboxRadar {
-	const raw = new URLSearchParams(search).get('boomboxradar')?.trim().toLowerCase();
-	// view: only what the radar and the flight marks show, never the rules.
-	return raw === 'always' ? 'always' : 'disc';
-}
-
 /** Whether the standing boomboxes are marked on the radar and from the cockpit now (#690, #2312). */
-export function boomboxesMarked(
-	phase: CassettePhase | null | undefined,
-	rule: BoomboxRadar = 'disc'
-): boolean {
-	if (rule === 'always') return phase === 'shelf' || phase === 'carried' || phase === 'dropped';
+export function boomboxesMarked(phase: CassettePhase | null | undefined): boolean {
 	return phase === 'carried';
 }
 
@@ -303,7 +293,7 @@ export function cassetteSpot(
 	t: CassetteTuning = CASSETTE
 ): CassetteSpot | null {
 	if (!c || !s || !pilot) return null;
-	const offer = c.phase === 'shelf' ? 'take' : c.phase === 'carried' ? 'play' : null;
+	const offer = c.phase === 'shelf' ? 'take' : carriedHere(c) ? 'play' : null;
 	if (!offer) return null;
 	const shops = offer === 'take' ? s.stores : s.stereos;
 	let best: CassetteSpot | null = null;
@@ -360,7 +350,7 @@ export function takeDisc(c: Cassette, i: number): Cassette {
 
 /** The disc carried put into boombox `j` (#450, #881): the song starts at `songAt`. */
 export function playDisc(c: Cassette, j: number, songAt: number): Cassette {
-	if (c.phase !== 'carried' || !stereoStands(c, j)) return c;
+	if (!carriedHere(c) || !stereoStands(c, j)) return c;
 	return { ...c, phase: 'playing', on: j, playedAt: songAt, shot: null, from: null };
 }
 

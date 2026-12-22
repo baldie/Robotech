@@ -135,6 +135,8 @@ export class Blackout {
 	private settling = new Set<ItemRef>();
 	/** Lamps set dying the ear has not been told of: the pole's own is its pop. */
 	private unheard: { lamp: Placement; start: number }[] = [];
+	/** The poles popped this run and when, for what else they power (`cutAt`). */
+	private trips: { pole: Placement; at: number }[] = [];
 
 	constructor(
 		private readonly placements: readonly Placement[],
@@ -151,12 +153,15 @@ export class Blackout {
 	/**
 	 * A transformer pole that began to break at `at` (ms): its lamps start to
 	 * die. Its transformer's pop is the caller's event; a pole pops once a run,
-	 * so a second trip of it is false and changes nothing.
+	 * so a second trip of it is false and changes nothing. That its own lamp is
+	 * already dying, fed by a pole felled before it, does not stop it (#2543).
 	 */
 	trip(pole: Placement, at: number): boolean {
-		if (!isTransformerPole(pole.item) || this.dyingAt.get(pole) !== undefined) return false;
+		if (!isTransformerPole(pole.item) || this.trips.some((t) => t.pole === pole)) return false;
 		const feeds = this.feedsOf(pole);
 		const items = new Set<ItemRef>();
+		// Its own lamp goes with its pop, so an earlier pole's fizz for it is dropped.
+		this.unheard = this.unheard.filter((u) => u.lamp !== pole);
 		for (const { lamp, delayMs } of feeds) {
 			const start = at + delayMs;
 			const was = this.dyingAt.get(lamp);
@@ -170,7 +175,27 @@ export class Blackout {
 			items.add(lamp.item);
 		}
 		this.live.push({ until: at + settleMs(feeds), items });
+		this.trips.push({ pole, at });
 		return true;
+	}
+
+	/**
+	 * When something on the street that is not a lamp, a traffic signal
+	 * (#2406), loses its power: the earliest of the popped poles within
+	 * `BLACKOUT.reach` of it (and `rise` above or below), one lamp's `stepMs`
+	 * later for every `spacingM` metres from the pole, as its lamps die
+	 * outward. Undefined while it has power.
+	 */
+	cutAt(p: Placement, spacingM: number): number | undefined {
+		let out: number | undefined;
+		for (const { pole, at } of this.trips) {
+			if (Math.abs(p.y - pole.y) > BLACKOUT.rise) continue;
+			const d = Math.hypot(p.x - pole.x, p.z - pole.z);
+			if (d > BLACKOUT.reach) continue;
+			const t = at + Math.ceil(d / spacingM) * BLACKOUT.stepMs;
+			if (out === undefined || t < out) out = t;
+		}
+		return out;
 	}
 
 	/** A lamp's light at `now` (ms): 1 lit, 0 out. */
@@ -221,6 +246,7 @@ export class Blackout {
 		this.live = [];
 		this.settling = new Set();
 		this.unheard = [];
+		this.trips = [];
 		return items;
 	}
 }

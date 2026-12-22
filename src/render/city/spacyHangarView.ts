@@ -47,6 +47,7 @@ import {
 	passageShown
 } from './passageView';
 import { spacyDress } from '../../core/city/spacyDress';
+import { consolePlacement } from '../../core/city/storeConsole';
 import type { Vec3 } from '../../core/math';
 import { createLift, deckTop, type LiftLight, type SpacyLift } from '../../core/spacy/lift';
 import { WORLD_GROUP } from '../groups';
@@ -66,6 +67,7 @@ import { Constants } from '@babylonjs/core/Engines/constants';
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { floorTexels } from './hangarFloorTexture';
+import { deckTexels } from './deckTexture';
 
 type P = [number, number, number];
 type G = ReturnType<typeof geometry>;
@@ -500,6 +502,8 @@ export function hallCasters(h: SpacyHangar): Placement[] {
 			prop: -1
 		});
 	}
+	// The store's console by the front wall (#2176).
+	out.push(consolePlacement(h.console));
 	return out;
 }
 
@@ -609,10 +613,13 @@ export function hangarPose(h: SpacyHangar, lift: LiftPose | null) {
  * shaft or over the hall's plan (2 m round it). Over it from anywhere else the
  * street hides the hall, so it is off; from anywhere in the hall or the shaft
  * it is on, and its faces draw both sides, never culled on their bounds.
+ * With the lift's door `open`, an eye over the shaft above the street sees the
+ * hall down it too (#2419: the camera overhead on the ride).
  */
-export function hallShown(h: SpacyHangar, eye: Vec3): boolean {
-	if (eye.y >= h.ground - SPACY_LOOK.below) return false;
+export function hallShown(h: SpacyHangar, eye: Vec3, open = false): boolean {
 	const inShaft = eye.x > h.pad.x0 && eye.x < h.pad.x1 && eye.z > h.pad.z0 && eye.z < h.pad.z1;
+	if (open && inShaft) return true;
+	if (eye.y >= h.ground - SPACY_LOOK.below) return false;
 	const r = h.hall;
 	return inShaft || (eye.x > r.x0 - 2 && eye.x < r.x1 + 2 && eye.z > r.z0 - 2 && eye.z < r.z1 + 2);
 }
@@ -714,6 +721,35 @@ export function createSpacyHangarView(
 	// The lift's signal lamps: lit glass, light rather than a solid (#1650).
 	noShadow([lamps.yellow, lamps.green, lamps.red], 'vfx');
 	const deck = add('Hangar: deck', hangarDeck(h));
+	// The deck's tread plate (#2419): its own material, made the first time the deck shows.
+	let deckTexture: RawTexture | null = null;
+	let deckMat: ShaderMaterial | null = null;
+	const makeDeck = () => {
+		if (deckMat) return;
+		const half = h.side / 2 - SPACY_LOOK.pitClear;
+		const t = deckTexels(half, lowPower);
+		deckTexture = new RawTexture(
+			t.data,
+			t.size,
+			t.size,
+			Constants.TEXTUREFORMAT_RGBA,
+			scene,
+			true,
+			false,
+			Texture.TRILINEAR_SAMPLINGMODE
+		);
+		deckTexture.name = 'Hangar deck';
+		deckTexture.wrapU = deckTexture.wrapV = Texture.CLAMP_ADDRESSMODE;
+		deckTexture.anisotropicFilteringLevel = lowPower ? 2 : 8;
+		deckMat = material(scene, look, 'U.N. Spacy hangar: deck', {
+			texture: deckTexture,
+			origin: [h.at.x - half, h.at.z - half],
+			s: [1, 0],
+			w: [0, 1],
+			size: [t.side, t.side]
+		});
+		deck.material = deckMat;
+	};
 	const shaft = add('Hangar: shaft', hangarShaft(h));
 	const hall = add('Hangar: hall', hallModel(h, false));
 	// The floor, its own material once the texture is made (`makeFloor`); off until then.
@@ -756,11 +792,12 @@ export function createSpacyHangarView(
 			loadKit(scene, 'destroid'),
 			loadKit(scene, 'depotstores'),
 			loadKit(scene, 'bunkerdress'),
-			loadKit(scene, 'parkedvf1')
+			loadKit(scene, 'parkedvf1'),
+			loadKit(scene, 'storeconsole')
 		])
-			.then(([destroid, stores, bunkerdress, fighters]) => {
+			.then(([destroid, stores, bunkerdress, fighters, consoles]) => {
 				if (disposed) return;
-				const items = new Map([...destroid, ...stores, ...bunkerdress, ...fighters]);
+				const items = new Map([...destroid, ...stores, ...bunkerdress, ...fighters, ...consoles]);
 				// The casters' shadows on the floor (#1489), from the very triangles drawn.
 				const sources = new Map<ItemRef, ShadowSource[]>();
 				for (const [item, source] of items)
@@ -795,6 +832,7 @@ export function createSpacyHangarView(
 					ownGeometry: true
 				});
 				kitSet.replace([]);
+				kitSet.updateFixed(eyeAt);
 				kitShown = false;
 			})
 			.catch((e: unknown) => console.warn('Hangar: the Destroid model did not load', e));
@@ -815,9 +853,11 @@ export function createSpacyHangarView(
 			// The shaft shows once the leaves part.
 			deck.position.y = pose.deckY;
 			deck.setEnabled(pose.deckShown);
+			if (pose.deckShown) makeDeck();
 			// Down the passage (#1773), below the hall's ceiling, the hall shows through its exit.
 			const showHall =
-				hallShown(h, eye) || (!!pass && eye.y < h.ceiling && passageShown(pass, h.ground, eye));
+				hallShown(h, eye, door > 0.01) ||
+				(!!pass && eye.y < h.ceiling && passageShown(pass, h.ground, eye));
 			if (passage && pass) {
 				const on = showHall || passageShown(pass, h.ground, eye);
 				if (on !== passageOn) {
@@ -839,11 +879,14 @@ export function createSpacyHangarView(
 				shadows?.setEnabled(showHall);
 			}
 			if (kitSet) {
-				if (kitShown !== showHall) {
+				const changed = kitShown !== showHall;
+				if (changed) {
 					kitShown = showHall;
 					kitSet.replace(showHall ? placements : []);
 				}
-				if (showHall) {
+				// Leaving uploads the empty list once: \`replace\` only swaps the lists, so the
+				// meshes disable in \`updateFixed\` (#2569).
+				if (showHall || changed) {
 					kitSet.setEye(eyeAt.set(eye.x, eye.y, eye.z));
 					kitSet.updateFixed(eyeAt);
 				}
@@ -872,6 +915,8 @@ export function createSpacyHangarView(
 			floorMat?.dispose();
 			floorShadowMat?.dispose();
 			texture?.dispose();
+			deckMat?.dispose();
+			deckTexture?.dispose();
 		}
 	};
 }

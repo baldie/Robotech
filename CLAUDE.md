@@ -17,7 +17,7 @@
 | `docs/superpowers/specs/` | Design docs. |
 | `Artifacts/` | Reference material. |
 | `docs/direction/` | Crew briefs and ledgers. Workers can skip. |
-| `Reference/` | Visual reference images, indexed in its `README.md`. Check it before creating any visual asset. |
+| `Reference/` | Visual references. Read its `README.md` index before creating any visual asset; the pictures are git-ignored, on David's PC only. |
 | `assets/private/` | Git-ignored Sketchfab Standard sources (#318): never commit them, only their baked kits. See `assets/private.md`. |
 
 ## Folder files
@@ -193,9 +193,9 @@ it alone unless David says otherwise.
 anything that reads as his verdict. `npx tsx tools/autonomy/app-token.ts --check`
 proves the app works. The key is `~/.robotech-runner/app.pem`, or in a cloud
 session the `ROBOTECH_APP_PEM` env var (#877), and the proxy posts as `baldie` even via the
-app token (#1064), so cloud builders never start a comment with a lone capital
-letter on its own line and end every comment with
-`— posted by a Tower cloud builder (shows as baldie: #1064)`.
+app token (#1064), so `gh:app` itself refuses a body whose first line is a lone
+capital letter and adds `— posted by a Tower cloud builder (shows as baldie: #1064)`
+in a cloud session (#2626).
 
 **No draft PRs** (#1407): every builder opens its PR ready for review. Work
 David should try or choose ships behind an Experimental toggle, off by default

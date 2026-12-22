@@ -4,7 +4,7 @@ import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { advance, createAccumulator, STEP_MS } from './core/loop';
 import { defaultTuning } from './core/flight/model';
 import { defaultGrazeTuning } from './core/collision/graze';
-import { hullProxies } from './core/collision/sdf1b';
+import { spaceHull } from './core/deckGear';
 import {
 	interpolatePose,
 	boxCaster,
@@ -29,14 +29,11 @@ import { holdProgress, pressHold } from './core/hold/hold';
 import {
 	activeHold,
 	canReplay,
-	catapultFired,
 	countdownLeft,
 	racksOut,
 	repairNow,
 	heldBy,
 	homeStands,
-	controlHandedOver,
-	doorsShut,
 	contactMade,
 	intruderWounded,
 	spaceGunReady,
@@ -50,11 +47,13 @@ import {
 	driveOffer,
 	deathTuningOf,
 	dollShown,
+	gearGround,
 	type Run,
 	type RunInput,
 	type RunOver,
 	type RunRules
 } from './core/run';
+import type { Heard } from './core/players/events';
 import { levelOf, podTicks } from './core/economy/economy';
 import { dollWorth } from './core/economy/dolls';
 import { createFlightInput } from './render/devices/flightInput';
@@ -74,12 +73,11 @@ import {
 import { ACTIONS, type Behaviour } from './core/ai/utility';
 import { CITY_ACTIONS } from './core/ai/behaviour';
 import { roamEnabled, shelterOf, type LearnedRules, type RoamRules } from './core/guide/roam';
-import { loadTrial } from './core/guide/regultLab';
+import { experimentOf, loadGeneration, pickGeneration } from './core/guide/regultLab';
 import { learnedDrives } from './core/mind/enabled';
 import type { LearnedCode } from './core/mind/cityLearned';
 import {
 	CASSETTE,
-	pickBoomboxRadar,
 	cassetteShown,
 	cutsceneOn,
 	playingStereo,
@@ -108,8 +106,8 @@ import { beaconCutShot, beaconFireIn, beaconPoseKind } from './core/beacon/pose'
 import { shotFoes, shotGrab } from './core/body/placeFoes';
 import { pickShotPilot, shotPilotSpot } from './core/city/shotSpots';
 import { pickShotLift } from './core/spacy/pose';
-import { nearestBuilding, pickShotRuin, roundsTo, wallPoint } from './core/city/ruinPose';
-import { crushAt, pickShotCrush } from './core/city/crushPose';
+import type { GlassCause } from './core/city/glass';
+import type { RuinStep } from './core/city/ruinSim';
 import type { BeaconAudio } from './ui/beaconAudio';
 import type { TramAudio } from './ui/tramAudio';
 import { tramChimeFalloff, tramChimePan } from './core/audio/tram';
@@ -132,6 +130,7 @@ import { doorsWanted } from './core/arrival/doors';
 import { openHoles, RAID, raidCut, raidView, shotHoles, shutterWanted } from './core/waves/raid';
 import { bossMoment, FLIGHT, pickBossZoom } from './core/waves/flight';
 import { shutterSlams, slamFalloff } from './core/audio/raidShutter';
+import { airRushing, pickAirRush, stepAirRush, type AirRush } from './core/waves/airRush';
 import { createLetterbox } from './ui/hud/letterbox';
 import { createArrivalFlow } from './core/arrival/flow';
 import type { CityBiome } from './render/city/biome';
@@ -142,7 +141,7 @@ import { createGrazeFeedback } from './render/graze';
 import { createShieldBubble } from './render/shield';
 import { createFoeShieldView, type FoeShieldDraw } from './render/foeShields';
 import { pickFoeShields } from './core/combat/foeShield';
-import { barrierFor } from './render/barrier';
+import { barrierAllowed, barrierFor } from './render/barrier';
 import {
 	defaultShieldTuning,
 	oldShieldTuning,
@@ -193,31 +192,17 @@ import {
 	type SmokeTuning
 } from './core/smoke/puffs';
 import { standOf } from './core/foes/bodies';
-import {
-	alarmDue,
-	breachTorn,
-	formChanged,
-	gearActuated,
-	pickFilmSet,
-	pickFilmLevel,
-	alertSound,
-	tookOff
-} from './core/audio/film';
+import { gearActuated, pickFilmSet, pickFilmLevel, alertSound } from './core/audio/film';
 import { createReadySignal } from './ui/ready';
 import { pickPrecompile, precompile } from './render/precompile';
 import { biomeReady } from './render/biomeReady';
 import {
 	biomeName,
 	arrivalBlack,
-	cardAfterReset,
 	cardCover,
-	cardHolds,
 	cardOnEntry,
-	defaultCardTuning,
-	pickBiomeCard,
-	startCard,
-	stepCard,
-	type BiomeCard
+	cardTuningOf,
+	pickBiomeCard
 } from './core/biomeCard/card';
 import { createBiomeCardView } from './ui/biomeCard';
 import { doorsClosed } from './core/mission/doors';
@@ -262,15 +247,17 @@ import type { RuinKit } from './render/city/ruinView';
 import { feelsTremor, footprintOf, RUIN_STAGES, type RuinEvent } from './core/city/ruin';
 import { buildingHeight, collapseDone, collapseShakeAt } from './core/city/collapseShake';
 import { attachmentsOf } from './core/city/attachments';
-import { joltOf } from './core/city/breakThrough';
-import { askStreet, fallenBox, streetCrossings, worldStepMs } from './core/worldStep';
+import { joltOf, slamOf } from './core/city/breakThrough';
+import { nearestBuilding } from './core/city/ruinPose';
 import type { GlassAudio } from './ui/glassAudio';
 import type { CityAudio } from './ui/cityAudio';
 import type { CarAlarmAudio } from './ui/carAlarmAudio';
 import { alarmVoice, pickCarAlarm } from './core/audio/carAlarm';
 import { blastFalloff, CAR_BLAST } from './core/city/carBlast';
 import { chimeFalloff } from './core/audio/liftChime';
-import { isSmoking, VERITECH } from './core/combat/damage';
+import { hangarLiftFalloff } from './core/audio/hangarLift';
+import { liftOverhead, liftOverheadWeight } from './core/camera/liftOverhead';
+import { isSmoking } from './core/combat/damage';
 import { dispatch, stings } from './core/body/events';
 import { allFoes, foeById } from './core/body/foes';
 import {
@@ -291,12 +278,11 @@ import { LANDING_FULL, pickJumpSfx } from './core/audio/steps';
 import type { DoorAudio } from './ui/doorAudio';
 import type { BlastDoorAudio } from './ui/blastDoorAudio';
 import type { LiftDeckAudio } from './ui/liftDeckAudio';
+import type { AirRushAudio } from './ui/airRushAudio';
 import type { Quat, Vec3 } from './core/math';
 import type { Ear } from './core/audio/intruder';
 import { buildingEvent, impactEvent, pickImpactSound } from './core/audio/city';
-import { buildingParts, groundSurface, surfaceAt } from './core/city/surface';
-import { groundTop } from './core/city/ground';
-import { wallTopAt } from './core/city/stairFrame';
+import { buildingParts, groundSurface, roofOrGroundUnder, surfaceAt } from './core/city/surface';
 import { footSurface } from './core/place/underfoot';
 import { canShootNow, SOLO_PILOT } from './core/place/place';
 import {
@@ -319,7 +305,7 @@ import { freshLoot, lootNow } from './core/onfoot/lootNow';
 import type { LootBeams } from './render/city/lootBeams';
 import type { SupplyKind } from './core/meters/supplies';
 import { fullNotice, quietNotice } from './core/meters/fullNotice';
-import { maxGains, NO_GAINS, type MaxGains } from './core/meters/gains';
+import { NO_GAINS, type MaxGains } from './core/meters/gains';
 import { fighterMuzzle, GUN, gunReady, type Shot } from './core/gun/gun';
 import {
 	aimLimits,
@@ -399,9 +385,16 @@ import { kitForced, kitShown, pickKitHud } from './ui/hud/kitMark';
 import { meterBars, salvoLoaded } from './core/meters/meters';
 import { supplySeedStart, supplyVisit } from './core/city/supplies';
 import { cityRoam } from './core/guide/cityRoam';
-import { pickSpare, riseOf, spareDeckStaged, spareStaged, underAttack } from './core/spare/spare';
+import {
+	pickSpare,
+	riseOf,
+	spareDeckStaged,
+	spareStaged,
+	underAttack,
+	untouched
+} from './core/spare/spare';
 import { pickTakeoffHint, waitingOnBrakes } from './core/spare/takeoff';
-import { liftHangar, machineBelow } from './core/spacy/lift';
+import { machineBelow } from './core/spacy/lift';
 import type { BayView } from './render/city/bayView';
 import type { SpacyHangarView } from './render/city/spacyHangarView';
 import { createMachineMark, machineMark } from './ui/hud/machineMark';
@@ -425,13 +418,14 @@ import {
 	withSkipIntro
 } from './core/intro/launch';
 import { catapultShudder, pickShudderScale } from './core/intro/shudder';
-import { gearPose } from './core/gear/gear';
+import { gearPose, heightAbove } from './core/gear/gear';
 import { pickGuardian, tuningAt } from './core/guardian/mode';
 import { pickSpaceTransform } from './core/guardian/space';
 import { reachArm, reachLean } from './core/guardian/reach';
 import {
 	GRAPPLE_FELT,
 	gripHands,
+	gripStrain,
 	slamShake,
 	type GrappleTuning,
 	type Grip
@@ -489,17 +483,13 @@ import {
 } from './core/city/shipHits';
 import type { ShipHitAudio } from './ui/shipHitAudio';
 import type { LanternView } from './render/city/lanternView';
+import { lookPoint, pickHeadLook } from './render/headLook';
 import type { CarHopView } from './render/city/carHopView';
 import { CAR_HOP, craftHopWeight } from './core/city/carHop';
 import type { ShelfGoodsView } from './render/city/shelfGoodsView';
 import { roomLanterns } from './render/city/roomLanterns';
 import { pickBlastDoors } from './core/audio/blastDoors';
-import {
-	pickActiveLiftDeck,
-	pickLiftDeckAudio,
-	spacyLiftSample,
-	spareBaySample
-} from './core/audio/liftDeck';
+import { pickActiveLiftDeck, pickLiftDeckAudio, spareBaySample } from './core/audio/liftDeck';
 import { pickGunBrass } from './core/audio/casings';
 import {
 	CASING,
@@ -559,7 +549,8 @@ import {
 import { collapseShot, type CollapseView } from './core/camera/collapseShot';
 import { createInkPanel } from './render/inkPanel';
 import { createFrameClock } from './render/frameClock';
-import { length, rotateVector, sub } from './core/math';
+import { length, multiply, rotateVector, sub } from './core/math';
+import { headingOf as craftHeading } from './core/onfoot/shape';
 import { stretchedBy, wakeShiver } from './core/mission/slipstream';
 import { speedLinesActive } from './core/feel/speedLines';
 import { createSpeedLines } from './ui/hud/speedLines';
@@ -594,6 +585,7 @@ import { pickMpGhosts } from './core/net/mpGhosts';
 import { pickChatDemo, pickMpChat } from './core/net/mpChat';
 import { hushInput } from './core/net/hush';
 import { loadStartBiome, saveStartBiome, startBiomeSearch } from './core/startBiome';
+import { bootGraphicsSearch, loadGraphics, saveGraphics } from './render/graphics';
 import { seatLivery, type Livery } from './core/livery/livery';
 
 removeCdnDependencies();
@@ -619,16 +611,19 @@ const bootExperiments = deviceExperiments(browserStore(), deviceUnlocked);
 // on an unlocked device only; link words (`biome=`/`at=`, `perf=`) still win.
 const bootStartBiome = loadStartBiome(browserStore(), deviceUnlocked);
 const bootPerfCapture = loadPerfCapture(browserStore(), deviceUnlocked);
+// Graphics (#2445): what the player turned off, on any device, over the experiments' looks.
+const bootGraphics = loadGraphics(browserStore());
+const experimentWords = experimentSearch(location.search, bootExperiments);
 const search = withSkipIntro(
 	perfCaptureSearch(
-		startBiomeSearch(experimentSearch(location.search, bootExperiments), bootStartBiome),
+		startBiomeSearch(
+			bootGraphicsSearch(location.search, experimentWords, bootGraphics),
+			bootStartBiome
+		),
 		bootPerfCapture
 	),
 	consumeSkipIntroOnce(sessionStore())
 );
-// The centre square on foot only (#2306, Experimental, view): theme.css reads this.
-if (new URLSearchParams(search).get('sightfoot') === 'on')
-	document.body.dataset['sightFoot'] = 'on';
 const resetButton = document.querySelector<HTMLButtonElement>('#reset')!;
 resetButton.hidden = !restartShown({
 	unlocked: deviceUnlocked,
@@ -799,9 +794,9 @@ const camClipOn = pickCamClip(search);
 const blastDoorsOn = pickBlastDoors(search);
 // David's shield hit (#720, standard) on each hit the shield absorbs: `?shieldsfx=off` is its kill switch.
 const shieldSfxOn = pickShieldSfx(search);
-// The spare bay & U.N. Spacy hangar lift hydraulic groan and latch/stop sounds (#2228, Experimental, off by default): `?liftdeckaudio=on`.
+// The spare bay's hydraulic groan and latch/stop sounds (#2228, #2477), on by default. `?liftdeckaudio=off` is a `view` kill switch.
 const liftDeckAudioOn = pickLiftDeckAudio(search);
-// GU-11 55 mm brass casing clatter (#2226, Experimental, off by default): `?gunbrass=on`.
+// GU-11 55 mm brass casings, seen and heard (#2226, standard since #2310): `?gunbrass=off` is its kill switch.
 const gunBrassOn = pickGunBrass(search);
 // The parked Veritech can be found and lost, and one spare rises from bay doors
 // (#451, standard since #619, `?spare=off`): with death on only.
@@ -1029,8 +1024,8 @@ if (overlay) {
 		: mpServerUrl(import.meta.env.PROD);
 	if (introRoot) {
 		void import('./ui/mp/titleJoin')
-			.then(({ mountTitleJoin, leaveWorld }) => {
-				mountTitleJoin({
+			.then(({ mountTitleJoin, leaveWorld, abandonJoin }) => {
+				const title: Parameters<typeof mountTitleJoin>[0] = {
 					serverUrl,
 					introRoot,
 					onPlaySinglePlayer: () => {
@@ -1082,7 +1077,8 @@ if (overlay) {
 									0,
 									game.standIn,
 									true,
-									chatOn ? joined.client : null
+									chatOn ? joined.client : null,
+									(id) => builtCity.drive?.drawn(id) ?? null
 								);
 								// Chat (#2239): Enter or the button, in this world only.
 								if (chatOn)
@@ -1119,32 +1115,34 @@ if (overlay) {
 							})
 							.catch((error: unknown) => {
 								console.error('Could not enter multiplayer city', error);
-								joined.client.close();
+								// In the city already, there is no title to go back to.
+								if (joinedCity) joined.client.close();
+								else
+									abandonJoin(joined, overlay.restore.bind(overlay), () =>
+										mountTitleJoin({ ...title, initialWorld: null })
+									);
 							});
 					}
-				});
+				};
+				mountTitleJoin(title);
 			})
 			.catch((error: unknown) => console.warn('Multiplayer title row could not load', error));
 	}
 }
 // The biome card (#1756, on for everyone since #2021): after the start (the title's launch
 // press, or the boot with no title), black with the biome's name until the renderer has
-// drawn all of the biome once (render/biomeReady), then a fade; the run is not stepped
-// until it has ended (core/biomeCard). `?biomecard=off` is its `view` kill switch.
+// drawn all of the biome once (render/biomeReady), then a fade. The card is the run's
+// (#2426): raised by an act, it holds the run's clock in the step until it has ended
+// (core/biomeCard), and the page steps every tick under it. `?biomecard=off` is its kill switch.
 const cardOn = pickBiomeCard(search);
-const cardTuning = {
-	...defaultCardTuning,
-	// Reduced motion cuts instead of fading.
-	fadeMs: prefersReducedMotion() ? 0 : defaultCardTuning.fadeMs
-};
+/** Reduced motion cuts instead of fading. */
+const cardCut = prefersReducedMotion();
 const cardView = cardOn
 	? createBiomeCardView(document.querySelector<HTMLElement>('#biome-card')!, biomeName(biome))
 	: null;
-/** The card, while it is up or once it has opened; null before the start raises it. */
-let card: BiomeCard | null = cardOn && !intro ? startCard() : null;
 /** The title's launch press raises the card (the title itself is never held). */
 let cardArmed = cardOn && !!intro;
-/** The renderer's word that the biome is in, or gave up waiting (#1756): handed to the card each step. */
+/** The renderer's word that the biome is in, or gave up waiting (#1756): sent to the card as `shown`. */
 let biomeIn = false;
 /**
  * Wall-clock ms the readiness wait may take before the card fades in anyway: long enough
@@ -1173,6 +1171,7 @@ if (cardOn) awaitBiome(biome === 'city');
 // Protoculture (#361), standard with On foot: the
 // chime when one is picked up, and its id on the page and as an event for a
 // headless check. With Run meters on, each adds a tick to every bar (#444).
+// Picking up is the run's step (#2425, core/run `pickedUp`): the page hears `step.collected`.
 const watched = new WeakSet<object>();
 /**
  * The run's word on which dolls are out (#1822, core/run `dollShown`): set
@@ -1182,17 +1181,26 @@ let dollsOut: ((p: { readonly id: string; readonly building: number }) => boolea
 function watchProtoculture(protoculture: Protoculture | null) {
 	if (!protoculture || watched.has(protoculture)) return;
 	watched.add(protoculture);
-	// The Endless economy's dolls come over time (#1822): the page shows and takes only those out (core/run).
+	// The Endless economy's dolls come over time (#1822): the page shows only those out, and not taken (core/run).
 	protoculture.gate((p) => !dollsOut || dollsOut(p));
-	protoculture.on('collected', (e) => {
-		const before = run;
-		actOn({ kind: 'collect', id: e.id });
-		// What it granted, for the pickup word's second line (#1157).
-		const gains = maxGains(before, run, rules.shield);
+}
+/**
+ * Protoculture the step picked up (#2425): the chime, the burst where it lay
+ * on foot, its id on the page and the event the pickup word flies on, with what
+ * it granted for the word's second line (#1157).
+ */
+function heardPickups(step: Heard): void {
+	const picked = step.collected;
+	if (!picked?.length) return;
+	const gains = step.gains ?? NO_GAINS;
+	for (const c of picked) {
 		shieldSound.chime();
-		document.body.dataset['protoculture'] = e.id;
-		document.dispatchEvent(new CustomEvent('robotech:collected', { detail: { ...e, gains } }));
-	});
+		footStage?.burst(c.at);
+		document.body.dataset['protoculture'] = c.id;
+		document.dispatchEvent(
+			new CustomEvent('robotech:collected', { detail: { id: c.id, kind: c.kind, gains } })
+		);
+	}
 }
 watchProtoculture(city?.foot?.protoculture ?? null);
 // The pickup word (#488): PROTOCULTURE flies into the meters, and the bars
@@ -1284,7 +1292,9 @@ function cityRules(city: CityBiome, arrival: boolean): RunRules {
 // The AI behaviour editor (#286, Options > Experimental): with it on, the intruder
 // flies the stored table, and edits swap it at once. Off, the shipped table, always.
 const aiEdit = aiEditEnabled(search);
-let trialPolicy = await loadTrial(search);
+// The Regult on trial (#2100): the menu's pick, null for the rules or a table that would not load.
+const regultAsked = pickGeneration(search);
+let regultTrial = await loadGeneration(regultAsked);
 // The city intruder at large (#411): its table, the editor's edits with it on.
 let liveCityBehaviour = pickCityBehaviour(search, browserStore());
 const roaming = roamEnabled(search);
@@ -1338,10 +1348,10 @@ function roamFor(city: CityBiome): RoamRules | null {
 	const final = cityRoam(roamWorldOf(city), liveCityBehaviour, search, learned);
 	if (!final) return null;
 	const control =
-		trialPolicy && !learnedOn
+		regultTrial && !learnedOn
 			? {
 					...final,
-					lab: { policy: trialPolicy, alarms: () => city.breakables?.alarms?.list() ?? [] }
+					lab: experimentOf(regultTrial, () => city.street?.sounding() ?? [])
 				}
 			: final;
 	const selected = flightLog ? { ...control, observe: flightLog.observe } : control;
@@ -1546,9 +1556,8 @@ const runInput: RunInput = hushInput(
 const netClient = createNetClient(createLoopback());
 /**
  * What happened between steps that the page found (#835's no-amends slice,
- * core/net/acts): the street knocked over, a building down, protoculture
- * taken, a pause. Core applies it, here and on the server alike; the page
- * never writes the run for these itself.
+ * core/net/acts): a pause, the biome drawn. Core applies it, here and
+ * on the server alike; the page never writes the run for these itself.
  */
 function actOn(act: RunAct) {
 	run = acted(run, act);
@@ -1584,7 +1593,7 @@ const shotSparks = new URLSearchParams(search).get('shotsparks') === '1';
 let shotSparkMs = 900;
 const graze = createGrazeFeedback(
 	game.scene,
-	city ? city.proxies : hullProxies().open,
+	city ? city.proxies : spaceHull().open,
 	grazeTuning,
 	prefersReducedMotion
 );
@@ -1766,8 +1775,6 @@ function touchdownDust(feet: Vec3) {
 let sparkMs = 0;
 /** How long the lost Veritech's wreck smokes (#451), ms of the run. */
 const WRECK_SMOKE_MS = 25_000;
-/** The spare is up and the pilot not yet in it (#451): it is marked. */
-let seekingSpare = false;
 /** The bay doors' view (#451), made the first time a bay opens. */
 let bayView: BayView | null = null;
 /** The U.N. Spacy hangar (#1258), made the first time a run has its lift. */
@@ -2041,7 +2048,9 @@ let run = begin(
 		? arrivalStart([...spareStage(), ...chaseStages(), ...grabStage()])
 		: { from: 'title', speed: 0, stages: [...spareStage(), ...chaseStages(), ...grabStage()] }
 );
-seekingSpare = (spareStaged(search) && !!run.hangar?.bay) || spareDeckStaged(search) === 'foot';
+// With no title the boot itself raises the card (#1756), on the run (#2426).
+if (cardOn && !intro)
+	run = netClient.act(run, { kind: 'card', entry: 'start', cut: cardCut }, rules);
 dollsOut = (p) => dollShown(run, p);
 let camera: ChaseView | null = null;
 /** The boom's reach last frame, craft to eye (#864); null after a cut. */
@@ -2074,8 +2083,6 @@ const songNoteOn = pickSongNote(search);
 const songMarks = createSongMarks(songMarkElement(hud));
 const machineMarker = createMachineMark(hud);
 // Minmei's disc and the stereo while you fly (#690); `?shopmark=off` the debug kill switch.
-// When the boomboxes are marked from the cockpit (#2312), as on the scope.
-const boomboxRadar = pickBoomboxRadar(search);
 const shopMarker = createShopMarks(pickShopMarks(search) ? shopMarkElement(hud) : () => null);
 /**
  * First contact this pass (#221 review): the Missiles button waits for it, so
@@ -2284,59 +2291,6 @@ if (import.meta.env.MODE !== 'production')
 		return { spots, at, facing, drawn, foot: !!run.foot, doors };
 	};
 /**
- * A headless check's hand on the relief's damage (#1291, tools): the nearest
- * relief-wearing building with a shopfront in front of the camera (`pick`),
- * then a round on its shopfront that tears it (`tear`), enough of its
- * toughness gone to wound it (`wound`), or all (`fell`). Dev and test builds only.
- */
-if (import.meta.env.MODE !== 'production')
-	(
-		globalThis as {
-			__robotechReliefRuin?: (
-				act: 'pick' | 'tear' | 'wound' | 'fell',
-				id?: number
-			) => { id: number; stage: string; at: Vec3; eye: Vec3; d: number } | null;
-		}
-	).__robotechReliefRuin = (act, id) => {
-		const kit = cityHere();
-		const ruins = ruinsNow();
-		const camera = game.scene.activeCamera;
-		const pieces = kit?.relief?.pieces() ?? [];
-		if (!kit || !ruins || !camera || !pieces.length) return null;
-		const eye = camera.globalPosition;
-		const fwd = camera.getDirection(new Vector3(0, 0, 1));
-		const shops = pieces.filter((p) => p.kind === 'shop');
-		const ahead = (p: (typeof shops)[number]) => {
-			const dx = p.placement.x - eye.x,
-				dz = p.placement.z - eye.z;
-			const d = Math.hypot(dx, dz);
-			const facing = -(dx * p.out[0] + dz * p.out[1]) / Math.max(d, 1e-3);
-			return (dx * fwd.x + dz * fwd.z) / Math.max(d, 1e-3) > 0.5 && facing > 0.2 ? d : 1e9 + d;
-		};
-		const shop =
-			id === undefined
-				? shops.reduce((a, b) => (ahead(b) < ahead(a) ? b : a), shops[0]!)
-				: shops.find((p) => p.building === id);
-		if (!shop) return null;
-		const b = shop.building;
-		const at = {
-			x: shop.placement.x,
-			y: (shop.up[0] + shop.up[1]) / 2,
-			z: shop.placement.z
-		};
-		const h = ruins.health(b);
-		if (act === 'tear') ruins.hit('round', at);
-		if (act === 'wound') ruins.hit('round', at, 1, 0, Math.max(0, h.hp - h.max * 0.3));
-		if (act === 'fell') ruins.hit('round', at, 1, 0, h.hp + 1);
-		return {
-			id: b,
-			stage: ruins.health(b).stage,
-			at,
-			eye: { x: eye.x, y: eye.y, z: eye.z },
-			d: ahead(shop)
-		};
-	};
-/**
  * A headless check's hand on the shop shelves (#1061, tools): stocks the shops
  * round `at` (the camera's feet by default) and shakes them by `amp`. Dev and
  * test builds only.
@@ -2399,23 +2353,20 @@ const marks = wireCityMarks({
 	muzzle: (now) => muzzleOf(now) ?? earAt
 });
 type CityHit = (
-	// A driven car's ram (#1343) goes to the glass and the props alone (`carRams`): no building, lantern or thud.
-	// The boost wake (#2403) is the glass's alone too (`breakGlass`).
-	cause: Exclude<Parameters<GlassKit['hit']>[0], 'ram' | 'wake'>,
-	at: Parameters<GlassKit['hit']>[1],
+	// A driven car's ram (#1343) and the boost wake (#2403) are the glass's and the props'
+	// alone, core's (city/glassSim): no building, lantern or thud.
+	cause: Exclude<GlassCause, 'ram' | 'wake'>,
+	at: Vec3,
 	strength?: number,
 	delayMs?: number,
 	/** A round a tree stopped (#480): it sounds on the tree (#561). */
-	onTree?: boolean,
-	/** Its share of full damage on buildings and cars: the Veritech's own at VERITECH's (#638). */
-	weight?: number,
-	/** A building it never harms: the roof the targeting beacon stands on (#927). */
-	spare?: number
+	onTree?: boolean
 ) => void;
 /**
- * What a hit on the street does: breaks its glass (#363) and its props (#224)
- * when those are on, and always sounds on the buildings it lands on (#225);
- * null when the run is not in the city.
+ * What a hit on the street shows: it shakes what hangs near, and always sounds
+ * on the buildings it lands on (#225); null when the run is not in the city.
+ * What it does to the glass, to the street's props and to the buildings is the
+ * step's own (#2425, core/city/glassSim, street, ruinSim).
  */
 /** The pilot's footsteps (#416), fetched the first time the pilot gets out. */
 let stepAudio: StepAudio | null = null;
@@ -2470,6 +2421,11 @@ let liftDeckAudio: LiftDeckAudio | null = null;
 let liftDeckAsked = false;
 // Whether each raid hole's shutter was wanted open last frame (#834): a slam sounds as one shuts (#850).
 let shuttersOpen: readonly boolean[] = [];
+// Air rushing out of the last raid's hole (#2583, Options > Experimental): `?airrush=on`, `view`.
+const airRushOn = pickAirRush(search);
+let airRush: AirRush | null = null;
+let airRushAudio: AirRushAudio | null = null;
+let airRushAsked = false;
 /** A broken pane's glitter this near (m) a foot crunches under it. */
 const GLASS_UNDERFOOT_M = 0.6;
 /**
@@ -2516,23 +2472,16 @@ function cityHit(): CityHit | null {
 	if (rules === spaceRules) return null;
 	const kit = cityHere();
 	if (!kit) return null;
-	const glass = glassNow();
-	const props = breakablesNow();
-	const ruins = ruinsNow();
 	const ac = acUnitsNow();
 	const parts = buildingParts(kit.layout);
 	const lanterns = lanternsNow();
-	return (cause, at, strength, delayMs, onTree = false, weight = 1, spare = -1) => {
-		glass?.hit(cause, at, strength, delayMs);
+	return (cause, at, strength, delayMs, onTree = false) => {
 		// Every shake that reaches the street swings the shotengai's lanterns (#1056).
 		lanterns?.kick(cause, at, strength ?? 1, delayMs);
 		// And the White Dragon's, indoors (#1318), while its room is drawn.
 		roomLanterns.kick(cause, at, strength ?? 1, delayMs);
-		props?.hit(cause, at, strength, delayMs, weight);
 		// A burst or a heavy foot close by shakes the air conditioners loose (#1124); rounds are `shoot`'s.
 		ac?.hit(cause, at, strength, delayMs);
-		// Buildings take it too (#454): rounds, missiles, the dumbfire, a slam; the player's and the foe's.
-		ruins?.hit(cause, at, strength, delayMs, weight, spare);
 		// The concrete, the roof and the heavy slam (#225): always on, no toggle.
 		// And where a round lands off the buildings (#561), the player's or the foe's:
 		// the street, a lawn, a tree, from its side of the ear.
@@ -2566,7 +2515,7 @@ let cityAudioAsked = false;
 let casingsAudio: CasingsAudio | null = null;
 let casingsAudioAsked = false;
 let casingShots = 0;
-/** The GU-11's spent brass (#2310), made on the first frame in a city with the toggle on. */
+/** The GU-11's spent brass (#2310), made on the first frame in a city (on unless `?gunbrass=off`). */
 let brass: {
 	pool: CasingPool;
 	view: CasingView | null;
@@ -2582,16 +2531,6 @@ function clampCarry(v: Vec3): Vec3 {
 	if (speed <= CASING_CARRY_MAX) return v;
 	const k = CASING_CARRY_MAX / speed;
 	return { x: v.x * k, y: v.y * k, z: v.z * k };
-}
-/** The floor below `at`: the street, or the highest roof or deck under it (#2226). */
-function floorUnder(layout: CityBiome['layout'], at: Vec3): number {
-	let floorY = groundTop(layout, at.x, at.z);
-	for (const p of buildingParts(layout)) {
-		if (at.x < p.x0 || at.x > p.x1 || at.z < p.z0 || at.z > p.z1) continue;
-		const top = wallTopAt(p, at.x, at.z);
-		if (top <= at.y + 0.5 && top > floorY) floorY = top;
-	}
-	return floorY;
 }
 /** Rounds sound where they land off the buildings, and from their side (#561); `?impactsfx=off` (debug) for as before. */
 const impactSound = pickImpactSound(search);
@@ -2649,63 +2588,40 @@ let carAlarmAudioAsked = false;
 let glassAudio: GlassAudio | null = null;
 let glassAudioAsked = false;
 let glassClock = 0;
-/** A contact at least this fast (m/s) into a wall is a slam; slower, a scrape. */
-const GLASS_SLAM_SPEED = 12;
-/** Everything that breaks glass or props this step: a slam or scrape, the lit burner, a foot, a round, a missile. */
-function breakGlass(
+/** The player's own hits on the city this step, shown (`cityHit`): a slam or scrape, the lit burner, a round, a missile. */
+function showHits(
 	hit: CityHit,
 	step: ReturnType<typeof stepRun>,
 	shots: readonly Shot[] = step.gun?.shots ?? []
 ) {
 	const now = step.run;
-	// The boost wake (#2403): core said where, on the tick, a beat behind the fighter;
-	// a point the fighter passed still breaks after the pilot is out.
-	for (const at of step.boostWake ?? []) glassNow()?.hit('wake', at);
 	if (now.foot) return;
 	if (step.contact) {
-		const speed = step.contact.impactSpeed;
-		hit(
-			speed >= GLASS_SLAM_SPEED ? 'slam' : 'scrape',
-			step.contact.point,
-			Math.min(1, Math.max(0, (speed - GLASS_SLAM_SPEED) / 60))
-		);
+		const { cause, strength } = slamOf(step.contact.impactSpeed);
+		hit(cause, step.contact.point, strength);
 	}
 	if (now.boost) hit('burner', now.craft.position);
 	// A thrown foe into a building's face (#2355): core said where, on the tick; the
-	// city takes a slam there, its glass and the building's harm (#454) alike.
+	// city takes a slam there.
 	const wallHit = rules.guardian?.tuning.grapple?.wallHit ?? 1;
 	for (const s of step.slammed ?? []) if (s.wall) hit('slam', s.wall, wallHit);
-	// A round a tree stopped (#480) is a new shot in place of the gun's: it sounds on the tree (#561).
-	const fired = step.gun?.shots ?? [];
-	// A round an air conditioner stopped (#1124) clanks on it and harms nothing behind it.
-	shots.forEach((shot, i) => {
+	// A round a tree stopped (#480) sounds on the tree (#561).
+	// A round an air conditioner stopped (#1124) clanks on it alone.
+	for (const shot of shots)
 		if (shot.lands === 'world' && !acStopped.has(shot))
-			hit('round', shot.to, 1, shot.travelMs, shot !== fired[i], VERITECH.round);
-	});
-	// A car on a round's line takes it (#479): from the muzzle, where the tracer starts.
-	// A round a tree stopped (#480) never reaches the car behind it.
-	const street = breakablesNow();
-	const muzzle = street && shots.length ? (muzzleOf(now) ?? earAt) : null;
-	if (street && muzzle)
-		for (const shot of shots)
-			if (shot.lands !== 'target') street.shoot(muzzle, shot.to, shot.travelMs, VERITECH.round);
+			hit('round', shot.to, 1, shot.travelMs, !!shot.tree);
 	for (const burst of step.missiles?.bursts ?? [])
 		if (burst.dumb) hit('dumbfire', burst.at);
-		// The Veritech's rounds and missiles at their share of full damage (#638); the dumbfire whole.
-		else if (!burst.onTarget) hit('missile', burst.at, 1, 0, false, VERITECH.missile);
+		else if (!burst.onTarget) hit('missile', burst.at);
 }
 /**
- * A driven car's collisions (#1343, core/drive): the props it broke go down
- * as the street's breakables at the `ram` cause, the shop window it ran into
- * breaks, and a car it shoved hard sparks and clangs where they met, as one
- * rammed hard into the parked Veritech or an intruder does (#1510). Core
- * decided all of it; this only hands it to the kits that draw and sound it.
+ * A driven car's collisions (#1343, core/drive): a car it shoved hard sparks
+ * and clangs where they met, as one rammed hard into the parked Veritech or an
+ * intruder does (#1510). Core decided all of it; this only hands it to the
+ * kits that draw and sound it.
  */
 function carRams(step: NonNullable<ReturnType<typeof stepRun>['drive']>['step']) {
 	if (!step) return;
-	const street = breakablesNow();
-	for (const s of step.smashed ?? []) street?.hit('ram', s.at, s.strength);
-	if (step.ram) glassNow()?.hit('ram', step.ram.at, step.ram.strength);
 	// Dragged along a wall, a parked car or the Veritech (#2175): core says where, each step.
 	if (step.scrape) {
 		metalSparks.scrape(step.scrape, STEP_MS);
@@ -2750,12 +2666,49 @@ function grappleFelt(step: ReturnType<typeof stepRun>) {
 	}
 }
 /**
- * The Battloid's hand on the foe it grips (#2355): the reach's arm (#701) out
- * to the foe where core holds it, closing as the grip starts. Read only.
+ * The Battloid and the foe it grips straining against each other (#2418,
+ * core/guardian/grapple `gripStrain`): both pushed along its facing toward
+ * whoever is losing the ring, shaking across it and twisting, each the other
+ * way. Only where they are drawn; core's bodies stay put. Read only.
  */
-function gripReach(grip: Grip, tuning: GrappleTuning) {
+function strainNow(alpha: number): {
+	foe: object;
+	craft: Vec3;
+	at: Vec3;
+	twist: number;
+} | null {
+	const grip = run.mode?.grip;
+	const tuning = rules.guardian?.tuning.grapple;
+	if (!grip || !tuning) return null;
 	const foe = foeById(run, grip.foe);
-	return foe ? { amount: gripHands(grip, tuning), target: foe.position, lean: 0 } : null;
+	if (!foe) return null;
+	const h = craftHeading(run.craft);
+	const s = gripStrain(grip, grip.ms + alpha * STEP_MS, tuning, prefersReducedMotion() ? 0 : 1);
+	const f = { x: Math.sin(h), z: Math.cos(h) };
+	const right = { x: f.z, z: -f.x };
+	return {
+		foe,
+		craft: { x: f.x * s.push + right.x * s.shake, y: 0, z: f.z * s.push + right.z * s.shake },
+		at: { x: f.x * s.push - right.x * s.shake, y: 0, z: f.z * s.push - right.z * s.shake },
+		twist: s.twist
+	};
+}
+/** `q` turned `angle` radians about up (#2418: the strain's twist). */
+function twisted(q: Quat, angle: number): Quat {
+	return angle ? multiply({ x: 0, y: Math.sin(angle / 2), z: 0, w: Math.cos(angle / 2) }, q) : q;
+}
+/** `p` moved by `by`. */
+const shifted = (p: Vec3, by: Vec3): Vec3 => ({ x: p.x + by.x, y: p.y + by.y, z: p.z + by.z });
+/**
+ * The Battloid's hand on the foe it grips (#2355): the reach's arm (#701) out
+ * to the foe where core holds it, closing as the grip starts. Read only. The
+ * strain (#2418) moves the foe where it is drawn, and the hand with it.
+ */
+function gripReach(grip: Grip, tuning: GrappleTuning, strain: ReturnType<typeof strainNow>) {
+	const foe = foeById(run, grip.foe);
+	if (!foe) return null;
+	const target = strain && strain.foe === foe ? shifted(foe.position, strain.at) : foe.position;
+	return { amount: gripHands(grip, tuning), target, lean: 0 };
 }
 /** The Battloid's hand on the car it carries (#2356): the reach's arm (#701) out to it, where core holds it. Read only. */
 function carryReach(id: number) {
@@ -2781,18 +2734,23 @@ function carryFelt(step: ReturnType<typeof stepRun>) {
 /** Since the last frame (#813): the cars that blew up, and the buildings' changes, for the frame's star and sound. */
 const carBlasts: Vec3[] = [];
 const ruinEvents: RuinEvent[] = [];
-const shotRuin = pickShotRuin(search);
-let shotRuinLanded = false;
-const shotCrush = pickShotCrush(search);
-let shotCrushLanded = false;
+/** What the buildings did under MIA's freeze (#460): shown once the world runs on, if it does. */
+let ruinsHeld: RuinStep[] = [];
 /**
- * One fixed step of the destructible city (#813), `ms` of game time: its
- * glass, then its props, whose car blasts hit the street round them, then its
- * buildings, whose fall is the run's too. Nothing on frame time.
+ * How long the MIA screen has run on the blow, ms, or null (core/death): what
+ * the effects and the city's picture both slow and hold by (`miaFxScale`).
  */
-function stepCity(ms: number) {
+const miaMs = (): number | null => msIntoMia(run.death, run.clock, collapseShotPlays());
+/**
+ * One fixed step of the destructible city shown (#813): its glass, the street
+ * and the buildings as core stepped them (#2425). Nothing on frame time. The
+ * city runs on in core whatever the screen does; its picture holds with the
+ * frame at MIA's freeze (#460), by the effects' own rule.
+ */
+function stepCity({ street: said, ruins: fell, glass: broke }: ReturnType<typeof stepRun>) {
+	const ms = miaFxScale(miaMs()) > 0 ? STEP_MS : 0;
 	const feet = run.foot?.position ?? null;
-	glassNow()?.step(ms);
+	glassNow()?.step(ms, broke, run.clock);
 	// The lanterns swing on (#1056), view-only, on the step's clock.
 	lanternsNow()?.step(ms);
 	// The parked cars hopping under a mecha's feet (#2404): the same.
@@ -2805,14 +2763,11 @@ function stepCity(ms: number) {
 	roomLanterns.step(ms);
 	// The shop shelves (#1061): stocked as the pilot comes to a shop, their knocked goods falling.
 	shelvesNow()?.step(ms, feet);
-	const street = breakablesNow();
-	// `?shotcrush=` (#1335, capture only): a stomp on the street on the first step.
-	if (street && shotCrush && !shotCrushLanded) {
-		shotCrushLanded = true;
-		cityHit()?.('stomp', crushAt(shotCrush, feet ?? run.craft.position));
-	}
+	// Held with the frame at MIA's freeze (#460): the screen's alone, core's street runs on.
+	const street = ms > 0 ? breakablesNow() : null;
 	if (street) {
-		const blasts = street.step(ms);
+		street.step(run.street, said, run.clock);
+		const blasts = (said?.blasts ?? []).map((b) => b.at);
 		if (blasts.length) {
 			const streetHit = cityHit();
 			for (const at of blasts) streetHit?.('missile', at, CAR_BLAST.knockStrength);
@@ -2822,38 +2777,17 @@ function stepCity(ms: number) {
 	}
 	const ruins = ruinsNow();
 	if (!ruins) return;
-	const layout = cityHere()?.layout;
-	// `?shotruin=` (#1315, capture only): a building brought to a ruin stage on the
-	// first step, by the rounds a gun would land on its wall.
-	if (shotRuin && !shotRuinLanded && layout) {
-		shotRuinLanded = true;
-		const id =
-			shotRuin.building === 'near'
-				? nearestBuilding(layout, feet ?? run.craft.position)
-				: shotRuin.building;
-		const at = wallPoint(layout, id);
-		const n = at ? roundsTo(ruins.health(id), shotRuin.stage) : 0;
-		// Past the last leg (#1632): it comes down at once, as the shot's clock expects.
-		if (
-			shotRuin.stage === 'rumbling' ||
-			shotRuin.stage === 'falling' ||
-			shotRuin.stage === 'rubble'
-		)
-			ruins.ruins.waive(id);
-		for (let k = 0; k < n; k++) ruins.hit('round', at!);
-	}
-	const stepped = ruins.step(ms, feet);
+	if (fell) ruinsHeld.push(fell);
+	if (ms <= 0) return;
+	const events = ruinsHeld.flatMap((r) => r.events ?? []);
+	const torn = ruinsHeld.flatMap((r) => r.torn ?? []);
+	ruinsHeld = [];
+	ruins.step(run.ruins, { events, torn }, run.clock);
 	// The four damage stages' smoke and fire (#1632): render reacting to the step's events.
-	cityHere()?.ruinStages?.step(ms, stepped, ruins.ruins);
+	cityHere()?.ruinStages?.step(run.clock, events, ruins.ruins);
 	// Inside a hurt building (#1709): render reading the building the pilot's feet are in.
-	cityHere()?.ruinInside?.step(ms, stepped, ruins.ruins, feet, cameraFacing());
-	for (const e of stepped) {
-		if (e.kind === 'fall' && layout) {
-			const box = fallenBox(layout, e.building);
-			if (box) actOn({ kind: 'fell', building: e.building, box });
-		}
-		ruinEvents.push(e);
-	}
+	cityHere()?.ruinInside?.step(ms, events, ruins.ruins, feet, cameraFacing());
+	ruinEvents.push(...events);
 }
 /**
  * Ship hits outside (#743, core/city/shipHits): steps the timer by `dtMs`
@@ -2968,7 +2902,7 @@ function ruinEvent(kit: RuinKit, e: RuinEvent, ear: Vec3, feet: Vec3 | null) {
 	const record = attachmentsOf(layout);
 	const on = (m: Vec3) => record.carries(e.building, m);
 	marks.drop(on);
-	// The pilot inside killed, and what stood in it gone, was the step's (core/worldStep buildingDown).
+	// The pilot inside killed, and what stood in it gone, was the step's (core/city/ruinSim).
 	document.body.dataset['fallen'] = String(Number(document.body.dataset['fallen'] ?? 0) + 1);
 }
 /** The buildings whose rumble or fall (#1869) still shakes the view: named by their core events. */
@@ -3580,8 +3514,10 @@ function useFrame(offer: ExitOffer, fighter: boolean, drive: DriveOffer = null) 
 	const held = holdOffer(offer) && input.exitHeld();
 	const device = hudDevice();
 	labelThumbButtons(keyedButtons, device, fighter);
-	if (chips) return chipFrame(offer, drive, device, fill);
-	const view = useView(offer, device, held, fill);
+	// The grapple's ring (#2418): the mash's meter, core's grip, the whole grip long.
+	const mash = run.mode?.grip?.fill ?? null;
+	if (chips) return chipFrame(offer, drive, device, fill, mash);
+	const view = useView(offer, device, held, fill, mash);
 	repairRadial.show(view);
 	repairRadialEl?.classList.toggle('tap', !!view && input.device === 'touch');
 	if (useShown && !view) usePresses?.release();
@@ -3592,9 +3528,15 @@ function useFrame(offer: ExitOffer, fighter: boolean, drive: DriveOffer = null) 
  * its tap), and Transform's two chips in the column, their words where a tap
  * and a hold take you and the hold's ring filling as it is held.
  */
-function chipFrame(offer: ExitOffer, drive: DriveOffer, device: InputDevice, fill: number) {
+function chipFrame(
+	offer: ExitOffer,
+	drive: DriveOffer,
+	device: InputDevice,
+	fill: number,
+	mash: number | null
+) {
 	const held = input.exitHeld();
-	centreChips = useChips(offer, drive, device, held, fill);
+	centreChips = useChips(offer, drive, device, held, fill, mash);
 	const touch = input.device === 'touch';
 	const views = [centreChips[0], centreChips[1]];
 	[repairRadial, useHold].forEach((radial, i) => {
@@ -3645,7 +3587,6 @@ function reset(again = false) {
 	// Only a run that arrived goes back to space: `?biome=city` stays in the city.
 	if (!back) arrivalFlow.reset();
 	// A card raised for an arrival is done with: a retry's arrival has its own black (#2006).
-	card = cardAfterReset(card);
 	run = begin(replayStart(back));
 	delete document.body.dataset['runOver'];
 	scorePending = null;
@@ -3688,7 +3629,6 @@ function reset(again = false) {
 	}
 	if (hullSmoke) clearPuffs(hullSmoke.puffs);
 	sparkMs = 0;
-	seekingSpare = (spareStaged(search) && !!run.hangar?.bay) || spareDeckStaged(search) === 'foot';
 	marks.reset();
 	footStage?.frame(null, 0);
 	// Breaking glass (#363): a new run, every pane whole.
@@ -3699,6 +3639,7 @@ function reset(again = false) {
 	cityHere()?.ruins?.reset();
 	cityHere()?.ruinStages?.reset();
 	cityHere()?.ruinInside?.reset();
+	ruinsHeld = [];
 	// Ceiling dust (#806): none left in the air.
 	cityHere()?.ceilingDust?.reset();
 	// The lanterns (#1056): every one still, and hung again.
@@ -3724,7 +3665,7 @@ if (import.meta.env.DEV || import.meta.env.VITE_FLIGHT_REVIEW === '1') {
 		mountGrazePanel(grazeTuning, graze.showProxies);
 	});
 }
-if (aiEdit || trialPolicy) {
+if (aiEdit || regultAsked !== 'rules') {
 	void import('./ui/aiEditor/panel').then(({ mountAiEditor, recorder }) => {
 		const log = recorder();
 		flightLog = log;
@@ -3776,18 +3717,17 @@ if (aiEdit || trialPolicy) {
 					build: buildLabel(runningBuild()),
 					commit: runningBuild().commit,
 					seed: cityHere()?.seed,
-					policy: trialPolicy && !learnedOn ? 'regult-32' : learnedOn ? 'motor' : 'rules'
+					policy: learnedOn ? 'motor' : (regultTrial?.generation ?? 'rules'),
+					gen2: regultTrial?.gen2?.id ?? null
 				})
 			},
 			...(!learnedOn && {
 				lab: {
-					initial: trialPolicy,
-					set(policy) {
-						trialPolicy = policy;
+					asked: regultAsked,
+					initial: regultTrial,
+					set(trial) {
+						regultTrial = trial;
 						roamMade = null;
-					},
-					read() {
-						return log.latest()?.trace?.proposal ?? undefined;
 					}
 				}
 			}),
@@ -3838,6 +3778,17 @@ const menu = createSettingsMenu({
 	endRun: {
 		shown: () => !!run.waves?.endless && !run.waves.over && !run.waves.quit && !run.death.mia,
 		end: () => actOn({ kind: 'quit' })
+	},
+	graphics: {
+		link: location.search,
+		search: experimentWords,
+		lowPower: isLowPower(),
+		booted: bootGraphics,
+		save: (off) => saveGraphics(browserStore(), off),
+		reload: () => {
+			markSkipIntroOnce(sessionStore());
+			location.reload();
+		}
 	},
 	experiments: {
 		unlocked: deviceUnlocked,
@@ -3905,6 +3856,23 @@ canvas.focus({ preventScroll: true });
  * Here, the model's turn toward the aim (radians, plus right), eased frame by frame.
  */
 let bodyYaw = 0;
+/** The Battloid's head follows the reticle (#2603, Experimental `?headlook=on`): `view`. */
+const headLookOn = pickHeadLook(search);
+/**
+ * The point under the reticle at `at` (-1..1, y down), in the world (#2603):
+ * down the gun's own line from the street seat, whatever eye is drawing. A pad
+ * shows no reticle, so there it is the line its rounds take.
+ */
+function headTarget(at: { x: number; y: number }): Vec3 | null {
+	if (!guardianCode || !run.mode) return null;
+	const point = input.device === 'gamepad' ? null : screenToAim(at, lens());
+	const line = guardianCode.view.gunAim(run.craft, run.mode.stand, point, run.look ?? 0);
+	const world = rules.occluders ?? rules.roam?.world.occluders ?? null;
+	const hit = world
+		? rayDistance(world, line.origin, line.direction, GUN.range, 'playerRound')
+		: null;
+	return lookPoint(line, hit, GUN.range);
+}
 /** The camera's lens now, as core/gun/aim reads it. */
 function lens(): Lens {
 	const w = engine.getRenderWidth();
@@ -4073,12 +4041,20 @@ engine.runRenderLoop(() => {
 	// the sim runs at full rate under it (#1604), so the frame's time is the sim's.
 	accumulator = advance(accumulator, dt);
 	for (let i = 0; i < accumulator.steps; i++) {
-		// The biome card holds the run (#1756): its step instead of the run's, the clock still.
-		if (cardHolds(card)) {
-			card = stepCard(card!, biomeIn, cardTuning);
+		// The renderer's word that the biome is in (#1756) goes to the run's card once (#2426).
+		if (biomeIn && run.card?.phase === 'black' && !run.card.shown)
+			run = netClient.act(run, { kind: 'shown' }, rules);
+		// The cars the other players moved or drive (#2489): this run's from now on.
+		const others = mpTabs?.cars(run, rules.drive?.cars);
+		if (others) run = netClient.act(run, others, rules);
+		// What this page's player hears of the step (#2428, core/players/events): the world's
+		// events, the foes' and their own, by id. Every kick, chime and word below answers it.
+		const step = netClient.step(run, runInput, rules);
+		// The biome card held the run (#1756, #2426): only the card moved, so nothing to answer.
+		if (step.held === 'card') {
+			run = step.run;
 			continue;
 		}
-		const step = netClient.step(run, runInput, rules);
 		// The run over (#1590): its score's inputs, for the high scores (#1589) and the checks.
 		if (step.over) {
 			document.body.dataset['runOver'] =
@@ -4088,23 +4064,23 @@ engine.runRenderLoop(() => {
 		const prev = run;
 		lookBefore = run.look ?? 0;
 		// The kick: the sound's hit lands on the shudder's jolt (#168).
-		if (catapultFired(run, step.run)) engineSound.catapult();
-		if (doorsShut(run, step.run)) engineSound.doors();
+		if (step.catapult) engineSound.catapult();
+		if (step.doors) engineSound.doors();
 		// The autopilot takes the craft in: fetch Guardian for the city now (#302).
 		if (step.run.autopilot && !run.autopilot && step.run.arrives) void guardianLoad.start();
 		// Control is the player's now: tilt's neutral is how they hold the device
 		// (#182); the HUD powers up on its own, with no words (#187).
-		if (controlHandedOver(run, step.run)) {
+		if (step.controls) {
 			input.recentre();
 		}
 		run = step.run;
-		if (flightLog) flightLog.tick(run.clock, allFoes(run));
+		if (flightLog) flightLog.tick(run.clock, allFoes(run), regultTrial?.generation ?? 'rules');
 		// The frame capture (#1993) notes the step's clock and events, to name what a hitch fell on.
 		frameCapture?.step(run.clock, step);
 		// The launch press left the title: the card goes up before the deck moves (#1756).
 		if (cardArmed && prev.intro?.phase === 'title' && run.intro?.phase !== 'title') {
 			cardArmed = false;
-			card = startCard();
+			run = netClient.act(run, { kind: 'card', entry: 'start', cut: cardCut }, rules);
 		}
 		// The barrage's warning (#1618): what the step said of it, for the ring, the siren and the alert.
 		barrage.heard(step.barrage ?? null);
@@ -4115,7 +4091,7 @@ engine.runRenderLoop(() => {
 		else clearTrail(leadTrail);
 		// The tracer (#1556) relays the record this step took and the body the player is in
 		// after it: the craft, or the pilot on foot (#1607).
-		mpTabs?.step(netClient.record, run, netClient.tick);
+		mpTabs?.step(netClient.record, run, netClient.tick, rules.drive?.cars);
 		// Minmei's cassette (#450): taken, the pickup chime; put on, or the stereo gone, for a headless check.
 		if (step.cassette) {
 			if (step.cassette.taken) {
@@ -4132,21 +4108,14 @@ engine.runRenderLoop(() => {
 			}
 			document.body.dataset['cassette'] = run.cassette?.phase ?? '';
 		}
-		// A Battloid's hand closed on protoculture (#701): the city collects it, which
-		// chimes and flies its word as on foot. The tape was taken in the step (above).
-		// A Guardian or Battloid set down beside a rooftop doll (#1822): taken, and paid through `collect`.
-		if (step.roofDoll) cityHere()?.foot?.protoculture?.take(step.roofDoll);
-		if (step.reached) {
-			if (step.reached.kind === 'protoculture')
-				cityHere()?.foot?.protoculture?.take(step.reached.id);
-			document.body.dataset['reached'] = step.reached.id;
-		}
-		// A window doll's glass (#1483): the fist went through it. Core broke the pane;
-		// the glass kit shatters and sounds it, the pane or two round the fist.
-		if (step.punched) {
-			glassNow()?.hit('ram', step.punched.at, 0);
-			document.body.dataset['punched'] = step.punched.pane;
-		}
+		// Protoculture picked up on the step (#2425): walked into, a Battloid's hand closed
+		// on it (#701) or a rooftop doll set down beside (#1822). It chimes and flies its word;
+		// the pickup kit mirrors the run's picks for what it draws.
+		heardPickups(step);
+		cityHere()?.foot?.protoculture?.mirror(run.collected ?? [], run.ruins?.thrown);
+		if (step.reached) document.body.dataset['reached'] = step.reached.id;
+		// A window doll's glass (#1483): the fist went through it, for a headless check.
+		if (step.punched) document.body.dataset['punched'] = step.punched.pane;
 		// Repair (#446): a repair kit taken, the pickup chime; the hull mended, the chime again.
 		if (step.repair) {
 			shieldSound.chime();
@@ -4229,36 +4198,20 @@ engine.runRenderLoop(() => {
 			carBlasts.push(at);
 			marks.carsDown.push(at);
 		}
-		// Shot trees (#480): a round that strikes a standing tree lands on it, and wears it down.
-		const street = breakablesNow();
-		const treeShots =
-			step.gun?.shots.length && street
-				? street.shootTrees(muzzleOf(step.run) ?? step.run.craft.position, step.gun.shots)
-				: (step.gun?.shots ?? []);
+		// A round that struck a standing tree (#480) landed on it: core's word, `shot.tree`.
+		const treeShots = step.gun?.shots ?? [];
 		// Air conditioners (#1124): a round that strikes one stops on it, and wears it down.
 		const ac = acUnitsNow();
-		const gunShots =
-			ac && treeShots.length
-				? ac.shoot(muzzleOf(step.run) ?? step.run.craft.position, treeShots)
-				: treeShots;
+		const from = step.gun?.muzzle ?? step.gun?.from;
+		const gunShots = ac && from && treeShots.length ? ac.shoot(from, treeShots) : treeShots;
 		acStopped =
 			gunShots === treeShots ? new Set() : new Set(gunShots.filter((s, i) => s !== treeShots[i]));
 		const streetHit = cityHit();
-		if (streetHit) breakGlass(streetHit, step, gunShots);
+		if (streetHit) showHits(streetHit, step, gunShots);
 		// Bullet holes (#483): where this step's rounds will land; not those a tree stopped.
 		marks.holeShots(step, gunShots);
-		// Running over a car, tree, light or sign breaks it and slows, never stops (#413).
-		if (street) {
-			const knocked = askStreet(streetCrossings(prev, run, rules), (from, to, body) =>
-				street.through(from, to, body)
-			);
-			if (knocked.craft.length || knocked.lead.length) {
-				const speed = run.craft.speed;
-				actOn({ kind: 'through', ...knocked });
-				const lost = Math.abs(speed - run.craft.speed);
-				if (lost) thud = kick(thud, joltOf(lost));
-			}
-		}
+		// What the machine ran over slowed it (#413, core/city/street): the jolt.
+		if (step.street?.lost) thud = kick(thud, joltOf(step.street.lost));
 		// A foe turning sharply (#482): its actuator.
 		if (foeSoundLevel !== null)
 			for (const at of step.foeTurns ?? []) foeHeard.push({ kind: 'actuator', at });
@@ -4273,7 +4226,7 @@ engine.runRenderLoop(() => {
 				foeHeard.push({ kind: 'step', at: e.at, loud: stompLoud(e) });
 				stomps.push(e);
 			},
-			// A landing: louder by its speed; heavy, it breaks the glass round its feet,
+			// A landing: louder by its speed; heavy, it is heard on the buildings round its feet,
 			// cracks the street (with the cracks on, #804) and kicks the cockpit.
 			land: (e) => {
 				foeHeard.push({ kind: 'step', at: e.at, loud: stompLoud(e) });
@@ -4345,6 +4298,15 @@ engine.runRenderLoop(() => {
 		if (hop)
 			for (const e of stomps)
 				hop.kick({ ...e.at, y: e.at.y - standOf(e.who.model) }, stompScale(e));
+		// And shakes dust from the ceiling over a player underground, under its feet (#2460).
+		if (stomps.length && rules !== spaceRules) {
+			const fell = cityHere()?.ceilingDust?.footfalls(ear, stomps) ?? 0;
+			// Counted for a headless check: the showers since the page opened.
+			if (fell)
+				document.body.dataset['overheadDust'] = String(
+					Number(document.body.dataset['overheadDust'] ?? 0) + fell
+				);
+		}
 		// On foot (#791): the ground shakes under the pilot for a building near them hit
 		// and for each footfall nearby, one kick per step, never stacked on the other shakes.
 		if (run.foot && footShakeScale > 0) {
@@ -4374,7 +4336,7 @@ engine.runRenderLoop(() => {
 		// A battle pod pushing off into a jump (#728): its thrusters.
 		for (const at of step.foeJumps ?? []) foeHeard.push({ kind: 'jump', at });
 		// The city intruder's fire (#411): its tracers, and where it lands the
-		// street takes it as it takes the player's: glass, props, the buildings' sound.
+		// street shows it as it does the player's: the lanterns, the buildings' sound.
 		// The parked Veritech (#451): the alarm from the first round at it, sparks
 		// where it is hit, and where it is lost the kill's burst; the spare comes up.
 		if (step.parked) {
@@ -4397,16 +4359,12 @@ engine.runRenderLoop(() => {
 				boom(step.parked.lost, { size: BOOM_SIZE.kill });
 				// The last one is MIA: its own kill plays below.
 				if (!step.death?.mia) engineSound.film.kill();
-				seekingSpare = (!!run.hangar?.bay || run.hangar?.deck !== undefined) && !run.death.mia;
 				document.body.dataset['spare'] = run.death.mia ? 'lost' : 'rising';
 			}
 		}
 		// The pilot climbs out of the Veritech (#728).
 		if (step.foot?.exited) engineSound.film.exit();
-		if (step.foot?.boarded && seekingSpare) {
-			seekingSpare = false;
-			document.body.dataset['spare'] = 'boarded';
-		}
+		if (step.foot?.boarded && untouched(prev.hangar)) document.body.dataset['spare'] = 'boarded';
 		if (step.intruderFire) {
 			const { shots, blasts } = step.intruderFire;
 			// Each gun's rounds from its own muzzle, flash and all (#1331): a pair
@@ -4423,11 +4381,8 @@ engine.runRenderLoop(() => {
 					// Its impact cannon's pair (#728): the heavy beam, once a pair.
 					if (shot.kind === 'cannon') foeHeard.push({ kind: 'cannon', at: shot.from });
 				}
-			for (const shot of shots) {
+			for (const shot of shots)
 				if (shot.kind === 'pulse') streetHit?.('round', shot.to, 1, shot.travelMs);
-				// Its fire blows up cars as the player's does (#479).
-				if (streetHit) street?.shoot(shot.from, shot.to, shot.travelMs);
-			}
 			if (blasts.length) {
 				for (const at of blasts) boom(at, { size: BOOM_SIZE.missile });
 				engineSound.film.missileBurst();
@@ -4495,8 +4450,7 @@ engine.runRenderLoop(() => {
 				boom(at, { size: BOOM_SIZE.dumbfire });
 				for (const p of blastPoints(at).slice(1)) boom(p, { size: BOOM_SIZE.missile });
 				engineSound.film.kill();
-				// The roof the beacon stands on never takes it (#927): the player's roof is safe.
-				blastHit?.('dumbfire', at, 1, 0, false, 1, run.beacon?.planted?.building ?? -1);
+				blastHit?.('dumbfire', at);
 				const ear = bodyAt(run);
 				const d = Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z);
 				// In a car (#1735), only a round landing within its blast of the car rocks the seat.
@@ -4513,7 +4467,7 @@ engine.runRenderLoop(() => {
 					? null
 					: landingThud(step.guardian.landed, rules.guardian.tuning);
 			const hit = landed ?? (step.guardian.footfall ? footfallThud : null);
-			// A foot coming down, or a landing, breaks the glass close by (#363).
+			// A foot coming down, or a landing, is heard on what is close by (#225).
 			const glass = hit && cityHit();
 			if (glass && hit) {
 				// Its own soles (#966 §2.4): Battloid's are lower than Guardian's.
@@ -4552,18 +4506,26 @@ engine.runRenderLoop(() => {
 			}
 		}
 		// The film clips' triggers (#310): the transform's and the gear's actuator, the SDF-1's alarm.
-		if (formChanged(prev.mode, run.mode)) {
+		if (step.form) {
 			engineSound.film.transform();
 			// Back to Fighter (#728): the takeoff's thrust under the transform.
-			if (tookOff(prev.mode, run.mode)) engineSound.film.takeoff();
+			if (step.form.tookOff) engineSound.film.takeoff();
 			// The form the craft heads for, on the page for tests and capture (#324).
-			document.body.dataset['form'] = run.mode?.form ?? 'fighter';
+			document.body.dataset['form'] = step.form.to;
 		}
 		// The actuator answers the same core gear event as the landing_gear clip (#1850 review).
 		if (gearActuated(step.landing)) engineSound.film.gear();
-		if (alarmDue(prev, run)) engineSound.film.alarm();
+		// The U.N. Spacy hangar's deck left a stop (#2419): David's lift, at the deck, both ways.
+		if (step.spacyRide) {
+			const ear = heardFrom();
+			engineSound.film.hangarLift(
+				hangarLiftFalloff(step.spacyRide.at, ear?.eye),
+				alarmVoice(step.spacyRide.at, ear).pan
+			);
+		}
+		if (step.siren) engineSound.film.alarm();
 		// The breach torn open (#390): the explosion, the double alarm, and the heavy smoke.
-		if (breachTorn(prev, run)) {
+		if (step.breach) {
 			engineSound.film.breachTorn();
 			game.mission.breachBurst();
 			// The intruder's boom (#1303), the wound's size, and three round its lip.
@@ -4596,7 +4558,7 @@ engine.runRenderLoop(() => {
 				graze.jolt(worldJolt(run, 'wave', shieldTuning.downShake * 0.35));
 			}
 			const blasted = run.raid?.scene && run.raid.holes[run.raid.scene.hole];
-			if (step.waves.breach !== null && blasted && blasted !== prev.raid?.holes.at(-1)) {
+			if (step.waves.newHole && blasted) {
 				// A raid (#834): a wall tears open in an explosion somewhere new.
 				const { hole: at, half: size, heading: h } = blasted;
 				const on = (u: number, v: number) => ({
@@ -4628,12 +4590,8 @@ engine.runRenderLoop(() => {
 			}
 		}
 		// The destructible city moves on with the step (#813), after every hit it took:
-		// the glass due breaks, the cars due blow and the buildings due come down.
-		stepCity(worldStepMs(run, rules, collapseShotPlays()));
-		// Every pane the glass broke this step is the run's too (#2385): a missile's, a
-		// slam's, a car's, a wounded building's. Core decides where a round flies in.
-		const broke = glassNow()?.taken();
-		if (broke?.length) actOn({ kind: 'glass', panes: broke });
+		// the glass due bursts, the cars due blow and the buildings due come down.
+		stepCity(step);
 		if (step.contact) graze.contact(step.contact);
 		// The damage warning (#1173, #1269, core/death/alarm): David's clip, once per
 		// burst on the sim clock, for a shield-down hit, the hull falling to one hit
@@ -4702,7 +4660,7 @@ engine.runRenderLoop(() => {
 		if (kill) actOn({ kind: 'kill', from: { x: kill.x, y: kill.y, z: kill.z } });
 	}
 	// Into the MIA screen (#460), after a collapse's shot of the building coming down (#1518).
-	const down = rules.death ? msIntoMia(run.death, run.clock, collapseShotPlays()) : null;
+	const down = miaMs();
 	// MIA silences the world (#637): the killing blow's explosion aside, until the next run.
 	const hushed = miaHushed(miaHushOn, down);
 	engineSound.hush(hushed);
@@ -4718,15 +4676,16 @@ engine.runRenderLoop(() => {
 	if (handoff.slow) discardDelta = true;
 	// Into the city (#2006): the card goes up on the arrival's black with the city's name,
 	// and holds the run until the city is ready, as at the start (core/biomeCard).
-	const raised = cardOnEntry(cardOn, handoff.entered, card);
-	if (raised !== card) {
-		card = raised;
+	const raised = cardOnEntry(cardOn, handoff.entered, null, cardCut);
+	if (raised) {
+		run = netClient.act(run, { kind: 'card', entry: raised.entry, cut: raised.cut }, rules);
 		cardView?.name(biomeName('city'));
 		awaitBiome(true);
 	}
 	// The biome card (#1756): only read here, as black as its step left it.
 	if (cardView) {
-		cardView.show(cardCover(card, cardTuning), card?.phase === 'black' ? card.phaseMs : 0);
+		const card = run.card ?? null;
+		cardView.show(cardCover(card, cardTuningOf(card)), card?.phase === 'black' ? card.phaseMs : 0);
 		const cardSaid = card?.phase ?? 'armed';
 		if (document.body.dataset['card'] !== cardSaid) document.body.dataset['card'] = cardSaid;
 	}
@@ -4735,11 +4694,8 @@ engine.runRenderLoop(() => {
 	// The impact frame inks the fighter; the bubble's flare would swallow it whole.
 	if (impact) shield?.reset();
 	else shield?.frame(pose.position, run.shield, fxClock);
-	// The pinpoint barrier (#265): from the launch press until first contact, whose beat is its own frame (#67).
-	barrier?.frame(
-		dt,
-		run.intro?.phase !== 'title' && run.mission.phase === 'free-flight' && !run.arrival
-	);
+	// The pinpoint barrier (#265): in space only, never in a joined world's city (#2510).
+	barrier?.frame(dt, barrierAllowed({ run, rules, spaceRules }));
 	// A reset clears the chase camera: the motes take the jump as a cut (#154).
 	game.motes.frame(fxDt, camera === null);
 	// ...and the boom's pull-in (#864) takes it as a cut.
@@ -4813,7 +4769,12 @@ engine.runRenderLoop(() => {
 	const driveCar = run.drive && rules.drive ? rules.drive.cars[run.drive.id] : undefined;
 	footStage?.drive(
 		run.drive && driveCar && rules.drive
-			? { seat: run.drive.seat, ...rules.drive.code.seatSpot(driveCar, run.drive.seat) }
+			? {
+					seat: run.drive.seat,
+					...rules.drive.code.seatSpot(driveCar, run.drive.seat),
+					// Tipped with the car's body as drawn (#2461, #2568): up a ramp, round a turn, down in a wreck.
+					tilt: cityNow?.drive?.stance(run.drive, fxClock)
+				}
 			: null
 	);
 	// Downed on foot (#1102): the pilot takes the guard under the MIA stamp and holds still.
@@ -4831,10 +4792,15 @@ engine.runRenderLoop(() => {
 		caps.observer === 'shoulder' && seat === null && footView ? footView : chase;
 	observerView = observe(camera);
 	// Drivable cars (#810): the car driven, where the pilot sits between steps, and every car moved.
+	const ownCar =
+		run.drive && pilotNow
+			? { id: run.drive.id, position: pilotNow.position, facing: pilotNow.facing }
+			: null;
 	cityNow?.drive?.frame(
 		run.drive,
-		run.cars,
-		run.drive && pilotNow ? { position: pilotNow.position, facing: pilotNow.facing } : null,
+		// One another player drives, where they are drawn (#2489); whoever shares ours, in it (#2490).
+		mpTabs ? mpTabs.drawnCars(performance.now(), run.cars, rules.drive?.cars, ownCar) : run.cars,
+		ownCar,
 		observerView.eye,
 		// The effects' clock: the burning car plays slowly through MIA's slow blow (#1604).
 		fxClock
@@ -4969,7 +4935,6 @@ engine.runRenderLoop(() => {
 		veritechOnRadar({
 			enabled: radarSpare,
 			onFoot: !!pilotNow,
-			seekingSpare,
 			mia: !!run.death.mia,
 			craft: run.craft.position
 		}),
@@ -5031,6 +4996,30 @@ engine.runRenderLoop(() => {
 			engineSound.film.shutterSlam(slamFalloff(d), alarmVoice(at, ear).pan);
 		}
 		shuttersOpen = wanted;
+		if (airRushOn) {
+			airRush = stepAirRush(airRush, run.raid, wanted, fxClock, !!run.waves?.over);
+			if (airRush && !airRushAsked) {
+				airRushAsked = true;
+				void import('./ui/airRushAudio')
+					.then(({ createAirRushAudio }) => {
+						airRushAudio = createAirRushAudio(engineSound);
+					})
+					.catch((error: unknown) => console.error('Air rush sound could not load', error));
+			}
+			const howls = airRush && ear && !frozen && !paused && airRushing(airRush, fxClock);
+			const at = howls ? airRush!.hole.hole : null;
+			airRushAudio?.frame(
+				at ? slamFalloff(Math.hypot(at.x - ear!.eye.x, at.y - ear!.eye.y, at.z - ear!.eye.z)) : 0,
+				at ? alarmVoice(at, ear).pan : 0
+			);
+			// For a headless check (#2583): the air is going out.
+			document.body.dataset['airRush'] = howls ? 'on' : 'off';
+		}
+	} else if (airRush) {
+		// Out of the city (Restart pass): the rush, and its howl, stay behind (#2583).
+		airRush = null;
+		airRushAudio?.frame(0, 0);
+		document.body.dataset['airRush'] = 'off';
 	}
 	// The HUD rides the descent hidden and powers up at the handover, as it
 	// does off the catapult (ui/intro.css, #180).
@@ -5050,11 +5039,15 @@ engine.runRenderLoop(() => {
 		y: lead.before.y + (lead.position.y - lead.before.y) * alpha,
 		z: lead.before.z + (lead.position.z - lead.before.z) * alpha
 	};
+	// The foe in the Battloid's grip strains against it (#2418), where it is drawn.
+	const strain = strainNow(alpha);
+	const strained = (foe: object) => (strain && strain.foe === foe ? strain : null);
+	const leadStrain = lead && strained(lead);
 	if (lead)
 		game.mission.lead(
-			lead.before,
-			lead.position,
-			lead.orientation,
+			leadStrain ? shifted(lead.before, leadStrain.at) : lead.before,
+			leadStrain ? shifted(lead.position, leadStrain.at) : lead.position,
+			leadStrain ? twisted(lead.orientation, -leadStrain.twist) : lead.orientation,
 			alpha,
 			lead.moving,
 			foeLook(lead, pods, podWalk, alpha, rauRig)
@@ -5081,13 +5074,16 @@ engine.runRenderLoop(() => {
 	game.mission.escorts(
 		(run.waves?.escorts ?? [])
 			.filter((foe) => leadAlive(foe))
-			.map((foe) => ({
-				before: foe.before,
-				now: foe.position,
-				orientation: foe.orientation,
-				moving: foe.moving,
-				look: foeLook(foe, pods, podWalk, alpha, rauRig)
-			})),
+			.map((foe) => {
+				const st = strained(foe);
+				return {
+					before: st ? shifted(foe.before, st.at) : foe.before,
+					now: st ? shifted(foe.position, st.at) : foe.position,
+					orientation: st ? twisted(foe.orientation, -st.twist) : foe.orientation,
+					moving: foe.moving,
+					look: foeLook(foe, pods, podWalk, alpha, rauRig)
+				};
+			}),
 		alpha
 	);
 	// Plain hull until the breach is torn open (#390); with ?wounded=off it is always there, as before.
@@ -5097,6 +5093,10 @@ engine.runRenderLoop(() => {
 		game.mission.breachOpen(holeOpen);
 		game.spaceDressBreach(holeOpen);
 	}
+	// The wreckage out of it (#2456), where it is between the two steps, as the craft is.
+	const { openedMs } = run.mission;
+	const openedWas = run.missionBefore.openedMs ?? openedMs;
+	game.spaceWreckage(openedMs === null ? null : openedWas! + (openedMs - openedWas!) * alpha);
 	// The wounded intruder trails smoke from the first hit until it is through the breach.
 	const flier = run.mission.intruder;
 	if (
@@ -5412,6 +5412,15 @@ engine.runRenderLoop(() => {
 		view = keepInHull(clip.view, holdOf(cityNow), HOLD_CLEARANCE.craft);
 		boomReach = clip.reach;
 	} else boomReach = null;
+	// Riding the U.N. Spacy hangar's lift (#2419): the camera eases up overhead,
+	// looking straight down on the machine down the shaft's middle, and back to
+	// the chase seat as the deck stops; the seat's own state is untouched.
+	const liftWeight = caps.observer === 'chase' && seat === null ? liftOverheadWeight(run.spacy) : 0;
+	if (liftWeight > 0) {
+		const lifted = liftOverhead(view, pose.position, pose.orientation, liftWeight);
+		view =
+			camClipOn && cityNow ? keepInHull(lifted, holdOf(cityNow), HOLD_CLEARANCE.craft) : lifted;
+	}
 	// Tracers, stars, booms, missiles and pickups face and size for the eye that draws (#966 §2.3).
 	const eyeNow = observe(view).eye;
 	// The damage upgrade's rounds (#1822): a colour a level.
@@ -5421,8 +5430,9 @@ engine.runRenderLoop(() => {
 	}
 	gunView.frame(frozen || paused ? 0 : fxDt, eyeNow, pixelAngle());
 	intruderGunView.frame(frozen || paused ? 0 : fxDt, eyeNow, pixelAngle());
-	bigBoom?.view.frame(fxClock, eyeNow);
-	bigBoom?.smallView.frame(fxClock, eyeNow);
+	bigBoom?.view.frame(fxClock, eyeNow, airRush);
+	arrivalCity?.airRush?.frame(airRush, fxClock, eyeNow);
+	bigBoom?.smallView.frame(fxClock, eyeNow, airRush);
 	// Capture and test only (#797): `?boomat=<metres>` sets off one boom that far ahead of the eye.
 	if (boomAt > 0 && run.clock >= 500) {
 		const { eye: e, target: t } = view;
@@ -5548,19 +5558,19 @@ engine.runRenderLoop(() => {
 								z: (port.z - last.z) / dtS
 							})
 						: undefined;
-				const floorY = floorUnder(activeCity.layout, port);
+				const floorY = roofOrGroundUnder(activeCity.layout, port);
 				for (let i = 0; i < casingShots; i++)
 					ejectCasing(brass.pool, port, right, floorY, brass.random, carry);
 			}
 			brass.lastPort = port;
 			const layout = activeCity.layout;
 			const strikes = stepCasings(brass.pool, dtS, [], (x, z, y) =>
-				floorUnder(layout, { x, y, z })
+				roofOrGroundUnder(layout, { x, y, z })
 			);
 			brass.view.draw(brass.pool);
 			if (casingsAudio && strikes.length) {
 				const pos = run.craft.position;
-				const floorY = floorUnder(activeCity.layout, pos);
+				const floorY = roofOrGroundUnder(activeCity.layout, pos);
 				casingsAudio.strikes(
 					strikes,
 					groundSurface(activeCity.layout, { x: pos.x, y: floorY, z: pos.z }),
@@ -5589,7 +5599,7 @@ engine.runRenderLoop(() => {
 				);
 			}
 		}
-		// A headless check's hand on the props (tools): dev and test builds only.
+		// What is broken and burning, for a headless check: dev and test builds only.
 		if (import.meta.env.MODE !== 'production')
 			(globalThis as { __robotechBreakables?: BreakablesKit }).__robotechBreakables = breakables;
 	}
@@ -5681,8 +5691,7 @@ engine.runRenderLoop(() => {
 	ruinEvents.length = 0;
 	cityAudio?.frame(cityClock, inCity, ended !== null);
 	// Car alarms (#430, standard since #545, `?caralarm=off`): heard from the camera.
-	const alarms = breakables?.alarms;
-	if (alarms && carAlarmsOn && !carAlarmAudioAsked) {
+	if (breakables && carAlarmsOn && !carAlarmAudioAsked) {
 		carAlarmAudioAsked = true;
 		void import('./ui/carAlarmAudio')
 			.then(({ createCarAlarmAudio }) => {
@@ -5692,10 +5701,10 @@ engine.runRenderLoop(() => {
 	}
 	if (carAlarmAudio)
 		carAlarmAudio.frame(
-			alarms?.list() ?? [],
-			alarms?.takeChoked() ?? [],
+			breakables?.alarms() ?? [],
+			breakables?.takeChoked() ?? [],
 			hearer,
-			!!alarms && inCity && ended === null && !paused
+			!!breakables && carAlarmsOn && inCity && ended === null && !paused
 		);
 	// From the eye that drew: on foot the pilot's shoulder, not the parked machine's seat;
 	// in ?interior='s debug look (#217), its free eye (held still: a step of 0).
@@ -5734,25 +5743,18 @@ engine.runRenderLoop(() => {
 	const spacyKit = cityHere()?.spacy ?? null;
 	if (spacyKit && run.spacy) spacyView ??= spacyKit.view();
 	spacyView?.frame(run.spacy ?? null, eyeNow);
-	if (liftDeckAudioOn && (bay || run.spacy)) {
+	// #2228's synthesised groan, now for the spare's street bay alone: David's
+	// recording (#2419, FILM_USES.hangarLift) is the U.N. Spacy hangar lift's.
+	if (liftDeckAudioOn && bay) {
 		if (!liftDeckAsked) {
 			liftDeckAsked = true;
 			void import('./ui/liftDeckAudio')
 				.then(({ createLiftDeckAudio }) => {
 					liftDeckAudio = createLiftDeckAudio(engineSound);
 				})
-				.catch((error: unknown) => console.error('Hangar lift sound could not load', error));
+				.catch((error: unknown) => console.error('Spare bay lift sound could not load', error));
 		}
-		const activeLift = pickActiveLiftDeck(
-			[
-				spareBaySample(bay, bayRise),
-				spacyLiftSample(
-					rules.spacy ? liftHangar(rules.spacy.hangars, run.spacy) : undefined,
-					run.spacy
-				)
-			],
-			eye?.eye ?? eyeNow
-		);
+		const activeLift = pickActiveLiftDeck([spareBaySample(bay, bayRise)], eye?.eye ?? eyeNow);
 		liftDeckAudio?.frame(activeLift, eye);
 	}
 	if (run.spacy) {
@@ -5842,11 +5844,14 @@ engine.runRenderLoop(() => {
 		// The other windows' craft and names (#1556), drawn 100 ms behind the room's newest.
 		// Down in a hangar (#1771), its own: nobody below is drawn, and from below nobody at all.
 		// Their tags fade with distance from the eye (#2241).
+		const gearSurface = mpTabs && rules.gear ? gearGround(run.mission, rules.gear) : null;
 		mpTabs?.draw(
 			performance.now(),
 			game.project,
 			{ world: rules.places, mine: run.places?.[SOLO_PILOT] },
-			drawn.eye
+			drawn.eye,
+			// Their landing gear (#2501), by the height over what this page's own is measured from.
+			gearSurface && ((p) => heightAbove(gearSurface, p))
 		);
 		// The chat log, "Slow down", the phone's button and a pad's way out of the field (#2239).
 		mpChat?.frame(performance.now());
@@ -5877,7 +5882,13 @@ engine.runRenderLoop(() => {
 			game.render(
 				{
 					...pose,
-					orientation: drawnOrientation
+					// Straining against the foe it grips (#2418): pushed, shaken and twisted where it is drawn.
+					...(strain
+						? {
+								position: shifted(pose.position, strain.craft),
+								orientation: twisted(drawnOrientation, strain.twist)
+							}
+						: { orientation: drawnOrientation })
 				},
 				drawn,
 				thrust,
@@ -5892,7 +5903,7 @@ engine.runRenderLoop(() => {
 						// The left hand out to the opening (#701), or on the foe it grips (#2355).
 						reach:
 							run.mode.grip && rules.guardian.tuning.grapple
-								? gripReach(run.mode.grip, rules.guardian.tuning.grapple)
+								? gripReach(run.mode.grip, rules.guardian.tuning.grapple, strain)
 								: run.mode.carry
 									? carryReach(run.mode.carry.car)
 									: run.mode.reach && rules.guardian.tuning.reach
@@ -5907,6 +5918,13 @@ engine.runRenderLoop(() => {
 												)
 											}
 										: null,
+						// Its head toward the reticle (#2603); home while the gun is away.
+						look: headLookOn
+							? {
+									target: armed && run.mode.stand >= 1 ? headTarget(reticleAt) : null,
+									dtMs: frozen || paused ? 0 : fxDt
+								}
+							: null,
 						canopy: run.mode.canopy,
 						out: pilotOut,
 						plume: guardianCode.core.footThrust(
@@ -5939,6 +5957,13 @@ engine.runRenderLoop(() => {
 		const fist = game.fist();
 		const said = fist ? `${fist.x.toFixed(1)},${fist.y.toFixed(1)},${fist.z.toFixed(1)}` : '';
 		if ((document.body.dataset['fist'] ?? '') !== said) document.body.dataset['fist'] = said;
+		if (headLookOn) {
+			// Its head's turn (#2603), degrees right and up.
+			const h = game.head();
+			const deg = (r: number) => ((r * 180) / Math.PI).toFixed(0);
+			const turned = h ? `${deg(h.yaw)}:${deg(h.pitch)}` : '';
+			if (document.body.dataset['head'] !== turned) document.body.dataset['head'] = turned;
+		}
 		const hand = run.mode?.reach?.target.hand;
 		const aimed = hand ? `${hand.x.toFixed(1)},${hand.y.toFixed(1)},${hand.z.toFixed(1)}` : '';
 		if ((document.body.dataset['reachHand'] ?? '') !== aimed)
@@ -6028,8 +6053,7 @@ engine.runRenderLoop(() => {
 	const shopsShown = shopMarks(shopKit && shopSites ? run.cassette?.phase : null, {
 		flying: caps.body === 'machine' && !run.autopilot,
 		ended: ended !== null,
-		beacon: rules.beacon ? (run.beacon?.phase ?? null) : null,
-		boomboxes: boomboxRadar
+		beacon: rules.beacon ? (run.beacon?.phase ?? null) : null
 	}).flatMap((kind) => {
 		const at =
 			kind === 'beacon'
@@ -6081,7 +6105,7 @@ engine.runRenderLoop(() => {
 	ending.update(ended, input.device, run.doors, {
 		arrives: run.arrives,
 		// Under a card raised for the arrival, the card's black is the arrival's (#2006).
-		cover: run.arrival ? arrivalBlack(card, arrivalCover(run.arrival)) : 0,
+		cover: run.arrival ? arrivalBlack(run.card ?? null, arrivalCover(run.arrival)) : 0,
 		failed: arrivalFlow.failed
 	});
 	// The run's meters (#442): the bars while the run goes on; the shield's from its own state.

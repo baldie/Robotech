@@ -70,7 +70,7 @@ names a tier other than Opus or an equivalent frontier model (e.g. Claude Opus,
 Gemini Neon / Carbon / Pro, GPT-5 / Codex), an agent PR with no such line, and any PR whose
 diff touches `src/core/` merge only once a `review` commit status on the head
 commit is `success`, set by `baldie` or the app (`tools/autonomy/review-gate.ts`).
-A new push needs a new review. Every builder PR body states its `Built by:` line.
+A new push needs a new review, except a clean main refresh (#2438): when every commit since a trusted Pass is a `pr:refresh` merge of main with no "Resolved without a builder" note and the PR's own diff against main has the same patches, the sweep copies the Pass to the green head, naming the passed SHA. A re-accept, a new edit or a hand-resolved merge needs a fresh review. Every builder PR body states its `Built by:` line.
 `npm run dispatch` lists green PRs waiting on review under Next, in up to 3 review slots of their own outside the builder cap, after
 follow-ups and before new tickets; Tower starts each reviewer on Opus or an equivalent frontier model with
 `tools/autonomy/review-brief.md`, posting the usual follow-up lease on the PR
@@ -112,7 +112,7 @@ at once and its comment names the cause; a refresh that could not run gets a
 note and no label. Tower's queue sweep starts a follow-up for every PR labelled
 `stuck`, briefed with `tools/autonomy/follow-up-brief.md`.
 
-**Red main files a bug** (#1536, `red-main.ts`, run by the merge sweep; `tsx tools/autonomy/merge-sweep.ts --dry-run` previews it, writing nothing). A `failure` `ci` on main files one `bug`+`high` naming the merge, run and failing test; repeats and red PR runs of a test an open bug names comment there. Cancelled runs count for nothing; each run id is reported once. A red main run of a test that a bug (red-ci, or the owner's by hand naming the test's file and name) closed after that merge landed files nothing (#1655).
+**Red main files a bug** (#1536, `red-main.ts`, run by the merge sweep; `tsx tools/autonomy/merge-sweep.ts --dry-run` previews it, writing nothing). A `failure` `ci` on main files one `bug`+`high` naming the merge, run and failing test; repeats and red PR runs of a test an open bug names comment there. Cancelled runs count for nothing; each run id is reported once. A `failure` `visual` on main files the same way (#2620), keyed by failing job and shot (`visual 2/3 > <shot>`, else `job: visual 2/3`). A red main run of a test that a bug (red-ci, or the owner's by hand naming the test's file and name) closed after that merge landed files nothing (#1655).
 
 ## Holds, follow-ups and worktrees
 
@@ -178,6 +178,12 @@ Waiting on David. Give it letters like any card: A done (with what to put
 in a comment, if anything), B Something else: talk to Tower, C still
 working on it. Add letters only for a real choice. Example: #1587.
 
+**A report that needs his picks is a card too** (David, #2513). When a ticket's
+work (an audit, research, a report) leaves a question for David, its PR says
+`Part of #N`, never `Closes #N`; the report goes on the issue; and the issue
+becomes the decision card (label `decision`, lettered options, the options
+marker) and stays open until he answers.
+
 **Card revision** (#1447). When David picks that letter, or raises a card in
 chat, Tower runs `npm run status -- <card> revising "<what he asked for>"`, then
 files the revised card naming the one it replaces and runs
@@ -185,9 +191,13 @@ files the revised card naming the one it replaces and runs
 the old card. An answered card whose verdict needs no ticket gets
 `npm run status -- <card> settled "<why>"`. `npm run dispatch` lists under
 **Tower owes**, until then: cards in `revising` (left out of Waiting on David),
-cards answered with the talk letter, and answered non-idea cards that no
-trusted issue or PR names two hours after the verdict (closed cards are read
-back 14 days).
+cards answered with the talk letter, and answered non-idea cards that nothing
+follows up two hours after the verdict (closed cards are read back 14 days). A
+trusted issue or PR filed after the verdict that names the card follows it up;
+an older one does only if it waits on the card ("after #N", or a hold or
+release naming it), so a mention from before the answer never hides it (#2513).
+When an older ticket carries the verdict without saying so, settle the card and
+name that ticket in the reason.
 
 **Every option on a visual card is visible before you file it** (#1445): in the
 composed image, or in the game behind an Experimental `choice()`, with the menu

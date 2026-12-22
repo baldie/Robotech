@@ -31,6 +31,8 @@ const REACH: Readonly<Record<string, number>> = {
 	shopgoods: 40,
 	// The bunker's dressing (#1214): one room underground, its far wall about 10 m off.
 	bunkerdress: 30,
+	// The store consoles (#2176): one in the bunker's room, one in the hangar's hall, seen from the lift.
+	storeconsole: 60,
 	// The shop units' floor fixtures (#1218): indoors, a unit at most 18 m across.
 	shopfit: 40,
 	// The homes' furniture (#1290): indoors, one floor, a flat at most a corridor's length.
@@ -58,6 +60,9 @@ const REACH: Readonly<Record<string, number>> = {
 	// The hold's wall base and end doors (#1217, core/city/holdJoin): the end wall's doors stand
 	// 100 to 130 m apart, so at most three are in reach; past it the hold's own wall is all there is.
 	holdjoin: 120,
+	// The Prometheus's deck hardware (#2457): the space run's alone, with its own reach
+	// (core/spaceDress spaceDressReach); no city draws it.
+	deckgear: 120,
 	// The beacon and the Destroid Monster (#927, render/city/strikeView): one of each, drawn as far
 	// as the strike view draws them, so their shadows' reach (CAST_REACH) can be checked against it.
 	beacon: 400,

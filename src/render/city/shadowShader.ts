@@ -27,8 +27,9 @@ export const SHADOW_UNIFORMS: readonly string[] = [
 	'shadowInfo1',
 	'shadowM2',
 	'shadowInfo2',
+	'shadowM3',
+	'shadowInfo3',
 	'shadowTone',
-	'shadowCel',
 	'contactBox',
 	'contactAo'
 ];
@@ -59,8 +60,13 @@ float bakedAo(vec3 pos, vec3 n) {
 	return 1.0 - contactAo * (1.0 - open) * fade;
 }`;
 
-/** The samplers a fully shadowed shader reads: the two cascades and the pilot's map (#935). */
-export const SHADOW_SAMPLERS: readonly string[] = ['shadowMap0', 'shadowMap1', 'shadowMap2'];
+/** The samplers a fully shadowed shader reads: the two cascades, the pilot's map (#935) and the far map (#2442). */
+export const SHADOW_SAMPLERS: readonly string[] = [
+	'shadowMap0',
+	'shadowMap1',
+	'shadowMap2',
+	'shadowMap3'
+];
 
 /**
  * The two cascades' maps, the pilot's (#935: the pilot alone, in a few metres
@@ -80,41 +86,45 @@ uniform vec4 shadowInfo1;
 uniform vec4 shadowInfo2;
 // rgb: the colour a shadow multiplies in, a: the most light a shadowed face keeps.
 uniform vec4 shadowTone;
-// 1 for Cel shadows (#2247): one hard compare at the nearest texel, else #334's four.
-uniform float shadowCel;
 ${UNPACK}
-// 1 where the point is lit. Four hard comparisons, blended by the texel
-// fraction and cut at one half: the edge is a clean line, not a stair and
-// not a soft gradient.
+// 1 where the point is lit. Cel shadows (#2247, kept by David, #2414): one
+// hard compare at the nearest texel, so the edge reads as a painted cel.
 float litIn(sampler2D map, vec3 q, vec4 info) {
 	float size = info.x;
-	vec2 p = q.xy * size - 0.5;
-	vec2 i = floor(p);
-	vec2 f = p - i;
-	vec2 t = (i + 0.5) / size;
-	float e = 1.0 / size;
 	float z = q.z - info.z;
-	if (shadowCel > 0.5) return step(z, unpackDepth(texture2D(map, (floor(q.xy * size) + 0.5) / size)));
-	float a = step(z, unpackDepth(texture2D(map, t)));
-	float b = step(z, unpackDepth(texture2D(map, t + vec2(e, 0.0))));
-	float c = step(z, unpackDepth(texture2D(map, t + vec2(0.0, e))));
-	float d = step(z, unpackDepth(texture2D(map, t + vec2(e, e))));
-	return step(0.5, mix(mix(a, b, f.x), mix(c, d, f.x), f.y));
+	return step(z, unpackDepth(texture2D(map, (floor(q.xy * size) + 0.5) / size)));
 }
-// 0 lit, 1 in shadow by the city: the cascades.
+uniform sampler2D shadowMap3;
+uniform mat4 shadowM3;
+uniform vec4 shadowInfo3;
+// Past the cascades (#2442): the buildings over the whole hold, one map that stands still.
+float farShadow(vec3 pos, vec3 n, float lean) {
+	vec3 q = (shadowM3 * vec4(pos + n * (shadowInfo3.y * 1.6 * lean + 0.04), 1.0)).xyz;
+	vec2 m = abs(q.xy - 0.5);
+	return max(m.x, m.y) < 0.49 ? 1.0 - litIn(shadowMap3, q, shadowInfo3) : 0.0;
+}
+// A wall the light grazes takes up to three times the bias: a ledge's shadow
+// thinner than the map's texel there drops out whole, not as a sawtooth.
+float wallBias(vec4 info, float lean) {
+	return info.z * 2.0 * lean;
+}
+// 0 lit, 1 in shadow by the city: the cascades, then the far map.
 float cascadeShadow(vec3 pos, vec3 n, float lean) {
 	if (shadowInfo0.w > 0.5) {
 		vec3 q = (shadowM0 * vec4(pos + n * (shadowInfo0.y * 1.6 * lean + 0.04), 1.0)).xyz;
+		q.z -= wallBias(shadowInfo0, lean);
 		vec2 m = abs(q.xy - 0.5);
 		if (max(m.x, m.y) < 0.46) return 1.0 - litIn(shadowMap0, q, shadowInfo0);
 	}
 	if (shadowInfo1.w > 0.5) {
 		vec3 q = (shadowM1 * vec4(pos + n * (shadowInfo1.y * 1.6 * lean + 0.04), 1.0)).xyz;
+		q.z -= wallBias(shadowInfo1, lean);
 		vec2 m = abs(q.xy - 0.5);
 		float edge = max(m.x, m.y);
-		if (edge < 0.49) return (1.0 - litIn(shadowMap1, q, shadowInfo1)) * (1.0 - smoothstep(0.36, 0.49, edge));
+		if (edge < 0.36) return 1.0 - litIn(shadowMap1, q, shadowInfo1);
+		if (edge < 0.49) return mix(1.0 - litIn(shadowMap1, q, shadowInfo1), farShadow(pos, n, lean), smoothstep(0.36, 0.49, edge));
 	}
-	return 0.0;
+	return farShadow(pos, n, lean);
 }
 // 0 lit, 1 in shadow. A face turned from the light is shadowed by its normal,
 // so the maps are only asked about the faces the sun reaches. The pilot's map

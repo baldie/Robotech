@@ -26,6 +26,7 @@ import {
 import { approach, smoothstep, type Vec3 } from '../../core/math';
 import type { Pilot, PilotTuning } from '../../core/onfoot/pilot';
 import type { Protoculture } from '../../core/onfoot/protoculture';
+import type { FootSurroundings } from '../../core/onfoot/exit';
 import { pickBuilding, type FootWorld } from '../../core/onfoot/world';
 import type { CityView } from './index';
 import { distanceToDoor, LOBBIES, pickCuts, pickLobbies } from '../../core/city/stream';
@@ -73,10 +74,12 @@ import { DOOR_CUTS } from './index';
 import { createInsideViews } from './insideViews';
 import type { AllInsides } from './allInsides';
 import type { CeilingLights } from '../../core/city/ceilingLights';
+import { cityLookOf } from './haze';
 import type { CityLook } from './looks';
 import { createPickupView, PICKUP_SLOTS, type PickupView } from './pickupView';
 import { dollScale } from '../../core/economy/dolls';
-import { createPilotView, type PilotPose, type PilotView } from './pilotView';
+import { createPilotView, type PilotView } from './pilotView';
+import { seatedPose, type CarSeatPose } from './seatedPose';
 import type { PilotModel } from '../../core/onfoot/pilotModel';
 import type { Livery } from '../../core/livery/livery';
 import {
@@ -110,36 +113,6 @@ export const FRAME_MS = { desktop: 3, lowPower: 2 } as const;
 
 /** Protoculture out on a fallen building's rubble (#531) is drawn within this (m) of the pilot. */
 const LOOSE_REACH = 40;
-
-/** The seat the pilot sits in (#1333): which, and where in the car's frame (core/drive seatSpot). */
-export interface CarSeatPose {
-	readonly seat: 'driver' | 'passenger';
-	readonly right: number;
-	readonly up: number;
-	readonly ahead: number;
-}
-
-/** The pilot sat in the car (#1333): the seat's spot turned to the car's heading from its middle (x, y, z). */
-export function seatedPose(
-	x: number,
-	y: number,
-	z: number,
-	facing: number,
-	seat: CarSeatPose
-): PilotPose {
-	// The car's right is (cos, -sin), its nose (sin, cos): core/drive carDistance's frame.
-	const c = Math.cos(facing),
-		s = Math.sin(facing);
-	return {
-		x: x + c * seat.right + s * seat.ahead,
-		y: y + seat.up,
-		z: z - s * seat.right + c * seat.ahead,
-		facing,
-		stride: 0,
-		gait: 0,
-		seat: seat.seat
-	};
-}
 
 export interface FootStageOptions {
 	readonly offices?: boolean;
@@ -181,6 +154,12 @@ export interface FootStageOptions {
 	 * in, since the far door was already there. Absent, #420's fade as ever.
 	 */
 	readonly farDoors?: { near(keys: ReadonlySet<string>): void } | null;
+	/**
+	 * The world as a pilot at `feet` meets it (#2425, core/city/ruinSim `open`):
+	 * no shell round them of a building coming down, for the camera as for their
+	 * body. Null, the world as it is.
+	 */
+	readonly open?: ((world: FootSurroundings, feet: Vec3) => FootSurroundings) | null;
 	/** Building destruction (#626): a hurt building's ceiling lights go out. Null, never. */
 	readonly lights?: CeilingLights | null;
 	/** Which model the pilot is drawn with (#649): David's TRELLIS pilot, or `?pilot=old`. */
@@ -200,6 +179,11 @@ export interface FootStage {
 	 * pilot in the machine, which puts everything away. Returns the camera.
 	 */
 	frame(pilot: Pilot | null, dtMs: number): ChaseView | null;
+	/**
+	 * A doll the run picked up at `at` (#2425, core/run `pickedUp`): its burst,
+	 * drawn on the next frame on foot. Render only: the step took it.
+	 */
+	burst(at: Vec3): void;
 	/** Which building's inside is drawn, or -1: for a headless check. */
 	readonly building: number;
 	/** The shutters that started up or down this frame (#420), for their sounds. */
@@ -302,6 +286,7 @@ export function createFootStage(
 		wrecks = false,
 		all = null,
 		farDoors = null,
+		open = null,
 		lights = null,
 		pilot: pilotModel = 'trellis',
 		livery = 'red',
@@ -309,7 +294,8 @@ export function createFootStage(
 	}: FootStageOptions = {}
 ): FootStage {
 	// Made with the stage, so the model is in by the time the pilot gets out (#421).
-	let pilotView: PilotView | null = createPilotView(scene, look, pilotModel, {
+	// The scene's own look: City outlines off (#2445) leaves every figure its line, as the foes keep theirs.
+	let pilotView: PilotView | null = createPilotView(scene, cityLookOf(scene), pilotModel, {
 		shadow: pilotShadow,
 		livery
 	});
@@ -350,6 +336,8 @@ export function createFootStage(
 	const budget = lowPower ? FRAME_MS.lowPower : FRAME_MS.desktop;
 	let lobbies: number[] = [];
 	let pickupView: PickupView | null = null;
+	/** Bursts the steps asked for since the last frame (#2425). */
+	const bursts: Vec3[] = [];
 	const right = new Vector3();
 	const up = new Vector3();
 	const eye = new Vector3();
@@ -580,6 +568,8 @@ export function createFootStage(
 		},
 		frame(pilot, dtMs) {
 			if (!pilot) {
+				// In the machine a doll's burst is not drawn (#2425): the hand's take has its word.
+				bursts.length = 0;
 				if (near !== null || building >= 0) putAway();
 				return null;
 			}
@@ -588,7 +578,10 @@ export function createFootStage(
 				near = cam.minZ;
 				cam.minZ = NEAR;
 			}
-			pilotView ??= createPilotView(scene, look, pilotModel, { shadow: pilotShadow, livery });
+			pilotView ??= createPilotView(scene, cityLookOf(scene), pilotModel, {
+				shadow: pilotShadow,
+				livery
+			});
 			// The ride (#465), stepped first: riding its shaft (#634), the car carries the pilot.
 			const r = liftDoors ? ride.step(dtMs) : null;
 			if (r && r.car !== null) rideY = r.car;
@@ -788,7 +781,8 @@ export function createFootStage(
 					...doorLeaves(inside.roof ? [...inside.doors, inside.roof.door] : inside.doors)
 				);
 			}
-			const boxes = [...world.near(x, z, 4, y - 2, y + 5), ...leaves, ...moverBoxes];
+			const met = open?.(world, { x, y, z }) ?? world;
+			const boxes = [...met.near(x, z, 4, y - 2, y + 5), ...leaves, ...moverBoxes];
 			// A ride's move (#465) is a cut: the camera starts again behind the pilot.
 			if (warped) camera = null;
 			warped = false;
@@ -830,7 +824,8 @@ export function createFootStage(
 					look,
 					protoculture.economy ? (p) => dollScale(p.id, true) : null
 				);
-				for (const p of protoculture.step(x, y, z)) pickupView.burst(p.x, p.y, p.z);
+				for (const p of bursts) pickupView.burst(p.x, p.y, p.z);
+				bursts.length = 0;
 				const view = cam.getViewMatrix().m;
 				right.set(view[0]!, view[4]!, view[8]!);
 				up.set(view[1]!, view[5]!, view[9]!);
@@ -851,6 +846,9 @@ export function createFootStage(
 				);
 			}
 			return view;
+		},
+		burst(at) {
+			if (protoculture) bursts.push(at);
 		},
 		dispose() {
 			putAway();

@@ -27,7 +27,7 @@ import type { InputDevice } from '../../core/input/intent';
 import type { DriveOffer } from './driveButton';
 import type { ExitOffer } from './exitButton';
 import type { RadialView } from './repairRadial';
-import { buttonKey, useGlyph, useLabel } from './usePrompt';
+import { buttonKey, TAP_TO_THROW, useGlyph, useLabel } from './usePrompt';
 
 /**
  * `?glyphs=keys|pad|touch` (`view`, capture and debug only): the glyphs drawn
@@ -88,7 +88,8 @@ export function useChips(
 	drive: DriveOffer,
 	device: InputDevice,
 	held: boolean,
-	fill: number
+	fill: number,
+	mash: number | null = null
 ): ChipView[] {
 	const key = useGlyph(device);
 	const chip = (word: string, role: ChipRole, extra: Partial<ChipView> = {}): ChipView => ({
@@ -106,6 +107,11 @@ export function useChips(
 		return [chip('Get in', 'press')];
 	if (!offer) return [];
 	if (offer === 'roof') return [chip('Needs a rooftop', 'none', { dim: true })];
+	// The grapple's mash (#2418): each press fills the ring round the cap, the foe drains it.
+	if (offer === 'wrestle' && mash !== null) {
+		const word = device === 'touch' ? TAP_TO_THROW : useLabel(offer)!;
+		return [chip(word, 'press', { hold: true, fill: mash, held: true })];
+	}
 	// The beacon on a roof (#1868): a short hold from the press plants it; a tap does nothing.
 	if (offer === 'plant') return [chip('Plant beacon', 'pressHold', { fill, held })];
 	const split = SPLIT[offer];

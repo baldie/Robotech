@@ -4,7 +4,7 @@
 // not force itself and a nearby ally (including the Boss or an already-spotted
 // Battle Pod) into a 2.2 s `talk` hold.
 import { describe, expect, it } from 'vitest';
-import { allFoes } from '../body/foes';
+import { allFoes, foeVictim } from '../body/foes';
 import { isDown } from '../combat/damage';
 import { stepGuardian } from '../guardian/guardian';
 import { gunAim } from '../guardian/view';
@@ -62,11 +62,7 @@ function reachWave(targetWave: number): Run {
 			for (let i = foes.length - 1; i >= 0; i--) {
 				const f = foes[i];
 				if (f && !isDown(f.health)) {
-					run = applyHit(
-						run,
-						{ victim: { kind: 'foe', index: i }, damage: 10000, hits: 10 },
-						rules
-					).run;
+					run = applyHit(run, { victim: foeVictim(run, i), damage: 10000, hits: 10 }, rules).run;
 				}
 			}
 		}

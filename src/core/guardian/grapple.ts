@@ -10,8 +10,8 @@
  * presses inside the window overpower it: it is thrown where the Battloid
  * faces, flies, and lands hard. Into a building's wall it stops there and takes
  * the heavier slam; out in the open it flies the full way. Either way it is
- * stunned where it lands, its guns quiet. A grunt dies of it; the officer and
- * the intruder come out badly hurt. Run out of time and it breaks free and
+ * stunned where it lands, its guns quiet, and hurt (halved in #2475: a fresh
+ * grunt lives through one throw). Run out of time and it breaks free and
  * shoves the Battloid back a step.
  *
  * #2355 (slice 2, part 2): while held the foe stays in the Battloid's hands,
@@ -23,11 +23,27 @@
  * overpowered: the grab shoves you off at once. Other foes keep shooting.
  *
  * The player's side of it is the machine's (`ModeState.grip`); the foe's is
- * on its own record (`Lead.grappled`), stepped in its own step. Behind the
- * Experimental toggle `?grapple=on` (off by default, #255). Every number is
- * a taste guess (pacing), logged in Taste.md. Engine-free.
+ * on its own record (`Lead.grappled`), stepped in its own step. Ships
+ * standard since #2476 (David: "keep grapple"); `?grapple=off` is the kill
+ * switch, for the car carried too (./carry). Verdicts and guesses on the
+ * numbers (pacing) are logged in Taste.md. Engine-free.
+ *
+ * #2418 makes the hold a struggle: the ring round the Use's cap is the meter
+ * (`Grip.fill`). It starts part full; each press (an edge: holding counts
+ * once) fills it a share, and it drains on the sim clock as the foe fights
+ * back. Full, the throw; drained, or still short when the window shuts, the
+ * foe wins and the two are pushed apart past arm's reach (`brokeApart`), so
+ * the player has to close in again. While gripping the Battloid neither walks
+ * nor fires. One grip per foe: a held foe is never offered again (its own
+ * record, `Lead.grappled`, is the lock). The strain of both bodies against
+ * each other is the view's, read from the grip (`gripStrain`).
+ *
+ * #2475: the Use also gets the pilot out, so for `exitQuietMs` after a throw
+ * it never does (`Run.exitQuietUntil`): the end of the mash is dropped, and
+ * getting out takes a fresh press.
  */
 import { clamp, type Vec3 } from '../math';
+import type { PlayerId } from '../players/id';
 import type { Role } from '../waves/waves';
 
 export interface GrappleTuning {
@@ -39,8 +55,14 @@ export interface GrappleTuning {
 	readonly facing: number;
 	/** Presses to overpower each role. A role not listed can't be overpowered: it shoves you off. */
 	readonly presses: Partial<Readonly<Record<Role, number>>>;
-	/** Ms the player has to get them in. */
+	/** Ms the player has at most to fill the ring (#2418): short at the end, the foe wins. */
 	readonly windowMs: number;
+	/** How full (0..1) the ring starts on the grab (#2418). */
+	readonly start: number;
+	/** How fast (per second, 0..1) the ring drains as the foe fights back (#2418). Empty, it wins. */
+	readonly drain: number;
+	/** How far (m) past arm's reach a foe that wins pushes the two apart (#2418). */
+	readonly clear: number;
 	/** How far (m) a throw carries out in the open, and how long (ms) it flies. */
 	readonly range: number;
 	readonly flightMs: number;
@@ -52,9 +74,10 @@ export interface GrappleTuning {
 	readonly shove: number;
 	/**
 	 * The slam, as a share of its full health: out in the open, and into a
-	 * wall. A grunt (`tactical`) always dies of it.
+	 * wall; a grunt (`tactical`) takes `grunt` of its health and its shield's
+	 * capacity together, wherever it lands.
 	 */
-	readonly slam: { readonly open: number; readonly wall: number };
+	readonly slam: { readonly open: number; readonly wall: number; readonly grunt: number };
 	/** A wall this close (m) in front of the thrown foe stops it short there. */
 	readonly wallStop: number;
 	/** How hard (0..1, a slam's strength in core/city/ruin) a thrown foe hits a building's face. */
@@ -68,6 +91,8 @@ export interface GrappleTuning {
 	readonly bowled: number;
 	/** Ms the hands take to close on the foe once it is grabbed (the look, #2355). */
 	readonly handMs: number;
+	/** Ms after a throw in which a press of the Use never gets the pilot out (#2475). */
+	readonly exitQuietMs: number;
 }
 
 export const defaultGrappleTuning: GrappleTuning = {
@@ -75,18 +100,22 @@ export const defaultGrappleTuning: GrappleTuning = {
 	rise: 10,
 	facing: 45,
 	presses: { tactical: 5, officer: 10, armour: 10 },
-	windowMs: 3000,
+	windowMs: 8000,
+	start: 0.35,
+	drain: 0.3,
+	clear: 3,
 	range: 45,
 	flightMs: 900,
 	arc: 9,
 	stunMs: 2500,
 	shove: 4,
-	slam: { open: 0.55, wall: 0.75 },
+	slam: { open: 0.275, wall: 0.375, grunt: 0.5 },
 	wallStop: 2,
 	wallHit: 1,
 	bowl: 8,
-	bowled: 0.3,
-	handMs: 200
+	bowled: 0.15,
+	handMs: 200,
+	exitQuietMs: 1000
 };
 
 /** The Battloid's grip on a foe (`ModeState.grip`): whose, how long, how many presses of how many. */
@@ -96,6 +125,11 @@ export interface Grip {
 	readonly ms: number;
 	readonly presses: number;
 	readonly need: number;
+	/**
+	 * The ring (#2418): how far (0..1) the player is to overpowering it. Each
+	 * press adds `1 / need`, the foe drains it at `drain` a second.
+	 */
+	readonly fill: number;
 	/** How far (m, level) in front it holds the foe (#2355): where it took it. Absent: where it stands. */
 	readonly reach?: number;
 }
@@ -112,6 +146,8 @@ export type Grappled =
 			readonly wall: boolean;
 			/** Where it meets the wall's face (#2355): the building's hit. */
 			readonly face?: Vec3;
+			/** Who threw it (#2428): the slam is theirs. */
+			readonly by?: PlayerId;
 	  }
 	| {
 			readonly phase: 'stunned';
@@ -121,10 +157,14 @@ export type Grappled =
 			readonly landed?: true;
 	  };
 
-/** `?grapple=on` (#2313): the Experimental toggle. Off unless it says on. */
+/**
+ * `?grapple=off` (#2313, #2476) the kill switch: the grapple, and the car
+ * carried (./carry), are on unless it says off. A `sim` switch: it changes
+ * the rules.
+ */
 export function pickGrapple(search: string): boolean {
 	const raw = new URLSearchParams(search).get('grapple')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
+	return raw !== 'off' && raw !== '0' && raw !== 'false';
 }
 
 /** A foe the grab could take: where it is and what it is. */
@@ -171,9 +211,15 @@ export function grabOffer(
 	return best;
 }
 
+/** A new grip on foe `foe` needing `need` presses (#2418: the ring starts at `start`). */
+export function newGrip(foe: number, need: number, reach: number, tuning: GrappleTuning): Grip {
+	return { foe, ms: 0, presses: 0, need, fill: clamp(tuning.start, 0, 1), reach };
+}
+
 /**
- * One step of the wrestle: a press counts, the clock runs. `won` the step the
- * last press lands; `lost` the step the window runs out short.
+ * One step of the wrestle (#2418): a press fills the ring by `1 / need`, the
+ * foe drains it by `drain` a second. `won` the step it fills; `lost` the step
+ * it drains empty, or the window runs out short.
  */
 export function stepGrip(
 	grip: Grip,
@@ -182,10 +228,12 @@ export function stepGrip(
 	tuning: GrappleTuning
 ): { readonly grip: Grip | null; readonly outcome: 'won' | 'lost' | null } {
 	const presses = grip.presses + (press ? 1 : 0);
-	if (presses >= grip.need) return { grip: null, outcome: 'won' };
+	const pressed = grip.fill + (press ? 1 / Math.max(1, grip.need) : 0);
+	if (pressed >= 1 - 1e-9) return { grip: null, outcome: 'won' };
+	const fill = pressed - (tuning.drain * dtMs) / 1000;
 	const ms = grip.ms + dtMs;
-	if (ms >= tuning.windowMs) return { grip: null, outcome: 'lost' };
-	return { grip: { ...grip, ms, presses }, outcome: null };
+	if (fill <= 0 || ms >= tuning.windowMs) return { grip: null, outcome: 'lost' };
+	return { grip: { ...grip, ms, presses, fill }, outcome: null };
 }
 
 /**
@@ -198,7 +246,7 @@ export function throwFrom(
 	heading: number,
 	tuning: GrappleTuning,
 	wall: ((from: Vec3, to: Vec3) => number | null) | null
-): Grappled {
+): Extract<Grappled, { phase: 'flying' }> {
 	const fx = Math.sin(heading);
 	const fz = Math.cos(heading);
 	const far = { x: from.x + fx * tuning.range, y: from.y, z: from.z + fz * tuning.range };
@@ -309,8 +357,8 @@ export function stepGrappled(
 }
 
 /**
- * The slam's damage on landing: a grunt's whole health; else its share of
- * `max`, by where it landed. `whole` is what downs it whatever it wears
+ * The slam's damage on landing: a grunt's share of `whole`; else a share of
+ * `max`, by where it landed. `whole` is all it has whatever it wears
  * (#2355: its shield's whole capacity on top of its health); absent, `max`.
  */
 export function slamDamage(
@@ -320,8 +368,17 @@ export function slamDamage(
 	tuning: GrappleTuning,
 	whole: number = max
 ): number {
-	if (role === 'tactical') return Math.max(max, whole);
+	if (role === 'tactical') return Math.max(max, whole) * tuning.slam.grunt;
 	return max * (wall ? tuning.slam.wall : tuning.slam.open);
+}
+
+/**
+ * How far (m, level) the two must part when the foe wins (#2418): out past
+ * arm's reach (`arm + clear`) from where they are `gap` m apart, and never
+ * less than the shove.
+ */
+export function brokeApart(gap: number, tuning: GrappleTuning): number {
+	return Math.max(tuning.shove, tuning.arm + tuning.clear - gap);
 }
 
 /** The Battloid shoved back from a foe: `shove` m straight back from `heading`, level. */
@@ -351,4 +408,51 @@ export const GRAPPLE_FELT = {
 export function slamShake(d: number, bowled: boolean): number {
 	const k = clamp(1 - d / GRAPPLE_FELT.far, 0, 1);
 	return (bowled ? GRAPPLE_FELT.bowled : GRAPPLE_FELT.slam) * k;
+}
+
+/**
+ * The two straining against each other while the grip lasts (#2418, the
+ * view's numbers; render only reads them): taste guesses, logged in Taste.md
+ * (pacing). `push`: how far (m) both lean along the Battloid's facing at a
+ * full or empty ring; `shake` (m) and `twist` (radians) at their hardest,
+ * with the shake's and the twist's beats (Hz).
+ */
+export const GRAPPLE_STRAIN = {
+	push: 1.6,
+	shake: 0.22,
+	twist: 0.12,
+	shakeHz: [6.5, 10.3],
+	twistHz: 1.4
+} as const;
+
+/** How the pair strains `ms` into the grip: offsets for each, along and across the Battloid's facing. */
+export interface Strain {
+	/** Both bodies move this far (m) along the Battloid's facing: ahead while it is winning, back while the foe is. */
+	readonly push: number;
+	/** The Battloid's sideways shake (m, across its facing); the foe's is the other way. */
+	readonly shake: number;
+	/** The Battloid's twist (radians about up); the foe's is the other way. */
+	readonly twist: number;
+}
+
+/**
+ * The strain of a grip `ms` in (#2418): pushback from who is winning (the
+ * ring's fill), shaking and twisting hardest when it is even. Pure of the
+ * grip and its time, so it looks the same twice. `ease` (0..1) scales the
+ * motion (0: none, for reduced motion).
+ */
+export function gripStrain(grip: Grip, ms: number, tuning: GrappleTuning, ease = 1): Strain {
+	const s = GRAPPLE_STRAIN;
+	const hands = gripHands({ ...grip, ms }, tuning);
+	const lead = clamp(grip.fill, 0, 1) * 2 - 1;
+	const effort = hands * (1 - 0.5 * Math.abs(lead)) * clamp(ease, 0, 1);
+	const t = ms / 1000;
+	const beat =
+		0.65 * Math.sin(2 * Math.PI * s.shakeHz[0] * t) +
+		0.35 * Math.sin(2 * Math.PI * s.shakeHz[1] * t + 1.3);
+	return {
+		push: s.push * lead * hands * clamp(ease, 0, 1),
+		shake: s.shake * effort * beat,
+		twist: s.twist * effort * Math.sin(2 * Math.PI * s.twistHz * t)
+	};
 }

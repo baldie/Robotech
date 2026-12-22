@@ -1,8 +1,7 @@
 // Drivable cars (#810), drawn: the car the pilot drives and every car moved
 // this run, where core says each is (core/drive, `run.drive` and `run.cars`).
-// Render only reads: the parked car's own instance is taken off the street
-// through the breakables kit (as the Destroid's hatch takes its cars, #1129),
-// and this draws the same kit item, painted the same (its placement keeps its
+// Render only reads: core takes the parked car off the street
+// (core/city/street, as it does the Destroid's hatch's, #1129), and this draws the same kit item, painted the same (its placement keeps its
 // spot, so carTint gives the same paint), as its own thin instances: one
 // draw call per part of each kind of car moved, none before the first.
 //
@@ -14,9 +13,11 @@
 //
 // A dead car (core `dead`: it came dented, or it died under the pilot) is the
 // street's wreck: the same settle core/city/breakables gives a parked car a
-// hit crushes (`crumple`, `writeBroken`), seeded by its id, and the same look
+// hit crushes (`crumple`, `carSettle`), seeded by its id, and the same look
 // (#1335, `wreckOf`: glass broken, wheels gone, body charcoal). One that dies
 // while watched settles over the street's own time for it, on the run's clock.
+// It settles on top of the ground's tilt below, and whoever sits in it, on this
+// page or another, is posed by the same stance (#2568, `stance`, `drawn`).
 //
 // The driven car leans on its springs (#1342): core eases `roll` and `pitch`
 // on the fixed step and this only turns the body by them, about its middle at
@@ -38,28 +39,38 @@
 // into its pool on the run's clock for the few damaged cars nearest the eye:
 // a wisp after one hit, thick by the last, a wreck's dark smoke for good. One
 // more mesh, hidden while no puff is up.
+//
+// A car with someone at the wheel lights the tunnel's road ahead of it (#2461, headlights.ts).
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Placement } from '../../core/city/dressing';
-import { crumple, wreckOf, writeBroken, type BrokenState } from '../../core/city/breakables';
+import { carSettle, crumple, wreckOf, type BrokenState } from '../../core/city/breakables';
 import { isCarItem } from '../../core/city/carPaint';
 import { seeded } from '../../core/breach/random';
-import { itemSize, shut } from '../../core/city/kits';
-import { drivableCars, type CarTilt, type Drive, type MovedCar } from '../../core/drive';
+import { shut } from '../../core/city/kits';
+import {
+	bodyTilt,
+	drivableCars,
+	engineOn,
+	type CarTilt,
+	type Drive,
+	type MovedCar
+} from '../../core/drive';
 import { claimFx } from '../../core/city/fxBudget';
 import { createCarExhaust, tailpipe } from '../../core/smoke/carExhaust';
 import { carSmokeSources, createCarSmoke } from '../../core/smoke/carSmoke';
 import { OVERDRAW_BUDGET } from '../../core/smoke/system';
 import type { Vec3 } from '../../core/math';
 import { CITY_SMOKE_LOOK, createSmokeView } from '../smokeView';
-import type { BreakablesKit } from './breakablesView';
 import type { CarFireView } from './carFireView';
+import type { Tunnel } from '../../core/city/tunnel';
+import { createHeadlights, type LitCar } from './headlights';
 import { instanceMatrix, InstanceSet, loadKit, type KitItems } from './kitView';
 import type { CityLook } from './looks';
 
 export interface DriveView {
-	/** The tailpipe's smoke and the damaged cars', for the city's list: hidden while no puff is up. */
+	/** The tailpipe's smoke, the damaged cars' and the headlights' light, for the city's list: each hidden while there is none. */
 	readonly meshes: readonly Mesh[];
 	/**
 	 * This frame: `drive` and `cars` from the run, and the driven car's pose
@@ -74,6 +85,13 @@ export interface DriveView {
 		clock?: number
 	): void;
 	/**
+	 * How `car`'s body stands at `clock` (#2568), dead or alive, as `frame` will
+	 * draw it then: what this page's pilot sits by, who is posed first.
+	 */
+	stance(car: Pick<Drive, 'id' | 'dead' | 'roll' | 'pitch' | 'tilt'>, clock: number): CarTilt;
+	/** How the car's body stood as last drawn (#2568), or null for one that was not: what another player in it sits by. */
+	drawn(id: number): CarTilt | null;
+	/**
 	 * A car whose fuse burnt down (#1853, core's `carBlasts`): its fireball and
 	 * burn-out, in the fire that burnt on it.
 	 */
@@ -86,17 +104,19 @@ export function createDriveView(
 	look: CityLook,
 	/** The drivable cars' placements, in id order (core/drive drivablePlacements). */
 	placements: readonly Placement[],
-	breakables: BreakablesKit | null,
 	{
 		lowPower = false,
 		wrecked = () => false,
-		fires = null
+		fires = null,
+		tunnel = null
 	}: {
 		lowPower?: boolean;
 		/** A street car, by id, that a hit crushed where it was parked: it smokes as a dead one (#1497). */
 		wrecked?: (id: number) => boolean;
 		/** The city's car fires (#479): a burning car's fire (#1853) and its blast. Null with `?carblast=off`. */
 		fires?: CarFireView | null;
+		/** The road tunnel (#671), whose road the driven cars' headlights light (#2461). Null: a city without one. */
+		tunnel?: Tunnel | null;
 	} = {}
 ): DriveView {
 	let kit: KitItems | null = null;
@@ -120,6 +140,7 @@ export function createDriveView(
 		haze: look.haze,
 		hazeRange: look.hazeRange
 	});
+	const headlights = tunnel ? createHeadlights(scene, tunnel, look) : null;
 	const budget = lowPower ? OVERDRAW_BUDGET.lowPower : OVERDRAW_BUDGET.desktop;
 	/** The run's clock last frame, seconds; NaN before the first. */
 	let lastS = Number.NaN;
@@ -132,7 +153,8 @@ export function createDriveView(
 	let set: InstanceSet | null = null;
 	/** The ids the set was built with. */
 	let built = '';
-	const taken = new Set<number>();
+	/** Whether the last frame had a moved car. */
+	let any = false;
 	const poses = new Map<
 		Placement,
 		{
@@ -141,16 +163,16 @@ export function createDriveView(
 			z: number;
 			heading: number;
 			dent: BrokenState | null;
-			roll: number;
-			pitch: number;
-			/** The ground's tilt under its wheels (#2331): core's, never the springs'. */
-			tilt: CarTilt | undefined;
+			/** The ground's tilt (#2331), the springs' lean (#1342) and a wreck's settle, as one. */
+			stance: CarTilt;
 		}
 	>();
 	/** Each dead car's squash, by id: from when it was first seen dead. */
 	const dents = new Map<number, BrokenState>();
 	/** Whether the run has been seen with each car alive, so a death is watched, not found. */
 	const alive = new Set<number>();
+	/** Each car's stance as last drawn, by id. */
+	const stances = new Map<number, CarTilt>();
 	const eye = new Vector3();
 	let now = 0;
 	/** Each car's placement drawn shut (#1333), made once per id so the poser's map keeps it. */
@@ -163,7 +185,7 @@ export function createDriveView(
 		if (!q) shutOnes.set(id, (q = { ...p, item: shut(p.item) }));
 		return q;
 	};
-	const dentOf = (c: MovedCar): BrokenState | null => {
+	const dentOf = (c: Pick<MovedCar, 'id' | 'dead'>): BrokenState | null => {
 		if (!c.dead) {
 			alive.add(c.id);
 			return null;
@@ -184,6 +206,17 @@ export function createDriveView(
 			dents.set(c.id, d);
 		}
 		return d;
+	};
+	const stanceOf = (c: Pick<Drive, 'id' | 'dead' | 'roll' | 'pitch' | 'tilt'>): CarTilt => {
+		const on = bodyTilt(c, sizes[c.id] ?? { hw: 0, hd: 0 });
+		const dent = dentOf(c);
+		if (!dent) return on;
+		const down = carSettle(dent, now, placements[c.id]?.scale);
+		return {
+			pitch: on.pitch + down.pitch,
+			roll: on.roll + down.roll,
+			lift: on.lift + down.lift
+		};
 	};
 	/** The tailpipe, this frame: the run's clock in seconds, the driven car where it is drawn. */
 	const smokeFrame = (
@@ -226,63 +259,70 @@ export function createDriveView(
 		exhaust.step(s, dt, source);
 		smoke.frame(exhaust.system, s, budget);
 	};
+	/** Every car with someone at the wheel (#2461), its engine on: ours where it is drawn, and the other players'. */
+	const lit = (
+		drive: Drive | null | undefined,
+		cars: readonly MovedCar[] | undefined,
+		pose: { position: Vec3; facing: number } | null
+	): LitCar[] => {
+		const out: LitCar[] = [];
+		const add = (id: number, at: Vec3, heading: number) => {
+			const size = sizes[id];
+			if (size) out.push({ x: at.x, y: at.y, z: at.z, heading, hw: size.hw, hd: size.hd });
+		};
+		if (drive && engineOn(drive))
+			add(drive.id, pose?.position ?? drive, pose?.facing ?? drive.heading);
+		for (const c of cars ?? [])
+			if (c.drivenBy !== undefined && !c.dead && c.id !== drive?.id) add(c.id, c, c.heading);
+		return out;
+	};
 	return {
-		meshes: [smoke.mesh, damageSmoke.mesh],
+		meshes: [smoke.mesh, damageSmoke.mesh, ...(headlights ? [headlights.mesh] : [])],
 		frame(drive, cars, pose, at, clock = 0) {
 			now = clock;
 			smokeFrame(drive, cars, pose, at, clock);
+			headlights?.frame(lit(drive, cars, pose));
 			const ids = new Set<number>((cars ?? []).map((c) => c.id));
 			if (drive) ids.add(drive.id);
-			// A new run: every car back where it was parked (the breakables kit puts them back).
-			if (!ids.size && taken.size) {
-				taken.clear();
+			// A new run: every car back where it was parked (core/city/street puts them back).
+			if (!ids.size && any) {
 				dents.clear();
 				alive.clear();
 			}
-			for (const id of ids)
-				if (!taken.has(id)) {
-					taken.add(id);
-					const p = placements[id];
-					if (p) breakables?.clear((all) => (all.includes(p) ? [p] : []));
-				}
+			any = ids.size > 0;
 			// Burning on a lit fuse (#1853): the fire on each car core says burns, the driven one where it is drawn.
 			if (fires) {
 				for (const c of cars ?? []) if (c.burning && drive?.id !== c.id) fires.smoulder(c.id, c);
 				if (drive?.burning) fires.smoulder(drive.id, pose?.position ?? drive);
 			}
 			poses.clear();
+			stances.clear();
 			const drawn = new Map<number, Placement>();
 			for (const c of cars ?? []) {
 				if (drive?.id === c.id) continue;
 				const p = drawnAs(c.id, c.doorOpen);
-				if (p) drawn.set(c.id, p);
-				if (p)
-					poses.set(p, {
-						x: c.x,
-						y: c.y,
-						z: c.z,
-						heading: c.heading,
-						dent: dentOf(c),
-						roll: 0,
-						pitch: 0,
-						tilt: c.tilt
-					});
+				if (!p) continue;
+				drawn.set(c.id, p);
+				const stance = stanceOf({ ...c, roll: 0, pitch: 0 });
+				stances.set(c.id, stance);
+				poses.set(p, { x: c.x, y: c.y, z: c.z, heading: c.heading, dent: dentOf(c), stance });
 			}
 			if (drive) {
 				const p = drawnAs(drive.id, drive.doorOpen);
-				if (p) drawn.set(drive.id, p);
 				const pos = pose?.position ?? drive;
-				if (p)
+				if (p) {
+					drawn.set(drive.id, p);
+					const stance = stanceOf(drive);
+					stances.set(drive.id, stance);
 					poses.set(p, {
 						x: pos.x,
 						y: pos.y,
 						z: pos.z,
 						heading: pose?.facing ?? drive.heading,
 						dent: dentOf(drive),
-						roll: drive.roll,
-						pitch: drive.pitch,
-						tilt: drive.tilt
+						stance
 					});
+				}
 			}
 			if (!kit) return;
 			const key = [...drawn.entries()]
@@ -309,32 +349,13 @@ export function createDriveView(
 					set.setPoser((p, out, i) => {
 						const q = poses.get(p);
 						if (!q) return false;
-						// On the ground under its wheels (#2331): its plane's height, then its slope.
-						const y = q.y + (p.rise ?? 0) + (q.tilt?.lift ?? 0);
-						// Dead: the street's dented car, where this one stands.
-						if (
-							q.dent &&
-							writeBroken(out, i, { ...p, x: q.x, y, z: q.z, yaw: q.heading }, q.dent, now)
-						)
-							return true;
-						const pitch = q.pitch + (q.tilt?.pitch ?? 0),
-							roll = q.roll + (q.tilt?.roll ?? 0);
-						if (!roll && !pitch) {
-							instanceMatrix(out, i, q.x, y, q.z, q.heading, p.scale, p.stretch);
-							return true;
-						}
-						// Leaning (#1342): its low side's drop halved, so neither side's wheels leave the road.
-						// Only the springs' lean lifts it: the ground's tilt turns it about the wheels' plane.
-						const [w, , d] = itemSize(shut(p.item));
-						const lift =
-							((w * p.scale * Math.abs(Math.sin(q.roll))) / 2 +
-								(d * p.scale * Math.abs(Math.sin(q.pitch))) / 2) /
-							2;
+						// On the ground under its wheels (#2331), on its springs (#1342) or, dead, its belly.
+						const { pitch, roll, lift } = q.stance;
 						instanceMatrix(
 							out,
 							i,
 							q.x,
-							y + lift,
+							q.y + (p.rise ?? 0) + lift,
 							q.z,
 							q.heading,
 							p.scale,
@@ -352,6 +373,11 @@ export function createDriveView(
 			set.setEye(eye);
 			set.updateFixed(eye);
 		},
+		stance(car, clock) {
+			now = clock;
+			return stanceOf(car);
+		},
+		drawn: (id) => stances.get(id) ?? null,
 		blew(id, p) {
 			fires?.ignite(p, id);
 		},
@@ -359,6 +385,7 @@ export function createDriveView(
 			disposed = true;
 			smoke.dispose();
 			damageSmoke.dispose();
+			headlights?.dispose();
 			set?.dispose();
 			set = null;
 		}

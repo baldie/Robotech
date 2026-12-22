@@ -92,7 +92,7 @@ describe('withTimeout', () => {
 	});
 
 	it('the worst case fits inside the release job with room for setup', () => {
-		const worst = 2 * 120_000 + INTRO_CEILING_MS + FLIGHT_CEILING_MS;
+		const worst = 2 * 120_000 + INTRO_CEILING_MS + 2 * FLIGHT_CEILING_MS;
 		expect(worst).toBeLessThanOrEqual(12 * 60_000);
 	});
 });

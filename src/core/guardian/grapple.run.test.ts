@@ -4,6 +4,7 @@
  * the fixed tick through `stepRun`, the foe's side on its own record.
  */
 import { describe, expect, it } from 'vitest';
+import { foeVictim } from '../body/foes';
 import { defaultGrazeTuning, type Graze } from '../collision/graze';
 import { box, type Box } from '../collision/proxy';
 import { createHealth, isDown, type Tier } from '../combat/damage';
@@ -31,7 +32,7 @@ import {
 } from '../run';
 import type { Role } from '../waves/waves';
 import { defaultGrappleTuning } from './grapple';
-import { defaultGuardianTuning, stepGuardian } from './guardian';
+import { defaultGuardianTuning, pickGuardian, stepGuardian } from './guardian';
 
 const t = defaultGrappleTuning;
 const street: Box = box({ x: 0, y: -30, z: 0 }, { x: 5000, y: 30, z: 5000 });
@@ -114,7 +115,7 @@ function standoff(role: Role, tier: Tier, grapple = true) {
 const mash = (n: number) => Array.from({ length: n }, (_, k) => k * 4);
 
 describe('Battloid grapples and throws, in the run (#2313)', () => {
-	it('a grunt in front: G grabs it, five more presses throw it, it lands and dies', () => {
+	it('a grunt in front: G grabs it, a few more presses fill the ring and throw it, it lands at half health (#2475)', () => {
 		const { run, r, at } = standoff('tactical', 'grunt');
 		expect(grabNow(run, r)?.id).toBe(7);
 		expect(useOffer(run, r)).toBe('grab');
@@ -123,8 +124,8 @@ describe('Battloid grapples and throws, in the run (#2313)', () => {
 		expect(grabbed.run.mode?.grip).toMatchObject({ foe: 7, need: 5 });
 		expect(grabbed.run.lead?.grappled).toEqual({ phase: 'held' });
 		expect(useOffer(grabbed.run, r)).toBe('wrestle');
-		// No getting out on the grab, or on the mash.
-		const out = go(run, player({ g: mash(6) }), 120, r);
+		// No getting out on the grab, or on the mash (the ring starts part full, #2418: four presses).
+		const out = go(run, player({ g: mash(5) }), 120, r);
 		expect(out.steps.some((s) => s.foot?.exited)).toBe(false);
 		expect(out.steps.filter((s) => s.grapple?.kind === 'throw')).toHaveLength(1);
 		expect(out.steps.filter((s) => s.slammed)).toHaveLength(1);
@@ -132,7 +133,8 @@ describe('Battloid grapples and throws, in the run (#2313)', () => {
 		// Thrown where the Battloid faces, out in the open the full way, and down.
 		const lead = out.run.lead!;
 		expect(lead.position.z).toBeCloseTo(at.z + t.range, 3);
-		expect(isDown(lead.health)).toBe(true);
+		expect(isDown(lead.health)).toBe(false);
+		expect(lead.health.left).toBeCloseTo(lead.health.max / 2, 6);
 	});
 
 	it('flies an arc over the street on the way', () => {
@@ -142,12 +144,12 @@ describe('Battloid grapples and throws, in the run (#2313)', () => {
 		expect(mid.run.lead!.position.y).toBeGreaterThan(at.y + t.arc / 2);
 	});
 
-	it('the officer comes out badly hurt, stunned a while, then free', () => {
+	it('the officer comes out hurt, stunned a while, then free', () => {
 		const { run, r } = standoff('officer', 'heavy');
 		const out = go(run, player({ g: mash(11) }), 60 + Math.round(t.flightMs / STEP_MS), r);
 		const lead = out.run.lead!;
 		expect(isDown(lead.health)).toBe(false);
-		expect(lead.health.left).toBeLessThan(lead.health.max / 2);
+		expect(lead.health.left).toBeCloseTo(lead.health.max * (1 - 0.275), 3);
 		expect(lead.grappled?.phase).toBe('stunned');
 		const after = go(out.run, player({}), Math.round(t.stunMs / STEP_MS) + 5, r);
 		expect(after.run.lead?.grappled ?? null).toBeNull();
@@ -162,6 +164,28 @@ describe('Battloid grapples and throws, in the run (#2313)', () => {
 		expect(out.run.lead?.grappled ?? null).toBeNull();
 		expect(out.run.lead!.health.left).toBe(out.run.lead!.health.max);
 		expect(out.run.craft.position.z).toBeLessThan(z - t.shove / 2);
+		// Parted past arm's reach (#2418): no grab until the Battloid closes in again.
+		const c = out.run.craft.position;
+		const f = out.run.lead!.position;
+		expect(Math.hypot(f.x - c.x, f.z - c.z)).toBeGreaterThan(t.arm);
+		expect(grabNow(out.run, r)).toBeNull();
+	});
+
+	it('stopping midway: the ring drains and the foe breaks free well inside the window (#2418)', () => {
+		const { run, r } = standoff('armour', 'heavy');
+		const out = go(run, player({ g: mash(3) }), Math.round(t.windowMs / 2 / STEP_MS), r);
+		expect(out.steps.filter((s) => s.grapple?.kind === 'broke')).toHaveLength(1);
+		expect(out.steps.some((s) => s.grapple?.kind === 'throw')).toBe(false);
+	});
+
+	it('a held foe is never offered to a second grab: one grip a foe (#2418)', () => {
+		const { run, r } = standoff('armour', 'heavy');
+		const held = go(run, player({ g: [0] }), 2, r).run;
+		expect(held.lead?.grappled).toEqual({ phase: 'held' });
+		const mode: { grip?: unknown } = { ...held.mode! };
+		delete mode.grip;
+		const free = { ...held, mode } as Run;
+		expect(grabNow(free, r)).toBeNull();
 	});
 
 	it('the boss can’t be held: G shoves the Battloid off, and she is never gripped', () => {
@@ -174,7 +198,9 @@ describe('Battloid grapples and throws, in the run (#2313)', () => {
 		expect(out.run.craft.position.z).toBeLessThan(z - t.shove / 2);
 	});
 
-	it('off by default: the Use gets out as ever, the foe untouched', () => {
+	it('on by default (#2476); `?grapple=off`: the Use gets out as ever, the foe untouched', () => {
+		expect(pickGuardian('', 'city')?.grapple).toEqual(t);
+		expect(pickGuardian('?grapple=off', 'city')?.grapple).toBeNull();
 		const { run, r } = standoff('tactical', 'grunt', false);
 		expect(grabNow(run, r)).toBeNull();
 		const out = go(run, player({ g: [0] }), 30, r);
@@ -227,6 +253,15 @@ describe('Battloid grapple, slice 2 part 2 (#2355)', () => {
 		expect(out.run.lead!.health.left).toBeCloseTo(out.run.lead!.health.max * (1 - t.slam.wall), 3);
 	});
 
+	it('the slam is the thrower’s, and so is the foe it bowls over (#2428)', () => {
+		const { run, r, at } = standoff('tactical', 'grunt');
+		const two = { ...skittle(run, at, 20), you: 'ada' };
+		const out = go(two, player({ g: mash(6) }), 120, r);
+		expect(out.steps.flatMap((s) => s.slammed ?? []).some((s) => s.bowled)).toBe(true);
+		expect(out.run.lead!.hitBy).toBe('ada');
+		expect(out.run.waves!.escorts[0]!.hitBy).toBe('ada');
+	});
+
 	it('out in the open, the slam is on no building', () => {
 		const { run, r } = standoff('tactical', 'grunt');
 		const out = go(run, player({ g: mash(6) }), 120, r);
@@ -270,13 +305,13 @@ describe('Battloid grapple, slice 2 part 2 (#2355)', () => {
 			expect(big.health.left).toBe(big.health.max);
 		});
 
-	it('a grunt already shot still dies of the slam with foe shields on', () => {
+	it('the slam reaches a shot grunt’s hull through what is left of its shield (#2475)', () => {
 		const { run, r } = standoff('tactical', 'grunt');
 		const shielded: RunRules = { ...r, foeShields: FOE_SHIELDS };
 		// Armed, then shot once: its shield dented, its hull whole (#2400). The
 		// hull's health alone (a slam of `max`) leaves it standing.
 		const armed = { ...run, lead: armFoe(run.lead!, FOE_SHIELDS) };
-		const hurt = applyHit(armed, { victim: { kind: 'foe', index: 0 }, damage: 1 }, shielded).run;
+		const hurt = applyHit(armed, { victim: foeVictim(armed, 0), damage: 1 }, shielded).run;
 		const lead = hurt.lead!;
 		expect(lead.shield).toBeTruthy();
 		expect(lead.health.left).toBe(lead.health.max);
@@ -286,14 +321,14 @@ describe('Battloid grapple, slice 2 part 2 (#2355)', () => {
 		);
 		const out = go(hurt, player({ g: mash(6) }), 120, shielded);
 		expect(out.steps.filter((s) => s.slammed)).toHaveLength(1);
-		expect(isDown(out.run.lead!.health)).toBe(true);
+		expect(out.run.lead!.health.left).toBeLessThan(lead.health.max);
 	});
 
 	it('the held foe stays in front as the Battloid turns, so the throw goes ahead', () => {
 		const { run, r } = standoff('officer', 'heavy');
-		// Grab, turn hard for two seconds, then mash it out.
+		// Grab, turn hard for two seconds pressing enough to keep the ring up (#2418), then mash it out.
 		const turn = 120;
-		const g = [0, ...mash(10).map((k) => k + turn)];
+		const g = [0, 15, 30, 45, 60, 75, 90, 105];
 		const held = go(run, player({ g, yaw: 1, turnFrom: 2 }), turn, r);
 		expect(held.run.mode?.grip).toBeDefined();
 		const c = held.run.craft;
@@ -316,5 +351,46 @@ describe('Battloid grapple, slice 2 part 2 (#2355)', () => {
 		const { run, r } = standoff('officer', 'heavy');
 		const out = go(run, player({ g: mash(4) }), 20, r);
 		expect(out.steps.filter((s) => s.grapple?.kind === 'strain')).toHaveLength(3);
+	});
+});
+
+describe('the quiet after a throw: the mash never gets the pilot out (#2475)', () => {
+	const quiet = Math.round(t.exitQuietMs / STEP_MS);
+	const exits = (steps: readonly RunStep[]) => steps.filter((s) => s.foot?.exited).length;
+	/** Mashed until the throw: the run just after it. */
+	function justThrown() {
+		const { run, r } = standoff('tactical', 'grunt');
+		const out = go(run, player({ g: mash(5) }), 17, r);
+		expect(out.steps.at(-1)!.grapple?.kind).toBe('throw');
+		return { run: out.run, r };
+	}
+
+	it('presses through the release and on are dropped, and none gets out later; a fresh one does', () => {
+		const { run, r } = justThrown();
+		const tapping = Array.from({ length: Math.floor((quiet - 2) / 4) }, (_, k) => 2 + k * 4);
+		const out = go(run, player({ g: tapping }), quiet + 120, r);
+		expect(exits(out.steps)).toBe(0);
+		expect(out.run.foot).toBeNull();
+		const fresh = go(out.run, player({ g: [0] }), 2, r);
+		expect(fresh.steps[0]!.foot?.exited).toBe(true);
+	});
+
+	it('ends on the clock: a press just before does nothing, the first one after gets out', () => {
+		const { run, r } = justThrown();
+		expect(exits(go(run, player({ g: [quiet - 3] }), quiet + 30, r).steps)).toBe(0);
+		expect(exits(go(run, player({ g: [quiet + 1] }), quiet + 3, r).steps)).toBe(1);
+	});
+
+	it('the Use does not offer Get out while it would do nothing', () => {
+		const { run, r } = justThrown();
+		expect(useOffer(run, r)).toBeNull();
+		expect(useOffer(go(run, player({}), quiet + 1, r).run, r)).toBe('out');
+	});
+
+	it('only a throw starts it: with nothing thrown the press gets out at once', () => {
+		const { run, r } = standoff('tactical', 'grunt');
+		const alone = { ...run, lead: null };
+		expect(useOffer(alone, r)).toBe('out');
+		expect(go(alone, player({ g: [0] }), 1, r).steps[0]!.foot?.exited).toBe(true);
 	});
 });

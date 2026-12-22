@@ -30,38 +30,36 @@ describe('the facade relief reacts to damage (#1291)', () => {
 
 	it('tears a shopfront at a round on it or a blast near it, for the run', () => {
 		expect(shops.length).toBeGreaterThan(5);
-		const damage = new ReliefDamage();
-		damage.setPieces(city.pieces);
+		const damage = new ReliefDamage(() => shops);
+		const isTorn = (p: ReliefPiece) => damage.state.torn.includes(shops.indexOf(p));
+		const step = (now: number) => damage.step(now).map((i) => shops[i]!);
 		const shop = shops[0]!;
 		const on = { x: shop.placement.x, y: (shop.up[0] + shop.up[1]) / 2, z: shop.placement.z };
 		expect(distanceTo(shop, on)).toBe(0);
 		// A round across the street tears nothing; one on it, after its flight, does.
 		const far = { x: on.x + shop.out[0] * 12, y: on.y, z: on.z + shop.out[1] * 12 };
 		damage.hit('round', far, 0);
-		expect(damage.step(0)).toEqual([]);
+		expect(step(0)).toEqual([]);
 		damage.hit('round', on, 0.2);
-		expect(damage.step(0.1)).toEqual([]);
-		expect(damage.step(0.2)).toContain(shop);
-		expect(damage.isTorn(shop)).toBe(true);
+		expect(step(0.1)).toEqual([]);
+		expect(step(0.2)).toContain(shop);
+		expect(isTorn(shop)).toBe(true);
 		// Torn once: a second hit tears nothing new.
 		damage.hit('missile', on, 0.3);
-		expect(damage.step(0.3)).not.toContain(shop);
+		expect(step(0.3)).not.toContain(shop);
 		// What only harms the street is not a tear: the burner, a stomp.
 		const other = shops.find((p) => p.building !== shop.building && distanceTo(p, on) > 30)!;
 		const at = { x: other.placement.x, y: other.up[0], z: other.placement.z };
 		damage.hit('burner', at, 1);
 		damage.hit('stomp', at, 1);
-		expect(damage.step(1)).toEqual([]);
+		expect(step(1)).toEqual([]);
 		// A dumbfire's burst tears every shopfront in its reach.
 		damage.hit('dumbfire', at, 2);
-		const torn = damage.step(2);
+		const torn = step(2);
 		expect(torn).toContain(other);
 		for (const p of torn) expect(distanceTo(p, at)).toBeLessThanOrEqual(RELIEF_RUIN.tear.dumbfire!);
 		for (const p of shops)
-			if (!damage.isTorn(p)) expect(distanceTo(p, at)).toBeGreaterThan(RELIEF_RUIN.tear.dumbfire!);
-		// A new run: whole again.
-		damage.reset();
-		expect(damage.tornPieces()).toEqual([]);
+			if (!isTorn(p)) expect(distanceTo(p, at)).toBeGreaterThan(RELIEF_RUIN.tear.dumbfire!);
 	});
 
 	it('swaps a torn shopfront for rags of 20 triangles or fewer, on its own wall', () => {

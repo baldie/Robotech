@@ -12,14 +12,22 @@
  * nothing here touches the run.
  */
 import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
-import { Quaternion } from '@babylonjs/core/Maths/math.vector';
-import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { Scene } from '@babylonjs/core/scene';
 import '@babylonjs/loaders/glTF/2.0/index.js';
 import { CRAFTS, PLAYER_CRAFT } from '../../core/craft';
 import type { Vec3 } from '../../core/math';
+import { seatSpot, type CarTilt } from '../../core/drive/drive';
+import type { RunAct } from '../../core/net/acts';
 import type { InputRecord } from '../../core/net/messages';
+import {
+	carId,
+	drawnCars,
+	seatedRemotes,
+	type CarWorld,
+	type OwnCar
+} from '../../core/net/mp/cars';
 import {
 	createMpClient,
 	type ChatLine,
@@ -31,6 +39,7 @@ import { createRoomHost } from '../../core/net/mp/host';
 import { tagFade, taggedRemotes } from '../../core/net/mp/tags';
 import type { RoomDown, RoomUp, SeatId } from '../../core/net/mp/messages';
 import { ghostRemotes } from '../../core/net/mp/ghosts';
+import type { HeightOver } from '../../core/net/mp/remoteGear';
 import { createRoom } from '../../core/net/mp/room';
 import { seatPose, type SeatSource } from '../../core/net/mp/seat';
 import type { PlayerAt } from '../../core/net/radarMark';
@@ -46,16 +55,13 @@ import { isRoomDown } from '../../core/net/mp/wire';
 import type { Port } from '../../core/net/port';
 import type { Projected } from '../../ui/hud/targetMarker';
 import { transformVariant, variantRoot } from '../gameAssets';
-import { createTransformView } from '../transform';
 import { watchLoad, type NoticeLine } from './loadNotice';
 import { createBubbles } from './bubbles';
 import { createNameTags } from './nameTags';
 import { pickPipe } from './pipe';
 import { castingCopy, createRemoteSeats, tagLift, type CraftCopy } from './remoteCraft';
-import { createRemotePilot } from './remotePilot';
-
-/** The legs at rest: a remote seat's walk does not cross the wire yet (#1644). */
-const STILL = { right: 0, left: 0, bob: 0 } as const;
+import { createRemotePilot, type SeatOf } from './remotePilot';
+import { veritechCopy } from './veritechCopy';
 
 /** Where the player's name is kept between visits. */
 const NAME_KEY = 'robotech.mp.name';
@@ -70,15 +76,38 @@ export interface ChatFeed {
 	readonly muted?: ReadonlySet<SeatId>;
 }
 
+/** What of the page's run its cars are read from (#2489), and the city's drivable cars, by id. */
+type Cars = Omit<CarWorld, 'stock'>;
+type Stock = CarWorld['stock'] | undefined;
+
 export interface MpTabs {
 	/** After each fixed step: the record it took and the run after it (its craft and its pilot on foot). */
-	step(record: InputRecord | null, seat: SeatSource, tick: number): void;
+	step(record: InputRecord | null, seat: SeatSource & Cars, tick: number, stock: Stock): void;
+	/**
+	 * Before each fixed step (#2489): what the page's run has not heard of the
+	 * cars the others moved or drive, to apply to it; null for nothing.
+	 */
+	cars(run: Cars, stock: Stock): RunAct | null;
+	/**
+	 * Each frame, before `draw` and `players`: the run's moved cars, one another
+	 * player drives where they are drawn at `nowMs` (#2489). `own` is the car this
+	 * page's pilot sits in, as it is drawn: whoever shares it is drawn in it (#2490).
+	 */
+	drawnCars(nowMs: number, cars: Cars['cars'], stock: Stock, own: OwnCar | null): Cars['cars'];
 	/**
 	 * Each frame: the other players drawn at render time `nowMs`, as `sight`
 	 * allows (#1771: nobody below in a hangar, and nobody at all from below).
-	 * Their tags fade by distance from `eye`, the camera (#2241).
+	 * Their tags fade by distance from `eye`, the camera (#2241). `height` is the
+	 * clearance over what this page's gear is measured from, for their landing
+	 * gear (#2501); null leaves it as modelled (`?gear=off`).
 	 */
-	draw(nowMs: number, project: (p: Vec3) => Projected, sight: HangarSight, eye: Vec3): void;
+	draw(
+		nowMs: number,
+		project: (p: Vec3) => Projected,
+		sight: HangarSight,
+		eye: Vec3,
+		height: HeightOver | null
+	): void;
 	/**
 	 * The other players at render time `nowMs`, for the radar (#1592): where each
 	 * body is, and their colour; one below in a hangar at its lift (#1771).
@@ -291,7 +320,9 @@ export function startMpTabs(
 	 * over each other sender's tag, and the dots over anyone typing (#2240).
 	 * Null: no bubbles, no dots.
 	 */
-	chat: ChatFeed | null = null
+	chat: ChatFeed | null = null,
+	/** How a car's body stands as this page last drew it, by id (#2568, driveView `drawn`); null for one it has not. */
+	carDrawn: (id: number) => CarTilt | null = () => null
 ): MpTabs {
 	const scripted = ghosts > 0;
 	const notice = scripted || quiet ? hud.ownerDocument.createElement('div') : mountNameField(hud);
@@ -301,10 +332,15 @@ export function startMpTabs(
 	addEventListener('pagehide', () => client?.close());
 	/** Where the player's craft is, and the tick: the scripted seats fly round it. */
 	const player = { x: 0, y: 0, z: 0, tick: 0 };
+	/** The city's drivable cars, as the last step had them (#2489). */
+	let parked: CarWorld['stock'] = [];
+	/** The car this page's own pilot sits in, as this frame draws it (#2490). */
+	let ownCar: OwnCar | null = null;
 	const remotesAt = (nowMs: number): readonly RemotePlayer[] =>
-		scripted ? ghostRemotes(ghosts, player, player.tick) : (client?.remotes(nowMs) ?? []);
+		scripted
+			? ghostRemotes(ghosts, player, player.tick)
+			: seatedRemotes(client?.remotes(nowMs) ?? [], ownCar, parked);
 	const craft = CRAFTS[PLAYER_CRAFT];
-	const a = craft.alignment;
 	// The relay starts at once; each body draws once its model is in.
 	const makers: { craft: (() => CraftCopy) | null; pilot: (colour: string) => CraftCopy } = {
 		craft: null,
@@ -317,50 +353,24 @@ export function startMpTabs(
 	).then((container) => {
 		if (!container) return;
 		makers.craft = (): CraftCopy => {
-			const entries = container.instantiateModelsToScene((n) => `mp-${n}`, false, {
-				doNotInstantiate: true
-			});
-			// Held at the clip's first frame, the Fighter, until the transform view scrubs it.
-			for (const g of entries.animationGroups) {
-				g.start(false, 0, g.from, g.from);
-				g.goToFrame(g.from);
-			}
-			// The copy's clips keep their own names (the transform view finds its clip by name),
-			// though the name function above prefixed them with the nodes.
-			for (const g of entries.animationGroups) g.name = g.name.replace(/^mp-/, '');
-			// The local Veritech's own transform (#1644): the seat's form, partway too. With no
-			// clip it stays a Fighter, and the remote seats hide it in any other form.
-			const forms = createTransformView(entries.animationGroups);
-			const root = new TransformNode('mp-craft', scene);
-			const align = new TransformNode('mp-align', scene);
-			align.parent = root;
-			align.rotationQuaternion = new Quaternion(a.x, a.y, a.z, a.w);
-			for (const node of entries.rootNodes) node.parent = align;
 			// It casts as the player's craft does (#1645): the sun's cascades and the city's pass.
-			return castingCopy(
-				scene,
-				{
-					root,
-					meshes: root.getChildMeshes(),
-					...(forms && {
-						form: (progress: number, stand: number, park: number) =>
-							forms.pose(progress, STILL, stand, park)
-					}),
-					dispose() {
-						entries.dispose();
-						root.dispose();
-					}
-				},
-				shade,
-				standIn
-			);
+			return castingCopy(scene, veritechCopy(scene, container, craft.alignment), shade, standIn);
 		};
 	});
 	// The pilot on foot (remotePilot.ts): a remote view in the seat's colour (#1737).
+	/** Where in a car its pilot sits (#2489). */
+	const seatOf: SeatOf = (car) => {
+		const id = carId(parked, car.key) ?? -1;
+		const of = parked[id];
+		if (!of) return null;
+		// Tipped with the car's body as drawn here (#2461), a wreck's settle in it (#2568); else as the ride says it.
+		const tilt = carDrawn(id) ?? { pitch: car.pitch, roll: car.roll, lift: car.lift };
+		return { seat: car.seat, ...seatSpot(of, car.seat), tilt };
+	};
 	/** Whether a pilot's load is watched or has been: the notice says a failure once. */
 	let pilotWatched = false;
 	function makePilot(colour: string): CraftCopy {
-		const pilot = createRemotePilot(scene, colour);
+		const pilot = createRemotePilot(scene, colour, seatOf);
 		const { view } = pilot;
 		let gone = false;
 		if (!pilotWatched) {
@@ -393,7 +403,8 @@ export function startMpTabs(
 	let firstFrameDone = false;
 	return {
 		client,
-		step(record, seat, tick) {
+		step(record, seat, tick, stock = []) {
+			parked = stock;
 			if (scripted) {
 				const at = seat.craft.position;
 				player.x = at.x;
@@ -403,9 +414,19 @@ export function startMpTabs(
 				return;
 			}
 			if (!client || !record) return;
-			client.send(record, seatPose(seat, tick));
+			const { drive, cars } = seat;
+			client.send(record, seatPose(seat, tick, stock), { drive, cars, stock });
 		},
-		draw(nowMs, project, sight, eye) {
+		cars(run, stock) {
+			if (!client || !stock) return null;
+			return client.carsAct({ drive: run.drive, cars: run.cars, stock });
+		},
+		drawnCars(nowMs, cars, stock, own) {
+			ownCar = own;
+			if (!client || !stock || !cars?.length || host?.link.open === false) return cars;
+			return drawnCars(cars, client.remotes(nowMs), stock);
+		},
+		draw(nowMs, project, sight, eye, height) {
 			if (!client && !scripted) return;
 			// The scripted seats are there from frame one, before the scene has drawn once
 			// and has a transform matrix to project a tag with: they start on the second.
@@ -417,7 +438,7 @@ export function startMpTabs(
 			// Down in a hangar (#1771): nobody below is drawn, and from below nobody at all.
 			const all = host?.link.open === false ? [] : remotesAt(nowMs);
 			const remotes = seenRemotes(sight, all);
-			view.update(remotes);
+			view.update(remotes, height);
 			// New lines from others become bubbles; your own goes in your log only (#2239).
 			if (chat)
 				for (const line of chat.chat)

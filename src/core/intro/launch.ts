@@ -16,6 +16,7 @@ import { CHASE_BOOM, type ChaseView } from '../camera/chase';
 import type { FlightState } from '../flight/model';
 import { EPSILON_MS, smoothstep, type Quat, type Vec3 } from '../math';
 import { shipLength } from '../sdf1';
+import { TAKEOFF } from '../spare/takeoff';
 import { pickBiome } from '../city/pick';
 
 export type IntroPhase = 'title' | 'deck' | 'launch' | 'flight';
@@ -36,8 +37,14 @@ export function introEnabled(search: string): boolean {
 export interface IntroTuning {
 	/** Beat 2's camera move. Brief: establish scale, then go. */
 	deckSeconds: number;
-	/** Speed at the bow, m/s. The flight model's 50% throttle cruise is 120. */
+	/**
+	 * Speed at the bow, m/s. The flight model's 50% throttle cruise is 120, its
+	 * full throttle 200; what is over the player's throttle eases away
+	 * (`handoverThrottle`).
+	 */
 	launchSpeed: number;
+	/** Seconds free flight takes to come from launchSpeed to the player's own throttle (#2457). */
+	handoverSeconds: number;
 	/**
 	 * Metres of deck between the parked craft and the bow: the takeoff run.
 	 * David on #93: it started "right next to the edge". Clamped to the deck by
@@ -54,16 +61,19 @@ export interface IntroTuning {
 }
 
 /**
- * Taste call: every value is a guess, cheap to change. The 350 m run took
- * about 6 s at a constant pull to launchSpeed; David on #168 wanted it faster.
- * A stroke of 0.4 takes it in about 4.2 s, half the speed in the first second,
- * and keeps launchSpeed at the 50% cruise so the handover does not brake.
+ * Taste call: every value is a guess, cheap to change. David on #2440 asked
+ * for the start further back, so the deck's dressing lies ahead of it: the run
+ * went from 350 m to 800 (#2457). He also wanted the launch fast (#168), and at
+ * the old 120 m/s that run takes 9 s, so it now throws to full throttle's 200
+ * and a little harder off the mark: about 5.5 s (it was 4.2), past 100 m/s in
+ * the first second.
  */
 export const defaultIntroTuning: IntroTuning = {
 	deckSeconds: 4,
-	launchSpeed: 120,
-	takeoffRun: 350,
-	stroke: 0.4
+	launchSpeed: 200,
+	handoverSeconds: 4,
+	takeoffRun: 800,
+	stroke: 0.35
 };
 
 /** The stroke curves `?stroke=` accepts: above 0 or it never moves, at most 3 or it barely does. */
@@ -159,8 +169,8 @@ export function releaseX(grazeRadius: number): number {
 	return PROMETHEUS_DECK.bowX + grazeRadius + RELEASE_MARGIN;
 }
 
-/** Craft origin above the deck surface: the fighter sits on its gear. Taste call. */
-const RIDE_HEIGHT = 3;
+/** Craft origin above the deck surface: the fighter sits on its gear, its tyres on the deck (#2500). */
+const RIDE_HEIGHT = TAKEOFF.rideHeight;
 
 /** Nose along +X, wings level: a yaw of +90 degrees. */
 const BOW: Quat = { x: 0, y: Math.SQRT1_2, z: 0, w: Math.SQRT1_2 };
@@ -246,6 +256,30 @@ export function stepIntro(
 }
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+
+/** Whether the catapult's speed is still easing into the player's throttle (`handoverThrottle`). */
+export function handingOver(state: IntroState | null, tuning: IntroTuning | null): boolean {
+	return (
+		!!state && !!tuning && state.phase === 'flight' && state.phaseMs < tuning.handoverSeconds * 1000
+	);
+}
+
+/**
+ * The throttle the flight model gets just off the bow (#2457): the one that
+ * holds launchSpeed at first, easing to the player's own over handoverSeconds.
+ * The model answers a throttle in a fifth of a second, so without this a launch
+ * faster than the cruise would brake hard the moment the rails let go.
+ */
+export function handoverThrottle(
+	state: IntroState,
+	throttle: number,
+	tuning: IntroTuning,
+	flight: { readonly minSpeed: number; readonly maxSpeed: number }
+): number {
+	const span = flight.maxSpeed - flight.minSpeed;
+	const held = Math.min(1, Math.max(0, (tuning.launchSpeed - flight.minSpeed) / span));
+	return lerp(held, throttle, smoothstep(0, 1, state.phaseMs / (tuning.handoverSeconds * 1000)));
+}
 
 /*
  * Beat 2's camera move: an orbit around the parked craft, from low ahead of it

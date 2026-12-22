@@ -52,10 +52,11 @@ describe('collision wiring', () => {
 		// #57 review: an always-open notch let a craft push 8 m into the chest
 		// before the intruder had gone in. run.test.ts tests when each is used;
 		// sdf1.test.ts pins both proxy sets.
-		// The hull is the SDF-1's (#282): core/collision/sdf1b.ts hullProxies,
+		// The hull is the SDF-1's (#282): core/collision/sdf1b.ts hullProxies
+		// with the deck's hardware on it (#2457, core/deckGear.ts spaceHull),
 		// and the mission's breach and way in are the same ship's (#589).
 		// The space rules are built from data (#835 slice 3, core/net/rules.ts).
-		expect(spaceRulesSource).toContain('const hull = hullProxies();');
+		expect(spaceRulesSource).toContain('const hull = spaceHull();');
 		expect(spaceRulesSource).toContain('ship: NEW_SDF1_LAYOUT,');
 		expect(spaceRulesSource).toContain('sealed: createGraze(hull.sealed, data.graze)');
 		expect(spaceRulesSource).toContain('open: createGraze(hull.open, data.graze)');
@@ -121,10 +122,8 @@ describe('touch flight (#76)', () => {
 	});
 
 	it('centres tilt when control is handed over, and when the menu resumes (#182)', () => {
-		// The handover itself is controlHandedOver's test (core/run.test.ts).
-		expect(source).toMatch(
-			/if \(controlHandedOver\(run, step\.run\)\) \{[^}]*input\.recentre\(\);[^}]*\}/
-		);
+		// The handover itself is controlHandedOver's test (core/run.test.ts), told as `controls` (core/players/events).
+		expect(source).toMatch(/if \(step\.controls\) \{[^}]*input\.recentre\(\);[^}]*\}/);
 		expect(source).toMatch(/onClose\(\) \{[^}]*input\.recentre\(\);[^}]*\}/);
 	});
 
@@ -132,6 +131,20 @@ describe('touch flight (#76)', () => {
 		expect(source).toContain(
 			'onPrefs: applyPrefs(input, (saved) => savePrefs(browserStore(), saved))'
 		);
+	});
+});
+
+describe('one list of events (#2428)', () => {
+	it('works nothing out by comparing two runs: core tells it, with whose it is', () => {
+		const diffs =
+			/\b(catapultFired|doorsShut|controlHandedOver|formChanged|tookOff|alarmDue|breachTorn|maxGains)\(/g;
+		// The breach's sound shares its name with the predicate.
+		const calls = [...source.matchAll(diffs)].filter(
+			(m) => source.slice(m.index - 5, m.index) !== 'film.'
+		);
+		expect(calls.map((m) => m[1])).toEqual([]);
+		// The raid's tear is the step's word, not two holes compared by identity.
+		expect(source).toContain('step.waves.newHole');
 	});
 });
 
@@ -301,7 +314,24 @@ describe('the multiplayer join’s city (#2238)', () => {
 		expect(assigned, `the join assigns none of ${names.join(', ')}`).not.toEqual([]);
 	});
 
+	it('asks the barrier’s gate with the rules in play, which the join swaps (#2510)', () => {
+		// The gate itself is render/barrier.ts, run in barrier.test.ts.
+		expect(source).toContain('barrier?.frame(dt, barrierAllowed({ run, rules, spaceRules }));');
+	});
+
 	it('watches the joined city’s protoculture, as the boot and the arrival do', () => {
 		expect(joinBody()).toMatch(/watchProtoculture\(/);
+	});
+});
+
+describe('air rushing out of a raid’s hole (#2583)', () => {
+	it('bends both rings of explosions: the blast is one big and five small round its edge', () => {
+		expect(source).toContain('bigBoom?.view.frame(fxClock, eyeNow, airRush);');
+		expect(source).toContain('bigBoom?.smallView.frame(fxClock, eyeNow, airRush);');
+	});
+	it('leaves the rush and its howl behind out of the city', () => {
+		expect(source).toMatch(
+			/else if \(airRush\) \{[^}]*airRush = null;\s*airRushAudio\?\.frame\(0, 0\);/
+		);
 	});
 });

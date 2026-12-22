@@ -1,20 +1,27 @@
-// The intruder chase dressed with EH98 bundle pieces (#1023), drawn:
-// core/spaceDress says where each piece stands; this instances them with the
-// props' inked, cel-banded shader (kitView.ts InstanceSet), lit by the sun.
-// Off by default (Options > Experimental > Space chase dressing). The two kits
-// are sealed and load after the scene is up: until then, and if they fail, the
-// chase is bare, as today. Hidden with the rest of space inside the city.
+// The intruder chase dressed with EH98 bundle pieces, drawn: the hull torn open
+// round the breach (core/spaceDress, #1023), the wreckage that bursts out of it
+// (core/spaceWreck, #2456) and the hardware on the Prometheus's deck
+// (core/deckGear, #2457).
+// Instanced with the props' inked, cel-banded shader (kitView.ts InstanceSet),
+// lit by the sun. The kits are sealed and load after the scene is up: until
+// then, and if they fail, the chase is bare. Hidden with the rest of space
+// inside the city. Nothing of the breach's is drawn until the hull blows.
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Vector3 } from '@babylonjs/core/Maths/math';
 import type { Scene } from '@babylonjs/core/scene';
 import { GATHER_SLACK } from '../core/city/budget';
+import type { Placement } from '../core/city/dressing';
 import type { ItemRef } from '../core/city/kits';
+import { rotateVector, type Vec3 } from '../core/math';
+import { deckGearDrawn } from '../core/deckGear';
+import { RIM_PROP, spaceDressPlacements, spaceDressReach } from '../core/spaceDress';
 import {
-	RIM_PROP,
-	spaceDressPlacements,
-	spaceDressReach,
-	type SpaceDress
-} from '../core/spaceDress';
+	wreckDrawn,
+	wreckOrigin,
+	wreckPose,
+	type WreckPiece,
+	type WreckPose
+} from '../core/spaceWreck';
 import { InstanceSet, loadKit } from './city/kitView';
 import { CITY_LOOK, type CityLook } from './city/looks';
 import { SUN_DIRECTION } from './lighting/looks';
@@ -41,17 +48,51 @@ export interface SpaceDressView {
 	readonly ready: Promise<void>;
 	/** The breach blown open or shut: the torn hull round it shows only while it is open. */
 	breachOpen(on: boolean): void;
+	/** The sim's milliseconds since the hull blew (#2456), null before: where the wreckage is drawn. */
+	wreckage(sinceMs: number | null): void;
 	stats(): { drawCalls: number; triangles: number };
 	dispose(): void;
 }
 
+/** A piece's matrix (row-major, as Babylon's) into slot `at`: its own axes turned and scaled, then its origin. */
+function writePose(out: Float32Array, at: number, pose: WreckPose, origin: Vec3, size: number) {
+	AXES.forEach((axis, row) => {
+		const v = rotateVector(pose.orientation, axis);
+		out.set([v.x * size, v.y * size, v.z * size, 0], at * 16 + row * 4);
+	});
+	out.set([origin.x, origin.y, origin.z, 1], at * 16 + 12);
+}
+const AXES: readonly Vec3[] = [
+	{ x: 1, y: 0, z: 0 },
+	{ x: 0, y: 1, z: 0 },
+	{ x: 0, y: 0, z: 1 }
+];
+
 export function createSpaceDressView(
 	scene: Scene,
-	pick: SpaceDress,
 	{ lowPower }: { lowPower: boolean }
-): SpaceDressView | null {
-	const placements = spaceDressPlacements(pick, lowPower);
-	if (!placements.length) return null;
+): SpaceDressView {
+	// Each piece of wreckage as a placement: its item, size and char; the poser says where.
+	const wreck = new Map<Placement, WreckPiece>(
+		wreckDrawn(lowPower).map((piece) => [
+			{
+				item: piece.item,
+				...piece.from,
+				yaw: 0,
+				scale: piece.scale,
+				prop: -1,
+				still: true,
+				char: piece.char
+			},
+			piece
+		])
+	);
+	const wreckItems = new Set([...wreck.keys()].map((p) => p.item));
+	const placements = [
+		...spaceDressPlacements(lowPower),
+		...deckGearDrawn(lowPower),
+		...wreck.keys()
+	];
 	const root = new Mesh('Space dressing', scene);
 	root.renderingGroupId = WORLD_GROUP;
 	root.isPickable = false;
@@ -63,9 +104,11 @@ export function createSpaceDressView(
 	// The torn hull round the breach (`rim` pieces): hidden until the hole is blown.
 	const rimPieces = new Set(placements.filter((p) => p.prop === RIM_PROP));
 	let open = false;
+	let blownMs: number | null = null;
+	let drawnMs: number | null = null;
 	const rimItems = new Set(placements.filter((p) => rimPieces.has(p)).map((p) => p.item));
 	const kits = [...new Set(placements.map((p) => p.item.split('/')[0]!))] as (
-		'holdjoin' | 'depotstores'
+		'holdjoin' | 'depotstores' | 'deckgear'
 	)[];
 	const ready = Promise.all(kits.map((id) => loadKit(scene, id)))
 		.then((loaded) => {
@@ -80,7 +123,14 @@ export function createSpaceDressView(
 				ownGeometry: true
 			});
 			set.setCharrer((p) => p.char ?? 0);
-			set.setHider((p) => !open && rimPieces.has(p));
+			set.setHider((p) => (wreck.has(p) ? blownMs === null : !open && rimPieces.has(p)));
+			set.setPoser((p, out, at) => {
+				const piece = wreck.get(p);
+				const pose = piece && wreckPose(piece, blownMs);
+				if (!pose) return false;
+				writePose(out, at, pose, wreckOrigin(piece, pose), piece.scale);
+				return true;
+			});
 			// In the sun's cascades, as anything else standing in space (#1650).
 			castShadow(scene, set.meshes());
 			observer = scene.onBeforeRenderObservable.add(() => {
@@ -91,9 +141,14 @@ export function createSpaceDressView(
 				if (Vector3.DistanceSquared(eye, uploaded) > (GATHER_SLACK * 4) ** 2) {
 					uploaded.copyFrom(eye);
 					set.updateFixed(uploaded);
+					drawnMs = blownMs;
+				} else if (blownMs !== drawnMs && root.isEnabled()) {
+					// The burst, and after it the pieces still turning.
+					set.updateFixed(uploaded, wreckItems);
+					drawnMs = blownMs;
 				}
 			});
-			console.info(`Space chase dressing (${pick}): ${placements.length} pieces`);
+			console.info(`Space chase dressing: ${placements.length} pieces`);
 		})
 		.catch((error: unknown) => {
 			console.warn('Space chase dressing did not load; the chase stays bare.', error);
@@ -105,6 +160,9 @@ export function createSpaceDressView(
 			if (on === open) return;
 			open = on;
 			if (set && rimItems.size) set.updateFixed(uploaded, rimItems);
+		},
+		wreckage(sinceMs) {
+			blownMs = sinceMs;
 		},
 		stats: () => set?.stats() ?? { drawCalls: 0, triangles: 0 },
 		dispose() {

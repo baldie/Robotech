@@ -32,8 +32,9 @@
  * Engine-free and seeded. Every number in BEACON is a pacing guess
  * (taste:pacing, Taste.md), not yet seen by David.
  */
-import { dropSpot, HAND, type Dropper } from '../hand/hand';
+import { carriedHere, dropSpot, HAND, type Dropper } from '../hand/hand';
 import type { Vec3 } from '../math';
+import type { PlayerId } from '../players/id';
 import type { FootSurroundings } from '../onfoot/exit';
 
 export const BEACON = {
@@ -216,7 +217,13 @@ export interface StrikeCut {
 export interface Beacon {
 	readonly phase: BeaconPhase;
 	/** Planted: on which roof, where, and when. */
-	readonly planted: { readonly at: Vec3; readonly building: number; readonly clock: number } | null;
+	readonly planted: {
+		readonly at: Vec3;
+		readonly building: number;
+		readonly clock: number;
+		/** Who planted it (#2428): what the strike hits is theirs. Absent: a player alone. */
+		readonly by?: PlayerId;
+	} | null;
 	readonly strike: Strike | null;
 	/** The foes marked now (#927), by id (#1540, body/foes `idOf`): drawn over them. */
 	readonly marked: readonly number[];
@@ -226,6 +233,8 @@ export interface Beacon {
 	 * A hold begun anywhere else (off the roof, on the pick-up) never does.
 	 */
 	readonly pressed?: true;
+	/** `carried` in another player's hand (#2427): their id. Absent: this one's own, or nobody's. */
+	readonly heldBy?: string;
 }
 
 export function createBeacon(): Beacon {
@@ -281,7 +290,7 @@ export function beaconOffer(
 			Math.abs(pilot.y - site.at.y) <= t.sameFloor;
 		return near ? 'take' : null;
 	}
-	if (b.phase !== 'carried') return null;
+	if (!carriedHere(b)) return null;
 	return roofUnder(roofs, pilot, t) ? 'plant' : 'roof';
 }
 
@@ -320,7 +329,7 @@ export function plant(
 	t: BeaconTuning = BEACON,
 	at: Vec3 = pilot
 ): Beacon {
-	const roof = b.phase === 'carried' ? roofUnder(roofs, pilot, t) : null;
+	const roof = carriedHere(b) ? roofUnder(roofs, pilot, t) : null;
 	if (!roof) return b;
 	const walk =
 		(Math.hypot(post.post.x - post.from.x, post.post.z - post.from.z) / t.walkSpeed) * 1000;

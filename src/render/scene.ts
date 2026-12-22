@@ -47,6 +47,11 @@ import { createUpperBurner } from './exhaust/upper';
 import { createShimmer } from './exhaust/shimmer';
 import { createBloom } from './bloom';
 import { pickBloom } from './bloom/looks';
+import { pickCityAir } from './city/cityAir';
+import { pickFilmPass } from '../core/city/pick';
+import { createFilmPass } from './city/filmPass';
+import { pickCityLights } from './city/cityLights';
+import { setCityAir } from './city/haze';
 import { pickBurner } from '../core/exhaust/plume';
 import type { Jet } from '../core/exhaust/scorch';
 import { shimmerAllowed } from '../core/exhaust/shimmer';
@@ -62,6 +67,8 @@ import { createReticleView, markCraft, type ReticleView } from './reticle';
 import { hasStencil } from './stencil';
 import type { GearPose } from '../core/gear/gear';
 import { createGearView, type GearView } from './gear';
+import { pickHeadLook, type HeadLook, type HeadTurn } from './headLook';
+import { keepHeadLive } from './craftPose';
 import type { ArmReach, createTransformView, TransformView } from './transform';
 import type { Gait } from '../core/guardian/guardian';
 import {
@@ -80,7 +87,6 @@ import { hullDetail } from '../core/hullPlating';
 import { applyDeckDetail } from './deckDetail';
 import { createDeckStrobes } from './deckStrobes';
 import { createSpaceDressView } from './spaceDressView';
-import { pickSpaceDress } from '../core/spaceDress';
 import type { IntroPhase } from '../core/intro/launch';
 import { setSunCasting } from './shadowPolicy';
 
@@ -119,6 +125,8 @@ export interface GameScene {
 			readonly crouch?: number;
 			/** Battloid's left hand reaching in (#701, render/transform ArmReach); absent or null: at its side. */
 			readonly reach?: ArmReach | null;
+			/** What Battloid's head faces (#2603, render/headLook); absent: it stays as the clip has it. */
+			readonly look?: HeadLook | null;
 			/** 0..1 (#398): the canopy's swing. */
 			readonly canopy?: number;
 			/** The pilot is out on foot: the seat is empty. */
@@ -143,6 +151,8 @@ export interface GameScene {
 	deckStrobes(phase: IntroPhase | null, phaseMs: number): void;
 	/** The breach blown open or shut (#1023): the space dressing's torn hull shows with the hole. */
 	spaceDressBreach(open: boolean): void;
+	/** The wreckage out of the breach (#2456), by the sim's milliseconds since the hull blew; null before. */
+	spaceWreckage(sinceMs: number | null): void;
 	/** Tips the backdrop battle up about +z (#1013, core/city/skyBattle): the city raises it over its roofs. */
 	tiltBattle(radians: number): void;
 	/**
@@ -169,6 +179,8 @@ export interface GameScene {
 	 * stencil buffer: main.ts then keeps the HUD's 2D mark.
 	 */
 	readonly reticle: ReticleView | null;
+	/** Battloid's head's turn (#2603), radians, plus right and up: for a headless check. */
+	head(): HeadTurn | null;
 	/** Where Battloid's left fist is while it reaches in (#701), else null: for a headless check. */
 	fist(): Vec3 | null;
 	/**
@@ -306,6 +318,9 @@ export async function createScene(
 		(meshes) => lighting.shade(meshes),
 		(meshes) => lighting.unshade(meshes)
 	);
+	// The city's air (#2441; `?cityair=off` for none): its haze, before anything takes it; its film below.
+	const cityAir = pickCityAir(search, lowPower);
+	setCityAir(scene, cityAir, pickCityLights(search, lowPower));
 	const fighter = new TransformNode('Flight pivot', scene);
 	fighter.rotationQuaternion = Quaternion.Identity();
 	// The craft dissolves when the camera is pulled in on it (#1090).
@@ -346,9 +361,8 @@ export async function createScene(
 	// Prometheus runway guide strobes (#2142, standard since #2250): space-only, hidden in city.
 	const deckStrobesView =
 		biome !== 'city' ? createDeckStrobes(scene, prefersReducedMotion()) : null;
-	// The chase dressed with EH98 kit pieces (#1023, Options > Experimental, off by default): space-only.
-	const spaceDress =
-		biome !== 'city' ? createSpaceDressView(scene, pickSpaceDress(search), { lowPower }) : null;
+	// The breach's torn hull and wreckage (#1023, #2456), and the Prometheus's deck hardware (#2457): space-only.
+	const spaceDress = biome !== 'city' ? createSpaceDressView(scene, { lowPower }) : null;
 	// The city is inside the ship: its hull is all around, never in view, so the
 	// city never downloads it (#244).
 	// The SDF-1 (#282, the standard since #595) is sealed (core/sealed.ts): fetched,
@@ -434,6 +448,10 @@ export async function createScene(
 	// Bloom on bright highlights (#196; `?bloom=a|b|off`), none on low power.
 	// After the shimmer, so it glows the distorted frame.
 	createBloom(scene, camera, pickBloom(search, lowPower));
+	// Film contrast (#2441), over the bloomed frame, and only while the city is what is drawn.
+	const cityFilm = cityAir.film && pickFilmPass(search) ? createFilmPass(scene, camera) : null;
+	cityFilm?.show(biome === 'city');
+	const headLook = pickHeadLook(search);
 	const canopyLook = pickCanopy(search, lowPower, biome === 'city');
 	let heroMeshes: readonly AbstractMesh[] = [];
 	let dropCanopy = () => {};
@@ -487,6 +505,7 @@ export async function createScene(
 		setCraftMeshes(scene, meshes, aircraftHeading);
 		// Fighter form starts whole: legs split off only once it leaves Fighter (#2311).
 		splitLegs = false;
+		if (headLook) keepHeadLive(meshes);
 		holdPose(meshes);
 		// With the autopilot the fighter flies on into the hold: draw it after the city.
 		if (autopilot) mission.drawOverBreach(meshes);
@@ -586,6 +605,7 @@ export async function createScene(
 			};
 		},
 		fist: () => transform?.fist() ?? null,
+		head: () => transform?.head() ?? null,
 		muzzle() {
 			if (!gunBone) return null;
 			const world = gunBone.getWorldMatrix();
@@ -612,6 +632,7 @@ export async function createScene(
 			for (const b of footBurners) b.jets(into, burst);
 		},
 		showSpace(on) {
+			cityFilm?.show(!on);
 			// The breach's smoke and sparks are not meshes: they stop with it.
 			mission.breachEffects(on);
 			if (!on && !hidden) {
@@ -636,6 +657,9 @@ export async function createScene(
 		},
 		spaceDressBreach(open) {
 			spaceDress?.breachOpen(open);
+		},
+		spaceWreckage(sinceMs) {
+			spaceDress?.wreckage(sinceMs);
 		},
 		get craftShown() {
 			return craftFade.shown;
@@ -671,7 +695,8 @@ export async function createScene(
 				splitLegs = wantSplit;
 				holdPose(heroMeshes);
 			}
-			if (transform && (progress > 0 || posed > 0)) {
+			const posing = !!transform && (progress > 0 || posed > 0);
+			if (transform && posing) {
 				const gait = form?.gait ?? AT_REST;
 				transform.pose(
 					progress,
@@ -698,6 +723,8 @@ export async function createScene(
 				Quaternion.RotationAxisToRef(Vector3.Up(), turn, bodyTurn);
 				fighter.rotationQuaternion!.multiplyInPlace(bodyTurn);
 			}
+			// Its head toward the aim (#2603): once the body is where it draws this frame.
+			if (transform && posing && form?.look) transform.look(form.look, form.stand ?? 0);
 			camera.position.copyFromFloats(chase.eye.x, chase.eye.y, chase.eye.z);
 			camera.aim.copyFromFloats(chase.target.x, chase.target.y, chase.target.z);
 			camera.upVector.copyFromFloats(chase.up.x, chase.up.y, chase.up.z);

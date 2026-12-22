@@ -24,8 +24,8 @@
  *
  * - **The cars on it** (`carsOnHatch`, #1129): every car of the city's,
  *   parked, jammed or any other, whose box reaches onto that footprint. The
- *   city takes them away, silently, once the hatch is picked (render/city
- *   breakablesView `clear`): almost every site has a kerbside car near it,
+ *   city takes them away, silently, once the hatch is picked (core/city/street
+ *   `clearHatch`): almost every site has a kerbside car near it,
  *   so the sites keep them in and the pick clears them out.
  *
  * Engine-free. The hatch and its lift are invented (Canon.md), as the beacon is.

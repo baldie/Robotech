@@ -9,7 +9,7 @@ export default {
 		query: 'intro=0',
 		steps: [
 			{ frame: 10, press: ['Escape'] },
-			{ frame: 12, press: Array.from({ length: 19 }, () => 'Tab') }
+			{ frame: 12, press: Array.from({ length: 24 }, () => 'Tab') }
 		],
 		frame: 18,
 		hud: true

@@ -411,6 +411,26 @@ export function reader(
 	return { get, pages };
 }
 
+/** Independent reads in flight at once: GitHub asks clients to stay well under 100. */
+export const READERS = 8;
+/** Runs `fn` over `items`, at most `limit` at a time; results keep the order of `items`. */
+export async function mapLimit<T, R>(
+	items: readonly T[],
+	limit: number,
+	fn: (item: T) => Promise<R>
+): Promise<R[]> {
+	const out = new Array<R>(items.length);
+	let next = 0;
+	const worker = async (): Promise<void> => {
+		while (next < items.length) {
+			const i = next++;
+			out[i] = await fn(items[i]!);
+		}
+	};
+	await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+	return out;
+}
+
 /** Immutable answers (a finished job's outcome, a compare of two shas), kept across runs. */
 const CACHE_FILE = 'node_modules/.cache/flow-metrics.json';
 function loadCache(): Record<string, unknown> {
@@ -482,35 +502,36 @@ export async function gather(
 		}
 	}
 	const releases: Release[] = [];
-	for (const run of [...runs.values()].sort((a, b) => a.id - b.id)) {
-		if (run.status !== 'completed') continue;
+	const ordered = [...runs.values()].sort((a, b) => a.id - b.id);
+	await mapLimit(ordered, READERS, async (run) => {
+		if (run.status !== 'completed') return;
 		const jobs = await get<{ jobs: Job[] }>(`/actions/runs/${run.id}/jobs`);
 		const job = jobs?.jobs.find((j) => j.name === 'release');
-		if (!job || !job.completed_at) continue;
+		if (!job || !job.completed_at) return;
 		const kind = releaseJob(job.conclusion);
-		if (kind === 'none') continue;
+		if (kind === 'none') return;
 		const at = Date.parse(job.completed_at);
-		if (at >= cutoff) continue;
+		if (at >= cutoff) return;
 		if (kind === 'failed') {
 			releases.push({ sha: run.head_sha, at, ok: false });
-			continue;
+			return;
 		}
 		const key = `log:${job.id}`;
 		let outcome = cache[key] as string | null | undefined;
 		if (outcome === undefined) {
 			const log = await get<string>(`/actions/jobs/${job.id}/logs`, true);
-			if (log === null) continue;
+			if (log === null) return;
 			outcome = releaseOutcome(log);
 			cache[key] = outcome;
 		}
 		if (outcome) releases.push({ sha: run.head_sha, at, ok: true });
-	}
+	});
 	releases.sort((a, b) => a.at - b.at || a.sha.localeCompare(b.sha));
 
 	// Containment by ancestry: for each merge, releases after it in time
 	// order until one contains it (main moves forward, so usually the first).
 	const contains: Record<string, boolean> = {};
-	for (const pr of merged) {
+	await mapLimit(merged, READERS, async (pr) => {
 		for (const r of releases) {
 			if (!r.ok || r.at < pr.mergedAt) continue;
 			const key = containsKey(pr.mergeSha, r.sha);
@@ -524,12 +545,12 @@ export async function gather(
 			contains[key] = yes;
 			if (yes) break;
 		}
-	}
+	});
 
 	// Issue facts: creation, first claim, first close.
 	type Ev = { event: string; label?: { name: string }; created_at: string };
-	const issues: IssueFacts[] = [];
-	for (const n of [...new Set(merged.flatMap((p) => p.issues))].sort((a, b) => a - b)) {
+	const numbers = [...new Set(merged.flatMap((p) => p.issues))].sort((a, b) => a - b);
+	const issues = await mapLimit(numbers, READERS, async (n): Promise<IssueFacts> => {
 		const issue = await get<{ created_at: string; labels: ({ name: string } | string)[] }>(
 			`/issues/${n}`
 		);
@@ -538,7 +559,7 @@ export async function gather(
 			const hits = evs.filter(pred).map((e) => Date.parse(e.created_at));
 			return hits.length ? Math.min(...hits) : null;
 		};
-		issues.push({
+		return {
 			number: n,
 			createdAt: time(issue?.created_at),
 			claimAt: firstOf((e) => e.event === 'labeled' && e.label?.name === 'in-progress'),
@@ -546,8 +567,8 @@ export async function gather(
 			...(issue?.labels.some((l) => (typeof l === 'string' ? l : l.name) === 'decision')
 				? { decision: true }
 				: {})
-		});
-	}
+		};
+	});
 
 	// Production builds: Vercel statuses on main's merge commits.
 	type Commit = { sha: string; parents: unknown[] };
@@ -559,13 +580,14 @@ export async function gather(
 	);
 	type Status = { context: string; state: string; updated_at: string };
 	const builds: Inputs['builds'] = [];
-	for (const c of commits.filter((c) => c.parents.length > 1)) {
+	const merges = commits.filter((c) => c.parents.length > 1);
+	await mapLimit(merges, READERS, async (c) => {
 		const st = await get<{ statuses: Status[] }>(`/commits/${c.sha}/status`);
 		const v = st?.statuses.find((s) => s.context === 'Vercel');
-		if (!v || v.state === 'pending') continue;
+		if (!v || v.state === 'pending') return;
 		const at = Date.parse(v.updated_at);
 		if (at < cutoff) builds.push({ sha: c.sha, at, state: v.state });
-	}
+	});
 	builds.sort((a, b) => a.at - b.at || a.sha.localeCompare(b.sha));
 
 	// Review verdicts, newest first, from trusted authors only.
@@ -651,7 +673,7 @@ export async function gather(
 		builds,
 		reviews,
 		open: { prs, labels },
-		gaps,
+		gaps: gaps.sort(),
 		nowReadAt
 	};
 }

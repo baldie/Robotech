@@ -1,91 +1,115 @@
 /**
  * The GU-11's 55 mm brass clattering on the floor (#2226, #2310).
  *
- * Since #2310 each spent casing (core/gun/casings) is heard where and when it
- * strikes: one metallic ping per strike, the first loudest, the bounces
- * softer, damped on grass (`groundSurface`), silent when the pod is high in the
- * air. Pitch, brightness and level vary strike to strike so a sustained burst
- * never rings the same note twice running. Engine-free; src/ui/casingsAudio
- * plays it on the engine's bus.
+ * Each spent casing (core/gun/casings) is heard where and when it first
+ * strikes the floor: one of David's two brass recordings (`shells_1`,
+ * `shells_2`, #2327), never the same one twice running, its pitch wandering a
+ * little each time. Each recording is a whole clatter (the first hit, then the
+ * bounces and the roll), so a casing's later bounces in the sim play nothing
+ * of their own. Level follows how hard it hit; on grass it is quieter and
+ * muffled (`groundSurface`); silent when the pod is high in the air.
+ * Engine-free; src/ui/casingsAudio plays it on the engine's bus.
  *
- * Until David's own recordings (`shells_1.wav`, `shells_2.wav`, #2327) are in
- * the repo, the ping is #2226's synth (a cloud builder could not fetch the
- * attachments): swapping the voice is the only change left.
+ * Taste call (taste:audio): the sounds are David's; the level, falloff,
+ * jitter and voice caps are guesses, cheap to change.
  */
 import type { CasingStrike } from '../gun/casings';
 
 export type CasingSurface = 'concrete' | 'grass';
 
+/**
+ * The files as supplied (assets/audio/sfx/<name>.wav; 48 kHz stereo, 3 s),
+ * measured with ffmpeg's ebur128 over the whole file: integrated loudness.
+ * Encoded whole (no gain), the silence trimmed: shells_1 1.87 s, shells_2
+ * 2.01 s; true peaks -5.4 and -11.9 dBFS.
+ */
+export const SHELL_CLIPS = {
+	shells_1: { lufs: -27.9, seconds: 1.87 },
+	shells_2: { lufs: -36.1, seconds: 2.01 }
+} as const;
+export type ShellClip = keyof typeof SHELL_CLIPS;
+export const SHELL_CLIP_NAMES = Object.keys(SHELL_CLIPS) as ShellClip[];
+
 export const CASINGS = {
 	/** Metres from the pod down to the floor: silent at or above this height. */
 	maxHeightM: 25,
-	/** Concurrent pings (each about 70 ms): 3 on low power, 6 on desktop. */
-	voices: { lowPower: 3, desktop: 6 },
+	/**
+	 * Clatters at once (each about 2 s): 4 on low power, 10 on desktop. At
+	 * 1,200 rounds a minute most casings land inside a ringing clatter, so the
+	 * rest are dropped rather than stacking up.
+	 */
+	voices: { lowPower: 4, desktop: 10 },
+	/**
+	 * A hard strike right under the pod, in LUFS of its file at the ear: half
+	 * as loud as before (#2492), perceived loudness, 10 dB down from -28, so
+	 * under the pilot's own footsteps (-31, core/audio/steps) and the
+	 * Battloid's footfall (-21), still audible beside the gun.
+	 */
+	lufs: -38,
 	/** Gain scale on grass relative to concrete/asphalt. */
 	grassGain: 0.42,
-	/** Bandpass brightness scale on grass relative to concrete/asphalt. */
-	grassBrightness: 0.45,
-	/** Base output gain on the engine SFX bus (taste:audio, a guess). */
-	baseGain: 0.2,
+	/** Lowpass cutoff (Hz) on grass: brass landing in turf rings duller. */
+	grassLowpassHz: 2400,
 	/** A strike this hard (m/s) plays at full level; softer ones scale down. */
 	fullSpeed: 7,
-	/** A bounce plays at most this share of a first strike. */
-	bounceGain: 0.55
+	/** Each play's pitch wanders this much either way. */
+	jitter: 0.06
 } as const;
 
-export interface CasingPing {
-	readonly delayS: number;
-	readonly freqHz: number;
+/** One clatter to play: which file, how loud, how fast, muffled or not. */
+export interface CasingPlay {
+	readonly clip: ShellClip;
 	readonly gain: number;
-	readonly bounces: number;
-	readonly brightness: number;
+	readonly rate: number;
+	/** Lowpass cutoff in Hz, or null for none. */
+	readonly lowpassHz: number | null;
 }
 
-export interface CasingCascade {
-	readonly surface: CasingSurface;
-	readonly gain: number;
-	readonly pings: readonly CasingPing[];
-}
+/** The clip played last, as an index into SHELL_CLIP_NAMES (-1 for none yet). */
+export type CasingSoundState = number;
+export const CASINGS_IDLE: CasingSoundState = -1;
 
 /**
- * `?gunbrass=on` (or 1, true): `view`. Opts into the GU-11's ejected brass,
- * seen and heard, in Guardian/Battloid (#2226, #2310); off by default until
- * David turns it on.
+ * `?gunbrass=off` (or 0, false): `view`. Kill switch for the GU-11's ejected
+ * brass, seen and heard, in Guardian/Battloid (#2226); on by default since
+ * David kept it (#2310).
  */
 export function pickGunBrass(search: string): boolean {
 	const raw = new URLSearchParams(search).get('gunbrass')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
 /**
- * The ping for one casing's strike on `surface`, `heightM` below the pod; null
- * when it is too far down to hear. `random` varies the note strike to strike.
+ * The clatter for one casing's strike on `surface`, `heightM` below the pod:
+ * `play` is null for a bounce (the recording has its own) or when it is too
+ * far down to hear. `random` is 0..1.
  */
 export function casingClink(
+	state: CasingSoundState,
 	strike: CasingStrike,
 	surface: CasingSurface,
 	heightM: number,
 	random: () => number
-): CasingCascade | null {
-	if (!Number.isFinite(heightM) || heightM < 0 || heightM >= CASINGS.maxHeightM) return null;
+): { state: CasingSoundState; play: CasingPlay | null } {
+	if (!strike.first) return { state, play: null };
+	if (!Number.isFinite(heightM) || heightM < 0 || heightM >= CASINGS.maxHeightM)
+		return { state, play: null };
+	const n = SHELL_CLIP_NAMES.length;
+	let turn = Math.min(n - 1, Math.floor(random() * n));
+	if (n > 1 && turn === state) turn = (turn + 1 + Math.floor(random() * (n - 1))) % n;
+	const clip = SHELL_CLIP_NAMES[turn]!;
 	const grass = surface === 'grass';
 	const hard = Math.min(1, strike.speed / CASINGS.fullSpeed);
-	const level = (strike.first ? 1 : CASINGS.bounceGain) * (0.35 + 0.65 * hard);
+	const level = 10 ** ((CASINGS.lufs - SHELL_CLIPS[clip].lufs) / 20);
 	const heightFactor = 1 - (heightM / CASINGS.maxHeightM) * 0.55;
-	const gain = CASINGS.baseGain * heightFactor * (grass ? CASINGS.grassGain : 1) * level;
-	const freqHz = (1380 + random() * 540) * (grass ? 0.68 : 1) * (strike.first ? 1 : 1.06);
+	const gain = level * heightFactor * (grass ? CASINGS.grassGain : 1) * (0.35 + 0.65 * hard);
 	return {
-		surface,
-		gain,
-		pings: [
-			{
-				delayS: 0,
-				freqHz,
-				gain: 0.78 + random() * 0.22,
-				// The sim bounces it: each strike is its own single ring.
-				bounces: 0,
-				brightness: grass ? CASINGS.grassBrightness : 0.7 + 0.3 * hard
-			}
-		]
+		state: turn,
+		play: {
+			clip,
+			gain,
+			rate: 1 + (random() * 2 - 1) * CASINGS.jitter,
+			lowpassHz: grass ? CASINGS.grassLowpassHz : null
+		}
 	};
 }

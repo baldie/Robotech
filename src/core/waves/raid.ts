@@ -490,7 +490,7 @@ export function stepRaid(
 	return { ...raid, scene: { ...scene, ms, landedMs } };
 }
 
-/** The wave just blasted in: its hole kept, opening once the blast covers it, and the cutscene on. */
+/** The wave just blasted in: its hole kept (the step says `newHole`, #2428), opening once the blast covers it, and the cutscene on. */
 export function raidBlast(raid: Raid, hole: CeilingBreach, to: Vec3, t: RaidTuning = RAID): Raid {
 	return {
 		...raid,

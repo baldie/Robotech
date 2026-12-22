@@ -68,6 +68,18 @@
  * building's burning windows, took 28 more flakes of it on a desktop (432 to
  * 404) and 12 on low power (926 to 914); the slice grew by as much on both and
  * the line's total is unchanged.
+ *
+ * The dust a foe's feet shake from an underground ceiling (#2460), in the
+ * ceiling dust's own pool, took 48 more flakes of it on a desktop (404 to 356)
+ * and 20 on low power (914 to 894): the glitter lies on the street, out of
+ * sight from under it. The slice grew by as much on both and the line's total
+ * is unchanged.
+ *
+ * The air rushing out of a raid's hole (#2583), 40 dust streaks and sheets of
+ * paper (16 on low power), took 80 more flakes of it on a desktop (356 to
+ * 276): a flake is one triangle and a streak two, and the line had 9 to spare.
+ * Low power gave 16 (894 to 878) and the other 16 fit in its room. The slice
+ * grew by 80 and 32.
  */
 import { LOBBIES } from './stream';
 import { worstTriangles } from './glass';
@@ -79,7 +91,7 @@ export interface Tiers {
 }
 
 /** The effects' slice of the line: every pool's share together stays under it. */
-export const FX_BUDGET: Tiers = { desktop: 2_700, lowPower: 1_086 };
+export const FX_BUDGET: Tiers = { desktop: 2_828, lowPower: 1_138 };
 
 /** A pool that draws from the slice: its most triangles at once, and where it came from. */
 export interface FxShare extends Tiers {
@@ -141,11 +153,11 @@ export const FX_SHARES = {
 	 */
 	hopCracks: { desktop: 64, lowPower: 32, issue: 804, what: 'Hop cracks' },
 	/**
-	 * Dust sifting from the ceiling round the pilot indoors, 16 puffs (6 on
-	 * low power): core/onfoot/ceilingDust CEILING_DUST.puffs. On a desktop,
-	 * paid by 16 flakes of the glass's glitter.
+	 * Dust sifting from the ceiling round the pilot indoors, or shaken from it
+	 * underground by a foe overhead (#2460), 40 puffs (16 on low power):
+	 * core/onfoot/ceilingDust CEILING_DUST.pool. Paid by the glass's glitter.
 	 */
-	ceilingDust: { desktop: 32, lowPower: 12, issue: 806, what: 'Ceiling dust' },
+	ceilingDust: { desktop: 80, lowPower: 32, issue: 806, what: 'Ceiling dust' },
 	/**
 	 * The driven car's tailpipe, 24 puffs (12 on low power): core/smoke/carExhaust
 	 * CAR_EXHAUST.puffs. On a desktop, paid by 24 flakes of the glass's glitter.
@@ -186,7 +198,14 @@ export const FX_SHARES = {
 	 * SOOT_STREAKS.cap. Paid by 28 flakes of the glass's glitter on a
 	 * desktop, 12 on low power.
 	 */
-	sootStreaks: { desktop: 28, lowPower: 12, issue: 1710, what: 'Last-leg soot streaks' }
+	sootStreaks: { desktop: 28, lowPower: 12, issue: 1710, what: 'Last-leg soot streaks' },
+	/**
+	 * Dust and paper sucked out through a raid's hole (#2583, Experimental), 40
+	 * quads (16 on low power): core/waves/airRush AIR_RUSH.streaks. Its own
+	 * share, not an idle pool's: any pool can be busy as a raid begins. Paid by the
+	 * glass's glitter.
+	 */
+	airRush: { desktop: 80, lowPower: 32, issue: 2583, what: 'Air rushing out of a raid hole' }
 } as const satisfies Record<string, FxShare>;
 
 export type FxPool = keyof typeof FX_SHARES;

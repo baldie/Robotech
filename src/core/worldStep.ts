@@ -1,19 +1,15 @@
 // The run's part in the destructible city, on the fixed step (#813).
 //
-// The city's breakables, glass and buildings keep their own state and clock
-// (core/city/breakables, glass, ruin), advanced once per fixed 60 Hz step,
-// never on frame time. What they do back to the run lives here, in core:
-// a machine slowed by the props it runs over, a pilot under a building as it
-// falls. main.ts only calls these inside the step loop and reacts to what
-// they return, so a second machine stepping the same run gets the same city.
-import { STEP_MS } from './loop';
+// The street's breakables are the run's own (#2425, core/city/street, which
+// asks `breakThroughStreet` here what running over them costs), and so are the
+// buildings that come down (core/city/ruinSim, which asks `buildingDownAt`
+// what a fall does to a pilot under it). The glass (core/city/glassSim) breaks last.
 import { breakThroughAll, INTRUDER_BODY, slowLead, type Body } from './city/breakThrough';
 import { footprintOf } from './city/ruin';
 import type { CityLayout, Part } from './city/layout';
 import { topAt, type Solid } from './mind/world';
-import { miaFxScale, msIntoMia, pilotKilled } from './death/death';
 import type { Vec3 } from './math';
-import { buildingFell, type Run, type RunRules } from './run';
+import { applyHit, buildingFell, type Run, type RunRules } from './run';
 import { CONTACT } from './world/contact';
 import { foeModel } from './foes/pods';
 import { engaged } from './waves/waves';
@@ -21,19 +17,6 @@ import { capsOf } from './playerMode';
 import { placeAt } from './place/place';
 import { inSpacyPlace } from './city/spacyHangar';
 import { liftLive } from './spacy/lift';
-
-/**
- * Game time (ms) the destructible world moves on one fixed step: a step's,
- * or none once MIA's freeze frame holds (#460), the frame's effects frozen
- * with it. The steps come at full rate through MIA's slow motion, which is
- * the screen's only (#1604): the world never slows for it. Through a collapse
- * shot (#1518, `shot`: it plays) the world runs on, so the building is seen
- * coming down.
- */
-export function worldStepMs(run: Run, rules: RunRules, shot = false): number {
-	if (!rules.death) return STEP_MS;
-	return miaFxScale(msIntoMia(run.death, run.clock, shot)) > 0 ? STEP_MS : 0;
-}
 
 /** Knocks over every whole prop a body crosses going `from` to `to`; their masses (kg), in order. */
 export type StreetThrough = (from: Vec3, to: Vec3, body: Body) => number[];
@@ -51,9 +34,8 @@ export interface StreetCrossing {
 
 /**
  * What the street's breakables knocked over, by whose path: the masses (kg)
- * the player's machine and the intruder ran through (#835: the no-amends
- * slice's `through` act, plain data). A walker's are left out: they cost it
- * nothing.
+ * the player's machine and the intruder ran through. A walker's are left out:
+ * they cost it nothing.
  */
 export interface StreetKnocked {
 	readonly craft: readonly number[];
@@ -151,7 +133,7 @@ export function breakThroughStreet(
 /** A walker's legs, its body `stand` over its soles (#971 S3). */
 const walkerLegs = (stand: number) => ({ reach: 3, below: stand, above: 2 });
 
-/** A fallen building's ground and roof (#835: the `fell` act carries it, plain data). */
+/** A fallen building's ground and roof, plain data. */
 export interface FallenBox {
 	readonly x0: number;
 	readonly x1: number;
@@ -189,7 +171,7 @@ const roofOf = (p: Part): FallenRoof => ({
 });
 
 /** Whether (x, z) is within roof `r`'s plan. */
-function withinPlan(r: FallenRoof, x: number, z: number): boolean {
+export function withinPlan(r: FallenRoof, x: number, z: number): boolean {
 	if (x < r.x0 || x > r.x1 || z < r.z0 || z > r.z1) return false;
 	if (r.round) {
 		const u = (2 * x - r.x0 - r.x1) / (r.x1 - r.x0);
@@ -201,7 +183,7 @@ function withinPlan(r: FallenRoof, x: number, z: number): boolean {
 }
 
 /** Standing on a roof, a step's rounding is still on it (m). */
-const ON_ROOF = 0.05;
+export const ON_ROOF = 0.05;
 
 /** Whether the pilot at `at` is in the fallen building, under a roof of it. */
 function underRoof(box: FallenBox, at: Vec3): boolean {
@@ -257,6 +239,10 @@ function sealedBelow(run: Run, rules: RunRules, at: Vec3): boolean {
 export function buildingDownAt(run: Run, rules: RunRules, building: number, box: FallenBox): Run {
 	const pilot = run.foot?.position;
 	if (pilot && rules.death && !sealedBelow(run, rules, pilot) && underRoof(box, pilot))
-		run = { ...run, death: pilotKilled(run.death, run.clock, pilot, null, building) };
+		run = applyHit(
+			run,
+			{ victim: { kind: 'pilot' }, damage: 1, through: true, building },
+			rules
+		).run;
 	return buildingFell(run, rules, building);
 }

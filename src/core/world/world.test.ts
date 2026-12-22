@@ -40,10 +40,12 @@ import {
 	PROPS_2111,
 	PROPS_2274,
 	AFTER_2274,
+	AFTER_2545,
 	RIVER_CARS_1044
 } from './golden';
 import { furnitureBoxes, streetPropBoxes } from '../city/solids';
 import { LAYER, LAYER_NAMES, type LayerName } from './layers';
+import { deckGear, deckGearBox, deckGearSolid, spaceHull } from '../deckGear';
 import { spaceWorld } from './space';
 import { entries, view } from './world';
 import type { Biome } from '../city/pick';
@@ -79,7 +81,9 @@ describe.each(Object.entries(LAYOUTS))('the city world of %s', (name, make) => {
 		// Chamfered building parts carry their corner cut (#2111).
 		...AFTER_2111[name as keyof typeof LAYOUTS],
 		// Laid-out parks and plazas (#2274): their lawns, trees, planters and seats.
-		...AFTER_2274[name as keyof typeof LAYOUTS]
+		...AFTER_2274[name as keyof typeof LAYOUTS],
+		// The highway's jam turned to face as its side does (#2545).
+		...AFTER_2545[name as keyof typeof LAYOUTS]
 	} as (typeof GOLDEN)[keyof typeof LAYOUTS];
 	const layout = make();
 	const placed = dressCity(layout, { lowPower: false });
@@ -230,7 +234,9 @@ describe.each(Object.entries(LAYOUTS))(
 			...PROPS_1482[name as keyof typeof LAYOUTS],
 			...PROPS_1715[name as keyof typeof LAYOUTS],
 			...PROPS_2111[name as keyof typeof LAYOUTS],
-			...PROPS_2274[name as keyof typeof LAYOUTS]
+			...PROPS_2274[name as keyof typeof LAYOUTS],
+			// The jam's turned cars (#2545).
+			proxiesJam: AFTER_2545[name as keyof typeof LAYOUTS].proxiesJam
 		};
 		const layout: CityLayout = { ...make() };
 		delete (layout as { oldProps?: true }).oldProps;
@@ -254,11 +260,16 @@ describe('the space world', () => {
 	it('is the SDF-1 hull, sealed and open, the same boxes the run grazes', () => {
 		const sealed = view(spaceWorld(), LAYER.HULL);
 		const open = view(spaceWorld(), LAYER.HULL_OPEN);
-		expect(sealed).toHaveLength(sdf1bProxies.length);
-		sealed.forEach((b, i) => expect(b).toBe(sdf1bProxies[i]));
-		open.forEach((b, i) => expect(b).toBe(sdf1bOpenProxies[i]));
-		expect(f(sealed)).toBe(GOLDEN.space.sealed);
-		expect(f(open)).toBe(GOLDEN.space.open);
+		// The ship first, then the hardware standing on the Prometheus's deck (#2457), the same in both.
+		const ship = sdf1bProxies.length;
+		const gear = deckGear().filter(deckGearSolid).map(deckGearBox);
+		expect(sealed.slice(ship)).toEqual(gear);
+		expect(open.slice(sdf1bOpenProxies.length)).toEqual(gear);
+		expect(sealed).toEqual(spaceHull().sealed);
+		sdf1bProxies.forEach((b, i) => expect(sealed[i]).toBe(b));
+		sdf1bOpenProxies.forEach((b, i) => expect(open[i]).toBe(b));
+		expect(f(sealed.slice(0, ship))).toBe(GOLDEN.space.sealed);
+		expect(f(open.slice(0, sdf1bOpenProxies.length))).toBe(GOLDEN.space.open);
 	});
 });
 

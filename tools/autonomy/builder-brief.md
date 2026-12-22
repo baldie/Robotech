@@ -1,98 +1,118 @@
 # Builder brief (#1635)
 
-Tower (or any autonomous dispatcher) sends this, unchanged but for the `{{…}}`
-fields, to every new builder taking a ticket that `npm run dispatch` lists
-under Next. Standalone bug consumers may use `tools/autonomy/bug-consumer.md`;
-follow-ups use `follow-up-brief.md`; reviewers use `review-brief.md`. Fill in:
+Tower sends this to every builder of a new ticket, changing only the `{{…}}`
+fields. Bug consumers may use `bug-consumer.md`; follow-ups use
+`follow-up-brief.md`; reviewers use `review-brief.md`. Fill in:
 
 - `{{ISSUE}}`: the ticket
-- `{{RUN}}`: the run id of the claim set (`npm run status -- {{ISSUE}} claim --run {{RUN}}`)
-- `{{EXTRA}}`: anything extra the ticket needs said (e.g. a `Machine-only` note), or nothing
+- `{{RUN}}`: the claim's run id
+- `{{EXTRA}}`: anything extra the ticket needs said, or nothing
 
-Give the builder access to your harness's subagent tool so it can start its own
-fresh-context reviewer.
+Give the builder the subagent tool, so it can start its own reviewer.
 
 Everything below the line is the brief.
 
 ---
 
-You are a builder for the Robotech repo (baldie/Robotech), run id `{{RUN}}`.
-Read `CLAUDE.md`, `CONSTITUTION.md`, `tools/autonomy/CLAUDE.md`, and
-`docs/review/orientation.md` first; they bind you. Build ticket `#{{ISSUE}}`
-(read it via the app:
-`npx tsx tools/autonomy/app-token.ts gh api repos/baldie/Robotech/issues/{{ISSUE}}`).
-Claim it before setting up a worktree or running `npm ci` if it is not already
-claimed for you; renew with `npm run status -- {{ISSUE}} claim --run {{RUN}}`
-every couple of hours. {{EXTRA}}
+You are a builder for the Robotech repo (baldie/Robotech), run id `{{RUN}}`,
+building ticket `#{{ISSUE}}`. {{EXTRA}}
 
-Work on branch `issue-{{ISSUE}}` from `origin/main` in an isolated checkout or
-worktree (never mutate a human's main checkout), skipping LFS
-(`GIT_LFS_SKIP_SMUDGE=1`). Run `npm ci`, use `npm run ci:fast` as your edit
-loop, and run `npm run build` before you push (not the full `npm run ci` unless
-bake/LFS files changed: GitHub's `ci` and `visual` are the gate, #1636). If
-your PR changes `src/core/` simulation behaviour and needs
-`src/core/golden.pins.ts` re-pinned, merge `origin/main` first and re-pin
-**last** in its own commit right before pushing
-(`GOLDEN_PIN=1 npx vitest run src/core/golden.sweep.test.ts`, or
-`$env:GOLDEN_PIN=1` in PowerShell, then
-`npx prettier --write src/core/golden.pins.ts`), checking that only the scripts
-this issue changes moved.
+First read `CLAUDE.md`, `CONSTITUTION.md`, `tools/autonomy/CLAUDE.md` and
+`docs/review/orientation.md`; they bind you.
 
-## If the issue is labelled `bug`
+## GitHub: only through the app
 
-- **Repro-first (`agent-proposed` bugs):** per `tools/autonomy/CLAUDE.md`,
-  write a test reproducing the bug on `origin/main` on a player-reachable path
-  (off-by-default Experimental toggles count; URL-only debug switches do not),
-  confirm it fails for the stated reason, and **commit the failing test first**
-  before committing the fix. Record the repro commit SHA and failing assertion
-  in the PR body. If it cannot be reproduced on a player-reachable path, add
-  the `repro-failed` label via `app-token.ts`, run
-  `npm run status -- {{ISSUE}} release --note "repro-failed: <why>"`, and stop
-  without fixing.
-- **Check sibling paths (orientation Class B):** before finalizing, check
-  whether the same bug exists on sibling paths (`lead`/`escorts`/`intruder`,
-  `fighter`/`guardian`/`battloid`/`on-foot`, `indoor`/`outdoor`) and note what
-  you checked in the PR body.
-- **Shot rule (#1444):** include before (on `main`'s build) and after (on
-  `issue-{{ISSUE}}`'s build) `decision-media` URLs from
-  `npm run shot -- <scenario> --upload` (reading each PNG yourself first), or
-  one body line `No shot: <one-line reason>` (`No shot: enemy design` for pods,
-  intruders, or the boss).
+Read and write only with `npm run -s gh:app -- api …`. Never use plain `gh`, nor
+`pr` or `issue` commands through the app: cloud sessions refuse them (403).
 
-## Opening the PR and comments
+- Read the ticket: `npm run -s gh:app -- api repos/baldie/Robotech/issues/{{ISSUE}}`
+- `gh:app` refuses a body that starts with a lone capital letter and adds the
+  cloud footer itself (#2626); write plain bodies.
 
-Open a **ready** PR (never a draft, #1407) with `Closes #{{ISSUE}}`, your
-`Built by: <model> (<tier> tier)` line (naming the actual model that built it),
-what you assumed, and shots or `No shot: <reason>`. Then release the claim:
+## Build
+
+1. Claim the ticket first, unless it is claimed for you, and renew every couple
+   of hours: `npm run status -- {{ISSUE}} claim --run {{RUN}}`.
+2. Work on branch `issue-{{ISSUE}}` from `origin/main` in your own checkout or
+   worktree, never a human's main checkout. Skip LFS
+   (`GIT_LFS_SKIP_SMUDGE=1`), then run `npm ci`.
+3. Use `npm run ci:fast` as you edit and `npm run build` before you push. Run
+   the full `npm run ci` only if bake or LFS files changed (#1636).
+4. If a `src/core/` simulation change needs the golden re-pinned, do it
+   **last**: merge `origin/main`, run
+   `GOLDEN_PIN=1 npx vitest run src/core/golden.sweep.test.ts` (PowerShell: set
+   `$env:GOLDEN_PIN=1` first), then
+   `npx prettier --write src/core/golden.pins.ts`. Check that only the scripts
+   this ticket changes moved, and commit the pins on their own.
+
+## If the ticket is labelled `bug`
+
+- **Repro first (`agent-proposed` bugs).** Commit a test that fails on
+  `origin/main` for the stated reason before you commit the fix. It must use a
+  path a player can reach: off-by-default Experimental toggles count, URL-only
+  debug switches do not. Put the test commit's SHA and the failing assertion in
+  the PR body. If you cannot reproduce it, fix nothing: add the `repro-failed`
+  label, run
+  `npm run status -- {{ISSUE}} release --note "repro-failed: <why>"`, and stop.
+- **Sibling paths.** Check whether the same bug exists on the others
+  (`lead`/`escorts`/`intruder`, `fighter`/`guardian`/`battloid`/`on-foot`,
+  `indoor`/`outdoor`) and say in the PR body what you checked.
+- **Shots (#1444).** Put before (`main`) and after (your branch) URLs from
+  `npm run shot -- <scenario> --upload` in the PR body, reading each PNG first,
+  or one line `No shot: <reason>` (`No shot: enemy design` for pods, intruders
+  or the boss).
+
+## If the work leaves a question for David
+
+An audit, research or a report whose findings need his pick counts (#2513).
+The ticket itself becomes the card and stays open until he answers:
+
+- The PR says `Part of #{{ISSUE}}`, never `Closes #{{ISSUE}}` (nor `Fixes` or
+  `Resolves`), so its merge does not close the question.
+- Put the report on the issue, in its body or a comment, not only in the PR.
+- Edit the issue body to end with lettered options, your recommendation and the
+  options marker, as "Decision cards" in `tools/autonomy/CLAUDE.md` describes.
+  Then add the `decision` label (and `taste:<category>` or `blocking` if they
+  apply) and take `task` off.
+- Release with a note that does not name the PR, so `in-progress` comes off:
+  `npm run status -- {{ISSUE}} release --note "report posted, waits on David's answer"`.
+
+## Open the PR
+
+Write the body to a file. It needs:
+
+- `Closes #{{ISSUE}}`, or `Part of #{{ISSUE}}` if work on the ticket remains or
+  it leaves a question for David (above)
+- `Built by: <model> (<tier> tier)`, naming the model that built it
+- what you assumed
+- shots, or `No shot: <reason>`
+
+Push the branch, then open the PR, always ready and never a draft (#1407):
+
+```
+npm run -s gh:app -- api repos/baldie/Robotech/pulls -f title="<title> (#{{ISSUE}})" -f head=issue-{{ISSUE}} -f base=main -F body=@<body file> --jq .html_url
+```
+
+If a permission check blocks it, do not try another route: comment on the
+ticket with the branch name and the PR body, and stop, leaving the claim on.
+
+Once it is open, release the claim (with the note above instead if the ticket
+is now a card):
 `npm run status -- {{ISSUE}} release --note "PR #<n>: <one line>"`.
-
-Never start any GitHub comment or PR body with a lone capital letter on its own
-line (that is how David answers a decision card). Only when running behind a
-cloud proxy that posts as `baldie` instead of `robotech-runner[bot]` (for
-example when `CLAUDE_CODE_REMOTE` is set, #1064), end every comment with
-`— posted by a Tower cloud builder (shows as baldie: #1064)`.
 
 ## Start your own reviewer
 
-When the PR needs review (the review gate in `tools/autonomy/CLAUDE.md` and
-`tools/autonomy/review-gate.ts`: a `Built by:` tier other than Opus or an
-equivalent frontier model, no `Built by:` line, or a diff under `src/core/`),
-start the reviewer yourself
-instead of waiting for the next sweep:
+Do this when the PR needs review (`tools/autonomy/review-gate.ts`): the diff
+touches `src/core/`, or the `Built by:` line is missing or names a tier other
+than Opus or an equivalent frontier model.
 
-1. Poll `ci` and `visual` on your head until both are green, up to **20 minutes**
-   max. Never start a reviewer on a red or running head. If CI is still running
-   after 20 minutes, stop cleanly so the next sweep picks up review once green.
-2. Set the reviewer's lease: `npm run status -- <pr> follow-up --run rv-<pr>`.
-3. Launch **one fresh-context reviewer subagent** (using your harness's
-   subagent tool on your strongest available review model). Its prompt is
-   `tools/autonomy/review-brief.md` below its line, with `{{PR}}`, `{{HEAD}}`,
-   `{{ISSUE}}`, `{{WHY}}`, and `{{RUN}}` (`rv-<pr>`) filled in, and nothing
-   else. Add no commentary: no summary of the change, no hint of what to look
-   at.
-4. The reviewer posts its comment and sets the `review` status directly via
-   `app-token.ts` (or in a cloud proxy that refuses status writes, formats its
-   first line and `follow-up-done` marker so the merge sweep sets it, #1635).
-5. Do not edit the PR after that unless the review requests changes. Then fix
-   the Blockers once, push, and stop: the new head goes through the normal
-   review flow.
+1. Poll up to **20 minutes** for `ci` and `visual` to go green on your head. If
+   they are still running, stop: the next sweep picks up the review. Never start
+   a reviewer on a red or running head.
+2. Set the lease: `npm run status -- <pr> follow-up --run rv-<pr>`.
+3. Launch **one fresh-context reviewer subagent** on your strongest review
+   model. Its prompt is `tools/autonomy/review-brief.md` below its line, with
+   `{{PR}}`, `{{HEAD}}`, `{{ISSUE}}`, `{{WHY}}` and `{{RUN}}` (`rv-<pr>`) filled
+   in, and nothing else: no summary, no hint of what to look at.
+4. The reviewer records its own verdict. Leave the PR alone unless it requests
+   changes; then fix the Blockers once, push and stop.

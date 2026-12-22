@@ -1,7 +1,7 @@
 /**
  * Battloid carries a car as a shield and hurls it (#2356, #2313 slices 3 and
- * 4, bringing back #702). Behind the grapple's Experimental toggle
- * (`?grapple=on`, #255): its tuning rides the grapple's (`GrappleTuning.carry`).
+ * 4, bringing back #702). Standard with the grapple since #2476, and off with
+ * its kill switch (`?grapple=off`, grapple `pickGrapple`).
  *
  * In Battloid on its feet, a parked car on the street in front within reach,
  * the Use reads **Lift car**. The press lifts it to chest height, crosswise in
@@ -24,6 +24,7 @@
  * number is a taste guess (pacing), logged in Taste.md. Engine-free.
  */
 import { clamp, type Vec3 } from '../math';
+import type { PlayerId } from '../players/id';
 import type { Role } from '../waves/waves';
 import {
 	flightAt,
@@ -101,6 +102,8 @@ export interface Carry {
 
 /** A car in the air (`run.hurled`): which, and its flight (grapple's, so its arc and wall stop). */
 export interface Hurled {
+	/** Who hurled it (#2428): what it hits is theirs. */
+	readonly by?: PlayerId;
 	readonly car: number;
 	readonly flight: Extract<Grappled, { phase: 'flying' }>;
 }
@@ -221,10 +224,7 @@ export function hurl(
 	wall: WallFinder,
 	ground: number = from.y
 ): Hurled {
-	const g = throwFrom(from, heading, hurlTuning(grapple, tuning), wall) as Extract<
-		Grappled,
-		{ phase: 'flying' }
-	>;
+	const g = throwFrom(from, heading, hurlTuning(grapple, tuning), wall);
 	// It comes down on the street (`ground`), not at the height it left the hands.
 	return { car, flight: { ...g, to: { ...g.to, y: ground } } };
 }

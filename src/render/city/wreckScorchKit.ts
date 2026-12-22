@@ -21,7 +21,7 @@ import {
 import { scorchSurfaces } from '../../core/exhaust/scorch';
 import type { Vec3 } from '../../core/math';
 import { createWreckScorchView, WRECK_SCORCH_LOOK, type WreckScorchView } from '../wreckScorchView';
-import { CITY_LOOK } from './looks';
+import { cityLookOf } from './haze';
 
 export interface WreckScorchKit {
 	readonly pool: WreckScorchPool;
@@ -53,7 +53,7 @@ export function createWreckScorchKit(
 	claimFx('wreckScorch', lowPower, 2 * cap);
 	const view = createWreckScorchView(scene, cap, {
 		...WRECK_SCORCH_LOOK,
-		hazeRange: CITY_LOOK.hazeRange
+		hazeRange: cityLookOf(scene).hazeRange
 	});
 	return {
 		pool,

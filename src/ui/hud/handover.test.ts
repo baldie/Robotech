@@ -4,10 +4,8 @@ import { describe, expect, it } from 'vitest';
 describe('main.ts wiring (#180, #187)', () => {
 	const main = readFileSync(new URL('../../main.ts', import.meta.url), 'utf-8');
 
-	it("fires from the run's one handover predicate, beside tilt's recentre (#182)", () => {
-		expect(main).toMatch(
-			/if \(controlHandedOver\(run, step\.run\)\) \{[^}]*input\.recentre\(\);[^}]*\}/
-		);
+	it("fires from the step's one handover event, beside tilt's recentre (#182)", () => {
+		expect(main).toMatch(/if \(step\.controls\) \{[^}]*input\.recentre\(\);[^}]*\}/);
 	});
 
 	it("has no words at the handover: David's verdict on #187 was B, the HUD powers up alone", () => {

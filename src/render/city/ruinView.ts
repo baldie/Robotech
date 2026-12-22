@@ -1,42 +1,32 @@
 // Buildings that come down (#454, standard since #619, `?buildings=off`
-// the kill switch), put together: the run's damage (core/city/ruin), the shell's
-// swap to rubble (index.ts CityRuins), the glass that goes all at once, the
-// collision brought down to the pile, the insides closed, and the smoke, dust
-// and fire on one cel smoke pool (core/smoke/ruinSmoke, render/celPuff), one draw call.
+// the kill switch), drawn from the run (#2425, core/city/ruinSim `Run.ruins`):
+// the shell's swap to rubble (index.ts CityRuins), the glass that goes all at
+// once, and the smoke, dust and fire on one cel smoke pool
+// (core/smoke/ruinSmoke, render/celPuff), one draw call. What is hit, what
+// falls, and what a body or a ray meets of it are core's: this only reads.
 import type { CollapseClock } from '../../core/city/collapseShake';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import { seeded } from '../../core/breach/random';
-import type { Box } from '../../core/collision/proxy';
 import type { CityLayout } from '../../core/city/layout';
 import {
+	ALL_STAND,
 	burstSpots,
 	heightOf,
-	partBoxes,
-	restoreBoxes,
 	rubbleShape,
 	RUIN,
 	Ruins,
-	saveBoxes,
-	sinkBoxes,
 	sinkPose,
-	terraceBoxes,
 	wallSpots,
 	type RubbleShape,
-	type RuinCause,
-	type RuinEvent,
 	type RuinHealth,
-	type RuinOptions,
-	type SavedBox
+	type RuinOptions
 } from '../../core/city/ruin';
-import type { InteriorStream } from '../../core/city/stream';
 import type { Vec3 } from '../../core/math';
 import { createRuinSmoke, ruinCede } from '../../core/smoke/ruinSmoke';
-import { ruinPickups, scatterPickups } from '../../core/city/ruinContents';
 import { ceilingSpots } from '../../core/city/wreck';
-import { ReliefDamage, type ReliefRuinState } from '../../core/city/reliefRuin';
-import type { ReliefPiece } from '../../core/city/relief';
-import type { Protoculture } from '../../core/onfoot/protoculture';
+import type { ReliefRuinState } from '../../core/city/reliefRuin';
+import type { Ruined, RuinStep } from '../../core/city/ruinSim';
 import { claimFx } from '../../core/city/fxBudget';
 import { OVERDRAW_BUDGET } from '../../core/smoke/system';
 import { CITY_SMOKE_LOOK, createSmokeView, type SmokeLook } from '../smokeView';
@@ -58,36 +48,23 @@ export const RUIN_SMOKE_LOOK: Omit<SmokeLook, 'key' | 'haze' | 'hazeRange'> = {
 	dark: [0.36, 0.34, 0.37]
 };
 
-/** Panes at most that go at once when a building is badly hurt: under the run's glass cap. */
-export const SHATTER_MOST = { desktop: 260, lowPower: 90 } as const;
-
 export interface RuinKit {
+	/** The run's buildings as last stepped (`step`), to read. */
 	readonly ruins: Ruins;
 	/** The smoke pool's mesh: hidden while nothing smokes. */
 	readonly meshes: readonly Mesh[];
 	/** Puffs at most: two triangles each, taken from the glass's cap (`cede`). */
 	readonly puffs: number;
-	/** A hit in the city: harms the building it lands on, or those a blast reaches. */
-	hit(
-		cause: string,
-		at: Vec3,
-		strength?: number,
-		delayMs?: number,
-		weight?: number,
-		/** A building it never harms (#927). */
-		spare?: number
-	): void;
 	/**
-	 * Every fixed step (#813), `dtMs` of game time (0 once MIA freezes): what
-	 * changed. A building that falls takes its glass, its collision and its
-	 * inside with it; `pilot` is the pilot's feet on foot, else null: someone
-	 * inside it drops through its floors onto the pile.
+	 * Every fixed step the screen shows: the run's buildings (`Run.ruins`), what
+	 * the step said of them, and the run's clock (ms). A building that falls
+	 * takes its glass and what stands on it.
 	 */
-	step(dtMs: number, pilot?: Vec3 | null): readonly RuinEvent[];
+	step(ruined: Ruined | undefined, said: RuinStep | undefined, clock: number): void;
 	/**
-	 * Every frame: the smoke and dust moved on by the steps' clock. `pilot`
-	 * as for `step`: inside a badly hurt building, smoke pools under the
-	 * ceiling round them (#531).
+	 * Every frame: the smoke and dust moved on by the steps' clock. `pilot`,
+	 * the pilot's feet on foot, else null: inside a badly hurt building, smoke
+	 * pools under the ceiling round them (#531).
 	 */
 	frame(pilot?: Vec3 | null): void;
 	/** #193's read: a building's toughness left and its stage. */
@@ -100,8 +77,6 @@ export interface RuinKit {
 	reset(): void;
 }
 
-const CAUSES = new Set<string>(['round', 'missile', 'dumbfire', 'slam']);
-
 export function createRuinKit(
 	scene: Scene,
 	layout: CityLayout,
@@ -110,14 +85,8 @@ export function createRuinKit(
 		lowPower,
 		city,
 		glass,
-		boxes,
-		stream,
-		terraces,
-		shells,
-		footBoxes,
 		shadows,
 		doors,
-		protoculture,
 		acUnits,
 		relief,
 		stores,
@@ -137,21 +106,10 @@ export function createRuinKit(
 		options?: RuinOptions;
 		city: CityRuins;
 		glass: GlassKit | null;
-		/** Every `cityProxies` list the craft, the missiles and the pilot collide with. */
-		boxes: readonly (readonly Box[])[];
-		/** The insides (#410), closed as they fall; null with on foot off. */
-		stream: () => InteriorStream | null;
-		/** Filled as buildings fall: the pilot's terraces, and the shell boxes they stand in for. */
-		terraces: Map<number, readonly Box[]>;
-		shells: Set<Box>;
-		/** The list the foot world was built from (its parts first). */
-		footBoxes: readonly Box[];
 		/** The city's cast shadows (#334): a fallen building's hull casts no more. */
 		shadows?: { fell(id: number): void; stand(): void } | null;
 		/** Every building's street doors from afar (#923): a fallen building's go with it. */
 		doors?: { fell(id: number): void; stand(): void } | null;
-		/** The protoculture on foot (#361), null with on foot off: some of a fallen building's is thrown onto its rubble (#531). */
-		protoculture?: () => Protoculture | null;
 		/** The air conditioners on the walls (#1060): a badly hurt building's come loose, a fallen one's go with it. */
 		acUnits?: AcUnitView | null;
 		/**
@@ -163,11 +121,10 @@ export function createRuinKit(
 			fell(id: number): void;
 			reset(): void;
 			readonly damage?: boolean;
-			pieces?(): readonly ReliefPiece[];
 			wound?(id: number): void;
 			rumble?(id: number): void;
 			settle?(id: number, room?: number): void;
-			tore?(pieces: readonly ReliefPiece[]): void;
+			tore?(shops: readonly number[]): void;
 			frame?(state: (id: number) => ReliefRuinState | null): void;
 		} | null;
 		/** The stores on the depots' aprons (#1213): a fallen depot's go with it. */
@@ -179,9 +136,6 @@ export function createRuinKit(
 	}
 ): RuinKit {
 	const ruins = new Ruins(layout, options);
-	// The run's torn shopfronts (#1291): core state, stepped with the ruins.
-	const tears = relief?.damage ? new ReliefDamage() : null;
-	let tearsReady = false;
 	/** Each building's ruin seed and height, for the relief's sink (#1291): read once. */
 	const ruinOf = new Map<number, { seed: number; tall: number }>();
 	const reliefState = (id: number): ReliefRuinState | null => {
@@ -210,8 +164,6 @@ export function createRuinKit(
 		hazeRange: look.hazeRange
 	});
 	const budget = lowPower ? OVERDRAW_BUDGET.lowPower : OVERDRAW_BUDGET.desktop;
-	const most = lowPower ? SHATTER_MOST.lowPower : SHATTER_MOST.desktop;
-	const moved: SavedBox[] = [];
 	/** The buildings sinking now (#581): their rubble's shape, height, and mesh. */
 	const sinking = new Map<
 		number,
@@ -251,48 +203,17 @@ export function createRuinKit(
 		}
 		return -1;
 	}
-	/** Some of its protoculture thrown onto the pile, the rest buried (#531). */
-	function scatter(id: number, shape: ReturnType<typeof rubbleShape>) {
-		const found = protoculture?.();
-		if (!found) return;
-		// Its window doll (#1619) among them, first: always thrown onto the pile.
-		// With the Endless economy (#1822) every one, so a fall never burns the money supply.
-		found.scatter(scatterPickups(layout, id, shape, ruinPickups(layout, id, found), found.economy));
-	}
-
-	/** The pilot's feet inside building `id`, under its roof: not on it. */
-	function inside(id: number, p: Vec3 | null | undefined): boolean {
-		if (!p) return false;
-		return layout.buildings[id]!.parts.some(
-			(q) =>
-				p.x >= q.x0 &&
-				p.x <= q.x1 &&
-				p.z >= q.z0 &&
-				p.z <= q.z1 &&
-				p.y >= q.y0 - 0.3 &&
-				p.y < q.y1 - 0.3
-		);
-	}
-
 	/**
 	 * It starts to come down (#581): out of the tiles onto its own mesh,
-	 * which shudders and sinks; its glass, its inside and its shadow go now,
-	 * and its collision comes down with it as it goes (sink). The pilot's
-	 * terraces up its pile are there from the start: someone inside (with
-	 * Death off; on, they die, main.ts) drops through its floors onto them,
-	 * someone on its roof rides it down.
+	 * which shudders and sinks; its glass and its shadow go now.
 	 */
-	function fall(id: number, pilot: Vec3 | null | undefined) {
+	function fall(id: number) {
 		const shape = rubbleShape(layout, id);
 		const mesh = city.sink(id);
 		if (!mesh) city.fell(id);
 		shadows?.fell(id);
 		doors?.fell(id);
 		glass?.fell(id);
-		for (const list of boxes) moved.push(...saveBoxes(layout, list, id));
-		terraces.set(id, terraceBoxes(shape));
-		if (inside(id, pilot)) for (const b of partBoxes(layout, footBoxes, id)) shells.add(b);
-		stream()?.close(id);
 		smoke.fall(id, burstSpots(shape, lowPower ? 10 : 24), [], seconds, RUIN.sinkS);
 		if (hazed === id) {
 			hazed = -1;
@@ -301,57 +222,35 @@ export function createRuinKit(
 		sinking.set(id, { shape, tall: heightOf(layout.buildings[id]!), mesh });
 	}
 
-	/** Each sinking building where it is now, and its collision with it. */
+	/** Each sinking building where it is now. */
 	function sink() {
 		for (const [id, s] of sinking) {
 			const t = ruins.sinking(id, seconds);
 			if (t === null) continue;
 			const pose = sinkPose(t, s.tall, s.shape.seed);
 			s.mesh?.move(pose.dx, -pose.drop, pose.dz);
-			for (const list of boxes) sinkBoxes(layout, list, id, s.shape, pose.drop);
 		}
 	}
 
-	/** Sunk: swapped for its rubble, which burns, and some of its protoculture thrown onto it. */
+	/** Sunk: swapped for its rubble, which burns. */
 	function settle(id: number) {
 		const s = sinking.get(id);
 		sinking.delete(id);
 		const shape = s?.shape ?? rubbleShape(layout, id);
 		city.fell(id);
-		for (const list of boxes) sinkBoxes(layout, list, id, shape, Infinity);
-		for (const b of partBoxes(layout, footBoxes, id)) shells.add(b);
 		smoke.burn(id, shape.fires, seconds);
-		scatter(id, shape);
 	}
 
 	return {
 		ruins,
 		meshes: [view.mesh],
 		puffs: smoke.capacity,
-		hit(cause, at, strength = 1, delayMs = 0, weight = 1, spare = -1) {
-			if (!CAUSES.has(cause)) return;
-			ruins.hit(cause as RuinCause, at, seconds, strength, delayMs / 1000, weight, spare);
-			tears?.hit(cause, at, seconds + delayMs / 1000);
-		},
-		step(dtMs, pilot) {
-			seconds += dtMs / 1000;
-			const events = ruins.step(seconds);
-			if (tears) {
-				if (!tearsReady) {
-					const pieces = relief?.pieces?.() ?? [];
-					if (pieces.length) {
-						tears.setPieces(pieces);
-						tearsReady = true;
-					}
-				}
-				const torn = tears.step(seconds);
-				if (torn.length) relief?.tore?.(torn);
-			}
-			for (const e of events) {
+		step(ruined, said, clock) {
+			seconds = clock / 1000;
+			ruins.state = ruined?.buildings ?? ALL_STAND;
+			if (said?.torn) relief?.tore?.(said.torn);
+			for (const e of said?.events ?? []) {
 				if (e.kind === 'wounded') {
-					glass?.shatter(e.building, most);
-					// Its offices wrecked from now on (#531).
-					stream()?.wreck(e.building);
 					smoke.wound(e.building, wallSpots(layout, e.building, 14, 0.15, 0.95, 0.6), seconds);
 					// Its air conditioners come loose off the wall the wounding hit landed on (#1060, #2386).
 					acUnits?.wound(e.building, e.where ?? null, seconds);
@@ -360,7 +259,7 @@ export function createRuinKit(
 					smoke.rumble(e.building, wallSpots(layout, e.building, 18, 0.45, 1, 1.2, 1), seconds);
 					relief?.rumble?.(e.building);
 				} else if (e.kind === 'fall') {
-					fall(e.building, pilot);
+					fall(e.building);
 					acUnits?.fell(e.building);
 					relief?.fell(e.building);
 					stores?.fell(e.building);
@@ -372,7 +271,6 @@ export function createRuinKit(
 				}
 			}
 			if (sinking.size) sink();
-			return events;
 		},
 		frame(pilot) {
 			const dt = seconds - drawn;
@@ -398,26 +296,18 @@ export function createRuinKit(
 			city.reset();
 			shadows?.stand();
 			doors?.stand();
-			restoreBoxes(moved);
-			moved.length = 0;
 			sinking.clear();
-			shells.clear();
-			terraces.clear();
-			stream()?.reopen();
 			smoke.reset();
 			acUnits?.reset();
-			tears?.reset();
 			relief?.reset();
 			stores?.reset();
 			prefabs?.reset();
 			roofPlant?.reset();
 			hazed = -1;
 			hazeAt = null;
-			drawn = seconds;
+			// A new run's clock starts at 0.
+			seconds = drawn = 0;
 			view.frame(smoke.system, seconds, budget);
 		}
 	};
 }
-
-/** Panes the broken glass gives up for the pool on this device (#519). */
-export const ruinPuffs = (lowPower: boolean): number => ruinCede(lowPower);

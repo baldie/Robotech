@@ -298,6 +298,7 @@ const silentFilm: FilmControls = {
 	shutterSlam() {},
 	liftChime() {},
 	tramChime() {},
+	hangarLift() {},
 	alert() {},
 	gun() {},
 	foes() {},

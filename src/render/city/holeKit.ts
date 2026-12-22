@@ -23,7 +23,7 @@ import {
 } from '../../core/gun/holes';
 import type { Vec3 } from '../../core/math';
 import { createHoleView, HOLE_LOOK, type HoleView } from '../holeView';
-import { CITY_LOOK } from './looks';
+import { cityLookOf } from './haze';
 
 export interface HoleKit {
 	readonly pool: HolePool;
@@ -51,7 +51,7 @@ export function createHoleKit(
 	const ground = (at: Vec3) => groundSurface(layout, at);
 	// Two triangles a mark, every slot full: its share of the effects' slice (#519).
 	claimFx('bulletHoles', lowPower, 2 * cap);
-	const view = createHoleView(scene, cap, { ...HOLE_LOOK, hazeRange: CITY_LOOK.hazeRange });
+	const view = createHoleView(scene, cap, { ...HOLE_LOOK, hazeRange: cityLookOf(scene).hazeRange });
 	return {
 		pool,
 		view,

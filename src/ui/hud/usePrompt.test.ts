@@ -298,6 +298,13 @@ describe('the grapple’s mash on touch (#2355)', () => {
 			label: 'Tap fast to throw'
 		});
 		expect(useView('wrestle', 'mouse', false, 0)?.label).toBe('Mash to throw');
+		// The ring round the cap is the mash's meter (#2418): drawn the whole grip, at its fill.
+		expect(useView('wrestle', 'mouse', false, 0, 0.6)).toMatchObject({
+			ring: true,
+			fill: 0.6,
+			key: 'F',
+			label: 'Mash to throw'
+		});
 		expect(useView('grab', 'touch', false, 0)?.label).toBe('Grab');
 	});
 });

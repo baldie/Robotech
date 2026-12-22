@@ -13,6 +13,8 @@
  * - `bunker:stair`: on the first depot bunker's flight (#1074,
  *   core/city/bunker), `STAIR_SHARE` of the way down, facing down it toward
  *   where the street's level meets the bunker's ceiling (#1306);
+ * - `console:depot|bunker`: stepped up to the first depot's store console, in
+ *   its room or in its bunker (#2176, core/depot/console), facing its screens;
  * - `dragon:<door|room>`: at the White Dragon's widest shop unit (#1318,
  *   core/city/whiteDragon), on the pavement `DRAGON_SPOT.door` out from its
  *   street door or `DRAGON_SPOT.room` in, facing into the room;
@@ -32,6 +34,8 @@
  */
 import type { Vec3 } from '../math';
 import { bunkersOf } from './bunker';
+import { CONSOLE } from './storeConsole';
+import { storeConsoles, type StoreConsole } from '../depot/console';
 import { isHome } from './homes';
 import { createInteriors } from './interior';
 import { WHITE_DRAGON, type CityLayout } from './layout';
@@ -51,6 +55,7 @@ export type ShotPilot =
 	| { readonly kind: 'room'; readonly use: HomeUse }
 	| { readonly kind: 'venue'; readonly use: VenueUse }
 	| { readonly kind: 'bunker' }
+	| { readonly kind: 'console'; readonly room: StoreConsole['room'] }
 	| { readonly kind: 'dragon'; readonly where: 'door' | 'room' }
 	| { readonly kind: 'sealed' }
 	| { readonly kind: 'walkin'; readonly prefab: string; readonly where: WalkInWhere };
@@ -136,6 +141,8 @@ export function pickShotPilot(search: string): ShotPilot | null {
 	if (head === 'venue' && (VENUE_USES as readonly string[]).includes(arg ?? ''))
 		return { kind: 'venue', use: arg as VenueUse };
 	if (head === 'bunker' && (arg === undefined || arg === 'stair')) return { kind: 'bunker' };
+	if (head === 'console' && (arg === 'depot' || arg === 'bunker'))
+		return { kind: 'console', room: arg };
 	if (head === 'dragon' && (arg === undefined || arg === 'door' || arg === 'room'))
 		return { kind: 'dragon', where: arg ?? 'door' };
 	if (head === 'sealed' && (arg === undefined || arg === 'roof')) return { kind: 'sealed' };
@@ -158,6 +165,7 @@ export function pickShotPilot(search: string): ShotPilot | null {
 export function shotPilotSpot(layout: CityLayout, asked: ShotPilot): PilotSpot | null {
 	if (asked.kind === 'point') return asked.spot;
 	if (asked.kind === 'bunker') return bunkerStairSpot(layout);
+	if (asked.kind === 'console') return consoleSpot(layout, asked.room);
 	if (asked.kind === 'venue') return venueSpot(layout, asked.use);
 	if (asked.kind === 'dragon') return dragonSpot(layout, asked.where);
 	if (asked.kind === 'sealed') return sealedRoofSpot(layout);
@@ -233,6 +241,20 @@ export function bunkerStairSpot(layout: CityLayout, share = STAIR_SHARE): PilotS
 	return {
 		at: { x: hx + (fx - hx) * k, y: f.y1 + (f.y0 - f.y1) * k, z: hz + (fz - hz) * k },
 		yaw: Math.atan2(fx - hx, fz - hz)
+	};
+}
+
+/** How far out from a console's front `console:` stands (m): inside the store's reach (core/economy). */
+export const CONSOLE_STEP = 0.9;
+
+/** Before the first store console in a depot's room or a bunker (#2176), facing its screens. */
+export function consoleSpot(layout: CityLayout, room: StoreConsole['room']): PilotSpot | null {
+	const at = storeConsoles(layout).find((c) => c.room === room)?.at;
+	if (!at) return null;
+	const out = CONSOLE.front + CONSOLE_STEP;
+	return {
+		at: { x: at.x + Math.sin(at.yaw) * out, y: at.y, z: at.z + Math.cos(at.yaw) * out },
+		yaw: at.yaw + Math.PI
 	};
 }
 

@@ -33,6 +33,8 @@ import { STOP_WORD, STROKE_HALF } from './stopWord';
 import { CONTACT_DECL, shade, SHADOW_DECL, type ShadeMode } from './shadowShader';
 import { COVER_AT, COVER_DECL, COVER_HAZE } from './cover';
 import { GLINT_GLSL, GLINT_RGB, INK_GLSL } from './sheen';
+import { WARM_GLSL, WARM_HAZE, WARM_WINDOWS } from './cityLights';
+import { ROUGH_DECL, ROUGH_READ, ROUGH_SHADE } from './roughness';
 
 /** GLSL float literal. */
 const f = (n: number) => (Number.isInteger(n) ? `${n}.0` : `${n}`);
@@ -489,6 +491,8 @@ ${UNDER_SLANT_GLSL}
 ${SHIP_DIP}
 ${INK_GLSL}
 ${GLINT_GLSL}
+${WARM_GLSL}
+${ROUGH_DECL}
 
 void main() {
 #ifdef HOLE
@@ -540,6 +544,7 @@ void main() {
 	float grain = texture2D(asphalt, vPos.xz / ${f(ASPHALT_FINE)}).r;
 	float wear = texture2D(asphalt, vPos.xz / ${f(ASPHALT_WEAR)} + vec2(0.37, 0.61)).g;
 	float broad = texture2D(asphalt, vPos.xz / ${f(ASPHALT_BROAD)} + vec2(0.71, 0.13)).b;
+${ROUGH_READ}
 
 	// A double-height lobby's two storeys (#633): its own tall panes, not the facade's windows.
 	bool lobbyGlass = wall && tallLobby && !shops && ${lobbyGate()};
@@ -702,13 +707,16 @@ ${
 		color *= lit;`
 }
 	}
+${ROUGH_SHADE}
 #ifdef GLINTS
 	// Glass catches the ceiling's lights in hard steps (#2249), after the bands so a lit step stays lit.
 	color = mix(color, ${GLINT_RGB}, glass * glint);
 #endif
+	// City lights (#2443, cityLights.ts): the lit windows, unshaded.
+${WARM_WINDOWS}
 
 	// Ink: a dark line round every face, so many pixels wide wherever it is.
-	if (!noInk && vFace.x > 0.0 && vFace.y > 0.0) {
+	if (!noInk && ink.x > 0.0 && vFace.x > 0.0 && vFace.y > 0.0) {
 		vec2 e = min(uv, vFace.xy - uv) / max(fw, vec2(1e-4));
 		float dist = length(vPos - eye);
 		// Thinner and cooler with distance under City outlines (#2249, sheen.ts INK_GLSL); today's ink without.
@@ -717,7 +725,7 @@ ${
 		edge *= ink.x * (1.0 - smoothstep(ink.z * 0.4, ink.z, dist));
 		color = mix(color, inked(color, dist), edge);
 	}
-	if (plateInk > 0.0) {
+	if (plateInk * ink.x > 0.0) {
 		float dist = length(vPos - eye);
 		float reach = 1.0 - smoothstep(ink.z * 0.4, ink.z, dist);
 		color = mix(color, inked(color, dist), plateInk * ink.x * reach);
@@ -729,6 +737,7 @@ ${
 	// Selective bloom (#2248): a ceiling light cuts through the haze and burns white.
 	h *= 1.0 - atmos.z * glow;
 	color = mix(color, LAMP_BURN, atmos.z * glow);
+${WARM_HAZE}
 ${COVER_HAZE}
 	gl_FragColor = vec4(mix(color, hz, h), 1.0);
 }`;

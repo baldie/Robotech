@@ -87,6 +87,7 @@ import type { Lead, Walker } from './lead';
 import type { Role } from '../waves/waves';
 import {
 	ALERT,
+	clearLine,
 	createAlert,
 	sees,
 	stepAlert,
@@ -1814,7 +1815,6 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 				})
 			: undefined;
 	if (!buildingSearch && roamNow.buildingSearch) roamNow = withoutBuildingSearch(roamNow);
-	const searching = buildingSearchGoal(buildingSearch) ?? searchGoalAt;
 	const critical = lead.health.left <= lead.health.max * 0.4;
 	const was = roam0.retreat;
 	const shieldAge = was && was.hitAt === lead.shield?.hitAt ? was.sinceMs : 0;
@@ -1832,9 +1832,24 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 					critical || shieldNow(lead.shield, shieldAge, FOE_SHIELDS.shield) < 0.3,
 					roam0.trial,
 					dtMs,
-					buildingEvidenceOf(buildingSearch)
+					buildingEvidenceOf(buildingSearch),
+					given.lab.gen2
+						? {
+								shot: !!aware.alert.shot,
+								retreating: !!roam0.retreat && roam0.retreat.phase !== 'none'
+							}
+						: undefined
 				)
 			: null;
+	// Regult Gen 2 (#2133): giving up a lost search forgets the lead, its
+	// corner search and its witnessed building, and it goes back to its rounds.
+	const gaveUp = !!trial?.gaveUp;
+	if (gaveUp) {
+		roamNow = { ...withoutSearch(withoutBuildingSearch(roamNow)), alert: createAlert() };
+	}
+	const searchKept = gaveUp ? undefined : search;
+	const buildingKept = gaveUp ? undefined : buildingSearch;
+	const searching = gaveUp ? null : (buildingSearchGoal(buildingSearch) ?? searchGoalAt);
 	// While contact is lost, even prowl and aiming read only a remembered point.
 	// Do not switch quarry or read a hidden player's heading when the pod turns away.
 	const committed = !!was && was.phase !== 'none' && !plan && !parked?.spotted;
@@ -2124,6 +2139,20 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	const listening =
 		action === 'wander' && !plan && !backing && !fled ? (searching ?? roamNow.alert?.at) : null;
 	const stays = !!listening && !!rank && same(node, nearestNode(w, listening));
+	// A witnessed building's viewpoint (#2473) stands off the building's face,
+	// off the street grid: from the intersection nearest it, along its street,
+	// or off the grid, it walks straight there when nothing stands between, so
+	// it can dwell, look at the face and go on to the next one.
+	const viewpoint = buildingKept && listening ? buildingSearchGoal(buildingKept) : null;
+	const toViewpoint =
+		!!viewpoint &&
+		!corner &&
+		(stays || !joined || onStreet(w, from, node, viewpoint)) &&
+		clearLine(
+			w,
+			{ x: lead.position.x, y: lead.position.y, z: lead.position.z },
+			{ x: viewpoint.x, y: lead.position.y, z: viewpoint.z }
+		);
 	// Open paved esplanade east of the last city street (#2114): once a foe reaches
 	// the easternmost street while pursuing/investigating a target on the esplanade,
 	// let it walk across the open paving (clamped clear of the space window glass and
@@ -2144,7 +2173,12 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	const esplanadePursuit = !!esplanadeGoal && esplanadeGoal.x > eastStreet + 1 && atEastEdge;
 	if (esplanadePursuit) {
 		joined = true;
-	} else if (!corner && !stays && (flat(lead.position, goal) < t.arrive || abreast)) {
+	} else if (
+		!corner &&
+		!stays &&
+		!toViewpoint &&
+		(flat(lead.position, goal) < t.arrive || abreast)
+	) {
 		const next = choose(w, node, from, rank, r);
 		from = node;
 		node = next;
@@ -2156,11 +2190,15 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 				x: clamp(esplanadeGoal.x, eastStreet, CITY.x1 - WINDOW_DEPTH - 12),
 				z: clamp(esplanadeGoal.z, CITY.z0 + 16, CITY.z1 - 16)
 			}
-		: plan && !plan.lot && onStreet(w, from, node, plan.goal)
-			? plan.goal
-			: at(w, node);
+		: toViewpoint
+			? viewpoint!
+			: plan && !plan.lot && onStreet(w, from, node, plan.goal)
+				? plan.goal
+				: at(w, node);
 	// Joining the grid from below the roofs and off the street to it: up first.
+	// Not on its way to a viewpoint (#2473): that is a walk with nothing in the way.
 	const onLine =
+		toViewpoint ||
 		Math.abs(lead.position.x - target.x) < w.xw[node.i]! / 2 ||
 		Math.abs(lead.position.z - target.z) < w.zw[node.j]! / 2;
 	const climbFirst = joining && lead.position.y < t.clear && !onLine;
@@ -2347,12 +2385,12 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	// ...and searching (#1150, guide/search), the way it goes, round the next corner.
 	else if (trial?.choice === 'investigate' && trial.target) look = sub(trial.target, position);
 	else if (
-		buildingSearch?.active &&
-		buildingSearch.viewpoints[buildingSearch.index] &&
-		flat(position, buildingSearch.viewpoints[buildingSearch.index]!.at) <=
+		buildingKept?.active &&
+		buildingKept.viewpoints[buildingKept.index] &&
+		flat(position, buildingKept.viewpoints[buildingKept.index]!.at) <=
 			BUILDING_SEARCH.viewpointThere
 	)
-		look = sub(buildingSearch.viewpoints[buildingSearch.index]!.look, position);
+		look = sub(buildingKept.viewpoints[buildingKept.index]!.look, position);
 	else if (action === 'wander' && roamNow.alert?.at && !round && !searching)
 		look = sub(roamNow.alert.at, position);
 	else if (ground > 3) look = { x: vx, y: 0, z: vz };
@@ -2434,8 +2472,8 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 		...(peek ? { peek } : {}),
 		...(retell && firedMs !== undefined ? { firedMs, tell } : {}),
 		...(file ? { file } : {}),
-		...(search ? { search } : {}),
-		...(buildingSearch ? { buildingSearch } : {})
+		...(searchKept ? { search: searchKept } : {}),
+		...(buildingKept ? { buildingSearch: buildingKept } : {})
 	};
 	given.observe?.(lead.id, {
 		action,

@@ -14,6 +14,7 @@
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
+import { LAMP_WARM, WINDOW_TONES } from './cityLights';
 import type { Vector3 } from '@babylonjs/core/Maths/math';
 import type { Scene } from '@babylonjs/core/scene';
 import { WORLD_GROUP } from '../groups';
@@ -48,6 +49,9 @@ export function beaconRadius(
 /** A depot's blue light (#1617): this many times a red one's size, and its pixel floor this many times theirs. */
 export const BLUE_SCALE = 2.2;
 export const BLUE_FLOOR = 3;
+/** City lights' amber roof lights (#2443), the same two against the red ones. */
+export const AMBER_SCALE = 1.4;
+export const AMBER_FLOOR = 2;
 
 /**
  * During the break between waves (#2177, taste:colour-lighting guess): each
@@ -78,6 +82,7 @@ uniform float boost;
 varying vec2 vDisc;
 varying float vPhase;
 varying float vBlue;
+varying float vAmber;
 void main() {
 	vec3 right = vec3(view[0][0], view[1][0], view[2][0]);
 	vec3 up = vec3(view[0][1], view[1][1], view[2][1]);
@@ -85,21 +90,25 @@ void main() {
 	// color.g: 1 for a depot's blue light (#1617), bigger and with a higher floor;
 	// boost: 1 during the wave break (#2177), brighter and larger across the city.
 	float br = color.g * boost;
-	float scale = mix(1.0, ${BLUE_SCALE.toFixed(2)}, color.g) * mix(1.0, ${BLUE_BREAK_SCALE.toFixed(2)}, br);
-	float floorPx = mix(1.0, ${BLUE_FLOOR.toFixed(2)}, color.g) * mix(1.0, ${BLUE_BREAK_FLOOR.toFixed(2)}, br);
+	float scale = mix(1.0, ${BLUE_SCALE.toFixed(2)}, color.g) * mix(1.0, ${BLUE_BREAK_SCALE.toFixed(2)}, br) * mix(1.0, ${AMBER_SCALE.toFixed(2)}, color.b);
+	float floorPx = mix(1.0, ${BLUE_FLOOR.toFixed(2)}, color.g) * mix(1.0, ${BLUE_BREAK_FLOOR.toFixed(2)}, br) * mix(1.0, ${AMBER_FLOOR.toFixed(2)}, color.b);
 	float r = max(${BEACON_RADIUS.toFixed(2)} * scale, ${(BEACON_MIN_PIXELS * 2).toFixed(2)} * floorPx * depth / (max(viewHeight, 1.0) * projection[1][1]));
 	vec3 p = position + (right * uv.x + up * uv.y) * r;
 	vDisc = uv;
 	vPhase = color.r;
 	vBlue = color.g;
+	vAmber = color.b;
 	gl_Position = viewProjection * vec4(p, 1.0);
 }`;
+
+const vec3 = (c: readonly number[]) => `vec3(${c.map((v) => v.toFixed(3)).join(', ')})`;
 
 export const BEACON_FRAGMENT = /* glsl */ `
 precision highp float;
 varying vec2 vDisc;
 varying float vPhase;
 varying float vBlue;
+varying float vAmber;
 uniform float time;
 uniform float boost;
 void main() {
@@ -114,7 +123,9 @@ void main() {
 	vec3 lamp = mix(vec3(1.0, 0.2, 0.16), vec3(0.25, 0.6, 1.0), vBlue);
 	vec3 hot = mix(vec3(1.0, 0.86, 0.8), vec3(0.82, 0.92, 1.0), vBlue);
 	vec3 core = mix(lamp, hot, smoothstep(mix(0.55, 0.85, br), 0.0, d) * mix(on, 1.0, br * 0.6));
-	gl_FragColor = vec4(core * glow, 1.0);
+	// City lights' roof lights (#2443): amber, steady, hot in the middle.
+	vec3 amber = mix(${vec3(WINDOW_TONES[0]!)}, ${vec3(LAMP_WARM)}, 1.0 - smoothstep(0.3, 0.9, d));
+	gl_FragColor = vec4(mix(core * glow, amber, vAmber), 1.0);
 }`;
 
 export interface BeaconView {
@@ -146,7 +157,7 @@ export function createBeacons(
 		] as const) {
 			positions.push(b.x, b.y, b.z);
 			uvs.push(u, v);
-			colors.push(b.phase, colour === 'blue' ? 1 : 0, 0, 1);
+			colors.push(b.phase, colour === 'blue' ? 1 : 0, b.amber ? 1 : 0, 1);
 		}
 		const s = i * 4;
 		indices.push(s, s + 1, s + 2, s, s + 2, s + 3);

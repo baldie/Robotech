@@ -263,6 +263,15 @@
 						<button id="sound" type="button">Mute sound</button>
 						<p class="settings-about">Engine, shield, intruder and every other effect</p>
 					</section>
+					<!-- Graphics (#2445): the player's own switches for the costlier effects, on every
+				     device, from GRAPHICS in src/render/graphics.ts. -->
+					<section id="graphics" aria-labelledby="settings-graphics">
+						<h3 id="settings-graphics">Graphics</h3>
+						<p class="settings-about">
+							Turn effects off for a smoother game. The ones that cost most come first.
+						</p>
+						<button id="graphics-reload" type="button" hidden>Reload to apply</button>
+					</section>
 					<!-- Dev (#2024, #2122, #2160): David's tools, not experiments to settle. Only his unlocked
 				     devices show it (#1597, src/core/devDevice.ts, src/core/startBiome.ts, src/core/perf.ts). -->
 					<section id="dev-options" aria-labelledby="settings-dev" hidden>

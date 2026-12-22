@@ -34,6 +34,8 @@ import type { FootSurroundings } from '../onfoot/exit';
 import type { Vec3 } from '../math';
 import { fireOf, type CarFire } from './fuse';
 
+export { parkCar, withMoved } from './left';
+
 /** The three ways a car drives (core/city/kits RIVER_CARS's shapes). */
 export type CarClass = 'car' | 'sedan' | 'van';
 
@@ -237,7 +239,7 @@ export const DRIVER_SIDE = -1;
 
 /**
  * What a parked car is now, which the street's breakables still hold for the
- * cars nobody has moved (render/city/breakablesView, #224): whole drives;
+ * cars nobody has moved (core/city/street, #224): whole drives;
  * dented takes the pilot in but will not start (David, 2026-12-14); burning
  * (its fuse lit, #1853) takes nobody in, and blows on its own; gone (blown
  * to rubble, or cleared off a hatch) is not there.
@@ -271,6 +273,18 @@ export interface MovedCar extends CarFire {
 	 * fixed step while driven and kept once parked. Absent reads as level.
 	 */
 	readonly tilt?: CarTilt;
+	/**
+	 * Another player has it (#2489): their seat id, or in a shared world (#2427) their player id. Theirs as a Veritech is
+	 * (multiplayer spec 7.4): nobody here gets in, shoves, lifts or shoots it,
+	 * and it is solid to nobody until it is parked. Absent: nobody has it.
+	 * On the car this pilot sits in (`Drive`, #2490): the player at its wheel,
+	 * this pilot their passenger, carried where the driver takes it.
+	 */
+	readonly drivenBy?: number | string;
+	/** The seat nobody holds in another player's car (#2490): the one this pilot may take. Absent: none. */
+	readonly seatFree?: CarSeat;
+	/** How fast another player's car goes, m/s (#2490): nobody gets in until it has nearly stopped. Absent: at rest. */
+	readonly speed?: number;
 }
 
 /**
@@ -404,9 +418,51 @@ export function boosted(
 	};
 }
 
-/** Whether the driven car's engine runs (#1333): not dead, and somebody at the wheel. */
-export function engineOn(d: Pick<Drive, 'dead' | 'seat'>): boolean {
-	return !d.dead && d.seat === 'driver';
+/** Whether the driven car's engine runs (#1333): not dead, and somebody at the wheel, another player too (#2490). */
+export function engineOn(d: Pick<Drive, 'dead' | 'seat' | 'drivenBy'>): boolean {
+	return !d.dead && (d.seat === 'driver' || d.drivenBy !== undefined);
+}
+
+/** Faster than this (m/s) in one step is no ride but a jump (a stalled link caught up): read as standing. */
+const RIDE_MOST = 60;
+
+/**
+ * The car this pilot sits in, as the shared cars say it is now (#2490). The
+ * passenger of another player's car is carried where `car` has it; the driver
+ * gone, it is theirs to roll to rest from there. The one at the wheel is their
+ * own word on it. Null: somebody else holds this pilot's seat (first in wins).
+ */
+export function rideNow(d: Drive, car: MovedCar, dtMs: number): Drive | null {
+	if (d.seat === 'driver') return car.drivenBy === undefined ? d : null;
+	if (car.drivenBy === undefined && d.drivenBy === undefined) return d;
+	if (car.drivenBy !== undefined && car.seatFree !== 'passenger') return null;
+	const next: { -readonly [K in keyof Drive]: Drive[K] } = { ...d };
+	delete next.drivenBy;
+	delete next.tilt;
+	delete next.burning;
+	delete next.blown;
+	const perS = 1000 / dtMs;
+	const vx = (car.x - d.x) * perS,
+		vz = (car.z - d.z) * perS;
+	const carried = Math.hypot(vx, vz) <= RIDE_MOST;
+	return {
+		...next,
+		x: car.x,
+		y: car.y,
+		z: car.z,
+		heading: car.heading,
+		health: car.health,
+		dead: car.dead,
+		vx: carried ? vx : 0,
+		vz: carried ? vz : 0,
+		vy: 0,
+		// The springs' lean crosses the wire in the tilt (core/net/mp/cars `rideOf`).
+		roll: 0,
+		pitch: 0,
+		...(car.tilt ? { tilt: car.tilt } : {}),
+		...(car.drivenBy !== undefined ? { drivenBy: car.drivenBy } : {}),
+		...fireOf(car)
+	};
 }
 
 /** A car's shape class, from its item. */
@@ -483,51 +539,107 @@ export function seatSide(
 }
 
 /**
+ * Each River City car's front seats and steering wheel (#2461), m in the car's
+ * frame (`up` over the ground, `ahead` along the nose), read off the baked
+ * models (core/drive/seatFit.test.ts holds the pose to the models themselves):
+ * `cushion` the seat's top, `back` the rear edge of the cushion, where the
+ * seat's back rises, and `wheel` the rim's centre. A car of no kind here takes
+ * shares of its own size (`SEAT_SPOT`).
+ */
+export const CABINS: Readonly<
+	Partial<
+		Record<
+			ItemRef,
+			{
+				readonly cushion: number;
+				readonly back: number;
+				readonly wheel: { readonly up: number; readonly ahead: number };
+			}
+		>
+	>
+> = {
+	'rivercars/hatch': { cushion: 0.365, back: -0.25, wheel: { up: 0.676, ahead: 0.28 } },
+	'rivercars/ev': { cushion: 0.362, back: -0.085, wheel: { up: 0.673, ahead: 0.455 } },
+	'rivercars/classic': { cushion: 0.385, back: -0.285, wheel: { up: 0.695, ahead: 0.155 } },
+	'rivercars/sedan': { cushion: 0.373, back: -0.145, wheel: { up: 0.683, ahead: 0.405 } },
+	'rivercars/taxi': { cushion: 0.373, back: -0.145, wheel: { up: 0.683, ahead: 0.405 } },
+	'rivercars/van': { cushion: 0.441, back: 0.58, wheel: { up: 0.751, ahead: 1.03 } }
+};
+
+/**
+ * How the seated pose fits a `CABINS` seat (m): the seats' middle out from the
+ * car's, the pose's floor under the cushion, and the hips ahead of the
+ * cushion's rear edge, so the suit's back clears the seat's.
+ */
+export const SEAT_FIT = { across: 0.33, floor: 0.148, hips: 0.23 } as const;
+
+/** seatSpot's shares of the half-width, height and half-length of a car `CABINS` does not know. */
+export const SEAT_SPOT = { across: 0.3, floor: 0.15, back: 0.08 } as const;
+
+/**
  * Where the pilot sits in the car (#1333), in its frame from where it stands
  * (m: `right` across, `up` to the floor the seated pose rests on, `ahead`
- * along the nose). A silhouettes guess (Taste.md): about the River City cars'
- * cabins, each seat a little under half the half-width out, the hips a little
- * behind the middle. The floor is the car kind's own (`SEAT_FLOOR`, #1646), so
- * no boot shows under the sill; a car of no kind there takes a share of its height.
+ * along the nose to the hips), and the steering wheel's centre from there
+ * (#2461), for the driver's hands: on the cushion, clear of the seat's back
+ * (`CABINS`).
  */
 export function seatSpot(
 	car: Pick<ParkedCar, 'hw' | 'hd' | 'h'> & { readonly item?: ItemRef },
 	seat: CarSeat
-): { right: number; up: number; ahead: number } {
+): {
+	right: number;
+	up: number;
+	ahead: number;
+	wheel?: { readonly up: number; readonly ahead: number };
+} {
 	const side = seat === 'driver' ? DRIVER_SIDE : -DRIVER_SIDE;
+	const cabin = car.item && CABINS[shut(car.item)];
+	if (!cabin)
+		return {
+			right: side * car.hw * SEAT_SPOT.across,
+			up: car.h * SEAT_SPOT.floor,
+			ahead: -car.hd * SEAT_SPOT.back
+		};
+	const up = cabin.cushion - SEAT_FIT.floor;
+	const ahead = cabin.back + SEAT_FIT.hips;
 	return {
-		right: side * car.hw * SEAT_SPOT.across,
-		up: (car.item && SEAT_FLOOR[shut(car.item)]) ?? car.h * SEAT_SPOT.floor,
-		ahead: -car.hd * SEAT_SPOT.back
+		right: side * SEAT_FIT.across,
+		up,
+		ahead,
+		wheel: { up: cabin.wheel.up - up, ahead: cabin.wheel.ahead - ahead }
 	};
 }
 
-/** seatSpot's shares of the car's half-width, height and half-length. */
-export const SEAT_SPOT = { across: 0.3, floor: 0.15, back: 0.08 } as const;
-
 /**
- * The floor the seated pose's soles rest on in each River City car (#1646),
- * m over the ground, read off the baked models (core/drive/seatFit.test.ts
- * holds the pose inside each): the cabin floor, just over the sill (the side's
- * bottom, 0.17 to 0.24 m), for the cars; the van's driver sits up high in its
- * cab, so its pose's floor is a footrest over the van's floor, the hips on its
- * high seat and the head up in the windscreen.
+ * How a car's body stands over where it is: the ground's tilt under its wheels
+ * (#2331) with the springs' lean (#1342) on top. The low side's drop is
+ * halved, so neither side's wheels leave the road; only the springs' lean lifts
+ * it, as the ground's tilt turns it about the wheels' plane. The car and
+ * whoever sits in it are drawn by this (#2461).
  */
-export const SEAT_FLOOR: Readonly<Partial<Record<ItemRef, number>>> = {
-	'rivercars/hatch': 0.22,
-	'rivercars/ev': 0.21,
-	'rivercars/classic': 0.24,
-	'rivercars/sedan': 0.22,
-	'rivercars/taxi': 0.22,
-	'rivercars/van': 0.55
-};
+export function bodyTilt(
+	car: { readonly roll: number; readonly pitch: number; readonly tilt?: CarTilt | undefined },
+	size: { readonly hw: number; readonly hd: number }
+): CarTilt {
+	return {
+		pitch: car.pitch + (car.tilt?.pitch ?? 0),
+		roll: car.roll + (car.tilt?.roll ?? 0),
+		lift:
+			(car.tilt?.lift ?? 0) +
+			(size.hw * Math.abs(Math.sin(car.roll)) + size.hd * Math.abs(Math.sin(car.pitch))) / 2
+	};
+}
 
 /** A car as it stands now: where it was parked, or where it was left. */
 export function carNow(
 	car: ParkedCar,
 	moved: readonly MovedCar[] | undefined
 ): ParkedCar &
-	CarFire & { readonly health: number | null; readonly dead: boolean; readonly tilt?: CarTilt } {
+	CarFire & {
+		readonly health: number | null;
+		readonly dead: boolean;
+		readonly tilt?: CarTilt;
+	} & Pick<MovedCar, 'drivenBy' | 'seatFree' | 'speed'> {
 	const m = moved?.find((c) => c.id === car.id);
 	if (!m) return { ...car, health: null, dead: false };
 	return {
@@ -540,6 +652,9 @@ export function carNow(
 		dead: m.dead,
 		doorOpen: m.doorOpen ?? false,
 		...(m.tilt ? { tilt: m.tilt } : {}),
+		...(m.drivenBy !== undefined ? { drivenBy: m.drivenBy } : {}),
+		...(m.seatFree ? { seatFree: m.seatFree } : {}),
+		...(m.speed ? { speed: m.speed } : {}),
 		...fireOf(m)
 	};
 }
@@ -549,7 +664,7 @@ export interface CarOffer {
 	readonly car: ParkedCar;
 	/** It will start (whole, or moved and alive), or not (dented, or died). */
 	readonly runs: boolean;
-	/** The seat on the side the pilot stands (#1333). Absent reads as the driver's. */
+	/** The seat on the side the pilot stands (#1333), or the one free in another player's car (#2490). Absent reads as the driver's. */
 	readonly seat?: CarSeat;
 }
 
@@ -572,6 +687,8 @@ export function carOffer(
 	const far = 4 + t.reach;
 	for (const parked of cars) {
 		const car = carNow(parked, moved);
+		// Another player's (#2489): only the seat they left free (#2490), and only at a stop.
+		if (car.drivenBy !== undefined && (!car.seatFree || (car.speed ?? 0) > GET_OUT_SPEED)) continue;
 		if (Math.abs(car.x - x) > far || Math.abs(car.z - z) > far) continue;
 		if (y > car.y + car.h || y + 1.75 < car.y) continue;
 		const d = carDistance(car, x, z);
@@ -579,7 +696,11 @@ export function carOffer(
 		const was = car.health === null ? condition(car.id) : 'whole';
 		if (was === 'gone' || was === 'burning') continue;
 		bestD = d;
-		best = { car: parked, runs: was === 'whole' && !car.dead, seat: seatSide(car, x, z) };
+		best = {
+			car: parked,
+			runs: was === 'whole' && !car.dead,
+			seat: car.seatFree ?? seatSide(car, x, z)
+		};
 	}
 	return best;
 }
@@ -613,6 +734,8 @@ export function boardCar(
 		vy: 0,
 		steer: 0,
 		seat: offer.seat ?? 'driver',
+		// In beside another player at the wheel (#2490); a passenger alone holds no wheel to be carried by.
+		...(car.drivenBy !== undefined && offer.seat === 'passenger' ? { drivenBy: car.drivenBy } : {}),
 		roll: 0,
 		pitch: 0,
 		gas: 0,
@@ -627,28 +750,6 @@ export interface StreetProp {
 	readonly x: number;
 	readonly y: number;
 	readonly z: number;
-}
-
-/** The car left where it stands, at rest: what `run.cars` keeps of it. */
-export function parkCar(d: Drive): MovedCar {
-	return {
-		id: d.id,
-		x: d.x,
-		y: d.y,
-		z: d.z,
-		heading: d.heading,
-		health: d.health,
-		dead: d.dead,
-		doorOpen: d.doorOpen ?? false,
-		// Parked on a slope or half on a kerb, it keeps its angle (#2331).
-		...(d.tilt ? { tilt: d.tilt } : {}),
-		...fireOf(d)
-	};
-}
-
-/** `moved` with `car` in place of any older record of it. */
-export function withMoved(moved: readonly MovedCar[] | undefined, car: MovedCar): MovedCar[] {
-	return [...(moved ?? []).filter((c) => c.id !== car.id), car];
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
@@ -1097,8 +1198,12 @@ function intoBox(
 	return best;
 }
 
-/** A hit on the car (#810): a foe's round, or a blast that would have taken the pilot. */
+/**
+ * A hit on the car (#810): a foe's round, or a blast that would have taken the
+ * pilot. Another player's car (#2490) takes none here: their own page counts it.
+ */
 export function hitCar(d: Drive, hits = 1): { drive: Drive; died: boolean } {
+	if (d.drivenBy !== undefined) return { drive: d, died: false };
 	const health = Math.max(0, d.health - hits);
 	const died = !d.dead && health <= 0;
 	return { drive: { ...d, health, dead: d.dead || died }, died };
@@ -1257,7 +1362,10 @@ export function carsWorld(
 	for (const id of loose) if (cars[id] && !spots.includes(cars[id])) spots.push(cars[id]);
 	if (!spots.length) return world;
 	const bare = withoutCars(world, spots);
-	const solid = left.map((m) => ({ at: m, box: carBox(cars[m.id]!, m) }));
+	// One another player drives (#2489) is solid to nobody here: it would shove whoever it met (#1788).
+	const solid = left
+		.filter((m) => m.drivenBy === undefined)
+		.map((m) => ({ at: m, box: carBox(cars[m.id]!, m) }));
 	if (!solid.length) return bare;
 	const out: Box[] = [];
 	return {

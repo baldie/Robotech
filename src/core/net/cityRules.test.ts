@@ -2,6 +2,9 @@ import { readFileSync } from 'node:fs';
 import { MessageChannel } from 'node:worker_threads';
 import { describe, expect, it } from 'vitest';
 import { citySim, type CitySim } from '../city/simCity';
+import { BOOST_WAKE } from '../city/boostWake';
+import { defaultCarryTuning } from '../guardian/carry';
+import { defaultGrappleTuning } from '../guardian/grapple';
 import { stepGuardian } from '../guardian/guardian';
 import { gunAim } from '../guardian/view';
 import type { InputIntent } from '../input/intent';
@@ -18,6 +21,9 @@ import { dollsShown, glintsNow } from '../guardian/windowCut';
 import type { LearnedRules } from '../guide/roam';
 import { cityLearned, type LearnedCode } from '../mind/cityLearned';
 import type { Vec3 } from '../math';
+import type { FootWorld } from '../onfoot/world';
+import { NO_TEARS } from '../city/reliefRuin';
+import type { Ruined } from '../city/ruinSim';
 import { cassetteSites } from '../cassette/sites';
 import {
 	cityRulesData,
@@ -88,6 +94,20 @@ function play(start: Run, step: (run: Run, input: RunInput) => Run): Run {
 }
 
 const direct = (rules: RunRules) => (run: Run, input: RunInput) => stepRun(run, input, rules).run;
+
+/** Every doll still to take (#2425: the run's word). */
+const all = () => true;
+/** The run's record with building `id` come down and settled (#2425). */
+const fellAt = (id: number): Ruined => ({
+	buildings: {
+		hurt: {
+			[id]: { hp: 0, level: 4, wound: true, rumbleAt: 0, fallAt: 4, settled: true, hits: [] }
+		},
+		pending: []
+	},
+	tears: NO_TEARS,
+	thrown: []
+});
 
 describe('city rules from data (#835 slice 4)', () => {
 	it('is plain data: the same through structuredClone and JSON, and checked at the wire', () => {
@@ -249,6 +269,24 @@ describe('city rules from data (#835 slice 4)', () => {
 		expect(createRun(on(''), 'chase', 150).wallet).toEqual(createWallet());
 	});
 
+	it('ships the boost wake, the grapple and the car carried, each with its kill switch (#2476)', () => {
+		const built = { sim: sim() };
+		const on = (q: string) => buildCityRules(cityRulesData(`${SEARCH}${q}`, city), code, built);
+		expect(on('').boostWake?.tuning).toBe(BOOST_WAKE);
+		expect(on('').guardian?.tuning.grapple).toBe(defaultGrappleTuning);
+		expect(on('').guardian?.tuning.carry).toBe(defaultCarryTuning);
+		// The old toggles' words, from an old link, change nothing.
+		expect(on('&boostwake=on').boostWake?.tuning).toBe(BOOST_WAKE);
+		expect(on('&grapple=on').guardian?.tuning.grapple).toBe(defaultGrappleTuning);
+		const noWake = on('&boostwake=off');
+		expect(noWake.boostWake).toBeNull();
+		expect(noWake.guardian?.tuning.grapple).toBe(defaultGrappleTuning);
+		const noGrapple = on('&grapple=off');
+		expect(noGrapple.guardian?.tuning.grapple).toBeNull();
+		expect(noGrapple.guardian?.tuning.carry).toBeNull();
+		expect(noGrapple.boostWake?.tuning).toBe(BOOST_WAKE);
+	});
+
 	it('builds on foot, the cassette, repair, the hand and the beacon from data alone (#835 slice 6)', () => {
 		const built = { sim: sim() };
 		const rules = buildCityRules(data(), afoot, built);
@@ -293,20 +331,14 @@ describe('city rules from data (#835 slice 4)', () => {
 		expect(off('strafe=off').foot?.tuning.faceLook).toBe(false);
 	});
 
-	it("stands on the page's own foot world when handed it, and asks the page to clear a hatch's cars", () => {
+	it("stands on the page's own foot world when handed it", () => {
 		const s = sim();
 		const world = simFootWorld(s, SEARCH, false);
-		const cleared: unknown[] = [];
 		const rules = buildCityRules(data(), afoot, {
 			sim: s,
-			foot: world,
-			clearHatch: (site) => cleared.push(site)
+			foot: world
 		});
 		expect(rules.foot?.world).toBe(world);
-		const shelf = rules.beacon!.site.at;
-		const hatch = rules.beacon!.cut!.hatch(shelf, []);
-		expect(hatch).not.toBeNull();
-		expect(cleared).toEqual([hatch]);
 		// Built with no foot world, the rules build their own from the sim.
 		expect(buildCityRules(data(), afoot, { sim: s }).foot?.world).not.toBe(world);
 	});
@@ -376,14 +408,14 @@ describe('city rules from data (#835 slice 4)', () => {
 		expect(here.foot?.position).not.toEqual(start.foot?.position);
 	});
 
-	it("builds reach from data alone, and reads the page's protoculture and fallen buildings when handed them (#835 slice 7)", () => {
+	it("builds reach from data alone, reads the page's protoculture when handed it, and the run's fallen buildings (#835 slice 7, #2425)", () => {
 		const s = sim();
 		const server = buildCityRules(data(), afoot, { sim: s });
 		// Beside a building that holds protoculture, at a Battloid's reach.
 		const id = [...protocultureCounts(s.layout).keys()][0]!;
 		const lot = s.layout.buildings[id]!.lot;
 		const at = { x: lot.x0 - 4, y: 0, z: (lot.z0 + lot.z1) / 2 };
-		const found = server.reach!.targets(at, 12);
+		const found = server.reach!.targets(at, 12, all);
 		expect(found.some((t) => t.building === id)).toBe(true);
 		// The server's own protoculture, made once a city: the finder kept with it.
 		expect(buildCityRules(data(), afoot, { sim: s }).reach!.targets).toBe(server.reach!.targets);
@@ -393,14 +425,12 @@ describe('city rules from data (#835 slice 4)', () => {
 		const mine = createProtoculture(world, { offices: true });
 		const page = buildCityRules(data(), afoot, { sim: s, foot: world, protoculture: mine });
 		expect(page.reach!.targets).not.toBe(server.reach!.targets);
-		expect(page.reach!.targets(at, 12)).toEqual(found);
+		expect(page.reach!.targets(at, 12, all)).toEqual(found);
 		// Its fallen buildings hold nothing to reach in for.
-		const ruined = buildCityRules(data(), afoot, {
-			sim: s,
-			protoculture: createProtoculture(world, { offices: true }),
-			fallen: (b) => b === id
-		});
-		expect(ruined.reach!.targets(at, 12).some((t) => t.building === id)).toBe(false);
+		server.ruins!.stand(fellAt(id), 60_000);
+		expect(server.reach!.targets(at, 12, all).some((t) => t.building === id)).toBe(false);
+		server.ruins!.stand(undefined, 0);
+		expect(server.reach!.targets(at, 12, all)).toEqual(found);
 		// No protoculture handed in (the page's foot off), or the switches: no reach.
 		expect(buildCityRules(data(), afoot, { sim: s, protoculture: null }).reach).toBeNull();
 		const off = (q: string) =>
@@ -411,7 +441,7 @@ describe('city rules from data (#835 slice 4)', () => {
 		expect(off('guardian=off').reach).toBeNull();
 	});
 
-	it('leaves a fallen building out of the window dolls: no glint over its rubble (#1619)', () => {
+	it('leaves a building the run felled out of the window dolls: no glint over its rubble (#1619, #2425)', () => {
 		const s = sim();
 		const on = cityRulesData(SEARCH, city);
 		const world = simFootWorld(s, SEARCH, false);
@@ -420,16 +450,47 @@ describe('city rules from data (#835 slice 4)', () => {
 		expect(dolls.length).toBeGreaterThan(0);
 		const id = dolls[0]!.building;
 		const up = buildCityRules(on, afoot, { sim: s, protoculture: standing });
-		expect(up.reach!.windows!().map((d) => d.id)).toEqual(dolls.map((d) => d.id));
-		const ruined = buildCityRules(on, afoot, {
-			sim: s,
-			protoculture: createProtoculture(world, { offices: true, windows: true }),
-			fallen: (b) => b === id
-		});
-		expect(ruined.reach!.windows!().some((d) => d.building === id)).toBe(false);
+		expect(up.reach!.windows!(all).map((d) => d.id)).toEqual(dolls.map((d) => d.id));
+		const ruined = up;
+		ruined.ruins!.stand(fellAt(id), 60_000);
+		expect(ruined.reach!.windows!(all).some((d) => d.building === id)).toBe(false);
 		const run = { foot: null, mode: null };
-		expect(glintsNow(run, ruined)).toHaveLength(dolls.length - 1);
-		expect(dollsShown(run, ruined).some((d) => d.building === id)).toBe(false);
+		expect(glintsNow(run, ruined, all)).toHaveLength(dolls.length - 1);
+		expect(dollsShown(run, ruined, all).some((d) => d.building === id)).toBe(false);
+		ruined.ruins!.stand(undefined, 0);
+	});
+
+	it('steps the buildings that come down (#454, #2425), on the page and a server alike; `?buildings=off`, none do', () => {
+		const s = sim();
+		const rules = buildCityRules(data(), afoot, { sim: s });
+		const id = s.layout.buildings.findIndex((b) => !b.depot);
+		// The server's own foot world: closed over the rubble, and open again for a run it stands in.
+		const { x0, x1, z0, z1 } = s.layout.buildings[id]!.lot;
+		const at = () =>
+			(rules.foot!.world as FootWorld).at((x0 + x1) / 2, (z0 + z1) / 2, 0).includes(id);
+		expect(at()).toBe(true);
+		rules.ruins!.stand(fellAt(id), 60_000);
+		expect(at()).toBe(false);
+		expect(rules.ruins!.fallen(id)).toBe(true);
+		rules.ruins!.stand(undefined, 0);
+		expect(at()).toBe(true);
+		const off = buildCityRules(cityRulesData(`${SEARCH}&buildings=off`, city), afoot, { sim: s });
+		expect(off.ruins).toBeNull();
+	});
+
+	it('breaks the glass (#363, #2425), on the page and a server alike; `?glass=off`, only rounds do', () => {
+		const s = sim();
+		const pane = s.roam.panes!.ofBuilding(s.layout.buildings.findIndex((b) => !b.depot))[0]!;
+		const at = { x: pane.x + pane.out[0], y: pane.y, z: pane.z + pane.out[1] };
+		const broken = (search: string) => {
+			const rules = buildCityRules(cityRulesData(search, city), afoot, { sim: s });
+			const run = createRun(rules, 'chase');
+			const blast = { intruderFire: { shots: [], blasts: [at] } };
+			const step = { run, contact: null, hit: null, ...blast };
+			return (rules.glass?.step(run, step, rules) ?? step).run.broken ?? [];
+		};
+		expect(broken(SEARCH)).toContain(pane.id);
+		expect(broken(`${SEARCH}&glass=off`)).toEqual([]);
 	});
 
 	it('gives the roam brain the learned minds when their code is handed in, hearing the alarm list (#835 slice 7)', () => {
@@ -449,14 +510,13 @@ describe('city rules from data (#835 slice 4)', () => {
 				return minds;
 			}
 		} as unknown as LearnedCode;
-		const sounding = [{ at: { x: 1, y: 0, z: 2 } }];
 		const q = `${SEARCH}&regultai=off`;
 		const d = cityRulesData(q, city);
-		const rules = buildCityRules(d, code, { sim: s, learned, alarms: () => sounding });
+		const rules = buildCityRules(d, code, { sim: s, learned });
 		expect(rules.roam?.learned).toBe(minds);
 		expect(made).toHaveLength(1);
 		expect(made[0]!.layout).toBe(s.layout);
-		expect(made[0]!.alarms()).toBe(sounding);
+		expect(made[0]!.alarms()).toEqual([]);
 		expect(made[0]!.windows).toBe(true);
 		// Built again: the same minds, made once.
 		expect(buildCityRules(d, code, { sim: s, learned }).roam?.learned).toBe(minds);

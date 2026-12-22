@@ -98,6 +98,15 @@ export const FILM_CLIPS = {
 	 */
 	arrival_and_departure_chime: { lufs: -33.1, peakDb: -17.6, seconds: 5.0 },
 	/*
+	 * David's hangar lift (#2419), supplied as a 48 kHz stereo WAV
+	 * (assets/audio/sfx/hangar_lift.wav), so its .ogg and .m4a are both
+	 * encoded from it (tools/audio/sfx-loops SFX_ONESHOTS), auto-trimmed.
+	 * Measured on the files as shipped, the peak the louder codec's (the Ogg).
+	 * The motor runs from its first moments to the stop's clunk 5.1 s in
+	 * (core/spacy/lift LIFT.rideMs), then rings out.
+	 */
+	hangar_lift: { lufs: -15.9, peakDb: -0.8, seconds: 7.385 },
+	/*
 	 * David's intruder alert (#1007), his own file, supplied as Ogg Opus (48 kHz
 	 * stereo) rather than Vorbis: the .ogg is its master and ships untouched,
 	 * like the film's, and only its AAC copy is encoded (tools/audio/sfx-loops
@@ -256,6 +265,14 @@ export const FILM_USES = {
 	 */
 	tramChime: { clips: ['arrival_and_departure_chime'], lufs: -25 },
 	/**
+	 * The U.N. Spacy hangar's deck leaving a stop, down or up (#2419, core/spacy
+	 * step rideStart): David's lift, at the deck, under the shutter's slam
+	 * (-22) and over the lift chime (-27), falling off past HANGAR_LIFT_SOUND.near
+	 * (core/audio/hangarLift). It replaces #2228's synthesised groan on this
+	 * lift. Taste call (taste:audio): the level is a guess.
+	 */
+	hangarLift: { clips: ['hangar_lift'], lufs: -23 },
+	/**
 	 * A Zentraedi has heard or spotted you (#449, #1007): David's alert, at the
 	 * ear, whatever spotted you and wherever you are, at the breach blast's
 	 * level, so it cuts through the battle and the guns. Taste call
@@ -317,6 +334,8 @@ export const PREVIOUS_FILM_USES: Readonly<Record<FilmUseName, FilmUse>> = {
 	shutterSlam: { clips: [], lufs: -22 },
 	liftChime: { clips: [], lufs: -27 },
 	tramChime: { clips: [], lufs: -25 },
+	// Not one of #728's: David's lift plays with either set.
+	hangarLift: FILM_USES.hangarLift,
 	alert: { clips: [], lufs: -18 },
 	// Not one of #728's: the chatter plays with either set.
 	foeChatter: FILM_USES.foeChatter

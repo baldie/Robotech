@@ -1,4 +1,4 @@
-import { seeded } from '../breach/random';
+import { drawFrom } from '../breach/random';
 import type { Box } from '../collision/proxy';
 import type { Vec3 } from '../math';
 import type { Placement } from './dressing';
@@ -18,8 +18,9 @@ import { BREAK_PROPS, brokenOf, isCar, isTreeItem, itemSize, type ItemRef } from
  *
  * The game's props are placements (dressing.ts) with no collision of their
  * own; the broken pose is the same instance with another matrix, so it costs
- * no triangles and no draw call. Broken stays broken: `reset` (a new run)
- * stands them all up again.
+ * no triangles and no draw call. Broken stays broken for the run: what broke
+ * is the run's own plain record (`BreakState`, #2425), so a new run stands
+ * them all up again.
  */
 
 /** What broke it: the glass's causes (glass.ts GlassCause), the same triggers. */
@@ -334,26 +335,49 @@ export interface BrokenState {
 	readonly burning: boolean;
 }
 
-interface Pending {
-	readonly placement: Placement;
-	readonly state: BrokenState;
+/** Plain data by prop id (#2425): its index in the street's placements. */
+export type ByProp<T> = Readonly<Record<number, T>>;
+
+/**
+ * Why a prop has left the street (#2425), its box with it: a car blown to
+ * rubble (#1044), a heap broken (#1210), a car taken away whole and silent
+ * (#1129: the Destroid's hatch; #810: one the player moved).
+ */
+export type GoneWhy = 'blown' | 'heap' | 'cleared';
+
+/**
+ * What the street's props have been through this run (#2425, `Run.street`), as
+ * plain records by prop id: serialisable, replaced and never written in place.
+ */
+export interface BreakState {
+	/** Props broken, or set going and about to be. */
+	readonly down: ByProp<BrokenState>;
+	/** Rounds each standing tree has taken (#480). */
+	readonly wounds: ByProp<number>;
+	/** Props that have left the street. */
+	readonly gone: ByProp<GoneWhy>;
+	/** Props set going whose break has not been said yet, in the order they were hit (#225). */
+	readonly due: readonly number[];
+	/** Heaps set going, not yet gone (#1210). */
+	readonly heaps: readonly number[];
+	/** Its place in the sequence each fall is drawn from (breach/random `drawFrom`). */
+	readonly draws: number;
 }
+
+/** Every prop standing: a new run's. */
+export const WHOLE_STREET: BreakState = {
+	down: {},
+	wounds: {},
+	gone: {},
+	due: [],
+	heaps: [],
+	draws: 224
+};
 
 export interface BreakablesOptions {
 	readonly lowPower: boolean;
 	/** Shot trees fall and burn, and a missile sets the trees it fells alight (#480); `?treefire=off` is false. */
 	readonly treeFire?: boolean;
-	/**
-	 * Cars blown to rubble (#1044, the world's `gone`): nothing hits, runs
-	 * into or finishes them off any more. Read live; the run adds to it.
-	 */
-	readonly gone?: ReadonlySet<Placement> | null;
-	/**
-	 * Where a heap (#1210) goes once it breaks: the world's `gone`, so its box
-	 * leaves and render/city/props draws its heap in its place. Null, it is
-	 * only counted broken.
-	 */
-	readonly heapsGone?: Set<Placement> | null;
 }
 
 /** Where a round struck a tree, and which. */
@@ -388,20 +412,38 @@ export function reachOf(kind: BreakKind, cause: BreakCause, strength = 1): numbe
 	return lo + (hi - lo) * clamp01(strength);
 }
 
-/** The run's breakable props: what is broken, what is about to be, and how each is posed. */
+/** `o` without `ids`: `o` itself if it held none of them. */
+function without<T>(o: ByProp<T>, ids: Iterable<number>): ByProp<T> {
+	let out: Record<number, T> | null = null;
+	for (const id of ids) {
+		if (!(id in o)) continue;
+		out ??= { ...o };
+		delete out[id];
+	}
+	return out ?? o;
+}
+
+/**
+ * The street's breakable props: where they stand (made once), and the rules
+ * of what a hit breaks, over the run's plain record of them (`state`, #2425).
+ * Whoever steps a run sets `state` to that run's first and keeps what it is
+ * after; nothing of the run lives anywhere else in here.
+ */
 export class Breakables {
+	/** The run's record these rules read and replace. */
+	state: BreakState = WHOLE_STREET;
+	private readonly ids = new Map<Placement, number>();
 	private readonly grid = new Map<number, Placement[]>();
-	private readonly states = new Map<Placement, BrokenState>();
-	private live: Pending[] = [];
-	/** Props set going whose start the ear has not been told yet (#225). */
-	private unheard: Pending[] = [];
-	/** Props set burning whose fire the eye has not been told yet (#480). */
-	private unlit: Pending[] = [];
-	/** Rounds each standing tree has taken (#480). */
-	private readonly wounds = new Map<Placement, number>();
-	/** Fallen trees' boxes (#485), made once each comes to rest. */
-	private readonly lying = new Map<Placement, Box>();
-	private readonly random = seeded(224);
+	/** Fallen trees' boxes (#485), worked out once for each fall. */
+	private readonly lying = new WeakMap<BrokenState, Box>();
+	/** The trees down in the record last asked about (#485): looked for again only when it changes. */
+	private felled: { of: ByProp<BrokenState>; trees: [Placement, BrokenState][] } | null = null;
+	/** The next draw of the run's own sequence. */
+	private readonly random = (): number => {
+		const { value, next } = drawFrom(this.state.draws);
+		this.state = { ...this.state, draws: next };
+		return value;
+	};
 	private readonly perHit: number;
 	private readonly treeFire: boolean;
 	private readonly blastPerHit: number;
@@ -410,22 +452,16 @@ export class Breakables {
 	/** The lowest a car stands and the highest one reaches, metres: what a round must pass between to hit one (#479). */
 	private readonly cars: { bottom: number; top: number } | null;
 
-	private readonly gone: ReadonlySet<Placement> | null;
-	private readonly heapsGone: Set<Placement> | null;
-	/** Heaps set going, not yet gone (#1210): `stepHeaps` sends each when its break starts. */
-	private heapsDue: Placement[] = [];
 	/** Each heap's stack (#1210): what stands on one spot, a carton on a crate, breaks as one. */
 	private readonly stacks = new Map<Placement, Placement[]>();
-	/** Cars taken off the street whole, silently (#1129: the Destroid's hatch): out like `gone`, until reset. */
-	private readonly cleared = new Set<Placement>();
 
 	constructor(
-		placements: readonly Placement[],
-		{ lowPower, treeFire = true, gone = null, heapsGone = null }: BreakablesOptions
+		/** Every prop of the street, by id. */
+		readonly placements: readonly Placement[],
+		{ lowPower, treeFire = true }: BreakablesOptions
 	) {
 		this.treeFire = treeFire;
-		this.gone = gone;
-		this.heapsGone = heapsGone;
+		placements.forEach((p, i) => this.ids.set(p, i));
 		for (const stack of heapStacks(placements).values())
 			if (stack.length > 1) for (const p of stack) this.stacks.set(p, stack);
 		this.perHit = lowPower ? BREAKABLES.perHit.lowPower : BREAKABLES.perHit.desktop;
@@ -456,18 +492,28 @@ export class Breakables {
 		return (cx + 2048) * 4096 + (cz + 2048);
 	}
 
+	/** A prop's id: its place in `placements`; -1 for one of another street. */
+	idOf(p: Placement): number {
+		return this.ids.get(p) ?? -1;
+	}
+
 	/** Props broken, or about to break. */
 	get count(): number {
-		return this.states.size;
+		return Object.keys(this.state.down).length;
 	}
 
 	isBroken(p: Placement): boolean {
-		return this.states.has(p);
+		return this.stateOf(p) !== undefined;
 	}
 
 	/** The state of a broken prop, or undefined if it still stands. */
 	stateOf(p: Placement): BrokenState | undefined {
-		return this.states.get(p);
+		return this.state.down[this.idOf(p)];
+	}
+
+	/** Why a prop has left the street, or undefined while it is there. */
+	goneBy(p: Placement): GoneWhy | undefined {
+		return this.state.gone[this.idOf(p)];
 	}
 
 	/**
@@ -492,7 +538,7 @@ export class Breakables {
 				cz++
 			)
 				for (const p of this.grid.get(this.key(cx, cz)) ?? []) {
-					if (this.states.has(p) || this.out(p)) continue;
+					if (this.isBroken(p) || this.goneBy(p)) continue;
 					const kind = breakKindOf(p.item)!;
 					const own = reachOf(kind, cause, strength);
 					if (own <= 0) continue;
@@ -536,8 +582,8 @@ export class Breakables {
 			for (let cz = Math.floor(z0 / CELL); cz <= Math.floor(z1 / CELL); cz++)
 				for (const p of this.grid.get(this.key(cx, cz)) ?? []) {
 					if (
-						this.states.has(p) !== dented ||
-						this.out(p) ||
+						this.isBroken(p) !== dented ||
+						this.goneBy(p) ||
 						p.x < x0 ||
 						p.x > x1 ||
 						p.z < z0 ||
@@ -586,7 +632,7 @@ export class Breakables {
 	 * hit finishes off (#430).
 	 */
 	brokenCarsNear(at: Vec3, reach: number): Placement[] {
-		return this.states.size ? this.carsNear(at, reach, true) : [];
+		return this.carsNear(at, reach, true);
 	}
 
 	/**
@@ -601,7 +647,7 @@ export class Breakables {
 		for (let cx = Math.floor((at.x - pad) / CELL); cx <= Math.floor((at.x + pad) / CELL); cx++)
 			for (let cz = Math.floor((at.z - pad) / CELL); cz <= Math.floor((at.z + pad) / CELL); cz++)
 				for (const p of this.grid.get(this.key(cx, cz)) ?? []) {
-					if ((broken && !this.states.has(p)) || breakKindOf(p.item) !== 'car' || this.out(p))
+					if ((broken && !this.isBroken(p)) || breakKindOf(p.item) !== 'car' || this.goneBy(p))
 						continue;
 					const [w, h, d] = itemSize(p.item);
 					const edge = Math.min(w, d) * 0.5 * p.scale;
@@ -651,7 +697,7 @@ export class Breakables {
 					if (seen.has(key)) continue;
 					seen.add(key);
 					for (const p of this.grid.get(key) ?? []) {
-						if (breakKindOf(p.item) !== 'car' || this.out(p)) continue;
+						if (breakKindOf(p.item) !== 'car' || this.goneBy(p)) continue;
 						const enter = this.enters(p, from, to, pad);
 						if (enter !== null && (!best || enter < best.t)) best = { placement: p, t: enter };
 					}
@@ -674,7 +720,7 @@ export class Breakables {
 		const v = [vx * c - vz * s, to.y - from.y, vx * s + vz * c];
 		const lo = [-(w / 2) * p.scale - pad, -pad, -(d / 2) * p.scale - pad];
 		// A wreck sits down on its belly (#1335): as tall, its sink lower.
-		const sink = (this.states.get(p)?.sink ?? 0) * p.scale;
+		const sink = (this.stateOf(p)?.sink ?? 0) * p.scale;
 		const hi = [(w / 2) * p.scale + pad, h * p.scale - sink + pad, (d / 2) * p.scale + pad];
 		let near = 0,
 			far = 1;
@@ -697,23 +743,35 @@ export class Breakables {
 	 * from it, as a hit there would break it. False if it was already broken.
 	 */
 	knock(p: Placement, from: Vec3, now: number, burning = false): boolean {
-		if (this.states.has(p) || !breakKindOf(p.item)) return false;
-		this.set(p, this.stateFor(p, from, now, burning));
+		if (this.isBroken(p) || !breakKindOf(p.item)) return false;
+		this.set([[p, this.stateFor(p, from, now, burning)]]);
 		return true;
 	}
 
-	private set(placement: Placement, state: BrokenState): void {
-		this.states.set(placement, state);
-		if (state.kind === 'heap') {
-			this.heapsDue.push(placement);
+	/** Sets props going, in order: one new record for them all. */
+	private set(hits: readonly (readonly [Placement, BrokenState])[]): void {
+		const fresh = new Map<number, BrokenState>();
+		const heaps: number[] = [];
+		const add = (p: Placement, state: BrokenState) => {
+			const id = this.idOf(p);
+			const again = fresh.has(id);
+			fresh.set(id, state);
+			if (state.kind !== 'heap' || again) return;
+			heaps.push(id);
 			// What stands on it, or it on: one hit brings the stack down together.
-			for (const q of this.stacks.get(placement) ?? [])
-				if (!this.states.has(q) && !this.out(q)) this.set(q, { ...state });
-		}
-		this.wounds.delete(placement);
-		this.live.push({ placement, state });
-		this.unheard.push({ placement, state });
-		if (state.burning) this.unlit.push({ placement, state });
+			for (const q of this.stacks.get(p) ?? [])
+				if (!this.isBroken(q) && !fresh.has(this.idOf(q)) && !this.goneBy(q)) add(q, { ...state });
+		};
+		for (const [p, state] of hits) add(p, state);
+		if (!fresh.size) return;
+		const s = this.state;
+		this.state = {
+			...s,
+			down: { ...s.down, ...Object.fromEntries(fresh) },
+			wounds: without(s.wounds, fresh.keys()),
+			due: [...s.due, ...fresh.keys()],
+			heaps: heaps.length ? [...s.heaps, ...heaps] : s.heaps
+		};
 	}
 
 	/**
@@ -741,7 +799,7 @@ export class Breakables {
 		let best: { placement: Placement; t: number } | null = null;
 		for (const key of cells)
 			for (const p of this.grid.get(key) ?? []) {
-				if (this.states.has(p) || breakKindOf(p.item) !== 'tree') continue;
+				if (this.isBroken(p) || breakKindOf(p.item) !== 'tree') continue;
 				const [w, h, d] = itemSize(p.item);
 				const r = Math.max(TRUNK, Math.min(w, d) * 0.5 * TREE_HEALTH.girth) * p.scale;
 				// Where the line (in plan) first comes within r of the trunk's line.
@@ -774,10 +832,14 @@ export class Breakables {
 		if (!best) return null;
 		const p = best.placement;
 		const at = { x: from.x + dx * best.t, y: from.y + dy * best.t, z: from.z + dz * best.t };
-		const taken = (this.wounds.get(p) ?? 0) + 1;
+		const taken = this.woundsOf(p) + 1;
 		const felled = taken >= treeHealth(itemSize(p.item)[1] * p.scale);
-		if (felled) this.set(p, this.stateFor(p, from, now + Math.max(0, travelMs), true));
-		else this.wounds.set(p, taken);
+		if (felled) this.set([[p, this.stateFor(p, from, now + Math.max(0, travelMs), true)]]);
+		else
+			this.state = {
+				...this.state,
+				wounds: { ...this.state.wounds, [this.idOf(p)]: taken }
+			};
 		return { placement: p, t: best.t, at, felled };
 	}
 
@@ -787,10 +849,15 @@ export class Breakables {
 	 */
 	lyingNear(x: number, z: number, reach: number, now: number): Box[] {
 		const out: Box[] = [];
-		for (const [p, s] of this.states) {
-			if (s.kind !== 'tree' || now < s.at + s.durMs) continue;
-			let b = this.lying.get(p);
-			if (!b) this.lying.set(p, (b = lyingBox(p, s)));
+		if (this.felled?.of !== this.state.down)
+			this.felled = {
+				of: this.state.down,
+				trees: [...this.broken()].filter(([, s]) => s.kind === 'tree')
+			};
+		for (const [p, s] of this.felled.trees) {
+			if (now < s.at + s.durMs) continue;
+			let b = this.lying.get(s);
+			if (!b) this.lying.set(s, (b = lyingBox(p, s)));
 			const span = Math.hypot(b.half.x, b.half.z) + reach;
 			if (Math.abs(b.center.x - x) <= span && Math.abs(b.center.z - z) <= span) out.push(b);
 		}
@@ -799,7 +866,7 @@ export class Breakables {
 
 	/** Rounds a standing tree has taken (#480). */
 	woundsOf(p: Placement): number {
-		return this.wounds.get(p) ?? 0;
+		return this.state.wounds[this.idOf(p)] ?? 0;
 	}
 
 	/**
@@ -807,11 +874,11 @@ export class Breakables {
 	 * rippling outward from `now + delayMs`. Returns how many it set going.
 	 */
 	hit(cause: BreakCause, at: Vec3, now: number, strength = 1, delayMs = 0): number {
-		let n = 0;
+		const broke: [Placement, BrokenState][] = [];
 		let last = -Infinity;
 		const most = cause === 'dumbfire' ? this.blastPerHit : this.perHit;
 		for (const { placement, distance } of this.near(cause, at, strength)) {
-			if (n >= most) break;
+			if (broke.length >= most) break;
 			const jitter = this.random() * BREAKABLES.jitterMs;
 			// Never sooner than the one before it: nearest first, always.
 			const start = Math.max(
@@ -824,10 +891,10 @@ export class Breakables {
 				this.treeFire &&
 				(cause === 'missile' || cause === 'dumbfire') &&
 				breakKindOf(placement.item) === 'tree';
-			this.set(placement, this.stateFor(placement, at, start, burning));
-			n++;
+			broke.push([placement, this.stateFor(placement, at, start, burning)]);
 		}
-		return n;
+		this.set(broke);
+		return broke.length;
 	}
 
 	private stateFor(p: Placement, at: Vec3, start: number, burning = false): BrokenState {
@@ -879,35 +946,128 @@ export class Breakables {
 
 	/**
 	 * The props that have started to break since the last call, once each, in
-	 * the order they started: what the ear is told (#225).
+	 * the order they started: what the step says broke (#225).
 	 */
 	started(now: number): { placement: Placement; kind: BreakKind }[] {
-		if (!this.unheard.length) return [];
-		const due: Pending[] = [];
-		const keep: Pending[] = [];
-		for (const p of this.unheard) (now >= p.state.at ? due : keep).push(p);
-		this.unheard = keep;
-		return due
-			.sort((a, b) => a.state.at - b.state.at)
-			.map((p) => ({ placement: p.placement, kind: p.state.kind }));
+		const { down, due } = this.state;
+		if (!due.length) return [];
+		const [went, keep] = split(due, (id) => now >= down[id]!.at);
+		if (went.length) this.state = { ...this.state, due: keep };
+		return went
+			.sort((a, b) => down[a]!.at - down[b]!.at)
+			.map((id) => ({ placement: this.placements[id]!, kind: down[id]!.kind }));
+	}
+
+	/** Every broken prop and its state. */
+	*broken(): IterableIterator<[Placement, BrokenState]> {
+		for (const [id, s] of Object.entries(this.state.down)) yield [this.placements[Number(id)]!, s];
+	}
+
+	/** Every prop set burning, and its state (#480): the charring is a function of the clock. */
+	*burning(): IterableIterator<[Placement, BrokenState]> {
+		for (const entry of this.broken()) if (entry[1].burning) yield entry;
+	}
+
+	/**
+	 * Every fixed step (#1210): the heaps whose break starts by `now` leave
+	 * the street for their heaps (`gone`), once each, in the order they were
+	 * hit: what the props draw again.
+	 */
+	stepHeaps(now: number): Placement[] {
+		const { down, heaps } = this.state;
+		if (!heaps.length) return [];
+		const [went, keep] = split(heaps, (id) => now >= down[id]!.at);
+		if (!went.length) return [];
+		this.state = { ...this.state, heaps: keep, gone: this.withGone(went, 'heap') };
+		return went.map((id) => this.placements[id]!);
+	}
+
+	private withGone(ids: readonly number[], why: GoneWhy): ByProp<GoneWhy> {
+		return { ...this.state.gone, ...Object.fromEntries(ids.map((id) => [id, why])) };
+	}
+
+	/** Car `p` blown to rubble (#1044): it leaves the street, box and all. */
+	blow(p: Placement): void {
+		this.state = { ...this.state, gone: this.withGone([this.idOf(p)], 'blown') };
+	}
+
+	/**
+	 * Takes cars off the street whole (#1129): nothing hits, runs into or
+	 * finishes them off from now on, and whatever each was doing stops where it
+	 * is. Not a break: nothing is heard or counted.
+	 */
+	clear(ps: readonly Placement[]): void {
+		const ids = ps.map((p) => this.idOf(p));
+		const s = this.state;
+		this.state = {
+			...s,
+			gone: this.withGone(ids, 'cleared'),
+			down: without(s.down, ids),
+			due: s.due.filter((id) => !ids.includes(id))
+		};
+	}
+
+	/** Whether car `p` was taken off the street (`clear`) this run. */
+	isCleared(p: Placement): boolean {
+		return this.goneBy(p) === 'cleared';
+	}
+
+	/** A new run: every prop standing again. */
+	reset(): void {
+		this.state = WHOLE_STREET;
+	}
+}
+
+/** `ids` in two: those that `went`, and the rest, each in order. */
+function split(ids: readonly number[], went: (id: number) => boolean): [number[], number[]] {
+	const out: [number[], number[]] = [[], []];
+	for (const id of ids) out[went(id) ? 0 : 1].push(id);
+	return out;
+}
+
+/** A broken prop to draw: which, and its state. */
+interface Moving {
+	readonly id: number;
+	readonly placement: Placement;
+	readonly state: BrokenState;
+}
+
+/**
+ * What of the broken street a view must draw again (#224), and the trees that
+ * have caught fire since it last looked (#480): read off the run's record,
+ * which it is shown (`see`) and never writes.
+ */
+export class BreakMotion {
+	private live: Moving[] = [];
+	private unlit: Moving[] = [];
+	private seen: ByProp<BrokenState> = WHOLE_STREET.down;
+
+	constructor(private readonly placements: readonly Placement[]) {}
+
+	/** Shown the run's broken props: the ones new since the last look are to move, and burn. */
+	see(down: ByProp<BrokenState>): void {
+		if (down === this.seen) return;
+		for (const [key, state] of Object.entries(down)) {
+			const id = Number(key);
+			if (this.seen[id]?.at === state.at) continue;
+			const moving = { id, placement: this.placements[id]!, state };
+			this.live.push(moving);
+			if (state.burning) this.unlit.push(moving);
+		}
+		// A car taken away whole (#1129) stops where it is.
+		this.live = this.live.filter((m) => down[m.id]?.at === m.state.at);
+		this.seen = down;
 	}
 
 	/**
 	 * The trees whose fire starts by `now` and the eye has not been told of,
 	 * once each, in the order they caught (#480).
 	 */
-	ignited(now: number): { placement: Placement; state: BrokenState }[] {
+	ignited(now: number): Moving[] {
 		if (!this.unlit.length) return [];
-		const due: Pending[] = [];
-		const keep: Pending[] = [];
-		for (const p of this.unlit) (now >= p.state.at ? due : keep).push(p);
-		this.unlit = keep;
+		const due = this.unlit.filter((p) => now >= p.state.at);
+		if (due.length) this.unlit = this.unlit.filter((p) => now < p.state.at);
 		return due.sort((a, b) => a.state.at - b.state.at);
-	}
-
-	/** Every prop set burning, and its state (#480): the charring is a function of the clock. */
-	*burning(): IterableIterator<[Placement, BrokenState]> {
-		for (const entry of this.states) if (entry[1].burning) yield entry;
 	}
 
 	/**
@@ -918,7 +1078,7 @@ export class Breakables {
 	moving(now: number): Set<ItemRef> {
 		const items = new Set<ItemRef>();
 		if (!this.live.length) return items;
-		const keep: Pending[] = [];
+		const keep: Moving[] = [];
 		for (const p of this.live) {
 			if (now < p.state.at) {
 				keep.push(p);
@@ -931,53 +1091,11 @@ export class Breakables {
 		return items;
 	}
 
-	/**
-	 * Every fixed step (#1210): the heaps whose break starts by `now` leave
-	 * the street for their heaps (`heapsGone`), once each, in the order they
-	 * started: what the props draw again.
-	 */
-	stepHeaps(now: number): Placement[] {
-		if (!this.heapsDue.length) return [];
-		const due: Placement[] = [];
-		const keep: Placement[] = [];
-		for (const p of this.heapsDue) (now >= this.states.get(p)!.at ? due : keep).push(p);
-		this.heapsDue = keep;
-		for (const p of due) this.heapsGone?.add(p);
-		return due;
-	}
-
-	/** Whether car `p` has left the street: blown to rubble (`gone`) or cleared. */
-	private out(p: Placement): boolean {
-		return this.cleared.has(p) || !!this.gone?.has(p);
-	}
-
-	/**
-	 * Takes car `p` off the street whole (#1129): nothing hits, runs into or
-	 * finishes it off from now on, and whatever it was doing stops where it is.
-	 * Not a break: nothing is heard or counted.
-	 */
-	clear(p: Placement): void {
-		this.cleared.add(p);
-		this.states.delete(p);
-		this.live = this.live.filter((q) => q.placement !== p);
-		this.unheard = this.unheard.filter((q) => q.placement !== p);
-	}
-
-	/** Whether car `p` was taken off the street (`clear`) this run. */
-	isCleared(p: Placement): boolean {
-		return this.cleared.has(p);
-	}
-
-	/** A new run: every prop standing again. */
+	/** A new run: nothing moves, nothing burns. */
 	reset(): void {
-		this.cleared.clear();
-		this.states.clear();
-		this.wounds.clear();
-		this.lying.clear();
-		this.heapsDue = [];
 		this.live = [];
-		this.unheard = [];
 		this.unlit = [];
+		this.seen = WHOLE_STREET.down;
 	}
 }
 
@@ -1060,6 +1178,20 @@ export function squash(u: number): number {
 }
 
 /**
+ * How far crushed car `s` has settled at `now` (#1335), at `scale`: a wreck
+ * keeps its shape, and its wheels gone it sinks onto its belly, lopsided. The
+ * roll and pitch are in the car's own frame, before its yaw.
+ */
+export function carSettle(
+	s: Pick<BrokenState, 'at' | 'durMs' | 'sink' | 'roll' | 'pitch'>,
+	now: number,
+	scale = 1
+): { roll: number; pitch: number; lift: number } {
+	const k = clamp01(squash((now - s.at) / s.durMs));
+	return { roll: s.roll * k, pitch: s.pitch * k, lift: -s.sink * scale * k };
+}
+
+/**
  * Writes the instance matrix of broken prop `p` at `now` into `out` slot `at`
  * (row-major, as kitView.instanceMatrix: a row is where a local axis goes), and
  * returns whether it did: false while the prop still stands.
@@ -1081,15 +1213,11 @@ export function writeBroken(
 	];
 	let lift: number;
 	if (s.kind === 'car') {
-		// A wreck keeps its shape (#1335): its wheels gone, it sinks onto its belly.
-		const k = squash(u);
-		lift = -s.sink * p.scale * clamp01(k);
-		// Roll and pitch, in the car's own frame, before its yaw.
-		const roll = s.roll * clamp01(k),
-			pitch = s.pitch * clamp01(k);
+		const down = carSettle(s, now, p.scale);
+		lift = down.lift;
 		for (let i = 0; i < 3; i++) {
-			let v = turn(e[i]!, [0, 0, 1], roll);
-			v = turn(v, [1, 0, 0], pitch);
+			let v = turn(e[i]!, [0, 0, 1], down.roll);
+			v = turn(v, [1, 0, 0], down.pitch);
 			e[i] = v;
 		}
 	} else {

@@ -27,7 +27,8 @@ import { fingerprint } from './world/fingerprint';
 import { buildCityRules } from './net/cityRules';
 import { buildSpaceRules, cityRulesData, spaceRulesData, type GuardianCode } from './net/rules';
 import { startRun, type RunStart } from './net/start';
-import { stepRun, type Run, type RunInput, type RunRules } from './run';
+import { createWorld, seatOf, SOLO, stepSeat } from './players/world';
+import type { Run, RunInput, RunRules } from './run';
 import { rotateVector, sub, type Vec3, type Quat } from './math';
 import type { Lead } from './guide/lead';
 
@@ -92,7 +93,26 @@ export function goldenView(run: Run) {
 		hangar: run.hangar ? JSON.parse(JSON.stringify(run.hangar)) : null,
 		hand: run.hand ? JSON.parse(JSON.stringify(run.hand)) : null,
 		spacy: run.spacy ? JSON.parse(JSON.stringify(run.spacy)) : null,
-		supplies: run.supplies?.length ?? null
+		supplies: run.supplies?.length ?? null,
+		// The street's breakables (#2425): what is down, and what has left it. A city run's only.
+		...(run.street
+			? { street: { down: Object.keys(run.street.breaks.down), gone: run.street.breaks.gone } }
+			: {}),
+		// The buildings that come down (#2425): each one hurt, how badly, and what lies on the rubble.
+		...(run.ruins
+			? {
+					ruins: {
+						hurt: Object.entries(run.ruins.buildings.hurt).map(([id, h]) => [
+							Number(id),
+							r3(h.hp),
+							h.level,
+							h.fallAt !== undefined
+						]),
+						torn: run.ruins.tears.torn,
+						thrown: run.ruins.thrown.map((p) => p.id)
+					}
+				}
+			: {})
 	};
 }
 
@@ -366,7 +386,9 @@ export function rulesOf(script: Script): RunRules {
 /** Plays `script` for `ticks` (its own by default): the hashes at each `EVERY` and at the end, and every run seen. */
 export function play(script: Script, ticks = script.ticks) {
 	const rules = rulesOf(script);
-	let run = startRun(rules, script.start);
+	// Through the world the server keeps (#2427), split and joined again every tick.
+	let world = createWorld(startRun(rules, script.start));
+	let run = seatOf(world, SOLO);
 	let seed = SEED;
 	for (const c of script.name) seed = Math.imul(seed ^ c.charCodeAt(0), 0x01000193) >>> 0;
 	const d = device(seed, script.player, () => run);
@@ -374,7 +396,8 @@ export function play(script: Script, ticks = script.ticks) {
 	const seen: Run[] = [run];
 	for (let t = 1; t <= ticks; t++) {
 		d.beat(t);
-		run = stepRun(run, d.input, rules).run;
+		world = stepSeat(world, SOLO, d.input, rules).world;
+		run = seatOf(world, SOLO);
 		seen.push(run);
 		if (t % EVERY === 0 || t === FAST_TICKS || t === ticks) hashes[t] = goldenHash(run);
 	}

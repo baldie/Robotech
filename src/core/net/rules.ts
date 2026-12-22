@@ -15,7 +15,7 @@
 import { createArcadeModel } from '../flight/arcade';
 import { defaultTuning, type FlightTuning } from '../flight/model';
 import { createGraze, defaultGrazeTuning, type GrazeTuning } from '../collision/graze';
-import { hullProxies } from '../collision/sdf1b';
+import { spaceHull } from '../deckGear';
 import { pickFighterShape } from '../collision/fighterShape';
 import {
 	defaultShieldTuning,
@@ -99,7 +99,7 @@ export interface GuardianCode {
 /** The space run's rules, from their data alone (and Guardian's code, where it is loaded). */
 export function buildSpaceRules(data: SpaceRulesData, code: GuardianCode | null): RunRules {
 	const { search } = data;
-	const hull = hullProxies();
+	const hull = spaceHull();
 	// Transforming in space (#905): Guardian and Battloid with no gravity and no
 	// ground, their own gun and aim; `?spacetransform=off` has none. It rides on
 	// the city's Guardian tuning, and a page that opens in the city has none.
@@ -113,6 +113,8 @@ export function buildSpaceRules(data: SpaceRulesData, code: GuardianCode | null)
 			sealed: createGraze(hull.sealed, data.graze),
 			open: createGraze(hull.open, data.graze)
 		},
+		// The wreckage out of the breach is solid (#2456).
+		wreck: true,
 		flight: data.flight,
 		graze: data.graze,
 		// The fighter in its own shape (#721); `?fighterbox=old`, the 7 m sphere again.

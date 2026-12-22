@@ -27,6 +27,7 @@ import {
 import { rubbleFor, rubbleGeometry } from '../../core/city/carRubble';
 import { brokenHeaps } from '../../core/city/breakables';
 import { isStreetLamp } from '../../core/city/blackout';
+import { isSignal } from '../../core/city/signals';
 import { isCarItem } from '../../core/city/carPaint';
 import { WORLD_GROUP } from '../groups';
 import { CITY_PROPS_SETTLED, type SettledTarget } from '../settle';
@@ -43,6 +44,7 @@ import {
 } from './kitView';
 import { lampGeometry, lampHeadGeometry } from './build';
 import type { ItemRef } from '../../core/city/kits';
+import { createLampPools } from './lampPools';
 import type { CityLook } from './looks';
 
 export interface CityProps {
@@ -111,10 +113,16 @@ export function createCityProps(
 		lowPower,
 		look,
 		extra = [],
-		dressing = dressCity(layout, { lowPower })
+		dressing = dressCity(layout, { lowPower }),
+		signals = false
 	}: {
 		lowPower: boolean;
 		look: CityLook;
+		/**
+		 * Signals still running (#2406, the Options toggle): the traffic signals
+		 * take the char channel too, for their lens's aspect (core/city/signals).
+		 */
+		signals?: boolean;
 		/** Placed beside the dressing: the evacuation's jam cars (#336), the checkpoints (#1211). */
 		extra?: readonly Placement[];
 		/**
@@ -159,6 +167,19 @@ export function createCityProps(
 	let charrer: Charrer | null = null;
 	let hazard: Hazard | null = null;
 	let nudge: Nudge | null = null;
+	// City lights (#2443): the light under each lamp, out when the lamp is broken or its power cut.
+	const scratch = new Float32Array(16);
+	const pools = look.lights?.pool
+		? createLampPools(
+				scene,
+				layout,
+				placements.filter((p) => isStreetLamp(p.item)),
+				look,
+				look.lights.pool,
+				(p) => !hider(p) && (charrer?.(p) ?? 0) > -0.5 && !poser?.(p, scratch, 0)
+			)
+		: null;
+	if (pools) pools.mesh.parent = root;
 	const gathered = new Vector3(Infinity, 0, 0);
 	let observer: ReturnType<typeof scene.onBeforeRenderObservable.add> | null = null;
 	let disposed = false;
@@ -189,7 +210,9 @@ export function createCityProps(
 					standIns: (item) => standInsOf(item, lowPower),
 					// Trees burn (#480); a street lamp's power is cut (#1055, the same channel below zero);
 					// a car is wrecked (#1335, the same channel: its char, its wheels and glass).
-					charrable: (item) => isTreeItem(item) || isStreetLamp(item) || isCarItem(item)
+					// A traffic signal's lens (#2406, the same channel below -1), with its toggle on.
+					charrable: (item) =>
+						isTreeItem(item) || isStreetLamp(item) || isCarItem(item) || (signals && isSignal(item))
 				}
 			);
 			set.setPoser(posing());
@@ -253,6 +276,7 @@ export function createCityProps(
 			return car.item.startsWith('rivercars/') && isCar(car.item) ? rubbleFor(car.x, car.z) : null;
 		},
 		refresh(items) {
+			if (pools && [...items].some(isStreetLamp)) pools.update();
 			if (set && Number.isFinite(gathered.x)) set.updateFixed(gathered, items);
 		},
 		holdSettle(load) {
@@ -262,6 +286,7 @@ export function createCityProps(
 			disposed = true;
 			if (observer) scene.onBeforeRenderObservable.remove(observer);
 			set?.dispose();
+			pools?.dispose();
 			root.dispose();
 		}
 	};

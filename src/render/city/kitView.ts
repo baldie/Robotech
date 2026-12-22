@@ -25,7 +25,15 @@ import type { Scene } from '@babylonjs/core/scene';
 import '@babylonjs/core/Shaders/ShadersInclude/instancesDeclaration';
 import '@babylonjs/core/Shaders/ShadersInclude/instancesVertex';
 import '@babylonjs/loaders/glTF/2.0/index.js';
-import { carTint, isPaintedItem, paintTags } from '../../core/city/carPaint';
+import {
+	carTint,
+	isCarItem,
+	isPaintedItem,
+	paintTags,
+	roofTop,
+	roofVertices
+} from '../../core/city/carPaint';
+import { isStreetLamp } from '../../core/city/blackout';
 import type { Placement } from '../../core/city/dressing';
 import {
 	kitOverlay,
@@ -248,6 +256,8 @@ async function buildKit(scene: Scene, id: KitId): Promise<KitItems> {
 		);
 		const parts: { mesh: Mesh; map: BaseTexture; glass?: boolean }[] = [];
 		const drawn: { positions: Float32Array; indices: ArrayLike<number> }[] = [];
+		// A car's paint parts, for its roof (#2478): found once all are read.
+		const painted: { mesh: Mesh; positions: Float32Array; tags: Float32Array }[] = [];
 		let triangles = 0;
 		// A pre-built model's seat on the pavement, in the frame it is drawn in (x negated).
 		const seatAt = seatPlaneOf(`${id}/${node.name}`);
@@ -275,6 +285,7 @@ async function buildKit(scene: Scene, id: KitId): Promise<KitItems> {
 				paintTags(ref, g.colors, g.uv2, verts, g.positions) ??
 				(isPaintedItem(ref) ? new Float32Array(verts) : null);
 			if (paint) mesh.setVerticesData('paint', paint, false, 1);
+			if (paint && isCarItem(ref)) painted.push({ mesh, positions: g.positions, tags: paint });
 			mesh.setEnabled(false);
 			mesh.isPickable = false;
 			const albedo = (prim.material as { albedoTexture?: BaseTexture | null } | null)
@@ -284,6 +295,13 @@ async function buildKit(scene: Scene, id: KitId): Promise<KitItems> {
 			parts.push(isGlassPart(g.uv2, verts) ? { mesh, map, glass: true } : { mesh, map });
 			triangles += g.indices.length / 3;
 		});
+		if (painted.length) {
+			// A far hull (two boxes) paints only its low body box, so it has no roof to find: no glint (#2478).
+			const far = node.name.endsWith('.far');
+			const top = far ? Infinity : roofTop(painted);
+			for (const p of painted)
+				p.mesh.setVerticesData('roof', roofVertices(p.positions, p.tags, top), false, 1);
+		}
 		if (parts.length)
 			items.set(`${id}/${node.name}`, { parts, triangles, rests: restsFlat(drawn) });
 	}
@@ -315,7 +333,9 @@ export function propMaterial(
 	slotTint = false,
 	shaded = false,
 	charred = false,
-	glass = false
+	glass = false,
+	carRoof = false,
+	warmLamp = false
 ): ShaderMaterial {
 	const rig = shaded ? rigOf(scene) : null;
 	const mode = rig?.mode ?? 'off';
@@ -333,6 +353,7 @@ export function propMaterial(
 				'color',
 				'bary',
 				...(slotTint ? ['paint', 'tint'] : []),
+				...(carRoof ? ['roof'] : []),
 				...(charred ? ['burnt'] : [])
 			],
 			defines: [
@@ -340,8 +361,12 @@ export function propMaterial(
 				...(slotTint ? ['#define SLOT_TINT'] : []),
 				...(charred ? ['#define CHAR'] : []),
 				...(glass ? ['#define GLASS'] : []),
+				// A car's up-facing paint glints (#2415); other tinted kits (building trim) never.
+				...(carRoof ? ['#define CAR_ROOF'] : []),
 				// City outlines and Glass and metal glints (#2249).
-				...sheenDefines(look)
+				...sheenDefines(look),
+				// City lights (#2443): a street lamp's head burns warm.
+				...(warmLamp ? ['#define WARM_LAMP'] : [])
 			],
 			uniforms: [
 				'world',
@@ -596,7 +621,9 @@ export class InstanceSet {
 					!!options.shaded,
 					!!chars,
 					!!glass,
-					OVERLAY_OF[kitOverlay(drawn) ?? (source.rests ? 'flat' : 'none')]
+					isCarItem(drawn),
+					OVERLAY_OF[kitOverlay(drawn) ?? (source.rests ? 'flat' : 'none')],
+					!!options.look.lights && isStreetLamp(item)
 				);
 				this.materials.add(material);
 				m.material = material;
@@ -899,11 +926,13 @@ function sharedMaterial(
 	shaded: boolean,
 	charred: boolean,
 	glass: boolean,
-	overlay: OverlayKind | null = null
+	carRoof: boolean,
+	overlay: OverlayKind | null = null,
+	warmLamp = false
 ): ShaderMaterial {
 	let lookId = lookIds.get(look);
 	if (lookId === undefined) lookIds.set(look, (lookId = nextLook++));
-	const key = `${map.uniqueId}|${lookId}|${reach}|${near}|${+slotTint}|${+shaded}|${+charred}|${+glass}|${overlay ?? ''}`;
+	const key = `${map.uniqueId}|${lookId}|${reach}|${near}|${+slotTint}|${+shaded}|${+charred}|${+glass}|${+carRoof}|${overlay ?? ''}|${+warmLamp}`;
 	let byKey = sharedMaterials.get(scene);
 	if (!byKey) sharedMaterials.set(scene, (byKey = new Map()));
 	let shared = byKey.get(key);
@@ -918,7 +947,9 @@ function sharedMaterial(
 			slotTint,
 			shaded,
 			charred,
-			glass
+			glass,
+			carRoof,
+			warmLamp
 		);
 		// Floor tiles and paper-thin pieces in front of what they lie on, at any range (#1515).
 		if (overlay) coplanar(material, overlay);

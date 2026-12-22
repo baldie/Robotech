@@ -8,6 +8,11 @@ import { evacuate } from '../../core/city/evacuation';
 import { cityLayout } from '../../core/city/simCity';
 import { TOWER_IDS } from '../../core/city/kits';
 import { macrossCity } from '../../core/city/levels';
+import { breakKindOf } from '../../core/city/breakables';
+import { carsOnFire } from '../../core/city/street';
+import { ALL_STAND } from '../../core/city/ruin';
+import { NO_TEARS } from '../../core/city/reliefRuin';
+import { buildSpaceRules, cityRulesData, spaceRulesData } from '../../core/net/rules';
 import { loadCityBiome } from './biome';
 
 // Every test loads city 3, and the layout takes a second or more to make: make it
@@ -44,6 +49,27 @@ describe('loadCityBiome', () => {
 		expect(city.proxies).toEqual(cityProxies(layout, jam));
 		// No inside is built unless asked for (#217).
 		expect(city.interior).toBeNull();
+	});
+
+	it('steps the very buildings its foot world stands on, whatever query the rules come with (#2425)', () => {
+		const scene = new Scene(new NullEngine());
+		// A joined world's city is built with the join's query, its rules with the page's own.
+		const city = loadCityBiome(scene, '?cityseed=3&joined=1', {
+			lowPower: true,
+			graze: defaultGrazeTuning
+		});
+		const data = cityRulesData('?cityseed=3', { seed: 3, lowPower: true, arrival: false });
+		const rules = city.rules(data, null, buildSpaceRules(spaceRulesData('?cityseed=3'), null));
+		const id = city.layout.buildings.findIndex((b) => !b.depot);
+		const fell = { hp: 0, level: 4, rumbleAt: 0, fallAt: 4, settled: true as const, hits: [] };
+		const insides = city.foot!.world.interiors;
+		rules.ruins!.stand(
+			{ buildings: { ...ALL_STAND, hurt: { [id]: fell } }, tears: NO_TEARS, thrown: [] },
+			60_000
+		);
+		expect(insides.isClosed(id)).toBe(true);
+		rules.ruins!.stand(undefined, 0);
+		expect(insides.isClosed(id)).toBe(false);
 	});
 
 	it('builds one building inside, and only that one, for ?interior=, once its code has loaded', async () => {
@@ -123,14 +149,20 @@ describe('loadCityBiome', () => {
 		const fires = scene.meshes.find((m) => m.name === 'Car fires')!;
 		expect(fires.isVisible).toBe(false);
 		expect(city.view.meshes.includes(fires as never)).toBe(true);
-		expect(city.breakables!.stats()).toEqual({ broken: 0, moving: 0, burning: 0 });
+		// Broken as it loads: only the cars the evacuation left on fire (#2486).
+		const alight = carsOnFire(city.sim.evacuation).length;
+		expect(city.breakables!.stats()).toEqual({ broken: alight, moving: 0, burning: 0 });
 		const smoke = scene.meshes.find((m) => m.name === 'Burning trees')!;
 		expect(smoke.isVisible).toBe(false);
-		city.breakables!.step(16);
-		city.breakables!.frame();
-		expect(city.breakables!.hit('stomp', { x: 0, y: 0, z: 0 })).toBeGreaterThanOrEqual(0);
-		city.breakables!.reset();
-		expect(city.breakables!.stats().broken).toBe(0);
+		// Core's street breaks (#2425), and the kit draws what it says; the ids are the props' own.
+		const { street, breakables } = city;
+		const lamp = street!.placements.find((p) => p.item.includes('lamp'))!;
+		expect(street!.hit('stomp', lamp)).toBeGreaterThan(0);
+		breakables!.step(street!.state, street!.tick(1000), 1000);
+		breakables!.frame();
+		expect(breakables!.stats().broken).toBeGreaterThan(alight);
+		breakables!.reset();
+		expect(city.breakables!.stats().broken).toBe(alight);
 		// `?treefire=off` (#480, debug): no burning trees' mesh (the car fires' and the
 		// tailpipe's and the damaged cars' smoke stay), nothing burns.
 		const count = scene.meshes.length;
@@ -150,8 +182,11 @@ describe('loadCityBiome', () => {
 			graze: defaultGrazeTuning
 		});
 		expect(scene.meshes.some((m) => m.name === 'Car fires')).toBe(false);
-		city.breakables!.shoot({ x: 0, y: 30, z: 0 }, { x: 0, y: -1, z: 0 });
-		city.breakables!.step(16);
+		const car = city.street!.placements.find((p) => breakKindOf(p.item) === 'car')!;
+		for (let i = 0; i < 40; i++) city.street!.shoot({ ...car, y: 30 }, { ...car, y: -1 });
+		const said = city.street!.tick(1000);
+		expect(said.rang).toBeUndefined();
+		city.breakables!.step(city.street!.state, said, 1000);
 		city.breakables!.frame();
 		expect(city.breakables!.wrecks).toBe(0);
 	});

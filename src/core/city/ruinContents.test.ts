@@ -60,7 +60,7 @@ describe('a fallen building’s protoculture (#531)', () => {
 		}
 	});
 
-	it('is picked up off the pile, and is gone with the run', () => {
+	it('is shown on the pile as the run has it (#2425), and is gone with the run', () => {
 		const world = {
 			at: () => [] as number[],
 			interior: (id: number) => interiorFor(layout, id),
@@ -69,16 +69,14 @@ describe('a fallen building’s protoculture (#531)', () => {
 		const p = createProtoculture(world);
 		const id = hiding[0]!;
 		const [first] = scatterPickups(layout, id, rubbleShape(layout, id), own(id)) as [Pickup];
-		p.scatter([first]);
-		p.scatter([first]);
+		p.mirror([], [first]);
 		expect(p.loose(first.x + 30, first.z, 40)).toEqual([first]);
 		expect(p.loose(first.x + 50, first.z, 40)).toEqual([]);
-		// Not from under it, nor from a step off.
-		expect(p.step(first.x, first.y - 3, first.z)).toEqual([]);
-		expect(p.step(first.x + 2, first.y, first.z)).toEqual([]);
-		expect(p.step(first.x + 0.5, first.y, first.z).map((q) => q.id)).toEqual([first.id]);
+		// Picked up (the run's, mirrored for the views): gone from the rubble.
+		p.mirror([first.id], [first]);
 		expect(p.collected.has(first.id)).toBe(true);
 		expect(p.loose(first.x, first.z, 40)).toEqual([]);
+		p.mirror([], [first]);
 		p.reset();
 		expect(p.loose(first.x, first.z, 40)).toEqual([]);
 	});
@@ -90,29 +88,26 @@ describe('a fallen building’s protoculture (#531)', () => {
 			interior: (id: number) => interiorFor(city, id),
 			layout: city
 		};
-		for (const warmFirst of [false, true]) {
-			const p = createProtoculture(world, { windows: true });
-			const doll = p.windows()[0]!;
-			const id = doll.building;
-			// Never walked into (only the roll's guess), or its pickups placed on foot.
-			if (warmFirst) p.in(id);
-			expect(p.known(id) === null).toBe(!warmFirst);
-			const shape = rubbleShape(city, id);
-			const own = ruinPickups(city, id, p);
-			expect(own.map((q) => q.id)).toContain(doll.id);
-			p.scatter(scatterPickups(city, id, shape, own));
-			const thrown = p.loose(doll.x, doll.z, 200).find((q) => q.id === doll.id);
-			expect(thrown).toBeDefined();
-			const f = footprintOf(city.buildings[id]!);
-			expect(thrown!.x).toBeGreaterThan(f.x0);
-			expect(thrown!.x).toBeLessThan(f.x1);
-			expect(thrown!.z).toBeGreaterThan(f.z0);
-			expect(thrown!.z).toBeLessThan(f.z1);
-			expect(thrown!.y).toBe(pileTop(terraceBoxes(shape), shape.ground, thrown!.x, thrown!.z));
-			// Taken already: not thrown again.
-			p.take(doll.id);
-			expect(ruinPickups(city, id, p).map((q) => q.id)).not.toContain(doll.id);
-		}
+		const none = new Set<string>();
+		const p = createProtoculture(world, { windows: true });
+		const doll = p.windows()[0]!;
+		const id = doll.building;
+		const shape = rubbleShape(city, id);
+		const kept = ruinPickups(city, id, p, none);
+		expect(kept.map((q) => q.id)).toContain(doll.id);
+		// Its pickups placed since by a pilot walking in: the same ones lie on the pile.
+		p.in(id);
+		expect(ruinPickups(city, id, p, none)).toEqual(kept);
+		const thrown = scatterPickups(city, id, shape, kept).find((q) => q.id === doll.id);
+		expect(thrown).toBeDefined();
+		const f = footprintOf(city.buildings[id]!);
+		expect(thrown!.x).toBeGreaterThan(f.x0);
+		expect(thrown!.x).toBeLessThan(f.x1);
+		expect(thrown!.z).toBeGreaterThan(f.z0);
+		expect(thrown!.z).toBeLessThan(f.z1);
+		expect(thrown!.y).toBe(pileTop(terraceBoxes(shape), shape.ground, thrown!.x, thrown!.z));
+		// Taken already: not thrown again.
+		expect(ruinPickups(city, id, p, new Set([doll.id])).map((q) => q.id)).not.toContain(doll.id);
 		// With the dolls off, the same as before: the roll's guess.
 		const off = createProtoculture({
 			at: () => [] as number[],
@@ -120,8 +115,16 @@ describe('a fallen building’s protoculture (#531)', () => {
 			layout
 		});
 		expect(off.windows()).toEqual([]);
+		const plain = hiding[0]!;
+		expect(ruinPickups(layout, plain, off, none)).toEqual(own(plain));
+	});
+
+	it('never throws out more than are left, whatever floor one was taken from (#2425)', () => {
 		const id = hiding[0]!;
-		expect(ruinPickups(layout, id, off)).toEqual(own(id));
+		const off = { windows: () => [], roofs: () => [] };
+		// A floor the guess did not name (the one it did had no clear spot): it still counts as taken.
+		const taken = new Set([`${id}.99`]);
+		expect(ruinPickups(layout, id, off, taken)).toHaveLength(own(id).length - 1);
 	});
 
 	it('is not found by the radar under the rubble: a fallen building is closed to the foot world', () => {

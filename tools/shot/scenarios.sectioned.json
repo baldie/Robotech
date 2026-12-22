@@ -332,6 +332,11 @@
 					"Tab",
 					"Tab",
 					"Tab",
+					"Tab",
+					"Tab",
+					"Tab",
+					"Tab",
+					"Tab",
 					"Tab"
 				]
 			}
@@ -657,14 +662,14 @@
 		"hud": true
 	},
 	"store-depot": {
-		"about": "The depot's store (#1616, on for everyone #1777; centred, #1723): on foot at the first depot's rack in the countdown, 9 Protoculture, the four items and their prices under the rack's Take",
-		"query": "biome=city&cityseed=5&intro=0&at=chase&repairpose=rack&shotstore=32:9&death=off",
+		"about": "The depot's store (#1616, on for everyone #1777; centred, #1723): on foot at the first depot's console (#2176) in the countdown, 9 Protoculture, the four items and their prices",
+		"query": "biome=city&cityseed=5&intro=0&at=chase&shotpilot=console:depot&shotstore=32:9&death=off",
 		"frame": 30,
 		"hud": true
 	},
 	"store-phone": {
-		"about": "The depot's store on a phone (#1723): store-depot's moment with a finger landed and lifted, so the HUD draws for touch; the list over the rack's Take",
-		"query": "biome=city&cityseed=5&intro=0&at=chase&repairpose=rack&shotstore=32:9&death=off",
+		"about": "The depot's store on a phone (#1723): store-depot's moment with a finger landed and lifted, so the HUD draws for touch; the list over the console",
+		"query": "biome=city&cityseed=5&intro=0&at=chase&shotpilot=console:depot&shotstore=32:9&death=off",
 		"frame": 30,
 		"hud": true,
 		"device": "phone",
@@ -761,8 +766,8 @@
 		]
 	},
 	"store-phone-landscape": {
-		"about": "The depot's store on a phone held sideways (#1768): store-phone's moment at 863×360, the list clear of the rack's Take and the thumb column",
-		"query": "biome=city&cityseed=5&intro=0&at=chase&repairpose=rack&shotstore=32:9&death=off",
+		"about": "The depot's store on a phone held sideways (#1768): store-phone's moment at 863×360, the list clear of the thumb column",
+		"query": "biome=city&cityseed=5&intro=0&at=chase&shotpilot=console:depot&shotstore=32:9&death=off",
 		"frame": 30,
 		"hud": true,
 		"device": "phone-landscape",
@@ -782,7 +787,7 @@
 	},
 	"store-pad": {
 		"about": "The depot's store on a gamepad (#1687): store-depot's moment, the d-pad's arrows on the items and Back on Ready",
-		"query": "biome=city&cityseed=5&intro=0&at=chase&repairpose=rack&shotstore=32:9&death=off&glyphs=pad",
+		"query": "biome=city&cityseed=5&intro=0&at=chase&shotpilot=console:depot&shotstore=32:9&death=off&glyphs=pad",
 		"frame": 30,
 		"hud": true
 	},

@@ -11,6 +11,7 @@ import type { InputIntent } from '../../input/intent';
 import type { FootIntent } from '../../onfoot';
 import { axis, clamp, clampFlight, clampWalk } from '../axes';
 import { PRESSES, type InputRecord } from '../messages';
+import { CARS_A_SNAP, CARS_UP } from './cars';
 import { CHAT_MAX, CHAT_WIRE_MAX } from './chat';
 import type { Pose, RoomDown, RoomUp, WireRecord } from './messages';
 import { isPhraseId } from './phrases';
@@ -212,6 +213,24 @@ const isParked = shaped({
 	qz: num,
 	qw: num
 });
+/** A car's name (#2489, core/net/mp/cars `carKey`). */
+const carName = (x: unknown) => Number.isSafeInteger(x) && (x as number) >= 0;
+const carState: Shape = {
+	key: carName,
+	pitch: num,
+	roll: num,
+	lift: num,
+	health: num,
+	dead: bool,
+	blown: bool
+};
+/** The car a pilot sits in (#2489), and the cars nobody drives, up and down. */
+const isRide = shaped({ ...carState, seat: (x) => x === 'driver' || x === 'passenger' });
+const carUp: Shape = { ...carState, x: num, y: num, z: num, heading: num, rev: tick };
+const listOf = (check: (x: unknown) => boolean, most: number) => (x: unknown) =>
+	Array.isArray(x) && x.length <= most && x.every(check);
+const isCarsUp = listOf(shaped(carUp), CARS_UP);
+const isCarsDown = listOf(shaped({ ...carUp, by: tick }), CARS_A_SNAP);
 export const isPose = shaped(
 	{
 		tick,
@@ -228,7 +247,7 @@ export const isPose = shaped(
 		qz: num,
 		qw: num
 	},
-	{ parked: isParked, stance: (x) => x === 'crouch' || x === 'air' }
+	{ parked: isParked, stance: (x) => x === 'crouch' || x === 'air', car: isRide }
 ) as (x: unknown) => x is Pose;
 const name = (x: unknown) => typeof x === 'string' && x.length <= NAME_WIRE_MAX;
 
@@ -240,11 +259,14 @@ const UP: Record<RoomUp['kind'], (x: unknown) => boolean> = {
 	// The page's own city seed (#1753), colour pick (#2213), target world (#2214) and reconnect token (#2216) are optional.
 	hello: shaped({ kind: () => true, v: num, name }, { seed: int, colour, world: worldId, token }),
 	ping: shaped({ kind: () => true, t: num }),
-	input: shaped({
-		kind: () => true,
-		records: (x) => Array.isArray(x) && x.length <= RECORDS_MAX && x.every(isWireRecord),
-		pose: nullOr(isPose)
-	}),
+	input: shaped(
+		{
+			kind: () => true,
+			records: (x) => Array.isArray(x) && x.length <= RECORDS_MAX && x.every(isWireRecord),
+			pose: nullOr(isPose)
+		},
+		{ cars: isCarsUp }
+	),
 	suspend: shaped({ kind: () => true }),
 	// A chat line (#2239): bounded here, cleaned and cut to `CHAT_MAX` by the room.
 	say: shaped({
@@ -307,7 +329,7 @@ const DOWN: Record<RoomDown['kind'], (x: unknown) => boolean> = {
 			data: (x) => Array.isArray(x) && x.length <= 4096 && x.every(num),
 			ack: nullOr(tick)
 		},
-		{ doors: unit, alarms: isAlarms }
+		{ doors: unit, alarms: isAlarms, cars: isCarsDown }
 	)
 };
 

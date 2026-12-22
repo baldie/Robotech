@@ -1,7 +1,7 @@
 import type { RunRules } from '../run';
 import { floorIndex } from '../collision/floor';
 import type { Box } from '../collision/proxy';
-import { hullProxies } from '../collision/sdf1b';
+import { spaceHull } from '../deckGear';
 import { pickGear } from '../gear/gear';
 import { pickArrival } from '../arrival/arrival';
 import { pickGravity } from '../flight/gravity';
@@ -258,6 +258,24 @@ export function pickCityShadows(search: string): boolean {
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
+/** Whether `param` is anything but switched off: the Graphics section's own words (#2445). */
+function notOff(search: string, param: string): boolean {
+	// `view`: each of the four below only looks.
+	return new URLSearchParams(search).get(param)?.trim().toLowerCase() !== 'off';
+}
+
+/** City outlines, `?cityink=off` (#2445, Options > Graphics): `view`. The ink round the city's faces; the foes and the pilot keep theirs. */
+export const pickCityInk = (search: string): boolean => notOff(search, 'cityink');
+
+/** Glints on glass and car roofs (#2415), `?glints=off` (#2445, Options > Graphics): `view`. */
+export const pickGlints = (search: string): boolean => notOff(search, 'glints');
+
+/** Ceiling light shafts, the lamps' glow and the street fog (#2248), `?shafts=off` (#2445, Options > Graphics): `view`. */
+export const pickShafts = (search: string): boolean => notOff(search, 'shafts');
+
+/** City air's film contrast pass (#2441) where it would draw, `?cityfilm=off` (#2445, Options > Graphics): `view`. */
+export const pickFilmPass = (search: string): boolean => notOff(search, 'cityfilm');
+
 /**
  * On foot (#222): the pilot gets out of Guardian or Battloid in the city.
  * Standard since David kept it (2026-12-09). `?foot=off` is a debug kill
@@ -294,11 +312,10 @@ export function pickProtoculture(search: string): boolean {
 /**
  * Breaking glass (#363): Macross City's windows shatter when a mech comes
  * close. Standard since David kept it (2026-12-09). `?glass=off` is a debug
- * kill switch (capture, tests).
+ * kill switch (capture, tests): `sim`, since only a round breaks a pane with it.
  */
 export function pickGlass(search: string): boolean {
 	const raw = new URLSearchParams(search).get('glass')?.trim().toLowerCase();
-	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
@@ -382,7 +399,7 @@ export function gearRules(
 			index: floorIndex(cityBoxes)
 		};
 	}
-	return { tuning, ground: hullProxies() };
+	return { tuning, ground: spaceHull() };
 }
 
 /**

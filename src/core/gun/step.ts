@@ -32,7 +32,8 @@ import {
 	occludersOf,
 	pickFoe,
 	spaceGunOf,
-	spaceGunReady
+	spaceGunReady,
+	youOf
 } from '../run';
 
 /**
@@ -180,11 +181,12 @@ export function fire(
 		const struck = applyHit(
 			hitRun,
 			{
-				victim: { kind: 'foe', index: i },
+				victim: { kind: 'foe', id },
 				hits: n,
 				// The damage upgrade (#1822): a quarter more a round a level.
 				damage: DAMAGE.round * (rules.economy ? damageScale(run.wallet, rules.economy) : 1),
 				shooter: from.get(id) ?? origin,
+				by: youOf(run),
 				...(at ? { at } : {})
 			},
 			rules
@@ -227,6 +229,7 @@ export function fire(
 		gun: {
 			shots: shot.shots,
 			...(shot.shots.length ? { from: origin } : {}),
+			...(shot.shots.length && line?.muzzle ? { muzzle: line.muzzle } : {}),
 			events,
 			...(hull ? { hull: [hull] } : {}),
 			...(cue ? { cue } : {})

@@ -12,6 +12,7 @@ import type { InputIntent } from '../input/intent';
 import { defaultMissionTuning } from '../mission/sequencer';
 import { defaultShieldTuning } from '../collision/shield';
 import { pickDeath } from '../death/death';
+import { seatOf, SOLO } from '../players/world';
 import {
 	countdownLeft,
 	createRun,
@@ -23,7 +24,6 @@ import {
 	type RunInput,
 	type RunRules
 } from '../run';
-import { knockedThrough } from '../worldStep';
 import {
 	createLatch,
 	createLocalServer,
@@ -53,7 +53,7 @@ import {
 } from '.';
 import { BUY_PRESS } from './input';
 import { ECONOMY } from '../economy/economy';
-import { REPAIR, type Rack } from '../depot/repair';
+import type { StoreConsole } from '../depot/console';
 import { METERS } from '../meters/meters';
 import { WAVES } from '../waves/waves';
 import { DEATH } from '../death/death';
@@ -159,13 +159,13 @@ function device() {
 }
 
 /**
- * The script with an act now and then, as main.ts sends them: something run
- * over, a pause. Written as the direct loop applied them before the acts.
+ * The script with an act now and then, as main.ts sends them: a run stranded
+ * without its city, a pause. Written as the direct loop applied them before the acts.
  */
 function withActs(beats: readonly Beat[]): Beat[] {
 	return beats.map((b, t) =>
 		t % 41 === 40
-			? { ...b, act: { kind: 'through', craft: [1400], lead: [] } }
+			? { ...b, act: { kind: 'strand' } }
 			: t % 97 === 96
 				? { ...b, act: { kind: 'suspend' } }
 				: b
@@ -173,9 +173,9 @@ function withActs(beats: readonly Beat[]): Beat[] {
 }
 
 /** An act as main.ts applied it before this slice: the run written by the call itself. */
-function written(run: Run, r: RunRules, act: RunAct): Run {
+function written(run: Run, act: RunAct): Run {
 	if (act.kind === 'suspend') return suspendRun(run);
-	if (act.kind === 'through') return knockedThrough(run, r, act);
+	if (act.kind === 'strand') return { ...run, arrives: false };
 	throw new Error('not scripted: ' + act.kind);
 }
 
@@ -186,7 +186,7 @@ function direct(start: Run, r: RunRules, beats: readonly Beat[]) {
 	for (const b of beats) {
 		d.beat(b);
 		run = stepRun(run, d.input, r).run;
-		if (b.act) run = written(run, r, b.act);
+		if (b.act) run = written(run, b.act);
 		runs.push(run);
 	}
 	return { runs, reads: d.reads };
@@ -206,8 +206,12 @@ function viaLoopback(start: RunStart, r: RunRules, beats: readonly Beat[]) {
 	return { runs, reads: d.reads };
 }
 
-/** A depot's rack by the spawn: the pilot stands at its store (#1616). */
-const rack: Rack = { building: 3, at: { x: 10, y: 0, z: 0 } };
+/** A depot's store console by the spawn: the pilot stands at it (#1616, #2176). */
+const desk: StoreConsole = {
+	building: 3,
+	room: 'depot',
+	at: { x: 10, y: 0, z: 0, yaw: Math.PI / 2 }
+};
 const DOLLS = 20;
 
 /** The endless economy's rules, the wave just cleared, the pilot out at the depot with dolls in hand. */
@@ -218,8 +222,8 @@ function economyRun(): { r: RunRules; start: RunStart } {
 		death: DEATH,
 		meters: METERS,
 		waves: WAVES,
-		repair: { racks: [rack], tuning: REPAIR },
 		economy: ECONOMY,
+		consoles: [desk],
 		// The waves step only with an arrival (the next wave breaks in through it).
 		arrival: ceilingBreach(cityLayout(7))
 	});
@@ -228,7 +232,7 @@ function economyRun(): { r: RunRules; start: RunStart } {
 		speed: 0,
 		stages: [
 			{ kind: 'store', left: 40, dolls: DOLLS },
-			{ kind: 'pilot', at: { x: rack.at.x + 2, y: 0, z: rack.at.z }, yaw: 0 }
+			{ kind: 'pilot', at: { x: desk.at.x + 1.2, y: 0, z: desk.at.z }, yaw: 0 }
 		]
 	};
 	return { r, start };
@@ -300,6 +304,27 @@ describe('the messages (#835) are plain data', () => {
 		expect(reply!.step.run).toBe(run);
 		expect(structuredClone(reply)).toEqual(reply);
 	});
+
+	it('a reply is the run and one list of events, each with who and where (#2428)', () => {
+		const r = rules();
+		const server = createLocalServer();
+		server.receive({ kind: 'rules', rules: r });
+		server.receive({ kind: 'start', start: TITLE });
+		const said = new Set<string>();
+		for (let t = 0; t < 120; t++) {
+			const reply = server.receive({
+				kind: 'input',
+				input: { ...record, tick: t, presses: t === 60 ? ['missile'] : [] }
+			})!;
+			expect(Object.keys(reply.step).sort()).toEqual(['events', 'run']);
+			for (const e of reply.step.events ?? []) {
+				expect(e.who).toEqual({ player: SOLO });
+				expect(e.at).not.toBeUndefined();
+				said.add(e.kind);
+			}
+		}
+		expect(said).toContain('missiles');
+	});
 });
 
 describe('the press latch (#835, #813: press edges from the input record)', () => {
@@ -332,6 +357,8 @@ describe('the press latch (#835, #813: press edges from the input record)', () =
 });
 
 describe('the loopback and the direct loop (#835): same seed, same inputs, same run', () => {
+	/** Ticks: the deck's 4 s, the 5.5 s launch (#2457) and over 2 s of play. */
+	const PAST_LAUNCH = 720;
 	const cases: [string, () => { r: RunRules; start: RunStart }][] = [
 		[
 			'from the deck, through the launch',
@@ -342,7 +369,7 @@ describe('the loopback and the direct loop (#835): same seed, same inputs, same 
 	for (const [name, make] of cases)
 		it(name, () => {
 			const { r, start } = make();
-			const beats = script(835, 600);
+			const beats = script(835, PAST_LAUNCH);
 			const a = direct(startRun(r, start), r, beats);
 			const b = viaLoopback(start, r, beats);
 			// The device was read the same: every stateful stick sample, no more.
@@ -361,7 +388,7 @@ describe('the loopback and the direct loop (#835): same seed, same inputs, same 
 		expect(b.runs.at(-1)).toEqual(a.runs.at(-1));
 		// The comparison means something: the store opened, sold, and Ready ended the countdown.
 		const first = a.runs[0]!;
-		expect(storeNow(first, r)).toBe(rack.building);
+		expect(storeNow(first, r)).toBe(desk.building);
 		expect(first.waves?.phase).toBe('quiet');
 		const sold = a.runs.find((run) => run.wallet!.levels.rate > 0);
 		expect(sold?.wallet?.dolls).toBeLessThan(DOLLS);
@@ -376,14 +403,14 @@ describe('the loopback and the direct loop (#835): same seed, same inputs, same 
 		const a = direct(start, r, beats);
 		const b = viaLoopback(TITLE, r, beats);
 		expect(b.reads).toBe(a.reads);
-		expect(b.runs.at(-1)).toEqual(a.runs.at(-1));
-		// The acts did something: without them the run ends elsewhere.
-		expect(direct(start, r, script(1835, 400)).runs.at(-1)).not.toEqual(a.runs.at(-1));
+		expect(b.runs).toEqual(a.runs);
+		// The acts did something: without them the runs are others.
+		expect(direct(start, r, script(1835, 400)).runs).not.toEqual(a.runs);
 	});
 
 	it('the scripts reach past the rails and into play, so the comparison means something', () => {
 		const r = rules({ intro: { ...defaultIntroTuning } });
-		const a = direct(createRun(r, 'deck'), r, script(835, 600));
+		const a = direct(createRun(r, 'deck'), r, script(835, PAST_LAUNCH));
 		expect(a.runs[0]!.intro?.phase).not.toBe('flight');
 		expect(stepReads(a.runs[0]!, r).stick).toBe(false);
 		expect(a.runs.at(-1)!.intro?.phase).toBe('flight');
@@ -474,7 +501,7 @@ async function viaPort(from: RunStart, r: RunRules, beats: readonly Beat[]) {
 		// An act crosses the wire; the client keeps the same rule's run as the server.
 		if (b.act) {
 			transport.send({ kind: 'act', act: b.act });
-			run = written(run, r, b.act);
+			run = written(run, b.act);
 		}
 		runs.push(run);
 	}
@@ -548,8 +575,6 @@ describe('the wire check (#835): only client messages reach the server', () => {
 
 	it('takes an act of the right shape, and refuses one of the wrong', () => {
 		expect(isClientMessage({ kind: 'act', act: { kind: 'suspend' } })).toBe(true);
-		const through = { kind: 'act', act: { kind: 'through', craft: [1400], lead: [] } };
-		expect(isClientMessage(JSON.parse(JSON.stringify(through)))).toBe(true);
 		expect(isClientMessage({ kind: 'act', act: { kind: 'amend' } })).toBe(false);
 		// The Victory choice and the ESC menu's End run (#1590).
 		expect(isClientMessage({ kind: 'act', act: { kind: 'endless' } })).toBe(true);
@@ -652,6 +677,18 @@ describe('a new run is a start the server builds (#835, no-amends 2)', () => {
 		run = client.step(run, device().input, r).run;
 		run = client.act(run, { kind: 'suspend' }, r);
 		expect(run).toBe(server.run);
+	});
+
+	it('what the server keeps is a world with one player, and the run is that player’s view (#2427)', () => {
+		const r = rules();
+		const server = createLocalServer();
+		const client = createNetClient(createLoopback(server));
+		let run = client.start(DECK, r);
+		expect(Object.keys(server.world?.players ?? {})).toEqual([SOLO]);
+		for (let t = 0; t < 30; t++) run = client.step(run, device().input, r).run;
+		expect(server.world!.clock).toBe(run.clock);
+		expect(Object.values(server.world!.machines).map((m) => m.craft)).toEqual([run.craft]);
+		expect(seatOf(server.world!, SOLO)).toEqual(run);
 	});
 
 	it('a start needs the rules first, and a stage the run cannot take leaves it as it was', () => {

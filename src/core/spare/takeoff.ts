@@ -8,10 +8,10 @@
  * down the longest clear stretch of street from the bay (`runwayHeading`).
  * Climbed into, it sits on its brakes until the pilot asks to go: the
  * throttle opened past where it was, boost, or any stick (`wantsGo`). Then it
- * rolls, gathering speed down the street (`stepRoll`), and at `rotate` it
- * lifts its nose and the flight model has it. A car on the runway costs speed
- * as anything run over does (#413, main.ts breakThroughStreet), never a stop;
- * a wall stops it dead. Transforming to Guardian stays a press away the whole
+ * rolls, gathering speed down the street (`stepRoll`), its nose comes up over
+ * the last `rotateSeconds` (#2507), and at `rotate` the flight model has it. A
+ * car on the runway costs speed as anything run over does (#413, main.ts
+ * breakThroughStreet), never a stop; a wall stops it dead. Transforming to Guardian stays a press away the whole
  * time, so a pilot boxed in is never stuck.
  *
  * Only the spare ever stands on its wheels: no other street takeoff or landing.
@@ -21,22 +21,30 @@
 import type { FlightState } from '../flight/model';
 import type { InputIntent } from '../input/intent';
 import { groundInput } from '../input/strafe';
+import { FIGHTER_SHAPE } from '../collision/fighterShape';
 import type { Box } from '../collision/proxy';
 import { clamp, multiply, rotateVector, type Quat } from '../math';
 
 export const TAKEOFF = {
-	/** The pivot over the street with the gear down: as on the Prometheus's deck (intro/launch). */
-	rideHeight: 3,
+	/**
+	 * The pivot over the ground with the gear down and its tyres resting on it
+	 * (#2487), measured off the committed `vermillion` model: the nose tyre
+	 * reaches 2.54 m under the pivot, the main ones 2.53 m (left) and 2.59 m
+	 * (right). tools/assets/gear-contact.test.ts holds it to them.
+	 */
+	rideHeight: 2.55,
 	/**
 	 * m/s^2 down the street, and on boost. To `rotate` in about 3.5 s and 120
 	 * m, or 2.2 s and 80 m on boost: a scramble, inside a long block.
 	 */
 	accel: 20,
 	boostAccel: 32,
-	/** At this speed (m/s) the nose comes up and it flies: over the flight model's 40 m/s floor. */
+	/** At this speed (m/s), its nose up, it flies: over the flight model's 40 m/s floor. */
 	rotate: 70,
-	/** The nose comes up this far (degrees) as it leaves the street. */
+	/** The nose comes up this far (degrees) by the time it leaves the street... */
 	pitch: 10,
+	/** ...over this long (s), still on its wheels (#2507): begun early enough to be up at `rotate`. */
+	rotateSeconds: 0.25,
 	/** Degrees a second the nosewheel turns it at full stick, at a crawl... */
 	steerRate: 40,
 	/** ...falling to this share of it by `rotate`. */
@@ -225,18 +233,86 @@ export function runway(
 	return { heading: best, run: Math.max(bestRun, 0) };
 }
 
+/** How far (m) the hull (collision/fighterShape) reaches under its pivot, the nose `pitch` radians up. */
+function hullReach(pitch: number): number {
+	const s = Math.sin(pitch),
+		c = Math.cos(pitch);
+	return Math.max(...FIGHTER_SHAPE.map(({ at, radius }) => radius - at.y * c - at.z * s));
+}
+
+/** How far (radians) the nose stands over the horizon; 0 level or below. */
+function noseUp(q: Quat): number {
+	return Math.asin(clamp(rotateVector(q, { x: 0, y: 0, z: 1 }).y, 0, 1));
+}
+
+const FULL_PITCH = (TAKEOFF.pitch * Math.PI) / 180;
+/** How much further (m) under the pivot the tail reaches, the nose fully up, than the wheels do level. */
+const ROTATE_LIFT = hullReach(FULL_PITCH) - TAKEOFF.rideHeight;
+
+/**
+ * The pivot's height (m) over the ground of a Fighter on its wheels as it sits
+ * (#2507): `rideHeight` level, and more as the nose comes up for the take-off,
+ * until fully up its tail just clears the ground. So the hull test finds
+ * nothing to push out of the street the step the wheels leave it.
+ */
+export function wheelHeight(orientation: Quat): number {
+	return TAKEOFF.rideHeight + ROTATE_LIFT * Math.min(1, noseUp(orientation) / FULL_PITCH);
+}
+
+/**
+ * How far (m) the hull's balls (fitted a little loose) reach below the ground a
+ * craft on its wheels stands on: 0.25 level, none from the nose fully up.
+ */
+export function hullUnderWheels(orientation: Quat): number {
+	return Math.max(
+		0,
+		hullReach(Math.min(FULL_PITCH, noseUp(orientation))) - wheelHeight(orientation)
+	);
+}
+
+/**
+ * The craft at `x`, `z` on its wheels, on heading `psi`, its nose a step
+ * nearer fully `up` or level, the pivot rising or sinking with it.
+ */
+export function noseStep(
+	craft: FlightState,
+	to: { readonly x: number; readonly z: number; readonly psi: number; readonly speed: number },
+	up: boolean,
+	dtMs: number
+): { readonly craft: FlightState; readonly up: boolean } {
+	const by = (FULL_PITCH * dtMs) / 1000 / TAKEOFF.rotateSeconds;
+	const pitch = clamp(noseUp(craft.orientation) + (up ? by : -by), 0, FULL_PITCH);
+	const h = -pitch / 2;
+	const orientation =
+		pitch > 0
+			? multiply(levelAt(to.psi), { x: Math.sin(h), y: 0, z: 0, w: Math.cos(h) })
+			: levelAt(to.psi);
+	const y = craft.position.y + (wheelHeight(orientation) - wheelHeight(craft.orientation));
+	return {
+		craft: { position: { x: to.x, y, z: to.z }, orientation, speed: to.speed },
+		up: pitch >= FULL_PITCH - 1e-9
+	};
+}
+
+/** Held where it stands on its wheels: stopped, its nose coming down if it was up. */
+export function heldOnWheels(craft: FlightState, dtMs: number): FlightState {
+	if (noseUp(craft.orientation) === 0) return { ...craft, speed: 0 };
+	const { x, z } = craft.position;
+	return noseStep(craft, { x, z, psi: headingOn(craft.orientation), speed: 0 }, false, dtMs).craft;
+}
+
 export interface Roll {
 	readonly craft: FlightState;
 	readonly wheels: Wheels;
-	/** It reached `rotate` this step: its nose is up, and the flight model has it from the next. */
+	/** At `rotate` with its nose up this step: the flight model has it from the next. */
 	readonly airborne: boolean;
 }
 
 /**
  * One step on the wheels, the pilot in: the brakes hold until they ask to go,
- * then it gathers speed down its heading, the stick turning the nosewheel,
- * until it flies. `blocked` as for `runwayHeading`: a wall ahead of the nose
- * stops it dead.
+ * then it gathers speed down its heading, the stick turning the nosewheel, its
+ * nose coming up as it nears `rotate`, until it flies. `blocked` as for
+ * `runwayHeading`: a wall ahead of the nose stops it dead.
  */
 export function stepRoll(
 	craft: FlightState,
@@ -248,41 +324,28 @@ export function stepRoll(
 ): Roll {
 	const dt = dtMs / 1000;
 	const rolling = wheels.rolling || wantsGo(wheels, intent, t);
-	if (!rolling) return { craft: { ...craft, speed: 0 }, wheels, airborne: false };
+	if (!rolling) return { craft: heldOnWheels(craft, dtMs), wheels, airborne: false };
 	const steer = groundInput(intent);
 	const stick = clamp(steer.turn + steer.strafe, -1, 1);
 	const pace = clamp(craft.speed / t.rotate, 0, 1);
 	const rate = t.steerRate * (1 - (1 - t.steerAtSpeed) * pace);
 	const psi = headingOn(craft.orientation) + ((stick * rate * Math.PI) / 180) * dt;
-	const speed = Math.max(0, craft.speed) + (intent.boost ? t.boostAccel : t.accel) * dt;
+	const gain = intent.boost ? t.boostAccel : t.accel;
+	const speed = Math.max(0, craft.speed) + gain * dt;
 	const fx = Math.sin(psi),
 		fz = Math.cos(psi);
-	const position = {
-		x: craft.position.x + fx * speed * dt,
-		y: craft.position.y,
-		z: craft.position.z + fz * speed * dt
-	};
+	const x = craft.position.x + fx * speed * dt,
+		z = craft.position.z + fz * speed * dt;
+	const on = { ...wheels, rolling: true };
 	// The nose's reach: a wall there stops it where it is.
-	if (blocked(position.x + fx * 7, position.z + fz * 7))
-		return {
-			craft: { ...craft, orientation: levelAt(psi), speed: 0 },
-			wheels: { ...wheels, rolling: true },
-			airborne: false
-		};
-	if (speed < t.rotate)
-		return {
-			craft: { position, orientation: levelAt(psi), speed },
-			wheels: { ...wheels, rolling: true },
-			airborne: false
-		};
-	// Rotate: the nose up about the wing axis, and the air has it.
-	const h = -((t.pitch * Math.PI) / 180) / 2;
-	const orientation = multiply(levelAt(psi), { x: Math.sin(h), y: 0, z: 0, w: Math.cos(h) });
-	return {
-		craft: { position, orientation, speed },
-		wheels: { ...wheels, rolling: true },
-		airborne: true
-	};
+	if (blocked(x + fx * 7, z + fz * 7)) {
+		const at = { x: craft.position.x, z: craft.position.z, psi, speed: 0 };
+		return { craft: noseStep(craft, at, false, dtMs).craft, wheels: on, airborne: false };
+	}
+	// Rotate (#2507): the nose up about the wing axis, in time to be up at `rotate`.
+	const rotating = speed >= t.rotate - gain * t.rotateSeconds;
+	const next = noseStep(craft, { x, z, psi, speed }, rotating, dtMs);
+	return { craft: next.craft, wheels: on, airborne: next.up && speed >= t.rotate };
 }
 
 /**

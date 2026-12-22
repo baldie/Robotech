@@ -5,6 +5,7 @@ import { EXPERIMENTS } from '../experiments';
 import { bunkerDress, bunkerDressSeed, BUNKER_DRESS } from './bunkerDress';
 import { checkBunkerDress } from './bunkerDress.checks';
 import { itemTriangles } from './kits';
+import { CONSOLE_ITEM } from './storeConsole';
 import { cityLayout } from './simCity';
 
 // A sample of seeds (#472): every bunker of each. bunkerDress.sweep.test runs every seed.
@@ -33,9 +34,12 @@ describe("the depot bunker's room dressed as a room inside a warship (#1214)", (
 		// Every seed of the room's stream: never over, and the core pieces always in.
 		for (let s = 0; s < 64; s++) {
 			const d = bunkerDress(b, s);
-			expect(d.placements.reduce((n, p) => n + itemTriangles(p.item), 0)).toBeLessThanOrEqual(
-				BUNKER_DRESS.budget
-			);
+			// The store's console (#2176) is over and above it.
+			expect(
+				d.placements
+					.filter((p) => p.item !== CONSOLE_ITEM)
+					.reduce((n, p) => n + itemTriangles(p.item), 0)
+			).toBeLessThanOrEqual(BUNKER_DRESS.budget);
 			expect(d.placements.some((p) => p.item === 'bunkerdress/pallet-rack')).toBe(true);
 		}
 	});

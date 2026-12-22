@@ -10,7 +10,8 @@ describe('which SDF-1 the run collides with (#282)', () => {
 	});
 
 	it('lands the landing gear on the hull shown', () => {
-		expect(gearRules('', null)?.ground.open).toBe(sdf1bOpenProxies);
+		const open = gearRules('', null)!.ground.open;
+		sdf1bOpenProxies.forEach((b, i) => expect(open[i]).toBe(b));
 	});
 
 	it('has the new ship’s boxes scaled as today’s, nothing ahead of the bow and none over the runway', () => {

@@ -13,7 +13,16 @@ import { engaged } from '../waves/waves';
 import { playerModeOf } from '../playerMode';
 import { untouched } from '../spare/spare';
 import { TAKEOFF } from '../spare/takeoff';
-import { createLift, liftHangar, liftHold, parkedBelow, stepLifts, type SpacyLift } from './lift';
+import {
+	createLift,
+	deckTop,
+	liftHangar,
+	liftHold,
+	parkedBelow,
+	stepLifts,
+	type SpacyLift
+} from './lift';
+import type { Vec3 } from '../math';
 import { nearDoor, PASSAGE_DOOR, stepPassage } from './passage';
 import { type Run, type RunInput, type RunRules, type RunStep, standHeight } from '../run';
 
@@ -90,7 +99,26 @@ export function spacyStep(step: RunStep, input: RunInput, rules: RunRules): RunS
 		undefined,
 		untouched(run.hangar) ? (run.hangar?.deck ?? null) : null
 	);
-	return { ...step, run: { ...run, spacy: passed } };
+	const ride = rideStart(lift, passed, s.hangars);
+	return { ...step, run: { ...run, spacy: passed }, ...(ride ? { spacyRide: ride } : {}) };
+}
+
+/**
+ * The deck left a stop this tick (#2419): down from the street, or up from the
+ * hall once the door overhead is open. David's lift sound starts here and runs
+ * with the travel (core/spacy/lift LIFT.rideMs is its length).
+ */
+export function rideStart(
+	before: SpacyLift,
+	after: SpacyLift,
+	hangars: readonly SpacyHangar[]
+): { readonly dir: 'down' | 'up'; readonly at: Vec3 } | null {
+	if (!after.ride || before.hangar !== after.hangar) return null;
+	const left =
+		after.ride === 'down' ? before.deck <= 0 && after.deck > 0 : before.deck >= 1 && after.deck < 1;
+	const h = hangars[after.hangar];
+	if (!left || !h) return null;
+	return { dir: after.ride, at: { x: h.at.x, y: deckTop(h, after.deck), z: h.at.z } };
 }
 
 /**

@@ -30,8 +30,10 @@ import { shade, SHADOW_DECL, type ShadeMode } from './shadowShader';
 import { COVER_AT, COVER_DECL, COVER_HAZE } from './cover';
 import { HAZARDS } from '../../core/city/hazards';
 import { CAR_WRECK } from '../../core/city/breakables';
+import { SIGNALS } from '../../core/city/signals';
 import { LIVERY_GLSL } from './pilotLivery';
 import { GLINT_GLSL, GLINT_RGB, INK_GLSL } from './sheen';
+import { LAMP_WARM, WARM_THROUGH } from './cityLights';
 
 /** `mode` (#334, the Options toggle) adds the foot's contact shading, and 'full' the cast shadows; 'off' is the shader as it was. */
 export const propVertex = (mode: ShadeMode): string => /* glsl */ `
@@ -44,6 +46,10 @@ attribute vec3 bary;
 #ifdef SLOT_TINT
 attribute float paint;
 attribute vec4 tint;
+#endif
+#ifdef CAR_ROOF
+attribute float roof;
+varying float vRoof;
 #endif
 #ifdef CHAR
 attribute float burnt;
@@ -84,6 +90,9 @@ void main() {
 	vPaint = vec4(tint.rgb, paint);
 	vHazard = tint.a;
 #endif
+#ifdef CAR_ROOF
+	vRoof = roof;
+#endif
 #ifdef CHAR
 	vChar = burnt;
 	vLocal = position;
@@ -123,6 +132,19 @@ export const CHAR_BODY = [0.1, 0.092, 0.095] as const;
  */
 export const LAMP_OUT = 0.45;
 
+/**
+ * The Mega Kit signal's lenses (#2406), by their baked vertex colour: the red
+ * one is a lit part (vertex alpha 0), the amber and green ones painted. Read
+ * off `megaprops/signal`; the old kit's signal has only its lit lens.
+ */
+export const SIGNAL_LENSES = {
+	amber: [0.41, 0.36, 0.24],
+	green: [0.23, 0.35, 0.31]
+} as const;
+
+/** A colour as a GLSL vec3 literal. */
+const vec3 = (rgb: readonly number[]) => `vec3(${rgb.map((v) => v.toFixed(3)).join(', ')})`;
+
 export const propFragment = (mode: ShadeMode): string => /* glsl */ `
 #extension GL_OES_standard_derivatives : enable
 precision highp float;
@@ -135,6 +157,9 @@ varying vec2 vFade;${mode !== 'off' ? '\nvarying float vBase;' : ''}
 #ifdef SLOT_TINT
 varying vec4 vPaint;
 varying float vHazard;
+#endif
+#ifdef CAR_ROOF
+varying float vRoof;
 #endif
 #ifdef CHAR
 varying float vChar;
@@ -198,7 +223,7 @@ void main() {
 	// every roof and bonnet in the darkest band (#330).
 	if (dot(n, eye - vPos) < 0.0) n = -n;
 #ifdef GLINTS
-	// The ceiling's lights in a car's glass and paint (#2249, sheen.ts): outside any branch, for its derivatives.
+	// The ceiling's lights in a car's glass and roof (#2249, sheen.ts): outside any branch, for its derivatives.
 	float glint = ceilingGlint(vPos, n);
 #endif
 	vec3 albedo = texture2D(map, vUV).rgb;
@@ -210,8 +235,8 @@ void main() {
 	float banded = vColor.a;
 #ifdef SLOT_TINT
 	// A car's body paint (#358): the tint replaces the pack's swatch; glass, tyres and lights are paint 0 or less.
-	// Any other kit's tinted slots the same way (#1043).
-	float paint = max(vPaint.a, 0.0);
+	// Any other kit's tinted slots the same way (#1043). Paint that keeps its colour (2, BARE_TAG) takes none.
+	float paint = vPaint.a > 1.5 ? 0.0 : max(vPaint.a, 0.0);
 	albedo = mix(albedo, vPaint.rgb, paint);
 	// Its hazards (#807): a lamp (paint -1) lit amber, drawn as a light, unbanded.
 	if (vPaint.a < -0.5 && vPaint.a > -1.5 && vHazard > 0.5) {
@@ -238,11 +263,32 @@ void main() {
 	if (banded > 0.5)
 		albedo = mix(albedo, vec3(${CHAR_BODY.map((v) => v.toFixed(3)).join(', ')}) + albedo * 0.08, max(vChar, 0.0));
 #endif
-	// A street lamp out (#1055, a char below zero): its lit parts dull and banded, a dead bulb.
-	if (vChar < -0.5 && banded < 0.5) {
+	// A street lamp out (#1055, a char of -1): its lit parts dull and banded, a dead bulb.
+	if (vChar < -0.5 && vChar > -1.5 && banded < 0.5) {
 		albedo *= ${LAMP_OUT.toFixed(2)};
 		banded = 1.0;
 	}
+	// A traffic signal still running (#2406, core/city/signals SIGNAL_CHAR, below -1): the lens
+	// its aspect names lit, drawn as a light; the others as they are, the red one dull. The
+	// lenses are told by the kit's vertex colour (SIGNAL_LENSES): red the lit part, amber and
+	// green painted. Dark, it is -1: a dead lamp, as above.
+	if (vChar < -1.5) {
+		float aspect = vChar > -2.5 ? 0.0 : vChar > -3.5 ? 1.0 : 2.0;
+		float lens = banded < 0.5 ? 0.0
+			: distance(vColor.rgb, ${vec3(SIGNAL_LENSES.amber)}) < 0.04 ? 1.0
+			: distance(vColor.rgb, ${vec3(SIGNAL_LENSES.green)}) < 0.04 ? 2.0 : -1.0;
+		if (lens > -0.5 && abs(lens - aspect) < 0.5) {
+			albedo = aspect < 0.5 ? ${vec3(SIGNALS.red)} : aspect < 1.5 ? ${vec3(SIGNALS.amber)} : ${vec3(SIGNALS.green)};
+			banded = 0.0;
+		} else if (lens > -0.5 && lens < 0.5) {
+			albedo *= ${LAMP_OUT.toFixed(2)};
+			banded = 1.0;
+		}
+	}
+#endif
+	// City lights (#2443, cityLights.ts): a street lamp's lit head, warm; one that is out is banded by now.
+#ifdef WARM_LAMP
+	if (banded < 0.5) albedo = ${vec3(LAMP_WARM)};
 #endif
 	vec3 color = albedo;
 	// Under a roof (#1085, cover.ts): the roof's own light, never the sun's.
@@ -265,27 +311,32 @@ ${COVER_AT}
 		}
 	}
 #ifdef GLINTS
-	// Glass and painted metal (a car's body, a kit's tinted slot) catch them; a charred or wrecked one never.
+	// Glass, and a car's paint only on the roof above its cabin (#2415, #2478: not the bonnet, boot, door edges or a car's own glass), catch them; a charred or wrecked one never.
 	float shine = 0.0;
-#ifdef GLASS
+#if defined(GLASS) && !defined(CAR_ROOF)
 	shine = 1.0;
 #endif
-#ifdef SLOT_TINT
-	shine = max(shine, 0.8 * step(0.5, vPaint.a));
+#if defined(SLOT_TINT) && defined(CAR_ROOF)
+	shine = max(shine, 0.8 * step(0.5, vPaint.a) * step(0.9, vRoof) * smoothstep(0.7, 0.9, n.y));
 #endif
 #ifdef CHAR
 	shine *= 1.0 - step(0.05, abs(vChar));
 #endif
 	color = mix(color, ${GLINT_RGB}, shine * glint);
 #endif
-	vec3 e = vBary / max(fwidth(vBary), vec3(1e-5));
 	float far = length(vPos - eye);
-	// Thinner and cooler with distance under City outlines (#2249, sheen.ts INK_GLSL); today's ink without.
-	float w = inkPx(far);
-	float edge = 1.0 - smoothstep(w * 0.5, w, min(min(e.x, e.y), e.z));
-	edge *= ink.x * (1.0 - smoothstep(ink.z * 0.4, ink.z, far));
-	color = mix(color, inked(color, far), edge);
+	if (ink.x > 0.0) {
+		vec3 e = vBary / max(fwidth(vBary), vec3(1e-5));
+		// Thinner and cooler with distance under City outlines (#2249, sheen.ts INK_GLSL); today's ink without.
+		float w = inkPx(far);
+		float edge = 1.0 - smoothstep(w * 0.5, w, min(min(e.x, e.y), e.z));
+		edge *= ink.x * (1.0 - smoothstep(ink.z * 0.4, ink.z, far));
+		color = mix(color, inked(color, far), edge);
+	}
 	float h = smoothstep(hazeRange.x, hazeRange.y, far) * hazeRange.z;
+#ifdef WARM_LAMP
+	if (banded < 0.5) h *= 1.0 - ${WARM_THROUGH.toFixed(2)};
+#endif
 ${COVER_HAZE}
 #ifdef GLASS
 	gl_FragColor = vec4(mix(color, hz, h), ${GLASS_ALPHA.toFixed(2)});

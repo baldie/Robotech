@@ -143,6 +143,8 @@ export interface CityGeometry {
 }
 
 export interface Beacon {
+	/** One of City lights' (#2443): amber and steady. */
+	readonly amber?: boolean;
 	readonly x: number;
 	readonly y: number;
 	readonly z: number;

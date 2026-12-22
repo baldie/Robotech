@@ -47,8 +47,7 @@
  * direction at any distance as the spare is, on the scope like any contact
  * within range: always lit, never blinking, never a blip. The boomboxes are
  * marked only while a disc is carried (#2312, core/cassette boomboxesMarked:
- * first the disc, then where to play it; #690 had them from the start, now
- * `?boomboxradar=always`). Standard since #1082:
+ * first the disc, then where to play it; kept by David, #2414). Standard since #1082:
  * the #654 radar is gone.
  *
  * Always shown is one property of a kind (#998, loot ALWAYS_SHOWN): the
@@ -237,7 +236,6 @@ export function pickSpareRadar(search: string): boolean {
 export function veritechOnRadar(a: {
 	enabled: boolean;
 	onFoot: boolean;
-	seekingSpare: boolean;
 	mia: boolean;
 	craft: { x: number; y: number; z: number };
 }): FoeAt | null {

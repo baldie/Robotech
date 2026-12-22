@@ -8,7 +8,7 @@ import { FIGHTER_BODY, legsBody, type Body } from './city/breakThrough';
 import { defaultGrazeTuning, type Graze } from './collision/graze';
 import { defaultShieldTuning } from './collision/shield';
 import { box } from './collision/proxy';
-import { canRetry, DEATH, MIA_TIMELINE, msSinceMia } from './death/death';
+import { canRetry, DEATH, msSinceMia } from './death/death';
 import { createHitStop, defaultHitStopTuning, screenFrame, startHitStop } from './feel/hitstop';
 import { killShot } from './net/probes';
 import { createArcadeModel } from './flight/arcade';
@@ -22,15 +22,8 @@ import * as onFootCode from './onfoot';
 import { PILOT } from './onfoot';
 import { createRun, stepRun, type Run, type RunInput, type RunRules } from './run';
 import type { Vec3 } from './math';
-import {
-	askStreet,
-	breakThroughStreet,
-	buildingDown,
-	fallenBox,
-	streetCrossings,
-	worldStepMs
-} from './worldStep';
-import { applyAct, isRunAct, type RunAct } from './net/acts';
+import { breakThroughStreet, buildingDown, fallenBox } from './worldStep';
+import { ACTS, isRunAct } from './net/acts';
 import { createHealth } from './combat/damage';
 import type { Lead } from './guide/lead';
 import { LEGACY_CONTACT } from './world/contact';
@@ -127,26 +120,6 @@ describe('walkers knock the street over (#971 S3)', () => {
 });
 
 describe('the destructible city on the fixed step (#813)', () => {
-	it('moves a step of game time each step, and none once MIA freezes the frame', () => {
-		const run = createRun(rules, 'chase', 150);
-		expect(worldStepMs(run, rules)).toBe(STEP_MS);
-		expect(worldStepMs(run, noDeath)).toBe(STEP_MS);
-		const dead = (since: number): Run => ({
-			...run,
-			death: {
-				...run.death,
-				mia: { atMs: run.clock - since, afoot: false, at: run.craft.position, from: null }
-			}
-		});
-		// The killing blow plays out slowly on screen; the steps come at full rate (#1604).
-		expect(worldStepMs(dead(0), rules)).toBe(STEP_MS);
-		expect(worldStepMs(dead(500), rules)).toBe(STEP_MS);
-		expect(worldStepMs(dead(MIA_TIMELINE.slowMs - 1), rules)).toBe(STEP_MS);
-		// Then the frame holds, and the city with it.
-		expect(worldStepMs(dead(MIA_TIMELINE.slowMs), rules)).toBe(0);
-		expect(worldStepMs(dead(5000), rules)).toBe(0);
-	});
-
 	it('slows the craft by what it runs over, never stops it, and says how much it lost', () => {
 		const [prev, now] = flying({ x: 0, y: 2, z: 0 }, { x: 0, y: 2, z: 3 }, 120);
 		const seen: { from: Vec3; to: Vec3; body: Body }[] = [];
@@ -236,12 +209,6 @@ describe('the destructible city on the fixed step (#813)', () => {
 		expect(buildingDown(inside, noDeath, layout, id).death.mia).toBeNull();
 	});
 
-	it('a `fell` act that kills the pilot carries the building id onto the MIA (#1518)', () => {
-		const inside = afoot({ ...middle, y: 1 });
-		const act: RunAct = { kind: 'fell', building: id, box: fallenBox(layout, id)! };
-		expect(applyAct(inside, rules, act).death.mia).toMatchObject({ afoot: true, building: id });
-	});
-
 	it('spares the pilot outside it, or on its roof, and ignores a building not there', () => {
 		const outside = afoot({ x: f.x1 + 5, y: 1, z: middle.z });
 		expect(buildingDown(outside, rules, layout, id).death.mia).toBeNull();
@@ -251,58 +218,25 @@ describe('the destructible city on the fixed step (#813)', () => {
 		expect(buildingDown(inside, rules, layout, layout.buildings.length + 5)).toBe(inside);
 	});
 
-	// #835, the no-amends slice: the client sends what happened as plain data
-	// and core applies it, the same rule as the direct call.
-	it('a `through` act of what the street answered is the direct call, and crosses as data', () => {
-		const [prev, now] = flying({ x: 0, y: 2, z: 0 }, { x: 0, y: 2, z: 3 }, 120);
-		const answer = () => [1400, 900];
-		const direct = breakThroughStreet(prev, now, rules, answer);
-		const act: RunAct = {
-			kind: 'through',
-			...askStreet(streetCrossings(prev, now, rules), answer)
-		};
-		expect(act).toEqual({ kind: 'through', craft: [1400, 900], lead: [] });
-		const copy = JSON.parse(JSON.stringify(structuredClone(act))) as unknown;
-		expect(isRunAct(copy)).toBe(true);
-		expect(applyAct(now, rules, copy as RunAct)).toEqual(direct.run);
+	it('the glass is no act any more, and off the wire it is refused (#2425)', () => {
+		expect(ACTS).not.toContain('glass');
+		expect(isRunAct({ kind: 'glass', panes: ['0.0.2.290.424'] })).toBe(false);
 	});
 
-	it("a `fell` act carries the building's box and kills the pilot under its roof as the call does", () => {
-		const inside = afoot({ ...middle, y: 1 });
-		const box = fallenBox(layout, id)!;
-		expect(box).toMatchObject({ x0: f.x0, x1: f.x1, z0: f.z0, z1: f.z1, top });
-		expect(box.roofs).toHaveLength(b.parts.length);
-		expect(fallenBox(layout, layout.buildings.length + 5)).toBeNull();
-		const act = structuredClone({ kind: 'fell', building: id, box } as RunAct);
-		expect(isRunAct(act)).toBe(true);
-		expect(applyAct(inside, rules, act)).toEqual(buildingDown(inside, rules, layout, id));
-		expect(applyAct(inside, rules, act).death.mia).not.toBeNull();
+	it('what came down is no act any more, and off the wire it is refused (#2425)', () => {
+		expect(ACTS).not.toContain('fell');
+		expect(isRunAct({ kind: 'fell', building: id, box: fallenBox(layout, id) })).toBe(false);
 	});
 
-	it('a `fell` act refuses roofs of the wrong shape (#2059)', () => {
-		const box = fallenBox(layout, id)!;
-		const fell = (roofs: unknown) => ({ kind: 'fell', building: id, box: { ...box, roofs } });
-		expect(isRunAct(fell(box.roofs))).toBe(true);
-		expect(isRunAct(fell(undefined))).toBe(true);
-		expect(isRunAct(fell('roof'))).toBe(false);
-		expect(isRunAct(fell([{ x0: 0 }]))).toBe(false);
-		const one = { x0: 0, x1: 1, z0: 0, z1: 1, y0: 0, y1: 5 };
-		expect(isRunAct(fell([{ ...one, slope: { side: 'up', drop: 1 } }]))).toBe(false);
-		expect(isRunAct(fell(Array.from({ length: 65 }, () => one)))).toBe(false);
+	it('what the street broke is no act any more, and off the wire it is refused (#2425)', () => {
+		expect(ACTS).not.toContain('through');
+		expect(isRunAct({ kind: 'through', craft: [1400], lead: [] })).toBe(false);
 	});
 
 	it('refuses an act of the wrong shape', () => {
-		for (const bad of [
-			null,
-			{ kind: 'amend' },
-			{ kind: 'collect' },
-			{ kind: 'through', craft: [1], lead: ['x'] },
-			{ kind: 'through', craft: [Infinity], lead: [] },
-			{ kind: 'fell', building: 1, box: { x0: 0 } }
-		])
+		for (const bad of [null, { kind: 'amend' }, { kind: 'collect' }])
 			expect(isRunAct(bad)).toBe(false);
 		expect(isRunAct({ kind: 'suspend' })).toBe(true);
-		expect(isRunAct({ kind: 'collect', id: 'p1' })).toBe(true);
 	});
 });
 
@@ -377,9 +311,6 @@ describe('hit-stop and the MIA slow motion are the screen’s only (#1604, #1553
 		expect(second).toBeCloseTo(60 * STEP_MS, 6);
 		const at = (ms: number): Run => ({ ...run, clock: atMs + ms });
 		expect(msSinceMia(at(second).death, at(second).clock)).toBeCloseTo(1000, 6);
-		// The destructible world steps a full step through the slow blow, then holds.
-		expect(worldStepMs(at(MIA_TIMELINE.slowMs - 1), rules)).toBe(STEP_MS);
-		expect(worldStepMs(at(MIA_TIMELINE.slowMs), rules)).toBe(0);
 		// The retry comes when it came in real time before: 1.85 s after the blow.
 		expect(canRetry(run.death, atMs + 1800, DEATH)).toBe(false);
 		expect(canRetry(run.death, atMs + 1850, DEATH)).toBe(true);
@@ -405,8 +336,7 @@ describe('a collapse and the roof under the pilot (#2059)', () => {
 			...createRun(rules, 'chase', 0),
 			foot: onFootCode.createPilot(at, 0)
 		}) as Run;
-	const fell = (run: Run, id: number) =>
-		applyAct(run, rules, { kind: 'fell', building: id, box: fallenBox(shipped, id)! });
+	const fell = (run: Run, id: number) => buildingDown(run, rules, shipped, id);
 	const covers = (p: Part, x: number, z: number) => x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1;
 	/** A spot well inside part `low`'s box roof that no taller part stands over, or null. */
 	const lowSpot = (b: Building, low: Part): { x: number; z: number } | null => {

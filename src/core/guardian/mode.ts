@@ -79,9 +79,9 @@ export interface GuardianTuning {
 	hop?: HopTuning | null;
 	/** Battloid reaches in (#701, ./reach); absent or null with `?reach=off`. */
 	reach?: ReachTuning | null;
-	/** Battloid grapples and throws a foe (#2313, ./grapple); absent or null unless `?grapple=on`. */
+	/** Battloid grapples and throws a foe (#2313, ./grapple); absent or null with `?grapple=off`. */
 	grapple?: GrappleTuning | null;
-	/** Battloid carries a car as a shield and hurls it (#2356, ./carry): with the grapple, `?grapple=on`. */
+	/** Battloid carries a car as a shield and hurls it (#2356, ./carry); absent or null with the grapple's `?grapple=off`. */
 	carry?: CarryTuning | null;
 }
 
@@ -183,9 +183,8 @@ export const defaultGuardianTuning: GuardianTuning = {
 	cover: defaultCoverTuning,
 	hop: defaultHopTuning,
 	reach: defaultReachTuning,
-	// Off until David plays it (#2313): `pickGuardian` turns it on with `?grapple=on`.
-	grapple: null,
-	carry: null
+	grapple: defaultGrappleTuning,
+	carry: defaultCarryTuning
 };
 
 /**
@@ -235,8 +234,7 @@ export function pickGuardian(search: string, biome: Biome): GuardianTuning | nul
 	const raw = new URLSearchParams(search).get('guardian')?.trim().toLowerCase();
 	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	if (raw === 'off' || raw === '0' || raw === 'false') return null;
-	// Cover (#689) and the hop (#705): standard, `?crouch=off` and `?hop=off` the kill switches;
-	// `?hop=high` (#2354) the Experimental choice.
+	// Cover (#689) and the hop (#705, high since #2414): standard, `?crouch=off` and `?hop=off` the kill switches.
 	// Reaching in (#701): standard, `?reach=off` the kill switch.
 	// Battloid's pace (#789): faster than Guardian, `?battloidpace=old` the kill switch.
 	const oldPace = new URLSearchParams(search).get('battloidpace')?.trim() === 'old';
@@ -246,9 +244,9 @@ export function pickGuardian(search: string, biome: Biome): GuardianTuning | nul
 		cover: pickCrouch(search) ? defaultCoverTuning : null,
 		hop: pickHopTuning(search),
 		reach: pickReach(search) ? defaultReachTuning : null,
-		// Grapple and throw (#2313): the Experimental toggle, off by default.
+		// Grapple and throw (#2313): standard since #2476, `?grapple=off` the kill switch.
 		grapple: pickGrapple(search) ? defaultGrappleTuning : null,
-		// The car carried and hurled (#2356): the grapple's toggle, so one switch for both.
+		// The car carried and hurled (#2356): the grapple's kill switch, one for both.
 		carry: pickGrapple(search) ? defaultCarryTuning : null
 	};
 }

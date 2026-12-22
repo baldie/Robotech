@@ -129,12 +129,12 @@ describe('pickActiveLiftDeck (#2228)', () => {
 	});
 });
 
-describe('pickLiftDeckAudio (#2228)', () => {
-	it('is off by default and opts in with ?liftdeckaudio=on/1/true', () => {
-		expect(pickLiftDeckAudio('')).toBe(false);
-		expect(pickLiftDeckAudio('?liftdeckaudio=off')).toBe(false);
+describe('pickLiftDeckAudio (#2228, #2477)', () => {
+	it('is on by default and ?liftdeckaudio=off/0/false is the kill switch', () => {
+		expect(pickLiftDeckAudio('')).toBe(true);
 		expect(pickLiftDeckAudio('?liftdeckaudio=on')).toBe(true);
-		expect(pickLiftDeckAudio('?liftdeckaudio=1')).toBe(true);
-		expect(pickLiftDeckAudio('?liftdeckaudio=TRUE')).toBe(true);
+		expect(pickLiftDeckAudio('?liftdeckaudio=off')).toBe(false);
+		expect(pickLiftDeckAudio('?liftdeckaudio=0')).toBe(false);
+		expect(pickLiftDeckAudio('?liftdeckaudio=FALSE')).toBe(false);
 	});
 });

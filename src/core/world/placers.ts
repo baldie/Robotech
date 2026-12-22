@@ -915,8 +915,10 @@ export type PlacerName = keyof typeof PLACERS;
  * each file to exist.
  */
 export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
-	// The space chase's kit dressing (#1023, an Experimental try-out): drawn only, in space, off the
-	// intruder's line and on the deck clear of the launch lane, held there by its own test.
+	// The space chase's kit dressing (#1023): drawn only, in space, the torn hull round the breach, and
+	// the hardware on the Prometheus's deck (#2457), clear of the launch lane; each held by its own test.
+	'deckGear.ts#deckGear': 'deckGear.test.ts',
+	'deckGear.ts#deckGearDrawn': 'deckGear.test.ts',
 	'spaceDress.ts#spaceDressPlacements': 'spaceDress.test.ts',
 	// The facade relief reacting to damage (#1291): a piece posed off its own wall (hung, rattled,
 	// sunk with its shell), a torn shopfront's rags on its shopfront's wall, and a fallen building's
@@ -925,6 +927,8 @@ export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
 	'city/reliefRuin.ts#reliefPose': 'city/relief.ruin.checks.ts',
 	'city/reliefRuin.ts#rubbleDebris': 'city/relief.ruin.checks.ts',
 	'city/reliefRuin.ts#tornPlacement': 'city/reliefRuin.test.ts',
+	// The store's console (#2176), indoors: in each depot's room and each bunker, against a wall.
+	'city/storeConsole.ts#consolePlacement': 'depot/console.test.ts',
 	// A heap where its prop stood, on the ground of its stack (#1210): drawn once the prop is gone.
 	'city/breakables.ts#brokenHeaps': 'city/breakProps.test.ts',
 	// Hung under the awnings, off the ground: the dressing's ground rules are not theirs (#1056).
@@ -994,6 +998,8 @@ export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
  * line-up. Each with why.
  */
 export const NOT_PLACERS: Readonly<Record<string, string>> = {
+	'hand/hand.ts#carriedHere':
+		'whether the disc or the beacon is in this pilot’s hand (#2427): a question, places nothing',
 	'place/place.ts#placeWorld':
 		"the place lookup's world for a layout (#1763): the buildings and the hangar, places nothing",
 	'place/place.ts#placeClaims':
@@ -1017,6 +1023,10 @@ export const NOT_PLACERS: Readonly<Record<string, string>> = {
 		"each prefab building's model where the layout already stood it (#1413): reads, places nothing",
 	'world/city.ts#heapsOf':
 		"the world's boxes of the breaking props to their props (#1210): reads, places nothing",
+	'city/street.ts#streetProps':
+		'the dressing, the jams, the goods and the checkpoints already placed, in id order',
+	'city/street.ts#carsOnFire':
+		'which of the evacuation’s cars already placed its smoke rises from (#2486): reads, places nothing',
 	'city/breakables.ts#heapStacks':
 		'groups the heaps already placed by the spot they stand on (#1210): reads, places nothing',
 	'city/dressing.ts#leftOpen':
@@ -1041,6 +1051,8 @@ export const NOT_PLACERS: Readonly<Record<string, string>> = {
 		"reads a lobby's lounge or a cafe's table set for the pilot's shot (#1313): places nothing",
 	'city/shotSpots.ts#dragonSpot':
 		"reads the White Dragon's street door for the pilot's shot (#1318): places nothing",
+	'city/shotSpots.ts#consoleSpot':
+		"reads a store console for the pilot's shot (#2176): places nothing",
 	'city/shotSpots.ts#bunkerStairSpot':
 		"reads the bunker's flight for the pilot's shot (#1315): places nothing",
 	'city/shotSpots.ts#sealedRoofSpot':
