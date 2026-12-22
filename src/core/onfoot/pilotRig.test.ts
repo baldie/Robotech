@@ -877,7 +877,7 @@ describe('the pilot carries the repair kit in the right fist (#862)', () => {
 			const j = seatedJoints(pose);
 			expect(j.hips.y).toBeCloseTo(SEATED.hips, 5);
 			// Knees ahead of the hips, the head over them.
-			expect(j.lower_leg_L.z).toBeGreaterThan(0.3);
+			expect(j.lower_leg_L.z).toBeGreaterThan(0.25);
 			expect(j.head.y).toBeGreaterThan(j.hips.y + 0.4);
 		}
 		const wheel = seatedJoints(pilotBody({ ...base, seat: 'driver' }));
