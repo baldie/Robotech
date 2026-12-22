@@ -496,7 +496,7 @@ export function leaveWorld(client: MpClient | null, returnToTitle: () => void): 
 }
 
 /** Said on the title when a joined world's city could not load (#2512). */
-const CITY_FAILED = "The city couldn't load. Reload to try again, or fly alone.";
+const CITY_FAILED = "The city couldn't load. Reload to try again.";
 
 /**
  * A join whose city could not load (#2512): the seat is given up and the socket

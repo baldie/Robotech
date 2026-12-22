@@ -18,7 +18,7 @@ describe('a join whose city could not load (#2512)', () => {
 		expect(did).toEqual([
 			'bye',
 			'socket closed',
-			"The city couldn't load. Reload to try again, or fly alone.",
+			"The city couldn't load. Reload to try again.",
 			'row'
 		]);
 	});

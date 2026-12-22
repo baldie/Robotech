@@ -155,7 +155,7 @@ export function createIntroOverlay(
 		restore(message) {
 			if (!dismissed) return;
 			dismissed = false;
-			said = `${message} `;
+			said = `${message}\n`;
 			this.update('title', inUse);
 			offer();
 			armed = true;

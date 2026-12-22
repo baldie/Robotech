@@ -137,9 +137,9 @@ describe('a joined city that could not load gives the title back (#2512)', () =>
 		expect(s.attrs.has('inert')).toBe(false);
 		expect(s.attrs.get('aria-hidden')).toBe('false');
 		expect(s.body.dataset['intro']).toBe('title');
-		expect(s.prompt.textContent).toBe(`${FAILED} ${launchPrompt('mouse')}`);
+		expect(s.prompt.textContent).toBe(`${FAILED}\n${launchPrompt('mouse')}`);
 		s.overlay.update('title', 'gamepad');
-		expect(s.prompt.textContent).toBe(`${FAILED} ${launchPrompt('gamepad')}`);
+		expect(s.prompt.textContent).toBe(`${FAILED}\n${launchPrompt('gamepad')}`);
 	});
 
 	it('a button held since before the failure is not a launch', () => {

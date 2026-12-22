@@ -106,6 +106,8 @@
 }
 .intro-prompt {
 	min-height: 1.5em;
+	/* A failed join says why on a line of its own (#2512). */
+	white-space: pre-line;
 	margin: var(--ui-space-3) 0 0;
 	font-size: var(--ui-step-1);
 	font-weight: var(--ui-weight);
