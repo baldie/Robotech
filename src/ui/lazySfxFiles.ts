@@ -1,6 +1,6 @@
 // Every sound the game fetches only where it is needed, by file name (#570):
 // the city's bed and breaks, the car alarms, the glass, the footsteps and the
-// doors, the blast doors (#658), the trams' run (#1016), the driven car (#810), the fighter's landing gear (#1513, #1838). Their modules load lazily in play (main.ts), so the audio check, which
+// doors, the blast doors (#658), the trams' run (#1016), the driven car (#810), the fighter's landing gear (#1513, #1838), the gun pod's brass (#2310). Their modules load lazily in play (main.ts), so the audio check, which
 // never leaves space, would otherwise never learn their built URLs. Imported
 // only by the check's probe (engineAudio AudioProbe.lazyFiles).
 import { BED, CITY_URLS } from './cityAudio';
@@ -11,6 +11,7 @@ import { BEACON_URLS } from './beaconAudio';
 import { DOOR_URLS } from './doorAudio';
 import { driveUrls } from './driveAudio';
 import { GEAR_URLS } from './gearAudio';
+import { SHELL_URLS } from './casingsAudio';
 import { SHOP_URLS } from './shopAudio';
 import { glassFiles } from './glassAudio';
 import { STEP_URLS } from './stepAudio';
@@ -43,6 +44,7 @@ export function lazySfxFiles(): Record<string, string> {
 		...driveUrls(),
 		// The gear's own clip; its tire squeals are the driven car's, above.
 		landing_gear: GEAR_URLS.landing_gear,
-		...SHOP_URLS
+		...SHOP_URLS,
+		...SHELL_URLS
 	});
 }

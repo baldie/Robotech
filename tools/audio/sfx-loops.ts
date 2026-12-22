@@ -410,7 +410,11 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 	// runs, and stops on a clunk 5.1 s in, then rings out. It plays as a film clip
 	// (core/audio/film FILM_USES.hangarLift) as the U.N. Spacy hangar's deck
 	// leaves a stop, both ways, so it is kept out of SFX_FILM's Ogg-to-AAC pass.
-	{ name: 'hangar_lift', master: 'hangar_lift.wav' }
+	{ name: 'hangar_lift', master: 'hangar_lift.wav' },
+	// David's GU-11 brass clatters (#2310, #2327): 3 s masters, 48 kHz stereo, auto-trimmed to
+	// 1.87 s (shells_1, peak -5.4 dBFS) and 2.01 s (shells_2, peak -11.9 dBFS); core/audio/casings levels them.
+	{ name: 'shells_1', master: 'shells_1.wav' },
+	{ name: 'shells_2', master: 'shells_2.wav' }
 	// `npm run audio:add` registers new one-shots above this line (#1187).
 ];
 
