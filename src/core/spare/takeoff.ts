@@ -25,8 +25,13 @@ import type { Box } from '../collision/proxy';
 import { clamp, multiply, rotateVector, type Quat } from '../math';
 
 export const TAKEOFF = {
-	/** The pivot over the street with the gear down: as on the Prometheus's deck (intro/launch). */
-	rideHeight: 3,
+	/**
+	 * The pivot over the ground with the gear down and its tyres resting on it
+	 * (#2487), measured off the committed `vermillion` model: the nose tyre
+	 * reaches 2.54 m under the pivot, the main ones 2.53 m (left) and 2.59 m
+	 * (right). tools/assets/gear-contact.test.ts holds it to them.
+	 */
+	rideHeight: 2.55,
 	/**
 	 * m/s^2 down the street, and on boost. To `rotate` in about 3.5 s and 120
 	 * m, or 2.2 s and 80 m on boost: a scramble, inside a long block.

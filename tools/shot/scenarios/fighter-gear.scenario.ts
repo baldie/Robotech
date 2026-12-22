@@ -13,7 +13,7 @@ export default {
 		frameMs: 100,
 		frame: 80,
 		steps: [{ frame: 1, down: ['ArrowDown'] }],
-		camera: 'craft,11,90,2,-1.6'
+		camera: 'craft,17,~90,1,-1.4'
 	},
 	'fighter-gear-out': {
 		about:
@@ -26,6 +26,6 @@ export default {
 			{ frame: 75, down: ['KeyF'] },
 			{ frame: 76, up: ['KeyF'] }
 		],
-		camera: 'craft,11,90,2,-1.6'
+		camera: 'craft,17,~90,1,-1.4'
 	}
 } satisfies Record<string, Scenario>;
