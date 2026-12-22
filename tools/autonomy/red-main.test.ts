@@ -592,4 +592,14 @@ describe('a red visual on main (#2620)', () => {
 			failedShotsIn('2026-12-22T01:00:00.1Z FAIL flight-open: worst block 90/255\n  diff: x')
 		).toEqual(['flight-open']);
 	});
+	it('reads shadow moments from the shadows job log', () => {
+		const log = [
+			'2026-12-22T01:00:00.1Z shadows flight-open: 0 uncast of 40 meshes (12 s)',
+			'2026-12-22T01:00:01.1Z uncast: "Door 7" (view 2) in flight-open, bunker-stair',
+			'2026-12-22T01:00:02.1Z kitchen: a texture still loading after 60 s, so not audited',
+			'2026-12-22T01:00:03.1Z Error: shadows beacon: the capture failed'
+		].join('\n');
+		expect(failedShotsIn(log)).toEqual(['flight-open', 'bunker-stair', 'kitchen', 'beacon']);
+		expect(failedShotsIn('shadows kitchen: 0 uncast of 9 meshes (3 s)')).toEqual([]);
+	});
 });

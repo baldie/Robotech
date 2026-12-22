@@ -150,8 +150,16 @@ const FAIL = /^\s*FAIL\s+(\S+\.test\.[cm]?[jt]sx?)(?:\s+>\s+(.+?))?(?:\s+\d+ms)?
 export function failedShotsIn(log: string): string[] {
 	const seen = new Set<string>();
 	for (const raw of log.replace(ANSI, '').split(/\r?\n/)) {
-		const m = /^FAIL ([\w.-]+):/.exec(raw.replace(STAMP, ''));
+		const line = raw.replace(STAMP, '');
+		const m = /^FAIL ([\w.-]+):/.exec(line);
 		if (m) seen.add(m[1]!);
+		// The `visual shadows` job (tools/shot/shadows.ts) names its moments in other words.
+		const uncast = /^uncast: .*\) in (.+)$/.exec(line);
+		if (uncast) for (const moment of uncast[1]!.split(', ')) seen.add(moment.trim());
+		const loading = /^([\w.-]+): .* still loading after /.exec(line);
+		if (loading) seen.add(loading[1]!);
+		const capture = /^Error: shadows ([\w.-]+): the capture failed/.exec(line);
+		if (capture) seen.add(capture[1]!);
 	}
 	return [...seen];
 }
