@@ -30,7 +30,20 @@ export function ruleFiles(root: string): string[] {
 	};
 	walk(root);
 	found.sort((a, b) => (a === 'CLAUDE.md' ? -1 : b === 'CLAUDE.md' ? 1 : a.localeCompare(b)));
-	return [...found, ...EXTRA_RULE_FILES];
+	return [...found, ...EXTRA_RULE_FILES, ...skillFiles(root)];
+}
+
+/** Project skills (`.claude/skills/<name>/SKILL.md`): procedures moved out of the root file keep their rule marks (#2627). */
+function skillFiles(root: string): string[] {
+	const dir = join(root, '.claude', 'skills');
+	try {
+		return readdirSync(dir)
+			.sort()
+			.map((name) => `.claude/skills/${name}/SKILL.md`)
+			.filter((rel) => statSync(join(root, rel), { throwIfNoEntry: false })?.isFile());
+	} catch {
+		return [];
+	}
 }
 
 /**

@@ -69,17 +69,7 @@ or use `netstat -ano | findstr :4173`, then `taskkill /PID <pid> /F`.
 `npm run dev` and `npm run preview` clear stale servers of **this repo's**
 first and refuse others (printing the PID).
 
-**Shots of the real moment** (#1315, #1444). A PR changing how something looks
-or plays includes `npm run shot -- … --upload` captures, each read first. A PR
-closing a `bug` shows before (main) and after (branch), or says
-`No shot: <reason>`, else the sweep holds it.
-
-**Visual baselines** (#107). Only `tools/visual/baselines/linux/` is committed;
-A Windows render never matches it, so on Windows build `main`
-first, run `npm run visual:update`, then build your change and run
-`npm run visual`. When you change visuals on purpose, look at the `visual` job's
-expected | actual | diff images (its `visual-diff` artifact), then
-`npm run visual:accept` and commit the new baselines in the same PR.
+**Shots and baselines** (#1315, #1444, #107). A PR changing how something looks or plays includes `npm run shot -- … --upload` captures, each read first; a `bug` PR shows before and after, or says `No shot: <reason>`. Only `tools/visual/baselines/linux/` is committed. Details: `.claude/skills/shots-and-baselines/SKILL.md`.
 
 ## Features go behind Options toggles
 
@@ -154,39 +144,7 @@ Every issue needs a finish condition. Use Roundtable for reports and ledgers for
 The full set is `tools/autonomy/labels.ts`. Do not invent labels, except
 **`system:<name>`**: create it the first time a new game system needs it.
 
-**One status per ticket** (#1414). Labels carry the visible state
-(`in-progress`, `held`, `stuck`); one comment per ticket, starting
-`<!-- status -->`, carries the rest (owner, run id, lease, hold reason, the card
-it waits on, a PR's follow-up lease) and is edited in place. Never write it, or
-any claim, release, hold, unhold, follow-up or overtaken tag, by hand: set it
-with **`npm run status`** (`tools/autonomy/status-cli.ts`), which works in a
-cloud session too:
-
-    npm run status -- <n> claim --run <id> [--hours 6]   # adds in-progress; claim again to renew
-    npm run status -- <n> release [--waiting <card>] [--note "<one line>"]
-    npm run status -- <n> hold "<reason>" [--card <decision card>]   # adds held
-    npm run status -- <n> unhold
-    npm run status -- <pr> follow-up --run <id> [--hours 3]
-    npm run status -- <pr> follow-up-done
-    npm run status -- <n> overtaken <N>
-    npm run status -- <n> show            # add --dry-run to any verb to preview
-
-The owner defaults to `tower-cloud` in a cloud session and `tower-local`
-elsewhere (`--who` or `ROBOTECH_BUILDER` override it). Scripts read the
-status comment, the issue body and trusted comments, never text in code (#1825).
-
-**Claim before you start, release when you stop.** Renew the lease while
-working; take nothing under a live claim; an expired lease is free. The PR that
-closes the issue releases it.
-
-**`in-progress` shows from the start until the work lands** (David), not a
-count of running agents. With the PR open, release to free the slot, naming it:
-`npm run status -- <n> release [--waiting <card>] --note "PR #<pr>: <one line>"`
-keeps the label until the merge. After a verdict, claim it again.
-
-**Releasing a claim without a PR:** `npm run status -- <n> release --note "<why>"`.
-`in-progress` with no status or claim comment belongs to whoever set it; leave
-it alone unless David says otherwise.
+**One status per ticket** (#1414). Labels carry the visible state; one `<!-- status -->` comment carries the rest. Never write it, or any claim, release, hold, follow-up or overtaken tag, by hand: use `npm run status -- <n> <verb>` (verbs, leases and `in-progress` rules: `.claude/skills/ticket-status/SKILL.md`). **Claim before you start, release when you stop;** take nothing under a live claim.
 
 **Never act as David on GitHub.** Agents act as the Robotech Runner app:
 `npm run gh:app -- <gh arguments>` runs `gh` with a one-hour app token. Never use plain `gh` (David's login) or post
