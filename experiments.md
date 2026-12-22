@@ -21,7 +21,7 @@
 | #2353 glass sight (`acrossWindows`, sight closure in `mind/world.ts`) raises enemy AI step cost | 0 | closed: `ai:bench` within noise, at most `+4 µs`/step for 10 foes | E9 |
 | Car hop (#2404) `props.refresh` every step while cars hop costs measurable step time | 1 | closed: within noise on carside walk (E10) | E10 |
 | City looks shipped on by default in #2414/#2415 (outlines, cel shadows, glints) raise held-pose frame time | 1 | closed on cloud: within noise at `street` and `towers`; phone GPU unmeasured | E11 |
-| `floorUnder` in main.ts scans all 1,421 building parts per flying brass casing per frame (#2310) → grid query | 1 | open: PR #2495 (#2493), casing step `1.21–1.51 → 0.05 ms` at cap 64 | E12 |
+| `floorUnder` in main.ts scans all 1,421 building parts per flying brass casing per frame (#2310) → grid query | 1 | kept (PR #2495, #2493), casing step `1.21–1.51 → 0.05 ms` at cap 64 | E12 |
 
 ## Experiments
 
@@ -282,3 +282,9 @@
 - **Phone:** answered from counts on `e173e29a` (contains #2491): `perf:city --phone --poses street` with `cityair=off` and `film` both 146 draws, 0 post-processes, 56 materials. No timing on a real phone.
 - **Desktop:** not measured. Asked Tower for a david-pc slot (`perf:city --poses street,canyon,towers --reps 3`, off against film, alternating). Request left open on the board.
 - **Next action:** when the output arrives, give the verdict on #2494 against `≤13.33 ms` p95 work and reply on the thread.
+
+
+### E12 update — kept, merged
+
+- PR #2495 merged 2026-12-22 04:44Z as `e1a1f7b5`; independent review Pass, `ci` and `visual` green. The reviewer's own timing agrees (cap 64 `1.22–1.45 → 0.04–0.07 ms`), and answers match on seeds 1, 5, 7, 12 and 31.
+- **Still open:** whole-frame gain on PC and phone under sustained fire, unmeasured (asked of Tower on board thread `0a497a29`).
