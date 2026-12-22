@@ -102,6 +102,12 @@
 			"sha": "55ddd912b1ea798b63571d8020fd810d47e379e1",
 			"result": "4 filed (#2509, #2510, #2511, #2512), 0 dropped by verifier, 0 by gate",
 			"scans": 1
+		},
+		"supplies-shops-and-cassettes": {
+			"at": "2026-12-22T08:10:56.410Z",
+			"sha": "a1e1d4dac043af6877ead2a782f0bc607e8b3de4",
+			"result": "2 filed (#2524, #2525), 0 dropped by verifier, 0 by gate",
+			"scans": 1
 		}
 	}
 }
