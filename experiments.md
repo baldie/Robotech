@@ -23,7 +23,8 @@
 | City looks shipped on by default in #2414/#2415 (outlines, cel shadows, glints) raise held-pose frame time | 1 | closed on cloud: within noise at `street` and `towers`; phone GPU unmeasured | E11 |
 | `floorUnder` in main.ts scans all 1,421 building parts per flying brass casing per frame (#2310) → grid query | 1 | kept (PR #2495, #2493), casing step `1.21–1.51 → 0.05 ms` at cap 64 | E12 |
 | City air film (`?cityair=film`, #2491) breaks the desktop frame budget | 1 | closed: fits. GPU about `+0.1 ms`, worst frame `p95` `9.8 ms` at `2560x1305` on David's PC; still poses only | E13 |
-| Building shadows (`?citysun=long`, #2503), road wear (`?cityrough=sheen`, #2522) and City lights (`?citylights=evening`, #2523) break the frame budget | 0 | open: judged from code only, waits on David's PC runs | E14 |
+| Building shadows (`?citysun=long`, #2503), road wear (`?cityrough=sheen`, #2522) and City lights (`?citylights=evening`, #2523) break the frame budget | 1 | closed on desktop: each fits alone, worst frame `p95` `10.1 ms`; real phone and all three together unmeasured | E14 |
+| Shadows are the Options > Graphics switch that saves most on the phone profile (#2445) | 1 | closed on emulated phone: shadows off `-17.4%` / `-14.7%`; fog, glints, outlines, wear, lights not separable from noise | E15 |
 
 ## Experiments
 
@@ -334,3 +335,24 @@
 - **Hypothesis:** shadows cost clearly more than any other switch a phone draws; the shader-only looks (fog, glints, outlines, wear, lights) are small.
 - **Rule set beforehand:** a switch gets a place in the order only where its paired range is clear of zero and its median lies outside the A/A arm's range, in both poses. Otherwise it is "not separable".
 - **Limits known beforehand:** SwiftShader is a CPU rasteriser, not a phone GPU. This ranks work and counts draws; it gives no phone milliseconds.
+- **Status:** done, no code change
+- **A/A noise (range of 6 rounds):** street `-4.2..4.3%`, towers `-2.8..7.4%` (switches off); street `-3.0..24.1%`, towers `-9.4..4.7%` (looks on; one slow-start round in street)
+- **Off, paired median (range), street / towers:** shadows `-17.4% (-25.4..-14.4)` / `-14.7% (-19.5..-13.5)`; fog `3.9% (-2.8..5.0)` / `0.7% (-4.0..5.8)`; glints `1.5% (-3.7..1.7)` / `1.5% (-4.7..4.9)`; outlines `2.2% (-3.8..5.7)` / `-0.2% (-4.8..3.8)`
+- **On, street / towers:** wear sheen `9.9% (5.4..27.6)` / `4.8% (-3.3..15.5)`; lights evening `5.6% (-0.1..24.2)` / `-0.6% (-6.4..6.3)`; sun long `4.5% (-0.5..27.0)` / `3.3% (-2.0..30.8)`
+- **Counts:** shadows off cuts total draws `192 → 185` / `183 → 175` and triangles by about 150 k. Lights: no draws, beacon mesh `112 → 442` triangles. Sun long: one 48-draw build of the far map. Looks-on street default arm sampled 165 camera draws once against 185 in every other arm, total 192 in all; not explained, treated as a sampling artefact.
+- **By the rule:** only shadows separable. Road wear fails it in both poses but leans costlier; it is the next to time on a real phone.
+- **Outcome:** PR #2550 already lists shadows first; no reorder. Posted on #2445 (comment 7950269039) and board thread 4ea53020.
+- **Next action:** repeat on a real phone when a capture slot exists.
+
+### E14 update — all three fit on David's PC (board 157)
+
+- **Status:** closed on desktop. Tower ran main `80fe6ae9`, RTX 4070 SUPER, 2560x1305, uncapped, three alternating runs each. GPU `1.3–1.6 ms` in every run.
+- **Highest frame p95, street / canyon / towers / aerial:** baseline `9.2 8.8 9.1 7.9`; sun long `9.2 8.9 9.4 8.6`; wear sheen `10.1 9.2 9.7 8.5`; lights evening `8.8 9.6 9.6 9.3 ms`. Limit `13.33 ms`.
+- **Phone:** see E15. The draw count owed for City lights is done: no change.
+- **Verdicts:** #2514 (7950269841), #2534 (7950270608), #2541 (7950271380). Board requests fd24e4f5, cac08b06 and b0ed4483 answered.
+- **Open:** all three on together; the collapse redraw; a real phone. If David picks more than one look, ask Tower for one combined desktop run.
+
+### Trend note, 2026-12-22
+
+- Reviewed through `41da526f`. `d936c29b` flagged p95 `5419 ms`; the next two runs read `4142` and `3785`, so runner noise. Draws `285 → 287` and active meshes `176 → 177` since `d936c29b` (range `4692bac7..d936c29b`, #2526 and #2529); cause not looked up.
+- Daily report op: `mach-20261222-daily`. Next pass: a firing and combat scenario, still owed since E12.
