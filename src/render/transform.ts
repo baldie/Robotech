@@ -22,6 +22,8 @@ import {
 	FIST,
 	GUARDIAN_CLIP,
 	KNEEL,
+	PLANT_SWING,
+	SOLES,
 	STANCE
 } from './transformMarks';
 
@@ -112,6 +114,8 @@ interface Track {
 	readonly position?: { evaluate(frame: number): Vector3 } | undefined;
 	/** Which leg the part belongs to, for the walk. */
 	readonly leg: 'R' | 'L' | null;
+	/** A foot's flap (#2573): the turn that levels its sole, and how far it then comes down. */
+	readonly plant: { readonly turn: Quaternion; readonly drop: number } | null;
 }
 
 export { legOf };
@@ -135,6 +139,28 @@ export function kneelAmount(stand: number, crouch: number): number {
 	if (stand < 1) return 0;
 	const k = Math.max(0, Math.min(1, crouch));
 	return k * k * (3 - 2 * k);
+}
+
+/**
+ * How far a foot is planted flat (#2573), 0..1: in as it stands up into
+ * Battloid, out as its leg swings `angle` radians off the stance in the walk,
+ * and as it kneels, whose own pose sets the feet (KNEEL).
+ */
+export function plantAmount(stand: number, crouch: number, angle: number): number {
+	const ease = (x: number) => {
+		const k = Math.max(0, Math.min(1, x));
+		return k * k * (3 - 2 * k);
+	};
+	return ease(stand) * (1 - kneelAmount(stand, crouch)) * ease(1 - Math.abs(angle) / PLANT_SWING);
+}
+
+/** A leg part's flap of the foot (SOLES), or null for anything else. */
+function plantOf(name: string): Track['plant'] {
+	const flap = SOLES.find((f) => f.foot.test(name));
+	if (!flap) return null;
+	const turn = new Quaternion();
+	Quaternion.FromUnitVectorsToRef(Vector3.FromArray(flap.sole).normalize(), Vector3.Down(), turn);
+	return { turn, drop: flap.drop };
 }
 
 /**
@@ -171,6 +197,9 @@ const GUN_ARM = {
  * of the opening; a little ahead, so it clears the thigh. A silhouettes guess.
  */
 export const GUN_DOWN = { down: 0.85, ahead: 0.35 } as const;
+
+/** No turn: what the feet's levelling eases from (#2573). */
+const LEVEL = Quaternion.Identity();
 
 /** The hip each leg swings about: the upper leg's pivot. */
 const HIPS = { R: /LEG\.UPPER\.R_/, L: /LEG\.UPPER\.L_/ } as const;
@@ -224,7 +253,12 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 		else if (animation.targetProperty === 'position') entry.position = animation;
 		byNode.set(node, entry);
 	}
-	const tracks: Track[] = [...byNode].map(([node, a]) => ({ node, ...a, leg: legOf(node.name) }));
+	const tracks: Track[] = [...byNode].map(([node, a]) => ({
+		node,
+		...a,
+		leg: legOf(node.name),
+		plant: battloid ? plantOf(node.name) : null
+	}));
 	for (const { node } of tracks) node.rotationQuaternion ??= Quaternion.Identity();
 	const hip = (leg: 'R' | 'L') => tracks.find((t) => HIPS[leg].test(t.node.name));
 	const hips = { R: hip('R'), L: hip('L') };
@@ -238,6 +272,7 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 	const offset = new Vector3();
 	const centre = { R: new Vector3(), L: new Vector3() };
 	const ankleTurn = new Quaternion();
+	const plantTurn = new Quaternion();
 	/**
 	 * Turns a leg part on top of the clip: the foot about itself (`ankle`),
 	 * the shin about the knee, then the whole leg about the hip, each a turn of
@@ -386,13 +421,20 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 				const p = track.position?.evaluate(frame);
 				if (q) node.rotationQuaternion!.copyFrom(q);
 				if (p) node.position.copyFrom(p);
+				const angle = track.leg ? (track.leg === 'R' ? gait.right : gait.left) : 0;
+				// Its soles flat on the street (#2573): before the walk swings the legs.
+				const planted = track.plant ? plantAmount(stand, crouch, angle) : 0;
+				if (planted > 0 && track.plant) {
+					Quaternion.SlerpToRef(LEVEL, track.plant.turn, planted, plantTurn);
+					plantTurn.multiplyToRef(node.rotationQuaternion!, node.rotationQuaternion!);
+					node.position.y -= track.plant.drop * planted;
+				}
 				if (eased > 0 && track.leg && hips[track.leg])
 					bend(track, track.leg, STANCE.hip * eased, STANCE.knee * eased);
 				if (kneel > 0 && track.leg && hips[track.leg]) {
 					const k = KNEEL[track.leg];
 					bend(track, track.leg, k.hip * kneel, k.knee * kneel, k.ankle * kneel);
 				}
-				const angle = track.leg ? (track.leg === 'R' ? gait.right : gait.left) : 0;
 				if (angle === 0 || !hips[track.leg!]) continue;
 				// About the wing axis (glTF x) through the hip. The nose is glTF -z, so
 				// a foot carried forward turns about -x.

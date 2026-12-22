@@ -61,7 +61,8 @@ const POSES = {
 	'stood still after a walk': [
 		...STOOD,
 		{ intent: forward, seconds: 1.7, out: false },
-		{ intent: still, seconds: 3, out: false }
+		// It coasts 2.5 s, and the legs ease home after it: at rest by 4 s.
+		{ intent: still, seconds: 4, out: false }
 	],
 	'parked, the pilot out': [...STOOD, { intent: still, seconds: 2, out: true }]
 };
@@ -146,5 +147,17 @@ describe.each(['battloid', 'battloid-lite'])("Battloid's feet on the street (#25
 						area = Math.max(area, Vector3.Cross(b.subtract(a), c.subtract(a)).length() / 2);
 			expect(area).toBeGreaterThan(SOLE);
 		});
+	});
+
+	it('walks no deeper into the street than the clip alone took it (half a metre)', () => {
+		const { mode } = settle(STOOD);
+		let low = 0;
+		for (let stride = 0; stride < 2; stride += 0.05) {
+			const g = gait({ ...mode, gait: 1, stride }, tuning);
+			view.pose(1, g, 1);
+			for (const flap of NAMES)
+				for (const p of placed(flap, tuning.battloid.footHeight + g.bob)) low = Math.min(low, p.y);
+		}
+		expect(low).toBeGreaterThan(-0.5);
 	});
 });
