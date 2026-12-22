@@ -301,6 +301,11 @@ describe('the multiplayer join’s city (#2238)', () => {
 		expect(assigned, `the join assigns none of ${names.join(', ')}`).not.toEqual([]);
 	});
 
+	it('asks the barrier’s gate with the rules in play, which the join swaps (#2510)', () => {
+		// The gate itself is render/barrier.ts, run in barrier.test.ts.
+		expect(source).toContain('barrier?.frame(dt, barrierAllowed({ run, rules, spaceRules }));');
+	});
+
 	it('watches the joined city’s protoculture, as the boot and the arrival do', () => {
 		expect(joinBody()).toMatch(/watchProtoculture\(/);
 	});

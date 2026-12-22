@@ -29,6 +29,7 @@ import {
 	type BarrierLook,
 	type BarrierState
 } from '../core/barrier/barrier';
+import type { Run, RunRules } from '../core/run';
 import { ZENTRAEDI_FIRE } from './battle/plan';
 import { WORLD_GROUP } from './groups';
 import { BANDS_GLSL } from './shield';
@@ -276,4 +277,27 @@ export function barrierFor(
 	options: { lowPower?: boolean; onHit?: (point: Vec3) => void } = {}
 ): BarrierView | null {
 	return !inCity ? createBarrierView(scene, options) : null;
+}
+
+/** What the barrier's gate reads: the run, the rules it is on now, and the page's space rules. */
+export interface BarrierMoment {
+	readonly run: Pick<Run, 'intro' | 'mission' | 'arrival'>;
+	readonly rules: RunRules;
+	readonly spaceRules: RunRules;
+}
+
+/**
+ * Whether the barrier may go now: in space, from the launch press until first
+ * contact, whose beat is its own frame (#67). A city is in free flight for good,
+ * and a joined world's has no arrival either (#2510), so it is the rules that
+ * say where the run is. Not `pageCity`: the arrival's city stays built after a
+ * replay goes back to space.
+ */
+export function barrierAllowed({ run, rules, spaceRules }: BarrierMoment): boolean {
+	return (
+		rules === spaceRules &&
+		run.intro?.phase !== 'title' &&
+		run.mission.phase === 'free-flight' &&
+		!run.arrival
+	);
 }
