@@ -19,6 +19,7 @@ import {
 	type RunRules
 } from '../run';
 import { GLASS } from '../city/glass';
+import type { CardEntry } from '../biomeCard/card';
 import type { Vec3 } from '../math';
 import { buildingDownAt, knockedThrough, type FallenBox, type StreetKnocked } from '../worldStep';
 import { killShot, ramCourse, shieldProbe, transfixAll } from './probes';
@@ -36,6 +37,10 @@ export type RunAct =
 	 * now on (`Run.broken`), so a round flies in through them.
 	 */
 	| { readonly kind: 'glass'; readonly panes: readonly string[] }
+	/** The biome card raised (#2426), stub: not applied yet. */
+	| { readonly kind: 'card'; readonly entry: CardEntry; readonly cut: boolean }
+	/** The renderer drew the biome under the card (#2426), stub. */
+	| { readonly kind: 'shown' }
 	/** A pause (blur, a hidden tab, the menu): the stick let go, the craft drawn where it stands. */
 	| { readonly kind: 'suspend' }
 	/**
@@ -96,6 +101,9 @@ export function applyAct(run: Run, rules: RunRules, act: RunAct): Run {
 			return buildingDownAt(run, rules, act.building, act.box);
 		case 'glass':
 			return withBroken(run, act.panes);
+		case 'card':
+		case 'shown':
+			return run;
 		case 'suspend':
 			return suspendRun(run);
 		case 'strand':

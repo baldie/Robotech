@@ -25,6 +25,7 @@
  * draws it; a rule that depends on the phase lives here, not in the render loop.
  */
 import { alarmCause, alarmDue } from './death/alarm';
+import type { BiomeCard } from './biomeCard/card';
 import {
 	dollFresh,
 	dollOut,
@@ -1031,6 +1032,8 @@ export interface Run {
 	 * a window doll, seen from inside the room. Absent or null: none playing.
 	 */
 	readonly windowCut?: WindowCut | null;
+	/** The biome card (#2426), stub: not stepped yet. */
+	readonly card?: BiomeCard | null;
 	/** The supplies still lying about the city this run (#443); null without them. */
 	readonly supplies: readonly Supply[] | null;
 	/**
@@ -1145,6 +1148,8 @@ export interface RunInput {
 
 export interface RunStep {
 	readonly run: Run;
+	/** The biome card held the run this step (#2426), stub: never set yet. */
+	readonly held?: 'card';
 	/** The hull contact this step made, if any. */
 	readonly contact: Contact | null;
 	/**
