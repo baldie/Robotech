@@ -9,8 +9,8 @@ import { MaterialPluginBase } from '@babylonjs/core/Materials/materialPluginBase
 import { ShaderLanguage } from '@babylonjs/core/Materials/shaderLanguage';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import type { UniformBuffer } from '@babylonjs/core/Materials/uniformBuffer';
-import { HAZE_UNIFORMS } from './haze';
-import { CITY_LOOK, type CityLook } from './looks';
+import { cityLookOf, HAZE_UNIFORMS } from './haze';
+import type { CityLook } from './looks';
 
 const NAME = 'CityHaze';
 
@@ -21,7 +21,7 @@ class CityHazeDefines extends MaterialDefines {
 export class CityHazePlugin extends MaterialPluginBase {
 	constructor(
 		material: Material,
-		private readonly look: Pick<CityLook, 'haze' | 'hazeRange'> = CITY_LOOK
+		private readonly look: Pick<CityLook, 'haze' | 'hazeRange'> = cityLookOf(material.getScene())
 	) {
 		super(material, NAME, 330, { CITYHAZE: false });
 		this._enable(true);

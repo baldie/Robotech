@@ -46,6 +46,10 @@ attribute vec3 bary;
 attribute float paint;
 attribute vec4 tint;
 #endif
+#ifdef CAR_ROOF
+attribute float roof;
+varying float vRoof;
+#endif
 #ifdef CHAR
 attribute float burnt;
 #endif
@@ -84,6 +88,9 @@ void main() {
 #ifdef SLOT_TINT
 	vPaint = vec4(tint.rgb, paint);
 	vHazard = tint.a;
+#endif
+#ifdef CAR_ROOF
+	vRoof = roof;
 #endif
 #ifdef CHAR
 	vChar = burnt;
@@ -149,6 +156,9 @@ varying vec2 vFade;${mode !== 'off' ? '\nvarying float vBase;' : ''}
 #ifdef SLOT_TINT
 varying vec4 vPaint;
 varying float vHazard;
+#endif
+#ifdef CAR_ROOF
+varying float vRoof;
 #endif
 #ifdef CHAR
 varying float vChar;
@@ -296,13 +306,13 @@ ${COVER_AT}
 		}
 	}
 #ifdef GLINTS
-	// Glass, and a car's paint only where it faces up (its roof, #2415), catch them; a charred or wrecked one never.
+	// Glass, and a car's paint only on the roof above its cabin (#2415, #2478: not the bonnet, boot, door edges or a car's own glass), catch them; a charred or wrecked one never.
 	float shine = 0.0;
-#ifdef GLASS
+#if defined(GLASS) && !defined(CAR_ROOF)
 	shine = 1.0;
 #endif
 #if defined(SLOT_TINT) && defined(CAR_ROOF)
-	shine = max(shine, 0.8 * step(0.5, vPaint.a) * smoothstep(0.7, 0.9, n.y));
+	shine = max(shine, 0.8 * step(0.5, vPaint.a) * step(0.9, vRoof) * smoothstep(0.7, 0.9, n.y));
 #endif
 #ifdef CHAR
 	shine *= 1.0 - step(0.05, abs(vChar));

@@ -31,7 +31,8 @@ export type Eh98Pack =
 	| 'kitbash'
 	| 'checkpoint'
 	| 'destructible'
-	| 'tactical';
+	| 'tactical'
+	| 'station';
 
 /** The git-ignored folder every EH98 file lives under. */
 export const EH98_ROOT = 'assets/private/eh98/';
@@ -49,7 +50,9 @@ export const EH98_PACKS: Readonly<Record<Eh98Pack, string>> = {
 	destructible: `${EH98_ROOT}LowPolyDestructibleProps_GLB_FBX_OBJ_BLEND/LowPolyDestructibleProps/`,
 	// Its `street/` props, `interior/` shop pieces (#1218) and, since David asked for them
 	// (#1295), its whole `buildings/` as sealed prefab lots (core/city/prefabs).
-	tactical: `${EH98_ROOT}LowPolyTacticalCity_Models_FBX_GLB_OBJ/LowPolyTacticalCity/`
+	tactical: `${EH98_ROOT}LowPolyTacticalCity_Models_FBX_GLB_OBJ/LowPolyTacticalCity/`,
+	// Low Poly Sci-Fi Station (#2176): its `props/console` only, the depots' store console.
+	station: `${EH98_ROOT}LowPolySciFiStation_FBX_GLB_OBJ/LowPolySciFiStation/`
 };
 
 /** Night-mode glass and neon, never lit here (the hold is day). */
@@ -117,7 +120,10 @@ export const EH98_RULES: Readonly<Record<Eh98Pack, readonly MaterialRule[]>> = {
 	],
 	// Low Poly Tactical City (#1216): every name prefixed TC_. Its street props
 	// keep their own colours, pastel-lifted by their kit.
-	tactical: []
+	tactical: [],
+	// Low Poly Sci-Fi Station (#2176): every name prefixed SF_. Its screens and buttons
+	// glow in the pack and stay lit (kit.ts); its greys keep their colours, pastel-lifted.
+	station: []
 };
 
 /**

@@ -93,8 +93,8 @@ describe("the U.N. Spacy hangar's walls dressed (#1489)", () => {
 			const off = Math.min(x - r.x0, r.x1 - x, z - r.z0, r.z1 - z);
 			expect(off).toBeLessThanOrEqual(SPACY_DRESS.deep);
 		}
-		// Nothing of it is solid: the hall's boxes are as they were.
-		expect(spacySolids(h).length).toBe(1 + h.destroids.length + h.veritechs.length);
+		// Nothing of it is solid: the hall's boxes are what stands in it (the last its store console, #2176).
+		expect(spacySolids(h).length).toBe(1 + h.destroids.length + h.veritechs.length + 1);
 	});
 
 	// The review of #1614: junction boxes at a pilot's head, 1 m off the wall,

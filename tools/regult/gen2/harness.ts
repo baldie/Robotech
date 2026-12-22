@@ -15,6 +15,7 @@
  *
  *   npx tsx tools/regult/gen2/harness.ts collect --seeds 1-16 --out data.jsonl
  *   npx tsx tools/regult/gen2/harness.ts eval --seeds 13-16 --policy gen2=cand.json --out eval.jsonl
+ *   npx tsx tools/regult/gen2/harness.ts report --in eval.jsonl
  */
 import { spawn } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -491,6 +492,36 @@ function rolloutFrom(e: Encounter, family: Family, v: Variant, lab: Experiment |
 	return rollout(e, v, lab, lead, pilot, t, ms - t);
 }
 
+/** The comparison as a table (#2100): one line per family and controller. */
+export function report(rows: readonly EvalRow[]): string {
+	const groups = new Map<string, EvalRow[]>();
+	for (const r of rows) {
+		const key = `${r.family === 'W' ? 'witnessed entry' : 'ordinary loss'} | ${r.controller}`;
+		groups.set(key, [...(groups.get(key) ?? []), r]);
+	}
+	const mean = (list: readonly EvalRow[], f: (r: EvalRow) => number) =>
+		list.length ? list.reduce((sum, r) => sum + f(r), 0) / list.length : 0;
+	const lines = [
+		'| Loss | Controller | Runs | Re-found | Searching (s) | Stuck (s) | Unseen exits that worked | Gave up | Ambushed |',
+		'|---|---|---|---|---|---|---|---|---|'
+	];
+	for (const [key, all] of [...groups].sort(([a], [b]) => (a < b ? -1 : 1))) {
+		const exits = all.filter((r) => /^(slip|flee)/.test(r.variant));
+		const cells = [
+			key,
+			all.length,
+			mean(all, (r) => Number(r.out.reacq)).toFixed(2),
+			(mean(all, (r) => r.out.searchMs) / 1000).toFixed(1),
+			(mean(all, (r) => r.out.stuckMs) / 1000).toFixed(1),
+			mean(exits, (r) => Number(!r.out.reacq)).toFixed(2),
+			mean(all, (r) => Number(r.out.gaveUpMs >= 0)).toFixed(2),
+			all.filter((r) => r.out.ambushed).length
+		];
+		lines.push(`| ${cells.join(' | ')} |`);
+	}
+	return lines.join('\n');
+}
+
 // ---- CLI ------------------------------------------------------------------
 
 function seedsOf(spec: string): number[] {
@@ -553,7 +584,15 @@ async function fanOut(mode: string, seeds: number[], extra: string[]): Promise<s
 
 async function main() {
 	const mode = process.argv[2];
-	if (mode !== 'collect' && mode !== 'eval') throw new Error('usage: harness.ts collect|eval ...');
+	if (mode === 'report') {
+		const path = arg('in');
+		if (!path) throw new Error('--in required');
+		const rows = readFileSync(path, 'utf8').split('\n').filter(Boolean);
+		process.stdout.write(report(rows.map((r) => JSON.parse(r) as EvalRow)) + '\n');
+		return;
+	}
+	if (mode !== 'collect' && mode !== 'eval')
+		throw new Error('usage: harness.ts collect|eval|report ...');
 	const worker = arg('worker');
 	if (worker) {
 		const rows =

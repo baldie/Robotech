@@ -42,7 +42,8 @@ import type { Placement } from '../../core/city/dressing';
 import type { ItemRef } from '../../core/city/kits';
 import type { Vec3 } from '../../core/math';
 import { WORLD_GROUP } from '../groups';
-import { CITY_LOOK, type CityLook } from './looks';
+import { cityLookOf } from './haze';
+import type { CityLook } from './looks';
 import { stanceMatrix } from './destroidStance';
 import { InstanceSet, loadKit, type KitItems } from './kitView';
 
@@ -186,7 +187,7 @@ function pivotOf(items: KitItems, item: ItemRef, up: number): Vector3 {
 	return new Vector3((min.x + max.x) / 2, min.y + (max.y - min.y) * up, (min.z + max.z) / 2);
 }
 
-export function createStrikeView(scene: Scene, look: CityLook = CITY_LOOK): StrikeView {
+export function createStrikeView(scene: Scene, look: CityLook = cityLookOf(scene)): StrikeView {
 	let disposed = false;
 	let beaconSet: InstanceSet | null = null;
 	let destroidSet: InstanceSet | null = null;

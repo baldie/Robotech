@@ -75,7 +75,7 @@ import {
 import { ACTIONS, type Behaviour } from './core/ai/utility';
 import { CITY_ACTIONS } from './core/ai/behaviour';
 import { roamEnabled, shelterOf, type LearnedRules, type RoamRules } from './core/guide/roam';
-import { loadTrial } from './core/guide/regultLab';
+import { experimentOf, loadGeneration, pickGeneration } from './core/guide/regultLab';
 import { learnedDrives } from './core/mind/enabled';
 import type { LearnedCode } from './core/mind/cityLearned';
 import {
@@ -291,9 +291,7 @@ import type { LiftDeckAudio } from './ui/liftDeckAudio';
 import type { Quat, Vec3 } from './core/math';
 import type { Ear } from './core/audio/intruder';
 import { buildingEvent, impactEvent, pickImpactSound } from './core/audio/city';
-import { buildingParts, groundSurface, surfaceAt } from './core/city/surface';
-import { groundTop } from './core/city/ground';
-import { wallTopAt } from './core/city/stairFrame';
+import { buildingParts, groundSurface, roofOrGroundUnder, surfaceAt } from './core/city/surface';
 import { footSurface } from './core/place/underfoot';
 import { canShootNow, SOLO_PILOT } from './core/place/place';
 import {
@@ -1281,7 +1279,9 @@ function cityRules(city: CityBiome, arrival: boolean): RunRules {
 // The AI behaviour editor (#286, Options > Experimental): with it on, the intruder
 // flies the stored table, and edits swap it at once. Off, the shipped table, always.
 const aiEdit = aiEditEnabled(search);
-let trialPolicy = await loadTrial(search);
+// The Regult on trial (#2100): the menu's pick, null for the rules or a table that would not load.
+const regultAsked = pickGeneration(search);
+let regultTrial = await loadGeneration(regultAsked);
 // The city intruder at large (#411): its table, the editor's edits with it on.
 let liveCityBehaviour = pickCityBehaviour(search, browserStore());
 const roaming = roamEnabled(search);
@@ -1335,10 +1335,10 @@ function roamFor(city: CityBiome): RoamRules | null {
 	const final = cityRoam(roamWorldOf(city), liveCityBehaviour, search, learned);
 	if (!final) return null;
 	const control =
-		trialPolicy && !learnedOn
+		regultTrial && !learnedOn
 			? {
 					...final,
-					lab: { policy: trialPolicy, alarms: () => city.street?.sounding() ?? [] }
+					lab: experimentOf(regultTrial, () => city.street?.sounding() ?? [])
 				}
 			: final;
 	const selected = flightLog ? { ...control, observe: flightLog.observe } : control;
@@ -2579,16 +2579,6 @@ function clampCarry(v: Vec3): Vec3 {
 	const k = CASING_CARRY_MAX / speed;
 	return { x: v.x * k, y: v.y * k, z: v.z * k };
 }
-/** The floor below `at`: the street, or the highest roof or deck under it (#2226). */
-function floorUnder(layout: CityBiome['layout'], at: Vec3): number {
-	let floorY = groundTop(layout, at.x, at.z);
-	for (const p of buildingParts(layout)) {
-		if (at.x < p.x0 || at.x > p.x1 || at.z < p.z0 || at.z > p.z1) continue;
-		const top = wallTopAt(p, at.x, at.z);
-		if (top <= at.y + 0.5 && top > floorY) floorY = top;
-	}
-	return floorY;
-}
 /** Rounds sound where they land off the buildings, and from their side (#561); `?impactsfx=off` (debug) for as before. */
 const impactSound = pickImpactSound(search);
 let cityClock = 0;
@@ -3746,7 +3736,7 @@ if (import.meta.env.DEV || import.meta.env.VITE_FLIGHT_REVIEW === '1') {
 		mountGrazePanel(grazeTuning, graze.showProxies);
 	});
 }
-if (aiEdit || trialPolicy) {
+if (aiEdit || regultAsked !== 'rules') {
 	void import('./ui/aiEditor/panel').then(({ mountAiEditor, recorder }) => {
 		const log = recorder();
 		flightLog = log;
@@ -3798,18 +3788,17 @@ if (aiEdit || trialPolicy) {
 					build: buildLabel(runningBuild()),
 					commit: runningBuild().commit,
 					seed: cityHere()?.seed,
-					policy: trialPolicy && !learnedOn ? 'regult-32' : learnedOn ? 'motor' : 'rules'
+					policy: learnedOn ? 'motor' : (regultTrial?.generation ?? 'rules'),
+					gen2: regultTrial?.gen2?.id ?? null
 				})
 			},
 			...(!learnedOn && {
 				lab: {
-					initial: trialPolicy,
-					set(policy) {
-						trialPolicy = policy;
+					asked: regultAsked,
+					initial: regultTrial,
+					set(trial) {
+						regultTrial = trial;
 						roamMade = null;
-					},
-					read() {
-						return log.latest()?.trace?.proposal ?? undefined;
 					}
 				}
 			}),
@@ -5576,19 +5565,19 @@ engine.runRenderLoop(() => {
 								z: (port.z - last.z) / dtS
 							})
 						: undefined;
-				const floorY = floorUnder(activeCity.layout, port);
+				const floorY = roofOrGroundUnder(activeCity.layout, port);
 				for (let i = 0; i < casingShots; i++)
 					ejectCasing(brass.pool, port, right, floorY, brass.random, carry);
 			}
 			brass.lastPort = port;
 			const layout = activeCity.layout;
 			const strikes = stepCasings(brass.pool, dtS, [], (x, z, y) =>
-				floorUnder(layout, { x, y, z })
+				roofOrGroundUnder(layout, { x, y, z })
 			);
 			brass.view.draw(brass.pool);
 			if (casingsAudio && strikes.length) {
 				const pos = run.craft.position;
-				const floorY = floorUnder(activeCity.layout, pos);
+				const floorY = roofOrGroundUnder(activeCity.layout, pos);
 				casingsAudio.strikes(
 					strikes,
 					groundSurface(activeCity.layout, { x: pos.x, y: floorY, z: pos.z }),

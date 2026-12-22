@@ -54,6 +54,8 @@ export function createCasingView(scene: Scene, slots: number): CasingView {
 	const buffer = new Float32Array(slots * 16);
 	mesh.thinInstanceSetBuffer('matrix', buffer, 16, false);
 	mesh.thinInstanceCount = 0;
+	// With no thin instances Babylon draws the mesh itself, one casing at the world's origin (#2493).
+	mesh.isVisible = false;
 	castShadow(scene, [mesh]);
 
 	const scale = new Vector3();
@@ -78,6 +80,7 @@ export function createCasingView(scene: Scene, slots: number): CasingView {
 			if (n === 0 && shown === 0) return;
 			shown = n;
 			mesh.thinInstanceCount = n;
+			mesh.isVisible = n > 0;
 			mesh.thinInstanceBufferUpdated('matrix');
 			// The shadow rig picks casters by their bounds: they follow the brass.
 			if (n) mesh.thinInstanceRefreshBoundingInfo(false);

@@ -46,13 +46,22 @@ export interface AiSheet<A extends string = string> {
 	idle: string;
 }
 
-import { validPolicy, choices, type Decision, type Policy } from '../../core/guide/regultLab';
+import {
+	choices,
+	GENERATION_LABEL,
+	GENERATIONS,
+	loadGeneration,
+	type Generation,
+	type Trial
+} from '../../core/guide/regultLab';
+import { labLines } from './labReadout';
 import { explain, type Recorder } from './recorder';
 export { recorder } from './recorder';
 import { leadAlive, type Lead } from '../../core/guide/lead';
 export interface AiEditorOptions {
 	monitor?: { log: Recorder; foes(): readonly (Lead | null)[]; metadata(): object };
-	lab?: { initial: Policy | null; set(policy: Policy | null): void; read(): Decision | undefined };
+	/** The Regult on trial (#2100): what the menu asked for, what loaded, and the session's switch. */
+	lab?: { asked: Generation; initial: Trial | null; set(trial: Trial | null): void };
 	/** The tables, the first shown first. */
 	sheets: readonly AiSheet[];
 	/** Gives the keyboard back to play when the panel closes. */
@@ -168,34 +177,32 @@ export function mountAiEditor(options: AiEditorOptions) {
 	}
 	const body = el('div', 'ai-body');
 	panel.append(body);
-	const experiment = el('div', 'ai-actions');
-	const labButton = el(
-		'button',
-		undefined,
-		options.lab?.initial ? 'Restore rules' : 'Try learned Regult'
-	);
-	labButton.type = 'button';
-	const detail = el('p', 'ai-notice');
-	let policy: Policy | null = options.lab?.initial ?? null;
+	const experiment = el('div');
+	const labField = el('label', 'ai-field');
+	const labPick = el('select');
+	for (const g of GENERATIONS) labPick.add(new Option(GENERATION_LABEL[g], g));
+	labField.append(el('span', undefined, 'Regult AI'), labPick);
+	const labNote = el('p', 'ai-notice');
+	labNote.setAttribute('role', 'status');
+	const detail = el('div');
+	detail.style.whiteSpace = 'pre-line';
+	let trial: Trial | null = options.lab?.initial ?? null;
 	if (options.lab) {
 		const lab = options.lab;
-		experiment.append(labButton, detail);
-		labButton.addEventListener('click', async () => {
-			labButton.disabled = true;
-			try {
-				const next = policy ? null : (await import('../../core/guide/regultPolicy.json')).default;
-				if (next && !validPolicy(next)) throw Error('Invalid policy');
-				policy = next;
-				lab.set(policy);
-				labButton.textContent = policy ? 'Restore rules' : 'Try learned Regult';
-				detail.textContent = '';
-			} catch {
-				lab.set(null);
-				policy = null;
-				detail.textContent = 'Could not load the policy. Using rules.';
-			} finally {
-				labButton.disabled = false;
-			}
+		const failed = (g: Generation) =>
+			g !== 'rules' && !trial ? `${GENERATION_LABEL[g]} could not load. Playing by the rules.` : '';
+		labPick.value = trial?.generation ?? 'rules';
+		labNote.textContent = failed(lab.asked);
+		experiment.append(labField, labNote, detail);
+		// This visit only: the menu's pick comes back on reload.
+		labPick.addEventListener('change', async () => {
+			const asked = labPick.value as Generation;
+			labPick.disabled = true;
+			trial = await loadGeneration(asked);
+			lab.set(trial);
+			labPick.value = trial?.generation ?? 'rules';
+			labNote.textContent = failed(asked);
+			labPick.disabled = false;
 		});
 	}
 	const monitor = options.monitor;
@@ -453,19 +460,18 @@ export function mountAiEditor(options: AiEditorOptions) {
 			if (panel.hidden) return;
 			refresh();
 			if (monitor) experiment.hidden = watch.hidden;
-			if (policy && options.lab) {
-				const d = options.lab.read();
-				const line = d
-					? 'Regult · ' +
-						d.choice +
-						(d.target ? ' → ' + Math.round(d.target.x) + ', ' + Math.round(d.target.z) : '') +
-						(d.familiar ? ' · alarm familiar' : '') +
-						' · raw scores ' +
-						choices
-							.map((c, k) => c + ' ' + Math.round(policy![d.mask]![k]! / 100) + '%')
-							.join(' / ')
-					: 'No policy proposal this step';
-				if (detail.textContent !== line) detail.textContent = line;
+			if (options.lab && monitor) {
+				const frame = monitor.log.latest();
+				const lines = trial
+					? labLines(
+							trial,
+							frame?.trace ?? null,
+							frame?.gaveUp ?? null,
+							frame?.ms ?? 0,
+							frame?.evidence ?? null
+						).join('\n')
+					: '';
+				if (detail.textContent !== lines) detail.textContent = lines;
 			}
 			const brain = sheet.brain();
 			const scores = (brain?.scores ?? null) as Record<string, number> | null;

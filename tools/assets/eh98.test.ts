@@ -99,11 +99,21 @@ const EXPECTED: Readonly<
 	tactical: {
 		TC_PaintG: null,
 		TC_Rubber: null
+	},
+	// The Sci-Fi Station pack (#2176): no rules, the console's screens lit as the pack glows them.
+	station: {
+		SF_Panel: null,
+		SF_Screen: null,
+		SF_ScreenBlue: null
 	}
 };
 
-/** Materials each pack names at least: Kitbash's whole palette is five (#1214). */
-const LEAST_MATERIALS: Partial<Record<Eh98Pack, number>> = { kitbash: 5, utilities: 45 };
+/** Materials each pack names at least: Kitbash's whole palette is five (#1214), the Station's console alone six (#2176). */
+const LEAST_MATERIALS: Partial<Record<Eh98Pack, number>> = {
+	kitbash: 5,
+	utilities: 45,
+	station: 6
+};
 
 const roleOf = (pack: Eh98Pack, name: string) => {
 	const s = eh98Style(pack, name);

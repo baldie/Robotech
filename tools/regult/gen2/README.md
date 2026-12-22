@@ -1,8 +1,8 @@
 # Regult Gen 2: give up a lost search, or keep looking (#2133)
 
-Developer tools only. Nothing here changes the shipping game: Gen 2 runs only
-when a lab is handed a Gen 2 table (`Experiment.gen2`), and no menu offers one
-yet. #2100 adds that switch. Gen 1 (`src/core/guide/regultPolicy.json`, the
+Developer tools only. The shipping default is unchanged: Gen 2 runs only when a
+lab is handed a Gen 2 table (`Experiment.gen2`), which happens when an unlocked
+device picks **Options → Experimental → Regult AI → Gen 2** (#2100). Gen 1 (`src/core/guide/regultPolicy.json`, the
 60-step table) is the control and is unchanged.
 
 ## What it decides
@@ -39,6 +39,8 @@ python tools/regult/gen2/train_gen2.py --pairs ../regult-gen2/pairs.jsonl --out 
 #    (--device cpu for a smoke run; same table.)
 # 3. Closed loop on the untouched test layouts, every controller under matched seeds.
 npx tsx tools/regult/gen2/harness.ts eval --seeds 33-40 --policy gen2=../regult-gen2/cuda-run/candidate.json --out ../regult-gen2/eval-test.jsonl
+# 4. The same as a table (#2100).
+npx tsx tools/regult/gen2/harness.ts report --in ../regult-gen2/eval-test.jsonl
 ```
 
 `train_gen2.py` writes `candidate.json` (the compact table), `weights.pt` (the
@@ -64,6 +66,23 @@ Outcome per branch: legitimate reacquisition (the game's own sight), ambush
 landed, time spent searching vs free for its rounds, time stuck. The trainer's
 reward is `reacquired - ambushed + cost x free/25 s`, averaged over three
 opportunity costs (0.25, 0.5, 1.0); the cost is not observable to the pod.
+
+## Since the search walks (#2473)
+
+The candidate was trained while a witnessed search mostly stood at the nearest
+intersection. #2473 fixed that and the table was not retrained. The same held-out
+layouts on the fixed search (`eval --seeds 33-40`, witnessed entries, 133 runs each):
+
+| Loss | Controller | Runs | Re-found | Searching (s) | Stuck (s) | Unseen exits that worked | Gave up | Ambushed |
+|---|---|---|---|---|---|---|---|---|
+| witnessed entry | always-leave | 133 | 0.11 | 0.0 | 0.0 | 0.89 | 1.00 | 0 |
+| witnessed entry | always-search | 133 | 0.82 | 14.9 | 6.5 | 0.00 | 0.00 | 7 |
+| witnessed entry | gen1 | 133 | 0.82 | 14.9 | 6.5 | 0.00 | 0.00 | 7 |
+| witnessed entry | gen2 | 133 | 0.65 | 3.5 | 1.9 | 0.37 | 0.74 | 0 |
+| witnessed entry | rules | 133 | 0.84 | 16.3 | 5.9 | 0.08 | 0.00 | 5 |
+
+A long search is worth more than it was in training, so Gen 2 is now the more
+forgettable pod, not plainly the better one. Ordinary losses did not move.
 
 ## Limits
 
