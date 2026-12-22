@@ -519,10 +519,6 @@ export function loadCityBiome(
 	// The street's contact bands go round the props too; the kits themselves load after this returns.
 	// Not the lanterns (#1056): they hang over the pavement, touching nothing.
 	rig?.setPlacements(props.placements.filter((p) => !isLantern(p)));
-	// The Miss Macross billboard (#271): standard; `?billboard=off` drops it.
-	const billboard = pickBillboard(search)
-		? createBillboardView(scene, missMacross(layout), look)
-		: null;
 	// The city's one box set (#971 S1): every list below is a view of it.
 	const world = sim.world;
 	// What loose things land on (#1039): the broken glass's shards, the air conditioners (#1060).
@@ -646,6 +642,16 @@ export function loadCityBiome(
 					haze: !insideSmokeOn
 				})
 			: null;
+	// The Miss Macross billboard (#271): standard; `?billboard=off` drops it. Each piece
+	// goes with its building (#2542).
+	const billboard = pickBillboard(search)
+		? createBillboardView(
+				scene,
+				missMacross(layout),
+				look,
+				ruins ? (id) => ruins.health(id).stage === 'fallen' : undefined
+			)
+		: null;
 	const ruinStages =
 		ruins && pickRuinStages(search) ? createRuinStageView(scene, layout, look, { lowPower }) : null;
 	const ruinInside =
