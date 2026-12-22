@@ -71,9 +71,8 @@ describe('window dolls (#1483)', () => {
 			const dolls = windowDolls(layout);
 			expect(dolls.length).toBeGreaterThan(0);
 			const finder = createReachFinder(layout, () => ({
-				known: () => null,
-				loose: () => [],
-				collected: new Set(),
+				placed: () => null,
+				rubble: () => [],
 				windows: () => dolls
 			}));
 			for (const d of dolls) {
@@ -89,7 +88,7 @@ describe('window dolls (#1483)', () => {
 					at,
 					soles,
 					nose,
-					finder(at, defaultReachTuning.arm),
+					finder(at, defaultReachTuning.arm, () => true),
 					defaultReachTuning
 				);
 				expect(offer?.id).toBe(d.id);
@@ -112,7 +111,8 @@ describe('window dolls (#1483)', () => {
 		const p = createProtoculture(worldOf(layout), { windows: true });
 		const before = p.windows().map((d) => d.id);
 		expect(before.length).toBeGreaterThan(0);
-		expect(p.take(before[0]!)).toBe(true);
+		p.mirror([before[0]!]);
+		expect(p.collected.size).toBe(1);
 		p.reset();
 		expect(p.windows().map((d) => d.id)).toEqual(before);
 		expect(p.collected.size).toBe(0);
@@ -152,11 +152,15 @@ describe('the window glint (#1483)', () => {
 	it('shows in all three Veritech modes, and not on foot', () => {
 		expect(dolls.length).toBeGreaterThan(0);
 		for (const form of ['fighter', 'guardian', 'battloid'] as const)
-			expect(glintsNow(at(null, form), rules)).toHaveLength(dolls.length);
-		expect(glintsNow(at({ position: { x: 0, y: 0, z: 0 } }, 'battloid'), rules)).toEqual([]);
+			expect(glintsNow(at(null, form), rules, () => true)).toHaveLength(dolls.length);
+		expect(
+			glintsNow(at({ position: { x: 0, y: 0, z: 0 } }, 'battloid'), rules, () => true)
+		).toEqual([]);
 		// The dolls in their rooms too: drawn from the Veritech, the building's own on foot.
-		expect(dollsShown(at(null, 'fighter'), rules)).toHaveLength(dolls.length);
-		expect(dollsShown(at({ position: { x: 0, y: 0, z: 0 } }, 'battloid'), rules)).toEqual([]);
+		expect(dollsShown(at(null, 'fighter'), rules, () => true)).toHaveLength(dolls.length);
+		expect(
+			dollsShown(at({ position: { x: 0, y: 0, z: 0 } }, 'battloid'), rules, () => true)
+		).toEqual([]);
 	});
 
 	it('only for those still to take', () => {

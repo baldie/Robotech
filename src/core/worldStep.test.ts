@@ -302,7 +302,6 @@ describe('the destructible city on the fixed step (#813)', () => {
 		])
 			expect(isRunAct(bad)).toBe(false);
 		expect(isRunAct({ kind: 'suspend' })).toBe(true);
-		expect(isRunAct({ kind: 'collect', id: 'p1' })).toBe(true);
 	});
 });
 
