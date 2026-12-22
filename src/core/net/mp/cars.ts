@@ -14,7 +14,8 @@
  *   says only which seat they hold. Left alone in it, the car is theirs, from
  *   where its driver left it (#2552). The driver's page says how, as for a car
  *   nobody is in; the passenger's is a trip behind, so its word counts once it
- *   has caught up with that (`behind`).
+ *   has caught up with that (`behind`). A hit from a page that has not heard
+ *   of them yet counts too, until they change the car themselves (#2600).
  * - **A car nobody drives is the room's**: where each moved car stands, with a
  *   count of its changes (`rev`). A page that changes one (its driver got out
  *   of it, it was shoved, shot, or carried) says so until the room says it
