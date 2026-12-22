@@ -6818,10 +6818,11 @@ export function sharedCars(run: Run, rules: RunRules, cars: readonly MovedCar[])
 	}
 	let next: Run = { ...run, cars: [...byId.values()] };
 	const d = run.drive;
-	if (d && theirs.has(d.id) && run.foot && rules.foot) {
+	const { foot: pilot } = run;
+	if (d && theirs.has(d.id) && pilot && rules.foot) {
 		const world = kit.code.carsWorld(rules.foot.world, kit.cars, next.cars, d.id);
 		const beside = kit.code.leaveCar(d, kit.cars[d.id]!, world, rules.foot.tuning);
-		const foot = beside ?? { ...run.foot, vx: 0, vz: 0 };
+		const foot = beside ?? { ...pilot, vx: 0, vz: 0 };
 		next = { ...next, drive: null, foot, footBefore: foot };
 	}
 	if (next.mode?.carry && theirs.has(next.mode.carry.car))

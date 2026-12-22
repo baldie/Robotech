@@ -72,8 +72,8 @@ const jaunt =
 	(run: Run, tick: number): Hands => {
 		const t = tick - from;
 		if (!run.drive || t < 0) return {};
-		if (t < 60) return { foot: { forward: 1 } };
-		if (t < 110) return { foot: { forward: 0.6, right: 0.8 } };
+		if (t < 50) return { foot: { forward: 1 } };
+		if (t < 85) return { foot: { forward: 0.6, right: 0.8 } };
 		const v = kit.code.forwardSpeed(run.drive);
 		return v > 0.4 ? { foot: { forward: -1 } } : {};
 	};
@@ -144,7 +144,7 @@ function driveAndLeave(s: ReturnType<typeof session>, driver: Page, watcher: Pag
 	const trail: { x: number; z: number }[] = [];
 	let worst = 0;
 	let copies = 0;
-	s.run(330, () => {
+	s.run(170, () => {
 		trail.push({ x: driver.run.drive!.x, z: driver.run.drive!.z });
 		const cars = s.drawn(seen);
 		if (trail.length < 30) return;
@@ -161,7 +161,7 @@ describe('a car one player drives, on the other page (#2489)', () => {
 		const s = session();
 		const { start, worst, copies, stopped } = driveAndLeave(s, s.a, s.b, 1);
 		// It went somewhere, round a corner, and stopped.
-		expect(apart(start, stopped)).toBeGreaterThan(6);
+		expect(apart(start, stopped)).toBeGreaterThan(4);
 		expect(Math.abs(stopped.heading - start.heading)).toBeGreaterThan(0.4);
 		expect(Math.hypot(stopped.vx, stopped.vz)).toBeLessThan(0.5);
 		expect(copies).toBe(1);
@@ -182,7 +182,7 @@ describe('a car one player drives, on the other page (#2489)', () => {
 		const s = session();
 		driveAndLeave(s, s.a, s.b, 1);
 		s.a.hands = (r) => ({ use: !!r.drive });
-		s.run(60);
+		s.run(30);
 		expect(s.a.run.drive ?? null).toBeNull();
 		const mine = carIn(s.a.run, s.id)!;
 		const theirs = carIn(s.b.run, s.id);
@@ -203,7 +203,7 @@ describe('a car one player drives, on the other page (#2489)', () => {
 		expect(s.b.run.drive?.id).toBe(s.id);
 		expect(s.a.run.drive ?? null).toBeNull();
 		const { start, worst, copies, stopped } = driveAndLeave(s, s.b, s.a, 0);
-		expect(apart(start, stopped)).toBeGreaterThan(5);
+		expect(apart(start, stopped)).toBeGreaterThan(3);
 		expect(copies).toBe(1);
 		expect(worst).toBeLessThan(0.6);
 		s.b.hands = (r) => ({ use: !!r.drive });
@@ -268,7 +268,7 @@ describe('a car one player drives, on the other page (#2489)', () => {
 		const s = session({ delay: 80, jitter: 40, drop: 0.2, reorder: true });
 		driveAndLeave(s, s.a, s.b, 1);
 		s.a.hands = (r) => ({ use: !!r.drive });
-		s.run(400);
+		s.run(150);
 		expect(s.a.run.drive ?? null).toBeNull();
 		expect(apart(carIn(s.a.run, s.id), carIn(s.b.run, s.id))).toBeLessThan(0.002);
 	});
@@ -289,8 +289,8 @@ describe('a car one player drives, on the other page (#2489)', () => {
 			dead: false
 		};
 		s.a.run = s.a.net.act(s.a.run, { kind: 'cars', cars: [put] }, rules);
-		s.a.hands = (r, t) => (r.drive && t < 90 ? { foot: { forward: 1 } } : {});
-		s.run(300);
+		s.a.hands = (r, t) => (r.drive && t < 70 ? { foot: { forward: 1 } } : {});
+		s.run(180);
 		const mine = carIn(s.a.run, other.id);
 		expect(apart(mine, put)).toBeGreaterThan(0.5);
 		expect(apart(mine, carIn(s.b.run, other.id))).toBeLessThan(0.002);

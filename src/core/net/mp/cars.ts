@@ -275,10 +275,8 @@ export function createRoomCars(): RoomCars {
 export interface PageCars {
 	/** A new seat: the room tells it of every car again. */
 	reset(): void;
-	/** The seats in a snapshot, by their poses: who drives what now. */
+	/** Every seat in a snapshot, by their poses: who drives what now. A seat not in it drives nothing. */
 	poses(players: readonly { readonly id: SeatId; readonly pose: Pose }[], you: SeatId | null): void;
-	/** A seat gone from the room: nobody is in the car it drove. */
-	gone(seat: SeatId): void;
 	/** The cars a snapshot told of. */
 	heard(cars: readonly CarDown[], you: SeatId | null): void;
 	/** What the page's run has not heard, before its next step; null for nothing. */
@@ -295,9 +293,6 @@ export function createPageCars(): PageCars {
 	const known = new Map<number, SharedCar>();
 	/** Changed here, and not said back yet. */
 	const pending = new Map<number, SharedCar>();
-	const free = (seat: SeatId, but?: number) => {
-		for (const [key, e] of entries) if (e.driver === seat && key !== but) e.driver = null;
-	};
 	return {
 		reset() {
 			entries.clear();
@@ -305,10 +300,12 @@ export function createPageCars(): PageCars {
 			pending.clear();
 		},
 		poses(players, you) {
+			const inCar = new Map(players.map(({ id, pose }) => [id, pose.car?.key]));
+			for (const [key, e] of entries)
+				if (e.driver !== null && inCar.get(e.driver) !== key) e.driver = null;
 			for (const { id, pose } of players) {
 				if (id === you) continue;
 				const ride = pose.car;
-				free(id, ride?.key);
 				if (!ride) continue;
 				const rev = entries.get(ride.key)?.rev ?? 0;
 				entries.set(ride.key, { car: carOf(pose, ride), rev, by: id, driver: id });
@@ -316,7 +313,6 @@ export function createPageCars(): PageCars {
 				pending.delete(ride.key);
 			}
 		},
-		gone: (seat) => free(seat),
 		heard(cars, you) {
 			for (const { rev, by, ...car } of cars) {
 				const e = entries.get(car.key);

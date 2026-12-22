@@ -212,6 +212,7 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 	const parkedDown = createParkedMemory<SeatId>();
 	/** The shared cars (#2489): what the room says of them, and what this page's run changed. */
 	const shared = createPageCars();
+	let carsTick = -1;
 	const wireCars = () => {
 		const cars = pose ? shared.up() : [];
 		return cars.length ? { cars } : {};
@@ -261,6 +262,7 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 				// A new seat knows nothing parked: the next pose carries it.
 				parkedUp.reset();
 				shared.reset();
+				carsTick = -1;
 				// Nor anyone typing (#2240): the room tells this page afresh, and forgot its own.
 				typingUp.reset();
 				typers.clear();
@@ -317,7 +319,6 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 						tracks.delete(id);
 						latest.delete(id);
 						parkedDown.forget(id);
-						shared.gone(id);
 					}
 				return;
 			case 'refused':
@@ -335,7 +336,11 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 				if (m.alarms) for (const alarm of m.alarms) options.onAlarm?.(alarm);
 				const snap = decodeSnap(m.data);
 				if (!snap) return;
-				shared.poses(snap.players, you);
+				// Who drives what is the newest snapshot's word: one overtaken on the way changes nothing.
+				if (snap.tick > carsTick) {
+					carsTick = snap.tick;
+					shared.poses(snap.players, you);
+				}
 				if (m.cars) shared.heard(m.cars, you);
 				for (const p of snap.players) {
 					if (p.id === you) continue;
