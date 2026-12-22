@@ -1,34 +1,66 @@
+# The co-op relay follows the page (#2602, card #2546). The page and the relay
+# must speak the same MP_VERSION, so each time the release gate finishes, this
+# brings the relay to the commit the live page was built from, if anything the
+# relay reads changed since the commit it runs (the service's `commit` label).
+# tools/release/relay-deploy.ts decides; its RELAY_PATHS is the list of files.
+#
+# A run started by hand deploys the ref it is started on, at once.
 name: Relay deploy
 on:
-  push:
-    branches: [main]
-    # Everything the Dockerfile copies into the relay image, plus this file, so
-    # a change to any of them redeploys (#2296 and #2315 changed only src/core).
-    paths:
-      - 'src/server/**'
-      - 'src/core/**'
-      - 'tools/multiplayer/**'
-      - 'Dockerfile'
-      - '.gcloudignore'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'tsconfig.json'
-      - '.github/workflows/relay-deploy.yml'
+  workflow_run:
+    workflows: [Release gate]
+    types: [completed]
   workflow_dispatch:
 permissions:
   contents: read
-concurrency: relay-deploy
 jobs:
   deploy:
+    # A failed release check never deploys. A cancelled gate may already have
+    # promoted its page, so the script looks.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event.workflow_run.conclusion == 'success' ||
+      github.event.workflow_run.conclusion == 'cancelled'
     runs-on: ubuntu-latest
+    # On the job, not the workflow: a run whose job is skipped must not push a
+    # waiting one out of the group.
+    concurrency: relay-deploy
+    env:
+      # `git checkout` below must not download LFS files (#814).
+      GIT_LFS_SKIP_SMUDGE: '1'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+        with:
+          # Every commit, so the script can compare two; file contents on demand.
+          fetch-depth: 0
+          filter: blob:none
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
       - uses: google-github-actions/auth@v2
         with:
           credentials_json: ${{ secrets.GCP_SA_KEY }}
       - uses: google-github-actions/setup-gcloud@v2
-      - run: >
-          gcloud run deploy robotech-relay --project=robotech-relay
-          --region=us-central1 --source=. --max-instances=1 --min-instances=0
-          --timeout=3600 --concurrency=1000 --cpu=1 --memory=512Mi
-          --allow-unauthenticated --quiet
+      - id: plan
+        run: |
+          if [ -f tools/release/relay-deploy.ts ]; then
+            node --no-warnings tools/release/relay-deploy.ts
+          elif [ "$RELEASE" != cancelled ]; then
+            # Only until the script lands: main's head, after each release.
+            printf 'deploy=true\ncommit=%s\n' "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+          fi
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE: ${{ github.event.workflow_run.conclusion }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+      - if: steps.plan.outputs.deploy == 'true'
+        run: |
+          git checkout --detach "$COMMIT"
+          gcloud run deploy robotech-relay --project=robotech-relay \
+            --region=us-central1 --source=. --max-instances=1 --min-instances=0 \
+            --timeout=3600 --concurrency=1000 --cpu=1 --memory=512Mi \
+            --update-labels="commit=$COMMIT" --allow-unauthenticated --quiet
+        env:
+          COMMIT: ${{ steps.plan.outputs.commit }}
