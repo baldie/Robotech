@@ -1080,7 +1080,8 @@ if (overlay) {
 									0,
 									game.standIn,
 									true,
-									chatOn ? joined.client : null
+									chatOn ? joined.client : null,
+									(id) => builtCity.drive?.drawn(id) ?? null
 								);
 								// Chat (#2239): Enter or the button, in this world only.
 								if (chatOn)
@@ -4769,8 +4770,8 @@ engine.runRenderLoop(() => {
 			? {
 					seat: run.drive.seat,
 					...rules.drive.code.seatSpot(driveCar, run.drive.seat),
-					// Tipped with the car's body (#2461): up a ramp, round a turn.
-					tilt: rules.drive.code.bodyTilt(run.drive, driveCar)
+					// Tipped with the car's body as drawn (#2461, #2568): up a ramp, round a turn, down in a wreck.
+					tilt: cityNow?.drive?.stance(run.drive, fxClock)
 				}
 			: null
 	);

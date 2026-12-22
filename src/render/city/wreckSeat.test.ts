@@ -13,14 +13,7 @@ import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { Scene } from '@babylonjs/core/scene';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Placement } from '../../core/city/dressing';
-import {
-	bodyTilt,
-	drivableCars,
-	seatSpot,
-	type CarTilt,
-	type Drive,
-	type MovedCar
-} from '../../core/drive';
+import { drivableCars, seatSpot, type CarTilt, type Drive, type MovedCar } from '../../core/drive';
 import { rotateVector, type Vec3 } from '../../core/math';
 import { createHarness } from '../../core/net/mp/harness';
 import { line, record } from '../../core/net/mp/script.checks';
@@ -152,7 +145,7 @@ function sitsInIt(pose: PilotPose | null, when: 'alive' | 'dead') {
 }
 
 /** How the page seats its own pilot, as main.ts does just before it draws the car. */
-const ownTilt = (_view: DriveView, drive: Drive, _clock: number) => bodyTilt(drive, stock[ID]!);
+const ownTilt = (view: DriveView, drive: Drive, clock: number) => view.stance(drive, clock);
 
 describe('the pilot sat in a car that died under them (#2568)', () => {
 	for (const [name, tilt] of GROUND) {
@@ -227,21 +220,17 @@ describe('the pilot sat in a car that died under them (#2568)', () => {
 			});
 			const body = { ownerDocument: document, append() {} } as unknown as HTMLElement;
 			const client = h.clients[1]!;
-			const drawn = (id: number) =>
-				(view as { drawn?: (id: number) => CarTilt | null }).drawn?.(id) ?? null;
 			const tabs = startMpTabs(
-				...([
-					scene,
-					body,
-					undefined,
-					client,
-					null,
-					0,
-					undefined,
-					true,
-					null,
-					drawn
-				] as unknown as Parameters<typeof startMpTabs>)
+				scene,
+				body,
+				undefined,
+				client,
+				null,
+				0,
+				undefined,
+				true,
+				null,
+				view.drawn
 			);
 			const project = () => ({ x: 0, y: 0, behind: true }) as never;
 			const eye = { x: 40, y: 4, z: 0 };

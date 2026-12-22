@@ -13,9 +13,11 @@
 //
 // A dead car (core `dead`: it came dented, or it died under the pilot) is the
 // street's wreck: the same settle core/city/breakables gives a parked car a
-// hit crushes (`crumple`, `writeBroken`), seeded by its id, and the same look
+// hit crushes (`crumple`, `carSettle`), seeded by its id, and the same look
 // (#1335, `wreckOf`: glass broken, wheels gone, body charcoal). One that dies
 // while watched settles over the street's own time for it, on the run's clock.
+// It settles on top of the ground's tilt below, and whoever sits in it, on this
+// page or another, is posed by the same stance (#2568, `stance`, `drawn`).
 //
 // The driven car leans on its springs (#1342): core eases `roll` and `pitch`
 // on the fixed step and this only turns the body by them, about its middle at
@@ -43,10 +45,10 @@ import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Placement } from '../../core/city/dressing';
-import { crumple, wreckOf, writeBroken, type BrokenState } from '../../core/city/breakables';
+import { carSettle, crumple, wreckOf, type BrokenState } from '../../core/city/breakables';
 import { isCarItem } from '../../core/city/carPaint';
 import { seeded } from '../../core/breach/random';
-import { itemSize, shut } from '../../core/city/kits';
+import { shut } from '../../core/city/kits';
 import {
 	bodyTilt,
 	drivableCars,
@@ -82,6 +84,13 @@ export interface DriveView {
 		/** The run's clock (ms): a car that dies now squashes over the next few hundred ms of it. */
 		clock?: number
 	): void;
+	/**
+	 * How `car`'s body stands at `clock` (#2568), dead or alive, as `frame` will
+	 * draw it then: what this page's pilot sits by, who is posed first.
+	 */
+	stance(car: Pick<Drive, 'id' | 'dead' | 'roll' | 'pitch' | 'tilt'>, clock: number): CarTilt;
+	/** How the car's body stood as last drawn (#2568), or null for one that was not: what another player in it sits by. */
+	drawn(id: number): CarTilt | null;
 	/**
 	 * A car whose fuse burnt down (#1853, core's `carBlasts`): its fireball and
 	 * burn-out, in the fire that burnt on it.
@@ -154,16 +163,16 @@ export function createDriveView(
 			z: number;
 			heading: number;
 			dent: BrokenState | null;
-			roll: number;
-			pitch: number;
-			/** The ground's tilt under its wheels (#2331): core's, never the springs'. */
-			tilt: CarTilt | undefined;
+			/** The ground's tilt (#2331), the springs' lean (#1342) and a wreck's settle, as one. */
+			stance: CarTilt;
 		}
 	>();
 	/** Each dead car's squash, by id: from when it was first seen dead. */
 	const dents = new Map<number, BrokenState>();
 	/** Whether the run has been seen with each car alive, so a death is watched, not found. */
 	const alive = new Set<number>();
+	/** Each car's stance as last drawn, by id. */
+	const stances = new Map<number, CarTilt>();
 	const eye = new Vector3();
 	let now = 0;
 	/** Each car's placement drawn shut (#1333), made once per id so the poser's map keeps it. */
@@ -176,7 +185,7 @@ export function createDriveView(
 		if (!q) shutOnes.set(id, (q = { ...p, item: shut(p.item) }));
 		return q;
 	};
-	const dentOf = (c: MovedCar): BrokenState | null => {
+	const dentOf = (c: Pick<MovedCar, 'id' | 'dead'>): BrokenState | null => {
 		if (!c.dead) {
 			alive.add(c.id);
 			return null;
@@ -197,6 +206,17 @@ export function createDriveView(
 			dents.set(c.id, d);
 		}
 		return d;
+	};
+	const stanceOf = (c: Pick<Drive, 'id' | 'dead' | 'roll' | 'pitch' | 'tilt'>): CarTilt => {
+		const on = bodyTilt(c, sizes[c.id] ?? { hw: 0, hd: 0 });
+		const dent = dentOf(c);
+		if (!dent) return on;
+		const down = carSettle(dent, now, placements[c.id]?.scale);
+		return {
+			pitch: on.pitch + down.pitch,
+			roll: on.roll + down.roll,
+			lift: on.lift + down.lift
+		};
 	};
 	/** The tailpipe, this frame: the run's clock in seconds, the driven car where it is drawn. */
 	const smokeFrame = (
@@ -276,38 +296,33 @@ export function createDriveView(
 				if (drive?.burning) fires.smoulder(drive.id, pose?.position ?? drive);
 			}
 			poses.clear();
+			stances.clear();
 			const drawn = new Map<number, Placement>();
 			for (const c of cars ?? []) {
 				if (drive?.id === c.id) continue;
 				const p = drawnAs(c.id, c.doorOpen);
-				if (p) drawn.set(c.id, p);
-				if (p)
-					poses.set(p, {
-						x: c.x,
-						y: c.y,
-						z: c.z,
-						heading: c.heading,
-						dent: dentOf(c),
-						roll: 0,
-						pitch: 0,
-						tilt: c.tilt
-					});
+				if (!p) continue;
+				drawn.set(c.id, p);
+				const stance = stanceOf({ ...c, roll: 0, pitch: 0 });
+				stances.set(c.id, stance);
+				poses.set(p, { x: c.x, y: c.y, z: c.z, heading: c.heading, dent: dentOf(c), stance });
 			}
 			if (drive) {
 				const p = drawnAs(drive.id, drive.doorOpen);
-				if (p) drawn.set(drive.id, p);
 				const pos = pose?.position ?? drive;
-				if (p)
+				if (p) {
+					drawn.set(drive.id, p);
+					const stance = stanceOf(drive);
+					stances.set(drive.id, stance);
 					poses.set(p, {
 						x: pos.x,
 						y: pos.y,
 						z: pos.z,
 						heading: pose?.facing ?? drive.heading,
 						dent: dentOf(drive),
-						roll: drive.roll,
-						pitch: drive.pitch,
-						tilt: drive.tilt
+						stance
 					});
+				}
 			}
 			if (!kit) return;
 			const key = [...drawn.entries()]
@@ -334,30 +349,13 @@ export function createDriveView(
 					set.setPoser((p, out, i) => {
 						const q = poses.get(p);
 						if (!q) return false;
-						const y = q.y + (p.rise ?? 0);
-						// Dead: the street's dented car, where this one stands.
-						if (
-							q.dent &&
-							writeBroken(
-								out,
-								i,
-								{ ...p, x: q.x, y: y + (q.tilt?.lift ?? 0), z: q.z, yaw: q.heading },
-								q.dent,
-								now
-							)
-						)
-							return true;
-						// On the ground under its wheels (#2331), leaning on its springs (#1342).
-						const [w, , d] = itemSize(shut(p.item));
-						const { pitch, roll, lift } = bodyTilt(q, {
-							hw: (w * p.scale) / 2,
-							hd: (d * p.scale) / 2
-						});
+						// On the ground under its wheels (#2331), on its springs (#1342) or, dead, its belly.
+						const { pitch, roll, lift } = q.stance;
 						instanceMatrix(
 							out,
 							i,
 							q.x,
-							y + lift,
+							q.y + (p.rise ?? 0) + lift,
 							q.z,
 							q.heading,
 							p.scale,
@@ -375,6 +373,11 @@ export function createDriveView(
 			set.setEye(eye);
 			set.updateFixed(eye);
 		},
+		stance(car, clock) {
+			now = clock;
+			return stanceOf(car);
+		},
+		drawn: (id) => stances.get(id) ?? null,
 		blew(id, p) {
 			fires?.ignite(p, id);
 		},

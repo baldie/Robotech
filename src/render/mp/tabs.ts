@@ -18,7 +18,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import '@babylonjs/loaders/glTF/2.0/index.js';
 import { CRAFTS, PLAYER_CRAFT } from '../../core/craft';
 import type { Vec3 } from '../../core/math';
-import { seatSpot } from '../../core/drive/drive';
+import { seatSpot, type CarTilt } from '../../core/drive/drive';
 import type { RunAct } from '../../core/net/acts';
 import type { InputRecord } from '../../core/net/messages';
 import {
@@ -320,7 +320,9 @@ export function startMpTabs(
 	 * over each other sender's tag, and the dots over anyone typing (#2240).
 	 * Null: no bubbles, no dots.
 	 */
-	chat: ChatFeed | null = null
+	chat: ChatFeed | null = null,
+	/** How a car's body stands as this page last drew it, by id (#2568, driveView `drawn`); null for one it has not. */
+	carDrawn: (id: number) => CarTilt | null = () => null
 ): MpTabs {
 	const scripted = ghosts > 0;
 	const notice = scripted || quiet ? hud.ownerDocument.createElement('div') : mountNameField(hud);
@@ -358,10 +360,11 @@ export function startMpTabs(
 	// The pilot on foot (remotePilot.ts): a remote view in the seat's colour (#1737).
 	/** Where in a car its pilot sits (#2489). */
 	const seatOf: SeatOf = (car) => {
-		const of = parked[carId(parked, car.key) ?? -1];
+		const id = carId(parked, car.key) ?? -1;
+		const of = parked[id];
 		if (!of) return null;
-		// Tipped with the car's body (#2461), as the ride says it.
-		const tilt = { pitch: car.pitch, roll: car.roll, lift: car.lift };
+		// Tipped with the car's body as drawn here (#2461), a wreck's settle in it (#2568); else as the ride says it.
+		const tilt = carDrawn(id) ?? { pitch: car.pitch, roll: car.roll, lift: car.lift };
 		return { seat: car.seat, ...seatSpot(of, car.seat), tilt };
 	};
 	/** Whether a pilot's load is watched or has been: the notice says a failure once. */
