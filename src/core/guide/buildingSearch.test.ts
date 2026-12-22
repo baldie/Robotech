@@ -223,6 +223,7 @@ describe('Regult witnessed building search (#2115)', () => {
 			viewpoints: [blockedVp, clearVp],
 			index: 0,
 			dwellMs: 0,
+			legMs: 0,
 			searchMs: 1000,
 			active: true
 		};
