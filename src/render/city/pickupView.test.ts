@@ -97,4 +97,30 @@ describe('doll pickups', () => {
 		await s.ready();
 		expect(s.doll()).toBeUndefined();
 	});
+
+	it('re-places a pickup that keeps its id but moves, doll and crystal alike (#2524)', async () => {
+		const s = setup();
+		const high: Pickup[] = [
+			{ id: '9.r', kind: 'crystal', building: 9, floor: 0, x: 1, y: 40, z: 3 }
+		];
+		const low: Pickup[] = [{ ...high[0]!, x: 8, y: 2, z: -5 }];
+		// Crystal stand-in, before the kit loads.
+		s.frame(high);
+		const crystal = s.scene.getMeshByName('Protoculture') as Mesh;
+		const crystalAt = () => Array.from(crystal._thinInstanceDataStorage.matrixData!.slice(12, 15));
+		expect(crystalAt()[1]).toBeCloseTo(40 + PICKUP_LOOK.hover);
+		s.frame(low);
+		expect(crystalAt()).toEqual([8, expect.closeTo(2 + PICKUP_LOOK.hover), -5]);
+		// Doll, after it loads.
+		s.frame(high);
+		await s.ready();
+		s.frame(high);
+		const dollAt = () => Array.from(s.doll()._thinInstanceDataStorage.matrixData!.slice(12, 15));
+		expect(Math.abs(dollAt()[1]! - (40 + PICKUP_LOOK.hover))).toBeLessThanOrEqual(0.051);
+		s.frame(low);
+		const [x, y, z] = dollAt();
+		expect(x).toBeCloseTo(8, 1);
+		expect(Math.abs(y! - (2 + PICKUP_LOOK.hover))).toBeLessThanOrEqual(0.051);
+		expect(z).toBeCloseTo(-5, 1);
+	});
 });
