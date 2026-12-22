@@ -304,6 +304,27 @@ describe('the messages (#835) are plain data', () => {
 		expect(reply!.step.run).toBe(run);
 		expect(structuredClone(reply)).toEqual(reply);
 	});
+
+	it('a reply is the run and one list of events, each with who and where (#2428)', () => {
+		const r = rules();
+		const server = createLocalServer();
+		server.receive({ kind: 'rules', rules: r });
+		server.receive({ kind: 'start', start: TITLE });
+		const said = new Set<string>();
+		for (let t = 0; t < 120; t++) {
+			const reply = server.receive({
+				kind: 'input',
+				input: { ...record, tick: t, presses: t === 60 ? ['missile'] : [] }
+			})!;
+			expect(Object.keys(reply.step).sort()).toEqual(['events', 'run']);
+			for (const e of reply.step.events ?? []) {
+				expect(e.who).toEqual({ player: SOLO });
+				expect(e.at).not.toBeUndefined();
+				said.add(e.kind);
+			}
+		}
+		expect(said).toContain('missiles');
+	});
 });
 
 describe('the press latch (#835, #813: press edges from the input record)', () => {

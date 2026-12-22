@@ -32,7 +32,8 @@ import {
 	occludersOf,
 	pickFoe,
 	spaceGunOf,
-	spaceGunReady
+	spaceGunReady,
+	youOf
 } from '../run';
 
 /**
@@ -185,6 +186,7 @@ export function fire(
 				// The damage upgrade (#1822): a quarter more a round a level.
 				damage: DAMAGE.round * (rules.economy ? damageScale(run.wallet, rules.economy) : 1),
 				shooter: from.get(id) ?? origin,
+				by: youOf(run),
 				...(at ? { at } : {})
 			},
 			rules
