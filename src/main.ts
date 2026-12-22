@@ -395,7 +395,14 @@ import { kitForced, kitShown, pickKitHud } from './ui/hud/kitMark';
 import { meterBars, salvoLoaded } from './core/meters/meters';
 import { supplySeedStart, supplyVisit } from './core/city/supplies';
 import { cityRoam } from './core/guide/cityRoam';
-import { pickSpare, riseOf, spareDeckStaged, spareStaged, underAttack } from './core/spare/spare';
+import {
+	pickSpare,
+	riseOf,
+	spareDeckStaged,
+	spareStaged,
+	underAttack,
+	untouched
+} from './core/spare/spare';
 import { pickTakeoffHint, waitingOnBrakes } from './core/spare/takeoff';
 import { machineBelow } from './core/spacy/lift';
 import type { BayView } from './render/city/bayView';
@@ -1777,8 +1784,6 @@ function touchdownDust(feet: Vec3) {
 let sparkMs = 0;
 /** How long the lost Veritech's wreck smokes (#451), ms of the run. */
 const WRECK_SMOKE_MS = 25_000;
-/** The spare is up and the pilot not yet in it (#451): it is marked. */
-let seekingSpare = false;
 /** The bay doors' view (#451), made the first time a bay opens. */
 let bayView: BayView | null = null;
 /** The U.N. Spacy hangar (#1258), made the first time a run has its lift. */
@@ -2055,7 +2060,6 @@ let run = begin(
 // With no title the boot itself raises the card (#1756), on the run (#2426).
 if (cardOn && !intro)
 	run = netClient.act(run, { kind: 'card', entry: 'start', cut: cardCut }, rules);
-seekingSpare = (spareStaged(search) && !!run.hangar?.bay) || spareDeckStaged(search) === 'foot';
 dollsOut = (p) => dollShown(run, p);
 let camera: ChaseView | null = null;
 /** The boom's reach last frame, craft to eye (#864); null after a cut. */
@@ -3629,7 +3633,6 @@ function reset(again = false) {
 	}
 	if (hullSmoke) clearPuffs(hullSmoke.puffs);
 	sparkMs = 0;
-	seekingSpare = (spareStaged(search) && !!run.hangar?.bay) || spareDeckStaged(search) === 'foot';
 	marks.reset();
 	footStage?.frame(null, 0);
 	// Breaking glass (#363): a new run, every pane whole.
@@ -4341,16 +4344,12 @@ engine.runRenderLoop(() => {
 				boom(step.parked.lost, { size: BOOM_SIZE.kill });
 				// The last one is MIA: its own kill plays below.
 				if (!step.death?.mia) engineSound.film.kill();
-				seekingSpare = (!!run.hangar?.bay || run.hangar?.deck !== undefined) && !run.death.mia;
 				document.body.dataset['spare'] = run.death.mia ? 'lost' : 'rising';
 			}
 		}
 		// The pilot climbs out of the Veritech (#728).
 		if (step.foot?.exited) engineSound.film.exit();
-		if (step.foot?.boarded && seekingSpare) {
-			seekingSpare = false;
-			document.body.dataset['spare'] = 'boarded';
-		}
+		if (step.foot?.boarded && untouched(prev.hangar)) document.body.dataset['spare'] = 'boarded';
 		if (step.intruderFire) {
 			const { shots, blasts } = step.intruderFire;
 			// Each gun's rounds from its own muzzle, flash and all (#1331): a pair
@@ -4921,7 +4920,6 @@ engine.runRenderLoop(() => {
 		veritechOnRadar({
 			enabled: radarSpare,
 			onFoot: !!pilotNow,
-			seekingSpare,
 			mia: !!run.death.mia,
 			craft: run.craft.position
 		}),

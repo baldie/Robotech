@@ -30,6 +30,25 @@ export function idOf(foe: Lead, slot: number): number {
 	return foe.id ?? slot;
 }
 
+/**
+ * What a foe's own draws are seeded by (#2427; its look around, its mien, a
+ * nudge's side, the boss's moves): its id, so they stay its own when a foe
+ * before it goes down and its slot shifts. The run's first foe's is 0, as its
+ * slot's always was. One never stamped goes by its slot.
+ */
+export function saltOf(foe: Lead, slot: number): number {
+	return foe.id === undefined ? slot : foe.id - 1;
+}
+
+/** The foe in `slot` of `run`, as a hit names it (core/run `Victim`): by its id. */
+export function foeVictim(
+	run: FoeHolder,
+	slot: number
+): { readonly kind: 'foe'; readonly id: number } {
+	const foe = allFoes(run)[slot];
+	return { kind: 'foe', id: foe ? idOf(foe, slot) : slot };
+}
+
 /** The slot of the foe with `id` in `foes` (as `allFoes` lists them), or -1 when it is gone. */
 export function slotOf(foes: readonly (Lead | null)[], id: number): number {
 	for (let k = 0; k < foes.length; k++) {

@@ -280,7 +280,17 @@ import {
 	type RoofPart
 } from './beacon/beacon';
 import { asWalker, FOE_LOOKS, foeModel, INTRUDER_ROLE, type PodTuning } from './foes/pods';
-import { allFoes, idOf, mapFoes, slotOf, stampFoes, withFoe, withFoes } from './body/foes';
+import {
+	allFoes,
+	foeVictim,
+	idOf,
+	mapFoes,
+	saltOf,
+	slotOf,
+	stampFoes,
+	withFoe,
+	withFoes
+} from './body/foes';
 import { hurt } from './body/hurt';
 import { callOf, fireEvent, reportBodies, type BodyEvent } from './body/report';
 import { foeBodiesNear, foeBody, standOf } from './foes/bodies';
@@ -2611,7 +2621,7 @@ function contactStep(step: RunStep, before: Run, knocked: Run, rules: RunRules):
 			};
 			if (other.who !== 'intruder' && other.who !== 'foe') continue;
 			const victim: Victim =
-				other.who === 'intruder' ? { kind: 'intruder' } : { kind: 'foe', index: other.index };
+				other.who === 'intruder' ? { kind: 'intruder' } : foeVictim(run, other.index);
 			const foeHit = applyHit(
 				run,
 				{ victim, damage: damage.foe, source: run.craft.position },
@@ -3456,7 +3466,7 @@ function stepEscorts(step: RunStep, rules: RunRules): RunStep {
 			foe,
 			rules,
 			earsOf(quarry, idOf(foe, k + 1)),
-			run.waves!.index * 8 + k + 1,
+			saltOf(foe, k + 1),
 			allFoes(run),
 			run.raid ?? null
 		);
@@ -3570,15 +3580,14 @@ function watchRaid(run: Run, input: RunInput, rules: RunRules): RunStep {
 	if (skip && still.raid)
 		return { run: { ...still, raid: { ...still.raid, scene: null } }, contact: null, hit: null };
 	// Touched down (#1033), each stands on the street until the cutscene lets it go.
-	const fly = (foe: Lead | null, salt: number): Lead | null => {
+	const fly = (foe: Lead | null, slot: number): Lead | null => {
 		if (!foe?.drop) return foe && { ...foe, before: foe.position, moving: false };
-		return dropStep(foe, rules, salt, true);
+		return dropStep(foe, rules, saltOf(foe, slot), true);
 	};
-	const index = run.waves?.index ?? 0;
-	const lead = fly(run.lead, index * 8);
+	const lead = fly(run.lead, 0);
 	const waves = still.waves && {
 		...still.waves,
-		escorts: run.waves!.escorts.map((e, k) => fly(e, index * 8 + k + 1)!)
+		escorts: run.waves!.escorts.map((e, k) => fly(e, k + 1)!)
 	};
 	// Its touchdowns are heard and felt (#1033): every foe reports, as in play.
 	const step = reported(run, { run: { ...still, lead, waves }, contact: null, hit: null }, rules);
@@ -4365,7 +4374,8 @@ export function occludersOf(rules: RunRules): Occluders | null {
 
 /** Who a hit lands on (#971 S2). */
 export type Victim =
-	| { readonly kind: 'foe'; readonly index: number }
+	/** By its id (#1540, `idOf`), never its slot; `foeVictim` names the one in a slot. */
+	| { readonly kind: 'foe'; readonly id: number }
 	| { readonly kind: 'intruder' }
 	| { readonly kind: 'machine' }
 	| { readonly kind: 'pilot' };
@@ -4416,7 +4426,7 @@ export interface Struck {
  * core/foes/mien): it limps on it from then on. Only with body language on,
  * and only the first leg hurt.
  */
-function lamed(was: Lead, foe: Lead, hit: Hit, index: number, rules?: RunRules): Lead {
+function lamed(was: Lead, foe: Lead, hit: Hit, salt: number, rules?: RunRules): Lead {
 	const t = rules?.mien;
 	if (!t || !hit.at || !foe.walker || foe.mien?.limp != null) return foe;
 	if (healthFraction(foe.health) >= healthFraction(was.health) - 1e-9) return foe;
@@ -4424,7 +4434,7 @@ function lamed(was: Lead, foe: Lead, hit: Hit, index: number, rules?: RunRules):
 	if (!rig) return foe;
 	const limp = legStruck(foe, hit.at, foe.walker.stand, rig.leg.hip.y);
 	if (limp === null) return foe;
-	return { ...foe, mien: { ...(foe.mien ?? createMien(index, t)), limp } };
+	return { ...foe, mien: { ...(foe.mien ?? createMien(salt, t)), limp } };
 }
 
 /**
@@ -4475,6 +4485,17 @@ export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
 	const hits = hit.hits ?? 1;
 	switch (v.kind) {
 		case 'foe': {
+			const slot = slotOf(allFoes(run), v.id);
+			const foe = allFoes(run)[slot];
+			// Gone since it was named: nobody is hit, never the foe now in its old slot.
+			if (!foe)
+				return {
+					run,
+					events: [],
+					at: hit.at ?? hit.source ?? run.craft.position,
+					hull: false,
+					shield: null
+				};
 			const armour = {
 				shields: rules?.foeShields ?? null,
 				pods: rules?.pods ?? null,
@@ -4484,12 +4505,11 @@ export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
 				atMs: run.clock
 			};
 			const roused = (foe: Lead) => (hits > 0 && foe.transfix?.state === 'held' ? wake(foe) : foe);
-			const foe = allFoes(run)[v.index]!;
 			const shot = hurt(roused(foe), hits, hit.damage, armour);
 			const hitFoe = hits > 0 && leadAlive(foe) ? interruptTalk(shot.lead) : shot.lead;
-			const lead = shotAt(lamed(foe, hitFoe, hit, v.index, rules), hit, hits, rules);
+			const lead = shotAt(lamed(foe, hitFoe, hit, saltOf(foe, slot), rules), hit, hits, rules);
 			return {
-				run: lead === foe ? run : withFoe(run, v.index, lead),
+				run: lead === foe ? run : withFoe(run, slot, lead),
 				events: shot.events,
 				at: foe.position,
 				hull: shot.hull,
@@ -5572,7 +5592,7 @@ function carriedCars(step: RunStep, rules: RunRules): RunStep {
 	for (const l of hits)
 		run = applyHit(
 			run,
-			{ victim: { kind: 'foe', index: l.slot }, damage: l.damage, source: l.at },
+			{ victim: foeVictim(run, l.slot), damage: l.damage, source: l.at },
 			rules
 		).run;
 	const next: { -readonly [K in keyof Run]: Run[K] } = { ...run, hurled: still };
@@ -5682,7 +5702,7 @@ function grappledFoes(step: RunStep, rules: RunRules): RunStep {
 	for (const l of landed)
 		run = applyHit(
 			run,
-			{ victim: { kind: 'foe', index: l.slot }, damage: l.damage, source: l.at },
+			{ victim: foeVictim(run, l.slot), damage: l.damage, source: l.at },
 			rules
 		).run;
 	if (landed.length)
@@ -5963,7 +5983,7 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 			lead,
 			rules,
 			earsOf(quarryOf(run, rules.spare?.tuning), idOf(lead, 0)),
-			run.waves ? run.waves.index * 8 : 0,
+			saltOf(lead, 0),
 			allFoes(run),
 			run.raid ?? null
 		);
@@ -5993,11 +6013,11 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 			rules,
 			earsOf(quarryOf(run, rules.spare?.tuning), idOf(lead, 0)),
 			allFoes(run),
-			0
+			saltOf(lead, 0)
 		),
 		lead,
 		rules,
-		0,
+		saltOf(lead, 0),
 		allFoes(run)
 	);
 	const fired = out.shots.length || out.blasts.length;
@@ -7019,7 +7039,7 @@ function rammedHarm(step: RunStep, rules: RunRules): RunStep {
 			if (!foe) continue;
 			run = applyHit(
 				run,
-				{ victim: { kind: 'foe', index: s.key - 1 }, damage: harm * foe.health.max, at: s.at },
+				{ victim: foeVictim(run, s.key - 1), damage: harm * foe.health.max, at: s.at },
 				rules
 			).run;
 		}
