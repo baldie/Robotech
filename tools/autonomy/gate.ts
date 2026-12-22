@@ -89,11 +89,19 @@ export interface MachOptions {
 	dryRun?: boolean;
 }
 
-function withClone<T>(remote: string, fn: (dir: string) => T): T {
+/** A remote name such as `origin` means nothing in a fresh temp repo: use its URL. */
+export function resolveRemote(remote: string): string {
+	if (/[/:\\]/.test(remote)) return remote;
+	return git(process.cwd(), 'remote', 'get-url', remote).trim();
+}
+
+function withClone<T>(remoteName: string, fn: (dir: string) => T): T {
+	const remote = resolveRemote(remoteName);
 	const dir = mkdtempSync(join(tmpdir(), 'mach-gate-'));
 	try {
 		git(dir, 'init', '-q');
-		git(dir, 'fetch', '-q', '--depth', '1', remote, 'mach-data');
+		git(dir, 'remote', 'add', 'gate', remote);
+		git(dir, 'fetch', '-q', '--depth', '1', 'gate', 'mach-data');
 		git(dir, 'checkout', '-q', '-B', 'mach-data', 'FETCH_HEAD');
 		return fn(dir);
 	} finally {
@@ -101,7 +109,7 @@ function withClone<T>(remote: string, fn: (dir: string) => T): T {
 	}
 }
 
-const pushFile = (dir: string, remote: string, message: string): boolean => {
+const pushFile = (dir: string, message: string): boolean => {
 	try {
 		git(
 			dir,
@@ -114,7 +122,7 @@ const pushFile = (dir: string, remote: string, message: string): boolean => {
 			'-m',
 			message
 		);
-		git(dir, 'push', '-q', remote, 'mach-data:mach-data'); // never forced
+		git(dir, 'push', '-q', 'gate', 'mach-data:mach-data'); // never forced
 		return true;
 	} catch (e) {
 		const out = String((e as { stderr?: string }).stderr ?? e);
@@ -140,17 +148,18 @@ export function machGate(o: MachOptions): Verdict {
 			JSON.stringify({ run, started: o.now.toISOString() }, null, 2) + '\n'
 		);
 		git(dir, 'add', 'lock.json');
-		return pushFile(dir, o.remote, `lock: ${run}`) ? v : exit('lost the lock race to another run');
+		return pushFile(dir, `lock: ${run}`) ? v : exit('lost the lock race to another run');
 	});
 }
 
 /** Clears the lock at the end of a run (the ledger's "clear the lock when you finish"). */
 export function machClear(remote: string, now: Date): string {
 	return withClone(remote, (dir) => {
-		if (!existsSync(join(dir, 'lock.json'))) return 'no lock';
-		writeFileSync(join(dir, 'lock.json'), '{}\n');
+		const file = join(dir, 'lock.json');
+		if (!existsSync(file) || readFileSync(file, 'utf8').trim() === '{}') return 'no lock';
+		writeFileSync(file, '{}\n');
 		git(dir, 'add', 'lock.json');
-		return pushFile(dir, remote, `unlock ${now.toISOString()}`) ? 'cleared' : 'lost a push race';
+		return pushFile(dir, `unlock ${now.toISOString()}`) ? 'cleared' : 'lost a push race';
 	});
 }
 

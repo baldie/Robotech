@@ -100,6 +100,22 @@ describe('machGate against a local throwaway remote', () => {
 		const v = machGate({ remote: bare, now: NOW, run: 'mach-c' });
 		expect(show(v)).toBe('exit: lost the lock race to another run');
 	});
+	it('resolves a remote name such as origin, and clearing twice is harmless', () => {
+		const bare = remote();
+		const work = join(dirs[0]!, 'work');
+		mkdirSync(work);
+		g(work, 'init', '-q');
+		g(work, 'remote', 'add', 'origin', bare);
+		const prev = process.cwd();
+		process.chdir(work);
+		try {
+			expect(machGate({ remote: 'origin', now: NOW, run: 'mach-f' }).run).toBe(true);
+			expect(machClear('origin', NOW)).toBe('cleared');
+			expect(machClear('origin', NOW)).toBe('no lock');
+		} finally {
+			process.chdir(prev);
+		}
+	});
 	it('clears the lock', () => {
 		const bare = remote();
 		machGate({ remote: bare, now: NOW, run: 'mach-d' });
