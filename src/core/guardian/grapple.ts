@@ -23,9 +23,10 @@
  * overpowered: the grab shoves you off at once. Other foes keep shooting.
  *
  * The player's side of it is the machine's (`ModeState.grip`); the foe's is
- * on its own record (`Lead.grappled`), stepped in its own step. Behind the
- * Experimental toggle `?grapple=on` (off by default, #255). Every number is
- * a taste guess (pacing), logged in Taste.md. Engine-free.
+ * on its own record (`Lead.grappled`), stepped in its own step. Ships
+ * standard since #2476 (David: "keep grapple"); `?grapple=off` is the kill
+ * switch, for the car carried too (./carry). Verdicts and guesses on the
+ * numbers (pacing) are logged in Taste.md. Engine-free.
  *
  * #2418 makes the hold a struggle: the ring round the Use's cap is the meter
  * (`Grip.fill`). It starts part full; each press (an edge: holding counts
@@ -153,10 +154,14 @@ export type Grappled =
 			readonly landed?: true;
 	  };
 
-/** `?grapple=on` (#2313): the Experimental toggle. Off unless it says on. */
+/**
+ * `?grapple=off` (#2313, #2476) the kill switch: the grapple, and the car
+ * carried (./carry), are on unless it says off. A `sim` switch: it changes
+ * the rules.
+ */
 export function pickGrapple(search: string): boolean {
 	const raw = new URLSearchParams(search).get('grapple')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
+	return raw !== 'off' && raw !== '0' && raw !== 'false';
 }
 
 /** A foe the grab could take: where it is and what it is. */

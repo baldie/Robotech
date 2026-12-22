@@ -267,7 +267,7 @@ export function buildCityRules(
 		// Where each pilot is (#1763, core/place), and its rules: no shooting in the hangar (#1731).
 		places: placeWorld(sim.layout),
 		// The boost wake (#2403): a low afterburner pass blows the glass out behind the fighter.
-		// `?boostwake=on` (city/boostWake pickBoostWake): `sim`. Off unless the Experimental toggle is on.
+		// Standard since #2476, `?boostwake=off` (city/boostWake pickBoostWake) the kill switch: `sim`.
 		boostWake: pickBoostWake(search)
 			? { tuning: BOOST_WAKE, street: (x: number, z: number) => groundTop(sim.layout, x, z) }
 			: null,

@@ -3,15 +3,14 @@ import { SHOT_CITY, type Scenario } from './common.ts';
 export const order = 445;
 
 /**
- * Battloid's grapple (#2313, #2355, #2395; Options > Experimental > Battloid grapple
- * and throw): a Battloid on the street with a pod 12 m in front of it
+ * Battloid's grapple (#2313, #2355, #2395; standard since #2476): a Battloid on the street with a pod 12 m in front of it
  * (`?shotgrab=12`, capture only) presses Use to grab it, its left hand on the
  * pod, then mashes Use: the pod flies ahead and comes down hard. A fresh
  * grunt lives through it (#2475), stunned where it landed. The
  * direct-city pose loads the foe models for `?shotgrab=` (#2395,
  * render/scene `intruderLoads`); `--said grapple,slams` prints what core did.
  */
-const STREET = `${SHOT_CITY}&at=backtohull&death=off&grapple=on&shotgrab=12`;
+const STREET = `${SHOT_CITY}&at=backtohull&death=off&shotgrab=12`;
 const GRAB = [{ frame: 20, press: ['KeyF'] }];
 /** The grab, then five more presses a few frames apart: a grunt overpowered. */
 const MASH = [...GRAB, ...[26, 32, 38, 44, 50].map((frame) => ({ frame, press: ['KeyF'] }))];

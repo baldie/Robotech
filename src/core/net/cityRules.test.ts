@@ -2,6 +2,9 @@ import { readFileSync } from 'node:fs';
 import { MessageChannel } from 'node:worker_threads';
 import { describe, expect, it } from 'vitest';
 import { citySim, type CitySim } from '../city/simCity';
+import { BOOST_WAKE } from '../city/boostWake';
+import { defaultCarryTuning } from '../guardian/carry';
+import { defaultGrappleTuning } from '../guardian/grapple';
 import { stepGuardian } from '../guardian/guardian';
 import { gunAim } from '../guardian/view';
 import type { InputIntent } from '../input/intent';
@@ -264,6 +267,24 @@ describe('city rules from data (#835 slice 4)', () => {
 			buildCityRules(cityRulesData(SEARCH, { ...city, arrival: false }), code, built).economy
 		).toBe(ECONOMY);
 		expect(createRun(on(''), 'chase', 150).wallet).toEqual(createWallet());
+	});
+
+	it('ships the boost wake, the grapple and the car carried, each with its kill switch (#2476)', () => {
+		const built = { sim: sim() };
+		const on = (q: string) => buildCityRules(cityRulesData(`${SEARCH}${q}`, city), code, built);
+		expect(on('').boostWake?.tuning).toBe(BOOST_WAKE);
+		expect(on('').guardian?.tuning.grapple).toBe(defaultGrappleTuning);
+		expect(on('').guardian?.tuning.carry).toBe(defaultCarryTuning);
+		// The old toggles' words, from an old link, change nothing.
+		expect(on('&boostwake=on').boostWake?.tuning).toBe(BOOST_WAKE);
+		expect(on('&grapple=on').guardian?.tuning.grapple).toBe(defaultGrappleTuning);
+		const noWake = on('&boostwake=off');
+		expect(noWake.boostWake).toBeNull();
+		expect(noWake.guardian?.tuning.grapple).toBe(defaultGrappleTuning);
+		const noGrapple = on('&grapple=off');
+		expect(noGrapple.guardian?.tuning.grapple).toBeNull();
+		expect(noGrapple.guardian?.tuning.carry).toBeNull();
+		expect(noGrapple.boostWake?.tuning).toBe(BOOST_WAKE);
 	});
 
 	it('builds on foot, the cassette, repair, the hand and the beacon from data alone (#835 slice 6)', () => {
