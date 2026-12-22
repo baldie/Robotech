@@ -9,9 +9,9 @@
  * And (#835 slice 7) the protoculture in its buildings, which reach (#701)
  * reads, as a server holds it.
  *
- * What the street's breakables and ruins do to the foot world (core/city/biome
- * `standingPosts`, core/city/ruin `ruinedWorld`) is still the page's: those
- * live in render kits until the no-amends work moves them (#813).
+ * What the street's breakables do to the foot world is core/city/street
+ * `standing`'s (#2425). What the ruins do (core/city/ruin `ruinedWorld`) is
+ * still the page's: they live in a render kit until #2425's next slice.
  */
 import { roofTops, type Tops } from '../cassette/songRun';
 import { cassetteSites, holdSpots } from '../cassette/sites';

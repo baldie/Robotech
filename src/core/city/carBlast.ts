@@ -3,8 +3,9 @@
  * many rounds, then goes up in a fireball and burns out to a charred wreck that
  * stays for the run. Its alarm, if it was going, stops with it. Engine-free:
  * how much a car takes, which hits have landed, and when it blows.
- * render/city/breakablesView.ts finds the car a round passes through
- * (core/city/breakables `carOnLine`), and draws, sounds and burns what this says.
+ * core/city/street finds the car a round passes through (breakables
+ * `carOnLine`) on the tick; render/city/breakablesView draws, sounds and burns
+ * what the step says.
  *
  * Every round that lands on a car shows (#890): a spark where it strikes, a
  * dent once it has taken `dentAt`, then the blast.
@@ -81,7 +82,31 @@ export interface CarHit<K> {
 	readonly point?: Point;
 }
 
-type Pending<K> = { key: K; due: number; damage: number; point: Point | undefined };
+/** A hit on its way to a car: what it does, when it lands and where on it. */
+interface Pending<K> {
+	readonly key: K;
+	readonly due: number;
+	readonly damage: number;
+	readonly point?: Point;
+}
+
+/** A street car's key: its prop id in the run (#2425); any name in a test. */
+type CarKey = string | number;
+
+/** What the run's street cars have taken (#2425, `Run.street`): plain data, replaced and never written in place. */
+export interface DamageState<K extends CarKey> {
+	/** Damage landed on each car. */
+	readonly taken: Readonly<Partial<Record<K, number>>>;
+	/** Cars blown. */
+	readonly wrecks: readonly K[];
+	/** Cars burning, each on its fuse (#1853). */
+	readonly fuses: readonly { readonly key: K; readonly fuse: Fuse }[];
+	/** Hits in the air. */
+	readonly pending: readonly Pending<K>[];
+}
+
+/** Every car whole: a new run's. */
+export const WHOLE_CARS: DamageState<never> = { taken: {}, wrecks: [], fuses: [], pending: [] };
 
 /**
  * The run's damage to its cars, keyed by car. A hit is booked when it is
@@ -91,11 +116,9 @@ type Pending<K> = { key: K; due: number; damage: number; point: Point | undefine
  * nothing, and blows when the fuse burns down. A wreck takes no more; a new
  * run makes every car whole.
  */
-export class CarDamage<K> {
-	private readonly taken = new Map<K, number>();
-	private readonly wrecks = new Set<K>();
-	private readonly fuses = new Map<K, Fuse>();
-	private pending: Pending<K>[] = [];
+export class CarDamage<K extends CarKey> {
+	/** The run's record these rules read and replace (#2425). */
+	state: DamageState<K> = WHOLE_CARS;
 
 	constructor(
 		private readonly hp: number = CAR_BLAST.hp,
@@ -105,33 +128,34 @@ export class CarDamage<K> {
 
 	/** Rounds landed on a car so far. */
 	hits(key: K): number {
-		return this.taken.get(key) ?? 0;
+		return this.state.taken[key] ?? 0;
 	}
 
 	/** Whether a car has blown. */
 	isWreck(key: K): boolean {
-		return this.wrecks.has(key);
+		return this.state.wrecks.includes(key);
 	}
 
 	/** Whether a car is burning, its fuse lit (#1853). */
 	isBurning(key: K): boolean {
-		return this.fuses.has(key);
+		return this.state.fuses.some((f) => f.key === key);
 	}
 
 	/** The cars burning now (#1853), for the view's fire. */
-	burning(): IterableIterator<K> {
-		return this.fuses.keys();
+	burning(): K[] {
+		return this.state.fuses.map((f) => f.key);
 	}
 
 	/** Cars blown this run. */
 	get wrecked(): number {
-		return this.wrecks.size;
+		return this.state.wrecks.length;
 	}
 
 	/** A round fired at a car, landing at `due` (ms) at `point`: counted once it lands. */
 	shoot(key: K, due: number, damage = 1, point?: Point): void {
-		if (this.wrecks.has(key) || !(damage > 0)) return;
-		this.pending.push({ key, due, damage, point });
+		if (this.isWreck(key) || !(damage > 0)) return;
+		const hit = { key, due, damage, ...(point ? { point } : {}) };
+		this.state = { ...this.state, pending: [...this.state.pending, hit] };
 	}
 
 	/**
@@ -139,56 +163,53 @@ export class CarDamage<K> {
 	 * that empties a car lights it), then the cars whose fuse burnt down.
 	 */
 	frame(now: number): CarHit<K>[] {
-		if (!this.pending.length && !this.fuses.size) return [];
+		const s = this.state;
+		const due = s.pending.filter((p) => p.due <= now);
+		if (!due.length && !s.fuses.some((f) => fuseBurnt(f.fuse, now))) return [];
 		const out: CarHit<K>[] = [];
-		if (this.pending.length) {
-			const due: Pending<K>[] = [];
-			const keep: Pending<K>[] = [];
-			for (const p of this.pending) (p.due <= now ? due : keep).push(p);
-			this.pending = keep;
-			for (const p of due.sort((a, b) => a.due - b.due)) {
-				if (this.wrecks.has(p.key)) continue;
-				const before = this.taken.get(p.key) ?? 0;
-				const lit = this.fuses.has(p.key);
-				// Burning, a round still rings and sparks; it never shortens the fuse.
-				const taken = lit ? before : before + p.damage;
-				this.taken.set(p.key, taken);
-				const kind = lit
-					? 'hit'
-					: taken >= this.hp
-						? 'ignite'
-						: before < this.dentAt && taken >= this.dentAt
-							? 'dent'
-							: 'hit';
-				if (kind === 'ignite') this.fuses.set(p.key, lightFuse(p.due, this.fuseMs));
-				out.push(
-					p.point
-						? { key: p.key, kind, at: p.due, point: p.point }
-						: { key: p.key, kind, at: p.due }
-				);
-			}
+		const taken: Partial<Record<K, number>> = { ...s.taken };
+		const fuses = [...s.fuses];
+		for (const p of due.sort((a, b) => a.due - b.due)) {
+			if (this.isWreck(p.key)) continue;
+			const before = taken[p.key] ?? 0;
+			const lit = fuses.some((f) => f.key === p.key);
+			// Burning, a round still rings and sparks; it never shortens the fuse.
+			const after = lit ? before : before + p.damage;
+			taken[p.key] = after;
+			const kind = lit
+				? 'hit'
+				: after >= this.hp
+					? 'ignite'
+					: before < this.dentAt && after >= this.dentAt
+						? 'dent'
+						: 'hit';
+			if (kind === 'ignite') fuses.push({ key: p.key, fuse: lightFuse(p.due, this.fuseMs) });
+			out.push({ key: p.key, kind, at: p.due, ...(p.point ? { point: p.point } : {}) });
 		}
-		for (const [key, fuse] of this.fuses) {
-			if (!fuseBurnt(fuse, now)) continue;
-			this.fuses.delete(key);
-			this.wrecks.add(key);
-			out.push({ key, kind: 'blast', at: fuse.until });
-		}
+		const blown = fuses.filter((f) => fuseBurnt(f.fuse, now));
+		for (const { key, fuse } of blown) out.push({ key, kind: 'blast', at: fuse.until });
+		this.state = {
+			taken,
+			wrecks: blown.length ? [...s.wrecks, ...blown.map((f) => f.key)] : s.wrecks,
+			fuses: fuses.filter((f) => !blown.includes(f)),
+			pending: s.pending.filter((p) => p.due > now)
+		};
 		return out;
 	}
 
 	/** A car taken off the street whole (#1129): the rounds still in the air for it land on nothing, and its fire is out. */
 	drop(key: K): void {
-		this.pending = this.pending.filter((p) => p.key !== key);
-		this.fuses.delete(key);
+		const { pending, fuses } = this.state;
+		this.state = {
+			...this.state,
+			pending: pending.filter((p) => p.key !== key),
+			fuses: fuses.filter((f) => f.key !== key)
+		};
 	}
 
 	/** A new run: every car whole, nothing in the air. */
 	reset(): void {
-		this.taken.clear();
-		this.wrecks.clear();
-		this.fuses.clear();
-		this.pending = [];
+		this.state = WHOLE_CARS;
 	}
 }
 

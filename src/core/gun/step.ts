@@ -227,6 +227,7 @@ export function fire(
 		gun: {
 			shots: shot.shots,
 			...(shot.shots.length ? { from: origin } : {}),
+			...(shot.shots.length && line?.muzzle ? { muzzle: line.muzzle } : {}),
 			events,
 			...(hull ? { hull: [hull] } : {}),
 			...(cue ? { cue } : {})

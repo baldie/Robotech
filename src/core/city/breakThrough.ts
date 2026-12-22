@@ -146,3 +146,14 @@ export function slowLead(lead: Lead, path: Path, kept: number): Lead {
 	const travelled = Math.max(0, lead.travelled - step * (1 - kept));
 	return { ...lead, travelled, position: pointAt(path, travelled) };
 }
+
+/** A contact at least this fast (m/s) into a wall is a slam; slower, a scrape. */
+export const SLAM_SPEED = 12;
+
+/** What a contact at `speed` m/s is to the street and the glass, and how hard (0 to 1). */
+export function slamOf(speed: number): { cause: 'slam' | 'scrape'; strength: number } {
+	return {
+		cause: speed >= SLAM_SPEED ? 'slam' : 'scrape',
+		strength: Math.min(1, Math.max(0, (speed - SLAM_SPEED) / 60))
+	};
+}
