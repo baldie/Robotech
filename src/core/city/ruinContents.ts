@@ -87,16 +87,17 @@ export function ruinPickups(
 	layout: CityLayout,
 	id: number,
 	found: {
-		known(building: number): readonly Pick<Pickup, 'id' | 'kind' | 'floor'>[] | null;
+		known?(building: number): readonly Pick<Pickup, 'id' | 'kind' | 'floor'>[] | null;
 		windows(): readonly Pick<Pickup, 'id' | 'kind' | 'floor' | 'building'>[];
 		/** Rooftop dolls (#1822): a fallen roof's doll lies on the rubble too. */
 		roofs?(): readonly Pick<Pickup, 'id' | 'kind' | 'floor' | 'building'>[];
-		readonly collected: ReadonlySet<string>;
-	}
+		readonly collected?: ReadonlySet<string>;
+	},
+	collected: ReadonlySet<string> = found.collected ?? new Set()
 ): Pick<Pickup, 'id' | 'kind' | 'floor'>[] {
 	const dolls = [...found.windows(), ...(found.roofs?.() ?? [])].filter((d) => d.building === id);
 	const own =
-		found.known(id) ??
+		found.known?.(id) ??
 		pickupGuess(layout, id).map((f) => ({
 			id: `${id}.${f.floor}`,
 			kind: 'crystal' as const,
@@ -110,5 +111,5 @@ export function ruinPickups(
 	return [
 		...dolls.map(kept),
 		...own.filter((p) => !dolls.some((d) => d.id === p.id)).map(kept)
-	].filter((p) => !found.collected.has(p.id));
+	].filter((p) => !collected.has(p.id));
 }

@@ -21,7 +21,6 @@ const layout = cityLayout(5);
 const all = () => true;
 const source = (over: Partial<ReachSource> = {}): ReachSource => ({
 	placed: () => null,
-	rubble: () => [],
 	...over
 });
 
@@ -104,11 +103,15 @@ describe('reach targets (#701)', () => {
 		expect(createReachFinder(layout, () => null)(h.from, defaultReachTuning.arm, all)).toEqual([]);
 	});
 
-	it('protoculture out on rubble: the hand goes to the doll on the pile (#2272)', () => {
+	it('protoculture out on the run’s rubble (#2425), within the arm: the hand goes to the doll on the pile (#2272)', () => {
 		const loose: Pickup = { id: '9.2', kind: 'crystal', building: 9, floor: 2, x: 3, y: 4, z: 5 };
-		const find = createReachFinder(layout, () => source({ rubble: () => [loose] }));
-		const far = { x: 100000, y: 0, z: 100000 };
-		expect(find(far, 10, all)).toEqual([
+		const find = createReachFinder(layout, () => source());
+		const rubble = (from: { x: number; y: number; z: number }) =>
+			find(from, 10, all, [{ ...loose, id: '9.1', x: 60 }, loose]).filter(
+				(t) => t.through === 'rubble'
+			);
+		expect(rubble({ x: 30, y: 0, z: 5 })).toEqual([]);
+		expect(rubble({ x: 8, y: 0, z: 5 })).toEqual([
 			{
 				id: '9.2',
 				kind: 'protoculture',

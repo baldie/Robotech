@@ -240,6 +240,23 @@ export function rubbleDebris(
 export type TearCause = 'round' | 'missile' | 'dumbfire' | 'slam';
 
 /**
+ * A run's torn shopfronts (#2425, `Run.ruins`), as plain data: each by its
+ * place among the city's (`shopfrontsOf`). Replaced, never written in place.
+ */
+export interface TearState {
+	readonly torn: readonly number[];
+	/** Hits on their way to a shopfront, landing at `at` (the run's clock, s). */
+	readonly pending: readonly {
+		readonly at: number;
+		readonly cause: TearCause;
+		readonly where: Vec3;
+	}[];
+}
+
+/** Every shopfront whole: a new run's. */
+export const NO_TEARS: TearState = { torn: [], pending: [] };
+
+/**
  * The run's torn shopfronts (#1291): a round or a blast at a shopfront tears
  * its cloth, for the run. Core state, stepped on the fixed tick with the ruins;
  * the view swaps a torn shopfront for `TORN`. `shops` are the relief's pieces

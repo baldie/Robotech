@@ -41,8 +41,8 @@ import { REACH_AT, type ReachTarget } from './reach';
 export interface ReachSource {
 	/** A building's pickups if placed already, else null. */
 	placed(building: number): readonly Pickup[] | null;
-	/** Those out on rubble within `reach` m on plan of (x, z), nearest first. */
-	rubble(x: number, z: number, reach: number): readonly Pickup[];
+	/** Stub: goes with the run's own rubble (#2425). */
+	rubble?(x: number, z: number, reach: number): readonly Pickup[];
 	/** The window dolls (#1483); absent: none. */
 	windows?(): readonly WindowDoll[];
 }
@@ -115,7 +115,12 @@ interface Held {
  * What a machine at `from` could reach in for within `radius` m on plan, of
  * the dolls `open` says are still to take (#2425).
  */
-export type ReachFinder = (from: Vec3, radius: number, open: DollOpen) => ReachTarget[];
+export type ReachFinder = (
+	from: Vec3,
+	radius: number,
+	open: DollOpen,
+	rubble?: readonly Pickup[]
+) => ReachTarget[];
 
 const lotDistance = (r: { x0: number; x1: number; z0: number; z1: number }, x: number, z: number) =>
 	Math.hypot(Math.max(r.x0 - x, 0, x - r.x1), Math.max(r.z0 - z, 0, z - r.z1));
@@ -198,7 +203,7 @@ export function createReachFinder(
 			if (!b || lotDistance(b.lot, from.x, from.z) > radius) continue;
 			out.push(windowTarget(d));
 		}
-		for (const p of found.rubble(from.x, from.z, radius))
+		for (const p of found.rubble?.(from.x, from.z, radius) ?? [])
 			if (open(p))
 				out.push({
 					id: p.id,

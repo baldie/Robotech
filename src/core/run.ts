@@ -182,7 +182,7 @@ import {
 	type WindowCut
 } from './guardian/windowCut';
 import type { WindowDoll } from './city/windowDolls';
-import type { PickupKind } from './city/protoculture';
+import type { Pickup, PickupKind } from './city/protoculture';
 import type { DollOpen, PickupSource } from './onfoot/protoculture';
 import { nearBreach, type SpaceThrustTuning } from './guardian/space';
 import { floorAt, floorSpot, LEG_REACH, underFloor, type Floor } from './guardian/floor';
@@ -261,6 +261,7 @@ import {
 import { cutWatching, strikeDelayed, type CutTuning } from './beacon/cutscene';
 import type { HatchSite } from './beacon/hatch';
 import type { Street, StreetStep } from './city/street';
+import type { Ruined, RuinStep } from './city/ruinSim';
 import { type BarrageTuning, type BarrageView } from './beacon/barrage';
 import {
 	createBeacon,
@@ -836,8 +837,16 @@ export interface RunRules {
 	 * tape is the run's own. Absent or null: only the tape.
 	 */
 	readonly reach?: {
-		/** `open` says which dolls are still to take (#2425, core/run `dollShown`). */
-		readonly targets: (at: Vec3, radius: number, open: DollOpen) => readonly ReachTarget[];
+		/**
+		 * `open` says which dolls are still to take (#2425, core/run `dollShown`);
+		 * `rubble`, what the run's falls threw out (`Run.ruins`).
+		 */
+		readonly targets: (
+			at: Vec3,
+			radius: number,
+			open: DollOpen,
+			rubble?: readonly Pickup[]
+		) => readonly ReachTarget[];
 		/**
 		 * The window dolls still to take (#1483, city/windowDolls): what
 		 * glints, and the cut's eye for each. Absent: none.
@@ -928,6 +937,19 @@ export interface RunRules {
 		readonly start: Street;
 		readonly stand: (street: Street | undefined, clock: number) => void;
 		readonly step: (was: Run, step: RunStep, rules: RunRules) => RunStep;
+	} | null;
+	/**
+	 * The buildings that come down (#454, #2425, core/city/ruinSim): `stand`
+	 * puts the city's boxes, insides and rubble where a run left them, `step`
+	 * harms, fells and settles buildings after the street's step. `open` is the
+	 * foot world as one pilot meets it: no shell of a sinking building round
+	 * whoever is inside it. Absent or null (space, `?buildings=off`): none fall.
+	 */
+	readonly ruins?: {
+		readonly stand: (ruined: Ruined | undefined, clock: number) => void;
+		readonly step: (was: Run, step: RunStep, rules: RunRules) => RunStep;
+		readonly fallen: (building: number) => boolean;
+		readonly open: (world: FootSurroundings, feet: Vec3) => FootSurroundings;
 	} | null;
 }
 
@@ -1139,6 +1161,12 @@ export interface Run {
 	 * on fire (#2486). Absent wherever nothing breaks.
 	 */
 	readonly street?: Street;
+	/**
+	 * What the city's buildings have been through (#454, #2425,
+	 * core/city/ruinSim), by building id: their harm and their falls, the torn
+	 * shopfronts, and the protoculture out on the rubble. Absent: all whole.
+	 */
+	readonly ruins?: Ruined;
 }
 
 /**
@@ -1463,6 +1491,8 @@ export interface RunStep {
 	readonly collected?: readonly PickedUp[];
 	/** What the street's breakables did this step (#2425, core/city/street); absent for nothing. */
 	readonly street?: StreetStep;
+	/** What the city's buildings did this step (#2425, core/city/ruinSim); absent for nothing. */
+	readonly ruins?: RuinStep;
 }
 
 /** A pickup taken this step (#2425): its id, its kind and where it was. */

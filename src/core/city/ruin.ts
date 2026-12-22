@@ -657,7 +657,8 @@ export function partBoxes(layout: CityLayout, boxes: readonly Box[], id: number)
 /** Grid cell (m) for finding the buildings near a hit. */
 const CELL = 48;
 
-interface Pending {
+/** A hit in flight: it lands at `at`. */
+export interface Pending {
 	readonly at: number;
 	readonly building: number;
 	readonly damage: number;
@@ -667,6 +668,46 @@ interface Pending {
 
 /** Where a building's hits landed, the first this many kept (#626). */
 export const HITS_KEPT = 16;
+
+/**
+ * What one building has been through (#2425): plain data. A field left out has
+ * not happened yet; every time is seconds on the run's clock.
+ */
+export interface Hurt {
+	readonly hp: number;
+	/** Its damage stage (#1632): 0 untouched, 1..4 DAMAGE_STAGES. */
+	readonly level: number;
+	/** Badly hurt: its windows gone, its offices wrecked. */
+	readonly wound?: true;
+	/** When its last leg started (#1632). */
+	readonly lastLegAt?: number;
+	/** When it started to rumble, and fell. */
+	readonly rumbleAt?: number;
+	readonly fallAt?: number;
+	/** Its sink is over and it is rubble (#581). */
+	readonly settled?: true;
+	/** The floor waived for it (a capture's `?shotruin=`): finished off, it rumbles at once. */
+	readonly waived?: true;
+	/** When its next tremor is due (#1632), and its place in the sequence their gaps are drawn from. */
+	readonly tremorAt?: number;
+	readonly draws?: number;
+	/** Where its hits landed, the first HITS_KEPT, oldest first (#626). */
+	readonly hits: readonly Vec3[];
+}
+
+/**
+ * What a run's buildings have been through (#2425, `Run.ruins`), as plain
+ * records by building id: serialisable, replaced and never written in place.
+ */
+export interface RuinState {
+	/** Every building a hit has landed on; one left out stands untouched. */
+	readonly hurt: Readonly<Record<number, Hurt>>;
+	/** Hits on their way, in the order they were sent. */
+	readonly pending: readonly Pending[];
+}
+
+/** Every building standing: a new run's. */
+export const ALL_STAND: RuinState = { hurt: {}, pending: [] };
 
 /**
  * The run's buildings: what each has left, and its stage. Times are seconds

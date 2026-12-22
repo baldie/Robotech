@@ -47,7 +47,7 @@ export interface Protoculture {
 	 * in `Run.collected` after each step; `collected`, `left`, `loose` and
 	 * `high` read it. The sim never does.
 	 */
-	mirror(ids: readonly string[]): void;
+	mirror(ids: readonly string[], rubble?: readonly Pickup[]): void;
 	/** A building's pickups if they are placed already, else null: never places them (#415). */
 	known(building: number): readonly Pickup[] | null;
 	/**

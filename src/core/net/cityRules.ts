@@ -51,6 +51,7 @@ import { pickRaidFlight } from '../waves/flight';
 import { gearRules, missionRules, wantsDoors, wantsInterior, wantsSong } from '../city/pick';
 import { citySim, type CitySim } from '../city/simCity';
 import { cityStreet, type StreetSim } from '../city/street';
+import { cityRuins, type RuinSim } from '../city/ruinSim';
 import { pickFoeShields } from '../combat/foeShield';
 import { pickDeath } from '../death/death';
 import { pickLookAround } from '../foes/lookAround';
@@ -249,6 +250,7 @@ export function buildCityRules(
 		supplies: pickMeters(search) ? { place: (n: number) => place(draw(n)) } : null,
 		...footRules(data, code, sim, built, street),
 		street,
+		ruins: ruinsOf(sim, search),
 		death,
 		// Battloid reaches in (#701): the city's protoculture, through its windows
 		// and doors and off its rubble. Minmei's tape is the run's own.
@@ -425,6 +427,17 @@ export function streetOf(sim: CitySim, search: string, lowPower: boolean): Stree
 		made.set(key, (street = cityStreet(sim, search, lowPower, drivable)));
 	}
 	return street;
+}
+
+const ruinSims = new WeakMap<CitySim, Map<string, RuinSim | null>>();
+
+/** `sim`'s buildings that come down (#2425): made once a city and query. */
+export function ruinsOf(sim: CitySim, search: string): RuinSim | null {
+	let made = ruinSims.get(sim);
+	if (!made) ruinSims.set(sim, (made = new Map()));
+	let ruins = made.get(search);
+	if (ruins === undefined) made.set(search, (ruins = cityRuins(sim, search)));
+	return ruins;
 }
 
 /**
