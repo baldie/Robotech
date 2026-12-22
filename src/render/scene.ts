@@ -313,7 +313,7 @@ export async function createScene(
 		(meshes) => lighting.shade(meshes),
 		(meshes) => lighting.unshade(meshes)
 	);
-	// The city's air (#2441, Options > Experimental): its haze, before anything takes it; its film below.
+	// The city's air (#2441; `?cityair=off` for none): its haze, before anything takes it; its film below.
 	const cityAir = pickCityAir(search, lowPower);
 	setCityAir(scene, cityAir, pickCitySun(search), pickCityLights(search, lowPower));
 	const fighter = new TransformNode('Flight pivot', scene);
