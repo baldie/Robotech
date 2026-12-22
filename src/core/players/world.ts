@@ -201,12 +201,17 @@ function part<T>(from: object, keys: readonly string[]): T {
 	return out as T;
 }
 
-/** The car `d` as everybody else meets it (#2427): where its driver has it, and who that is. */
-function drivenCar(d: Drive, id: PlayerId, passenger: boolean): MovedCar {
+/**
+ * The car `d` as everybody else meets it (#2427): where `id` has it, that it
+ * is theirs, and the seat nobody is in. So a car with only a passenger in it
+ * (#2429) is spared as a driven one is, its fuse left to their own step, and
+ * its wheel is there to be taken.
+ */
+function heldCar(d: Drive, id: PlayerId, seatFree: Drive['seat'] | null): MovedCar {
 	return {
 		...parkCar(d),
 		drivenBy: id,
-		...(passenger ? {} : { seatFree: 'passenger' as const }),
+		...(seatFree ? { seatFree } : {}),
 		speed: Math.hypot(d.vx, d.vz)
 	};
 }
@@ -227,19 +232,12 @@ function theirCar(
 	return d.seat === 'passenger' && taken(world, id, d.id, 'driver') ? null : d;
 }
 
-/**
- * The world's cars after `id`'s run: theirs as they have it, in place of any
- * older record. One with only a passenger in it has its wheel to be taken.
- */
+/** The world's cars after `id`'s run: theirs as they have it, in place of any older record. */
 function carsAfter(world: World, id: PlayerId, run: Run): Run['cars'] {
 	const mine = theirCar(world, id, run.drive);
 	if (!mine) return run.cars;
-	return withMoved(
-		run.cars,
-		mine.seat === 'driver'
-			? drivenCar(mine, id, taken(world, id, mine.id, 'passenger'))
-			: { ...parkCar(mine), seatFree: 'driver' }
-	);
+	const other = mine.seat === 'driver' ? 'passenger' : 'driver';
+	return withMoved(run.cars, heldCar(mine, id, taken(world, id, mine.id, other) ? null : other));
 }
 
 /** The world's cars as `id` meets them: the one that is theirs to place is their `drive`, and only that. */

@@ -872,7 +872,7 @@ Two windows, not two tabs, and one pilot at a time. The review proposed "two tab
 
 **In it:** shared foes; multi-target AI (7.5); no friendly fire (7.4); per-player MIA with the simplest return (through the doors after the wave); owned machines and reserved spares in play; pickups and held items with holders; cutscenes that hold nobody, and no wave cut scenes (#1599); no Restart pass (#1597); teammates on the radar as white rings with a colour dot, tags white with a colour dot (#1552, #1592); positional sound for others; wave budget scaled by players for the three waves.
 
-*Left here by `stepWorld`* (#2429): until this phase the foes hunt, and their fire and the barrage's rounds hurt, only the player who steps first in a tick; and a foe held by a Battloid whose pilot goes MIA stays held.
+*Left here by `stepWorld`* (#2429): until this phase the foes hunt, and their fire and the barrage's rounds hurt, only the player who steps first in a tick; a building that comes down kills only the pilot whose step it falls in (`core/city/ruinSim`, `buildingDownAt`), whoever felled it; and a foe held by a Battloid whose pilot goes MIA stays held.
 
 *Deferred here by the #1942 audit* (CMB-2, CMB-3, PRS-3, CMB-8, OWN-7, ECO-4, ECO-5, OWN-13, OWN-15, OWN-16, ECO-6, SIM-13):
 - The route lead's pacing reads `run.craft` (`stepLead`): a sixth "player" input beside `quarryOf`.
