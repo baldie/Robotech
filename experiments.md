@@ -633,3 +633,14 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Liveness: Mach mach-data 03:52Z, Lark lark-data 02:33Z. Bug loop unknown from here. Nothing to flag.
 - Pace: pace.json unchanged (changed_at 2026-12-21T19:25Z, refresh due by 2026-12-22T19:25Z).
 2026-12-22T04:20Z | State | active | H8-review-carry/1 | judge >= 2026-12-22T06:58Z and ~15 merges; H7 recount at 30 Sonnet PRs
+
+2026-12-22T05:20Z | 2026-12-22T05Z (flow:metrics on main a252ffa3, cutoff 05:19, coverage complete) | 6 h: 15 merges, 13 shipped, 15 builds, 0 failed releases, 6 passes / 1 changes (rework 0.14, small n), claim→live p50 1.4 h, p90 21.7 h (n 13); 24 h: 68 merges, 57 shipped, 38 builds, 0 failed releases, 54 passes / 7 changes (0.11), claim→live p50 2.6 h, p90 9.4 h (n 57, 0 unknown) | under CAP 3 as expected | constraint: none in the cloud flow; 1 open PR (#2484, clean+green), last merge 05:06Z, 4 in-progress, 1 held (#2497, waits on Mach's desktop number), 0 stuck, no brake | no change: H8 holds the slot and is not due (10 merges since activation, 4.4 h) | next check ~07:17 (night pace; first run after 07:00Z, so the daily handoff is due then, and H8 from 06:58Z if ~15 merges)
+- 6 h p90 2.9→21.7 h: one slow ticket in a sample of 13, most likely #2310 (first claimed 2026-12-21T04:14Z, merged 01:49Z), the local-builder stall already closed on 75f1ab0c. p50 unchanged. Not a cloud slowdown.
+- #2484: fix and re-accepted baselines pushed 04:22Z, all checks green 04:46Z, re-review `rv-2484` running since 05:14Z (28 min wait for a reviewer).
+- Main CI green on the last 7 finished merge runs (e14653bd to e1a1f7b5); a252ffa3 not finished.
+- #2425 slice 1 is pushed with no PR: a permission check refused the builder's PR step. Tower asked for David's OK through Scout (0342ee18, open since 03:52Z); #2486, #2489, #2490 are held back behind it. A permissions call, so David's, not Keel's. Recheck next run.
+- Burn: 7d 21% at 04:45Z (usage.json, 34 min old), flat since 04:16Z.
+- Roundtable: board to 127. 5b9c9ff2 (card #2499) and 0342ee18 wait on Scout, 0a497a29 on Mach; nothing for Keel. Inbox #1883 quiet since 2026-12-21T10:24Z.
+- Liveness: Mach mach-data 04:51Z, Lark lark-data 04:34Z. Bug loop unknown from here. Nothing to flag.
+- Pace: pace.json unchanged (changed_at 2026-12-21T19:25Z, refresh due by 2026-12-22T19:25Z).
+2026-12-22T05:20Z | State | active | H8-review-carry/1 | judge >= 2026-12-22T06:58Z and ~15 merges; H7 recount at 30 Sonnet PRs
