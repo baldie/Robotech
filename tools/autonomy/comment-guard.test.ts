@@ -90,6 +90,32 @@ describe('guardGhArgs footer (#2626)', () => {
 	});
 });
 
+describe('guardGhArgs review fixes (#2626)', () => {
+	it('signs a body that merely mentions PR # or Closes #', () => {
+		const r = run(['api', `${R}/issues/5/comments`, '-f', 'body=Fixed in PR #12, ready.']);
+		expect(bodyOf(r)).toBe(`Fixed in PR #12, ready.\n\n${CLOUD_FOOTER}\n`);
+	});
+	it.each([['-fbody=A'], ['--raw-field=body=A'], ['--field=body=A']])(
+		'refuses attached %s',
+		(f) => {
+			const args = f.startsWith('-fb')
+				? ['api', `${R}/issues/5/comments`, f]
+				: [
+						'api',
+						`${R}/issues/5/comments`,
+						...(f.startsWith('--raw') ? ['--raw-field', 'body=A'] : ['--field=body=A'])
+					];
+			expect(run(args)).toHaveProperty('error');
+		}
+	);
+	it('refuses --input=file and stdin bodies with a clear message', () => {
+		files['/tmp/a.json'] = JSON.stringify({ body: 'A' });
+		expect(run(['api', `${R}/issues/5/comments`, '--input=/tmp/a.json'])).toHaveProperty('error');
+		expect(run(['api', `${R}/issues/5/comments`, '--input', '-'])).toHaveProperty('error');
+		expect(run(['api', `${R}/issues/5/comments`, '-F', 'body=@-'])).toHaveProperty('error');
+	});
+});
+
 describe('guardGhArgs passes everything else through', () => {
 	it.each([
 		['read', ['api', `${R}/issues/5/comments`]],

@@ -5,7 +5,7 @@
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { agentMarkerIn, CLOUD_FOOTER } from './agent-comment.ts';
+import { CLOUD_FOOTER, hasAgentFooter } from './agent-comment.ts';
 
 export interface GuardIO {
 	readFile: (path: string) => string;
@@ -33,13 +33,17 @@ export function loneCapitalFirstLine(body: string): boolean {
 	return /^[A-Z]$/.test(first.trim());
 }
 
+const STDIN =
+	'gh:app refused: it cannot check a body read from stdin. Write the body to a file and pass it with -F body=@<file>.';
+
 const REFUSAL =
 	'gh:app refused: the body starts with a lone capital letter on its own line. ' +
 	'The verdict lock reads that as David answering a decision card. Start with a word or a sentence.';
 
 /** Appends the cloud footer unless the body already carries an agent marker. */
 export function withFooter(body: string, cloud: boolean): string {
-	if (!cloud || agentMarkerIn(body)) return body;
+	// Only a signature counts: `PR #` or `Closes #` in the text must not skip it.
+	if (!cloud || hasAgentFooter(body)) return body;
 	return `${body.replace(/\s+$/, '')}\n\n${CLOUD_FOOTER}\n`;
 }
 
@@ -53,8 +57,15 @@ function checkBody(body: string, cloud: boolean): { body: string } | { error: st
  * Anything else passes through untouched. Handles `-f body=…`, `-F body=@file`
  * and `--input file` (a JSON body).
  */
-export function guardGhArgs(args: string[], cloud: boolean, io: GuardIO = nodeGuardIO): Guarded {
-	if (args[0] !== 'api') return { args };
+export function guardGhArgs(rawArgs: string[], cloud: boolean, io: GuardIO = nodeGuardIO): Guarded {
+	if (rawArgs[0] !== 'api') return { args: rawArgs };
+	// Split the attached forms (`-fbody=A`, `--field=body=A`, `--input=f`) apart.
+	const args = rawArgs.flatMap((a) => {
+		const long = /^(--(?:field|raw-field|input))=([\s\S]*)$/.exec(a);
+		if (long) return [long[1]!, long[2]!];
+		const short = /^(-[fF])([^-][\s\S]*)$/.exec(a);
+		return short ? [short[1]!, short[2]!] : [a];
+	});
 	let method: string | undefined;
 	let endpoint: string | undefined;
 	let hasField = false;
@@ -86,7 +97,15 @@ export function guardGhArgs(args: string[], cloud: boolean, io: GuardIO = nodeGu
 			if (m) {
 				const typed = a === '-F' || a === '--field';
 				const fromFile = typed && m[1]!.startsWith('@');
-				const body = fromFile ? io.readFile(m[1]!.slice(1)) : m[1]!;
+				if (fromFile && m[1] === '@-') return { error: STDIN };
+				let body = m[1]!;
+				if (fromFile) {
+					try {
+						body = io.readFile(m[1]!.slice(1));
+					} catch {
+						return { args };
+					}
+				}
 				const r = checkBody(body, cloud);
 				if ('error' in r) return r;
 				if (r.body !== body) {
@@ -96,6 +115,7 @@ export function guardGhArgs(args: string[], cloud: boolean, io: GuardIO = nodeGu
 			i++;
 		} else if (a === '--input') {
 			const file = out[i + 1] ?? '';
+			if (file === '-') return { error: STDIN };
 			let json: Record<string, unknown>;
 			try {
 				json = JSON.parse(io.readFile(file)) as Record<string, unknown>;
