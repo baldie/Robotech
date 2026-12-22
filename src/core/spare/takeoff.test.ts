@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import type { FlightState } from '../flight/model';
+import { stepTaxi } from '../gear/landing';
 import type { InputIntent } from '../input/intent';
 import { checkSpareRunways } from './runway.checks';
 import { rotateVector } from '../math';
@@ -12,6 +14,7 @@ import {
 	blockedOver,
 	TAKEOFF,
 	waitingOnBrakes,
+	wheelHeight,
 	wantsGo,
 	type Wheels
 } from './takeoff';
@@ -61,7 +64,12 @@ describe('the spare on its wheels (#674)', () => {
 		// Let go after the first moment, and it still goes: it is rolling.
 		expect(craft.speed).toBeGreaterThanOrEqual(TAKEOFF.rotate);
 		expect(t).toBeCloseTo(TAKEOFF.rotate / TAKEOFF.accel, 0);
-		expect(craft.position.y).toBe(3);
+		// The pivot rose with its nose (#2507), so the tail clears the street.
+		expect(craft.position.y - 3).toBeCloseTo(
+			wheelHeight(craft.orientation) - TAKEOFF.rideHeight,
+			9
+		);
+		expect(wheelHeight(craft.orientation)).toBeGreaterThan(3.4);
 		const nose = rotateVector(craft.orientation, { x: 0, y: 0, z: 1 });
 		expect(nose.y).toBeCloseTo(Math.sin((TAKEOFF.pitch * Math.PI) / 180), 6);
 		// The stick turns it, less at speed.
@@ -94,6 +102,43 @@ describe('the spare on its wheels (#674)', () => {
 			expect(r.airborne).toBe(false);
 		}
 		expect(craft.position.z).toBeLessThan(20 - 7 + 1);
+	});
+});
+
+describe('the nose on its wheels (#2507)', () => {
+	const up = { ...idle, throttle: 1 };
+	/** Rolled to a few steps into its rotation: nose part up, still on its wheels. */
+	function rotating() {
+		let craft: FlightState = {
+			position: { x: 0, y: TAKEOFF.rideHeight, z: 0 },
+			orientation: levelAt(0.4),
+			speed: 64
+		};
+		for (let i = 0; i < 8; i++) {
+			const r = stepRoll(craft, { rolling: true, throttle: 0 }, up, 1000 / 60, open);
+			expect(r.airborne).toBe(false);
+			craft = r.craft;
+		}
+		expect(wheelHeight(craft.orientation)).toBeGreaterThan(TAKEOFF.rideHeight + 0.1);
+		return craft;
+	}
+	/** Every step's pivot sits on its wheels' height, coming down gently to level at the ride height. */
+	function settles(step: (craft: FlightState) => FlightState) {
+		let craft = rotating();
+		for (let i = 0; i < 20; i++) {
+			const next = step(craft);
+			expect(next.position.y).toBeCloseTo(wheelHeight(next.orientation), 9);
+			expect(craft.position.y - next.position.y).toBeLessThan(0.08);
+			craft = next;
+		}
+		expect(craft.position.y).toBeCloseTo(TAKEOFF.rideHeight, 9);
+		expect(craft.orientation).toEqual(levelAt(headingOn(craft.orientation)));
+	}
+
+	it('comes back down when the throttle is cut mid-rotation, at a wall, and on its brakes', () => {
+		settles((c) => stepTaxi(c, { ...idle, throttle: 0 }, 1000 / 60, open).craft);
+		settles((c) => stepRoll(c, { rolling: true, throttle: 0 }, up, 1000 / 60, () => true).craft);
+		settles((c) => stepRoll(c, parkedWheels(), idle, 1000 / 60, open).craft);
 	});
 });
 

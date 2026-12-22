@@ -19,7 +19,7 @@
  */
 import { FIGHTER_BODY, legsBody, type Body } from './city/breakThrough';
 import { tuningAt, type GuardianTuning, type ModeState } from './guardian/mode';
-import { TAKEOFF } from './spare/takeoff';
+import { wheelHeight } from './spare/takeoff';
 import type { Vec3 } from './math';
 import type { Run } from './run';
 
@@ -50,7 +50,10 @@ export type ModeButton =
 	'transform' | 'battloid' | 'fire' | 'missile' | 'hop' | 'crouch' | 'drop' | 'exit';
 
 /** What the street sees of the machine: its body for breaking props (#413), or none. */
-export type BodyOf = (run: Pick<Run, 'mode' | 'wheels'>, tuning: GuardianTuning | null) => Body;
+export type BodyOf = (
+	run: Pick<Run, 'mode' | 'wheels' | 'craft'>,
+	tuning: GuardianTuning | null
+) => Body;
 
 /** One mode's answers. */
 export interface ModeCaps {
@@ -100,7 +103,7 @@ export const machineBody: BodyOf = (run, tuning) => {
 	const m: ModeState | null = run.mode;
 	if (m && tuning && m.progress > 0.5)
 		return legsBody(tuningAt(tuning, m.stand, m.park, m.crouch ?? 0).footHeight);
-	return run.wheels ? { ...FIGHTER_BODY, below: TAKEOFF.rideHeight } : FIGHTER_BODY;
+	return run.wheels ? { ...FIGHTER_BODY, below: wheelHeight(run.craft.orientation) } : FIGHTER_BODY;
 };
 
 const MACHINE = {

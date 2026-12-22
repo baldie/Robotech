@@ -14,7 +14,7 @@ import type { FlightState } from '../flight/model';
 import { tuningAt, type GuardianTuning, type ModeState } from '../guardian/mode';
 import { heightAbove } from '../gear/gear';
 import { rotateVector } from '../math';
-import { TAKEOFF } from '../spare/takeoff';
+import { wheelHeight } from '../spare/takeoff';
 import { headingOf, machineBox, machineSolids, wheeledFighter } from './shape';
 import { createPilot, pushClear, type Pilot, type PilotTuning } from './pilot';
 
@@ -47,7 +47,9 @@ export function canExit(mode: ModeState | null, craft: FlightState, wheels = fal
 export function soleOf(craft: FlightState, mode: ModeState, tuning: GuardianTuning): number {
 	return (
 		craft.position.y -
-		(wheeledFighter(mode) ? TAKEOFF.rideHeight : tuningAt(tuning, mode.stand, mode.park).footHeight)
+		(wheeledFighter(mode)
+			? wheelHeight(craft.orientation)
+			: tuningAt(tuning, mode.stand, mode.park).footHeight)
 	);
 }
 

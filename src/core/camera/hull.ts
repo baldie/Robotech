@@ -321,7 +321,7 @@ const SETTLED = 1e-4;
  * when the whole ray keeps it; 0 when `origin` is outside the hold.
  *
  * An origin inside but nearer a face than the clearance (a fighter landed on
- * its gear sits 3 m over the street, #1841) is lifted off it first, square to
+ * its gear sits 2.55 m over the street, #1841) is lifted off it first, square to
  * the face, and the march starts there, as keepInHull does (#1478): else every
  * boom from a craft on the floor read 0 and the eye sat on the pivot.
  */
