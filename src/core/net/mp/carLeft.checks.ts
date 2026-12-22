@@ -130,12 +130,10 @@ export function struckUnheard(pages: () => Pages, pipes: SimOptions, gaps: reado
 		s.b.hands = () => ({});
 		s.run(after);
 		const car = carIn(s.a.run, s.id)!;
-		if (car.drivenBy !== undefined) return null;
 		expect(car.health).toBe(2);
-		const hit = { ...car, health: 1 };
-		s.a.struck = hit;
+		s.a.struck = { id: s.id, health: 1 };
 		s.run(1);
-		return { s, hit };
+		return s.a.struck ? null : { s, hit: { ...car, health: 1 } };
 	};
 
 	it.each(gaps)('counts on both pages, the driver out %i ticks after their Use', (gap) => {
@@ -145,7 +143,8 @@ export function struckUnheard(pages: () => Pages, pipes: SimOptions, gaps: reado
 			const now = struck(gap, after);
 			if (!now) break;
 			const { s, hit } = now;
-			const most = worst(s, 0, hit, 90);
+			// Past the longest a passenger's word is held back (2 s).
+			const most = worst(s, 0, hit, 150);
 			const [a, b] = [off(s, 0, hit), off(s, 1, hit)];
 			const far = Math.max(most.place, a.place, b.place);
 			if (most.health || a.health || b.health || far >= 0.003)

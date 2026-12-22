@@ -15,7 +15,7 @@ import type { createMpClient } from './client';
 import { seatPose } from './seat';
 import type { SimOptions } from './sim';
 import type { StartStage } from '../start';
-import { hitCar, type CarSeat, type Drive, type MovedCar } from '../../drive';
+import { hitCar, type CarSeat, type Drive } from '../../drive';
 
 const code: GuardianCode = { core: { stepGuardian }, view: { gunAim }, foot: onFoot };
 
@@ -58,8 +58,8 @@ export function carPages(rules: RunRules) {
 		hands: (run: Run, tick: number) => Hands = () => ({});
 		/** Hits the car takes in its next step at the wheel. */
 		hits = 0;
-		/** What befalls a car nobody is in before its next step: the car as it is after it. */
-		struck: MovedCar | null = null;
+		/** A hit in its next step on a car nobody is in there, as this page has heard; left here when somebody is. */
+		struck: { readonly id: number; readonly health: number } | null = null;
 		/** This page's rules: the city's, and its `hits` on the car it drives. */
 		readonly rules: RunRules = {
 			...rules,
@@ -86,9 +86,13 @@ export function carPages(rules: RunRules) {
 		step(client: ReturnType<typeof createMpClient>, tick: number) {
 			const act = client.carsAct(this.world);
 			if (act) this.run = this.net.act(this.run, act, this.rules);
-			if (this.struck)
-				this.run = this.net.act(this.run, { kind: 'cars', cars: [this.struck] }, this.rules);
-			this.struck = null;
+			const { struck } = this;
+			const empty = struck && this.run.cars?.find((c) => c.id === struck.id);
+			if (empty && empty.drivenBy === undefined) {
+				const cars = [{ ...empty, health: struck.health }];
+				this.run = this.net.act(this.run, { kind: 'cars', cars }, this.rules);
+				this.struck = null;
+			}
 			const { foot = {}, use = false } = this.hands(this.run, tick);
 			const input: RunInput = {
 				launch: () => false,
