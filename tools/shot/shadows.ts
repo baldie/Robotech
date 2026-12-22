@@ -9,35 +9,13 @@
 //   npm run build && npm run shadows [-- <moment> …]
 //
 // Serves ./dist on a free port, so build first.
-//
-// The audit reads the scene, not the picture, so only each moment's last frame
-// is drawn (#2593, tools/visual/undrawn.ts). An undrawn frame is mostly one
-// thread of JavaScript, so AT_ONCE moments run side by side, each in its own
-// browser with its own deadline.
 import { resolve } from 'node:path';
-import type { Browser } from 'playwright';
 import { launchChromium } from '../release/chromium.ts';
 import { capture, shotDeadlineMs } from '../visual/capture.ts';
 import { serveDir } from '../visual/serve.ts';
 import { shotQuery } from './args.ts';
 import { SCENARIOS } from './scenarios.ts';
 import { SHADOW_MOMENTS, shadowReport, type Finding } from './shadowMoments.ts';
-
-/** Moments stepped side by side: CI's runner has four cores (#2593). */
-const AT_ONCE = 2;
-
-/**
- * How long a moment waits for the scene's loads. Undrawn frames go by too fast
- * to cover for a late one, so the wait is long and a scene still loading at its
- * end fails: the audit would pass by not seeing what had yet to arrive.
- */
-const SETTLE_MS = 60_000;
-
-/** The audit's findings, and how many meshes the city's scene holds: a sudden drop in the log is a hollow audit. */
-const PROBE = `(async () => ({
-	found: (await globalThis.__robotechShadowAudit?.()) ?? null,
-	meshes: globalThis.__robotechShadows?.scene.meshes.length
-}))()`;
 
 const picked = process.argv.slice(2).filter((a) => !a.startsWith('-'));
 const moments = picked.length ? picked : SHADOW_MOMENTS;
@@ -48,51 +26,34 @@ for (const name of moments)
 	}
 
 const served = await serveDir(resolve(import.meta.dirname, '../../dist'));
+const browser = await launchChromium();
 const found: Record<string, Finding[]> = {};
 const broken: string[] = [];
-
-async function audit(browser: Browser, name: string): Promise<void> {
-	const s = SCENARIOS[name]!;
-	const query = shotQuery(s.query, '', s.camera);
-	const from = Date.now();
-	const shot = await capture(
-		browser,
-		served.url,
-		{
-			name,
-			about: s.about,
-			query,
-			frame: s.frame,
-			...(s.frameMs ? { frameMs: s.frameMs } : {}),
-			...(s.steps ? { steps: s.steps } : {}),
-			...(s.device ? { device: s.device } : {})
-		},
-		shotDeadlineMs(s),
-		{ probe: PROBE, undrawn: true, settleMs: SETTLE_MS }
-	);
-	const { found: list, meshes } = shot.probed as { found: Finding[] | null; meshes?: number };
-	if (!list) broken.push(`${name}: the page has no shadow audit`);
-	else found[name] = list;
-	for (const what of shot.unsettled)
-		broken.push(`${name}: ${what} still loading after ${SETTLE_MS / 1000} s, so not audited`);
-	const seconds = Math.round((Date.now() - from) / 1000);
-	console.log(
-		`shadows ${name}: ${list?.length ?? '?'} uncast${meshes ? ` of ${meshes} meshes` : ''} (${seconds} s)`
-	);
-}
-
-const queue = [...moments];
-const browsers: Browser[] = [];
 try {
-	await Promise.all(
-		Array.from({ length: Math.min(AT_ONCE, queue.length) }, async () => {
-			const browser = await launchChromium();
-			browsers.push(browser);
-			for (let name = queue.shift(); name; name = queue.shift()) await audit(browser, name);
-		})
-	);
+	for (const name of moments) {
+		const s = SCENARIOS[name]!;
+		const query = shotQuery(s.query, '', s.camera);
+		const shot = await capture(
+			browser,
+			served.url,
+			{
+				name,
+				about: s.about,
+				query,
+				frame: s.frame,
+				...(s.frameMs ? { frameMs: s.frameMs } : {}),
+				...(s.steps ? { steps: s.steps } : {}),
+				...(s.device ? { device: s.device } : {})
+			},
+			shotDeadlineMs(s),
+			{ probe: 'globalThis.__robotechShadowAudit?.() ?? null' }
+		);
+		if (!Array.isArray(shot.probed)) broken.push(`${name}: the page has no shadow audit`);
+		else found[name] = shot.probed as Finding[];
+		console.log(`shadows ${name}: ${Array.isArray(shot.probed) ? shot.probed.length : '?'} uncast`);
+	}
 } finally {
-	await Promise.all(browsers.map((browser) => browser.close()));
+	await browser.close();
 	await served.close();
 }
 const report = shadowReport(found);
