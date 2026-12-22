@@ -212,14 +212,14 @@ describe('the throw (#2313)', () => {
 		});
 	});
 
-	it('kills a grunt; badly hurts the rest, worse into a wall', () => {
-		expect(slamDamage('tactical', 6, false, t)).toBe(6);
-		const open = slamDamage('officer', 18, false, t);
-		const wall = slamDamage('officer', 18, true, t);
-		expect(open).toBeGreaterThan(18 / 2);
-		expect(open).toBeLessThan(18);
-		expect(wall).toBeGreaterThan(open);
-		expect(wall).toBeLessThan(18);
+	it('halved (#2475): 27.5% in the open, 37.5% into a wall, a grunt half of all it has', () => {
+		expect(slamDamage('officer', 20, false, t)).toBeCloseTo(20 * 0.275, 9);
+		expect(slamDamage('officer', 20, true, t)).toBeCloseTo(20 * 0.375, 9);
+		expect(slamDamage('armour', 20, false, t)).toBeCloseTo(20 * 0.275, 9);
+		expect(slamDamage('armour', 20, true, t)).toBeCloseTo(20 * 0.375, 9);
+		expect(slamDamage('tactical', 6, false, t)).toBe(3);
+		expect(slamDamage('tactical', 6, true, t)).toBe(3);
+		expect(t.bowled).toBeCloseTo(0.15, 9);
 	});
 
 	it('a shove is straight back from the facing', () => {
@@ -266,9 +266,9 @@ describe('slice 2 part 2 (#2355)', () => {
 		expect(groundAt(g, t)).toEqual({ x: 0, y: at.y, z: t.range / 2 });
 	});
 
-	it('a grunt’s slam is whatever downs it, its shield included', () => {
-		expect(slamDamage('tactical', 4, false, t, 7)).toBe(7);
-		expect(slamDamage('tactical', 4, false, t)).toBe(4);
+	it('a grunt’s slam counts its shield too: half of both (#2475)', () => {
+		expect(slamDamage('tactical', 4, false, t, 7)).toBe(3.5);
+		expect(slamDamage('tactical', 4, false, t)).toBe(2);
 		expect(slamDamage('officer', 10, false, t, 99)).toBeCloseTo(10 * t.slam.open, 9);
 	});
 });
