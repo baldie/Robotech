@@ -153,12 +153,15 @@ export class Blackout {
 	/**
 	 * A transformer pole that began to break at `at` (ms): its lamps start to
 	 * die. Its transformer's pop is the caller's event; a pole pops once a run,
-	 * so a second trip of it is false and changes nothing.
+	 * so a second trip of it is false and changes nothing. That its own lamp is
+	 * already dying, fed by a pole felled before it, does not stop it (#2543).
 	 */
 	trip(pole: Placement, at: number): boolean {
-		if (!isTransformerPole(pole.item) || this.dyingAt.get(pole) !== undefined) return false;
+		if (!isTransformerPole(pole.item) || this.trips.some((t) => t.pole === pole)) return false;
 		const feeds = this.feedsOf(pole);
 		const items = new Set<ItemRef>();
+		// Its own lamp goes with its pop, so an earlier pole's fizz for it is dropped.
+		this.unheard = this.unheard.filter((u) => u.lamp !== pole);
 		for (const { lamp, delayMs } of feeds) {
 			const start = at + delayMs;
 			const was = this.dyingAt.get(lamp);
