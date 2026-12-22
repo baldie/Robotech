@@ -297,6 +297,16 @@ describe('the targeting beacon in a run (#927)', () => {
 		// Spent: nothing more to plant or take.
 		expect(beaconNow(run, r)).toBeNull();
 	});
+
+	it("hits for whoever planted it, whoever's step its rounds land in (#2428)", () => {
+		const foe = { x: onRoof.x + 100, y: 9, z: onRoof.z };
+		const still: RunRules = { ...r, lead: buildPath([foe, { ...foe, x: foe.x + 1e-3 }]) };
+		let run = plantHeld({ ...at(taken(), onRoof), you: 'ada' }, still).run;
+		run = { ...run, you: 'ben', lead: { ...standing(onRoof, foe).lead!, travelled: 1 } };
+		for (let i = 0; i < 4000 && run.beacon!.phase === 'planted'; i++)
+			run = stepRun(run, inputOf(), still).run;
+		expect(run.lead!.hitBy).toBe('ada');
+	});
 });
 
 describe('the Destroid strike as a cutscene (#1030)', () => {

@@ -309,6 +309,8 @@ export interface WaveEvents {
 	readonly rumble: boolean;
 	/** The ceiling broke: the wave that started (its index). */
 	readonly breach: number | null;
+	/** It tore a new hole in a wall (#2428): a raid's, the run's newest (`Raid.holes`). */
+	readonly newHole?: true;
 	/** A wave was cleared (its index). */
 	readonly cleared: number | null;
 	/** The last wave was cleared: the run is won. */

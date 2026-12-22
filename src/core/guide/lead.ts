@@ -30,6 +30,7 @@ import {
 } from '../combat/damage';
 import type { FlightState } from '../flight/model';
 import { add, clamp, decay, length, slerp, sub, type Quat, type Vec3 } from '../math';
+import type { PlayerId } from '../players/id';
 import { pointAt, tangentAt, type Path } from '../mission/path';
 import { lookRotation } from '../mission/sequencer';
 import type { Roam } from './roam';
@@ -95,6 +96,8 @@ export interface Lead {
 	 * Absent or null: not dropping.
 	 */
 	readonly drop?: Drop | null;
+	/** The last player to hurt it (#2428), whose kill it is if it falls. Absent: nobody yet. */
+	readonly hitBy?: PlayerId;
 	/** Down and counted toward the run's kills (#1590, core/waves); absent: not yet. */
 	readonly tallied?: true;
 	/** Its slot's role in a wave (#447, core/waves); absent for the intruder of a run without waves. */

@@ -24,6 +24,7 @@
  * number is a taste guess (pacing), logged in Taste.md. Engine-free.
  */
 import { clamp, type Vec3 } from '../math';
+import type { PlayerId } from '../players/id';
 import type { Role } from '../waves/waves';
 import {
 	flightAt,
@@ -101,6 +102,8 @@ export interface Carry {
 
 /** A car in the air (`run.hurled`): which, and its flight (grapple's, so its arc and wall stop). */
 export interface Hurled {
+	/** Who hurled it (#2428): what it hits is theirs. */
+	readonly by?: PlayerId;
 	readonly car: number;
 	readonly flight: Extract<Grappled, { phase: 'flying' }>;
 }

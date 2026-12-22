@@ -34,6 +34,7 @@
  */
 import { carriedHere, dropSpot, HAND, type Dropper } from '../hand/hand';
 import type { Vec3 } from '../math';
+import type { PlayerId } from '../players/id';
 import type { FootSurroundings } from '../onfoot/exit';
 
 export const BEACON = {
@@ -216,7 +217,13 @@ export interface StrikeCut {
 export interface Beacon {
 	readonly phase: BeaconPhase;
 	/** Planted: on which roof, where, and when. */
-	readonly planted: { readonly at: Vec3; readonly building: number; readonly clock: number } | null;
+	readonly planted: {
+		readonly at: Vec3;
+		readonly building: number;
+		readonly clock: number;
+		/** Who planted it (#2428): what the strike hits is theirs. Absent: a player alone. */
+		readonly by?: PlayerId;
+	} | null;
 	readonly strike: Strike | null;
 	/** The foes marked now (#927), by id (#1540, body/foes `idOf`): drawn over them. */
 	readonly marked: readonly number[];

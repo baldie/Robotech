@@ -106,6 +106,22 @@ describe('raids in a run (#834)', () => {
 		expect(holes.size).toBeGreaterThan(3);
 	});
 
+	it('says the step it tears a new hole, and no other (#2428)', () => {
+		const r = rules(11);
+		let run = createRun(r, 'chase', 150);
+		run = { ...run, lead: down(run.lead!) };
+		const torn: { flagged: boolean; tore: boolean }[] = [];
+		for (let i = 0; i < 60 * 120 && torn.length < 40; i++) {
+			const step = stepRun(run, pilot, r);
+			const tore = step.run.raid!.holes.length > run.raid!.holes.length;
+			if (tore || torn.length) torn.push({ flagged: !!step.waves?.newHole, tore });
+			else expect(step.waves?.newHole).toBeUndefined();
+			run = step.run;
+		}
+		expect(torn.map((t) => t.flagged)).toEqual(torn.map((t) => t.tore));
+		expect(torn[0]).toEqual({ flagged: true, tore: true });
+	});
+
 	it('opens each new hole only once its explosion covers it (#1476), across a seeded sample', () => {
 		// The explosion's fireball is at its full size by the open time, before any foe comes through.
 		expect(RAID.openMs).toBeGreaterThan(0);

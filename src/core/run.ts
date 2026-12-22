@@ -479,6 +479,7 @@ import {
 	type WaveTuning
 } from './waves/waves';
 import { add, clamp, decay, dot, length, rotateVector, scale, sub, type Vec3 } from './math';
+import type { PlayerId } from './players/id';
 import {
 	createRaid,
 	landingGround,
@@ -1202,6 +1203,8 @@ export interface Run {
 	readonly ruins?: Ruined;
 	/** The world's other players, as this one meets them (#2427, core/players); absent alone. */
 	readonly others?: Others;
+	/** Whose run this is (#2428, core/players), for what they do to be theirs (`youOf`); absent: a player alone. */
+	readonly you?: PlayerId;
 }
 
 /** What a step needs of the players it is not stepping (#2427). */
@@ -4403,7 +4406,10 @@ export interface Hit {
 	readonly damage: number;
 	/** On the machine: the shield's flare, toward where it came from (a unit vector). */
 	readonly flare?: { readonly strength: number; readonly direction: Vec3; readonly range?: number };
-	/** On the machine: it reaches the hull whatever the shield holds (a dumbfire point blank). */
+	/**
+	 * On the machine: it reaches the hull whatever the shield holds (a dumbfire
+	 * point blank). On the pilot: no car they sit in takes it for them.
+	 */
 	readonly through?: boolean;
 	/**
 	 * Where it came from (#771): on the machine, for the MIA camera; on a foe,
@@ -4419,6 +4425,13 @@ export interface Hit {
 	 * `shotFrom`). Absent: not the player's shot.
 	 */
 	readonly shooter?: Vec3;
+	/**
+	 * Whose blow it was (#2428): the foe it lands on remembers them
+	 * (`Lead.hitBy`), for kill credit. Absent: no player's.
+	 */
+	readonly by?: PlayerId;
+	/** On the pilot: the building that came down on them (#1518). */
+	readonly building?: number;
 }
 
 /** What a hit did. */

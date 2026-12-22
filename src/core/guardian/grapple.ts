@@ -43,6 +43,7 @@
  * getting out takes a fresh press.
  */
 import { clamp, type Vec3 } from '../math';
+import type { PlayerId } from '../players/id';
 import type { Role } from '../waves/waves';
 
 export interface GrappleTuning {
@@ -145,6 +146,8 @@ export type Grappled =
 			readonly wall: boolean;
 			/** Where it meets the wall's face (#2355): the building's hit. */
 			readonly face?: Vec3;
+			/** Who threw it (#2428): the slam is theirs. */
+			readonly by?: PlayerId;
 	  }
 	| {
 			readonly phase: 'stunned';
