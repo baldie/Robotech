@@ -4121,7 +4121,7 @@ engine.runRenderLoop(() => {
 			input.recentre();
 		}
 		run = step.run;
-		if (flightLog) flightLog.tick(run.clock, allFoes(run));
+		if (flightLog) flightLog.tick(run.clock, allFoes(run), regultTrial?.generation ?? 'rules');
 		// The frame capture (#1993) notes the step's clock and events, to name what a hitch fell on.
 		frameCapture?.step(run.clock, step);
 		// The launch press left the title: the card goes up before the deck moves (#1756).
