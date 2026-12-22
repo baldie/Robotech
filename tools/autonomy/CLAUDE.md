@@ -178,6 +178,12 @@ Waiting on David. Give it letters like any card: A done (with what to put
 in a comment, if anything), B Something else: talk to Tower, C still
 working on it. Add letters only for a real choice. Example: #1587.
 
+**A report that needs his picks is a card too** (David, #2513). When a ticket's
+work (an audit, research, a report) leaves a question for David, its PR says
+`Part of #N`, never `Closes #N`; the report goes on the issue; and the issue
+becomes the decision card (label `decision`, lettered options, the options
+marker) and stays open until he answers.
+
 **Card revision** (#1447). When David picks that letter, or raises a card in
 chat, Tower runs `npm run status -- <card> revising "<what he asked for>"`, then
 files the revised card naming the one it replaces and runs
@@ -185,9 +191,13 @@ files the revised card naming the one it replaces and runs
 the old card. An answered card whose verdict needs no ticket gets
 `npm run status -- <card> settled "<why>"`. `npm run dispatch` lists under
 **Tower owes**, until then: cards in `revising` (left out of Waiting on David),
-cards answered with the talk letter, and answered non-idea cards that no
-trusted issue or PR names two hours after the verdict (closed cards are read
-back 14 days).
+cards answered with the talk letter, and answered non-idea cards that nothing
+follows up two hours after the verdict (closed cards are read back 14 days). A
+trusted issue or PR filed after the verdict that names the card follows it up;
+an older one does only if it waits on the card ("after #N", or a hold or
+release naming it), so a mention from before the answer never hides it (#2513).
+When an older ticket carries the verdict without saying so, settle the card and
+name that ticket in the reason.
 
 **Every option on a visual card is visible before you file it** (#1445): in the
 composed image, or in the game behind an Experimental `choice()`, with the menu

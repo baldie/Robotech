@@ -54,9 +54,12 @@
 // 6b. Tower owes (#1447), printed before Waiting on David: decision cards in
 //    `revising` (David wants something no option offers), closed cards
 //    answered with the "Something else: talk to Tower" letter, and closed
-//    `decided:<letter>` cards that no issue or PR names (body, or an open
-//    ticket's status card) FOLLOW_UP_GRACE_MS after the verdict, each until
-//    it is marked overtaken or `settled`. Tower clears it before new work.
+//    `decided:<letter>` cards that nothing follows up FOLLOW_UP_GRACE_MS after
+//    the verdict, each until it is marked overtaken or `settled`. An issue or
+//    PR filed after the verdict that names the card follows it up; an older one
+//    does only when it waits on the card (`after #N`, or its status card),
+//    since a mention from before the answer cannot act on it (#2513).
+//    Tower clears it before new work.
 //    Stale holds go there too (#2016): a held ticket whose every named
 //    blocker (`hold --on`, its card, any `#N` in its reason) has closed, and
 //    a hold naming no issue once STALE_HOLD_DAYS old. Flagged, never unheld:
@@ -567,8 +570,8 @@ export const STALE_HOLD_DAYS = 7;
 export interface Owe {
 	/**
 	 * `revising`: its status says Tower owes a revision; `talk`: David answered
-	 * with the talk-to-Tower letter; `verdict`: answered, and no issue or PR
-	 * names it after FOLLOW_UP_GRACE_MS; `hold`: a stale hold (#2016).
+	 * with the talk-to-Tower letter; `verdict`: answered, and nothing follows it
+	 * up after FOLLOW_UP_GRACE_MS (#2513); `hold`: a stale hold (#2016).
 	 */
 	kind: OweKind;
 	number: number;
@@ -582,17 +585,43 @@ export interface Owe {
 /** Whether a text names `#n` (not `#n0`). */
 const names = (text: string, n: number) => new RegExp(`#${n}(?!\\d)`).test(text);
 
+/** The text of a trusted issue or PR that may name a card (#1447). */
+export interface Mention {
+	number: number;
+	/** Its title and body. */
+	body: string;
+	/** ISO time it was opened; without it, it cannot show it came after a verdict. */
+	createdAt?: string;
+	/** ISO time it was closed or merged; absent while open. */
+	closedAt?: string;
+}
+
+/**
+ * Whether an issue or PR follows up the verdict given on card `n` at `verdict`
+ * (ms) (#2513): it names the card and was filed after the verdict, or it is
+ * older, says it waits on the card (`after #n`) and was not closed before the
+ * verdict. An older bare mention does not count, even if it merged later: the
+ * PR that filed the card would hide the answer to it.
+ */
+function followsUp(m: Mention, n: number, verdict: number): boolean {
+	if (m.number === n || !names(m.body, n)) return false;
+	if (m.createdAt && Date.parse(m.createdAt) >= verdict) return true;
+	const outlived = !m.closedAt || Date.parse(m.closedAt) >= verdict;
+	return outlived && waitsOn(m.body).includes(n);
+}
+
 /**
  * Decision cards Tower owes work on, oldest first within each kind. Pure.
  * `issues` are the open ones, `closedCards` closed `decision` cards (with
- * `closedAt`), `mentions` the bodies of the other trusted issues and PRs
- * read, open or closed (a stranger's issue cannot clear a card). A card marked overtaken (its revision exists) or `settled` owes
+ * `closedAt`, taken as the time of the verdict), `mentions` the other trusted
+ * issues and PRs read, open or closed (a stranger's issue cannot clear a
+ * card). A card marked overtaken (its revision exists) or `settled` owes
  * nothing.
  */
 export function towerOwes(input: {
 	issues: Issue[];
 	closedCards: Issue[];
-	mentions: { number: number; body: string }[];
+	mentions: Mention[];
 	now: Date;
 	/** Every open issue and PR; with it, stale holds are listed too (#2016). */
 	open?: ReadonlySet<number>;
@@ -601,11 +630,15 @@ export function towerOwes(input: {
 }): Owe[] {
 	const out: Owe[] = [];
 	const views = new Map(input.issues.map((i) => [i.number, viewOf(i)]));
-	const named = (n: number): boolean =>
-		input.mentions.some((m) => m.number !== n && names(m.body, n)) ||
+	const followedUp = (n: number, verdict: number): boolean =>
+		input.mentions.some((m) => followsUp(m, n, verdict)) ||
 		input.issues.some((i) => {
 			if (i.number === n || !TRUSTED_AUTHORS.includes(i.author)) return false;
-			if (names(i.body, n)) return true;
+			if (followsUp(i, n, verdict)) return true;
+			const waits = i.comments.some(
+				(c) => TRUSTED_AUTHORS.includes(c.author) && waitsOn(c.body).includes(n)
+			);
+			if (waits) return true;
 			const v = views.get(i.number)!;
 			return v.hold?.card === n || v.waiting?.card === n || v.status?.card === n;
 		});
@@ -648,12 +681,12 @@ export function towerOwes(input: {
 		if (c.labels.includes('idea') || (title && NO_FOLLOW_UP.test(title))) continue;
 		const closed = Date.parse(c.closedAt);
 		if (Number.isNaN(closed) || input.now.getTime() - closed < FOLLOW_UP_GRACE_MS) continue;
-		if (named(c.number)) continue;
+		if (followedUp(c.number, closed)) continue;
 		out.push({
 			...base,
 			kind: 'verdict',
 			since: c.closedAt,
-			action: `file the ticket or PR that carries out ${letter}${title ? ` (${title})` : ''}, naming #${c.number}; or, if it needs none, npm run status -- ${c.number} settled "<why>"`
+			action: `file the ticket or PR that carries out ${letter}${title ? ` (${title})` : ''}, naming #${c.number}; or, if it needs none or an older ticket carries it, npm run status -- ${c.number} settled "<why>"`
 		});
 	}
 	if (input.open) {
@@ -849,8 +882,8 @@ export function plan(input: {
 	toggles?: ToggleToSettle[];
 	/** Closed decision cards, with `closedAt` (#1447). */
 	closedCards?: Issue[];
-	/** Bodies of the other issues and PRs read, open or closed (#1447). */
-	mentions?: { number: number; body: string }[];
+	/** The other issues and PRs read, open or closed (#1447). */
+	mentions?: Mention[];
 	/** When the closed issues and PRs a hold names closed (#2016). */
 	closedAt?: ReadonlyMap<number, string>;
 }): Plan {
@@ -1273,9 +1306,14 @@ async function readGithub(repo: string, token: string, now: Date): Promise<Plan>
 		});
 	}
 	// Tower owes (#1447): closed decision cards and the closed tickets that
-	// may name them, read back OWES_WINDOW_DAYS by last update.
+	// may name them, read back OWES_WINDOW_DAYS by last update. `pages` stops at
+	// 1,000 rows, so the last updated come first: by creation, an old card
+	// answered today would fall off the end (#2513). A follow-up filed after a
+	// verdict was updated after it too, so it is read with its card.
 	const since = new Date(now.getTime() - OWES_WINDOW_DAYS * 86_400_000).toISOString();
-	const closedRows = await pages<RawIssue>(`/issues?state=closed&since=${since}`);
+	const closedRows = await pages<RawIssue>(
+		`/issues?state=closed&sort=updated&direction=desc&since=${since}`
+	);
 	const closedCards: Issue[] = [];
 	for (const r of closedRows) {
 		const author = r.user?.login ?? '';
@@ -1312,7 +1350,9 @@ async function readGithub(repo: string, token: string, now: Date): Promise<Plan>
 		.filter((r) => TRUSTED_AUTHORS.includes(r.user?.login ?? ''))
 		.map((r) => ({
 			number: r.number,
-			body: `${r.title}\n${r.body ?? ''}`
+			body: `${r.title}\n${r.body ?? ''}`,
+			...(r.created_at ? { createdAt: r.created_at } : {}),
+			...(r.closed_at ? { closedAt: r.closed_at } : {})
 		}));
 	const commands = await pages<{
 		user: { id: number } | null;
