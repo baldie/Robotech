@@ -1,0 +1,30 @@
+/**
+ * A car as it is left (#810). Apart from drive.ts so that a world
+ * (core/players/world) can keep its cars without loading the driving.
+ */
+import type { Drive, MovedCar } from './drive';
+import { fireOf } from './fuse';
+
+/** The car left where it stands, at rest: what `run.cars` keeps of it. */
+export function parkCar(d: Drive): MovedCar {
+	return {
+		id: d.id,
+		x: d.x,
+		y: d.y,
+		z: d.z,
+		heading: d.heading,
+		health: d.health,
+		dead: d.dead,
+		doorOpen: d.doorOpen ?? false,
+		// Parked on a slope or half on a kerb, it keeps its angle (#2331).
+		...(d.tilt ? { tilt: d.tilt } : {}),
+		// Out of another player's car (#2490): it is theirs still, this seat free again.
+		...(d.drivenBy !== undefined ? { drivenBy: d.drivenBy, seatFree: d.seat } : {}),
+		...fireOf(d)
+	};
+}
+
+/** `moved` with `car` in place of any older record of it. */
+export function withMoved(moved: readonly MovedCar[] | undefined, car: MovedCar): MovedCar[] {
+	return [...(moved ?? []).filter((c) => c.id !== car.id), car];
+}

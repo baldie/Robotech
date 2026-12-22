@@ -255,6 +255,7 @@ import {
 	settled,
 	droppedKitRacks,
 	forget,
+	carriedHere,
 	heldOf,
 	itemsHome,
 	nearestDropped,
@@ -1910,7 +1911,9 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 	run = itemsGoHome(run, rules);
 	const sight = input.aim?.() ?? null;
 	const knocked = unknock(run, rules);
-	const looks = looked(stepBody(knocked, input, rules, sight), input, rules, sight);
+	const holds = doorHolds(run, rules);
+	const moved = stepBody(knocked, input, rules, sight, holds);
+	const looks = looked({ ...moved, run: withHolds(moved.run, holds) }, input, rules, sight);
 	// The hangar's lift (#1258): its door, lights and deck, on where the machine now stands.
 	const body = rules.spacy ? spacyStep(looks, input, rules) : looks;
 	// The foes see the run's broken glass (#1391): their rounds fly in through it.
@@ -2698,7 +2701,7 @@ export function buildingFell(run: Run, rules: RunRules, building: number): Run {
 	// No song left (#1482: every source gone). A disc put down (#918) is no use: it goes too.
 	if (run.hand) run = { ...run, hand: forget(run.hand, 'tape') };
 	// A disc still carried leaves the hand: its tick goes with it (#1565).
-	if (c.phase === 'carried') run = spendProtoculture(run, rules);
+	if (carriedHere(c)) run = spendProtoculture(run, rules);
 	return run;
 }
 
@@ -3110,10 +3113,11 @@ export function facesMachine(run: Run, rules: RunRules, pilot?: Pilot | null): b
 
 /**
  * The racks (by building) standing empty because their kit is out (#925): in
- * the pilot's hand, or lying where it was dropped. A rack holds one kit.
+ * the pilot's hand, another player's (#2427), or lying where it was dropped. A
+ * rack holds one kit.
  */
 export function racksOut(run: Run): number[] {
-	return emptyRacks(run.repair, droppedKitRacks(run.hand));
+	return emptyRacks(run.repair, [...droppedKitRacks(run.hand), ...(run.others?.racks ?? [])]);
 }
 
 /**
@@ -4659,11 +4663,12 @@ function heldInCut(run: Run, input: RunInput, rules: RunRules, used = false): Ru
 	let still = frozen(run, input, used);
 	const kit = rules.foot;
 	if (!kit?.tram || kit.tramRide === 'classic') return still;
+	const holds = doorHolds(run, rules);
+	still = withHolds(still, holds);
 	const pilot = still.footBefore;
 	if (pilot && playerModeOf(run) === 'foot' && !run.drive) {
-		const { holds, carry } = trainsStep(run, kit, kit.tram, still.clock, pilot);
-		const foot = carry(pilot, pilot.grounded ? 0 : 2);
-		still = { ...still, foot, ...(holds !== run.tramHolds ? { tramHolds: holds } : {}) };
+		const { carry } = trainsStep(run, kit, kit.tram, still.clock, holds);
+		still = { ...still, foot: carry(pilot, pilot.grounded ? 0 : 2) };
 	}
 	const trains = trainFrames(run, still, rules);
 	return trains ? carryLying(still, trains.was, trains.now, rules) : still;
@@ -6143,7 +6148,35 @@ export function lockedAt(run: Run): Vec3 | null {
 	return (k < 0 ? null : foesOf(run)[k])?.position ?? null;
 }
 
-function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | null): RunStep {
+/**
+ * The trams' door holds after this tick (#1016): one answer for the world, from
+ * every pilot on foot in it (#2427), whichever of them is being stepped. None
+ * on foot, or no solid trains: as they were.
+ */
+function doorHolds(run: Run, rules: RunRules): Run['tramHolds'] {
+	const kit = rules.foot;
+	const line = kit?.tram;
+	if (!kit || !line || kit.tramRide === 'classic' || !flying(run.mission)) return run.tramHolds;
+	const bodies = [
+		...(run.foot && !run.drive && !run.tramRide ? [run.foot.position] : []),
+		...(run.others?.onFoot ?? [])
+	];
+	if (!bodies.length) return run.tramHolds;
+	const { holdTrams, NO_HOLDS } = kit.code;
+	return holdTrams(line, run.tramHolds ?? NO_HOLDS, (run.clock + STEP_MS) / 1000, bodies);
+}
+
+/** `run` with the tick's door holds on it. */
+const withHolds = (run: Run, holds: Run['tramHolds']): Run =>
+	holds === run.tramHolds ? run : { ...run, tramHolds: holds! };
+
+function stepBody(
+	run: Run,
+	input: RunInput,
+	rules: RunRules,
+	sight: Sight | null,
+	holds: Run['tramHolds']
+): RunStep {
 	if (onRails(run)) {
 		// A transform press on the deck (#905) is spent, never banked for free flight.
 		if (rules.guardian) input.transform?.();
@@ -6432,7 +6465,7 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 		const slid = slideMoved(driven?.cars ?? run.cars, rules, driven?.drive?.id ?? null);
 		const onFoot = driven
 			? { pilot: driven.pilot, before: driven.before, event: null, tram: run.tramRide ?? null }
-			: foot(run, mode, step.craft, exitPress, footIntent, rules, tramPress, clock);
+			: foot(run, mode, step.craft, exitPress, footIntent, rules, holds, tramPress, clock);
 		// Climbed in (#674): the spare is in their world from now on, and its
 		// brakes hold until the pilot opens the throttle past where they found it.
 		let hangar = run.hangar;
@@ -6464,7 +6497,6 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 				...(slid ? { cars: slid } : {}),
 				...(driven?.smashed ? { smashed: driven.smashed } : {}),
 				...(onFoot.tram || run.tramRide ? { tramRide: onFoot.tram ?? null } : {}),
-				...(onFoot.holds && onFoot.holds !== run.tramHolds ? { tramHolds: onFoot.holds } : {}),
 				craftBefore: run.craft,
 				craft: step.craft,
 				missionBefore: run.mission,
@@ -6781,20 +6813,17 @@ function trainsStep(
 	kit: NonNullable<RunRules['foot']>,
 	line: Tram,
 	clock: number,
-	pilot: Pilot
+	holds: readonly [number, number] | undefined
 ): {
-	holds: readonly [number, number];
 	was: MoverFrame;
 	now: MoverFrame;
 	carry: (pilot: Pilot, reach: number) => Pilot;
 } {
 	const code = kit.code;
 	const before = run.tramHolds ?? code.NO_HOLDS;
-	const holds = code.holdTrams(line, before, clock / 1000, [pilot.position]);
 	const was = code.tramFrame(line, run.clock / 1000, before);
-	const now = code.tramFrame(line, clock / 1000, holds);
+	const now = code.tramFrame(line, clock / 1000, holds ?? before);
 	return {
-		holds,
 		was,
 		now,
 		carry: (pilot, reach) => {
@@ -6924,7 +6953,10 @@ function drive(
 			...(code.carNow(offer.car, run.cars).doorOpen ? { shut: true as const } : {})
 		}
 	};
-	return { pilot: seated, before: seated, drive: boarded, cars: run.cars, event };
+	// Theirs to place from here on: no old parked record is left behind it for anyone to get into (#2427).
+	const cars =
+		boarded.drivenBy === undefined ? run.cars?.filter((c) => c.id !== boarded.id) : run.cars;
+	return { pilot: seated, before: seated, drive: boarded, cars, event };
 }
 
 /**
@@ -7110,6 +7142,7 @@ function foot(
 	press: boolean,
 	intent: FootIntent | null,
 	rules: RunRules,
+	holds: Run['tramHolds'],
 	tramPress = false,
 	clock = run.clock + STEP_MS
 ): {
@@ -7118,8 +7151,6 @@ function foot(
 	event: RunStep['foot'] | null;
 	/** Riding the tram after this step (#932); absent or null: not. */
 	tram?: TramRide | null;
-	/** The trains' door holds after this step (#1016); absent: unchanged. */
-	holds?: readonly [number, number];
 } {
 	const kit = rules.foot;
 	const guardian = rules.guardian;
@@ -7180,7 +7211,8 @@ function foot(
 	// the pilot stands in carries them first, then its walls, floor and doors
 	// are met as the street's are.
 	const out = run.foot;
-	const trains = line && kit.tramRide !== 'classic' ? trainsStep(run, kit, line, clock, out) : null;
+	const trains =
+		line && kit.tramRide !== 'classic' ? trainsStep(run, kit, line, clock, holds) : null;
 	const carried = trains ? trains.carry(out, out.grounded ? 0 : 2) : out;
 	// Carried mid-jump (#1127), the fall's top goes with the car: riding is never a fall.
 	const lifted =
@@ -7226,7 +7258,6 @@ function foot(
 			: [])
 	];
 	const step = code.stepPilot(start, footIntent ?? code.STAND_STILL, STEP_MS, tuning, boxes);
-	const holds = trains ? { holds: trains.holds } : {};
 	// Not while a spare is still on its lift (#451).
 	if (
 		press &&
@@ -7237,15 +7268,13 @@ function foot(
 		return {
 			pilot: null,
 			before: null,
-			event: { exited: false, boarded: true, footfall: false },
-			...holds
+			event: { exited: false, boarded: true, footfall: false }
 		};
 	// A fall of more than three storeys (#1127) is MIA, with death's rules on.
 	const fatal = !!rules.death && code.fatalFall(step.fell, kit.fall ?? null);
 	return {
 		pilot: step.pilot,
 		before: run.foot,
-		...holds,
 		event:
 			step.footfall || step.landed || step.jumped || fatal
 				? {
@@ -7534,16 +7563,17 @@ export function engineLit(run: Run, spare: { readonly cold: boolean } | null): b
 	return !(untouched(run.hangar) && run.wheels && run.foot && !grounded(run.mode));
 }
 
-/** A pause (blur, hidden tab, the menu): let go of the stick and draw the craft where it stands. */
+/** This player lets go of the stick, and their machine is drawn where it stands. */
+export function letGo(run: Run): Run {
+	return { ...run, craftBefore: run.craft, roll: 0, yaw: 0, footBefore: run.foot };
+}
+
+/**
+ * A pause (blur, hidden tab, the menu): the player lets go, and with the world
+ * stopped every foe is drawn where it stands. Only a player alone stops the
+ * world: with others in it, `letGo` is all there is (core/players `actSeat`).
+ */
 export function suspendRun(run: Run): Run {
 	const lead = run.lead && { ...run.lead, before: run.lead.position };
-	return {
-		...run,
-		craftBefore: run.craft,
-		roll: 0,
-		yaw: 0,
-		lead,
-		footBefore: run.foot,
-		waves: heldWaves(run.waves)
-	};
+	return { ...letGo(run), lead, waves: heldWaves(run.waves) };
 }

@@ -108,18 +108,25 @@ export function handEnabled(search: string): boolean {
 	return !(word === 'off' || word === '0' || word === 'false');
 }
 
+/** Something the world has one of (#2427) that this pilot carries: not on its shelf, nor in another's hand. */
+export function carriedHere(
+	thing: { readonly phase: string; readonly heldBy?: string } | null | undefined
+): boolean {
+	return thing?.phase === 'carried' && thing.heldBy === undefined;
+}
+
 /** What the pilot holds, read off the kit's, the tape's and the beacon's own records; null for an empty hand. */
 export function heldOf(
 	repair:
 		| { readonly toolkit: boolean; readonly heldMs: number; readonly rack?: number | null }
 		| null
 		| undefined,
-	cassette: { readonly phase: string } | null | undefined,
-	beacon?: { readonly phase: string } | null
+	cassette: Parameters<typeof carriedHere>[0],
+	beacon?: Parameters<typeof carriedHere>[0]
 ): Item | null {
 	if (repair?.toolkit) return { kind: 'kit', heldMs: repair.heldMs, rack: repair.rack ?? null };
-	if (cassette?.phase === 'carried') return { kind: 'tape' };
-	if (beacon?.phase === 'carried') return { kind: 'beacon' };
+	if (carriedHere(cassette)) return { kind: 'tape' };
+	if (carriedHere(beacon)) return { kind: 'beacon' };
 	return null;
 }
 

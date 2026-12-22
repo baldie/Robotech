@@ -47,6 +47,7 @@
  * not yet seen by David.
  */
 import type { Lead } from '../guide/lead';
+import { carriedHere } from '../hand/hand';
 import { heard, type Noise } from '../guide/alert';
 import { clamp, length, multiply, rotateVector, slerp, sub, type Quat, type Vec3 } from '../math';
 import { CRAFTS } from '../craft';
@@ -292,7 +293,7 @@ export function cassetteSpot(
 	t: CassetteTuning = CASSETTE
 ): CassetteSpot | null {
 	if (!c || !s || !pilot) return null;
-	const offer = c.phase === 'shelf' ? 'take' : c.phase === 'carried' ? 'play' : null;
+	const offer = c.phase === 'shelf' ? 'take' : carriedHere(c) ? 'play' : null;
 	if (!offer) return null;
 	const shops = offer === 'take' ? s.stores : s.stereos;
 	let best: CassetteSpot | null = null;
@@ -349,7 +350,7 @@ export function takeDisc(c: Cassette, i: number): Cassette {
 
 /** The disc carried put into boombox `j` (#450, #881): the song starts at `songAt`. */
 export function playDisc(c: Cassette, j: number, songAt: number): Cassette {
-	if (c.phase !== 'carried' || !stereoStands(c, j)) return c;
+	if (!carriedHere(c) || !stereoStands(c, j)) return c;
 	return { ...c, phase: 'playing', on: j, playedAt: songAt, shot: null, from: null };
 }
 

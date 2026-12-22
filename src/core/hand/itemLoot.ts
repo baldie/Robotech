@@ -39,6 +39,8 @@ export interface ItemState {
 	readonly repair?: Repair | null;
 	readonly beacon?: Beacon | null;
 	readonly hand?: Hand | null;
+	/** The racks whose kit is in another player's hand (#2427, core/run `Others`). */
+	readonly others?: { readonly racks: readonly number[] };
 }
 
 /** Where the items live (core/run RunRules): the depots' racks, the beacon's shelf. */
@@ -52,7 +54,7 @@ export function itemLoot(run: ItemState, homes: ItemHomes): LootPoint[] {
 	const points: LootPoint[] = [];
 	const r = run.repair;
 	if (r && !r.toolkit) {
-		const out = emptyRacks(r, droppedKitRacks(run.hand));
+		const out = emptyRacks(r, [...droppedKitRacks(run.hand), ...(run.others?.racks ?? [])]);
 		for (const k of homes.racks ?? [])
 			if (!out.includes(k.building))
 				points.push({ id: `rack.${k.building}`, kind: 'toolkit', ...k.at });
