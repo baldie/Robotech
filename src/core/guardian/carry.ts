@@ -1,7 +1,7 @@
 /**
  * Battloid carries a car as a shield and hurls it (#2356, #2313 slices 3 and
- * 4, bringing back #702). Behind the grapple's Experimental toggle
- * (`?grapple=on`, #255): its tuning rides the grapple's (`GrappleTuning.carry`).
+ * 4, bringing back #702). Standard with the grapple since #2476, and off with
+ * its kill switch (`?grapple=off`, grapple `pickGrapple`).
  *
  * In Battloid on its feet, a parked car on the street in front within reach,
  * the Use reads **Lift car**. The press lifts it to chest height, crosswise in

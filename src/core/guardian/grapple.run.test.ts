@@ -31,7 +31,7 @@ import {
 } from '../run';
 import type { Role } from '../waves/waves';
 import { defaultGrappleTuning } from './grapple';
-import { defaultGuardianTuning, stepGuardian } from './guardian';
+import { defaultGuardianTuning, pickGuardian, stepGuardian } from './guardian';
 
 const t = defaultGrappleTuning;
 const street: Box = box({ x: 0, y: -30, z: 0 }, { x: 5000, y: 30, z: 5000 });
@@ -197,7 +197,9 @@ describe('Battloid grapples and throws, in the run (#2313)', () => {
 		expect(out.run.craft.position.z).toBeLessThan(z - t.shove / 2);
 	});
 
-	it('off by default: the Use gets out as ever, the foe untouched', () => {
+	it('on by default (#2476); `?grapple=off`: the Use gets out as ever, the foe untouched', () => {
+		expect(pickGuardian('', 'city')?.grapple).toEqual(t);
+		expect(pickGuardian('?grapple=off', 'city')?.grapple).toBeNull();
 		const { run, r } = standoff('tactical', 'grunt', false);
 		expect(grabNow(run, r)).toBeNull();
 		const out = go(run, player({ g: [0] }), 30, r);

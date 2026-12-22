@@ -3,6 +3,7 @@
  * and its stop at a wall, the stun, the slam.
  */
 import { describe, expect, it } from 'vitest';
+import { defaultCarryTuning } from './carry';
 import { pickGuardian } from './mode';
 import {
 	defaultGrappleTuning,
@@ -35,11 +36,17 @@ const foe = (id: number, x: number, z: number, role: GrabCandidate['role'] = 'ta
 });
 
 describe('the grapple switch (#2313)', () => {
-	it('is off by default; ?grapple=on turns it on', () => {
-		expect(pickGrapple('')).toBe(false);
+	it('is on for everyone, `?grapple=off` the kill switch for it and the car (#2476)', () => {
+		expect(pickGrapple('')).toBe(true);
+		// An old link's or a stored pick's word changes nothing.
 		expect(pickGrapple('?grapple=on')).toBe(true);
-		expect(pickGuardian('', 'city')?.grapple).toBeNull();
-		expect(pickGuardian('?grapple=on', 'city')?.grapple).toEqual(defaultGrappleTuning);
+		expect(pickGuardian('', 'city')?.grapple).toEqual(defaultGrappleTuning);
+		expect(pickGuardian('', 'city')?.carry).toEqual(defaultCarryTuning);
+		for (const word of ['off', 'OFF', '0', 'false']) {
+			expect(pickGrapple(`?grapple=${word}`), word).toBe(false);
+			expect(pickGuardian(`?grapple=${word}`, 'city')?.grapple, word).toBeNull();
+			expect(pickGuardian(`?grapple=${word}`, 'city')?.carry, word).toBeNull();
+		}
 	});
 });
 

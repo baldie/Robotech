@@ -141,10 +141,12 @@ describe('the boost wake (#2403)', () => {
 		expect(next.state.pending.length).toBe(BOOST_WAKE.perStep);
 	});
 
-	it('is off unless the toggle says on', () => {
-		expect(pickBoostWake('')).toBe(false);
-		expect(pickBoostWake('?boostwake=off')).toBe(false);
+	it('is on for everyone, `?boostwake=off` the kill switch (#2476)', () => {
+		expect(pickBoostWake('')).toBe(true);
+		// An old link's or a stored pick's word changes nothing.
 		expect(pickBoostWake('?boostwake=on')).toBe(true);
+		for (const word of ['off', 'OFF', '0', 'false'])
+			expect(pickBoostWake(`?boostwake=${word}`), word).toBe(false);
 	});
 });
 
@@ -184,7 +186,7 @@ describe('the boost wake in the run (#2403)', () => {
 		for (const at of low) expect(at.y).toBeLessThanOrEqual(BOOST_WAKE.ceiling);
 		expect(points(BOOST_WAKE.ceiling + 20, true)).toHaveLength(0);
 		expect(points(12, false)).toHaveLength(0);
-		// The toggle off: no wake at all.
+		// The kill switch, `?boostwake=off`: no wake at all.
 		expect(points(12, true, false)).toHaveLength(0);
 	});
 });
