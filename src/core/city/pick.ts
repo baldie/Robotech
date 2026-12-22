@@ -1,7 +1,7 @@
 import type { RunRules } from '../run';
 import { floorIndex } from '../collision/floor';
 import type { Box } from '../collision/proxy';
-import { hullProxies } from '../collision/sdf1b';
+import { spaceHull } from '../deckGear';
 import { pickGear } from '../gear/gear';
 import { pickArrival } from '../arrival/arrival';
 import { pickGravity } from '../flight/gravity';
@@ -382,7 +382,7 @@ export function gearRules(
 			index: floorIndex(cityBoxes)
 		};
 	}
-	return { tuning, ground: hullProxies() };
+	return { tuning, ground: spaceHull() };
 }
 
 /**

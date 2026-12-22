@@ -107,7 +107,14 @@ import {
 } from './guardian/mode';
 import type { FlightModel, FlightState, FlightTuning } from './flight/model';
 import type { InputIntent } from './input/intent';
-import { createIntro, stepIntro, type IntroState, type IntroTuning } from './intro/launch';
+import {
+	createIntro,
+	handingOver,
+	handoverThrottle,
+	stepIntro,
+	type IntroState,
+	type IntroTuning
+} from './intro/launch';
 import { STEP_MS } from './loop';
 import {
 	coast,
@@ -6133,9 +6140,19 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 	// Only the run's own wake sets the speed bonus (#1977): a record's is dropped.
 	const hands: InputIntent = { ...read };
 	delete hands.speedBonus;
+	// Off the catapult (#2457): its speed eases into the player's throttle.
+	const easing = handingOver(run.intro, rules.intro);
+	const intro = easing
+		? stepIntro(run.intro!, STEP_MS, false, rules.intro!, rules.graze.radius)
+		: run.intro;
 	const weighedIntent = run.arrival
 		? weighed(hands, run.craft.speed, controlWeight(run.arrival), rules)
-		: hands;
+		: easing && playerModeOf(run) === 'fighter'
+			? {
+					...hands,
+					throttle: handoverThrottle(run.intro!, hands.throttle, rules.intro!, rules.flight)
+				}
+			: hands;
 	const live = flying(run.mission);
 	// Slipstream (#267): in the chase only, and only while the player flies.
 	const wake = rules.slipstream
@@ -6448,6 +6465,7 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 	return {
 		run: {
 			...run,
+			intro,
 			craftBefore: run.craft,
 			craft,
 			missionBefore: run.mission,

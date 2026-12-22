@@ -7,6 +7,7 @@ import {
 	INDOOR_KITS,
 	PICKUP_KITS,
 	FOE_KITS,
+	SPACE_KITS,
 	STRIKE_KITS,
 	VIEWER_KITS,
 	ITEM_SIZES,
@@ -184,6 +185,8 @@ describe('the prop kits (#318)', () => {
 				!PICKUP_KITS.includes(e.id as KitId) &&
 				!STRIKE_KITS.includes(e.id as KitId) &&
 				!FOE_KITS.includes(e.id as KitId) &&
+				// The Prometheus's deck hardware (#2457): the space run's, never a street's.
+				!SPACE_KITS.includes(e.id as KitId) &&
 				// The old trees are no longer fetched: the grove replaced them (#632, #750).
 				e.id !== 'trees'
 		);

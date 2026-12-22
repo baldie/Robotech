@@ -32,11 +32,24 @@ export default {
 		query: `${NEAR}&mission=entry`,
 		frame: 30
 	},
+	'space-dress-title': {
+		about:
+			'The title over the parked fighter (#2457), the hardware on the Prometheus deck round it',
+		query: '',
+		frame: 10
+	},
 	'space-dress-deck': {
 		about:
-			'Space chase dressing, Deck stores (#1023): on the Prometheus deck, UN Spacy containers, generators, floodlights and trucks off the launch lane',
-		query: 'intro=0&at=deck&spacedress=deck',
-		frame: 30
+			'The Prometheus deck’s hardware (#2457) from the parked chase seat, the step before the catapult fires',
+		query: '',
+		frame: 243,
+		steps: [{ frame: 5, press: ['Space'] }]
+	},
+	'space-dress-run': {
+		about: 'The Prometheus deck’s hardware (#2457) going by, 2 s into the takeoff run',
+		query: '',
+		frame: 366,
+		steps: [{ frame: 5, press: ['Space'] }]
 	},
 	'space-dress-rim': {
 		about:
