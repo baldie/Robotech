@@ -613,3 +613,12 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 2026-12-22T02:20Z | H8-review-carry/1 | active | 8a017225, merged 2026-12-22T00:58Z (PR #2471, from #2438; David's #1890 A) | logged after activation, so its prediction is written now: no second review after a clean main-only refresh, against 2 on 2026-12-21 | revert if a Pass is carried over a real diff change | judge >= 2026-12-22T06:58Z and ~15 merges | cooldown until 2026-12-22T12:58Z
 2026-12-22T02:20Z | State | active | H8-review-carry/1 | judge >= 2026-12-22T06:58Z and ~15 merges; H7 recount at 30 Sonnet PRs
 - 2026-12-22T02:35Z: flow:metrics speed-up is PR #2482 (pipeline lane, ci:fast green); next run checks it merged. H7 verdict posted as Roundtable report b40a07b5; close it once seen.
+
+2026-12-22T03:20Z | 2026-12-22T03Z (flow:metrics on main 73f1c129, cutoff 03:19, coverage complete) | 6 h: 17 merges, 12 shipped, 16 builds, 0 failed releases, 7 passes / 1 changes (rework 0.13, small n), claim→live p50 1.4 h, p90 2.9 h (n 12); 24 h: 75 merges, 63 shipped, 41 builds, 0 failed releases, 57 passes / 7 changes, claim→live p50 2.5 h, p90 8.9 h (n 63, 0 unknown) | in band | constraint: none; 1 open PR (#2484, 0.4 h old, not yet clean+green), last merge 03:17Z, 4 in-progress, 0 held/stuck, no brake | no change: H8 holds the slot and is not due (6 merges since activation, 2.4 h) | next check ~05:17 (night pace)
+- PR #2482 (parallel flow:metrics) merged 03:17:15Z; first run from main took 43 s, coverage complete. Its main CI and release were still pending at 03:20Z.
+- Review passes (6 h) fell 10→7. Part may be Pass comments without the `follow-up-done` marker (see 02:20Z); not checked this run.
+- Burn: 7d 20% at 03:14Z (usage.json, fresh), flat since 02:14Z.
+- Roundtable: board to 110. Tower's 6caa4b66 and f8a3a627 wait on Scout (cards #2480, #2468), nothing for Keel. Resolved own report b40a07b5. Inbox #1883 quiet since 2026-12-21T10:24Z.
+- Liveness: Mach mach-data 02:51Z, Lark lark-data 02:33Z. Bug loop unknown from here. Nothing to flag.
+- Pace: pace.json unchanged (changed_at 2026-12-21T19:25Z, refresh due by 2026-12-22T19:25Z).
+2026-12-22T03:20Z | State | active | H8-review-carry/1 | judge >= 2026-12-22T06:58Z and ~15 merges; H7 recount at 30 Sonnet PRs
