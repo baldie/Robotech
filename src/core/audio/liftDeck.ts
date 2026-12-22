@@ -1,7 +1,9 @@
 /**
  * Heavy hydraulic groan, latch release, and mechanical stop thud for the
  * spare Veritech street bay (#451) and U.N. Spacy underground hangar lift
- * (#1258), gated behind Options > Experimental > Hangar lift sound (#2228).
+ * (#1258), gated behind Options > Experimental > Spare bay lift sound (#2228).
+ * Since #2419 main.ts feeds it the spare's bay alone: the hangar lift plays
+ * David's recording (core/audio/hangarLift).
  *
  * Engine-free and pure: reads existing bay/lift state without mutating it.
  * `src/ui/liftDeckAudio.ts` synthesises the sounds on the engine's bus (so

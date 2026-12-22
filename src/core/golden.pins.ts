@@ -134,8 +134,8 @@ export const GOLDEN: Readonly<Record<string, Readonly<Record<number, string>>>> 
 	},
 	lift: {
 		0: '5e781701:1126',
-		120: 'f932b308:1158',
-		300: '1d3aa077:1160',
+		120: 'c852727e:1160',
+		300: 'f055fd4d:1156',
 		600: '87b2bffe:1143',
 		900: 'e0e9afcc:1142',
 		1200: '3fbec98f:1149',
