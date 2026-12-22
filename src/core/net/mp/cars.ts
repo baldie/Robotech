@@ -350,7 +350,7 @@ export function createRoomCars(): RoomCars {
 					// had not heard of a passenger, of a hit on it, until that passenger changes it (#2600).
 					const leaver = e.left !== null && e.by === seat;
 					const unheard =
-						e.driver === null && e.passenger !== seat && (e.by === seat || rev >= e.rev);
+						e.driver === null && e.passenger !== seat && (e.by === seat || rev === e.rev);
 					if (holderOf(e) !== null && !leaver && !unheard) continue;
 					// Heard already, or from a page that missed the last change: it is told how the car stands.
 					if (sameCar(e.car, car) || (rev < e.rev && e.by !== seat)) {
