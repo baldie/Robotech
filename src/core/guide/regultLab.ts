@@ -4,8 +4,14 @@ import { learnedDrives } from '../mind/enabled';
 import type { Vec3 } from '../math';
 import type { Alert } from './alert';
 import type { BuildingEvidence } from './buildingSearch';
+import { ageBucket, gen2GivesUp, giveUpLegal, type Gen2Policy, type LostKind } from './regultGen2';
 export type Policy = readonly (readonly number[])[];
-export type Experiment = { policy: Policy; alarms: () => readonly { readonly at: Vec3 }[] };
+export type Experiment = {
+	policy: Policy;
+	alarms: () => readonly { readonly at: Vec3 }[];
+	/** Regult Gen 2 (#2133): may give up a lost-contact search. Absent: Gen 1 as shipped. */
+	gen2?: Gen2Policy | null;
+};
 export const choices = ['attack', 'search', 'withdraw', 'investigate', 'patrol'] as const;
 export interface Decision {
 	readonly choice: (typeof choices)[number];
@@ -15,6 +21,18 @@ export interface Decision {
 	readonly familiar: boolean;
 	readonly elapsed: number;
 	readonly evidence?: BuildingEvidence;
+	/** Gen 2 only (#2133): what kind of contact it lost, and how long it has searched. */
+	readonly lost?: LostKind;
+	readonly lostMs?: number;
+	readonly age?: number;
+	/** Gen 2 gave up the search this step: the pod forgets its lead (guide/roam). */
+	readonly gaveUp?: true;
+}
+
+/** Hard gates for Gen 2 (#2133): threats and retreats it may not give up under. */
+export interface Gates {
+	readonly shot: boolean;
+	readonly retreating: boolean;
 }
 export function validPolicy(p: Policy) {
 	return (
@@ -34,7 +52,8 @@ export function decide(
 	weak: boolean,
 	last: Decision | undefined,
 	dt: number,
-	evidence?: BuildingEvidence
+	evidence?: BuildingEvidence,
+	gates?: Gates
 ): Decision {
 	const seen = alert.sees && alert.state === 'spotted' && !!alert.at;
 	const track = !!alert.at && !seen;
@@ -63,7 +82,9 @@ export function decide(
 	const legal = [seen, track, seen && weak, listening && !seen && !track, !seen && !track];
 	let best = -1;
 	for (let i = 0; i < 5; i++) if (legal[i] && (best < 0 || scores[i]! > scores[best]!)) best = i;
-	const choice = choices[best]!;
+	const ruled = choices[best]!;
+	const gen2 = lab.gen2 ? lostContact(lab.gen2, seen, track, alert, last, dt, evidence, gates) : null;
+	const choice = gen2?.gaveUp ? 'patrol' : ruled;
 	return {
 		mask,
 		choice,
@@ -71,7 +92,38 @@ export function decide(
 		familiar,
 		listening,
 		target: choice === 'investigate' ? nearest : choice === 'patrol' ? null : alert.at,
-		...(evidence ? { evidence } : {})
+		...(evidence ? { evidence } : {}),
+		...(gen2 ?? {})
+	};
+}
+
+/** Gen 2's observation and choice (#2133): only what this pod saw, heard and remembers. */
+function lostContact(
+	policy: Gen2Policy,
+	seen: boolean,
+	track: boolean,
+	alert: Alert,
+	last: Decision | undefined,
+	dt: number,
+	evidence: BuildingEvidence | undefined,
+	gates: Gates | undefined
+): Pick<Decision, 'lost' | 'lostMs' | 'age' | 'gaveUp'> {
+	const lost: LostKind =
+		evidence?.witnessedBuilding != null ? 2 : track && !alert.world ? 1 : 0;
+	const lostMs = lost !== 0 && last?.lost ? (last.lostMs ?? 0) + dt : 0;
+	const age = ageBucket(lostMs);
+	const obs = {
+		lost,
+		age,
+		seen,
+		shot: !!gates?.shot || !!alert.shot,
+		retreating: !!gates?.retreating
+	};
+	return {
+		lost,
+		lostMs,
+		age,
+		...(giveUpLegal(obs) && gen2GivesUp(policy, obs) ? { gaveUp: true as const } : {})
 	};
 }
 
