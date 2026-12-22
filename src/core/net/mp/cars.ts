@@ -11,7 +11,10 @@
  *   that lost gets its pilot out (core/run `sharedCars`).
  * - **It seats two** (#2490), each seat first in wins. A passenger's page
  *   carries them along the driver's track, a fixed step at a time; their pose
- *   says only which seat they hold. Left alone in it, the car is theirs.
+ *   says only which seat they hold. Left alone in it, the car is theirs, from
+ *   where its driver left it (#2552). The driver's page says how, as for a car
+ *   nobody is in; the passenger's is a trip behind, so its word counts once it
+ *   has caught up with that (`behind`).
  * - **A car nobody drives is the room's**: where each moved car stands, with a
  *   count of its changes (`rev`). A page that changes one (its driver got out
  *   of it, it was shoved, shot, or carried) says so until the room says it
@@ -115,6 +118,17 @@ function carOf(pose: Pose, car: CarRide): SharedCar {
 	};
 }
 
+/** The end of a driver's track (#2552): `car` as they left it, a snapshot after the `last` pose heard of them in it. */
+function endOf(last: Pose, car: SharedCar): Pose {
+	const { key, x, y, z, heading, pitch, roll, lift, health, dead, blown } = car;
+	return {
+		...last,
+		tick: last.tick + 3,
+		...{ x, y, z, qx: 0, qy: Math.sin(heading / 2), qz: 0, qw: Math.cos(heading / 2) },
+		car: { key, seat: 'driver', pitch, roll, lift, health, dead, blown }
+	};
+}
+
 /** A run's moved car as the wire packs it. */
 function packCar(key: number, c: MovedCar): SharedCar {
 	return {
@@ -176,6 +190,37 @@ function sameCar(a: SharedCar, b: SharedCar): boolean {
 	);
 }
 
+/** A passenger's ticks past which their word on a car left to them counts, caught up or not (2 s). */
+const LEFT_MOST = 120;
+
+/** A car as its driver left it, a passenger still in it (#2552). */
+interface Left {
+	readonly car: SharedCar;
+	/** The passenger's tick when their word was first held back; null before. */
+	from: number | null;
+}
+
+type Place = Pick<SharedCar, 'x' | 'y' | 'z'>;
+/** One place, but for the wire's rounding. */
+const samePlace = (a: Place, b: Place) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < 0.003;
+
+/** Whether `car` has come to where, and to the harm, `left` was left in: harm only grows. */
+const caughtUp = (car: SharedCar, left: SharedCar): boolean =>
+	samePlace(car, left) &&
+	car.health <= left.health &&
+	(car.dead || !left.dead) &&
+	(car.blown || !left.blown);
+
+/** Whether a passenger's word on the car at their `tick` is from before its driver left it; done with once it is not. */
+function behind(e: { left: Left | null }, car: SharedCar, tick: number): boolean {
+	const { left } = e;
+	if (!left) return false;
+	left.from ??= tick;
+	if (!caughtUp(car, left.car) && tick - left.from < LEFT_MOST) return true;
+	e.left = null;
+	return false;
+}
+
 /** One car as the room, or a page's copy of it, has it. */
 interface Entry {
 	car: SharedCar;
@@ -185,11 +230,15 @@ interface Entry {
 	/** The players in it (#2490), or null. */
 	driver: SeatId | null;
 	passenger: SeatId | null;
+	/** How its driver left it, until the passenger's page has caught up (#2552). */
+	left: Left | null;
 }
 
 /** A page's copy of one: its driver's track too, which their passenger rides. */
 interface PageEntry extends Entry {
 	track: PoseTrack | null;
+	/** The newest pose on it. */
+	last: Pose | null;
 	/** The holder's tick of the pose it was last read from, and how fast it went since the one before (m/s). */
 	at: number;
 	speed: number;
@@ -220,14 +269,19 @@ export function createRoomCars(): RoomCars {
 	const tell = (key: number) => {
 		for (const keys of due.values()) keys.add(key);
 	};
-	const release = (seat: SeatId) => {
+	/** `out`: they got out of it, rather than left the world. */
+	const release = (seat: SeatId, out: boolean) => {
 		const was = riding.get(seat);
 		if (!was) return;
 		riding.delete(seat);
 		const e = entries.get(was.key)!;
 		e[was.seat] = null;
-		// Somebody is in it yet (#2490): it rides their pose.
-		if (holderOf(e) !== null) return;
+		if (holderOf(e) !== null) {
+			// Its driver is still in it (#2490): it rides their pose.
+			if (was.seat === 'passenger' || !out) return;
+			// Left to its passenger: everyone is told how (#2552).
+			e.left = { car: e.car, from: null };
+		} else e.left = null;
 		e.rev++;
 		tell(was.key);
 	};
@@ -236,13 +290,13 @@ export function createRoomCars(): RoomCars {
 			due.set(seat, new Set(entries.keys()));
 		},
 		leave(seat) {
-			release(seat);
+			release(seat, false);
 			due.delete(seat);
 		},
 		pose(seat, pose) {
 			const ride = pose.car;
 			const was = riding.get(seat);
-			if (was?.key !== ride?.key || was?.seat !== ride?.seat) release(seat);
+			if (was?.key !== ride?.key || was?.seat !== ride?.seat) release(seat, true);
 			if (!ride) return pose;
 			let e = entries.get(ride.key);
 			const by = e?.[ride.seat] ?? null;
@@ -253,10 +307,15 @@ export function createRoomCars(): RoomCars {
 				return rest;
 			}
 			const car = carOf(pose, ride);
-			if (!e) entries.set(ride.key, (e = { car, rev: 1, by: seat, driver: null, passenger: null }));
+			if (!e)
+				entries.set(
+					ride.key,
+					(e = { car, rev: 1, by: seat, driver: null, passenger: null, left: null })
+				);
 			e[ride.seat] = seat;
+			if (ride.seat === 'driver') e.left = null;
 			// Where it stands is its holder's word: a passenger's page is behind the driver's.
-			if (holderOf(e) === seat) Object.assign(e, { car, by: seat });
+			if (holderOf(e) === seat && !behind(e, car, pose.tick)) Object.assign(e, { car, by: seat });
 			riding.set(seat, ride);
 			return pose;
 		},
@@ -265,15 +324,25 @@ export function createRoomCars(): RoomCars {
 				const e = entries.get(car.key);
 				if (!e) {
 					if (entries.size >= CARS_MOST) continue;
-					entries.set(car.key, { car, rev: 1, by: seat, driver: null, passenger: null });
+					entries.set(car.key, {
+						car,
+						rev: 1,
+						by: seat,
+						driver: null,
+						passenger: null,
+						left: null
+					});
 				} else {
-					if (holderOf(e) !== null) continue;
+					// Somebody's: only the driver who just left it to them says how (#2552).
+					const leaver = e.left !== null && e.by === seat;
+					if (holderOf(e) !== null && !leaver) continue;
 					// Heard already, or from a page that missed the last change: it is told how the car stands.
 					if (sameCar(e.car, car) || (rev < e.rev && e.by !== seat)) {
 						due.get(seat)?.add(car.key);
 						continue;
 					}
 					Object.assign(e, { car, by: seat, rev: e.rev + 1 });
+					if (e.left) e.left = { ...e.left, car };
 				}
 				tell(car.key);
 			}
@@ -287,7 +356,7 @@ export function createRoomCars(): RoomCars {
 				keys.delete(key);
 				const e = entries.get(key)!;
 				// A driven one rides its driver's pose, and is told once they are out.
-				if (holderOf(e) === null) out.push({ ...e.car, rev: e.rev, by: e.by });
+				if (holderOf(e) === null || e.left) out.push({ ...e.car, rev: e.rev, by: e.by });
 			}
 			return out;
 		},
@@ -326,11 +395,25 @@ export function createPageCars(): PageCars {
 	const known = new Map<number, SharedCar>();
 	/** Changed here, and not said back yet. */
 	const pending = new Map<number, SharedCar>();
+	/** The car this page's pilot is at the wheel of, or null. */
+	let driving: number | null = null;
+	/** The car the room has this page's pilot in, by its key. */
+	let inside: number | undefined;
+	const nobody = () => ({
+		driver: null,
+		passenger: null,
+		left: null,
+		track: null,
+		last: null,
+		at: -1,
+		speed: 0
+	});
 	/**
 	 * What to tell the pilot in the car itself (#2490), or null for nothing:
 	 * its place on the driver's track, a step on, while they are carried (and
-	 * after the driver is out, to the track's end: where they left it); or, for
-	 * a seat another had first, the car as it is.
+	 * after the driver is out, to the track's end: where they left it, at rest
+	 * there when the room said how, #2552); or, for a seat another had first,
+	 * the car as it is.
 	 */
 	const seated = (drive: Drive, e: PageEntry): MovedCar | null => {
 		if (e[drive.seat] !== null) return movedCar(drive.id, e.car, e);
@@ -338,7 +421,9 @@ export function createPageCars(): PageCars {
 		if (drive.seat === 'driver' || driver === undefined) return null;
 		const pose = e.track?.sample(clock);
 		const car = pose?.car ? carOf(pose, pose.car) : e.car;
-		if (e.driver === null && sameCar(car, e.car)) return movedCar(drive.id, car, e);
+		// Told how it was left, it is let go of a step after it got there: at rest, with no roll on past it.
+		const there = e.left ? caughtUp(car, e.car) && samePlace(drive, e.car) : sameCar(car, e.car);
+		if (e.driver === null && there) return movedCar(drive.id, e.car, e);
 		return movedCar(drive.id, car, { driver, passenger: null });
 	};
 	return {
@@ -355,21 +440,24 @@ export function createPageCars(): PageCars {
 					if (ride?.key !== key || ride.seat !== seat) e[seat] = null;
 				}
 			const mine = you === null ? undefined : inCar.get(you);
+			inside = mine?.key;
 			for (const { id, pose } of players) {
 				if (id === you) continue;
 				const ride = pose.car;
 				if (!ride) continue;
-				// Theirs now: whatever this page did to it is past.
-				pending.delete(ride.key);
 				let e = entries.get(ride.key);
+				// Theirs now: whatever this page did to it is past, but for how it left it to them (#2552).
+				if (ride.seat === 'driver' || !e?.left) pending.delete(ride.key);
 				if (!e) {
 					const car = carOf(pose, ride);
-					e = { car, rev: 0, by: id, driver: null, passenger: null, track: null, at: -1, speed: 0 };
+					e = { car, rev: 0, by: id, ...nobody() };
 					entries.set(ride.key, e);
 				}
 				if (ride.seat === 'driver') {
 					if (e.driver !== id) e.track = createPoseTrack();
+					e.left = null;
 					e.track!.push(pose);
+					e.last = pose;
 				}
 				e[ride.seat] = id;
 				// Its driver's word, in whatever order the seats come, this page's own included; else its passenger's.
@@ -379,6 +467,7 @@ export function createPageCars(): PageCars {
 						players.some((p) => p.pose.car?.key === ride.key && p.pose.car.seat === 'driver'));
 				if (led) continue;
 				const car = carOf(pose, ride);
+				if (behind(e, car, pose.tick)) continue;
 				if (e.by !== id || pose.tick < e.at) e.speed = 0;
 				else if (pose.tick > e.at) {
 					const m = Math.hypot(car.x - e.car.x, car.z - e.car.z);
@@ -390,9 +479,21 @@ export function createPageCars(): PageCars {
 		heard(cars, you) {
 			for (const { rev, by, ...car } of cars) {
 				const e = entries.get(car.key);
-				if (e && (holderOf(e) !== null || rev < e.rev)) continue;
-				const nobody = { driver: null, passenger: null, track: null, at: -1, speed: 0 };
-				entries.set(car.key, { car, rev, by, ...nobody });
+				if (e && (holderOf(e) !== null || inside === car.key)) {
+					// Left by its driver to a passenger (#2552), this page's pilot or another's.
+					if (e.driver !== null || rev <= e.rev) continue;
+					e.rev = rev;
+					const mine = pending.get(car.key);
+					// Not how this page's own pilot left it yet: that is on its way up.
+					if (mine && by === you && !sameCar(mine, car)) continue;
+					pending.delete(car.key);
+					Object.assign(e, { car, left: { car, from: null }, speed: 0 });
+					// The driver's last steps may never have been sent: their track ends where it stands.
+					if (e.last) e.track!.push((e.last = endOf(e.last, car)));
+					continue;
+				}
+				if (e && rev < e.rev) continue;
+				entries.set(car.key, { car, rev, by, ...nobody() });
 				const mine = pending.get(car.key);
 				// Its own change said back is done with; an older one of its own is not. Anyone else's wins.
 				if (mine && (by !== you || sameCar(mine, car))) pending.delete(car.key);
@@ -410,10 +511,12 @@ export function createPageCars(): PageCars {
 					if (car) out.push(car);
 					continue;
 				}
-				if (pending.has(key)) continue;
+				const holder = holderOf(e);
+				if (holder === null && pending.has(key)) continue;
 				const local = cars?.find((c) => c.id === id);
 				const now = local && packCar(key, local);
-				const holder = holderOf(e);
+				// Burnt out here a trip before its passenger's page says so (#2552): a wreck stays one.
+				const car = holder !== null && now?.blown ? { ...e.car, blown: true } : e.car;
 				if (holder === null) {
 					if (now && local.drivenBy === undefined) {
 						// The same already, or changed here since: that is on its way up instead.
@@ -425,16 +528,28 @@ export function createPageCars(): PageCars {
 					local.drivenBy === holder &&
 					local.seatFree === freeOf(e) &&
 					(local.speed ?? 0) === e.speed &&
-					sameCar(now, e.car)
+					sameCar(now, car)
 				)
 					continue;
 				known.set(key, e.car);
-				out.push(movedCar(id, e.car, e));
+				out.push(movedCar(id, car, e));
 			}
 			return out.length ? { kind: 'cars', cars: out } : null;
 		},
 		stepped({ drive, cars, stock }) {
 			const { keys } = namesOf(stock);
+			const now = drive?.seat === 'driver' ? drive.id : null;
+			if (driving !== null && driving !== now) {
+				// Just got out of it, a passenger still in it (#2552): it is as this page left it, not as it was before.
+				const e = entries.get(keys[driving]!);
+				const mine = cars?.find((c) => c.id === driving);
+				if (e && mine && e.driver === null && e.passenger !== null && mine.drivenBy === undefined) {
+					const car = packCar(e.car.key, mine);
+					Object.assign(e, { car, left: { car, from: null }, speed: 0 });
+					pending.set(car.key, car);
+				}
+			}
+			driving = now;
 			for (const c of cars ?? []) {
 				// The one driven rides the pose; its old record here says only where it was left before.
 				if (c.drivenBy !== undefined || c.id === drive?.id) continue;
