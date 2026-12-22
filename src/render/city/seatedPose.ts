@@ -15,8 +15,8 @@ export interface CarSeatPose {
 	readonly ahead: number;
 	/** The steering wheel's centre from there (#2461): where the driver's hands go. */
 	readonly wheel?: WheelSpot;
-	/** How the car's body stands (#2461, core/drive bodyTilt): the pilot tips with it. Absent: level. */
-	readonly tilt?: CarTilt;
+	/** How the car's body stands as drawn, a wreck's too (#2461, #2568, driveView `stance`): the pilot tips with it. Absent: level. */
+	readonly tilt?: CarTilt | undefined;
 }
 
 /** The pilot sat in the car (#1333): the seat's spot turned as the car's body is about its middle (x, y, z). */
