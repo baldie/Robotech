@@ -26,10 +26,8 @@ Read and write only with `npm run -s gh:app -- api …`. Never use plain `gh`, n
 `pr` or `issue` commands through the app: cloud sessions refuse them (403).
 
 - Read the ticket: `npm run -s gh:app -- api repos/baldie/Robotech/issues/{{ISSUE}}`
-- Never start a comment or PR body with a lone capital letter on its own line:
-  that is how David answers a decision card.
-- In a cloud session (`CLAUDE_CODE_REMOTE` is set), end every comment with
-  `— posted by a Tower cloud builder (shows as baldie: #1064)`.
+- `gh:app` refuses a body that starts with a lone capital letter and adds the
+  cloud footer itself (#2626); write plain bodies.
 
 ## Build
 
