@@ -57,7 +57,7 @@ export const LANDING = {
 	pivotSpeed: 3,
 	/**
 	 * What stands this far (m) over the street is a wall to the taxi: the fins
-	 * stand 5.6 m up at the ride height. Not the spare's 30 m (spare/takeoff
+	 * stand 5.1 m up at the ride height. Not the spare's 30 m (spare/takeoff
 	 * `clearHeight`), which counts a signal gantry's crossbar as a wall.
 	 */
 	clearHeight: 6,
