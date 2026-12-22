@@ -6,6 +6,8 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { BACKDROP_GROUP, WORLD_GROUP } from '../groups';
 import { cityLayout } from '../../core/city/layout';
 import { createCity } from './index';
+import { tramState } from '../../core/city/trams';
+import { levelsOf, macrossCity } from '../../core/city/levels';
 import { CITY_LOOK } from './looks';
 
 describe('createCity', () => {
@@ -34,5 +36,19 @@ describe('createCity', () => {
 		for (const mesh of view.meshes) expect(daylight.includedOnlyMeshes).toContain(mesh);
 		expect(daylight.includedOnlyMeshes).toContain(fighter);
 		expect(daylight.includedOnlyMeshes).not.toContain(battle);
+	});
+
+	it('draws the trams with no holds once a new run gives none (#2544)', () => {
+		const tramView = createCity(scene, macrossCity(7), { lowPower: true, look: CITY_LOOK });
+		const line = levelsOf(macrossCity(7)).tram!;
+		const frame = () => scene.onBeforeRenderObservable.notifyObservers(scene);
+		const t = 100;
+		tramView.tramAt?.(t, [4400, 0]);
+		frame();
+		expect(tramView.trams?.()[0]).toEqual(tramState(line, 0, t, 4400));
+		// A new run passes no holds: the old run's must not linger.
+		tramView.tramAt?.(t);
+		frame();
+		expect(tramView.trams?.()[0]).toEqual(tramState(line, 0, t, 0));
 	});
 });
