@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { SURFACE_REACH, buildingParts, groundSurface, indoorsAt, surfaceAt } from './surface';
+import {
+	SURFACE_REACH,
+	buildingParts,
+	groundSurface,
+	indoorsAt,
+	roofOrGroundUnder,
+	surfaceAt
+} from './surface';
+import { groundTop } from './ground';
+import { wallTopAt } from './stairFrame';
+import { seeded } from '../breach/random';
 import { cityLayout, type CityLayout, type Part } from './layout';
 import { gardenRoof, grassAreas } from './grass';
 import { footSurface } from '../place/underfoot';
@@ -123,5 +133,55 @@ describe('what the pilot’s foot comes down on (#1257)', () => {
 		// On its roof, the ground's own.
 		const roof = { ...mid, y: p.y1 + 0.05 };
 		expect(footSurface(city, roof)).toBe(groundSurface(city, roof));
+	});
+});
+
+describe('the floor a loose thing falls to (#2493)', () => {
+	const layout = cityLayout(5);
+	const parts = buildingParts(layout);
+	/** The answer by reading every part in the city: what the grid must match. */
+	const scan = (x: number, y: number, z: number) => {
+		let floorY = groundTop(layout, x, z);
+		for (const p of parts) {
+			if (x < p.x0 || x > p.x1 || z < p.z0 || z > p.z1) continue;
+			const top = wallTopAt(p, x, z);
+			if (top <= y + 0.5 && top > floorY) floorY = top;
+		}
+		return floorY;
+	};
+
+	it('is what a scan of every part finds, on and off roofs and at their edges', () => {
+		const random = seeded(2493);
+		let roofs = 0;
+		for (let i = 0; i < 3000; i++) {
+			const p = parts[Math.floor(random() * parts.length)]!;
+			const x = p.x0 + (random() * 1.4 - 0.2) * (p.x1 - p.x0);
+			const z = p.z0 + (random() * 1.4 - 0.2) * (p.z1 - p.z0);
+			const y = random() * (p.y1 + 10);
+			const floor = scan(x, y, z);
+			if (floor > groundTop(layout, x, z)) roofs++;
+			expect(roofOrGroundUnder(layout, { x, y, z })).toBe(floor);
+		}
+		expect(roofs).toBeGreaterThan(100);
+		for (const p of parts)
+			for (const x of [p.x0, p.x1])
+				for (const z of [p.z0, p.z1])
+					expect(roofOrGroundUnder(layout, { x, y: p.y1, z })).toBe(scan(x, p.y1, z));
+	});
+
+	it('reads the parts near the point, not the whole city', () => {
+		const own = cityLayout(5);
+		roofOrGroundUnder(own, { x: 0, y: 0, z: 0 });
+		let read = 0;
+		for (const p of buildingParts(own)) {
+			const x0 = p.x0;
+			Object.defineProperty(p, 'x0', { get: () => (read++, x0) });
+		}
+		const b = buildingParts(own)[0]!;
+		const at = { x: (b.x0 + b.x1) / 2, y: b.y1, z: (b.z0 + b.z1) / 2 };
+		read = 0;
+		roofOrGroundUnder(own, at);
+		expect(read).toBeGreaterThan(0);
+		expect(read).toBeLessThan(buildingParts(own).length / 10);
 	});
 });
