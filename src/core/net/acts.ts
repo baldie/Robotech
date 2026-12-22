@@ -2,10 +2,11 @@
  * What the client tells the server happened between steps (#835, the
  * no-amends slice; #813: state in core).
  *
- * Some of what changes the run is found on the client's side: the street's
- * breakables, the falling buildings and the breaking glass (#2385) are render
- * kits today, and a pause is the page's. The protoculture's pickup is the
- * step's own since #2425 (core/run `pickedUp`): no act. Before this slice main.ts wrote the
+ * Some of what changes the run is found on the client's side: the falling
+ * buildings and the breaking glass (#2385) are render kits today, and a pause
+ * is the page's. The protoculture's pickup (core/run `pickedUp`) and the
+ * street's breakables (core/city/street) are the step's own since #2425: no
+ * act. Before this slice main.ts wrote the
  * changed run itself and the loopback sent it whole (an `amend`, same thread
  * only). Now the client sends what happened, as plain data, and core applies
  * it on both sides the same way: `applyAct` is the one place each rule lives.
@@ -16,12 +17,10 @@ import { startCard, type CardEntry } from '../biomeCard/card';
 
 const CARD_ENTRIES: readonly CardEntry[] = ['start', 'arrival'];
 import type { Vec3 } from '../math';
-import { buildingDownAt, knockedThrough, type FallenBox, type StreetKnocked } from '../worldStep';
+import { buildingDownAt, type FallenBox } from '../worldStep';
 import { killShot, ramCourse, shieldProbe, transfixAll } from './probes';
 
 export type RunAct =
-	/** The street's breakables knocked over these masses (#413): the speed it cost. */
-	| ({ readonly kind: 'through' } & StreetKnocked)
 	/** Building `building` started to come down (#454): who and what was under its roof. */
 	| { readonly kind: 'fell'; readonly building: number; readonly box: FallenBox }
 	/**
@@ -60,7 +59,6 @@ export type RunAct =
 	| { readonly kind: 'kill'; readonly from: Vec3 };
 
 export const ACTS = [
-	'through',
 	'fell',
 	'glass',
 	'card',
@@ -91,8 +89,6 @@ export function strandRun(run: Run): Run {
 /** The run after `act`: the same rule wherever it runs, the client's or the server's. */
 export function applyAct(run: Run, rules: RunRules, act: RunAct): Run {
 	switch (act.kind) {
-		case 'through':
-			return knockedThrough(run, rules, act);
 		case 'fell':
 			return buildingDownAt(run, rules, act.building, act.box);
 		case 'glass':
@@ -155,8 +151,6 @@ const isPaneIds = (x: unknown) =>
 export function isRunAct(x: unknown): x is RunAct {
 	if (!isRecord(x)) return false;
 	switch (x['kind']) {
-		case 'through':
-			return isNumbers(x['craft']) && isNumbers(x['lead']);
 		case 'fell': {
 			const b = x['box'];
 			return (

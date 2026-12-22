@@ -63,6 +63,7 @@ import {
 	type CeilingBreach
 } from './arrival/arrival';
 import type { Contact, Graze, GrazeTuning } from './collision/graze';
+import { withWreck } from './spaceWreck';
 import {
 	createShield,
 	knockNose,
@@ -259,6 +260,7 @@ import {
 } from './hand/hand';
 import { cutWatching, strikeDelayed, type CutTuning } from './beacon/cutscene';
 import type { HatchSite } from './beacon/hatch';
+import type { Street, StreetStep } from './city/street';
 import { type BarrageTuning, type BarrageView } from './beacon/barrage';
 import {
 	createBeacon,
@@ -494,6 +496,8 @@ export interface RunRules {
 	 * until the intruder has gone in (#57 review).
 	 */
 	readonly hull: { readonly sealed: Graze; readonly open: Graze };
+	/** The wreckage out of the breach is solid (#2456, core/spaceWreck): the space run's. Absent: none is. */
+	readonly wreck?: boolean;
 	/** The tunings are read live: the dev panel edits them in place. */
 	readonly flight: FlightTuning;
 	readonly graze: GrazeTuning;
@@ -645,8 +649,8 @@ export interface RunRules {
 	/**
 	 * Drivable cars (#810, standard since #1385, `?drive=off`): the street's
 	 * cars the pilot can get into, by id (drive/drive `drivableCars`), what the
-	 * street's breakables hold of each nobody has moved yet (`condition`: a
-	 * render kit's still, #224; whole when absent), the handling and the code.
+	 * street's breakables hold of each nobody has moved yet (`condition`,
+	 * core/city/street, #2425), the handling and the code.
 	 * Absent or null: no car opens.
 	 */
 	readonly drive?: {
@@ -914,6 +918,15 @@ export interface RunRules {
 	 * world (spec phase 4) gives its seats. Absent reads as 1.
 	 */
 	readonly players?: number;
+	/**
+	 * The street's breakables (#2425, core/city/street): `stand` puts the city
+	 * where a run left it, `step` hits, breaks and burns it after the rest of
+	 * the step. Absent or null (space, `?breakables=off`): nothing breaks.
+	 */
+	readonly street?: {
+		readonly stand: (street: Street | undefined, clock: number) => void;
+		readonly step: (was: Run, step: RunStep, rules: RunRules) => RunStep;
+	} | null;
 }
 
 export interface Run {
@@ -1118,6 +1131,12 @@ export interface Run {
 	 * doll. Each once (`pickedUp`). Absent: none yet.
 	 */
 	readonly collected?: readonly string[];
+	/**
+	 * What the street's cars, poles, trees and crates have been through (#2425,
+	 * core/city/street), by prop id. Absent before a run's first step in a
+	 * city, and wherever nothing breaks: every prop whole.
+	 */
+	readonly street?: Street;
 }
 
 /**
@@ -1213,6 +1232,8 @@ export interface RunStep {
 		readonly shots: readonly Shot[];
 		/** Where this step's rounds left the gun's line (#810: the cars on it take them). Absent: none fired. */
 		readonly from?: Vec3;
+		/** The muzzle they left (#2425), where that is not `from`: Guardian's and Battloid's line starts at the seat's eye. */
+		readonly muzzle?: Vec3;
 		readonly events: readonly HitEvent[];
 		/** Where a shielded foe's hull took rounds this step (#796): small explosions on its body. */
 		readonly hull?: readonly Vec3[];
@@ -1438,6 +1459,8 @@ export interface RunStep {
 	 * where, for the chime, the burst and the pickup word. Absent: none.
 	 */
 	readonly collected?: readonly PickedUp[];
+	/** What the street's breakables did this step (#2425, core/city/street); absent for nothing. */
+	readonly street?: StreetStep;
 }
 
 /** A pickup taken this step (#2425): its id, its kind and where it was. */
@@ -1519,6 +1542,8 @@ export function createRun(
 	entrySpeed = 0,
 	draw = 0
 ): Run {
+	// Every prop of the city standing again (#2425).
+	rules.street?.stand(undefined, 0);
 	// The run's own draws (#1980), in the page's order: its raid's seed, then its supplies.
 	let drawn = draw;
 	// `'chase'` (#392, the test start) is the arrival already over: level in the
@@ -1722,6 +1747,13 @@ const onRails = (run: Run) => run.intro !== null && run.intro.phase !== 'flight'
 /** Flight and collision freeze with the run, so a craft on the hull cannot shake through the ending. */
 export const flying = (mission: MissionState) => mission.phase !== 'ended';
 const breachOpen = (mission: MissionState) => mission.phase === 'entry' || mission.opened;
+/** What the craft collides with this step: the hull, and the wreckage blown out of it (#2456). */
+function hullNow(mission: MissionState, rules: RunRules): Graze {
+	const { openedMs } = mission;
+	const hull = breachOpen(mission) ? rules.hull.open : rules.hull.sealed;
+	if (!rules.wreck || openedMs === null) return hull;
+	return withWreck(hull, openedMs + STEP_MS, rules.graze);
+}
 
 /**
  * Which of the player's samples the next `stepRun` reads (#835): the stick
@@ -1754,9 +1786,13 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	// steps: the clock, the waves and every foe wait, and no input is read.
 	if (run.card && cardHolds(run.card))
 		return { run: { ...run, card: stepRunCard(run.card) }, contact: null, hit: null, held: 'card' };
+	// The city as this run left it (#2425): the boxes gone from it, the posts down.
+	rules.street?.stand(run.street, run.clock);
 	const step = stepped(run, input, rules);
 	// What the pilot walked into or a hand closed on (#2425), on every path the step took.
-	return step.over ? step : pickedUp(step, rules);
+	const picked = step.over ? step : pickedUp(step, rules);
+	// Everything that hit the street this step has happened: it breaks (#2425).
+	return rules.street ? rules.street.step(run, picked, rules) : picked;
 }
 
 /** The step, all but its pickups (`stepRun`). */
@@ -6225,8 +6261,7 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 						STEP_MS,
 						guardian.tuning,
 						{
-							graze:
-								guardian.space && breachOpen(run.mission) ? rules.hull.open : rules.hull.sealed,
+							graze: guardian.space ? hullNow(run.mission, rules) : rules.hull.sealed,
 							grazeRadius: rules.graze.radius,
 							ground: guardian.ground,
 							minSpeed: rules.flight.minSpeed,
@@ -6373,7 +6408,7 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 		// Scripted, through the middle of the opening: no hull to collide with.
 		({ autopilot, craft } = stepAutopilot(autopilot, craft, STEP_MS, pilot));
 	} else if (live) {
-		const collide = breachOpen(run.mission) ? rules.hull.open : rules.hull.sealed;
+		const collide = hullNow(run.mission, rules);
 		let moved = rules.fly(craft, intent, STEP_MS);
 		// Just off its wheels (#2279): the speed builds on at the roll's pace, no surge.
 		if (run.climbOut) ({ craft: moved, climbing } = climbOut(craft, moved, intent.boost, STEP_MS));

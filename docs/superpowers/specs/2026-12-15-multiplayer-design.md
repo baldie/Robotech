@@ -798,12 +798,12 @@ Two windows, not two tabs, and one pilot at a time. The review proposed "two tab
 2. Hidden state into the run: the supply seed's position, the missile pool as a value (if 1a's prediction work has not already done it), the alarm list.
 3. Breakables, glass, ruins **and the protoculture pickups** into core, stepped on the tick; the `through`, `fell` and `collect` acts removed. The golden is re-pinned once here, on purpose, with a reviewer comparing before and after in shots.
    - *Deferred here by the #1942 audit* (SIM-5, SIM-6 / PRS-8, PRS-6, PRS-7, PRS-9, ECO-8 / ECO-9 / NET-7):
-     - The step's calls back into the page: `CityBuilt.clearHatch` and `carCondition` (`cityRules.ts:373, 421`).
+     - The step's calls back into the page: `CityBuilt.clearHatch` and `carCondition` (`cityRules.ts:373, 421`). *Done with the breakables (#2425).*
      - The ruin kit keeps floor shells only for the one pilot's feet (`ruinView.fall`, `ruins.step(ms, feet)`).
      - The glass causes decided on the page: the burner, the contact slam, stomps, foe landings and the foe pulse (`main.ts breakGlass`).
-     - Tree, A/C and car rays start at the drawn muzzle (`muzzleOf`) instead of `step.gun.from`.
+     - Tree, A/C and car rays start at the drawn muzzle (`muzzleOf`) instead of `step.gun.from`. *Done with the breakables (#2425), from core's own muzzle, `step.gun.muzzle`: `from` is the seat's eye for a walker, metres behind the gun.*
      - `worldStepMs`: a page copy of the MIA freeze, gated by a view switch (its rule is phase 5's too).
-     - The `reach.windows` and `reach.targets` closures read the pickup kit's `collected` set, and `dollShown` does not filter `taken`.
+     - The `reach.windows` and `reach.targets` closures read the pickup kit's `collected` set, and `dollShown` does not filter `taken`. *Done with the pickups (#2469).*
 4. Time: hit-stop and MIA slow motion made screen-only, as call 8 decided (#1553 B). The single-player change lands first, on its own (#1604).
    - *Deferred here by the #1942 audit* (SIM-11 / PRS-10): the biome card (#1756) holds the run's steps on the page (`cardHolds`, skipping `netClient.step`, `main.ts:3507`). It must become screen-only or per player, as #1604 did for hit-stop and MIA.
 5. `Run` to `World`: players by id, machines as records, stable foe ids. Single player is one player.

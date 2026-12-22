@@ -135,7 +135,8 @@ export function createIntroOverlay(
 			armed = true;
 		},
 		pollPads(pads) {
-			if (pad.pressed(pads)) launch();
+			// Polled first, dialog or not, so a button held as it closes is not a fresh press (#2509).
+			if (pad.pressed(pads) && !document.querySelector('dialog[open]')) launch();
 		},
 		consume() {
 			const was = pressed;

@@ -115,9 +115,10 @@ export const GLASS = {
 	 * damaged cars’ smoke (#1497) 96 more, and the buildings' damage stages
 	 * (#1632) 192 more, and 26 on low power, the smoke and fire inside a
 	 * hurt building (#1709) 128 more, and 48 on low power, and the last leg's
-	 * soot streaks (#1710) 28 more, and 12 on low power.
+	 * soot streaks (#1710) 28 more, and 12 on low power, and the dust
+	 * from an underground ceiling (#2460) 48 more, and 20 on low power.
 	 */
-	glitter: { desktop: 404, lowPower: 914 },
+	glitter: { desktop: 356, lowPower: 894 },
 	/** Of the shards that land, how many leave a flake. */
 	glitterShare: 0.75,
 	/** m/s². The city's own gravity is the fighter's; glass falls as glass does. */

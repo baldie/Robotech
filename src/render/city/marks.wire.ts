@@ -270,7 +270,7 @@ export function wireCityMarks(deps: CityMarksWireDeps) {
 		const muzzle = fired.length ? deps.muzzle(step.run) : null;
 		if (muzzle)
 			fired.forEach((s, i) => {
-				if (s.lands === 'world' && landed[i] === s)
+				if (s.lands === 'world' && !s.tree && landed[i] === s)
 					shots.push({ from: muzzle, to: s.to, travelMs: s.travelMs });
 			});
 		for (const s of step.intruderFire?.shots ?? [])

@@ -147,6 +147,8 @@ export interface GameScene {
 	deckStrobes(phase: IntroPhase | null, phaseMs: number): void;
 	/** The breach blown open or shut (#1023): the space dressing's torn hull shows with the hole. */
 	spaceDressBreach(open: boolean): void;
+	/** The wreckage out of the breach (#2456), by the sim's milliseconds since the hull blew; null before. */
+	spaceWreckage(sinceMs: number | null): void;
 	/** Tips the backdrop battle up about +z (#1013, core/city/skyBattle): the city raises it over its roofs. */
 	tiltBattle(radians: number): void;
 	/**
@@ -353,7 +355,7 @@ export async function createScene(
 	// Prometheus runway guide strobes (#2142, standard since #2250): space-only, hidden in city.
 	const deckStrobesView =
 		biome !== 'city' ? createDeckStrobes(scene, prefersReducedMotion()) : null;
-	// The chase dressed with EH98 kit pieces (#1023, Options > Experimental, off by default): space-only.
+	// The breach's torn hull and wreckage (#1023, #2456), and the deck stores try-out: space-only.
 	const spaceDress =
 		biome !== 'city' ? createSpaceDressView(scene, pickSpaceDress(search), { lowPower }) : null;
 	// The city is inside the ship: its hull is all around, never in view, so the
@@ -647,6 +649,9 @@ export async function createScene(
 		},
 		spaceDressBreach(open) {
 			spaceDress?.breachOpen(open);
+		},
+		spaceWreckage(sinceMs) {
+			spaceDress?.wreckage(sinceMs);
 		},
 		get craftShown() {
 			return craftFade.shown;

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	BREAKABLES,
 	Breakables,
+	BreakMotion,
 	CAR_WRECK,
 	crumple,
 	breakKindOf,
@@ -111,10 +112,12 @@ describe('broken stays broken', () => {
 		expect(first).toBeGreaterThan(0);
 		expect(b.hit('stomp', FOOT, 5000)).toBe(0);
 		const items = new Set<ItemRef>();
-		for (let t = 0; t < 4000; t += 16) for (const i of b.moving(t)) items.add(i);
+		const drawn = new BreakMotion(b.placements);
+		drawn.see(b.state.down);
+		for (let t = 0; t < 4000; t += 16) for (const i of drawn.moving(t)) items.add(i);
 		expect(items.size).toBeGreaterThan(0);
 		// Nothing moves any more, and nothing is mended.
-		expect(b.moving(5000).size).toBe(0);
+		expect(drawn.moving(5000).size).toBe(0);
 		expect(b.count).toBe(first);
 		b.reset();
 		expect(b.count).toBe(0);
@@ -124,10 +127,12 @@ describe('broken stays broken', () => {
 	it('has an item come up one frame after its last prop comes to rest, then never', () => {
 		const b = new Breakables([at('rivercars/classic', 0, 0)], { lowPower: false });
 		b.hit('stomp', { x: 0, y: 0, z: 1 }, 0);
-		expect(b.moving(0).size).toBeLessThanOrEqual(1);
-		expect(b.moving(100).has('rivercars/classic')).toBe(true);
-		expect(b.moving(3000).has('rivercars/classic')).toBe(true);
-		expect(b.moving(3016).size).toBe(0);
+		const drawn = new BreakMotion(b.placements);
+		drawn.see(b.state.down);
+		expect(drawn.moving(0).size).toBeLessThanOrEqual(1);
+		expect(drawn.moving(100).has('rivercars/classic')).toBe(true);
+		expect(drawn.moving(3000).has('rivercars/classic')).toBe(true);
+		expect(drawn.moving(3016).size).toBe(0);
 	});
 });
 
@@ -481,10 +486,12 @@ describe('shot trees (#480)', () => {
 		const trees = grove();
 		const b = new Breakables(trees, { lowPower: false });
 		for (let i = 0; i < 20; i++) b.shoot(gun, { x: 0, y: 4, z: 30 }, 0, 40);
-		expect(b.ignited(10)).toEqual([]);
-		const lit = b.ignited(40);
+		const drawn = new BreakMotion(trees);
+		drawn.see(b.state.down);
+		expect(drawn.ignited(10)).toEqual([]);
+		const lit = drawn.ignited(40);
 		expect(lit.map((l) => l.placement)).toEqual([trees[0]]);
-		expect(b.ignited(5000)).toEqual([]);
+		expect(drawn.ignited(5000)).toEqual([]);
 		expect([...b.burning()].map(([p]) => p)).toEqual([trees[0]]);
 	});
 
@@ -517,7 +524,7 @@ describe('shot trees (#480)', () => {
 		expect(b.shoot(gun, { x: 0, y: 4, z: 100 }, 0)).toBeNull();
 		b.hit('missile', { x: 0, y: 2, z: 38 }, 0);
 		expect(b.stateOf(trees[1]!)?.burning).toBe(false);
-		expect(b.ignited(100)).toEqual([]);
+		expect([...b.burning()]).toEqual([]);
 	});
 
 	it('forgets wounds and fires on a new run', () => {
