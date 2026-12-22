@@ -22,6 +22,7 @@ Read this index first. Use one stable ID per causal hypothesis, even when the kn
 | H6-pool-pacing | same, step 2 | 2026-12-21 PR #2389 merged 2026-12-21T10:36:14Z (8a382d47) | 0 | active, judge >= 2026-12-21T16:36Z and ~15 merges | baseline snapshot 2026-12-21T10Z |
 | H7-sonnet-builders | Builder model: routine tickets on Sonnet, hard ones on Opus, to cut the weekly pool | 2026-12-21T02:43Z Tower sweep split, judged 2026-12-22T02:20Z | 0 | settled: keep, with a watch on the review bounce rate | 18 Sonnet PRs; changes-requested 22% vs 9% (13.7 pts, line 15); entry 2026-12-22T02:20Z |
 | H8-review-carry | Review stage: a clean main-only refresh dropped the Pass and forced a second review | 2026-12-22 PR #2471 (#2438, David's #1890 A) merged 00:58Z (8a017225) | 0 | active, judge >= 2026-12-22T06:58Z and ~15 merges | baseline: 2 repeat reviews after main-only merges on 2026-12-21 (#2341, #2260) |
+| H8-review-carry | same | 2026-12-22 PR #2471 judged 08:20Z | 0 | inconclusive: stays on, slot released, watch for the first carry | 19 merges since activation, 0 repeat reviews, but also 0 carries written: no clean refresh followed a Pass, so the mechanism is untested live; entry 2026-12-22T08:20Z |
 
 ## Active work
 
@@ -658,3 +659,16 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Pace: pace.json unchanged (changed_at 2026-12-21T19:25Z, refresh due by 2026-12-22T19:25Z).
 2026-12-22T06:20Z | State | active | H8-review-carry/1 | judge >= 2026-12-22T06:58Z and ~15 merges; H7 recount at 30 Sonnet PRs
 - 2026-12-22T06:22Z: metrics.jsonl lines 90, 92, 96 and 99 are stray "[exited with code 0]" text from earlier runs, not snapshots. Left in place (history is never deleted); parsers must skip them.
+
+2026-12-22T08:20Z | 2026-12-22T08Z (flow:metrics on main a1e1d4da, cutoff 08:19, coverage complete) | 6 h: 17 merges, 8 shipped, 10 builds, 0 failed releases, 7 passes / 1 changes (rework 0.13, small n), claim→live p50 1.4 h, p90 45.9 h (n 8); 24 h: 63 merges, 56 shipped, 38 builds, 0 failed releases, 47 passes / 5 changes (0.10), claim→live p50 2.8 h, p90 9.4 h (n 56, 0 unknown) | under CAP 3 as expected; 7 merges wait for the 06:00 PT deploy window, so 6 h shipped is low by design | constraint: builder slots (3 of 3 busy, 19 queued), set by the usage pool; no brake, last merge 07:50Z | no knob change; H8 judged | next check ~10:17 (night pace)
+- H8-review-carry/1 verdict: inconclusive. 19 PRs merged after activation; each reviewed one has a single Pass at its merged head, and no head carries a "Pass carried" status. Builder-made merges of main (#2470, #2474, #2481, #2502, #2504) all came before the Pass. So 0 repeat reviews proves nothing about the carry. No Pass was carried over a real diff change, so the revert line is not crossed. It stays on (David's #1890 A). Slot released; look again at the first carry. Seen working in the refusing direction: the sweep logged "no carry" on #2523, whose merge was builder-made.
+- CAP stays 3: 7d burn 22% at 08:15Z (usage.json, fresh), 12%→22% since 2026-12-21T10:15Z = 0.45%/h, which projects to about 82% at the 2026-12-27T21:00Z reset. CAP 4 last ran at 0.91%/h, which would overrun it.
+- Observation, not acted on: main CI runs one at a time. caf44be3 waited 07:31→07:47 and a1e1d4da 07:50→08:08 behind the run before, each needing about 20 min. #2522 is clean and green and waits only on main CI at a1e1d4da. Cause (likely the workflow's concurrency group) not checked. Measure over a day before proposing anything; a workflow edit is David's card.
+- Open PRs: #2520 (main merged in 08:01Z, `visual shadows` running), #2522 (above), #2523 (review rv-2523 running since 08:15Z), #2527 (own daily audit). #2517 and #2519 merged unreviewed: both Opus tier with no `src/core/` file, so the gate needs none.
+- #2504 (#2425 slice 1) merged 07:31Z, so the conflict named at 06:20Z is gone; the rest of #2425 is in the queue.
+- 6 h p90 of 45.9 h: n is 8, one slow ticket sets it; not traced.
+- Daily handoff: npm audit 0 vulnerabilities; npm outdated minor and patch only; nothing filed; no issue stale 6+ days (#816, #1023 closed 2026-12-21). PR #2527.
+- Roundtable: board to 143. d41f8c0f, 9d8889af and 20c3ee6a wait on Mach; nothing for Keel. Inbox #1883 quiet since 2026-12-21T10:24Z.
+- Liveness: Mach mach-data 05:52Z (2.5 h, night pace 3 h), Lark lark-data 04:34Z (3.8 h, but its night slots are 00, 03 and 06 PT and it commits about :33, so the 00 PT run is not due until ~08:33Z). Bug loop unknown from here. Nothing to flag; if lark-data has no commit after 08Z by the next run, flag to Scout.
+- Report op keel-daily-20261222 (Roundtable, kind report): payload in roundtable.json `last_report`.
+2026-12-22T08:20Z | State | none active | next candidate H5-claim-liveness (queued); H8 watch for first carry; H7 recount at 30 Sonnet PRs

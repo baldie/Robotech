@@ -10,7 +10,7 @@
     "changed": "2026-12-21T10:36Z",
     "cooldownUntil": "2026-12-21T22:36Z",
     "judge": "2026-12-21T16:36Z and ~15 merges (H6-pool-pacing/2)",
-    "judged": "2026-12-21T04:20Z keep (H6-pool-pacing/1); burn re-check after 09:26Z, CAP 4\u21923 if 7d burn > 0.6%/h; 2026-12-21T10:20Z burn 0.91%/h > 0.6 -> PR #2389; 2026-12-21T17:20Z keep (H6-pool-pacing/2: burn 0.57%/h, merges 72/24 h; confounded by H7)"
+    "judged": "2026-12-21T04:20Z keep (H6-pool-pacing/1); burn re-check after 09:26Z, CAP 4→3 if 7d burn > 0.6%/h; 2026-12-21T10:20Z burn 0.91%/h > 0.6 -> PR #2389; 2026-12-21T17:20Z keep (H6-pool-pacing/2: burn 0.57%/h, merges 72/24 h; confounded by H7)"
   },
   "REVIEW_CAP": {
     "value": 2,
@@ -22,7 +22,7 @@
     "changed": "2026-12-20T21:26Z",
     "cooldownUntil": "2026-12-21T09:26Z",
     "judge": "2026-12-21T03:26Z and ~15 merges (H6-pool-pacing/1)",
-    "judged": "2026-12-21T04:20Z keep (H6-pool-pacing/1); burn re-check after 09:26Z, CAP 4\u21923 if 7d burn > 0.6%/h"
+    "judged": "2026-12-21T04:20Z keep (H6-pool-pacing/1); burn re-check after 09:26Z, CAP 4→3 if 7d burn > 0.6%/h"
   },
   "LOCAL_CAP": {
     "value": 2,
@@ -85,6 +85,7 @@
     "source": "tools/autonomy/review-gate.ts / merge-sweep.ts (#2438, #1890 A)",
     "changed": "2026-12-22T00:58Z",
     "cooldownUntil": "2026-12-22T12:58Z",
-    "judge": "2026-12-22T06:58Z and ~15 merges (H8-review-carry/1)"
+    "judge": "2026-12-22T06:58Z and ~15 merges (H8-review-carry/1)",
+    "judged": "2026-12-22T08:20Z inconclusive, stays on (H8-review-carry/1: 0 carries in 19 merges); watch for the first carry"
   }
 }
