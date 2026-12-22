@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { levelAt } from '../../spare/takeoff';
+import { createPoseTrack } from './interp';
 import type { Pose } from './messages';
 import { createRemoteGear, parkedGear } from './remoteGear';
 import { line } from './script.checks';
@@ -87,5 +88,48 @@ describe("another player's gear from their poses (#2501)", () => {
 		const parked = flight({ z: 0 }, 3, 1, { x: 900 }, 60);
 		expect(gear.step(parked[0]!, street)).toEqual(DOWN);
 		expect(gear.step(parked[1]!, street)).toEqual(DOWN);
+	});
+
+	/** Flown at `v` from height `y`, then motionless where the run froze (#2564): its poses go on. */
+	const frozen = (v: { y?: number; z: number }, y: number, seconds = 1): Pose[] => {
+		const flown = flight(v, y, seconds);
+		const end = flown.at(-1)!;
+		return [...flown, ...flight({ z: 0 }, end.y, 3, {}, end.tick + 3, end.z)];
+	};
+	/** As the page draws them: a frame every 2 ticks, so some frames straddle the freeze. */
+	const drawn = (poses: Pose[]): Pose[] => {
+		const track = createPoseTrack();
+		const out: Pose[] = [];
+		for (let tick = 0; tick <= poses.at(-1)!.tick; tick += 2) {
+			for (const p of poses) if (p.tick <= tick) track.push(p);
+			const pose = track.sample((tick * 1000) / 60);
+			if (pose) out.push(pose);
+		}
+		return out;
+	};
+
+	it('frozen in the air, it keeps its gear stowed (#2564)', () => {
+		expect(play(createRemoteGear(), frozen({ z: 140 }, 200))).toEqual(UP);
+		expect(play(createRemoteGear(), drawn(frozen({ z: 140 }, 200)))).toEqual(UP);
+	});
+
+	it('frozen in a fast pass low over the street, it keeps it stowed too (#2564)', () => {
+		expect(play(createRemoteGear(), frozen({ z: 140 }, 30))).toEqual(UP);
+		expect(play(createRemoteGear(), drawn(frozen({ z: 140 }, 30)))).toEqual(UP);
+		expect(play(createRemoteGear(), drawn(frozen({ z: 140 }, 5)))).toEqual(UP);
+	});
+
+	it('frozen while the gear swings out, it stops there, as on its own page (#2564)', () => {
+		// Down through 40 m at 60 m/s: the gear starts out, and has half its swing by the end.
+		const { extension } = play(createRemoteGear(), drawn(frozen({ z: 60, y: -10 }, 48, 1.55)));
+		expect(extension).toBeGreaterThan(0.2);
+		expect(extension).toBeLessThan(0.8);
+	});
+
+	it('first seen already frozen in the air, it is stowed (#2564)', () => {
+		expect(play(createRemoteGear(), flight({ z: 0 }, 200, 2))).toEqual(UP);
+		// Low down too, by its bank: on its wheels it stands level.
+		const banked = { qx: 0, qy: 0, qz: Math.sin(0.2), qw: Math.cos(0.2) };
+		expect(play(createRemoteGear(), flight({ z: 0 }, 25, 2, banked))).toEqual(UP);
 	});
 });

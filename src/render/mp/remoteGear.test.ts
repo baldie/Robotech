@@ -31,6 +31,7 @@ import { line, record } from '../../core/net/mp/script.checks';
 import { seatPose } from '../../core/net/mp/seat';
 import type { Pilot } from '../../core/onfoot/pilot';
 import { createRun, stepRun, type Run, type RunRules } from '../../core/run';
+import { createWaves, WAVES } from '../../core/waves/waves';
 import { BATTLOID_CLIP } from '../transformMarks';
 import { startMpTabs } from './tabs';
 
@@ -124,9 +125,12 @@ type Hands = (tick: number, run: Run) => Partial<InputIntent>;
 async function session(
 	from: Partial<Run>,
 	hands: Hands,
-	out: (tick: number) => boolean = () => false
+	out: (tick: number) => boolean = () => false,
+	/** What befalls the run before its step at `tick`: a death, a victory, End run (#2564). */
+	befalls: (tick: number, run: Run) => Run = (_, r) => r,
+	law: RunRules = rules
 ) {
-	let run: Run = { ...createRun(rules, 'title'), ...from };
+	let run: Run = { ...createRun(law, 'title'), ...from };
 	/** The player's own run after each of their ticks. */
 	const own: Run[] = [];
 	const h = createHarness({
@@ -144,7 +148,7 @@ async function session(
 				boost: false,
 				...hands(tick, run)
 			};
-			run = stepRun(run, { launch: () => false, intent: () => intent }, rules).run;
+			run = stepRun(befalls(tick, run), { launch: () => false, intent: () => intent }, law).run;
 			own.push(run);
 			const p = run.craft.position;
 			const foot = out(tick)
@@ -252,4 +256,35 @@ describe("another player's landing gear on this page's screen (#2501)", () => {
 		// The 20 Hz poses blur when a threshold is crossed by a few frames, never more.
 		expect(off, 'frames whose legs differ from their own').toBeLessThan(12);
 	});
+
+	/** The run ended at tick 120, each way it freezes under the player (core/run `stepped`). */
+	const waves = createWaves();
+	const ends: Record<string, (run: Run) => Run> = {
+		'being shot down': (run) => ({
+			...run,
+			death: {
+				...run.death,
+				mia: { atMs: run.clock, afoot: false, at: run.craft.position, from: null }
+			}
+		}),
+		victory: (run) => ({ ...run, waves: { ...waves, phase: 'won', phaseMs: WAVES.victoryMs } }),
+		'End run': (run) => ({ ...run, waves: { ...waves, quit: true } })
+	};
+	for (const [how, end] of Object.entries(ends))
+		it(`frozen in the air by ${how}: stowed, the doors shut (#2564)`, async () => {
+			const s = await session(
+				at(200, 140),
+				() => ({ throttle: 0.7 }),
+				() => false,
+				(tick, run) => (tick === 120 ? end(run) : run),
+				{ ...rules, waves: WAVES }
+			);
+			s.until(5);
+			const own = s.own.at(-1)!;
+			expect(own.craft.position, 'the run holds still').toEqual(s.own.at(-60)!.craft.position);
+			expect(own.gear, 'its own page').toEqual({ down: false, extension: 0 });
+			const { legs, doors } = s.gear();
+			expect(legs, 'legs drawn in the air').toEqual([false, false]);
+			expect(shut(doors), `doors ${doors}`).toBe(true);
+		});
 });
