@@ -528,7 +528,7 @@ One window, opened by choosing a world on the title (6.1): the name and colour f
 
 ### 7.4 Co-op rules
 
-- **No friendly fire, with one exception: the beacon's Destroid barrage** (David, 2026-12-15, #1618). It hurts any player in its zone, after a fair warning: from the plant to its first round, a siren round the zone, a red ring on the ground, and a HUD alert for anyone inside a building there (`core/beacon/barrage`; never under `warnMs`, 5 s). Its rounds kill any player on foot in their reach (`caughtIn`), and a building it brings down harms everyone under it (`fellHarms`), as a foe's does; the planter is safe on their own roof, which no round lands near. Everything below is about players' own fire.
+- **No friendly fire, with one exception: the beacon's Destroid barrage** (David, 2026-12-15, #1618). It hurts any player in its zone, after a fair warning: from the plant to its first round, a siren round the zone, a red ring on the ground, and a HUD alert for anyone inside a building there (`core/beacon/barrage`; never under `warnMs`, 5 s). Its rounds kill any player on foot in their reach (`caughtIn`) and **also damage a teammate's Veritech caught in the zone, as they do a foe's machine** (David, #1976 A, 2026-12-22), and a building it brings down harms everyone under it (`fellHarms`), as a foe's does; the planter is safe on their own roof, which no round lands near. Everything below is about players' own fire.
 - **No friendly fire.** A player's rounds and missiles are tested against foes and the world only: "shots pass through teammates". The dumbfire's backblast keeps hurting its own firer and nobody else. Blast damage from a player's weapons skips every player but the firer.
 - **The world does not carry friendly fire either.** A building one player brings down harms no other player (the barrage's is the world's, above): today `buildingDownAt` kills whoever is on foot under it (`src/core/worldStep.ts:177-188`), and in a shared world a building a player's fire brings down checks only that player. One a foe brings down is the world's hazard and checks everyone under it, as today. A car a player is driving is theirs, as a Veritech is: other players' rounds and blasts pass through it (`movedStruck` spares only the one `driving` id today, `run.ts:1516-1549`). One driver a car, first in wins; an empty car anyone may shoot or take. Trams and lifts carry anyone at once and belong to nobody, except the U.N. Spacy hangar's lift (#1771): each player has their own copy of every hangar (its door, deck, lights, hall and what is parked there), the lift answers only its owner, and nothing shared (foes, empty cars, debris, crates) rides it or falls into its shaft: to the world its door is solid street. The hangar is sealed both ways: a building falling over the hall or the shaft kills nobody below.
 - **Time is nobody's to stop.** Hit-stop and MIA slow motion never change a shared world's step rate. **Decided (#1553 B): they are screen-only everywhere**, single player included; the single-player change is #1604.
@@ -537,6 +537,8 @@ One window, opened by choosing a world on the title (6.1): the name and colour f
 - **A parked machine is a target**, as today. Foes that destroy it bring that pilot's spare up.
 - **Pickups** go to whoever takes them. Supplies and protoculture are not duplicated per player; the endless mode's wave budget brings more (section 8.3).
 - **The world's single objects** (the cassette, the beacon, the repair kit) have one holder at a time. A held item drops where its holder goes MIA or leaves.
+- **A repair kit mends anyone's Veritech**, not only its holder's own (David, #1976 A, 2026-12-22). Holding the kit is the only condition. Ownership (`canBoard`) is about who may fly a machine, not who may fix it.
+- **After the wave 3 boss nobody chooses in a shared world: the waves go on** (David, #1976 A, #1548). No Victory screen, no "Go for high score" or "Continue" prompt, no client's `endless` or `quit` act can end or fork a shared world. Single player keeps its choice (#1554).
 - **Cutscenes do not take anyone's stick in a shared world.** The raid's wall blast happens live; the Destroid's strike happens live for everyone, warned first and hurting anyone caught in it (#1618, above), but may still frame itself for the player who called it, only if they are safe. The cassette's watching beat is skipped. **No wave cut scenes in multiplayer** (David, 2026-12-15, #1599). (Single player keeps all of them as they are.)
 - **Restart pass never appears in multiplayer** (David, 2026-12-15, #1597).
 - **MIA** is per player: section 8.2.
@@ -816,12 +818,12 @@ Two windows, not two tabs, and one pilot at a time. The review proposed "two tab
      - `holdTrams` is called once per world tick with every body, not inside one pilot's step. (The audit's table files this under item 7, `stepWorld`; it lands with whichever of 5 and 7 comes first.) *Done (#2427).*
      - Delete the page's `seekingSpare` flag in favour of the player's record. *Done (#2427).*
      - The player id comes from the phase-2 reconnect token, never the room's `SeatId` (a connection). *Done (#2427, `playerIdOf`); the first hosted room that steps a seat (4b) is the first to use it.*
-6. Events as one typed list with `who` and `at`; the page's local feedback keyed on its own id.
+6. Events as one typed list with `who` and `at`; the page's local feedback keyed on its own id. *Done (#2428, `core/players/events`): `stepEvents` tells a player's step as one list, and the server sends that; `TOLD` there says whose each field of a `RunStep` is, and a new field does not compile until it is listed. The page answers `heardBy(me)`: its own player's events, the world's and every foe's. A teammate's reach the page in the list and are not answered yet: drawing them comes with the view (4b) and the fights (5).*
    - *Deferred here by the #1942 audit* (CMB-4 / CMB-9, PRS-4 / PRS-5):
-     - `Hit.by` and a last hitter on the foe record, for kill credit (`Hit.shooter` is only a position today).
-     - The three direct `pilotKilled` calls (`worldStep.buildingDownAt` and run.ts's on-foot paths) go through `applyHit`.
-     - The effects the page derives by diffing two runs (`catapultFired`, `doorsShut`, `controlHandedOver`, `formChanged`, `tookOff`, `alarmDue`, `maxGains`) key on the local player's id.
-     - The raid tear is a `newHole` flag, not an object-identity compare.
+     - `Hit.by` and a last hitter on the foe record, for kill credit (`Hit.shooter` is only a position today). *Done (#2428): `Lead.hitBy`, told on the foe's `down` event (`by`). A thrown foe, a hurled car and a planted beacon remember whose they are, so a blow that lands in another player's step is still theirs.*
+     - The three direct `pilotKilled` calls (`worldStep.buildingDownAt` and run.ts's on-foot paths) go through `applyHit`. *Done (#2428).*
+     - The effects the page derives by diffing two runs (`catapultFired`, `doorsShut`, `controlHandedOver`, `formChanged`, `tookOff`, `alarmDue`, `maxGains`) key on the local player's id. *Done (#2428): core tells them (`Facts`), `breachTorn` too.*
+     - The raid tear is a `newHole` flag, not an object-identity compare. *Done (#2428). For 4b: `render/arrival` `holes()` still keeps a hole's meshes by object identity, so a run copied over a socket would rebuild them on every snapshot.*
 7. `stepWorld` over a map of inputs; `stepPlayer` split out for prediction; `stepReads` per player.
    - *Deferred here by the #1942 audit* (SIM-7 / SIM-8): the `clear` message is per seat; today it drops every seat's presses.
 8. The rest of #835's list that this needs: tap and hold timers, and **the lift's ride in `footStage`** (the source of `warp`, `ride` and `taken`), into the step. `footSteer` is only the test hook and moves with it.
@@ -873,20 +875,21 @@ Two windows, not two tabs, and one pilot at a time. The review proposed "two tab
 - The route lead's pacing reads `run.craft` (`stepLead`): a sixth "player" input beside `quarryOf`.
 - Split `run.noise` into a per-player racket and one world list, with `who` on player noises.
 - `AlertEvent` and `LockEvent` carry a target player id.
-- One barrage-harm path. `beacon/barrage` `caughtIn` and `fellHarms` have no caller, and the live path also drains machines. **Open question for David, not decided:** section 7.4 says the barrage hurts players "on foot"; whether it should also drain machines is his call.
+- One barrage-harm path. `beacon/barrage` `caughtIn` and `fellHarms` have no caller, and the live path also drains machines. **Decided (#1976 A): the barrage also damages a teammate's Veritech in its zone**, so the live path's machine drain stays and is kept for players too; the single path covers people on foot and every Veritech, with the same warning (section 7.4).
 - The punch-in window cut holds nobody (today it freezes the whole world, `run.ts:1581`).
 - Ready is per player (already written on #1688).
 - The MIA gates in `advanceWaves`, `countdownLeft`, `endlessRun` and `quitRun` read one `death.mia`; each becomes a per-player or all-players rule.
 - A held seat's machines cannot be targeted, and a freed seat removes them.
 - At most one live machine per owner: an MIA return takes the waiting machine (#1774).
 - The spare bay seed (`spare.seed ^ clock`) gets a player term.
-- **Open:** who chooses at a shared Victory (today `endless` and `quit` come from any one client).
+- **Decided (#1976 A): nobody chooses at a shared Victory; the waves go on** (#1548). In a shared world the wave 3 boss's fall leads straight to wave 4 from the endless generator, and `endless` and `quit` from a client are ignored there. Single player keeps its choice.
 - Ship-hit ambience (the SDF-1 hull hits, on `Math.random` and the page clock today) comes from the world's seed and clock.
-- **Open:** whose machine a repair kit may fix.
+- **Decided (#1976 A): a player may use their repair kit on anyone's Veritech**, not only their own.
 
 **Tests, written first**
 - Units: `quarriesOf` (on foot, parked, arriving and MIA players); target choice as a table (seen over heard, near over far, the commit bonus, the switch on being hit, the cap of four alerts, the squad spread); with one player every choice equals today's (golden); landing and bay placement avoid all players.
 - Units: **a player's round passes through a teammate and hits the foe behind**; a player's blast harms no teammate; a backblast harms only its firer; a foe's round hits whichever player it reaches; **players bump softly outside U.N. Spacy grounds with no damage and pass through on them; nobody can be pinned in a doorway** (#1788, `core/net/mp/bump.test.ts`); **a building one player fells harms no other player on foot under it**, and one a foe fells harms whoever is under it; **a teammate's rounds pass through a car another player is driving**; a second player cannot take a car that has a driver.
+- Units: **the barrage damages a teammate's Veritech in its zone**; **a kit repairs another player's Veritech**; **the wave 3 boss's fall in a shared world starts wave 4 with no choice, and a client's `endless` or `quit` changes nothing there**.
 - Units: MIA holds one player and not the world; the return through the doors; a held item drops at MIA and on leaving; a pickup taken by one is gone for all.
 - Two-client loopback: both see the same foe go down at the same tick, credited to the same player; a foe switches target between two scripted players as the table says.
 - Simulated transport: a kill under 300 ms and jitter is counted once; a player who drops mid-fight is no longer a target after the hold; **a held seat is not a target and cannot be hit**; an arriving craft cannot be hit until its handover ends.

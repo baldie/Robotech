@@ -28,13 +28,11 @@ import {
 } from '../run';
 import { untouched, type Hangar } from '../spare/spare';
 import { fingerprint } from '../world/fingerprint';
+import { stepEvents, type WorldEvent } from './events';
+import { SOLO, type PlayerId } from './id';
 
-/** A player for good: from the reconnect token (`playerIdOf`), never the room's seat, a connection. */
-export type PlayerId = string;
+export { SOLO, type PlayerId };
 export type MachineId = number;
-
-/** The one player of a single-player world. */
-export const SOLO: PlayerId = 'solo';
 
 type Owner =
 	/** One for everybody. */
@@ -113,7 +111,8 @@ export const OWNER = {
 	meters: 'machine',
 	death: 'split',
 	hangar: 'split',
-	others: 'view'
+	others: 'view',
+	you: 'view'
 } as const satisfies { readonly [K in keyof Required<Run>]: Owner };
 
 type Owned<O extends Owner> = {
@@ -357,7 +356,9 @@ export function seatOf(world: World, id: PlayerId): Run {
 						...(spare ? { untouched: m.reservedFor !== null } : {}),
 						...(m.deck === undefined ? {} : { deck: m.deck })
 					},
-		...(others ? { others } : {})
+		...(others ? { others } : {}),
+		// A player alone is nobody by name: their run is as it always was.
+		...(id === SOLO ? {} : { you: id })
 	};
 }
 
@@ -381,15 +382,16 @@ export function withSeat(world: World, id: PlayerId, run: Run): World {
 	};
 }
 
-/** One step for `id`, and the world after it. `stepWorld`, all of them on one tick, is item 7. */
+/** One step for `id`, the world after it, and what happened (`stepEvents`). `stepWorld`, all of them on one tick, is item 7. */
 export function stepSeat(
 	world: World,
 	id: PlayerId,
 	input: RunInput,
 	rules: RunRules
-): { readonly world: World; readonly step: RunStep } {
-	const step = stepRun(seatOf(world, id), input, rules);
-	return { world: withSeat(world, id, step.run), step };
+): { readonly world: World; readonly step: RunStep; readonly events: readonly WorldEvent[] } {
+	const was = seatOf(world, id);
+	const step = stepRun(was, input, rules);
+	return { world: withSeat(world, id, step.run), step, events: stepEvents(id, was, step, rules) };
 }
 
 /**

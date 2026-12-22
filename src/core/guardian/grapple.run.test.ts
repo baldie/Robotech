@@ -253,6 +253,15 @@ describe('Battloid grapple, slice 2 part 2 (#2355)', () => {
 		expect(out.run.lead!.health.left).toBeCloseTo(out.run.lead!.health.max * (1 - t.slam.wall), 3);
 	});
 
+	it('the slam is the thrower’s, and so is the foe it bowls over (#2428)', () => {
+		const { run, r, at } = standoff('tactical', 'grunt');
+		const two = { ...skittle(run, at, 20), you: 'ada' };
+		const out = go(two, player({ g: mash(6) }), 120, r);
+		expect(out.steps.flatMap((s) => s.slammed ?? []).some((s) => s.bowled)).toBe(true);
+		expect(out.run.lead!.hitBy).toBe('ada');
+		expect(out.run.waves!.escorts[0]!.hitBy).toBe('ada');
+	});
+
 	it('out in the open, the slam is on no building', () => {
 		const { run, r } = standoff('tactical', 'grunt');
 		const out = go(run, player({ g: mash(6) }), 120, r);

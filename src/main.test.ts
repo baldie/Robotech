@@ -122,10 +122,8 @@ describe('touch flight (#76)', () => {
 	});
 
 	it('centres tilt when control is handed over, and when the menu resumes (#182)', () => {
-		// The handover itself is controlHandedOver's test (core/run.test.ts).
-		expect(source).toMatch(
-			/if \(controlHandedOver\(run, step\.run\)\) \{[^}]*input\.recentre\(\);[^}]*\}/
-		);
+		// The handover itself is controlHandedOver's test (core/run.test.ts), told as `controls` (core/players/events).
+		expect(source).toMatch(/if \(step\.controls\) \{[^}]*input\.recentre\(\);[^}]*\}/);
 		expect(source).toMatch(/onClose\(\) \{[^}]*input\.recentre\(\);[^}]*\}/);
 	});
 
@@ -133,6 +131,20 @@ describe('touch flight (#76)', () => {
 		expect(source).toContain(
 			'onPrefs: applyPrefs(input, (saved) => savePrefs(browserStore(), saved))'
 		);
+	});
+});
+
+describe('one list of events (#2428)', () => {
+	it('works nothing out by comparing two runs: core tells it, with whose it is', () => {
+		const diffs =
+			/\b(catapultFired|doorsShut|controlHandedOver|formChanged|tookOff|alarmDue|breachTorn|maxGains)\(/g;
+		// The breach's sound shares its name with the predicate.
+		const calls = [...source.matchAll(diffs)].filter(
+			(m) => source.slice(m.index - 5, m.index) !== 'film.'
+		);
+		expect(calls.map((m) => m[1])).toEqual([]);
+		// The raid's tear is the step's word, not two holes compared by identity.
+		expect(source).toContain('step.waves.newHole');
 	});
 });
 

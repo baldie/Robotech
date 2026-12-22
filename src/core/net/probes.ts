@@ -12,12 +12,12 @@
  */
 import { CASSETTE, transfix } from '../cassette/cassette';
 import { strikeShield } from '../collision/shield';
-import { hullMax, hullStruck, pilotKilled } from '../death/death';
+import { hullMax, hullStruck } from '../death/death';
 import { bodyAt, capsOf } from '../playerMode';
 import type { Lead } from '../guide/lead';
 import { rotateVector, scale, sub, type Vec3 } from '../math';
 import { lookRotation } from '../mission/sequencer';
-import { deathTuningOf, type Run, type RunRules } from '../run';
+import { applyHit, deathTuningOf, type Run, type RunRules } from '../run';
 
 /** `hits` full hits on the player's shield, from dead ahead (#796's card). */
 export function shieldProbe(run: Run, rules: RunRules, hits: number): Run {
@@ -86,10 +86,11 @@ export function killShot(run: Run, rules: RunRules, from: Vec3): Run {
 	if (!rules.death || run.death.mia) return run;
 	const body = bodyAt(run);
 	const at = { x: body.x + from.x, y: body.y + from.y, z: body.z + from.z };
+	if (capsOf(run).damage === 'one-hit')
+		return applyHit(run, { victim: { kind: 'pilot' }, damage: 1, through: true, source: at }, rules)
+			.run;
 	let dead = run.death;
-	if (capsOf(run).damage === 'one-hit') dead = pilotKilled(dead, run.clock, body, at);
-	else
-		for (let i = 0, plated = deathTuningOf(run, rules)!; i < hullMax(run.death, plated); i++)
-			dead = hullStruck(dead, run.clock + i * 1e4, body, plated, at);
+	for (let i = 0, plated = deathTuningOf(run, rules)!; i < hullMax(run.death, plated); i++)
+		dead = hullStruck(dead, run.clock + i * 1e4, body, plated, at);
 	return { ...run, death: dead.mia ? { ...dead, mia: { ...dead.mia, atMs: run.clock } } : dead };
 }

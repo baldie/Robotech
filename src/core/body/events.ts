@@ -12,6 +12,7 @@
  */
 import type { Awareness } from '../guide/alert';
 import type { Vec3 } from '../math';
+import type { PlayerId } from '../players/id';
 import type { FoeModelId } from '../foes/pods';
 
 /**
@@ -58,6 +59,8 @@ export interface SmokingEvent extends Base {
 /** Its health ran out this step: it is down, where it fell. */
 export interface DownEvent extends Base {
 	readonly kind: 'down';
+	/** Whose kill it is (#2428): the last player to hurt it. Absent: nobody's. */
+	readonly by?: PlayerId;
 }
 
 /** It went up an alert state this step (#449): heard you, or spotted you. */

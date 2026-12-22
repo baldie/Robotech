@@ -26,6 +26,7 @@ import {
 import { allFoes, foeSpots, foeVictim, idOf, slotOf } from '../body/foes';
 import { exposure, bodyTarget, type Occluders } from '../world/occlusion';
 import { DAMAGE, type HitEvent } from '../combat/damage';
+import { SOLO } from '../players/id';
 import {
 	type Run,
 	type RunRules,
@@ -101,7 +102,12 @@ export function useBeacon(step: RunStep, offer: BeaconOffer, rules: RunRules): R
 	if (!post) return step;
 	// Crouched, set down a step ahead on the same roof (#1255); blocked, at the feet.
 	const spot = plantSpot(walker, b.roofs, lyingWorld(run, rules), b.tuning);
-	const plain = plant(run.beacon, pilot, b.roofs, run.clock, post, b.tuning, spot);
+	const down = plant(run.beacon, pilot, b.roofs, run.clock, post, b.tuning, spot);
+	// Whose strike it is (#2428); a player alone is not named, so their beacon is as it was.
+	const plain =
+		run.you && down !== run.beacon && down.planted
+			? { ...down, planted: { ...down.planted, by: run.you } }
+			: down;
 	const cutIn = hatch && b.cut ? withCut(plain, hatch, b.cut.tuning) : plain;
 	// The barrage's warning (#1618): never shorter than its `warnMs` from the plant.
 	const planted = b.warn ? warned(cutIn, b.warn, b.tuning, b.cut?.tuning) : cutIn;
@@ -210,7 +216,8 @@ export function strike(
 					hits: n,
 					damage: DAMAGE.dumbfire,
 					// Its shield flares toward the burst (#1978), never the craft.
-					source: r.to
+					source: r.to,
+					by: b.planted?.by ?? SOLO
 				},
 				runRules
 			);
