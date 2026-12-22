@@ -27,6 +27,12 @@ const KEEPS_ITS_PAINT = (item: ItemRef): boolean => item.startsWith('rivercars/t
 export const LAMP_TAG = -1;
 /** A car's wheel in the shader's `paint` (#1335): gone once the car is wrecked. */
 export const WHEEL_TAG = -2;
+/**
+ * A car's paint that keeps its own colour (#2415): the taxi's yellow body and
+ * every car's accent (the classic's white roof). Untinted, but it glints where
+ * it faces up, as the tinted body does (render/city/propShader CAR_SHINE).
+ */
+export const BARE_TAG = 2;
 
 /**
  * The wheels of a baked car (#1335): a corner per vertex, a triangle every
@@ -77,8 +83,8 @@ const WHEEL_GROUND = 0.03;
 const WHEEL_TOP = 0.9;
 
 /**
- * A River City car's tags (#1044): 1 its body's slot (none on the taxi),
- * LAMP_TAG a lamp (lit: alpha under a half), WHEEL_TAG a wheel (#1335, with
+ * A River City car's tags (#1044): 1 its body's slot (BARE_TAG on the taxi,
+ * which keeps its yellow), BARE_TAG its accent slot (#2415), LAMP_TAG a lamp (lit: alpha under a half), WHEEL_TAG a wheel (#1335, with
  * `positions`), 0 the rest. `count` its vertices.
  */
 function riverTags(
@@ -88,7 +94,12 @@ function riverTags(
 	count: number,
 	positions: ArrayLike<number> | null | undefined
 ): Float32Array {
-	const out = KEEPS_ITS_PAINT(item) ? new Float32Array(count) : slotWeights(uv2, count, ['body']);
+	const body = slotWeights(uv2, count, ['body']);
+	const accent = slotWeights(uv2, count, ['accent']);
+	const keeps = KEEPS_ITS_PAINT(item);
+	const out = new Float32Array(count);
+	for (let i = 0; i < count; i++)
+		out[i] = body[i] ? (keeps ? BARE_TAG : body[i]!) : accent[i] ? BARE_TAG : 0;
 	if (colours)
 		for (let i = 0; i < count; i++) if ((colours[i * 4 + 3] ?? 1) < 0.5) out[i] = LAMP_TAG;
 	if (positions) {

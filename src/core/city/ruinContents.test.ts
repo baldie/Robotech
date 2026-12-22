@@ -74,9 +74,11 @@ describe('a fallen building’s protoculture (#531)', () => {
 		expect(p.loose(first.x + 30, first.z, 40)).toEqual([first]);
 		expect(p.loose(first.x + 50, first.z, 40)).toEqual([]);
 		// Not from under it, nor from a step off.
-		expect(p.step(first.x, first.y - 3, first.z)).toEqual([]);
-		expect(p.step(first.x + 2, first.y, first.z)).toEqual([]);
-		expect(p.step(first.x + 0.5, first.y, first.z).map((q) => q.id)).toEqual([first.id]);
+		expect(p.within(first.x, first.y - 3, first.z)).toEqual([]);
+		expect(p.within(first.x + 2, first.y, first.z)).toEqual([]);
+		expect(p.within(first.x + 0.5, first.y, first.z).map((q) => q.id)).toEqual([first.id]);
+		// Picked up (the run's, #2425, mirrored for the views): gone from the rubble.
+		p.mirror([first.id]);
 		expect(p.collected.has(first.id)).toBe(true);
 		expect(p.loose(first.x, first.z, 40)).toEqual([]);
 		p.reset();
@@ -110,7 +112,7 @@ describe('a fallen building’s protoculture (#531)', () => {
 			expect(thrown!.z).toBeLessThan(f.z1);
 			expect(thrown!.y).toBe(pileTop(terraceBoxes(shape), shape.ground, thrown!.x, thrown!.z));
 			// Taken already: not thrown again.
-			p.take(doll.id);
+			p.mirror([doll.id]);
 			expect(ruinPickups(city, id, p).map((q) => q.id)).not.toContain(doll.id);
 		}
 		// With the dolls off, the same as before: the roll's guess.
