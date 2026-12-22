@@ -65,6 +65,29 @@ export function isLegPart(node: Node, root: Node | null): boolean {
 	return false;
 }
 
+/** The head's pivots, its lasers' with it (#2603): `Bone.Head_…`, `Bone.Head_Lasers_…`. */
+export const HEAD_PART = /Bone\.Head_/;
+
+const live = new WeakSet<AbstractMesh>();
+
+/**
+ * Keeps the head's parts out of every merge (#2603), before the merges are
+ * made: a head that follows the aim moves most frames, and would otherwise
+ * hold the whole upper body to live draws with it.
+ */
+export function keepHeadLive(meshes: readonly AbstractMesh[]): void {
+	for (const m of meshes) {
+		for (let n: Node | null = m; n; n = n.parent) {
+			if (HEAD_PART.test(n.name)) live.add(m);
+		}
+	}
+}
+
+/** Whether `mesh` always draws itself, never through a stand-in (`keepHeadLive`). */
+export function isKeptLive(mesh: AbstractMesh): boolean {
+	return live.has(mesh);
+}
+
 /**
  * Updates `mesh` (and its global sub-meshes) to the local axis-aligned bounds
  * accumulated during a vertex bake (#2230), avoiding `refreshBoundingInfo()`'s

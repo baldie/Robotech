@@ -8,7 +8,7 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Scene } from '@babylonjs/core/scene';
 import { afterEach, describe, expect, it } from 'vitest';
 import { craftStandIns } from './casters';
-import { placeUnder, POSE_SETTLE_FRAMES } from './craftPose';
+import { keepHeadLive, placeUnder, POSE_SETTLE_FRAMES } from './craftPose';
 import { createCraftSnapshot, type CraftSnapshot } from './craftSnapshot';
 
 const HIDDEN = 0x10000000;
@@ -60,6 +60,25 @@ describe('createCraftSnapshot', () => {
 		expect(craftStandIns(scene).has(snap.meshes[0]!)).toBe(true);
 		snap.dispose();
 		expect(craftStandIns(scene).size).toBe(0);
+	});
+
+	it('leaves a head that follows the aim live, and stands in for the rest while it turns (#2603)', () => {
+		const { engine, scene, pivot, root, paint, a, b, lone, frame, settle } = rig();
+		dispose = () => engine.dispose();
+		const neck = new TransformNode('Transform:Bone.Head_178', scene);
+		neck.parent = root;
+		const head = CreateBox('head', { size: 1 }, scene);
+		head.material = paint;
+		head.parent = neck;
+		keepHeadLive([a, b, lone, head]);
+		const snap = ready(createCraftSnapshot(scene, pivot, root, [a, b, lone, head]));
+		settle(POSE_SETTLE_FRAMES + 1);
+		for (let k = 1; k < 4; k++) {
+			neck.rotation.y = k * 0.1;
+			frame();
+			expect(snap.standing).toBe(true);
+			expect(head.layerMask).not.toBe(HIDDEN);
+		}
 	});
 
 	it('stands in once the pose settles across POSE_SETTLE_FRAMES, and avoids sub-step bake thrashing (#2230)', () => {

@@ -493,6 +493,7 @@ import {
 } from './core/city/shipHits';
 import type { ShipHitAudio } from './ui/shipHitAudio';
 import type { LanternView } from './render/city/lanternView';
+import { lookPoint, pickHeadLook } from './render/headLook';
 import type { CarHopView } from './render/city/carHopView';
 import { CAR_HOP, craftHopWeight } from './core/city/carHop';
 import type { ShelfGoodsView } from './render/city/shelfGoodsView';
@@ -3860,6 +3861,23 @@ canvas.focus({ preventScroll: true });
  * Here, the model's turn toward the aim (radians, plus right), eased frame by frame.
  */
 let bodyYaw = 0;
+/** The Battloid's head follows the reticle (#2603, Experimental `?headlook=on`): `view`. */
+const headLookOn = pickHeadLook(search);
+/**
+ * The point under the reticle at `at` (-1..1, y down), in the world (#2603):
+ * down the gun's own line from the street seat, whatever eye is drawing. A pad
+ * shows no reticle, so there it is the line its rounds take.
+ */
+function headTarget(at: { x: number; y: number }): Vec3 | null {
+	if (!guardianCode || !run.mode) return null;
+	const point = input.device === 'gamepad' ? null : screenToAim(at, lens());
+	const line = guardianCode.view.gunAim(run.craft, run.mode.stand, point, run.look ?? 0);
+	const world = rules.occluders ?? rules.roam?.world.occluders ?? null;
+	const hit = world
+		? rayDistance(world, line.origin, line.direction, GUN.range, 'playerRound')
+		: null;
+	return lookPoint(line, hit, GUN.range);
+}
 /** The camera's lens now, as core/gun/aim reads it. */
 function lens(): Lens {
 	const w = engine.getRenderWidth();
@@ -5878,6 +5896,13 @@ engine.runRenderLoop(() => {
 												)
 											}
 										: null,
+						// Its head toward the reticle (#2603); home while the gun is away.
+						look: headLookOn
+							? {
+									target: armed && run.mode.stand >= 1 ? headTarget(reticleAt) : null,
+									dtMs: frozen || paused ? 0 : fxDt
+								}
+							: null,
 						canopy: run.mode.canopy,
 						out: pilotOut,
 						plume: guardianCode.core.footThrust(
@@ -5910,6 +5935,13 @@ engine.runRenderLoop(() => {
 		const fist = game.fist();
 		const said = fist ? `${fist.x.toFixed(1)},${fist.y.toFixed(1)},${fist.z.toFixed(1)}` : '';
 		if ((document.body.dataset['fist'] ?? '') !== said) document.body.dataset['fist'] = said;
+		if (headLookOn) {
+			// Its head's turn (#2603), degrees right and up.
+			const h = game.head();
+			const deg = (r: number) => ((r * 180) / Math.PI).toFixed(0);
+			const turned = h ? `${deg(h.yaw)}:${deg(h.pitch)}` : '';
+			if (document.body.dataset['head'] !== turned) document.body.dataset['head'] = turned;
+		}
 		const hand = run.mode?.reach?.target.hand;
 		const aimed = hand ? `${hand.x.toFixed(1)},${hand.y.toFixed(1)},${hand.z.toFixed(1)}` : '';
 		if ((document.body.dataset['reachHand'] ?? '') !== aimed)

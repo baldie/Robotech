@@ -9,7 +9,7 @@ import '@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent';
 import { ImageProcessingConfiguration } from '@babylonjs/core/Materials/imageProcessingConfiguration';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { Scene } from '@babylonjs/core/scene';
-import { isLegPart } from '../craftPose';
+import { isKeptLive, isLegPart } from '../craftPose';
 import { bakeCube } from '../cube';
 import { cascadesSampled } from './cascadeCull';
 import { createCasterStandIn, type CasterStandIn } from './standIn';
@@ -191,7 +191,7 @@ export function createLighting(
 		},
 		standIn(meshes, root, splitLegs = true) {
 			heroStandIn?.dispose();
-			const body = meshes.filter((m) => !splitLegs || !isLegPart(m, root));
+			const body = meshes.filter((m) => !isKeptLive(m) && (!splitLegs || !isLegPart(m, root)));
 			const legs = splitLegs ? meshes.filter((m) => isLegPart(m, root)) : [];
 			const bodyHeld = addStandIn(body, root);
 			const legsHeld = legs.length >= 2 ? addStandIn(legs, root) : null;
