@@ -33,6 +33,7 @@ import { STOP_WORD, STROKE_HALF } from './stopWord';
 import { CONTACT_DECL, shade, SHADOW_DECL, type ShadeMode } from './shadowShader';
 import { COVER_AT, COVER_DECL, COVER_HAZE } from './cover';
 import { GLINT_GLSL, GLINT_RGB, INK_GLSL } from './sheen';
+import { ROUGH_DECL, ROUGH_READ, ROUGH_SHADE } from './roughness';
 
 /** GLSL float literal. */
 const f = (n: number) => (Number.isInteger(n) ? `${n}.0` : `${n}`);
@@ -489,6 +490,7 @@ ${UNDER_SLANT_GLSL}
 ${SHIP_DIP}
 ${INK_GLSL}
 ${GLINT_GLSL}
+${ROUGH_DECL}
 
 void main() {
 #ifdef HOLE
@@ -540,6 +542,7 @@ void main() {
 	float grain = texture2D(asphalt, vPos.xz / ${f(ASPHALT_FINE)}).r;
 	float wear = texture2D(asphalt, vPos.xz / ${f(ASPHALT_WEAR)} + vec2(0.37, 0.61)).g;
 	float broad = texture2D(asphalt, vPos.xz / ${f(ASPHALT_BROAD)} + vec2(0.71, 0.13)).b;
+${ROUGH_READ}
 
 	// A double-height lobby's two storeys (#633): its own tall panes, not the facade's windows.
 	bool lobbyGlass = wall && tallLobby && !shops && ${lobbyGate()};
@@ -702,6 +705,7 @@ ${
 		color *= lit;`
 }
 	}
+${ROUGH_SHADE}
 #ifdef GLINTS
 	// Glass catches the ceiling's lights in hard steps (#2249), after the bands so a lit step stays lit.
 	color = mix(color, ${GLINT_RGB}, glass * glint);
