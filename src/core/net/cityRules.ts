@@ -96,6 +96,12 @@ export interface CityBuilt {
 	 */
 	readonly street?: StreetSim | null;
 	/**
+	 * The buildings that come down (#2425, core/city/ruinSim), the page's city's
+	 * own: the ones its foot world stands on, whatever query it was built with (a
+	 * join's is not the page's). Absent, the rules make theirs; null, none fall.
+	 */
+	readonly ruins?: RuinSim | null;
+	/**
 	 * The page's protoculture (#361), the one the pilot collects
 	 * (render/city/biome `foot.protoculture`), which reach (#701) reads; null
 	 * with none. Absent, the rules make their own (core/city/simFoot).
@@ -149,8 +155,8 @@ export function buildCityRules(
 	const seeds = supplyIndex(data.supplySeed);
 	// The street's breakables (#2425): cars, poles, trees and crates, stepped with the run.
 	const street = built.street === undefined ? streetOf(sim, search, data.lowPower) : built.street;
-	// The buildings that come down (#454, #2425): the city's own, the page's and a server's alike.
-	const ruins = ruinsOf(sim, search);
+	// The buildings that come down (#454, #2425).
+	const ruins = built.ruins === undefined ? ruinsOf(sim, search) : built.ruins;
 	const place = supplyPlacer(sim, search);
 	const death = pickDeath(search);
 	// The parked Veritech and its spare (#451): with death on only.

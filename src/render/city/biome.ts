@@ -754,6 +754,7 @@ export function loadCityBiome(
 				base,
 				foot: foot?.world ?? null,
 				street,
+				ruins: ruinSim,
 				protoculture: foot?.protoculture ?? null,
 				learned: learned ?? null
 			}),
