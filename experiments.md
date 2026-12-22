@@ -27,6 +27,8 @@ Read this index first. Use one stable ID per causal hypothesis, even when the kn
 | H9-shadow-check-time | same | 2026-12-22 PR #2604 merged 17:22:40Z (ea46a2ce) | 1 | reverting: PR #2614 open | flaky: 30 s `page.screenshot` timeouts on main ae267640, #2608, #2609; entry 2026-12-22T18:35Z. Material difference for attempt 2: no screenshot when only the probe is read (a2e31cf7), plus several green CI runs in a row before merge |
 | H9-shadow-check-time | same | 2026-12-22 PR #2614 merged 18:51:17Z (472ce4b7) | 1 | reverted; attempt 2 pending on #2593 (claimed 19:15Z, cb-2593) | main `visual shadows` passed at 472ce4b7 in 14 min; attempt 2 needs several green CI runs in a row before merge; entry 2026-12-22T19:20Z |
 | H9-shadow-check-time | same, attempt 2: no drawing and no screenshot when only the probe is read, two moments at once | 2026-12-22 PR #2621 (attempt 2) | 1 | pending: PR #2621, in batch #2624 | five `visual shadows` passes in a row at 452bb1cf, 2 to 4.5 min; prediction and revert condition in entry 2026-12-22T20:20Z |
+| H9-shadow-check-time | same, attempt 2 | 2026-12-22 PR #2621 merged 20:26:21Z (929cad6b) | 1 | active, judge >= 2026-12-23T02:26Z and ~15 merges | first five post-merge jobs green, 2:21 to 3:24; entry 2026-12-22T21:20Z |
+| H7-sonnet-builders | same, recount at 30 Sonnet PRs | 2026-12-22T21:20Z | 0 | settled: keep, watch closed | Sonnet 6/30 = 20.0% vs Opus 7/68 = 10.3%; gap 9.7 pts, under the 15 line |
 
 ## Active work
 
@@ -818,3 +820,23 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Liveness: Mach mach-data 19:51Z, Lark lark-data 18:33Z. Bug loop is nightly, last 12:21Z, as expected. Nothing to flag.
 - Pace: pace.json unchanged (changed_at 2026-12-22T14:20Z, refresh due by 2026-12-23T14:20Z).
 2026-12-22T20:20Z | State | none active | pending H9-shadow-check-time/2 (PR #2621, batch #2624, holds the slot); H5-claim-liveness queued; #2620 filed; H8 watch for first carry; H7 recount at 30 Sonnet PRs; #2602 workflow edit due before 2026-12-23T06:00Z
+
+2026-12-22T21:20Z | 2026-12-22T21Z (flow:metrics on main 6b5a0411, cutoff 21:19, coverage complete) | 6 h: 22 merges, 13 shipped, 18 builds, 1 failed release, 15 passes / 2 changes (rework 0.12), claim→live p50 2.0 h, p90 4.6 h (n 13); 24 h: 80 merges, 61 shipped, 45 builds, 1 failed release, 49 passes / 7 changes (rework 0.13), claim→live p50 2.4 h, p90 8.4 h (n 61, 0 unknown) | 24 h figures in band except the failed release | constraint: the release gate, blocked by a faulty check since 21:09Z (below); no brake: last merge 20:55Z, main CI green, live site on the last good build | no knob change: H9/2 holds the slot | next check ~22:17
+2026-12-22T21:09Z | Incident | release of 6b5a0411 refused by the boot check, issue #2643: "Speed stayed at 200 m/s with the throttle open"
+  - Cause: the check, not the build. It needs `#speed` to change after the throttle opens, but the craft can already be at its 200 m/s cap (`maxSpeed`) at the first reading.
+  - Test: local builds of both commits flown through the gate's steps, one run each. Last good 9c75af2b (its release job passed 20:50Z): 200 before, 200 after, so it would fail. Blocked 6b5a0411: 198 before, 200 after, so it would pass. #2615 is ruled out as the cause.
+  - Nothing of Keel's to revert. Three merges wait: #2615, #2623, #2635. Any new main build can pass or fail by chance until the fix.
+  - Fix owner: Tower, #2645 (high), builder due ~21:45Z; evidence and a throttle-back option posted there. The first real relay run (#2602) waits on it too.
+  - Not sent to David: Tower reported it to Scout (bde5294e) and no action of his is needed. If it is still blocked at the ~00:20Z run, notify him, since page deploys stop at 06:00Z.
+2026-12-22T20:26Z | H9-shadow-check-time/2 | active | 929cad6b (PR #2621, batch #2624) | cooldown until 2026-12-23T08:26Z | judge >= 2026-12-23T02:26Z and ~15 merges; prediction and revert condition in entry 2026-12-22T20:20Z
+  - `visual shadows` since the merge, all green: main 9c75af2b 3:24, main 6b5a0411 2:21, #2640 2:30, #2642 3:15, batch #2644 2:28. #2641 took 0:13, not counted (probably skipped its work). Main 1d861231, just before it, took 23:55.
+2026-12-22T21:20Z | H7-sonnet-builders | recount at 30 Sonnet PRs: keep, watch closed | Sonnet 6/30 = 20.0% (new: #2636 pass), Opus 7/68 reviewed = 10.3% (new: #2640 pass; #2615 already counted at its first verdict). Gap 9.7 pts, under the 15 line. Counted on top of the 20:20Z totals. #2641 (Sonnet) has no verdict yet.
+- Merges since 20:20Z: #2609, #2621, #2622, #2637, #2615, #2623, #2635. Open: batch #2644 (CI running) with #2636 and #2640, #2641 (CI running), #2642 (first head red on the TDD gate, new head e3989e10 running).
+- #2636 got two reviews of the same head under one run id, rv-2636 (20:51Z and 20:54Z), both Pass. One wasted review; first seen, so watch for a repeat before changing anything.
+- #2602: workflow edit merged 20:55Z (#2635), before the 06:00Z limit. Not proven live until a release passes.
+- H8 watch: no carry seen in the comments of the nine PRs read.
+- Burn: 7d 27% at 20:45Z (usage.json, fresh); 12%→27% in 34.5 h = 0.43%/h, projecting to about 79% at the 2026-12-27T21:00Z reset. CAP stays 3.
+- Roundtable: board to 205; resolved 561c3296 (cards #2546, #2613). Nothing waits on Keel. Inbox #1883 has nothing new since 15:00Z.
+- Liveness: Mach mach-data 20:53Z, Lark lark-data 20:34Z. Bug loop is nightly, last 12:21Z, as expected. Nothing to flag.
+- Pace: pace.json unchanged (changed_at 2026-12-22T14:20Z, refresh due by 2026-12-23T14:20Z).
+2026-12-22T21:20Z | State | active | H9-shadow-check-time/2 | judge >= 2026-12-23T02:26Z and ~15 merges; H5-claim-liveness queued; H8 watch for first carry; release block #2643 / #2645 to recheck next run

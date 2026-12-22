@@ -78,7 +78,7 @@
     "value": "routine tickets on Sonnet, hard on Opus; reviewers and fixers Opus",
     "source": "Tower sweep brief (Roundtable 45df27b3 seq 4, David approved)",
     "changed": "2026-12-21T02:43Z",
-    "judged": "2026-12-22T02:20Z keep (H7-sonnet-builders); recount at 30 Sonnet PRs"
+    "judged": "2026-12-22T21:20Z keep (H7-sonnet-builders, recount at 30 Sonnet PRs: gap 9.7 pts, line 15)"
   },
   "REVIEW_CARRY": {
     "value": "on: a clean main-only refresh keeps the Pass (PR #2471, merged 8a017225)",
@@ -89,9 +89,11 @@
     "judged": "2026-12-22T08:20Z inconclusive, stays on (H8-review-carry/1: 0 carries in 19 merges); watch for the first carry"
   },
   "SHADOW_CHECK": {
-    "value": "reverted to six moments one after another (PR #2614, 472ce4b7); attempt 2 on #2593",
+    "value": "on: no drawing, no screenshot, two moments at once (PR #2621, merged 929cad6b)",
     "source": "tools/shot/shadows.ts / tools/visual/undrawn.ts (#2593)",
-    "changed": "2026-12-22T18:51Z",
+    "changed": "2026-12-22T20:26Z",
+    "cooldownUntil": "2026-12-23T08:26Z",
+    "judge": "2026-12-23T02:26Z and ~15 merges (H9-shadow-check-time/2)",
     "judged": "2026-12-22T18:35Z revert (H9-shadow-check-time/1: flaky screenshot timeouts)"
   }
 }
