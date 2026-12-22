@@ -15,13 +15,23 @@ export interface Cascade {
 	readonly bias: number;
 	/** Whether the player's craft is drawn into it. */
 	readonly craft: boolean;
+	/** Metres of light it spans; DEPTH_RANGE if unset. */
+	readonly range?: number;
 }
 
 /** Metres of light-space depth every map spans: the hold is 440 m high. */
 export const DEPTH_RANGE = 1000;
 
-/** The cascades a device gets; none for WebGL 1. */
-export function cascadesFor(lowPower: boolean, webgl2: boolean): readonly Cascade[] {
+/**
+ * Metres of light the cascades span beside a far map (#2442). From a craft high
+ * in the hold, the street down-light at the wide square's edge is past
+ * DEPTH_RANGE's 500 m, and would read as a shadow nothing casts.
+ */
+export const DEEP_RANGE = 2000;
+
+/** The cascades a device gets; none for WebGL 1. `deep` (#2442) spans DEEP_RANGE. */
+export function cascadesFor(lowPower: boolean, webgl2: boolean, deep = false): readonly Cascade[] {
+	if (deep) return cascadesFor(lowPower, webgl2).map((c) => ({ ...c, range: DEEP_RANGE }));
 	if (!webgl2) return [];
 	if (lowPower) return [{ size: 1024, half: 230, ahead: 0.3, bias: 0.45, craft: true }];
 	return [

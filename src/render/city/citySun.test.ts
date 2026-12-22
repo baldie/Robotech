@@ -12,7 +12,7 @@ import { cityLookOf, setCityAir } from './haze';
 import { CITY_LOOK } from './looks';
 import { shadowTone } from './shadowLook';
 import { shadowHulls } from './shadowHull';
-import { farMapFor, lightMatrix } from './shadowMath';
+import { cascadeCenter, cascadesFor, farMapFor, lightMatrix } from './shadowMath';
 import { createShadowRig, type ShadowRig } from './shadowRig';
 import { FAR_SHADOW_DEFINE } from './shadowShader';
 
@@ -55,6 +55,27 @@ describe('building shadows (#2442)', () => {
 		const long = shadowTone(CITY_LOOK.bands[1], CITY_SUNS.long.keep)[3];
 		expect(long).toBeLessThan(today);
 		expect(long).toBeGreaterThan(0.3);
+	});
+
+	it('keeps the street inside every cascade’s depth from a craft under the ceiling', () => {
+		// Past the end of a map's depth a point reads as shadowed by nothing.
+		for (const { key } of suns)
+			for (const lowPower of [false, true])
+				for (const c of cascadesFor(lowPower, true, true))
+					for (let turn = 0; turn < 8; turn++) {
+						const a = (turn * Math.PI) / 4;
+						const eye = { x: 0, y: CITY.ceiling, z: 0 };
+						const ahead = { x: Math.cos(a), z: Math.sin(a) };
+						const center = cascadeCenter([0, 0, 0], eye, ahead, c);
+						const m = lightMatrix(new Float32Array(16), key, center, c);
+						for (let x = -1200; x <= 1200; x += 100)
+							for (let z = -1200; z <= 1200; z += 100) {
+								const at = (k: number) => x * m[k]! + z * m[8 + k]! + m[12 + k]!;
+								if (Math.max(Math.abs(at(0) - 0.5), Math.abs(at(1) - 0.5)) > 0.5) continue;
+								expect(at(2)).toBeGreaterThan(0);
+								expect(at(2)).toBeLessThan(1);
+							}
+					}
 	});
 
 	it('holds the whole hold in the far map, floor to ceiling, on every device', () => {

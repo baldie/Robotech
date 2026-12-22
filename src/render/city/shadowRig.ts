@@ -149,7 +149,7 @@ export function createShadowRig(
 	{ lowPower, look, masts = true, far = false }: RigOptions
 ): ShadowRig {
 	const engine = scene.getEngine();
-	const cascades = cascadesFor(lowPower, engine.version >= 2);
+	const cascades = cascadesFor(lowPower, engine.version >= 2, far);
 	const mode: ShadeMode = cascades.length ? 'full' : 'contact';
 	const craftBudget = lowPower ? CRAFT_BUDGET_LOW_POWER : CRAFT_BUDGET;
 	const foeBudget = lowPower ? FOE_BUDGET_LOW_POWER : FOE_BUDGET;
@@ -189,7 +189,7 @@ export function createShadowRig(
 	const matrices = cascades.map(() => Matrix.Identity());
 	const raw = cascades.map(() => new Float32Array(16));
 	const infos = cascades.map(
-		(c) => new Vector4(c.size, (2 * c.half) / c.size, c.bias / DEPTH_RANGE, 1)
+		(c) => new Vector4(c.size, (2 * c.half) / c.size, c.bias / (c.range ?? DEPTH_RANGE), 1)
 	);
 	const passes = cascades.map(() => ({
 		drawCalls: 0,
