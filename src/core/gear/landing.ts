@@ -20,7 +20,15 @@ import type { FlightState } from '../flight/model';
 import { groundInput } from '../input/strafe';
 import type { InputIntent } from '../input/intent';
 import { clamp, rotateVector } from '../math';
-import { headingOn, levelAt, stepRoll, TAKEOFF, type Wheels } from '../spare/takeoff';
+import {
+	headingOn,
+	levelAt,
+	noseStep,
+	stepRoll,
+	TAKEOFF,
+	wheelHeight,
+	type Wheels
+} from '../spare/takeoff';
 import type { GearState } from './gear';
 
 export const LANDING = {
@@ -152,7 +160,7 @@ export function onGround(
 	t: LandingTuning = LANDING
 ): { readonly craft: FlightState; readonly airborne: boolean } {
 	if (!(floor >= street - t.stepDown)) return { craft, airborne: true };
-	const y = floor + TAKEOFF.rideHeight;
+	const y = floor + wheelHeight(craft.orientation);
 	if (y === craft.position.y) return { craft, airborne: false };
 	return { craft: { ...craft, position: { ...craft.position, y } }, airborne: false };
 }
@@ -190,12 +198,11 @@ export function stepTaxi(
 		headingOn(craft.orientation) + ((stick * Math.max(speed, t.pivotSpeed)) / t.turnRadius) * dt;
 	const fx = Math.sin(psi),
 		fz = Math.cos(psi);
-	const position = {
-		x: craft.position.x + fx * speed * dt,
-		y: craft.position.y,
-		z: craft.position.z + fz * speed * dt
-	};
-	if (blocked(position.x + fx * 7, position.z + fz * 7))
-		return { craft: { ...craft, orientation: levelAt(psi), speed: 0 }, airborne: false };
-	return { craft: { position, orientation: levelAt(psi), speed }, airborne: false };
+	const x = craft.position.x + fx * speed * dt,
+		z = craft.position.z + fz * speed * dt;
+	// Its nose level, or coming down from a take-off roll cut short (#2507).
+	const to = blocked(x + fx * 7, z + fz * 7)
+		? { x: craft.position.x, z: craft.position.z, psi, speed: 0 }
+		: { x, z, psi, speed };
+	return { craft: noseStep(craft, to, false, dtMs).craft, airborne: false };
 }
