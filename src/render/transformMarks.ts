@@ -44,6 +44,30 @@ export const KNEEL = {
 } as const;
 
 /**
+ * Battloid's feet planted flat (#2573). Each foot is a toe and a heel flap,
+ * and the clip leaves all four tilted 20 to 24 degrees with the splayed legs,
+ * one corner of the left toe alone on the street. Per flap, by its pivot's
+ * name: `sole`, which way its sole faces in the clip's Battloid pose (the
+ * glTF's frame), so it can be turned to face straight down about its own
+ * pivot, and `drop`, how far (the model's own units) it then comes down to
+ * the street, `footHeight` under the pivot. Measured off the baked battloid
+ * asset; ./transform.feet.test holds them to it.
+ */
+export const SOLES = [
+	{ foot: /Exhaust\.UPPER\.R_/, sole: [0.3273, -0.9299, -0.1676], drop: 0.4644 },
+	{ foot: /Exhaust\.LOWER\.R_/, sole: [0.3504, -0.9165, 0.193], drop: 0.2167 },
+	{ foot: /Exhaust\.UPPERx\.L_/, sole: [-0.3612, -0.932, 0.0293], drop: 0.3646 },
+	{ foot: /Exhaust\.LOWERx\.L_/, sole: [-0.0371, -0.9385, 0.3432], drop: 0.2802 }
+] as const;
+
+/**
+ * The walk's swing (radians) by which a foot is back on the clip's own pose
+ * (#2573): flat under the body, and off it no deeper in the street than the
+ * clip's. A taste guess (silhouettes).
+ */
+export const PLANT_SWING = 0.3;
+
+/**
  * The left fist (#701): this far (the model's own units) past the wrist's
  * pivot along the forearm, where the knuckles are. What the reach carries to
  * the opening. A taste guess (silhouettes), measured by eye off the asset.
