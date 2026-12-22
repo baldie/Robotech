@@ -4340,6 +4340,15 @@ engine.runRenderLoop(() => {
 		if (hop)
 			for (const e of stomps)
 				hop.kick({ ...e.at, y: e.at.y - standOf(e.who.model) }, stompScale(e));
+		// And shakes dust from the ceiling over a player underground, under its feet (#2460).
+		if (stomps.length && rules !== spaceRules) {
+			const fell = cityHere()?.ceilingDust?.footfalls(ear, stomps) ?? 0;
+			// Counted for a headless check: the showers since the page opened.
+			if (fell)
+				document.body.dataset['overheadDust'] = String(
+					Number(document.body.dataset['overheadDust'] ?? 0) + fell
+				);
+		}
 		// On foot (#791): the ground shakes under the pilot for a building near them hit
 		// and for each footfall nearby, one kick per step, never stacked on the other shakes.
 		if (run.foot && footShakeScale > 0) {
