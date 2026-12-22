@@ -376,7 +376,8 @@ export async function capture(
 			}
 		}
 		await reach(shot.frame);
-		const png = await snap();
+		// Undrawn, the frame is for the probe, which reads the scene: no picture to wait for (#2593).
+		const png = opts.undrawn ? Buffer.alloc(0) : await snap();
 		const said = (await page.evaluate('({ ...document.body.dataset })')) as Record<string, string>;
 		const layout =
 			shot.device === 'phone' ? touchLayoutProblems(await readTouchControls(page)) : [];
