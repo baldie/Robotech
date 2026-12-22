@@ -20,6 +20,8 @@ Read this index first. Use one stable ID per causal hypothesis, even when the kn
 | H6-pool-pacing | same | 2026-12-20 PR #2255 merged 2026-12-20T21:26:26Z (f06db867) | 0 | active, judge >= 2026-12-21T03:26Z and ~15 merges | baseline snapshot 2026-12-20T21Z |
 | H6-pool-pacing | same, step 2: CAP 4→3 | 2026-12-21 PR #2389 (attempt 2) | 0 | pending: PR #2389 (pipeline lane) | H6/1 kept 04:20Z; 7d burn 0.91%/h at 10:15Z > 0.6 predeclared threshold; baseline 2026-12-21T10Z |
 | H6-pool-pacing | same, step 2 | 2026-12-21 PR #2389 merged 2026-12-21T10:36:14Z (8a382d47) | 0 | active, judge >= 2026-12-21T16:36Z and ~15 merges | baseline snapshot 2026-12-21T10Z |
+| H7-sonnet-builders | Builder model: routine tickets on Sonnet, hard ones on Opus, to cut the weekly pool | 2026-12-21T02:43Z Tower sweep split, judged 2026-12-22T02:20Z | 0 | settled: keep, with a watch on the review bounce rate | 18 Sonnet PRs; changes-requested 22% vs 9% (13.7 pts, line 15); entry 2026-12-22T02:20Z |
+| H8-review-carry | Review stage: a clean main-only refresh dropped the Pass and forced a second review | 2026-12-22 PR #2471 (#2438, David's #1890 A) merged 00:58Z (8a017225) | 0 | active, judge >= 2026-12-22T06:58Z and ~15 merges | baseline: 2 repeat reviews after main-only merges on 2026-12-21 (#2341, #2260) |
 
 ## Active work
 
@@ -591,3 +593,22 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Liveness: Lark lark-data 00:36Z (00Z slot ran; prior concern cleared). Mach mach-data 00:51Z. Nothing to flag to Scout.
 - Pace: pace.json unchanged (changed_at 19:25Z, refresh due by 2026-12-22T19:25Z).
 2026-12-22T01:20Z | State | active | H7-sonnet-builders | judge ~15 Sonnet PRs or 2026-12-23T02:43Z
+
+2026-12-22T02:20Z | 2026-12-22T02Z (flow:metrics, cutoff 02:19, coverage complete) | 6 h: 15 merges, 11 shipped, 14 builds, 0 failed releases, 10 passes / 1 changes (rework 0.09), claim→live p50 1.9 h, p90 2.9 h (n 11); 24 h: 73 merges, 62 shipped, 39 builds, 0 failed releases, claim→live p50 2.4 h, p90 8.9 h (n 62, 0 unknown) | under CAP 3 as expected | constraint: none; 2 open PRs (#2470 clean+green 2.1 h, #2479 fresh), last merge 0.5 h ago, 5 in-progress, 0 held/stuck, no brake | no knob change; H7 judged, H8 logged | next check 03:17
+- Correction: the reviews counted by flow:metrics need the `follow-up-done` marker; #2472 and #2474 had Pass comments without it, so passes are undercounted by at least 2 in this window.
+- Burn: 7d 20% at 02:14Z (usage.json, fresh); 12%→20% since 10:15Z = 0.5%/h under CAP 3 + H7.
+- Tooling: flow:metrics took 248 s cold. Branch keel/flow-metrics-parallel reads 8 at a time: 42 s cold, same cutoff, inputs identical except the read time. This snapshot is the parallel run's. No knob or gate touched.
+- Roundtable: board 107, nothing for Keel. Inbox #1883 quiet since 10:24Z.
+- Liveness: Mach mach-data 00:51Z (1.5 h), Lark 00:36Z (1.7 h). Bug loop unknown from here. Nothing to flag.
+- Pace: pace.json unchanged (changed_at 2026-12-21T19:25Z, refresh due by 2026-12-22T19:25Z).
+
+2026-12-22T02:20Z | H7-sonnet-builders | judged late: 18 Sonnet PRs had been created, the ~15 trigger passed unnoticed in the runs since 19:20Z | PRs created 2026-12-21T02:43Z to 2026-12-22T02:19Z, `Built by:` line as the tier
+- Changes requested at first verdict: Sonnet 4/18 = 22.2% (#2333, #2334, #2371, #2464); Opus 3/35 = 8.6% (#2321, #2377, #2398; #2472 and #2474 counted as Pass by hand). Gap 13.7 pts, rollback line > 15: holds, narrowly. One more Sonnet bounce (5/18) would have crossed it.
+- Fixer follow-ups, by `stuck` labels: Sonnet 2 in 18 PRs = 0.11 (#2371, #2464); Opus 8 in 51 PRs = 0.16 (#2324 x2, #2341, #2365 x3, #2436, #2470). Holds. This misses red checks fixed before the sweep labelled them (Opus #2321, #2367 and #2469 had some).
+- Main red after a merge: 2 `visual` failures, both on Opus merges (#2318, #2393). Sonnet 0. Holds.
+- Claim→merge p50: Sonnet 1.6 h (n 18), Opus 1.7 h (n 40 issue rows). Claim→live p50 4.1 vs 2.4 h, but the overnight deploy hold falls unevenly on the two sets, so no reading.
+- Saving: not separable. 7d burn fell 0.91%/h → 0.5%/h after 10:15Z, with CAP 4→3 (H6/2) in the same period; cloud tokens are not counted.
+- Confounders: Sonnet gets the routine tickets by design, so its higher bounce rate is on easier work. Small samples.
+- Verdict: keep, no rollback line crossed. Watch: recount at 30 Sonnet PRs; roll back if the gap is then > 15 pts.
+2026-12-22T02:20Z | H8-review-carry/1 | active | 8a017225, merged 2026-12-22T00:58Z (PR #2471, from #2438; David's #1890 A) | logged after activation, so its prediction is written now: no second review after a clean main-only refresh, against 2 on 2026-12-21 | revert if a Pass is carried over a real diff change | judge >= 2026-12-22T06:58Z and ~15 merges | cooldown until 2026-12-22T12:58Z
+2026-12-22T02:20Z | State | active | H8-review-carry/1 | judge >= 2026-12-22T06:58Z and ~15 merges; H7 recount at 30 Sonnet PRs
