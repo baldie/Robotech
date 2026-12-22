@@ -277,6 +277,10 @@ export interface MovedCar extends CarFire {
 	 * and it is solid to nobody until it is parked. Absent: nobody has it.
 	 */
 	readonly drivenBy?: number;
+	/** The seat nobody holds in another player's car (#2490): the one this pilot may take. Absent: none. */
+	readonly seatFree?: CarSeat;
+	/** How fast another player's car goes, m/s (#2490): nobody gets in until it has nearly stopped. Absent: at rest. */
+	readonly speed?: number;
 }
 
 /**

@@ -400,3 +400,19 @@ export function drawnCars(
 		};
 	});
 }
+
+/** The car this page's own pilot sits in, where it is drawn this frame (#2490). */
+export interface OwnCar {
+	readonly id: number;
+	readonly position: { readonly x: number; readonly y: number; readonly z: number };
+	readonly facing: number;
+}
+
+/** Stub (#2490): the other players sat in the car as it is drawn here. */
+export function seatedRemotes(
+	_remotes: readonly RemotePlayer[],
+	_own: OwnCar | null,
+	_stock: readonly ParkedCar[]
+): readonly RemotePlayer[] {
+	return [];
+}
