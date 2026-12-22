@@ -15,7 +15,8 @@ import type { Browser, Page } from 'playwright';
 import { readTouchControls, touchLayoutProblems } from '../visual/touchLayout.ts';
 import { launchChromium } from './chromium.ts';
 import { diagnoseUrl, unexpectedErrors } from './console.ts';
-import { describeProgress, frameCount, passIntro, pollFrames, waitForFrames } from './frames.ts';
+import { checkFlight, type Helm } from './flight-check.ts';
+import { frameCount, passIntro, pollFrames, waitForFrames } from './frames.ts';
 import { PROBE_TIMEOUT_MS, flightWait } from './intro-wait.ts';
 import { defaultProfiles, parseProfile, profileOptions, type Profile } from './devices.ts';
 import { Fingers } from './touch.ts';
@@ -109,24 +110,8 @@ async function bootOne(
 			const intro = await passIntro(page, undefined, phone ? 'tap' : 'key');
 			if (intro) return fail(intro);
 
-			// The readout comes from the flight step, so a frozen one means the
-			// simulation stopped taking input even if frames still render.
-			const speedBefore = await page.locator('#speed').textContent();
-			const flight = phone ? await flyByTouch(page, flightMs) : await flyByKeys(page, flightMs);
-			if (!flight.ok) return fail(`Rendering stalled in flight: ${describeProgress(flight)}`);
-			const throttle = await page.locator('#throttle').textContent();
-			if (throttle === '50%')
-				return fail(
-					phone
-						? 'The second finger did not move the throttle off 50%'
-						: 'The mouse wheel did not move the throttle off 50%'
-				);
-			const speedAfter = await page.locator('#speed').textContent();
-			if (speedAfter === speedBefore) {
-				return fail(
-					`Speed stayed at ${speedBefore} m/s with the throttle open: the flight step is not running`
-				);
-			}
+			const broken = await checkFlight(phone ? touchHelm(page, flightMs) : keyHelm(page, flightMs));
+			if (broken) return fail(broken);
 			if (phone) {
 				// The controls line names the device in use (ui/hud/controls.ts): a
 				// touch player's reads "… to steer", a keyboard's names keys.
@@ -147,6 +132,29 @@ async function bootOne(
 	} finally {
 		await context.close();
 	}
+}
+
+function readouts(page: Page) {
+	return {
+		speed: () => page.locator('#speed').textContent(),
+		throttle: () => page.locator('#throttle').textContent()
+	};
+}
+
+function keyHelm(page: Page, flightMs: number): Helm {
+	return {
+		...readouts(page),
+		lever: 'The mouse wheel',
+		fly: () => flyByKeys(page, flightMs)
+	};
+}
+
+function touchHelm(page: Page, flightMs: number): Helm {
+	return {
+		...readouts(page),
+		lever: 'The second finger',
+		fly: () => flyByTouch(page, flightMs)
+	};
 }
 
 /** The desktop's flight: the throttle open on the wheel, a held left turn on A. */
