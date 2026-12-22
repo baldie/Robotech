@@ -12,6 +12,7 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { guardGhArgs } from './comment-guard.ts';
 
 export const APP = {
 	appId: 6079714,
@@ -103,8 +104,14 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
 	if (args[0] === '--check') {
 		await check();
 	} else if (args[0] === 'gh') {
+		// #2626: refuse a lone-capital first line, add the cloud footer.
+		const guarded = guardGhArgs(args.slice(1), Boolean(process.env['CLAUDE_CODE_REMOTE']));
+		if ('error' in guarded) {
+			console.error(guarded.error);
+			process.exit(1);
+		}
 		const { token } = await mintInstallationToken();
-		const run = spawnSync('gh', args.slice(1), {
+		const run = spawnSync('gh', guarded.args, {
 			stdio: 'inherit',
 			env: { ...process.env, GH_TOKEN: token, GH_REPO: APP.repo }
 		});
