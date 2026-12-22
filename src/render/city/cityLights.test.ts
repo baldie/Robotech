@@ -8,8 +8,10 @@ import { isStreetLamp } from '../../core/city/blackout';
 import { windowRects } from '../../core/city/facade';
 import { buildInterior } from './interior';
 import { interiorFor } from '../../core/city/interior';
-import { cityLayout } from '../../core/city/layout';
-import { groundAt } from '../../core/city/levels';
+import { cityLayout, type Rect } from '../../core/city/layout';
+import { groundAt, macrossCity } from '../../core/city/levels';
+import { mouthRects } from '../../core/city/tunnel';
+import { bakedFronts } from '../../../tools/assets/fronts';
 import { EXPERIMENTS } from '../../core/experiments';
 import { BLOOMS } from '../bloom/looks';
 import { TODAYS_AIR } from './cityAir';
@@ -27,13 +29,15 @@ import {
 } from './cityLights';
 import { cityMaterial } from './index';
 import { cityLookOf, setCityAir } from './haze';
-import { createLampPools, lampPools } from './lampPools';
+import { createLampPools, LAMP_ARM, lampPools, type Pool } from './lampPools';
 import { CITY_LOOK } from './looks';
 import { createCityProps } from './props';
 
 const luma = ([r, g, b]: readonly number[]) => 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
 const thresholds = Object.values(BLOOMS).map((l) => l.threshold);
 const layout = cityLayout(5);
+/** No buildings: every pool whole, one piece of four vertices. */
+const open = { ...layout, buildings: [] };
 const lamps = dressCity(layout, { lowPower: false }).filter((p) => isStreetLamp(p.item));
 
 describe('the city’s warm lights (#2443)', () => {
@@ -143,11 +147,12 @@ describe('the city’s warm lights (#2443)', () => {
 		}
 	});
 
-	it('lays each pool on its lamp’s own ground, never over a terrace’s edge', () => {
+	it('lays each pool on the ground under its lamp’s head, never over a terrace’s edge', () => {
 		const pools = lampPools(layout, lamps, CITY_LIGHTS.evening.pool.radius);
 		expect(pools.length).toBeGreaterThan(lamps.length * 0.9);
 		for (const p of pools) {
-			const level = groundAt(layout, p.lamp.x, p.lamp.z);
+			const level = groundAt(layout, p.x, p.z);
+			expect(p.y - level).toBeCloseTo(p.lamp.y - groundAt(layout, p.lamp.x, p.lamp.z), 1);
 			for (const [u, v] of [
 				[1, 0],
 				[-1, 0],
@@ -158,13 +163,60 @@ describe('the city’s warm lights (#2443)', () => {
 		}
 	});
 
+	it('lays the pool on the side each kind of lamp has its head, however its pack is baked', async () => {
+		const items = [...new Set(lamps.map((l) => l.item))];
+		const heads = await bakedFronts(items);
+		expect(items.some((i) => heads.get(i)?.yaw)).toBe(true);
+		for (const item of items) {
+			const lamp = lamps.find((l) => l.item === item)!;
+			const [p] = lampPools(open, [lamp], 4);
+			const yaw = lamp.yaw - (heads.get(item)?.yaw ?? 0);
+			const along = (p!.x - lamp.x) * Math.sin(yaw) + (p!.z - lamp.z) * Math.cos(yaw);
+			expect(along, item).toBeCloseTo(LAMP_ARM * lamp.scale, 5);
+		}
+	});
+
+	it('draws no light inside a building', () => {
+		for (const { pool } of Object.values(CITY_LIGHTS)) {
+			const pools = lampPools(layout, lamps, pool.radius);
+			expect(pools.some((p) => p.pieces.length > 1 || p.pieces[0]!.z1 < p.z + p.radius)).toBe(true);
+			let inside = 0;
+			for (const p of pools)
+				for (const c of p.pieces)
+					for (const b of layout.buildings) {
+						const g = b.parts[0]!;
+						const w = Math.min(c.x1, g.x1) - Math.max(c.x0, g.x0);
+						const d = Math.min(c.z1, g.z1) - Math.max(c.z0, g.z0);
+						if (w > 1e-3 && d > 1e-3) inside++;
+					}
+			expect(inside).toBe(0);
+		}
+	});
+
+	it('hangs no light in the air over the tunnel’s ramps', () => {
+		const city = macrossCity(5, { tunnel: true });
+		const mouths = mouthRects(city.tunnel!);
+		const lights = dressCity(city, { lowPower: false }).filter((p) => isStreetLamp(p.item));
+		const pools = lampPools(city, lights, CITY_LIGHTS.evening.pool.radius);
+		const over = (c: Rect) =>
+			mouths.some((m) => c.x0 < m.x1 && c.x1 > m.x0 && c.z0 < m.z1 && c.z1 > m.z0);
+		const square = (p: Pool) => ({
+			x0: p.x - p.radius,
+			x1: p.x + p.radius,
+			z0: p.z - p.radius,
+			z1: p.z + p.radius
+		});
+		expect(pools.filter((p) => over(square(p))).length).toBeGreaterThan(0);
+		expect(pools.flatMap((p) => p.pieces).filter(over)).toEqual([]);
+	});
+
 	it('puts a pool out with its lamp, and back on a new run', () => {
 		const scene = new Scene(new NullEngine());
 		const out = new Set<Placement>();
 		const some = lamps.slice(0, 5);
 		const view = createLampPools(
 			scene,
-			layout,
+			open,
 			some,
 			CITY_LOOK,
 			CITY_LIGHTS.lived.pool,
@@ -191,7 +243,7 @@ describe('the city’s warm lights (#2443)', () => {
 		const scene = new Scene(new NullEngine());
 		setCityAir(scene, TODAYS_AIR, undefined, CITY_LIGHTS.lived);
 		const dressing = lamps.slice(0, 4);
-		const props = createCityProps(scene, layout, {
+		const props = createCityProps(scene, open, {
 			lowPower: true,
 			look: cityLookOf(scene),
 			dressing

@@ -12,8 +12,12 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import type { Placement } from '../../core/city/dressing';
-import type { CityLayout } from '../../core/city/layout';
+import { minusRects } from '../../core/city/bunker';
+import { frontYaw } from '../../core/city/kits';
+import type { CityLayout, Rect } from '../../core/city/layout';
 import { groundAt } from '../../core/city/levels';
+import { spacyOpening } from '../../core/city/ground';
+import { mouthFootprints } from '../../core/city/tunnel';
 import { coplanar } from '../coplanar';
 import { WORLD_GROUP } from '../groups';
 import { noShadow } from '../shadowPolicy';
@@ -25,6 +29,10 @@ import type { CityLook } from './looks';
 export const LAMP_ARM = 2.1;
 /** Metres a pool lies over the lamp's own ground: over the road's lower face too, a kerb's height. */
 const LIFT = 0.03;
+/** Metres a pool stops short of a building's wall: its depth pull would carry a flush edge onto the sill. */
+const CLEAR = 0.08;
+/** Metres a side of the squares the buildings are sorted into. */
+const CELL = 50;
 /** A pool smaller than this (m), cut short by a terrace's edge, is not drawn. */
 const LEAST = 2;
 
@@ -34,15 +42,37 @@ export interface Pool {
 	readonly y: number;
 	readonly z: number;
 	readonly radius: number;
+	/** Its square less the buildings standing in it and the street's openings: what is drawn, so no light shows on a floor indoors or in the air. */
+	readonly pieces: readonly Rect[];
 }
 
-/** Where each lamp's light falls: under its head, short of any terrace's edge it would hang over. */
+/** Where each lamp's light falls: under its head, short of any terrace's edge it would hang over, and outside every building. */
 export function lampPools(layout: CityLayout, lamps: readonly Placement[], radius: number): Pool[] {
 	const out: Pool[] = [];
+	// Where the street is open to what is below (core/city/ground streetPlateOf): no ground to light.
+	const openings = [
+		...(layout.tunnel ? mouthFootprints(layout.tunnel) : []),
+		...spacyOpening(layout)
+	];
+	// The buildings' parts by the CELL squares they stand in, so a lamp asks only its own neighbours.
+	const cells = new Map<string, CityLayout['buildings'][number]['parts'][number][]>();
+	const cell = (v: number) => Math.floor(v / CELL);
+	for (const b of layout.buildings)
+		for (const p of b.parts)
+			for (let i = cell(p.x0 - radius); i <= cell(p.x1 + radius); i++)
+				for (let j = cell(p.z0 - radius); j <= cell(p.z1 + radius); j++) {
+					const key = `${i}:${j}`;
+					const list = cells.get(key);
+					if (list) list.push(p);
+					else cells.set(key, [p]);
+				}
 	for (const lamp of lamps) {
-		const x = lamp.x + Math.sin(lamp.yaw) * LAMP_ARM * lamp.scale;
-		const z = lamp.z + Math.cos(lamp.yaw) * LAMP_ARM * lamp.scale;
-		const level = groundAt(layout, lamp.x, lamp.z);
+		// Its head's side: a pack's lamp baked facing backwards is turned by its frontYaw (#1155).
+		const yaw = lamp.yaw - frontYaw(lamp.item);
+		const x = lamp.x + Math.sin(yaw) * LAMP_ARM * lamp.scale;
+		const z = lamp.z + Math.cos(yaw) * LAMP_ARM * lamp.scale;
+		// The ground under its head: a lamp on a terrace's edge may light the road below.
+		const level = groundAt(layout, x, z);
 		const flat = (r: number) => {
 			for (let k = 0; k < 8; k++) {
 				const a = (k * Math.PI) / 4;
@@ -53,7 +83,28 @@ export function lampPools(layout: CityLayout, lamps: readonly Placement[], radiu
 		};
 		let r = radius;
 		while (r >= LEAST && !flat(r)) r *= 0.75;
-		if (r >= LEAST) out.push({ lamp, x, y: lamp.y + LIFT, z, radius: r });
+		if (r < LEAST) continue;
+		const y = lamp.y + level - groundAt(layout, lamp.x, lamp.z) + LIFT;
+		const square = { x0: x - r, x1: x + r, z0: z - r, z1: z + r };
+		const inside = (cells.get(`${cell(x)}:${cell(z)}`) ?? []).filter(
+			(p) =>
+				p.y0 < y + 1 &&
+				p.y1 > y &&
+				p.x0 < square.x1 &&
+				p.x1 > square.x0 &&
+				p.z0 < square.z1 &&
+				p.z1 > square.z0
+		);
+		const pieces = minusRects(
+			[square],
+			[...inside, ...(level === 0 ? openings : [])].map((p) => ({
+				x0: p.x0 - CLEAR,
+				x1: p.x1 + CLEAR,
+				z0: p.z0 - CLEAR,
+				z1: p.z1 + CLEAR
+			}))
+		);
+		if (pieces.length) out.push({ lamp, x, y, z, radius: r, pieces });
 	}
 	return out;
 }
@@ -120,20 +171,25 @@ export function createLampPools(
 	const positions: number[] = [];
 	const uvs: number[] = [];
 	const indices: number[] = [];
-	pools.forEach((p, i) => {
-		for (const [u, v] of [
-			[-1, -1],
-			[1, -1],
-			[1, 1],
-			[-1, 1]
-		] as const) {
-			positions.push(p.x + u * p.radius, p.y, p.z + v * p.radius);
-			uvs.push(u, v);
+	// Each pool's first vertex, then the end: four to a piece.
+	const from = [0];
+	for (const p of pools) {
+		for (const c of p.pieces) {
+			const o = positions.length / 3;
+			for (const [x, z] of [
+				[c.x0, c.z0],
+				[c.x1, c.z0],
+				[c.x1, c.z1],
+				[c.x0, c.z1]
+			] as const) {
+				positions.push(x, p.y, z);
+				uvs.push((x - p.x) / p.radius, (z - p.z) / p.radius);
+			}
+			indices.push(o, o + 1, o + 2, o, o + 2, o + 3);
 		}
-		const o = i * 4;
-		indices.push(o, o + 1, o + 2, o, o + 2, o + 3);
-	});
-	const on = new Float32Array(pools.length * 4).fill(1);
+		from.push(positions.length / 3);
+	}
+	const on = new Float32Array(positions.length / 3).fill(1);
 	const mesh = new Mesh('City lamp pools', scene);
 	if (pools.length) {
 		const data = new VertexData();
@@ -184,8 +240,8 @@ export function createLampPools(
 			let changed = false;
 			pools.forEach((p, i) => {
 				const now = lit(p.lamp) ? 1 : 0;
-				if (on[i * 4] === now) return;
-				on.fill(now, i * 4, i * 4 + 4);
+				if (on[from[i]!] === now) return;
+				on.fill(now, from[i]!, from[i + 1]!);
 				changed = true;
 			});
 			if (changed) mesh.getVertexBuffer('on')?.update(on);

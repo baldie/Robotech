@@ -205,7 +205,7 @@ export function prefabFloors(layout: CityLayout): Rect[] {
 }
 
 /** The U.N. Spacy hangar's shaft on plan (#1258, #1479), where the street is open: none without it. */
-function spacyOpening(layout: CityLayout): Rect[] {
+export function spacyOpening(layout: CityLayout): Rect[] {
 	return (layout.spacyHangars ?? []).map((h) => h.pad);
 }
 
