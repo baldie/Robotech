@@ -1,6 +1,6 @@
 /**
  * Synthesised Web Audio driver for the spare Veritech street bay (#451) and
- * U.N. Spacy underground hangar lift (#1258), gated behind `#2228`:
+ * U.N. Spacy underground hangar lift (#1258), on by default (#2228, #2477):
  * - heavy metallic latch release on cycle start
  * - continuous low-pass hydraulic motor groan while the deck travels (1-voice cap)
  * - solid mechanical thud when the lift hits its stops

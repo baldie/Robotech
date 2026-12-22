@@ -1,7 +1,7 @@
 /**
  * Heavy hydraulic groan, latch release, and mechanical stop thud for the
  * spare Veritech street bay (#451) and U.N. Spacy underground hangar lift
- * (#1258), gated behind Options > Experimental > Spare bay lift sound (#2228).
+ * (#1258), on by default (#2228, #2477).
  * Since #2419 main.ts feeds it the spare's bay alone: the hangar lift plays
  * David's recording (core/audio/hangarLift).
  *
@@ -10,8 +10,8 @@
  * Sound mute, hidden-tab suspend, and MIA hush all cover it) with a 1-voice
  * cap and zero external assets.
  *
- * Taste call (taste:audio): level, falloff, and pitch range are guesses,
- * off by default until David turns it on.
+ * Taste call (taste:audio): level, falloff, and pitch range were heard and
+ * kept by David on 2026-12-21 (#2477).
  */
 import type { SpacyHangar } from '../city/spacyHangar';
 import type { Vec3 } from '../math';
@@ -141,10 +141,10 @@ export function pickActiveLiftDeck(
 }
 
 /**
- * `?liftdeckaudio=on` (or 1, true): `view`. Opts into the spare bay and U.N. Spacy
- * hangar lift hydraulic groan and latch/stop sounds (#2228); off by default until David turns it on.
+ * `?liftdeckaudio=off` (or 0, false): `view`. Kill switch for the spare bay
+ * hydraulic groan and latch/stop sounds (#2228); on by default (#2477).
  */
 export function pickLiftDeckAudio(search: string): boolean {
 	const raw = new URLSearchParams(search).get('liftdeckaudio')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
