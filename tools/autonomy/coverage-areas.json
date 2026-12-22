@@ -242,6 +242,7 @@
 			"paths": [
 				"src/core/city/ruin*.ts",
 				"src/core/city/breakables.ts",
+				"src/core/city/street.ts",
 				"src/core/city/breakThrough.ts",
 				"src/core/city/shards.ts",
 				"src/core/city/glass.ts",

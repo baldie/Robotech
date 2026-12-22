@@ -80,16 +80,33 @@ export interface Sounding<K> {
 	readonly since: number;
 }
 
+/** A car's key: its prop id in the run (#2425); any name in a test. */
+type CarKey = string | number;
+
+/** The run's car alarms (#2425, `Run.street`): plain data, replaced and never written in place. */
+export interface AlarmState<K extends CarKey> {
+	/** The alarms sounding, oldest first. */
+	readonly live: readonly Sounding<K>[];
+	/** Cars that have had their say, or have none to say. */
+	readonly spent: Readonly<Partial<Record<K, true>>>;
+	/** Hits on their way to a sounding car. */
+	readonly strikes: readonly { readonly key: K; readonly due: number }[];
+	/** Finished off and not yet said (`takeChoked`). */
+	readonly choked: readonly Sounding<K>[];
+}
+
+/** No alarm sounding, none spent: a new run's. */
+export const QUIET: AlarmState<never> = { live: [], spent: {}, strikes: [], choked: [] };
+
 /**
- * The run's car alarms, keyed by car. A car's alarm goes off the first time it
- * is dented and never again that run, whether it ran out or was finished.
+ * The rules of the run's car alarms, over its record (`state`, #2425). A car's
+ * alarm goes off the first time it is dented and never again that run, whether
+ * it ran out or was finished.
  */
-export class CarAlarms<K> {
+export class CarAlarms<K extends CarKey> {
+	/** The run's record these rules read and replace. */
+	state: AlarmState<K> = QUIET;
 	private readonly cap: number;
-	private live: Sounding<K>[] = [];
-	private readonly spent = new Set<K>();
-	private strikes: { key: K; due: number }[] = [];
-	private choked: Sounding<K>[] = [];
 
 	/**
 	 * `fitted` says which cars have an alarm at all (#1327, `hasCarAlarm`): a car
@@ -104,16 +121,20 @@ export class CarAlarms<K> {
 
 	/** How many sound now. */
 	get sounding(): number {
-		return this.live.length;
+		return this.state.live.length;
+	}
+
+	private spend(key: K): AlarmState<K> {
+		return { ...this.state, spent: { ...this.state.spent, [key]: true } };
 	}
 
 	/** A car is dented at `now`: its alarm goes off, unless it has none or has had its say. */
 	start(key: K, at: Vec3, now: number): boolean {
-		if (this.spent.has(key)) return false;
-		this.spent.add(key);
+		if (this.state.spent[key]) return false;
+		this.state = this.spend(key);
 		if (!this.fitted(key)) return false;
-		while (this.live.length >= this.cap) this.live.shift();
-		this.live.push({ key, at, since: now });
+		const live = [...this.state.live, { key, at, since: now }].slice(-this.cap);
+		this.state = { ...this.state, live };
 		return true;
 	}
 
@@ -122,10 +143,9 @@ export class CarAlarms<K> {
 	 * and it never goes off again this run.
 	 */
 	blow(key: K): void {
-		this.spent.add(key);
-		const i = this.live.findIndex((s) => s.key === key);
-		if (i >= 0) this.choked.push(...this.live.splice(i, 1));
-		this.strikes = this.strikes.filter((s) => s.key !== key);
+		const choked = this.state.live.filter((s) => s.key === key);
+		this.silence(key);
+		if (choked.length) this.state = { ...this.state, choked: [...this.state.choked, ...choked] };
 	}
 
 	/**
@@ -133,53 +153,58 @@ export class CarAlarms<K> {
 	 * without the choke, and it never goes off again this run.
 	 */
 	silence(key: K): void {
-		this.spent.add(key);
-		this.live = this.live.filter((s) => s.key !== key);
-		this.strikes = this.strikes.filter((s) => s.key !== key);
+		const s = this.spend(key);
+		this.state = {
+			...s,
+			live: s.live.filter((l) => l.key !== key),
+			strikes: s.strikes.filter((l) => l.key !== key)
+		};
 	}
 
 	/** A car is hit again at `due` (ms): if it is sounding, and armed, that finishes it. */
 	strike(key: K, due: number): void {
-		if (this.live.some((s) => s.key === key)) this.strikes.push({ key, due });
+		const s = this.state;
+		if (s.live.some((l) => l.key === key))
+			this.state = { ...s, strikes: [...s.strikes, { key, due }] };
 	}
 
 	/** At `now`: the hits that have landed, and the alarms that have run out. */
 	frame(now: number): void {
-		if (this.strikes.length) {
-			const keep: { key: K; due: number }[] = [];
-			for (const s of this.strikes) {
-				if (s.due > now) {
-					keep.push(s);
-					continue;
-				}
-				const i = this.live.findIndex((l) => l.key === s.key);
-				if (i < 0) continue;
-				if (s.due - this.live[i]!.since < CAR_ALARM.armMs) continue;
-				this.choked.push(...this.live.splice(i, 1));
-			}
-			this.strikes = keep;
+		const s = this.state;
+		if (!s.live.length && !s.strikes.length) return;
+		let live = s.live;
+		const choked: Sounding<K>[] = [];
+		for (const { key, due } of s.strikes) {
+			const hit = due <= now && live.find((l) => l.key === key);
+			if (!hit || due - hit.since < CAR_ALARM.armMs) continue;
+			choked.push(hit);
+			live = live.filter((l) => l !== hit);
 		}
-		this.live = this.live.filter((s) => now - s.since < CAR_ALARM.runMs);
+		const next = live.filter((l) => now - l.since < CAR_ALARM.runMs);
+		if (next.length === s.live.length && !s.strikes.length) return;
+		this.state = {
+			...s,
+			live: next,
+			strikes: s.strikes.filter((k) => k.due > now),
+			choked: choked.length ? [...s.choked, ...choked] : s.choked
+		};
 	}
 
 	/** The alarms sounding, oldest first. */
 	list(): readonly Sounding<K>[] {
-		return this.live;
+		return this.state.live;
 	}
 
 	/** The alarms finished off since the last call, once each: each one bleats. */
-	takeChoked(): Sounding<K>[] {
-		const out = this.choked;
-		this.choked = [];
+	takeChoked(): readonly Sounding<K>[] {
+		const out = this.state.choked;
+		if (out.length) this.state = { ...this.state, choked: [] };
 		return out;
 	}
 
 	/** A new run: silence, and every car whole again. */
 	reset(): void {
-		this.live = [];
-		this.strikes = [];
-		this.choked = [];
-		this.spent.clear();
+		this.state = QUIET;
 	}
 }
 

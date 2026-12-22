@@ -7,8 +7,9 @@
  *
  * Engine-free (Decision 0002), so the page's city (render/city/biome) and a
  * server built from the same data (core/net/rules `buildCityRules`) lay out the
- * same city box for box. What draws it, and what breaks in it while a run
- * plays (the street's breakables, the ruins), stays the page's for now.
+ * same city box for box. What breaks in its street while a run plays is
+ * core/city/street's (#2425); what draws it, and its ruins, stay the page's for
+ * now.
  */
 import { withPrefabBackDoors } from './interior';
 import type { CeilingBreach } from '../arrival/arrival';

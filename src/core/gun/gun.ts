@@ -142,6 +142,8 @@ export interface Shot {
 	 * broken by it. Absent: something else, or the run had no windows to read.
 	 */
 	readonly pane?: string;
+	/** A standing tree stopped it (#480, city/street): `to` is on the tree. Absent: none did. */
+	readonly tree?: true;
 }
 
 export interface GunWorld {

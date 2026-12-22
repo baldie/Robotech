@@ -22,15 +22,8 @@ import * as onFootCode from './onfoot';
 import { PILOT } from './onfoot';
 import { createRun, stepRun, type Run, type RunInput, type RunRules } from './run';
 import type { Vec3 } from './math';
-import {
-	askStreet,
-	breakThroughStreet,
-	buildingDown,
-	fallenBox,
-	streetCrossings,
-	worldStepMs
-} from './worldStep';
-import { applyAct, isRunAct, type RunAct } from './net/acts';
+import { breakThroughStreet, buildingDown, fallenBox, worldStepMs } from './worldStep';
+import { ACTS, applyAct, isRunAct, type RunAct } from './net/acts';
 import { createHealth } from './combat/damage';
 import type { Lead } from './guide/lead';
 import { LEGACY_CONTACT } from './world/contact';
@@ -253,20 +246,6 @@ describe('the destructible city on the fixed step (#813)', () => {
 
 	// #835, the no-amends slice: the client sends what happened as plain data
 	// and core applies it, the same rule as the direct call.
-	it('a `through` act of what the street answered is the direct call, and crosses as data', () => {
-		const [prev, now] = flying({ x: 0, y: 2, z: 0 }, { x: 0, y: 2, z: 3 }, 120);
-		const answer = () => [1400, 900];
-		const direct = breakThroughStreet(prev, now, rules, answer);
-		const act: RunAct = {
-			kind: 'through',
-			...askStreet(streetCrossings(prev, now, rules), answer)
-		};
-		expect(act).toEqual({ kind: 'through', craft: [1400, 900], lead: [] });
-		const copy = JSON.parse(JSON.stringify(structuredClone(act))) as unknown;
-		expect(isRunAct(copy)).toBe(true);
-		expect(applyAct(now, rules, copy as RunAct)).toEqual(direct.run);
-	});
-
 	it("a `fell` act carries the building's box and kills the pilot under its roof as the call does", () => {
 		const inside = afoot({ ...middle, y: 1 });
 		const box = fallenBox(layout, id)!;
@@ -291,13 +270,16 @@ describe('the destructible city on the fixed step (#813)', () => {
 		expect(isRunAct(fell(Array.from({ length: 65 }, () => one)))).toBe(false);
 	});
 
+	it('what the street broke is no act any more, and off the wire it is refused (#2425)', () => {
+		expect(ACTS).not.toContain('through');
+		expect(isRunAct({ kind: 'through', craft: [1400], lead: [] })).toBe(false);
+	});
+
 	it('refuses an act of the wrong shape', () => {
 		for (const bad of [
 			null,
 			{ kind: 'amend' },
 			{ kind: 'collect' },
-			{ kind: 'through', craft: [1], lead: ['x'] },
-			{ kind: 'through', craft: [Infinity], lead: [] },
 			{ kind: 'fell', building: 1, box: { x0: 0 } }
 		])
 			expect(isRunAct(bad)).toBe(false);

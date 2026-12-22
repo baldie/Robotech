@@ -237,7 +237,7 @@ export const DRIVER_SIDE = -1;
 
 /**
  * What a parked car is now, which the street's breakables still hold for the
- * cars nobody has moved (render/city/breakablesView, #224): whole drives;
+ * cars nobody has moved (core/city/street, #224): whole drives;
  * dented takes the pilot in but will not start (David, 2026-12-14); burning
  * (its fuse lit, #1853) takes nobody in, and blows on its own; gone (blown
  * to rubble, or cleared off a hatch) is not there.

@@ -92,7 +92,11 @@ export function goldenView(run: Run) {
 		hangar: run.hangar ? JSON.parse(JSON.stringify(run.hangar)) : null,
 		hand: run.hand ? JSON.parse(JSON.stringify(run.hand)) : null,
 		spacy: run.spacy ? JSON.parse(JSON.stringify(run.spacy)) : null,
-		supplies: run.supplies?.length ?? null
+		supplies: run.supplies?.length ?? null,
+		// The street's breakables (#2425): what is down, and what has left it. A city run's only.
+		...(run.street
+			? { street: { down: Object.keys(run.street.breaks.down), gone: run.street.breaks.gone } }
+			: {})
 	};
 }
 
