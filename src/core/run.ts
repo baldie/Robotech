@@ -268,6 +268,7 @@ import {
 } from './hand/hand';
 import { cutWatching, strikeDelayed, type CutTuning } from './beacon/cutscene';
 import type { HatchSite } from './beacon/hatch';
+import type { GlassStep } from './city/glassSim';
 import type { Street, StreetStep } from './city/street';
 import type { Ruined, RuinStep } from './city/ruinSim';
 import { type BarrageTuning, type BarrageView } from './beacon/barrage';
@@ -959,6 +960,10 @@ export interface RunRules {
 		readonly fallen: (building: number) => boolean;
 		readonly open: (world: FootSurroundings, feet: Vec3) => FootSurroundings;
 	} | null;
+	/** The city's glass (#2425, core/city/glassSim). */
+	readonly glass?: {
+		readonly step: (was: Run, step: RunStep, rules: RunRules) => RunStep;
+	} | null;
 }
 
 export interface Run {
@@ -1507,6 +1512,8 @@ export interface RunStep {
 	readonly street?: StreetStep;
 	/** What the city's buildings did this step (#2425, core/city/ruinSim); absent for nothing. */
 	readonly ruins?: RuinStep;
+	/** The panes of the city's glass this step broke (#2425). */
+	readonly glass?: GlassStep;
 }
 
 /** A pickup taken this step (#2425): its id, its kind and where it was. */

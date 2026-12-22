@@ -81,7 +81,7 @@ describe('a flake laid on the floor (#1039)', () => {
 			variant: 0,
 			seed: 0
 		};
-		for (let k = 0; k < 6; k++) debris.burst({ pane, force: 0.05, distance: 0 });
+		for (let k = 0; k < 6; k++) debris.burst({ pane, at: 0, force: 0.05, distance: 0 });
 		for (let t = 0; t < 5000; t += 16) debris.step(16);
 		const g = debris.glitter;
 		const heights = new Set<string>();

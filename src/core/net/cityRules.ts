@@ -52,6 +52,7 @@ import { gearRules, missionRules, wantsDoors, wantsInterior, wantsSong } from '.
 import { citySim, type CitySim } from '../city/simCity';
 import { cityStreet, type StreetSim } from '../city/street';
 import { cityRuins, type RuinSim } from '../city/ruinSim';
+import { GlassSim } from '../city/glassSim';
 import { pickFoeShields } from '../combat/foeShield';
 import { pickDeath } from '../death/death';
 import { pickLookAround } from '../foes/lookAround';
@@ -252,6 +253,7 @@ export function buildCityRules(
 		...footRules(data, code, sim, built, street, ruins),
 		street,
 		ruins,
+		glass: new GlassSim(null),
 		death,
 		// Battloid reaches in (#701): the city's protoculture, through its windows
 		// and doors and off its rubble. Minmei's tape is the run's own.

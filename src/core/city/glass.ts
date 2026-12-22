@@ -90,6 +90,8 @@ export const GLASS = {
 	blastPerHit: { desktop: 420, lowPower: 200 },
 	/** ...and one boost wake point (#2403): a few a point, one laid every few metres. */
 	wakePerHit: { desktop: 6, lowPower: 3 },
+	/** ...and one building badly hurt (#454), all over it at once. */
+	shatter: { desktop: 260, lowPower: 90 },
 	/**
 	 * Panes the run may hold broken: past this the glass holds. Two triangles
 	 * each, never culled, so this is the budget's line (render/city/build.test:
@@ -174,6 +176,8 @@ export const VARIANTS = 4;
 /** A pane breaking now: the pane, and how hard it went. */
 export interface Break {
 	readonly pane: Pane;
+	/** When it goes, ms: a stub until the glass is the run's (#2425). */
+	readonly at: number;
 	/** 0..1.2: how hard the glass is thrown. */
 	readonly force: number;
 	/** Metres from the hit, for the sound's level. */
@@ -454,6 +458,8 @@ export interface GlassOptions {
 	readonly cede?: number;
 	/** Whose glass goes with whom (#1762): the game's shared record, else one of its own. */
 	readonly attachments?: Attachments;
+	/** The city's panes, where they are found already. */
+	readonly panes?: Panes;
 }
 
 /** How far a cause reaches at `strength` (0..1). */
@@ -534,7 +540,7 @@ export class Glass {
 			// Never sooner than the pane before it: nearest first, always.
 			const t = Math.max(last, now + delayMs + (distance / GLASS.rippleSpeed) * 1000 + jitter);
 			last = t;
-			this.pending.push({ at: t, brk: { pane, force, distance } });
+			this.pending.push({ at: t, brk: { at: t, pane, force, distance } });
 			n++;
 		}
 		if (n) this.pending.sort((a, b) => a.at - b.at);
@@ -559,7 +565,7 @@ export class Glass {
 			this.broken.add(pane.id);
 			this.fresh.push(pane.id);
 			const t = now + ((pane.y - y0) / GLASS.rippleSpeed) * 1000 + pane.seed * GLASS.jitterMs * 4;
-			this.pending.push({ at: t, brk: { pane, force: GLASS.force.missile, distance: 0 } });
+			this.pending.push({ at: t, brk: { at: t, pane, force: GLASS.force.missile, distance: 0 } });
 			n++;
 		}
 		if (n) this.pending.sort((a, b) => a.at - b.at);
@@ -616,7 +622,7 @@ export class Glass {
 }
 
 /** The building a pane is in: its id starts with the building's index. */
-const buildingOf = (pane: Pick<Pane, 'id'>): number => Number.parseInt(pane.id, 10);
+export const buildingOf = (pane: Pick<Pane, 'id'>): number => Number.parseInt(pane.id, 10);
 /** A building's glazing in the attachment record (#1762): one record a building, its panes cut from its walls. */
 const glazingOf = (building: number): string => `glass:${building}`;
 

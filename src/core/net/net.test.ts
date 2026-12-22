@@ -19,7 +19,6 @@ import {
 	storeNow,
 	stepRun,
 	suspendRun,
-	withBroken,
 	type Run,
 	type RunInput,
 	type RunRules
@@ -159,13 +158,13 @@ function device() {
 }
 
 /**
- * The script with an act now and then, as main.ts sends them: a pane broken,
- * a pause. Written as the direct loop applied them before the acts.
+ * The script with an act now and then, as main.ts sends them: a run stranded
+ * without its city, a pause. Written as the direct loop applied them before the acts.
  */
 function withActs(beats: readonly Beat[]): Beat[] {
 	return beats.map((b, t) =>
 		t % 41 === 40
-			? { ...b, act: { kind: 'glass', panes: [`0.0.0.${t}`] } }
+			? { ...b, act: { kind: 'strand' } }
 			: t % 97 === 96
 				? { ...b, act: { kind: 'suspend' } }
 				: b
@@ -175,7 +174,7 @@ function withActs(beats: readonly Beat[]): Beat[] {
 /** An act as main.ts applied it before this slice: the run written by the call itself. */
 function written(run: Run, act: RunAct): Run {
 	if (act.kind === 'suspend') return suspendRun(run);
-	if (act.kind === 'glass') return withBroken(run, act.panes);
+	if (act.kind === 'strand') return { ...run, arrives: false };
 	throw new Error('not scripted: ' + act.kind);
 }
 
@@ -382,9 +381,9 @@ describe('the loopback and the direct loop (#835): same seed, same inputs, same 
 		const a = direct(start, r, beats);
 		const b = viaLoopback(TITLE, r, beats);
 		expect(b.reads).toBe(a.reads);
-		expect(b.runs.at(-1)).toEqual(a.runs.at(-1));
-		// The acts did something: without them the run ends elsewhere.
-		expect(direct(start, r, script(1835, 400)).runs.at(-1)).not.toEqual(a.runs.at(-1));
+		expect(b.runs).toEqual(a.runs);
+		// The acts did something: without them the runs are others.
+		expect(direct(start, r, script(1835, 400)).runs).not.toEqual(a.runs);
 	});
 
 	it('the scripts reach past the rails and into play, so the comparison means something', () => {
@@ -554,8 +553,6 @@ describe('the wire check (#835): only client messages reach the server', () => {
 
 	it('takes an act of the right shape, and refuses one of the wrong', () => {
 		expect(isClientMessage({ kind: 'act', act: { kind: 'suspend' } })).toBe(true);
-		const glass = { kind: 'act', act: { kind: 'glass', panes: ['0.0.2.290.424'] } };
-		expect(isClientMessage(JSON.parse(JSON.stringify(glass)))).toBe(true);
 		expect(isClientMessage({ kind: 'act', act: { kind: 'amend' } })).toBe(false);
 		// The Victory choice and the ESC menu's End run (#1590).
 		expect(isClientMessage({ kind: 'act', act: { kind: 'endless' } })).toBe(true);

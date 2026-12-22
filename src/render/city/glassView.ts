@@ -32,6 +32,7 @@ import {
 	type GlassCause,
 	type Pane
 } from '../../core/city/glass';
+import type { GlassStep } from '../../core/city/glassSim';
 import { attachmentsOf } from '../../core/city/attachments';
 import type { CityLayout } from '../../core/city/layout';
 import type { FloorIndex } from '../../core/collision/floor';
@@ -516,7 +517,7 @@ export interface GlassKit {
 	/** The panes broken since the last call (#2385, core/city/glass `taken`): for core's `Run.broken`. */
 	taken(): readonly string[];
 	/** Every fixed step (#813): `dtMs` of game time (0 once MIA freezes). Breaks what is due. */
-	step(dtMs: number): void;
+	step(dtMs: number, said?: GlassStep, clock?: number): void;
 	/**
 	 * Every frame, and where the ear is: draws what broke since the last
 	 * frame and drops the glass by the steps' clock; returns those breaks as
