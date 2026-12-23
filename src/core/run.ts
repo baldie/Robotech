@@ -107,6 +107,8 @@ import {
 } from './guardian/mode';
 import type { FlightModel, FlightState, FlightTuning } from './flight/model';
 import type { InputIntent } from './input/intent';
+import { timedInput, type PressTimers } from './input/tapHold';
+import type { LiftTrip } from './city/lifts';
 import {
 	createIntro,
 	handingOver,
@@ -400,7 +402,7 @@ import type {
 	SolidBody,
 	StreetProp
 } from './drive';
-import type { FootIntent, FootSurroundings, Pilot, PilotTuning, TramRide } from './onfoot';
+import type { FootIntent, FootSurroundings, Lifts, Pilot, PilotTuning, TramRide } from './onfoot';
 import type { Tram } from './city/levels';
 import {
 	createDeath,
@@ -724,7 +726,14 @@ export interface RunRules {
 		 * alike. Absent or null: reach alone decides, as before.
 		 */
 		readonly facing?: number | null;
+		/**
+		 * The tall buildings' lifts (#465, #2430, onfoot/lift): the use press on a
+		 * button in the car rides there. Absent or null (`?elevators=off`): none.
+		 */
+		readonly lifts?: Lifts | null;
 	} | null;
+	/** `?usekey=old` (#920, #2430): the Use is held from the press on, and never taps. */
+	readonly useAtOnce?: boolean;
 	/**
 	 * Death and the MIA stamp (#441, standard since #619, `?death=off`; the city
 	 * only): with the shield down the hull takes the hits, on foot one hit
@@ -1055,6 +1064,11 @@ export interface Run {
 	/** The pilot riding the tram (#932): where in the train they stand. Absent or null: not riding. */
 	readonly tramRide?: TramRide | null;
 	/**
+	 * The pilot's ride in a building's lift (#634, #2430, onfoot/lift): which
+	 * floors, and how far along. Absent or null: in none, or in a car standing still.
+	 */
+	readonly lift?: LiftTrip | null;
+	/**
 	 * The car the pilot drives (#810, drive/drive): where it is, its speed and
 	 * health. The pilot (`foot`) sits in it. Absent or null: not driving.
 	 */
@@ -1112,6 +1126,12 @@ export interface Run {
 	 * or the press turns into a hold (no tap then). Absent or false: none owed.
 	 */
 	readonly tapOwed?: boolean;
+	/**
+	 * Transform's button and the Use as this player holds them (#2430,
+	 * core/input/tapHold): how long, and the tap or hold no step has read yet.
+	 * Absent: neither is down.
+	 */
+	readonly presses?: PressTimers;
 	/**
 	 * Just after a throw (#2475, guardian/grapple `exitQuietMs`): until the
 	 * run's clock reaches this (ms), a Use never gets the pilot out, so the end
@@ -1241,6 +1261,13 @@ export interface RunInput {
 	transform?(): boolean;
 	/** The transform's hold (#315: on to Battloid), consumed; absent reads as never held. */
 	hold?(): boolean;
+	/**
+	 * Transform's button down now (#2430): the step times it into the tap and the
+	 * hold above (core/input/tapHold `timedInput`), all a record ever says of them.
+	 */
+	transformDown?(): boolean;
+	/** ...and let go, consumed. Down no more without it is no release: the device was cleared. */
+	transformUp?(): boolean;
 	/** The Battloid button's tap (#324, touch): Guardian and Battloid, consumed; absent reads as never. */
 	battloid?(): boolean;
 	/** The gun's trigger (#220), held or not; absent reads as never held. */
@@ -1260,8 +1287,12 @@ export interface RunInput {
 	missile?(): boolean;
 	/** Get out or back in (#222), consumed; absent reads as never pressed. */
 	exit?(): boolean;
-	/** The same button held down now (#446: hold to repair), not consumed; absent reads as never held. */
+	/** The same button held (#446: hold to repair), past a tap, not consumed; absent reads as never held. */
 	exitHeld?(): boolean;
+	/** The Use down now, however long (#2430): timed as `transformDown` is, into `exitHeld` and `exitTap`. */
+	exitDown?(): boolean;
+	/** ...and let go, consumed. */
+	exitUp?(): boolean;
 	/** Drop what the pilot holds (#918), consumed; absent reads as never pressed. */
 	drop?(): boolean;
 	/**
@@ -1889,7 +1920,10 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	// The city as this run left it (#2425): the boxes gone from it, the posts down.
 	rules.street?.stand(run.street, run.clock);
 	rules.ruins?.stand(run.ruins, run.clock);
-	const step = stepped(run, input, rules);
+	// The buttons that tap and hold (#2430): no time passes for them on the deck's rails.
+	const dtMs = stepReads(run, rules).stick ? STEP_MS : 0;
+	const timed = timedInput(run.presses, input, dtMs, !!rules.useAtOnce);
+	const step = pressesLeft(stepped(run, timed.input, rules), timed.left());
 	// What the pilot walked into or a hand closed on (#2425), on every path the step took.
 	const picked = step.over ? step : pickedUp(step, rules);
 	// Everything that hit the street this step has happened: it breaks (#2425).
@@ -1898,6 +1932,21 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const fallen = rules.ruins ? rules.ruins.step(run, broken, rules) : broken;
 	// ...and last the glass, from all of it (#363).
 	return rules.glass ? rules.glass.step(run, fallen, rules) : fallen;
+}
+
+/** `step` with what is left of the player's two timed buttons (#2430). */
+function pressesLeft(step: RunStep, presses: PressTimers | undefined): RunStep {
+	return step.run.presses === presses
+		? step
+		: { ...step, run: { ...noPresses(step.run), ...(presses ? { presses } : {}) } };
+}
+
+/** `run` with its buttons let go (#2430): a press half held is no tap and no hold after it. */
+export function noPresses(run: Run): Run {
+	if (!run.presses) return run;
+	const out: { -readonly [K in keyof Run]: Run[K] } = { ...run };
+	delete out.presses;
+	return out;
 }
 
 /** Nobody else: a player alone, their part stepped apart from the world. */
@@ -6618,7 +6667,13 @@ function stepBody(
 			? driven?.cars
 			: slideMoved(driven?.cars ?? run.cars, rules, driven?.drive?.id ?? null);
 		const onFoot = driven
-			? { pilot: driven.pilot, before: driven.before, event: null, tram: run.tramRide ?? null }
+			? {
+					pilot: driven.pilot,
+					before: driven.before,
+					event: null,
+					tram: run.tramRide ?? null,
+					lift: undefined
+				}
 			: foot(run, mode, step.craft, exitPress, footIntent, rules, holds, tramPress, clock);
 		// Climbed in (#674): the spare is in their world from now on, and its
 		// brakes hold until the pilot opens the throttle past where they found it.
@@ -6657,6 +6712,7 @@ function stepBody(
 				...(slid ? { cars: slid } : {}),
 				...(driven?.smashed ? { smashed: driven.smashed } : {}),
 				...(onFoot.tram || run.tramRide ? { tramRide: onFoot.tram ?? null } : {}),
+				...(onFoot.lift || run.lift ? { lift: onFoot.lift ?? null } : {}),
 				craftBefore: run.craft,
 				craft: step.craft,
 				...missionOn(run, step.craft, foe(run.shield, clock, rules), rules),
@@ -6695,7 +6751,7 @@ function stepBody(
 			rules
 		);
 		// Nothing is dropped in a moving lift car (#634) or in the tram (#932).
-		const riding = footIntent?.ride !== undefined || !!onFoot.tram;
+		const riding = onFoot.lift !== undefined || !!onFoot.tram;
 		// A take with the hand full (#1254): put down first, as the drop would;
 		// riding, nothing is put down, so nothing is taken.
 		const swapper =
@@ -7351,6 +7407,8 @@ function foot(
 	event: RunStep['foot'] | null;
 	/** Riding the tram after this step (#932); absent or null: not. */
 	tram?: TramRide | null;
+	/** In a moving lift car this step (#634), and the ride after it: null, it landed. Absent: in none. */
+	lift?: LiftTrip | null;
 } {
 	const kit = rules.foot;
 	const guardian = rules.guardian;
@@ -7396,16 +7454,11 @@ function foot(
 		if (!pilot) return { pilot: null, before: null, event: null };
 		return { pilot, before: pilot, event: { exited: true, boarded: false, footfall: false } };
 	}
-	// A lift's ride (#465): set down on the floor picked, standing, under the black.
-	const warp = intent?.warp;
-	if (warp) {
-		const pilot = code.createPilot({ x: warp.x, y: warp.y, z: warp.z }, warp.facing);
-		return { pilot, before: pilot, event: null };
-	}
-	// A lift car moving (#634): the pilot stands in it as it rides the shaft.
-	if (intent?.ride !== undefined) {
-		const pilot = code.ridePilot(run.foot, intent, intent.ride, STEP_MS, tuning);
-		return { pilot, before: run.foot, event: null };
+	// A building's lift (#577, #634): a button pressed, or its car moving with the pilot stood in it.
+	if (kit.lifts) {
+		const stick = intent ?? code.STAND_STILL;
+		const rode = code.rideLift(kit.lifts, run.lift ?? null, run.foot, stick, STEP_MS, tuning);
+		if (rode) return { pilot: rode.pilot, before: run.foot, event: null, lift: rode.trip };
 	}
 	// The trams (#1016): a doorway the pilot stands in holds its doors; a car
 	// the pilot stands in carries them first, then its walls, floor and doors
@@ -7767,9 +7820,9 @@ export function engineLit(run: Run, spare: { readonly cold: boolean } | null): b
 	return !(untouched(run.hangar) && run.wheels && run.foot && !grounded(run.mode));
 }
 
-/** This player lets go of the stick, and their machine is drawn where it stands. */
+/** This player lets go of the stick and the buttons, and their machine is drawn where it stands. */
 export function letGo(run: Run): Run {
-	return { ...run, craftBefore: run.craft, roll: 0, yaw: 0, footBefore: run.foot };
+	return { ...noPresses(run), craftBefore: run.craft, roll: 0, yaw: 0, footBefore: run.foot };
 }
 
 /**

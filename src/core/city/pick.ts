@@ -227,23 +227,10 @@ export function pickTunnel(search: string): boolean {
 /**
  * Lifts in the buildings 28 m and up (#465): their doors on every floor and
  * the roof, a panel at them, a ride. Standard: David asked for them
- * (2026-12-09). `?elevators=off` is a debug kill switch: the cores as #409 left them.
+ * (2026-12-09). `?elevators=off` is a debug kill switch (`sim`, #2430): the cores as #409 left them.
  */
 export function pickLifts(search: string): boolean {
 	const raw = new URLSearchParams(search).get('elevators')?.trim().toLowerCase();
-	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
-	return !(raw === 'off' || raw === '0' || raw === 'false');
-}
-
-/**
- * The lift in real time (#634): the pilot hidden in the car, the camera at
- * their eyes so the buttons show, and the car carrying them up or down the
- * shaft. Standard: David asked for it (2026-12-10). `?liftride=off` is a
- * debug kill switch: #465's dip to black, the camera over the shoulder.
- */
-export function pickLiftRide(search: string): boolean {
-	const raw = new URLSearchParams(search).get('liftride')?.trim().toLowerCase();
-	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 

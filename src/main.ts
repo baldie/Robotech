@@ -325,6 +325,8 @@ import { leadAlive, type Lead } from './core/guide/lead';
 import { pickStrafe } from './core/input/strafe';
 import { pickFighterKeys } from './core/input/fighterKeys';
 import { pickTiltAll } from './core/input/touch';
+import { pressFill } from './core/input/tapHold';
+import { pickRadarZoom } from './core/onfoot/suitRadar';
 import { createGunView, DAMAGE_TRACERS, GUN_LOOK, INTRUDER_GUN_LOOK } from './render/gun';
 import { pickGunFx } from './core/gun/fx';
 import { createMissileView } from './render/missiles';
@@ -1517,6 +1519,7 @@ let seat = guardianCode ? guardianCode.view.pickSeat(search) : null;
 const seatDist = Number(new URLSearchParams(search).get('seatdist')) || 1;
 /** The speed the craft crossed the breach at: a retry after MIA (#441) comes down at it again. */
 let entrySpeed = 150;
+const radarZoomOn = pickRadarZoom(search);
 // While the chat field is open (#2239) the hands are hushed: no key, button or stick reaches
 // the record. With no chat (single player) it is the input exactly as it was.
 const runInput: RunInput = hushInput(
@@ -1524,16 +1527,17 @@ const runInput: RunInput = hushInput(
 		launch: () => overlay?.consume() ?? false,
 		intent: () => input.sampleStep(STEP_MS),
 		transform: () => input.consumeTransform(),
-		hold: () => input.consumeHold(),
+		transformDown: () => input.transformDown,
+		transformUp: () => input.consumeTransformUp(),
 		battloid: () => input.consumeBattloid(),
 		fire: () => input.firing,
 		aim: () => sightNow(),
 		look: () => input.lookTilt,
 		missile: () => input.consumeMissile(),
 		exit: () => input.consumeExit(),
-		exitHeld: () => input.exitHeld(),
+		exitDown: () => input.exitDown(),
 		drop: () => input.consumeDrop(),
-		exitTap: () => input.consumeExitTap(),
+		exitUp: () => input.consumeExitUp(),
 		// A tap or click on the scene skips a cutscene (#1030); the Use skips one too (core/run).
 		skip: () => {
 			const asked = cutSkip;
@@ -1545,8 +1549,8 @@ const runInput: RunInput = hushInput(
 		ready: () => input.consumeReady(),
 		foot: () => {
 			const intent = footSteer(run.foot) ?? input.sampleFoot(STEP_MS);
-			// A lift's ride (#465) holds the pilot still, then moves them once under the black.
-			return footStage?.intent(intent) ?? intent;
+			// The suit's radar button (#1158), dead with `?radarzoom=off`.
+			return radarZoomOn ? intent : { ...intent, radar: false };
 		}
 	},
 	() => mpChat?.open ?? false
@@ -1554,6 +1558,8 @@ const runInput: RunInput = hushInput(
 // Single player through the local server (#835, Decision 0019; standard, #1176): every
 // step goes as an input record through a server on this thread, as multiplayer will.
 const netClient = createNetClient(createLoopback());
+/** The Use is held past a tap (#2430): the run's own word, as the step reads it. */
+const useHeld = () => pressFill(run.presses?.exit, rules.useAtOnce) >= 1;
 /**
  * What happened between steps that the page found (#835's no-amends slice,
  * core/net/acts): a pause, the biome drawn. Core applies it, here and
@@ -2138,9 +2144,6 @@ const padReplay = createPadReplay();
 let footStage: FootStage | null = null;
 /** The local pilot's helmet stripe (#2343): the seat's colour in multiplayer, else red. */
 let ownLivery: Livery = 'red';
-// The lifts (#465): the dip to black at a ride's end. Their buttons are on the car's wall (#577).
-const liftFade = document.querySelector<HTMLElement>('#lift-fade')!;
-let liftFadeShown = 0;
 /** The supplies' view (#443): the city's, once a run has supplies in it. */
 let supplyView: SupplyView | null = null;
 /** The loot beams (#556), made the first time the run is in the city. */
@@ -3147,7 +3150,7 @@ function depotFrame(eye: Vec3, live: boolean) {
 	// The shared hold's ring (#1764): drawn from core's one hold record.
 	const fill = holdProgress(activeHold(run, rules));
 	// Held beside the damaged Veritech with a kit: the ring fills and the sound plays.
-	const held = offered && input.exitHeld();
+	const held = offered && useHeld();
 	repairOffered = offered;
 	repairRing.show(offered ? fill : null);
 	// The new scheme's prompt (#920) is drawn with the other Use actions, in useFrame.
@@ -3509,9 +3512,10 @@ const keyedButtons = {
  */
 function useFrame(offer: ExitOffer, fighter: boolean, drive: DriveOffer = null) {
 	// The shared hold's ring (#1764): the repair's, the lift's or the beacon's, from core's one hold record,
-	// the lift's and the beacon's over the press too (#1842, #1868: the device's share before `held`).
-	const fill = holdProgress(pressHold(activeHold(run, rules), input.useHoldFill));
-	const held = holdOffer(offer) && input.exitHeld();
+	// the lift's and the beacon's over the press too (#1842, #1868: the press's share before `held`).
+	const press = pressFill(run.presses?.exit, rules.useAtOnce);
+	const fill = holdProgress(pressHold(activeHold(run, rules), press));
+	const held = holdOffer(offer) && useHeld();
 	const device = hudDevice();
 	labelThumbButtons(keyedButtons, device, fighter);
 	// The grapple's ring (#2418): the mash's meter, core's grip, the whole grip long.
@@ -3535,7 +3539,7 @@ function chipFrame(
 	fill: number,
 	mash: number | null
 ) {
-	const held = input.exitHeld();
+	const held = useHeld();
 	centreChips = useChips(offer, drive, device, held, fill, mash);
 	const touch = input.device === 'touch';
 	const views = [centreChips[0], centreChips[1]];
@@ -3547,7 +3551,8 @@ function chipFrame(
 	repairRadialEl?.classList.toggle('tap', !!views[0] && touch);
 	useHoldEl?.classList.toggle('tap', !!views[1] && touch);
 	const form = run.mode?.form ?? 'fighter';
-	const chips = transformChips(form, !battloidButton.hidden, device, input.transformHoldFill);
+	const transformFill = pressFill(run.presses?.transform);
+	const chips = transformChips(form, !battloidButton.hidden, device, transformFill);
 	if (transformButton.textContent !== chips.tap.word) transformButton.textContent = chips.tap.word;
 	const hold = chips.hold;
 	battloidButton.classList.toggle('hold', !!hold);
@@ -4764,6 +4769,8 @@ engine.runRenderLoop(() => {
 	}
 	// In the tram (#932), the camera at the pilot's eyes, as in a lift car.
 	footStage?.tram(!!run.foot && !!run.tramRide);
+	// Riding a building's lift (#634): the car under their feet, its doors shut.
+	footStage?.ride(run.lift ?? null);
 	// Driving (#810): the chase seat behind the car, the pilot put away.
 	// In a car (#810), the pilot sat in the seat they took (#1333): core's seat, the car's size.
 	const driveCar = run.drive && rules.drive ? rules.drive.cars[run.drive.id] : undefined;
@@ -4886,12 +4893,6 @@ engine.runRenderLoop(() => {
 	// A lift opening on the pilot's floor (#867): David's chime, at its doors.
 	for (const chime of footStage?.chimes ?? [])
 		engineSound.film.liftChime(chimeFalloff(chime.d), alarmVoice(chime.at, footView).pan);
-	// The ride's dip to black (#465).
-	const fadeNow = Math.round((footStage?.fade ?? 0) * 100) / 100;
-	if (fadeNow !== liftFadeShown) {
-		liftFadeShown = fadeNow;
-		liftFade.style.opacity = String(fadeNow);
-	}
 	// Every building inside (#629): round the Veritech too, standing or flying
 	// low, each drawn whole behind its windows.
 	if (!run.foot && rules.foot && cityNow?.foot?.around)

@@ -94,6 +94,7 @@ const DECK: RunStart = { from: 'deck', speed: 0, stages: [] };
 interface Beat {
 	readonly press?: readonly Press[];
 	readonly fire?: boolean;
+	readonly down?: boolean;
 	/** What happened after the step (core/net/acts): the street, a pause. */
 	readonly act?: RunAct;
 }
@@ -102,14 +103,24 @@ interface Beat {
 function script(seed: number, ticks: number): Beat[] {
 	let s = seed >>> 0;
 	const rand = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32) as number;
-	const keys: Press[] = ['transform', 'hold', 'battloid', 'missile', 'exit', 'drop', 'launch'];
+	const keys: Press[] = [
+		'transform',
+		'transformUp',
+		'battloid',
+		'missile',
+		'exit',
+		'drop',
+		'launch'
+	];
 	return Array.from({ length: ticks }, (_, t) => ({
 		...(t === 5
 			? { press: ['launch'] as Press[] }
 			: rand() < 0.04
 				? { press: [keys[Math.floor(rand() * keys.length)]!] }
 				: {}),
-		fire: rand() < 0.3
+		fire: rand() < 0.3,
+		// Transform's button held now and then, past a hold and short of one (#2430).
+		down: t % 90 >= 60 && t % 90 < (t % 180 >= 90 ? 85 : 70)
 	}));
 }
 
@@ -121,6 +132,7 @@ function script(seed: number, ticks: number): Beat[] {
 function device() {
 	const pending = new Set<Press>();
 	let fire = false;
+	let down = false;
 	let reads = 0;
 	const take = (key: Press) => () => pending.delete(key);
 	const input: RunInput = {
@@ -136,7 +148,8 @@ function device() {
 			};
 		},
 		transform: take('transform'),
-		hold: take('hold'),
+		transformDown: () => down,
+		transformUp: take('transformUp'),
 		battloid: take('battloid'),
 		fire: () => fire,
 		missile: take('missile'),
@@ -151,6 +164,7 @@ function device() {
 		beat(b: Beat) {
 			for (const p of b.press ?? []) pending.add(p);
 			fire = !!b.fire;
+			down = !!b.down;
 		},
 		get reads() {
 			return reads;
@@ -273,7 +287,8 @@ const record: InputRecord = {
 	},
 	held: {
 		fire: true,
-		exitHeld: false,
+		transformDown: false,
+		exitDown: false,
 		look: 0.5,
 		aim: { point: { x: 0.1, y: -0.2 }, limits: { x: 0.5, y: 0.25 } }
 	}
@@ -588,7 +603,7 @@ describe('the wire check (#835): only client messages reach the server', () => {
 			{ kind: 'amend', run: createRun(r, 'title') },
 			{ kind: 'rules', rules: r },
 			{ kind: 'tick', tick: 0, step: {} },
-			input({ v: 2 as never }),
+			input({ v: (NET_VERSION + 1) as never }),
 			input({ presses: ['warp' as Press] }),
 			input({ tick: '3' as never }),
 			{ kind: 'input' },

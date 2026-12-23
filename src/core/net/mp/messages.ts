@@ -23,9 +23,10 @@ import type { Press } from '../messages';
  * stance, and a snapshot packs it. 10 (#2489): a pilot's pose may carry the
  * car they sit in, and inputs and snapshots the cars nobody drives. 11 (#2490):
  * two seats a car. The shape is 10's, but a version 10 page would put its
- * driver out for a passenger.
+ * driver out for a passenger. 12 (#2430): a record's buttons are down or let
+ * go (`transformDown`, `exitDown`, `transformUp`, `exitUp`), no more a tap or a hold.
  */
-export const MP_VERSION = 11;
+export const MP_VERSION = 12;
 
 /** A seat's id in its room: 1, 2, ... in join order, never reused while the room lives. */
 export type SeatId = number;
@@ -159,7 +160,7 @@ export interface WireIntent {
 	readonly crouch: boolean;
 }
 
-/** The pilot's stick on the wire: `warp`, `ride` and `taken` stay the page's until phase 4a. */
+/** The pilot's stick on the wire. */
 export interface WireFoot {
 	readonly forward: number;
 	readonly right: number;
@@ -182,7 +183,8 @@ export interface WireRecord {
 	readonly stick: { readonly intent: WireIntent; readonly foot: WireFoot | null } | null;
 	readonly held: {
 		readonly fire: boolean;
-		readonly exitHeld: boolean;
+		readonly transformDown: boolean;
+		readonly exitDown: boolean;
 		readonly look: number;
 		readonly aim: { readonly x: number; readonly y: number } | null;
 	};

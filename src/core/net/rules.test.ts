@@ -13,6 +13,7 @@ import {
 	spaceRulesData,
 	type GuardianCode,
 	type Port,
+	NET_VERSION,
 	type Press,
 	type SpaceRulesData
 } from '.';
@@ -38,7 +39,6 @@ function device() {
 			};
 		},
 		transform: take('transform'),
-		hold: take('hold'),
 		battloid: take('battloid'),
 		fire: () => fire,
 		missile: take('missile'),
@@ -132,11 +132,17 @@ describe('space rules from data (#835 slice 3)', () => {
 			const reply = server.receive({
 				kind: 'input',
 				input: {
-					v: 1,
+					v: NET_VERSION,
 					tick: tick++,
 					presses: (['launch', 'transform', 'missile'] as const).filter((p) => input[p]?.()),
 					stick: { intent: input.intent(), foot: null },
-					held: { fire: !!input.fire?.(), exitHeld: false, look: 0, aim: null }
+					held: {
+						fire: !!input.fire?.(),
+						transformDown: false,
+						exitDown: false,
+						look: 0,
+						aim: null
+					}
 				}
 			});
 			return reply!.step.run;

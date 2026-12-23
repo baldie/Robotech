@@ -49,7 +49,7 @@ const good: WireRecord = {
 		},
 		foot: null
 	},
-	held: { fire: false, exitHeld: false, look: 0, aim: null }
+	held: { fire: false, transformDown: false, exitDown: false, look: 0, aim: null }
 };
 const still = {
 	forward: 0,
@@ -136,7 +136,10 @@ describe('the deep wire check refuses every bad shape (#1556, spec section 4.4)'
 		['a ground steer of NaN', input([intent({ ground: { turn: NaN, strafe: 0 } })])],
 		['a foot turn of NaN', input([foot({ turn: NaN })])],
 		['a foot with a string sprint', input([foot({ sprint: 'yes' })])],
-		['held with no fire', input([{ ...good, held: { exitHeld: false, look: 0, aim: null } }])],
+		[
+			'held with no fire',
+			input([{ ...good, held: { transformDown: false, exitDown: false, look: 0, aim: null } }])
+		],
 		[
 			'an aim whose x is a string',
 			input([{ ...good, held: { ...good.held, aim: { x: '0', y: 0 } } }])
@@ -333,7 +336,7 @@ describe('the clamps at the door (#1556)', () => {
 	it('clamps a look past half a turn, the sticks and the levels', () => {
 		const r = clampWire({
 			...hands({}, { forward: 9, right: -9, turn: 40, tilt: -40 }),
-			held: { fire: true, exitHeld: false, look: 7, aim: { x: 1e9, y: -1e9 } }
+			held: { fire: true, transformDown: false, exitDown: false, look: 7, aim: { x: 1e9, y: -1e9 } }
 		});
 		expect(r.stick?.foot).toMatchObject({
 			forward: 1,
@@ -363,8 +366,8 @@ describe('toWire: what the hands did, nothing derived (#1556)', () => {
 		expect(out.held.aim).toEqual({ x: 0.2, y: -0.1 });
 	});
 
-	it("leaves the lift's warp, ride and taken on the page's record", () => {
-		const foot: FootIntent = {
+	it('leaves a forged warp, ride and taken off the wire (#2430)', () => {
+		const foot = {
 			forward: 0,
 			right: 0,
 			turn: 0,
@@ -375,7 +378,7 @@ describe('toWire: what the hands did, nothing derived (#1556)', () => {
 			taken: true,
 			use: true
 		};
-		const out = toWire(record(0, { foot }));
+		const out = toWire(record(0, { foot: foot as FootIntent }));
 		expect(out.stick?.foot?.use).toBe(true);
 		expect(out.stick?.foot).not.toHaveProperty('warp');
 		expect(out.stick?.foot).not.toHaveProperty('ride');

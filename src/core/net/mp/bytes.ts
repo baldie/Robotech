@@ -112,7 +112,8 @@ export function walking(i: number, tick: number): InputRecord {
 		},
 		held: {
 			fire: false,
-			exitHeld: false,
+			transformDown: false,
+			exitDown: false,
 			look: 0,
 			aim: {
 				point: { x: Math.sin(t) * 0.12345678, y: Math.cos(t) * 0.0987654 },
@@ -153,7 +154,8 @@ export function flying(i: number, tick: number): InputRecord {
 		},
 		held: {
 			fire: false,
-			exitHeld: false,
+			transformDown: false,
+			exitDown: false,
 			look: 0,
 			aim: {
 				point: { x: Math.sin(t) * 0.12345678, y: Math.cos(t) * 0.0987654 },

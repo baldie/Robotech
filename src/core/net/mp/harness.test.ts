@@ -9,7 +9,7 @@ const still = (tick: number): WireRecord => ({
 	tick,
 	presses: [],
 	stick: null,
-	held: { fire: false, exitHeld: false, look: 0, aim: null }
+	held: { fire: false, transformDown: false, exitDown: false, look: 0, aim: null }
 });
 
 /** Sends `count` numbered messages at 1 ms apart from t = 0; returns what arrived, with when. */

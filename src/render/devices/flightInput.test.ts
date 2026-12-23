@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { STORE_ITEMS } from '../../core/economy/economy';
-import { HOLD_MS } from '../../core/input/tapHold';
-import { setUseKeyScheme } from '../../core/input/bindings';
-import { createFlightInput } from './flightInput';
+import { HOLD_MS, pressFill, timedInput, type PressTimers } from '../../core/input/tapHold';
+import { setUseKeyScheme, useKeyScheme } from '../../core/input/bindings';
+import type { RunInput } from '../../core/run';
+import { createFlightInput as createDevice, type FlightInputOptions } from './flightInput';
 import { controlsHint } from '../../ui/hud/controls';
 
 class FlightCanvas extends EventTarget {
@@ -22,6 +23,45 @@ const page = Object.assign(new EventTarget(), {
 });
 let pads: (ReturnType<typeof pad> | null)[];
 let input: ReturnType<typeof createFlightInput>;
+
+/**
+ * The device with the run's timers over it, as a step reads them (#2430,
+ * core/input/tapHold): the device says a button is down or let go, and what
+ * was a tap or a hold is timed on `sampleStep`.
+ */
+function createFlightInput(on: HTMLCanvasElement, opts?: FlightInputOptions) {
+	const device = createDevice(on, opts);
+	let left: PressTimers | undefined;
+	const old = () => useKeyScheme() === 'old';
+	const tick = <T>(dtMs: number, read: (step: RunInput) => T): T => {
+		const record: RunInput = {
+			launch: () => false,
+			intent: () => ({ pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false }),
+			transform: () => device.consumeTransform(),
+			transformDown: () => device.transformDown,
+			transformUp: () => device.consumeTransformUp(),
+			exitDown: () => device.exitDown(),
+			exitUp: () => device.consumeExitUp()
+		};
+		const timed = timedInput(left, record, dtMs, old());
+		const out = read(timed.input);
+		left = timed.left();
+		return out;
+	};
+	const timed = {
+		sampleStep(dtMs: number) {
+			const intent = device.sampleStep(dtMs);
+			tick(dtMs, () => {});
+			return intent;
+		},
+		consumeTransform: () => tick(0, (s) => s.transform!()),
+		consumeHold: () => tick(0, (s) => s.hold!()),
+		exitHeld: () => tick(0, (s) => s.exitHeld!()),
+		consumeExitTap: () => tick(0, (s) => s.exitTap!()),
+		useHoldFill: () => tick(0, () => {}) ?? pressFill(left?.exit, old())
+	};
+	return Object.assign(Object.create(device) as typeof device, timed);
+}
 
 function pad(index: number, x = 0, y = 0) {
 	return {
@@ -1741,17 +1781,17 @@ describe('the Use key (#920)', () => {
 
 	it("the Use's press fills toward a hold over HOLD_MS, for the lift's ring (#1842)", () => {
 		onFoot();
-		expect(input.useHoldFill).toBe(0);
+		expect(input.useHoldFill()).toBe(0);
 		emit(canvas, 'keydown', { code: 'KeyF' });
 		input.sampleStep(HOLD_MS / 2);
-		expect(input.useHoldFill).toBeCloseTo(0.5, 6);
+		expect(input.useHoldFill()).toBeCloseTo(0.5, 6);
 		expect(input.exitHeld()).toBe(false);
 		input.sampleStep(HOLD_MS / 2);
-		expect(input.useHoldFill).toBe(1);
+		expect(input.useHoldFill()).toBe(1);
 		expect(input.exitHeld()).toBe(true);
 		emit(canvas, 'keyup', { code: 'KeyF' });
 		input.sampleStep(16);
-		expect(input.useHoldFill).toBe(0);
+		expect(input.useHoldFill()).toBe(0);
 	});
 
 	it('a press and release between two steps still taps', () => {

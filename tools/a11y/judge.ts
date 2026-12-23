@@ -62,7 +62,7 @@ export function formatViolations(screen: string, violations: readonly AxeViolati
  * (#1468) first hid the whole game here, since the rule hid every body child
  * but a keep-list.
  */
-export const RAID_SHOWN = ['#scene', '#letterbox', '#settings', '#lift-fade'];
+export const RAID_SHOWN = ['#scene', '#letterbox', '#settings'];
 export const RAID_HIDDEN = ['#reset', '#menu', '#instruments'];
 
 /** Each element on the wrong side of the raid rule, from its computed `visibility` (missing: not in the page). */

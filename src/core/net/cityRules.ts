@@ -23,7 +23,8 @@ import { beaconSite, roofParts } from '../beacon/site';
 import { cassetteEnabled, cassetteTuning } from '../cassette/cassette';
 import { allShops, cassetteSites } from '../cassette/sites';
 import { clearLine, songRunEnabled } from '../cassette/songRun';
-import { pickDrive, pickFoot, pickProtoculture, pickTramRide } from '../city/pick';
+import { pickDrive, pickFoot, pickLifts, pickProtoculture, pickTramRide } from '../city/pick';
+import { pickUseKey } from '../input/bindings';
 import * as driveCode from '../drive';
 import { heapsOf, postsOf } from '../world/city';
 import { simFootWorld, simHatches, simHoldSpots, simProtoculture, simTops } from '../city/simFoot';
@@ -251,6 +252,7 @@ export function buildCityRules(
 		// The supplies that fill them (#443), new spots every run.
 		supplies: pickMeters(search) ? { place: (n: number) => place(draw(n)) } : null,
 		...footRules(data, code, sim, built, street, ruins),
+		useAtOnce: pickUseKey(search) === 'old',
 		street,
 		ruins,
 		// The windows and shopfronts that shatter (#363, #2425).
@@ -381,7 +383,9 @@ function footRules(
 			// Fall damage (#1127, David's verdict on #1385): more than three storeys is MIA.
 			fall: pilot.FALL_DEATH,
 			// Facing what you use (#1175): the Use's cone, standard (David's verdict on #1252).
-			facing: pilot.USE_FACING
+			facing: pilot.USE_FACING,
+			// The tall buildings' lifts (#465, #2430), ridden in the step.
+			lifts: pickLifts(search) ? pilot.createLifts(world) : null
 		},
 		// Minmei's cassette (#450, `?cassette=off`): null with no two shops far enough apart.
 		cassette:

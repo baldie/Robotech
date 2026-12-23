@@ -13,6 +13,7 @@ import { createPilot, lookFrom, PILOT, STAND_STILL } from '../../core/onfoot/pil
 import { CAR_GROUP, WORLD_GROUP } from '../groups';
 import { hasLift, liftFor, LIFTS, type Lift } from '../../core/city/lifts';
 import { createFootWorld } from '../../core/onfoot/world';
+import { createLifts, rideLift } from '../../core/onfoot/lift';
 import { buttonCentre, buttonPanel } from '../../core/city/liftButtons';
 import { seatSpot } from '../../core/drive/drive';
 import { createFootStage } from './footStage';
@@ -279,10 +280,11 @@ describe('the foot stage, streaming insides (#410)', () => {
 	});
 
 	/** A tall building's lift with a way out onto its roof, and a stage to ride it on. */
-	function liftStage(liftRide: boolean) {
+	function liftStage() {
 		const world = createFootWorld(layout, proxies, { stream: INTERIOR_STREAM });
 		const city: CityView = { meshes: [], stats: { triangles: 0, meshes: 0 }, doors: () => {} };
-		const stage = createFootStage(scene, world, city, CITY_LOOK, PILOT, null, { liftRide });
+		const stage = createFootStage(scene, world, city, CITY_LOOK, PILOT, null, {});
+		const lifts = createLifts(world);
 		let lift: Lift | null = null;
 		for (let id = 0; id < layout.buildings.length && !lift; id++)
 			if (hasLift(layout.buildings[id]!)) {
@@ -313,18 +315,17 @@ describe('the foot stage, streaming insides (#410)', () => {
 			}
 			return pilot;
 		};
-		return { stage, lift: lift!, ground, roof: lift!.stops.length - 1, aimAt };
+		return { stage, lifts, lift: lift!, ground, roof: lift!.stops.length - 1, aimAt };
 	}
 
-	it('opens a lift at the pilot, takes the reticle on its buttons only in the car, and rides to the roof (#465, #571, #577; ?liftride=off)', () => {
-		const { stage, lift: l, ground, roof, aimAt } = liftStage(false);
-		const lift: Lift | null = l;
+	it('opens a lift at the pilot, and takes the reticle on its buttons only in the car (#465, #571, #577)', () => {
+		const { stage, lift, ground, roof, aimAt } = liftStage();
 		const { door } = ground;
 		// On the landing at its doors, looking at the panel through them: they
 		// open, the box over them shows the floor, and the buttons take nothing.
 		const m = [(door.a[0] + door.b[0]) / 2, (door.a[1] + door.b[1]) / 2] as const;
 		const landing = { x: m[0] + door.out[0] * 1.2, z: m[1] + door.out[1] * 1.2 };
-		let pilot = createPilot({ x: landing.x, y: ground.y, z: landing.z }, ground.facing + Math.PI);
+		const pilot = createPilot({ x: landing.x, y: ground.y, z: landing.z }, ground.facing + Math.PI);
 		const heard: string[] = [];
 		// The arrival chime (#867): where each rang, by the floor of its doors.
 		const chimed: number[] = [];
@@ -334,7 +335,7 @@ describe('the foot stage, streaming insides (#410)', () => {
 			heard.push(...stage.sounds.map((s) => s.kind));
 			chime();
 		}
-		expect(stage.building).toBe(lift!.id);
+		expect(stage.building).toBe(lift.id);
 		expect(heard).toContain('open');
 		// Called: the doors open on the pilot's floor, and it rings once, there.
 		expect(chimed).toHaveLength(1);
@@ -342,7 +343,6 @@ describe('the foot stage, streaming insides (#410)', () => {
 		expect(stage.indicator).toBe('1');
 		expect(stage.inCar).toBe(-1);
 		expect(stage.aimed).toBe(-1);
-		expect(stage.intent({ ...STAND_STILL, use: true }).warp).toBeUndefined();
 		// In the car, the reticle on the roof's button: it is aimed at.
 		const inCar = { x: ground.stand[0], z: ground.stand[1] };
 		aimAt(ground, inCar, roof);
@@ -356,57 +356,9 @@ describe('the foot stage, streaming insides (#410)', () => {
 		expect(tris('Lift doors') + tris('Lifts')).toBe(LIFTS.slots * LIFTS.trianglesPerSlot);
 		expect(tris('Lift buttons')).toBe(2);
 		// The car's own floor's button is never aimed at, so never rides.
-		pilot = aimAt(ground, inCar, 0);
+		aimAt(ground, inCar, 0);
 		expect(stage.aimed).toBe(-1);
-		const pressed = { ...STAND_STILL, use: true };
-		expect(stage.intent(pressed)).toBe(pressed);
-		stage.frame(pilot, 16);
 		expect(stage.inCar).toBe(0);
-		pilot = aimAt(ground, inCar, roof);
-		// Aimed without a press: nothing. Then the press rides.
-		expect(stage.intent(STAND_STILL).warp).toBeUndefined();
-		expect(stage.intent({ ...STAND_STILL, use: true })).toEqual(STAND_STILL);
-		// The ride: the pilot held still, the buttons taking nothing, the box
-		// counting the floors on a clear screen, then a dip and the move, once.
-		const walking = { ...STAND_STILL, forward: 1, use: true };
-		let moved = 0;
-		let darkest = 0;
-		const counted: string[] = [];
-		for (let i = 0; i < 500; i++) {
-			const intent = stage.intent(walking);
-			if (intent.warp) {
-				moved++;
-				pilot = createPilot(intent.warp, intent.warp.facing);
-			} else if (stage.fade > 0 || i < 10) expect(intent.forward).toBe(0);
-			stage.frame(pilot, 16);
-			heard.push(...stage.sounds.map((s) => s.kind));
-			chime();
-			darkest = Math.max(darkest, stage.fade);
-			if (moved === 0) {
-				expect(stage.inCar).toBe(-1);
-				expect(stage.aimed).toBe(-1);
-				if (stage.fade === 0 && counted.at(-1) !== stage.indicator) counted.push(stage.indicator);
-			}
-			if (stage.inCar >= 0) break;
-		}
-		expect(counted).toEqual(lift!.stops.map((s) => s.label));
-		expect(moved).toBe(1);
-		expect(darkest).toBe(1);
-		expect(heard).toContain('close');
-		expect(pilot.position.y).toBe(lift!.stops[roof]!.y);
-		for (let i = 0; i < 40; i++) {
-			stage.frame(pilot, 16);
-			chime();
-		}
-		expect(stage.fade).toBe(0);
-		// Sent to the roof: one ring more, on the roof, none on the floors between.
-		const top = lift!.stops[roof]!.door;
-		expect(chimed).toHaveLength(2);
-		expect(chimed[1]).toBeCloseTo(top.y0 + (top.y1 - top.y0) / 2, 6);
-		// On the roof, stopped in the car: the box says R, the buttons work again.
-		expect(stage.indicator).toBe('R');
-		expect(stage.inCar).toBe(roof);
-		expect(stage.intent(STAND_STILL)).toBe(STAND_STILL);
 		stage.frame(null, 16);
 		expect(stage.inCar).toBe(-1);
 		expect(stage.indicator).toBe('');
@@ -416,7 +368,7 @@ describe('the foot stage, streaming insides (#410)', () => {
 	});
 
 	it('hides the pilot in the car, looks from their eyes, and carries them up the shaft in real time (#634)', () => {
-		const { stage, lift, ground, roof, aimAt } = liftStage(true);
+		const { stage, lifts, lift, ground, roof, aimAt } = liftStage();
 		const { door } = ground;
 		const m = [(door.a[0] + door.b[0]) / 2, (door.a[1] + door.b[1]) / 2] as const;
 		// On the landing: the model shows, the camera over the shoulder.
@@ -441,33 +393,25 @@ describe('the foot stage, streaming insides (#410)', () => {
 		const heard: string[] = [];
 		const chimed: number[] = [];
 		const walking = { ...STAND_STILL, forward: 1, jump: true, use: true };
-		const first = stage.intent({ ...STAND_STILL, use: true, radar: true });
-		expect(first.ride).toBe(ground.y);
-		expect(first.forward).toBe(0);
-		// The suit's radar button (#1158) is told the press was the lift's, held as it is.
-		expect(first.radar).toBe(true);
-		expect(first.taken).toBe(true);
+		// What the run does (core/run `foot`): the step rides, the page is told of the ride.
+		const first = rideLift(lifts, null, pilot, { ...STAND_STILL, use: true }, 16, PILOT)!;
+		let trip = first.trip;
+		expect(trip).toMatchObject({ building: lift.id, from: 0, to: roof });
 		const counted: string[] = [];
 		const ys: number[] = [];
 		let carDrawn = 0;
-		for (let i = 0; i < 3000 && (i < 5 || stage.riding !== null); i++) {
-			const intent = stage.intent(walking);
-			expect(intent.warp).toBeUndefined();
-			expect(intent.forward).toBe(0);
-			expect(intent.jump).toBeFalsy();
-			// What the run does with it (core/run): the pilot stands on the car's floor.
-			if (intent.ride !== undefined)
-				pilot = { ...pilot, position: { ...pilot.position, y: intent.ride } };
+		for (let i = 0; trip; i++) {
+			expect(i).toBeLessThan(3000);
+			stage.ride(trip);
 			const v = stage.frame(pilot, 16)!;
 			heard.push(...stage.sounds.map((s) => s.kind));
 			chimed.push(...stage.chimes.map((c) => c.at.y));
-			expect(stage.fade).toBe(0);
 			expect(stage.aboard).toBe(true);
-			if (stage.riding === null) continue;
-			ys.push(stage.riding);
+			expect(stage.riding).toBe(pilot.position.y);
+			ys.push(pilot.position.y);
 			// The eye rides in the car: over its floor, under its ceiling.
-			expect(v.eye.y).toBeGreaterThan(stage.riding + 1);
-			expect(v.eye.y).toBeLessThan(stage.riding + 2.2);
+			expect(v.eye.y).toBeGreaterThan(pilot.position.y + 1);
+			expect(v.eye.y).toBeLessThan(pilot.position.y + 2.2);
 			if (counted.at(-1) !== stage.indicator) counted.push(stage.indicator);
 			const car = scene.getMeshByName('Lift car');
 			if (car?.isEnabled()) {
@@ -476,8 +420,9 @@ describe('the foot stage, streaming insides (#410)', () => {
 				expect(car.renderingGroupId).toBe(CAR_GROUP);
 				expect(scene.getMeshByName('Lift doors')!.renderingGroupId).toBe(CAR_GROUP);
 				expect(scene.getMeshByName('Lift buttons')!.renderingGroupId).toBe(CAR_GROUP);
-				expect(car.position.y).toBe(stage.riding);
+				expect(car.position.y).toBe(pilot.position.y);
 			}
+			({ pilot, trip } = rideLift(lifts, trip, pilot, walking, 16, PILOT)!);
 		}
 		// Up the shaft, never back, never a jump: the floors counted as it passes them, every one.
 		for (let i = 1; i < ys.length; i++) {
@@ -489,7 +434,7 @@ describe('the foot stage, streaming insides (#410)', () => {
 		expect(heard).toContain('close');
 		// Arrived on the roof, to the millimetre: the car put away, the doors opening, the buttons live.
 		expect(pilot.position.y).toBe(lift.stops[roof]!.y);
-		expect(stage.intent(STAND_STILL)).toBe(STAND_STILL);
+		stage.ride(null);
 		for (let i = 0; i < 40; i++) {
 			stage.frame(pilot, 16);
 			heard.push(...stage.sounds.map((s) => s.kind));
@@ -535,7 +480,6 @@ describe('the foot stage, streaming insides (#410)', () => {
 		const pilot = createPilot({ x: s.stand[0], y: s.y, z: s.stand[1] }, 0);
 		for (let i = 0; i < 20; i++) stage.frame(pilot, 16);
 		expect(stage.inCar).toBe(-1);
-		expect(stage.intent({ ...STAND_STILL, use: true }).warp).toBeUndefined();
 		expect(scene.getMeshByName('Lift doors')).toBeNull();
 		stage.dispose();
 	});
@@ -646,16 +590,10 @@ describe("the suit's radar button's press through the stage (#1158)", () => {
 		engine.dispose();
 	});
 
-	it('hands the held button on where no lift takes it, and the pose follows the record', () => {
+	it('the pose follows the record', () => {
 		const world = createFootWorld(layout, proxies, { stream: NO_STREAM });
 		const city: CityView = { meshes: [], stats: { triangles: 0, meshes: 0 }, doors: () => {} };
 		const stage = createFootStage(scene, world, city, CITY_LOOK, PILOT, null, {});
-		const off = createFootStage(scene, world, city, CITY_LOOK, PILOT, null, { radarZoom: false });
-		const held = { ...STAND_STILL, use: true, radar: true };
-		expect(stage.intent(held)).toMatchObject({ radar: true });
-		expect(stage.intent(held).taken).toBeUndefined();
-		expect(stage.intent(STAND_STILL)).toBe(STAND_STILL);
-		expect(off.intent(held).radar).toBeFalsy();
 		const { door } = busyDoor();
 		const pilot = createPilot({ x: door.a[0], y: door.y0, z: door.a[1] }, 0);
 		stage.frame(pilot, 16);
@@ -663,7 +601,6 @@ describe("the suit's radar button's press through the stage (#1158)", () => {
 		stage.frame({ ...pilot, radar: { on: true, held: true, presses: 1, sinceMs: 200 } }, 16);
 		expect(stage.press).toBe(1);
 		stage.dispose();
-		off.dispose();
 	});
 });
 

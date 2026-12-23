@@ -3,10 +3,11 @@
 // snapshot down, and the other page draws it between poses.
 import { describe, expect, it } from 'vitest';
 import { walked } from './bytes';
+import { NET_VERSION } from '../messages';
 import { createHarness } from './harness';
 import type { PilotStance, Pose } from './messages';
 
-const heldNone = { fire: false, exitHeld: false, look: 0, aim: null };
+const heldNone = { fire: false, transformDown: false, exitDown: false, look: 0, aim: null };
 
 describe("a pilot's stance reaches the other page (#2348)", () => {
 	it('crouched, then in the air, then on its feet: the other page draws each', () => {
@@ -17,7 +18,7 @@ describe("a pilot's stance reaches the other page (#2348)", () => {
 			script: (i, tick) => {
 				if (i === 1) return null;
 				const pose: Pose = { ...walked(0, tick), ...(stance && { stance }) };
-				return { record: { v: 1, tick, presses: [], stick: null, held: heldNone }, pose };
+				return { record: { v: NET_VERSION, tick, presses: [], stick: null, held: heldNone }, pose };
 			}
 		});
 		const drawn = () => h.clients[1]!.remotes(h.clock.now)[0]?.pose;
