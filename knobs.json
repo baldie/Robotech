@@ -97,8 +97,10 @@
     "judged": "2026-12-23T02:28Z keep (H9-shadow-check-time/2: 34 jobs, 0 failed, median 3:23, max 6:27); earlier: 2026-12-22T18:35Z revert (H9-shadow-check-time/1: flaky screenshot timeouts)"
   },
   "SWEEP_SHARD_DEAL": {
-    "value": "pending: by measured cost (PR #2753); effective on main is Vitest's hash split",
+    "value": "on: by measured cost (PR #2753, merged 6cdf7c45)",
     "source": "tools/ci/sweep-shards.ts (#2752)",
-    "changed": null
+    "changed": "2026-12-23T16:00Z",
+    "cooldownUntil": "2026-12-24T04:00Z",
+    "judge": "first 10 full runs after the merge: any shard over 12 min means reverting #2731 (H11-fast-suite-time/1)"
   }
 }
