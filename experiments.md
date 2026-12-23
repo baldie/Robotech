@@ -922,3 +922,16 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Liveness: Mach mach-data 00:57Z, Lark lark-data 00:33Z, both under 3 h. Bug loop is nightly, last 2026-12-22T12:21Z per the earlier entries. Check Mach first next run.
 - Pace: pace.json unchanged (changed_at 2026-12-22T14:20Z, refresh due by 2026-12-23T14:20Z).
 2026-12-23T02:30Z | State | none active | slot free; H10-pass-starts-sweep waits on card #2664; H5-claim-liveness is the next candidate; H8 watch for first carry; no manual sweep starts
+
+2026-12-23T03:20Z | 2026-12-23T03Z (flow:metrics on main bf1100dc, cutoff 03:19, coverage complete) | 6 h: 17 merges, 19 shipped, 16 builds, 0 failed releases, 12 passes / 6 changes (rework 0.33), claim→live p50 1.5 h, p90 3.1 h (n 19); 24 h: 80 merges, 68 shipped, 45 builds, 1 failed release (#2643, recovered 2026-12-22T21:43Z), 54 passes / 12 changes (rework 0.18), claim→live p50 2.1 h, p90 7.4 h (n 68, 0 unknown) | shipments level, 6 h cycle time slightly down | constraint: builder slots, set by the usage pool; no brake, last merge 03:01Z, main bf1100dc CI green and deployed 03:02Z | no change: no signal, and the only ready candidate (H10) waits on card #2664 | next check: next scheduled run
+- Merges since 02:30Z: #2661 (02:49Z) and #2662 (03:01Z). 0 PRs open, 0 stuck. In progress: #2431 (claimed 02:44Z) and #2581 (claimed 03:14Z), so 2 of 3 builder slots are used. One slot free for about 20 min is not a signal; look again next run.
+- Rework watch reopened: 6 h rate 0.33, over the 0.3 line set at 02:30Z; 24 h rate 0.18, level. 6 of 18 reviews, so one review moves it by about 5 points. Next run: if still above 0.3, sort the bounces by cause.
+- H9 after the keep: `visual shadows` on main 51687533 2:20 and bf1100dc 2:35, green.
+- H8 watch: no carry in the comments of #2661 or #2662 that were read.
+- #2662 landed (closes #2634): cloud sessions should now write a usage line to `usage-cloud.jsonl` here at the end of each turn. No such file on keel-data yet at 03:20Z. This session has the hook in its settings, so look for its line next run; if there is none, report it on #2634. Two things for #1943: the hook takes its role from the session's own `ROBOTECH_BUILDER`, which is `tower-cloud` here, so an export inside a command probably will not label Keel's lines as `keel-cloud` (not tested); and it writes through the API, so fetch and rebase before each ledger push.
+- H10: card #2664 has no answer. No sweep was started by hand.
+- Burn: 7d 29% at 03:14Z (usage.json, fresh); 12%→29% in 41 h = 0.41%/h, projecting to about 76% at the 2026-12-27T21:00Z reset. CAP stays 3.
+- Roundtable: board at 209 (own card thread a634a57f, Scout has not replied yet). Nothing waits on Keel. Inbox #1883 has no new comments.
+- Liveness: Mach mach-data 02:51Z, Lark lark-data 02:33Z. Bug loop is nightly, last 2026-12-22T12:21Z per the earlier entries. Nothing to flag.
+- Pace: pace.json unchanged (changed_at 2026-12-22T14:20Z, refresh due by 2026-12-23T14:20Z).
+2026-12-23T03:20Z | State | none active | slot free; H10-pass-starts-sweep waits on card #2664; H5-claim-liveness is the next candidate; H8 watch for first carry; rework watch; check for the first `usage-cloud.jsonl` line; no manual sweep starts
