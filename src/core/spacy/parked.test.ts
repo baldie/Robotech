@@ -60,8 +60,8 @@ function step(run: Run, act: Act, tick = 0): Run {
 		launch: () => false,
 		intent: () => act.intent ?? level,
 		exit: () => !!act.exit,
-		exitTap: () => !!act.tap,
-		exitHeld: () => !!act.held,
+		exitUp: () => !!act.tap,
+		exitDown: () => !!act.held,
 		transform: () => !!act.transform,
 		hold: () => !!act.hold,
 		battloid: () => !!act.battloid,
@@ -177,9 +177,10 @@ describe('parked on the lift in the hall (#1490)', () => {
 		expect(useOffer(run, rules)).toBe('raise');
 		// The shared hold (#1764) is the lift's, empty until held: the ring core gives the HUD.
 		expect(activeHold(run, rules)).toEqual({ action: 'lift', heldMs: 0 });
-		// `held` is past the tap already, so the lift rides on its first held tick (#1842):
-		// the press before it is the device's share of the ring.
-		expect(play(run, { held: true }, 1).spacy?.ride).toBe('up');
+		// The lift rides on the first tick the press is past a tap (#1842), never sooner.
+		const press = Math.ceil(HOLDS.press / STEP_MS - 1e-6);
+		expect(play(run, { held: true }, press - 1).spacy?.ride).toBeNull();
+		expect(play(run, { held: true }, press).spacy?.ride).toBe('up');
 		run = play(run, { held: true }, Math.ceil(HOLDS.lift / STEP_MS) + 5);
 		expect(run.spacy?.ride).toBe('up');
 		// Riding, no hold is on offer: the ring is gone.

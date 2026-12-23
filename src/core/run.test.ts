@@ -39,6 +39,7 @@ import { defaultGearTuning, STOWED_BY } from './gear/gear';
 import { gearCues } from './audio/gear';
 import { gearActuated } from './audio/film';
 import { box, type Box } from './collision/proxy';
+import { carAt, LIFTS, type Lift } from './city/lifts';
 import * as onFootCode from './onfoot';
 import { PILOT } from './onfoot';
 import { defaultBattloidTuning, defaultGuardianTuning, stepGuardian } from './guardian/guardian';
@@ -1183,40 +1184,32 @@ describe('on foot in the run (#222)', () => {
 		expect(off.craft.position.y).toBeGreaterThan(parked.y + 5);
 	});
 
-	it('rides a lift: set down where it says, standing, with nothing to tween across (#465)', () => {
-		const r = footRules();
-		let { run } = go(createRun(r, 'deck'), player({ e: [0] }), 60 * 8, r);
-		run = go(run, player({ g: [0], walk: [10, 40] }), 60, r).run;
-		expect(run.foot).not.toBeNull();
-		const warp = { x: 12, y: 0, z: -7, facing: 1.2 };
-		const input: RunInput = {
-			...player({}),
-			foot: () => ({ ...onFootCode.STAND_STILL, warp })
-		};
-		const s = stepRun(run, input, r);
-		expect(s.run.foot!.position).toEqual({ x: 12, y: 0, z: -7 });
-		expect(s.run.foot!.facing).toBe(1.2);
-		expect(s.run.foot!.vx).toBe(0);
-		expect(s.run.footBefore).toBe(s.run.foot);
-	});
-
 	it('rides a lift car: on its floor as it rises, in mid air or not, never walking off or falling (#634)', () => {
 		const r = footRules();
 		let { run } = go(createRun(r, 'deck'), player({ e: [0] }), 60 * 8, r);
 		run = go(run, player({ g: [0], walk: [10, 40] }), 60, r).run;
 		const start = run.foot!.position;
-		let y = start.y;
+		// A lift going up 60 m from where they stand, its doors shut already.
+		const stops = [{ y: start.y }, { y: start.y + 60 }];
+		const lift = { id: 1, stops } as unknown as Lift;
+		const lifts = { of: () => lift, at: () => null };
+		const riding: RunRules = { ...r, foot: { ...r.foot!, lifts } };
+		run = { ...run, lift: { building: 1, from: 0, to: 1, ms: LIFTS.shut * 1000 } };
 		const input: RunInput = {
 			...player({}),
-			foot: () => ({ ...onFootCode.STAND_STILL, forward: 1, jump: true, ride: y })
+			foot: () => ({ ...onFootCode.STAND_STILL, forward: 1, jump: true })
 		};
 		for (let i = 0; i < 120; i++) {
-			y += 0.1;
-			run = stepRun(run, input, r).run;
-			expect(run.foot!.position).toEqual({ x: start.x, y, z: start.z });
+			const was = run.foot!.position.y;
+			run = stepRun(run, input, riding).run;
+			expect(run.foot!.position).toEqual({ x: start.x, y: carAt(lift, run.lift!), z: start.z });
+			expect(run.foot!.position.y).toBeGreaterThan(was);
 			expect(run.foot!.grounded).toBe(true);
+			expect(run.footBefore!.position.y).toBe(was);
 		}
-		expect(run.footBefore!.position.y).toBeCloseTo(y - 0.1, 9);
+		// Its building gone from under them, it lets them go.
+		const gone = { ...riding, foot: { ...riding.foot!, lifts: { ...lifts, of: () => null } } };
+		expect(stepRun(run, input, gone).run.lift).toBeNull();
 	});
 
 	it('never gets out in flight', () => {
