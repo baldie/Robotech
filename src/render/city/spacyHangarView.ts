@@ -594,7 +594,7 @@ export interface LiftPose {
  * plan (m; its door opens at 45), this many rows of texels a frame, times
  * `hurry` once the door is half open.
  */
-const DECK_PAINT = { near: 300, rows: 6, rowsLow: 4, hurry: 4 } as const;
+const DECK_PAINT = { near: 300, rows: 4, rowsLow: 2, hurry: 4 } as const;
 
 /**
  * Where the moving parts stand for a lift state (null: as at the start): each
