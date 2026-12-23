@@ -745,6 +745,8 @@ const fighterKeys = pickFighterKeys(search);
 const tiltAll = pickTiltAll(search);
 /** The street seat's tilt a step back (#546), to draw it between steps. */
 let lookBefore = 0;
+/** The car the pilot drives, a step ago (#2676): its body is drawn between the two, as `run.footBefore` is. */
+let driveBefore: Run['drive'] = null;
 const input = createFlightInput(canvas, {
 	guardian: !!guardianTuning,
 	foot: onFoot,
@@ -4055,6 +4057,8 @@ engine.runRenderLoop(() => {
 	// the sim runs at full rate under it (#1604), so the frame's time is the sim's.
 	accumulator = advance(accumulator, dt);
 	for (let i = 0; i < accumulator.steps; i++) {
+		// Before the other players' word on it below: `footBefore` is from then too (#2676).
+		driveBefore = run.drive;
 		// The renderer's word that the biome is in (#1756) goes to the run's card once (#2426).
 		if (biomeIn && run.card?.phase === 'black' && !run.card.shown)
 			run = netClient.act(run, { kind: 'shown' }, rules);
@@ -4783,13 +4787,16 @@ engine.runRenderLoop(() => {
 	// Driving (#810): the chase seat behind the car, the pilot put away.
 	// In a car (#810), the pilot sat in the seat they took (#1333): core's seat, the car's size.
 	const driveCar = run.drive && rules.drive ? rules.drive.cars[run.drive.id] : undefined;
+	// Its body between steps, as the pilot is (#2676): the car and whoever sits in it are drawn by this one.
+	const driven =
+		run.drive && rules.drive ? rules.drive.code.bodyBetween(driveBefore, run.drive, alpha) : null;
 	footStage?.drive(
-		run.drive && driveCar && rules.drive
+		driven && driveCar && rules.drive
 			? {
-					seat: run.drive.seat,
-					...rules.drive.code.seatSpot(driveCar, run.drive.seat),
+					seat: driven.seat,
+					...rules.drive.code.seatSpot(driveCar, driven.seat),
 					// Tipped with the car's body as drawn (#2461, #2568): up a ramp, round a turn, down in a wreck.
-					tilt: cityNow?.drive?.stance(run.drive, fxClock)
+					tilt: cityNow?.drive?.stance(driven, fxClock)
 				}
 			: null
 	);
@@ -4813,7 +4820,7 @@ engine.runRenderLoop(() => {
 			? { id: run.drive.id, position: pilotNow.position, facing: pilotNow.facing }
 			: null;
 	cityNow?.drive?.frame(
-		run.drive,
+		driven,
 		// One another player drives, where they are drawn (#2489); whoever shares ours, in it (#2490).
 		mpTabs ? mpTabs.drawnCars(performance.now(), run.cars, rules.drive?.cars, ownCar) : run.cars,
 		ownCar,

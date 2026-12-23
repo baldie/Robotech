@@ -6,7 +6,8 @@
 // draw call per part of each kind of car moved, none before the first.
 //
 // The driven car is drawn where the pilot is drawn between steps (main.ts
-// lerps the pilot, who sits in it), so it never stutters at a high refresh.
+// lerps the pilot, who sits in it), its body tilted as between steps too
+// (#2676, drive `bodyBetween`), so it never stutters at a high refresh.
 //
 // Its door is as core says (#1333, `doorOpen`): getting in shuts one left
 // open, so a moved car is drawn as the kit's shut cut of its item.
