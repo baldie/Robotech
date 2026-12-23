@@ -24,6 +24,7 @@ import type { Form } from '../guardian/mode';
 import { tellOf, type Lead } from '../guide/lead';
 import type { Vec3 } from '../math';
 import type { MissileState } from '../missile/missile';
+import { placeAt } from '../place/place';
 import {
 	machineOf,
 	seatOf,
@@ -35,7 +36,6 @@ import {
 } from '../players/world';
 import type { Run, RunRules } from '../run';
 import { spacyInstance } from '../spacy/lift';
-import { belowInHangar } from './mp/hangarView';
 
 /** The run's fields only the server steps by: the last foe id given, and the fire on its way to a car. */
 export const KEPT = ['foeSerial', 'carStrikes'] as const satisfies readonly (keyof Run)[];
@@ -155,7 +155,10 @@ function othersSeen(
 		const m = machineOf(world, other);
 		players[other] = playerSeen(p);
 		const aboard = !p.foot && spacyInstance(p.spacy) !== null;
-		if (!aboard && !belowInHangar(rules.places, m.craft.position)) machines[m.id] = machineSeen(m);
+		// As the street sees it, the deck up (core/net/mp/hangarView draws by the same rule).
+		const below =
+			!!rules.places?.hangars.length && placeAt(rules.places, m.craft.position).kind === 'hangar';
+		if (!aboard && !below) machines[m.id] = machineSeen(m);
 	}
 	return { players, machines };
 }
