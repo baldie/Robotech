@@ -677,14 +677,15 @@ describe('a new run is a start the server builds (#835, no-amends 2)', () => {
 		}
 	});
 
-	it('the client is given the view of the run the server builds, whatever the pipe (#2431)', () => {
+	it('the server builds the same run the client does, on its own side', () => {
 		const r = rules({ intro: { ...defaultIntroTuning } });
+		// What the client holds is the server's view of its run (#2431), not a build of its own.
 		const client = createNetClient(createLoopback());
 		for (const start of [TITLE, DECK, { ...every, from: 'arrival' as const }])
 			expect(client.start(start, r)).toEqual(seen(startRun(r, start)));
 	});
 
-	it('what the server keeps is a world with one player, and the run is that player’s own (#2427)', () => {
+	it('what the server keeps is a world with one player, and the run is that player’s view (#2427)', () => {
 		const r = rules();
 		const server = createLocalServer();
 		const client = createNetClient(createLoopback(server));
