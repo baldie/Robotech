@@ -35,6 +35,7 @@
 		"coverage:stamp": "tsx tools/autonomy/coverage.ts stamp",
 		"status": "tsx tools/autonomy/status-cli.ts",
 		"gate": "tsx tools/autonomy/gate.ts",
+		"factory": "tsx tools/autonomy/factory.ts",
 		"flow:metrics": "tsx tools/autonomy/flow-metrics.ts",
 		"pr:refresh": "tsx tools/autonomy/refresh-pr.ts",
 		"worktrees:sweep": "tsx tools/autonomy/worktree-sweep.ts",

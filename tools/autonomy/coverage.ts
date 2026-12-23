@@ -11,6 +11,7 @@
 // - Cap: a run scans nothing and files nothing while BUG_CAP or more bugs are
 //   open. The count is every open `bug` except those labelled `critical` or `low-priority` (#1809),
 //   whoever filed them.
+// - Shutdown (#2794): `next` answers skip while the factory is shut down.
 // - Order: never-scanned areas first, then the most commits merged under the
 //   area's paths since its last scan, the oldest scan breaking ties.
 //
@@ -351,6 +352,20 @@ function readOpenBugs(): OpenIssue[] {
 	}));
 }
 
+/** Why the factory is shut down (#2794), or null. A failed read stops nothing. */
+function factoryShutdown(): string | null {
+	const run = spawnSync(
+		process.execPath,
+		[
+			resolve(import.meta.dirname, '../../node_modules/tsx/dist/cli.mjs'),
+			resolve(import.meta.dirname, 'factory.ts'),
+			'check'
+		],
+		{ encoding: 'utf8' }
+	);
+	return /^exit: (.*)$/m.exec(run.stdout ?? '')?.[1] ?? null;
+}
+
 // --- CLI ----------------------------------------------------------------------
 
 function flag(args: string[], name: string): string | undefined {
@@ -364,6 +379,11 @@ function main(argv: string[]): number {
 	const ref = flag(args, '--ref') ?? 'origin/main';
 	if (verb === 'next') {
 		if (!args.includes('--no-cap')) {
+			const stopped = factoryShutdown();
+			if (stopped) {
+				console.log(JSON.stringify({ skip: true, reason: stopped }));
+				return 0;
+			}
 			const c = cap(readOpenBugs());
 			if (c.applies) {
 				console.log(JSON.stringify({ skip: true, reason: 'flood cap', cap: c }));

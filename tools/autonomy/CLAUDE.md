@@ -8,6 +8,7 @@ Merging, holds, follow-ups, review, decision cards and the runner. The root
 | Command | What it does |
 |---|---|
 | `npm run pr:refresh -- <pr>` | Brings an agent PR up to date without a builder round (#1189): merges `main` (never a rebase or force-push), takes main's baseline PNGs and keeps both sides of the append-only files, runs `ci:fast`, pushes; then, if the only failing shots are ones the PR had already accepted, takes CI's renders of those, pushes, and lists them in one PR comment. Any code conflict, red `ci`, or other failing shot stops it (exit 2) for a follow-up. `--no-wait` stops after the push |
+| `npm run factory -- <verb>` | The silence timer and shutdown (#2794): `check`, `tick`, `remind`, `contact`, `shutdown`; `--dry-run` writes nothing. See "Silence timer and shutdown" |
 | `npm run worktrees:sweep [-- --dry-run]` | Removes stale worktrees safely (#1270). Never the main checkout, `Robotech-refresh`, `Robotech-latest` (#1378), the one it runs in, or anything outside David's Robotech folders; keeps any with uncommitted or unpushed work, an open PR, a live claim, follow-up lease or `in-progress` on its issue (from `issue-<n>…` or the folder's `Robotech-<n>`), a file modified in the last 6 h, or files under `assets/private/` (#1339), and keeps all if it cannot read GitHub. Deletes a local branch only when it is in `origin/main`, prunes, and prints what it removed and kept and why |
 
 ## Merging
@@ -264,3 +265,36 @@ regardless of labels or issue state. When paused or unable to read control
 state, start no new workers. This does not terminate in-flight work.
 Keep reports on Roundtable. When due, the daily reminder mentions David on
 one pending decision, preferring the oldest blocker.
+
+## Silence timer and shutdown
+
+When David goes quiet and the approved work runs out, the crew tries to reach
+him twice, then stops itself (#2794). The rules are `shutdown.ts`; the commands
+are `factory.ts`. All of it is recorded on #43.
+
+1. **Start.** Keel runs `npm run factory -- tick` every hour. The timer starts
+   when no non-bug ticket is left to start. Tickets Keel or Mach signed do not
+   count, nor do parked ones: held, a decision card, marked backlog or
+   don't-start, or after an open ticket. Bug fixes and Keel's and Mach's own
+   work go on. New non-bug work cancels the timer.
+2. **Contact.** Anything David writes on GitHub starts the 14 days over: a
+   comment, a verdict, a ticket, or a playtest. Agents posting as his login do
+   not count (#1064). Chat is invisible to GitHub, so the agent he talks to runs
+   `npm run factory -- contact "<where>"`.
+3. **Day 7 and day 13.** Scout runs `npm run factory -- remind`
+   (`docs/direction/scout.md`). Keel does it if Scout has not within 12 hours.
+   The daily nudge workflow repeats the warning as a mention GitHub delivers.
+4. **Day 14.** Keel runs `npm run factory -- shutdown`, which checks everything
+   again and refuses unless it is due, or within a day of the last warning.
+   Dispatch then prints PAUSED, `coverage:next` skips, new claims are refused,
+   and Keel, Mach and Lark exit on `npm run factory -- check`. Work under way
+   finishes, and merges and hosting are left alone.
+5. **Restart.** Only David's own `resume` on #43.
+
+`npm run factory -- shutdown --dry-run` lists every scheduled run, what stops it
+and what nothing here can reach. A new scheduled run goes in `SCHEDULED_RUNS`
+and checks `npm run factory -- check` first.
+
+If the timer cannot be read, `tick` prints `UNREADABLE`, exits 1 and changes
+nothing: report it on Roundtable. If the record itself is damaged, delete the
+`factory-timer` comment on #43 and the timer starts from zero.

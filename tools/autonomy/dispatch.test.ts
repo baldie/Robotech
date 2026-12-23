@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
 	CAP,
 	codeSpans,
-	dispatchPaused,
 	heldBack,
 	hold,
 	isAgentBranch,
@@ -26,6 +25,7 @@ import {
 	type Issue,
 	type IssueComment
 } from './dispatch.ts';
+import { factoryStop } from './shutdown.ts';
 import { renderStatus, type StatusRecord } from './status.ts';
 
 const NOW = new Date('2026-12-13T04:00:00Z');
@@ -1404,19 +1404,25 @@ describe('stale holds under Tower owes (#2016)', () => {
 });
 
 it('honors only direct owner commands on the archived control thread', () => {
-	const stop = { userId: 3288637, body: 'pause' };
+	const stop = { userId: 3288637, author: 'baldie', at: NOW.toISOString(), body: 'pause' };
 	const resume = { ...stop, body: 'resume' };
-	expect(dispatchPaused([])).toBe(false);
+	expect(factoryStop([])).toBeNull();
 	expect(
-		dispatchPaused([
+		factoryStop([
 			stop,
 			{ ...resume, userId: 1 },
 			{ ...resume, viaApp: 'claude' },
 			{ ...resume, body: 'resume later' }
 		])
-	).toBe(true);
-	expect(dispatchPaused([stop, resume])).toBe(false);
-	const p = plan({ issues: [issue(1)], prs: [], now: NOW, open: new Set([1]), paused: true });
+	).toMatchObject({ kind: 'paused' });
+	expect(factoryStop([stop, resume])).toBeNull();
+	const p = plan({
+		issues: [issue(1)],
+		prs: [],
+		now: NOW,
+		open: new Set([1]),
+		stop: { kind: 'paused', at: NOW.toISOString() }
+	});
 	expect(p.next).toEqual([]);
 	expect(p.free).toBe(0);
 	expect(p.queue).toEqual([]);
