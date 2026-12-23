@@ -5,9 +5,10 @@
  * (#1774): up its hangar's lift if it waits down there, else in through the
  * doors, in a fresh one if theirs was lost. `core/players/world` does it.
  */
-import { afterDeath } from '../economy/economy';
+import { afterDeath, bayAfterDeath } from '../economy/economy';
 import { canRetry } from '../death/death';
-import { createRun, hullMax, standHeight, type Run, type RunRules } from '../run';
+import { bayOf, createRun, hullMax, standHeight, type Run, type RunRules } from '../run';
+import type { Meters } from '../meters/meters';
 import { createLift, deckTop, machineBelow } from '../spacy/lift';
 import { untouched } from '../spare/spare';
 
@@ -38,8 +39,9 @@ export function waitsBelow(run: Run): number | null {
 /**
  * The run of `run`'s pilot as they come back, one of `seated` in the world.
  * Their Veritech is `kept` if it was not lost with them: its hull, its shield
- * and its bars as they were, so a death mends and loads nothing. The world's
- * part of it is not to be used.
+ * and its bars as they were, so a death mends and loads nothing. With the
+ * economy on, their bay holds only what was found of what it held as they
+ * died, in a fresh machine too (#1688). The world's part of it is not to be used.
  */
 export function comeBack(
 	run: Run,
@@ -55,6 +57,7 @@ export function comeBack(
 		// A button held since before is let go by its release, which does nothing (#1564).
 		...(run.tapOwed ? { tapOwed: true as const } : {}),
 		...(run.wallet ? { wallet: afterDeath(run.wallet, seated) } : {}),
+		meters: bayLeft(run, fresh.meters),
 		hangar: hangar && { spares: hangar.spares, bay: null, wreck: hangar.wreck, firedAt: null }
 	};
 	if (!kept) return { run: back, kept };
@@ -63,10 +66,17 @@ export function comeBack(
 	const theirs: Run = {
 		...back,
 		shield: run.shield,
-		meters: run.meters,
+		meters: bayLeft(run, run.meters),
 		death: { hits, hitAt: run.death.hitAt, mia: null }
 	};
 	return { run: below === null ? theirs : upLift(theirs, run, below, rules), kept };
+}
+
+/** The bars `m` of the machine `was`'s pilot returns in, its bay what their death left them (#1688). */
+function bayLeft(was: Run, m: Meters | null): Meters | null {
+	if (!m || !was.meters || !was.wallet) return m;
+	const { kind, level } = bayAfterDeath(was.wallet, bayOf(was.meters));
+	return { ...m, bay: kind, missiles: { ...m.missiles, level: Math.min(level, m.missiles.max) } };
 }
 
 /** `back` in the Veritech `was` left waiting in hangar `i`: on the lowered deck, riding up. */

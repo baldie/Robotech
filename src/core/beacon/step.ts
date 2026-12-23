@@ -26,6 +26,7 @@ import {
 import { allFoes, foeSpots, foeVictim, idOf, slotOf } from '../body/foes';
 import { exposure, bodyTarget, type Occluders } from '../world/occlusion';
 import { DAMAGE, type HitEvent } from '../combat/damage';
+import { carriedHere, forget } from '../hand/hand';
 import { SOLO } from '../players/id';
 import {
 	type Run,
@@ -76,6 +77,25 @@ export function beaconHold(
 	// eslint-disable-next-line @typescript-eslint/no-unused-vars
 	const { pressed: _was, ...rest } = b;
 	return { run: { ...run, beacon: keep ? { ...rest, pressed: true } : rest }, plants };
+}
+
+/**
+ * `run` with the beacon its pilot bought, and has not planted, back on its
+ * shelf (#1688): a death takes it, out of their hand or off the street. One in
+ * a teammate's hand is theirs now, and stays.
+ */
+export function boughtGoesHome(run: Run): Run {
+	const { beacon, wallet, hand } = run;
+	if (!beacon || wallet?.beacon !== 'held') return run;
+	if (!carriedHere(beacon) && beacon.phase !== 'dropped') return run;
+	const unclaimed = { ...wallet };
+	delete (unclaimed as { beacon?: unknown }).beacon;
+	return {
+		...run,
+		wallet: unclaimed,
+		beacon: { ...beacon, phase: 'shelf' },
+		...(hand ? { hand: forget(hand, 'beacon') } : {})
+	};
 }
 
 /** The beacon's hold record (#1764, #1868): timed from the press, so nothing for core to keep. */
