@@ -9,6 +9,7 @@ import { walked, walking, wireBytes } from '../core/net/mp/bytes';
 import { CARS_UP } from '../core/net/mp/cars';
 import { createMpClient } from '../core/net/mp/client';
 import { MP_VERSION, type RoomDown, type RoomUp } from '../core/net/mp/messages';
+import { PLAIN_SCREEN } from '../core/net/mp/roomSight';
 import { flight } from '../core/net/mp/script.checks';
 import { socketLink, type SocketLike } from '../core/net/mp/socketLink';
 import { isRoomDown, isRoomUp, RECORDS_MAX, toWire } from '../core/net/mp/wire';
@@ -517,6 +518,51 @@ describe('many worlds on one server (#2214)', () => {
 		const b = await dial(server.port);
 		b.send(hello('P2'));
 		expect(await waitFor(kindOf(b, 'refused'))).toEqual({ kind: 'refused', why: 'busy' });
+	});
+});
+
+describe('a shared world on the server (#2434)', () => {
+	const list = async (port: number, query: string) => {
+		const res = await fetch(`http://127.0.0.1:${port}/worlds${query}`, {
+			headers: { origin: GAME }
+		});
+		return ((await res.json()) as { worlds: { id: string; playing: number }[] }).worlds;
+	};
+
+	it('is listed apart, built when somebody first joins, and steps them', async () => {
+		const server = await serve({ seed: 5, maxShared: 1, seats: 1 });
+		const relays = await list(server.port, '');
+		const offered = await list(server.port, '?shared=1');
+		expect(offered).toHaveLength(1);
+		expect(relays.map((w) => w.id)).not.toContain(offered[0]!.id);
+		const a = await dial(server.port);
+		a.send({ ...hello(), world: offered[0]!.id });
+		const welcome = await waitFor(kindOf(a, 'welcome'), 15_000);
+		expect(welcome).toMatchObject({
+			shared: true,
+			token: expect.stringMatching(/^[0-9a-f-]{36}$/)
+		});
+		a.send({ kind: 'enter', entry: 1, screen: PLAIN_SCREEN });
+		const world = await waitFor(kindOf(a, 'world'), 5000);
+		expect(world).toMatchObject({ entry: 1, snap: { base: null } });
+		// The relay's list knows nothing of it; the shared one has it, and no room for another.
+		expect(await list(server.port, '')).toEqual(relays);
+		expect((await list(server.port, '?shared=1')).map((w) => w.playing)).toEqual([1]);
+		const b = await dial(server.port);
+		b.send({ ...hello(), world: offered[0]!.id });
+		expect(await waitFor(kindOf(b, 'refused'), 5000)).toEqual({ kind: 'refused', why: 'full' });
+		const c = await dial(server.port);
+		c.send({ ...hello(), world: 'shared-2' });
+		expect(await waitFor(kindOf(c, 'refused'), 5000)).toEqual({ kind: 'refused', why: 'busy' });
+	}, 40_000);
+
+	it('a page with no world to name joins a relay, never a shared one', async () => {
+		const server = await serve();
+		expect(await list(server.port, '?shared=1')).toHaveLength(1);
+		expect((await list(server.port, '?shared=1'))[0]!.id).toMatch(/^shared/);
+		const a = await dial(server.port);
+		a.send(hello());
+		expect(await waitFor(kindOf(a, 'welcome'))).not.toHaveProperty('shared');
 	});
 });
 

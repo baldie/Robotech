@@ -220,7 +220,14 @@ const part = (e: Ease, k: number): Ease => ({
 	facing: e.facing * k
 });
 
-export function createPredictor(me: PlayerId = SOLO): Predictor {
+/**
+ * What the server makes of a record before it steps it, on the run it steps
+ * (#2434): the prediction makes the same of it, each time it is replayed.
+ */
+export type HandsOf = (record: InputRecord, run: Run, rules: RunRules) => InputRecord;
+
+export function createPredictor(me: PlayerId = SOLO, hands: HandsOf = handsOnly): Predictor {
+	void hands;
 	let state: State = { run: {} as View, pending: NOTHING };
 	let log: Entry[] = [];
 	let seq = 0;

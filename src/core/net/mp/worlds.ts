@@ -201,6 +201,8 @@ export type FetchWorldsResult =
 
 export interface FetchWorldsOptions {
 	readonly timeoutMs?: number;
+	/** The shared worlds (#2434) in place of the relay's. */
+	readonly shared?: boolean;
 	readonly fetchImpl?: typeof fetch;
 	readonly now?: () => number;
 }

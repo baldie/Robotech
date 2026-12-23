@@ -131,6 +131,20 @@ describe('title world row and quiet states (#2213)', () => {
 		if (!res.ok) expect(res.reason).toBe('offline');
 	});
 
+	it('fetchWorlds asks for the shared worlds only when told to (#2434)', async () => {
+		const asked: string[] = [];
+		const fetchImpl = ((url: string) => {
+			asked.push(url);
+			return Promise.reject(new Error('offline'));
+		}) as unknown as typeof fetch;
+		await fetchWorlds('wss://relay.invalid', { fetchImpl });
+		await fetchWorlds('wss://relay.invalid', { fetchImpl, shared: true });
+		expect(asked).toEqual([
+			'https://relay.invalid/worlds',
+			'https://relay.invalid/worlds?shared=1'
+		]);
+	});
+
 	it('fetchWorlds parses worlds and measures ping when the server answers', async () => {
 		const okFetch = vi.fn().mockResolvedValue({
 			ok: true,

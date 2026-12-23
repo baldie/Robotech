@@ -29,6 +29,7 @@ import { takeTyping, typingBucket } from './typing';
 import { assignName } from './names';
 import { PARKED_AGAIN, createParkedMemory, createParkedSender } from './parked';
 import { encodeSnap } from './snap';
+import type { RoomWorld } from './roomWorld';
 import { clampWire, isRoomUp } from './wire';
 
 /** What a seat's tick read: the record taken, and the presses read with it (each once). */
@@ -94,6 +95,10 @@ export interface RoomOptions {
 	readonly seed?: number;
 	/** City wall breach for shared arrival queue, doors openness, and alarm events (#2215). */
 	readonly breach?: CeilingBreach;
+	/** The world the room steps (#2434, ./roomWorld); absent, the room is a relay. */
+	readonly world?: RoomWorld;
+	/** Makes a seat's reconnect token; absent, one a stranger could guess (tests, the tabs). */
+	readonly token?: () => string;
 }
 
 /** Records a seat may hold; past this the oldest are skipped as they arrive. */
@@ -524,6 +529,7 @@ export function createRoom(options: RoomOptions = {}): Room {
 			// A quick phrase (#2240): its words, as a typed line; an unknown id says nothing.
 			if (message.kind === 'phrase') return sayClean(seat, phraseText(message.id) ?? '');
 			if (message.kind === 'typing') return typing(seat, message.on);
+			if (message.kind === 'enter') return [];
 			if (message.records.length > 0) seat.suspended = false;
 			for (const record of message.records) {
 				const clamped = clampWire(record);

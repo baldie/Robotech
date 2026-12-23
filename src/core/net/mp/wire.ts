@@ -265,6 +265,7 @@ const UP: Record<RoomUp['kind'], (x: unknown) => boolean> = {
 		},
 		{ cars: isCarsUp }
 	),
+	enter: () => false,
 	suspend: shaped({ kind: () => true }),
 	// A chat line (#2239): bounded here, cleaned and cut to `CHAT_MAX` by the room.
 	say: shaped({
@@ -321,6 +322,7 @@ const DOWN: Record<RoomDown['kind'], (x: unknown) => boolean> = {
 	slow: shaped({ kind: () => true }),
 	// Another seat's typing marker (#2240).
 	typing: shaped({ kind: () => true, from: tick, on: bool }),
+	world: () => false,
 	snap: shaped(
 		{
 			kind: () => true,

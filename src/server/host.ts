@@ -61,6 +61,8 @@ export interface MpServerOptions {
 	readonly maxRooms?: number;
 	/** Milliseconds an extra empty world stays open before closing (default 60 s, #2214). */
 	readonly emptyCloseMs?: number;
+	/** Shared worlds open at once (#2434): each steps every player in it. */
+	readonly maxShared?: number;
 }
 
 export interface MpServerStats {

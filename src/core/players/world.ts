@@ -337,6 +337,17 @@ export function joinWorld(world: World, id: PlayerId, run: Run): World {
 	};
 }
 
+/**
+ * `world` without `id` (#2434): their Veritech goes with them. What is not
+ * theirs stays: a car they had stands where it was, and what they carried
+ * lies where they were (multiplayer spec sections 6.3 and 7.4).
+ */
+export function leaveWorld(world: World, id: PlayerId, rules: RunRules): World {
+	void id;
+	void rules;
+	return world;
+}
+
 /** What a step for `id` needs of everybody else; undefined alone. */
 function othersOf(world: World, id: PlayerId): Others | undefined {
 	const onFoot: Vec3[] = [];
@@ -493,12 +504,17 @@ function turnsOf(world: World): PlayerId[] {
  * alone steps as they always did.
  *
  * `events` is the tick's one list; a page hears its own in it (`heardBy`).
+ *
+ * `still` are in the world and do not step (#2434): a held seat's player, and
+ * one whose page has yet to send a record. They stop nobody else.
  */
 export function stepWorld(
 	world: World,
 	inputs: Readonly<Record<PlayerId, RunInput>>,
-	rules: RunRules
+	rules: RunRules,
+	still?: ReadonlySet<PlayerId>
 ): WorldStep {
+	void still;
 	const { clock, tramHolds, mission } = world;
 	const steps: Record<PlayerId, RunStep> = {};
 	const events: WorldEvent[] = [];

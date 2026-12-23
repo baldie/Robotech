@@ -99,6 +99,8 @@ export interface PageInput {
 	/** The city this page would roll alone (main.ts: a fresh seed each visit). */
 	readonly fresh: () => number;
 	readonly client: MpClient;
+	/** The device's low power (#2434): its city has fewer boxes to meet. */
+	readonly lowPower?: boolean;
 	/** The page's own body, the truth about its seat (the room's word about it is never used). */
 	readonly own: Pose | null;
 	/** Render time, ms, for the drawn poses. */

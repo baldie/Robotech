@@ -23,6 +23,7 @@ import {
 	type RoomDown,
 	type RoomUp,
 	type RosterEntry,
+	type Screen,
 	type SeatId,
 	type WireRecord
 } from './messages';
@@ -146,8 +147,28 @@ export interface MpClient {
 	readonly muted: ReadonlySet<SeatId>;
 	/** Mutes (or unmutes) seat `id` on this page alone; never this page's own seat. */
 	mute(id: SeatId, on: boolean): void;
+	/** The room steps one world (#2434): the page plays in it through ./sharedClient. */
+	readonly shared: boolean;
+	/** Into the shared world (#2434), its snapshots to `end`; again by itself whenever the room seats this page anew. */
+	enter(end: WorldEnd): void;
+	/** Into it again, for a new craft after MIA. */
+	reenter(): void;
+	/** One tick's hands, in a shared world. Nothing goes up between an `enter` and its answer. */
+	hands(record: WireRecord): void;
+	/** The stick let go, after every record so far. */
+	letGo(): void;
+	/** The other players as a shared world's snapshot has them. */
+	others(players: readonly { readonly id: SeatId; readonly pose: Pose }[]): void;
 	/** Leaves the room. */
 	close(): void;
+}
+
+/** The page's end of a shared world, as the room's client reads it. */
+export interface WorldEnd {
+	take(message: Extract<RoomDown, { kind: 'world' }>): void;
+	/** The last snapshot taken. */
+	readonly snap: number | null;
+	screen(): Screen;
 }
 
 export interface MpClientOptions {
@@ -437,6 +458,12 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 			chat = chat.filter((line) => line.from !== id);
 			typers.delete(id);
 		},
+		shared: false,
+		enter() {},
+		reenter() {},
+		hands() {},
+		letGo() {},
+		others() {},
 		close() {
 			send({ kind: 'bye' });
 			off();
