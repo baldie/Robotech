@@ -19,6 +19,7 @@ import { BaseSequencer, type TestSpecification } from 'vitest/node';
  * even, never wrong; re-measure when a shard runs long.
  */
 export const SWEEP_SECONDS: Readonly<Record<string, number>> = {
+	'tools/regult/course/course.sweep.test.ts': 25,
 	'src/core/camera/hullEdge.sweep.test.ts': 215,
 	'src/core/net/mp/carLeft.sweep.test.ts': 204,
 	'src/render/city/officeFloors.sweep.test.ts': 132,
