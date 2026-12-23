@@ -25,7 +25,7 @@ import type { CeilingLights } from '../../core/city/ceilingLights';
 export const ALL_HIGH = 160;
 
 /**
- * On low power, faster than this (m/s on plan) nothing new is built: a phone
+ * On low power, faster than this (m/s on plan) nothing new is begun: a phone
  * cannot build insides as fast as the fighter passes them, so it spends
  * nothing trying, and draws what it holds. Desktops build on at any speed.
  */
@@ -115,7 +115,10 @@ export function createAllInsides(
 			}
 			const reach = drawnAround(world.interiors, world.layout, x, z, tuning.drop);
 			const drawn = views.drawn();
-			const around = busy ? reach.filter((id) => drawn.has(id) || id === current) : reach;
+			const around = busy
+				? // One half built is finished (#2704), not thrown away to be begun again.
+					reach.filter((id) => drawn.has(id) || id === current || views.started(id))
+				: reach;
 			views.frame(current, lobbies, viewsShare(budgetMs, now() - t0), now, lobbyTriangles, around);
 			tell();
 			spent.push(now() - t0);

@@ -54,6 +54,8 @@ export interface InsideViews {
 	): void;
 	/** Is something of this building's inside drawn (its lobby at least)? */
 	shown(id: number): boolean;
+	/** Is this building's inside half built: started, and not yet whole? */
+	started(id: number): boolean;
 	/**
 	 * The buildings drawn whole now (their own inside or, #629, a room's):
 	 * the ones whose windows may show it. Changes bump `version`.
@@ -254,6 +256,10 @@ export function createInsideViews(
 		shown: (id) => {
 			const s = slots.get(id);
 			return ready(s?.full) || ready(s?.room) || (ready(s?.lobby) && !hidden.has(id));
+		},
+		started: (id) => {
+			const s = slots.get(id);
+			return !!s && KINDS.some((k) => !!s[k]?.job);
 		},
 		drawn: () => whole,
 		get version() {
