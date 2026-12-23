@@ -20,6 +20,7 @@ import { startRun } from './start';
 import { createLatches, handsOnly, latch, replayInput } from './input';
 import type { buildCityRules } from './cityRules';
 import { buildSpaceRules, type GuardianCode } from './rules';
+import { ownHash } from './own';
 import { viewOf } from './view';
 import {
 	PRESSES,
@@ -62,6 +63,8 @@ export interface ServerOptions {
 	 * reads them. Never set by a hosted server.
 	 */
 	readonly minds?: boolean;
+	/** Send the exact hash of the player's record every this many ticks (#2432): the tests' desync check. */
+	readonly hashEvery?: number;
 }
 
 export function createLocalServer(options: ServerOptions = {}): LocalServer {
@@ -117,10 +120,12 @@ export function createLocalServer(options: ServerOptions = {}): LocalServer {
 				run = step.run;
 				tick++;
 				const { held } = step;
+				const hashed = !!options.hashEvery && tick % options.hashEvery === 0;
 				return {
 					kind: 'tick',
 					tick: message.input.tick,
-					step: { run: sent(), ...(held ? { held } : {}), events: out.events }
+					step: { run: sent(), ...(held ? { held } : {}), events: out.events },
+					...(hashed ? { hash: ownHash(run) } : {})
 				};
 			}
 		}

@@ -9,10 +9,15 @@ export function fingerprint(value: unknown): string {
 	const json = JSON.stringify(value, (_, v: unknown) =>
 		typeof v === 'number' ? (Number.isFinite(v) ? Math.round(v * 1e6) / 1e6 : String(v)) : v
 	);
+	return fnv(json);
+}
+
+/** FNV-1a over `text`, and its length. */
+export function fnv(text: string): string {
 	let h = 0x811c9dc5;
-	for (let i = 0; i < json.length; i++) {
-		h ^= json.charCodeAt(i);
+	for (let i = 0; i < text.length; i++) {
+		h ^= text.charCodeAt(i);
 		h = Math.imul(h, 0x01000193) >>> 0;
 	}
-	return `${h.toString(16).padStart(8, '0')}:${json.length}`;
+	return `${h.toString(16).padStart(8, '0')}:${text.length}`;
 }

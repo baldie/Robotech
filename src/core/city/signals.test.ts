@@ -116,14 +116,12 @@ describe('signals still running (#2406)', () => {
 			expect(new Set(overCycle(p))).toEqual(new Set(['red', 'amber', 'green']));
 	});
 
-	it('is an Experimental toggle, off by default', () => {
-		expect(pickSignalsRunning('')).toBe(false);
+	it('is standard, its Experimental toggle gone, `?signals=off` the kill switch (#2669)', () => {
+		expect(pickSignalsRunning('')).toBe(true);
 		expect(pickSignalsRunning('?signals=on')).toBe(true);
 		expect(pickSignalsRunning('?signals=off')).toBe(false);
-		const entry = EXPERIMENTS.find((e) => e.param === 'signals');
-		expect(entry?.issue).toBe(2406);
-		expect(entry?.options[0]?.value).toBeNull();
-		expect(entry?.options[1]?.value).toBe('on');
+		for (const param of ['signals', 'airrush', 'headlook'])
+			expect(EXPERIMENTS.some((e) => e.param === param)).toBe(false);
 	});
 });
 

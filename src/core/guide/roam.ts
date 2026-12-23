@@ -90,6 +90,7 @@ import {
 	clearLine,
 	createAlert,
 	sees,
+	sightLine,
 	stepAlert,
 	type Alert,
 	type AlertTuning,
@@ -106,6 +107,7 @@ import {
 	createFooting,
 	footOf,
 	freeHalf,
+	keepShot,
 	markOf,
 	stepFooting,
 	type Footing,
@@ -2239,6 +2241,24 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 				? Math.sign(err) * Math.min(foot.sideSpeed, Math.sqrt(2 * t.accel * Math.abs(err)))
 				: 0;
 		want = lane.axis === 'x' ? { x: want.x, y: 0, z: side } : { x: side, y: 0, z: want.z };
+		// Owed a burst at a machine it sees (its telegraph under way, or rounds left),
+		// a walker keeps its line of fire (#2671). A flyer climbs for one instead.
+		const owed = roam0.left > 0 || changed || roam0.waitMs <= 0;
+		if (lead.walker && owed && nowSees && !veiled) {
+			const kept = keepShot(lead.position, want, t.accel, (p) => {
+				const eye = { x: p.x, y: lead.position.y, z: p.z };
+				const to = sub(prey.position, eye);
+				// Its guns as they will be once it has turned to face the machine.
+				const faced = lookRotation(unit({ x: to.x, y: 0, z: to.z }));
+				const gun = muzzleOf(eye, faced, guns);
+				const seen = sightLine(w, eye, prey.position);
+				return (
+					(seen === 'clear' || (glassFire && seen !== 'blocked')) &&
+					(inLine(w, gun, prey) || (glassFire && glassLine(w, gun, prey)))
+				);
+			});
+			want = { x: kept.x, y: 0, z: kept.z };
+		}
 	}
 	// Spacing (#1150, guide/spacing): in a column down its street, it walks
 	// its side of it, easing back to the centre line to turn at the next

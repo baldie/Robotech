@@ -147,7 +147,15 @@ import {
 import type { IntruderAi } from './mission/tactics';
 import { pointAt, type Path } from './mission/path';
 import { ENTRY, entryLead } from './guide/entry';
-import { createLead, LEAD_TIER, leadAlive, settleFoe, stepLead, type Lead } from './guide/lead';
+import {
+	createLead,
+	LEAD_TIER,
+	leadAlive,
+	settleFoe,
+	stepLead,
+	tellOf,
+	type Lead
+} from './guide/lead';
 import { edgeTurn, type AimPoint, type Sight } from './gun/aim';
 import { edgeTilt, relaxLook, stepLook, type LookTuning } from './guardian/look';
 import { canKneel, inCover, stepCover } from './guardian/cover';
@@ -1133,9 +1141,9 @@ export interface Run {
 	 */
 	readonly presses?: PressTimers;
 	/**
-	 * Just after a throw (#2475, guardian/grapple `exitQuietMs`): until the
-	 * run's clock reaches this (ms), a Use never gets the pilot out, so the end
-	 * of the mash can't. Absent: nothing thrown yet.
+	 * Just after a grapple, won or not (#2475, #2680, guardian/grapple
+	 * `exitQuietMs`): until the run's clock reaches this (ms), a Use never gets
+	 * the pilot out, so the end of the mash can't. Absent: nothing grappled yet.
 	 */
 	readonly exitQuietUntil?: number;
 	/**
@@ -2538,7 +2546,8 @@ export function bodiesOf(
 			// Thrown (#2355), on its arc.
 			scripted:
 				!!foe.drop ||
-				!foe.roam ||
+				// By what shows of its mind: a page's prediction has no more (#2432).
+				!tellOf(foe) ||
 				foe.grappled?.phase === 'flying' ||
 				(BODY_KINDS[kind].base === 'soles' && !foe.walker)
 		});
@@ -5460,6 +5469,8 @@ function gripStep(
 		const rest = need - went;
 		return { craft: back, foe: rest > 1e-3 ? along(foe.position, rest) : foe.position };
 	};
+	/** However the grapple ends, the rest of the mash never gets the pilot out (#2475, #2680). */
+	const hushed = (r: Run): Run => ({ ...r, exitQuietUntil: run.clock + tuning.exitQuietMs });
 	const grip = mode.grip;
 	if (grip) {
 		const foes = allFoes(run);
@@ -5467,16 +5478,12 @@ function gripStep(
 		const foe = k < 0 ? null : foes[k]!;
 		const freed = (f: Lead): Run => withFoe(run, k, { ...f, grappled: null });
 		if (!foe || !leadAlive(foe) || mode.form !== 'battloid' || !mode.grounded)
-			return { run: foe ? freed(foe) : run, mode: ungripped(mode), craft, event: null };
+			return { run: hushed(foe ? freed(foe) : run), mode: ungripped(mode), craft, event: null };
 		const s = stepGrip(grip, pressed, STEP_MS, tuning);
 		if (s.outcome === 'won') {
 			const thrown = throwFrom(foe.position, heading, tuning, wallOf(rules));
 			return {
-				run: {
-					...withFoe(run, k, { ...foe, grappled: { ...thrown, by: youOf(run) } }),
-					// The end of the mash never gets the pilot out (#2475).
-					exitQuietUntil: run.clock + tuning.exitQuietMs
-				},
+				run: hushed(withFoe(run, k, { ...foe, grappled: { ...thrown, by: youOf(run) } })),
 				mode: ungripped(mode),
 				craft,
 				event: { kind: 'throw', at: foe.position }
@@ -5487,7 +5494,7 @@ function gripStep(
 			// as the street behind it lets it go, the foe ahead the rest of the way.
 			const parted = apart(foe);
 			return {
-				run: withFoe(run, k, { ...foe, position: parted.foe, grappled: null }),
+				run: hushed(withFoe(run, k, { ...foe, position: parted.foe, grappled: null })),
 				mode: ungripped(mode),
 				craft: { ...craft, position: parted.craft },
 				event: { kind: 'broke', at: foe.position }
@@ -5503,7 +5510,7 @@ function gripStep(
 	if (!pressed || !grab) return { run, mode, craft, event: null };
 	const foe = allFoes(run)[grab.slot]!;
 	if (grab.need === null)
-		return { run, mode, craft: shove(), event: { kind: 'shoved', at: foe.position } };
+		return { run: hushed(run), mode, craft: shove(), event: { kind: 'shoved', at: foe.position } };
 	return {
 		run: withFoe(run, grab.slot, { ...foe, grappled: { phase: 'held' } }),
 		mode: {
@@ -6435,7 +6442,7 @@ function stepBody(
 	// The release of a Use a frozen step dropped (#1564: it skipped a cutscene) is
 	// spent with it: it never gets in or out. Owed until it comes or turns into a hold.
 	const tapped = tap && !run.tapOwed;
-	// So is the release of one pressed in the quiet after a throw (#2475), if it comes later.
+	// So is the release of one pressed in the quiet after a grapple (#2475), if it comes later.
 	const quiet = exitQuiet(run);
 	run = owing(run, (!!run.tapOwed || (quiet && used)) && !tap && !holding);
 	// Planting takes the short hold (#1868): the press on the roof arms it, the

@@ -31,6 +31,8 @@ export interface CrashEntry {
 	screen: string;
 	/** ISO time of the latest occurrence. */
 	time: string;
+	/** How far prediction and server had been apart (#2432), on a page that predicts. */
+	desync?: string;
 	/** How many times it happened. */
 	count: number;
 }
@@ -41,6 +43,7 @@ export interface CrashContext {
 	userAgent: string;
 	screen: string;
 	time: string;
+	desync?: string;
 }
 
 /** The storage this needs: localStorage, or a fake. */
@@ -142,6 +145,7 @@ function issueBody(entry: CrashEntry, stack: string, others: number) {
 		`**Seen:** ${entry.count}× · last ${entry.time}`,
 		`**Device:** ${entry.userAgent}`,
 		`**Screen:** ${entry.screen}`,
+		entry.desync ? `**Desync:** ${entry.desync}` : '',
 		others > 0 ? `**Other errors stored:** ${others}` : '',
 		'',
 		'```',

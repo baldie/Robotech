@@ -9,6 +9,7 @@ import type { FlightState } from '../flight/model';
 import { grounded } from '../guardian/mode';
 import { inSpacyHangar, type SpacyHangar } from '../city/spacyHangar';
 import { allFoes } from '../body/foes';
+import { tellOf } from '../guide/lead';
 import { engaged } from '../waves/waves';
 import { playerModeOf } from '../playerMode';
 import { untouched } from '../spare/spare';
@@ -84,7 +85,7 @@ export function spacyStep(step: RunStep, input: RunInput, rules: RunRules): RunS
 				.filter(engaged)
 				.map((f) => f.position),
 			// Red when spotted (#1774): any foe that has this player spotted, at any range.
-			spotted: allFoes(run).some((f) => engaged(f) && f.roam?.alert?.state === 'spotted')
+			spotted: allFoes(run).some((f) => engaged(f) && tellOf(f)?.alert?.state === 'spotted')
 		},
 		STEP_MS,
 		s.tuning
