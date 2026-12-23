@@ -95,5 +95,10 @@
     "cooldownUntil": "2026-12-23T08:26Z",
     "judge": "2026-12-23T02:26Z and ~15 merges (H9-shadow-check-time/2)",
     "judged": "2026-12-23T02:28Z keep (H9-shadow-check-time/2: 34 jobs, 0 failed, median 3:23, max 6:27); earlier: 2026-12-22T18:35Z revert (H9-shadow-check-time/1: flaky screenshot timeouts)"
+  },
+  "SWEEP_SHARD_DEAL": {
+    "value": "pending: by measured cost (PR #2753); effective on main is Vitest's hash split",
+    "source": "tools/ci/sweep-shards.ts (#2752)",
+    "changed": null
   }
 }
