@@ -44,9 +44,9 @@ export const GOLDEN: Readonly<Record<string, Readonly<Record<number, string>>>> 
 		7500: 'b7c3f762:40131',
 		7800: '51c5c29b:44842',
 		8100: '8820fee3:47562',
-		8400: '0946a656:51814',
-		8700: '22eefdef:54710',
-		9000: '8710fbab:57495'
+		8400: '8b6a8cb1:52234',
+		8700: '357d0606:56027',
+		9000: 'ffdaa977:59467'
 	},
 	'city brawl': {
 		0: '6adf0ef0:1137',

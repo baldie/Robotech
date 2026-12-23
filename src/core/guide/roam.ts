@@ -1474,6 +1474,8 @@ function ranker(
 	quarry: Quarry,
 	gap: number,
 	t: RoamTuning,
+	/** Where its prowl drifts back to (#691): the player, when far enough off. */
+	drift: Vec3 | null,
 	alert: Alert | undefined,
 	routes = false
 ): Ranker | null {
@@ -1488,7 +1490,7 @@ function ranker(
 	if (lead && action === 'wander') return to(lead);
 	if (action === 'hunt') return to(q);
 	if (action === 'wary' && gap < t.standoff * 1.3) return (n) => flat(at(w, n), q);
-	if (action === 'wander' && gap > (quarry.afoot ? t.prowl : t.prowlArmed)) return to(q);
+	if (action === 'wander' && drift) return to(drift);
 	return null;
 }
 
@@ -1802,16 +1804,16 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	// What it goes for: the pilot, unless it has found the parked machine and
 	// not the pilot in the open, and then the machine.
 	const known = !roamNow.alert || roamNow.alert.state === 'spotted';
-	const pilotOpen = quarry.afoot && known && !sheltered(w, quarry.position);
-	// The machine it has spotted it goes for where it last had it (#585):
-	// while it sees or hears it, that is where it is. So the pilot on foot
-	// (#2147): out of its sight, it goes for where it had them, not where they
-	// have gone behind a building.
-	const machineAt = !quarry.afoot && roamNow.alert?.state === 'spotted' ? roamNow.alert.at : null;
-	const pilotAt =
-		quarry.afoot && roamNow.alert?.state === 'spotted' && !roamNow.alert.sees && !seesInside
-			? roamNow.alert.at
+	// Smart, not psychic (#2687): out of its sight it knows where it last saw or
+	// heard you (#585, #2147), not where you have gone nor which way you face.
+	// With no lead at all it has nothing to go for: only its prowl (#691, `drift`
+	// below) knows roughly where you are, on purpose.
+	const unseen: Quarry | null =
+		aware && !aware.alert.sees
+			? { ...quarry, position: aware.alert.at ?? lead.position, forward: null }
 			: null;
+	const had = unseen ?? quarry;
+	const pilotOpen = quarry.afoot && known && !sheltered(w, had.position);
 	// Witnessed building search (#2115): a walking Regult that saw the pilot cross
 	// into a building retains the entrance and checks reachable viewpoints.
 	const wasSeeing = !!roam0.alert?.sees;
@@ -1884,11 +1886,11 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 			? { position: trial.target ?? lead.position, afoot: true, forward: null }
 			: parked?.spotted && quarry.parked && !pilotOpen
 				? { position: quarry.parked, afoot: true, forward: null, wreck: true }
-				: machineAt
-					? { ...quarry, position: machineAt }
-					: pilotAt
-						? { ...quarry, position: pilotAt }
-						: quarry;
+				: had;
+	// Its prowl back toward the player (#691): the one thing that reads where a
+	// hidden player is, and only once it has given them up (no lead).
+	const drift: Quarry = prey === unseen && !aware?.alert.at ? quarry : prey;
+	const drifts = flat(lead.position, drift.position) > (drift.afoot ? t.prowl : t.prowlArmed);
 	// A charge at the machine, not a hunt for a pilot (#585).
 	const charging = !prey.afoot;
 	// Foes and glass (#1391): the officer fires on a pilot it sees in through a
@@ -2166,6 +2168,7 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 								prey,
 								gap,
 								t,
+								drifts ? drift.position : null,
 								prey.wreck
 									? undefined
 									: searching
@@ -2247,10 +2250,7 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 			? action === 'hunt'
 				? prey.position
 				: (searching ??
-					(action === 'wander'
-						? (roamNow.alert?.at ??
-							(gap > (prey.afoot ? t.prowl : t.prowlArmed) ? prey.position : null))
-						: null))
+					(action === 'wander' ? (roamNow.alert?.at ?? (drifts ? drift.position : null)) : null))
 			: null;
 	const onEsplanade = lead.position.x > eastStreet + t.arrive;
 	const atEastEdge = lead.position.x >= eastStreet - t.arrive;
