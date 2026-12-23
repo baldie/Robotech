@@ -48,7 +48,7 @@ Answer yes or no per number.
 | 3 | SessionStart hook: sets `ROBOTECH_BUILDER` and `GIT_LFS_SKIP_SMUDGE=1` from the session kind | builders, crew | saves (brief lines go) | free | both |
 | 4 | Usage capture as a repo Stop hook: each session's tokens summed from its transcript into one line on `keel-data` | Keel, Tower | 0 | free | both |
 | 5 | Run gates as scripts: `npm run gate -- mach`, `-- lark` answer "run or exit" in one call | Mach, Lark | saves a few k per skipped run | free | cloud |
-| 6 | `typescript-lsp` plugin (Anthropic's official marketplace) | builders, reviewers | small; saves grep reads | free | both, cloud needs setup |
+| 6 | `typescript-lsp` plugin (Anthropic's official marketplace); **tried, no** (#2633) | builders, reviewers | small; saves grep reads | free | both, cloud needs setup |
 | 7 | Move long procedures into project skills (`.claude/skills/`), loaded only when used | everyone | saves; frees `CLAUDE.md` room | free | both |
 | 8 | Chrome DevTools MCP (Google), Mach only, through its CLI | Mach | high as MCP, ~0 as CLI | free | both |
 | 9 | Built-in `/security-review` on PRs that touch `package.json` or secrets handling | Keel, reviewers | one run per such PR | free | both |
@@ -151,6 +151,41 @@ Reasons are below.
 - **Trust:** Anthropic publishes it. Local only, no network, no secrets.
 - **Unverified:** the binary requirement comes from third-party guides; and
   the saving is a guess until a builder tries it on one ticket.
+
+**Trial results (#2633, 2026-12-23): no, after two trials.** There is no third.
+
+1. **The official plugin.** Its `typescript-language-server` drives `tsserver`,
+   which TypeScript 7 no longer ships: 0 references to `stepRun`.
+2. **Our own plugin** (a manifest plus an `.lsp.json` running
+   `node node_modules/typescript7/bin/tsc --lsp -stdio` for `.ts`), tried in
+   fresh `claude -p` sessions on Claude Code 2.1.357 in a cloud container.
+
+- **Cloud sessions never start it.** Passed with `--plugin-dir`, the plugin
+  loaded but the session had no LSP tool; the debug log says `Hosted session
+  with no workspace trust […]: no plugin language server starts`. Placed in
+  `.claude/skills/`, where a repo plugin has to live, it was not in the
+  session's plugin list at all. The
+  [docs](https://code.claude.com/docs/en/plugins/code-intelligence) say the
+  same of all cloud sessions. This is Claude Code's own trust gate, so it was
+  not worked around. Both sessions otherwise ran normally.
+- **So the ticket's test could not be run:** no lookup, definition or
+  diagnostic went through Claude Code's LSP tool, and there is no token
+  comparison.
+- **The server itself is fine**, driven directly by a script (not through
+  Claude Code): ready in 41 ms, first `stepRun` references in about 2.3 s
+  (486 in 99 files), repeats in 38 ms, definition and a deliberate type error
+  both right, about 780 MB of memory. With no `node_modules` it exits at once
+  with `Cannot find module`.
+- **Grep is the bar to beat.** `grep -w stepRun` over `src` and `tools` took
+  under 0.1 s and printed 556 lines (51 kB); leaving out tests and matching
+  `stepRun(` cuts that to 21 lines (under 2 kB).
+- **Not tested:** Windows, local builders (headless or not), and how a session
+  copes when the server fails to start. The docs say a repo plugin loads
+  locally only once the folder is trusted, and that `-p` alone is not enough.
+- **Verdict: no.** Cloud builders and reviewers could not use it, at most 2
+  of 6 builder slots are local (`tower.md`), and its worth there is unproven.
+  No plugin and no brief change. If Claude Code ever starts plugin language
+  servers in cloud sessions, trying again is a new decision for David.
 
 ### 7. Project skills for long procedures (medium confidence)
 
