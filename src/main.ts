@@ -282,7 +282,13 @@ import type { AirRushAudio } from './ui/airRushAudio';
 import type { Quat, Vec3 } from './core/math';
 import type { Ear } from './core/audio/intruder';
 import { buildingEvent, impactEvent, pickImpactSound } from './core/audio/city';
-import { buildingParts, groundSurface, roofOrGroundUnder, surfaceAt } from './core/city/surface';
+import {
+	buildingParts,
+	groundSurface,
+	roofOrGroundUnder,
+	surfaceAt,
+	type FallT
+} from './core/city/surface';
 import { footSurface } from './core/place/underfoot';
 import { canShootNow, SOLO_PILOT } from './core/place/place';
 import {
@@ -5626,6 +5632,11 @@ engine.runRenderLoop(() => {
 			const muzzle = held ? game.muzzle() : null;
 			const barrel = held ? game.barrel() : null;
 			const dtS = frozen || paused ? 0 : fxDt / 1000;
+			// Where the buildings that came down are now (#2721): none, and lying brass need not look.
+			const kit = ruinsNow();
+			const fallT: FallT | undefined = kit?.ruins.fallenIds().length
+				? (id) => (kit.ruins.fallen(id) ? kit.collapse(id).fallT : null)
+				: undefined;
 			let port: Vec3 | null = null;
 			if (muzzle && barrel) {
 				port = {
@@ -5645,19 +5656,23 @@ engine.runRenderLoop(() => {
 								z: (port.z - last.z) / dtS
 							})
 						: undefined;
-				const floorY = roofOrGroundUnder(activeCity.layout, port);
+				const floorY = roofOrGroundUnder(activeCity.layout, port, fallT);
 				for (let i = 0; i < casingShots; i++)
 					ejectCasing(brass.pool, port, right, floorY, brass.random, carry);
 			}
 			brass.lastPort = port;
 			const layout = activeCity.layout;
-			const strikes = stepCasings(brass.pool, dtS, [], (x, z, y) =>
-				roofOrGroundUnder(layout, { x, y, z })
+			const strikes = stepCasings(
+				brass.pool,
+				dtS,
+				[],
+				(x, z, y) => roofOrGroundUnder(layout, { x, y, z }, fallT),
+				!!fallT
 			);
 			brass.view.draw(brass.pool);
 			if (casingsAudio && strikes.length) {
 				const pos = run.craft.position;
-				const floorY = roofOrGroundUnder(activeCity.layout, pos);
+				const floorY = roofOrGroundUnder(activeCity.layout, pos, fallT);
 				casingsAudio.strikes(
 					strikes,
 					groundSurface(activeCity.layout, { x: pos.x, y: floorY, z: pos.z }),

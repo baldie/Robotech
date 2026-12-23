@@ -68,7 +68,7 @@ export interface Casing {
 	yaw: number;
 	pitch: number;
 	spin: number;
-	/** Lying still on the floor. */
+	/** Lying on the floor: still, or going down with it (`vy`) as the building under it falls. */
 	resting: boolean;
 	/** Strikes so far. */
 	strikes: number;
@@ -186,16 +186,39 @@ export function ejectCasing(
 export type FloorAt = (x: number, z: number, y: number) => number;
 
 /**
+ * A casing at rest whose floor is now at `floorY`: held on it as it sinks, or
+ * falling after it if it sinks faster than a casing falls.
+ */
+function ride(c: Casing, dtS: number, floorY: number) {
+	const sunk = Math.min(0, floorY - c.floorY) / dtS;
+	c.floorY = floorY;
+	const lie = floorY + CASING.radius;
+	if (c.y === lie) {
+		c.vy = 0;
+		return;
+	}
+	c.vy -= CASING.gravity * dtS;
+	c.y += c.vy * dtS;
+	if (c.y > lie) return;
+	c.y = lie;
+	// On it: down as fast as the floor goes, so it leaves the floor only when that drops away.
+	c.vy = Math.max(c.vy, sunk);
+}
+
+/**
  * Moves every casing on by `dtS` seconds, pushing each strike on the floor
  * into `strikes`. A fade that ends frees its slot. With `floorAt`, a moving
  * casing finds the floor under it as it goes, so one thrown off a roof's edge
- * falls on to the street rather than stopping in the air at roof height.
+ * falls on to the street rather than stopping in the air at roof height. One
+ * at rest looks only while `floorsMove` (a building is down, #2721): it goes
+ * down with the roof under it, flat and unheard, onto the wreck.
  */
 export function stepCasings(
 	pool: CasingPool,
 	dtS: number,
 	strikes: CasingStrike[] = [],
-	floorAt?: FloorAt
+	floorAt?: FloorAt,
+	floorsMove = false
 ) {
 	if (dtS <= 0) return strikes;
 	const dtMs = dtS * 1000;
@@ -209,7 +232,10 @@ export function stepCasings(
 				continue;
 			}
 		} else if (c.ageMs >= CASING.lifeMs) c.fadingMs = 0;
-		if (c.resting) continue;
+		if (c.resting) {
+			if (floorAt && floorsMove) ride(c, dtS, floorAt(c.x, c.z, c.y));
+			continue;
+		}
 		c.vy -= CASING.gravity * dtS;
 		c.x += c.vx * dtS;
 		c.y += c.vy * dtS;
