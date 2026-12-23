@@ -22,18 +22,19 @@ fades (20 to 30 s) and holds only what the pod saw and did. The policy is a
 
 ## Reproduce
 
-Python 3.11 with a CUDA PyTorch. Outputs go outside the checkout.
+Python 3.11 with a CUDA PyTorch. Outputs go outside the checkout. This is the
+second pass (#2762); the first ran the trainer as it was at `16c6cfd3d`.
 
 ```sh
 R=../Robotech-regult-runs/gen3
-python tools/regult/gen3/train_gen3.py --out $R/run2   # about 20 minutes
+python tools/regult/gen3/train_gen3.py --out $R/run3   # about 40 minutes
 npx tsx tools/regult/gen3/harness.ts eval --split test --policy rules --policy gen1 --policy gen2 \
-  --policy hold --policy advance --policy backpedal --policy reposition --policy random \
-  --policy nomem=$R/run2/nomem.json --policy mem=$R/run2/mem.json --out $R/test.jsonl
-npx tsx tools/regult/gen3/harness.ts report --in $R/test.jsonl --against mem:gen1 \
-  --against "mem:always reposition" --against mem:nomem
-npx tsx tools/regult/gen3/harness.ts cost --policy gen1 --policy mem=$R/run2/mem.json
-npx tsx tools/regult/gen3/street.ts --policy nomem=$R/run2/nomem.json --policy mem=$R/run2/mem.json
+  --policy hold --policy advance --policy backpedal --policy reposition \
+  --policy picked=$R/run3/picked.json --out $R/run3/test.jsonl
+npx tsx tools/regult/gen3/harness.ts report --in $R/run3/test.jsonl --against picked:gen1 \
+  --against "picked:always reposition" --against "picked:always advance"
+npx tsx tools/regult/gen3/harness.ts cost --policy gen1 --policy picked=$R/run3/picked.json
+npx tsx tools/regult/gen3/street.ts --policy picked=$R/run3/picked.json
 ```
 
 ## How it is trained
@@ -46,16 +47,64 @@ guns) and gives the machine a script. Split before any variation is drawn:
 |---|---|---|
 | Training | 1 to 28 | still, pace, peek (deliberate scouting), leave |
 | Validation, picks the table | 29 to 36 | the same |
-| Held out, read once | 37 to 52 | those, and circle, doubleback, dash, snipe |
+| Held out, first pass (now used) | 37 to 52 | those, and circle, doubleback, dash, snipe |
+| Held out, second pass (now used) | 53 to 84 | the same |
 
 The #2671 street (seed 342230) is in none of them.
 
 From one state of a fight every legal move is tried for 1.6 s, then the same
 follow-up policy plays on to 14 s; `score()` says what each came to. The network
 fits each move against the others from that state, is distilled into the table,
-and the table plays the next round. The same is done with the memory hidden.
+and the table plays the next round. The first pass did this with and without the memory.
 
-## What counts as success
+The second pass has no memory and tries four prices for dying: 2, 4, 8 and 16.
+Only training sees the price (`train_gen3.py --dying`); `score()` still charges
+2, so a dearer death cannot flatter a table. It takes the best validation score
+among tables that die at most 0.03 oftener than Gen 1 there.
+
+## Second pass: a miss by a tenth of a second (2026-12-23, #2762)
+
+The bar was posted on #2762 before training. 768 fights a controller on city
+seeds 53 to 84 with held-out scripts, on `main` with #2687 and #2720:
+
+| Controller | Score | First clear shot (s) | Looks | Empty | Repeated empty | New-side bursts | Hits taken | Died | Leaks |
+|---|---|---|---|---|---|---|---|---|---|
+| Rules | 0.329 | 5.0 | 2.31 | 0.97 | 0.26 | 0.50 | 3.34 | 0.20 | 0 of 1370 |
+| Gen 1 (Gen 2 is the same here) | 0.322 | 4.9 | 4.57 | 2.72 | 1.61 | 0.71 | 3.69 | 0.19 | 0 of 1799 |
+| Always reposition | 0.603 | 4.6 | 2.97 | 1.42 | 0.34 | 2.77 | 3.97 | 0.28 | 0 of 1646 |
+| Always advance | 0.671 | 4.4 | 2.23 | 0.99 | 0.23 | 2.84 | 4.39 | 0.36 | 0 of 1044 |
+| Learned, dying at 16 | 0.667 | 4.9 | 3.32 | 1.68 | 0.66 | 2.30 | 3.75 | 0.18 | 0 of 1560 |
+
+1. **Above Gen 1: yes**, by 0.345 (95% 0.280 to 0.412).
+2. **Above always reposition**, the best single move on validation: **yes**, by
+   0.063 (0.012 to 0.110). Always advance did better than that here and ties it
+   (-0.004, -0.056 to 0.047), while dying twice as often.
+3. **Dies no more than 0.05 oftener than Gen 1: yes**, 0.012 less often (0.031
+   less to 0.008 more). With known scripts it is 0.034 more (0.005 to 0.063).
+4. **No hidden machine changes what it does: yes.** Three replays parted only
+   once the pod had no lead and prowled back toward the player, which the
+   shipped rules do on purpose (#691) and Gen 3 has no part in.
+5. **The #2671 street: no, as posted.** It fires in all 16 runs with 68 to 105
+   clear rounds to Gen 1's 60 to 65, but the posted line also wanted its latest
+   first shot no later than Gen 1's: 3.62 s against 3.50 s. The ticket asked
+   only that the street still works. The first pass's table fires at the same
+   times, and nobody held it to that.
+
+So the menu has no new entry, and #2762 asks David.
+
+What it learned: with its hull whole and nothing hitting it, it mostly advances
+or repositions. Weak or under fire, it backs off while its guns are clear or it
+has just lost you, and repositions if something blocks them. Nobody wrote that in.
+
+One run, `run3`: RTX 4070 SUPER, driver 621.47, PyTorch 2.6.0+cu124, training
+seeds 1 to 3, four rounds a price. 38 minutes, of which fitting and distilling
+took 70 s (peak 49 MB). On validation, price 16 died 0.03 to 0.06 oftener than
+Gen 1 and price 2 0.07 to 0.12. Only three of the 48 tables were inside the 0.03
+limit. The table is in `run3.json`; it agrees with its network on 77% of unseen
+states and gains no less (0.085 a decision to 0.072). A pod's step costs about
+41 µs, 24 µs under Gen 1.
+
+## First pass: what counted as success
 
 Written before the held-out set was run. The candidate succeeds if, on held-out
 streets with held-out scripts, with whole layouts resampled:
@@ -71,7 +120,7 @@ Memory is worth having only if it beats the same training without it, 95%
 interval over zero. Anything less is reported as a negative result and the menu
 gets no new entry.
 
-## Result: not good enough to offer (2026-12-23)
+## First pass: not good enough to offer (2026-12-23)
 
 One run, `run2`: RTX 4070 SUPER, driver 621.47, PyTorch 2.6.0+cu124, training
 seeds 1 to 3, four rounds an arm, 10,668 branched states in the last fit. Fitting
@@ -111,6 +160,3 @@ many rows is a likely cause, not a tested one.
 The table agrees with its network on 80% of unseen states (85% without memory)
 and loses nothing by it: 0.068 a decision against the network's 0.063. A pod's
 whole step costs about 37 µs with it, 25 µs under Gen 1.
-
-A second attempt should price dying higher and needs fresh held-out streets
-(53 up): these have now been read.
