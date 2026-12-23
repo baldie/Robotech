@@ -394,3 +394,51 @@ describe('the quiet after a throw: the mash never gets the pilot out (#2475)', (
 		expect(go(alone, player({ g: [0] }), 1, r).steps[0]!.foot?.exited).toBe(true);
 	});
 });
+
+describe('the quiet after a grapple that is not won: the mash never gets the pilot out (#2680)', () => {
+	const quiet = Math.round(t.exitQuietMs / STEP_MS);
+	const exits = (steps: readonly RunStep[]) => steps.filter((s) => s.foot?.exited).length;
+	/** Presses every `every` steps from `from`, up to `to`. */
+	const tapping = (from: number, to: number, every: number) =>
+		Array.from({ length: Math.ceil((to - from) / every) }, (_, k) => from + k * every);
+	/** Mashed on through `end` to the last of the quiet, then nothing: no exit, and a fresh press gets out. */
+	function staysAboard(run: Run, r: RunRules, every: number, end: number) {
+		const last = end + quiet;
+		const out = go(run, player({ g: tapping(0, last, every) }), last + 60, r);
+		expect(tapping(0, last, every).some((s) => s > end)).toBe(true);
+		expect(exits(out.steps)).toBe(0);
+		expect(out.run.foot).toBeNull();
+		expect(useOffer(out.run, r)).toBe('out');
+		expect(exits(go(out.run, player({ g: [0] }), 2, r).steps)).toBe(1);
+	}
+
+	for (const role of ['officer', 'armour'] as const)
+		for (const every of [20, 24, 30])
+			it(`the ${role} breaks free of a press every ${every} steps: the rest of the mash is dropped`, () => {
+				const { run, r } = standoff(role, 'heavy');
+				const { steps } = go(run, player({ g: tapping(0, 600, every) }), 600, r);
+				const end = steps.findIndex((s) => s.grapple?.kind === 'broke');
+				expect(end).toBeGreaterThan(0);
+				staysAboard(run, r, every, end);
+			});
+
+	for (const [role, tier] of [
+		['boss', 'leader'],
+		['siege', 'siege']
+	] as const)
+		it(`shoved off the ${role} past its reach: the next press is dropped`, () => {
+			const { run, r } = standoff(role, tier);
+			const { steps } = go(run, player({ g: [0, 20] }), 30, r);
+			expect(steps.filter((s) => s.grapple?.kind === 'shoved')).toHaveLength(2);
+			staysAboard(run, r, 20, 20);
+		});
+
+	it('the held foe is shot down by another mid-mash: the next press is dropped', () => {
+		const { run, r } = standoff('officer', 'heavy');
+		const held = go(run, player({ g: [0] }), 10, r).run;
+		expect(held.mode?.grip).toBeDefined();
+		const downed = applyHit(held, { victim: foeVictim(held, 0), damage: 1e6 }, r).run;
+		expect(isDown(downed.lead!.health)).toBe(true);
+		staysAboard(downed, r, 20, 0);
+	});
+});
