@@ -12,6 +12,7 @@
  */
 import type { Form } from '../../guardian/mode';
 import type { Press } from '../messages';
+import type { Snapshot } from '../snapshots';
 
 /**
  * The room protocol's version: bumped when one of these changes shape. 7
@@ -25,8 +26,9 @@ import type { Press } from '../messages';
  * two seats a car. The shape is 10's, but a version 10 page would put its
  * driver out for a passenger. 12 (#2430): a record's buttons are down or let
  * go (`transformDown`, `exitDown`, `transformUp`, `exitUp`), no more a tap or a hold.
+ * 13 (#2434): a room may step one world: `enter`, `input.world` and `world`.
  */
-export const MP_VERSION = 12;
+export const MP_VERSION = 13;
 
 /** A seat's id in its room: 1, 2, ... in join order, never reused while the room lives. */
 export type SeatId = number;
@@ -190,6 +192,21 @@ export interface WireRecord {
 	};
 }
 
+/**
+ * A seat's screen (#2434): how far its reticle can go, which the room holds its
+ * aim to and turns and tilts the machine by (core/net/mp/roomSight). The lens'
+ * field of view (rad) and width over height, and the play area's edges
+ * (-1..1 across the screen, y down).
+ */
+export interface Screen {
+	readonly fov: number;
+	readonly aspect: number;
+	readonly left: number;
+	readonly right: number;
+	readonly top: number;
+	readonly bottom: number;
+}
+
 /** Client to room. */
 export type RoomUp =
 	/**
@@ -219,7 +236,23 @@ export type RoomUp =
 			readonly pose: Pose | null;
 			/** Cars this page changed and nobody drives (#2489), until the room says them back. */
 			readonly cars?: readonly CarUp[];
+			/**
+			 * In a shared world (#2434): the `enter` these records follow, the last
+			 * snapshot taken, and the screen when it changed.
+			 */
+			readonly world?: {
+				readonly entry: number;
+				readonly snap: number | null;
+				readonly screen?: Screen;
+			};
 	  }
+	/**
+	 * Into the room's shared world (#2434), once this page has built its city: a
+	 * new craft, or a new one after MIA, or the craft this seat had. The page
+	 * counts its own (`entry`); the world comes back whole. Its records are
+	 * numbered afresh from here.
+	 */
+	| { readonly kind: 'enter'; readonly entry: number; readonly screen: Screen }
 	/** Page went hidden or menu opened: stick lets go and a subsequent drop holds 120 s (#2216). */
 	| { readonly kind: 'suspend' }
 	/**
@@ -248,6 +281,8 @@ export interface RosterEntry {
 	readonly colour: string;
 	/** True while the seat is held after a dropped connection (#2216): drawn faded and stopped. */
 	readonly held?: boolean;
+	/** Whom they are in the room's shared world (#2434, core/players/world `playerIdOf`). */
+	readonly player?: string;
 }
 
 /** A snapshot: the latest pose of every seat that has sent one, at the room's tick. */
@@ -279,6 +314,8 @@ export type RoomDown =
 			readonly arriveDelayMs?: number;
 			/** Per-tab reconnect token (#2216): kept in `sessionStorage`, reclaims a held seat. */
 			readonly token?: string;
+			/** The room steps one world (#2434): the page plays in it by `enter`. */
+			readonly shared?: true;
 	  }
 	| { readonly kind: 'refused'; readonly why: 'full' | 'version' | 'gone' | 'busy' }
 	/** Latency reply: echoes the client's `ping.t` (#2214). */
@@ -311,4 +348,18 @@ export type RoomDown =
 			readonly alarms?: readonly ArrivalAlarm[];
 			/** Moved cars nobody drives that this seat has not been told of (#2489); a driven one rides its driver's pose. */
 			readonly cars?: readonly CarDown[];
+	  }
+	/**
+	 * A shared world's snapshot (#2434, core/net/snapshots): this seat's view.
+	 * `entry` is the `enter` it answers, `ack` as a relay's, and `read` the last
+	 * record this seat's player was stepped on (null before the first).
+	 */
+	| {
+			readonly kind: 'world';
+			readonly entry: number;
+			readonly ack: number | null;
+			readonly read: number | null;
+			readonly snap: Snapshot;
+			/** The exact hash of the player's own record (core/net/own), from a room asked for them: a test's. */
+			readonly hash?: string;
 	  };

@@ -593,6 +593,7 @@ import {
 } from './core/devDevice';
 import { pickMpGhosts } from './core/net/mpGhosts';
 import { pickChatDemo, pickMpChat } from './core/net/mpChat';
+import { pickMpWorld } from './core/net/mpWorld';
 import { hushInput } from './core/net/hush';
 import { loadStartBiome, saveStartBiome, startBiomeSearch } from './core/startBiome';
 import { bootGraphicsSearch, loadGraphics, saveGraphics } from './render/graphics';
@@ -1042,6 +1043,7 @@ if (overlay) {
 				const title: Parameters<typeof mountTitleJoin>[0] = {
 					serverUrl,
 					introRoot,
+					shared: pickMpWorld(search),
 					onPlaySinglePlayer: () => {
 						overlay.launch();
 					},
@@ -1050,14 +1052,37 @@ if (overlay) {
 						soundtrack.play();
 						canvas.focus({ preventScroll: true });
 						input.calibrate();
-						const mpSearch = joinSearch(search, joined.seed);
 						void Promise.all([
 							import('./render/city/biome'),
 							guardianLoad.start(),
-							import('./render/mp/tabs')
+							import('./render/mp/tabs'),
+							joined.client.shared ? import('./ui/mp/sharedWorld') : null
 						])
-							.then(async ([cityMod, guardian, tabsMod]) => {
-								const builtCity = await cityMod.loadCityBiome(game.scene, mpSearch, cityOptions);
+							.then(async ([cityMod, guardian, tabsMod, sharedMod]) => {
+								// A shared world's city is the world's own (#2434): one for every link and device.
+								const seed = joined.seed ?? 0;
+								sharedMod?.stayHere(joined.client);
+								const mpSearch = sharedMod
+									? sharedMod.worldCitySearch(search, seed)
+									: joinSearch(search, joined.seed);
+								const builtCity = await cityMod.loadCityBiome(
+									game.scene,
+									mpSearch,
+									sharedMod ? { ...cityOptions, lowPower: false } : cityOptions
+								);
+								const world = await sharedMod?.openSharedWorld(
+									joined.client,
+									seed,
+									builtCity,
+									guardian?.code ?? guardianCode,
+									{
+										screen: () => ({ ...playNow(), fov: lens().fov, aspect: lens().aspect }),
+										entered: () => {
+											camera = null;
+											holdAt = null;
+										}
+									}
+								);
 								// The frame reads its city from `city` (#2238): without it no foot stage is made,
 								// and out of the Veritech no pilot is drawn and the camera stays on the machine.
 								city = builtCity;
@@ -1070,7 +1095,14 @@ if (overlay) {
 									guardianTuning = pickGuardian(mpSearch, 'city');
 									seat = guardianCode.view.pickSeat(mpSearch);
 								}
-								rules = cityRules(builtCity, false);
+								rules = world?.rules ?? cityRules(builtCity, false);
+								if (world) {
+									netClient.close();
+									netClient = world.client;
+									sharedWorld = true;
+									// The server gone: back to the title. The seat's token gets the craft back for a while.
+									joined.link.onClose(() => location.reload());
+								}
 								// The pilot's helmet in this seat's colour (#2343), as the others see it (#1737).
 								ownLivery = seatLivery(joined.client);
 								footStage?.dispose();
@@ -1589,7 +1621,10 @@ const opened = openNetPipe<NetClient>(pickNetPipe(search, aiEditorOn), {
 				return waitingClient();
 			})
 });
-const netClient = opened instanceof Promise ? await opened : opened;
+// A `let`: a shared world (#2434) is stepped by the server's, joined after boot.
+let netClient = opened instanceof Promise ? await opened : opened;
+/** The page plays in a shared world (#2434, `mpworld`): its run is the server's. */
+let sharedWorld = false;
 /** The Use is held past a tap (#2430): the run's own word, as the step reads it. */
 const useHeld = () => pressFill(run.presses?.exit, rules.useAtOnce) >= 1;
 /**
@@ -3622,6 +3657,8 @@ function replayStart(back: boolean): RunStart {
  * no space chase. Lost in the chase itself (#2611), it goes again from the deck.
  */
 function reset(again = false) {
+	// A shared world starts again for nobody but whoever is MIA in it (#1597, #2434).
+	if (sharedWorld && !run.death.mia) return;
 	flightLog?.select();
 	const back = again && !!rules.arrival;
 	// Only a run that arrived goes back to space: `?biome=city` stays in the city.
@@ -3671,6 +3708,14 @@ function reset(again = false) {
 	sparkMs = 0;
 	marks.reset();
 	footStage?.frame(null, 0);
+	// A shared world's city stays as everybody has left it (#2434).
+	if (!sharedWorld) wholeCity();
+	input.setFoot(false);
+	contact = false;
+	discardDelta = true;
+}
+/** The city's picture as a new run finds it: nothing broken, nothing taken. */
+function wholeCity() {
 	// Breaking glass (#363): a new run, every pane whole.
 	cityHere()?.glass?.reset();
 	// City breakables (#224): and every car and pole stands again.
@@ -3689,11 +3734,8 @@ function reset(again = false) {
 	roomLanterns.reset();
 	// The shop shelves (#1061): every shop stocked again.
 	cityHere()?.shelfGoods?.reset();
-	input.setFoot(false);
 	// Protoculture (#361): a new run, they are all back.
 	cityHere()?.foot?.protoculture?.reset();
-	contact = false;
-	discardDelta = true;
 }
 resetButton.addEventListener('click', () => {
 	reset();
@@ -6136,7 +6178,7 @@ engine.runRenderLoop(() => {
 	// device shows it only while the ending prompt says to tap it.
 	const restart = restartShown({
 		unlocked: deviceUnlocked,
-		multiplayer: false,
+		multiplayer: sharedWorld && !canReplay(run),
 		replayDue: canReplay(run)
 	});
 	if (resetButton.hidden === restart) resetButton.hidden = !restart;

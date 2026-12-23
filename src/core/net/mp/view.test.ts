@@ -131,6 +131,20 @@ describe('the comparison catches a value worked out on one tab (#1765)', () => {
 		expect(diffViews(viewOf(h, 0), viewOf(h, 1))).toEqual(['citySeed', 'layoutHash']);
 	});
 
+	it('a phone and a desktop in one room: fewer things on its pavement to meet (#2434)', () => {
+		const h = room();
+		const page = (i: number, lowPower: boolean) =>
+			worldView({
+				search: SEARCH,
+				fresh: () => 1,
+				client: h.clients[i]!,
+				own: poseOf(i, ACTS - 1),
+				lowPower,
+				atMs: 2900
+			});
+		expect(diffViews(page(0, false), page(1, true))).toEqual(['layoutHash']);
+	});
+
 	it("a page that colours the other pilot itself (#1737's class): the colour, the dot and the tag differ", () => {
 		const h = room();
 		const a = viewOf(h, 0);

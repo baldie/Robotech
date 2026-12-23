@@ -40,7 +40,7 @@ export const VIEW_FIELDS: Readonly<Record<string, { readonly side: Side; readonl
 		},
 		'world.layoutHash': {
 			side: 'shared',
-			why: 'the city built from that seed: streets, buildings, depots'
+			why: 'the city built from that seed: streets, buildings, depots, and whether its pavement is the thinned one of low power'
 		},
 		'world.seats': { side: 'shared', why: 'who is in the room, by seat id' },
 		'world.camera': { side: 'local', why: "the page's own chase or pilot camera" },
@@ -99,6 +99,8 @@ export interface PageInput {
 	/** The city this page would roll alone (main.ts: a fresh seed each visit). */
 	readonly fresh: () => number;
 	readonly client: MpClient;
+	/** The device's low power (#2434): its city has fewer boxes to meet. */
+	readonly lowPower?: boolean;
 	/** The page's own body, the truth about its seat (the room's word about it is never used). */
 	readonly own: Pose | null;
 	/** Render time, ms, for the drawn poses. */
@@ -131,7 +133,9 @@ export function worldView(page: PageInput): WorldView {
 	const { client } = page;
 	const citySearch = roomCitySearch(page.search, client.seed);
 	const citySeed = pickCitySeed(citySearch, page.fresh);
-	const layoutHash = fnv(JSON.stringify(cityLayout(citySearch, citySeed)));
+	const layoutHash = fnv(
+		JSON.stringify([cityLayout(citySearch, citySeed), page.lowPower ?? false])
+	);
 	const drawn = new Map(client.remotes(page.atMs).map((r) => [r.id, r.pose]));
 	const seats = [...client.roster]
 		.sort((a, b) => a.id - b.id)

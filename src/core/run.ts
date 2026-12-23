@@ -262,6 +262,7 @@ import {
 	createHand,
 	drop,
 	dropSpot,
+	type Dropper,
 	settled,
 	droppedKitRacks,
 	forget,
@@ -3419,7 +3420,7 @@ function boardable(run: Run, rules: RunRules): boolean {
  * #444, and comes back when it is picked up). The drop press, and the first
  * half of a swap (#1254). The same step with the hand empty.
  */
-function dropHeld(step: RunStep, pilot: Pilot, rules: RunRules): RunStep {
+function dropHeld(step: RunStep, pilot: Dropper, rules: RunRules): RunStep {
 	const { run } = step;
 	const h = rules.hand;
 	const held = heldBy(run, rules);
@@ -3435,6 +3436,29 @@ function dropHeld(step: RunStep, pilot: Pilot, rules: RunRules): RunStep {
 	if (held.kind === 'beacon' && run.beacon)
 		next = { ...next, beacon: { ...run.beacon, phase: 'dropped' } };
 	return { ...step, run: next, hand: { dropped: held.kind } };
+}
+
+/**
+ * A player on their way out of a world others stay in (#2434): what they hold
+ * is put down where they are, the hand's (`dropHeld`; from a cockpit, on the
+ * ground under it) and the Battloid's, a foe let go and a car stood on the street.
+ */
+export function handsEmptied(run: Run, rules: RunRules): Run {
+	const { foot, craft } = run;
+	const { position } = craft;
+	const at = foot ?? { position, facing: headingOf(craft), grounded: false };
+	let next = dropHeld({ run, contact: null, hit: null }, at, rules).run;
+	const grip = next.mode?.grip;
+	const slot = grip ? slotOf(allFoes(next), grip.foe) : -1;
+	const foe = slot < 0 ? null : allFoes(next)[slot];
+	if (foe) next = withFoe(next, slot, { ...foe, grappled: null });
+	const carry = next.mode?.carry;
+	if (!carry) return next;
+	return {
+		...next,
+		cars: withCar(next.cars, carry.car, (c) => ({ ...c, y: groundUnder(rules, c) })),
+		mode: uncarried(next.mode!)
+	};
 }
 
 /**
