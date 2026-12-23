@@ -36,7 +36,8 @@ import { missMacross, type WallBoard } from './billboard';
 import type { Placement } from './dressing';
 import { windowRects } from './facade';
 import { itemSize, type ItemRef } from './kits';
-import { CITY, type CityLayout, type Facade, type Part, type Shape } from './layout';
+import type { CityLayout, Facade, Part, Shape } from './layout';
+import { localeOf } from '../world/locale';
 import { storeyOpenings, openingSides } from './openings';
 import { facetsOf, wallTopAt, type Facet } from './stairFrame';
 
@@ -155,21 +156,21 @@ function corners(x: number, z: number, out: readonly [number, number], w: number
 /**
  * The highest thing over the unit's footprint, from the sky down: what it
  * would land on, if nothing stands between. Its centre and its four corners.
+ * `sky`: a height over everything there (core/world/locale).
  */
 function highestUnder(
 	floor: FloorIndex,
+	sky: number,
 	x: number,
 	z: number,
 	out: readonly [number, number],
 	w: number,
 	d: number
 ): number {
-	let top = floor.below(x, SKY, z);
-	for (const [cx, cz] of corners(x, z, out, w, d)) top = Math.max(top, floor.below(cx, SKY, cz));
+	let top = floor.below(x, sky, z);
+	for (const [cx, cz] of corners(x, z, out, w, d)) top = Math.max(top, floor.below(cx, sky, cz));
 	return top;
 }
-/** Just under the hold's ceiling girders (core/city/layout CITY): everything in the hold is under it. */
-const SKY = CITY.ceiling - CITY.girderDepth - 1;
 
 /** What a unit may never stand in front of: the story places on the walls, and doors up a storey. */
 export function keepOuts(layout: CityLayout): Extent[] {
@@ -267,6 +268,7 @@ export function acUnits(
 	const [w, h, d] = itemSize(AC_UNITS.item);
 	const most = lowPower ? AC_UNITS.perFace.lowPower : AC_UNITS.perFace.desktop;
 	const avoid = keepOuts(layout);
+	const { sky } = localeOf(layout);
 	const units: AcUnit[] = [];
 	layout.buildings.forEach((b, building) => {
 		if (!b.parts.some((_, k) => holdsUnits(layout, building, k))) return;
@@ -326,13 +328,13 @@ export function acUnits(
 					};
 					if (near.some((e) => overlaps(unit, e)) || hung.some((e) => overlaps(unit, e))) continue;
 					// Clear sky over it down to where it lands, a real fall below.
-					const under = highestUnder(floor, x, z, f.out, w, d);
+					const under = highestUnder(floor, sky, x, z, f.out, w, d);
 					if (!(under > -Infinity) || under > y - AC_UNITS.minDrop) continue;
 					// Pushed off the wall as it lets go: lands a little way out, if that is clear too.
 					const push = lerp(AC_UNITS.drift, pick.next());
 					const rx = x + f.out[0] * push,
 						rz = z + f.out[1] * push;
-					const there = highestUnder(floor, rx, rz, f.out, w, d);
+					const there = highestUnder(floor, sky, rx, rz, f.out, w, d);
 					const out = there > -Infinity && there <= y - AC_UNITS.minDrop;
 					const rest = out ? { x: rx, y: there, z: rz } : { x, y: under, z };
 					units.push({

@@ -1,4 +1,4 @@
-import { CITY, type CityLayout, type Rect } from '../city/layout';
+import { CITY, PILASTER, type CityLayout, type Rect } from '../city/layout';
 
 /**
  * Where a city stands (#2775): the size and edges a place hands to the city
@@ -12,11 +12,27 @@ import { CITY, type CityLayout, type Rect } from '../city/layout';
 export interface Locale {
 	/** The ground it covers, edge to edge: nothing is laid, opened onto or walked past it. */
 	readonly ground: Rect;
+	/** The strips along its walls a parked car keeps out of: none where it has no walls. */
+	readonly wallBands: readonly Rect[];
+	/** How deep the open promenade at its +x end is (m), no roadside past it: 0 for none. */
+	readonly esplanade: number;
+	/** A height over everything that stands in it (m): what looks down for a roof looks from here. */
+	readonly sky: number;
 }
 
 /** The SDF-1's hold: every city's place unless its layout names another. */
 export const SDF1_HOLD: Locale = {
-	ground: { x0: CITY.x0, x1: CITY.x1, z0: CITY.z0, z1: CITY.z1 }
+	ground: { x0: CITY.x0, x1: CITY.x1, z0: CITY.z0, z1: CITY.z1 },
+	// The pilasters stand PILASTER.depth out of the walls, the hold's dressing less (core/city/holdDress).
+	wallBands: [
+		// The end wall, its dressing and its doors (#863): the window end has no road.
+		{ x0: CITY.x0 - 10, x1: CITY.x0 + PILASTER.depth + 0.5, z0: CITY.z0, z1: CITY.z1 },
+		{ x0: CITY.x0, x1: CITY.x1, z0: CITY.z0 - 10, z1: CITY.z0 + PILASTER.depth + 0.5 },
+		{ x0: CITY.x0, x1: CITY.x1, z0: CITY.z1 - PILASTER.depth - 0.5, z1: CITY.z1 + 10 }
+	],
+	esplanade: CITY.esplanade,
+	// Just under the ceiling's girders.
+	sky: CITY.ceiling - CITY.girderDepth - 1
 };
 
 /** The place `layout` stands in. */

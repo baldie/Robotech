@@ -1,7 +1,23 @@
 import { describe, expect, it } from 'vitest';
+import { acUnits } from '../city/acUnits';
+import { alleys } from '../city/alleys';
+import { parkedCars } from '../city/dressing';
 import { streetDoorsOf } from '../city/interior';
-import { CITY, cityLayout, type Building, type CityLayout } from '../city/layout';
+import {
+	CITY,
+	cityLayout,
+	type Building,
+	type CityLayout,
+	type Prop,
+	type Street,
+	type Way
+} from '../city/layout';
+import { PREFABS, towerCandidates } from '../city/prefabs';
 import { cityLayout as gameCity } from '../city/simCity';
+import { characterAt } from '../city/streets';
+import { placeSupplies } from '../city/supplies';
+import { floorIndex } from '../collision/floor';
+import { box } from '../collision/proxy';
 import { blocked, mindWorld } from '../mind/world';
 import { localeOf, SDF1_HOLD, type Locale } from './locale';
 
@@ -12,6 +28,8 @@ import { localeOf, SDF1_HOLD, type Locale } from './locale';
 /** The town's ground: none of it over the hold's. */
 const GROUND = { x0: 3000, x1: 3400, z0: 2000, z1: 2300 };
 const MAIN = 2150;
+/** The town's place: open ground, no walls round it, no promenade, no ceiling. */
+const PLACE: Locale = { ground: GROUND, wallBands: [], esplanade: 0, sky: 300 };
 
 /** One main street and a row of two-storey houses along each side, on nothing of the city's. */
 function town(locale?: Locale): CityLayout {
@@ -59,7 +77,7 @@ describe('the place a city stands in (#2775)', () => {
 	});
 
 	it("opens a back door in every house of a town outside the hold's footprint", () => {
-		const t = town({ ground: GROUND });
+		const t = town(PLACE);
 		t.buildings.forEach((_, id) => {
 			const doors = streetDoorsOf(t, id);
 			expect(
@@ -77,7 +95,7 @@ describe('the place a city stands in (#2775)', () => {
 		const south = town().buildings.flatMap((b, id) => (b.lot.z1 < MAIN ? [id] : []));
 		/** Back doors out of the south row's back walls, with the ground ending at `z0`. */
 		const rear = (z0: number) => {
-			const t = town({ ground: { ...GROUND, z0 } });
+			const t = town({ ...PLACE, ground: { ...GROUND, z0 } });
 			return south.flatMap((id) => streetDoorsOf(t, id).filter((d) => d.back && d.out[1] === -1));
 		};
 		expect(rear(GROUND.z0).length).toBeGreaterThan(0);
@@ -87,7 +105,7 @@ describe('the place a city stands in (#2775)', () => {
 	it("keeps the enemies' map to the place's ground, 10 m in from its edges", () => {
 		const at = (w: ReturnType<typeof mindWorld>, x: number, z: number) =>
 			blocked(w, x, z, 0, 10, 2);
-		const w = mindWorld(town({ ground: GROUND }), false);
+		const w = mindWorld(town(PLACE), false);
 		expect(at(w, 3200, MAIN), 'the middle of its main street').toBe(false);
 		expect(at(w, GROUND.x0 + 9, MAIN), 'its edge').toBe(true);
 		expect(at(w, 0, 0), "the hold's middle, off its ground").toBe(true);
@@ -98,5 +116,125 @@ describe('the place a city stands in (#2775)', () => {
 			z0: -690,
 			z1: 690
 		});
+	});
+
+	it('sets clutter and pipes against the backs of its houses, up to the edge of its ground (#2805)', () => {
+		const t = town(PLACE);
+		const laid = alleys(t, [], { lowPower: false });
+		expect(laid.some((a) => a.pieces.some((p) => !p.item.includes('pipe')))).toBe(true);
+		expect(laid.some((a) => a.pieces.some((p) => p.item.includes('pipe')))).toBe(true);
+		// The ground ending at the south row's back walls: nothing left behind them.
+		const back = MAIN - 12 - 16;
+		const cut = town({ ...PLACE, ground: { ...GROUND, z0: back } });
+		const behind = (c: CityLayout) =>
+			alleys(c, [], { lowPower: false }).flatMap((a) => a.pieces.filter((p) => p.z < back));
+		expect(behind(t).length).toBeGreaterThan(0);
+		expect(behind(cut)).toEqual([]);
+	});
+
+	it("keeps parked cars out of its own walls' bands, never the hold's (#2805)", () => {
+		// Just outside the hold's long wall, on the band the hold's cars keep out of.
+		const ground = { x0: -200, x1: 200, z0: CITY.z1 + 1, z1: CITY.z1 + 301 };
+		const car: Prop = {
+			kind: 'car',
+			x: 3,
+			y: 0,
+			z: CITY.z1 + 6,
+			yaw: 0,
+			size: 1,
+			height: 1.5,
+			color: 0
+		};
+		const cars = (wallBands: Locale['wallBands']) =>
+			parkedCars({
+				...town({ ...PLACE, ground, wallBands }),
+				streets: [{ axis: 'z', at: 0, width: 12, median: 0, from: ground.z0, to: ground.z1 }],
+				buildings: [],
+				props: [car]
+			}).filter((c) => c.prop === 0);
+		expect(cars([])).toHaveLength(1);
+		expect(cars([{ ...ground, z1: ground.z0 + 8 }])).toEqual([]);
+	});
+
+	it('lays supplies along a slanted road up to its own promenade (#2805)', () => {
+		const way: Way = {
+			kind: 'avenue',
+			path: [
+				{ x: GROUND.x0, z: GROUND.z0 },
+				{ x: GROUND.x1, z: GROUND.z1 }
+			],
+			width: 32,
+			median: 0,
+			lanes: 2,
+			crossings: [],
+			medianRuns: []
+		};
+		const xs = (esplanade: number) =>
+			placeSupplies(
+				{ ...town({ ...PLACE, esplanade }), streets: [], buildings: [], ways: [way] },
+				() => false,
+				1
+			).map((s) => s.x);
+		expect(Math.max(...xs(0))).toBeGreaterThan(GROUND.x1 - 120);
+		expect(xs(120).length).toBeGreaterThan(0);
+		expect(Math.max(...xs(120))).toBeLessThanOrEqual(GROUND.x1 - 120);
+	});
+
+	it('has its downtown round its own middle (#2805)', () => {
+		// A wide town, so a street can stand clear of its middle.
+		const ground = { ...GROUND, x1: GROUND.x0 + 1600 };
+		const middle: Street = {
+			axis: 'z',
+			at: 3800,
+			width: 20,
+			median: 0,
+			from: GROUND.z0,
+			to: GROUND.z1
+		};
+		const edge: Street = { ...middle, at: 3030 };
+		const t: CityLayout = { ...town({ ...PLACE, ground }), streets: [middle, edge] };
+		expect(characterAt(t, 3800, MAIN)).toBe('downtown');
+		expect(characterAt(t, 3030, MAIN)).toBe('plain');
+	});
+
+	it('takes landmark towers near its own middle, none out at its ends (#2805)', () => {
+		const hall = PREFABS.town_hall.foot;
+		const w = hall.x1 - hall.x0 + 4,
+			d = hall.z1 - hall.z0 + 4;
+		const t = town(PLACE);
+		const house = t.buildings[0]!;
+		const on = (x: number): Building => {
+			const lot = { x0: x - w / 2, x1: x + w / 2, z0: MAIN + 22, z1: MAIN + 22 + d };
+			return { ...house, lot, parts: [{ ...house.parts[0]!, ...lot }] };
+		};
+		const wide: CityLayout = {
+			...t,
+			streets: [{ ...t.streets[0]!, width: 32 }],
+			buildings: [on(3200), on(3380)]
+		};
+		expect([...towerCandidates(wide).keys()]).toEqual([0]);
+	});
+
+	it('hangs air conditioners however high its ground stands (#2805)', () => {
+		// A town on a hill over the hold's ceiling: its roofs are looked for from its own sky.
+		const hill = 500;
+		const t = town({ ...PLACE, sky: hill + 300 });
+		const high: CityLayout = {
+			...t,
+			buildings: t.buildings.map((b) => ({
+				...b,
+				parts: b.parts.map((p) => ({ ...p, facade: 'grid' as const, y0: hill, y1: hill + 16 }))
+			}))
+		};
+		const floor = floorIndex([
+			box({ x: 3200, y: hill - 0.5, z: MAIN }, { x: 200, y: 0.5, z: 150 }),
+			...high.buildings.map(({ lot }) =>
+				box(
+					{ x: (lot.x0 + lot.x1) / 2, y: hill + 8, z: (lot.z0 + lot.z1) / 2 },
+					{ x: (lot.x1 - lot.x0) / 2, y: 8, z: (lot.z1 - lot.z0) / 2 }
+				)
+			)
+		]);
+		expect(acUnits(high, floor, { lowPower: false }).length).toBeGreaterThan(0);
 	});
 });
