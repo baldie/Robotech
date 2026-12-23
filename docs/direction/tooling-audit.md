@@ -178,6 +178,28 @@ Reasons are below.
 - **Trust:** Google, open source, frequent releases. Runs a local Chrome.
 - **Real phones:** not covered; nothing free here drives David's phone.
 
+**Trial result (#2630, 2026-12-23): no.** Chrome DevTools CLI
+(`chrome-devtools-mcp` 1.17.0, `chrome-devtools` binary, driven from Bash with
+`start --headless --isolated`, `new_page`, `performance_start_trace`,
+`performance_stop_trace`) was run against `dist/` on the street pose
+(`?biome=city&cityseed=5&intro=0&perf=on&at=street`), with a 6 s trace.
+
+- **It works as a CLI.** No MCP server was enabled. It needs the container's
+  Chromium passed with `-e` and the software-WebGL args through `--chromeArg`.
+- **The summary adds nothing for a frame.** It returned three page-load
+  insights (CLS 0.00, Cache 4.1 kB, ModernHTTP) and no frame time, no
+  long-frame list, no GPU figure. `perf:city` on the same pose returned frame
+  and p95 time, the game's step and render CPU split, draws, triangles and
+  render targets per pass.
+- **The raw trace holds the GPU data the summary drops.** It had 137
+  `GPUTask` events (about 10.6 s of GPU work in the 6 s window on software
+  GL) and 371 `BeginFrame`, but reading them means parsing trace JSON by
+  hand, which is what the item hoped to avoid.
+- **Not compared on a GPU.** This cloud box has no GPU: `perf:city` read about
+  1.2 s a frame, so its milliseconds are not David's. The finding is about what
+  the summary reports, which does not depend on the machine.
+- **Verdict: no.** Mach keeps `perf:city`, `perf` and `budget`. No brief change.
+
 ### 9. `/security-review` (medium confidence)
 
 - **What:** a built-in Claude Code command that reviews pending changes for
