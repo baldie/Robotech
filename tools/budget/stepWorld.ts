@@ -31,6 +31,7 @@ export const WORLD_PATH = resolve(import.meta.dirname, 'step-world.json');
 export interface WorldBudget {
 	/** Median milliseconds one tick of the world takes, by how many players it holds. */
 	readonly msPerTick: Readonly<Record<number, number>>;
+	readonly msReplay: number;
 	/** Heap bytes one world of 8 holds, its city's rules with it. Recorded, not judged. */
 	readonly heapWorld: number;
 	readonly note: string;
@@ -43,7 +44,7 @@ const round = (ms: number) => Number(ms.toPrecision(3));
 const crowd = (n: number) => `${n} player${n === 1 ? '' : 's'}`;
 
 export function judgeWorld(
-	measured: Pick<WorldBudget, 'msPerTick'>,
+	measured: Pick<WorldBudget, 'msPerTick' | 'msReplay'>,
 	budget: WorldBudget
 ): string[] {
 	return Object.entries(budget.msPerTick).flatMap(([players, stored]) => {
@@ -133,6 +134,11 @@ export function measureWorld(
 	return { ms: times[Math.floor(times.length / 2)] ?? 0, clock: room.world.clock - from };
 }
 
+/** Stub (#2432): a replay's cost, not measured yet. */
+export function measureReplay(_times: number): number {
+	return 0;
+}
+
 /** Heap bytes one world of 8 holds after ten seconds of play, its rules with it (needs `--expose-gc` to be steady). */
 function measureHeap(): number {
 	const gc = (globalThis as { gc?: () => void }).gc;
@@ -153,7 +159,7 @@ export function measure(runs = 5, ticks = 400): Omit<WorldBudget, 'note'> {
 		const all = Array.from({ length: runs }, () => measureWorld(players, ticks, rules).ms);
 		return round(all.sort((a, b) => a - b)[Math.floor(runs / 2)]!);
 	};
-	return { msPerTick: { 1: median(1), 8: median(8) }, heapWorld: measureHeap() };
+	return { msPerTick: { 1: median(1), 8: median(8) }, msReplay: 0, heapWorld: measureHeap() };
 }
 
 /** `measure` from this very file, bundled as the relay is (tools/multiplayer/bundle). */

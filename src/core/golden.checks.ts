@@ -383,6 +383,13 @@ export function rulesOf(script: Script): RunRules {
 	return buildCityRules(data, CODE, { sim });
 }
 
+/** The script's own device, reading the run as `now` has it. */
+export function handsOf(script: Script, now: () => Run) {
+	let seed = SEED;
+	for (const c of script.name) seed = Math.imul(seed ^ c.charCodeAt(0), 0x01000193) >>> 0;
+	return device(seed, script.player, now);
+}
+
 /**
  * Plays `script` for `ticks` (its own by default): the hashes at each `EVERY` and at the end,
  * every run seen, and the panes its steps said broke (`RunStep.glass`), in order.
@@ -392,9 +399,7 @@ export function play(script: Script, ticks = script.ticks) {
 	// Through the world the server keeps (#2427), split and joined again every tick.
 	let world = createWorld(startRun(rules, script.start));
 	let run = seatOf(world, SOLO);
-	let seed = SEED;
-	for (const c of script.name) seed = Math.imul(seed ^ c.charCodeAt(0), 0x01000193) >>> 0;
-	const d = device(seed, script.player, () => run);
+	const d = handsOf(script, () => run);
 	const hashes: Record<number, string> = { 0: goldenHash(run) };
 	const seen: Run[] = [run];
 	const panes: string[] = [];

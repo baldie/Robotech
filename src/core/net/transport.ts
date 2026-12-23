@@ -12,6 +12,7 @@ import type { RunAct } from './acts';
 import type { RunStart } from './start';
 import { sampleInput } from './input';
 import type { ClientMessage, InputRecord, LocalSync, ServerMessage } from './messages';
+import type { Drift, Ease } from './predict';
 import { createLocalServer, type LocalServer } from './server';
 import type { View } from './view';
 
@@ -74,6 +75,10 @@ export interface NetClient {
 	 * to the room. Null before the first step.
 	 */
 	readonly record: InputRecord | null;
+	/** How far prediction and server have been apart (#2432); absent on a client that waits. */
+	readonly drift?: Drift;
+	/** What is left to draw of a correction, `alpha` of the way through the step (#2432). */
+	ease?(alpha: number): Ease | null;
 	close(): void;
 }
 

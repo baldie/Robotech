@@ -62,6 +62,8 @@ export interface ServerOptions {
 	 * reads them. Never set by a hosted server.
 	 */
 	readonly minds?: boolean;
+	/** Send the exact hash of the player's record every this many ticks (#2432): the tests' desync check. */
+	readonly hashEvery?: number;
 }
 
 export function createLocalServer(options: ServerOptions = {}): LocalServer {

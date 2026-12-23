@@ -27,6 +27,8 @@ export interface CrashWindow {
 	innerHeight: number;
 	devicePixelRatio?: number;
 	localStorage?: CrashStorage;
+	/** The page's `data-desync` (src/ui/hud/drift), where it predicts. */
+	document?: { body?: { dataset?: { desync?: string } } | null };
 	addEventListener(type: string, listener: (event: Event) => void): void;
 }
 
