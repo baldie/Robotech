@@ -113,6 +113,21 @@ function mergeable(mesh: AbstractMesh): mesh is Mesh {
 	return mesh.getVerticesDataKinds().every((k) => KINDS.includes(k));
 }
 
+/**
+ * Stores a part's indices in 16 bits where its vertices allow (#2703). Babylon
+ * compiles a shader of its own for 32-bit indices, though WebGL draws both the
+ * same: the live parts then shared none with the snapshot, and the first form
+ * change after a restart compiled two.
+ */
+export function narrowIndices(meshes: readonly AbstractMesh[]): void {
+	for (const mesh of meshes) {
+		if (!(mesh instanceof Mesh) || mesh.subMeshes?.length !== 1) continue;
+		const indices = mesh.getIndices();
+		if (!(indices instanceof Uint32Array) || mesh.getTotalVertices() > 0xffff) continue;
+		mesh.setIndices(Uint16Array.from(indices), mesh.getTotalVertices());
+	}
+}
+
 export function createCraftSnapshot(
 	scene: Scene,
 	pivot: TransformNode,

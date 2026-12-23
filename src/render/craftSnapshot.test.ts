@@ -9,7 +9,7 @@ import { Scene } from '@babylonjs/core/scene';
 import { afterEach, describe, expect, it } from 'vitest';
 import { craftStandIns } from './casters';
 import { keepHeadLive, placeUnder, POSE_SETTLE_FRAMES } from './craftPose';
-import { createCraftSnapshot, type CraftSnapshot } from './craftSnapshot';
+import { createCraftSnapshot, narrowIndices, type CraftSnapshot } from './craftSnapshot';
 
 const HIDDEN = 0x10000000;
 
@@ -236,5 +236,17 @@ describe('createCraftSnapshot', () => {
 		expect(mesh.subMeshes).toHaveLength(1);
 		snap.dispose();
 		expect(mesh.isDisposed()).toBe(true);
+	});
+
+	it('stores 32-bit indices in 16 bits, the same triangles (#2703)', () => {
+		const { engine, a } = rig();
+		dispose = () => engine.dispose();
+		const wide = Uint32Array.from(a.getIndices()!);
+		a.setIndices(wide, a.getTotalVertices());
+		narrowIndices([a]);
+		expect(a.getIndices()).toBeInstanceOf(Uint16Array);
+		expect([...a.getIndices()!]).toEqual([...wide]);
+		expect(a.subMeshes).toHaveLength(1);
+		expect(a.subMeshes[0]!.indexCount).toBe(wide.length);
 	});
 });
