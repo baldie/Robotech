@@ -12,7 +12,8 @@
  * - **Launch.** A press with the pods loaded rippling out `salvo` missiles,
  *   one every `rippleMs`, from the four hardpoints in turn. Locked, they home;
  *   unlocked, they fly on down the line the nose had, and are wasted unless
- *   the intruder happens to be on it. Then the pods take `reloadMs`.
+ *   the intruder happens to be on it. Then the pods take `reloadMs`, and
+ *   they do too when leaving the fighter cuts the ripple short.
  * - **The swarm.** Each missile drops off its rail and fans out before its
  *   motor turns it, and weaves a corkscrew of its own about its course that
  *   tightens as it closes: the curving smoke of the show's missile
@@ -42,7 +43,7 @@ export const MISSILE = {
 	salvo: 12,
 	/** Ms between launches in a salvo: the ripple, about half a second for twelve. */
 	rippleMs: 45,
-	/** Ms from the last launch until the pods can fire again. */
+	/** Ms from the last launch, or the ripple cut short, until the pods can fire again. */
 	reloadMs: 5000,
 	/** Metres: the farthest the lock reaches. */
 	lockRange: 1400,
@@ -388,10 +389,13 @@ export function stepMissiles(
 		state.salvoHoming = !dumb && state.lock.locked && world.target !== null;
 		state.salvoOn = state.salvoHoming ? (state.lock.on ?? -1) : -1;
 	}
-	// Leaving the fighter mid-ripple, the rest stay on their rails.
-	if (!ready) state.queued = 0;
 	let launched = 0;
-	if (state.queued > 0) {
+	if (state.queued > 0 && !ready) {
+		// Leaving the fighter mid-ripple, the rest stay on their rails: spent with
+		// their salvo, never given back, and the pods reload as after a whole one (#2719).
+		state.queued = 0;
+		state.reloadMs = t.reloadMs;
+	} else if (state.queued > 0) {
 		state.rippleMs -= dtMs;
 		while (state.queued > 0 && state.rippleMs <= 1e-6) {
 			if (state.salvoDumb) launchDumb(state, craft);
