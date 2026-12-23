@@ -571,6 +571,7 @@ export class InstanceSet {
 	private hazard: Hazard | null = null;
 	private hider: Hider | null = null;
 	private nudge: Nudge | null = null;
+	private aside: Placement | null = null;
 	/** The kit geometries this set draws shared, its claim on each freed with it (#1251). */
 	private readonly claims: Geometry[] = [];
 
@@ -761,6 +762,11 @@ export class InstanceSet {
 		this.nudge = nudge;
 	}
 
+	/** The placement this set's casters leave out (#2766): the driven car, which casts in its own fine map. */
+	setCastAside(p: Placement | null): void {
+		this.aside = p;
+	}
+
 	/** Blown cars and their rubble (#1044): a placement the hider names is not drawn. None set, all are. */
 	setHider(hider: Hider | null): void {
 		this.hider = hider;
@@ -817,7 +823,7 @@ export class InstanceSet {
 			let n = 0;
 			const r2 = (c.reach + GATHER_SLACK) ** 2;
 			for (const p of c.fixed) {
-				if (gathers(poser, hider, p, c.buffer, n, eye, r2, 0)) n++;
+				if (p !== this.aside && gathers(poser, hider, p, c.buffer, n, eye, r2, 0)) n++;
 			}
 			const changed = n !== c.sentCount || !sameMatrices(c.buffer, c.sent, n * 16);
 			if (changed) {
@@ -884,7 +890,7 @@ export class InstanceSet {
 /** Which live InstanceSet draws its thin instances on a kit geometry itself (#1251). */
 const claimed = new WeakMap<Geometry, InstanceSet>();
 
-function shareMesh(source: Mesh, name: string, parent: Mesh | null): Mesh {
+export function shareMesh(source: Mesh, name: string, parent: Mesh | null): Mesh {
 	const m = new Mesh(name, source.getScene(), parent);
 	source.geometry?.applyToMesh(m);
 	return m;

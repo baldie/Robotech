@@ -86,6 +86,29 @@ export function pilotCaster(scene: Scene): PilotCaster | null {
 	return pilots.get(scene) ?? null;
 }
 
+/** The car the pilot drives, as the city's shadow pass finds it (#2766). */
+export interface CarCaster {
+	/** Its parts, each at its own world matrix: drawn by the shadow pass alone. */
+	readonly meshes: readonly AbstractMesh[];
+	/** The middle of the car (m), and the radius of the ball round it that holds it all. */
+	readonly x: number;
+	readonly y: number;
+	readonly z: number;
+	readonly radius: number;
+}
+
+const driven = new WeakMap<Scene, CarCaster>();
+
+/** The car the pilot sits in (driveView.ts, each frame), or null once out of it. */
+export function setCarCaster(scene: Scene, car: CarCaster | null): void {
+	if (car) driven.set(scene, car);
+	else driven.delete(scene);
+}
+
+export function carCaster(scene: Scene): CarCaster | null {
+	return driven.get(scene) ?? null;
+}
+
 /** One enemy's meshes, as the city's shadow pass finds them (#1131). */
 export interface FoeCaster {
 	/** Its meshes still in the scene: a disposed one leaves at once. */

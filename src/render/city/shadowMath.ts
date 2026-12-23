@@ -98,6 +98,20 @@ export function pilotMapFor(lowPower: boolean): Pick<Cascade, 'size' | 'half' | 
 	};
 }
 
+/**
+ * The driven car's own map (#2766): square on the light round the car, in the
+ * pilot's slot, which is free while the pilot sits in it. In the cascades a
+ * phone's texel is 45 cm and the car's outline came out as blocks; here it is
+ * about 1.2 cm on a phone, half that on a desktop. The square is the car's own
+ * size (carSquare.ts).
+ */
+export const CAR_MAP = {
+	size: 1024,
+	sizeLowPower: 512,
+	/** Metres of depth bias: under a car's ride height, so the shadow meets the tyres. */
+	bias: 0.03
+} as const;
+
 /** Triangles of the craft a shadow pass draws, and the most any one part may have. */
 export const CRAFT_BUDGET = 45_000;
 export const CRAFT_BUDGET_LOW_POWER = 18_000;
@@ -123,13 +137,16 @@ export function cascadeCenter(
 /**
  * The light-space matrix of one cascade, row-vector as Babylon's: a world point
  * lands at x, y in 0-1 across the square and z in 0-1 along the light, 0
- * nearest the sun. `center` is snapped to whole texels across the light.
+ * nearest the sun. `center` is snapped to whole texels across the light, so a
+ * thing standing still keeps its edge as the square moves; with `snap` false
+ * the square rides exactly on `center`, so the thing it follows keeps its own.
  */
 export function lightMatrix(
 	out: Float32Array,
 	key: readonly [number, number, number],
 	center: readonly [number, number, number],
-	cascade: Pick<Cascade, 'size' | 'half'> & { readonly range?: number }
+	cascade: Pick<Cascade, 'size' | 'half'> & { readonly range?: number },
+	snap = true
 ): Float32Array {
 	const l = Math.hypot(...key);
 	const L = [key[0] / l, key[1] / l, key[2] / l] as const;
@@ -144,8 +161,9 @@ export function lightMatrix(
 	const dot = (a: readonly number[], b: readonly number[]) =>
 		a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
 	const texel = (2 * cascade.half) / cascade.size;
-	const cr = Math.round(dot(R, center) / texel) * texel;
-	const cu = Math.round(dot(U, center) / texel) * texel;
+	const onGrid = (v: number) => (snap ? Math.round(v / texel) * texel : v);
+	const cr = onGrid(dot(R, center));
+	const cu = onGrid(dot(U, center));
 	// The depth origin only has to hold still; a metre grid keeps its bits steady.
 	const cl = Math.round(dot(L, center));
 	const w = 1 / (2 * cascade.half);

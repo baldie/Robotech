@@ -34,7 +34,8 @@ import '@babylonjs/core/Shaders/ShadersInclude/bonesDeclaration';
 import '@babylonjs/core/Shaders/ShadersInclude/bonesVertex';
 import { CITY, type CityLayout } from '../../core/city/layout';
 import { castReachOf } from '../../core/city/budget';
-import { craftMeshes, pilotCaster, playerFocus, remoteCasters } from '../casters';
+import { carCaster, craftMeshes, pilotCaster, playerFocus, remoteCasters } from '../casters';
+import { carSquare } from './carSquare';
 import { pilotGroup } from './pilotGroup';
 import { WORLD_GROUP } from '../groups';
 import {
@@ -68,6 +69,7 @@ import { shadowTone } from './shadowLook';
 import { BAKED_AO_STRENGTH, bakeOpenness } from './ambient';
 import {
 	boxInSquare,
+	CAR_MAP,
 	cascadeCenter,
 	cascadesFor,
 	CRAFT_BUDGET,
@@ -104,6 +106,8 @@ export interface RigStats {
 	readonly hullTriangles: number;
 	/** The pilot's map (#935): passes drawn since the rig was made, and whether it is in use now. */
 	readonly pilot: { readonly passes: number; readonly on: boolean };
+	/** The driven car's map (#2766), in the pilot's slot: the same, and the metres its texel covers now. */
+	readonly car: { readonly passes: number; readonly on: boolean; readonly texel: number };
 	/** The far map (#2442): passes drawn since the rig was made; null on WebGL 1. */
 	readonly far: { readonly passes: number; readonly size: number } | null;
 }
@@ -419,27 +423,30 @@ export function createShadowRig(
 	// light round their middle. Its own, so a walking pilot redraws a few
 	// thousand triangles into 256² texels, and the cascades not at all.
 	const pilotFixed = cascades.length ? pilotMapFor(lowPower) : null;
-	/** The pilot map's square this frame: a lone pilot's, widened for others beside them (#2344). */
-	const pilotSpec: { size: number; half: number; bias: number } | null = pilotFixed
-		? { ...pilotFixed }
-		: null;
 	const pilotMatrix = Matrix.Identity();
 	const pilotRaw = new Float32Array(16);
-	const pilotInfo = pilotSpec
-		? new Vector4(
-				pilotSpec.size,
-				(2 * pilotSpec.half) / pilotSpec.size,
-				pilotSpec.bias / DEPTH_RANGE,
-				0
-			)
-		: new Vector4(1, 1, 0, 0);
+	const pilotInfo = new Vector4(1, 1, 0, 0);
 	const pilotState = new MapState();
 	const pilotList: AbstractMesh[] = [];
 	const pilotDrawn: Drawn[] = [];
-	const pilotCasting = new Set<AbstractMesh>();
 	let pilotPose = 0;
 	let pilotPasses = 0;
+	let carPasses = 0;
 	let pilotMap: RenderTargetTexture | null = null;
+	// The driven car (#2766): a map of its own in the pilot's slot of the shaders,
+	// free while the pilot sits in it, so it costs a fragment nothing more.
+	const carSize = lowPower ? CAR_MAP.sizeLowPower : CAR_MAP.size;
+	let carMap: RenderTargetTexture | null = null;
+	/** Which of the two the shaders read in that slot. */
+	let slot: RenderTargetTexture | null = null;
+	const fineCasting = new Set<AbstractMesh>();
+	const castFine = (mesh: AbstractMesh, material: ShaderMaterial) => {
+		if (fineCasting.has(mesh)) return;
+		fineCasting.add(mesh);
+		mesh.onDisposeObservable.addOnce(() => fineCasting.delete(mesh));
+		pilotMap?.setMaterialForRendering(mesh, material);
+		carMap?.setMaterialForRendering(mesh, material);
+	};
 	const skinCaster = new ShaderMaterial(
 		'City shadow pilot',
 		scene,
@@ -448,18 +455,24 @@ export function createShadowRig(
 	);
 	skinCaster.backFaceCulling = false;
 	casterMaterials.push(skinCaster);
-	if (pilotSpec) {
-		const map = depthMap('City shadow pilot', pilotSpec.size);
+	const fineMaterial = (mesh: AbstractMesh) => (mesh.skeleton ? skinCaster : hullMaterial);
+	const fineMap = (name: string, size: number, passed: () => void): RenderTargetTexture => {
+		const map = depthMap(name, size);
 		map.getCustomRenderList = () => pilotList;
 		map.onBeforeRenderObservable.add(() => {
 			skinCaster.setMatrix('shadowM', pilotMatrix);
+			hullMaterial.setMatrix('shadowM', pilotMatrix);
 			// As the cascades: a caster still compiling is drawn again next frame.
 			pilotStale = pilotList.some(
-				(m) => m.isEnabled() && m.isVisible && !(m.isReady(false) && skinCaster.isReady(m))
+				(m) => m.isEnabled() && m.isVisible && !(m.isReady(false) && fineMaterial(m).isReady(m))
 			);
 		});
-		map.onAfterRenderObservable.add(() => pilotPasses++);
-		pilotMap = map;
+		map.onAfterRenderObservable.add(passed);
+		return map;
+	};
+	if (pilotFixed) {
+		pilotMap = slot = fineMap('City shadow pilot', pilotFixed.size, () => pilotPasses++);
+		carMap = fineMap('City shadow car', carSize, () => carPasses++);
 	}
 	let pilotStale = true;
 
@@ -498,39 +511,76 @@ export function createShadowRig(
 		farDrawn = -1;
 	});
 
+	/** A pilot's skinned meshes, into the fine map's list. */
+	function drawPilot(meshes: readonly AbstractMesh[]) {
+		for (const mesh of meshes) {
+			if (mesh.isDisposed() || mesh.getTotalVertices() === 0) continue;
+			castFine(mesh, skinCaster);
+			pilotList.push(mesh);
+			pilotDrawn.push({ mesh, world: mesh.computeWorldMatrix().m });
+		}
+	}
+
+	/** Puts `map`, `size` texels across a square of `half` each way, in the pilot's slot of every shader. */
+	function useFine(
+		map: RenderTargetTexture,
+		at: readonly [number, number, number],
+		size: number,
+		half: number,
+		bias: number,
+		snap: boolean
+	) {
+		pilotInfo.x = size;
+		pilotInfo.y = (2 * half) / size;
+		pilotInfo.z = bias / DEPTH_RANGE;
+		lightMatrix(pilotRaw, look.key, at, { size, half }, snap);
+		Matrix.FromArrayToRef(pilotRaw, 0, pilotMatrix);
+		if (slot === map) return;
+		if (slot) setAttached(false, slot);
+		slot = map;
+		pilotState.reset();
+		for (const m of receivers) m.setTexture('shadowMap2', map);
+	}
+
 	/**
-	 * This frame's pilots, into the list and the matrix; false with nobody on
-	 * foot. The local pilot, and the other players' pilots standing near
-	 * (#2344, pilotGroup.ts): left to the cascades, theirs was a smudge.
+	 * This frame's fine map, its list and its matrix; false with nothing in it.
+	 * The car the pilot drives (#2766), its square riding on it so the outline
+	 * holds still; else the pilots: the local one, and the other players'
+	 * standing near (#2344, pilotGroup.ts): left to the cascades, theirs was a
+	 * smudge.
 	 */
-	function gatherPilot(): boolean {
+	function gatherFine(): boolean {
 		pilotList.length = 0;
 		pilotDrawn.length = 0;
 		pilotMapped = new Set();
-		if (!pilotSpec || !pilotMap) return false;
+		if (!pilotFixed || !pilotMap || !carMap) return false;
+		const car = pilotCaster(scene) ? null : carCaster(scene);
+		if (car) {
+			for (const mesh of car.meshes) {
+				castFine(mesh, hullMaterial);
+				mesh.material ??= hullMaterial;
+				pilotList.push(mesh);
+				pilotDrawn.push({ mesh, world: mesh.getWorldMatrix().m });
+			}
+			const square = carSquare(car, remoteCasters(scene));
+			pilotPose = 0;
+			const mapped = new Set<AbstractMesh>();
+			for (const p of square.pilots) {
+				drawPilot(p.meshes);
+				for (const m of p.meshes) mapped.add(m);
+				pilotPose += p.pose;
+			}
+			pilotMapped = mapped;
+			useFine(carMap, square.center, carSize, square.half, CAR_MAP.bias, false);
+			return true;
+		}
 		const group = pilotGroup(pilotCaster(scene), remoteCasters(scene), focus);
 		if (!group) return false;
-		for (const pilot of group.members)
-			for (const mesh of pilot.meshes) {
-				if (mesh.isDisposed() || mesh.getTotalVertices() === 0) continue;
-				if (!pilotCasting.has(mesh)) {
-					pilotCasting.add(mesh);
-					mesh.onDisposeObservable.addOnce(() => pilotCasting.delete(mesh));
-					pilotMap.setMaterialForRendering(mesh, skinCaster);
-				}
-				pilotList.push(mesh);
-				pilotDrawn.push({ mesh, world: mesh.computeWorldMatrix().m });
-			}
+		for (const pilot of group.members) drawPilot(pilot.meshes);
 		if (!pilotList.length) return false;
 		pilotMapped = group.meshes;
 		pilotPose = group.pose;
-		center[0] = group.center[0];
-		center[1] = group.center[1];
-		center[2] = group.center[2];
-		pilotSpec.half = group.half;
-		pilotInfo.y = (2 * group.half) / pilotSpec.size;
-		lightMatrix(pilotRaw, look.key, center, pilotSpec);
-		Matrix.FromArrayToRef(pilotRaw, 0, pilotMatrix);
+		useFine(pilotMap, group.center, pilotFixed.size, group.half, pilotFixed.bias, true);
 		return true;
 	}
 
@@ -562,7 +612,7 @@ export function createShadowRig(
 	const detachAll = () => {
 		for (const map of maps) setAttached(false, map);
 		for (const state of states) state.reset();
-		if (pilotMap) setAttached(false, pilotMap);
+		if (slot) setAttached(false, slot);
 		if (farMap) setAttached(false, farMap);
 		pilotState.reset();
 		pilotInfo.w = 0;
@@ -597,14 +647,14 @@ export function createShadowRig(
 	const before = scene.onBeforeRenderTargetsRenderObservable.add(() => {
 		if (!drawing || decided === scene.getFrameId()) return;
 		decided = scene.getFrameId();
-		// The pilot's map (#935): drawn when a pilot in it moved or took another pose, else kept.
+		// The pilot's map (#935), or the driven car's (#2766): drawn when a pilot (or the car) in it moved or took another pose, else kept.
 		// Gathered first: the cascades leave out the other players' pilots it draws (#2344).
 		if (pilotMap) {
-			const on = gatherPilot();
+			const on = gatherFine();
 			pilotInfo.w = on ? 1 : 0;
 			if (!on) pilotState.reset();
 			const changed = on && pilotState.changed(pilotRaw, pilotPose, pilotDrawn);
-			setAttached(on && (changed || pilotStale), pilotMap);
+			if (slot) setAttached(on && (changed || pilotStale), slot);
 		}
 		if (farMap) setAttached(farDrawn !== hullEdits, farMap);
 		maps.forEach((map, i) => {
@@ -631,7 +681,7 @@ export function createShadowRig(
 				material.setMatrix('shadowM1', matrices[1] ?? matrices[0]!);
 				material.setVector4('shadowInfo0', infos[0]!);
 				material.setVector4('shadowInfo1', infos[1] ?? new Vector4(1, 1, 0, 0));
-				material.setTexture('shadowMap2', pilotMap ?? maps[0]!);
+				material.setTexture('shadowMap2', slot ?? maps[0]!);
 				material.setMatrix('shadowM2', pilotMatrix);
 				material.setVector4('shadowInfo2', pilotInfo);
 				if (farMap && farSpec) {
@@ -673,7 +723,12 @@ export function createShadowRig(
 			cascades: cascades.length,
 			passes,
 			hullTriangles,
-			pilot: { passes: pilotPasses, on: pilotInfo.w > 0.5 },
+			pilot: { passes: pilotPasses, on: pilotInfo.w > 0.5 && slot === pilotMap },
+			car: {
+				passes: carPasses,
+				on: pilotInfo.w > 0.5 && slot === carMap,
+				texel: slot === carMap ? pilotInfo.y : 0
+			},
 			far: farSpec && { passes: farPasses, size: farSpec.size }
 		}),
 		fell(id) {
@@ -702,6 +757,7 @@ export function createShadowRig(
 			detachAll();
 			for (const map of maps) map.dispose();
 			pilotMap?.dispose();
+			carMap?.dispose();
 			farMap?.dispose();
 			craftStandIn?.dispose();
 			craftStandIn = null;
