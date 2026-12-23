@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import process from 'node:process';
 import { defineConfig } from 'vitest/config';
 
+import { SweepSequencer } from './tools/ci/sweep-shards.ts';
 import { checkCanonicalCwd } from './tools/vitest-cwd.ts';
 
 // Refuse a mis-cased working directory instead of failing every suite (#18).
@@ -28,6 +29,9 @@ export default defineConfig({
 		testTimeout: 30_000,
 
 		include: ['src/**/*.test.ts', 'tools/**/*.test.ts'],
+
+		// Only `--shard` runs use it: CI's `ci sweep` shards get even work (#2752).
+		sequence: { sequencer: SweepSequencer },
 
 		// Keep each file's transformed code on disk between runs (#506), so the
 		// edit loop re-transforms only what changed. Measured on the fast suite
