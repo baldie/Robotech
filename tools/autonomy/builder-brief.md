@@ -34,8 +34,9 @@ Read and write only with `npm run -s gh:app -- api …`. Never use plain `gh`, n
 1. Claim the ticket first, unless it is claimed for you, and renew every couple
    of hours: `npm run status -- {{ISSUE}} claim --run {{RUN}}`.
 2. Work on branch `issue-{{ISSUE}}` from `origin/main` in your own checkout or
-   worktree, never a human's main checkout. Skip LFS
-   (`GIT_LFS_SKIP_SMUDGE=1`), then run `npm ci`.
+   worktree, never a human's main checkout. The SessionStart hook
+   (`tools/autonomy/session-env.sh`, #2632) already set `ROBOTECH_BUILDER` and
+   `GIT_LFS_SKIP_SMUDGE=1`; run `npm ci`.
 3. Use `npm run ci:fast` as you edit and `npm run build` before you push. Run
    the full `npm run ci` only if bake or LFS files changed (#1636).
 4. If a `src/core/` simulation change needs the golden re-pinned, do it
