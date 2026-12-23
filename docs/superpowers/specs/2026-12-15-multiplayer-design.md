@@ -844,7 +844,7 @@ Two windows, not two tabs, and one pilot at a time. The review proposed "two tab
 
 **In it**
 1. The view: what a client is sent; the page reads a view, not the server's object. *Done (#2431, `core/net/view`): `viewOf(world, id)` is the one place a view is made, and the server answers a start, an act and a step with it. Your own record is whole; the world leaves out what only the server steps by (`KEPT`, each foe's mind: `tell` says what shows of it, empty missile slots, the arrival's rails once flown); everybody else is `players` and `machines`, with section 4.6's rule 4 applied. A `Run` is no `View` to the compiler, so the page cannot be handed one. The AI editor's page alone asks its own local server for the minds. The raid holes and the supplies are told apart by where they are, not by object.*
-2. The client that does not wait: prediction, reconciliation, the two desync hashes.
+2. The client that does not wait: prediction, reconciliation, the two desync hashes. *Done (#2432, `core/net/predict`): the client steps its own player with `stepPlayer`, leaves the foes as it was told them, and compares its own record with each view (`core/net/own`). A replay is spread out, at most 6 steps a tick (20 cost 27 ms on a cloud Xeon, `npm run budget:world`), and drawn eased. `?netpipe=worker` runs single player's server in a Web Worker behind it (`core/net/predictClient`); the loopback keeps the client that waits. `core/net/mp/worldHarness` steps a world for several such clients in the tests: item 4 puts the same in the hosted room.*
 3. Deltas against the acknowledged snapshot.
 4. The hosted room's inside swapped from the relay to one world. From here the server is the only truth about every player.
 
