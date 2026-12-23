@@ -11,6 +11,7 @@ import { gunAim } from '../guardian/view';
 import type { Lead } from '../guide/lead';
 import { defaultMissionTuning } from '../mission/sequencer';
 import { FOE_SHIELDS } from '../combat/foeShield';
+import { METERS } from '../meters/meters';
 import { length, scale, sub, type Vec3 } from '../math';
 import {
 	applyHit,
@@ -163,6 +164,53 @@ describe('the missiles in the run (#221)', () => {
 		expect(contactMade(false, contact)).toBe(true);
 		// Gone in at the breach, or shot down: still made, so the button does not blink.
 		expect(contactMade(true, run)).toBe(true);
+	});
+});
+
+describe('a ripple cut short by a transform (#2719)', () => {
+	const STEP = 1000 / 60;
+	const reloadSteps = Math.ceil(MISSILE.reloadMs / STEP);
+
+	/** Presses missiles on step 0 and every step from 2; transforms at `cut` and back 4 steps on. */
+	function cutAt(cut: number) {
+		const r = { ...rules(), meters: METERS };
+		let run = createRun(r, 'deck');
+		let k = 0;
+		const input: RunInput = {
+			...pilot({ missile: [] }),
+			transform: () => k === cut || k === cut + 4,
+			missile: () => k === 0 || k > 1
+		};
+		let launched = 0;
+		let reload = 0;
+		let left = 0;
+		for (; k < 60 * 8; k++) {
+			const step = stepRun(run, input, r);
+			run = step.run;
+			if (k > 0 && step.missiles?.salvo) return { launched, reload, left, again: k };
+			launched += step.missiles?.launched ?? 0;
+			reload = Math.max(reload, run.missiles!.reloadMs);
+			left = run.meters!.missiles.level;
+		}
+		throw new Error('no second salvo');
+	}
+
+	it.each([1, 10])('at step %i, the pods still take their full reload', (cut) => {
+		const out = cutAt(cut);
+		// Cut: some left their rails, not all.
+		expect(out.launched).toBeGreaterThan(0);
+		expect(out.launched).toBeLessThan(MISSILE.salvo);
+		expect(out.reload).toBe(MISSILE.reloadMs);
+		expect(out.again).toBeGreaterThanOrEqual(cut + reloadSteps);
+		// The press spent one salvo, and the missiles left on the rails are not given back.
+		expect(out.left).toBe(METERS.missiles.base - 1);
+	});
+
+	it('once the ripple is done, a transform changes nothing', () => {
+		const out = cutAt(40);
+		expect(out.launched).toBe(MISSILE.salvo);
+		expect(out.reload).toBe(MISSILE.reloadMs);
+		expect(out.left).toBe(METERS.missiles.base - 1);
 	});
 });
 
