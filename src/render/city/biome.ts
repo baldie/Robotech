@@ -398,7 +398,7 @@ export interface KitViewerHandle {
 	dispose(): void;
 }
 
-/** The scene's city look without what the player turned off in Options > Graphics (#2445): outlines, glints. */
+/** The scene's city look without the glints (Options > Graphics, #2445) or the outlines (`?cityink=off`, debug only, #2769) when off. */
 function playerLook(scene: Scene, search: string): CityLook {
 	return {
 		...cityLookOf(scene),

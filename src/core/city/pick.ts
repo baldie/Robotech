@@ -245,13 +245,13 @@ export function pickCityShadows(search: string): boolean {
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
-/** Whether `param` is anything but switched off: the Graphics section's own words (#2445). */
+/** Whether `param` is anything but switched off: the Graphics section's own words (#2445), and City outlines' debug word. */
 function notOff(search: string, param: string): boolean {
 	// `view`: each of the four below only looks.
 	return new URLSearchParams(search).get(param)?.trim().toLowerCase() !== 'off';
 }
 
-/** City outlines, `?cityink=off` (#2445, Options > Graphics): `view`. The ink round the city's faces; the foes and the pilot keep theirs. */
+/** City outlines, always on for players (#2769); `?cityink=off` is only a debug kill switch: `view`. The ink round the city's faces; the foes and the pilot keep theirs. */
 export const pickCityInk = (search: string): boolean => notOff(search, 'cityink');
 
 /** Glints on glass and car roofs (#2415), `?glints=off` (#2445, Options > Graphics): `view`. */

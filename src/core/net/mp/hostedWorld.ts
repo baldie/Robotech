@@ -25,10 +25,13 @@ export function worldData(seed: number): CityRulesData {
 	});
 }
 
-/** What a page's own Graphics may change of the city's look (core/city/pick `pickCityInk`, `pickGlints`). */
+/**
+ * What a page may change of the city's look (core/city/pick): `glints`, its own Options > Graphics
+ * switch, and `cityink`, only a debug word in the link since #2769.
+ */
 const GRAPHICS = ['cityink', 'glints'] as const;
 
-/** The query a page builds the world's city from: the world's own, and what the player turned off in Graphics. */
+/** The query a page builds the world's city from: the world's own, and the page's words in GRAPHICS. */
 export function worldCitySearch(search: string, seed: number): string {
 	const page = new URLSearchParams(search);
 	const out = new URLSearchParams(WORLD_SEARCH);

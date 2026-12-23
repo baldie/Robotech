@@ -8,6 +8,8 @@ import {
 	saveGraphics,
 	toggleGraphics
 } from './graphics';
+import { pickCityInk } from '../core/city/pick';
+import { pickCityLights } from './city/cityLights';
 import { sheenDefines } from './city/sheen';
 
 const ALL = GRAPHICS.map((effect) => effect.id);
@@ -74,6 +76,30 @@ describe('Options > Graphics (#2445)', () => {
 		};
 		expect(loadGraphics(refusing)).toEqual([]);
 		expect(() => saveGraphics(refusing, ['bloom'])).not.toThrow();
+	});
+
+	it('gives city outlines and city lights back to a player who had turned them off (#2769)', () => {
+		const off = loadGraphics(memory('["glints","outlines","lights"]'));
+		expect(off).toEqual(['glints']);
+		// Even an id that got past the store turns nothing off.
+		for (const stored of [off, ['outlines', 'lights']]) {
+			const booted = bootGraphicsSearch('', TRIED, stored);
+			expect(pickCityInk(booted)).toBe(true);
+			for (const lowPower of [false, true]) expect(pickCityLights(booted, lowPower)).not.toBeNull();
+		}
+	});
+
+	it('has no row for city outlines or city lights, whose debug words still work (#2769)', () => {
+		const link = '?cityink=off&citylights=off';
+		for (const lowPower of [false, true]) {
+			for (const search of ['', link]) {
+				expect(ids(search, lowPower)).not.toContain('outlines');
+				expect(ids(search, lowPower)).not.toContain('lights');
+			}
+			const booted = bootGraphicsSearch(link, link, ['glints']);
+			expect(pickCityInk(booted)).toBe(false);
+			expect(pickCityLights(booted, lowPower)).toBeNull();
+		}
 	});
 
 	it('lets a word in the link win, and locks its row', () => {

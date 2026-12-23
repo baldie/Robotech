@@ -5,20 +5,14 @@
  *
  * A switch only ever turns an effect off. An effect this device would not draw
  * anyway (bloom on a phone) has no row, so
- * nobody who never opens the section sees a change. Each effect stands for the
+ * nobody who never opens the section sees a change. City outlines and city lights
+ * have none either: they are always on (David, #2769). Each effect stands for the
  * URL words that already switch it off, added at boot over the stored
  * experiments; a word in the link itself still wins for the visit.
  */
-import {
-	pickCityInk,
-	pickCityShadows,
-	pickFilmPass,
-	pickGlints,
-	pickShafts
-} from '../core/city/pick';
+import { pickCityShadows, pickFilmPass, pickGlints, pickShafts } from '../core/city/pick';
 import { pickBloom } from './bloom/looks';
 import { pickCityAir } from './city/cityAir';
-import { pickCityLights } from './city/cityLights';
 import { pickCityRough } from './city/roughness';
 import { pickShadows } from './lighting/looks';
 
@@ -97,22 +91,6 @@ export const GRAPHICS: readonly GraphicsEffect[] = [
 		about: 'Windows and car roofs flash as you pass',
 		params: ['glints'],
 		drawn: (search) => pickGlints(search)
-	},
-	{
-		// About as many as the glints, without their reflection.
-		id: 'outlines',
-		label: 'City outlines',
-		about: 'Dark lines round buildings, cars and street furniture',
-		params: ['cityink'],
-		drawn: (search) => pickCityInk(search)
-	},
-	{
-		// Next to nothing on a phone, which gets no lamp pools.
-		id: 'lights',
-		label: 'City lights',
-		about: 'Warm windows, street lamps and roof lights',
-		params: ['citylights'],
-		drawn: (search, lowPower) => pickCityLights(search, lowPower) !== null
 	}
 ];
 
