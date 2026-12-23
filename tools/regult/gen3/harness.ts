@@ -353,7 +353,7 @@ function work(mode: string, seed: number): object[] {
 
 async function fanOut(seeds: readonly number[]): Promise<string> {
 	const self = fileURLToPath(import.meta.url);
-	const width = Math.max(1, Math.min(seeds.length, cpus().length - 10, 16));
+	const width = Math.max(1, Math.min(seeds.length, cpus().length - 8, 20));
 	const parts: string[] = new Array(seeds.length).fill('');
 	let next = 0;
 	const run = async () => {

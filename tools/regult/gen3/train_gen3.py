@@ -114,7 +114,7 @@ def main():
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--device", choices=["cuda", "cpu"], default="cuda")
     ap.add_argument("--rounds", type=int, default=4)
-    ap.add_argument("--steps", type=int, default=1500)
+    ap.add_argument("--steps", type=int, default=300)
     ap.add_argument("--seeds", default="1,2,3")
     args = ap.parse_args()
     import torch
@@ -154,7 +154,7 @@ def main():
                 took = time.monotonic() - start
                 gpu_s += took
                 name = f"gen3-{arm}-r{turn}-s{seed}"
-                digits = "".join("".join(map(str, o)) for o in table.argsort(1, descending=True, stable=True).tolist())
+                digits = "".join("".join(map(str, o)) for o in table.argsort(dim=1, descending=True, stable=True).tolist())
                 path = out / f"{name}.json"
                 path.write_text(json.dumps(dict(schema=SCHEMA, id=name, memory=arm == "mem", rows=digits)))
                 torch.save({k: v.cpu() for k, v in net.state_dict().items()}, out / f"{name}.pt")
