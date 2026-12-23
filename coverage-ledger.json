@@ -126,6 +126,12 @@
 			"sha": "a50c609b228c79d3088ad26f0ce2cb515b8ce50f",
 			"result": "2 filed (#2680, #2681), 0 dropped by verifier, 2 by gate",
 			"scans": 1
+		},
+		"foe-bodies": {
+			"at": "2026-12-23T08:20:20.117Z",
+			"sha": "c3314df39db358d9714067fac55010b128cde7e8",
+			"result": "3 filed (#2690, #2691, #2692), 1 added to #2687, 0 dropped by verifier, 1 by gate",
+			"scans": 1
 		}
 	}
 }
