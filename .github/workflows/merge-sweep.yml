@@ -29,6 +29,9 @@ on:
     types: [completed]
   # A review status (#1424) that passes should merge at once, not in 5 minutes.
   status:
+  # A cloud reviewer's verdict is only a comment (#2664): start the sweep on it.
+  issue_comment:
+    types: [created]
   schedule:
     - cron: '*/5 * * * *'
   workflow_dispatch:
@@ -46,7 +49,13 @@ permissions:
 jobs:
   sweep:
     # Of all commit statuses, only the review gate's should start a sweep.
-    if: github.event_name != 'status' || github.event.context == 'review'
+    if: >-
+      (github.event_name != 'status' || github.event.context == 'review') &&
+      (github.event_name != 'issue_comment' ||
+        (github.event.issue.pull_request != null &&
+         (github.event.comment.user.login == 'baldie' ||
+          github.event.comment.user.login == 'robotech-runner[bot]') &&
+         startsWith(github.event.comment.body, 'Review of ')))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # One sweep at a time; a late run waits instead of merging alongside
@@ -86,7 +95,7 @@ jobs:
   refresh:
     needs: sweep
     # Never on a status event: Vercel posts many, and a review status needs only the sweep.
-    if: ${{ !cancelled() && github.event_name != 'status' }}
+    if: ${{ !cancelled() && github.event_name != 'status' && github.event_name != 'issue_comment' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     concurrency:
