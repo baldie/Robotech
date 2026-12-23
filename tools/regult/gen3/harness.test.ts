@@ -1,10 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import gen1 from '../../../src/core/guide/regultPolicy.json';
-import { constantGen3, MOVES, type Move } from '../../../src/core/guide/regultGen3';
+import {
+	constantGen3,
+	gen3Policy,
+	MOVES,
+	validGen3,
+	type Move
+} from '../../../src/core/guide/regultGen3';
 import type { Experiment } from '../../../src/core/guide/regultLab';
 import type { RoamTrace } from '../../../src/core/guide/roam';
 import { begin, encounters, flat, LAYOUTS, play, SCRIPTS, sites, type Fight } from './encounters';
+import { controllers, encounter, streetEdge } from '../occlusion/scenario';
 import { audit, collect } from './harness';
+import run2 from './run2.json';
 
 const all = encounters(sites(3, { edge: 2, open: 1, blocked: 1 }), ['still', 'leave']);
 const lab = (move: Move | null): Experiment => ({
@@ -27,9 +35,13 @@ describe('Regult Gen 3 fights (#2672)', () => {
 	});
 
 	it('goes four different ways on the four moves', () => {
-		const end = Object.fromEntries(
-			MOVES.map((m) => [m, play(open, begin(open), lab(m), 6000).fight.lead.position])
-		) as Record<Move, { x: number; z: number }>;
+		const go = (m: Move) => play(open, begin(open), lab(m), 6000).fight.lead.position;
+		const end = {
+			hold: go('hold'),
+			advance: go('advance'),
+			backpedal: go('backpedal'),
+			reposition: go('reposition')
+		};
 		for (const a of MOVES)
 			for (const b of MOVES)
 				if (a < b) expect(flat(end[a], end[b]), `${a}, ${b}`).toBeGreaterThan(8);
@@ -94,6 +106,18 @@ describe('Regult Gen 3 fights (#2672)', () => {
 			expect(got.leaks).toBe(0);
 		}
 		expect(audits).toBeGreaterThan(0);
+	});
+
+	it('keeps the tables run 2 made, and they still take the #2671 shot', async () => {
+		const scene = streetEdge();
+		const rules = encounter(scene, scene.lead(), (await controllers()).gen1);
+		for (const table of [run2.mem, run2.nomem]) {
+			if (!validGen3(table)) throw new Error('Malformed table');
+			const l = { ...lab(null), gen3: gen3Policy(table) };
+			const o = encounter(scene, scene.lead(), l);
+			expect(o.legalShots).toBeGreaterThan(rules.legalShots);
+			expect(o.emptyRun).toBeLessThanOrEqual(2);
+		}
 	});
 
 	it('branches the legal moves from one state, and the same pairs come out twice', () => {

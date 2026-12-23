@@ -26,13 +26,14 @@ Python 3.11 with a CUDA PyTorch. Outputs go outside the checkout.
 
 ```sh
 R=../Robotech-regult-runs/gen3
-python tools/regult/gen3/train_gen3.py --out $R/run2
+python tools/regult/gen3/train_gen3.py --out $R/run2   # about 20 minutes
 npx tsx tools/regult/gen3/harness.ts eval --split test --policy rules --policy gen1 --policy gen2 \
   --policy hold --policy advance --policy backpedal --policy reposition --policy random \
   --policy nomem=$R/run2/nomem.json --policy mem=$R/run2/mem.json --out $R/test.jsonl
 npx tsx tools/regult/gen3/harness.ts report --in $R/test.jsonl --against mem:gen1 \
   --against "mem:always reposition" --against mem:nomem
 npx tsx tools/regult/gen3/harness.ts cost --policy gen1 --policy mem=$R/run2/mem.json
+npx tsx tools/regult/gen3/street.ts --policy nomem=$R/run2/nomem.json --policy mem=$R/run2/mem.json
 ```
 
 ## How it is trained
@@ -69,3 +70,47 @@ streets with held-out scripts, with whole layouts resampled:
 Memory is worth having only if it beats the same training without it, 95%
 interval over zero. Anything less is reported as a negative result and the menu
 gets no new entry.
+
+## Result: not good enough to offer (2026-12-23)
+
+One run, `run2`: RTX 4070 SUPER, driver 621.47, PyTorch 2.6.0+cu124, training
+seeds 1 to 3, four rounds an arm, 10,668 branched states in the last fit. Fitting
+and distilling took 36 s of a 20 minute run; the rest is simulation on the CPU.
+Both picked tables are in `run2.json`; weights and rollouts stay local.
+
+384 fights on held-out streets with held-out scripts, every controller from the
+same starts:
+
+| Controller | Score | First clear shot (s) | Looks | Empty | Repeated empty | New-side bursts | Hits taken | Died |
+|---|---|---|---|---|---|---|---|---|
+| Rules | 0.386 | 4.8 | 2.22 | 1.00 | 0.27 | 0.46 | 3.27 | 0.18 |
+| Gen 1 (Gen 2 is the same here) | 0.425 | 4.9 | 4.47 | 2.53 | 1.47 | 0.65 | 3.57 | 0.17 |
+| Always reposition | 0.716 | 4.6 | 2.93 | 1.44 | 0.38 | 2.96 | 3.92 | 0.23 |
+| Always advance | 0.758 | 4.4 | 1.91 | 0.85 | 0.20 | 2.98 | 4.20 | 0.35 |
+| Learned, no memory | 0.914 | 4.5 | 2.74 | 1.25 | 0.23 | 3.58 | 4.02 | 0.24 |
+| Learned, memory | 0.848 | 4.6 | 3.05 | 1.45 | 0.50 | 3.19 | 4.05 | 0.25 |
+
+Against the bar above:
+
+1. **Above Gen 1: yes**, by 0.423 (0.337 to 0.507).
+2. **Above always reposition: yes** with new scripts, by 0.132 (0.078 to 0.188);
+   not shown with known scripts, 0.088 (-0.006 to 0.176). Most of the gain over
+   Gen 1 (0.291) comes from having the four moves at all.
+3. **Dies no more than 0.05 oftener: no.** 0.25 against 0.17. The audit is not
+   clean either (99 of 765 replays differ; Gen 1 92 of 838, Rules 495 of 633).
+   Traced on 24 training-seed sites, every one began on a step in the air, when
+   the shipped rules have the pod and Gen 3 has no say. The #2671 street is fine.
+
+**Memory did not earn its place.** The picked memory table scored 0.066 below the
+picked one without (0.018 to 0.110 below). Over all three seeds of the last round,
+looked at afterwards, it is 0.036 below (-0.081 to 0.012): no gain shown. It
+won on validation (1.132 to 1.091), so that was a poor guide. It has 576 rows, of
+which training reached 159; without memory there are 24. Too little data for so
+many rows is a likely cause, not a tested one.
+
+The table agrees with its network on 80% of unseen states (85% without memory)
+and loses nothing by it: 0.068 a decision against the network's 0.063. A pod's
+whole step costs about 37 µs with it, 25 µs under Gen 1.
+
+A second attempt should price dying higher and needs fresh held-out streets
+(53 up): these have now been read.

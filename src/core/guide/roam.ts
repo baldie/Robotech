@@ -2119,7 +2119,7 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	}
 	/** The move it makes this step; null, its feet are the rules'. */
 	const move: Move | null = duel && engaged && !breaks ? duel.move : null;
-	const stepped =
+	const stood =
 		foot &&
 		stepFooting(roam0.footing ?? createFooting(mark), {
 			// Backing up is Gen 3's to choose; it keeps its side-steps while it holds.
@@ -2142,7 +2142,7 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 			dtMs,
 			r
 		});
-	const footing = stepped && move === 'backpedal' ? { ...stepped, backing: true } : stepped;
+	const footing = stood && move === 'backpedal' ? { ...stood, backing: true } : stood;
 	const backing = !!footing?.backing || withdrawn;
 	const duelGoal = move === 'reposition' ? duel!.goal : null;
 	const goalOf = plan?.goal;

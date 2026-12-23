@@ -187,7 +187,10 @@ export function evaluate(e: Encounter, l: Experiment | null): { score: number; o
 	return { score: total / WINDOWS, out: all! };
 }
 
-/** Out of its sight and silent, where the machine really is must change nothing the pod does. */
+/**
+ * Out of its sight and silent, where the machine really is must change nothing
+ * about the pod: its whole record is compared, not only where it walks.
+ */
 export function audit(
 	e: Encounter,
 	make: () => Experiment | null
@@ -263,7 +266,7 @@ export function report(rows: readonly EvalRow[], against: readonly string[]): st
 		const here = rows.filter((r) => r.group === group);
 		if (!here.length) continue;
 		lines.push(
-			`\n**Held-out or validation streets, ${group}** (${here.filter((r) => r.controller === names[0]).length} fights each)\n`,
+			`\n**${group}** (${here.filter((r) => r.controller === names[0]).length} fights each)\n`,
 			'| Controller | Score | Fired at all | First clear shot (s) | Bursts | Looks | Empty | Repeated empty | New-side bursts | Exposed, no fire (s) | Hits taken | Died | Retreats recovered | Lost it nearby | Stuck (s) | Leaks |',
 			'|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|'
 		);
