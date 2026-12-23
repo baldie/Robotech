@@ -158,15 +158,19 @@ export const FRESH_TICK: TickFill = {
  * `PROTOCULTURE_TICKS` more for the rest of the run, the new tick filled
  * (Scout's call, a pacing guess) unless `fill` says how full: a bigger bar,
  * not a refill. The shield's tick is core/collision/shield raiseShield.
+ * A dumbfire is the whole bay (#582), so its new tick follows the bay whatever
+ * `fill` says (#2711): full with one loaded, empty once it is fired.
  */
 export function raiseBars(
 	m: Meters,
 	ticks = PROTOCULTURE_TICKS,
 	fill: Pick<TickFill, 'missiles' | 'gun'> = { missiles: ticks, gun: ticks }
 ): Meters {
+	const missiles = raiseMax(m.missiles, ticks, fill.missiles);
 	return {
 		...m,
-		missiles: raiseMax(m.missiles, ticks, fill.missiles),
+		missiles:
+			m.bay === 'dumbfire' ? { ...missiles, level: salvoLoaded(m) ? missiles.max : 0 } : missiles,
 		gun: raiseMax(m.gun, ticks, fill.gun)
 	};
 }
