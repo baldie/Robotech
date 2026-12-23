@@ -191,8 +191,8 @@ function sameCar(a: SharedCar, b: SharedCar): boolean {
 	);
 }
 
-/** A passenger's ticks past which their word on a car left to them counts, caught up or not (2 s). */
-const LEFT_MOST = 120;
+/** A passenger's ticks past which their word on a car left to them counts, caught up or not: a 2 s stall, and their ride's catching up after it (#2675). */
+const LEFT_MOST = 240;
 
 /** A car as it was left, to a passenger still in it (#2552) or one getting in unheard of (#2574). */
 interface Left {

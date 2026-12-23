@@ -145,8 +145,8 @@ export function struckUnheard(pages: () => Pages, pipes: SimOptions, gaps: reado
 				const now = struck(gap, after);
 				if (!now) break;
 				const { s, hit } = now;
-				// Past the longest a passenger's word is held back (2 s).
-				const most = worst(s, 0, hit, 150);
+				// Past the longest a passenger's word is held back (4 s).
+				const most = worst(s, 0, hit, 270);
 				const [a, b] = [off(s, 0, hit), off(s, 1, hit)];
 				const far = Math.max(most.place, a.place, b.place);
 				if (most.health || a.health || b.health || far >= 0.003)
