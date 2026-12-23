@@ -18,6 +18,7 @@ beforeAll(() => {
 }, 60_000);
 
 describe('the car its driver leaves with a passenger in it (#2552)', () => {
+	// Straight back in, and burnt out: carLeft.sweep.test.ts (#2713).
 	/** Driven off, round a corner and stopped, both in it. */
 	const parked = (pipes?: SimOptions) => {
 		const s = pages.together('passenger', pipes);
@@ -32,27 +33,6 @@ describe('the car its driver leaves with a passenger in it (#2552)', () => {
 		s.run(30);
 		kept(worst(s, 0, out(s), 150));
 		kept(off(s, 1, carIn(s.a.run, s.id)!));
-	});
-
-	it.each([
-		[1, 9],
-		[2, 14],
-		[3, 4]
-	])('keeps them with the driver straight back in after %i ticks, or %i', (...waits) => {
-		for (const wait of waits) {
-			const s = parked();
-			harm(s, 1);
-			s.run(30);
-			const left = out(s);
-			s.run(wait);
-			s.a.hands = (r) => ({ use: !r.drive });
-			s.run(1);
-			s.a.hands = () => ({});
-			expect(s.a.run.drive).toMatchObject({ seat: 'driver', health: 1 });
-			kept(worst(s, 0, left, 60));
-			kept(off(s, 1, left));
-			expect(s.b.run.drive).toMatchObject({ seat: 'passenger', drivenBy: 1 });
-		}
 	});
 
 	it.each([
@@ -109,19 +89,6 @@ describe('the car its driver leaves with a passenger in it (#2552)', () => {
 		expect(s.b.run.drive!.burning).toEqual(theirs);
 	});
 
-	it('blows once and on time, burnt out with the passenger in it: a wreck from then on', () => {
-		const s = pages.together();
-		harm(s, 0);
-		s.run(30);
-		const { burning } = out(s);
-		until(s, () => !!carIn(s.a.run, s.id)!.blown, 1200);
-		// Within a step of its fuse, lit while it was driven.
-		expect(Math.abs(s.a.run.clock - burning!.until)).toBeLessThan(20);
-		let relit = 0;
-		s.run(60, () => (relit += carIn(s.a.run, s.id)!.blown ? 0 : 1));
-		expect(relit).toBe(0);
-	});
-
 	it('is as the driver left it when the passenger gets out in the same moment', () => {
 		const s = parked();
 		harm(s, 2);
@@ -137,15 +104,12 @@ describe('the car its driver leaves with a passenger in it (#2552)', () => {
 		kept(off(s, 1, left));
 	});
 
-	// Every tick, on more pipes: carLeft.sweep.test.ts.
+	// A sample of carLeft.sweep.test.ts, which runs every tick, on more pipes (the lossy one of these too).
 	describe('before its driver has heard of the passenger (#2574), on a steady pipe', () => {
-		leftUnheard(() => pages, { delay: 40 }, [0, 3], [7]);
-	});
-	describe('and on one that loses the word of how it was left', () => {
-		leftUnheard(() => pages, { delay: 50, jitter: 30, drop: 0.2, reorder: true }, [9], [7]);
+		leftUnheard(() => pages, { delay: 40 }, [3], [7]);
 	});
 	describe("and hit then, empty on its driver's page (#2600)", () => {
-		struckUnheard(() => pages, { delay: 40 }, [0, 3]);
+		struckUnheard(() => pages, { delay: 40 }, [3]);
 	});
 
 	const ride = (seat: CarRide['seat'], health: number): CarRide => ({

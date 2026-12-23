@@ -26,8 +26,20 @@ import { boulevardZ, leadRoute } from './route';
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
 const street = box({ x: 0, y: -30, z: 0 }, { x: 5000, y: 30, z: 5000 });
 
-function cityRules(seed: number, over: Partial<RunRules> = {}, kind: EntryKind = 'wall'): RunRules {
+/** A seed's city and the world its foes roam, built once for every test here (#2713). */
+const cities = new Map<number, ReturnType<typeof build>>();
+function build(seed: number) {
 	const layout = cityLayout(seed);
+	return { layout, world: roamWorld(layout, cityWorld(layout)) };
+}
+function cityOf(seed: number) {
+	const c = cities.get(seed) ?? build(seed);
+	cities.set(seed, c);
+	return c;
+}
+
+function cityRules(seed: number, over: Partial<RunRules> = {}, kind: EntryKind = 'wall'): RunRules {
+	const { layout, world } = cityOf(seed);
 	const breach = cityEntry(layout, kind);
 	return {
 		fly: createArcadeModel(defaultTuning),
@@ -39,7 +51,7 @@ function cityRules(seed: number, over: Partial<RunRules> = {}, kind: EntryKind =
 		gravity: { ...defaultGravity },
 		arrival: breach,
 		lead: leadRoute(breach, boulevardZ(layout, breach)),
-		roam: roamRules(roamWorld(layout, cityWorld(layout)), undefined, null, ALERT),
+		roam: roamRules(world, undefined, null, ALERT),
 		guardian: {
 			tuning: { ...defaultGuardianTuning },
 			ground: [street],
@@ -90,8 +102,7 @@ describe.each(['wall', 'ceiling'] as const)(
 
 		it('waits at an intersection out of lock range of the arrival, behind the buildings', () => {
 			for (const seed of seeds) {
-				const layout = cityLayout(seed);
-				const w = roamWorld(layout, cityWorld(layout));
+				const { layout, world: w } = cityOf(seed);
 				const path = arrivalRoute(cityEntry(layout, kind));
 				const end = pointAt(path, path.total);
 				const spot = entrySpot(w, end);

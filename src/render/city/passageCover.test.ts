@@ -6,8 +6,7 @@
  * 280 and 438) the street-level corridor lost its floor, ceiling and walls.
  */
 import { describe, expect, it } from 'vitest';
-import { defaultGrazeTuning } from '../../core/collision/graze';
-import { citySim } from '../../core/city/simCity';
+import { cityLayout } from '../../core/city/simCity';
 import type { SpacyPassage } from '../../core/city/spacyPassage';
 import { passageModel } from './passageView';
 
@@ -47,10 +46,7 @@ describe('the passage drawn, every volume of its air (#1773)', () => {
 			const bad: string[] = [];
 			let checked = 0;
 			for (const seed of SEEDS) {
-				const { layout } = citySim(`?cityseed=${seed}`, seed, {
-					lowPower: false,
-					graze: defaultGrazeTuning
-				});
+				const layout = cityLayout(`?cityseed=${seed}`, seed);
 				for (const h of layout.spacyHangars ?? []) {
 					const p = (h as { passage?: SpacyPassage | null }).passage ?? null;
 					if (!p) continue;

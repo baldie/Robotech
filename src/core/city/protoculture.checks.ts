@@ -10,6 +10,7 @@ import { furnishInterior } from './furnish';
 import { interiorFor, type Interior } from './interior';
 import { cityLayout, type CityLayout } from './layout';
 import { itemSize } from './kits';
+import { furnishOfficeFloor } from './office';
 import {
 	pickupFloors,
 	pickupsFor,
@@ -212,6 +213,27 @@ export function pickupChecks({ city, ids, minHolding, offices, revisits }: Picku
 					offenders.push(`${inside.id}: count or floors`);
 			}
 			expect(offenders).toEqual([]);
+		});
+	});
+}
+
+/** The spots found near each cell only (#675) are those found the old way, on every floor of buildings `ids`. */
+export function spotsNearChecks(city: CityLayout, ids: readonly number[]) {
+	describe('spotsOn, looking only near each cell (#675)', () => {
+		// The quick way (each cell checks only the walls and furniture near it)
+		// against the old one (every wall and piece), on every floor of a few
+		// fixed buildings: the same spots, to the bit, whatever the city's layout.
+		it.each(ids)('finds the same spots as checking everything, building %i', (id) => {
+			const inside = interiorFor(city, id);
+			const plain = furnishInterior(inside);
+			let n = 0;
+			inside.floors.forEach((_, k) => {
+				const furniture = [...plain, ...furnishOfficeFloor(inside, k)];
+				const quick = spotsOn(inside, k, furniture);
+				expect(quick).toEqual(spotsOn(inside, k, furniture, true));
+				n += quick.length;
+			});
+			expect(n).toBeGreaterThan(0);
 		});
 	});
 }

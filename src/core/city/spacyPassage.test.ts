@@ -10,13 +10,12 @@
  * has it dug out of the slab, the bounds and the floor knowing its air.
  */
 import { describe, expect, it } from 'vitest';
-import { defaultGrazeTuning } from '../collision/graze';
 import type { Box } from '../collision/proxy';
 import { placeAt, placeWorld } from '../place/place';
 import { PILOT } from '../onfoot/pilot';
 import { cityWorld } from '../world/city';
 import { LAYER } from '../world/layers';
-import { citySim } from './simCity';
+import { cityLayout } from './simCity';
 import { inPassage, PASSAGE, type SpacyPassage } from './spacyPassage';
 import type { Flight } from '../world/flight';
 import { SPACY, type SpacyHangar } from './spacyHangar';
@@ -37,7 +36,7 @@ const layouts = new Map<number, CityLayout>();
 function layoutOf(seed: number): CityLayout {
 	let l = layouts.get(seed);
 	if (!l) {
-		l = citySim(`?cityseed=${seed}`, seed, { lowPower: false, graze: defaultGrazeTuning }).layout;
+		l = cityLayout(`?cityseed=${seed}`, seed);
 		layouts.set(seed, l);
 	}
 	return l;
