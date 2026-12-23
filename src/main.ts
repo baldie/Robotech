@@ -522,6 +522,7 @@ import {
 	spaceRulesData,
 	type RunAct,
 	type RunStart,
+	handoffStart,
 	type StartStage
 } from './core/net';
 import {
@@ -767,8 +768,8 @@ const engineSound = createEngineAudio(search, undefined, {
 // neither. It is the player's health too (#227): it drains, refills, and with it
 // down a hit lands hard. ?shield=off turns that off with it.
 const shieldOn = pickShield(search);
-// Death and the MIA stamp (#441, standard since #619, `?death=off`): in the city
-// only, the hull takes the hits once the shield is down, and one hit on foot kills.
+// Death and the MIA stamp (#441, standard since #619, `?death=off`): in the city and
+// the space chase (#2611), the hull takes the hits once the shield is down, and one hit on foot kills.
 const death = pickDeath(search);
 // MIA silences every environmental sound (#637, standard): `?miahush=off` is its kill switch.
 const miaHushOn = pickMiaHush(search);
@@ -1491,7 +1492,8 @@ const arrivalFlow = createArrivalFlow({
 		holdAt = null;
 		accumulator = createAccumulator();
 		entrySpeed = from.craft.speed;
-		return begin({ from: 'arrival', speed: from.craft.speed, stages: [] });
+		// With the ammo the chase left (#2611).
+		return begin(handoffStart(from));
 	},
 	// A replay after the arrival goes back to space and the deck.
 	leave(built) {
@@ -3579,7 +3581,7 @@ function replayStart(back: boolean): RunStart {
 /**
  * A new pass. `again`, the retry after MIA (#441): straight back down through
  * the ceiling breach of the city it died in, at base bars, with no launch and
- * no space chase.
+ * no space chase. Lost in the chase itself (#2611), it goes again from the deck.
  */
 function reset(again = false) {
 	flightLog?.select();

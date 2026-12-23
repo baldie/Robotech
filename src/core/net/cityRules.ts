@@ -246,7 +246,7 @@ export function buildCityRules(
 						look: pickLookTilt(search) ? LOOK : null
 					}
 				: null,
-		// The run's meters (#442): the loop lives in the city.
+		// The run's meters (#442), the space chase's too (#2611).
 		meters: pickMeters(search),
 		// The supplies that fill them (#443), new spots every run.
 		supplies: pickMeters(search) ? { place: (n: number) => place(draw(n)) } : null,

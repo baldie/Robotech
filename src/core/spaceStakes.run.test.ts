@@ -102,6 +102,20 @@ describe('crashing in the space chase (#2611)', () => {
 		expect(held.craft).toEqual(run.craft);
 	});
 
+	it('survives one hard crash on a full shield', () => {
+		let first: RunStep | null = null;
+		const rules = space();
+		play(atTheHull(rules), hands({ boost: true }), 2 * SECOND, rules, (s) => {
+			if (!first && s.hit) first = s;
+		});
+		expect(first).not.toBeNull();
+		expect(first!.run.death).toEqual({ hits: 0, hitAt: null, mia: null });
+	});
+
+	it('never dies with ?death=off', () => {
+		expect(crash(space('&death=off')).run.death.mia).toBeNull();
+	});
+
 	it('starts again from the deck, whole and at base bars', () => {
 		const rules = space();
 		const again = startRun(rules, { from: 'deck', speed: 0, stages: [] });
@@ -159,6 +173,22 @@ describe('ammo in the space chase (#2611)', () => {
 			expect(rested.meters!.gun.level).toBe(METERS.gun.base);
 			expect(rested.meters!.gunLocked).toBe(false);
 		});
+
+	it('is endless with ?meters=off, as before', () => {
+		const rules = space('&meters=off');
+		let rounds = 0;
+		const run = play(
+			createRun(rules, 'deck'),
+			hands({ fire: () => true }),
+			8 * SECOND,
+			rules,
+			(s) => {
+				rounds += s.gun?.shots.length ?? 0;
+			}
+		);
+		expect(run.meters).toBeNull();
+		expect(rounds).toBeGreaterThan(METERS.gun.base * METERS.gun.roundsPerTick);
+	});
 });
 
 describe('ammo carried into the city (#2611)', () => {
@@ -207,6 +237,11 @@ describe('ammo carried into the city (#2611)', () => {
 		expect(later.meters!.gun.level).toBe(METERS.gun.base);
 	});
 
+	it('a retry in the city is at base bars, as before', () => {
+		const again = startRun(city, { from: 'arrival', speed: 150, stages: [] });
+		expect(again.meters).toEqual(baseMeters(METERS));
+	});
+
 	it('refuses bars that are not bars', () => {
 		const start = handoffStart(createRun(space(), 'deck'));
 		const meters = start.meters!;
@@ -219,5 +254,31 @@ describe('ammo carried into the city (#2611)', () => {
 			null
 		];
 		for (const m of bad) expect(isRunStart({ ...start, meters: m })).toBe(false);
+	});
+});
+
+describe('the intruder in the space chase (#2611, David: it does not shoot)', () => {
+	it('never fires, from contact to the breach', () => {
+		const rules = space();
+		let run = createRun(rules, 'deck');
+		const input = hands();
+		const phases = new Set<string>();
+		let shots = 0;
+		for (let i = 0; i < 120 * SECOND && run.mission.phase !== 'ended'; i++) {
+			// Flown after it, wide of the hull and of it: nothing but its fire could hurt.
+			const foe = run.mission.intruder?.position;
+			if (foe) {
+				const position = add(foe, { x: 0, y: 200, z: 300 });
+				run = { ...run, craft: { ...run.craft, position, orientation: facing(position, foe) } };
+			}
+			const step = stepRun(run, input, rules);
+			run = step.run;
+			phases.add(run.mission.phase);
+			shots += (step.intruderFire?.shots.length ?? 0) + (step.intruderFire?.blasts.length ?? 0);
+		}
+		expect(phases).toContain('contact');
+		expect(phases).toContain('chase');
+		expect(phases).toContain('entry');
+		expect(shots).toBe(0);
 	});
 });

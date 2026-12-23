@@ -26,6 +26,8 @@ import {
 } from '../collision/shield';
 import { RAM } from '../collision/ram';
 import { pickSpawn } from '../sdf1';
+import { pickDeath } from '../death/death';
+import { pickMeters } from '../meters/meters';
 import { gearRules, missionRules, pickBiome } from '../city/pick';
 import { introEnabled, pickIntroTuning } from '../intro/launch';
 import { NEW_SDF1_LAYOUT } from '../mission/breach';
@@ -152,6 +154,11 @@ export function buildSpaceRules(data: SpaceRulesData, code: GuardianCode | null)
 						space: SPACE_THRUST
 					}
 				: null,
+		// The city's own stakes (#2611, David on #2607): a hard enough crash is MIA (#441), and the
+		// salvos and the gun's charge are counted (#442). What is left goes on into the city
+		// (net/start `handoffStart`).
+		death: pickDeath(search),
+		meters: pickMeters(search),
 		// The craft and the intruder hit and bounce off each other (#903).
 		ram: RAM,
 		// Every body meets the world and every other body by one table (#971 S3);

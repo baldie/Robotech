@@ -1,6 +1,7 @@
 /**
  * The run's meters (#442, the roguelike loop, PR #429's design note): what a
- * run in Macross City has to manage, as bars of ticks.
+ * run has to manage, as bars of ticks, in the space chase (#2611) and on into
+ * Macross City with what it left.
  *
  * - **Fuel** is gone (#1135, David): every form flies and boosts without limit.
  * - **Missiles** are counted in salvos (David): a press spends one, and none

@@ -12,7 +12,7 @@
  * (main.ts reads `hullWarning`). Repair is #446.
  *
  * Standard since David kept it (#619); `?death=off` is the kill switch. It
- * applies in Macross City only: the space run stays deathless.
+ * applies in Macross City and, since #2611, in the space chase before it.
  *
  * Engine-free. core/run.ts keeps a `DeathState` on the run and calls
  * `hullStruck` and `fireOn`; every number is a starting guess, tuned by feel.
