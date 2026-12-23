@@ -67,7 +67,7 @@ import { Constants } from '@babylonjs/core/Engines/constants';
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { floorTexels } from './hangarFloorTexture';
-import { deckTexels } from './deckTexture';
+import { deckBake } from './deckTexture';
 
 type P = [number, number, number];
 type G = ReturnType<typeof geometry>;
@@ -590,6 +590,13 @@ export interface LiftPose {
 }
 
 /**
+ * How the lift deck's texture is painted (#2698): from this near the hangar on
+ * plan (m; its door opens at 45), this many rows of texels a frame, times
+ * `hurry` once the door is half open.
+ */
+const DECK_PAINT = { near: 300, rows: 6, rowsLow: 4, hurry: 4 } as const;
+
+/**
  * Where the moving parts stand for a lift state (null: as at the start): each
  * leaf's slide along the front, the deck's top, and whether it shows. The view
  * places its meshes by this, and the hangar's coplanar test (#1488) by the same.
@@ -721,13 +728,24 @@ export function createSpacyHangarView(
 	// The lift's signal lamps: lit glass, light rather than a solid (#1650).
 	noShadow([lamps.yellow, lamps.green, lamps.red], 'vfx');
 	const deck = add('Hangar: deck', hangarDeck(h));
-	// The deck's tread plate (#2419): its own material, made the first time the deck shows.
+	// The deck's tread plate (#2419): its own material, once its texture is painted. Painting it in
+	// one frame froze the game for seconds (#2698), so it is painted a few rows a frame as the eye
+	// nears the hangar; the deck wears the plain grey until then.
 	let deckTexture: RawTexture | null = null;
 	let deckMat: ShaderMaterial | null = null;
-	const makeDeck = () => {
+	let framed = false;
+	const makeDeck = (door: number, shown: boolean, eye: Vec3) => {
+		const first = !framed;
+		framed = true;
 		if (deckMat) return;
+		if (!shown && Math.hypot(eye.x - h.at.x, eye.z - h.at.z) > DECK_PAINT.near) return;
 		const half = h.side / 2 - SPACY_LOOK.pitClear;
-		const t = deckTexels(half, lowPower);
+		const bake = deckBake(half, lowPower);
+		const rows = lowPower ? DECK_PAINT.rowsLow : DECK_PAINT.rows;
+		// A run that starts looking at the open deck gets it whole, behind the loading. A door half
+		// open with paint still to do (a machine that came fast) hurries it.
+		if (!bake.step(first && shown ? Infinity : door < 0.5 ? rows : rows * DECK_PAINT.hurry)) return;
+		const t = bake.texels;
 		deckTexture = new RawTexture(
 			t.data,
 			t.size,
@@ -853,7 +871,7 @@ export function createSpacyHangarView(
 			// The shaft shows once the leaves part.
 			deck.position.y = pose.deckY;
 			deck.setEnabled(pose.deckShown);
-			if (pose.deckShown) makeDeck();
+			makeDeck(door, pose.deckShown, eye);
 			// Down the passage (#1773), below the hall's ceiling, the hall shows through its exit.
 			const showHall =
 				hallShown(h, eye, door > 0.01) ||

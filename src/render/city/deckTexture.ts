@@ -54,19 +54,35 @@ function hash(x: number, y: number, seed: number): number {
 	return (n >>> 0) / 4294967296;
 }
 
-/** Smooth value noise, -1..1, at (x, y) on a lattice `cell` apart. */
-function noise(x: number, y: number, cell: number, seed: number): number {
-	const gx = x / cell,
-		gy = y / cell;
-	const i = Math.floor(gx),
-		j = Math.floor(gy);
-	const fade = (t: number) => t * t * (3 - 2 * t);
-	const tx = fade(gx - i),
-		ty = fade(gy - j);
-	const v = (a: number, b: number) => hash(a, b, seed) * 2 - 1;
-	const top = v(i, j) + (v(i + 1, j) - v(i, j)) * tx;
-	const bottom = v(i, j + 1) + (v(i + 1, j + 1) - v(i, j + 1)) * tx;
-	return top + (bottom - top) * ty;
+/**
+ * Smooth value noise, -1..1, on a lattice `cell` apart, over ±`reach` m. The
+ * lattice's values are worked out once: the bake asks four of them, twice, for
+ * each of its samples (#2698).
+ */
+function noiseOver(reach: number, cell: number, seed: number): (x: number, y: number) => number {
+	const from = Math.floor(-reach / cell),
+		n = Math.floor(reach / cell) + 2 - from;
+	const lattice = new Float64Array(n * n);
+	for (let j = 0; j < n; j++)
+		for (let i = 0; i < n; i++) lattice[j * n + i] = hash(from + i, from + j, seed) * 2 - 1;
+	return (x, y) => {
+		const gx = x / cell,
+			gy = y / cell;
+		const i = Math.floor(gx),
+			j = Math.floor(gy);
+		const fx = gx - i,
+			fy = gy - j;
+		const tx = fx * fx * (3 - 2 * fx),
+			ty = fy * fy * (3 - 2 * fy);
+		const at = (j - from) * n + i - from;
+		const a = lattice[at]!,
+			b = lattice[at + 1]!,
+			c = lattice[at + n]!,
+			d = lattice[at + n + 1]!;
+		const top = a + (b - a) * tx,
+			bottom = c + (d - c) * tx;
+		return top + (bottom - top) * ty;
+	};
 }
 
 export interface DeckTexels {
@@ -76,51 +92,90 @@ export interface DeckTexels {
 	readonly side: number;
 }
 
-/** The tone (0..1) at (x, z) m from the deck's middle, `half` m to each edge. */
-export function deckTone(x: number, z: number, half: number, L = DECK_LOOK): number {
-	const ax = Math.abs(x),
-		az = Math.abs(z);
-	if (Math.max(ax, az) > half - L.rim) return 1;
+/** One of the machines' scuffs, the same for every texel: its circle, where its arc faces, and its darkening. */
+interface Scuff {
+	readonly cx: number;
+	readonly cz: number;
+	readonly rad: number;
+	readonly facing: number;
+	readonly dark: number;
+}
+
+/** How far a scuff reaches either side of its circle, m. */
+const SCUFF_WIDTH = 0.08;
+
+/** The scuffs on a field `field` m from its middle to each edge: short dark arcs, scattered about the middle. */
+function scuffsOf(field: number, L: typeof DECK_LOOK): Scuff[] {
+	return Array.from({ length: L.scuffs }, (_, k) => {
+		const a = hash(k, 1, 11) * Math.PI * 2,
+			d = Math.sqrt(hash(k, 2, 11)) * field * 0.7;
+		return {
+			cx: Math.cos(a) * d,
+			cz: Math.sin(a) * d,
+			rad: 0.5 + hash(k, 3, 11) * 1.2,
+			facing: hash(k, 4, 11) * Math.PI * 2,
+			dark: 0.5 + hash(k, 5, 11) / 2
+		};
+	});
+}
+
+/** The tone (0..1) at (x, z) m from the middle of a deck `half` m to each edge. */
+function deckPainter(half: number): (x: number, z: number) => number {
+	const L = DECK_LOOK;
 	// Panels: whole ones across the field inside the stripes.
 	const field = half - L.rim;
 	const count = Math.max(1, Math.round((2 * field) / L.panel));
 	const side = (2 * field) / count;
-	const px = (x + field) / side,
-		pz = (z + field) / side;
-	const ix = Math.min(count - 1, Math.max(0, Math.floor(px))),
-		iz = Math.min(count - 1, Math.max(0, Math.floor(pz)));
-	// Distance to the panel's nearest seam, m (the field's outer edge is a seam too).
-	const sx = Math.min(px - Math.floor(px), Math.ceil(px) - px) * side,
-		sz = Math.min(pz - Math.floor(pz), Math.ceil(pz) - pz) * side;
-	if (Math.min(sx, sz) < L.seam.width / 2) return L.seam.tone;
+	const scuffs = scuffsOf(field, L);
+	const coarse = noiseOver(field, 1.1, 3),
+		fine = noiseOver(field, 0.35, 5);
 	// Bolt heads in a row along each seam, just inside it.
-	const along = (u: number) => {
-		const k = u / L.bolt.pitch;
-		return Math.abs(k - Math.round(k)) * L.bolt.pitch;
+	const boltNear = (across: number, alongU: number) => {
+		const off = across - L.bolt.inset;
+		if (off >= L.bolt.r || off <= -L.bolt.r) return false;
+		const k = alongU / L.bolt.pitch;
+		return Math.hypot(off, Math.abs(k - Math.round(k)) * L.bolt.pitch) < L.bolt.r;
 	};
-	const boltNear = (across: number, alongU: number) =>
-		Math.hypot(across - L.bolt.inset, along(alongU)) < L.bolt.r;
-	let tone =
-		boltNear(sx, z) || boltNear(sz, x) ? L.bolt.tone : lozenge(x, z, L) ? L.lozenge : L.plate;
-	// Each panel a shade apart.
-	tone *= 1 + (hash(ix, iz, 7) * 2 - 1) * L.panelTone;
-	// Grime: mottled, heavier toward the middle.
-	const r = Math.hypot(x, z) / field;
-	tone *= 1 - L.middle * Math.max(0, 1 - r) ** 1.5;
-	tone *= 1 + L.mottle * noise(x, z, 1.1, 3) + 0.5 * L.mottle * noise(x, z, 0.35, 5);
-	// The machines' feet: short dark arcs, scattered about the middle.
-	for (let k = 0; k < L.scuffs; k++) {
-		const a = hash(k, 1, 11) * Math.PI * 2,
-			d = Math.sqrt(hash(k, 2, 11)) * field * 0.7;
-		const cx = Math.cos(a) * d,
-			cz = Math.sin(a) * d;
-		const rad = 0.5 + hash(k, 3, 11) * 1.2;
-		const ring = Math.abs(Math.hypot(x - cx, z - cz) - rad);
-		const facing = Math.atan2(z - cz, x - cx) - hash(k, 4, 11) * Math.PI * 2;
-		const arc = Math.cos(facing) > 0.55 ? 1 : 0;
-		if (ring < 0.08 && arc) tone *= 1 - L.scuff * (1 - ring / 0.08) * (0.5 + hash(k, 5, 11) / 2);
-	}
-	return Math.min(1, Math.max(0, tone));
+	return (x, z) => {
+		if (Math.max(Math.abs(x), Math.abs(z)) > field) return 1;
+		const px = (x + field) / side,
+			pz = (z + field) / side;
+		const ix = Math.min(count - 1, Math.max(0, Math.floor(px))),
+			iz = Math.min(count - 1, Math.max(0, Math.floor(pz)));
+		// Distance to the panel's nearest seam, m (the field's outer edge is a seam too).
+		const sx = Math.min(px - Math.floor(px), Math.ceil(px) - px) * side,
+			sz = Math.min(pz - Math.floor(pz), Math.ceil(pz) - pz) * side;
+		if (Math.min(sx, sz) < L.seam.width / 2) return L.seam.tone;
+		let tone =
+			boltNear(sx, z) || boltNear(sz, x) ? L.bolt.tone : lozenge(x, z, L) ? L.lozenge : L.plate;
+		// Each panel a shade apart.
+		tone *= 1 + (hash(ix, iz, 7) * 2 - 1) * L.panelTone;
+		// Grime: mottled, heavier toward the middle.
+		const near = Math.max(0, 1 - Math.sqrt(x * x + z * z) / field);
+		tone *= 1 - L.middle * near * Math.sqrt(near);
+		tone *= 1 + L.mottle * coarse(x, z) + 0.5 * L.mottle * fine(x, z);
+		// The machines' feet. Most texels are clear of every scuff's box, so the box is asked first.
+		for (const c of scuffs) {
+			const dx = x - c.cx,
+				dz = z - c.cz,
+				reach = c.rad + SCUFF_WIDTH;
+			if (dx > reach || dx < -reach || dz > reach || dz < -reach) continue;
+			const ring = Math.abs(Math.sqrt(dx * dx + dz * dz) - c.rad);
+			if (ring >= SCUFF_WIDTH) continue;
+			if (Math.cos(Math.atan2(dz, dx) - c.facing) > 0.55)
+				tone *= 1 - L.scuff * (1 - ring / SCUFF_WIDTH) * c.dark;
+		}
+		return Math.min(1, Math.max(0, tone));
+	};
+}
+
+const painters = new Map<number, (x: number, z: number) => number>();
+
+/** The tone (0..1) at (x, z) m from the deck's middle, `half` m to each edge. */
+export function deckTone(x: number, z: number, half: number): number {
+	let paint = painters.get(half);
+	if (!paint) painters.set(half, (paint = deckPainter(half)));
+	return paint(x, z);
 }
 
 /** Whether (x, z) is on a raised lozenge: two sets, at right angles, in a checker, as diamond plate is rolled. */
@@ -140,30 +195,53 @@ function lozenge(x: number, z: number, L = DECK_LOOK): boolean {
 	return e < 1 && Math.abs(v) < (L.width / 2) * (1 - e * e);
 }
 
-const cache = new Map<string, DeckTexels>();
+/** A deck's texels as they are painted, a few rows at a time (#2698): the whole of it at once is a freeze. */
+export interface DeckBake {
+	/** Paints up to `rows` more rows; true once every row is painted. */
+	step(rows: number): boolean;
+	/** The texels: finished only once `step` has said so. */
+	readonly texels: DeckTexels;
+}
 
-/** The deck's texels, `half` m from its middle to each edge: grey RGBA, the same for every deck that size. */
-export function deckTexels(half: number, lowPower = false): DeckTexels {
+const cache = new Map<string, DeckBake>();
+
+/** The painting of the deck `half` m from its middle to each edge: one, shared by every deck that size. */
+export function deckBake(half: number, lowPower = false): DeckBake {
 	const size = lowPower ? DECK_TEXELS / 2 : DECK_TEXELS;
 	const key = `${half.toFixed(3)}:${size}`;
 	const hit = cache.get(key);
 	if (hit) return hit;
 	const side = 2 * half;
 	const data = new Uint8Array(size * size * 4);
+	const paint = deckPainter(half);
 	// Two samples a texel each way, so the lozenges' edges are smooth.
 	const step = side / size;
-	for (let j = 0; j < size; j++)
-		for (let i = 0; i < size; i++) {
-			let sum = 0;
-			for (const oy of [0.25, 0.75])
-				for (const ox of [0.25, 0.75])
-					sum += deckTone(-half + (i + ox) * step, -half + (j + oy) * step, half);
-			const t = Math.round((sum / 4) * 255);
-			const o = (j * size + i) * 4;
-			data[o] = data[o + 1] = data[o + 2] = t;
-			data[o + 3] = 255;
+	const tone = (i: number, j: number) => paint(-half + i * step, -half + j * step);
+	let row = 0;
+	const bake: DeckBake = {
+		texels: { data, size, side },
+		step(rows) {
+			for (const end = Math.min(size, row + rows); row < end; row++)
+				for (let i = 0; i < size; i++) {
+					const sum =
+						tone(i + 0.25, row + 0.25) +
+						tone(i + 0.75, row + 0.25) +
+						tone(i + 0.25, row + 0.75) +
+						tone(i + 0.75, row + 0.75);
+					const o = (row * size + i) * 4;
+					data[o] = data[o + 1] = data[o + 2] = Math.round((sum / 4) * 255);
+					data[o + 3] = 255;
+				}
+			return row >= size;
 		}
-	const out = { data, size, side };
-	cache.set(key, out);
-	return out;
+	};
+	cache.set(key, bake);
+	return bake;
+}
+
+/** The deck's texels, all painted now, `half` m from its middle to each edge: grey RGBA, the same for every deck that size. */
+export function deckTexels(half: number, lowPower = false): DeckTexels {
+	const bake = deckBake(half, lowPower);
+	bake.step(Infinity);
+	return bake.texels;
 }

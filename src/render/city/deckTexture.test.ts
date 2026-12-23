@@ -67,19 +67,41 @@ describe('the deck never freezes the frame its doors part (#2698)', () => {
 		return n;
 	};
 
-	it('spreads the paint over the frames of the doors opening, and has it all by half way', () => {
+	it('spreads the paint over the approach and the doors opening', () => {
+		const engine = new NullEngine();
+		const scene = new Scene(engine);
+		const h = cityLayout('?unhangar=on', 5).spacyHangars![0]!;
+		const view = createSpacyHangarView(scene, h, CITY_LOOK, { models: false });
+		const deck = scene.getMeshByName('Hangar: deck')!;
+		const painted = () => deck.material!.name === 'U.N. Spacy hangar: deck';
+		const costs: number[] = [];
+		const frame = (door: number, off: number) =>
+			costs.push(
+				cost(() =>
+					view.frame({ ...createLift(), door }, { x: h.at.x + off, y: h.ground + 30, z: h.at.z })
+				)
+			);
+		// Far off, nothing is painted; then in from 300 m at 100 m/s, and the doors part at 45 m.
+		for (let k = 0; k < 60; k++) frame(0, 400);
+		frame(0.02, 290);
+		expect(painted(), 'not in the frame the doors part').toBe(false);
+		for (let k = 1; k <= 150; k++) frame(0, 295 - (k * 100) / 60);
+		for (let k = 1; k <= 84; k++) frame(k / 84, 40);
+		expect(painted(), 'by the time they are open').toBe(true);
+		// One sample a texel of the whole texture: no frame may do that much.
+		expect(Math.max(...costs)).toBeLessThan(1024 * 1024);
+		view.dispose();
+		scene.dispose();
+		engine.dispose();
+	});
+
+	it('has the whole deck at once for a run that starts with its doors open', () => {
 		const engine = new NullEngine();
 		const scene = new Scene(engine);
 		const h = cityLayout('?unhangar=on', 5).spacyHangars![0]!;
 		const view = createSpacyHangarView(scene, h, CITY_LOOK, { models: false, lowPower: true });
-		const eye = { x: h.at.x + 40, y: h.ground + 30, z: h.at.z };
-		const costs: number[] = [];
-		for (let k = 1; k <= 60; k++)
-			costs.push(cost(() => view.frame({ ...createLift(), door: k / 120 }, eye)));
-		const deck = scene.getMeshByName('Hangar: deck')!;
-		expect(deck.material!.name).toBe('U.N. Spacy hangar: deck');
-		// One sample a texel of a 512 by 512 texture is 262,144: no frame may do that much.
-		expect(Math.max(...costs)).toBeLessThan(262_144);
+		view.frame({ ...createLift(), door: 1 }, { x: h.at.x + 40, y: h.ground + 30, z: h.at.z });
+		expect(scene.getMeshByName('Hangar: deck')!.material!.name).toBe('U.N. Spacy hangar: deck');
 		view.dispose();
 		scene.dispose();
 		engine.dispose();
