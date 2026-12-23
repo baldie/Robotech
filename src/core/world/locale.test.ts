@@ -13,12 +13,18 @@ import {
 	type Way
 } from '../city/layout';
 import { PREFABS, towerCandidates } from '../city/prefabs';
+import { cityCollider } from '../city/biome';
+import { groundSlabs, KERB } from '../city/ground';
 import { cityLayout as gameCity } from '../city/simCity';
 import { characterAt } from '../city/streets';
 import { placeSupplies } from '../city/supplies';
 import { floorIndex } from '../collision/floor';
-import { box } from '../collision/proxy';
+import { defaultGrazeTuning } from '../collision/graze';
+import { box, type Box } from '../collision/proxy';
+import type { Vec3 } from '../math';
 import { blocked, mindWorld } from '../mind/world';
+import { cityWorld, solidBoxes } from './city';
+import { LAYER } from './layers';
 import { localeOf, SDF1_HOLD, type Locale } from './locale';
 
 // A place hands its ground to the shared city code (#2775). The SDF-1's hold is
@@ -29,7 +35,7 @@ import { localeOf, SDF1_HOLD, type Locale } from './locale';
 const GROUND = { x0: 3000, x1: 3400, z0: 2000, z1: 2300 };
 const MAIN = 2150;
 /** The town's place: open ground, no walls round it, no promenade, no ceiling. */
-const PLACE: Locale = { ground: GROUND, wallBands: [], esplanade: 0, sky: 300 };
+const PLACE: Locale = { ground: GROUND, wallBands: [], esplanade: 0, sky: 300, shell: false };
 
 /** One main street and a row of two-storey houses along each side, on nothing of the city's. */
 function town(locale?: Locale): CityLayout {
@@ -236,5 +242,84 @@ describe('the place a city stands in (#2775)', () => {
 			)
 		]);
 		expect(acUnits(high, floor, { lowPower: false }).length).toBeGreaterThan(0);
+	});
+
+	/** A craft's move from `a` to `b` in one step over `t`, nose along +x. */
+	const fly = (t: CityLayout, a: Vec3, b: Vec3) => {
+		const at = (position: Vec3) => ({
+			position,
+			orientation: { x: 0, y: Math.SQRT1_2, z: 0, w: Math.SQRT1_2 },
+			speed: 100
+		});
+		return cityCollider(t, defaultGrazeTuning).graze(at(a), at(b), 16);
+	};
+
+	it("stands on a floor over its own ground, with none of the ship's walls or ceiling (#2806)", () => {
+		const t = town(PLACE);
+		const world = cityWorld(t);
+		const tops = (b: Box) => b.center.y + b.half.y;
+		const slabs = world.boxes.filter((e) => e.layers & LAYER.HOLD).map((e) => e.box);
+		expect(slabs).toHaveLength(1);
+		const [floor] = slabs;
+		expect(tops(floor!)).toBe(0);
+		expect(floor!.center.x - floor!.half.x).toBeLessThanOrEqual(GROUND.x0);
+		expect(floor!.center.x + floor!.half.x).toBeGreaterThanOrEqual(GROUND.x1);
+		expect(floor!.center.z - floor!.half.z).toBeLessThanOrEqual(GROUND.z0);
+		expect(floor!.center.z + floor!.half.z).toBeGreaterThanOrEqual(GROUND.z1);
+		// Nothing else but its houses: no pilaster, wall dressing or road door.
+		expect(solidBoxes(world)).toHaveLength(t.buildings.length + 1);
+		// The city's, as they were: the six last among its solids.
+		const hold = cityWorld(cityLayout(1));
+		const last = solidBoxes(hold).slice(-6);
+		expect(last.map(tops)).toEqual([0, 500, 500, 500, 500, 500]);
+	});
+
+	it('leaves a craft over it where it flies, however high (#2806)', () => {
+		for (const y of [60, 900]) {
+			const to = { x: 3203, y, z: MAIN };
+			const { state, contact } = fly(town(PLACE), { x: 3200, y, z: MAIN }, to);
+			expect(state.position).toEqual(to);
+			expect(contact).toBeNull();
+		}
+	});
+
+	it('stops a craft at its floor and its houses, and at the edge of its ground (#2806)', () => {
+		const t = town(PLACE);
+		const down = fly(t, { x: 3200, y: 10, z: MAIN }, { x: 3200, y: -2, z: MAIN });
+		expect(down.contact).not.toBeNull();
+		expect(down.state.position.y).toBeGreaterThan(0);
+		// Every house, the last ones laid too: none is taken for a slab.
+		for (const { lot } of t.buildings) {
+			const x = (lot.x0 + lot.x1) / 2,
+				z = (lot.z0 + lot.z1) / 2;
+			const hit = fly(t, { x, y: 20, z }, { x, y: 6, z });
+			expect(hit.contact).not.toBeNull();
+			expect(hit.state.position.y).toBeGreaterThan(8);
+		}
+		// Off its end, it is put back at its own edge, not the hold's.
+		const off = fly(t, { x: 3390, y: 60, z: MAIN }, { x: 3405, y: 60, z: MAIN });
+		expect(off.state.position.x).toBeLessThan(GROUND.x1);
+		expect(off.state.position.x).toBeGreaterThan(GROUND.x1 - 20);
+		expect(off.state.position.z).toBe(MAIN);
+	});
+
+	it('paves a promenade only where it has one, at its own end (#2806)', () => {
+		// Its one cross street is at its west end: everything it paves is a promenade.
+		expect(groundSlabs(town(PLACE))).toEqual([]);
+		const prom = (t: CityLayout) => {
+			const slabs = groundSlabs(t);
+			expect(slabs.every((g) => g.kind === 'paving' && g.y1 === KERB)).toBe(true);
+			return {
+				x0: Math.min(...slabs.map((g) => g.x0)),
+				x1: Math.max(...slabs.map((g) => g.x1)),
+				z0: Math.min(...slabs.map((g) => g.z0)),
+				z1: Math.max(...slabs.map((g) => g.z1))
+			};
+		};
+		// From the last cross street's kerb, as the city's; with no cross street, its own depth.
+		const t = town({ ...PLACE, esplanade: 120 });
+		expect(prom(t)).toEqual({ ...GROUND, x0: 3036 });
+		expect(prom({ ...t, streets: [t.streets[0]!] })).toEqual({ ...GROUND, x0: GROUND.x1 - 120 });
+		expect(groundSlabs({ ...town(PLACE), streets: [] })).toEqual([]);
 	});
 });
