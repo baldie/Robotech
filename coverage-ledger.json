@@ -120,6 +120,12 @@
 			"sha": "e2efc28abf798bddb0ed46bcdbfb78e2bd60863d",
 			"result": "2 filed (#2559, #2560), 0 dropped by verifier, 2 by gate",
 			"scans": 1
+		},
+		"transformation": {
+			"at": "2026-12-23T06:12:11.816Z",
+			"sha": "a50c609b228c79d3088ad26f0ce2cb515b8ce50f",
+			"result": "2 filed (#2680, #2681), 0 dropped by verifier, 2 by gate",
+			"scans": 1
 		}
 	}
 }
