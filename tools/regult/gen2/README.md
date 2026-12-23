@@ -32,16 +32,21 @@ Node from the repo, Python 3.11 with PyTorch (CUDA build for the real run).
 Outputs go outside the checkout.
 
 ```sh
-# 1. Paired encounters: 40 Macross City layouts, ~30 s on 24 cores.
-npx tsx tools/regult/gen2/harness.ts collect --seeds 1-40 --out ../regult-gen2/pairs.jsonl
-# 2. Train and pick: layouts 1-24 train, 25-32 validate, 33-40 test.
-python tools/regult/gen2/train_gen2.py --pairs ../regult-gen2/pairs.jsonl --out ../regult-gen2/cuda-run
-#    (--device cpu for a smoke run; same table.)
-# 3. Closed loop on the untouched test layouts, every controller under matched seeds.
-npx tsx tools/regult/gen2/harness.ts eval --seeds 33-40 --policy gen2=../regult-gen2/cuda-run/candidate.json --out ../regult-gen2/eval-test.jsonl
-# 4. The same as a table (#2100).
-npx tsx tools/regult/gen2/harness.ts report --in ../regult-gen2/eval-test.jsonl
+R=../Robotech-regult-runs/gen2
+# 1. Paired encounters on Macross City layouts, ~20 s for each 32 layouts on 16 cores.
+npx tsx tools/regult/gen2/harness.ts collect --seeds 1-32,101-132 --out $R/pairs.jsonl
+# 2. Train and pick: layouts 1-24 train, 25-32 validate, --test only scores the pick.
+python tools/regult/gen2/train_gen2.py --pairs $R/pairs.jsonl --out $R/cuda-run --test 101-132
+#    (--device cpu for a smoke run.)
+# 3. Closed loop on the test layouts, every controller under matched seeds.
+npx tsx tools/regult/gen2/harness.ts eval --seeds 101-132 --policy gen2=src/core/guide/regultGen2.candidate.json --policy retrained=$R/cuda-run/candidate.json --out $R/eval-test.jsonl
+# 4. The same as tables (#2100, #2763).
+npx tsx tools/regult/gen2/harness.ts report --in $R/eval-test.jsonl
 ```
+
+Layouts 33-40 and 101-132 have been used as tests: pick fresh ones for the next.
+`eval` also takes `--pilot-speed`, `--only` and `--jobs` (see the top of
+`harness.ts`).
 
 `train_gen2.py` writes `candidate.json` (the compact table), `weights.pt` (the
 raw network: keep it local), every run's table under `tables/`, and
@@ -67,29 +72,40 @@ landed, time spent searching vs free for its rounds, time stuck. The trainer's
 reward is `reacquired - ambushed + cost x free/25 s`, averaged over three
 opportunity costs (0.25, 0.5, 1.0); the cost is not observable to the pod.
 
-## Since the search walks (#2473)
+## Retrained on the fixed search (#2763)
 
-The candidate was trained while a witnessed search mostly stood at the nearest
-intersection. #2473 fixed that and the table was not retrained. The same held-out
-layouts on the fixed search (`eval --seeds 33-40`, witnessed entries, 133 runs each):
+The shipped table was trained while a witnessed search mostly stood at the
+nearest intersection. #2473 fixed that, and #2687 stopped a pod that lost you
+from reacting to where you really are. Retraining on fresh encounters gave **the
+same pod**: search 3 s, then give up. All 18 runs that learn from outcomes agree.
+The new table (`gen2-outcome-fit-30-s2`) matched the shipped one in every one of
+the 847 test runs, so the shipped table stays and the menu has no new entry.
 
-| Loss | Controller | Runs | Re-found | Searching (s) | Stuck (s) | Unseen exits that worked | Gave up | Ambushed |
-|---|---|---|---|---|---|---|---|---|
-| witnessed entry | always-leave | 133 | 0.11 | 0.0 | 0.0 | 0.89 | 1.00 | 0 |
-| witnessed entry | always-search | 133 | 0.82 | 14.9 | 6.5 | 0.00 | 0.00 | 7 |
-| witnessed entry | gen1 | 133 | 0.82 | 14.9 | 6.5 | 0.00 | 0.00 | 7 |
-| witnessed entry | gen2 | 133 | 0.65 | 3.5 | 1.9 | 0.37 | 0.74 | 0 |
-| witnessed entry | rules | 133 | 0.84 | 16.3 | 5.9 | 0.08 | 0.00 | 5 |
+Test layouts 101-132, unused before, after a witnessed entry (462 runs each):
 
-A long search is worth more than it was in training, so Gen 2 is now the more
-forgettable pod, not plainly the better one. Ordinary losses did not move.
+| Controller | Re-found | Searching (s) | Stuck (s) | Unseen exits that worked | Gave up | Ambushes landed |
+|---|---|---|---|---|---|---|
+| Rules | 0.89 | 16.7 | 5.8 | 0.01 | 0.00 | 20 of 132 |
+| Gen 1 | 0.78 | 16.0 | 6.9 | 0.04 | 0.00 | 43 of 132 |
+| Gen 2 (shipped) | 0.61 | 3.5 | 1.7 | 0.34 | 0.82 | 2 of 132 |
+| Gen 2 retrained | 0.61 | 3.5 | 1.7 | 0.34 | 0.82 | 2 of 132 |
+| Gives up after 8 s (set by hand) | 0.66 | 11.6 | 4.9 | 0.27 | 0.76 | 16 of 132 |
+
+Why it did not move: the reward pays the pod for time back on its rounds. At 3 s
+into a search, giving up is worth 0.13 more than searching at the middle price
+(0.5) and 0.06 less at the lowest (0.25). Training averages the prices, so it
+leaves. A different answer needs a different reward, not more training.
+
+**Ambushes.** It is the pod, not a slow test pilot. Against Gen 2, 2 of 132 land
+at the game's sprint, and 4, 2 and 4 with a pilot 1.5, 2 and 3 times faster. It
+walks off at once, and usually sees a pilot who does catch up.
 
 ## Limits
 
 - The ordinary-loss family almost always reacquires inside 3 s, so rows for
   ordinary ages 1-3 have no training support. They keep the rules' search.
-- The ambush variants almost never land (the pilot is slow next to a pod), so
-  damage is barely exercised.
+- An ambush here is a pilot on foot who runs a fixed route and then straight at
+  the pod. Lying in wait on its way, or a Veritech, is not tried.
 - One choice, one step. A later trial should let the policy decide repeatedly
   and see delayed consequences (multi-step RL).
 - Sound and Minmei's song memory, and hit and shield-recovery retreats, are not

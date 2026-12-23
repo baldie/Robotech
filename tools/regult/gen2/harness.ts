@@ -16,6 +16,9 @@
  *   npx tsx tools/regult/gen2/harness.ts collect --seeds 1-16 --out data.jsonl
  *   npx tsx tools/regult/gen2/harness.ts eval --seeds 13-16 --policy gen2=cand.json --out eval.jsonl
  *   npx tsx tools/regult/gen2/harness.ts report --in eval.jsonl
+ *
+ * `eval` also takes `--pilot-speed 2` (a hidden pilot twice as fast), `--only
+ * rules,gen2` (which controllers) and `--jobs 8` (how many layouts at once).
  */
 import { spawn } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -576,12 +579,16 @@ function controllersOf(): Controller[] {
 		if (!validGen2(policy)) throw new Error(`Invalid Gen 2 policy: ${path}`);
 		list.push({ name: name!, lab: labOf(policy) });
 	}
-	return list;
+	const only = arg('only')?.split(',');
+	const missing = only?.find((name) => !list.some((c) => c.name === name));
+	if (missing) throw new Error(`--only names no controller: ${missing}`);
+	return only ? list.filter((c) => only.includes(c.name)) : list;
 }
 
 async function fanOut(mode: string, seeds: number[], extra: string[]): Promise<string> {
 	const self = fileURLToPath(import.meta.url);
-	const width = Math.max(1, Math.min(seeds.length, cpus().length - 4, 16));
+	const jobs = Number(arg('jobs') ?? 16);
+	const width = Math.max(1, Math.min(seeds.length, cpus().length - 4, jobs));
 	const chunks: string[] = new Array(seeds.length).fill('');
 	let next = 0;
 	const work = async () => {
@@ -630,6 +637,7 @@ async function main() {
 	if (!out) throw new Error('--out required');
 	if (!(pilotSpeed > 0)) throw new Error('--pilot-speed must be above 0');
 	const extra: string[] = ['--pilot-speed', String(pilotSpeed)];
+	if (arg('only')) extra.push('--only', arg('only')!);
 	for (let i = 0; i < process.argv.length; i++)
 		if (process.argv[i] === '--policy') extra.push('--policy', process.argv[i + 1]!);
 	const start = Date.now();
