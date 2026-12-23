@@ -62,6 +62,7 @@ import { pickPods } from '../foes/pods';
 import { pickUnstick } from '../foes/unstick';
 import { pickBossMoves } from '../foes/bossMoves';
 import { pickCrossfire } from '../foes/crossfire';
+import { pickDollStare } from '../foes/dollStare';
 import { LOOK, pickLookTilt } from '../guardian/look';
 import { fighterAim } from '../gun/gun';
 import { pickMeters } from '../meters/meters';
@@ -233,6 +234,8 @@ export function buildCityRules(
 		bossMoves: pickBossMoves(search),
 		// The foes' rounds hurt each other (#2742): `?crossfire=on`, Options > Experimental, off by default (sim).
 		crossfire: pickCrossfire(search),
+		// Battle pods stop and stare at window dolls (#2582): `?dollstare=on`, Options > Experimental, off by default (sim).
+		dollStare: pickDollStare(search),
 		// Guardian mode (#218) stands on the city's boxes. The gun pod (#220) fires
 		// down the street seat's line; in Fighter (#547) down the nose, unless `?fightergun=off`.
 		guardian:
