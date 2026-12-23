@@ -21,6 +21,7 @@ import type { ShieldState } from '../collision/shield';
 import type { CarSeat } from '../drive/drive';
 import type { FlightState } from '../flight/model';
 import type { Form } from '../guardian/mode';
+import type { GunState } from '../gun/gun';
 import { tellOf, type Lead } from '../guide/lead';
 import type { Vec3 } from '../math';
 import type { MissileState } from '../missile/missile';
@@ -95,12 +96,21 @@ function foeSeen(foe: Lead): Lead {
 
 /** `run`'s own part as its view has it: what a client's prediction is compared by (#2432, core/net/own). */
 export function ownSeen(run: Run): Run {
-	const { missiles, arrival } = run;
+	const { missiles, arrival, gun } = run;
 	return {
 		...run,
 		...(missiles ? { missiles: missilesSeen(missiles) } : {}),
-		...(arrival ? { arrival: arrivalSeen(arrival) } : {})
+		...(arrival ? { arrival: arrivalSeen(arrival) } : {}),
+		...(gun?.rounds.length ? { gun: gunSeen(gun) } : {})
 	};
+}
+
+/**
+ * The gun without where each round's foe stood (#2722): the world's, not the
+ * player's, and a page's foes run a few steps behind. Only a limp reads it.
+ */
+function gunSeen(gun: GunState): GunState {
+	return { ...gun, rounds: gun.rounds.map((r) => ({ ...r, target: null })) };
 }
 
 /** The pool with the empty slots down to their turn-over: a slot's `gen` starts its next trail. */
