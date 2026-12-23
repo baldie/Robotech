@@ -485,6 +485,7 @@ export interface FootAt {
  * Where a foot is at `phase` (0-1 of its cycle; 0 the moment it lands), for
  * a cycle of two `step`s. Planted (phase under `duty`) it moves back one
  * metre per metre walked; swinging it rises and comes forward to land again.
+ * Both are centred `back` behind its rest place, so it never jumps between them (#2691).
  */
 export function footAt(phase: number, step: number, walk: PodWalk, out: FootAt): FootAt {
 	const reach = walk.duty * step;
@@ -497,7 +498,7 @@ export function footAt(phase: number, step: number, walk: PodWalk, out: FootAt):
 	const u = (phase - walk.duty) / (1 - walk.duty);
 	const up = Math.sin(Math.PI * u);
 	out.dy = walk.lift * up;
-	out.dz = -reach + 2 * reach * (0.5 - 0.5 * Math.cos(Math.PI * u));
+	out.dz = -reach + 2 * reach * (0.5 - 0.5 * Math.cos(Math.PI * u)) - walk.back;
 	out.pitch = walk.toe * up;
 	return out;
 }
