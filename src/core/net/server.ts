@@ -25,11 +25,13 @@ import {
 	type ClientMessage,
 	type LocalSync,
 	type Press,
-	type ServerMessage
+	type ServerMessage,
+	type TickMessage
 } from './messages';
 
 export interface LocalServer {
 	/** One message in; a step's reply out for an input, nothing for the rest. */
+	receive(message: Extract<ClientMessage, { kind: 'input' }>): TickMessage;
 	receive(message: ClientMessage | LocalSync): ServerMessage | null;
 	/** The run as the server holds it, null until the first `start`. */
 	readonly run: Run | null;
@@ -54,6 +56,11 @@ export interface ServerOptions {
 	 * the page syncs) never loads the city. Absent: `world` city data is refused.
 	 */
 	readonly city?: typeof buildCityRules;
+	/**
+	 * Send the foes' whole minds (core/net/view): the AI editor (`?aiedit`)
+	 * reads them. Never set by a hosted server.
+	 */
+	readonly minds?: boolean;
 }
 
 export function createLocalServer(options: ServerOptions = {}): LocalServer {
@@ -64,56 +71,59 @@ export function createLocalServer(options: ServerOptions = {}): LocalServer {
 	let tick = 0;
 	/** Each seat's own (#2429): the pipe says whose a message is, and this pipe has one. */
 	const latches = createLatches();
-	return {
-		receive(message) {
-			switch (message.kind) {
-				case 'rules':
-					rules = message.rules;
-					return null;
-				case 'world':
-					if (message.world.world === 'city') {
-						if (!options.city) throw new Error('local server: no city rules builder');
-						rules = options.city(message.world, options.guardian ?? null);
-					} else rules = buildSpaceRules(message.world, options.guardian ?? null);
-					return null;
-				case 'start':
-					if (!rules) throw new Error('local server: a start before the rules');
-					world = createWorld(startRun(rules, message.start));
+	function receive(message: Extract<ClientMessage, { kind: 'input' }>): TickMessage;
+	function receive(message: ClientMessage | LocalSync): ServerMessage | null;
+	function receive(message: ClientMessage | LocalSync): ServerMessage | null {
+		switch (message.kind) {
+			case 'rules':
+				rules = message.rules;
+				return null;
+			case 'world':
+				if (message.world.world === 'city') {
+					if (!options.city) throw new Error('local server: no city rules builder');
+					rules = options.city(message.world, options.guardian ?? null);
+				} else rules = buildSpaceRules(message.world, options.guardian ?? null);
+				return null;
+			case 'start':
+				if (!rules) throw new Error('local server: a start before the rules');
+				world = createWorld(startRun(rules, message.start));
+				run = seatOf(world, SOLO);
+				return null;
+			case 'clear':
+				latches.clear(SOLO);
+				// ...and a press half held on the run (#2430): it is no tap and no hold after this.
+				if (world?.players[SOLO]?.presses) {
+					world = clearSeat(world, SOLO);
 					run = seatOf(world, SOLO);
-					return null;
-				case 'clear':
-					latches.clear(SOLO);
-					// ...and a press half held on the run (#2430): it is no tap and no hold after this.
-					if (world?.players[SOLO]?.presses) {
-						world = clearSeat(world, SOLO);
-						run = seatOf(world, SOLO);
-					}
-					return null;
-				case 'act':
-					if (!world || !rules) throw new Error('local server: an act before the run and rules');
-					world = actSeat(world, SOLO, message.act, rules);
-					run = seatOf(world, SOLO);
-					return null;
-				case 'input': {
-					if (!world || !rules) throw new Error('local server: input before the run and rules');
-					const pending = latches.of(SOLO);
-					latch(pending, message.input);
-					// Only what hands make (#1977): a real stick never leaves these ranges.
-					const hands = replayInput(pending, handsOnly(message.input));
-					const out = stepWorld(world, { [SOLO]: hands }, rules);
-					world = out.world;
-					const step = out.steps[SOLO]!;
-					run = step.run;
-					tick++;
-					const { held } = step;
-					return {
-						kind: 'tick',
-						tick: message.input.tick,
-						step: { run, ...(held ? { held } : {}), events: out.events }
-					};
 				}
+				return null;
+			case 'act':
+				if (!world || !rules) throw new Error('local server: an act before the run and rules');
+				world = actSeat(world, SOLO, message.act, rules);
+				run = seatOf(world, SOLO);
+				return null;
+			case 'input': {
+				if (!world || !rules) throw new Error('local server: input before the run and rules');
+				const pending = latches.of(SOLO);
+				latch(pending, message.input);
+				// Only what hands make (#1977): a real stick never leaves these ranges.
+				const hands = replayInput(pending, handsOnly(message.input));
+				const out = stepWorld(world, { [SOLO]: hands }, rules);
+				world = out.world;
+				const step = out.steps[SOLO]!;
+				run = step.run;
+				tick++;
+				const { held } = step;
+				return {
+					kind: 'tick',
+					tick: message.input.tick,
+					step: { run, ...(held ? { held } : {}), events: out.events }
+				};
 			}
-		},
+		}
+	}
+	return {
+		receive,
 		get run() {
 			return run;
 		},

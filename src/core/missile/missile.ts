@@ -126,6 +126,12 @@ export interface Missile {
 	steps: number;
 }
 
+/** A slot with nothing in the air, as a client is sent it (#2431, core/net/view): only its turn-over. */
+export interface SpentMissile {
+	readonly live: false;
+	readonly gen: number;
+}
+
 export interface Lock {
 	/** 0 to 1: how far the lock has built. */
 	readonly progress: number;
@@ -139,7 +145,7 @@ export interface Lock {
 }
 
 export interface MissileState {
-	readonly slots: readonly Missile[];
+	readonly slots: readonly (Missile | SpentMissile)[];
 	lock: Lock;
 	/** Ms until the pods may fire again: 0 when loaded. */
 	reloadMs: number;
@@ -330,7 +336,7 @@ const copyMissile = (m: Missile): Missile => ({
 
 /** Slot `i`, copied into the pool before a step changes it (#1980): never a missile another state holds. */
 function own(state: MissileState, i: number): Missile {
-	const m = copyMissile(state.slots[i]!);
+	const m = copyMissile(state.slots[i] as Missile);
 	(state.slots as Missile[])[i] = m;
 	return m;
 }

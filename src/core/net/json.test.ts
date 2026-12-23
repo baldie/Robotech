@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SCRIPTS, rulesOf, type Script } from '../golden.checks';
 import { pickedUp, type Run } from '../run';
-import { NET_VERSION, type InputRecord, type ServerMessage } from './messages';
+import { NET_VERSION, type InputRecord, type TickMessage } from './messages';
 import { createLocalServer } from './server';
 import { jsonUnsafe, throughJson } from './json.checks';
 
@@ -37,7 +37,7 @@ describe('a step reply crosses the wire as JSON (#1979)', () => {
 		const server = createLocalServer();
 		server.receive({ kind: 'rules', rules });
 		server.receive({ kind: 'start', start: CITY.start });
-		const replies: ServerMessage[] = [];
+		const replies: TickMessage[] = [];
 		const runs: Run[] = [];
 		for (let t = 0; t < 180; t++) {
 			if (t === 40) server.receive({ kind: 'act', act: { kind: 'shieldProbe', hits: 1 } });

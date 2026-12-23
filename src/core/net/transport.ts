@@ -139,7 +139,8 @@ export function createNetClient(transport: Transport, me: PlayerId = SOLO): NetC
 			sent = record;
 			transport.send({ kind: 'input', input: record });
 			const got = reply as ServerMessage | null;
-			if (!got || got.tick !== tick) throw new Error('net client: no reply for tick ' + tick);
+			if (got?.kind !== 'tick' || got.tick !== tick)
+				throw new Error('net client: no reply for tick ' + tick);
 			tick++;
 			last = got.step.run;
 			return heardBy(me, got.step);

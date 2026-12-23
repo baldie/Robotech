@@ -30,6 +30,7 @@ import {
 } from '../combat/damage';
 import type { FlightState } from '../flight/model';
 import { add, clamp, decay, length, slerp, sub, type Quat, type Vec3 } from '../math';
+import type { Awareness } from './alert';
 import type { PlayerId } from '../players/id';
 import { pointAt, tangentAt, type Path } from '../mission/path';
 import { lookRotation } from '../mission/sequencer';
@@ -172,6 +173,24 @@ export interface Lead {
 	 * guns rest the while. Absent or null: free.
 	 */
 	readonly grappled?: Grappled | null;
+	/**
+	 * What a client is told of its mind (#2431, core/net/view), in place of
+	 * `roam`. Only ever on a view's foe, never on one the sim steps: read it
+	 * with `tellOf`, which answers for both.
+	 */
+	readonly tell?: FoeTell | null;
+}
+
+/** What shows of a foe's mind: its ? or !, how fast its legs go, and what it is doing. */
+export interface FoeTell {
+	readonly alert: { readonly state: Awareness; readonly ms: number } | null;
+	readonly velocity: Vec3;
+	readonly action: string | null;
+}
+
+/** What shows of `foe`'s mind, off the sim's own record or a view's; null while it has none. */
+export function tellOf(foe: Lead): FoeTell | null {
+	return foe.tell ?? null;
 }
 
 /** A walker's legs (#448): where it stands, whether it is on them, how far it has walked. */

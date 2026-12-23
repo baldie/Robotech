@@ -8,3 +8,4 @@ export * from './rules';
 export * from './acts';
 export * from './start';
 export * from './probes';
+export * from './view';

@@ -42,7 +42,7 @@ import {
 	sampleInput,
 	type InputRecord,
 	type Press,
-	type ServerMessage,
+	type TickMessage,
 	type RunAct,
 	type RunStart,
 	isRunStart,
@@ -308,7 +308,7 @@ describe('the messages (#835) are plain data', () => {
 		const server = createLocalServer();
 		server.receive({ kind: 'rules', rules: r });
 		server.receive({ kind: 'start', start: TITLE });
-		let reply: ServerMessage | null = null;
+		let reply: TickMessage | null = null;
 		for (let t = 0; t < 120; t++) {
 			reply = server.receive({
 				kind: 'input',
@@ -503,8 +503,9 @@ async function viaPort(from: RunStart, r: RunRules, beats: readonly Beat[]) {
 	for (const [t, b] of beats.entries()) {
 		d.beat(b);
 		const record = sampleInput(d.input, t, stepReads(run, r));
-		const reply = new Promise<ServerMessage>((done) => {
+		const reply = new Promise<TickMessage>((done) => {
 			const off = transport.onMessage((m) => {
+				if (m.kind !== 'tick') return;
 				off();
 				done(m);
 			});
