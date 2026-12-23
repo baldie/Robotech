@@ -22,7 +22,9 @@
  *   an upgrade in the depot menu").
  * - Upgrades belong to the pilot (#1822 review 2): they live on the wallet, so
  *   they survive the Veritech lost to the spare (#451) and go only with the
- *   run. In co-op a death costs one level of each line (`afterDeath`).
+ *   run. In co-op a death costs one level of each line (`afterDeath`), and the
+ *   bought missiles and beacon with it (#1688): `Wallet.loaded` is what of the
+ *   bay was bought, `bayAfterDeath` what the machine they return in holds.
  *
  * On for everyone in the city (David, #1777 A); space has none.
  * Engine-free and plain data: the wallet lives on the run (core/run
@@ -113,6 +115,17 @@ export interface Wallet {
 	 * for neither.
 	 */
 	readonly beacon?: 'held' | 'owed';
+	/**
+	 * What was bought of the missiles still in this pilot's bay (#1688), for a
+	 * death to take. Found ones are fired first. Absent: none.
+	 */
+	readonly loaded?: BayLoad;
+}
+
+/** Missiles in a bay: which kind, and how many ticks of the bar. */
+export interface BayLoad {
+	readonly kind: 'salvo' | 'dumbfire';
+	readonly level: number;
 }
 
 export function createWallet(): Wallet {
@@ -162,6 +175,30 @@ export function pay(w: Wallet, item: StoreItem, t: EconomyTuning = ECONOMY): Wal
 	return { ...w, dolls };
 }
 
+/** `w` with `level` ticks of `kind` as the bought part of the bay; none leaves no field. */
+function withLoaded(w: Wallet, kind: BayLoad['kind'], level: number): Wallet {
+	if (level > 0) return { ...w, loaded: { kind, level } };
+	const out = { ...w };
+	delete (out as { loaded?: BayLoad }).loaded;
+	return out;
+}
+
+/** How much of `bay` was bought (#1688): never more than is in it, and none of another kind. */
+const boughtIn = (w: Wallet, bay: BayLoad): number =>
+	w.loaded?.kind === bay.kind ? Math.min(w.loaded.level, bay.level) : 0;
+
+/** A load bought (#1688): what it added to the bay, `before` to `after`, is bought. */
+export function loadBought(w: Wallet, before: BayLoad, after: BayLoad): Wallet {
+	const had = before.kind === after.kind ? before.level - boughtIn(w, before) : 0;
+	return withLoaded(w, after.kind, after.level - had);
+}
+
+/** The bought missiles still in `bay`, kept up each step (#1688): those fired or swapped out are gone. */
+export function loadKept(w: Wallet, bay: BayLoad): Wallet {
+	if (!w.loaded || boughtIn(w, bay) === w.loaded.level) return w;
+	return withLoaded(w, bay.kind, boughtIn(w, bay));
+}
+
 // ---------------------------------------------------------------- what the levels do
 
 /** Rounds a minute's share of the canon rate (1, 1.2, 1.4, 1.6). */
@@ -207,8 +244,8 @@ export const refillScale = (
  * The wallet after a death (#1822, David's answer to review question 3).
  * Single player (`seated` 1): every upgrade level goes, as #1616 settled.
  * Co-op: one level of each line, a line at 0 staying at 0. The Protoculture
- * stays either way (#1688); a held beacon follows #1688's rules, so the
- * claim on it goes.
+ * stays either way (#1688). The claim on a bought beacon goes, and so do the
+ * bought missiles: `bayAfterDeath` is the bay without them.
  */
 export function afterDeath(w: Wallet, seated: number): Wallet {
 	const levels =
@@ -216,6 +253,15 @@ export function afterDeath(w: Wallet, seated: number): Wallet {
 			? (Object.fromEntries(UPGRADES.map((u) => [u, Math.max(0, w.levels[u] - 1)])) as Levels)
 			: NO_LEVELS;
 	return { dolls: w.dolls, levels };
+}
+
+/**
+ * The bay a pilot comes back with (#1688), having died with `bay`: what they
+ * found, not what they bought. Never more than they died with, whatever
+ * machine it is: dying is no way to restock.
+ */
+export function bayAfterDeath(w: Wallet, bay: BayLoad): BayLoad {
+	return { kind: bay.kind, level: bay.level - boughtIn(w, bay) };
 }
 
 /** Protoculture spent on a wallet's upgrade levels so far. */

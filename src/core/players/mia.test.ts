@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { onRoute } from '../arrival/arrival';
 import { placeFoes } from '../body/placeFoes';
 import { DEATH } from '../death/death';
-import { afterDeath, createWallet, type Wallet } from '../economy/economy';
+import { afterDeath, createWallet, ECONOMY, type StoreItem, type Wallet } from '../economy/economy';
 import { stepGuardian } from '../guardian/guardian';
 import { gunAim } from '../guardian/view';
 import { STEP_MS } from '../loop';
@@ -100,6 +100,27 @@ const go = (world: World, n = 1, still?: ReadonlySet<string>): World => {
 };
 const mia = (world: World, id: string) => world.players[id]!.mia;
 const flying = () => wave(start(), 'quiet');
+/** On foot at a depot's console between waves, 40 Protoculture in hand and `salvos` in the bay. */
+const atStore = (salvos = 1): Run => {
+	const c = rules.consoles![0]!;
+	const at = { x: c.at.x + Math.cos(c.at.yaw), y: c.at.y, z: c.at.z - Math.sin(c.at.yaw) };
+	const base = wave(afoot(), 'quiet');
+	const m = base.meters!;
+	return {
+		...base,
+		foot: { ...base.foot!, position: at },
+		wallet: { ...createWallet(), dolls: 40 },
+		meters: { ...m, missiles: { ...m.missiles, level: salvos } }
+	};
+};
+/** One tick with `id` buying `items`. */
+const buying = (world: World, id: string, ...items: StoreItem[]): World => {
+	const asked = new Set(items);
+	const buyer = { ...hands, buy: (item: StoreItem) => asked.delete(item) };
+	return stepWorld(world, { ada: hands, ben: hands, [id]: buyer }, rules).world;
+};
+/** `id` killed long enough ago to be due back. */
+const kill = (world: World, id: string): World => withSeat(world, id, lost(seatOf(world, id)));
 
 describe('MIA holds one player and not the world (#2424)', () => {
 	it('the waves go on through the very tick a player is lost on', () => {
@@ -377,5 +398,154 @@ describe('what a death costs is taken at the return (#1688’s hook, #2424)', ()
 		expect(after.players['ada']!.wallet).toEqual(afterDeath(wallet, 2));
 		expect(after.players['ada']!.wallet).not.toEqual(afterDeath(wallet, 1));
 		expect(after.players['ben']!.wallet).toEqual(wallet);
+	});
+});
+
+describe('bought gear goes with a death, and dying loads nothing (#1688)', () => {
+	const bay = (world: World, id = 'ada') => {
+		const m = machineOf(world, id).meters!;
+		return [m.bay, m.missiles.level];
+	};
+	const dolls = (world: World) => world.players['ada']!.wallet!.dolls;
+
+	it('bought missiles leave the parked machine they come back in; found ones and the Protoculture stay', () => {
+		const stocked = buying(two(atStore(1), flying()), 'ada', 'swarm');
+		expect(bay(stocked)).toEqual(['salvo', 3]);
+		const after = go(kill(stocked, 'ada'));
+		expect(mia(after, 'ada')).toBeNull();
+		expect(machineOf(after, 'ada').id).toBe(machineOf(stocked, 'ada').id);
+		expect(bay(after)).toEqual(['salvo', 1]);
+		expect(dolls(after)).toBe(40 - ECONOMY.prices.swarm);
+		// The price is paid once: the next death takes no more.
+		expect(bay(go(kill(after, 'ada')))).toEqual(['salvo', 1]);
+	});
+
+	it('bought rockets too: the salvos they replaced do not come back', () => {
+		const stocked = buying(two(atStore(2), flying()), 'ada', 'rockets');
+		expect(bay(stocked)).toEqual(['dumbfire', 3]);
+		expect(bay(go(kill(stocked, 'ada')))).toEqual(['dumbfire', 0]);
+	});
+
+	it('a machine parked below keeps none of it either', () => {
+		const h = rules.spacy!.hangars[1]!;
+		const world = buying(two(atStore(1), flying()), 'ada', 'swarm');
+		const run = seatOf(world, 'ada');
+		const y = deckTop(h, 1) + rules.guardian!.tuning.footHeight;
+		const craft = { ...run.craft, position: { x: h.at.x, y, z: h.at.z }, speed: 0 };
+		const spacy = { ...createLift(1), deck: 1, inside: false };
+		const parked = withSeat(world, 'ada', { ...run, craft, craftBefore: craft, spacy });
+		const after = go(kill(parked, 'ada'));
+		expect(after.players['ada']!.spacy).toMatchObject({ hangar: 1, ride: 'up' });
+		expect(bay(after)).toEqual(['salvo', 1]);
+	});
+
+	it('bought missiles fired are gone: a crate found since is theirs to keep', () => {
+		const stocked = buying(two(atStore(0), flying()), 'ada', 'swarm');
+		const load = (world: World, level: number): World => {
+			const run = seatOf(world, 'ada');
+			const m = run.meters!;
+			return withSeat(world, 'ada', {
+				...run,
+				meters: { ...m, missiles: { ...m.missiles, level } }
+			});
+		};
+		const fired = go(load(stocked, 0));
+		expect(bay(go(kill(load(fired, 3), 'ada')))).toEqual(['salvo', 3]);
+	});
+
+	it('a fresh machine holds what they died with, never more', () => {
+		const down = (level: number, kind: 'salvo' | 'dumbfire' = 'salvo'): Run => {
+			const run = flying();
+			const m = run.meters!;
+			return lost({ ...run, meters: { ...m, bay: kind, missiles: { ...m.missiles, level } } });
+		};
+		expect(bay(go(two(down(0), flying())))).toEqual(['salvo', 0]);
+		expect(bay(go(two(down(2), flying())))).toEqual(['salvo', 2]);
+		expect(bay(go(two(down(3, 'dumbfire'), flying())))).toEqual(['dumbfire', 3]);
+		// Without the economy there is no store to undercut: a fresh machine is full.
+		expect(bay(go(two({ ...down(0), wallet: null }, flying())))).toEqual(['salvo', 3]);
+	});
+
+	it('a bought beacon goes home as they are lost, from the hand or the street; a found one drops', () => {
+		const holding = (phase: 'carried' | 'dropped', bought: boolean) => {
+			const run = wave(falling(afoot()), 'quiet');
+			const wallet: Wallet = { ...createWallet(), ...(bought ? { beacon: 'held' as const } : {}) };
+			const lying = {
+				id: 0,
+				item: { kind: 'beacon' as const },
+				at: run.foot!.position,
+				yaw: 0,
+				downAt: run.clock
+			};
+			const hand = phase === 'dropped' ? { dropped: [lying], next: 1 } : run.hand!;
+			return two({ ...run, wallet, hand, beacon: { ...run.beacon!, phase } }, flying());
+		};
+		for (const phase of ['carried', 'dropped'] as const) {
+			const after = go(holding(phase, true));
+			expect(mia(after, 'ada')).not.toBeNull();
+			expect(after.beacon!.phase).toBe('shelf');
+			expect(after.hand!.dropped).toEqual([]);
+			expect(after.players['ada']!.wallet!.beacon).toBeUndefined();
+			expect(go(holding(phase, false)).beacon!.phase).toBe('dropped');
+			// Its shop has fallen: there is no shelf to go to, and the store may sell another (#2727).
+			const world = holding(phase, true);
+			const hand = { ...world.hand!, homesDown: [rules.beacon!.site.building] };
+			const gone = go({ ...world, hand });
+			expect(gone.beacon!.phase).toBe('spent');
+			expect(gone.hand!.dropped).toEqual([]);
+			expect(gone.players['ada']!.wallet!.beacon).toBeUndefined();
+		}
+	});
+
+	it('a beacon a teammate has picked up since stays in their hand', () => {
+		const run = wave(falling(afoot()), 'quiet');
+		const ada = { ...run, wallet: { ...createWallet(), beacon: 'held' as const } };
+		const world = two(ada, wave(afoot(), 'quiet'));
+		const ben = seatOf(world, 'ben');
+		const held = withSeat(world, 'ben', { ...ben, beacon: { ...ben.beacon!, phase: 'carried' } });
+		expect(held.players['ben']!.carries).toBe('beacon');
+		const after = go(held);
+		expect(mia(after, 'ada')).not.toBeNull();
+		expect(after.beacon!.phase).toBe('carried');
+		expect(after.players['ben']!.carries).toBe('beacon');
+	});
+});
+
+describe('Ready ends the countdown once everybody has said it (#1688)', () => {
+	const say = (world: World, ids: string[], still?: ReadonlySet<string>) => {
+		const input = (id: string): RunInput => ({ ...hands, ready: () => ids.includes(id) });
+		const inputs = { ada: input('ada'), ben: input('ben') };
+		return stepWorld(world, inputs, rules, still);
+	};
+	const phase = (world: World) => go(world, 2).waves!.phase;
+
+	it('one alone does not; the last one does', () => {
+		const first = say(two(flying(), flying()), ['ada']);
+		expect(first.steps['ada']!.store?.ready).toBe(true);
+		expect(phase(first.world)).toBe('quiet');
+		// Said again, it is no second voice, nor told again.
+		const again = say(first.world, ['ada']);
+		expect(again.steps['ada']!.store).toBeUndefined();
+		expect(phase(again.world)).toBe('quiet');
+		expect(phase(say(first.world, ['ben']).world)).toBe('rumble');
+		expect(phase(say(two(flying(), flying()), ['ada', 'ben']).world)).toBe('rumble');
+	});
+
+	it('it is said for this countdown only', () => {
+		const said = say(two(flying(), flying()), ['ada']).world;
+		const later = waves(said, { index: 1, phaseMs: 0 });
+		expect(phase(say(later, ['ben']).world)).toBe('quiet');
+	});
+
+	it('one who leaves, or whose page is gone, holds nobody up; one still MIA does', () => {
+		const said = say(two(flying(), flying()), ['ada']).world;
+		expect(phase(leaveWorld(said, 'ben', rules))).toBe('rumble');
+		expect(phase(say(two(flying(), flying()), ['ada'], new Set(['ben'])).world)).toBe('rumble');
+		// They are back within seconds, with a store to go to.
+		expect(phase(say(two(flying(), lost(flying(), 0)), ['ada']).world)).toBe('quiet');
+	});
+
+	it('a player alone ends it at once, as ever', () => {
+		expect(phase(say(createWorld(flying(), 'ada'), ['ada']).world)).toBe('rumble');
 	});
 });

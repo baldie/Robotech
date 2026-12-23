@@ -21,6 +21,8 @@ import { carriedHere } from '../hand/hand';
 import type { Vec3 } from '../math';
 import { applyAct, type RunAct } from '../net/acts';
 import {
+	countdownLeft,
+	countedDown,
 	gripLoosed,
 	handsEmptied,
 	letGo,
@@ -111,6 +113,7 @@ export const OWNER = {
 	repair: 'player',
 	spacy: 'player',
 	wallet: 'player',
+	ready: 'player',
 	places: 'player',
 	craft: 'machine',
 	craftBefore: 'machine',
@@ -556,7 +559,22 @@ export function stepWorld(
 		events.push(...stepEvents(id, { ...was, mission, others }, step, rules));
 		next = handsAfter(next, after, id, rules);
 	}
-	return { world: broughtBack(next, rules, still), steps, events };
+	return { world: broughtBack(allReady(next, rules, still), rules, still), steps, events };
+}
+
+/**
+ * `world` with its countdown ended if every player has said Ready in it
+ * (#1688), as one press ends it for a player alone. A `still` one, whose page
+ * is gone, holds nobody up. One who is MIA does: between waves they are back
+ * within seconds, and the store is theirs to use too.
+ */
+function allReady(world: World, rules: RunRules, still: ReadonlySet<PlayerId>): World {
+	const { waves } = world;
+	const here = Object.keys(world.players).filter((id) => !still.has(id));
+	if (!rules.economy || waves?.phase !== 'quiet' || !here.length) return world;
+	if (!here.every((id) => world.players[id]!.ready === waves.index)) return world;
+	if (countdownLeft(seatOf(world, here[0]!), rules) === null) return world;
+	return { ...world, waves: countedDown(waves, rules.economy) };
 }
 
 /**
