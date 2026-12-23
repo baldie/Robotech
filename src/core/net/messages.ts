@@ -8,6 +8,7 @@
  * Worker) and JSON (a WebSocket). #813's input records and core events are
  * these messages.
  */
+import type { CityPlan } from '../city/simCity';
 import type { FootIntent } from '../onfoot';
 import type { InputIntent } from '../input/intent';
 import type { Sight } from '../gun/aim';
@@ -84,8 +85,10 @@ export type ClientMessage =
 	/**
 	 * What the rules are made of (#835 slice 3, core/net/rules): the server
 	 * builds its own rules from it, since rules are code and never cross.
+	 * `plan` (#2768): that city as the page laid it out (core/city/simCity), so
+	 * the player's own server need not again. A hosted one takes no `world`.
 	 */
-	| { readonly kind: 'world'; readonly world: RulesData }
+	| { readonly kind: 'world'; readonly world: RulesData; readonly plan?: CityPlan | undefined }
 	/**
 	 * A new run (core/net/start): the boot, a replay, the arrival's handoff.
 	 * The server builds it itself from the rules it holds.
