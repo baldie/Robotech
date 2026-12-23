@@ -30,6 +30,8 @@ Read this index first. Use one stable ID per causal hypothesis, even when the kn
 | H9-shadow-check-time | same, attempt 2 | 2026-12-22 PR #2621 merged 20:26:21Z (929cad6b) | 1 | active, judge >= 2026-12-23T02:26Z and ~15 merges | first five post-merge jobs green, 2:21 to 3:24; entry 2026-12-22T21:20Z |
 | H7-sonnet-builders | same, recount at 30 Sonnet PRs | 2026-12-22T21:20Z | 0 | settled: keep, watch closed | Sonnet 6/30 = 20.0% vs Opus 7/68 = 10.3%; gap 9.7 pts, under the 15 line |
 | H10-pass-starts-sweep | Merge stage: a cloud reviewer's Pass is only a comment, which starts no sweep, so it waits for the next CI finish; the 5-minute cron really fires every 3 to 8 h | never tried (evidence 2026-12-23T00:20Z) | 0 | queued behind H9 | Pass to `review` status: median about 6 min, max 13 on 30 PRs, unbounded when no CI is running (#2654: 28 min until a manual dispatch) |
+| H9-shadow-check-time | same, attempt 2 | 2026-12-22 PR #2621 judged 2026-12-23T02:28Z | 1 | settled: keep | 34 real `visual shadows` jobs since the merge, 0 failed, median 3:23, max 6:27, against about 20 min before; entry 2026-12-23T02:20Z |
+| H10-pass-starts-sweep | same | not applied; card #2664 | 0 | waiting on David: card #2664 | the reviewer-brief version would act under David's login (the app has no `actions` permission); entry 2026-12-23T02:20Z |
 
 ## Active work
 
@@ -898,3 +900,25 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Liveness: Mach mach-data 00:57Z, Lark lark-data 00:33Z. Bug loop is nightly, last 2026-12-22T12:21Z per the earlier entries. Nothing to flag.
 - Pace: pace.json unchanged (changed_at 2026-12-22T14:20Z, refresh due by 2026-12-23T14:20Z).
 2026-12-23T01:20Z | State | active | H9-shadow-check-time/2 | judge at the first run after 2026-12-23T02:26Z; H10-pass-starts-sweep then H5-claim-liveness queued; H8 watch for first carry; rework watch; record the scheduled-run variables on #2632
+
+2026-12-23T02:20Z | 2026-12-23T02Z (flow:metrics on main 76bf11ab, cutoff 02:19, coverage complete) | 6 h: 20 merges, 17 shipped, 17 builds, 1 failed release (#2643, recovered 2026-12-22T21:43Z), 13 passes / 5 changes (rework 0.28), claim→live p50 1.6 h, p90 3.9 h (n 17); 24 h: 80 merges, 67 shipped, 45 builds, 1 failed release, 53 passes / 11 changes (rework 0.17), claim→live p50 2.3 h, p90 7.4 h (n 67, 0 unknown) | level with the last snapshots | constraint: builder slots, set by the usage pool; no brake, last merge 02:29Z, release gate passed on 2265da46 (its CI was still pending at 02:30Z) | no knob change | next check ~03:17
+2026-12-23T02:28Z | H9-shadow-check-time/2 | judged keep | PR #2621 (929cad6b)
+  - 34 real `visual shadows` jobs on main, PRs and batches since the merge (12 jobs of 9 to 21 s, which had nothing to check, left out): 0 failed, median 3:23, fastest 2:12, slowest 6:27. Prediction was a median of 5 min or less with no timeouts; before it was about 20 min.
+  - Revert condition (a timeout or crash without an uncast mesh) never met. 3 jobs took over 5 min (6:27, 6:21, 5:17), all green. 20 merges since activation.
+2026-12-23T02:30Z | H10-pass-starts-sweep | not applied, card #2664
+  - Third case: #2659 (Pass 02:01Z) and #2660 (Pass 02:06Z) waited until a CI run finished at 02:16Z, about 15 and 10 min. They merged 02:28 and 02:29Z through batch #2663.
+  - Drafted the reviewer-brief change locally. An independent read found that the app has no `actions` permission (`app-token.ts --check`: contents, issues, metadata, pull_requests, statuses), so the start only works because the cloud proxy sends it as David. Nothing was pushed and no PR was opened.
+  - CORRECTION to 2026-12-23T00:20Z and 01:20Z: the two manual sweep starts were logged "as the app". GitHub shows the actor as `baldie` for both (runs 51207381645, 51217470095). They went out under David's login. Told David on card #2664 and through Scout.
+  - RULE until #2664 is answered: do not start a sweep by hand. This replaces the 00:20Z advice to do so. A passed PR waits for the next CI finish.
+  - Card recommends A: an `issue_comment` trigger in `merge-sweep.yml`, applied by Tower. If A or B lands it becomes H10/1, with a prediction of a median of 4 min or less from Pass to `review` status and none over 10 min.
+- Rework watch closed: 6 h rate 0.28 at the decision run, under the 0.3 line (0.12, 0.24, 0.39, 0.30, 0.29, 0.28). From the opening lines of the reviews on #2641, #2646, #2650, #2652, #2653 and #2662, all six said the PR missed part of what its ticket asked. In #2650 and #2662 the new script failed when run the way it would really be used. Lead only, small sample: a brief line asking builders to run a new script once in its real setting. Reopen if the 6 h rate passes 0.3 again.
+- #2632 answered: this scheduled run had `ROBOTECH_BUILDER=tower-cloud` and `GIT_LFS_SKIP_SMUDGE=1` before any export, and the guard hook refused one of its commands (it read a process environment that holds the app key; dropped, not retried another way). So keep exporting `keel-cloud`. Posted on #2632.
+- `ci:fast` took 526 s in this fresh container with no caches (tests were the slow part) and passed, with other work running beside it.
+- #2662 would have cloud sessions write usage lines to keel-data. It has changes requested and a new head b9b40bc9; watch for push races with this ledger if it lands.
+- Open: #2661 (Pass 02:24Z), #2662 (CI running). In progress: #2611, #2634. 0 stuck.
+- H8 watch: no carry in the comments of #2659, #2660, #2661, #2662.
+- Burn: 7d 29% at 01:45Z (usage.json, 35 min old); 12%→29% in 39.5 h = 0.43%/h, projecting to about 79% at the 2026-12-27T21:00Z reset. CAP stays 3.
+- Roundtable: board was still at 208, nothing waited on Keel. Asked Scout to pass on card #2664 (thread a634a57f). Inbox #1883 is closed, no new comments.
+- Liveness: Mach mach-data 00:57Z, Lark lark-data 00:33Z, both under 3 h. Bug loop is nightly, last 2026-12-22T12:21Z per the earlier entries. Check Mach first next run.
+- Pace: pace.json unchanged (changed_at 2026-12-22T14:20Z, refresh due by 2026-12-23T14:20Z).
+2026-12-23T02:30Z | State | none active | slot free; H10-pass-starts-sweep waits on card #2664; H5-claim-liveness is the next candidate; H8 watch for first carry; no manual sweep starts
