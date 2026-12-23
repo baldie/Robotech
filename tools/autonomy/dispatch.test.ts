@@ -1306,6 +1306,31 @@ describe('a red main parks the follow-ups it causes (#1678)', () => {
 		]);
 		expect(render(p)).toContain('#1670 [red-main] Red ci on main: bytes');
 	});
+	it('puts a broken live game ahead of everything, the red-main bug too (#2793)', () => {
+		const live = issue(2000, ['bug', 'critical'], { title: 'Live game broken: blank title' });
+		const p = run(
+			[issue(5, ['bug', 'critical']), redBug, live, issue(80)],
+			[pr(102, 80, { mergeableState: 'dirty' })]
+		);
+		expect([...p.next, ...p.queue].map((i) => [i.tier, i.number])).toEqual([
+			['live-broken', 2000],
+			['red-main', 1670],
+			['follow-up', 102],
+			['critical', 5]
+		]);
+	});
+	it('takes the live-game title only on a trusted bug (#2793)', () => {
+		const title = 'Live game broken: x';
+		const p = run([
+			issue(5, ['bug', 'critical']),
+			issue(6, ['task'], { title }),
+			issue(7, ['bug'], { title, author: 'stranger' })
+		]);
+		expect([...p.next, ...p.queue].map((i) => [i.tier, i.number])).toEqual([
+			['critical', 5],
+			['task', 6]
+		]);
+	});
 	it('reads only red-ci bugs filed by the app as the red-main bug', () => {
 		const forged = { ...redBug, author: 'stranger' };
 		const p = run([forged, issue(70)], [failing(101, 70, [MAIN_TEST])]);

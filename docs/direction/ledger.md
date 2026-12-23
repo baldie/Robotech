@@ -3,8 +3,8 @@
 Last updated 2026-12-08. Keep it short; GitHub is the source of truth for state.
 
 ## David's standing calls (2026-12-08, #256)
-- **Scope moved:** the new biome, transformation, on-foot travel and weapons are all in scope (`CONSTITUTION.md` §4, `CutList.md` "Back in scope").
-- **Ship-and-log** in `colour-lighting`, `silhouettes` and `pacing`: ship the best guess, log it in `Taste.md`, no card unless `blocking`. Cards still go to him for `materials`, `ui`, `audio`.
+- **Scope moved:** the new biome, transformation, on-foot travel and weapons are all in scope (`CONSTITUTION.md` §4, `CutList.md` "Back in scope"). Since 2026-12-23 there is no finish line (#2793).
+- **Ship-and-log** in `colour-lighting`, `silhouettes` and `pacing`: ship the best guess, log it in `Taste.md`, no card unless `blocking`. Cards still go to him for `materials`, `ui`, `audio`. Since 2026-12-23 those three start at the toggle stage, and areas are earned (constitution §2, #2793).
 - **Features ship behind Options toggles**, not URL switches (#255).
 - **He plays every merge; silence means aligned.**
 - **Chrome is allowed** for browser work.

@@ -38,6 +38,8 @@
 //    red `ci` failing just those tests is listed under Skipped as
 //    `red main: waits on #<bug>`: no slot, no follow-up. The red-ci bug goes
 //    first in Next, before follow-ups, in a free slot.
+// 3c. A broken live game (#2793): a trusted `bug` titled `Live game broken: …`
+//    goes ahead of everything, the red-ci bug included, in a free slot.
 // 4. Queue: the rest of the eligible list, same order, positions from 1.
 // 5. Planned, not queued (#1293): closed `idea` cards answered A or C that
 //    were never reopened, closed by a PR or marked overtaken (`npm run status -- <n> overtaken <N>`),
@@ -779,8 +781,10 @@ export function waited(since: string | null, now: Date): string {
 	return d > 0 ? `${d}d ${h}h` : h > 0 ? `${h}h ${m}m` : `${m}m`;
 }
 
-export type Tier = 'red-main' | 'follow-up' | 'review' | 'critical' | 'high' | 'bug' | 'task';
+export type Tier =
+	'live-broken' | 'red-main' | 'follow-up' | 'review' | 'critical' | 'high' | 'bug' | 'task';
 const TIERS: readonly Tier[] = [
+	'live-broken',
 	'red-main',
 	'follow-up',
 	'review',
@@ -792,12 +796,17 @@ const TIERS: readonly Tier[] = [
 
 export function tierOf(
 	labels: string[]
-): Exclude<Tier, 'red-main' | 'follow-up' | 'review'> | null {
+): Exclude<Tier, 'live-broken' | 'red-main' | 'follow-up' | 'review'> | null {
 	if (labels.includes('critical')) return 'critical';
 	if (labels.includes('high')) return 'high';
 	if (labels.includes('bug')) return labels.includes('low-priority') ? 'task' : 'bug';
 	if (labels.includes('task')) return 'task';
 	return null;
+}
+
+/** A bug saying a release broke the live game (#2793, docs/deploy.md): Tower titles it so. */
+export function liveBroken(issue: Pick<Issue, 'labels' | 'title'>): boolean {
+	return issue.labels.includes('bug') && /^live game broken:/i.test(issue.title);
 }
 
 export interface Slot {
@@ -999,7 +1008,11 @@ export function plan(input: {
 	const fresh: Item[] = [];
 	for (const i of input.issues) {
 		const base = tierOf(i.labels);
-		const tier = base !== null && redBugNumbers.has(i.number) ? 'red-main' : base;
+		const tier = liveBroken(i)
+			? 'live-broken'
+			: base !== null && redBugNumbers.has(i.number)
+				? 'red-main'
+				: base;
 		const reason = !TRUSTED_AUTHORS.includes(i.author)
 			? `opened by ${i.author}`
 			: i.labels.includes('autonomy-control')
@@ -1061,14 +1074,15 @@ export function plan(input: {
 		}
 		return taken;
 	};
-	// The red-main bug first (#1678), in a free slot: nothing merges until it is fixed.
-	const redFirst = fresh.filter((i) => i.tier === 'red-main');
-	const redTaken = take(redFirst, free);
+	// A broken live game first (#2793), then the red-main bug (#1678: nothing
+	// merges until it is fixed), in free slots. `fresh` is already in that order.
+	const isUrgent = (i: Item) => i.tier === 'live-broken' || i.tier === 'red-main';
+	const urgentTaken = take(fresh.filter(isUrgent), free);
 	take(followUps, followRoom);
 	take(reviews, reviewFree);
 	take(
-		fresh.filter((i) => i.tier !== 'red-main'),
-		Math.max(0, free - redTaken)
+		fresh.filter((i) => !isUrgent(i)),
+		Math.max(0, free - urgentTaken)
 	);
 	const queue = queued.map((item, k) => ({
 		...item,
