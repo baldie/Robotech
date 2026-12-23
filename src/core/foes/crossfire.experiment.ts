@@ -2,7 +2,7 @@ import { toggle } from '../experimentEntry';
 
 // `?crossfire=on` (core/foes/crossfire pickCrossfire): `sim`. A foe's pulse rounds
 // hurt another foe standing in their way (#2742).
-export const order = 233;
+export const order = 234;
 
 export default toggle({
 	param: 'crossfire',
