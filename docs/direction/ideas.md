@@ -1,6 +1,6 @@
 # Lark's ideas
 
-**Hit rate:** 24 kept of 37 decided or acted on (65%); 28 of 37 accepted (A, or built and kept, 76%); 9 vetoed; 2 accepted then removed (#496 with its prop, #2140's steam in #2268); 2 prototyped behind toggles (#2404, #2406). Plus 5 proposed on 2026-12-22, not yet decided. Recompute each run.
+**Hit rate:** 27 kept of 42 decided or acted on (64%); 31 of 42 accepted (A or C, or built and kept, 74%); 11 vetoed; 2 accepted then removed (#496 with its prop, #2140's steam in #2268); 1 prototyped behind a toggle (#2404); 1 accepted and held (#2582). Plus 4 proposed on 2026-12-23, not yet decided. Recompute each run.
 
 Status: proposed / prototyped (behind a toggle) / kept (default) / vetoed (closed by David; quote his reason) / removed (accepted, later taken out) / ignored.
 
@@ -12,9 +12,10 @@ Status: proposed / prototyped (behind a toggle) / kept (default) / vetoed (close
 - 2026-12-19, theme: **the first 60 seconds**. #2140 to #2144.
 - 2026-12-20, theme: **sound**. #2225 to #2228. All four A, built the same day (#2232 to #2235).
 - 2026-12-21, theme: **the city**. #2403 to #2406. Three A, one B, answered within 90 minutes.
-- 2026-12-22, theme: **canon moments**. #2582 to #2586. Next run rotates to **one wild card that breaks a rule**.
+- 2026-12-22, theme: **canon moments**. #2582 to #2586. Two A, one C, two B, answered within two hours.
+- 2026-12-23, theme: **wild cards, each breaking a rule**. #2740 to #2743. Next run rotates to **the first 60 seconds**.
 
-**What the outcomes say:** The city run (2026-12-21) went 3 for 4: the car hop, window wake and signals landed, and the bent trees and grass (#2405) did not, with no reason given. The sound run (2026-12-20) went 4 for 4, and three are already standard: world sounds caused by the player's own action land. #2140's steam was removed because it read as smoke from the Veritech, so an effect near the player's mech must never look like damage to it. David keeps juice and environmental reactions the world performs on its own (speed lines, slipstream, glint, target acquire, barrier, ship hits, muffle, car alarm, billboard, transformer blackout, swinging lanterns, break-room TVs, falling AC units, shaking shelves, White Dragon interior). He dropped both narrative audio ideas (radio voice #264, siren #269), the one thing that moved in the opening seconds unasked across the flight path (#262), and loose micro-prop clutter (#1054 runaway wheel, #1057 vending cans, #1058 domino bikes, #1062 wild-card fireworks). So: more physical/sensory world reactions anchored to the player's action, less voice/announcement and less loose prop scatter.
+**What the outcomes say:** The canon run (2026-12-22) went 3 for 5: the physical one (air rush) and the two about how a machine or foe behaves landed, though he changed the head look so it follows his own cursor, not a mind of its own. The two that retell a story from the show (Max's high score, Miriya's escape) were dropped, with no reason given. The city run (2026-12-21) went 3 for 4: the car hop, window wake and signals landed, and the bent trees and grass (#2405) did not, with no reason given. The sound run (2026-12-20) went 4 for 4, and three are already standard: world sounds caused by the player's own action land. #2140's steam was removed because it read as smoke from the Veritech, so an effect near the player's mech must never look like damage to it. David keeps juice and environmental reactions the world performs on its own (speed lines, slipstream, glint, target acquire, barrier, ship hits, muffle, car alarm, billboard, transformer blackout, swinging lanterns, break-room TVs, falling AC units, shaking shelves, White Dragon interior). He dropped both narrative audio ideas (radio voice #264, siren #269), the one thing that moved in the opening seconds unasked across the flight path (#262), and loose micro-prop clutter (#1054 runaway wheel, #1057 vending cans, #1058 domino bikes, #1062 wild-card fireworks). So: more physical/sensory world reactions anchored to the player's action, less voice/announcement and less loose prop scatter.
 
 | Issue | Date | Category | Idea | Status | David's reason |
 |---|---|---|---|---|---|
@@ -54,11 +55,15 @@ Status: proposed / prototyped (behind a toggle) / kept (default) / vetoed (close
 | #2403 | 2026-12-21 | pacing | Low full-boost pass down a street blows out the windows behind you in a rippling wake (top 3) | kept (standard since #2476) | "keep boost wake" |
 | #2404 | 2026-12-21 | pacing | Each Battloid footfall makes nearby parked cars hop on their springs (top 3) | prototyped (A; #2451, behind Car hop) | "this should be true for any mecha footsteps not just battloid" |
 | #2405 | 2026-12-21 | silhouettes | Hovering low in Guardian bows park trees and flattens grass under the leg thrusters (top 3) | vetoed (B) | |
-| #2406 | 2026-12-21 | colour-lighting | Traffic signals still cycle for empty streets, blink amber when felled, die in a blackout | prototyped (A; #2455, behind Signals still running) | |
-| #2582 | 2026-12-22 | pacing | Battle pod spots a Minmei doll in a window, squats and stares, forgetting you (top 3) | proposed | |
-| #2583 | 2026-12-22 | pacing | Raid blast: the city's air rushes out through the hole until the shutter slams (top 3) | proposed | |
-| #2584 | 2026-12-22 | silhouettes | Your Battloid's head turns to look at the Zentraedi it hears (top 3) | proposed | |
-| #2585 | 2026-12-22 | colour-lighting | GAMES shop's arcade machines still playing, MAX top of the high scores | proposed | |
-| #2586 | 2026-12-22 | pacing | Miriya beaten does not die: she breaks off smoking and escapes through the hull | proposed | |
+| #2406 | 2026-12-21 | colour-lighting | Traffic signals still cycle for empty streets, blink amber when felled, die in a blackout | kept (standard since #2669) | |
+| #2582 | 2026-12-22 | pacing | Battle pod spots a Minmei doll in a window, squats and stares, forgetting you (top 3) | accepted (A; held behind the Regult AI card #2499) | |
+| #2583 | 2026-12-22 | pacing | Raid blast: the city's air rushes out through the hole until the shutter slams (top 3) | kept (standard since #2669) | "air rushing through raid holes" |
+| #2584 | 2026-12-22 | silhouettes | Your Battloid's head turns to look at the Zentraedi it hears (top 3) | kept (C, built in #2603, standard since #2669) | "The battloid head should follow the players cursor" |
+| #2585 | 2026-12-22 | colour-lighting | GAMES shop's arcade machines still playing, MAX top of the high scores | vetoed (B) | |
+| #2586 | 2026-12-22 | pacing | Miriya beaten does not die: she breaks off smoking and escapes through the hull | vetoed (B) | |
+| #2740 | 2026-12-23 | pacing | A hit on the SDF-1 makes the gravity hiccup: parked cars float, hang, then crash down (top 3) | proposed | |
+| #2741 | 2026-12-23 | audio | The Heavy Rocket flashes in dead silence, then the boom hits (top 3) | proposed | |
+| #2742 | 2026-12-23 | pacing | Zentraedi crossfire: their shots hurt each other (top 3) | proposed | |
+| #2743 | 2026-12-23 | colour-lighting | Bring a building down and the hold's fire sprinklers rain on the wreck | proposed | |
 
-Ranking summaries: 2026-12-08 https://github.com/baldie/Robotech/issues/43#issuecomment-7525335270 ; 2026-12-12 https://github.com/baldie/Robotech/issues/43#issuecomment-7658566842 ; 2026-12-19 https://github.com/baldie/Robotech/issues/43#issuecomment-7868996768 ; 2026-12-20 https://github.com/baldie/Robotech/issues/43#issuecomment-7888850310 ; 2026-12-21 https://github.com/baldie/Robotech/issues/43#issuecomment-7915702830 , Roundtable report 4f923cf9
+Ranking summaries: 2026-12-08 https://github.com/baldie/Robotech/issues/43#issuecomment-7525335270 ; 2026-12-12 https://github.com/baldie/Robotech/issues/43#issuecomment-7658566842 ; 2026-12-19 https://github.com/baldie/Robotech/issues/43#issuecomment-7868996768 ; 2026-12-20 https://github.com/baldie/Robotech/issues/43#issuecomment-7888850310 ; 2026-12-21 https://github.com/baldie/Robotech/issues/43#issuecomment-7915702830 , Roundtable report 4f923cf9 ; 2026-12-23 Roundtable report d3edabc5
