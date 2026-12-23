@@ -344,24 +344,31 @@ export function groundTilt(
 	};
 }
 
+/** Level, on its own floor: how a car with no tilt stands. */
+const LEVEL: CarTilt = { pitch: 0, roll: 0, lift: 0 };
+
 /**
- * The tilt one fixed step on (#2331): toward `want` at TILT_RATE. On the
- * ground both steps, the body's height eases where it stands in the world, so
- * the car's `y` climbing a kerb (by its middle) never jolts it; off the ground,
- * its lift eases over its own `y`.
+ * The tilt one fixed step on (#2331): toward `want` at TILT_RATE. With its
+ * wheels on the ground, the body's height eases where it stands in the world, so
+ * the car's `y` climbing a kerb (by its middle), or hopping down a ramp's stairs
+ * (#2676), never jolts it: `rise` is that `y`'s change this step, null in a fall
+ * from higher than a kerb, when its lift eases over its own `y`. `run` is how far (m) it went along
+ * its nose: on a slope the body goes up or down with it, never trailing behind.
  */
 export function tiltStep(
 	was: CarTilt | undefined,
 	want: CarTilt,
 	rise: number | null,
-	dt: number
+	dt: number,
+	run = 0
 ): CarTilt {
-	const from = was ?? { pitch: 0, roll: 0, lift: 0 };
+	const from = was ?? LEVEL;
 	const ease = 1 - Math.exp(-TILT_RATE * dt);
 	const settle = (v: number) => (Math.abs(v) < 1e-5 ? 0 : v);
-	const lift = rise === null ? from.lift : from.lift - rise;
+	const pitch = from.pitch + (want.pitch - from.pitch) * ease;
+	const lift = rise === null ? from.lift : from.lift - rise - Math.tan(pitch) * run;
 	return {
-		pitch: settle(from.pitch + (want.pitch - from.pitch) * ease),
+		pitch: settle(pitch),
 		roll: settle(from.roll + (want.roll - from.roll) * ease),
 		lift: settle(lift + (want.lift - lift) * ease)
 	};
@@ -627,6 +634,31 @@ export function bodyTilt(
 		lift:
 			(car.tilt?.lift ?? 0) +
 			(size.hw * Math.abs(Math.sin(car.roll)) + size.hd * Math.abs(Math.sin(car.pitch))) / 2
+	};
+}
+
+/**
+ * The driven car as its body is drawn between two steps (#2676), `alpha` of the
+ * way from `before`: the ground's tilt and the springs' lean eased as its place
+ * is (onfoot/lerp `lerpPilot`). Up a ramp the car's `y` climbs a stair at a time
+ * and its lift takes each stair back off, so easing one alone shakes the car.
+ * Just got into, it stands as it is.
+ */
+export function bodyBetween(before: Drive | null | undefined, after: Drive, alpha: number): Drive {
+	if (!before || before.id !== after.id) return after;
+	const a = clamp(alpha, 0, 1);
+	const mix = (p: number, q: number) => p + (q - p) * a;
+	const was = before.tilt ?? LEVEL,
+		now = after.tilt ?? LEVEL;
+	return {
+		...after,
+		roll: mix(before.roll, after.roll),
+		pitch: mix(before.pitch, after.pitch),
+		tilt: {
+			pitch: mix(was.pitch, now.pitch),
+			roll: mix(was.roll, now.roll),
+			lift: mix(was.lift, now.lift)
+		}
 	};
 }
 
@@ -1135,7 +1167,10 @@ export function stepDrive(
 		car,
 		t.kerb
 	);
-	const tilt = tiltStep(d.tilt, under, vy === 0 && d.vy === 0 ? y - d.y : null, dt);
+	// Its middle off the ground for a stair or a kerb, its wheels are not (#2676).
+	const ridden = Number.isFinite(ground) && y - ground <= t.kerb;
+	const run = (x - d.x) * Math.sin(heading) + (z - d.z) * Math.cos(heading);
+	const tilt = tiltStep(d.tilt, under, ridden ? y - d.y : null, dt, run);
 	const died = !d.dead && health <= 0;
 	const drive: Drive = {
 		...d,

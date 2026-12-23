@@ -74,7 +74,8 @@ const keyOf = (b: Box) =>
 
 /**
  * The city's boxes without the flights' steps (#992): the pilot stands on
- * each flight's walk surface instead, up to the top step, which it keeps. The buildings' parts lead and are kept
+ * each flight's walk surface instead, up to the top step, which it keeps
+ * (but for a smooth one's, whose slope runs on to its end, #2676). The buildings' parts lead and are kept
  * whatever they are, so their indices stay the shells'.
  */
 export function withoutSteps(
@@ -85,7 +86,9 @@ export function withoutSteps(
 	// All but the top step: level with the head, it is the floor past it, on to the end.
 	const steps = new Set(
 		flights.flatMap((f) =>
-			f.steps.filter((b) => b.center.y + b.half.y < f.flight.y1 - 1e-6).map(keyOf)
+			f.steps
+				.filter((b) => f.flight.smooth || b.center.y + b.half.y < f.flight.y1 - 1e-6)
+				.map(keyOf)
 		)
 	);
 	if (steps.size === 0) return [...cityBoxes];

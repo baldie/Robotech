@@ -282,7 +282,7 @@ export function cityFlights(layout: CityLayout): CityFlight[] {
 	const out: CityFlight[] = [];
 	for (const r of levelsOf(layout).ramps) {
 		const s = steps(r);
-		out.push({ flight: flightIn(r, r.high, r.y0, r.y1, s.length), steps: s });
+		out.push({ flight: flightIn(r, r.high, r.y0, r.y1, s.length, r.kind === 'road'), steps: s });
 	}
 	const tram = levelsOf(layout).tram;
 	for (const s of tram?.stations ?? []) {
@@ -310,7 +310,7 @@ export function cityFlights(layout: CityLayout): CityFlight[] {
 		for (const m of t.mouths) {
 			const s = rampSteps(t, m);
 			const plan = { x0: m.x0, x1: m.x1, z0: t.z0, z1: t.z1 };
-			out.push({ flight: flightIn(plan, m.high, t.road, 0, s.length), steps: s });
+			out.push({ flight: flightIn(plan, m.high, t.road, 0, s.length, true), steps: s });
 		}
 	for (const { bunker } of bunkersOf(layout)) out.push({ flight: bunker.flight, steps: [] });
 	// Each passage's well down to its hangar (#1773): drawn with the passage, boxed by nothing else.
