@@ -21,6 +21,8 @@ export const data = cityRulesData(SEARCH, { seed: 5, lowPower: false, arrival: t
 export const sim = citySim(SEARCH, 5, { lowPower: false, graze: data.graze });
 export const fresh = (): RunRules =>
 	buildCityRules(cityRulesData(SEARCH, { seed: 5, lowPower: false, arrival: true }), code, { sim });
+/** `fresh`, in a city built apart: what the same run is played in a second time. */
+export const freshCity = (): RunRules => buildCityRules(data, code);
 export const rules = fresh();
 
 /** The recorded input: hands off, the same every step. */

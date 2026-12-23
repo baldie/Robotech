@@ -25,7 +25,7 @@ import { podTicks } from '../economy/economy';
 import { gunBar, METERS } from '../meters/meters';
 import { driveCues } from '../audio/drive';
 import { SHOT_HOLES_MAX, shotHoles } from '../waves/raid';
-import { code, SEARCH, fresh, rules, still } from './shotStages.checks';
+import { code, SEARCH, fresh, freshCity, rules, still } from './shotStages.checks';
 
 describe('the shot stages (#1315)', () => {
 	it('reads ?shotfoes= as 1 to 6, else none', () => {
@@ -262,7 +262,7 @@ describe('?shotholes= (#1398): raid holes already blasted, for a shot of the spa
 		};
 		expect(isRunStart(start)).toBe(true);
 		const a = startRun(fresh(), start);
-		const b = startRun(fresh(), start);
+		const b = startRun(freshCity(), start);
 		expect(a.raid?.holes).toHaveLength(2);
 		expect(a.raid?.scene ?? null).toBeNull();
 		expect(a.raid?.holes).toEqual(b.raid?.holes);

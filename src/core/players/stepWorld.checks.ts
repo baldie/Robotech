@@ -17,6 +17,8 @@ export const dataOf = (arrival: boolean, search = '') =>
 export const sim = citySim('?cityseed=5', 5, { lowPower: false, graze: dataOf(true).graze });
 export const city = (arrival: boolean, search = '') =>
 	buildCityRules(dataOf(arrival, search), code, { sim });
+/** Rules on a city built apart: its street, ruins and glass are no other rules' (a replay's). */
+export const ownCity = () => buildCityRules(dataOf(true), code);
 export const rules = city(true);
 /** The same city with nobody in it to fight. */
 export const calm = city(false);

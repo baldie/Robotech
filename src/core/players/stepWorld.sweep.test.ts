@@ -8,7 +8,7 @@ import { type StartStage } from '../net/start';
 import * as onFoot from '../onfoot';
 import { stepRun, type RunRules } from '../run';
 import { fingerprint } from '../world/fingerprint';
-import { afoot, city, rules, start, two, walking } from './stepWorld.checks';
+import { afoot, ownCity, rules, start, two, walking } from './stepWorld.checks';
 import { createWorld, seatOf, SOLO, stepWorld } from './world';
 
 describe('record and replay (#2429, #835 slice 4 for any number of players)', () => {
@@ -51,7 +51,7 @@ describe('record and replay (#2429, #835 slice 4 for any number of players)', ()
 	it("a session of two players' records, sent as text, replays to the same world", () => {
 		const records = session(120);
 		const first = played(records, rules);
-		const again = played(JSON.parse(JSON.stringify(records)) as typeof records, city(true));
+		const again = played(JSON.parse(JSON.stringify(records)) as typeof records, ownCity());
 		expect(first.clock).toBeCloseTo(start(rules).clock + 120 * STEP_MS, 6);
 		expect(fingerprint(again)).toBe(fingerprint(first));
 		// Not one that stood still: the same records but for one press end elsewhere.

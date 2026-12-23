@@ -1,10 +1,15 @@
-// The slower cases of levels.test.ts, moved out of the edit loop (#2713).
+// Every check of levels.test.ts on sixteen cities, and its slowest case (#2713).
 import { describe, expect, it } from 'vitest';
 import { cityLayout } from './layout';
-import { CLEARANCE, levelsOf } from './levels';
-import { SEEDS, cities } from './levels.checks';
+import { CLEARANCE, levelsOf, macrossCity } from './levels';
+import { levelsChecks } from './levels.checks';
+
+const SEEDS = Array.from({ length: 16 }, (_, i) => i);
+const cities = SEEDS.map((seed) => macrossCity(seed));
 
 describe('macrossCity with levels (#297)', () => {
+	levelsChecks(cities);
+
 	it('spans more streets than the flat city, every footbridge at #243’s clearance', () => {
 		let more = 0;
 		for (const c of cities) {

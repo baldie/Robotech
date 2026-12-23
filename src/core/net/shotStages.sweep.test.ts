@@ -4,7 +4,7 @@ import { liftNow, useOffer } from '../run';
 import { buildCityRules } from './cityRules';
 import { cityRulesData } from '.';
 import { isRunStart, shotCarSide, startRun } from './start';
-import { code, fresh, volleyRun } from './shotStages.checks';
+import { code, fresh, freshCity, volleyRun } from './shotStages.checks';
 
 describe('the shot stages (#1315)', () => {
 	it('steps to the volley on the marked: stepRun marks the pods and fires on them, the same run twice', () => {
@@ -13,7 +13,7 @@ describe('the shot stages (#1315)', () => {
 		expect(a[1]!.beacon?.marked.length).toBe(3);
 		const fired = a.find((r) => (r.beacon?.strike?.rounds.length ?? 0) > 0);
 		expect(fired).toBeDefined();
-		const b = volleyRun(fresh());
+		const b = volleyRun(freshCity());
 		expect(JSON.stringify(b[b.length - 1])).toBe(JSON.stringify(a[a.length - 1]));
 	});
 });
