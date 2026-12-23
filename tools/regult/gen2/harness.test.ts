@@ -5,7 +5,7 @@ import { constantGen2 } from '../../../src/core/guide/regultGen2';
 import { stepRoam, type Quarry } from '../../../src/core/guide/roam';
 import type { Lead } from '../../../src/core/guide/lead';
 import type { Policy } from '../../../src/core/guide/regultLab';
-import { encounters } from './harness';
+import { ambushReport, encounters, type EvalRow } from './harness';
 
 /** One Macross City witnessed entry (#2133): the pod sees the pilot go in. */
 function witness() {
@@ -67,5 +67,20 @@ describe('Regult Gen 2 encounter harness (#2133)', () => {
 		const gone = run(entered, lab('search'), away, 2000);
 		expect(gone.roam).toEqual(stay.roam);
 		expect(gone.position).toEqual(stay.position);
+	});
+});
+
+describe('the ambush table (#2763)', () => {
+	it('counts landed, seen first and never near, after a witnessed entry only', () => {
+		const row = (family: 'W' | 'O', variant: string, out: Partial<EvalRow['out']>) =>
+			({ controller: 'gen2', family, variant, out: { closestM: -1, ...out } }) as EvalRow;
+		const text = ambushReport([
+			row('W', 'ambush2', { ambushed: true, closestM: 20 }),
+			row('W', 'ambush8', { reacq: true, closestM: 30 }),
+			row('W', 'ambush8', { closestM: 60 }),
+			row('W', 'slip2', { reacq: true }),
+			row('O', 'ambush2', { ambushed: true, closestM: 5 })
+		]);
+		expect(text.split('\n').at(-1)).toBe('| gen2 | 3 | 1 | 1 | 1 | 30 |');
 	});
 });
