@@ -17,6 +17,7 @@ import {
 	footOf,
 	footworkEnabled,
 	freeHalf,
+	keepShot,
 	markOf,
 	stepFooting,
 	type FootInput
@@ -196,6 +197,30 @@ describe('footwork (#1150): a foe backs up and side-steps at its stand-off', () 
 		it('a street with no free width has no side-step', () => {
 			expect(freeHalf(2 * KERB - 4)).toBe(0);
 			expect(stepFooting(createFooting(), { ...base, half: 0 }).lat).toBe(0);
+		});
+	});
+
+	describe('keepShot: a foe owed a burst keeps its line (#2671)', () => {
+		const at = { x: 0, z: 0 };
+		const back = { x: 9, z: 0 };
+		/** In the open west of `x`, behind a corner east of it. */
+		const edge = (x: number) => (p: { x: number }) => p.x < x;
+		it('backs up while the line holds, and stands at the last place it does', () => {
+			expect(keepShot(at, back, ROAM.accel, edge(10))).toEqual(back);
+			expect(keepShot(at, back, ROAM.accel, edge(2))).toEqual({ x: 0, z: 0 });
+		});
+		it('steps the other way for a line it does not have, only if that opens one', () => {
+			expect(keepShot(at, back, ROAM.accel, edge(-3))).toEqual({ x: -9, z: -0 });
+			expect(keepShot(at, back, ROAM.accel, edge(-50))).toEqual(back);
+		});
+		it('goes on through a blocked place when the line opens ahead', () => {
+			expect(keepShot(at, back, ROAM.accel, (p) => p.x > 1)).toEqual(back);
+		});
+		it('asks nothing of a foe that stands', () => {
+			const clear = () => {
+				throw new Error('asked');
+			};
+			expect(keepShot(at, at, ROAM.accel, clear)).toEqual(at);
 		});
 	});
 
