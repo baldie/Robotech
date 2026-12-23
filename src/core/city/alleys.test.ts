@@ -31,8 +31,12 @@ import { ITEM_SIZES } from './kits';
 // Alleys and building backs (#1216): a seeded sample here, every seed on both
 // tiers in alleys.sweep.test.ts.
 describe('the alleys and building backs (#1216)', () => {
+	const layout = macrossCity(7);
+	const free = alleys(layout, [], { lowPower: false });
+	const three = alleyCity(3, false);
+
 	it('dress the backs of city 3, clear of doors, glass, streets and stairs, each on its floor', () => {
-		const c = alleyCity(3, false);
+		const c = three;
 		expect([
 			...kinds(c),
 			...doors(c),
@@ -58,19 +62,13 @@ describe('the alleys and building backs (#1216)', () => {
 		expect(c.pieces.filter((p) => p.item === 'alleyprops/dumpster').length).toBeGreaterThan(5);
 	}, 60_000);
 
-	it('hang no meter or junction box over a painted window, wherever its group slid (#1708)', () => {
-		// Seed 1 hung four over windows when a group slid back along its wall.
-		expect(windowsClear(alleyCity(1, false))).toEqual([]);
-	}, 60_000);
-
+	// Seed 1, which hung four boxes over painted windows (#1708), and every other seed's budget: the sweep.
 	it('add no more than the budget to any frame at street height', () => {
-		const c = alleyCity(11, false);
-		expect(worstAdded(c, 30).triangles).toBeLessThan(ALLEY_FRAME);
+		expect(worstAdded(three, 30).triangles).toBeLessThan(ALLEY_FRAME);
 	}, 60_000);
 
 	it('are the same for the same seed, on their own stream', () => {
-		const layout = macrossCity(7);
-		const a = alleyPlacements(alleys(layout, [], { lowPower: false }));
+		const a = alleyPlacements(free);
 		const b = alleyPlacements(alleys(layout, [], { lowPower: false }));
 		expect(a.length).toBeGreaterThan(200);
 		expect(b).toEqual(a);
@@ -79,8 +77,6 @@ describe('the alleys and building backs (#1216)', () => {
 	}, 60_000);
 
 	it('leave out a piece that would stand in something, never the wall around it', () => {
-		const layout = macrossCity(7);
-		const free = alleys(layout, [], { lowPower: false });
 		const a = free.find((x) => x.pieces.length >= 2)!;
 		const p = a.pieces.find((q) => STAIN_ITEMS.includes(q.item)) ?? a.pieces[0]!;
 		const blocked = [box({ x: p.x, y: p.y + 0.3, z: p.z }, { x: 0.05, y: 0.3, z: 0.05 })];
@@ -92,8 +88,7 @@ describe('the alleys and building backs (#1216)', () => {
 	}, 60_000);
 
 	it('keep each wall under its cap; draw near the eye only, no coarse copies; the stains flat', () => {
-		const layout = macrossCity(7);
-		for (const a of alleys(layout, [], { lowPower: false }))
+		for (const a of free)
 			expect(
 				alleyTriangles(a.pieces.filter((p) => !PIPE_PIECES.includes(p.item)))
 			).toBeLessThanOrEqual(ALLEYS.triangles);

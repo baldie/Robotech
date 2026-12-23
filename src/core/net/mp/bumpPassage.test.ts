@@ -4,8 +4,7 @@
  * pilots on the same depot's stairs never push each other.
  */
 import { describe, expect, it } from 'vitest';
-import { defaultGrazeTuning } from '../../collision/graze';
-import { citySim } from '../../city/simCity';
+import { cityLayout } from '../../city/simCity';
 import { spacyGroundsOf } from './bump';
 
 describe('the bump in the passage (#1773)', () => {
@@ -16,10 +15,7 @@ describe('the bump in the passage (#1773)', () => {
 			const bad: string[] = [];
 			let seen = 0;
 			for (const seed of [1, 5, 6, 9, 10]) {
-				const { layout } = citySim(`?cityseed=${seed}`, seed, {
-					lowPower: false,
-					graze: defaultGrazeTuning
-				});
+				const layout = cityLayout(`?cityseed=${seed}`, seed);
 				const weight = spacyGroundsOf(layout);
 				for (const h of layout.spacyHangars ?? [])
 					for (const v of h.passage?.air ?? [])

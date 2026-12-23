@@ -12,17 +12,27 @@ import { LAYER } from '../world/layers';
 import { landingGround, RAID } from './raid';
 import { WAVES } from './waves';
 
+/** A city's occluders, city 1 built once for both its tests (#2713). */
+const built = new Map<number, ReturnType<typeof build>>();
+const build = (seed: number) =>
+	citySim('', seed, { lowPower: false, graze: defaultGrazeTuning }).roam.occluders;
+function occludersOf(seed: number) {
+	const o = built.get(seed) ?? build(seed);
+	built.set(seed, o);
+	return o;
+}
+
 const top = WAVES.settle + RAID.headroom;
 
 describe('raid touchdown and the tram beam (#2060)', () => {
 	it('the spot between the two beams in city 1 is no place to land', () => {
-		const o = citySim('', 1, { lowPower: false, graze: defaultGrazeTuning }).roam.occluders;
+		const o = occludersOf(1);
 		expect(landingGround(o, 104, -442, top)).toBeNull();
 	});
 
 	for (const seed of [1, 2, 3]) {
 		it(`no spot on a wide raised beam is landable, city ${seed}`, () => {
-			const o = citySim('', seed, { lowPower: false, graze: defaultGrazeTuning }).roam.occluders;
+			const o = occludersOf(seed);
 			const beams = o.wide
 				.map((k) => o.world.boxes[k]!)
 				.filter(

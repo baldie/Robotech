@@ -12,6 +12,7 @@ import { startCard } from '../biomeCard/card';
 import { RUIN } from '../city/ruin';
 import type { Ruined } from '../city/ruinSim';
 import { NO_TEARS } from '../city/reliefRuin';
+import { citySim } from '../city/simCity';
 import type { MovedCar } from '../drive';
 import { stepGuardian } from '../guardian/guardian';
 import { gunAim } from '../guardian/view';
@@ -46,11 +47,12 @@ import {
 } from './world';
 
 const code: GuardianCode = { core: { stepGuardian }, view: { gunAim }, foot: onFoot };
+const dataOf = (arrival: boolean, search = '') =>
+	cityRulesData(`?cityseed=5${search}`, { seed: 5, lowPower: false, arrival });
+/** The one city every set of rules here stands in: neither switch lays it out differently (#2713). */
+const sim = citySim('?cityseed=5', 5, { lowPower: false, graze: dataOf(true).graze });
 const city = (arrival: boolean, search = '') =>
-	buildCityRules(
-		cityRulesData(`?cityseed=5${search}`, { seed: 5, lowPower: false, arrival }),
-		code
-	);
+	buildCityRules(dataOf(arrival, search), code, { sim });
 const rules = city(true);
 /** The same city with nobody in it to fight. */
 const calm = city(false);
