@@ -27,7 +27,7 @@
 | Shadows are the Options > Graphics switch that saves most on the phone profile (#2445) | 1 | closed on emulated phone: shadows off `-17.4%` / `-14.7%`; fog, glints, outlines, wear, lights not separable from noise | E15 |
 | Air rushing out of raid holes (`?airrush=on`, #2609) slows the raid cutscene on a phone | 1 | closed on emulated phone: +1 draw, time within noise in 3 loads; desktop and real phone untimed | E16 |
 | Trend p95 of about 5.9 s at `a6a398b4` and `c7c9866e` is City air's default (#2497) | 0 | closed: slow runner group, same level on 2026-12-21; the +1 draw is City air's pass | E16 |
-| `InstanceSet.updateFixed` builds every city placement's matrix before the reach test, a 13-16 ms burst (cloud CPU) on 1 desktop frame in 5 in flight → distance first | 1 | open, passes its rule (PR #2657, #2655): burst median `-42%` / `-51%` | E17 |
+| `InstanceSet.updateFixed` builds every city placement's matrix before the reach test, a 13-16 ms burst (cloud CPU) on 1 desktop frame in 5 in flight → distance first | 1 | kept (PR #2657, #2655): burst median `-42%` / `-51%` | E17 |
 | Trend draws `288→297` at `7d9ef959` is a culling leak | 0 | closed: #2625's longer light casts more, plus lamp pools; mean +5 | E17 |
 
 ## Experiments
@@ -422,3 +422,8 @@
 
 - Reviewed through `7d9ef959`. p95 flags at `ae267640` and `be1dc984` are the slow runner group (E16).
 - **Draws `288 -> 297`** at `7d9ef959` (range `824b0771..7d9ef959`): #2625's looks as standard, intended. Route replay with GPU draws skipped: mean `274.4 -> 279.5`, about +4 casters in the City shadow maps under the longer light and +1 lamp pools; the median (`289 -> 298`) overstates it because maps draw every other frame. Reference draws moved to 297.
+
+### E17 update — kept, merged
+
+- PR #2657 merged as `1e6e866c` (2026-12-23T00:57:15Z); every `ci` and `visual` check green with no baseline change, so the other city views are covered.
+- **Still open:** whole-frame gain on David's PC and phone, unmeasured; the rest of the burst (posers and hiders asked for every placement, twice).
