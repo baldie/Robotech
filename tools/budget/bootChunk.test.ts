@@ -2,8 +2,11 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { buildInfo } from '../../src/core/build/builds';
+import { bakedBuild } from '../build-info-plugin';
 import { bootChunkGuard } from './boot-chunk-plugin';
 import {
+	BAKED_BUILD,
 	BOOT_ROOTS,
 	bootChunks,
 	isMultiplayer,
@@ -226,5 +229,63 @@ describe('the boot-chunk guard: no multiplayer code in the first load (#1559, sp
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
+	});
+
+	describe('the baked build info is not counted (#2784)', () => {
+		const info = (title: string) =>
+			buildInfo(
+				[
+					{
+						commit: 'abc1234',
+						time: '2026-12-23T20:00:00+00:00',
+						subject: 'Merge pull request #7 from baldie/issue-7',
+						body: title,
+						files: ['src/main.ts']
+					}
+				],
+				7,
+				5
+			);
+		/** The boot with the build baked in as the define writes it, then re-quoted as a minifier may. */
+		const boot = (title: string, quote: '"' | '`', check = 'abcd') => {
+			const baked = bakedBuild(info(title));
+			const requoted =
+				quote === '"'
+					? baked
+					: baked.replace(/^JSON\.parse\("(.*)"\)$/s, (_, body: string) => {
+							return 'JSON.parse(`' + body.replace(/\\"/g, '"').replace(/`/g, '\\`') + '`)';
+						});
+			return [
+				chunk('bundle/index.js', {
+					isEntry: true,
+					code: `${check};var a=${requoted};var b=${requoted};`
+				})
+			];
+		};
+
+		it('finds the info the define writes, in either quote, and nothing else', () => {
+			for (const q of ['"', '`'] as const) {
+				const code = boot('A title with "quotes", a `tick` and \\ a slash', q)[0]!.code;
+				expect(code.match(BAKED_BUILD)).toHaveLength(2);
+				expect(code.replace(BAKED_BUILD, '')).toBe('abcd;var a=;var b=;');
+			}
+		});
+
+		it('two builds of the same code with different build info measure the same', () => {
+			for (const q of ['"', '`'] as const) {
+				const short = measureBoot(boot('Fix a thing (#7)', q));
+				const long = measureBoot(
+					boot('A far longer title for the same code, in this merge (#7) '.repeat(4), q)
+				);
+				expect(long.bytes).toBe(short.bytes);
+				expect(short.bytes).toBe('abcd;var a=;var b=;'.length);
+			}
+		});
+
+		it('real growth in the code still goes over the budget', () => {
+			const budget = makeBootBudget(measureBoot(boot('Fix (#7)', '"')), 0);
+			expect(judgeBoot(measureBoot(boot('Another title (#7)', '"')), budget).ok).toBe(true);
+			expect(judgeBoot(measureBoot(boot('Fix (#7)', '"', 'abcdE')), budget).ok).toBe(false);
+		});
 	});
 });
