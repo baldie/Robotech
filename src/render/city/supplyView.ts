@@ -326,6 +326,16 @@ export interface SupplyView {
 	dispose(): void;
 }
 
+/**
+ * The same supplies in the same places (#2431): a view copied over a pipe is a
+ * new list every snapshot, and laying them out again each time is work for
+ * nothing. The ids alone start over with each run.
+ */
+const sameSupply = (a: Supply, b: Supply) =>
+	a.id === b.id && a.kind === b.kind && a.x === b.x && a.y === b.y && a.z === b.z;
+const sameSupplies = (a: readonly Supply[] | null, b: readonly Supply[] | null) =>
+	a === b || (!!a && !!b && a.length === b.length && a.every((s, i) => sameSupply(s, b[i]!)));
+
 export function createSupplyView(
 	scene: Scene,
 	look: CityLook,
@@ -398,7 +408,7 @@ export function createSupplyView(
 	}
 	return {
 		frame(supplies, eye) {
-			const changed = supplies !== shown;
+			const changed = !sameSupplies(supplies, shown);
 			if (changed) {
 				shown = supplies;
 				lay(supplies);

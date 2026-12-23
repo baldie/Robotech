@@ -22,7 +22,7 @@ import type { KitId } from '../city/kits';
 import { STEP_MS } from '../loop';
 import { length, sub } from '../math';
 import { unit, type Nozzle } from '../exhaust/nozzles';
-import type { Lead, Walker } from '../guide/lead';
+import { tellOf, type Lead, type Walker } from '../guide/lead';
 import { GLAUG_BOOSTERS, type Boosters } from '../mind/boosters';
 import type { Role } from '../waves/waves';
 import { gazeAt } from './lookAround';
@@ -420,7 +420,7 @@ function poseLook(
 	const walking = !!foe.walker?.grounded;
 	const { rig, walk: own } = FOE_LOOKS[model];
 	if (walk && rig && foe.walker) {
-		const v = foe.roam?.velocity;
+		const v = tellOf(foe)?.velocity;
 		const mien = foe.mien ? mienAt(foe.mien, alpha) : null;
 		const legs = podPose(
 			rig,
@@ -452,7 +452,7 @@ function poseLook(
 	// landed, tucked under her in the air; her body turned on her hips by her look.
 	if (walk && rig && foe.boss) {
 		const afoot = foe.boss.feet === 'afoot';
-		const v = foe.roam?.velocity;
+		const v = tellOf(foe)?.velocity;
 		const legs = podPose(
 			rig,
 			own ?? walk,

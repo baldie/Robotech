@@ -843,7 +843,7 @@ Two windows, not two tabs, and one pilot at a time. The review proposed "two tab
 **Switches:** `netpipe` (single player: loopback, the default, or the Worker) and `mpworld`, "Multiplayer: shared world". A switch between pipes is not two sims: Decision 0019 makes the pipe pluggable and says "phone performance is measured on a real phone (#795's harness) before the switch defaults on". The Worker builds a second city beside the page's (a build is "most of a second", `cityRules.test.ts:458`, and the memory doubles), so the loopback stays single player's default until that measurement and David's word.
 
 **In it**
-1. The view: what a client is sent; the page reads a view, not the server's object.
+1. The view: what a client is sent; the page reads a view, not the server's object. *Done (#2431, `core/net/view`): `viewOf(world, id)` is the one place a view is made, and the server answers a start, an act and a step with it. Your own record is whole; the world leaves out what only the server steps by (`KEPT`, each foe's mind: `tell` says what shows of it, empty missile slots, the arrival's rails once flown); everybody else is `players` and `machines`, with section 4.6's rule 4 applied. A `Run` is no `View` to the compiler, so the page cannot be handed one. The AI editor's page alone asks its own local server for the minds. The raid holes and the supplies are told apart by where they are, not by object.*
 2. The client that does not wait: prediction, reconciliation, the two desync hashes.
 3. Deltas against the acknowledged snapshot.
 4. The hosted room's inside swapped from the relay to one world. From here the server is the only truth about every player.

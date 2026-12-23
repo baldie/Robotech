@@ -20,6 +20,7 @@ import { startRun } from './start';
 import { createLatches, handsOnly, latch, replayInput } from './input';
 import type { buildCityRules } from './cityRules';
 import { buildSpaceRules, type GuardianCode } from './rules';
+import { viewOf } from './view';
 import {
 	PRESSES,
 	type ClientMessage,
@@ -30,7 +31,7 @@ import {
 } from './messages';
 
 export interface LocalServer {
-	/** One message in; a step's reply out for an input, nothing for the rest. */
+	/** One message in; the player's view out for a step, a start or an act (#2431), nothing for the rest. */
 	receive(message: Extract<ClientMessage, { kind: 'input' }>): TickMessage;
 	receive(message: ClientMessage | LocalSync): ServerMessage | null;
 	/** The run as the server holds it, null until the first `start`. */
@@ -65,12 +66,14 @@ export interface ServerOptions {
 
 export function createLocalServer(options: ServerOptions = {}): LocalServer {
 	let world: World | null = null;
-	/** What its one player was last given: their view of `world` (#2427), the very object (#1176). */
+	/** The run `world` is to its one player (#2427), as last stepped. Never sent: `sent` is. */
 	let run: Run | null = null;
 	let rules: RunRules | null = null;
 	let tick = 0;
 	/** Each seat's own (#2429): the pipe says whose a message is, and this pipe has one. */
 	const latches = createLatches();
+	/** What its one player is sent of the world now (#2431, core/net/view). */
+	const sent = () => viewOf(world!, SOLO, rules!, { minds: !!options.minds });
 	function receive(message: Extract<ClientMessage, { kind: 'input' }>): TickMessage;
 	function receive(message: ClientMessage | LocalSync): ServerMessage | null;
 	function receive(message: ClientMessage | LocalSync): ServerMessage | null {
@@ -88,7 +91,7 @@ export function createLocalServer(options: ServerOptions = {}): LocalServer {
 				if (!rules) throw new Error('local server: a start before the rules');
 				world = createWorld(startRun(rules, message.start));
 				run = seatOf(world, SOLO);
-				return null;
+				return { kind: 'view', view: sent() };
 			case 'clear':
 				latches.clear(SOLO);
 				// ...and a press half held on the run (#2430): it is no tap and no hold after this.
@@ -101,7 +104,7 @@ export function createLocalServer(options: ServerOptions = {}): LocalServer {
 				if (!world || !rules) throw new Error('local server: an act before the run and rules');
 				world = actSeat(world, SOLO, message.act, rules);
 				run = seatOf(world, SOLO);
-				return null;
+				return { kind: 'view', view: sent() };
 			case 'input': {
 				if (!world || !rules) throw new Error('local server: input before the run and rules');
 				const pending = latches.of(SOLO);
@@ -117,7 +120,7 @@ export function createLocalServer(options: ServerOptions = {}): LocalServer {
 				return {
 					kind: 'tick',
 					tick: message.input.tick,
-					step: { run, ...(held ? { held } : {}), events: out.events }
+					step: { run: sent(), ...(held ? { held } : {}), events: out.events }
 				};
 			}
 		}

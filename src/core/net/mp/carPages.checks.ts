@@ -8,7 +8,13 @@ import type { FootIntent } from '../../onfoot';
 import { driveOffer, type Run, type RunInput, type RunRules } from '../../run';
 import { STEP_MS } from '../../loop';
 import { buildCityRules } from '../cityRules';
-import { cityRulesData, createLoopback, createNetClient, type GuardianCode } from '../index';
+import {
+	cityRulesData,
+	createLoopback,
+	createNetClient,
+	type GuardianCode,
+	type View
+} from '../index';
 import { createHarness } from './harness';
 import { drawnCars, type CarWorld } from './cars';
 import type { createMpClient } from './client';
@@ -54,7 +60,7 @@ export function carPages(rules: RunRules) {
 	/** One player's page: its own run through its own local server, stepped once a client tick. */
 	class Page {
 		readonly net = createNetClient(createLoopback());
-		run: Run;
+		run: View;
 		hands: (run: Run, tick: number) => Hands = () => ({});
 		/** Hits the car takes in its next step at the wheel. */
 		hits = 0;

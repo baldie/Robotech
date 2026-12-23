@@ -15,8 +15,10 @@ import {
 	type Port,
 	NET_VERSION,
 	type Press,
-	type SpaceRulesData
+	type SpaceRulesData,
+	viewOf
 } from '.';
+import { SOLO } from '../players/id';
 
 const code: GuardianCode = { core: { stepGuardian }, view: { gunAim } };
 
@@ -145,7 +147,8 @@ describe('space rules from data (#835 slice 3)', () => {
 					}
 				}
 			});
-			return reply!.step.run;
+			expect(reply.step.run).toEqual(viewOf(server.world!, SOLO, server.rules!));
+			return server.run!;
 		});
 		expect(viaServer).toEqual(play(start, direct(rules)));
 	});

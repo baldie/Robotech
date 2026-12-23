@@ -12,7 +12,7 @@ import type { InputIntent } from '../input/intent';
 import { defaultMissionTuning } from '../mission/sequencer';
 import { defaultShieldTuning } from '../collision/shield';
 import { pickDeath } from '../death/death';
-import { seatOf, SOLO } from '../players/world';
+import { createWorld, seatOf, SOLO } from '../players/world';
 import {
 	countdownLeft,
 	createRun,
@@ -49,7 +49,9 @@ import {
 	startRun,
 	isRunAct,
 	PROBE_ACTS,
-	applyAct
+	applyAct,
+	viewOf,
+	type View
 } from '.';
 import { BUY_PRESS } from './input';
 import { ECONOMY } from '../economy/economy';
@@ -193,6 +195,9 @@ function written(run: Run, act: RunAct): Run {
 	throw new Error('not scripted: ' + act.kind);
 }
 
+/** What a client is sent of `run`, its one player's (#2431). */
+const seen = (run: Run): View => viewOf(createWorld(run), SOLO);
+
 function direct(start: Run, r: RunRules, beats: readonly Beat[]) {
 	const d = device();
 	let run = start;
@@ -315,8 +320,7 @@ describe('the messages (#835) are plain data', () => {
 				input: { ...record, tick: t, presses: t === 60 ? ['missile'] : [] }
 			});
 		}
-		const run = server.run!;
-		expect(reply!.step.run).toBe(run);
+		expect(reply!.step.run).toEqual(seen(server.run!));
 		expect(structuredClone(reply)).toEqual(reply);
 	});
 
@@ -389,8 +393,8 @@ describe('the loopback and the direct loop (#835): same seed, same inputs, same 
 			const b = viaLoopback(start, r, beats);
 			// The device was read the same: every stateful stick sample, no more.
 			expect(b.reads).toBe(a.reads);
-			for (let t = 0; t < beats.length; t += 50) expect(b.runs[t]).toEqual(a.runs[t]);
-			expect(b.runs.at(-1)).toEqual(a.runs.at(-1));
+			for (let t = 0; t < beats.length; t += 50) expect(b.runs[t]).toEqual(seen(a.runs[t]!));
+			expect(b.runs.at(-1)).toEqual(seen(a.runs.at(-1)!));
 		});
 
 	it('in the endless economy (#1704): the store and Ready, pressed between waves', () => {
@@ -399,8 +403,8 @@ describe('the loopback and the direct loop (#835): same seed, same inputs, same 
 		const a = direct(startRun(r, start), r, beats);
 		const b = viaLoopback(start, r, beats);
 		expect(b.reads).toBe(a.reads);
-		for (let t = 0; t < beats.length; t += 50) expect(b.runs[t]).toEqual(a.runs[t]);
-		expect(b.runs.at(-1)).toEqual(a.runs.at(-1));
+		for (let t = 0; t < beats.length; t += 50) expect(b.runs[t]).toEqual(seen(a.runs[t]!));
+		expect(b.runs.at(-1)).toEqual(seen(a.runs.at(-1)!));
 		// The comparison means something: the store opened, sold, and Ready ended the countdown.
 		const first = a.runs[0]!;
 		expect(storeNow(first, r)).toBe(desk.building);
@@ -418,7 +422,7 @@ describe('the loopback and the direct loop (#835): same seed, same inputs, same 
 		const a = direct(start, r, beats);
 		const b = viaLoopback(TITLE, r, beats);
 		expect(b.reads).toBe(a.reads);
-		expect(b.runs).toEqual(a.runs);
+		expect(b.runs).toEqual(a.runs.map(seen));
 		// The acts did something: without them the runs are others.
 		expect(direct(start, r, script(1835, 400)).runs).not.toEqual(a.runs);
 	});
@@ -438,7 +442,7 @@ describe('the loopback and the direct loop (#835): same seed, same inputs, same 
 		const d = device();
 		const client = createNetClient(createLoopback());
 		// A run the client did not start: the page made it itself.
-		expect(() => client.step(createRun(r, 'title'), d.input, r)).toThrow(/without a start/);
+		expect(() => client.step(seen(createRun(r, 'title')), d.input, r)).toThrow(/without a start/);
 		let run = client.step(client.start(TITLE, r), d.input, r).run;
 		run = { ...run, clock: run.clock + 1000 };
 		expect(() => client.step(run, d.input, r)).toThrow(/without a start or an act/);
@@ -514,10 +518,17 @@ async function viaPort(from: RunStart, r: RunRules, beats: readonly Beat[]) {
 		const got = await reply;
 		expect(got.tick).toBe(t);
 		run = got.step.run;
-		// An act crosses the wire; the client keeps the same rule's run as the server.
+		// An act crosses the wire, and the view after it comes back (#2431).
 		if (b.act) {
+			const after = new Promise<View>((done) => {
+				const off = transport.onMessage((m) => {
+					if (m.kind !== 'view') return;
+					off();
+					done(m.view);
+				});
+			});
 			transport.send({ kind: 'act', act: b.act });
-			run = written(run, b.act);
+			run = await after;
 		}
 		runs.push(run);
 	}
@@ -535,8 +546,8 @@ describe('the server across a message channel (#835 slice 2: the worker pipe)', 
 		const a = direct(start, r, beats);
 		const b = await viaPort(DECK, r, beats);
 		expect(b.reads).toBe(a.reads);
-		for (let t = 0; t < beats.length; t += 50) expect(b.runs[t]).toEqual(a.runs[t]);
-		expect(b.runs.at(-1)).toEqual(a.runs.at(-1));
+		for (let t = 0; t < beats.length; t += 50) expect(b.runs[t]).toEqual(seen(a.runs[t]!));
+		expect(b.runs.at(-1)).toEqual(seen(a.runs.at(-1)!));
 		expect(b.runs.at(-1)).not.toBe(a.runs.at(-1));
 	});
 
@@ -618,7 +629,8 @@ describe('the wire check (#835): only client messages reach the server', () => {
 
 	it("tells a server's reply from anything else", () => {
 		expect(isServerMessage({ kind: 'tick', tick: 3, step: { run: {} } })).toBe(true);
-		for (const x of [{ kind: 'clear' }, { kind: 'tick', tick: 3 }, null, 'tick'])
+		expect(isServerMessage({ kind: 'view', view: {} })).toBe(true);
+		for (const x of [{ kind: 'clear' }, { kind: 'tick', tick: 3 }, { kind: 'view' }, null, 'tick'])
 			expect(isServerMessage(x)).toBe(false);
 	});
 });
@@ -665,37 +677,14 @@ describe('a new run is a start the server builds (#835, no-amends 2)', () => {
 		}
 	});
 
-	it('the server builds the same run the client does, on its own side', () => {
+	it('the client is given the view of the run the server builds, whatever the pipe (#2431)', () => {
 		const r = rules({ intro: { ...defaultIntroTuning } });
-		const server = createLocalServer();
-		// A pipe that copies (a worker, a socket) shares no object: the client builds its own.
-		const pipe = createLoopback(server);
-		const client = createNetClient({
-			send: (m) => pipe.send(m),
-			onMessage: (l) => pipe.onMessage(l),
-			close: () => pipe.close()
-		});
-		for (const start of [TITLE, DECK, { ...every, from: 'arrival' as const }]) {
-			const run = client.start(start, r);
-			expect(server.run).toEqual(run);
-			expect(server.run).not.toBe(run);
-			expect(run).toEqual(startRun(r, start));
-		}
+		const client = createNetClient(createLoopback());
+		for (const start of [TITLE, DECK, { ...every, from: 'arrival' as const }])
+			expect(client.start(start, r)).toEqual(seen(startRun(r, start)));
 	});
 
-	it("on the same thread the client holds the server's own run after a start or an act (#1176)", () => {
-		const r = rules({ intro: { ...defaultIntroTuning } });
-		const server = createLocalServer();
-		const client = createNetClient(createLoopback(server));
-		let run = client.start(DECK, r);
-		expect(run).toBe(server.run);
-		expect(run).toEqual(startRun(r, DECK));
-		run = client.step(run, device().input, r).run;
-		run = client.act(run, { kind: 'suspend' }, r);
-		expect(run).toBe(server.run);
-	});
-
-	it('what the server keeps is a world with one player, and the run is that player’s view (#2427)', () => {
+	it('what the server keeps is a world with one player, and the run is that player’s own (#2427)', () => {
 		const r = rules();
 		const server = createLocalServer();
 		const client = createNetClient(createLoopback(server));
@@ -704,7 +693,7 @@ describe('a new run is a start the server builds (#835, no-amends 2)', () => {
 		for (let t = 0; t < 30; t++) run = client.step(run, device().input, r).run;
 		expect(server.world!.clock).toBe(run.clock);
 		expect(Object.values(server.world!.machines).map((m) => m.craft)).toEqual([run.craft]);
-		expect(seatOf(server.world!, SOLO)).toEqual(run);
+		expect(seatOf(server.world!, SOLO)).toEqual(server.run);
 	});
 
 	it('a start needs the rules first, and a stage the run cannot take leaves it as it was', () => {
@@ -724,7 +713,7 @@ describe('a new run is a start the server builds (#835, no-amends 2)', () => {
 		run = client.start(TITLE, r);
 		expect(run.clock).toBe(0);
 		run = client.step(run, d.input, r).run;
-		expect(server.run).toBe(run);
+		expect(run).toEqual(seen(server.run!));
 		// One step into the new run, not thirty-one into the old.
 		expect(run.clock).toBeLessThan(30);
 	});
@@ -749,13 +738,13 @@ describe('the capture and test probes are acts (#835, no-amends 2)', () => {
 			const d = device();
 			let run = client.start(TITLE, r);
 			for (let t = 0; t < 10; t++) run = client.step(run, d.input, r).run;
-			const before = run;
+			const before = server.run!;
 			run = client.act(run, act, r);
-			expect(server.run).toEqual(run);
-			expect(run).toEqual(applyAct(before, r, act));
+			expect(run).toEqual(seen(server.run!));
+			expect(run).toEqual(seen(applyAct(before, r, act)));
 			// And the next step carries on from the probed run, no amend.
 			run = client.step(run, d.input, r).run;
-			expect(server.run).toBe(run);
+			expect(run).toEqual(seen(server.run!));
 		}
 	});
 

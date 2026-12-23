@@ -1,14 +1,11 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { arrivalCover, arrivalOver, controlWeight, stepArrival } from '../arrival/arrival';
 import { allFoes } from '../body/foes';
-import { pickPodWalk } from '../foes/podGait';
-import { foeLook, PODS } from '../foes/pods';
 import { SCRIPTS, play, rulesOf } from '../golden.checks';
 import { tellOf } from '../guide/lead';
 import { STEP_MS } from '../loop';
 import { copyMissiles, stepMissiles, type Missile, type MissileWorld } from '../missile/missile';
 import * as onFoot from '../onfoot';
-import { capsOf, playerModeOf } from '../playerMode';
 import {
 	createWorld,
 	joinWorld,
@@ -18,34 +15,14 @@ import {
 	stepWorld,
 	type World
 } from '../players/world';
-import {
-	activeHold,
-	canReplay,
-	countdownLeft,
-	driveOffer,
-	engineLit,
-	heldBy,
-	lockedAt,
-	missileReady,
-	msSinceEnd,
-	racksOut,
-	repairNow,
-	roofDollsOut,
-	runThrust,
-	spaceGunReady,
-	stepReads,
-	storeNow,
-	useOffer,
-	type Run,
-	type RunInput,
-	type RunRules
-} from '../run';
+import type { Run, RunInput, RunRules } from '../run';
 import { createLift } from '../spacy/lift';
 import { throughJson } from './json.checks';
 import { NET_VERSION, type InputRecord, type ServerMessage } from './messages';
 import { createLocalServer } from './server';
 import { startRun, type RunStart, type StartStage } from './start';
 import { createLoopback, createNetClient, type Transport } from './transport';
+import { reads } from './view.checks';
 import { viewOf, type PlayerView, type View } from './view';
 
 /**
@@ -156,31 +133,6 @@ describe('what a view leaves out (#2431)', () => {
 	});
 });
 
-/** What the page asks core of its run (main.ts, the HUD): the same answer off a view. */
-const READS: Readonly<Record<string, (run: Run) => unknown>> = {
-	stepReads: (r) => stepReads(r, rules),
-	msSinceEnd,
-	canReplay,
-	racksOut,
-	countdownLeft: (r) => countdownLeft(r, rules),
-	repairNow: (r) => repairNow(r, rules),
-	activeHold: (r) => activeHold(r, rules),
-	useOffer: (r) => useOffer(r, rules),
-	driveOffer: (r) => driveOffer(r, rules),
-	storeNow: (r) => storeNow(r, rules),
-	heldBy: (r) => heldBy(r, rules),
-	roofDollsOut: (r) => roofDollsOut(r, rules),
-	runThrust: (r) => runThrust(r, 0.5),
-	engineLit: (r) => engineLit(r, null),
-	missileReady,
-	lockedAt,
-	spaceGunReady: (r) => spaceGunReady(r, rules),
-	playerModeOf,
-	capsOf,
-	foeLook: (r) =>
-		allFoes(r).map((f) => f && foeLook(f, rules.pods ?? PODS, pickPodWalk(''), 0.4, true))
-};
-
 describe('what the page reads of a view (#2431)', () => {
 	it('every question the page asks core has the answer the server’s run gives', () => {
 		let trimmed = 0;
@@ -188,7 +140,7 @@ describe('what the page reads of a view (#2431)', () => {
 			const run = runs[t]!;
 			const view = seen(run);
 			if (!allFoes(view).some((f) => f?.roam)) trimmed++;
-			for (const [name, read] of Object.entries(READS))
+			for (const [name, read] of Object.entries(reads(rules)))
 				expect(read(view), `${name} at tick ${t}`).toEqual(read(run));
 		}
 		// Off views with no minds in them, every time.
@@ -247,8 +199,8 @@ describe('the page is given views, never the server’s own run (#2431)', () => 
 					}
 				: loop;
 			const client = createNetClient(pipe);
-			const views: Run[] = [];
-			const mine = (run: Run) => {
+			const views: View[] = [];
+			const mine = (run: View) => {
 				expect(run).not.toBe(server.run);
 				expect(run).toEqual(viewOf(server.world!, SOLO, rules));
 				expect(run).not.toHaveProperty('foeSerial');

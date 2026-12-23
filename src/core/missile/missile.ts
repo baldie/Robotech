@@ -224,23 +224,7 @@ export const AIM_UNNAMED = -1;
 
 export function createMissiles(slots = MISSILE_SLOTS): MissileState {
 	return {
-		slots: Array.from({ length: slots }, () => ({
-			live: false,
-			gen: 0,
-			age: 0,
-			position: vec(),
-			before: vec(),
-			velocity: vec(),
-			checked: vec(),
-			homing: false,
-			dumb: false,
-			course: vec(),
-			from: vec(),
-			on: -1,
-			weaveRate: 0,
-			weavePhase: 0,
-			steps: 0
-		})),
+		slots: Array.from({ length: slots }, () => emptySlot()),
 		lock: { progress: 0, locked: false },
 		reloadMs: 0,
 		queued: 0,
@@ -323,20 +307,42 @@ export function copyMissiles(was: MissileState): MissileState {
 	return { ...was, slots: was.slots.slice() };
 }
 
-/** A copy of one missile, its vectors its own. */
-const copyMissile = (m: Missile): Missile => ({
-	...m,
-	position: { ...m.position },
-	before: { ...m.before },
-	velocity: { ...m.velocity },
-	checked: { ...m.checked },
-	course: { ...m.course },
-	from: { ...m.from }
+/** A slot nothing has left yet. */
+const emptySlot = (gen = 0): Missile => ({
+	live: false,
+	gen,
+	age: 0,
+	position: vec(),
+	before: vec(),
+	velocity: vec(),
+	checked: vec(),
+	homing: false,
+	dumb: false,
+	course: vec(),
+	from: vec(),
+	on: -1,
+	weaveRate: 0,
+	weavePhase: 0,
+	steps: 0
 });
+
+/** A copy of one missile, its vectors its own; a spent slot of a view's (#2431) made whole, to launch from. */
+const copyMissile = (m: Missile | SpentMissile): Missile =>
+	'position' in m
+		? {
+				...m,
+				position: { ...m.position },
+				before: { ...m.before },
+				velocity: { ...m.velocity },
+				checked: { ...m.checked },
+				course: { ...m.course },
+				from: { ...m.from }
+			}
+		: emptySlot(m.gen);
 
 /** Slot `i`, copied into the pool before a step changes it (#1980): never a missile another state holds. */
 function own(state: MissileState, i: number): Missile {
-	const m = copyMissile(state.slots[i] as Missile);
+	const m = copyMissile(state.slots[i]!);
 	(state.slots as Missile[])[i] = m;
 	return m;
 }

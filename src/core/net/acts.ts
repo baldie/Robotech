@@ -77,7 +77,7 @@ export const PROBE_ACTS = [
 ] as const satisfies readonly RunAct['kind'][];
 
 /** The run with its arrival dropped (#904): the city could not come. */
-export function strandRun(run: Run): Run {
+export function strandRun<R extends Run>(run: R): R {
 	return { ...run, arrives: false };
 }
 

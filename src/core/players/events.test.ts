@@ -166,7 +166,7 @@ describe("a page answers its own player's events, never a teammate's (#2428)", (
 		said: true
 	});
 	const world: ToldEvent = { kind: 'carBlasts', who: null, at: v(7), said: [{ id: 4, at: v(7) }] };
-	const both: Told = { run, events: [by('ben'), world, step] };
+	const both: Told<Run> = { run, events: [by('ben'), world, step] };
 
 	it("hears the world and the foes, and its own; a teammate's is not its feedback", () => {
 		const ben = heardBy('ben', both);

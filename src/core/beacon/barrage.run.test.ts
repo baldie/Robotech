@@ -15,7 +15,9 @@ import { defaultMissionTuning } from '../mission/sequencer';
 import * as onFootCode from '../onfoot';
 import { PILOT } from '../onfoot';
 import { createLoopback, createNetClient, startRun, type RunStart } from '../net';
-import { stepRun, type Run, type RunInput, type RunRules, type RunStep } from '../run';
+import { viewOf } from '../net/view';
+import { createWorld, SOLO } from '../players/world';
+import { stepRun, type RunInput, type RunRules, type RunStep } from '../run';
 import { HAND } from '../hand/hand';
 import { HOLDS } from '../hold/hold';
 import { STEP_MS } from '../loop';
@@ -123,7 +125,7 @@ function direct(r: RunRules, steps: number): RunStep[] {
 function loopback(r: RunRules, steps: number): RunStep[] {
 	const input = plantOnce();
 	const client = createNetClient(createLoopback());
-	let run: Run = client.start(START, r);
+	let run = client.start(START, r);
 	const out: RunStep[] = [];
 	for (let i = 0; i < steps + HOLD_TICKS - 1; i++) {
 		const s = client.step(run, input, r);
@@ -208,10 +210,12 @@ describe('the loopback (#835): the same seed and inputs give the same run, the w
 		const a = direct(r, 240);
 		const b = loopback(r, 240);
 		expect(a[0]!.barrage?.siren).toBe(true);
+		// What the client holds is the view of the same run (#2431).
+		const seen = (s: RunStep) => viewOf(createWorld(s.run), SOLO, r);
 		for (let t = 0; t < a.length; t += 30) {
-			expect(b[t]!.run).toEqual(a[t]!.run);
+			expect(b[t]!.run).toEqual(seen(a[t]!));
 			expect(b[t]!.barrage).toEqual(a[t]!.barrage);
 		}
-		expect(b.at(-1)!.run).toEqual(a.at(-1)!.run);
+		expect(b.at(-1)!.run).toEqual(seen(a.at(-1)!));
 	});
 });

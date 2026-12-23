@@ -100,7 +100,7 @@ export type ClientMessage =
 	 */
 	| { readonly kind: 'act'; readonly act: RunAct };
 
-/** Server to client, on the wire: the step's snapshot (`step.run`) and what happened, one list (core/players/events). */
+/** Server to client, on the wire: the player's view after the step (`step.run`, core/net/view) and what happened, one list (core/players/events). */
 export type ServerMessage = TickMessage | ViewMessage;
 export interface TickMessage {
 	readonly kind: 'tick';

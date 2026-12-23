@@ -190,7 +190,14 @@ export interface FoeTell {
 
 /** What shows of `foe`'s mind, off the sim's own record or a view's; null while it has none. */
 export function tellOf(foe: Lead): FoeTell | null {
-	return foe.tell ?? null;
+	const { roam } = foe;
+	if (!roam) return foe.tell ?? null;
+	const { alert, velocity, brain } = roam;
+	return {
+		alert: alert ? { state: alert.state, ms: alert.ms } : null,
+		velocity,
+		action: brain.action
+	};
 }
 
 /** A walker's legs (#448): where it stands, whether it is on them, how far it has walked. */
