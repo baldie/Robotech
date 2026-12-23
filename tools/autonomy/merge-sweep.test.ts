@@ -1595,6 +1595,18 @@ describe('merge batches (#1776)', () => {
 		expect(w.closed.at(-1)!.why).toBe('Closed: its CI never started, so one at a time this run.');
 	});
 
+	it('a batch whose jobs run, without the final ci check yet, waits past 15 min (#2833)', async () => {
+		const w = world({ prs: [p(1), p(2)] });
+		await runSweep(w.deps);
+		w.setBatch([run('ci fast', null, 'in_progress'), run('visual 1/3', 'success')]);
+		w.tick(16 * 60_000);
+		expect(await runSweep(w.deps)).toEqual([]);
+		expect(w.lines.at(-1)).toBe('batch #900: waits, no ci check, no visual check');
+		expect(w.closed).toEqual([]);
+		w.setBatch(GREEN());
+		expect(await runSweep(w.deps)).toEqual([1, 2]);
+	});
+
 	it('stops merging a green batch at a member that can no longer merge', async () => {
 		const w = world({ prs: [p(1), p(2), p(3)] });
 		await runSweep(w.deps);
@@ -1762,6 +1774,11 @@ describe('merge-batch planning (#1776)', () => {
 			reason: 'no ci check, no visual check',
 			noCi: true
 		});
+		// Any part job, even queued, means CI started (#2833); other checks do not.
+		for (const name of ['ci fast', 'visual 1/3', 'visual']) {
+			expect(batchOutcome([run(name, null, 'queued')], checks)).toMatchObject({ noCi: false });
+		}
+		expect(batchOutcome([run('cite', null, 'queued')], checks)).toMatchObject({ noCi: true });
 		expect(batchOutcome(GREEN(), checks)).toEqual({ kind: 'green' });
 		expect(batchOutcome([run('ci', 'failure'), run('visual', null, 'queued')], checks).kind).toBe(
 			'red'
