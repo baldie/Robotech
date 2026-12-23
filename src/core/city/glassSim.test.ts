@@ -8,15 +8,18 @@ import type { BodyEvent } from '../body/events';
 import { FOE_LOOKS } from '../foes/pods';
 import { rulesOf, SCRIPTS } from '../golden.checks';
 import { STEP_MS } from '../loop';
-import type { Vec3 } from '../math';
+import { sub, type Vec3 } from '../math';
 import { jsonUnsafe, throughJson } from '../net/json.checks';
 import { startRun } from '../net/start';
 import * as onFoot from '../onfoot';
 import { stepRun, type Run, type RunRules, type RunStep } from '../run';
 import { CAR_BLAST } from './carBlast';
 import { buildingOf, GLASS, Glass, type GlassCause } from './glass';
+import { breakKindOf } from './breakables';
+import { itemSize } from './kits';
 import { ALL_STAND } from './ruin';
 import type { RuinSim } from './ruinSim';
+import type { StreetSim } from './street';
 
 const brawl = SCRIPTS.find((s) => s.name === 'city brawl')!;
 const rules = rulesOf(brawl);
@@ -244,5 +247,99 @@ describe('the glass is the run’s own list (#2425)', () => {
 		expect(n).toBeLessThanOrEqual(GLASS.maxBroken.desktop);
 		const step: RunStep = { run, contact: null, hit: null };
 		expect(rules.glass!.step(run, step, rules)).toBe(step);
+	});
+});
+
+describe('a round a tree stops breaks no window behind it (#2581)', () => {
+	/** The fighter `far` metres out from a window, level, its nose square on it, a standing tree between. */
+	function behindTrees(far: number) {
+		const trees = (rules.street as StreetSim).placements.filter(
+			(p) => breakKindOf(p.item) === 'tree' && !p.tip
+		);
+		return trees.flatMap((tree) => {
+			const top = tree.y + itemSize(tree.item)[1] * tree.scale;
+			const hit = panes.near({ x: tree.x, y: top - 1, z: tree.z }, 12).find(({ pane: p }) => {
+				const off = (tree.x - p.x) * p.along[0] + (tree.z - p.z) * p.along[1];
+				const out = (tree.x - p.x) * p.out[0] + (tree.z - p.z) * p.out[1];
+				return Math.abs(off) < 0.2 && out > 3 && p.y < top - 0.5 && p.y > tree.y + 4;
+			});
+			if (!hit) return [];
+			const p = hit.pane;
+			const half = Math.atan2(-p.out[0], -p.out[1]) / 2;
+			const run: Run = {
+				...flying,
+				craft: {
+					...flying.craft,
+					speed: 0,
+					position: { x: p.x + p.out[0] * far, y: p.y, z: p.z + p.out[1] * far },
+					orientation: { x: 0, y: Math.sin(half), z: 0, w: Math.cos(half) }
+				}
+			};
+			// The gun hangs off to one side: over by as much, so its line is the one through the tree.
+			const { position } = run.craft;
+			const gun = rules.guardian!.fighterAim!(run.craft).origin;
+			const by = sub(position, gun);
+			const over = by.x * p.along[0] + by.z * p.along[1];
+			const at = {
+				x: position.x + p.along[0] * over,
+				y: position.y + by.y,
+				z: position.z + p.along[1] * over
+			};
+			return [{ pane: p, run: { ...run, craft: { ...run.craft, position: at } } }];
+		});
+	}
+	const hands = (boost: boolean, missile: (t: number) => boolean, t: number) => ({
+		launch: () => false,
+		intent: () => ({ pitch: 0, yaw: 0, roll: 0, throttle: 0, boost }),
+		fire: () => true,
+		missile: () => missile(t)
+	});
+	/** The first step with the trigger held on which a round leaves the gun. */
+	function shoot(run: Run, r: RunRules): RunStep {
+		for (let t = 0; t < 30; t++) {
+			const step = stepRun(
+				run,
+				hands(false, () => false, t),
+				r
+			);
+			if (step.gun?.shots.length) return step;
+			run = step.run;
+		}
+		throw new Error('the gun never fired');
+	}
+	const bare: RunRules = { ...rules, street: null };
+	/** Those whose round breaks the window with no trees in the city, and meets the tree with them. */
+	const lined = behindTrees(30).filter(
+		({ pane, run }) =>
+			shoot(run, bare).run.broken?.includes(pane.id) && shoot(run, rules).gun!.shots[0]!.tree
+	);
+
+	it('fired through a standing tree at a window, the pane is not the run’s', () => {
+		expect(lined.length).toBeGreaterThan(0);
+		for (const { pane, run } of lined) {
+			const step = shoot(run, rules);
+			expect(step.run.broken ?? []).not.toContain(pane.id);
+			expect(step.run.broken ?? []).toEqual(ids(step));
+		}
+	});
+
+	it('a fight: every pane the run holds broken was named by the steps, exactly once', () => {
+		let run = lined[0]!.run;
+		const said: string[] = [];
+		let stopped = 0;
+		for (let t = 0; t < 600; t++) {
+			const step = stepRun(
+				run,
+				hands(t > 200, (k) => k % 120 === 60, t),
+				rules
+			);
+			said.push(...ids(step));
+			stopped += step.gun?.shots.filter((s) => s.tree).length ?? 0;
+			run = step.run;
+		}
+		expect(stopped).toBeGreaterThan(0);
+		expect(said.length).toBeGreaterThan(10);
+		expect(new Set(said).size).toBe(said.length);
+		expect([...run.broken!].sort()).toEqual([...said].sort());
 	});
 });

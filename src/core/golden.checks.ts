@@ -383,7 +383,10 @@ export function rulesOf(script: Script): RunRules {
 	return buildCityRules(data, CODE, { sim });
 }
 
-/** Plays `script` for `ticks` (its own by default): the hashes at each `EVERY` and at the end, and every run seen. */
+/**
+ * Plays `script` for `ticks` (its own by default): the hashes at each `EVERY` and at the end,
+ * every run seen, and the panes its steps said broke (`RunStep.glass`), in order.
+ */
 export function play(script: Script, ticks = script.ticks) {
 	const rules = rulesOf(script);
 	// Through the world the server keeps (#2427), split and joined again every tick.
@@ -394,12 +397,15 @@ export function play(script: Script, ticks = script.ticks) {
 	const d = device(seed, script.player, () => run);
 	const hashes: Record<number, string> = { 0: goldenHash(run) };
 	const seen: Run[] = [run];
+	const panes: string[] = [];
 	for (let t = 1; t <= ticks; t++) {
 		d.beat(t);
-		world = stepWorld(world, { [SOLO]: d.input }, rules).world;
+		const stepped = stepWorld(world, { [SOLO]: d.input }, rules);
+		world = stepped.world;
+		for (const b of stepped.steps[SOLO]?.glass?.broke ?? []) panes.push(b.pane.id);
 		run = seatOf(world, SOLO);
 		seen.push(run);
 		if (t % EVERY === 0 || t === FAST_TICKS || t === ticks) hashes[t] = goldenHash(run);
 	}
-	return { hashes, seen, run };
+	return { hashes, seen, run, panes };
 }
