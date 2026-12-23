@@ -38,9 +38,10 @@
  * record, `Lead.grappled`, is the lock). The strain of both bodies against
  * each other is the view's, read from the grip (`gripStrain`).
  *
- * #2475: the Use also gets the pilot out, so for `exitQuietMs` after a throw
+ * #2475: the Use also gets the pilot out, so for `exitQuietMs` after a grapple
  * it never does (`Run.exitQuietUntil`): the end of the mash is dropped, and
- * getting out takes a fresh press.
+ * getting out takes a fresh press. However it ends (#2680): a throw, the foe
+ * breaking free or going down, or the shove off one that can't be held.
  */
 import { clamp, type Vec3 } from '../math';
 import type { PlayerId } from '../players/id';
@@ -91,7 +92,7 @@ export interface GrappleTuning {
 	readonly bowled: number;
 	/** Ms the hands take to close on the foe once it is grabbed (the look, #2355). */
 	readonly handMs: number;
-	/** Ms after a throw in which a press of the Use never gets the pilot out (#2475). */
+	/** Ms after a grapple ends, won or not, in which a press of the Use never gets the pilot out (#2475, #2680). */
 	readonly exitQuietMs: number;
 }
 

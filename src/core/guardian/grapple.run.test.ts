@@ -387,7 +387,7 @@ describe('the quiet after a throw: the mash never gets the pilot out (#2475)', (
 		expect(useOffer(go(run, player({}), quiet + 1, r).run, r)).toBe('out');
 	});
 
-	it('only a throw starts it: with nothing thrown the press gets out at once', () => {
+	it('only a grapple starts it: with nothing grabbed the press gets out at once', () => {
 		const { run, r } = standoff('tactical', 'grunt');
 		const alone = { ...run, lead: null };
 		expect(useOffer(alone, r)).toBe('out');
