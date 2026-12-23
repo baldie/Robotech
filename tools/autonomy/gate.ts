@@ -9,13 +9,15 @@
 // under 5.5 h ago. Otherwise push a new `lock.json` (a plain, non-forced push:
 // a rejected push means another run won the slot, so exit). Lark: exit when an
 // `idea` issue is under 20 h old. Exit code is 0 for both answers; only a
-// tooling failure is non-zero, and then nothing is printed as `run`.
+// tooling failure is non-zero, and then nothing is printed as `run`. After a
+// shutdown (#2794) both exit; a failed read of that record stops nothing.
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { APP, mintInstallationToken } from './app-token.ts';
+import { readStop, shutdownLine } from './shutdown.ts';
 import { restApi } from './status-cli.ts';
 import type { RestApi } from './status.ts';
 
@@ -171,6 +173,18 @@ export async function larkGate(api: RestApi, now: Date): Promise<Verdict> {
 	return larkVerdict(rows[0]?.created_at ?? null, now);
 }
 
+/** Why the factory is shut down (#2794), or null. */
+async function shutDown(): Promise<string | null> {
+	try {
+		const { token } = await mintInstallationToken();
+		const stop = await readStop(restApi(APP.repo, token));
+		return stop?.kind === 'shutdown' ? shutdownLine(stop) : null;
+	} catch (e) {
+		console.error(`gate: could not read the shutdown record: ${(e as Error).message}`);
+		return null;
+	}
+}
+
 export const show = (v: Verdict) => (v.run ? 'run' : `exit: ${v.why}`);
 
 const flag = (args: string[], name: string) => {
@@ -182,7 +196,10 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
 	try {
 		const [who, ...rest] = process.argv.slice(2);
 		const now = new Date();
-		if (who === 'mach') {
+		const stopped =
+			(who === 'mach' || who === 'lark') && !rest.includes('--clear') ? await shutDown() : null;
+		if (stopped) console.log(show(exit(stopped)));
+		else if (who === 'mach') {
 			const remote = process.env['GATE_REMOTE'] ?? 'origin';
 			if (rest.includes('--clear')) console.log(machClear(remote, now));
 			else {
