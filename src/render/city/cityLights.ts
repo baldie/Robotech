@@ -43,8 +43,8 @@ export const CITY_LIGHTS = {
 } as const satisfies CityLights;
 
 /**
- * `?citylights=off`: `view`, null for none: what Options > Graphics turns off
- * (graphics.ts). A low-power device draws no pools: they are blended over the street, and fill
+ * Always on for players (#2769); `?citylights=off` is only a debug kill switch:
+ * `view`, null for none. A low-power device draws no pools: they are blended over the street, and fill
  * is what a phone is short of.
  */
 export function pickCityLights(search: string, lowPower: boolean): CityLights | null {
