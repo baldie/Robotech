@@ -149,6 +149,14 @@ function hangarAt(h: SpacyHangar, lift: LiftPose, city: Soup, flip = false): Sou
 	return soup;
 }
 
+/** A city's layout, made once for every test here (#2713). */
+const layouts = new Map<number, ReturnType<typeof cityLayout>>();
+function layoutOf(seed: number) {
+	const l = layouts.get(seed) ?? cityLayout('?unhangar=on', seed);
+	layouts.set(seed, l);
+	return l;
+}
+
 const LIFT: [string, LiftPose][] = [
 	['shut, the deck at the top', { door: 0, deck: 0 }],
 	['opening', { door: 0.5, deck: 0 }],
@@ -162,7 +170,7 @@ const LIFT: [string, LiftPose][] = [
 describe('the U.N. Spacy hangar has no two faces fighting (#1488)', () => {
 	// City 5 (the shots' city) and city 1 (its lift faces the other way, out of the depot's west side).
 	for (const seed of [5, 1]) {
-		const layout = cityLayout('?unhangar=on', seed);
+		const layout = layoutOf(seed);
 		const h = layout.spacyHangars?.[0] as SpacyHangar;
 		const city = cityRound(layout, h);
 		it.each(LIFT)(`city ${seed}: the lift %s`, (_, lift) => {
@@ -191,7 +199,7 @@ describe('the U.N. Spacy hangar has no two faces fighting (#1488)', () => {
 describe("the hall's shadows lie clear of its floor (#1489, the review of #1614)", () => {
 	for (const seed of [5, 1])
 		it(`city ${seed}: over the floor and the hazard strip by more than FIGHT_GAP, and ordered over them`, () => {
-			const layout = cityLayout('?unhangar=on', seed);
+			const layout = layoutOf(seed);
 			const h = layout.spacyHangars?.[0] as SpacyHangar;
 			const g = shadowsOf(h);
 			expect(g.positions.length).toBeGreaterThan(0);
@@ -211,7 +219,7 @@ describe("the hall's shadows lie clear of its floor (#1489, the review of #1614)
 describe('every hall surface draws from every eye in the hall and the shaft (#1516)', () => {
 	for (const seed of [1, 5, 9])
 		it(`city ${seed}: on, never culled on its bounds, both sides drawn`, () => {
-			const h = cityLayout('?unhangar=on', seed).spacyHangars![0]!;
+			const h = layoutOf(seed).spacyHangars![0]!;
 			const engine = new NullEngine();
 			const scene = new Scene(engine);
 			const view = createSpacyHangarView(scene, h, CITY_LOOK, { models: false });

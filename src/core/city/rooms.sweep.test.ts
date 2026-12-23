@@ -1,10 +1,20 @@
 import { describe, expect, it } from 'vitest';
+import { EXPERIMENTS } from '../experiments';
+import { isHome } from './homes';
 import { createInteriors, type Plan } from './interior';
 import type { Archetype } from './layout';
 import { macrossCity } from './levels';
-import { planOfficeFloor } from './office';
+import { furnishOfficeFloor, planOfficeFloor } from './office';
 import { HOME_USES, isHomeFloor } from './rooms';
-import { checkDoorsReach, checkHomeFloor, checkShell, newRoomTally } from './rooms.checks';
+import {
+	checkDoorsReach,
+	checkHomeFloor,
+	checkShell,
+	KEY_PIECE,
+	newRoomTally,
+	SAMPLE
+} from './rooms.checks';
+import { cityLayout } from './simCity';
 
 describe('furnished flats, every home on another seed (#1290; seed 5 is the forced matrix below)', () => {
 	for (const seed of [11])
@@ -64,4 +74,51 @@ describe('furnished flats, every home on another seed (#1290; seed 5 is the forc
 		expect(bad).toEqual([]);
 		expect(seen.size).toBeGreaterThan(12);
 	}, 600_000);
+});
+
+describe('furnished flats (#1290)', () => {
+	it('is the only way: no Experimental entry, no URL word (#1485)', () => {
+		expect(EXPERIMENTS.some((e) => e.param === 'rooms')).toBe(false);
+		// A stale `?rooms=old` link does nothing: the city has its homes.
+		const homes = (search: string) => {
+			const layout = cityLayout(search, 3);
+			return layout.buildings.filter((_, id) => isHome(layout, id)).length;
+		};
+		expect(homes('?rooms=old')).toBe(homes(''));
+		expect(homes('')).toBeGreaterThan(0);
+	});
+
+	it('lays every room out for its use: against the walls, in groups, clear of doors and windows', () => {
+		const bad: string[] = [];
+		const tally = newRoomTally();
+		let doors = 0;
+		for (const inside of SAMPLE)
+			inside.floors.forEach((floor, k) => {
+				if (!isHomeFloor(inside, floor)) return;
+				const plan = planOfficeFloor(inside, k);
+				checkHomeFloor(inside, k, plan, bad, tally);
+				doors += checkDoorsReach(inside, k, plan.placements, bad);
+			});
+		expect(bad).toEqual([]);
+		expect(doors).toBeGreaterThan(20);
+		// Each use is common, and most of its rooms get the piece that makes them that room.
+		for (const use of HOME_USES) {
+			const n = tally.rooms.get(use) ?? 0;
+			expect(n, use).toBeGreaterThan(3);
+			expect((tally.keyed.get(use) ?? 0) / n, `${use}: ${KEY_PIECE[use]}`).toBeGreaterThan(0.75);
+		}
+	});
+});
+
+describe('furnished flats (#1290)', () => {
+	it('furnishes a home’s corridor floors as flats, and its other floors as offices', () => {
+		for (const inside of SAMPLE)
+			inside.floors.forEach((floor, k) => {
+				const items = furnishOfficeFloor(inside, k);
+				const flat = isHomeFloor(inside, floor);
+				expect(flat).toBe(floor.plan === 'corridor' && floor.level > 0);
+				if (flat) expect(items.every((p) => p.item.startsWith('rooms/'))).toBe(true);
+				else expect(items.some((p) => p.item.startsWith('rooms/'))).toBe(false);
+			});
+	});
 });

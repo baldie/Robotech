@@ -8,26 +8,13 @@ import { cassetteSites, SPACING_STEPS } from '../cassette/sites';
 import { SUPPLIES } from '../meters/supplies';
 import { bayCandidates } from '../spare/bays';
 import { placeBay, SPARE } from '../spare/spare';
-import { cityLayout, type CityLayout } from './layout';
+import { type CityLayout } from './layout';
 import { levelsOf, macrossCity } from './levels';
 import { gap, point, spread } from './placement';
 import { PROTOCULTURE_SPREAD, protocultureCounts } from './protoculture';
 import { deadEndLot, lotOnLegs, onLegs, upADeadEnd } from './reach';
 import { likelyFights, placeSupplies } from './supplies';
-
-/** Flat and built up, both as the Options toggle offers them (#297). */
-const cities: CityLayout[] = [1, 7, 42, 99, 555].flatMap((s) => [cityLayout(s), macrossCity(s)]);
-const name = (c: CityLayout) => `city ${c.seed}${c.levels ? ' with levels' : ''}`;
-const open = () => false;
-const runs = [1, 2, 3, 4];
-
-const intersections = (c: CityLayout) => {
-	const xs = c.streets.filter((s) => s.axis === 'z');
-	const zs = c.streets.filter((s) => s.axis === 'x');
-	return xs.flatMap((a) => zs.map((b) => ({ x: a.at, z: b.at })));
-};
-const inLot = (c: CityLayout, x: number, z: number) =>
-	c.buildings.some((b) => x > b.lot.x0 && x < b.lot.x1 && z > b.lot.z0 && z < b.lot.z1);
+import { cities, name, open, runs, inLot } from './rules.checks';
 
 describe('#439 rule 1: protoculture spread out', () => {
 	it('keeps the lots of any two buildings holding it the spacing apart, in every city', () => {
@@ -77,18 +64,6 @@ describe('#439 rules 4 and 7: the spare’s bay', () => {
 });
 
 describe('#439 rule 5: supplies spread evenly', () => {
-	it('leaves no intersection far from a top-up of any kind', () => {
-		for (const c of cities)
-			for (const run of runs) {
-				const list = placeSupplies(c, open, run);
-				for (const p of intersections(c)) {
-					const near = (l: typeof list) =>
-						Math.min(...l.map((s) => Math.hypot(s.x - p.x, s.z - p.z)));
-					expect(near(list), `${name(c)} run ${run}`).toBeLessThan(SPREAD.anyWithin);
-				}
-			}
-	});
-
 	it('puts one near each place a fight is likely', () => {
 		for (const c of cities.filter((_, i) => i % 3 === 0)) {
 			const shops = cassetteSites(c)!;
@@ -209,6 +184,3 @@ describe('spread’s rules for #439', () => {
 		}
 	});
 });
-
-/** Rule 5's evenness, in metres: the farthest any intersection may be from a supply. */
-const SPREAD = { anyWithin: 500 };

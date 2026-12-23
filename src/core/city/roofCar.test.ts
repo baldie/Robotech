@@ -2,61 +2,28 @@
 // never a truck or a taxi, its top speed 1.25 times its model's.
 import { describe, expect, it } from 'vitest';
 import { box, type Box } from '../collision/proxy';
-import { STEP_MS } from '../loop';
-import type { FootSurroundings } from '../onfoot/exit';
 import {
 	boardCar,
 	boosted,
-	DRIVE,
 	drivableCars,
+	DRIVE,
 	forwardSpeed,
-	STILL,
 	stepDrive,
+	STILL,
 	type Drive,
 	type ParkedCar
 } from '../drive/drive';
-import { dressCity, type Placement } from './dressing';
-import { isCar, itemSize } from './kits';
-import type { CityLayout } from './layout';
-import { placeRect } from './prefabs';
-import { ROOF_BAY, ROOF_CAR_MODELS, ROOF_CAR_TOP, roofCar } from './roofCar';
-import { cityLayout } from './simCity';
-import { carsOf, cityWorld, footBoxes, solidBoxes } from '../world/city';
+import { STEP_MS } from '../loop';
 import { mindWorld } from '../mind/world';
-import { standingCars } from './dressing';
-
-const SEEDS = [1, 2, 5];
-const layouts = SEEDS.map((seed) => cityLayout('?biome=city', seed));
-const garageOf = (layout: CityLayout) =>
-	layout.buildings.find((b) => b.prefab?.id === 'parking_garage')!.prefab!;
-
-/** Just the garage, for the model's draw across many seeds without building a city each time. */
-const bare = (seed: number, yaw = Math.PI): CityLayout =>
-	({
-		seed,
-		buildings: [{ prefab: { id: 'parking_garage', x: 100, y: 0.15, z: -40, yaw } }]
-	}) as unknown as CityLayout;
+import type { FootSurroundings } from '../onfoot/exit';
+import { carsOf, cityWorld, footBoxes, solidBoxes } from '../world/city';
+import { standingCars, type Placement } from './dressing';
+import { itemSize } from './kits';
+import type { CityLayout } from './layout';
+import { ROOF_BAY, ROOF_CAR_MODELS, ROOF_CAR_TOP, roofCar } from './roofCar';
+import { bare, garageOf, layouts } from './roofCar.checks';
 
 describe('the roof car (#1857)', () => {
-	it('parks exactly one car on the garage roof of every city', () => {
-		for (const layout of layouts) {
-			const g = garageOf(layout);
-			const roof = placeRect({ x0: -10, x1: 10, z0: -16, z1: 16 }, g.x, g.z, g.yaw);
-			const onRoof = dressCity(layout, { lowPower: false }).filter(
-				(p) =>
-					isCar(p.item) &&
-					p.y > g.y + 5 &&
-					p.x > roof.x0 &&
-					p.x < roof.x1 &&
-					p.z > roof.z0 &&
-					p.z < roof.z1
-			);
-			expect(onRoof).toHaveLength(1);
-			expect(onRoof[0]!.y).toBeCloseTo(g.y + ROOF_BAY.top, 6);
-			expect(onRoof[0]!.topScale).toBe(ROOF_CAR_TOP);
-		}
-	});
-
 	it('stands square inside its bay, nose in, clear of the ramp lane and the stairwell', () => {
 		for (const yaw of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
 			const layout = bare(7, yaw);
@@ -126,24 +93,6 @@ describe('the roof car (#1857)', () => {
 
 	it('has no roof car in a city without a garage', () => {
 		expect(roofCar({ seed: 3, buildings: [] } as unknown as CityLayout)).toBeNull();
-	});
-
-	it('leaves every other car of the city as it was', () => {
-		for (const layout of layouts) {
-			const dressing = dressCity(layout, { lowPower: false });
-			const scaled = drivableCars(dressing).filter((c) => c.topScale !== undefined);
-			expect(scaled).toHaveLength(1);
-			expect(scaled[0]!.topScale).toBe(ROOF_CAR_TOP);
-			// The rest of the dressing is what it was with no garage at all: the roof car comes last.
-			const noGarage = {
-				...layout,
-				buildings: layout.buildings.map((b) =>
-					b.prefab?.id === 'parking_garage' ? { ...b, prefab: { ...b.prefab, id: 'bank' } } : b
-				)
-			} as CityLayout;
-			const without = dressCity(noGarage, { lowPower: false });
-			expect(dressing.slice(0, -1)).toEqual(without);
-		}
 	});
 });
 

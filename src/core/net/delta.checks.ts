@@ -1,5 +1,7 @@
 /** Generated records, for the delta's tests (#2433): a seeded one, and one some edits away from it. */
 import { seeded } from '../breach/random';
+import { apply, delta, type Fields } from './delta';
+import { throughJson } from './json.checks';
 
 type Json = string | number | boolean | null | Json[] | { [k: string]: Json };
 
@@ -48,3 +50,9 @@ export function generated(seed: number, steps: number): Record<string, unknown>[
 	}
 	return out;
 }
+
+/**
+ * What changed between two records, and nothing else (#2433; multiplayer spec
+ * section 4.5). `delta.sweep.test.ts` goes over whole golden runs.
+ */
+export const crossed = (from: Fields, to: Fields) => apply(throughJson(delta(from, to)), from);

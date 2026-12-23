@@ -9,25 +9,13 @@ import {
 	checkpointSites,
 	checkpointTriangles
 } from './checkpoints';
-import { checkpointCity, clear, missing, movesNothing, wayPast, whole } from './checkpoints.checks';
 import { reachOf, standInsOf } from './budget';
 import { itemTriangles } from './kits';
 
 // The UN Spacy's checkpoints at the road exits (#1211): a seeded sample here,
 // every seed on both tiers in checkpoints.sweep.test.ts.
 describe('the evacuation checkpoints (#1211)', () => {
-	for (const [seed, lowPower] of [[3, false]] as const)
-		it(`stand at every road exit of city ${seed}${lowPower ? ' on low power' : ''}, whole, with a way past, moving nothing`, () => {
-			const c = checkpointCity(seed, lowPower);
-			expect(c.on.checkpoints.length).toBeGreaterThan(8);
-			expect([...missing(c), ...whole(c), ...wayPast(c), ...clear(c), ...movesNothing(c)]).toEqual(
-				[]
-			);
-			// The street doors and the highway's deck; the tunnel's mouths stand open, the
-			// cars driving (#1246, standard since #1385; closed with `driving: false`, below).
-			expect(new Set(c.on.checkpoints.map((k) => k.site))).toEqual(new Set(['door', 'highway']));
-		}, 60_000);
-
+	// City 3's own checkpoints: the sweep.
 	it('are the same for the same seed, on their own stream', () => {
 		const layout = macrossCity(7);
 		const a = checkpointPlacements(checkpoints(layout, [], { lowPower: false, driving: false }));

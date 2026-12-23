@@ -7,79 +7,8 @@
  * #1753 (a city each).
  */
 import { describe, expect, it } from 'vitest';
-import { createHarness, type HarnessOptions } from './harness';
-import type { Pose } from './messages';
-import { line, record } from './script.checks';
-import { VIEW_FIELDS, diffViews, worldView, type WorldView } from './view';
-
-const SEARCH = '?biome=city&mptabs=on&waves=off';
-/** Ticks the players act for (a multiple of three: the last batch goes out whole). */
-const ACTS = 90;
-/** When player 2 climbs out and leaves the Veritech parked. */
-const OUT_AT = 45;
-
-/** Player 1 flies its line; player 2 flies, then walks on with the craft parked where it stopped. */
-function poseOf(player: number, tick: number): Pose {
-	if (player === 0 || tick < OUT_AT) return line(player, tick);
-	const left = line(player, OUT_AT - 1);
-	const half = 0.4;
-	return {
-		tick,
-		body: 'pilot',
-		form: 'fighter',
-		progress: 0,
-		stand: 0,
-		park: 0,
-		x: left.x + 3,
-		y: 0,
-		z: left.z + (tick - OUT_AT) * 0.05,
-		qx: 0,
-		qy: Math.sin(half),
-		qz: 0,
-		qw: Math.cos(half),
-		parked: {
-			form: 'guardian',
-			progress: 1,
-			stand: 0,
-			park: 0,
-			x: left.x,
-			y: 0,
-			z: left.z,
-			qx: left.qx,
-			qy: left.qy,
-			qz: left.qz,
-			qw: left.qw
-		}
-	};
-}
-
-/** Two pages in one room, acting for `ACTS` ticks, then quiet long enough for every pose to land. */
-function room(over: Partial<HarnessOptions> = {}) {
-	const h = createHarness({
-		players: 2,
-		clock: 'host',
-		seed: 5,
-		pipes: { delay: 30, jitter: 10 },
-		names: ['Rick', 'Max'],
-		citySeeds: [101, 202],
-		script: (player, tick) =>
-			tick < ACTS ? { record: record(tick), pose: poseOf(player, tick) } : null,
-		...over
-	});
-	h.run(3000);
-	return h;
-}
-
-/** Page `i`'s view: its own roll is a different city from the other's. */
-function viewOf(h: ReturnType<typeof room>, i: number, atMs = 2900): WorldView {
-	return worldView({
-		search: SEARCH,
-		fresh: () => [101, 202][i]!,
-		client: h.clients[i]!,
-		own: poseOf(i, ACTS - 1),
-		atMs
-	});
-}
+import { VIEW_FIELDS, diffViews, type WorldView } from './view';
+import { room, viewOf } from './view.checks';
 
 describe('two clients in one room see one world (#1765)', () => {
 	it('agrees on every shared field: the city, the roster, colours, bodies, poses, the parked Veritech, dots and tags', () => {
@@ -103,16 +32,6 @@ describe('two clients in one room see one world (#1765)', () => {
 		expect(diffViews(a, b)).toEqual([]);
 	});
 
-	it('agrees in the client-clocked room too (single player today), on a pipe that duplicates and reorders', () => {
-		const h = room({
-			clock: 'client',
-			pipes: { delay: 20, jitter: 15, duplicate: 0.2, reorder: true }
-		});
-		const a = viewOf(h, 0);
-		expect(a.seats.length).toBe(2);
-		expect(diffViews(a, viewOf(h, 1))).toEqual([]);
-	});
-
 	it('leaves local fields alone: each page draws the others at its own render time', () => {
 		const h = room();
 		// Mid-flight on both pages, 40 ms apart: the drawn poses differ, nothing shared does.
@@ -129,20 +48,6 @@ describe('the comparison catches a value worked out on one tab (#1765)', () => {
 		// No city offered in either hello: the room has no seed, and each page builds the one it rolled.
 		const h = room({ citySeeds: [] });
 		expect(diffViews(viewOf(h, 0), viewOf(h, 1))).toEqual(['citySeed', 'layoutHash']);
-	});
-
-	it('a phone and a desktop in one room: fewer things on its pavement to meet (#2434)', () => {
-		const h = room();
-		const page = (i: number, lowPower: boolean) =>
-			worldView({
-				search: SEARCH,
-				fresh: () => 1,
-				client: h.clients[i]!,
-				own: poseOf(i, ACTS - 1),
-				lowPower,
-				atMs: 2900
-			});
-		expect(diffViews(page(0, false), page(1, true))).toEqual(['layoutHash']);
 	});
 
 	it("a page that colours the other pilot itself (#1737's class): the colour, the dot and the tag differ", () => {

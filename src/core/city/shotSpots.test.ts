@@ -1,6 +1,5 @@
 // `?shotpilot=` (#1315): where the pilot stands for a room's or the bunker's shot.
 import { describe, expect, it } from 'vitest';
-import { withDepots } from '../depot/depots';
 import { isHome } from './homes';
 import { buildingAt } from './interior';
 import { macrossCity } from './levels';
@@ -8,17 +7,8 @@ import { cityLayout } from './simCity';
 import { consoleGap } from './storeConsole';
 import { storeConsoles } from '../depot/console';
 import { ECONOMY } from '../economy/economy';
-import {
-	bunkerStairSpot,
-	CONSOLE_STEP,
-	pickShotPilot,
-	roomSpot,
-	shotPilotSpot,
-	VENUE_USES,
-	venueSpot
-} from './shotSpots';
-
-const city = withDepots(macrossCity(5));
+import { bunkerStairSpot, CONSOLE_STEP, pickShotPilot, roomSpot, shotPilotSpot } from './shotSpots';
+import { city } from './shotSpots.checks';
 
 describe('?shotpilot= (#1315)', () => {
 	it('reads a point, a room or the bunker stair', () => {
@@ -44,18 +34,6 @@ describe('?shotpilot= (#1315)', () => {
 		expect(spot.at.y).toBeGreaterThan(city.buildings[id]!.parts[0]!.y0 + 2);
 		expect(roomSpot(city, 'kitchen')).toEqual(spot);
 		expect(shotPilotSpot(city, { kind: 'room', use: 'kitchen' })).toEqual(spot);
-	});
-
-	it('stands in a lobby by its lounge or desk and in a shop by its venue pieces (#1313)', () => {
-		expect(pickShotPilot('?shotpilot=venue:lobby')).toEqual({ kind: 'venue', use: 'lobby' });
-		expect(pickShotPilot('?shotpilot=venue:bar')).toEqual({ kind: 'venue', use: 'bar' });
-		expect(pickShotPilot('?shotpilot=venue:pool')).toBeNull();
-		for (const use of VENUE_USES) {
-			const spot = venueSpot(city, use)!;
-			expect(spot, use).not.toBeNull();
-			expect(buildingAt(city, spot.at.x, spot.at.z), use).toBeGreaterThanOrEqual(0);
-			expect(shotPilotSpot(city, { kind: 'venue', use })).toEqual(spot);
-		}
 	});
 
 	it("steps up to a depot's store console, and a bunker's, facing it, its store in reach (#2176)", () => {

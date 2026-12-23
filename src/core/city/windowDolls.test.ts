@@ -5,7 +5,7 @@
  * where they were.
  */
 import { describe, expect, it } from 'vitest';
-import { createMode, defaultBattloidTuning, tapForm, type ModeState } from '../guardian/guardian';
+import { createMode, defaultBattloidTuning } from '../guardian/guardian';
 import { defaultReachTuning, reachOffer } from '../guardian/reach';
 import { createReachFinder, windowTarget } from '../guardian/reachTargets';
 import { dollsShown, glintsNow } from '../guardian/windowCut';
@@ -21,28 +21,10 @@ import {
 	WINDOW_GLINT,
 	windowDolls,
 	windowGlints,
-	windowDollsKnown,
 	warmWindowDolls,
 	type WindowDoll
 } from './windowDolls';
-
-const SEEDS = [3, 8, 21];
-const cities = SEEDS.map((seed) => macrossCity(seed));
-
-const battloid = (): ModeState => ({
-	...tapForm(createMode()),
-	form: 'battloid',
-	progress: 1,
-	stand: 1,
-	grounded: true
-});
-
-/** The pickups' world as the protoculture reads it: the city's insides, built as asked. */
-const worldOf = (layout: ReturnType<typeof macrossCity>) => ({
-	layout,
-	interior: (id: number) => interiorFor(layout, id),
-	at: () => [] as number[]
-});
+import { SEEDS, cities, battloid, worldOf, ticking } from './windowDolls.checks';
 
 describe('window dolls (#1483)', () => {
 	it('one or two a run, on a third floor (#2008), just behind one of its panes', () => {
@@ -225,39 +207,6 @@ describe('the window glint (#1483)', () => {
 });
 
 describe('placing the window dolls ahead of need, a slice a frame (#1619)', () => {
-	/** A clock that says each slice spent the whole budget: one slice a call. */
-	const ticking = () => {
-		let t = 0;
-		return () => (t += 10);
-	};
-
-	it('the same dolls placed at once, warmed a slice at a time, or finished part way', () => {
-		const seed = SEEDS[1]!;
-		const whole = windowDolls(macrossCity(seed), { offices: true });
-		expect(whole.length).toBeGreaterThan(0);
-		const fresh = macrossCity(seed);
-		expect(windowDollsKnown(fresh, { offices: true })).toBeNull();
-		const now = ticking();
-		let frames = 1;
-		while (!warmWindowDolls(fresh, { offices: true }, 5, now)) {
-			expect(windowDollsKnown(fresh, { offices: true })).toBeNull();
-			frames++;
-		}
-		// Spread over many frames, not one.
-		expect(frames).toBeGreaterThan(10);
-		expect(windowDollsKnown(fresh, { offices: true })).toEqual(whole);
-		expect(windowDolls(fresh, { offices: true })).toBe(windowDollsKnown(fresh, { offices: true }));
-		expect(warmWindowDolls(fresh, { offices: true }, 5, now)).toBe(true);
-		// Asked for part way through: finished there and then, the same.
-		const part = macrossCity(seed);
-		warmWindowDolls(part, { offices: true }, 5, now);
-		warmWindowDolls(part, { offices: true }, 5, now);
-		expect(windowDollsKnown(part, { offices: true })).toBeNull();
-		expect(windowDolls(part, { offices: true })).toEqual(whole);
-		// Plain and office insides are placed apart.
-		expect(windowDollsKnown(part)).toBeNull();
-	});
-
 	it('the protoculture warms them, and its window list is the same as placed at once', () => {
 		const layout = macrossCity(SEEDS[2]!);
 		const p = createProtoculture(worldOf(layout), { windows: true });

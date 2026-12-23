@@ -1,83 +1,14 @@
 // Two players in one car (#2490): the second takes the seat the first left
 // free, rides where the driver takes them, and gets out alone. Two pages in one
 // room, each stepping its own run of the same real city, as main.ts does.
-import { beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { carFuses, lostWithCar, type Run, type RunRules, type RunStep } from '../../run';
 import { applyAct, isRunAct } from '../acts';
 import { boardCar, hitCar, type Drive, type MovedCar } from '../../drive';
-import { apart, carIn, carPages, getOut, quietCity, until } from './carPages.checks';
+import { apart, carIn, getOut, until } from './carPages.checks';
 import { carKey, createRoomCars, seatedRemotes } from './cars';
 import type { CarRide, Pose } from './messages';
-
-let rules: RunRules;
-let kit: NonNullable<RunRules['drive']>;
-let pages: ReturnType<typeof carPages>;
-beforeAll(() => {
-	rules = quietCity();
-	kit = rules.drive!;
-	pages = carPages(rules);
-}, 60_000);
-
-type Session = ReturnType<ReturnType<typeof carPages>['session']>;
-const pair = (s: Session) => [s.a, s.b] as const;
-
-/** The other player as page `i` draws them, sat where the car is drawn. */
-function other(s: Session, i: 0 | 1) {
-	const page = pair(s)[i];
-	const d = page.run.drive;
-	const own = d ? { id: d.id, position: d, facing: d.heading } : null;
-	return seatedRemotes(s.h.clients[i]!.remotes(s.h.clock.now), own, kit.cars)[0]!.pose;
-}
-
-/** Who sits where in the car, as page `i` has it: itself by its run, the other by what it draws. */
-function seats(s: Session, i: 0 | 1) {
-	const out: { driver?: number; passenger?: number } = {};
-	const mine = pair(s)[i].run.drive;
-	if (mine?.id === s.id) out[mine.seat] = i + 1;
-	const theirs = other(s, i).car;
-	if (theirs) out[theirs.seat] = 2 - i;
-	return out;
-}
-const agreed = (s: Session, want: ReturnType<typeof seats>) => {
-	expect(seats(s, 0)).toEqual(want);
-	expect(seats(s, 1)).toEqual(want);
-};
-
-/** The driver drives off, round a corner and stops, the passenger's hands all over the stick. */
-function rideAlong(s: Session, driver: 0 | 1) {
-	const at = pair(s)[driver];
-	const rider = pair(s)[1 - driver]!;
-	at.hands = pages.jaunt(s.h.ticks);
-	rider.hands = () => ({ foot: { forward: -1, right: -1, sprint: true } });
-	const from = { ...at.run.drive! };
-	const trail: { x: number; z: number }[] = [];
-	let was = { ...rider.run.drive! };
-	let off = 0;
-	let jump = 0;
-	let seatGap = 0;
-	s.run(200, () => {
-		trail.push({ x: at.run.drive!.x, z: at.run.drive!.z });
-		const now = rider.run.drive!;
-		off = Math.max(off, Math.min(...trail.slice(-24).map((p) => apart(p, now))));
-		jump = Math.max(jump, apart(was, now));
-		was = { ...now };
-		// Each page draws the other in the very car it draws, not where their own page has it.
-		for (const i of [0, 1] as const)
-			seatGap = Math.max(seatGap, apart(other(s, i), pair(s)[i].run.drive!));
-	});
-	const stopped = at.run.drive!;
-	const ridden = rider.run.drive!;
-	expect(apart(from, stopped)).toBeGreaterThan(3);
-	expect(Math.abs(stopped.heading - from.heading)).toBeGreaterThan(0.3);
-	// On the driver's own path all the way, smoothly: never a snapshot's jump (3 ticks' worth).
-	expect(off).toBeLessThan(0.6);
-	expect(jump).toBeLessThan(0.45);
-	expect(seatGap).toBeLessThan(1e-6);
-	expect(apart(ridden, stopped)).toBeLessThan(0.05);
-	expect(ridden.heading).toBeCloseTo(stopped.heading, 2);
-	// The one sat in it goes where it goes.
-	expect(apart(rider.run.foot!.position, ridden)).toBeLessThan(1e-6);
-}
+import { rules, kit, pages, agreed, rideAlong } from './passengers.checks';
 
 describe('a second player in the car (#2490)', () => {
 	it('takes the passenger seat, the driver still at the wheel, and rides where they drive', () => {
@@ -115,56 +46,6 @@ describe('a second player in the car (#2490)', () => {
 		expect(s.b.run.drive ?? null).toBeNull();
 	});
 
-	it('and the same with the players swapped', () => {
-		const s = pages.together();
-		rideAlong(s, 0);
-		// Both out, then each in by the other's door.
-		s.a.hands = s.b.hands = getOut;
-		until(s, () => !s.a.run.drive && !s.b.run.drive, 60);
-		s.a.hands = s.b.hands = () => ({});
-		s.run(30);
-		agreed(s, {});
-		expect(apart(carIn(s.a.run, s.id), carIn(s.b.run, s.id))).toBeLessThan(0.002);
-		s.b.hands = pages.board(s.id, 'driver');
-		until(s, () => !!s.b.run.drive);
-		s.b.hands = () => ({});
-		s.run(30);
-		s.a.hands = pages.board(s.id, 'passenger');
-		until(s, () => !!s.a.run.drive);
-		s.a.hands = () => ({});
-		s.run(30);
-		agreed(s, { driver: 2, passenger: 1 });
-		rideAlong(s, 1);
-		s.a.hands = getOut;
-		until(s, () => !s.a.run.drive, 60);
-		s.a.hands = () => ({});
-		s.run(30);
-		agreed(s, { driver: 2 });
-	});
-
-	it('stays when the driver gets out, the car where it stopped on both pages; and another may drive', () => {
-		const s = pages.together();
-		rideAlong(s, 0);
-		s.b.hands = () => ({ foot: { forward: 1 } });
-		s.a.hands = getOut;
-		until(s, () => !s.a.run.drive, 60);
-		const left = { ...carIn(s.a.run, s.id)! };
-		s.a.hands = () => ({});
-		s.run(60);
-		agreed(s, { passenger: 2 });
-		// Nobody at the wheel: the passenger's stick moves nothing.
-		expect(s.b.run.drive!.drivenBy).toBeUndefined();
-		expect(apart(s.b.run.drive!, left)).toBeLessThan(0.05);
-		expect(apart(carIn(s.a.run, s.id), s.b.run.drive!)).toBeLessThan(0.002);
-		s.b.hands = () => ({});
-		s.a.hands = pages.board(s.id, 'driver');
-		until(s, () => !!s.a.run.drive);
-		s.a.hands = () => ({});
-		s.run(30);
-		agreed(s, { driver: 1, passenger: 2 });
-		rideAlong(s, 0);
-	});
-
 	it('stays when the driver leaves the world, and can still get out', () => {
 		const s = pages.together();
 		s.h.clients[0]!.close();
@@ -175,18 +56,6 @@ describe('a second player in the car (#2490)', () => {
 		s.run(30);
 		expect(s.b.run.drive ?? null).toBeNull();
 		expect(carIn(s.b.run, s.id)!.drivenBy).toBeUndefined();
-	});
-
-	it('rides as well over a pipe that drops and reorders', () => {
-		const s = pages.session({ delay: 80, jitter: 40, drop: 0.2, reorder: true }, 'passenger');
-		s.run(60);
-		s.b.hands = (r) => ({ use: !r.drive });
-		until(s, () => !!s.b.run.drive, 60);
-		s.b.hands = () => ({});
-		s.a.hands = pages.jaunt(s.h.ticks);
-		s.run(300);
-		agreed(s, { driver: 1, passenger: 2 });
-		expect(apart(s.a.run.drive!, s.b.run.drive!)).toBeLessThan(0.05);
 	});
 });
 

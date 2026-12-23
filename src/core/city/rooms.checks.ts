@@ -3,7 +3,7 @@
 // (rooms.sweep.test.ts). Plain checks gathered into lists, one expect each at
 // the end (#472).
 import type { Placement } from './dressing';
-import { type Interior, type XZ } from './interior';
+import { createInteriors, type Interior, type XZ } from './interior';
 import {
 	isShell,
 	itemSize,
@@ -12,9 +12,10 @@ import {
 	type ItemRef,
 	type RoomShellPiece
 } from './kits';
-import { shellItem, SHELL_TRIANGLES } from './roomShell';
-import { drawnTriangles, floorArea, FLOOR_TRIANGLES, siteOf, type FloorSite } from './office';
-import { roomItem, type HomeUse } from './rooms';
+import { macrossCity } from './levels';
+import { drawnTriangles, FLOOR_TRIANGLES, floorArea, siteOf, type FloorSite } from './office';
+import { isHomeFloor, roomItem, type HomeUse } from './rooms';
+import { SHELL_TRIANGLES, shellItem } from './roomShell';
 import { obstacle, walkable } from './walkable.checks';
 
 export interface RoomTally {
@@ -341,3 +342,17 @@ export function checkShell(
 	}
 	return { walls: walls.length, floors: tiles.length, sills: sills.length };
 }
+
+// The grid city office.test.ts samples.
+export const city = macrossCity(5, { avenue: false, hull: false });
+export const interiors = createInteriors(city, 64);
+
+/** A seeded handful of homes with flats: every few home buildings, up to six. */
+export const SAMPLE: Interior[] = (() => {
+	const out: Interior[] = [];
+	for (let id = 0; id < city.buildings.length && out.length < 6; id += 7) {
+		const inside = interiors.interiorFor(id);
+		if (inside.floors.some((f) => isHomeFloor(inside, f))) out.push(inside);
+	}
+	return out;
+})();

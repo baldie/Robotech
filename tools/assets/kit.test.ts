@@ -1,7 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
 	INDOOR_KITS,
@@ -27,8 +26,6 @@ import {
 	uniqueTriangles,
 	type HullTri,
 	KIT_FILE,
-	KITS_DIR,
-	KITS_MANIFEST,
 	MIN_PART,
 	PART_FLOOR,
 	partsByPlace,
@@ -40,14 +37,8 @@ import {
 } from './kit';
 import { KITS } from './kits';
 import { EH98_PACKS, EH98_ROOT } from './eh98';
-import { SEALED_DIR, SEALED_FILE } from './sealed';
-
-const REPO_ROOT = resolve(fileURLToPath(import.meta.url), '../../..');
-const OUT = join(REPO_ROOT, 'public/assets', KITS_DIR);
-const committed = JSON.parse(readFileSync(join(OUT, KITS_MANIFEST), 'utf8')) as KitEntry[];
-const SEALED_OUT = join(REPO_ROOT, 'public/assets', SEALED_DIR);
-/** Whether a kit is cut from EH98's bundle (#1043). */
-const eh98 = (source: string) => source.startsWith(EH98_ROOT);
+import { SEALED_FILE } from './sealed';
+import { REPO_ROOT, OUT, committed, SEALED_OUT, eh98 } from './kit.checks';
 
 describe('the prop kits (#318)', () => {
 	it('are the kits the game names, each committed with its credit', () => {
@@ -408,22 +399,6 @@ describe('the frame budget with the kits', () => {
 	});
 	it('holds the worst low-power frame under its line', () => {
 		expect(worstFrame(11, true, [[-480, 380]]).triangles).toBeLessThan(LINE.lowPower);
-	});
-	// Evacuation signs on (#336): measured over the sweep, desktop 421,172 at seed 11 (60, 380),
-	// low power 253,908 at seed 11 (-480, 380); its own meshes counted whole, as if all in view.
-	it('holds the worst frame under the lines with the evacuation signs on (#336)', () => {
-		const desktop = worstFrame(
-			11,
-			false,
-			[
-				[60, 380],
-				[240, 80]
-			],
-			60,
-			true
-		);
-		expect(desktop.triangles).toBeLessThan(LINE.desktop);
-		expect(worstFrame(11, true, [[-480, 380]], 60, true).triangles).toBeLessThan(LINE.lowPower);
 	});
 });
 

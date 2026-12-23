@@ -82,5 +82,5 @@ describe('pickProtoculture (#361): standard since David kept it', () => {
 	});
 });
 
-// Building 12, the slowest: protoculture.sweep.test.ts.
-spotsNearChecks(city, [80, 150, 300]);
+// Buildings 12 and 150, the slowest: protoculture.sweep.test.ts.
+spotsNearChecks(city, [80, 300]);

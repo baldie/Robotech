@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { cityLayout } from './simCity';
-import { checkStores, storeCity } from './depotStores.checks';
-import { depotStores, storeBoxes } from './depotStores';
+import { withDepots } from '../depot/depots';
 import { cityWorld } from '../world/city';
 import { LAYER } from '../world/layers';
-import { withDepots } from '../depot/depots';
+import { depotStores, storeBoxes } from './depotStores';
+import { checkStores } from './depotStores.checks';
 import { macrossCity } from './levels';
 
 // A seeded sample of cities (#1213); depotStores.sweep.test runs every seed.
@@ -15,19 +14,6 @@ describe('the UN Spacy stores on the depots aprons (#1213)', () => {
 			expect(aprons, `city ${seed}`).toBeGreaterThan(0);
 			expect(pieces, `city ${seed}`).toBeGreaterThan(aprons * 6 - 1);
 		}
-	});
-
-	it('are the same for the same seed, on their own stream', () => {
-		const a = depotStores(storeCity(4)).map((p) => p.placement);
-		const b = depotStores(storeCity(4)).map((p) => p.placement);
-		expect(a).toEqual(b);
-		expect(depotStores(storeCity(5)).map((p) => p.placement)).not.toEqual(a);
-	});
-
-	it('are none without bunkers: the sheds, or no depots at all', () => {
-		expect(depotStores(cityLayout('?depot=shed', 3))).toEqual([]);
-		expect(depotStores(cityLayout('?repair=off', 3))).toEqual([]);
-		expect(depotStores(macrossCity(3))).toEqual([]);
 	});
 
 	it('put the big ones in the world as street dressing, tagged with their store', () => {

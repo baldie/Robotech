@@ -4,70 +4,21 @@
 // blows, its fuse later (#1853, core/drive/fuse); an empty car destroyed
 // and a car that survives its damage give nothing.
 import { describe, expect, it } from 'vitest';
-import { stepGuardian } from '../guardian/guardian';
-import { gunAim } from '../guardian/view';
-import * as onFoot from '../onfoot';
-import { applyHit, lostWithCar, stepRun, type Run, type RunInput, type RunStep } from '../run';
-import { citySim } from '../city/simCity';
-import { buildCityRules } from '../net/cityRules';
-import { cityRulesData, type GuardianCode } from '../net';
-import { startRun } from '../net/start';
+import { applyHit, lostWithCar, stepRun, type Run } from '../run';
 import { STEP_MS } from '../loop';
 import { canGoEndless, victorious } from '../waves/waves';
-import type { FootSurroundings } from '../onfoot/exit';
-import { carsWorld, stepDrive, withMoved, type CarSeat, type Drive, type MovedCar } from './drive';
-import { nearCars, shoveCars } from './impact';
-
-const code: GuardianCode = { core: { stepGuardian }, view: { gunAim }, foot: onFoot };
-const dataOf = (query: string) => cityRulesData(query, { seed: 5, lowPower: false, arrival: true });
-// One city for both sets of rules: `?death=off` lays nothing out differently (#2713).
-const sim = citySim('?cityseed=5', 5, { lowPower: false, graze: dataOf('?cityseed=5').graze });
-const city = (query: string) => buildCityRules(dataOf(query), code, { sim });
-// Death's rules on, as they ship (#619).
-const rules = city('?cityseed=5');
-const kit = rules.drive!;
-
-const still: RunInput = {
-	launch: () => false,
-	intent: () => ({ pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false }),
-	foot: () => onFoot.STAND_STILL
-};
-
-const SEATS: readonly CarSeat[] = ['driver', 'passenger'];
-
-/** The pilot in the drivable car nearest the craft, in `seat`; `dying`: its health gone, so its own step kills it. */
-function seated(seat: CarSeat, dying = false, r = rules): Run {
-	const run = startRun(r, { from: 'chase', speed: 150, stages: [{ kind: 'drive', dying }] });
-	return { ...run, drive: { ...run.drive!, seat } };
-}
-
-const step = (run: Run, drive: Drive): RunStep => ({
-	run: { ...run, drive },
-	contact: null,
-	hit: null
-});
-
-/**
- * Steps `run` (its car emptied, or emptied on its first step) still at the
- * wheel until the car blows (#1853): that step, never MIA before it.
- */
-function blast(run: Run, r = rules): RunStep {
-	for (let i = 0; i < 900; i++) {
-		const out = stepRun(run, still, r);
-		if (out.carBlasts?.length) return out;
-		expect(out.run.death.mia, 'not MIA while it burns').toBeNull();
-		expect(out.run.drive!.burning, 'burning').toBeDefined();
-		run = out.run;
-	}
-	throw new Error('it never blew');
-}
-
-/** Says the pilot was lost with the car on this step: MIA, the event and the stamp. */
-function expectLost(out: RunStep): void {
-	expect(out.death).toEqual({ hull: false, mia: true });
-	expect(out.drive?.lost).toBe(true);
-	expect(out.run.death.mia).toMatchObject({ atMs: out.run.clock });
-}
+import { withMoved, type MovedCar } from './drive';
+import {
+	city,
+	rules,
+	kit,
+	still,
+	SEATS,
+	seated,
+	step,
+	blast,
+	expectLost
+} from './lostWithCar.checks';
 
 describe('the pilot lost with the car (#1404)', () => {
 	it('starts with a pilot sitting in a car that runs, not MIA', () => {
@@ -92,60 +43,6 @@ describe('the pilot lost with the car (#1404)', () => {
 			const next = stepRun(out.run, { ...still, exit: () => true }, rules);
 			expect(next.run.drive).not.toBeNull();
 			expect(next.run.death.mia).toEqual(out.run.death.mia);
-		}
-	});
-
-	it('is MIA on the step a car a ram emptied blows, in either seat', () => {
-		// The ram's own damage (drive/impact `shoveCars`), as the run's drive step takes it.
-		const base: FootSurroundings = { near: () => [] };
-		for (const seat of SEATS) {
-			const run = seated(seat);
-			const d = run.drive!;
-			const car = kit.cars[d.id]!;
-			const other = kit.cars.find((c) => c.id !== d.id)!;
-			// One hit left, flat out up the struck car's nose.
-			let drive: Drive = {
-				...d,
-				health: 1,
-				x: other.x,
-				z: other.z - (other.hd + car.hd + 0.5),
-				heading: 0,
-				vx: 0,
-				vz: 25
-			};
-			let moved: readonly MovedCar[] | undefined = [];
-			let killed: Drive | null = null;
-			for (let i = 0; i < 30 && !killed; i++) {
-				const others = nearCars(kit.cars, moved, kit.condition, drive, 12).filter(
-					(o) => o.car.id === other.id
-				);
-				const open = carsWorld(base, kit.cars, moved, [drive.id, other.id]);
-				const s = stepDrive(drive, car, kit.code.STILL, open, STEP_MS, kit.tuning);
-				const hit = shoveCars(s.drive, car, others, kit.tuning);
-				for (const m of hit.struck) moved = withMoved(moved, m);
-				if (hit.died) killed = hit.drive;
-				else drive = hit.drive;
-			}
-			expect(killed, 'the ram emptied the car').not.toBeNull();
-			// Not lost on the ram's step: it burns first (#1853) ...
-			expect(lostWithCar({ ...run, drive }, step(run, killed!), rules).death).toBeUndefined();
-			// ... and the pilot goes with it when it blows.
-			expectLost(blast({ ...run, drive: killed! }));
-		}
-	});
-
-	it("is MIA on the step a car the foes' fire emptied blows, in either seat", () => {
-		for (const seat of SEATS) {
-			const run = seated(seat);
-			const last = { ...run, drive: { ...run.drive!, health: 1 } };
-			const struck = applyHit(last, { victim: { kind: 'pilot' }, damage: 1 }, rules).run;
-			// The car took it, not the pilot ...
-			expect(struck.drive).toMatchObject({ health: 0, dead: true });
-			expect(struck.death.mia).toBeNull();
-			// ... not lost on that step: it burns first (#1853) ...
-			expect(lostWithCar(last, step(last, struck.drive!), rules).death).toBeUndefined();
-			// ... and the pilot goes with it when it blows.
-			expectLost(blast(struck));
 		}
 	});
 

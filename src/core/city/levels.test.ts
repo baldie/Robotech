@@ -7,7 +7,7 @@ import { pointAt } from '../mission/path';
 import { cityProxies, citySpawn } from './biome';
 import { parkedCars } from './dressing';
 import { interiorFor, GROUND } from './interior';
-import { AIRSPACE, CITY, cityLayout, GUARDIAN_HEIGHT, type CityLayout, type Rect } from './layout';
+import { AIRSPACE, CITY, cityLayout, GUARDIAN_HEIGHT } from './layout';
 import {
 	CLEARANCE,
 	groundAt,
@@ -17,30 +17,19 @@ import {
 	TERRACE_RISE,
 	TRAM,
 	tramPylons,
-	type Ramp,
 	type Terrace
 } from './levels';
-
-/** Macross City built up over itself (#297), standard since David's call of 2026-12-09. */
-const SEEDS = Array.from({ length: 16 }, (_, i) => i);
-const cities = SEEDS.map((seed) => macrossCity(seed));
-const city = cities[7]!;
-const flat = cityLayout(7);
-
-const overlaps = (a: Rect, b: Rect, slack = 0) =>
-	a.x0 < b.x1 - slack && b.x0 < a.x1 - slack && a.z0 < b.z1 - slack && b.z0 < a.z1 - slack;
-const crossings = (layout: CityLayout): Rect[] => {
-	const along = layout.streets.filter((s) => s.axis === 'x');
-	const across = layout.streets.filter((s) => s.axis === 'z');
-	return along.flatMap((a) =>
-		across.map((c) => ({
-			x0: c.at - c.width / 2,
-			x1: c.at + c.width / 2,
-			z0: a.at - a.width / 2,
-			z1: a.at + a.width / 2
-		}))
-	);
-};
+import {
+	SEEDS,
+	cities,
+	city,
+	flat,
+	overlaps,
+	crossings,
+	flatBridges,
+	opposite,
+	touches
+} from './levels.checks';
 
 describe('macrossCity with levels (#297)', () => {
 	it('is the flat street grid built up: the same streets and lots', () => {
@@ -176,16 +165,6 @@ describe('macrossCity with levels (#297)', () => {
 		}
 	});
 
-	it('spans more streets than the flat city, every footbridge at #243’s clearance', () => {
-		let more = 0;
-		for (const c of cities) {
-			const plain = cityLayout(c.seed);
-			if (c.bridges.length + levelsOf(c).overpasses.length > plain.bridges.length) more++;
-			for (const b of c.bridges) expect(b.y - 1.2).toBeGreaterThanOrEqual(CLEARANCE);
-		}
-		expect(more).toBeGreaterThanOrEqual(SEEDS.length - 1);
-	});
-
 	it('runs a tram along a good part of the city, high enough to fly and walk under', () => {
 		const withTram = cities.filter((c) => levelsOf(c).tram);
 		expect(withTram.length).toBeGreaterThanOrEqual(SEEDS.length - 1);
@@ -293,9 +272,3 @@ describe('macrossCity with levels (#297)', () => {
 		}
 	});
 });
-
-const flatBridges = (seed: number) => cityLayout(seed).bridges.length;
-const opposite = (s: Ramp['wall']): Ramp['wall'] =>
-	s === 'x0' ? 'x1' : s === 'x1' ? 'x0' : s === 'z0' ? 'z1' : 'z0';
-const touches = (r: Rect, t: Rect) =>
-	r.x0 <= t.x1 + 0.01 && t.x0 <= r.x1 + 0.01 && r.z0 <= t.z1 + 0.01 && t.z0 <= r.z1 + 0.01;

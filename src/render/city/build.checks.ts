@@ -5,8 +5,9 @@
 //
 // Not a test file itself: it only registers tests when one of those calls it.
 import { expect, it } from 'vitest';
-import { macrossCity } from '../../core/city/levels';
 import { HEAVIEST_CITY } from '../../core/city/fxBudget';
+import { cityLayout } from '../../core/city/layout';
+import { macrossCity } from '../../core/city/levels';
 import { buildCity, triangleCounts } from './build';
 
 const total = (g: ReturnType<typeof buildCity>) =>
@@ -50,3 +51,9 @@ export function budgetChecks(seeds: readonly number[]) {
 		// Three cities a seed since #672 (the straight-walled grid city is still the budget's).
 	}, 90_000);
 }
+
+export const layout = cityLayout(5);
+export const full = buildCity(layout, { lowPower: false });
+export const lite = buildCity(layout, { lowPower: true });
+export const drawn = (g: typeof full) =>
+	Object.values(triangleCounts(g)).reduce((a, b) => a + b, 0);

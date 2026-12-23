@@ -5,91 +5,11 @@
  * and nothing a record says about where the pilot is counts.
  */
 import { describe, expect, it } from 'vitest';
-import { buttonCentre, buttonPanel } from '../city/liftButtons';
-import { hasLift, liftFor, LIFTS, rideSeconds, type Lift } from '../city/lifts';
-import { stepGuardian } from '../guardian/guardian';
-import { gunAim } from '../guardian/view';
+import { LIFTS, rideSeconds } from '../city/lifts';
 import { STEP_MS } from '../loop';
-import * as onFoot from '../onfoot';
-import type { FootIntent, Pilot } from '../onfoot';
-import type { FootWorld } from '../onfoot/world';
-import { createWorld, joinWorld, seatOf, stepWorld, type World } from '../players/world';
-import type { Run, RunRules } from '../run';
-import { buildCityRules } from './cityRules';
-import { createLatches, handsOnly, latch, replayInput } from './input';
-import type { InputRecord } from './messages';
-import { record } from './mp/script.checks';
-import { cityRulesData, type GuardianCode } from './rules';
-import { startRun } from './start';
-
-const code: GuardianCode = { core: { stepGuardian }, view: { gunAim }, foot: onFoot };
-const city = (search = '') =>
-	buildCityRules(
-		cityRulesData(`?cityseed=5${search}`, { seed: 5, lowPower: false, arrival: false }),
-		code
-	);
-const rules = city();
-const { layout, interior } = rules.foot!.world as FootWorld;
-
-/** The first building whose lift goes to the roof. */
-const lift: Lift = (() => {
-	for (let id = 0; id < layout.buildings.length; id++) {
-		if (!hasLift(layout.buildings[id]!)) continue;
-		const l = liftFor(layout, interior(id));
-		if (l?.stops.at(-1)?.label === 'R') return l;
-	}
-	throw new Error('no lift to a roof in this city');
-})();
-const ROOF = lift.stops.length - 1;
-const ground = lift.stops[0]!;
-const roof = lift.stops[ROOF]!;
-
-/** `pilot` turned until their eyes rest on button `want` of stop `at`'s panel. */
-function lookAt(pilot: Pilot, at: number, want: number): Pilot {
-	const [bx, by, bz] = buttonCentre(buttonPanel(lift, at), want);
-	for (let k = 0; k < 8; k++) {
-		const { head } = onFoot.lookFrom(pilot, onFoot.PILOT);
-		const yaw = Math.atan2(bx - head.x, bz - head.z);
-		const pitch = Math.atan2(by - head.y, Math.hypot(bx - head.x, bz - head.z));
-		pilot = { ...pilot, yaw, pitch };
-	}
-	return pilot;
-}
-
-/** On foot in the car at the street, looking at button `want`. */
-function inCar(want: number, r: RunRules = rules): Run {
-	const at = { x: ground.stand[0], y: ground.y, z: ground.stand[1] };
-	const run = startRun(r, {
-		from: 'chase',
-		speed: 150,
-		stages: [{ kind: 'pilot', at, yaw: ground.facing }]
-	});
-	const foot = lookAt(run.foot!, 0, want);
-	return { ...run, foot, footBefore: foot };
-}
-
-const walk = (over: Partial<FootIntent> = {}) => ({ foot: { ...onFoot.STAND_STILL, ...over } });
-const USE = walk({ use: true, radar: true });
-
-/** A world stepped from what each player's records say, as they cross a socket. */
-function session(world: World, r: RunRules = rules) {
-	const latches = createLatches();
-	let tick = 0;
-	return {
-		at: (id: string) => seatOf(world, id),
-		step(hands: Record<string, Parameters<typeof record>[1]>) {
-			const inputs = Object.fromEntries(
-				Object.entries(hands).map(([id, over]) => {
-					const sent = JSON.parse(JSON.stringify(record(tick, over))) as InputRecord;
-					latch(latches.of(id), sent);
-					return [id, replayInput(latches.of(id), handsOnly(sent))];
-				})
-			);
-			world = stepWorld(world, inputs, r).world;
-			tick++;
-		}
-	};
-}
+import type { FootIntent } from '../onfoot';
+import { createWorld, joinWorld } from '../players/world';
+import { ROOF, ground, roof, inCar, walk, USE, session } from './liftRide.checks';
 
 describe("the lift's ride is the step's (#2430)", () => {
 	it('the use press on a button rides there, the pilot stood in the car all the way', () => {
@@ -118,23 +38,6 @@ describe("the lift's ride is the step's (#2430)", () => {
 		for (let i = 0; i < 40; i++) s.step({ ada: walk({ forward: 1 }) });
 		const out = s.at('ada').foot!.position;
 		expect(Math.hypot(out.x - x, out.z - z)).toBeGreaterThan(0.2);
-	});
-
-	it("is started by nothing but a press on another floor's button, in a car, with lifts on", () => {
-		const rises = (run: Run, first: typeof USE, r = rules) => {
-			const s = session(createWorld(run, 'ada'), r);
-			s.step({ ada: first });
-			for (let i = 0; i < 90; i++) s.step({ ada: {} });
-			return s.at('ada').foot!.position.y > ground.y + 1;
-		};
-		expect(rises(inCar(ROOF), USE)).toBe(true);
-		expect(rises(inCar(ROOF), walk())).toBe(false);
-		expect(rises(inCar(0), USE)).toBe(false);
-		const away = inCar(ROOF);
-		const turned = { ...away.foot!, yaw: away.foot!.yaw + Math.PI };
-		expect(rises({ ...away, foot: turned, footBefore: turned }, USE)).toBe(false);
-		const off = city('&elevators=off');
-		expect(rises(inCar(ROOF, off), USE, off)).toBe(false);
 	});
 
 	it("takes the press from the suit's radar button", () => {

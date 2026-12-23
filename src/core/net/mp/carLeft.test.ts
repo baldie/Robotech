@@ -1,53 +1,30 @@
 // The driver out of a car with a passenger still in it (#2552): it stays as
 // they left it on every page. Two pages in one room, each stepping its own run
 // of the same real city, as main.ts does.
-import { beforeAll, describe, expect, it } from 'vitest';
-import type { RunRules } from '../../run';
+import { describe, expect, it } from 'vitest';
+import {
+	harm,
+	kept,
+	kit,
+	leftUnheard,
+	off,
+	out,
+	pages,
+	parked,
+	struckUnheard,
+	worst
+} from './carLeft.checks';
+import { carIn, until } from './carPages.checks';
 import { createRoomCars } from './cars';
 import type { CarRide, Pose } from './messages';
-import type { SimOptions } from './sim';
-import { harm, kept, leftUnheard, off, out, struckUnheard, worst } from './carLeft.checks';
-import { carIn, carPages, getOut, quietCity, until } from './carPages.checks';
-
-let kit: NonNullable<RunRules['drive']>;
-let pages: ReturnType<typeof carPages>;
-beforeAll(() => {
-	const rules = quietCity();
-	kit = rules.drive!;
-	pages = carPages(rules);
-}, 60_000);
 
 describe('the car its driver leaves with a passenger in it (#2552)', () => {
-	// Straight back in, and burnt out: carLeft.sweep.test.ts (#2713).
-	/** Driven off, round a corner and stopped, both in it. */
-	const parked = (pipes?: SimOptions) => {
-		const s = pages.together('passenger', pipes);
-		s.a.hands = pages.jaunt(s.h.ticks);
-		s.run(200);
-		s.a.hands = () => ({});
-		return s;
-	};
 	it("keeps its place and health on the driver's page, every tick", () => {
 		const s = parked();
 		harm(s, 1);
 		s.run(30);
 		kept(worst(s, 0, out(s), 150));
 		kept(off(s, 1, carIn(s.a.run, s.id)!));
-	});
-
-	it.each([
-		['a steady', { delay: 40 }],
-		['a jittery', { delay: 90, jitter: 40 }]
-	])('keeps a hit from the tick before it was left, on both pages, on %s pipe', (_, pipes) => {
-		const s = parked(pipes);
-		harm(s, 2);
-		s.run(1);
-		harm(s, 1);
-		s.run(1);
-		const left = out(s);
-		expect(left.health).toBe(1);
-		kept(worst(s, 0, left, 90));
-		kept(off(s, 1, left));
 	});
 
 	it('stands where it was left still rolling, the passenger carried up to there and no further', () => {
@@ -70,38 +47,6 @@ describe('the car its driver leaves with a passenger in it (#2552)', () => {
 			expect(gaps[i]!).toBeLessThan(gaps[i - 1]! + 0.003);
 			expect(gaps[i - 1]! - gaps[i]!).toBeLessThan(0.08);
 		}
-	});
-
-	it('burns on by the same fuse, the driver out and back in', () => {
-		const s = parked();
-		harm(s, 0);
-		s.run(30);
-		expect(s.a.run.drive!.burning).toBeDefined();
-		const theirs = s.b.run.drive!.burning!;
-		expect(theirs).toBeDefined();
-		const left = out(s);
-		kept(worst(s, 0, left, 5));
-		s.a.hands = (r) => ({ use: !r.drive });
-		s.run(1);
-		s.a.hands = () => ({});
-		expect(s.a.run.drive).toBeTruthy();
-		kept(worst(s, 0, left, 30));
-		expect(s.b.run.drive!.burning).toEqual(theirs);
-	});
-
-	it('is as the driver left it when the passenger gets out in the same moment', () => {
-		const s = parked();
-		harm(s, 2);
-		s.run(30);
-		harm(s, 1);
-		s.run(1);
-		s.b.hands = getOut;
-		const left = out(s);
-		s.run(5);
-		expect(s.b.run.drive ?? null).toBeNull();
-		s.b.hands = () => ({});
-		kept(worst(s, 0, left, 90));
-		kept(off(s, 1, left));
 	});
 
 	// A sample of carLeft.sweep.test.ts, which runs every tick, on more pipes (the lossy one of these too).

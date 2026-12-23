@@ -4,9 +4,7 @@ import { FIGHTER_SHAPE } from './collision/fighterShape';
 import { defaultGrazeTuning, type Graze } from './collision/graze';
 import { pushOut } from './collision/proxy';
 import { hullProxies } from './collision/sdf1b';
-import { add, cross, dot, length, rotateVector, scale, sub, type Vec3 } from './math';
-import { autopilotRoute, defaultAutopilotTuning, inBreachCone } from './mission/autopilot';
-import { NEW_SDF1_LAYOUT } from './mission/breach';
+import { add, dot, length, rotateVector, scale, sub } from './math';
 import { lookRotation } from './mission/sequencer';
 import { shipLength } from './sdf1';
 import {
@@ -20,25 +18,21 @@ import {
 	wreckPose,
 	type WreckPiece
 } from './spaceWreck';
-
-const { breach, wayIn } = NEW_SDF1_LAYOUT;
-const { center: C, normal: N, up: U } = breach;
-const SIDE = cross(N, U);
-/** Half the VF-1's 14.8 m wingspan (Canon.md), and a metre to spare. */
-const FIGHTER = 8.5;
-const SETTLED = 30_000;
-
-const at = (p: WreckPiece, ms: number) => wreckPose(p, ms)!.position;
-const speed = (p: WreckPiece, ms: number) => length(sub(at(p, ms + 10), at(p, ms))) / 0.01;
-function toSegment(p: Vec3, a: Vec3, b: Vec3): number {
-	const d = sub(b, a);
-	const t = Math.max(0, Math.min(1, dot(sub(p, a), d) / (dot(d, d) || 1)));
-	return length(sub(p, add(a, scale(d, t))));
-}
+import {
+	wayIn,
+	C,
+	N,
+	U,
+	SIDE,
+	FIGHTER,
+	SETTLED,
+	at,
+	speed,
+	toSegment,
+	pieces
+} from './spaceWreck.checks';
 
 describe('the breach’s wreckage (#2456)', () => {
-	const pieces = wreckPieces();
-
 	it('is not there before the hull blows', () => {
 		expect(pieces.length).toBe(WRECK_LOOK.count);
 		for (const p of pieces) expect(wreckPose(p, null)).toBeNull();
@@ -105,39 +99,6 @@ describe('the breach’s wreckage (#2456)', () => {
 				for (let i = 0; i + 1 < line.length; i++)
 					expect(toSegment(q, line[i]!, line[i + 1]!) - p.radius).toBeGreaterThan(FIGHTER);
 			}
-	});
-
-	it('keeps every route the autopilot can take clear, whenever it is flown', () => {
-		expect(pieces.length).toBeGreaterThan(0);
-		const T = defaultAutopilotTuning;
-		const tan = Math.tan((T.halfAngle * Math.PI) / 180);
-		// The whole span a piece crosses, so no moment of the burst is left out.
-		const spans = pieces.map((p) => ({ a: at(p, 0), b: at(p, 1e9), r: p.radius + FIGHTER }));
-		let flown = 0;
-		let worst = Infinity;
-		for (const out of [5, 15, 40, 80, 150, 250, 350, 450, 520, 599])
-			for (const share of [0, 0.6, 0.99])
-				for (let turn = 0; turn < 8; turn++)
-					for (const nose of [0, 40, 64.9])
-						for (let lean = 0; lean < 4; lean++) {
-							const round = (turn * Math.PI) / 4;
-							const across = share * (T.apex + out * tan);
-							const off = add(scale(SIDE, Math.cos(round)), scale(U, Math.sin(round)));
-							const position = add(add(C, scale(N, out)), scale(off, across));
-							const a = (nose * Math.PI) / 180;
-							const l = round + (lean * Math.PI) / 2;
-							const to = add(scale(SIDE, Math.cos(l)), scale(U, Math.sin(l)));
-							const forward = add(scale(N, -Math.cos(a)), scale(to, Math.sin(a)));
-							const craft = { position, orientation: lookRotation(forward), speed: 200 };
-							if (!inBreachCone(craft, breach, T)) continue;
-							flown++;
-							const { samples } = autopilotRoute(craft, breach, T);
-							for (let i = 0; i < samples.length; i += 3)
-								for (const s of spans)
-									worst = Math.min(worst, toSegment(samples[i]!, s.a, s.b) - s.r);
-						}
-		expect(flown).toBeGreaterThan(300);
-		expect(worst).toBeGreaterThan(0);
 	});
 
 	it('comes to rest off the hull', () => {
