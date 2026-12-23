@@ -79,7 +79,8 @@ function upright(q: Quat): Quat {
 export function foeBody(foe: Lead, pods: PodTuning | null | undefined): Box[] {
 	if (!leadAlive(foe)) return [];
 	const model = foeModel(foe, pods);
-	const stand = foe.walker ? (FOE_LOOKS[model].stand ?? 0) : 0;
+	// Hung by its model, as it is drawn: a pod flying in has no `walker` yet (#2692).
+	const stand = FOE_LOOKS[model].stand ?? 0;
 	const orientation = upright(foe.orientation);
 	const soles = { x: foe.position.x, y: foe.position.y - stand, z: foe.position.z };
 	return FOE_BODIES[model].map((part) => {
