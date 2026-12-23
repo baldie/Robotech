@@ -1,1 +1,1 @@
-{"run": "mach-20261222T1751Z", "started": "2026-12-22T17:51:47Z", "ended": "2026-12-22T18:04:49Z", "commit": "cfb3355c", "outcome": "E16: air rush (#2609) costs +1 draw and no measurable time in the raid cutscene on the emulated phone. Trend p95 near 5.9 s is a slow runner group, not City air."}
+{"run": "mach-20261222T2351Z", "started": "2026-12-22T23:51:30Z", "ended": "2026-12-23T00:36:29Z", "commit": "9e4e6d74", "outcome": "E17: city gather burst in flight halved on the cloud CPU (PR #2657, open). Trend draws 288 to 297 is #2625's looks, intended."}

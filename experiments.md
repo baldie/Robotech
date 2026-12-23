@@ -27,6 +27,8 @@
 | Shadows are the Options > Graphics switch that saves most on the phone profile (#2445) | 1 | closed on emulated phone: shadows off `-17.4%` / `-14.7%`; fog, glints, outlines, wear, lights not separable from noise | E15 |
 | Air rushing out of raid holes (`?airrush=on`, #2609) slows the raid cutscene on a phone | 1 | closed on emulated phone: +1 draw, time within noise in 3 loads; desktop and real phone untimed | E16 |
 | Trend p95 of about 5.9 s at `a6a398b4` and `c7c9866e` is City air's default (#2497) | 0 | closed: slow runner group, same level on 2026-12-21; the +1 draw is City air's pass | E16 |
+| `InstanceSet.updateFixed` builds every city placement's matrix before the reach test, a 13-16 ms burst (cloud CPU) on 1 desktop frame in 5 in flight → distance first | 1 | open, passes its rule (PR #2657, #2655): burst median `-42%` / `-51%` | E17 |
+| Trend draws `288→297` at `7d9ef959` is a culling leak | 0 | closed: #2625's longer light casts more, plus lamp pools; mean +5 | E17 |
 
 ## Experiments
 
@@ -394,3 +396,29 @@
 - **Worst frame p95:** `9.8 ms` with the looks, `10.2 ms` without; limit `13.33 ms`. GPU `1.2-1.7` against `1.3-1.9 ms`. Difference inside the noise.
 - **Not covered:** a real phone, the redraw when a building falls, any moving scene, shimmer on the road sheen.
 - **Next action:** after #2625 merges, include its defaults in the firing and combat scenario owed since E12.
+
+### E17 — Firing and combat on the shipped city looks (owed since E12)
+
+- **Status:** predeclared before measuring; passed its rule, kept once #2657 merges
+- **Commit:** `9e4e6d74` (contains #2625: long shadows, road sheen, Lived in lights as standard) · **PR:** none
+- **Prior attempts:** E4 `chase&wave=3` on David's PC (flying, not firing); E12 timed the casing step alone. Fire held in a fight: never tried.
+- **Scenario:** `harness/combatArms.ts`: city 5, `at=chase`, fake clock 33 ms a frame (two 60 Hz steps), one arm at a time. Arms: quiet (`waves=off`), six pods (`shotfoes=6`), six pods with the trigger held, and the last with `foes` absent (fire alone). Emulated phone landscape and a desktop window, both at a reduced pixel count so software rasterising does not swamp the main thread.
+- **Measured:** main-thread CPU per frame (Chrome's `TaskDuration`), split by function with the V8 profiler, and draws. Not GPU, not a real device.
+- **Hypothesis:** no single game function takes over 10% of the main-thread time that combat adds.
+- **Rule set beforehand:** a function is a finding if it holds at least 10% of the busiest arm's CPU, appears in both loads, and is clearly scanning or allocating more than it needs. Otherwise no change.
+- **Found:** while flying, about one desktop frame in five (one in six on the phone build) holds a burst in `InstanceSet.updateFixed` (`kitView.ts`): median `13-16 ms` desktop, `6-7 ms` phone build, on the cloud CPU, in both loads. Those frames are the p95. It runs whenever the eye has moved a gather step, and builds the full matrix of every placement in the city before asking whether it is in reach.
+- **Change under test (predeclared):** take the distance first where no poser wrote the matrix; build the matrix, and ask the hider, only for a placement in reach. Same instances, same matrices. **Keep if** the burst's median drops by at least 25% in both loads on desktop, with uploaded instances identical; otherwise reject.
+- **Commit measured:** before `9e4e6d74`, after `cb5f12b1` · **PR:** #2657 · **Ticket:** #2655
+- **Before / after** (six pods, 200 frames, builds alternated, loads 1 / 2): burst median desktop `12.9 -> 7.5` / `13.0 -> 6.4 ms` (-42%, -51%), phone build `6.7 -> 3.9` / `5.5 -> 3.5 ms`. Frame p95 desktop `39.5 -> 32.8` / `40.2 -> 28.9 ms`, phone build `28.5 -> 27.7` / `29.9 -> 28.2 ms` (small, may be noise). Phone and desktop ran side by side on 4 cores.
+- **Combat itself:** mean CPU per frame, two loads. Desktop quiet `21.2 / 22.3`, six pods `29.1 / 28.4`, fire alone `25.0` (one load), pods and fire `24.9 / 28.9 ms`. Phone build quiet `17.1 / 19.0`, pods `22.1 / 22.2`, fire `20.8`, pods and fire `21.3 / 22.5 ms`. Firing on top of pods is not separable from noise. No other function reached 10%.
+- **Side lead, below the rule, not acted on:** `shopMark.ts:90` reads `window.innerWidth` each frame after HUD writes, `0.6-0.75 ms` a frame on the phone build (about 4%). It may be a forced layout that would happen later anyway; untested.
+- **Visual evidence:** draws and triangles equal on every frame in all four pairs; `perf:same` `street` 0 px. `towers` timed out twice here (once run beside other work, once alone with `lowrise`), so the PR's `visual` check carries the rest.
+- **Tests:** all 654 city tests, `ci:fast` and `build` pass.
+- **Limits:** cloud CPU, GPU draws skipped after warm-up, so driver cost of a draw is not in it. No real device. Whole-frame gain on David's PC and phone unmeasured.
+- **Outcome:** passes the rule; kept once #2657 merges. **Rollback:** revert #2657.
+- **Next action:** confirm the merge. Then the rest of the burst: posers and hiders still run a Map lookup for every placement, twice (view and casters). Try spreading a gather over frames, or a grid of placements.
+
+### Trend note, 2026-12-23
+
+- Reviewed through `7d9ef959`. p95 flags at `ae267640` and `be1dc984` are the slow runner group (E16).
+- **Draws `288 -> 297`** at `7d9ef959` (range `824b0771..7d9ef959`): #2625's looks as standard, intended. Route replay with GPU draws skipped: mean `274.4 -> 279.5`, about +4 casters in the City shadow maps under the longer light and +1 lamp pools; the median (`289 -> 298`) overstates it because maps draw every other frame. Reference draws moved to 297.

@@ -1,0 +1,22 @@
+// Scratch (Mach E17): self and inclusive time of a V8 profile, mapped through dist's source maps. npx tsx tools/perf/profMap.ts <json> [top]
+import { readFileSync, existsSync } from 'node:fs';
+import { TraceMap, originalPositionFor } from '@jridgewell/trace-mapping';
+const [file, top = '25'] = process.argv.slice(2);
+const { profile, rows } = JSON.parse(readFileSync(file!, 'utf8'));
+const maps = new Map<string, TraceMap | null>();
+const map = (u: string) => { const n = u.split('/').pop()!.split('?')[0]!; if (!maps.has(n)) { const p = `${process.env.DIST ?? "dist"}/bundle/${n}.map`; maps.set(n, existsSync(p) ? new TraceMap(readFileSync(p, 'utf8') as any) : null); } return maps.get(n)!; };
+const lines = new Map<string, string[]>();
+const label = (c: any) => { if (!c.url) return c.functionName || '(native)'; const m = map(c.url); if (!m) return `${c.functionName}@${c.url.slice(-30)}`;
+  const o = originalPositionFor(m, { line: c.lineNumber + 1, column: c.columnNumber }); if (!o.source) return c.functionName;
+  const i = m.sources.indexOf(o.source), src = m.sourcesContent?.[i]; if (!lines.has(o.source)) lines.set(o.source, (src ?? '').split('\n'));
+  return `${o.source.replace(/^(\.\.\/)+/, '').replace('node_modules/@babylonjs/core', 'bjs')}:${o.line} ${(o.name ?? '')} ${(lines.get(o.source)![o.line! - 1] ?? '').trim().slice(0, 55)}`; };
+const nodes = new Map<number, any>(profile.nodes.map((n: any) => [n.id, { ...n, self: 0 }]));
+profile.samples.forEach((s: number, i: number) => { nodes.get(s).self += profile.timeDeltas[i] / 1000; });
+const self = new Map<string, number>(), inc = new Map<string, number>(); const names = new Map<number, string>();
+for (const n of nodes.values()) names.set(n.id, label(n.callFrame));
+const walk = (id: number, seen: Set<string>): number => { const n = nodes.get(id), l = names.get(id)!; self.set(l, (self.get(l) ?? 0) + n.self); const fresh = !seen.has(l); const s2 = fresh ? new Set(seen).add(l) : seen; let t = n.self; for (const c of n.children ?? []) t += walk(c, s2); if (fresh) inc.set(l, (inc.get(l) ?? 0) + t); return t; };
+walk(profile.nodes[0].id, new Set());
+const N = rows.length, idle = (self.get('(idle)') ?? 0) + (self.get("(program)") ?? 0);
+const show = (m: Map<string, number>, k: number, f = (_: string) => true) => [...m].filter(([l]) => f(l)).sort((a, b) => b[1] - a[1]).slice(0, k).forEach(([l, t]) => console.log(`${(t / N).toFixed(2).padStart(7)} ms/f  ${l}`));
+console.log(`frames ${N}, idle+program ${(idle / N).toFixed(1)} ms/f`);
+console.log('-- self'); show(self, +top); console.log('-- inclusive, src only'); show(inc, +top * 1.6, (l) => l.startsWith('src/'));
