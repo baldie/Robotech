@@ -5,6 +5,7 @@
 It reverses the fuel half of [#442](https://github.com/baldie/Robotech/issues/442)
 and [#443](https://github.com/baldie/Robotech/issues/443), which David had kept
 as standard in [#619](https://github.com/baldie/Robotech/issues/619).
+**Amended:** 2026-12-23 by David, for [#2734](https://github.com/baldie/Robotech/issues/2734): this cut covers the SDF-1 part of the game, not Earth. See below.
 
 ## The call
 
@@ -29,3 +30,21 @@ as standard in [#619](https://github.com/baldie/Robotech/issues/619).
 
 Reversing this is a decision of its own: the code is in git history before the
 PR that closes #1135.
+
+## Amendment, 2026-12-23: not a precedent for Earth
+
+David, on a call with Scout, about this record and the close-call line in
+constitution §6, both of which [#2734](https://github.com/baldie/Robotech/issues/2734)
+(the Earth opening and town) ran into:
+
+> "So for those contradictions, let's go ahead and clean those up, to remove the
+> precedent, because the original thoughts came before we had planned on this
+> Earth biome."
+
+- **Still cut in the SDF-1 part of the game,** the space chase and Macross City:
+  no fuel meter, gauge or crates. Everything above stands there.
+- **Not a precedent on Earth.** There, protoculture can be fuel: David, on
+  the same call, "in this one it's basically fuel". Don't cite this record
+  against that. Which machines burn it, beyond the Cyclone, isn't settled.
+- **Still open on #2734:** whether the Cyclone runs dry in town. This amendment
+  doesn't bring a meter back or decide that one is coming.
