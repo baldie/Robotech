@@ -39,7 +39,8 @@
 //    `red main: waits on #<bug>`: no slot, no follow-up. The red-ci bug goes
 //    first in Next, before follow-ups, in a free slot.
 // 3c. A broken live game (#2793): a trusted `bug` titled `Live game broken: …`
-//    goes ahead of everything, the red-ci bug included, in a free slot.
+//    goes ahead of everything, the red-ci bug included, as do its fix PR's
+//    follow-up and review. It may take a slot counted for a waiting follow-up.
 // 4. Queue: the rest of the eligible list, same order, positions from 1.
 // 5. Planned, not queued (#1293): closed `idea` cards answered A or C that
 //    were never reopened, closed by a PR or marked overtaken (`npm run status -- <n> overtaken <N>`),
@@ -1074,15 +1075,34 @@ export function plan(input: {
 		}
 		return taken;
 	};
-	// A broken live game first (#2793), then the red-main bug (#1678: nothing
-	// merges until it is fixed), in free slots. `fresh` is already in that order.
-	const isUrgent = (i: Item) => i.tier === 'live-broken' || i.tier === 'red-main';
-	const urgentTaken = take(fresh.filter(isUrgent), free);
-	take(followUps, followRoom);
-	take(reviews, reviewFree);
+	// A broken live game first (#2793): its fix PR's follow-up, else the bug. It
+	// may take the slot a waiting follow-up holds in the count, so stuck PRs
+	// never crowd it out; only running work does.
+	const liveBug = (n: number | null) => {
+		const i = byNumber.get(n ?? -1);
+		return i !== undefined && TRUSTED_AUTHORS.includes(i.author) && liveBroken(i);
+	};
+	const liveFix = followUps.filter((i) => liveBug(i.issue));
+	const live = fresh.filter((i) => i.tier === 'live-broken');
+	const fixTaken = take(liveFix, followRoom);
+	const liveTaken = take(live, followRoom - fixTaken);
+	// Then the red-main bug (#1678), in a free slot: nothing merges until it is fixed.
+	const redRoom = Math.max(0, free - liveTaken);
+	const redTaken = take(
+		fresh.filter((i) => i.tier === 'red-main'),
+		redRoom
+	);
 	take(
-		fresh.filter((i) => !isUrgent(i)),
-		Math.max(0, free - urgentTaken)
+		followUps.filter((i) => !liveFix.includes(i)),
+		followRoom - fixTaken - liveTaken
+	);
+	take(
+		[...reviews].sort((a, b) => Number(liveBug(b.issue)) - Number(liveBug(a.issue))),
+		reviewFree
+	);
+	take(
+		fresh.filter((i) => i.tier !== 'live-broken' && i.tier !== 'red-main'),
+		redRoom - redTaken
 	);
 	const queue = queued.map((item, k) => ({
 		...item,

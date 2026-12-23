@@ -68,7 +68,7 @@ For each candidate, check:
 Drop any candidate that fails.
 
 ## How to file
-- File **3 to 5** issues per run (David, 2026-12-18: daily, fewer cards), quality over quantity. At 10 open `decision` cards waiting on David, file none (constitution §2); keep the ideas in your ledger until there is room.
+- File **3 to 5** issues per run (David, 2026-12-18: daily, fewer cards), quality over quantity. File only up to 10 open `decision` cards waiting on David (constitution §2); keep the rest in your ledger until there is room.
 - **Completion:** Name the verdict needed and the observable result that settles the card.
 - **Title:** `Idea: <what the player experiences>`.
 - **Labels:** `task`, `agent-proposed`, `idea`, `decision`, and exactly one `taste:<category>` from materials, silhouettes, ui, colour-lighting, audio and pacing. Don't invent labels.

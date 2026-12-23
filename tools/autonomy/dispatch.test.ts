@@ -1319,6 +1319,23 @@ describe('a red main parks the follow-ups it causes (#1678)', () => {
 			['critical', 5]
 		]);
 	});
+	it('starts the live-game bug even when stuck PRs fill the cap (#2793)', () => {
+		const live = issue(2000, ['bug', 'critical'], { title: 'Live game broken: blank title' });
+		const nums = Array.from({ length: FIXTURE_CAP }, (_, k) => k);
+		const p = run(
+			[live, ...nums.map((k) => issue(70 + k))],
+			nums.map((k) => red(101 + k, 70 + k))
+		);
+		expect(p.free).toBe(0);
+		expect(p.next).toHaveLength(FIXTURE_CAP);
+		expect(p.next[0]).toMatchObject({ tier: 'live-broken', number: 2000 });
+		expect(p.queue.map((i) => i.number)).toContain(100 + FIXTURE_CAP);
+	});
+	it('puts the follow-up on the live-game fix before older follow-ups (#2793)', () => {
+		const live = issue(2000, ['bug', 'critical'], { title: 'Live game broken: blank title' });
+		const p = run([live, issue(70)], [red(101, 70), red(2001, 2000)]);
+		expect(p.next.map((i) => i.number)).toEqual([2001, 101]);
+	});
 	it('takes the live-game title only on a trusted bug (#2793)', () => {
 		const title = 'Live game broken: x';
 		const p = run([
