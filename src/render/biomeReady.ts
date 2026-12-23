@@ -82,6 +82,8 @@ export interface ReadyOptions {
 	city: boolean;
 	/** Run the precompile pass on what the late loads added (`?precompile=off` skips it). */
 	precompile: boolean;
+	/** Run once everything is in, before the warm passes: work whose shaders should compile in them. */
+	arm?: () => Promise<void>;
 	/** Wall-clock ms before it gives up. */
 	capMs: number;
 	target?: SettledTarget;
@@ -94,6 +96,7 @@ export function biomeReady(scene: ReadyScene, opts: ReadyOptions): Promise<boole
 	let gaveUp = false;
 	const ready = (async () => {
 		await afterFrames(scene, 1, settled);
+		await opts.arm?.();
 		for (let pass = 0; pass < MAX_PASSES && !gaveUp; pass++) {
 			const before = shape(scene);
 			if (opts.precompile) precompile(scene as unknown as Scene);

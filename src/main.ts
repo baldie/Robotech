@@ -1214,6 +1214,7 @@ function awaitBiome(inCity: boolean): void {
 	void biomeReady(game.scene, {
 		city: inCity,
 		precompile: pickPrecompile(search),
+		arm: game.armCraftFade,
 		capMs: BIOME_READY_CAP_MS
 	}).then((inTime) => {
 		if (wait !== biomeWait) return;

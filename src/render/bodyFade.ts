@@ -7,9 +7,11 @@
  * pixels are the same as without it.
  *
  * The plugin is its own chunk (bodyFadePlugin), fetched as the craft is
- * fitted, and each craft material takes it the first time the craft fades:
- * in the first screen's bundle it moved the visual check's deck shot (#1111).
- * The shaders then compile once, on that first pull-in.
+ * fitted: in the first screen's bundle it moved the visual check's deck shot
+ * (#1111). The craft's materials take it, and compile once for it, while the
+ * biome card is black (`arm`, render/biomeReady): left to the first pull-in,
+ * that compile was two long frames as the craft hit a building. With no card
+ * they still take it the first time the craft fades.
  */
 import type { Material } from '@babylonjs/core/Materials/material';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
@@ -36,6 +38,11 @@ export interface CraftFade {
 	/** The craft's parts now: their materials take the screen door (the first craft, then a variant). */
 	fit(meshes: readonly AbstractMesh[]): void;
 	/**
+	 * Puts the screen door in the craft's materials now, fully open, so its shaders compile
+	 * with the next draw and not on the first pull-in. A craft fitted later takes it at once.
+	 */
+	arm(): Promise<void>;
+	/**
 	 * This frame, before the draw: `eye` the drawn eye, or null when the eye
 	 * follows something else (on foot, a cutscene). `near` and `fov` are the
 	 * lens's; `dtMs` the frame's.
@@ -53,6 +60,13 @@ export function createCraftFade(pivot: TransformNode): CraftFade {
 	let code: PluginModule | null = null;
 	let shown: number | null = null;
 	let set = 1;
+	let armed = false;
+	const attach = ({ BodyFadePlugin }: PluginModule) =>
+		(plugins ??= materials.map(
+			(material) =>
+				(material.pluginManager?.getPlugin('BodyFade') as BodyFadePlugin | null) ??
+				new BodyFadePlugin(material)
+		));
 	const lo = new Vector3();
 	const hi = new Vector3();
 	const want = (eye: Vec3, near: number, fov: number) => {
@@ -93,21 +107,21 @@ export function createCraftFade(pivot: TransformNode): CraftFade {
 				.catch((error: unknown) => console.error('The craft fade could not load', error));
 			shown = null;
 			set = 1;
+			if (armed && code) attach(code);
+		},
+		async arm() {
+			armed = true;
+			await load;
+			if (code) attach(code);
 		},
 		frame(eye, near, fov, dtMs) {
 			shown = eye ? easeFade(shown, want(eye, near, fov), dtMs, BODY_FADE.craft) : null;
 			const k = shown ?? 1;
 			if (k === set || !code) return;
 			set = k;
-			// Attached the first time the craft fades, never before: a craft never pulled in
-			// draws with its materials as they were (the visual baselines).
-			const { BodyFadePlugin } = code;
-			plugins ??= materials.map(
-				(material) =>
-					(material.pluginManager?.getPlugin('BodyFade') as BodyFadePlugin | null) ??
-					new BodyFadePlugin(material)
-			);
-			for (const p of plugins) p.fade = k;
+			// Unless armed, attached the first time the craft fades: a craft never pulled in
+			// draws with its materials as they were (the visual baselines, which have no card).
+			for (const p of attach(code)) p.fade = k;
 		},
 		get shown() {
 			return shown ?? 1;

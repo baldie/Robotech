@@ -142,6 +142,8 @@ export interface GameScene {
 	): void;
 	/** 1 .. 0: how much of the craft drew last frame (#1090), for a headless check. */
 	readonly craftShown: number;
+	/** Compiles the craft's close-camera fade ahead (render/bodyFade `arm`). */
+	armCraftFade(): Promise<void>;
 	/** Shows or hides what only space has: the SDF-1's hull and its breach (#215).
 	 * Inside the city they are all around the fighter, never in view; a replay
 	 * brings them back as they were.
@@ -669,6 +671,7 @@ export async function createScene(
 		spaceWreckage(sinceMs) {
 			spaceDress?.wreckage(sinceMs);
 		},
+		armCraftFade: () => craftFade.arm(),
 		get craftShown() {
 			return craftFade.shown;
 		},
