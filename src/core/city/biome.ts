@@ -13,7 +13,6 @@ import { endDoors } from './endDoors';
 import { ALLEY_ITEMS, alleys, PIPE_ITEMS } from './alleys';
 import { holdWalls } from './holdDress';
 import { depotsOf } from '../depot/depots';
-import { bunkersOf } from './bunker';
 import { pointAt } from './ways';
 import { bulgeDepth, depthZ } from './hull';
 import { missMacross } from './billboard';
@@ -32,15 +31,14 @@ import {
 	hullBoxes,
 	pilasterHidden,
 	carBoxes,
-	CITY_BOUNDS,
-	cityBounds,
 	cityWorld,
 	partBox,
 	placementBoxes,
 	postsByBox,
 	PYLON,
 	solidBoxes,
-	steps
+	steps,
+	type CityWorld
 } from '../world/city';
 import type { WorldBounds } from '../world/bounds';
 
@@ -1101,27 +1099,23 @@ export function cityCollider(
 	extraCars: readonly Placement[] = [],
 	solid: SolidOptions = {}
 ): CityCollider {
-	return colliderOver(
-		cityProxies(layout, extraCars, solid),
-		tuning,
-		cityBounds(
-			layout.tunnel,
-			bunkersOf(layout).map((e) => e.bunker),
-			layout.spacyHangars ?? []
-		)
-	);
+	const { cars = true, ...options } = solid;
+	const world = cityWorld(layout, { ...options, extraCars });
+	return colliderOver(solidBoxes(world, { cars }), tuning, world);
 }
 
 /**
  * `cityCollider` over boxes already made: a view of the city's box set
- * (core/world/city solidBoxes, #971 S1), its hold's six slabs last.
+ * (core/world/city solidBoxes, #971 S1), the slabs that close `world` in last:
+ * the hold's six, or an open place's floor alone (#2806).
  */
 export function colliderOver(
 	proxies: readonly Box[],
 	tuning: GrazeTuning,
-	bounds: WorldBounds = CITY_BOUNDS
+	world: Pick<CityWorld, 'bounds' | 'slabs'>
 ): CityCollider {
-	const slabs = proxies.length - 6;
+	const { bounds } = world;
+	const slabs = proxies.length - world.slabs;
 	const solids = proxies.slice(0, slabs);
 	const hold = createGraze(proxies.slice(slabs), tuning);
 	const everything = createGraze(solids, tuning);
@@ -1171,15 +1165,16 @@ export function colliderOver(
 }
 
 /**
- * The safety net (#295): whatever got it there, a craft outside the hold is
- * put back just inside the nearest surface in the same step, heading and speed
- * kept. Silently: the gap is ours, so the correction is no contact of its own
- * and costs no shield; a contact the sweep found passes on unchanged.
+ * The safety net (#295): whatever got it there, a craft outside its place's
+ * bounds (the hold, or an open place's own ground) is put back just inside the
+ * nearest surface in the same step, heading and speed kept. Silently: the gap
+ * is ours, so the correction is no contact of its own and costs no shield; a
+ * contact the sweep found passes on unchanged.
  */
 export function contain(
 	result: GrazeResult,
 	radius: number | Vec3,
-	bounds: WorldBounds = CITY_BOUNDS
+	bounds: WorldBounds
 ): GrazeResult {
 	const p = result.state.position;
 	// A shape (#721) reaches its own way along each axis; the sphere, the same way along all.

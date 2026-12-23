@@ -18,17 +18,10 @@ import {
 	bunkerHoles,
 	bunkersOf,
 	bunkerSolids,
-	carveBoxes,
-	type Bunker
+	carveBoxes
 } from '../city/bunker';
 import { LAYER, SOLID, WALK } from './layers';
-import {
-	spacyAir,
-	spacyFloor,
-	spacyHoles,
-	spacySolids,
-	type SpacyHangar
-} from '../city/spacyHangar';
+import { spacyAir, spacyFloor, spacyHoles, spacySolids } from '../city/spacyHangar';
 import {
 	passageAir,
 	passageFloor,
@@ -42,6 +35,7 @@ import { depotsOf } from '../depot/depots';
 import { depotMastSolids } from '../depot/mast';
 import { ownFittings } from '../city/fittings';
 import { bridgeBoxes, gantryBoxes, highwayBoxes, levelBoxes, partBox, span } from './structure';
+import { localeOf } from './locale';
 import { view, type World, type WorldBox } from './world';
 
 export { BARRIER, cityDecks, deckBoxes, partBox, PYLON, steps } from './structure';
@@ -54,15 +48,20 @@ export { BARRIER, cityDecks, deckBoxes, partBox, PYLON, steps } from './structur
  * deck alone) · the highway · gantries · the levels and the tram · cars ·
  * the pilasters · the hold's dressing · the roads' closed doors (#863) · the
  * tunnel's street, roof, ramps and parapets (#671) · the bunkers and the
- * hangar · the depots' masts (#1699) · the hold's six slabs ·
+ * hangar · the depots' masts (#1699) · the hold's six slabs (an open place's floor) ·
  * posts · the street dressing (#1012) · the raised ground (and the tunnel's walkways).
  *
  * That order is fixed: the old lists relied on it (a building's parts first,
  * the slabs last among the solids), and every view keeps it.
+ *
+ * The pilasters, the hold's dressing, the roads' doors, the walls and the
+ * ceiling are the ship's: only a place with a shell has them (core/world/locale).
  */
 export interface CityWorld extends World {
 	readonly biome: 'city';
 	readonly layout: CityLayout;
+	/** How many slabs close it in, the last of its solids: the hold's six, or an open place's floor alone. */
+	readonly slabs: number;
 }
 
 /** What the city's box set holds beyond the layout's own. */
@@ -99,17 +98,27 @@ export const CITY_BOUNDS: WorldBounds = boxBounds(
 );
 
 /**
- * The hold's bounds with the tunnel's air (#671): the hold, or the tunnel and
- * its trenches from their road up, so the safety net (#295) never lifts a
- * craft in the tunnel up through the street. With the depots' bunkers
- * (#1074), each room's air too, its floor under it. `CITY_BOUNDS` without either.
+ * Where things may be in `layout`'s place, before anything dug under it: the
+ * hold, or an open place's own ground from its street up, with no ceiling.
  */
-export function cityBounds(
-	tunnel: Tunnel | null | undefined,
-	bunkers: readonly Bunker[] = [],
-	hangars: readonly SpacyHangar[] = []
-): WorldBounds {
-	if (!tunnel && !bunkers.length && !hangars.length) return CITY_BOUNDS;
+function placeBounds(layout: CityLayout): WorldBounds {
+	const { ground: g, shell } = localeOf(layout);
+	if (shell) return CITY_BOUNDS;
+	return boxBounds({ x: g.x0, y: 0, z: g.z0 }, { x: g.x1, y: Infinity, z: g.z1 });
+}
+
+/**
+ * The place's bounds (the hold's, in the SDF-1) with the tunnel's air (#671):
+ * the place, or the tunnel and its trenches from their road up, so the safety
+ * net (#295) never lifts a craft in the tunnel up through the street. With the
+ * depots' bunkers (#1074), each room's air too, its floor under it. The
+ * place's alone without either.
+ */
+export function cityBounds(layout: CityLayout): WorldBounds {
+	const place = placeBounds(layout);
+	const { tunnel, spacyHangars: hangars = [] } = layout;
+	const bunkers = bunkersOf(layout).map((e) => e.bunker);
+	if (!tunnel && !bunkers.length && !hangars.length) return place;
 	const passages = hangars.flatMap((h) => (h.passage ? [h.passage] : []));
 	const floor = passageFloor(
 		passages,
@@ -118,9 +127,9 @@ export function cityBounds(
 			bunkerFloor(bunkers, (x, z, y) => tunnelFloor(tunnel, x, z, y))
 		)
 	);
-	let out = CITY_BOUNDS;
+	let out = place;
 	if (tunnel) {
-		const air = tunnelAir(tunnel, CITY.ceiling - CITY.girderDepth);
+		const air = tunnelAir(tunnel, place.ceilingAt(0, 0));
 		out = unionBounds(out, boxBounds(air.min, air.max), floor);
 	}
 	for (const b of bunkers) {
@@ -179,8 +188,10 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 	// The garage's roof car (#1857): solid as any parked car, after the rest so their order holds.
 	const roof = roofCar(layout);
 	if (roof) out.push(carEntry(roof, false));
+	// The ship's own walls and what stands on them: only where the place has them (#2806).
+	const { shell } = localeOf(layout);
 	const { z0, z1, ceiling } = CITY;
-	for (const x of pilasters()) {
+	for (const x of shell ? pilasters() : []) {
 		const solid = (b: Box): WorldBox => ({ box: b, layers: LAYER.STRUCTURE });
 		// Not inside the hull (#672): it stands in front of the wall there, and is solid itself.
 		if (!pilasterHidden(layout.hull, 'south', x))
@@ -194,11 +205,11 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 	}
 	if (layout.hull)
 		for (const b of hullBoxes(layout.hull)) out.push({ box: b, layers: LAYER.STRUCTURE });
-	if (dressed)
+	if (shell && dressed)
 		for (const e of holdDressSolids(holdDress(layout, { endDoors: sealed })))
 			out.push({ box: span(e.x0, e.x1, e.y0, e.y1, e.z0, e.z1), layers: LAYER.HOLD_DRESS });
 	// The closed doors where the roads meet the walls (#863): solid like the wall they stand in.
-	if (sealed) {
+	if (shell && sealed) {
 		const walls = holdWalls();
 		for (const e of endDoorSolids(walls, endDoors(layout, walls)))
 			out.push({ box: span(e.x0, e.x1, e.y0, e.y1, e.z0, e.z1), layers: LAYER.STRUCTURE });
@@ -224,8 +235,8 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 	// it; its depot's, so it goes when the depot falls (core/city/fittings, ruin sinkBoxes).
 	if (masts) for (const e of mastEntries(layout)) out.push(e);
 	// The floor's top dug out too: what the digging cut off it goes before the slabs,
-	// its largest piece stays the floor, so the six slabs stay last (core/city/biome colliderOver).
-	const [floor, ...rest] = holdSlabs(tunnel?.road ?? 0);
+	// its largest piece stays the floor, so the slabs stay last (core/city/biome colliderOver).
+	const [floor, ...rest] = placeSlabs(layout);
 	const pieces = dug([floor!], layout).sort(
 		(p, q) => q.half.x * q.half.y * q.half.z - p.half.x * p.half.y * p.half.z
 	);
@@ -249,7 +260,8 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 		biome: 'city',
 		layout,
 		boxes: out,
-		bounds: cityBounds(tunnel, bunkers, layout.spacyHangars ?? []),
+		slabs: 1 + rest.length,
+		bounds: cityBounds(layout),
 		tunnel: tunnel ?? null,
 		gone: new Set()
 	};
@@ -406,16 +418,22 @@ function tunnelParts(t: Tunnel): [Box[], Box[]] {
 }
 
 /**
- * The hold's six slabs: street, ceiling at the girders' underside, the walls;
- * the window end's at the frame's face. With a tunnel (#671) the floor slab
- * tops out at its road, `top`, and the street round it is the tunnel's own.
+ * The slabs that close a place in, its floor first. The hold's six: street,
+ * ceiling at the girders' underside, the walls; the window end's at the
+ * frame's face. An open place (core/world/locale) has its floor alone. With a
+ * tunnel (#671) the floor slab tops out at its road, `top`, and the street
+ * round it is the tunnel's own.
  */
-function holdSlabs(top = 0): Box[] {
+function placeSlabs(layout: CityLayout): Box[] {
 	const t = SLAB;
+	const top = layout.tunnel?.road ?? 0;
+	const { ground, shell } = localeOf(layout);
+	const floor = span(ground.x0 - t, ground.x1 + t, top - t, top, ground.z0 - t, ground.z1 + t);
+	if (!shell) return [floor];
 	const { x0, x1, z0, z1, ceiling, girderDepth } = CITY;
 	const end = x1 - WINDOW_DEPTH;
 	return [
-		span(x0 - t, x1 + t, top - t, top, z0 - t, z1 + t),
+		floor,
 		span(x0 - t, x1 + t, ceiling - girderDepth, ceiling + t, z0 - t, z1 + t),
 		span(x0 - t, x0, 0, ceiling, z0 - t, z1 + t),
 		span(end, end + t, 0, ceiling, z0 - t, z1 + t),

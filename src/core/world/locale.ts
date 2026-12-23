@@ -18,6 +18,12 @@ export interface Locale {
 	readonly esplanade: number;
 	/** A height over everything that stands in it (m): what looks down for a roof looks from here. */
 	readonly sky: number;
+	/**
+	 * Whether the ship's walls and ceiling close it in. Only the SDF-1's hold has
+	 * them (core/world/city lays them at CITY's numbers); an open place has its
+	 * ground for a floor and no ceiling.
+	 */
+	readonly shell: boolean;
 }
 
 /** The SDF-1's hold: every city's place unless its layout names another. */
@@ -32,7 +38,8 @@ export const SDF1_HOLD: Locale = {
 	],
 	esplanade: CITY.esplanade,
 	// Just under the ceiling's girders.
-	sky: CITY.ceiling - CITY.girderDepth - 1
+	sky: CITY.ceiling - CITY.girderDepth - 1,
+	shell: true
 };
 
 /** The place `layout` stands in. */
