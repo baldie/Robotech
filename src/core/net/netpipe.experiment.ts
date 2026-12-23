@@ -7,7 +7,7 @@ export default toggle({
 	param: 'netpipe',
 	label: 'Run the game in the background',
 	about:
-		'Single player steps on its own thread and your craft answers at once. The city loads twice, so it may start slower',
+		'Single player steps on its own thread and your craft answers at once. The first foes may stand still for a moment',
 	issue: 2432,
 	on: 'worker'
 });

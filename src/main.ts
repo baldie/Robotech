@@ -419,6 +419,7 @@ import { mountFps } from './ui/hud/fps';
 import { driftLine, showDrift } from './ui/hud/drift';
 import { easePilot, easePose } from './core/net/ease';
 import { openNetPipe, pickNetPipe } from './core/net/netpipe';
+import type { BuiltFrom } from './core/net/worldMessage';
 import { loadPerfCapture, perfCaptureSearch, pickPerf, savePerfCapture } from './core/perf';
 import { createPadReplay } from './ui/hud/replay';
 import {
@@ -528,7 +529,6 @@ import {
 	createLoopback,
 	createNetClient,
 	type NetClient,
-	type RulesData,
 	shotCarSide,
 	shotHull,
 	shotKills,
@@ -891,6 +891,30 @@ try {
 } catch (error) {
 	failLoad(NO_WEBGL, error);
 }
+// The AI behaviour editor (#286, Options > Experimental): with it on, the intruder
+// flies the stored table, and edits swap it at once. Off, the shipped table, always.
+const aiEdit = aiEditEnabled(search);
+// The Regult on trial (#2100): the menu's pick, null for the rules or a table that would not load.
+const regultAsked = pickGeneration(search);
+/** The editor's page, which reads the foes' minds: the server sends them to it whole (#2431, core/net/view). */
+const aiEditorOn = aiEdit || regultAsked !== 'rules';
+// Single player through the local server (#835, Decision 0019; standard, #1176): every
+// step goes as an input record through a server on this thread, as multiplayer will.
+// `?netpipe=worker` (#2432, Experimental) puts that server in a Web Worker, and the page
+// predicts its own craft (core/net/predict); one that will not load leaves the loopback.
+// Asked for ahead of the scene (#2768), so the Worker loads beside it and nothing waits on it below.
+const waitingClient = () =>
+	createNetClient(createLoopback(createLocalServer({ minds: aiEditorOn })));
+const opened = openNetPipe<NetClient>(pickNetPipe(search, aiEditorOn), {
+	loopback: waitingClient,
+	worker: () =>
+		import('./ui/netWorker')
+			.then((m) => m.openWorkerClient((made) => rulesData.get(made)!))
+			.catch((error: unknown) => {
+				console.warn('The background server could not start', error);
+				return waitingClient();
+			})
+});
 const game = await createScene(engine, overlay?.progress, {
 	biome,
 	search,
@@ -958,7 +982,7 @@ if (pickMpGhosts(search) > 0)
  */
 const supplyStart = supplySeedStart(search);
 /** What each rules object was built from, for a server on another thread to build its own (#2432). */
-const rulesData = new WeakMap<RunRules, RulesData>();
+const rulesData = new WeakMap<RunRules, BuiltFrom>();
 // The frame probe for the city bench (#795, `npm run perf:city`): debug only, its own chunk.
 const perfMode = pickPerf(search);
 const perf =
@@ -1344,16 +1368,9 @@ function cityRules(city: CityBiome, arrival: boolean): RunRules {
 			return breach ? roamFor(city) : null;
 		}
 	};
-	rulesData.set(made, data);
+	rulesData.set(made, { world: data, plan: city.sim.plan });
 	return made;
 }
-// The AI behaviour editor (#286, Options > Experimental): with it on, the intruder
-// flies the stored table, and edits swap it at once. Off, the shipped table, always.
-const aiEdit = aiEditEnabled(search);
-// The Regult on trial (#2100): the menu's pick, null for the rules or a table that would not load.
-const regultAsked = pickGeneration(search);
-/** The editor's page, which reads the foes' minds: the server sends them to it whole (#2431, core/net/view). */
-const aiEditorOn = aiEdit || regultAsked !== 'rules';
 let regultTrial = await loadGeneration(regultAsked);
 // The city intruder at large (#411): its table, the editor's edits with it on.
 let liveCityBehaviour = pickCityBehaviour(search, browserStore());
@@ -1437,7 +1454,7 @@ const spaceRules: RunRules = {
 		return liveIntruderAi;
 	}
 };
-rulesData.set(spaceRules, spaceRulesSource);
+rulesData.set(spaceRules, { world: spaceRulesSource });
 /** The rules the run plays by now: space's, or the city's once it is there. */
 let rules: RunRules = city ? cityRules(city, !!arrivalCity) : spaceRules;
 // Guardian for a run that arrives (#302): its code and the hero's guardian
@@ -1615,22 +1632,6 @@ const runInput: RunInput = hushInput(
 	},
 	() => mpChat?.open ?? false
 );
-// Single player through the local server (#835, Decision 0019; standard, #1176): every
-// step goes as an input record through a server on this thread, as multiplayer will.
-// `?netpipe=worker` (#2432, Experimental) puts that server in a Web Worker, and the page
-// predicts its own craft (core/net/predict); one that will not load leaves the loopback.
-const waitingClient = () =>
-	createNetClient(createLoopback(createLocalServer({ minds: aiEditorOn })));
-const opened = openNetPipe<NetClient>(pickNetPipe(search, aiEditorOn), {
-	loopback: waitingClient,
-	worker: () =>
-		import('./ui/netWorker')
-			.then((m) => m.openWorkerClient((made) => rulesData.get(made)!))
-			.catch((error: unknown) => {
-				console.warn('The background server could not start', error);
-				return waitingClient();
-			})
-});
 // A `let`: a shared world (#2434) is stepped by the server's, joined after boot.
 let netClient = opened instanceof Promise ? await opened : opened;
 /** The page plays in a shared world (#2434, `mpworld`): its run is the server's. */

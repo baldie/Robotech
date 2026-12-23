@@ -87,7 +87,9 @@ export function createLocalServer(options: ServerOptions = {}): LocalServer {
 			case 'world':
 				if (message.world.world === 'city') {
 					if (!options.city) throw new Error('local server: no city rules builder');
-					rules = options.city(message.world, options.guardian ?? null);
+					rules = options.city(message.world, options.guardian ?? null, {
+						plan: message.plan
+					});
 				} else rules = buildSpaceRules(message.world, options.guardian ?? null);
 				return null;
 			case 'start':

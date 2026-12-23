@@ -155,8 +155,47 @@ function offTheLift(stores: readonly StorePiece[], hangars: readonly SpacyHangar
 	);
 }
 
+/**
+ * What takes the time (#2768): the city laid out, dressed and left behind, nine
+ * tenths of building it. Plain data, so the page's crosses to the server's
+ * thread (`structuredClone`) and the city is laid out once; what stands on it
+ * (the boxes, the graze, the roam brain's world) is code, and each side's own.
+ */
+export interface CityPlan {
+	/** What it was laid out from. */
+	readonly search: string;
+	readonly seed: number;
+	readonly lowPower: boolean;
+	readonly layout: CityLayout;
+	/** The street's dressing (#318). */
+	readonly dressing: readonly Placement[];
+	/** Signs of the evacuation (#336). */
+	readonly evacuation: Evacuation;
+}
+
+/** The city of `seed` laid out: the slow part of `citySim`. */
+export function cityPlan(
+	search: string,
+	seed: number,
+	{ lowPower }: Pick<CitySimOptions, 'lowPower'>
+): CityPlan {
+	const layout = cityLayout(search, seed);
+	const dressing = dressCity(layout, { lowPower });
+	// What was left on the pavements (#1212): the shops' things with the rest, standard (#1252).
+	return {
+		search,
+		seed,
+		lowPower,
+		layout,
+		dressing,
+		evacuation: evacuate(layout, { lowPower }, dressing)
+	};
+}
+
 export interface CitySim {
 	readonly seed: number;
+	/** What it stands on, to hand to a server on another thread (#2768). */
+	readonly plan: CityPlan;
 	readonly layout: CityLayout;
 	/** The street's dressing (#318): the props the kits draw, the boxes the world takes from them. */
 	readonly dressing: readonly Placement[];
@@ -197,16 +236,18 @@ export interface CitySimOptions {
 	readonly checkpoints?: boolean;
 }
 
-/** The city's sim side for `seed`: the same boxes on every side that builds it from the same data. */
+/**
+ * The city's sim side for `seed`: the same boxes on every side that builds it
+ * from the same data. `given` (#2768): its plan, laid out already.
+ */
 export function citySim(
 	search: string,
 	seed: number,
-	{ lowPower, graze, checkpoints = true }: CitySimOptions
+	{ lowPower, graze, checkpoints = true }: CitySimOptions,
+	given?: CityPlan
 ): CitySim {
-	const layout = cityLayout(search, seed);
-	const dressing = dressCity(layout, { lowPower });
-	// What was left on the pavements (#1212): the shops' things with the rest, standard (#1252).
-	const evacuation = evacuate(layout, { lowPower }, dressing);
+	const plan = given ?? cityPlan(search, seed, { lowPower });
+	const { layout, dressing, evacuation } = plan;
 	// The depots' stores (#1213): standard (#1252). `sim`: the big ones are solid.
 	const stores = offTheLift(depotStores(layout), layout.spacyHangars ?? []);
 	// The world's boxes take the dressing and the jams; never the lanterns (#1056), which touch nothing.
@@ -233,6 +274,7 @@ export function citySim(
 	const breach = cityEntry(layout, pickEntry(search));
 	return {
 		seed,
+		plan,
 		layout,
 		dressing,
 		evacuation,
