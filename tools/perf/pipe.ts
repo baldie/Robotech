@@ -36,11 +36,12 @@ export const PIPE_QUERY =
 export const MODES = ['loopback', 'worker'] as const;
 export type Mode = (typeof MODES)[number];
 
-/** Keys by sim tick, so both modes and every frame rate fly the same hands. A key is held long enough for a slow frame to see it. */
+/** A key held for so many ticks: long enough for a slow frame to see it. */
 const press = (tick: number, code: string, ticks: number) => [
 	{ tick, type: 'keydown' as const, code },
 	{ tick: tick + ticks, type: 'keyup' as const, code }
 ];
+/** Keys by sim tick, so both modes and every frame rate fly the same hands. */
 export const SCRIPT = [
 	...press(60, 'KeyA', 120),
 	// The raid breaks in at tick 240 and its cutscene is skipped: the wave comes on in play.
