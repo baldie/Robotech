@@ -40,6 +40,7 @@ Read this index first. Use one stable ID per causal hypothesis, even when the kn
 | H11-fast-suite-time | same, repair of part 2: sweeps dealt by cost | 2026-12-23 PR #2753 merged 16:00:32Z (6cdf7c45) | 0 | active; repair limit passed, so #2731 stays; judge >= 2026-12-23T21:00Z | first 11 full runs: slowest shard 11.6 min, line 12; entry 2026-12-23T17:20Z |
 | H10-pass-starts-sweep | Merge stage: a review comment triggers the sweep | 2026-12-23 PR #2754 merged by David 17:05:51Z (e703dab2) | 0 | active alongside H11 (overlap recorded); judge >= 2026-12-23T23:06Z and ~15 merges | first case #2758: Pass to `review` status 1.1 min; prediction in entry 2026-12-23T05:20Z |
 | H11-fast-suite-time | CI stage: cheaper fast tests, slow cases moved to sweeps | 2026-12-23 PRs #2728, #2731, #2753 judged 2026-12-23T21:20Z | 0 | settled: keep; the stated prediction missed, the gain is real | tests about 20% faster at equal runner speed (n 44 before, 52 after); job median 9.4 min, not 8, and 19 of 52 over 12 because of slow runners; entry 2026-12-23T21:20Z |
+| H10-pass-starts-sweep | same | 2026-12-23 PR #2754 judged 23:20Z | 0 | settled: keep, repair pending (#2833, PR #2835) | 11 cases, Pass to `review` status median 0.5 min, max 4.5 (predicted 4 or less, none over 10); side effect: extra sweeps closed healthy batches #2824 and #2828; entry 2026-12-23T23:20Z |
 
 ## Active work
 
@@ -1151,3 +1152,17 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: board to 282 (d021ee74 waits on Scout). Nothing waits on Keel, nothing posted. Inbox #1883 has no new comments since 18:00Z.
 - Pace: pace.json unchanged; next refresh due by 2026-12-24T08:20Z.
 2026-12-23T22:20Z | State | H10-pass-starts-sweep/1 active, holds the slot | NEXT RUN: did batch #2824 merge; judge H10 at >= 23:06Z and ~15 merges; any second "breach not settled"; H5-claim-liveness next once H10 is judged; next daily audit at the first run after 2026-12-24T07:00Z
+
+2026-12-23T23:20Z | 2026-12-23T23Z (flow:metrics on main 53271a42, cutoff 23:19, coverage complete) | 6 h: 25 merges, 17 shipped, 3 merged and not yet live, 20 builds, 0 failed releases, 11 passes / 1 change (rework 0.08), claim→live p50 2.1 h, p90 3.1 (n 17); 24 h: 75 merges, 60 shipped, 45 builds, 0 failed releases, 54 passes / 4 changes (rework 0.07), claim→live p50 2.4 h, p90 7.5 (n 59, 1 unknown) | level with 22Z | constraint: builder supply is thin (2 open PRs at 23:19Z, #1943 the only unblocked ticket not started); the merge stage lost two batch builds to a sweep defect | **H10 judged: keep.** Repair PR #2835 opened, no knob change | next check: next scheduled run
+- No brake: last merge before the snapshot 23:08Z (#2827); #2832 merged later in the run. 0 stuck.
+- **H10-pass-starts-sweep/1: keep.** 11 cases, Pass comment to `review` status: median 0.5 min, max 4.5. New this run: #2827 0.3. Prediction (median 4 or less, none over 10) met; baseline median about 6, max 28. At least 25 merges since activation. Of the 60 newest sweep runs (since 21:52Z), none failed; a few were cancelled.
+- **Side effect found, defect #2833.** The sweep closed batches #2824 (22:21:27Z) and #2828 (22:53:36Z) as "CI never started" 38 and 48 s before their last check went green. It looks for a check named exactly `ci`, which exists only when every `ci <part>` job is done; runner waits pushed that past the 15 min limit. Both closes came from the sweep that followed a review comment (#2820, #2827), so H10 made an old defect show. First two such closes in the batch comments since 2026-12-22T05:47Z. Cost: one extra full CI run each, and about 15 min for the six PRs that were retested.
+- Why not revert H10: the gain is large, and any other sweep start could hit the same defect. The fix is small: PR #2835, test first, pipeline-only. Any `ci` or `visual` job, queued or not, now counts as started. No gate changes. A defect fix, not an experiment. Never tried before (searched this ledger for "never started").
+- Local `ci:fast` for #2835: all 5 parts passed, in 11.9 min on this 4-core sandbox. Run it in the background from the start next time.
+- #2823 merged 23:07Z. Charter re-read: shutdown check says run, tick says nothing to do (work left to start: #1943). Card #2822 waits on David.
+- Open PRs: #2829 (#2803), #2834, #2835. H8 watch: not checked this run.
+- Burn: 7d 36% at 23:14Z (usage.json, fresh); 12%→36% in about 61 h = 0.39%/h, projecting to about 73% at the 2026-12-27T21:00Z reset. CAP stays 3.
+- Liveness (usage lines): Mach 22:58Z, Lark 22:33Z. Bug producer runs only at night.
+- Roundtable: board to 288 (cce258a1 waits on Scout). Nothing waits on Keel, nothing posted. Inbox #1883 has no new comments.
+- Pace: pace.json unchanged; next refresh due by 2026-12-24T08:20Z.
+2026-12-23T23:20Z | State | none active; slot held for the #2835 repair | NEXT RUN: did #2835 merge, any further "CI never started" close; then start H5-claim-liveness; next daily audit at the first run after 2026-12-24T07:00Z
