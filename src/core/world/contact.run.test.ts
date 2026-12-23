@@ -6,7 +6,7 @@ import { box } from '../collision/proxy';
 import { RAM } from '../collision/ram';
 import { defaultShieldTuning } from '../collision/shield';
 import { foeBody } from '../foes/bodies';
-import { PODS } from '../foes/pods';
+import { FOE_LOOKS, foeModel, PODS } from '../foes/pods';
 import { createArcadeModel } from '../flight/arcade';
 import { defaultGravity } from '../flight/gravity';
 import { defaultTuning } from '../flight/model';
@@ -217,6 +217,38 @@ describe('the contact step in a run (#971 S3)', () => {
 		expect(hit).toBe(true);
 		expect(run.lead!.health.left).toBeLessThan(lead.health.left);
 		expect(step0Contacts(sr)).toBe(true);
+	});
+
+	it('meets a pod still flying in where it is drawn, not in the air above it (#2692)', () => {
+		const wave = until(
+			{ ...createRun(r, 'chase', 150), lead: down(start.lead!) },
+			r,
+			(now) => now.waves!.index === 1
+		);
+		const flyingIn = (f: Lead) =>
+			foeModel(f, PODS) === 'regult' && !!f.drop && f.drop.delayMs <= 0 && !f.walker;
+		const run = until(wave, r, (now) => foes(now).some(flyingIn), 60 * 20);
+		const pod = foes(run).find(flyingIn)!;
+		const mode = {
+			...start.mode!,
+			form: 'fighter' as const,
+			progress: 0,
+			grounded: false,
+			stand: 0
+		};
+		/** Whether the fighter, `up` metres over the pod's centre, meets a foe this step. */
+		const at = (up: number) => {
+			const p = { ...pod.position, y: pod.position.y + up };
+			const craft = { position: p, orientation: lookRotation({ x: 1, y: 0, z: 0 }), speed: 120 };
+			const before = { ...craft, position: { ...p, x: p.x - 2 } };
+			const step = stepRun({ ...run, mode, craft, craftBefore: before }, input, r);
+			return !!step.contacts?.some((c) => c.kinds.includes('regult') && c.what === 'ram');
+		};
+		// Its drawn legs, 5 to 13 m under its centre.
+		expect({ above: at(15), legs: at(-9) }).toEqual({ above: false, legs: true });
+		const { bodies, refs } = bodiesOf(run, run, r);
+		const body = bodies[refs.findIndex((x) => x.who === 'foe' && foes(run)[x.index] === pod)]!;
+		expect(body.base).toBeCloseTo(pod.position.y - FOE_LOOKS.regult.stand!, 6);
 	});
 
 	/** The ram's contact is on step.contacts, kinds and all. */

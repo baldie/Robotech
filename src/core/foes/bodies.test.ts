@@ -26,7 +26,7 @@ import { rotateVector } from '../math';
 import { createPilot, PILOT, stepPilot, turnBetween, type Pilot } from '../onfoot/pilot';
 import { FOE_BODIES, foeBodiesNear, foeBody } from './bodies';
 import { FOE_MUZZLES } from './muzzles';
-import { FOE_LOOKS, PODS } from './pods';
+import { asWalker, FOE_LOOKS, foeModel, PODS } from './pods';
 
 const floor: Box = box({ x: 0, y: -1, z: 0 }, { x: 500, y: 1, z: 500 });
 
@@ -78,6 +78,31 @@ describe("a foe's body (#953)", () => {
 		expect(legs!.center.x).toBeCloseTo(10 + l!.center.z, 6);
 		expect(legs!.center.z).toBeCloseTo(20, 6);
 	});
+
+	it.each([
+		['Regult', 'tactical', undefined],
+		['Glaug', 'officer', undefined],
+		['Torrak', 'siege', undefined],
+		['battle suit', 'tactical', 'battlesuit']
+	] as const)(
+		'hangs under a %s flying in, before it has legs to walk on (#2692)',
+		(_, role, look) => {
+			const standing = pod(10, 20, 0.7);
+			const foe: Lead = {
+				...standing,
+				walker: null,
+				role,
+				...(look ? { look } : {}),
+				drop: { delayMs: 0, to: { x: 0, y: 40, z: 0 }, speed: 30 }
+			};
+			const afoot = asWalker(foe, PODS);
+			expect(afoot.walker?.grounded).toBe(false);
+			expect(foeBody(foe, PODS)).toEqual(foeBody(afoot, PODS));
+			// As it is drawn (render/mission): its soles `stand` under its position.
+			const soles = Math.min(...foeBody(foe, PODS).map((b) => b.center.y - b.half.y));
+			expect(soles).toBeCloseTo(foe.position.y - FOE_LOOKS[foeModel(foe, PODS)].stand!, 6);
+		}
+	);
 
 	it('has none once it is down: a downed foe is gone from the city', () => {
 		const foe = pod(0, 0, 0);
