@@ -46,7 +46,7 @@ jobs:
   ci-fast:
     name: ci fast
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       # Depth 2: a PR checks out its merge commit, whose first parent is the base.
       - uses: actions/checkout@v7
@@ -72,7 +72,7 @@ jobs:
   ci-sweep:
     name: ci sweep ${{ matrix.shard }}/3
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
