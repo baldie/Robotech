@@ -875,7 +875,7 @@ Two windows, not two tabs, and one pilot at a time. The review proposed "two tab
 
 **In it:** shared foes; multi-target AI (7.5); no friendly fire (7.4); per-player MIA with the simplest return (through the doors after the wave); owned machines and reserved spares in play; pickups and held items with holders; cutscenes that hold nobody, and no wave cut scenes (#1599); no Restart pass (#1597); teammates on the radar as white rings with a colour dot, tags white with a colour dot (#1552, #1592); positional sound for others; wave budget scaled by players for the three waves.
 
-*Left here by `stepWorld`* (#2429): until this phase the foes hunt, and their fire and the barrage's rounds hurt, only the player who steps first in a tick; a building that comes down kills only the pilot whose step it falls in (`core/city/ruinSim`, `buildingDownAt`), whoever felled it; and a foe held by a Battloid whose pilot goes MIA stays held.
+*Left here by `stepWorld`* (#2429): until this phase the foes hunt, and their fire and the barrage's rounds hurt, only the player who steps first in a tick; a building that comes down kills only the pilot whose step it falls in (`core/city/ruinSim`, `buildingDownAt`), whoever felled it. (A foe held by a Battloid whose pilot goes MIA is let go since #2424.)
 
 *Deferred here by the #1942 audit* (CMB-2, CMB-3, PRS-3, CMB-8, OWN-7, ECO-4, ECO-5, OWN-13, OWN-15, OWN-16, ECO-6, SIM-13):
 - The route lead's pacing reads `run.craft` (`stepLead`): a sixth "player" input beside `quarryOf`.
@@ -884,9 +884,9 @@ Two windows, not two tabs, and one pilot at a time. The review proposed "two tab
 - One barrage-harm path. `beacon/barrage` `caughtIn` and `fellHarms` have no caller, and the live path also drains machines. **Decided (#1976 A): the barrage also damages a teammate's Veritech in its zone**, so the live path's machine drain stays and is kept for players too; the single path covers people on foot and every Veritech, with the same warning (section 7.4).
 - The punch-in window cut holds nobody (today it freezes the whole world, `run.ts:1581`).
 - Ready is per player (already written on #1688).
-- The MIA gates in `advanceWaves`, `countdownLeft`, `endlessRun` and `quitRun` read one `death.mia`; each becomes a per-player or all-players rule.
+- The MIA gates in `advanceWaves`, `countdownLeft`, `endlessRun` and `quitRun` read one `death.mia`; each becomes a per-player or all-players rule. *Done in core (#2424, `core/run` `runLost`): the run is lost only when everybody is MIA. The return is `core/players/comeBack`, done by `stepWorld` (`broughtBack`): once the wave they were lost in is over and the MIA screen has been seen, one at a time through the doors, `ARRIVAL_GAP_MS` apart. What they held drops on the tick they are lost (`downed`), and `afterDeath` is taken at the return. Still to come with the waves in a shared world: the arrival's alarm and doors for a return, and a room's `enter` that no longer gives an MIA player a new craft at once.*
 - A held seat's machines cannot be targeted, and a freed seat removes them.
-- At most one live machine per owner: an MIA return takes the waiting machine (#1774).
+- At most one live machine per owner: an MIA return takes the waiting machine (#1774). *Done in core (#2424): up its hangar's lift if it waits below, else in through the doors in it, its hull and bars as they were; a fresh one only if theirs was lost.*
 - The spare bay seed (`spare.seed ^ clock`) gets a player term.
 - **Decided (#1976 A): nobody chooses at a shared Victory; the waves go on** (#1548). In a shared world the wave 3 boss's fall leads straight to wave 4 from the endless generator, and `endless` and `quit` from a client are ignored there. Single player keeps its choice.
 - Ship-hit ambience (the SDF-1 hull hits, on `Math.random` and the page clock today) comes from the world's seed and clock.

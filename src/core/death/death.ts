@@ -183,6 +183,8 @@ export interface Mia {
 	 * for every other death.
 	 */
 	readonly building?: number;
+	/** In a world of several (#2424): the wave they were lost in, and are out for (`Waves.index`). */
+	readonly wave?: number;
 }
 
 export interface DeathState {

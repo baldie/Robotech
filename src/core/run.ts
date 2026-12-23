@@ -1256,6 +1256,12 @@ export interface Others {
 	readonly worldMoved?: { readonly holds: Run['tramHolds'] };
 }
 
+/**
+ * Whether the run is lost (#2424): everybody in it is MIA. A player alone who
+ * is has lost it; with another still up, one player's death is theirs alone.
+ */
+const runLost = (run: Run): boolean => !!run.death.mia && !run.others?.up;
+
 /** Whether the world's part of this tick is done, so this step is its player's alone (#2429). */
 const worldDone = (run: Run): boolean => !!run.others?.worldMoved;
 
@@ -1633,14 +1639,14 @@ export interface RunOver {
  * The run as it was unless the run is won (the waves' `goEndless`).
  */
 export function endlessRun(run: Run): Run {
-	const waves = run.waves && !run.death.mia ? goEndless(run.waves, run.raid?.seed ?? 0) : null;
+	const waves = run.waves && !runLost(run) ? goEndless(run.waves, run.raid?.seed ?? 0) : null;
 	return waves ? { ...run, waves } : run;
 }
 
 /** The ESC menu's End run (#1590): only an endless run, not yet over, ends this way. */
 export function quitRun(run: Run): Run {
 	const w = run.waves;
-	if (!w?.endless || w.over || w.quit || run.death.mia) return run;
+	if (!w?.endless || w.over || w.quit || runLost(run)) return run;
 	return { ...run, waves: { ...w, quit: true } };
 }
 
@@ -1648,7 +1654,7 @@ export function quitRun(run: Run): Run {
 function overNow(run: Run): RunOver | null {
 	const w = run.waves;
 	// In a shared world (#2429) only the last one's death ends it, and one step says so.
-	const dead = !!run.death.mia && !run.others?.up;
+	const dead = runLost(run);
 	if (!w || w.over || worldDone(run) || (!dead && !w.quit)) return null;
 	const kills = w.kills ?? 0;
 	const worth = w.worth ?? 0;
@@ -1946,7 +1952,27 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	// ...and the buildings take theirs, the street's blasts with it, and come down (#454).
 	const fallen = rules.ruins ? rules.ruins.step(run, shot, rules) : shot;
 	// ...and last the glass, from all of it (#363).
-	return rules.glass ? rules.glass.step(run, fallen, rules) : fallen;
+	return downed(run, rules.glass ? rules.glass.step(run, fallen, rules) : fallen, rules);
+}
+
+/**
+ * A player lost this step in a world of several (#2424; multiplayer spec
+ * section 7.4): what they held drops where they are, for the others, and the
+ * wave they are out for is noted. A player alone keeps it: their run is over.
+ */
+function downed(was: Run, step: RunStep, rules: RunRules): RunStep {
+	const { mia } = step.run.death;
+	if (!was.others || !mia || was.death.mia) return step;
+	const run = handsEmptied(step.run, rules);
+	const { waves, mode, death } = run;
+	return {
+		...step,
+		run: {
+			...run,
+			...(mode?.grip ? { mode: ungripped(mode) } : {}),
+			...(waves ? { death: { ...death, mia: { ...mia, wave: waves.index } } } : {})
+		}
+	};
 }
 
 /** `step` with what is left of the player's two timed buttons (#2430). */
@@ -4059,7 +4085,7 @@ export function waveTuning(rules: RunRules): WaveTuning | null {
 export function countdownLeft(run: Run, rules: RunRules): number | null {
 	const economy = rules.economy;
 	const w = run.waves;
-	if (!economy || !w || w.phase !== 'quiet' || w.over || run.death.mia) return null;
+	if (!economy || !w || w.phase !== 'quiet' || w.over || runLost(run)) return null;
 	return secondsLeft(w.phaseMs, economy);
 }
 
@@ -4084,7 +4110,7 @@ function consoleNear(run: Run, rules: RunRules): number | null {
  * The HUD shows the store's chips on it; the step sells only then.
  */
 export function storeNow(run: Run, rules: RunRules): number | null {
-	if (!run.wallet || countdownLeft(run, rules) === null) return null;
+	if (!run.wallet || run.death.mia || countdownLeft(run, rules) === null) return null;
 	return consoleNear(run, rules);
 }
 
@@ -4387,7 +4413,7 @@ function roofDollReach(step: RunStep, rules: RunRules): RunStep {
 
 function advanceWaves(step: RunStep, rules: RunRules): RunStep {
 	const { run } = step;
-	if (!run.waves || !rules.waves || !rules.arrival || run.death.mia || worldDone(run)) return step;
+	if (!run.waves || !rules.waves || !rules.arrival || runLost(run) || worldDone(run)) return step;
 	// Raids (#834): the cutscene runs on until the wave is down; the next breaks in elsewhere.
 	const raid = run.raid && rules.raid ? raidStep(run, rules) : null;
 	const before = raid?.raid ?? null;

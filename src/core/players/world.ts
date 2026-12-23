@@ -11,6 +11,7 @@
  * into it (`withSeat`), never kept beside it. `OWNER` says whose each of its
  * fields is; a field added to `Run` does not compile until it is there.
  */
+import { ARRIVAL_GAP_MS } from '../arrival/arrival';
 import type { DeathState } from '../death/death';
 import type { Drive, MovedCar } from '../drive/drive';
 import { parkCar, withMoved } from '../drive/left';
@@ -35,6 +36,7 @@ import {
 } from '../run';
 import { untouched, type Hangar } from '../spare/spare';
 import { fingerprint } from '../world/fingerprint';
+import { comeBack, dueBack, waitsBelow } from './comeBack';
 import { stepEvents, type WorldEvent } from './events';
 import { SOLO, type PlayerId } from './id';
 
@@ -549,7 +551,45 @@ export function stepWorld(
 		events.push(...stepEvents(id, { ...was, mission, others }, step, rules));
 		next = handsAfter(next, after, id, rules);
 	}
-	return { world: next, steps, events };
+	return { world: broughtBack(next, rules, still), steps, events };
+}
+
+/**
+ * `world` with a player who is MIA and due back in it again (#2424,
+ * ./comeBack). One a tick, and through the doors only `ARRIVAL_GAP_MS` behind
+ * whoever came in last; the rest are due still. Nobody, once all are down:
+ * the run is lost.
+ */
+function broughtBack(world: World, rules: RunRules, still: ReadonlySet<PlayerId>): World {
+	const all = Object.entries(world.players);
+	if (!all.some(([, p]) => p.mia) || all.every(([, p]) => p.mia)) return world;
+	const doorsTaken = all.some(
+		([id, { arrival }]) =>
+			!still.has(id) && arrival?.phase === 'descent' && arrival.ms < ARRIVAL_GAP_MS
+	);
+	for (const [id, p] of all) {
+		if (!p.mia || still.has(id)) continue;
+		const run = seatOf(world, id);
+		if (!dueBack(run, rules) || (doorsTaken && waitsBelow(run) === null)) continue;
+		return returned(world, id, run, rules);
+	}
+	return world;
+}
+
+/** `world` with `id`, MIA in it as `was`, back: what they had about them stays where it is. */
+function returned(world: World, id: PlayerId, was: Run, rules: RunRules): World {
+	const { run, kept } = comeBack(was, Object.keys(world.players).length, rules);
+	// A new run stands the city up whole: as it is again, for whoever reads it before the next step.
+	rules.street?.stand(world.street, world.clock);
+	rules.ruins?.stand(world.ruins, world.clock);
+	const left = leaveWorld(world, id, rules);
+	const serial = kept ? machineOf(world, id).id : left.machineSerial + 1;
+	return {
+		...left,
+		players: { ...left.players, [id]: playerOf(run) },
+		machines: { ...left.machines, [serial]: machineFrom(run, serial, id) },
+		machineSerial: Math.max(left.machineSerial, serial)
+	};
 }
 
 /** `run` with the world's clock and its trains' holds as given. */

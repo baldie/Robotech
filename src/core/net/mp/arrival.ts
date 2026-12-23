@@ -7,13 +7,12 @@
  * - Emits a positioned alarm event once per arrival so every player in the city hears it.
  * - Steps the wall doors' openness (0..1) on the tick over all arriving/queued craft.
  */
-import { throughWall, type CeilingBreach } from '../../arrival/arrival';
+import { ARRIVAL_GAP_MS, throughWall, type CeilingBreach } from '../../arrival/arrival';
 import { DOORS, stepDoors } from '../../arrival/doors';
 import { dot, sub, type Vec3 } from '../../math';
 import type { ArrivalAlarm, Pose, SeatId } from './messages';
 
-/** Minimum spacing between queued arrivals on the same rails (ms). */
-export const ARRIVAL_GAP_MS = 2000;
+export { ARRIVAL_GAP_MS };
 
 /** Lead time before a queued craft enters the doors so they open first (ms). */
 export const ARRIVAL_PREOPEN_MS = 1000;
