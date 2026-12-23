@@ -119,6 +119,8 @@ export interface EngineAudio extends Sfx {
 	silence(): boolean;
 	/** Cuts a silence short: everything is back, and its boom sounds now. */
 	endSilence(): void;
+	/** The killing blow (#441), heard at once and never held for a silence (#2741): one boom, a silence's own if one waits (#2774). */
+	killingBlow(): void;
 	/**
 	 * Every frame (#719, core/audio/muffle): the pilot on foot under a roof.
 	 * True glides the outside bus behind the walls; false brings the street
@@ -337,6 +339,7 @@ const silent: EngineAudio = {
 	hush() {},
 	silence: () => false,
 	endSilence() {},
+	killingBlow() {},
 	muffle() {},
 	tunnel() {}
 };
@@ -706,6 +709,14 @@ export function createEngineAudio(
 		set(rate(BURNER), mix.burnerRate);
 	}
 
+	function endSilence() {
+		if (!ctx || !gates || ctx.currentTime >= boomAt) return;
+		boomAt = ctx.currentTime;
+		gates.world.lift();
+		gates.own.lift();
+		film?.killNow();
+	}
+
 	/** Sends the intruder's voice to the graph once its loop plays, if it moved. */
 	function speak(glide: number) {
 		if (!ctx || !graph || !rates.has(INTRUDER) || intruderLevel === null) return;
@@ -888,12 +899,11 @@ export function createEngineAudio(
 			gates.own.dip(at - BOOM_SILENCE.liftS, BOOM_SILENCE.liftS);
 			return true;
 		},
-		endSilence() {
-			if (!ctx || !gates || ctx.currentTime >= boomAt) return;
-			boomAt = ctx.currentTime;
-			gates.world.lift();
-			gates.own.lift();
-			film?.killNow();
+		endSilence,
+		killingBlow() {
+			// In a silence the kill adds none of its own; the boom that waited is its.
+			film?.kill();
+			endSilence();
 		},
 		update(target, dtMs, lit = true) {
 			thrust = stepThrust(thrust, target, dtMs, SPOOL_SECONDS);
