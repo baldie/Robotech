@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { GENERATIONS, type Experiment, type Generation } from '../../../src/core/guide/regultLab';
+import { createShield } from '../../../src/core/collision/shield';
 import type { Box } from '../../../src/core/collision/proxy';
 import type { Quarry } from '../../../src/core/guide/roam';
 import type { Vec3 } from '../../../src/core/math';
@@ -51,7 +52,7 @@ describe('a Regult at a street edge finishes a shot it can take (#2671)', () => 
 							sinceMs: 0
 						}
 					},
-					shield: { charge: 0, hitAt: 0 }
+					shield: { ...createShield(), hitAt: 0, spent: 100, down: true }
 				},
 				labs[g],
 				{ seconds: 3, tick: (t) => ticks.push(t) }

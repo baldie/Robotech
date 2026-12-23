@@ -13,6 +13,10 @@
  * - **Side-step.** Between bursts it shifts across its street, one side then
  *   the other, sooner when it is hit or the machine's nose is on it.
  *
+ * - **Keep the shot** (#2671). A walker owed a burst does not step out of its
+ *   own line of fire: it backs up as far as the line holds and stands there
+ *   till the burst is away (`keepShot`). Then it may step behind the corner.
+ *
  * Only against the machine. A pilot on foot it does not fear (David, #411:
  * "Intruder is not afraid of you if you're on foot"): it stands square on
  * and walks its fire in, as before.
@@ -208,4 +212,44 @@ export function stepFooting(was: Footing, i: FootInput): Footing {
 		}
 	}
 	return { backing, lat, restMs, mark: i.mark };
+}
+
+/** A place on plan, and a velocity on it. */
+interface Flat {
+	readonly x: number;
+	readonly z: number;
+}
+
+/** It looks this far past where it would come to rest for its line of fire, metres. */
+export const SHOT_MARGIN = 1.5;
+/** Its guns blocked where it stands, it looks this far the other way for a line, metres. */
+export const SHOT_ANGLE = 6;
+
+/**
+ * The step a foe owed a burst takes (#2671). At a street's edge the backpedal
+ * carried a Regult out of its own view before its wind-up was over; it came
+ * back, wound up afresh and backed out again, for as long as you stood there.
+ *
+ * It takes the step it wants while its guns keep their line to the machine
+ * from where that step would come to rest, and stands if they would lose it.
+ * With no line where it stands and none ahead, it goes the other way if that
+ * opens one. With none there either it is free to go: standing would not help.
+ *
+ * `clear` is what it can judge: the line from a place to the machine it sees.
+ */
+export function keepShot(
+	at: Flat,
+	want: Flat,
+	accel: number,
+	clear: (p: Flat) => boolean
+): { readonly x: number; readonly z: number } {
+	const speed = Math.hypot(want.x, want.z);
+	if (speed < 1e-6) return want;
+	const from = (d: number) => ({
+		x: at.x + (want.x / speed) * d,
+		z: at.z + (want.z / speed) * d
+	});
+	if (clear(from((speed * speed) / (2 * accel) + SHOT_MARGIN))) return want;
+	if (clear(at)) return { x: 0, z: 0 };
+	return clear(from(-SHOT_ANGLE)) ? { x: -want.x, z: -want.z } : want;
 }

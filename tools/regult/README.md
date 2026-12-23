@@ -24,6 +24,20 @@ Both model commands fetch [TinyDecide](https://huggingface.co/TheREZOR/TinyDecid
 - `benchmark.py` serves temporary files on loopback and runs a Chromium module worker. Use `--chrome PATH` for a local executable or `--rounds 1` to skip rotations. `browser.json` records each choice in original action order. Each pair shares the same encoder output. Timing covers the first full answer with original weights, excluding the second head evaluation. Load and first call are separate from warm latency.
 - The browser benchmark varies prefix and action order. It does not measure game frame times, mobile performance, actual perception or navigation. Keep the current AI in charge until real encounters and frame budgets are validated.
 
+## The street-edge firing scenario (#2671)
+
+`occlusion/scenario.ts` rebuilds the street edge of David's playtest (seed 342230) in the real city: one grounded Regult whose street sees a still Veritech only up to a corner. It runs the game's own 60 Hz mover, eyes and guns under Rules, Gen 1 and Gen 2 from one identical start, in that city and its mirror image, at the reported and at full hull.
+
+```sh
+npx tsx tools/regult/occlusion/scenario.ts                      # 50 s each, as a table
+npx tsx tools/regult/occlusion/scenario.ts --salts 4 --json     # four random streams each, as JSON
+npx tsx tools/regult/occlusion/scenario.ts --trace --seconds 10 # every change of action, sight or gun
+```
+
+It reports time to the first shot, rounds with a clear line (`legal`), looks that ended with no shot (`empty`, and the most in a row), reversals by cause and time winding up. For a trainer, `streetEdge()` builds the scene (`mirror`, the target's place, things that block its rounds), `controllers()` loads the three policies and `encounter()` runs any `Experiment`, with a moving target and a callback per tick.
+
+Whether the pod can finish its shot is the mover's job (`guide/footwork` `keepShot`), the same under every policy. When to look, how long to stay hidden and where to go next are left to the policy.
+
 ## Play the experiment
 
 On an unlocked device, tap **Options → Experimental → Regult AI** to step through **Rules** (what ships), **Gen 1** (the 60-step table) and **Gen 2** (Gen 1 plus the learned choice to give up a lost search, `gen2/README.md`), then reload to apply. A pick saved by the old on/off switch means Gen 1. The first eligible pod uses the table automatically. Press **I** to inspect it or switch for this session. Pick Rules and reload to disable persistently. A table that is missing or malformed leaves the rules in charge, and the panel says so.
