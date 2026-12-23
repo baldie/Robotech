@@ -222,4 +222,36 @@ describe('no hop at liftoff (#2507)', () => {
 			expect(hits).toEqual([]);
 			expect(jump, 'the furthest a step went past its own speed, m').toBeLessThan(0.1);
 		});
+
+	// Rolling as it goes over, the wing swings down onto the edge (#2639): some catch it, but
+	// no more of them than before the hull was eased out there (#2615, counted at 9c75af2).
+	for (const { throttle, before } of [
+		{ throttle: 0.6, before: 117 + 41 + 12 },
+		{ throttle: 0, before: 148 + 94 + 50 }
+	])
+		it(`off a roof's edge with a roll key held, throttle ${throttle}: no more hits than before #2615`, () => {
+			const rules = cityOn([street, roof(60)]);
+			let hits = 0;
+			for (const roll of [1, 0.75, 0.5])
+				for (let speed = 4; speed <= 61.5; speed += 2.5)
+					for (let k = 0; k < 20; k++) {
+						let run = onItsWheels(rules, { x: 0, z: 30 + k * 1.4, psi: 0, speed, taxi: true });
+						const input: RunInput = {
+							launch: () => false,
+							intent: () => ({ pitch: 0, yaw: 0, roll, throttle, boost: false })
+						};
+						// Until it is well below the roof (20 m up), or down again.
+						for (let i = 0; i < 400 && (run.wheels || run.craft.position.y > 12); i++) {
+							const was = run;
+							const s = stepRun(run, input, rules);
+							run = s.run;
+							if (s.hit) {
+								hits++;
+								break;
+							}
+							if (!was.wheels && s.landing?.touchdown) break;
+						}
+					}
+			expect(hits).toBeLessThanOrEqual(before);
+		});
 });
