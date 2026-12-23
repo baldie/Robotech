@@ -303,7 +303,7 @@ export function createRoomCars(): RoomCars {
 		// Theirs until now, whether or not they changed it; one whose page never caught up left it as told.
 		if (!e.left) e.by = seat;
 		// One getting in now may not have heard how it was left (#2574).
-		e.left = null;
+		e.left = { car: e.car, from: null };
 		e.rev++;
 		tell(was.key);
 	};
