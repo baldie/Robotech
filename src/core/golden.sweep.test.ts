@@ -21,6 +21,8 @@ describe('the golden (#1811)', () => {
 			const run = play(script);
 			expect(script.did(run.seen)).toBe(true);
 			seen[script.name] = run.hashes;
+			// Every pane the run holds broken was said to break, once (#2581).
+			expect([...(run.run.broken ?? [])].sort()).toEqual([...run.panes].sort());
 			if (!PIN) expect(run.hashes).toEqual(GOLDEN[script.name]);
 		});
 	afterAll(() => {
