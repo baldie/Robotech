@@ -41,6 +41,9 @@
 // a wisp after one hit, thick by the last, a wreck's dark smoke for good. One
 // more mesh, hidden while no puff is up.
 //
+// The driven car casts in a fine shadow map of its own (#2766, drivenCaster.ts);
+// every other moved car casts with the street's props.
+//
 // A car with someone at the wheel lights the tunnel's road ahead of it (#2461, headlights.ts).
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
@@ -69,6 +72,7 @@ import type { Tunnel } from '../../core/city/tunnel';
 import { createHeadlights, type LitCar } from './headlights';
 import { instanceMatrix, InstanceSet, loadKit, type KitItems } from './kitView';
 import type { CityLook } from './looks';
+import { createDrivenCaster } from './drivenCaster';
 
 export interface DriveView {
 	/** The tailpipe's smoke, the damaged cars' and the headlights' light, for the city's list: each hidden while there is none. */
@@ -152,6 +156,17 @@ export function createDriveView(
 		})
 		.catch((e: unknown) => console.warn('Drivable cars: the car kit did not load', e));
 	let set: InstanceSet | null = null;
+	const caster = createDrivenCaster(scene);
+	/** Writes where `p` stands this frame into slot `i`; false for a car not posed. */
+	const poseInto = (p: Placement, out: Float32Array, i: number): boolean => {
+		const q = poses.get(p);
+		if (!q) return false;
+		// On the ground under its wheels (#2331), on its springs (#1342) or, dead, its belly.
+		const { pitch, roll, lift } = q.stance;
+		const y = q.y + (p.rise ?? 0) + lift;
+		instanceMatrix(out, i, q.x, y, q.z, q.heading, p.scale, p.stretch, pitch, 1, roll);
+		return true;
+	};
 	/** The ids the set was built with. */
 	let built = '';
 	/** Whether the last frame had a moved car. */
@@ -347,29 +362,13 @@ export function createDriveView(
 						charrable: isCarItem
 					});
 					set.setCharrer((p) => wreckOf(poses.get(p)?.dent, now));
-					set.setPoser((p, out, i) => {
-						const q = poses.get(p);
-						if (!q) return false;
-						// On the ground under its wheels (#2331), on its springs (#1342) or, dead, its belly.
-						const { pitch, roll, lift } = q.stance;
-						instanceMatrix(
-							out,
-							i,
-							q.x,
-							q.y + (p.rise ?? 0) + lift,
-							q.z,
-							q.heading,
-							p.scale,
-							p.stretch,
-							pitch,
-							1,
-							roll
-						);
-						return true;
-					});
+					set.setPoser(poseInto);
 				}
 			}
+			const own = drive ? (drawn.get(drive.id) ?? null) : null;
+			const casts = caster.frame(kit, own, poseInto);
 			if (!set) return;
+			set.setCastAside(casts ? own : null);
 			eye.set(at.x, at.y, at.z);
 			set.setEye(eye);
 			set.updateFixed(eye);
@@ -387,6 +386,7 @@ export function createDriveView(
 			smoke.dispose();
 			damageSmoke.dispose();
 			headlights?.dispose();
+			caster.dispose();
 			set?.dispose();
 			set = null;
 		}
