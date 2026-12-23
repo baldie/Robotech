@@ -33,7 +33,7 @@
 | David's phone hitches at a form change (#2670) are shader compile, then the craft's merged copies baked together 10 frames after the pose settles | 1 | fixed by a builder (PR #2718, #2703); change frame still uploads 19.4 MB | E18 |
 | A building's inside built in one frame (`createInteriorView`) hitches a low flight | 1 | closed: the long frames came from the harness clock frozen inside a frame; small real gain in PR #2715 | E18 |
 | Trend draws `297 -> 313` at `103f9b55` is a culling leak | 0 | closed: head look on by default (#2669) keeps the head out of the merged craft, `+13.5` draws a frame, also in Fighter; lead open | E18 |
-| The craft's close-camera fade (#1090) compiles 21 shaders on the first pull-in, one or two long frames as the craft hits a building → attach it behind the biome card | 1 | open until PR #2760 merges (#2756) | E19 |
+| The craft's close-camera fade (#1090) compiles 21 shaders on the first pull-in, one or two long frames as the craft hits a building → attach it behind the biome card | 1 | kept (PR #2760, #2756): cloud pull-in frame `1134-1346 -> 19-24 ms` phone | E19 |
 
 ## Experiments
 
@@ -488,3 +488,8 @@
 ### Trend note, 2026-12-23 (third)
 
 - Reviewed through `111cf79a`: draws 313, meshes 183, flat, nothing flagged. p95 moves between the two known runner groups (about 3.1 and 4.3 s).
+
+### E19 update — kept, merged
+
+- PR #2760 merged as `073e9a56` (2026-12-23T17:28:52Z); every `ci` and `visual` check green with no baseline change.
+- **Still open:** the gain and the longer load on David's PC and phone, unmeasured.
