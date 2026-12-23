@@ -8,7 +8,7 @@ import type { Vec3 } from '../core/math';
 
 const RAD = Math.PI / 180;
 
-/** Taste guesses (silhouettes): what a neck can do, and how quickly it does it. */
+/** What a neck can do, and how quickly it does it: seen and kept by David on 2026-12-22 (silhouettes, #2669). */
 export const HEAD_LOOK = {
 	/** Radians either side of the body's facing. */
 	yaw: 70 * RAD,
@@ -80,7 +80,8 @@ export function lookPoint(
 	return { x: o.x + v.x * d, y: o.y + v.y * d, z: o.z + v.z * d };
 }
 
-/** `?headlook=on` (Experimental, #2603): `view`. Off by default. */
+/** `?headlook=off` (#2603, standard since #2669): `view`, the kill switch: the head stays square on the body. */
 export function pickHeadLook(search: string): boolean {
-	return new URLSearchParams(search).get('headlook')?.trim().toLowerCase() === 'on';
+	const raw = new URLSearchParams(search).get('headlook')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }

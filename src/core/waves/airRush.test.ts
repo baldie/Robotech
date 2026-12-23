@@ -41,8 +41,8 @@ const open = stepAirRush(null, blasted, [], 1000)!;
 const shut = stepAirRush(open, at(blasted, 2000), [false], 3000)!;
 
 describe('air rushing out of a raid’s hole (#2583)', () => {
-	it('is off unless asked for', () => {
-		expect(pickAirRush('')).toBe(false);
+	it('is on unless `=off` asks it away (#2669)', () => {
+		expect(pickAirRush('')).toBe(true);
 		expect(pickAirRush('?airrush=off')).toBe(false);
 		expect(pickAirRush('?airrush=on')).toBe(true);
 	});

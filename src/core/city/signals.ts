@@ -12,8 +12,7 @@
  * shader colours the signal's lens by it: no mesh, no draw call of its own.
  * Nothing here changes the game: it only looks.
  *
- * The numbers and colours are colour-lighting and pacing guesses (#2406),
- * logged in Taste.md.
+ * Seen and kept by David on 2026-12-22 (colour-lighting, pacing; #2669, Taste.md).
  */
 import type { Placement } from './dressing';
 
@@ -102,8 +101,8 @@ export function signalAspect(
 	return cycleAspect(p, now);
 }
 
-/** `?signals=on` (#2406, the Options toggle): `view`. Off by default, today's still red lenses. */
+/** `?signals=off` (#2406, standard since #2669): `view`, the kill switch: still red lenses. */
 export function pickSignalsRunning(search: string): boolean {
 	const raw = new URLSearchParams(search).get('signals')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }

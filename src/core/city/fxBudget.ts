@@ -200,7 +200,7 @@ export const FX_SHARES = {
 	 */
 	sootStreaks: { desktop: 28, lowPower: 12, issue: 1710, what: 'Last-leg soot streaks' },
 	/**
-	 * Dust and paper sucked out through a raid's hole (#2583, Experimental), 40
+	 * Dust and paper sucked out through a raid's hole (#2583), 40
 	 * quads (16 on low power): core/waves/airRush AIR_RUSH.streaks. Its own
 	 * share, not an idle pool's: any pool can be busy as a raid begins. Paid by the
 	 * glass's glitter.

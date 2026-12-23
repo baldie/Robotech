@@ -12,7 +12,7 @@
  * Engine-free: render/boom bends its puffs by `bendPuff`, render/arrival/
  * airRushView draws the streaks, src/ui/airRushAudio howls.
  *
- * Taste call (pacing): every number is a guess, not yet seen by David.
+ * Seen and kept by David on 2026-12-22 (pacing; #2669, Taste.md).
  */
 import type { CeilingBreach } from '../arrival/arrival';
 import { seeded } from '../breach/random';
@@ -46,10 +46,10 @@ export const AIR_RUSH = {
 	nearFade: [6, 20] as const
 } as const;
 
-/** `?airrush=on` (render/arrival, main.ts): `view`. Off by default (Experimental). */
+/** `?airrush=off` (render/arrival, main.ts; standard since #2669): `view`, the kill switch. */
 export function pickAirRush(search: string): boolean {
 	const raw = new URLSearchParams(search).get('airrush')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
 export function airRushStreaks(lowPower: boolean): number {

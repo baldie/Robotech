@@ -489,7 +489,7 @@ export function loadCityBiome(
 	// Alleys and building backs (#1216): standard (David's verdict on #1252). Drawn only,
 	// walked through, so the sim holds none of it.
 	const alleyProps = alleyPlacements(alleysIn(sim.world, { lowPower }));
-	// Signals still running (#2406, Experimental, off by default): drawn by the breakables' clock.
+	// Signals still running (#2406, standard since #2669): drawn by the breakables' clock.
 	const signalsOn = pickSignalsRunning(search);
 	const props = createCityProps(scene, layout, {
 		lowPower,

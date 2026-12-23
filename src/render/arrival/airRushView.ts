@@ -27,7 +27,7 @@ import {
 import { WORLD_GROUP } from '../groups';
 import { noShadow } from '../shadowPolicy';
 
-/** Taste call (colour-lighting): guesses, not yet seen by David. */
+/** Seen and kept by David on 2026-12-22 (#2669, Taste.md). */
 export const AIR_RUSH_LOOK = {
 	/** A sheet's lit side and its shaded one: held under the bloom's threshold, or a sheet glows like a lamp. */
 	paper: [0.8, 0.78, 0.72],

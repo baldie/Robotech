@@ -119,7 +119,7 @@ export function createCityProps(
 		lowPower: boolean;
 		look: CityLook;
 		/**
-		 * Signals still running (#2406, the Options toggle): the traffic signals
+		 * Signals still running (#2406): the traffic signals
 		 * take the char channel too, for their lens's aspect (core/city/signals).
 		 */
 		signals?: boolean;
@@ -210,7 +210,7 @@ export function createCityProps(
 					standIns: (item) => standInsOf(item, lowPower),
 					// Trees burn (#480); a street lamp's power is cut (#1055, the same channel below zero);
 					// a car is wrecked (#1335, the same channel: its char, its wheels and glass).
-					// A traffic signal's lens (#2406, the same channel below -1), with its toggle on.
+					// A traffic signal's lens (#2406, the same channel below -1).
 					charrable: (item) =>
 						isTreeItem(item) || isStreetLamp(item) || isCarItem(item) || (signals && isSignal(item))
 				}

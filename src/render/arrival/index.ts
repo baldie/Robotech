@@ -65,7 +65,7 @@ export interface ArrivalCity {
 	 * as `open` says. A replay's empty list takes them all away.
 	 */
 	holes(holes: readonly CeilingBreach[], open: readonly boolean[], dtMs: number): void;
-	/** The dust and paper a raid's hole sucks out (#2583, Experimental); null when off, or with reduced motion. */
+	/** The dust and paper a raid's hole sucks out (#2583); null when off, or with reduced motion. */
 	readonly airRush: AirRushView | null;
 }
 

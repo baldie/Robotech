@@ -23,6 +23,8 @@ const UNHAZED: Readonly<Record<string, string>> = {
 	'City light shafts': 'additive pale light that is the haze made visible, standard since #2338',
 	'wounded smoke': 'the fighter’s own damage trail, always close to the eye',
 	'City shadow': 'shadow-map depth, never drawn as colour',
+	'Air rush':
+		'a raid’s streaks and paper, bright against the hole: the look David saw and kept (#2583, #2669)',
 	'Last-leg soot': 'wall decals that fade out over the haze’s range themselves (#1710, hazeRange)'
 };
 
