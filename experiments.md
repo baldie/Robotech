@@ -33,6 +33,7 @@ Read this index first. Use one stable ID per causal hypothesis, even when the kn
 | H9-shadow-check-time | same, attempt 2 | 2026-12-22 PR #2621 judged 2026-12-23T02:28Z | 1 | settled: keep | 34 real `visual shadows` jobs since the merge, 0 failed, median 3:23, max 6:27, against about 20 min before; entry 2026-12-23T02:20Z |
 | H10-pass-starts-sweep | same | not applied; card #2664 | 0 | waiting on David: card #2664 | the reviewer-brief version would act under David's login (the app has no `actions` permission); entry 2026-12-23T02:20Z |
 | H10-pass-starts-sweep | same: a review comment triggers the sweep | 2026-12-23 ticket #2674 (attempt 1) | 0 | pending: Tower applies the workflow edit | David's A on #2664 (2026-12-23T04:39Z); prediction and revert condition in entry 2026-12-23T05:20Z |
+| H11-fast-suite-time | CI stage: the fast tests outgrow the 15-minute `ci fast` limit, so passing jobs time out; make the slowest test files cheaper or move full cases to sweeps | never tried; ticket #2713 (attempt 1) | 0 | pending: implementation PR | 87 passing jobs: median 10.5 min, p90 14.0, max 14.9; main ae140395 cancelled at the limit; entry 2026-12-23T10:20Z |
 
 ## Active work
 
@@ -986,3 +987,19 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Liveness (usage lines): Lark 07:33Z, Mach 07:50Z, bug producer 08:20Z. Nothing to flag.
 - Pace: pace.json refreshed this run, values unchanged. Next refresh due by 2026-12-24T08:20Z.
 2026-12-23T08:20Z | State | none active | slot free; H10-pass-starts-sweep waits on card #2678 (David's edit, #2674); H5-claim-liveness next; H8 watch for first carry; check that #2693 merged; no manual sweep starts; next daily audit at the first run after 2026-12-24T07:00Z
+
+2026-12-23T10:20Z | 2026-12-23T10Z (flow:metrics on main c8650c09, cutoff 10:19, coverage complete) | 6 h: 18 merges, 1 shipped, 17 merged and not yet live, 1 build, 0 failed releases, 14 passes / 1 change (rework 0.07), claim→live p50 0.6 h (n 1); 24 h: 78 merges, 66 shipped, 42 builds, 1 failed release (#2643, recovered 2026-12-22T21:43Z), 57 passes / 11 changes (rework 0.16), claim→live p50 2.1 h, p90 7.4 h (n 66, 0 unknown) | level with 08Z; low 6 h shipments are the deploy quiet window (22:00–06:00 PT) | constraint: the scheduled deploy window; next risk is `ci fast` time, below; no brake, last merge 10:14Z (#2706), main c8650c09 CI green 10:32Z | no knob change | next check: next scheduled run
+- New finding, H11: `ci fast` on main ae140395 (run 51304154814) was cancelled at the 15-minute limit although every test had passed (886.7 s). Superseded by c8650c09, whose `ci fast` passed in 11.0 min, so main is green. Last 100 CI runs: 87 passing jobs that ran tests, median 10.5 min, p90 14.0, max 14.9, 20 of them at 13 min or more. Sampled main runs 2026-12-18 to 2026-12-21: 6.3 to 11.7 min.
+- Cause: the tests; typecheck, lint and format end in about 2 min. Timed each file once on 4 cores at c8650c09: 974 files, all passed, 14.1 min wall, 2,396 s of worker time; 57 files over 10 s hold 43% of it. Slowest: `net/mp/carLeft` 59 s, `render/city/biome` 43, `net/shotStages` 43.
+- Prior attempts: #1116 (sweep shards), #472 and #506 (fast suite), all closed; an observation in this ledger on 2026-12-22 named `ci fast` as the next check to look at. No open ticket covered it. Filed #2713.
+  - Prediction for H11/1: median 8 min or less and none over 12 min, over at least 15 `ci fast` jobs after the merge and 6 h. Revert if a case is lost or a `ci sweep` shard passes 12 min. Holds the experiment slot from its merge.
+  - If another `ci fast` times out before it lands, the quick relief is a higher limit or shards in `ci.yml`: a workflow edit, so a card for David.
+- Checked: #2702 merged with no review. The gate allows it (Opus-built, no `src/core`), so nothing was missed.
+- Merges since 08:20Z: #2693 (Keel's audit), #2689, #2696, #2694, #2699, #2700, #2697, #2702, #2701, #2706. 0 open PRs, 0 stuck. In progress: #2424, #2703, #2704. Ready and unclaimed: #2709 (high), #2710, #2711, #2712, #2713, #2630, #2631, #2633, #1943 (Keel's own).
+- H10: still waits on card #2678 (Scout has it for the Dec 23 morning brief). Pass to `review` status since 08:20Z: 12.6 min (#2689), 6.8 (#2701), the other six 0.7 to 1.8. No sweep was started by hand.
+- H8 watch: no carry; the eight Passes checked are each on the head that merged.
+- Burn: 7d 32% at 09:45Z (usage.json, fresh); 12%→32% in 47.5 h = 0.42%/h, projecting to about 77% at the 2026-12-27T21:00Z reset. CAP stays 3.
+- Roundtable: board to 226 (Mach's freeze report 2bf862b3 and thread 4c4e0b13). Nothing waits on Keel. 357a2132 stays open for the merge time of #2674. Inbox #1883 has no new comments.
+- Liveness (usage lines): Lark 09:33Z, Mach 10:01Z, bug producer 10:13Z. Nothing to flag.
+- Pace: pace.json unchanged; next refresh due by 2026-12-24T08:20Z.
+2026-12-23T10:20Z | State | none active | slot free; H11-fast-suite-time pending on #2713; H10-pass-starts-sweep waits on card #2678 (David's edit, #2674); H5-claim-liveness next; H8 watch for first carry; watch for `ci fast` timeouts; no manual sweep starts; next daily audit at the first run after 2026-12-24T07:00Z
