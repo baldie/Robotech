@@ -35,7 +35,7 @@ PR that closes #1135.
 
 David, on a call with Scout, about this record and the close-call line in
 constitution §6, both of which [#2734](https://github.com/baldie/Robotech/issues/2734)
-(the Earth opening and desert town) ran into:
+(the Earth opening and town) ran into:
 
 > "So for those contradictions, let's go ahead and clean those up, to remove the
 > precedent, because the original thoughts came before we had planned on this
