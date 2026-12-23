@@ -4,7 +4,7 @@ import { Scene } from '@babylonjs/core/scene';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { BOOM, BOOM_SIZE, BOOM_SMALL, createBooms, startBoom } from '../../core/boom/boom';
 import type { CeilingBreach } from '../../core/arrival/arrival';
-import { AIR_RUSH, airRushStreaks, type AirRush } from '../../core/waves/airRush';
+import { AIR_RUSH, airRushStreaks, wispPuffs, type AirRush } from '../../core/waves/airRush';
 import { createBoomView } from '../boom';
 import { shadowOptOut } from '../shadowPolicy';
 import { createAirRushView } from './airRushView';
@@ -21,7 +21,8 @@ const rush: AirRush = {
 	hole,
 	to: { x: 500, y: 40, z: 100 },
 	openAt: 400,
-	stopAt: 5000
+	stopAt: 5000,
+	shutsAt: 4350
 };
 const eye = { x: 380, y: 250, z: 140 };
 
@@ -76,3 +77,21 @@ it.each([
 		expect(mean()).toBeCloseTo(plain, 6);
 	}
 );
+
+it('draws the last wisps in the explosions’ own pool, and none once sealed or without a rush (#2776)', () => {
+	const booms = createBooms(BOOM);
+	const wisps = wispPuffs(false);
+	const view = createBoomView(scene, booms, wisps);
+	view.frame(3500, eye, rush);
+	expect(view.drawn).toBeGreaterThan(0);
+	expect(view.drawn).toBeLessThanOrEqual(wisps);
+	expect(view.mesh.isEnabled()).toBe(true);
+	view.frame(rush.stopAt + 1000, eye, rush);
+	expect(view.mesh.isEnabled()).toBe(false);
+	view.frame(3500, eye, null);
+	expect(view.drawn).toBe(0);
+	// A pool full of booms has no slot to spare: its size is never passed.
+	for (let i = 0; i < BOOM.capacity; i++) startBoom(booms, { x: 900, y: 0, z: 0 }, 3000);
+	view.frame(3500, eye, rush);
+	expect(view.drawn).toBeLessThanOrEqual(BOOM.capacity * (BOOM.fire + BOOM.smoke));
+});

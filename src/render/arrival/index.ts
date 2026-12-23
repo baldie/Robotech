@@ -7,6 +7,7 @@
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Color3 } from '@babylonjs/core/Maths/math';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
+import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
@@ -23,11 +24,11 @@ import { WORLD_GROUP } from '../groups';
 import { holeGeometry, type HoleGeometry } from './hole';
 import {
 	doorway,
-	edgeGeometry,
+	edgesGeometry,
 	LEAF_PROUD,
-	leafGeometry,
-	shutterFootGeometry,
-	shutterGeometry,
+	leavesGeometry,
+	SHUTTER_LIP,
+	slideLeaves,
 	wallGeometry
 } from './wall';
 import { spaceDiorama } from './space';
@@ -99,14 +100,16 @@ export function coloured(
 	name: string,
 	geometry: HoleGeometry,
 	/** What it lies on, flush or a hand's breadth off (#1028): the coplanar rule orders the stack. */
-	kind?: OverlayKind
+	kind?: OverlayKind,
+	/** Its vertices move (#2776, the doors' leaves). */
+	moves = false
 ): Mesh {
 	const mesh = new Mesh(name, scene);
 	const data = new VertexData();
 	data.positions = geometry.positions;
 	data.colors = geometry.colors;
 	data.indices = geometry.indices;
-	data.applyToMesh(mesh, false);
+	data.applyToMesh(mesh, moves);
 	// Vertex colours times a white emissive: the colours are the look, no light needed.
 	const material = unlit(scene, name);
 	if (kind) coplanar(material, kind);
@@ -117,35 +120,57 @@ export function coloured(
 	return mesh;
 }
 
-/** The wall's doors (#594): two leaves sliding into the frame's sides, and their hazard edges. Exported for the coplanar guard's tests (#1028). */
-export function wallDoors(scene: Scene, breach: CeilingBreach) {
-	const { u, v } = doorway(breach);
-	const leaf = leafGeometry(v);
-	const edge = edgeGeometry(v);
-	const x = breach.hole.x + LEAF_PROUD;
-	// Left (-z) and right (+z): the right is the left mirrored across the doorway.
-	const sides = [-1, 1].map((side) => {
-		const l = coloured(scene, `Wall door ${side}`, leaf, 'doorLeaf');
-		const e = coloured(scene, `Wall door edge ${side}`, edge, 'doorEdge');
-		l.position.set(x, breach.hole.y, breach.hole.z + side * u);
-		e.position.set(x, breach.hole.y, 0);
-		e.scaling.z = -side;
-		// Set in the hold's wall, which stands for the horizon and casts nothing (city/index.ts, #1650).
-		noShadow([l, e], 'sky');
-		return { side, leaf: l, edge: e };
+/**
+ * Two blast door leaves and their hazard edges (#2776), in the opening's own
+ * frame: one mesh for both leaves, one for both edges. The leaves keep their
+ * outer side at the opening's and slide their meeting edges in and out of it.
+ */
+function blastLeaves(
+	scene: Scene,
+	names: { readonly leaves: string; readonly edges: string },
+	{ u, v }: { readonly u: number; readonly v: number },
+	lip = 0
+) {
+	const parts = (
+		[
+			[names.leaves, leavesGeometry(u, v, lip), 'doorLeaf'],
+			[names.edges, edgesGeometry(v), 'doorEdge']
+		] as const
+	).map(([name, geometry, kind]) => {
+		const mesh = coloured(scene, name, geometry, kind, true);
+		return { mesh, geometry, at: new Float32Array(geometry.positions.length) };
 	});
-	let open = 0;
-	let shown = false;
-	const pose = () => {
-		const shut = 1 - open;
-		for (const { side, leaf: l, edge: e } of sides) {
-			const on = shown && shut > 1e-3;
-			l.setEnabled(on);
-			e.setEnabled(on);
-			l.scaling.z = -side * shut * u;
-			e.position.z = breach.hole.z + side * u - side * shut * u;
+	let posed = 1;
+	return {
+		meshes: parts.map((p) => p.mesh),
+		/** Shows them `shut`, 0 (open, not drawn) to 1. */
+		pose(shut: number) {
+			const on = shut > 1e-3;
+			for (const { mesh, geometry, at } of parts) {
+				mesh.setEnabled(on);
+				if (!on || shut === posed) continue;
+				slideLeaves(geometry, shut, u, v, at);
+				mesh.updateVerticesData(VertexBuffer.PositionKind, at);
+			}
+			if (on) posed = shut;
 		}
 	};
+}
+
+/** The wall's doors (#594): two leaves sliding into the frame's sides, and their hazard edges. Exported for the coplanar guard's tests (#1028). */
+export function wallDoors(scene: Scene, breach: CeilingBreach) {
+	const leaves = blastLeaves(
+		scene,
+		{ leaves: 'Wall door leaves', edges: 'Wall door edges' },
+		doorway(breach)
+	);
+	for (const mesh of leaves.meshes)
+		mesh.position.set(breach.hole.x + LEAF_PROUD, breach.hole.y, breach.hole.z);
+	// Set in the hold's wall, which stands for the horizon and casts nothing (city/index.ts, #1650).
+	noShadow(leaves.meshes, 'sky');
+	let open = 0;
+	let shown = false;
+	const pose = () => leaves.pose(shown ? 1 - open : 0);
 	pose();
 	return {
 		show(on: boolean) {
@@ -165,7 +190,7 @@ export function wallDoors(scene: Scene, breach: CeilingBreach) {
 	};
 }
 
-/** A raid's hole (#834): the torn wound, space through it, and the shutter that slams across it. Exported for the coplanar guard's tests (#1028). */
+/** A raid's hole (#834): the torn wound, space through it, and the shutter's two leaves that slam together across it (#2776). Exported for the coplanar guard's tests (#1028). */
 export function raidHole(scene: Scene, breach: CeilingBreach, index: number) {
 	const h = breach.heading;
 	const u = breach.half.z;
@@ -177,35 +202,31 @@ export function raidHole(scene: Scene, breach: CeilingBreach, index: number) {
 		'breachWound'
 	);
 	const space = spaceDiorama(scene, `Raid hole space ${index}`, breach, false, index + 1);
-	// The shutter in the hole's own frame: x into the hold, y up, z across.
+	// The shutter in the hole's own frame: x into the hold, y up from its middle, z across.
 	const frame = new TransformNode(`Raid shutter ${index}`, scene);
 	frame.position.set(
 		breach.hole.x + h.x * LEAF_PROUD,
-		breach.hole.y + v,
+		breach.hole.y,
 		breach.hole.z + h.z * LEAF_PROUD
 	);
 	frame.rotation.y = Math.atan2(-h.z, h.x);
-	const leaf = coloured(scene, `Raid shutter leaf ${index}`, shutterGeometry(u), 'doorLeaf');
-	const foot = coloured(scene, `Raid shutter foot ${index}`, shutterFootGeometry(u), 'doorEdge');
-	leaf.parent = frame;
-	foot.parent = frame;
+	const leaves = blastLeaves(
+		scene,
+		{ leaves: `Raid shutter leaf ${index}`, edges: `Raid shutter edge ${index}` },
+		{ u, v },
+		SHUTTER_LIP
+	);
+	for (const mesh of leaves.meshes) mesh.parent = frame;
 	let shut = 0;
-	const pose = () => {
-		const on = shut > 1e-3;
-		leaf.setEnabled(on);
-		foot.setEnabled(on);
-		leaf.scaling.y = Math.max(1e-3, shut * 2 * v);
-		foot.position.y = -shut * 2 * v;
-	};
-	pose();
+	leaves.pose(shut);
 	return {
 		breach,
 		step(open: boolean, dtMs: number) {
 			shut = stepShutter(shut, open, dtMs);
-			pose();
+			leaves.pose(shut);
 		},
 		dispose() {
-			for (const m of [wound, space, leaf, foot]) {
+			for (const m of [wound, space, ...leaves.meshes]) {
 				m.material?.dispose();
 				m.dispose();
 			}

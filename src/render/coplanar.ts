@@ -178,7 +178,7 @@ export const OVERLAYS = {
 		slope: 2
 	},
 	doorEdge: {
-		about: "Door leaves' hazard edges and a shutter's striped foot",
+		about: "Hazard edges of door leaves and of a shutter's",
 		issue: 1028,
 		on: ['doorLeaf'],
 		slope: 2
