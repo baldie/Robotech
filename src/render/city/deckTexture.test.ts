@@ -1,5 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { createHash } from 'node:crypto';
+import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
+import { Scene } from '@babylonjs/core/scene';
+import { afterEach, describe, expect, it } from 'vitest';
+import { cityLayout } from '../../core/city/simCity';
+import { createLift } from '../../core/spacy/lift';
 import { DECK_LOOK, deckTexels, deckTone } from './deckTexture';
+import { CITY_LOOK } from './looks';
+import { createSpacyHangarView } from './spacyHangarView';
 
 describe("the hangar lift deck's tread plate (#2419)", () => {
 	const half = 6.6;
@@ -40,4 +47,49 @@ describe("the hangar lift deck's tread plate (#2419)", () => {
 		// The corner texel is the rim: white.
 		expect([t.data[0], t.data[1], t.data[2], t.data[3]]).toEqual([255, 255, 255, 255]);
 	});
+});
+
+// #2698: the whole texture was painted in the frame the doors first parted, seconds of it.
+describe('the deck never freezes the frame its doors part (#2698)', () => {
+	const { hypot, atan2 } = Math;
+	afterEach(() => {
+		Math.hypot = hypot;
+		Math.atan2 = atan2;
+	});
+	/** How many of the bake's two dearest calls `f` makes: the work, on any machine. */
+	const cost = (f: () => void) => {
+		let n = 0;
+		Math.hypot = (...a: number[]) => (n++, hypot(...a));
+		Math.atan2 = (y, x) => (n++, atan2(y, x));
+		f();
+		Math.hypot = hypot;
+		Math.atan2 = atan2;
+		return n;
+	};
+
+	it('spreads the paint over the frames of the doors opening, and has it all by half way', () => {
+		const engine = new NullEngine();
+		const scene = new Scene(engine);
+		const h = cityLayout('?unhangar=on', 5).spacyHangars![0]!;
+		const view = createSpacyHangarView(scene, h, CITY_LOOK, { models: false, lowPower: true });
+		const eye = { x: h.at.x + 40, y: h.ground + 30, z: h.at.z };
+		const costs: number[] = [];
+		for (let k = 1; k <= 60; k++)
+			costs.push(cost(() => view.frame({ ...createLift(), door: k / 120 }, eye)));
+		const deck = scene.getMeshByName('Hangar: deck')!;
+		expect(deck.material!.name).toBe('U.N. Spacy hangar: deck');
+		// One sample a texel of a 512 by 512 texture is 262,144: no frame may do that much.
+		expect(Math.max(...costs)).toBeLessThan(262_144);
+		view.dispose();
+		scene.dispose();
+		engine.dispose();
+	});
+
+	it('paints the texels it always did', () => {
+		const sum = (low: boolean) =>
+			createHash('sha1').update(deckTexels(half66, low).data).digest('hex');
+		expect(sum(true)).toBe('3a60d1187268b35867c6847c22e0f0c4d8a233af');
+		expect(sum(false)).toBe('5873b8eb0ff6086bfe65cef72b4c805b99a8cebc');
+	});
+	const half66 = 6.6;
 });
