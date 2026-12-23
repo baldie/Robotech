@@ -12,12 +12,15 @@ import {
 	type Gen2Policy,
 	type LostKind
 } from './regultGen2';
+import type { Gen3Policy } from './regultGen3';
 export type Policy = readonly (readonly number[])[];
 export type Experiment = {
 	policy: Policy;
 	alarms: () => readonly { readonly at: Vec3 }[];
 	/** Regult Gen 2 (#2133): may give up a lost-contact search. Absent: Gen 1 as shipped. */
 	gen2?: Gen2Policy | null;
+	/** Regult Gen 3 (#2672): how it moves in a fight. Absent: guide/footwork's rules, as shipped. */
+	gen3?: Gen3Policy | null;
 };
 export const choices = ['attack', 'search', 'withdraw', 'investigate', 'patrol'] as const;
 export interface Decision {

@@ -126,6 +126,14 @@ import {
 	type Retreat
 } from './fallback';
 import { decide, type Experiment, type Decision } from './regultLab';
+import {
+	createEngagement,
+	rememberGen3,
+	stepEngagement,
+	type Engagement,
+	type Gen3Choice,
+	type Move
+} from './regultGen3';
 import { WORLD_NOISE, heedOf, type WorldNoiseTuning } from './worldNoise';
 import { FLANK, flankOf, stepFlank, type Flank, type Flanks } from './flank';
 import { RETELL, retellOf, tellOf, type Retells } from './retell';
@@ -585,6 +593,17 @@ export interface RoamTrace {
 	tell: number;
 	shots: number;
 	gun: string;
+	/** Regult Gen 3's say in its feet (#2672); absent while it has none. */
+	duel?: DuelTrace;
+}
+/** What Gen 3 chose, and what the body did about it. */
+export interface DuelTrace {
+	readonly selected: Move;
+	/** What the mover did: the same, unless something overrode it. */
+	readonly executed: Move | 'retreat';
+	readonly override: null | 'retreating' | 'keeps its shot' | 'steps to clear its guns';
+	/** Set on the step it decided. */
+	readonly decided: Gen3Choice | null;
 }
 /** What it roams with: where, by what rules, how. */
 export interface RoamRules {
@@ -921,6 +940,8 @@ export interface Node2 {
 
 export interface Roam {
 	readonly trial?: Decision;
+	/** Its engagement and encounter memory (#2672, guide/regultGen3); absent without Gen 3. */
+	readonly duel?: Engagement & { readonly overridden: boolean };
 	readonly brain: Brain<CityAction>;
 	/** The intersection it makes for, and the one before it: the street it is on. */
 	readonly node: Node2;
@@ -2045,16 +2066,70 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	// has charged, it backs up and side-steps rather than stand to be shot.
 	const foot = rules.footwork ? footOf(rules.footwork, lead.role) : null;
 	const mark = markOf(lead.health.left, lead.shield?.hitAt);
-	const footing =
+	// Its guns' line from `p` to the machine, as they will be once it has turned to face it.
+	const clearShot = (p: { x: number; z: number }) => {
+		const eye = { x: p.x, y: lead.position.y, z: p.z };
+		const to = sub(prey.position, eye);
+		const faced = lookRotation(unit({ x: to.x, y: 0, z: to.z }));
+		const gun = muzzleOf(eye, faced, guns);
+		const seen = sightLine(w, eye, prey.position);
+		return (
+			(seen === 'clear' || (glassFire && seen !== 'blocked')) &&
+			(inLine(w, gun, prey) || (glassFire && glassLine(w, gun, prey)))
+		);
+	};
+	// Regult Gen 3 (#2672, guide/regultGen3): in a fight with a machine it has
+	// spotted, a learned choice moves its feet. It knows it fights a machine only
+	// from having seen one: out of sight, nothing here reads what the player is.
+	const gen3 = given.lab?.gen3;
+	const fights = !!gen3 && !!trial && !gaveUp && !buildingKept && joined && !corner;
+	const met = nowSees ? !quarry.afoot : !!roam0.duel;
+	const spottedAt = roamNow.alert?.state === 'spotted' ? roamNow.alert.at : null;
+	const engaged = fights && met && !!spottedAt;
+	const breaks = fled || withdrawn || hidden;
+	let duel: Engagement | null = null;
+	let decidedDuel: Gen3Choice | null = null;
+	if (gen3 && (roam0.duel ? !nowSees || met : engaged)) {
+		const had = roam0.duel ?? createEngagement(spottedAt!, mark);
+		const seenNow = {
+			eye: lead.position,
+			speed: Math.hypot(roam0.velocity.x, roam0.velocity.z),
+			at: spottedAt ?? had.at,
+			sees: nowSees,
+			standoff: t.charge.stalk,
+			weak: critical || shieldNow(lead.shield, shieldAge, FOE_SHIELDS.shield) < 0.3,
+			fired: roam0.firedMs === 0,
+			mark,
+			overridden: !!roam0.duel?.overridden,
+			dtMs
+		};
+		if (engaged && !breaks) {
+			const next = stepEngagement(
+				had,
+				{
+					...seenNow,
+					line: () => clearShot(lead.position),
+					angle: (avoid) => newAngle(w, roamNow, lead.position, prey, avoid, t.charge.stalk)
+				},
+				gen3
+			);
+			duel = next?.engagement ?? null;
+			decidedDuel = next?.decided ?? null;
+		} else duel = rememberGen3(had, seenNow);
+	}
+	/** The move it makes this step; null, its feet are the rules'. */
+	const move: Move | null = duel && engaged && !breaks ? duel.move : null;
+	const stepped =
 		foot &&
 		stepFooting(roam0.footing ?? createFooting(mark), {
-			foot,
+			// Backing up is Gen 3's to choose; it keeps its side-steps while it holds.
+			foot: move ? { ...foot, back: 0 } : foot,
 			holding:
 				action === 'hunt' &&
 				charging &&
 				!plan &&
 				joined &&
-				gap < t.charge.stalk &&
+				(move ? move === 'hold' : gap < t.charge.stalk) &&
 				!withdrawn &&
 				!hidden &&
 				!corner,
@@ -2067,38 +2142,43 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 			dtMs,
 			r
 		});
+	const footing = stepped && move === 'backpedal' ? { ...stepped, backing: true } : stepped;
 	const backing = !!footing?.backing || withdrawn;
+	const duelGoal = move === 'reposition' ? duel!.goal : null;
 	const goalOf = plan?.goal;
 	// The way that leads away from the machine, not the far end past it.
 	const away = (n: Node2) => awayFrom(lead.position, prey.position, at(w, n));
 	const rank: Ranker | null =
 		trial?.choice === 'investigate' && trial.target
 			? byStreet(w, trial.target)
-			: goalOf
-				? // A plan's post, lane or mark (#910): by the streets too (#1150).
-					rules.routes
-					? byStreet(w, goalOf)
-					: (n: Node2) => -flat(at(w, n), goalOf)
-				: backing
-					? away
-					: ranker(
-							action,
-							w,
-							prey,
-							gap,
-							t,
-							prey.wreck
-								? undefined
-								: searching
-									? { ...(roamNow.alert ?? createAlert()), at: searching }
-									: roamNow.alert,
-							rules.routes
-						);
+			: duelGoal
+				? byStreet(w, { x: duelGoal.x, y: 0, z: duelGoal.z })
+				: goalOf
+					? // A plan's post, lane or mark (#910): by the streets too (#1150).
+						rules.routes
+						? byStreet(w, goalOf)
+						: (n: Node2) => -flat(at(w, n), goalOf)
+					: backing
+						? away
+						: ranker(
+								action,
+								w,
+								prey,
+								gap,
+								t,
+								prey.wreck
+									? undefined
+									: searching
+										? { ...(roamNow.alert ?? createAlert()), at: searching }
+										: roamNow.alert,
+								rules.routes
+							);
 	// It turns its path the step it starts to back up or stops (its body stays
 	// on the machine), and the step it breaks and runs (#1150).
 	const pivots =
 		backing !== (!!roam0.footing?.backing || withdrawing(fall, was)) ||
-		(fled && !running(fall, was));
+		(fled && !running(fall, was)) ||
+		(!!move && move !== 'hold' && (!!decidedDuel || move !== roam0.duel?.move));
 	const by = fled ? away : rank;
 	// At a corner (#1150, guide/corner) it makes for that intersection, and stays by it.
 	if (corner && same(from, corner)) [node, from] = [from, node];
@@ -2139,7 +2219,9 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	// intersection nearest it, it stays. Sent on, the next decision turned it
 	// back to the goal it had just reached, and it flipped there every decision.
 	const listening =
-		action === 'wander' && !plan && !backing && !fled ? (searching ?? roamNow.alert?.at) : null;
+		action === 'wander' && !plan && !backing && !fled && !move
+			? (searching ?? roamNow.alert?.at)
+			: null;
 	const stays = !!listening && !!rank && same(node, nearestNode(w, listening));
 	// A witnessed building's viewpoint (#2473) stands off the building's face,
 	// off the street grid: from the intersection nearest it, along its street,
@@ -2161,7 +2243,7 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	// hold walls) instead of stopping at the street grid's eastern edge.
 	const eastStreet = w.xs.at(-1)!;
 	const esplanadeGoal =
-		!plan && !corner && !backing && !fled
+		!plan && !corner && !backing && !fled && (!move || move === 'advance')
 			? action === 'hunt'
 				? prey.position
 				: (searching ??
@@ -2217,6 +2299,8 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	// At its stand-off (#1150): backwards down its street, or not along it at all.
 	const stepping = !!foot && !!footing && speed === 0 && !climbFirst && !holding && footed(footing);
 	if (stepping && backing) speed = foot.backSpeed;
+	if (move && !climbFirst)
+		speed = move === 'hold' ? 0 : move === 'backpedal' ? (foot?.backSpeed ?? 0) : t.legs.charge;
 	// Falling back (#1150): away at its own pace, then still, out of the machine's line.
 	// A role with no dedicated withdrawal speed keeps its own pursuit pace.
 	if (fall && withdrawn && !climbFirst) speed = fall.speed || pace.hunt;
@@ -2232,6 +2316,11 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 			? { x: (toward.x / dist) * cap, y: 0, z: (toward.z / dist) * cap }
 			: { x: 0, y: 0, z: 0 };
 	const now = street(w, { node, from });
+	// Owed a burst at a machine it sees (its telegraph under way, or rounds left),
+	// a walker keeps its line of fire (#2671). A flyer climbs for one instead.
+	const owed = roam0.left > 0 || changed || roam0.waitMs <= 0;
+	const keeps = !!lead.walker && owed && nowSees && !veiled;
+	let override: DuelTrace['override'] = breaks ? 'retreating' : null;
 	if (stepping && now.axis === lane.axis && now.at === lane.at) {
 		// Its footwork (#1150): along its street only as it backs up, and across
 		// it to where it steps, easing in.
@@ -2241,24 +2330,16 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 				? Math.sign(err) * Math.min(foot.sideSpeed, Math.sqrt(2 * t.accel * Math.abs(err)))
 				: 0;
 		want = lane.axis === 'x' ? { x: want.x, y: 0, z: side } : { x: side, y: 0, z: want.z };
-		// Owed a burst at a machine it sees (its telegraph under way, or rounds left),
-		// a walker keeps its line of fire (#2671). A flyer climbs for one instead.
-		const owed = roam0.left > 0 || changed || roam0.waitMs <= 0;
-		if (lead.walker && owed && nowSees && !veiled) {
-			const kept = keepShot(lead.position, want, t.accel, (p) => {
-				const eye = { x: p.x, y: lead.position.y, z: p.z };
-				const to = sub(prey.position, eye);
-				// Its guns as they will be once it has turned to face the machine.
-				const faced = lookRotation(unit({ x: to.x, y: 0, z: to.z }));
-				const gun = muzzleOf(eye, faced, guns);
-				const seen = sightLine(w, eye, prey.position);
-				return (
-					(seen === 'clear' || (glassFire && seen !== 'blocked')) &&
-					(inLine(w, gun, prey) || (glassFire && glassLine(w, gun, prey)))
-				);
-			});
+		if (keeps) {
+			const kept = keepShot(lead.position, want, t.accel, clearShot);
+			if (move && move !== 'hold') override = keptOver(want, kept);
 			want = { x: kept.x, y: 0, z: kept.z };
 		}
+	} else if (move && move !== 'hold' && keeps) {
+		// Gen 3's move waits on the shot the same way (#2672).
+		const kept = keepShot(lead.position, want, t.accel, clearShot);
+		override = keptOver(want, kept);
+		want = { x: kept.x, y: 0, z: kept.z };
 	}
 	// Spacing (#1150, guide/spacing): in a column down its street, it walks
 	// its side of it, easing back to the centre line to turn at the next
@@ -2271,6 +2352,7 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 		!onEsplanade &&
 		!esplanadePursuit &&
 		!stepping &&
+		!move &&
 		!corner &&
 		!round &&
 		!plan &&
@@ -2424,7 +2506,7 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 
 	// Its guns.
 	const fired = fire(
-		{ ...roamNow, node, from, joined, brain, actionMs },
+		{ ...withoutDuel(roamNow), node, from, joined, brain, actionMs },
 		action,
 		changed,
 		position,
@@ -2486,6 +2568,7 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 		creak: creak.creak,
 		...(tactic ? { tactic } : {}),
 		...(footing ? { footing } : {}),
+		...(duel ? { duel: { ...duel, overridden: override !== null } } : {}),
 		...(retreat ? { retreat, acted: action } : {}),
 		...(perch ? { perch } : {}),
 		...(flank ? { flank } : {}),
@@ -2515,7 +2598,17 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 		changed,
 		tell,
 		shots: fired.shots.length,
-		gun: fired.gun
+		gun: fired.gun,
+		...(duel && (move || breaks)
+			? {
+					duel: {
+						selected: duel.move,
+						executed: breaks ? 'retreat' : override === 'keeps its shot' ? 'hold' : duel.move,
+						override,
+						decided: decidedDuel
+					}
+				}
+			: {})
 	});
 	const onParked = !!prey.wreck && fired.shots.length > 0;
 	return {
@@ -2545,6 +2638,67 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 		...(legs?.jumped ? { jumped: true } : {})
 	};
 }
+
+/**
+ * Another angle on a machine (#2672, Gen 3's reposition): an intersection a
+ * street or two off with a line to where the pod has it, from the pod's map of
+ * the streets and nothing it could not know. Of those, the one that comes at it
+ * from the most different side for the least walking. Not where it stands, nor
+ * near a place in `avoid`. Null for none.
+ */
+function newAngle(
+	w: RoamWorld,
+	roam: Pick<Roam, 'node' | 'from'>,
+	p: Vec3,
+	prey: Quarry,
+	avoid: readonly { x: number; z: number }[],
+	standoff: number
+): { x: number; z: number } | null {
+	const q = prey.position;
+	const machine: Quarry = { position: q, afoot: false, forward: null };
+	const bearing = Math.atan2(p.x - q.x, p.z - q.z);
+	const ends = [roam.node, roam.from];
+	const nodes = new Map<number, Node2>();
+	for (const n of [...ends, ...ends.flatMap((e) => neighbours(w, e))])
+		nodes.set(n.i * 1024 + n.j, n);
+	const ranked = [...nodes.values()]
+		.map((n) => {
+			const c = at(w, n);
+			const turn = Math.abs(Math.atan2(c.x - q.x, c.z - q.z) - bearing);
+			const side = Math.min(Math.PI / 2, turn > Math.PI ? 2 * Math.PI - turn : turn);
+			return { c, far: flat(c, q), score: side - flat(c, p) / 200 };
+		})
+		.filter(
+			({ c, far }) =>
+				far > ANGLE_NEAR &&
+				far < standoff * 1.3 &&
+				flat(c, p) > ANGLE_NEAR / 2 &&
+				!avoid.some((s) => flat(s, c) < ANGLE_NEAR / 2)
+		)
+		.sort((a, b) => b.score - a.score);
+	// Best first, so most looks at the map are one line.
+	return ranked.find(({ c }) => inLine(w, { x: c.x, y: p.y - 1, z: c.z }, machine))?.c ?? null;
+}
+
+/** What keeping its shot did to a move it wanted (#2672, footwork `keepShot`); null, nothing. */
+function keptOver(
+	want: { x: number; z: number },
+	kept: { x: number; z: number }
+): DuelTrace['override'] {
+	if (kept.x === want.x && kept.z === want.z) return null;
+	return kept.x === 0 && kept.z === 0 ? 'keeps its shot' : 'steps to clear its guns';
+}
+
+/** `roam` with its engagement off the record (#2672): each step puts back the one it has. */
+function withoutDuel(roam: Roam): Roam {
+	if (!roam.duel) return roam;
+	const out: { -readonly [K in keyof Roam]?: Roam[K] } = { ...roam };
+	delete out.duel;
+	return out as Roam;
+}
+
+/** A new angle is no nearer the machine than this, metres, and half of it from where it has been. */
+const ANGLE_NEAR = 40;
 
 /** Half a pod's hull across, metres: it keeps this off a corner building's walls. */
 const CORNER_BODY = 5;
