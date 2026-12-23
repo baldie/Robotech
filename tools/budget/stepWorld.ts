@@ -17,12 +17,6 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
-import { stepGuardian } from '../../src/core/guardian/guardian.ts';
-import { gunAim } from '../../src/core/guardian/view.ts';
-import { buildCityRules } from '../../src/core/net/cityRules.ts';
-import { cityRulesData } from '../../src/core/net/rules.ts';
-import { startRun } from '../../src/core/net/start.ts';
-import * as onFoot from '../../src/core/onfoot/index.ts';
 import {
 	createWorld,
 	joinWorld,
@@ -31,9 +25,10 @@ import {
 	type World
 } from '../../src/core/players/world.ts';
 import { sampleInput } from '../../src/core/net/input.ts';
+import { cityRules, hands, starts } from '../../src/core/net/mp/crowd.ts';
 import { createPredictor } from '../../src/core/net/predict.ts';
 import { viewOf } from '../../src/core/net/view.ts';
-import { stepReads, type Run, type RunInput, type RunRules } from '../../src/core/run.ts';
+import { stepReads, type RunRules } from '../../src/core/run.ts';
 
 export const WORLD_PATH = resolve(import.meta.dirname, 'step-world.json');
 
@@ -75,47 +70,6 @@ export function judgeWorld(
 			: [];
 	});
 	return [...ticks, ...replay];
-}
-
-const SEED = 4242;
-
-/** A city's rules, as a hosted room builds them. Nobody dies, so nobody's step goes quiet. */
-const cityRules = (): RunRules =>
-	buildCityRules(
-		cityRulesData(`?cityseed=${SEED}&death=off`, { seed: SEED, lowPower: false, arrival: true }),
-		{ core: { stepGuardian }, view: { gunAim }, foot: onFoot }
-	);
-
-/** How player `k` starts: at the stick, or (every fourth) out on foot. The first is at the stick. */
-const starts = (rules: RunRules, k: number): Run =>
-	startRun(rules, {
-		from: 'chase',
-		speed: 150,
-		stages: k % 4 === 3 ? [{ kind: 'repair', pose: 'craft', out: null }] : [{ kind: 'song' }]
-	});
-
-/**
- * Player `k`'s hands at tick `t`: the stick and the look wander, the trigger
- * is held half the time. The first goes to Guardian (the dearest step), the
- * next to Battloid, the next stays in Fighter, the fourth walks.
- */
-function hands(k: number, t: number): RunInput {
-	const u = t + k * 97;
-	return {
-		launch: () => false,
-		intent: () => ({
-			pitch: Math.sin(u / 37) * 0.3,
-			yaw: Math.cos(u / 23) * 0.4,
-			roll: 0,
-			throttle: 0.7,
-			boost: u % 90 < 20
-		}),
-		transform: () => t === 5 && k % 4 === 0,
-		hold: () => t === 5 && k % 4 === 1,
-		fire: () => u % 60 < 30,
-		missile: () => u % 180 === 0,
-		foot: () => ({ ...onFoot.STAND_STILL, forward: 1, turn: Math.sin(u / 61) * 0.02 })
-	};
 }
 
 /** A world of `players`, and one tick of it. */

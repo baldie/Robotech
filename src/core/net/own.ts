@@ -58,7 +58,7 @@ export function near(a: unknown, b: unknown): boolean {
 }
 
 /** `value` as text, every number to its last bit and every object's keys in order. */
-function exact(value: unknown): string {
+export function exact(value: unknown): string {
 	if (typeof value === 'number') return Object.is(value, -0) ? '-0' : String(value);
 	if (typeof value !== 'object' || value === null) return JSON.stringify(value) ?? 'undefined';
 	if (Array.isArray(value)) return `[${value.map(exact).join()}]`;
