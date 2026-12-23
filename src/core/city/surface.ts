@@ -1,5 +1,6 @@
 import type { Vec3 } from '../math';
-import type { Building, CityLayout, Part } from './layout';
+import type { Building, CityLayout, Part, Rect } from './layout';
+import { footprintOf, heightOf, pileLieAt, rubbleShape, sinkPose, type RubbleShape } from './ruin';
 import { wallTopAt } from './stairFrame';
 import type { PlaceDef } from '../place/kinds';
 import { grassAreas, overGrass } from './grass';
@@ -46,33 +47,61 @@ export function buildingParts(layout: CityLayout): readonly Part[] {
 	return parts;
 }
 
-/** Side (m) of the cells `partsOver` sorts the parts into. */
+/** One building's share of a cell: its plan, and its parts that reach into the cell. */
+interface Over {
+	readonly id: number;
+	readonly foot: Rect;
+	readonly parts: Part[];
+}
+
+/** Side (m) of the cells `buildingsOver` sorts the buildings into. */
 const PART_CELL = 16;
-const PART_GRID = new WeakMap<CityLayout, Map<number, Map<number, Part[]>>>();
-const NO_PARTS: readonly Part[] = [];
+const PART_GRID = new WeakMap<CityLayout, Map<number, Map<number, Over[]>>>();
+const NONE_OVER: readonly Over[] = [];
 
 /**
- * The parts whose footprint may cover (x, z) on plan (#2493): the grid cell's
- * share of `buildingParts`, for a query asked many times a frame.
+ * The buildings whose plan may cover (x, z), each with its parts that may
+ * (#2493): the grid cell's share of the city, for a query asked many times a
+ * frame.
  */
-function partsOver(layout: CityLayout, x: number, z: number): readonly Part[] {
+function buildingsOver(layout: CityLayout, x: number, z: number): readonly Over[] {
 	let grid = PART_GRID.get(layout);
 	if (!grid) {
 		grid = new Map();
 		const cell = (v: number) => Math.floor(v / PART_CELL);
-		for (const p of buildingParts(layout))
-			for (let i = cell(p.x0); i <= cell(p.x1); i++) {
+		for (const [id, b] of layout.buildings.entries()) {
+			const foot = footprintOf(b);
+			for (let i = cell(foot.x0); i <= cell(foot.x1); i++) {
 				let column = grid.get(i);
 				if (!column) grid.set(i, (column = new Map()));
-				for (let k = cell(p.z0); k <= cell(p.z1); k++) {
+				for (let k = cell(foot.z0); k <= cell(foot.z1); k++) {
+					const parts = b.parts.filter(
+						(p) => i >= cell(p.x0) && i <= cell(p.x1) && k >= cell(p.z0) && k <= cell(p.z1)
+					);
 					const list = column.get(k);
-					if (list) list.push(p);
-					else column.set(k, [p]);
+					if (list) list.push({ id, foot, parts });
+					else column.set(k, [{ id, foot, parts }]);
 				}
 			}
+		}
 		PART_GRID.set(layout, grid);
 	}
-	return grid.get(Math.floor(x / PART_CELL))?.get(Math.floor(z / PART_CELL)) ?? NO_PARTS;
+	return grid.get(Math.floor(x / PART_CELL))?.get(Math.floor(z / PART_CELL)) ?? NONE_OVER;
+}
+
+/** Seconds since building `id` started to sink (core/city/ruin `collapseClock`), or null while it stands. */
+export type FallT = (id: number) => number | null;
+
+const WRECKS = new WeakMap<CityLayout, Map<number, { shape: RubbleShape; tall: number }>>();
+
+/** What building `id` leaves, and how tall it stood: read once. */
+function wreckOf(layout: CityLayout, id: number) {
+	let wrecks = WRECKS.get(layout);
+	if (!wrecks) WRECKS.set(layout, (wrecks = new Map()));
+	let w = wrecks.get(id);
+	if (!w)
+		wrecks.set(id, (w = { shape: rubbleShape(layout, id), tall: heightOf(layout.buildings[id]!) }));
+	return w;
 }
 
 /** A roof this far (m) over a point still counts as under it. */
@@ -81,14 +110,28 @@ const ROOF_REACH = 0.5;
 /**
  * The floor a loose thing at `at` falls to: the highest roof or deck at or
  * just over its height there, else the ground. Reads only the parts near the
- * point: every flying casing asks each frame (#2493).
+ * point: every flying casing asks each frame (#2493). With `fallT`, a building
+ * that has come down is where it is now (#2721): its roofs as far down as it
+ * has sunk, and never under its pile.
  */
-export function roofOrGroundUnder(layout: CityLayout, at: Vec3): number {
+export function roofOrGroundUnder(layout: CityLayout, at: Vec3, fallT?: FallT): number {
 	let floorY = groundTop(layout, at.x, at.z);
-	for (const p of partsOver(layout, at.x, at.z)) {
-		if (at.x < p.x0 || at.x > p.x1 || at.z < p.z0 || at.z > p.z1) continue;
-		const top = wallTopAt(p, at.x, at.z);
+	const meet = (top: number) => {
 		if (top <= at.y + ROOF_REACH && top > floorY) floorY = top;
+	};
+	for (const { id, foot, parts } of buildingsOver(layout, at.x, at.z)) {
+		if (at.x < foot.x0 || at.x > foot.x1 || at.z < foot.z0 || at.z > foot.z1) continue;
+		const t = fallT?.(id) ?? null;
+		let drop = 0;
+		if (t !== null) {
+			const { shape, tall } = wreckOf(layout, id);
+			drop = sinkPose(t, tall, shape.seed).drop;
+			meet(pileLieAt(shape, at.x, at.z) ?? -Infinity);
+		}
+		for (const p of parts) {
+			if (at.x < p.x0 || at.x > p.x1 || at.z < p.z0 || at.z > p.z1) continue;
+			meet(wallTopAt(p, at.x, at.z) - drop);
+		}
 	}
 	return floorY;
 }
