@@ -630,6 +630,15 @@ export function bodyTilt(
 	};
 }
 
+/** The driven car as its body is drawn between two steps (#2676). */
+export function bodyBetween(
+	_before: Drive | null | undefined,
+	after: Drive,
+	_alpha: number
+): Drive {
+	return after;
+}
+
 /** A car as it stands now: where it was parked, or where it was left. */
 export function carNow(
 	car: ParkedCar,
