@@ -22,7 +22,14 @@ import {
 	shieldCapacity,
 	shieldFraction
 } from '../collision/shield';
-import { baseMeters, METERS, pickMeters, PROTOCULTURE_TICKS, type MeterTuning } from './meters';
+import {
+	baseMeters,
+	FRESH_TICK,
+	METERS,
+	pickMeters,
+	PROTOCULTURE_TICKS,
+	type MeterTuning
+} from './meters';
 import { SUPPLIES, SUPPLY_KINDS, type Supply, type SupplyKind } from './supplies';
 import { createPilot } from '../onfoot/pilot';
 import { deepest, shapeOf } from '../world/contact';
@@ -418,6 +425,25 @@ describe('the supplies (#443)', () => {
 		const back = stepRun({ ...dumb, supplies: [near(dumb, 'missiles')] }, stand(), r).run;
 		expect(back.meters!.bay).toBe('salvo');
 		expect(back.meters!.missiles.level).toBe(SUPPLIES.fill.missiles);
+	});
+
+	it('a Heavy Rocket crate is taken after protoculture only if the rocket was spent (#2711)', () => {
+		const r = withSupplies(() => []);
+		const max = METERS.missiles.base + 1;
+		const after = (level: number) => {
+			const bay = { ...baseMeters(METERS), bay: 'dumbfire' as const };
+			const run = { ...landed(r), meters: { ...bay, missiles: { ...bay.missiles, level } } };
+			// The disc went down with its tick spent (#2710), and is taken up again.
+			const got = collectProtoculture(run, r, { ...FRESH_TICK, missiles: 0 });
+			return stepRun({ ...got, supplies: [near(got, 'dumbfire')] }, stand(), r).run;
+		};
+		const spent = after(0);
+		expect(spent.supplies).toEqual([]);
+		expect(spent.meters!.missiles).toEqual({ level: max, max });
+		// One taken with a rocket aboard would add nothing: it stays on the street.
+		const loaded = after(METERS.missiles.base);
+		expect(loaded.supplies).toHaveLength(1);
+		expect(loaded.meters!.missiles).toEqual({ level: max, max });
 	});
 
 	it('leaves one lying while its bar is full', () => {
