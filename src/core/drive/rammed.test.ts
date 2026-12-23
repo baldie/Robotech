@@ -20,9 +20,10 @@ import { pushClear } from '../onfoot/pilot';
 import type { FootSurroundings } from '../onfoot/exit';
 import { TAKEOFF } from '../spare/takeoff';
 import { shieldCapacity } from '../collision/shield';
-import { allFoes } from '../body/foes';
+import { allFoes, foeVictim } from '../body/foes';
+import { shieldLeft } from '../combat/foeShield';
 import { foeBody } from '../foes/bodies';
-import { stepRun, type Run, type RunInput } from '../run';
+import { applyHit, stepRun, type Run, type RunInput } from '../run';
 import { buildCityRules } from '../net/cityRules';
 import { cityRulesData, type GuardianCode } from '../net';
 import { isRunStart, startRun } from '../net/start';
@@ -266,7 +267,8 @@ describe('the run meets a car rammed into the parked Veritech (#1510)', () => {
 		});
 	}
 
-	it('hurts an intruder the car rams, by the same rule (David on #1510)', () => {
+	/** A foe in the street and a car 9 m off coasting at it at 20 m/s, at its soles. */
+	function atFoe() {
 		const run = startRun(rules, {
 			from: 'chase',
 			speed: 150,
@@ -275,24 +277,26 @@ describe('the run meets a car rammed into the parked Veritech (#1510)', () => {
 				{ kind: 'foes', count: 1 }
 			]
 		});
-		const foes = allFoes(run);
-		const index = foes.findIndex((f) => !!f);
+		const index = allFoes(run).findIndex((f) => !!f);
 		expect(index).toBeGreaterThanOrEqual(0);
-		const foe = foes[index]!;
+		const foe = allFoes(run)[index]!;
 		const body = foeBody(foe, rules.pods);
-		const soles = Math.min(...body.map((b) => b.center.y - b.half.y));
-		// At its soles, the car 9 m off coasting at it at 20 m/s.
 		const drive: Drive = {
 			...run.drive!,
 			x: foe.position.x - 9,
-			y: soles,
+			y: Math.min(...body.map((b) => b.center.y - b.half.y)),
 			z: foe.position.z,
 			heading: Math.PI / 2,
 			vx: 20,
 			vz: 0,
 			vy: 0
 		};
-		let r: Run = { ...run, drive };
+		return { run: { ...run, drive } as Run, index, foe, drive };
+	}
+
+	it('hurts an intruder the car rams, by the same rule (David on #1510)', () => {
+		const { run, index, foe, drive } = atFoe();
+		let r = run;
 		let hit = false;
 		for (let i = 0; i < 40; i++) {
 			const out = stepRun(r, coast, rules);
@@ -303,6 +307,32 @@ describe('the run meets a car rammed into the parked Veritech (#1510)', () => {
 		expect(r.drive!.health).toBeLessThan(drive.health);
 		// The intruder took its share too.
 		expect(allFoes(r)[index]!.health.left).toBeLessThan(foe.health.left);
+	});
+
+	it('takes the same share off an intruder whether or not it was hit before (#2712)', () => {
+		const { run, index } = atFoe();
+		const shields = rules.foeShields!;
+		const vigour = (r: Run) => {
+			const f = allFoes(r)[index]!;
+			return f.health.left + (f.shield ? shieldLeft(f.shield, r.clock, shields.shield) : 0);
+		};
+		/** What the first ram costs it, as a share of `bodyHarm` at that speed: the hits it was sized on. */
+		const sizedOn = (from: Run) => {
+			let r = from;
+			for (let i = 0; i < 40; i++) {
+				const out = stepRun(r, coast, rules);
+				const struck = out.drive?.step?.struck?.find((s) => s.key === 1 + index);
+				if (struck && bodyHarm(struck.speed) > 0)
+					return (vigour(r) - vigour(out.run)) / bodyHarm(struck.speed);
+				r = out.run;
+			}
+			throw new Error('the car never rammed it');
+		};
+		const shot = applyHit(run, { victim: foeVictim(run, index), damage: 0.125 }, rules).run;
+		expect(allFoes(shot)[index]!.shield).toBeTruthy();
+		const hit = sizedOn(shot);
+		expect(hit).toBeGreaterThan(0);
+		expect(sizedOn(run)).toBeCloseTo(hit, 6);
 	});
 });
 

@@ -7,7 +7,9 @@
 import { describe, expect, it } from 'vitest';
 import { defaultGrazeTuning, type Graze } from '../collision/graze';
 import { box, type Box } from '../collision/proxy';
-import { createHealth, isDown } from '../combat/damage';
+import { foeVictim } from '../body/foes';
+import { createHealth, isDown, type Tier } from '../combat/damage';
+import { FOE_SHIELDS, shieldLeft } from '../combat/foeShield';
 import { DEATH } from '../death/death';
 import * as driveCode from '../drive';
 import { DRIVE, type ParkedCar } from '../drive/drive';
@@ -20,6 +22,7 @@ import { defaultMissionTuning } from '../mission/sequencer';
 import * as onFootCode from '../onfoot';
 import { PILOT } from '../onfoot';
 import {
+	applyHit,
 	carSoaks,
 	createRun,
 	liftNow,
@@ -30,6 +33,7 @@ import {
 	type RunRules,
 	type RunStep
 } from '../run';
+import type { Role } from '../waves/waves';
 import { defaultCarryTuning } from './carry';
 import { defaultGrappleTuning } from './grapple';
 import { defaultGuardianTuning, pickGuardian, stepGuardian } from './guardian';
@@ -216,8 +220,8 @@ describe('Battloid carries a car, in the run (#2356)', () => {
 		expect(out.run.cars![0]!.blown).toBe(true);
 	});
 
-	/** The car lifted, a grunt 30 m ahead in the way of a hurl. */
-	function gruntAhead() {
+	/** The car lifted, a foe (a grunt by default) 30 m ahead in the way of a hurl. */
+	function gruntAhead(role: Role = 'tactical', tier: Tier = 'grunt') {
 		const { run, r, p } = lifted();
 		const at = { x: p.x, y: p.y - 2, z: p.z + 30 };
 		const foe: Lead = {
@@ -227,8 +231,8 @@ describe('Battloid carries a car, in the run (#2356)', () => {
 			before: at,
 			orientation: { x: 0, y: 1, z: 0, w: 0 },
 			moving: false,
-			health: createHealth('grunt'),
-			role: 'tactical'
+			health: createHealth(tier),
+			role
 		};
 		return { run: { ...run, lead: foe, foeSerial: 7 } as Run, r, at };
 	}
@@ -250,6 +254,29 @@ describe('Battloid carries a car, in the run (#2356)', () => {
 		const out = go({ ...up, you: 'ben' }, player({}), flown, r);
 		expect(out.run.lead!.hitBy).toBe('ada');
 	});
+
+	for (const [role, tier] of [
+		['tactical', 'grunt'],
+		['officer', 'heavy'],
+		['boss', 'leader'],
+		['siege', 'siege']
+	] as const)
+		it(`takes the same off the ${role} whether or not it was hit before (#2712)`, () => {
+			const { run, r } = gruntAhead(role, tier);
+			const shielded: RunRules = { ...r, foeShields: FOE_SHIELDS };
+			const vigour = ({ lead, clock }: Run) =>
+				lead!.health.left +
+				(lead!.shield ? shieldLeft(lead!.shield, clock, FOE_SHIELDS.shield) : 0);
+			const taken = (from: Run) =>
+				vigour(from) - vigour(go(from, player({ fire: (s) => s === 0 }), flown, shielded).run);
+			const round = 0.125;
+			const shot = applyHit(run, { victim: foeVictim(run, 0), damage: round }, shielded).run;
+			expect(shot.lead!.shield).toBeTruthy();
+			// A grunt dies of it either way: all it had left.
+			const hit = taken(shot) + (role === 'tactical' ? round : 0);
+			expect(hit).toBeGreaterThan(0);
+			expect(taken(run)).toBeCloseTo(hit, 6);
+		});
 });
 
 describe('the car as a shield (#2356)', () => {
