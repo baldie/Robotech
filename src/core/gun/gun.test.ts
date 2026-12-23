@@ -240,12 +240,12 @@ describe('a hit knows where it was fired from (#1486)', () => {
 		expect(fired.shots[0]!.lands).toBe('target');
 		let gun = fired.gun;
 		const moved: Aim = { origin: { x: 300, y: 10, z: 0 }, direction: { x: 0, y: 0, z: 1 } };
-		const froms: Vec3[] = [...fired.froms];
+		const froms: Vec3[] = fired.lines.map((l) => l.from);
 		const tags: number[] = [...fired.tags];
 		for (let i = 0; i < 120 && !froms.length; i++) {
 			const step = stepGun(gun, false, true, moved, world, STEP_MS);
 			gun = step.gun;
-			froms.push(...step.froms);
+			froms.push(...step.lines.map((l) => l.from));
 			tags.push(...step.tags);
 		}
 		expect(tags).toEqual([2]);

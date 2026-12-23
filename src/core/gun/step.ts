@@ -12,7 +12,18 @@ import { type Sight } from './aim';
 import { allFoes, idOf, slotOf } from '../body/foes';
 import { foeBody } from '../foes/bodies';
 import { struckAt } from '../foes/mien';
-import { aimAt, clipAim, crosses, GUN, gunReady, stepGun, type Aim, type GunTuning } from './gun';
+import type { Lead } from '../guide/lead';
+import {
+	aimAt,
+	clipAim,
+	crosses,
+	GUN,
+	gunReady,
+	stepGun,
+	type Aim,
+	type FiredLine,
+	type GunTuning
+} from './gun';
 import { damageScale, podTicks, refillScale } from '../economy/economy';
 import { DAMAGE, type HitEvent } from '../combat/damage';
 import {
@@ -23,7 +34,7 @@ import {
 	stepGunLock,
 	type GunCue
 } from '../meters/meters';
-import { dot, sub, type Vec3 } from '../math';
+import { add, dot, sub, type Vec3 } from '../math';
 import {
 	type Run,
 	type RunInput,
@@ -68,6 +79,17 @@ export function pickCrossed(
 	// One alone needs no rays here: the gun itself refuses it if a wall hides it.
 	const hit = crossed.length > 1 ? crossed.find((c) => lands(c.at)) : undefined;
 	return (hit ?? crossed[0])?.i ?? null;
+}
+
+/**
+ * Where on `victim` a round fired down `line` struck (#2722): by its aim when
+ * it was fired. The line moves with the foe since then, so one that walked on
+ * while the round flew is struck where it was aimed at.
+ */
+function struckBy(line: FiredLine, victim: Lead, rules: RunRules): Vec3 {
+	const moved = line.target ? sub(victim.position, line.target) : { x: 0, y: 0, z: 0 };
+	const from = add(line.from, moved);
+	return struckAt(foeBody(victim, rules.pods), from, line.direction, victim.position);
 }
 
 /** The pod has a round's charge, or no meters count it (#442). */
@@ -215,21 +237,21 @@ export function fire(
 	// Each round lands on the foe it was fired at (#971 S2), if it is still up;
 	// one whose foe is gone flies on, and hits nothing it did not meet (#1540).
 	const on = new Map<number, number>();
-	// ...and turns it to where the last of them was fired from (#1486).
-	const from = new Map<number, Vec3>();
+	// ...and turns it to where the last of them was fired from (#1486), which
+	// also says where on it they struck (#2722).
+	const lines = new Map<number, FiredLine>();
 	shot.tags.forEach((id, k) => {
 		if (id < 0) return;
 		on.set(id, (on.get(id) ?? 0) + 1);
-		from.set(id, shot.froms[k] ?? origin);
+		lines.set(id, shot.lines[k]!);
 	});
 	for (const [id, n] of on) {
 		const i = slotOf(allFoes(hitRun), id);
 		const victim = i < 0 ? null : foesOf(hitRun)[i];
 		if (!victim) continue;
+		const fired = lines.get(id)!;
 		// Where on it the rounds struck (#1394): its legs, or its body.
-		const at = rules.mien
-			? struckAt(foeBody(victim, rules.pods), origin, direction, victim.position)
-			: undefined;
+		const at = rules.mien ? struckBy(fired, victim, rules) : undefined;
 		const struck = applyHit(
 			hitRun,
 			{
@@ -237,7 +259,7 @@ export function fire(
 				hits: n,
 				// The damage upgrade (#1822): a quarter more a round a level.
 				damage: DAMAGE.round * (rules.economy ? damageScale(run.wallet, rules.economy) : 1),
-				shooter: from.get(id) ?? origin,
+				shooter: fired.from,
 				by: youOf(run),
 				...(at ? { at } : {})
 			},
