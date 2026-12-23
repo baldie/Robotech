@@ -22,6 +22,8 @@ describe('Regult Gen 3 fights (#2672)', () => {
 		expect(SCRIPTS.train.filter((s) => (SCRIPTS.test as readonly string[]).includes(s))).toEqual(
 			[]
 		);
+		// The first pass read these, so they can never be a clean test again (#2762).
+		expect(test[0]).toBeGreaterThan(52);
 		expect(342230).toBeGreaterThan(test[1]);
 	});
 
@@ -104,6 +106,7 @@ describe('Regult Gen 3 fights (#2672)', () => {
 		for (const r of rows) {
 			expect(r.x).toHaveLength(13);
 			expect(r.r.filter((v) => v !== null).length).toBeGreaterThan(1);
+			expect(r.dead.map((d) => d === null)).toEqual(r.r.map((v) => v === null));
 		}
 		expect(collect(edge, constantGen3('hold'), 0, 2)).toEqual(rows);
 	});
