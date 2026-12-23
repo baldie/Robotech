@@ -527,29 +527,32 @@ export interface InstanceSetOptions {
 }
 
 /**
- * Writes `p`'s matrix into slot `at` of `out` (the poser's, else its
- * placement's) and gives its squared distance from `eye` by where that matrix
- * stands (#1854): a car driven off, a prop knocked down the street, is in
- * reach where it is drawn, not where it was placed. A slot left out of reach
- * is written over by the next placement.
+ * Whether `p` is drawn from `eye`: between `n2` and `r2` of it (squared
+ * metres), and not hidden. If so its matrix is in slot `at` of `out`: the
+ * poser's, else its placement's. Reach is taken by where the matrix stands
+ * (#1854): a car driven off, a prop knocked down the street, is in reach where
+ * it is drawn, not where it was placed. The distance comes before the matrix:
+ * a gather asks this of every placement in the city, and most are out of
+ * reach. A slot left unused is written over by the next placement.
  */
-function posedDistance(
+function gathers(
 	poser: Poser | null,
+	hider: Hider | null,
 	p: Placement,
 	out: Float32Array,
 	at: number,
-	eye: Vector3
-): number {
-	let x = p.x,
-		y = p.y,
-		z = p.z;
-	if (poser?.(p, out, at)) {
-		const o = at * 16;
-		x = out[o + 12]!;
-		y = out[o + 13]!;
-		z = out[o + 14]!;
-	} else placementMatrix(out, at, p);
-	return (x - eye.x) ** 2 + (y - eye.y) ** 2 + (z - eye.z) ** 2;
+	eye: Vector3,
+	r2: number,
+	n2: number
+): boolean {
+	const posed = !!poser?.(p, out, at);
+	const o = at * 16;
+	const d2 = posed
+		? (out[o + 12]! - eye.x) ** 2 + (out[o + 13]! - eye.y) ** 2 + (out[o + 14]! - eye.z) ** 2
+		: (p.x - eye.x) ** 2 + (p.y - eye.y) ** 2 + (p.z - eye.z) ** 2;
+	if (d2 > r2 || d2 < n2 || hider?.(p)) return false;
+	if (!posed) placementMatrix(out, at, p);
+	return true;
 }
 
 /**
@@ -780,9 +783,7 @@ export class InstanceSet {
 			// A stand-in fades in from 0.85 of the near reach; inside that, skip it.
 			const n2 = Math.max(0, g.near * 0.85 - this.slack) ** 2;
 			for (const p of g.fixed) {
-				if (hider?.(p)) continue;
-				const d2 = posedDistance(poser, p, g.buffer, n, eye);
-				if (d2 > r2 || d2 < n2) continue;
+				if (!gathers(poser, hider, p, g.buffer, n, eye, r2, n2)) continue;
 				nudge?.(p, g.buffer, n);
 				if (g.tints) {
 					g.tints.set(this.tinter?.(p) ?? carTint(p), n * 4);
@@ -816,9 +817,7 @@ export class InstanceSet {
 			let n = 0;
 			const r2 = (c.reach + GATHER_SLACK) ** 2;
 			for (const p of c.fixed) {
-				if (hider?.(p)) continue;
-				if (posedDistance(poser, p, c.buffer, n, eye) > r2) continue;
-				n++;
+				if (gathers(poser, hider, p, c.buffer, n, eye, r2, 0)) n++;
 			}
 			const changed = n !== c.sentCount || !sameMatrices(c.buffer, c.sent, n * 16);
 			if (changed) {
