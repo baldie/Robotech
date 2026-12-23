@@ -901,8 +901,9 @@ export function createEngineAudio(
 		},
 		endSilence,
 		killingBlow() {
-			endSilence();
+			// In a silence the kill adds none of its own; the boom that waited is its.
 			film?.kill();
+			endSilence();
 		},
 		update(target, dtMs, lit = true) {
 			thrust = stepThrust(thrust, target, dtMs, SPOOL_SECONDS);

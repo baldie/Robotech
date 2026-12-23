@@ -319,6 +319,8 @@ describe('the Destroid strike as a cutscene (#1030)', () => {
 	function play(rules: RunRules, skipAt = -1) {
 		let run = planted(rules);
 		const landed: Vec3[] = [];
+		/** Rounds down by the end of each step that said it had the first (#2774). */
+		const firsts: number[] = [];
 		const shots: string[] = [];
 		const watched: Run[] = [];
 		for (let i = 0; i < 6000 && run.beacon!.phase === 'planted'; i++) {
@@ -328,9 +330,10 @@ describe('the Destroid strike as a cutscene (#1030)', () => {
 			if (shot && shots[shots.length - 1] !== shot) shots.push(shot);
 			if (cutWatching(run.beacon, run.clock)) watched.push(s.run);
 			landed.push(...(s.beacon?.landed ?? []));
+			if (s.beacon?.first) firsts.push(landed.length);
 			run = s.run;
 		}
-		return { run, landed, shots, watched };
+		return { run, landed, firsts, shots, watched };
 	}
 
 	it('picks the hatch, on the step it plants, clear of the live foes where they stand (#1181)', () => {
@@ -376,6 +379,8 @@ describe('the Destroid strike as a cutscene (#1030)', () => {
 		expect(cut.run.beacon!.phase).toBe('spent');
 		// The same rounds on the same spots; the cut's longer flight only lands them in another order.
 		expect(sorted(cut.landed)).toEqual(sorted(walk.landed));
+		// The first of them says so, once (#2774).
+		expect(walk.firsts).toEqual([1]);
 		expect(cut.run.lead!.health).toEqual(walk.run.lead!.health);
 		expect(cut.run.lead!.health.left).toBeLessThan(walk.run.lead!.health.max / 2 + 1e-9);
 	});
@@ -398,6 +403,8 @@ describe('the Destroid strike as a cutscene (#1030)', () => {
 		const full = play(cutRules);
 		expect(skipped.run.beacon!.phase).toBe('spent');
 		expect(sorted(skipped.landed)).toEqual(sorted(full.landed));
+		// All of them at once are still the first (#2774).
+		expect(skipped.firsts).toEqual([full.landed.length]);
 		expect(skipped.run.lead!.health).toEqual(full.run.lead!.health);
 		expect(skipped.shots).toEqual(['hatch', 'lift']);
 		expect(cutWatching(skipped.run.beacon, skipped.run.clock)).toBe(false);
