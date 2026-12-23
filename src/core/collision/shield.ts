@@ -213,6 +213,11 @@ function spentAt(shield: ShieldState, atMs: number, tuning: ShieldTuning): numbe
 	return Math.max(0, shield.spent - (refilling * shieldCapacity(shield, tuning)) / tuning.regenMs);
 }
 
+/** Full hits left in the shield at `atMs`; 0 is down. */
+export function shieldHitsLeft(shield: ShieldState, atMs: number, tuning: ShieldTuning): number {
+	return Math.max(0, shieldCapacity(shield, tuning) - spentAt(shield, atMs, tuning));
+}
+
 /**
  * How full the shield is at `atMs`, 0-1: 0 is down. What the enemy AI (#192)
  * scores for the player, and what the bubble's brightness follows.
@@ -325,17 +330,18 @@ export function restoreShield(
 
 /**
  * Protoculture (#444): the shield holds `hits` more full hits for the rest of
- * the run, the new ones filled; what was drained stays drained. A refill
- * under way carries on from the level it had reached.
+ * the run, `filled` of them full (all, unless told: #2710); what was drained
+ * stays drained. A refill under way carries on from the level it had reached.
  */
 export function raiseShield(
 	shield: ShieldState,
 	hits: number,
 	atMs: number,
-	tuning: ShieldTuning
+	tuning: ShieldTuning,
+	filled = hits
 ): ShieldState {
 	if (!(hits > 0)) return shield;
-	const now = spentAt(shield, atMs, tuning);
+	const now = spentAt(shield, atMs, tuning) + hits - filled;
 	// The refill rate follows the capacity, so pin the level reached before raising it.
 	return {
 		...shield,
