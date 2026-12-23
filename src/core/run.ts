@@ -348,7 +348,7 @@ import {
 } from './foes/mien';
 import { nudged, watchStuck, type UnstickTuning } from './foes/unstick';
 import { bossDriving, stepBoss, type BossTuning } from './foes/bossMoves';
-import type { CrossfireTuning } from './foes/crossfire';
+import { crossfired, type CrossfireTuning } from './foes/crossfire';
 import {
 	buildingsNear,
 	startRoam,
@@ -2103,6 +2103,8 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 				rules.beacon
 			)
 		: escorted;
+	// The foes' own rounds on each other (#2742), in the one step a tick that moved them.
+	const crossed = moveWorld ? crossfired(step, rules) : step;
 	// Both hands on a car (#2356): the gun and the missiles are quiet, as is the step that hurled it.
 	// So in a grip (#2418): both hands on the foe, from the grab to the throw.
 	const armed =
@@ -2110,7 +2112,7 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 			? unarmed(input)
 			: input;
 	const fought = scavenge(
-		backblast(reckon(launch(fire(step, armed, rules, sight), armed, rules), rules), rules),
+		backblast(reckon(launch(fire(crossed, armed, rules, sight), armed, rules), rules), rules),
 		rules
 	);
 	// Every foe reports what it did (#971 S4), before the waves move on.
@@ -3904,8 +3906,16 @@ function amid(
 	rules: RunRules
 ): RoamRules {
 	const bodies: Box[] = [];
-	for (const foe of others)
-		if (foe && foe !== self) for (const b of foeBody(foe, rules.pods)) bodies.push(b);
+	// Whose each is, so a round says whom it struck (#2742): only with crossfire on.
+	const bodyIds = rules.crossfire ? new Map<Box, number>() : null;
+	others.forEach((foe, k) => {
+		if (!foe || foe === self) return;
+		for (const b of foeBody(foe, rules.pods)) {
+			bodies.push(b);
+			bodyIds?.set(b, idOf(foe, k));
+		}
+	});
+	if (bodyIds) roam = { ...roam, bodyIds };
 	// One grounded tactical pod only, in stable slot order.
 	if (
 		roam.lab &&

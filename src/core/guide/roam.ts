@@ -734,6 +734,11 @@ export interface RoamRules {
 	 */
 	readonly bodies?: readonly Box[];
 	/**
+	 * Whose each of `bodies` is, by id (#2742, core/foes/crossfire): a pulse
+	 * round says which foe it struck. Absent (crossfire off): it does not.
+	 */
+	readonly bodyIds?: ReadonlyMap<Box, number>;
+	/**
 	 * Foes and glass (#1391, David 2026-12-14): an officer that sees the pilot
 	 * through a window fires on them; a round flies in through broken glass and
 	 * stops on intact glass, breaking it; only the boss brings a building down,
@@ -1083,7 +1088,7 @@ export interface RoamShot {
 	readonly through?: readonly string[];
 	/** What it drains from the machine's shield, as a share of a round's (#1390, `Skill.roundWeight`). Absent: 1. */
 	readonly weight?: number;
-	/** The other foe it stopped on, by id (#2742). Absent: none, or crossfire off. */
+	/** The other foe it stopped on, by id (#2742, `RoamRules.bodyIds`). Absent: none, or crossfire off. */
 	readonly foe?: number;
 }
 
@@ -3320,6 +3325,7 @@ function fire(
 				? throughEnd(w, gun, aim, t.charge.past, bodies, windows)
 				: landingEnd(w, gun, aim, bodies, windows);
 		const to = end.point;
+		const foe = end.body && rules.bodyIds?.get(end.body);
 		const travelMs = (length(sub(to, gun)) / t.roundSpeed) * 1000;
 		shots.push({
 			from: gun,
@@ -3330,7 +3336,8 @@ function fire(
 			...(left === t.burstRounds ? { opens: true } : {}),
 			...(end.hit ? { pane: end.hit } : {}),
 			...(end.through ? { through: end.through } : {}),
-			...(weight !== 1 ? { weight } : {})
+			...(weight !== 1 ? { weight } : {}),
+			...(foe !== undefined ? { foe } : {})
 		});
 		left--;
 		waitMs += t.roundMs;
