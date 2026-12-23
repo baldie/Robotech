@@ -9,7 +9,7 @@ import { createArcadeModel } from '../flight/arcade';
 import { defaultTuning } from '../flight/model';
 import { defaultGuardianTuning, stepGuardian } from '../guardian/guardian';
 import { boulevardZ, leadRoute } from '../guide/route';
-import { METERS } from '../meters/meters';
+import { loadBay, METERS, salvoLoaded, spendSalvo } from '../meters/meters';
 import { lookRotation, defaultMissionTuning } from '../mission/sequencer';
 import * as onFootCode from '../onfoot';
 import { PILOT } from '../onfoot';
@@ -320,6 +320,48 @@ describe("the pilot's hand in a run (#918)", () => {
 			run = step(run, { press: true }).run;
 			expect(run.cassette!.phase).toBe('carried');
 			expect(run.meters!.missiles).toEqual({ level: 0, max: METERS.missiles.base + 1 });
+		});
+	});
+
+	// #2711: the Heavy Rocket is the whole bay (#582), so the disc's tick is never a rocket of its own.
+	describe('the disc with the Heavy Rocket in the bay (#2711)', () => {
+		const max = METERS.missiles.base;
+		/** At the record store with the Heavy Rocket's bay at `level`. */
+		const rocket = (level: number): Run => {
+			const run = standing(sites.stores[0]!.at);
+			return { ...run, meters: { ...run.meters!, bay: 'dumbfire', missiles: { level, max } } };
+		};
+		const fired = (run: Run): Run => ({ ...run, meters: spendSalvo(run.meters!) });
+
+		it('gives a spent bay a longer bar and no rocket', () => {
+			const { run } = step(rocket(0), { press: true });
+			expect(run.cassette!.phase).toBe('carried');
+			expect(salvoLoaded(run.meters!)).toBe(false);
+			expect(run.meters!.missiles).toEqual({ level: 0, max: max + 1 });
+		});
+
+		it('keeps a loaded bay full, down and up again', () => {
+			let { run } = step(rocket(max), { press: true });
+			expect(run.meters!.missiles).toEqual({ level: max + 1, max: max + 1 });
+			run = step(run, { drop: true }).run;
+			run = step(run, { press: true }).run;
+			expect(run.meters!.missiles).toEqual({ level: max + 1, max: max + 1 });
+		});
+
+		it('gives no rocket when it was fired with the disc lying in the street', () => {
+			let { run } = step(rocket(max), { press: true });
+			run = fired(step(run, { drop: true }).run);
+			run = step(run, { press: true }).run;
+			expect(run.cassette!.phase).toBe('carried');
+			expect(run.meters!.missiles).toEqual({ level: 0, max: max + 1 });
+		});
+
+		it('fills the bar when a rocket was loaded with the disc lying in the street', () => {
+			let { run } = step(rocket(0), { press: true });
+			run = step(run, { drop: true }).run;
+			run = { ...run, meters: loadBay(run.meters!, 'dumbfire', 1) };
+			run = step(run, { press: true }).run;
+			expect(run.meters!.missiles).toEqual({ level: max + 1, max: max + 1 });
 		});
 	});
 

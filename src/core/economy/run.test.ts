@@ -14,7 +14,7 @@ import { createArcadeModel } from '../flight/arcade';
 import { defaultTuning } from '../flight/model';
 import { defaultGuardianTuning, stepGuardian } from '../guardian/guardian';
 import { boulevardZ, leadRoute } from '../guide/route';
-import { gunBar, METERS } from '../meters/meters';
+import { FRESH_TICK, gunBar, METERS } from '../meters/meters';
 import { lookRotation, defaultMissionTuning } from '../mission/sequencer';
 import { createLatch, latch, replayInput, sampleInput } from '../net/input';
 import { PRESSES } from '../net/messages';
@@ -23,6 +23,7 @@ import { PILOT } from '../onfoot';
 import {
 	buildingFell,
 	collectDoll,
+	collectProtoculture,
 	countdownLeft,
 	createRun,
 	deathTuningOf,
@@ -276,6 +277,23 @@ describe('the economy in a run (#1616)', () => {
 		// Away from a depot the store is shut.
 		const shut = stepRun(between(farOff, 9), shopper(['rockets']), r);
 		expect(shut.store?.refused?.why).toBe('closed');
+	});
+
+	it('sells a rocket after the disc’s tick only when none is loaded (#2711)', () => {
+		const buy = (level: number) => {
+			const run = between(atDesk, 20);
+			const bay = { ...run.meters!, bay: 'dumbfire' as const };
+			const meters = { ...bay, missiles: { ...bay.missiles, level } };
+			// The disc went down with its tick spent (#2710), and is taken up again.
+			const got = collectProtoculture({ ...run, meters }, r, { ...FRESH_TICK, missiles: 0 });
+			return stepRun(got, shopper(['rockets']), r);
+		};
+		const spent = buy(0);
+		expect(spent.store?.bought).toBe('rockets');
+		expect(spent.run.meters!.missiles.level).toBe(spent.run.meters!.missiles.max);
+		const loaded = buy(METERS.missiles.base);
+		expect(loaded.store?.refused).toEqual({ item: 'rockets', why: 'full' });
+		expect(loaded.run.wallet?.dolls).toBe(20);
 	});
 
 	it('sells gun capacity: three more ticks on the pod’s meter, filled, a level the wallet keeps', () => {
