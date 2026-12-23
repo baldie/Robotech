@@ -101,6 +101,14 @@
     "source": "tools/ci/sweep-shards.ts (#2752)",
     "changed": "2026-12-23T16:00Z",
     "cooldownUntil": "2026-12-24T04:00Z",
-    "judge": "first 10 full runs after the merge: any shard over 12 min means reverting #2731 (H11-fast-suite-time/1)"
+    "judge": "first 10 full runs after the merge: any shard over 12 min means reverting #2731 (H11-fast-suite-time/1)",
+    "judged": "2026-12-23T17:20Z repair limit passed: 11 full runs, slowest shard 11.6 min, #2731 stays (H11-fast-suite-time/1)"
+  },
+  "REVIEW_COMMENT_SWEEP": {
+    "value": "on: a review verdict comment starts the merge sweep (PR #2754, merged e703dab2 by David)",
+    "source": ".github/workflows/merge-sweep.yml (#2674, #2664 A)",
+    "changed": "2026-12-23T17:05Z",
+    "cooldownUntil": "2026-12-24T05:05Z",
+    "judge": "2026-12-23T23:06Z and ~15 merges (H10-pass-starts-sweep/1)"
   }
 }
