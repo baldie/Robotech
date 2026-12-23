@@ -79,3 +79,17 @@ Add to this each run; do not redo it. Link sources.
 
 ## Game-feel techniques (2026-12-22)
 - **Points of interest for enemies** make their attention readable: https://blendogames.com/news/post/2025-07-07-skindeepenemybrains/ (#2582)
+
+## Wild cards (2026-12-23)
+- **Source limits this run:** robotech.com still does not resolve from the cloud, so its lines below come from search extracts. Recheck before building on a detail.
+- **The SDF-1's gravity pods:** in ep. 2, "Countdown", the anti-gravity system is switched on, the ship staggers in mid-air, and "the gravity pods are breaking away from the ship instead of lifting it". https://robotech.com/roboverse/episode/countdown . A secondary wiki says they tore through the upper deck. No source found for gravity failing inside the city. (#2740)
+- **Khyron, "Backstabber"** (ep. 7, "Bye-Bye Mars"): victory at all costs, "even at the unnecessary risk of his own men". https://robotech.com/roboverse/episode/bye-bye-mars . No episode found where ordinary pods hit each other. (#2742)
+- **No source found** for a fire system in the SDF-1's hold. Invented. Real aircraft hangars use overhead deluge sprinklers: https://serdp-estcp.mil/projects/details/cb97638e-8d4e-4892-adce-343575ca862c (#2743)
+- **The audio black hole:** Ben Burtt cut in under a second of silence before the seismic charges in *Attack of the Clones*; the explosion seems bigger for it. https://slashfilm.com/1579295/star-wars-attack-of-the-clones-jango-fett-seismic-charge-sound (#2741)
+- **Infighting:** players enjoy making enemies hit each other, and feel cheated when it does no damage. https://doomwiki.org/wiki/Monster_infighting (#2742)
+
+## What the code already has (2026-12-23)
+- A foe's rounds stop on other foes' bodies but do no harm (`amid` in `core/run.ts`); pods spread out to clear each other's line (`core/guide/spacing.ts`).
+- `film.kill()` plays past the MIA hush on its own fader, so a silence before a boom needs no new sound path (`ui/engineAudio.ts`).
+- Ship hits come 60 to 120 s after arriving, then every 2 to 4 minutes, never in the first 30 s (`core/city/shipHits.ts`).
+- **Dropped before filing:** a camera riding the last missile of a wave. Salvos only leave the Fighter, so the player would be flying blind between towers.
