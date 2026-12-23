@@ -8,12 +8,13 @@
  * so the two cannot drift.
  */
 import { box, type Box } from '../collision/proxy';
-import { CITY, type CityLayout, type Rect } from './layout';
+import type { CityLayout, Rect } from './layout';
 import { streetPlate } from './tunnel';
 import { groundAt, levelsOf } from './levels';
 import { band, clipPoly, segments, type XZ } from './ways';
 import { hullPaving } from './hull';
 import { bunkerPavingHoles, bunkerPits } from './bunker';
+import { localeOf } from '../world/locale';
 import { near, topOver } from '../world/placement';
 import { roadSurface, type RoadSurface } from './roadMarks';
 import { MEDIAN_PIECE, medianSpans } from './median';
@@ -70,7 +71,8 @@ function raisedBlock(layout: CityLayout, x0: number, z0: number): boolean {
 /**
  * Every slab of raised ground, in the order build.ts lays them: each block's
  * paving (not a terrace's), each park's lawn (on its terrace if it has one),
- * the median in pieces, and the esplanade by the window wall in three.
+ * the median in pieces, and the esplanade by the window wall in three, in a
+ * place that has one (core/world/locale).
  */
 export function groundSlabs(layout: CityLayout): GroundSlab[] {
 	const out: GroundSlab[] = [];
@@ -167,11 +169,12 @@ export function groundSlabs(layout: CityLayout): GroundSlab[] {
 				}
 			}
 	}
-	// The esplanade by the window wall.
-	const end = across.at(-1)!;
-	const from = end.at + end.width / 2;
-	const { x1, z0, z1 } = CITY;
-	for (let k = 0; k < 3; k++) {
+	// The esplanade by the window wall, from the last cross street's kerb: only where the place has one.
+	const { ground, esplanade } = localeOf(layout);
+	const { x1, z0, z1 } = ground;
+	const end = across.at(-1);
+	const from = end ? end.at + end.width / 2 : x1 - esplanade;
+	for (let k = 0; k < (esplanade > 0 ? 3 : 0); k++) {
 		const za = z0 + ((z1 - z0) * k) / 3,
 			zb = z0 + ((z1 - z0) * (k + 1)) / 3;
 		for (const g of paving(layout, { x0: from, x1, z0: za, z1: zb }))

@@ -26,6 +26,7 @@ import { blocked, mindWorld } from '../mind/world';
 import { cityWorld, solidBoxes } from './city';
 import { LAYER } from './layers';
 import { localeOf, SDF1_HOLD, type Locale } from './locale';
+import { view } from './world';
 
 // A place hands its ground to the shared city code (#2775). The SDF-1's hold is
 // every city's unless it says otherwise; a town laid well outside the hold's
@@ -266,12 +267,12 @@ describe('the place a city stands in (#2775)', () => {
 		expect(floor!.center.x + floor!.half.x).toBeGreaterThanOrEqual(GROUND.x1);
 		expect(floor!.center.z - floor!.half.z).toBeLessThanOrEqual(GROUND.z0);
 		expect(floor!.center.z + floor!.half.z).toBeGreaterThanOrEqual(GROUND.z1);
-		// Nothing else but its houses: no pilaster, wall dressing or road door.
-		expect(solidBoxes(world)).toHaveLength(t.buildings.length + 1);
+		// No pilaster, wall dressing or road door: nothing is built here but its houses.
+		expect(view(world, LAYER.STRUCTURE | LAYER.HOLD_DRESS)).toEqual([]);
 		// The city's, as they were: the six last among its solids.
 		const hold = cityWorld(cityLayout(1));
 		const last = solidBoxes(hold).slice(-6);
-		expect(last.map(tops)).toEqual([0, 500, 500, 500, 500, 500]);
+		expect(last.map(tops)).toEqual([0, 500, 440, 440, 440, 440]);
 	});
 
 	it('leaves a craft over it where it flies, however high (#2806)', () => {

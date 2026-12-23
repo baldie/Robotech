@@ -284,7 +284,7 @@ export function citySim(
 		world,
 		proxies,
 		solid,
-		collider: colliderOver(solid, graze, world.bounds),
+		collider: colliderOver(solid, graze, world),
 		floor: cityFloor(layout),
 		// Enemy sight through windows (#731, `?windowsight=off`); one ray, one hit (#971 S2, `?occlusion=off`).
 		roam: roamWorld(layout, world, windowSightEnabled(search), { legacy: !pickOcclusion(search) }),
