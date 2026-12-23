@@ -131,6 +131,8 @@ export interface Shielded {
 	readonly health: Health;
 	/** Absent or null: not yet armed (armFoe), or bare. */
 	readonly shield?: ShieldState | null;
+	/** Its whole hits-to-kill, kept as its shield is carved out of `health` (armFoe); absent: `health.max`. */
+	readonly toKill?: number;
 	/** Its wave role and edge (#1953): a Rau or boss past the plateau wears the bigger shield. */
 	readonly role?: Role;
 	readonly edge?: number;
@@ -139,7 +141,8 @@ export interface Shielded {
 /**
  * Gives `foe` its shield, carved out of its health: `share` of its hits-to-
  * kill moves from the hull to the shield, and the endless climb's (#1953,
- * `EDGE_SHIELD`) adds to it. Already armed, it is returned as it is.
+ * `EDGE_SHIELD`) adds to it. What it took to kill bare is kept as `toKill`,
+ * for the score (#2709). Already armed, it is returned as it is.
  */
 export function armFoe<T extends Shielded>(foe: T, tuning: FoeShieldTuning): T {
 	if (foe.shield) return foe;
@@ -151,7 +154,8 @@ export function armFoe<T extends Shielded>(foe: T, tuning: FoeShieldTuning): T {
 	return {
 		...foe,
 		health: { max: hull, left: left >= max ? hull : (left * hull) / max },
-		shield: { ...createShield(), capacity: capacity + extra }
+		shield: { ...createShield(), capacity: capacity + extra },
+		toKill: max
 	};
 }
 

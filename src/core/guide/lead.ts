@@ -86,6 +86,12 @@ export interface Lead {
 	 */
 	readonly shield?: ShieldState | null;
 	/**
+	 * Its whole hits-to-kill, set as its shield is carved out of `health`
+	 * (#2709, core/combat/foeShield `armFoe`): what it adds to the run's worth.
+	 * Absent: never armed, `health.max`.
+	 */
+	readonly toKill?: number;
+	/**
 	 * Loose in the city (#411, guide/roam): set once its lead-in is over, and
 	 * from then on it roams instead of following its route. Absent or null: on
 	 * its route.
