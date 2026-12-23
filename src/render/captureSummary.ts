@@ -51,6 +51,8 @@ export interface CaptureFrames {
 
 /** Where and on what it ran. */
 export interface CaptureContext {
+	/** What differed from the default (ui/captureOptions). */
+	readonly options: string;
 	readonly run: string;
 	readonly at: string;
 	readonly commit: string;
@@ -64,6 +66,8 @@ export interface CaptureContext {
 }
 
 export interface CaptureSnapshot {
+	/** First, so a paste opens with it (#2817). A capture made before has none: its options are unknown. */
+	readonly options?: string;
 	readonly v: 1;
 	readonly run: string;
 	readonly at: string;
@@ -143,6 +147,7 @@ export function summarizeCapture(f: CaptureFrames, ctx: CaptureContext): Capture
 		.slice(0, HITCHES)
 		.map((h) => ({ ...h, ms: round(h.ms) }));
 	return {
+		options: ctx.options,
 		v: 1,
 		run: ctx.run,
 		at: ctx.at,

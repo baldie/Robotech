@@ -274,11 +274,13 @@ describe('npm run perf --capture (#1993)', () => {
 		const a = parsePerfArgs(['--phone', '--capture', 'cap.json']);
 		expect(a).toMatchObject({ capture: 'cap.json', route: { phone: true, capture: true } });
 		expect(parsePerfArgs([])).toMatchObject({ capture: null, route: { capture: false } });
-		const line = captureLine(
-			{ v: 1, tool: 'capture', device: 'on-device', notes: 'n' },
-			{ phone: true, ghosts: 0, frameMs: 50, seconds: 30 }
-		);
+		const route = { phone: true, ghosts: 0, frameMs: 50, seconds: 30 };
+		const line = captureLine({ v: 1, tool: 'capture', device: 'on-device', notes: 'n' }, route);
 		expect(line).toMatchObject({ v: 1, tool: 'capture', device: 'cloud-phone-emulated' });
+		// The options stay first in the stored line (#2817); an older capture without them still reads.
+		const withOptions = captureLine({ options: 'all at default', v: 1, notes: 'n' }, route);
+		expect(Object.keys(withOptions)[0]).toBe('options');
+		expect(line).not.toHaveProperty('options');
 		expect(String(line['notes'])).toContain('fake clock');
 	});
 });

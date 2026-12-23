@@ -6,7 +6,8 @@
  * Start capture in the menu, resume and play, then pause and Stop: the menu
  * shows the result as one line of JSON, the snapshot line of
  * `docs/direction/mach-ledger.md`, with a Copy button, to paste into an issue
- * from the phone. A small REC mark shows while it records; nothing else on
+ * from the phone. It opens with the options that were on (#2817,
+ * ui/captureOptions). A small REC mark shows while it records; nothing else on
  * screen changes while it does, and paused frames are not counted.
  *
  * `globalThis.__robotechCapture` starts and stops it from a script:
@@ -16,10 +17,13 @@
 import { summarizeCapture, type CaptureSnapshot } from '../render/captureSummary';
 import { createFrameCapture, type FrameCapture } from '../render/frameCapture';
 import type { PerfProbe } from '../render/perfProbe';
+import { captureOptions, type BootedOptions } from './captureOptions';
 import { runningBuild } from './settings/build';
 
 export interface PerfCaptureOptions {
 	readonly probe: PerfProbe;
+	/** What the page booted with, for the snapshot's `options`: asked once, as the first capture starts. */
+	booted(): BootedOptions;
 	/** What is being played, for the snapshot's `scenario`. */
 	scenario(): string;
 	/** The canvas's drawing size and the renderer's name. */
@@ -52,6 +56,10 @@ export function mountPerfCapture(options: PerfCaptureOptions): FrameCapture {
 	const capture = createFrameCapture();
 	options.probe.listen(capture.frame);
 
+	// Worked out in `begin`, ahead of the first recorded frame: none of it runs while frames are measured.
+	let optionsLine: string | null = null;
+	const readOptions = () => (optionsLine ??= captureOptions(options.booted()));
+
 	const summarize = (): CaptureSnapshot => {
 		const frames = capture.stop();
 		const at = new Date();
@@ -60,6 +68,7 @@ export function mountPerfCapture(options: PerfCaptureOptions): FrameCapture {
 		const dpr = Math.round(devicePixelRatio * 100) / 100;
 		const timer = options.gpuTimer();
 		return summarizeCapture(frames, {
+			options: readOptions(),
 			run: captureRunId(at),
 			at: at.toISOString(),
 			commit: build.known && build.commit ? build.commit : 'dev',
@@ -82,6 +91,7 @@ export function mountPerfCapture(options: PerfCaptureOptions): FrameCapture {
 	document.body.append(pill);
 
 	const begin = () => {
+		readOptions();
 		options.probe.reset();
 		capture.start();
 		pill.hidden = false;
