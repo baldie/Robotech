@@ -4731,8 +4731,8 @@ engine.runRenderLoop(() => {
 		if (step.death?.mia) {
 			if (capsOf(run).body === 'machine') boom(run.craft.position, { size: BOOM_SIZE.kill });
 			// The killing blow is heard at once, never held for a silence (#2741).
-			endBoomSilence();
-			engineSound.film.kill();
+			engineSound.killingBlow();
+			shieldSound.endSilence();
 			graze.jolt(shieldTuning.downShake * 1.5);
 			hitStop = startHitStop(
 				hitStop,

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { RunStep } from '../run';
 import { BOOM_AFTER_S, bigOne, pickBoomSilence } from './boomSilence';
 
 describe('silence before the boom (#2741)', () => {
@@ -13,19 +14,17 @@ describe('silence before the boom (#2741)', () => {
 		expect(BOOM_AFTER_S).toBeLessThan(0.5);
 	});
 
-	const strike = (landed: number) => ({ beacon: { strike: { landed } } });
-
 	it("takes the player's Heavy Rocket, not the small missiles", () => {
-		expect(bigOne({ run: {}, missiles: { bursts: [{}, { dumb: true }] } })).toBe(true);
-		expect(bigOne({ run: {}, missiles: { bursts: [{}, {}] } })).toBe(false);
-		expect(bigOne({ run: {} })).toBe(false);
+		expect(bigOne({ missiles: { bursts: [{}, { dumb: true }] } })).toBe(true);
+		expect(bigOne({ missiles: { bursts: [{}, {}] } })).toBe(false);
+		expect(bigOne({})).toBe(false);
 	});
 
 	it("takes the first of a barrage's rounds, not the rest", () => {
-		expect(bigOne({ run: strike(1), beacon: { landed: [{}] } })).toBe(true);
-		// A skipped cut brings every round down at once: still the first.
-		expect(bigOne({ run: strike(13), beacon: { landed: Array(13).fill({}) } })).toBe(true);
-		expect(bigOne({ run: strike(2), beacon: { landed: [{}] } })).toBe(false);
-		expect(bigOne({ run: strike(1), beacon: {} })).toBe(false);
+		const landed = [{ x: 0, y: 0, z: 0 }];
+		const first: Pick<RunStep, 'beacon'> = { beacon: { landed, first: true } };
+		const later: Pick<RunStep, 'beacon'> = { beacon: { landed } };
+		expect(bigOne(first)).toBe(true);
+		expect(bigOne(later)).toBe(false);
 	});
 });

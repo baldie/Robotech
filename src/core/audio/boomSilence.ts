@@ -34,18 +34,14 @@ export function pickBoomSilence(search: string): boolean {
 /** What a `RunStep` says of the big ones, read only. */
 export interface BigOneStep {
 	readonly missiles?: { readonly bursts: readonly { readonly dumb?: boolean }[] } | undefined;
-	readonly beacon?: { readonly landed?: readonly unknown[] } | undefined;
-	readonly run: {
-		readonly beacon?: { readonly strike: { readonly landed: number } | null } | null | undefined;
-	};
+	readonly beacon?: { readonly first?: true } | undefined;
 }
 
 /**
  * Whether this step has a big one: the player's Heavy Rocket (a `dumb` burst),
- * or the first of a barrage's rounds (every round down so far came down now).
+ * or the first of a barrage's rounds. Read off the events alone, never the run
+ * beside them: on a page that predicts, that is another tick's (#2774).
  */
 export function bigOne(step: BigOneStep): boolean {
-	if (step.missiles?.bursts.some((b) => b.dumb)) return true;
-	const now = step.beacon?.landed?.length ?? 0;
-	return now > 0 && step.run.beacon?.strike?.landed === now;
+	return !!step.missiles?.bursts.some((b) => b.dumb) || !!step.beacon?.first;
 }

@@ -1555,6 +1555,8 @@ export interface RunStep {
 		readonly fired?: true;
 		readonly launched?: readonly Vec3[];
 		readonly landed?: readonly Vec3[];
+		/** The barrage's first round is among `landed` (#2774): said here, as a predicted `run` may be ticks from its event. */
+		readonly first?: true;
 		readonly events?: readonly HitEvent[];
 	};
 	/**
