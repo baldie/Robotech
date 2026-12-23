@@ -10,7 +10,8 @@
  * baked in, plus its visibility. Anything different, the live parts draw at
  * once, and the stand-in re-bakes only after the pose holds `settleFrames`
  * consecutive frames (#2230: sub-step render frames between fixed 60 Hz ticks
- * never trigger mid-animation re-bakes).
+ * never trigger mid-animation re-bakes), a few parts a frame (bakeTurns.ts,
+ * #2703) while the live parts still draw.
  */
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
@@ -20,11 +21,15 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Node } from '@babylonjs/core/node';
 import type { Scene } from '@babylonjs/core/scene';
+import { takeBakeTurn, uploadVertices } from '../bakeTurns';
 import { shadowOnly } from '../casters';
 import { applyBounds, POSE_SETTLE_FRAMES } from '../craftPose';
 
 /** The layer no camera draws: only render targets, which ignore the mask, see it. */
 const HIDDEN_FROM_CAMERAS = 0x10000000;
+
+/** What a vertex of it uploads: a position and a normal. */
+const VERTEX_BYTES = 24;
 
 interface Part {
 	readonly mesh: Mesh;
@@ -153,11 +158,24 @@ export function createCasterStandIn(
 	let held = 0;
 	let anyShown = false;
 
-	const bake = () => {
-		let anchorX = 0,
-			anchorY = 0,
-			anchorZ = 0,
-			anchored = false;
+	/** The next part to bake (#2703), and the pose's bounds so far. */
+	let next = 0;
+	let minX = Infinity,
+		minY = Infinity,
+		minZ = Infinity;
+	let maxX = -Infinity,
+		maxY = -Infinity,
+		maxZ = -Infinity;
+	let anchorX = 0,
+		anchorY = 0,
+		anchorZ = 0;
+
+	/** Clears the bounds and finds where the hidden parts collapse to: the first shown vertex. */
+	const startBake = () => {
+		next = 0;
+		minX = minY = minZ = Infinity;
+		maxX = maxY = maxZ = -Infinity;
+		let anchored = false;
 		for (const p of parts) {
 			if (!p.shown || !p.positions.length) continue;
 			under(p.mesh, root, chain);
@@ -172,19 +190,21 @@ export function createCasterStandIn(
 			break;
 		}
 		anyShown = anchored;
-		if (!anchored) {
+	};
+
+	/** Bakes the parts this frame's turn allows; true once the last is in. */
+	const bakeSome = (): boolean => {
+		if (next === 0) startBake();
+		if (!anyShown) {
 			applyBounds(mesh, Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity);
-			return;
+			return true;
 		}
-		let minX = Infinity,
-			minY = Infinity,
-			minZ = Infinity;
-		let maxX = -Infinity,
-			maxY = -Infinity,
-			maxZ = -Infinity;
-		for (const p of parts) {
+		const first = next;
+		for (; next < parts.length; next++) {
+			const p = parts[next]!;
 			const base = p.offset * 3;
 			const count = p.positions.length / 3;
+			if (!takeBakeTurn(scene, count * VERTEX_BYTES)) break;
 			if (!p.shown) {
 				// Hidden: collapsed onto one shown vertex so it rasterises nothing and never inflates bounds.
 				for (let i = 0; i < count; i++) {
@@ -299,9 +319,16 @@ export function createCasterStandIn(
 				}
 			}
 		}
-		mesh.updateVerticesData(VertexBuffer.PositionKind, positions);
-		mesh.updateVerticesData(VertexBuffer.NormalKind, normals);
+		if (next > first) {
+			const last = parts[next - 1]!;
+			const from = parts[first]!.offset;
+			const to = last.offset + last.positions.length / 3;
+			uploadVertices(mesh, VertexBuffer.PositionKind, positions, from, to);
+			uploadVertices(mesh, VertexBuffer.NormalKind, normals, from, to);
+		}
+		if (next < parts.length) return false;
 		applyBounds(mesh, minX, minY, minZ, maxX, maxY, maxZ);
+		return true;
 	};
 
 	const check = () => {
@@ -324,12 +351,10 @@ export function createCasterStandIn(
 			held = 0;
 			valid = false;
 			moved = true;
+			next = 0;
 		} else {
 			held++;
-			if (moved && held >= settleFrames) {
-				bake();
-				moved = false;
-			}
+			if (moved && held >= settleFrames && bakeSome()) moved = false;
 		}
 		// Not until the shadow pass can draw it: a frame without the shadow is a frame wrong.
 		if (!moved && !valid) valid = ready(mesh);

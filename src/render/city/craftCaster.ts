@@ -8,7 +8,8 @@
  * body parts and leg parts are watched in separate buckets under the alignment
  * pivot (#2230): while walking in Guardian or Battloid the upper body stays
  * baked in one draw and only the leg parts swing live, and each bucket waits
- * `settleFrames` before baking so sub-step render frames never thrash VBOs.
+ * `settleFrames` before baking so sub-step render frames never thrash VBOs,
+ * a few parts a frame (bakeTurns.ts, #2703).
  */
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import type { Material } from '@babylonjs/core/Materials/material';
@@ -17,12 +18,16 @@ import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
+import { takeBakeTurn, uploadVertices } from '../bakeTurns';
 import { shadowOnly } from '../casters';
 import { applyBounds, isKeptLive, isLegPart, placeUnder, POSE_SETTLE_FRAMES } from '../craftPose';
 import { WORLD_GROUP } from '../groups';
 
 /** The layer no camera draws: render targets, which ignore it, still do. */
 const HIDDEN_FROM_CAMERAS = 0x10000000;
+
+/** What a vertex of it uploads: a position. */
+const VERTEX_BYTES = 12;
 
 interface Part {
 	readonly mesh: Mesh;
@@ -118,11 +123,24 @@ function createBucketCaster(
 	let held = 0;
 	let anyShown = false;
 
-	const bake = () => {
-		let anchorX = 0,
-			anchorY = 0,
-			anchorZ = 0,
-			anchored = false;
+	/** The next part to bake (#2703), and the pose's bounds so far. */
+	let next = 0;
+	let minX = Infinity,
+		minY = Infinity,
+		minZ = Infinity;
+	let maxX = -Infinity,
+		maxY = -Infinity,
+		maxZ = -Infinity;
+	let anchorX = 0,
+		anchorY = 0,
+		anchorZ = 0;
+
+	/** Clears the bounds and finds where the hidden parts collapse to: the first shown vertex. */
+	const startBake = () => {
+		next = 0;
+		minX = minY = minZ = Infinity;
+		maxX = maxY = maxZ = -Infinity;
+		let anchored = false;
 		for (const p of parts) {
 			if (!p.shown || !p.positions.length) continue;
 			placeUnder(p.mesh, root, chain);
@@ -137,19 +155,21 @@ function createBucketCaster(
 			break;
 		}
 		anyShown = anchored;
-		if (!anchored) {
+	};
+
+	/** Bakes the parts this frame's turn allows; true once the last is in. */
+	const bakeSome = (): boolean => {
+		if (next === 0) startBake();
+		if (!anyShown) {
 			applyBounds(mesh, Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity);
-			return;
+			return true;
 		}
-		let minX = Infinity,
-			minY = Infinity,
-			minZ = Infinity;
-		let maxX = -Infinity,
-			maxY = -Infinity,
-			maxZ = -Infinity;
-		for (const p of parts) {
+		const first = next;
+		for (; next < parts.length; next++) {
+			const p = parts[next]!;
 			const base = p.offset * 3;
 			const count = p.positions.length / 3;
+			if (!takeBakeTurn(scene, count * VERTEX_BYTES)) break;
 			if (!p.shown) {
 				// Hidden: collapsed onto one shown vertex so it rasterises nothing and never inflates bounds.
 				for (let i = 0; i < count; i++) {
@@ -194,9 +214,16 @@ function createBucketCaster(
 				if (pz > maxZ) maxZ = pz;
 			}
 		}
-		mesh.updateVerticesData(VertexBuffer.PositionKind, positions);
+		if (next > first) {
+			const last = parts[next - 1]!;
+			const from = parts[first]!.offset;
+			const to = last.offset + last.positions.length / 3;
+			uploadVertices(mesh, VertexBuffer.PositionKind, positions, from, to);
+		}
+		if (next < parts.length) return false;
 		applyBounds(mesh, minX, minY, minZ, maxX, maxY, maxZ);
 		onBake?.();
+		return true;
 	};
 
 	const step = () => {
@@ -219,12 +246,10 @@ function createBucketCaster(
 			held = 0;
 			valid = false;
 			moved = true;
+			next = 0;
 		} else {
 			held++;
-			if (moved && held >= settleFrames) {
-				bake();
-				moved = false;
-			}
+			if (moved && held >= settleFrames && bakeSome()) moved = false;
 		}
 		if (!moved && !valid) valid = ready(mesh);
 	};
