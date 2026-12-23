@@ -259,15 +259,24 @@ export function wheelHeight(orientation: Quat): number {
 	return TAKEOFF.rideHeight + ROTATE_LIFT * Math.min(1, noseUp(orientation) / FULL_PITCH);
 }
 
+/** Banked this far (radians), what reaches under the wheels is a wing, not the hull's loose fit (#2639). */
+const FULL_BANK = (8 * Math.PI) / 180;
+
+/** How far (radians) the wings stand off level, either way. */
+function banked(q: Quat): number {
+	return Math.asin(Math.min(1, Math.abs(rotateVector(q, { x: 1, y: 0, z: 0 }).y)));
+}
+
 /**
  * How far (m) the hull's balls (fitted a little loose) reach below the ground a
- * craft on its wheels stands on: 0.25 level, none from the nose fully up.
+ * craft on its wheels stands on: 0.25 level, none from the nose fully up, nor
+ * from `FULL_BANK`: a wing eased out that slowly sinks into a roof's edge until
+ * the hull throws it out sideways, a hit.
  */
 export function hullUnderWheels(orientation: Quat): number {
-	return Math.max(
-		0,
-		hullReach(Math.min(FULL_PITCH, noseUp(orientation))) - wheelHeight(orientation)
-	);
+	const level = Math.max(0, 1 - banked(orientation) / FULL_BANK);
+	const under = hullReach(Math.min(FULL_PITCH, noseUp(orientation))) - wheelHeight(orientation);
+	return level * Math.max(0, under);
 }
 
 /**
