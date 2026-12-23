@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CITY, cityLayout } from '../../core/city/layout';
 import { wallBreach } from '../../core/arrival/wall';
 import { pickHole } from '../../core/waves/raid';
-import { shutterFootGeometry, shutterGeometry, wallGeometry, woundRim } from './wall';
+import { LEAF_PROUD, leavesGeometry, SHUTTER_LIP, wallGeometry, woundRim } from './wall';
 
 const doors = wallBreach(cityLayout(7));
 
@@ -29,14 +29,11 @@ describe('a raid’s hole, drawn (#834)', () => {
 		expect(bare.positions.length).toBeLessThan(framed.positions.length);
 	});
 
-	it('slams a shutter as wide as the hole, from its top down a unit', () => {
-		const g = shutterGeometry(30);
-		const ys = g.positions.filter((_, i) => i % 3 === 1);
-		const zs = g.positions.filter((_, i) => i % 3 === 2);
-		expect(Math.max(...ys)).toBeCloseTo(0);
-		expect(Math.min(...ys)).toBeCloseTo(-1);
-		expect(Math.min(...zs)).toBeCloseTo(-30);
-		expect(Math.max(...zs)).toBeCloseTo(30);
-		expect(shutterFootGeometry(30).indices.length).toBeGreaterThan(0);
+	it('turns the shutter’s outer edges back into the torn plating (#2776): no ray slips in behind', () => {
+		const xs = leavesGeometry(30, 18, SHUTTER_LIP).positions.filter((_, i) => i % 3 === 0);
+		// Under the plating's own face, over the space box's mouth.
+		const back = LEAF_PROUD + Math.min(...xs);
+		expect(back).toBeLessThan(0.3);
+		expect(back).toBeGreaterThan(0.25);
 	});
 });

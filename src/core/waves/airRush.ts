@@ -4,17 +4,22 @@
  * The blast's smoke is dragged back out into space, dust streaks and loose
  * sheets of paper race after it, the wind howls; then the emergency shutter
  * slams (core/waves/raid `shutterWanted`), the howl cuts dead and the last
- * sheets flutter down.
+ * sheets flutter down. Once the blast's smoke has cleared, a few thin wisps go
+ * on being drawn out of the city through the hole (#2776), narrowing with the
+ * gap between its closing leaves, until they seal.
  *
  * View only: it reads the run's raid and pushes nothing, neither the player
  * nor a foe. Everything drawn is a function of the effects' clock, the blast's
  * time, the shutter's and a seed, so the same raid looks the same twice.
- * Engine-free: render/boom bends its puffs by `bendPuff`, render/arrival/
+ * Engine-free: render/boom bends its puffs by `bendPuff` and draws the wisps
+ * (`wispPuff`) in the same smoke, render/arrival/
  * airRushView draws the streaks, src/ui/airRushAudio howls.
  *
  * Seen and kept by David on 2026-12-22 (pacing; #2669, Taste.md).
  */
 import type { CeilingBreach } from '../arrival/arrival';
+import { seamGap } from '../arrival/seam';
+import type { BoomPuff } from '../boom/boom';
 import { seeded } from '../breach/random';
 import { clamp, dot, smoothstep, type Vec3 } from '../math';
 import { RAID, type Raid } from './raid';
@@ -46,6 +51,38 @@ export const AIR_RUSH = {
 	nearFade: [6, 20] as const
 } as const;
 
+/**
+ * The wisps still drawn out once the blast's smoke has gone (#2776): each a
+ * short string of puffs on one line to the hole, one after another, evenly
+ * spread so one is always about to go through. Taste call (taste:pacing): a
+ * guess, not yet seen by David.
+ */
+export const WISPS = {
+	/** Wisps in the air at once, and the puffs strung along each. */
+	count: { desktop: 4, lowPower: 3 },
+	links: 9,
+	/** One puff follows the next by this, ms. */
+	linkMs: 24,
+	/** A wisp's crossing, then its rest, ms: a new line each time round. */
+	travelMs: 1700,
+	cycleMs: 2000,
+	/** The first sets off this long after the hole opens, ms, so they arrive as the blast's own smoke thins; they thicken over `easeMs`. */
+	afterMs: 400,
+	easeMs: 500,
+	/** Metres into the hold they start, nearest and farthest, and past the wall they are gone by. */
+	into: [60, 130] as const,
+	beyond: 80,
+	/** They pick up speed on the way, as the streaks do. */
+	quicken: 1.5,
+	/** Each puff's radius down the string, metres: a thin head, a body, a tail. */
+	radii: [1, 1.7, 2.3, 2.7, 2.8, 2.6, 2.1, 1.6, 1] as const,
+	alpha: 0.7,
+	/** Their outline against a boom's: faint, so a string reads as one drift of smoke, not beads. */
+	ink: 0.35,
+	/** Sealed, what is still in the hold thins away over this, ms. */
+	fadeMs: 350
+} as const;
+
 /** `?airrush=off` (render/arrival, main.ts; standard since #2669): `view`, the kill switch. */
 export function pickAirRush(search: string): boolean {
 	const raw = new URLSearchParams(search).get('airrush')?.trim().toLowerCase();
@@ -68,6 +105,8 @@ export interface AirRush {
 	readonly openAt: number;
 	/** ...until its shutter has slammed; Infinity while it is still wanted open. */
 	readonly stopAt: number;
+	/** Its shutter's leaves start to close (#2776); Infinity while they stand open. */
+	readonly shutsAt: number;
 }
 
 /**
@@ -101,11 +140,12 @@ export function stepAirRush(
 			hole,
 			to: scene.to,
 			openAt: now - scene.ms + scene.openMs,
-			stopAt: Infinity
+			stopAt: Infinity,
+			shutsAt: Infinity
 		};
 	if (rush && over && now < rush.stopAt) rush = { ...rush, stopAt: now };
 	if (rush && rush.stopAt === Infinity && wanted[rush.index] === false)
-		rush = { ...rush, stopAt: now + RAID.shutMs };
+		rush = { ...rush, stopAt: now + RAID.shutMs, shutsAt: now };
 	return rush;
 }
 
@@ -170,6 +210,79 @@ export function bendPuff(
 	p.z = at.z + h.z * along + h.x * a;
 	p.radius *= 1 - 0.45 * k;
 	p.alpha *= 1 - smoothstep(thin[0], thin[1], -along);
+}
+
+/** How many wisps' puffs a tier draws at once, at most. */
+export function wispPuffs(lowPower: boolean): number {
+	return WISPS.count[lowPower ? 'lowPower' : 'desktop'] * WISPS.links;
+}
+
+/** A hash in [0, 1) of a wisp's crossing `n` and which of its numbers `k` is. */
+const wispHash = (seed: number, n: number, k: number) =>
+	frac(Math.sin((seed % 8191) * 0.7531 + n * 12.9898 + k * 78.233) * 43758.5453);
+
+/**
+ * Puff `i` of `total` of the wisps drawn out through the hole (#2776) at
+ * `now`, written into `out`; false when it does not show. It heads for the
+ * middle of the gap the closing leaves have left at its height and narrows
+ * with it, so none goes through a leaf; sealed, whatever is still inside
+ * thins away where it hangs.
+ */
+export function wispPuff(
+	rush: AirRush,
+	total: number,
+	i: number,
+	now: number,
+	out: BoomPuff
+): boolean {
+	const W = WISPS;
+	const after = Math.max(0, now - rush.stopAt);
+	if (after >= W.fadeMs) return false;
+	const link = i % W.links;
+	const slot = Math.floor(i / W.links);
+	const slots = total / W.links;
+	const gone = Math.min(now, rush.stopAt) - rush.openAt - W.afterMs;
+	const flown = gone - (slot / slots) * W.cycleMs - link * W.linkMs;
+	if (flown < 0) return false;
+	const lap = Math.floor(flown / W.cycleMs);
+	const x = (flown - lap * W.cycleMs) / W.travelMs;
+	if (x >= 1) return false;
+	const n = lap * slots + slot + rush.index * 97;
+	const rnd = (k: number) => wispHash(rush.seed, n, k);
+	const { hole: at, half, heading: h } = rush.hole;
+	const u = half.z;
+	const v = half.y ?? 0;
+	const from = W.into[0] + rnd(1) * (W.into[1] - W.into[0]);
+	const into = from - (from + W.beyond) * x ** W.quicken;
+	const outUp = (rnd(2) - 0.5) * 1.1 * v;
+	const shut = clamp((now - rush.shutsAt) / RAID.shutMs, 0, 1);
+	const gap = seamGap(shut, outUp, u, v);
+	// Sealed, only what is clear of the leaves' face is left to see.
+	if (gap.half <= 0 && into < 4) return false;
+	const k = Math.max(0, into / from);
+	const open = gap.half / u;
+	// Wound a little about its line, less as the gap squeezes it.
+	const sway = Math.sin((flown / 1000) * 7 + rnd(3) * 6.3) * 2 * Math.max(open, k);
+	const outAcross = gap.middle + (rnd(4) - 0.5) * gap.half;
+	const across = outAcross + ((rnd(5) - 0.5) * 120 - outAcross) * k + sway;
+	const up = outUp + (-10 - rnd(6) * 60 - outUp) * k;
+	out.x = at.x + h.x * into - h.z * across;
+	out.y = at.y + up;
+	out.z = at.z + h.z * into + h.x * across;
+	out.radius = Math.min(
+		W.radii[link]! * (0.8 + 0.5 * rnd(7)),
+		gap.half * 0.45 + Math.max(0, into) * 0.5
+	);
+	out.alpha =
+		W.alpha *
+		smoothstep(0, W.easeMs, gone) *
+		smoothstep(0, 0.25, x) *
+		(1 - smoothstep(W.beyond * 0.35, W.beyond, -into)) *
+		(1 - smoothstep(0, W.fadeMs, after));
+	out.heat = 0;
+	out.seed = (n * 1.7 + link * 2.4) % (Math.PI * 2);
+	out.age = 0.2 + 0.5 * x;
+	return out.alpha > 0.003 && out.radius > 0.05;
 }
 
 /** One streak's own numbers, fixed for its rush: its line to the hole and its look. */

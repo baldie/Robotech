@@ -1,7 +1,9 @@
 // The way into Macross City high on the end wall (#594), seen from inside the
 // hold: a torn wound in the wall's plating, backed by a grey plate that seals it to the frame, plates
 // peeled back into the hold round it, and set in it a heavy hazard-striped
-// frame with two blast doors that slide apart into the frame's sides.
+// frame with two blast doors that slide apart into the frame's sides, their
+// meeting edges cut to interlock (#2776, core/arrival/seam). A raid's hole
+// (#834) is sealed by two leaves of the same kind.
 // Plain arrays, so a test can check them without a GPU.
 //
 // Cut into the city's own wall only inside the doorway (#1398, render/city
@@ -14,7 +16,8 @@
 import { seeded } from '../../core/breach/random';
 import type { CeilingBreach } from '../../core/arrival/arrival';
 import type { HoleGeometry } from './hole';
-import { breachOpening, DOOR_FRAME_BAR } from '../../core/arrival/diorama';
+import { breachOpening, DIORAMA, DOOR_FRAME_BAR } from '../../core/arrival/diorama';
+import { leafBack, seamAt, seamLine } from '../../core/arrival/seam';
 
 /** Points round the wound's torn rim. */
 const RIM = 36;
@@ -23,6 +26,8 @@ export const FRAME = { bar: DOOR_FRAME_BAR, proud: 2.6 } as const;
 /** The leaves' face, this far proud of the wall (behind the frame's face). */
 export const LEAF_PROUD = 1.4;
 const SOOT_PROUD = 0.3;
+/** How far a raid shutter's outer edges turn back (#2776): into the soot's plane, short of the space box's mouth. */
+export const SHUTTER_LIP = LEAF_PROUD - (SOOT_PROUD + DIORAMA.proud) / 2;
 
 const DARK: readonly [number, number, number] = [0.012, 0.014, 0.018];
 const SOOT: readonly [number, number, number] = [0.06, 0.055, 0.05];
@@ -95,8 +100,8 @@ export function woundRim(breach: CeilingBreach, seed = 5940): { u: number; v: nu
 
 /**
  * The wound and the frame: drawn once, never moving. A raid's hole (#834)
- * passes its own `seed`, so no two tear alike, and no `frame`: its shutter
- * (./raidHole) slams straight into the torn plating.
+ * passes its own `seed`, so no two tear alike, and no `frame`: its shutter's
+ * leaves (./index raidHole) slam straight into the torn plating.
  */
 export function wallGeometry(
 	breach: CeilingBreach,
@@ -217,82 +222,147 @@ export function wallGeometry(
 /** Ribs up a leaf: pale slats with a dark groove between each. */
 const SLATS = 12;
 
+/** Two leaves as they stand shut, and which way each vertex goes as they open. */
+export interface LeavesGeometry extends HoleGeometry {
+	/** Per vertex: -1 and 1 go with the left and the right leaf's meeting edge; 0 stays at the opening's side. */
+	readonly slides: number[];
+}
+
+class LeavesBuilder extends Builder implements LeavesGeometry {
+	slides: number[] = [];
+	/** A flat face whose corners `a` and `d` go one way, `b` and `c` another. */
+	panel(a: number[], b: number[], c: number[], d: number[], ad: number, bc: number, k: Colour) {
+		this.quad(a, b, c, d, k);
+		this.slides.push(ad, bc, bc, ad);
+	}
+}
+type Colour = readonly number[];
+
+/** The heights in `list` and the seam's corners, once each, foot to top. */
+function rows(v: number, list: readonly number[]): number[] {
+	const all = [...list, ...seamLine(v).map((p) => p.y)].sort((a, b) => a - b);
+	return all.filter((y, i) => i === 0 || y - all[i - 1]! > 1e-6);
+}
+
 /**
- * One leaf in its own frame, a unit wide: x is into the hold, y up, z across
- * from 0 at its outer edge (in the frame's side) to 1 at the meeting edge.
- * The view scales z to how much of it shows: it slides into the frame's side
- * as it opens. Its ribs run across, so the scaling never squashes them.
+ * The two leaves of an opening `u` by `v` (its halves across and up), shut:
+ * x is into the hold, y up, z across. Pale ribbed slats, each leaf running
+ * from the opening's side to the seam (#2776, core/arrival/seam), where the
+ * left one's tooth fits the right one's recess: both take their edge from the
+ * same line at the same heights, so shut there is no crack between them.
+ * `lip`: how far their outer edges turn back toward the wall, for an opening
+ * with no frame round it: no ray slips in behind them.
  */
-export function leafGeometry(halfHeight: number): HoleGeometry {
-	const g = new Builder();
-	const h = halfHeight;
-	const pitch = (2 * h) / SLATS;
-	for (let k = 0; k < SLATS; k++) {
-		const y0 = -h + k * pitch;
-		const groove = y0 + pitch * 0.12;
-		g.quad([0, y0, 0], [0, y0, 1], [0, groove, 1], [0, groove, 0], GROOVE);
-		g.quad([0, groove, 0], [0, groove, 1], [0, y0 + pitch, 1], [0, y0 + pitch, 0], SLAT);
+export function leavesGeometry(u: number, v: number, lip = 0): LeavesGeometry {
+	const g = new LeavesBuilder();
+	const pitch = (2 * v) / SLATS;
+	const cuts: number[] = [];
+	for (let k = 0; k < SLATS; k++) cuts.push(-v + k * pitch, -v + (k + 0.12) * pitch);
+	const ys = rows(v, [...cuts, v]);
+	for (const side of [-1, 1]) {
+		const out = side * u;
+		for (let i = 0; i + 1 < ys.length; i++) {
+			const y0 = ys[i]!;
+			const y1 = ys[i + 1]!;
+			const up = ((y0 + y1) / 2 + v) / pitch;
+			const c = up - Math.floor(up) < 0.12 ? GROOVE : SLAT;
+			g.panel(
+				[0, y0, out],
+				[0, y0, seamAt(y0, v)],
+				[0, y1, seamAt(y1, v)],
+				[0, y1, out],
+				0,
+				side,
+				c
+			);
+		}
+		if (lip <= 0) continue;
+		for (const y of [-v, v])
+			g.panel([0, y, out], [0, y, 0], [-lip, y, 0], [-lip, y, out], 0, side, GROOVE);
+		g.panel([0, -v, out], [0, v, out], [-lip, v, out], [-lip, -v, out], 0, 0, GROOVE);
+	}
+	return g;
+}
+
+/** The hazard band along each meeting edge: how wide, and its steel lip on the seam itself, metres. */
+export const EDGE = { width: 2, lip: 0.45 } as const;
+
+/**
+ * The leaves' meeting edges, a hand proud of them: a black-and-yellow band
+ * following the seam round the tooth and into the recess, behind a thin lip of
+ * bare metal, paler on the toothed leaf: the line where the two lock is metal
+ * on metal, never dark enough to read as a gap.
+ */
+export function edgesGeometry(v: number): LeavesGeometry {
+	const g = new LeavesBuilder();
+	const line = seamLine(v);
+	for (const side of [-1, 1]) {
+		// The seam moved `d` metres into this leaf, square to itself, its corners mitred.
+		const inset = (d: number) =>
+			line.map((p, i) => {
+				const normal = (a: number) => {
+					const q = line[a]!;
+					const r = line[a + 1]!;
+					const l = Math.hypot(r.y - q.y, r.across - q.across);
+					return { y: (-side * (r.across - q.across)) / l, across: (side * (r.y - q.y)) / l };
+				};
+				const m = normal(Math.max(0, i - 1));
+				const n = normal(Math.min(line.length - 2, i));
+				const k = d / (1 + m.y * n.y + m.across * n.across);
+				return { y: p.y + k * (m.y + n.y), across: p.across + k * (m.across + n.across) };
+			});
+		const lip = inset(EDGE.lip);
+		const back = inset(EDGE.width);
+		let stripe = 0;
+		for (let i = 0; i + 1 < line.length; i++) {
+			const at = (l: typeof line, t: number) => [
+				0.05,
+				l[i]!.y + (l[i + 1]!.y - l[i]!.y) * t,
+				l[i]!.across + (l[i + 1]!.across - l[i]!.across) * t
+			];
+			g.panel(
+				at(line, 0),
+				at(lip, 0),
+				at(lip, 1),
+				at(line, 1),
+				side,
+				side,
+				side < 0 ? BARE : BACKING
+			);
+			const long = Math.hypot(line[i + 1]!.y - line[i]!.y, line[i + 1]!.across - line[i]!.across);
+			const bands = Math.max(1, Math.round(long / 2.6));
+			for (let b = 0; b < bands; b++)
+				g.panel(
+					at(lip, b / bands),
+					at(back, b / bands),
+					at(back, (b + 1) / bands),
+					at(lip, (b + 1) / bands),
+					side,
+					side,
+					stripe++ % 2 ? BLACK : YELLOW
+				);
+		}
 	}
 	return g;
 }
 
 /**
- * The meeting edge of a leaf, in the leaf's frame but not scaled with it: a
- * strip `width` wide behind z 0, black-and-yellow chevrons up it.
+ * The leaves' vertices `shut` 0 (open) to 1, into `out`: each meeting edge
+ * back from the seam, and never past the opening's side `u`, where it goes in.
  */
-export function edgeGeometry(halfHeight: number, width = 1.6): HoleGeometry {
-	const g = new Builder();
-	const h = halfHeight;
-	const bands = 14;
-	const pitch = (2 * h) / bands;
-	for (let k = 0; k < bands; k++) {
-		const y0 = -h + k * pitch;
-		g.quad(
-			[0.05, y0, -width],
-			[0.05, y0, 0],
-			[0.05, y0 + pitch, 0],
-			[0.05, y0 + pitch, -width],
-			k % 2 ? BLACK : YELLOW
-		);
+export function slideLeaves(
+	g: LeavesGeometry,
+	shut: number,
+	u: number,
+	v: number,
+	out: Float32Array
+): void {
+	const back = leafBack(shut, u, v);
+	for (let i = 0; i < g.slides.length; i++) {
+		const side = g.slides[i]!;
+		const z = g.positions[3 * i + 2]! + side * back;
+		out[3 * i] = g.positions[3 * i]!;
+		out[3 * i + 1] = g.positions[3 * i + 1]!;
+		out[3 * i + 2] = side < 0 ? Math.max(-u, z) : side > 0 ? Math.min(u, z) : z;
 	}
-	return g;
-}
-
-/**
- * A raid's emergency shutter (#834) in its own frame, a unit tall: x into
- * the hold, y from 0 at its top down to -1, z across from -`half` to `half`.
- * The view scales y to how far it has slammed down. The doors' pale ribbed
- * slats (the shutter rule, #420), running across.
- */
-export function shutterGeometry(half: number): HoleGeometry {
-	const g = new Builder();
-	const pitch = 1 / SLATS;
-	for (let k = 0; k < SLATS; k++) {
-		const y0 = -k * pitch;
-		const groove = y0 - pitch * 0.12;
-		g.quad([0, y0, -half], [0, y0, half], [0, groove, half], [0, groove, -half], GROOVE);
-		g.quad(
-			[0, groove, -half],
-			[0, groove, half],
-			[0, y0 - pitch, half],
-			[0, y0 - pitch, -half],
-			SLAT
-		);
-	}
-	return g;
-}
-
-/** The shutter's foot, not scaled with it: a bar `depth` tall, black-and-yellow stripes across. */
-export function shutterFootGeometry(half: number, depth = 2.4): HoleGeometry {
-	const g = new Builder();
-	const step = 4;
-	for (let z = -half, k = 0; z < half - 1e-6; z += step, k++)
-		g.quad(
-			[0.05, 0, z],
-			[0.05, 0, Math.min(half, z + step)],
-			[0.05, -depth, Math.min(half, z + step)],
-			[0.05, -depth, z],
-			k % 2 ? BLACK : YELLOW
-		);
-	return g;
 }
