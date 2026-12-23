@@ -13,7 +13,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import { drawnAround, type StreamTuning } from '../../core/city/stream';
 import type { FootWorld } from '../../core/onfoot/world';
 import type { CityView } from './index';
-import { createInsideViews, type InsideViews } from './insideViews';
+import { createInsideViews, viewsShare, type InsideViews } from './insideViews';
 import type { CityLook } from './looks';
 import type { CeilingLights } from '../../core/city/ceilingLights';
 
@@ -25,7 +25,7 @@ import type { CeilingLights } from '../../core/city/ceilingLights';
 export const ALL_HIGH = 160;
 
 /**
- * On low power, faster than this (m/s on plan) nothing new is built: a phone
+ * On low power, faster than this (m/s on plan) nothing new is begun: a phone
  * cannot build insides as fast as the fighter passes them, so it spends
  * nothing trying, and draws what it holds. Desktops build on at any speed.
  */
@@ -115,15 +115,11 @@ export function createAllInsides(
 			}
 			const reach = drawnAround(world.interiors, world.layout, x, z, tuning.drop);
 			const drawn = views.drawn();
-			const around = busy ? reach.filter((id) => drawn.has(id) || id === current) : reach;
-			views.frame(
-				current,
-				lobbies,
-				Math.max(budgetMs - (now() - t0), 0),
-				now,
-				lobbyTriangles,
-				around
-			);
+			const around = busy
+				? // One half built is finished (#2704), not thrown away to be begun again.
+					reach.filter((id) => drawn.has(id) || id === current || views.started(id))
+				: reach;
+			views.frame(current, lobbies, viewsShare(budgetMs, now() - t0), now, lobbyTriangles, around);
 			tell();
 			spent.push(now() - t0);
 			if (spent.length > 120) spent.shift();

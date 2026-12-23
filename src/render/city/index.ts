@@ -15,7 +15,6 @@ import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight';
 import { Color3, Vector3, Vector4 } from '@babylonjs/core/Maths/math';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
-import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import {
 	CITY,
@@ -345,26 +344,56 @@ export function toMesh(
 	/** Its faces' patterns rewritten in place later (#626, the ceiling lights): a dynamic face buffer. */
 	liveFaces = false
 ): Mesh {
+	const steps = toMeshSteps(geo, name, scene, editable, liveFaces);
+	for (;;) {
+		const r = steps.next();
+		if (r.done) return r.value;
+	}
+}
+
+/**
+ * `toMesh` a buffer a `next()` (#2704), so a building's inside is not handed to
+ * the GPU in one frame. The mesh is off until it is whole; given up on
+ * (`return()`) or thrown out of half way, it is disposed.
+ */
+export function* toMeshSteps(
+	geo: Geo,
+	name: string,
+	scene: Scene,
+	editable = false,
+	liveFaces = false
+): Generator<void, Mesh, void> {
 	const mesh = new Mesh(name, scene);
-	const data = new VertexData();
-	data.positions = geo.positions;
-	data.normals = geo.normals;
-	data.colors = geo.colors;
-	data.uvs = geo.uvs;
-	data.uvs2 = geo.uv2s;
-	data.indices = geo.indices;
-	data.applyToMesh(mesh, false);
-	// Its triangles rewritten in place later (#454, IndexEditor): a dynamic index buffer.
-	if (editable) mesh.setIndices(geo.indices, geo.vertexCount, true);
-	if (geo.faces.length) mesh.setVerticesData('face', geo.faces, liveFaces, 4);
-	// On the GPU now: let go of the CPU copies. Babylon keeps a non-updatable
-	// buffer's data for life otherwise, tens of megabytes for a whole city.
-	mesh.geometry?.clearCachedData();
-	mesh.renderingGroupId = WORLD_GROUP;
-	mesh.isPickable = false;
-	mesh.freezeWorldMatrix();
-	mesh.doNotSyncBoundingInfo = true;
-	return mesh;
+	mesh.setEnabled(false);
+	let whole = false;
+	try {
+		mesh.setVerticesData('position', geo.positions);
+		yield;
+		mesh.setVerticesData('normal', geo.normals);
+		yield;
+		mesh.setVerticesData('uv', geo.uvs);
+		yield;
+		mesh.setVerticesData('uv2', geo.uv2s);
+		yield;
+		mesh.setVerticesData('color', geo.colors, false, 4);
+		yield;
+		// Its triangles rewritten in place later (#454, IndexEditor): a dynamic index buffer.
+		mesh.setIndices(geo.indices, editable ? geo.vertexCount : null, editable);
+		yield;
+		if (geo.faces.length) mesh.setVerticesData('face', geo.faces, liveFaces, 4);
+		// On the GPU now: let go of the CPU copies. Babylon keeps a non-updatable
+		// buffer's data for life otherwise, tens of megabytes for a whole city.
+		mesh.geometry?.clearCachedData();
+		mesh.renderingGroupId = WORLD_GROUP;
+		mesh.isPickable = false;
+		mesh.freezeWorldMatrix();
+		mesh.doNotSyncBoundingInfo = true;
+		mesh.setEnabled(true);
+		whole = true;
+		return mesh;
+	} finally {
+		if (!whole) mesh.dispose();
+	}
 }
 
 /** Whether a red warning light stands over this building's lot. */
