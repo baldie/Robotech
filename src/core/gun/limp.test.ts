@@ -123,16 +123,15 @@ function limpOf(fired: Sight, after: Sight, opts: { transform?: boolean; drift?:
 }
 
 describe('a limp is judged by the line the round was fired down (#2722)', () => {
-	it('aim held: the legs limp, the body does not', () => {
-		expect(limpOf(BODY, BODY)).toBeNull();
-		expect(limpOf(LEGS, LEGS)).not.toBeNull();
-	});
-
 	it('a body shot lames nothing when the aim drops to the legs before it lands', () => {
+		// The aim held: the body does not limp.
+		expect(limpOf(BODY, BODY)).toBeNull();
 		expect(limpOf(BODY, LEGS)).toBeNull();
 	});
 
 	it('a leg shot still lames when the aim rises to the body before it lands', () => {
+		// The aim held: the legs do.
+		expect(limpOf(LEGS, LEGS)).not.toBeNull();
 		expect(limpOf(LEGS, BODY)).not.toBeNull();
 	});
 
