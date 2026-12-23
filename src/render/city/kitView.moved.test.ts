@@ -69,4 +69,42 @@ describe('a moved placement is in reach where it stands (#1854)', () => {
 		set.updateFixed(new Vector3(0, 2, 4));
 		expect(view.thinInstanceCount).toBe(0);
 	});
+
+	it('draws only what is in reach and not hidden, each with its own matrix, and never asks the hider about the rest', () => {
+		const scene = new Scene(new NullEngine());
+		const map = RawTexture.CreateRGBATexture(new Uint8Array([255, 255, 255, 255]), 1, 1, scene);
+		const box = CreateBox('source', { size: 1 }, scene);
+		const item = 'rivercars/sedan' as ItemRef;
+		const at = (x: number) => ({ item, x, y: 1, z: 2, yaw: x / 7, scale: 1.5, prop: -1 });
+		// Near, far, near but hidden, moved in from far, near, far.
+		const [a, far, hidden, moved, b, last] = [5, 900, 10, 800, 20, 700].map(at);
+		cast.length = 0;
+		const set = new InstanceSet(
+			scene,
+			new Map([[item, { parts: [{ mesh: box as Mesh, map }], triangles: 12 }]]),
+			[a!, far!, hidden!, moved!, b!, last!],
+			{ name: 'Mixed', look: CITY_LOOK, parent: null, reach: () => 50 }
+		);
+		set.setPoser((p, out, i) => {
+			if (p !== moved) return false;
+			instanceMatrix(out, i, 15, 1, 2, 0.3, 1.5);
+			return true;
+		});
+		const asked = new Set<unknown>();
+		set.setHider((p) => {
+			asked.add(p);
+			return p === hidden;
+		});
+		set.updateFixed(new Vector3(0, 0, 0));
+		const want = new Float32Array(3 * 16);
+		instanceMatrix(want, 0, 5, 1, 2, 5 / 7, 1.5);
+		instanceMatrix(want, 1, 15, 1, 2, 0.3, 1.5);
+		instanceMatrix(want, 2, 20, 1, 2, 20 / 7, 1.5);
+		for (const mesh of [set.meshes()[0]!, cast[0]!]) {
+			expect(mesh.thinInstanceCount).toBe(3);
+			const drawn = mesh.thinInstanceGetWorldMatrices().flatMap((m) => [...m.asArray()]);
+			expect(drawn).toEqual([...want]);
+		}
+		expect([...asked]).toEqual([a, hidden, moved, b]);
+	});
 });
