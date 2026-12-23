@@ -19,7 +19,7 @@ import { TIERS } from '../combat/damage';
 /** What the score is made of, from the run over. */
 export interface ScoreInputs {
 	readonly kills: number;
-	/** The foes brought down, each its hits to kill (`Health.max`), summed. */
+	/** The foes brought down, each its hits to kill (`Health.max` before its shield is carved out), summed. */
 	readonly worth: number;
 	/** The run's sim clock at the end, ms. */
 	readonly ms: number;
