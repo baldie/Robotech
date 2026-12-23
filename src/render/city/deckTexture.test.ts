@@ -1,5 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { createHash } from 'node:crypto';
+import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
+import { Scene } from '@babylonjs/core/scene';
+import { afterEach, describe, expect, it } from 'vitest';
+import { cityLayout } from '../../core/city/simCity';
+import { createLift } from '../../core/spacy/lift';
 import { DECK_LOOK, deckTexels, deckTone } from './deckTexture';
+import { CITY_LOOK } from './looks';
+import { createSpacyHangarView } from './spacyHangarView';
 
 describe("the hangar lift deck's tread plate (#2419)", () => {
 	const half = 6.6;
@@ -40,4 +47,71 @@ describe("the hangar lift deck's tread plate (#2419)", () => {
 		// The corner texel is the rim: white.
 		expect([t.data[0], t.data[1], t.data[2], t.data[3]]).toEqual([255, 255, 255, 255]);
 	});
+});
+
+// #2698: the whole texture was painted in the frame the doors first parted, seconds of it.
+describe('the deck never freezes the frame its doors part (#2698)', () => {
+	const { hypot, atan2 } = Math;
+	afterEach(() => {
+		Math.hypot = hypot;
+		Math.atan2 = atan2;
+	});
+	/** How many of the bake's two dearest calls `f` makes: the work, on any machine. */
+	const cost = (f: () => void) => {
+		let n = 0;
+		Math.hypot = (...a: number[]) => (n++, hypot(...a));
+		Math.atan2 = (y, x) => (n++, atan2(y, x));
+		f();
+		Math.hypot = hypot;
+		Math.atan2 = atan2;
+		return n;
+	};
+
+	it('spreads the paint over the approach and the doors opening', () => {
+		const engine = new NullEngine();
+		const scene = new Scene(engine);
+		const h = cityLayout('?unhangar=on', 5).spacyHangars![0]!;
+		const view = createSpacyHangarView(scene, h, CITY_LOOK, { models: false });
+		const deck = scene.getMeshByName('Hangar: deck')!;
+		const painted = () => deck.material!.name === 'U.N. Spacy hangar: deck';
+		const costs: number[] = [];
+		const frame = (door: number, off: number) =>
+			costs.push(
+				cost(() =>
+					view.frame({ ...createLift(), door }, { x: h.at.x + off, y: h.ground + 30, z: h.at.z })
+				)
+			);
+		// Far off, nothing is painted; then in from 300 m at 100 m/s, and the doors part at 45 m.
+		for (let k = 0; k < 60; k++) frame(0, 400);
+		frame(0.02, 290);
+		expect(painted(), 'not in the frame the doors part').toBe(false);
+		for (let k = 1; k <= 150; k++) frame(0, 295 - (k * 100) / 60);
+		for (let k = 1; k <= 84; k++) frame(k / 84, 40);
+		expect(painted(), 'by the time they are open').toBe(true);
+		// One sample a texel of the whole texture: no frame may do that much.
+		expect(Math.max(...costs)).toBeLessThan(1024 * 1024);
+		view.dispose();
+		scene.dispose();
+		engine.dispose();
+	});
+
+	it('has the whole deck at once for a run that starts with its doors open', () => {
+		const engine = new NullEngine();
+		const scene = new Scene(engine);
+		const h = cityLayout('?unhangar=on', 5).spacyHangars![0]!;
+		const view = createSpacyHangarView(scene, h, CITY_LOOK, { models: false, lowPower: true });
+		view.frame({ ...createLift(), door: 1 }, { x: h.at.x + 40, y: h.ground + 30, z: h.at.z });
+		expect(scene.getMeshByName('Hangar: deck')!.material!.name).toBe('U.N. Spacy hangar: deck');
+		view.dispose();
+		scene.dispose();
+		engine.dispose();
+	});
+
+	it('paints the texels it always did', () => {
+		const sum = (low: boolean) =>
+			createHash('sha1').update(deckTexels(half66, low).data).digest('hex');
+		expect(sum(true)).toBe('3a60d1187268b35867c6847c22e0f0c4d8a233af');
+		expect(sum(false)).toBe('5873b8eb0ff6086bfe65cef72b4c805b99a8cebc');
+	});
+	const half66 = 6.6;
 });
