@@ -17,6 +17,13 @@ Read against `baldie/Robotech` at commit `e650e4f`.
 8. **When David goes quiet.** Keep working until the non-bug backlog runs dry, not counting Keel's and Mach's own tickets. That starts a 14-day timer. Scout tries to reach David on day 7 and day 13. On day 14, Keel shuts down the factory.
 9. **If a rights holder objects.** The request reaches David by email, so he acts first. He will likely shut the game down, replace the specific material in dispute with a safe alternative, document it, respond, and turn the game back on.
 
+### Engineering (added later the same day)
+
+10. **Performance beats looks.** Hold 60 FPS. Heavy features scale down on weaker devices. One that cannot scale down does not ship until it holds 60 on every supported device.
+11. **Shortcuts are for trying things.** Fine behind a toggle. If David keeps the feature, the cleanup comes before it goes standard. If he drops it, the code is deleted.
+12. **Broken releases are fixed forward.** The crew never rolls back hosting.
+13. **Supported devices.** Phones and laptops from the last three years hold 60 FPS. Older ones should still load and be playable, with no frame rate promise.
+
 ## 2. Approved edits
 
 ### Constitution, section 4: replace "Current appetite"
@@ -50,6 +57,18 @@ Also remove the line "At 3 unanswered guesses in one taste category, stop guessi
 > 3. The crew replaces it with a safe alternative: an original or unrelated design, never another copy of the disputed one. It records the change in `CREDITS.md`: what was removed, what replaced it, its source and its license.
 > 4. David responds to the rights holder.
 > 5. David turns the game back on.
+
+### Constitution, section 4: add "Smooth beats pretty"
+
+> **Smooth beats pretty.** Phones and laptops released in the last three years hold 60 FPS. Older ones still load and play, with no frame rate promise. A heavy feature scales down on weaker devices. If it cannot, it does not ship until it holds 60 on every supported device.
+
+### Constitution, section 2: add "Shortcuts live behind toggles"
+
+> **Shortcuts live behind toggles.** Build the quick version so David can try it. If he keeps it, clean it up before it becomes standard. If he drops it, delete the code. Never take a shortcut in `src/core`.
+
+### `docs/deploy.md`: add "Agents fix forward"
+
+> **Agents fix forward.** When a release breaks the live game, the fix goes to the front of the queue, ahead of every other bug, and through the normal checks. Agents never roll back a deployment. David can, from the Vercel dashboard.
 
 ### Tooling: let Keel shut the factory down
 
@@ -87,11 +106,14 @@ Today the pause control obeys only a `pause` command from David, and it stops ne
 - The two caps of 10 replace the older limit of 3 unanswered guesses per category.
 - `blocking` cards are exempt from the card cap, so urgent decisions still reach David.
 - A speed-up from Mach that visibly changes the look still goes to David.
+- The three-year device window rolls forward with the calendar.
+- A broken live game outranks every other bug.
 
 ## 5. Open questions
 
 1. **A pause does not remove everything.** The public repo's history, old downloads and screenshots stay reachable, and the multiplayer relay keeps running. David may want advice from a lawyer before responding to a real request.
 2. **The pause steps are untested.** The document says so itself. A trial run on a preview would confirm they work.
+3. **Mach needs a reference device.** A phone or laptop about three years old, to measure the 60 FPS floor.
 
 ## 6. First trial
 
