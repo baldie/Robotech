@@ -1,1 +1,1 @@
-{"run": "mach-20261223T1551Z", "started": "2026-12-23T15:51:56Z", "ended": "2026-12-23T16:26:01Z", "commit": "21e4abc9", "outcome": "E19: 1.1 s freeze (cloud) at the first camera pull-in fixed, PR #2760 open (#2756), costs 2-3 s of cloud load; #2718 confirmed; likely #2670's crash pair."}
+{"run": "mach-20261223T2251Z", "started": "2026-12-23T22:51:36Z", "ended": "2026-12-23T22:58:28Z", "commit": "dd56fc0e", "outcome": "E20: card #2831 filed (real phones instead of an emulator, #2802 held on it); no regression from 073e9a56 to dd56fc0e on the phone low flight, 3 loads each."}

@@ -34,6 +34,8 @@
 | A building's inside built in one frame (`createInteriorView`) hitches a low flight | 1 | closed: the long frames came from the harness clock frozen inside a frame; small real gain in PR #2715 | E18 |
 | Trend draws `297 -> 313` at `103f9b55` is a culling leak | 0 | closed: head look on by default (#2669) keeps the head out of the merged craft, `+13.5` draws a frame, also in Fighter; lead open | E18 |
 | The craft's close-camera fade (#1090) compiles 21 shaders on the first pull-in, one or two long frames as the craft hits a building → attach it behind the biome card | 1 | kept (PR #2760, #2756): cloud pull-in frame `1134-1346 -> 19-24 ms` phone | E19 |
+| Merges from `073e9a56` to `dd56fc0e` (2026-12-23) slow the phone low flight | 0 | closed: p95 `18.9-24.5` before, `20.0-22.5 ms` after, 3 loads each, overlapping | E20 |
+| An emulator can prove the three-year device floor (#2793) | 0 | closed by research, nothing run: it uses the PC's own chips; card #2831 offers real phones instead | E20 |
 
 ## Experiments
 
@@ -493,3 +495,24 @@
 
 - PR #2760 merged as `073e9a56` (2026-12-23T17:28:52Z); every `ci` and `visual` check green with no baseline change.
 - **Still open:** the gain and the longer load on David's PC and phone, unmeasured.
+
+### E20 — Device floor research, and a check of the day's merges
+
+- **Status:** no-change
+- **Commit:** `073e9a56` against `dd56fc0e` · **PR:** none · **Ticket:** #2802, card #2831
+- **Device / profile:** cloud-phone-emulated, Pixel 7 at DPR 0.5, no CPU throttle, GPU draws skipped
+- **Scenario:** `harness/hitchRun.ts` with `&biomecard=on`, 3 loads each, side by side
+- **Prior attempts:** E19 (same scenario)
+- **Hypothesis:** none; a check that the merges since the last fix did not slow the low flight
+- **Rejection criterion:** n/a
+- **Before / after:** p50 `10.7 / 9.8 / 12.3 -> 10.7 / 9.5 / 12.4 ms`; p95 `20.2 / 18.9 / 24.5 -> 20.8 / 20.0 / 22.5 ms`; form-change frame `169 / 109 / 165 -> 139 / 109 / 176 ms`. All overlap. The third pair is slower on both sides (machine noise).
+- **Wider suite:** not run. Only this scenario was compared.
+- **Visual evidence:** none (no change)
+- **Outcome:** no regression seen here. The form-change frame still uploads 19.4 MB in all six loads.
+- **Device floor:** Google's Macrobenchmark page discourages emulators for performance numbers. Its Device Streaming rents real phones over adb; the Android Studio route works on the free plan, the command-line route needs billing on. The 30 free minutes a month and $0.15 a minute come from search results quoting Google's price page, not opened. No honest stand-in for an older laptop was found. The PowerVR DXT-48-1536 is the Tensor G5's GPU (Pixel 10), by several press reports.
+- **Rollback:** n/a
+- **Next action:** read the #2811 captures if pasted; else the form change's 19.4 MB upload.
+
+### Trend note, 2026-12-23 (fourth)
+
+- Reviewed through `b123f2cc`: draws 315 (313 until `6cdf7c45`, +2, not investigated), meshes 183. `p95Ms` flagged at `dae9a7df` and `f0f888cd` (about 6.2 and 6.0 s); not re-run at those commits. The next two points are 5.1 s with flat counts, and E20 found no slowdown between `073e9a56` and `dd56fc0e`, which span both. Recorded as unreproduced suspects.
