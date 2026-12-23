@@ -6,9 +6,7 @@
  * roof (#571, #577, core/city/liftButtons). One press picks one: the
  * doors close, and the car carries the pilot up or down the shaft in real
  * time (#634), easing in and out, the box over the doors counting the floors
- * as it passes them, and the doors open on the floor picked. (`?liftride=off`
- * keeps #465's ride: the screen dips to black and the pilot is set down on
- * the new floor.)
+ * as it passes them, and the doors open on the floor picked.
  *
  * Which buildings: those tall enough for a roof exit (#409), ROOF_ACCESS_FROM
  * (28 m) and up. Where: in a shaft of its own at the open stair's near end
@@ -22,7 +20,8 @@
  * (render/city/liftView). Between floors the car is drawn on its own
  * (render/city/liftCarView, #634).
  *
- * Engine-free: the doors' places here, the ride's beats in `createLiftRide`.
+ * Engine-free: the doors' places here, and the ride (`LiftTrip`), which the
+ * step moves (#2430, core/onfoot/lift).
  */
 import { seeded } from '../breach/random';
 import type { Building, CityLayout } from './layout';
@@ -60,14 +59,8 @@ export const LIFTS = {
 	close: 3,
 	/** Metres between the pilot's feet and the doors' sill: more, and it is another floor's. */
 	level: 1.5,
-	/** Seconds: the doors close; then the car travels; then the screen goes to black, and comes back with the doors opening. */
+	/** Seconds the doors take to close before the car moves. */
 	shut: 0.5,
-	/** Seconds a floor passes in, and the longest the travel takes however far it goes (#571). */
-	perFloor: 0.4,
-	travel: 4,
-	dark: 0.2,
-	hold: 0.15,
-	light: 0.3,
 	/**
 	 * The car in real time (#634): its top speed (m/s) and how hard it pulls
 	 * away and slows (m/s²). A tower's express lift: a floor in about two
@@ -199,60 +192,17 @@ export function toDoors(stop: LiftStop, x: number, z: number): number {
 	return Math.hypot((a[0] + b[0]) / 2 - x, (a[1] + b[1]) / 2 - z);
 }
 
-/** Where a ride puts the pilot: the stop's floor, in its car, facing out of the doors. */
-export interface LiftWarp {
-	readonly x: number;
-	readonly y: number;
-	readonly z: number;
-	readonly facing: number;
-}
-
-export type RidePhase = 'idle' | 'shut' | 'travel' | 'dark' | 'light';
-
-export interface RideFrame {
-	readonly phase: RidePhase;
-	/** 0 clear .. 1 black: the dip at the ride's end. */
-	readonly fade: number;
-	/** The stop whose doors are held shut (the one being left), or -1. */
-	readonly shut: number;
-	/** Once, at the bottom of the dip: put the pilot here. */
-	readonly warp: LiftWarp | null;
-	/** The stop the car is at or passing (#571), for the indicator over the doors; -1 when not riding. */
-	readonly floor: number;
-	/**
-	 * In real time (#634): the car's floor, its height now, while it rides, and
-	 * on the frame it lands, the floor picked; null otherwise, and always with
-	 * `?liftride=off`. The pilot stands on it.
-	 */
-	readonly car: number | null;
-	/** In real time (#634): every stop's doors held shut, the car between them. */
-	readonly held: boolean;
-}
-
-export interface LiftRide {
-	/** Ride `lift` from stop `from` to stop `to`. Ignored mid-ride or to the same floor. */
-	go(lift: Lift, from: number, to: number): boolean;
-	/** One frame of `dtMs`. */
-	step(dtMs: number): RideFrame;
-	/** Riding: the pilot stands still and the buttons take nothing. */
-	readonly riding: boolean;
-	/** Stop at once (the pilot back in the machine). */
-	reset(): void;
-}
-
-const IDLE: RideFrame = {
-	phase: 'idle',
-	fade: 0,
-	shut: -1,
-	warp: null,
-	floor: -1,
-	car: null,
-	held: false
-};
-
-/** Seconds the car travels from one stop to another `floors` apart: a floor at a time, never past LIFTS.travel. */
-export function travelSeconds(floors: number): number {
-	return Math.min(LIFTS.travel, Math.abs(floors) * LIFTS.perFloor);
+/**
+ * A ride (#634), as the pilot in the car has it (core/run `Run.lift`): which
+ * lift, the stops it goes between, and how long since the press.
+ */
+export interface LiftTrip {
+	/** The building. */
+	readonly building: number;
+	/** The stop left, and the stop picked. */
+	readonly from: number;
+	readonly to: number;
+	readonly ms: number;
 }
 
 /** Seconds the car takes to travel `metres` (#634): up to speed, on at it, and slowing to a stop. */
@@ -281,154 +231,30 @@ export function rideAt(metres: number, s: number): number {
 }
 
 /**
- * The ride's beats: the doors close (`shut`), the car travels (`travel`), the
- * indicator stepping a floor at a time from the one left to the one picked,
- * then the screen goes to black (`dark`), the pilot is moved and it holds
- * black a moment, then it clears (`light`) on the new floor, where the doors
- * open as any lift's do with the pilot in the car.
+ * A ride of `lift` from stop `from` to stop `to`: the doors close
+ * (`LIFTS.shut`), then the car travels, the pilot standing in it, eased in and
+ * out, and lands with the doors there opening as any lift's do. Null for the
+ * stop it is at, or none.
  */
-export function createLiftRide({ moving = true }: { moving?: boolean } = {}): LiftRide {
-	return moving ? createCarRide() : createDipRide();
+export function startTrip(lift: Lift, from: number, to: number): LiftTrip | null {
+	if (from === to || !lift.stops[from] || !lift.stops[to]) return null;
+	return { building: lift.id, from, to, ms: 0 };
 }
 
-/**
- * In real time (#634): the doors close (`shut`), then the car travels
- * (`travel`), the pilot standing in it, from the floor left to the floor
- * picked, eased in and out; the box shows the stop nearest it. On the frame it
- * lands the ride is over, the car on the floor picked, and the doors there
- * open as any lift's do with the pilot in the car.
- */
-function createCarRide(): LiftRide {
-	let phase: RidePhase = 'idle';
-	let t = 0;
-	let lift: Lift | null = null;
-	let from = -1;
-	let to = -1;
-	const reset = () => {
-		phase = 'idle';
-		t = 0;
-		lift = null;
-		from = to = -1;
-	};
-	return {
-		get riding() {
-			return phase !== 'idle';
-		},
-		go(l, a, b) {
-			if (phase !== 'idle' || a === b || !l.stops[b] || !l.stops[a]) return false;
-			phase = 'shut';
-			t = 0;
-			lift = l;
-			from = a;
-			to = b;
-			return true;
-		},
-		step(dtMs) {
-			if (phase === 'idle' || !lift) return IDLE;
-			t += dtMs;
-			const y0 = lift.stops[from]!.y,
-				y1 = lift.stops[to]!.y;
-			if (phase === 'shut' && t >= LIFTS.shut * 1000) {
-				phase = 'travel';
-				t -= LIFTS.shut * 1000;
-			}
-			if (phase === 'travel' && t >= rideSeconds(y1 - y0) * 1000) {
-				reset();
-				return { ...IDLE, car: y1 };
-			}
-			const car = phase === 'shut' ? y0 : y0 + rideAt(y1 - y0, t / 1000);
-			const floor = phase === 'shut' ? from : floorAt(lift, car);
-			return { phase, fade: 0, shut: from, warp: null, floor, car, held: true };
-		},
-		reset
-	};
+const rise = (lift: Lift, t: LiftTrip) => lift.stops[t.to]!.y - lift.stops[t.from]!.y;
+
+/** The ride `dtMs` on; null on the tick the car lands. */
+export function stepTrip(lift: Lift, trip: LiftTrip, dtMs: number): LiftTrip | null {
+	const ms = trip.ms + dtMs;
+	const landed = ms >= (LIFTS.shut + rideSeconds(rise(lift, trip))) * 1000;
+	return landed ? null : { ...trip, ms };
 }
 
-/** `?liftride=off` (#465): the car travels behind shut doors, the screen dips, and the pilot is moved. */
-function createDipRide(): LiftRide {
-	let phase: RidePhase = 'idle';
-	let t = 0;
-	let target: LiftStop | null = null;
-	let from = -1;
-	let to = -1;
-	let warped = false;
-	const ms = (s: number) => s * 1000;
-	/**
-	 * The stop the car shows `t` ms into its travel: each floor from the one
-	 * left to the one picked an equal share of it, so the last shows a beat
-	 * before the car arrives.
-	 */
-	const passing = (t: number) => {
-		const n = Math.abs(to - from);
-		const k = Math.min(n, Math.floor((t / ms(travelSeconds(n))) * (n + 1)));
-		return from + Math.sign(to - from) * k;
-	};
-	return {
-		get riding() {
-			return phase !== 'idle';
-		},
-		go(lift, a, b) {
-			if (phase !== 'idle' || a === b || !lift.stops[b] || !lift.stops[a]) return false;
-			phase = 'shut';
-			t = 0;
-			target = lift.stops[b]!;
-			from = a;
-			to = b;
-			warped = false;
-			return true;
-		},
-		step(dtMs) {
-			if (phase === 'idle') return IDLE;
-			t += dtMs;
-			if (phase === 'shut' && t >= ms(LIFTS.shut)) {
-				phase = 'travel';
-				t -= ms(LIFTS.shut);
-			}
-			const travel = ms(travelSeconds(to - from));
-			if (phase === 'travel' && t >= travel) {
-				phase = 'dark';
-				t -= travel;
-			}
-			let warp: LiftWarp | null = null;
-			if (phase === 'dark') {
-				if (!warped && t >= ms(LIFTS.dark)) {
-					warped = true;
-					const s = target!;
-					warp = { x: s.stand[0], y: s.y, z: s.stand[1], facing: s.facing };
-				}
-				if (t >= ms(LIFTS.dark + LIFTS.hold)) {
-					phase = 'light';
-					t -= ms(LIFTS.dark + LIFTS.hold);
-				}
-			}
-			if (phase === 'light' && t >= ms(LIFTS.light)) {
-				phase = 'idle';
-				target = null;
-				from = to = -1;
-				return warp ? { ...IDLE, warp } : IDLE;
-			}
-			const fade =
-				phase === 'shut' || phase === 'travel'
-					? 0
-					: phase === 'dark'
-						? Math.min(1, t / ms(LIFTS.dark))
-						: 1 - Math.min(1, t / ms(LIFTS.light));
-			const floor = phase === 'shut' ? from : phase === 'travel' ? passing(t) : to;
-			return {
-				phase,
-				fade,
-				shut: phase === 'light' ? -1 : from,
-				warp,
-				floor,
-				car: null,
-				held: false
-			};
-		},
-		reset() {
-			phase = 'idle';
-			t = 0;
-			target = null;
-			from = to = -1;
-		}
-	};
+/** The doors are shut and the car is on its way between floors. */
+export const travelling = (trip: LiftTrip): boolean => trip.ms >= LIFTS.shut * 1000;
+
+/** The car's floor, its height now: the pilot stands on it. */
+export function carAt(lift: Lift, trip: LiftTrip): number {
+	const from = lift.stops[trip.from]!.y;
+	return travelling(trip) ? from + rideAt(rise(lift, trip), trip.ms / 1000 - LIFTS.shut) : from;
 }

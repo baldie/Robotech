@@ -17,8 +17,11 @@ import type { RulesData } from './rules';
 import type { RunAct } from './acts';
 import type { RunStart } from './start';
 
-/** The protocol's version: bumped when a message changes shape. */
-export const NET_VERSION = 1;
+/**
+ * The protocol's version: bumped when a message changes shape. 2 (#2430): a
+ * record says which buttons are down and let go, no more what was a tap or a hold.
+ */
+export const NET_VERSION = 2;
 
 /**
  * The presses a record carries as edges: each true at most once per press on
@@ -28,12 +31,14 @@ export const NET_VERSION = 1;
 export const PRESSES = [
 	'launch',
 	'transform',
-	'hold',
+	// Transform's button let go: a tap, or a hold's end, by the run's own timer (core/input/tapHold).
+	'transformUp',
 	'battloid',
 	'missile',
 	'exit',
 	'drop',
-	'exitTap',
+	// The Use let go, timed the same.
+	'exitUp',
 	'skip',
 	// The depot's store (#1616, #1822): one press an item, in STORE_ITEMS order, then Ready.
 	'buySwarm',
@@ -63,7 +68,10 @@ export interface InputRecord {
 	/** Levels, read as often as the step likes. */
 	readonly held: {
 		readonly fire: boolean;
-		readonly exitHeld: boolean;
+		/** Transform's button is down, however long (#2430): the run times it. */
+		readonly transformDown: boolean;
+		/** The Use's is. */
+		readonly exitDown: boolean;
 		readonly look: number;
 		readonly aim: Sight | null;
 	};

@@ -54,8 +54,8 @@ function step(run: Run, act: Act, r: RunRules = rules, tick = 0): Run {
 		launch: () => false,
 		intent: () => level,
 		exit: () => !!act.exit,
-		exitTap: () => false,
-		exitHeld: () => !!act.held,
+		exitUp: () => false,
+		exitDown: () => !!act.held,
 		foot: () => onFoot.STAND_STILL
 	};
 	const record = sampleInput(device, tick, stepReads(run, r));

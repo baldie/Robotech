@@ -4,8 +4,7 @@
  * wrapped so `sampleInput` reads no hands from it: every press is still
  * drained from its device (a key pressed while typing never fires later) and
  * read as none, the stick's axes and buttons are let go, the throttle lever
- * stays where it was, and the page-only parts of the pilot's intent (a lift's
- * ride, a warp) and the sight's point pass untouched.
+ * stays where it was, and the sight's point passes untouched.
  *
  * Kept outside `core/net/mp/` so single player's boot chunk never loads
  * multiplayer code (#1559): with nothing open it is the input as it was.
@@ -28,7 +27,7 @@ function letGo(intent: InputIntent): InputIntent {
 	};
 }
 
-/** The pilot's hands let go; the page's own parts (`taken`, `warp`, `ride`) kept. */
+/** The pilot's hands let go. */
 function standStill(foot: FootIntent): FootIntent {
 	return {
 		...foot,
@@ -46,7 +45,7 @@ function standStill(foot: FootIntent): FootIntent {
 
 /**
  * `source` while `hushed()` is false; while it is true, the same devices read
- * (so their timers run and their latches drain) and no hands passed on.
+ * (so their latches drain) and no hands passed on.
  */
 export function hushInput(source: RunInput, hushed: () => boolean): RunInput {
 	/** A press read from the device, and dropped while hushed. */
@@ -62,16 +61,17 @@ export function hushInput(source: RunInput, hushed: () => boolean): RunInput {
 	};
 	const presses = {
 		transform: press(source.transform?.bind(source)),
-		hold: press(source.hold?.bind(source)),
+		transformDown: held(source.transformDown?.bind(source), false),
+		transformUp: press(source.transformUp?.bind(source)),
 		battloid: press(source.battloid?.bind(source)),
 		missile: press(source.missile?.bind(source)),
 		exit: press(source.exit?.bind(source)),
 		drop: press(source.drop?.bind(source)),
-		exitTap: press(source.exitTap?.bind(source)),
+		exitUp: press(source.exitUp?.bind(source)),
 		skip: press(source.skip?.bind(source)),
 		ready: press(source.ready?.bind(source)),
 		fire: held(source.fire?.bind(source), false),
-		exitHeld: held(source.exitHeld?.bind(source), false),
+		exitDown: held(source.exitDown?.bind(source), false),
 		look: held(source.look?.bind(source), 0),
 		// Where the sight sits is not a hand on a control: kept, so nothing snaps when the field closes.
 		aim: source.aim?.bind(source)

@@ -141,7 +141,8 @@ function wireRecord(random: Random, tick: number): WireRecord {
 				},
 		held: {
 			fire: chance(random, 0.3),
-			exitHeld: chance(random, 0.05),
+			transformDown: chance(random, 0.05),
+			exitDown: chance(random, 0.05),
 			look: axis(),
 			aim: chance(random, 0.5)
 				? { x: between(random, -AIM_LIMIT, AIM_LIMIT), y: between(random, -AIM_LIMIT, AIM_LIMIT) }

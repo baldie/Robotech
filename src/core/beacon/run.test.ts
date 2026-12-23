@@ -33,7 +33,6 @@ import type { Vec3 } from '../math';
 import { HAND } from '../hand/hand';
 import { playerModeOf } from '../playerMode';
 import { BEACON, type BeaconSite, type RoofPart } from './beacon';
-import { createTapHold } from '../input/tapHold';
 import { HOLDS, holdMs, holdProgress, pressHold } from '../hold/hold';
 import { CUT_SHOTS, cutShot, cutWatching, DESTROID_CUT } from './cutscene';
 
@@ -133,10 +132,9 @@ const at = (run: Run, p: Vec3) => ({ ...run, foot: onFootCode.createPilot(p, 0) 
 const taken = () => step(standing(site.at), { press: true }).run;
 
 /**
- * The Use as the device reports it (core/input/tapHold, flightInput): the
- * press on the tick it goes down, `exitHeld` once it has been down
- * `HOLDS.press` ms (timed from the press, by the device), the tap on the
- * tick it is let go before that. Down for `downMs`, then let go.
+ * The Use as the device reports it (render/devices/flightInput): the press on
+ * the tick it goes down, down for `downMs` (whole ticks of it), then let go. The step
+ * times it (#2430, core/input/tapHold).
  */
 function holdUse(
 	run: Run,
@@ -146,27 +144,17 @@ function holdUse(
 ): { run: Run; planted: number[]; step: RunStep | null } {
 	const planted: number[] = [];
 	let at: RunStep | null = null;
-	const device = createTapHold(HOLDS.press);
-	let elapsed = 0;
+	const ticks = Math.floor(downMs / STEP_MS + 1e-6);
 	for (let i = 0; i < Math.ceil(downMs / STEP_MS) + after; i++) {
-		if (i === 0) device.down('key');
-		else if (device.pressed) {
-			const dt = Math.min(STEP_MS, downMs - elapsed);
-			if (dt > 1e-9) {
-				device.step(dt);
-				elapsed += dt;
-			} else device.up('key');
-		}
-		const held = device.pressed && device.progress >= 1;
-		const tap = device.consumeTap();
 		const input: RunInput = {
 			...inputOf({ press: i === 0 }),
-			exitHeld: () => held,
-			exitTap: () => tap
+			exitDown: () => i < ticks,
+			exitUp: () => i === ticks
 		};
 		const s = stepRun(run, input, rules);
 		if (s.beacon?.planted) {
-			planted.push(i * STEP_MS);
+			// The press is down through its own first tick, as on the device.
+			planted.push((i + 1) * STEP_MS);
 			at ??= s;
 		}
 		run = s.run;

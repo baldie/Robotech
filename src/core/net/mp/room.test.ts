@@ -192,7 +192,7 @@ describe("a seat's queue and latch (#1556, spec section 4.3)", () => {
 	it('takes no record twice, however often it arrives', () => {
 		const room = createRoom();
 		room.receive(1, hello());
-		const records = [0, 1, 2].map((t) => toWire(record(t, { presses: ['hold'] })));
+		const records = [0, 1, 2].map((t) => toWire(record(t, { presses: ['transformUp'] })));
 		room.receive(1, { kind: 'input', records, pose: null });
 		room.receive(1, { kind: 'input', records, pose: null });
 		expect(room.queued(1)).toBe(3);

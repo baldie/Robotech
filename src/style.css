@@ -825,16 +825,6 @@ body[data-usekey='old'] #drop {
 	}
 }
 
-/* The ride's dip to black (#465): main.ts sets its opacity. */
-#lift-fade {
-	position: fixed;
-	inset: 0;
-	background: #000;
-	opacity: 0;
-	pointer-events: none;
-	z-index: 1;
-}
-
 /* The biome card (#1756): black over everything but the menu until the biome
    is ready; its type and colours are the theme's. */
 #biome-card {
@@ -901,7 +891,6 @@ body[data-scene='raid']
 		#scene,
 		#letterbox,
 		#settings,
-		#lift-fade,
 		#cut,
 		#door-flash,
 		#impact-frame,
@@ -916,7 +905,6 @@ body[data-scene='raid']
 		#scene,
 		#letterbox,
 		#settings,
-		#lift-fade,
 		#cut,
 		#door-flash,
 		#impact-frame,

@@ -24,7 +24,7 @@ export function record(
 		tick,
 		presses: over.presses ?? [],
 		stick: { intent: over.intent ?? HANDS, foot: over.foot ?? null },
-		held: { fire: over.fire ?? false, exitHeld: false, look: 0, aim: null }
+		held: { fire: over.fire ?? false, transformDown: false, exitDown: false, look: 0, aim: null }
 	};
 }
 

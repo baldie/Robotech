@@ -53,7 +53,7 @@ function recordOf(intent: InputIntent, foot: FootIntent | null = null, tick = 0)
 		tick,
 		presses: [],
 		stick: { intent, foot },
-		held: { fire: false, exitHeld: false, look: 0, aim: null }
+		held: { fire: false, transformDown: false, exitDown: false, look: 0, aim: null }
 	};
 }
 
@@ -103,7 +103,13 @@ describe('handsOnly (#1977): the same clamps the relay room makes', () => {
 				},
 				foot
 			),
-			held: { fire: true, exitHeld: false, look: 40, aim: { point: { x: 99, y: -99 } } as never }
+			held: {
+				fire: true,
+				transformDown: false,
+				exitDown: false,
+				look: 40,
+				aim: { point: { x: 99, y: -99 } } as never
+			}
 		};
 		const out = handsOnly(record);
 		expect(out.stick?.intent).toEqual({

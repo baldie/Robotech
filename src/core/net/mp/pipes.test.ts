@@ -59,7 +59,7 @@ const FAST_FRAMES = 30;
 const FAST_EACH = 10;
 const FAST_PRESSED = new Map<number, Press>([
 	[5, 'launch'],
-	[150, 'hold'],
+	[150, 'transformUp'],
 	[151, 'battloid'],
 	[293, 'drop']
 ]);

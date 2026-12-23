@@ -41,21 +41,16 @@ import { liftChimes, type LiftChime } from '../../core/audio/liftChime';
 import { createShutterView } from './shutterView';
 import {
 	carStop,
-	createLiftRide,
 	floorAt,
 	liftFor,
 	LIFTS,
 	toDoors,
+	travelling as carMoving,
 	type Lift,
-	type LiftWarp
+	type LiftTrip
 } from '../../core/city/lifts';
-import {
-	POSE_JUMP,
-	heightAt,
-	lookFrom,
-	STAND_STILL,
-	type FootIntent
-} from '../../core/onfoot/pilot';
+import { POSE_JUMP, heightAt, lookFrom } from '../../core/onfoot/pilot';
+import { aimedStop } from '../../core/onfoot/lift';
 import {
 	BODY_FADE,
 	bodyFade,
@@ -69,7 +64,7 @@ import { createLiftView } from './liftView';
 import { createLiftCarView } from './liftCarView';
 import { CAR_GROUP, WORLD_GROUP } from '../groups';
 import { createLiftButtonsView } from './liftButtonsView';
-import { aimedButton, buttonPanel } from '../../core/city/liftButtons';
+import { buttonPanel } from '../../core/city/liftButtons';
 import { DOOR_CUTS } from './index';
 import { createInsideViews } from './insideViews';
 import type { AllInsides } from './allInsides';
@@ -122,12 +117,6 @@ export interface FootStageOptions {
 	readonly shutters?: boolean;
 	/** Lifts in the tall buildings (#465): `?elevators=off` is false. */
 	readonly lifts?: boolean;
-	/**
-	 * The lift in real time (#634): the pilot hidden in the car, the camera at
-	 * their eyes, the car riding the shaft. `?liftride=off` is false: #465's
-	 * dip to black, the camera over the shoulder.
-	 */
-	readonly liftRide?: boolean;
 	/** The pilot leans in from the hips walking and running (#659): `?pilotlean=off` is false, upright. */
 	readonly pilotLean?: boolean;
 	/** The pilot breathes standing still (#1001): `?breath=off` is false, none. */
@@ -166,11 +155,6 @@ export interface FootStageOptions {
 	readonly pilot?: PilotModel;
 	/** The player's colour on the pilot's helmet stripe (#1578): red by default. */
 	readonly livery?: Livery;
-	/**
-	 * The use press presses the suit's radar button (#1158, core/onfoot/suitRadar)
-	 * when no lift's button takes it: `?radarzoom=off` is false, the press as #577 left it.
-	 */
-	readonly radarZoom?: boolean;
 }
 
 export interface FootStage {
@@ -210,8 +194,6 @@ export interface FootStage {
 	readonly press: number;
 	/** What the box over the lift's doors shows (#571): the floor the car is at, or '' with none drawn. */
 	readonly indicator: string;
-	/** 0 clear .. 1 black: the screen's dip at a ride's end (#465, `?liftride=off`). */
-	readonly fade: number;
 	/** The pilot is in a lift car, hidden, the camera at their eyes (#634): for a headless check. */
 	readonly aboard: boolean;
 	/**
@@ -255,13 +237,10 @@ export interface FootStage {
 	/** The car's floor as it rides its shaft (#634), or null: for a headless check. */
 	readonly riding: number | null;
 	/**
-	 * The pilot's intent this step, through the lift (#465): a use press with
-	 * the reticle on another floor's button rides there (#577); standing on the
-	 * car's floor while it rides, only looking round (#634), or with
-	 * `?liftride=off` standing still and once, under the black, the move to
-	 * the new floor.
+	 * The pilot's ride in a lift (#634, core/run `Run.lift`), or null: the doors
+	 * shut, the car drawn under their feet, from the next frame.
 	 */
-	intent(intent: FootIntent): FootIntent;
+	ride(trip: LiftTrip | null): void;
 	dispose(): void;
 }
 
@@ -277,7 +256,6 @@ export function createFootStage(
 		stream = true,
 		shutters = true,
 		lifts = true,
-		liftRide = true,
 		pilotLean = true,
 		breath: breathing = true,
 		pilotShadow = true,
@@ -289,8 +267,7 @@ export function createFootStage(
 		open = null,
 		lights = null,
 		pilot: pilotModel = 'trellis',
-		livery = 'red',
-		radarZoom = true
+		livery = 'red'
 	}: FootStageOptions = {}
 ): FootStage {
 	// Made with the stage, so the model is in by the time the pilot gets out (#421).
@@ -355,9 +332,10 @@ export function createFootStage(
 	const liftDoors = lifts ? createShutters({ open: LIFTS.open, close: LIFTS.close }) : null;
 	const liftLeaves = lifts ? createShutterView(scene, LIFTS.slots, 'Lift doors') : null;
 	const liftView = lifts ? createLiftView(scene, LIFTS.slots) : null;
-	const ride = createLiftRide({ moving: liftRide });
 	// The car riding its shaft (#634), and the pilot's feet on its floor while it does.
-	const carView = lifts && liftRide ? createLiftCarView(scene, look) : null;
+	const carView = lifts ? createLiftCarView(scene, look) : null;
+	/** The pilot's ride as the run has it (#2430), and their feet's height on the car's floor as drawn. */
+	let trip: LiftTrip | null = null;
 	let rideY: number | null = null;
 	/** 0 over the shoulder .. 1 at the pilot's eyes, in a car (#634). */
 	let swing = 0;
@@ -367,15 +345,11 @@ export function createFootStage(
 	let shown: number | null = null;
 	let aboard = false;
 	const liftOf = new Map<number, Lift | null>();
-	let riding: Lift | null = null;
 	/** The car the pilot stands in, stopped, and the button aimed at (#571, #577). */
 	let car: { lift: Lift; at: number } | null = null;
 	let aimed = -1;
 	const buttonsView = lifts ? createLiftButtonsView(scene) : null;
-	let fade = 0;
 	let indicator = '';
-	let warp: LiftWarp | null = null;
-	let warped = false;
 	/** A building's lift, once its inside is held: never builds one. */
 	function lift(id: number): Lift | null {
 		if (!liftDoors || id < 0) return null;
@@ -436,14 +410,10 @@ export function createFootStage(
 		farDoors?.near(new Set());
 		sounds = [];
 		chimes = [];
-		ride.reset();
-		riding = null;
+		trip = null;
 		car = null;
 		aimed = -1;
 		buttonsView?.frame(null, null);
-		fade = 0;
-		warp = null;
-		warped = false;
 		liftDoors?.reset();
 		liftLeaves?.frame([]);
 		liftView?.frame([], '');
@@ -452,42 +422,6 @@ export function createFootStage(
 		const cam = scene.activeCamera;
 		if (cam && near !== null) cam.minZ = near;
 		near = null;
-	}
-
-	/** The use press went to a lift's button this step (#577), not the suit's radar's (#1158). */
-	let took = false;
-	/** The pilot's intent this step through the lift (#465): see FootStage `intent`. */
-	function liftIntent(intent: FootIntent): FootIntent {
-		took = false;
-		/** Standing in the moving car (#634): on its floor, looking round, going nowhere. */
-		const held = (y: number): FootIntent => ({
-			...STAND_STILL,
-			turn: intent.turn,
-			tilt: intent.tilt,
-			ride: y
-		});
-		// A press on a button (#577): ride to its floor. Not the car's own.
-		if (intent.use && car && aimed >= 0 && ride.go(car.lift, car.at, aimed)) {
-			riding = car.lift;
-			took = true;
-			if (liftRide) rideY = car.lift.stops[car.at]!.y;
-			car = null;
-			aimed = -1;
-			return rideY !== null ? held(rideY) : STAND_STILL;
-		}
-		// The ride's last step lands the pilot on the floor picked, then lets go.
-		if (rideY !== null) {
-			const y = rideY;
-			if (!ride.riding) rideY = null;
-			return held(y);
-		}
-		if (warp) {
-			const to = warp;
-			warp = null;
-			warped = true;
-			return { ...STAND_STILL, warp: to };
-		}
-		return ride.riding ? STAND_STILL : intent;
 	}
 
 	return {
@@ -518,9 +452,6 @@ export function createFootStage(
 		get breathing() {
 			return breathing && guardT === 0 ? breath.idle : 0;
 		},
-		get fade() {
-			return fade;
-		},
 		get indicator() {
 			return indicator;
 		},
@@ -532,6 +463,9 @@ export function createFootStage(
 		},
 		tram(on) {
 			inTram = on;
+		},
+		ride(now) {
+			trip = lifts ? now : null;
 		},
 		drive(seat) {
 			inCar = !!seat;
@@ -558,14 +492,6 @@ export function createFootStage(
 		get grip() {
 			return pilotView?.grip() ?? null;
 		},
-		intent(intent) {
-			// The suit's radar button (#1158) rides every intent the lift hands on, held
-			// or not, so its press edge is the input's; a lift's button press is not its.
-			const radar = radarZoom && !!intent.radar;
-			const next = liftIntent(intent);
-			if (!radar && !next.radar) return next;
-			return { ...next, radar, ...(took ? { taken: true } : {}) };
-		},
 		frame(pilot, dtMs) {
 			if (!pilot) {
 				// In the machine a doll's burst is not drawn (#2425): the hand's take has its word.
@@ -582,12 +508,9 @@ export function createFootStage(
 				shadow: pilotShadow,
 				livery
 			});
-			// The ride (#465), stepped first: riding its shaft (#634), the car carries the pilot.
-			const r = liftDoors ? ride.step(dtMs) : null;
-			if (r && r.car !== null) rideY = r.car;
-			const body: Pilot =
-				rideY !== null ? { ...pilot, position: { ...pilot.position, y: rideY } } : pilot;
-			const { x, y, z } = body.position;
+			const { x, y, z } = pilot.position;
+			// Riding (#634), the car is under the pilot's feet: the step carries both (#2430).
+			rideY = trip ? y : null;
 			air = approach(air, pilot.grounded ? 0 : 1, dtMs, AIR_EASE);
 			// Riding a car (#634), its floor is under the feet.
 			floor = floorUnder(floor, y, pilot.grounded || rideY !== null);
@@ -615,7 +538,7 @@ export function createFootStage(
 				reserve;
 			let door: { id: number; door: StreetDoor } | null;
 			// The office floor drawn is the one the head is on (#1862), never the camera's.
-			views.stand(lookFrom(body, tuning).head.y);
+			views.stand(lookFrom(pilot, tuning).head.y);
 			const t0 = performance.now();
 			if (all) {
 				// Every building inside (#629): the one the pilot is at furnished, the rest drawn whole round it.
@@ -683,28 +606,24 @@ export function createFootStage(
 			car = null;
 			let travelling = false;
 			aboard = false;
-			if (liftDoors && liftLeaves && liftView && r) {
-				fade = r.fade;
-				if (r.warp) warp = r.warp;
-				const here = ride.riding ? riding : lift(building);
-				if (!ride.riding) riding = null;
+			if (liftDoors && liftLeaves && liftView) {
+				const here = lift(trip ? trip.building : building);
 				const near: ShutterNear[] = [];
-				here?.stops.forEach((s, i) => {
+				here?.stops.forEach((s) => {
 					const dy = Math.abs(s.y - y);
 					const d = toDoors(s, x, z);
 					if (dy > SHUTTERS.height || d > LOBBIES.close) return;
-					const key = shutterKey(s.door);
-					near.push({ key, door: s.door, d, dy, cut: true, shut: i === r.shut || r.held });
+					near.push({ key: shutterKey(s.door), door: s.door, d, dy, cut: true, shut: !!trip });
 				});
 				const step = liftDoors.step(near, dtMs, LIFTS.slots);
 				// Between floors (#634): the car on its own, its doors shut, drawn over the slabs it passes.
-				travelling = r.phase === 'travel' && r.car !== null && !!here && !!carView;
+				travelling = !!trip && carMoving(trip) && !!here;
 				const drawn =
-					travelling && here
+					travelling && here && trip
 						? [
 								{
 									key: 'car',
-									door: { ...here.stops[r.shut]!.door, y0: y, y1: y + LIFTS.height },
+									door: { ...here.stops[trip.from]!.door, y0: y, y1: y + LIFTS.height },
 									open: 0,
 									alpha: 1
 								}
@@ -712,29 +631,29 @@ export function createFootStage(
 						: step.drawn;
 				liftLeaves.frame(drawn);
 				// The box over the doors (#571): the floor the car is at, counting as it travels.
-				const floor = !here ? -1 : ride.riding ? r.floor : floorAt(here, y);
+				const floor = here ? floorAt(here, y) : -1;
 				indicator = drawn.length ? (here?.stops[floor]?.label ?? '') : '';
 				liftView.frame(drawn, indicator);
 				sounds = doors ? [...sounds, ...step.sounds] : step.sounds;
 				// Its doors opening on the pilot's floor (#867): called, or the car arrived where it was sent.
 				chimes = liftChimes(step.sounds);
 				// In the car, stopped (#571): the buttons take the reticle.
-				const at = here && !ride.riding ? carStop(here, x, y, z) : -1;
+				const at = here && !trip ? carStop(here, x, y, z) : -1;
 				car = here && at >= 0 ? { lift: here, at } : null;
 				liftHere = drawn.length && here && floor >= 0 ? { lift: here, floor } : null;
 				// Aboard (#634): in the car, stopped or riding.
-				aboard = liftRide && !!here && (at >= 0 || rideY !== null);
+				aboard = !!here && (at >= 0 || rideY !== null);
 				const group = travelling ? CAR_GROUP : WORLD_GROUP;
 				liftLeaves.group(group);
 				liftView.group(group);
 				buttonsView?.group(group);
 				carView?.frame(
-					travelling && here
+					travelling && here && trip
 						? {
 								lift: here,
-								from: r.shut,
+								from: trip.from,
 								y,
-								plan: world.interiors.peek(here.id)?.floors[r.shut]?.plan ?? 'open'
+								plan: world.interiors.peek(here.id)?.floors[trip.from]?.plan ?? 'open'
 							}
 						: null
 				);
@@ -744,7 +663,7 @@ export function createFootStage(
 			// Aboard, the model is put away and the camera swings in to the eyes (#634).
 			swing = Math.max(0, Math.min(1, swing + ((aboard ? 1 : -1) * dtMs) / 1000 / CAR_SWING));
 			bounds =
-				swing >= 0.5 ? null : pilotBounds(body.position, heightAt(pilot.crouch ?? 0, tuning));
+				swing >= 0.5 ? null : pilotBounds(pilot.position, heightAt(pilot.crouch ?? 0, tuning));
 			pilotView.show(
 				carSeat
 					? seatedPose(x, y, z, pilot.facing, carSeat)
@@ -783,27 +702,22 @@ export function createFootStage(
 			}
 			const met = open?.(world, { x, y, z }) ?? world;
 			const boxes = [...met.near(x, z, 4, y - 2, y + 5), ...leaves, ...moverBoxes];
-			// A ride's move (#465) is a cut: the camera starts again behind the pilot.
-			if (warped) camera = null;
-			warped = false;
 			// Riding (#634), the eye keeps to the car's floor at once, never eased behind it.
 			// In a car (#810), the chase seat behind it: its own boom, its own walls.
 			if (inCar) {
 				const near = [...world.near(x, z, 10, y - 2, y + 6), ...moverBoxes];
-				camera = driveCamera(body, camera, dtMs, near);
+				camera = driveCamera(pilot, camera, dtMs, near);
 				bounds = null;
-			} else camera = footCamera(body, rideY !== null ? null : camera, dtMs, tuning, boxes);
+			} else camera = footCamera(pilot, rideY !== null ? null : camera, dtMs, tuning, boxes);
 			const k = swing * swing * (3 - 2 * swing);
-			const view = k > 0 ? blendViews(camera, carCamera(body, tuning), k) : camera;
+			const view = k > 0 ? blendViews(camera, carCamera(pilot, tuning), k) : camera;
 			// The buttons on the car's wall (#577), on the floor the car is at, and the one the reticle is on.
 			if (buttonsView) {
 				const panel = liftHere
 					? buttonPanel(liftHere.lift, liftHere.floor, travelling ? y : undefined)
 					: null;
-				const { eye, target } = view;
-				const dir = { x: target.x - eye.x, y: target.y - eye.y, z: target.z - eye.z };
-				aimed = panel && car ? aimedButton(panel, eye, dir) : -1;
-				if (aimed === car?.at) aimed = -1;
+				// The very button the step's use press takes (#2430).
+				aimed = car ? aimedStop(car.lift, car.at, pilot, tuning) : -1;
 				buttonsView.frame(
 					panel,
 					panel && liftHere
@@ -811,7 +725,7 @@ export function createFootStage(
 								labels: liftHere.lift.stops.map((s) => s.label),
 								here: liftHere.floor,
 								aimed,
-								moving: ride.riding
+								moving: !!trip
 							}
 						: null
 				);

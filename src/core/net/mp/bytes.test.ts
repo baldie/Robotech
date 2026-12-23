@@ -42,7 +42,7 @@ const still = (tick: number): WireRecord => ({
 	tick,
 	presses: [],
 	stick: null,
-	held: { fire: false, exitHeld: false, look: 0, aim: null }
+	held: { fire: false, transformDown: false, exitDown: false, look: 0, aim: null }
 });
 
 describe('the room stays inside its byte budgets (#1559, spec section 11 rule 6)', () => {

@@ -26,8 +26,9 @@ const NO_STICK: InputIntent = { pitch: 0, yaw: 0, roll: 0, throttle: 0.5, boost:
 
 /**
  * One tick of the player, read from the devices. `aim` first and the stick
- * before the presses, as `stepRun` reads them: the stick's sample advances the
- * device's tap and hold timers, which can raise a press this same tick.
+ * before the presses, as `stepRun` reads them. Two buttons tap and hold: the
+ * record says that they are down and that they were let go, and the run times
+ * them (#2430, core/input/tapHold).
  */
 export function sampleInput(source: RunInput, tick: number, reads: Reads): InputRecord {
 	const aim = source.aim?.() ?? null;
@@ -38,12 +39,13 @@ export function sampleInput(source: RunInput, tick: number, reads: Reads): Input
 	};
 	press('exit', source.exit);
 	const foot = reads.stick ? (source.foot?.() ?? null) : null;
-	const exitHeld = source.exitHeld?.() ?? false;
+	const exitDown = source.exitDown?.() ?? false;
 	press('drop', source.drop);
-	press('exitTap', source.exitTap);
+	press('exitUp', source.exitUp);
 	const fire = source.fire?.() ?? false;
 	press('transform', source.transform);
-	press('hold', source.hold);
+	const transformDown = source.transformDown?.() ?? false;
+	press('transformUp', source.transformUp);
 	press('battloid', source.battloid);
 	press('missile', source.missile);
 	const look = source.look?.() ?? 0;
@@ -57,7 +59,7 @@ export function sampleInput(source: RunInput, tick: number, reads: Reads): Input
 		tick,
 		presses: PRESSES.filter((p) => pressed.has(p)),
 		stick: intent ? { intent, foot } : null,
-		held: { fire, exitHeld, look, aim }
+		held: { fire, transformDown, exitDown, look, aim }
 	};
 }
 
@@ -114,16 +116,17 @@ export function replayInput(from: Latch, record: InputRecord): RunInput {
 		launch: take('launch'),
 		intent: () => stick?.intent ?? NO_STICK,
 		transform: take('transform'),
-		hold: take('hold'),
+		transformDown: () => held.transformDown,
+		transformUp: take('transformUp'),
 		battloid: take('battloid'),
 		fire: () => held.fire,
 		aim: () => held.aim,
 		look: () => held.look,
 		missile: take('missile'),
 		exit: take('exit'),
-		exitHeld: () => held.exitHeld,
+		exitDown: () => held.exitDown,
 		drop: take('drop'),
-		exitTap: take('exitTap'),
+		exitUp: take('exitUp'),
 		skip: take('skip'),
 		buy: (item) => from.pending.delete(BUY_PRESS[item]),
 		ready: take('ready'),
