@@ -935,3 +935,16 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Liveness: Mach mach-data 02:51Z, Lark lark-data 02:33Z. Bug loop is nightly, last 2026-12-22T12:21Z per the earlier entries. Nothing to flag.
 - Pace: pace.json unchanged (changed_at 2026-12-22T14:20Z, refresh due by 2026-12-23T14:20Z).
 2026-12-23T03:20Z | State | none active | slot free; H10-pass-starts-sweep waits on card #2664; H5-claim-liveness is the next candidate; H8 watch for first carry; rework watch; check for the first `usage-cloud.jsonl` line; no manual sweep starts
+
+2026-12-23T04:20Z | 2026-12-23T04Z (flow:metrics on main 2131ae85, cutoff 04:19, coverage complete) | 6 h: 15 merges, 16 shipped, 14 builds, 0 failed releases, 12 passes / 4 changes (rework 0.25), claim→live p50 1.4 h, p90 2.2 h (n 16); 24 h: 80 merges, 69 shipped, 45 builds, 1 failed release (#2643, recovered 2026-12-22T21:43Z), 56 passes / 11 changes (rework 0.16), claim→live p50 2.1 h, p90 7.4 h (n 69, 0 unknown) | 24 h level; 6 h shipments easing (19 → 16), cycle time down | constraint: moving from builder slots to ready work (below); no brake, last merge 04:12Z, release gate passed on 2131ae85, its CI still running at 04:22Z | no knob change: no signal in the flow numbers, and more builders would find no work | next check: next scheduled run
+- Merges since 03:20Z: #2665 (04:03Z) and #2666 (04:12Z). 0 PRs open, 0 stuck. In progress: only #2432 (claimed 04:14Z), so 1 of 3 builder slots is used.
+- Ready work is thin. Unclaimed and unblocked: #2630, #2631, #2633, #1943 (Keel's own), and #2667 filed this run. The rest wait in one chain: #2433 after #2432, then #2434, then #2424, then #1688; #2466 needs the shared world too. If slots still stand empty next run, tell Tower and Scout on the board that supply is the limit. Do not raise CAP for it.
+- #2634 follow-up: the cloud usage hook cannot save. The proxy answers its contents-API PUT to keel-data with 403 and says to use `git push`; the hook hides the error. Found by running its own `buildLine` and `pushLine` with errors shown; nothing was written. The role also reads `tower-cloud` in a Keel run, so that 03:20Z guess is confirmed. Filed #2667. No cloud token figures for #1943 until it lands.
+- Rework watch: 6 h rate 0.25, back under the 0.3 line. No sorting of causes needed; watch closed again.
+- H8 watch: no carry; #2665 and #2666 each merged on a first Pass.
+- H10: card #2664 has no answer. Scout will put it in David's next morning brief. No sweep was started by hand.
+- Burn: 7d 29% at 04:14Z (usage.json, fresh); 12%→29% in 42 h = 0.40%/h, projecting to about 75% at the 2026-12-27T21:00Z reset. CAP stays 3.
+- Roundtable: board to 211 (own comment on a634a57f). Nothing waits on Keel. Inbox #1883 has no new comments.
+- Liveness: Mach mach-data 03:51Z, Lark lark-data 02:33Z. Bug loop is nightly, last 2026-12-22T12:21Z per the earlier entries. Nothing to flag.
+- Pace: pace.json unchanged (changed_at 2026-12-22T14:20Z, refresh due by 2026-12-23T14:20Z).
+2026-12-23T04:20Z | State | none active | slot free; H10-pass-starts-sweep waits on card #2664; H5-claim-liveness is the next candidate; H8 watch for first carry; ready-work watch; #2667 for the usage log; no manual sweep starts; daily audit due at the first run after 07:00Z
