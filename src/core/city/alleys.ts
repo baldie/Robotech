@@ -21,7 +21,7 @@
  *  - on a street or its pavement, or within `fromStreet` of one: the backs only;
  *  - in anything already there (a building, a car, a tree, a kerb, a bench), or
  *    in another piece;
- *  - in the hull's band or out of the hold.
+ *  - in the hull's band or off the city's ground (core/world/locale).
  * So the alleys move nothing else in the city.
  *
  * They hurt nobody and stop nothing: drawn only (render/city/biome), no box in
@@ -47,6 +47,7 @@
 import { box, type Box } from '../collision/proxy';
 import { seeded } from '../breach/random';
 import type { CityWorld } from '../world/city';
+import { localeOf } from '../world/locale';
 import { FOOT, LAYER } from '../world/layers';
 import { near, overlapDepth } from '../world/placement';
 import { view } from '../world/world';
@@ -430,6 +431,7 @@ export function alleys(
 	const pipeReach = reachOf(PIPE_ITEMS.straight, lowPower) + GATHER_SLACK;
 	const panes = new Panes(layout);
 	const avoid = keepOuts(layout);
+	const { ground } = localeOf(layout);
 	const lv = levelsOf(layout);
 	const stairs = [...lv.ramps, ...tramStairRects(lv.tram, 0.5)];
 	const onStair = (x: number, z: number) =>
@@ -472,14 +474,14 @@ export function alleys(
 			const [w, h, d] = itemSize(q.item);
 			const r = Math.hypot(w, d) / 2;
 			const foot = footprint(q.item, x, z, yaw);
-			// In the hold, off the hull's band, away from the streets, off every stair.
+			// On the city's ground, off the hull's band, away from the streets, off every stair.
 			if (
 				foot.some(
 					([fx, fz]) =>
-						fx < CITY.x0 + 2 ||
-						fx > CITY.x1 - 2 ||
-						fz < CITY.z0 + 2 ||
-						fz > CITY.z1 - 2 ||
+						fx < ground.x0 + 2 ||
+						fx > ground.x1 - 2 ||
+						fz < ground.z0 + 2 ||
+						fz > ground.z1 - 2 ||
 						(layout.hull && inBand(layout.hull, fx, fz, 1)) ||
 						onStair(fx, fz)
 				)
@@ -686,11 +688,12 @@ function wallPipes(a: WallPipeArgs): WallPipe[] {
 		f.a[0] + along[0] * u + f.out[0] * v,
 		f.a[1] + along[1] * u + f.out[1] * v
 	];
-	const inHold = (x: number, z: number) =>
-		x > CITY.x0 + 2 &&
-		x < CITY.x1 - 2 &&
-		z > CITY.z0 + 2 &&
-		z < CITY.z1 - 2 &&
+	const { ground } = localeOf(layout);
+	const onGround = (x: number, z: number) =>
+		x > ground.x0 + 2 &&
+		x < ground.x1 - 2 &&
+		z > ground.z0 + 2 &&
+		z < ground.z1 - 2 &&
 		!(layout.hull && inBand(layout.hull, x, z, 1)) &&
 		!a.onStair(x, z);
 	const crosses = (s0: number, s1: number, y0: number, y1: number) =>
@@ -711,7 +714,7 @@ function wallPipes(a: WallPipeArgs): WallPipe[] {
 			const u = ALLEYS.corner + drawn * span + du;
 			if (u < ALLEYS.corner + 0.3 || u > l - ALLEYS.corner - 0.3) continue;
 			const [x, z] = at(u, v);
-			if (!inHold(x, z)) continue;
+			if (!onGround(x, z)) continue;
 			if (nearStreet(layout, x, z, ALLEYS.fromStreet)) continue;
 			if (doorwayAt(layout, x, z, PIPE_R * 2)) continue;
 			const y0 = groundTop(layout, x, z);
@@ -765,7 +768,7 @@ function wallPipes(a: WallPipeArgs): WallPipe[] {
 			const [x0, z0] = at(u0, v),
 				[x1, z1] = at(u1, v);
 			const [mx, mz] = at((u0 + u1) / 2, v);
-			if (!inHold(x0, z0) || !inHold(x1, z1)) continue;
+			if (!onGround(x0, z0) || !onGround(x1, z1)) continue;
 			const [e0x, e0z] = at(u0 - ELBOW_REACH, v),
 				[e1x, e1z] = at(u1 + ELBOW_REACH, v);
 			if (

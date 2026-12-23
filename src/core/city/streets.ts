@@ -9,7 +9,8 @@
 //    28 m or lower. The Japanese Street pack's light, vending machines,
 //    bicycles, scooters, potted plants, post box, phone booth and lanterns.
 //  - `plain`: the rest. The Mega Kit's set.
-import { CITY, SIDEWALK, type Building, type CityLayout, type Street } from './layout';
+import { localeOf } from '../world/locale';
+import { SIDEWALK, type Building, type CityLayout, type Street } from './layout';
 import { locate } from './ways';
 
 export type StreetCharacter = 'downtown' | 'shotengai' | 'plain';
@@ -52,7 +53,11 @@ function distanceTo(s: Street, x: number, z: number): number {
 /** The character of one of the layout's streets. */
 export function streetCharacter(layout: CityLayout, street: Street): StreetCharacter {
 	if (street.median > 0) return 'downtown';
-	const middle = layout.square ?? { x: (CITY.x0 + CITY.x1) / 2, z: (CITY.z0 + CITY.z1) / 2 };
+	const { ground } = localeOf(layout);
+	const middle = layout.square ?? {
+		x: (ground.x0 + ground.x1) / 2,
+		z: (ground.z0 + ground.z1) / 2
+	};
 	if (distanceTo(street, middle.x, middle.z) <= MIDDLE) return 'downtown';
 	if (street.width === SHOTENGAI_WIDTH) {
 		const along = frontage(layout, street);
