@@ -9,7 +9,7 @@ import { Scene } from '@babylonjs/core/scene';
 import { afterEach, describe, expect, it } from 'vitest';
 import { craftStandIns } from './casters';
 import { keepHeadLive, placeUnder, POSE_SETTLE_FRAMES } from './craftPose';
-import { createCraftSnapshot, type CraftSnapshot } from './craftSnapshot';
+import { createCraftSnapshot, narrowIndices, type CraftSnapshot } from './craftSnapshot';
 
 const HIDDEN = 0x10000000;
 
@@ -216,5 +216,37 @@ describe('createCraftSnapshot', () => {
 		b.sideOrientation = 0;
 		const snap = createCraftSnapshot(scene, pivot, root, [a, b]);
 		expect(snap.meshes[0]!.sideOrientation).toBe(0);
+	});
+
+	it('keeps the shaders of a retired snapshot, and nothing else of it, until it is disposed (#2703)', () => {
+		const { engine, scene, pivot, root, a, b, settle } = rig();
+		dispose = () => engine.dispose();
+		const snap = ready(createCraftSnapshot(scene, pivot, root, [a, b]));
+		expect(snap.stood).toBe(false);
+		settle(POSE_SETTLE_FRAMES + 1);
+		expect(snap.stood).toBe(true);
+		const mesh = snap.meshes[0]!;
+		snap.retire();
+		expect(a.layerMask).not.toBe(HIDDEN);
+		expect(craftStandIns(scene).size).toBe(0);
+		expect(mesh.geometry).toBeNull();
+		expect(scene.meshes).not.toContain(mesh);
+		// Babylon keeps a compiled shader on the sub-mesh that drew with it.
+		expect(mesh.isDisposed()).toBe(false);
+		expect(mesh.subMeshes).toHaveLength(1);
+		snap.dispose();
+		expect(mesh.isDisposed()).toBe(true);
+	});
+
+	it('stores 32-bit indices in 16 bits, the same triangles (#2703)', () => {
+		const { engine, a } = rig();
+		dispose = () => engine.dispose();
+		const wide = Uint32Array.from(a.getIndices()!);
+		a.setIndices(wide, a.getTotalVertices());
+		narrowIndices([a]);
+		expect(a.getIndices()).toBeInstanceOf(Uint16Array);
+		expect([...a.getIndices()!]).toEqual([...wide]);
+		expect(a.subMeshes).toHaveLength(1);
+		expect(a.subMeshes[0]!.indexCount).toBe(wide.length);
 	});
 });

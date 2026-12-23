@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { defaultGrazeTuning } from '../collision/graze';
+import { dressCity } from './dressing';
 import { groundSlabs } from './ground';
 import { isTreeItem } from './kits';
-import { citySim } from './simCity';
+import { cityLayout } from './simCity';
 
 /**
  * The boulevard's median trees stand in its planter (#1715): none grows out of
@@ -12,10 +12,12 @@ import { citySim } from './simCity';
 describe('the median trees (#1715)', () => {
 	for (const seed of [1, 2, 3, 7, 42]) {
 		it(`stand in the planter, seed ${seed}`, () => {
-			const sim = citySim('', seed, { lowPower: false, graze: defaultGrazeTuning });
-			const planter = groundSlabs(sim.layout).filter((g) => g.kind === 'median' && !g.turned);
-			for (const s of sim.layout.streets.filter((m) => m.median > 0)) {
-				const trees = sim.dressing.filter(
+			// As citySim lays them out, without the world it builds round them (#2713).
+			const layout = cityLayout('', seed);
+			const dressing = dressCity(layout, { lowPower: false });
+			const planter = groundSlabs(layout).filter((g) => g.kind === 'median' && !g.turned);
+			for (const s of layout.streets.filter((m) => m.median > 0)) {
+				const trees = dressing.filter(
 					(p) => isTreeItem(p.item) && p.y < 1 && Math.abs(p.z - s.at) < 0.01
 				);
 				expect(trees.length).toBeGreaterThan(50);

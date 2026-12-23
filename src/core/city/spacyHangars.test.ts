@@ -8,10 +8,9 @@
  * rack and the store are not in it.
  */
 import { describe, expect, it } from 'vitest';
-import { defaultGrazeTuning } from '../collision/graze';
 import { placeAt, placeWorld } from '../place/place';
 import { bunkersOf } from './bunker';
-import { citySim } from './simCity';
+import { cityLayout } from './simCity';
 import { hangarMiss, inSpacyHangar, type SpacyHangar } from './spacyHangar';
 import type { CityLayout, Rect } from './layout';
 
@@ -22,7 +21,7 @@ const layouts = new Map<number, CityLayout>();
 function layoutOf(seed: number): CityLayout {
 	let l = layouts.get(seed);
 	if (!l) {
-		l = citySim(`?cityseed=${seed}`, seed, { lowPower: false, graze: defaultGrazeTuning }).layout;
+		l = cityLayout(`?cityseed=${seed}`, seed);
 		layouts.set(seed, l);
 	}
 	return l;

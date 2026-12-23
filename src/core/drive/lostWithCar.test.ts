@@ -8,6 +8,7 @@ import { stepGuardian } from '../guardian/guardian';
 import { gunAim } from '../guardian/view';
 import * as onFoot from '../onfoot';
 import { applyHit, lostWithCar, stepRun, type Run, type RunInput, type RunStep } from '../run';
+import { citySim } from '../city/simCity';
 import { buildCityRules } from '../net/cityRules';
 import { cityRulesData, type GuardianCode } from '../net';
 import { startRun } from '../net/start';
@@ -18,8 +19,10 @@ import { carsWorld, stepDrive, withMoved, type CarSeat, type Drive, type MovedCa
 import { nearCars, shoveCars } from './impact';
 
 const code: GuardianCode = { core: { stepGuardian }, view: { gunAim }, foot: onFoot };
-const city = (query: string) =>
-	buildCityRules(cityRulesData(query, { seed: 5, lowPower: false, arrival: true }), code);
+const dataOf = (query: string) => cityRulesData(query, { seed: 5, lowPower: false, arrival: true });
+// One city for both sets of rules: `?death=off` lays nothing out differently (#2713).
+const sim = citySim('?cityseed=5', 5, { lowPower: false, graze: dataOf('?cityseed=5').graze });
+const city = (query: string) => buildCityRules(dataOf(query), code, { sim });
 // Death's rules on, as they ship (#619).
 const rules = city('?cityseed=5');
 const kit = rules.drive!;
