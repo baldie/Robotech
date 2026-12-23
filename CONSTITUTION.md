@@ -60,8 +60,7 @@ only when the call is **expensive to undo**, which means it:
   screen, the first moments of play.
 
 For those, do the work up to the decision, label the card `blocking`, and work
-on something else while it waits. At 3 unanswered guesses in one taste
-category, stop guessing in it.
+on something else while it waits.
 
 Surface a decision as a GitHub issue labelled **`decision`**: lettered options,
 a trade-off table, your recommendation. David answers on the issue with a single
@@ -75,6 +74,40 @@ blind. Every delegated decision comes back with what you assumed when you made i
 
 **Stay recoverable.** Work on a branch. Nothing destructive outside a commit.
 Reversibility is what makes the authority above safe to grant.
+
+### New features
+
+**Small features: build them behind a toggle.** If it is easy to undo, build it
+off by default and let David keep or drop it after playing. At 10 toggles
+waiting on him, start no more. A new biome, mode, enemy type or control change
+needs a card first.
+
+**Cards show, not tell.** Every card carries comparison screenshots when they
+are available. At 10 cards waiting on him, file no more unless the card is
+`blocking`.
+
+**Autonomy is earned by area.** When David has kept 9 of the last 10 toggled
+features in a taste category, the crew may build in that category within a
+direction he has approved, without asking. Two drops in a row moves it back.
+David can grant or revoke this at any time. Colour-lighting, silhouettes and
+pacing start earned (#256); materials, ui and audio start at the toggle stage.
+
+**By role.** Lark's ideas always go to David. Keel and Mach act freely within
+their roles. The "expensive to undo" list above still binds everyone.
+
+**Shortcuts live behind toggles.** Build the quick version so David can try it.
+If he keeps it, clean it up before it becomes standard. If he drops it, delete
+the code. Never take a shortcut in `src/core`.
+
+### When David is quiet
+
+With no contact from David, keep working through the backlog. When no non-bug
+work is left to start, a 14-day timer begins. Tickets Keel and Mach open for
+themselves do not count as backlog. Their work and bug fixes continue while the
+timer runs. Scout tries to reach David on day 7 and again on day 13. On day 14,
+Keel shuts down the factory: no new work of any kind, bugs included. The
+deployed game stays up. Any contact from David cancels the timer, and after a
+shutdown only he restarts the work.
 
 ## 3. What's settled
 
@@ -95,12 +128,14 @@ a constraint, not an aspiration — it vetoes designs.
 then widen it. Scope expands based on how the game feels, never on how the plan
 reads. A system that cannot be played yet is not progress.
 
-**Current appetite:** a few mechs, one complete run, deployed and playable.
-Then decide whether to extend. Hold this line until David moves it. He moved it
-on 2026-12-08 ([#256](https://github.com/baldie/Robotech/issues/256)): "The new
-biome, transformation, on foot travel, weapons are all in scope now." He moved
-it again on 2026-12-15 ([#1527](https://github.com/baldie/Robotech/issues/1527)):
-co-op multiplayer, and an endless wave mode for single player and multiplayer.
+**No finish line.** The game is done when David turns out the lights, and only
+he makes that call. Until then, keep going. Bugs come first, then the oldest
+ticket, whatever biome or mode it belongs to.
+
+**Smooth beats pretty.** Phones and laptops released in the last three years
+hold 60 FPS. Older ones still load and play, with no frame rate promise. A
+heavy feature scales down on weaker devices. If it cannot, it does not ship
+until it holds 60 on every supported device.
 
 **When in doubt, cut** — and record it in `CutList.md`. That list is both the
 post-launch backlog and the evidence of scope discipline.

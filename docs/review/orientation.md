@@ -66,7 +66,7 @@ Only "no Babylon import in `src/core`" is linted. Everything below passes CI whe
 | 15 | A depth offset is set only through `coplanar(material, kind)` | A new flat mesh on a surface with no `coplanar()` call and no new kind in `OVERLAYS`. CI catches a raw `zOffset`; it does not catch an overlay with none |
 | 16 | New audio comes in through `npm run audio:add`; WAV masters are LFS pointers | A `.wav` committed as a raw blob (#886). A clip with no entry in `tools/audio/sfx-loops.ts` |
 | 17 | Ports are pinned | `--port` anywhere |
-| 18 | Taste guesses are logged; expensive ones wait | A look changed in `materials`, `ui` or `audio` with no decision card. A change to the title, first screen, controls, camera or `assets/source/` with no `blocking` card. A `Taste.md` line stating a guess as David's verdict |
+| 18 | Taste guesses are logged; expensive ones wait | A look changed in `materials`, `ui` or `audio` with neither a decision card nor an off-by-default toggle. A change to the title, first screen, controls, camera or `assets/source/` with no `blocking` card. A `Taste.md` line stating a guess as David's verdict |
 | 19 | Cuts are recorded | A feature or ticket item dropped with no `CutList.md` line |
 | 20 | Blast radius | A diff much wider than its ticket: a refactor of `run.ts`, a changed default, a removed mechanic. Say so even if the code is good |
 

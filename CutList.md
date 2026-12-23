@@ -128,7 +128,7 @@ Cuts David has since put back in scope, kept so the line's history stays readabl
 ## Status key
 
 - **No** — settled, do not reopen without a `decision` issue.
-- **Later** — wanted, out of appetite for now. Genuine backlog.
+- **Later** — wanted, but not now. Genuine backlog.
 - **If it earns it** — would need evidence from play, not from planning.
 | 2026-12-14 | The backdrop battle's explosions (`render/battle/explosion.ts`, `effects.ts`, `salvos.ts`) and the arrival's distant flashes (`render/arrival/space.ts`) on the intruder's boom (#1303) | Every other explosion and all smoke moved onto the boom's cel puff (`render/celPuff.ts`). These are kilometres off, animated wholly in their vertex shaders on the battle clock, not booms off a core event: at that range a boom is a few pixels, and putting them on the boom's CPU ring would cost a draw call and a per-frame sort for a look nobody can see. Their flash is already a flat cel shape. | If it earns it |
 | 2026-12-14 | River City's `tower_needle`, `tower_taper` and `tower_round` as landmark towers (#1294) | David's A on #1310 took its recommendation's scope: the twist, the sail and the diagrid, with the town hall. The needle is 275 m, 73.5 m past `MAX_TOP` (it would need scaling to 73%); the taper and the round read as the generator's own rounded towers with slice 5's crowns. Each is one more `TOWER_IDS` entry and its band cuts in `tools/assets/tower-parts.ts`. | If it earns it |
