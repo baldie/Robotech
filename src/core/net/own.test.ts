@@ -33,6 +33,30 @@ describe('the own record two sides compare (#2432)', () => {
 		expect(ownHash(run)).not.toBe('');
 	});
 
+	it('leaves out where a round in flight’s foe stood: the page’s foes run behind (#2722)', () => {
+		const shotAt = (x: number, dx = 0): Run => ({
+			...run,
+			gun: {
+				waitMs: 0,
+				fired: 1,
+				rounds: [
+					{
+						leftMs: 100,
+						onTarget: true,
+						tag: 1,
+						from: { x: 0, y: 10, z: 0 },
+						direction: { x: dx, y: 0, z: 1 },
+						target: { x, y: 10, z: 300 }
+					}
+				]
+			}
+		});
+		expect(ownHash(shotAt(2))).toBe(ownHash(shotAt(0)));
+		expect(near(ownOf(shotAt(2)), ownOf(shotAt(0)))).toBe(true);
+		// Its own line still counts.
+		expect(near(ownOf(shotAt(0, 0.1)), ownOf(shotAt(0)))).toBe(false);
+	});
+
 	it('is near within a tenth of a millimetre, and not past it', () => {
 		expect(near(ownOf(run), ownOf(moved(0.00005)))).toBe(true);
 		expect(near(ownOf(run), ownOf(moved(0.01)))).toBe(false);

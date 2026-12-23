@@ -70,6 +70,23 @@ describe('biomeReady (#1756, #2021)', () => {
 		expect(scene.skipFrustumClipping).toBe(false);
 	});
 
+	it('arms late shaders once everything is in, before the first warm frame (#2756)', async () => {
+		const { scene, drawn } = fakeScene();
+		let drawnAtArm = -1;
+		let answer: boolean | null = null;
+		void biomeReady(scene as ReadyScene, {
+			city: true,
+			precompile: false,
+			arm: () => Promise.resolve(void (drawnAtArm = drawn.length)),
+			capMs: 10_000,
+			target: settledCity()
+		}).then((a) => (answer = a));
+		await flush();
+		await drawUntil(scene, () => answer !== null);
+		expect(drawnAtArm).toBe(1);
+		expect(drawn.indexOf(true)).toBeGreaterThanOrEqual(drawnAtArm);
+	});
+
 	it('waits for the city props before it starts', async () => {
 		const { scene, drawn } = fakeScene();
 		const target: SettledTarget = { [BACKDROP_SETTLED]: true };
