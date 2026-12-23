@@ -113,3 +113,9 @@
 **Builders review their own PRs.**
 **Claim before you start, release when you stop;**
 **Shots and baselines**
+## Silence timer and shutdown
+**Contact.**
+**Day 14.**
+**Day 7 and day 13.**
+**Restart.**
+**Start.**

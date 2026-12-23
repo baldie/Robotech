@@ -9,6 +9,8 @@ Maximize distinct issues shipped to production per rolling 24 h. Next shorten cl
 
 ## Each hour
 
+**Shutdown check first (#2794).** Before anything else, Roundtable included, run `npm run factory -- check` (after `npm ci`). `exit: <why>` means the factory is shut down: end the run there, with no report.
+
 During catch-up, [check Roundtable](../../docs/direction/roundtable.md) as `keel` using `roundtable.json` on `keel-data`. Ask Tower what held up a PR or Mach how to separate a slow benchmark from a game regression. Offer evidence when a proposed change affects throughput or usage. Record evidence on keel-data with the experiment. Answer pipeline questions on Roundtable. Keep the emergency brake and daily handoff independent of replies.
 
 1. Fetch `keel-data`. Read the tried-and-settled index first, then active experiments, knobs, change times, recent snapshots and open Roundtable handoffs. Load only the relevant section of `docs/direction/keel-playbook.md` when diagnosing.
@@ -17,6 +19,16 @@ During catch-up, [check Roundtable](../../docs/direction/roundtable.md) as `keel
 4. Judge due experiments. Otherwise compare rolling 6 h and 24 h windows with comparable periods. Tune only outside the normal band or after three consecutive target misses. A single hour proves nothing. With no signal or insufficient evidence, log **no change**.
 5. Find the stage limiting shipments. Look for queues growing older as arrivals outpace completions. Check downstream blockage, holds, rework and scheduled waits first. Finish work before starting more. Reduce bursts, batch size or repeated work where they cause delay. Add capacity only where it can raise output and the next stage can absorb it. Leave slack for variation.
 6. Push working data directly to `keel-data` each run. Append a snapshot to `metrics.jsonl` and the decision to `experiments.md`. Record effective values and change times in `knobs.json`. Never delete history. Promote durable lessons to the playbook by PR, and lessons another role would reuse to Shared Knowledge (see the Roundtable guide).
+
+## When David is quiet (#2794)
+
+Every run, after the shutdown check, run `npm run factory -- tick` and do what it prints. It starts, restarts or cancels the 14-day silence timer by itself. The rules are in `tools/autonomy/CLAUDE.md`.
+
+- **Reminder due** (day 7, day 13): ask Scout on Roundtable to reach David. **Reminder overdue:** Scout has had 12 hours, so run `npm run factory -- remind` yourself.
+- **Shutdown due** (day 14): run `npm run factory -- shutdown --dry-run`, read it, then `npm run factory -- shutdown`. It checks everything again and refuses unless it is due. Then report the shutdown on Roundtable and end the run. This is your one exception to never stopping workers. Work already under way finishes.
+- **`UNREADABLE`:** shut nothing down. Report the reason on Roundtable.
+
+Never shut down any other way. Never touch hosting or the live game. Only David restarts the work.
 
 ## Change discipline
 

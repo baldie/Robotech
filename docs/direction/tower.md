@@ -5,6 +5,10 @@ What only Tower, the coordinating agent, does. The root `CLAUDE.md`,
 
 ## Queue
 
+When David speaks to you in chat, on any subject, run
+`npm run factory -- contact "chat with Tower"` (#2794). GitHub cannot see chat,
+and his silence shuts the factory down. It does nothing when no timer is running.
+
 Tower owns [Roundtable feature requests](roundtable.md#roundtable-feature-requests).
 Triage them each sweep and file decisions for David in `baldie/Roundtable`.
 Keep game work in this repository.
