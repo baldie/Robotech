@@ -12,7 +12,7 @@ import { type Sight } from './aim';
 import { allFoes, idOf, slotOf } from '../body/foes';
 import { foeBody } from '../foes/bodies';
 import { struckAt } from '../foes/mien';
-import { clipAim, crosses, GUN, gunReady, stepGun, type Aim, type GunTuning } from './gun';
+import { aimAt, clipAim, crosses, GUN, gunReady, stepGun, type Aim, type GunTuning } from './gun';
 import { damageScale, podTicks, refillScale } from '../economy/economy';
 import { DAMAGE, type HitEvent } from '../combat/damage';
 import {
@@ -46,20 +46,28 @@ import {
 /**
  * The foe the gun's line passes through (#1032): of those whose hit sphere
  * it crosses, the nearest along it, so a round aimed at one foe never lands
- * on another it was not pointed at. A building between is the round's own
- * business (core/gun aimAt). An index into foesOf, or null for none.
+ * on another it was not pointed at. With several on the line, the nearest a
+ * round would land on (`lands`, #2720): one a wall hides is refused (core/gun
+ * aimAt, #2108), and does not shield the next. When none would be hit, still
+ * the nearest: the round then meets the wall. An index into foesOf, or null
+ * for none.
  */
-export function pickCrossed(run: Run, origin: Vec3, direction: Vec3, t: GunTuning): number | null {
-	let best: number | null = null;
-	let bestAlong = Infinity;
+export function pickCrossed(
+	run: Run,
+	origin: Vec3,
+	direction: Vec3,
+	t: GunTuning,
+	lands: (at: Vec3) => boolean
+): number | null {
+	const crossed: { readonly i: number; readonly at: Vec3; readonly along: number }[] = [];
 	foesOf(run).forEach((foe, i) => {
 		if (!foe || !crosses(origin, direction, foe.position, t)) return;
-		const along = dot(sub(foe.position, origin), direction);
-		if (along >= bestAlong) return;
-		bestAlong = along;
-		best = i;
+		crossed.push({ i, at: foe.position, along: dot(sub(foe.position, origin), direction) });
 	});
-	return best;
+	if (crossed.length > 1) crossed.sort((a, b) => a.along - b.along);
+	// One alone needs no rays here: the gun itself refuses it if a wall hides it.
+	const hit = crossed.length > 1 ? crossed.find((c) => lands(c.at)) : undefined;
+	return (hit ?? crossed[0])?.i ?? null;
 }
 
 /** The pod has a round's charge, or no meters count it (#442). */
@@ -165,7 +173,7 @@ export function fire(
 	const armed = gunReady(run.mode, !!fighterAim) && flying(run.mission) && capsOf(run).gun;
 	// With the meters (#442) it fires while it has charge.
 	const ready = armed && charged(run, rules);
-	// The foe its line passes through (#1032), nearest first; else, as before, the
+	// The foe its line passes through (#1032), nearest it can hit first (#2720); else, as before, the
 	// foe nearest the gun's line it can see (#447: a wave has several; #971 S2), which
 	// the round then misses unless the aim help (`?aimhelp=on`) finds it. Without waves, the lead.
 	const occluders = occludersOf(rules);
@@ -179,16 +187,19 @@ export function fire(
 	const tuning = gunTuningOf(run, rules);
 	const origin = line?.origin ?? run.craft.position;
 	const direction = line?.direction ?? forwardOf(run.craft);
+	// Through the run's broken windows (#2349): a round flies in one and out another.
+	const windows = gunWindows(run, rules);
+	// Judged by the gun's own rule, muzzle and glass too, so the pick and the round agree.
+	const lands = (target: Vec3): boolean =>
+		!!line && aimAt(line, { occluders, target, windows }, tuning).lands === 'target';
 	const foe = run.lead
-		? ((tuning.aimHelp ? null : pickCrossed(run, origin, direction, tuning)) ??
+		? ((tuning.aimHelp ? null : pickCrossed(run, origin, direction, tuning, lands)) ??
 			pickFoe(run, origin, direction, occluders))
 		: null;
 	const target = foe === null ? null : foesOf(run)[foe]!.position;
 	// Each round carries its foe's id (#1540), never its slot: the slots shift
 	// when a foe goes down, while rounds fired at it are still in the air.
 	const tag = foe === null ? -1 : idOf(foesOf(run)[foe]!, foe);
-	// Through the run's broken windows (#2349): a round flies in one and out another.
-	const windows = gunWindows(run, rules);
 	const shot = stepGun(
 		run.gun,
 		trigger,

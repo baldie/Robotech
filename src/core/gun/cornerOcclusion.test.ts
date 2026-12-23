@@ -23,7 +23,7 @@ import { defaultMissionTuning } from '../mission/sequencer';
 import { createRun, stepRun, type Run, type RunInput, type RunRules } from '../run';
 import type { Vec3 } from '../math';
 import { boxOccluders } from '../world/occlusion';
-import { aimAt, type Shot } from './gun';
+import { aimAt, fighterAim, type Shot } from './gun';
 
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
 const street = box({ x: 0, y: -30, z: 0 }, { x: 5000, y: 30, z: 5000 });
@@ -372,4 +372,73 @@ describe('unclipped camera eye inside a building box cannot skip that building (
 		expect(out.shots.every((s) => s.lands === 'target')).toBe(true);
 		expect(out.events.length).toBeGreaterThan(0);
 	});
+});
+
+describe('a foe half behind a corner does not shield one in the open on the line (#2720)', () => {
+	// Foe A is 150 m out, 4 m off the gun's line (inside its hit sphere), its centre
+	// behind a wall whose edge clears the line by 1 m. Foe B is 300 m out, on the line.
+	// The wall stands on the side away from the gun's muzzle, so the muzzle sees past it.
+	const forms = [
+		{ form: 'guardian', stand: 0, side: -1, foot: defaultGuardianTuning.footHeight },
+		{ form: 'battloid', stand: 1, side: 1, foot: defaultBattloidTuning.footHeight },
+		{ form: 'fighter', stand: 0, side: -1, foot: 40 }
+	] as const;
+
+	const setUp = ({ form, stand, side, foot }: (typeof forms)[number]) => {
+		const craft = poseAt(0, foot, 0);
+		const aim = form === 'fighter' ? fighterAim(craft) : gunAim(craft, stand);
+		const on = (d: number, off = 0): Vec3 => ({
+			x: aim.origin.x + aim.direction.x * d + off,
+			y: aim.origin.y + aim.direction.y * d,
+			z: aim.origin.z + aim.direction.z * d
+		});
+		const wall = box({ x: aim.origin.x + side * 21, y: 50, z: on(100).z }, { x: 20, y: 50, z: 20 });
+		const base = makeRules([wall]);
+		const r: RunRules = { ...base, guardian: { ...base.guardian!, fighterAim } };
+		const a = foeAt(on(150, side * 4));
+		const b = foeAt(on(300));
+		const start = (lead: Lead, escorts: readonly Lead[]): Run => {
+			const run = walkerRun(r, form === 'fighter' ? 'guardian' : form, craft, lead);
+			return {
+				...run,
+				...(form === 'fighter' ? { mode: { ...run.mode!, form, progress: 0 } } : {}),
+				waves: { index: 0, phase: 'fighting', phaseMs: 0, escorts }
+			};
+		};
+		return { r, a, b, start };
+	};
+
+	for (const f of forms) {
+		for (const lead of ['A', 'B'] as const) {
+			it(`${f.form}, ${lead} the lead: every round lands on B, none on A`, () => {
+				const { r, a, b, start } = setUp(f);
+				const run = lead === 'A' ? start(a, [b]) : start(b, [a]);
+				const out = fireSteps(run, r, 60);
+				expect(out.shots).toHaveLength(20);
+				expect(out.shots.map((s) => s.lands)).toEqual(out.shots.map(() => 'target'));
+				const [hidden, open] =
+					lead === 'A'
+						? [out.run.lead!, out.run.waves!.escorts[0]!]
+						: [out.run.waves!.escorts[0]!, out.run.lead!];
+				expect(hidden.health.left).toBe(a.health.left);
+				expect(open.health.left).toBeLessThan(b.health.left);
+			});
+		}
+
+		it(`${f.form}: A alone behind the corner is still refused (#2108)`, () => {
+			const { r, a, start } = setUp(f);
+			const out = fireSteps(start(a, []), r, 60);
+			expect(out.shots).toHaveLength(20);
+			expect(out.shots.some((s) => s.lands === 'target')).toBe(false);
+			expect(out.run.lead!.health.left).toBe(a.health.left);
+		});
+
+		it(`${f.form}: with A out from behind the corner, the nearer foe takes the rounds`, () => {
+			const { r, a, b, start } = setUp(f);
+			const open: RunRules = { ...r, occluders: boxOccluders([street]) };
+			const out = fireSteps(start(b, [a]), open, 60);
+			expect(out.run.waves!.escorts[0]!.health.left).toBeLessThan(a.health.left);
+			expect(out.run.lead!.health.left).toBe(b.health.left);
+		});
+	}
 });
