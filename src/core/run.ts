@@ -406,7 +406,9 @@ import type * as OnFootCode from './onfoot';
 import type * as DriveCode from './drive';
 import type {
 	CarBlew,
+	CarBurst,
 	CarCondition,
+	CarRound,
 	CarSeat,
 	CarStrike,
 	CarStruck,
@@ -1960,8 +1962,9 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const picked = step.over ? step : pickedUp(step, rules);
 	// Everything that hit the street this step has happened: it breaks (#2425).
 	const broken = rules.street ? rules.street.step(run, picked, rules) : picked;
-	// ...and the gun's rounds the panes they reached, now the trees have stopped theirs (#2581).
-	const shot = gunBroken(broken, rules);
+	// ...and the gun's rounds the panes and the moved cars they reached, now the trees have
+	// stopped theirs (#2581, #2723).
+	const shot = gunOnMoved(gunBroken(broken, rules), rules);
 	// ...and the buildings take theirs, the street's blasts with it, and come down (#454).
 	const fallen = rules.ruins ? rules.ruins.step(run, shot, rules) : shot;
 	// ...and last the glass, from all of it (#363).
@@ -2342,23 +2345,18 @@ function flewBy(step: RunStep, rules: RunRules): RunStep {
 
 /**
  * The cars the player moved and left (#810, drive/fire), under this step's
- * fire as a parked car is (#479): the player's rounds from the gun's line and
- * missiles at their share, the dumbfire whole, the foe's rounds and shells.
- * Booked when fired, worn off the car when they land.
+ * fire as a parked car is (#479): the player's missiles at their share, the
+ * dumbfire whole, the foe's rounds and shells; the gun's own rounds are booked
+ * later in the step (`gunOnMoved`). Booked when fired, worn off the car when
+ * they land.
  */
 export function movedStruck(step: RunStep, rules: RunRules): RunStep {
 	const kit = rules.drive;
 	const { run } = step;
 	if (!kit || (!run.cars?.length && !run.carStrikes?.length)) return step;
-	const driving = run.drive?.id ?? null;
-	const rounds: { from: Vec3; to: Vec3; travelMs: number; damage: number }[] = [];
-	const bursts: { at: Vec3; reach: number; damage: number }[] = [];
+	const rounds: CarRound[] = [];
+	const bursts: CarBurst[] = [];
 	const fire = kit.code.CAR_FIRE;
-	const from = step.gun?.from;
-	if (from)
-		for (const shot of step.gun!.shots)
-			if (shot.lands !== 'target')
-				rounds.push({ from, to: shot.to, travelMs: shot.travelMs, damage: VERITECH.round });
 	for (const burst of step.missiles?.bursts ?? [])
 		if (burst.dumb) bursts.push({ at: burst.at, reach: fire.dumbReach, damage: fire.dumbDamage });
 		else if (!burst.onTarget)
@@ -2371,15 +2369,9 @@ export function movedStruck(step: RunStep, rules: RunRules): RunStep {
 		rounds.push({ from: shot.from, to: shot.to, travelMs: shot.travelMs, damage: fire.foeRound });
 	for (const at of step.intruderFire?.blasts ?? [])
 		bursts.push({ at, reach: fire.burstReach, damage: fire.burstDamage });
-	// The car in a Battloid's hands takes fire by the cone ahead (#2356, `carSoaks`), and one in the air none.
-	const carried = run.mode?.carry?.car;
-	const aimable =
-		carried === undefined && !run.hurled?.length
-			? run.cars
-			: run.cars?.filter((c) => c.id !== carried && !run.hurled?.some((h) => h.car === c.id));
-	const booked = kit.code.aimAtCars(kit.cars, aimable, driving, rounds, bursts, run.clock);
+	const booked = aimedAtMoved(run, kit, rounds, bursts);
 	const all = booked.length ? [...(run.carStrikes ?? []), ...booked] : (run.carStrikes ?? []);
-	const landed = kit.code.landStrikes(run.cars, all, run.clock, driving);
+	const landed = kit.code.landStrikes(run.cars, all, run.clock, run.drive?.id ?? null);
 	if (!booked.length && !landed.struck.length) return step;
 	const next: Run = {
 		...run,
@@ -2389,6 +2381,41 @@ export function movedStruck(step: RunStep, rules: RunRules): RunStep {
 	return landed.struck.length
 		? { ...step, run: next, cars: [...(step.cars ?? []), ...landed.struck] }
 		: { ...step, run: next };
+}
+
+/** The strikes `rounds` and `bursts` make on the cars the player moved and left (#810). */
+function aimedAtMoved(
+	run: Run,
+	kit: NonNullable<RunRules['drive']>,
+	rounds: readonly CarRound[],
+	bursts: readonly CarBurst[]
+): CarStrike[] {
+	// The car in a Battloid's hands takes fire by the cone ahead (#2356, `carSoaks`), and one in the air none.
+	const carried = run.mode?.carry?.car;
+	const aimable =
+		carried === undefined && !run.hurled?.length
+			? run.cars
+			: run.cars?.filter((c) => c.id !== carried && !run.hurled?.some((h) => h.car === c.id));
+	return kit.code.aimAtCars(kit.cars, aimable, run.drive?.id ?? null, rounds, bursts, run.clock);
+}
+
+/**
+ * The player's rounds on the cars they moved and left (#810), at their share,
+ * from the gun's line. After the street's step: a round a tree stopped ends
+ * there and never reaches the car behind it (#2723), as a street car's (#480).
+ * Booked here; `movedStruck` lands them on the steps after.
+ */
+export function gunOnMoved(step: RunStep, rules: RunRules): RunStep {
+	const { run, gun } = step;
+	const from = gun?.from;
+	if (!rules.drive || !run.cars?.length || !from) return step;
+	const rounds = gun.shots
+		.filter((shot) => shot.lands !== 'target')
+		.map(({ to, travelMs }) => ({ from, to, travelMs, damage: VERITECH.round }));
+	if (!rounds.length) return step;
+	const booked = aimedAtMoved(run, rules.drive, rounds, []);
+	if (!booked.length) return step;
+	return { ...step, run: { ...run, carStrikes: [...(run.carStrikes ?? []), ...booked] } };
 }
 
 /** First contact (#266): the step the mission went from free flight to contact. */

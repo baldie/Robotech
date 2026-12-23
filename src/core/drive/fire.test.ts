@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as code from '.';
 import { aimAtCars, CAR_FIRE, distanceToCar, landStrikes, type MovedCar, type ParkedCar } from '.';
-import { movedStruck, type Run, type RunRules, type RunStep } from '../run';
+import { gunOnMoved, movedStruck, type Run, type RunRules, type RunStep } from '../run';
 import { VERITECH } from '../combat/damage';
 
 const parked = (id: number, x: number, z: number): ParkedCar => ({
@@ -137,7 +137,7 @@ describe('the run steps fire onto moved cars (#810)', () => {
 			travelMs: 0,
 			lands: 'world' as const
 		}));
-		const out = movedStruck(
+		const fired = gunOnMoved(
 			step(runAt(0), {
 				gun: {
 					shots: [...shots, { to: across(0).to, travelMs: 0, lands: 'target' }],
@@ -147,6 +147,8 @@ describe('the run steps fire onto moved cars (#810)', () => {
 			}),
 			rules
 		);
+		expect(fired.run.carStrikes).toHaveLength(8);
+		const out = movedStruck(step(fired.run), rules);
 		expect(out.run.cars![0]!.health).toBeCloseTo(3 - 8 * VERITECH.round, 9);
 		expect(out.cars).toHaveLength(8);
 	});
