@@ -1,0 +1,150 @@
+import { describe, expect, it } from 'vitest';
+import { DEV_FINGERPRINT, DEV_PARAM, sha256Hex } from '../core/devDevice';
+import { choice, experimentSearch, EXPERIMENTS, toggle } from '../core/experiments';
+import { MP_RELAY_URL } from '../core/net/host';
+import { START_BIOMES } from '../core/startBiome';
+import { GRAPHICS } from '../render/graphics';
+import {
+	ALL_DEFAULT,
+	captureOptions,
+	LINK_SWITCHES,
+	LINK_WORDS,
+	type BootedOptions
+} from './captureOptions';
+
+const entry = { about: '', issue: 1 };
+const registry = [
+	toggle({ ...entry, param: 'netpipe', label: 'Run the game in the background', on: 'worker' }),
+	choice({
+		...entry,
+		param: 'regultlab',
+		label: 'Regult AI',
+		options: [
+			{ value: 'rules', label: 'Rules' },
+			{ value: 'gen2', label: 'Gen 2' }
+		]
+	})
+];
+
+interface Setup extends Partial<Omit<BootedOptions, 'graphics'>> {
+	off?: readonly string[];
+	lowPower?: boolean;
+}
+
+function line({ off = [], lowPower = false, ...rest }: Setup = {}): string {
+	const booted = { link: '', registry, experiments: {}, startBiome: 'space' as const, ...rest };
+	const search = experimentSearch(booted.link, booted.experiments, booted.registry);
+	return captureOptions({ ...booted, graphics: { search, lowPower, off } });
+}
+
+describe('the options a capture ran with (#2817)', () => {
+	it('says so when everything is at its default, Frame capture itself aside', () => {
+		expect(line()).toBe(ALL_DEFAULT);
+		expect(line({ link: '?perf=on' })).toBe(ALL_DEFAULT);
+		expect(line({ lowPower: true })).toBe(ALL_DEFAULT);
+		expect(line({ registry: EXPERIMENTS })).toBe(ALL_DEFAULT);
+	});
+
+	it('names each experiment as the menu does, its link word beside it', () => {
+		expect(line({ experiments: { netpipe: 'worker', regultlab: 'gen2' } })).toBe(
+			'Run the game in the background: On (?netpipe=worker); Regult AI: Gen 2 (?regultlab=gen2)'
+		);
+		for (const e of EXPERIMENTS) {
+			const { value } = e.options.at(-1)!;
+			const said = line({ registry: EXPERIMENTS, experiments: { [e.param]: value! } });
+			expect(said).toContain(`${e.label}: `);
+			expect(said).toContain(`(?${e.param}=${value})`);
+		}
+	});
+
+	it('lets a word in the link override a stored pick, both ways', () => {
+		expect(line({ link: '?netpipe=worker' })).toBe(
+			'Run the game in the background: On (?netpipe=worker)'
+		);
+		expect(line({ link: '?netpipe=off', experiments: { netpipe: 'worker' } })).toBe(
+			'in the link: netpipe=off'
+		);
+	});
+
+	it('says when an experiment was asked for and is not what runs', () => {
+		expect(line({ experiments: { netpipe: 'worker' }, notRunning: ['netpipe'] })).toBe(
+			'Run the game in the background: On but not running (?netpipe=worker)'
+		);
+		expect(line({ notRunning: ['netpipe'] })).toBe(ALL_DEFAULT);
+	});
+
+	it('names the effects turned off, by the menu or the link, that this device would draw', () => {
+		const glints = GRAPHICS.find(({ id }) => id === 'glints')!;
+		const city = '?biome=city';
+		expect(line({ link: city, off: ['glints'] })).toContain(`${glints.label}: Off (?glints=off)`);
+		expect(line({ link: `${city}&glints=off` })).toBe(
+			`${glints.label}: Off (?glints=off); in the link: biome=city`
+		);
+		// A phone draws no bloom, so turning it off changes nothing there.
+		expect(line({ off: ['bloom'] })).toContain('Bloom: Off');
+		expect(line({ off: ['bloom'], lowPower: true })).toBe(ALL_DEFAULT);
+	});
+
+	it('names the biome picked in Start in, unless the link says where to start', () => {
+		const city = START_BIOMES.find(({ id }) => id === 'city')!;
+		expect(line({ startBiome: 'city' })).toBe(`Start in: ${city.label} (?biome=city&at=chase)`);
+		expect(line({ startBiome: 'city', link: '?biome=space' })).toBe('in the link: biome=space');
+	});
+
+	it('lists the other switches in the link, and a run held still', () => {
+		expect(line({ link: '?cityseed=5&strafe=off&gravity=0.5&perf=hold' })).toBe(
+			'in the link: cityseed=5, strafe=off, gravity=0.5, perf=hold'
+		);
+	});
+});
+
+describe('what must never reach a public paste (#2817)', () => {
+	const PHRASE = 'open-sesame';
+	const SERVERS = [
+		'ws://10.0.0.2:4188',
+		'wss://relay.example.run.app',
+		'192.168.1.20',
+		'10.0:4188',
+		MP_RELAY_URL
+	];
+
+	it('leaves out the word that unlocks David’s devices, wherever the link holds it', () => {
+		const names = [DEV_PARAM, 'DEV', 'Dev', 'unknown', 'biome', 'netpipe', 'glints', 'perf'];
+		for (const name of names) {
+			const said = line({ link: `?${name}=${PHRASE}&cityseed=5` });
+			expect(said, name).not.toContain(PHRASE);
+			expect(said, name).toContain('cityseed=5');
+		}
+		expect(line({ link: `?${PHRASE}` })).toBe('in the link: 1 not shown');
+		expect(line({ link: `?${DEV_PARAM}=${PHRASE}` })).toBe('in the link: 1 not shown');
+		// Even a value the lists would allow elsewhere.
+		expect(line({ link: `?${DEV_PARAM}=1234` })).not.toContain('1234');
+	});
+
+	it('leaves out any multiplayer server address', () => {
+		for (const server of SERVERS) {
+			const value = encodeURIComponent(server);
+			for (const name of ['mpserver', 'mphost', 'scores', 'biome', 'netpipe', 'unknown']) {
+				const said = line({ link: `?${name}=${value}` });
+				expect(said, `${name} ${server}`).not.toContain(server);
+				expect(said, `${name} ${server}`).toContain('not shown');
+			}
+			expect(line({ link: `?${value}` })).toBe('in the link: 1 not shown');
+		}
+		expect(line({ link: '?mphost=on&mpserver=ws://10.0.0.2:4188' })).toBe(
+			'in the link: mphost=on, 1 not shown'
+		);
+	});
+
+	it('keeps both off the lists, and the phrase itself off every word a capture can show', async () => {
+		for (const name of [DEV_PARAM, 'mpserver']) expect(LINK_SWITCHES.has(name)).toBe(false);
+		const words = [
+			...LINK_SWITCHES,
+			...LINK_WORDS,
+			...EXPERIMENTS.flatMap((e) => [e.param, ...e.options.map((o) => o.value ?? '')])
+		];
+		const prints = await Promise.all(words.map((word) => sha256Hex(word)));
+		// A boolean, so a failure does not print which word it is.
+		expect(prints.includes(DEV_FINGERPRINT)).toBe(false);
+	});
+});

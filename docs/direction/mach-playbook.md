@@ -62,6 +62,8 @@ Cloud software rendering and phone emulation (`--phone`: Pixel 7 profile, CPU 4x
 4. Menu → **Stop capture** → **Copy result**, and paste the line as a comment on the issue that asked. If Copy says "Selected", use the phone's own Copy.
 5. Turn Frame capture off again when done.
 
+The line opens with `options` (#2817): what differed from the default as the page booted, with link words to replay it, or `all at default`. A line without `options` was captured before that, so its options are unknown.
+
 Mach records the pasted line in `snapshots.jsonl` as it is, changing only `device` from `on-device` to `david-phone` (or `david-pc`) and adding `run`'s ledger context in `notes`.
 
 Ask David for a device run only through Tower, batched, with the exact steps.

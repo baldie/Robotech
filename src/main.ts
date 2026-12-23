@@ -911,13 +911,17 @@ const aiEditorOn = aiEdit || regultAsked !== 'rules';
 // Asked for ahead of the scene (#2768), so the Worker loads beside it and nothing waits on it below.
 const waitingClient = () =>
 	createNetClient(createLoopback(createLocalServer({ minds: aiEditorOn })));
-const opened = openNetPipe<NetClient>(pickNetPipe(search, aiEditorOn), {
+const netPipe = pickNetPipe(search, aiEditorOn);
+/** Whether the background server is the one running (#2817): a frame capture says so when it is not. */
+let inBackground = netPipe === 'worker';
+const opened = openNetPipe<NetClient>(netPipe, {
 	loopback: waitingClient,
 	worker: () =>
 		import('./ui/netWorker')
 			.then((m) => m.openWorkerClient((made) => rulesData.get(made)!))
 			.catch((error: unknown) => {
 				console.warn('The background server could not start', error);
+				inBackground = false;
 				return waitingClient();
 			})
 });
@@ -1008,6 +1012,14 @@ const frameCapture = perf
 			.then(({ mountPerfCapture }) =>
 				mountPerfCapture({
 					probe: perf,
+					booted: () => ({
+						link: location.search,
+						registry: EXPERIMENTS,
+						experiments: bootExperiments,
+						graphics: { search: experimentWords, lowPower: isLowPower(), off: bootGraphics },
+						startBiome: bootStartBiome,
+						notRunning: inBackground ? [] : ['netpipe']
+					}),
 					scenario: () => `play, biome=${biome}`,
 					renderSize: () => ({ width: engine.getRenderWidth(), height: engine.getRenderHeight() }),
 					renderer: () => engine.getGlInfo().renderer,

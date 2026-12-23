@@ -4,6 +4,7 @@ import { createFrameCapture } from './frameCapture';
 import type { PerfFrame } from './perfProbe';
 
 const ctx = {
+	options: 'all at default',
 	run: 'capture-20261218T0312Z',
 	at: '2026-12-18T03:12:00.000Z',
 	commit: 'abc1234',
@@ -89,6 +90,11 @@ describe('the frame capture (#1993)', () => {
 		expect(first).toEqual({ ms: 66.7, clockMs: 1000, events: 'gun foeDown' });
 		// A step that fired nothing names no gun, and the clock is whole ms.
 		expect(second).toEqual({ ms: 50, clockMs: 1016, events: '' });
+	});
+
+	it('opens the copied line with the options that were on (#2817)', () => {
+		const line = JSON.stringify(summarizeCapture(record([16.7]).stop(), ctx));
+		expect(line.startsWith('{"options":"all at default","v":1,')).toBe(true);
 	});
 
 	it('keeps only the worst hitches', () => {
