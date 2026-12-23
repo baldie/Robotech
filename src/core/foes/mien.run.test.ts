@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { allFoes } from '../body/foes';
 import { cityRoam } from '../guide/cityRoam';
 import { CITY_BEHAVIOUR } from '../ai/behaviour';
+import { DOLL_STARE } from './dollStare';
 import { MIEN } from './mien';
 import { rulesFor, play, on } from './mien.run.checks';
 
@@ -16,6 +17,13 @@ describe('intruder body language on a run (#1394)', () => {
 		const old = rulesFor('?cityseed=5&death=off&bodytalk=off');
 		expect(old.mien).toBe(MIEN);
 		expect(old.roam?.reasonedHops).toBe(true);
+	});
+
+	it('gives the pods the window dolls to stare at only with the switch on (#2582)', () => {
+		expect(on.dollStare).toBeNull();
+		const staring = rulesFor('?cityseed=5&death=off&dollstare=on');
+		expect(staring.dollStare).toBe(DOLL_STARE);
+		expect(staring.reach!.windows!(() => true).length).toBeGreaterThan(0);
 	});
 
 	// #2068: the page (main.ts roamFor) steps with a roam it builds through `cityRoam` itself,

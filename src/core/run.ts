@@ -349,6 +349,7 @@ import {
 import { nudged, watchStuck, type UnstickTuning } from './foes/unstick';
 import { bossDriving, stepBoss, type BossTuning } from './foes/bossMoves';
 import { crossfired, type CrossfireTuning } from './foes/crossfire';
+import type { DollStareTuning } from './foes/dollStare';
 import {
 	buildingsNear,
 	startRoam,
@@ -822,6 +823,8 @@ export interface RunRules {
 	 * it stops on. `sim`. Absent or null: it stops there and does nothing.
 	 */
 	readonly crossfire?: CrossfireTuning | null;
+	/** Battle pods stop and stare at window dolls (#2582). */
+	readonly dollStare?: DollStareTuning | null;
 	/**
 	 * The supplies lying about the city (#443), with the meters only: `place`
 	 * lays out a run's from its `draw`th seed in the rules' sequence (#1980,

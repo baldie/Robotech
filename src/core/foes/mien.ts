@@ -197,6 +197,15 @@ export interface Mien {
 	readonly was: MienPose;
 	/** Its squat under way (#1514); null, on its feet. */
 	readonly squat: Squat | null;
+	/** What it makes of the window dolls (#2582). */
+	readonly dolls?: DollEye;
+}
+
+/** A pod's eye for the window dolls (#2582). */
+export interface DollEye {
+	readonly lookMs: number;
+	readonly stared: readonly string[];
+	readonly now: { readonly id: string; readonly side: 1 | -1 } | null;
 }
 
 /** mulberry32, one draw: the next state and a number in [0, 1). */
