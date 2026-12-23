@@ -2,17 +2,32 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { STEP_MS } from '../../src/core/loop.ts';
-import { judgeWorld, measureWorld, type WorldBudget } from './stepWorld.ts';
+import { judgeWorld, measureReplay, measureWorld, type WorldBudget } from './stepWorld.ts';
 
-const budget: WorldBudget = { msPerTick: { 1: 1, 8: 6 }, heapWorld: 1e7, note: '' };
+const budget: WorldBudget = { msPerTick: { 1: 1, 8: 6 }, msReplay: 20, heapWorld: 1e7, note: '' };
+
+describe("a correction's replay (#2432)", () => {
+	it('of 20 steps is measured, has its figure stored, and fails past twice that', () => {
+		expect(measureReplay(1)).toBeGreaterThan(0);
+		const stored = JSON.parse(
+			readFileSync(new URL('./step-world.json', import.meta.url), 'utf8')
+		) as WorldBudget;
+		expect(stored.msReplay).toBeGreaterThan(0);
+		const over = judgeWorld({ msPerTick: { 1: 1, 8: 6 }, msReplay: 41 }, budget);
+		expect(over).toHaveLength(1);
+		expect(over[0]).toMatch(/replay of 20 steps takes 41 ms.*20 ms/);
+	});
+});
 
 describe("stepWorld's budget (#2429)", () => {
 	it('fails past twice the stored tick, for 1 player and for 8, and names which', () => {
-		expect(judgeWorld({ msPerTick: { 1: 1.9, 8: 11 } }, budget)).toEqual([]);
-		const over = judgeWorld({ msPerTick: { 1: 2.1, 8: 11 } }, budget);
+		expect(judgeWorld({ msPerTick: { 1: 1.9, 8: 11 }, msReplay: 39 }, budget)).toEqual([]);
+		const over = judgeWorld({ msPerTick: { 1: 2.1, 8: 11 }, msReplay: 39 }, budget);
 		expect(over).toHaveLength(1);
 		expect(over[0]).toMatch(/2\.1 ms a tick for 1 player.*1 ms/);
-		expect(judgeWorld({ msPerTick: { 1: 1, 8: 13 } }, budget)[0]).toMatch(/for 8 players/);
+		expect(judgeWorld({ msPerTick: { 1: 1, 8: 13 }, msReplay: 1 }, budget)[0]).toMatch(
+			/for 8 players/
+		);
 	});
 
 	it('measures a real world of scripted players, and has a figure stored for 1 and for 8', () => {

@@ -93,6 +93,16 @@ function foeSeen(foe: Lead): Lead {
 	return roam || stuck ? { ...seen, tell: tellOf(foe) } : foe;
 }
 
+/** `run`'s own part as its view has it: what a client's prediction is compared by (#2432, core/net/own). */
+export function ownSeen(run: Run): Run {
+	const { missiles, arrival } = run;
+	return {
+		...run,
+		...(missiles ? { missiles: missilesSeen(missiles) } : {}),
+		...(arrival ? { arrival: arrivalSeen(arrival) } : {})
+	};
+}
+
 /** The pool with the empty slots down to their turn-over: a slot's `gen` starts its next trail. */
 function missilesSeen(pool: MissileState): MissileState {
 	return { ...pool, slots: pool.slots.map((m) => (m.live ? m : { live: false, gen: m.gen })) };
