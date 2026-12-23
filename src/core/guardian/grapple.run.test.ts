@@ -4,7 +4,7 @@
  * the fixed tick through `stepRun`, the foe's side on its own record.
  */
 import { describe, expect, it } from 'vitest';
-import { foeVictim } from '../body/foes';
+import { allFoes, foeVictim } from '../body/foes';
 import { defaultGrazeTuning, type Graze } from '../collision/graze';
 import { box, type Box } from '../collision/proxy';
 import { createHealth, isDown, type Tier } from '../combat/damage';
@@ -441,4 +441,52 @@ describe('the quiet after a grapple that is not won: the mash never gets the pil
 		expect(isDown(downed.lead!.health)).toBe(true);
 		staysAboard(downed, r, 20, 0);
 	});
+});
+
+describe('a blow does the same whether or not its foe was hit before (#2712)', () => {
+	/** All the foe has left: its hull and, once it has one, its shield. */
+	const vigour = (run: Run, id: number) => {
+		const foe = allFoes(run).find((f) => f?.id === id)!;
+		return (
+			foe.health.left + (foe.shield ? shieldLeft(foe.shield, run.clock, FOE_SHIELDS.shield) : 0)
+		);
+	};
+	/** What foe `id` loses on the step the thrown foe comes down, `shot` with one round first or not. */
+	function blow(run: Run, r: RunRules, id: number, shot: boolean): number {
+		const slot = allFoes(run).findIndex((f) => f?.id === id);
+		let now = shot ? applyHit(run, { victim: foeVictim(run, slot), damage: 0.125 }, r).run : run;
+		const input = player({ g: mash(11) });
+		for (let i = 0; i < 180; i++) {
+			const before = vigour(now, id);
+			const s = stepRun(now, input, r);
+			now = s.run;
+			if (s.slammed) return before - vigour(now, id);
+		}
+		throw new Error('nothing came down');
+	}
+	const shields = (r: RunRules): RunRules => ({ ...r, foeShields: FOE_SHIELDS });
+
+	for (const role of ['officer', 'armour'] as const) {
+		it(`the ${role} thrown in the open and into a wall`, () => {
+			const { run, r, at } = standoff(role, 'heavy');
+			const wall = box({ x: at.x, y: at.y, z: at.z + 35 }, { x: 40, y: 40, z: 10 });
+			for (const rr of [shields(r), { ...shields(r), occluders: boxOccluders([wall]) }]) {
+				const hit = blow(run, rr, 7, true);
+				expect(hit).toBeGreaterThan(0);
+				expect(blow(run, rr, 7, false)).toBeCloseTo(hit, 6);
+			}
+		});
+	}
+
+	for (const [role, tier] of [
+		['officer', 'heavy'],
+		['tactical', 'grunt']
+	] as const)
+		it(`the ${role} knocked down by a thrown one`, () => {
+			const { run: one, r, at } = standoff('tactical', 'grunt');
+			const run = skittle(one, at, 20, role, tier);
+			const hit = blow(run, shields(r), 8, true);
+			expect(hit).toBeGreaterThan(0);
+			expect(blow(run, shields(r), 8, false)).toBeCloseTo(hit, 6);
+		});
 });
