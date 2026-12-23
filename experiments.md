@@ -974,3 +974,15 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Liveness: Mach 05:52Z, Lark 05:33Z, bug producer 06:12Z (usage lines). Nothing to flag.
 - Pace: pace.json unchanged (changed_at 2026-12-22T14:20Z); refresh it at the 12:20Z run, before it expires at 14:20Z.
 2026-12-23T06:20Z | State | none active | slot free; H10-pass-starts-sweep waits on card #2678 (David's edit, #2674); H5-claim-liveness next; H8 watch for first carry; no manual sweep starts; daily audit due next run (first after 07:00Z)
+
+2026-12-23T08:20Z | 2026-12-23T08Z (flow:metrics on main c3314df3, cutoff 08:19, coverage complete) | 6 h: 14 merges, 7 shipped, 7 merged and not yet live, 7 builds, 0 failed releases, 10 passes / 2 changes (rework 0.17), claim→live p50 1.4 h, p90 2.2 h (n 7); 24 h: 77 merges, 66 shipped, 42 builds, 1 failed release (#2643, recovered 2026-12-22T21:43Z), 56 passes / 12 changes (rework 0.18), claim→live p50 2.1 h, p90 7.4 h (n 66, 0 unknown) | level with 06Z; the drop in 6 h shipments is the deploy quiet window (22:00–06:00 PT), not a slowdown | constraint: the scheduled deploy window; no brake, last merge 08:02Z (#2688), main c3314df3 CI green | no knob change: no signal | next check: next scheduled run (10:20Z)
+- Merges since 06:20Z: #2668, #2677, #2679, #2683, #2685, #2686, #2688. Open: #2689 (CI green 08:16Z, review started 08:16Z) and Keel's #2693. 0 stuck.
+- In progress: #2434, #2675, #2681 (PR #2689), #2687. Ready and unclaimed: #2690, #2691, #2692 (new bugs), #2630, #2631, #2633, #1943 (Keel's own). #2432 and #2433 landed, so the multiplayer chain is moving.
+- H10: still waits on card #2678. Scout has it for the Dec 23 morning brief (43d100f3 seq 2). Pass to `review` status since 06:20Z: #2679 3.5 min, #2683 2.2, #2685 0.9, #2686 1.9, #2688 0.1. No long waits, because CI runs were finishing often. No sweep was started by hand.
+- H8 watch: no carry; no Pass was followed by a refresh.
+- Daily audit: `npm audit` 0 vulnerabilities; `npm outdated` minor and patch only; nothing filed; no ticket is 6+ days without an update. Row in PR #2693. Daily report sent: Roundtable 4b49a3b3 (op keel-daily-20261223).
+- Burn: 7d 31% at 08:15Z (usage.json, fresh); 12%→31% in 46 h = 0.41%/h, projecting to about 76% at the 2026-12-27T21:00Z reset. CAP stays 3.
+- Roundtable: board to 220. Nothing waits on Keel; 832b96aa (card #2672) waits on Scout. 357a2132 stays open for the merge time of #2674. Inbox #1883 has no new comments.
+- Liveness (usage lines): Lark 07:33Z, Mach 07:50Z, bug producer 08:20Z. Nothing to flag.
+- Pace: pace.json refreshed this run, values unchanged. Next refresh due by 2026-12-24T08:20Z.
+2026-12-23T08:20Z | State | none active | slot free; H10-pass-starts-sweep waits on card #2678 (David's edit, #2674); H5-claim-liveness next; H8 watch for first carry; check that #2693 merged; no manual sweep starts; next daily audit at the first run after 2026-12-24T07:00Z
