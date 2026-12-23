@@ -169,6 +169,25 @@ describe('silence before the boom (#2741)', () => {
 		for (const gate of [world(), own()]) expect(gate.gain.at(10.13)).toBeCloseTo(1);
 	});
 
+	it('dying in a silence sounds one boom, at once, and brings the world back (#2774)', async () => {
+		const { engine, ctx, booms, world, own } = await setup();
+		engine.silence();
+		ctx.currentTime = 10.1;
+		engine.killingBlow();
+		expect(booms().map((s) => s.started)).toEqual([10.1]);
+		for (const gate of [world(), own()]) expect(gate.gain.at(10.13)).toBeCloseTo(1);
+	});
+
+	it.each(['', '?boomsilence=on'])(
+		'dying with no silence on sounds its one boom: "%s"',
+		async (search) => {
+			const { engine, booms, world } = await setup(search);
+			engine.killingBlow();
+			expect(booms()).toHaveLength(1);
+			expect(world().gain.plan).toEqual([]);
+		}
+	);
+
 	it('restarted, drops the boom that waits', async () => {
 		const { engine, ctx, booms, world } = await setup();
 		engine.silence();
