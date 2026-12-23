@@ -26,6 +26,11 @@
  *   launcher, a shell that bursts where it lands): the same blast on the
  *   player, the street and the buildings, through the same pipe.
  *
+ * Smart, not psychic (#2695): both go by where she sees her target, or else
+ * by where she last saw or heard it (`Alert.at`). With no lead she locks on
+ * nothing, and lands only to walk back toward a target far off, as the roam's
+ * prowl does (#691): the one thing here that reads where a hidden one is.
+ *
  * The model is a single scan with no joints (craft `queadluun`), so its walk
  * is a procedural gait of the whole body: `bossGait` gives the bob and sway
  * from its stride, and how far it has stood up out of its flying pose, for
@@ -36,7 +41,14 @@
  * kill switch.
  */
 import type { Lead } from '../guide/lead';
-import { landing, type Quarry, type RoamShot, type RoamStep, type RoamWorld } from '../guide/roam';
+import {
+	landing,
+	ROAM,
+	type Quarry,
+	type RoamShot,
+	type RoamStep,
+	type RoamWorld
+} from '../guide/roam';
 import { edgeKey } from '../city/ways';
 import { healthFraction, isDown } from '../combat/damage';
 import { rotateVector, type Quat, type Vec3 } from '../math';
@@ -360,7 +372,15 @@ export function stepBoss(
 	let driven = false;
 	const shots: RoamShot[] = [];
 	const shells: { leftMs: number; at: Vec3 }[] = [];
-	const goal = target.position;
+	// Out of her sight, her target is where she last had it; a lock outlives even
+	// that lead, and fires where it was taken. Null: she knows of nowhere.
+	const had =
+		!roam.alert || roam.alert.sees
+			? target.position
+			: (roam.alert.at ?? (b.bay === 'lock' || b.bay === 'away' ? b.lockedAt : null));
+	// With nowhere to aim she faces on the way she does.
+	const ahead = rotateVector(lead.orientation, { x: 0, y: 0, z: 1 });
+	const goal = had ?? { x: from.x + ahead.x, y: from.y, z: from.z + ahead.z };
 	const range = Math.hypot(goal.x - from.x, goal.y - from.y, goal.z - from.z);
 	const spotted = !roam.alert || roam.alert.state === 'spotted';
 
@@ -373,6 +393,7 @@ export function stepBoss(
 		if (
 			healthFraction(lead.health) <= t.threshold &&
 			spotted &&
+			had &&
 			room &&
 			range >= t.range[0] &&
 			range <= t.range[1]
@@ -380,7 +401,7 @@ export function stepBoss(
 			bay = 'lock';
 			bayMs = t.lockMs;
 			locks++;
-			lockedAt = goal;
+			lockedAt = had;
 		}
 	} else if (bay === 'lock') {
 		bayMs -= dtMs;
@@ -389,9 +410,8 @@ export function stepBoss(
 			const dx = from.x - goal.x,
 				dz = from.z - goal.z;
 			const d = Math.hypot(dx, dz);
-			const f = rotateVector(lead.orientation, { x: 0, y: 0, z: 1 });
-			const ux = d > 1e-6 ? dx / d : -f.x,
-				uz = d > 1e-6 ? dz / d : -f.z;
+			const ux = d > 1e-6 ? dx / d : -ahead.x,
+				uz = d > 1e-6 ? dz / d : -ahead.z;
 			bay = 'away';
 			bayMs = Math.max(t.retreatMs, barrage * t.rippleMs);
 			queue = barrage;
@@ -450,7 +470,12 @@ export function stepBoss(
 			if (feetMs <= 0 && bay !== 'lock') {
 				const flank = r() < t.flankShare;
 				const side = r() < 0.5 ? -1 : 1;
-				const picked = overLot(w, from) ? null : pickGoal(w, from, goal, flank, side, t);
+				// No lead: only a target past the prowl's reach draws her back toward it (#691).
+				const off = Math.hypot(target.position.x - from.x, target.position.z - from.z);
+				const drifts = off > (target.afoot ? ROAM.prowl : ROAM.prowlArmed);
+				const toward = had ?? (drifts ? target.position : null);
+				const picked =
+					!toward || overLot(w, from) ? null : pickGoal(w, from, toward, flank, side, t);
 				if (picked) {
 					feet = 'landing';
 					walkTo = picked.goal;

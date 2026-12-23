@@ -8,9 +8,19 @@
 import { describe, expect, it } from 'vitest';
 import gen1 from '../../../src/core/guide/regultPolicy.json';
 import gen2 from '../../../src/core/guide/regultGen2.candidate.json';
+import { createHealth } from '../../../src/core/combat/damage';
+import {
+	BOSS_MOVES,
+	createBoss,
+	stepBoss,
+	type BossTuning
+} from '../../../src/core/foes/bossMoves';
 import type { Gen2Policy } from '../../../src/core/guide/regultGen2';
 import type { Experiment } from '../../../src/core/guide/regultLab';
+import { createAlert } from '../../../src/core/guide/alert';
+import type { Lead } from '../../../src/core/guide/lead';
 import { ROAM } from '../../../src/core/guide/roam';
+import { STEP_MS } from '../../../src/core/loop';
 import {
 	begin,
 	encounters,
@@ -110,7 +120,13 @@ function fading(e: Encounter, from: Fight, lab: Experiment | null): Fight {
 }
 
 /** What it did, step by step, until it gave the machine up; null if it saw it again. */
-function chase(e: Encounter, from: Fight, lab: Experiment | null, off: Flat): string[] | null {
+function chase(
+	e: Encounter,
+	from: Fight,
+	lab: Experiment | null,
+	off: Flat,
+	moves: BossTuning | null = null
+): string[] | null {
 	const { target } = e.site;
 	const at = { x: target.x + off.x, z: target.z + off.z };
 	const out: string[] = [];
@@ -118,6 +134,7 @@ function chase(e: Encounter, from: Fight, lab: Experiment | null, off: Flat): st
 	let over = false;
 	play(e, from, lab, REPLAY_MS, {
 		quarryAt: () => at,
+		moves,
 		tick({ after, sees, trace }) {
 			over ||= after.lead.roam!.alert!.state === 'unaware';
 			if (over) return;
@@ -205,5 +222,132 @@ describe('A foe that has lost you is not psychic (#2687)', () => {
 			expect(fight.lead.roam!.alert!.state).toBe('unaware');
 			expect(flat(fight.lead.position, at)).toBeLessThan(flat(calm.lead.position, at) - 200);
 		}
+	});
+});
+
+/**
+ * The boss's own moves (#2695, core/foes/bossMoves) go by the same rule: her
+ * swarm and her feet aim at where she last had you.
+ */
+describe('The boss’s swarm and feet are not psychic (#2695)', () => {
+	const inAir: BossTuning = { ...BOSS_MOVES, airMs: [1e9, 1e9] };
+	const health = createHealth('leader');
+	const hurt = { ...health, left: health.max * 0.45 };
+
+	/** Every loss replayed with her own moves; `did` says whether a run shows the move under test. */
+	function replay(
+		set: (lead: Lead) => Lead,
+		moves: BossTuning,
+		did: (last: Lead) => boolean,
+		late = false
+	) {
+		let shown = 0;
+		const changed: string[] = [];
+		for (const e of all)
+			for (const lost of losses(e, null)) {
+				const boss = as('boss', late ? fading(e, lost, null) : lost);
+				const from = { ...boss, lead: set(boss.lead) };
+				const runs = PLACES.map((p) => chase(e, from, null, p, moves)).filter((r) => r !== null);
+				if (runs.length < 2) continue;
+				const leads = runs.map((r) => JSON.parse(r.at(-1)!.replace(/^\S+ /, '')) as Lead);
+				if (leads.some(did)) shown++;
+				const k = runs[0]!.findIndex((step, n) => runs.some((r) => step !== r[n]));
+				if (k >= 0 || runs.some((r) => r.length !== runs[0]!.length))
+					changed.push(`${e.id}: step ${k}`);
+			}
+		return { shown, changed };
+	}
+
+	it('her swarm locks, backs away and lands the same wherever the machine hides', () => {
+		const { shown, changed } = replay(
+			(lead) => ({ ...lead, health: hurt, boss: createBoss(1, 0, inAir) }),
+			inAir,
+			(last) => last.boss!.salvos > 0
+		);
+		expect(changed).toEqual([]);
+		expect(shown).toBeGreaterThan(3);
+	});
+
+	it('a lock she began before she lost you fires where she last had you', () => {
+		const { shown, changed } = replay(
+			(lead) => ({
+				...lead,
+				health: hurt,
+				boss: {
+					...createBoss(1, 0, inAir),
+					bay: 'lock',
+					bayMs: BOSS_MOVES.lockMs,
+					locks: 1,
+					lockedAt: lead.roam!.alert!.at
+				}
+			}),
+			inAir,
+			(last) => last.boss!.salvos > 0,
+			true
+		);
+		expect(changed).toEqual([]);
+		expect(shown).toBeGreaterThan(3);
+	});
+
+	it('her feet land, walk and hold the same wherever the machine hides', () => {
+		const { shown, changed } = replay(
+			(lead) => ({ ...lead, health, boss: { ...createBoss(1), feetMs: 200 } }),
+			BOSS_MOVES,
+			(last) => last.boss!.stride > 0
+		);
+		expect(changed).toEqual([]);
+		expect(shown).toBeGreaterThan(3);
+	});
+
+	describe('with no lead at all', () => {
+		const e = all.find((o) => o.id === '3:open:0:still')!;
+		const { world } = e.site;
+		const start = as('boss', begin(e)).lead;
+		// Over an intersection near the middle of the city, so there is street to walk every way.
+		const mid = {
+			x: world.xs[Math.floor(world.xs.length / 2)]!,
+			y: ROAM.height.hunt,
+			z: world.zs[Math.floor(world.zs.length / 2)]!
+		};
+		const calm: Lead = {
+			...start,
+			position: mid,
+			before: mid,
+			health: hurt,
+			roam: { ...start.roam!, alert: createAlert() },
+			boss: { ...createBoss(1), feetMs: 200 }
+		};
+		/** Her own moves alone, `off` from the machine, for `ms`. */
+		const run = (off: Flat, ms = 9000) => {
+			const position = { x: mid.x + off.x, y: 11, z: mid.z + off.z };
+			let lead = calm;
+			for (let t = 0; t < ms; t += STEP_MS)
+				lead = stepBoss(
+					lead,
+					{ lead: { ...lead, before: lead.position }, shots: [], blasts: [] },
+					{ position, afoot: false, forward: null },
+					world,
+					BOSS_MOVES,
+					STEP_MS
+				).lead;
+			return lead;
+		};
+
+		it('does not walk to a machine hidden near her, nor lock on it', () => {
+			const lead = run({ x: 0, z: 400 });
+			expect(lead).toEqual(run({ x: 0, z: -400 }));
+			expect(lead).toEqual(run({ x: 400, z: 0 }));
+			expect(lead.boss!.feet).toBe('air');
+			expect(lead.boss!.locks).toBe(0);
+		});
+
+		it('keeps her walk back toward you when you are far off, as her prowl does (#691)', () => {
+			for (const z of [800, -800]) {
+				const { boss, position } = run({ x: 0, z });
+				expect(boss!.stride).toBeGreaterThan(0);
+				expect(Math.sign(position.z - mid.z)).toBe(Math.sign(z));
+				expect(boss!.locks).toBe(0);
+			}
+		});
 	});
 });
