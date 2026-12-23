@@ -6,6 +6,7 @@ import { SOLO } from '../players/id';
 import type { RunInput } from '../run';
 import { ownHash } from './own';
 import { OPEN_AIR } from './predict.checks';
+import { REPLAY_PER_STEP } from './predict';
 import { createPredictClient } from './predictClient';
 import { byHand, overLoopback, overWorker } from './predictClient.checks';
 
@@ -44,6 +45,32 @@ describe('single player on the Worker is single player on the loopback (#2432)',
 		expect(ownHash(run)).toBe(ownHash(server.run!));
 		expect(client.drift?.desyncs).toBe(0);
 		expect(client.drift?.snaps).toBeGreaterThan(100);
+	});
+});
+
+describe('the prediction knows what the server knows of its player (#2432, review)', () => {
+	it('a foe that has spotted them turns the hangar lamps red on the page too', () => {
+		const { client, run, server } = overWorker(named('raid'), 260, 3);
+		expect(run.spacy).toEqual(server.run!.spacy);
+		// A surprise is a hit or a blow, now and then: never every tick.
+		expect(client.drift!.corrections).toBeLessThan(20);
+		expect(client.drift!.snaps).toBeGreaterThan(200);
+	});
+
+	it('a page far behind still replays at most six records a step', () => {
+		const { client, deliver } = page();
+		let run = client.start(START, OPEN_AIR);
+		for (let t = 0; t < 30; t++) run = client.step(run, hands(), OPEN_AIR).run;
+		deliver((m) => {
+			if (m.kind !== 'tick' || m.tick > 0)
+				return { kind: 'tick', tick: -1, step: { run, events: [] } };
+			const { craft } = m.step.run;
+			const position = { ...craft.position, x: craft.position.x + 1 };
+			return { ...m, step: { ...m.step, run: { ...m.step.run, craft: { ...craft, position } } } };
+		});
+		const before = client.drift!.replayed;
+		client.step(run, hands(), OPEN_AIR);
+		expect(client.drift!.replayed - before).toBe(REPLAY_PER_STEP);
 	});
 });
 

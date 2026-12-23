@@ -19,3 +19,7 @@ export function openWorkerClient(dataOf: (rules: RunRules) => RulesData): NetCli
 		rulesMessage: (rules) => ({ kind: 'world', world: dataOf(rules) })
 	});
 }
+
+export function whenReady(_worker: Worker): Promise<void> {
+	return Promise.resolve();
+}

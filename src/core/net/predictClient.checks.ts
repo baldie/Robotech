@@ -19,19 +19,28 @@ import { createLoopback, createNetClient, type NetClient, type Transport } from 
 export function channel() {
 	type Hear = (event: PortEvent) => void;
 	const ends = [new Set<Hear>(), new Set<Hear>()];
-	const mail: { to: Set<Hear>; data: unknown }[] = [];
-	const port = (mine: Set<Hear>, far: Set<Hear>): Port => ({
-		postMessage: (message) => void mail.push({ to: far, data: structuredClone(message) }),
+	type Mail = { to: Set<Hear>; data: unknown; age: number }[];
+	const mails: Mail[] = [[], []];
+	const port = (mine: Set<Hear>, far: Set<Hear>, mail: Mail): Port => ({
+		postMessage: (message) => void mail.push({ to: far, data: structuredClone(message), age: 0 }),
 		addEventListener: (_, listener) => void mine.add(listener),
 		removeEventListener: (_, listener) => void mine.delete(listener)
 	});
+	const [asked, answered] = mails as [Mail, Mail];
+	const hand = (mail: Mail, late: number) => {
+		while (mail.length && mail[0]!.age >= late) {
+			const m = mail.shift()!;
+			for (const hear of [...m.to]) hear({ data: m.data });
+		}
+	};
 	return {
-		page: port(ends[0]!, ends[1]!),
-		worker: port(ends[1]!, ends[0]!),
-		/** Everything posted so far arrives, and what it is answered with. */
-		deliver() {
-			for (let m = mail.shift(); m; m = mail.shift())
-				for (const hear of [...m.to]) hear({ data: m.data });
+		page: port(ends[0]!, ends[1]!, asked),
+		worker: port(ends[1]!, ends[0]!, answered),
+		/** One step goes by: what was asked arrives, and the answers posted `late` steps ago. */
+		deliver(late = 0) {
+			for (const m of answered) m.age++;
+			hand(asked, 0);
+			hand(answered, late);
 		}
 	};
 }
@@ -91,11 +100,7 @@ export function overWorker(script: Script, ticks: number, late = 0): Played {
 	const client = createPredictClient(createPortTransport(page), {
 		rulesMessage: () => ({ kind: 'world', world: data(script) })
 	});
-	const out = through(script, ticks, server, client, rulesOf(script), (t) => {
-		if (t > late && t % (late + 1) === 0) deliver();
-	});
-	deliver();
-	return out;
+	return through(script, ticks, server, client, rulesOf(script), () => deliver(late));
 }
 
 /** A transport the test answers for. */

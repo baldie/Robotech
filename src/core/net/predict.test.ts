@@ -185,6 +185,32 @@ describe('a correction (#2432)', () => {
 		expect(p.client.ease(0)).toBeNull();
 	});
 
+	it.each([
+		[8, 1],
+		[18, 3],
+		[30, 1]
+	])('lands while the truths go on disagreeing, %i ticks late, one every %i', (late, every) => {
+		const p = pair();
+		const said: ReturnType<typeof p.serve>[] = [];
+		const line: number[] = [];
+		let worst = 0;
+		for (let t = 0; t < 180; t++) {
+			p.ahead(wander(0, t));
+			p.shove({ x: 0.05, y: 0, z: 0 });
+			said.push(p.serve(wander(0, t)));
+			// The server has stepped this far too: where the page should be, and is.
+			line.push(Math.abs(at(p.client.run).x - at(p.view()).x));
+			if (t >= late && t % every === 0) p.client.take(said[t - late]!);
+		}
+		worst = Math.max(...line);
+		expect(p.client.drift.corrections).toBeGreaterThan(5);
+		// What is pushed while a truth is on its way and replayed, not what is pushed in all (9 m).
+		expect(worst).toBeLessThan(0.05 * (late * 2.5 + 10));
+		// ...and the count says so.
+		expect(p.client.drift.desyncs).toBeGreaterThan(5);
+		expect(p.client.drift.worst.metres).toBeGreaterThan(0.05 * late * 0.5);
+	});
+
 	it('past 5 m it is a cut, not a slide', () => {
 		const p = pair();
 		for (let t = 0; t < 3; t++) p.ahead(wander(0, t));
