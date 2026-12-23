@@ -109,16 +109,27 @@ export interface Aim {
 	readonly pivot?: Vec3;
 }
 
+/**
+ * How a round was fired (#1486, #2722): the shooter's line and its target
+ * then, not where the gun points or the foe stands when it lands.
+ */
+export interface FiredLine {
+	/** Where it was fired from: the shooter's position then. */
+	readonly from: Vec3;
+	/** Which way, a unit vector. */
+	readonly direction: Vec3;
+	/** Where its target was (`GunWorld.target`), or null for none. */
+	readonly target: Vec3 | null;
+}
+
 /** A round in flight. */
-interface Round {
+interface Round extends FiredLine {
 	/** Ms left before it lands. */
 	readonly leftMs: number;
 	/** Whether it lands on the target. */
 	readonly onTarget: boolean;
 	/** The world's `tag` when it was fired (#971 S2): the id of the foe it was fired at (#1540), or -1. */
 	readonly tag: number;
-	/** Where it was fired from (#1486): the shooter's position then, not where it is when it lands. */
-	readonly from: Vec3;
 }
 
 export interface GunState {
@@ -175,8 +186,8 @@ export interface GunStep {
 	readonly hits: number;
 	/** Each hit's `tag` (#971 S2): the id of the foe its round was fired at (#1540). */
 	readonly tags: readonly number[];
-	/** Each hit's origin (#1486), beside `tags`: where its round was fired from. */
-	readonly froms: readonly Vec3[];
+	/** Each hit's line (#1486, #2722), beside `tags`: how its round was fired. */
+	readonly lines: readonly FiredLine[];
 }
 
 export function createGun(): GunState {
@@ -429,7 +440,7 @@ export function stepGun(
 ): GunStep {
 	let hits = 0;
 	const tags: number[] = [];
-	const froms: Vec3[] = [];
+	const lines: FiredLine[] = [];
 	const flying: Round[] = [];
 	for (const round of gun.rounds) {
 		const leftMs = round.leftMs - dtMs;
@@ -439,7 +450,7 @@ export function stepGun(
 		else if (round.onTarget && (round.tag >= 0 || world.target)) {
 			hits++;
 			tags.push(round.tag);
-			froms.push(round.from);
+			lines.push({ from: round.from, direction: round.direction, target: round.target });
 		}
 	}
 	const tag = world.tag ?? -1;
@@ -451,6 +462,11 @@ export function stepGun(
 	// A hair of slack, so 50 ms of 60 Hz steps is three steps, not four.
 	while (firing && waitMs <= 1e-6) {
 		const shot = aimAt(aim, world, t);
+		const line: FiredLine = {
+			from: aim.origin,
+			direction: aim.direction,
+			target: world.target
+		};
 		shots.push(shot);
 		fired++;
 		waitMs += interval;
@@ -459,18 +475,18 @@ export function stepGun(
 			if (shot.lands === 'target') {
 				hits++;
 				tags.push(tag);
-				froms.push(aim.origin);
+				lines.push(line);
 			}
 		} else
 			flying.push({
 				leftMs: shot.travelMs,
 				onTarget: shot.lands === 'target',
 				tag,
-				from: aim.origin
+				...line
 			});
 	}
 	waitMs -= dtMs;
 	// Let go, it is ready again as soon as the rate allows, and no sooner.
 	if (!firing) waitMs = Math.max(0, waitMs);
-	return { gun: { waitMs, rounds: flying, fired }, shots, hits, tags, froms };
+	return { gun: { waitMs, rounds: flying, fired }, shots, hits, tags, lines };
 }
