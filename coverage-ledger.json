@@ -132,6 +132,12 @@
 			"sha": "c3314df39db358d9714067fac55010b128cde7e8",
 			"result": "3 filed (#2690, #2691, #2692), 1 added to #2687, 0 dropped by verifier, 1 by gate",
 			"scans": 1
+		},
+		"damage-and-combat": {
+			"at": "2026-12-23T10:13:50.750Z",
+			"sha": "ae1403954bc0700d5fe1d25baa48b5c84eb4dc9c",
+			"result": "4 filed (#2709, #2710, #2711, #2712), 0 dropped by verifier, 0 by gate",
+			"scans": 1
 		}
 	}
 }
