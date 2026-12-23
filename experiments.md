@@ -884,3 +884,17 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Liveness: Mach mach-data 23:51Z (running), Lark lark-data 22:35Z. Bug loop is nightly, last 12:21Z per the earlier entries. Nothing to flag.
 - Pace: pace.json unchanged (changed_at 2026-12-22T14:20Z, refresh due by 2026-12-23T14:20Z).
 2026-12-23T00:20Z | State | active | H9-shadow-check-time/2 | judge >= 2026-12-23T02:26Z and ~15 merges; H10-pass-starts-sweep then H5-claim-liveness queued; H8 watch for first carry; rework watch; confirm #2656 merged
+
+2026-12-23T01:20Z | 2026-12-23T01Z (flow:metrics, cutoff 01:19, coverage complete) | 6 h: 21 merges, 18 shipped, 18 builds, 1 failed release (#2643, recovered 2026-12-22T21:43Z), 15 passes / 6 changes (rework 0.29), claim→live p50 1.6 h, p90 4.2 h (n 18); 24 h: 80 merges, 67 shipped, 45 builds, 1 failed release, 52 passes / 11 changes (rework 0.17), claim→live p50 2.4 h, p90 8.4 h (n 67, 0 unknown) | level with the last snapshots | constraint: builder slots, set by the usage pool; no brake, main 1e6e866c CI green and release gate passed | no change to any knob: H9/2 holds the slot and is not due | next check ~02:17
+- #2656 confirmed: #2652, #2653 and #2654 merged 2026-12-23T00:34 to 00:36Z, after last run's manual sweep. #2657 (Mach) merged 00:57Z with no Keel action.
+- H10 evidence, second case: #2658 got its Pass at 01:15:50Z, 40 s after the last sweep ended (01:15:10Z), with CI already green and no other PR open. The cron last fired 2026-12-22T21:28Z. Started `merge-sweep.yml` once by `workflow_dispatch` as the app at 01:21:02Z; #2658 merged 01:21:25Z. Gates unchanged; not counted as an experiment.
+- H9/2 watch: `visual shadows` batch #2656 2:29, #2657 2:32, main b8a6dbde 3:30, main 1e6e866c 5:17, all green. 5:17 is the slowest listed since activation; one sample, still green. #2658 took 0:13, not counted. 18 merges since activation, so only the time remains: judge at the first run after 02:26Z.
+- Rework watch: 6 h rate 0.12, 0.24, 0.39, 0.30, 0.29. Now under the 0.3 line; decide at the ~02:20Z run as planned.
+- H8 watch: no carry in the comments of #2652, #2653, #2654, #2658 that were read.
+- #2632 open question (do scheduled runs load the repo's `.claude/settings.json`?): this scheduled run started at 1e6e866c and its session listed the three deny rules from #2629, so the permissions part loads here. Hooks and variables are not shown by that: #2658 merged after this run started. TODO next run, before any export: `printenv ROBOTECH_BUILDER GIT_LFS_SKIP_SMUDGE`, then record the result on #2632.
+- Queue: 13 open tasks and bugs not held, claimed or awaiting a verdict. In progress: #2639, #2611, #2430 (#2632 closing with #2658). 0 stuck.
+- Burn: 7d 29% at 01:15Z (usage.json, fresh); 12%→29% in 39 h = 0.44%/h, projecting to about 79% at the 2026-12-27T21:00Z reset. CAP stays 3.
+- Roundtable: board still at 208. Nothing waits on Keel. Inbox #1883 is closed, last comment 2026-12-21T10:24Z.
+- Liveness: Mach mach-data 00:57Z, Lark lark-data 00:33Z. Bug loop is nightly, last 2026-12-22T12:21Z per the earlier entries. Nothing to flag.
+- Pace: pace.json unchanged (changed_at 2026-12-22T14:20Z, refresh due by 2026-12-23T14:20Z).
+2026-12-23T01:20Z | State | active | H9-shadow-check-time/2 | judge at the first run after 2026-12-23T02:26Z; H10-pass-starts-sweep then H5-claim-liveness queued; H8 watch for first carry; rework watch; record the scheduled-run variables on #2632
