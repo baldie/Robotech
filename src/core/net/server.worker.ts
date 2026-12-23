@@ -35,3 +35,6 @@ servePort(
 		city: (data, code) => buildCityRules(data, code, { sim: simOf(data) })
 	})
 );
+
+// The page waits for this (src/ui/netWorker `whenReady`): a server that would not load never says it.
+self.postMessage({ kind: 'ready' });

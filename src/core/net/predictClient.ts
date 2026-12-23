@@ -127,7 +127,8 @@ export function createPredictClient(
 	return {
 		start(start, rules) {
 			syncRules(rules);
-			inbox.length = 0;
+			// What has come and was not read is of the run that is over: its views are answered for.
+			for (const m of inbox.splice(0)) if (m.kind === 'view') asked.shift();
 			news = [];
 			predictions = [];
 			surprises = [];

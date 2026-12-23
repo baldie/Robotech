@@ -102,7 +102,7 @@ export interface Predictor {
 	/** The device was cleared. */
 	clear(): void;
 	take(truth: Truth): void;
-	/** Replays what this tick may: `step` does so itself. */
+	/** Takes the tick's turn at replaying now, for a look at `run` before its `step`; `step` does so itself otherwise. */
 	settle(): void;
 	/** What is left of the last correction, `alpha` of the way through the tick; null for none. */
 	ease(alpha: number): Ease | null;
@@ -180,6 +180,7 @@ function under(told: View, mine: View, me: PlayerId): View {
 	return out as unknown as View;
 }
 
+const NO_ERROR: PoseError = { metres: 0, radians: 0 };
 const NO_TURN: Quat = { x: 0, y: 0, z: 0, w: 1 };
 const conj = (q: Quat): Quat => ({ x: -q.x, y: -q.y, z: -q.z, w: q.w });
 
@@ -225,6 +226,10 @@ export function createPredictor(me: PlayerId = SOLO): Predictor {
 	let seq = 0;
 	/** The replay under way: the line it has made, and the entries of the log it has done. */
 	let redo: { state: State; done: number } | null = null;
+	/** How far off the page was when that replay began: known, and on its way out. */
+	let known: PoseError = NO_ERROR;
+	/** This tick's turn at easing and replaying is taken: `settle` came before `step`. */
+	let turned = false;
 	/** The last entry the server has spoken for, as it had it. */
 	let heard: Entry | null = null;
 	/** The last world told, for a line that ends after a newer one came. */
@@ -286,6 +291,12 @@ export function createPredictor(me: PlayerId = SOLO): Predictor {
 	/** Whether any of the log's own changes to the world are still to be told of. */
 	const claiming = () => log.some((e) => e.claims);
 
+	/** Once a tick: the last correction eases on, and a replay gets its share. */
+	const turn = () => {
+		if (easing && --easing.left <= 0) easing = null;
+		replay(REPLAY_PER_STEP);
+	};
+
 	/** Runs the replay on by at most `most` steps, and moves over when it reaches the page. */
 	const replay = (most: number) => {
 		if (!redo) return;
@@ -333,8 +344,8 @@ export function createPredictor(me: PlayerId = SOLO): Predictor {
 			return push(null, (from) => from).seq;
 		},
 		step(record, rules) {
-			if (easing && --easing.left <= 0) easing = null;
-			replay(REPLAY_PER_STEP);
+			if (!turned) turn();
+			turned = false;
 			const was = state.run;
 			// Stepped once here, for what it did; the log steps it again only to correct.
 			const first = stepOn(record, rules, state);
@@ -372,19 +383,25 @@ export function createPredictor(me: PlayerId = SOLO): Predictor {
 			log = log.slice(at + 1);
 			if (redo) redo.done = Math.max(0, redo.done - at - 1);
 			told = view;
-			// A replay that has passed this entry is the client's word for it now. One that has
-			// not yet is a line known to be wrong: not a second desync.
+			// A replay that has passed this entry is the client's word for it now.
 			const line = entry.again?.state ?? entry.state;
-			const known = !!redo && !entry.again;
-			const error = poseError(line.run, view);
 			drift.snaps++;
-			if (!known) {
-				if (isDesync(error)) drift.desyncs++;
-				drift.worst = {
-					metres: Math.max(drift.worst.metres, error.metres),
-					radians: Math.max(drift.worst.radians, error.radians)
-				};
-			}
+			// The worst is of what the page drew. It counts once while a replay is putting it
+			// right: again only for what that replay did not know of.
+			const drawn = poseError(entry.state.run, view);
+			const error = entry.again ? poseError(line.run, view) : drawn;
+			const more =
+				redo && !entry.again
+					? {
+							metres: Math.abs(error.metres - known.metres),
+							radians: Math.abs(error.radians - known.radians)
+						}
+					: error;
+			if (isDesync(more)) drift.desyncs++;
+			drift.worst = {
+				metres: Math.max(drift.worst.metres, drawn.metres),
+				radians: Math.max(drift.worst.radians, drawn.radians)
+			};
 			if (hash !== undefined) {
 				drift.hashes++;
 				if (hash !== ownHash(line.run, me)) drift.hashMisses++;
@@ -403,8 +420,11 @@ export function createPredictor(me: PlayerId = SOLO): Predictor {
 				else moveTo(next);
 				return;
 			}
-			if (right && passed) {
-				if (!claiming()) state = { ...state, run: under(view, state.run, me) };
+			// A replay that is past this goes on to its end, right or not: begun again at every
+			// truth that disagrees it would never reach the page. The next truth after it is
+			// measured against what it made, and begins another.
+			if (passed) {
+				if (right && !claiming()) state = { ...state, run: under(view, state.run, me) };
 				return;
 			}
 			if (right && !claiming()) {
@@ -413,9 +433,13 @@ export function createPredictor(me: PlayerId = SOLO): Predictor {
 				return;
 			}
 			for (const e of log) e.again = null;
+			known = drawn;
 			redo = { state: { run: view, pending: line.pending }, done: 0 };
 		},
-		settle: () => replay(REPLAY_PER_STEP),
+		settle() {
+			turn();
+			turned = true;
+		},
 		ease(alpha) {
 			return easing ? part(easing.from, (easing.left - alpha) / EASE_STEPS) : null;
 		}

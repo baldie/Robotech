@@ -193,7 +193,6 @@ describe('a correction (#2432)', () => {
 		const p = pair();
 		const said: ReturnType<typeof p.serve>[] = [];
 		const line: number[] = [];
-		let worst = 0;
 		for (let t = 0; t < 180; t++) {
 			p.ahead(wander(0, t));
 			p.shove({ x: 0.05, y: 0, z: 0 });
@@ -202,13 +201,12 @@ describe('a correction (#2432)', () => {
 			line.push(Math.abs(at(p.client.run).x - at(p.view()).x));
 			if (t >= late && t % every === 0) p.client.take(said[t - late]!);
 		}
-		worst = Math.max(...line);
 		expect(p.client.drift.corrections).toBeGreaterThan(5);
 		// What is pushed while a truth is on its way and replayed, not what is pushed in all (9 m).
-		expect(worst).toBeLessThan(0.05 * (late * 2.5 + 10));
-		// ...and the count says so.
+		expect(Math.max(...line)).toBeLessThan(0.05 * (late * 2.5 + 10));
+		// ...and the count says so: more than the one push a truth it was measured by before.
 		expect(p.client.drift.desyncs).toBeGreaterThan(5);
-		expect(p.client.drift.worst.metres).toBeGreaterThan(0.05 * late * 0.5);
+		expect(p.client.drift.worst.metres).toBeGreaterThan(0.1);
 	});
 
 	it('past 5 m it is a cut, not a slide', () => {

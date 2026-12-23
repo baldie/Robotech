@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { goldenHash, SCRIPTS } from '../golden.checks';
 import { createWorldHarness } from './mp/worldHarness';
-import { isDesync, poseError } from './own';
+import { isDesync, near, ownOf, poseError } from './own';
 import { flyer, OPEN_AIR, wander } from './predict.checks';
 import { overLoopback, overWorker } from './predictClient.checks';
 
@@ -24,6 +24,16 @@ describe('every golden script on the Worker is its loopback self (#2432)', () =>
 		// The page's last step is a prediction: its player is where the server will say, the foes not moved yet.
 		expect(isDesync(poseError(run, server.run!))).toBe(false);
 		expect(client.drift?.desyncs).toBe(0);
+	});
+});
+
+describe('every golden script, the answers three steps late (#2432)', () => {
+	it.each(SCRIPTS.map((s) => [s.name, s] as const))('%s', { timeout: 120_000 }, (_, script) => {
+		const { server, client, run } = overWorker(script, TICKS, 3);
+		expect(near(ownOf(run), ownOf(server.run!))).toBe(true);
+		expect(client.drift?.desyncs).toBe(0);
+		// Only what a page could not know: were it one its views leave out, it would be every tick.
+		expect(client.drift?.corrections).toBeLessThan(10);
 	});
 });
 
