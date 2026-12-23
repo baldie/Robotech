@@ -89,11 +89,12 @@ export const ALERT = {
 /** ALERT, its skill levers (#909, guide/skill) widened to numbers. */
 export type AlertTuning = Omit<
 	typeof ALERT,
-	'spotMs' | 'sight' | 'cone' | 'lostMs' | 'heardMs' | 'ear'
+	'spotMs' | 'sight' | 'cone' | 'near' | 'lostMs' | 'heardMs' | 'ear'
 > & {
 	readonly spotMs: number;
 	readonly sight: { readonly foot: number; readonly machine: number };
 	readonly cone: number;
+	readonly near: number;
 	readonly lostMs: number;
 	readonly heardMs: number;
 	readonly ear: number;

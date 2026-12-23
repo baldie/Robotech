@@ -350,6 +350,13 @@ import { nudged, watchStuck, type UnstickTuning } from './foes/unstick';
 import { bossDriving, stepBoss, type BossTuning } from './foes/bossMoves';
 import { crossfired, type CrossfireTuning } from './foes/crossfire';
 import {
+	dollSense,
+	raptAlert,
+	staring,
+	type DollsOut,
+	type DollStareTuning
+} from './foes/dollStare';
+import {
 	buildingsNear,
 	startRoam,
 	stepRoam,
@@ -822,6 +829,12 @@ export interface RunRules {
 	 * it stops on. `sim`. Absent or null: it stops there and does nothing.
 	 */
 	readonly crossfire?: CrossfireTuning | null;
+	/**
+	 * Battle pods stop and stare at window dolls (#2582, `?dollstare=on`,
+	 * Options > Experimental, off by default; core/foes/dollStare). `sim`: it
+	 * holds a pod that is not fighting. Absent or null: they walk by.
+	 */
+	readonly dollStare?: DollStareTuning | null;
 	/**
 	 * The supplies lying about the city (#443), with the meters only: `place`
 	 * lays out a run's from its `draw`th seed in the rules' sequence (#1980,
@@ -3717,6 +3730,7 @@ function stepEscorts(step: RunStep, rules: RunRules): RunStep {
 	const turns: Vec3[] = [...(step.foeTurns ?? [])];
 	const jumps: Vec3[] = [...(step.foeJumps ?? [])];
 	const fired: BodyEvent[] = [];
+	const dolls = dollsOut(run, rules);
 	let onParked = false;
 	const escorts = run.waves.escorts.map((foe, k) => {
 		const moved = stepFoe(
@@ -3725,7 +3739,8 @@ function stepEscorts(step: RunStep, rules: RunRules): RunStep {
 			earsOf(quarry, idOf(foe, k + 1)),
 			saltOf(foe, k + 1),
 			allFoes(run),
-			run.raid ?? null
+			run.raid ?? null,
+			dolls
 		);
 		shots.push(...moved.shots);
 		blasts.push(...moved.blasts);
@@ -3936,7 +3951,8 @@ function stepFoe(
 	quarry: Quarry,
 	salt: number,
 	others: readonly (Lead | null)[] = [],
-	raid: Raid | null = null
+	raid: Raid | null = null,
+	dolls: DollsOut | null = null
 ): {
 	lead: Lead;
 	shots: readonly RoamShot[];
@@ -3966,7 +3982,7 @@ function stepFoe(
 		rules.bossMoves && foe.role === 'boss'
 			? stepBoss(foe, out, quarry, rules.roam.world, rules.bossMoves, STEP_MS, salt)
 			: out;
-	return gazed(bossed, foe, rules, salt, others);
+	return gazed(bossed, foe, rules, salt, others, dolls);
 }
 
 /**
@@ -3985,9 +4001,15 @@ function roamed(
 	salt: number
 ): RoamStep {
 	// Its beat, a talk, a peek or a prod (#1394, core/foes/mien): it holds, turning to face it.
+	// Staring at a doll (#2582), it still listens and looks ahead.
 	if (rules.mien && holding(foe))
 		return {
-			lead: holdStep(foe, facing(foe, others), STEP_MS, rules.mien),
+			lead: holdStep(
+				staring(foe) ? raptAlert(foe, roam, quarry, STEP_MS) : foe,
+				facing(foe, others),
+				STEP_MS,
+				rules.mien
+			),
 			shots: [],
 			blasts: []
 		};
@@ -4020,9 +4042,10 @@ function gazed<S extends { readonly lead: Lead }>(
 	foe: Lead,
 	rules: RunRules,
 	salt: number,
-	others: readonly (Lead | null)[]
+	others: readonly (Lead | null)[],
+	dolls: DollsOut | null
 ): S {
-	const lead = minded(out.lead, foe, rules, salt);
+	const lead = minded(out.lead, foe, rules, salt, dolls);
 	// The boss on her feet (#1289): her body turns on her hips as a pod's does (drawn on Miriya's legs).
 	const afoot = lead.boss?.feet === 'afoot';
 	if (!rules.lookAround || !(lead.walker || afoot))
@@ -4109,8 +4132,20 @@ function mienWorld(rules: RunRules): MienWorld | null {
 	return out;
 }
 
+/** The window dolls still to take (#2582), for the pods to notice; null with the stare off, or no dolls. */
+function dollsOut(run: Run, rules: RunRules): DollsOut | null {
+	const windows = rules.dollStare ? rules.reach?.windows : null;
+	return windows ? () => windows(dollOpen(run)) : null;
+}
+
 /** A roaming foe's mien (#1394, core/foes/mien), after its step: `foe` before it, `lead` after. */
-function minded(lead: Lead, foe: Lead, rules: RunRules, salt: number): Lead {
+function minded(
+	lead: Lead,
+	foe: Lead,
+	rules: RunRules,
+	salt: number,
+	dolls: DollsOut | null
+): Lead {
 	if (!rules.mien || !lead.roam) return lead;
 	const model = foeModel(lead, rules.pods);
 	const mien = stepMien(
@@ -4119,7 +4154,12 @@ function minded(lead: Lead, foe: Lead, rules: RunRules, salt: number): Lead {
 		{
 			stand: lead.walker?.stand ?? 0,
 			legs: !!lead.walker && !!FOE_LOOKS[model].rig,
-			world: mienWorld(rules)
+			world: mienWorld(rules),
+			...(dolls && rules.dollStare && rules.roam
+				? {
+						dolls: dollSense(lead, model, rules.roam, dolls, rules.dollStare)
+					}
+				: {})
 		},
 		STEP_MS,
 		rules.mien,
@@ -6371,7 +6411,8 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 			earsOf(quarryOf(run, rules.spare?.tuning), idOf(lead, 0)),
 			saltOf(lead, 0),
 			allFoes(run),
-			run.raid ?? null
+			run.raid ?? null,
+			dollsOut(run, rules)
 		);
 		const fired = out.shots.length || out.blasts.length;
 		return firedOnParked(
@@ -6404,7 +6445,8 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 		lead,
 		rules,
 		saltOf(lead, 0),
-		allFoes(run)
+		allFoes(run),
+		dollsOut(run, rules)
 	);
 	const fired = out.shots.length || out.blasts.length;
 	return firedOnParked(
