@@ -13,7 +13,8 @@
 //   ... --dry-run   prints the comment and label changes, writes nothing
 //
 // <n> is an issue or a PR: a follow-up lease sits on the PR. A claim renews by
-// claiming again with the same run id. `claim` adds `in-progress`, `hold` adds
+// claiming again with the same run id. After a shutdown (#2794) a new claim or
+// follow-up is refused; a renewal is not. `claim` adds `in-progress`, `hold` adds
 // `held`, `release`/`unhold` take them off. A hold whose reason names David
 // needs `--card`: every wait on David is a decision card (#1414). A hold on
 // another issue or PR names it with `--on <N>` (#2016), so dispatch reads a
@@ -37,7 +38,9 @@ import { pathToFileURL } from 'node:url';
 import { CLOUD_FOOTER } from './agent-comment.ts';
 import { APP, mintInstallationToken } from './app-token.ts';
 import { LABELS } from './labels.ts';
+import { readStop, shutdownLine } from './shutdown.ts';
 import {
+	liveLease,
 	labelChanges,
 	readComments,
 	refuse,
@@ -211,6 +214,15 @@ export async function runStatus(
 		return out;
 	}
 	const cmd = p.cmd;
+	if (cmd.kind === 'claim' || cmd.kind === 'follow-up') {
+		// No new work after a shutdown (#2794); a run already going may renew.
+		const v = ticketView(comments);
+		const own = liveLease(cmd.kind === 'claim' ? v.claim : v.followUp, opts.now);
+		if (own?.run !== cmd.run) {
+			const stop = await readStop(api).catch(() => null);
+			if (stop?.kind === 'shutdown') throw new Error(shutdownLine(stop));
+		}
+	}
 	const n = cmd.kind === 'hold' || cmd.kind === 'release' ? cmd.card : undefined;
 	if (n !== undefined) {
 		let card: { state: string; labels: string[]; pull: boolean } | null;

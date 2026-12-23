@@ -70,7 +70,6 @@
 //    when the choice is still open.
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { isDavidsOwnWords, type AuthoredComment } from './agent-comment.ts';
 import { APP, mintInstallationToken } from './app-token.ts';
 import {
 	checksGreen,
@@ -98,6 +97,7 @@ import {
 	type TicketView
 } from './status.ts';
 import { HELD_LABEL, REPRO_FAILED } from './labels.ts';
+import { factoryStop, isCrewOwn, shutdownLine, type Stop } from './shutdown.ts';
 import {
 	failedTestsIn,
 	failingRun,
@@ -831,17 +831,14 @@ export interface Item {
 	position?: number;
 }
 
-// Owner commands stay readable on the archived control thread after closure.
-// Read in chronological order. Neither an app nor a crew message may resume work.
-export function dispatchPaused(comments: AuthoredComment[]): boolean {
-	const latest = [...comments]
-		.reverse()
-		.find((c) => /^(pause|resume)$/i.test(c.body.trim()) && isDavidsOwnWords(c));
-	return latest?.body.trim().toLowerCase() === 'pause';
-}
-
 export interface Plan {
-	paused?: boolean;
+	/** David's `pause`, or Keel's shutdown (#2794): nothing new starts. */
+	stop?: Stop;
+	/**
+	 * Non-bug tickets that could start now, whatever the caps say, without the
+	 * ones Keel and Mach opened for themselves. Empty starts the silence timer.
+	 */
+	backlog: number[];
 	cap: number;
 	localCap: number;
 	reviewCap: number;
@@ -865,7 +862,8 @@ export interface Plan {
 
 /** The whole dispatch, from what GitHub says now. Pure. */
 export function plan(input: {
-	paused?: boolean;
+	/** From `factoryStop`, read off the control thread. */
+	stop?: Stop | null;
 	/** Every open issue (not PRs). */
 	issues: Issue[];
 	/** Open agent PRs: `issue-*` and `claude/*` heads in this repo, drafts included. */
@@ -1032,6 +1030,11 @@ export function plan(input: {
 			local: machineOnly(i)
 		});
 	}
+	const backlog = fresh
+		.map((f) => byNumber.get(f.number)!)
+		.filter((i) => !i.labels.includes('bug') && !isCrewOwn(i.body))
+		.map((i) => i.number)
+		.sort((a, b) => a - b);
 	fresh.sort((a, b) => TIERS.indexOf(a.tier) - TIERS.indexOf(b.tier) || a.number - b.number);
 
 	const reviewers = inFlight.filter((s) => s.review).length;
@@ -1053,7 +1056,7 @@ export function plan(input: {
 		for (const item of items) {
 			if (item.local && localRoom <= 0) {
 				skipped.push({ number: item.number, reason: LOCAL_FULL });
-			} else if (!input.paused && taken < room) {
+			} else if (!input.stop && taken < room) {
 				next.push(item);
 				taken++;
 				if (item.local) localRoom--;
@@ -1078,13 +1081,14 @@ export function plan(input: {
 		cap,
 		localCap,
 		reviewCap,
-		reviewFree: input.paused ? 0 : reviewFree,
+		reviewFree: input.stop ? 0 : reviewFree,
 		at: input.now.toISOString(),
 		inFlight,
-		...(input.paused ? { paused: true } : {}),
-		free: input.paused ? 0 : free,
+		...(input.stop ? { stop: input.stop } : {}),
+		backlog,
+		free: input.stop ? 0 : free,
 		next,
-		queue: input.paused ? [] : queue,
+		queue: input.stop ? [] : queue,
 		skipped: skipped.sort((a, b) => a.number - b.number),
 		planned: input.planned ?? [],
 		waiting: waitingOnDavid(input),
@@ -1116,7 +1120,13 @@ export function render(p: Plan): string {
 	const local = p.inFlight.filter((s) => s.local && s.kind !== 'follow-up').length;
 	const reviewers = p.inFlight.filter((s) => s.review).length;
 	const out = [
-		...(p.paused ? ['PAUSED by David. No new starts until resume on #43.'] : []),
+		...(p.stop
+			? [
+					p.stop.kind === 'shutdown'
+						? `PAUSED: ${shutdownLine(p.stop)}. Start nothing, bugs included.`
+						: 'PAUSED by David. No new starts until resume on #43.'
+				]
+			: []),
 		`Dispatch at ${p.at}, CAP ${p.cap}, LOCAL_CAP ${p.localCap}, REVIEW_CAP ${p.reviewCap}`,
 		'',
 		`In flight: ${p.inFlight.length - reviewers} building, ${reviewers} reviewing (local ${local} of ${p.localCap})`
@@ -1186,7 +1196,7 @@ export function render(p: Plan): string {
 
 // --- GitHub, read-only --------------------------------------------------------
 
-async function readGithub(repo: string, token: string, now: Date): Promise<Plan> {
+export async function readGithub(repo: string, token: string, now: Date): Promise<Plan> {
 	async function get<T>(path: string): Promise<T> {
 		const res = await fetch(`https://api.github.com/repos/${repo}${path}`, {
 			headers: {
@@ -1355,13 +1365,16 @@ async function readGithub(repo: string, token: string, now: Date): Promise<Plan>
 			...(r.closed_at ? { closedAt: r.closed_at } : {})
 		}));
 	const commands = await pages<{
-		user: { id: number } | null;
+		user: { login: string; id: number } | null;
 		body: string;
+		created_at: string;
 		performed_via_github_app?: { slug: string } | null;
 	}>('/issues/43/comments');
 	return plan({
-		paused: dispatchPaused(
+		stop: factoryStop(
 			commands.map((c) => ({
+				author: c.user?.login ?? '',
+				at: c.created_at,
 				userId: c.user?.id ?? 0,
 				body: c.body,
 				viaApp: c.performed_via_github_app?.slug ?? null

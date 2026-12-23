@@ -5,6 +5,15 @@
 // CLI: needs GH_TOKEN and GH_REPO; reads issues with `gh`, posts if due.
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
+import {
+	CONTROL_ISSUE,
+	factoryStop,
+	readTimer,
+	recordedContact,
+	shutdownAt,
+	warning,
+	type ControlComment
+} from './shutdown.ts';
 
 export interface OpenDecision {
 	number: number;
@@ -64,6 +73,40 @@ export function decideNudge(input: {
 	};
 }
 
+/**
+ * The shutdown warning (#2794), once on day 7 and once on day 13 of the silence
+ * timer, or null. Scout sends its own; this one is the mention GitHub delivers,
+ * since a cloud session posts as David and GitHub never notifies him of himself.
+ */
+export function shutdownNotice(comments: readonly ControlComment[], now: Date): string | null {
+	const timer = readTimer(comments);
+	if (timer.startedAt === null || factoryStop(comments)) return null;
+	const contact = recordedContact(comments);
+	if (contact && Date.parse(contact) > Date.parse(timer.startedAt)) return null;
+	const days = (now.getTime() - Date.parse(timer.startedAt)) / DAY;
+	if (days < 7) return null;
+	const marker = `<!-- shutdown-notice ${days >= 13 ? 13 : 7} ${timer.startedAt} -->`;
+	const sent = comments.some((c) => c.author === BOT + '[bot]' && c.body.includes(marker));
+	return sent ? null : `${warning(shutdownAt(timer, now)!)}\n\n${marker}`;
+}
+
+function postShutdownNotice(): void {
+	const rows = gh([
+		'api',
+		'--paginate',
+		`repos/{owner}/{repo}/issues/${CONTROL_ISSUE}/comments?per_page=100`,
+		'--jq',
+		'.[] | {author:.user.login,userId:.user.id,viaApp:.performed_via_github_app.slug,body:.body,at:.created_at} | @json'
+	]);
+	const comments = rows
+		.trim()
+		.split('\n')
+		.filter(Boolean)
+		.map((line) => JSON.parse(line) as ControlComment);
+	const body = shutdownNotice(comments, new Date());
+	if (body) gh(['issue', 'comment', String(CONTROL_ISSUE), '--body', body]);
+}
+
 function gh(args: string[]): string {
 	return execFileSync('gh', args, { encoding: 'utf8' });
 }
@@ -79,6 +122,12 @@ export function nudgeTarget(decisions: OpenDecision[]): number | undefined {
 }
 
 function main(): void {
+	try {
+		postShutdownNotice();
+	} catch (e) {
+		// Never let the timer keep the daily digest from David.
+		console.log(`shutdown notice skipped: ${(e as Error).message}`);
+	}
 	const decisions = (
 		JSON.parse(
 			gh([
