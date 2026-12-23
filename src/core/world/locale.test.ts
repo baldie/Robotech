@@ -73,13 +73,15 @@ describe('the place a city stands in (#2775)', () => {
 		});
 	});
 
-	it('opens none onto ground the place does not have', () => {
-		// The same houses, the ground ending at the south row's back walls.
-		const t = town({ ground: { ...GROUND, z0: MAIN - 12 - 16 } });
-		const south = t.buildings.map((b, id) => ({ b, id })).filter(({ b }) => b.lot.z1 < MAIN);
-		expect(south.length).toBeGreaterThan(0);
-		for (const { id } of south)
-			for (const d of streetDoorsOf(t, id).filter((e) => e.back)) expect(d.out[1]).not.toBe(-1);
+	it('opens none onto ground the locale does not have', () => {
+		const south = town().buildings.flatMap((b, id) => (b.lot.z1 < MAIN ? [id] : []));
+		/** Back doors out of the south row's back walls, with the ground ending at `z0`. */
+		const rear = (z0: number) => {
+			const t = town({ ground: { ...GROUND, z0 } });
+			return south.flatMap((id) => streetDoorsOf(t, id).filter((d) => d.back && d.out[1] === -1));
+		};
+		expect(rear(GROUND.z0).length).toBeGreaterThan(0);
+		expect(rear(MAIN - 12 - 16)).toEqual([]);
 	});
 
 	it("keeps the enemies' map to the place's ground, 10 m in from its edges", () => {
