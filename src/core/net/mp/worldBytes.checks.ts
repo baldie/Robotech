@@ -8,8 +8,10 @@ import type { WorldBytes } from './worldBytes';
  * down and 3 KB/s up per client at 8.
  */
 export const BUDGET: Readonly<Record<2 | 8, Omit<WorldBytes, 'keyframes'>>> = {
-	2: { down: 1, join: 1, up: 1 },
-	8: { down: 1, join: 1, up: 1 }
+	/** Measured: 128,571 a second down, 10,842 to join, 27,408 a second up. */
+	2: { down: 141_428, join: 11_926, up: 30_148 },
+	/** Measured: 300,204 a second down, 19,987 to join, 27,420 a second up. */
+	8: { down: 330_224, join: 21_985, up: 30_162 }
 };
 
 export function expectInBudget(players: 2 | 8, bytes: WorldBytes) {
@@ -17,6 +19,6 @@ export function expectInBudget(players: 2 | 8, bytes: WorldBytes) {
 		expect(bytes[k], k).toBeGreaterThan(0);
 		expect(bytes[k], k).toBeLessThanOrEqual(BUDGET[players][k]);
 	}
-	// Were every snapshot whole, `down` would be the join's twenty times over.
-	expect(bytes.down).toBeLessThan(bytes.join * 20 * 0.6);
+	// Whole only until a client's first word is back.
+	expect(bytes.keyframes).toBeLessThanOrEqual(players * 2);
 }

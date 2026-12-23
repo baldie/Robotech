@@ -9,6 +9,7 @@ import {
 	createSnapSender,
 	HISTORY_TICKS,
 	OWN_FIELDS,
+	type SnapSenderOptions,
 	type Snapshot
 } from './snapshots';
 import { viewOf, type View } from './view';
@@ -39,8 +40,8 @@ const views: readonly View[] = (() => {
 const wire = (n: number) => throughJson(views[n]!);
 
 /** A sender and a receiver; `pass` sends view `n` and hands it over, `lost` sends it to nobody. */
-function pair() {
-	const sender = createSnapSender();
+function pair(options: SnapSenderOptions = {}) {
+	const sender = createSnapSender(options);
 	const receiver = createSnapReceiver();
 	const lost = (n: number): Snapshot => throughJson(sender.send(3 * n, views[n]!));
 	return {
@@ -154,7 +155,7 @@ describe('a snapshot (#2433)', () => {
 	});
 
 	it('carries what happened until it is acknowledged, and it is heard once, in order', () => {
-		const p = pair();
+		const p = pair({ lossy: true });
 		const heard: string[] = [];
 		const told: string[] = [];
 		for (let n = 0; n < 30; n++) {
@@ -171,5 +172,12 @@ describe('a snapshot (#2433)', () => {
 		expect(heard).toEqual(told);
 		p.sender.acked(p.receiver.tick);
 		expect(p.lost(30).events).toEqual([]);
+	});
+
+	it('says what happened once on a pipe that loses nothing', () => {
+		const p = pair();
+		p.sender.happened(2, [event('gun')]);
+		expect(p.pass(1, false).got?.events).toEqual([{ tick: 2, events: [event('gun')] }]);
+		expect(p.pass(2, false).snap.events).toEqual([]);
 	});
 });

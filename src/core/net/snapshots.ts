@@ -1,10 +1,17 @@
 /**
  * Snapshots against the one the client has (#2433; multiplayer spec section
- * 4.5, phase 4b item 3), as Quake 3's are.
+ * 4.5, phase 4b item 3), as Quake 3's are. The client's messages carry the tick
+ * of the last snapshot it took; the room says each new one as what changed
+ * since that one. Nothing leans on the pipe: a snapshot that is lost, late,
+ * doubled or overtaken costs nothing but itself, for the next to arrive stands
+ * on one the client is known to have.
+ *
+ * A snapshot is whole when there is nothing to stand on: on joining, on coming
+ * back (a new sender and receiver), and when the client's word is too old.
  */
 import type { WorldEvent } from '../players/events';
 import { OWNER } from '../players/world';
-import type { Delta } from './delta';
+import { apply, delta, type Delta } from './delta';
 import type { View } from './view';
 
 /** Ticks a snapshot is kept, at both ends, to say a later one against: 2 s. */
@@ -19,7 +26,7 @@ export interface TickEvents {
 /** One snapshot on the wire. */
 export type Snapshot = {
 	readonly tick: number;
-	/** Everything since the snapshot the client last had: it skips what it has heard. */
+	/** What happened since the last snapshot, or on a lossy pipe since the one the client last had: it skips what it has heard. */
 	readonly events: readonly TickEvents[];
 } & (
 	| { readonly base: null; readonly view: View }
@@ -36,7 +43,7 @@ export const OWN_FIELDS: ReadonlySet<string> = new Set(
 
 /** The room's end, one a seat. */
 export interface SnapSender {
-	/** What happened on `tick`: it rides on the next snapshot, and on each after it until one is acknowledged. */
+	/** What happened on `tick`: it rides on the next snapshot (`SnapSenderOptions.lossy`: and on each after it, until one is acknowledged). */
 	happened(tick: number, events: readonly WorldEvent[]): void;
 	/** The snapshot of `tick`, against the last one acknowledged, or whole. */
 	send(tick: number, view: View): Snapshot;
@@ -44,12 +51,47 @@ export interface SnapSender {
 	acked(tick: number | null): void;
 }
 
-export function createSnapSender(): SnapSender {
+export interface SnapSenderOptions {
+	/**
+	 * The pipe may lose a snapshot, or let one overtake another: what happened is
+	 * said again until it is acknowledged. A WebSocket does neither, and there a
+	 * repeat is bytes for nothing (spec section 4.3), several times over: at eight
+	 * players what happens costs more than the views do.
+	 */
+	readonly lossy?: boolean;
+}
+
+export function createSnapSender({ lossy = false }: SnapSenderOptions = {}): SnapSender {
+	/** The views sent, by tick, oldest first: records the world shares, not copies. */
+	const sent = new Map<number, View>();
+	let has: number | null = null;
+	let news: TickEvents[] = [];
 	return {
-		happened() {},
-		send: (_, view) => ({ tick: -1, events: [], base: null, view }),
-		acked() {}
+		happened(tick, events) {
+			if (events.length) news = [...news, { tick, events }];
+		},
+		send(tick, view) {
+			forget(sent, tick - HISTORY_TICKS);
+			const from = has === null ? undefined : sent.get(has);
+			sent.set(tick, view);
+			const said = { tick, events: news };
+			if (!lossy) news = [];
+			return has === null || !from
+				? { ...said, base: null, view }
+				: { ...said, base: has, delta: delta(from, view, OWN_FIELDS) };
+		},
+		acked(tick) {
+			if (tick === null || !sent.has(tick) || (has !== null && tick <= has)) return;
+			has = tick;
+			news = news.filter((n) => n.tick > tick);
+			forget(sent, tick);
+		}
 	};
+}
+
+/** Drops the views from before `tick`. */
+function forget(views: Map<number, View>, tick: number) {
+	for (const t of views.keys()) if (t < tick) views.delete(t);
 }
 
 /** The client's end. */
@@ -61,5 +103,25 @@ export interface SnapReceiver {
 }
 
 export function createSnapReceiver(): SnapReceiver {
-	return { take: () => null, tick: null };
+	/** The views taken that the room may still say one against. */
+	const had = new Map<number, View>();
+	let newest: number | null = null;
+	return {
+		take(snap) {
+			const { tick, base } = snap;
+			if (newest !== null && tick <= newest) return null;
+			const from = base === null ? undefined : had.get(base);
+			if (base !== null && !from) return null;
+			const view = base === null ? snap.view : apply(snap.delta, from!);
+			// The room never goes back to one older than it has just used, nor than it keeps.
+			forget(had, base ?? tick - HISTORY_TICKS);
+			had.set(tick, view);
+			const events = snap.events.filter((e) => newest === null || e.tick > newest);
+			newest = tick;
+			return { view, events };
+		},
+		get tick() {
+			return newest;
+		}
+	};
 }
