@@ -60,6 +60,8 @@ appended past that heading stop rendering as a table.
 | 2026-12-22 | Idea #2585: the GAMES shop's arcade machines still running, with MAX at the top of the high scores | David dropped it (B) on its idea card. | No |
 | 2026-12-22 | Idea #2586: Miriya escapes with broken armour instead of exploding when beaten in endless | David dropped it (B) on its idea card. | No |
 | 2026-12-22 | The city looks David did not pick: Angled shadows (`?citysun=angled`), Worn without the sheen (`?cityrough=worn`), Evening lights (`?citylights=evening`), and the city's old light from ahead with shadows only to about 500 m | David chose Long and deep (#2514), the brighter sheen (#2534) and Lived in (#2541); shipped as standard in #2625 and the three Experimental rows deleted. The sheen and the lights can still be turned off in Options > Graphics; the old light cannot. Restore from git history before that PR if wanted back. | No |
+| 2026-12-23 | Idea #2740: a hit on the SDF-1 makes the gravity hiccup: parked cars float, hang, then crash down | David dropped it (B) on its idea card. | No |
+| 2026-12-23 | Idea #2743: bring a building down and it rains inside the ship: the hold's fire sprinklers open over the wreck | David dropped it (B) on its idea card. | No |
 
 ## Back in scope
 

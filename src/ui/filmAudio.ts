@@ -194,6 +194,15 @@ export interface FilmControls {
 	footfall(strength: number, landing: boolean): void;
 	/** The seam for a hit that destroys (core/combat/damage 'killed'): not wired until there is one to hear. */
 	kill(): void;
+	/**
+	 * The one boom after a silence (#2741, core/audio/boomSilence): a kill
+	 * `delayS` from now, and no other kill or missile burst until then. Returns
+	 * when it will sound (context time), or null, with nothing changed, if it
+	 * cannot play or one already waits.
+	 */
+	killAfter(delayS: number): number | null;
+	/** The silence is cut short: the boom that waits, if any, sounds now. */
+	killNow(): void;
 	/** The SDF-1's breach is torn open (#390, core/audio/film breachTorn): a big explosion, then the alarm twice. */
 	breachTorn(): void;
 	/** A missile bursts (#221): a small quick explosion, at most one each BURST_GAP_MS. */
@@ -324,6 +333,9 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 	/** When the last missile burst sounded (context time), and which rate it took. */
 	let lastBurst = -Infinity;
 	let burstTurn = 0;
+	/** The boom waiting out a silence (#2741), and when (context time) it sounds. */
+	let waiting: { readonly voice: Voice; readonly at: number } | null = null;
+	const silenced = () => waiting !== null && ctx !== null && ctx.currentTime < waiting.at;
 	let gunNext: number | null = null;
 	let gunTurn = 0;
 	/** The foes' voices sounding (#482), each with its kind and gain, for the caps. */
@@ -587,6 +599,22 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 			});
 		},
 		kill() {
+			// In a silence (#2741) its one boom stands for every kill.
+			if (!silenced()) playUse('kill', { to: own ?? out });
+		},
+		killAfter(delayS) {
+			if (!ctx || silenced()) return null;
+			const at = ctx.currentTime + delayS;
+			const voice = playUse('kill', { to: own ?? out, at });
+			if (!voice) return null;
+			waiting = { voice, at };
+			return at;
+		},
+		killNow() {
+			if (!waiting || !silenced()) return;
+			// Stopped before it starts, a source never sounds.
+			waiting.voice.source.stop(0);
+			waiting = null;
 			playUse('kill', { to: own ?? out });
 		},
 		breachTorn() {
@@ -596,7 +624,7 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 			soundPendingAlarm();
 		},
 		missileBurst() {
-			if (!ctx) return;
+			if (!ctx || silenced()) return;
 			const t = ctx.currentTime;
 			if (t - lastBurst < BURST_GAP_MS / 1000) return;
 			lastBurst = t;
@@ -696,6 +724,7 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 		},
 		stop() {
 			pendingAlarm = null;
+			waiting = null;
 			gunVoices.clear();
 			foeVoices.clear();
 			gunNext = null;
