@@ -56,6 +56,7 @@ import type { CassetteSites, Shop } from './sites';
 import { FILM_CLIPS, pickFilmSet } from '../audio/film';
 import { alongRoute, routeLength } from './songRun';
 import { MINMEI_SONG_SECONDS } from '../audio/cassetteSong';
+import { FRESH_TICK, type TickFill } from '../meters/meters';
 
 export const CASSETTE = {
 	/**
@@ -197,6 +198,12 @@ export type CassettePhase = 'shelf' | 'carried' | 'dropped' | 'playing' | 'silen
 /** One record store's own state (#1482): whether its disc is still on its shelf. */
 export interface StoreState {
 	readonly disc: boolean;
+	/**
+	 * What its disc's tick of protoculture held when the disc was last put
+	 * down (#2710): taking it again, off the street or this shelf, gives that
+	 * back. Absent: never put down, a full tick.
+	 */
+	readonly tick?: TickFill;
 }
 
 /** One radio shop's own state (#1482): whether its boombox still stands. */
@@ -346,6 +353,20 @@ export function takeDisc(c: Cassette, i: number): Cassette {
 		from: i,
 		stores: c.stores.map((s, k) => (k === i ? { ...s, disc: false } : s))
 	};
+}
+
+/** The disc carried put down in the street (#918), its tick holding `tick` (#2710). */
+export function putDownDisc(c: Cassette, tick: TickFill): Cassette {
+	return {
+		...c,
+		phase: 'dropped',
+		stores: c.stores.map((s, k) => (k === c.from ? { ...s, tick } : s))
+	};
+}
+
+/** What the tick of the disc out holds (#2710): full, unless it has been put down before. */
+export function discTick(c: Cassette): TickFill {
+	return (c.from === null ? undefined : c.stores[c.from]?.tick) ?? FRESH_TICK;
 }
 
 /** The disc carried put into boombox `j` (#450, #881): the song starts at `songAt`. */

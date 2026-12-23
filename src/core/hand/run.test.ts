@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ceilingBreach } from '../arrival/ceiling';
 import { cityLayout } from '../city/layout';
 import { defaultGrazeTuning, type Graze } from '../collision/graze';
-import { defaultShieldTuning } from '../collision/shield';
+import { defaultShieldTuning, shieldFraction } from '../collision/shield';
 import { box } from '../collision/proxy';
 import { DEATH } from '../death/death';
 import { createArcadeModel } from '../flight/arcade';
@@ -252,6 +252,75 @@ describe("the pilot's hand in a run (#918)", () => {
 		expect(taken.meters!.gun.max).toBeGreaterThan(base.meters!.gun.max);
 		expect(dropped.meters!.gun.max).toBe(base.meters!.gun.max);
 		expect(again.meters!.gun.max).toBe(taken.meters!.gun.max);
+	});
+
+	// #2710: the tick comes back holding what it held when it went down, never a fresh one.
+	describe('putting the tape down and taking it again refills nothing (#2710)', () => {
+		const hitsLeft = (run: Run) =>
+			shieldFraction(run.shield, run.clock, defaultShieldTuning) *
+			(run.shield.capacity ?? defaultShieldTuning.capacity);
+		/** The disc in hand, `salvos` left, the gun at `gun`, and `spent` hits drained off the shield just now. */
+		const carrying = (salvos: number, gun: number, spent: number): Run => {
+			const run = step(standing(sites.stores[0]!.at), { press: true }).run;
+			expect(run.cassette!.phase).toBe('carried');
+			return {
+				...run,
+				meters: {
+					...run.meters!,
+					missiles: { ...run.meters!.missiles, level: salvos },
+					gun: { ...run.meters!.gun, level: gun },
+					gunIdleMs: 0
+				},
+				shield: { ...run.shield, spent, hitAt: run.clock, calmAt: run.clock }
+			};
+		};
+
+		it('an empty missile bay stays empty, however often', () => {
+			let run = carrying(0, 0, 0);
+			const max = run.meters!.missiles.max;
+			const levels: number[] = [];
+			for (let k = 0; k < 4; k++) {
+				run = step(run, { drop: true }).run;
+				run = step(run, { press: true }).run;
+				expect(run.cassette!.phase).toBe('carried');
+				expect(run.meters!.missiles.max).toBe(max);
+				levels.push(run.meters!.missiles.level);
+			}
+			expect(levels).toEqual([0, 0, 0, 0]);
+		});
+
+		it('a drained gun pod and shield gain nothing either', () => {
+			const run = carrying(0, 0, defaultShieldTuning.capacity + 1);
+			expect(hitsLeft(run)).toBe(0);
+			const again = step(step(run, { drop: true }).run, { press: true }).run;
+			expect(again.cassette!.phase).toBe('carried');
+			expect(again.meters!.gun.level).toBe(0);
+			expect(hitsLeft(again)).toBeCloseTo(0, 9);
+		});
+
+		it('full or part-spent bars come back exactly as they went down', () => {
+			for (const [salvos, gun, spent] of [
+				[4, 11, 0],
+				[3, 10.25, 2],
+				[1, 4, 5.5]
+			] as const) {
+				const run = carrying(salvos, gun, spent);
+				const again = step(step(run, { drop: true }).run, { press: true }).run;
+				expect(again.meters!.missiles).toEqual(run.meters!.missiles);
+				expect(again.meters!.gun.level).toBeCloseTo(gun, 9);
+				expect(again.meters!.gun.max).toBe(run.meters!.gun.max);
+				expect(hitsLeft(again)).toBeCloseTo(hitsLeft(run), 9);
+			}
+		});
+
+		it('nor does letting it go home to its shelf (#924) and taking it from there', () => {
+			let run = step(carrying(0, 11, 0), { drop: true }).run;
+			run = step({ ...run, clock: run.clock + HAND.homeMs }).run;
+			expect(run.cassette!.phase).toBe('shelf');
+			run = step(run, { press: true }).run;
+			expect(run.cassette!.phase).toBe('carried');
+			expect(run.meters!.missiles).toEqual({ level: 0, max: METERS.missiles.base + 1 });
+		});
 	});
 
 	// Absent, the shield's capacity is the tuning's (#444).

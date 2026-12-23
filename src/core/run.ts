@@ -74,6 +74,7 @@ import {
 	watched,
 	touchShield,
 	raiseShield,
+	shieldHitsLeft,
 	shieldCapacity,
 	lowerShield,
 	type ShieldHit,
@@ -220,6 +221,8 @@ import {
 	holdPoint,
 	playDisc,
 	playingStereo,
+	discTick,
+	putDownDisc,
 	shelveDisc,
 	standAt,
 	shotEye,
@@ -386,8 +389,10 @@ import {
 	baseMeters,
 	fillGun,
 	loadBay,
+	FRESH_TICK,
 	PROTOCULTURE_TICKS,
 	raiseBars,
+	type TickFill,
 	lowerBars,
 	type Bay,
 	type Meters,
@@ -3116,7 +3121,7 @@ function useTape(
 	if (spot.offer === 'take') {
 		const next = takeDisc(c, spot.shop);
 		if (next === c) return step;
-		const carried = collectProtoculture({ ...run, cassette: next }, rules);
+		const carried = collectProtoculture({ ...run, cassette: next }, rules, discTick(next));
 		return { ...step, run: carried, cassette: { taken: true, played: false, silenced: false } };
 	}
 	// The disc goes in with its click (#881); the song, and its clock, start when that ends.
@@ -3443,8 +3448,8 @@ function boardable(run: Run, rules: RunRules): boolean {
 /**
  * What the pilot holds put down at their feet (#918), keeping its state (a
  * kit its repair progress; the tape its tick of protoculture goes with it,
- * #444, and comes back when it is picked up). The drop press, and the first
- * half of a swap (#1254). The same step with the hand empty.
+ * #444, and comes back as full as it went down, #2710). The drop press, and
+ * the first half of a swap (#1254). The same step with the hand empty.
  */
 function dropHeld(step: RunStep, pilot: Dropper, rules: RunRules): RunStep {
 	const { run } = step;
@@ -3457,8 +3462,10 @@ function dropHeld(step: RunStep, pilot: Dropper, rules: RunRules): RunStep {
 	// Its rack stays empty (#925): the kit lying here remembers it.
 	if (held.kind === 'kit' && run.repair)
 		next = { ...next, repair: { ...run.repair, toolkit: false, heldMs: 0, rack: null } };
-	if (held.kind === 'tape' && run.cassette)
-		next = spendProtoculture({ ...next, cassette: { ...run.cassette, phase: 'dropped' } }, rules);
+	if (held.kind === 'tape' && run.cassette) {
+		const spent = spendProtoculture(next, rules);
+		next = { ...spent, cassette: putDownDisc(run.cassette, tickTaken(next, spent, rules)) };
+	}
 	if (held.kind === 'beacon' && run.beacon)
 		next = { ...next, beacon: { ...run.beacon, phase: 'dropped' } };
 	return { ...step, run: next, hand: { dropped: held.kind } };
@@ -3540,7 +3547,8 @@ function pickUpItem(step: RunStep, lying: Dropped, rules: RunRules): RunStep {
 			...step,
 			run: collectProtoculture(
 				{ ...run, hand, cassette: { ...run.cassette, phase: 'carried' } },
-				rules
+				rules,
+				discTick(run.cassette)
 			),
 			cassette: { taken: true, played: false, silenced: false },
 			hand: { ...step.hand, picked: 'tape' }
@@ -5326,17 +5334,18 @@ function steady(step: RunStep, rules: RunRules): RunStep {
 
 /**
  * A protoculture pickup (#444): one tick more on every bar for the rest of
- * the run (missiles, the gun pod and the shield), the new tick filled.
+ * the run (missiles, the gun pod and the shield), the new tick filled, or as
+ * full as `fill` says (Minmei's disc taken up again, #2710).
  * Lost with the run: the next starts at the base bars (createRun). Nothing
  * without the meters (`?meters=off`).
  */
-export function collectProtoculture(run: Run, rules: RunRules): Run {
+export function collectProtoculture(run: Run, rules: RunRules, fill: TickFill = FRESH_TICK): Run {
 	if (!run.meters) return run;
 	return {
 		...run,
-		meters: raiseBars(run.meters, PROTOCULTURE_TICKS),
+		meters: raiseBars(run.meters, PROTOCULTURE_TICKS, fill),
 		shield: rules.shield
-			? raiseShield(run.shield, PROTOCULTURE_TICKS, run.clock, rules.shield)
+			? raiseShield(run.shield, PROTOCULTURE_TICKS, run.clock, rules.shield, fill.shield)
 			: run.shield
 	};
 }
@@ -5358,6 +5367,20 @@ export function spendProtoculture(run: Run, rules: RunRules): Run {
 		shield: rules.shield
 			? lowerShield(run.shield, PROTOCULTURE_TICKS, run.clock, rules.shield)
 			: run.shield
+	};
+}
+
+/** What `spendProtoculture` took out of the bars, from `before` to `after` (#2710): only what was in them. */
+function tickTaken(before: Run, after: Run, rules: RunRules): TickFill {
+	const a = before.meters;
+	const b = after.meters;
+	if (!a || !b) return FRESH_TICK;
+	const hits = (run: Run) =>
+		rules.shield ? shieldHitsLeft(run.shield, run.clock, rules.shield) : 0;
+	return {
+		missiles: a.missiles.level - b.missiles.level,
+		gun: a.gun.level - b.gun.level,
+		shield: hits(before) - hits(after)
 	};
 }
 
