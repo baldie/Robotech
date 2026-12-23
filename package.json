@@ -55,7 +55,8 @@
 		"mp:server": "tsx src/server/main.ts",
 		"relay:bundle": "tsx tools/multiplayer/bundle.ts",
 		"relay:deploy": "tsx tools/multiplayer/deploy.ts",
-		"budget:relay": "node --expose-gc --import tsx tools/budget/relay.ts"
+		"budget:relay": "node --expose-gc --import tsx tools/budget/relay.ts",
+		"budget:world": "node --expose-gc --import tsx tools/budget/stepWorld.ts"
 	},
 	"dependencies": {
 		"@babylonjs/core": "^9.38.1",

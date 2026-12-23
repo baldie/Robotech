@@ -27,7 +27,7 @@ import { fingerprint } from './world/fingerprint';
 import { buildCityRules } from './net/cityRules';
 import { buildSpaceRules, cityRulesData, spaceRulesData, type GuardianCode } from './net/rules';
 import { startRun, type RunStart } from './net/start';
-import { createWorld, seatOf, SOLO, stepSeat } from './players/world';
+import { createWorld, seatOf, SOLO, stepWorld } from './players/world';
 import type { Run, RunInput, RunRules } from './run';
 import { rotateVector, sub, type Vec3, type Quat } from './math';
 import type { Lead } from './guide/lead';
@@ -396,7 +396,7 @@ export function play(script: Script, ticks = script.ticks) {
 	const seen: Run[] = [run];
 	for (let t = 1; t <= ticks; t++) {
 		d.beat(t);
-		world = stepSeat(world, SOLO, d.input, rules).world;
+		world = stepWorld(world, { [SOLO]: d.input }, rules).world;
 		run = seatOf(world, SOLO);
 		seen.push(run);
 		if (t % EVERY === 0 || t === FAST_TICKS || t === ticks) hashes[t] = goldenHash(run);

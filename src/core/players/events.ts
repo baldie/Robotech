@@ -130,7 +130,8 @@ const TOLD: { readonly [K in Field]: Tell<K> } = {
 	contacts: worlds(),
 	death: theirs(),
 	alarm: theirs(),
-	acquired: theirs(),
+	// The mission is the world's, so whoever's step met the intruder, everybody's brackets fly in (#2429).
+	acquired: worlds(),
 	// Theirs, but where the machine stands, never the pilot out of it.
 	parked: (said, run) => [{ whose: 'player', at: said.lost ?? run.craft.position, said }],
 	waves: (said, run) => [
@@ -183,8 +184,14 @@ const TOLD: { readonly [K in Field]: Tell<K> } = {
 				]
 			: [])
 	],
-	// Its zone is everybody's, but whether you stand in it is yours.
-	barrage: theirs(),
+	// Its zone is everybody's, but whether you stand in it is yours. The siren starts
+	// for everybody, in the step the beacon went down (#2429).
+	barrage: ({ siren, ...zone }, run) => [
+		{ whose: 'player', at: bodyAt(run), said: zone },
+		...(siren
+			? [{ whose: 'world' as const, at: zone.at, said: { ...zone, siren, inZone: null } }]
+			: [])
+	],
 	reached: theirs((r) => r.hand),
 	punched: theirs((p) => p.at),
 	grapple: theirs((g) => g.at),
@@ -242,7 +249,7 @@ export function stepEvents(
 		fact('form', { to: run.mode.form, tookOff: tookOff(was.mode, run.mode) });
 	if (alarmDue(was, run)) fact('siren', true);
 	if (step.collected?.length) fact('gains', maxGains(was, run, rules.shield));
-	if (breachTorn(was, run))
+	if (!was.others?.worldMoved && breachTorn(was, run))
 		out.push({ kind: 'breach', who: null, at: run.mission.ship.breach.center, said: true });
 	return out;
 }

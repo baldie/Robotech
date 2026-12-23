@@ -1,0 +1,8 @@
+{
+	"msPerTick": {
+		"1": 2.39,
+		"8": 13.8
+	},
+	"heapWorld": 56214264,
+	"note": "npm run budget:world -- --update (#2429). Fails past 2x msPerTick; the heap is recorded, not judged."
+}

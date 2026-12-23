@@ -61,6 +61,8 @@ export function streetCrossings(prev: Run, now: Run, rules: RunRules): StreetCro
 			to: now.craft.position,
 			body: breaks(now, rules.guardian?.tuning ?? null)
 		});
+	// The foes crossed it in the step that moved them (#2429).
+	if (now.others?.worldMoved) return out;
 	// The intruder, at its one point of contact with the street: its lead-in.
 	// Loose (#411) it roams 52 m up, over everything breakable, on its own route.
 	if (now.lead && rules.lead && !now.lead.roam && !now.lead.drop && !now.waves?.index)
