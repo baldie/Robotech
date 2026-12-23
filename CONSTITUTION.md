@@ -144,7 +144,9 @@ drafted by Scout from his earlier calls and confirmed by him on that call.
 - **Smashing the city is the reward.** † Glass, cars, poles and buildings break
   easily and often.
 - **Glorious chaos.** Co-op means more destruction and wilder fights. Close
-  calls come from play, never from a script.
+  calls come from play, never from a script. One exception: the scripted ride
+  between two biomes may stage one (David, 2026-12-23,
+  [#2734](https://github.com/baldie/Robotech/issues/2734)).
 - **Skill sets the pace.** An ace can breeze through a run; a careful, tactical
   player takes longer, and both are fine.
 - **Every mode earns its place.** Battloid must be worth the two transforms
