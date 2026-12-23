@@ -52,7 +52,8 @@ against `CAP = 6`, `local` against `LOCAL_CAP = 2`, `reviewing` against
 `REVIEW_CAP = 3`). If your runner maintains local consumer lockfiles, count
 active locks (ignore locks older than 180 minutes) alongside `dispatch`.
 
-Pick **at most one** item in this strict priority order:
+Pick **at most one** item in this strict priority order. One thing comes before
+all of it (#2793): a `[live-broken]` bug in `Next`, taken as in 3.
 
 1. **Follow-up on an open bug PR from this loop:** check PRs listed under
    `Next` as needing a follow-up (`stuck`, `conflict`, red `ci`/`visual`, or

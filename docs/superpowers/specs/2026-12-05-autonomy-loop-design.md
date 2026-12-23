@@ -133,7 +133,8 @@ Replace §2's surfacing trigger "you had to guess at David's taste" with:
 
 **Outstanding guesses are capped.** At 3 unanswered guesses in one `taste:`
 category, agents stop guessing in it and wait; a `blocking` card is in the next
-daily nudge regardless of the 5-card / 7-day rule.
+daily nudge regardless of the 5-card / 7-day rule. (Superseded 2026-12-23, #2793: the constitution
+now caps cards and toggles waiting on David at 10 each.)
 
 For these the agent still does the work up to the decision (judgment handoff),
 files the card, and works on something else while it waits.
@@ -415,7 +416,8 @@ comments (§3), and critic handover is recomputed from those comments.
 - When the queue is empty, an agent proposes the next cards. Cards that fit the
   constitution's current appetite ("one biome, a few mechs, one complete run")
   are filed as `task` + `agent-proposed` and enter the queue. Anything beyond the
-  appetite is a `decision`, never a task.
+  appetite is a `decision`, never a task. (Superseded 2026-12-23, #2793: the appetite is gone;
+  a new biome, mode, enemy type or control change needs a card.)
 - **Play budget.** An agent asked for more work always finds some, so the queue
   never empties on its own. At most **5** `agent-proposed` cards merge between
   `playtest` issues from David; then the runner stops proposing and says so.

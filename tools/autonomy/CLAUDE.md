@@ -214,10 +214,14 @@ the option's title and a hash of the card body, and closes it. Do not edit a
 card's options after it is answered: the hash is how a change is caught. The
 lock ignores app-posted or agent-marked comments (`tools/autonomy/agent-comment.ts`).
 
-**Fewer cards** (#256). In `colour-lighting`, `silhouettes` and `pacing`, ship
-your best guess, log it in the PR and in `Taste.md` as a guess not yet seen by
-David, and file no card unless it is `blocking`. Cards still go to him for
-`materials`, `ui` and `audio`. He plays every merge; silence means aligned.
+**Fewer cards** (#256, #2793). `colour-lighting`, `silhouettes` and `pacing` start
+earned (constitution §2, "New features"): within a direction David has approved,
+ship your best guess, log it in the PR and in `Taste.md` as a guess not yet seen
+by David, and file no card unless it is `blocking`. In `materials`, `ui` and
+`audio` a small new feature ships behind a toggle, off by default, and other
+taste calls still get cards. At 10 cards waiting on him, file no more unless the
+card is `blocking`; at 10 toggles waiting on him, start no more. He plays every
+merge; silence means aligned.
 
 **Images for cards** go on the `decision-media` branch, never `main`:
 `tools/autonomy/game-card.ts` screenshots the real game under two to five URL

@@ -1306,6 +1306,63 @@ describe('a red main parks the follow-ups it causes (#1678)', () => {
 		]);
 		expect(render(p)).toContain('#1670 [red-main] Red ci on main: bytes');
 	});
+	it('puts a broken live game ahead of everything, the red-main bug too (#2793)', () => {
+		const live = issue(2000, ['bug', 'critical'], { title: 'Live game broken: blank title' });
+		const p = run(
+			[issue(5, ['bug', 'critical']), redBug, live, issue(80)],
+			[pr(102, 80, { mergeableState: 'dirty' })]
+		);
+		expect([...p.next, ...p.queue].map((i) => [i.tier, i.number])).toEqual([
+			['live-broken', 2000],
+			['red-main', 1670],
+			['follow-up', 102],
+			['critical', 5]
+		]);
+	});
+	it('starts the live-game bug even when stuck PRs fill the cap (#2793)', () => {
+		const live = issue(2000, ['bug', 'critical'], { title: 'Live game broken: blank title' });
+		const nums = Array.from({ length: FIXTURE_CAP }, (_, k) => k);
+		const p = run(
+			[live, ...nums.map((k) => issue(70 + k))],
+			nums.map((k) => red(101 + k, 70 + k))
+		);
+		expect(p.free).toBe(0);
+		expect(p.next).toHaveLength(FIXTURE_CAP);
+		expect(p.next[0]).toMatchObject({ tier: 'live-broken', number: 2000 });
+		expect(p.queue.map((i) => i.number)).toContain(100 + FIXTURE_CAP);
+	});
+	it('counts running follow-ups against the cap, for the live-game bug too (#2793)', () => {
+		const live = issue(2000, ['bug', 'critical'], { title: 'Live game broken: blank title' });
+		const nums = Array.from({ length: FIXTURE_CAP }, (_, k) => k);
+		const lease: IssueComment = {
+			author: APP,
+			body: `<!-- follow-up: tower-cloud run=fu-1 until=${LATER} -->`
+		};
+		const running = nums.map((k) => ({ ...red(101 + k, 70 + k), comments: [lease] }));
+		const issues = [live, ...nums.map((k) => issue(70 + k)), issue(90)];
+		expect(run(issues, running).next).toEqual([]);
+		// One of them only waiting: its slot goes to the live-game bug, and it queues.
+		const p = run(issues, [...running.slice(1), red(110, 90)]);
+		expect(p.next.map((i) => i.number)).toEqual([2000]);
+		expect(p.queue.map((i) => i.number)).toContain(110);
+	});
+	it('puts the follow-up on the live-game fix before older follow-ups (#2793)', () => {
+		const live = issue(2000, ['bug', 'critical'], { title: 'Live game broken: blank title' });
+		const p = run([live, issue(70)], [red(101, 70), red(2001, 2000)]);
+		expect(p.next.map((i) => i.number)).toEqual([2001, 101]);
+	});
+	it('takes the live-game title only on a trusted bug (#2793)', () => {
+		const title = 'Live game broken: x';
+		const p = run([
+			issue(5, ['bug', 'critical']),
+			issue(6, ['task'], { title }),
+			issue(7, ['bug'], { title, author: 'stranger' })
+		]);
+		expect([...p.next, ...p.queue].map((i) => [i.tier, i.number])).toEqual([
+			['critical', 5],
+			['task', 6]
+		]);
+	});
 	it('reads only red-ci bugs filed by the app as the red-main bug', () => {
 		const forged = { ...redBug, author: 'stranger' };
 		const p = run([forged, issue(70)], [failing(101, 70, [MAIN_TEST])]);

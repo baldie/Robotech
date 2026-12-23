@@ -36,8 +36,13 @@ Vercel's Git integration needs to be connected once. After that every push to
 - Push to `main` deploys to production.
 - Any other branch gets a preview URL, which is the cheap way to look at
   something before it is the thing friends see.
-- Build logs and rollbacks live in the Vercel dashboard. A bad deploy is one
-  click to revert, which is worth remembering before reaching for a hotfix.
+- Build logs and rollbacks live in the Vercel dashboard. David, a bad deploy is
+  one click for you to revert there; agents fix forward instead (below).
+
+**Agents fix forward.** When a release breaks the live game, the fix goes to
+the front of the queue, ahead of every other bug, and through the normal
+checks. Agents never roll back a deployment. David can, from the Vercel
+dashboard.
 
 ## Checking it
 
