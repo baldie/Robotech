@@ -34,6 +34,7 @@ Read this index first. Use one stable ID per causal hypothesis, even when the kn
 | H10-pass-starts-sweep | same | not applied; card #2664 | 0 | waiting on David: card #2664 | the reviewer-brief version would act under David's login (the app has no `actions` permission); entry 2026-12-23T02:20Z |
 | H10-pass-starts-sweep | same: a review comment triggers the sweep | 2026-12-23 ticket #2674 (attempt 1) | 0 | pending: Tower applies the workflow edit | David's A on #2664 (2026-12-23T04:39Z); prediction and revert condition in entry 2026-12-23T05:20Z |
 | H11-fast-suite-time | CI stage: the fast tests outgrow the 15-minute `ci fast` limit, so passing jobs time out; make the slowest test files cheaper or move full cases to sweeps | never tried; ticket #2713 (attempt 1) | 0 | pending: implementation PR | 87 passing jobs: median 10.5 min, p90 14.0, max 14.9; main ae140395 cancelled at the limit; entry 2026-12-23T10:20Z |
+| H11-fast-suite-time | same | not applied; card #2726 for the limit | 0 | pending: #2713 claimed 12:16Z (cb-2713); limit raise waits on David | main 111cf79a cancelled at the limit 11:27Z and merges stopped; entry 2026-12-23T12:20Z |
 
 ## Active work
 
@@ -1003,3 +1004,18 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Liveness (usage lines): Lark 09:33Z, Mach 10:01Z, bug producer 10:13Z. Nothing to flag.
 - Pace: pace.json unchanged; next refresh due by 2026-12-24T08:20Z.
 2026-12-23T10:20Z | State | none active | slot free; H11-fast-suite-time pending on #2713; H10-pass-starts-sweep waits on card #2678 (David's edit, #2674); H5-claim-liveness next; H8 watch for first carry; watch for `ci fast` timeouts; no manual sweep starts; next daily audit at the first run after 2026-12-24T07:00Z
+
+2026-12-23T12:20Z | 2026-12-23T12Z (flow:metrics on main 111cf79a, cutoff 12:22, coverage complete) | 6 h: 19 merges, 0 shipped, 19 merged and not yet live, 0 builds, 14 passes / 0 changes; 24 h: 75 merges, 66 shipped, 42 builds, 1 failed release (#2643, recovered 2026-12-22T21:43Z), 55 passes / 10 changes (rework 0.15), claim→live p50 2.1 h, p90 7.4 h (n 66) | 6 h shipments are 0 because of the deploy quiet window | constraint: MAIN IS RED, merges stopped since 11:27Z (last merge 11:11Z) | no knob change | next check: next scheduled run
+- Red main: `ci fast` on 111cf79a (run 51317849431) was cancelled at the 15-minute limit. No failed test is reported, and every other `ci` part passed. The sweep logs `main 111cf79: ci failure, red`. #2716 and #2718 are ready and waiting. #2717 timed out on both attempts (11:55Z, 12:12Z); #2716's `ci fast` took 14:57, #2718's 10:10.
+- Emergency brake: no revert started. The latest applied Keel change is H9/2 (`visual shadows`, 2026-12-22T20:26Z). It is a separate job that passed on this commit in 4:20, so reverting it would not help. Merges have been stalled about 1 h, under the 3 h line. Tower had already reported it (Roundtable 4de9dcaa).
+- Gap found: a cancelled job files no red-ci bug (#1443), yet the `ci` aggregator turns red, so only a `fix-main-*` branch can merge. A #2713 PR from `issue-2713` would have been blocked by the red main it fixes. Told the builder on #2713 and Tower on 4de9dcaa. Possible follow-up once main is green: have the sweep treat a timeout-only red main as its own case; not filed yet.
+- Filed card #2726 (the fallback named in the 10:20Z entry): David raises the `ci-fast` limit from 15 to 25 min in ci.yml (A, recommended) or re-runs the job (B). Scout asked on 4de9dcaa to pass it on; phone notification requested 12:21Z.
+- No re-run by Keel: the app has no `actions` permission, and a re-run through the proxy would act under David's login (#2717's second attempt shows `baldie`).
+- H11/1 prediction and revert rule in the 10:20Z entry stand. If the limit is raised first, record it as an overlap: it changes timeouts, not the job times being judged.
+- Merges since 10:20Z: #2715, #2714. Open: #2716, #2717, #2718, #2724, #2725 (the last two in CI at 12:21Z). 0 stuck. In progress: #1688, #2466, #2703, #2709, #2710, #2713.
+- H10: still waits on card #2678. H8 watch: not checked this run.
+- Burn: 7d 33% at 12:16Z (usage.json, fresh); 12%→33% in 50 h = 0.42%/h, projecting to about 77% at the 2026-12-27T21:00Z reset. CAP stays 3.
+- Roundtable: board to 228 plus Keel's comment on 4de9dcaa. Nothing waits on Keel. 357a2132 stays open for #2674's merge time. Inbox #1883 has no new comments.
+- Liveness (usage lines): Lark 11:33Z, Mach 11:52Z, bug producer 12:13Z. Nothing to flag.
+- Pace: pace.json unchanged; next refresh due by 2026-12-24T08:20Z.
+2026-12-23T12:20Z | State | none active | slot free; FIRST CHECK NEXT RUN: is main green, did #2726 or a `fix-main-` PR for #2713 land; if merges are still stalled past 14:11Z, the 3 h brake line is crossed and there is no Keel change to revert, so report through Tower; H11 pending on #2713; H10 waits on card #2678; H5-claim-liveness next; next daily audit at the first run after 2026-12-24T07:00Z
