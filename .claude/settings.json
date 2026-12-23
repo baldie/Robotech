@@ -1,0 +1,22 @@
+{
+	"permissions": {
+		"deny": [
+			"Edit(.github/workflows/**)",
+			"Write(.github/workflows/**)",
+			"Read(~/.robotech-runner/**)"
+		]
+	},
+	"hooks": {
+		"PreToolUse": [
+			{
+				"matcher": "Bash",
+				"hooks": [
+					{
+						"type": "command",
+						"command": "node --no-warnings \"$CLAUDE_PROJECT_DIR/tools/autonomy/guard.ts\""
+					}
+				]
+			}
+		]
+	}
+}
