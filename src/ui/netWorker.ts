@@ -5,15 +5,17 @@
  */
 import { createPortTransport, type Port } from '../core/net/port';
 import { createPredictClient } from '../core/net/predictClient';
-import type { RulesData } from '../core/net/rules';
 import type { NetClient } from '../core/net/transport';
+import { createWorldMessages, type BuiltFrom } from '../core/net/worldMessage';
 import type { RunRules } from '../core/run';
 
 /**
- * `dataOf`: what the page built `rules` from, for the Worker to build its own.
+ * `builtFrom`: what the page built `rules` from, for the Worker to build its own.
  * Rejects when the Worker will not load, for the page to stay on the loopback.
  */
-export async function openWorkerClient(dataOf: (rules: RunRules) => RulesData): Promise<NetClient> {
+export async function openWorkerClient(
+	builtFrom: (rules: RunRules) => BuiltFrom
+): Promise<NetClient> {
 	const worker = new Worker(new URL('../core/net/server.worker.ts', import.meta.url), {
 		type: 'module',
 		name: 'robotech-server'
@@ -23,8 +25,9 @@ export async function openWorkerClient(dataOf: (rules: RunRules) => RulesData): 
 	worker.addEventListener('error', (e) =>
 		reportError(e.error ?? new Error(`The background server: ${e.message}`))
 	);
+	const worldMessage = createWorldMessages();
 	return createPredictClient(createPortTransport(worker as unknown as Port), {
-		rulesMessage: (rules) => ({ kind: 'world', world: dataOf(rules) })
+		rulesMessage: (rules) => worldMessage(builtFrom(rules))
 	});
 }
 
