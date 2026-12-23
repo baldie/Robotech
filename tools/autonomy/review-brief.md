@@ -115,13 +115,15 @@ whether each case failed for the right reason: the missing behaviour, not a
 typo or a stub that cannot pass.
 
 **Security pass (#2631).** If the diff touches `package.json` (or
-`package-lock.json`), the multiplayer relay (`tools/release/relay*.ts`,
-`tools/budget/relay*`, `tools/multiplayer/relay*`, the Dockerfile) or
-`tools/autonomy/app-token.ts`, also run the built-in `/security-review` once on
-the PR head checkout and fold anything it confirms into your findings. Never
+`package-lock.json`), the multiplayer relay (`src/server/**`,
+`src/core/net/mp/**`, `tools/multiplayer/bundle.ts`, `tools/release/relay*.ts`,
+`tools/budget/relay*`, the Dockerfile) or `tools/autonomy/app-token.ts`, also
+run the built-in `/security-review` once on the PR head checkout and fold
+anything it confirms into your findings. It diffs against `origin/HEAD`, which a
+fresh clone may lack, so run `git remote set-head origin main` first. Never
 print a secret value, and describe a real problem without it. If the command
-cannot run in your environment, read the diff for secrets, shell injection and
-new dependencies yourself and say so in the comment. Other PRs skip this.
+still cannot run, read the diff for secrets, shell injection and new
+dependencies yourself and say so in the comment. Other PRs skip this.
 
 Then walk the orientation yourself: the §3 checklist, the §4 classes that match
 the files touched (especially Class B sibling paths on bug fixes), a second
