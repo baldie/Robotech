@@ -28,12 +28,13 @@
 				]
 			}
 		],
-		"SessionEnd": [
+		"Stop": [
 			{
 				"hooks": [
 					{
 						"type": "command",
-						"command": "node --no-warnings \"$CLAUDE_PROJECT_DIR/tools/autonomy/usage-hook.ts\""
+						"command": "node --no-warnings \"$CLAUDE_PROJECT_DIR/tools/autonomy/usage-hook.ts\"",
+						"timeout": 90
 					}
 				]
 			}

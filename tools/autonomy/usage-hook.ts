@@ -1,5 +1,6 @@
-// SessionEnd hook (#2634, item 4 of #2307). Claude Code runs it when a session
-// ends. In a cloud session (CLAUDE_CODE_REMOTE set) it sums the token `usage`
+// Stop hook (#2634, item 4 of #2307). Claude Code runs it at the end of every
+// turn. SessionEnd is too late: the session's proxy is closed by then and the
+// hook is cancelled after 1.5 s, so each turn REPLACES this session's line. In a cloud session (CLAUDE_CODE_REMOTE set) it sums the token `usage`
 // of the session transcript and appends ONE JSON line to `usage-cloud.jsonl` on
 // the `keel-data` branch, through the app (`gh:app`). On David's PC it does
 // nothing: Tower's own SessionEnd hook already logs those sessions to
@@ -14,7 +15,8 @@
 //
 // Run with plain `node` (type stripping): no enums, no parameter properties.
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 
 export const LOG_PATH = 'usage-cloud.jsonl';
@@ -113,12 +115,12 @@ export function buildLine(
 	};
 }
 
-/** The log's new text: the old text with the line appended, unless that session is already there. */
+/** The log's new text: the old text with this session's line added, or replaced if it is already there. */
 export function appendLine(old: string, line: UsageLine): string {
-	if (old.split('\n').some((l) => l.includes(`"session":${JSON.stringify(line.session)}`)))
-		return old;
-	const base = old === '' || old.endsWith('\n') ? old : `${old}\n`;
-	return `${base}${JSON.stringify(line)}\n`;
+	const mark = `"session":${JSON.stringify(line.session)}`;
+	const rows = old.split('\n').filter((l) => l && !l.includes(mark));
+	rows.push(JSON.stringify(line));
+	return `${rows.join('\n')}\n`;
 }
 
 type Gh = (args: string[], input?: string) => { status: number; out: string };
@@ -142,6 +144,8 @@ export function pushLine(line: UsageLine, gh: Gh = ghApp): boolean {
 		if (got.status === 0) {
 			try {
 				const j = JSON.parse(got.out);
+				// Over 1 MB the API returns no content: stop rather than replace the log.
+				if (j.encoding === 'none') return false;
 				old = Buffer.from(String(j.content ?? ''), 'base64').toString('utf8');
 				sha = j.sha;
 			} catch {
@@ -149,7 +153,6 @@ export function pushLine(line: UsageLine, gh: Gh = ghApp): boolean {
 			}
 		}
 		const next = appendLine(old, line);
-		if (next === old) return true;
 		const body = JSON.stringify({
 			message: `usage: ${line.role} ${line.session}`,
 			content: Buffer.from(next).toString('base64'),
@@ -166,20 +169,35 @@ export function runHook(
 	env: Record<string, string | undefined>,
 	now: Date,
 	read: (p: string) => string = (p) => (existsSync(p) ? readFileSync(p, 'utf8') : ''),
-	push: (l: UsageLine) => boolean = pushLine
+	push: (l: UsageLine) => boolean = pushLine,
+	seen?: (session: string, messages: number) => boolean
 ): UsageLine | null {
 	if (!env.CLAUDE_CODE_REMOTE) return null;
 	const input = JSON.parse(stdin || '{}');
 	const path = typeof input.transcript_path === 'string' ? input.transcript_path : '';
 	if (!path) return null;
 	const line = buildLine(env, String(input.session_id ?? ''), sumTranscript(read(path)), now);
-	if (line) push(line);
+	if (!line) return null;
+	if (seen && seen(line.session, line.messages)) return null;
+	push(line);
 	return line;
+}
+
+/** True when this session's message count is what the last Stop already logged. */
+function seenInTmp(session: string, messages: number): boolean {
+	const f = `${tmpdir()}/robotech-usage-${session}`;
+	try {
+		if (existsSync(f) && readFileSync(f, 'utf8') === String(messages)) return true;
+		writeFileSync(f, String(messages));
+	} catch {
+		// No state file: log every turn.
+	}
+	return false;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
 	try {
-		runHook(readFileSync(0, 'utf8'), process.env, new Date());
+		runHook(readFileSync(0, 'utf8'), process.env, new Date(), undefined, undefined, seenInTmp);
 	} catch {
 		// Logging must never fail a session.
 	}

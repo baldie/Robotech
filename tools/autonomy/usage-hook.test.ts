@@ -80,10 +80,16 @@ describe('buildLine', () => {
 
 describe('appendLine', () => {
 	const l = { session: 's1' } as UsageLine;
-	it('appends once per session', () => {
+	it('keeps one line per session, the latest', () => {
 		const once = appendLine('', l);
-		expect(once.split('\n').filter(Boolean)).toHaveLength(1);
-		expect(appendLine(once, l)).toBe(once);
+		const twice = appendLine(once, { ...l, messages: 9 });
+		expect(twice.split('\n').filter(Boolean)).toHaveLength(1);
+		expect(twice).toContain('"messages":9');
+		expect(
+			appendLine(twice, { session: 's2' } as UsageLine)
+				.split('\n')
+				.filter(Boolean)
+		).toHaveLength(2);
 	});
 });
 
