@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ceilingBreach } from '../arrival/ceiling';
 import { cityLayout } from '../city/layout';
 import { isDown, TIERS } from '../combat/damage';
+import { armFoe, FOE_SHIELDS } from '../combat/foeShield';
 import type { Lead } from '../guide/lead';
 import { STEP_MS } from '../loop';
 import {
@@ -344,6 +345,27 @@ describe('endless waves (#1590)', () => {
 		// A step on with the fallen lead still lingering: never counted twice.
 		out = stepWaves(out.waves, out.lead, breach, STEP_MS, WAVES);
 		expect(out.waves.worth).toBe(first + foes[0]!.health.max);
+	});
+
+	it('counts a shielded foe at its full hits to kill, lead or escort, whatever its role (#2709)', () => {
+		// Every slot the lineup and the endless waves past the plateau send, the edge shield's too.
+		const slots = [...LINEUP.flat(), ...foesAt(20), ...foesAt(45)];
+		for (const slot of slots) {
+			const foe = dropFoe(slot, 0, breach, 0, WAVES);
+			const armed = armFoe(foe, FOE_SHIELDS);
+			expect(armed.health.max).toBeLessThan(foe.health.max);
+			const fighting: Waves = { index: 1, phase: 'fighting', phaseMs: 0, escorts: [] };
+			const lead = stepWaves(fighting, down(armed), breach, STEP_MS, WAVES);
+			expect(lead.waves.worth, slot.role).toBe(foe.health.max);
+			const escort = stepWaves(
+				{ ...fighting, escorts: [down(armed)] },
+				foe,
+				breach,
+				STEP_MS,
+				WAVES
+			);
+			expect(escort.waves.worth, slot.role).toBe(foe.health.max);
+		}
 	});
 
 	it('reads ?wave=endless for capture: the run opens on the first endless wave', () => {
