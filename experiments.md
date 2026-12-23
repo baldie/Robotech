@@ -427,3 +427,9 @@
 
 - PR #2657 merged as `1e6e866c` (2026-12-23T00:57:15Z); every `ci` and `visual` check green with no baseline change, so the other city views are covered.
 - **Still open:** whole-frame gain on David's PC and phone, unmeasured; the rest of the burst (posers and hiders asked for every placement, twice).
+
+### Owed: #2670 first real-phone capture (board f4f5b1f5)
+
+- **Recorded** in `snapshots.jsonl` as `capture-20261223T0457Z`, `david-phone`, build `2131ae8` (already contains E17's #2657). Work p95 `19.7 ms` against the `13.33 ms` target; worst hitches `191 / 177 / 128 / 119 / 103 ms`. One capture, no reps, no GPU timing.
+- **Next full pass, first choice:** reproduce on the emulated phone: fly the city upside down, hit buildings repeatedly, change form on the way. Split step from render, and explain or record as not reproduced each of the five hitches (run clock `0.3`, `18.6` with `form`, `19.9`, and two at `65.5 s`, one with `contacts`).
+- **No second capture asked for yet:** decide after that repro, and write the exact play on #2670.
