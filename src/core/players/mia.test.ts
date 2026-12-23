@@ -78,7 +78,13 @@ const lost = (run: Run, ago: number = DEATH.promptMs): Run => ({
 	...run,
 	death: {
 		...run.death,
-		mia: { atMs: run.clock - ago, afoot: !!run.foot, at: run.craft.position, from: null }
+		mia: {
+			atMs: run.clock - ago,
+			afoot: !!run.foot,
+			at: run.craft.position,
+			from: null,
+			wave: run.waves?.index ?? 0
+		}
 	}
 });
 const two = (ada: Run, ben: Run): World => joinWorld(createWorld(ada, 'ada'), 'ben', ben);
@@ -164,6 +170,21 @@ describe('what they held drops where they are lost (#2424)', () => {
 		expect(mia(after, 'ben')).not.toBeNull();
 		expect(after.players['ben']!.carries).toBeNull();
 		expect(after.cassette!.phase).toBe('dropped');
+	});
+
+	it('a foe in their Battloid’s grip is let go', () => {
+		const run = placeFoes(afoot(), rules, 1, 10);
+		const grip = { foe: 7, ms: 0, presses: 1, need: 99, fill: 0.9, reach: 9 };
+		const holder: Run = {
+			...falling(wave(run, 'fighting')),
+			lead: { ...run.lead!, id: 7, grappled: { phase: 'held' } },
+			foeSerial: 7,
+			mode: { ...run.mode!, form: 'battloid', progress: 1, stand: 1, grounded: true, grip }
+		};
+		const after = go(two(holder, start()));
+		expect(mia(after, 'ada')).not.toBeNull();
+		expect(after.lead!.grappled ?? null).toBeNull();
+		expect(machineOf(after, 'ada').mode!.grip).toBeUndefined();
 	});
 
 	it('a player alone keeps hold of it, as ever', () => {
