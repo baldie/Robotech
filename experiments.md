@@ -30,9 +30,10 @@
 | `InstanceSet.updateFixed` builds every city placement's matrix before the reach test, a 13-16 ms burst (cloud CPU) on 1 desktop frame in 5 in flight → distance first | 1 | kept (PR #2657, #2655): burst median `-42%` / `-51%` | E17 |
 | Trend draws `288→297` at `7d9ef959` is a culling leak | 0 | closed: #2625's longer light casts more, plus lamp pools; mean +5 | E17 |
 | Hangar deck texture (#2419) painted per texel in the frame its doors first part → tabulated noise and scuffs, painted a few rows a frame | 1 | kept (PR #2702, #2698): cloud freeze `2458 -> 32 ms` phone, `7649 -> 40 ms` desktop | E18 |
-| David's phone hitches at a form change (#2670) are shader compile, then the craft's merged copies baked together 10 frames after the pose settles | 0 | open, reproduced (#2703) | E18 |
-| A building's inside built in one frame (`createInteriorView`) hitches a low flight | 0 | open, reproduced (#2704) | E18 |
+| David's phone hitches at a form change (#2670) are shader compile, then the craft's merged copies baked together 10 frames after the pose settles | 1 | fixed by a builder (PR #2718, #2703); change frame still uploads 19.4 MB | E18 |
+| A building's inside built in one frame (`createInteriorView`) hitches a low flight | 1 | closed: the long frames came from the harness clock frozen inside a frame; small real gain in PR #2715 | E18 |
 | Trend draws `297 -> 313` at `103f9b55` is a culling leak | 0 | closed: head look on by default (#2669) keeps the head out of the merged craft, `+13.5` draws a frame, also in Fighter; lead open | E18 |
+| The craft's close-camera fade (#1090) compiles 21 shaders on the first pull-in, one or two long frames as the craft hits a building → attach it behind the biome card | 1 | open until PR #2760 merges (#2756) | E19 |
 
 ## Experiments
 
@@ -466,3 +467,24 @@
 
 - PR #2702 merged as `ae140395` (2026-12-23T10:00:35Z); every `ci` and `visual` check green with no baseline change.
 - **Still open:** the gain on David's PC and phone, unmeasured; the hall floor painted in one frame.
+
+### E19 — The first camera pull-in compiles the craft's fade shaders
+
+- **Status:** passes its rule; kept once #2760 merges
+- **Commit:** before `21e4abc9`, after branch `issue-2756` · **PR:** #2760 · **Ticket:** #2756
+- **Prior attempts:** never tried (E18's lead: 24 programs over two frames of the low flight)
+- **Scenario:** `harness/hitchRun.ts`, now with a clock that moves inside a frame (`FROZEN=1` for the old one) and, with `&biomecard=on`, the readiness pass first. It names each program linked and its defines.
+- **Cause:** `render/bodyFade.ts` attached the fade to the craft's materials on the first pull-in; each shader differs only by `BODYFADE` and its plugin marker.
+- **Rule, set in #2756 before the change:** no craft shader on the pull-in, its two frames at least 70% shorter in 3 loads, picture unchanged, load cost reported.
+- **Before / after**, side by side, card on: pull-in frame phone `1149 / 1346 / 1134 -> 19 / 19 / 24 ms`, desktop `1289 -> 26 ms` (1 load); craft programs `21 -> 0`. p95 phone `18.6 / 18.0 / 18.2 -> 17.9 / 18.6 / 18.7`, desktop `24.1 -> 24.6 ms`: no change.
+- **Cost:** readiness wait phone `13.4 / 12.7 / 12.4 -> 15.7 / 15.9 / 15.3 s`, desktop `17.2 -> 18.6 s` (software renderer), 20 more programs. It is capped at 15 s of wall clock.
+- **Visual evidence:** `harness/doorSame.ts`, one held page, 12 s apart: `street` 19,199 px against 31,422 noise, `roofs` 35,557 against 39,480; none on the airframe.
+- **#2670:** likely its 128 and 103 ms pair at the crash, by timing only. E18's match to #2704 is withdrawn.
+- **#2718 confirmed on main:** form change `248 -> 155 ms`, frame 42 after it `136 ms` -> under 36 ms (1 phone load each, card off).
+- **Not measured:** any real device; phone GPU cost of a craft shader that can discard, now from load rather than from the first pull-in.
+- **Rollback:** revert #2760.
+- **Next action:** confirm the merge. Then #2670's 0.3 s hitch and p95 work (`19.7 ms`), and the form change's 19.4 MB upload (#2311).
+
+### Trend note, 2026-12-23 (third)
+
+- Reviewed through `111cf79a`: draws 313, meshes 183, flat, nothing flagged. p95 moves between the two known runner groups (about 3.1 and 4.3 s).

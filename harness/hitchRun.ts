@@ -13,20 +13,28 @@ const [dist, out, dev, extra = ''] = process.argv.slice(2);
 const t0 = Date.now(), served = await serveDir(dist!), browser = await launchChromium();
 const ctx = await browser.newContext(dev === 'phone' ? { ...PHONE, deviceScaleFactor: 0.5 } : { viewport: { width: 640, height: 360 } });
 const page = await ctx.newPage(); page.setDefaultTimeout(120_000);
+await page.addInitScript(`window.__realNow = performance.now.bind(performance);`);
 const errors: string[] = []; page.on('pageerror', (e) => errors.push(e.message));
 await page.addInitScript(`(() => { const P = WebGL2RenderingContext.prototype; const g = window.__gl = { link: 0, buf: 0, tex: 0, texN: 0 };
  for (const k of ['drawElements','drawArrays','drawElementsInstanced','drawArraysInstanced','clear','generateMipmap']) { const r = P[k]; P[k] = function (...a) { if (!window.__mute) return r.apply(this, a); }; }
  const wrap = (k, f) => { const r = P[k]; P[k] = function (...a) { f(a); return r.apply(this, a); }; };
- wrap('linkProgram', () => g.link++); wrap('bufferData', (a) => g.buf += typeof a[1] === 'number' ? a[1] : a[1]?.byteLength ?? 0); wrap('bufferSubData', (a) => g.buf += a[2]?.byteLength ?? 0);
+ g.progs = []; const L = P.linkProgram; P.linkProgram = function (p) { g.link++; const src = (this.getAttachedShaders(p) ?? []).map((x) => this.getShaderSource(x) ?? ''); const t = window.__realNow(); const r = L.call(this, p); g.progs.push({ name: (src.join(' ').match(/#define SHADER_NAME (\\S+)/g) ?? []).map((x) => x.split(' ')[2]).join('|'), len: src.map((x) => x.length).join('+'), defs: [...new Set(src.join('\\n').match(/^#define \\w+( \\S+)?$/gm) ?? [])].map((x) => x.slice(8)), unis: [...new Set((src.join('\\n').match(/uniform [^;]+;/g) ?? []))].map((x) => x.split(' ').pop()).join(''), ms: window.__realNow() - t }); return r; };
+ const GP = P.getProgramParameter; P.getProgramParameter = function (p, q) { const t = window.__realNow(); const r = GP.call(this, p, q); g.wait = (g.wait ?? 0) + window.__realNow() - t; return r; }; wrap('bufferData', (a) => g.buf += typeof a[1] === 'number' ? a[1] : a[1]?.byteLength ?? 0); wrap('bufferSubData', (a) => g.buf += a[2]?.byteLength ?? 0);
  wrap('texImage2D', () => g.texN++); wrap('texSubImage2D', () => g.texN++); })()`);
 await page.clock.install({ time: 0 }); await page.clock.pauseAt(1000);
+// The clock moves inside a frame, as in play (#2704): work under a time budget must be able to run out.
+if (!process.env.FROZEN) await page.addInitScript(`(() => { const fake = performance.now.bind(performance); let base = -1, at = 0; performance.now = () => { const b = fake(); if (b !== base) { base = b; at = window.__realNow(); } return b + Math.min(window.__realNow() - at, 32.9); }; })()`);
 await page.goto(`${served.url}?${noCard(`biome=city&cityseed=5&intro=0&perf=on${extra}`)}`, { waitUntil: 'load', timeout: 120_000 });
 if (!(await waitForBackdrop(page))) errors.push('backdrop');
 if (!(await waitForFlag(page, CITY_PROPS_SETTLED, 30_000))) errors.push('props');
+// With `&biomecard=on` in the extra query: run the readiness pass behind the card first, and time it.
+if (extra.includes('biomecard=on')) { const w0 = Date.now(); let n = 0; const links = () => page.evaluate('window.__gl.link') as Promise<number>; const l0 = await links();
+  while (n < 600 && !(await page.evaluate("document.body.dataset.biomeReady"))) { await page.clock.fastForward(33); n++; }
+  console.log('biomeReady', await page.evaluate("document.body.dataset.biomeReady"), 'frames', n, 'ms', Date.now() - w0, 'links', (await links()) - l0); }
 const cdp = await ctx.newCDPSession(page); await cdp.send('Performance.enable'); await cdp.send('Profiler.enable');
 await cdp.send('Profiler.setSamplingInterval', { interval: 500 });
 const met = async () => { const m = (await cdp.send('Performance.getMetrics')).metrics; const g = (n: string) => m.find((x) => x.name === n)!.value; return { cpu: g('TaskDuration') * 1000, ts: g('Timestamp') * 1e6, heap: g('JSHeapUsedSize') / 1e6 }; };
-const READ = `(() => { const o = {...window.__gl}, d = {...document.body.dataset}; const p = globalThis.__robotechPerf.sample(); window.__gl.link = window.__gl.buf = window.__gl.texN = 0; globalThis.__robotechPerf.reset(); return { gl: o, d, draws: p.drawCalls }; })()`;
+const READ = `(() => { const o = {...window.__gl}, d = {...document.body.dataset}; const p = globalThis.__robotechPerf.sample(); window.__gl.progs = []; window.__gl.wait = 0; window.__gl.link = window.__gl.buf = window.__gl.texN = 0; globalThis.__robotechPerf.reset(); return { gl: o, d, draws: p.drawCalls }; })()`;
 const rows: any[] = []; let phase = 'warm', last: any = {}, f = 0;
 const frame = async () => {
   const b = await met(); await page.clock.fastForward(33); const a = await met(); const s: any = await page.evaluate(READ);
@@ -56,5 +64,7 @@ for (const r of slow) { const self = new Map<string, number>(), inc = new Map<st
 writeFileSync(`${out}.json`, JSON.stringify({ rows, slow, errors, died, profile }));
 const c = rows.slice(20).map((r) => r.cpu).sort((a, b) => a - b);
 console.log(`${dev} died ${died} frames ${rows.length} cpu p50 ${c[c.length >> 1]!.toFixed(1)} p95 ${c[Math.floor(c.length * .95)]!.toFixed(1)} err ${errors.length} ${errors[0] ?? ''} ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+const err = await page.evaluate(`[performance.now(), !!document.createElement('canvas').getContext('webgl2').getExtension('KHR_parallel_shader_compile')]`); console.log('parallel compile', err);
+for (const r of rows.filter((r) => r.f > 20 && r.link)) console.log(`link f${r.f} ${r.phase} cpu ${r.cpu.toFixed(0)} n ${r.link} wait ${(r.wait ?? 0).toFixed(0)} ${[...new Set(r.progs.map((p: any) => p.name))].join(',')}`);
 for (const r of slow) console.log(`f${r.f} ${r.phase} ${r.cpu.toFixed(0)} ms link ${r.link} buf ${(r.buf / 1e6).toFixed(2)}MB tex ${r.texN} draws ${r.draws} | ${r.ch.join(' ').slice(0, 260)}`);
 await browser.close(); await served.close(); process.exit(0);
