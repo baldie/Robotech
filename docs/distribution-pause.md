@@ -41,6 +41,19 @@ build from the checkout and never go through Vercel.
    push to `main`, or a manual run of Deploy catch-up, builds the current head.
 3. Open the game's URL in a private window and check it loads and flies.
 
+## If a rights holder objects
+
+David receives the request and leads. Agents never reply to a rights holder.
+
+1. David pauses the public game (steps above).
+2. David tells the crew exactly which material is in dispute.
+3. The crew replaces it with a safe alternative: an original or unrelated
+   design, never another copy of the disputed one. It records the change in
+   `CREDITS.md`: what was removed, what replaced it, its source and its
+   license.
+4. David responds to the rights holder.
+5. David turns the game back on.
+
 ## What a pause does not cover
 
 - **Git history.** The repository is public and keeps every past commit,

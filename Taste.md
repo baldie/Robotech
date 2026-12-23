@@ -16,8 +16,10 @@ because the latest letter stands. Only David's verdicts go in; cards without a
 
 ## Status (2026-12-09)
 
-The constitution stops guessing in a category at three unanswered guesses. Open
-`decision` cards per category today:
+The constitution (§2, "New features") caps what waits on David at 10 cards and,
+separately, 10 toggles, across all categories (2026-12-23,
+[#2793](https://github.com/baldie/Robotech/issues/2793)). Open `decision` cards
+per category on 2026-12-09:
 
 | Category | Verdicts | Overrode the recommendation | Open guesses |
 |---|---|---|---|
@@ -29,7 +31,7 @@ The constitution stops guessing in a category at three unanswered guesses. Open
 | audio | 5 | 3 | 0 |
 | pacing | 7 | 0 | 0 |
 
-No category is at the limit. Recount with
+Recount with
 `npm run gh:app -- issue list --state open --label decision --json number,labels`.
 
 **Fewer cards (David, 2026-12-08, [#256](https://github.com/baldie/Robotech/issues/256)).**
@@ -39,6 +41,12 @@ recommendation: 10 of 10, 5 of 5 and 4 of 4, 19 of 19 in all. (The request said
 their best guess and log it here, marked *guess, not yet seen by David*, with no
 card unless it is `blocking`. Materials, ui and audio, where he overrode 7 of 12,
 still get cards.
+
+**Earned autonomy (David, 2026-12-23, [#2793](https://github.com/baldie/Robotech/issues/2793)).**
+Those three categories start earned: the crew builds in them, within a direction
+he has approved, without asking. In materials, ui and audio a small new feature
+ships behind a toggle, off by default, and other taste calls still get cards.
+The constitution §2 says how a category is earned and lost.
 
 ---
 
