@@ -8,10 +8,9 @@
  * may: a `LocalSync` (`rules`) carries the page's own code,
  * and is refused at both ends rather than half-copied.
  *
- * Not used by the game yet: the client still waits for each step's reply
- * (the plan's slice 2, send-now and draw the latest snapshot, comes first).
- * Until then the same-thread loopback (core/net/transport) is single player's
- * pipe.
+ * Single player's pipe is the same-thread loopback (core/net/transport) unless
+ * `?netpipe=worker` picks the Worker's (#2432), whose client does not wait
+ * (core/net/predictClient).
  */
 import { NET_VERSION, PRESSES, type ClientMessage, type ServerMessage } from './messages';
 import { isRunAct } from './acts';
@@ -73,9 +72,8 @@ export function isServerMessage(x: unknown): x is ServerMessage {
 
 /**
  * The client's end of a channel to the server. Replies arrive when the channel
- * delivers them, not before `send` returns: a client on this transport sends
- * its record and draws from the latest snapshot (the plan's slice 2), so the
- * waiting `createNetClient` of slice 1 cannot drive it.
+ * delivers them, not before `send` returns, so the waiting `createNetClient`
+ * cannot drive it: the client that predicts does (core/net/predictClient).
  */
 export function createPortTransport(port: Port): Transport {
 	const listeners = new Set<(message: ServerMessage) => void>();

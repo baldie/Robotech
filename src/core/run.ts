@@ -147,7 +147,15 @@ import {
 import type { IntruderAi } from './mission/tactics';
 import { pointAt, type Path } from './mission/path';
 import { ENTRY, entryLead } from './guide/entry';
-import { createLead, LEAD_TIER, leadAlive, settleFoe, stepLead, type Lead } from './guide/lead';
+import {
+	createLead,
+	LEAD_TIER,
+	leadAlive,
+	settleFoe,
+	stepLead,
+	tellOf,
+	type Lead
+} from './guide/lead';
 import { edgeTurn, type AimPoint, type Sight } from './gun/aim';
 import { edgeTilt, relaxLook, stepLook, type LookTuning } from './guardian/look';
 import { canKneel, inCover, stepCover } from './guardian/cover';
@@ -2538,7 +2546,8 @@ export function bodiesOf(
 			// Thrown (#2355), on its arc.
 			scripted:
 				!!foe.drop ||
-				!foe.roam ||
+				// By what shows of its mind: a page's prediction has no more (#2432).
+				!tellOf(foe) ||
 				foe.grappled?.phase === 'flying' ||
 				(BODY_KINDS[kind].base === 'soles' && !foe.walker)
 		});

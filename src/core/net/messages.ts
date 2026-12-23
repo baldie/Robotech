@@ -106,6 +106,8 @@ export interface TickMessage {
 	readonly kind: 'tick';
 	readonly tick: number;
 	readonly step: Told;
+	/** The exact hash of the player's own record (core/net/own `ownHash`), from a server asked for them: a test's. */
+	readonly hash?: string;
 }
 /** The view after a `start` or an `act` (#2431): no tick went by. */
 export interface ViewMessage {

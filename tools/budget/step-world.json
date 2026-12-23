@@ -3,6 +3,7 @@
 		"1": 2.39,
 		"8": 13.8
 	},
+	"msReplay": 27.1,
 	"heapWorld": 56214264,
-	"note": "npm run budget:world -- --update (#2429). Fails past 2x msPerTick; the heap is recorded, not judged."
+	"note": "npm run budget:world -- --update (#2429, #2432). Fails past 2x msPerTick or msReplay; the heap is recorded, not judged."
 }

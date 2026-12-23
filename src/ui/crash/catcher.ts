@@ -27,6 +27,8 @@ export interface CrashWindow {
 	innerHeight: number;
 	devicePixelRatio?: number;
 	localStorage?: CrashStorage;
+	/** The page's `data-desync` (src/ui/hud/drift), where it predicts. */
+	document?: { body?: { dataset?: { desync?: string } } | null };
 	addEventListener(type: string, listener: (event: Event) => void): void;
 }
 
@@ -38,7 +40,9 @@ function buildCommit(): string {
 
 export function pageContext(win: CrashWindow, now = new Date()): CrashContext {
 	const dpr = Math.round((win.devicePixelRatio ?? 1) * 100) / 100;
+	const desync = win.document?.body?.dataset?.desync;
 	return {
+		...(desync ? { desync } : {}),
 		commit: buildCommit(),
 		userAgent: win.navigator.userAgent,
 		screen: `${win.innerWidth}x${win.innerHeight}@${dpr}`,
