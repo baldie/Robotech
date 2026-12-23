@@ -10,7 +10,7 @@ import { cityProxies } from '../city/biome';
 import type { CityLayout } from '../city/layout';
 import { macrossCity } from '../city/levels';
 import { STEP_MS } from '../loop';
-import { treadOf, type Flight } from '../world/flight';
+import { leadOf, type Flight } from '../world/flight';
 import { cityFlights } from '../world/structure';
 import { footCamera, type FootView } from './camera';
 import { createPilot, PILOT, stepPilot, turnBetween, type Pilot } from './pilot';
@@ -86,7 +86,7 @@ export function expectSmoothClimb(world: FootWorld, w: Walkable, sprint = false)
 	const f = w.flight;
 	const run = Math.hypot(f.to[0] - f.from[0], f.to[1] - f.from[1]);
 	const u = [(f.to[0] - f.from[0]) / run, (f.to[1] - f.from[1]) / run] as const;
-	const lead = treadOf(f) / 2;
+	const lead = leadOf(f);
 	// Off the foot onto the floor before it, and onto the floor (or the top step) past the head.
 	const back = lead + 0.5;
 	const on = 0.6;

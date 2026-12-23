@@ -28,6 +28,12 @@ export interface Flight {
 	 * its walk surface is too. Absent, it is solid down to under its foot.
 	 */
 	readonly slab?: number;
+	/**
+	 * Drawn as one smooth slope, foot to head, over its steps (a road ramp, a
+	 * tunnel's mouth; #2676): its walk surface is that slope, with no half tread
+	 * before the foot, which stood whoever was on it 13 to 25 cm over the road.
+	 */
+	readonly smooth?: true;
 }
 
 /** How high one slice of a flight's walking surface rises (#533): fine enough to climb as a ramp. */
@@ -38,8 +44,8 @@ export function treadOf(f: Flight): number {
 	return Math.hypot(f.to[0] - f.from[0], f.to[1] - f.from[1]) / Math.max(1, f.steps - 1);
 }
 
-/** Where the walk surface starts, before the foot (m along the flight): half a tread. */
-const leadOf = (f: Flight) => treadOf(f) / 2;
+/** Where the walk surface starts, before the foot (m along the flight): half a tread, or at a smooth one's foot. */
+export const leadOf = (f: Flight) => (f.smooth ? 0 : treadOf(f) / 2);
 
 /**
  * The walk surface's height at `m` metres along the flight from its foot
@@ -91,7 +97,9 @@ export function walkSurface(f: Flight, bottom = Math.min(f.y0, f.y1) - 0.2): Box
 	const m0 = -leadOf(f),
 		m1 = run;
 	for (let i = 0; i < n; i++) {
-		const top = f.y0 + ((f.y1 - f.y0) * (i + 0.5)) / n;
+		// A smooth one's first slice is level with the road at its foot, its last with the floor at its head.
+		const k = f.smooth && n > 1 ? i / (n - 1) : (i + 0.5) / n;
+		const top = f.y0 + (f.y1 - f.y0) * k;
 		out.push(
 			rectBox(
 				m0 + ((m1 - m0) * i) / n,
@@ -108,23 +116,26 @@ export function walkSurface(f: Flight, bottom = Math.min(f.y0, f.y1) - 0.2): Box
  * A flight filling an upright rect, climbing along one axis (`high`: the end
  * that is up) in `steps` equal steps from `y0` to `y1`, each step a tread
  * of the rect's length over `steps`, the last one level with the top: the
- * outdoor flights' and ramps' shape (core/world/structure `steps`).
+ * outdoor flights' and ramps' shape (core/world/structure `steps`). `smooth`:
+ * drawn as a slope over them, end to end of the rect.
  */
 export function flightIn(
 	r: { readonly x0: number; readonly x1: number; readonly z0: number; readonly z1: number },
 	high: 'x0' | 'x1' | 'z0' | 'z1',
 	y0: number,
 	y1: number,
-	steps: number
+	steps: number,
+	smooth = false
 ): Flight {
 	const alongX = high[0] === 'x';
 	const up = high[1] === '1' ? 1 : -1;
 	const a = alongX ? (up > 0 ? r.x0 : r.x1) : up > 0 ? r.z0 : r.z1;
 	const length = alongX ? r.x1 - r.x0 : r.z1 - r.z0;
 	// The last riser is a tread short of the top end: the last step is the top's level.
-	const head = a + up * length * ((steps - 1) / steps);
+	const head = a + up * length * (smooth ? 1 : (steps - 1) / steps);
 	const mid = alongX ? (r.z0 + r.z1) / 2 : (r.x0 + r.x1) / 2;
 	const width = alongX ? r.z1 - r.z0 : r.x1 - r.x0;
 	const on = (s: number): XZ => (alongX ? [s, mid] : [mid, s]);
-	return { from: on(a), to: on(head), width, y0, y1, steps };
+	const flight: Flight = { from: on(a), to: on(head), width, y0, y1, steps };
+	return smooth ? { ...flight, smooth } : flight;
 }
