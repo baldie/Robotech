@@ -12,6 +12,7 @@ import { MP_VERSION, type RoomDown, type RoomUp } from '../core/net/mp/messages'
 import type { RunRules } from '../core/run';
 import { PLAIN_SCREEN } from '../core/net/mp/roomSight';
 import { flight } from '../core/net/mp/script.checks';
+import { OPEN_AIR } from '../core/net/predict.checks';
 import { socketLink, type SocketLike } from '../core/net/mp/socketLink';
 import { isRoomDown, isRoomUp, RECORDS_MAX, toWire } from '../core/net/mp/wire';
 import { addressOf, createAddressCap, FORWARDED_HEADER } from './address';
@@ -531,14 +532,23 @@ describe('a shared world on the server (#2434)', () => {
 	};
 
 	it('is listed apart, built when somebody first joins, and steps them', async () => {
-		const server = await serve({ seed: 5, maxShared: 1, seats: 1 });
+		// Open air for a city: building one holds up this process, sockets and all, for
+		// longer than any wait here on a busy machine (core/net/mp/hostedWorld.test has the city).
+		const built: number[] = [];
+		const worldRules = (seed: number) => {
+			built.push(seed);
+			return OPEN_AIR;
+		};
+		const server = await serve({ maxShared: 1, seats: 1, worldRules });
 		const relays = await list(server.port, '');
 		const offered = await list(server.port, '?shared=1');
 		expect(offered).toHaveLength(1);
+		expect(built).toEqual([]);
 		expect(relays.map((w) => w.id)).not.toContain(offered[0]!.id);
 		const a = await dial(server.port);
 		a.send({ ...hello(), world: offered[0]!.id });
-		const welcome = await waitFor(kindOf(a, 'welcome'), 15_000);
+		const welcome = await waitFor(kindOf(a, 'welcome'), 5000);
+		expect(built).toHaveLength(1);
 		expect(welcome).toMatchObject({
 			shared: true,
 			token: expect.stringMatching(/^[0-9a-f-]{36}$/)
@@ -555,7 +565,7 @@ describe('a shared world on the server (#2434)', () => {
 		const c = await dial(server.port);
 		c.send({ ...hello(), world: 'shared-2' });
 		expect(await waitFor(kindOf(c, 'refused'), 5000)).toEqual({ kind: 'refused', why: 'busy' });
-	}, 40_000);
+	});
 
 	it('one that cannot be built, or that breaks, ends alone: the relays go on', async () => {
 		const spoilt = {
