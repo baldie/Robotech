@@ -180,6 +180,32 @@ describe('the boss lands and walks with purpose (#1395)', () => {
 		expect(ticks[air]!.lead.position.y).toBeGreaterThanOrEqual(BOSS_MOVES.liftTo);
 	});
 
+	it('is heard on her feet: one landing at each touchdown, a step each 7 m stride (#2690)', () => {
+		const t: BossTuning = { ...BOSS_MOVES, airMs: [500, 500], flankShare: 0 };
+		const foe: Lead = { ...boss(), boss: createBoss(world.seed, 0, t) };
+		const ticks = run(foe, quarryAt(600), 60 * 30, t);
+		let was = foe.boss!;
+		let landings = 0;
+		let strides = 0;
+		for (const { lead, events } of ticks) {
+			const now = lead.boss!;
+			const touched = was.feet !== 'afoot' && now.feet === 'afoot';
+			const strode = Math.floor(now.stride / 7) > Math.floor(was.stride / 7);
+			const falls = events.filter((e) => e.kind === 'land' || e.kind === 'step');
+			expect(falls.map((e) => e.kind)).toEqual(touched ? ['land'] : strode ? ['step'] : []);
+			for (const e of falls) {
+				expect(e.at).toEqual(lead.position);
+				if (e.kind === 'land') expect(e.speed).toBeCloseTo(BOSS_MOVES.descend, 6);
+			}
+			if (touched) landings++;
+			else if (strode) strides++;
+			was = now;
+		}
+		expect(landings).toBeGreaterThan(0);
+		expect(was.stride).toBeGreaterThan(7);
+		expect(strides).toBe(Math.floor(was.stride / 7));
+	});
+
 	it('draws a gait: it stands up as it lands, dips and sways on its stride', () => {
 		const t: BossTuning = { ...BOSS_MOVES, airMs: [500, 500], flankShare: 0 };
 		const ticks = run(boss(), quarryAt(600), 60 * 8, t);
