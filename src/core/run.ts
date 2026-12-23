@@ -2534,7 +2534,7 @@ export function bodiesOf(
 		// In the Battloid's hands (#2355), no body: it would push the Battloid off it every step.
 		if (!foe || inHands(foe)) return;
 		const kind = foeKind(foe, rules);
-		const stand = foe.walker ? foe.walker.stand : 0;
+		const stand = FOE_LOOKS[foeModel(foe, rules.pods)].stand ?? 0;
 		bodies.push({
 			kind,
 			at: foe.position,
