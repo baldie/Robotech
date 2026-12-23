@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { CITY, cityLayout } from '../../core/city/layout';
+import { seamAt } from '../../core/arrival/seam';
 import { wallBreach } from '../../core/arrival/wall';
 import {
 	doorway,
-	edgeGeometry,
+	EDGE,
+	edgesGeometry,
 	FRAME,
 	LEAF_PROUD,
-	leafGeometry,
+	leavesGeometry,
+	slideLeaves,
 	wallGeometry,
 	woundRim
 } from './wall';
@@ -47,17 +50,70 @@ describe('the doors high on the end wall, drawn (#594)', () => {
 		expect(LEAF_PROUD).toBeLessThan(FRAME.proud);
 		const { u, v } = doorway(breach);
 		expect(u).toBeCloseTo(breach.half.z - FRAME.bar, 6);
-		const leaf = leafGeometry(v);
-		const zs = leaf.positions.filter((_, i) => i % 3 === 2);
-		const ys = leaf.positions.filter((_, i) => i % 3 === 1);
-		expect(Math.min(...zs)).toBe(0);
-		expect(Math.max(...zs)).toBe(1);
+		const zs = leavesGeometry(u, v).positions.filter((_, i) => i % 3 === 2);
+		const ys = leavesGeometry(u, v).positions.filter((_, i) => i % 3 === 1);
+		expect(Math.min(...zs)).toBeCloseTo(-u, 6);
+		expect(Math.max(...zs)).toBeCloseTo(u, 6);
 		expect(Math.min(...ys)).toBeCloseTo(-v, 6);
 		expect(Math.max(...ys)).toBeCloseTo(v, 6);
-		// The hazard edge sits inside the leaf, behind its meeting edge, narrower than a bar.
-		const edge = edgeGeometry(v);
-		const ez = edge.positions.filter((_, i) => i % 3 === 2);
-		expect(Math.max(...ez)).toBe(0);
-		expect(Math.min(...ez)).toBeGreaterThan(-FRAME.bar);
+	});
+});
+
+describe('the interlocking leaves (#2776)', () => {
+	const u = 30;
+	const v = 18;
+	const leaves = leavesGeometry(u, v);
+	/** Whether (y, z) lies on a face of the leaf on `side`, as it stands `shut`. */
+	const covered = (shut: number, side: number, y: number, z: number) => {
+		const at = new Float32Array(leaves.positions.length);
+		slideLeaves(leaves, shut, u, v, at);
+		for (let q = 0; q < at.length; q += 12) {
+			if (!leaves.slides.slice(q / 3, q / 3 + 4).includes(side)) continue;
+			// Each panel: out0, in0, in1, out1, its foot and head level.
+			const [y0, y1] = [at[q + 1]!, at[q + 7]!];
+			if (y < y0 || y > y1) continue;
+			const k = (y - y0) / (y1 - y0);
+			const edge = at[q + 5]! + (at[q + 8]! - at[q + 5]!) * k;
+			if (side < 0 ? z <= edge : z >= edge) return true;
+		}
+		return false;
+	};
+
+	it('has a tooth on one leaf and its recess in the other', () => {
+		const tip = seamAt(0, v);
+		expect(tip).toBeGreaterThan(4);
+		expect(seamAt(v * 0.9, v)).toBe(0);
+		expect(covered(1, -1, 0.1, tip - 0.5)).toBe(true);
+		expect(covered(1, 1, 0.1, tip - 0.5)).toBe(false);
+		expect(covered(1, 1, v * 0.9, 0.5)).toBe(true);
+	});
+
+	it('shut, covers the whole opening once: no gap at the seam, no clipping', () => {
+		for (let y = -v + 0.05; y < v; y += 0.37)
+			for (let z = -u + 0.05; z < u; z += 0.41) {
+				const both = [-1, 1].filter((side) => covered(1, side, y, z));
+				expect(both).toHaveLength(1);
+			}
+	});
+
+	it('never clips on the way, and open leaves the opening clear', () => {
+		for (const shut of [0.3, 0.7, 0.95])
+			for (let y = -v + 0.05; y < v; y += 0.6)
+				for (let z = -u + 0.05; z < u; z += 0.7)
+					expect(covered(shut, -1, y, z) && covered(shut, 1, y, z)).toBe(false);
+		const at = new Float32Array(leaves.positions.length);
+		slideLeaves(leaves, 0, u, v, at);
+		for (let i = 2; i < at.length; i += 3) expect(Math.abs(at[i]!)).toBeCloseTo(u, 5);
+	});
+
+	it('runs its hazard edge along the seam, inside its own leaf', () => {
+		const edge = edgesGeometry(v);
+		edge.slides.forEach((side, i) => {
+			const y = edge.positions[3 * i + 1]!;
+			const off = (edge.positions[3 * i + 2]! - seamAt(y, v)) * side;
+			expect(off).toBeGreaterThan(-1e-6);
+			expect(off).toBeLessThan(EDGE.width * 3);
+			expect(Math.abs(y)).toBeLessThanOrEqual(v + 1e-6);
+		});
 	});
 });

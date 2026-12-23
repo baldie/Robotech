@@ -329,6 +329,9 @@ describe('air rushing out of a raid’s hole (#2583)', () => {
 		expect(source).toContain('bigBoom?.view.frame(fxClock, eyeNow, airRush);');
 		expect(source).toContain('bigBoom?.smallView.frame(fxClock, eyeNow, airRush);');
 	});
+	it('draws the last wisps of smoke in the big explosions’ own pool (#2776)', () => {
+		expect(source).toContain('view: createBoomView(game.scene, booms, wispPuffs(isLowPower())),');
+	});
 	it('leaves the rush and its howl behind out of the city', () => {
 		expect(source).toMatch(
 			/else if \(airRush\) \{[^}]*airRush = null;\s*airRushAudio\?\.frame\(0, 0\);/

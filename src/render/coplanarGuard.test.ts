@@ -96,7 +96,7 @@ describe('the doors and holes in the hold’s walls, under the guard (#1028)', (
 				for (let i = 0; i < 2000; i++) if (doors.step(true, 1, false) >= open) break;
 			}
 			const all = faces();
-			expect(all.some((f) => /^Wall door (edge )?-?1$/.test(f.mesh))).toBe(open < 1);
+			expect(all.some((f) => /^Wall door (leaves|edges)$/.test(f.mesh))).toBe(open < 1);
 			expect(unorderedCoplanar(all)).toEqual([]);
 		}
 	);
