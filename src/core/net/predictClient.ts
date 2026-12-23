@@ -6,16 +6,13 @@
  * in first. Over a pipe that answers at once it is the client that waits: the
  * server's word is there before the step returns.
  *
- * **What the page hears.** Its player's own doing, from the prediction, at
- * once. The world's and the foes', and what they do to the player (a hit on the
- * shield), when the server tells it. The server tells the player's own doing
- * too: each such event is matched with the one already heard, by its kind and
- * its tick, so nothing is heard twice and nothing is lost.
+ * What the page hears of it, and when, is core/net/hearing's.
  */
-import { heardBy, type ToldEvent, type WorldEvent } from '../players/events';
+import { heardBy, type ToldEvent } from '../players/events';
 import { SOLO, type PlayerId } from '../players/id';
 import { createWorld } from '../players/world';
 import { stepReads, type RunRules } from '../run';
+import { createHearing } from './hearing';
 import { sampleInput } from './input';
 import type { ClientMessage, InputRecord, LocalSync, ServerMessage } from './messages';
 import { createPredictor } from './predict';
@@ -28,32 +25,6 @@ export interface PredictClientOptions {
 	readonly rulesMessage: (rules: RunRules) => ClientMessage | LocalSync;
 	/** The page's own player. */
 	readonly me?: PlayerId;
-}
-
-/** The server may put a player's doing this many ticks from where the prediction had it, and it is still the same. */
-const SAME_TICKS = 6;
-
-/** Something of the player's own, heard from one side and awaited from the other. */
-interface Awaited {
-	readonly kind: string;
-	readonly tick: number;
-}
-
-const ownOnly = (e: WorldEvent, me: PlayerId): e is ToldEvent =>
-	!!e.who && 'player' in e.who && e.who.player === me;
-
-/** Takes the one of `kind` nearest `tick` out of `from`, if there is one near enough. */
-function claim(from: Awaited[], kind: string, tick: number): boolean {
-	let best = -1;
-	for (let i = 0; i < from.length; i++) {
-		const e = from[i]!;
-		const away = Math.abs(e.tick - tick);
-		if (e.kind !== kind || away > SAME_TICKS) continue;
-		if (best < 0 || away < Math.abs(from[best]!.tick - tick)) best = i;
-	}
-	if (best < 0) return false;
-	from.splice(best, 1);
-	return true;
 }
 
 export function createPredictClient(
@@ -72,11 +43,7 @@ export function createPredictClient(
 	let asked: number[] = [];
 	/** The tick this run began on: an older one is another run's. */
 	let began = 0;
-	/** Told and not yet given to the page. */
-	let news: WorldEvent[] = [];
-	/** The player's own, heard here first; and heard from the server first. */
-	let predictions: Awaited[] = [];
-	let surprises: Awaited[] = [];
+	const hearing = createHearing(me);
 
 	const syncRules = (rules: RunRules) => {
 		if (rules === held) return;
@@ -104,23 +71,7 @@ export function createPredictClient(
 				view: step.run,
 				...(hash === undefined ? {} : { hash })
 			});
-			for (const e of step.events) {
-				if (!ownOnly(e, me)) {
-					news.push(e);
-					continue;
-				}
-				// Said on both sides within one step: the server's word for it is the better one.
-				const now = message.tick === tick ? fresh.findIndex((f) => f.kind === e.kind) : -1;
-				if (now >= 0) {
-					fresh.splice(now, 1);
-					news.push(e);
-				} else if (!claim(predictions, e.kind, message.tick)) {
-					surprises.push({ kind: e.kind, tick: message.tick });
-					news.push(e);
-				}
-			}
-			// The server has been past these: they were never to be.
-			predictions = predictions.filter((p) => p.tick >= message.tick - SAME_TICKS);
+			hearing.told(message.tick, step.events, message.tick === tick ? fresh : []);
 		}
 	};
 
@@ -129,9 +80,7 @@ export function createPredictClient(
 			syncRules(rules);
 			// What has come and was not read is of the run that is over: its views are answered for.
 			for (const m of inbox.splice(0)) if (m.kind === 'view') asked.shift();
-			news = [];
-			predictions = [];
-			surprises = [];
+			hearing.clear();
 			began = tick;
 			// Core builds the same run here as on the server (core/net/start).
 			const view = viewOf(createWorld(startRun(rules, start), me), me, rules);
@@ -154,20 +103,15 @@ export function createPredictClient(
 			const record = sampleInput(input, tick, stepReads(predictor.run, rules));
 			sent = record;
 			const step = predictor.step(record, rules);
-			surprises = surprises.filter((s) => s.tick >= tick - SAME_TICKS);
-			const fresh = (step.events as readonly ToldEvent[]).filter(
-				(e) => !claim(surprises, e.kind, tick)
-			);
+			const fresh = hearing.stepped(tick, step.events as readonly ToldEvent[]);
 			transport.send({ kind: 'input', input: record });
 			read(fresh);
-			for (const e of fresh) predictions.push({ kind: e.kind, tick });
+			hearing.given(tick, fresh);
 			tick++;
 			last = predictor.run;
 			// The card holds the page too: what came meanwhile waits for it.
 			if (step.held) return heardBy(me, { run: last, held: step.held, events: [] });
-			const events = [...news, ...fresh];
-			news = [];
-			return heardBy(me, { run: last, events });
+			return heardBy(me, { run: last, events: [...hearing.take(), ...fresh] });
 		},
 		clear() {
 			predictor.clear();

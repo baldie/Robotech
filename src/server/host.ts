@@ -4,22 +4,33 @@
  * same relay the tabs use) ticked at 60 Hz by its own clock. It imports core
  * and nothing from render, ui or Babylon.
  *
+ * A shared world (#2434) is a room that steps one world (core/net/mp/roomWorld)
+ * in place of relaying. They are listed apart (`GET /worlds?shared=1`), for the
+ * pages whose player turned on "Multiplayer: shared world", and each is built
+ * when somebody first joins it: a city takes a few seconds, and every room
+ * waits for it, so only a join costs it.
+ *
  * At the door: an `Origin` check on upgrade, a per-address cap counted on the
  * host's forwarded header (none without one), a 4 KB payload cap, a
  * per-socket message rate cap, and a heartbeat that drops a dead socket. A bad
  * message is dropped and counted; a socket that keeps sending them is closed.
  *
- * The room protocol is core's (core/net/mp/messages `MP_VERSION`, 11 since
- * #2490), bundled in: a page refuses a relay on another version, so a bump
+ * The room protocol is core's (core/net/mp/messages `MP_VERSION`, 13 since
+ * #2434), bundled in: a page refuses a relay on another version, so a bump
  * there has to redeploy this server (the relay deploy fires on `src/server`).
  */
+import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { Duplex } from 'node:stream';
 import { WebSocketServer, type WebSocket } from 'ws';
+import { stepGuardian } from '../core/guardian/guardian';
+import { gunAim } from '../core/guardian/view';
 import { createRoomHost, type RoomHost } from '../core/net/mp/host';
+import { hostedRules } from '../core/net/mp/hostedWorld';
 import type { RoomDown, RoomUp } from '../core/net/mp/messages';
 import { createRoom, type Room } from '../core/net/mp/room';
+import { createRoomWorld, type RoomWorld } from '../core/net/mp/roomWorld';
 import type { Link } from '../core/net/mp/sim';
 import { isRoomUp } from '../core/net/mp/wire';
 import {
@@ -28,6 +39,8 @@ import {
 	sortWorlds,
 	type DirectoryWorld
 } from '../core/net/mp/worlds';
+import * as foot from '../core/onfoot';
+import type { RunRules } from '../core/run';
 import { addressOf, createAddressCap, PER_ADDRESS } from './address';
 import { answerHttp, type WorldsList } from './http';
 import { originAllowed } from './origins';
@@ -61,6 +74,10 @@ export interface MpServerOptions {
 	readonly maxRooms?: number;
 	/** Milliseconds an extra empty world stays open before closing (default 60 s, #2214). */
 	readonly emptyCloseMs?: number;
+	/** Shared worlds open at once (#2434): each steps every player in it. */
+	readonly maxShared?: number;
+	/** Makes a shared world's rules from its seed; `hostedRules` unless a test says. */
+	readonly worldRules?: (seed: number) => RunRules;
 }
 
 export interface MpServerStats {
@@ -100,6 +117,11 @@ const RATE_BURST = 600;
 const BAD_MOST = 50;
 /** Default room cap per server process (#2214). */
 const DEFAULT_MAX_ROOMS = 32;
+/**
+ * Shared worlds at once: a full one wants most of a core (`npm run budget:world`),
+ * and the relay has one, with 512 MB.
+ */
+const DEFAULT_MAX_SHARED = 1;
 
 interface ManagedWorld {
 	readonly id: string;
@@ -110,12 +132,18 @@ interface ManagedWorld {
 	emptySince: number | null;
 	readonly room: Room;
 	readonly host: RoomHost;
+	/** It steps one world for everybody in it (#2434). */
+	readonly shared: boolean;
 }
 
 export async function startMpServer(options: MpServerOptions): Promise<MpServer> {
 	const seats = options.seats ?? 8;
 	const heartbeatMs = options.heartbeatMs ?? 10_000;
 	const maxRooms = options.maxRooms ?? DEFAULT_MAX_ROOMS;
+	const worldRules =
+		options.worldRules ??
+		((seed: number) => hostedRules(seed, { core: { stepGuardian }, view: { gunAim }, foot }));
+	const maxShared = options.maxShared ?? DEFAULT_MAX_SHARED;
 	const emptyCloseMs = options.emptyCloseMs ?? EMPTY_CLOSE_MS;
 	const allowed = (origin: string | undefined) => originAllowed(origin, options.origins ?? []);
 	const cap = createAddressCap(options.perAddress ?? PER_ADDRESS);
@@ -123,16 +151,28 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 	const sockets = new Set<WebSocket>();
 
 	let nextWorldSeq = 1;
+	let nextSharedSeq = 1;
 	const managed = new Map<string, ManagedWorld>();
 
-	const openWorld = (now: number): ManagedWorld | null => {
+	const sharedWorlds = () => [...managed.values()].filter((w) => w.shared);
+	/** The shared world the next join would open: its name is on the list before it is there. */
+	const nextShared = () => `shared-${nextSharedSeq}`;
+	const openWorld = (now: number, shared = false): ManagedWorld | null => {
 		if (managed.size >= maxRooms) return null;
-		const seq = nextWorldSeq++;
-		const id = `world-${seq}`;
+		if (shared && sharedWorlds().length >= maxShared) return null;
+		const id = shared ? nextShared() : `world-${nextWorldSeq}`;
+		const seq = shared ? nextSharedSeq++ : nextWorldSeq++;
 		// First world uses options.seed if pinned (#1753); subsequent worlds roll their own.
 		const seed =
 			seq === 1 && options.seed !== undefined ? options.seed : Math.floor(Math.random() * 1e6);
-		const room = createRoom({ seats, seed });
+		let inside: RoomWorld | undefined;
+		try {
+			if (shared) inside = createRoomWorld({ rules: worldRules(seed) });
+		} catch (error) {
+			console.error(`${id} could not be built`, error);
+			return null;
+		}
+		const room = createRoom({ seats, seed, token: randomUUID, ...(inside && { world: inside }) });
 		const host = createRoomHost(room);
 		const entry: ManagedWorld = {
 			id,
@@ -142,7 +182,8 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 			createdAt: now,
 			emptySince: now,
 			room,
-			host
+			host,
+			shared
 		};
 		managed.set(id, entry);
 		return entry;
@@ -158,6 +199,10 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 				if (w.emptySince === null) w.emptySince = now;
 			} else {
 				w.emptySince = null;
+			}
+			if (w.shared) {
+				if (w.emptySince !== null && now - w.emptySince >= emptyCloseMs) managed.delete(w.id);
+				continue;
 			}
 			list.push({
 				id: w.id,
@@ -178,8 +223,9 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 	// Ensure at least one fresh world exists at startup.
 	reconcile(Date.now());
 
-	const worlds = (): WorldsList => {
-		const raw = [...managed.values()].map((w) => {
+	const worlds = (shared = false): WorldsList => {
+		const listed = [...managed.values()].filter((w) => w.shared === shared);
+		const raw = listed.map((w) => {
 			const roster = w.room.roster;
 			return {
 				id: w.id,
@@ -191,6 +237,17 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 				createdAt: w.createdAt
 			};
 		});
+		const full = raw.every((w) => w.playing >= w.seats);
+		if (shared && full && raw.length < maxShared)
+			raw.push({
+				id: nextShared(),
+				biome: 'City',
+				wave: 1,
+				playing: 0,
+				seats,
+				taken: [],
+				createdAt: Date.now()
+			});
 		const sorted = sortWorlds(raw).map(({ id, biome, wave, playing, seats: s, taken }) => ({
 			id,
 			biome,
@@ -207,7 +264,7 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 	const gate = createPostGate();
 
 	const http = createServer((req, res) => {
-		const path = (req.url ?? '/').split('?')[0]!;
+		const [path = '/', query = ''] = (req.url ?? '/').split('?');
 		if (path === '/scores') return void scoresRoute(req, res);
 		const answer = answerHttp(
 			{
@@ -215,7 +272,7 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 				path,
 				origin: req.headers.origin
 			},
-			worlds(),
+			worlds(new URLSearchParams(query).get('shared') === '1'),
 			allowed
 		);
 		res.writeHead(answer.status, answer.headers).end(answer.body);
@@ -326,19 +383,23 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 				let target: ManagedWorld | undefined;
 				if (message.world !== undefined) {
 					target = managed.get(message.world);
+					const wanted = message.world === nextShared();
+					if (!target && wanted) target = openWorld(Date.now(), true) ?? undefined;
 					if (!target) {
-						sendDown({ kind: 'refused', why: 'gone' });
+						sendDown({ kind: 'refused', why: wanted ? 'busy' : 'gone' });
 						return;
 					}
 				} else {
 					const sorted = sortWorlds(
-						[...managed.values()].map((w) => ({
-							id: w.id,
-							wave: w.wave,
-							playing: w.room.roster.length,
-							createdAt: w.createdAt,
-							w
-						}))
+						[...managed.values()]
+							.filter((w) => !w.shared)
+							.map((w) => ({
+								id: w.id,
+								wave: w.wave,
+								playing: w.room.roster.length,
+								createdAt: w.createdAt,
+								w
+							}))
 					);
 					target = sorted.find((x) => x.playing < x.w.seats)?.w;
 					if (!target) {
@@ -352,8 +413,14 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 				}
 				attached = target;
 				target.host.connect(link);
+				peers.set(ws, target);
 			}
-			for (const l of listeners) l(message);
+			const heardOf = message;
+			const hear = () => {
+				for (const l of listeners) l(heardOf);
+			};
+			if (attached) safely(attached, hear);
+			else hear();
 			if (message.kind === 'hello' || message.kind === 'bye') reconcile(Date.now());
 		});
 		ws.on('close', () => {
@@ -364,6 +431,19 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 		});
 		ws.on('error', () => ws.terminate());
 		beats.set(ws, link.heard);
+	}
+
+	/** Which world each seated socket is in. */
+	const peers = new WeakMap<WebSocket, ManagedWorld>();
+	/** `act` on world `w`. One that throws ends that world alone, never the process every other room is in. */
+	function safely(w: ManagedWorld, act: () => void) {
+		try {
+			act();
+		} catch (error) {
+			console.error(`${w.id} stopped`, error);
+			managed.delete(w.id);
+			for (const ws of sockets) if (peers.get(ws) === w) ws.close(1011, 'the world stopped');
+		}
 	}
 
 	// The heartbeat: a ping each half beat; a socket silent for a whole beat is dropped.
@@ -387,7 +467,7 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 		last = now;
 		for (; carry >= STEP_MS; carry -= STEP_MS) {
 			totalTicks++;
-			for (const w of managed.values()) w.host.tick();
+			for (const w of managed.values()) safely(w, () => w.host.tick());
 		}
 		const wallNow = Date.now();
 		if (wallNow - lastReconcile >= Math.min(1000, Math.max(20, emptyCloseMs / 2))) {

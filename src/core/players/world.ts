@@ -20,6 +20,7 @@ import { carriedHere } from '../hand/hand';
 import type { Vec3 } from '../math';
 import { applyAct, type RunAct } from '../net/acts';
 import {
+	handsEmptied,
 	letGo,
 	noPresses,
 	spendProtoculture,
@@ -337,6 +338,29 @@ export function joinWorld(world: World, id: PlayerId, run: Run): World {
 	};
 }
 
+/**
+ * `world` without `id` (#2434): their Veritech goes with them. What is not
+ * theirs stays: a car they had stands where it was, and what they carried
+ * lies where they were (multiplayer spec sections 6.3 and 7.4).
+ */
+export function leaveWorld(world: World, id: PlayerId, rules: RunRules): World {
+	if (!world.players[id]) return world;
+	const run = handsEmptied(seatOf(world, id), rules);
+	const mine = theirCar(world, id, run.drive);
+	const shared = sharedAfter(world, id, run);
+	const players: Record<PlayerId, Player> = { ...world.players };
+	const machines: Record<MachineId, Machine> = { ...world.machines };
+	delete players[id];
+	delete machines[machineOf(world, id).id];
+	return {
+		...shared,
+		...(mine ? { cars: withMoved(shared.cars, parkCar(mine)) } : {}),
+		players,
+		machines,
+		machineSerial: world.machineSerial
+	};
+}
+
 /** What a step for `id` needs of everybody else; undefined alone. */
 function othersOf(world: World, id: PlayerId): Others | undefined {
 	const onFoot: Vec3[] = [];
@@ -467,6 +491,8 @@ const HANDS_OFF: RunInput = {
 	intent: () => ({ pitch: 0, yaw: 0, roll: 0, throttle: 0.5, boost: false })
 };
 
+const NOBODY: ReadonlySet<PlayerId> = new Set();
+
 /**
  * Who goes when in a tick. The first moves the world, so it is somebody whose
  * own step is running: never one under the biome card, missing in action or in
@@ -493,16 +519,20 @@ function turnsOf(world: World): PlayerId[] {
  * alone steps as they always did.
  *
  * `events` is the tick's one list; a page hears its own in it (`heardBy`).
+ *
+ * `still` are in the world and do not step (#2434): a held seat's player, and
+ * one whose page has yet to send a record. They stop nobody else.
  */
 export function stepWorld(
 	world: World,
 	inputs: Readonly<Record<PlayerId, RunInput>>,
-	rules: RunRules
+	rules: RunRules,
+	still: ReadonlySet<PlayerId> = NOBODY
 ): WorldStep {
 	const { clock, tramHolds, mission } = world;
 	const steps: Record<PlayerId, RunStep> = {};
 	const events: WorldEvent[] = [];
-	const [first, ...rest] = turnsOf(world);
+	const [first, ...rest] = turnsOf(world).filter((id) => !still.has(id));
 	if (first === undefined) return { world, steps, events };
 	const led = stepSeat(world, first, inputs[first] ?? HANDS_OFF, rules);
 	steps[first] = led.step;
