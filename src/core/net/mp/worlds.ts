@@ -201,6 +201,8 @@ export type FetchWorldsResult =
 
 export interface FetchWorldsOptions {
 	readonly timeoutMs?: number;
+	/** The shared worlds (#2434) in place of the relay's. */
+	readonly shared?: boolean;
 	readonly fetchImpl?: typeof fetch;
 	readonly now?: () => number;
 }
@@ -231,7 +233,7 @@ export async function fetchWorlds(
 	}, timeoutMs);
 	const start = now();
 	try {
-		const res = await fetchImpl(`${mpHttpUrl(wsUrl)}/worlds`, {
+		const res = await fetchImpl(`${mpHttpUrl(wsUrl)}/worlds${options.shared ? '?shared=1' : ''}`, {
 			method: 'GET',
 			signal: controller.signal
 		});

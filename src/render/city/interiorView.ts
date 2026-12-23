@@ -8,14 +8,14 @@ import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import type { Interior } from '../../core/city/interior';
 import type { Building } from '../../core/city/layout';
-import { cityMaterial, hasGeometry, toMesh } from './index';
+import { cityMaterial, hasGeometry, toMeshSteps } from './index';
 import { buildInterior, LIGHT_VERTICES, WARM_STEP, type InteriorGeometry } from './interior';
 import { P } from './geometry';
 import type { LightState } from '../../core/city/ceilingLights';
 import type { CityLook } from './looks';
 import { SHOP_GLASS } from './shader';
 import { WARM_DEFINE, WARM_THROUGH, WARM_TONE_GLSL } from './cityLights';
-import { furnishInterior } from '../../core/city/furnish';
+import { furnishInteriorSteps } from '../../core/city/furnish';
 import { furnishView } from './furnishView';
 import { officeView } from './officeView';
 import { guardFrame } from '../frameGuard';
@@ -158,32 +158,74 @@ void main() {
 	gl_FragColor = vec4(mix(c, haze, h), clamp(a, 0.0, 1.0));
 }`;
 
+export interface InteriorViewOptions {
+	readonly offices?: boolean;
+	readonly leaves?: boolean;
+	/** Laid out already, a slice at a time (#410, buildInteriorSteps). */
+	readonly geometry?: InteriorGeometry;
+	/** Its furniture: the default. A lobby seen through a door (#410) goes without. */
+	readonly furnish?: boolean;
+	/** Whether the building is badly hurt now (#531): its offices wrecked. Absent, never. */
+	readonly wrecked?: () => boolean;
+	/** The pilot's head's height (#1862): which office floor is drawn. Absent, the camera's. */
+	readonly standing?: () => number | null;
+	/** Its ceiling lights as its harm leaves them (#626). Absent, all lit. */
+	readonly lights?: InteriorLights;
+	/**
+	 * Its panes seen from the street too (#650): with Every building inside
+	 * (#629) the city leaves its windows clear, and the panes stand in for
+	 * the glass. Absent, only from the room, as ever.
+	 */
+	readonly street?: boolean;
+}
+
+/** One building's inside, whole, there and then: `createInteriorSteps` drained. */
 export function createInteriorView(
 	scene: Scene,
 	inside: Interior,
 	building: Building,
 	look: CityLook,
-	options: {
-		readonly offices?: boolean;
-		readonly leaves?: boolean;
-		/** Laid out already, a slice at a time (#410, buildInteriorSteps). */
-		readonly geometry?: InteriorGeometry;
-		/** Its furniture: the default. A lobby seen through a door (#410) goes without. */
-		readonly furnish?: boolean;
-		/** Whether the building is badly hurt now (#531): its offices wrecked. Absent, never. */
-		readonly wrecked?: () => boolean;
-		/** The pilot's head's height (#1862): which office floor is drawn. Absent, the camera's. */
-		readonly standing?: () => number | null;
-		/** Its ceiling lights as its harm leaves them (#626). Absent, all lit. */
-		readonly lights?: InteriorLights;
-		/**
-		 * Its panes seen from the street too (#650): with Every building inside
-		 * (#629) the city leaves its windows clear, and the panes stand in for
-		 * the glass. Absent, only from the room, as ever.
-		 */
-		readonly street?: boolean;
-	} = {}
+	options: InteriorViewOptions = {}
 ): InteriorMeshes {
+	const steps = createInteriorSteps(scene, inside, building, look, options);
+	for (;;) {
+		const r = steps.next();
+		if (r.done) return r.value;
+	}
+}
+
+/**
+ * `createInteriorView` a slice a `next()` (#2704): a material or one of a
+ * mesh's buffers each, for work spread over frames. Nothing of it draws until
+ * the last slice shows it all; given up on (`return()`), it leaves nothing behind.
+ */
+export function* createInteriorSteps(
+	scene: Scene,
+	inside: Interior,
+	building: Building,
+	look: CityLook,
+	options: InteriorViewOptions = {}
+): Generator<void, InteriorMeshes, void> {
+	const made: { dispose(): void }[] = [];
+	let whole = false;
+	try {
+		const view = yield* interiorSteps(scene, inside, building, look, options, made);
+		whole = true;
+		return view;
+	} finally {
+		if (!whole) for (const m of made) m.dispose();
+	}
+}
+
+/** `createInteriorSteps`, noting in `made` what to let go of if it never finishes. */
+function* interiorSteps(
+	scene: Scene,
+	inside: Interior,
+	building: Building,
+	look: CityLook,
+	options: InteriorViewOptions,
+	made: { dispose(): void }[]
+): Generator<void, InteriorMeshes, void> {
 	const geometry =
 		options.geometry ??
 		buildInterior(inside, building, {
@@ -192,22 +234,31 @@ export function createInteriorView(
 			leaves: options.leaves ?? true
 		});
 	const material = cityMaterial(scene, `Interior ${inside.id}`, look);
+	made.push(material);
+	yield;
 	// An inside with nothing laid out (#1384) makes no mesh: never one from empty data.
 	const drawn = hasGeometry(geometry.solid);
 	const lights = drawn && options.lights && geometry.lights.length ? options.lights : null;
 	const solid = drawn
-		? toMesh(geometry.solid, `Interior ${inside.id}`, scene, false, !!lights)
+		? yield* toMeshSteps(geometry.solid, `Interior ${inside.id}`, scene, false, !!lights)
 		: null;
 	const meshes: Mesh[] = [];
 	if (solid) {
+		// Off until the glass is in too: a room is never seen without its panes.
+		solid.setEnabled(false);
+		made.push(solid);
 		solid.material = material;
 		// Inside, where the sun never reaches; its building's hull casts outside (#1650).
 		noShadow([solid], 'interior-only');
 		meshes.push(solid);
+		yield;
 	}
 	let panes: ShaderMaterial | null = null;
 	if (hasGeometry(geometry.glass)) {
-		const glass = toMesh(geometry.glass, `Interior ${inside.id} glass`, scene);
+		const glass = yield* toMeshSteps(geometry.glass, `Interior ${inside.id} glass`, scene);
+		glass.setEnabled(false);
+		made.push(glass);
+		yield;
 		const pane = new ShaderMaterial(
 			`Interior ${inside.id} glass`,
 			scene,
@@ -238,10 +289,22 @@ export function createInteriorView(
 		pane.alphaMode = Constants.ALPHA_COMBINE;
 		// Seen from both sides only where the city's window in front is left clear.
 		pane.backFaceCulling = !options.street;
+		made.push(pane);
 		panes = pane;
 		glass.material = pane;
 		meshes.push(glass);
+		yield;
 	}
+	// Its furniture: offices from the office pack (#317, Options > Experimental >
+	// Office interiors), or the living-room pieces, boxes and vending machines
+	// (#318), when the kits are in.
+	const furnish = options.furnish ?? true;
+	// A depot bunker's room (#1214, core/city/bunkerDress): its pipes, gear and rack, as they are given.
+	const dress = inside.floors.flatMap((f) => f.dress ?? []);
+	const offices = furnish && !!options.offices && !dress.length;
+	const pieces =
+		!furnish || offices ? [] : dress.length ? dress : yield* furnishInteriorSteps(inside);
+	// The last slice, all at once from here: what is made below is let go of by the view itself.
 	const eye = new Vector3();
 	// The lights' panels as last drawn (#626): rewritten in place when the harm changes them.
 	// Version 0 is every light on, as they were built.
@@ -294,19 +357,13 @@ export function createInteriorView(
 			}
 		)
 	);
-	// Its furniture: offices from the office pack (#317, Options > Experimental >
-	// Office interiors), or the living-room pieces, boxes and vending machines
-	// (#318), when the kits are in.
-	const furnish = options.furnish ?? true;
-	// A depot bunker's room (#1214, core/city/bunkerDress): its pipes, gear and rack, as they are given.
-	const dress = inside.floors.flatMap((f) => f.dress ?? []);
-	const office =
-		furnish && options.offices && !dress.length
-			? officeView(scene, inside, look, options.wrecked, options.standing)
-			: null;
+	const office = offices
+		? officeView(scene, inside, look, options.wrecked, options.standing)
+		: null;
 	const furniture = furnish
-		? (office ?? furnishView(scene, dress.length ? dress : furnishInterior(inside), look))
+		? (office ?? furnishView(scene, pieces, look))
 		: { ready: Promise.resolve(), dispose() {} };
+	for (const m of meshes) m.setEnabled(true);
 	const triangles = meshes.reduce((n, m) => n + m.getTotalIndices() / 3, 0);
 	return {
 		meshes,

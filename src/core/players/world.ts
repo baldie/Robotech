@@ -11,6 +11,7 @@
  * into it (`withSeat`), never kept beside it. `OWNER` says whose each of its
  * fields is; a field added to `Run` does not compile until it is there.
  */
+import { ARRIVAL_GAP_MS } from '../arrival/arrival';
 import type { DeathState } from '../death/death';
 import type { Drive, MovedCar } from '../drive/drive';
 import { parkCar, withMoved } from '../drive/left';
@@ -20,6 +21,7 @@ import { carriedHere } from '../hand/hand';
 import type { Vec3 } from '../math';
 import { applyAct, type RunAct } from '../net/acts';
 import {
+	handsEmptied,
 	letGo,
 	noPresses,
 	spendProtoculture,
@@ -34,6 +36,7 @@ import {
 } from '../run';
 import { untouched, type Hangar } from '../spare/spare';
 import { fingerprint } from '../world/fingerprint';
+import { comeBack, dueBack, waitsBelow } from './comeBack';
 import { stepEvents, type WorldEvent } from './events';
 import { SOLO, type PlayerId } from './id';
 
@@ -337,6 +340,29 @@ export function joinWorld(world: World, id: PlayerId, run: Run): World {
 	};
 }
 
+/**
+ * `world` without `id` (#2434): their Veritech goes with them. What is not
+ * theirs stays: a car they had stands where it was, and what they carried
+ * lies where they were (multiplayer spec sections 6.3 and 7.4).
+ */
+export function leaveWorld(world: World, id: PlayerId, rules: RunRules): World {
+	if (!world.players[id]) return world;
+	const run = handsEmptied(seatOf(world, id), rules);
+	const mine = theirCar(world, id, run.drive);
+	const shared = sharedAfter(world, id, run);
+	const players: Record<PlayerId, Player> = { ...world.players };
+	const machines: Record<MachineId, Machine> = { ...world.machines };
+	delete players[id];
+	delete machines[machineOf(world, id).id];
+	return {
+		...shared,
+		...(mine ? { cars: withMoved(shared.cars, parkCar(mine)) } : {}),
+		players,
+		machines,
+		machineSerial: world.machineSerial
+	};
+}
+
 /** What a step for `id` needs of everybody else; undefined alone. */
 function othersOf(world: World, id: PlayerId): Others | undefined {
 	const onFoot: Vec3[] = [];
@@ -467,6 +493,8 @@ const HANDS_OFF: RunInput = {
 	intent: () => ({ pitch: 0, yaw: 0, roll: 0, throttle: 0.5, boost: false })
 };
 
+const NOBODY: ReadonlySet<PlayerId> = new Set();
+
 /**
  * Who goes when in a tick. The first moves the world, so it is somebody whose
  * own step is running: never one under the biome card, missing in action or in
@@ -493,16 +521,20 @@ function turnsOf(world: World): PlayerId[] {
  * alone steps as they always did.
  *
  * `events` is the tick's one list; a page hears its own in it (`heardBy`).
+ *
+ * `still` are in the world and do not step (#2434): a held seat's player, and
+ * one whose page has yet to send a record. They stop nobody else.
  */
 export function stepWorld(
 	world: World,
 	inputs: Readonly<Record<PlayerId, RunInput>>,
-	rules: RunRules
+	rules: RunRules,
+	still: ReadonlySet<PlayerId> = NOBODY
 ): WorldStep {
 	const { clock, tramHolds, mission } = world;
 	const steps: Record<PlayerId, RunStep> = {};
 	const events: WorldEvent[] = [];
-	const [first, ...rest] = turnsOf(world);
+	const [first, ...rest] = turnsOf(world).filter((id) => !still.has(id));
 	if (first === undefined) return { world, steps, events };
 	const led = stepSeat(world, first, inputs[first] ?? HANDS_OFF, rules);
 	steps[first] = led.step;
@@ -519,7 +551,45 @@ export function stepWorld(
 		events.push(...stepEvents(id, { ...was, mission, others }, step, rules));
 		next = handsAfter(next, after, id, rules);
 	}
-	return { world: next, steps, events };
+	return { world: broughtBack(next, rules, still), steps, events };
+}
+
+/**
+ * `world` with a player who is MIA and due back in it again (#2424,
+ * ./comeBack). One a tick, and through the doors only `ARRIVAL_GAP_MS` behind
+ * whoever came in last; the rest are due still. Nobody, once all are down:
+ * the run is lost.
+ */
+function broughtBack(world: World, rules: RunRules, still: ReadonlySet<PlayerId>): World {
+	const all = Object.entries(world.players);
+	if (!all.some(([, p]) => p.mia) || all.every(([, p]) => p.mia)) return world;
+	const doorsTaken = all.some(
+		([id, { arrival }]) =>
+			!still.has(id) && arrival?.phase === 'descent' && arrival.ms < ARRIVAL_GAP_MS
+	);
+	for (const [id, p] of all) {
+		if (!p.mia || still.has(id)) continue;
+		const run = seatOf(world, id);
+		if (!dueBack(run, rules) || (doorsTaken && waitsBelow(run) === null)) continue;
+		return returned(world, id, run, rules);
+	}
+	return world;
+}
+
+/** `world` with `id`, MIA in it as `was`, back: what they had about them stays where it is. */
+function returned(world: World, id: PlayerId, was: Run, rules: RunRules): World {
+	const { run, kept } = comeBack(was, Object.keys(world.players).length, rules);
+	// A new run stands the city up whole: as it is again, for whoever reads it before the next step.
+	rules.street?.stand(world.street, world.clock);
+	rules.ruins?.stand(world.ruins, world.clock);
+	const left = leaveWorld(world, id, rules);
+	const serial = kept ? machineOf(world, id).id : left.machineSerial + 1;
+	return {
+		...left,
+		players: { ...left.players, [id]: playerOf(run) },
+		machines: { ...left.machines, [serial]: machineFrom(run, serial, id) },
+		machineSerial: Math.max(left.machineSerial, serial)
+	};
 }
 
 /** `run` with the world's clock and its trains' holds as given. */

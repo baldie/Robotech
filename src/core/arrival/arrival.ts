@@ -100,6 +100,9 @@ export const ARRIVAL = {
 	}
 } as const;
 
+/** In a world of several, the least time between two craft on the same way in, ms (#2215, #2424). */
+export const ARRIVAL_GAP_MS = 2000;
+
 export type ArrivalPhase = 'descent' | 'handover' | 'flight';
 
 export interface Arrival {

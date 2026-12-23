@@ -4,10 +4,15 @@
  * socket-free: it takes messages and returns messages, as the local server
  * does, and `tick` is called by whoever drives it (core/net/mp/host).
  *
- * In phase 1a the room is a **relay**: it steps nothing. Each page is the
- * truth about its own craft; the room checks and queues its records, reads
- * one a tick per seat (a press exactly once), and hands every seat the poses
- * the others sent. Phase 4 replaces the relay with a world it steps.
+ * A room is a **relay** unless it is given a world: it steps nothing. Each page
+ * is the truth about its own craft; the room checks and queues its records,
+ * reads one a tick per seat (a press exactly once), and hands every seat the
+ * poses the others sent.
+ *
+ * With `RoomOptions.world` (#2434, ./roomWorld) it steps that world on the same
+ * reads, and is the only truth about every player: a pose or a car a page sends
+ * counts for nothing, and each seat is sent its view of the world. Everything
+ * else (the seats, their holds, the chat) is the same room.
  */
 import type { CeilingBreach } from '../../arrival/arrival';
 import { PRESSES, type Press } from '../messages';
@@ -19,6 +24,7 @@ import {
 	type Pose,
 	type RoomDown,
 	type RosterEntry,
+	type Screen,
 	type SeatId,
 	type WireRecord
 } from './messages';
@@ -29,6 +35,7 @@ import { takeTyping, typingBucket } from './typing';
 import { assignName } from './names';
 import { PARKED_AGAIN, createParkedMemory, createParkedSender } from './parked';
 import { encodeSnap } from './snap';
+import type { RoomWorld } from './roomWorld';
 import { clampWire, isRoomUp } from './wire';
 
 /** What a seat's tick read: the record taken, and the presses read with it (each once). */
@@ -94,6 +101,10 @@ export interface RoomOptions {
 	readonly seed?: number;
 	/** City wall breach for shared arrival queue, doors openness, and alarm events (#2215). */
 	readonly breach?: CeilingBreach;
+	/** The world the room steps (#2434, ./roomWorld); absent, the room is a relay. */
+	readonly world?: RoomWorld;
+	/** Makes a seat's reconnect token; absent, one a stranger could guess (tests, the tabs). */
+	readonly token?: () => string;
 }
 
 /** Records a seat may hold; past this the oldest are skipped as they arrive. */
@@ -106,6 +117,11 @@ const QUEUE_LONG = 6;
  * Ten seconds of one record a tick; the client keeps as many unacknowledged.
  */
 export const SEEN_WINDOW = 600;
+/**
+ * Ticks a shared world's player waits behind their first record (#2434): records
+ * come three at a time, and one tick without any is a step nobody's hands made.
+ */
+const BEGIN_AFTER = 2;
 /** 2 s at 60 Hz: dropped craft holds its last input before entering held state (#2216). */
 export const DROP_COAST_TICKS = 120;
 /** 30 s at 60 Hz: dropped seat held for reconnect (#2216). */
@@ -239,6 +255,14 @@ interface Seat {
 	carsAt: number;
 	/** The seat's chat rate (#2239): one line a second, a burst of two. Quick phrases spend it too (#2240). */
 	sayBucket: SayBucket;
+	/** The page's count of its `enter`s, the one its records follow (#2434); 0 while it is not in the world. */
+	entry: number;
+	/** In a shared world, the newest record heard when the page let go: past it, so does its player. */
+	letGoAt: number | null;
+	/** The tick its player begins on: a little after its first record, for the ones behind it to be here in time. */
+	begins: number | null;
+	/** Ticks since a record was read that nobody had before; the hands are off past `dropCoastTicks`. */
+	dry: number;
 	/** The seat's typing marker as the room last passed it on (#2240). */
 	typing: boolean;
 	/** The seat's typing rate (#2240): two edges a second, a burst of two. */
@@ -248,6 +272,7 @@ interface Seat {
 export function createRoom(options: RoomOptions = {}): Room {
 	const most = options.seats ?? 8;
 	const snapEvery = options.snapEvery ?? 3;
+	const { world } = options;
 	const silentTicks = options.silentTicks ?? 300;
 	const dropCoastTicks = options.dropCoastTicks ?? DROP_COAST_TICKS;
 	const holdTicks = options.holdTicks ?? HOLD_TICKS;
@@ -270,9 +295,44 @@ export function createRoom(options: RoomOptions = {}): Room {
 	const roster = (): RosterEntry[] =>
 		[...seatsById.values()]
 			.sort((a, b) => a.id - b.id)
-			.map(({ id, name, colour, held }) =>
-				held ? { id, name, colour, held: true } : { id, name, colour }
-			);
+			.map(({ id, name, colour, held, token }) => ({
+				id,
+				name,
+				colour,
+				...(held ? { held: true } : {}),
+				...(world ? { player: world.playerOf(token) } : {})
+			}));
+	/** Into the shared world (#2434): the page's records are numbered afresh from here. */
+	const enter = (seat: Seat, entry: number, screen: Screen) => {
+		if (!world || entry === seat.entry) return;
+		world.enter(seat.id, seat.token, screen);
+		seat.entry = entry;
+		seat.queue.length = 0;
+		seat.latch.clear();
+		seat.seen.clear();
+		seat.last = null;
+		seat.newest = -1;
+		seat.ack = null;
+		seat.letGoAt = null;
+		seat.begins = null;
+		seat.dry = 0;
+		seat.suspended = false;
+	};
+	/** Whether this tick reads `seat` for the shared world: it is in it, and its page has begun. */
+	const plays = (seat: Seat): boolean => {
+		if (!world?.has(seat.id) || !seat.entry) return false;
+		if (seat.begins === null && seat.queue.length) seat.begins = ticks + BEGIN_AFTER;
+		if (seat.begins === null || ticks < seat.begins) return false;
+		const next = seat.queue[0]?.tick ?? Infinity;
+		if (seat.letGoAt !== null && next > seat.letGoAt) {
+			world.letGo(seat.id);
+			seat.latch.clear();
+			seat.letGoAt = null;
+			seat.dry = Infinity;
+		}
+		seat.dry = seat.queue.length ? 0 : seat.dry + 1;
+		return true;
+	};
 	const tellOthers = (except: number | null): Outgoing[] => {
 		const list = roster();
 		return [...seatsByConn.values()]
@@ -288,6 +348,7 @@ export function createRoom(options: RoomOptions = {}): Room {
 		if (seat.conn !== null) seatsByConn.delete(seat.conn);
 		seatsById.delete(seat.id);
 		parkedUp.forget(seat.id);
+		world?.leave(seat.id);
 		if (breach) arrivalQueue = dropArrival(arrivalQueue, seat.id);
 		// A car it drove stands where it stopped, nobody in it (#2216 OWN-11, #2489).
 		cars.leave(seat.id);
@@ -410,7 +471,8 @@ export function createRoom(options: RoomOptions = {}): Room {
 								tick: ticks,
 								roster: roster(),
 								seed,
-								token: seat.token
+								token: seat.token,
+								...(world ? { shared: true } : {})
 							}
 						}
 					];
@@ -428,6 +490,8 @@ export function createRoom(options: RoomOptions = {}): Room {
 						heldSeat.heard = ticks;
 						heldSeat.lastActiveTick = ticks;
 						heldSeat.idleWarned = false;
+						// ...and says when it is in the world again.
+						heldSeat.entry = 0;
 						// The page may have loaded afresh (#2489): it is told of every car again.
 						cars.join(heldSeat.id);
 						seatsByConn.set(conn, heldSeat);
@@ -441,7 +505,8 @@ export function createRoom(options: RoomOptions = {}): Room {
 									tick: ticks,
 									roster: roster(),
 									seed,
-									token: heldSeat.token
+									token: heldSeat.token,
+									...(world ? { shared: true } : {})
 								}
 							},
 							...tellOthers(conn)
@@ -453,7 +518,7 @@ export function createRoom(options: RoomOptions = {}): Room {
 				const takenColours = [...seatsById.values()].map((s) => s.colour);
 				const takenNames = [...seatsById.values()].map((s) => s.name);
 				const id = nextId++;
-				const seatToken = `s${id}-${seed ?? 0}-${ticks}`;
+				const seatToken = options.token?.() ?? `s${id}-${seed ?? 0}-${ticks}`;
 				const created: Seat = {
 					id,
 					conn,
@@ -477,6 +542,10 @@ export function createRoom(options: RoomOptions = {}): Room {
 					holdUntil: 0,
 					held: false,
 					carsAt: -1,
+					entry: 0,
+					letGoAt: null,
+					begins: null,
+					dry: 0,
 					sayBucket: sayBucket(ticks),
 					typing: false,
 					typingBucket: typingBucket(ticks)
@@ -501,6 +570,7 @@ export function createRoom(options: RoomOptions = {}): Room {
 							roster: roster(),
 							seed,
 							token: seatToken,
+							...(world ? { shared: true } : {}),
 							...(arriveDelayMs !== undefined ? { arriveDelayMs } : {})
 						}
 					},
@@ -509,13 +579,18 @@ export function createRoom(options: RoomOptions = {}): Room {
 			}
 			if (message.kind === 'ping') return [{ to: conn, message: { kind: 'pong', t: message.t } }];
 			if (!seat)
-				return message.kind === 'input'
+				return message.kind === 'input' || message.kind === 'enter'
 					? [{ to: conn, message: { kind: 'refused', why: 'gone' } }]
 					: [];
 			seat.heard = ticks;
 			if (message.kind === 'bye') return freeSeat(seat);
 			if (message.kind === 'suspend') {
 				seat.suspended = true;
+				if (world) {
+					// After every record before it, as on the page.
+					seat.letGoAt = seat.newest;
+					return [];
+				}
 				seat.queue.length = 0;
 				if (seat.last) seat.last = zeroStick(seat.last);
 				return [];
@@ -524,6 +599,17 @@ export function createRoom(options: RoomOptions = {}): Room {
 			// A quick phrase (#2240): its words, as a typed line; an unknown id says nothing.
 			if (message.kind === 'phrase') return sayClean(seat, phraseText(message.id) ?? '');
 			if (message.kind === 'typing') return typing(seat, message.on);
+			if (message.kind === 'enter') {
+				enter(seat, message.entry, message.screen);
+				return [];
+			}
+			if (world) {
+				const said = message.world;
+				// Of an earlier `enter`, or none.
+				if (!said || !seat.entry || said.entry !== seat.entry) return [];
+				world.took(seat.id, said.snap);
+				if (said.screen) world.screen(seat.id, said.screen);
+			}
 			if (message.records.length > 0) seat.suspended = false;
 			for (const record of message.records) {
 				const clamped = clampWire(record);
@@ -534,6 +620,8 @@ export function createRoom(options: RoomOptions = {}): Room {
 				take(seat, clamped);
 			}
 			while (seat.queue.length > QUEUE_MOST) skip(seat);
+			// Where everybody is, the shared world says.
+			if (world) return [];
 			const pose = message.pose;
 			if (pose && (!seat.pose || pose.tick > seat.pose.tick))
 				seat.pose = cars.pose(seat.id, parkedUp.fill(seat.id, pose));
@@ -579,8 +667,10 @@ export function createRoom(options: RoomOptions = {}): Room {
 				}
 			}
 			const reads = new Map<SeatId, SeatRead>();
+			const hands = new Map<SeatId, SeatRead | null>();
 			for (const seat of seatsById.values()) {
 				if (seat.held) continue;
+				if (world && !plays(seat)) continue;
 				if (seat.queue.length > QUEUE_LONG) skip(seat);
 				const record = seat.queue.shift() ?? (seat.last && { ...seat.last, presses: [] });
 				if (!record) continue;
@@ -589,7 +679,9 @@ export function createRoom(options: RoomOptions = {}): Room {
 				seat.latch.clear();
 				seat.last = record;
 				reads.set(seat.id, { record, presses });
+				hands.set(seat.id, seat.dry > dropCoastTicks ? null : { record, presses });
 			}
+			world?.step(ticks, hands);
 			if (breach) {
 				const poses = new Map<SeatId, Pose>();
 				for (const seat of seatsById.values()) if (seat.pose) poses.set(seat.id, seat.pose);
@@ -598,7 +690,22 @@ export function createRoom(options: RoomOptions = {}): Room {
 				doorsOpen = step.doorsOpen;
 				if (step.alarms.length > 0) pendingAlarms.push(...step.alarms);
 			}
-			if (ticks % snapEvery === 0) {
+			if (world) {
+				if (ticks % snapEvery === 0)
+					for (const seat of seatsByConn.values()) {
+						const said = seat.entry ? world.snap(seat.id, ticks) : null;
+						if (!said) continue;
+						const { entry, ack, last } = seat;
+						const message = {
+							kind: 'world',
+							entry,
+							ack,
+							read: last?.tick ?? null,
+							...said
+						} as const;
+						out.push({ to: seat.conn!, message });
+					}
+			} else if (ticks % snapEvery === 0) {
 				// A seat's parked craft only when it changed, or its turn to ride again (staggered by id) (#1758).
 				const snaps = ticks / snapEvery;
 				const players = [...seatsById.values()]

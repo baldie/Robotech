@@ -208,6 +208,36 @@ describe('the foot stage, streaming insides (#410)', () => {
 		all.dispose();
 	});
 
+	it('on low power finishes the inside it had begun when the fighter speeds up (#2704)', () => {
+		const tuning = ALL_INTERIORS.lowPower;
+		const world = createFootWorld(layout, proxies, { stream: tuning });
+		const city: CityView = { meshes: [], stats: { triangles: 0, meshes: 0 } };
+		let t = 0;
+		const all = createAllInsides(scene, world, city, CITY_LOOK, tuning, {
+			lowPower: true,
+			now: () => t
+		});
+		const { id, door } = busyDoor();
+		const x = (door.a[0] + door.b[0]) / 2,
+			z = (door.a[1] + door.b[1]) / 2;
+		world.interior(id);
+		// No budget: each frame is the one slice that always runs.
+		const frame = (dx: number) => {
+			t += 16;
+			all.frame(x + dx, 10, z, 0);
+		};
+		for (let i = 0; i < 3; i++) frame(0);
+		const begun = layout.buildings.findIndex((_, k) => all.views.started(k));
+		expect(begun).toBeGreaterThanOrEqual(0);
+		// To and fro, 2 m a frame: 125 m/s.
+		for (let i = 0; i < 2000 && all.views.started(begun); i++) frame(i % 2 ? 0 : 2);
+		expect(all.views.drawn()).toEqual(new Set([begun]));
+		// And nothing else is begun at that speed.
+		for (let i = 0; i < 50; i++) frame(i % 2 ? 2 : 0);
+		expect(all.views.drawn()).toEqual(new Set([begun]));
+		all.dispose();
+	});
+
 	it('with ?interiors=off draws only the building at hand, at once, as before', () => {
 		const { world, stage, cuts, id, door, at } = walk(false);
 		// One building's inside at most, wherever the pilot is.

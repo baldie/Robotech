@@ -45,6 +45,8 @@ export interface TitleJoinOptions {
 	readonly storage?: Pick<Storage, 'getItem' | 'setItem'> | null;
 	/** Optional `?world=<id>` override (defaults to `location.search`, #2214). */
 	readonly initialWorld?: string | null;
+	/** Lists the shared worlds (#2434, `mpworld`) in place of the relay's. */
+	readonly shared?: boolean;
 }
 
 export interface TitleJoinHandle {
@@ -461,7 +463,10 @@ export function mountTitleJoin(options: TitleJoinOptions): TitleJoinHandle {
 
 	const poll = async () => {
 		if (destroyed || options.introRoot.classList.contains('gone')) return;
-		const res = await fetchWorlds(options.serverUrl, { now: () => performance.now() });
+		const res = await fetchWorlds(options.serverUrl, {
+			now: () => performance.now(),
+			shared: !!options.shared
+		});
 		if (destroyed || options.introRoot.classList.contains('gone')) return;
 		const state = rowStateFrom(res, cachedPingMs);
 		if (state.kind === 'ready' && cachedPingMs === null) refreshPing();

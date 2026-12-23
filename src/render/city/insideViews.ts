@@ -1,9 +1,10 @@
 // The insides on screen round the pilot (#410): the whole inside of the
 // building the pilot is at, and the lobbies (ground floors) of the buildings
 // whose street doors stand open near them. Each is laid out a floor a slice
-// (buildInteriorSteps) inside the frame's few milliseconds, then handed to the
-// GPU; a building's lobby gives way to its whole inside once that is ready, and
-// back again when the pilot moves on, so a doorway is never left empty.
+// (buildInteriorSteps) and handed to the GPU a buffer a slice (#2704), inside
+// the frame's few milliseconds, and shown once whole; a building's lobby gives
+// way to its whole inside once that is ready, and back again when the pilot
+// moves on, so a doorway is never left empty.
 //
 // With every building inside on (#629), the buildings round about are drawn
 // whole, every floor, without their furniture (`around`, kind 'room'): the
@@ -12,8 +13,8 @@ import type { Scene } from '@babylonjs/core/scene';
 import { hasFloors, type Interior } from '../../core/city/interior';
 import { fitLobbies } from '../../core/city/stream';
 import type { FootWorld } from '../../core/onfoot/world';
-import { buildInteriorSteps, type InteriorGeometry } from './interior';
-import { createInteriorView, type InteriorMeshes } from './interiorView';
+import { buildInteriorSteps } from './interior';
+import { createInteriorSteps, type InteriorMeshes } from './interiorView';
 import type { CeilingLights } from '../../core/city/ceilingLights';
 import type { CityLook } from './looks';
 
@@ -23,9 +24,17 @@ const KINDS: readonly Kind[] = ['full', 'lobby', 'room'];
 interface Slot {
 	readonly kind: Kind;
 	readonly inside: Interior;
-	job: Generator<void, InteriorGeometry, void> | null;
+	job: Generator<void, InteriorMeshes, void> | null;
 	meshes: InteriorMeshes | null;
 }
+
+/**
+ * What is left of a frame's `budgetMs` for the views once the stream has taken
+ * `spent` planning floors: never under half. A slice is small now (#2704), so
+ * the one that always runs is not enough to keep up behind a busy stream.
+ */
+export const viewsShare = (budgetMs: number, spent: number): number =>
+	Math.max(budgetMs - spent, budgetMs / 2);
 
 export interface InsideViews {
 	/**
@@ -45,6 +54,8 @@ export interface InsideViews {
 	): void;
 	/** Is something of this building's inside drawn (its lobby at least)? */
 	shown(id: number): boolean;
+	/** Is this building's inside half built: started, and not yet whole? */
+	started(id: number): boolean;
 	/**
 	 * The buildings drawn whole now (their own inside or, #629, a room's):
 	 * the ones whose windows may show it. Changes bump `version`.
@@ -90,49 +101,48 @@ export function createInsideViews(
 	let version = 0;
 	let standing: number | null = null;
 
-	function start(id: number, kind: Kind, inside: Interior): Slot {
+	/** A building's inside, laid out and then handed to the GPU, a slice at a time (#2704). */
+	function* make(id: number, kind: Kind, inside: Interior): Generator<void, InteriorMeshes, void> {
 		const b = world.layout.buildings[id]!;
-		return {
-			kind,
-			inside,
-			job: buildInteriorSteps(inside, b, {
-				palette: look.palette,
-				lights: look.lights,
-				leaves: false,
-				...(kind === 'lobby' ? { floors: [0], lite: true } : {})
-			}),
-			meshes: null
-		};
-	}
-
-	/** One slice of a slot's build; true once it is drawn. */
-	function advance(id: number, slot: Slot): boolean {
-		if (!slot.job) return true;
-		const r = slot.job.next();
-		if (!r.done) return false;
-		slot.job = null;
-		slot.meshes = createInteriorView(scene, slot.inside, world.layout.buildings[id]!, look, {
+		const geometry = yield* buildInteriorSteps(inside, b, {
+			palette: look.palette,
+			lights: look.lights,
+			leaves: false,
+			...(kind === 'lobby' ? { floors: [0], lite: true } : {})
+		});
+		return yield* createInteriorSteps(scene, inside, b, look, {
 			offices,
 			leaves: false,
-			geometry: r.value,
-			furnish: slot.kind === 'full',
+			geometry,
+			furnish: kind === 'full',
 			standing: () => standing,
 			street,
 			...(wrecks ? { wrecked: () => world.interiors.isWrecked(id) } : {}),
 			...(lights
 				? {
 						lights: {
-							update: () => lights.update(id, slot.inside),
+							update: () => lights.update(id, inside),
 							state: (k: number, j: number) => lights.state(id, k, j),
 							phase: (k: number, j: number) => lights.phase(id, k, j)
 						}
 					}
 				: {})
 		});
-		return true;
 	}
 
-	const drop = (slot: Slot | undefined) => slot?.meshes?.dispose();
+	/** One slice of a slot's build: its last one draws it. */
+	function advance(slot: Slot) {
+		const r = slot.job?.next();
+		if (!r?.done) return;
+		slot.job = null;
+		slot.meshes = r.value;
+	}
+
+	const drop = (slot: Slot | undefined) => {
+		// Given up on half made: its generator lets go of what it had.
+		slot?.job?.return(undefined as never);
+		slot?.meshes?.dispose();
+	};
 	const ready = (slot: Slot | undefined) => !!slot?.meshes;
 
 	const hidden = new Set<number>();
@@ -187,12 +197,12 @@ export function createInsideViews(
 				const inside = kind === 'full' ? world.interior(id) : world.interiors.peek(id);
 				// A sealed building (#1380: a prefab or landmark tower, the pilot on its roof): no inside to draw.
 				if (!inside || !hasFloors(inside)) continue;
-				slot = s[kind] = start(id, kind, inside);
+				slot = s[kind] = { kind, inside, job: make(id, kind, inside), meshes: null };
 			}
 			const whole = !sliced && kind === 'full';
 			while (slot.job) {
 				if (!whole && slices > 0 && now() - t0 >= budgetMs) return;
-				advance(id, slot);
+				advance(slot);
 				slices++;
 			}
 			// The other kinds go as soon as this one is drawn.
@@ -246,6 +256,10 @@ export function createInsideViews(
 		shown: (id) => {
 			const s = slots.get(id);
 			return ready(s?.full) || ready(s?.room) || (ready(s?.lobby) && !hidden.has(id));
+		},
+		started: (id) => {
+			const s = slots.get(id);
+			return !!s && KINDS.some((k) => !!s[k]?.job);
 		},
 		drawn: () => whole,
 		get version() {

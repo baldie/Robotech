@@ -17,6 +17,7 @@ import type { Box } from '../../../src/core/collision/proxy';
 import { shieldFraction } from '../../../src/core/collision/shield';
 import { createHealth, isDown } from '../../../src/core/combat/damage';
 import { armFoe, FOE_SHIELDS, shootShielded } from '../../../src/core/combat/foeShield';
+import { stepBoss, type BossTuning } from '../../../src/core/foes/bossMoves';
 import { asWalker, PODS } from '../../../src/core/foes/pods';
 import { ALERT, createAlert, shotFrom } from '../../../src/core/guide/alert';
 import { cityRoam } from '../../../src/core/guide/cityRoam';
@@ -398,13 +399,16 @@ export function play(
 		tick,
 		quarryAt = (ms) => machine(e, ms),
 		silent = false,
-		nose = null
+		nose = null,
+		moves = null
 	}: {
 		tick?: (t: Tick) => void;
 		quarryAt?: (ms: number) => Flat;
 		silent?: boolean;
 		/** Which way the machine points; null, it aims at nothing. */
 		nose?: Quarry['forward'];
+		/** A boss's own moves (core/foes/bossMoves), after her roam as in the game; null, her roam alone. */
+		moves?: BossTuning | null;
 	} = {}
 ): { fight: Fight; out: Outcome } {
 	const { world } = e.site;
@@ -452,7 +456,11 @@ export function play(
 					}
 				: {})
 		};
-		const step = stepRoam(f.lead, rules, quarry, STEP_MS);
+		const roamed = stepRoam(f.lead, rules, quarry, STEP_MS);
+		const step =
+			moves && f.lead.role === 'boss'
+				? stepBoss(f.lead, roamed, quarry, world, moves, STEP_MS)
+				: roamed;
 		let lead = step.lead;
 		const sees = !!lead.roam!.alert?.sees;
 		let { side, emptyAt, aimMs, volleys, look } = f;

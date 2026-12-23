@@ -66,7 +66,7 @@ import { CAR_GROUP, WORLD_GROUP } from '../groups';
 import { createLiftButtonsView } from './liftButtonsView';
 import { buttonPanel } from '../../core/city/liftButtons';
 import { DOOR_CUTS } from './index';
-import { createInsideViews } from './insideViews';
+import { createInsideViews, viewsShare } from './insideViews';
 import type { AllInsides } from './allInsides';
 import type { CeilingLights } from '../../core/city/ceilingLights';
 import { cityLookOf } from './haze';
@@ -561,7 +561,7 @@ export function createFootStage(
 				views.frame(
 					building,
 					lobbies,
-					Math.max(budget - (performance.now() - t0), 0),
+					viewsShare(budget, performance.now() - t0),
 					undefined,
 					lobbyCap
 				);
