@@ -813,9 +813,10 @@ export function buildInterior(
 }
 
 /**
- * `buildInterior` a slice at a time (#410): a floor in three `next()`s (#675),
- * then the stairs in two, so a tower's inside can be laid out over several frames. Draining
- * it gives the same arrays as `buildInterior`.
+ * `buildInterior` a slice at a time (#410): a floor's slabs, each outer wall and
+ * its partitions (#675, #2704), then each flight and the rest of the stairs, so
+ * a tower's inside can be laid out over several frames. Draining it gives the
+ * same arrays as `buildInterior`.
  */
 export function* buildInteriorSteps(
 	inside: Interior,
@@ -858,9 +859,9 @@ export function* buildInteriorSteps(
 		const start = solid.vertexCount;
 		for (const r of f.lights) lightPanel(solid, r, f, light);
 		if (f.lights.length) lights.push({ floor: k, start, count: f.lights.length });
-		// A floor in three slices (#675): its slabs, its outer walls and panes,
-		// then its partitions. A tower's big floor as one slice took tens of
-		// milliseconds on a phone, a hitch on its own.
+		// A floor in slices (#675): its slabs, each of its outer walls with its
+		// panes (#2704), then its partitions. A tower's big floor as one slice took
+		// tens of milliseconds on a phone, a hitch on its own.
 		yield;
 		const pane = paneStyle(building, f.part, f.level);
 		const lit = warm
@@ -868,9 +869,10 @@ export function* buildInteriorSteps(
 			: null;
 		// A walk-in pre-built building's (#1381) outer walls and glass are its model's: none of ours.
 		if (!building.prefab?.open)
-			for (const w of f.perimeter)
+			for (const w of f.perimeter) {
 				perimeter(solid, glass, w, wall, f.ceiling, lite, pane, f.level > 0, lit);
-		yield;
+				yield;
+			}
 		const faces: WallFace[] = [];
 		const caps: Cap[] = [];
 		for (const w of f.walls)
@@ -933,8 +935,11 @@ export function* buildInteriorSteps(
 		return k;
 	};
 	const levelIn = (y: number) => !wanted || wanted.has(floorOf(y));
-	for (const fl of inside.stair.flights) if (levelIn(fl.y0)) flight(solid, fl, lite);
-	yield;
+	for (const fl of inside.stair.flights)
+		if (levelIn(fl.y0)) {
+			flight(solid, fl, lite);
+			yield;
+		}
 	for (const l of inside.stair.landings) if (levelIn(l.y)) landing(solid, l);
 	for (const r of inside.stair.rails) if (levelIn(r.y0)) rail(solid, r);
 	for (const w of inside.wells) if (!wanted || wanted.has(w.lower)) openWell(solid, w);
