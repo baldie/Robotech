@@ -19,6 +19,7 @@ import { closedEdges } from '../city/ways';
 import { HULL_WALLS, hullDepth, type Hull } from '../city/hull';
 import { mouthFootprints, TUNNEL, type Tunnel } from '../city/tunnel';
 import { decksClear, type Decks } from '../city/decks';
+import { localeOf } from '../world/locale';
 import { cityDecks } from '../world/structure';
 import { acrossWindows, glazingOf, holds, intoWindow, type Glazed } from '../city/windowSight';
 
@@ -199,6 +200,7 @@ export function mindWorld(layout: CityLayout, windows = true): MindWorld {
 			radius: board.width / 2,
 			category: 'billboard'
 		});
+	const { ground } = localeOf(layout);
 	const xs = layout.streets
 		.filter((s) => s.axis === 'z')
 		.map((s) => s.at)
@@ -210,7 +212,7 @@ export function mindWorld(layout: CityLayout, windows = true): MindWorld {
 	return {
 		solids,
 		things,
-		bounds: { x0: CITY.x0 + 10, x1: CITY.x1 - 10, z0: CITY.z0 + 10, z1: CITY.z1 - 10 },
+		bounds: { x0: ground.x0 + 10, x1: ground.x1 - 10, z0: ground.z0 + 10, z1: ground.z1 - 10 },
 		solidCells: index(solids, (s) => [s.x0, s.x1, s.z0, s.z1]),
 		thingCells: index(things, (t) => [
 			t.x - t.radius,
