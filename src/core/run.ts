@@ -348,6 +348,7 @@ import {
 } from './foes/mien';
 import { nudged, watchStuck, type UnstickTuning } from './foes/unstick';
 import { bossDriving, stepBoss, type BossTuning } from './foes/bossMoves';
+import type { CrossfireTuning } from './foes/crossfire';
 import {
 	buildingsNear,
 	startRoam,
@@ -815,6 +816,12 @@ export interface RunRules {
 	 * core/foes/bossMoves). Absent or null: it flies and fights as before.
 	 */
 	readonly bossMoves?: BossTuning | null;
+	/**
+	 * Zentraedi crossfire (#2742, `?crossfire=on`, Options > Experimental, off
+	 * by default; core/foes/crossfire): a foe's pulse round hurts the other foe
+	 * it stops on. `sim`. Absent or null: it stops there and does nothing.
+	 */
+	readonly crossfire?: CrossfireTuning | null;
 	/**
 	 * The supplies lying about the city (#443), with the meters only: `place`
 	 * lays out a run's from its `draw`th seed in the rules' sequence (#1980,

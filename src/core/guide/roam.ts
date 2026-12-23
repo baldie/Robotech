@@ -1083,6 +1083,8 @@ export interface RoamShot {
 	readonly through?: readonly string[];
 	/** What it drains from the machine's shield, as a share of a round's (#1390, `Skill.roundWeight`). Absent: 1. */
 	readonly weight?: number;
+	/** The other foe it stopped on, by id (#2742). Absent: none, or crossfire off. */
+	readonly foe?: number;
 }
 
 export interface RoamStep {
