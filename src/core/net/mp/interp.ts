@@ -4,7 +4,8 @@
  * sender's own ticks, so the motion between poses is interpolated rather
  * than guessed. When the poses run dry (a stall) it holds the newest, never
  * extrapolating, and afterwards plays a little fast until it is 100 ms behind
- * again: continuous, and converging.
+ * again: continuous, and converging. Too far behind, it jumps to the present;
+ * a car it follows for longer (#2675), for whoever sits in it.
  */
 import type { Pose } from './messages';
 
@@ -23,6 +24,10 @@ export interface TrackOptions {
 const KEEP = 64;
 /** Ticks behind the target at which the track gives up following and jumps (a rejoin, a long hidden tab). */
 const JUMP = 60;
+/** The same for a car (#2675): past a 2 s stall and the trip, so its passenger rides on through one. Inside `KEEP`. */
+const CAR_JUMP = 150;
+/** Ticks between two of a car's poses past which some are missing (#2675): two snapshots lost. */
+const HOLE = 9;
 /** How hard the playback rate chases the target: 1 + error / FOLLOW, between half and twice real time. */
 const FOLLOW = 20;
 
@@ -43,7 +48,7 @@ export function createPoseTrack(options: TrackOptions = {}): PoseTrack {
 			const newest = poses.at(-1);
 			if (!newest) return null;
 			const target = newest.tick - delay;
-			if (at === null || Math.abs(target - at) > JUMP) at = target;
+			if (at === null || Math.abs(target - at) > (newest.car ? CAR_JUMP : JUMP)) at = target;
 			else {
 				const rate = Math.min(2, Math.max(0.5, 1 + (target - at) / FOLLOW));
 				at += (((atMs - lastMs) * 60) / 1000) * rate;
@@ -77,6 +82,7 @@ function blend(a: Pose, b: Pose, t: number, tick: number): Pose {
 	const qz = a.qz + (s * b.qz - a.qz) * t;
 	const qw = a.qw + (s * b.qw - a.qw) * t;
 	const n = Math.hypot(qx, qy, qz, qw) || 1;
+	const { x, z } = a.car && b.tick - a.tick > HOLE ? steered(a, b, t) : straight(a, b, t);
 	return {
 		tick,
 		body: b.body,
@@ -86,9 +92,9 @@ function blend(a: Pose, b: Pose, t: number, tick: number): Pose {
 		stand: a.stand + (b.stand - a.stand) * t,
 		// The feet coming down onto the street, or lifting (#2244).
 		park: a.park + (b.park - a.park) * t,
-		x: a.x + (b.x - a.x) * t,
+		x,
 		y: a.y + (b.y - a.y) * t,
-		z: a.z + (b.z - a.z) * t,
+		z,
 		qx: qx / n,
 		qy: qy / n,
 		qz: qz / n,
@@ -107,5 +113,37 @@ function blend(a: Pose, b: Pose, t: number, tick: number): Pose {
 					lift: a.car.lift + (b.car.lift - a.car.lift) * t
 				}
 			})
+	};
+}
+
+const straight = (a: Pose, b: Pose, t: number) => ({
+	x: a.x + (b.x - a.x) * t,
+	z: a.z + (b.z - a.z) * t
+});
+
+/**
+ * A car's way over a hole in its poses (#2675): its driver's own link stalled,
+ * and the room passed on only the newest. It left `a` and came to `b` along
+ * its nose, or backing up, so it is drawn round the corner between them (a
+ * cubic Hermite), where a straight line would cut through the building on it.
+ */
+function steered(a: Pose, b: Pose, t: number): { x: number; z: number } {
+	const dx = b.x - a.x,
+		dz = b.z - a.z;
+	const far = Math.hypot(dx, dz);
+	const along = (p: Pose) => {
+		const heading = 2 * Math.atan2(p.qy, p.qw);
+		const x = Math.sin(heading),
+			z = Math.cos(heading);
+		const k = x * dx + z * dz < 0 ? -far : far;
+		return { x: x * k, z: z * k };
+	};
+	const from = along(a),
+		to = along(b);
+	const u = 1 - t;
+	const [out, end, into] = [t * u * u, t * t * (3 - 2 * t), -t * t * u];
+	return {
+		x: a.x + dx * end + from.x * out + to.x * into,
+		z: a.z + dz * end + from.z * out + to.z * into
 	};
 }

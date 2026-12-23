@@ -162,7 +162,10 @@ export function carPages(rules: RunRules) {
 		};
 
 	/** A page at the wheel of the car nearest the start, and one on foot beside where it is parked, at a door. */
-	function session(pipes: SimOptions = { delay: 40 }, door: CarSeat = 'driver') {
+	function session(
+		pipes: SimOptions | readonly SimOptions[] = { delay: 40 },
+		door: CarSeat = 'driver'
+	) {
 		const a = new Page([{ kind: 'drive', dying: false }]);
 		const id = a.run.drive!.id;
 		const parked = kit.cars[id]!;
@@ -222,7 +225,7 @@ export function carPages(rules: RunRules) {
 	}
 
 	/** One at the wheel, the other in beside them. */
-	function together(door: CarSeat = 'passenger', pipes?: SimOptions) {
+	function together(door: CarSeat = 'passenger', pipes?: SimOptions | readonly SimOptions[]) {
 		const s = session(pipes, door);
 		s.run(30);
 		expect(driveOffer(s.b.run, rules)).toBe('in');

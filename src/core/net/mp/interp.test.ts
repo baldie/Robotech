@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createHarness } from './harness';
 import { createPoseTrack } from './interp';
+import type { Pose } from './messages';
 import { SPEED, flight, line } from './script.checks';
 import type { SimOptions } from './sim';
 
@@ -245,5 +246,74 @@ describe('a pose track (#1556)', () => {
 		track.sample(at);
 		for (let i = 0; i < 120; i++) track.sample((at += FRAME));
 		expect(track.sample(at)).toEqual(line(0, 12));
+	});
+
+	/** A car driven along +z at 20 m/s, its pose at `tick`. */
+	const driven = (tick: number, over: Partial<Pose> = {}): Pose => ({
+		...line(0, tick, 20),
+		body: 'pilot',
+		car: {
+			key: 7,
+			seat: 'driver',
+			pitch: 0,
+			roll: 0,
+			lift: 0,
+			health: 3,
+			dead: false,
+			blown: false
+		},
+		...over
+	});
+	/** Drawn each frame through `ticks` of nothing, then their poses in a burst, then as they come. */
+	function gap(ticks: number, poseOf: (tick: number) => Pose) {
+		const track = createPoseTrack();
+		let last = 0;
+		const drawn: Pose[] = [];
+		for (let t = 0; t < 900; t++) {
+			if (t < 60 || t >= 60 + ticks) for (; last <= t; last += 3) track.push(poseOf(last));
+			drawn.push(track.sample(t * FRAME)!);
+		}
+		const steps = drawn.slice(1).map((p, i) => p.tick - drawn[i]!.tick);
+		return { drawn, most: Math.max(...steps), least: Math.min(...steps) };
+	}
+
+	it.each([72, 120])('a car catches up %i ticks at twice real time, no jump (#2675)', (ticks) => {
+		const { drawn, most, least } = gap(ticks, driven);
+		expect(most).toBeLessThanOrEqual(2.05);
+		expect(least).toBeGreaterThanOrEqual(0);
+		const back = drawn[60 + 2 * ticks + 90]!;
+		expect(60 + 2 * ticks + 90 - back.tick).toBeLessThan(12);
+	});
+
+	it('a car 2 s behind is followed; 3 s behind, a rejoin or a long-hidden tab, it is at the present at once (#2675)', () => {
+		expect(gap(120, driven).most).toBeLessThanOrEqual(2.05);
+		const { drawn } = gap(180, driven);
+		expect(drawn[238]!.tick).toBeLessThan(62);
+		expect(240 - drawn[240]!.tick).toBeLessThan(12);
+	});
+
+	it('only a car is followed so long: a craft still jumps after a second (#2675)', () => {
+		expect(gap(72, driven).most).toBeLessThanOrEqual(2.05);
+		const { drawn } = gap(72, (t) => line(0, t));
+		expect(132 - drawn[132]!.tick).toBeLessThan(12);
+	});
+
+	it("rounds the corner a car took while its driver's own link was down (#2675)", () => {
+		// A quarter circle of 15 m, left to +z then along +x: only its two ends arrive.
+		const at = (turn: number, tick: number) =>
+			driven(tick, {
+				x: 15 - 15 * Math.cos(turn),
+				z: 15 * Math.sin(turn),
+				qy: Math.sin(turn / 2),
+				qw: Math.cos(turn / 2)
+			});
+		const track = createPoseTrack({ delayMs: 0 });
+		track.push(at(0, 0));
+		track.sample(0);
+		track.push(at(Math.PI / 2, 45));
+		for (let t = 1; t < 45; t++) {
+			const p = track.sample(t * FRAME)!;
+			expect(Math.abs(Math.hypot(p.x - 15, p.z) - 15)).toBeLessThan(1);
+		}
 	});
 });
