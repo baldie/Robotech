@@ -25,7 +25,7 @@ import { length, sub } from '../math';
 import { lookRotation } from '../mission/sequencer';
 import { liftPose } from '../spacy/pose';
 import { createWallet, UPGRADES, type Levels } from '../economy/economy';
-import { fillGun } from '../meters/meters';
+import { fillGun, type Meters } from '../meters/meters';
 import { createWaves } from '../waves/waves';
 import { hullMax } from '../death/death';
 import { TIERS } from '../combat/damage';
@@ -234,6 +234,13 @@ export interface RunStart {
 	 * first run's.
 	 */
 	readonly draw?: number;
+	/** The ammo carried in from the run before (#2611). A stub: nothing reads it yet. */
+	readonly meters?: Meters;
+}
+
+/** The city's start as the space chase hands over (#2611). A stub: carries no ammo yet. */
+export function handoffStart(from: Run): RunStart {
+	return { from: 'arrival', speed: from.craft.speed, stages: [] };
 }
 
 /** The run `start` describes, under `rules`: the same build wherever it runs. */
