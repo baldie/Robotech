@@ -46,6 +46,7 @@
 		"ai:bench": "tsx tools/ai-bench.ts",
 		"perf": "tsx tools/perf/perf.ts",
 		"perf:city": "tsx tools/perf/city.ts",
+		"perf:pipe": "tsx tools/perf/pipe.ts",
 		"perf:same": "tsx tools/perf/same.ts",
 		"shot": "tsx tools/shot/shot.ts",
 		"shadows": "tsx tools/shot/shadows.ts",
