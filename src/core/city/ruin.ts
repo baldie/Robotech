@@ -102,7 +102,9 @@ export const RUIN = {
 	/** The pilot's terraces up the pile (#454: a ruin can be walked over): under their step-up (0.45). */
 	terrace: 0.4,
 	/** What a craft lands on: this share of the pile's height. */
-	craftShare: 0.6
+	craftShare: 0.6,
+	/** What a loose thing lies on (#2721): this share of the pile's height where it lies, as its slabs do. */
+	lieShare: 0.85
 } as const;
 
 export type RuinStage = 'standing' | 'wounded' | 'rumbling' | 'fallen';
@@ -378,6 +380,26 @@ export function pileRectAt(shape: RubbleShape, share: number): Rect {
 		z0: lerp(foot.z0, crest.z - crest.hz),
 		z1: lerp(foot.z1, crest.z + crest.hz)
 	};
+}
+
+/**
+ * Where a loose thing lies on the pile under (x, z), or null off its foot
+ * (#2721): up its slopes to the crest, at the height its slabs lie. Its drawn
+ * crest is uneven, RUIN.lieShare the middle of it.
+ */
+export function pileLieAt(shape: RubbleShape, x: number, z: number): number | null {
+	const { foot, crest, ground, height } = shape;
+	if (x < foot.x0 || x > foot.x1 || z < foot.z0 || z > foot.z1) return null;
+	// How far in from each edge of the foot, against how far in the crest's edge is there.
+	const up = (into: number, crestIn: number) => (crestIn > 0 ? into / crestIn : 1);
+	const share = Math.min(
+		1,
+		up(x - foot.x0, crest.x - crest.hx - foot.x0),
+		up(foot.x1 - x, foot.x1 - crest.x - crest.hx),
+		up(z - foot.z0, crest.z - crest.hz - foot.z0),
+		up(foot.z1 - z, foot.z1 - crest.z - crest.hz)
+	);
+	return ground + height * RUIN.lieShare * share;
 }
 
 /**
