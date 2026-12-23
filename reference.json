@@ -2,13 +2,13 @@
   "note": "Cloud references are counts-first: SwiftShader ms only rank within one run. Real-device targets (david-pc, david-phone) stay open until real-play captures meet <=16.67 ms p95 interval and <=13.33 ms critical-path work.",
   "scenarios": {
     "perf route v1 / cloud-swiftshader": {
-      "commit": "7d9ef959bc33ac251c59d9cf1883b159b19fcd10",
-      "date": "2026-12-22",
-      "reason": "Moved from 50714791 (283) after #2625 made long shadows, road sheen and Lived in lights standard (E17); earlier +5 from City air and others. Numbers from the trend job.",
-      "drawCalls": 297,
-      "activeMeshes": 178,
-      "p50Ms": 1624.1,
-      "p95Ms": 3017.6
+      "commit": "c3314df39db358d9714067fac55010b128cde7e8",
+      "date": "2026-12-23",
+      "reason": "Moved from 7d9ef959 (297) after #2679 made head look standard (E18 trend note). Numbers from the trend job, on a slower runner than the last reference.",
+      "drawCalls": 313,
+      "activeMeshes": 183,
+      "p50Ms": 2280.3,
+      "p95Ms": 4309
     },
     "perf:city all poses / cloud-swiftshader": {
       "commit": "bfad7375fbd9b8b2cc6403ee0b3efc8fe706a44e",

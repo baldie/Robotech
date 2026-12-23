@@ -29,6 +29,10 @@
 | Trend p95 of about 5.9 s at `a6a398b4` and `c7c9866e` is City air's default (#2497) | 0 | closed: slow runner group, same level on 2026-12-21; the +1 draw is City air's pass | E16 |
 | `InstanceSet.updateFixed` builds every city placement's matrix before the reach test, a 13-16 ms burst (cloud CPU) on 1 desktop frame in 5 in flight → distance first | 1 | kept (PR #2657, #2655): burst median `-42%` / `-51%` | E17 |
 | Trend draws `288→297` at `7d9ef959` is a culling leak | 0 | closed: #2625's longer light casts more, plus lamp pools; mean +5 | E17 |
+| Hangar deck texture (#2419) painted per texel in the frame its doors first part → tabulated noise and scuffs, painted a few rows a frame | 1 | kept once PR #2702 merges (#2698): cloud freeze `2458 -> 32 ms` phone, `7649 -> 40 ms` desktop | E18 |
+| David's phone hitches at a form change (#2670) are shader compile, then the craft's merged copies baked together 10 frames after the pose settles | 0 | open, reproduced (#2703) | E18 |
+| A building's inside built in one frame (`createInteriorView`) hitches a low flight | 0 | open, reproduced (#2704) | E18 |
+| Trend draws `297 -> 313` at `103f9b55` is a culling leak | 0 | closed: head look on by default (#2669) keeps the head out of the merged craft, `+13.5` draws a frame, also in Fighter; lead open | E18 |
 
 ## Experiments
 
@@ -433,3 +437,27 @@
 - **Recorded** in `snapshots.jsonl` as `capture-20261223T0457Z`, `david-phone`, build `2131ae8` (already contains E17's #2657). Work p95 `19.7 ms` against the `13.33 ms` target; worst hitches `191 / 177 / 128 / 119 / 103 ms`. One capture, no reps, no GPU timing.
 - **Next full pass, first choice:** reproduce on the emulated phone: fly the city upside down, hit buildings repeatedly, change form on the way. Split step from render, and explain or record as not reproduced each of the five hitches (run clock `0.3`, `18.6` with `form`, `19.9`, and two at `65.5 s`, one with `contacts`).
 - **No second capture asked for yet:** decide after that repro, and write the exact play on #2670.
+
+### E18 — David's phone hitches (#2670), and the hangar freeze found on the way
+
+- **Status:** passes its rule; kept once #2702 merges
+- **Commit:** before `ab7095a4`, after branch `issue-2698` · **PR:** #2702 · **Ticket:** #2698
+- **Prior attempts:** never tried (repro owed since board f4f5b1f5)
+- **Scenario:** `harness/hitchRun.ts` (copy into `tools/perf/`): city 5, inverted low flight into buildings until the craft is lost, fly again, Fighter to Guardian at 18.5 s, 3 s more. 33 ms fake frames, GPU draws skipped after warm-up. Per frame: main-thread CPU, programs linked, bytes uploaded; V8 profile split per slow frame.
+- **Reading the capture:** its hitch clocks (65.5, 65.5, 0.3, 18.6, 19.9 s) cover 65 s of run clock in a 25 s capture, so it crosses two runs. Inferred order: craft lost, fly again, form change.
+- **#2670's five hitches:** form pair reproduced in 3 phone loads (`461 / 378 / 356 ms`, then `243 / 184 / 178 ms` 1.39 s later; phone `119` and `191 ms`, 1.28 s apart): #2703. The 65.5 s pair: likely the inside built as the craft is lost (`137 / 131 / 126 ms`), by timing only: #2704. The 0.3 s one: not reproduced.
+- **Found on the way:** the hangar deck's texture, painted in the frame the doors first part. Largest hitch measured, so it became the experiment.
+- **Rule, not written down before the change:** I fixed first and judged after. Judged on: no frame carries the bake, texels identical by hash, frame p95 not worse at equal contention.
+- **Before / after**, builds side by side: doors-part frame phone `2458 -> 32 ms`, desktop `7649 -> 40 ms`. p95 of frames 301 on: phone `29.4 -> 27.8`, desktop `39.0 -> 37.1 ms`. While painting (frames 21 to 300) p50: phone `16.5 -> 17.3`, desktop `22.1 -> 24.5 ms`; the bake itself is a median `0.7` / `2.5 ms` a frame.
+- **Wider suite:** draws differ on 4 to 7 of 1726 frames, as two loads of the old build do. `ci:fast` passed before the last tuning (rows a frame); after it, 34 hangar tests, typecheck and build.
+- **Visual evidence:** texel hashes equal at 512 and 1024 for the 6.6 m deck. The deck is plain grey if someone gets there before the paint is done.
+- **Not measured:** David's PC and phone; the hall floor (`hangarFloorTexture.ts`), painted in one frame too.
+- **Lead:** 24 shader programs compile across two frames of the low flight (about `1.8 s` in phone loads). What draws them first is unknown.
+- **Rollback:** revert #2702.
+- **Next action:** confirm the merge. Then #2670's p95 work (`19.7 ms`), unexplained. #2703 and #2704 are open to builders.
+
+### Trend note, 2026-12-23 (second)
+
+- Reviewed through `c3314df3`. **Draws `297 -> 313`, active meshes `178 -> 183`** at `103f9b55`: #2679 made head look standard. Same route, equal triangles, mean draws `279.6 -> 293.1`; `?headlook=off` gives `279.6` back, `?airrush=off` does not. The added passes: sun shadow map +6, water refraction +2.5, camera the rest. Reference draws moved to 313.
+- **Lead, small:** the head is split off in Fighter too, where it does not turn. Same family as E7 (#2311).
+- **The trend cannot see one-frame freezes:** route v1 passes a hangar, and its slowest frame was `6.7` and `9.5 s` of CPU on two builds while p95 did not move. Consider recording the worst frame.
