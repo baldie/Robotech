@@ -111,3 +111,5 @@
 **Red main files a bug**
 **Builders start their own reviewer**
 **Builders review their own PRs.**
+**Claim before you start, release when you stop;**
+**Shots and baselines**
