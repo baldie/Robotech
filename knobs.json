@@ -102,7 +102,7 @@
     "changed": "2026-12-23T16:00Z",
     "cooldownUntil": "2026-12-24T04:00Z",
     "judge": "first 10 full runs after the merge: any shard over 12 min means reverting #2731 (H11-fast-suite-time/1)",
-    "judged": "2026-12-23T17:20Z repair limit passed: 11 full runs, slowest shard 11.6 min, #2731 stays (H11-fast-suite-time/1)"
+    "judged": "2026-12-23T21:20Z keep (H11-fast-suite-time/1: tests about 20% faster at equal runner speed; 107 full shards, max 12.0 min); earlier: 2026-12-23T17:20Z repair limit passed: 11 full runs, slowest shard 11.6 min, #2731 stays (H11-fast-suite-time/1)"
   },
   "REVIEW_COMMENT_SWEEP": {
     "value": "on: a review verdict comment starts the merge sweep (PR #2754, merged e703dab2 by David)",
