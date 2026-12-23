@@ -10,7 +10,8 @@ import { spawnSync } from 'node:child_process';
 export const PROSE_TESTS = [
 	'tools/autonomy/no-kan',
 	'tools/claude-md.test',
-	'tools/autonomy/planned.test'
+	'tools/autonomy/planned.test',
+	'tools/reference-pictures.test'
 ];
 
 if (
