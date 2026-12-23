@@ -40,6 +40,9 @@ import { LOOK_AROUND, pickLookAround } from '../foes/lookAround';
 import { rotateVector, type Vec3 } from '../math';
 import { METERS } from '../meters/meters';
 import { scoreOf } from '../score/score';
+import { postRefusal } from '../score/board';
+import { FOE_SHIELDS, type FoeShieldTuning } from '../combat/foeShield';
+import { fighterAim } from '../gun/gun';
 
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
 const layout = cityLayout(7);
@@ -401,6 +404,46 @@ describe('endless waves after victory (#1590)', () => {
 		const overs = steps(run, 30).out.filter((s) => s.over);
 		expect(overs).toHaveLength(1);
 		expect(overs[0]!.over).toMatchObject({ why: 'mia', kills: 0, wave: 1, endless: false });
+	});
+});
+
+describe('a short honest run makes the board (#2709)', () => {
+	/** Wave one's pod gunned down from Fighter, then the player's death: what the run posts. */
+	function shortRun(foeShields: FoeShieldTuning | null) {
+		const base = rules({ pods: PODS, death: DEATH, foeShields });
+		const r: RunRules = { ...base, guardian: { ...base.guardian!, fighterAim } };
+		let run = createRun(r, 'chase', 150);
+		const gunner: RunInput = { ...pilot, fire: () => true };
+		let shielded = false;
+		for (let i = 0; i < 60 * 20 && !run.waves!.kills; i++) {
+			// Once its lead-in is over, held 200 m down the nose: a player with a good aim.
+			const { origin, direction } = fighterAim(run.craft);
+			const at = {
+				x: origin.x + direction.x * 200,
+				y: origin.y + direction.y * 200,
+				z: origin.z + direction.z * 200
+			};
+			run = stepRun({ ...run, lead: { ...run.lead!, position: at, before: at } }, gunner, r).run;
+			shielded ||= !!run.lead?.shield;
+		}
+		expect(run.waves!.kills).toBe(1);
+		expect(shielded).toBe(!!foeShields);
+		run = killShot(run, r, { x: 0, y: 2, z: 20 });
+		for (let i = 0; i < 120; i++) {
+			const step = stepRun(run, pilot, r);
+			if (step.over) return step.over;
+			run = step.run;
+		}
+		throw new Error('the run never ended');
+	}
+
+	it.each([
+		['shields on, as shipped', FOE_SHIELDS],
+		['shields off', null]
+	])("one pod shot down, then death: the pod's full worth, and no refusal (%s)", (_, shields) => {
+		const { kills, worth, ms, wave } = shortRun(shields);
+		expect({ kills, worth, wave }).toEqual({ kills: 1, worth: TIERS.grunt, wave: 1 });
+		expect(postRefusal({ name: 'Max', kills, worth, ms, wave, build: 'test' })).toBeNull();
 	});
 });
 

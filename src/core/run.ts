@@ -44,6 +44,8 @@ import {
 	priceOf,
 	rateScale,
 	pay,
+	loadBought,
+	loadKept,
 	secondsLeft,
 	STORE_ITEMS,
 	type EconomyTuning,
@@ -520,6 +522,7 @@ import {
 	barraged,
 	beaconHold,
 	beaconNow,
+	boughtGoesHome,
 	plantHold,
 	planting,
 	strike,
@@ -1217,6 +1220,11 @@ export interface Run {
 	readonly boostWake?: BoostWakeState;
 	/** The dolls and what was bought (#1616, core/economy); absent or null without the economy. */
 	readonly wallet?: Wallet | null;
+	/**
+	 * In a world of several, Ready said (#1688): the index of the wave whose
+	 * countdown it was said in. That ends once everybody has (`stepWorld`).
+	 */
+	readonly ready?: number;
 	/**
 	 * Which of the city's dolls are out (#1822, core/economy/dolls), and the
 	 * ids taken (each paid once); absent or null without the economy's order.
@@ -1965,13 +1973,14 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 
 /**
  * A player lost this step in a world of several (#2424; multiplayer spec
- * section 7.4): what they held drops where they are, for the others, and the
- * wave they are out for is noted. A player alone keeps it: their run is over.
+ * section 7.4): what they held drops where they are, for the others, but a
+ * beacon they bought goes home (#1688), and the wave they are out for is
+ * noted. A player alone keeps it: their run is over.
  */
 function downed(was: Run, step: RunStep, rules: RunRules): RunStep {
 	const { mia } = step.run.death;
 	if (!was.others || !mia || was.death.mia) return step;
-	const run = handsEmptied(step.run, rules);
+	const run = handsEmptied(boughtGoesHome(step.run, rules), rules);
 	const { waves, death } = run;
 	return {
 		...step,
@@ -4237,14 +4246,25 @@ function beaconClaim(run: Run): Run {
 	else if (w.beacon === 'held' && phase !== 'carried' && phase !== 'dropped') claim = undefined;
 	else if (w.beacon === 'owed' && phase !== 'shelf') claim = undefined;
 	if (claim === w.beacon) return run;
-	const rest: Wallet = { dolls: w.dolls, levels: w.levels };
+	const rest = { ...w };
+	delete (rest as { beacon?: unknown }).beacon;
 	return { ...run, wallet: claim ? { ...rest, beacon: claim } : rest };
 }
+
+/** `waves` with the countdown between them at its end (#1616). */
+export const countedDown = (waves: Waves, economy: EconomyTuning): Waves => ({
+	...waves,
+	phaseMs: Math.max(waves.phaseMs, economy.countdownMs)
+});
+
+/** What the bay holds, as the wallet counts what of it was bought (#1688). */
+export const bayOf = (m: Meters) => ({ kind: m.bay, level: m.missiles.level });
 
 /**
  * The store and the countdown, each step (#1616): every buy press read (and
  * any the store cannot take refused, so none banks up), then Ready, which
  * ends the countdown at once: the rumble and the next wave follow as at zero.
+ * With others in the world it is only noted (`Run.ready`): everybody says it.
  */
 function shop(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 	const economy = rules.economy;
@@ -4252,6 +4272,8 @@ function shop(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 	const ready = input.ready?.() ?? false;
 	if (!economy || !step.run.wallet) return step;
 	let run = beaconClaim(step.run);
+	if (run.meters && run.wallet?.loaded)
+		run = { ...run, wallet: loadKept(run.wallet, bayOf(run.meters)) };
 	let store: NonNullable<RunStep['store']> | undefined;
 	for (const item of asked) {
 		const why = storeRefusal(run, rules, item);
@@ -4261,15 +4283,18 @@ function shop(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 			store = { ...store, refused: { item, why: why ?? 'full' } };
 			continue;
 		}
-		run = { ...next, wallet: paid };
+		const { meters } = run;
+		const loads = (item === 'swarm' || item === 'rockets') && meters && next.meters;
+		const wallet = loads ? loadBought(paid, bayOf(meters), bayOf(next.meters)) : paid;
+		run = { ...next, wallet };
 		store = { ...store, bought: item };
 	}
 	if (ready && countdownLeft(run, rules) !== null && run.waves) {
-		run = {
-			...run,
-			waves: { ...run.waves, phaseMs: Math.max(run.waves.phaseMs, economy.countdownMs) }
-		};
-		store = { ...store, ready: true };
+		const { index } = run.waves;
+		if (!run.others || run.ready !== index) store = { ...store, ready: true };
+		run = run.others
+			? { ...run, ready: index }
+			: { ...run, waves: countedDown(run.waves, economy) };
 	}
 	if (store) return { ...step, run, store };
 	return run === step.run ? step : { ...step, run };

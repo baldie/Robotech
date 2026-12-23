@@ -674,12 +674,13 @@ export function stepWaves(
 	if (waves.phase === 'fighting') {
 		// Every foe brought down counts once (#1590): marked on its own record as it is counted.
 		// Each adds its hits to kill to the run's worth (#1589): tougher foes score more.
+		// Its shield is carved out of `health.max`, so an armed foe's whole is `toKill` (#2709).
 		let kills = waves.kills ?? 0;
 		let worth = waves.worth ?? 0;
 		const tally = (foe: Lead): Lead => {
 			if (!isDown(foe.health) || foe.tallied) return foe;
 			kills++;
-			worth += foe.health.max;
+			worth += foe.toKill ?? foe.health.max;
 			return { ...foe, tallied: true };
 		};
 		if (lead) lead = tally(lead);
