@@ -51,7 +51,7 @@ export type Script = (typeof SCRIPTS)['train' | 'test'][number];
 export const KINDS = ['edge', 'open', 'blocked'] as const;
 export type Kind = (typeof KINDS)[number];
 
-type Flat = { readonly x: number; readonly z: number };
+export type Flat = { readonly x: number; readonly z: number };
 export const flat = (a: Flat, b: Flat) => Math.hypot(a.x - b.x, a.z - b.z);
 const POD_Y = 13;
 const MACHINE_Y = 11.37;
@@ -397,8 +397,15 @@ export function play(
 	{
 		tick,
 		quarryAt = (ms) => machine(e, ms),
-		silent = false
-	}: { tick?: (t: Tick) => void; quarryAt?: (ms: number) => Flat; silent?: boolean } = {}
+		silent = false,
+		nose = null
+	}: {
+		tick?: (t: Tick) => void;
+		quarryAt?: (ms: number) => Flat;
+		silent?: boolean;
+		/** Which way the machine points; null, it aims at nothing. */
+		nose?: Quarry['forward'];
+	} = {}
 ): { fight: Fight; out: Outcome } {
 	const { world } = e.site;
 	let trace!: RoamTrace;
@@ -433,6 +440,7 @@ export function play(
 		const moving = flat(p, was) > 0.02;
 		const quarry: Quarry = {
 			...machineAt(p),
+			forward: nose,
 			...(e.loud && !silent
 				? {
 						noise: [

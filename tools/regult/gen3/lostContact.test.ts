@@ -66,7 +66,8 @@ function as(body: Body, f: Fight): Fight {
 		case 'officer':
 			return { ...f, lead: { ...lead, role: 'officer' } };
 		default: {
-			const { walker: _, ...flyer } = lead;
+			const flyer = { ...lead };
+			delete (flyer as { walker?: unknown }).walker;
 			return {
 				...f,
 				lead: {
@@ -164,6 +165,25 @@ describe('A foe that has lost you is not psychic (#2687)', () => {
 			expect(moments).toBeGreaterThan(3);
 			expect(changed).toEqual([]);
 		});
+
+	it('cannot tell which way a hidden machine points', () => {
+		let moments = 0;
+		for (const e of all)
+			for (const from of losses(e, null)) {
+				const at = from.lead.roam!.alert!.at!;
+				const d = flat(from.lead.position, at);
+				const nose = (way: number) => ({
+					x: (way * (from.lead.position.x - at.x)) / d,
+					y: 0,
+					z: (way * (from.lead.position.z - at.z)) / d
+				});
+				const run = (way: number) =>
+					play(e, from, null, 6000, { quarryAt: () => PLACES[3]!, nose: nose(way) }).fight.lead;
+				moments++;
+				expect(run(1), e.id).toEqual(run(-1));
+			}
+		expect(moments).toBeGreaterThan(3);
+	});
 
 	it('keeps its prowl back toward you once it has given you up (#691)', () => {
 		const e = all.find((o) => o.id === '3:open:0:still')!;
