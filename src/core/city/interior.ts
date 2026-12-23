@@ -2,6 +2,7 @@ import { seeded } from '../breach/random';
 import { isHome } from './homes';
 import { box, type Box } from '../collision/proxy';
 import type { Quat } from '../math';
+import { localeOf } from '../world/locale';
 import { walkSurface, type Flight as StairFlight } from '../world/flight';
 import { SHOP_BAY, windowRects } from './facade';
 import {
@@ -950,7 +951,7 @@ const PROP_CLEAR: Partial<Record<string, number>> = {
 /**
  * Is the ground outside a doorway walkable (#1065)? Each point a step, a
  * stride and two strides out, across the doorway and a hand past each side:
- * inside the hold, off the hull, on ground level with the building's own,
+ * inside the locale's ground, off the hull, on ground level with the building's own,
  * not in another building (nor a part of its own), a ramp or the tram's
  * stairs, and clear of the cars, trees and planters laid there.
  */
@@ -960,12 +961,14 @@ export function outsideClear(layout: CityLayout, id: number, f: Facet, span: Spa
 	const b = layout.buildings[id]!;
 	const base = b.prefab ? 0 : b.parts[0]!.y0;
 	const near = outsideIndex(layout);
+	const { ground } = localeOf(layout);
 	for (const m of [span.u0 - 0.4, (span.u0 + span.u1) / 2, span.u1 + 0.4])
 		for (const d of [0.3, 1.2, 2.4]) {
 			const p = along(f, m);
 			const x = p[0] + f.out[0] * d,
 				z = p[1] + f.out[1] * d;
-			if (x < CITY.x0 + 2 || x > CITY.x1 - 2 || z < CITY.z0 + 2 || z > CITY.z1 - 2) return false;
+			if (x < ground.x0 + 2 || x > ground.x1 - 2 || z < ground.z0 + 2 || z > ground.z1 - 2)
+				return false;
 			if (layout.hull && inHull(layout.hull, x, z, 1)) return false;
 			if (Math.abs(groundAt(layout, x, z) - base) > 0.05) return false;
 			if (near.blocked.some((r) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1)) return false;

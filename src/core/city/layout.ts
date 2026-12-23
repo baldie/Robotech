@@ -5,6 +5,7 @@ import type { Levels } from './levels';
 import type { Tunnel } from './tunnel';
 import type { SpacyHangar } from './spacyHangar';
 import type { PlaceDef } from '../place/kinds';
+import type { Locale } from '../world/locale';
 import { roofDressing, type RoofMemory } from './roofs';
 import { withTallLobbies } from './tallLobby';
 import { hitsWay, locate, onWay, pointAt, segments, wayLength } from './ways';
@@ -617,6 +618,11 @@ export interface CityLayout {
 	 * (#1980). Absent: TVs left on.
 	 */
 	readonly tvs?: false;
+	/**
+	 * Where it stands (#2775, core/world/locale): the ground shared code keeps
+	 * to. Absent in the SDF-1's city, whose place is its hold (`localeOf`).
+	 */
+	readonly locale?: Locale;
 }
 
 /**
