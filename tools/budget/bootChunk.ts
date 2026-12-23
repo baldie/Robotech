@@ -119,15 +119,28 @@ export function bootChunks(chunks: readonly BuiltChunk[]): BuiltChunk[] {
 
 /** The boot's size and the multiplayer modules in it. */
 export interface BootMeasure {
-	/** Bytes of the boot chunks' code, before compression. */
+	/** Bytes of the boot chunks' code, before compression, the baked build info not counted. */
 	readonly bytes: number;
 	/** Multiplayer modules in a boot chunk, sorted. */
 	readonly multiplayer: readonly string[];
 }
 
+/**
+ * The build info baked into the bundle (`bakedBuild` in tools/build-info-plugin.ts):
+ * `JSON.parse("{\"known\":…")` in whichever quote the minifier chose. It holds
+ * the last merges' titles and times, so its size changes with every merge and
+ * says nothing about the code (#2784).
+ */
+export const BAKED_BUILD =
+	/JSON\.parse\((["'`])\{\\?["']known\\?["']:(?:\\[\s\S]|(?!\1)[^\\])*\1\)/g;
+
+/** What the page's code costs: the code with the baked build info taken out. */
+export const codeBytes = (code: string): number =>
+	new TextEncoder().encode(code.replace(BAKED_BUILD, '')).length;
+
 export function measureBoot(chunks: readonly BuiltChunk[]): BootMeasure {
 	const boot = bootChunks(chunks);
-	const bytes = boot.reduce((sum, c) => sum + new TextEncoder().encode(c.code).length, 0);
+	const bytes = boot.reduce((sum, c) => sum + codeBytes(c.code), 0);
 	const multiplayer = [...new Set(boot.flatMap((c) => c.moduleIds.filter(isMultiplayer)))].sort();
 	return { bytes, multiplayer };
 }

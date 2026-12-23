@@ -15,6 +15,15 @@ import {
 /** The global the bundle reads (`src/ui/settings/build.ts`). */
 export const BUILD_GLOBAL = '__ROBOTECH_BUILD__';
 
+/**
+ * The define's source text: the build as a JSON string parsed at run time, not
+ * an object literal, so the boot-chunk guard can find it in the bundle and
+ * leave its bytes out of the budget (#2784). It starts `JSON.parse("{"known":`,
+ * which `BAKED_BUILD` in tools/budget/bootChunk.ts matches.
+ */
+export const bakedBuild = (info: BuildInfo): string =>
+	`JSON.parse(${JSON.stringify(JSON.stringify(info))})`;
+
 /** How many builds the menu's panel lists (#936). */
 const KEEP = 5;
 /**
@@ -136,7 +145,7 @@ export function buildInfoPlugin(): Plugin {
 		name: 'robotech-build-info',
 		config(config, { command }) {
 			const info = command === 'build' ? readBuildInfo(config.root ?? process.cwd()) : DEV_BUILD;
-			return { define: { [BUILD_GLOBAL]: JSON.stringify(info) } };
+			return { define: { [BUILD_GLOBAL]: bakedBuild(info) } };
 		}
 	};
 }
