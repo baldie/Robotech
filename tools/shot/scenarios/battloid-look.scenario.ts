@@ -4,13 +4,12 @@ import { SHOT_CITY, type Scenario } from './common.ts';
 export const order = 447;
 
 /**
- * The Battloid's head follows the reticle (#2603, Options > Experimental >
- * Battloid looks at your cursor): stood on the street, the mouse goes left,
+ * The Battloid's head follows the reticle (#2603, standard
+ * since #2669): stood on the street, the mouse goes left,
  * right or up the towers, seen in its face; from the player's own eye; and on
  * a phone (the lite model), the steering thumb held up and left.
  */
 const STREET = `${SHOT_CITY}&at=backtowall&death=off`;
-const ON = `${STREET}&headlook=on`;
 const mouse = (x: number, y: number): Step[] => [{ frame: 4, mouse: { x, y } }];
 const LEFT = mouse(0.2, 0.5);
 const RIGHT = mouse(0.8, 0.5);
@@ -21,29 +20,30 @@ const frame = 11;
 
 export default {
 	'battloid-look-left': {
-		about: 'The Battloid’s head turned to an aim on its left (#2603, `?headlook=on`), in its face',
-		query: ON,
+		about: 'The Battloid’s head turned to an aim on its left (#2603), in its face',
+		query: STREET,
 		steps: LEFT,
 		frame,
 		camera: FACE
 	},
 	'battloid-look-right': {
 		about: 'The same head, the aim on its right (#2603)',
-		query: ON,
+		query: STREET,
 		steps: RIGHT,
 		frame,
 		camera: FACE
 	},
 	'battloid-look-up': {
 		about: 'The same head, the aim up the towers (#2603)',
-		query: ON,
+		query: STREET,
 		steps: UP,
 		frame,
 		camera: FACE
 	},
 	'battloid-look-off': {
-		about: 'Head look off (#2603): the aim on its left, the head as today’s, square on the body',
-		query: STREET,
+		about:
+			'Head look off (#2603, `?headlook=off`): the aim on its left, the head square on the body',
+		query: `${STREET}&headlook=off`,
 		steps: LEFT,
 		frame,
 		camera: FACE
@@ -51,7 +51,7 @@ export default {
 	'battloid-look-eye': {
 		about: 'The head turned up and left with the reticle (#2603), from the player’s own eye',
 		// Stood up out of Guardian in the open lane, where no wall pulls the camera in.
-		query: `${SHOT_CITY}&at=guardianstreet&death=off&headlook=on`,
+		query: `${SHOT_CITY}&at=guardianstreet&death=off`,
 		frameMs: 200,
 		steps: [
 			{ frame: 2, down: ['KeyX'] },
@@ -62,7 +62,7 @@ export default {
 	},
 	'battloid-look-phone': {
 		about: 'On a phone (#2603): the lite Battloid’s head following the thumb’s reticle up and left',
-		query: ON,
+		query: STREET,
 		device: 'phone-landscape',
 		steps: [
 			{ frame: 3, touch: { x: 0.75, y: 0.5 } },

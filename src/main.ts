@@ -2430,7 +2430,7 @@ let liftDeckAudio: LiftDeckAudio | null = null;
 let liftDeckAsked = false;
 // Whether each raid hole's shutter was wanted open last frame (#834): a slam sounds as one shuts (#850).
 let shuttersOpen: readonly boolean[] = [];
-// Air rushing out of the last raid's hole (#2583, Options > Experimental): `?airrush=on`, `view`.
+// Air rushing out of the last raid's hole (#2583, standard since #2669): `?airrush=off`, `view`.
 const airRushOn = pickAirRush(search);
 let airRush: AirRush | null = null;
 let airRushAudio: AirRushAudio | null = null;
@@ -3870,7 +3870,7 @@ canvas.focus({ preventScroll: true });
  * Here, the model's turn toward the aim (radians, plus right), eased frame by frame.
  */
 let bodyYaw = 0;
-/** The Battloid's head follows the reticle (#2603, Experimental `?headlook=on`): `view`. */
+/** The Battloid's head follows the reticle (#2603; `?headlook=off`): `view`. */
 const headLookOn = pickHeadLook(search);
 /**
  * The point under the reticle at `at` (-1..1, y down), in the world (#2603):
