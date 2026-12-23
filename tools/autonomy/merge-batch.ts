@@ -35,7 +35,7 @@
 export const BATCH_CAP = 4;
 /** Batch branches, and so batch PRs, are named `batch/…`. */
 export const BATCH_PREFIX = 'batch/';
-/** No `ci` check on the batch head this long after it opened: CI never started. */
+/** No CI job at all on the batch head this long after it opened: CI never started. */
 export const BATCH_NO_CI_MS = 15 * 60_000;
 /** A batch still running after this long is closed; CI takes 20-40 min. */
 export const BATCH_TIMEOUT_MS = 120 * 60_000;
@@ -285,7 +285,12 @@ export function batchOutcome(runs: Run[], checks: readonly string[]): BatchOutco
 	}
 	if (failed.length) return { kind: 'red', failed, ...(url ? { url } : {}) };
 	if (waiting.length) {
-		return { kind: 'pending', reason: waiting.join(', '), noCi: !latest('ci') };
+		// `ci` itself only appears once every `ci <part>` job is done (#1116), so
+		// any part, even queued, means CI started (#2833).
+		const started = runs.some((r) =>
+			checks.some((c) => r.name === c || r.name.startsWith(`${c} `))
+		);
+		return { kind: 'pending', reason: waiting.join(', '), noCi: !started };
 	}
 	if (cancelled) return { kind: 'cancelled' };
 	// skipped/neutral alone are not green.
