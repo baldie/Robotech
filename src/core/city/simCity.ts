@@ -246,8 +246,7 @@ export function citySim(
 	{ lowPower, graze, checkpoints = true }: CitySimOptions,
 	given?: CityPlan
 ): CitySim {
-	void given;
-	const plan = cityPlan(search, seed, { lowPower });
+	const plan = given ?? cityPlan(search, seed, { lowPower });
 	const { layout, dressing, evacuation } = plan;
 	// The depots' stores (#1213): standard (#1252). `sim`: the big ones are solid.
 	const stores = offTheLift(depotStores(layout), layout.spacyHangars ?? []);

@@ -10,7 +10,7 @@
  * whose client predicts and does not wait; single player steps through the
  * same-thread loopback otherwise (core/net/transport).
  */
-import { citySim, type CitySim } from '../city/simCity';
+import { citySim, type CityPlan, type CitySim } from '../city/simCity';
 import { stepGuardian } from '../guardian/guardian';
 import { gunAim } from '../guardian/view';
 import * as foot from '../onfoot';
@@ -18,12 +18,15 @@ import { buildCityRules } from './cityRules';
 import { servePort, type Port } from './port';
 import type { CityRulesData } from './rules';
 import { createLocalServer } from './server';
+import { cityKey } from './worldMessage';
 
-/** The last city built: a replay goes back to the same one, and a build takes a second. */
+/** The last city built: a replay goes back to the same one. The page lays it out and sends its
+ * plan (#2768), once a city (core/net/worldMessage); without one it is laid out here, most of a second. */
 let built: { readonly key: string; readonly sim: CitySim } | null = null;
-function simOf({ search, seed, lowPower, graze }: CityRulesData): CitySim {
-	const key = JSON.stringify([search, seed, lowPower, graze]);
-	if (built?.key !== key) built = { key, sim: citySim(search, seed, { lowPower, graze }) };
+function simOf(data: CityRulesData, plan: CityPlan | undefined): CitySim {
+	const { search, seed, lowPower, graze } = data;
+	const key = cityKey(data);
+	if (built?.key !== key) built = { key, sim: citySim(search, seed, { lowPower, graze }, plan) };
 	return built.sim;
 }
 
@@ -32,7 +35,7 @@ servePort(
 	createLocalServer({
 		// On foot's code (#222) with Guardian's (#835 slice 6): the pilot walks the server's city too.
 		guardian: { core: { stepGuardian }, view: { gunAim }, foot },
-		city: (data, code) => buildCityRules(data, code, { sim: simOf(data) })
+		city: (data, code, sent) => buildCityRules(data, code, { sim: simOf(data, sent?.plan) })
 	})
 );
 

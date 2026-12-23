@@ -16,6 +16,7 @@ import { NET_VERSION, PRESSES, type ClientMessage, type ServerMessage } from './
 import { isRunAct } from './acts';
 import { isRunStart } from './start';
 import { isRulesData } from './rules';
+import { isPlanOf } from './worldMessage';
 import type { LocalServer } from './server';
 import type { Transport } from './transport';
 
@@ -48,7 +49,8 @@ const isPress = (x: unknown) => (PRESSES as readonly unknown[]).includes(x);
 export function isClientMessage(x: unknown): x is ClientMessage {
 	if (!isRecord(x)) return false;
 	if (x['kind'] === 'clear') return true;
-	if (x['kind'] === 'world') return isRulesData(x['world']);
+	if (x['kind'] === 'world')
+		return isRulesData(x['world']) && (x['plan'] === undefined || isPlanOf(x['plan'], x['world']));
 	if (x['kind'] === 'act') return isRunAct(x['act']);
 	if (x['kind'] === 'start') return isRunStart(x['start']);
 	if (x['kind'] !== 'input' || !isRecord(x['input'])) return false;

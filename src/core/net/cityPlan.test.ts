@@ -75,5 +75,7 @@ describe('the city laid out once, for both threads (#2768)', () => {
 		expect(planOf(say({ world, plan: other }))).toBe(other);
 		const graze = { ...world.graze, radius: world.graze.radius + 1 };
 		expect(planOf(say({ world: { ...world, graze }, plan: other }))).toBe(other);
+		// Never one the server would refuse, with the rules it came with.
+		expect(planOf(say({ world: { ...world, seed: SEED + 1 }, plan: first }))).toBeUndefined();
 	});
 });
