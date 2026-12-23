@@ -9,7 +9,7 @@ import { STEP_MS } from '../../loop';
 import { rotateVector } from '../../math';
 import type { FootView } from '../../onfoot/camera';
 import type { Run, RunRules } from '../../run';
-import { apart, carIn, carPages, getOut, quietCity, type Hands } from './carPages.checks';
+import { apart, carPages, quietCity, type Hands } from './carPages.checks';
 
 let rules: RunRules;
 let kit: NonNullable<RunRules['drive']>;
@@ -102,6 +102,7 @@ const smooth = (r: ReturnType<typeof ride>) => {
 	expect(r.behind).toBeLessThan(5);
 };
 
+// The driver getting out meanwhile: rideStall.sweep.test.ts.
 describe('a passenger through a stall (#2675)', () => {
 	it.each([1200, 2000])('of their own link for %i ms rides on along the driver’s path', (ms) => {
 		const r = ride([DELAY, stalled(200, ms)]);
@@ -119,26 +120,4 @@ describe('a passenger through a stall (#2675)', () => {
 			expect(r.through).toEqual([]);
 		}
 	);
-
-	it('while the driver stops and gets out: the car stays where they left it', () => {
-		for (const ms of [1200, 1600, 2000]) {
-			const s = pages.together('passenger', [DELAY, stalled(130, ms)]);
-			s.a.hands = (run, tick) => {
-				if (!run.drive) return {};
-				if (tick - FROM < 150) return { foot: { forward: 1 } };
-				return kit.code.forwardSpeed(run.drive) > 1 ? { foot: { forward: -1 } } : getOut(run);
-			};
-			let left: { x: number; z: number } | null = null;
-			let moved = 0;
-			s.run(500, () => {
-				if (s.a.run.drive) return;
-				const car = carIn(s.a.run, s.id)!;
-				left ??= { x: car.x, z: car.z };
-				moved = Math.max(moved, apart(car, left));
-			});
-			expect(left).not.toBeNull();
-			expect(moved, `a ${ms} ms stall`).toBeLessThan(0.05);
-			expect(apart(s.b.run.drive!, left!)).toBeLessThan(0.05);
-		}
-	}, 60_000);
 });

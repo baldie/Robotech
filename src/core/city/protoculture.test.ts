@@ -1,11 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { cityLayout } from './layout';
 import { gap } from './placement';
-import { pickupGuess, PROTOCULTURE_SPREAD, protocultureCounts, spotsOn } from './protoculture';
-import { interiorFor } from './interior';
-import { furnishInterior } from './furnish';
-import { furnishOfficeFloor } from './office';
-import { pickupChecks, pickupSample } from './protoculture.checks';
+import { pickupGuess, PROTOCULTURE_SPREAD, protocultureCounts } from './protoculture';
+import { pickupChecks, pickupSample, spotsNearChecks } from './protoculture.checks';
 import { pickProtoculture } from './pick';
 import { RADAR } from '../onfoot/radar';
 
@@ -85,20 +82,5 @@ describe('pickProtoculture (#361): standard since David kept it', () => {
 	});
 });
 
-describe('spotsOn, looking only near each cell (#675)', () => {
-	// The quick way (each cell checks only the walls and furniture near it)
-	// against the old one (every wall and piece), on every floor of a few
-	// fixed buildings: the same spots, to the bit, whatever the city's layout.
-	it.each([12, 80, 150, 300])('finds the same spots as checking everything, building %i', (id) => {
-		const inside = interiorFor(city, id);
-		const plain = furnishInterior(inside);
-		let n = 0;
-		inside.floors.forEach((_, k) => {
-			const furniture = [...plain, ...furnishOfficeFloor(inside, k)];
-			const quick = spotsOn(inside, k, furniture);
-			expect(quick).toEqual(spotsOn(inside, k, furniture, true));
-			n += quick.length;
-		});
-		expect(n).toBeGreaterThan(0);
-	});
-});
+// Building 12, the slowest: protoculture.sweep.test.ts.
+spotsNearChecks(city, [80, 150, 300]);

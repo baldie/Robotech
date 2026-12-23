@@ -90,8 +90,18 @@ function as(body: Body, f: Fight): Fight {
 	}
 }
 
-/** The moments a fight's pod has just lost the machine. */
+/** `losses`, each fight played once a file: every body and move is replayed from the same ones (#2713). */
+const lost = new Map<Experiment | null, Map<Encounter, Fight[]>>();
 function losses(e: Encounter, lab: Experiment | null): Fight[] {
+	const by = lost.get(lab) ?? new Map<Encounter, Fight[]>();
+	lost.set(lab, by);
+	const found = by.get(e) ?? playLosses(e, lab);
+	by.set(e, found);
+	return found;
+}
+
+/** The moments a fight's pod has just lost the machine. */
+function playLosses(e: Encounter, lab: Experiment | null): Fight[] {
 	const out: Fight[] = [];
 	let blind = 0;
 	play(e, begin(e), lab, 30000, {

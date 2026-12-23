@@ -7,7 +7,7 @@ import type { AnimationGroup } from '@babylonjs/core/Animations/animationGroup';
 import '@babylonjs/loaders/glTF/2.0/index.js';
 import { GAME_MODELS, GAME_VARIANT, variantRoot } from './gameAssets';
 import { setCraftMeshes } from './casters';
-import { createCraftSnapshot, type CraftSnapshot } from './craftSnapshot';
+import { createCraftSnapshot, narrowIndices, type CraftSnapshot } from './craftSnapshot';
 import { createCraftFade } from './bodyFade';
 import { tagWorld } from './groups';
 import { createLoadProgress, expectedBytes } from './loadProgress';
@@ -471,12 +471,19 @@ export async function createScene(
 	const reticle = hasStencil(scene) ? createReticleView(scene, camera) : null;
 	/** Hangs a loaded craft under the flight pivot and wires its canopy, gear and transform. */
 	let snapshot: CraftSnapshot | null = null;
+	/** The snapshot before it, retired: it holds the shaders the next one draws with (#2703). */
+	let retired: CraftSnapshot | null = null;
 	// Whether the leg bucket is built: only while out of Fighter form, where legs can swing (#2311).
 	let splitLegs = false;
 	/** Its shadow cast through stand-ins and its draw by material while it holds a pose (#795, #2230). */
 	function holdPose(meshes: readonly AbstractMesh[]) {
 		lighting.standIn(meshes, aircraftHeading, splitLegs);
-		snapshot?.dispose();
+		// One that never stood in compiled nothing the one before it does not hold.
+		if (snapshot?.stood) {
+			retired?.dispose();
+			retired = snapshot;
+			retired.retire();
+		} else snapshot?.dispose();
 		snapshot = createCraftSnapshot(
 			scene,
 			aircraftHeading,
@@ -493,6 +500,7 @@ export async function createScene(
 		make: typeof createTransformView | null
 	) {
 		heroMeshes = meshes;
+		narrowIndices(meshes);
 		craftFade.fit(meshes);
 		dropCanopy();
 		// The canopy's refraction pass, cut down from a second full-size scene (#164; `?canopy=`).

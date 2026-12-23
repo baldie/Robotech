@@ -123,9 +123,9 @@ export function fillGun(m: Meters, ticks: number, extra = 0): Meters {
 	return { ...m, gun: { ...m.gun, level: Math.min(m.gun.max + extra, m.gun.level + ticks) } };
 }
 
-/** `bar` with its max raised by `ticks`, the new ticks filled (protoculture, #444). */
-export function raiseMax(bar: Bar, ticks: number): Bar {
-	return { level: bar.level + ticks, max: bar.max + ticks };
+/** `bar` with its max raised by `ticks`, `filled` of them full: all, unless told (protoculture, #444). */
+export function raiseMax(bar: Bar, ticks: number, filled = ticks): Bar {
+	return { level: bar.level + filled, max: bar.max + ticks };
 }
 
 /**
@@ -135,16 +135,39 @@ export function raiseMax(bar: Bar, ticks: number): Bar {
 export const PROTOCULTURE_TICKS = 1;
 
 /**
+ * How much of protoculture's tick is full on each bar (#2710). Minmei's disc
+ * put down keeps what its tick took off the bars (core/cassette StoreState),
+ * so picking it up gives back that and no more.
+ */
+export interface TickFill {
+	readonly missiles: number;
+	readonly gun: number;
+	/** In full hits. */
+	readonly shield: number;
+}
+
+/** A tick never yet spent: full on every bar (#444). */
+export const FRESH_TICK: TickFill = {
+	missiles: PROTOCULTURE_TICKS,
+	gun: PROTOCULTURE_TICKS,
+	shield: PROTOCULTURE_TICKS
+};
+
+/**
  * Protoculture (#444): missiles and the gun pod each hold
  * `PROTOCULTURE_TICKS` more for the rest of the run, the new tick filled
- * (Scout's call, a pacing guess): a bigger bar, not a refill. The shield's
- * tick is core/collision/shield raiseShield.
+ * (Scout's call, a pacing guess) unless `fill` says how full: a bigger bar,
+ * not a refill. The shield's tick is core/collision/shield raiseShield.
  */
-export function raiseBars(m: Meters, ticks = PROTOCULTURE_TICKS): Meters {
+export function raiseBars(
+	m: Meters,
+	ticks = PROTOCULTURE_TICKS,
+	fill: Pick<TickFill, 'missiles' | 'gun'> = { missiles: ticks, gun: ticks }
+): Meters {
 	return {
 		...m,
-		missiles: raiseMax(m.missiles, ticks),
-		gun: raiseMax(m.gun, ticks)
+		missiles: raiseMax(m.missiles, ticks, fill.missiles),
+		gun: raiseMax(m.gun, ticks, fill.gun)
 	};
 }
 

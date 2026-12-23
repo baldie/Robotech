@@ -7,6 +7,7 @@ import { stepGuardian } from '../guardian/guardian';
 import { gunAim } from '../guardian/view';
 import * as onFoot from '../onfoot';
 import { stepRun, type Run, type RunInput, type RunRules } from '../run';
+import { citySim } from '../city/simCity';
 import { buildCityRules } from '../net/cityRules';
 import { cityRoam } from '../guide/cityRoam';
 import { CITY_BEHAVIOUR } from '../ai/behaviour';
@@ -16,8 +17,11 @@ import { MIEN } from './mien';
 
 const code: GuardianCode = { core: { stepGuardian }, view: { gunAim }, foot: onFoot };
 
-const rulesFor = (search: string): RunRules =>
-	buildCityRules(cityRulesData(search, { seed: 5, lowPower: false, arrival: true }), code);
+const dataFor = (search: string) =>
+	cityRulesData(search, { seed: 5, lowPower: false, arrival: true });
+/** One city for every set of rules here: no switch below lays it out differently (#2713). */
+const sim = citySim('?cityseed=5', 5, { lowPower: false, graze: dataFor('?cityseed=5').graze });
+const rulesFor = (search: string): RunRules => buildCityRules(dataFor(search), code, { sim });
 
 const still: RunInput = {
 	launch: () => false,
@@ -41,9 +45,9 @@ function play(rules: RunRules, steps: number): Run[] {
 	return out;
 }
 
-describe('intruder body language on a run (#1394)', () => {
-	const on = rulesFor('?cityseed=5&death=off');
+const on = rulesFor('?cityseed=5&death=off');
 
+describe('intruder body language on a run (#1394)', () => {
 	it('wires the rules: the mien, and hops only for a reason', () => {
 		expect(on.mien).toBe(MIEN);
 		expect(on.roam?.reasonedHops).toBe(true);
@@ -74,8 +78,6 @@ describe('intruder body language on a run (#1394)', () => {
 });
 
 describe('a squat on a run is one move (#1514)', () => {
-	const on = rulesFor('?cityseed=5&death=off');
-
 	it('a foe squatting at all, at any step of the run, neither moves nor turns that step', () => {
 		const run = play(on, 1200);
 		let squats = 0;

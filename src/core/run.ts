@@ -74,6 +74,7 @@ import {
 	watched,
 	touchShield,
 	raiseShield,
+	shieldHitsLeft,
 	shieldCapacity,
 	lowerShield,
 	type ShieldHit,
@@ -220,6 +221,8 @@ import {
 	holdPoint,
 	playDisc,
 	playingStereo,
+	discTick,
+	putDownDisc,
 	shelveDisc,
 	standAt,
 	shotEye,
@@ -386,8 +389,10 @@ import {
 	baseMeters,
 	fillGun,
 	loadBay,
+	FRESH_TICK,
 	PROTOCULTURE_TICKS,
 	raiseBars,
+	type TickFill,
 	lowerBars,
 	type Bay,
 	type Meters,
@@ -1964,12 +1969,11 @@ function downed(was: Run, step: RunStep, rules: RunRules): RunStep {
 	const { mia } = step.run.death;
 	if (!was.others || !mia || was.death.mia) return step;
 	const run = handsEmptied(step.run, rules);
-	const { waves, mode, death } = run;
+	const { waves, death } = run;
 	return {
 		...step,
 		run: {
 			...run,
-			...(mode?.grip ? { mode: ungripped(mode) } : {}),
 			...(waves ? { death: { ...death, mia: { ...mia, wave: waves.index } } } : {})
 		}
 	};
@@ -3116,7 +3120,7 @@ function useTape(
 	if (spot.offer === 'take') {
 		const next = takeDisc(c, spot.shop);
 		if (next === c) return step;
-		const carried = collectProtoculture({ ...run, cassette: next }, rules);
+		const carried = collectProtoculture({ ...run, cassette: next }, rules, discTick(next));
 		return { ...step, run: carried, cassette: { taken: true, played: false, silenced: false } };
 	}
 	// The disc goes in with its click (#881); the song, and its clock, start when that ends.
@@ -3416,6 +3420,7 @@ export function useOffer(run: Run, rules: RunRules): UseOffer {
 	// A car in its hands (#2356): the press sets it down (the trigger hurls it).
 	if (run.mode.carry) return 'carry';
 	if (grabNow(run, rules)) return 'grab';
+	if (heldByOther(run, rules)) return null;
 	// A pickup in front (#701).
 	if (reachNow(run, rules)) return 'reach';
 	// A car in front (#2356): lift it.
@@ -3443,8 +3448,8 @@ function boardable(run: Run, rules: RunRules): boolean {
 /**
  * What the pilot holds put down at their feet (#918), keeping its state (a
  * kit its repair progress; the tape its tick of protoculture goes with it,
- * #444, and comes back when it is picked up). The drop press, and the first
- * half of a swap (#1254). The same step with the hand empty.
+ * #444, and comes back as full as it went down, #2710). The drop press, and
+ * the first half of a swap (#1254). The same step with the hand empty.
  */
 function dropHeld(step: RunStep, pilot: Dropper, rules: RunRules): RunStep {
 	const { run } = step;
@@ -3457,8 +3462,10 @@ function dropHeld(step: RunStep, pilot: Dropper, rules: RunRules): RunStep {
 	// Its rack stays empty (#925): the kit lying here remembers it.
 	if (held.kind === 'kit' && run.repair)
 		next = { ...next, repair: { ...run.repair, toolkit: false, heldMs: 0, rack: null } };
-	if (held.kind === 'tape' && run.cassette)
-		next = spendProtoculture({ ...next, cassette: { ...run.cassette, phase: 'dropped' } }, rules);
+	if (held.kind === 'tape' && run.cassette) {
+		const spent = spendProtoculture(next, rules);
+		next = { ...spent, cassette: putDownDisc(run.cassette, tickTaken(next, spent, rules)) };
+	}
 	if (held.kind === 'beacon' && run.beacon)
 		next = { ...next, beacon: { ...run.beacon, phase: 'dropped' } };
 	return { ...step, run: next, hand: { dropped: held.kind } };
@@ -3474,10 +3481,7 @@ export function handsEmptied(run: Run, rules: RunRules): Run {
 	const { position } = craft;
 	const at = foot ?? { position, facing: headingOf(craft), grounded: false };
 	let next = dropHeld({ run, contact: null, hit: null }, at, rules).run;
-	const grip = next.mode?.grip;
-	const slot = grip ? slotOf(allFoes(next), grip.foe) : -1;
-	const foe = slot < 0 ? null : allFoes(next)[slot];
-	if (foe) next = withFoe(next, slot, { ...foe, grappled: null });
+	next = gripLoosed(next);
 	const carry = next.mode?.carry;
 	if (!carry) return next;
 	return {
@@ -3485,6 +3489,16 @@ export function handsEmptied(run: Run, rules: RunRules): Run {
 		cars: withCar(next.cars, carry.car, (c) => ({ ...c, y: groundUnder(rules, c) })),
 		mode: uncarried(next.mode!)
 	};
+}
+
+/** `run` with the foe in its Battloid's grip, if any, let go (#2466): anybody's again. */
+export function gripLoosed(run: Run): Run {
+	const grip = run.mode?.grip;
+	if (!grip) return run;
+	const slot = slotOf(allFoes(run), grip.foe);
+	const foe = slot < 0 ? null : allFoes(run)[slot];
+	const freed = foe ? withFoe(run, slot, { ...foe, grappled: null }) : run;
+	return { ...freed, mode: ungripped(run.mode!) };
 }
 
 /**
@@ -3540,7 +3554,8 @@ function pickUpItem(step: RunStep, lying: Dropped, rules: RunRules): RunStep {
 			...step,
 			run: collectProtoculture(
 				{ ...run, hand, cassette: { ...run.cassette, phase: 'carried' } },
-				rules
+				rules,
+				discTick(run.cassette)
 			),
 			cassette: { taken: true, played: false, silenced: false },
 			hand: { ...step.hand, picked: 'tape' }
@@ -5326,17 +5341,18 @@ function steady(step: RunStep, rules: RunRules): RunStep {
 
 /**
  * A protoculture pickup (#444): one tick more on every bar for the rest of
- * the run (missiles, the gun pod and the shield), the new tick filled.
+ * the run (missiles, the gun pod and the shield), the new tick filled, or as
+ * full as `fill` says (Minmei's disc taken up again, #2710).
  * Lost with the run: the next starts at the base bars (createRun). Nothing
  * without the meters (`?meters=off`).
  */
-export function collectProtoculture(run: Run, rules: RunRules): Run {
+export function collectProtoculture(run: Run, rules: RunRules, fill: TickFill = FRESH_TICK): Run {
 	if (!run.meters) return run;
 	return {
 		...run,
-		meters: raiseBars(run.meters, PROTOCULTURE_TICKS),
+		meters: raiseBars(run.meters, PROTOCULTURE_TICKS, fill),
 		shield: rules.shield
-			? raiseShield(run.shield, PROTOCULTURE_TICKS, run.clock, rules.shield)
+			? raiseShield(run.shield, PROTOCULTURE_TICKS, run.clock, rules.shield, fill.shield)
 			: run.shield
 	};
 }
@@ -5358,6 +5374,20 @@ export function spendProtoculture(run: Run, rules: RunRules): Run {
 		shield: rules.shield
 			? lowerShield(run.shield, PROTOCULTURE_TICKS, run.clock, rules.shield)
 			: run.shield
+	};
+}
+
+/** What `spendProtoculture` took out of the bars, from `before` to `after` (#2710): only what was in them. */
+function tickTaken(before: Run, after: Run, rules: RunRules): TickFill {
+	const a = before.meters;
+	const b = after.meters;
+	if (!a || !b) return FRESH_TICK;
+	const hits = (run: Run) =>
+		rules.shield ? shieldHitsLeft(run.shield, run.clock, rules.shield) : 0;
+	return {
+		missiles: a.missiles.level - b.missiles.level,
+		gun: a.gun.level - b.gun.level,
+		shield: hits(before) - hits(after)
 	};
 }
 
@@ -5412,6 +5442,18 @@ const storeOfReach = (target: ReachTarget): number => Number(target.id.split('.'
  * null for one that can't be held (the boss): the press only shoves you off.
  */
 export function grabNow(run: Run, rules: RunRules): GrabOffer | null {
+	return grabAmong(run, rules, (f) => !f.grappled);
+}
+
+/**
+ * The foe a press would have grabbed is in a teammate's hands (#2466): with no
+ * free one in reach, the press is spent on it and does nothing.
+ */
+const heldByOther = (run: Run, rules: RunRules): boolean =>
+	!!run.others && !!grabAmong(run, rules, inHands);
+
+/** The nearest foe in front of a Battloid free to grab, of those `which` takes. */
+function grabAmong(run: Run, rules: RunRules, which: (foe: Lead) => boolean): GrabOffer | null {
 	const tuning = rules.guardian?.tuning.grapple;
 	const mode = run.mode;
 	if (!tuning || !mode || run.foot || run.drive || run.death.mia || !flying(run.mission))
@@ -5421,7 +5463,7 @@ export function grabNow(run: Run, rules: RunRules): GrabOffer | null {
 	// Both hands on a car (#2356): nothing else is grabbed.
 	if (mode.carry) return null;
 	const foes = foesOf(run).flatMap((f, k) =>
-		f && !f.grappled && !f.drop
+		f && which(f) && !f.drop
 			? [{ id: idOf(f, k), slot: k, position: f.position, role: f.role ?? 'armour' }]
 			: []
 	);
@@ -5562,7 +5604,10 @@ function gripStep(
 	if (grab.need === null)
 		return { run: hushed(run), mode, craft: shove(), event: { kind: 'shoved', at: foe.position } };
 	return {
-		run: withFoe(run, grab.slot, { ...foe, grappled: { phase: 'held' } }),
+		run: withFoe(run, grab.slot, {
+			...foe,
+			grappled: { phase: 'held', ...(run.you === undefined ? {} : { by: run.you }) }
+		}),
 		mode: {
 			...mode,
 			// Held where it was taken, in front as the Battloid turns (#2355); the ring part full (#2418).
@@ -6505,15 +6550,17 @@ function stepBody(
 	// in a grip, every press is the mash's.
 	const gripping = !!run.mode?.grip;
 	const grabFor = offer || fix || reaching || gripping ? null : grabNow(run, rules);
-	const reach = offer || fix || reaching || grabFor ? null : reachNow(run, rules);
+	// ...and one in a teammate's hands takes it for nothing (#2466).
+	const theirs = !offer && !fix && !grabFor && heldByOther(run, rules);
+	const reach = offer || fix || reaching || grabFor || theirs ? null : reachNow(run, rules);
 	// A car (#2356): one in its hands takes every press (it sets it down); a car in front
 	// takes the press after a foe and a pickup.
 	const carrying = !!run.mode?.carry;
 	const liftFor =
-		offer || fix || reaching || gripping || grabFor || reach || carrying
+		offer || fix || reaching || gripping || grabFor || theirs || reach || carrying
 			? null
 			: liftNow(run, rules);
-	const grappling = gripping || !!grabFor || carrying || liftFor !== null;
+	const grappling = gripping || !!grabFor || theirs || carrying || liftFor !== null;
 	const handPress = grab === 'pick';
 	// The hangar's lift (#1258): green on its deck at the street, or parked down in the
 	// hall (#1490), a tap gets out (the hold rides it); riding it, nobody gets out.
@@ -6652,6 +6699,7 @@ function stepBody(
 	let grappled: GrappleEvent | null = null;
 	const grapple = guardian?.tuning.grapple;
 	if (mode && grapple && live && !out) {
+		if (theirs && pressed) run = { ...run, exitQuietUntil: run.clock + grapple.exitQuietMs };
 		const g = gripStep(run, mode, craft, pressed, grabFor, grapple, rules);
 		({ run, mode, craft } = g);
 		grappled = g.event;

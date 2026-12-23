@@ -11,6 +11,7 @@ import { stepGuardian } from '../guardian/guardian';
 import { gunAim } from '../guardian/view';
 import * as onFoot from '../onfoot';
 import { liftNow, stepRun, useOffer, type Run, type RunInput, type RunRules } from '../run';
+import { citySim } from '../city/simCity';
 import { buildCityRules } from './cityRules';
 import { cityRulesData, type GuardianCode } from '.';
 import {
@@ -34,10 +35,13 @@ const SEARCH = '?cityseed=5&death=off';
 /**
  * A page's rules, built fresh: each new run draws the next of the rules'
  * supply and raid seeds (a retry gets new ones), so a page opened anew, as
- * every shot is, starts the stream over.
+ * every shot is, starts the stream over. The city they stand in is the same
+ * one each time, so it is built once (#2713).
  */
+const data = cityRulesData(SEARCH, { seed: 5, lowPower: false, arrival: true });
+const sim = citySim(SEARCH, 5, { lowPower: false, graze: data.graze });
 const fresh = (): RunRules =>
-	buildCityRules(cityRulesData(SEARCH, { seed: 5, lowPower: false, arrival: true }), code);
+	buildCityRules(cityRulesData(SEARCH, { seed: 5, lowPower: false, arrival: true }), code, { sim });
 const rules = fresh();
 
 /** The recorded input: hands off, the same every step. */
@@ -138,10 +142,7 @@ describe('the shot stages (#1315)', () => {
 	});
 
 	it('seats the pilot in the nearest car, and a dying one dies on its first step (#810)', () => {
-		const driving = buildCityRules(
-			cityRulesData(`${SEARCH}`, { seed: 5, lowPower: false, arrival: true }),
-			code
-		);
+		const driving = fresh();
 		const start = {
 			from: 'chase' as const,
 			speed: 150,
@@ -167,10 +168,7 @@ describe('the shot stages (#1315)', () => {
 		expect(shotWrecks('?shotwrecks=99')).toBe(SHOT_WRECKS_MAX);
 		expect(shotWrecks('?shotwrecks=x')).toBe(0);
 		expect(shotWrecks('')).toBe(0);
-		const driving = buildCityRules(
-			cityRulesData(`${SEARCH}`, { seed: 5, lowPower: false, arrival: true }),
-			code
-		);
+		const driving = fresh();
 		const start = {
 			from: 'chase' as const,
 			speed: 150,
@@ -185,10 +183,7 @@ describe('the shot stages (#1315)', () => {
 	});
 
 	it('seats the pilot in a car one hit in, or on its last hit (#1497)', () => {
-		const driving = buildCityRules(
-			cityRulesData(`${SEARCH}`, { seed: 5, lowPower: false, arrival: true }),
-			code
-		);
+		const driving = fresh();
 		const at = (hurt: 'one' | 'last') => {
 			const start = {
 				from: 'chase' as const,
@@ -212,10 +207,7 @@ describe('the shot stages (#1315)', () => {
 });
 
 describe('the seat the pilot gets in on (#1333)', () => {
-	const driving = buildCityRules(
-		cityRulesData(`${SEARCH}`, { seed: 5, lowPower: false, arrival: true }),
-		code
-	);
+	const driving = fresh();
 	const kit = driving.drive!;
 	// A car left with its driver's door open (#1044), on the street.
 	const car = kit.cars.find((c) => c.doorOpen && kit.condition(c.id) === 'whole')!;
