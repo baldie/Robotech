@@ -13,6 +13,7 @@ GitHub issues remain the only work queue. This ledger is direction, not tasks.
 | `ideas.md` | Lark's ideas, one row each, with status and the hit rate | Lark adds rows; Tower updates status as David reacts |
 | `research.md` | Lark's research notes, so each run builds on the last | Lark |
 | `tooling-audit.md` | Skills, plugins, MCP servers and scripts per crew lane, ranked for David (#2307) | Tower builders |
+| `founder-interview-2026-12-23.md` | David's direction interview: his decisions, the approved wording and open questions. A record, not a rule | Nobody; a later interview gets its own file |
 
 ## Crew
 
