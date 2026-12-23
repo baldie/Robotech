@@ -79,8 +79,8 @@ export interface GrappleTuning {
 	/** How far (m) a foe breaking free, or one that can't be held, shoves the Battloid back. */
 	readonly shove: number;
 	/**
-	 * The slam, as a share of its full health: out in the open, and into a
-	 * wall; a grunt (`tactical`) takes `grunt` of its health and its shield's
+	 * The slam, as a share of its full hull, its shield left out (#2712,
+	 * core/run `blowBase`): out in the open, and into a wall; a grunt (`tactical`) takes `grunt` of its health and its shield's
 	 * capacity together, wherever it lands.
 	 */
 	readonly slam: { readonly open: number; readonly wall: number; readonly grunt: number };
@@ -91,7 +91,7 @@ export interface GrappleTuning {
 	/**
 	 * A thrown foe flying within this (m, level; within `rise` up or down) of
 	 * another knocks it down (#2355): both stunned, the other takes `bowled`
-	 * of its full health.
+	 * of its full hull (as `slam`).
 	 */
 	readonly bowl: number;
 	readonly bowled: number;

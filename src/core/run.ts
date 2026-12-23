@@ -5847,7 +5847,7 @@ function carriedCars(step: RunStep, rules: RunRules): RunStep {
 					slot: hit.slot,
 					...(h.by ? { by: h.by } : {}),
 					at: foe.position,
-					damage: strikeDamage(role, foe.health.max, tuning, slamWhole(foe, rules), holdable)
+					damage: strikeDamage(role, blowBase(foe, rules), tuning, slamWhole(foe, rules), holdable)
 				});
 				if (holdable)
 					run = withFoe(run, hit.slot, {
@@ -5997,7 +5997,13 @@ function grappledFoes(step: RunStep, rules: RunRules): RunStep {
 		landed.push({
 			slot: k,
 			at: g.position,
-			damage: slamDamage(foe.role ?? 'armour', foe.health.max, wall, tuning, slamWhole(foe, rules)),
+			damage: slamDamage(
+				foe.role ?? 'armour',
+				blowBase(foe, rules),
+				wall,
+				tuning,
+				slamWhole(foe, rules)
+			),
 			...(was.phase === 'flying' && was.face ? { wall: was.face } : {}),
 			...(was.phase === 'flying' && was.by ? { by: was.by } : {})
 		});
@@ -6028,15 +6034,30 @@ function grappledFoes(step: RunStep, rules: RunRules): RunStep {
 	return run === step.run ? step : { ...step, run };
 }
 
+/** A foe as its first blow leaves it: its shield carved out of its health (#796), if it wears one. */
+function armedFoe(foe: Lead, rules: RunRules): Lead {
+	const shields = rules.foeShields;
+	return shields?.models[foeModel(foe, rules.pods ?? null)] ? armFoe(foe, shields) : foe;
+}
+
 /**
  * What downs a foe whatever it wears (#2355): its health, and on top of it
  * the whole of the shield it has, or would be given on the first blow.
  */
 function slamWhole(foe: Lead, rules: RunRules): number {
+	const { health, shield } = armedFoe(foe, rules);
 	const shields = rules.foeShields;
-	if (!shields || !shields.models[foeModel(foe, rules.pods ?? null)]) return foe.health.max;
-	const armed = armFoe(foe, shields);
-	return armed.health.max + (armed.shield ? shieldCapacity(armed.shield, shields.shield) : 0);
+	return health.max + (shield && shields ? shieldCapacity(shield, shields.shield) : 0);
+}
+
+/**
+ * What a slam, a knock-down, a hurled car or a ram is a share of (#2712): the
+ * foe's full hull once its shield is carved out, whether or not it has been
+ * hit yet. A guess: the figure a foe already shot always took. For its whole
+ * hits-to-kill instead (half as much again), use the armed foe's `toKill`.
+ */
+function blowBase(foe: Lead, rules: RunRules): number {
+	return armedFoe(foe, rules).health.max;
 }
 
 /**
@@ -6079,7 +6100,7 @@ function bowling(
 			at,
 			damage: slamDamage(
 				foe.role ?? 'armour',
-				foe.health.max,
+				blowBase(foe, rules),
 				false,
 				tuning,
 				slamWhole(foe, rules)
@@ -6095,7 +6116,7 @@ function bowling(
 		landed.push({
 			slot: hit.slot,
 			at: other.position,
-			damage: other.health.max * tuning.bowled,
+			damage: blowBase(other, rules) * tuning.bowled,
 			bowled: true,
 			...by
 		});
@@ -7449,7 +7470,7 @@ function rammedHarm(step: RunStep, rules: RunRules): RunStep {
 				run,
 				{
 					victim: foeVictim(run, s.key - 1),
-					damage: harm * foe.health.max,
+					damage: harm * blowBase(foe, rules),
 					at: s.at,
 					by: youOf(run)
 				},

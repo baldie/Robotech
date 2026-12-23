@@ -97,7 +97,7 @@ export interface CarImpacts {
 	readonly spinMax: number;
 	/**
 	 * Into something that never gives way and takes harm (#1510: the parked
-	 * Veritech, an intruder): the share of its armour or health a ram takes,
+	 * Veritech, an intruder): the share of its armour or full hull a ram takes,
 	 * nothing up to `from` m/s (parking up against it is free), `share` at
 	 * `at` m/s, rising in a line between and on past it.
 	 */

@@ -60,7 +60,7 @@ export interface CarryTuning {
 	readonly arc: number;
 	/** A flying car within this (m, level; and `rise` up or down) of a foe strikes it. */
 	readonly strike: number;
-	/** What the strike takes off a foe that is not a grunt, as a share of its full health. A grunt dies. */
+	/** What the strike takes off a foe that is not a grunt, as a share of its full hull (#2712, core/run `blowBase`). A grunt dies. */
 	readonly blow: number;
 	/**
 	 * A foe too big to hold (the boss, the siege walker: no grapple `presses`,
