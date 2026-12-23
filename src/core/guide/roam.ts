@@ -1680,6 +1680,38 @@ function throughEnd(
 	return roundEnd(w.occluders, muzzle, end, 'enemyRound', windows, bodies);
 }
 
+/** What it knows of you (#449) this step, by `t`; null or absent without the alert model. */
+function heeded(lead: Lead, rules: RoamRules, quarry: Quarry, dtMs: number, t: RoamRules['alert']) {
+	return (
+		t &&
+		stepAlert(
+			lead.roam!.alert ?? createAlert(),
+			rules.world,
+			lead.position,
+			lead.orientation,
+			quarry,
+			dtMs,
+			t,
+			rules.worldNoise ? heedOf(rules.worldNoise, lead.role) : null
+		)
+	);
+}
+
+/**
+ * The senses alone of a foe that holds still (#2582, core/foes/dollStare): what
+ * `stepRoam` would have it know of you, with its type's skill, `as` changed.
+ */
+export function awareOf(
+	lead: Lead,
+	given: RoamRules,
+	quarry: Quarry,
+	dtMs: number,
+	as: (t: AlertTuning) => AlertTuning
+) {
+	const { rules } = skilled(given, lead.role, lead.edge, lead.ace);
+	return heeded(lead, rules, quarry, dtMs, rules.alert && as(rules.alert));
+}
+
 /** One fixed step of the intruder at large. `lead.roam` must be set (startRoam). */
 export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: number): RoamStep {
 	const roam0 = lead.roam!;
@@ -1720,18 +1752,7 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	whim = rules.whim ?? whimTarget + (whim - whimTarget) * decay(dtMs, t.whimTau);
 
 	// What it knows of you (#449): from where it is and faces, before it decides.
-	const aware =
-		rules.alert &&
-		stepAlert(
-			roam0.alert ?? createAlert(),
-			w,
-			lead.position,
-			lead.orientation,
-			quarry,
-			dtMs,
-			rules.alert,
-			rules.worldNoise ? heedOf(rules.worldNoise, lead.role) : null
-		);
+	const aware = heeded(lead, rules, quarry, dtMs, rules.alert);
 	// ...and of your parked Veritech (#451), which only its eyes can find.
 	const parked = quarry.parked
 		? sightParked(

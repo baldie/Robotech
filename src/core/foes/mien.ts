@@ -54,6 +54,7 @@ import { isDown } from '../combat/damage';
 import type { Alert, Awareness } from '../guide/alert';
 import type { Lead } from '../guide/lead';
 import { rotateVector, type Quat, type Vec3 } from '../math';
+import type { DollSense } from './dollStare';
 import type { FoeModelId } from './pods';
 import { idOf, slotOf } from '../body/foes';
 
@@ -197,6 +198,18 @@ export interface Mien {
 	readonly was: MienPose;
 	/** Its squat under way (#1514); null, on its feet. */
 	readonly squat: Squat | null;
+	/** What it makes of the window dolls (#2582, core/foes/dollStare). Absent: nothing, or the stare is off. */
+	readonly dolls?: DollEye;
+}
+
+/** A pod's eye for the window dolls (#2582). */
+export interface DollEye {
+	/** Ms to its next look for one. */
+	readonly lookMs: number;
+	/** The dolls it has fallen for: never the same one twice. */
+	readonly stared: readonly string[];
+	/** The one it stares at while it peeks, and the way it tilts first; null for none. */
+	readonly now: { readonly id: string; readonly side: 1 | -1 } | null;
 }
 
 /** mulberry32, one draw: the next state and a number in [0, 1). */
@@ -248,6 +261,8 @@ export interface MienSense {
 	/** On its legs: only a walker peeks, prods or limps. */
 	readonly legs: boolean;
 	readonly world: MienWorld | null;
+	/** The window dolls, to one that would stop for them (#2582). Absent or null: not this one. */
+	readonly dolls?: DollSense | null;
 }
 
 function holdFor(m: Mien, hold: Hold, ms: number, look: Vec3 | null): Mien {
@@ -320,6 +335,34 @@ function startles(squat: Squat, alert: Alert | undefined): boolean {
 	return !!a && (!b || a.x !== b.x || a.y !== b.y || a.z !== b.z);
 }
 
+/** It hears something this very step (guide/alert `stepAlert` starts its count again at each sound). */
+const hearsNow = (alert: Alert | undefined) => alert?.state === 'heard' && alert.ms === 0;
+
+/** Its eye for dolls `dtMs` on; a first look a while off. */
+function eyed(eye: DollEye | undefined, dolls: DollSense, dtMs: number): DollEye {
+	if (!eye) return { lookMs: dolls.tuning.firstMs, stared: [], now: null };
+	return { ...eye, lookMs: Math.max(0, eye.lookMs - dtMs) };
+}
+
+/** The nearest window doll it sees this look and has not fallen for (#2582); null for none, or no look due. */
+function dollInView(foe: Lead, m: Mien, dolls: DollSense | null | undefined) {
+	if (!dolls || !m.dolls || m.dolls.lookMs > 0) return null;
+	const [least, most] = dolls.tuning.near;
+	const off = (at: Vec3) => Math.hypot(at.x - foe.position.x, at.z - foe.position.z);
+	const near = dolls
+		.out()
+		.filter((d) => off(d.at) >= least && off(d.at) <= most && !m.dolls!.stared.includes(d.id))
+		.sort((a, b) => off(a.at) - off(b.at));
+	return near.find((d) => dolls.sees(d.at)) ?? null;
+}
+
+/** Whether it faces `look` within `tol` rad, on plan. */
+function squared(foe: Lead, look: Vec3 | null, tol: number): boolean {
+	if (!look) return true;
+	const to = Math.atan2(look.x - foe.position.x, look.z - foe.position.z);
+	return Math.abs(wrap(to - yawOf(foe.orientation))) <= tol;
+}
+
 /**
  * One fixed step of a foe's mien, after its roam step: `was` the foe before
  * the step, `now` after it. Starts a beat when it went up an alert state,
@@ -349,47 +392,65 @@ export function stepMien(
 		after.state !== 'unaware' &&
 		RANK[after.state] > RANK[before?.state ?? 'unaware'];
 	const grounded = !now.walker || now.walker.grounded;
+	const v = now.roam?.velocity;
+	const still = !v || Math.hypot(v.x, v.z) < 1e-6;
+	// Staring at a doll (#2582): it squats, and its stare counts, once it faces the window.
+	const rapt = m.hold === 'peek' && !!m.dolls?.now;
+	const settled =
+		still && (!rapt || !sense.dolls || squared(now, m.look, sense.dolls.tuning.square));
 	// Counted down first: a hold begun this step stands its whole length.
 	m = {
 		...m,
-		holdMs: Math.max(0, m.holdMs - dtMs),
+		holdMs: rapt && !settled ? m.holdMs : Math.max(0, m.holdMs - dtMs),
 		skyMs: Math.max(0, m.skyMs - dtMs),
 		searchMs: m.searchMs - dtMs,
 		talk: m.talk ? { ...m.talk, ms: m.talk.ms + dtMs } : null
 	};
+	if (sense.dolls) m = { ...m, dolls: eyed(m.dolls, sense.dolls, dtMs) };
+	// The doll taken, or gone with its building: nothing left to stare at.
+	if (rapt && !sense.dolls?.out().some((d) => d.id === m.dolls!.now!.id)) m = { ...m, holdMs: 0 };
 	if (m.holdMs <= 0) m = { ...m, hold: null, look: null, talk: null };
+	if (m.dolls?.now && m.hold !== 'peek') m = { ...m, dolls: { ...m.dolls, now: null } };
 	// Alerted mid-squat (#1514): it is startled up, and remembers what startled it.
-	const startled = !!m.squat && startles(m.squat, after);
+	const startled = !!m.squat && (startles(m.squat, after) || (rapt && hearsNow(after)));
 	if (startled) m = { ...m, squat: { state: after!.state, at: after!.at, startled: true } };
+	const searching = after?.state === 'heard';
+	const calm = !after || after.state === 'unaware' || (searching && !after.sees);
+	const strolling =
+		sense.legs && grounded && calm && (v ? Math.hypot(v.x, v.z) : 0) <= t.search.slow;
+	const free = m.holdMs <= 0 && !m.squat;
+	const doll = free && strolling && !hearsNow(after) ? dollInView(now, m, sense.dolls) : null;
+	if (free && sense.dolls && m.dolls!.lookMs <= 0)
+		m = { ...m, dolls: { ...m.dolls!, lookMs: sense.dolls.tuning.lookMs } };
+	const down = {
+		state: after?.state ?? 'unaware',
+		at: after?.at ?? null,
+		startled: false
+	} as const;
 	if ((raised || startled) && grounded && after?.at) {
 		const at = after.at;
 		const beat = t.beatMs[0] + roll() * (t.beatMs[1] - t.beatMs[0]);
 		const far = Math.hypot(at.x - now.position.x, at.z - now.position.z) > t.far;
 		m = holdFor(m, 'beat', beat, at);
 		if (far) m = { ...m, skyMs: t.sky.ms };
-	} else if (m.holdMs <= 0 && m.searchMs <= 0 && !m.squat) {
-		const searching = after?.state === 'heard';
+	} else if (doll) {
+		const [least, most] = sense.dolls!.tuning.ms;
+		m = holdFor(m, 'peek', least + roll() * (most - least), doll.at);
+		const now = { id: doll.id, side: roll() < 0.5 ? (1 as const) : (-1 as const) };
+		m = { ...m, squat: down, dolls: { ...m.dolls!, stared: [...m.dolls!.stared, doll.id], now } };
+	} else if (free && m.searchMs <= 0) {
 		const range = searching ? t.search.searchingMs : t.search.everyMs;
 		m = { ...m, searchMs: range[0] + roll() * (range[1] - range[0]) };
-		const v = now.roam?.velocity;
-		const speed = v ? Math.hypot(v.x, v.z) : 0;
-		const calm = !after || after.state === 'unaware' || (searching && !after.sees);
-		if (sense.legs && grounded && calm && speed <= t.search.slow) {
+		if (strolling) {
 			const look = lookRound(now, sense, t, roll());
 			if (look) m = holdFor(m, look.hold, look.hold === 'peek' ? t.peek.ms : t.prod.ms, look.look);
-			if (look?.hold === 'peek')
-				m = {
-					...m,
-					squat: { state: after?.state ?? 'unaware', at: after?.at ?? null, startled: false }
-				};
+			if (look?.hold === 'peek') m = { ...m, squat: down };
 		}
 	}
 	// Anything but its peek holding it now (a beat, a talk): it was cut short, so it rises quick.
 	if (m.squat && m.hold !== null && m.hold !== 'peek' && !m.squat.startled)
 		m = { ...m, squat: { ...m.squat, startled: true } };
-	const v = now.roam?.velocity;
-	const still = !v || Math.hypot(v.x, v.z) < 1e-6;
-	const pose = posed(m, dtMs, t, still);
+	const pose = posed(m, dtMs, t, settled);
 	// Stood up again: its squat is over.
 	const squat = m.squat && pose.crouch <= 0 && m.hold !== 'peek' ? null : m.squat;
 	return { ...m, seed, was: m.pose, pose, squat };
