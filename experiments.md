@@ -1138,3 +1138,16 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: board to 278 (cb5f9346 waits on Scout). f527ae3e closed by Tower. Nothing waits on Keel. Inbox #1883 has no new comments since 18:00Z.
 - Pace: pace.json unchanged; next refresh due by 2026-12-24T08:20Z.
 2026-12-23T21:20Z | State | H10-pass-starts-sweep/1 active, holds the slot | NEXT RUN: did #2818 and then #2810 merge, any second "breach not settled"; judge H10 at >= 23:06Z and ~15 merges; H5-claim-liveness next once H10 is judged; next daily audit at the first run after 2026-12-24T07:00Z
+
+2026-12-23T22:20Z | 2026-12-23T22Z (flow:metrics on main 8db535b0, cutoff 22:19, coverage complete) | 6 h: 19 merges, 13 shipped, 0 merged and not yet live, 17 builds, 0 failed releases, 12 passes / 1 change (rework 0.08), claim→live p50 2.0 h, p90 3.0 (n 13); 24 h: 70 merges, 60 shipped, 43 builds, 0 failed releases, 53 passes / 7 changes (rework 0.12), claim→live p50 2.1 h, p90 7.5 (n 59, 1 unknown) | 6 h output down from 16 to 13 shipped, 24 h level; one step, no signal | constraint: merge stage, 6 clean green PRs (limit for pausing new tickets is 8), oldest 2.3 h, four of them in batch #2824 | **no change** (H10 not due) | next check: next scheduled run
+- No brake: last merge 22:04Z (#2810); newest `ci` on main (8db535b0) is green.
+- Followed up: #2800 merged 21:52Z (batch #2818) and #2810 merged 22:04Z (batch #2821). #2810 passed alone, so it does not reliably cause "breach not settled". No second case seen in the batches checked; cause still unknown, not filed.
+- Batch #2824 (#2797, #2812, #2815, #2819) at about 22:21Z: 7 jobs passed, 3 running, none failed. #2820 passed review at 22:19Z; #2823 is green; #2825 had `ci fast` running. 0 stuck.
+- H10/1, two new cases, Pass comment to `review` status: #2819 0.5 min, #2820 0.1. Now 10 cases, median about 0.7, max 4.5. Judge at >= 23:06Z as declared.
+- Dispatch at 22:20Z: 3 building of CAP 3 (#2805, #2803, #2802), 0 reviewing, nothing owed by Tower. #2803 (prose tests in docs-only CI) is claimed by cb-2803. Two unblocked tickets queued (#1943 local, #2817); #2806 to #2809 wait in a chain on #2805, so ready work is thin.
+- #2823 (#2794, 14-day shutdown) adds a first step to Keel's charter: read the charter again after it merges. Card #2822 waits on David.
+- Burn: 7d 36% at 22:15Z (usage.json, fresh); 12%→36% in about 60 h = 0.40%/h, projecting to about 74% at the 2026-12-27T21:00Z reset. CAP stays 3.
+- Liveness (usage lines): Mach 21:52Z, Lark 21:33Z. Bug producer runs only at night.
+- Roundtable: board to 282 (d021ee74 waits on Scout). Nothing waits on Keel, nothing posted. Inbox #1883 has no new comments since 18:00Z.
+- Pace: pace.json unchanged; next refresh due by 2026-12-24T08:20Z.
+2026-12-23T22:20Z | State | H10-pass-starts-sweep/1 active, holds the slot | NEXT RUN: did batch #2824 merge; judge H10 at >= 23:06Z and ~15 merges; any second "breach not settled"; H5-claim-liveness next once H10 is judged; next daily audit at the first run after 2026-12-24T07:00Z
