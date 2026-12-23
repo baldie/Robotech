@@ -42,6 +42,11 @@
  * it never does (`Run.exitQuietUntil`): the end of the mash is dropped, and
  * getting out takes a fresh press. However it ends (#2680): a throw, the foe
  * breaking free or going down, or the shove off one that can't be held.
+ *
+ * #2466: in a shared world the first press the server steps has the foe, and
+ * its record says whose hands it is in (`Grappled` `by`). A teammate's press in
+ * front of it is spent: it adds nothing to the ring, takes nothing, and never
+ * gets their pilot out, nor does the end of their mash (the same quiet).
  */
 import { clamp, type Vec3 } from '../math';
 import type { PlayerId } from '../players/id';
@@ -137,7 +142,11 @@ export interface Grip {
 
 /** What has hold of a foe (`Lead.grappled`): in the Battloid's hands, flying, or stunned where it landed. */
 export type Grappled =
-	| { readonly phase: 'held' }
+	| {
+			readonly phase: 'held';
+			/** In whose hands (#2466); absent: a player alone. */
+			readonly by?: PlayerId;
+	  }
 	| {
 			readonly phase: 'flying';
 			readonly from: Vec3;
