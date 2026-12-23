@@ -60,6 +60,8 @@ export const HORIZON_MS = 25000;
 /** The pilot jogs to cover in view and sprints once hidden (onfoot/pilot PILOT), m/s. */
 const JOG = PILOT.jog;
 const SPRINT = PILOT.sprint;
+/** `--pilot-speed`: how much faster than the game's sprint the hidden pilot runs (#2763). 1 is the game. */
+const pilotSpeed = Number(arg('pilot-speed') ?? 1);
 /** An unseen pilot this close (flat m) to the pod lands an ambush. */
 const AMBUSH_RANGE = 20;
 /** Decision points: the first lost step, then each age-bucket edge. */
@@ -231,7 +233,7 @@ function stepPilot(p: Pilot, e: Encounter, v: Variant, t: number, lead: Lead): P
 		route = v.after.route.map((k) => e.pts[k]!);
 		hunting = !!v.after.hunt;
 	}
-	let left = ((diverged ? SPRINT : JOG) * STEP_MS) / 1000;
+	let left = ((diverged ? SPRINT * pilotSpeed : JOG) * STEP_MS) / 1000;
 	while (left > 0) {
 		const goal = route[0] ?? (hunting && route.length === 0 ? at(pod.x, pod.z) : null);
 		if (!goal) break;
@@ -271,6 +273,8 @@ interface Outcome {
 	stuckMs: number;
 	legalSteps: number;
 	gaveUpMs: number;
+	/** The nearest a hunting pilot got to the pod before it was seen, flat m; -1 if it never hunted. */
+	closestM: number;
 }
 
 function rollout(
@@ -293,7 +297,8 @@ function rollout(
 		freeMs: 0,
 		stuckMs: 0,
 		legalSteps: 0,
-		gaveUpMs: -1
+		gaveUpMs: -1,
+		closestM: -1
 	};
 	const trace: Vec3[] = [];
 	const steps = Math.round(ms / STEP_MS);
@@ -321,13 +326,11 @@ function rollout(
 		if (lead.roam?.trial?.gaveUp && out.gaveUpMs < 0) out.gaveUpMs = i * STEP_MS;
 		if (lostOf(lead) !== 0) out.legalSteps++;
 		if (flat(before, lead.position) < 0.3 * (STEP_MS / 1000)) out.stuckMs += STEP_MS;
-		if (
-			!out.reacq &&
-			!out.ambushed &&
-			pilot.hunting &&
-			flat(pilot.pos, lead.position) <= AMBUSH_RANGE
-		)
-			out.ambushed = true;
+		if (!out.reacq && !out.ambushed && pilot.hunting) {
+			const gap = flat(pilot.pos, lead.position);
+			if (out.closestM < 0 || gap < out.closestM) out.closestM = gap;
+			if (gap <= AMBUSH_RANGE) out.ambushed = true;
+		}
 	}
 	return { out, trace };
 }
@@ -522,6 +525,27 @@ export function report(rows: readonly EvalRow[]): string {
 	return lines.join('\n');
 }
 
+/** What became of the runs whose pilot meant to ambush the pod (#2763), after a witnessed entry. */
+export function ambushReport(rows: readonly EvalRow[]): string {
+	const lines = [
+		'| Controller | Tried | Landed | Pod saw the pilot first | Never got near | Closest, median (m) |',
+		'|---|---|---|---|---|---|'
+	];
+	const tries = rows.filter((r) => r.family === 'W' && r.variant.startsWith('ambush'));
+	for (const name of [...new Set(tries.map((r) => r.controller))].sort()) {
+		const all = tries.filter((r) => r.controller === name);
+		const landed = all.filter((r) => r.out.ambushed).length;
+		const seen = all.filter((r) => !r.out.ambushed && r.out.reacq).length;
+		const gaps = all.map((r) => r.out.closestM).filter((m) => m >= 0);
+		gaps.sort((a, b) => a - b);
+		const median = gaps.length ? gaps[gaps.length >> 1]!.toFixed(0) : '-';
+		lines.push(
+			`| ${name} | ${all.length} | ${landed} | ${seen} | ${all.length - landed - seen} | ${median} |`
+		);
+	}
+	return lines.join('\n');
+}
+
 // ---- CLI ------------------------------------------------------------------
 
 function seedsOf(spec: string): number[] {
@@ -588,7 +612,8 @@ async function main() {
 		const path = arg('in');
 		if (!path) throw new Error('--in required');
 		const rows = readFileSync(path, 'utf8').split('\n').filter(Boolean);
-		process.stdout.write(report(rows.map((r) => JSON.parse(r) as EvalRow)) + '\n');
+		const parsed = rows.map((r) => JSON.parse(r) as EvalRow);
+		process.stdout.write(`${report(parsed)}\n\n${ambushReport(parsed)}\n`);
 		return;
 	}
 	if (mode !== 'collect' && mode !== 'eval')
@@ -603,7 +628,8 @@ async function main() {
 	const seeds = seedsOf(arg('seeds') ?? '1-4');
 	const out = arg('out');
 	if (!out) throw new Error('--out required');
-	const extra: string[] = [];
+	if (!(pilotSpeed > 0)) throw new Error('--pilot-speed must be above 0');
+	const extra: string[] = ['--pilot-speed', String(pilotSpeed)];
 	for (let i = 0; i < process.argv.length; i++)
 		if (process.argv[i] === '--policy') extra.push('--policy', process.argv[i + 1]!);
 	const start = Date.now();
