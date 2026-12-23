@@ -103,7 +103,9 @@ export function stepFuses<D extends Fused, M extends Fused>(
 	drive: D | null | undefined,
 	cars: readonly M[] | undefined,
 	clock: number,
-	ms: number = CAR_FUSE.ms
+	ms: number = CAR_FUSE.ms,
+	/** The moved cars left alone (#2429): a shared world's, each burning in its driver's own step. */
+	skip: (car: M) => boolean = () => false
 ): {
 	drive: D | null | undefined;
 	cars: readonly M[] | undefined;
@@ -120,7 +122,7 @@ export function stepFuses<D extends Fused, M extends Fused>(
 	};
 	const nextDrive = drive && due(drive, clock) ? one(drive) : drive;
 	// The driven car's own old record, if the list still holds one, is the drive's to step.
-	const mine = (c: M) => c.id !== drive?.id && due(c, clock);
+	const mine = (c: M) => c.id !== drive?.id && due(c, clock) && !skip(c);
 	let nextCars = cars;
 	if (cars?.some(mine)) nextCars = cars.map((c) => (mine(c) ? one(c) : c));
 	return { drive: nextDrive, cars: nextCars, lit, blew };

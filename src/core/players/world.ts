@@ -14,12 +14,17 @@
 import type { DeathState } from '../death/death';
 import type { Drive, MovedCar } from '../drive/drive';
 import { parkCar, withMoved } from '../drive/left';
+import { cardHolds } from '../biomeCard/card';
+import { windowCutOn } from '../guardian/windowCut';
 import { carriedHere } from '../hand/hand';
 import type { Vec3 } from '../math';
 import { applyAct, type RunAct } from '../net/acts';
 import {
 	letGo,
+	spendProtoculture,
+	stepPlayer,
 	stepRun,
+	type RamState,
 	type Others,
 	type Run,
 	type RunInput,
@@ -52,7 +57,7 @@ export const OWNER = {
 	mission: 'world',
 	missionBefore: 'world',
 	intruderHealth: 'world',
-	ram: 'world',
+	ram: 'split',
 	lead: 'world',
 	foeSerial: 'world',
 	waves: 'world',
@@ -127,6 +132,8 @@ export interface Player extends Owned<'player'> {
 	readonly spares: number | null;
 	/** The hand slot (#918), for what the world has one of: null, or which. The kit is `repair`'s. */
 	readonly carries: 'tape' | 'beacon' | null;
+	/** Their craft's side of a bounce off the space intruder (#903); absent until it first steps. */
+	readonly bounce?: Pick<RamState, 'lastAt' | 'craftDrift'>;
 }
 
 /** One Veritech, flown, parked or waiting. */
@@ -150,6 +157,8 @@ export interface World extends Owned<'world'> {
 	readonly cars?: Run['cars'];
 	readonly cassette?: Run['cassette'];
 	readonly beacon?: Run['beacon'];
+	/** The space intruder's side of its bounces (#903), off whoever hit it. */
+	readonly knock?: Pick<RamState, 'foeDrift' | 'foeOffset'>;
 	/** Where the last machine was lost. */
 	readonly wreck: Hangar['wreck'];
 	readonly players: Readonly<Record<PlayerId, Player>>;
@@ -192,36 +201,48 @@ function part<T>(from: object, keys: readonly string[]): T {
 	return out as T;
 }
 
-/** The car `d` as everybody else meets it (#2427): where its driver has it, and who that is. */
-function drivenCar(d: Drive, id: PlayerId, passenger: boolean): MovedCar {
+/**
+ * The car `d` as everybody else meets it (#2427): where `id` has it, that it
+ * is theirs, and the seat nobody is in. So a car with only a passenger in it
+ * (#2429) is spared as a driven one is, its fuse left to their own step, and
+ * its wheel is there to be taken.
+ */
+function heldCar(d: Drive, id: PlayerId, seatFree: Drive['seat'] | null): MovedCar {
 	return {
 		...parkCar(d),
 		drivenBy: id,
-		...(passenger ? {} : { seatFree: 'passenger' as const }),
+		...(seatFree ? { seatFree } : {}),
 		speed: Math.hypot(d.vx, d.vz)
 	};
 }
 
+/** Whether somebody but `id` is in car `car`, in `seat`. */
+const taken = (world: Pick<World, 'players'>, id: PlayerId, car: number, seat: Drive['seat']) =>
+	Object.entries(world.players).some(
+		([other, p]) => other !== id && p.drive?.id === car && p.drive.seat === seat
+	);
+
 /** The car in `d` that is this pilot's to place: the one they drive, or sit in with nobody at the wheel. */
-const theirCar = (d: Drive | null | undefined): Drive | null =>
-	d && d.drivenBy === undefined ? d : null;
+function theirCar(
+	world: Pick<World, 'players'>,
+	id: PlayerId,
+	d: Drive | null | undefined
+): Drive | null {
+	if (!d || d.drivenBy !== undefined) return null;
+	return d.seat === 'passenger' && taken(world, id, d.id, 'driver') ? null : d;
+}
 
 /** The world's cars after `id`'s run: theirs as they have it, in place of any older record. */
 function carsAfter(world: World, id: PlayerId, run: Run): Run['cars'] {
-	const mine = theirCar(run.drive);
+	const mine = theirCar(world, id, run.drive);
 	if (!mine) return run.cars;
-	const passenger = Object.entries(world.players).some(
-		([other, p]) => other !== id && p.drive?.id === mine.id && p.drive.seat === 'passenger'
-	);
-	return withMoved(
-		run.cars,
-		mine.seat === 'driver' ? drivenCar(mine, id, passenger) : parkCar(mine)
-	);
+	const other = mine.seat === 'driver' ? 'passenger' : 'driver';
+	return withMoved(run.cars, heldCar(mine, id, taken(world, id, mine.id, other) ? null : other));
 }
 
 /** The world's cars as `id` meets them: the one that is theirs to place is their `drive`, and only that. */
-function carsFor(world: World, player: Player): Run['cars'] {
-	const mine = theirCar(player.drive);
+function carsFor(world: World, id: PlayerId): Run['cars'] {
+	const mine = theirCar(world, id, world.players[id]?.drive);
 	if (!mine || !world.cars) return world.cars;
 	const rest = world.cars.filter((c) => c.id !== mine.id);
 	return rest.length ? rest : undefined;
@@ -258,7 +279,8 @@ function playerOf(run: Run): Player {
 		...part<Owned<'player'>>(run, PLAYER_FIELDS),
 		mia: run.death.mia,
 		spares: run.hangar ? run.hangar.spares : null,
-		carries: carriesOf(run)
+		carries: carriesOf(run),
+		...(run.ram ? { bounce: { lastAt: run.ram.lastAt, craftDrift: run.ram.craftDrift } } : {})
 	};
 }
 
@@ -285,6 +307,7 @@ function sharedAfter(world: Pick<World, 'players'>, id: PlayerId, run: Run) {
 		...(cars ? { cars } : {}),
 		...(run.cassette === undefined ? {} : { cassette: kept(run.cassette) }),
 		...(run.beacon === undefined ? {} : { beacon: kept(run.beacon) }),
+		...(run.ram ? { knock: { foeDrift: run.ram.foeDrift, foeOffset: run.ram.foeOffset } } : {}),
 		wreck: run.hangar?.wreck ?? null
 	};
 }
@@ -302,10 +325,10 @@ export function createWorld(run: Run, id: PlayerId = SOLO): World {
 export function joinWorld(world: World, id: PlayerId, run: Run): World {
 	const serial = world.machineSerial + 1;
 	const player = playerOf(run);
-	const taken = Object.values(world.players).some((p) => p.carries === player.carries);
+	const held = Object.values(world.players).some((p) => p.carries === player.carries);
 	return {
 		...world,
-		players: { ...world.players, [id]: taken ? { ...player, carries: null } : player },
+		players: { ...world.players, [id]: held ? { ...player, carries: null } : player },
 		machines: { ...world.machines, [serial]: machineFrom(run, serial, id) },
 		machineSerial: serial
 	};
@@ -316,13 +339,23 @@ function othersOf(world: World, id: PlayerId): Others | undefined {
 	const onFoot: Vec3[] = [];
 	const racks: number[] = [];
 	let any = false;
+	let up = false;
 	for (const [other, p] of Object.entries(world.players)) {
 		if (other === id) continue;
 		any = true;
+		if (!p.mia) up = true;
 		if (p.foot && !p.drive && !p.tramRide) onFoot.push(p.foot.position);
 		if (p.repair?.toolkit && p.repair.rack != null) racks.push(p.repair.rack);
 	}
-	return any ? { onFoot, racks } : undefined;
+	return any ? { onFoot, racks, ...(up ? { up } : {}) } : undefined;
+}
+
+const STILL: Vec3 = { x: 0, y: 0, z: 0 };
+
+/** The bounces off the space intruder as `id` has them: their own drift, and how far it is knocked. */
+function ramFor(world: World, { bounce }: Player): RamState | undefined {
+	if (!world.knock) return undefined;
+	return { ...(bounce ?? { lastAt: null, craftDrift: STILL }), ...world.knock };
 }
 
 /** The world as `id` finds it: what their step runs on, and their page draws. */
@@ -330,14 +363,16 @@ export function seatOf(world: World, id: PlayerId): Run {
 	const player = world.players[id];
 	if (!player) throw new Error(`world: no player ${id}`);
 	const m = machineOf(world, id);
-	const cars = carsFor(world, player);
+	const cars = carsFor(world, id);
 	const others = othersOf(world, id);
+	const ram = ramFor(world, player);
 	const spare = m.bay !== null || m.deck !== undefined;
 	return {
 		...part<Owned<'world'>>(world, WORLD_FIELDS),
 		...part<Owned<'player'>>(player, PLAYER_FIELDS),
 		...part<Owned<'machine'>>(m, MACHINE_FIELDS),
 		...(cars ? { cars } : {}),
+		...(ram ? { ram } : {}),
 		...(world.cassette === undefined
 			? {}
 			: { cassette: carriedFor(world, id, 'tape', world.cassette) }),
@@ -382,7 +417,11 @@ export function withSeat(world: World, id: PlayerId, run: Run): World {
 	};
 }
 
-/** One step for `id`, the world after it, and what happened (`stepEvents`). `stepWorld`, all of them on one tick, is item 7. */
+/**
+ * One step for `id`, the world with it, and what happened (`stepEvents`). A
+ * whole tick for a world of one; with more in it, the others stand still:
+ * `stepWorld` steps everybody.
+ */
 export function stepSeat(
 	world: World,
 	id: PlayerId,
@@ -391,7 +430,100 @@ export function stepSeat(
 ): { readonly world: World; readonly step: RunStep; readonly events: readonly WorldEvent[] } {
 	const was = seatOf(world, id);
 	const step = stepRun(was, input, rules);
-	return { world: withSeat(world, id, step.run), step, events: stepEvents(id, was, step, rules) };
+	return {
+		world: handsAfter(world, withSeat(world, id, step.run), id, rules),
+		step,
+		events: stepEvents(id, was, step, rules)
+	};
+}
+
+/**
+ * The disc in somebody else's hand when `id`'s step left no boombox to play it
+ * in (#2429; core/run `buildingFell`): it is out of that hand, and the tick
+ * carrying it gave goes with it, as when they bring the last one down.
+ */
+function handsAfter(before: World, after: World, id: PlayerId, rules: RunRules): World {
+	if (before.cassette?.phase !== 'carried' || after.cassette?.phase !== 'silent') return after;
+	const holder = Object.keys(after.players).find(
+		(other) => other !== id && after.players[other]!.carries === 'tape'
+	);
+	if (holder === undefined) return after;
+	return withSeat(after, holder, spendProtoculture(seatOf(after, holder), rules));
+}
+
+/** One tick of a world: the world after it, each player's own step, and everything that happened, as one list. */
+export interface WorldStep {
+	readonly world: World;
+	readonly steps: Readonly<Record<PlayerId, RunStep>>;
+	readonly events: readonly WorldEvent[];
+}
+
+/** A player nothing came from this tick: hands off, no presses. */
+const HANDS_OFF: RunInput = {
+	launch: () => false,
+	intent: () => ({ pitch: 0, yaw: 0, roll: 0, throttle: 0.5, boost: false })
+};
+
+/**
+ * Who goes when in a tick. The first moves the world, so it is somebody whose
+ * own step is running: never one under the biome card, missing in action or in
+ * the punch-in cut while another plays. A passenger goes after their driver.
+ * Else in the order they joined.
+ */
+function turnsOf(world: World): PlayerId[] {
+	const rank = (id: PlayerId): number => {
+		const p = world.players[id]!;
+		if (p.card && cardHolds(p.card)) return 3;
+		if (p.mia || windowCutOn(p.windowCut, world.clock)) return 2;
+		return p.drive?.seat === 'passenger' ? 1 : 0;
+	};
+	const ranked = Object.keys(world.players).map((id) => ({ id, rank: rank(id) }));
+	return ranked.sort((a, b) => a.rank - b.rank).map((r) => r.id);
+}
+
+/**
+ * One tick for everybody in `world` (#2429; multiplayer spec section 4.2): the
+ * world once, and each player's own part once, on their own input. The first
+ * in `turnsOf` steps whole, the world with them, and is whom the foes hunt
+ * (every player is, from phase 5); then each of the rest steps their own part
+ * (core/run `stepPlayer`) on the world as the ones before left it. A player
+ * alone steps as they always did.
+ *
+ * `events` is the tick's one list; a page hears its own in it (`heardBy`).
+ */
+export function stepWorld(
+	world: World,
+	inputs: Readonly<Record<PlayerId, RunInput>>,
+	rules: RunRules
+): WorldStep {
+	const { clock, tramHolds, mission } = world;
+	const steps: Record<PlayerId, RunStep> = {};
+	const events: WorldEvent[] = [];
+	const [first, ...rest] = turnsOf(world);
+	if (first === undefined) return { world, steps, events };
+	const led = stepSeat(world, first, inputs[first] ?? HANDS_OFF, rules);
+	steps[first] = led.step;
+	events.push(...led.events);
+	let next = led.world;
+	for (const id of rest) {
+		// The tick has gone by for the world, not yet for them: their clock and trains start it.
+		const was = at(seatOf(next, id), clock, tramHolds);
+		const step = stepPlayer(was, inputs[id] ?? HANDS_OFF, rules, next.tramHolds);
+		steps[id] = step;
+		const after = withSeat(next, id, at(step.run, next.clock, next.tramHolds));
+		// What the mission did this tick is told each of them too (the doors shutting behind them).
+		const others = { ...was.others!, worldMoved: { holds: next.tramHolds } };
+		events.push(...stepEvents(id, { ...was, mission, others }, step, rules));
+		next = handsAfter(next, after, id, rules);
+	}
+	return { world: next, steps, events };
+}
+
+/** `run` with the world's clock and its trains' holds as given. */
+function at(run: Run, clock: number, holds: Run['tramHolds']): Run {
+	const out: { -readonly [K in keyof Run]: Run[K] } = { ...run, clock };
+	delete out.tramHolds;
+	return holds ? { ...out, tramHolds: holds } : out;
 }
 
 /**

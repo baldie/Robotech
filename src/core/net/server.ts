@@ -6,10 +6,10 @@
  *
  * Slice 1 runs it on the page's thread (core/net/transport `createLoopback`).
  */
-import { actSeat, createWorld, seatOf, SOLO, stepSeat, type World } from '../players/world';
+import { actSeat, createWorld, seatOf, SOLO, stepWorld, type World } from '../players/world';
 import type { Run, RunRules } from '../run';
 import { startRun } from './start';
-import { createLatch, handsOnly, latch, replayInput } from './input';
+import { createLatches, handsOnly, latch, replayInput } from './input';
 import type { buildCityRules } from './cityRules';
 import { buildSpaceRules, type GuardianCode } from './rules';
 import {
@@ -54,7 +54,8 @@ export function createLocalServer(options: ServerOptions = {}): LocalServer {
 	let run: Run | null = null;
 	let rules: RunRules | null = null;
 	let tick = 0;
-	const pending = createLatch();
+	/** Each seat's own (#2429): the pipe says whose a message is, and this pipe has one. */
+	const latches = createLatches();
 	return {
 		receive(message) {
 			switch (message.kind) {
@@ -73,7 +74,7 @@ export function createLocalServer(options: ServerOptions = {}): LocalServer {
 					run = seatOf(world, SOLO);
 					return null;
 				case 'clear':
-					pending.pending.clear();
+					latches.clear(SOLO);
 					return null;
 				case 'act':
 					if (!world || !rules) throw new Error('local server: an act before the run and rules');
@@ -82,14 +83,16 @@ export function createLocalServer(options: ServerOptions = {}): LocalServer {
 					return null;
 				case 'input': {
 					if (!world || !rules) throw new Error('local server: input before the run and rules');
+					const pending = latches.of(SOLO);
 					latch(pending, message.input);
 					// Only what hands make (#1977): a real stick never leaves these ranges.
 					const hands = replayInput(pending, handsOnly(message.input));
-					const out = stepSeat(world, SOLO, hands, rules);
+					const out = stepWorld(world, { [SOLO]: hands }, rules);
 					world = out.world;
-					run = out.step.run;
+					const step = out.steps[SOLO]!;
+					run = step.run;
 					tick++;
-					const { held } = out.step;
+					const { held } = step;
 					return {
 						kind: 'tick',
 						tick: message.input.tick,
@@ -108,7 +111,7 @@ export function createLocalServer(options: ServerOptions = {}): LocalServer {
 			return rules;
 		},
 		get latched() {
-			return PRESSES.filter((p) => pending.pending.has(p));
+			return PRESSES.filter((p) => latches.of(SOLO).pending.has(p));
 		},
 		get tick() {
 			return tick;
