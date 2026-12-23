@@ -4,7 +4,9 @@
  * that does not wait (core/net/predictClient) with the Worker, when it is picked.
  *
  * The loopback is the default until the Worker is measured on a real phone and
- * David says so: the Worker builds a second city beside the page's.
+ * David says so: the Worker stands a second city on the page's plan (#2768,
+ * core/net/worldMessage), its foes still until it has. `npm run perf:pipe`
+ * measures one against the other.
  */
 export type NetPipe = 'loopback' | 'worker';
 
