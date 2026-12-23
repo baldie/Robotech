@@ -43,6 +43,7 @@
  * solid. Engine-free and seeded.
  */
 import { seeded } from '../breach/random';
+import { localeOf } from '../world/locale';
 import { frontOf, withoutDressingOf, type Side } from '../depot/depots';
 import {
 	OPEN_PREFAB_IDS,
@@ -57,7 +58,6 @@ import {
 import type { Placement } from './dressing';
 import { KERB } from './ground';
 import {
-	CITY,
 	claimable,
 	type Building,
 	type CityLayout,
@@ -1190,9 +1190,16 @@ export const TOWERS = {
 	margin: PREFAB.margin
 } as const;
 
-/** How far (x, z) is from the city's centre, as core/city/layout heightAt reads it: 1 where its lift ends. */
-export function fromCentre(x: number, z: number): number {
-	return Math.hypot(x / (CITY.x1 - CITY.x0), (z / (CITY.z1 - CITY.z0)) * 1.4) * 1.6;
+/**
+ * How far (x, z) is from the middle of the city's ground (core/world/locale), as
+ * core/city/layout heightAt reads it in the SDF-1's hold: 1 where its lift ends.
+ * Keep the two alike.
+ */
+export function fromCentre(layout: CityLayout, x: number, z: number): number {
+	const { x0, x1, z0, z1 } = localeOf(layout).ground;
+	const dx = x - (x0 + x1) / 2,
+		dz = z - (z0 + z1) / 2;
+	return Math.hypot(dx / (x1 - x0), (dz / (z1 - z0)) * 1.4) * 1.6;
 }
 
 /** The landmark towers (#1294): standard; `off` the generated towers in their place (`?landmarks=off`, a debug word for before and after). `sim`: their parts are solid. */
@@ -1216,7 +1223,7 @@ export function towerCandidates(layout: CityLayout, t = TOWERS): Map<number, Tow
 		if (!front || front.width < t.street) return;
 		const mx = (b.lot.x0 + b.lot.x1) / 2,
 			mz = (b.lot.z0 + b.lot.z1) / 2;
-		if (fromCentre(mx, mz) > t.downtown) return;
+		if (fromCentre(layout, mx, mz) > t.downtown) return;
 		const tall = Math.max(...b.parts.map((p) => p.y1)) >= t.tall;
 		const fits = fitting(b, front.side, t, TOWER_IDS).filter((k) => tall || k === 'town_hall');
 		if (fits.length) out.set(id, fits);

@@ -16,7 +16,8 @@ import {
 	type SupplyTuning
 } from '../meters/supplies';
 import { point, spread } from './placement';
-import { CITY, type CityLayout, type Rect } from './layout';
+import type { CityLayout, Rect } from './layout';
+import { localeOf } from '../world/locale';
 import { onAnyWay, openRoad, pointAt, wayLength } from './ways';
 import { groundAt, levelsOf } from './levels';
 import { onLegs } from './reach';
@@ -110,6 +111,9 @@ function roadside(layout: CityLayout, t: SupplyTuning): Spot[] {
 			}
 		}
 	}
+	// Short of the promenade at the end of the city's ground, where it has one.
+	const { ground, esplanade } = localeOf(layout);
+	const end = ground.x1 - esplanade;
 	// The avenue's own kerbs (#664), and the hull's bent road's (#672), out of their crossings.
 	for (const w of layout.ways ?? []) {
 		const total = wayLength(w);
@@ -119,7 +123,7 @@ function roadside(layout: CityLayout, t: SupplyTuning): Spot[] {
 				// A hull way's (#672) one kerb is the city's: the other is the hull's face.
 				if (w.city && side !== w.city) continue;
 				const p = pointAt(w, along, side * (w.width / 2 - t.kerb));
-				if (covered(p.x, p.z) || p.x > CITY.x1 - CITY.esplanade) continue;
+				if (covered(p.x, p.z) || p.x > end) continue;
 				out.push({ x: p.x, z: p.z, yaw: p.yaw - Math.PI / 2 });
 			}
 		}

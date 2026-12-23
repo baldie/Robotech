@@ -30,11 +30,10 @@ import {
 	type CarSet,
 	type ItemRef
 } from './kits';
+import { localeOf, SDF1_HOLD } from '../world/locale';
 import { overlapDepth, standingBox } from '../world/placement';
 import { groundTop } from './ground';
 import {
-	CITY,
-	PILASTER,
 	SIDEWALK,
 	type CityLayout,
 	type Prop,
@@ -714,7 +713,7 @@ export function parkedCars(layout: CityLayout): Placement[] {
 	// Nor in the avenue's planted median, nor where a superblock closed a street (#664).
 	// Nor in the long walls' pilasters and dressing (#971 S6: the outer streets
 	// run along the walls, and a car on the far lane stood in them).
-	aprons.push(...WALL_BANDS);
+	aprons.push(...localeOf(layout).wallBands);
 	const kept = out.filter(
 		(c) =>
 			!aprons.some((a) => carOverlaps(c, a)) &&
@@ -766,15 +765,10 @@ function carBox(c: Placement) {
 }
 
 /**
- * The bands along the walls a car keeps out of: the pilasters stand
- * PILASTER.depth out of them, the hold's dressing less (core/city/holdDress).
+ * The hold's bands along its walls, for the SDF-1's own evacuation
+ * (core/city/evacuation). Cars parked in any place keep out of its locale's.
  */
-export const WALL_BANDS: readonly Rect[] = [
-	// The end wall, its dressing and its doors (#863): the window end has no road.
-	{ x0: CITY.x0 - 10, x1: CITY.x0 + PILASTER.depth + 0.5, z0: CITY.z0, z1: CITY.z1 },
-	{ x0: CITY.x0, x1: CITY.x1, z0: CITY.z0 - 10, z1: CITY.z0 + PILASTER.depth + 0.5 },
-	{ x0: CITY.x0, x1: CITY.x1, z0: CITY.z1 - PILASTER.depth - 0.5, z1: CITY.z1 + 10 }
-];
+export const WALL_BANDS: readonly Rect[] = SDF1_HOLD.wallBands;
 
 /**
  * The tunnel's stopped cars (#671): a few left in its lanes in the rush out

@@ -18,7 +18,7 @@ describe('the landmark towers, every seed (#1294)', () => {
 				const b = laid.buildings[id]!;
 				expect(b.prefab?.id).toBe(kind);
 				expect(
-					fromCentre((b.lot.x0 + b.lot.x1) / 2, (b.lot.z0 + b.lot.z1) / 2)
+					fromCentre(city, (b.lot.x0 + b.lot.x1) / 2, (b.lot.z0 + b.lot.z1) / 2)
 				).toBeLessThanOrEqual(TOWERS.downtown);
 				for (const p of b.parts) expect(p.y1).toBeLessThan(MAX_TOP);
 			}
