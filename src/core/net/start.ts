@@ -25,7 +25,7 @@ import { length, sub } from '../math';
 import { lookRotation } from '../mission/sequencer';
 import { liftPose } from '../spacy/pose';
 import { createWallet, UPGRADES, type Levels } from '../economy/economy';
-import { fillGun } from '../meters/meters';
+import { fillGun, type Meters } from '../meters/meters';
 import { createWaves } from '../waves/waves';
 import { hullMax } from '../death/death';
 import { TIERS } from '../combat/damage';
@@ -234,11 +234,27 @@ export interface RunStart {
 	 * first run's.
 	 */
 	readonly draw?: number;
+	/** The ammo carried in from the run before (#2611, `handoffStart`). Absent: the base bars. */
+	readonly meters?: Meters;
+}
+
+/**
+ * The city's start as the space chase hands over (#2611, David on #2607): down
+ * through the breach at the speed the craft crossed it, with the salvos and the
+ * gun's charge it has left. A retry in the city starts at the base bars.
+ */
+export function handoffStart(from: Run): RunStart {
+	return {
+		from: 'arrival',
+		speed: from.craft.speed,
+		stages: [],
+		...(from.meters ? { meters: from.meters } : {})
+	};
 }
 
 /** The run `start` describes, under `rules`: the same build wherever it runs. */
 export function startRun(rules: RunRules, start: RunStart): Run {
-	let run = createRun(rules, start.from, start.speed, start.draw ?? 0);
+	let run = createRun(rules, start.from, start.speed, start.draw ?? 0, start.meters ?? null);
 	for (const stage of start.stages) run = staged(run, rules, stage);
 	return run;
 }
@@ -481,6 +497,22 @@ function spareOnDeck(r: Run, rules: RunRules, aboard: boolean): Run {
 
 const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null;
 const isFinite = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
+const isBar = (x: unknown): boolean =>
+	isRecord(x) &&
+	isFinite(x['level']) &&
+	isFinite(x['max']) &&
+	x['level'] >= 0 &&
+	x['level'] <= x['max'];
+const isFlag = (x: unknown): boolean => x === undefined || typeof x === 'boolean';
+/** The ammo a start may carry in (#2611), checked at the wire. */
+const isMeters = (x: unknown): x is Meters =>
+	isRecord(x) &&
+	isBar(x['missiles']) &&
+	isBar(x['gun']) &&
+	(x['bay'] === 'salvo' || x['bay'] === 'dumbfire') &&
+	(x['gunIdleMs'] === null || isFinite(x['gunIdleMs'])) &&
+	isFlag(x['gunLocked']) &&
+	isFlag(x['gunHeld']);
 const REPAIR: readonly unknown[] = ['craft', 'tape', 'rack', 'stereo'] satisfies RepairPoseKind[];
 const BEACON: readonly unknown[] = [
 	'carry',
@@ -572,6 +604,7 @@ export function isRunStart(x: unknown): x is RunStart {
 		(START_FROM as readonly unknown[]).includes(x['from']) &&
 		isFinite(x['speed']) &&
 		(x['draw'] === undefined || (Number.isInteger(x['draw']) && (x['draw'] as number) >= 0)) &&
+		(x['meters'] === undefined || isMeters(x['meters'])) &&
 		Array.isArray(x['stages']) &&
 		x['stages'].every(isStage)
 	);

@@ -272,7 +272,7 @@ describe('the arrival in the city (#215)', () => {
 	it('hands the loop to the arrival flow, which builds under the black and enters the city', () => {
 		const loop = source.slice(source.indexOf('runRenderLoop'));
 		expect(loop).toContain('arrivalFlow.frame(run, paused)');
-		expect(source).toContain("begin({ from: 'arrival', speed: from.craft.speed, stages: [] })");
+		expect(source).toContain('begin(handoffStart(from))');
 		expect(source).toMatch(/enter\([^)]*\) \{[\s\S]*game\.showSpace\(false\)/);
 	});
 

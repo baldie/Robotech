@@ -735,8 +735,8 @@ export interface RunRules {
 	/** `?usekey=old` (#920, #2430): the Use is held from the press on, and never taps. */
 	readonly useAtOnce?: boolean;
 	/**
-	 * Death and the MIA stamp (#441, standard since #619, `?death=off`; the city
-	 * only): with the shield down the hull takes the hits, on foot one hit
+	 * Death and the MIA stamp (#441, standard since #619, `?death=off`; the city's,
+	 * and the space chase's, #2611): with the shield down the hull takes the hits, on foot one hit
 	 * kills. Absent or null: nothing dies, as before.
 	 */
 	readonly death?: DeathTuning | null;
@@ -1663,12 +1663,16 @@ function overNow(run: Run): RunOver | null {
  * `draw` (#1980) is the run's place in the rules' supply sequence: its raid
  * seed and its supplies are drawn from there on, and the run keeps where it
  * stopped (`Run.draw`) for the run after it. 0, the first run's.
+ *
+ * `carried` (#2611) is the ammo the space chase left, which the city starts
+ * with. Null: the base bars.
  */
 export function createRun(
 	rules: RunRules,
 	from: 'title' | 'deck' | 'arrival' | 'chase',
 	entrySpeed = 0,
-	draw = 0
+	draw = 0,
+	carried: Meters | null = null
 ): Run {
 	// Every prop of the city as a run finds it (#2425).
 	rules.street?.stand(undefined, 0);
@@ -1764,8 +1768,8 @@ export function createRun(
 		foot: null,
 		footBefore: null,
 		death: createDeath(),
-		// Every run starts at the base bars (#442), a retry too (#441).
-		meters: rules.meters ? baseMeters(rules.meters) : null,
+		// Every run starts at the base bars (#442), a retry too (#441); on from the chase, with what it left (#2611).
+		meters: rules.meters ? (carried ?? baseMeters(rules.meters)) : null,
 		// Every run starts at the first wave, a retry too.
 		waves: waving ? createWaves(rules.waves!, raid?.seed ?? 0) : null,
 		...(raid ? { raid } : {}),

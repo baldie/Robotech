@@ -15,7 +15,14 @@ import { struckAt } from '../foes/mien';
 import { clipAim, crosses, GUN, gunReady, stepGun, type Aim, type GunTuning } from './gun';
 import { damageScale, podTicks, refillScale } from '../economy/economy';
 import { DAMAGE, type HitEvent } from '../combat/damage';
-import { fitGun, gunCharged, spendRounds, stepGunCharge, stepGunLock } from '../meters/meters';
+import {
+	fitGun,
+	gunCharged,
+	spendRounds,
+	stepGunCharge,
+	stepGunLock,
+	type GunCue
+} from '../meters/meters';
 import { dot, sub, type Vec3 } from '../math';
 import {
 	type Run,
@@ -55,6 +62,38 @@ export function pickCrossed(run: Run, origin: Vec3, direction: Vec3, t: GunTunin
 	return best;
 }
 
+/** The pod has a round's charge, or no meters count it (#442). */
+const charged = (run: Run, rules: RunRules): boolean =>
+	!run.meters || gunCharged(run.meters, rules.meters ?? undefined);
+
+/**
+ * The pod's charge after a step (#442, #799), in the city and in space (#2611):
+ * it drains by the `fired` rounds that went and refills once they stop. Fully
+ * out it locks until full; a press on the lock is told, where the gun could
+ * otherwise fire (`armed`).
+ */
+function spendCharge(
+	run: Run,
+	trigger: boolean,
+	fired: number,
+	armed: boolean,
+	rules: RunRules
+): { meters: Run['meters']; cue: GunCue } {
+	if (!run.meters || !rules.meters) return { meters: run.meters, cue: null };
+	// The pilot's capacity (#1981): the wallet's ticks on whatever machine this is.
+	const extra = podTicks(run.wallet, rules.economy);
+	const meters = stepGunCharge(
+		spendRounds(fitGun(run.meters, extra), fired, rules.meters),
+		fired > 0,
+		STEP_MS,
+		rules.meters,
+		// Capacity's refill keeps pace with its meter (#1822 review 1): the lock never lengthens.
+		rules.economy ? refillScale(run.wallet, rules.meters.gun.base, rules.economy) : 1,
+		extra
+	);
+	return stepGunLock(meters, trigger, fired, armed, rules.meters, extra);
+}
+
 /**
  * The gun pod in space (#855): the Fighter's line down the nose, nothing to
  * strike but the space intruder, whose health its rounds wear as the
@@ -69,7 +108,9 @@ export function fireInSpace(
 ): RunStep {
 	const { run } = step;
 	if (!run.gun) return step;
-	const ready = spaceGunReady(run, rules);
+	const armed = spaceGunReady(run, rules);
+	// With the meters (#2611) it fires while it has charge, as in the city.
+	const ready = armed && charged(run, rules);
 	// Guardian or Battloid (#905): the walker's line, through the reticle, tilted with the view.
 	const walker = rules.guardian?.space && grounded(run.mode) ? rules.guardian.aim : null;
 	// The SDF-1's hull stops its rounds, and hides the intruder behind it (#971 S2).
@@ -92,10 +133,11 @@ export function fireInSpace(
 	const worn = shot.hits
 		? applyHit(run, { victim: { kind: 'intruder' }, hits: shot.hits, damage: DAMAGE.round }, rules)
 		: null;
+	const { meters, cue } = spendCharge(run, trigger, shot.shots.length, armed, rules);
 	return {
 		...step,
-		run: { ...(worn?.run ?? run), gun: shot.gun },
-		gun: { shots: shot.shots, events: worn?.events ?? [] }
+		run: { ...(worn?.run ?? run), gun: shot.gun, meters },
+		gun: { shots: shot.shots, events: worn?.events ?? [], ...(cue ? { cue } : {}) }
 	};
 }
 
@@ -119,11 +161,10 @@ export function fire(
 	if (rules.guardian?.space) return step;
 	const aim = rules.guardian?.aim;
 	if (!run.gun || !aim || !rules.guardian) return step;
-	// With the meters (#442) it fires while it has charge.
-	const charged = !run.meters || gunCharged(run.meters, rules.meters ?? undefined);
 	const fighterAim = rules.guardian.fighterAim;
-	const ready =
-		gunReady(run.mode, !!fighterAim) && flying(run.mission) && capsOf(run).gun && charged;
+	const armed = gunReady(run.mode, !!fighterAim) && flying(run.mission) && capsOf(run).gun;
+	// With the meters (#442) it fires while it has charge.
+	const ready = armed && charged(run, rules);
 	// The foe its line passes through (#1032), nearest first; else, as before, the
 	// foe nearest the gun's line it can see (#447: a wave has several; #971 S2), which
 	// the round then misses unless the aim help (`?aimhelp=on`) finds it. Without waves, the lead.
@@ -195,34 +236,7 @@ export function fire(
 		events = events.length ? [...events, ...struck.events] : struck.events;
 		if (struck.hull) hull ??= struck.at;
 	}
-	// The charge drains by the rounds that went, and refills once they stop.
-	let meters = run.meters;
-	let cue: 'overheat' | 'dry' | null = null;
-	if (meters && rules.meters) {
-		const fired = shot.shots.length;
-		// The pilot's capacity (#1981): the wallet's ticks on whatever machine this is.
-		const extra = podTicks(run.wallet, rules.economy);
-		meters = stepGunCharge(
-			spendRounds(fitGun(meters, extra), fired, rules.meters),
-			fired > 0,
-			STEP_MS,
-			rules.meters,
-			// Capacity's refill keeps pace with its meter (#1822 review 1): the lock never lengthens.
-			rules.economy ? refillScale(run.wallet, rules.meters.gun.base, rules.economy) : 1,
-			extra
-		);
-		// Fully out it locks until full (#799); a press on the lock is told.
-		const locked = stepGunLock(
-			meters,
-			trigger,
-			fired,
-			gunReady(run.mode, !!fighterAim) && flying(run.mission) && capsOf(run).gun,
-			rules.meters,
-			extra
-		);
-		meters = locked.meters;
-		cue = locked.cue;
-	}
+	const { meters, cue } = spendCharge(run, trigger, shot.shots.length, armed, rules);
 	return {
 		...step,
 		run: { ...hitRun, gun: shot.gun, meters },
