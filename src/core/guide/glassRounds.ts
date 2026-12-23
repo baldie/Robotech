@@ -42,6 +42,8 @@ export interface RoundEnd {
 	readonly hit?: string;
 	/** The broken panes it flew in through, in order. Absent: none. */
 	readonly through?: readonly string[];
+	/** The one of `bodies` it stopped on (#2742). Absent: none. */
+	readonly body?: Box;
 }
 
 /** How near a pane's glass (m) a round's stop must be to have struck it: a box's face is the wall's plane. */
@@ -125,7 +127,8 @@ export function roundEnd(
 				? ray(o, origin, limit, use, { bodies, ...(skip ? { skip } : {}) })
 				: null;
 		if (got) {
-			// A body, a car, a deck, the hull: it stops there.
+			if (got.body) return { ...done(got.point), body: got.body };
+			// A car, a deck, the hull: it stops there.
 			if (!windows || !got.entry || got.entry.building === undefined) return done(got.point);
 			const pane = paneAt(windows.panes, got.point, dir);
 			if (!pane) return done(got.point);
