@@ -27,6 +27,16 @@
 					}
 				]
 			}
+		],
+		"SessionEnd": [
+			{
+				"hooks": [
+					{
+						"type": "command",
+						"command": "node --no-warnings \"$CLAUDE_PROJECT_DIR/tools/autonomy/usage-hook.ts\""
+					}
+				]
+			}
 		]
 	}
 }
