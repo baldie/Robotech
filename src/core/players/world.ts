@@ -21,6 +21,7 @@ import { carriedHere } from '../hand/hand';
 import type { Vec3 } from '../math';
 import { applyAct, type RunAct } from '../net/acts';
 import {
+	gripLoosed,
 	handsEmptied,
 	letGo,
 	noPresses,
@@ -523,7 +524,8 @@ function turnsOf(world: World): PlayerId[] {
  * `events` is the tick's one list; a page hears its own in it (`heardBy`).
  *
  * `still` are in the world and do not step (#2434): a held seat's player, and
- * one whose page has yet to send a record. They stop nobody else.
+ * one whose page has yet to send a record. They stop nobody else, and a foe in
+ * a held player's grip is let go: nothing would ever end it (#2466).
  */
 export function stepWorld(
 	world: World,
@@ -531,6 +533,9 @@ export function stepWorld(
 	rules: RunRules,
 	still: ReadonlySet<PlayerId> = NOBODY
 ): WorldStep {
+	for (const id of still)
+		if (world.players[id] && machineOf(world, id).mode?.grip)
+			world = withSeat(world, id, gripLoosed(seatOf(world, id)));
 	const { clock, tramHolds, mission } = world;
 	const steps: Record<PlayerId, RunStep> = {};
 	const events: WorldEvent[] = [];
