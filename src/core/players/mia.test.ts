@@ -487,6 +487,13 @@ describe('bought gear goes with a death, and dying loads nothing (#1688)', () =>
 			expect(after.hand!.dropped).toEqual([]);
 			expect(after.players['ada']!.wallet!.beacon).toBeUndefined();
 			expect(go(holding(phase, false)).beacon!.phase).toBe('dropped');
+			// Its shop has fallen: there is no shelf to go to, and the store may sell another (#2727).
+			const world = holding(phase, true);
+			const hand = { ...world.hand!, homesDown: [rules.beacon!.site.building] };
+			const gone = go({ ...world, hand });
+			expect(gone.beacon!.phase).toBe('spent');
+			expect(gone.hand!.dropped).toEqual([]);
+			expect(gone.players['ada']!.wallet!.beacon).toBeUndefined();
 		}
 	});
 
