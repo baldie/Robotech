@@ -24,7 +24,7 @@
 // (core/city/blackout). The pop is an event for main.ts's sparks and the ear;
 // a lamp out is -1 in the same per-instance char: no mesh, no draw call.
 //
-// Signals still running (#2406, Experimental): a traffic signal's lens shows
+// Signals still running (#2406, `?signals=off`): a traffic signal's lens shows
 // its aspect (core/city/signals) by the steps' clock, blinking amber once it
 // is down and dark once its block's power is cut: below -1 in the same char.
 import type { Scene } from '@babylonjs/core/scene';
@@ -102,7 +102,7 @@ export function createBreakablesKit(
 		signals = false
 	}: {
 		lowPower: boolean;
-		/** Signals still running (#2406, the Options toggle): the signals' lenses cycle. */
+		/** Signals still running (#2406): the signals' lenses cycle. */
 		signals?: boolean;
 		/** Burning trees (#480): their smoke, or null with `?treefire=off`. */
 		fire?: TreeFireView | null;

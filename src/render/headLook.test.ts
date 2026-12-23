@@ -66,8 +66,8 @@ describe('the point it looks at (#2603)', () => {
 	});
 });
 
-it('is off unless asked for', () => {
-	expect(pickHeadLook('')).toBe(false);
+it('is on unless `=off` asks it away (#2669)', () => {
+	expect(pickHeadLook('')).toBe(true);
 	expect(pickHeadLook('?headlook=off')).toBe(false);
 	expect(pickHeadLook('?headlook=on')).toBe(true);
 });

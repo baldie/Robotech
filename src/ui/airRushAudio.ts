@@ -7,7 +7,7 @@
  * mute, the hidden tab and MIA's hush cover it, and muffled indoors with the
  * world outside.
  *
- * Taste call (audio): the level and the pitch are guesses, not yet heard by David.
+ * Kept by David on 2026-12-22 (#2669, Taste.md).
  */
 import { seeded } from '../core/breach/random';
 import type { EngineAudio } from './engineAudio';
