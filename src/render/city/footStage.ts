@@ -271,7 +271,7 @@ export function createFootStage(
 	}: FootStageOptions = {}
 ): FootStage {
 	// Made with the stage, so the model is in by the time the pilot gets out (#421).
-	// The scene's own look: City outlines off (#2445) leaves every figure its line, as the foes keep theirs.
+	// The scene's own look: `?cityink=off` (debug, #2769) leaves every figure its line, as the foes keep theirs.
 	let pilotView: PilotView | null = createPilotView(scene, cityLookOf(scene), pilotModel, {
 		shadow: pilotShadow,
 		livery

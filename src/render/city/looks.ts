@@ -43,7 +43,7 @@ export interface CityLook {
 	readonly inkDepth?: true;
 	/** Glints on glass and car roofs (#2415, sheen.ts): false when the player turned them off (#2445). Absent: drawn. */
 	readonly glints?: false;
-	/** City lights (#2443, cityLights.ts): warm windows, street lamps and roof lights. Absent: turned off (#2445). */
+	/** City lights (#2443, cityLights.ts): warm windows, street lamps and roof lights. Absent: `?citylights=off` (debug, #2769). */
 	readonly lights?: CityLights;
 	/** Rough and smooth patches on the street's asphalt and concrete (#2444, roughness.ts). Absent: flat, turned off (#2445). */
 	readonly rough?: CityRough;
