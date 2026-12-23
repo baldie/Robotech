@@ -29,7 +29,7 @@
 | Trend p95 of about 5.9 s at `a6a398b4` and `c7c9866e` is City air's default (#2497) | 0 | closed: slow runner group, same level on 2026-12-21; the +1 draw is City air's pass | E16 |
 | `InstanceSet.updateFixed` builds every city placement's matrix before the reach test, a 13-16 ms burst (cloud CPU) on 1 desktop frame in 5 in flight → distance first | 1 | kept (PR #2657, #2655): burst median `-42%` / `-51%` | E17 |
 | Trend draws `288→297` at `7d9ef959` is a culling leak | 0 | closed: #2625's longer light casts more, plus lamp pools; mean +5 | E17 |
-| Hangar deck texture (#2419) painted per texel in the frame its doors first part → tabulated noise and scuffs, painted a few rows a frame | 1 | kept once PR #2702 merges (#2698): cloud freeze `2458 -> 32 ms` phone, `7649 -> 40 ms` desktop | E18 |
+| Hangar deck texture (#2419) painted per texel in the frame its doors first part → tabulated noise and scuffs, painted a few rows a frame | 1 | kept (PR #2702, #2698): cloud freeze `2458 -> 32 ms` phone, `7649 -> 40 ms` desktop | E18 |
 | David's phone hitches at a form change (#2670) are shader compile, then the craft's merged copies baked together 10 frames after the pose settles | 0 | open, reproduced (#2703) | E18 |
 | A building's inside built in one frame (`createInteriorView`) hitches a low flight | 0 | open, reproduced (#2704) | E18 |
 | Trend draws `297 -> 313` at `103f9b55` is a culling leak | 0 | closed: head look on by default (#2669) keeps the head out of the merged craft, `+13.5` draws a frame, also in Fighter; lead open | E18 |
@@ -461,3 +461,8 @@
 - Reviewed through `c3314df3`. **Draws `297 -> 313`, active meshes `178 -> 183`** at `103f9b55`: #2679 made head look standard. Same route, equal triangles, mean draws `279.6 -> 293.1`; `?headlook=off` gives `279.6` back, `?airrush=off` does not. The added passes: sun shadow map +6, water refraction +2.5, camera the rest. Reference draws moved to 313.
 - **Lead, small:** the head is split off in Fighter too, where it does not turn. Same family as E7 (#2311).
 - **The trend cannot see one-frame freezes:** route v1 passes a hangar, and its slowest frame was `6.7` and `9.5 s` of CPU on two builds while p95 did not move. Consider recording the worst frame.
+
+### E18 update — kept, merged
+
+- PR #2702 merged as `ae140395` (2026-12-23T10:00:35Z); every `ci` and `visual` check green with no baseline change.
+- **Still open:** the gain on David's PC and phone, unmeasured; the hall floor painted in one frame.
