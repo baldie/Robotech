@@ -16,6 +16,7 @@ import type { RunRules } from '../run';
 import type { RulesData } from './rules';
 import type { RunAct } from './acts';
 import type { RunStart } from './start';
+import type { View } from './view';
 
 /**
  * The protocol's version: bumped when a message changes shape. 2 (#2430): a
@@ -99,12 +100,18 @@ export type ClientMessage =
 	 */
 	| { readonly kind: 'act'; readonly act: RunAct };
 
-/** Server to client, on the wire: the step's snapshot (`step.run`) and what happened, one list (core/players/events). */
-export type ServerMessage = {
+/** Server to client, on the wire: the player's view after the step (`step.run`, core/net/view) and what happened, one list (core/players/events). */
+export type ServerMessage = TickMessage | ViewMessage;
+export interface TickMessage {
 	readonly kind: 'tick';
 	readonly tick: number;
 	readonly step: Told;
-};
+}
+/** The view after a `start` or an `act` (#2431): no tick went by. */
+export interface ViewMessage {
+	readonly kind: 'view';
+	readonly view: View;
+}
 
 /**
  * Same thread only, never on the wire: main.ts swapped the rules (the

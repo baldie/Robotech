@@ -12,11 +12,13 @@ import {
 	stepLock,
 	stepMissiles,
 	type Burst,
+	type Missile,
 	type MissileState,
 	type MissileWorld
 } from './missile';
 
 const STEP = 1000 / 60;
+const xy = ({ position }: Missile): [number, number] => [position.x, position.y];
 /** Level, nose down +z, at cruise. */
 const craft: FlightState = {
 	position: { x: 0, y: 0, z: 0 },
@@ -99,7 +101,9 @@ describe('the salvo (#221)', () => {
 		// The pods are empty: a press now does nothing.
 		expect(stepMissiles(state, true, true, craft, ahead(), STEP).salvo).toBe(false);
 		// Each from under a wing, left and right in turn.
-		const xs = state.slots.filter((m) => m.gen > 0).map((m) => Math.sign(m.position.x));
+		const xs = state.slots
+			.filter((m) => m.gen > 0)
+			.map((m) => Math.sign((m as Missile).position.x));
 		expect(xs).toContain(-1);
 		expect(xs).toContain(1);
 	});
@@ -171,7 +175,7 @@ describe('the salvo (#221)', () => {
 			stepMissiles(state, false, true, craft, { occluders: null, target: null }, STEP);
 			// Copied on write (#1980): the slot's missile is a new one each step.
 			const m = state.slots[0]!;
-			off = Math.max(off, Math.hypot(m.position.x, m.position.y));
+			off = Math.max(off, Math.hypot(...xy(m as Missile)));
 		}
 		expect(off).toBeGreaterThan(10);
 	});

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { Vector3 } from '@babylonjs/core/Maths/math';
+import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Scene } from '@babylonjs/core/scene';
 import { placeSupplies } from '../../core/city/supplies';
 import { cityLayout } from '../../core/city/layout';
@@ -34,6 +35,22 @@ describe('the supplies, drawn (#443)', () => {
 		expect(view.stats().triangles).toBeLessThan(all);
 		view.frame(null, eye);
 		expect(view.stats().drawCalls).toBe(0);
+	});
+
+	it('lays them out once, however often a copy of the same list comes (#2431)', () => {
+		const scene = new Scene(new NullEngine());
+		const view = createSupplyView(scene, CITY_LOOK, false);
+		const list = placeSupplies(cityLayout(1234), () => false, 1);
+		view.frame(list, eye);
+		let laid = 0;
+		for (const m of scene.meshes as Mesh[]) {
+			const set = m.thinInstanceBufferUpdated.bind(m);
+			m.thinInstanceBufferUpdated = (...args) => (laid++, set(...args));
+		}
+		view.frame(structuredClone(list), eye);
+		expect(laid).toBe(0);
+		view.frame(structuredClone(list.slice(1)), eye);
+		expect(laid).toBeGreaterThan(0);
 	});
 
 	it("draws both missile crates from David's models (#539)", () => {

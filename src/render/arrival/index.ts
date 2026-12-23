@@ -69,6 +69,13 @@ export interface ArrivalCity {
 	readonly airRush: AirRushView | null;
 }
 
+/**
+ * One hole, by where it is (#2431): never by the object, as a view copied over
+ * a pipe is new objects every snapshot and the same holes. Two never share a spot.
+ */
+const samePlace = (a: CeilingBreach, b: CeilingBreach) =>
+	a.hole.x === b.hole.x && a.hole.y === b.hole.y && a.hole.z === b.hole.z;
+
 /** The hold's wall cut out in `breach`'s opening (#1398): the mouth of the box behind it. */
 export function breachCut(breach: CeilingBreach, framed: boolean): BreachCut {
 	const d = diorama(breach, framed);
@@ -300,7 +307,7 @@ export function loadArrivalCity(
 		},
 		holes(list, open, dtMs) {
 			// A hole the run no longer has (a replay) goes; a new one is torn.
-			const keep = raidHoles.filter((r, i) => list[i] === r.breach);
+			const keep = raidHoles.filter((r, i) => !!list[i] && samePlace(list[i], r.breach));
 			for (const r of raidHoles) if (!keep.includes(r)) r.dispose();
 			const changed = keep.length !== raidHoles.length || keep.length !== list.length;
 			raidHoles = keep;

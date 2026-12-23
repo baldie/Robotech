@@ -321,7 +321,7 @@ import {
 	type Lens,
 	type Sight
 } from './core/gun/aim';
-import { leadAlive, type Lead } from './core/guide/lead';
+import { leadAlive, tellOf, type Lead } from './core/guide/lead';
 import { pickStrafe } from './core/input/strafe';
 import { pickFighterKeys } from './core/input/fighterKeys';
 import { pickTiltAll } from './core/input/touch';
@@ -514,6 +514,7 @@ import { pickRauRig } from './core/foes/rauRig';
 import {
 	buildSpaceRules,
 	cityRulesData,
+	createLocalServer,
 	createLoopback,
 	createNetClient,
 	shotCarSide,
@@ -523,6 +524,7 @@ import {
 	shotWrecks,
 	spaceRulesData,
 	type RunAct,
+	type View,
 	type RunStart,
 	handoffStart,
 	type StartStage
@@ -1297,6 +1299,8 @@ function cityRules(city: CityBiome, arrival: boolean): RunRules {
 const aiEdit = aiEditEnabled(search);
 // The Regult on trial (#2100): the menu's pick, null for the rules or a table that would not load.
 const regultAsked = pickGeneration(search);
+/** The editor's page, which reads the foes' minds: the server sends them to it whole (#2431, core/net/view). */
+const aiEditorOn = aiEdit || regultAsked !== 'rules';
 let regultTrial = await loadGeneration(regultAsked);
 // The city intruder at large (#411): its table, the editor's edits with it on.
 let liveCityBehaviour = pickCityBehaviour(search, browserStore());
@@ -1472,7 +1476,7 @@ const arrivalFlow = createArrivalFlow({
 		city: arrival.loadArrivalCity(game.scene, search, cityOptions),
 		guardian
 	}),
-	enter(built, from) {
+	enter(built, from: View) {
 		arrivalCity = built.city;
 		watchProtoculture(built.city.city.foot?.protoculture ?? null);
 		game.showSpace(false);
@@ -1509,7 +1513,7 @@ const arrivalFlow = createArrivalFlow({
 		game.showSpace(true);
 	},
 	// The city could not come (#904): core drops the arrival, here and on the server.
-	strand: (r) => acted(r, { kind: 'strand' }),
+	strand: (r: View) => acted(r, { kind: 'strand' }),
 	log: (message, error) => console.error(message, error)
 });
 offerGuardian(!!rules.guardian);
@@ -1559,7 +1563,7 @@ const runInput: RunInput = hushInput(
 );
 // Single player through the local server (#835, Decision 0019; standard, #1176): every
 // step goes as an input record through a server on this thread, as multiplayer will.
-const netClient = createNetClient(createLoopback());
+const netClient = createNetClient(createLoopback(createLocalServer({ minds: aiEditorOn })));
 /** The Use is held past a tap (#2430): the run's own word, as the step reads it. */
 const useHeld = () => pressFill(run.presses?.exit, rules.useAtOnce) >= 1;
 /**
@@ -1570,7 +1574,7 @@ const useHeld = () => pressFill(run.presses?.exit, rules.useAtOnce) >= 1;
 function actOn(act: RunAct) {
 	run = acted(run, act);
 }
-function acted(r: Run, act: RunAct): Run {
+function acted(r: View, act: RunAct): View {
 	return netClient.act(r, act, rules);
 }
 /**
@@ -1578,7 +1582,7 @@ function acted(r: Run, act: RunAct): Run {
  * arrival's handoff. Core builds it from `start`, here and on the server
  * alike; the page never makes the run itself.
  */
-function begin(start: RunStart): Run {
+function begin(start: RunStart): View {
 	return netClient.start(start, rules);
 }
 // The gun pod's tracers, muzzle flash and impacts (#220): two draw calls, pooled.
@@ -2972,7 +2976,10 @@ if (import.meta.env.MODE !== 'production')
 	) => {
 		const before = run;
 		actOn({ kind: 'ramCourse', back });
-		return run !== before;
+		return (
+			run.craft.position.x !== before.craft.position.x ||
+			run.craft.position.z !== before.craft.position.z
+		);
 	};
 type Steer = (pilot: Pilot | null) => FootIntent | null;
 /**
@@ -3672,7 +3679,7 @@ if (import.meta.env.DEV || import.meta.env.VITE_FLIGHT_REVIEW === '1') {
 		mountGrazePanel(grazeTuning, graze.showProxies);
 	});
 }
-if (aiEdit || regultAsked !== 'rules') {
+if (aiEditorOn) {
 	void import('./ui/aiEditor/panel').then(({ mountAiEditor, recorder }) => {
 		const log = recorder();
 		flightLog = log;
@@ -5166,10 +5173,10 @@ engine.runRenderLoop(() => {
 	// ...and the city one at large (#411): what it is doing, and where.
 	{
 		const loose = leadAlive(run.lead) ? run.lead : null;
-		const roam = loose?.roam;
+		const tell = loose && tellOf(loose);
 		const doing =
-			roam && loose
-				? `${roam.brain.action ?? '-'}:${loose.position.x.toFixed(0)},${loose.position.y.toFixed(0)},${loose.position.z.toFixed(0)}`
+			tell && loose
+				? `${tell.action ?? '-'}:${loose.position.x.toFixed(0)},${loose.position.y.toFixed(0)},${loose.position.z.toFixed(0)}`
 				: '';
 		if (document.body.dataset['roam'] !== doing) document.body.dataset['roam'] = doing;
 		// The song's held (#786): each one's state and soles, `;` apart, for a headless check.

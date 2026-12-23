@@ -420,7 +420,7 @@ function poseLook(
 	const walking = !!foe.walker?.grounded;
 	const { rig, walk: own } = FOE_LOOKS[model];
 	if (walk && rig && foe.walker) {
-		const v = foe.roam?.velocity;
+		const v = (foe.roam ?? foe.tell)?.velocity;
 		const mien = foe.mien ? mienAt(foe.mien, alpha) : null;
 		const legs = podPose(
 			rig,
@@ -452,7 +452,7 @@ function poseLook(
 	// landed, tucked under her in the air; her body turned on her hips by her look.
 	if (walk && rig && foe.boss) {
 		const afoot = foe.boss.feet === 'afoot';
-		const v = foe.roam?.velocity;
+		const v = (foe.roam ?? foe.tell)?.velocity;
 		const legs = podPose(
 			rig,
 			own ?? walk,

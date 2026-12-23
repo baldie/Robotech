@@ -1,0 +1,183 @@
+/**
+ * The view (#2431; multiplayer spec section 4.5, phase 4b item 1): what a
+ * client is sent. The server keeps a `World`; a client gets one player's view
+ * of it, made here for single player's page and for a stranger's alike, and
+ * the page's render reads that. Nobody is handed the server's own object.
+ *
+ * - **Your own record is whole**: the player and the Veritech, every field,
+ *   unrounded, because a client will predict it (item 2). Only what is spent
+ *   goes: an empty missile slot, the arrival's rails once flown.
+ * - **The world is what can be drawn or asked about.** What only the server
+ *   steps by stays there: `KEPT`, and each foe's mind (`tell` says what shows).
+ * - **Everybody else** is a pose and a few flags (`players`, `machines`).
+ *
+ * A view reads as a `Run` with less in it, so core's questions (`useOffer`,
+ * `stepReads`...) take either. A `Run` is no `View`: the page cannot be handed
+ * one by mistake. Plain data, safe through JSON; records nothing changed are
+ * the world's own, never written.
+ */
+import type { Arrival } from '../arrival/arrival';
+import type { ShieldState } from '../collision/shield';
+import type { CarSeat } from '../drive/drive';
+import type { FlightState } from '../flight/model';
+import type { Form } from '../guardian/mode';
+import { tellOf, type Lead } from '../guide/lead';
+import type { Vec3 } from '../math';
+import type { MissileState } from '../missile/missile';
+import { placeAt } from '../place/place';
+import {
+	machineOf,
+	seatOf,
+	type Machine,
+	type MachineId,
+	type Player,
+	type PlayerId,
+	type World
+} from '../players/world';
+import type { Run, RunRules } from '../run';
+import { spacyInstance } from '../spacy/lift';
+
+/** The run's fields only the server steps by: the last foe id given, and the fire on its way to a car. */
+export const KEPT = ['foeSerial', 'carStrikes'] as const satisfies readonly (keyof Run)[];
+type Kept = (typeof KEPT)[number];
+
+/** Another player, as they can be drawn. */
+export interface PlayerView {
+	/** Out of the machine: the pilot; null aboard it. */
+	readonly foot: {
+		readonly position: Vec3;
+		readonly facing: number;
+		readonly stance: 'stand' | 'crouch' | 'air';
+	} | null;
+	/** The car they are in, by its id in the world's `cars`; null for none. */
+	readonly car: { readonly id: number; readonly seat: CarSeat } | null;
+	readonly boost: boolean;
+	readonly mia: boolean;
+}
+
+/** Another player down in their own U.N. Spacy hangar (spec 4.6): which one, for the ring at its lift. */
+export interface PlayerBelow {
+	readonly hangar: number;
+}
+
+/** Another player's Veritech, flown, parked or waiting. */
+export interface MachineView {
+	readonly owner: PlayerId | null;
+	readonly reservedFor: PlayerId | null;
+	readonly craft: FlightState;
+	readonly form: Form;
+	/** Fighter to Guardian, Guardian to Battloid, and down into its parked stance: `ModeState`'s. */
+	readonly progress: number;
+	readonly stand: number;
+	readonly park: number;
+	/** The gear: 0 stowed, 1 down. */
+	readonly gear: number;
+	readonly shield: ShieldState;
+}
+
+export type View = Omit<Run, Kept> & { readonly [K in Kept]?: never } & {
+	/** The world's other players, by id. Absent: a world with nobody else in it. */
+	readonly players?: Readonly<Record<PlayerId, PlayerView | PlayerBelow>>;
+	/** Their Veritechs, by id. */
+	readonly machines?: Readonly<Record<MachineId, MachineView>>;
+};
+
+export interface ViewOptions {
+	/** The foes' minds whole, for the AI editor's page (`?aiedit`). */
+	readonly minds?: boolean;
+}
+
+/** `foe` with what shows of its mind in place of its mind. */
+function foeSeen(foe: Lead): Lead {
+	const { roam, stuck, ...seen } = foe;
+	return roam || stuck ? { ...seen, tell: tellOf(foe) } : foe;
+}
+
+/** The pool with the empty slots down to their turn-over: a slot's `gen` starts its next trail. */
+function missilesSeen(pool: MissileState): MissileState {
+	return { ...pool, slots: pool.slots.map((m) => (m.live ? m : { live: false, gen: m.gen })) };
+}
+
+/** The arrival without its rails, once the craft is off them: only their length is read again. */
+function arrivalSeen(arrival: Arrival): Arrival {
+	if (arrival.phase === 'descent') return arrival;
+	const { total } = arrival.path;
+	return { ...arrival, path: { samples: [], lengths: [], knots: [], total } };
+}
+
+function playerSeen(p: Player): PlayerView | PlayerBelow {
+	const hangar = spacyInstance(p.spacy);
+	if (hangar !== null) return { hangar };
+	const { foot, drive } = p;
+	return {
+		foot: foot && {
+			position: foot.position,
+			facing: foot.facing,
+			stance: !foot.grounded ? 'air' : (foot.crouch ?? 0) > 0.5 ? 'crouch' : 'stand'
+		},
+		car: drive ? { id: drive.id, seat: drive.seat } : null,
+		boost: p.boost,
+		mia: p.mia !== null
+	};
+}
+
+function machineSeen({ owner, reservedFor, craft, mode, gear, shield }: Machine): MachineView {
+	return {
+		owner,
+		reservedFor,
+		craft,
+		form: mode?.form ?? 'fighter',
+		progress: mode?.progress ?? 0,
+		stand: mode?.stand ?? 0,
+		park: mode?.park ?? 0,
+		gear: gear?.extension ?? 0,
+		shield
+	};
+}
+
+/**
+ * Everybody but `id`, nothing for a player alone. A hangar is private both
+ * ways (spec 4.6): who is down in one is sent as that alone, with whatever
+ * Veritech is down there too, and is sent nobody.
+ */
+function othersSeen(
+	world: World,
+	id: PlayerId,
+	rules: Pick<RunRules, 'places'>
+): Pick<View, 'players' | 'machines'> {
+	const others = Object.keys(world.players).filter((other) => other !== id);
+	if (!others.length) return {};
+	const players: Record<PlayerId, PlayerView | PlayerBelow> = {};
+	const machines: Record<MachineId, MachineView> = {};
+	if (spacyInstance(world.players[id]!.spacy) !== null) return { players, machines };
+	for (const other of others) {
+		const p = world.players[other]!;
+		const m = machineOf(world, other);
+		players[other] = playerSeen(p);
+		const aboard = !p.foot && spacyInstance(p.spacy) !== null;
+		// As the street sees it, the deck up (core/net/mp/hangarView draws by the same rule).
+		const below =
+			!!rules.places?.hangars.length && placeAt(rules.places, m.craft.position).kind === 'hangar';
+		if (!aboard && !below) machines[m.id] = machineSeen(m);
+	}
+	return { players, machines };
+}
+
+/** What `id` is sent of `world`, under `rules` (where its hangars are). */
+export function viewOf(
+	world: World,
+	id: PlayerId,
+	rules: Pick<RunRules, 'places'> = {},
+	{ minds = false }: ViewOptions = {}
+): View {
+	const seen: { -readonly [K in keyof Run]: Run[K] } = seatOf(world, id);
+	for (const k of KEPT) delete seen[k];
+	if (seen.missiles) seen.missiles = missilesSeen(seen.missiles);
+	if (seen.arrival) seen.arrival = arrivalSeen(seen.arrival);
+	if (!minds) {
+		if (seen.lead) seen.lead = foeSeen(seen.lead);
+		if (seen.waves?.escorts.length)
+			seen.waves = { ...seen.waves, escorts: seen.waves.escorts.map(foeSeen) };
+	}
+	return { ...(seen as View), ...othersSeen(world, id, rules) };
+}

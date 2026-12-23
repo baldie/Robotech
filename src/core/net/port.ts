@@ -64,11 +64,11 @@ export function isClientMessage(x: unknown): x is ClientMessage {
 	);
 }
 
-/** True when `x` is a server's reply: a step for a tick. */
+/** True when `x` is a server's reply: a step for a tick, or the view after a start or an act. */
 export function isServerMessage(x: unknown): x is ServerMessage {
-	return (
-		isRecord(x) && x['kind'] === 'tick' && typeof x['tick'] === 'number' && isRecord(x['step'])
-	);
+	if (!isRecord(x)) return false;
+	if (x['kind'] === 'view') return isRecord(x['view']);
+	return x['kind'] === 'tick' && typeof x['tick'] === 'number' && isRecord(x['step']);
 }
 
 /**

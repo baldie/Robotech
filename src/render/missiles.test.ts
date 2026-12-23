@@ -4,7 +4,7 @@ import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Scene } from '@babylonjs/core/scene';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import type { FlightState } from '../core/flight/model';
-import { createMissiles, stepMissiles } from '../core/missile/missile';
+import { createMissiles, stepMissiles, type Missile } from '../core/missile/missile';
 import { WORLD_GROUP } from './groups';
 import { createMissileView, MISSILE_LOOK } from './missiles';
 
@@ -53,7 +53,7 @@ it('draws a head and a smoke trail behind every missile, then lets the smoke fad
 	// The same buffer, rewritten in place: nothing allocated per frame.
 	expect(mesh('missile smoke').getVerticesData(VertexBuffer.PositionKind)).toBe(before);
 	// Every missile gone (a restart of the pool), the smoke hangs on, then goes.
-	for (const m of state.slots) m.live = false;
+	for (const m of state.slots as readonly Missile[]) m.live = false;
 	view.frame(state, 1, STEP, eye, pixel);
 	expect(visible('missile heads')).toBe(false);
 	expect(visible('missile smoke')).toBe(true);

@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { boxOccluders } from '../world/occlusion';
 import { box } from '../collision/proxy';
 import type { FlightState } from '../flight/model';
-import { createMissiles, stepMissiles, type MissileWorld, type Burst } from './missile';
+import {
+	createMissiles,
+	stepMissiles,
+	type Missile,
+	type MissileWorld,
+	type Burst
+} from './missile';
 import {
 	BLAST_LOOK,
 	backblast,
@@ -47,7 +53,7 @@ describe('the dumbfire in flight (#445)', () => {
 		for (let i = 0; i < 10; i++) stepMissiles(state, false, true, craft, world, STEP);
 		const live = state.slots.filter((m) => m.live);
 		expect(live).toHaveLength(1);
-		expect(Math.abs(live[0]!.position.x)).toBeLessThan(1e-6);
+		expect(Math.abs((live[0] as Missile).position.x)).toBeLessThan(1e-6);
 	});
 
 	it('bursts on the wall it meets, flagged for the big blast', () => {

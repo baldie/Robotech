@@ -12,7 +12,7 @@
  */
 import { allFoes, type FoeHolder } from '../../core/body/foes';
 import type { Awareness } from '../../core/guide/alert';
-import { leadAlive, type Lead } from '../../core/guide/lead';
+import { leadAlive, tellOf, type Lead } from '../../core/guide/lead';
 import type { Projected } from './targetMarker';
 
 /** How long the ! stays up once it has spotted you, ms: then the charge speaks for itself. */
@@ -41,7 +41,7 @@ export function alertMarks(run: FoeHolder, held: readonly Lead[]): AlertMarkOf[]
 	const marks: AlertMarkOf[] = [];
 	for (const foe of allFoes(run)) {
 		if (!leadAlive(foe) || held.includes(foe)) continue;
-		const alert = foe.roam?.alert;
+		const alert = tellOf(foe)?.alert;
 		const glyph = alert ? alertGlyph(alert.state, alert.ms) : null;
 		if (glyph) marks.push({ foe, glyph });
 	}

@@ -7,12 +7,13 @@
  */
 import { heardBy, type Heard } from '../players/events';
 import { SOLO, type PlayerId } from '../players/id';
-import { stepReads, type Run, type RunInput, type RunRules } from '../run';
-import { applyAct, type RunAct } from './acts';
-import { startRun, type RunStart } from './start';
+import { stepReads, type RunInput, type RunRules } from '../run';
+import type { RunAct } from './acts';
+import type { RunStart } from './start';
 import { sampleInput } from './input';
 import type { ClientMessage, InputRecord, LocalSync, ServerMessage } from './messages';
 import { createLocalServer, type LocalServer } from './server';
+import type { View } from './view';
 
 export interface Transport {
 	/** A message to the server. `LocalSync` only where the server shares the page's thread. */
@@ -20,16 +21,6 @@ export interface Transport {
 	/** Every reply from the server; returns the unsubscribe. */
 	onMessage(listener: (message: ServerMessage) => void): () => void;
 	close(): void;
-	/**
-	 * The server's own run, only where the server shares the page's thread
-	 * (the loopback). The client then holds that very object after a start
-	 * or an act, as the in-page loop held its own, rather than an equal copy
-	 * (#1176): the page's render side tells some things apart by reference,
-	 * and a copy made the first step after a start look new (a stray tracer
-	 * in the city-hullseat and city-depot shots). A pipe that copies (a
-	 * worker, a socket) leaves it out and the client builds its own.
-	 */
-	run?(): Run | null;
 }
 
 /**
@@ -52,31 +43,29 @@ export function createLoopback(server: LocalServer = createLocalServer()): Trans
 		close() {
 			open = false;
 			listeners.clear();
-		},
-		run: () => server.run
+		}
 	};
 }
 
 export interface NetClient {
 	/**
 	 * A new run (core/net/start): the server builds it from `start` under
-	 * `rules`, and the run back is the client's own, the same build. Every run
-	 * the client steps begins here.
+	 * `rules`, and answers with the player's view of it (core/net/view, #2431).
+	 * Every view the client steps from begins here.
 	 */
-	start(start: RunStart, rules: RunRules): Run;
+	start(start: RunStart, rules: RunRules): View;
 	/**
 	 * One fixed step through the server: in place of `stepRun(run, input,
 	 * rules)`, and back what this page's player hears of it (#2428, `heardBy`):
 	 * the same `RunStep`, and the facts of it (`Facts`). Sends the rules first
 	 * when they are not the ones the server holds.
 	 */
-	step(run: Run, input: RunInput, rules: RunRules): Heard;
+	step(run: View, input: RunInput, rules: RunRules): Heard;
 	/**
 	 * What happened between steps (core/net/acts), in place of writing the run:
-	 * the server applies `act` to its run, and the run back is the client's
-	 * own, the same rule applied to `run`.
+	 * the server applies `act` to its run and answers with the view after it.
 	 */
-	act(run: Run, act: RunAct, rules: RunRules): Run;
+	act(run: View, act: RunAct, rules: RunRules): View;
 	/** The device was cleared (a new run, a suspend): the server drops its latched presses. */
 	clear(): void;
 	readonly tick: number;
@@ -96,8 +85,9 @@ export interface NetClient {
  * `me` is the page's own player: what the page answers a step with is theirs,
  * the world's or a foe's, never a teammate's (#2428).
  *
- * The client holds no authority over the run (#813): it steps and acts only
- * on the run it last got back, and a run changed behind its back (a write
+ * The client holds no authority over the run (#813), nor the server's own
+ * (#2431): what it holds is the view it was last sent. It steps and acts only
+ * on that, and a run changed behind its back (a write
  * outside `start`, `step` and `act`) throws rather than drift from the server.
  */
 export function createNetClient(transport: Transport, me: PlayerId = SOLO): NetClient {
@@ -105,7 +95,7 @@ export function createNetClient(transport: Transport, me: PlayerId = SOLO): NetC
 	const off = transport.onMessage((message) => {
 		reply = message;
 	});
-	let last: Run | null = null;
+	let last: View | null = null;
 	let held: RunRules | null = null;
 	let tick = 0;
 	let sent: InputRecord | null = null;
@@ -114,23 +104,27 @@ export function createNetClient(transport: Transport, me: PlayerId = SOLO): NetC
 		transport.send({ kind: 'rules', rules });
 		held = rules;
 	};
-	const sync = (run: Run, rules: RunRules) => {
+	const sync = (run: View, rules: RunRules) => {
 		syncRules(rules);
 		if (run !== last)
 			throw new Error('net client: the run changed between steps without a start or an act (#835)');
 	};
+	/** The view the server answers `message` with. */
+	const asked = (message: ClientMessage): View => {
+		reply = null;
+		transport.send(message);
+		const got = reply as ServerMessage | null;
+		if (got?.kind !== 'view') throw new Error(`net client: no view for the ${message.kind}`);
+		return (last = got.view);
+	};
 	return {
 		start(start, rules) {
 			syncRules(rules);
-			transport.send({ kind: 'start', start });
-			last = transport.run?.() ?? startRun(rules, start);
-			return last;
+			return asked({ kind: 'start', start });
 		},
 		act(run, act, rules) {
 			sync(run, rules);
-			transport.send({ kind: 'act', act });
-			last = transport.run?.() ?? applyAct(run, rules, act);
-			return last;
+			return asked({ kind: 'act', act });
 		},
 		step(run, input, rules) {
 			sync(run, rules);
@@ -139,7 +133,8 @@ export function createNetClient(transport: Transport, me: PlayerId = SOLO): NetC
 			sent = record;
 			transport.send({ kind: 'input', input: record });
 			const got = reply as ServerMessage | null;
-			if (!got || got.tick !== tick) throw new Error('net client: no reply for tick ' + tick);
+			if (got?.kind !== 'tick' || got.tick !== tick)
+				throw new Error('net client: no reply for tick ' + tick);
 			tick++;
 			last = got.step.run;
 			return heardBy(me, got.step);

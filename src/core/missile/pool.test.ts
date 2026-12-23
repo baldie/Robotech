@@ -12,7 +12,7 @@ import { defaultTuning } from '../flight/model';
 import type { Lead } from '../guide/lead';
 import { defaultMissionTuning } from '../mission/sequencer';
 import { createRun, stepRun, type Run, type RunInput, type RunRules } from '../run';
-import type { MissileState } from './missile';
+import type { Missile, MissileState } from './missile';
 
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
 
@@ -58,7 +58,7 @@ const steps = (run: Run, r: RunRules, n: number, press: (k: number) => boolean =
 /** Every object the pool is made of: the state, its lock, its slots and each slot's vectors. */
 function objectsOf(m: MissileState): object[] {
 	const out: object[] = [m, m.lock, m.slots];
-	for (const s of m.slots)
+	for (const s of m.slots as readonly Missile[])
 		out.push(s, s.position, s.before, s.velocity, s.checked, s.course, s.from);
 	return out;
 }
@@ -95,7 +95,7 @@ describe("the missile pool is the run's own (#1980)", () => {
 		// A slot neither step touched is still the snapshot's, never written in place:
 		// every missile flying (or launched) is each run's own.
 		const flying = (m: MissileState) =>
-			m.slots
+			(m.slots as readonly Missile[])
 				.filter((s) => s.live)
 				.flatMap((s) => [s, s.position, s.before, s.velocity, s.checked, s.course, s.from]);
 		const mine = new Set(flying(one.missiles!));

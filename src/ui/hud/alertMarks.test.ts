@@ -26,6 +26,8 @@ import * as onFootCode from '../../core/onfoot';
 import { PILOT } from '../../core/onfoot';
 import { createRun, stepRun, type Run, type RunInput, type RunRules } from '../../core/run';
 import { FOE_LOOKS, FOE_MODELS, PODS } from '../../core/foes/pods';
+import { viewOf } from '../../core/net/view';
+import { createWorld, SOLO } from '../../core/players/world';
 import { WAVES, type Role } from '../../core/waves/waves';
 import { alertMarks } from './alertMark';
 
@@ -141,6 +143,11 @@ describe('the ? and ! over every foe that noticed you (#2086)', () => {
 			id: escort.id,
 			glyph: '!'
 		});
+		// Off the view the page is given (#2431), which has no foe's mind in it, the same marks.
+		const view = viewOf(createWorld(stung!), SOLO);
+		expect(alertMarks(view, []).map((m) => ({ id: m.foe.id, glyph: m.glyph }))).toEqual(
+			marks.map((m) => ({ id: m.foe.id, glyph: m.glyph }))
+		);
 		// While the song holds it, the note shows instead (#761, Taste.md).
 		expect(alertMarks(stung!, [escort]).some((m) => m.foe === escort)).toBe(false);
 	});

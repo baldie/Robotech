@@ -20,6 +20,7 @@ import type { BodyEvent } from '../body/events';
 import type { ModeState } from '../guardian/mode';
 import type { Vec3 } from '../math';
 import { maxGains, type MaxGains } from '../meters/gains';
+import type { View } from '../net/view';
 import { bodyAt } from '../playerMode';
 import {
 	catapultFired,
@@ -76,15 +77,17 @@ export type ToldEvent = {
 /** Everything a step can say. A foe's own (`BodyEvent`) carries its details flat, as ever. */
 export type WorldEvent = BodyEvent | ToldEvent;
 
-/** A step as the server tells it: the run after it, and what happened. */
-export interface Told {
-	readonly run: Run;
+/** A step as the server tells it: the player's view after it (#2431), and what happened. */
+export interface Told<R extends Run = View> {
+	readonly run: R;
 	readonly held?: RunStep['held'];
 	readonly events: readonly WorldEvent[];
 }
 
 /** A step as one player's page hears it: their own events, the world's, and every foe's in `events`. */
-export type Heard = RunStep & Partial<Facts>;
+export type Heard<R extends Run = View> = Omit<RunStep, 'run'> & {
+	readonly run: R;
+} & Partial<Facts>;
 
 type Tell<K extends Field> = (
 	said: NonNullable<RunStep[K]>,
@@ -267,7 +270,7 @@ function joined(a: unknown, b: unknown): unknown {
 const foes = (e: WorldEvent): e is BodyEvent => !!e.who && 'foe' in e.who;
 
 /** `told` as `me`'s page answers it. */
-export function heardBy(me: PlayerId, told: Told): Heard {
+export function heardBy<R extends Run>(me: PlayerId, told: Told<R>): Heard<R> {
 	const out: Record<string, unknown> = {};
 	const bodies: BodyEvent[] = [];
 	for (const e of told.events) {

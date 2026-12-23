@@ -34,8 +34,10 @@ import {
 	type GuardianCode,
 	type Port,
 	NET_VERSION,
-	type Press
+	type Press,
+	viewOf
 } from '.';
+import { SOLO } from '../players/id';
 
 const code: GuardianCode = { core: { stepGuardian }, view: { gunAim } };
 /** Guardian's code with on foot's (#222), as the page loads it and the worker imports it. */
@@ -188,7 +190,8 @@ describe('city rules from data (#835 slice 4)', () => {
 					}
 				}
 			});
-			return reply!.step.run;
+			expect(reply.step.run).toEqual(viewOf(server.world!, SOLO, server.rules!));
+			return server.run!;
 		});
 		const here = play(start, direct(page));
 		expect(viaServer).toEqual(here);

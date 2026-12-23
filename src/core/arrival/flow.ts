@@ -19,39 +19,41 @@ import { arrivalStalled } from '../mission/sequencer';
 import { arrivalDue, msSinceEnd, type Run } from '../run';
 import { strandRun } from '../net/acts';
 
-export interface ArrivalFlowDeps<Module, City> {
+export interface ArrivalFlowDeps<Module, City, R extends Run = Run> {
 	/** Fetches the city's code (a lazy chunk). */
 	load(): Promise<Module>;
 	/** Builds the city, hidden. Slow, and may throw. */
 	build(module: Module): City;
 	/** Hides space, shows the city, takes its rules: the arrival run to play now. */
-	enter(city: City, from: Run): Run;
+	enter(city: City, from: R): R;
 	/** Puts space back and hides the city: a replay after an arrival. */
 	leave(city: City): void;
 	/**
 	 * The run with its arrival dropped, when the city cannot come (#835: an
 	 * act, so the server drops it too). Absent: core/net/acts `strandRun`.
 	 */
-	strand?(run: Run): Run;
+	strand?(run: R): R;
 	log(message: string, error: unknown): void;
 }
 
-export interface ArrivalFlowFrame {
+export interface ArrivalFlowFrame<R extends Run = Run> {
 	/** The run to play on with: the same one, the arrival's, or one that gave up on it. */
-	readonly run: Run;
+	readonly run: R;
 	/** A slow step ran this frame (the build, the switch): the frame's time should not be flown. */
 	readonly slow: boolean;
 	/** The run went into the city this frame: a biome entry, which raises the biome card (#2006). */
 	readonly entered: boolean;
 }
 
-export function createArrivalFlow<Module, City>(deps: ArrivalFlowDeps<Module, City>) {
+export function createArrivalFlow<Module, City, R extends Run = Run>(
+	deps: ArrivalFlowDeps<Module, City, R>
+) {
 	let module: Module | null = null;
 	let fetching: Promise<unknown> | null = null;
 	let city: City | null = null;
 	let failed = false;
 	let arrived = false;
-	const giveUp = (run: Run): ArrivalFlowFrame => ({
+	const giveUp = (run: R): ArrivalFlowFrame<R> => ({
 		run: (deps.strand ?? strandRun)(run),
 		slow: false,
 		entered: false
@@ -65,7 +67,7 @@ export function createArrivalFlow<Module, City>(deps: ArrivalFlowDeps<Module, Ci
 		get failed() {
 			return failed;
 		},
-		frame(run: Run, paused: boolean): ArrivalFlowFrame {
+		frame(run: R, paused: boolean): ArrivalFlowFrame<R> {
 			const still = { run, slow: false, entered: false };
 			if (paused || !run.arrives || msSinceEnd(run) === null) return still;
 			if (failed) return giveUp(run);

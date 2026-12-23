@@ -27,6 +27,8 @@ import {
 import { applyAct } from '../net/acts';
 import { createLoopback, createNetClient, startRun, type RunStart } from '../net';
 import { pickWaves } from './waves';
+import { viewOf } from '../net/view';
+import { createWorld, SOLO } from '../players/world';
 import type { RunStep } from '../run';
 import { DEATH } from '../death/death';
 import { killShot } from '../net/probes';
@@ -416,14 +418,15 @@ describe('the same seed and inputs give the same endless run (#1590, #835 loopba
 		}
 		expect(a.waves!.endless).toBeTruthy();
 		expect(a.waves!.index).toBe(WAVES.lineup.length);
-		expect(b).toEqual(a);
+		// What the client holds is the view of the same run (#2431).
+		expect(b).toEqual(viewOf(createWorld(a), SOLO, r));
 		a = applyAct(a, r, { kind: 'quit' });
 		b = client.act(b, { kind: 'quit' }, r);
 		const sa = stepRun(a, pilot, r);
 		const sb = client.step(b, pilot, r);
 		expect(sb.over).toEqual(sa.over);
 		expect(sa.over?.why).toBe('quit');
-		expect(sb.run).toEqual(sa.run);
+		expect(sb.run).toEqual(viewOf(createWorld(sa.run), SOLO, r));
 	});
 });
 
