@@ -30,7 +30,8 @@ building, test a small, seeded, representative sample in the `*.test.ts` and
 put the exhaustive case in a `*.sweep.test.ts` beside it (share the checks, as
 `src/core/city/interior.checks.ts` does). ci:fast leaves sweeps out; `npm test` and
 `npm run ci` run them all, CI's `ci sweep` shards run the ones a PR reaches, and every
-push to `main` runs them all (#1118).
+push to `main` runs them all (#1118). The shards share the work by the costs in
+`tools/ci/sweep-shards.ts` (#2752): add a new sweep of 15 s or more there.
 
 **The TDD gate** (#1557, `tools/ci/tdd-gate.ts`, multiplayer spec §11 rule 5).
 A PR changing multiplayer code (`src/core/net/`, `src/server/`, any
