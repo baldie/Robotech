@@ -54,6 +54,14 @@ export interface WorldHarnessOptions {
 	readonly watch?: (player: number, tick: number, client: Predictor) => void;
 }
 
+export interface DownCount {
+	/** Snapshots sent, and of them those sent whole. */
+	readonly snaps: number;
+	readonly keyframes: number;
+	/** What the client has heard happen, in order: each its tick and its kind. */
+	readonly heard: readonly string[];
+}
+
 export interface WorldHarness {
 	readonly clock: ManualClock;
 	readonly world: World;
@@ -66,7 +74,13 @@ export interface WorldHarness {
 		readonly player: number;
 		readonly tick: number;
 		readonly same: boolean;
+		/** ...and whether what came off the wire was, to the last field, the view that was sent (#2433). */
+		readonly whole: boolean;
 	}[];
+	/** What each client's pipe has carried down (#2433). */
+	readonly wire: readonly DownCount[];
+	/** Everything the world told its players, in order, for `DownCount.heard`. */
+	readonly happened: readonly string[];
 	/** Moves the clock on `ticks` ticks. */
 	run(ticks: number): void;
 	/** Stops the world where it is and lets the pipes run dry: `ticks` more of the clock. */
@@ -89,7 +103,9 @@ export function createWorldHarness(options: WorldHarnessOptions): WorldHarness {
 	let halted = false;
 	/** The world as it was sent, by its tick. */
 	const sent = new Map<number, string>();
-	const applied: { player: number; tick: number; same: boolean }[] = [];
+	const applied: { player: number; tick: number; same: boolean; whole: boolean }[] = [];
+	const wire = starts.map(() => ({ snaps: 0, keyframes: 0, heard: [] as string[] }));
+	const happened: string[] = [];
 	const truth = (i: number) => viewOf(world, idOf(i), rules);
 	const seats = starts.map((_, i) => {
 		const pipe = createSimTransport<Up, Down>(clock, {
@@ -127,7 +143,12 @@ export function createWorldHarness(options: WorldHarnessOptions): WorldHarness {
 				view: m.view,
 				...(m.hash === undefined ? {} : { hash: m.hash })
 			});
-			applied.push({ player: i, tick: m.tick, same: shared(client.run) === sent.get(m.tick) });
+			applied.push({
+				player: i,
+				tick: m.tick,
+				same: shared(client.run) === sent.get(m.tick),
+				whole: false
+			});
 		});
 		return seat;
 	});
@@ -201,6 +222,8 @@ export function createWorldHarness(options: WorldHarnessOptions): WorldHarness {
 		clients: seats.map((s) => s.client),
 		truth,
 		applied,
+		wire,
+		happened,
 		run: (n) => clock.advance((n * 1000) / 60),
 		drain(n) {
 			halted = true;
