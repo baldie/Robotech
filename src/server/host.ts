@@ -7,7 +7,7 @@
  * A shared world (#2434) is a room that steps one world (core/net/mp/roomWorld)
  * in place of relaying. They are listed apart (`GET /worlds?shared=1`), for the
  * pages whose player turned on "Multiplayer: shared world", and each is built
- * when somebody first joins it: a city takes a second or so, and every room
+ * when somebody first joins it: a city takes a few seconds, and every room
  * waits for it, so only a join costs it.
  *
  * At the door: an `Origin` check on upgrade, a per-address cap counted on the
