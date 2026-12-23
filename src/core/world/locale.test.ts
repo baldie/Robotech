@@ -21,6 +21,12 @@ import { placeSupplies } from '../city/supplies';
 import { floorIndex } from '../collision/floor';
 import { defaultGrazeTuning } from '../collision/graze';
 import { box, type Box } from '../collision/proxy';
+import type { ChaseView } from '../camera/chase';
+import { cityVolume, HOLD_CLEARANCE, hullCast, keepInHull } from '../camera/hull';
+import { createHealth } from '../combat/damage';
+import { ALERT, createAlert } from '../guide/alert';
+import { roamRules, roamWorld, startRoam, stepRoam } from '../guide/roam';
+import { STEP_MS } from '../loop';
 import type { Vec3 } from '../math';
 import { blocked, mindWorld } from '../mind/world';
 import { cityWorld, solidBoxes } from './city';
@@ -322,5 +328,84 @@ describe('the place a city stands in (#2775)', () => {
 		expect(prom(t)).toEqual({ ...GROUND, x0: 3036 });
 		expect(prom({ ...t, streets: [t.streets[0]!] })).toEqual({ ...GROUND, x0: GROUND.x1 - 120 });
 		expect(groundSlabs({ ...town(PLACE), streets: [] })).toEqual([]);
+	});
+
+	it('keeps the camera behind a craft over it, however high, and off its street (#2807)', () => {
+		const volume = cityVolume(town(PLACE));
+		const clearance = HOLD_CLEARANCE.craft;
+		const seat = (y: number, eyeY = y + 6): ChaseView => {
+			const pivot = { x: 3200, y, z: MAIN };
+			return { eye: { x: 3170, y: eyeY, z: MAIN }, target: pivot, pivot, up: { x: 0, y: 1, z: 0 } };
+		};
+		// Low over its street, over the height of the hold's ceiling, and far past it.
+		for (const y of [30, CITY.ceiling, 3000]) {
+			expect(keepInHull(seat(y), volume, clearance)).toEqual(seat(y));
+			// Nothing to stop the boom at on its way back or straight up.
+			const from = seat(y).target;
+			expect(hullCast(volume, clearance)(from, { x: -1, y: 0, z: 0 }, 60)).toBeNull();
+			expect(hullCast(volume, clearance)(from, { x: 0, y: 1, z: 0 }, 1000)).toBeNull();
+		}
+		// Its street is still a floor: an eye under it comes back up, over the town.
+		const { eye } = keepInHull(seat(10, -4), volume, clearance);
+		expect(eye.y).toBeGreaterThanOrEqual(clearance - 0.01);
+		expect(eye.x).toBeGreaterThan(3150);
+		// The city's, as it was: under the girders, short of the window's frame.
+		const hold = cityVolume(cityLayout(1));
+		const underside = CITY.ceiling - CITY.girderDepth;
+		expect(hold.depth({ x: 0, y: underside - 3, z: 0 })).toBeCloseTo(3);
+		expect(hold.depth({ x: CITY.x1 - 6 - 3, y: 200, z: 0 })).toBeCloseTo(3);
+	});
+
+	it('lets a foe walk on past its last street, up to its own edges (#2807)', () => {
+		// Two streets each way at its west end: the rest of its ground is past the last street.
+		const [main, cross] = town().streets as [Street, Street];
+		const last = 3090;
+		const t: CityLayout = {
+			...town(PLACE),
+			streets: [main, { ...main, at: MAIN + 90 }, cross, { ...cross, at: last }],
+			buildings: []
+		};
+		const rules = roamRules(roamWorld(t, cityWorld(t)), undefined, 1, ALERT);
+		/** Where a pod that has seen a pilot at `at` walks, from the last street. */
+		const walk = (at: Vec3): Vec3[] => {
+			const position = { x: last, y: 13, z: MAIN };
+			const start = startRoam(
+				{
+					travelled: 0,
+					position,
+					before: position,
+					orientation: { x: 0, y: 0, z: 0, w: 1 },
+					moving: true,
+					role: 'tactical',
+					health: createHealth('grunt'),
+					walker: { stand: 13, grounded: true, stride: 0, hopMs: 5000, earthbound: true }
+				},
+				rules
+			);
+			let foe = {
+				...start,
+				roam: {
+					...start.roam!,
+					alert: { ...createAlert(), state: 'spotted' as const, sees: true, at, lookMs: 500 }
+				}
+			};
+			const path: Vec3[] = [];
+			for (let k = 0; k < 1800; k++) {
+				foe = stepRoam(foe, rules, { position: at, afoot: true, forward: null }, STEP_MS)
+					.lead as typeof foe;
+				path.push(foe.position);
+			}
+			return path;
+		};
+		const toward = walk({ x: 3300, y: 0, z: MAIN + 60 });
+		expect(Math.max(...toward.map((p) => p.x)), 'on toward the pilot').toBeGreaterThan(last + 40);
+		expect(Math.min(...toward.map((p) => p.z)), 'not off toward the hold').toBeGreaterThan(
+			MAIN - 20
+		);
+		// After one off its ground, it stops inside its own edges.
+		const off = walk({ x: GROUND.x1 + 150, y: 0, z: GROUND.z1 + 150 });
+		expect(Math.max(...off.map((p) => p.x))).toBeGreaterThan(GROUND.x1 - 60);
+		expect(Math.max(...off.map((p) => p.x))).toBeLessThan(GROUND.x1);
+		expect(Math.max(...off.map((p) => p.z))).toBeLessThan(GROUND.z1);
 	});
 });
