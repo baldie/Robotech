@@ -48,9 +48,10 @@ function ankleOnStreet(
 	s: 0 | 1,
 	speed = 20,
 	rig: PodRig = REGULT_RIG,
-	walk: PodWalk = POD_WALK
+	walk: PodWalk = POD_WALK,
+	stride: number = step
 ) {
-	const pose = podPose(rig, walk, true, walked, speed, step, createPodPose());
+	const pose = podPose(rig, walk, true, walked, speed, stride, createPodPose());
 	const a = ankleOf(legOf(rig, s), pose.turns[s * 3]!, pose.turns[s * 3 + 1]!);
 	return { y: a.y + pose.lift, z: a.z + walked, pose };
 }
@@ -148,6 +149,30 @@ describe("a battle pod's walk (#653)", () => {
 						expect(now.z).toBeCloseTo(first.z, 3);
 						expect(now.y).toBeCloseTo(legOf(rig, s).ankle.y, 3);
 					}
+				}
+		}
+	);
+
+	it.each(
+		Object.entries(FOE_LOOKS).flatMap(([name, { rig, walk }]) =>
+			rig ? [{ name, rig, walk: walk ?? POD_WALK }] : []
+		)
+	)(
+		'never snaps a foot as it lifts or lands: its place on the street is continuous ($name, #2691)',
+		({ name, rig, walk }) => {
+			const near = 0.005; // Metres walked either side of the change.
+			const stride = name === 'miriya' ? BOSS_GAIT.stride : step;
+			const cycle = 2 * stride;
+			for (const s of [0, 1] as const)
+				for (const [change, phase] of [
+					['lift-off', walk.duty],
+					['landing', 1]
+				] as const) {
+					const at = (phase + s * 0.5 + 2) * cycle;
+					const a = ankleOnStreet(at - near, s, 20, rig, walk, stride);
+					const b = ankleOnStreet(at + near, s, 20, rig, walk, stride);
+					expect(Math.abs(b.z - a.z), `${change}, side ${s}, along`).toBeLessThan(0.05);
+					expect(Math.abs(b.y - a.y), `${change}, side ${s}, up`).toBeLessThan(0.05);
 				}
 		}
 	);
