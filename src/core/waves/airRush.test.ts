@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CeilingBreach } from '../arrival/arrival';
+import { seamGap } from '../arrival/seam';
 import { wallBreach } from '../arrival/wall';
 import { BOOM, BOOM_SIZE, boomPuff, createBoomPuff } from '../boom/boom';
 import { CITY, cityLayout } from '../city/layout';
@@ -14,6 +15,9 @@ import {
 	pickAirRush,
 	stepAirRush,
 	streakAt,
+	WISPS,
+	wispPuff,
+	wispPuffs,
 	type AirRush
 } from './airRush';
 import { createRaid, pickHole, RAID, raidBlast, type Raid } from './raid';
@@ -54,6 +58,8 @@ describe('air rushing out of a raid’s hole (#2583)', () => {
 		expect(stepAirRush(open, at(blasted, 9000), [true], 10_000)).toBe(open);
 		expect(stepAirRush(open, at(blasted, 100), [], 1100)).toBe(open);
 		expect(shut.stopAt).toBe(3000 + RAID.shutMs);
+		expect(open.shutsAt).toBe(Infinity);
+		expect(shut.shutsAt).toBe(3000);
 		expect(airRushing(shut, shut.stopAt - 1)).toBe(true);
 		expect(airRushing(shut, shut.stopAt)).toBe(false);
 		expect(airRushShows(shut, shut.stopAt + AIR_RUSH.flutterMs - 1)).toBe(true);
@@ -189,4 +195,81 @@ describe('air rushing out of a raid’s hole (#2583)', () => {
 		}
 		expect(sheets).toBeGreaterThan(5);
 	});
+});
+
+describe('the wisps still drawn out once the smoke has cleared (#2776)', () => {
+	const p = createBoomPuff();
+	const { z: u, y: v } = { z: hole.half.z, y: hole.half.y! };
+	/** Every wisp puff showing at `now`, where it is in the hole's frame. */
+	const wisps = (rush: AirRush, now: number, lowPower: boolean) => {
+		const total = wispPuffs(lowPower);
+		const out = [];
+		for (let i = 0; i < total; i++)
+			if (wispPuff(rush, total, i, now, p))
+				out.push({ ...local(hole, p), r: p.radius, a: p.alpha });
+		return out;
+	};
+
+	it.each([false, true])('go on after the blast’s own smoke is gone (low power %s)', (low) => {
+		// Half a second at a time, long after: some always at the hole, never a cloud.
+		for (let ms = 4000; ms < 14_000; ms += 500) {
+			let through = 0;
+			for (let k = 0; k < 500; k += 50) {
+				const now = wisps(open, open.openAt + ms + k, low);
+				expect(now.length).toBeLessThanOrEqual(wispPuffs(low));
+				through += now.filter((w) => w.a > 0.3 && Math.abs(w.into) < 25).length;
+			}
+			expect(through).toBeGreaterThan(0);
+		}
+	});
+
+	it('each only ever goes outward', () => {
+		const total = wispPuffs(false);
+		for (let i = 0; i < total; i++) {
+			let last = Infinity;
+			let gone = true;
+			for (let ms = 0; ms < 9000; ms += 20) {
+				if (!wispPuff(open, total, i, open.openAt + ms, p)) {
+					gone = true;
+					continue;
+				}
+				const { into } = local(hole, p);
+				if (!gone) expect(into).toBeLessThan(last);
+				last = into;
+				gone = false;
+			}
+			expect(last).toBeLessThan(Infinity);
+		}
+	});
+
+	it.each([false, true])(
+		'narrow with the leaves, go through late, and never through a leaf (low power %s)',
+		(low) => {
+			let late = 0;
+			for (let start = 3000; start < 5200; start += 110) {
+				const closing: AirRush = { ...open, shutsAt: start, stopAt: start + RAID.shutMs };
+				let through = 0;
+				for (let ms = 0; ms < RAID.shutMs; ms += 10) {
+					const shutBy = ms / RAID.shutMs;
+					for (const w of wisps(closing, start + ms, low)) {
+						if (Math.abs(w.into) > 6) continue;
+						const gap = seamGap(shutBy, w.up, u, v);
+						// Its middle is in the gap; inside the hold the last metres still close in on it.
+						if (w.into <= 0) {
+							expect(Math.abs(w.across - gap.middle)).toBeLessThanOrEqual(gap.half);
+							expect(w.r).toBeLessThanOrEqual(gap.half * 0.45 + 1e-9);
+						}
+						if (shutBy > 0.5 && w.a > 0.3 && w.r > 0.5) through++;
+					}
+				}
+				if (through) late++;
+				// Sealed: nothing outside, nothing touching the leaves, and soon nothing at all.
+				for (const w of wisps(closing, closing.stopAt + 1, low))
+					expect(w.into).toBeGreaterThan(w.r);
+				expect(wisps(closing, closing.stopAt + WISPS.fadeMs, low)).toEqual([]);
+			}
+			// The second half of the slam, whenever it comes, nearly always has one going through.
+			expect(late).toBeGreaterThanOrEqual(low ? 12 : 17);
+		}
+	);
 });

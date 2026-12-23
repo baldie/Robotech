@@ -130,7 +130,13 @@ import { doorsWanted } from './core/arrival/doors';
 import { openHoles, RAID, raidCut, raidView, shotHoles, shutterWanted } from './core/waves/raid';
 import { bossMoment, FLIGHT, pickBossZoom } from './core/waves/flight';
 import { shutterSlams, slamFalloff } from './core/audio/raidShutter';
-import { airRushing, pickAirRush, stepAirRush, type AirRush } from './core/waves/airRush';
+import {
+	airRushing,
+	pickAirRush,
+	stepAirRush,
+	wispPuffs,
+	type AirRush
+} from './core/waves/airRush';
 import { createLetterbox } from './ui/hud/letterbox';
 import { createArrivalFlow } from './core/arrival/flow';
 import type { CityBiome } from './render/city/biome';
@@ -1737,7 +1743,8 @@ const bigBoom = pickBigBoom(search)
 			const small = createBooms(isLowPower() ? BOOM_SMALL_LOW_POWER : BOOM_SMALL);
 			return {
 				booms,
-				view: createBoomView(game.scene, booms),
+				// The big ones' view draws a raid hole's last wisps of smoke too (#2776).
+				view: createBoomView(game.scene, booms, wispPuffs(isLowPower())),
 				small,
 				smallView: createBoomView(game.scene, small)
 			};

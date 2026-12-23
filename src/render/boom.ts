@@ -27,7 +27,7 @@ import {
 import { CEL_PUFF_GLSL, CEL_UNIFORMS, setCelFire } from './celPuff';
 import { SMOKE_LOOK } from './smoke';
 import { WORLD_GROUP } from './groups';
-import { bendPuff, type AirRush } from '../core/waves/airRush';
+import { bendPuff, wispPuff, WISPS, type AirRush } from '../core/waves/airRush';
 
 export { BOOM_LOOK } from './celPuff';
 
@@ -119,7 +119,12 @@ const smoothstep = (a: number, b: number, x: number) => {
 	return t * t * (3 - 2 * t);
 };
 
-export function createBoomView(scene: Scene, booms: Booms): BoomView {
+/**
+ * `wisps`: how many puffs of a raid's last smoke (#2776, core/waves/airRush
+ * `wispPuffs`) this view also draws, only in slots of its pool no boom is
+ * using, so its most triangles stay what they were.
+ */
+export function createBoomView(scene: Scene, booms: Booms, wisps = 0): BoomView {
 	const { tuning } = booms;
 	const per = boomPuffs(tuning);
 	const n = tuning.capacity * per;
@@ -199,6 +204,15 @@ export function createBoomView(scene: Scene, booms: Booms): BoomView {
 					order[count] = count;
 					count++;
 				}
+			}
+			for (let i = 0; rush && i < wisps && count < n; i++) {
+				const p = puffs[count]!;
+				if (!wispPuff(rush, wisps, i, now, p)) continue;
+				dusts[count] = 0;
+				inks[count] = boomInk(1, 0) * WISPS.ink;
+				depth[count] = (p.x - eye.x) ** 2 + (p.y - eye.y) ** 2 + (p.z - eye.z) ** 2;
+				order[count] = count;
+				count++;
 			}
 			if (count === 0) {
 				if (shown > 0) {
