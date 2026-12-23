@@ -66,14 +66,20 @@ function standoff(i: number): Run {
 /** Both pages' first press, on one tick of theirs. */
 const GRAB = 30;
 
-/** Two pages, page `i` pressing the Use on the ticks `presses` says. */
-function room(presses: (page: number, tick: number) => boolean, pipe: SimOptions = {}) {
+/** Two pages, page `i` pressing the Use on the ticks `presses` says, and silent from when it is `gone`. */
+function room(
+	presses: (page: number, tick: number) => boolean,
+	pipe: SimOptions = {},
+	gone: (page: number, tick: number) => boolean = () => false
+) {
 	let seated = 0;
 	const h = createSharedRoom({
 		rules,
 		pipe,
 		world: { start: () => standoff(seated++) },
-		script: (i, tick) => record(tick, { presses: presses(i, tick) ? ['exit'] : [] })
+		alive: false,
+		script: (i, tick) =>
+			gone(i, tick) ? null : record(tick, { presses: presses(i, tick) ? ['exit'] : [] })
 	});
 	const ids = h.pages.map((p) => playerIdOf(p.mp.token!));
 	const truth = (i: number): View => h.inside.truth(h.pages[i]!.mp.you!)!;
@@ -123,10 +129,11 @@ describe('two seats press Grab on one Intruder on the same tick (#2466)', () => 
 			expect(winner).toBe(1 - loser);
 			const rings: number[] = [];
 			// The ring drains from its start to nothing: the whole grip.
-			for (let t = 0; t < 120 && h.holders().length; t++) {
+			for (let t = 0; t < 120; t++) {
 				const { grip } = h.truth(winner).mode!;
-				expect(grip!.presses).toBe(0);
-				rings.push(grip!.fill);
+				if (!grip) break;
+				expect(grip.presses).toBe(0);
+				rings.push(grip.fill);
 				expect(h.truth(loser).mode!.grip).toBeUndefined();
 				expect(h.truth(loser).foot).toBeNull();
 				h.run(1);
@@ -176,5 +183,27 @@ describe('two seats press Grab on one Intruder on the same tick (#2466)', () => 
 		h.run(60);
 		expect(h.holders()).toEqual([1]);
 		for (const p of h.pages) expect(held(p.run)).toEqual({ phase: 'held', by: h.ids[1] });
+	});
+
+	it('a holder whose page has dropped lets it go, once they are no longer stepped', () => {
+		// Seat 1 fills the ring most of the way, then is gone: it would outlast the two
+		// seconds their last hands are flown on, and stay in them as long as the seat is kept.
+		const gone = GRAB + 27;
+		const h = room(
+			(i, t) => (i === 0 ? t >= GRAB && (t - GRAB) % 4 === 0 : t === GRAB),
+			{},
+			(i, t) => i === 0 && t >= gone
+		);
+		expect(h.untilHeld()).toBe(0);
+		h.run(30);
+		const { you } = h.pages[0]!.mp;
+		h.room.leave(1);
+		h.run(110);
+		expect(h.holders()).toEqual([0]);
+		h.run(30);
+		expect(h.room.roster.some((r) => r.id === you)).toBe(true);
+		expect(h.holders()).toEqual([]);
+		expect(held(h.pages[1]!.run) ?? null).toBeNull();
+		expect(useOffer(h.pages[1]!.run!, rules)).toBe('grab');
 	});
 });
