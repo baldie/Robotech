@@ -3444,8 +3444,9 @@ function dropHeld(step: RunStep, pilot: Dropper, rules: RunRules): RunStep {
  * ground under it) and the Battloid's, a foe let go and a car stood on the street.
  */
 export function handsEmptied(run: Run, rules: RunRules): Run {
-	const { position } = run.craft;
-	const at = run.foot ?? { position, facing: headingOf(run.craft), grounded: false };
+	const { foot, craft } = run;
+	const { position } = craft;
+	const at = foot ?? { position, facing: headingOf(craft), grounded: false };
 	let next = dropHeld({ run, contact: null, hit: null }, at, rules).run;
 	const grip = next.mode?.grip;
 	const slot = grip ? slotOf(allFoes(next), grip.foe) : -1;

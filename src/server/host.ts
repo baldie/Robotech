@@ -30,7 +30,7 @@ import { createRoomHost, type RoomHost } from '../core/net/mp/host';
 import { hostedRules } from '../core/net/mp/hostedWorld';
 import type { RoomDown, RoomUp } from '../core/net/mp/messages';
 import { createRoom, type Room } from '../core/net/mp/room';
-import { createRoomWorld } from '../core/net/mp/roomWorld';
+import { createRoomWorld, type RoomWorld } from '../core/net/mp/roomWorld';
 import type { Link } from '../core/net/mp/sim';
 import { isRoomUp } from '../core/net/mp/wire';
 import {
@@ -40,6 +40,7 @@ import {
 	type DirectoryWorld
 } from '../core/net/mp/worlds';
 import * as foot from '../core/onfoot';
+import type { RunRules } from '../core/run';
 import { addressOf, createAddressCap, PER_ADDRESS } from './address';
 import { answerHttp, type WorldsList } from './http';
 import { originAllowed } from './origins';
@@ -75,6 +76,8 @@ export interface MpServerOptions {
 	readonly emptyCloseMs?: number;
 	/** Shared worlds open at once (#2434): each steps every player in it. */
 	readonly maxShared?: number;
+	/** Makes a shared world's rules from its seed; `hostedRules` unless a test says. */
+	readonly worldRules?: (seed: number) => RunRules;
 }
 
 export interface MpServerStats {
@@ -137,6 +140,9 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 	const seats = options.seats ?? 8;
 	const heartbeatMs = options.heartbeatMs ?? 10_000;
 	const maxRooms = options.maxRooms ?? DEFAULT_MAX_ROOMS;
+	const worldRules =
+		options.worldRules ??
+		((seed: number) => hostedRules(seed, { core: { stepGuardian }, view: { gunAim }, foot }));
 	const maxShared = options.maxShared ?? DEFAULT_MAX_SHARED;
 	const emptyCloseMs = options.emptyCloseMs ?? EMPTY_CLOSE_MS;
 	const allowed = (origin: string | undefined) => originAllowed(origin, options.origins ?? []);
@@ -159,11 +165,13 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 		// First world uses options.seed if pinned (#1753); subsequent worlds roll their own.
 		const seed =
 			seq === 1 && options.seed !== undefined ? options.seed : Math.floor(Math.random() * 1e6);
-		const inside = shared
-			? createRoomWorld({
-					rules: hostedRules(seed, { core: { stepGuardian }, view: { gunAim }, foot })
-				})
-			: undefined;
+		let inside: RoomWorld | undefined;
+		try {
+			if (shared) inside = createRoomWorld({ rules: worldRules(seed) });
+		} catch (error) {
+			console.error(`${id} could not be built`, error);
+			return null;
+		}
 		const room = createRoom({ seats, seed, token: randomUUID, ...(inside && { world: inside }) });
 		const host = createRoomHost(room);
 		const entry: ManagedWorld = {
@@ -407,7 +415,12 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 				target.host.connect(link);
 				peers.set(ws, target);
 			}
-			for (const l of listeners) l(message);
+			const heardOf = message;
+			const hear = () => {
+				for (const l of listeners) l(heardOf);
+			};
+			if (attached) safely(attached, hear);
+			else hear();
 			if (message.kind === 'hello' || message.kind === 'bye') reconcile(Date.now());
 		});
 		ws.on('close', () => {
@@ -422,10 +435,10 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 
 	/** Which world each seated socket is in. */
 	const peers = new WeakMap<WebSocket, ManagedWorld>();
-	/** One world's tick. A step that throws ends that world alone, never the process every other room is in. */
-	function tickWorld(w: ManagedWorld) {
+	/** `act` on world `w`. One that throws ends that world alone, never the process every other room is in. */
+	function safely(w: ManagedWorld, act: () => void) {
 		try {
-			w.host.tick();
+			act();
 		} catch (error) {
 			console.error(`${w.id} stopped`, error);
 			managed.delete(w.id);
@@ -454,7 +467,7 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 		last = now;
 		for (; carry >= STEP_MS; carry -= STEP_MS) {
 			totalTicks++;
-			for (const w of managed.values()) tickWorld(w);
+			for (const w of managed.values()) safely(w, () => w.host.tick());
 		}
 		const wallNow = Date.now();
 		if (wallNow - lastReconcile >= Math.min(1000, Math.max(20, emptyCloseMs / 2))) {

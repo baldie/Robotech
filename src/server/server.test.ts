@@ -9,6 +9,7 @@ import { walked, walking, wireBytes } from '../core/net/mp/bytes';
 import { CARS_UP } from '../core/net/mp/cars';
 import { createMpClient } from '../core/net/mp/client';
 import { MP_VERSION, type RoomDown, type RoomUp } from '../core/net/mp/messages';
+import type { RunRules } from '../core/run';
 import { PLAIN_SCREEN } from '../core/net/mp/roomSight';
 import { flight } from '../core/net/mp/script.checks';
 import { socketLink, type SocketLike } from '../core/net/mp/socketLink';
@@ -555,6 +556,32 @@ describe('a shared world on the server (#2434)', () => {
 		c.send({ ...hello(), world: 'shared-2' });
 		expect(await waitFor(kindOf(c, 'refused'), 5000)).toEqual({ kind: 'refused', why: 'busy' });
 	}, 40_000);
+
+	it('one that cannot be built, or that breaks, ends alone: the relays go on', async () => {
+		const spoilt = {
+			get spawn(): never {
+				throw new Error('no such city');
+			}
+		};
+		for (const worldRules of [
+			() => {
+				throw new Error('no city');
+			},
+			() => spoilt as unknown as RunRules
+		]) {
+			const server = await serve({ worldRules });
+			const a = await dial(server.port);
+			a.send({ ...hello(), world: 'shared-1' });
+			await waitFor(() => a.heard.length > 0);
+			a.send({ kind: 'enter', entry: 1, screen: PLAIN_SCREEN });
+			const b = await dial(server.port);
+			b.send(hello());
+			expect(await waitFor(kindOf(b, 'welcome'))).not.toBeNull();
+			const from = server.ticks;
+			expect(await waitFor(() => server.ticks > from + 3)).toBe(true);
+			expect(await list(server.port, '?shared=1')).toMatchObject([{ playing: 0 }]);
+		}
+	});
 
 	it('a page with no world to name joins a relay, never a shared one', async () => {
 		const server = await serve();
