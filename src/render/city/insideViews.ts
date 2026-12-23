@@ -28,6 +28,14 @@ interface Slot {
 	meshes: InteriorMeshes | null;
 }
 
+/**
+ * What is left of a frame's `budgetMs` for the views once the stream has taken
+ * `spent` planning floors: never under half. A slice is small now (#2704), so
+ * the one that always runs is not enough to keep up behind a busy stream.
+ */
+export const viewsShare = (budgetMs: number, spent: number): number =>
+	Math.max(budgetMs - spent, budgetMs / 2);
+
 export interface InsideViews {
 	/**
 	 * This frame: `current`'s whole inside (or -1 for none), the lobbies of

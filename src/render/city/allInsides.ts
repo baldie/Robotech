@@ -13,7 +13,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import { drawnAround, type StreamTuning } from '../../core/city/stream';
 import type { FootWorld } from '../../core/onfoot/world';
 import type { CityView } from './index';
-import { createInsideViews, type InsideViews } from './insideViews';
+import { createInsideViews, viewsShare, type InsideViews } from './insideViews';
 import type { CityLook } from './looks';
 import type { CeilingLights } from '../../core/city/ceilingLights';
 
@@ -116,14 +116,7 @@ export function createAllInsides(
 			const reach = drawnAround(world.interiors, world.layout, x, z, tuning.drop);
 			const drawn = views.drawn();
 			const around = busy ? reach.filter((id) => drawn.has(id) || id === current) : reach;
-			views.frame(
-				current,
-				lobbies,
-				Math.max(budgetMs - (now() - t0), 0),
-				now,
-				lobbyTriangles,
-				around
-			);
+			views.frame(current, lobbies, viewsShare(budgetMs, now() - t0), now, lobbyTriangles, around);
 			tell();
 			spent.push(now() - t0);
 			if (spent.length > 120) spent.shift();

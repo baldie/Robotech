@@ -9,7 +9,7 @@ import { interiorFor } from '../../core/city/interior';
 import { macrossCity } from '../../core/city/levels';
 import { NO_STREAM } from '../../core/city/stream';
 import { createFootWorld } from '../../core/onfoot/world';
-import { createInsideViews } from './insideViews';
+import { createInsideViews, viewsShare } from './insideViews';
 import { createInteriorView } from './interiorView';
 import { CITY_LOOK } from './looks';
 
@@ -116,5 +116,10 @@ describe('the insides on screen, handed over a slice at a time (#2704)', () => {
 		}
 		expect(most).toBe(2);
 		v.dispose();
+	});
+
+	it('keeps the views half a frame’s budget however long the stream took', () => {
+		expect(viewsShare(2, 0.5)).toBe(1.5);
+		expect(viewsShare(2, 9)).toBe(1);
 	});
 });
