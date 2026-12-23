@@ -1052,8 +1052,10 @@ export function plan(input: {
 	const free = Math.max(0, cap - (inFlight.length - reviewers));
 	const reviewFree = Math.max(0, reviewCap - reviewers);
 	// Follow-ups already hold their slots in the count; they start first, up
-	// to the cap less the live claims. New work fills the free slots.
-	const followRoom = Math.max(0, cap - busy);
+	// to the cap less the builders at work (live claims and running follow-ups).
+	// New work fills the free slots.
+	const running = inFlight.filter((s) => s.kind === 'running' && !s.review).length;
+	const followRoom = Math.max(0, cap - busy - running);
 	// Local builders already running hold local slots (#1316). A machine-only
 	// item with no local slot left is skipped, so cloud-able work moves up.
 	let localRoom = Math.max(

@@ -1331,6 +1331,21 @@ describe('a red main parks the follow-ups it causes (#1678)', () => {
 		expect(p.next[0]).toMatchObject({ tier: 'live-broken', number: 2000 });
 		expect(p.queue.map((i) => i.number)).toContain(100 + FIXTURE_CAP);
 	});
+	it('counts running follow-ups against the cap, for the live-game bug too (#2793)', () => {
+		const live = issue(2000, ['bug', 'critical'], { title: 'Live game broken: blank title' });
+		const nums = Array.from({ length: FIXTURE_CAP }, (_, k) => k);
+		const lease: IssueComment = {
+			author: APP,
+			body: `<!-- follow-up: tower-cloud run=fu-1 until=${LATER} -->`
+		};
+		const running = nums.map((k) => ({ ...red(101 + k, 70 + k), comments: [lease] }));
+		const issues = [live, ...nums.map((k) => issue(70 + k)), issue(90)];
+		expect(run(issues, running).next).toEqual([]);
+		// One of them only waiting: its slot goes to the live-game bug, and it queues.
+		const p = run(issues, [...running.slice(1), red(110, 90)]);
+		expect(p.next.map((i) => i.number)).toEqual([2000]);
+		expect(p.queue.map((i) => i.number)).toContain(110);
+	});
 	it('puts the follow-up on the live-game fix before older follow-ups (#2793)', () => {
 		const live = issue(2000, ['bug', 'critical'], { title: 'Live game broken: blank title' });
 		const p = run([live, issue(70)], [red(101, 70), red(2001, 2000)]);
