@@ -410,6 +410,9 @@ export function createCraftSnapshot(
 			g.mesh.geometry?.dispose();
 			// Out of the scene: its ready checks would compile a shader for a mesh with no vertices.
 			scene.removeMesh(g.mesh);
+			// Its copies of the vertices go too: all it is kept for is the shaders.
+			g.parts.length = 0;
+			g.out.clear();
 		}
 	};
 	return {
