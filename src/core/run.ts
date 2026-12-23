@@ -1932,8 +1932,10 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const picked = step.over ? step : pickedUp(step, rules);
 	// Everything that hit the street this step has happened: it breaks (#2425).
 	const broken = rules.street ? rules.street.step(run, picked, rules) : picked;
+	// ...and the gun's rounds the panes they reached, now the trees have stopped theirs (#2581).
+	const shot = gunBroken(broken, rules);
 	// ...and the buildings take theirs, the street's blasts with it, and come down (#454).
-	const fallen = rules.ruins ? rules.ruins.step(run, broken, rules) : broken;
+	const fallen = rules.ruins ? rules.ruins.step(run, shot, rules) : shot;
 	// ...and last the glass, from all of it (#363).
 	return rules.glass ? rules.glass.step(run, fallen, rules) : fallen;
 }
@@ -2050,10 +2052,7 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 			? unarmed(input)
 			: input;
 	const fought = scavenge(
-		backblast(
-			reckon(launch(gunBroken(fire(step, armed, rules, sight), rules), armed, rules), rules),
-			rules
-		),
+		backblast(reckon(launch(fire(step, armed, rules, sight), armed, rules), rules), rules),
 		rules
 	);
 	// Every foe reports what it did (#971 S4), before the waves move on.
@@ -2244,6 +2243,8 @@ function glassBroken(step: RunStep): RunStep {
 /**
  * The panes the player's gun broke this step (#1391): each round that landed
  * on a building's glass, so a foe's round flies in where the player's broke it.
+ * After the street's step: a round a tree stopped (`Shot.tree`) breaks no pane
+ * behind it (#2581).
  */
 function gunBroken(step: RunStep, rules: RunRules): RunStep {
 	const gun = step.gun;
@@ -2251,7 +2252,7 @@ function gunBroken(step: RunStep, rules: RunRules): RunStep {
 	if (!panes || !gun?.from || !gun.shots.length) return step;
 	const ids: string[] = [];
 	for (const shot of gun.shots) {
-		if (shot.lands !== 'world') continue;
+		if (shot.lands !== 'world' || shot.tree) continue;
 		// A pane struck from inside, through a broken one (#2349): the gun says which.
 		if (shot.pane) {
 			ids.push(shot.pane);
