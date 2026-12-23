@@ -2,9 +2,10 @@
  * Single player's golden scripts through the client that does not wait (#2432):
  * shared by its test (a few scripts, a short prefix) and its sweep (all of them).
  */
+import { expect } from 'vitest';
 import { stepGuardian } from '../guardian/guardian';
 import { gunAim } from '../guardian/view';
-import { handsOf, rulesOf, type Script } from '../golden.checks';
+import { handsOf, rulesOf, SCRIPTS, type Script } from '../golden.checks';
 import * as foot from '../onfoot';
 import type { Heard } from '../players/events';
 import type { Run, RunRules } from '../run';
@@ -128,4 +129,15 @@ export function byHand() {
 			for (const m of replies.splice(0)) for (const l of listeners) l(change(m));
 		}
 	};
+}
+
+/** A script played by the client that waits and by the one that does not: the same views, the same things heard. */
+export function sameAsWaiting(name: string) {
+	const script = SCRIPTS.find((s) => s.name === name)!;
+	const waits = overLoopback(script, 60, true);
+	const goes = overLoopback(script, 60, false);
+	expect(goes.heard).toHaveLength(60);
+	goes.heard.forEach((h, t) => expect(h, `step ${t}`).toEqual(waits.heard[t]));
+	expect(goes.client.drift?.corrections).toBe(0);
+	expect(goes.client.drift?.snaps).toBeGreaterThanOrEqual(60);
 }

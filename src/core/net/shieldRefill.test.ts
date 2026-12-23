@@ -7,7 +7,7 @@
  * `?shieldregen=old`, with the shield emptied into the hull or not.
  */
 import { describe, expect, it } from 'vitest';
-import { citySim } from '../city/simCity';
+import { citySim, type CitySim } from '../city/simCity';
 import { shieldFraction, type ShieldTuning } from '../collision/shield';
 import { stepGuardian } from '../guardian/guardian';
 import { gunAim } from '../guardian/view';
@@ -26,11 +26,12 @@ const idle: RunInput = {
 	intent: () => ({ pitch: 0, yaw: 0, roll: 0, throttle: 0.5, boost: false })
 };
 
+/** One city for both rules: `?shieldregen=` lays nothing out differently (#2713). */
+let sim: CitySim | undefined;
 function cityRules(search: string): RunRules {
 	const data = cityRulesData(search, { seed: SEED, lowPower: false, arrival: false });
-	return buildCityRules(data, code, {
-		sim: citySim(search, SEED, { lowPower: false, graze: data.graze })
-	});
+	sim ??= citySim(search, SEED, { lowPower: false, graze: data.graze });
+	return buildCityRules(data, code, { sim });
 }
 
 /** `hits` full blows on the machine, from dead ahead, at once. */

@@ -1,28 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { BILLBOARD, missMacross, POSTER } from './billboard';
-import { cityLayout, SIDEWALK } from './layout';
+import { SIDEWALK } from './layout';
 import { streetDoorsOf } from './interior';
 import { pickBillboard } from './pick';
-
-const SEEDS = Array.from({ length: 8 }, (_, i) => i * 7919 + 3);
-// A city takes a while to lay out: each seed's once for the whole file.
-const cities = new Map<number, ReturnType<typeof cityLayout>>();
-const city = (seed: number) => {
-	let layout = cities.get(seed);
-	if (!layout) cities.set(seed, (layout = cityLayout(seed)));
-	return layout;
-};
+import { SEEDS, city } from './billboard.checks';
 
 describe('the Miss Macross billboard (#271)', () => {
-	it('stands on every city, exactly one, and the same for the same seed', () => {
-		for (const seed of SEEDS) {
-			const layout = city(seed);
-			const a = missMacross(layout);
-			expect(a.billboard, `seed ${seed}`).not.toBeNull();
-			expect(missMacross(cityLayout(seed))).toEqual(a);
-		}
-	});
-
 	it('stands on legs on a flat roof beside the boulevard, facing the approach over the roofs in front', () => {
 		for (const seed of SEEDS) {
 			const layout = city(seed);

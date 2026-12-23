@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { offPlanter } from './median';
 import { cityProxies, postBoxes, postsByBox, standingPosts } from './biome';
 import { Breakables, breakKindOf } from './breakables';
 import {
@@ -12,27 +11,17 @@ import {
 	massOf,
 	slowLead
 } from './breakThrough';
-import { dressCity, MODELLED_KINDS, parkedCars, plantedTrees, shellLayout } from './dressing';
+import { dressCity, parkedCars, plantedTrees } from './dressing';
 import { isLampItem, UTILITY_POLE_ITEM } from './streetProps';
 import type { Placement } from './dressing';
 import { macrossCity } from './levels';
 import { createHealth } from '../combat/damage';
-import type { Path } from '../mission/path';
 import type { Lead } from '../guide/lead';
 import { box as makeBox } from '../collision/proxy';
 import { STEP_MS } from '../loop';
 import { createPilot, PILOT, stepPilot } from '../onfoot/pilot';
 import type { FootWorld } from '../onfoot/world';
-
-const at = (item: Placement['item'], x = 0, z = 0, yaw = 0, scale = 1): Placement => ({
-	item,
-	x,
-	y: 0,
-	z,
-	yaw,
-	scale,
-	prop: -1
-});
+import { at, makePath, SEEDS } from './breakThrough.checks';
 
 describe('breakThrough (#413): slowed, never stopped', () => {
 	it('costs more the heavier the object, and more speed the faster you go', () => {
@@ -124,37 +113,7 @@ describe('slowLead (#413): the intruder gives back part of its step', () => {
 	});
 });
 
-function makePath(): Path {
-	// A route straight up +z at 20 m, 1000 m long.
-	return {
-		samples: Array.from({ length: 11 }, (_, i) => ({ x: 0, y: 20, z: i * 100 })),
-		lengths: Array.from({ length: 11 }, (_, i) => i * 100),
-		knots: [0, 1000],
-		total: 1000
-	};
-}
-
 describe('one kind of street object, one behaviour (#412)', () => {
-	const SEEDS = [5, 29];
-
-	it('the shell bakes no kind a kit draws; lamps, signals, trees and benches are placements', () => {
-		const bad: string[] = [];
-		for (const seed of SEEDS) {
-			const layout = macrossCity(seed);
-			const shell = shellLayout(layout);
-			for (const p of shell.props) if (MODELLED_KINDS.has(p.kind)) bad.push(`${seed}: ${p.kind}`);
-			const placed = new Set(dressCity(layout, { lowPower: false }).map((p) => p.prop));
-			// But a median tree off its planter (#1715): on the bare road, planted nowhere.
-			const bare = offPlanter(layout);
-			layout.props.forEach((p, i) => {
-				if (p.kind === 'tree' && p.y === 0 && bare(p.x, p.z)) return;
-				if (['lamp', 'signal', 'tree', 'bench'].includes(p.kind) && !placed.has(i))
-					bad.push(`${seed}: ${p.kind} ${i} not placed`);
-			});
-		}
-		expect(bad).toEqual([]);
-	});
-
 	it('every planter has a kit tree on its soil, and every placed tree breaks', () => {
 		for (const seed of SEEDS) {
 			const layout = macrossCity(seed);

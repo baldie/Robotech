@@ -29,3 +29,16 @@ describe('every rig, every hull face, every heading (#1401): every seed', () => 
 					}
 		}, 300_000);
 });
+
+describe('the hold less the hull (#1401)', () => {
+	it('every rig, a sample of faces, heights and headings', () => {
+		checkHullEdges(5, {
+			every: 5,
+			heights: [2, 120, 418],
+			offs: [0.25, 4, 30],
+			yaws: 12,
+			pitches: [-0.4, 0, 0.4],
+			lengths: [8, 32]
+		});
+	}, 60_000);
+});

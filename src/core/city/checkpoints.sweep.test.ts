@@ -17,3 +17,17 @@ describe('the evacuation checkpoints on every city (#1211)', () => {
 				]).toEqual([]);
 			}, 120_000);
 });
+
+describe('the evacuation checkpoints (#1211)', () => {
+	for (const [seed, lowPower] of [[3, false]] as const)
+		it(`stand at every road exit of city ${seed}${lowPower ? ' on low power' : ''}, whole, with a way past, moving nothing`, () => {
+			const c = checkpointCity(seed, lowPower);
+			expect(c.on.checkpoints.length).toBeGreaterThan(8);
+			expect([...missing(c), ...whole(c), ...wayPast(c), ...clear(c), ...movesNothing(c)]).toEqual(
+				[]
+			);
+			// The street doors and the highway's deck; the tunnel's mouths stand open, the
+			// cars driving (#1246, standard since #1385; closed with `driving: false`, below).
+			expect(new Set(c.on.checkpoints.map((k) => k.site))).toEqual(new Set(['door', 'highway']));
+		}, 60_000);
+});

@@ -2,7 +2,7 @@
 // (#2552, #2574): what is asked of it, for the fast tests' sample and the sweep.
 import { expect, it } from 'vitest';
 import type { MovedCar } from '../../drive';
-import { apart, carIn, getOut, type carPages } from './carPages.checks';
+import { apart, carIn, carPages, getOut, quietCity } from './carPages.checks';
 import type { SimOptions } from './sim';
 
 type Pages = ReturnType<typeof carPages>;
@@ -162,3 +162,16 @@ export function struckUnheard(pages: () => Pages, pipes: SimOptions, gaps: reado
 		60_000
 	);
 }
+
+export const rules = quietCity();
+export const kit = rules.drive!;
+export const pages = carPages(rules);
+// Straight back in, and burnt out: carLeft.sweep.test.ts (#2713).
+/** Driven off, round a corner and stopped, both in it. */
+export const parked = (pipes?: SimOptions) => {
+	const s = pages.together('passenger', pipes);
+	s.a.hands = pages.jaunt(s.h.ticks);
+	s.run(200);
+	s.a.hands = () => ({});
+	return s;
+};

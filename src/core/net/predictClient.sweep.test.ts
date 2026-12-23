@@ -3,7 +3,7 @@ import { goldenHash, SCRIPTS } from '../golden.checks';
 import { createWorldHarness } from './mp/worldHarness';
 import { isDesync, near, ownOf, poseError } from './own';
 import { flyer, OPEN_AIR, wander } from './predict.checks';
-import { overLoopback, overWorker } from './predictClient.checks';
+import { overLoopback, overWorker, sameAsWaiting } from './predictClient.checks';
 
 /**
  * The client that does not wait, at length (#2432): every golden script across
@@ -54,5 +54,11 @@ describe('the exact desync count (#2432, multiplayer spec section 10)', () => {
 			expect(c.drift.hashes).toBeGreaterThan(160);
 			expect(c.drift.hashMisses).toBe(0);
 		}
+	});
+});
+
+describe('over the loopback the client that does not wait is the one that does (#2432)', () => {
+	it('driving: the same views, the same things heard', () => {
+		sameAsWaiting('driving');
 	});
 });

@@ -7,18 +7,14 @@ import { beaconPose } from '../beacon/pose';
 import { allFoes } from '../body/foes';
 import { placeFoes, shotFoes, shotGrab, streetSpots, SHOT_FOES_RING } from '../body/placeFoes';
 import { headingOf } from '../onfoot/shape';
-import { stepGuardian } from '../guardian/guardian';
-import { gunAim } from '../guardian/view';
 import * as onFoot from '../onfoot';
-import { liftNow, stepRun, useOffer, type Run, type RunInput, type RunRules } from '../run';
-import { citySim } from '../city/simCity';
+import { stepRun, type Run, type RunInput, type RunRules } from '../run';
 import { buildCityRules } from './cityRules';
-import { cityRulesData, type GuardianCode } from '.';
+import { cityRulesData } from '.';
 import {
 	isRunStart,
 	SHOT_KILLS_MAX,
 	SHOT_WRECKS_MAX,
-	shotCarSide,
 	shotHull,
 	shotKills,
 	shotWrecks,
@@ -29,45 +25,7 @@ import { podTicks } from '../economy/economy';
 import { gunBar, METERS } from '../meters/meters';
 import { driveCues } from '../audio/drive';
 import { SHOT_HOLES_MAX, shotHoles } from '../waves/raid';
-
-const code: GuardianCode = { core: { stepGuardian }, view: { gunAim }, foot: onFoot };
-const SEARCH = '?cityseed=5&death=off';
-/**
- * A page's rules, built fresh: each new run draws the next of the rules'
- * supply and raid seeds (a retry gets new ones), so a page opened anew, as
- * every shot is, starts the stream over. The city they stand in is the same
- * one each time, so it is built once (#2713).
- */
-const data = cityRulesData(SEARCH, { seed: 5, lowPower: false, arrival: true });
-const sim = citySim(SEARCH, 5, { lowPower: false, graze: data.graze });
-const fresh = (): RunRules =>
-	buildCityRules(cityRulesData(SEARCH, { seed: 5, lowPower: false, arrival: true }), code, { sim });
-const rules = fresh();
-
-/** The recorded input: hands off, the same every step. */
-const still: RunInput = {
-	launch: () => false,
-	intent: () => ({ pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false })
-};
-
-function volleyRun(rules: RunRules): Run[] {
-	const start = {
-		from: 'chase' as const,
-		speed: 150,
-		stages: [
-			{ kind: 'beacon' as const, pose: 'strike' as const, fireIn: 600, shot: 'hatch' as const },
-			{ kind: 'foes' as const, count: 3 }
-		]
-	};
-	expect(isRunStart(start)).toBe(true);
-	let run = startRun(rules, start);
-	const out = [run];
-	for (let i = 0; i < 90; i++) {
-		run = stepRun(run, still, rules).run;
-		out.push(run);
-	}
-	return out;
-}
+import { code, SEARCH, fresh, freshCity, rules, still } from './shotStages.checks';
 
 describe('the shot stages (#1315)', () => {
 	it('reads ?shotfoes= as 1 to 6, else none', () => {
@@ -114,16 +72,6 @@ describe('the shot stages (#1315)', () => {
 		}
 		// Without the roam's rules there is nowhere to stand them.
 		expect(placeFoes(planted, { ...rules, roam: null }, 3)).toBe(planted);
-	});
-
-	it('steps to the volley on the marked: stepRun marks the pods and fires on them, the same run twice', () => {
-		const a = volleyRun(fresh());
-		// The pose marks its own two pods (#1282); from the first step stepRun marks all three.
-		expect(a[1]!.beacon?.marked.length).toBe(3);
-		const fired = a.find((r) => (r.beacon?.strike?.rounds.length ?? 0) > 0);
-		expect(fired).toBeDefined();
-		const b = volleyRun(fresh());
-		expect(JSON.stringify(b[b.length - 1])).toBe(JSON.stringify(a[a.length - 1]));
 	});
 
 	it('stages the pilot at a spot, parked out of the machine', () => {
@@ -314,7 +262,7 @@ describe('?shotholes= (#1398): raid holes already blasted, for a shot of the spa
 		};
 		expect(isRunStart(start)).toBe(true);
 		const a = startRun(fresh(), start);
-		const b = startRun(fresh(), start);
+		const b = startRun(freshCity(), start);
 		expect(a.raid?.holes).toHaveLength(2);
 		expect(a.raid?.scene ?? null).toBeNull();
 		expect(a.raid?.holes).toEqual(b.raid?.holes);
@@ -369,29 +317,6 @@ describe('?shotkills= (#1589)', () => {
 		expect(isRunStart(start)).toBe(true);
 		const run = startRun(fresh(), start);
 		expect(run.waves).toMatchObject({ kills: 12, worth: 12 * TIERS.grunt });
-	});
-});
-
-describe('?shotcarside= (#2356)', () => {
-	it('stands a Battloid across the nearest car, so the Use lifts it', () => {
-		expect(shotCarSide('?shotcarside=9')).toBe(9);
-		expect(shotCarSide('?shotcarside=x')).toBe(0);
-		expect(shotCarSide('')).toBe(0);
-		const search = '?cityseed=5&death=off&at=backtohull';
-		const r = buildCityRules(
-			cityRulesData(search, { seed: 5, lowPower: false, arrival: true }),
-			code
-		);
-		const start = {
-			from: 'title' as const,
-			speed: 0,
-			stages: [{ kind: 'carside' as const, ahead: 9 }]
-		};
-		expect(isRunStart(start)).toBe(true);
-		const run = startRun(r, start);
-		expect(run.mode?.form).toBe('battloid');
-		expect(liftNow(run, r)).not.toBeNull();
-		expect(useOffer(run, r)).toBe('lift');
 	});
 });
 

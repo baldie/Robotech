@@ -1,81 +1,16 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { encounters } from '../../../tools/regult/gen2/harness';
-import type { Lead } from '../../core/guide/lead';
-import {
-	experimentOf,
-	GENERATIONS,
-	loadGeneration,
-	type Generation,
-	type Trial
-} from '../../core/guide/regultLab';
-import { stepRoam, type RoamTrace } from '../../core/guide/roam';
+import { GENERATIONS, loadGeneration } from '../../core/guide/regultLab';
+import { type RoamTrace } from '../../core/guide/roam';
 import { STEP_MS } from '../../core/loop';
 import { evidenceLine, evidenceOf, labLines, outcome } from './labReadout';
-import { explain, recorder } from './recorder';
-
-/** One witnessed entry (#2115's encounter), watched through the panel's recorder. */
-function play(
-	trial: Trial | null,
-	exit: 'inside' | 'br',
-	ms = 16000,
-	/** When a car alarm starts in the street (#2498). */
-	alarmAt = Infinity
-) {
-	const e = encounters(7)[2]!;
-	const log = recorder();
-	let lead: Lead = { ...e.lead, id: 1 };
-	log.select(1);
-	const traces: (RoamTrace | null)[] = [];
-	let now = 0;
-	const alarms = () => (now >= alarmAt ? [{ at: e.pts.far! }] : []);
-	const rules = {
-		...e.rules,
-		lab: trial && experimentOf(trial, alarms),
-		observe: (id: number | undefined, trace: RoamTrace) => {
-			traces.push(trace);
-			log.observe(id, trace);
-		}
-	};
-	const from = e.pts.outside!;
-	const inside = e.pts.inside!;
-	const far = Math.hypot(inside.x - from.x, inside.z - from.z);
-	for (let t = 0; t < ms; t += STEP_MS) {
-		now = t;
-		// Seen at the door, walks in, and from 6 s is wherever `exit` says.
-		const k = Math.max(0, Math.min(1, (5.2 * (t - 1500)) / 1000 / far));
-		const position =
-			t >= 6000
-				? e.pts[exit]!
-				: { x: from.x + (inside.x - from.x) * k, y: 1, z: from.z + (inside.z - from.z) * k };
-		lead = stepRoam(lead, rules, { position, afoot: true, forward: null }, STEP_MS).lead;
-		log.tick(t + STEP_MS, [lead], trial?.generation);
-	}
-	return { lead, log, frames: log.history(), traces };
-}
+import { loseIt, play, runs, trials } from './labReadout.checks';
+import { explain } from './recorder';
 
 describe('the I panel over a witnessed entry (#2100)', () => {
-	const trials = {} as Record<Generation, Trial | null>;
-	const runs = {} as Record<Generation, ReturnType<typeof play>>;
 	beforeAll(async () => {
 		for (const g of GENERATIONS) {
 			trials[g] = await loadGeneration(g);
 			runs[g] = play(trials[g], 'inside');
-		}
-	});
-
-	it('plays the same encounter twice the same, for each generation', () => {
-		for (const g of GENERATIONS) {
-			const again = play(trials[g], 'inside');
-			expect(again.lead, g).toEqual(runs[g].lead);
-			expect(again.frames, g).toEqual(runs[g].frames);
-		}
-	});
-
-	it('shows the same evidence, search and choice when the pilot slips out unseen', () => {
-		// Up to the first sight again: from then on the histories differ honestly.
-		for (const g of GENERATIONS) {
-			const gone = play(trials[g], 'br', 8000).frames;
-			expect(gone, g).toEqual(runs[g].frames.slice(0, gone.length));
 		}
 	});
 
@@ -152,52 +87,7 @@ describe('the readout’s words (#2100)', () => {
 	});
 });
 
-/** The same pod after an ordinary loss: seen in the street, then gone with no sound and no way in watched. */
-function loseIt(
-	trial: Trial | null,
-	{
-		ms = 12000,
-		soundAt = Infinity,
-		pickAt = 0
-	}: { ms?: number; soundAt?: number; pickAt?: number } = {}
-) {
-	const e = encounters(7)[2]!;
-	const log = recorder();
-	let lead: Lead = { ...e.lead, id: 1 };
-	log.select(pickAt ? 2 : 1);
-	const rules = { ...e.rules, lab: trial && experimentOf(trial, () => []), observe: log.observe };
-	const from = e.pts.outside!;
-	const gone = { x: from.x, y: 1, z: from.z + 5000 };
-	for (let t = 0; t < ms; t += STEP_MS) {
-		if (pickAt && t >= pickAt && log.id() !== 1) log.select(1);
-		const sound = t >= soundAt && t < soundAt + STEP_MS;
-		const quarry = {
-			position: t < 2000 ? from : gone,
-			afoot: true,
-			forward: null,
-			...(sound ? { noise: [{ at: from, reach: 1000 }] } : {})
-		};
-		lead = stepRoam(lead, rules, quarry, STEP_MS).lead;
-		log.tick(t + STEP_MS, [lead]);
-	}
-	return log.history();
-}
-
 describe('three wrong lines (#2498)', () => {
-	it('keeps "lost sight of it" and its clock through the alert’s fade', async () => {
-		for (const g of GENERATIONS) {
-			const frames = loseIt(await loadGeneration(g));
-			const fading = frames.filter((f) => f.perception === 'heard' && !f.sees);
-			expect(fading.length, g).toBeGreaterThan(60);
-			expect(new Set(fading.map((f) => f.evidence?.kind)), g).toEqual(
-				new Set(['lost sight of it'])
-			);
-			const lost = frames.filter((f) => f.evidence);
-			for (let k = 1; k < lost.length; k++)
-				expect(lost[k]!.evidence!.ms - lost[k - 1]!.evidence!.ms, g).toBeCloseTo(STEP_MS, 6);
-		}
-	});
-
 	it('says so of a pod picked in mid-fade too', () => {
 		const all = loseIt(null);
 		const pickAt = all.find((f) => f.perception === 'heard')!.ms + 1000;

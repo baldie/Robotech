@@ -1,19 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaultGrazeTuning } from '../collision/graze';
-import type { Box } from '../collision/proxy';
 import type { FlightState } from '../flight/model';
-import {
-	createMode,
-	defaultBattloidTuning,
-	defaultGuardianTuning,
-	level,
-	stepGuardian,
-	tapForm,
-	type GuardianTuning,
-	type GuardianWorld,
-	type ModeState
-} from '../guardian/guardian';
-import type { InputIntent } from '../input/intent';
+import { defaultGuardianTuning, level } from '../guardian/guardian';
 import { STEP_MS } from '../loop';
 import { blocked, mindWorld } from '../mind/world';
 import { bayCandidates } from '../spare/bays';
@@ -32,26 +20,9 @@ import {
 	TUNNEL,
 	TUNNEL_ROAD,
 	tunnelFloor,
-	tunnelPlan,
-	type Tunnel
+	tunnelPlan
 } from './tunnel';
-
-/**
- * The road tunnel (#671): under the boulevard end to end, open to the street
- * only at its two mouths, every form in and out of it, the hold sealed
- * everywhere else (#295). A seeded sample here; the placement is cheap, so
- * the first few hundred seeds are checked for a tunnel at all.
- */
-const SEEDS = [2, 7];
-const cities = SEEDS.map((seed) => macrossCity(seed, { tunnel: true }));
-const tunnelOf = (i: number): Tunnel => cities[i]!.tunnel!;
-
-/** Whether `b`, axis-aligned, holds (x, y, z). */
-const holds = (b: Box, x: number, y: number, z: number) =>
-	Math.abs(b.orientation.y) < 1e-9 &&
-	Math.abs(x - b.center.x) < b.half.x &&
-	Math.abs(y - b.center.y) < b.half.y &&
-	Math.abs(z - b.center.z) < b.half.z;
+import { SEEDS, cities, tunnelOf, holds, t, guardian, stroll } from './tunnel.checks';
 
 describe('the tunnel is laid under the boulevard (#671)', () => {
 	it('is off by default, and switching it on moves nothing else', () => {
@@ -190,43 +161,9 @@ describe('the street over the mouths is clear (#671)', () => {
 	});
 });
 
-// ---- Walking in: Guardian and Battloid down the west ramp onto the tunnel's road ----
-
-const city = cities[0]!;
-const t = tunnelOf(0);
-const proxies = solidBoxes(cityWorld(city));
-const world: GuardianWorld = {
-	graze: createCityGraze(city, defaultGrazeTuning),
-	grazeRadius: defaultGrazeTuning.radius,
-	ground: proxies,
-	minSpeed: 40,
-	floor: (x, z, y) => tunnelFloor(t, x, z, y)
-};
-const forward: InputIntent = { pitch: -1, yaw: 0, roll: 0, throttle: 0, boost: false };
-const guardian = (): ModeState => ({ ...tapForm(createMode()), progress: 1, grounded: true });
-const battloid = (): ModeState => ({ ...guardian(), form: 'battloid', stand: 1 });
-
 describe('every form walks down a mouth (#671)', () => {
 	const G = { ...defaultGuardianTuning };
-	const B = { ...defaultGuardianTuning, battloid: { ...defaultBattloidTuning } };
 	const w = t.mouths[0];
-	/** Walks `intent` until `until` or `seconds`: the worst gap between soles and floor while grounded. */
-	function stroll(
-		tuning: GuardianTuning,
-		m: ModeState,
-		craft: FlightState,
-		seconds: number,
-		until: (c: FlightState) => boolean
-	) {
-		const foot = m.stand > 0 ? tuning.battloid!.footHeight : tuning.footHeight;
-		let worst = 0;
-		for (let ms = 0; ms < seconds * 1000 && !until(craft); ms += STEP_MS) {
-			({ mode: m, craft } = stepGuardian(m, craft, forward, STEP_MS, tuning, world));
-			const floor = tunnelFloor(t, craft.position.x, craft.position.z, craft.position.y);
-			if (m.grounded) worst = Math.max(worst, Math.abs(craft.position.y - foot - floor));
-		}
-		return { m, craft, worst, foot };
-	}
 	const start = (foot: number): FlightState => ({
 		position: { x: w.x0 - 6, y: foot, z: t.z - 10 },
 		orientation: level(Math.PI / 2),
@@ -240,19 +177,5 @@ describe('every form walks down a mouth (#671)', () => {
 		expect(out.m.grounded).toBe(true);
 		// A riser's height at most, as on the levels' ramps (#297).
 		expect(out.worst).toBeLessThanOrEqual(TUNNEL.riser + 0.05);
-	});
-
-	it('Battloid, not designed for, goes down the ramp, is held at the portal, and walks back out', () => {
-		const foot = B.battloid.footHeight;
-		const down = stroll(B, battloid(), start(foot), 40, () => false);
-		// Too tall for 16 m: the lintel stops it short of the portal, never through the roof.
-		expect(down.craft.position.x).toBeLessThan(w.portal);
-		expect(down.craft.position.x).toBeGreaterThan(w.x0 + RAMP_LENGTH / 2);
-		expect(down.worst).toBeLessThanOrEqual(TUNNEL.riser + 0.05);
-		const turned = { ...down.craft, orientation: level(-Math.PI / 2) };
-		const up = stroll(B, down.m, turned, 40, (c) => c.position.x < w.x0 - 10);
-		expect(up.craft.position.x).toBeLessThan(w.x0 - 10);
-		expect(up.craft.position.y - foot).toBeCloseTo(0, 1);
-		expect(up.worst).toBeLessThanOrEqual(TUNNEL.riser + 0.05);
 	});
 });

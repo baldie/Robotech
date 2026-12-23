@@ -2,11 +2,11 @@
 // a sample of its faces and headings. The exhaustive case is
 // hullEdge.sweep.test.ts.
 import { describe, expect, it } from 'vitest';
-import { cityHold, cityVolume, holdVolume, hullEdgeVolume, HOLD_CLEARANCE } from './hull';
-import { checkHullEdges, RIGS, slideAlong, solve } from './hullEdge.checks';
-import { macrossCity } from '../city/levels';
-import { CITY } from '../city/layout';
 import { bulgeDepth, depthZ, inHull } from '../city/hull';
+import { CITY } from '../city/layout';
+import { macrossCity } from '../city/levels';
+import { cityHold, cityVolume, HOLD_CLEARANCE, holdVolume, hullEdgeVolume } from './hull';
+import { RIGS, slideAlong, solve } from './hullEdge.checks';
 
 describe('the hold less the hull (#1401)', () => {
 	const layout = macrossCity(5);
@@ -57,17 +57,6 @@ describe('the hold less the hull (#1401)', () => {
 			expect(cos, rig).toBeGreaterThan(0.999);
 		}
 	});
-
-	it('every rig, a sample of faces, heights and headings', () => {
-		checkHullEdges(5, {
-			every: 5,
-			heights: [2, 120, 418],
-			offs: [0.25, 4, 30],
-			yaws: 12,
-			pitches: [-0.4, 0, 0.4],
-			lengths: [8, 32]
-		});
-	}, 60_000);
 
 	it('slid along every face, the eye never snaps or jitters', () => {
 		for (const rig of RIGS) {

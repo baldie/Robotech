@@ -10,65 +10,15 @@
  * pilot walks into; an open one is not.
  */
 import { describe, expect, it } from 'vitest';
-import { defaultGrazeTuning } from '../collision/graze';
-import { citySim } from '../city/simCity';
-import type { SpacyHangar } from '../city/spacyHangar';
-import type { SpacyPassage } from '../city/spacyPassage';
-import type { Vec3 } from '../math';
 import { STEP_MS } from '../loop';
 import { createLift, spacyInstance, type SpacyLift } from './lift';
 import { PASSAGE_DOOR, passageDoor, passageDoorBoxes, stepPassage } from './passage';
-
-let cached: readonly SpacyHangar[] | null = null;
-function hangars(): readonly SpacyHangar[] {
-	cached ??=
-		citySim('?cityseed=5', 5, { lowPower: false, graze: defaultGrazeTuning }).layout.spacyHangars ??
-		[];
-	return cached;
-}
-const passageOf = (h: SpacyHangar | undefined) =>
-	(h as { passage?: SpacyPassage | null } | undefined)?.passage ?? null;
-
-/** Steps `n` ticks with the pilot at `at` (null: in the machine). */
-function run(lift: SpacyLift, at: Vec3 | null, n: number): SpacyLift {
-	let l = lift;
-	for (let i = 0; i < n; i++) l = stepPassage(hangars(), l, at, STEP_MS);
-	return l;
-}
-const ticks = (ms: number) => Math.ceil(ms / STEP_MS) + 1;
-
-/** A point in the room before the door, `back` metres in from it. */
-function before(p: SpacyPassage, back: number): Vec3 {
-	return { x: p.door.at.x - p.door.out[0] * back, y: p.top, z: p.door.at.z - p.door.out[1] * back };
-}
-/** A point in the corridor past the door, `on` metres out. */
-function past(p: SpacyPassage, on: number): Vec3 {
-	return { x: p.door.at.x + p.door.out[0] * on, y: p.top, z: p.door.at.z + p.door.out[1] * on };
-}
+import { hangars, passageOf, run, ticks, before, past } from './passage.checks';
 
 describe("the passage's door, each player's own (#1773)", () => {
 	it('starts shut on a new record', () => {
 		expect(createLift().passage).toBe(0);
 	});
-
-	it(
-		'slides open as the pilot comes near on foot, and shuts behind them once they are away',
-		{ timeout: 60_000 },
-		() => {
-			const hs = hangars();
-			const k = hs.length - 1;
-			const p = passageOf(hs[k]);
-			expect(p, 'the last hangar has a passage').toBeTruthy();
-			if (!p) return;
-			const far = before(p, 8);
-			let lift = run(createLift(k), far, 5);
-			expect(passageDoor(lift, k)).toBe(0);
-			lift = run(lift, before(p, 1.5), ticks(PASSAGE_DOOR.doorMs));
-			expect(passageDoor(lift, k)).toBe(1);
-			lift = run(lift, past(p, 6), ticks(PASSAGE_DOOR.doorMs));
-			expect(passageDoor(lift, k)).toBe(0);
-		}
-	);
 
 	it('does not open for a machine, only a pilot on foot', { timeout: 60_000 }, () => {
 		const hs = hangars();

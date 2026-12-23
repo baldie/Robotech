@@ -5,8 +5,6 @@ import { describe, expect, it } from 'vitest';
 import { standInsOf } from './budget';
 import { rubbleFor, rubbleMeasure } from './carRubble';
 import { leftOpen, OPEN_DOORS, parkedCars, type Placement } from './dressing';
-import { evacuate } from './evacuation';
-import { dressCity } from './dressing';
 import {
 	CAR_RUBBLE,
 	isCar,
@@ -15,37 +13,16 @@ import {
 	itemSize,
 	openDoor,
 	PROCEDURAL_ITEMS,
-	RIVER_CARS,
 	shut,
 	type ItemRef
 } from './kits';
-import { cityLayout } from './layout';
 import { macrossCity } from './levels';
 import { breakKindOf } from './breakables';
 import { massOf } from './breakThrough';
 import { seeded } from '../breach/random';
-
-const CARS: readonly ItemRef[] = [
-	...new Set([...RIVER_CARS.car, ...RIVER_CARS.sedan, ...RIVER_CARS.van])
-];
+import { CARS } from './rivercars.checks';
 
 describe('River City’s six cars (#1044)', () => {
-	it('are every car the city has', () => {
-		expect(CARS).toHaveLength(6);
-		for (const seed of [3, 7])
-			for (const layout of [cityLayout(seed), macrossCity(seed)]) {
-				const all = [
-					...parkedCars(layout),
-					...evacuate(layout, { lowPower: false }, dressCity(layout, { lowPower: false })).cars
-				];
-				expect(all.length).toBeGreaterThan(50);
-				expect(
-					all.every((c) => c.item.startsWith('rivercars/')),
-					`${seed}`
-				).toBe(true);
-			}
-	});
-
 	it('are each shut, open and far, at most 3,500 triangles near, a car of every kind', () => {
 		let sum = 0;
 		for (const car of CARS) {

@@ -8,7 +8,7 @@ import { ownHash } from './own';
 import { OPEN_AIR } from './predict.checks';
 import { REPLAY_PER_STEP } from './predict';
 import { createPredictClient } from './predictClient';
-import { byHand, overLoopback, overWorker } from './predictClient.checks';
+import { byHand, overWorker, sameAsWaiting } from './predictClient.checks';
 
 /**
  * Single player across a pipe that does not answer at once (#2432; multiplayer
@@ -19,13 +19,9 @@ const TICKS = 120;
 const named = (name: string) => SCRIPTS.find((s) => s.name === name)!;
 
 describe('over the loopback the client that does not wait is the one that does (#2432)', () => {
-	it.each(['deck to flight', 'driving'])('%s: the same views, the same things heard', (name) => {
-		const waits = overLoopback(named(name), 60, true);
-		const goes = overLoopback(named(name), 60, false);
-		expect(goes.heard).toHaveLength(60);
-		goes.heard.forEach((h, t) => expect(h, `step ${t}`).toEqual(waits.heard[t]));
-		expect(goes.client.drift?.corrections).toBe(0);
-		expect(goes.client.drift?.snaps).toBeGreaterThanOrEqual(60);
+	// A car driven: predictClient.sweep.test.ts.
+	it('deck to flight: the same views, the same things heard', () => {
+		sameAsWaiting('deck to flight');
 	});
 });
 

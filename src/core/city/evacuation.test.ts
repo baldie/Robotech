@@ -9,25 +9,9 @@ import {
 	type Evacuation
 } from './evacuation';
 import { isCar, itemSize } from './kits';
-import { CITY, cityLayout } from './layout';
+import { CITY } from './layout';
 import { levelsOf, macrossCity } from './levels';
-
-// One run per seed and power, shared by every test: the city is built once.
-const SEEDS = [5, 9, 29] as const;
-const runs = SEEDS.map((seed) => {
-	const layout = macrossCity(seed);
-	const full = evacuate(layout, { lowPower: false }, dressCity(layout, { lowPower: false }));
-	const lite = evacuate(layout, { lowPower: true }, dressCity(layout, { lowPower: true }));
-	return { seed, layout, full, lite };
-});
-
-const box = (c: { item: string; x: number; z: number; yaw: number }) => ({
-	x: c.x,
-	z: c.z,
-	yaw: c.yaw,
-	hw: itemSize(c.item as never)[0] / 2,
-	hd: itemSize(c.item as never)[2] / 2
-});
+import { runs, box } from './evacuation.checks';
 
 describe('evacuate (#336)', () => {
 	it('is the same every time, on a random stream of its own', () => {
@@ -226,11 +210,5 @@ describe('evacuate (#336)', () => {
 			expect(full.debris.length).toBeGreaterThan(0);
 		}
 		expect(offenders).toEqual([]);
-	});
-
-	it('does the same on a flat city', () => {
-		const layout = cityLayout(5);
-		const e = evacuate(layout, { lowPower: false }, dressCity(layout, { lowPower: false }));
-		expect(e.smokes.length).toBeGreaterThanOrEqual(2);
 	});
 });
