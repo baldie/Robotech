@@ -1964,12 +1964,11 @@ function downed(was: Run, step: RunStep, rules: RunRules): RunStep {
 	const { mia } = step.run.death;
 	if (!was.others || !mia || was.death.mia) return step;
 	const run = handsEmptied(step.run, rules);
-	const { waves, mode, death } = run;
+	const { waves, death } = run;
 	return {
 		...step,
 		run: {
 			...run,
-			...(mode?.grip ? { mode: ungripped(mode) } : {}),
 			...(waves ? { death: { ...death, mia: { ...mia, wave: waves.index } } } : {})
 		}
 	};
@@ -3416,6 +3415,7 @@ export function useOffer(run: Run, rules: RunRules): UseOffer {
 	// A car in its hands (#2356): the press sets it down (the trigger hurls it).
 	if (run.mode.carry) return 'carry';
 	if (grabNow(run, rules)) return 'grab';
+	if (heldByOther(run, rules)) return null;
 	// A pickup in front (#701).
 	if (reachNow(run, rules)) return 'reach';
 	// A car in front (#2356): lift it.
@@ -3474,10 +3474,7 @@ export function handsEmptied(run: Run, rules: RunRules): Run {
 	const { position } = craft;
 	const at = foot ?? { position, facing: headingOf(craft), grounded: false };
 	let next = dropHeld({ run, contact: null, hit: null }, at, rules).run;
-	const grip = next.mode?.grip;
-	const slot = grip ? slotOf(allFoes(next), grip.foe) : -1;
-	const foe = slot < 0 ? null : allFoes(next)[slot];
-	if (foe) next = withFoe(next, slot, { ...foe, grappled: null });
+	next = gripLoosed(next);
 	const carry = next.mode?.carry;
 	if (!carry) return next;
 	return {
@@ -3485,6 +3482,16 @@ export function handsEmptied(run: Run, rules: RunRules): Run {
 		cars: withCar(next.cars, carry.car, (c) => ({ ...c, y: groundUnder(rules, c) })),
 		mode: uncarried(next.mode!)
 	};
+}
+
+/** `run` with the foe in its Battloid's grip, if any, let go (#2466): anybody's again. */
+export function gripLoosed(run: Run): Run {
+	const grip = run.mode?.grip;
+	if (!grip) return run;
+	const slot = slotOf(allFoes(run), grip.foe);
+	const foe = slot < 0 ? null : allFoes(run)[slot];
+	const freed = foe ? withFoe(run, slot, { ...foe, grappled: null }) : run;
+	return { ...freed, mode: ungripped(run.mode!) };
 }
 
 /**
@@ -5412,6 +5419,18 @@ const storeOfReach = (target: ReachTarget): number => Number(target.id.split('.'
  * null for one that can't be held (the boss): the press only shoves you off.
  */
 export function grabNow(run: Run, rules: RunRules): GrabOffer | null {
+	return grabAmong(run, rules, (f) => !f.grappled);
+}
+
+/**
+ * The foe a press would have grabbed is in a teammate's hands (#2466): with no
+ * free one in reach, the press is spent on it and does nothing.
+ */
+const heldByOther = (run: Run, rules: RunRules): boolean =>
+	!!run.others && !!grabAmong(run, rules, inHands);
+
+/** The nearest foe in front of a Battloid free to grab, of those `which` takes. */
+function grabAmong(run: Run, rules: RunRules, which: (foe: Lead) => boolean): GrabOffer | null {
 	const tuning = rules.guardian?.tuning.grapple;
 	const mode = run.mode;
 	if (!tuning || !mode || run.foot || run.drive || run.death.mia || !flying(run.mission))
@@ -5421,7 +5440,7 @@ export function grabNow(run: Run, rules: RunRules): GrabOffer | null {
 	// Both hands on a car (#2356): nothing else is grabbed.
 	if (mode.carry) return null;
 	const foes = foesOf(run).flatMap((f, k) =>
-		f && !f.grappled && !f.drop
+		f && which(f) && !f.drop
 			? [{ id: idOf(f, k), slot: k, position: f.position, role: f.role ?? 'armour' }]
 			: []
 	);
@@ -5562,7 +5581,10 @@ function gripStep(
 	if (grab.need === null)
 		return { run: hushed(run), mode, craft: shove(), event: { kind: 'shoved', at: foe.position } };
 	return {
-		run: withFoe(run, grab.slot, { ...foe, grappled: { phase: 'held' } }),
+		run: withFoe(run, grab.slot, {
+			...foe,
+			grappled: { phase: 'held', ...(run.you === undefined ? {} : { by: run.you }) }
+		}),
 		mode: {
 			...mode,
 			// Held where it was taken, in front as the Battloid turns (#2355); the ring part full (#2418).
@@ -6505,15 +6527,17 @@ function stepBody(
 	// in a grip, every press is the mash's.
 	const gripping = !!run.mode?.grip;
 	const grabFor = offer || fix || reaching || gripping ? null : grabNow(run, rules);
-	const reach = offer || fix || reaching || grabFor ? null : reachNow(run, rules);
+	// ...and one in a teammate's hands takes it for nothing (#2466).
+	const theirs = !offer && !fix && !grabFor && heldByOther(run, rules);
+	const reach = offer || fix || reaching || grabFor || theirs ? null : reachNow(run, rules);
 	// A car (#2356): one in its hands takes every press (it sets it down); a car in front
 	// takes the press after a foe and a pickup.
 	const carrying = !!run.mode?.carry;
 	const liftFor =
-		offer || fix || reaching || gripping || grabFor || reach || carrying
+		offer || fix || reaching || gripping || grabFor || theirs || reach || carrying
 			? null
 			: liftNow(run, rules);
-	const grappling = gripping || !!grabFor || carrying || liftFor !== null;
+	const grappling = gripping || !!grabFor || theirs || carrying || liftFor !== null;
 	const handPress = grab === 'pick';
 	// The hangar's lift (#1258): green on its deck at the street, or parked down in the
 	// hall (#1490), a tap gets out (the hold rides it); riding it, nobody gets out.
@@ -6652,6 +6676,7 @@ function stepBody(
 	let grappled: GrappleEvent | null = null;
 	const grapple = guardian?.tuning.grapple;
 	if (mode && grapple && live && !out) {
+		if (theirs && pressed) run = { ...run, exitQuietUntil: run.clock + grapple.exitQuietMs };
 		const g = gripStep(run, mode, craft, pressed, grabFor, grapple, rules);
 		({ run, mode, craft } = g);
 		grappled = g.event;
