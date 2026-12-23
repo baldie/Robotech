@@ -85,7 +85,7 @@ export interface NetClient {
 /**
  * The client of the local server. Slice 1 waits for the step's reply inside
  * `step`, so it needs a transport that answers at once (the loopback); the
- * worker slice turns this into send-now, draw-the-latest-snapshot.
+ * client that does not wait is core/net/predictClient (#2432).
  *
  * `me` is the page's own player: what the page answers a step with is theirs,
  * the world's or a foe's, never a teammate's (#2428).

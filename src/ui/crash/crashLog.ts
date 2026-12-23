@@ -145,6 +145,7 @@ function issueBody(entry: CrashEntry, stack: string, others: number) {
 		`**Seen:** ${entry.count}× · last ${entry.time}`,
 		`**Device:** ${entry.userAgent}`,
 		`**Screen:** ${entry.screen}`,
+		entry.desync ? `**Desync:** ${entry.desync}` : '',
 		others > 0 ? `**Other errors stored:** ${others}` : '',
 		'',
 		'```',

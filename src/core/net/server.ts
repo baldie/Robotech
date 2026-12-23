@@ -20,6 +20,7 @@ import { startRun } from './start';
 import { createLatches, handsOnly, latch, replayInput } from './input';
 import type { buildCityRules } from './cityRules';
 import { buildSpaceRules, type GuardianCode } from './rules';
+import { ownHash } from './own';
 import { viewOf } from './view';
 import {
 	PRESSES,
@@ -119,10 +120,12 @@ export function createLocalServer(options: ServerOptions = {}): LocalServer {
 				run = step.run;
 				tick++;
 				const { held } = step;
+				const hashed = !!options.hashEvery && tick % options.hashEvery === 0;
 				return {
 					kind: 'tick',
 					tick: message.input.tick,
-					step: { run: sent(), ...(held ? { held } : {}), events: out.events }
+					step: { run: sent(), ...(held ? { held } : {}), events: out.events },
+					...(hashed ? { hash: ownHash(run) } : {})
 				};
 			}
 		}

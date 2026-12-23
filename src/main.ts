@@ -409,6 +409,9 @@ import {
 	type ShopMarkKind
 } from './ui/hud/shopMark';
 import { mountFps } from './ui/hud/fps';
+import { driftLine, showDrift } from './ui/hud/drift';
+import { easePilot, easePose } from './core/net/ease';
+import { openNetPipe, pickNetPipe } from './core/net/netpipe';
 import { loadPerfCapture, perfCaptureSearch, pickPerf, savePerfCapture } from './core/perf';
 import { createPadReplay } from './ui/hud/replay';
 import {
@@ -517,6 +520,8 @@ import {
 	createLocalServer,
 	createLoopback,
 	createNetClient,
+	type NetClient,
+	type RulesData,
 	shotCarSide,
 	shotHull,
 	shotKills,
@@ -940,6 +945,8 @@ if (pickMpGhosts(search) > 0)
  * room's in a room (#1753): every window there finds the same supplies.
  */
 const supplyStart = supplySeedStart(search);
+/** What each rules object was built from, for a server on another thread to build its own (#2432). */
+const rulesData = new WeakMap<RunRules, RulesData>();
 // The frame probe for the city bench (#795, `npm run perf:city`): debug only, its own chunk.
 const perfMode = pickPerf(search);
 const perf =
@@ -1284,7 +1291,7 @@ function cityRules(city: CityBiome, arrival: boolean): RunRules {
 		}
 	);
 	const breach = arrival ? city.sim.breach : null;
-	return {
+	const made: RunRules = {
 		// The roam brain, the raids, the supplies and the spare are built from the data too (#835 slice 5),
 		// and reach and the learned minds with their alarm list (#835 slice 7).
 		...city.rules(data, guardianCode, spaceRules, learnedKit),
@@ -1293,6 +1300,8 @@ function cityRules(city: CityBiome, arrival: boolean): RunRules {
 			return breach ? roamFor(city) : null;
 		}
 	};
+	rulesData.set(made, data);
+	return made;
 }
 // The AI behaviour editor (#286, Options > Experimental): with it on, the intruder
 // flies the stored table, and edits swap it at once. Off, the shipped table, always.
@@ -1384,6 +1393,7 @@ const spaceRules: RunRules = {
 		return liveIntruderAi;
 	}
 };
+rulesData.set(spaceRules, spaceRulesSource);
 /** The rules the run plays by now: space's, or the city's once it is there. */
 let rules: RunRules = city ? cityRules(city, !!arrivalCity) : spaceRules;
 // Guardian for a run that arrives (#302): its code and the hero's guardian
@@ -1563,7 +1573,21 @@ const runInput: RunInput = hushInput(
 );
 // Single player through the local server (#835, Decision 0019; standard, #1176): every
 // step goes as an input record through a server on this thread, as multiplayer will.
-const netClient = createNetClient(createLoopback(createLocalServer({ minds: aiEditorOn })));
+// `?netpipe=worker` (#2432, Experimental) puts that server in a Web Worker, and the page
+// predicts its own craft (core/net/predict); one that will not load leaves the loopback.
+const waitingClient = () =>
+	createNetClient(createLoopback(createLocalServer({ minds: aiEditorOn })));
+const opened = openNetPipe<NetClient>(pickNetPipe(search, aiEditorOn), {
+	loopback: waitingClient,
+	worker: () =>
+		import('./ui/netWorker')
+			.then((m) => m.openWorkerClient((made) => rulesData.get(made)!))
+			.catch((error: unknown) => {
+				console.warn('The background server could not start', error);
+				return waitingClient();
+			})
+});
+const netClient = opened instanceof Promise ? await opened : opened;
 /** The Use is held past a tap (#2430): the run's own word, as the step reads it. */
 const useHeld = () => pressFill(run.presses?.exit, rules.useAtOnce) >= 1;
 /**
@@ -4704,7 +4728,9 @@ engine.runRenderLoop(() => {
 		if (document.body.dataset['card'] !== cardSaid) document.body.dataset['card'] = cardSaid;
 	}
 	const alpha = accumulator.carry / STEP_MS;
-	const pose = interpolatePose(run.craftBefore, run.craft, alpha);
+	// What is left of the server's last correction (#2432); none on the loopback.
+	const eased = netClient.ease?.(alpha) ?? null;
+	const pose = easePose(interpolatePose(run.craftBefore, run.craft, alpha), eased);
 	// The impact frame inks the fighter; the bubble's flare would swallow it whole.
 	if (impact) shield?.reset();
 	else shield?.frame(pose.position, run.shield, fxClock);
@@ -4752,7 +4778,9 @@ engine.runRenderLoop(() => {
 	if (run.foot && cityNow && rules.foot)
 		footStage ??= cityNow.foot?.stage(rules.foot.tuning, ownLivery) ?? null;
 	const pilotNow =
-		run.foot && run.footBefore ? lookNow(lerpPilot(run.footBefore, run.foot, alpha)) : null;
+		run.foot && run.footBefore
+			? easePilot(lookNow(lerpPilot(run.footBefore, run.foot, alpha)), eased)
+			: null;
 	// The repair kit, or (#918) Minmei's tape, in the right fist (#862): the arm takes it.
 	footStage?.carry(
 		carryPose &&
@@ -6166,5 +6194,6 @@ engine.runRenderLoop(() => {
 	});
 	// The raw delta, not the game's: a paused menu still draws frames (#167).
 	fps.frame(engine.getDeltaTime());
+	if (netClient.drift) showDrift(document, driftLine(netClient.drift));
 });
 window.addEventListener('resize', () => engine.resize());

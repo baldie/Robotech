@@ -40,7 +40,9 @@ function buildCommit(): string {
 
 export function pageContext(win: CrashWindow, now = new Date()): CrashContext {
 	const dpr = Math.round((win.devicePixelRatio ?? 1) * 100) / 100;
+	const desync = win.document?.body?.dataset?.desync;
 	return {
+		...(desync ? { desync } : {}),
 		commit: buildCommit(),
 		userAgent: win.navigator.userAgent,
 		screen: `${win.innerWidth}x${win.innerHeight}@${dpr}`,
