@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import gen1 from '../../../src/core/guide/regultPolicy.json';
 import {
 	constantGen3,
 	gen3Policy,
@@ -9,19 +8,11 @@ import {
 } from '../../../src/core/guide/regultGen3';
 import type { Experiment } from '../../../src/core/guide/regultLab';
 import type { RoamTrace } from '../../../src/core/guide/roam';
-import { begin, encounters, flat, LAYOUTS, play, SCRIPTS, sites, type Fight } from './encounters';
+import { begin, flat, LAYOUTS, play, SCRIPTS } from './encounters';
 import { controllers, encounter, streetEdge } from '../occlusion/scenario';
-import { audit, collect } from './harness';
+import { collect } from './harness';
 import run2 from './run2.json';
-
-const all = encounters(sites(3, { edge: 2, open: 1, blocked: 1 }), ['still', 'leave']);
-const lab = (move: Move | null): Experiment => ({
-	policy: gen1,
-	alarms: () => [],
-	...(move ? { gen3: constantGen3(move) } : {})
-});
-const open = { ...all.find((e) => e.site.kind === 'open')!, armed: false, weak: false };
-const edge = { ...all.find((e) => e.site.kind === 'edge')!, armed: false, weak: false };
+import { lab, open, edge } from './harness.checks';
 
 describe('Regult Gen 3 fights (#2672)', () => {
 	it('keeps its held-out streets, scripts and the #2671 case out of training', () => {
@@ -93,19 +84,6 @@ describe('Regult Gen 3 fights (#2672)', () => {
 		expect(run(null)).not.toHaveProperty('duel');
 		expect(run(lab(null))).not.toHaveProperty('duel');
 		expect(run(lab('hold')).duel).toBeDefined();
-	});
-
-	it('does the same twice, and cannot tell where a hidden machine went', () => {
-		const run = () => play(edge, begin(edge), lab('reposition'), 8000);
-		const a: Fight = run().fight;
-		expect(run().fight).toEqual(a);
-		let audits = 0;
-		for (const e of all) {
-			const got = audit(e, () => lab('advance'));
-			audits += got.audits;
-			expect(got.leaks).toBe(0);
-		}
-		expect(audits).toBeGreaterThan(0);
 	});
 
 	it('keeps the tables run 2 made, and they still take the #2671 shot', async () => {

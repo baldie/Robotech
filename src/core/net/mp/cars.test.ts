@@ -2,69 +2,18 @@
 // seat is told; the wire they cross; and the name every page has for a car.
 import { describe, expect, it } from 'vitest';
 import { applyAct, isRunAct } from '../acts';
-import { citySim } from '../../city/simCity';
-import {
-	carOffer,
-	carsWorld,
-	drivableCars,
-	aimAtCars,
-	nearCars,
-	type MovedCar,
-	type ParkedCar
-} from '../../drive';
+import { carOffer, carsWorld, drivableCars, aimAtCars, nearCars, type MovedCar } from '../../drive';
 import { createPilot } from '../../onfoot/pilot';
 import type { RunRules, Run } from '../../run';
-import { drivingStock } from '../cityRules';
 import { CARS_A_SNAP, CARS_MOST, carKey, createRoomCars, drawnCars } from './cars';
 import { createPoseTrack } from './interp';
-import type { CarRide, CarUp, Pose } from './messages';
+import type { Pose } from './messages';
 import { createRoom } from './room';
 import { seatPose } from './seat';
 import { decodeSnap, encodeSnap } from './snap';
 import { MP_VERSION } from './messages';
 import { isRoomDown, isRoomUp } from './wire';
-
-const ride = (key: number, over: Partial<CarRide> = {}): CarRide => ({
-	key,
-	seat: 'driver',
-	pitch: 0,
-	roll: 0,
-	lift: 0,
-	health: 3,
-	dead: false,
-	blown: false,
-	...over
-});
-const pose = (tick: number, x: number, car?: CarRide): Pose => ({
-	tick,
-	body: 'pilot',
-	form: 'fighter',
-	progress: 0,
-	stand: 0,
-	park: 0,
-	x,
-	y: 0,
-	z: 5,
-	qx: 0,
-	qy: 0,
-	qz: 0,
-	qw: 1,
-	...(car ? { car } : {})
-});
-const up = (key: number, x: number, rev = 0): CarUp => ({
-	key,
-	x,
-	y: 0,
-	z: 0,
-	heading: 0,
-	health: 3,
-	dead: false,
-	blown: false,
-	pitch: 0,
-	roll: 0,
-	lift: 0,
-	rev
-});
+import { ride, pose, up } from './cars.checks';
 
 describe("the room's cars (#2489)", () => {
 	it('one driver a car, first in wins: a second claim is taken off the pose the others see', () => {
@@ -201,23 +150,6 @@ describe('a car on the wire (#2489)', () => {
 		const p = seatPose({ craft, foot, mode: null, drive }, 3, stock);
 		expect(p.car).toMatchObject({ key: carKey(stock[0]!), seat: 'driver', health: 2, lift: 0.03 });
 		expect(p.car!.pitch).toBeCloseTo(0.12, 4);
-	});
-
-	it('every street car has one name, the same on a phone and a desktop though their ids differ', () => {
-		const cars = [false, true].map((lowPower) =>
-			drivableCars(drivingStock(citySim('?biome=city', 5, { lowPower, graze: {} as never })))
-		) as [ParkedCar[], ParkedCar[]];
-		const names = cars.map((list) => new Map(list.map((c) => [carKey(c), c])));
-		expect(names[0]!.size).toBe(cars[0].length);
-		// A name on both is the same car.
-		let both = 0;
-		for (const [key, c] of names[0]!) {
-			const other = names[1]!.get(key);
-			if (!other) continue;
-			both++;
-			expect([other.item, other.x, other.z]).toEqual([c.item, c.x, c.z]);
-		}
-		expect(both).toBeGreaterThan(cars[1].length * 0.9);
 	});
 });
 

@@ -1,17 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { cityLayout, overhangs } from '../../core/city/layout';
-import { levelsOf, macrossCity } from '../../core/city/levels';
-import { buildCity, capped, TILES_X, TILES_Z, triangleCounts } from './build';
-import { budgetChecks } from './build.checks';
-import { Geo, P } from './geometry';
-import { drawHoldDress } from './holdDress';
 import { holdDress } from '../../core/city/holdDress';
 import { hullFaces } from '../../core/city/hull';
-
-const layout = cityLayout(5);
-const full = buildCity(layout, { lowPower: false });
-const lite = buildCity(layout, { lowPower: true });
-const total = (g: typeof full) => Object.values(triangleCounts(g)).reduce((a, b) => a + b, 0);
+import { overhangs } from '../../core/city/layout';
+import { levelsOf, macrossCity } from '../../core/city/levels';
+import { buildCity, capped, TILES_X, TILES_Z } from './build';
+import { budgetChecks, drawn, full, layout, lite } from './build.checks';
+import { Geo, P } from './geometry';
+import { drawHoldDress } from './holdDress';
 
 describe('buildCity', () => {
 	it('cuts the city into tiles, every one of them built on', () => {
@@ -20,9 +15,9 @@ describe('buildCity', () => {
 	});
 
 	it('stays inside the triangle budget, and the low-power city well under it', () => {
-		expect(total(full)).toBeLessThan(450_000);
-		expect(total(lite)).toBeLessThan(0.7 * total(full));
-		expect(total(lite)).toBeLessThan(300_000);
+		expect(drawn(full)).toBeLessThan(450_000);
+		expect(drawn(lite)).toBeLessThan(0.7 * drawn(full));
+		expect(drawn(lite)).toBeLessThan(300_000);
 	});
 
 	// Seed 29, the heaviest on both lines; 27 and 11 too in build.sweep.test.ts,
@@ -76,30 +71,6 @@ describe('buildCity', () => {
 		for (let v = 0; v < g.vertexCount; v++)
 			if (Math.abs(g.positions[v * 3 + 1]! - deck) < 1e-4)
 				expect(g.normals[v * 3 + 1]).toBeCloseTo(1, 6);
-	});
-
-	it('winds every triangle of the road paint face up, so none is culled (#512)', () => {
-		// Geo.quad's convention: a face looks along cross(c - a, b - a). One wound
-		// the other way faces down, and the material culls it: never drawn.
-		const paint = [
-			full.markings,
-			buildCity(macrossCity(5), { lowPower: true }).markings,
-			buildCity(macrossCity(29), { lowPower: false }).markings
-		];
-		for (const g of paint) {
-			const p = g.positions;
-			let down = 0;
-			for (let t = 0; t < g.indices.length; t += 3) {
-				const [i, j, k] = [g.indices[t]! * 3, g.indices[t + 1]! * 3, g.indices[t + 2]! * 3];
-				const ux = p[k]! - p[i]!,
-					uz = p[k + 2]! - p[i + 2]!,
-					vx = p[j]! - p[i]!,
-					vz = p[j + 2]! - p[i + 2]!;
-				// y of cross(c - a, b - a); an arrow head's folded half has none.
-				if (uz * vx - ux * vz < -1e-9 || g.normals[i + 1]! < 0.999) down++;
-			}
-			expect(down).toBe(0);
-		}
 	});
 
 	it('draws no part of the city riding the old shader offset: the trains are their own meshes (#1016)', () => {

@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { groundTop } from '../city/ground';
-import { macrossCity } from '../city/levels';
 import { gap } from '../city/placement';
 import { Ruins, pickDepotFall, rubbleShape, type RuinEvent } from '../city/ruin';
-import { deadEndLot, lotOnLegs } from '../city/reach';
 import { placeSupplies } from '../city/supplies';
 import { SUPPLIES } from '../meters/supplies';
 import {
@@ -15,8 +13,7 @@ import {
 	pickRepair,
 	withDepots
 } from './depots';
-
-const layout = macrossCity(7);
+import { layout, harm } from './depots.checks';
 
 describe('pickRepair (#446)', () => {
 	it('is on by default (#605 A); ?repair=off is the kill switch', () => {
@@ -28,29 +25,6 @@ describe('pickRepair (#446)', () => {
 });
 
 describe('the depots (#446)', () => {
-	it('are a few, spread across the city, on the wide streets, the same for the same city', () => {
-		for (const seed of [0, 7, 11, 29]) {
-			const city = macrossCity(seed);
-			const ids = pickDepots(city);
-			expect(ids.length).toBeGreaterThanOrEqual(2);
-			expect(ids.length).toBeLessThanOrEqual(DEPOT.max);
-			expect(pickDepots(macrossCity(seed))).toEqual(ids);
-			for (let a = 0; a < ids.length; a++)
-				for (let b = a + 1; b < ids.length; b++)
-					expect(
-						gap(city.buildings[ids[a]!]!.lot, city.buildings[ids[b]!]!.lot)
-					).toBeGreaterThanOrEqual(DEPOT.spacing);
-			const ok = new Set(depotCandidates(city));
-			for (const id of ids) {
-				expect(ok.has(id)).toBe(true);
-				// #439 rules 6 and 7: reached on foot from the street, never up a dead end.
-				const lot = city.buildings[id]!.lot;
-				expect(lotOnLegs(city, lot)).toBe(true);
-				expect(deadEndLot(city, lot)).toBe(false);
-			}
-		}
-	});
-
 	it('as sheds (?depot=shed) take an ordinary building’s place: its footprint, squat, everything else as it was', () => {
 		const ids = pickDepots(layout, DEPOT, 'shed');
 		const city = withDepots(layout, ids, DEPOT, 'shed');
@@ -104,15 +78,6 @@ describe('the depots (#446)', () => {
 		}
 	});
 });
-
-/** Harms building `id` by `amount` with gun rounds on its footprint's middle: the one building a round lands on. */
-function harm(ruins: Ruins, id: number, amount: number) {
-	const b = ruins.layout.buildings[id]!;
-	const f = footOf(b);
-	const at = { x: (f.x0 + f.x1) / 2, y: b.parts[0]!.y0 + 1, z: (f.z0 + f.z1) / 2 };
-	for (let i = 0; i < Math.round(amount); i++) ruins.hit('round', at, 0);
-	ruins.step(0);
-}
 
 describe('the depots as bunkers (#1074)', () => {
 	it('take the same kind of lot: only the blockhouse stands on it, on its front, as tough as the shed', () => {

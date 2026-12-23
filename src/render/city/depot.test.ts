@@ -20,8 +20,8 @@ import {
 import { geometry } from './supplyView';
 
 describe('the depots’ cost (#446)', () => {
-	// The heaviest cities (render/city/build.checks); a spread of others is the sweep's.
-	depotCostChecks([29, 11]);
+	// The heaviest city (render/city/build.checks); a spread of others is the sweep's.
+	depotCostChecks([29]);
 
 	it('keeps each depot’s fittings and the carried toolkit within what the lobbies’ cap gives them', () => {
 		for (const seed of [29, 11, 7]) {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { countTvs, type TvSample } from './tvs.checks';
+import { TV_EXTRA_CHANCE } from './tvs';
+import { COMMON, COMMON_BEFORE, countTvs, type TvSample } from './tvs.checks';
 
 /**
  * tvs.test.ts's commonness check over many cities (#1139, #472): twelve seeds,
@@ -25,4 +26,15 @@ describe('TVs left on, how common (#1139), over many cities', () => {
 			expect(doubled).toEqual([]);
 		}
 	);
+});
+
+describe('TVs left on (#1059)', () => {
+	it('is 1.5x as common as the break rooms alone, which keep theirs, one TV to a room (#1139)', () => {
+		expect(TV_EXTRA_CHANCE).toBeGreaterThan(0);
+		const { total, inBreakRooms, doubled } = countTvs(COMMON);
+		expect(inBreakRooms).toBe(COMMON_BEFORE);
+		expect(total / COMMON_BEFORE).toBeGreaterThanOrEqual(1.4);
+		expect(total / COMMON_BEFORE).toBeLessThanOrEqual(1.6);
+		expect(doubled).toEqual([]);
+	});
 });

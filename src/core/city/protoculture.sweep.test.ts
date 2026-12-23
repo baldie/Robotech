@@ -11,4 +11,4 @@ describe('pickups, the larger sample of the city', () => {
 	pickupChecks({ city, ids: pickupSample(city, 24, 8), minHolding: 15, offices: 3, revisits: 20 });
 });
 
-spotsNearChecks(city, [12]);
+spotsNearChecks(city, [12, 150]);

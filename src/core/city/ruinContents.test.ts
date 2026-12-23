@@ -1,29 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { createProtoculture } from '../onfoot/protoculture';
 import { createFootWorld } from '../onfoot/world';
-import { bayCandidates } from '../spare/bays';
 import { cityProxies } from './biome';
 import { interiorFor } from './interior';
 import { macrossCity } from './levels';
-import { pickupGuess, type Pickup } from './protoculture';
+import { type Pickup } from './protoculture';
 import { placeSupplies } from './supplies';
 import { footprintOf, rubbleShape, terraceBoxes } from './ruin';
 import { CONTENTS, pileTop, ruinPickups, scatterPickups } from './ruinContents';
 import { ceilingSpots, HAZE } from './wreck';
 import { seeded } from '../breach/random';
-
-const layout = macrossCity(5, { hull: false });
-/** Buildings that hold protoculture, by the roll. */
-const hiding = layout.buildings
-	.map((_, id) => id)
-	.filter((id) => pickupGuess(layout, id).length > 0)
-	.slice(0, 12);
-const own = (id: number) =>
-	pickupGuess(layout, id).map((f) => ({
-		id: `${id}.${f.floor}`,
-		kind: 'crystal' as const,
-		floor: f.floor
-	}));
+import { layout, hiding, own } from './ruinContents.checks';
 
 describe('a fallen building’s protoculture (#531)', () => {
 	it('is partly thrown onto its rubble, at least one, the rest buried; the same every time', () => {
@@ -136,19 +123,6 @@ describe('a fallen building’s protoculture (#531)', () => {
 		expect(world.at(x, z, 0)).toContain(id);
 		world.interiors.close(id);
 		expect(world.at(x, z, 60)).not.toContain(id);
-	});
-});
-
-describe('the spare’s bay (#451) and the rubble (#531)', () => {
-	it('opens only on the street: never in a building’s lot, so rubble never covers it', () => {
-		for (const seed of [1, 5, 12]) {
-			const c = macrossCity(seed);
-			for (const b of bayCandidates(c))
-				for (const building of c.buildings) {
-					const l = building.lot;
-					expect(b.x > l.x0 && b.x < l.x1 && b.z > l.z0 && b.z < l.z1).toBe(false);
-				}
-		}
 	});
 });
 

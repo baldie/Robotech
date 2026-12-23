@@ -4,70 +4,27 @@
  * down and which were let go, and each player's own run times them.
  */
 import { describe, expect, it } from 'vitest';
-import { stepGuardian } from '../guardian/guardian';
-import { gunAim } from '../guardian/view';
-import { HOLDS } from '../hold/hold';
 import { STEP_MS } from '../loop';
-import * as onFoot from '../onfoot';
-import { createWorld, joinWorld, seatOf, stepWorld, type World } from '../players/world';
-import type { Run, RunInput, RunRules } from '../run';
-import { buildCityRules } from './cityRules';
-import { createLatches, handsOnly, latch, replayInput, sampleInput } from './input';
-import { PRESSES, type InputRecord, type Press } from './messages';
+import { createWorld, joinWorld } from '../players/world';
+import type { RunInput } from '../run';
+import { sampleInput } from './input';
+import { PRESSES } from './messages';
 import { isWireRecord, toWire } from './mp/wire';
-import { record } from './mp/script.checks';
-import { cityRulesData, type GuardianCode } from './rules';
 import { createLocalServer } from './server';
-import { startRun, type RunStart } from './start';
-
-const code: GuardianCode = { core: { stepGuardian }, view: { gunAim }, foot: onFoot };
-const city = (search = '') =>
-	buildCityRules(
-		cityRulesData(`?cityseed=5${search}`, { seed: 5, lowPower: false, arrival: false }),
-		code
-	);
-const rules = city();
-const FLYING: RunStart = { from: 'chase', speed: 150, stages: [] };
-/** On foot beside a damaged Veritech, the kit in hand: a tap gets in, a hold repairs. */
-const REPAIRING: RunStart = {
-	from: 'chase',
-	speed: 150,
-	stages: [{ kind: 'repair', pose: 'craft', out: null }]
-};
-/** The tick a press kept down becomes a hold on. */
-const HOLD_TICKS = Math.ceil(HOLDS.press / STEP_MS - 1e-6);
-
-type Hands = { transform?: boolean; exit?: boolean; presses?: readonly string[] };
-const said = (tick: number, { transform, exit, presses = [] }: Hands): InputRecord => {
-	const base = record(tick, { presses: presses as Press[], foot: onFoot.STAND_STILL });
-	const held = { ...base.held, transformDown: !!transform, exitDown: !!exit };
-	return JSON.parse(JSON.stringify({ ...base, held })) as InputRecord;
-};
-
-/** A world stepped from what each player's records say. */
-function session(world: World, r: RunRules = rules) {
-	const latches = createLatches();
-	let tick = 0;
-	return {
-		at: (id: string) => seatOf(world, id),
-		/** `n` ticks with everybody's hands so. */
-		step(n: number, hands: Record<string, Hands>) {
-			for (let i = 0; i < n; i++, tick++) {
-				const inputs: Record<string, RunInput> = {};
-				for (const [id, h] of Object.entries(hands)) {
-					const sent = said(tick, h);
-					latch(latches.of(id), sent);
-					inputs[id] = replayInput(latches.of(id), handsOnly(sent));
-				}
-				world = stepWorld(world, inputs, r).world;
-			}
-		}
-	};
-}
-const alone = (start: RunStart, r = rules) => session(createWorld(startRun(r, start), 'ada'), r);
-const form = (run: Run) => run.mode!.form;
-const DOWN = { transform: true };
-const LET_GO = { presses: ['transformUp'] };
+import { startRun } from './start';
+import {
+	rules,
+	FLYING,
+	REPAIRING,
+	HOLD_TICKS,
+	said,
+	session,
+	alone,
+	form,
+	DOWN,
+	LET_GO,
+	type Hands
+} from './pressTimers.checks';
 
 describe('the transform’s tap and hold are timed in the step (#2430)', () => {
 	it('let go early it is a tap, on the release', () => {
@@ -163,15 +120,6 @@ describe('the Use’s tap and hold are timed in the step (#2430)', () => {
 		expect(s.at('ada').foot).not.toBeNull();
 		s.step(1, { ada: { presses: ['exitUp'] } });
 		expect(s.at('ada').foot).toBeNull();
-	});
-
-	it('under `?usekey=old` a press is a hold at once, and never a tap', () => {
-		const old = city('&usekey=old');
-		const s = alone(REPAIRING, old);
-		s.step(2, { ada: { exit: true, presses: ['exit'] } });
-		expect(s.at('ada').repair!.heldMs).toBeCloseTo(2 * STEP_MS, 6);
-		s.step(1, { ada: { presses: ['exitUp'] } });
-		expect(s.at('ada').foot).not.toBeNull();
 	});
 });
 

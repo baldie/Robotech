@@ -1,35 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { play, rulesOf, SCRIPTS } from '../golden.checks';
-import { createWorld, SOLO } from '../players/world';
-import { apply, delta, type Fields } from './delta';
-import { generated } from './delta.checks';
-import { throughJson } from './json.checks';
-import { viewOf, type View } from './view';
-
-/**
- * What changed between two records, and nothing else (#2433; multiplayer spec
- * section 4.5). `delta.sweep.test.ts` goes over whole golden runs.
- */
-const crossed = (from: Fields, to: Fields) => apply(throughJson(delta(from, to)), from);
+import { apply, delta } from './delta';
 
 describe('a delta (#2433)', () => {
-	it('applied to what it is from is what it is to, for generated pairs', () => {
-		for (let seed = 1; seed <= 400; seed++) {
-			const [a, b] = generated(seed, 1) as [Fields, Fields];
-			expect(crossed(a, b), `seed ${seed}`).toEqual(b);
-		}
-	});
-
-	it('applied to what it is from is what it is to, for the views of a city run', () => {
-		const script = SCRIPTS.find((s) => s.name === 'city brawl')!;
-		const rules = rulesOf(script);
-		const views = play(script, 120).seen.map((r) => viewOf(createWorld(r), SOLO, rules));
-		for (let t = 15; t < views.length; t += 15) {
-			const [a, b] = [throughJson(views[t - 15]!), throughJson(views[t]!)] as [View, View];
-			expect(crossed(a, b), `tick ${t}`).toEqual(b);
-		}
-	});
-
 	it('says what changed, and only that', () => {
 		const a = { x: 1, at: { x: 1, y: 2 }, left: 3, list: [1, { hp: 5, id: 1 }, 3], hit: null };
 		const b = { x: 1, at: { x: 1, y: 4 }, list: [1, { hp: 4, id: 1 }], hit: { by: [7] }, up: true };

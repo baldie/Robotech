@@ -1,42 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { EXPERIMENTS } from '../experiments';
+import type { Placement } from './dressing';
 import { createInteriors, type Interior } from './interior';
 import { itemSize } from './kits';
-import { macrossCity } from './levels';
 import { furnishOfficeFloor, overlaps, planOfficeFloor, siteOf, type Footprint } from './office';
-import type { Placement } from './dressing';
-import {
-	pickTvs,
-	TV_DEATH,
-	TV_EXTRA_CHANCE,
-	TV_ITEM,
-	TV_SCREEN,
-	TV_STAND,
-	tvPhase,
-	tvScreens,
-	tvsIn
-} from './tvs';
-import { countTvs, type TvSample } from './tvs.checks';
+import { pickTvs, TV_DEATH, TV_ITEM, TV_SCREEN, TV_STAND, tvPhase, tvScreens, tvsIn } from './tvs';
+import { city, cityOff, FLOORS, SAMPLE } from './tvs.checks';
 import { obstacle, walkable } from './walkable.checks';
-
-// The grid city office.test.ts samples, with the same spread of buildings.
-const city = macrossCity(5, { avenue: false, hull: false });
-/** The same city laid out with `?tvs=off` (#1980: the switch is the city's). */
-const cityOff = { ...city, tvs: false as const };
-const SAMPLE = [0, 1, 2, 50, 120, 361, 373, 500, 768];
-const FLOORS = 6;
-
-/**
- * How common TVs are (#1139): a small seeded sample, and its TVs before
- * #1139, all in break rooms (measured once, with the extras off). The sweep
- * (tvs.sweep.test.ts) holds the same over many cities. 231 until every
- * high-rise took a double-height lobby (#1095): the storey it leaves out had
- * break rooms. 217 until a shop's street floor became its own behind its signs
- * (#1487): two break rooms there are the shop's floor now. 281 (every 40th building, not 60) once the count
- * skips the shipped city's homes (#1290, #1485), whose flats place no office TVs.
- */
-const COMMON: TvSample = { seeds: [2, 4, 6, 8], stride: 40 };
-const COMMON_BEFORE = 281;
 
 describe('TVs left on (#1059)', () => {
 	it('is on, standard (#1139), unless the link says `?tvs=off`', () => {
@@ -59,15 +29,6 @@ describe('TVs left on (#1059)', () => {
 			for (let k = 0; k < Math.min(inside.floors.length, FLOORS); k++)
 				expect(furnishOfficeFloor(inside, k).some((p) => p.item === TV_ITEM)).toBe(false);
 		}
-	});
-
-	it('is 1.5x as common as the break rooms alone, which keep theirs, one TV to a room (#1139)', () => {
-		expect(TV_EXTRA_CHANCE).toBeGreaterThan(0);
-		const { total, inBreakRooms, doubled } = countTvs(COMMON);
-		expect(inBreakRooms).toBe(COMMON_BEFORE);
-		expect(total / COMMON_BEFORE).toBeGreaterThanOrEqual(1.4);
-		expect(total / COMMON_BEFORE).toBeLessThanOrEqual(1.6);
-		expect(doubled).toEqual([]);
 	});
 
 	it('lights the card on the glass, square to the set, facing out of it', () => {
