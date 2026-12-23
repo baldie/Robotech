@@ -92,7 +92,7 @@ export type KeyAction = keyof typeof KEYS;
  */
 export type UseKeyScheme = 'new' | 'old';
 
-/** `?usekey=old` brings back G and the side box; anything else is the new scheme. */
+/** `?usekey=old` brings back G and the side box; anything else is the new scheme. `sim`: its Use never taps (core/run `useAtOnce`). */
 export function pickUseKey(search: string): UseKeyScheme {
 	return new URLSearchParams(search).get('usekey')?.trim().toLowerCase() === 'old' ? 'old' : 'new';
 }

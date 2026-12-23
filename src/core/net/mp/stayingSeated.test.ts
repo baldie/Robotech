@@ -59,7 +59,7 @@ function activeRecord(tick: number) {
 			},
 			foot: null
 		},
-		held: { fire: false, exitHeld: false, look: 0, aim: null }
+		held: { fire: false, transformDown: false, exitDown: false, look: 0, aim: null }
 	};
 }
 
@@ -80,7 +80,7 @@ function neutralRecord(tick: number) {
 			},
 			foot: null
 		},
-		held: { fire: false, exitHeld: false, look: 0, aim: null }
+		held: { fire: false, transformDown: false, exitDown: false, look: 0, aim: null }
 	};
 }
 

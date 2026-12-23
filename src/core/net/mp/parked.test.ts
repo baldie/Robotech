@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { walked } from './bytes';
+import { NET_VERSION } from '../messages';
 import { createHarness } from './harness';
 import type { ParkedCraft, Pose } from './messages';
 import {
@@ -74,7 +75,7 @@ describe('the parked craft rides the wire only when it changes (#1758)', () => {
 			script: (i, tick) => {
 				if (i === 1) return null;
 				const pose = seated ? { ...inSeat(tick), tick } : walk(tick);
-				return { record: { v: 1, tick, presses: [], stick: null, held: heldNone }, pose };
+				return { record: { v: NET_VERSION, tick, presses: [], stick: null, held: heldNone }, pose };
 			}
 		});
 		let carried = 0;
@@ -100,4 +101,4 @@ describe('the parked craft rides the wire only when it changes (#1758)', () => {
 	});
 });
 
-const heldNone = { fire: false, exitHeld: false, look: 0, aim: null };
+const heldNone = { fire: false, transformDown: false, exitDown: false, look: 0, aim: null };

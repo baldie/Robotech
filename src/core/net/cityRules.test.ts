@@ -33,6 +33,7 @@ import {
 	servePort,
 	type GuardianCode,
 	type Port,
+	NET_VERSION,
 	type Press
 } from '.';
 
@@ -62,7 +63,6 @@ function device() {
 			};
 		},
 		transform: take('transform'),
-		hold: take('hold'),
 		battloid: take('battloid'),
 		fire: () => fire,
 		missile: take('missile'),
@@ -175,11 +175,17 @@ describe('city rules from data (#835 slice 4)', () => {
 			const reply = server.receive({
 				kind: 'input',
 				input: {
-					v: 1,
+					v: NET_VERSION,
 					tick: tick++,
 					presses: (['transform', 'missile'] as const).filter((p) => input[p]?.()),
 					stick: { intent: input.intent(), foot: null },
-					held: { fire: !!input.fire?.(), exitHeld: false, look: 0, aim: null }
+					held: {
+						fire: !!input.fire?.(),
+						transformDown: false,
+						exitDown: false,
+						look: 0,
+						aim: null
+					}
 				}
 			});
 			return reply!.step.run;
@@ -387,8 +393,8 @@ describe('city rules from data (#835 slice 4)', () => {
 					launch: () => false,
 					intent: () => ({ pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false }),
 					exit: () => t % 70 === 35,
-					exitHeld: () => false,
-					exitTap: () => false,
+					exitDown: () => false,
+					exitUp: () => false,
 					drop: () => false,
 					foot: () => ({
 						forward: Math.sin(t / 19),

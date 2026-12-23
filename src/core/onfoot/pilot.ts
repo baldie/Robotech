@@ -168,19 +168,6 @@ export interface FootIntent {
 	 * as not held.
 	 */
 	radar?: boolean;
-	/** The press went to something else this step (a lift's button, #577): not the radar's. */
-	taken?: boolean;
-	/**
-	 * A lift's ride (#465), consumed: the pilot is set down here, standing,
-	 * facing `facing`, instead of stepping. Absent: no ride.
-	 */
-	warp?: { readonly x: number; readonly y: number; readonly z: number; readonly facing: number };
-	/**
-	 * A lift car's floor this step (#634), consumed: the pilot stands on it
-	 * where they are, wherever the car is in its shaft, and only looks round.
-	 * Absent: no car moving.
-	 */
-	ride?: number;
 }
 
 export const STAND_STILL: FootIntent = { forward: 0, right: 0, turn: 0, tilt: 0, sprint: false };
@@ -538,7 +525,8 @@ export function ridePilot(
 	intent: FootIntent,
 	y: number,
 	dtMs: number,
-	tuning: PilotTuning
+	tuning: PilotTuning,
+	taken = false
 ): Pilot {
 	return {
 		position: { x: pilot.position.x, y, z: pilot.position.z },
@@ -552,7 +540,7 @@ export function ridePilot(
 		stride: pilot.stride,
 		gait: approach(pilot.gait, 0, dtMs, 0.12),
 		crouch: approach(pilot.crouch ?? 0, 0, dtMs, tuning.crouchTime / 3),
-		...withRadar(pilot, intent, dtMs)
+		...withRadar(pilot, intent, dtMs, taken)
 	};
 }
 
@@ -574,8 +562,13 @@ export function scopeIntent(intent: FootIntent, dt: number): FootIntent {
 }
 
 /** The suit radar's record a step on (#1158), as a field to spread: none until first pressed. */
-function withRadar(pilot: Pilot, intent: FootIntent, dtMs: number): { radar?: SuitRadar } {
-	const radar = stepSuitRadar(pilot.radar, !!intent.radar, !!intent.taken, dtMs);
+function withRadar(
+	pilot: Pilot,
+	intent: FootIntent,
+	dtMs: number,
+	taken = false
+): { radar?: SuitRadar } {
+	const radar = stepSuitRadar(pilot.radar, !!intent.radar, taken, dtMs);
 	return radar ? { radar } : {};
 }
 

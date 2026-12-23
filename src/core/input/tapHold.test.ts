@@ -1,5 +1,37 @@
 import { describe, expect, it } from 'vitest';
-import { HOLD_MS, createTapHold } from './tapHold';
+import type { RunInput } from '../run';
+import { HOLD_MS, createButton, pressFill, timedInput, type PressTimers } from './tapHold';
+
+/** A device's button and the run's timer over it (#2430), read between steps as well as on them. */
+function createTapHold() {
+	const button = createButton();
+	let left: PressTimers | undefined;
+	const tick = <T>(dtMs: number, read: (input: RunInput) => T): T => {
+		const input = {
+			transformDown: () => button.pressed,
+			transformUp: () => button.consumeUp()
+		} as unknown as RunInput;
+		const timed = timedInput(left, input, dtMs, false);
+		const out = read(timed.input);
+		left = timed.left();
+		return out;
+	};
+	return {
+		down: button.down,
+		up: button.up,
+		clear: button.clear,
+		step: (dtMs: number) => tick(dtMs, () => {}),
+		consumeTap: () => tick(0, (i) => i.transform!()),
+		consumeHold: () => tick(0, (i) => i.hold!()),
+		get pressed() {
+			return button.pressed;
+		},
+		get progress() {
+			tick(0, () => {});
+			return pressFill(left?.transform);
+		}
+	};
+}
 
 describe('the tap and the hold (#315)', () => {
 	it('a short press is a tap, on release', () => {

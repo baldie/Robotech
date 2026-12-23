@@ -6,7 +6,15 @@
  *
  * Slice 1 runs it on the page's thread (core/net/transport `createLoopback`).
  */
-import { actSeat, createWorld, seatOf, SOLO, stepWorld, type World } from '../players/world';
+import {
+	actSeat,
+	clearSeat,
+	createWorld,
+	seatOf,
+	SOLO,
+	stepWorld,
+	type World
+} from '../players/world';
 import type { Run, RunRules } from '../run';
 import { startRun } from './start';
 import { createLatches, handsOnly, latch, replayInput } from './input';
@@ -75,6 +83,11 @@ export function createLocalServer(options: ServerOptions = {}): LocalServer {
 					return null;
 				case 'clear':
 					latches.clear(SOLO);
+					// ...and a press half held on the run (#2430): it is no tap and no hold after this.
+					if (world?.players[SOLO]?.presses) {
+						world = clearSeat(world, SOLO);
+						run = seatOf(world, SOLO);
+					}
 					return null;
 				case 'act':
 					if (!world || !rules) throw new Error('local server: an act before the run and rules');

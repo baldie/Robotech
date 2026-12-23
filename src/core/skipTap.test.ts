@@ -1,7 +1,7 @@
 /**
  * The Use that skips a cutscene does nothing else (#1564). Pressing Use raises
- * `exit` on key-down and, let go before a hold, `exitTap` on a later sample
- * (render/devices/flightInput `stepUse`). The key-down skips a raid's cutscene
+ * `exit` on key-down and `exitUp` on the sample after it is let go
+ * (render/devices/flightInput), a tap if short of a hold (core/input/tapHold). The key-down skips a raid's cutscene
  * (or the Destroid's); its release must not then get into the Veritech beside
  * a pilot holding a kit, nor out of it on the U.N. Spacy hangar's green deck.
  * And a frozen step (MIA, a cutscene) drops every press it reads, all of
@@ -20,14 +20,12 @@ import { createArcadeModel } from './flight/arcade';
 import { defaultTuning } from './flight/model';
 import { defaultGuardianTuning, stepGuardian } from './guardian/guardian';
 import { boulevardZ, leadRoute } from './guide/route';
-import { HOLD_MS } from './input/tapHold';
 import type { InputIntent } from './input/intent';
 import { lookRotation, defaultMissionTuning } from './mission/sequencer';
 import { createLatch, latch, replayInput, sampleInput } from './net/input';
-import { PRESSES, type Press } from './net/messages';
+import { NET_VERSION, PRESSES, type Press } from './net/messages';
 import * as onFootCode from './onfoot';
 import { PILOT } from './onfoot';
-import { STEP_MS } from './loop';
 import { createRun, stepReads, stepRun, type Run, type RunInput, type RunRules } from './run';
 import { LIFT } from './spacy/lift';
 import { liftPose } from './spacy/pose';
@@ -114,17 +112,14 @@ interface Device {
 
 /**
  * The Use key as flightInput keeps it (#920): down before step `downAt`, up
- * before step `downAt + heldFor`. The press is raised on key-down; each step's
- * sample (the stick's read) ticks the press on and, once it is up short of
- * `HOLD_MS`, raises the tap. In the machine nothing is ever held
+ * before step `downAt + heldFor`. The press is raised on key-down, its release
+ * on the first sample it is up; the step times it (#2430). In the machine nothing is ever held
  * (`useHeldNow` is on foot only), so the tap comes on the press's own sample.
  */
 function useKey(downAt: number, heldFor: number, onFoot: () => boolean): Device {
 	let step = -1;
 	let exitPending = false;
 	let armed = false;
-	let downMs = 0;
-	let tapPending = false;
 	const down = () => onFoot() && step >= downAt && step < downAt + heldFor;
 	return {
 		events: () => {
@@ -136,27 +131,17 @@ function useKey(downAt: number, heldFor: number, onFoot: () => boolean): Device 
 		},
 		input: {
 			launch: () => false,
-			intent: () => {
-				if (down()) {
-					downMs += STEP_MS;
-					if (downMs >= HOLD_MS) armed = false;
-				} else {
-					if (armed) tapPending = true;
-					armed = false;
-					downMs = 0;
-				}
-				return level;
-			},
+			intent: () => level,
 			exit: () => {
 				const p = exitPending;
 				exitPending = false;
 				return p;
 			},
-			exitHeld: () => down() && downMs >= HOLD_MS,
-			exitTap: () => {
-				const t = tapPending;
-				tapPending = false;
-				return t;
+			exitDown: down,
+			exitUp: () => {
+				if (!armed || down()) return false;
+				armed = false;
+				return true;
 			},
 			foot: () => onFootCode.STAND_STILL
 		}
@@ -303,11 +288,11 @@ describe('a frozen step drops every press (#441, #1564)', () => {
 			const held = createLatch();
 			for (const p of PRESSES) held.pending.add(p);
 			const record = {
-				v: 1 as const,
+				v: NET_VERSION,
 				tick: 0,
 				presses: [] as Press[],
 				stick: { intent: level, foot: onFootCode.STAND_STILL },
-				held: { fire: false, exitHeld: false, look: 0, aim: null }
+				held: { fire: false, transformDown: false, exitDown: false, look: 0, aim: null }
 			};
 			stepRun(now, replayInput(held, record as never), r);
 			expect([...held.pending]).toEqual([]);

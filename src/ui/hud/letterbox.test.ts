@@ -76,7 +76,6 @@ describe('the letterbox in the page and the stylesheet', () => {
 			'#scene',
 			'#letterbox',
 			'#settings',
-			'#lift-fade',
 			'#cut',
 			'#door-flash',
 			'#impact-frame',

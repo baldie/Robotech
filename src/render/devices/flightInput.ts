@@ -7,7 +7,7 @@ import {
 	useKeyScheme,
 	type KeyAction
 } from '../../core/input/bindings';
-import { createTapHold, HOLD_MS } from '../../core/input/tapHold';
+import { createButton } from '../../core/input/tapHold';
 import { createTiltCentre } from '../../core/input/tiltCentre';
 import { keyPitch, wheelThrottle } from '../../core/input/desktop';
 import { keyYawRoll } from '../../core/input/fighterKeys';
@@ -257,12 +257,9 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	let exitPending = false;
 	// The on-screen button held down (#446: hold to repair).
 	let buttonExitHeld = false;
-	// The Use key's tap and hold (#920): how long the press has been down, over
-	// the steps, and a short one's tap, once. Beside the damaged Veritech with a
-	// kit a tap gets in and a hold (HOLD_MS, the transform's) repairs.
-	let useDownMs = 0;
+	// A press of the Use not let go yet (#920): its release is told once. Whether
+	// that was a tap or a hold is the run's to say (#2430, core/input/tapHold).
 	let useArmed = false;
-	let useTapPending = false;
 	/** A press of the Use: G's, F's, the pad's B or the on-screen button. */
 	const useDown = () => {
 		exitPending = true;
@@ -320,14 +317,14 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	// The Battloid button's tap (#324): touch only, Guardian and Battloid.
 	let battloidPending = false;
 	const padTransformHeld = new Set<number>();
-	// The one button taps or holds (#315, core/input/tapHold): Guardian or Battloid.
-	const tapHold = createTapHold();
-	/** A press went down: a tap or a hold, told apart as it is held (#315). */
+	// The one button taps or holds (#315): the run tells them apart (#2430, core/input/tapHold).
+	const transformButton = createButton();
+	/** A press went down. */
 	const pressDown = (source: string) => {
-		if (guardian) tapHold.down(source);
+		if (guardian) transformButton.down(source);
 		else transformPending = true;
 	};
-	const pressUp = (source: string) => tapHold.up(source);
+	const pressUp = (source: string) => transformButton.up(source);
 	// The gun pod's trigger (#220): Q, the mouse's left button on the canvas, the
 	// on-screen Fire button, or the active pad's right trigger while it is armed.
 	const fireKey = (code: string) =>
@@ -390,9 +387,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		dropPending = false;
 		buttonCrouch = false;
 		buttonExitHeld = false;
-		useDownMs = 0;
 		useArmed = false;
-		useTapPending = false;
 		lookX = 0;
 		lookY = 0;
 		padTilt = 0;
@@ -401,7 +396,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		radarLatch = false;
 		buttonFire = false;
 		padFire = false;
-		tapHold.clear();
+		transformButton.clear();
 		keys.clear();
 		fingers.clear();
 		center();
@@ -1015,20 +1010,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		if (buttonExitHeld || padExitHeld.size > 0) return true;
 		return (KEYS.exit as readonly string[]).some((code) => keys.has(code));
 	}
-	/** The Use's press over one step (#920): its time down, and a tap on a short release. */
-	function stepUse(dtMs: number) {
-		if (useHeldNow()) {
-			useDownMs += dtMs;
-			if (useDownMs >= HOLD_MS) useArmed = false;
-			return;
-		}
-		if (useArmed) useTapPending = true;
-		useArmed = false;
-		useDownMs = 0;
-	}
 	function sampleStep(dtMs: number): InputIntent {
-		tapHold.step(dtMs);
-		stepUse(dtMs);
 		const steer = pointer === 'touch' && !foot ? touchNow() : null;
 		const turnRoll = keyYawRoll(held, fighterKeysForm, fighterKeys);
 		// On their legs and on foot (#920) the throttle's arrows walk, as W/S do.
@@ -1080,10 +1062,9 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			recentre();
 		},
 		calibrate,
-		/** A tap of the transform button (#218, #315), once: true at most once per press. */
+		/** A press of the transform that is a tap outright (#218: a keyboard click, or no Guardian), once. */
 		consumeTransform(): boolean {
-			const tapped = tapHold.consumeTap();
-			const pressed = transformPending || tapped;
+			const pressed = transformPending;
 			transformPending = false;
 			return pressed;
 		},
@@ -1129,9 +1110,13 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		pressFire(down: boolean) {
 			buttonFire = down;
 		},
-		/** A hold of it (#315): Battloid. Once, the moment the hold is long enough. */
-		consumeHold(): boolean {
-			return tapHold.consumeHold();
+		/** The transform's button is down now (#315), by any device: the run times it (#2430). */
+		get transformDown(): boolean {
+			return transformButton.pressed;
+		},
+		/** It was let go since the last call; never the hold chip's (#1480), nor a press `clear` dropped. */
+		consumeTransformUp(): boolean {
+			return transformButton.consumeUp();
 		},
 		/** The on-screen Transform button (#218): one tap, for a keyboard click. */
 		pressTransform() {
@@ -1211,22 +1196,15 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			buttonExitHeld = on;
 		},
 		/**
-		 * The context button held down now (#446: hold to repair): G, the pad's
-		 * B or the on-screen button. Read, not consumed.
+		 * The context button down now (#446: hold to repair), however long: F,
+		 * the pad's B or the on-screen button. Read, not consumed.
 		 */
-		exitHeld(): boolean {
-			if (!useHeldNow()) return false;
-			// The new scheme (#920): held, once it is past a tap.
-			return useKeyScheme() === 'old' || useDownMs >= HOLD_MS;
-		},
-		/**
-		 * A tap of the Use since the last call (#920): let go before HOLD_MS.
-		 * Never under `?usekey=old`, where a press is all there is.
-		 */
-		consumeExitTap(): boolean {
-			const tapped = useTapPending;
-			useTapPending = false;
-			return tapped && useKeyScheme() !== 'old';
+		exitDown: useHeldNow,
+		/** The Use let go since the last call (#920). */
+		consumeExitUp(): boolean {
+			if (!useArmed || useHeldNow()) return false;
+			useArmed = false;
+			return true;
 		},
 		/**
 		 * On foot or not (#222): main.ts says so as the pilot gets out and back
@@ -1271,21 +1249,8 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		 */
 		pressTransformHold(on: boolean) {
 			if (on) {
-				if (guardian) tapHold.down('chip', { holdOnly: true });
-			} else tapHold.up('chip');
-		},
-		/**
-		 * How far the Use's press is to a hold, 0 to 1 (#1842: the lift's ring
-		 * over the press, as Transform's chip fills over its own): 1 under
-		 * `?usekey=old`, where a press is a hold at once; 0 with none down.
-		 */
-		get useHoldFill(): number {
-			if (!useHeldNow()) return 0;
-			return useKeyScheme() === 'old' ? 1 : Math.min(1, useDownMs / HOLD_MS);
-		},
-		/** How far the transform press is to a hold, 0 to 1 (#1480: its chip's ring). */
-		get transformHoldFill(): number {
-			return tapHold.progress;
+				if (guardian) transformButton.down('chip', { holdOnly: true });
+			} else transformButton.up('chip');
 		},
 		/**
 		 * Guardian comes and goes with the city (#302): on as an arrival enters
@@ -1298,7 +1263,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			battloidPending = false;
 			mouseFire = false;
 			buttonFire = false;
-			tapHold.clear();
+			transformButton.clear();
 		},
 		/** Centre tilt on how the device is held now: control is handed over (#182). */
 		recentre,

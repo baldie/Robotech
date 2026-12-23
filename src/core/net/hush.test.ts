@@ -29,10 +29,7 @@ const WALK: FootIntent = {
 	jump: true,
 	crouch: true,
 	use: true,
-	radar: true,
-	taken: true,
-	ride: 3,
-	warp: { x: 1, y: 2, z: 3, facing: 0.5 }
+	radar: true
 };
 
 /** A device with every key down and every press waiting once; counts what was drained. */
@@ -47,16 +44,17 @@ function busyHands() {
 		launch: once('launch'),
 		intent: () => ({ ...STICK, ground: { ...STICK.ground! } }),
 		transform: once('transform'),
-		hold: once('hold'),
+		transformDown: () => true,
+		transformUp: once('transformUp'),
 		battloid: once('battloid'),
 		fire: () => true,
 		aim: () => null,
 		look: () => 0.8,
 		missile: once('missile'),
 		exit: once('exit'),
-		exitHeld: () => true,
+		exitDown: () => true,
 		drop: once('drop'),
-		exitTap: once('exitTap'),
+		exitUp: once('exitUp'),
 		foot: () => ({ ...WALK }),
 		skip: once('skip'),
 		buy: (item) => once(`buy:${item}`)(),
@@ -76,7 +74,13 @@ describe('the chat field hushes the hands (#2239, spec section 7.3)', () => {
 			READS
 		);
 		expect(record.presses).toEqual([]);
-		expect(record.held).toEqual({ fire: false, exitHeld: false, look: 0, aim: null });
+		expect(record.held).toEqual({
+			fire: false,
+			transformDown: false,
+			exitDown: false,
+			look: 0,
+			aim: null
+		});
 		expect(record.stick?.intent).toEqual({
 			pitch: 0,
 			yaw: 0,
@@ -97,10 +101,7 @@ describe('the chat field hushes the hands (#2239, spec section 7.3)', () => {
 			jump: false,
 			crouch: false,
 			use: false,
-			radar: false,
-			taken: true,
-			ride: 3,
-			warp: { x: 1, y: 2, z: 3, facing: 0.5 }
+			radar: false
 		});
 		// A press made while typing was drained: it never fires once the field closes.
 		let open = true;

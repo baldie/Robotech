@@ -28,7 +28,7 @@ const input = (tick: number, fire: boolean): InputRecord => ({
 		intent: { pitch: 0, yaw: 0.2, roll: 0, throttle: 0.7, boost: false },
 		foot: { forward: 0, right: 0, turn: 0, tilt: 0, sprint: false, jump: false }
 	},
-	held: { fire, exitHeld: false, look: 0, aim: null }
+	held: { fire, transformDown: false, exitDown: false, look: 0, aim: null }
 });
 
 describe('a step reply crosses the wire as JSON (#1979)', () => {

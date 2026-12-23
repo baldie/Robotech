@@ -33,6 +33,7 @@ export {
 	type TramRide
 } from './tram';
 export { faces, spot, USE_FACING, USE_SPOT, type Footprint } from './facing';
+export { createLifts, rideLift, type Lifts } from './lift';
 export { fatalFall, FALL_DEATH } from './fall';
 export { holdTrams, NO_HOLDS, tramFrame, tramState } from '../city/trams';
 export { aboard, boxesOfMovers, carried, carry, NO_MOVERS } from '../world/movers';

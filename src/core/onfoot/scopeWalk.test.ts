@@ -3,6 +3,7 @@ import { box } from '../collision/proxy';
 import {
 	createPilot,
 	PILOT,
+	ridePilot,
 	scopeIntent,
 	STAND_STILL,
 	stepPilot,
@@ -74,7 +75,9 @@ describe('the suit radar held (#1236): a slow walk and a slow turn', () => {
 	});
 
 	it('leaves a press a lift took alone: no slow walk for a lift button', () => {
-		const { pilot } = walk(start(), { ...STAND_STILL, forward: 1, radar: true, taken: true }, 120);
+		// The lift's own step takes the press (onfoot/lift); the button still down as it lands.
+		const rode = ridePilot(start(), { ...STAND_STILL, radar: true }, 0, STEP, PILOT, true);
+		const { pilot } = walk(rode, { ...STAND_STILL, forward: 1, radar: true }, 120);
 		expect(pilot.radar?.on).toBe(false);
 		expect(speed(pilot)).toBeCloseTo(PILOT.jog, 1);
 	});

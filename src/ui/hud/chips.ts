@@ -140,7 +140,7 @@ const HOLD_TO: Record<Form, string> = {
 /**
  * Transform's chips (#315): where a tap takes you (core/guardian/mode
  * `tapForm`) and, with the hold there, where a hold does (`holdForm`), the
- * hold's ring at `fill` (the device's tap-and-hold, core/input/tapHold).
+ * hold's ring at `fill` (the run's own timer, core/input/tapHold).
  */
 export function transformChips(
 	form: Form,

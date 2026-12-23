@@ -52,7 +52,6 @@ import {
 	pickAllInteriors,
 	pickInteriors,
 	pickLifts,
-	pickLiftRide,
 	pickShutters,
 	pickFarDoors,
 	pickOffices,
@@ -128,7 +127,6 @@ import {
 	type RadarKind
 } from '../../core/onfoot/loot';
 import { pickBreath, pickPilotLean } from '../../core/onfoot/pilotRig';
-import { pickRadarZoom } from '../../core/onfoot/suitRadar';
 import type { Floor } from '../../core/guardian/floor';
 import { cityVolume, type HullVolume } from '../../core/camera/hull';
 import { pickPilotShadow } from '../../core/onfoot/shadow';
@@ -1064,10 +1062,8 @@ function footKit(
 				stream,
 				shutters: pickShutters(search),
 				lifts: pickLifts(search),
-				liftRide: pickLiftRide(search),
 				pilotLean: pickPilotLean(search),
 				breath: pickBreath(search),
-				radarZoom: pickRadarZoom(search),
 				pilotShadow: pickPilotShadow(search),
 				lowPower,
 				// Minmei's cassette (#450) draws near the pilot: its triangles come out of the lobbies'.

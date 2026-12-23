@@ -17,11 +17,10 @@ import type { Pose, RoomDown, RoomUp, WireRecord } from './messages';
 import { isPhraseId } from './phrases';
 
 /**
- * Where a field of the page's intent goes: on the wire (`hands`), computed by
- * whoever steps the record (`derived`), or kept on the page's own record until
- * phase 4a moves it into the step (`page`).
+ * Where a field of the page's intent goes: on the wire (`hands`), or computed
+ * by whoever steps the record (`derived`).
  */
-export type Sort = 'hands' | 'derived' | 'page';
+export type Sort = 'hands' | 'derived';
 
 export const INTENT_SORT: Readonly<Record<keyof Required<InputIntent>, Sort>> = {
 	pitch: 'hands',
@@ -44,10 +43,7 @@ export const FOOT_SORT: Readonly<Record<keyof Required<FootIntent>, Sort>> = {
 	jump: 'hands',
 	crouch: 'hands',
 	use: 'hands',
-	radar: 'hands',
-	taken: 'page',
-	warp: 'page',
-	ride: 'page'
+	radar: 'hands'
 };
 
 /**
@@ -102,7 +98,8 @@ export function toWire(record: InputRecord): WireRecord {
 				: null,
 		held: {
 			fire: held.fire,
-			exitHeld: held.exitHeld,
+			transformDown: held.transformDown,
+			exitDown: held.exitDown,
 			look: held.look,
 			aim: held.aim ? { x: held.aim.point.x, y: held.aim.point.y } : null
 		}
@@ -193,7 +190,8 @@ export const isWireRecord = shaped({
 	stick: nullOr(shaped({ intent: isIntent, foot: nullOr(isFoot) })),
 	held: shaped({
 		fire: bool,
-		exitHeld: bool,
+		transformDown: bool,
+		exitDown: bool,
 		look: num,
 		aim: nullOr(shaped({ x: num, y: num }))
 	})

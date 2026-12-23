@@ -121,7 +121,8 @@ const ACTIVE_EPS = 0.01;
 
 function isActiveRecord(r: WireRecord): boolean {
 	if (r.presses.length > 0) return true;
-	if (r.held.fire || r.held.exitHeld || Math.abs(r.held.look) > ACTIVE_EPS) return true;
+	const { fire, transformDown, exitDown, look } = r.held;
+	if (fire || transformDown || exitDown || Math.abs(look) > ACTIVE_EPS) return true;
 	const i = r.stick?.intent;
 	if (i) {
 		if (
@@ -189,7 +190,7 @@ function zeroStick(r: WireRecord): WireRecord {
 						: null
 				}
 			: null,
-		held: { fire: false, exitHeld: false, look: 0, aim: null }
+		held: { fire: false, transformDown: false, exitDown: false, look: 0, aim: null }
 	};
 }
 

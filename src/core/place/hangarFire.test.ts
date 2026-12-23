@@ -43,8 +43,8 @@ function step(run: Run, act: Act, tick = 0): Run {
 		fire: () => !!act.fire,
 		missile: () => !!act.missile,
 		exit: () => !!act.exit,
-		exitTap: () => !!act.tap,
-		exitHeld: () => !!act.held,
+		exitUp: () => !!act.tap,
+		exitDown: () => !!act.held,
 		foot: () => onFoot.STAND_STILL
 	};
 	const record = sampleInput(device, tick, stepReads(run, rules));

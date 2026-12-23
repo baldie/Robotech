@@ -21,6 +21,7 @@ import type { Vec3 } from '../math';
 import { applyAct, type RunAct } from '../net/acts';
 import {
 	letGo,
+	noPresses,
 	spendProtoculture,
 	stepPlayer,
 	stepRun,
@@ -93,6 +94,8 @@ export const OWNER = {
 	foot: 'player',
 	footBefore: 'player',
 	tramRide: 'player',
+	lift: 'player',
+	presses: 'player',
 	drive: 'player',
 	noise: 'player',
 	alarmAt: 'player',
@@ -524,6 +527,11 @@ function at(run: Run, clock: number, holds: Run['tramHolds']): Run {
 	const out: { -readonly [K in keyof Run]: Run[K] } = { ...run, clock };
 	delete out.tramHolds;
 	return holds ? { ...out, tramHolds: holds } : out;
+}
+
+/** `id`'s device was cleared: their buttons are let go (#2430). */
+export function clearSeat(world: World, id: PlayerId): World {
+	return withSeat(world, id, noPresses(seatOf(world, id)));
 }
 
 /**
