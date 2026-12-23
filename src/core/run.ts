@@ -1977,7 +1977,7 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 function downed(was: Run, step: RunStep, rules: RunRules): RunStep {
 	const { mia } = step.run.death;
 	if (!was.others || !mia || was.death.mia) return step;
-	const run = handsEmptied(boughtGoesHome(step.run), rules);
+	const run = handsEmptied(boughtGoesHome(step.run, rules), rules);
 	const { waves, death } = run;
 	return {
 		...step,

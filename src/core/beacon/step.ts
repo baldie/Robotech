@@ -35,6 +35,7 @@ import {
 	applyHit,
 	facesSpot,
 	foesOf,
+	homeStands,
 	lyingWorld
 } from '../run';
 
@@ -82,18 +83,19 @@ export function beaconHold(
 /**
  * `run` with the beacon its pilot bought, and has not planted, back on its
  * shelf (#1688): a death takes it, out of their hand or off the street. One in
- * a teammate's hand is theirs now, and stays.
+ * a teammate's hand is theirs now, and stays. With its shop fallen it is spent (#2727).
  */
-export function boughtGoesHome(run: Run): Run {
+export function boughtGoesHome(run: Run, rules: RunRules): Run {
 	const { beacon, wallet, hand } = run;
 	if (!beacon || wallet?.beacon !== 'held') return run;
 	if (!carriedHere(beacon) && beacon.phase !== 'dropped') return run;
 	const unclaimed = { ...wallet };
 	delete (unclaimed as { beacon?: unknown }).beacon;
+	const stands = homeStands(run, rules, { kind: 'beacon' });
 	return {
 		...run,
 		wallet: unclaimed,
-		beacon: { ...beacon, phase: 'shelf' },
+		beacon: { ...beacon, phase: stands ? 'shelf' : 'spent' },
 		...(hand ? { hand: forget(hand, 'beacon') } : {})
 	};
 }
