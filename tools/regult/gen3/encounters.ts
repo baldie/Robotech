@@ -41,8 +41,11 @@ import { lookRotation } from '../../../src/core/mission/sequencer';
 import { cityWorld } from '../../../src/core/world/city';
 import { LAYER } from '../../../src/core/world/layers';
 
-/** City seeds, split first. David's #2671 case (seed 342230) is in none of them. */
-export const LAYOUTS = { train: [1, 28], val: [29, 36], test: [37, 52] } as const;
+/**
+ * City seeds, split first. David's #2671 case (seed 342230) is in none of them.
+ * The first pass (#2672) read 37 to 52, so the second (#2762) tests on 53 up.
+ */
+export const LAYOUTS = { train: [1, 28], val: [29, 36], test: [53, 84] } as const;
 /** What the machine does, split first. */
 export const SCRIPTS = {
 	train: ['still', 'pace', 'peek', 'leave'],
@@ -180,13 +183,22 @@ export function sites(seed: number, per: Readonly<Record<Kind, number>>): Site[]
 	return out;
 }
 
-/** Each site under each script, its variation drawn from the site and script alone. */
-export function encounters(all: readonly Site[], scripts: readonly Script[]): Encounter[] {
+/**
+ * Each site under each script, its variation drawn from the site and script
+ * alone. Another `draw` is the same places and scripts with other luck.
+ */
+export function encounters(
+	all: readonly Site[],
+	scripts: readonly Script[],
+	draw = 0
+): Encounter[] {
 	return all.flatMap((site, n) =>
 		scripts.map((script, k) => {
-			const r = rng(Math.imul(site.seed, 7919) ^ Math.imul(n + 1, 104729) ^ (k * 31 + 5));
+			const r = rng(
+				Math.imul(site.seed, 7919) ^ Math.imul(n + 1, 104729) ^ (k * 31 + 5 + draw * 1009)
+			);
 			return {
-				id: `${site.id}:${script}`,
+				id: `${site.id}:${script}${draw ? `#${draw}` : ''}`,
 				site,
 				script,
 				armed: script === 'snipe' || r() < 0.5,

@@ -42,7 +42,8 @@ import {
 	type Encounter,
 	type Fight,
 	type Outcome,
-	type Script
+	type Script,
+	type Tick
 } from './encounters';
 
 const PER_SITE = { edge: 4, open: 1, blocked: 1 } as const;
@@ -100,6 +101,8 @@ export interface PairRow {
 	readonly x: readonly number[];
 	/** Each move's score over the horizon from this same state, in MOVES order; null where illegal. */
 	readonly r: readonly (number | null)[];
+	/** Whether each killed the pod inside the horizon: the trainer prices that itself (#2762). */
+	readonly dead: readonly (boolean | null)[];
 }
 
 /** Paired rollouts: from one state, each legal move, then the same follow-up policy. */
@@ -125,7 +128,7 @@ export function collect(e: Encounter, base: Gen3Policy, round: number, states = 
 	const rows: PairRow[] = [];
 	for (let k = 0; k < states && decisions.length; k++) {
 		const [d] = decisions.splice(Math.floor(r() * decisions.length), 1);
-		const scores = MOVES.map((move) => {
+		const tried = MOVES.map((move) => {
 			if (!d!.legal.includes(move)) return null;
 			let now = d!.at.ms;
 			const forced: Gen3Policy = {
@@ -133,11 +136,16 @@ export function collect(e: Encounter, base: Gen3Policy, round: number, states = 
 				memory: base.memory,
 				rank: (o, g, v) => (now < d!.at.ms + COMMIT_MS ? [move, ...MOVES] : base.rank(o, g, v))
 			};
-			return score(
-				play(e, d!.at, lab(forced), HORIZON_MS, { tick: (t) => (now = t.after.ms) }).out
-			);
+			return play(e, d!.at, lab(forced), HORIZON_MS, { tick: (t) => (now = t.after.ms) }).out;
 		});
-		rows.push({ id: e.id, seed: e.site.seed, row: gen3Row(d!.o), x: d!.x, r: scores });
+		rows.push({
+			id: e.id,
+			seed: e.site.seed,
+			row: gen3Row(d!.o),
+			x: d!.x,
+			r: tried.map((o) => o && score(o)),
+			dead: tried.map((o) => o && o.dead)
+		});
 	}
 	return rows;
 }
@@ -155,6 +163,8 @@ export interface EvalRow {
 	/** Lost-contact moments replayed with the machine somewhere else, and how many changed the pod. */
 	readonly audits: number;
 	readonly leaks: number;
+	/** ...and how many changed only its prowl back toward the player, once it had no lead left (#691). */
+	readonly prowls: number;
 }
 
 /** A whole fight, scored window by window; nothing scored once it is down. */
@@ -189,12 +199,14 @@ export function evaluate(e: Encounter, l: Experiment | null): { score: number; o
 
 /**
  * Out of its sight and silent, where the machine really is must change nothing
- * about the pod: its whole record is compared, not only where it walks.
+ * about the pod: its whole record is compared, not only where it walks. One
+ * thing may, on purpose: a pod with no lead left prowls back toward the player
+ * (#691, kept by #2687). A replay that first parts there is counted apart.
  */
 export function audit(
 	e: Encounter,
 	make: () => Experiment | null
-): { audits: number; leaks: number } {
+): { audits: number; leaks: number; prowls: number } {
 	const quiet = { ...e, loud: false, armed: false };
 	const starts: Fight[] = [];
 	let blind = 0;
@@ -205,13 +217,28 @@ export function audit(
 		}
 	});
 	let leaks = 0;
+	let prowls = 0;
 	for (const s of starts) {
-		const [a, b] = [5000, -7000].map((x) =>
-			JSON.stringify(play(quiet, s, make(), 4000, { quarryAt: () => ({ x, z: x }) }).fight.lead)
-		);
-		if (a !== b) leaks++;
+		const go = (x: number, tick?: (t: Tick) => void) =>
+			JSON.stringify(
+				play(quiet, s, make(), 4000, { quarryAt: () => ({ x, z: x }), ...(tick ? { tick } : {}) })
+					.fight.lead
+			);
+		if (go(5000) === go(-7000)) continue;
+		// Step by step only now: was it prowling, with nothing learned at work, when they parted?
+		const steps: string[] = [];
+		go(5000, (t) => steps.push(JSON.stringify(t.after.lead)));
+		let k = 0;
+		let prowling: boolean | null = null;
+		go(-7000, ({ after, trace }) => {
+			if (prowling === null && JSON.stringify(after.lead) !== steps[k])
+				prowling = !after.lead.roam!.alert!.at && trace.action === 'wander' && !trace.duel;
+			k++;
+		});
+		if (prowling) prowls++;
+		else leaks++;
 	}
-	return { audits: starts.length, leaks };
+	return { audits: starts.length, leaks, prowls };
 }
 
 // ---- Policies by name -------------------------------------------------------
@@ -246,11 +273,14 @@ function controller(word: string, memory: boolean): Controller {
 const mean = (v: readonly number[]) => (v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0);
 
 /** Mean difference and its 95% interval, resampling whole city layouts. */
-export function paired(a: readonly EvalRow[], b: readonly EvalRow[]): [number, number, number] {
-	const other = new Map(b.map((r) => [r.id, r.score]));
+export function paired(
+	a: readonly EvalRow[],
+	b: readonly EvalRow[],
+	of: (r: EvalRow) => number = (r) => r.score
+): [number, number, number] {
+	const other = new Map(b.map((r) => [r.id, of(r)]));
 	const bySeed = new Map<number, number[]>();
-	for (const r of a)
-		bySeed.set(r.seed, [...(bySeed.get(r.seed) ?? []), r.score - other.get(r.id)!]);
+	for (const r of a) bySeed.set(r.seed, [...(bySeed.get(r.seed) ?? []), of(r) - other.get(r.id)!]);
 	const groups = [...bySeed.values()];
 	const r = rng(2672);
 	const means = Array.from({ length: 2000 }, () =>
@@ -267,8 +297,8 @@ export function report(rows: readonly EvalRow[], against: readonly string[]): st
 		if (!here.length) continue;
 		lines.push(
 			`\n**${group}** (${here.filter((r) => r.controller === names[0]).length} fights each)\n`,
-			'| Controller | Score | Fired at all | First clear shot (s) | Bursts | Looks | Empty | Repeated empty | New-side bursts | Exposed, no fire (s) | Hits taken | Died | Retreats recovered | Lost it nearby | Stuck (s) | Leaks |',
-			'|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|'
+			'| Controller | Score | Fired at all | First clear shot (s) | Bursts | Looks | Empty | Repeated empty | New-side bursts | Exposed, no fire (s) | Hits taken | Died | Retreats recovered | Lost it nearby | Stuck (s) | Leaks | Prowls |',
+			'|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|'
 		);
 		for (const name of names) {
 			const all = here.filter((r) => r.controller === name);
@@ -292,7 +322,8 @@ export function report(rows: readonly EvalRow[], against: readonly string[]): st
 					`${sum((r) => r.out.recovered)} of ${sum((r) => r.out.retreats)}`,
 					m((o) => Number(o.lost)),
 					m((o) => o.stuckMs / 1000),
-					`${sum((r) => r.leaks)} of ${sum((r) => r.audits)}`
+					`${sum((r) => r.leaks)} of ${sum((r) => r.audits)}`,
+					sum((r) => r.prowls)
 				].join(' | ')} |`
 			);
 		}
@@ -300,11 +331,15 @@ export function report(rows: readonly EvalRow[], against: readonly string[]): st
 			const [a, b] = p.split(':') as [string, string];
 			const [x, y] = [a, b].map((n) => here.filter((r) => r.controller === n));
 			if (!x!.length || !y!.length) return [];
-			const [d, lo, hi] = paired(x!, y!);
-			return [`- ${a} minus ${b}: ${d.toFixed(3)} (95% ${lo.toFixed(3)} to ${hi.toFixed(3)})`];
+			const say = (of: (r: EvalRow) => number) => {
+				const [d, lo, hi] = paired(x!, y!, of);
+				return `${d.toFixed(3)} (95% ${lo.toFixed(3)} to ${hi.toFixed(3)})`;
+			};
+			return [
+				`- ${a} minus ${b}: score ${say((r) => r.score)}, died ${say((r) => Number(r.out.dead))}`
+			];
 		});
-		if (pairs.length)
-			lines.push('', 'Score differences on matched fights, layouts resampled:', ...pairs);
+		if (pairs.length) lines.push('', 'Differences on matched fights, layouts resampled:', ...pairs);
 	}
 	return lines.join('\n');
 }
@@ -318,14 +353,25 @@ const arg = (name: string) => {
 };
 const every = (name: string) => args.flatMap((a, i) => (a === `--${name}` ? [args[i + 1]!] : []));
 
-function work(mode: string, seed: number): object[] {
+/**
+ * The independent pieces of a run, so every core has work: a city and one script
+ * to branch, or a city and one policy to play. In a fixed order.
+ */
+function pieces(mode: string, seeds: readonly number[]): string[] {
+	const parts = mode === 'collect' ? SCRIPTS.train : every('policy');
+	return seeds.flatMap((s) => parts.map((_, k) => `${s}:${k}`));
+}
+
+function work(mode: string, piece: string): object[] {
+	const [seed, part] = piece.split(':').map(Number) as [number, number];
 	const split = (arg('split') ?? 'train') as keyof typeof LAYOUTS;
 	const memory = arg('memory') !== 'off';
 	const words = every('policy');
 	const all = sites(seed, PER_SITE);
 	if (mode === 'collect') {
 		const c = controller(words[0]!, memory);
-		return encounters(all, SCRIPTS.train).flatMap((e) =>
+		const mine = encounters(all, SCRIPTS.train).filter((e) => e.script === SCRIPTS.train[part]);
+		return mine.flatMap((e) =>
 			collect(e, { ...c.make(e)!.gen3!, memory }, Number(arg('round') ?? 0))
 		);
 	}
@@ -333,12 +379,17 @@ function work(mode: string, seed: number): object[] {
 		['known scripts', SCRIPTS.train],
 		...(split === 'test' ? [['held-out scripts', SCRIPTS.test]] : [])
 	] as [EvalRow['group'], readonly Script[]][];
-	const list = words.map((w) => controller(w, memory));
+	const c = controller(words[part]!, memory);
+	const draws = Array.from({ length: Number(arg('draws') ?? 1) }, (_, k) => k);
 	return groups.flatMap(([group, scripts]) =>
-		encounters(all, scripts).flatMap((e) =>
-			list.map((c): EvalRow => {
+		draws
+			.flatMap((draw) => encounters(all, scripts, draw))
+			.map((e): EvalRow => {
 				const got = evaluate(e, c.make(e));
-				const seen = split === 'test' ? audit(e, () => c.make(e)) : { audits: 0, leaks: 0 };
+				const seen =
+					split === 'test' || args.includes('--audit')
+						? audit(e, () => c.make(e))
+						: { audits: 0, leaks: 0, prowls: 0 };
 				return {
 					controller: c.name,
 					group,
@@ -350,28 +401,27 @@ function work(mode: string, seed: number): object[] {
 					...seen
 				};
 			})
-		)
 	);
 }
 
-async function fanOut(seeds: readonly number[]): Promise<string> {
+async function fanOut(jobs: readonly string[]): Promise<string> {
 	const self = fileURLToPath(import.meta.url);
-	const width = Math.max(1, Math.min(seeds.length, cpus().length - 8, 20));
-	const parts: string[] = new Array(seeds.length).fill('');
+	const width = Math.max(1, Math.min(jobs.length, cpus().length - 8, 20));
+	const parts: string[] = new Array(jobs.length).fill('');
 	let next = 0;
 	const run = async () => {
-		while (next < seeds.length) {
+		while (next < jobs.length) {
 			const k = next++;
 			parts[k] = await new Promise<string>((done, fail) => {
 				const child = spawn(
 					process.execPath,
-					[...process.execArgv, self, ...args, '--worker', String(seeds[k])],
+					[...process.execArgv, self, ...args, '--worker', jobs[k]!],
 					{ stdio: ['ignore', 'pipe', 'inherit'] }
 				);
 				let text = '';
 				child.stdout.on('data', (d) => (text += d));
 				child.on('exit', (code) =>
-					code === 0 ? done(text) : fail(new Error(`seed ${seeds[k]}: exit ${code}`))
+					code === 0 ? done(text) : fail(new Error(`${jobs[k]}: exit ${code}`))
 				);
 			});
 		}
@@ -410,13 +460,14 @@ async function main() {
 	if (mode !== 'collect' && mode !== 'eval')
 		throw new Error('usage: harness.ts collect|eval|report|cost …');
 	if (arg('worker')) {
-		const rows = work(mode, Number(arg('worker')));
+		const rows = work(mode, arg('worker')!);
 		process.stdout.write(rows.map((r) => JSON.stringify(r) + '\n').join(''));
 		return;
 	}
 	const [a, b] = LAYOUTS[(arg('split') ?? 'train') as keyof typeof LAYOUTS];
 	const start = performance.now();
-	const text = await fanOut(Array.from({ length: b - a + 1 }, (_, k) => a + k));
+	const seeds = Array.from({ length: b - a + 1 }, (_, k) => a + k);
+	const text = await fanOut(pieces(mode, seeds));
 	writeFileSync(arg('out')!, text);
 	console.error(
 		`${text.split('\n').length - 1} rows in ${((performance.now() - start) / 1000).toFixed(1)} s`
