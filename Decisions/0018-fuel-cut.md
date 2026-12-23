@@ -43,8 +43,8 @@ constitution §6, both of which [#2734](https://github.com/baldie/Robotech/issue
 
 - **Still cut in the SDF-1 part of the game,** the space chase and Macross City:
   no fuel meter, gauge or crates. Everything above stands there.
-- **Not a precedent on Earth.** There, protoculture is what a machine runs on:
-  David, on the same call, "in this one it's basically fuel". Don't cite this
-  record against that.
+- **Not a precedent on Earth.** There, protoculture can be fuel: David, on
+  the same call, "in this one it's basically fuel". Don't cite this record
+  against that. Which machines burn it, beyond the Cyclone, isn't settled.
 - **Still open on #2734:** whether the Cyclone runs dry in town. This amendment
   doesn't bring a meter back or decide that one is coming.

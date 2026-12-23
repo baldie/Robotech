@@ -145,8 +145,9 @@ drafted by Scout from his earlier calls and confirmed by him on that call.
   easily and often.
 - **Glorious chaos.** Co-op means more destruction and wilder fights. Close
   calls come from play, never from a script. One exception: the scripted ride
-  between two biomes may stage one (David, 2026-12-23,
-  [#2734](https://github.com/baldie/Robotech/issues/2734)).
+  into the desert town that opens the Earth biome may stage one
+  ([#2734](https://github.com/baldie/Robotech/issues/2734); David, 2026-12-23,
+  asked that this line not stand against Earth).
 - **Skill sets the pace.** An ace can breeze through a run; a careful, tactical
   player takes longer, and both are fine.
 - **Every mode earns its place.** Battloid must be worth the two transforms
