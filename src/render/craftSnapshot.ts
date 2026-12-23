@@ -11,7 +11,9 @@
  * separate pose buckets (#2230), so walking in Guardian or Battloid keeps the
  * entire upper body merged in camera and canopy passes while only the swinging
  * leg parts draw live, and each bucket waits `settleFrames` before baking so
- * render frames between fixed 60 Hz steps never trigger mid-animation bakes.
+ * render frames between fixed 60 Hz steps never trigger mid-animation bakes. A
+ * settled bucket bakes a few parts a frame (bakeTurns.ts, #2703), and stands in
+ * once the last is in.
  *
  * Left live: blended parts (drawn back to front), parts with a skeleton,
  * morphs or instances, and a material's only part in its bucket.
@@ -22,6 +24,7 @@ import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
+import { takeBakeTurn, uploadVertices } from './bakeTurns';
 import { craftStandIns } from './casters';
 import {
 	applyBounds,
@@ -60,6 +63,20 @@ interface Group {
 	readonly parts: Part[];
 	readonly kinds: string[];
 	readonly out: Map<string, Float32Array>;
+	/** Bytes a vertex takes over all its kinds. */
+	readonly vertexBytes: number;
+}
+
+/** How far a bucket's bake has got (#2703). */
+interface Progress {
+	/** The pose it bakes; a pose that moved on starts it over. */
+	version: number;
+	group: number;
+	part: number;
+	/** The group's bounds so far, and where its hidden parts collapse to. */
+	readonly min: [number, number, number];
+	readonly max: [number, number, number];
+	readonly anchor: [number, number, number];
 }
 
 interface Bucket {
@@ -67,6 +84,7 @@ interface Bucket {
 	readonly merged: Mesh[];
 	readonly pose: PoseWatch;
 	baked: number;
+	readonly progress: Progress;
 	standing: boolean;
 }
 
@@ -75,6 +93,14 @@ export interface CraftSnapshot {
 	readonly standing: boolean;
 	/** The snapshot's meshes (for the debug and the tests). */
 	readonly meshes: readonly Mesh[];
+	/** Whether any bucket has stood in since it was made. */
+	readonly stood: boolean;
+	/**
+	 * Steps aside for good and frees its vertices, but keeps its meshes' compiled
+	 * shaders until `dispose` (#2703): Babylon deletes a shader with its last
+	 * mesh, so the snapshot made next would compile the same ones again.
+	 */
+	retire(): void;
 	dispose(): void;
 }
 
@@ -164,7 +190,10 @@ export function createCraftSnapshot(
 			if (light.excludedMeshes.includes(first)) light.excludedMeshes.push(mesh);
 		}
 		craftStandIns(scene).add(mesh);
-		const group: Group = { mesh, parts, kinds, out };
+		let floats = 0;
+		for (const buffer of out.values()) floats += buffer.length / vertices;
+		const vertexBytes = floats * Float32Array.BYTES_PER_ELEMENT;
+		const group: Group = { mesh, parts, kinds, out, vertexBytes };
 		byLimb[limb].push(group);
 		allGroups.push(group);
 	}
@@ -172,7 +201,7 @@ export function createCraftSnapshot(
 	// sun's shadows and lights are as the snapshot will draw under them.
 	scene.onAfterRenderObservable.addOnce(() => {
 		for (const g of allGroups)
-			if (!g.mesh.isDisposed())
+			if (g.mesh.geometry && !g.mesh.isDisposed())
 				g.mesh.material?.forceCompilationAsync(g.mesh).catch((error: unknown) => {
 					console.warn('A craft snapshot shader did not compile ahead.', error);
 				});
@@ -187,6 +216,14 @@ export function createCraftSnapshot(
 			merged,
 			pose: watchPose(scene, pivot, merged),
 			baked: -1,
+			progress: {
+				version: -1,
+				group: 0,
+				part: 0,
+				min: [0, 0, 0],
+				max: [0, 0, 0],
+				anchor: [0, 0, 0]
+			},
 			standing: false
 		});
 	}
@@ -195,17 +232,12 @@ export function createCraftSnapshot(
 		m.isEnabled() && m.isVisible && m.visibility > 0 && m.visibility < 1;
 	const normal = new Matrix();
 
-	const bakeGroup = (g: Group) => {
-		let minX = Infinity,
-			minY = Infinity,
-			minZ = Infinity;
-		let maxX = -Infinity,
-			maxY = -Infinity,
-			maxZ = -Infinity;
-		let anchorX = 0,
-			anchorY = 0,
-			anchorZ = 0,
-			anchored = false;
+	/** Clears the group's bounds and finds where its hidden parts collapse to: its first shown vertex. */
+	const startGroup = (g: Group, at: Progress) => {
+		at.part = 0;
+		at.min.fill(Infinity);
+		at.max.fill(-Infinity);
+		at.anchor.fill(0);
 		for (const p of g.parts) {
 			if (!shows(p.mesh)) continue;
 			const src = p.data.get(VertexBuffer.PositionKind)!;
@@ -215,90 +247,122 @@ export function createCraftSnapshot(
 			const x = src[0]!,
 				y = src[1]!,
 				z = src[2]!;
-			anchorX = x * m[0]! + y * m[4]! + z * m[8]! + m[12]!;
-			anchorY = x * m[1]! + y * m[5]! + z * m[9]! + m[13]!;
-			anchorZ = x * m[2]! + y * m[6]! + z * m[10]! + m[14]!;
-			anchored = true;
+			at.anchor[0] = x * m[0]! + y * m[4]! + z * m[8]! + m[12]!;
+			at.anchor[1] = x * m[1]! + y * m[5]! + z * m[9]! + m[13]!;
+			at.anchor[2] = x * m[2]! + y * m[6]! + z * m[10]! + m[14]!;
 			break;
 		}
-		for (const p of g.parts) {
-			placeUnder(p.mesh, root, place);
-			const m = place.m;
-			const on = shows(p.mesh);
-			for (const k of g.kinds) {
-				const src = p.data.get(k)!;
-				const dst = g.out.get(k)!;
-				const stride = src.length / p.count;
-				const base = p.offset * stride;
-				if (k === VertexBuffer.PositionKind) {
-					if (!on) {
-						const hx = anchored ? anchorX : 0;
-						const hy = anchored ? anchorY : 0;
-						const hz = anchored ? anchorZ : 0;
-						for (let i = 0; i < p.count; i++) {
-							const o = base + i * 3;
-							dst[o] = hx;
-							dst[o + 1] = hy;
-							dst[o + 2] = hz;
-						}
-						continue;
-					}
-					for (let i = 0; i < p.count; i++) {
-						const o = base + i * 3,
-							s = i * 3;
-						const x = src[s]!,
-							y = src[s + 1]!,
-							z = src[s + 2]!;
-						const px = x * m[0]! + y * m[4]! + z * m[8]! + m[12]!;
-						const py = x * m[1]! + y * m[5]! + z * m[9]! + m[13]!;
-						const pz = x * m[2]! + y * m[6]! + z * m[10]! + m[14]!;
-						dst[o] = px;
-						dst[o + 1] = py;
-						dst[o + 2] = pz;
-						if (px < minX) minX = px;
-						if (py < minY) minY = py;
-						if (pz < minZ) minZ = pz;
-						if (px > maxX) maxX = px;
-						if (py > maxY) maxY = py;
-						if (pz > maxZ) maxZ = pz;
-					}
-				} else if (k === VertexBuffer.NormalKind || k === VertexBuffer.TangentKind) {
-					// As Babylon's shaders turn them: by the place's 3x3 (its inverse transpose
-					// for a part scaled unevenly), the length left for the shader to normalise.
-					const n = p.mesh.nonUniformScaling
-						? (place.invertToRef(normal), normal.transposeToRef(normal), normal.m)
-						: m;
-					const t = k === VertexBuffer.TangentKind ? m : n;
-					const t0 = t[0]!,
-						t1 = t[1]!,
-						t2 = t[2]!;
-					const t4 = t[4]!,
-						t5 = t[5]!,
-						t6 = t[6]!;
-					const t8 = t[8]!,
-						t9 = t[9]!,
-						t10 = t[10]!;
-					for (let i = 0; i < p.count; i++) {
-						const o = base + i * stride,
-							s = i * stride;
-						const a = src[s]!,
-							b = src[s + 1]!,
-							c = src[s + 2]!;
-						dst[o] = a * t0 + b * t4 + c * t8;
-						dst[o + 1] = a * t1 + b * t5 + c * t9;
-						dst[o + 2] = a * t2 + b * t6 + c * t10;
-						if (stride === 4) dst[o + 3] = src[s + 3]!;
-					}
-				} else dst.set(src, base);
-			}
-		}
-		for (const k of g.kinds) g.mesh.updateVerticesData(k, g.out.get(k)!);
-		applyBounds(g.mesh, minX, minY, minZ, maxX, maxY, maxZ);
 	};
 
+	const bakePart = (g: Group, p: Part, at: Progress) => {
+		const { min, max } = at;
+		placeUnder(p.mesh, root, place);
+		const m = place.m;
+		const on = shows(p.mesh);
+		for (const k of g.kinds) {
+			const src = p.data.get(k)!;
+			const dst = g.out.get(k)!;
+			const stride = src.length / p.count;
+			const base = p.offset * stride;
+			if (k === VertexBuffer.PositionKind) {
+				if (!on) {
+					const hx = at.anchor[0];
+					const hy = at.anchor[1];
+					const hz = at.anchor[2];
+					for (let i = 0; i < p.count; i++) {
+						const o = base + i * 3;
+						dst[o] = hx;
+						dst[o + 1] = hy;
+						dst[o + 2] = hz;
+					}
+					continue;
+				}
+				for (let i = 0; i < p.count; i++) {
+					const o = base + i * 3,
+						s = i * 3;
+					const x = src[s]!,
+						y = src[s + 1]!,
+						z = src[s + 2]!;
+					const px = x * m[0]! + y * m[4]! + z * m[8]! + m[12]!;
+					const py = x * m[1]! + y * m[5]! + z * m[9]! + m[13]!;
+					const pz = x * m[2]! + y * m[6]! + z * m[10]! + m[14]!;
+					dst[o] = px;
+					dst[o + 1] = py;
+					dst[o + 2] = pz;
+					if (px < min[0]) min[0] = px;
+					if (py < min[1]) min[1] = py;
+					if (pz < min[2]) min[2] = pz;
+					if (px > max[0]) max[0] = px;
+					if (py > max[1]) max[1] = py;
+					if (pz > max[2]) max[2] = pz;
+				}
+			} else if (k === VertexBuffer.NormalKind || k === VertexBuffer.TangentKind) {
+				// As Babylon's shaders turn them: by the place's 3x3 (its inverse transpose
+				// for a part scaled unevenly), the length left for the shader to normalise.
+				const n = p.mesh.nonUniformScaling
+					? (place.invertToRef(normal), normal.transposeToRef(normal), normal.m)
+					: m;
+				const t = k === VertexBuffer.TangentKind ? m : n;
+				const t0 = t[0]!,
+					t1 = t[1]!,
+					t2 = t[2]!;
+				const t4 = t[4]!,
+					t5 = t[5]!,
+					t6 = t[6]!;
+				const t8 = t[8]!,
+					t9 = t[9]!,
+					t10 = t[10]!;
+				for (let i = 0; i < p.count; i++) {
+					const o = base + i * stride,
+						s = i * stride;
+					const a = src[s]!,
+						b = src[s + 1]!,
+						c = src[s + 2]!;
+					dst[o] = a * t0 + b * t4 + c * t8;
+					dst[o + 1] = a * t1 + b * t5 + c * t9;
+					dst[o + 2] = a * t2 + b * t6 + c * t10;
+					if (stride === 4) dst[o + 3] = src[s + 3]!;
+				}
+			} else dst.set(src, base);
+		}
+	};
+
+	/** Bakes the parts this frame's turn allows; true once the whole bucket is in. */
+	const bakeSome = (bucket: Bucket): boolean => {
+		const at = bucket.progress;
+		if (at.version !== bucket.pose.version) {
+			at.version = bucket.pose.version;
+			at.group = 0;
+			startGroup(bucket.groups[0]!, at);
+		}
+		while (at.group < bucket.groups.length) {
+			const g = bucket.groups[at.group]!;
+			const first = at.part;
+			while (at.part < g.parts.length) {
+				const p = g.parts[at.part]!;
+				if (!takeBakeTurn(scene, p.count * g.vertexBytes)) break;
+				bakePart(g, p, at);
+				at.part++;
+			}
+			if (at.part > first) {
+				const last = g.parts[at.part - 1]!;
+				const from = g.parts[first]!.offset;
+				for (const k of g.kinds)
+					uploadVertices(g.mesh, k, g.out.get(k)!, from, last.offset + last.count);
+			}
+			if (at.part < g.parts.length) return false;
+			applyBounds(g.mesh, ...at.min, ...at.max);
+			at.group++;
+			if (at.group < bucket.groups.length) startGroup(bucket.groups[at.group]!, at);
+		}
+		return true;
+	};
+
+	let stood = false;
 	const showBucket = (bucket: Bucket, on: boolean) => {
 		if (on === bucket.standing) return;
 		bucket.standing = on;
+		if (on) stood = true;
 		for (const g of bucket.groups) {
 			g.mesh.setEnabled(on);
 			for (const p of g.parts) p.mesh.layerMask = on ? HIDDEN_FROM_CAMERAS : p.layerMask;
@@ -313,7 +377,10 @@ export function createCraftSnapshot(
 				continue;
 			}
 			if (bucket.baked !== bucket.pose.version) {
-				for (const g of bucket.groups) bakeGroup(g);
+				if (!bakeSome(bucket)) {
+					showBucket(bucket, false);
+					continue;
+				}
 				bucket.baked = bucket.pose.version;
 			}
 			// Not until every snapshot mesh in the bucket can draw: a frame without the craft is wrong.
@@ -323,27 +390,40 @@ export function createCraftSnapshot(
 			);
 		}
 	});
+	let retired = false;
+	const retire = () => {
+		if (retired) return;
+		retired = true;
+		scene.onBeforeRenderObservable.remove(observer);
+		for (const bucket of buckets) {
+			showBucket(bucket, false);
+			bucket.pose.dispose();
+		}
+		for (const g of allGroups) {
+			craftStandIns(scene).delete(g.mesh);
+			for (const light of scene.lights) {
+				const i = light.includedOnlyMeshes.indexOf(g.mesh);
+				if (i >= 0) light.includedOnlyMeshes.splice(i, 1);
+				const j = light.excludedMeshes.indexOf(g.mesh);
+				if (j >= 0) light.excludedMeshes.splice(j, 1);
+			}
+			g.mesh.geometry?.dispose();
+			// Out of the scene: its ready checks would compile a shader for a mesh with no vertices.
+			scene.removeMesh(g.mesh);
+		}
+	};
 	return {
 		get standing() {
 			return buckets.length > 0 && buckets.every((b) => b.standing);
 		},
 		meshes: allGroups.map((g) => g.mesh),
+		get stood() {
+			return stood;
+		},
+		retire,
 		dispose() {
-			scene.onBeforeRenderObservable.remove(observer);
-			for (const bucket of buckets) {
-				showBucket(bucket, false);
-				bucket.pose.dispose();
-			}
-			for (const g of allGroups) {
-				craftStandIns(scene).delete(g.mesh);
-				for (const light of scene.lights) {
-					const i = light.includedOnlyMeshes.indexOf(g.mesh);
-					if (i >= 0) light.includedOnlyMeshes.splice(i, 1);
-					const j = light.excludedMeshes.indexOf(g.mesh);
-					if (j >= 0) light.excludedMeshes.splice(j, 1);
-				}
-				g.mesh.dispose(false, false);
-			}
+			retire();
+			for (const g of allGroups) g.mesh.dispose(false, false);
 		}
 	};
 }

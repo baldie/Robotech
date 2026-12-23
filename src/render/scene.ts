@@ -471,12 +471,19 @@ export async function createScene(
 	const reticle = hasStencil(scene) ? createReticleView(scene, camera) : null;
 	/** Hangs a loaded craft under the flight pivot and wires its canopy, gear and transform. */
 	let snapshot: CraftSnapshot | null = null;
+	/** The snapshot before it, retired: it holds the shaders the next one draws with (#2703). */
+	let retired: CraftSnapshot | null = null;
 	// Whether the leg bucket is built: only while out of Fighter form, where legs can swing (#2311).
 	let splitLegs = false;
 	/** Its shadow cast through stand-ins and its draw by material while it holds a pose (#795, #2230). */
 	function holdPose(meshes: readonly AbstractMesh[]) {
 		lighting.standIn(meshes, aircraftHeading, splitLegs);
-		snapshot?.dispose();
+		// One that never stood in compiled nothing the one before it does not hold.
+		if (snapshot?.stood) {
+			retired?.dispose();
+			retired = snapshot;
+			retired.retire();
+		} else snapshot?.dispose();
 		snapshot = createCraftSnapshot(
 			scene,
 			aircraftHeading,

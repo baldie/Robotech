@@ -217,4 +217,24 @@ describe('createCraftSnapshot', () => {
 		const snap = createCraftSnapshot(scene, pivot, root, [a, b]);
 		expect(snap.meshes[0]!.sideOrientation).toBe(0);
 	});
+
+	it('keeps the shaders of a retired snapshot, and nothing else of it, until it is disposed (#2703)', () => {
+		const { engine, scene, pivot, root, a, b, settle } = rig();
+		dispose = () => engine.dispose();
+		const snap = ready(createCraftSnapshot(scene, pivot, root, [a, b]));
+		expect(snap.stood).toBe(false);
+		settle(POSE_SETTLE_FRAMES + 1);
+		expect(snap.stood).toBe(true);
+		const mesh = snap.meshes[0]!;
+		snap.retire();
+		expect(a.layerMask).not.toBe(HIDDEN);
+		expect(craftStandIns(scene).size).toBe(0);
+		expect(mesh.geometry).toBeNull();
+		expect(scene.meshes).not.toContain(mesh);
+		// Babylon keeps a compiled shader on the sub-mesh that drew with it.
+		expect(mesh.isDisposed()).toBe(false);
+		expect(mesh.subMeshes).toHaveLength(1);
+		snap.dispose();
+		expect(mesh.isDisposed()).toBe(true);
+	});
 });
