@@ -108,6 +108,20 @@ describe('MIA holds one player and not the world (#2424)', () => {
 		expect(mia(after, 'ada')).not.toBeNull();
 		expect(after.waves!.phaseMs).toBeCloseTo(STEP_MS);
 		expect(go(after, 10).waves!.phaseMs).toBeCloseTo(11 * STEP_MS);
+		// With the other down too the run is over, and nobody comes back.
+		{
+			const world = two(lost(flying(), 0), flying());
+			const one = go(world, 5);
+			expect(one.waves!.over).toBeUndefined();
+			const both = go(withSeat(one, 'ben', lost(seatOf(one, 'ben'), 0)), 300);
+			expect(both.waves!.over).toBe('mia');
+			expect([mia(both, 'ada'), mia(both, 'ben')]).not.toContain(null);
+		}
+		// A player who leaves is not down: the last one left, down, has lost it.
+		{
+			const world = two(lost(wave(start(), 'fighting'), 0), start());
+			expect(go(leaveWorld(world, 'ben', rules), 2).waves!.over).toBe('mia');
+		}
 	});
 
 	it('the countdown is everybody’s: a player who is down sees it run too', () => {
@@ -115,15 +129,15 @@ describe('MIA holds one player and not the world (#2424)', () => {
 		const between = wave(run, 'quiet');
 		expect(countdownLeft(between, rules)).toBe(countdownLeft(flying(), rules));
 		expect(countdownLeft(between, rules)).not.toBeNull();
-	});
-
-	it('...but no store sells to them', () => {
-		const c = rules.consoles![0]!;
-		const at = { x: c.at.x + Math.cos(c.at.yaw), y: c.at.y, z: c.at.z - Math.sin(c.at.yaw) };
-		const base = wave(afoot(), 'quiet');
-		const shopper = { ...base, foot: { ...base.foot!, position: at } };
-		expect(storeNow(shopper, rules)).toBe(c.building);
-		expect(storeNow(seatOf(two(lost(shopper), flying()), 'ada'), rules)).toBeNull();
+		// No store sells to them for all that.
+		{
+			const c = rules.consoles![0]!;
+			const at = { x: c.at.x + Math.cos(c.at.yaw), y: c.at.y, z: c.at.z - Math.sin(c.at.yaw) };
+			const base = wave(afoot(), 'quiet');
+			const shopper = { ...base, foot: { ...base.foot!, position: at } };
+			expect(storeNow(shopper, rules)).toBe(c.building);
+			expect(storeNow(seatOf(two(lost(shopper), flying()), 'ada'), rules)).toBeNull();
+		}
 	});
 
 	it('one player down is not the run lost: it can go endless, and be ended', () => {
@@ -131,18 +145,18 @@ describe('MIA holds one player and not the world (#2424)', () => {
 		const on = endlessRun(won);
 		expect(on.waves!.endless).toBeDefined();
 		expect(quitRun(on).waves!.quit).toBe(true);
-	});
-
-	it('a player alone who is down has lost the run: none of it changes', () => {
-		const run = lost(wave(afoot(), 'quiet'));
-		expect(countdownLeft(run, rules)).toBeNull();
-		const won = lost(wave(start(), 'won', 2));
-		expect(endlessRun(won)).toBe(won);
-		const endless = lost({ ...run, waves: { ...run.waves!, endless: { seed: 1 } } });
-		expect(quitRun(endless)).toBe(endless);
-		const after = go(createWorld(run, 'ada'), 200);
-		expect(mia(after, 'ada')).not.toBeNull();
-		expect(after.waves).toMatchObject({ phase: 'quiet', phaseMs: 0, over: 'mia' });
+		// A player alone who is down has lost it: none of it changes.
+		{
+			const run = lost(wave(afoot(), 'quiet'));
+			expect(countdownLeft(run, rules)).toBeNull();
+			const won = lost(wave(start(), 'won', 2));
+			expect(endlessRun(won)).toBe(won);
+			const endless = lost({ ...run, waves: { ...run.waves!, endless: { seed: 1 } } });
+			expect(quitRun(endless)).toBe(endless);
+			const after = go(createWorld(run, 'ada'), 200);
+			expect(mia(after, 'ada')).not.toBeNull();
+			expect(after.waves).toMatchObject({ phase: 'quiet', phaseMs: 0, over: 'mia' });
+		}
 	});
 });
 
@@ -157,6 +171,12 @@ describe('what they held drops where they are lost (#2424)', () => {
 		const lying = after.hand!.dropped.find((d) => d.item.kind === 'tape')!;
 		const at = world.players['ada']!.foot!.position;
 		expect(Math.hypot(lying.at.x - at.x, lying.at.z - at.z)).toBeLessThan(2);
+		// A player alone keeps hold of it, as ever.
+		{
+			const after = stepRun(wave(falling(afoot(true)), 'fighting'), hands, rules).run;
+			expect(after.death.mia).not.toBeNull();
+			expect(after.cassette!.phase).toBe('carried');
+		}
 	});
 
 	it('so whoever of them is stepped second', () => {
@@ -186,23 +206,9 @@ describe('what they held drops where they are lost (#2424)', () => {
 		expect(after.lead!.grappled ?? null).toBeNull();
 		expect(machineOf(after, 'ada').mode!.grip).toBeUndefined();
 	});
-
-	it('a player alone keeps hold of it, as ever', () => {
-		const after = stepRun(wave(falling(afoot(true)), 'fighting'), hands, rules).run;
-		expect(after.death.mia).not.toBeNull();
-		expect(after.cassette!.phase).toBe('carried');
-	});
 });
 
 describe('they are back once the wave is cleared (#2424)', () => {
-	it('not while it is fought', () => {
-		// A foe up, far from both, so the wave goes on.
-		const ben = placeFoes(start(), rules, 1, 400);
-		const world = go(two(lost({ ...ben }), ben), 30);
-		expect(world.waves!.phase).toBe('fighting');
-		expect(mia(world, 'ada')).not.toBeNull();
-	});
-
 	it('the last foe down: in through the doors, in a whole Veritech, the stick theirs in the end', () => {
 		const wreck = { hits: 3, hitAt: 0, mia: null };
 		const world = two(lost({ ...wave(start(), 'fighting'), death: wreck }), start());
@@ -219,6 +225,12 @@ describe('they are back once the wave is cleared (#2424)', () => {
 		const down = go(after, 300);
 		expect(onRoute(seatOf(down, 'ada').arrival)).toBe(false);
 		expect(mia(down, 'ada')).toBeNull();
+		// The spares they had left are what they have.
+		{
+			const run = flying();
+			const world = two(lost({ ...run, hangar: { ...run.hangar!, spares: 0 } }), run);
+			expect(go(world).players['ada']!.spares).toBe(0);
+		}
 	});
 
 	it('the world is as it was: its clock, its waves and what lies about', () => {
@@ -244,6 +256,11 @@ describe('they are back once the wave is cleared (#2424)', () => {
 		const ticks = Math.ceil(DEATH.promptMs / STEP_MS);
 		expect(mia(go(world, ticks - 2), 'ada')).not.toBeNull();
 		expect(mia(go(world, ticks + 1), 'ada')).toBeNull();
+		// A held seat’s player waits for their page besides.
+		{
+			const world = two(lost(flying()), flying());
+			expect(mia(go(world, 5, new Set(['ada'])), 'ada')).not.toBeNull();
+		}
 	});
 
 	it('several come in one behind the other, and none is left out if the next wave is quick', () => {
@@ -267,11 +284,14 @@ describe('they are back once the wave is cleared (#2424)', () => {
 		expect(mia(world, 'ada')).not.toBeNull();
 		const cleared = go({ ...waves(world, { escorts: [] }), lead: null });
 		expect(mia(cleared, 'ada')).toBeNull();
-	});
-
-	it('a held seat’s player waits for their page', () => {
-		const world = two(lost(flying()), flying());
-		expect(mia(go(world, 5, new Set(['ada'])), 'ada')).not.toBeNull();
+		// Nor in the first.
+		{
+			// A foe up, far from both, so the wave goes on.
+			const ben = placeFoes(start(), rules, 1, 400);
+			const world = go(two(lost({ ...ben }), ben), 30);
+			expect(world.waves!.phase).toBe('fighting');
+			expect(mia(world, 'ada')).not.toBeNull();
+		}
 	});
 
 	it('the car they were lost in stands where it was', () => {
@@ -342,12 +362,6 @@ describe('at most one Veritech each (#1774, #2424)', () => {
 		expect(after.players['ada']!.spacy).toMatchObject({ hangar: 1, ride: 'up' });
 		expect(go(after, 480).players['ada']!.spacy).toMatchObject({ ride: null, deck: 0 });
 	});
-
-	it('the spares they had left are what they have', () => {
-		const run = flying();
-		const world = two(lost({ ...run, hangar: { ...run.hangar!, spares: 0 } }), run);
-		expect(go(world).players['ada']!.spares).toBe(0);
-	});
 });
 
 describe('what a death costs is taken at the return (#1688’s hook, #2424)', () => {
@@ -363,21 +377,5 @@ describe('what a death costs is taken at the return (#1688’s hook, #2424)', ()
 		expect(after.players['ada']!.wallet).toEqual(afterDeath(wallet, 2));
 		expect(after.players['ada']!.wallet).not.toEqual(afterDeath(wallet, 1));
 		expect(after.players['ben']!.wallet).toEqual(wallet);
-	});
-});
-
-describe('the run ends only when everybody is down (#2424)', () => {
-	it('one down of two: no; the other too: yes, and nobody comes back', () => {
-		const world = two(lost(flying(), 0), flying());
-		const one = go(world, 5);
-		expect(one.waves!.over).toBeUndefined();
-		const both = go(withSeat(one, 'ben', lost(seatOf(one, 'ben'), 0)), 300);
-		expect(both.waves!.over).toBe('mia');
-		expect([mia(both, 'ada'), mia(both, 'ben')]).not.toContain(null);
-	});
-
-	it('a player who leaves is not down: the last one left, down, has lost it', () => {
-		const world = two(lost(wave(start(), 'fighting'), 0), start());
-		expect(go(leaveWorld(world, 'ben', rules), 2).waves!.over).toBe('mia');
 	});
 });
