@@ -11,7 +11,7 @@ Read against `baldie/Robotech` at commit `e650e4f`.
 2. **Order of work.** Bugs first, then the oldest ticket, across all biomes.
 3. **New features.** Small, easily undone features get built behind a toggle without asking. Big ones (a new biome, mode, enemy type or control change) get a card. The goal is for the crew to fill in approved directions by itself.
 4. **Two caps of 10.** At most 10 cards and, separately, 10 in-game toggles waiting on David at once. Cards always show comparison screenshots when available.
-5. **Lark** always needs David's approval. Creative ideas are taste calls.
+5. **Lark** always needs approval from David. Creative ideas are taste calls.
 6. **Keel and Mach** need no approval for changes within their roles. Existing hard limits still apply.
 7. **Earning autonomy.** Track record, one area at a time, with David able to override at any time. Color and lighting, silhouettes and pacing start as already earned. Materials, UI and audio start at the toggle stage.
 8. **When David goes quiet.** Keep working until the non-bug backlog runs dry, not counting Keel's and Mach's own tickets. That starts a 14-day timer. Scout tries to reach David on day 7 and day 13. On day 14, Keel shuts down the factory.
