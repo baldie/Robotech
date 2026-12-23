@@ -253,6 +253,14 @@ const colour = (x: unknown) => typeof x === 'string' && /^#[0-9a-f]{6}$/.test(x)
 const worldId = (x: unknown) => typeof x === 'string' && x.length > 0 && x.length <= 64;
 const token = (x: unknown) => typeof x === 'string' && x.length > 0 && x.length <= 64;
 
+const isScreen = shaped({ fov: num, aspect: num, left: num, right: num, top: num, bottom: num });
+const isSnapshot = (x: unknown) =>
+	isObject(x) &&
+	tick(x['tick']) &&
+	Array.isArray(x['events']) &&
+	x['events'].every((e) => isObject(e) && tick(e['tick']) && Array.isArray(e['events'])) &&
+	(x['base'] === null ? isObject(x['view']) : tick(x['base']) && isObject(x['delta']));
+
 const UP: Record<RoomUp['kind'], (x: unknown) => boolean> = {
 	// The page's own city seed (#1753), colour pick (#2213), target world (#2214) and reconnect token (#2216) are optional.
 	hello: shaped({ kind: () => true, v: num, name }, { seed: int, colour, world: worldId, token }),
@@ -263,9 +271,13 @@ const UP: Record<RoomUp['kind'], (x: unknown) => boolean> = {
 			records: (x) => Array.isArray(x) && x.length <= RECORDS_MAX && x.every(isWireRecord),
 			pose: nullOr(isPose)
 		},
-		{ cars: isCarsUp }
+		{
+			cars: isCarsUp,
+			world: shaped({ entry: tick, snap: nullOr(tick) }, { screen: isScreen })
+		}
 	),
-	enter: () => false,
+	// Into the shared world (#2434): the screen is held to a real one's by the room (./roomSight).
+	enter: shaped({ kind: () => true, entry: tick, screen: isScreen }),
 	suspend: shaped({ kind: () => true }),
 	// A chat line (#2239): bounded here, cleaned and cut to `CHAT_MAX` by the room.
 	say: shaped({
@@ -285,7 +297,7 @@ const isRoster = (x: unknown) =>
 	x.every(
 		shaped(
 			{ id: tick, name, colour: (c) => typeof c === 'string' && /^#[0-9a-f]{6}$/.test(c) },
-			{ held: bool }
+			{ held: bool, player: (p) => typeof p === 'string' && p.length <= 64 }
 		)
 	);
 const isAlarm = shaped({
@@ -303,7 +315,7 @@ const DOWN: Record<RoomDown['kind'], (x: unknown) => boolean> = {
 			roster: isRoster,
 			seed: nullOr(int)
 		},
-		{ arriveDelayMs: (x) => num(x) && x >= 0, token }
+		{ arriveDelayMs: (x) => num(x) && x >= 0, token, shared: (x) => x === true }
 	),
 	refused: shaped({
 		kind: () => true,
@@ -322,7 +334,11 @@ const DOWN: Record<RoomDown['kind'], (x: unknown) => boolean> = {
 	slow: shaped({ kind: () => true }),
 	// Another seat's typing marker (#2240).
 	typing: shaped({ kind: () => true, from: tick, on: bool }),
-	world: () => false,
+	// A shared world's snapshot (#2434): its shape alone, for the view in it is the room's own.
+	world: shaped(
+		{ kind: () => true, entry: tick, ack: nullOr(tick), read: nullOr(tick), snap: isSnapshot },
+		{ hash: (x) => typeof x === 'string' && x.length <= 64 }
+	),
 	snap: shaped(
 		{
 			kind: () => true,

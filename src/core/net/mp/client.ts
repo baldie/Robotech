@@ -215,6 +215,45 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 	let unacked: WireRecord[] = [];
 	/** The room let this page go: send the unacknowledged records again on the next welcome. */
 	let reseat = false;
+	/**
+	 * The room's shared world (#2434): the page's end of it, how many times it
+	 * has gone in, and whether the last is still to be answered.
+	 */
+	let steps = false;
+	let end: WorldEnd | null = null;
+	let entry = 0;
+	let awaiting = false;
+	/** The screen as the room last heard it, as JSON. */
+	let screenSaid = '';
+	const enter = () => {
+		if (!end) return;
+		entry++;
+		awaiting = true;
+		batch = [];
+		unacked = [];
+		sayEnter();
+	};
+	const sayEnter = () => {
+		const screen = end!.screen();
+		screenSaid = JSON.stringify(screen);
+		send({ kind: 'enter', entry, screen });
+	};
+	/** What rides on a shared world's records: the last snapshot taken, and the screen when it is news. */
+	const worldPart = () => {
+		if (!end || !entry) return {};
+		const screen = end.screen();
+		const said = JSON.stringify(screen);
+		const news = link.lossy || said !== screenSaid;
+		screenSaid = said;
+		return { world: { entry, snap: end.snap, ...(news ? { screen } : {}) } };
+	};
+	/** Another seat's newest pose, for its track. */
+	const heardPose = (id: SeatId, pose: Pose) => {
+		latest.set(id, pose);
+		let track = tracks.get(id);
+		if (!track) tracks.set(id, (track = createPoseTrack()));
+		track.push(pose);
+	};
 	/** The chat log (#2239): the last `LOG_LINES` lines, oldest first. */
 	let chat: readonly ChatLine[] = [];
 	let chatSeq = 0;
@@ -260,7 +299,8 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 			kind: 'input',
 			records: [...repeats, ...records],
 			pose: wirePose(messages++ % PARKED_AGAIN === 0),
-			...wireCars()
+			...wireCars(),
+			...worldPart()
 		});
 		unacked.push(...records);
 		if (unacked.length > UNACKED_MOST) unacked = unacked.slice(-UNACKED_MOST);
@@ -289,9 +329,12 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 				typers.clear();
 				seed = m.seed;
 				arriveDelayMs = m.arriveDelayMs ?? 0;
-				if (reseat) resend();
+				steps = !!m.shared;
+				// A new seat in a shared world has a new craft: what was flown before it is over.
+				if (reseat && !steps) resend();
 				reseat = false;
 				options.welcomed?.(m.seed);
+				enter();
 				return;
 			case 'idleWarning':
 				idleWarning = m.secondsLeft;
@@ -365,12 +408,17 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 				if (m.cars) shared.heard(m.cars, you);
 				for (const p of snap.players) {
 					if (p.id === you) continue;
-					const whole = parkedDown.fill(p.id, p.pose);
-					latest.set(p.id, whole);
-					let track = tracks.get(p.id);
-					if (!track) tracks.set(p.id, (track = createPoseTrack()));
-					track.push(whole);
+					heardPose(p.id, parkedDown.fill(p.id, p.pose));
 				}
+				return;
+			}
+			case 'world': {
+				// Of an `enter` before the last.
+				if (!end || m.entry !== entry) return;
+				awaiting = false;
+				const { ack } = m;
+				if (ack !== null) unacked = unacked.filter((r) => r.tick > ack);
+				end.take(m);
 			}
 		}
 	});
@@ -417,7 +465,11 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 		},
 		carsAct: (world) => shared.act(world),
 		// With the latest pose (#1607): a seat the room let go comes back where it was, not invisible until it moves.
-		keepAlive: () => input([]),
+		keepAlive() {
+			// An `enter` a lossy pipe may have dropped is said until it is answered: the room takes it once.
+			if (awaiting) sayEnter();
+			else input([]);
+		},
 		suspend: () => send({ kind: 'suspend' }),
 		latest: (id) => (id === you ? null : (latest.get(id) ?? null)),
 		remotes(atMs) {
@@ -458,12 +510,30 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 			chat = chat.filter((line) => line.from !== id);
 			typers.delete(id);
 		},
-		shared: false,
-		enter() {},
-		reenter() {},
-		hands() {},
-		letGo() {},
-		others() {},
+		get shared() {
+			return steps;
+		},
+		enter(to) {
+			end = to;
+			enter();
+		},
+		reenter: enter,
+		hands(record) {
+			idleWarning = null;
+			if (awaiting) return;
+			batch.push(record);
+			if (batch.length < RECORDS_A_MESSAGE) return;
+			input(batch);
+			batch = [];
+		},
+		letGo() {
+			if (batch.length) input(batch);
+			batch = [];
+			send({ kind: 'suspend' });
+		},
+		others(players) {
+			for (const { id, pose } of players) if (id !== you) heardPose(id, pose);
+		},
 		close() {
 			send({ kind: 'bye' });
 			off();

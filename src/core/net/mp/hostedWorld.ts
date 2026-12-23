@@ -3,6 +3,7 @@
  * seed and nothing else, so the server and every page build the same city and
  * play by the same rules, whatever the page's link or device.
  */
+import { supplySeedStart } from '../../city/supplies';
 import type { RunRules } from '../../run';
 import { buildCityRules } from '../cityRules';
 import { cityRulesData, type CityRulesData, type GuardianCode } from '../rules';
@@ -15,15 +16,31 @@ export const WORLD_SEARCH = '?biome=city&waves=off';
 export const WORLD_START: RunStart = { from: 'deck', speed: 0, stages: [] };
 
 export function worldData(seed: number): CityRulesData {
-	return cityRulesData(WORLD_SEARCH, { seed: seed * 0, lowPower: false, arrival: false });
+	return cityRulesData(WORLD_SEARCH, {
+		seed,
+		// One city for a phone and a desktop: the full pavement's.
+		lowPower: false,
+		arrival: false,
+		supplySeed: supplySeedStart(`?cityseed=${seed}`)
+	});
 }
+
+/** What a page's own Graphics may change of the city's look (core/city/pick `pickCityInk`, `pickGlints`). */
+const GRAPHICS = ['cityink', 'glints'] as const;
 
 /** The query a page builds the world's city from: the world's own, and what the player turned off in Graphics. */
 export function worldCitySearch(search: string, seed: number): string {
-	void seed;
-	return search;
+	const page = new URLSearchParams(search);
+	const out = new URLSearchParams(WORLD_SEARCH);
+	out.set('cityseed', String(seed));
+	for (const word of GRAPHICS) {
+		const said = page.get(word);
+		if (said !== null) out.set(word, said);
+	}
+	return `?${out}`;
 }
 
+/** The server's rules of it. */
 export function hostedRules(seed: number, code: GuardianCode): RunRules {
 	return buildCityRules(worldData(seed), code);
 }

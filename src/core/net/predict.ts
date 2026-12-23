@@ -227,7 +227,6 @@ const part = (e: Ease, k: number): Ease => ({
 export type HandsOf = (record: InputRecord, run: Run, rules: RunRules) => InputRecord;
 
 export function createPredictor(me: PlayerId = SOLO, hands: HandsOf = handsOnly): Predictor {
-	void hands;
 	let state: State = { run: {} as View, pending: NOTHING };
 	let log: Entry[] = [];
 	let seq = 0;
@@ -266,7 +265,7 @@ export function createPredictor(me: PlayerId = SOLO, hands: HandsOf = handsOnly)
 	const stepOn = (record: InputRecord, rules: RunRules, from: State) => {
 		const own: Latch = from.pending.size ? { pending: new Set(from.pending) } : createLatch();
 		latch(own, record);
-		const step = stepPlayer(from.run, replayInput(own, handsOnly(record)), rules);
+		const step = stepPlayer(from.run, replayInput(own, hands(record, from.run, rules)), rules);
 		const after = predicted(from.run, step.run);
 		return {
 			step,

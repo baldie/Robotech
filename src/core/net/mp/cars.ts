@@ -102,6 +102,18 @@ export function rideOf(drive: Drive, stock: readonly ParkedCar[]): CarRide | und
 	};
 }
 
+/** A shared world's car (#2434) as whoever sits in its `seat` rides it; undefined for one this city does not have. */
+export function packRide(
+	car: MovedCar,
+	seat: CarSeat,
+	stock: readonly ParkedCar[]
+): CarRide | undefined {
+	const key = namesOf(stock).keys[car.id];
+	if (key === undefined) return undefined;
+	const { pitch, roll, lift, health, dead, blown } = packCar(key, car);
+	return { key, seat, pitch, roll, lift, health, dead, blown };
+}
+
 /** The car a pose sits in, as the room keeps it. */
 function carOf(pose: Pose, car: CarRide): SharedCar {
 	return {

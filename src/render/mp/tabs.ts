@@ -413,7 +413,8 @@ export function startMpTabs(
 				player.tick = tick;
 				return;
 			}
-			if (!client || !record) return;
+			// In a shared world (#2434) its own client says what the hands did, and the server where that put them.
+			if (!client || !record || client.shared) return;
 			const { drive, cars } = seat;
 			client.send(record, seatPose(seat, tick, stock), { drive, cars, stock });
 		},

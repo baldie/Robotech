@@ -40,7 +40,7 @@ export const VIEW_FIELDS: Readonly<Record<string, { readonly side: Side; readonl
 		},
 		'world.layoutHash': {
 			side: 'shared',
-			why: 'the city built from that seed: streets, buildings, depots'
+			why: 'the city built from that seed: streets, buildings, depots, and whether its pavement is the thinned one of low power'
 		},
 		'world.seats': { side: 'shared', why: 'who is in the room, by seat id' },
 		'world.camera': { side: 'local', why: "the page's own chase or pilot camera" },
@@ -133,7 +133,9 @@ export function worldView(page: PageInput): WorldView {
 	const { client } = page;
 	const citySearch = roomCitySearch(page.search, client.seed);
 	const citySeed = pickCitySeed(citySearch, page.fresh);
-	const layoutHash = fnv(JSON.stringify(cityLayout(citySearch, citySeed)));
+	const layoutHash = fnv(
+		JSON.stringify([cityLayout(citySearch, citySeed), page.lowPower ?? false])
+	);
 	const drawn = new Map(client.remotes(page.atMs).map((r) => [r.id, r.pose]));
 	const seats = [...client.roster]
 		.sort((a, b) => a.id - b.id)

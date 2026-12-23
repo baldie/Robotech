@@ -20,6 +20,7 @@ import { carriedHere } from '../hand/hand';
 import type { Vec3 } from '../math';
 import { applyAct, type RunAct } from '../net/acts';
 import {
+	handsEmptied,
 	letGo,
 	noPresses,
 	spendProtoculture,
@@ -343,9 +344,21 @@ export function joinWorld(world: World, id: PlayerId, run: Run): World {
  * lies where they were (multiplayer spec sections 6.3 and 7.4).
  */
 export function leaveWorld(world: World, id: PlayerId, rules: RunRules): World {
-	void id;
-	void rules;
-	return world;
+	if (!world.players[id]) return world;
+	const run = handsEmptied(seatOf(world, id), rules);
+	const mine = theirCar(world, id, run.drive);
+	const shared = sharedAfter(world, id, run);
+	const players: Record<PlayerId, Player> = { ...world.players };
+	const machines: Record<MachineId, Machine> = { ...world.machines };
+	delete players[id];
+	delete machines[machineOf(world, id).id];
+	return {
+		...shared,
+		...(mine ? { cars: withMoved(shared.cars, parkCar(mine)) } : {}),
+		players,
+		machines,
+		machineSerial: world.machineSerial
+	};
 }
 
 /** What a step for `id` needs of everybody else; undefined alone. */
@@ -478,6 +491,8 @@ const HANDS_OFF: RunInput = {
 	intent: () => ({ pitch: 0, yaw: 0, roll: 0, throttle: 0.5, boost: false })
 };
 
+const NOBODY: ReadonlySet<PlayerId> = new Set();
+
 /**
  * Who goes when in a tick. The first moves the world, so it is somebody whose
  * own step is running: never one under the biome card, missing in action or in
@@ -512,13 +527,12 @@ export function stepWorld(
 	world: World,
 	inputs: Readonly<Record<PlayerId, RunInput>>,
 	rules: RunRules,
-	still?: ReadonlySet<PlayerId>
+	still: ReadonlySet<PlayerId> = NOBODY
 ): WorldStep {
-	void still;
 	const { clock, tramHolds, mission } = world;
 	const steps: Record<PlayerId, RunStep> = {};
 	const events: WorldEvent[] = [];
-	const [first, ...rest] = turnsOf(world);
+	const [first, ...rest] = turnsOf(world).filter((id) => !still.has(id));
 	if (first === undefined) return { world, steps, events };
 	const led = stepSeat(world, first, inputs[first] ?? HANDS_OFF, rules);
 	steps[first] = led.step;

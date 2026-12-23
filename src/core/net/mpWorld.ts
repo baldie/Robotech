@@ -5,6 +5,5 @@
  * player's boot chunk never loads multiplayer code (#1559).
  */
 export function pickMpWorld(search: string): boolean {
-	void search;
-	return false;
+	return new URLSearchParams(search).get('mpworld')?.trim().toLowerCase() === 'on';
 }
