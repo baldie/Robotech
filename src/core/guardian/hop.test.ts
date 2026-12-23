@@ -16,6 +16,7 @@ import {
 	defaultBattloidTuning,
 	defaultGuardianTuning,
 	footThrust,
+	holdForm,
 	pickGuardian,
 	stepGuardian,
 	tapForm,
@@ -162,6 +163,20 @@ describe('the thruster hop (#705)', () => {
 		const step = stepGuardian(battloid(), at(0), jump, STEP_MS, tuning, flat, true);
 		expect(step.hopped).toBeUndefined();
 		expect(step.mode.vy).toBeLessThanOrEqual(0);
+	});
+
+	it('cut short by the change to Fighter, leaves no burn for the next Guardian (#2681)', () => {
+		// The hold completes a step into the burn, as when the hop is pressed late in it.
+		const hopped = fly(battloid(), at(0), jump, still, STEP_MS / 1000);
+		expect(hopped.hops).toBe(1);
+		expect(hopped.mode.hop).toBeGreaterThan(0);
+		const flown = fly(holdForm(hopped.mode), hopped.craft, still, still, 3);
+		expect(flown.mode).toMatchObject({ form: 'fighter', stand: 0, progress: 0 });
+
+		// In the air, the next tap falls just as it would had it never hopped.
+		const after = (mode: ModeState) => fly(tapForm(mode), flown.craft, still, still, 0.5).mode.vy;
+		expect(after(flown.mode)).toBeCloseTo(after({ ...flown.mode, hop: 0 }), 5);
+		expect(flown.mode.hop).toBe(0);
 	});
 
 	it('takes it up onto a 12 m podium roof from beside it, walking in', () => {

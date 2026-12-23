@@ -166,7 +166,8 @@ export function stepGuardian(
 	let side = mode.side ?? 0;
 	let vy = mode.vy;
 	const hop = tuning.hop;
-	let burn = mode.hop ?? 0;
+	// The change back to Fighter ends the burn (#2681): kept, it would kick the next Guardian up.
+	let burn = taking ? 0 : (mode.hop ?? 0);
 	let hopped = false;
 	const forward = rotateVector(craft.orientation, { x: 0, y: 0, z: 1 });
 	if (mode.progress === 0 && toGuardian) {
