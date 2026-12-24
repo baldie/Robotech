@@ -87,6 +87,14 @@ export function keepWingsLive(meshes: readonly AbstractMesh[]): void {
 	keepLive(meshes, WING_PART);
 }
 
+/** The feet's pivots (#2979): the four tail nozzles, `Transform:Exhaust.UPPER.R_…` and so on. */
+export const NOZZLE_PART = /Exhaust\.(UPPER|LOWER)x?\.[LR]_/;
+
+/** Keeps the tail nozzles out of every merge, as the head: only while they can steer (#2979). */
+export function keepNozzlesLive(meshes: readonly AbstractMesh[]): void {
+	keepLive(meshes, NOZZLE_PART);
+}
+
 function keepLive(meshes: readonly AbstractMesh[], part: RegExp): void {
 	for (const m of meshes) {
 		for (let n: Node | null = m; n; n = n.parent) {
@@ -95,7 +103,7 @@ function keepLive(meshes: readonly AbstractMesh[], part: RegExp): void {
 	}
 }
 
-/** Whether `mesh` always draws itself, never through a stand-in (`keepHeadLive`, `keepWingsLive`). */
+/** Whether `mesh` always draws itself, never through a stand-in (`keepHeadLive`, `keepWingsLive`, `keepNozzlesLive`). */
 export function isKeptLive(mesh: AbstractMesh): boolean {
 	return live.has(mesh);
 }
