@@ -266,6 +266,8 @@ export interface MovedCar extends CarFire {
 	readonly vx?: number;
 	readonly vz?: number;
 	readonly spin?: number;
+	/** Falling from a ledge or a slope it was shoved off (#2881), m/s, down negative. Absent: on the ground. */
+	readonly vy?: number;
 	/** Its driver's door stands open (#1333): never, once somebody got in, which shuts it. Absent reads as shut. */
 	readonly doorOpen?: boolean;
 	/**
