@@ -39,14 +39,16 @@ export function controlsHint(
 	/** Guardian is there (#218): name the transform and its hold (Battloid, #219, #315). Touch has its buttons. */
 	guardian = false,
 	/** The fighter's arrows roll and A/D turn (#908); false under `?fighterkeys=old`. */
-	fighterKeys = true
+	fighterKeys = true,
+	/** Steering by tilt, a finger's slide rolls (#2845, Options > Experimental). */
+	slideRoll = false
 ): string {
 	const stand = (key: string) => (guardian ? ` · hold ${key} Battloid` : '');
 	if (device === 'gamepad')
 		return `Left stick steer · ${padOf('rollLeft')}/${padOf('rollRight')} roll · ${padOf('throttleDown')}/${padOf('throttleUp')} throttle · ${padOf('boost')} boost${guardian ? ` · ${padOf('transform')} transform` : ''}${stand(padOf('transform'))}`;
 	if (device === 'touch')
 		return scheme === 'tilt'
-			? 'Tilt to steer · hold to boost · two fingers brake'
+			? `Tilt to steer · hold to boost · ${slideRoll ? 'slide to roll · ' : ''}two fingers brake`
 			: `${tiltUnavailable ? 'Motion off: drag' : 'Drag'} · right thumb steers · left thumb rolls, throttles up/down`;
 	const fighter = fighterKeyLabels(fighterKeys);
 	// The arrows throttle since #920; `?usekey=old` names the wheel alone, as before.

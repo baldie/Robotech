@@ -109,3 +109,22 @@ describe('touch drag hints name the screen halves (#2392)', () => {
 		expect(touch('Guardian / Battloid: turn')).toMatch(/right thumb/i);
 	});
 });
+
+describe('tilt: slide to roll (#2845)', () => {
+	const roll = (scheme: 'tilt' | 'drag', on: boolean) =>
+		controlRows(scheme, false, true, true, false, false, true, true, on).find(
+			(r) => r.action === 'Roll'
+		)?.touch;
+
+	it('the hint and the Roll row name the slide while it is on, for tilt only', () => {
+		expect(controlsHint('touch', 'tilt', false, true, true, true)).toBe(
+			'Tilt to steer · hold to boost · slide to roll · two fingers brake'
+		);
+		expect(roll('tilt', true)).toMatch(/slide/i);
+		expect(roll('tilt', false)).toBe('—');
+		expect(roll('drag', true)).toBe(roll('drag', false));
+		expect(controlsHint('touch', 'drag', false, true, true, true)).toBe(
+			controlsHint('touch', 'drag', false, true)
+		);
+	});
+});

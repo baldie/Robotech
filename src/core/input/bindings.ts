@@ -310,7 +310,9 @@ export function controlRows(
 	/** The fighter's arrows roll and A/D turn (#908); false under `?fighterkeys=old`. */
 	fighterKeys = true,
 	/** Drivable cars (#810, standard since #1385): getting in and out (on the Use, #1383) and driving get rows. */
-	drive = false
+	drive = false,
+	/** Steering by tilt, a finger's slide rolls (#2845, Options > Experimental): the Roll row says so. */
+	slideRoll = false
 ): ControlRow[] {
 	const tilt = scheme === 'tilt';
 	const fighter = fighterKeyLabels(fighterKeys, ' / ');
@@ -479,7 +481,7 @@ export function controlRows(
 			action: 'Roll',
 			keys: fighter.roll,
 			pad: `${padOf('rollLeft')} / ${padOf('rollRight')}`,
-			touch: tilt ? '—' : 'Left thumb left / right'
+			touch: tilt ? (slideRoll ? 'Slide one finger left / right' : '—') : 'Left thumb left / right'
 		},
 		{
 			action: 'Throttle',
