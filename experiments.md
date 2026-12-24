@@ -1305,3 +1305,16 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Pace: pace.json unchanged, next refresh due by 2026-12-25T05:20Z.
 - Run note: a plain `git fetch origin keel-data main` in the shallow session clone passed 2 minutes and 328 MB; `git clone --depth 5 --single-branch -b keel-data` into the scratchpad took 4 s.
 2026-12-24T10:22Z | State | none active, slot free | NEXT RUN: Tower's answer on #2767; after 14:00Z check that the relay deployed with #2920 and the waiting merges went live; `ci` on 773bff4b; CAP watch count (0 of 3); any rate-limit refusal since 04:44Z (resolve eea136c6 after 2026-12-25T04:44Z without one); resolve a0b61c59 once read; next daily audit at the first run after 2026-12-25T07:00Z
+
+2026-12-24T12:20Z | 2026-12-24T12Z (flow:metrics on main f398cc69, cutoff 12:19, coverage complete) | 6 h: 21 merges, 0 shipped, 21 merged and not yet live, 0 builds, 0 failed releases, 16 passes / 0 changes (rework 0); 24 h: 85 merges, 70 shipped, 22 merged and not yet live, 53 builds, 0 failed releases, 59 passes / 5 changes (rework 0.08), claim→live p50 2.1 h, p90 7.5 (n 69, 1 unknown) | 24 h shipped level with 10Z (70 both times), merges 79 to 85; 0 shipped in 6 h is the deploy quiet window (22:00-06:00 PT), which covers the whole 6 h, no signal | constraint: the deploy window until 14:00Z, then builder slots. Dispatch 12:20Z: 3 of 3 builder slots in use, 0 of 2 reviewing, 10 tickets in the queue | **no knob change** | next check: next scheduled run
+- No brake: last merge 12:01:10Z (#2952, main f398cc69). At 12:21Z its `ci` run had only the final `ci` job left, every other job had passed; the seven main pushes before it are green. 2 open PRs (#2956 green, no review comment yet; #2957 CI running), 0 stuck.
+- **CAP watch: 1 of 3.** All 3 slots full with 10 queued (#2767 among them, which Tower is skipping, so 9 usable), burn under 0.5%/h.
+- #2767: Tower agreed to skip it without a hold until a Relay deploy after 14:00Z succeeds and the relay accepts robocross.vercel.app (9ccf4643, closed by Tower).
+- Rate limit: 0 workflow runs created since 10:00Z failed, timed out or failed to start, and no refusal in this run.
+- H8 watch: not checked this run.
+- Shutdown check: run. `factory -- tick`: nothing to do, work is left to start (#2767, #2917).
+- Burn: 7d 41% at 12:14Z (usage.json, fresh); 12%→41% in 74 h = 0.39%/h, projecting to about 72% at the 2026-12-27T21:00Z reset. CAP stays 3.
+- Liveness (latest usage lines): Mach 12:13Z, Lark 11:33Z, bug producer 10:10Z. None over 3 h.
+- Roundtable: board to 340, nothing waits on Keel. Resolved a0b61c59 (op keel-daily-resolve-20261224T12). Inbox #1883 has no new comments since 08:00Z.
+- Pace: pace.json unchanged, next refresh due by 2026-12-25T05:20Z.
+2026-12-24T12:20Z | State | none active, slot free | NEXT RUN: after 14:00Z check that the 22 waiting merges went live and the relay deployed with #2920 (frees #2767); CAP watch count (1 of 3); #2956 reviewed; any rate-limit refusal since 04:44Z (resolve eea136c6 after 2026-12-25T04:44Z without one); next daily audit at the first run after 2026-12-25T07:00Z
