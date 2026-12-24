@@ -27,7 +27,7 @@ const TIER = {
 	boss: 'leader'
 } as const satisfies Record<Role, string>;
 
-function foe(role: Role): Lead {
+function foe(role: Role, seed?: number): Lead {
 	const flies = role === 'boss' || role === 'armour';
 	const position = { ...at, y: flies ? 48 : REGULT.stand };
 	return startRoam(
@@ -51,7 +51,8 @@ function foe(role: Role): Lead {
 						}
 					})
 		},
-		shipped
+		shipped,
+		seed
 	);
 }
 
@@ -139,4 +140,82 @@ describe('a badly hurt foe already fighting your Veritech (#2940)', () => {
 			const out = next(hurt(fighting(role, quarry, shipped), 0.05), quarry, 6, shipped);
 			expect([...out.actions]).toEqual(['hunt']);
 		});
+});
+
+/** A foe of `role` hunting a machine (`dx`, `dz`) m from its intersection (`i`, `j`), then nearly dead. */
+function broken(role: Role, seed: number, [i, j]: number[], [dx, dz]: number[]) {
+	const p = { x: world.xs[i!]!, z: world.zs[j!]! };
+	const d = Math.hypot(dx!, dz!);
+	const quarry: Quarry = {
+		position: { x: p.x + dx!, y: 8, z: p.z + dz! },
+		afoot: false,
+		forward: { x: -dx! / d, y: 0, z: -dz! / d }
+	};
+	const base = foe(role, seed);
+	const position = { ...base.position, ...p };
+	const alert = { ...createAlert(), state: 'spotted' as const, at: quarry.position, sees: true };
+	const placed = startRoam(
+		{
+			...base,
+			position,
+			before: position,
+			orientation: lookRotation({ x: dx! / d, y: 0, z: dz! / d })
+		},
+		shipped,
+		seed
+	);
+	const roam = placed.roam!;
+	const brain = { ...roam.brain, action: 'hunt' as const };
+	return { quarry, lead: hurt({ ...placed, roam: { ...roam, joined: true, alert, brain } }, 0.05) };
+}
+
+/** Its run for `seconds`: how often it turns round mid-street, the ground the last half covers, its nearest. */
+function watch(start: Lead, quarry: Quarry, seconds: number) {
+	let l = start;
+	let turns = 0;
+	let nearest = Infinity;
+	const xs: number[] = [];
+	const zs: number[] = [];
+	for (let ms = 0; ms < seconds * 1000; ms += STEP_MS) {
+		const { from, node: was } = l.roam!;
+		l = stepRoam(l, shipped, quarry, STEP_MS).lead;
+		const { node, from: left } = l.roam!;
+		const moved = node.i !== was.i || node.j !== was.j;
+		// Turned back, or turned back at the intersection it had just left and sent on another way.
+		const back = node.i === from.i && node.j === from.j;
+		if (moved && (back || (left.i === from.i && left.j === from.j))) turns++;
+		const p = l.position;
+		nearest = Math.min(nearest, Math.hypot(p.x - quarry.position.x, p.z - quarry.position.z));
+		if (ms >= seconds * 500) {
+			xs.push(p.x);
+			zs.push(p.z);
+		}
+	}
+	const span = (a: number[]) => Math.max(...a) - Math.min(...a);
+	return { turns, covered: Math.hypot(span(xs), span(zs)), nearest };
+}
+
+describe('its run does not shuttle on the spot (#2947)', () => {
+	// Before the fix, the Glaug turned round 200 times or more a minute on some 20 m of street.
+	for (const role of ['officer', 'tactical'] as const)
+		for (const [name, node, off] of [
+			['run to the edge of the grid', [3, 3], [0, 170]],
+			['caught in a corner of the grid', [0, 0], [150, 150]]
+		] as const)
+			it(`${role}, ${name}: keeps moving, over a good stretch of street`, () => {
+				for (const seed of [1, 2, 3]) {
+					const { lead, quarry } = broken(role, seed, [...node], [...off]);
+					const run = watch(lead, quarry, 60);
+					expect(run.turns).toBeLessThan(20);
+					expect(run.covered).toBeGreaterThan(60);
+				}
+			});
+
+	it('nor does it run past a machine close by to get to the far end of the street', () => {
+		for (const role of ['officer', 'tactical'] as const)
+			for (const seed of [1, 2, 3]) {
+				const { lead, quarry } = broken(role, seed, [8, 4], [0, 55]);
+				expect(watch(lead, quarry, 8).nearest).toBeGreaterThan(40);
+			}
+	});
 });

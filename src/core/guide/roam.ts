@@ -1539,6 +1539,9 @@ function byStreet(w: RoamWorld, p: Vec3): Ranker {
 /** A rank at or under this: no street leads on to the goal (#1150). */
 const NO_WAY = -1e9;
 
+/** `awayFrom` under this, the way on leads nearly straight at the machine: a wary foe turns round (#2947). */
+const HEAD_ON = -0.8;
+
 /** How an action ranks an intersection, higher first; from `here`, when it stands at one. */
 type Ranker = (n: Node2, here?: Node2) => number;
 
@@ -2239,14 +2242,20 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 		turns &&
 		!corner &&
 		rank &&
-		// ...counting how far along the street it already is (#1150, guide/midturn).
-		turnsBack(
-			rank(from),
-			rank(node),
-			flat(lead.position, at(w, from)),
-			flat(lead.position, at(w, node)),
-			midturn
-		) &&
+		(action === 'wary'
+			? // Its ranks are metres off the machine, not to a goal: counted as below, the
+				// nearer end always won, and at the edge of the grid it turned every decision
+				// (#2947). It turns only from a way that runs at the machine. At a corner of
+				// the grid every way on is a little nearer, so it holds the one it chose.
+				away(node) < HEAD_ON && away(from) > away(node)
+			: // ...counting how far along the street it already is (#1150, guide/midturn).
+				turnsBack(
+					rank(from),
+					rank(node),
+					flat(lead.position, at(w, from)),
+					flat(lead.position, at(w, node)),
+					midturn
+				)) &&
 		(skill.tactics >= 1 || r() < skill.tactics)
 	)
 		[node, from] = [from, node];
