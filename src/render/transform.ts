@@ -14,6 +14,7 @@ import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Node } from '@babylonjs/core/node';
 import type { Gait } from '../core/guardian/guardian';
+import { ARMS_AT_EASE } from './armRest';
 import { HEAD_PART, legOf } from './craftPose';
 import { AHEAD, easeHead, headTurnTo, type HeadLook, type HeadTurn } from './headLook';
 
@@ -52,7 +53,8 @@ export interface TransformView {
 	 * standing pose: feet down under the body, as a parked Guardian stands.
 	 * `crouch`, 0..1 (#689), takes a Battloid down onto one knee (KNEEL).
 	 * `reach` (#701) carries a Battloid's free left hand out toward a point in
-	 * the world: a window, a doorway, a pickup on rubble.
+	 * the world: a window, a doorway, a pickup on rubble. `rest`, 0..1 (#2885),
+	 * takes a Battloid's arms from the clip's pose to standing at ease.
 	 */
 	pose(
 		progress: number,
@@ -60,7 +62,8 @@ export interface TransformView {
 		stand?: number,
 		park?: number,
 		crouch?: number,
-		reach?: ArmReach | null
+		reach?: ArmReach | null,
+		rest?: number
 	): void;
 	/**
 	 * Turns a Battloid's head toward a point in the world (#2603), eased, on top
@@ -416,6 +419,17 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 		if (l > 1e-6) out.scaleInPlace(FIST / l);
 		return out.addInPlace(wrist);
 	};
+	/** Turns `chain` by `upperTurn` about its shoulder, and what is past the elbow (at `e`) by `foreTurn` about `elbow`. */
+	const turnArm = ({ upper, fore, hand, rides }: Chain) => {
+		upperTurn.multiplyToRef(upper!.node.rotationQuaternion!, upper!.node.rotationQuaternion!);
+		for (const part of [fore!, hand!, ...rides]) {
+			const { node } = part;
+			node.position.subtractToRef(e, offset);
+			offset.rotateByQuaternionToRef(foreTurn, offset);
+			elbow.addToRef(offset, node.position);
+			foreTurn.multiplyToRef(node.rotationQuaternion!, node.rotationQuaternion!);
+		}
+	};
 	/**
 	 * Carries `chain`'s fist `k` (0..1) of the way from where the clip put it
 	 * to `goal` (the arm's parent's frame): the upper arm about the shoulder,
@@ -428,14 +442,36 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 		fistOf(hand!.node.position, e, f);
 		goalLocal.subtractInPlace(f).scaleInPlace(k).addInPlace(f);
 		solveReach(s, e, f, goalLocal, upperTurn, foreTurn, elbow);
-		upperTurn.multiplyToRef(upper!.node.rotationQuaternion!, upper!.node.rotationQuaternion!);
-		for (const part of [fore!, hand!, ...chain.rides]) {
-			const { node } = part;
-			node.position.subtractToRef(e, offset);
-			offset.rotateByQuaternionToRef(foreTurn, offset);
-			elbow.addToRef(offset, node.position);
-			foreTurn.multiplyToRef(node.rotationQuaternion!, node.rotationQuaternion!);
-		}
+		turnArm(chain);
+	};
+	const boneIs = new Vector3();
+	const boneTo = new Vector3();
+	/** The turn that points the bone from `a` to `b` along `to` (right, up, ahead), `k` of the way. */
+	const swingBone = (
+		a: Vector3,
+		b: Vector3,
+		[right, up, ahead]: readonly [number, number, number],
+		k: number,
+		out: Quaternion
+	) => {
+		b.subtractToRef(a, boneIs);
+		// The glTF's frame: the nose is -z and up is y, so its right is +x.
+		boneTo.copyFromFloats(right, up, -ahead);
+		Quaternion.FromUnitVectorsToRef(boneIs.normalize(), boneTo.normalize(), out);
+		Quaternion.SlerpToRef(LEVEL, out, k, out);
+	};
+	/** One arm `k` of the way from the clip's pose to standing at ease (#2885), turned at its joints. */
+	const ease = (chain: Chain, to: (typeof ARMS_AT_EASE)['gun'], k: number) => {
+		const { upper, fore, hand } = chain;
+		if (!upper || !fore || !hand) return;
+		s.copyFrom(upper.node.position);
+		e.copyFrom(fore.node.position);
+		swingBone(s, e, to.upper, k, upperTurn);
+		swingBone(e, hand.node.position, to.fore, k, foreTurn);
+		e.subtractToRef(s, elbow);
+		elbow.rotateByQuaternionToRef(upperTurn, elbow);
+		elbow.addInPlace(s);
+		turnArm(chain);
 	};
 	/** `parent`'s world matrix, inverted into `inv`, with every node above it worked down afresh. */
 	const invertAfresh = (parent: TransformNode) => {
@@ -514,7 +550,7 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 				headQ.multiplyToRef(node.rotationQuaternion!, node.rotationQuaternion!);
 			}
 		},
-		pose(progress, gait, stand = 0, park = 0, crouch = 0, reach = null) {
+		pose(progress, gait, stand = 0, park = 0, crouch = 0, reach = null, rest = 0) {
 			fistAt = null;
 			const seconds = clipSeconds(battloid, progress, stand);
 			const frame =
@@ -560,6 +596,11 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 				offset.rotateByQuaternionToRef(swing, offset);
 				c.addToRef(offset, node.position);
 				swing.multiplyToRef(node.rotationQuaternion!, node.rotationQuaternion!);
+			}
+			// Standing at ease (#2885), first: a reach starts from wherever the arms are.
+			if (rest > 0 && stand >= 1) {
+				ease(gunArm, ARMS_AT_EASE.gun, Math.min(1, rest));
+				ease(arm, ARMS_AT_EASE.free, Math.min(1, rest));
 			}
 			// A throw's turn (#2843), before the arm goes out from the shoulder it turned.
 			if (reach?.twist && stand >= 1) twistTorso(reach.twist);

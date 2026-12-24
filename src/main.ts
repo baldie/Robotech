@@ -501,6 +501,7 @@ import {
 } from './core/city/shipHits';
 import type { ShipHitAudio } from './ui/shipHitAudio';
 import type { LanternView } from './render/city/lanternView';
+import { ARMS_OUT, easedRest, standsIdle, stepArmRest } from './render/armRest';
 import { lookPoint, pickHeadLook } from './render/headLook';
 import type { CarHopView } from './render/city/carHopView';
 import { CAR_HOP, craftHopWeight } from './core/city/carHop';
@@ -3984,6 +3985,9 @@ canvas.focus({ preventScroll: true });
  * Here, the model's turn toward the aim (radians, plus right), eased frame by frame.
  */
 let bodyYaw = 0;
+/** The Battloid's arms at ease while it stands idle (#2885), eased frame by frame; and a round fired since the last. */
+let armRest = ARMS_OUT;
+let armFired = false;
 /** The Battloid's head follows the reticle (#2603; `?headlook=off`): `view`. */
 const headLookOn = pickHeadLook(search);
 /**
@@ -4524,6 +4528,7 @@ engine.runRenderLoop(() => {
 		if (step.gun) {
 			if (gunShots.length) {
 				gunView.fire(gunShots, muzzleOf(step.run));
+				armFired = true;
 				thud = kick(thud, GUN.kick * gunShots.length);
 				if (gunBrassOn) casingShots += gunShots.length;
 			}
@@ -6023,6 +6028,13 @@ engine.runRenderLoop(() => {
 			eye: eyeNow,
 			pixel: pixelAngle()
 		});
+		// The Battloid's arms (#2885): at ease while it stands idle, out ahead for anything else.
+		armRest = stepArmRest(armRest, {
+			idle: !!run.mode && standsIdle(run.mode),
+			fired: armFired,
+			dtMs: frozen || paused ? 0 : fxDt
+		});
+		armFired = false;
 		// The pilot out on foot (#398): the seat empty, every thruster dark.
 		const pilotOut = !!run.foot;
 		if (!holdFrame)
@@ -6068,6 +6080,7 @@ engine.runRenderLoop(() => {
 											pose.position,
 											craftHeading(pose)
 										),
+						rest: easedRest(armRest),
 						// Its head toward the reticle (#2603); home while the gun is away.
 						look: headLookOn
 							? {
