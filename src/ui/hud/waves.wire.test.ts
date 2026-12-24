@@ -43,6 +43,8 @@ function openedInSpace() {
 	);
 	let run = {} as Run;
 	const pressBuy = vi.fn();
+	const pressReady = vi.fn();
+	const refocus = vi.fn();
 	const waves = wireWaves({
 		hud: hud as unknown as HTMLElement,
 		waveHud: { update() {} } as Parameters<typeof wireWaves>[0]['waveHud'],
@@ -52,16 +54,20 @@ function openedInSpace() {
 		retryDue: () => false,
 		again() {},
 		act() {},
-		refocus() {},
-		input: { pressBuy, pressReady() {}, storeCursor: () => 0 }
+		refocus,
+		input: { pressBuy, pressReady, storeCursor: () => 0 }
 	});
 	return {
 		spaceEconomy: rules.economy ?? null,
 		pressBuy,
+		pressReady,
+		refocus,
 		show(r: Run, rr: RunRules) {
 			[run, rules] = [r, rr];
 			waves.frame({ ended: null, down: null });
 		},
+		/** The Ready button. */
+		ready: () => hud.all((e) => e.className === 'chip' && !e.dataset['item'])[0]!,
 		/** The store's list, when it is on screen. */
 		store() {
 			const root = hud.all((e) => e.id === 'economy')[0];
@@ -111,4 +117,19 @@ describe('the depot’s store on a page that opened in space (#3035)', () => {
 			chip.on.get('click')!();
 			expect(page.pressBuy).toHaveBeenCalledWith('swarm');
 		});
+
+	it('gives the keys back to the game after a click on an item or Ready, so the pilot can walk on', () => {
+		const page = openedInSpace();
+		const { rules, run } = stood('chase', '', at(0));
+		page.show(run, rules);
+		page
+			.store()!
+			.all((e) => e.dataset['item'] === 'rate')[0]!
+			.on.get('click')!();
+		expect(page.pressBuy).toHaveBeenCalledWith('rate');
+		expect(page.refocus).toHaveBeenCalledTimes(1);
+		page.ready().on.get('click')!();
+		expect(page.pressReady).toHaveBeenCalledTimes(1);
+		expect(page.refocus).toHaveBeenCalledTimes(2);
+	});
 });
