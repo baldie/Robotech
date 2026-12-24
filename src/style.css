@@ -1603,3 +1603,61 @@ body[data-intro='title'] main > h1.visually-hidden {
 #perf-capture-rec[hidden] {
 	display: none;
 }
+
+/* The meters panel's background (#2844): black is the theme's own. Colour only,
+   so the panel's size and the meters' layout never change between modes. The
+   frame is the panel's own background under an inset fill, so a see-through fill
+   needs the frame drawn as a ring instead: ::after, masked to its border. */
+body[data-meterbg='translucent'] #instruments,
+body[data-meterbg='invisible'] #instruments,
+body[data-meterbg='invisible'] #instruments::before {
+	background: transparent;
+}
+body[data-meterbg='translucent'] #instruments::before {
+	background: color-mix(in srgb, var(--ui-fill) 40%, transparent);
+	inset: 0;
+}
+body[data-meterbg='translucent'] #instruments::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	clip-path: var(--ui-shape);
+	background: var(--ui-frame);
+	padding: var(--ui-line);
+	/* The two cut corners get their diagonal stroke, drawn inside the cut line. */
+	mask:
+		linear-gradient(
+				to bottom left,
+				transparent 50%,
+				#000 50%,
+				#000 calc(50% + var(--ui-line)),
+				transparent calc(50% + var(--ui-line))
+			)
+			top right / var(--ui-cut) var(--ui-cut) no-repeat,
+		linear-gradient(
+				to top right,
+				transparent 50%,
+				#000 50%,
+				#000 calc(50% + var(--ui-line)),
+				transparent calc(50% + var(--ui-line))
+			)
+			bottom left / var(--ui-cut) var(--ui-cut) no-repeat,
+		linear-gradient(#000 0 0) content-box,
+		linear-gradient(#000 0 0);
+	mask-composite: add, add, exclude, add;
+	z-index: -1;
+}
+/* Without a dark panel the readouts keep their ink edge, so they read on any scene. */
+body[data-meterbg='translucent'] #instruments,
+body[data-meterbg='invisible'] #instruments {
+	text-shadow:
+		0 0 2px #000,
+		0 0 3px #000;
+}
+/* The speed digits (an SVG) and the ticks are not text, so they take an ink edge too. */
+body[data-meterbg='translucent'] #instruments .segments svg,
+body[data-meterbg='translucent'] #meters .tick,
+body[data-meterbg='invisible'] #instruments .segments svg,
+body[data-meterbg='invisible'] #meters .tick {
+	filter: drop-shadow(0 0 1.5px #000) drop-shadow(0 0 2px #000);
+}
