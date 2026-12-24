@@ -84,6 +84,11 @@ export interface GuardianWorld {
 	/** The flight model's floor: takeoff hands over no slower. */
 	readonly minSpeed: number;
 	/**
+	 * The gravity slider (#2848): how many times as hard it falls, off its feet
+	 * with no thruster holding it up. Absent: 1.
+	 */
+	readonly weight?: number;
+	/**
 	 * Space (#905, ./space): no gravity and no ground. The thrusters move it in
 	 * three dimensions, along the view's tilt (`look`, radians, up positive),
 	 * and the graze stops it every way. Absent: the city's ground and weight.
@@ -221,7 +226,11 @@ export function stepGuardian(
 			// The high hop (#2354, ./hop): a Battloid off its feet is heavier.
 			const air =
 				mode.form === 'battloid' && mode.progress >= 1 && !mode.grounded ? hop?.gravity : undefined;
-			vy -= (air ?? t.gravity) * dt;
+			// The slider (#2848) weighs on a fall. Thrusters that out-lift gravity, and the
+			// hop's burn, do as they always did, so a Guardian hovers at any setting.
+			const lifted = burn > 0 || (intent.boost && t.hoverThrust > t.gravity);
+			const weight = mode.grounded || lifted ? 1 : (world.weight ?? 1);
+			vy -= (air ?? t.gravity) * weight * dt;
 			if (intent.boost && !mode.grounded) vy += t.hoverThrust * dt;
 		}
 		// The thruster hop (#705, ./hop): one push from its feet, then the burn.

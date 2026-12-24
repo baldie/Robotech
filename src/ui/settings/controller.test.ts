@@ -55,6 +55,7 @@ beforeEach(() => {
 		focus: {
 			first: () => log.push('focus first'),
 			move: (to) => log.push('move ' + to),
+			nudge: (to) => log.push('nudge ' + to),
 			activate: () => log.push('activate'),
 			trapTab: () => log.push('tab')
 		}
@@ -103,6 +104,15 @@ describe('the settings menu controller (#128)', () => {
 		// Anywhere else it still opens.
 		win.dispatchEvent(key('Escape'));
 		expect(menu.open).toBe(true);
+	});
+
+	it('hands a pad’s left and right to the slider, once a press and only while open (#2848)', () => {
+		menu.pollPads([pad([15])]);
+		menu.pollPads([pad()]);
+		expect(log).toEqual([]);
+		menu.show('button');
+		for (const held of [[15], [15], [], [14]]) menu.pollPads([pad(held)]);
+		expect(log.slice(2)).toEqual(['nudge right', 'nudge left']);
 	});
 
 	it('ignores a held Esc (key repeat)', () => {
