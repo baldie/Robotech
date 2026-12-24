@@ -1,4 +1,8 @@
-import type { Scene } from '@babylonjs/core/scene';
+import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
+import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
+import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
+import '@babylonjs/core/Meshes/thinInstanceMesh';
+import { Scene } from '@babylonjs/core/scene';
 import { describe, expect, it, vi } from 'vitest';
 import { pickPrecompile, precompile } from './precompile';
 
@@ -13,6 +17,7 @@ function fake(over: { ready?: boolean; thin?: boolean; vertices?: number; materi
 			isDisposed: () => false,
 			isReady: () => over.ready ?? false,
 			hasThinInstances: over.thin ?? false,
+			isVerticesDataPresent: () => false,
 			instances: []
 		}
 	};
@@ -33,6 +38,42 @@ describe('precompile (#795)', () => {
 		expect(thin.compile).toHaveBeenCalledWith(thin.mesh, { useInstances: true });
 		expect(warm.compile).not.toHaveBeenCalled();
 		expect(empty.compile).not.toHaveBeenCalled();
+	});
+});
+
+describe('a pool still empty (#2954)', () => {
+	/** A mesh with a thin-instance buffer and none in it, and how its material was asked for. */
+	function pool(count: number) {
+		const scene = new Scene(new NullEngine());
+		const mesh = CreateBox('pool', {}, scene);
+		mesh.thinInstanceSetBuffer('matrix', new Float32Array(4 * 16), 16, false);
+		mesh.thinInstanceCount = count;
+		mesh.isVisible = false;
+		const material = new ShaderMaterial('pool', scene, 'pool', { attributes: ['position'] });
+		const asked: { instances: boolean; thin: boolean }[] = [];
+		material.isReady = (m, useInstances) => {
+			asked.push({ instances: !!useInstances, thin: !!m?.hasThinInstances });
+			return false;
+		};
+		material.isReadyForSubMesh = (m, _sub, useInstances) => material.isReady(m, useInstances);
+		material.forceCompilationAsync = () => Promise.resolve();
+		mesh.material = material;
+		return { scene, mesh, asked };
+	}
+
+	it('compiles as it will draw, instanced, never as a plain mesh', () => {
+		const { scene, asked } = pool(0);
+		expect(precompile(scene)).toBe(1);
+		expect(asked.length).toBeGreaterThan(0);
+		expect(asked.every((a) => a.instances && a.thin)).toBe(true);
+	});
+
+	it('is still empty and hidden afterwards', () => {
+		const { scene, mesh } = pool(0);
+		precompile(scene);
+		expect(mesh.hasThinInstances).toBe(false);
+		expect(mesh.thinInstanceCount).toBe(0);
+		expect(mesh.isVisible).toBe(false);
 	});
 });
 
