@@ -51,6 +51,12 @@ describe('the body registry (#971 S3)', () => {
 		for (const k of want) expect(KINDS, k).toContain(k);
 	});
 
+	it('has the pilot and cars in the Earth town (#2889), and nothing of space', () => {
+		expect(BODY_KINDS.pilot.biomes).toContain('earth');
+		expect(BODY_KINDS.car.biomes).toContain('earth');
+		expect(BODY_KINDS.spaceIntruder.biomes).not.toContain('earth');
+	});
+
 	it('gives every kind a biome, a mass, a shape and a reach against walls', () => {
 		for (const k of KINDS) {
 			const s = BODY_KINDS[k];

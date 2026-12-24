@@ -58,7 +58,7 @@ export { BARRIER, cityDecks, deckBoxes, partBox, PYLON, steps } from './structur
  * ceiling are the ship's: only a place with a shell has them (core/world/locale).
  */
 export interface CityWorld extends World {
-	readonly biome: 'city';
+	readonly biome: 'city' | 'earth';
 	readonly layout: CityLayout;
 	/** How many slabs close it in, the last of its solids: the hold's six, or an open place's floor alone. */
 	readonly slabs: number;
@@ -254,10 +254,11 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 	for (const s of stores)
 		for (const b of storeBoxes(s))
 			out.push({ box: b, layers: LAYER.DRESSING, placement: s.placement });
+	for (const b of openEdges(layout)) out.push({ box: b, layers: LAYER.DRESSING });
 	for (const b of footGround(layout)) out.push({ box: b, layers: LAYER.GROUND });
 	if (tunnel) for (const b of walkways(tunnel)) out.push({ box: b, layers: LAYER.GROUND });
 	return {
-		biome: 'city',
+		biome: localeOf(layout).shell ? 'city' : 'earth',
 		layout,
 		boxes: out,
 		slabs: 1 + rest.length,
@@ -265,6 +266,25 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 		tunnel: tunnel ?? null,
 		gone: new Set()
 	};
+}
+
+/**
+ * What keeps the pilot on the ground of a place with no walls (#2889): four
+ * unseen boxes, a metre past where a driven car stops (core/drive/fence), so
+ * no car crashes into them. None in the hold, whose own walls do this.
+ */
+function openEdges(layout: CityLayout): Box[] {
+	const { ground: g, shell } = localeOf(layout);
+	if (shell) return [];
+	const [x0, x1, z0, z1] = [g.x0 - 1, g.x1 + 1, g.z0 - 1, g.z1 + 1];
+	const deep = 10,
+		tall = 60;
+	return [
+		span(x0 - deep, x0, 0, tall, z0 - deep, z1 + deep),
+		span(x1, x1 + deep, 0, tall, z0 - deep, z1 + deep),
+		span(x0, x1, 0, tall, z0 - deep, z0),
+		span(x0, x1, 0, tall, z1, z1 + deep)
+	];
 }
 
 /** The depots' masts' boxes (#1699), each its depot's fitting (core/city/fittings), never a part. */
