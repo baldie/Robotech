@@ -12,6 +12,7 @@ import {
 	runwayHeading,
 	stepRoll,
 	blockedOver,
+	noseBlocked,
 	TAKEOFF,
 	waitingOnBrakes,
 	wheelHeight,
@@ -173,6 +174,36 @@ describe('the spare faces a clear street (#792)', () => {
 		expect(blocked(0, 0)).toBe(false);
 		expect(blocked(100, 0)).toBe(true);
 		expect(runwayHeading({ x: 0, z: 0 }, blocked)).not.toBeCloseTo(Math.PI / 2, 3);
+	});
+
+	it('takes a box cut to a slope for what is left of it, not for the box round it (#2931)', () => {
+		// A deck 1 m thick, rising 1 in 10 along +x through the origin, in a box 60 m long and 7 m tall.
+		const l = Math.hypot(0.1, 1);
+		const n = { x: -0.1 / l, y: 1 / l, z: 0 };
+		const deck = {
+			center: { x: 0, y: 0, z: 0 },
+			half: { x: 30, y: 3.5, z: 20 },
+			orientation: { x: 0, y: 0, z: 0, w: 1 },
+			cuts: [
+				{ normal: n, offset: 0 },
+				{ normal: { x: -n.x, y: -n.y, z: 0 }, offset: 1 }
+			]
+		};
+		const blocked = blockedOver([deck], 0);
+		expect(blocked(0, 0)).toBe(false);
+		expect(blocked(-20, 0)).toBe(false);
+		expect(blocked(7, 0)).toBe(false);
+		// Far enough up it, the deck itself stands over a kerb's height.
+		expect(blocked(20, 0)).toBe(true);
+		expect(blocked(20, 25)).toBe(false);
+	});
+
+	it('meets a wall thinner than its step, however fast it rolls (#2931)', () => {
+		const wall = (_x: number, z: number) => z > 10 && z < 11;
+		const craft = { position: { x: 0, y: 0, z: 0 }, orientation: levelAt(0), speed: 300 };
+		expect(wall(0, 12)).toBe(false);
+		expect(noseBlocked(craft, wall)(0, 12)).toBe(true);
+		expect(noseBlocked(craft, wall)(0, 9.5)).toBe(false);
 	});
 
 	it('rolls clear down the heading it picks, on a seeded sample of cities', () => {
