@@ -5366,7 +5366,8 @@ function onWheels(
 	intent: InputIntent,
 	out: boolean,
 	guardian: NonNullable<RunRules['guardian']>,
-	ground: readonly Box[]
+	ground: readonly Box[],
+	weight: number
 ): {
 	step: { mode: ModeState; craft: FlightState; footfall: false; landed: null };
 	wheels: Wheels;
@@ -5383,10 +5384,19 @@ function onWheels(
 			? { ...taxiOn(ground, street, stepTaxi(craft, intent, STEP_MS, blocked)), wheels }
 			: stepRoll(craft, wheels, intent, STEP_MS, blocked);
 	const swing = (out ? STEP_MS : -STEP_MS) / 1000 / guardian.tuning.canopySeconds;
+	const held = heldOnWheels(craft, STEP_MS);
+	// Left where it landed (#2961), a roof can fall from under it; space has no gravity to take it down.
+	const g = guardian.space ? 0 : guardian.tuning.gravity * weight;
+	const left = out && wheels.taxi ? leftOn(ground, street, held, mode.vy, g) : null;
 	return {
 		step: {
-			mode: { ...mode, grounded: false, canopy: clamp(mode.canopy + swing, 0, 1) },
-			craft: roll ? roll.craft : heldOnWheels(craft, STEP_MS),
+			mode: {
+				...mode,
+				grounded: false,
+				canopy: clamp(mode.canopy + swing, 0, 1),
+				...(left ? { vy: left.vy } : {})
+			},
+			craft: roll?.craft ?? left?.craft ?? held,
 			footfall: false,
 			landed: null
 		},
@@ -5408,6 +5418,32 @@ function taxiOn(
 	if (step.airborne) return step;
 	const p = step.craft.position;
 	return onGround(step.craft, street, floorBelow(ground, p.x, street + TAKEOFF.kerb, p.z));
+}
+
+/**
+ * A landed Fighter with its pilot out, kept on the ground under it (#2961): it
+ * rides a sinking roof down as the taxi would, and where the ground drops
+ * further than that in a step it falls at `gravity` (m/s^2) until its wheels
+ * meet what is left. `vy` is its fall so far (m/s, down negative), 0 standing.
+ * With no ground at all under it, it stays where it is.
+ */
+function leftOn(
+	ground: readonly Box[],
+	street: number,
+	craft: FlightState,
+	vy: number,
+	gravity: number
+): { readonly craft: FlightState; readonly vy: number } {
+	const p = craft.position;
+	const floor = floorBelow(ground, p.x, street + TAKEOFF.kerb, p.z);
+	if (floor === -Infinity) return { craft, vy: 0 };
+	const on = onGround(craft, street, floor);
+	if (!on.airborne && !(vy < 0)) return { craft: on.craft, vy: 0 };
+	const falling = vy - (gravity * STEP_MS) / 1000;
+	const y = p.y + (falling * STEP_MS) / 1000;
+	const stand = floor + wheelHeight(craft.orientation);
+	if (y <= stand) return { craft: { ...craft, position: { ...p, y: stand } }, vy: 0 };
+	return { craft: { ...craft, position: { ...p, y } }, vy: falling };
 }
 
 type GuardianStepOf = ReturnType<typeof stepGuardian>;
@@ -7117,7 +7153,8 @@ function stepBody(
 						parked ? PARKED : intent,
 						out,
 						guardian,
-						wheelsGround(run.mission, rules, guardian, craft)
+						wheelsGround(run.mission, rules, guardian, craft),
+						run.gravityScale ?? 1
 					)
 				: null;
 		if (rolled) wheels = rolled.wheels;
