@@ -1603,3 +1603,37 @@ body[data-intro='title'] main > h1.visually-hidden {
 #perf-capture-rec[hidden] {
 	display: none;
 }
+
+/* The meters panel's background (#2844): black is the theme's own. Colour only,
+   so the panel's size and the meters' layout never change between modes. The
+   frame is the panel's own background under an inset fill, so a see-through fill
+   needs the frame drawn as a ring instead: ::after, masked to its border. */
+body[data-meterbg='translucent'] #instruments,
+body[data-meterbg='invisible'] #instruments,
+body[data-meterbg='invisible'] #instruments::before {
+	background: transparent;
+}
+body[data-meterbg='translucent'] #instruments::before {
+	background: color-mix(in srgb, var(--ui-fill) 40%, transparent);
+	inset: 0;
+}
+body[data-meterbg='translucent'] #instruments::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	clip-path: var(--ui-shape);
+	background: var(--ui-frame);
+	padding: var(--ui-line);
+	mask:
+		linear-gradient(#000 0 0) content-box,
+		linear-gradient(#000 0 0);
+	mask-composite: exclude;
+	z-index: -1;
+}
+/* Without a dark panel the readouts keep their ink edge, so they read on any scene. */
+body[data-meterbg='translucent'] #instruments,
+body[data-meterbg='invisible'] #instruments {
+	text-shadow:
+		0 0 2px #000,
+		0 0 3px #000;
+}
