@@ -35,6 +35,7 @@ import { remotesOnRadar, seenRemotes, type HangarSight } from '../../core/net/mp
 import { createRoomHost } from '../../core/net/mp/host';
 import { tagFade, taggedRemotes } from '../../core/net/mp/tags';
 import type { Pose, RoomDown, RoomUp, SeatId } from '../../core/net/mp/messages';
+import { createHeldCars } from '../../core/net/mp/heldCars';
 import { ghostRemotes, parkedGhosts } from '../../core/net/mp/ghosts';
 import type { HeightOver } from '../../core/net/mp/remoteGear';
 import { createRoom } from '../../core/net/mp/room';
@@ -88,6 +89,7 @@ export interface MpTabs {
 	 * Each frame, before `draw` and `players`: the run's moved cars, one another
 	 * player drives where they are drawn at `nowMs` (#2489). `own` is the car this
 	 * page's pilot sits in, as it is drawn: whoever shares it is drawn in it (#2490).
+	 * One in another's hand, or thrown, is drawn with whoever has it (#3006).
 	 */
 	drawnCars(nowMs: number, cars: Cars['cars'], stock: Stock, own: OwnCar | null): Cars['cars'];
 	/**
@@ -338,6 +340,8 @@ export function startMpTabs(
 	let parked: CarWorld['stock'] = [];
 	/** The car this page's own pilot sits in, as this frame draws it (#2490). */
 	let ownCar: OwnCar | null = null;
+	/** The cars other players' Battloids hold or have thrown (#3006). */
+	const heldCars = createHeldCars();
 	const remotesAt = (nowMs: number): readonly RemotePlayer[] =>
 		scripted
 			? ghostPark
@@ -424,8 +428,17 @@ export function startMpTabs(
 		},
 		drawnCars(nowMs, cars, stock, own) {
 			ownCar = own;
-			if (!client || !stock || !cars?.length || host?.link.open === false) return cars;
-			return drawnCars(cars, client.remotes(nowMs), stock);
+			if (!stock || !cars?.length || host?.link.open === false) return cars;
+			// A scripted seat does as this page's own does: the car it lifts is drawn in that seat's hand.
+			if (scripted) {
+				const remotes = remotesAt(nowMs);
+				const latest = (id: SeatId) => remotes.find((r) => r.id === id)?.pose ?? null;
+				return heldCars.frame(cars, remotes, latest, stock);
+			}
+			if (!client) return cars;
+			const remotes = client.remotes(nowMs);
+			const held = heldCars.frame(cars, remotes, (id) => client.latest(id), stock);
+			return drawnCars(held, remotes, stock);
 		},
 		draw(nowMs, project, sight, eye, height) {
 			if (!client && !scripted) return;

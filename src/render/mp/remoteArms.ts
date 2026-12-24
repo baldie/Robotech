@@ -1,7 +1,14 @@
 /**
- * Another player's Battloid's arms (#3006), from its drawn poses.
+ * Another player's Battloid's arms (#3006), from its drawn poses: at ease while
+ * it stands idle (#2885), under the car it holds and through the throw (#2843,
+ * #2886), by the same functions its own page's are posed by. The easing runs
+ * on the sender's ticks, as the pilot's legs do (./remoteGait). Render only
+ * reads.
  */
+import { STEP_MS } from '../../core/loop';
+import { armReach } from '../../core/net/mp/arms';
 import type { Pose } from '../../core/net/mp/messages';
+import { ARMS_OUT, easedRest, stepArmRest, type ArmRest } from '../armRest';
 import type { ArmReach } from '../transform';
 
 /** What render/transform poses the arms by. */
@@ -11,11 +18,33 @@ export interface ArmPose {
 	readonly reach: ArmReach | null;
 }
 
+/** A Battloid left parked: nobody in it to move them. */
+export const AT_EASE: ArmPose = { rest: 1, reach: null };
+
 export interface RemoteArms {
 	/** The arms at the drawn pose; null as the clip has them. */
 	step(pose: Pose): ArmPose | null;
 }
 
 export function createRemoteArms(): RemoteArms {
-	return { step: () => null };
+	let last: { readonly tick: number; readonly fired: number } | null = null;
+	let rest: ArmRest = ARMS_OUT;
+	return {
+		step(pose) {
+			const idle = pose.arms?.idle ?? false;
+			const fired = pose.arms?.fired ?? last?.fired ?? 0;
+			// First seen standing idle, it has stood so already.
+			rest = last
+				? stepArmRest(rest, {
+						idle,
+						fired: fired > last.fired,
+						dtMs: (pose.tick - last.tick) * STEP_MS
+					})
+				: { ...ARMS_OUT, amount: idle ? 1 : 0 };
+			last = { tick: pose.tick, fired };
+			const eased = easedRest(rest);
+			const reach = armReach(pose);
+			return eased > 0 || reach ? { rest: eased, reach } : null;
+		}
+	};
 }

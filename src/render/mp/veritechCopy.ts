@@ -12,6 +12,7 @@ import type { Quat } from '../../core/math';
 import { GEAR_PARTS } from '../../core/gear/gear';
 import { createGearView } from '../gear';
 import { createTransformView } from '../transform';
+import type { ArmPose } from './remoteArms';
 import type { CraftCopy } from './remoteCraft';
 
 /** The legs at rest: a remote seat's walk does not cross the wire yet (#1644). */
@@ -52,8 +53,8 @@ export function veritechCopy(scene: Scene, container: AssetContainer, a: Quat): 
 		root,
 		meshes: root.getChildMeshes(),
 		...(forms && {
-			form: (progress: number, stand: number, park: number) =>
-				forms.pose(progress, STILL, stand, park)
+			form: (progress: number, stand: number, park: number, arms?: ArmPose) =>
+				forms.pose(progress, STILL, stand, park, 0, arms?.reach, arms?.rest)
 		}),
 		...(gear && { gear: gear.pose }),
 		dispose() {

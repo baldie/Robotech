@@ -84,7 +84,8 @@ describe.each(ROOMS)("another player's Battloid and a car, %s on %s (#3006)", (r
 		for (let i = gone; i < frames.length; i++) {
 			const { car, own, k, pose } = frames[i]!;
 			const truth = lerp3(own[0].car!, own[1].car!, k);
-			expect(apart(car!, truth), `tick ${pose.tick}`).toBeLessThan(0.6);
+			// Snapshots are 2.75 m of flight apart: the corner where it comes down is cut by up to a quarter of that.
+			expect(apart(car!, truth), `tick ${pose.tick}`).toBeLessThan(0.8);
 			const was = frames[i - 1]!;
 			// 55 m/s, and up to twice as fast while the drawing catches up.
 			if (i > gone) expect(apart(car!, was.car!), `tick ${pose.tick}`).toBeLessThan(2.2);

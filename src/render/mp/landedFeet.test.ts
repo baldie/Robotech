@@ -54,13 +54,13 @@ function watch(out: boolean) {
 /** The other page's Veritech copies, recording each form they are scrubbed to. */
 function copies() {
 	const s = new Scene(new NullEngine());
-	const forms: number[][] = [];
+	const forms: unknown[][] = [];
 	const craft = (): CraftCopy => {
 		const root = new TransformNode('remote craft', s);
 		return {
 			root,
 			meshes: [],
-			form: (...args: number[]) => void forms.push(args),
+			form: (...args: unknown[]) => void forms.push(args),
 			dispose: () => root.dispose()
 		};
 	};

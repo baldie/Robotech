@@ -29,8 +29,9 @@ import type { Snapshot } from '../snapshots';
  * 13 (#2434): a room may step one world: `enter`, `input.world` and `world`.
  * 14 (#2992): a car nobody drives may carry `mid`, the height a thrown one
  * rolls about, which a version 13 room or page refuses at the door.
+ * 15 (#3006): a Battloid's pose may carry its arms, which a version 14 one does.
  */
-export const MP_VERSION = 14;
+export const MP_VERSION = 15;
 
 /** A seat's id in its room: 1, 2, ... in join order, never reused while the room lives. */
 export type SeatId = number;

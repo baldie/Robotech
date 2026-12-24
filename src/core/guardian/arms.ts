@@ -4,6 +4,7 @@
  * the mode; nothing steps by it. The poses themselves are render's (at ease)
  * and ./carThrow's (the hold and the throw). Engine-free.
  */
+import { CAR_THROW } from './carThrow';
 import type { Carry } from './carry';
 import type { ModeState } from './mode';
 
@@ -39,7 +40,30 @@ export function standsIdle(mode: ModeState): boolean {
 	);
 }
 
-/** The arms of `mode`; undefined for any but a Battloid stood up. */
-export function armsSeen(_mode: ModeState | null, _fired: number): ArmsSeen | undefined {
-	return undefined;
+/** To a tenth of a millisecond: under 3 mm of the fastest the hand moves. */
+const tenth = (ms: number) => Math.round(ms * 10) / 10;
+
+/**
+ * The arms of `mode`, whose gun has `fired` so many rounds; undefined for any
+ * but a Battloid stood up. A car that is up says no more of its lift: held, it
+ * costs the wire nothing new.
+ */
+export function armsSeen(mode: ModeState | null, fired: number): ArmsSeen | undefined {
+	if (!mode || mode.stand < 1) return undefined;
+	const { carry, threw } = mode;
+	const said = { idle: standsIdle(mode), fired };
+	if (carry) {
+		const { car, ms, from, throwMs } = carry;
+		const rising = ms < CAR_THROW.liftMs;
+		return {
+			...said,
+			carry: {
+				car,
+				ms: rising ? tenth(ms) : CAR_THROW.liftMs,
+				...(rising && from ? { from } : {}),
+				...(throwMs === undefined ? {} : { throwMs: tenth(throwMs) })
+			}
+		};
+	}
+	return threw ? { ...said, threw: tenth(threw.ms) } : said;
 }

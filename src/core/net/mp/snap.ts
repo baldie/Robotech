@@ -5,9 +5,11 @@
  * transform, position and orientation for a pilot on foot, or 0 (#1737), as
  * one list of numbers. The flag also carries a pilot's stance (#2348): 2 more
  * crouched, 4 more in the air, so a crouch or a jump costs no number; and 8
- * more in a car (#2489), whose numbers come last.
+ * more in a car (#2489), whose numbers come next; and 16 more a Battloid whose
+ * arms are said (#3006), theirs last.
  */
 import type { Form } from '../../guardian/mode';
+import { decodeArms, encodeArms } from './arms';
 import type { CarRide, ParkedCraft, PilotStance, SeatBody, Snap } from './messages';
 
 /** Numbers each seat takes: id, the pose's tick, its body, form, progress, stand, park (#2244), x, y, z, qx, qy, qz, qw, and the parked flag. */
@@ -23,8 +25,9 @@ const unit = (n: number) => n >= 0 && n <= 1;
 const PARKED = 1;
 const STANCE_BITS: Readonly<Record<PilotStance, number>> = { crouch: 2, air: 4 };
 const CAR = 8;
-/** The flags a seat can have: parked or not, standing, crouched or in the air (never both), in a car or not. */
-const FLAGS = [0, 1, 2, 3, 4, 5, 8, 9, 10, 11, 12, 13] as const;
+const ARMS = 16;
+/** The flags a seat can have: parked or not, standing, crouched or in the air (never both), in a car or not; or a Battloid's arms, with none of those. */
+const FLAGS = [0, 1, 2, 3, 4, 5, 8, 9, 10, 11, 12, 13, ARMS] as const;
 /** Numbers a car adds (#2489): its key, the seat, pitch, roll, lift, health, and its state's bits. */
 const PER_CAR = 7;
 const SEATS: readonly CarRide['seat'][] = ['driver', 'passenger'];
@@ -50,7 +53,10 @@ export function encodeSnap(snap: Snap): number[] {
 			p.qy,
 			p.qz,
 			p.qw,
-			(p.parked ? PARKED : 0) + (p.stance ? STANCE_BITS[p.stance] : 0) + (p.car ? CAR : 0)
+			(p.parked ? PARKED : 0) +
+				(p.stance ? STANCE_BITS[p.stance] : 0) +
+				(p.car ? CAR : 0) +
+				(p.arms ? ARMS : 0)
 		);
 		const k = p.parked;
 		if (k)
@@ -78,6 +84,7 @@ export function encodeSnap(snap: Snap): number[] {
 				c.health,
 				(c.dead ? DEAD : 0) + (c.blown ? BLOWN : 0)
 			);
+		if (p.arms) out.push(...encodeArms(p.arms));
 	}
 	return out;
 }
@@ -145,6 +152,11 @@ export function decodeSnap(data: readonly number[]): Snap | null {
 				blown: !!(state! & BLOWN)
 			};
 		}
+		const said = flag! & ARMS ? decodeArms(data, at) : null;
+		if (flag! & ARMS) {
+			if (!said) return null;
+			at = said.end;
+		}
 		players.push({
 			id: id!,
 			pose: {
@@ -163,7 +175,8 @@ export function decodeSnap(data: readonly number[]): Snap | null {
 				qw: qw!,
 				...(parked && { parked }),
 				...(stance && { stance }),
-				...(car && { car })
+				...(car && { car }),
+				...(said && { arms: said.arms })
 			}
 		});
 	}

@@ -20,6 +20,7 @@ import type { Arrival } from '../arrival/arrival';
 import type { ShieldState } from '../collision/shield';
 import type { CarSeat } from '../drive/drive';
 import type { FlightState } from '../flight/model';
+import { armsSeen, type ArmsSeen } from '../guardian/arms';
 import type { Form } from '../guardian/mode';
 import type { GunState } from '../gun/gun';
 import { tellOf, type Lead } from '../guide/lead';
@@ -75,6 +76,8 @@ export interface MachineView {
 	/** The gear: 0 stowed, 1 down. */
 	readonly gear: number;
 	readonly shield: ShieldState;
+	/** What its arms are doing (#3006): only a Battloid stood up, its player in it. */
+	readonly arms?: ArmsSeen;
 }
 
 export type View = Omit<Run, Kept> & { readonly [K in Kept]?: never } & {
@@ -183,7 +186,9 @@ function othersSeen(
 		// As the street sees it, the deck up (core/net/mp/hangarView draws by the same rule).
 		const below =
 			!!rules.places?.hangars.length && placeAt(rules.places, m.craft.position).kind === 'hangar';
-		if (!aboard && !below) machines[m.id] = machineSeen(m);
+		if (aboard || below) continue;
+		const arms = p.foot ? undefined : armsSeen(m.mode, p.gun?.fired ?? 0);
+		machines[m.id] = { ...machineSeen(m), ...(arms ? { arms } : {}) };
 	}
 	return { players, machines };
 }
