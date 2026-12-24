@@ -10,7 +10,9 @@ import { describe, expect, it } from 'vitest';
 import { seeded } from '../breach/random';
 import { citySim } from '../city/simCity';
 import { floorBelow } from '../collision/floor';
+import { nearBoxes } from '../collision/near';
 import type { Box } from '../collision/proxy';
+import { crosses, ramRules } from '../collision/rams.checks';
 import { stepGuardian } from '../guardian/guardian';
 import { gunAim } from '../guardian/view';
 import { PROMETHEUS_DECK } from '../intro/launch';
@@ -187,6 +189,79 @@ describe("on the Daedalus's sloped bow (#2931)", () => {
 			const p = next.craft.position;
 			expect(Math.hypot(p.x - at.x, p.z - at.z)).toBeGreaterThan(10);
 			expect(next.death.hits).toBe(0);
+		});
+});
+
+describe("stopped at one of the SDF-1's walls, the stick held over (#2943)", () => {
+	const rules = ramRules();
+	const near = nearBoxes(groundOf(rules));
+	/** Flown in at 60 m/s through open space, hands off, the nose `down` degrees under level. */
+	const landings = [
+		{
+			name: 'rolling, turning left',
+			from: { x: -1929.618, y: -602.725, z: -1948.855 },
+			psi: 0.84638,
+			down: 16.3434,
+			throttle: 1,
+			yaw: -1
+		},
+		{
+			name: 'rolling, turning right',
+			from: { x: -2086.414, y: -473.811, z: -1417.82 },
+			psi: 0.87234,
+			down: 12.4826,
+			throttle: 1,
+			yaw: 1
+		},
+		{
+			name: 'taxiing, turning left',
+			from: { x: -2134.65, y: -972.606, z: -885.102 },
+			psi: 1.41512,
+			down: 11.9017,
+			throttle: 0.3,
+			yaw: -1
+		},
+		{
+			name: 'taxiing, turning right',
+			from: { x: -2020.912, y: -110.971, z: 653.699 },
+			psi: 2.98113,
+			down: 10.9614,
+			throttle: 0.3,
+			yaw: 1
+		}
+	];
+
+	for (const { name, from, psi, down, throttle, yaw } of landings)
+		it(`${name}: never rolls through it, and gets away`, () => {
+			const craft = { position: from, orientation: pitched(psi, -down), speed: 60 };
+			let run: Run = {
+				...createRun(rules, 'title'),
+				craft,
+				craftBefore: craft,
+				gear: { down: true, extension: 1 }
+			};
+			const step = (intent: { throttle: number; yaw: number }) => {
+				const input = { pitch: 0, roll: 0, boost: false, ...intent };
+				run = stepRun(run, { launch: () => false, intent: () => input }, rules).run;
+			};
+			for (let i = 0; i < 240 && !run.wheels; i++) step({ throttle: 0, yaw: 0 });
+			expect(run.wheels, 'it never landed').toMatchObject({ taxi: true });
+			for (let i = 0; i < 300 && run.craft.speed > 0; i++) step({ throttle, yaw: 0 });
+			expect(run.craft.speed, 'no wall stopped it').toBe(0);
+
+			const at = run.craft.position;
+			let through: string | null = null;
+			let away = 0;
+			// At a stand the taxi's nosewheel takes a minute and a half to turn it right round.
+			for (let i = 0; i < 6000 && run.wheels && away < 10 && !through; i++) {
+				const before = run.craft.position;
+				step({ throttle, yaw });
+				const p = run.craft.position;
+				if (crosses(near(before, p, 1), before, p)) through = `through a plate on step ${i}`;
+				away = Math.hypot(p.x - at.x, p.z - at.z);
+			}
+			expect(through).toBeNull();
+			expect(!run.wheels || away >= 10, `only ${away} m away`).toBe(true);
 		});
 });
 
