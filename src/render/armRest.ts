@@ -18,8 +18,8 @@ interface ArmPose {
 
 /** The pose, off the ticket's words; a taste guess (silhouettes). */
 export const ARMS_AT_EASE: { readonly gun: ArmPose; readonly free: ArmPose } = {
-	/** The elbow in by the ribs, the forearm and the barrel 50 degrees up, a little outward. */
-	gun: { upper: [0.05, -1, -0.1], fore: [0.17, 0.77, 0.62] },
+	/** The elbow in by the ribs, the forearm and the barrel about 45 degrees up, a little outward. */
+	gun: { upper: [0.08, -1, 0.25], fore: [0.28, 0.7, 0.68] },
 	/** Hanging, bent a little at the elbow. */
 	free: { upper: [-0.12, -1, -0.05], fore: [-0.04, -0.89, 0.45] }
 };

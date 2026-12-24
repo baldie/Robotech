@@ -39,7 +39,7 @@ describe.each(['battloid', 'battloid-lite'])('the Battloid at ease (#2885), %s',
 		for (const n of rig.rootNodes) n.computeWorldMatrix(true);
 		for (const n of rig.transformNodes) n.computeWorldMatrix(true);
 	};
-	/** A pivot's place; the rig as loaded here faces -z, its right +x. */
+	/** A pivot's place; the rig as loaded here faces -z, its right -x. */
 	const at = (re: RegExp) =>
 		rig.transformNodes
 			.find((n) => re.test(n.name))!
@@ -107,18 +107,18 @@ describe.each(['battloid', 'battloid-lite'])('the Battloid at ease (#2885), %s',
 		expect(up).toBeGreaterThan(35);
 		expect(up).toBeLessThan(65);
 		expect(barrel.z).toBeLessThan(-0.4);
-		expect(barrel.x).toBeGreaterThan(0);
+		expect(barrel.x).toBeLessThan(0);
 	});
 
 	it('brings the right elbow in and hangs the left fist beside the hip', () => {
 		pose(0);
 		const elbow = at(/Right Shoulder\.001_/);
 		pose(1);
-		expect(at(/Right Shoulder\.001_/).x).toBeLessThan(elbow.x);
+		expect(at(/Right Shoulder\.001_/).x).toBeGreaterThan(elbow.x);
 		const fist = at(FIST);
 		const hip = at(/LEG\.UPPER\.L_/);
 		expect(Math.abs(fist.y - hip.y)).toBeLessThan(1);
-		expect(fist.x).toBeLessThan(hip.x - 1);
+		expect(fist.x).toBeGreaterThan(hip.x + 1);
 	});
 
 	it('leaves the arms alone at 0, and before it has stood up', () => {
