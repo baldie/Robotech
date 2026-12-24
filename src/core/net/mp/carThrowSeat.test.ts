@@ -15,9 +15,6 @@ import { STEP_MS } from '../../loop';
 import * as onFootCode from '../../onfoot';
 import { createRun, stepRun, type Run, type RunInput, type RunRules } from '../../run';
 import { OPEN_AIR } from '../predict.checks';
-import { createPredictClient } from '../predictClient';
-import { byHand } from '../predictClient.checks';
-import { createLatch, latch, replayInput } from '../input';
 import type { View } from '../view';
 import { record } from './script.checks';
 import { createSharedRoom } from './sharedRoom.checks';
@@ -201,35 +198,4 @@ describe("a pitched car on its thrower's own page (#2857)", () => {
 			expect(cars.at(-1)).toEqual(lands);
 		});
 	});
-});
-
-it("a pitched car flies on every tick on a player's own page alone too, the server ticks behind (#2857)", () => {
-	const { transport, replies, deliver } = byHand();
-	const client = createPredictClient(transport, {
-		rulesMessage: (r) => ({ kind: 'rules', rules: r })
-	});
-	let run = client.start({ from: 'deck', speed: 0, stages: [] }, rules);
-	const device = createLatch();
-	const STAND = 480;
-	const strides: number[] = [];
-	let z: number | null = null;
-	for (let t = 0; t < STAND + GONE + 100; t++) {
-		const hands = record(t, {
-			presses: t === 0 ? ['battloid'] : t === STAND + LIFT ? ['exit'] : [],
-			fire: t === STAND + PULL
-		});
-		latch(device, hands);
-		run = client.step(run, replayInput(device, hands), rules).run;
-		// Eight answers at a time, as a slow Worker's come.
-		if (replies.length >= 8) deliver();
-		const c = carIn(run);
-		if (c && z !== null) strides.push(c.z - z);
-		z = c && (run.mode?.threw || z !== null) ? c.z : null;
-	}
-	const flight = Math.round(defaultCarryTuning.flightMs / STEP_MS);
-	const pace = (defaultCarryTuning.range * STEP_MS) / defaultCarryTuning.flightMs;
-	expect(strides.slice(0, flight).map((d) => +d.toFixed(3))).toEqual(
-		Array<number>(flight).fill(+pace.toFixed(3))
-	);
-	expect(carIn(run)!.dead).toBe(true);
 });

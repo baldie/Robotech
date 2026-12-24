@@ -4,6 +4,8 @@
 (recorded by Scout in [#835](https://github.com/baldie/Robotech/issues/835)) ·
 **Recorded:** 2026-12-13, in the PR that lands #835's first slice
 
+**Amended:** 2026-12-23 by David, for [#2811](https://github.com/baldie/Robotech/issues/2811): the local transport is the same-thread server; the Web Worker is gone. See below.
+
 ## Decision
 
 Single player is a client talking to a server, as in Quake 3's listen server.
@@ -45,3 +47,30 @@ player and again for multiplayer.
   (constitution §4).
 
 The slices and their risks: `docs/superpowers/plans/2026-12-13-835-local-server.md`.
+
+## Amendment, 2026-12-23: no Web Worker
+
+Single player could run its server in a Web Worker behind Options >
+Experimental, "Run the game in the background" (`?netpipe=worker`, #2432).
+David had kept it on [#2765](https://github.com/baldie/Robotech/issues/2765),
+and reversed that in chat, answering
+[#2811](https://github.com/baldie/Robotech/issues/2811):
+
+> "I agree. It's not worth the downsides. We gave it a fair shake. I reverse my
+> previous ruling. Let's cut it please and close out related tickets"
+
+- **No clear gain on his phone.** Four frame captures, two off/on pairs in
+  opposite orders: the run flown first won both times.
+- **It cost something.** On an emulated phone, about 80 to 100 MB more memory,
+  and foes that stood still for the first 2 to 4 seconds (#2768).
+- **Two ways to keep working.** Every change to the core had to hold on both
+  paths, for an option almost nobody would turn on.
+
+So the local transport is the same-thread server (`core/net/transport`
+`createLoopback`), for play as well as tests, and the lines above about a
+worker no longer apply. The decision itself stands: single player is a client
+of a local server, with one protocol and one sim. Co-op is untouched, its
+SharedWorker (`render/mp/room.worker.ts`) included.
+
+The code is in git history before the PR that closes
+[#2847](https://github.com/baldie/Robotech/issues/2847).

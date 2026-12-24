@@ -7,12 +7,7 @@ import { PLAIN_SCREEN } from './mp/roomSight';
 import { createRoomWorld } from './mp/roomWorld';
 import { createSharedRoom, deck } from './mp/sharedRoom.checks';
 import { isRoomUp } from './mp/wire';
-import { ownHash } from './own';
 import { OPEN_AIR, wander } from './predict.checks';
-import { createPredictClient } from './predictClient';
-import { channel } from './predictClient.checks';
-import { createPortTransport, servePort } from './port';
-import { createLocalServer } from './server';
 import { startRun } from './start';
 import { createLoopback, createNetClient, type NetClient } from './transport';
 
@@ -31,7 +26,7 @@ const hands = (t: number): RunInput => ({
 	transform: () => t === 0
 });
 
-function fall(client: NetClient, acts: Record<number, RunAct>, after = () => {}, ticks = 120) {
+function fall(client: NetClient, acts: Record<number, RunAct>, ticks = 120) {
 	let run = client.start(START, OPEN_AIR);
 	const heights: number[] = [];
 	for (let t = 0; t < ticks; t++) {
@@ -39,7 +34,6 @@ function fall(client: NetClient, acts: Record<number, RunAct>, after = () => {},
 		if (act) run = client.act(run, act, OPEN_AIR);
 		run = client.step(run, hands(t), OPEN_AIR).run;
 		heights.push(run.craft.position.y);
-		after();
 	}
 	return { run, heights };
 }
@@ -70,23 +64,6 @@ describe('the gravity act (#2848)', () => {
 		expect(fall(loop(), { 0: { kind: 'gravity', scale: 1 } })).toEqual(fall(loop(), {}));
 	});
 
-	it('across a Worker answering three steps late, the page predicts what the server has', () => {
-		const server = createLocalServer();
-		const { page, worker, deliver } = channel();
-		servePort(worker, server);
-		server.receive({ kind: 'rules', rules: OPEN_AIR });
-		const port = createPortTransport(page);
-		const client = createPredictClient(
-			// The rules are handed over above: only plain data crosses.
-			{ ...port, send: (m) => (m.kind === 'rules' ? undefined : port.send(m)) },
-			{ rulesMessage: (rules) => ({ kind: 'rules', rules }) }
-		);
-		const { run } = fall(client, { 40: heavy }, () => deliver(3));
-		expect(server.run!.gravityScale).toBe(2);
-		expect(ownHash(run)).toBe(ownHash(server.run!));
-		expect(client.drift?.desyncs).toBe(0);
-	});
-
 	it('is checked off the wire: a number, and one the slider can show', () => {
 		for (const scale of [0.5, 1, 3]) expect(isRunAct({ kind: 'gravity', scale })).toBe(true);
 		for (const scale of [0, -1, 0.4, 3.1, 1e9, NaN, Infinity, '2', null, undefined])
@@ -107,7 +84,7 @@ describe('one player’s slider never changes a shared world (#2848)', () => {
 		const h = createSharedRoom({ script: wander, world: { hashEvery: 30 } });
 		h.run(30);
 		// The act that takes hold for a page playing alone...
-		expect(fall(loop(), { 0: heavy }, undefined, 1).run.gravityScale).toBe(2);
+		expect(fall(loop(), { 0: heavy }, 1).run.gravityScale).toBe(2);
 		// ...is nothing here.
 		const [ada] = h.pages;
 		expect(ada!.client.act(ada!.run!, heavy, h.rules)).toBe(ada!.run);

@@ -4,11 +4,10 @@
  * Single player is a client talking to a server that happens to run in the
  * same browser; multiplayer will only move the server. These are the one
  * protocol for both, so everything on the wire is plain data: no closures, no
- * references into render objects, safe through `structuredClone` (a Web
- * Worker) and JSON (a WebSocket). #813's input records and core events are
+ * references into render objects, safe through `structuredClone` and JSON (a
+ * WebSocket). #813's input records and core events are
  * these messages.
  */
-import type { CityPlan } from '../city/simCity';
 import type { FootIntent } from '../onfoot';
 import type { InputIntent } from '../input/intent';
 import type { Sight } from '../gun/aim';
@@ -85,10 +84,9 @@ export type ClientMessage =
 	/**
 	 * What the rules are made of (#835 slice 3, core/net/rules): the server
 	 * builds its own rules from it, since rules are code and never cross.
-	 * `plan` (#2768): that city as the page laid it out (core/city/simCity), so
-	 * the player's own server need not again. A hosted one takes no `world`.
+	 * A hosted one takes no `world`.
 	 */
-	| { readonly kind: 'world'; readonly world: RulesData; readonly plan?: CityPlan | undefined }
+	| { readonly kind: 'world'; readonly world: RulesData }
 	/**
 	 * A new run (core/net/start): the boot, a replay, the arrival's handoff.
 	 * The server builds it itself from the rules it holds.
@@ -109,8 +107,6 @@ export interface TickMessage {
 	readonly kind: 'tick';
 	readonly tick: number;
 	readonly step: Told;
-	/** The exact hash of the player's own record (core/net/own `ownHash`), from a server asked for them: a test's. */
-	readonly hash?: string;
 }
 /** The view after a `start` or an `act` (#2431): no tick went by. */
 export interface ViewMessage {

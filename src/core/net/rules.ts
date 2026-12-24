@@ -54,7 +54,7 @@ import type * as OnFootCode from '../onfoot';
  * What the space run's rules are made of: plain data, safe through
  * `structuredClone` and JSON. The tunings are the client's own (the dev panel
  * edits them in place): in one thread the rules read them live, across a
- * worker they are the copy sent.
+ * wire they are the copy sent.
  */
 export interface SpaceRulesData {
 	readonly world: 'space';

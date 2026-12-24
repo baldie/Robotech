@@ -2,7 +2,7 @@
  * The client's prediction (#2432; multiplayer spec section 4.7, phase 4b item
  * 2): a page steps its own player at once, on its own hands, and is put right
  * by what the server says of each step later. The pipe is somebody else's
- * (core/net/predictClient, the hosted room's client): records and truths in,
+ * (core/net/mp/sharedClient, the hosted room's client): records and truths in,
  * the view to draw out.
  *
  * - **The step is the server's own** (core/run `stepPlayer`), against the
