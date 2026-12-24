@@ -127,6 +127,8 @@ export interface GameScene {
 			readonly crouch?: number;
 			/** Battloid's left hand reaching in (#701, render/transform ArmReach); absent or null: at its side. */
 			readonly reach?: ArmReach | null;
+			/** 0..1 (#2885, render/armRest): Battloid's arms at ease, the gun angled up. */
+			readonly rest?: number;
 			/** What Battloid's head faces (#2603, render/headLook); absent: it stays as the clip has it. */
 			readonly look?: HeadLook | null;
 			/** 0..1 (#398): the canopy's swing. */
@@ -732,7 +734,8 @@ export async function createScene(
 					form?.stand ?? 0,
 					form?.park ?? 0,
 					form?.crouch ?? 0,
-					form?.reach ?? null
+					form?.reach ?? null,
+					form?.rest ?? 0
 				);
 				aircraftHeading.position.y = gait.bob;
 			}
