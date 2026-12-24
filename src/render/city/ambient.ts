@@ -4,28 +4,32 @@
 // from the buildings' massing and kept in the contact field's spare blue
 // channel (contact.ts), so the city's shader reads it with no new pass.
 // Engine-free: ambient.test.ts checks it in node.
-import { CITY, type CityLayout } from '../../core/city/layout';
-import { CONTACT_HEIGHT, CONTACT_TEXEL, CONTACT_WIDTH } from './contact';
+import type { CityLayout, Rect } from '../../core/city/layout';
+import { localeOf } from '../../core/world/locale';
+import { contactGrid, gridOver, type Grid } from './contact';
 
 /** Metres a cell of the sky bake spans: coarser than the contact field, read through it bilinearly. */
 export const AO_TEXEL = 4;
-export const AO_WIDTH = Math.ceil((CITY.x1 - CITY.x0) / AO_TEXEL);
-export const AO_HEIGHT = Math.ceil((CITY.z1 - CITY.z0) / AO_TEXEL);
+/** The sky bake's cells over `ground`. */
+export const aoGrid = (ground: Rect): Grid => gridOver(ground, AO_TEXEL);
 
 /** How far out a cell looks for what hides its sky, in metres: a street and a half. */
 const STEPS = [4, 8, 12, 16, 22, 30, 40, 52] as const;
 const DIRECTIONS = 8;
 
 /** The tallest massing over each cell, 0 for open ground. Row 0 at z0. */
-export function heightsOf(layout: CityLayout): Float32Array {
-	const h = new Float32Array(AO_WIDTH * AO_HEIGHT);
+export function heightsOf(
+	layout: CityLayout,
+	{ x0, z0, texel, width, height }: Grid
+): Float32Array {
+	const h = new Float32Array(width * height);
 	for (const b of layout.buildings)
 		for (const p of b.parts) {
 			if (p.y1 <= 1) continue;
-			const i0 = Math.max(0, Math.ceil((p.x0 - CITY.x0) / AO_TEXEL - 0.5));
-			const i1 = Math.min(AO_WIDTH - 1, Math.floor((p.x1 - CITY.x0) / AO_TEXEL - 0.5));
-			const k0 = Math.max(0, Math.ceil((p.z0 - CITY.z0) / AO_TEXEL - 0.5));
-			const k1 = Math.min(AO_HEIGHT - 1, Math.floor((p.z1 - CITY.z0) / AO_TEXEL - 0.5));
+			const i0 = Math.max(0, Math.ceil((p.x0 - x0) / texel - 0.5));
+			const i1 = Math.min(width - 1, Math.floor((p.x1 - x0) / texel - 0.5));
+			const k0 = Math.max(0, Math.ceil((p.z0 - z0) / texel - 0.5));
+			const k1 = Math.min(height - 1, Math.floor((p.z1 - z0) / texel - 0.5));
 			const cx = (p.x0 + p.x1) / 2,
 				cz = (p.z0 + p.z1) / 2;
 			const rx = (p.x1 - p.x0) / 2,
@@ -33,11 +37,11 @@ export function heightsOf(layout: CityLayout): Float32Array {
 			for (let k = k0; k <= k1; k++)
 				for (let i = i0; i <= i1; i++) {
 					if (p.shape === 'cylinder') {
-						const x = CITY.x0 + (i + 0.5) * AO_TEXEL,
-							z = CITY.z0 + (k + 0.5) * AO_TEXEL;
+						const x = x0 + (i + 0.5) * texel,
+							z = z0 + (k + 0.5) * texel;
 						if (((x - cx) / rx) ** 2 + ((z - cz) / rz) ** 2 > 1) continue;
 					}
-					const at = k * AO_WIDTH + i;
+					const at = k * width + i;
 					if (p.y1 > h[at]!) h[at] = p.y1;
 				}
 		}
@@ -50,28 +54,28 @@ export function heightsOf(layout: CityLayout): Float32Array {
  * their open neighbours' mean, so a wall reading the field just off its face
  * gets the street's value and not the roof's.
  */
-export function opennessOf(heights: Float32Array): Float32Array {
-	const open = new Float32Array(AO_WIDTH * AO_HEIGHT).fill(1);
+export function opennessOf(heights: Float32Array, { texel, width, height }: Grid): Float32Array {
+	const open = new Float32Array(width * height).fill(1);
 	// Each direction's steps as whole-cell offsets and distances, worked out once.
 	const rays = Array.from({ length: DIRECTIONS }, (_, d) => {
 		const a = (d / DIRECTIONS) * Math.PI * 2;
 		return STEPS.map((s) => ({
-			di: Math.round((Math.cos(a) * s) / AO_TEXEL),
-			dk: Math.round((Math.sin(a) * s) / AO_TEXEL),
+			di: Math.round((Math.cos(a) * s) / texel),
+			dk: Math.round((Math.sin(a) * s) / texel),
 			s2: s * s
 		}));
 	});
-	for (let k = 0; k < AO_HEIGHT; k++)
-		for (let i = 0; i < AO_WIDTH; i++) {
-			if (heights[k * AO_WIDTH + i]! > 0) continue;
+	for (let k = 0; k < height; k++)
+		for (let i = 0; i < width; i++) {
+			if (heights[k * width + i]! > 0) continue;
 			let hidden = 0;
 			for (const ray of rays) {
 				let most = 0;
 				for (const { di, dk, s2 } of ray) {
 					const ii = i + di,
 						kk = k + dk;
-					if (ii < 0 || kk < 0 || ii >= AO_WIDTH || kk >= AO_HEIGHT) break;
-					const h = heights[kk * AO_WIDTH + ii]!;
+					if (ii < 0 || kk < 0 || ii >= width || kk >= height) break;
+					const h = heights[kk * width + ii]!;
 					if (h <= 0) continue;
 					// The sine of the angle up to that roof's edge.
 					const sin = h / Math.sqrt(h * h + s2);
@@ -79,53 +83,58 @@ export function opennessOf(heights: Float32Array): Float32Array {
 				}
 				hidden += most;
 			}
-			open[k * AO_WIDTH + i] = 1 - hidden / DIRECTIONS;
+			open[k * width + i] = 1 - hidden / DIRECTIONS;
 		}
 	// Under the buildings: the open cells round each one, so the bilinear read at a wall's foot stays the street's.
 	const filled = open.slice();
-	for (let k = 0; k < AO_HEIGHT; k++)
-		for (let i = 0; i < AO_WIDTH; i++) {
-			if (heights[k * AO_WIDTH + i]! <= 0) continue;
+	for (let k = 0; k < height; k++)
+		for (let i = 0; i < width; i++) {
+			if (heights[k * width + i]! <= 0) continue;
 			let sum = 0,
 				n = 0;
 			for (let dk = -1; dk <= 1; dk++)
 				for (let di = -1; di <= 1; di++) {
 					const ii = i + di,
 						kk = k + dk;
-					if (ii < 0 || kk < 0 || ii >= AO_WIDTH || kk >= AO_HEIGHT) continue;
-					const at = kk * AO_WIDTH + ii;
+					if (ii < 0 || kk < 0 || ii >= width || kk >= height) continue;
+					const at = kk * width + ii;
 					if (heights[at]! > 0) continue;
 					sum += open[at]!;
 					n++;
 				}
-			filled[k * AO_WIDTH + i] = n ? sum / n : 1;
+			filled[k * width + i] = n ? sum / n : 1;
 		}
 	return filled;
 }
 
-/** Writes the openness into the contact field's blue channel (contact.ts), resampled to its texels. */
-export function paintOpenness(data: Uint8Array, open: Float32Array): void {
-	const scale = CONTACT_TEXEL / AO_TEXEL;
-	for (let k = 0; k < CONTACT_HEIGHT; k++) {
-		const fz = Math.min(AO_HEIGHT - 1, Math.max(0, (k + 0.5) * scale - 0.5));
+/**
+ * Writes the openness, worked out over `from`, into the contact field's blue
+ * channel (contact.ts), resampled to its texels, `to`: both over one ground.
+ */
+export function paintOpenness(data: Uint8Array, open: Float32Array, from: Grid, to: Grid): void {
+	const scale = to.texel / from.texel;
+	for (let k = 0; k < to.height; k++) {
+		const fz = Math.min(from.height - 1, Math.max(0, (k + 0.5) * scale - 0.5));
 		const k0 = Math.floor(fz),
-			k1 = Math.min(AO_HEIGHT - 1, k0 + 1),
+			k1 = Math.min(from.height - 1, k0 + 1),
 			tz = fz - k0;
-		for (let i = 0; i < CONTACT_WIDTH; i++) {
-			const fx = Math.min(AO_WIDTH - 1, Math.max(0, (i + 0.5) * scale - 0.5));
+		for (let i = 0; i < to.width; i++) {
+			const fx = Math.min(from.width - 1, Math.max(0, (i + 0.5) * scale - 0.5));
 			const i0 = Math.floor(fx),
-				i1 = Math.min(AO_WIDTH - 1, i0 + 1),
+				i1 = Math.min(from.width - 1, i0 + 1),
 				tx = fx - i0;
-			const a = open[k0 * AO_WIDTH + i0]! * (1 - tx) + open[k0 * AO_WIDTH + i1]! * tx;
-			const b = open[k1 * AO_WIDTH + i0]! * (1 - tx) + open[k1 * AO_WIDTH + i1]! * tx;
-			data[(k * CONTACT_WIDTH + i) * 4 + 2] = Math.round((a * (1 - tz) + b * tz) * 255);
+			const a = open[k0 * from.width + i0]! * (1 - tx) + open[k0 * from.width + i1]! * tx;
+			const b = open[k1 * from.width + i0]! * (1 - tx) + open[k1 * from.width + i1]! * tx;
+			data[(k * to.width + i) * 4 + 2] = Math.round((a * (1 - tz) + b * tz) * 255);
 		}
 	}
 }
 
-/** The baked look in one call: the contact field's blue channel from the layout. */
+/** The baked look in one call: the blue channel of the contact field over the layout's ground. */
 export function bakeOpenness(data: Uint8Array, layout: CityLayout): void {
-	paintOpenness(data, opennessOf(heightsOf(layout)));
+	const { ground } = localeOf(layout);
+	const cells = aoGrid(ground);
+	paintOpenness(data, opennessOf(heightsOf(layout, cells), cells), cells, contactGrid(ground));
 }
 
 /** How much the baked look takes off a fully hidden street (the `contactAo` uniform). Never black (#87). */

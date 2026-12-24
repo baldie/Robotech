@@ -21,6 +21,11 @@ export interface Locale {
 	/** A height over everything that stands in it (m): what looks down for a roof looks from here. */
 	readonly sky: number;
 	/**
+	 * How high what casts a shadow here reaches (m): the far shadow map is fitted
+	 * from the ground to it, so over the tallest roof, and no higher than needed.
+	 */
+	readonly castTop: number;
+	/**
 	 * Whether the ship's walls and ceiling close it in. Only the SDF-1's hold has
 	 * them (core/world/city lays them at CITY's numbers); an open place has its
 	 * ground for a floor and no ceiling.
@@ -42,6 +47,7 @@ export const SDF1_HOLD: Locale = {
 	windowDepth: WINDOW_DEPTH,
 	// Just under the ceiling's girders.
 	sky: CITY.ceiling - CITY.girderDepth - 1,
+	castTop: CITY.ceiling,
 	shell: true
 };
 

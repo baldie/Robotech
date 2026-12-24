@@ -13,9 +13,7 @@ import {
 	buildingFeet,
 	BUILDING_REACH,
 	contactField,
-	CONTACT_HEIGHT,
-	CONTACT_TEXEL,
-	CONTACT_WIDTH,
+	contactGrid,
 	distanceTo,
 	propFeet
 } from './contact';
@@ -80,13 +78,14 @@ describe('shadow hulls (#334)', () => {
 
 describe('contact field (#334)', () => {
 	const feet = buildingFeet(layout);
-	const field = contactField(feet, []);
+	const grid = contactGrid(CITY);
+	const field = contactField(feet, [], grid);
 
 	it('is 0 at a building foot and clear far from every one', () => {
 		const at = (x: number, z: number) => {
-			const i = Math.floor((x - CITY.x0) / CONTACT_TEXEL),
-				k = Math.floor((z - CITY.z0) / CONTACT_TEXEL);
-			return field[(k * CONTACT_WIDTH + i) * 4]!;
+			const i = Math.floor((x - grid.x0) / grid.texel),
+				k = Math.floor((z - grid.z0) / grid.texel);
+			return field[(k * grid.width + i) * 4]!;
 		};
 		const f = feet.find((p) => !p.round)!;
 		expect(at(f.x, f.z)).toBe(0);
@@ -94,7 +93,7 @@ describe('contact field (#334)', () => {
 		const out = at(f.x + f.hx + 1.2, f.z);
 		const outside = feet.every((o) => distanceTo(o, f.x + f.hx + 1.2, f.z) >= 0.5);
 		if (outside) expect(out).toBeLessThan(120);
-		expect(field.length).toBe(CONTACT_WIDTH * CONTACT_HEIGHT * 4);
+		expect(field.length).toBe(grid.width * grid.height * 4);
 		expect(Math.max(...field.subarray(0, 4000))).toBe(255);
 	});
 
@@ -111,7 +110,7 @@ describe('contact field (#334)', () => {
 		const feetOf = propFeet(placements);
 		expect(feetOf.length).toBeGreaterThan(100);
 		expect(BUILDING_REACH).toBeGreaterThan(3);
-		const both = contactField(feet, feetOf);
+		const both = contactField(feet, feetOf, grid);
 		let green = 0;
 		for (let i = 1; i < both.length; i += 4) if (both[i]! < 255) green++;
 		expect(green).toBeGreaterThan(500);
