@@ -150,13 +150,11 @@ function rapt(r: RunRules, foe: Lead): Run {
 }
 
 describe('battle pods stare at Minmei dolls (#2582)', () => {
-	it('is off until its Experimental switch is on', () => {
-		expect(pickDollStare('')).toBeNull();
-		expect(pickDollStare('?dollstare=off')).toBeNull();
+	it('is on for everyone, `?dollstare=off` the kill switch, and off the Experimental menu (#2846)', () => {
+		expect(pickDollStare('')).toBe(DOLL_STARE);
 		expect(pickDollStare('?dollstare=on')).toBe(DOLL_STARE);
-		const entry = EXPERIMENTS.find((e) => e.param === 'dollstare');
-		expect(entry?.label).toBe('Pods stare at Minmei dolls');
-		expect(entry?.options.map((o) => o.value)).toEqual([null, 'on']);
+		expect(pickDollStare('?dollstare=off')).toBeNull();
+		expect(EXPERIMENTS.some((e) => e.param === 'dollstare')).toBe(false);
 	});
 
 	for (const mind of GENERATIONS)

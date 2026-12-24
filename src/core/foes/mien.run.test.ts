@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { allFoes } from '../body/foes';
 import { cityRoam } from '../guide/cityRoam';
 import { CITY_BEHAVIOUR } from '../ai/behaviour';
+import { CROSSFIRE } from './crossfire';
 import { DOLL_STARE } from './dollStare';
 import { MIEN } from './mien';
 import { rulesFor, play, on } from './mien.run.checks';
@@ -19,11 +20,15 @@ describe('intruder body language on a run (#1394)', () => {
 		expect(old.roam?.reasonedHops).toBe(true);
 	});
 
-	it('gives the pods the window dolls to stare at only with the switch on (#2582)', () => {
-		expect(on.dollStare).toBeNull();
-		const staring = rulesFor('?cityseed=5&death=off&dollstare=on');
-		expect(staring.dollStare).toBe(DOLL_STARE);
-		expect(staring.reach!.windows!(() => true).length).toBeGreaterThan(0);
+	it('gives the pods the window dolls to stare at unless the kill switch is on (#2582, #2846)', () => {
+		expect(on.dollStare).toBe(DOLL_STARE);
+		expect(on.reach!.windows!(() => true).length).toBeGreaterThan(0);
+		expect(rulesFor('?cityseed=5&death=off&dollstare=off').dollStare).toBeNull();
+	});
+
+	it("gives the pods' rounds their bite on each other unless the kill switch is on (#2742, #2846)", () => {
+		expect(on.crossfire).toBe(CROSSFIRE);
+		expect(rulesFor('?cityseed=5&death=off&crossfire=off').crossfire).toBeNull();
 	});
 
 	// #2068: the page (main.ts roamFor) steps with a roam it builds through `cityRoam` itself,

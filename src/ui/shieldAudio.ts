@@ -20,8 +20,6 @@ import { overheatGain } from '../core/audio/overheat';
 import { BLIP, CHIME, shieldHitDue, shieldHitGain } from '../core/audio/shield';
 import type { AudioLevel, EngineAudioDeps, Sfx } from './engineAudio';
 import { masterLevel, MIA_HUSH_TAU } from '../core/audio/miaHush';
-import { BOOM_AFTER_S, BOOM_SILENCE } from '../core/audio/boomSilence';
-import { createSilenceGate, type SilenceGate } from './boomSilenceGate';
 import { preferPlaybackSession } from './audioSession';
 import { playBarrierCrackle } from './barrierAudio';
 import { playSting } from './sting';
@@ -68,10 +66,6 @@ export interface ShieldAudio extends Sfx {
 	stop(): void;
 	/** MIA (#637, core/audio/miaHush): true fades it all out in about 150 ms and starts nothing new; false brings it back. */
 	hush(hushed: boolean): void;
-	/** Silence before the boom (#2741): the same dip as ui/engineAudio's `silence`, called when that began. */
-	silence(): void;
-	/** Cuts a silence short. */
-	endSilence(): void;
 }
 
 /**
@@ -160,9 +154,7 @@ const silent: ShieldAudio = {
 	sting() {},
 	barrierHit() {},
 	stop() {},
-	hush() {},
-	silence() {},
-	endSilence() {}
+	hush() {}
 };
 
 /**
@@ -170,13 +162,11 @@ const silent: ShieldAudio = {
  * small context, so the two can change apart; it follows the same rules: the
  * file loads at once, the context is made on the launch press (resume), the
  * mute and a hidden tab silence it, and a refused context plays nothing.
- * `on` false (`?shield=off`) makes nothing. `silence`: whether the silence
- * before the boom (#2741) is on, so its gate is built.
+ * `on` false (`?shield=off`) makes nothing.
  */
 export function createShieldAudio(
 	on: boolean,
-	deps: ShieldAudioDeps | null = browserDeps(),
-	{ silence = false }: { silence?: boolean } = {}
+	deps: ShieldAudioDeps | null = browserDeps()
 ): ShieldAudio {
 	if (!on || !deps) return silent;
 	const { createContext, load, ogg, doc } = deps;
@@ -207,9 +197,6 @@ export function createShieldAudio(
 	let warnBuffer: AudioBuffer | null = null;
 	let ctx: AudioContext | null = null;
 	let master: GainNode | null = null;
-	/** Silence before the boom (#2741): after the master, and when it ends (context time). */
-	let gate: SilenceGate | null = null;
-	let silentUntil = -Infinity;
 	let buffer: AudioBuffer | null = null;
 	let muted = false;
 	/** MIA (#637): the master is down with the mute, and nothing new starts. */
@@ -231,8 +218,7 @@ export function createShieldAudio(
 	function build(c: AudioContext) {
 		master = c.createGain();
 		master.gain.value = masterLevel(muted, hushed);
-		gate = silence ? createSilenceGate(c, c.destination) : null;
-		master.connect(gate?.input ?? c.destination);
+		master.connect(c.destination);
 		// If the codec canPlayType chose will not load or decode, try the other once.
 		void file
 			.then((data) => c.decodeAudioData(data))
@@ -418,16 +404,6 @@ export function createShieldAudio(
 			if (ctx && master) {
 				master.gain.setTargetAtTime(masterLevel(muted, hushed), ctx.currentTime, MIA_HUSH_TAU);
 			}
-		},
-		silence() {
-			if (!ctx || !gate) return;
-			silentUntil = ctx.currentTime + BOOM_AFTER_S;
-			gate.dip(silentUntil, BOOM_SILENCE.returnS);
-		},
-		endSilence() {
-			if (!ctx || !gate || ctx.currentTime >= silentUntil) return;
-			silentUntil = -Infinity;
-			gate.lift();
 		},
 		stop() {
 			if (ctx) last?.gain.setTargetAtTime(0, ctx.currentTime, CUT);
