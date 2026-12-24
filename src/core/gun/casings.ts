@@ -56,6 +56,13 @@ export const CASING = {
 	carryMax: 30
 } as const;
 
+/**
+ * The gun bone sits at the pod's breech; the barrels run this far (metres,
+ * the game's scale) on along its local axis to the muzzle. Measured by eye on
+ * the battloid and guardian rigs (#220).
+ */
+export const MUZZLE_REACH = 4.2;
+
 /** Where a gun pod's barrels end, and which way they point (a unit vector). */
 export interface Pod {
 	readonly muzzle: Vec3;

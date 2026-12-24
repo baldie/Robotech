@@ -14,10 +14,17 @@
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { Scene } from '@babylonjs/core/scene';
+import type { CasingPool, FloorAt } from '../../core/gun/casings';
 import type { Vec3 } from '../../core/math';
 import { seatSpot, type CarTilt } from '../../core/drive/drive';
 import type { RunAct } from '../../core/net/acts';
 import type { InputRecord } from '../../core/net/messages';
+import {
+	createOthersBrass,
+	createRoundsHeard,
+	type OthersBrass,
+	type SpentRounds
+} from '../../core/net/mp/brass';
 import {
 	carId,
 	drawnCars,
@@ -77,6 +84,19 @@ export interface ChatFeed {
 type Cars = Omit<CarWorld, 'stock'>;
 type Stock = CarWorld['stock'] | undefined;
 
+/** What the brass falls by on this page (#3007): its own casings' rules, this frame. */
+export interface BrassFall {
+	/** Seconds since the last frame; 0 while the page stands still. */
+	readonly dtS: number;
+	/** Casings each player leaves lying, at most. */
+	readonly cap: number;
+	readonly floorAt: FloorAt;
+	/** A building is down: lying casings look for their floor again. */
+	readonly floorsMove: boolean;
+	readonly gravityScale?: number | undefined;
+	readonly eye: Vec3;
+}
+
 export interface MpTabs {
 	/** After each fixed step: the record it took and the run after it (its craft and its pilot on foot). */
 	step(record: InputRecord | null, seat: SeatSource & Cars, tick: number, stock: Stock): void;
@@ -111,6 +131,11 @@ export interface MpTabs {
 	 * body is, and their colour; one below in a hangar at its lift (#1771).
 	 */
 	players(nowMs: number, world: HangarSight['world']): PlayerAt[];
+	/**
+	 * Each frame: the other players' spent brass (#3007), moved on, with a casing
+	 * for each round they fired as of the last `draw`. Null (no city): cleared.
+	 */
+	brass(fall: BrassFall | null): readonly CasingPool[];
 	readonly client: MpClient | null;
 }
 
@@ -400,6 +425,10 @@ export function startMpTabs(
 	const view = createRemoteSeats(makers);
 	const tags = createNameTags(hud);
 	const bubbles = createBubbles();
+	/** The others' guns (#3007): what they fired as of the last draw, and the brass on the street. */
+	const rounds = createRoundsHeard();
+	let spent: readonly SpentRounds[] = [];
+	let brass: OthersBrass | null = null;
 	/** The newest chat line given a bubble: older ones are not said again. */
 	let bubbled = -1;
 	const lifted = { x: 0, y: 0, z: 0 };
@@ -453,6 +482,10 @@ export function startMpTabs(
 			const all = host?.link.open === false ? [] : remotesAt(nowMs);
 			const remotes = seenRemotes(sight, all);
 			view.update(remotes, height);
+			spent = rounds.step(remotes).flatMap((r) => {
+				const pod = view.pod(r.id);
+				return pod ? [{ ...r, pod }] : [];
+			});
 			// New lines from others become bubbles; your own goes in your log only (#2239).
 			if (chat)
 				for (const line of chat.chat)
@@ -479,6 +512,21 @@ export function startMpTabs(
 					};
 				})
 			);
+		},
+		brass(fall) {
+			const fired = spent;
+			spent = [];
+			if (!fall) {
+				brass?.clear();
+				return [];
+			}
+			const { dtS, floorAt } = fall;
+			if (fired.length && dtS > 0) {
+				brass ??= createOthersBrass(fall.cap);
+				brass.fire(fired, floorAt, fall.eye);
+			}
+			brass?.step(dtS, floorAt, fall.floorsMove, fall.gravityScale);
+			return brass?.pools ?? [];
 		},
 		players(nowMs, world) {
 			if ((!client && !scripted) || host?.link.open === false) return [];

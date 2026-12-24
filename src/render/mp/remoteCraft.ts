@@ -237,7 +237,7 @@ export function createRemoteSeats(makers: SeatMakers): RemoteCraft {
 			for (const id of [...copies.keys()]) if (!seen.has(id)) drop(id);
 			for (const id of [...parkedCopies.keys()]) if (!seen.has(id)) dropParked(id);
 		},
-		pod: () => null,
+		pod: (id) => copies.get(id)?.copy.pod?.() ?? null,
 		get count() {
 			return copies.size;
 		},
