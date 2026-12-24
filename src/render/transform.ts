@@ -224,6 +224,33 @@ const NECK = /Bone\.Head_\d+$/;
  */
 const PELVIS = /Bone\.Pelvis_/;
 
+/**
+ * The cockpit and nose (#2884), and what hangs off it in the source rig but not
+ * in the clip: the nose gear's leg and its three doors.
+ */
+const NOSE = /Bone\.CockPit-Nose_/;
+const NOSE_GEAR = /Gear(Door)?\.Nose/;
+
+/**
+ * Hangs the nose gear on the nose's pivot (#2884). The clip folds the nose down
+ * for Battloid and leaves the gear's flat pivots behind, so its doors stood out
+ * ahead of the chest. As children of the nose they go where it goes, and the
+ * gear view (./gear) still turns them about their own hinges. The offset is off
+ * the clip's first key, the Fighter, not off where the nose is now: the loader
+ * may have played the clip already (#332).
+ */
+function hangNoseGear(tracks: readonly Track[]): void {
+	const nose = tracks.find((t) => NOSE.test(t.node.name));
+	const home = nose?.position?.evaluate(0);
+	if (!nose || !home) return;
+	const at = home.clone();
+	for (const part of nose.node.parent?.getChildren() ?? []) {
+		if (!NOSE_GEAR.test(part.name)) continue;
+		part.parent = nose.node;
+		(part as TransformNode).position.subtractInPlace(at);
+	}
+}
+
 /** No turn: what the feet's levelling eases from (#2573). */
 const LEVEL = Quaternion.Identity();
 
@@ -286,6 +313,7 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 		plant: battloid ? plantOf(node.name) : null
 	}));
 	for (const { node } of tracks) node.rotationQuaternion ??= Quaternion.Identity();
+	hangNoseGear(tracks);
 	const hip = (leg: 'R' | 'L') => tracks.find((t) => HIPS[leg].test(t.node.name));
 	const hips = { R: hip('R'), L: hip('L') };
 	const knee = (leg: 'R' | 'L') => tracks.find((t) => KNEES[leg].test(t.node.name));
