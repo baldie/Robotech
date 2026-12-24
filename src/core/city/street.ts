@@ -38,7 +38,7 @@ import { stompGlass } from '../body/stomp';
 import type { Box } from '../collision/proxy';
 import { VERITECH } from '../combat/damage';
 import type { CarCondition, MovedCar } from '../drive';
-import { lightFuse } from '../drive/fuse';
+import { lightFuse, type Fuse } from '../drive/fuse';
 import { FOE_LOOKS } from '../foes/pods';
 import { footfallThudAt, landingThud } from '../guardian/view';
 import type { Shot } from '../gun/gun';
@@ -608,6 +608,12 @@ export class StreetSim {
 		if (!p || this.breaks.goneBy(p)) return 'gone';
 		if (this.isBurning(p)) return 'burning';
 		return this.isDown(p) ? 'dented' : 'whole';
+	};
+
+	/** The fuse drivable car `id` burns on while it is the street's (#2880), for the car that rams it. */
+	readonly fuse = (id: number): Fuse | undefined => {
+		const p = this.options.drivable?.[id];
+		return p && this.damage?.fuseOf(this.breaks.idOf(p));
 	};
 
 	/**

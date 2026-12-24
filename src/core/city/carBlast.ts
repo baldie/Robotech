@@ -138,7 +138,12 @@ export class CarDamage<K extends CarKey> {
 
 	/** Whether a car is burning, its fuse lit (#1853). */
 	isBurning(key: K): boolean {
-		return this.state.fuses.some((f) => f.key === key);
+		return !!this.fuseOf(key);
+	}
+
+	/** A burning car's fuse; undefined for one not burning. */
+	fuseOf(key: K): Fuse | undefined {
+		return this.state.fuses.find((f) => f.key === key)?.fuse;
 	}
 
 	/** The cars burning now (#1853), for the view's fire. */
