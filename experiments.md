@@ -38,7 +38,8 @@
 | An emulator can prove the three-year device floor (#2793) | 0 | closed by research, nothing run: it uses the PC's own chips; card #2831 offers real phones instead | E20 |
 | The craft's merged copies are rebuilt in the frame a form change starts (19.4 MB) → keep the parts' vertices and rebuild 6 frames later, one maker a frame | 2 | kept (PR #2873, #2869): cloud change frame `127-154 -> 46-55 ms` phone, longest later frame `43-45 ms` | E21 |
 | Pools with no instances yet (brass, holes, smoke, some props) are precompiled as plain meshes, so their instanced shaders compile mid-play → ask for the instanced shader | 1 | kept (PR #2957, #2954): compiles after ready `6 -> 2` and `7 -> 2`, cloud time gain small | E22 |
-| A building's room and glass shaders compile on the first building approached (#2955) → compile them behind the biome card | 0 | open | E22 |
+| A building's room and glass shaders compile on the first building approached (#2955) → compile them behind the biome card | 1 | kept (a builder's PR #2989, checked by Mach): compiles after ready `2 -> 0`, 3 loads | E23 |
+| `stepGuardian` (Guardian, Battloid, and the parked craft while on foot or driving) scans every city box four times a step → plan-only grid | 1 | open (PR #3000, #2999): step `5.8 -> 2.3 ms` parked, `4.7 -> 1.3 ms` walking | E23 |
 
 ## Experiments
 
@@ -587,3 +588,28 @@
 
 - PR #2957 merged as `1ed9becc` (2026-12-24T12:35:20Z); every `ci` and `visual` check green with no baseline change.
 - **Still open:** the gain on a real device, unmeasured (#2670).
+
+### E23 — A walking or parked Guardian scans every box in the city
+
+- **Status:** passes its rule; kept once #3000 merges
+- **Commit:** before `1be7d607`, after branch `issue-2999` · **PR:** #3000 · **Ticket:** #2999
+- **Device / profile:** cloud-phone-emulated, Pixel 7 at DPR 0.5, no CPU throttle, GPU draws skipped, no biome card
+- **Scenario:** `harness/streetRun.ts`, 3 loads each, side by side. Parked: `PLAN=rest:120` with `&at=chase&death=off&shotpilot=586.8:0:534.4:70`. Walk: `PLAN=walk:120:+KeyW` with `&at=carside&death=off`.
+- **Prior attempts:** E5 (#2193) did the same for the landing gear only.
+- **Cause:** `footWalls`, `heightAbove`, `buriedTop` and `insideAny` each walk `sim.solid`, every step.
+- **Rule, set in #2999 before the fix was measured:** `stepGuardian` down 40% or more in every pair, both runs; median frame no higher; identical states.
+- **Before / after, ms a frame (two steps):** `stepGuardian` parked `3.80 / 3.87 / 3.56 -> 0.24 / 0.25 / 0.16`, walk `2.87 / 3.87 / 3.65 -> 0.13 / 0.13 / 0.30`. `stepRun` parked `5.89 / 5.94 / 5.60 -> 2.29 / 2.19 / 2.32`, walk `4.05 / 5.13 / 4.90 -> 1.07 / 1.23 / 1.49`. p50 parked `18.7 / 18.8 / 17.7 -> 15.3 / 14.0 / 14.7`, walk `18.5 / 22.6 / 22.0 -> 14.3 / 18.0 / 20.0`. p95 parked `35.3 / 28.2 / 29.3 -> 25.2 / 23.6 / 24.0`, walk `36.0 / 44.5 / 42.0 -> 26.1 / 30.4 / 38.2`.
+- **Trap:** `nearBoxes` (3D) is wrong for the city: `sinkBoxes` moves boxes down in place during a fall. `nearColumns` leaves height out.
+- **Wider suite:** `ci:fast` 11,450 passed, 1 failed (a coverage guard in the new test, since fixed by its starting spots; full suite not run again after).
+- **Visual evidence:** `perf:same` `street` 14,063 px against 20,421 noise; `spare` did not finish.
+- **#2955 checked:** dive with `&biomecard=on&shotruin=near:rumbling`, `e3bd730f` against `1be7d607`, 3 loads each: compiles after ready `2 / 2 / 2 -> 0 / 0 / 0`; card wait `16.8 / 14.5 / 14.6 -> 16.7 / 14.6 / 15.4 s`; p95 `26.0 / 23.3 / 23.4 -> 23.5 / 21.6 / 20.6 ms`. Those commits differ by more than #2989.
+- **#2978 (wing sweep):** draws taken from its builder's PR #2993, not re-measured: toggle on costs `+110` desktop, `+41` phone, moving or not; off costs nothing.
+- **#2670's 176 ms `street` frame:** not reproduced by driving through a mailbox (60 ms), a car on its last hit (41 ms) or a walk through parked cars (80 ms). One load each, not run alone. A car exploding is not covered: `shotdrive=dying` blows on the first step, inside the harness's warm-up. Falling trees and poles not tried.
+- **Lead, not explained:** with `&biomecard=on`, both loads that start on foot (`shotpilot`, `shotdrive`) hit the card's 15 s cap (69 and 71 programs, against 85). Three loads ran at once, on the fake clock. A player's run starts in the craft, so no player path is known.
+- **Not measured:** any real device.
+- **Rollback:** revert #3000.
+- **Next action:** confirm the merge, then the `street` frame with a car exploding, then work in flight (render about 6.2 of 10.8 ms a frame in the dive).
+
+### Trend note, 2026-12-24 (third)
+
+- Reviewed through `1c6d3dda`: draws 315, meshes 183, flat. `p95Ms` flagged at `b9cbd358` (about 6.0 s), 3.2 to 4.3 s since. Not re-run; the known slow runner level (E16).
