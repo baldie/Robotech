@@ -37,8 +37,8 @@ import {
 import { remotesOnRadar, seenRemotes, type HangarSight } from '../../core/net/mp/hangarView';
 import { createRoomHost } from '../../core/net/mp/host';
 import { tagFade, taggedRemotes } from '../../core/net/mp/tags';
-import type { RoomDown, RoomUp, SeatId } from '../../core/net/mp/messages';
-import { ghostRemotes } from '../../core/net/mp/ghosts';
+import type { Pose, RoomDown, RoomUp, SeatId } from '../../core/net/mp/messages';
+import { ghostRemotes, parkedGhosts } from '../../core/net/mp/ghosts';
 import type { HeightOver } from '../../core/net/mp/remoteGear';
 import { createRoom } from '../../core/net/mp/room';
 import { seatPose, type SeatSource } from '../../core/net/mp/seat';
@@ -322,7 +322,9 @@ export function startMpTabs(
 	 */
 	chat: ChatFeed | null = null,
 	/** How a car's body stands as this page last drew it, by id (#2568, driveView `drawn`); null for one it has not. */
-	carDrawn: (id: number) => CarTilt | null = () => null
+	carDrawn: (id: number) => CarTilt | null = () => null,
+	/** The scripted seats stand parked beside the player in their form (#2839, `?mpghostpark=on`, debug only). */
+	ghostPark = false
 ): MpTabs {
 	const scripted = ghosts > 0;
 	const notice = scripted || quiet ? hud.ownerDocument.createElement('div') : mountNameField(hud);
@@ -332,13 +334,19 @@ export function startMpTabs(
 	addEventListener('pagehide', () => client?.close());
 	/** Where the player's craft is, and the tick: the scripted seats fly round it. */
 	const player = { x: 0, y: 0, z: 0, tick: 0 };
+	/** The player's own pose, for the seats parked beside it. */
+	let ownPose: Pose | null = null;
 	/** The city's drivable cars, as the last step had them (#2489). */
 	let parked: CarWorld['stock'] = [];
 	/** The car this page's own pilot sits in, as this frame draws it (#2490). */
 	let ownCar: OwnCar | null = null;
 	const remotesAt = (nowMs: number): readonly RemotePlayer[] =>
 		scripted
-			? ghostRemotes(ghosts, player, player.tick)
+			? ghostPark
+				? ownPose
+					? parkedGhosts(ghosts, ownPose)
+					: []
+				: ghostRemotes(ghosts, player, player.tick)
 			: seatedRemotes(client?.remotes(nowMs) ?? [], ownCar, parked);
 	const craft = CRAFTS[PLAYER_CRAFT];
 	// The relay starts at once; each body draws once its model is in.
@@ -411,6 +419,7 @@ export function startMpTabs(
 				player.y = at.y;
 				player.z = at.z;
 				player.tick = tick;
+				if (ghostPark) ownPose = seatPose(seat, tick, stock);
 				return;
 			}
 			// In a shared world (#2434) its own client says what the hands did, and the server where that put them.

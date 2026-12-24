@@ -3,7 +3,7 @@
  * two measuring runs draw the same craft. Each flies a Fighter in its own
  * circle round the player, always in view, at the speed `script.checks` flies.
  */
-import type { Vec3 } from '../../math';
+import { rotateVector, type Vec3 } from '../../math';
 import { pickColour } from './colour';
 import type { RemotePlayer } from './client';
 import type { Pose } from './messages';
@@ -37,20 +37,41 @@ export function ghostPose(i: number, around: Vec3, tick: number): Pose {
 	};
 }
 
-/** `n` scripted seats round `around` at `tick`, in join order, coloured as a room colours them. */
-export function ghostRemotes(n: number, around: Vec3, tick: number): RemotePlayer[] {
+/** `n` seats in join order, coloured as a room colours them, each at `poseOf` its place. */
+function seats(n: number, poseOf: (i: number) => Pose): RemotePlayer[] {
 	const taken: string[] = [];
 	const out: RemotePlayer[] = [];
 	for (let i = 0; i < n; i++) {
 		const colour = pickColour(taken);
 		taken.push(colour);
-		out.push({ id: i + 1, name: `Ghost ${i + 1}`, colour, pose: ghostPose(i, around, tick) });
+		out.push({ id: i + 1, name: `Ghost ${i + 1}`, colour, pose: poseOf(i) });
 	}
 	return out;
 }
 
-/** `n` scripted seats parked beside `own`, your own seat's pose, in its form (#2839). */
+/** `n` scripted seats flying round `around` at `tick`. */
+export function ghostRemotes(n: number, around: Vec3, tick: number): RemotePlayer[] {
+	return seats(n, (i) => ghostPose(i, around, tick));
+}
+
+/** Metres between two parked craft's middles: a Fighter's span (14.8 m with its wings out) and a gap. */
+const BESIDE = 17;
+
+/**
+ * `n` scripted seats parked beside `own`, your own seat's pose (#2839): in its
+ * form, partway through a transform too, facing its way; off the right wing,
+ * then the left, then further out.
+ */
 export function parkedGhosts(n: number, own: Pose): RemotePlayer[] {
-	void [n, own];
-	return [];
+	const facing = { x: own.qx, y: own.qy, z: own.qz, w: own.qw };
+	const right = rotateVector(facing, { x: 1, y: 0, z: 0 });
+	return seats(n, (i) => {
+		const off = BESIDE * (Math.floor(i / 2) + 1) * (i % 2 ? -1 : 1);
+		return {
+			...own,
+			x: own.x + right.x * off,
+			y: own.y + right.y * off,
+			z: own.z + right.z * off
+		};
+	});
 }

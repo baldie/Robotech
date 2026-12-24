@@ -9,6 +9,7 @@ import { GAME_MODELS, GAME_VARIANT, variantRoot } from './gameAssets';
 import { setCraftMeshes } from './casters';
 import { createCraftSnapshot, narrowIndices, type CraftSnapshot } from './craftSnapshot';
 import { createCraftFade } from './bodyFade';
+import { celCraft, pickCraftCel, setCraftCel } from './craftCel';
 import { tagWorld } from './groups';
 import { createLoadProgress, expectedBytes } from './loadProgress';
 // About 5 KB, bundled: the load bar needs each model's weight before its first byte.
@@ -212,7 +213,7 @@ export const MUZZLE_REACH = 4.2;
 
 /** What picks the looks. Both default from the page; tests pass their own. */
 export interface SceneOptions {
-	/** The URL query: `?light=`, `?shadows=`, `?battle=`, `?burner=`, `?shimmer=`, `?motes=`, `?earth=`, `?earthres=`, `?hulls=`, `?canopy=`, `?bloom=`, `?breach=`, `?autopilot=`. */
+	/** The URL query: `?light=`, `?shadows=`, `?battle=`, `?burner=`, `?shimmer=`, `?motes=`, `?earth=`, `?earthres=`, `?hulls=`, `?canopy=`, `?bloom=`, `?breach=`, `?autopilot=`, `?craftcel=`. */
 	readonly search?: string;
 	/** A low-power device (devices/phone.ts isLowPower) gets the cheaper shadows and no heat shimmer or bloom. */
 	readonly lowPower?: boolean;
@@ -323,6 +324,8 @@ export async function createScene(
 	// The city's air (#2441; `?cityair=off` for none): its haze, before anything takes it; its film below.
 	const cityAir = pickCityAir(search, lowPower);
 	setCityAir(scene, cityAir, pickCityLights(search, lowPower));
+	// Every Veritech in cel bands (#2839), other players' too; `?craftcel=off` for the smooth paint.
+	setCraftCel(scene, pickCraftCel(search));
 	const fighter = new TransformNode('Flight pivot', scene);
 	fighter.rotationQuaternion = Quaternion.Identity();
 	// The craft dissolves when the camera is pulled in on it (#1090).
@@ -503,6 +506,8 @@ export async function createScene(
 	) {
 		heroMeshes = meshes;
 		narrowIndices(meshes);
+		// Its paint in the cel bands every Veritech wears (#2839).
+		celCraft(meshes);
 		craftFade.fit(meshes);
 		dropCanopy();
 		// The canopy's refraction pass, cut down from a second full-size scene (#164; `?canopy=`).
