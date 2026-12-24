@@ -113,6 +113,46 @@ describe("the other player's pilot in their colour (#1737)", () => {
 	});
 });
 
+describe("the other player's contact shadow in a jump (#3003)", () => {
+	it('is gone while they are in the air and back on landing, and the cast shadow follows them throughout', async () => {
+		const copy = createRemotePilot(scene, '#2f6fe0');
+		await copy.view.ready;
+		const contact = scene.meshes.find((m) => m.name === 'Pilot contact shadow')!;
+		const [caster] = [...remoteCasters(scene)];
+		const place = (tick: number, y: number, stance?: 'air') => {
+			copy.place?.({
+				tick,
+				body: 'pilot',
+				form: 'fighter',
+				progress: 0,
+				stand: 0,
+				park: 0,
+				x: 3,
+				y,
+				z: 4,
+				qx: 0,
+				qy: 0,
+				qz: 0,
+				qw: 1,
+				...(stance ? { stance } : {})
+			});
+			// The world's own shadow: the body stands on its caster wherever it is drawn.
+			expect(caster!.pilot).toMatchObject({ x: 3, y, z: 4 });
+			expect(caster!.pilot!.meshes.length).toBeGreaterThan(0);
+			return contact.isEnabled();
+		};
+		expect(place(0, 0.25)).toBe(true);
+		expect(place(6, 0.8, 'air')).toBe(false);
+		expect(place(12, 1.3, 'air')).toBe(false);
+		expect(place(18, 0.8, 'air')).toBe(false);
+		// Landed, then standing.
+		place(24, 0.25);
+		expect(place(25, 0.25)).toBe(true);
+		expect(contact.position.y).toBeLessThan(0.3);
+		copy.dispose();
+	});
+});
+
 describe("the other player's pilot's legs (#2348)", () => {
 	it('walking poses draw a moving stride and gait, never a pilot standing still', async () => {
 		const copy = createRemotePilot(scene, '#2f6fe0');

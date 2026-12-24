@@ -54,7 +54,8 @@ export function createRemotePilot(
 			if (sat) gait = createRemoteGait();
 			sat = false;
 			// Its legs from its motion and stance (#2348), and the contact shadow the
-			// local pilot has (#935, #1737) under the soles, on any ground.
+			// local pilot has (#935, #1737) under the soles, on any ground: none in the
+			// air (#3003), where the cast shadow alone says how high it is.
 			view.show(gait.step(pose));
 		},
 		dispose() {
