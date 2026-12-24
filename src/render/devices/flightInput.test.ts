@@ -489,6 +489,21 @@ describe('tilt: sliding the finger rolls (#2845)', () => {
 		}
 	);
 
+	it('out on foot, lifting the look thumb leaves the running thumb be', () => {
+		fly();
+		touch('pointerdown', 1, 60, 60);
+		expect(step().boost).toBe(true);
+		touch('pointerup', 1, 60, 60);
+		input.setFoot(true);
+		touch('pointerdown', 1, 60, 60);
+		touch('pointermove', 1, 60, 30);
+		touch('pointerdown', 2, 160, 60);
+		const running = input.sampleFoot(16).forward;
+		expect(running).toBeGreaterThan(0);
+		touch('pointerup', 2, 160, 60);
+		expect(input.sampleFoot(16).forward).toBe(running);
+	});
+
 	it('off, a slide only boosts; steering by drag, the toggle changes nothing', () => {
 		fly({ slideRoll: false });
 		touch('pointerdown', 1, 60, 60);

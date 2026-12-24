@@ -1264,6 +1264,8 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			dropPending = false;
 			buttonCrouch = false;
 			fingers.clear();
+			// The thumbs run and look now: none of them slides to roll (#2845).
+			sliding = false;
 			lookX = lookY = 0;
 			mouseFire = false;
 			mouseUse = false;
