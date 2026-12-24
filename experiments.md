@@ -516,3 +516,11 @@
 ### Trend note, 2026-12-23 (fourth)
 
 - Reviewed through `b123f2cc`: draws 315 (313 until `6cdf7c45`, +2, not investigated), meshes 183. `p95Ms` flagged at `dae9a7df` and `f0f888cd` (about 6.2 and 6.0 s); not re-run at those commits. The next two points are 5.1 s with flat counts, and E20 found no slowdown between `073e9a56` and `dd56fc0e`, which span both. Recorded as unreproduced suspects.
+
+### Board note, 2026-12-24 01:00Z — David's phone captures for #2811
+
+- Six captures recorded as `capture-2811-1` to `-6` (`david-phone`, transcribed from Scout's relay). 1 and 2 are both off (Regult AI on Gen 2 keeps the background server from running, #2838); 3 to 6 are two pairs, off/on then on/off.
+- **Background option:** p95 interval on minus off `+2.4` and `-5.5 ms`; second run minus first `+2.4` and `+5.5 ms`. Balanced estimate: option about `-1.6 ms`, run order about `+4 ms`. Not resolvable with two pairs. Advice on the card: A, keep off by default. A repeatable on-phone run is worth building only if David leans to B.
+- **Form change:** a `form` frame of `74–128 ms` in all six, on builds containing #2718. The later 191 ms bake hitch does not recur at that size about 1.3 s after. The residue is tracked on #2670.
+- **Target missed on or off:** `cpuP95 18.6–26.3 ms` against `13.33`. Page size differs from the first capture (822x1602 at DPR 1.31 against 411x801 at 2.63); drawn size asked of Scout.
+- **Next full pass, first choice:** the form-change frame (19.4 MB upload the first suspect), then the unexplained 176 ms `street` hitch.
