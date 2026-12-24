@@ -93,3 +93,15 @@ Add to this each run; do not redo it. Link sources.
 - `film.kill()` plays past the MIA hush on its own fader, so a silence before a boom needs no new sound path (`ui/engineAudio.ts`).
 - Ship hits come 60 to 120 s after arriving, then every 2 to 4 minutes, never in the first 30 s (`core/city/shipHits.ts`).
 - **Dropped before filing:** a camera riding the last missile of a wave. Salvos only leave the Fighter, so the player would be flying blind between towers.
+
+## The first 60 seconds (2026-12-24)
+- **Source limits this run:** en.wikipedia.org, macross.anime.net and the Heatblur manual do not resolve from the cloud, so these lines come from search extracts. Recheck before building on a detail.
+- **The VF-1's wings:** variable sweep, with the F-14 as a main inspiration; in space they "remain extended but fixed", for the tip thrusters and what they carry. https://en.wikipedia.org/wiki/VF-1_Valkyrie . Angles disagree: 20 to 42 degrees (https://valkyrie.sourceforge.net/HTML/vehicledata.htm) or 20 to 72 (a search extract with no page named). (#2978)
+- **No source found** for the leg nozzles steering the fighter in flight. Treat as invented. (#2979)
+- **The F-14 kneels** its nose strut for a catapult launch: https://f14.manuals.heatblur.se/systems/flight_controls_gear/gear_ground_handling.html . No source found for a Veritech doing it. (#2980)
+
+## What the code already has (2026-12-24)
+- **The Veritech's rig moves more than the game uses.** Its wings hang on `Bone.Wing.L.Broid_101` and `Bone.Wing.R.Broid_117`, missiles included, and its four nozzles on `Transform:Exhaust.*`. Turning them after the clip, in `render/transform.ts` `pose`, works on the shipped model (mocked, not committed).
+- **The cost to watch:** the craft is drawn merged only while a bucket holds still (`render/craftSnapshot.ts`). A part that moves often must be kept out of the merge, like the head (`keepHeadLive`).
+- The launch is a 4 s deck camera move, then about 5.5 s of stroke (`core/intro/launch.ts`). The shudder, the strobes and the deck hardware are the only things that react to it.
+- **Pictures for cards:** a throwaway URL word in a local build plus `npm run shot -- <scenario> --query` gives a true before and after. Run at most two or three shots at once.
