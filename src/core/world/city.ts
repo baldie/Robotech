@@ -254,6 +254,7 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 	for (const s of stores)
 		for (const b of storeBoxes(s))
 			out.push({ box: b, layers: LAYER.DRESSING, placement: s.placement });
+	for (const b of openEdges(layout)) out.push({ box: b, layers: LAYER.DRESSING });
 	for (const b of footGround(layout)) out.push({ box: b, layers: LAYER.GROUND });
 	if (tunnel) for (const b of walkways(tunnel)) out.push({ box: b, layers: LAYER.GROUND });
 	return {
@@ -265,6 +266,25 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 		tunnel: tunnel ?? null,
 		gone: new Set()
 	};
+}
+
+/**
+ * What keeps the pilot on an open place's ground (#2889): nothing to see, on
+ * all four sides, a step past where a driven car is stopped (core/drive/fence),
+ * so no car ever crashes into it. The hold's own walls do this aboard: none there.
+ */
+function openEdges(layout: CityLayout): Box[] {
+	const { ground: g, shell } = localeOf(layout);
+	if (shell) return [];
+	const [x0, x1, z0, z1] = [g.x0 - 1, g.x1 + 1, g.z0 - 1, g.z1 + 1];
+	const deep = 10,
+		tall = 60;
+	return [
+		span(x0 - deep, x0, 0, tall, z0 - deep, z1 + deep),
+		span(x1, x1 + deep, 0, tall, z0 - deep, z1 + deep),
+		span(x0, x1, 0, tall, z0 - deep, z0),
+		span(x0, x1, 0, tall, z1, z1 + deep)
+	];
 }
 
 /** The depots' masts' boxes (#1699), each its depot's fitting (core/city/fittings), never a part. */

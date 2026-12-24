@@ -169,4 +169,19 @@ describe('a run with no Veritech (#2889)', () => {
 		expect(steps.some((s) => s.drive?.step?.ram)).toBe(true);
 		expect(steps.at(-1)!.run.broken?.length ?? 0).toBeGreaterThan(0);
 	});
+
+	it('never leaves the ground at its edge, on foot or driving (its real edge is #2899)', () => {
+		const { x1 } = EARTH_TOWN.ground;
+		const near = placePilot(begin(), rules, { x: x1 - 6, y: 0, z: 40 }, Math.PI / 2);
+		const walked = on(near, 300, SPRINT).at(-1)!.run.foot!.position;
+		expect(walked.x).toBeGreaterThan(x1 - 2);
+		expect(walked.x).toBeLessThanOrEqual(x1 + 1);
+		expect(walked.y).toBeCloseTo(0);
+		const { cars, code: drive, tuning } = rules.drive!;
+		const seat = drive.boardCar({ car: cars[0]!, runs: true }, undefined, tuning);
+		const driven = { ...seat, x: x1 - 60, y: 0, z: 40, heading: Math.PI / 2 };
+		const end = on({ ...near, drive: driven }, 600, SPRINT).at(-1)!.run;
+		expect(end.drive!.x).toBeLessThanOrEqual(x1);
+		expect(end.drive!.y).toBeCloseTo(0, 1);
+	});
 });

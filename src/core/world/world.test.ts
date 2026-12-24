@@ -302,8 +302,8 @@ const LAYERS_OF: Record<Biome, readonly LayerName[]> = {
 		// The planters (#1012): on every city's street, placements or none.
 		'DRESSING'
 	],
-	// The town (#2889): its houses, its cars and the ground under them, nothing of the ship's.
-	earth: ['BUILDING', 'GLASS', 'CAR', 'HOLD']
+	// The town (#2889): its houses, its cars, the ground under them and its edges, nothing of the ship's.
+	earth: ['BUILDING', 'GLASS', 'CAR', 'HOLD', 'DRESSING']
 };
 
 describe.each(BIOMES)('every biome: the %s world', (biome) => {

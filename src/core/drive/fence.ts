@@ -19,9 +19,10 @@ import type { CityLayout } from '../city/layout';
 import { grassAreas } from '../city/grass';
 import { levelsOf, stairOf, TRAM_STAIR, type TramStairParts } from '../city/levels';
 import type { FootSurroundings } from '../onfoot/exit';
+import { localeOf } from '../world/locale';
 
 /** What a fence keeps a car off. */
-export type FenceKind = 'lawn' | 'stairs' | 'building';
+export type FenceKind = 'lawn' | 'stairs' | 'building' | 'edge';
 
 /** One rectangle a car keeps off, on plan, from `y0` to `y1`. */
 export interface FenceRect {
@@ -73,7 +74,32 @@ export function driveFence(layout: CityLayout): FenceRect[] {
 			if (b.prefab && p.shape === 'wedge') continue;
 			out.push({ kind: 'building', x0: p.x0, x1: p.x1, z0: p.z0, z1: p.z1, y0: p.y0, y1: p.y1 });
 		}
+	out.push(...openEdges(layout));
 	return out;
+}
+
+/** How deep a strip past an open place's ground keeps a car off (m): further than one goes in a step. */
+const EDGE = 20;
+
+/** Past the ground of a place with no walls round it (#2889, core/world/locale): none in the ship's hold. */
+function openEdges(layout: CityLayout): FenceRect[] {
+	const { ground: g, shell } = localeOf(layout);
+	if (shell) return [];
+	const strip = (x0: number, x1: number, z0: number, z1: number): FenceRect => ({
+		kind: 'edge',
+		x0,
+		x1,
+		z0,
+		z1,
+		y0: -FENCE_RISE,
+		y1: FENCE_RISE
+	});
+	return [
+		strip(g.x0 - EDGE, g.x0, g.z0 - EDGE, g.z1 + EDGE),
+		strip(g.x1, g.x1 + EDGE, g.z0 - EDGE, g.z1 + EDGE),
+		strip(g.x0, g.x1, g.z0 - EDGE, g.z0),
+		strip(g.x0, g.x1, g.z1, g.z1 + EDGE)
+	];
 }
 
 /**

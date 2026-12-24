@@ -34,6 +34,8 @@ export interface Pose {
 	readonly name: string;
 	/** Added to the city's query. */
 	readonly query: string;
+	/** The biome it is of: the city, unless it says. */
+	readonly biome?: 'earth';
 	/** Seconds of play before sampling: the spare's bay takes about ten to open and lift, longer on a loaded machine. */
 	readonly settleS?: number;
 	/** Hold the run still (`?perf=hold`) from the first frame; off for poses that stand still anyway. */
@@ -65,7 +67,10 @@ export const POSES: readonly Pose[] = [
 	{ name: 'towers', query: 'at=towers' },
 	// Behind a building, toward its back wall's dumpster and bags (#1216).
 	{ name: 'alley', query: 'at=alley' },
-	{ name: 'spare', query: 'spare=bay', settleS: 16, hold: false }
+	{ name: 'spare', query: 'spare=bay', settleS: 16, hold: false },
+	// The Earth town (#2889): down its main street, and its edge facing the longest open ground.
+	{ name: 'earth', query: '', biome: 'earth' },
+	{ name: 'earthedge', query: 'at=edge', biome: 'earth' }
 ];
 
 /** GPU, never SwiftShader; no vsync or frame cap, so the interval is the frame's real cost. */
@@ -183,7 +188,7 @@ async function measure(
 	if (opts.cpu > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: opts.cpu });
 	const hold = !opts.live && (pose.hold ?? true);
 	const query = [
-		'biome=city',
+		`biome=${pose.biome ?? 'city'}`,
 		`cityseed=${CITY_SEED}`,
 		'intro=0',
 		`perf=${hold ? 'hold' : 'on'}`,
