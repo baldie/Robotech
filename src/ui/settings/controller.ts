@@ -118,6 +118,9 @@ export function createMenuController(options: MenuControllerOptions) {
 		get open() {
 			return dialog.open;
 		},
+		get up() {
+			return dialog.open;
+		},
 		show,
 		hide,
 		/** Every frame, open or not, so a held button is never a fresh press. */

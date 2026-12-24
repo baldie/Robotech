@@ -93,6 +93,19 @@ describe('the idle clock with the menu open (#3029, #2216)', () => {
 		expect(s.h.pages[0]!.client.entries).toBe(2);
 	});
 
+	it('with the seat freed the page stands still, and keeps no log for a room that will not answer', () => {
+		const s = menuIdle();
+		s.run(900);
+		expect(s.mp.kicked).toBe('idle');
+		const { run } = s.h.pages[0]!;
+		s.run(120);
+		expect(s.h.pages[0]!.run === run, 'the very run it had').toBe(true);
+		s.close();
+		s.run(120);
+		expect(s.h.pages[0]!.client.entries).toBe(2);
+		expect(s.h.pages[0]!.client.drift!.cuts).toBe(0);
+	});
+
 	/** The first page in its menu from tick `FROM`, every control worked; the second playing on. */
 	function menuIdle() {
 		const h = createSharedRoom({
