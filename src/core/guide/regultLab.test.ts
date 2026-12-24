@@ -94,8 +94,9 @@ import {
 	pickGeneration
 } from './regultLab';
 import candidate from './regultGen2.candidate.json';
+import { patientGen2, type Gen2Policy } from './regultGen2';
 
-describe('Rules, Gen 1 or Gen 2 from the menu (#2100)', () => {
+describe('Rules, Gen 1, Gen 2 or Patient Gen 2 from the menu (#2100, #2887)', () => {
 	const item = EXPERIMENTS.find((e) => e.param === 'regultlab')!;
 	function device(raw = '') {
 		let value = raw;
@@ -112,12 +113,12 @@ describe('Rules, Gen 1 or Gen 2 from the menu (#2100)', () => {
 		};
 	}
 
-	it('offers the three on an unlocked device, Rules first, and steps back round to Rules', () => {
+	it('offers them all on an unlocked device, Rules first, and steps back round to Rules', () => {
 		expect(item.kind).toBe('choice');
 		expect(item.options.map((o) => o.label)).toEqual(GENERATIONS.map((g) => GENERATION_LABEL[g]));
 		const { store, boot } = device();
 		expect(boot()).toBe('rules');
-		for (const expected of ['gen1', 'gen2', 'rules'] as const) {
+		for (const expected of ['gen1', 'gen2', 'patient', 'rules'] as const) {
 			saveExperiments(store, stepExperiment(deviceExperiments(store, true), item));
 			expect(boot()).toBe(expected);
 			expect(boot(false)).toBe('rules');
@@ -140,6 +141,9 @@ describe('Rules, Gen 1 or Gen 2 from the menu (#2100)', () => {
 		const gen2 = (await loadGeneration('gen2'))!;
 		expect(gen2).toEqual({ generation: 'gen2', policy, gen2: candidate });
 		expect(experimentOf(gen2, () => []).gen2).toEqual(candidate);
+		const patient = (await loadGeneration('patient'))!;
+		expect(patient.policy).toEqual(policy);
+		expect(patient.gen2).toEqual(patientGen2(candidate as Gen2Policy));
 	});
 
 	it('plays by the rules when a table is missing or malformed', async () => {
@@ -156,11 +160,12 @@ describe('Rules, Gen 1 or Gen 2 from the menu (#2100)', () => {
 			async () => ({ ...candidate, rows: candidate.rows.slice(1) })
 		]) {
 			expect(await loadGeneration('gen2', { ...good, gen2 })).toBeNull();
+			expect(await loadGeneration('patient', { ...good, gen2 })).toBeNull();
 			// Gen 1 never asks for Gen 2's table, so a bad one cannot take it down.
 			expect(await loadGeneration('gen1', { ...good, gen2 })).not.toBeNull();
 		}
 		for (const gen1 of [missing, async () => null, async () => policy.slice(1)])
-			for (const g of ['gen1', 'gen2'] as const)
+			for (const g of ['gen1', 'gen2', 'patient'] as const)
 				expect(await loadGeneration(g, { ...good, gen1 })).toBeNull();
 		expect(warn).toHaveBeenCalled();
 		warn.mockRestore();

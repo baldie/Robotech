@@ -27,7 +27,7 @@ describe('the I panel over a witnessed entry (#2100)', () => {
 	});
 
 	it('the body does what the policy chose, every step no retreat has it', () => {
-		for (const g of ['gen1', 'gen2'] as const) {
+		for (const g of ['gen1', 'gen2', 'patient'] as const) {
 			const chosen = runs[g].traces.filter((t) => t?.proposal);
 			expect(chosen.length, g).toBeGreaterThan(300);
 			for (const t of chosen) expect(outcome(t!.proposal!, t!), g).not.toBe('MISMATCH');
@@ -56,6 +56,23 @@ describe('the I panel over a witnessed entry (#2100)', () => {
 		runs.gen2.log.select(1);
 		runs.gen2.log.tick(STEP_MS, [runs.gen2.lead]);
 		expect(runs.gen2.log.latest()?.gaveUp).toBeNull();
+	});
+
+	it('Patient Gen 2 is still searching the building past 3 s, and gives up at 8 s (#2887)', () => {
+		const quitOf = (g: 'gen2' | 'patient') => runs[g].frames.find((f) => f.gaveUp)!.gaveUp!;
+		expect(quitOf('gen2').afterMs).toBeLessThan(3000 + 2 * STEP_MS);
+		const quit = quitOf('patient');
+		expect(quit.afterMs).toBeGreaterThanOrEqual(8000);
+		expect(quit.afterMs).toBeLessThan(8000 + 2 * STEP_MS);
+		const between = runs.patient.frames.filter((f) => f.ms > quitOf('gen2').ms && f.ms < quit.ms);
+		expect(between.length).toBeGreaterThan(250);
+		for (const f of between) expect(f.evidence?.kind).toBe('watched it enter a building');
+		// Until Gen 2 leaves, the two are the same pod.
+		const shared = (g: 'gen2' | 'patient') =>
+			runs[g].frames
+				.filter((f) => f.ms < quitOf('gen2').ms)
+				.map((f) => ({ ...f, trace: f.trace?.waypoint }));
+		expect(shared('patient')).toEqual(shared('gen2'));
 	});
 
 	it('lists what was allowed, the objective and both tables’ scores while Gen 2 searches', () => {
