@@ -36,6 +36,23 @@ export default {
 		steps: [{ frame: 2, down: ['ArrowUp', 'KeyS'] }],
 		frame: 14
 	},
+	'feet-and-wings': {
+		about: 'Feet steer (#2979) with Wings sweep on boost (#2978): a boosted climb, both moving',
+		query: `${CITY}&wingsweep=on`,
+		steps: [{ frame: 2, down: ['ArrowUp', 'ShiftLeft', 'KeyS'] }],
+		frame: 20,
+		camera: TAIL
+	},
+	'feet-transform': {
+		about: 'Feet steer (#2979): Guardian called mid-climb; the feet go home as the legs fold',
+		query: CITY,
+		steps: [
+			{ frame: 2, down: ['ArrowUp', 'KeyS'] },
+			{ frame: 8, press: ['KeyX'] }
+		],
+		frame: 24,
+		camera: TAIL
+	},
 	'feet-space': {
 		about: 'Feet steer (#2979) in space, nose pulled up: the space model’s nozzles tilt too',
 		query: SPACE,
