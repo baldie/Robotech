@@ -1,4 +1,4 @@
-import { CITY, PILASTER, type CityLayout, type Rect } from '../city/layout';
+import { CITY, PILASTER, WINDOW_DEPTH, type CityLayout, type Rect } from '../city/layout';
 
 /**
  * Where a city stands (#2775): the size and edges a place hands to the city
@@ -16,6 +16,8 @@ export interface Locale {
 	readonly wallBands: readonly Rect[];
 	/** How deep the open promenade at its +x end is (m), no roadside past it: 0 for none. */
 	readonly esplanade: number;
+	/** How far the window wall's frame stands in from its +x edge (m): 0 where it has no window. */
+	readonly windowDepth: number;
 	/** A height over everything that stands in it (m): what looks down for a roof looks from here. */
 	readonly sky: number;
 	/**
@@ -37,6 +39,7 @@ export const SDF1_HOLD: Locale = {
 		{ x0: CITY.x0, x1: CITY.x1, z0: CITY.z1 - PILASTER.depth - 0.5, z1: CITY.z1 + 10 }
 	],
 	esplanade: CITY.esplanade,
+	windowDepth: WINDOW_DEPTH,
 	// Just under the ceiling's girders.
 	sky: CITY.ceiling - CITY.girderDepth - 1,
 	shell: true

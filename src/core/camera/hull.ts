@@ -20,7 +20,7 @@
  * with the boom clip's kill switch, `?camclip=off`.
  */
 import type { BoomCast, ChaseView } from './chase';
-import { CITY, WINDOW_DEPTH, type CityLayout } from '../city/layout';
+import { CITY, type CityLayout } from '../city/layout';
 import { TUNNEL, tunnelFloor, tunnelPlan, type Tunnel } from '../city/tunnel';
 import type { Vec3 } from '../math';
 import { bunkersOf, roomAir, type Bunker } from '../city/bunker';
@@ -28,6 +28,7 @@ import { hullFaces, wallDepth, type Hull, type HullWall } from '../city/hull';
 import { CAMERA_FOV, CAMERA_NEAR } from '../sdf1';
 import type { SpacyHangar } from '../city/spacyHangar';
 import type { SpacyPassage } from '../city/spacyPassage';
+import { localeOf, SDF1_HOLD, type Locale } from '../world/locale';
 
 /** The near clip on foot (m, render/city/footStage): a wall at arm's length must still draw. */
 export const FOOT_NEAR = 0.1;
@@ -48,6 +49,7 @@ export interface HoldShape {
 	readonly z0: number;
 	readonly z1: number;
 	readonly floor: number;
+	/** Infinity over an open place: nothing to stop at. */
 	readonly ceiling: number;
 	/** The plan's corner radius, metres: 0 square (today's hold), #672 rounds them. */
 	readonly corner: number;
@@ -56,16 +58,18 @@ export interface HoldShape {
 /**
  * Macross City's hold as the craft meets it (core/city/biome holdSlabs): the
  * -x end wall, the window wall's sill and frame at +x, the long walls, the
- * street's slab and the ceiling girders' undersides.
+ * street's slab and the ceiling girders' undersides. Another `place`
+ * (core/world/locale) has its own ground's edges, and no ceiling without a shell.
  */
-export function cityHold(corner = 0): HoldShape {
+export function cityHold(corner = 0, place: Locale = SDF1_HOLD): HoldShape {
+	const { ground, windowDepth, shell } = place;
 	return {
-		x0: CITY.x0,
-		x1: CITY.x1 - WINDOW_DEPTH,
-		z0: CITY.z0,
-		z1: CITY.z1,
+		x0: ground.x0,
+		x1: ground.x1 - windowDepth,
+		z0: ground.z0,
+		z1: ground.z1,
 		floor: 0,
-		ceiling: CITY.ceiling - CITY.girderDepth,
+		ceiling: shell ? CITY.ceiling - CITY.girderDepth : Infinity,
 		corner
 	};
 }
@@ -252,7 +256,7 @@ export function spacyVolume(
 }
 
 /**
- * A city's whole hold as the camera meets it: the hold less its hull's
+ * A city's whole hold as the camera meets it: its place's (core/world/locale), less its hull's
  * corners and bulges (#672, #1401), its tunnel's air (#671), its depots'
  * bunkers' rooms (#1074) and the U.N. Spacy hangar (#1258).
  * render/city/biome hands main.ts this; the cutscenes' checks (#1126) build the same.
@@ -261,7 +265,10 @@ export function cityVolume(layout: CityLayout): HullVolume {
 	return passageVolume(
 		spacyVolume(
 			bunkerVolume(
-				tunnelVolume(hullEdgeVolume(holdVolume(cityHold()), layout.hull), layout.tunnel),
+				tunnelVolume(
+					hullEdgeVolume(holdVolume(cityHold(0, localeOf(layout))), layout.hull),
+					layout.tunnel
+				),
 				bunkersOf(layout).map((e) => e.bunker)
 			),
 			layout.spacyHangars

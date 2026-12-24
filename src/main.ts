@@ -2165,7 +2165,7 @@ let camera: ChaseView | null = null;
 let boomReach: number | null = null;
 /** The city's solids filed for the boom's cast (#864), made the first frame in each city. */
 let boomCast: { solid: readonly unknown[]; cast: BoomCast } | null = null;
-/** The SDF-1's hold as a volume the city's camera stays inside (#954): the same for every city. */
+/** The SDF-1's hold as a volume (#954), for a city that hands over none; a place hands over its own (#2807). */
 const holdShape: HullVolume = holdVolume(cityHold());
 /** The hold the camera keeps inside: the city's own, with its tunnel's air (#671) when it has one. */
 const holdOf = (c: { readonly holdVolume: HullVolume } | null | undefined): HullVolume =>
