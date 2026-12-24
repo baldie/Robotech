@@ -45,7 +45,7 @@ import { placeRect, prefabOf } from '../../core/city/prefabs';
 import { END_DOOR, endDoors, frameOf, type EndDoor } from '../../core/city/endDoors';
 import { holdDress, holdWalls, type HoldDress, type WallRun } from '../../core/city/holdDress';
 import { drawHoldDress, holdCeiling } from './holdDress';
-import { drawnGroundSlabs, streetPlateOf } from '../../core/city/ground';
+import { drawnGroundSlabs, drawnStreetPlate, isFlat } from '../../core/city/ground';
 import { localeOf } from '../../core/world/locale';
 import {
 	shotengaiPaving,
@@ -468,7 +468,8 @@ function ground(layout: CityLayout, tile: (x: number, z: number) => Geo, hold: G
 	// With the tunnel (#671), open over its mouths: the plate in pieces round them.
 	// And open over the depots' bunkers' stair wells (#1074), inside each blockhouse,
 	// and over the U.N. Spacy hangar's shaft (#1479).
-	for (const r of streetPlateOf(layout))
+	// And open under the boulevard's median (#2840), whose grass lies in its plane.
+	for (const r of drawnStreetPlate(layout))
 		hold.quad(
 			[r.x0, 0, r.z0],
 			[r.x1, 0, r.z0],
@@ -496,7 +497,9 @@ function ground(layout: CityLayout, tile: (x: number, z: number) => Geo, hold: G
 					face(C.paving, shotengaiPaving(layout, g) ? P.pavers : P.paving)
 				];
 		if (g.poly) polygonSlab(t, g.poly, g.y0, g.y1, side, top);
-		else t.box(g.x0, g.x1, g.y0, g.y1, g.z0, g.z1, side, top);
+		else
+			// Level with the road (#2840): its top alone, no kerb round it.
+			t.box(g.x0, g.x1, g.y0, g.y1, g.z0, g.z1, side, top, { sides: !isFlat(g) });
 	}
 }
 

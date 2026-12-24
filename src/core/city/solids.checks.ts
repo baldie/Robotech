@@ -17,7 +17,7 @@ import { cityWorld, footBoxes, groundBoxes, postsOf } from '../world/city';
 import { entries } from '../world/world';
 import { LAYER } from '../world/layers';
 import { dressCity, MODELLED_KINDS, type Placement } from './dressing';
-import { groundSlabs, MEDIAN_STEP, type GroundSlab } from './ground';
+import { groundSlabs, isFlat, MEDIAN_STEP, type GroundSlab } from './ground';
 import { itemSize } from './kits';
 import type { CityLayout, Prop, PropKind } from './layout';
 import { macrossCity } from './levels';
@@ -202,6 +202,8 @@ function kitPoints(p: Placement): P3[] {
 function slabPoints(g: GroundSlab): P3[] {
 	// A median's rim is its hidden step (#592); a cut slab stands as strips under foot, a
 	// strip's width off along a slanted edge at most (ground.ts slabBoxes): a kerb's sliver.
+	// Level with the road (#2840): the road holds the pilot there.
+	if (isFlat(g)) return [];
 	const deep = (g.kind === 'median' ? MEDIAN_STEP.width : 0) + (g.poly ? 2 : 0) + DEEP;
 	const out: P3[] = [];
 	const ys = [g.y0 + 0.02, (g.y0 + g.y1) / 2, g.y1 - 0.02];
