@@ -24,6 +24,7 @@ import { noShadow } from '../shadowPolicy';
 import { POOL_WARM, WARM_THROUGH, type CityLights } from './cityLights';
 import { HAZE_UNIFORMS, setHaze } from './haze';
 import type { CityLook } from './looks';
+import { setLampsOver, type LampOver } from './pilotLight';
 
 /** Metres from a lamp's post to under its head, along its front (kits.ts: every lamp's arm is about this long). */
 export const LAMP_ARM = 2.1;
@@ -33,6 +34,10 @@ const LIFT = 0.03;
 const CLEAR = 0.08;
 /** Metres a side of the squares the buildings are sorted into. */
 const CELL = 50;
+/** Metres from a lamp's foot up to its head (build.ts lampHeadGeometry; the packs' stand as tall). */
+const LAMP_HEAD = 6.9;
+/** Metres under a pool a body may stand and still be in its light: a kerb's height and some, never the tunnel below. */
+const UNDER = 0.5;
 /** A pool smaller than this (m), cut short by a terrace's edge, is not drawn. */
 const LEAST = 2;
 
@@ -107,6 +112,20 @@ export function lampPools(layout: CityLayout, lamps: readonly Placement[], radiu
 		if (pieces.length) out.push({ lamp, x, y, z, radius: r, pieces });
 	}
 	return out;
+}
+
+/**
+ * The lamp over a body whose feet are at (x, y, z), if its light reaches them
+ * (#3016): within its pool and a stride of it, on its ground or over it, and
+ * not where the pool is cut away: indoors, or over the street's openings.
+ */
+export function lampOver(p: Pool, x: number, y: number, z: number): LampOver | null {
+	const reach = Math.max(Math.abs(x - p.x), Math.abs(z - p.z));
+	const tall = LAMP_HEAD * p.lamp.scale;
+	if (reach > p.radius + 1 || y < p.y - UNDER || y > p.y + tall) return null;
+	if (reach <= p.radius && !p.pieces.some((c) => x >= c.x0 && x <= c.x1 && z >= c.z0 && z <= c.z1))
+		return null;
+	return { x: p.x, y: p.y + tall, z: p.z, slope: p.radius / tall };
 }
 
 const VERTEX = /* glsl */ `
@@ -232,6 +251,17 @@ export function createLampPools(
 	// Light on the ground: nothing to cast (#1650).
 	noShadow([mesh], 'vfx');
 	mesh.setEnabled(pools.length > 0);
+	// The pilots under them take the light too (#3016).
+	const release = setLampsOver(scene, (x, y, z) => {
+		const over: LampOver[] = [];
+		pools.forEach((p, i) => {
+			if (on[from[i]!] === 0) return;
+			const l = lampOver(p, x, y, z);
+			if (l) over.push(l);
+		});
+		const far = (l: LampOver) => (l.x - x) ** 2 + (l.z - z) ** 2;
+		return over.sort((a, b) => far(a) - far(b));
+	});
 
 	return {
 		mesh,
@@ -247,6 +277,7 @@ export function createLampPools(
 			if (changed) mesh.getVertexBuffer('on')?.update(on);
 		},
 		dispose() {
+			release();
 			scene.onBeforeRenderObservable.remove(follow);
 			mesh.dispose();
 			mat.dispose();

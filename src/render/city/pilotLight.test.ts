@@ -59,7 +59,7 @@ const inside = { x: (hall.x0 + hall.x1) / 2, y: hall.y0, z: (hall.z0 + hall.z1) 
 const above = { ...inside, y: Math.max(...layout.buildings[home]!.parts.map((p) => p.y1)) + 1 };
 
 /** A lamp with nothing built round it, its head over (0, 0). */
-const open = { ...layout, buildings: [], tunnel: undefined, spacyHangars: undefined };
+const open = { ...layout, buildings: [], tunnel: null, spacyHangars: [] };
 const lamp: Placement = {
 	item: 'megaprops/lamp',
 	x: 0,

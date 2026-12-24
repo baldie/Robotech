@@ -62,6 +62,8 @@ import { createCityCraftCaster, type CityCraftCaster } from './craftCaster';
 import { gatherFoeCasters, inSquareOf } from './foeCasters';
 import { gatherWorldCasters, WORLD_BUDGET, WORLD_BUDGET_LOW_POWER } from './worldCasters';
 import { cityRigCasts } from '../shadowPolicy';
+import { indoorsAt } from '../../core/city/surface';
+import { undergroundAt, undergrounds } from '../../core/onfoot/overheadDust';
 import { castFocus } from './shadowFocus';
 import { MapState, type Drawn } from './shadowRefresh';
 import { shadowTone } from './shadowLook';
@@ -128,6 +130,13 @@ export interface ShadowRig {
 	fell(id: number): void;
 	/** A new run: every building casts again. */
 	stand(): void;
+	/**
+	 * How far a body with its feet at (x, y, z) is in the open, where the maps
+	 * are the light (#3016): 1 outdoors, 0 indoors or in an underground room,
+	 * in steps through a doorway. The hulls are solid, so the maps have every
+	 * inside in shadow, and the insides are drawn without them.
+	 */
+	openAir(x: number, y: number, z: number): number;
 	dispose(): void;
 }
 
@@ -137,6 +146,9 @@ const rigs = new WeakMap<Scene, ShadowRig>();
 export function rigOf(scene: Scene): ShadowRig | null {
 	return rigs.get(scene) ?? null;
 }
+
+/** Metres round a body's middle `openAir` asks: less than a wall keeps the pilot off it, so only a doorway is between. */
+const DOORWAY = 0.25;
 
 const HIDDEN_FROM_CAMERAS = 0x10000000;
 /** The mesh an instance draws through, or the mesh itself. */
@@ -179,6 +191,14 @@ export function createShadowRig(
 		1 / (grid.width * grid.texel),
 		1 / (grid.height * grid.texel)
 	);
+
+	const spaces = undergrounds(layout);
+	const fallen = new Set<number>();
+	/** The buildings that stand: what a body can be inside of. */
+	let homes = layout.buildings;
+	const refit = () => {
+		homes = layout.buildings.filter((_, id) => !fallen.has(id));
+	};
 
 	const receivers: ShaderMaterial[] = [];
 	const meshes: Mesh[] = [];
@@ -701,6 +721,11 @@ export function createShadowRig(
 				}
 			}
 			receivers.push(material);
+			// Another player's pilot comes and goes with them (#3016).
+			material.onDisposeObservable.addOnce(() => {
+				const at = receivers.indexOf(material);
+				if (at >= 0) receivers.splice(at, 1);
+			});
 		},
 		setPlacements(placements) {
 			paintFeet(data, propFeet(placements), 1, PROP_REACH, grid);
@@ -733,7 +758,17 @@ export function createShadowRig(
 			},
 			far: farSpec && { passes: farPasses, size: farSpec.size }
 		}),
+		openAir(x, y, z) {
+			const closed = (dx: number, dz: number) => {
+				const at = { x: x + dx, y, z: z + dz };
+				return undergroundAt(spaces, at) !== null || indoorsAt({ buildings: homes }, at) ? 1 : 0;
+			};
+			const d = DOORWAY;
+			return 1 - (closed(0, 0) + closed(d, 0) + closed(-d, 0) + closed(0, d) + closed(0, -d)) / 5;
+		},
 		fell(id) {
+			fallen.add(id);
+			refit();
 			const touched = new Set<IndexEditor>();
 			for (const r of hullRuns)
 				if (r.id === id) {
@@ -745,6 +780,8 @@ export function createShadowRig(
 			if (touched.size) hullEdits++;
 		},
 		stand() {
+			fallen.clear();
+			refit();
 			for (const r of hullRuns) {
 				r.editor.restore();
 				r.editor.flush();
