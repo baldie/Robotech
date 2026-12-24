@@ -100,6 +100,7 @@ import {
 	type BatchPr,
 	type BatchState
 } from './merge-batch.ts';
+import { patientFetch } from './rate-limit.ts';
 import { failingRun, redBugFor, redDeps, runRedCi, type RedBug } from './red-main.ts';
 import { refreshable } from './refresh.ts';
 import { runReviewRecordPass, type ReviewComment, type ReviewRecordDeps } from './review-record.ts';
@@ -1442,10 +1443,11 @@ async function noteMissingShots(deps: SweepDeps, n: number, bugs: number[]): Pro
 export function githubDeps(
 	repo: string,
 	token: string,
-	vercel?: { token: string; teamId: string; projectId: string }
+	vercel?: { token: string; teamId: string; projectId: string },
+	send = patientFetch()
 ): SweepDeps & StuckDeps & AsDavidDeps & ReviewDeps & ShotDeps & ReviewRecordDeps {
 	async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
-		const res = await fetch(`https://api.github.com/repos/${repo}${path}`, {
+		const res = await send(`https://api.github.com/repos/${repo}${path}`, {
 			method: init.method ?? 'GET',
 			headers: {
 				Accept: 'application/vnd.github+json',
