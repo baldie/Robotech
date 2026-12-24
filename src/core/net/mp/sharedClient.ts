@@ -162,6 +162,8 @@ export function createSharedClient(mp: MpClient, options: SharedClientOptions): 
 			// As the room will read it: through the wire and back.
 			// The devices are read with the menu open too: what was pressed in it is spent there.
 			const hands = sampleInput(input, tick, stepReads(predictor.run, by));
+			// Its seat freed for idling, nobody answers: it stands still rather than log steps for ever.
+			if (isAway && mp.kicked) return heardBy(me, { run: last!, events: [] });
 			const wire = toWire(isAway ? handsOff(tick) : hands);
 			sent = fromWire(wire);
 			const step = predictor.step(sent, by);

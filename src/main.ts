@@ -4242,7 +4242,7 @@ engine.runRenderLoop(() => {
 	hitStop = screen.stop;
 	const { holdFrame, frozen, simMs: dt } = screen;
 	discardDelta = false;
-	if (!menu.open) input.pollFrame();
+	if (!menu.up) input.pollFrame();
 	// A touch screen that is not a phone shows Battloid's button from its first touch.
 	showBattloidButton();
 	// Polled every frame so a held button never counts as a fresh press.
@@ -4257,8 +4257,8 @@ engine.runRenderLoop(() => {
 	overlay?.pollPads(pads);
 	// A pad can never be stuck in the chat field (#2239): any new press closes it.
 	mpChat?.pollPads(pads);
-	if (padRestart && !menu.open && canReplay(run)) reset();
-	else if (padRestart && !menu.open && retryDue()) reset(true);
+	if (padRestart && !menu.up && canReplay(run)) reset();
+	else if (padRestart && !menu.up && retryDue()) reset(true);
 	// MIA (#460): the killing blow plays out slowly on screen, then the frame holds;
 	// the sim runs at full rate under it (#1604), so the frame's time is the sim's.
 	accumulator = advance(accumulator, dt);

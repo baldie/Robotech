@@ -67,6 +67,8 @@ export function createMenuController(options: MenuControllerOptions) {
 	const now = options.now ?? (() => performance.now());
 	const pad = createPadMenu();
 	let toggledAt = -Infinity;
+	/** Shut, its `close` event still to come. */
+	let closing = false;
 	const settled = () => now() - toggledAt > ONE_PRESS_MS;
 
 	function show(via: MenuVia) {
@@ -79,9 +81,13 @@ export function createMenuController(options: MenuControllerOptions) {
 	function hide() {
 		if (!dialog.open) return;
 		toggledAt = now();
+		closing = true;
 		dialog.close();
 	}
-	dialog.addEventListener('close', () => options.onClose());
+	dialog.addEventListener('close', () => {
+		closing = false;
+		options.onClose();
+	});
 	// Esc while open is a close request too: answer it here, so the guard holds.
 	dialog.addEventListener('cancel', (event) => {
 		event.preventDefault();
@@ -118,8 +124,13 @@ export function createMenuController(options: MenuControllerOptions) {
 		get open() {
 			return dialog.open;
 		},
+		/**
+		 * Open, or shut so lately that `onClose` is still to come: the browser tells
+		 * of a close after the frame that made it. A press that shut the menu is the
+		 * menu's alone, so the game asks this and not `open` (#3029).
+		 */
 		get up() {
-			return dialog.open;
+			return dialog.open || closing;
 		},
 		show,
 		hide,
