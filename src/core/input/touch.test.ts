@@ -3,6 +3,8 @@ import type { Form } from '../guardian/mode';
 import {
 	defaultTouchTuning as tuning,
 	formScheme,
+	isQuickSlide,
+	pickSlideRoll,
 	pickTiltAll,
 	screenAttitude,
 	tiltHandover,
@@ -293,5 +295,89 @@ describe('split-screen touch controls (#2054)', () => {
 			expect(out.yaw).toBe(-0.4);
 			expect(out.boost).toBe(true);
 		});
+	});
+});
+
+describe('tilt: sliding the finger rolls the fighter (#2845)', () => {
+	const tilt = { pitch: 0.3, yaw: -0.4 };
+	const fly = (fingers: Finger[], on: { slideRoll?: boolean; fighter?: boolean } = {}) =>
+		touchCommands(
+			{
+				scheme: 'tilt',
+				fingers,
+				radius: R,
+				tilt,
+				throttle: 0.5,
+				fighter: true,
+				slideRoll: true,
+				...on
+			},
+			tuning
+		);
+
+	it('rolls the way it slides, faster the further, and keeps boosting and steering', () => {
+		const some = fly([finger(80, 0)]);
+		const more = fly([finger(110, 0, 'left')]);
+		expect(some.roll).toBeGreaterThan(0);
+		expect(more.roll).toBeGreaterThan(some.roll);
+		expect(fly([finger(400, 0)]).roll).toBe(1);
+		expect(fly([finger(-80, 0)]).roll).toBeCloseTo(-some.roll);
+		expect(some).toMatchObject({ ...tilt, boost: true });
+	});
+
+	it('does nothing for a drifting thumb, or for up and down', () => {
+		expect(fly([finger(40, 0)])).toMatchObject({ roll: 0, boost: true });
+		expect(fly([finger(-40, 300)])).toMatchObject({ roll: 0, boost: true });
+	});
+
+	it('two fingers only brake, wherever they slide', () => {
+		expect(fly([finger(200, 0), finger(200, 0, 'left')])).toMatchObject({
+			roll: 0,
+			boost: false,
+			throttleRate: -1
+		});
+	});
+
+	it('a finger that slid as it landed rolls without boost', () => {
+		expect(fly([{ ...finger(200, 0), quick: true }])).toMatchObject({ roll: 1, boost: false });
+		expect(isQuickSlide(-60, 100, R, tuning)).toBe(true);
+		expect(isQuickSlide(20, 100, R, tuning)).toBe(false);
+		expect(isQuickSlide(60, 1000, R, tuning)).toBe(false);
+	});
+
+	it('never rolls Guardian or Battloid, and off is the tilt of before', () => {
+		expect(fly([finger(200, 0)], { fighter: false }).roll).toBe(0);
+		for (const fingers of [[], [finger(200, 50)], [finger(200, 0), finger(9, 9, 'left')]]) {
+			const off = fly(fingers, { slideRoll: false });
+			expect(off).toEqual({
+				...tilt,
+				roll: 0,
+				boost: fingers.length === 1,
+				throttleRate: fingers.length === 2 ? -1 : 0,
+				ground: { turn: tilt.yaw, strafe: 0 }
+			});
+		}
+	});
+
+	it('leaves drag alone', () => {
+		const drag = (slideRoll: boolean) =>
+			touchCommands(
+				{
+					scheme: 'drag',
+					fingers: [finger(30, -40, 'left'), finger(20, 60)],
+					radius: R,
+					tilt: null,
+					throttle: 0.5,
+					slideRoll
+				},
+				tuning
+			);
+		expect(drag(true)).toEqual(drag(false));
+	});
+
+	it('is off unless the link or the menu says on', () => {
+		expect(pickSlideRoll('')).toBe(false);
+		expect(pickSlideRoll('?slideroll=off')).toBe(false);
+		expect(pickSlideRoll('?slideroll=on')).toBe(true);
 	});
 });
