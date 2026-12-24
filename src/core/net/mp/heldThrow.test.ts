@@ -268,9 +268,14 @@ describe('a car in the air when its thrower goes down (#2870)', () => {
 	/**
 	 * The thrower's page and the server of `ids`' world, a snapshot every
 	 * `every` ticks, `DELAY` ticks late. 20 ticks into the flight those in
-	 * `lost` go down.
+	 * `lost` go down. The seats of those in `still` are held.
 	 */
-	function play(ids: readonly PlayerId[], lost: readonly PlayerId[], every: number) {
+	function play(
+		ids: readonly PlayerId[],
+		lost: readonly PlayerId[],
+		every: number,
+		still: ReadonlySet<PlayerId> = new Set()
+	) {
 		const at = (i: number): Run => {
 			const craft = { ...stood.craft, position: { ...spot, x: spot.x + i * 40 } };
 			return { ...stood, craft, craftBefore: craft };
@@ -301,26 +306,30 @@ describe('a car in the air when its thrower goes down (#2870)', () => {
 				latch(latches[id]!, r);
 				inputs[id] = replayInput(latches[id]!, r);
 			}
-			world = stepWorld(world, inputs, rules).world;
+			world = stepWorld(world, inputs, rules, still).world;
 			if (world.hurled && ++airborne === 20) for (const id of lost) world = down(world, id);
-			if (t % every === 0) words.push({ tick: t, view: viewOf(world, ME, rules) });
+			if (t % every === 0) words.push({ tick: t, view: viewOf(world, ME, rules, { still }) });
 		}
 		return { along, world, z: world.cars!.find((c) => c.id === 0)!.z };
 	}
 
 	describe.each([2, 3])('a snapshot every %i ticks', (every) => {
 		it.each([
-			['a player alone', [ME]],
-			['the last of two', [ME, 'b']]
-		])('%s: put back once where the server has it, and still from then on', (_, ids) => {
-			const { along, world, z } = play(ids, ids, every);
-			expect(world.hurled).toHaveLength(1);
-			const back = along.findIndex((at, i) => i > 0 && at < along[i - 1]! - 1e-6);
-			// The word of it is a few ticks behind, no more.
-			expect(back).toBeGreaterThan(18);
-			expect(back).toBeLessThan(20 + DELAY + 6);
-			for (const at of along.slice(back)) expect(at).toBeCloseTo(z, 6);
-		});
+			['a player alone', [ME], [ME], []],
+			['the last of two', [ME, 'b'], [ME, 'b'], []],
+			['one whose only teammate’s seat is held (#2939)', [ME, 'b'], [ME], ['b']]
+		])(
+			'%s: put back once where the server has it, and still from then on',
+			(_, ids, lost, held) => {
+				const { along, world, z } = play(ids, lost, every, new Set(held));
+				expect(world.hurled).toHaveLength(1);
+				const back = along.findIndex((at, i) => i > 0 && at < along[i - 1]! - 1e-6);
+				// The word of it is a few ticks behind, no more.
+				expect(back).toBeGreaterThan(18);
+				expect(back).toBeLessThan(20 + DELAY + 6);
+				for (const at of along.slice(back)) expect(at).toBeCloseTo(z, 6);
+			}
+		);
 
 		it('guard, a thrower down with another playing on never stops the car', () => {
 			const { along, world, z } = play([ME, 'b'], [ME], every);
