@@ -420,6 +420,7 @@ function footRules(
 					cars: driveCode.drivableCars(drivingStock(sim)),
 					// With `?breakables=off` a parked car is a box nothing takes off the street.
 					condition: street?.condition ?? (() => 'gone'),
+					...(street ? { fuse: street.fuse } : {}),
 					// Streets and sidewalks only: off the lawns, the stairs and the buildings.
 					fence: driveCode.fenceWorld(driveCode.driveFence(sim.layout)),
 					// What it breaks running into it (#1343): bins, signs, crates; not lamps or trees.

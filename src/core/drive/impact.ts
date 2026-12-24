@@ -17,7 +17,7 @@ import type { FootSurroundings } from '../onfoot/exit';
 import type { Box } from '../collision/proxy';
 import { floorBelow } from '../collision/floor';
 import type { Placement } from '../city/dressing';
-import { fireOf } from './fuse';
+import { fireOf, type Fuse } from './fuse';
 import { ramBreaks } from '../city/breakables';
 import {
 	carNow,
@@ -72,7 +72,9 @@ export interface NearCar {
 /**
  * The cars within `reach` m of the driven car (#1343), but it: every moved
  * car where it was left, and every parked one still on the street (not blown
- * to rubble or cleared), as a moved car would hold it (a dented one dead).
+ * to rubble or cleared), as a moved car would hold it: a dented one dead, and
+ * a burning one emptied, on the `fuse` the street lit (#2880), so a ram never
+ * puts it out.
  */
 export function nearCars(
 	cars: readonly ParkedCar[],
@@ -80,7 +82,8 @@ export function nearCars(
 	condition: (id: number) => CarCondition,
 	d: Pick<Drive, 'id' | 'x' | 'y' | 'z'>,
 	reach: number,
-	t: DriveTuning = DRIVE
+	t: DriveTuning = DRIVE,
+	fuse?: (id: number) => Fuse | undefined
 ): NearCar[] {
 	const out: NearCar[] = [];
 	for (const parked of cars) {
@@ -97,6 +100,7 @@ export function nearCars(
 		}
 		const was = condition(parked.id);
 		if (was === 'gone') continue;
+		const burning = was === 'burning' ? fuse?.(parked.id) : undefined;
 		out.push({
 			car: parked,
 			at: {
@@ -105,8 +109,9 @@ export function nearCars(
 				y: parked.y,
 				z: parked.z,
 				heading: parked.heading,
-				health: t.classes[parked.cls].health,
+				health: was === 'burning' ? 0 : t.classes[parked.cls].health,
 				dead: was === 'dented' || was === 'burning',
+				...(burning ? { burning } : {}),
 				// Its door as the city left it (#1333): a shove does not shut it.
 				...(parked.doorOpen ? { doorOpen: true } : {})
 			}

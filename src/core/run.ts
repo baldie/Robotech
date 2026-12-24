@@ -434,6 +434,7 @@ import type {
 	Drive,
 	DriveEvent,
 	DriveTuning,
+	Fuse,
 	MovedCar,
 	ParkedCar,
 	SolidBody,
@@ -721,6 +722,8 @@ export interface RunRules {
 	readonly drive?: {
 		readonly cars: readonly ParkedCar[];
 		readonly condition: (id: number) => CarCondition;
+		/** The fuse a parked car burns on (#2880), which a ram hands to its moved record. Absent: none is known. */
+		readonly fuse?: (id: number) => Fuse | undefined;
 		/**
 		 * Streets and sidewalks only (drive/fence): the lawns, stairs and
 		 * buildings a car is kept off. Absent or null: anything under the kerb
@@ -7565,7 +7568,7 @@ function drive(
 			return { pilot: carried, before: pilot, drive: d, cars: run.cars, event: null };
 		}
 		// The cars it may hit this step (#1343) are no walls to it: they give way (drive/impact).
-		const others = code.nearCars(kit.cars, run.cars, kit.condition, d, NEAR_CARS, tuning);
+		const others = code.nearCars(kit.cars, run.cars, kit.condition, d, NEAR_CARS, tuning, kit.fuse);
 		const open = others.length
 			? code.carsWorld(foot.world, kit.cars, run.cars, [d.id, ...others.map((o) => o.car.id)])
 			: world;
