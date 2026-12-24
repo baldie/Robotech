@@ -60,7 +60,8 @@ export function beaconNow(run: Run, rules: RunRules): BeaconOffer {
  * that press, plants it on the first tick the input record's `held` is true
  * (`fromPress`: the press's share counted once, so 350 ms from the press). A
  * tap (let go early) or the offer gone disarms it; a hold begun anywhere else
- * plants nothing. `plants` is true on the tick the hold fills.
+ * plants nothing. `plants` is true on the tick the hold fills. The beacon is
+ * the world's: in a teammate's hand, the press is theirs and stays (#2935).
  */
 export function beaconHold(
 	run: Run,
@@ -70,7 +71,7 @@ export function beaconHold(
 	tapped: boolean
 ): { run: Run; plants: boolean } {
 	const b = run.beacon;
-	if (!b) return { run, plants: false };
+	if (!b || b.heldBy !== undefined) return { run, plants: false };
 	const armed = signal === 'plant' && !tapped && (pressed || !!b.pressed);
 	const plants = armed && stepHold(fromPress(plantHold()), held, STEP_MS).done;
 	const keep = armed && !plants;
