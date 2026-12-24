@@ -100,6 +100,11 @@ leaves. A different answer needs a different reward, not more training.
 at the game's sprint, and 4, 2 and 4 with a pilot 1.5, 2 and 3 times faster. It
 walks off at once, and usually sees a pilot who does catch up.
 
+**The patient one (#2887).** David asked to try the 8 s row (#2789 D), so the menu
+has **Patient Gen 2** (`?regultlab=patient`): `patientGen2()` takes the shipped
+table and changes only the witnessed-building rows, to search until 8 s and then
+leave. The 8 s is set by hand, not learned.
+
 ## Limits
 
 - The ordinary-loss family almost always reacquires inside 3 s, so rows for

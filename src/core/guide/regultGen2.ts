@@ -80,6 +80,23 @@ export function gen2GivesUp(policy: Gen2Policy, o: Gen2Obs): boolean {
 	return !!row && row[1]! > row[0]!;
 }
 
+/** How long the patient Gen 2 searches a building it watched you enter. Set by hand; an AGE_EDGES_MS edge. */
+export const PATIENT_MS = 8000;
+
+/**
+ * The patient Gen 2 (#2887): the given table, except that a witnessed building
+ * is searched until `PATIENT_MS` and then left. Every other row is untouched.
+ */
+export function patientGen2(base: Gen2Policy): Gen2Policy {
+	const first = gen2Row({ lost: 2, age: 0 });
+	const leaves = gen2Row({ lost: 2, age: ageBucket(PATIENT_MS) });
+	return {
+		schema: base.schema,
+		id: `${base.id}-patient-8s`,
+		rows: base.rows.map((row, k) => (k < first ? row : k < leaves ? [10000, 0] : [0, 10000]))
+	};
+}
+
 /** A table that always makes the same choice: the harness's controls. */
 export function constantGen2(choice: (typeof GEN2_CHOICES)[number]): Gen2Policy {
 	const row = choice === 'search' ? [10000, 0] : [0, 10000];

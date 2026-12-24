@@ -8,6 +8,7 @@ import {
 	ageBucket,
 	gen2GivesUp,
 	giveUpLegal,
+	patientGen2,
 	validGen2,
 	type Gen2Policy,
 	type LostKind
@@ -150,19 +151,20 @@ function lostContact(
 }
 
 /** What drives the one grounded Regult on trial (#2100): the shipped rules, or a learned table. */
-export const GENERATIONS = ['rules', 'gen1', 'gen2'] as const;
+export const GENERATIONS = ['rules', 'gen1', 'gen2', 'patient'] as const;
 export type Generation = (typeof GENERATIONS)[number];
 export const GENERATION_LABEL: Readonly<Record<Generation, string>> = {
 	rules: 'Rules',
 	gen1: 'Gen 1',
-	gen2: 'Gen 2'
+	gen2: 'Gen 2',
+	patient: 'Patient Gen 2'
 };
 
 /** A learned generation with its tables loaded and checked. */
 export interface Trial {
 	readonly generation: Exclude<Generation, 'rules'>;
 	readonly policy: Policy;
-	/** Gen 2's lost-contact table; null for Gen 1. */
+	/** Gen 2's lost-contact table, or its patient version (#2887); null for Gen 1. */
 	readonly gen2: Gen2Policy | null;
 }
 
@@ -184,7 +186,8 @@ const SHIPPED: TableSource = {
 export function pickGeneration(search: string): Generation {
 	if (learnedDrives(search)) return 'rules';
 	const word = new URLSearchParams(search).get('regultlab')?.trim().toLowerCase();
-	return word === 'on' ? 'gen1' : word === 'gen2' ? 'gen2' : 'rules';
+	if (word === 'on') return 'gen1';
+	return word === 'gen2' || word === 'patient' ? word : 'rules';
 }
 
 /** Loads a generation. Null for the rules, and whenever a table is missing or malformed. */
@@ -196,12 +199,12 @@ export async function loadGeneration(
 	try {
 		const [policy, gen2] = await Promise.all([
 			tables.gen1(),
-			generation === 'gen2' ? tables.gen2() : null
+			generation === 'gen1' ? null : tables.gen2()
 		]);
 		if (!Array.isArray(policy) || !validPolicy(policy)) throw new Error('Malformed Gen 1 table');
 		if (generation === 'gen1') return { generation, policy, gen2: null };
 		if (!validGen2(gen2)) throw new Error('Malformed Gen 2 table');
-		return { generation, policy, gen2 };
+		return { generation, policy, gen2: generation === 'patient' ? patientGen2(gen2) : gen2 };
 	} catch (error) {
 		console.warn('Could not load learned Regult AI. Using the regular rules.', error);
 		return null;
