@@ -147,7 +147,8 @@ const isMovedCars = (x: unknown) =>
 				(isRecord(c['tilt']) &&
 					isNumbers(
 						['pitch', 'roll', 'lift'].map((k) => (c['tilt'] as Record<string, unknown>)[k])
-					)))
+					) &&
+					(c['tilt']['mid'] === undefined || isNumbers([c['tilt']['mid']]))))
 	);
 const isCarId = (x: unknown) => Number.isSafeInteger(x) && (x as number) >= 0;
 

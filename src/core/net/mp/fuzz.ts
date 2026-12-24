@@ -102,6 +102,8 @@ function sharedCar(random: Random): CarUp {
 		y: between(random, 0, 20),
 		z: between(random, -3000, 3000),
 		heading: between(random, -Math.PI, Math.PI),
+		// Thrown (#2992), now and then.
+		...(chance(random, 0.3) && { mid: between(random, 0.5, 2) }),
 		rev: int(random, 1000)
 	};
 }
@@ -230,9 +232,10 @@ function places(root: { value: unknown }): Node[] {
 /** Names no message has, among them the object prototype's own. */
 const FOREIGN_KEYS = ['zz', 'constructor', 'toString', '__proto__', 'valueOf', 'hasOwnProperty'];
 
-/** Fields a message or a pose may go without: a hello's city seed (#1753), the cars (#2489), a pose's parked craft and car. */
+/** Fields a message or a pose may go without: a hello's city seed (#1753), the cars (#2489), a pose's parked craft and car, a car's roll height (#2992). */
+const OPTIONAL = ['cars', 'parked', 'car', 'mid'];
 const optional = (o: Record<string, unknown>): readonly string[] =>
-	o['kind'] === 'hello' ? ['seed'] : 'body' in o ? ['parked', 'car'] : 'kind' in o ? ['cars'] : [];
+	o['kind'] === 'hello' ? ['seed'] : OPTIONAL;
 
 /** Gives `o` an own property `key`, `__proto__` included (plain assignment would set the prototype). */
 const define = (o: object, key: string, value: unknown) =>
