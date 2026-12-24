@@ -162,13 +162,11 @@ function play(run: Run, r: RunRules, seconds: number, stop?: (p: Played) => bool
 const foe = (run: Run, id: number): Lead | null => allFoes(run).find((f) => f?.id === id) ?? null;
 
 describe('Zentraedi crossfire (#2742)', () => {
-	it('is off until its Experimental switch is on', () => {
-		expect(pickCrossfire('')).toBeNull();
-		expect(pickCrossfire('?crossfire=off')).toBeNull();
+	it('is on for everyone, `?crossfire=off` the kill switch, and off the Experimental menu (#2846)', () => {
+		expect(pickCrossfire('')).toBe(CROSSFIRE);
 		expect(pickCrossfire('?crossfire=on')).toBe(CROSSFIRE);
-		const entry = EXPERIMENTS.find((e) => e.param === 'crossfire');
-		expect(entry?.label).toBe('Zentraedi crossfire');
-		expect(entry?.options.map((o) => o.value)).toEqual([null, 'on']);
+		expect(pickCrossfire('?crossfire=off')).toBeNull();
+		expect(EXPERIMENTS.some((e) => e.param === 'crossfire')).toBe(false);
 	});
 
 	it('bites half as hard as the gun pod', () => {
