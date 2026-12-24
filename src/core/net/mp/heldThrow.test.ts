@@ -167,6 +167,13 @@ describe('a car in the air under its thrower’s punch-in cut (#2870)', () => {
 		expect(h.pages[0]!.client.drift!.cuts).toBe(0);
 	});
 
+	it.each(PIPES)('alone, on %s, it spirals on the page as in the room (#2886)', (_, pipe) => {
+		const { seen } = play(pipe, 1);
+		const turned = (at: typeof seen.page) => Math.max(...[...at.values()].map((c) => c.roll));
+		expect(turned(seen.room)).toBeGreaterThan(2 * Math.PI);
+		expect(turned(seen.page)).toBeCloseTo(turned(seen.room), 6);
+	});
+
 	it.each(PIPES)('alone, on %s, a press that skips the cut lets it fly on at once', (_, pipe) => {
 		const { seen } = play(pipe, 1, REACH + 30);
 		expect(seen.held).toBeGreaterThan(20);

@@ -191,6 +191,13 @@ that makes a scene feel real or feel like toys, and all three of these are
   names; not checked against the book. [unverified] Neither source says which
   modes fire the underwing missiles; on screen the swarm comes from the
   fighter.
+- **The wings' sweep (#2978).** A Macross fan site's specifications for the
+  VF-1 give the span as "12.12 / 14.78 meters (20 / 42 degrees of Wing Sweep)".
+  Source: <https://valkyrie.sourceforge.net/HTML/vehicledata.htm>. [unverified:
+  one fan source, Macross material, not checked against a Robotech source]
+  **In this game** the wings go 26 degrees further back than the model's own
+  pose, and only on boost, in Fighter, in the city: both are invented for play
+  (`src/render/wingSweep.ts`).
 - **The "Itano Circus".** The show's missile swarms, many missiles on
   curling, crossing smoke trails, are animator Ichirō Itano's way of drawing
   aerial combat, which became famous through the dogfights of The Super

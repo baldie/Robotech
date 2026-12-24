@@ -187,6 +187,7 @@ import {
 import {
 	burdened,
 	hurl,
+	hurledCar,
 	hurledDown,
 	liftCar,
 	setDownAt,
@@ -6080,6 +6081,15 @@ function foeStruck(run: Run, at: Vec3, grapple: GrappleTuning, tuning: CarryTuni
 	return struckBy(at, foes, grapple, tuning);
 }
 
+/** The car `h` threw: spiralling along its flight (#2886), or level where it came `down`. */
+function carInAir(car: MovedCar, h: Hurled, down: Vec3 | null, rules: RunRules): MovedCar {
+	const { heading } = car;
+	const { grapple, carry } = rules.guardian?.tuning ?? {};
+	if (down || !grapple || !carry) return stoodAt(car, { ...(down ?? car), heading });
+	const height = rules.drive?.cars[car.id]?.h ?? 0;
+	return stoodAt(car, hurledCar(h, heading, height, grapple, carry));
+}
+
 /** Where `h`, stopped at `at` by a foe, comes down (#2356): on the street under it. */
 function downAtFoe(
 	h: Hurled,
@@ -6113,19 +6123,16 @@ export function hurledOn(
 	let { cars } = run;
 	const hurled = run.hurled.map((h) => {
 		if ((h.by ?? SOLO) !== by || (these && !these.has(h.car))) return h;
-		let at: Vec3 | null = null;
-		for (let i = 0; i < steps; i++) {
+		let down: Vec3 | null = null;
+		for (let i = 0; i < steps && !down; i++) {
 			const s = stepHurled(h, STEP_MS, grapple, tuning);
-			at = s.position;
 			// Held at the step before: the next one finds it down in the same place.
-			if (!s.hurled) break;
-			if (foeStruck(run, at, grapple, tuning)) {
-				at = downAtFoe(h, at, grapple, tuning, rules);
-				break;
-			}
-			h = s.hurled;
+			if (!s.hurled) down = s.position;
+			else if (foeStruck(run, s.position, grapple, tuning))
+				down = downAtFoe(h, s.position, grapple, tuning, rules);
+			else h = s.hurled;
 		}
-		if (at) cars = withCar(cars, h.car, (c) => ({ ...c, ...at }));
+		cars = withCar(cars, h.car, (c) => carInAir(c, h, down, rules));
 		return h;
 	});
 	return { ...run, hurled, ...(cars ? { cars } : {}) };
@@ -6193,7 +6200,7 @@ function carriedCars(step: RunStep, rules: RunRules): RunStep {
 		run = {
 			...run,
 			cars: withCar(run.cars, h.car, (c) => {
-				if (!down) return { ...c, x: at.x, y: at.y, z: at.z };
+				if (!down) return carInAir(c, s.hurled!, null, rules);
 				const moved = stoodAt(c, { x: at.x, y: at.y, z: at.z, heading: c.heading });
 				// Down as a wreck: emptied, so it burns and blows (drive/fuse); burning already, it blows now.
 				return {

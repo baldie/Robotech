@@ -15,7 +15,7 @@ import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Node } from '@babylonjs/core/node';
 import type { Gait } from '../core/guardian/guardian';
 import { ARMS_AT_EASE } from './armRest';
-import { HEAD_PART, legOf } from './craftPose';
+import { HEAD_PART, legOf, WING_PART } from './craftPose';
 import { AHEAD, easeHead, headTurnTo, type HeadLook, type HeadTurn } from './headLook';
 
 import {
@@ -41,6 +41,8 @@ export interface ArmReach {
 	readonly gun?: number;
 	/** The torso's turn over the hips (#2843), radians, + to the right: a throw's windup and drive. Absent: none. */
 	readonly twist?: number;
+	/** The body's bend forward at the waist (#2886), radians: the throw's drive and follow-through. Absent: none. */
+	readonly bend?: number;
 }
 
 export interface TransformView {
@@ -71,6 +73,12 @@ export interface TransformView {
 	 * the Battloid pose, or with no point, it eases back to the clip's own.
 	 */
 	look(at: HeadLook, stand: number): void;
+	/**
+	 * Swings the wings back `angle` radians about their hinges (#2978), on top of
+	 * the last `pose`: call it after that. It moves nothing else, so a Fighter
+	 * needs no `pose` for it (the clip also holds the main gear's doors).
+	 */
+	sweep(angle: number): void;
 	/** The head's turn as last looked (#2603): for a headless check. */
 	head(): HeadTurn;
 	/** Where the left fist is in the world, this pose (#701): for a headless check. */
@@ -372,6 +380,16 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 	const headParts = tracks.filter((t) => HEAD_PART.test(t.node.name));
 	const neck = headParts.find((t) => NECK.test(t.node.name))?.node;
 	let headTurn: HeadTurn = AHEAD;
+	// The wings (#2978), each turned about its own pivot from where the clip has it.
+	const wings = tracks
+		.filter((t) => WING_PART.test(t.node.name))
+		.map(({ node, rotation }) => ({
+			node,
+			side: /Wing\.L\./.test(node.name) ? 1 : -1,
+			clip: (rotation?.evaluate(0) ?? node.rotationQuaternion!).clone()
+		}));
+	const wingTurn = new Quaternion();
+	let swept = 0;
 	const headQ = new Quaternion();
 	const headPitch = new Quaternion();
 	const neckAt = new Vector3();
@@ -389,12 +407,21 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 	const torso = tracks.filter((t) => t.leg === null && !PELVIS.test(t.node.name));
 	const twistQ = new Quaternion();
 	const twistAt = new Vector3();
-	/** Turns `node` by `twistQ` about the craft's upright middle line. */
+	/** Turns `node` by `twistQ` about `twistAt`. */
 	const twistPart = (node: TransformNode, turn: boolean) => {
 		node.position.subtractToRef(twistAt, offset);
 		offset.rotateByQuaternionToRef(twistQ, offset);
 		twistAt.addToRef(offset, node.position);
 		if (turn) twistQ.multiplyToRef(node.rotationQuaternion!, node.rotationQuaternion!);
+	};
+	/** The torso by `twistQ` about `twistAt`: the head is carried along, not turned. */
+	const moveTorso = () => {
+		const was = neck?.position.clone();
+		for (const { node } of torso) if (!HEAD_PART.test(node.name)) twistPart(node, true);
+		if (!neck || !was) return;
+		twistPart(neck, false);
+		const moved = neck.position.subtract(was);
+		for (const { node } of headParts) if (node !== neck) node.position.addInPlace(moved);
 	};
 	/** The torso turned `angle` over the hips (#2843), + to the right. The head goes with it but keeps facing ahead. */
 	const twistTorso = (angle: number) => {
@@ -404,12 +431,13 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 		const { position: p, scaling: k } = parent;
 		twistAt.copyFromFloats(-p.x / k.x, 0, -p.z / k.z);
 		Quaternion.RotationAxisToRef(Vector3.Up(), -angle, twistQ);
-		const was = neck?.position.clone();
-		for (const { node } of torso) if (!HEAD_PART.test(node.name)) twistPart(node, true);
-		if (!neck || !was) return;
-		twistPart(neck, false);
-		const moved = neck.position.subtract(was);
-		for (const { node } of headParts) if (node !== neck) node.position.addInPlace(moved);
+		moveTorso();
+	};
+	/** The torso bent `angle` forward at the hip joints (#2886), over legs that stay put. The head goes with it, level. */
+	const bendTorso = (angle: number) => {
+		Vector3.CenterToRef(centre.R, centre.L, twistAt);
+		Quaternion.RotationAxisToRef(Vector3.Right(), -angle, twistQ);
+		moveTorso();
 	};
 	let fistAt: Vector3 | null = null;
 	/** The fist's point: past the wrist along the forearm, FIST of the model's units. */
@@ -550,6 +578,19 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 				headQ.multiplyToRef(node.rotationQuaternion!, node.rotationQuaternion!);
 			}
 		},
+		sweep(angle) {
+			if (angle === 0 && swept === 0) return;
+			swept = angle;
+			for (const { node, side, clip } of wings) {
+				if (angle === 0) {
+					node.rotationQuaternion!.copyFrom(clip);
+					continue;
+				}
+				// The glTF's frame: the nose is -z, so back is +z, on either side.
+				Quaternion.RotationAxisToRef(Vector3.Up(), side * angle, wingTurn);
+				wingTurn.multiplyToRef(clip, node.rotationQuaternion!);
+			}
+		},
 		pose(progress, gait, stand = 0, park = 0, crouch = 0, reach = null, rest = 0) {
 			fistAt = null;
 			const seconds = clipSeconds(battloid, progress, stand);
@@ -604,8 +645,10 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 			}
 			// A throw's turn (#2843), before the arm goes out from the shoulder it turned.
 			if (reach?.twist && stand >= 1) twistTorso(reach.twist);
+			if (reach?.bend && stand >= 1) bendTorso(reach.bend);
 			// Reaching in (#701): only stood up in the Battloid pose.
 			if (reach && reach.amount > 0 && stand >= 1) reachOut(reach);
+			for (const { node, clip } of wings) clip.copyFrom(node.rotationQuaternion!);
 		}
 	};
 }
