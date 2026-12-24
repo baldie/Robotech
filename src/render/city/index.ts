@@ -29,6 +29,7 @@ import { localeOf } from '../../core/world/locale';
 import { NO_HOLDS, tramState } from '../../core/city/trams';
 import { doorCutBox } from '../../core/city/doorCut';
 import { swapWhenReady } from '../readySwap';
+import { warmShader } from '../warmShader';
 import { createSeeMask, SEE_CELL, SEE_INWARD, type SeeMask } from '../../core/city/seeMask';
 import type { ShipHit } from '../../core/city/shipHits';
 import { WORLD_GROUP } from '../groups';
@@ -337,6 +338,9 @@ function seePlan(scene: Scene, layout: CityLayout): SeePlan {
 export const hasGeometry = (geo: Geo): boolean =>
 	geo.positions.length > 0 && geo.indices.length > 0;
 
+/** The buffers `toMesh` gives a mesh: what the city's shader is compiled for. */
+const CITY_KINDS = ['position', 'normal', 'uv', 'uv2', 'color', 'face'] as const;
+
 export function toMesh(
 	geo: Geo,
 	name: string,
@@ -449,14 +453,16 @@ export function createCity(
 		casting([mesh]);
 		if (withRuins) editors.set(i, new IndexEditor(mesh, tile.indices));
 	});
-	// The door cut (#222): made the first time the pilot comes to a door.
-	let holed: ShaderMaterial | null = null;
+	// The door cut (#222): made with the city and compiled behind the card, not at the
+	// first door, where a browser that links as it is asked stood still for it (#3026).
+	const holed = cityMaterial(scene, 'City, a door open', look, { hole: true, shaded: true, see });
+	warmShader(scene, holed, { kinds: CITY_KINDS });
 	let cut = false;
 	const holeData: number[] = new Array<number>(DOOR_CUTS * 4).fill(0);
 	const axesData: number[] = new Array<number>(DOOR_CUTS * 4).fill(0);
 	const hold = toMesh(geometry.hold, 'City hold', scene);
 	hold.material = material;
-	// The ways in cut through its wall (#1398): made the first time there is one.
+	// The ways in cut through its wall (#1398): only a city entered through them asks for any.
 	let holdCut: ShaderMaterial | null = null;
 	// Whether the hold should wear it: put on once compiled (#2458, render/readySwap).
 	let holdCutWanted = false;
@@ -532,7 +538,7 @@ export function createCity(
 		if (!camera) return;
 		eye.copyFrom(camera.globalPosition);
 		material.setVector3('eye', eye);
-		holed?.setVector3('eye', eye);
+		holed.setVector3('eye', eye);
 		holdCut?.setVector3('eye', eye);
 		paint.setVector3('eye', eye);
 		signMaterial?.setVector3('eye', eye);
@@ -540,7 +546,7 @@ export function createCity(
 		// Metres a pixel spans per metre of distance, for the plated walls (shader.ts).
 		const pixel = (2 * Math.tan(camera.fov / 2)) / Math.max(scene.getEngine().getRenderHeight(), 1);
 		material.setFloat('pixel', pixel);
-		holed?.setFloat('pixel', pixel);
+		holed.setFloat('pixel', pixel);
 		holdCut?.setFloat('pixel', pixel);
 		if (holdCutWanted && holdCut) swapWhenReady([hold], holdCut);
 		drawn = true;
@@ -555,11 +561,8 @@ export function createCity(
 		},
 		doors,
 		breaches(cuts) {
-			if (!cuts.length) {
-				holdCutWanted = false;
-				hold.material = material;
-				return;
-			}
+			// Made at the first call, which is the load's, even with nothing to cut yet: a
+			// raid's first hole then finds its shader compiled (#3026).
 			if (!holdCut) {
 				holdCut = cityMaterial(scene, 'City hold, its breaches cut', look, {
 					hole: true,
@@ -568,6 +571,12 @@ export function createCity(
 					see
 				});
 				holdCut.setVector4('shipHit', shipHitNow);
+				warmShader(scene, holdCut, { kinds: CITY_KINDS });
+			}
+			if (!cuts.length) {
+				holdCutWanted = false;
+				hold.material = material;
+				return;
 			}
 			const centres = new Array<number>(BREACH_CUTS * 4).fill(0);
 			const axes = new Array<number>(BREACH_CUTS * 4).fill(0);
@@ -594,7 +603,7 @@ export function createCity(
 		shipHit(hit) {
 			shipHitNow.set(hit?.x ?? 0, hit?.z ?? 0, hit?.s ?? 0, hit?.seed ?? 0);
 			material.setVector4('shipHit', shipHitNow);
-			holed?.setVector4('shipHit', shipHitNow);
+			holed.setVector4('shipHit', shipHitNow);
 			holdCut?.setVector4('shipHit', shipHitNow);
 		},
 		tramAt(at, holds) {
@@ -615,7 +624,6 @@ export function createCity(
 
 	function doors(list: readonly DoorCut[]) {
 		if (list.length) {
-			holed ??= cityMaterial(scene, 'City, a door open', look, { hole: true, shaded: true, see });
 			holeData.fill(0);
 			axesData.fill(0);
 			list.slice(0, DOOR_CUTS).forEach((door, i) => {
@@ -629,10 +637,10 @@ export function createCity(
 		}
 		const want = list.length > 0;
 		if (want === cut) return;
-		// The cut's shader compiles the first time a door opens (#2458): till it is
-		// done the tiles keep the city's, as Babylon draws none of them meanwhile.
+		// The cut's shader is compiled at the load (#3026). Were it not (no card, a kill
+		// switch), the tiles keep the city's till it is: Babylon draws none meanwhile (#2458).
 		// The foot stage calls this every frame, so the swap lands once it is.
-		if (!swapWhenReady(tiles, want ? holed! : material)) return;
+		if (!swapWhenReady(tiles, want ? holed : material)) return;
 		cut = want;
 	}
 }

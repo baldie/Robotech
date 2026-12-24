@@ -41,6 +41,7 @@ import { untouched, type Hangar } from '../spare/spare';
 import { fingerprint } from '../world/fingerprint';
 import { comeBack, dueBack, waitsBelow } from './comeBack';
 import { stepEvents, type WorldEvent } from './events';
+import { atRest, heldAt, heldRules } from './held';
 import { SOLO, type PlayerId } from './id';
 
 export { SOLO, type PlayerId };
@@ -554,12 +555,16 @@ export function stillTill(
  * `still` are in the world and do not step (#2434): a held seat's player, and
  * one whose page has yet to send a record. They stop nobody else, and a foe in
  * a held player's grip is let go: nothing would ever end it (#2466).
+ *
+ * `waiting` do step, hands off, and their body stays where it is (#3011,
+ * ./held): players who can be held (`holdable`) and sent nothing for this tick.
  */
 export function stepWorld(
 	world: World,
 	inputs: Readonly<Record<PlayerId, RunInput>>,
 	rules: RunRules,
-	still: ReadonlySet<PlayerId> = NOBODY
+	still: ReadonlySet<PlayerId> = NOBODY,
+	waiting: ReadonlySet<PlayerId> = NOBODY
 ): WorldStep {
 	for (const id of still)
 		if (world.players[id] && machineOf(world, id).mode?.grip)
@@ -569,14 +574,18 @@ export function stepWorld(
 	const events: WorldEvent[] = [];
 	const [first, ...rest] = turnsOf(world).filter((id) => !still.has(id));
 	if (first === undefined) return { world, steps, events };
-	const led = stepSeat(world, first, inputs[first] ?? HANDS_OFF, rules);
+	const led = waiting.has(first)
+		? stepWaiting(world, first, rules)
+		: stepSeat(world, first, inputs[first] ?? HANDS_OFF, rules);
 	steps[first] = led.step;
 	events.push(...led.events);
 	let next = led.world;
 	for (const id of rest) {
 		// The tick has gone by for the world, not yet for them: their clock and trains start it.
 		const was = at(seatOf(next, id), clock, tramHolds);
-		const step = stepPlayer(was, inputs[id] ?? HANDS_OFF, rules, next.tramHolds);
+		const step = waiting.has(id)
+			? waited(was, stepPlayer(atRest(was), HANDS_OFF, heldRules(rules), next.tramHolds))
+			: stepPlayer(was, inputs[id] ?? HANDS_OFF, rules, next.tramHolds);
 		steps[id] = step;
 		const after = withSeat(next, id, at(step.run, next.clock, next.tramHolds));
 		// What the mission did this tick is told each of them too (the doors shutting behind them).
@@ -585,6 +594,42 @@ export function stepWorld(
 		next = handsAfter(next, after, id, rules);
 	}
 	return { world: broughtBack(allReady(next, rules, still), rules, still), steps, events };
+}
+
+/** `step` of a player who waits, their body as it `was`. */
+const waited = (was: Run, step: RunStep): RunStep => ({ ...step, run: heldAt(was, step.run) });
+
+/** `stepSeat` for a player who waits (#3011): the world moves on, their body does not. */
+function stepWaiting(world: World, id: PlayerId, rules: RunRules): ReturnType<typeof stepSeat> {
+	const was = seatOf(world, id);
+	const step = waited(was, stepRun(atRest(was), HANDS_OFF, heldRules(rules)));
+	return {
+		world: handsAfter(world, withSeat(world, id, step.run), id, rules),
+		step,
+		events: stepEvents(id, was, step, rules)
+	};
+}
+
+/**
+ * `id`'s own part of one more step, between two ticks of the world (#3011): a
+ * record that came late, for a tick they waited through. The world and its
+ * clock stay where they are.
+ */
+export function stepLate(
+	world: World,
+	id: PlayerId,
+	input: RunInput,
+	rules: RunRules
+): { readonly world: World; readonly events: readonly WorldEvent[] } {
+	const { clock, tramHolds } = world;
+	const was = seatOf(world, id);
+	const step = stepPlayer(was, input, rules, tramHolds);
+	const others = { ...(was.others ?? { onFoot: [], racks: [] }), worldMoved: { holds: tramHolds } };
+	const after = withSeat(world, id, at(step.run, clock, tramHolds));
+	return {
+		world: handsAfter(world, after, id, rules),
+		events: stepEvents(id, { ...was, others }, step, rules)
+	};
 }
 
 /**

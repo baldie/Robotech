@@ -13,6 +13,11 @@
  * Asking `isReady` starts the compile; until it is done the meshes keep the
  * material they had, so the swap lands a few frames late instead of blank.
  * The caller asks again each frame till it lands.
+ *
+ * This keeps the old look up; it does not make the compile free. A browser with no
+ * background link (Firefox) finishes it inside the first ask, stopping the page for
+ * as long as it takes: 3.4 s at the first open door (#3026). So a material swapped
+ * on in play is also stood in the scene at the load (render/warmShader).
  */
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 

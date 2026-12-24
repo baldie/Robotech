@@ -4,10 +4,14 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Scene } from '@babylonjs/core/scene';
+import { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
+import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
+import { Vector3 } from '@babylonjs/core/Maths/math';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FOE_LOOKS } from '../core/foes/pods';
 import { PROP_BANDS } from './city/kitView';
-import { CEL_BANDS, celVertex, inkFoeMeshes } from './foeCel';
+import { CEL_BANDS, celVertex, foeCelMaterial, inkFoeMeshes, warmFoePaints } from './foeCel';
+import { precompile } from './precompile';
 import { loadPodModel } from './foeModels';
 import { rigPod } from './podRig';
 
@@ -107,4 +111,43 @@ describe('foe cel bands (#1323)', () => {
 			}
 		});
 	}
+});
+
+describe('the first of a foe compiles nothing in play (#3026)', () => {
+	const compiled = () =>
+		Object.keys(
+			(engine as unknown as { _compiledEffects: Record<string, unknown> })._compiledEffects
+		);
+	/** The programs the first `id` takes, its model come in and rigged, in `paint`. */
+	async function firstOf(id: 'regult' | 'miriya', paint: 'plain' | 'ace', warm: boolean) {
+		new FreeCamera('eye', new Vector3(0, 2, 0), scene);
+		vi.spyOn(BaseTexture.prototype, 'isReady').mockReturnValue(true);
+		if (warm) warmFoePaints(scene);
+		// The card's readiness pass (render/biomeReady).
+		precompile(scene);
+		await scene.whenReadyAsync();
+		scene.render();
+		const before = new Set(compiled());
+		const look = FOE_LOOKS[id];
+		if (look.source.kind !== 'kit') throw new Error(`${id} is not a kit's`);
+		const node = new TransformNode(id, scene);
+		const meshes = await loadPodModel(scene, look.source.item, node, look.source.kit);
+		rigPod(scene, node, meshes, look.rig!);
+		for (const mesh of meshes.filter((m) => m.getTotalVertices() > 0)) {
+			mesh.material = foeCelMaterial(scene, null, undefined, paint);
+			mesh.isReady(true);
+		}
+		vi.restoreAllMocks();
+		return compiled().filter((k) => !before.has(k)).length;
+	}
+
+	it('the ace, in its blue', async () => {
+		expect(await firstOf('miriya', 'ace', true)).toBe(0);
+	});
+	it('a pod, in the plain paint', async () => {
+		expect(await firstOf('regult', 'plain', true)).toBe(0);
+	});
+	it('each compiled one before, on its first frame', async () => {
+		expect(await firstOf('miriya', 'ace', false)).toBe(1);
+	});
 });

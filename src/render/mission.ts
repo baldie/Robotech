@@ -32,7 +32,7 @@ import {
 	type PodTuning
 } from '../core/foes/pods';
 import { loadPodModel } from './foeModels';
-import { foeCelMaterial } from './foeCel';
+import { foeCelMaterial, warmFoePaints } from './foeCel';
 import { shadeFoes } from './foeShade';
 import { rigCopy, rigPod, type PodRigView } from './podRig';
 import { rigRau, rigRauCopy, type RauRigView } from './rauRig';
@@ -44,6 +44,8 @@ import { swapWhenReady } from './readySwap';
 
 /** What the beat sequencer puts in the world: the intruder and the breach. */
 export interface MissionView {
+	/** The city's foes' shaders, to compile behind its card (#3026): called once the city is made. */
+	warmFoes(): void;
 	/** Pose the intruder between two sim steps. */
 	update(previous: MissionState, current: MissionState, alpha: number): void;
 	/** Where the HUD marker should point, projected with the last rendered camera. */
@@ -436,8 +438,8 @@ export function createMissionView(
 		const blue = foeCelMaterial(scene, null, undefined, 'ace');
 		const want = ace ? blue : plain;
 		// Only the map-less cel meshes swap; a textured foe's own colour map (the Torrak's) is left alone.
-		// The ace's shader is first made here, mid-fight: each mesh takes it once compiled (#2458),
-		// keeping the plain paint meanwhile rather than going blank. Called every frame, so it lands.
+		// The ace's shader is compiled with the city (`warmFoes`, #3026). Were it not, each mesh takes
+		// it once compiled (#2458), keeping the plain paint meanwhile. Called every frame, so it lands.
 		for (const mesh of meshes)
 			if ((mesh.material === plain || mesh.material === blue) && mesh.material !== want)
 				swapWhenReady([mesh], want);
@@ -588,6 +590,7 @@ export function createMissionView(
 	return {
 		onGlint: (listener) => void glintListeners.push(listener),
 		loaded,
+		warmFoes: () => warmFoePaints(scene),
 		masked: breachView.masked,
 		breachReady: breachView.ready,
 		doors: (closed) => breachView.doors(closed),

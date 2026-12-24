@@ -1076,6 +1076,11 @@ let joinedCity: CityBiome | null = null;
 /** The city the page is in now (#2265, render/pageCity): every frame's city work reads it; null in space. */
 const cityHere = (): CityBiome | null =>
 	pageCity({ boot: city, arrival: arrivalCity?.city ?? null, joined: joinedCity });
+/** A city just made: its foes' shaders compile with it (#3026). Nothing hunts the Earth town (#2889). */
+const warmCityFoes = () => {
+	if (biome !== 'earth') game.mission.warmFoes();
+};
+if (city) warmCityFoes();
 // Every shader not yet compiled starts compiling under the load screen (#795).
 if (pickPrecompile(search)) precompile(game.scene);
 loading.remove();
@@ -1303,6 +1308,7 @@ function awaitBiome(inCity: boolean, join: JoinWait | null = null): Promise<void
 	const wait = ++biomeWait;
 	biomeIn = false;
 	delete document.body.dataset['biomeReady'];
+	if (inCity) warmCityFoes();
 	return biomeReady(game.scene, {
 		city: inCity,
 		precompile: pickPrecompile(search),
