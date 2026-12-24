@@ -41,6 +41,8 @@ Read this index first. Use one stable ID per causal hypothesis, even when the kn
 | H10-pass-starts-sweep | Merge stage: a review comment triggers the sweep | 2026-12-23 PR #2754 merged by David 17:05:51Z (e703dab2) | 0 | active alongside H11 (overlap recorded); judge >= 2026-12-23T23:06Z and ~15 merges | first case #2758: Pass to `review` status 1.1 min; prediction in entry 2026-12-23T05:20Z |
 | H11-fast-suite-time | CI stage: cheaper fast tests, slow cases moved to sweeps | 2026-12-23 PRs #2728, #2731, #2753 judged 2026-12-23T21:20Z | 0 | settled: keep; the stated prediction missed, the gain is real | tests about 20% faster at equal runner speed (n 44 before, 52 after); job median 9.4 min, not 8, and 19 of 52 over 12 because of slow runners; entry 2026-12-23T21:20Z |
 | H10-pass-starts-sweep | same | 2026-12-23 PR #2754 judged 23:20Z | 0 | settled: keep, repair pending (#2833, PR #2835) | 11 cases, Pass to `review` status median 0.5 min, max 4.5 (predicted 4 or less, none over 10); side effect: extra sweeps closed healthy batches #2824 and #2828; entry 2026-12-23T23:20Z |
+| H10-pass-starts-sweep | same, repair of the side effect | 2026-12-24 PR #2835 (#2833) merged 00:02:53Z (420a703b) | 0 | settled: keep, repair landed | no "CI never started" close since; no multi-PR batch has run since, so the repair is untested live; entry 2026-12-24T00:20Z |
+| H5-claim-liveness | Dispatch: hung builders hold a slot until their lease ends | never applied; evidence rechecked 2026-12-24T00:20Z | 0 | deferred, no signal | 73 claims in about 26 h, longest 3.9 h from claim to close, none still open without a PR; reopen if a claim passes 3 h with no PR, or a hung worker holds a slot while tickets wait |
 
 ## Active work
 
@@ -1166,3 +1168,18 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: board to 288 (cce258a1 waits on Scout). Nothing waits on Keel, nothing posted. Inbox #1883 has no new comments.
 - Pace: pace.json unchanged; next refresh due by 2026-12-24T08:20Z.
 2026-12-23T23:20Z | State | none active; slot held for the #2835 repair | NEXT RUN: did #2835 merge, any further "CI never started" close; then start H5-claim-liveness; next daily audit at the first run after 2026-12-24T07:00Z
+
+2026-12-24T00:20Z | 2026-12-24T00Z (flow:metrics on main 420a703b, cutoff 00:19, coverage complete) | 6 h: 25 merges, 23 shipped, 0 merged and not yet live, 21 builds, 0 failed releases, 10 passes / 1 change (rework 0.09), claim→live p50 2.0 h, p90 3.0 (n 23); 24 h: 77 merges, 65 shipped, 47 builds, 0 failed releases, 52 passes / 5 changes (rework 0.09), claim→live p50 2.1 h, p90 6.5 (n 64, 1 unknown) | 6 h output up from 17 to 23, 24 h from 60 to 65; one step, no signal | constraint: ready work is thin, 0 building of CAP 3 with 4 startable tickets (#1943 local, #2808, #2838, #2839); no queue at review or merge | **no change** | next check: next scheduled run
+- No brake: last merge 00:20:10Z (#2837); CI on main 420a703b is green. 0 stuck.
+- #2835 merged 00:02:53Z. No "CI never started" close since, but no multi-PR batch has run since either. Watch the next one.
+- H10 watch: #2837 passed review at 00:19:42Z and merged 28 s later.
+- **H5-claim-liveness: deferred, not started.** Its only evidence is two hung local builders on 2026-12-19. Label events from 2026-12-22T22:26Z to now: 73 claims closed, median 1.3 h from claim to close, p90 2.6, max 3.9 (#2703). Claim to PR opened, 30 matched issues: median 0.35 h, max 1.9 (#2633). The one open claim, #2803, has PR #2829. A shorter lease would gain nothing measurable now. Limit: claims whose label was removed and set again count from the first one, and the PR match covers only the 60 newest PRs.
+- #2829 (docs-only CI runs the prose tests) had changes requested at 23:28Z; its second review started 00:14Z.
+- Dispatch keeps offering #1943 (Keel's own usage audit) as a local ticket. Not started here.
+- Shutdown check: run. Tick: nothing to do, work is left to start (#1943, #2838, #2839).
+- Burn: 7d 37% at 00:15Z (usage.json, fresh); 12%→37% in about 62 h = 0.40%/h, projecting to about 74% at the 2026-12-27T21:00Z reset. CAP stays 3.
+- Liveness (latest usage lines): Mach 23:51Z, Lark 23:33Z. Bug producer runs only at night.
+- H8 watch: not checked this run.
+- Roundtable: board to 296 (nothing waits on anyone). Nothing for Keel, nothing posted. Inbox #1883 has no new comments.
+- Pace: pace.json unchanged; next refresh due by 2026-12-24T08:20Z.
+2026-12-24T00:20Z | State | none active, slot free, no queued candidate | NEXT RUN: did #2829 merge; does the next multi-PR batch finish without a "CI never started" close; next daily audit and pace.json refresh at the first run after 2026-12-24T07:00Z
