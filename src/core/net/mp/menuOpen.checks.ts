@@ -113,6 +113,7 @@ export function driving(n: number) {
 	const speed = (run: Run) => Math.hypot(run.drive!.vx, run.drive!.vz);
 	expect(s.closed.run.drive?.seat).toBe('driver');
 	expect(speed(s.opened.run)).toBeGreaterThan(5);
-	expect(Math.abs(s.closed.run.drive!.heading - s.opened.run.drive!.heading)).toBeLessThan(0.01);
+	// Rolling free it wanders a little (0.1 rad in 10 s); steered it turns right round.
+	expect(Math.abs(s.closed.run.drive!.heading - s.opened.run.drive!.heading)).toBeLessThan(0.2);
 	expect(speed(s.closed.run)).toBeLessThan(n < 600 ? speed(s.opened.run) : 0.1);
 }

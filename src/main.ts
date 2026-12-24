@@ -4037,10 +4037,9 @@ const menu = createSettingsMenu({
 	},
 	onClose() {
 		paused = false;
-		if (sharedWorld) {
-			input.clear();
-			netClient.away?.(false);
-		} else suspend();
+		netClient.away?.(false);
+		if (sharedWorld) input.clear();
+		else suspend();
 		// Resuming hands control back: tilt centres on the device as it is held now.
 		input.recentre();
 		// Flight keys listen on the canvas (flightInput.ts), and focus left in the

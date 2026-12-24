@@ -210,7 +210,7 @@ describe('the settings menu pause (#128)', () => {
 		expect(opens()).toContain('paused = !sharedWorld;');
 		expect(opens()).toMatch(/if \(sharedWorld\) \{\s*letGo\(\);\s*netClient\.away\?\.\(true\);/);
 		expect(closes()).toMatch(
-			/if \(sharedWorld\) \{\s*input\.clear\(\);\s*netClient\.away\?\.\(false\);/
+			/netClient\.away\?\.\(false\);\s*if \(sharedWorld\) input\.clear\(\);/
 		);
 		// Letting go drops no step: that is a pause's (`suspend`), and would leave the page behind the room.
 		const letGo = source.slice(source.indexOf('function letGo()'));
