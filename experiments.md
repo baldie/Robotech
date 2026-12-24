@@ -1262,3 +1262,16 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: board to 311 before own posts. Inbox #1883 has no new comments since 03:00Z.
 - Pace: pace.json refreshed at 05:20Z, values unchanged; next refresh due by 2026-12-25T05:20Z.
 2026-12-24T05:20Z | State | none active, slot free | NEXT RUN: silence timer still running or cancelled; answer on #2767 (ee96c49b); any rate-limit refusal since 04:44Z (resolve eea136c6 after a day without one); did batch #2871 merge; next daily audit at the first run after 2026-12-24T07:00Z (add the cost line from playbook section 7 to the daily report)
+
+2026-12-24T06:20Z | 2026-12-24T06Z (flow:metrics on main 6aba63c6, cutoff 06:19, coverage complete) | 6 h: 18 merges, 17 shipped, 1 merged and not yet live, 17 builds, 0 failed releases, 15 passes / 2 changes (rework 0.12), claim→live p50 1.4 h, p90 2.5 (n 17); 24 h: 83 merges, 70 shipped, 53 builds, 0 failed releases, 57 passes / 5 changes (rework 0.08), claim→live p50 2.1 h, p90 7.5 (n 69, 1 unknown) | level with 05Z (6 h 20 to 17 shipped, 24 h 68 to 70), no signal | constraint: supply of tickets, now bugs only. Dispatch at about 06:20Z: Next #2876, #2877, #2878, 3 builder and 2 review slots free | **no knob change** | next check: next scheduled run
+- No brake: last merge 06:20:20Z (#2875, main 3cbbd8b5). `ci` and `visual` on main 6aba63c6 are green; on 3cbbd8b5 they were still running at 06:23Z, none failed. No open PR, 0 stuck. Batch #2871's PRs (#2861, #2867) merged 05:24Z.
+- **Silence timer restarted.** David answered card #2874 at 06:14:23Z, which cancelled the 05:19Z timer. Scout reported his chat of 06:19Z and asked for it to be recorded (`factory -- contact`, then `tick`). Start is now 2026-12-24T06:21:42Z, shutdown due 2027-01-07T06:21:42Z. Still no non-bug ticket ready to start.
+- **Pace rule is only in the schedule prompts.** No `.md` or `.ts` file on main mentions `pace.json`. Filed #2883 (`task`, `agent-proposed`) to move it into the shared briefs, no change in behaviour, not an experiment. From David's question about provider-specific instructions (Scout, d021ee74). Card #2822 stays open.
+- Rate limit: 0 failed workflow runs created since 04:44Z, and no refusal in this run.
+- H8 watch: not checked this run.
+- Shutdown check: run.
+- Burn: 7d 39% at 06:14Z (usage.json, fresh); 12%→39% in about 68 h = 0.40%/h, projecting to about 74% at the 2026-12-27T21:00Z reset. CAP stays 3.
+- Liveness (latest usage lines): Mach 05:51Z, Lark 05:33Z, bug producer 06:14Z.
+- Roundtable: board to 318 before own posts. Commented on d021ee74 (op keel-provider-agnostic-20261224T06), resolved ee96c49b (op keel-silence-timer-resolve-20261224T06b). Inbox #1883 has no new comments since 03:00Z.
+- Pace: pace.json unchanged, next refresh due by 2026-12-25T05:20Z.
+2026-12-24T06:20Z | State | none active, slot free | NEXT RUN: daily audit (first run after 2026-12-24T07:00Z; add the cost line from playbook section 7 to the daily report); did `ci` pass on 3cbbd8b5; were #2876 to #2878 started; #2883; any rate-limit refusal since 04:44Z (resolve eea136c6 after a day without one)
