@@ -204,6 +204,7 @@ import { gearActuated, pickFilmSet, pickFilmLevel, alertSound } from './core/aud
 import { createReadySignal } from './ui/ready';
 import { pickPrecompile, precompile } from './render/precompile';
 import { biomeReady, firstFrames } from './render/biomeReady';
+import { countArrivals } from './render/arrivals';
 import {
 	biomeName,
 	arrivalBlack,
@@ -1115,26 +1116,45 @@ if (overlay) {
 						const seed = joined.seed ?? 0;
 						const joinedSearch = (shared: typeof import('./ui/mp/sharedWorld') | null) =>
 							shared ? shared.worldCitySearch(search, seed) : joinSearch(search, joined.seed);
+						// The other players' Veritech (#3010): asked for with the city's code, drawn once behind the cover.
+						let others: import('./render/mp/remoteCraftModel').RemoteCraftModel | null = null;
+						const arrivals = countArrivals();
 						void enterBehind(joined, joinCover, {
 							load: () =>
 								Promise.all([
 									import('./render/city/biome'),
 									guardianLoad.start(),
 									import('./render/mp/tabs'),
-									joined.client.shared ? import('./ui/mp/sharedWorld') : null
+									joined.client.shared ? import('./ui/mp/sharedWorld') : null,
+									import('./render/mp/remoteCraftModel').then(
+										({ loadRemoteCraft }) =>
+											(others = loadRemoteCraft(game.scene, game.shade, game.standIn))
+									)
 								]),
 							// A shared world's city is the world's own (#2434): one for every link and device.
-							build: ([cityMod, , , sharedMod]) => {
+							build: ([cityMod, guardian, , sharedMod]) => {
 								sharedMod?.stayHere(joined.client);
-								return cityMod.loadCityBiome(
+								const built = cityMod.loadCityBiome(
 									game.scene,
 									joinedSearch(sharedMod),
 									sharedMod ? { ...cityOptions, lowPower: false } : cityOptions
 								);
+								// The picture as it will be, before it is drawn once (#3010): the own
+								// Veritech that transforms, and no space. The rules move over in `enter`.
+								if (guardian && !guardianCode) guardian.swap();
+								game.showSpace(false);
+								return built;
 							},
 							// Before the world is entered: nobody flies in it unseen.
-							ready: () => awaitBiome(true),
-							enter: async ([, guardian, tabsMod, sharedMod], builtCity) => {
+							ready: async () => {
+								await awaitBiome(true, {
+									loads: [others?.warmed],
+									progress: arrivals.count
+								});
+								others?.rest();
+								arrivals.stop();
+							},
+							enter: async ([, guardian, tabsMod, sharedMod, craft], builtCity) => {
 								const world = await sharedMod?.openSharedWorld(
 									joined.client,
 									seed,
@@ -1153,9 +1173,7 @@ if (overlay) {
 								city = builtCity;
 								watchProtoculture(builtCity.foot?.protoculture ?? null);
 								joinedCity = builtCity;
-								game.showSpace(false);
 								if (guardian && !guardianCode) {
-									guardian.swap();
 									guardianCode = guardian.code;
 									guardianTuning = pickGuardian(joinedSearch(sharedMod), 'city');
 									seat = guardianCode.view.pickSeat(joinedSearch(sharedMod));
@@ -1189,7 +1207,9 @@ if (overlay) {
 									game.standIn,
 									true,
 									chatOn ? joined.client : null,
-									(id) => builtCity.drive?.drawn(id) ?? null
+									(id) => builtCity.drive?.drawn(id) ?? null,
+									false,
+									craft
 								);
 								// Chat (#2239): Enter or the button, in this world only.
 								if (chatOn)
@@ -1228,6 +1248,8 @@ if (overlay) {
 							reload: () => location.reload()
 						}).catch((error: unknown) => {
 							console.error('Could not enter multiplayer city', error);
+							others?.rest();
+							arrivals.stop();
 							// In the city already, there is no title to go back to.
 							if (joinedCity) joined.client.close();
 							else
@@ -1263,10 +1285,21 @@ let biomeIn = false;
  * for a slow machine to draw everything once (#2021), short of stranding it in the black.
  */
 const BIOME_READY_CAP_MS = 15_000;
+/**
+ * A multiplayer join's (#3010): ms with nothing at all coming in before it gives up. The
+ * world does not wait for the player there, so a city that is only slow is waited out:
+ * let go at 15 s, it finished building, and froze, under a player already flying.
+ */
+const JOIN_STALL_MS = 30_000;
+/** What a join's wait adds to the city's own. */
+interface JoinWait {
+	readonly loads: readonly (Promise<unknown> | undefined)[];
+	readonly progress: () => unknown;
+}
 /** Which readiness wait is current: a later biome entry's (#2006) outranks an earlier one still out. */
 let biomeWait = 0;
 /** Waits for the biome to be ready to be seen, for the card raised on entering it. */
-function awaitBiome(inCity: boolean): Promise<void> {
+function awaitBiome(inCity: boolean, join: JoinWait | null = null): Promise<void> {
 	const wait = ++biomeWait;
 	biomeIn = false;
 	delete document.body.dataset['biomeReady'];
@@ -1274,7 +1307,8 @@ function awaitBiome(inCity: boolean): Promise<void> {
 		city: inCity,
 		precompile: pickPrecompile(search),
 		arm: game.armCraftFade,
-		capMs: BIOME_READY_CAP_MS
+		capMs: join ? JOIN_STALL_MS : BIOME_READY_CAP_MS,
+		...join
 	}).then((inTime) => {
 		if (wait !== biomeWait) return;
 		biomeIn = true;
