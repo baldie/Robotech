@@ -40,6 +40,7 @@ export interface SharedClient extends NetClient {
 	readonly ready: Promise<void>;
 	/** Times the page's player has come into the world: 0 before the first. */
 	readonly entries: number;
+	away(on: boolean): void;
 }
 
 /** What the room has said and the page's next step will take in. */
@@ -171,6 +172,7 @@ export function createSharedClient(mp: MpClient, options: SharedClientOptions): 
 		clear() {
 			own.predictor.clear();
 		},
+		away() {},
 		get tick() {
 			return tick;
 		},

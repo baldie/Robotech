@@ -192,12 +192,34 @@ describe('the graze shield (#190), the player’s health (#227)', () => {
 });
 
 describe('the settings menu pause (#128)', () => {
+	/** The settings menu's `onOpen` and `onClose` in main.ts. */
+	const opens = () => source.slice(source.indexOf('\tonOpen() {'), source.indexOf('\tonClose() {'));
+	const closes = () =>
+		source.slice(source.indexOf('\tonClose() {'), source.indexOf('// No browser menu, callout'));
 	it('feeds the sim no time and reads no flight input while paused', () => {
 		// core/feel/hitstop screenFrame: the pause gives the sim no time (its own test).
 		expect(source).toContain('const flags = { paused, held, discard: discardDelta };');
-		expect(source).toContain('if (!paused) input.pollFrame();');
-		expect(source).toMatch(/onOpen\(\) \{\s*paused = true;/);
+		expect(source).toContain('if (!menu.open) input.pollFrame();');
+		// A player alone is paused as ever: the clock stopped, the stick let go, both ways.
+		expect(opens()).toMatch(/paused = (true|!sharedWorld);/);
+		expect(opens()).toContain('suspend();');
 		expect(source).toMatch(/onClose\(\) \{\s*paused = false;/);
+		expect(closes()).toContain('suspend();');
+	});
+	it('stops nothing in a shared world: the page steps on with the stick let go (#3029)', () => {
+		expect(opens()).toContain('paused = !sharedWorld;');
+		expect(opens()).toMatch(/if \(sharedWorld\) \{\s*letGo\(\);\s*netClient\.away\?\.\(true\);/);
+		expect(closes()).toMatch(
+			/if \(sharedWorld\) \{\s*input\.clear\(\);\s*netClient\.away\?\.\(false\);/
+		);
+		// Letting go drops no step: that is a pause's (`suspend`), and would leave the page behind the room.
+		const letGo = source.slice(source.indexOf('function letGo()'));
+		const body = letGo.slice(0, letGo.indexOf('\n}'));
+		expect(body).toContain("actOn({ kind: 'suspend' });");
+		expect(body).not.toContain('discardDelta');
+		// The pad is the menu's while it is up, paused or not.
+		expect(source).toContain('padRestart && !menu.open && canReplay(run)) reset();');
+		expect(source).toContain('padRestart && !menu.open && retryDue()) reset(true);');
 	});
 	it('asks menuMayOpen, with the intro phase and the end of the run', () => {
 		expect(source).toContain(
@@ -258,7 +280,7 @@ describe('instant replay', () => {
 	it('waits for the prompt on the keyboard and the pad alike, and leaves a press meant for the menu', () => {
 		// R is also throttle up: a tap while crossing the portal skipped the door flash.
 		expect(source).toContain('!event.repeat && !menu.open && canReplay(run)) reset();');
-		expect(source).toContain('padRestart && !paused && canReplay(run)) reset();');
+		expect(source).toContain('padRestart && !menu.open && canReplay(run)) reset();');
 	});
 });
 
