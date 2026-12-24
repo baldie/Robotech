@@ -80,7 +80,11 @@ export interface RoomOptions {
 	readonly seats?: number;
 	/** A snapshot every this many ticks (3: 20 a second). */
 	readonly snapEvery?: number;
-	/** A seat that has sent nothing for this many ticks is let go (a tab closed without a word). */
+	/**
+	 * A seat that has sent nothing for this many ticks is let go (a tab closed
+	 * without a word): 300 (5 s), and in a shared world `HOLD_TICKS`, as long as
+	 * one whose connection dropped: a page can freeze for longer than 5 s (#3011).
+	 */
 	readonly silentTicks?: number;
 	/** Ticks a dropped craft holds its last input before entering held state (default 120 = 2 s, #2216). */
 	readonly dropCoastTicks?: number;
@@ -124,6 +128,18 @@ export const SEEN_WINDOW = 600;
 const BEGIN_AFTER = 2;
 /** 2 s at 60 Hz: dropped craft holds its last input before entering held state (#2216). */
 export const DROP_COAST_TICKS = 120;
+/**
+ * The most ticks a player who waited in a shared world is owed (#3011): 5 s of
+ * records that were late. More than that, the oldest are skipped.
+ */
+export const OWED_MOST = 300;
+/**
+ * The most late records stepped in one tick, over every seat (#3011): each costs
+ * the server a player's step, and a stall must not slow the world for the rest.
+ */
+export const LATE_A_TICK = 2;
+/** A seat not heard from for this many ticks is sent one snapshot a second: they are whole by now (core/net/snapshots). */
+const UNHEARD_TICKS = 120;
 /** 30 s at 60 Hz: dropped seat held for reconnect (#2216). */
 export const HOLD_TICKS = 1800;
 /** 120 s at 60 Hz: dropped seat held when page went hidden (`suspend`) first (#2216). */
@@ -261,8 +277,10 @@ interface Seat {
 	letGoAt: number | null;
 	/** The tick its player begins on: a little after its first record, for the ones behind it to be here in time. */
 	begins: number | null;
-	/** Ticks since a record was read that nobody had before; the hands are off past `dropCoastTicks`. */
+	/** Ticks since a record was read that nobody had before; one who cannot wait (`RoomWorld.holds`) is hands off past `dropCoastTicks`. */
 	dry: number;
+	/** Ticks its player waited through in the shared world (#3011): late records are stepped for them. */
+	owed: number;
 	/** The seat's typing marker as the room last passed it on (#2240). */
 	typing: boolean;
 	/** The seat's typing rate (#2240): two edges a second, a burst of two. */
@@ -273,7 +291,7 @@ export function createRoom(options: RoomOptions = {}): Room {
 	const most = options.seats ?? 8;
 	const snapEvery = options.snapEvery ?? 3;
 	const { world } = options;
-	const silentTicks = options.silentTicks ?? 300;
+	const silentTicks = options.silentTicks ?? (world ? HOLD_TICKS : 300);
 	const dropCoastTicks = options.dropCoastTicks ?? DROP_COAST_TICKS;
 	const holdTicks = options.holdTicks ?? HOLD_TICKS;
 	const hiddenHoldTicks = options.hiddenHoldTicks ?? HIDDEN_HOLD_TICKS;
@@ -316,6 +334,7 @@ export function createRoom(options: RoomOptions = {}): Room {
 		seat.letGoAt = null;
 		seat.begins = null;
 		seat.dry = 0;
+		seat.owed = 0;
 		seat.suspended = false;
 	};
 	/** Whether this tick reads `seat` for the shared world: it is in it, and its page has begun. */
@@ -333,6 +352,27 @@ export function createRoom(options: RoomOptions = {}): Room {
 		seat.dry = seat.queue.length ? 0 : seat.dry + 1;
 		return true;
 	};
+	/** `record` read for `seat`, with every press waiting. */
+	const read = (seat: Seat, record: WireRecord): SeatRead => {
+		for (const p of record.presses) seat.latch.add(p);
+		const presses = PRESSES.filter((p) => seat.latch.has(p));
+		seat.latch.clear();
+		seat.last = record;
+		return { record, presses };
+	};
+	/**
+	 * The seats that step on a late record this tick (#3011): those furthest
+	 * behind, `LATE_A_TICK` of them. Not across a let-go stick: that comes between
+	 * two of the page's steps, so between two ticks here.
+	 */
+	const lateSeats = (): ReadonlySet<Seat> =>
+		new Set(
+			[...seatsById.values()]
+				.filter((s) => !s.held && s.owed > 0 && s.queue.length > QUEUE_LONG)
+				.filter((s) => s.letGoAt === null || s.queue[1]!.tick <= s.letGoAt)
+				.sort((a, b) => b.queue.length - a.queue.length)
+				.slice(0, LATE_A_TICK)
+		);
 	const tellOthers = (except: number | null): Outgoing[] => {
 		const list = roster();
 		return [...seatsByConn.values()]
@@ -546,6 +586,7 @@ export function createRoom(options: RoomOptions = {}): Room {
 					letGoAt: null,
 					begins: null,
 					dry: 0,
+					owed: 0,
 					sayBucket: sayBucket(ticks),
 					typing: false,
 					typingBucket: typingBucket(ticks)
@@ -619,7 +660,7 @@ export function createRoom(options: RoomOptions = {}): Room {
 				}
 				take(seat, clamped);
 			}
-			while (seat.queue.length > QUEUE_MOST) skip(seat);
+			while (seat.queue.length > QUEUE_MOST + seat.owed) skip(seat);
 			// Where everybody is, the shared world says.
 			if (world) return [];
 			const pose = message.pose;
@@ -667,21 +708,28 @@ export function createRoom(options: RoomOptions = {}): Room {
 				}
 			}
 			const reads = new Map<SeatId, SeatRead>();
-			const hands = new Map<SeatId, SeatRead | null>();
+			const hands = new Map<SeatId, SeatRead | null | 'held'>();
+			const late = new Map<SeatId, SeatRead>();
+			const behind = lateSeats();
 			for (const seat of seatsById.values()) {
 				if (seat.held) continue;
 				if (world && !plays(seat)) continue;
-				if (seat.queue.length > QUEUE_LONG) skip(seat);
+				if (world && !seat.queue.length && world.holds(seat.id)) {
+					seat.owed = Math.min(seat.owed + 1, OWED_MOST);
+					hands.set(seat.id, 'held');
+					continue;
+				}
+				if (behind.has(seat)) {
+					seat.owed--;
+					late.set(seat.id, read(seat, seat.queue.shift()!));
+				} else if (seat.queue.length > QUEUE_LONG && !seat.owed) skip(seat);
 				const record = seat.queue.shift() ?? (seat.last && { ...seat.last, presses: [] });
 				if (!record) continue;
-				for (const p of record.presses) seat.latch.add(p);
-				const presses = PRESSES.filter((p) => seat.latch.has(p));
-				seat.latch.clear();
-				seat.last = record;
-				reads.set(seat.id, { record, presses });
-				hands.set(seat.id, seat.dry > dropCoastTicks ? null : { record, presses });
+				const now = read(seat, record);
+				reads.set(seat.id, now);
+				hands.set(seat.id, seat.dry > dropCoastTicks ? null : now);
 			}
-			world?.step(ticks, hands);
+			world?.step(ticks, hands, late);
 			if (breach) {
 				const poses = new Map<SeatId, Pose>();
 				for (const seat of seatsById.values()) if (seat.pose) poses.set(seat.id, seat.pose);
@@ -693,6 +741,7 @@ export function createRoom(options: RoomOptions = {}): Room {
 			if (world) {
 				if (ticks % snapEvery === 0)
 					for (const seat of seatsByConn.values()) {
+						if (ticks - seat.heard > UNHEARD_TICKS && ticks % 60 !== 0) continue;
 						const said = seat.entry ? world.snap(seat.id, ticks) : null;
 						if (!said) continue;
 						const { entry, ack, last } = seat;

@@ -8,17 +8,20 @@
  * own player. The room hands it in (`RoomOptions.world`), so a page that only
  * relays never loads the sim's server side.
  */
+import type { WorldEvent } from '../../players/events';
 import {
 	createWorld,
 	joinWorld,
 	leaveWorld,
 	playerIdOf,
+	stepLate,
 	stepWorld,
 	withSeat,
 	seatOf,
 	type PlayerId,
 	type World
 } from '../../players/world';
+import { holdable } from '../../players/held';
 import { letGo, type Run, type RunInput, type RunRules } from '../../run';
 import { createLatches, replayInput } from '../input';
 import { ownHash } from '../own';
@@ -53,11 +56,19 @@ export interface RoomWorld {
 	screen(seat: SeatId, screen: Screen): void;
 	/** The last snapshot the seat's page says it has. */
 	took(seat: SeatId, snap: number | null): void;
+	/** Whether the seat's player can wait where they are for a record that has not come (#3011). */
+	holds(seat: SeatId): boolean;
 	/**
-	 * The room's tick, stepped once: each seat in `reads` on what it read, or
-	 * hands off (null). A player whose seat is not in it stands still.
+	 * The room's tick, stepped once: each seat in `reads` on what it read, hands
+	 * off (null), or waiting where they are ('held', #3011). A player whose seat
+	 * is not in it stands still. Those in `late` first step on a record for a
+	 * tick they waited through.
 	 */
-	step(tick: number, reads: ReadonlyMap<SeatId, SeatRead | null>): void;
+	step(
+		tick: number,
+		reads: ReadonlyMap<SeatId, SeatRead | null | 'held'>,
+		late?: ReadonlyMap<SeatId, SeatRead>
+	): void;
 	/** What to send `seat` at `tick`; null while it is not in the world. */
 	snap(seat: SeatId, tick: number): { readonly snap: Snapshot; readonly hash?: string } | null;
 	/** `seat`'s view of the world now. */
@@ -117,19 +128,34 @@ export function createRoomWorld(options: RoomWorldOptions): RoomWorld {
 			if (inside) inside.screen = cleanScreen(screen);
 		},
 		took: (seat, snap) => seats.get(seat)?.sender.acked(snap),
-		step(tick, reads) {
+		holds: (seat) => {
+			const inside = seats.get(seat);
+			return !!inside && !!world && holdable(seatOf(world, inside.player));
+		},
+		step(tick, reads, late) {
 			if (!world) return;
+			const events: WorldEvent[] = [];
+			for (const [seat, read] of late ?? []) {
+				const inside = seats.get(seat);
+				if (!inside) continue;
+				const out = stepLate(world, inside.player, handsOf(inside, read), rules);
+				world = out.world;
+				events.push(...out.events);
+			}
 			const inputs: Record<PlayerId, RunInput> = {};
 			const idle = new Set<PlayerId>();
+			const waiting = new Set<PlayerId>();
 			for (const [seat, inside] of seats) {
 				const read = reads.get(seat);
 				if (read === undefined) idle.add(inside.player);
+				else if (read === 'held') waiting.add(inside.player);
 				else if (read) inputs[inside.player] = handsOf(inside, read);
 			}
 			still = idle;
-			const out = stepWorld(world, inputs, rules, still);
+			const out = stepWorld(world, inputs, rules, still, waiting);
 			world = out.world;
-			for (const { sender: to } of seats.values()) to.happened(tick, out.events);
+			events.push(...out.events);
+			for (const { sender: to } of seats.values()) to.happened(tick, events);
 		},
 		snap(seat, tick) {
 			const inside = seats.get(seat);
