@@ -4,7 +4,8 @@
  * reaches in for a window doll before it lands holds the world under the
  * punch-in cut (#1483): the room stops the car in the air, and the page has it
  * there too, tick for tick, until the room moves it on. The same throw and
- * reach in a real city: heldThrow.sweep.test.ts.
+ * reach in a real city: heldThrow.sweep.test.ts. The cases named `guard` passed
+ * before the fix too: they keep it from holding a car the room flies on.
  */
 import { describe, expect, it } from 'vitest';
 import { DRIVE, type ParkedCar } from '../../drive/drive';
@@ -173,14 +174,11 @@ describe('a car in the air under its thrower’s punch-in cut (#2870)', () => {
 		expectCarAsRoom(seen);
 	});
 
-	it.each(PIPES)(
-		'on %s, with another playing on, the cut holds nothing but its player',
-		(_, pipe) => {
-			const { seen } = play(pipe, 2);
-			expect(seen.held).toBe(0);
-			expectCarAsRoom(seen);
-		}
-	);
+	it.each(PIPES)('guard on %s, a cut with another playing on never stops the car', (_, pipe) => {
+		const { seen } = play(pipe, 2);
+		expect(seen.held).toBe(0);
+		expectCarAsRoom(seen);
+	});
 });
 
 describe('a car in the air when its thrower goes down (#2870)', () => {
@@ -252,7 +250,7 @@ describe('a car in the air when its thrower goes down (#2870)', () => {
 			for (const at of along.slice(back)) expect(at).toBeCloseTo(z, 6);
 		});
 
-		it('another plays on: it flies on to its landing', () => {
+		it('guard, a thrower down with another playing on never stops the car', () => {
 			const { along, world, z } = play([ME, 'b'], [ME], every);
 			expect(world.hurled).toBeUndefined();
 			const went = along.slice(1).map((at, i) => at - along[i]!);
