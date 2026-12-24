@@ -198,6 +198,7 @@ import {
 	smoking,
 	type SmokeTuning
 } from './core/smoke/puffs';
+import { createSpacing } from './core/smoke/spacing';
 import { standOf } from './core/foes/bodies';
 import { gearActuated, pickFilmSet, pickFilmLevel, alertSound } from './core/audio/film';
 import { createReadySignal } from './ui/ready';
@@ -1835,13 +1836,12 @@ const FOE_HIT_SPARK = 3;
 const woundPuffs = createPuffs(isLowPower() ? HULL_SMOKE_LOW_POWER : HULL_SMOKE);
 const woundView = createSmokeView(game.scene, woundPuffs);
 const WOUND_EVERY_MS = 160;
-const woundLast: number[] = [];
+const woundSpacing = createSpacing(WOUND_EVERY_MS);
 function woundPuff(model: FoeModelId, at: Vec3, index = -1) {
 	const rise = FOE_LOOKS[model].woundSmoke;
 	if (rise === null) return;
 	if (index >= 0) {
-		if (run.clock - (woundLast[index] ?? -Infinity) < WOUND_EVERY_MS) return;
-		woundLast[index] = run.clock;
+		if (!woundSpacing.due(index, run.clock)) return;
 	}
 	woundPuffs.last = null;
 	emitPuff(woundPuffs, { x: at.x, y: at.y + rise, z: at.z }, run.clock);
@@ -3349,9 +3349,9 @@ let gunSmoke: {
 	puffs: ReturnType<typeof createPuffs>;
 	view: ReturnType<typeof createSmokeView>;
 } | null = null;
-let gunSmokeAt = -Infinity;
-let gunSmokeTurn = 0;
 const GUN_SMOKE_MS = 70;
+const gunSmokeSpacing = createSpacing(GUN_SMOKE_MS);
+let gunSmokeTurn = 0;
 /** A cutscene holds the player now (#834, #1030): a press or a tap skips it. */
 let cutPlaying = false;
 let cutSkip = false;
@@ -3384,10 +3384,14 @@ function beaconFrame(eye: Vec3, ear: Ear | null, live: boolean, alpha: number) {
 	const pose = s && planted ? strikePose(s, planted.at, clock, ct, br.tuning) : null;
 	// The cutscene's hatch (#1030), and the Monster's barrels smoking from its first round until it is down.
 	const hatch = s && ct ? hatchAt(s, clock, ct, br.tuning) : null;
-	if (s?.cut && pose && ct && live && run.clock - gunSmokeAt >= GUN_SMOKE_MS) {
+	if (s?.cut && pose && ct && live) {
 		const k = cutTimes(s, ct, br.tuning);
-		if (s.rounds.length && run.clock >= k.fire && run.clock < k.lowered) {
-			gunSmokeAt = run.clock;
+		if (
+			s.rounds.length &&
+			run.clock >= k.fire &&
+			run.clock < k.lowered &&
+			gunSmokeSpacing.due(0, run.clock)
+		) {
 			gunSmoke ??= (() => {
 				const puffs = createPuffs(isLowPower() ? HULL_SMOKE_LOW_POWER : HULL_SMOKE);
 				return { puffs, view: createSmokeView(game.scene, puffs) };
@@ -3736,6 +3740,10 @@ function reset(again = false) {
 	clearTrail(leadTrail);
 	clearPuffs(smokePuffs);
 	clearPuffs(touchdownPuffs);
+	clearPuffs(woundPuffs);
+	woundSpacing.reset();
+	gunSmokeSpacing.reset();
+	if (gunSmoke) clearPuffs(gunSmoke.puffs);
 	if (bigBoom) {
 		clearBooms(bigBoom.booms);
 		clearBooms(bigBoom.small);
