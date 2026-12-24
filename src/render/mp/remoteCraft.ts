@@ -27,6 +27,7 @@ import {
 	type RemoteGear
 } from '../../core/net/mp/remoteGear';
 import { addRemoteCaster } from '../casters';
+import { celCraft } from '../craftCel';
 import { tagWorld } from '../groups';
 
 /** One player's copy of a body: its pivot (posed in the flight frame) and the meshes to tint. */
@@ -92,8 +93,8 @@ export interface RemoteCraft {
 
 /**
  * A copy in the world group, its paint tinted by the seat's colour (#2237):
- * its own clones of the paints it shares with every other copy, lit as any
- * material is, and let go with it.
+ * its own clones of the paints it shares with every other copy, in the cel
+ * bands every Veritech wears (#2839), and let go with it.
  */
 function made(make: (colour: string) => CraftCopy, colour: string): CraftCopy {
 	const copy = make(colour);
@@ -113,6 +114,8 @@ function made(make: (colour: string) => CraftCopy, colour: string): CraftCopy {
 		}
 		mesh.material = own;
 	}
+	// The tinted paints, in the same cel bands as the player's own craft (#2839).
+	celCraft(copy.meshes);
 	if (!worn.size) return copy;
 	return {
 		...copy,

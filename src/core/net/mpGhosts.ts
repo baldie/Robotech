@@ -13,3 +13,9 @@ export function pickMpGhosts(search: string): number {
 	if (!/^\d+$/.test(raw)) return 0;
 	return Math.min(MAX_GHOSTS, Number(raw));
 }
+
+/** Whether the scripted seats stand parked beside you in your form (#2839, `?mpghostpark=on`), not flying round you. */
+// `view`: it only places the extra craft; the run is untouched.
+export function pickGhostPark(search: string): boolean {
+	return new URLSearchParams(search).get('mpghostpark') === 'on';
+}

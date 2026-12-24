@@ -18,7 +18,8 @@ import type { RemotePlayer } from '../../core/net/mp/client';
 import { addFoeCaster } from '../casters';
 import { gatherFoeCasters } from '../city/foeCasters';
 import { FOE_BUDGET, FOE_BUDGET_LOW_POWER } from '../city/shadowMath';
-import { castingCopy, createRemoteCraft, type CraftCopy } from './remoteCraft';
+import { celCraft, isCraftCel, setCraftCel } from '../craftCel';
+import { castingCopy, createRemoteCraft, createRemoteSeats, type CraftCopy } from './remoteCraft';
 
 let engine: NullEngine;
 let scene: Scene;
@@ -163,5 +164,59 @@ describe("the other player's Veritech is lit as yours is (#2237)", () => {
 		// Gone with the copy.
 		view.dispose();
 		expect(scene.materials).not.toContain(worn);
+	});
+
+	it('is in the same cel bands as yours (#2839), its glass left clear', () => {
+		const { paint, made, make } = maker();
+		const glass = new PBRMaterial('Window', scene);
+		glass.alpha = 0.25;
+		const view = createRemoteCraft(() => {
+			const copy = make();
+			const canopy = part('canopy', 12, 1, copy.root);
+			canopy.material = glass;
+			return { ...copy, meshes: [...copy.meshes, canopy] };
+		});
+		view.update([player('#2f6fe0')]);
+		const [hull, canopy] = scene.meshes.filter((m) => ['hull', 'canopy'].includes(m.name));
+		const worn = hull!.material as PBRMaterial;
+		expect(made).toHaveLength(1);
+		expect(isCraftCel(worn), 'the remote hull is in cel bands').toBe(true);
+		expect(isCraftCel(canopy!.material)).toBe(false);
+		// The one shader yours wears: same plugin, same code.
+		const own = new PBRMaterial('own', scene);
+		const mine = part('mine', 12, 4, new TransformNode('own', scene));
+		mine.material = own;
+		celCraft([mine]);
+		const code = (m: PBRMaterial) =>
+			m.pluginManager!.getPlugin('CraftCel')!.getCustomCode('fragment');
+		expect(code(worn)).toEqual(code(own));
+		// The bands never cost it its colour, nor the paint it shares.
+		expect(worn.albedoColor.b).toBeCloseTo(1, 6);
+		expect(worn.albedoColor.r).toBeLessThan(1);
+		expect(paint.albedoColor.equals(Color3.White())).toBe(true);
+	});
+
+	it('keeps its bands parked, after a transform and in a new colour (#2839)', () => {
+		const { make } = maker();
+		const view = createRemoteSeats({ craft: make, pilot: make });
+		const hulls = () => scene.meshes.filter((m) => m.name === 'hull' && !m.isDisposed());
+		const at = player('#2f6fe0');
+		view.update([{ ...at, pose: { ...at.pose, form: 'battloid', progress: 1, stand: 1 } }]);
+		expect(hulls().map((m) => isCraftCel(m.material))).toEqual([true]);
+		view.update([player('#8a4fd6')]);
+		expect(hulls().map((m) => isCraftCel(m.material))).toEqual([true]);
+		const spot = at.pose;
+		view.update([{ ...at, pose: { ...at.pose, body: 'pilot', parked: spot } }]);
+		expect(hulls().map((m) => isCraftCel(m.material))).toEqual([true, true]);
+	});
+
+	it('?craftcel=off leaves it smooth, as yours', () => {
+		const worn = [true, false].map((on) => {
+			setCraftCel(scene, on);
+			const { made, make } = maker();
+			createRemoteCraft(make).update([player('#2f6fe0')]);
+			return isCraftCel(made[0]!.meshes[0]!.material);
+		});
+		expect(worn).toEqual([true, false]);
 	});
 });

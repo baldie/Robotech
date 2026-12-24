@@ -603,7 +603,7 @@ import {
 	restartShown,
 	unlockFromLink
 } from './core/devDevice';
-import { pickMpGhosts } from './core/net/mpGhosts';
+import { pickGhostPark, pickMpGhosts } from './core/net/mpGhosts';
 import { pickChatDemo, pickMpChat } from './core/net/mpChat';
 import { pickMpWorld } from './core/net/mpWorld';
 import { hushInput } from './core/net/hush';
@@ -977,7 +977,9 @@ if (pickMpGhosts(search) > 0)
 				pickMpGhosts(search),
 				game.standIn,
 				false,
-				feed
+				feed,
+				undefined,
+				pickGhostPark(search)
 			);
 		})
 		.then((mp) => (mpTabs = mp))
