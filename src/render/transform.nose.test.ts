@@ -104,7 +104,7 @@ describe.each(['battloid', 'battloid-lite'])('the nose gear on the nose (#2884),
 	});
 
 	it('still swings the Fighter’s doors and leg about their hinges, before and after a Battloid', () => {
-		for (const _ of ['before', 'after']) {
+		for (let round = 0; round < 2; round++) {
 			draw(0, 0, 1);
 			// Down: the leg is as modelled, and every door is a quarter turn open on its hinge.
 			expect(far(place(node('Gear.Nose')), modelled.get('Gear.Nose')!)).toBeLessThan(1e-3);
