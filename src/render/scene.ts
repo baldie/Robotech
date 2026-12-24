@@ -70,7 +70,8 @@ import { hasStencil } from './stencil';
 import type { GearPose } from '../core/gear/gear';
 import { createGearView, type GearView } from './gear';
 import { pickHeadLook, type HeadLook, type HeadTurn } from './headLook';
-import { keepHeadLive } from './craftPose';
+import { keepHeadLive, keepWingsLive } from './craftPose';
+import { pickWingSweep } from './wingSweep';
 import type { ArmReach, createTransformView, TransformView } from './transform';
 import type { Gait } from '../core/guardian/guardian';
 import {
@@ -131,6 +132,8 @@ export interface GameScene {
 			readonly rest?: number;
 			/** What Battloid's head faces (#2603, render/headLook); absent: it stays as the clip has it. */
 			readonly look?: HeadLook | null;
+			/** Radians the wings are swept back (#2978, render/wingSweep); absent: spread. */
+			readonly sweep?: number;
 			/** 0..1 (#398): the canopy's swing. */
 			readonly canopy?: number;
 			/** The pilot is out on foot: the seat is empty. */
@@ -216,7 +219,7 @@ export const MUZZLE_REACH = 4.2;
 
 /** What picks the looks. Both default from the page; tests pass their own. */
 export interface SceneOptions {
-	/** The URL query: `?light=`, `?shadows=`, `?battle=`, `?burner=`, `?shimmer=`, `?motes=`, `?earth=`, `?earthres=`, `?hulls=`, `?canopy=`, `?bloom=`, `?breach=`, `?autopilot=`, `?craftcel=`. */
+	/** The URL query: `?light=`, `?shadows=`, `?battle=`, `?burner=`, `?shimmer=`, `?motes=`, `?earth=`, `?earthres=`, `?hulls=`, `?canopy=`, `?bloom=`, `?breach=`, `?autopilot=`, `?craftcel=`, `?wingsweep=`. */
 	readonly search?: string;
 	/** A low-power device (devices/phone.ts isLowPower) gets the cheaper shadows and no heat shimmer or bloom. */
 	readonly lowPower?: boolean;
@@ -460,6 +463,7 @@ export async function createScene(
 	const cityFilm = cityAir.film && pickFilmPass(search) ? createFilmPass(scene, camera) : null;
 	cityFilm?.show(biome === 'city');
 	const headLook = pickHeadLook(search);
+	const wingSweep = pickWingSweep(search);
 	const canopyLook = pickCanopy(search, lowPower, biome === 'city');
 	let heroMeshes: readonly AbstractMesh[] = [];
 	let dropCanopy = () => {};
@@ -526,6 +530,7 @@ export async function createScene(
 		meshes[0]!.parent = aircraftHeading;
 		setCraftMeshes(scene, meshes, aircraftHeading);
 		if (headLook) keepHeadLive(meshes);
+		if (wingSweep) keepWingsLive(meshes);
 		// Fighter form starts whole: legs split off only once it leaves Fighter (#2311).
 		hold.now(false);
 		// With the autopilot the fighter flies on into the hold: draw it after the city.
@@ -739,6 +744,7 @@ export async function createScene(
 				);
 				aircraftHeading.position.y = gait.bob;
 			}
+			if (wingSweep) transform?.sweep(form?.sweep ?? 0);
 			posed = progress;
 			// The main nozzles are the feet in Guardian: the burner catches as the legs fold.
 			if (burner) {

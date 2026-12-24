@@ -76,14 +76,26 @@ const live = new WeakSet<AbstractMesh>();
  * hold the whole upper body to live draws with it.
  */
 export function keepHeadLive(meshes: readonly AbstractMesh[]): void {
+	keepLive(meshes, HEAD_PART);
+}
+
+/** The wings' pivots (#2978), the missiles under them with them: `Bone.Wing.L.…`, `Bone.Wing.R.…`. */
+export const WING_PART = /Bone\.Wing\.[LR]\./;
+
+/** Keeps the wings and their missiles out of every merge, as the head: only while they can sweep (#2978). */
+export function keepWingsLive(meshes: readonly AbstractMesh[]): void {
+	keepLive(meshes, WING_PART);
+}
+
+function keepLive(meshes: readonly AbstractMesh[], part: RegExp): void {
 	for (const m of meshes) {
 		for (let n: Node | null = m; n; n = n.parent) {
-			if (HEAD_PART.test(n.name)) live.add(m);
+			if (part.test(n.name)) live.add(m);
 		}
 	}
 }
 
-/** Whether `mesh` always draws itself, never through a stand-in (`keepHeadLive`). */
+/** Whether `mesh` always draws itself, never through a stand-in (`keepHeadLive`, `keepWingsLive`). */
 export function isKeptLive(mesh: AbstractMesh): boolean {
 	return live.has(mesh);
 }

@@ -15,6 +15,7 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import { rotateVector, type Quat, type Vec3 } from '../core/math';
 import { WORLD_GROUP } from './groups';
+import { sweptPoint } from './wingSweep';
 
 /** The look, in one place (taste: silhouettes, ship-and-log). Metres and ms. */
 export const WINGTIP_LOOK = {
@@ -102,10 +103,10 @@ export function wingtipTrailsActive(c: WingtipTrailConditions): boolean {
 const LEFT_TIP: Vec3 = { x: -WINGTIP_LOOK.tipX, y: WINGTIP_LOOK.tipY, z: WINGTIP_LOOK.tipZ };
 const RIGHT_TIP: Vec3 = { x: WINGTIP_LOOK.tipX, y: WINGTIP_LOOK.tipY, z: WINGTIP_LOOK.tipZ };
 
-/** World-space left and right wingtip positions for a Fighter pose. */
-export function wingtipWorldPositions(position: Vec3, orientation: Quat): [Vec3, Vec3] {
-	const left = rotateVector(orientation, LEFT_TIP);
-	const right = rotateVector(orientation, RIGHT_TIP);
+/** World-space left and right wingtip positions for a Fighter pose, its wings `sweep` radians back (#2978). */
+export function wingtipWorldPositions(position: Vec3, orientation: Quat, sweep = 0): [Vec3, Vec3] {
+	const left = rotateVector(orientation, sweptPoint(LEFT_TIP, sweep));
+	const right = rotateVector(orientation, sweptPoint(RIGHT_TIP, sweep));
 	return [
 		{ x: position.x + left.x, y: position.y + left.y, z: position.z + left.z },
 		{ x: position.x + right.x, y: position.y + right.y, z: position.z + right.z }
@@ -115,6 +116,8 @@ export function wingtipWorldPositions(position: Vec3, orientation: Quat): [Vec3,
 export interface WingtipTrailFrame extends WingtipTrailConditions {
 	readonly position: Vec3;
 	readonly orientation: Quat;
+	/** Radians the wings are swept back (#2978); absent: spread. */
+	readonly sweep?: number;
 	readonly dtMs: number;
 	readonly eye: Vec3;
 	readonly pixel: number;
@@ -304,7 +307,7 @@ export function createWingtipTrailsView(
 			clock += input.dtMs;
 			const active = wingtipTrailsActive(input);
 			if (active) {
-				const [left, right] = wingtipWorldPositions(input.position, input.orientation);
+				const [left, right] = wingtipWorldPositions(input.position, input.orientation, input.sweep);
 				const startFresh = !emitting;
 				lay(rings[0], left, startFresh);
 				lay(rings[1], right, startFresh);

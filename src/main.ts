@@ -346,6 +346,7 @@ import { createGunView, DAMAGE_TRACERS, GUN_LOOK, INTRUDER_GUN_LOOK } from './re
 import { pickGunFx } from './core/gun/fx';
 import { createMissileView } from './render/missiles';
 import { createWingtipTrailsView } from './render/wingtipTrails';
+import { pickWingSweep, stepWingSweep, sweepAngle, wingsBack } from './render/wingSweep';
 import { createMetalSparksView, METAL_SPARKS } from './render/metalSparks';
 import { MISSILE } from './core/missile/missile';
 import { blastPoints } from './core/missile/dumbfire';
@@ -3737,6 +3738,7 @@ function reset(again = false) {
 	intruderGunView.reset();
 	missileView.reset();
 	wingtipTrails.reset();
+	if (wingSweep !== null) wingSweep = 0;
 	clearTrail(leadTrail);
 	clearPuffs(smokePuffs);
 	clearPuffs(touchdownPuffs);
@@ -3998,6 +4000,8 @@ let armRest = ARMS_OUT;
 let armFired = false;
 /** The Battloid's head follows the reticle (#2603; `?headlook=off`): `view`. */
 const headLookOn = pickHeadLook(search);
+/** The wings back on boost (#2978), 0 spread .. 1 swept, as drawn; null with the toggle off. */
+let wingSweep: number | null = pickWingSweep(search) ? 0 : null;
 /**
  * The point under the reticle at `at` (-1..1, y down), in the world (#2603):
  * down the gun's own line from the street seat, whatever eye is drawing. A pad
@@ -6022,9 +6026,21 @@ engine.runRenderLoop(() => {
 			pose.orientation,
 			wake ? lean + (prefersReducedMotion() ? 0 : wakeShiver(wake, run.clock)) : lean
 		);
+		const formNow = run.foot ? 'foot' : (run.mode?.form ?? 'fighter');
+		// The wings back on boost (#2978); a machine with no transform's hinges keeps them spread.
+		if (wingSweep !== null) {
+			const back = wingsBack({
+				inCity: inCity && ended === null && !!run.mode && !!guardianCode,
+				form: formNow,
+				onWheels: !!run.wheels,
+				boost: run.boost
+			});
+			wingSweep = stepWingSweep(wingSweep, back, frozen || paused ? 0 : fxDt);
+		}
+		const sweep = sweepAngle(wingSweep ?? 0);
 		wingtipTrails.frame({
 			inCity: inCity && ended === null,
-			form: run.foot ? 'foot' : (run.mode?.form ?? 'fighter'),
+			form: formNow,
 			arriving: !!run.arrival && !arrivalOver(run.arrival),
 			speed: Math.abs(run.craft.speed),
 			roll: run.roll,
@@ -6032,6 +6048,7 @@ engine.runRenderLoop(() => {
 			reducedMotion: prefersReducedMotion(),
 			position: pose.position,
 			orientation: drawnOrientation,
+			sweep,
 			dtMs: frozen || paused ? 0 : fxDt,
 			eye: eyeNow,
 			pixel: pixelAngle()
@@ -6096,6 +6113,7 @@ engine.runRenderLoop(() => {
 									dtMs: frozen || paused ? 0 : fxDt
 								}
 							: null,
+						sweep,
 						canopy: run.mode.canopy,
 						out: pilotOut,
 						plume: guardianCode.core.footThrust(

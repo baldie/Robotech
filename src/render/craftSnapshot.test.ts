@@ -8,7 +8,7 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Scene } from '@babylonjs/core/scene';
 import { afterEach, describe, expect, it } from 'vitest';
 import { craftStandIns } from './casters';
-import { keepHeadLive, placeUnder, POSE_SETTLE_FRAMES } from './craftPose';
+import { keepHeadLive, keepWingsLive, placeUnder, POSE_SETTLE_FRAMES } from './craftPose';
 import { createCraftSnapshot, narrowIndices, type CraftSnapshot } from './craftSnapshot';
 
 const HIDDEN = 0x10000000;
@@ -78,6 +78,25 @@ describe('createCraftSnapshot', () => {
 			frame();
 			expect(snap.standing).toBe(true);
 			expect(head.layerMask).not.toBe(HIDDEN);
+		}
+	});
+
+	it('leaves sweeping wings and what hangs on them live, and stands in for the rest (#2978)', () => {
+		const { engine, scene, pivot, root, paint, a, b, lone, frame, settle } = rig();
+		dispose = () => engine.dispose();
+		const hinge = new TransformNode('Transform:Bone.Wing.L.Broid_101', scene);
+		hinge.parent = root;
+		const missile = CreateBox('Object_200', { size: 1 }, scene);
+		missile.material = paint;
+		missile.parent = hinge;
+		keepWingsLive([a, b, lone, missile]);
+		const snap = ready(createCraftSnapshot(scene, pivot, root, [a, b, lone, missile]));
+		settle(POSE_SETTLE_FRAMES + 1);
+		for (let k = 1; k < 4; k++) {
+			hinge.rotation.y = k * 0.1;
+			frame();
+			expect(snap.standing).toBe(true);
+			expect(missile.layerMask).not.toBe(HIDDEN);
 		}
 	});
 
