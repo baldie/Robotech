@@ -1386,3 +1386,16 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Pace: pace.json unchanged, next refresh due by 2026-12-25T05:20Z.
 - Data note: metrics.jsonl lines 90, 92, 96 and 99 are old stray shell output (`[exited with code 0]`), not JSON. Left in place, history is never deleted; a reader should skip them.
 2026-12-24T18:20Z | State | none active, slot free | NEXT RUN: `ci` and release on 176bcc70; #2991 re-reviewed and merged, and the silence timer cancelled by it; #2998, #3000; any refusal since 15:45Z (resolve eea136c6 after 2026-12-25T15:45Z without one); CAP watch (0 of 3); next daily audit at the first run after 2026-12-25T07:00Z
+
+2026-12-24T19:20Z | 2026-12-24T19Z (flow:metrics on main 046e0fd9, cutoff 19:19, coverage complete, 46 s) | 6 h: 21 merges, 36 shipped, 0 merged and not yet live, 17 builds, 0 failed releases, 15 passes / 1 change (rework 0.06), claim→live p50 3.7 h, p90 7.7 (n 36); 24 h: 85 merges, 71 shipped, 52 builds, 0 failed releases, 55 passes / 4 changes (rework 0.07), claim→live p50 2.1 h, p90 6.7 (n 71) | level with 18Z (74 shipped, 86 merges), no signal | constraint: startable work, the Earth tickets wait behind #2889. Dispatch 19:20Z: 2 of 3 building (#3001, #3002), 0 of 2 reviewing, Next #3003, queue #3006, #3007, #3004 | **no knob change** | next check: next scheduled run
+- No brake: last merge 19:04:04Z (#3000, main 046e0fd9). `ci` on 176bcc70, ae9e3d55 and 046e0fd9 is green. #2997, #2998 and #3000 merged since the last run.
+- Open: #2991 (Earth town, passed again at 4ba29f6c, 19:09Z) and #3005 (#2992), both in batch #3008. At the check, `ci fast` and `ci sweep 1/3` were still running there, everything else had passed. #2991 is not stuck any more.
+- GitHub quota: no refusal seen since 15:45Z. The only failed workflow run created since then is a `CI` run on the branch issue-2999 (18:19:40Z); its log was not read, and #3000 merged later from that branch.
+- Silence timer: **cancelled** by `factory -- tick` (work is left to start: #3004). Shutdown check: run.
+- CAP watch: 0 of 3 (1 slot free).
+- H8 watch: no carry. #2991 got a fresh review after its conflict merge, as expected.
+- Burn: 7d 43% at 19:15Z (usage.json, fresh); 12%→43% in 81 h = 0.38%/h, projecting to about 71% at the 2026-12-27T21:00Z reset. CAP stays 3.
+- Liveness (latest usage lines): Mach 19:04Z, Lark 18:34Z, neither over 3 h. Bug producer runs only 22:00 to 04:00 PT.
+- Roundtable: board 362 (own post), nothing waits on Keel, no posts. Inbox #1883 is closed, with no comments today.
+- Pace: pace.json unchanged, next refresh due by 2026-12-25T05:20Z.
+2026-12-24T19:20Z | State | none active, slot free | NEXT RUN: batch #3008 merged (#2991, #3005) and the next Earth tickets offered by dispatch; any refusal since 15:45Z (resolve eea136c6 after 2026-12-25T15:45Z without one); CAP watch (0 of 3); next daily audit at the first run after 2026-12-25T07:00Z
