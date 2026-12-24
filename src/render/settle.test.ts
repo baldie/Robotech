@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
 	announceSettled,
 	BACKDROP_SETTLED,
 	BREACH_SETTLED,
+	settleWhileMoving,
 	settleWithin,
 	type SettledTarget
 } from './settle';
@@ -15,6 +16,42 @@ describe('settleWithin', () => {
 		expect(await settleWithin(Promise.resolve(1), 50)).toBe(true);
 		expect(await settleWithin(Promise.reject(new Error('404')), 50)).toBe(true);
 		expect(await settleWithin(never(), 20)).toBe(false);
+	});
+});
+
+describe('settleWhileMoving (#3010)', () => {
+	afterEach(() => vi.useRealTimers());
+
+	it('waits past its time for as long as something new keeps coming in', async () => {
+		vi.useFakeTimers();
+		let finish!: () => void;
+		const slow = new Promise<void>((resolve) => (finish = resolve));
+		let loaded = 0;
+		let answer: boolean | null = null;
+		void settleWhileMoving(slow, 5000, () => loaded).then((a) => (answer = a));
+		for (let s = 0; s < 40; s++) {
+			if (s % 4 === 0) loaded++;
+			await vi.advanceTimersByTimeAsync(1000);
+		}
+		expect(answer, 'given up on a load still coming in').toBe(null);
+		finish();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(answer).toBe(true);
+		expect(vi.getTimerCount(), 'its timer goes with it').toBe(0);
+	});
+
+	it('gives up once nothing new has come for that long', async () => {
+		vi.useFakeTimers();
+		let loaded = 0;
+		let answer: boolean | null = null;
+		void settleWhileMoving(never(), 5000, () => loaded).then((a) => (answer = a));
+		await vi.advanceTimersByTimeAsync(4000);
+		loaded++;
+		await vi.advanceTimersByTimeAsync(4000);
+		expect(answer, 'the count starts over at the last thing in').toBe(null);
+		await vi.advanceTimersByTimeAsync(3000);
+		expect(answer).toBe(false);
+		expect(vi.getTimerCount()).toBe(0);
 	});
 });
 

@@ -43,6 +43,14 @@ export function settleWithin(promise: Promise<unknown>, ms: number): Promise<boo
 	});
 }
 
+export function settleWhileMoving(
+	promise: Promise<unknown>,
+	ms: number,
+	_progress: () => unknown
+): Promise<boolean> {
+	return settleWithin(promise, ms);
+}
+
 /**
  * Raises `flag` (the backdrop's by default) on `target` once every load in `loads` has settled; null and
  * undefined entries (a look that is off) count as settled. Returns at once in

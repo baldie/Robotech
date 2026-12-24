@@ -60,6 +60,7 @@ import { createBubbles } from './bubbles';
 import { createNameTags } from './nameTags';
 import { pickPipe } from './pipe';
 import { castingCopy, createRemoteSeats, tagLift, type CraftCopy } from './remoteCraft';
+import type { RemoteCraftModel } from './remoteCraftModel';
 import { createRemotePilot, type SeatOf } from './remotePilot';
 import { veritechCopy } from './veritechCopy';
 
@@ -324,7 +325,8 @@ export function startMpTabs(
 	/** How a car's body stands as this page last drew it, by id (#2568, driveView `drawn`); null for one it has not. */
 	carDrawn: (id: number) => CarTilt | null = () => null,
 	/** The scripted seats stand parked beside the player in their form (#2839, `?mpghostpark=on`, debug only). */
-	ghostPark = false
+	ghostPark = false,
+	_model: RemoteCraftModel | null = null
 ): MpTabs {
 	const scripted = ghosts > 0;
 	const notice = scripted || quiet ? hud.ownerDocument.createElement('div') : mountNameField(hud);

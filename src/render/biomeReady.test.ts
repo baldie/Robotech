@@ -162,4 +162,52 @@ describe('biomeReady (#1756, #2021)', () => {
 		expect(await answer).toBe(false);
 		expect(scene.skipFrustumClipping).toBe(false);
 	});
+
+	it('waits for the loads it is handed before it warms anything (#3010)', async () => {
+		const { scene, drawn } = fakeScene();
+		let land!: () => void;
+		const model = new Promise<void>((resolve) => (land = resolve));
+		const failed = Promise.reject(new Error('404'));
+		failed.catch(() => {});
+		let answer: boolean | null = null;
+		void biomeReady(scene as ReadyScene, {
+			city: true,
+			precompile: false,
+			capMs: 10_000,
+			loads: [model, failed],
+			target: settledCity()
+		}).then((a) => (answer = a));
+		await drawUntil(scene, () => answer !== null, 30);
+		expect(answer, 'ready with a model still to come').toBe(null);
+		expect(drawn.some(Boolean)).toBe(false);
+		land();
+		await drawUntil(scene, () => answer !== null);
+		expect(answer).toBe(true);
+		expect(drawn.some(Boolean)).toBe(true);
+	});
+
+	it('with progress to watch, a city still coming in outlasts the cap (#3010)', async () => {
+		const { scene } = fakeScene();
+		const target: SettledTarget = { [BACKDROP_SETTLED]: true };
+		let answer: boolean | null = null;
+		let fetched = 0;
+		void biomeReady(scene as ReadyScene, {
+			city: true,
+			precompile: false,
+			capMs: 60,
+			progress: () => fetched,
+			target
+		}).then((a) => (answer = a));
+		// Files land, then meshes: either is the city still on its way.
+		for (let i = 0; i < 20; i++) {
+			if (i < 10) fetched++;
+			else scene.meshes.push({});
+			scene.frame();
+			await new Promise((r) => setTimeout(r, 15));
+		}
+		expect(answer, 'dropped into a half-built city').toBe(null);
+		target[CITY_PROPS_SETTLED] = true;
+		await drawUntil(scene, () => answer !== null);
+		expect(answer).toBe(true);
+	});
 });

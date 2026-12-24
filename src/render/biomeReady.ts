@@ -105,6 +105,8 @@ export interface ReadyOptions {
 	arm?: () => Promise<void>;
 	/** Wall-clock ms before it gives up. */
 	capMs: number;
+	loads?: readonly Promise<unknown>[];
+	progress?: () => unknown;
 	target?: SettledTarget;
 }
 
