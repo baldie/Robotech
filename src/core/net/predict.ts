@@ -8,6 +8,9 @@
  * - **The step is the server's own** (core/run `stepPlayer`), against the
  *   latest world it was told of. What a round does to a foe is the server's to
  *   say: the prediction leaves every foe, wave and mission as it was told them.
+ * - **The cars this player hurled** fly on with each step (#2857, core/run
+ *   `hurledOn`), and from a truth to the page's own tick. What they do where
+ *   they come down is the server's to say.
  * - **The log** holds each record, act and clear the server has not spoken for,
  *   with the state predicted after it.
  * - **A truth** (`take`) speaks for the log up to one entry. Where the state
@@ -21,6 +24,7 @@
  * - **The move is eased** (`ease`) over 100 ms, for the page to add to what it
  *   draws. Past `EASE_MOST` it is a cut.
  */
+import { STEP_MS } from '../loop';
 import {
 	add,
 	length,
@@ -34,7 +38,7 @@ import {
 } from '../math';
 import { stepEvents, type WorldEvent } from '../players/events';
 import { createWorld, OWNER, seatOf, SOLO, type PlayerId, type World } from '../players/world';
-import { letGo, noPresses, stepPlayer, type Run, type RunRules } from '../run';
+import { hurledOn, letGo, noPresses, stepPlayer, type Run, type RunRules } from '../run';
 import { applyAct, type RunAct } from './acts';
 import { createLatch, handsOnly, latch, replayInput, type Latch } from './input';
 import type { InputRecord, Press } from './messages';
@@ -114,15 +118,22 @@ interface State {
 	readonly pending: ReadonlySet<Press>;
 }
 
+/** What an entry of the log makes of the state before it. */
+interface Made {
+	readonly state: State;
+	/** `Entry.claims`. */
+	readonly claims: boolean;
+}
+
 interface Entry {
 	readonly seq: number;
 	readonly tick: number | null;
-	readonly apply: (from: State) => State;
+	readonly apply: (from: State) => Made;
 	state: State;
 	/** Its player changed the world: a truth from before it does not know. */
 	claims: boolean;
 	/** The same on the line being replayed, once that has come this far. */
-	again: { readonly state: State; readonly claims: boolean } | null;
+	again: Made | null;
 }
 
 const NOTHING: ReadonlySet<Press> = new Set();
@@ -165,8 +176,8 @@ function claimed(was: Run, next: Run): boolean {
 	);
 }
 
-/** The world of `told` with the player of `mine` in it, on `mine`'s clock. */
-function under(told: View, mine: View, me: PlayerId): View {
+/** The world of `told` with the player of `mine` in it, on `mine`'s clock, and the cars they hurled flown on to it. */
+function under(told: View, mine: View, me: PlayerId, rules: RunRules): View {
 	const world = createWorld(told, me);
 	const own = createWorld(mine, me);
 	const joined: World = { ...world, players: own.players, machines: own.machines };
@@ -177,7 +188,8 @@ function under(told: View, mine: View, me: PlayerId): View {
 	delete out['tramHolds'];
 	if (mine.tramHolds) out['tramHolds'] = mine.tramHolds;
 	if (told.others) out['others'] = told.others;
-	return out as unknown as View;
+	const late = Math.round((mine.clock - told.clock) / STEP_MS);
+	return hurledOn(out as unknown as Run, me, late, rules) as View;
 }
 
 const NO_ERROR: PoseError = { metres: 0, radians: 0 };
@@ -241,6 +253,8 @@ export function createPredictor(me: PlayerId = SOLO, hands: HandsOf = handsOnly)
 	/** The last world told, for a line that ends after a newer one came. */
 	let told: View | null = null;
 	let easing: { from: Ease; left: number } | null = null;
+	/** The rules last stepped by. */
+	let rules: RunRules;
 	const drift = {
 		snaps: 0,
 		desyncs: 0,
@@ -253,13 +267,19 @@ export function createPredictor(me: PlayerId = SOLO, hands: HandsOf = handsOnly)
 	};
 
 	const push = (tick: number | null, apply: Entry['apply']): Entry => {
-		const next = apply(state);
-		const claims = claimed(state.run, next.run);
-		const entry: Entry = { seq: ++seq, tick, apply, state: next, claims, again: null };
+		const made = apply(state);
+		const entry: Entry = { seq: ++seq, tick, apply, ...made, again: null };
 		log.push(entry);
-		state = next;
+		state = made.state;
 		return entry;
 	};
+	/** An entry that is no step: `f` of the state before it. */
+	const between =
+		(f: (from: State) => State): Entry['apply'] =>
+		(from) => {
+			const next = f(from);
+			return { state: next, claims: claimed(from.run, next.run) };
+		};
 
 	/** The step on `record`, and what it did, for the one time it is told. */
 	const stepOn = (record: InputRecord, rules: RunRules, from: State) => {
@@ -267,9 +287,17 @@ export function createPredictor(me: PlayerId = SOLO, hands: HandsOf = handsOnly)
 		latch(own, record);
 		const step = stepPlayer(from.run, replayInput(own, hands(record, from.run, rules)), rules);
 		const after = predicted(from.run, step.run);
+		// Those in the air before the step: one it hurled itself leaves the hand on it. Their
+		// flight is no claim on the world, only the room's own ahead of its word.
+		const flying = from.run.hurled && new Set(from.run.hurled.map((h) => h.car));
+		const run =
+			flying && after.clock !== from.run.clock
+				? (hurledOn(after as Run, me, 1, rules, flying) as View)
+				: after;
 		return {
 			step,
-			state: { run: after, pending: own.pending.size ? own.pending : NOTHING }
+			state: { run, pending: own.pending.size ? own.pending : NOTHING },
+			claims: claimed(from.run, after)
 		};
 	};
 
@@ -314,9 +342,8 @@ export function createPredictor(me: PlayerId = SOLO, hands: HandsOf = handsOnly)
 				steps++;
 				drift.replayed++;
 			}
-			const next = entry.apply(redo.state);
-			entry.again = { state: next, claims: claimed(redo.state.run, next.run) };
-			redo.state = next;
+			entry.again = entry.apply(redo.state);
+			redo.state = entry.again.state;
 			redo.done++;
 		}
 		const whole = redo.state;
@@ -329,7 +356,7 @@ export function createPredictor(me: PlayerId = SOLO, hands: HandsOf = handsOnly)
 		// Only the world was behind: nothing of the player's moves.
 		if (same) state = whole;
 		else moveTo(whole);
-		if (told && !claiming()) state = { ...state, run: under(told, state.run, me) };
+		if (told && !claiming()) state = { ...state, run: under(told, state.run, me, rules) };
 	};
 
 	return {
@@ -340,43 +367,54 @@ export function createPredictor(me: PlayerId = SOLO, hands: HandsOf = handsOnly)
 			return log.reduce((n, e) => n + (e.tick === null ? 0 : 1), 0);
 		},
 		drift,
-		begin(view) {
+		begin(view, by) {
+			rules = by;
 			log = [];
 			redo = null;
 			easing = null;
 			told = null;
 			heard = null;
 			state = { run: view, pending: NOTHING };
-			return push(null, (from) => from).seq;
+			return push(
+				null,
+				between((from) => from)
+			).seq;
 		},
-		step(record, rules) {
+		step(record, by) {
+			rules = by;
 			if (!turned) turn();
 			turned = false;
 			const was = state.run;
 			// Stepped once here, for what it did; the log steps it again only to correct.
-			const first = stepOn(record, rules, state);
-			let once: State | null = first.state;
+			const first = stepOn(record, by, state);
+			let once: Made | null = first;
 			push(record.tick, (from) => {
-				const next = once ?? stepOn(record, rules, from).state;
+				const { state: next, claims } = once ?? stepOn(record, by, from);
 				once = null;
-				return next;
+				return { state: next, claims };
 			});
 			const { held } = first.step;
 			const seen: Run = { ...was, others: { ...(was.others ?? ALONE), worldMoved: MOVED } };
-			const events = stepEvents(me, seen, first.step, rules).filter(
+			const events = stepEvents(me, seen, first.step, by).filter(
 				(e) => !!e.who && 'player' in e.who && e.who.player === me
 			);
 			return { run: state.run, ...(held ? { held } : {}), events };
 		},
 		act: (act, rules) =>
-			push(null, (from) => ({
-				...from,
-				run: (act.kind === 'suspend' && from.run.others
-					? letGo(from.run)
-					: applyAct(from.run, rules, act)) as View
-			})).seq,
+			push(
+				null,
+				between((from) => ({
+					...from,
+					run: (act.kind === 'suspend' && from.run.others
+						? letGo(from.run)
+						: applyAct(from.run, rules, act)) as View
+				}))
+			).seq,
 		clear() {
-			push(null, (from) => ({ run: noPresses(from.run) as View, pending: NOTHING }));
+			push(
+				null,
+				between((from) => ({ run: noPresses(from.run) as View, pending: NOTHING }))
+			);
 		},
 		take({ through, view, hash }) {
 			const speaksFor = (e: Entry) =>
@@ -430,12 +468,12 @@ export function createPredictor(me: PlayerId = SOLO, hands: HandsOf = handsOnly)
 			// truth that disagrees it would never reach the page. The next truth after it is
 			// measured against what it made, and begins another.
 			if (passed) {
-				if (right && !claiming()) state = { ...state, run: under(view, state.run, me) };
+				if (right && !claiming()) state = { ...state, run: under(view, state.run, me, rules) };
 				return;
 			}
 			if (right && !claiming()) {
 				redo = null;
-				state = { ...state, run: under(view, state.run, me) };
+				state = { ...state, run: under(view, state.run, me, rules) };
 				return;
 			}
 			for (const e of log) e.again = null;

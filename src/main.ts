@@ -589,6 +589,7 @@ import { applyPrefs } from './ui/settings/applyPrefs';
 import { rayDistance } from './core/world/occlusion';
 import { LAYER } from './core/world/layers';
 import { menuMayOpen } from './ui/settings/controller';
+import { loadGravity, saveGravity } from './core/gravityScale';
 import {
 	deviceExperiments,
 	EXPERIMENTS,
@@ -699,6 +700,8 @@ const savedPrefs = loadSaved(browserStore());
 const prefOverrides = urlOverrides(search);
 const prefDefaults = { tilt: isPhone() };
 const startPrefs = effectivePrefs(savedPrefs, prefOverrides, prefDefaults);
+/** The menu's gravity slider (#2848), as the player left it: every run they begin starts at it. */
+let gravityScale = loadGravity(browserStore());
 const biome = pickBiome(search);
 // Guardian (#218, #251), city only and always there: one press (E, the pad's Y, the Transform
 // button) turns the fighter into Guardian and back. ?guardian=off is a debug kill switch.
@@ -1651,7 +1654,8 @@ function acted(r: View, act: RunAct): View {
  * alike; the page never makes the run itself.
  */
 function begin(start: RunStart): View {
-	return netClient.start(start, rules);
+	const r = netClient.start(start, rules);
+	return gravityScale === 1 ? r : acted(r, { kind: 'gravity', scale: gravityScale });
 }
 // The gun pod's tracers, muzzle flash and impacts (#220): two draw calls, pooled.
 // Drawn the Kanada way (#588) (standard, #608 A) unless `?gunfx=clean`, the kill switch.
@@ -3871,6 +3875,16 @@ const menu = createSettingsMenu({
 	canOpen: (via) => menuMayOpen(document.body.dataset['intro'], msSinceEnd(run) !== null, via),
 	// The shared high-score board (#1589): the top 10, asked of the relay when shown.
 	hiscores: { url: scoresUrl, fetch: pageFetch },
+	// Live (#2848): an act on the run in play. A shared world has one gravity, and takes no such act.
+	gravity: {
+		value: () => (sharedWorld ? 1 : gravityScale),
+		shared: () => sharedWorld,
+		set(scale) {
+			gravityScale = scale;
+			saveGravity(browserStore(), scale);
+			actOn({ kind: 'gravity', scale });
+		}
+	},
 	// End run (#1590): in an endless run not yet over.
 	endRun: {
 		shown: () => !!run.waves?.endless && !run.waves.over && !run.waves.quit && !run.death.mia,
@@ -5680,7 +5694,8 @@ engine.runRenderLoop(() => {
 				dtS,
 				[],
 				(x, z, y) => roofOrGroundUnder(layout, { x, y, z }, fallT),
-				!!fallT
+				!!fallT,
+				run.gravityScale
 			);
 			brass.view.draw(brass.pool);
 			if (casingsAudio && strikes.length) {
