@@ -12,7 +12,6 @@ import { STAND_STILL } from '../../onfoot';
 import { STEP_MS } from '../../loop';
 import { OPEN_AIR } from '../predict.checks';
 import type { InputRecord } from '../messages';
-import type { Screen } from './messages';
 import { MP_VERSION } from './messages';
 import { createRoom } from './room';
 import { PLAIN_SCREEN } from './roomSight';
@@ -228,7 +227,7 @@ describe('what a stall is worth (#3011)', () => {
 		const seats = new Set<number>();
 		const world = {
 			playerOf: (token: string) => token,
-			enter: (seat: number, _: string, __: Screen) => void seats.add(seat),
+			enter: (seat: number) => void seats.add(seat),
 			has: (seat: number) => seats.has(seat),
 			holds: () => true,
 			leave: (seat: number) => void seats.delete(seat),

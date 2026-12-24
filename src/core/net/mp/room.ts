@@ -360,11 +360,16 @@ export function createRoom(options: RoomOptions = {}): Room {
 		seat.last = record;
 		return { record, presses };
 	};
-	/** The seats that step on a late record this tick (#3011): those furthest behind, `LATE_A_TICK` of them. */
+	/**
+	 * The seats that step on a late record this tick (#3011): those furthest
+	 * behind, `LATE_A_TICK` of them. Not across a let-go stick: that comes between
+	 * two of the page's steps, so between two ticks here.
+	 */
 	const lateSeats = (): ReadonlySet<Seat> =>
 		new Set(
 			[...seatsById.values()]
-				.filter((s) => s.owed > 0 && s.queue.length > QUEUE_LONG)
+				.filter((s) => !s.held && s.owed > 0 && s.queue.length > QUEUE_LONG)
+				.filter((s) => s.letGoAt === null || s.queue[1]!.tick <= s.letGoAt)
 				.sort((a, b) => b.queue.length - a.queue.length)
 				.slice(0, LATE_A_TICK)
 		);
