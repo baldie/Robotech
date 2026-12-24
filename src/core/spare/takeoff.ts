@@ -198,26 +198,34 @@ function cutStands(b: Box, x: number, z: number, lo: number, hi: number): boolea
 
 /** How far (m) ahead of its pivot the nose reaches: a wall there stops the craft. */
 export const NOSE = 7;
-/** The nose is tested at least this often (m) along a step: the SDF-1's plates are 1 m thick. */
+/** The way to the nose is tested at least this often (m): the SDF-1's plates are 1 m thick. */
 const NOSE_STEP = 0.9;
 
 /**
- * `blocked` for the nose of `craft`, tested all the way from where it is to
- * the point asked about (#2931): at 70 m/s and more a step is longer than a
- * hull plate is thick, and nothing but this stops a craft on its wheels.
+ * `blocked` for the nose of `craft`, tested all the way out to the point asked
+ * about from the craft's pivot, not only at that point (#2931, #2943): a step
+ * can be longer than a hull plate is thick, and a craft stopped at one goes on
+ * turning, its nose swinging out past it. Nothing but this keeps the pivot from
+ * following. It may always turn on until its way is clear. What already stands
+ * over the pivot, a low overhang it came to rest under, is no wall: it may roll
+ * out from under it.
  */
 export function noseBlocked(
 	craft: FlightState,
 	blocked: (x: number, z: number) => boolean
 ): (x: number, z: number) => boolean {
-	const psi = headingOn(craft.orientation);
-	const x0 = craft.position.x + Math.sin(psi) * NOSE,
-		z0 = craft.position.z + Math.cos(psi) * NOSE;
+	const { x: x0, z: z0 } = craft.position;
 	return (x, z) => {
-		const n = Math.ceil(Math.hypot(x - x0, z - z0) / NOSE_STEP);
-		for (let i = 1; i < n; i++)
-			if (blocked(x0 + ((x - x0) * i) / n, z0 + ((z - z0) * i) / n)) return true;
-		return blocked(x, z);
+		if (blocked(x, z)) return true;
+		const far = Math.hypot(x - x0, z - z0);
+		const n = Math.ceil(far / NOSE_STEP);
+		let clear = false;
+		for (let i = 0; i < n; i++) {
+			const wall = blocked(x0 + ((x - x0) * i) / n, z0 + ((z - z0) * i) / n);
+			if (wall && (clear || (far * i) / n > NOSE)) return true;
+			if (!wall) clear = true;
+		}
+		return false;
 	};
 }
 
