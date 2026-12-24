@@ -78,6 +78,8 @@ export function createRoomWorld(options: RoomWorldOptions): RoomWorld {
 	const seats = new Map<SeatId, Inside>();
 	const latches = createLatches();
 	let world: World | null = null;
+	/** Whom the last tick did not step: each page is told, for its own throws (#2939). */
+	let still: ReadonlySet<PlayerId> = new Set();
 	const sender = () => createSnapSender({ lossy: !!options.lossy });
 	/** `seat`'s hands this tick: a press waits in its latch until a step reads it. */
 	const handsOf = ({ player, screen }: Inside, { record, presses }: SeatRead): RunInput => {
@@ -118,12 +120,13 @@ export function createRoomWorld(options: RoomWorldOptions): RoomWorld {
 		step(tick, reads) {
 			if (!world) return;
 			const inputs: Record<PlayerId, RunInput> = {};
-			const still = new Set<PlayerId>();
+			const idle = new Set<PlayerId>();
 			for (const [seat, inside] of seats) {
 				const read = reads.get(seat);
-				if (read === undefined) still.add(inside.player);
+				if (read === undefined) idle.add(inside.player);
 				else if (read) inputs[inside.player] = handsOf(inside, read);
 			}
+			still = idle;
 			const out = stepWorld(world, inputs, rules, still);
 			world = out.world;
 			for (const { sender: to } of seats.values()) to.happened(tick, out.events);
@@ -131,7 +134,7 @@ export function createRoomWorld(options: RoomWorldOptions): RoomWorld {
 		snap(seat, tick) {
 			const inside = seats.get(seat);
 			if (!inside || !world) return null;
-			const view = viewOf(world, inside.player, rules);
+			const view = viewOf(world, inside.player, rules, { still });
 			const hashed = !!hashEvery && tick % hashEvery === 0;
 			return {
 				snap: inside.sender.send(tick, view),
@@ -140,7 +143,7 @@ export function createRoomWorld(options: RoomWorldOptions): RoomWorld {
 		},
 		truth(seat) {
 			const inside = seats.get(seat);
-			return inside && world ? viewOf(world, inside.player, rules) : null;
+			return inside && world ? viewOf(world, inside.player, rules, { still }) : null;
 		},
 		get world() {
 			return world;

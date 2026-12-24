@@ -69,8 +69,16 @@ import { createReticleView, markCraft, type ReticleView } from './reticle';
 import { hasStencil } from './stencil';
 import { createGearView, type DrawnGear, type GearView } from './gear';
 import { pickHeadLook, type HeadLook, type HeadTurn } from './headLook';
-import { keepHeadLive, keepNoseLegLive, keepWingsLive } from './craftPose';
+import { keepHeadLive, keepNoseLegLive, keepNozzlesLive, keepWingsLive } from './craftPose';
 import { pickCatapultCrouch } from './catapultCrouch';
+import {
+	createFeetView,
+	FEET_LEVEL,
+	partNozzles,
+	pickFeetSteer,
+	type FeetSteer,
+	type FeetView
+} from './feetSteer';
 import { pickWingSweep } from './wingSweep';
 import type { ArmReach, createTransformView, TransformView } from './transform';
 import type { Gait } from '../core/guardian/guardian';
@@ -101,6 +109,8 @@ export interface GameScene {
 	readonly mission: MissionView;
 	/** A world point on the last rendered frame, in normalised device coordinates (y up) (#270). */
 	project(point: Vec3): { x: number; y: number; behind: boolean };
+	/** How the Fighter's feet are steered from the next `render` on (#2979, render/feetSteer); nothing with the toggle off. */
+	steerFeet(steer: FeetSteer): void;
 	/** Speed motes (#154): main.ts hands them the game's dt and its resets. */
 	readonly motes: Pick<Motes, 'frame' | 'stretch'>;
 	/**
@@ -219,7 +229,7 @@ export const MUZZLE_REACH = 4.2;
 
 /** What picks the looks. Both default from the page; tests pass their own. */
 export interface SceneOptions {
-	/** The URL query: `?light=`, `?shadows=`, `?battle=`, `?burner=`, `?shimmer=`, `?motes=`, `?earth=`, `?earthres=`, `?hulls=`, `?canopy=`, `?bloom=`, `?breach=`, `?autopilot=`, `?craftcel=`, `?wingsweep=`, `?crouch=`. */
+	/** The URL query: `?light=`, `?shadows=`, `?battle=`, `?burner=`, `?shimmer=`, `?motes=`, `?earth=`, `?earthres=`, `?hulls=`, `?canopy=`, `?bloom=`, `?breach=`, `?autopilot=`, `?craftcel=`, `?wingsweep=`, `?feetsteer=`, `?crouch=`. */
 	readonly search?: string;
 	/** A low-power device (devices/phone.ts isLowPower) gets the cheaper shadows and no heat shimmer or bloom. */
 	readonly lowPower?: boolean;
@@ -465,6 +475,9 @@ export async function createScene(
 	const headLook = pickHeadLook(search);
 	const wingSweep = pickWingSweep(search);
 	const catapultCrouch = pickCatapultCrouch(search);
+	const feetSteer = pickFeetSteer(search);
+	let feet: FeetView | null = null;
+	let steered = FEET_LEVEL;
 	const canopyLook = pickCanopy(search, lowPower, biome === 'city');
 	let heroMeshes: readonly AbstractMesh[] = [];
 	let dropCanopy = () => {};
@@ -511,11 +524,15 @@ export async function createScene(
 		}
 	]);
 	function fit(
-		meshes: readonly AbstractMesh[],
+		parts: readonly AbstractMesh[],
 		nodes: readonly TransformNode[],
 		groups: readonly AnimationGroup[],
 		make: typeof createTransformView | null
 	) {
+		// The feet steer (#2979): the space model's nozzles come apart first.
+		const parted = feetSteer ? partNozzles(parts, nodes) : null;
+		feet = parted && createFeetView(parted.pivots, burner, craft.nozzles);
+		const meshes = parted?.meshes ?? parts;
 		heroMeshes = meshes;
 		narrowIndices(meshes);
 		// Its paint in the cel bands every Veritech wears (#2839).
@@ -533,6 +550,7 @@ export async function createScene(
 		if (headLook) keepHeadLive(meshes);
 		if (wingSweep) keepWingsLive(meshes);
 		if (catapultCrouch) keepNoseLegLive(meshes);
+		if (feetSteer) keepNozzlesLive(meshes);
 		// Fighter form starts whole: legs split off only once it leaves Fighter (#2311).
 		hold.now(false);
 		// With the autopilot the fighter flies on into the hold: draw it after the city.
@@ -613,6 +631,9 @@ export async function createScene(
 			};
 		},
 		motes,
+		steerFeet(steer) {
+			steered = steer;
+		},
 		project(point) {
 			projectWorld.set(point.x, point.y, point.z);
 			Vector3.TransformCoordinatesToRef(projectWorld, scene.getViewMatrix(), projected);
@@ -733,6 +754,7 @@ export async function createScene(
 			hold.step();
 			hold.want(!!transform && progress > 0);
 			const posing = !!transform && (progress > 0 || posed > 0);
+			feet?.level();
 			if (transform && posing) {
 				const gait = form?.gait ?? AT_REST;
 				transform.pose(
@@ -747,6 +769,7 @@ export async function createScene(
 				aircraftHeading.position.y = gait.bob;
 			}
 			if (wingSweep) transform?.sweep(form?.sweep ?? 0);
+			feet?.tilt(steered);
 			posed = progress;
 			// The main nozzles are the feet in Guardian: the burner catches as the legs fold.
 			if (burner) {

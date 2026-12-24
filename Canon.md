@@ -206,6 +206,11 @@ that makes a scene feel real or feel like toys, and all three of these are
   source found shows a Veritech doing it. **In this game** the nose sinks 4
   degrees and springs up as the catapult fires: invented for play
   (`src/render/catapultCrouch.ts`).
+- **The feet steering in flight (#2979).** The VF-1's legs are its engines and
+  the tail nozzles are its feet (Guardian and Battloid). [unverified] No source
+  found says they steer the fighter in flight. **In this game** they tilt with
+  the stick, and that is invented: it changes only the look, not how it flies
+  (`src/render/feetSteer.ts`).
 - **The "Itano Circus".** The show's missile swarms, many missiles on
   curling, crossing smoke trails, are animator Ichirō Itano's way of drawing
   aerial combat, which became famous through the dogfights of The Super

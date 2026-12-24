@@ -74,4 +74,12 @@ describe('countCalls (#2975)', () => {
 		expect(calls.line()).toContain('GitHub calls: 2 (0 repeat reads); 1 issues, 1 pulls;');
 		expect(past).not.toHaveBeenCalled();
 	});
+
+	it("asks GitHub again each time a sweep reads a head's checks: merges need fresh ones", async () => {
+		const calls = countCalls(async () => answer({ check_runs: [] }));
+		const deps = githubDeps('baldie/Robotech', 't', undefined, patientFetch(calls.send));
+		await deps.checkRuns('a'.repeat(40));
+		await deps.checkRuns('a'.repeat(40));
+		expect(calls.line()).toContain('GitHub calls: 2 (1 repeat reads)');
+	});
 });

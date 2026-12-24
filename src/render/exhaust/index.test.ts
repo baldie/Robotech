@@ -8,6 +8,7 @@ import { Scene } from '@babylonjs/core/scene';
 import { afterEach, expect, it, vi } from 'vitest';
 import { CRAFTS } from '../../core/craft';
 import { BURNER, thrustTarget } from '../../core/exhaust/plume';
+import type { Jet } from '../../core/exhaust/scorch';
 import type { ProjectedPlume } from '../../core/exhaust/shimmer';
 import { createExhaust } from './index';
 
@@ -150,6 +151,42 @@ it('spools main plumes and shimmer out completely at zero thrust, and lights bac
 		expect(table[0]).toBeGreaterThan(0);
 		expect(table[2]).toBeGreaterThan(0);
 		expect(table[6]).toBeGreaterThan(0);
+	} finally {
+		scene.dispose();
+		engine.dispose();
+	}
+});
+
+it('moves its nozzles where they are aimed, plume, jets and all (#2979)', () => {
+	const engine = new NullEngine();
+	const scene = new Scene(engine);
+	try {
+		const parent = new TransformNode('pivot', scene);
+		const { nozzles } = CRAFTS.veritech;
+		const burner = createExhaust(scene, BURNER).craft('V', parent, nozzles, BURNER.veritech);
+		burner.drive(1, 10_000);
+		const jets = () => {
+			const into: Jet[] = [];
+			burner.jets(into, 0);
+			return into;
+		};
+		const straight = jets();
+		const up = nozzles.map((n) => ({
+			...n,
+			position: { ...n.position, y: n.position.y + 1 },
+			direction: { x: 0, y: 1, z: 0 }
+		}));
+		for (const [aim, y] of [
+			[up, 1],
+			[nozzles, 0],
+			[up, 1]
+		] as const) {
+			burner.aim(aim);
+			expect(jets()[0]!.direction.y).toBeCloseTo(y);
+			expect(burner.mesh.getVerticesData('axis')![1]).toBeCloseTo(y);
+			expect(burner.mesh.getVerticesData('position')![1]).toBeCloseTo(aim[0]!.position.y);
+		}
+		expect(jets()).toHaveLength(straight.length);
 	} finally {
 		scene.dispose();
 		engine.dispose();

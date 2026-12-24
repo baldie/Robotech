@@ -255,6 +255,22 @@ export function redBugFor(keys: string[], bugs: RedBug[]): number | null {
 	return first;
 }
 
+/**
+ * `read`, asked once per commit: `ci` and `visual` are judged from one answer
+ * (#2975). A read that failed is not kept, so the next asker tries again. Make
+ * one per red-ci pass and never share it: a merge is decided on fresh reads.
+ */
+function oncePerCommit(read: RedDeps['checkRuns']): RedDeps['checkRuns'] {
+	const answers = new Map<string, CheckRun[]>();
+	return async (sha) => {
+		const known = answers.get(sha);
+		if (known) return known;
+		const runs = await read(sha);
+		answers.set(sha, runs);
+		return runs;
+	};
+}
+
 /** A red `ci` (conclusion `failure`) and the tests behind it; null for anything else. */
 async function redRun(deps: RedDeps, sha: string, family: Family): Promise<RedRun | null> {
 	const run = await failingRun(
@@ -308,7 +324,11 @@ function commentBody(deps: RedDeps, run: RedRun, keys: string[], where: string):
  * Reports each unreported red `ci` run: on main's merges from the last day, a
  * new bug or a comment on a known one; on an open PR, a comment on a known one.
  */
-export async function runRedCi(deps: RedDeps): Promise<RedAction[]> {
+export async function runRedCi(sweepDeps: RedDeps): Promise<RedAction[]> {
+	const deps: RedDeps = {
+		...sweepDeps,
+		checkRuns: oncePerCommit((sha) => sweepDeps.checkRuns(sha))
+	};
 	const now = deps.now();
 	const since = new Date(now.getTime() - DAY_MS);
 	const reported = new Set(await deps.reportedRuns(since));
