@@ -231,6 +231,20 @@ describe('the spare faces a clear street (#792)', () => {
 					});
 				}
 
+		it('the slant the wheels stand on is their ground, however high it climbs', () => {
+			const b = roof({ axis: 'x', sign: 1, drop: 18 });
+			const mid = { x: 100, z: 50 };
+			expect(blockedOver([b], 11)(80, 50)).toBe(true);
+			expect(blockedOver([b], 11, TAKEOFF, mid)(80, 50)).toBe(false);
+			// Not from beside it, nor from the street under its slant, nor for a flat roof.
+			expect(blockedOver([b], 11, TAKEOFF, { x: 140, z: 50 })(80, 50)).toBe(true);
+			expect(blockedOver([b], 0, TAKEOFF, mid)(80, 50)).toBe(true);
+			expect(blockedOver([roof(undefined)], 11, TAKEOFF, mid)(80, 50)).toBe(true);
+			// Another slant beside it is still a wall.
+			const next: Box = { ...b, center: { ...b.center, x: 40 } };
+			expect(blockedOver([b, next], 11, TAKEOFF, mid)(20, 50)).toBe(true);
+		});
+
 		it('and a flat roof, or one with no drop, as before', () => {
 			for (const b of [roof(undefined), roof({ axis: 'x', sign: 1, drop: 0 })]) {
 				expect(blockedOver([b], 18)(100, 50)).toBe(true);

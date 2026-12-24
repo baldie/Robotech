@@ -22,7 +22,8 @@ import type { FlightState } from '../flight/model';
 import type { InputIntent } from '../input/intent';
 import { groundInput } from '../input/strafe';
 import { FIGHTER_SHAPE } from '../collision/fighterShape';
-import type { Box } from '../collision/proxy';
+import { floorBelow } from '../collision/floor';
+import { localTop, type Box } from '../collision/proxy';
 import { reachOf } from '../collision/reach';
 import { clamp, multiply, rotateVector, type Quat } from '../math';
 
@@ -143,12 +144,15 @@ export function runwayHeading(
  * cut of this probed down from 500 m and met the ceiling slab everywhere, so
  * every point was a wall, every run was 0 m, and the heading was always +z.
  * A box with cuts (the SDF-1's plates, #2931) stands only where they leave it:
- * a sloped deck is no wall, though the box round it is.
+ * a sloped deck is no wall, though the box round it is. So does a slanted roof
+ * (#2960), and the one whose slant the wheels stand on, at `on`, is their ground
+ * however high it climbs: a wall is a face to run into, not a rise to ride up.
  */
 export function blockedOver(
 	boxes: readonly Box[],
 	street: number,
-	t: { readonly kerb: number; readonly clearHeight: number } = TAKEOFF
+	t: { readonly kerb: number; readonly clearHeight: number } = TAKEOFF,
+	on: { readonly x: number; readonly z: number } | null = null
 ): (x: number, z: number) => boolean {
 	const lo = street + t.kerb;
 	const hi = street + t.clearHeight;
@@ -156,6 +160,7 @@ export function blockedOver(
 	for (const b of boxes) {
 		const r = reachOf(b);
 		if (b.center.y + r.y < lo || b.center.y - r.y > hi) continue;
+		if (on && b.slope && standsOnSlant(b, on, street, t.kerb)) continue;
 		const q = b.orientation;
 		near.push({
 			x0: b.center.x - r.x,
@@ -177,10 +182,23 @@ export function blockedOver(
 			const lz = dx * Math.sin(n.yaw) + dz * Math.cos(n.yaw);
 			if (Math.abs(lx) > n.c.half.x || Math.abs(lz) > n.c.half.z) continue;
 			if (n.c.cuts && !cutStands(n.c, lx, lz, lo, hi)) continue;
+			// A slanted roof (#2960) stands only as high as its slant there.
+			if (n.c.slope && n.c.center.y + localTop(n.c, lx, lz) < lo) continue;
 			return true;
 		}
 		return false;
 	};
+}
+
+/** Whether the top of slanted box `b` at `on` is the ground at height `street`, within `kerb` either way. */
+function standsOnSlant(
+	b: Box,
+	on: { readonly x: number; readonly z: number },
+	street: number,
+	kerb: number
+): boolean {
+	// Off its footprint `floorBelow` finds nothing: -Infinity.
+	return floorBelow([b], on.x, street + kerb, on.z) >= street - kerb;
 }
 
 /** Whether a cut box, upright, has anything between heights `lo` and `hi` over box-local (x, z). */
