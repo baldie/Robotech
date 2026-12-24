@@ -41,6 +41,8 @@ export interface TitleJoinOptions {
 	readonly serverUrl: string;
 	readonly introRoot: HTMLElement;
 	readonly onJoin: (joined: JoinedWorld) => void;
+	/** A join is on its way (true, on the click itself), or came to nothing (false): #2876. */
+	readonly onJoining?: (on: boolean) => void;
 	readonly onPlaySinglePlayer: () => void;
 	readonly storage?: Pick<Storage, 'getItem' | 'setItem'> | null;
 	/** Optional `?world=<id>` override (defaults to `location.search`, #2214). */
