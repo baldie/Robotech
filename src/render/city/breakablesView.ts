@@ -152,6 +152,8 @@ export function createBreakablesKit(
 	/** Since the last frame: the cars a round or missile rang on, and the props that began to break. */
 	let rung: Placement[] = [];
 	let begun: { placement: Placement; kind: BreakKind }[] = [];
+	/** Where cars the player left were run over (#2879): the drive's view draws them, this sounds them. */
+	let crushed: Vec3[] = [];
 	/** What had left the street when last drawn: a change draws those props, and what they leave, again. */
 	let gone = street.breaks.gone;
 	let moving = 0;
@@ -238,6 +240,7 @@ export function createBreakablesKit(
 			choked.push(...(said.choked ?? []));
 			blown.push(...(said.blasts ?? []).map((b) => at(b.id)));
 			begun.push(...(said.broke ?? []).map((b) => ({ placement: at(b.id), kind: b.kind })));
+			crushed.push(...(said.crushed ?? []).map((c) => c.at));
 			for (const p of (said.pops ?? []).map(at)) {
 				pops.push(transformerAt(p));
 				popped.push(p);
@@ -306,6 +309,13 @@ export function createBreakablesKit(
 						distance: Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z)
 					});
 			begun = [];
+			if (eye)
+				for (const p of crushed)
+					heard.push({
+						event: 'car',
+						distance: Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z)
+					});
+			crushed = [];
 			// A transformer's pop, then each lamp's fizz as it dies (#1055).
 			const dying = blackout.dying(now);
 			if (eye) {
@@ -346,6 +356,7 @@ export function createBreakablesKit(
 			choked = [];
 			blown = [];
 			rung = [];
+			crushed = [];
 			begun = [];
 			drawn = now;
 			blast?.reset();

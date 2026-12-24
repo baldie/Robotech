@@ -412,6 +412,52 @@ export function reachOf(kind: BreakKind, cause: BreakCause, strength = 1): numbe
 	return lo + (hi - lo) * clamp01(strength);
 }
 
+/** Where a prop stands and what it is: all that a hit or a mover asks of it. */
+type Standing = Pick<Placement, 'item' | 'x' | 'y' | 'z' | 'yaw' | 'scale'>;
+
+/** Metres from `at` to the edge of `p`'s footprint, its height counting (0 inside). */
+export function distanceTo(p: Standing, at: Vec3): number {
+	const [w, h, d] = itemSize(p.item);
+	const edge = Math.min(w, d) * 0.5 * p.scale;
+	const flat = Math.max(Math.hypot(p.x - at.x, p.z - at.z) - edge, 0);
+	const dy = Math.max(p.y - at.y, at.y - (p.y + h * p.scale), 0);
+	return Math.hypot(flat, dy);
+}
+
+/**
+ * How far along (0..1) a mover's `body` going from `from` to `to` runs into
+ * `p` (#413), or null if it misses: a car by its footprint, turned to its
+ * heading; a pole by its post; a tree by its trunk.
+ */
+export function crossing(p: Standing, from: Vec3, to: Vec3, body: ThroughBody): number | null {
+	const kind = breakKindOf(p.item);
+	const [w, h, d] = itemSize(p.item);
+	const top = p.y + h * p.scale;
+	const r = (kind === 'tree' ? TRUNK : Math.min(w, d) * 0.5) * p.scale + body.reach;
+	const c = Math.cos(p.yaw),
+		s = Math.sin(p.yaw);
+	const len = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z);
+	const steps = Math.max(1, Math.ceil(len / 0.5));
+	for (let i = 0; i <= steps; i++) {
+		const t = i / steps;
+		const y = from.y + (to.y - from.y) * t;
+		if (y - body.below > top || y + body.above < p.y) continue;
+		const dx = from.x + (to.x - from.x) * t - p.x,
+			dz = from.z + (to.z - from.z) * t - p.z;
+		let inside: boolean;
+		if (kind === 'car') {
+			// Into the car's own frame (Babylon's yaw: local x -> (cos, -sin), z -> (sin, cos)).
+			const u = dx * c - dz * s,
+				v = dx * s + dz * c;
+			inside =
+				Math.abs(u) < (w / 2) * p.scale + body.reach &&
+				Math.abs(v) < (d / 2) * p.scale + body.reach;
+		} else inside = dx * dx + dz * dz < r * r;
+		if (inside) return t;
+	}
+	return null;
+}
+
 /** `o` without `ids`: `o` itself if it held none of them. */
 function without<T>(o: ByProp<T>, ids: Iterable<number>): ByProp<T> {
 	let out: Record<number, T> | null = null;
@@ -543,11 +589,7 @@ export class Breakables {
 					const own = reachOf(kind, cause, strength);
 					if (own <= 0) continue;
 					if (cause === 'ram' && !ramBreaks(p.item)) continue;
-					const [w, h, d] = itemSize(p.item);
-					const edge = Math.min(w, d) * 0.5 * p.scale;
-					const flat = Math.max(Math.hypot(p.x - at.x, p.z - at.z) - edge, 0);
-					const dy = Math.max(p.y - at.y, at.y - (p.y + h * p.scale), 0);
-					const distance = Math.hypot(flat, dy);
+					const distance = distanceTo(p, at);
 					if (distance <= own) out.push({ placement: p, distance });
 				}
 		return out.sort(
@@ -570,10 +612,8 @@ export class Breakables {
 	 * mover comes onto from off them: standing on one is not hitting it again.
 	 */
 	crossed(from: Vec3, to: Vec3, body: ThroughBody, dented = false): Placement[] {
-		const len = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z);
 		const pad = body.reach + 4;
 		const found = new Map<Placement, number>();
-		const steps = Math.max(1, Math.ceil(len / 0.5));
 		const x0 = Math.min(from.x, to.x) - pad,
 			x1 = Math.max(from.x, to.x) + pad;
 		const z0 = Math.min(from.z, to.z) - pad,
@@ -590,38 +630,10 @@ export class Breakables {
 						p.z > z1
 					)
 						continue;
-					const kind = breakKindOf(p.item)!;
-					if (dented && kind !== 'car') continue;
-					const [w, h, d] = itemSize(p.item);
-					const top = p.y + h * p.scale;
-					const r =
-						kind === 'tree'
-							? TRUNK * p.scale + body.reach
-							: Math.min(w, d) * 0.5 * p.scale + body.reach;
-					const c = Math.cos(p.yaw),
-						s = Math.sin(p.yaw);
-					for (let i = 0; i <= steps; i++) {
-						const t = i / steps;
-						const x = from.x + (to.x - from.x) * t;
-						const y = from.y + (to.y - from.y) * t;
-						const z = from.z + (to.z - from.z) * t;
-						if (y - body.below > top || y + body.above < p.y) continue;
-						const dx = x - p.x,
-							dz = z - p.z;
-						let inside: boolean;
-						if (kind === 'car') {
-							// Into the car's own frame (Babylon's yaw: local x -> (cos, -sin), z -> (sin, cos)).
-							const u = dx * c - dz * s,
-								v = dx * s + dz * c;
-							inside =
-								Math.abs(u) < (w / 2) * p.scale + body.reach &&
-								Math.abs(v) < (d / 2) * p.scale + body.reach;
-						} else inside = dx * dx + dz * dz < r * r;
-						if (inside) {
-							if (!(dented && i === 0)) found.set(p, t);
-							break;
-						}
-					}
+					if (dented && breakKindOf(p.item) !== 'car') continue;
+					const t = crossing(p, from, to, body);
+					// Come onto from off it: standing on a dented car is not hitting it again.
+					if (t !== null && !(dented && t === 0)) found.set(p, t);
 				}
 		return [...found].sort((a, b) => a[1] - b[1]).map(([p]) => p);
 	}
@@ -649,11 +661,7 @@ export class Breakables {
 				for (const p of this.grid.get(this.key(cx, cz)) ?? []) {
 					if ((broken && !this.isBroken(p)) || breakKindOf(p.item) !== 'car' || this.goneBy(p))
 						continue;
-					const [w, h, d] = itemSize(p.item);
-					const edge = Math.min(w, d) * 0.5 * p.scale;
-					const flat = Math.max(Math.hypot(p.x - at.x, p.z - at.z) - edge, 0);
-					const dy = Math.max(p.y - at.y, at.y - (p.y + h * p.scale), 0);
-					if (Math.hypot(flat, dy) <= reach) out.push(p);
+					if (distanceTo(p, at) <= reach) out.push(p);
 				}
 		return out;
 	}

@@ -6,9 +6,11 @@
 import { describe, expect, it } from 'vitest';
 import type { BodyEvent } from '../body/events';
 import { carsOnHatch, type HatchSite } from '../beacon/hatch';
+import type { Drive, MovedCar } from '../drive';
 import { CAR_FUSE } from '../drive/fuse';
 import { rulesOf, SCRIPTS } from '../golden.checks';
 import { FOE_LOOKS } from '../foes/pods';
+import type { Hurled } from '../guardian/carry';
 import type { Shot } from '../gun/gun';
 import { STEP_MS } from '../loop';
 import type { Vec3 } from '../math';
@@ -236,6 +238,132 @@ describe('the street breaks in the step (#2425)', () => {
 		expect(kit.condition(parked.id)).toBe('gone');
 		sim.stand(undefined, 0);
 		expect(kit.condition(parked.id)).toBe('whole');
+	});
+});
+
+describe('a car the player moved and left is run over as a parked one is (#2879)', () => {
+	const kit = rules.drive!;
+	/** A whole car standing alone: as the drive counts it, and its prop. */
+	const prop = alone('car', 12);
+	const parked = kit.cars.find((c) => c.x === prop.x && c.z === prop.z && c.y === prop.y)!;
+	const HEALTH = kit.tuning.classes[parked.cls].health;
+	/** Somewhere no prop stands within 12 m: where it was driven to and left. */
+	const spot = (() => {
+		for (let x = -300; x < 300; x += 7)
+			for (let z = -300; z < 300; z += 7)
+				if (!props.some((q) => Math.hypot(q.x - x, q.z - z) < 12)) return { x, z };
+		throw new Error('no clear spot');
+	})();
+	const left = (over: Partial<MovedCar> = {}): MovedCar => ({
+		id: parked.id,
+		...spot,
+		y: prop.y,
+		heading: prop.yaw,
+		health: HEALTH,
+		dead: false,
+		...over
+	});
+	const withCars = (run: Run, ...cars: MovedCar[]): Run => ({ ...run, cars });
+	const carOf = (run: Run) => run.cars!.find((c) => c.id === parked.id)!;
+	/** The fighter from 12 m short of `p` to a metre past its middle, `up` m over the road. */
+	const pass = (p: { x: number; z: number }, up = 2): [Run, Run] => [
+		placed(start, { x: p.x - 12, y: prop.y + up, z: p.z }, 120),
+		placed(start, { x: p.x + 1, y: prop.y + up, z: p.z }, 120)
+	];
+	const over = (car: MovedCar, up?: number) => {
+		const [from, to] = pass(car, up);
+		return stepped(withCars(from, car), {}, withCars(to, car));
+	};
+	/** A foe coming down hard beside `p`. */
+	const landing = (p: { x: number; z: number }) => ({
+		kind: 'land',
+		at: { x: p.x + 2, y: prop.y + (FOE_LOOKS.regult.stand ?? 0), z: p.z },
+		speed: 30,
+		weight: 1,
+		who: { foe: 1, model: 'regult' }
+	});
+
+	it('the fighter dents it where it was left, and loses what the parked one costs', () => {
+		const [from, to] = pass(prop);
+		const cost = stepped(from, {}, to).street!.lost!;
+		expect(cost).toBeGreaterThan(0);
+		const step = over(left());
+		expect(carOf(step.run)).toEqual(left({ dead: true }));
+		expect(step.street?.lost).toBeCloseTo(cost, 9);
+		expect(step.run.craft.speed).toBeCloseTo(120 - cost, 9);
+		// Heard where it stands now, not where the city parked it.
+		expect(step.street?.crushed).toEqual([
+			{ id: parked.id, at: { x: spot.x, y: prop.y, z: spot.z } }
+		]);
+		expect(jsonUnsafe(step.street, 'street')).toEqual([]);
+	});
+
+	it('a walking pod dents it, and so does one coming down beside it', () => {
+		const walker = (p: { x: number; z: number }) =>
+			({
+				...start.lead!,
+				before: { x: p.x - 6, y: prop.y + 13, z: p.z },
+				position: { x: p.x, y: prop.y + 13, z: p.z },
+				role: 'tactical',
+				drop: undefined,
+				walker: { stand: 13, grounded: true, stride: 0, hopMs: 0 }
+			}) as unknown as Run['lead'];
+		const walked = withCars({ ...flying, lead: walker(spot) }, left());
+		expect(carOf(stepped(walked).run)).toEqual(left({ dead: true }));
+		const said = { events: [landing(spot) as unknown as BodyEvent] };
+		expect(carOf(stepped(withCars(flying, left()), said).run)).toEqual(left({ dead: true }));
+	});
+
+	it('the machine’s own footfall beside it dents it, and one far off does not', () => {
+		const feet = { guardian: { footfall: true, landed: null } };
+		const stood = (x: number) =>
+			withCars(
+				{
+					...placed(start, { x, y: prop.y + 5, z: spot.z }),
+					mode: { ...start.mode!, form: 'guardian', progress: 1 }
+				},
+				left()
+			);
+		expect(carOf(stepped(stood(spot.x + 3.2), feet).run).dead).toBe(true);
+		expect(carOf(stepped(stood(spot.x + 11), feet).run).dead).toBe(false);
+	});
+
+	it('keeps all else of its record: its health, its skid, its door', () => {
+		const car = left({ health: 1, vx: 3, vz: 0, spin: 0.2, doorOpen: true });
+		expect(carOf(over(car).run)).toEqual({ ...car, dead: true });
+	});
+
+	it('costs once: dented already, it slows nothing, and its record is the same one', () => {
+		for (const car of [left({ dead: true }), left({ dead: true, blown: true })]) {
+			const step = over(car);
+			expect(step.street?.lost).toBeUndefined();
+			expect(step.street?.crushed).toBeUndefined();
+			expect(carOf(step.run)).toBe(car);
+		}
+	});
+
+	it('is missed by a fighter over it, and by one through the spot the city parked it on', () => {
+		expect(carOf(over(left(), 14).run).dead).toBe(false);
+		const [from, to] = pass(prop);
+		const step = stepped(withCars(from, left()), {}, withCars(to, left()));
+		// The step it was moved on: gone from there already, so nothing stands in the way.
+		expect(step.street?.lost).toBeUndefined();
+		expect(carOf(step.run).dead).toBe(false);
+	});
+
+	it('leaves alone the car in a Battloid’s hands, one in the air, one somebody is in', () => {
+		const [from, to] = pass(spot);
+		const held = { car: parked.id, ms: 0, armed: true };
+		const cases: Record<string, Run> = {
+			carried: { ...withCars(to, left()), mode: { ...start.mode!, carry: held } },
+			hurled: { ...withCars(to, left()), hurled: [{ car: parked.id } as Hurled] },
+			'another player’s': withCars(to, left({ drivenBy: 'ben' })),
+			'its own driver’s': { ...withCars(to, left()), drive: { id: parked.id } as Drive }
+		};
+		const crushed = Object.entries(cases)
+			.filter(([, run]) => carOf(stepped(withCars(from, left()), {}, run).run).dead)
+			.map(([name]) => name);
+		expect(crushed).toEqual([]);
 	});
 });
 
