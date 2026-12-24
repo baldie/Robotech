@@ -64,7 +64,7 @@ export const GUN = {
  * Where the pod's muzzle rides in Fighter (#547), metres in the craft's own
  * frame: right of the centreline, below the pivot, ahead of it. Canon.md puts
  * the pod under the central fuselage; this is where the hero rig's own clip
- * holds it at the Fighter end (its gun bone, plus render/scene MUZZLE_REACH
+ * holds it at the Fighter end (its gun bone, plus ./casings MUZZLE_REACH
  * along the nose), measured headless, so the core's line starts where the
  * tracer is drawn from.
  */

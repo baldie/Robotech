@@ -25,7 +25,8 @@ export function packArms(
 /**
  * The arms `agoMs` before `b`, `t` (0..1) of the way there from `a`: each clock
  * runs on by itself, so a lift, a pull or a release falls when it fell, not at
- * the next pose.
+ * the next pose. The rounds fired are counted up between the two (#3007), so
+ * their brass falls one by one.
  */
 export function blendArms(
 	a: PoseArms | undefined,
@@ -34,7 +35,10 @@ export function blendArms(
 	agoMs: number
 ): PoseArms | undefined {
 	if (!b) return undefined;
-	const { carry, threw, ...said } = b;
+	const { carry, threw } = b;
+	// Fewer than before: a new craft's.
+	const more = Math.max(0, b.fired - (a?.fired ?? b.fired));
+	const said = { idle: b.idle, fired: b.fired - more + Math.floor(more * t) };
 	const busy = { ...said, idle: false };
 	if (threw !== undefined) {
 		const ms = threw - agoMs;

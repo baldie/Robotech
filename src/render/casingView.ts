@@ -1,5 +1,5 @@
 // The GU-11's spent brass as drawn (#2310): every casing in core/gun/casings'
-// pool, one thin instance each on a six-sided brass prism. One draw call
+// pools, one thin instance each on a six-sided brass prism. One draw call
 // however many fly or lie; the matrices are rewritten in place each frame and
 // nothing is allocated per casing. A fading casing shrinks away.
 //
@@ -21,8 +21,8 @@ export const CASING_LOOK = {
 } as const;
 
 export interface CasingView {
-	/** Draws the pool as it is now. */
-	draw(pool: CasingPool): void;
+	/** Draws the pools as they are now, all in the one draw call: this player's, and the others' (#3007). */
+	draw(...pools: readonly CasingPool[]): void;
 	dispose(): void;
 }
 
@@ -51,7 +51,7 @@ export function createCasingView(scene: Scene, slots: number): CasingView {
 	material.emissiveColor = new Color3(...CASING_LOOK.glow);
 	mesh.material = material;
 
-	const buffer = new Float32Array(slots * 16);
+	let buffer = new Float32Array(slots * 16);
 	mesh.thinInstanceSetBuffer('matrix', buffer, 16, false);
 	mesh.thinInstanceCount = 0;
 	// With no thin instances Babylon draws the mesh itself, one casing at the world's origin (#2493).
@@ -65,19 +65,29 @@ export function createCasingView(scene: Scene, slots: number): CasingView {
 	let shown = 0;
 
 	return {
-		draw(pool) {
-			let n = 0;
-			for (const c of pool.casings) {
-				if (!c.live || n >= slots) continue;
-				const s = casingScale(c);
-				scale.set(s, s, s);
-				Quaternion.RotationYawPitchRollToRef(c.yaw, c.pitch, 0, turn);
-				at.set(c.x, c.y, c.z);
-				Matrix.ComposeToRef(scale, turn, at, m);
-				m.copyToArray(buffer, n * 16);
-				n++;
+		draw(...pools) {
+			// Another player's pile (#3007): room for all of it, kept from then on.
+			const most = pools.reduce((sum, pool) => sum + pool.casings.length, 0);
+			if (most > buffer.length / 16) {
+				buffer = new Float32Array(most * 16);
+				mesh.thinInstanceSetBuffer('matrix', buffer, 16, false);
 			}
-			if (n === 0 && shown === 0) return;
+			let n = 0;
+			for (const pool of pools)
+				for (const c of pool.casings) {
+					if (!c.live) continue;
+					const s = casingScale(c);
+					scale.set(s, s, s);
+					Quaternion.RotationYawPitchRollToRef(c.yaw, c.pitch, 0, turn);
+					at.set(c.x, c.y, c.z);
+					Matrix.ComposeToRef(scale, turn, at, m);
+					m.copyToArray(buffer, n * 16);
+					n++;
+				}
+			if (n === 0 && shown === 0) {
+				mesh.thinInstanceCount = 0;
+				return;
+			}
 			shown = n;
 			mesh.thinInstanceCount = n;
 			mesh.isVisible = n > 0;

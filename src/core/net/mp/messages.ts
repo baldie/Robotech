@@ -147,7 +147,7 @@ export interface Pose {
 	readonly stance?: PilotStance;
 	/** In a car only (#2489): which, and how it sits. The car is where the pose is. */
 	readonly car?: CarRide;
-	/** A Battloid stood up only (#3006): what its arms are doing. */
+	/** Not a Fighter (#3006): what a stood Battloid's arms are doing; short of that, only the rounds fired (#3007). */
 	readonly arms?: PoseArms;
 }
 
@@ -158,7 +158,7 @@ export interface Pose {
 export interface PoseArms {
 	/** Stood idle: at ease, the gun up and the free hand by the hip (#2885). */
 	readonly idle: boolean;
-	/** Rounds fired so far: one more brings the gun out level. */
+	/** Rounds fired so far: one more brings the gun out level, and drops its casing (#3007). */
 	readonly fired: number;
 	/** The car in its left hand (#2843), by its name (`CarRide.key`). */
 	readonly carry?: {

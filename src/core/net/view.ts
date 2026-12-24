@@ -76,7 +76,7 @@ export interface MachineView {
 	/** The gear: 0 stowed, 1 down. */
 	readonly gear: number;
 	readonly shield: ShieldState;
-	/** What its arms are doing (#3006): only a Battloid stood up, its player in it. */
+	/** What its arms are doing (#3006), its player in it: a Fighter's nothing, a Guardian's only the rounds fired (#3007). */
 	readonly arms?: ArmsSeen;
 }
 

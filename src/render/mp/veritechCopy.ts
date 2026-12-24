@@ -4,12 +4,13 @@
  * (#2501) wired as the player's own craft's are (render/scene.ts `fit`).
  */
 import type { InstantiatedEntries } from '@babylonjs/core/assetContainer';
-import { Quaternion } from '@babylonjs/core/Maths/math.vector';
+import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import type { AssetContainer } from '@babylonjs/core/assetContainer';
-import type { Quat } from '../../core/math';
 import { GEAR_PARTS } from '../../core/gear/gear';
+import { MUZZLE_REACH, type Pod } from '../../core/gun/casings';
+import type { Quat } from '../../core/math';
 import { createGearView } from '../gear';
 import { createTransformView } from '../transform';
 import type { ArmPose } from './remoteArms';
@@ -18,6 +19,19 @@ import type { CraftCopy } from './remoteCraft';
 /** The legs at rest: a remote seat's walk does not cross the wire yet (#1644). */
 const STILL = { right: 0, left: 0, bob: 0 } as const;
 const PREFIX = 'mp-';
+
+/** Where `gun`'s barrels end and point (#3007), as render/scene `muzzle` has the player's own, posed this frame. */
+function podOf(gun: TransformNode, root: TransformNode): Pod {
+	const chain: TransformNode[] = [];
+	for (let n: TransformNode | null = gun; n; n = n.parent as TransformNode | null) chain.push(n);
+	for (const n of chain.reverse()) n.computeWorldMatrix(true);
+	const { x, y, z } = Vector3.TransformNormal(Vector3.Forward(), root.getWorldMatrix()).normalize();
+	const at = gun.getAbsolutePosition();
+	return {
+		barrel: { x, y, z },
+		muzzle: { x: at.x + x * MUZZLE_REACH, y: at.y + y * MUZZLE_REACH, z: at.z + z * MUZZLE_REACH }
+	};
+}
 
 /** A fresh copy of `container`'s Veritech, turned by the craft's `alignment`. */
 export function veritechCopy(scene: Scene, container: AssetContainer, a: Quat): CraftCopy {
@@ -49,6 +63,7 @@ export function veritechCopy(scene: Scene, container: AssetContainer, a: Quat): 
 	// clip it stays a Fighter, and the remote seats hide it in any other form.
 	const forms = createTransformView(entries.animationGroups);
 	const gear = createGearView(nodes);
+	const gun = nodes.find((node) => /GUN_Bone/.test(node.name));
 	return {
 		root,
 		meshes: root.getChildMeshes(),
@@ -57,6 +72,7 @@ export function veritechCopy(scene: Scene, container: AssetContainer, a: Quat): 
 				forms.pose(progress, STILL, stand, park, 0, arms?.reach, arms?.rest)
 		}),
 		...(gear && { gear: gear.pose }),
+		...(gun && { pod: () => podOf(gun, root) }),
 		dispose() {
 			entries.dispose();
 			root.dispose();

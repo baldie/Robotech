@@ -24,6 +24,7 @@ import { pickHulls } from './battle/fleet';
 import { createMotes, NO_MOTES, prefersReducedMotion, type Motes } from './motes';
 import { pickBreach } from '../core/breach/look';
 import { pickAutopilot } from '../core/mission/autopilot';
+import { MUZZLE_REACH } from '../core/gun/casings';
 import { pickMotes } from '../core/motes/field';
 import { pickBattle } from './battle/plan';
 import { pickExplosions } from './battle/explosion';
@@ -222,13 +223,6 @@ export interface GameScene {
 	 */
 	standIn(meshes: readonly AbstractMesh[], root: TransformNode): () => void;
 }
-
-/**
- * The gun bone sits at the pod's breech; the barrels run this far (metres,
- * the game's scale) on along its local axis to the muzzle. Measured by eye on
- * the battloid and guardian rigs (#220).
- */
-export const MUZZLE_REACH = 4.2;
 
 /** What picks the looks. Both default from the page; tests pass their own. */
 export interface SceneOptions {

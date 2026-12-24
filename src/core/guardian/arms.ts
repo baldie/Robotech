@@ -14,7 +14,7 @@ export type HeldCar = Pick<Carry, 'car' | 'ms' | 'from' | 'throwMs'>;
 export interface ArmsSeen {
 	/** Stood idle (`standsIdle`): the arms go to standing at ease (#2885). */
 	readonly idle: boolean;
-	/** Rounds its gun has fired: more of them bring the gun back out level. */
+	/** Rounds its gun has fired: more of them bring the gun back out level, and drop brass (#3007). */
 	readonly fired: number;
 	readonly carry?: HeldCar;
 	/** Ms since it let a car go: the follow-through. */
@@ -44,12 +44,14 @@ export function standsIdle(mode: ModeState): boolean {
 const tenth = (ms: number) => Math.round(ms * 10) / 10;
 
 /**
- * The arms of `mode`, whose gun has `fired` so many rounds; undefined for any
- * but a Battloid stood up. A car that is up says no more of its lift: held, it
+ * The arms of `mode`, whose gun has `fired` so many rounds; undefined for a
+ * Fighter. A Guardian's, or a Battloid's not yet stood up, say only the rounds,
+ * for the brass they drop (#3007). A car that is up says no more of its lift: held, it
  * costs the wire nothing new.
  */
 export function armsSeen(mode: ModeState | null, fired: number): ArmsSeen | undefined {
-	if (!mode || mode.stand < 1) return undefined;
+	if (!mode || (mode.form === 'fighter' && mode.stand < 1)) return undefined;
+	if (mode.stand < 1) return { idle: false, fired };
 	const { carry, threw } = mode;
 	const said = { idle: standsIdle(mode), fired };
 	if (carry) {

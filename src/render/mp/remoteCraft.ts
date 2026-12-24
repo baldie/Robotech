@@ -18,6 +18,7 @@ import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import { gearPose, type GearPose, type GearState } from '../../core/gear/gear';
+import type { Pod } from '../../core/gun/casings';
 import type { RemotePlayer } from '../../core/net/mp/client';
 import type { ParkedCraft, Pose, SeatBody } from '../../core/net/mp/messages';
 import {
@@ -47,6 +48,8 @@ export interface CraftCopy {
 	form?(progress: number, stand: number, park: number, arms?: ArmPose): void;
 	/** Turns the craft's landing gear (#2501). Absent on a copy whose model has no gear pivots. */
 	gear?(pose: GearPose): void;
+	/** Its gun pod as it is posed now (#3007). Absent on a copy whose model has no gun. */
+	pod?(): Pod;
 	dispose(): void;
 }
 
@@ -89,6 +92,8 @@ export interface RemoteCraft {
 	 * out their landing gear (#2501); without it the gear stays as modelled.
 	 */
 	update(remotes: readonly RemotePlayer[], height?: HeightOver | null): void;
+	/** Seat `id`'s gun pod as last drawn (#3007); null while its Veritech is not drawn with one. */
+	pod(id: number): Pod | null;
 	readonly count: number;
 	dispose(): void;
 }
@@ -232,6 +237,7 @@ export function createRemoteSeats(makers: SeatMakers): RemoteCraft {
 			for (const id of [...copies.keys()]) if (!seen.has(id)) drop(id);
 			for (const id of [...parkedCopies.keys()]) if (!seen.has(id)) dropParked(id);
 		},
+		pod: (id) => copies.get(id)?.copy.pod?.() ?? null,
 		get count() {
 			return copies.size;
 		},
