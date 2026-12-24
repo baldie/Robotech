@@ -10,7 +10,7 @@ export interface Spacing {
 }
 
 export function createSpacing(everyMs: number): Spacing {
-	const last: number[] = [];
+	let last: number[] = [];
 	return {
 		due(key, now) {
 			if (now - (last[key] ?? -Infinity) < everyMs) return false;
@@ -18,7 +18,7 @@ export function createSpacing(everyMs: number): Spacing {
 			return true;
 		},
 		reset() {
-			// Not yet: the stamps outlive the run (#2925).
+			last = [];
 		}
 	};
 }
