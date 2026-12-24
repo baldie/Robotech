@@ -202,7 +202,7 @@ import { standOf } from './core/foes/bodies';
 import { gearActuated, pickFilmSet, pickFilmLevel, alertSound } from './core/audio/film';
 import { createReadySignal } from './ui/ready';
 import { pickPrecompile, precompile } from './render/precompile';
-import { biomeReady } from './render/biomeReady';
+import { biomeReady, firstFrames } from './render/biomeReady';
 import {
 	biomeName,
 	arrivalBlack,
@@ -212,6 +212,7 @@ import {
 	pickBiomeCard
 } from './core/biomeCard/card';
 import { createBiomeCardView } from './ui/biomeCard';
+import { createJoinCover } from './ui/mp/joinCover';
 import { doorsClosed } from './core/mission/doors';
 import { heldView, startHold, type Hold } from './core/camera/hold';
 import { createTargetMarker, pickAcquire } from './ui/hud/targetMarker';
@@ -1060,6 +1061,13 @@ const cityHere = (): CityBiome | null =>
 if (pickPrecompile(search)) precompile(game.scene);
 loading.remove();
 overlay?.ready();
+/** The biome card's screen (#1756, #2006): the run's card's, or the join cover's while that is up. */
+const cardView = createBiomeCardView(
+	document.querySelector<HTMLElement>('#biome-card')!,
+	biomeName(biome)
+);
+/** Over a multiplayer join, from the click until its world is drawn (#2876). */
+const joinCover = createJoinCover(cardView, biomeName('city'), biomeName(biome));
 // Multiplayer phase 2, slice 1 (#2213): world row under the title launch line and
 // join window, on every title since #2258 (card #2254 A). Loaded dynamically after
 // the title is up, so the boot chunk does not grow; the row stays hidden until the
@@ -1072,7 +1080,7 @@ if (overlay) {
 		: mpServerUrl(import.meta.env.PROD);
 	if (introRoot) {
 		void import('./ui/mp/titleJoin')
-			.then(({ mountTitleJoin, leaveWorld, abandonJoin }) => {
+			.then(({ mountTitleJoin, leaveWorld, abandonJoin, enterBehind }) => {
 				const title: Parameters<typeof mountTitleJoin>[0] = {
 					serverUrl,
 					introRoot,
@@ -1080,29 +1088,35 @@ if (overlay) {
 					onPlaySinglePlayer: () => {
 						overlay.launch();
 					},
+					onJoining: (on) => (on ? joinCover.raise() : joinCover.lower()),
 					onJoin: (joined) => {
 						overlay.dismiss();
 						soundtrack.play();
 						canvas.focus({ preventScroll: true });
 						input.calibrate();
-						void Promise.all([
-							import('./render/city/biome'),
-							guardianLoad.start(),
-							import('./render/mp/tabs'),
-							joined.client.shared ? import('./ui/mp/sharedWorld') : null
-						])
-							.then(async ([cityMod, guardian, tabsMod, sharedMod]) => {
-								// A shared world's city is the world's own (#2434): one for every link and device.
-								const seed = joined.seed ?? 0;
+						const seed = joined.seed ?? 0;
+						const joinedSearch = (shared: typeof import('./ui/mp/sharedWorld') | null) =>
+							shared ? shared.worldCitySearch(search, seed) : joinSearch(search, joined.seed);
+						void enterBehind(joined, joinCover, {
+							load: () =>
+								Promise.all([
+									import('./render/city/biome'),
+									guardianLoad.start(),
+									import('./render/mp/tabs'),
+									joined.client.shared ? import('./ui/mp/sharedWorld') : null
+								]),
+							// A shared world's city is the world's own (#2434): one for every link and device.
+							build: ([cityMod, , , sharedMod]) => {
 								sharedMod?.stayHere(joined.client);
-								const mpSearch = sharedMod
-									? sharedMod.worldCitySearch(search, seed)
-									: joinSearch(search, joined.seed);
-								const builtCity = await cityMod.loadCityBiome(
+								return cityMod.loadCityBiome(
 									game.scene,
-									mpSearch,
+									joinedSearch(sharedMod),
 									sharedMod ? { ...cityOptions, lowPower: false } : cityOptions
 								);
+							},
+							// Before the world is entered: nobody flies in it unseen.
+							ready: () => awaitBiome(true),
+							enter: async ([, guardian, tabsMod, sharedMod], builtCity) => {
 								const world = await sharedMod?.openSharedWorld(
 									joined.client,
 									seed,
@@ -1125,8 +1139,8 @@ if (overlay) {
 								if (guardian && !guardianCode) {
 									guardian.swap();
 									guardianCode = guardian.code;
-									guardianTuning = pickGuardian(mpSearch, 'city');
-									seat = guardianCode.view.pickSeat(mpSearch);
+									guardianTuning = pickGuardian(joinedSearch(sharedMod), 'city');
+									seat = guardianCode.view.pickSeat(joinedSearch(sharedMod));
 								}
 								rules = world?.rules ?? cityRules(builtCity, false);
 								if (world) {
@@ -1191,16 +1205,22 @@ if (overlay) {
 										{ once: true }
 									);
 								}
-							})
-							.catch((error: unknown) => {
-								console.error('Could not enter multiplayer city', error);
-								// In the city already, there is no title to go back to.
-								if (joinedCity) joined.client.close();
-								else
-									abandonJoin(joined, overlay.restore.bind(overlay), () =>
-										mountTitleJoin({ ...title, initialWorld: null })
-									);
-							});
+							},
+							drawn: () => firstFrames(game.scene),
+							reload: () => location.reload()
+						}).catch((error: unknown) => {
+							console.error('Could not enter multiplayer city', error);
+							// In the city already, there is no title to go back to.
+							if (joinedCity) joined.client.close();
+							else
+								abandonJoin(
+									joined,
+									overlay.restore.bind(overlay),
+									() => mountTitleJoin({ ...title, initialWorld: null }),
+									error
+								);
+							joinCover.lower();
+						});
 					}
 				};
 				mountTitleJoin(title);
@@ -1216,9 +1236,6 @@ if (overlay) {
 const cardOn = pickBiomeCard(search);
 /** Reduced motion cuts instead of fading. */
 const cardCut = prefersReducedMotion();
-const cardView = cardOn
-	? createBiomeCardView(document.querySelector<HTMLElement>('#biome-card')!, biomeName(biome))
-	: null;
 /** The title's launch press raises the card (the title itself is never held). */
 let cardArmed = cardOn && !!intro;
 /** The renderer's word that the biome is in, or gave up waiting (#1756): sent to the card as `shown`. */
@@ -1231,11 +1248,11 @@ const BIOME_READY_CAP_MS = 15_000;
 /** Which readiness wait is current: a later biome entry's (#2006) outranks an earlier one still out. */
 let biomeWait = 0;
 /** Waits for the biome to be ready to be seen, for the card raised on entering it. */
-function awaitBiome(inCity: boolean): void {
+function awaitBiome(inCity: boolean): Promise<void> {
 	const wait = ++biomeWait;
 	biomeIn = false;
 	delete document.body.dataset['biomeReady'];
-	void biomeReady(game.scene, {
+	return biomeReady(game.scene, {
 		city: inCity,
 		precompile: pickPrecompile(search),
 		arm: game.armCraftFade,
@@ -1247,7 +1264,7 @@ function awaitBiome(inCity: boolean): void {
 		document.body.dataset['biomeReady'] = inTime ? 'ready' : 'capped';
 	});
 }
-if (cardOn) awaitBiome(biome === 'city');
+if (cardOn) void awaitBiome(biome === 'city');
 // Protoculture (#361), standard with On foot: the
 // chime when one is picked up, and its id on the page and as an event for a
 // headless check. With Run meters on, each adds a tick to every bar (#444).
@@ -4792,11 +4809,11 @@ engine.runRenderLoop(() => {
 	const raised = cardOnEntry(cardOn, handoff.entered, null, cardCut);
 	if (raised) {
 		run = netClient.act(run, { kind: 'card', entry: raised.entry, cut: raised.cut }, rules);
-		cardView?.name(biomeName('city'));
-		awaitBiome(true);
+		cardView.name(biomeName('city'));
+		void awaitBiome(true);
 	}
 	// The biome card (#1756): only read here, as black as its step left it.
-	if (cardView) {
+	if (cardOn && !joinCover.up) {
 		const card = run.card ?? null;
 		cardView.show(cardCover(card, cardTuningOf(card)), card?.phase === 'black' ? card.phaseMs : 0);
 		const cardSaid = card?.phase ?? 'armed';
