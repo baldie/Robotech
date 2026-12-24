@@ -26,6 +26,7 @@ const hello = (name = 'Rick', v = MP_VERSION): RoomUp => ({ kind: 'hello', v, na
 describe('allowed origins (#1799, spec section 4.8)', () => {
 	it("the game's domain, its Vercel deployments and localhost on 5173, 4173 and 4180 only", () => {
 		for (const o of [
+			'https://robocross.vercel.app',
 			'https://robotech.baldie.ai',
 			'https://robotech-git-main-david-baldie-s-projects.vercel.app',
 			'https://robotech-abc123xyz-david-baldie-s-projects.vercel.app',
@@ -42,9 +43,14 @@ describe('allowed origins (#1799, spec section 4.8)', () => {
 			'https://evil.example',
 			'https://robotech.baldie.ai.evil.example',
 			'https://robotech-abc-someone-else.vercel.app',
-			'http://robotech.baldie.ai'
+			'http://robotech.baldie.ai',
+			'http://robocross.vercel.app',
+			'https://robocross.vercel.app.evil.example',
+			'https://robocross-evil.vercel.app',
+			'https://evil-robocross.vercel.app'
 		])
 			expect(originAllowed(o), String(o)).toBe(false);
+		expect(ALLOWED_ORIGINS).toContain('https://robocross.vercel.app');
 		expect(ALLOWED_ORIGINS).toContain('https://robotech.baldie.ai');
 	});
 
@@ -317,6 +323,16 @@ describe('the server, over real sockets (#1799, spec section 10)', () => {
 			worlds: [{ id: 'world-1', biome: 'City', wave: 1, playing: 0, seats: 8, taken: [] }],
 			playing: 0
 		});
+	});
+
+	it('the Robocross address and the old one both open a socket and read the worlds (#2767)', async () => {
+		const server = await serve();
+		for (const origin of ['https://robocross.vercel.app', 'https://robotech.baldie.ai']) {
+			expect((await dial(server.port, origin)).opened, origin).toBe(true);
+			const worlds = await getWorlds(server.port, origin);
+			expect(worlds.status, origin).toBe(200);
+			expect(worlds.cors).toBe(origin);
+		}
 	});
 
 	it('sockets with different forwarded addresses are counted apart', async () => {
