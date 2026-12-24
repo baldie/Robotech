@@ -5,18 +5,32 @@
  * frame, and so are these nodes' local transforms: the loader's handedness flip
  * sits on the model's root, above them, so the quaternions go in unchanged.
  */
-import { Quaternion } from '@babylonjs/core/Maths/math.vector';
+import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { GEAR_PARTS, type GearPart, type GearPose } from '../core/gear/gear';
+import { placeUnder } from './craftPose';
+
+/** The gear as drawn: core's pose, and how far the nose leg is pressed up into the body. */
+export interface DrawnGear extends GearPose {
+	/** Metres up the body's own up (#2980, render/catapultCrouch); absent: at full length. */
+	readonly noseLift?: number;
+}
 
 export interface GearView {
-	pose(pose: GearPose): void;
+	pose(pose: DrawnGear): void;
 }
 
 const LEGS: readonly GearPart[] = ['Gear.Nose', 'Gear.Main'];
 
-/** Null, with a warning, when the model has no gear pivots: it then flies as authored. */
-export function createGearView(nodes: readonly TransformNode[]): GearView | null {
+/**
+ * Null, with a warning, when the model has no gear pivots: it then flies as
+ * authored. `body` is the craft's node the gear hangs under, its y the body's
+ * up; without it the nose leg is never pressed (`noseLift`).
+ */
+export function createGearView(
+	nodes: readonly TransformNode[],
+	body: TransformNode | null = null
+): GearView | null {
 	const found = new Map<GearPart, TransformNode>();
 	for (const part of GEAR_PARTS) {
 		const node = nodes.find((n) => n.name === part);
@@ -28,8 +42,27 @@ export function createGearView(nodes: readonly TransformNode[]): GearView | null
 		return null;
 	}
 	for (const node of found.values()) node.rotationQuaternion ??= Quaternion.Identity();
+	const nose = found.get('Gear.Nose')!;
+	/** Where the nose leg hangs at full length, kept while it is pressed up; null while it is not. */
+	let home: Vector3 | null = null;
+	const place = new Matrix();
+	const by = new Vector3();
+	/** Moves the nose leg, and nothing else, `lift` metres up the body from where it hangs. */
+	const press = (lift: number) => {
+		if (lift === 0) {
+			if (home) nose.position.copyFrom(home);
+			home = null;
+			return;
+		}
+		home ??= nose.position.clone();
+		// The model's scale, and any turn between the body and the leg's parent.
+		if (!nose.parent || !body || !placeUnder(nose.parent, body, place)) return;
+		Vector3.TransformNormalFromFloatsToRef(0, lift, 0, place.invert(), by);
+		home.addToRef(by, nose.position);
+	};
 	return {
-		pose({ turn, legsShown }) {
+		pose({ turn, legsShown, noseLift = 0 }) {
+			press(noseLift);
 			for (const [part, node] of found) {
 				const q = turn[part];
 				node.rotationQuaternion!.set(q.x, q.y, q.z, q.w);

@@ -67,10 +67,10 @@ import type { FlightState } from '../core/flight/model';
 import type { Vec3 } from '../core/math';
 import { createReticleView, markCraft, type ReticleView } from './reticle';
 import { hasStencil } from './stencil';
-import type { GearPose } from '../core/gear/gear';
-import { createGearView, type GearView } from './gear';
+import { createGearView, type DrawnGear, type GearView } from './gear';
 import { pickHeadLook, type HeadLook, type HeadTurn } from './headLook';
-import { keepHeadLive, keepNozzlesLive, keepWingsLive } from './craftPose';
+import { keepHeadLive, keepNoseLegLive, keepNozzlesLive, keepWingsLive } from './craftPose';
+import { pickCatapultCrouch } from './catapultCrouch';
 import {
 	createFeetView,
 	FEET_LEVEL,
@@ -125,7 +125,7 @@ export interface GameScene {
 		pose: FlightState,
 		chase: ChaseView,
 		thrust: number,
-		gear?: GearPose | null,
+		gear?: DrawnGear | null,
 		form?: {
 			readonly progress: number;
 			readonly stand?: number;
@@ -229,7 +229,7 @@ export const MUZZLE_REACH = 4.2;
 
 /** What picks the looks. Both default from the page; tests pass their own. */
 export interface SceneOptions {
-	/** The URL query: `?light=`, `?shadows=`, `?battle=`, `?burner=`, `?shimmer=`, `?motes=`, `?earth=`, `?earthres=`, `?hulls=`, `?canopy=`, `?bloom=`, `?breach=`, `?autopilot=`, `?craftcel=`, `?wingsweep=`, `?feetsteer=`. */
+	/** The URL query: `?light=`, `?shadows=`, `?battle=`, `?burner=`, `?shimmer=`, `?motes=`, `?earth=`, `?earthres=`, `?hulls=`, `?canopy=`, `?bloom=`, `?breach=`, `?autopilot=`, `?craftcel=`, `?wingsweep=`, `?feetsteer=`, `?crouch=`. */
 	readonly search?: string;
 	/** A low-power device (devices/phone.ts isLowPower) gets the cheaper shadows and no heat shimmer or bloom. */
 	readonly lowPower?: boolean;
@@ -474,6 +474,7 @@ export async function createScene(
 	cityFilm?.show(biome === 'city');
 	const headLook = pickHeadLook(search);
 	const wingSweep = pickWingSweep(search);
+	const catapultCrouch = pickCatapultCrouch(search);
 	const feetSteer = pickFeetSteer(search);
 	let feet: FeetView | null = null;
 	let steered = FEET_LEVEL;
@@ -548,13 +549,14 @@ export async function createScene(
 		setCraftMeshes(scene, meshes, aircraftHeading);
 		if (headLook) keepHeadLive(meshes);
 		if (wingSweep) keepWingsLive(meshes);
+		if (catapultCrouch) keepNoseLegLive(meshes);
 		if (feetSteer) keepNozzlesLive(meshes);
 		// Fighter form starts whole: legs split off only once it leaves Fighter (#2311).
 		hold.now(false);
 		// With the autopilot the fighter flies on into the hold: draw it after the city.
 		if (autopilot) mission.drawOverBreach(meshes);
 		// The landing gear's pivots (#229), turned each frame from the run's gear.
-		gearView = createGearView(nodes);
+		gearView = createGearView(nodes, aircraftHeading);
 		// The transformation (#218), scrubbed by the run; only the guardian variant has it.
 		for (const group of groups) group.stop();
 		transform = make ? make(groups) : null;

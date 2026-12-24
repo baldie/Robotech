@@ -32,8 +32,11 @@ import { line, record } from '../../src/core/net/mp/script.checks';
 import { seatPose } from '../../src/core/net/mp/seat';
 import * as onFoot from '../../src/core/onfoot';
 import { createRun, stepRun, type Run, type RunRules } from '../../src/core/run';
-import { levelAt } from '../../src/core/spare/takeoff';
+import type { Vec3 } from '../../src/core/math';
+import { rotateVector } from '../../src/core/math';
+import { levelAt, TAKEOFF } from '../../src/core/spare/takeoff';
 import { GAME_VARIANT, transformVariant } from '../../src/render/gameAssets';
+import { CROUCH, crouchAngle, crouchedPose, noseLegLift } from '../../src/render/catapultCrouch';
 import { createRemoteSeats, type CraftCopy } from '../../src/render/mp/remoteCraft';
 
 const MODELS = resolve(
@@ -50,6 +53,10 @@ const REST = 0.05;
 
 /** Each tyre's lowest point under the craft's pivot (m), per variant, the gear as the game poses it when down. */
 const lows = new Map<string, Record<Tyre, number>>();
+/** And each tyre's lowest points, in the flight frame (nose +z): what can touch the deck as it tips (#2980). */
+const treads = new Map<string, Record<Tyre, Vec3[]>>();
+/** How far (m) up a tyre its `treads` go. */
+const TREAD = 0.15;
 
 beforeAll(async () => {
 	const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({
@@ -58,6 +65,7 @@ beforeAll(async () => {
 	const down = gearPose(1).turn;
 	for (const variant of VARIANTS) {
 		const low: Record<Tyre, number> = { nose: 0, 'main left': 0, 'main right': 0 };
+		const points: Record<Tyre, Vec3[]> = { nose: [], 'main left': [], 'main right': [] };
 		const doc = await io.read(join(MODELS, variant, 'scene.gltf'));
 		const visit = (node: Node, leg: string | null) => {
 			const name = node.getName();
@@ -76,12 +84,16 @@ beforeAll(async () => {
 					const wy = m[1] * x + m[5] * y + m[9] * z + m[13];
 					const tyre = leg === 'Gear.Nose' ? 'nose' : wx < 0 ? 'main left' : 'main right';
 					low[tyre] = Math.min(low[tyre], wy);
+					const wz = m[2] * x + m[6] * y + m[10] * z + m[14];
+					points[tyre].push({ x: wx, y: wy, z: -wz });
 				}
 			}
 			for (const child of node.listChildren()) visit(child, leg);
 		};
 		for (const node of doc.getRoot().getDefaultScene()!.listChildren()) visit(node, null);
 		lows.set(variant, low);
+		for (const tyre of TYRES) points[tyre] = points[tyre].filter((p) => p.y < low[tyre] + TREAD);
+		treads.set(variant, points);
 	}
 }, 60_000);
 
@@ -242,5 +254,31 @@ describe.each(VARIANTS)("the opening Fighter's tyres on the Prometheus's deck (#
 			const gaps = heights.map((y) => Math.abs(y + lows.get(v)![tyre]));
 			expect(Math.max(...gaps)).toBeLessThan(REST);
 		});
+	});
+});
+
+/** Every angle (radians) the crouch is drawn at, from its start to level again, one a frame. */
+const crouchAngles = (reducedMotion: boolean): number[] => {
+	const deckMs = defaultIntroTuning.deckSeconds * 1000;
+	const frames = Array.from({ length: 300 }, (_, i) => (i * 1000) / 60);
+	return (['deck', 'launch'] as const).flatMap((phase) =>
+		frames.map((ms) => crouchAngle(phase, ms, deckMs, reducedMotion))
+	);
+};
+
+describe.each(VARIANTS)('the crouch before the catapult keeps them there (#2980), %s', (v) => {
+	it.each(TYRES)('%s stays on the deck from the first dip to level again', (tyre) => {
+		const angles = [...crouchAngles(false), ...crouchAngles(true)];
+		expect(Math.max(...angles)).toBe(CROUCH.angle);
+		expect(Math.min(...angles)).toBeLessThan(0);
+		const parked = { position: { x: 0, y: TAKEOFF.rideHeight, z: 0 }, orientation: levelAt(0) };
+		for (const angle of new Set(angles)) {
+			const { position, orientation } = crouchedPose(parked, angle);
+			const lift = tyre === 'nose' ? noseLegLift(angle) : 0;
+			let low = Infinity;
+			for (const p of treads.get(v)![tyre])
+				low = Math.min(low, position.y + rotateVector(orientation, { ...p, y: p.y + lift }).y);
+			expect(Math.abs(low)).toBeLessThan(REST);
+		}
 	});
 });

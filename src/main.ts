@@ -346,6 +346,12 @@ import { createGunView, DAMAGE_TRACERS, GUN_LOOK, INTRUDER_GUN_LOOK } from './re
 import { pickGunFx } from './core/gun/fx';
 import { createMissileView } from './render/missiles';
 import { createWingtipTrailsView } from './render/wingtipTrails';
+import {
+	crouchAngle,
+	crouchedPose,
+	noseLegLift,
+	pickCatapultCrouch
+} from './render/catapultCrouch';
 import { pickWingSweep, stepWingSweep, sweepAngle, wingsBack } from './render/wingSweep';
 import { FEET_LEVEL, feetWant, pickFeetSteer, stepFeet } from './render/feetSteer';
 import { createMetalSparksView, METAL_SPARKS } from './render/metalSparks';
@@ -4004,6 +4010,8 @@ let armFired = false;
 const headLookOn = pickHeadLook(search);
 /** The wings back on boost (#2978), 0 spread .. 1 swept, as drawn; null with the toggle off. */
 let wingSweep: number | null = pickWingSweep(search) ? 0 : null;
+/** The crouch before the catapult (#2980): `view`, off by default. */
+const catapultCrouch = pickCatapultCrouch(search);
 /** The feet as the stick has them (#2979), as drawn; null with the toggle off. */
 let feetSteer = pickFeetSteer(search) ? FEET_LEVEL : null;
 /**
@@ -6079,21 +6087,31 @@ engine.runRenderLoop(() => {
 		armFired = false;
 		// The pilot out on foot (#398): the seat empty, every thruster dark.
 		const pilotOut = !!run.foot;
+		// The crouch before the catapult (#2980), timed between steps as the craft's pose is.
+		const crouch =
+			catapultCrouch && run.intro && rules.intro && run.gear
+				? crouchAngle(
+						run.intro.phase,
+						run.intro.phaseMs - (1 - alpha) * STEP_MS,
+						rules.intro.deckSeconds * 1000,
+						prefersReducedMotion()
+					)
+				: 0;
 		if (!holdFrame)
 			game.render(
 				{
-					...pose,
+					...crouchedPose({ ...pose, orientation: drawnOrientation }, crouch),
 					// Straining against the foe it grips (#2418): pushed, shaken and twisted where it is drawn.
 					...(strain
 						? {
 								position: shifted(pose.position, strain.craft),
 								orientation: twisted(drawnOrientation, strain.twist)
 							}
-						: { orientation: drawnOrientation })
+						: {})
 				},
 				drawn,
 				thrust,
-				run.gear && gearPose(run.gear.extension),
+				run.gear && { ...gearPose(run.gear.extension), noseLift: noseLegLift(crouch) },
 				run.mode &&
 					rules.guardian &&
 					guardianCode && {
