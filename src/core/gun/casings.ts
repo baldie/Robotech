@@ -49,8 +49,39 @@ export const CASING = {
 	/** Spare slots for the ones fading, so the newest never wait on them. */
 	fadeSlots: 12,
 	/** A casing lies this long at most (ms), then fades on its own. */
-	lifeMs: 25_000
+	lifeMs: 25_000,
+	/** The ejection port, metres back from the muzzle along the barrels. */
+	portBack: 4.6,
+	/** The pod's own drift a casing keeps (m/s), at most: a transform's snap is not a throw. */
+	carryMax: 30
 } as const;
+
+/** Where a gun pod's barrels end, and which way they point (a unit vector). */
+export interface Pod {
+	readonly muzzle: Vec3;
+	readonly barrel: Vec3;
+}
+
+/** The pod's ejection port, and across it to its right on plan, the way the brass goes. */
+export function podPort({ muzzle, barrel }: Pod): { readonly port: Vec3; readonly right: Vec3 } {
+	const flat = Math.hypot(barrel.x, barrel.z) || 1;
+	return {
+		port: {
+			x: muzzle.x - barrel.x * CASING.portBack,
+			y: muzzle.y - barrel.y * CASING.portBack,
+			z: muzzle.z - barrel.z * CASING.portBack
+		},
+		right: { x: barrel.z / flat, y: 0, z: -barrel.x / flat }
+	};
+}
+
+/** A pod's drift `v` (m/s), held to what a casing keeps. */
+export function clampCarry(v: Vec3): Vec3 {
+	const speed = Math.hypot(v.x, v.y, v.z);
+	if (speed <= CASING.carryMax) return v;
+	const k = CASING.carryMax / speed;
+	return { x: v.x * k, y: v.y * k, z: v.z * k };
+}
 
 export interface Casing {
 	live: boolean;

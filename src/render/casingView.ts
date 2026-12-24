@@ -8,7 +8,7 @@ import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Color3, Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math';
 import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
 import type { Scene } from '@babylonjs/core/scene';
-import { CASING, casingScale, type CasingPool } from '../core/gun/casings';
+import { CASING, casingScale, createCasingPool, type CasingPool } from '../core/gun/casings';
 import { WORLD_GROUP } from './groups';
 import { castShadow } from './shadowPolicy';
 
@@ -21,8 +21,8 @@ export const CASING_LOOK = {
 } as const;
 
 export interface CasingView {
-	/** Draws the pool as it is now. */
-	draw(pool: CasingPool): void;
+	/** Draws the pools as they are now, all in the one draw call: this player's, and the others' (#3007). */
+	draw(...pools: readonly CasingPool[]): void;
 	dispose(): void;
 }
 
@@ -65,7 +65,7 @@ export function createCasingView(scene: Scene, slots: number): CasingView {
 	let shown = 0;
 
 	return {
-		draw(pool) {
+		draw(pool = createCasingPool(0)) {
 			let n = 0;
 			for (const c of pool.casings) {
 				if (!c.live || n >= slots) continue;
