@@ -14,7 +14,7 @@ import {
 	type Placement
 } from './dressing';
 import { dressingClearChecks } from './dressing.checks';
-import { groundTop } from './ground';
+import { groundTop, offRoad } from './ground';
 import { furnishFloor, furnishInterior, MAX_BOX_SPOTS } from './furnish';
 import { seeded } from '../breach/random';
 import { createInteriors } from './interior';
@@ -26,7 +26,7 @@ const flat = cityLayout(5);
 
 /**
  * A layout car parkedCars may leave out (#971 S6): one standing in a car kept
- * before it, in a wall's band of pilasters, or up on the median.
+ * before it, in a wall's band of pilasters, or on the median.
  */
 function carDropped(layout: CityLayout, i: number): boolean {
 	const p = layout.props[i]!;
@@ -42,7 +42,7 @@ function carDropped(layout: CityLayout, i: number): boolean {
 	};
 	return (
 		WALL_BANDS.some((b) => carOverlaps(as, b)) ||
-		groundTop(layout, p.x, p.z) > groundAt(layout, p.x, p.z) ||
+		offRoad(layout, p.x, p.z) ||
 		kept.some((c) => c.prop !== i && Math.hypot(c.x - p.x, c.z - p.z) < 7)
 	);
 }

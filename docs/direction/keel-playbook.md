@@ -44,7 +44,7 @@ Use the issue timeline and `tools/autonomy/status.ts` together. The status comme
 - For each window, report shipped originals, member merges, production builds, failed releases, merged-but-unverified count, claim-to-live median and p90, creation-to-live median, and sample sizes. Show oldest open age alongside completed percentiles so stalled items stay visible.
 - Per stage, report starting and ending WIP, entries, departures by reason, waiting now, oldest wait, median and p90 wait and service time where observable. Track unique issues end to end and individual visits within stages. Never add overlapping stage percentiles.
 - Track first-pass CI success by head, reviewer change requests per verdict, repeat reviews per reviewed PR, confirmed conflicts per attempted PR, reopened issues and suspected escapes. Deduplicate linked bug/PR pairs. Compare equally mature release cohorts over a declared follow-up interval. Treat attribution as provisional until verified.
-- Track known worker runs and summed worker-hours per shipped original, including fixes, reviews and retries. Report observation coverage. With zero shipments the ratio is undefined. Count cards and pings separately. No token estimates or requests for David to check usage.
+- Track known worker runs and summed worker-hours per shipped original, including fixes, reviews and retries. Report observation coverage. With zero shipments the ratio is undefined. Count cards and pings separately. Take token counts only from the usage log (section 7). Never estimate them or ask David to check usage.
 
 **Smoke-test the script** with a renewed claim, two overlapping CI jobs, a cloud Pass awaiting recording, a clean refresh, a red batch followed by a green subset, a superseded build, a morning release containing several issues, a split parent and an API gap. Replaying the same inputs and cutoff must give the same snapshot.
 
@@ -89,6 +89,39 @@ Investigate after two fix rounds or a day with unresolved findings. First rule o
 Once daily, summarize unique shipments, cycle median and p90 with sample sizes, oldest wait, missing evidence, quality trends, build headroom, current experiment and next judgment, stale candidates and any decision needed. Keep the daily evidence in the ledger PR. Share changes and the PR link in one Roundtable report. Skip repeat cards for existing issues. Route emergency findings through Tower immediately after initiating rollback.
 
 For pipeline work, claim with `npm run status -- <n> claim --run keel-<n>` and release through the same status tool. Follow the repository’s app and footer conventions. Until [#1825](https://github.com/baldie/Robotech/issues/1825) is resolved, check for false dependency holds when writing issue references. For a workflow change, put the exact proposed edit on the decision card.
+
+## 7. What does a shipment cost?
+
+The delegation and its quality ceilings are in Decision 0020 (#1943). Each cloud session keeps one line of token counters in `usage-cloud.jsonl` on `keel-data` (#2634, #2667). Tower's PC sessions are in `usage.json` there. From a `keel-data` checkout:
+
+```sh
+jq -s 'group_by([.role, .model])[] | {role: .[0].role, model: .[0].model, sessions: length,
+  output: (map(.output) | add), cache_read: (map(.cache_read) | add)}' usage-cloud.jsonl
+```
+
+Filter `.at` to the window you compare. Put one cost line in the daily Roundtable report: sessions, output and cache reads by role, beside issues shipped in the same window. Show the weekly total separately, so shipping less never reads as a saving.
+
+**Gaps.** The log starts 2026-12-23T05:17Z. It leaves out subagents, so a builder's own reviewer is missing from its line. A line names no issue or PR. The `run` field is usually empty.
+
+**Quality measure, declared 2026-12-24 before any cost trial.** The share of shipped original issues with no linked bug, reopening, corrective PR or revert within seven days of going live. Compare the same kind of ticket, at least 30 on each side, and give raw counts and severity. A smaller or unclear sample never justifies a quality loss. The first cohort with usage data can be read from 2026-12-30.
+
+**Baseline, 2026-12-23T05:17Z to 2026-12-24T02:19Z** (133 cloud sessions, 2.3 M output tokens, 492 M cache reads):
+
+| Role | Sessions | Share of output | Share of cache reads |
+|---|---|---|---|
+| Builders | 57 | 73% | 84% |
+| Keel | 17 | 10% | 4% |
+| Mach | 21 | 7% | 5% |
+| Bug producer | 4 | 4% | 3% |
+| Reviewers started by Tower | 8 | 3% | 2% |
+| Lark | 21 | 2% | 2% |
+| Fixers | 3 | 1% | 1% |
+
+**Where to look, best first.** None has been tried as a cost change, so no gain is claimed.
+
+1. **Long builder sessions.** Six of the 57 hold 32% of builder cache reads. Test smaller tickets or a shorter brief. Risk: more handoffs. Undo by reverting the brief.
+2. **Sonnet for routine tickets.** Only 4 of the 57 ran on Sonnet, although the split was kept (H7: changes requested on 6 of 30 Sonnet PRs, 7 of 68 Opus PRs). Find out why before changing the rule. Risk: more rework. Undo in Tower's sweep brief.
+3. **Idle crew runs.** Not worth work now. Mach and Lark together are 9% of output, and their idle runs write under 250 tokens each.
 
 ## Reference points
 

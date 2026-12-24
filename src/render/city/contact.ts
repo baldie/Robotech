@@ -4,7 +4,7 @@
 // extra triangle. Red is the distance to the nearest building (and highway
 // column), green to the nearest prop, each 0 at the foot and 1 at its reach.
 // Engine-free: contact.test.ts checks it in node.
-import { CITY, type CityLayout } from '../../core/city/layout';
+import type { CityLayout, Rect } from '../../core/city/layout';
 import { levelsOf } from '../../core/city/levels';
 import { isTreeItem, itemSize, type ItemRef } from '../../core/city/kits';
 
@@ -14,8 +14,31 @@ export const CONTACT_TEXEL = 2;
 export const BUILDING_REACH = 7;
 export const PROP_REACH = 2.2;
 
-export const CONTACT_WIDTH = Math.ceil((CITY.x1 - CITY.x0) / CONTACT_TEXEL);
-export const CONTACT_HEIGHT = Math.ceil((CITY.z1 - CITY.z0) / CONTACT_TEXEL);
+/** Square cells laid over a place's ground, row 0 at z0 (#2809). */
+export interface Grid {
+	readonly x0: number;
+	readonly z0: number;
+	/** Metres a cell spans. */
+	readonly texel: number;
+	readonly width: number;
+	readonly height: number;
+}
+
+export function gridOver(ground: Rect, texel: number): Grid {
+	return {
+		x0: ground.x0,
+		z0: ground.z0,
+		texel,
+		width: Math.ceil((ground.x1 - ground.x0) / texel),
+		height: Math.ceil((ground.z1 - ground.z0) / texel)
+	};
+}
+
+/**
+ * The contact field's texels over `ground`. It takes 1 MB a square kilometre:
+ * the hold 3.4 MB, and as much again for the copy the props are painted into.
+ */
+export const contactGrid = (ground: Rect): Grid => gridOver(ground, CONTACT_TEXEL);
 
 /** Something standing on the ground: an oriented box (a circle when `round`). */
 export interface Foot {
@@ -108,23 +131,20 @@ export function paintFeet(
 	data: Uint8Array,
 	feet: readonly Foot[],
 	channel: number,
-	reach: number
+	reach: number,
+	{ x0, z0, texel, width, height }: Grid
 ): void {
 	for (const f of feet) {
 		const r = Math.max(f.hx, f.hz) * (f.round ? 1 : Math.SQRT2) + reach;
-		const i0 = Math.max(0, Math.floor((f.x - r - CITY.x0) / CONTACT_TEXEL));
-		const i1 = Math.min(CONTACT_WIDTH - 1, Math.ceil((f.x + r - CITY.x0) / CONTACT_TEXEL));
-		const k0 = Math.max(0, Math.floor((f.z - r - CITY.z0) / CONTACT_TEXEL));
-		const k1 = Math.min(CONTACT_HEIGHT - 1, Math.ceil((f.z + r - CITY.z0) / CONTACT_TEXEL));
+		const i0 = Math.max(0, Math.floor((f.x - r - x0) / texel));
+		const i1 = Math.min(width - 1, Math.ceil((f.x + r - x0) / texel));
+		const k0 = Math.max(0, Math.floor((f.z - r - z0) / texel));
+		const k1 = Math.min(height - 1, Math.ceil((f.z + r - z0) / texel));
 		for (let k = k0; k <= k1; k++)
 			for (let i = i0; i <= i1; i++) {
-				const d = distanceTo(
-					f,
-					CITY.x0 + (i + 0.5) * CONTACT_TEXEL,
-					CITY.z0 + (k + 0.5) * CONTACT_TEXEL
-				);
+				const d = distanceTo(f, x0 + (i + 0.5) * texel, z0 + (k + 0.5) * texel);
 				if (d >= reach) continue;
-				const at = (k * CONTACT_WIDTH + i) * 4 + channel;
+				const at = (k * width + i) * 4 + channel;
 				const v = Math.round((d / reach) * 255);
 				if (v < data[at]!) data[at] = v;
 			}
@@ -132,12 +152,16 @@ export function paintFeet(
 }
 
 /**
- * The field as RGBA8, `CONTACT_WIDTH` by `CONTACT_HEIGHT`, row 0 at z0: red
- * the building distance, green the prop distance, 255 where nothing is near.
+ * The field over `grid` as RGBA8, row 0 at z0: red the building distance,
+ * green the prop distance, 255 where nothing is near.
  */
-export function contactField(buildings: readonly Foot[], props: readonly Foot[]): Uint8Array {
-	const data = new Uint8Array(CONTACT_WIDTH * CONTACT_HEIGHT * 4).fill(255);
-	paintFeet(data, buildings, 0, BUILDING_REACH);
-	paintFeet(data, props, 1, PROP_REACH);
+export function contactField(
+	buildings: readonly Foot[],
+	props: readonly Foot[],
+	grid: Grid
+): Uint8Array {
+	const data = new Uint8Array(grid.width * grid.height * 4).fill(255);
+	paintFeet(data, buildings, 0, BUILDING_REACH, grid);
+	paintFeet(data, props, 1, PROP_REACH, grid);
 	return data;
 }

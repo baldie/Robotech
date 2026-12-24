@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
+import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
+import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
+import { Matrix, Vector3, type Vector4 } from '@babylonjs/core/Maths/math';
 import { Scene } from '@babylonjs/core/scene';
 import {
 	CITY,
@@ -13,6 +16,7 @@ import { buildCity } from './build';
 import type { Geo } from './geometry';
 import { createCity } from './index';
 import { CITY_LOOK } from './looks';
+import { createShadowRig } from './shadowRig';
 
 // The drawn half of core/world/locale.test.ts (#2808): the ship's walls, ceiling
 // and window are drawn only where a city's place has them, and its street and
@@ -42,6 +46,7 @@ function town(ground: Rect = GROUND): CityLayout {
 		esplanade: 0,
 		windowDepth: 0,
 		sky: 300,
+		castTop: 20,
 		shell: false
 	};
 	return {
@@ -113,5 +118,73 @@ describe('a town drawn on its own ground (#2808)', () => {
 		// The city keeps its own, drawn where it was: after the lanes.
 		const city = names(cityLayout(1));
 		expect(city.indexOf('City window glass')).toBe(city.indexOf('City lanes') + 1);
+	});
+});
+
+describe("a town's light and shadow maps (#2809)", () => {
+	/** What the street's shader is handed for `layout`: the contact field and its box, the far map's matrix, the hull tiles. */
+	function mapsOf(layout: CityLayout) {
+		const engine = new NullEngine();
+		// NullEngine calls itself WebGL 1, which gets no shadow maps.
+		Object.defineProperty(engine, 'version', { get: () => 2 });
+		const scene = new Scene(engine);
+		scene.activeCamera = new FreeCamera('eye', new Vector3(0, 60, 0), scene);
+		const rig = createShadowRig(scene, layout, { lowPower: false, look: CITY_LOOK });
+		const m = new ShaderMaterial('m', scene, { vertexSource: '', fragmentSource: '' }, {});
+		rig.receive(m, 'city');
+		const field = m['_textures']['contact']!;
+		const data = field.getInternalTexture()!._bufferView as Uint8Array;
+		const { width, height } = field.getSize();
+		const box = m['_vectors4']['contactBox'] as Vector4;
+		/** The field's texel at a point of the ground, as the shader finds it (clamped at its edges). */
+		const at = (x: number, z: number) => {
+			const texel = (u: number, n: number) => Math.min(n - 1, Math.max(0, Math.floor(u * n)));
+			const i = texel((x - box.x) * box.z, width),
+				k = texel((z - box.y) * box.w, height);
+			const [building, prop, open] = data.subarray((k * width + i) * 4);
+			return { building: building!, prop: prop!, open: open! };
+		};
+		return { at, width, height, far: m['_matrices']['shadowM3'] as Matrix, hulls: rig.meshes };
+	}
+	const layout = town();
+	const maps = mapsOf(layout);
+	const lot = layout.buildings[0]!.lot;
+	const mid = (lot.x0 + lot.x1) / 2;
+	/** Open ground in the town's far corner, clear of every house. */
+	const clear = { x: GROUND.x1 - 5, z: GROUND.z1 - 5 };
+
+	it('shades the ground at the foot of a house, and not the open ground', () => {
+		expect(maps.at(mid, lot.z0 - 1).building).toBeLessThan(100);
+		expect(maps.at(clear.x, clear.z).building).toBe(255);
+	});
+
+	it('takes open sky from the ground beside a house, and not from open ground', () => {
+		expect(maps.at(mid, lot.z0 - 1).open).toBeLessThan(240);
+		expect(maps.at(clear.x, clear.z).open).toBe(255);
+	});
+
+	it('sizes the contact field by its own ground', () => {
+		expect([maps.width, maps.height]).toEqual([200, 150]);
+		const city = mapsOf(cityLayout(1));
+		expect([city.width, city.height]).toEqual([1200, 700]);
+	});
+
+	it('holds every house, and the ground its shadow falls on, in the far shadow map', () => {
+		for (const x of [GROUND.x0, GROUND.x1])
+			for (const y of [0, 8])
+				for (const z of [GROUND.z0, GROUND.z1]) {
+					const p = Vector3.TransformCoordinates(new Vector3(x, y, z), maps.far);
+					for (const v of [p.x, p.y]) expect(Math.abs(v - 0.5)).toBeLessThan(0.49);
+					expect(p.z).toBeGreaterThan(0);
+					expect(p.z).toBeLessThan(1);
+				}
+		// Fitted to the town, not to a hold round it: a map's width is under twice the ground's.
+		const across = 1 / Math.hypot(maps.far.m[0]!, maps.far.m[4]!, maps.far.m[8]!);
+		expect(across).toBeLessThan((GROUND.x1 - GROUND.x0) * 2);
+	});
+
+	it('cuts its shadow casters into tiles over its own ground', () => {
+		// Ten houses, five along each side of the street: no two in one tile.
+		expect(maps.hulls.length).toBe(10);
 	});
 });

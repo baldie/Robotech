@@ -8,6 +8,7 @@ import { CITY, cityLayout } from '../../core/city/layout';
 import { EXPERIMENTS } from '../../core/experiments';
 import { pickCityAir, PLAIN_AIR } from './cityAir';
 import { CITY_SUN } from './citySun';
+import { SDF1_HOLD } from '../../core/world/locale';
 import { cityLookOf, setCityAir } from './haze';
 import { CITY_LOOK } from './looks';
 import { shadowHulls } from './shadowHull';
@@ -56,7 +57,7 @@ describe('building shadows (#2442)', () => {
 
 	it('holds the whole hold in the far map, floor to ceiling, on every device', () => {
 		for (const lowPower of [false, true]) {
-			const far = farMapFor(CITY_SUN, lowPower, true)!;
+			const far = farMapFor(SDF1_HOLD, CITY_SUN, lowPower, true)!;
 			const m = lightMatrix(new Float32Array(16), CITY_SUN, far.center, far);
 			for (const x of [CITY.x0, CITY.x1])
 				for (const y of [0, CITY.ceiling])
@@ -68,8 +69,8 @@ describe('building shadows (#2442)', () => {
 						expect(at(2)).toBeLessThan(1);
 					}
 		}
-		expect(farMapFor(CITY_SUN, false, false)).toBeNull();
-		expect(farMapFor(CITY_SUN, false, true, 2048)!.size).toBe(2048);
+		expect(farMapFor(SDF1_HOLD, CITY_SUN, false, false)).toBeNull();
+		expect(farMapFor(SDF1_HOLD, CITY_SUN, false, true, 2048)!.size).toBe(2048);
 	});
 });
 

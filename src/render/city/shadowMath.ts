@@ -2,7 +2,7 @@
 // the matrix that lands a world point in it, and the cull of a box against it.
 // Engine-free, so shadowMath.test.ts checks them in node; shadowRig.ts draws
 // with them.
-import { CITY } from '../../core/city/layout';
+import type { Locale } from '../../core/world/locale';
 
 /** One shadow map: its size in texels and the square of metres it covers. */
 export interface Cascade {
@@ -40,7 +40,7 @@ export function cascadesFor(lowPower: boolean, webgl2: boolean): readonly Cascad
 	];
 }
 
-/** The far map (#2442): one square over the whole hold, and the metres of light it spans. */
+/** The far map (#2442): one square over the whole place, and the metres of light it spans. */
 export interface FarMap {
 	readonly size: number;
 	readonly half: number;
@@ -51,10 +51,11 @@ export interface FarMap {
 
 /**
  * The far map of a device (#2442): the smallest square on the light that holds
- * the whole hold, floor to ceiling. It never moves, so its texels never swim
+ * the whole place, its ground to its `castTop`. It never moves, so its texels never swim
  * and it is drawn again only when a building falls. Null for WebGL 1.
  */
 export function farMapFor(
+	{ ground, castTop }: Pick<Locale, 'ground' | 'castTop'>,
 	key: readonly [number, number, number],
 	lowPower: boolean,
 	webgl2: boolean,
@@ -62,8 +63,9 @@ export function farMapFor(
 ): FarMap | null {
 	if (!webgl2) return null;
 	const size = Math.min(lowPower ? 2048 : 4096, maxSize);
-	const center = [(CITY.x0 + CITY.x1) / 2, CITY.ceiling / 2, (CITY.z0 + CITY.z1) / 2] as const;
-	const reach = [(CITY.x1 - CITY.x0) / 2, CITY.ceiling / 2, (CITY.z1 - CITY.z0) / 2] as const;
+	const { x0, x1, z0, z1 } = ground;
+	const center = [(x0 + x1) / 2, castTop / 2, (z0 + z1) / 2] as const;
+	const reach = [(x1 - x0) / 2, castTop / 2, (z1 - z0) / 2] as const;
 	// The box's reach along each axis of the light, read off a unit matrix.
 	const m = lightMatrix(new Float32Array(16), key, center, { size, half: 0.5, range: 1 });
 	const along = (k: number) =>
