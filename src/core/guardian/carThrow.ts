@@ -33,6 +33,9 @@ export const LEFT_ARM = {
 	length: 4.19
 } as const;
 
+/** Where it bends. Stub (#2886). */
+export const WAIST = { up: 0, ahead: 0 } as const;
+
 /** The top of its helmet over the pivot (m); the head's lasers stand up past it. */
 export const HEAD_TOP = 1.4;
 
@@ -60,6 +63,8 @@ export const CAR_THROW = {
 	tip: { back: -0.35, release: 0.45 },
 	/** A car's underside over its wheels' foot (m): what the palm holds it by. */
 	floor: 0.25,
+	/** The spiral (#2886): whole turns in a full flight, so it comes down on its wheels. */
+	turns: 3,
 	/** How far (m) the release pushes the Battloid back, and over how long (ms). */
 	recoil: 1.6,
 	recoilMs: 280
@@ -85,6 +90,8 @@ export interface ThrowArm {
 	readonly amount: number;
 	readonly gun: number;
 	readonly twist: number;
+	/** The body's bend forward at the waist (#2886), radians. */
+	readonly bend: number;
 }
 
 const between = (a: BodyPoint, b: BodyPoint, k: number): BodyPoint => ({
@@ -118,7 +125,7 @@ function pitchAt(ms: number): { hand: BodyPoint; twist: number; tip: number } {
 export function holdArm(carry: Carry): ThrowArm {
 	const { hand, twist } = pitchAt(carry.throwMs ?? 0);
 	const amount = smoothstep(0, T.graspMs, carry.ms);
-	return { hand, amount, gun: amount, twist };
+	return { hand, amount, gun: amount, twist, bend: 0 };
 }
 
 /** The arm `ms` after the release: on down across the body, then home. */
@@ -132,7 +139,8 @@ export function followArm(ms: number): ThrowArm {
 		hand: between(end.hand, T.down, k),
 		amount: 1 - back,
 		gun: 1 - smoothstep(0, T.followMs, ms),
-		twist: lerp(end.twist, T.twist.down, k) * (1 - back)
+		twist: lerp(end.twist, T.twist.down, k) * (1 - back),
+		bend: 0
 	};
 }
 
@@ -183,6 +191,19 @@ export function carriedCar(at: Vec3, heading: number, carry: Carry): CarriedCar 
 		z: lerp(from.z, p.z, over),
 		heading: from.heading + turn * smoothstep(0, 1, k)
 	};
+}
+
+/** A pitched car in the air. Stub (#2886). */
+export function spiralCar(
+	path: Vec3,
+	heading: number,
+	climb: number,
+	ms: number,
+	flightMs: number,
+	height: number
+): CarriedCar {
+	void [climb, ms, flightMs, height];
+	return { ...path, heading, tilt: { pitch: 0, roll: 0, lift: 0 } };
 }
 
 /** `car` put at `p`, tipped only as `p` is: nothing left of how it lay before. */
@@ -236,11 +257,12 @@ export function throwReach(
 	heading: number
 ): (Omit<ThrowArm, 'hand'> & { readonly target: Vec3; readonly lean: 0 }) | null {
 	if (mode.carry) {
-		const { amount, gun, twist } = holdArm(mode.carry);
+		const { amount, gun, twist, bend } = holdArm(mode.carry);
 		const car = carriedCar(at, heading, mode.carry);
-		return { amount, gun, twist, lean: 0, target: { x: car.x, y: car.y + T.floor, z: car.z } };
+		const target = { x: car.x, y: car.y + T.floor, z: car.z };
+		return { amount, gun, twist, bend, lean: 0, target };
 	}
 	if (!mode.threw) return null;
-	const { hand, amount, gun, twist } = followArm(mode.threw.ms);
-	return { amount, gun, twist, lean: 0, target: bodyToWorld(at, heading, hand) };
+	const { hand, amount, gun, twist, bend } = followArm(mode.threw.ms);
+	return { amount, gun, twist, bend, lean: 0, target: bodyToWorld(at, heading, hand) };
 }

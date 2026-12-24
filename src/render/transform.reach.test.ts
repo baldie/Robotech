@@ -24,6 +24,7 @@ import {
 	holdArm,
 	LEFT_ARM,
 	releaseMs,
+	WAIST,
 	type ThrowArm
 } from '../core/guardian/carThrow';
 import { STEP_MS } from '../core/loop';
@@ -197,6 +198,52 @@ describe('the car pitched on the Battloid rig (#2843): the left arm and the tors
 		pose(held(releaseMs()));
 		expect(ahead(at(SHOULDER))).toBeGreaterThan(rest + 1);
 		expect(Vector3.Distance(at(GUN), at(RIGHT))).toBeLessThan(1.5);
+	});
+
+	const hipsAt = () => Vector3.Center(at(/LEG\.UPPER\.R_/), at(/LEG\.UPPER\.L_/));
+	/** How far the chest leans forward of upright over the hips, radians. */
+	const lean = () => {
+		const chest = at(/Bone\.Chest\.001_/).subtract(hipsAt());
+		return Math.atan2(-chest.z, chest.y);
+	};
+
+	it("core's waist is the middle of the asset's hip joints (#2886)", () => {
+		pose(null);
+		const hips = hipsAt();
+		expect(hips.y).toBeCloseTo(WAIST.up, 1);
+		expect(hips.z).toBeCloseTo(-WAIST.ahead, 1);
+	});
+
+	it('bends at the waist as the arm comes through, over still legs, and straightens (#2886)', () => {
+		pose(null);
+		const legs = [
+			/LEG\.UPPER\.R_/,
+			/LEG\.UPPER\.L_/,
+			/LEG\.LOWER/,
+			/Exhaust\.LOWER\.R_/,
+			/Exhaust\.LOWERx\.L_/,
+			/GearDoor\.MainL/
+		];
+		const stood = legs.map(at);
+		const upright = lean();
+		const leans: number[] = [];
+		const seen = (arm: ThrowArm) => {
+			pose(arm);
+			leans.push(lean() - upright);
+			legs.forEach((re, i) => expect(Vector3.Distance(at(re), stood[i]!)).toBeLessThan(1e-6));
+		};
+		for (let ms = 0; ms < releaseMs(); ms += STEP_MS) seen(held(ms));
+		const gone = leans.length;
+		const over = CAR_THROW.followMs + CAR_THROW.homeMs;
+		for (let ms = 0; ms <= over + STEP_MS; ms += STEP_MS) seen(followArm(ms));
+		const most = Math.max(...leans);
+		expect(leans[gone]).toBeGreaterThan(0.25);
+		expect(most).toBeGreaterThan(0.5);
+		expect(leans.indexOf(most)).toBeGreaterThan(gone + 5);
+		expect(leans.at(-1)).toBeCloseTo(0, 6);
+		// No jolt anywhere: under 5 degrees a tick.
+		for (let i = 1; i < leans.length; i++)
+			expect(Math.abs(leans[i]! - leans[i - 1]!)).toBeLessThan(0.087);
 	});
 
 	it('is back in its own stance once the arm is home', () => {

@@ -301,6 +301,14 @@ export interface CarTilt {
 	readonly pitch: number;
 	readonly roll: number;
 	readonly lift: number;
+	/** The height over its floor (m) its roll turns about (#2886): a thrown car's middle. Absent: its floor. */
+	readonly mid?: number;
+}
+
+/** How far a car's floor moves (m, world) by rolling about `mid`. Stub (#2886). */
+export function rollShift(heading: number, tilt: CarTilt): Vec3 {
+	void [heading, tilt];
+	return { x: 0, y: 0, z: 0 };
 }
 
 /** Where each tyre meets the ground (#2331): shares of the car's half-width and half-length. */
