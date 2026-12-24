@@ -326,14 +326,8 @@ export const SCHEDULED_RUNS: readonly ScheduledRun[] = [
 		how: '`npm run dispatch` prints PAUSED, and new claims are refused'
 	},
 	{
-		name: 'The big loop in Antigravity',
-		where: "David's Antigravity app",
-		reach: 'unreached',
-		how: 'its prompt is not in this repo; it stops only if it runs `npm run factory -- check` first, or claims through `npm run status` (#2822)'
-	},
-	{
 		name: 'The schedules themselves',
-		where: "David's Claude account and Antigravity app",
+		where: "David's Claude account",
 		reach: 'unreached',
 		how: 'they keep firing, and each run exits at once; turning them off needs his login'
 	},
