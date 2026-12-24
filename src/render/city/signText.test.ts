@@ -9,7 +9,7 @@ import { cassetteSites } from '../../core/cassette/sites';
 import { billboardQuads, drawArt } from './billboardView';
 import { drawCrackedDisplay, drawSigns, storeSignQuads } from './cassetteView';
 import { citySignQuads, drawSignAtlas } from './index';
-import { boardCell, drawBoards, shopBoardQuads } from './shopBoards';
+import { BOARD_ART_H, BOARD_ART, boardCell, drawBoard, shopBoardQuads } from './shopBoards';
 import {
 	fitAspect,
 	fitSize,
@@ -46,6 +46,56 @@ function quadsOf(seed: number): LetteredQuad[] {
 	];
 }
 
+describe("every shop billboard's art fills the face it is sampled on (#3001)", () => {
+	// The pictured RECORDS & DISCS sign lost its bottom bulbs and a strip of its
+	// right: boards of one shop at different shapes shared one art band.
+	const SEEDS = Array.from({ length: 30 }, (_, i) => i + 1);
+	it('draws each board, of any shop and shape, edge to edge in the cell its mesh shows', () => {
+		const seen = new Set<string>();
+		for (const seed of SEEDS) {
+			const layout = cityLayout(seed);
+			const sites = cassetteSites(layout);
+			if (!sites) continue;
+			for (const b of shopBoards(layout, sites)) {
+				const aspect = b.width / b.height;
+				const [x, y, w, h] = boardCell(aspect);
+				seen.add(`${b.shop} ${aspect.toFixed(1)}`);
+				// The cell lies inside its texture and has the board's shape.
+				expect(x + w, `${seed} ${b.shop}`).toBeLessThanOrEqual(BOARD_ART);
+				expect(y + h, `${seed} ${b.shop}`).toBeLessThanOrEqual(BOARD_ART_H);
+				expect(w / h / aspect, `${seed} ${b.shop} shape`).toBeCloseTo(1, 1);
+				// The art's own frame (its last four bars) runs to the cell's far edges.
+				const { ctx, calls } = recorder();
+				drawBoard(ctx, b.shop, aspect);
+				const bars = calls.filter((c) => c.name === 'fillRect').map((c) => c.args as number[]);
+				const right = Math.max(...bars.map(([bx, , bw]) => bx! + bw!));
+				const bottom = Math.max(...bars.map(([, by, , bh]) => by! + bh!));
+				expect(right, `${seed} ${b.shop} right edge`).toBe(x + w);
+				expect(bottom, `${seed} ${b.shop} bottom edge`).toBe(y + h);
+				// And the bottom row of bulbs is inside the cell, on the frame.
+				const bulbs = calls.filter((c) => c.name === 'arc').map((c) => c.args as number[]);
+				const lowest = Math.max(...bulbs.map(([, by]) => by!));
+				expect(lowest, `${seed} ${b.shop} bulbs`).toBeLessThan(y + h);
+				expect(lowest, `${seed} ${b.shop} bulbs`).toBeGreaterThan(y + h - 12);
+			}
+		}
+		// The sample holds both shops at the full shape and at cut-down ones.
+		expect(seen.size).toBeGreaterThan(4);
+	});
+});
+
+describe('every billboard design shows its whole art unstretched, on any seed (#3001)', () => {
+	it('fits the board, its posters, the shop boards and the roof signs of thirty cities', () => {
+		for (let seed = 1; seed <= 30; seed++) {
+			for (const q of quadsOf(seed))
+				expect(
+					Math.abs(stretchOf(q.w, q.h, q.cellW, q.cellH) - 1),
+					`seed ${seed} ${q.kind} ${q.label}`
+				).toBeLessThanOrEqual(TOLERANCE);
+		}
+	});
+});
+
 describe('sign lettering keeps its proportions (#995)', () => {
 	// Seed 2 cuts the record store's board down (17.5 by 6.6, not 24 by 9).
 	const SEEDS = [1, 2];
@@ -81,7 +131,7 @@ describe('sign lettering keeps its proportions (#995)', () => {
 
 	it("draws a cut-down shop board's art at the board's own shape", () => {
 		for (const aspect of [24 / 9, 17.5 / 6.6, 16 / 9, 3.5]) {
-			const [, , w, h] = boardCell('records', aspect);
+			const [, , w, h] = boardCell(aspect);
 			expect(w / h).toBeCloseTo(aspect, 1);
 			expect(w).toBeLessThanOrEqual(512);
 			expect(h).toBeLessThanOrEqual(256);
@@ -124,8 +174,10 @@ function recorder() {
 describe("every sign's canvas letters through one path (#995)", () => {
 	const draws: Record<string, (ctx: CanvasRenderingContext2D) => void> = {
 		'city signs atlas': drawSignAtlas,
-		'shop billboards': (ctx) => drawBoards(ctx),
-		'shop billboards, cut down': (ctx) => drawBoards(ctx, { records: 17.5 / 6.6, radio: 16 / 9 }),
+		'records billboard': (ctx) => drawBoard(ctx, 'records'),
+		'radio billboard': (ctx) => drawBoard(ctx, 'radio'),
+		'records billboard, cut down': (ctx) => drawBoard(ctx, 'records', 17.5 / 6.6),
+		'radio billboard, cut down': (ctx) => drawBoard(ctx, 'radio', 16 / 9),
 		'Miss Macross': drawArt,
 		'record store signs': drawSigns,
 		'cracked display': (ctx) => drawCrackedDisplay(ctx)
