@@ -97,7 +97,7 @@ describe('one page’s trouble is its own (#2434)', () => {
 		expect(h.pages[0]!.keyframes).toBeLessThan(20);
 	});
 
-	it('the stick let go is let go in the world, after everything before it', () => {
+	it('the stick let go is let go in the world, after everything before it, and the craft waits there (#3011)', () => {
 		const h = two({ script: (i, t) => (t < 60 ? wander(i, t) : null) });
 		h.run(61);
 		const p = h.pages[0]!;
@@ -108,8 +108,8 @@ describe('one page’s trouble is its own (#2434)', () => {
 		expect(h.inside.truth(h.pages[1]!.mp.you!)!.clock).toBeGreaterThan(0);
 		const at = h.inside.truth(p.mp.you!)!.craft.position;
 		h.run(60);
-		// Their craft stays in the world, flying on.
-		expect(apart(h.inside.truth(p.mp.you!)!.craft.position, at)).toBeGreaterThan(10);
+		// Their craft stays in the world, where they left it.
+		expect(apart(h.inside.truth(p.mp.you!)!.craft.position, at)).toBeLessThan(1e-6);
 	});
 
 	it('a page the room let go while it built its city still gets in', () => {
@@ -121,7 +121,7 @@ describe('one page’s trouble is its own (#2434)', () => {
 
 	it('let go by the room after a long silence, it comes back in by itself', () => {
 		const quiet = (i: number, t: number) => (i === 0 && t >= 60 && t < 460 ? null : wander(i, t));
-		const h = two({ script: quiet, alive: false });
+		const h = two({ script: quiet, alive: false, room: { silentTicks: 300 } });
 		h.run(440);
 		expect(h.room.roster.map((r) => r.name)).toEqual(['Pilot 2']);
 		h.run(120);
