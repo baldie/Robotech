@@ -603,3 +603,100 @@ describe('a red visual on main (#2620)', () => {
 		expect(failedShotsIn('shadows kitchen: 0 uncast of 9 meshes (3 s)')).toEqual([]);
 	});
 });
+
+describe("one read of a commit's check runs per pass (#2975)", () => {
+	const pr = (number: number, headSha: string): OpenPr => ({
+		number,
+		draft: false,
+		headSha,
+		headRepo: REPO
+	});
+	/** Counts the check-run reads per commit; `fail` makes that many first reads of a commit throw. */
+	const counted = (w: ReturnType<typeof fake>, fail: Record<string, number> = {}) => {
+		const reads: Record<string, number> = {};
+		const read = w.deps.checkRuns;
+		w.deps.checkRuns = async (sha) => {
+			reads[sha] = (reads[sha] ?? 0) + 1;
+			if (reads[sha] <= (fail[sha] ?? 0)) throw new Error('check runs 502');
+			return read(sha);
+		};
+		return reads;
+	};
+	const both = (runId: number) => [
+		check('ci', 'failure', runId),
+		check('ci fast', 'failure', runId),
+		check('visual', 'failure', runId),
+		check('visual 2/3', 'failure', runId)
+	];
+	const green = () => [check('ci', 'success', 800), check('visual', 'success', 800)];
+	const world = () =>
+		fake({
+			commits: [
+				{ ...commit('main000003'), parents: ['main000002'] },
+				{ ...commit('main000002'), parents: ['main000001'] },
+				commit('main000001')
+			],
+			prs: [pr(7, 'pr7sha'), pr(8, 'pr8sha')],
+			runs: {
+				main000001: green(),
+				main000002: both(801),
+				main000003: both(802),
+				pr7sha: both(803),
+				pr8sha: green()
+			},
+			tests: { 'ci fast': [TEST] },
+			shots: { 'visual 2/3': ['deck'] }
+		});
+
+	it('reads each main commit and PR head once, for ci and visual both', async () => {
+		const w = world();
+		const reads = counted(w);
+		await runRedCi(w.deps);
+		expect(reads).toEqual({
+			main000001: 1,
+			main000002: 1,
+			main000003: 1,
+			pr7sha: 1,
+			pr8sha: 1
+		});
+	});
+
+	it('files and comments the same reports, in the same order, as with two reads', async () => {
+		const w = world();
+		const actions = await runRedCi(w.deps);
+		// `ci` over all of main, then `visual` over all of main, then the PRs.
+		expect(actions).toEqual([
+			{ kind: 'filed', bug: 901, runId: 801 },
+			{ kind: 'commented', bug: 901, runId: 802 },
+			{ kind: 'filed', bug: 902, runId: 801 },
+			{ kind: 'commented', bug: 902, runId: 802 },
+			{ kind: 'commented', bug: 901, runId: 803 },
+			{ kind: 'commented', bug: 902, runId: 803 }
+		]);
+		expect(w.filed.map((f) => f.title)).toEqual([
+			`Red ci on main: ${TEST} at main000`,
+			'Red visual on main: visual 2/3 > deck at main000'
+		]);
+	});
+
+	it('reads again after a failed read, so one bad answer does not hide the other check', async () => {
+		const w = world();
+		const reads = counted(w, { main000002: 1 });
+		const actions = await runRedCi(w.deps);
+		expect(reads['main000002']).toBe(2);
+		expect(actions).toContainEqual({ kind: 'filed', bug: 902, runId: 801 });
+	});
+
+	it('keeps nothing for the next pass, and leaves the reads it was given alone', async () => {
+		const w = world();
+		const reads = counted(w);
+		const given = w.deps.checkRuns;
+		await runRedCi(w.deps);
+		await runRedCi(w.deps);
+		expect(reads['main000001']).toBe(2);
+		expect(w.deps.checkRuns).toBe(given);
+		await w.deps.checkRuns('main000001');
+		await w.deps.checkRuns('main000001');
+		expect(reads['main000001']).toBe(4);
+	});
+});
