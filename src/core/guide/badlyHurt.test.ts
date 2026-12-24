@@ -4,6 +4,7 @@ import { defaultBrainTuning } from '../ai/brain';
 import { macrossCity } from '../city/levels';
 import { createHealth } from '../combat/damage';
 import { STEP_MS } from '../loop';
+import { rotateVector } from '../math';
 import { GLAUG_BOOSTERS } from '../mind/boosters';
 import { REGULT } from '../mind/regult';
 import { lookRotation } from '../mission/sequencer';
@@ -140,6 +141,61 @@ describe('a badly hurt foe already fighting your Veritech (#2940)', () => {
 			const out = next(hurt(fighting(role, quarry, shipped), 0.05), quarry, 6, shipped);
 			expect([...out.actions]).toEqual(['hunt']);
 		});
+});
+
+/** Out of its sight and hearing. */
+const away: Quarry = { position: { x: at.x + 6000, y: 8, z: at.z }, afoot: false, forward: null };
+
+/**
+ * It fights the machine, is hurt to `share` of its hull, loses the machine, and
+ * spots it afresh 170 m up the way it faces: through its own senses throughout.
+ */
+function spotsAgain(role: Role, share: number, rules: RoamRules) {
+	const step = (l: Lead, q: Quarry) => stepRoam(l, rules, q, STEP_MS).lead;
+	let l = hurt(fighting(role, machine(170), rules), share);
+	for (let ms = 0; ms < 120000 && l.roam!.alert!.state !== 'unaware'; ms += STEP_MS)
+		l = step(l, away);
+	expect(l.roam!.alert!.state).toBe('unaware');
+	expect(l.roam!.brain.action).not.toBe('hunt');
+	let quarry = away;
+	for (let ms = 0; ms < 30000 && l.roam!.alert!.state !== 'spotted'; ms += STEP_MS) {
+		const f = rotateVector(l.orientation, { x: 0, y: 0, z: 1 });
+		const n = Math.hypot(f.x, f.z);
+		quarry = {
+			position: { x: l.position.x + (f.x / n) * 170, y: 8, z: l.position.z + (f.z / n) * 170 },
+			afoot: false,
+			forward: { x: -f.x / n, y: 0, z: -f.z / n }
+		};
+		l = step(l, quarry);
+	}
+	expect(l.roam!.alert!.state).toBe('spotted');
+	return { lead: l, quarry };
+}
+
+describe('a nearly dead foe that loses your Veritech and spots it again (#2988)', () => {
+	for (const role of ['boss', 'armour', 'siege'] as const)
+		for (const search of ['', '?fallback=off'])
+			it(`${role} at 5% fights on, never runs (${search || 'shipped'})`, () => {
+				const rules = cityRoam(world, CITY_BEHAVIOUR, search)!;
+				const { lead, quarry } = spotsAgain(role, 0.05, rules);
+				const out = next(lead, quarry, 6, rules);
+				expect(out.actions).not.toContain('wary');
+				expect(out.lead.roam!.brain.action).toBe('hunt');
+			});
+
+	for (const role of ['tactical', 'officer'] as const) {
+		it(`${role} at 10% runs, its guns quiet`, () => {
+			const { lead, quarry } = spotsAgain(role, 0.1, shipped);
+			const out = next(lead, quarry, 3, shipped);
+			expect(out.lead.roam!.brain.action).toBe('wary');
+			expect(out.waryShots).toBe(0);
+		});
+
+		it(`${role} at 12% fights on`, () => {
+			const { lead, quarry } = spotsAgain(role, 0.12, shipped);
+			expect(next(lead, quarry, 3, shipped).actions).not.toContain('wary');
+		});
+	}
 });
 
 /** A foe of `role` hunting a machine (`dx`, `dz`) m from its intersection (`i`, `j`), then nearly dead. */

@@ -89,8 +89,8 @@ export type CityAction = (typeof CITY_ACTIONS)[number];
  * Veritech it has spotted it fights inside 800 m, fading out by 1200 m, mood
  * or not. Only badly hurt does it break off from one (`wary`, which stirs
  * under 25% and is all-out by 10%): inside 800 m it outscores the fight below
- * about 11%. Mid-fight only the kinds that fall back do (#2940, guide/fallback
- * `breaksOff`). Nothing here reacts to a Veritech it has not spotted:
+ * about 11%. Only the kinds that fall back do (#2940, #2988, guide/fallback
+ * `breaksOff`, `neverRuns`). Nothing here reacts to a Veritech it has not spotted:
  * it hears one, and goes to look (#449).
  */
 export const CITY_BEHAVIOUR: Behaviour<CityAction> = {

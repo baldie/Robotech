@@ -32,8 +32,9 @@
  *
  * **Badly hurt** (#2940) is apart from the shield: with its hull nearly gone,
  * the same two kinds, already fighting a machine, go `wary` (ai/behaviour)
- * and keep away from it from then on, since a hull does not mend. The others
- * fight on to the end.
+ * and keep away from it from then on, since a hull does not mend. The boss,
+ * the armour and the siege walker never run, mid-fight or on spotting it
+ * afresh (David, #2944 B; #2988).
  *
  * Standard; `?fallback=off` is the kill switch (`sim`: it changes the rules).
  * Every number in FALLBACK is a guess (taste:pacing), not yet seen by David.
@@ -111,6 +112,15 @@ export function fallOf(table: Fallbacks, role: Role | undefined): Fall | null {
  */
 export function breaksOff(table: Fallbacks | null | undefined, role: Role | undefined): boolean {
 	return !!table && fallOf(table, role) !== null;
+}
+
+/**
+ * Whether a foe of `role` never runs for a low hull, fighting or just come upon
+ * you (David, #2944 B): the boss, the armour and the siege walker. A fact of
+ * its kind, so `?fallback=off` does not change it.
+ */
+export function neverRuns(role: Role | undefined): boolean {
+	return fallOf(FALLBACK, role) === null;
 }
 
 /** One foe's retreat, kept in its roam state. */

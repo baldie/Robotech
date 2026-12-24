@@ -20,8 +20,9 @@
  *   again two or three blocks on: a spell on the way somewhere, never a camp
  *   (#691);
  * - wary: badly hurt, it breaks off from a Veritech it has spotted, backing
- *   off down the streets and holding its fire; already in the fight, only the
- *   kinds that fall back do (#2940, guide/fallback `breaksOff`);
+ *   off down the streets and holding its fire. Only the kinds that fall back
+ *   do (#2940, guide/fallback `breaksOff`); the others have no such action
+ *   (#2988, `neverRuns`);
  * - hunt: a pilot on foot in the open, close enough, and in the mood (`whim`),
  *   and it comes after them: it stops square on first (the telegraph), then
  *   walks its fire in from wide, burst by burst, with room between bursts to
@@ -121,6 +122,7 @@ import {
 	createRetreat,
 	fallOf,
 	hiding,
+	neverRuns,
 	running,
 	shieldNow,
 	stepRetreat,
@@ -1438,17 +1440,24 @@ function awayFrom(p: Vec3, threat: Vec3, to: { x: number; z: number }): number {
 const footed = (f: Footing): boolean => f.backing || f.lat !== 0;
 
 const TREES = new WeakMap<Behaviour<CityAction>, Node<CityAction>>();
-/** The city's tree: one utility leaf over its four actions, so the brain's commitment holds. */
-export function roamTree(behaviour: Behaviour<CityAction>): Node<CityAction> {
-	let tree = TREES.get(behaviour);
+const STANDING_TREES = new WeakMap<Behaviour<CityAction>, Node<CityAction>>();
+/** What a foe that never runs (guide/fallback `neverRuns`) chooses among. */
+const STANDING_ACTIONS = CITY_ACTIONS.filter((a) => a !== 'wary');
+/**
+ * The city's tree: one utility leaf over its four actions, so the brain's
+ * commitment holds. A foe that `stands` has no `wary` to choose (#2988).
+ */
+export function roamTree(behaviour: Behaviour<CityAction>, stands = false): Node<CityAction> {
+	const trees = stands ? STANDING_TREES : TREES;
+	let tree = trees.get(behaviour);
 	if (!tree) {
 		tree = {
 			kind: 'utility',
 			mode: 'engage',
 			scorer: (s) => scoreTable(behaviour, CITY_ACTIONS, s),
-			actions: CITY_ACTIONS
+			actions: stands ? STANDING_ACTIONS : CITY_ACTIONS
 		};
-		TREES.set(behaviour, tree);
+		trees.set(behaviour, tree);
 	}
 	return tree;
 }
@@ -1950,7 +1959,7 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 				veiled,
 				across: glassFire
 			}),
-		roamTree(rules.behaviour),
+		roamTree(rules.behaviour, neverRuns(lead.role)),
 		rules.brain,
 		undefined,
 		// Badly hurt mid-fight, a kind that falls back breaks off (#2940).
