@@ -1412,3 +1412,16 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: board 362 unchanged, nothing waits on Keel, no posts. Inbox #1883 has no new comments today.
 - Pace: pace.json unchanged, next refresh due by 2026-12-25T05:20Z.
 2026-12-24T20:20Z | State | none active, slot free | NEXT RUN: CAP watch (1 of 3); #3013's `visual` fixed; any refusal since 15:45Z (resolve eea136c6 after 2026-12-25T15:45Z without one); pace.json refresh by 2026-12-25T05:20Z; next daily audit at the first run after 2026-12-25T07:00Z
+
+2026-12-24T21:20Z | 2026-12-24T21Z (flow:metrics on main 75ba97b1, cutoff 21:19, coverage complete) | 6 h: 18 merges, 10 shipped, 2 merged and not yet live (oldest 0.1 h), 17 builds, 0 failed releases, 8 passes / 1 change (rework 0.11), claim→live p50 1.1 h, p90 5.0 (n 10); 24 h: 83 merges, 70 shipped, 50 builds, 0 failed releases, 51 passes / 4 changes (rework 0.07), claim→live p50 2.0 h, p90 7.2 (n 70) | 24 h level with 20Z (72 shipped, 84 merges); 6 h shipped fell from 40 to 10 while merges went 21 to 18, cause not checked, no signal from one window | constraint: builder slots between sweeps. Dispatch 21:21Z: 1 of 3 building (#3006), 0 of 2 reviewing, Next #3029 and #3035 (both high), 22 more queued | **no knob change** | next check: next scheduled run
+- No brake: last merge 21:10:39Z (#3025, main 75ba97b1). `ci` on fd88cb01 and c1425930 is green. On a723b628 every part passed and the final `ci` job was queued at 21:22Z; `ci` on 75ba97b1 was pending behind it. #3013, #3024 and #3025 merged since the last run, so #3013's red `visual` is settled.
+- Open: #3039 (#3026, `ci` and `visual` green at b8484d95) and #3041 (#3011, `ci fast` still running at 21:22Z, the rest passed). 0 stuck.
+- GitHub quota: no failed workflow run created since 19:43Z, and no failed merge sweep since 15:34Z. 2275 of 5000 calls used in the window after dispatch.
+- Silence timer: `factory -- tick` has nothing to do, work is left to start. Shutdown check: run.
+- CAP watch: back to 0 of 3. 2 slots free at 21:21Z; three builders logged their usage 21:10Z to 21:13Z.
+- H8 watch: not checked this run.
+- Burn: 7d 44% at 21:15Z (usage.json, fresh); 12%→44% in 83 h = 0.39%/h, projecting to about 72% at the 2026-12-27T21:00Z reset. CAP stays 3.
+- Liveness (latest usage lines): Mach 20:51Z, Lark 20:33Z, neither over 3 h. Bug producer runs only 22:00 to 04:00 PT.
+- Roundtable: board to 363 (27fd635f, Tower's card #3040, waits on Scout), nothing for Keel, no posts. Inbox #1883 has no new comments since 19:00Z.
+- Pace: pace.json unchanged, next refresh due by 2026-12-25T05:20Z.
+2026-12-24T21:20Z | State | none active, slot free | NEXT RUN: `ci` and release on 75ba97b1; 6 h shipped back in band; #3029 and #3035 started; #3039 and #3041; any refusal since 15:45Z (resolve eea136c6 after 2026-12-25T15:45Z without one); CAP watch (0 of 3); pace.json refresh by 2026-12-25T05:20Z; next daily audit at the first run after 2026-12-25T07:00Z
