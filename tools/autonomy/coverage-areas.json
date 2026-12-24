@@ -179,6 +179,7 @@
 			"name": "city-layout",
 			"paths": [
 				"src/core/city/layout.ts",
+				"src/core/earth/**",
 				"src/core/city/streets.ts",
 				"src/core/city/ways.ts",
 				"src/core/city/placement.ts",

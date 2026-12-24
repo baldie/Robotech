@@ -49,7 +49,7 @@ export function supplyPlacer(sim: CitySim, search: string): (seed: number) => re
 			fights: likelyFights(
 				layout,
 				cassetteEnabled(search) ? cassetteSites(layout) : null,
-				sim.breach
+				sim.breach ?? undefined
 			),
 			caches: depotsOf(layout).map((d) => ({ x: d.rack.x, z: d.rack.z }))
 		});

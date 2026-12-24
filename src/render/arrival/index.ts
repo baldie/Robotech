@@ -248,7 +248,9 @@ export function loadArrivalCity(
 	const city = loadCityBiome(scene, search, options);
 	const lights = scene.lights.filter((light) => !lightsBefore.has(light));
 	// Where it comes in, and the route on (#835 slice 4): the sim's, as a server builds it.
-	const { breach } = city.sim;
+	const { breach, hall, route } = city.sim;
+	// A place with no hold has no way in to arrive by (#2889): only the SDF-1's city comes here.
+	if (!breach || !hall || !route) throw new Error('No way in to arrive by');
 	const wall = breach.kind === 'wall';
 	// Space through the doors (#834), not a black void; `?doorspace=off` keeps the black.
 	const spaced = wall && pickDoorSpace(search);
@@ -305,8 +307,8 @@ export function loadArrivalCity(
 	return {
 		city,
 		breach,
-		hall: city.sim.hall,
-		route: city.sim.route,
+		hall,
+		route,
 		airRush,
 		show,
 		frame(arrival) {

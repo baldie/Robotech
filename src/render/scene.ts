@@ -19,7 +19,7 @@ import { createMissionView, type MissionView } from './mission';
 import { pickPodWalk } from '../core/foes/podGait';
 import { pickPods } from '../core/foes/pods';
 import { shotGrab } from '../core/body/placeFoes';
-import { loadBattle } from './battle';
+import { loadBattle, type LoadingBattle } from './battle';
 import { pickHulls } from './battle/fleet';
 import { createMotes, NO_MOTES, prefersReducedMotion, type Motes } from './motes';
 import { pickBreach } from '../core/breach/look';
@@ -53,7 +53,7 @@ import { pickCityAir } from './city/cityAir';
 import { pickFilmPass } from '../core/city/pick';
 import { createFilmPass } from './city/filmPass';
 import { pickCityLights } from './city/cityLights';
-import { setCityAir } from './city/haze';
+import { cityLookOf, setCityAir } from './city/haze';
 import { pickBurner } from '../core/exhaust/plume';
 import type { Jet } from '../core/exhaust/scorch';
 import { shimmerAllowed } from '../core/exhaust/shimmer';
@@ -161,6 +161,8 @@ export interface GameScene {
 	spaceWreckage(sinceMs: number | null): void;
 	/** Tips the backdrop battle up about +z (#1013, core/city/skyBattle): the city raises it over its roofs. */
 	tiltBattle(radians: number): void;
+	/** Draws the player's machine, with its plumes and shadow, or none of it: a run without one (#2889). */
+	showCraft(on: boolean): void;
 	/**
 	 * Fetches another variant of the player's craft, out of the scene: Guardian's
 	 * (#302), for a run that arrives in the city after booting in space. The
@@ -238,6 +240,9 @@ export interface SceneOptions {
 	readonly transform?: typeof createTransformView | null;
 }
 
+/** No battle in the sky (#2889): nothing to load or tip. */
+const NO_BATTLE: LoadingBattle = { hulls: Promise.resolve(false), tilt: () => {} };
+
 /** The walk standing still: no swing, no bob. */
 const AT_REST: Gait = { right: 0, left: 0, bob: 0 };
 
@@ -287,6 +292,8 @@ function countRequests(
  * as the grunt `?shotgrab=` stands before the craft on any pose (#2395).
  */
 export function intruderLoads(biome: string, search: string): boolean {
+	// Nothing hunts the Earth town yet (#2889).
+	if (biome === 'earth') return false;
 	if (biome !== 'city') return true;
 	return (
 		['arrival', 'chase', 'song'].includes(new URLSearchParams(search).get('at') ?? '') ||
@@ -326,7 +333,8 @@ export async function createScene(
 	);
 	// The city's air (#2441; `?cityair=off` for none): its haze, before anything takes it; its film below.
 	const cityAir = pickCityAir(search, lowPower);
-	setCityAir(scene, cityAir, pickCityLights(search, lowPower));
+	// Nobody lives in the Earth town (#2889): no window, lamp or shop is lit.
+	setCityAir(scene, cityAir, biome === 'earth' ? null : pickCityLights(search, lowPower));
 	// Every Veritech in cel bands (#2839), other players' too; `?craftcel=off` for the smooth paint.
 	setCraftCel(scene, pickCraftCel(search));
 	const fighter = new TransformNode('Flight pivot', scene);
@@ -342,7 +350,7 @@ export async function createScene(
 		exhaust,
 		onMeshes: (meshes) => lighting.shade(meshes),
 		// Inside the city the breach is out of sight: the cheap plane, not the torn hole.
-		breach: biome === 'city' ? 'box' : pickBreach(search),
+		breach: biome !== 'space' ? 'box' : pickBreach(search),
 		lowPower,
 		reducedMotion: prefersReducedMotion(),
 		// The doors behind the craft come with the autopilot (#200, `?autopilot=on`).
@@ -368,14 +376,14 @@ export async function createScene(
 	);
 	// Prometheus runway guide strobes (#2142, standard since #2250): space-only, hidden in city.
 	const deckStrobesView =
-		biome !== 'city' ? createDeckStrobes(scene, prefersReducedMotion()) : null;
+		biome === 'space' ? createDeckStrobes(scene, prefersReducedMotion()) : null;
 	// The breach's torn hull and wreckage (#1023, #2456), and the Prometheus's deck hardware (#2457): space-only.
-	const spaceDress = biome !== 'city' ? createSpaceDressView(scene, { lowPower }) : null;
+	const spaceDress = biome === 'space' ? createSpaceDressView(scene, { lowPower }) : null;
 	// The city is inside the ship: its hull is all around, never in view, so the
 	// city never downloads it (#244).
 	// The SDF-1 (#282, the standard since #595) is sealed (core/sealed.ts): fetched,
 	// opened in memory and loaded from bytes. The old one was retired in #717.
-	const newSdf1 = biome !== 'city';
+	const newSdf1 = biome === 'space';
 	const models = GAME_MODELS;
 	const craftModel = CRAFTS[PLAYER_CRAFT].model;
 	const variantOf = (id: string) => (id === craftModel ? craftVariant : GAME_VARIANT);
@@ -412,19 +420,28 @@ export async function createScene(
 			})
 		: null;
 	// Bake the sky while the models download: it is synchronous main-thread work.
-	createStars(scene);
+	// Over Earth (#2889) there is no space: no stars, battle or planet, and a plain sky in the
+	// haze's own colour until it has one (#2890).
+	const outside = biome === 'earth';
+	if (outside) scene.clearColor = new Color4(...cityLookOf(scene).haze, 1);
+	else createStars(scene);
 	// The battle's silhouettes now; its 3D hulls (#155; `?hulls=flat` for none)
 	// swap in when the flagship arrives. The first frame never waits for them.
-	const battle = loadBattle(scene, pickBattle(search), {
-		hulls: pickHulls(search),
-		lowPower,
-		// Explosion debris (#197) and laser volleys (#2236; `?explosions=off`, `?lasers=off`).
-		explosions: pickExplosions(search),
-		lasers: pickLasers(search)
-	});
+	const battle = outside
+		? NO_BATTLE
+		: loadBattle(scene, pickBattle(search), {
+				hulls: pickHulls(search),
+				lowPower,
+				// Explosion debris (#197) and laser volleys (#2236; `?explosions=off`, `?lasers=off`).
+				explosions: pickExplosions(search),
+				lasers: pickLasers(search)
+			});
 	// Earth behind the SDF-1 (#153; `?earth=off` for none). Its maps pop in when
 	// they arrive: the game never waits on a decorative load (settle.ts).
-	const earth = createEarth(scene, pickEarth(search), { lowPower, res: pickEarthRes(search) });
+	const earth = createEarth(scene, outside ? null : pickEarth(search), {
+		lowPower,
+		res: pickEarthRes(search)
+	});
 	// The city signs' faces (#995): loading from boot, so they are in before
 	// the city letters its signs; a sign drawn first is drawn again (signText.ts).
 	const signFonts = loadSignFonts();
@@ -458,9 +475,9 @@ export async function createScene(
 	createBloom(scene, camera, pickBloom(search, lowPower));
 	// Film contrast (#2441), over the bloomed frame, and only while the city is what is drawn.
 	const cityFilm = cityAir.film && pickFilmPass(search) ? createFilmPass(scene, camera) : null;
-	cityFilm?.show(biome === 'city');
+	cityFilm?.show(biome !== 'space');
 	const headLook = pickHeadLook(search);
-	const canopyLook = pickCanopy(search, lowPower, biome === 'city');
+	const canopyLook = pickCanopy(search, lowPower, biome !== 'space');
 	let heroMeshes: readonly AbstractMesh[] = [];
 	let dropCanopy = () => {};
 	let gearView: GearView | null = null;
@@ -647,6 +664,7 @@ export async function createScene(
 			return barrel.normalize();
 		},
 		reticle,
+		showCraft: (on) => fighter.setEnabled(on),
 		tiltBattle: (radians) => battle.tilt(radians),
 		jets(into, burst) {
 			burner?.jets(into, burst);

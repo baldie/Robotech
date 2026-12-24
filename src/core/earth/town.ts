@@ -1,33 +1,239 @@
 /**
- * The Earth town, step 1 (#2889). STUB: the shape the tests are written
- * against, with nothing laid in it yet.
+ * The Earth town, step 1 (#2889; the design is #2734 and #2746): a small, low,
+ * empty town on open ground, one main street with a few side streets off it.
+ * Only this street plan is its own (David's C on #2737). Its rooms, doors,
+ * glass, furniture, breakables, cars and collapse are the city's code, which
+ * reads this layout as it reads Macross City's and keeps to its `Locale`.
+ *
+ * Nothing of the ship's is laid here: no hold, tram, tunnel, highway, terrace,
+ * depot, sign or billboard. Each seed lays a fresh town on a random stream of
+ * its own, so none of the city's draws move.
+ *
+ * Engine-free. The sizes are Scout's and the builder's guesses, cheap to change.
  */
-import type { CityLayout } from '../city/layout';
+import { seeded } from '../breach/random';
+import {
+	PALETTE,
+	SIDEWALK,
+	type Building,
+	type CityLayout,
+	type Facade,
+	type Part,
+	type Prop,
+	type Rect,
+	type Street
+} from '../city/layout';
+import { roofDressing, type RoofMemory } from '../city/roofs';
 import type { SpawnPose } from '../sdf1';
 import type { Locale } from '../world/locale';
 
+/** The ground reaches this far from the town's middle each way (m); the town keeps to the middle third. */
+const REACH = 600;
+
+/** The town's place: flat ground with nothing round it or over it. */
 export const EARTH_TOWN: Locale = {
-	ground: { x0: -600, x1: 600, z0: -600, z1: 600 },
+	ground: { x0: -REACH, x1: REACH, z0: -REACH, z1: REACH },
 	wallBands: [],
 	esplanade: 0,
 	windowDepth: 0,
 	sky: 200,
+	// Over a three-storey roof and the tank on it.
 	castTop: 30,
-	shell: false
+	shell: false,
+	smallTown: true
 };
 
-export const TOWN = { houses: 25, gap: 8, main: 8, side: 6, mainReach: 190 } as const;
+export const TOWN = {
+	/** Road widths (m), for a bike and a person on foot: the city's 26 to 52 are for robots. */
+	main: 8,
+	side: 6,
+	/** How far the main street runs each way from the middle, and a side street each way from it. */
+	mainReach: 190,
+	sideReach: 120,
+	/** Where the side streets cross the main one, each moved up to `jitter` along it. */
+	sides: [-105, 0, 105],
+	jitter: 18,
+	/** Scout's pick: about this many houses. */
+	houses: 25,
+	/** No two houses stand closer than this (m). */
+	gap: 8,
+	storey: 4
+} as const;
 
+type Rnd = () => number;
+const range = (rnd: Rnd, a: number, b: number) => a + (b - a) * rnd();
+const pick = <T>(rnd: Rnd, list: readonly T[]): T => list[Math.floor(rnd() * list.length)]!;
+
+/** The palette's creams, greys and ochres, without its lavenders and mints. */
+const COLOURS = [2, 3, 6, 8, 9, 11] as const;
+const FACADES: readonly Facade[] = ['plain', 'panel', 'panel', 'banded', 'grid'];
+/** What a house's roof may carry: its stair's head and rails, a tank, an aerial. None of the city's plant. */
+const ROOF_KINDS: ReadonlySet<Prop['kind']> = new Set([
+	'headhouse',
+	'rail',
+	'tank',
+	'stilt',
+	'aerial',
+	'vent'
+]);
+
+/** The main street, then the side streets. */
+function streetsOf(rnd: Rnd): [Street, ...Street[]] {
+	const { main, side, mainReach, sideReach, sides, jitter } = TOWN;
+	const arm = () => Math.round(sideReach * range(rnd, 0.7, 1));
+	return [
+		{ axis: 'x', at: 0, width: main, median: 0, from: -mainReach, to: mainReach },
+		...sides.map((x): Street => ({
+			axis: 'z',
+			at: Math.round(x + range(rnd, -jitter, jitter)),
+			width: side,
+			median: 0,
+			from: -arm(),
+			to: arm()
+		}))
+	];
+}
+
+/** Whether two rects stand closer than `by` on plan. */
+const close = (a: Rect, b: Rect, by: number) =>
+	a.x0 < b.x1 + by && a.x1 > b.x0 - by && a.z0 < b.z1 + by && a.z1 > b.z0 - by;
+
+/** A street's road and pavements, which every house keeps off. */
+function roadOf(s: Street): Rect {
+	const half = s.width / 2 + SIDEWALK - 0.01;
+	return s.axis === 'x'
+		? { x0: s.from, x1: s.to, z0: s.at - half, z1: s.at + half }
+		: { x0: s.at - half, x1: s.at + half, z0: s.from, z1: s.to };
+}
+
+/** A lot somewhere along `s`, fronting it on one side or the other. */
+function lotOn(rnd: Rnd, s: Street): Rect {
+	// Any smaller and the stair in a house's middle (core/city/stairFrame) stands in the way of its doors.
+	const deep = Math.round(range(rnd, 16, 20));
+	const wide = Math.round(range(rnd, deep < 18 ? 17 : 14, 21));
+	const along = Math.round(range(rnd, s.from + 4, s.to - 4 - wide));
+	const side = rnd() < 0.5 ? -1 : 1;
+	const front = s.at + side * (s.width / 2 + SIDEWALK);
+	const [c0, c1] = side > 0 ? [front, front + deep] : [front - deep, front];
+	return s.axis === 'x'
+		? { x0: along, x1: along + wide, z0: c0, z1: c1 }
+		: { x0: c0, x1: c1, z0: along, z1: along + wide };
+}
+
+function houseOn(rnd: Rnd, lot: Rect, shops: boolean): Building {
+	const roll = rnd();
+	const storeys = roll < 0.45 ? 1 : roll < 0.85 ? 2 : 3;
+	// A slanted roof on some of the taller ones: under one, a single storey has no room for its doors.
+	const slanted = storeys > 1 && rnd() < 0.4;
+	const part: Part = {
+		...lot,
+		shape: slanted ? 'wedge' : 'box',
+		y0: 0,
+		y1: storeys * TOWN.storey,
+		facade: pick(rnd, FACADES),
+		color: pick(rnd, COLOURS),
+		shops,
+		...(slanted && {
+			slope: { side: pick(rnd, ['x0', 'x1', 'z0', 'z1'] as const), drop: range(rnd, 1, 1.6) }
+		})
+	};
+	return {
+		lot,
+		archetype: slanted ? 'wedge' : 'block',
+		roof: 'bare',
+		parts: [part],
+		parapet: !slanted && rnd() < 0.5
+	};
+}
+
+function housesOf(rnd: Rnd, streets: readonly [Street, ...Street[]]): Building[] {
+	const [main, ...sides] = streets;
+	const roads = streets.map(roadOf);
+	const out: Building[] = [];
+	// Turn about: the main street, then a side street. Enough tries that every seed fills up.
+	for (let k = 0; out.length < TOWN.houses && k < 4000; k++) {
+		const street = k % 2 ? main : sides[(k / 2) % sides.length]!;
+		const lot = lotOn(rnd, street);
+		const shops = street === main && rnd() < 0.35;
+		if (roads.some((r) => close(lot, r, 0))) continue;
+		if (out.some((b) => close(lot, b.lot, TOWN.gap))) continue;
+		out.push(houseOn(rnd, lot, shops));
+	}
+	return out;
+}
+
+/** What was left in the streets and yards: a dead lamp here and there, a few cars, some trees. */
+function propsOf(rnd: Rnd, streets: readonly Street[], houses: readonly Building[]): Prop[] {
+	const out: Prop[] = [];
+	const roads = streets.map(roadOf);
+	const on = (s: Street, along: number, across: number) =>
+		s.axis === 'x' ? { x: along, z: s.at + across } : { x: s.at + across, z: along };
+	/** `by` clear of every house and of every road but `own`, the one it stands on. */
+	const clear = (p: { x: number; z: number }, own: Street | null, by: number) => {
+		const spot = { x0: p.x, x1: p.x, z0: p.z, z1: p.z };
+		return (
+			roads.every((r, i) => streets[i] === own || !close(spot, r, by)) &&
+			houses.every((b) => !close(spot, b.lot, by))
+		);
+	};
+	const side = () => (rnd() < 0.5 ? -1 : 1);
+	for (const s of streets) {
+		const along = s.axis === 'x' ? Math.PI / 2 : 0;
+		for (let a = s.from + range(rnd, 10, 30); a < s.to - 8; a += range(rnd, 45, 70)) {
+			const p = on(s, a, side() * (s.width / 2 + 1.2));
+			if (clear(p, s, 1))
+				out.push({
+					kind: 'lamp',
+					...p,
+					y: 0,
+					yaw: Math.PI / 2 - along,
+					size: 1,
+					height: 7.5,
+					color: 9
+				});
+		}
+		for (let a = s.from + range(rnd, 15, 60); a < s.to - 12; a += range(rnd, 60, 130)) {
+			const lane = side();
+			const p = on(s, a, lane * (s.width / 4));
+			const roll = rnd();
+			const kind = roll < 0.5 ? 'car' : roll < 0.75 ? 'sedan' : 'van';
+			// Left askew, facing the way its lane runs.
+			const yaw = along + (lane > 0 ? 0 : Math.PI) + range(rnd, -0.2, 0.2);
+			if (clear(p, s, 3))
+				out.push({ kind, ...p, y: 0, yaw, size: 1, height: 2, color: pick(rnd, COLOURS) });
+		}
+	}
+	for (let k = 0; k < 60; k++) {
+		const p = {
+			x: range(rnd, -TOWN.mainReach, TOWN.mainReach),
+			z: range(rnd, -TOWN.sideReach, TOWN.sideReach)
+		};
+		const size = range(rnd, 0.8, 1.2);
+		const yaw = rnd() * Math.PI * 2;
+		if (clear(p, null, 4)) out.push({ kind: 'tree', ...p, y: 0, yaw, size, height: 9, color: 10 });
+	}
+	return out;
+}
+
+/** The town for `seed`: the same seed, the same town. */
 export function townLayout(seed: number): CityLayout {
+	const rnd = seeded((seed ^ 0x2889ea27) >>> 0);
+	const streets = streetsOf(rnd);
+	const buildings = housesOf(rnd, streets);
+	const memory: RoofMemory = [];
+	const roofs = buildings
+		.flatMap((b, i) => roofDressing(seed, i, b, EARTH_TOWN.castTop, memory, PALETTE.length))
+		.filter((p) => ROOF_KINDS.has(p.kind));
 	return {
 		seed,
-		streets: [],
-		buildings: [],
+		streets,
+		buildings,
 		open: [],
-		props: [],
+		props: [...roofs, ...propsOf(rnd, streets, buildings)],
 		bridges: [],
 		signs: [],
-		windowWall: { x: 0, sill: 0, columns: [], rows: [] },
+		// The type wants one; the locale says there is none, and nothing draws it.
+		windowWall: { x: EARTH_TOWN.ground.x1, sill: 0, columns: [], rows: [] },
 		highway: null,
 		gantries: [],
 		awnings: [],
@@ -35,7 +241,21 @@ export function townLayout(seed: number): CityLayout {
 	};
 }
 
+/** The pilot's soles at (x, z), looking along `yaw` (radians, 0 = +z). */
+const standing = (x: number, z: number, yaw: number): SpawnPose => ({
+	position: { x, y: 0, z },
+	orientation: { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }
+});
+
+/**
+ * Where the pilot starts: the west end of the main street, looking down it.
+ * `?at=` (capture and bench only) picks a pose instead: `edge` (Mach's, #2889)
+ * at the east end facing out over the longest open ground, `outside` on the
+ * open ground to the west, looking back at the town.
+ */
 export function townSpawn(search = ''): SpawnPose {
-	void search;
-	return { position: { x: 0, y: 0, z: 0 }, orientation: { x: 0, y: 0, z: 0, w: 1 } };
+	const at = new URLSearchParams(search).get('at')?.trim().toLowerCase();
+	if (at === 'edge') return standing(TOWN.mainReach + 5, 0, Math.PI / 2);
+	if (at === 'outside') return standing(-TOWN.mainReach - 150, -120, Math.PI / 2 - 0.35);
+	return standing(-TOWN.mainReach + 4, 0, Math.PI / 2);
 }

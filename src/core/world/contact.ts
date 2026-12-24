@@ -110,8 +110,9 @@ function partsOf(parts: readonly Part[]): BodyPart[] {
 	}));
 }
 
-const BOTH: readonly Biome[] = ['space', 'city'];
-const CITY: readonly Biome[] = ['city'];
+const BOTH: readonly Biome[] = ['space', 'city', 'earth'];
+/** Where there are streets: Macross City and the Earth town (#2889). */
+const CITY: readonly Biome[] = ['city', 'earth'];
 const SPACE: readonly Biome[] = ['space'];
 
 /**

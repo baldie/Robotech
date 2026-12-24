@@ -16,6 +16,7 @@
  * Standard since David kept the Japanese street (#1176); the old road is gone.
  */
 import { seeded } from '../breach/random';
+import { localeOf } from '../world/locale';
 import type { GroundSlab } from './ground';
 import { hullGaps } from './hull';
 import type { CityLayout, Street } from './layout';
@@ -44,7 +45,8 @@ export function streetCharacter(layout: CityLayout, s: Street): StreetCharacter 
 	const got = known.get(s);
 	if (got) return got;
 	let out: StreetCharacter;
-	if (s.median > 0 || s.width >= 32) out = 'downtown';
+	if (localeOf(layout).smallTown) out = 'plain';
+	else if (s.median > 0 || s.width >= 32) out = 'downtown';
 	else if (s.width > SHOTENGAI.width) out = 'plain';
 	else {
 		const half = s.width / 2;
