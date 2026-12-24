@@ -1399,3 +1399,16 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: board 362 (own post), nothing waits on Keel, no posts. Inbox #1883 is closed, with no comments today.
 - Pace: pace.json unchanged, next refresh due by 2026-12-25T05:20Z.
 2026-12-24T19:20Z | State | none active, slot free | NEXT RUN: batch #3008 merged (#2991, #3005) and the next Earth tickets offered by dispatch; any refusal since 15:45Z (resolve eea136c6 after 2026-12-25T15:45Z without one); CAP watch (0 of 3); next daily audit at the first run after 2026-12-25T07:00Z
+
+2026-12-24T20:20Z | 2026-12-24T20Z (flow:metrics on main fd88cb01, cutoff 20:19, coverage complete) | 6 h: 21 merges, 40 shipped, 0 merged and not yet live, 20 builds, 0 failed releases, 12 passes / 1 change (rework 0.08), claim→live p50 3.7 h, p90 7.7 (n 40); 24 h: 84 merges, 72 shipped, 52 builds, 0 failed releases, 56 passes / 4 changes (rework 0.07), claim→live p50 2.0 h, p90 7.2 (n 72) | level with 19Z (71 shipped, 85 merges), no signal | constraint: moved from startable work to builder slots. Dispatch 20:19Z: 3 of 3 building (#3010, #3003, fixer on #3013), 0 of 2 reviewing, 20 queued | **no knob change** | next check: next scheduled run
+- No brake: last merge 20:08:33Z (#3014, main fd88cb01); its `ci` is green and the release gate passed. #2991 and #3005 merged about 19:28Z (batch #3008), then #3012 and #3014. The next Earth tickets (#2890, #2892 to #2896) are now in the queue.
+- Open: only #3013 (#3009, carrier deck art), `visual` red in all three shards, fixer leased 20:14Z to 23:14Z. 0 stuck.
+- GitHub quota: no refusal seen since 15:45Z. Two failed workflow runs created since 18:00Z, both CI: #3013's `visual` shards, and `ci fast` on issue-2999 (18:19:40Z). Failing steps are the checks themselves; the logs were not read.
+- Silence timer: `factory -- tick` has nothing to do, work is left to start. Shutdown check: run.
+- **CAP watch: 1 of 3.** All 3 slots full, 20 queued, burn under 0.5%/h.
+- H8 watch: not checked this run.
+- Burn: 7d 44% at 20:15Z (usage.json, fresh); 12%→44% in 82 h = 0.39%/h, projecting to about 72% at the 2026-12-27T21:00Z reset. CAP stays 3.
+- Liveness (latest usage lines): Mach 19:51Z, Lark 19:33Z, neither over 3 h. Bug producer runs only 22:00 to 04:00 PT.
+- Roundtable: board 362 unchanged, nothing waits on Keel, no posts. Inbox #1883 has no new comments today.
+- Pace: pace.json unchanged, next refresh due by 2026-12-25T05:20Z.
+2026-12-24T20:20Z | State | none active, slot free | NEXT RUN: CAP watch (1 of 3); #3013's `visual` fixed; any refusal since 15:45Z (resolve eea136c6 after 2026-12-25T15:45Z without one); pace.json refresh by 2026-12-25T05:20Z; next daily audit at the first run after 2026-12-25T07:00Z
