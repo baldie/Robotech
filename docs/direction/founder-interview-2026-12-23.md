@@ -76,7 +76,7 @@ Today the pause control obeys only a `pause` command from David, and it stops ne
 
 - detects when the non-bug backlog is dry, leaving out Keel's and Mach's own tickets, and tracks the timer
 - prompts Scout on days 7 and 13
-- gives Keel a shutdown that also covers the scheduled runs, including the bug producer and the big loop in Antigravity
+- gives Keel a shutdown that also covers the scheduled runs, including the bug producer and the big loop in Antigravity (correction, 2026-12-24: there is no big loop; David said it was just Tower running on Antigravity after he ran out of Claude tokens, so the Tower queue sweep entry covers it, #2917)
 
 ### No change needed
 
