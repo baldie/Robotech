@@ -93,7 +93,8 @@ import {
 } from '../core/sdf1';
 import { NEW_SDF1_LAYOUT } from '../core/mission/breach';
 import { loadSealedModel, SEALED_BYTES } from './sealedModel';
-import { pickDeckDetail } from '../core/deckDetail';
+import { CarrierDeckPaint } from './carrierDeck';
+import { pickDeckDetail, takesDeckDetail } from '../core/deckDetail';
 import { hullDetail } from '../core/hullPlating';
 import { applyDeckDetail } from './deckDetail';
 import { createDeckStrobes } from './deckStrobes';
@@ -617,6 +618,10 @@ export async function createScene(
 	// The new SDF-1's camo paint reads near black in space (#636): lift its albedo
 	// to a mid-grey, pattern and blue legs kept (`?sdf1tone=off` for the paint as baked).
 	if (newCarrier) {
+		for (const material of newCarrier.materials) {
+			if (material instanceof PBRMaterial && takesDeckDetail(material.name))
+				new CarrierDeckPaint(material);
+		}
 		const tone = pickSdf1Tone(search);
 		if (tone !== 1) {
 			for (const material of newCarrier.materials) {
