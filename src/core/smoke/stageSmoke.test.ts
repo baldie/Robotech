@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { seeded } from '../breach/random';
-import { createStageSmoke, type StageKind, type StageSmoke } from './stageSmoke';
+import { createStageSmoke, STAGE_SMOKE, type StageKind, type StageSmoke } from './stageSmoke';
 
 const KINDS: readonly StageKind[] = ['light', 'heavy', 'fire'];
 const spots = [
@@ -50,4 +50,22 @@ describe('the damage stages’ smoke after a retry (#2922)', () => {
 				expect(births(smoke)).toBeGreaterThan(fresh * 0.8);
 			});
 	}
+});
+
+describe('a slot let go is taken before one still smoking (#2923)', () => {
+	for (const kind of KINDS)
+		it(`${kind}: a new building leaves the others smoking while there is room`, () => {
+			const smoke = createStageSmoke({ lowPower: false, rnd: seeded(1) });
+			const n = STAGE_SMOKE[kind].slots.desktop;
+			// Every slot used once, then all but the first building's let go.
+			for (let b = 1; b <= n; b++) smoke.set(kind, b, spots, b);
+			for (let b = 2; b <= n; b++) smoke.set(kind, b, [], n + 1);
+			for (let b = 2; b <= n; b++) smoke.set(kind, 10 + b, spots, n + b);
+			expect(smoke.has(kind, 1)).toBe(true);
+			for (let b = 2; b <= n; b++) expect(smoke.has(kind, 10 + b)).toBe(true);
+			// All taken now: the next takes the oldest's.
+			smoke.set(kind, 99, spots, 100);
+			expect(smoke.has(kind, 1)).toBe(false);
+			expect(smoke.has(kind, 99)).toBe(true);
+		});
 });

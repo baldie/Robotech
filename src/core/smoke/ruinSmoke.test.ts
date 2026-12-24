@@ -4,6 +4,7 @@ import { Glass, GLASS, worstTriangles } from '../city/glass';
 import { macrossCity } from '../city/levels';
 import { fxShare } from '../city/fxBudget';
 import { createRuinSmoke, ruinCede, ruinSmokeCapacity, RUIN_SMOKE } from './ruinSmoke';
+import { newSprite, sample } from './system';
 
 describe('the ruins’ smoke (#454)', () => {
 	it('is counted: its share of the effects slice, the rest ceded by the glass (#519)', () => {
@@ -144,4 +145,30 @@ describe('glass of a building badly hurt, then fallen (#454)', () => {
 		expect(glass.due(1e7).some((b) => b.pane.id.startsWith(`${tall}.`))).toBe(false);
 		expect(glass.shatter(tall, 0, 40)).toBe(0);
 	});
+});
+
+describe('a slot let go is taken before one still smoking (#2923)', () => {
+	for (const lowPower of [false, true])
+		it(`a building newly hurt leaves the others smoking while there is room, ${lowPower ? 'low power' : 'desktop'}`, () => {
+			const smoke = createRuinSmoke({ lowPower, rnd: seeded(1) });
+			const n = RUIN_SMOKE.window.slots[lowPower ? 'lowPower' : 'desktop'];
+			const at = (b: number) => [{ x: b * 1000, y: 10, z: 0 }];
+			/** Whether a puff has been born at building `b` lately, by `now`. */
+			const smokes = (b: number, now: number) => {
+				const { system } = smoke;
+				const p = newSprite();
+				for (let i = 0; i < system.liveCount; i++) {
+					sample(system, system.live[i]!, now, p);
+					if (Math.abs(p.x - b * 1000) < 100 && p.age < 0.25) return true;
+				}
+				return false;
+			};
+			// Every slot used once, then all but the first building's let go by its fall.
+			for (let b = 1; b <= n; b++) smoke.wound(b, at(b), b);
+			for (let b = 2; b <= n; b++) smoke.fall(b, [], [], n + 1);
+			smoke.wound(n + 1, at(n + 1), n + 2);
+			for (let t = n + 2; t <= n + 12; t += 0.1) smoke.step(t, 0.1, () => null);
+			expect(smokes(1, n + 12)).toBe(true);
+			expect(smokes(n + 1, n + 12)).toBe(true);
+		});
 });
