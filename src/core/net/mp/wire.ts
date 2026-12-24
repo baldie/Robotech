@@ -364,3 +364,46 @@ export function isRoomDown(x: unknown): x is RoomDown {
 	const kind = kindOf(x);
 	return kind !== null && Object.hasOwn(DOWN, kind) && DOWN[kind as RoomDown['kind']](x);
 }
+
+const ACTIVE_EPS = 0.01;
+
+/** Whether anybody's hands are on `r` (#2216): what the idle clock goes by. */
+export function isActiveRecord(r: WireRecord): boolean {
+	if (r.presses.length > 0) return true;
+	const { fire, transformDown, exitDown, look } = r.held;
+	if (fire || transformDown || exitDown || Math.abs(look) > ACTIVE_EPS) return true;
+	const i = r.stick?.intent;
+	if (i) {
+		if (
+			Math.abs(i.pitch) > ACTIVE_EPS ||
+			Math.abs(i.yaw) > ACTIVE_EPS ||
+			Math.abs(i.roll) > ACTIVE_EPS ||
+			i.throttle > ACTIVE_EPS ||
+			i.boost ||
+			i.hop ||
+			i.crouch
+		)
+			return true;
+		if (
+			i.ground &&
+			(Math.abs(i.ground.turn) > ACTIVE_EPS || Math.abs(i.ground.strafe) > ACTIVE_EPS)
+		)
+			return true;
+	}
+	const f = r.stick?.foot;
+	if (f) {
+		if (
+			Math.abs(f.forward) > ACTIVE_EPS ||
+			Math.abs(f.right) > ACTIVE_EPS ||
+			Math.abs(f.turn) > ACTIVE_EPS ||
+			Math.abs(f.tilt) > ACTIVE_EPS ||
+			f.sprint ||
+			f.jump ||
+			f.crouch ||
+			f.use ||
+			f.radar
+		)
+			return true;
+	}
+	return false;
+}

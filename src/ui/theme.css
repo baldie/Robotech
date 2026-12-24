@@ -662,6 +662,9 @@ body[data-prompts] :is(#repair-radial, #use-hold) .say {
 	letter-spacing: 0.14em;
 	color: var(--ui-amber);
 }
+#settings #idle-line {
+	color: var(--ui-amber);
+}
 #settings h3,
 #controls-list thead th {
 	margin: 0;

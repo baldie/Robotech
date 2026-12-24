@@ -63,6 +63,17 @@ export function sampleInput(source: RunInput, tick: number, reads: Reads): Input
 	};
 }
 
+/** A tick nobody's hands were on (#3029): the step flies it as it does a player no record came from. */
+export function handsOff(tick: number): InputRecord {
+	return {
+		v: NET_VERSION,
+		tick,
+		presses: [],
+		stick: null,
+		held: { fire: false, transformDown: false, exitDown: false, look: 0, aim: null }
+	};
+}
+
 /** Each store item's press (#1616). */
 export const BUY_PRESS = {
 	swarm: 'buySwarm',

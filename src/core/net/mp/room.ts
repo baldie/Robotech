@@ -36,7 +36,7 @@ import { assignName } from './names';
 import { PARKED_AGAIN, createParkedMemory, createParkedSender } from './parked';
 import { encodeSnap } from './snap';
 import type { RoomWorld } from './roomWorld';
-import { clampWire, isRoomUp } from './wire';
+import { clampWire, isActiveRecord, isRoomUp } from './wire';
 
 /** What a seat's tick read: the record taken, and the presses read with it (each once). */
 export interface SeatRead {
@@ -148,48 +148,6 @@ export const HIDDEN_HOLD_TICKS = 7200;
 export const IDLE_WARN_TICKS = 9000;
 /** 3:00 at 60 Hz: idle kick threshold (#2216). */
 export const IDLE_KICK_TICKS = 10_800;
-
-const ACTIVE_EPS = 0.01;
-
-function isActiveRecord(r: WireRecord): boolean {
-	if (r.presses.length > 0) return true;
-	const { fire, transformDown, exitDown, look } = r.held;
-	if (fire || transformDown || exitDown || Math.abs(look) > ACTIVE_EPS) return true;
-	const i = r.stick?.intent;
-	if (i) {
-		if (
-			Math.abs(i.pitch) > ACTIVE_EPS ||
-			Math.abs(i.yaw) > ACTIVE_EPS ||
-			Math.abs(i.roll) > ACTIVE_EPS ||
-			i.throttle > ACTIVE_EPS ||
-			i.boost ||
-			i.hop ||
-			i.crouch
-		)
-			return true;
-		if (
-			i.ground &&
-			(Math.abs(i.ground.turn) > ACTIVE_EPS || Math.abs(i.ground.strafe) > ACTIVE_EPS)
-		)
-			return true;
-	}
-	const f = r.stick?.foot;
-	if (f) {
-		if (
-			Math.abs(f.forward) > ACTIVE_EPS ||
-			Math.abs(f.right) > ACTIVE_EPS ||
-			Math.abs(f.turn) > ACTIVE_EPS ||
-			Math.abs(f.tilt) > ACTIVE_EPS ||
-			f.sprint ||
-			f.jump ||
-			f.crouch ||
-			f.use ||
-			f.radar
-		)
-			return true;
-	}
-	return false;
-}
 
 function zeroStick(r: WireRecord): WireRecord {
 	return {

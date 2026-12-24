@@ -257,7 +257,10 @@ export type RoomUp =
 	 * numbered afresh from here.
 	 */
 	| { readonly kind: 'enter'; readonly entry: number; readonly screen: Screen }
-	/** Page went hidden or menu opened: stick lets go and a subsequent drop holds 120 s (#2216). */
+	/**
+	 * Page went hidden or menu opened: the stick lets go. With no record after it
+	 * (a hidden page; one in its menu steps on, #3029) a drop holds 120 s (#2216).
+	 */
 	| { readonly kind: 'suspend' }
 	/**
 	 * A chat line (#2239, spec section 7.3): the room cleans it, rate-limits it

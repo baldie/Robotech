@@ -24,7 +24,7 @@ describe('the menu open in a shared world (#3029)', () => {
 			const s = menuOpen(n);
 			smooth(s, n);
 			expect(s.closed.run.mode!.form).toBe('fighter');
-				// On along the heading it had: at 100 m/s or more, and never off to a side.
+			// On along the heading it had: at 100 m/s or more, and never off to a side.
 			const [from, to] = [s.opened.at, s.closed.at];
 			expect(Math.abs(to.z - from.z)).toBeGreaterThan((n * STEP_MS * 100) / 1000);
 			expect(Math.abs(to.x - from.x)).toBeLessThan(1);
