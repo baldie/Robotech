@@ -7820,7 +7820,7 @@ export function sharedCars(run: Run, rules: RunRules, cars: readonly MovedCar[])
 function rammable(run: Run, rules: RunRules, d: Drive): SolidBody[] {
 	const out: SolidBody[] = [];
 	const g = rules.guardian;
-	if (g && run.mode && !rising(run.hangar, run.clock, rules.spare?.tuning)) {
+	if (g && run.mode && !run.noMachine && !rising(run.hangar, run.clock, rules.spare?.tuning)) {
 		const { x, z } = run.craft.position;
 		if (Math.abs(x - d.x) < NEAR_BODY && Math.abs(z - d.z) < NEAR_BODY)
 			out.push({ key: 0, boxes: machineSolids(run.craft, run.mode, g.tuning) });
