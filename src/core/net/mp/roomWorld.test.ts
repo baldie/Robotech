@@ -191,31 +191,35 @@ describe('a client that says nothing (#2434)', () => {
 		return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z, a.w - b.w);
 	};
 
-	it('is stepped on its last hands for two seconds, then with a stick let go', () => {
+	it('is held where its last record left it, and neither flies nor turns (#3011)', () => {
 		const s = banked();
-		expect(s.inside.truth(1)).not.toBeNull();
-		s.worldsOf(1, 60);
-		const held = turning(s);
+		s.worldsOf(1, 10);
+		const where = at(s);
+		const clock = s.inside.world!.clock;
 		s.worldsOf(1, 200);
-		expect(held).toBeGreaterThan(1e-3);
-		expect(turning(s)).toBeLessThan(held / 10);
+		expect(at(s)).toEqual(where);
+		expect(turning(s)).toBe(0);
+		expect(s.inside.world!.clock).toBeGreaterThan(clock);
+		// The next record goes on from there.
+		s.send(1, 30, {}, { yaw: 1 });
+		s.worldsOf(1, 1);
+		expect(at(s)).not.toEqual(where);
 	});
 
-	it('dropped, its craft flies two seconds more and is then held where it is, the world going on', () => {
+	it('dropped, its craft is held where it is at once, the world going on (#3011)', () => {
 		const s = banked();
 		s.welcome(2);
 		s.enter(2);
 		s.send(2, 0);
 		s.room.leave(1);
-		s.worldsOf(2, 60);
+		s.worldsOf(2, 10);
 		const a = at(s);
 		expect(a).toBeDefined();
-		s.worldsOf(2, 65);
-		const b = at(s);
-		expect(b).not.toEqual(a);
+		s.worldsOf(2, 115);
+		expect(at(s)).toEqual(a);
 		const clock = s.inside.world!.clock;
 		s.worldsOf(2, 60);
-		expect(at(s)).toEqual(b);
+		expect(at(s)).toEqual(a);
 		expect(s.inside.world!.clock).toBeGreaterThan(clock);
 	});
 
