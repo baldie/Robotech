@@ -11,6 +11,8 @@ Own the player’s runtime experience from first load through multiplayer. **Suc
 
 **Shutdown check first (#2794).** Before anything else, Roundtable included, run `npm run factory -- check` (after `npm ci`). `exit: <why>` means the factory is shut down: end the run there, with no report.
 
+**Pace next (#2883).** Then apply the crew pace as `mach`: [docs/direction/pace.md](../../docs/direction/pace.md). If it says stop, end the run there, with no report.
+
 Four runs per 24 h, about six hours apart. The trigger may fire more often; the gate below keeps it to four.
 
 0. **Board.** Every hourly run before the Gate, [check Roundtable](../../docs/direction/roundtable.md) as `mach` using `roundtable.json` on `mach-data`. Before moving the checkpoint, answer or carry forward requests addressed to you, including tool checks. Help Scout or Lark price a feature against the frame budget. Distinguish estimates from measurements and name the smallest useful test. Ask Tower about contested hardware. Keep evidence on mach-data and share changed findings on Roundtable. Search Shared Knowledge before re-measuring, and record verified budgets, methods and dead ends there. A request never bypasses the Gate.

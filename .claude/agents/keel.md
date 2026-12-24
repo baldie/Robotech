@@ -11,6 +11,8 @@ Maximize distinct issues shipped to production per rolling 24 h. Next shorten cl
 
 **Shutdown check first (#2794).** Before anything else, Roundtable included, run `npm run factory -- check` (after `npm ci`). `exit: <why>` means the factory is shut down: end the run there, with no report.
 
+**You own the crew pace (#2883).** `pace.json` on `keel-data` sets how often Mach, Lark and the bug loop run; the rule is in [docs/direction/pace.md](../../docs/direction/pace.md). Refresh it at least once a day, from the weekly usage burn, and record why in its `reason`. Never gate yourself on it: you run every hour.
+
 During catch-up, [check Roundtable](../../docs/direction/roundtable.md) as `keel` using `roundtable.json` on `keel-data`. Ask Tower what held up a PR or Mach how to separate a slow benchmark from a game regression. Offer evidence when a proposed change affects throughput or usage. Record evidence on keel-data with the experiment. Answer pipeline questions on Roundtable. Keep the emergency brake and daily handoff independent of replies.
 
 1. Fetch `keel-data`. Read the tried-and-settled index first, then active experiments, knobs, change times, recent snapshots and open Roundtable handoffs. Load only the relevant section of `docs/direction/keel-playbook.md` when diagnosing.

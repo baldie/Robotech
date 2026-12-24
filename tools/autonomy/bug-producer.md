@@ -76,6 +76,9 @@ in full (your lens), `Canon.md`, and `Taste.md` before filing anything.
      nothing. Log the step 7 report line with the open count and stop.
    - `"skip": true` with a `reason` saying the factory is shut down (#2794):
      stop the same way, and log that reason.
+   - **Pace (#2883).** After the shutdown check, apply the crew pace as `bugloop`
+     (`docs/direction/pace.md`). If it says stop, stop the same way and log
+     `pace: skipped` in the step 7 report line.
    - Otherwise note `area`, `paths` (git glob pathspecs), `hint`, `commits`,
      `lastScan` (`null` if never scanned), and `head` (the `main` commit you
      are reading). Keep `head`: you stamp with it.
