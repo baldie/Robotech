@@ -21,6 +21,7 @@
  * city): the run reaches it through `rules.guardian.step`.
  */
 import type { Graze } from '../collision/graze';
+import type { NearColumns } from '../collision/near';
 import { localTop, type Box } from '../collision/proxy';
 import { reachOf } from '../collision/reach';
 import type { FlightState } from '../flight/model';
@@ -81,6 +82,8 @@ export interface GuardianWorld {
 	readonly grazeRadius: number;
 	/** What it stands on. */
 	readonly ground: readonly Box[];
+	/** `ground` on a grid (#2999, collision/near), for the few boxes round it. Absent: every box, each time. */
+	readonly near?: NearColumns;
 	/** The flight model's floor: takeoff hands over no slower. */
 	readonly minSpeed: number;
 	/**
@@ -307,7 +310,9 @@ export function stepGuardian(
 	}
 	// Below the sphere, the legs: anything taller than a step stops them.
 	const soleBefore = Math.min(craft.position.y - was.footHeight, position.y - t.footHeight);
-	footWalls(world.ground, position, soleBefore + t.stepUp, soleBefore + t.footHeight * 2);
+	walkClear(world, position, soleBefore + t.stepUp, soleBefore + t.footHeight * 2);
+	// What could be under, round or over it where it is now (#2999): the whole city without the grid.
+	const round = world.near?.(position.x, position.z, LEGS_LOOK) ?? world.ground;
 
 	// The ground under the soles, found from a step's height above where they
 	// were or are, whichever is higher: a fall of more than a step's height in
@@ -320,11 +325,11 @@ export function stepGuardian(
 			: floorAt(world.floor, position.x, position.z, craft.position.y);
 	const from = Math.max(sole, craft.position.y - was.footHeight, under);
 	const probe = { x: position.x, y: from + t.stepUp, z: position.z };
-	let top = probe.y - heightAbove(world.ground, probe);
+	let top = probe.y - heightAbove(round, probe);
 	// Buried legs (#865, ./headroom): a press low over a roof puts the soles
 	// under it, and a probe inside a box finds nothing of it. They stand on
 	// what they are in, while its top is under the pivot, never fall through.
-	const buried = buriedTop(world.ground, probe, position.y);
+	const buried = buriedTop(round, probe, position.y);
 	if (buried !== null && buried > top) top = buried;
 	let isGrounded = false;
 	let landed: number | null = null;
@@ -343,8 +348,8 @@ export function stepGuardian(
 	const cramped =
 		isGrounded &&
 		!mode.grounded &&
-		roofOver(world.ground, position.x, position.z, top + t.stepUp, top + height) !== null;
-	if (cramped || insideAny(world.ground, position)) {
+		roofOver(round, position.x, position.z, top + t.stepUp, top + height) !== null;
+	if (cramped || insideAny(round, position)) {
 		const floor = isGrounded ? top : position.y - t.footHeight;
 		const spot = openSpot(
 			world.ground,
@@ -541,18 +546,43 @@ export function upperThrust(
 /** How far (m) the legs reach out from the pivot, seen from above. */
 export const FOOT_RADIUS = 3.5;
 
-/** A box's half extents along the world axes (exact for axis-aligned boxes, generous for turned ones). */
+/** How far (m) from the pivot the legs' boxes are looked for on the grid (#2999): their reach, and room for the shoves below. */
+const LEGS_LOOK = 20;
+
+/**
+ * `footWalls` over the boxes near `p` (#2999), ending exactly where one over
+ * them all does: the boxes keep their order, and in the rare step whose shoves
+ * add up to more than the look left room for, it starts over on every box.
+ */
+function walkClear(
+	world: GuardianWorld,
+	p: { x: number; z: number },
+	above: number,
+	below: number
+): void {
+	if (world.near) {
+		const { x, z } = p;
+		const shoved = footWalls(world.near(x, z, LEGS_LOOK), p, above, below);
+		if (shoved <= LEGS_LOOK - FOOT_RADIUS) return;
+		p.x = x;
+		p.z = z;
+	}
+	footWalls(world.ground, p, above, below);
+}
+
 /**
  * Pushes `p` sideways out of every box that stands taller than `above` and
  * starts below `below` (the legs' span), by the legs' reach: out along the
  * shallower side, so it slides along a wall rather than sticking.
+ * Returns how far its shoves add up to, m.
  */
 function footWalls(
 	boxes: readonly Box[],
 	p: { x: number; z: number },
 	above: number,
 	below: number
-) {
+): number {
+	let shoved = 0;
 	for (const b of boxes) {
 		// Worked out once a box (#795, collision/reach): the same numbers.
 		const r = reachOf(b);
@@ -572,7 +602,9 @@ function footWalls(
 		if (Math.min(ox, oz) > 2 * FOOT_RADIUS) continue;
 		if (ox < oz) p.x += Math.sign(dx || 1) * ox;
 		else p.z += Math.sign(dz || 1) * oz;
+		shoved += Math.min(ox, oz);
 	}
+	return shoved;
 }
 
 export interface Gait {
