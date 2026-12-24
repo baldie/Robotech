@@ -33,6 +33,12 @@ merges every 5 minutes each open PR from this repo that is `clean` with `ci` and
 `visual` green, under the deploy cap. It skips drafts, so a stray draft never
 merges until marked ready.
 
+**What a run costs** (#2975, `github-calls.ts`). The app's 5,000 GitHub calls an
+hour are shared by the whole crew. The sweep, its refresh job and
+`npm run dispatch` end with one line, `GitHub calls: …`: how many calls, by kind
+of path (reads of a URL already read in brackets), and the last
+`x-ratelimit-used`. A new `fetch` in them goes through the counter's `send`.
+
 **Red main holds merges** (#1678). While the newest completed `ci` on main's
 head is `failure` (cancelled is not), the sweep merges only the fix: a
 `fix-main-*` branch, or a PR whose body closes an open red-ci bug, one a run;

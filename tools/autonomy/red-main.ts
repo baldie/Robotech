@@ -25,6 +25,7 @@
 // TypeScript); the merge-sweep types are imported as types only. The sweep
 // calls it; `npx tsx tools/autonomy/merge-sweep.ts --dry-run` runs only this pass and
 // writes nothing.
+import { plainFetch, type Send } from './github-calls.ts';
 import type { CheckRun, MainCommit, OpenPr, SweepDeps } from './merge-sweep.ts';
 
 const DAY_MS = 24 * 3_600_000;
@@ -406,13 +407,14 @@ export async function runRedCi(deps: RedDeps): Promise<RedAction[]> {
 export function redDeps(
 	base: Pick<SweepDeps, 'repo' | 'now' | 'log' | 'mainCommits' | 'checkRuns' | 'listOpenPrs'>,
 	token: string,
-	dryRun = false
+	dryRun = false,
+	send: Send = plainFetch
 ): RedDeps {
 	async function call(
 		path: string,
 		init: { method?: string; body?: unknown } = {}
 	): Promise<Response> {
-		return fetch(`https://api.github.com/repos/${base.repo}${path}`, {
+		return send(`https://api.github.com/repos/${base.repo}${path}`, {
 			method: init.method ?? 'GET',
 			headers: {
 				Accept: 'application/vnd.github+json',

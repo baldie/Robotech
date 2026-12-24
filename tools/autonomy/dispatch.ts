@@ -74,6 +74,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { APP, mintInstallationToken } from './app-token.ts';
+import { countCalls, plainFetch, type Send } from './github-calls.ts';
 import { patientFetch } from './rate-limit.ts';
 import {
 	checksGreen,
@@ -1233,8 +1234,13 @@ export function render(p: Plan): string {
 
 // --- GitHub, read-only --------------------------------------------------------
 
-export async function readGithub(repo: string, token: string, now: Date): Promise<Plan> {
-	const send = patientFetch();
+export async function readGithub(
+	repo: string,
+	token: string,
+	now: Date,
+	raw: Send = plainFetch
+): Promise<Plan> {
+	const send = patientFetch(raw);
 	async function get<T>(path: string): Promise<T> {
 		const res = await send(`https://api.github.com/repos/${repo}${path}`, {
 			headers: {
@@ -1300,7 +1306,7 @@ export async function readGithub(repo: string, token: string, now: Date): Promis
 	// A red main (#1678): with an open red-ci bug, read what each red PR fails.
 	const redOpen = redMainBugs(issues).length > 0;
 	async function failedTests(job: CheckRun): Promise<string[]> {
-		const res = await fetch(`https://api.github.com/repos/${repo}/actions/jobs/${job.id}/logs`, {
+		const res = await raw(`https://api.github.com/repos/${repo}/actions/jobs/${job.id}/logs`, {
 			headers: {
 				Authorization: `Bearer ${token}`,
 				'X-GitHub-Api-Version': '2022-11-28',
@@ -1498,13 +1504,16 @@ function readPlans(ideas: ClosedIdea[]) {
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
 	const json = process.argv.includes('--json');
+	const calls = countCalls();
 	try {
 		const { token } = await mintInstallationToken();
-		const p = await readGithub(APP.repo, token, new Date());
+		const p = await readGithub(APP.repo, token, new Date(), calls.send);
 		console.log(json ? JSON.stringify(p, null, 2) : render(p));
 	} catch (e) {
 		const error = (e as Error).message;
 		console.log(json ? JSON.stringify({ error }) : `dispatch failed: ${error}`);
 	}
+	// The calls it made (#2975); on stderr with --json, so stdout stays JSON.
+	(json ? console.error : console.log)(`\n${calls.line()}`);
 	process.exitCode = 0;
 }

@@ -89,6 +89,7 @@
 **Visual baselines**
 **Waiting on David**
 **What a PR re-checks**
+**What a run costs**
 **`in-progress` shows from the start until the work lands**
 **`npm run status`**
 **`system:<name>`**
