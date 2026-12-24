@@ -18,7 +18,7 @@ not inert; scope.ts finds those from the imports, outside the sound wiring
 (`src/main.ts`, `src/ui/*Audio.ts`). The sweeps run only the files whose import
 closure holds a changed file (all of them for the deps, the compiler or the
 Vitest config). A docs-only PR (`*.md` outside `src/`, `public/`, `assets/`,
-plus `docs/` and `Decisions/`; not `CREDITS.md`) runs format and lint only. A
+plus `docs/` and `Decisions/`; not `CREDITS.md`) runs format and lint only, and `lint` ends with the prose tests (#2803, list in `tools/ci/prose-tests.mjs`: the retired-board, `CLAUDE.md`, planning and reference-picture tests), so a retired board term or an over-cap `CLAUDE.md` fails the PR. A new test that reads docs joins that list. A
 push to `main`, or a change to `ci.yml` or `tools/ci/`, runs everything, every
 sweep included. A skipped tier skips its steps, never its job, so `ci` and
 `visual` always report; never give `ci.yml` a `paths:` filter. A test that bakes

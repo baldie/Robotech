@@ -17,7 +17,7 @@
 		"assets": "tsx tools/assets/run.ts",
 		"assets:verify": "tsx tools/assets/verify-committed.ts",
 		"assets:collision": "tsx tools/assets/prefab-collision.ts",
-		"lint": "prettier --check . && eslint . && node --no-warnings tools/decisions/unique.ts",
+		"lint": "prettier --check . && eslint . && node --no-warnings tools/decisions/unique.ts && node tools/ci/prose-tests.mjs",
 		"format": "prettier --write .",
 		"test": "node tools/vitest.mjs run --passWithNoTests",
 		"test:watch": "node tools/vitest.mjs",
