@@ -14,7 +14,7 @@ import { hasFloors, type Interior } from '../../core/city/interior';
 import { fitLobbies } from '../../core/city/stream';
 import type { FootWorld } from '../../core/onfoot/world';
 import { buildInteriorSteps } from './interior';
-import { createInteriorSteps, type InteriorMeshes } from './interiorView';
+import { createInteriorSteps, warmInteriorShaders, type InteriorMeshes } from './interiorView';
 import type { CeilingLights } from '../../core/city/ceilingLights';
 import type { CityLook } from './looks';
 
@@ -96,6 +96,8 @@ export function createInsideViews(
 		street?: boolean;
 	} = {}
 ): InsideViews {
+	// Their shaders compiled with the city, behind the biome card, not on the first building flown near (#2955).
+	const warm = warmInteriorShaders(scene, look, { street });
 	const slots = new Map<number, { full?: Slot; lobby?: Slot; room?: Slot }>();
 	const whole = new Set<number>();
 	let version = 0;
@@ -284,6 +286,7 @@ export function createInsideViews(
 			for (const s of slots.values()) for (const k of KINDS) drop(s[k]);
 			slots.clear();
 			whole.clear();
+			warm.dispose();
 			version++;
 		}
 	};
