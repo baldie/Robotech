@@ -23,7 +23,8 @@ function walk(run: Run) {
 	}
 	return { run, lost };
 }
-const carIn = (run: { readonly cars?: Run['cars'] | undefined }) => run.cars?.find((c) => c.id === id);
+const carIn = (run: { readonly cars?: Run['cars'] | undefined }) =>
+	run.cars?.find((c) => c.id === id);
 
 describe('the Veritech walks over a car the player left (#2879)', () => {
 	it.each(FORMS)('in %s it dents and slows the walk as the parked one does', (form) => {
