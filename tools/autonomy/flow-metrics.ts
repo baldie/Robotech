@@ -485,7 +485,13 @@ export async function gather(
 
 	// Verified releases: the release gate's `release` job promoted the sha,
 	// or found its deployment already production.
-	type Run = { id: number; head_sha: string; status: string; created_at: string };
+	type Run = {
+		id: number;
+		head_sha: string;
+		status: string;
+		conclusion: string | null;
+		created_at: string;
+	};
 	type Job = { id: number; name: string; conclusion: string | null; completed_at: string | null };
 	const created = encodeURIComponent(`${iso(scanStart)}..${iso(cutoff)}`);
 	const runs = new Map<number, Run>();
@@ -504,7 +510,9 @@ export async function gather(
 	const releases: Release[] = [];
 	const ordered = [...runs.values()].sort((a, b) => a.id - b.id);
 	await mapLimit(ordered, READERS, async (run) => {
-		if (run.status !== 'completed') return;
+		// A skipped run is one whose every job was skipped, `release` included:
+		// most runs, since the gate starts on every commit status (#2856).
+		if (run.status !== 'completed' || run.conclusion === 'skipped') return;
 		const jobs = await get<{ jobs: Job[] }>(`/actions/runs/${run.id}/jobs`);
 		const job = jobs?.jobs.find((j) => j.name === 'release');
 		if (!job || !job.completed_at) return;
@@ -550,10 +558,20 @@ export async function gather(
 	// Issue facts: creation, first claim, first close.
 	type Ev = { event: string; label?: { name: string }; created_at: string };
 	const numbers = [...new Set(merged.flatMap((p) => p.issues))].sort((a, b) => a - b);
-	const issues = await mapLimit(numbers, READERS, async (n): Promise<IssueFacts> => {
-		const issue = await get<{ created_at: string; labels: ({ name: string } | string)[] }>(
-			`/issues/${n}`
+	// A ticket its PR closed was updated in the scan, so the list has nearly all
+	// of them in a few reads; one it lacks is read alone (#2856).
+	type RawIssue = { number: number; created_at: string; labels: ({ name: string } | string)[] };
+	const listed = new Map<number, RawIssue>();
+	if (numbers.length > 0) {
+		const rows = await pages<RawIssue>(
+			`/issues?state=all&sort=updated&direction=desc&since=${iso(scanStart)}`,
+			() => false,
+			20
 		);
+		for (const r of rows) listed.set(r.number, r);
+	}
+	const issues = await mapLimit(numbers, READERS, async (n): Promise<IssueFacts> => {
+		const issue = listed.get(n) ?? (await get<RawIssue>(`/issues/${n}`));
 		const evs = issue ? await pages<Ev>(`/issues/${n}/events`, () => false, 5) : [];
 		const firstOf = (pred: (e: Ev) => boolean): number | null => {
 			const hits = evs.filter(pred).map((e) => Date.parse(e.created_at));

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	closingIssues,
 	containsKey,
+	gather,
 	inWindow,
 	mapLimit,
 	parseCutoff,
@@ -413,5 +414,70 @@ describe('mapLimit', () => {
 
 	it('handles no items', async () => {
 		expect(await mapLimit([], 8, async (n) => n)).toEqual([]);
+	});
+});
+
+describe('gather', () => {
+	const at = (h: number): string => new Date(CUT - h * H).toISOString();
+	/** GitHub with one merged PR closing #7 and #8, and three release-gate runs. */
+	const github = (listed: number[]) => {
+		const asked: string[] = [];
+		const http: Http = async (path) => {
+			asked.push(path);
+			const answer = (): unknown => {
+				if (path.startsWith('/pulls?state=closed'))
+					return [
+						{
+							number: 9,
+							head: { ref: 'issue-7' },
+							body: 'Closes #7, closes #8',
+							merged_at: at(3),
+							updated_at: at(3),
+							merge_commit_sha: 'a'
+						}
+					];
+				if (path.startsWith('/actions/workflows/release.yml/runs')) {
+					const run = { head_sha: 'a', status: 'completed', created_at: at(2) };
+					return {
+						workflow_runs: [
+							{ ...run, id: 1, conclusion: 'skipped' },
+							{ ...run, id: 2, conclusion: 'failure' },
+							{ ...run, id: 3, conclusion: 'skipped' }
+						]
+					};
+				}
+				if (path === '/actions/runs/2/jobs')
+					return {
+						jobs: [{ id: 5, name: 'release', conclusion: 'failure', completed_at: at(1) }]
+					};
+				if (/^\/actions\/runs\/\d+\/jobs$/.test(path))
+					return { jobs: [{ id: 6, name: 'release', conclusion: 'skipped', completed_at: at(1) }] };
+				if (path.startsWith('/issues?state=all'))
+					return listed.map((number) => ({ number, created_at: at(number), labels: [] }));
+				const one = /^\/issues\/(\d+)$/.exec(path);
+				if (one) return { number: Number(one[1]), created_at: at(Number(one[1])), labels: [] };
+				return [];
+			};
+			return { status: 200, headers: new Headers(), text: JSON.stringify(answer()) };
+		};
+		return { http, asked };
+	};
+
+	it('reads no jobs of a release run GitHub skipped (#2856)', async () => {
+		const { http, asked } = github([7, 8]);
+		const inputs = await gather(http, CUT, () => CUT);
+		expect(asked.filter((p) => p.startsWith('/actions/runs/'))).toEqual(['/actions/runs/2/jobs']);
+		expect(inputs.releases).toEqual([{ sha: 'a', at: CUT - H, ok: false }]);
+	});
+
+	it('takes ticket facts from the issue list, and reads one the list lacks (#2856)', async () => {
+		const { http, asked } = github([7]);
+		const inputs = await gather(http, CUT, () => CUT);
+		expect(asked.filter((p) => /^\/issues\/\d+$/.test(p))).toEqual(['/issues/8']);
+		expect(inputs.issues.map((i) => [i.number, i.createdAt])).toEqual([
+			[7, CUT - 7 * H],
+			[8, CUT - 8 * H]
+		]);
+		expect(inputs.gaps).toEqual([]);
 	});
 });
