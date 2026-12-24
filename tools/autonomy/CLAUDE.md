@@ -38,6 +38,8 @@ hour are shared by the whole crew. The sweep, its refresh job and
 `npm run dispatch` end with one line, `GitHub calls: …`: how many calls, by kind
 of path (reads of a URL already read in brackets), and the last
 `x-ratelimit-used`. A new `fetch` in them goes through the counter's `send`.
+The red-ci pass reads each commit's check runs once for `ci` and `visual` both;
+that memo lives in `runRedCi`, never in `githubDeps`, whose reads decide merges.
 
 **Red main holds merges** (#1678). While the newest completed `ci` on main's
 head is `failure` (cancelled is not), the sweep merges only the fix: a
