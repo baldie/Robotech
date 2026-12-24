@@ -1,5 +1,6 @@
 import type { RunRules } from '../run';
 import { floorIndex } from '../collision/floor';
+import { floorNear, nearBoxes } from '../collision/near';
 import type { Box } from '../collision/proxy';
 import { spaceHull } from '../deckGear';
 import { pickGear } from '../gear/gear';
@@ -367,6 +368,9 @@ export function missionRules(
 	};
 }
 
+/** How far down (m) the gear looks for the SDF-1's hull: past the height it retracts at (gear/gear, 60 m), with room. */
+const GEAR_LOOKS = 150;
+
 /**
  * The landing gear's rules (#229): what it measures height over. In space,
  * the SDF-1's hull as the run collides with it; in the city (`cityBoxes`),
@@ -386,7 +390,15 @@ export function gearRules(
 			index: floorIndex(cityBoxes)
 		};
 	}
-	return { tuning, ground: spaceHull() };
+	const ground = spaceHull();
+	return {
+		tuning,
+		ground,
+		index: {
+			sealed: floorNear(nearBoxes(ground.sealed), GEAR_LOOKS),
+			open: floorNear(nearBoxes(ground.open), GEAR_LOOKS)
+		}
+	};
 }
 
 /**

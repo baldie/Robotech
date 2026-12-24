@@ -320,3 +320,6 @@ export const PROPS_2840: Record<keyof typeof PROPS_1045, Record<'posts', string>
 	'macrossCity(7)': { posts: 'f39fd949:704200' },
 	'macrossCity(31)': { posts: '228a5313:687978' }
 };
+
+/** The SDF-1's hull as its drawn plates (#2878), over GOLDEN's one box a part. */
+export const AFTER_2878 = { sealed: '9a43bbb8:7223439', open: '82d30522:7241173' } as const;

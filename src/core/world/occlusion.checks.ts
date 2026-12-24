@@ -1,9 +1,10 @@
-import { box, type Box } from '../collision/proxy';
+import { boxFaces, type Face } from '../collision/cuts';
+import { box, pushOut, type Box } from '../collision/proxy';
 import { DEATH, fireOnMachine, pilotKiller } from '../death/death';
 import { aimAt } from '../gun/gun';
 import { sees } from '../guide/alert';
 import { landing, through, type RoamShot, type RoamWorld } from '../guide/roam';
-import { rotateVector, type Vec3 } from '../math';
+import { add, cross, dot, length, rotateVector, scale, sub, type Vec3 } from '../math';
 import { backblast, blastHits, blastKillsPilot, DUMBFIRE } from '../missile/dumbfire';
 import { createMissiles, stepMissiles, type MissileWorld } from '../missile/missile';
 import { missileTarget, type Run } from '../run';
@@ -12,6 +13,7 @@ import { OPEN_BOUNDS } from './bounds';
 import { LAYER } from './layers';
 import {
 	bodyTarget,
+	boxesNear,
 	exposure,
 	occluders,
 	ray,
@@ -148,12 +150,54 @@ export function layerName(layers: number): string {
 }
 
 /**
+ * The line a box is crossed along: through its middle by its own x. A cut box
+ * (#2878, a plate of the SDF-1) need not hold the middle of its bounds, so it
+ * is crossed through the middle of its largest face, square to it. `thin` is
+ * half its thickness on the line, `room` how far its edge stands off the line.
+ */
+function across(b: Box): { middle: Vec3; way: Vec3; thin: number; room: number } {
+	if (!b.cuts)
+		return {
+			middle: b.center,
+			way: rotateVector(b.orientation, { x: 1, y: 0, z: 0 }),
+			thin: b.half.x,
+			room: Math.min(b.half.y, b.half.z)
+		};
+	const faces = boxFaces(b);
+	const size = ({ ring }: Face) => {
+		let sum = { x: 0, y: 0, z: 0 };
+		for (let i = 1; i + 1 < ring.length; i++)
+			sum = add(sum, cross(sub(ring[i]!, ring[0]!), sub(ring[i + 1]!, ring[0]!)));
+		return length(sum);
+	};
+	const face = faces.reduce((a, f) => (size(f) > size(a) ? f : a));
+	const n = face.normal;
+	const on = scale(
+		face.ring.reduce((a, p) => add(a, p), { x: 0, y: 0, z: 0 }),
+		1 / face.ring.length
+	);
+	const deep = Math.max(...faces.flatMap((f) => f.ring.map((p) => dot(n, sub(on, p)))));
+	const local = add(on, scale(n, -deep / 2));
+	return {
+		middle: add(b.center, rotateVector(b.orientation, local)),
+		way: rotateVector(b.orientation, n),
+		thin: deep / 2,
+		room: Math.min(
+			...faces
+				.filter((f) => Math.abs(dot(f.normal, n)) < 0.99)
+				.map((f) => f.offset - dot(f.normal, local))
+		)
+	};
+}
+
+/**
  * Every box of `world` in `picked` that a use stops on, crossed through its
- * middle along its own x: the line uses must stop by its far face, and a blast
+ * middle (`across`): the line uses must stop by its far face, and a blast
  * on one side must not reach a point on the other. Returns what failed, as
  * "use: box k (layers)", so a sweep can list them. Slanted boxes are left out
  * (their middle can be in the air over the slant), and boxes under a metre
- * thick across, which a blast's sample points could pass beside.
+ * thick across, which a blast's sample points could pass beside. A blast is not
+ * set off inside another plate.
  */
 export function crossings(world: World, picked: readonly number[]): string[] {
 	const o = occluders(world);
@@ -163,28 +207,24 @@ export function crossings(world: World, picked: readonly number[]): string[] {
 		const e = world.boxes[k]!;
 		const b = e.box;
 		if (b.slope) continue;
-		const ax = rotateVector(b.orientation, { x: 1, y: 0, z: 0 });
-		const out = b.half.x + 3;
-		const near = { x: b.center.x - ax.x * out, y: b.center.y, z: b.center.z - ax.z * out };
-		const far = { x: b.center.x + ax.x * out, y: b.center.y, z: b.center.z + ax.z * out };
+		const { middle, way, thin, room } = across(b);
+		const out = thin + 3;
+		const near = add(middle, scale(way, -out));
+		const far = add(middle, scale(way, out));
 		for (const use of lines) {
 			if (!stops(o.masks[use], e.layers)) continue;
 			const hit = ray(o, near, far, use);
-			if (!hit || hit.distance > out + b.half.x + 1e-6)
+			if (!hit || hit.distance > out + thin + 1e-6)
 				fails.push(`${use}: box ${k} (${layerName(e.layers)})`);
 		}
-		if (stops(o.masks.blast, e.layers) && b.half.y >= 1 && b.half.z >= 1) {
-			const blast = {
-				x: b.center.x - ax.x * (b.half.x + 0.6),
-				y: b.center.y,
-				z: b.center.z - ax.z * (b.half.x + 0.6)
-			};
-			const target = {
-				x: b.center.x + ax.x * (b.half.x + 0.6),
-				y: b.center.y,
-				z: b.center.z + ax.z * (b.half.x + 0.6)
-			};
-			if (exposure(o, blast, { center: target, reach: 0.2 }) > 0)
+		if (stops(o.masks.blast, e.layers) && room >= 1) {
+			const blast = add(middle, scale(way, -(thin + 0.6)));
+			const target = add(middle, scale(way, thin + 0.6));
+			// Nothing bursts inside a solid: a plate close behind another leaves no room for this one.
+			const within = boxesNear(o, blast.x, blast.z, 1, o.masks.blast.stop).some(
+				(other) => other !== e && other.box.cuts && pushOut([other.box], blast, 1e-3)
+			);
+			if (!within && exposure(o, blast, { center: target, reach: 0.2 }) > 0)
 				fails.push(`blast: box ${k} (${layerName(e.layers)})`);
 		}
 	}

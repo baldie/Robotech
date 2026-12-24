@@ -6,7 +6,7 @@ import { footGround } from '../city/ground';
 import { dressCity, parkedCars } from '../city/dressing';
 import { evacuate } from '../city/evacuation';
 import { glazingOf } from '../city/windowSight';
-import { sdf1bOpenProxies, sdf1bProxies } from '../collision/sdf1b';
+import { hullProxies } from '../collision/sdf1b';
 import { roamWorld } from '../guide/roam';
 import { mindWorld } from '../mind/world';
 import { BIOMES, worldOf } from './biomes';
@@ -42,6 +42,7 @@ import {
 	AFTER_2274,
 	AFTER_2545,
 	AFTER_2840,
+	AFTER_2878,
 	PROPS_2840,
 	RIVER_CARS_1044
 } from './golden';
@@ -266,15 +267,16 @@ describe('the space world', () => {
 		const sealed = view(spaceWorld(), LAYER.HULL);
 		const open = view(spaceWorld(), LAYER.HULL_OPEN);
 		// The ship first, then the hardware standing on the Prometheus's deck (#2457), the same in both.
-		const ship = sdf1bProxies.length;
+		const hull = hullProxies();
+		const ship = hull.sealed.length;
 		const gear = deckGear().filter(deckGearSolid).map(deckGearBox);
 		expect(sealed.slice(ship)).toEqual(gear);
-		expect(open.slice(sdf1bOpenProxies.length)).toEqual(gear);
+		expect(open.slice(hull.open.length)).toEqual(gear);
 		expect(sealed).toEqual(spaceHull().sealed);
-		sdf1bProxies.forEach((b, i) => expect(sealed[i]).toBe(b));
-		sdf1bOpenProxies.forEach((b, i) => expect(open[i]).toBe(b));
-		expect(f(sealed.slice(0, ship))).toBe(GOLDEN.space.sealed);
-		expect(f(open.slice(0, sdf1bOpenProxies.length))).toBe(GOLDEN.space.open);
+		hull.sealed.forEach((b, i) => expect(sealed[i]).toBe(b));
+		hull.open.forEach((b, i) => expect(open[i]).toBe(b));
+		expect(f(sealed.slice(0, ship))).toBe(AFTER_2878.sealed);
+		expect(f(open.slice(0, hull.open.length))).toBe(AFTER_2878.open);
 	});
 });
 

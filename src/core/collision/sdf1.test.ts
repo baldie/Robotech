@@ -85,8 +85,14 @@ describe('the SDF-1 at its breach (#589)', () => {
 		}
 		// Just outside the window the hull is still solid.
 		// (Below it: the new ship's window stands just under its carrier's deck.)
-		expect(pushOut(open, frame(-shipLength(4), -h - shipLength(15)), r)).not.toBeNull();
-		expect(pushOut(open, frame(-shipLength(4), 0, w + shipLength(15)), r)).not.toBeNull();
+		for (const [v, u] of [
+			[-h - shipLength(15), 0],
+			[0, w + shipLength(15)],
+			[0, -w - shipLength(15)]
+		] as const) {
+			const into = sweep(open, frame(shipLength(30), v, u), frame(-shipLength(20), v, u), r);
+			expect(into.normal).not.toBeNull();
+		}
 	});
 
 	it('leave the whole way in clear, from the mouth in front of the ship to the portal', () => {

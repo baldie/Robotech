@@ -2,30 +2,51 @@ import { describe, expect, it } from 'vitest';
 import { gearRules } from '../city/pick';
 import { SDF1_SCALE } from '../sdf1';
 import { PROMETHEUS_DECK } from '../intro/launch';
-import { cutSpan, hullProxies, sdf1bOpenProxies, sdf1bProxies, SDF1B_SPANS } from './sdf1b';
+import { floorBelow } from './floor';
+import { nearBoxes } from './near';
+import { cutSpan, hullProxies } from './sdf1b';
 
 describe('which SDF-1 the run collides with (#282)', () => {
-	it('is the new one', () => {
-		expect(hullProxies()).toEqual({ sealed: sdf1bProxies, open: sdf1bOpenProxies });
+	it('is one hull, built once, sealed and open the same but round the breach', () => {
+		const { sealed, open } = hullProxies();
+		expect(hullProxies().sealed).toBe(sealed);
+		const kept = new Set(open);
+		const cut = sealed.filter((b) => !kept.has(b));
+		expect(cut.length).toBeGreaterThan(1);
+		expect(cut.length).toBeLessThan(sealed.length / 50);
 	});
 
 	it('lands the landing gear on the hull shown', () => {
 		const open = gearRules('', null)!.ground.open;
-		sdf1bOpenProxies.forEach((b, i) => expect(open[i]).toBe(b));
+		hullProxies().open.forEach((b, i) => expect(open[i]).toBe(b));
 	});
 
-	it('has the new ship’s boxes scaled as today’s, nothing ahead of the bow and none over the runway', () => {
-		expect(sdf1bProxies).toHaveLength(SDF1B_SPANS.length);
-		const bow = Math.max(...sdf1bProxies.map((b) => b.center.x + b.half.x));
-		expect(bow).toBeCloseTo(PROMETHEUS_DECK.bowX, 0);
+	it('has nothing ahead of the bow and none over the runway', () => {
+		const bow = Math.max(...hullProxies().sealed.map((b) => b.center.x + b.half.x));
+		// A plate is a metre thick, half of it either side of the drawn face.
+		expect(Math.abs(bow - PROMETHEUS_DECK.bowX)).toBeLessThan(0.55);
 		// The deck's own box tops out at the deck: the craft rides on it as on today's.
-		const over = sdf1bProxies.filter(
+		const over = hullProxies().sealed.filter(
 			(b) =>
 				b.center.x + b.half.x > PROMETHEUS_DECK.bowX - 70 * SDF1_SCALE &&
 				Math.abs(b.center.z - PROMETHEUS_DECK.z) < b.half.z &&
 				b.center.y + b.half.y > PROMETHEUS_DECK.top + SDF1_SCALE
 		);
 		expect(over).toEqual([]);
+	});
+});
+
+describe('the hull’s plates (#2878)', () => {
+	it('have no seam to fall through: a floor everywhere along the deck the launch runs on', () => {
+		const { sealed } = hullProxies();
+		const D = PROMETHEUS_DECK;
+		const near = nearBoxes(sealed);
+		for (let x = D.islandX + 30; x < D.deckEndX - 5; x += 2.5)
+			for (const z of [D.z - 12, D.z, D.z + 12.5]) {
+				const p = { x, y: D.top + 20, z };
+				const floor = floorBelow(near(p, { ...p, y: D.top - 5 }, 0, 0), p.x, p.y, p.z);
+				expect(Math.abs(floor - D.top)).toBeLessThan(1);
+			}
 	});
 });
 

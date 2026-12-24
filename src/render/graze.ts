@@ -2,10 +2,12 @@ import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Color3, Quaternion } from '@babylonjs/core/Maths/math';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
-import type { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import type { ChaseView } from '../core/camera/chase';
 import { shakeFor, type Contact, type GrazeTuning } from '../core/collision/graze';
+import { boxFaces } from '../core/collision/cuts';
 import type { Box } from '../core/collision/proxy';
 import { calmed, createShake, kick, settle, shakeView } from '../core/collision/shake';
 import { WORLD_GROUP } from './groups';
@@ -157,11 +159,14 @@ export function createGrazeFeedback(
 				wire.disableLighting = true;
 				wire.emissiveColor = new Color3(0.2, 1, 0.45);
 				outlines = proxies.map((proxy, i) => {
-					const mesh = CreateBox(
-						'Collision proxy ' + i,
-						{ width: proxy.half.x * 2, height: proxy.half.y * 2, depth: proxy.half.z * 2 },
-						scene
-					);
+					const name = 'Collision proxy ' + i;
+					const mesh = proxy.cuts
+						? cutMesh(name, proxy, scene)
+						: CreateBox(
+								name,
+								{ width: proxy.half.x * 2, height: proxy.half.y * 2, depth: proxy.half.z * 2 },
+								scene
+							);
 					const { center: c, orientation: q } = proxy;
 					mesh.position.set(c.x, c.y, c.z);
 					mesh.rotationQuaternion = new Quaternion(q.x, q.y, q.z, q.w);
@@ -178,6 +183,23 @@ export function createGrazeFeedback(
 			hide();
 		}
 	};
+}
+
+/** A cut box's own faces (#2878, the SDF-1's hull), for the debug wireframe. */
+function cutMesh(name: string, proxy: Box, scene: Scene): Mesh {
+	const positions: number[] = [];
+	const indices: number[] = [];
+	for (const { ring } of boxFaces(proxy)) {
+		const first = positions.length / 3;
+		for (const p of ring) positions.push(p.x, p.y, p.z);
+		for (let i = 1; i + 1 < ring.length; i++) indices.push(first, first + i, first + i + 1);
+	}
+	const data = new VertexData();
+	data.positions = positions;
+	data.indices = indices;
+	const mesh = new Mesh(name, scene);
+	data.applyToMesh(mesh);
+	return mesh;
 }
 
 /**

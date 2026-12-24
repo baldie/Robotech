@@ -134,6 +134,9 @@ material (`pose` in `tools/assets/sealed.ts`, `tools/assets/sealedPose.ts`).
 A re-bake also writes the pose's collision boxes into `sealed.json`; copy them
 into `src/core/collision/sdf1b.ts` (`tools/assets/sdf1b-pose.test.ts` fails
 until they match).
+Then run `npx tsx tools/assets/hullFit.ts`, which makes the hull craft collide with
+(`src/core/collision/sdf1bHull.ts`) from the baked model; `tools/assets/hullFit.test.ts`
+measures the two against each other (#2878).
 
 To re-bake: copy David's purchase (`assets/source/sdf1_b/` in his main
 checkout: `SDF-1 fbx/`, `SDF-1 obj/`, `maps/`) into

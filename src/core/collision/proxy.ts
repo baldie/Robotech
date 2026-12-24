@@ -1,4 +1,5 @@
 import { rotateVector, type Quat, type Vec3 } from '../math';
+import { nearestOnCut, type Cut } from './cuts';
 
 /** Overlaps shallower than this (metres) are rounding, not contact. */
 const SURFACE_EPSILON = 1e-6;
@@ -27,6 +28,12 @@ export interface Box {
 	 * Absent, the box has square corners.
 	 */
 	chamfer?: number;
+	/**
+	 * More planes cutting the box, box-local (#2878, the SDF-1's hull): the box
+	 * is only what lies inside them all, any convex solid. Never changed once
+	 * made (collision/cuts keeps its faces), and never with a slope or chamfer.
+	 */
+	readonly cuts?: readonly Cut[];
 }
 
 /**
@@ -190,6 +197,37 @@ function tidy(v: Vec3): Vec3 {
 	return { x: v.x + 0, y: v.y + 0, z: v.z + 0 };
 }
 
+/** `resolve` for a box with cuts (#2878): `local` is `p` in its frame. */
+function resolveCut(b: Box, p: Vec3, local: Vec3, radius: number): Vec3 {
+	// Clear of the box round it is clear of it: nearly every plate of a hull is.
+	if (
+		Math.abs(local.x) >= b.half.x + radius ||
+		Math.abs(local.y) >= b.half.y + radius ||
+		Math.abs(local.z) >= b.half.z + radius
+	)
+		return p;
+	const { point, face, depth } = nearestOnCut(b, local);
+	let target: Vec3;
+	if (point) {
+		const away = { x: local.x - point.x, y: local.y - point.y, z: local.z - point.z };
+		const distance = Math.hypot(away.x, away.y, away.z);
+		if (distance >= radius - SURFACE_EPSILON) return p;
+		const scale = radius / distance;
+		target = {
+			x: point.x + away.x * scale,
+			y: point.y + away.y * scale,
+			z: point.z + away.z * scale
+		};
+	} else if (face) {
+		// Inside: out through the nearest face.
+		const n = face.normal;
+		const out = depth + radius;
+		target = { x: local.x + n.x * out, y: local.y + n.y * out, z: local.z + n.z * out };
+	} else return p;
+	const world = rotateVector(b.orientation, target);
+	return { x: b.center.x + world.x, y: b.center.y + world.y, z: b.center.z + world.z };
+}
+
 /** Moves `p` out of one box to `radius` from its surface; returns p if clear. */
 function resolve(b: Box, p: Vec3, radius: number): Vec3 {
 	const local = rotateVector(conjugate(b.orientation), {
@@ -197,6 +235,7 @@ function resolve(b: Box, p: Vec3, radius: number): Vec3 {
 		y: p.y - b.center.y,
 		z: p.z - b.center.z
 	});
+	if (b.cuts) return resolveCut(b, p, local, radius);
 	let closest = {
 		x: Math.max(-b.half.x, Math.min(b.half.x, local.x)),
 		y: Math.max(-b.half.y, Math.min(b.half.y, local.y)),
@@ -550,6 +589,12 @@ export function rayBox(b: Box, origin: Vec3, direction: Vec3, maxDistance: numbe
 			if (near > far) return null;
 		}
 	}
+	for (const plane of b.cuts ?? []) {
+		const [lo, hi] = underSlope(plane, o, d);
+		near = Math.max(near, lo);
+		far = Math.min(far, hi);
+		if (near > far) return null;
+	}
 	return near <= maxDistance ? near : null;
 }
 
@@ -617,6 +662,15 @@ export function rayBoxExit(
 			}
 			if (near > far + SURFACE_EPSILON) return null;
 		}
+	}
+	for (const plane of b.cuts ?? []) {
+		const [lo, hi] = underSlope(plane, o, d);
+		if (lo > near) near = lo;
+		if (hi < far) {
+			far = hi;
+			exitNormal = plane.normal;
+		}
+		if (near > far + SURFACE_EPSILON) return null;
 	}
 	if (!exitNormal || !Number.isFinite(far) || far < 0) return null;
 	return { distance: far, normal: rotateVector(b.orientation, exitNormal) };
