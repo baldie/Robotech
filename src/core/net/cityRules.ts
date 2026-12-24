@@ -49,7 +49,14 @@ import { pickSpare } from '../spare/spare';
 import { LIFT } from '../spacy/lift';
 import { pickRaids, pickTouchdown } from '../waves/raid';
 import { pickRaidFlight } from '../waves/flight';
-import { gearRules, missionRules, wantsDoors, wantsInterior, wantsSong } from '../city/pick';
+import {
+	gearRules,
+	missionRules,
+	pickBiome,
+	wantsDoors,
+	wantsInterior,
+	wantsSong
+} from '../city/pick';
 import { citySim, type CitySim } from '../city/simCity';
 import { cityStreet, type StreetSim } from '../city/street';
 import { cityRuins, type RuinSim } from '../city/ruinSim';
@@ -167,7 +174,7 @@ export function buildCityRules(
 	const spare = death ? pickSpare(search) : null;
 	const spareSeed = spare ? seeds(0) : 0;
 	const draw = (n: number) => seeds(spare ? n + 1 : n);
-	return {
+	const rules: RunRules = {
 		...base,
 		fly: still ? (state) => state : base.fly,
 		hull: { sealed: sim.collider.graze, open: sim.collider.graze },
@@ -213,7 +220,7 @@ export function buildCityRules(
 		// Raids (#834, `?raids=off`): a fresh seed every raid; touchdown (#1033), `?landing=off` hovers;
 		// their smooth flight in (#1471, standard; `?raidflight=rigid` the straight legs, `sim`).
 		raid:
-			breach && pickRaids(search)
+			breach && sim.hall && pickRaids(search)
 				? {
 						hall: sim.hall,
 						seed: draw,
@@ -293,7 +300,36 @@ export function buildCityRules(
 				}
 			: null
 	};
+	return pickBiome(search) === 'earth' ? { ...rules, ...EARTH } : rules;
 }
+
+/**
+ * What the Earth town's rules leave behind on the ship (#2889): the run has no
+ * Veritech, so nothing that arms, mends, parks or replaces one, and no foes, waves,
+ * store, dolls, song or beacon. The rest, on foot in the streets and rooms, is the city's.
+ */
+const EARTH = {
+	noMachine: true,
+	gear: null,
+	missiles: false,
+	lead: null,
+	roam: null,
+	raid: null,
+	waves: null,
+	economy: null,
+	consoles: null,
+	dolls: null,
+	meters: null,
+	supplies: null,
+	cassette: null,
+	repair: null,
+	beacon: null,
+	reach: null,
+	pickups: null,
+	spacy: null,
+	boostWake: null,
+	spare: null
+} satisfies Partial<RunRules>;
 
 type CityReach = NonNullable<RunRules['reach']> | null;
 

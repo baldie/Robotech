@@ -11,7 +11,9 @@ import type { World } from './world';
  */
 const BUILDERS: { readonly [B in Biome]: (layout: CityLayout) => World } = {
 	space: () => spaceWorld(),
-	city: (layout) => cityWorld(layout)
+	city: (layout) => cityWorld(layout),
+	// The Earth town (#2889): the city's own builder, on the town's layout, whose place has no ship round it.
+	earth: (layout) => cityWorld(layout)
 };
 
 /** Every biome, in a fixed order. */

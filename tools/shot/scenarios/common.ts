@@ -13,6 +13,9 @@ export const DRAGON_CITY = 'biome=city&cityseed=6&intro=0';
 /** A city with every walk-in pre-built building in it (#1381): the shops row, the flats and city hall among them. */
 export const WALKIN_CITY = 'biome=city&cityseed=10&intro=0';
 
+/** The Earth town every one of its scenarios is of (#2889). */
+export const EARTH = 'biome=earth&cityseed=5&intro=0';
+
 export interface Scenario {
 	/** What it shows, for `--list` and the report. */
 	about: string;

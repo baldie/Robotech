@@ -18,10 +18,15 @@ import { defaultMissionTuning, pickMissionStart } from '../mission/sequencer';
  * own small module: main.ts reads it on every boot, and the city itself
  * (layout, collision, rendering) loads only when it is reached.
  */
-export type Biome = 'space' | 'city';
+export type Biome = 'space' | 'city' | 'earth';
+
+/** Whether a biome has streets, gravity and a pilot on foot: every one but space. */
+export const onGround = (biome: Biome): boolean => biome !== 'space';
 
 export function pickBiome(search: string): Biome {
 	const value = new URLSearchParams(search).get('biome')?.trim().toLowerCase();
+	// The Earth town (#2889), from the menu's Start in: its own word wins, so `?interior=` looks into its houses.
+	if (value === 'earth') return 'earth';
 	return value === 'city' || wantsInterior(search) || wantsChase(search) || wantsKitViewer(search)
 		? 'city'
 		: 'space';
@@ -350,7 +355,7 @@ export function missionRules(
 	biome: Biome,
 	search: string
 ): Pick<RunRules, 'mission' | 'autopilot' | 'missionStart' | 'gravity' | 'arrives'> {
-	if (biome === 'city') {
+	if (onGround(biome)) {
 		return {
 			mission: { ...defaultMissionTuning, freeFlightSeconds: Infinity },
 			autopilot: null,

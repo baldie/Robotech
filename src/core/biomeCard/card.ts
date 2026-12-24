@@ -167,6 +167,8 @@ export interface CardName {
 }
 
 export function biomeName(biome: Biome): CardName {
+	// Its name is still David's to say (#2734): just this for now, no second line.
+	if (biome === 'earth') return { name: 'Earth', line: '' };
 	return biome === 'city'
 		? { name: 'City Section 2', line: 'Inside the SDF-1' }
 		: { name: 'Prometheus Deck', line: 'Low Earth orbit' };

@@ -39,6 +39,7 @@ import { pickBridgeDoors } from '../../core/city/bridgeDoor';
 import { pickEndDoors } from '../../core/city/endDoors';
 import type { Box } from '../../core/collision/proxy';
 import { type CityLayout } from '../../core/city/layout';
+import { localeOf } from '../../core/world/locale';
 import {
 	pickTreeFire,
 	pickCitySeed,
@@ -418,6 +419,8 @@ export function loadCityBiome(
 	// and the views of it, from the query and the seed, as a server builds it from the same data.
 	const sim = citySim(search, seed, { lowPower, graze });
 	const layout = sim.layout;
+	// The SDF-1's own (its hold, its shop boards, its dolls) is drawn only aboard it (#2889).
+	const { shell: aboard } = localeOf(layout);
 	// The shell leaves out what David's prop kits draw (#318), and the kits load after it.
 	// Building facades (#419, kept by David on #432): framed panes, tinted glass, cornices.
 	// `?glassfix=off` (#933): the city's own glass ends (#1980), on every material made with its look.
@@ -426,12 +429,14 @@ export function loadCityBiome(
 	// City outlines (#2249, sheen.ts): standard since #2414. Glints (#2415) are standard too.
 	// Rough and smooth patches on its asphalt and concrete (#2444, roughness.ts): standard since #2625.
 	const rough = pickCityRough(search, lowPower);
-	const air = pickShafts(search);
+	const air = aboard && pickShafts(search);
 	const look: CityLook = {
 		...playerLook(scene, search),
 		...(layout.openEnds ? { openEnds: true as const } : {}),
 		...(air ? { atmosphere: SHAFT_AIR } : {}),
 		inkDepth: true,
+		// The glints are the hold's ceiling lights in the glass: no ceiling, none.
+		...(aboard ? {} : { glints: false as const }),
 		...(rough ? { rough } : {})
 	};
 	// Under a roof, out of the sun (#1085): every material made from here on takes the city's covered spaces.
@@ -466,10 +471,10 @@ export function loadCityBiome(
 	// Building destruction (#454): standard since #619; `?buildings=off` is the kill switch.
 	const ruinsOn = pickRuins(search);
 	// The hold dressed as a ship's inside (#670): standard, `?holddress=off` the kill switch.
-	const holdDressOn = pickHoldDress(search);
+	const holdDressOn = aboard && pickHoldDress(search);
 	const dress = holdDressOn ? holdDress(layout, { endDoors: pickEndDoors(search) }) : null;
 	// Closed doors where the roads meet the hold's walls (#863): standard, `?enddoors=off` the kill switch.
-	const endDoorsOn = pickEndDoors(search);
+	const endDoorsOn = aboard && pickEndDoors(search);
 	// The rooftop plant (#1215, the city upgrade's slice N6): standard (David's verdict on #1252).
 	// Its pieces stand in for roof props the shell then leaves out; the world's boxes stay.
 	const plant = roofPlant(layout);
@@ -511,7 +516,7 @@ export function loadCityBiome(
 	const smokeTime = Number(new URLSearchParams(search).get('smoketime')) || 0;
 	const signs = createEvacuationView(scene, evacuation, { look, lowPower, smokeTime });
 	console.info(
-		`Macross City evacuation: ${evacuation.smokes.length} smoke columns at ${evacuation.smokes.map((s) => `${Math.round(s.x)},${Math.round(s.z)}`).join(' / ')}, ${evacuation.cars.length} jam cars, ${evacuation.things.length} things left, ${signs.triangles} triangles of its own`
+		`${aboard ? 'Macross City' : 'Earth'} evacuation: ${evacuation.smokes.length} smoke columns at ${evacuation.smokes.map((s) => `${Math.round(s.x)},${Math.round(s.z)}`).join(' / ')}, ${evacuation.cars.length} jam cars, ${evacuation.things.length} things left, ${signs.triangles} triangles of its own`
 	);
 	// The street's contact bands go round the props too; the kits themselves load after this returns.
 	// Not the lanterns (#1056): they hang over the pavement, touching nothing.
@@ -551,18 +556,20 @@ export function loadCityBiome(
 	// The hold's wall base and end doors plated, vented and piped (#1217, the city upgrade's N8):
 	// standard since David's verdict (#1385). Nothing of it is solid. Round #670's
 	// dressing as the shell drew it, so nothing stands in it.
-	const join = createHoldJoinView(
-		scene,
-		holdJoinPlacements(
-			holdJoin(layout, dress, {
-				lowPower,
-				endDoors: endDoorsOn
-			})
-		),
-		look,
-		{ lowPower }
-	);
-	props.holdSettle?.(join.ready);
+	const join = aboard
+		? createHoldJoinView(
+				scene,
+				holdJoinPlacements(
+					holdJoin(layout, dress, {
+						lowPower,
+						endDoors: endDoorsOn
+					})
+				),
+				look,
+				{ lowPower }
+			)
+		: null;
+	if (join) props.holdSettle?.(join.ready);
 	// A fallen building's plant goes with it.
 	const plantView = createRoofPlantView(scene, plant.pieces, look, { lowPower });
 	props.holdSettle?.(plantView.ready);
@@ -733,7 +740,7 @@ export function loadCityBiome(
 		]
 	};
 	console.info(
-		`Macross City, seed ${seed}: ${layout.buildings.length} buildings, ${Math.round(view.stats.triangles / 1000)}k triangles in ${view.stats.meshes} meshes`
+		`${aboard ? 'Macross City' : 'Earth'}, seed ${seed}: ${layout.buildings.length} buildings, ${Math.round(view.stats.triangles / 1000)}k triangles in ${view.stats.meshes} meshes`
 	);
 	const loot = lootKit(scene, look, search, lowPower);
 	// Ceiling lights out with the harm (#626): standard, `?lightsout=off` the kill switch.
@@ -1030,15 +1037,17 @@ function footKit(
 	// The pilot's model (#421), fetched with the city so it is in before anyone gets out.
 	const pilot = pickPilotModel(search);
 	preloadPilot(scene, pilot);
-	const protoculture = pickProtoculture(search)
-		? createProtoculture(world, {
-				offices: pickOffices(search),
-				// Window dolls (#1483, on for all since #1778): one or two behind third-floor windows (#2008).
-				windows: true,
-				// Rooftop dolls (#1822): with the economy (on with the waves, #1819, #1777 A), on roofs a stair comes out on.
-				roofs: pickWaves(search) !== null
-			})
-		: null;
+	// Minmei's dolls are the ship's (#2889): none on Earth, whose cells come later (#2897), and so no radar.
+	const protoculture =
+		localeOf(layout).shell && pickProtoculture(search)
+			? createProtoculture(world, {
+					offices: pickOffices(search),
+					// Window dolls (#1483, on for all since #1778): one or two behind third-floor windows (#2008).
+					windows: true,
+					// Rooftop dolls (#1822): with the economy (on with the waves, #1819, #1777 A), on roofs a stair comes out on.
+					roofs: pickWaves(search) !== null
+				})
+			: null;
 	return {
 		world,
 		protoculture,

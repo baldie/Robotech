@@ -8,22 +8,25 @@ import type { TouchScheme } from '../../core/input/touch';
  * Beside the damaged Veritech with a repair kit (`repair`, #754) the same key
  * repairs, held, rather than getting in: the hint says so. With something in
  * hand (`holding`, #918) it names the drop key; touch has its Drop button.
+ * With no machine to get back into (`machine` false, #2889) the key is just the Use.
  */
 export function footHint(
 	device: InputDevice,
 	lift = false,
 	repair = false,
-	holding = false
+	holding = false,
+	machine = true
 ): string {
+	const use = machine ? 'get in' : 'use';
 	if (lift) {
 		if (device === 'gamepad') return `Right stick aim at a floor · ${padOf('fire')} go`;
 		if (device === 'touch') return 'Look at a floor · tap to go';
 		return `Aim at a floor · Click or ${keyOf('fire')} to go`;
 	}
 	if (device === 'gamepad')
-		return `Left stick run · Right stick look · ${padOf('boost')} sprint · ${padOf('jump')} jump · ${repair ? `hold ${padOf('exit')} repair` : `${padOf('exit')} get in`}${holding ? ` · ${padOf('drop')} drop` : ''}`;
+		return `Left stick run · Right stick look · ${padOf('boost')} sprint · ${padOf('jump')} jump · ${repair ? `hold ${padOf('exit')} repair` : `${padOf('exit')} ${use}`}${holding ? ` · ${padOf('drop')} drop` : ''}`;
 	if (device === 'touch') return 'Left thumb run · right thumb look';
-	return `${keyOf('pitchForward')}${keyOf('rollLeft')}${keyOf('pitchBack')}${keyOf('rollRight')} run · Mouse look · ${keyOf('jump')} jump · ${keyOf('crouch')} crouch · ${keyOf('boost')} sprint · ${repair ? `hold ${keyOf('exit')} repair` : `${keyOf('exit')} get in`}${holding ? ` · ${keyOf('drop')} drop` : ''}`;
+	return `${keyOf('pitchForward')}${keyOf('rollLeft')}${keyOf('pitchBack')}${keyOf('rollRight')} run · Mouse look · ${keyOf('jump')} jump · ${keyOf('crouch')} crouch · ${keyOf('boost')} sprint · ${repair ? `hold ${keyOf('exit')} repair` : `${keyOf('exit')} ${use}`}${holding ? ` · ${keyOf('drop')} drop` : ''}`;
 }
 
 /**

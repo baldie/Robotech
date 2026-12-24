@@ -105,7 +105,7 @@ export function buildSpaceRules(data: SpaceRulesData, code: GuardianCode | null)
 	// Transforming in space (#905): Guardian and Battloid with no gravity and no
 	// ground, their own gun and aim; `?spacetransform=off` has none. It rides on
 	// the city's Guardian tuning, and a page that opens in the city has none.
-	const transform = pickBiome(search) !== 'city' && pickSpaceTransform(search);
+	const transform = pickBiome(search) === 'space' && pickSpaceTransform(search);
 	const guardianTuning = transform ? pickGuardian(search, 'city') : null;
 	return {
 		fly: createArcadeModel(data.flight),

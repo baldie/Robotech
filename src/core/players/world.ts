@@ -98,6 +98,7 @@ export const OWNER = {
 	gun: 'player',
 	missiles: 'player',
 	foot: 'player',
+	noMachine: 'player',
 	footBefore: 'player',
 	tramRide: 'player',
 	lift: 'player',

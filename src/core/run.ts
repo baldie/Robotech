@@ -559,6 +559,8 @@ import { passageDoorBoxes } from './spacy/passage';
 export { beaconNow, planting } from './beacon/step';
 
 export interface RunRules {
+	/** The run has no machine (#2889, the Earth town): the pilot starts on foot at `spawn`, and stays so (`Run.noMachine`). */
+	readonly noMachine?: true;
 	readonly fly: FlightModel;
 	/**
 	 * Hull collision with the breach sealed, and with it open. The notch is solid
@@ -1115,6 +1117,12 @@ export interface Run {
 	 * machine stays parked in its form (`mode`) and is still the craft.
 	 */
 	readonly foot: Pilot | null;
+	/**
+	 * No machine in this run (#2889, `RunRules.noMachine`): the pilot is on foot from
+	 * first step to last. `craft` and `mode` only hold their places: nothing stands
+	 * there, in the way, in the air, on the radar or to climb into. Absent: there is one.
+	 */
+	readonly noMachine?: true;
 	/** The pilot a step back, to draw them between steps. */
 	readonly footBefore: Pilot | null;
 	/** The pilot riding the tram (#932): where in the train they stand. Absent or null: not riding. */
@@ -1787,7 +1795,12 @@ export function createRun(
 	const intro =
 		rules.intro && !arriving ? createIntro(from === 'title' ? 'title' : 'deck', rules.intro) : null;
 	const { minSpeed, maxSpeed } = rules.flight;
-	const stood = !!rules.spawn?.stood && !!rules.guardian && !arriving && !intro;
+	// With no machine (#2889) its place is held standing, and the pilot starts out of it.
+	const afoot =
+		rules.noMachine && rules.foot && rules.spawn
+			? rules.foot.code.createPilot(rules.spawn.position, headingOf({ ...rules.spawn, speed: 0 }))
+			: null;
+	const stood = (!!rules.spawn?.stood || !!afoot) && !!rules.guardian && !arriving && !intro;
 	const craft = arriving?.craft ??
 		intro?.craft ?? {
 			position: { ...(rules.spawn?.position ?? SPAWN_POSITION) },
@@ -1836,7 +1849,7 @@ export function createRun(
 		...(rules.street ? { street: rules.street.start } : {}),
 		mode: rules.guardian
 			? stood
-				? rules.spawn?.stood === 'guardian'
+				? afoot || rules.spawn?.stood === 'guardian'
 					? { ...createMode(), form: 'guardian', progress: 1, stand: 0, grounded: true }
 					: { ...createMode(), form: 'battloid', progress: 1, stand: 1, grounded: true }
 				: createMode()
@@ -1860,8 +1873,9 @@ export function createRun(
 		gun: rules.guardian?.aim || spaceGunOf(rules) ? createGun() : null,
 		missiles: rules.missiles ? createMissiles() : null,
 		intruderHealth: createHealth(LEAD_TIER),
-		foot: null,
-		footBefore: null,
+		foot: afoot,
+		footBefore: afoot,
+		...(afoot ? { noMachine: true as const } : {}),
 		death: createDeath(),
 		// Every run starts at the base bars (#442), a retry too (#441); on from the chase, with what it left (#2611).
 		meters: rules.meters ? (carried ?? baseMeters(rules.meters)) : null,
@@ -2626,7 +2640,7 @@ export function bodiesOf(
 	const refs: BodyRef[] = [];
 	const live = flying(run.mission) && !onRails(before) && !run.autopilot && !onRoute(run.arrival);
 	const lifted = !!run.foot && rising(run.hangar, run.clock, rules.spare?.tuning);
-	if (live && !lifted) {
+	if (live && !lifted && !run.noMachine) {
 		const kind = machineKind(run);
 		const craft = run.craft;
 		const g = rules.guardian;
@@ -3542,7 +3556,7 @@ export function useOffer(run: Run, rules: RunRules): UseOffer {
 function boardable(run: Run, rules: RunRules): boolean {
 	const kit = rules.foot;
 	const guardian = rules.guardian;
-	if (!kit || !guardian || !run.foot || !run.mode) return false;
+	if (!kit || !guardian || !run.foot || !run.mode || run.noMachine) return false;
 	// Beside it and facing it (#1175).
 	return (
 		kit.code.canBoard(run.foot, run.craft, run.mode, guardian.tuning) && facesMachine(run, rules)
@@ -7074,7 +7088,9 @@ function stepBody(
 	const wheeled = !!wheels && !!mode && !grounded(mode);
 	if (guardian && mode && live && !autopilot && (grounded(mode) || wheeled)) {
 		// Parked, it stands where it was left (#222); a spare rides its lift up (#451).
-		const lifted = (out ? onLift({ ...run, clock }, rules) : null) ?? onSpacyLift(run, rules);
+		const lifted = run.noMachine
+			? run.craft
+			: ((out ? onLift({ ...run, clock }, rules) : null) ?? onSpacyLift(run, rules));
 		const rolled =
 			!lifted && wheels && wheeled
 				? onWheels(
@@ -7992,6 +8008,7 @@ function foot(
 	// Not while a spare is still on its lift (#451).
 	if (
 		press &&
+		!run.noMachine &&
 		code.canBoard(step.pilot, craft, mode, guardian.tuning) &&
 		facesThing(run, rules, machineFootprint(craft, mode, rules), step.pilot) &&
 		!rising(run.hangar, run.clock, rules.spare?.tuning)
@@ -8086,7 +8103,7 @@ function parkedStreet(run: Run, rules: RunRules): FootSurroundings {
  */
 function standingSolids(run: Run, craft: FlightState, mode: ModeState, rules: RunRules): Box[] {
 	const { foot: kit, guardian } = rules;
-	if (!kit || !guardian) return [];
+	if (!kit || !guardian || run.noMachine) return [];
 	const solids = kit.code.machineSolids(craft, mode, guardian.tuning);
 	if (!rising(run.hangar, run.clock, rules.spare?.tuning)) return solids;
 	const sole = Math.min(...solids.map((b) => b.center.y - b.half.y));
@@ -8294,6 +8311,7 @@ export function runThrust(run: Run, throttle: number, wake = 0): number {
  * machine, and the spare with `spare.cold` off (`?sparethrust=on`), always runs.
  */
 export function engineLit(run: Run, spare: { readonly cold: boolean } | null): boolean {
+	if (run.noMachine) return false;
 	if (!spare?.cold) return true;
 	return !(untouched(run.hangar) && run.wheels && run.foot && !grounded(run.mode));
 }

@@ -44,11 +44,13 @@ describe('Start in biome picker (#2160)', () => {
 	it('builds the menu choices from one table of biomes with Space (arrival) default and Macross City', () => {
 		expect(START_BIOMES.map((b) => [b.id, b.label])).toEqual([
 			['space', 'Space (arrival)'],
-			['city', 'Macross City']
+			['city', 'Macross City'],
+			['earth', 'Earth']
 		]);
 		expect(DEFAULT_START_BIOME).toBe('space');
 		expect(stepStartBiome('space')).toBe('city');
-		expect(stepStartBiome('city')).toBe('space');
+		expect(stepStartBiome('city')).toBe('earth');
+		expect(stepStartBiome('earth')).toBe('space');
 	});
 
 	it('is Space (arrival) by default, and remembered on the device', () => {
@@ -96,6 +98,7 @@ describe('Start in biome picker (#2160)', () => {
 		const citySearch = startBiomeSearch('', 'city');
 		expect(pickBiome(citySearch)).toBe('city');
 		expect(wantsChase(citySearch)).toBe(true);
+		expect(pickBiome(startBiomeSearch('', 'earth'))).toBe('earth');
 		const kept = new URLSearchParams(startBiomeSearch('?seed=4', 'city'));
 		expect(kept.get('seed')).toBe('4');
 		expect(pickBiome(`?${kept}`)).toBe('city');

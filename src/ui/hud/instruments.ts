@@ -28,6 +28,8 @@ export interface Readings {
 	repair?: boolean;
 	/** On foot with something in hand (#918): the hint names the drop key. */
 	holding?: boolean;
+	/** False where the run has no machine (#2889): the foot hint names no way back into one. */
+	machine?: boolean;
 	/** The fighter's keys (#908): false under `?fighterkeys=old`, when the hint names the old ones. */
 	fighterKeys?: boolean;
 	/** Steering by tilt, a finger's slide rolls (#2845): the hint says so. */
@@ -116,7 +118,7 @@ export function createInstruments(elements: {
 			waited = waiting;
 			if (outSince !== null && clock() - outSince >= HINT_FADE_MS) outSince = null;
 			const takeoff = waiting ? 'waiting' : outSince !== null ? 'out' : '';
-			const key = `${now.device} ${now.scheme} ${!!now.tiltUnavailable} ${!!now.guardian} ${!!now.foot} ${!!now.lift} ${!!now.repair} ${!!now.holding} ${takeoff ? 'takeoff' : ''} ${now.fighterKeys ?? true} ${!!now.slideRoll}`;
+			const key = `${now.device} ${now.scheme} ${!!now.tiltUnavailable} ${!!now.guardian} ${!!now.foot} ${!!now.lift} ${!!now.repair} ${!!now.holding} ${now.machine ?? true} ${takeoff ? 'takeoff' : ''} ${now.fighterKeys ?? true} ${!!now.slideRoll}`;
 			if (key !== hintFor) {
 				hintFor = key;
 				show(
@@ -124,7 +126,7 @@ export function createInstruments(elements: {
 					takeoff
 						? takeoffHint(now.device)
 						: now.foot
-							? footHint(now.device, now.lift, now.repair, now.holding)
+							? footHint(now.device, now.lift, now.repair, now.holding, now.machine)
 							: controlsHint(
 									now.device,
 									now.scheme,

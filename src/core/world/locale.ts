@@ -31,6 +31,11 @@ export interface Locale {
 	 * ground for a floor and no ceiling.
 	 */
 	readonly shell: boolean;
+	/**
+	 * A small town (#2889): every street a plain one, however near its middle or narrow,
+	 * never the city's downtown or a shopping street (core/city/streets, core/city/roadMarks). Absent: no.
+	 */
+	readonly smallTown?: true;
 }
 
 /** The SDF-1's hold: every city's place unless its layout names another. */

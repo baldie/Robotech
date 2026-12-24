@@ -60,7 +60,7 @@ import { dollWorth } from './core/economy/dolls';
 import { createFlightInput } from './render/devices/flightInput';
 import { isLowPower, isPhone } from './render/devices/phone';
 import { setPlayerFocus, setShadowFocus } from './render/casters';
-import { pickBiome, pickFoot, wantsChase, wantsDoors, wantsSong } from './core/city/pick';
+import { onGround, pickBiome, pickFoot, wantsChase, wantsDoors, wantsSong } from './core/city/pick';
 import {
 	aiEditEnabled,
 	CITY_BEHAVIOUR_KEY,
@@ -705,6 +705,8 @@ const startPrefs = effectivePrefs(savedPrefs, prefOverrides, prefDefaults);
 /** The menu's gravity slider (#2848), as the player left it: every run they begin starts at it. */
 let gravityScale = loadGravity(browserStore());
 const biome = pickBiome(search);
+/** The Earth town (#2889): the city's streets and rooms, on foot, with no ship round them and no Veritech in them. */
+const onEarth = biome === 'earth';
 // Guardian (#218, #251), city only and always there: one press (E, the pad's Y, the Transform
 // button) turns the fighter into Guardian and back. ?guardian=off is a debug kill switch.
 // A page that opens in the city has it from boot; a run that arrives there
@@ -715,7 +717,7 @@ const biome = pickBiome(search);
 // In space too (#905, standard; `?spacetransform=off` the kill switch): the same
 // transform with no gravity (core/guardian/space). The space run loads the
 // transformable hero and Guardian's code at boot, as the city does.
-const spaceTransform = biome !== 'city' && pickSpaceTransform(search);
+const spaceTransform = !onGround(biome) && pickSpaceTransform(search);
 let guardianTuning =
 	pickGuardian(search, biome) ?? (spaceTransform ? pickGuardian(search, 'city') : null);
 // The hero's lite transformable form (#258): a low-power device's.
@@ -792,9 +794,10 @@ const input = createFlightInput(canvas, {
 const intro = introEnabled(search);
 // Guardian's footsteps (#310) are fetched only where Guardian is.
 // A late alarm is timed on the run's clock (#570): `run` is made below, before any alarm.
-const engineSound = createEngineAudio(search, undefined, {
+// No battle is heard over Earth (#2889): its ambience is the fight outside the ship.
+const engineSound = createEngineAudio(onEarth ? `${search}&ambience=off` : search, undefined, {
 	// Space's Guardian (#905) never walks: the footsteps wait for the city.
-	footsteps: !!guardianTuning && biome === 'city',
+	footsteps: !!guardianTuning && onGround(biome),
 	now: () => run.clock
 });
 // The graze shield (#190): a bubble and a hit sound on every graze; ?shield=off for
@@ -812,7 +815,7 @@ const muffleOn = pickMuffle(search);
 /** The building the pilot is hiding in, as the muffle last heard it, and its city's roam world; null outdoors. */
 let muffleHome: { world: RoamRules['world']; building: number } | null = null;
 // Ship hits outside (#743, standard since #919): `?shiphits=off` is its kill switch.
-const shipHitsOn = pickShipHits(search);
+const shipHitsOn = !onEarth && pickShipHits(search);
 // The MIA camera turns to face the intruder whose shot killed you (#771, standard): `?miaturn=off` is its kill switch.
 const miaTurnOn = pickMiaTurn(search);
 // Killed by the building they were in coming down (#1518, standard: David asked for it), the camera
@@ -1037,6 +1040,11 @@ let arrivalCity: ArrivalCity | null = startArriving
 			.catch((error: unknown) => failLoad('The city could not load. Reload to retry.', error))
 	: null;
 arrivalCity?.show(true);
+if (onEarth) {
+	// Nothing of space's stands over the town, and nobody's Veritech in it (#2889).
+	game.showSpace(false);
+	game.showCraft(false);
+}
 /** The battle seen from the city (#1013, core/city/skyBattle): raised, or `?skybattle=low`. */
 const skyBattle = pickSkyBattle(search);
 /** The battle's tilt as last drawn; null before the first frame, which takes its target at once. */
@@ -1048,7 +1056,7 @@ let skyInCity = false;
 // the frame (`cityNow`) draws the pilot on foot in it (#2238).
 let city: CityBiome | null =
 	arrivalCity?.city ??
-	(biome === 'city'
+	(onGround(biome)
 		? await import('./render/city/biome')
 				.then(({ loadCityBiome }) => loadCityBiome(game.scene, search, cityOptions))
 				.catch((error: unknown) => failLoad('The city could not load. Reload to retry.', error))
@@ -1265,7 +1273,7 @@ function awaitBiome(inCity: boolean): Promise<void> {
 		document.body.dataset['biomeReady'] = inTime ? 'ready' : 'capped';
 	});
 }
-if (cardOn) void awaitBiome(biome === 'city');
+if (cardOn) void awaitBiome(onGround(biome));
 // Protoculture (#361), standard with On foot: the
 // chime when one is picked up, and its id on the page and as an event for a
 // headless check. With Run meters on, each adds a tick to every bar (#444).
@@ -1701,7 +1709,7 @@ const graze = createGrazeFeedback(
 );
 game.mission.onGlint(() => engineSound.glint());
 // The SDF-1's pinpoint barrier (#265, kept by David 2026-12-09): space only.
-const barrier = barrierFor(game.scene, biome === 'city', {
+const barrier = barrierFor(game.scene, onGround(biome), {
 	lowPower: isLowPower(),
 	// Its crackle as Zentraedi bolts splash against it (#2141, standard since #2250).
 	onHit: (point) => {
@@ -1911,6 +1919,13 @@ function grabStage(): StartStage[] {
 }
 function chaseStages(): StartStage[] {
 	// Off `?at=chase`, the one pose that needs a Battloid already stood up (#2356).
+	if (onEarth) {
+		// Its one capture pose (#2889): the pilot at a spot, `?shotpilot=`, as the city's below.
+		const asked = pickShotPilot(search);
+		const layout = cityHere()?.layout;
+		const spot = asked && layout ? shotPilotSpot(layout, asked) : null;
+		return spot ? [{ kind: 'pilot', at: spot.at, yaw: spot.yaw }] : [];
+	}
 	if (!startChase) return carSideStage();
 	const stages: StartStage[] = [];
 	const repair = repairPoseKind(search);
@@ -5073,7 +5088,7 @@ engine.runRenderLoop(() => {
 		paused ? 0 : dt,
 		radarFoes && pilotNow ? allFoes(run).flatMap((f) => (leadAlive(f) ? [f.position] : [])) : [],
 		veritechOnRadar({
-			enabled: radarSpare,
+			enabled: radarSpare && !run.noMachine,
 			onFoot: !!pilotNow,
 			mia: !!run.death.mia,
 			craft: run.craft.position
@@ -5975,7 +5990,8 @@ engine.runRenderLoop(() => {
 			},
 			reach: screenReach(lens().fov, engine.getRenderWidth(), engine.getRenderHeight())
 		};
-		const skySky = inCity && cityNow && skyBattle === 'high' ? skylineFor(cityNow.layout) : null;
+		const skySky =
+			inCity && !onEarth && cityNow && skyBattle === 'high' ? skylineFor(cityNow.layout) : null;
 		skyHeld = skySky ? cityTilt(skySky, drawn.eye, skyHeld, skyGaze) : null;
 		skyTilt = easeTilt(
 			skyTilt,
@@ -6305,6 +6321,7 @@ engine.runRenderLoop(() => {
 		worldReticle: reticleHow === 'world',
 		guardian: !!rules.guardian,
 		foot: !!run.foot,
+		machine: !run.noMachine,
 		lift: !!run.foot && (footStage?.inCar ?? -1) >= 0,
 		// Beside the damaged Veritech with a kit (#754): the hint says to hold the Use key.
 		repair: !!run.foot && repairOffered,
