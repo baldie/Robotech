@@ -46,6 +46,7 @@ import { END_DOOR, endDoors, frameOf, type EndDoor } from '../../core/city/endDo
 import { holdDress, holdWalls, type HoldDress, type WallRun } from '../../core/city/holdDress';
 import { drawHoldDress, holdCeiling } from './holdDress';
 import { drawnGroundSlabs, streetPlateOf } from '../../core/city/ground';
+import { localeOf } from '../../core/world/locale';
 import {
 	shotengaiPaving,
 	streetCharacter,
@@ -122,7 +123,7 @@ export const TILES_Z = 3;
 export interface CityGeometry {
 	/** Buildings, ground, props: TILES_X x TILES_Z merged meshes, x-major. */
 	readonly tiles: Geo[];
-	/** The hold: street plate, walls, ceiling, girders, the window wall's frame. */
+	/** The hold: street plate, walls, ceiling, girders, the window wall's frame; the plate alone with no shell (#2808). */
 	readonly hold: Geo;
 	/** Lane paint, drawn over the road with a depth offset. */
 	readonly markings: Geo;
@@ -203,15 +204,11 @@ const face = (color: RGB, pattern: Pattern, extra: Partial<FaceStyle> = {}): Fac
 	...extra
 });
 
-function tileOf(x: number, z: number): number {
-	const i = Math.min(
-		TILES_X - 1,
-		Math.max(0, Math.floor(((x - CITY.x0) / (CITY.x1 - CITY.x0)) * TILES_X))
-	);
-	const k = Math.min(
-		TILES_Z - 1,
-		Math.max(0, Math.floor(((z - CITY.z0) / (CITY.z1 - CITY.z0)) * TILES_Z))
-	);
+/** The tile (x, z) falls in, the place's `ground` cut into TILES_X x TILES_Z (#2808). */
+function tileOf(ground: Rect, x: number, z: number): number {
+	const { x0, x1, z0, z1 } = ground;
+	const i = Math.min(TILES_X - 1, Math.max(0, Math.floor(((x - x0) / (x1 - x0)) * TILES_X)));
+	const k = Math.min(TILES_Z - 1, Math.max(0, Math.floor(((z - z0) / (z1 - z0)) * TILES_Z)));
 	return i * TILES_Z + k;
 }
 
@@ -228,7 +225,8 @@ export function buildCity(
 ): CityGeometry {
 	palette = colours.map(rgb);
 	const tiles = Array.from({ length: TILES_X * TILES_Z }, () => new Geo());
-	const tile = (x: number, z: number) => tiles[tileOf(x, z)]!;
+	const place = localeOf(layout);
+	const tile = (x: number, z: number) => tiles[tileOf(place.ground, x, z)]!;
 	const hold = new Geo();
 	const markings = new Geo();
 	// Building destruction (#454): which triangles go with which building.
@@ -238,7 +236,7 @@ export function buildCity(
 	const owners = withRuins ? ownersOf(layout) : null;
 	/** Draws `draw` into the tile at (x, z), noting its triangles as `ids`' own. */
 	const owned = (x: number, z: number, ids: readonly number[], draw: (g: Geo) => void) => {
-		const t = tileOf(x, z);
+		const t = tileOf(place.ground, x, z);
 		const g = tiles[t]!;
 		const start = g.indices.length;
 		draw(g);
@@ -303,7 +301,8 @@ export function buildCity(
 		)
 	);
 	if (layout.highway) highway(tile, layout.highway);
-	if (endDoorsOn) {
+	// The doors are in the ship's walls: none where the place has no walls (#2808).
+	if (endDoorsOn && place.shell) {
 		const walls = holdWalls();
 		for (const d of endDoors(layout, walls)) endDoor(tile, walls[d.wall]!, d);
 	}
@@ -357,7 +356,9 @@ export function buildCity(
 	// The road tunnel (#671): its shell in the tiles it runs under, its paint with the streets'.
 	if (layout.tunnel) drawTunnel(layout.tunnel, tile, markings);
 	deckLanes(layout, markings);
-	holdShell(layout, hold, dressed ? holdDress(layout, { endDoors: endDoorsOn }) : null, lowPower);
+	// The ship's walls, ceiling and window frame: only where the place has them (#2808).
+	if (place.shell)
+		holdShell(layout, hold, dressed ? holdDress(layout, { endDoors: endDoorsOn }) : null, lowPower);
 	for (const g of [...tiles, hold, markings]) g.place = IDENTITY;
 	// Each building's rubble (#454): its vertices baked into its body's tile, its
 	// triangles kept aside, within the body's own count.
@@ -462,7 +463,7 @@ function post(g: Geo, p: Prop) {
 
 /** The street plate, the raised sidewalks round every block, parks, the median, the esplanade. */
 function ground(layout: CityLayout, tile: (x: number, z: number) => Geo, hold: Geo) {
-	const { x0, x1, z0, z1 } = CITY;
+	const { x0, x1, z0, z1 } = localeOf(layout).ground;
 	const road = face(C.road, P.road, { ink: false });
 	// With the tunnel (#671), open over its mouths: the plate in pieces round them.
 	// And open over the depots' bunkers' stair wells (#1074), inside each blockhouse,
