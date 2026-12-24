@@ -57,6 +57,7 @@ import {
 	bodyTilt,
 	drivableCars,
 	engineOn,
+	rollShift,
 	type CarTilt,
 	type Drive,
 	type MovedCar
@@ -103,6 +104,9 @@ export interface DriveView {
 	blew(id: number, at: Vec3): void;
 	dispose(): void;
 }
+
+/** What a car that rolls about its floor is moved by. */
+const NO_SHIFT: Vec3 = { x: 0, y: 0, z: 0 };
 
 export function createDriveView(
 	scene: Scene,
@@ -321,7 +325,11 @@ export function createDriveView(
 				drawn.set(c.id, p);
 				const stance = stanceOf({ ...c, roll: 0, pitch: 0 });
 				stances.set(c.id, stance);
-				poses.set(p, { x: c.x, y: c.y, z: c.z, heading: c.heading, dent: dentOf(c), stance });
+				// Thrown, it spirals about its middle (#2886).
+				const mid = c.tilt?.mid;
+				const by = mid ? rollShift(c.heading, { ...stance, mid }) : NO_SHIFT;
+				const [x, y, z] = [c.x + by.x, c.y + by.y, c.z + by.z];
+				poses.set(p, { x, y, z, heading: c.heading, dent: dentOf(c), stance });
 			}
 			if (drive) {
 				const p = drawnAs(drive.id, drive.doorOpen);
