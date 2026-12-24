@@ -89,6 +89,19 @@ describe('a car on the wire (#2489)', () => {
 		expect(isRoomDown({ ...snap, cars: [up(8, 1)] })).toBe(false);
 	});
 
+	it('a car may say the height it rolls about, a number (#2992)', () => {
+		const thrown = { ...up(8, 1), roll: 3, mid: 0.75 };
+		const input = { kind: 'input', records: [], pose: null, cars: [thrown] };
+		const snap = { kind: 'snap', data: [1, 0], ack: null, cars: [{ ...thrown, by: 2 }] };
+		expect([isRoomUp(input), isRoomDown(snap)]).toEqual([true, true]);
+		expect(isRoomUp({ ...input, cars: [{ ...thrown, mid: '0.75' }] })).toBe(false);
+	});
+
+	it('a page that does not know of that height is turned away (#2992)', () => {
+		const out = createRoom().receive(1, { kind: 'hello', v: 13, name: 'Old' });
+		expect(out[0]?.message.kind).toBe('refused');
+	});
+
 	it('rides a packed snapshot whole', () => {
 		const car = ride(8_123_456_789, { pitch: 0.1, roll: -0.2, lift: 0.05, health: 1, dead: true });
 		const snap = { tick: 9, players: [{ id: 2, pose: pose(4, 3, car) }] };
@@ -188,6 +201,14 @@ describe('a car another player drives, in this run (#2489)', () => {
 		const rules = { drive: { cars: stock } } as unknown as RunRules;
 		const run = applyAct({ clock: 0 } as Run, rules, act);
 		expect(run.cars).toEqual([theirs]);
+	});
+
+	it('is refused by the act with a roll height that is no number (#2992)', () => {
+		const act = (mid: unknown) => ({
+			kind: 'cars',
+			cars: [{ ...at, tilt: { pitch: 0, roll: 3, lift: 0, mid } }]
+		});
+		expect([act(0.75), act('0.75'), act(NaN)].map(isRunAct)).toEqual([true, false, false]);
 	});
 
 	it('blows on this page as on its driver’s: burning here when the word comes, once', () => {
