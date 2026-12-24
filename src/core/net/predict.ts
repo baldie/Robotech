@@ -11,7 +11,9 @@
  * - **The cars this player hurled** fly on with each step (#2857, core/run
  *   `hurledOn`), and from a truth to the page's own tick. What they do where
  *   they come down is the server's to say. So do the foes they threw (#2866,
- *   `thrownOn`), but while the server holds the world still.
+ *   `thrownOn`). Neither moves on a tick the server holds the world still
+ *   (MIA, a cut): the cars by the server's own rule (#2870, core/run
+ *   `worldHeld`), the foes once its word shows them stopped.
  * - **The log** holds each record, act and clear the server has not spoken for,
  *   with the state predicted after it.
  * - **A truth** (`take`) speaks for the log up to one entry. Where the state
@@ -46,6 +48,7 @@ import {
 	stepPlayer,
 	thrownBy,
 	thrownOn,
+	worldHeld,
 	type Run,
 	type RunRules
 } from '../run';
@@ -186,8 +189,18 @@ function claimed(was: Run, next: Run): boolean {
 	);
 }
 
-/** The world of `told` with the player of `mine` in it, on `mine`'s clock, and the cars and foes they threw flown on to it. */
-function under(told: View, mine: View, me: PlayerId, rules: RunRules): View {
+/**
+ * The world of `told` with the player of `mine` in it, on `mine`'s clock, and
+ * the cars and foes they threw flown on to it. `since` is the player's own line
+ * from `told` to `mine`, a state after each entry of the log.
+ */
+function under(
+	told: View,
+	mine: View,
+	since: readonly View[],
+	me: PlayerId,
+	rules: RunRules
+): View {
 	const world = createWorld(told, me);
 	const own = createWorld(mine, me);
 	const joined: World = { ...world, players: own.players, machines: own.machines };
@@ -199,7 +212,21 @@ function under(told: View, mine: View, me: PlayerId, rules: RunRules): View {
 	if (mine.tramHolds) out['tramHolds'] = mine.tramHolds;
 	if (told.others) out['others'] = told.others;
 	const late = Math.round((mine.clock - told.clock) / STEP_MS);
-	return thrownOn(hurledOn(out as unknown as Run, me, late, rules), me, late, rules) as View;
+	const run = out as unknown as Run;
+	const flown = run.hurled ? late - heldTicks(run, told, since, rules) : late;
+	return thrownOn(hurledOn(run, me, flown, rules), me, late, rules) as View;
+}
+
+/** Of the ticks from `told` along `since`, those the world of `run` stood still on (#2870): the player's own hold as it was on each. */
+function heldTicks(run: Run, told: View, since: readonly View[], rules: RunRules): number {
+	let held = 0;
+	let was = told;
+	for (const now of since) {
+		const { clock, death, windowCut = null } = was;
+		if (now.clock !== clock && worldHeld({ ...run, clock, death, windowCut }, rules)) held++;
+		was = now;
+	}
+	return held;
 }
 
 const NO_ERROR: PoseError = { metres: 0, radians: 0 };
@@ -302,7 +329,8 @@ export function createPredictor(me: PlayerId = SOLO, hands: HandsOf = handsOnly)
 		const flying = from.run.hurled && new Set(from.run.hurled.map((h) => h.car));
 		let run = after;
 		if (after.clock !== from.run.clock) {
-			if (flying) run = hurledOn(run as Run, me, 1, rules, flying) as View;
+			if (flying && !worldHeld(from.run, rules))
+				run = hurledOn(run as Run, me, 1, rules, flying) as View;
 			run = thrownOn(run as Run, me, 1, rules, thrownBy(from.run, me)) as View;
 		}
 		return {
@@ -336,6 +364,9 @@ export function createPredictor(me: PlayerId = SOLO, hands: HandsOf = handsOnly)
 	/** Whether any of the log's own changes to the world are still to be told of. */
 	const claiming = () => log.some((e) => e.claims);
 
+	/** The player's own states since the server's last word. */
+	const since = () => log.map((e) => e.state.run);
+
 	/** Once a tick: the last correction eases on, and a replay gets its share. */
 	const turn = () => {
 		if (easing && --easing.left <= 0) easing = null;
@@ -367,7 +398,7 @@ export function createPredictor(me: PlayerId = SOLO, hands: HandsOf = handsOnly)
 		// Only the world was behind: nothing of the player's moves.
 		if (same) state = whole;
 		else moveTo(whole);
-		if (told && !claiming()) state = { ...state, run: under(told, state.run, me, rules) };
+		if (told && !claiming()) state = { ...state, run: under(told, state.run, since(), me, rules) };
 	};
 
 	return {
@@ -479,12 +510,13 @@ export function createPredictor(me: PlayerId = SOLO, hands: HandsOf = handsOnly)
 			// truth that disagrees it would never reach the page. The next truth after it is
 			// measured against what it made, and begins another.
 			if (passed) {
-				if (right && !claiming()) state = { ...state, run: under(view, state.run, me, rules) };
+				if (right && !claiming())
+					state = { ...state, run: under(view, state.run, since(), me, rules) };
 				return;
 			}
 			if (right && !claiming()) {
 				redo = null;
-				state = { ...state, run: under(view, state.run, me, rules) };
+				state = { ...state, run: under(view, state.run, since(), me, rules) };
 				return;
 			}
 			for (const e of log) e.again = null;

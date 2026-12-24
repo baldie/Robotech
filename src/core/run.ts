@@ -1313,6 +1313,29 @@ export interface Others {
  */
 const runLost = (run: Run): boolean => !!run.death.mia && !run.others?.up;
 
+/** Whether the Destroid's cutscene (#1030) holds everybody now. */
+function strikeCutOn(run: Run, rules: RunRules): boolean {
+	const cut = rules.beacon?.cut;
+	return !!cut && cutWatching(run.beacon, run.clock, cut.tuning, rules.beacon!.tuning);
+}
+
+/**
+ * Whether the next step from `run` leaves the world standing still (#2870),
+ * by the holds of `stepped`: a page that moves its own throws on ahead of the
+ * room's word asks it. With another player up, a MIA or a punch-in cut holds
+ * its own player alone: `stepWorld` has somebody else's step move the world.
+ */
+export function worldHeld(run: Run, rules: RunRules): boolean {
+	return (
+		runLost(run) ||
+		!!run.waves?.quit ||
+		victorious(run.waves, rules.waves) ||
+		(!!rules.raid && raidCut(run.raid, rules)) ||
+		strikeCutOn(run, rules) ||
+		(!run.others?.up && windowCutOn(run.windowCut, run.clock))
+	);
+}
+
 /** Whether the world's part of this tick is done, so this step is its player's alone (#2429). */
 const worldDone = (run: Run): boolean => !!run.others?.worldMoved;
 
@@ -2090,9 +2113,7 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 	// Unwatched (#1599), the beacon's strike still waits the arrival out, as under the cut.
 	if (rules.raid && raidWatching(run.raid)) run = strikeWaits(run);
 	// The Destroid's cutscene (#1030): the player held, the foes held, the strike playing out.
-	const cut = rules.beacon?.cut;
-	if (cut && cutWatching(run.beacon, run.clock, cut.tuning, rules.beacon!.tuning))
-		return watchCut(run, input, rules);
+	if (strikeCutOn(run, rules)) return watchCut(run, input, rules);
 	// The punch-in cut (#1483): the world held, the reach playing out, any press skips.
 	if (windowCutOn(run.windowCut, run.clock)) return watchWindowCut(run, input, rules);
 	// Where the pilot is (#1763), and what that place allows: no weapon fires where it says not (#1731).
