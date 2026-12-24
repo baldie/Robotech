@@ -1,8 +1,13 @@
-import type { Box } from './proxy';
+import { add, cross, dot, length, scale, sub, type Vec3 } from '../math';
+import { shipLength, shipPoint } from '../sdf1';
+import { boxFaces, type Cut } from './cuts';
+import { decodeHull, NOTCH, type Span6 } from './hullCode';
+import { box, type Box } from './proxy';
 import { span } from './sdf1';
+import { SDF1B_HULL } from './sdf1bHull';
 
 /**
- * Collision proxies for the new SDF-1 (#282, the CGTrader model posed by #281),
+ * One box per part of the new SDF-1 (#282, the CGTrader model posed by #281),
  * in the same frame as `sdf1Proxies`: canon metres with the ship's root at
  * (-350, 0, 0), scaled by SDF1_SCALE through `span`.
  *
@@ -12,9 +17,8 @@ import { span } from './sdf1';
  * public/assets/sealed/sealed.json's `pose.proxies`, copied here so the run
  * has it at boot; tools/assets/sealed.test.ts fails when the two differ.
  *
- * The model is posed square to the axes (legs and gun booms upright, carriers
- * straight ahead), so axis-aligned part boxes hug it as closely as today's
- * hand-measured ones. The breach's notch is cut from them below (#589).
+ * Coarse: a part's box takes in all the air round a slanted or hollow part, so
+ * the run no longer collides with these but with the hull below (#2878).
  */
 export const SDF1B_SPANS: readonly (readonly [number, number, number, number, number, number])[] = [
 	[-308.1, -289.2, -77, -17.3, -69.1, -43.3],
@@ -90,19 +94,6 @@ export const SDF1B_SPANS: readonly (readonly [number, number, number, number, nu
 	[-614.4, -588.7, -647.1, -594.9, 44.2, 79.7]
 ];
 
-type Span6 = readonly [number, number, number, number, number, number];
-
-/**
- * The breach's notch (#589), canon-size: the portal's 30 x 20 m window on the
- * right carrier's inner flank (mission/breach.ts NEW_SDF1_LAYOUT, x -315..-285,
- * y -136..-116, plane z -227) grown by the 7 m collision sphere, from the bay
- * back to 16 m behind the portal plane, as the old ship's notch was. The
- * carrier's box (inner face z -225.1, 4 m proud of the plated face at -229)
- * would stop a craft before the plane; with the notch cut, a craft anywhere in
- * the window reaches the plane and a few metres past it.
- */
-const NOTCH: Span6 = [-322, -278, -143, -109, -243, Infinity];
-
 /** `box` less `hole`: up to six boxes around it, or the box itself when they do not meet. */
 export function cutSpan(box: Span6, hole: Span6): Span6[] {
 	const meets = [0, 1, 2].every(
@@ -130,19 +121,109 @@ export function cutSpan(box: Span6, hole: Span6): Span6[] {
 	return out;
 }
 
-/** The new ship sealed: every box as the bake measured it. */
-export const sdf1bProxies: readonly Box[] = SDF1B_SPANS.map((s) => span(...s));
+/**
+ * The breach's window (#589), shut: the hull stands 2 m behind the portal plane
+ * (z -227) there. A craft lying against it would be past the plane already, and
+ * the breach opening on it would never see it cross. So while it is sealed a
+ * pane 1.5 m out (7.5 m in the game) keeps every craft's middle in front.
+ */
+const PANE: Span6 = [-315.6, -284.4, -136.6, -115.4, -243, -227.5];
 
-/** The new ship with the breach open: the notch cut from every box it meets. */
-export const sdf1bOpenProxies: readonly Box[] = SDF1B_SPANS.flatMap((s) => cutSpan(s, NOTCH)).map(
+/** The part boxes with the notch cut: a coarse hull, generous everywhere. The wreckage (spaceWreck) is laid clear of it. */
+export const sdf1bPartProxies: readonly Box[] = SDF1B_SPANS.flatMap((s) => cutSpan(s, NOTCH)).map(
 	(s) => span(...s)
 );
 
+const unit = (v: Vec3) => scale(v, 1 / length(v));
+
+/** Half a plate's thickness, metres in the game: too thin to feel, thick enough to have an inside. */
+const PLATE = 0.5;
+/** How far each plate reaches past its outline (m), so neighbours overlap and nothing falls through a seam. */
+const LAP = 0.02;
+
 /**
- * The hull the run collides with: sealed (the breach closed) and open. The
- * sealed hull is the bake's boxes, whose face stands proud of the portal
- * plane, so a craft stops short of the trigger.
+ * One plate of the hull as a thin solid: the box round it, cut to its two
+ * faces and its outline.
  */
-export function hullProxies(): { sealed: readonly Box[]; open: readonly Box[] } {
-	return { sealed: sdf1bProxies, open: sdf1bOpenProxies };
+function plate(ring: readonly Vec3[]): Box {
+	const lo = { ...ring[0]! };
+	const hi = { ...ring[0]! };
+	let n = { x: 0, y: 0, z: 0 };
+	ring.forEach((p, i) => {
+		for (const a of ['x', 'y', 'z'] as const) {
+			lo[a] = Math.min(lo[a], p[a]);
+			hi[a] = Math.max(hi[a], p[a]);
+		}
+		if (i > 1) n = add(n, cross(sub(ring[i - 1]!, ring[0]!), sub(p, ring[0]!)));
+	});
+	n = unit(n);
+	const center = scale(add(lo, hi), 0.5);
+	const half = {
+		x: (hi.x - lo.x) / 2 + Math.abs(n.x) * PLATE + LAP,
+		y: (hi.y - lo.y) / 2 + Math.abs(n.y) * PLATE + LAP,
+		z: (hi.z - lo.z) / 2 + Math.abs(n.z) * PLATE + LAP
+	};
+	const cuts: Cut[] = [];
+	// A face square to the axes is the box's own.
+	const cut = (normal: Vec3, on: Vec3, out: number) => {
+		if (Math.max(Math.abs(normal.x), Math.abs(normal.y), Math.abs(normal.z)) < 1 - 1e-9)
+			cuts.push({ normal, offset: dot(normal, sub(on, center)) + out });
+	};
+	cut(n, ring[0]!, PLATE);
+	cut(scale(n, -1), ring[0]!, PLATE);
+	ring.forEach((p, i) => {
+		const edge = sub(ring[(i + 1) % ring.length]!, p);
+		if (dot(edge, edge) > 1e-6) cut(unit(cross(edge, n)), p, LAP);
+	});
+	return cuts.length ? { ...box(center, half), cuts } : box(center, half);
+}
+
+/**
+ * The hull as it is drawn (#2878), every plate of it a thin solid, simplified
+ * to within a few metres (tools/assets/hullFit.ts); one box a part (above)
+ * filled the gaps between with solid air. A craft never gets behind a plate:
+ * its sweep steps by less than its own balls. tools/assets/hullFit.test.ts
+ * measures it against the model.
+ */
+function platesOf(): Box[] {
+	const { points, plates } = decodeHull(SDF1B_HULL);
+	const corners = points.map(([x, y, z]) => shipPoint({ x, y, z }));
+	return plates.map((ring) => plate(ring.map((i) => corners[i]!)));
+}
+
+/** What is left of a plate outside the notch: itself, when they do not meet. */
+function outsideNotch(b: Box): Box[] {
+	const { center: c, half: h } = b;
+	const whole: Span6 = [c.x - h.x, c.x + h.x, c.y - h.y, c.y + h.y, c.z - h.z, c.z + h.z];
+	const pieces = cutSpan(whole, NOTCH.map(shipLength) as unknown as Span6);
+	if (pieces[0] === whole) return [b];
+	return pieces.flatMap(([x0, x1, y0, y1, z0, z1]) => {
+		const piece = box(
+			{ x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: (z0 + z1) / 2 },
+			{ x: (x1 - x0) / 2, y: (y1 - y0) / 2, z: (z1 - z0) / 2 }
+		);
+		const left = {
+			...piece,
+			cuts: (b.cuts ?? []).map(({ normal, offset }) => ({
+				normal,
+				offset: offset - dot(normal, sub(piece.center, c))
+			}))
+		};
+		return boxFaces(left).length ? [left] : [];
+	});
+}
+
+let hull: { readonly sealed: readonly Box[]; readonly open: readonly Box[] } | null = null;
+
+/**
+ * The hull the run collides with: sealed (the breach closed, its pane in
+ * front), and open, the notch cut from every plate it meets. Built on first
+ * use, so a page that opens in the city never pays for it.
+ */
+export function hullProxies(): { readonly sealed: readonly Box[]; readonly open: readonly Box[] } {
+	if (!hull) {
+		const plates = platesOf();
+		hull = { sealed: [...plates, span(...PANE)], open: plates.flatMap(outsideNotch) };
+	}
+	return hull;
 }

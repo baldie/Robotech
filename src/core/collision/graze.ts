@@ -9,6 +9,7 @@ import {
 	type Quat,
 	type Vec3
 } from '../math';
+import { nearBoxes } from './near';
 import { bounds, clearOf, shapeReach, sweep, sweepShape, type Box, type Shape } from './proxy';
 
 /**
@@ -99,15 +100,19 @@ function deflect(orientation: Quat, normal: Vec3, maxAngle: number): Quat {
 
 /**
  * Resolves one flight step against the proxies. Call after the flight model
- * with the state before and after its step.
+ * with the state before and after its step. A set with cut boxes in it is a
+ * hull, thousands of plates that never move, so it is read off a grid
+ * (collision/near); any other is small, or has boxes that move in place.
  */
-export function createGraze(proxies: readonly Box[], tuning: GrazeTuning): Graze {
-	const around = bounds(proxies);
+export function createGraze(all: readonly Box[], tuning: GrazeTuning): Graze {
+	const near = all.some((b) => b.cuts) ? nearBoxes(all) : null;
+	const around = bounds(all);
 	return (previous, next, dtMs, shape) => {
 		const reach = shape ? shapeReach(shape) : tuning.radius;
 		if (clearOf(around, previous.position, next.position, reach)) {
 			return { state: next, contact: null };
 		}
+		const proxies = near ? near(previous.position, next.position, reach) : all;
 		let position: Vec3;
 		let normal: Vec3;
 		let point: Vec3;

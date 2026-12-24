@@ -589,8 +589,8 @@ export interface RunRules {
 	readonly gear?: {
 		readonly tuning: GearTuning;
 		readonly ground: { readonly sealed: readonly Box[]; readonly open: readonly Box[] };
-		/** Spatial index over `ground` when `sealed === open` (city `sim.solid`, #2138). */
-		readonly index?: FloorIndex;
+		/** `ground` on a grid (the city's solids, #2138; the SDF-1's plates, #2878), the same sealed and open or one of each. */
+		readonly index?: FloorIndex | { readonly sealed: FloorIndex; readonly open: FloorIndex };
 	} | null;
 	/** The handoff into the hull and the doors (#200, on by default since #302); absent or null for #200's old ending. */
 	readonly autopilot?: AutopilotTuning | null;
@@ -1903,7 +1903,10 @@ export function gearGround(
 	mission: MissionState,
 	gear: NonNullable<RunRules['gear']>
 ): readonly Box[] | FloorIndex {
-	return gear.index ?? (breachOpen(mission) ? gear.ground.open : gear.ground.sealed);
+	const open = breachOpen(mission);
+	const { index } = gear;
+	if (!index) return open ? gear.ground.open : gear.ground.sealed;
+	return 'below' in index ? index : open ? index.open : index.sealed;
 }
 
 /**

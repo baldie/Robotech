@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { defaultMissionTuning } from '../mission/sequencer';
 import { box } from '../collision/proxy';
-import { sdf1bOpenProxies, sdf1bProxies } from '../collision/sdf1b';
+import type { FloorIndex } from '../collision/floor';
+import { hullProxies } from '../collision/sdf1b';
+import { PROMETHEUS_DECK } from '../intro/launch';
 import { spaceHull } from '../deckGear';
 import { heightAbove } from '../gear/gear';
 import {
@@ -60,8 +62,9 @@ describe('gearRules', () => {
 		const rules = gearRules('?', null)!;
 		// The ship's boxes, then the Prometheus's deck hardware (#2457): what the run collides with.
 		expect(rules.ground).toBe(spaceHull());
-		expect(rules.ground.sealed.slice(0, sdf1bProxies.length)).toEqual(sdf1bProxies);
-		expect(rules.ground.open.slice(0, sdf1bOpenProxies.length)).toEqual(sdf1bOpenProxies);
+		const ship = hullProxies();
+		expect(rules.ground.sealed.slice(0, ship.sealed.length)).toEqual(ship.sealed);
+		expect(rules.ground.open.slice(0, ship.open.length)).toEqual(ship.open);
 	});
 
 	it('measures the city over its own boxes, so the gear drops over streets and roofs', () => {
@@ -70,11 +73,26 @@ describe('gearRules', () => {
 		expect(rules.ground.open).toBe(ground);
 		expect(rules.index).toBeDefined();
 		expect(heightAbove(rules.ground.sealed, { x: 10, y: 20, z: 10 })).toBeCloseTo(20, 6);
-		expect(heightAbove(rules.index!, { x: 10, y: 20, z: 10 })).toBeCloseTo(20, 6);
+		expect(heightAbove(rules.index as FloorIndex, { x: 10, y: 20, z: 10 })).toBeCloseTo(20, 6);
 	});
 
-	it('leaves index undefined for space runs (#2138)', () => {
-		expect(gearRules('?', null)!.index).toBeUndefined();
+	it('measures space off a grid, as over every plate, near enough to land (#2878)', () => {
+		const { ground: hull, index } = gearRules('?', null)!;
+		const { sealed, open } = index as { sealed: FloorIndex; open: FloorIndex };
+		const D = PROMETHEUS_DECK;
+		for (const [x, up] of [
+			[D.deckEndX - 50, 12],
+			[D.deckEndX - 400, 45],
+			[D.deckEndX - 700, 100]
+		] as const) {
+			const p = { x, y: D.top + up, z: D.z };
+			const height = heightAbove(hull.sealed, p);
+			expect(Math.abs(height - up)).toBeLessThan(3);
+			expect(heightAbove(sealed, p)).toBe(height);
+			expect(heightAbove(open, p)).toBe(height);
+		}
+		// Out in the open there is no floor.
+		expect(heightAbove(sealed, { x: D.bowX + 500, y: D.top, z: D.z })).toBe(Infinity);
 	});
 
 	it('is off with ?gear=off, either way', () => {

@@ -1,3 +1,4 @@
+import { cutTop } from './cuts';
 import { localTop, type Box } from './proxy';
 import { reachOf } from './reach';
 
@@ -29,7 +30,9 @@ export function floorBelow(boxes: readonly Box[], x: number, y: number, z: numbe
 			const lz = dx * r.yaw.sin + dz * r.yaw.cos;
 			if (Math.abs(lx) > b.half.x || Math.abs(lz) > b.half.z) continue;
 			// Under a slanted roof (#793), the slant where it stands.
-			top = b.center.y + localTop(b, lx, lz);
+			const cut = b.cuts ? cutTop(b, lx, lz) : localTop(b, lx, lz);
+			if (cut === null) continue;
+			top = b.center.y + cut;
 		} else top = b.center.y + r.y;
 		if (y < top) continue;
 		if (top > best) best = top;

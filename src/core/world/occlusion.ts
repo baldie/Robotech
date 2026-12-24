@@ -137,6 +137,14 @@ export interface Occluders {
 	readonly masks: { readonly [U in Use]: Mask };
 	/** Box indices by `CELL` m cell of their footprint. */
 	readonly grid: ReadonlyMap<number, readonly number[]>;
+	/**
+	 * How low and high each box with cuts reaches (#2878: the SDF-1's thousands
+	 * of plates stand over one another, 6 km high, and never move), so a ray
+	 * passes over those out of its height. Any other box is always tested: 0..0
+	 * is never read for it.
+	 */
+	readonly low: Float64Array;
+	readonly high: Float64Array;
 	/** Boxes too wide for the grid (the hold's slabs): tested by every ray. */
 	readonly wide: readonly number[];
 }
@@ -175,8 +183,15 @@ const key = (cx: number, cz: number) => (cx + 2048) * 4096 + (cz + 2048);
 export function occluders(world: World, { legacy = false }: { legacy?: boolean } = {}): Occluders {
 	const grid = new Map<number, number[]>();
 	const wide: number[] = [];
+	const low = new Float64Array(world.boxes.length);
+	const high = new Float64Array(world.boxes.length);
 	world.boxes.forEach((e, k) => {
 		const b = e.box;
+		if (b.cuts) {
+			const ey = reach(b, 'y');
+			low[k] = b.center.y - ey - 1e-6;
+			high[k] = b.center.y + ey + 1e-6;
+		}
 		const ex = reach(b, 'x');
 		const ez = reach(b, 'z');
 		const x0 = cellOf(b.center.x - ex);
@@ -195,7 +210,7 @@ export function occluders(world: World, { legacy = false }: { legacy?: boolean }
 				else grid.set(at, [k]);
 			}
 	});
-	return { world, masks: legacy ? LEGACY_MASKS : MASKS, grid, wide };
+	return { world, masks: legacy ? LEGACY_MASKS : MASKS, grid, low, high, wide };
 }
 
 /** Occluders over bare `boxes`, each tagged `layers` (a building by default): a test's walls. */
@@ -249,6 +264,8 @@ function holds(b: Box, p: Vec3): boolean {
 	);
 	const e = 1e-6;
 	if (Math.abs(l.x) > b.half.x + e || Math.abs(l.y) > b.half.y + e || Math.abs(l.z) > b.half.z + e)
+		return false;
+	if (b.cuts?.some(({ normal: n, offset }) => n.x * l.x + n.y * l.y + n.z * l.z > offset + e))
 		return false;
 	const plane = slopePlane(b);
 	return (
@@ -304,9 +321,17 @@ export function ray(
 	};
 	for (const k of o.wide) test(k);
 	if (mask.stop !== 0)
-		walk(from, dir, max, (cx, cz, enter) => {
+		walk(from, dir, max, (cx, cz, enter, leave) => {
 			if (enter > best) return false;
-			for (const k of o.grid.get(key(cx, cz)) ?? []) test(k);
+			const y0 = from.y + dir.y * enter;
+			const y1 = from.y + dir.y * Math.min(leave, max);
+			const under = Math.min(y0, y1);
+			const over = Math.max(y0, y1);
+			for (const k of o.grid.get(key(cx, cz)) ?? []) {
+				// Out of the ray's height in this cell: if it meets it in another, it is tested there.
+				if (boxes[k]!.box.cuts && (o.low[k]! > over || o.high[k]! < under)) continue;
+				test(k);
+			}
 			return true;
 		});
 	if (mask.stop & BODY)
@@ -338,14 +363,14 @@ export function clear(o: Occluders, from: Vec3, to: Vec3, use: Use, options?: Ra
 
 /**
  * The cells the plan line from `from` along `dir` for `max` crosses, in order
- * (Amanatides & Woo); `visit` gets each with the distance it enters it at, and
- * stops the walk by returning false.
+ * (Amanatides & Woo); `visit` gets each with the distances it enters and leaves
+ * it at, and stops the walk by returning false.
  */
 function walk(
 	from: Vec3,
 	dir: Vec3,
 	max: number,
-	visit: (cx: number, cz: number, enter: number) => boolean
+	visit: (cx: number, cz: number, enter: number, leave: number) => boolean
 ): void {
 	let cx = cellOf(from.x);
 	let cz = cellOf(from.z);
@@ -359,7 +384,7 @@ function walk(
 	let tz = az > 1e-12 ? (sz > 0 ? (cz + 1) * CELL - from.z : from.z - cz * CELL) / az : Infinity;
 	let enter = 0;
 	for (;;) {
-		if (!visit(cx, cz, enter)) return;
+		if (!visit(cx, cz, enter, Math.min(tx, tz))) return;
 		if (tx < tz) {
 			enter = tx;
 			if (enter > max) return;

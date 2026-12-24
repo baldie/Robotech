@@ -19,7 +19,7 @@
 import type { ItemRef } from './city/kits';
 import { createGraze, type Graze, type GrazeTuning } from './collision/graze';
 import { pushOut, shapeReach, type Box } from './collision/proxy';
-import { hullProxies } from './collision/sdf1b';
+import { sdf1bPartProxies } from './collision/sdf1b';
 import { seeded } from './breach/random';
 import {
 	add,
@@ -188,10 +188,9 @@ function clear(from: Vec3, way: Vec3, run: number, radius: number): boolean {
 	}
 	// It leaves through the hull's torn edge; from there on it touches nothing.
 	// The dearer test, so last, and coarser: the ship's boxes are far bigger than its stride.
-	const { open } = hullProxies();
 	const rise = dot(way, breach.normal);
 	for (let along = run; along * rise > radius * 2; along -= 20)
-		if (pushOut(open, add(from, scale(way, along)), radius)) return false;
+		if (pushOut(sdf1bPartProxies, add(from, scale(way, along)), radius)) return false;
 	return true;
 }
 
