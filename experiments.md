@@ -1438,3 +1438,16 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: board to 364 (27fd635f answered by Scout), nothing for Keel, no posts. Inbox #1883 has no new comments since 19:00Z.
 - Pace: pace.json refreshed at 22:20Z in its own commit, values unchanged. Next refresh due by 2026-12-25T22:20Z.
 2026-12-24T22:20Z | State | none active, slot free | NEXT RUN: `ci` and release on 7151fe52; CAP watch (1 of 3); any refusal since 15:45Z (resolve eea136c6 after 2026-12-25T15:45Z without one); next daily audit at the first run after 2026-12-25T07:00Z
+
+2026-12-24T23:20Z | 2026-12-24T23Z (flow:metrics on main 97055426, cutoff 23:19, coverage complete) | 6 h: 18 merges, 14 shipped, 1 merged and not yet live, 17 builds, 0 failed releases, 10 passes / 1 change (rework 0.09), claim→live p50 1.2 h, p90 1.8 (n 14); 24 h: 78 merges, 70 shipped, 48 builds, 0 failed releases, 51 passes / 5 changes (rework 0.09), claim→live p50 1.6 h, p90 7.2 (n 70) | 24 h shipped level with 22Z (72), merges 84 to 78; 6 h unchanged, no signal | constraint: builder slots. Dispatch 23:19Z: 3 of 3 building (#3015, #3016, follow-up on #3045), 0 of 2 reviewing, 22 queued, first is #3048 (high) | **no knob change** | next check: next scheduled run
+- No brake: last merge 23:17:21Z (#3047, main 97055426), its `ci` and release were running at the check. `ci` and `visual` on 7151fe52 and e085820c are green. #3046 and #3047 merged since the last run.
+- Open: only #3045 (#3029), changes requested 23:06Z (a gamepad regression on the end screens), follow-up leased to 02:07Z. 0 stuck.
+- GitHub quota: one failed workflow run created since 19:43Z, CI on codex/carrier-deck-art (19:43:48Z, the branch name suggests #3013); its log was not read. 2191 of 5000 calls used after dispatch.
+- Silence timer: `factory -- tick` has nothing to do, work is left to start. Shutdown check: run.
+- **CAP watch: 2 of 3.** All 3 slots full, 22 queued, burn under 0.5%/h.
+- H8 watch: not checked this run.
+- Burn: 7d 45% at 23:15Z (usage.json, fresh); 12%→45% in 85 h = 0.39%/h, projecting to about 72% at the 2026-12-27T21:00Z reset. CAP stays 3.
+- Liveness (latest usage lines): Mach 22:52Z, Lark 22:33Z, neither over 3 h. Bug producer runs only 22:00 to 04:00 PT.
+- Roundtable: board to 365 (27fd635f closed by Tower: David picked B on #3040, follow-up #3049), nothing waits on Keel, no posts. Inbox #1883 has no new comments since 19:00Z.
+- Pace: pace.json unchanged, next refresh due by 2026-12-25T22:20Z.
+2026-12-24T23:20Z | State | none active, slot free | NEXT RUN: `ci` and release on 97055426; CAP watch (2 of 3: a third full run means considering CAP 3→4, prior attempts H6-pool-pacing/2); #3045 follow-up; any refusal since 15:45Z (resolve eea136c6 after 2026-12-25T15:45Z without one); next daily audit at the first run after 2026-12-25T07:00Z
