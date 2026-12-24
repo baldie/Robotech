@@ -5,6 +5,7 @@
  * Battloid are the room's own step, so the watcher's page is told each of them.
  */
 import { describe, expect, it } from 'vitest';
+import { createHealth } from '../../combat/damage';
 import * as driveCode from '../../drive';
 import { DRIVE, type ParkedCar } from '../../drive/drive';
 import { CAR_THROW, HEAD_TOP, releaseMs } from '../../guardian/carThrow';
@@ -67,9 +68,9 @@ const rules: RunRules = {
 	drive: { cars: [car], condition: () => 'whole', tuning: DRIVE, code: driveCode }
 };
 
-/** Seat `i`'s Battloid, 40 m along from the last: the car is in front of the first alone. */
-function placed(i: number): Run {
-	const craft = { ...stood.craft, position: { ...spot, x: spot.x + i * 40 } };
+/** Seat `i`'s Battloid, 40 m along from the last: the car is in front of the `thrower` alone. */
+function placed(i: number, thrower = 0): Run {
+	const craft = { ...stood.craft, position: { ...spot, x: spot.x + (i - thrower) * 40 } };
 	return { ...stood, craft, craftBefore: craft };
 }
 
@@ -77,17 +78,17 @@ const LIFT = 30;
 const PULL = LIFT + Math.ceil(CAR_THROW.liftMs / STEP_MS) + 20;
 const GONE = PULL + Math.ceil(releaseMs() / STEP_MS);
 
-function room(pipe: SimOptions) {
+function room(pipe: SimOptions, thrower = 0, start: (run: Run) => Run = (run) => run) {
 	let seated = 0;
 	return createSharedRoom({
 		rules,
 		pipe,
-		world: { start: () => placed(seated++) },
+		world: { start: () => start(placed(seated++, thrower)) },
 		alive: false,
 		script: (i, tick) =>
 			record(tick, {
-				presses: i === 0 && tick === LIFT ? ['exit'] : [],
-				fire: i === 0 && tick === PULL
+				presses: i === thrower && tick === LIFT ? ['exit'] : [],
+				fire: i === thrower && tick === PULL
 			})
 	});
 }
@@ -130,5 +131,66 @@ describe('a car pitched in a shared world (#2843)', () => {
 		// And the thrower's own page predicted its push as the room stepped it.
 		expect(h.pages[0]!.run!.craft.position.z).toBeCloseTo(spot.z - CAR_THROW.recoil, 2);
 		expect(h.pages.map((p) => p.wrong)).toEqual([0, 0]);
+	});
+});
+
+describe("a pitched car on its thrower's own page (#2857)", () => {
+	/** What the page of seat `thrower` drew of the car, a tick at a time from its release on, and the room. */
+	function drawn(pipe: SimOptions, thrower: number, start?: (run: Run) => Run) {
+		const h = room(pipe, thrower, start);
+		const page = h.pages[thrower]!;
+		const cars: ParkedSpot[] = [];
+		for (let t = 0; t < GONE + 150; t++) {
+			h.run(1);
+			if (page.run?.mode?.threw || cars.length) cars.push(carIn(page.run)!);
+		}
+		return { h, page, cars, lands: carIn(h.inside.truth(page.mp.you!))! };
+	}
+	type ParkedSpot = NonNullable<ReturnType<typeof carIn>>;
+	/** How far down the street it went on each tick. */
+	const strides = (cars: readonly ParkedSpot[]) => cars.slice(1).map((c, i) => c.z - cars[i]!.z);
+	/** The flight's own pace, a tick. */
+	const PACE = (defaultCarryTuning.range * STEP_MS) / defaultCarryTuning.flightMs;
+	const TICKS = Math.round(defaultCarryTuning.flightMs / STEP_MS);
+
+	describe.each(PIPES)('on %s', (_, pipe) => {
+		it.each([0, 1])('flies on every tick from the release to the landing, seat %i', (thrower) => {
+			const { h, page, cars, lands } = drawn(pipe, thrower);
+			const went = strides(cars);
+			expect(went.slice(0, TICKS).map((d) => +d.toFixed(3))).toEqual(
+				Array<number>(TICKS).fill(+PACE.toFixed(3))
+			);
+			// Down, it lies where the room has it, and nothing moves it after.
+			expect(Math.max(...went.slice(TICKS).map(Math.abs))).toBeLessThan(1e-6);
+			expect(cars.at(-1)).toEqual(lands);
+			expect(lands.dead).toBe(true);
+			expect(page.run!.hurled).toBeUndefined();
+			expect(page.client.drift).toMatchObject({ corrections: 0, desyncs: 0 });
+			expect(h.pages.map((p) => p.wrong)).toEqual([0, 0]);
+		});
+
+		it('stops at a foe in its way, as it does in the room, and never flies on through it', () => {
+			const at = { x: spot.x, y: spot.y + 3, z: spot.z + 40 };
+			const foe = (run: Run): Run => ({
+				...run,
+				foeSerial: 7,
+				lead: {
+					id: 7,
+					travelled: 0,
+					position: at,
+					before: at,
+					orientation: { x: 0, y: 1, z: 0, w: 0 },
+					moving: false,
+					health: createHealth('heavy'),
+					role: 'armour'
+				}
+			});
+			const { page, cars, lands } = drawn(pipe, 0, foe);
+			expect(lands.z).toBeLessThan(at.z);
+			expect(page.run!.lead!.grappled?.phase).toBe('stunned');
+			expect(Math.min(...strides(cars))).toBeGreaterThan(-1e-6);
+			expect(Math.max(...cars.map((c) => c.z))).toBeCloseTo(lands.z, 6);
+			expect(cars.at(-1)).toEqual(lands);
+		});
 	});
 });
