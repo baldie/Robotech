@@ -74,6 +74,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { APP, mintInstallationToken } from './app-token.ts';
+import { patientFetch } from './rate-limit.ts';
 import {
 	checksGreen,
 	githubDeps,
@@ -1233,8 +1234,9 @@ export function render(p: Plan): string {
 // --- GitHub, read-only --------------------------------------------------------
 
 export async function readGithub(repo: string, token: string, now: Date): Promise<Plan> {
+	const send = patientFetch();
 	async function get<T>(path: string): Promise<T> {
-		const res = await fetch(`https://api.github.com/repos/${repo}${path}`, {
+		const res = await send(`https://api.github.com/repos/${repo}${path}`, {
 			headers: {
 				Accept: 'application/vnd.github+json',
 				Authorization: `Bearer ${token}`,
@@ -1294,7 +1296,7 @@ export async function readGithub(repo: string, token: string, now: Date): Promis
 	}
 
 	// PRs, mergeability and checks are read the way the merge sweep reads them.
-	const sweep = githubDeps(repo, token);
+	const sweep = githubDeps(repo, token, undefined, send);
 	// A red main (#1678): with an open red-ci bug, read what each red PR fails.
 	const redOpen = redMainBugs(issues).length > 0;
 	async function failedTests(job: CheckRun): Promise<string[]> {
