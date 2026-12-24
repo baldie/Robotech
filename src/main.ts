@@ -574,6 +574,7 @@ import { createInkPanel } from './render/inkPanel';
 import { createFrameClock } from './render/frameClock';
 import { length, multiply, rotateVector, sub } from './core/math';
 import { headingOf as craftHeading } from './core/onfoot/shape';
+import { carriedCar, shownThrow, stoodAt, throwReach } from './core/guardian/carThrow';
 import { stretchedBy, wakeShiver } from './core/mission/slipstream';
 import { speedLinesActive } from './core/feel/speedLines';
 import { createSpeedLines } from './ui/hud/speedLines';
@@ -2815,10 +2816,16 @@ function gripReach(grip: Grip, tuning: GrappleTuning, strain: ReturnType<typeof 
 	const target = strain && strain.foe === foe ? shifted(foe.position, strain.at) : foe.position;
 	return { amount: gripHands(grip, tuning), target, lean: 0 };
 }
-/** The Battloid's hand on the car it carries (#2356): the reach's arm (#701) out to it, where core holds it. Read only. */
-function carryReach(id: number) {
-	const car = run.cars?.find((c) => c.id === id);
-	return car ? { amount: 1, target: { x: car.x, y: car.y + 0.8, z: car.z }, lean: 0 } : null;
+/**
+ * The run's cars as drawn between steps (#2843): the one in the Battloid's
+ * hand by the machine's own drawn pose, so the hand and the car move as one.
+ * Core's stay where they are. Read only.
+ */
+function carsShown(pose: Parameters<typeof craftHeading>[0], alpha: number) {
+	const carry = run.mode && shownThrow(run.mode, (1 - alpha) * STEP_MS).carry;
+	if (!carry) return run.cars;
+	const at = carriedCar(pose.position, craftHeading(pose), carry);
+	return run.cars?.map((c) => (c.id === carry.car ? stoodAt(c, at) : c));
 }
 /**
  * The car lifted, set down, hurled or let fall (#2356): the metal's clang,
@@ -4938,7 +4945,9 @@ engine.runRenderLoop(() => {
 	cityNow?.drive?.frame(
 		driven,
 		// One another player drives, where they are drawn (#2489); whoever shares ours, in it (#2490).
-		mpTabs ? mpTabs.drawnCars(performance.now(), run.cars, rules.drive?.cars, ownCar) : run.cars,
+		mpTabs
+			? mpTabs.drawnCars(performance.now(), carsShown(pose, alpha), rules.drive?.cars, ownCar)
+			: carsShown(pose, alpha),
 		ownCar,
 		observerView.eye,
 		// The effects' clock: the burning car plays slowly through MIA's slow blow (#1604).
@@ -5403,7 +5412,9 @@ engine.runRenderLoop(() => {
 	const sight = armed ? sightNow() : null;
 	const cursorStyle = sight ? 'none' : '';
 	if (canvas.style.cursor !== cursorStyle) canvas.style.cursor = cursorStyle;
-	bodyYaw = bodyYawToward(bodyYaw, sight?.point ?? null, dt);
+	// Carrying or throwing a car (#2843) it squares up to the throw: the torso's turn is the pitch's.
+	const pitching = !!run.mode?.carry || !!run.mode?.threw;
+	bodyYaw = bodyYawToward(bodyYaw, pitching ? null : (sight?.point ?? null), dt);
 	// The reticle (#983): where the HUD would put it, inside the play area, in
 	// the world behind the craft where the craft is nearer, in every form.
 	const reticleAt = inPlay(sight ? aimToScreen(sight.point, lens()) : input.reticle, playNow());
@@ -6046,20 +6057,23 @@ engine.runRenderLoop(() => {
 						reach:
 							run.mode.grip && rules.guardian.tuning.grapple
 								? gripReach(run.mode.grip, rules.guardian.tuning.grapple, strain)
-								: run.mode.carry
-									? carryReach(run.mode.carry.car)
-									: run.mode.reach && rules.guardian.tuning.reach
-										? {
-												amount: reachArm(run.mode.reach, rules.guardian.tuning.reach),
-												target: run.mode.reach.target.hand,
-												lean: reachLean(
-													run.mode.reach,
-													pose.position,
-													rotateVector(pose.orientation, { x: 0, y: 0, z: 1 }),
-													rules.guardian.tuning.reach
-												)
-											}
-										: null,
+								: run.mode.reach && rules.guardian.tuning.reach
+									? {
+											amount: reachArm(run.mode.reach, rules.guardian.tuning.reach),
+											target: run.mode.reach.target.hand,
+											lean: reachLean(
+												run.mode.reach,
+												pose.position,
+												rotateVector(pose.orientation, { x: 0, y: 0, z: 1 }),
+												rules.guardian.tuning.reach
+											)
+										}
+									: // Under the car it holds, and on through the throw (#2843).
+										throwReach(
+											shownThrow(run.mode, (1 - alpha) * STEP_MS),
+											pose.position,
+											craftHeading(pose)
+										),
 						// Its head toward the reticle (#2603); home while the gun is away.
 						look: headLookOn
 							? {

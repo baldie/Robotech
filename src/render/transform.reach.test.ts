@@ -18,6 +18,15 @@ import type { AssetContainer } from '@babylonjs/core/assetContainer';
 import { Scene } from '@babylonjs/core/scene';
 import '@babylonjs/loaders/glTF/2.0';
 import type { Gait } from '../core/guardian/guardian';
+import {
+	CAR_THROW,
+	followArm,
+	holdArm,
+	LEFT_ARM,
+	releaseMs,
+	type ThrowArm
+} from '../core/guardian/carThrow';
+import { STEP_MS } from '../core/loop';
 import { createTransformView, type TransformView } from './transform';
 
 const DIR = 'public/assets/vermillion/battloid/';
@@ -150,5 +159,52 @@ describe('the reach-in on the Battloid rig (#2048): the free left hand goes in, 
 		const gun = at(GUN);
 		view.pose(1, AT_REST, 1, 0, 0, null);
 		expect(Vector3.Distance(at(GUN), gun)).toBeLessThan(1e-6);
+	});
+});
+
+describe('the car pitched on the Battloid rig (#2843): the left arm and the torso', () => {
+	/** The rig as the test loads it faces -z, its left +x: core's frame turned half round. */
+	const pose = (arm: ThrowArm | null) => {
+		const p = arm && new Vector3(-arm.hand.right, arm.hand.up, -arm.hand.ahead);
+		view.pose(1, AT_REST, 1, 0, 0, arm && p ? { ...arm, target: p, lean: 0 } : null);
+		return p;
+	};
+	const held = (throwMs: number) => holdArm({ car: 0, ms: CAR_THROW.liftMs, armed: true, throwMs });
+	const SHOULDER = /Left Shoulder_\d+$/;
+
+	it("core's shoulder and arm are the asset's", () => {
+		pose(null);
+		const s = at(SHOULDER);
+		expect(s.x).toBeCloseTo(-LEFT_ARM.shoulder.right, 1);
+		expect(s.y).toBeCloseTo(LEFT_ARM.shoulder.up, 1);
+		expect(s.z).toBeCloseTo(-LEFT_ARM.shoulder.ahead, 1);
+	});
+
+	it('the palm is under the car every step to the release', () => {
+		for (let ms = 0; ms <= releaseMs(); ms += STEP_MS) {
+			const p = pose(held(ms))!;
+			expect(Vector3.Distance(view.fist()!, p)).toBeLessThan(0.05);
+		}
+	});
+
+	it('the torso turns over still feet: the left shoulder back, then through', () => {
+		pose(null);
+		const foot = at(/Exhaust\.LOWERx\.L_/);
+		const rest = ahead(at(SHOULDER));
+		pose(held(CAR_THROW.windMs));
+		expect(ahead(at(SHOULDER))).toBeLessThan(rest - 1);
+		expect(Vector3.Distance(at(/Exhaust\.LOWERx\.L_/), foot)).toBeLessThan(1e-6);
+		pose(held(releaseMs()));
+		expect(ahead(at(SHOULDER))).toBeGreaterThan(rest + 1);
+		expect(Vector3.Distance(at(GUN), at(RIGHT))).toBeLessThan(1.5);
+	});
+
+	it('is back in its own stance once the arm is home', () => {
+		pose(null);
+		const rest = [at(LEFT), at(GUN), at(SHOULDER)];
+		pose(followArm(CAR_THROW.followMs + CAR_THROW.homeMs));
+		[at(LEFT), at(GUN), at(SHOULDER)].forEach((p, i) =>
+			expect(Vector3.Distance(p, rest[i]!)).toBeLessThan(1e-3)
+		);
 	});
 });

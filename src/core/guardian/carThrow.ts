@@ -17,7 +17,7 @@
  * (silhouettes, pacing), logged in Taste.md. Engine-free.
  */
 import { clamp, smoothstep, type Vec3 } from '../math';
-import type { CarTilt } from '../drive/drive';
+import type { CarTilt, MovedCar } from '../drive/drive';
 import type { Carry } from './carry';
 
 /** A point in the Battloid's own frame (m from its pivot). */
@@ -185,6 +185,13 @@ export function carriedCar(at: Vec3, heading: number, carry: Carry): CarriedCar 
 	};
 }
 
+/** `car` put at `p`, tipped only as `p` is: nothing left of how it lay before. */
+export function stoodAt(car: MovedCar, p: CarriedCar): MovedCar {
+	const next: { -readonly [K in keyof MovedCar]: MovedCar[K] } = { ...car };
+	delete next.tilt;
+	return { ...next, ...p };
+}
+
 /** How far (m) the push moves the Battloid in the step of `dtMs` that starts `ms` after the release: hard, then easing to rest. */
 export function recoilStep(ms: number, dtMs: number): number {
 	const gone = (t: number) => {
@@ -198,6 +205,24 @@ export function recoilStep(ms: number, dtMs: number): number {
 export function stepThrew(threw: Threw, dtMs: number): Threw | null {
 	const ms = threw.ms + dtMs;
 	return ms >= T.followMs + T.homeMs ? null : { ...threw, ms };
+}
+
+/** The Battloid's hold or throw as render draws it: `ago` ms before the step it was last at. */
+export function shownThrow(
+	mode: { readonly carry?: Carry; readonly threw?: Threw },
+	ago: number
+): { readonly carry?: Carry; readonly threw?: Threw } {
+	const { carry, threw } = mode;
+	const was = (ms: number) => Math.max(0, ms - ago);
+	if (carry)
+		return {
+			carry: {
+				...carry,
+				ms: was(carry.ms),
+				...(carry.throwMs === undefined ? {} : { throwMs: was(carry.throwMs) })
+			}
+		};
+	return threw ? { threw: { ...threw, ms: was(threw.ms) } } : {};
 }
 
 /**

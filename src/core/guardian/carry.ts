@@ -4,16 +4,16 @@
  * its kill switch (`?grapple=off`, grapple `pickGrapple`).
  *
  * In Battloid on its feet, a parked car on the street in front within reach,
- * the Use reads **Lift car**. The press lifts it to chest height, crosswise in
- * front of the cockpit (`heldCar`). Both hands are on it: the gun and the
- * missiles are quiet and the walk is slower (`burdened`). Fire from the front
+ * the Use reads **Lift car**. The press lifts it over the head, crosswise on
+ * the left palm (#2843, ./carThrow `carriedCar`). The gun and the missiles
+ * are quiet and the walk is slower (`burdened`). Fire from the front
  * (`soaks`: a round or a shell from inside the cone ahead) lands on the car,
  * not the machine, until the car is emptied; then it burns in the hands, as an
  * emptied street car does (drive/fuse), and soaks nothing more. Use again sets
  * it down in front (`setDownAt`).
  *
- * Fire while carrying hurls it where the Battloid faces, on the grapple's
- * throw (grapple `throwFrom`, its arc and its wall stop) at the car's own
+ * Fire while carrying pitches it where the Battloid faces (#2843: a windup,
+ * then the release), on the grapple's throw (grapple `throwFrom`, its arc and its wall stop) at the car's own
  * range. A foe it flies into is struck down and stunned (`strikeDamage`: a grunt dies, the rest
  * take a heavy share); into a building it smashes as a thrown foe
  * does (core/run `slammed`). It lands as a wreck (emptied, so its fuse lights)
@@ -42,11 +42,11 @@ export interface CarryTuning {
 	readonly rise: number;
 	/** Within this many degrees of the nose: the car in front. */
 	readonly facing: number;
-	/** Held this far (m, level) in front of the pivot. */
+	/** Set down this far (m, level) in front of the pivot. */
 	readonly hold: number;
-	/** Its floor held this high (m) over the pivot: chest height. */
-	readonly lift: number;
-	/** The walk under it, a share of the stick (both hands full). */
+	/** This high (m) over the pivot a wall in the way is looked for: chest height, for a set-down and a throw. */
+	readonly chest: number;
+	/** The walk under it, a share of the stick. */
 	readonly walk: number;
 	/** Fire from within this many degrees of the nose lands on the car. */
 	readonly cover: number;
@@ -74,7 +74,7 @@ export const defaultCarryTuning: CarryTuning = {
 	rise: 4,
 	facing: 50,
 	hold: 6,
-	lift: 1,
+	chest: 1,
 	walk: 0.55,
 	cover: 55,
 	round: 0.25,
@@ -163,22 +163,10 @@ export function liftCar(
 export type WallFinder = ((from: Vec3, to: Vec3) => number | null) | null;
 
 /**
- * Where the car is held: `hold` m in front of the pivot (short of a wall
- * there), its floor `lift` over the pivot, turned crosswise, broadside to
- * what is in front.
+ * Where the car goes down when it is set down or dropped: `hold` m in front of
+ * the pivot (short of a wall there, looked for at chest height), on the ground
+ * `ground` (its height there), crosswise as it was held.
  */
-export function heldCar(
-	at: Vec3,
-	heading: number,
-	tuning: CarryTuning,
-	wall: WallFinder = null
-): { readonly x: number; readonly y: number; readonly z: number; readonly heading: number } {
-	const y = at.y + tuning.lift;
-	const p = heldAt(at, heading, tuning.hold, y, wall);
-	return { x: p.x, y, z: p.z, heading: heading + Math.PI / 2 };
-}
-
-/** Where the car goes down when set down: where it is held, on the ground `ground` (its height there). */
 export function setDownAt(
 	at: Vec3,
 	heading: number,
@@ -186,7 +174,8 @@ export function setDownAt(
 	tuning: CarryTuning,
 	wall: WallFinder = null
 ): { readonly x: number; readonly y: number; readonly z: number; readonly heading: number } {
-	return { ...heldCar(at, heading, tuning, wall), y: ground };
+	const p = heldAt(at, heading, tuning.hold, at.y + tuning.chest, wall);
+	return { x: p.x, y: ground, z: p.z, heading: heading + Math.PI / 2 };
 }
 
 /** Whether fire coming from `from` meets the car held in front: within `cover` degrees of the nose. */
@@ -225,7 +214,9 @@ function hurlTuning(grapple: GrappleTuning, tuning: CarryTuning): GrappleTuning 
 
 /**
  * The hurl (#2356): from where the car is held, `range` m along `heading`,
- * short of the first wall `wall(from, to)` finds, down to `ground` there.
+ * short of the first wall `wall(from, to)` finds at the height `chest`, down to
+ * `ground` there. It leaves the hand over the head (#2843), but still meets
+ * the face of a building no taller than that.
  */
 export function hurl(
 	car: number,
@@ -234,11 +225,12 @@ export function hurl(
 	grapple: GrappleTuning,
 	tuning: CarryTuning,
 	wall: WallFinder,
-	ground: number = from.y
+	ground: number = from.y,
+	chest: number = from.y
 ): Hurled {
-	const g = throwFrom(from, heading, hurlTuning(grapple, tuning), wall);
+	const g = throwFrom({ ...from, y: chest }, heading, hurlTuning(grapple, tuning), wall);
 	// It comes down on the street (`ground`), not at the height it left the hands.
-	return { car, flight: { ...g, to: { ...g.to, y: ground } } };
+	return { car, flight: { ...g, from, to: { ...g.to, y: ground } } };
 }
 
 /**

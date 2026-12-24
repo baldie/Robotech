@@ -14,7 +14,9 @@ import {
 	holdArm,
 	LEFT_ARM,
 	recoilStep,
-	releaseMs
+	releaseMs,
+	shownThrow,
+	throwReach
 } from './carThrow';
 
 const at = { x: 40, y: 11.37, z: -20 };
@@ -116,5 +118,26 @@ describe('the recoil (#2843)', () => {
 		expect(steps.reduce((a, b) => a + b, 0)).toBeCloseTo(t.recoil);
 		expect(steps[0]).toBeGreaterThan(steps[5]!);
 		expect(steps.at(-1)).toBe(0);
+	});
+});
+
+describe('what render draws between steps (#2843)', () => {
+	it('is the pose a little before the step, never before its start', () => {
+		const carry = winding(100);
+		expect(shownThrow({ carry }, 10).carry).toMatchObject({ ms: t.liftMs - 10, throwMs: 90 });
+		expect(shownThrow({ carry: { ...held, ms: 5 } }, 10).carry).not.toHaveProperty('throwMs');
+		expect(shownThrow({ threw: { ms: 5, heading: 1 } }, 10).threw).toEqual({ ms: 0, heading: 1 });
+		expect(shownThrow({}, 10)).toEqual({});
+	});
+
+	it('puts the hand under the car on its way up too, and nowhere with empty hands', () => {
+		const carry = { ...held, ms: 100 };
+		const car = carriedCar(at, 0.3, carry);
+		expect(throwReach({ carry }, at, 0.3)!.target).toEqual({
+			x: car.x,
+			y: car.y + t.floor,
+			z: car.z
+		});
+		expect(throwReach({}, at, 0)).toBeNull();
 	});
 });

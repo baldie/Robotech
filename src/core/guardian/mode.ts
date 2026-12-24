@@ -7,6 +7,7 @@ import { G } from '../arrival/debris';
 import type { Biome } from '../city/pick';
 import { smoothstep } from '../math';
 import { defaultCarryTuning, type Carry, type CarryTuning } from './carry';
+import type { Threw } from './carThrow';
 import { defaultCoverTuning, pickCrouch, type CoverTuning } from './cover';
 import { defaultGrappleTuning, pickGrapple, type GrappleTuning, type Grip } from './grapple';
 import { defaultHopTuning, pickHopTuning, type HopTuning } from './hop';
@@ -81,7 +82,7 @@ export interface GuardianTuning {
 	reach?: ReachTuning | null;
 	/** Battloid grapples and throws a foe (#2313, ./grapple); absent or null with `?grapple=off`. */
 	grapple?: GrappleTuning | null;
-	/** Battloid carries a car as a shield and hurls it (#2356, ./carry); absent or null with the grapple's `?grapple=off`. */
+	/** Battloid carries a car overhead and pitches it (#2356, #2843, ./carry); absent or null with the grapple's `?grapple=off`. */
 	carry?: CarryTuning | null;
 }
 
@@ -294,6 +295,8 @@ export interface ModeState {
 	readonly grip?: Grip;
 	/** A car in its hands (#2356, ./carry). Absent: none. */
 	readonly carry?: Carry;
+	/** A car just pitched (#2843, ./carThrow): the arm following through, the push back. Absent: none. */
+	readonly threw?: Threw;
 }
 
 export function createMode(): ModeState {
