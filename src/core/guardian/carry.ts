@@ -26,6 +26,7 @@
 import { clamp, type Vec3 } from '../math';
 import type { PlayerId } from '../players/id';
 import type { Role } from '../waves/waves';
+import { spiralCar, type CarriedCar } from './carThrow';
 import {
 	flightAt,
 	groundAt,
@@ -248,6 +249,26 @@ export function stepHurled(
 	if (ms >= t.flightMs) return { hurled: null, position: h.flight.to, landed: true };
 	const flight = { ...h.flight, ms };
 	return { hurled: { ...h, flight }, position: flightAt(flight, t), landed: false };
+}
+
+/**
+ * How a car in the air is (#2886): spiralling along its flight (./carThrow
+ * `spiralCar`), its way the `heading` it left the hand with, `height` (m) tall.
+ */
+export function hurledCar(
+	h: Hurled,
+	heading: number,
+	height: number,
+	grapple: GrappleTuning,
+	tuning: CarryTuning
+): CarriedCar {
+	const t = hurlTuning(grapple, tuning);
+	const { flight } = h;
+	const { from, to, ms } = flight;
+	// The arc's own slope (`flightAt`): its rise over its run, each a flight.
+	const rise = to.y - from.y + 4 * t.arc * (1 - (2 * ms) / t.flightMs);
+	const climb = Math.atan2(rise, Math.hypot(to.x - from.x, to.z - from.z));
+	return spiralCar(flightAt(flight, t), heading, climb, ms, t.flightMs, height);
 }
 
 /** Where a hurled car comes down when a foe stops it mid-flight: on its line, off the arc. */
