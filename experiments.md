@@ -36,7 +36,7 @@
 | The craft's close-camera fade (#1090) compiles 21 shaders on the first pull-in, one or two long frames as the craft hits a building → attach it behind the biome card | 1 | kept (PR #2760, #2756): cloud pull-in frame `1134-1346 -> 19-24 ms` phone | E19 |
 | Merges from `073e9a56` to `dd56fc0e` (2026-12-23) slow the phone low flight | 0 | closed: p95 `18.9-24.5` before, `20.0-22.5 ms` after, 3 loads each, overlapping | E20 |
 | An emulator can prove the three-year device floor (#2793) | 0 | closed by research, nothing run: it uses the PC's own chips; card #2831 offers real phones instead | E20 |
-| The craft's merged copies are rebuilt in the frame a form change starts (19.4 MB) → keep the parts' vertices and rebuild 6 frames later, one maker a frame | 2 | passes its rule, PR #2873 (#2869): cloud change frame `127-154 -> 46-55 ms` phone, longest later frame `43-45 ms` | E21 |
+| The craft's merged copies are rebuilt in the frame a form change starts (19.4 MB) → keep the parts' vertices and rebuild 6 frames later, one maker a frame | 2 | kept (PR #2873, #2869): cloud change frame `127-154 -> 46-55 ms` phone, longest later frame `43-45 ms` | E21 |
 
 ## Experiments
 
@@ -553,3 +553,8 @@
 ### Trend note, 2026-12-24
 
 - Reviewed through `6620c342`: draws 315, meshes 183, flat, nothing flagged.
+
+### E21 update — kept, merged
+
+- PR #2873 merged as `ef51776e` (2026-12-24T05:40:55Z); every `ci` and `visual` check green with no baseline change, the settled Guardian shots included.
+- **Still open:** the gain on David's phone, unmeasured (#2670).
