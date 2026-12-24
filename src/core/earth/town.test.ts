@@ -209,6 +209,17 @@ describe('a run with no Veritech (#2889)', () => {
 		expect(steps.at(-1)!.run.broken?.length ?? 0).toBeGreaterThan(0);
 	});
 
+	it('drives a car straight over the spot where its place is held, meeting nothing', () => {
+		const run = begin();
+		const { cars, code: drive, tuning } = rules.drive!;
+		const seat = drive.boardCar({ car: cars[0]!, runs: true }, undefined, tuning);
+		// Down the main street from the east, back over the start.
+		const west = { ...seat, x: -TOWN.mainReach + 34, y: 0, z: 0, heading: -Math.PI / 2 };
+		const steps = play({ ...run, drive: west }, 240, SPRINT);
+		expect(steps.flatMap((s) => s.drive?.step?.struck ?? [])).toEqual([]);
+		expect(steps.at(-1)!.run.drive!.x).toBeLessThan(-TOWN.mainReach - 10);
+	});
+
 	it('never leaves the ground at its edge, on foot or driving (its real edge is #2899)', () => {
 		const { x1 } = EARTH_TOWN.ground;
 		const near = placePilot(begin(), rules, { x: x1 - 6, y: 0, z: 40 }, Math.PI / 2);
