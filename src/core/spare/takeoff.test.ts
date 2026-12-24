@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FlightState } from '../flight/model';
 import { stepTaxi } from '../gear/landing';
+import { box, type Box, type BoxSlope } from '../collision/proxy';
 import type { InputIntent } from '../input/intent';
 import { checkSpareRunways } from './runway.checks';
 import { rotateVector } from '../math';
@@ -196,6 +197,61 @@ describe('the spare faces a clear street (#792)', () => {
 		// Far enough up it, the deck itself stands over a kerb's height.
 		expect(blocked(20, 0)).toBe(true);
 		expect(blocked(20, 25)).toBe(false);
+	});
+
+	describe('takes a slanted roof for its slant, not for the box round it (#2960)', () => {
+		/** 60 m by 60 m, 20 m up at its high end and 14 m at its low one, turned `yaw` about +y. */
+		const roof = (slope: BoxSlope | undefined, yaw = 0): Box => ({
+			...box({ x: 100, y: 10, z: 50 }, { x: 30, y: 10, z: 30 }),
+			orientation: levelAt(yaw),
+			...(slope ? { slope } : {})
+		});
+		for (const axis of ['x', 'z'] as const)
+			for (const sign of [-1, 1] as const)
+				for (const yaw of [0, Math.PI / 2, 0.5]) {
+					it(`falling to ${sign < 0 ? '-' : '+'}${axis}, turned ${yaw.toFixed(2)}`, () => {
+						const b = roof({ axis, sign, drop: 6 }, yaw);
+						/** `d` m down the slant from the roof's middle, `side` m across it. */
+						const at = (d: number, side = 0) => {
+							const v = { x: side, y: 0, z: side, [axis]: d * sign };
+							const w = rotateVector(b.orientation, v);
+							return [b.center.x + w.x, b.center.z + w.z] as const;
+						};
+						// Stood at the middle, 17 m up: a kerb's height is 15 m up the slant.
+						const blocked = blockedOver([b], 17);
+						for (const side of [-20, 0, 20]) {
+							expect(blocked(...at(0, side))).toBe(false);
+							expect(blocked(...at(25, side))).toBe(false);
+							expect(blocked(...at(-14, side))).toBe(false);
+							expect(blocked(...at(-16, side))).toBe(true);
+						}
+						expect(blocked(...at(-31))).toBe(false);
+						// From the street, all of it is a wall.
+						for (const d of [-29, 0, 29]) expect(blockedOver([b], 0)(...at(d))).toBe(true);
+					});
+				}
+
+		it('the slant the wheels stand on is their ground, however high it climbs', () => {
+			const b = roof({ axis: 'x', sign: 1, drop: 18 });
+			const mid = { x: 100, z: 50 };
+			expect(blockedOver([b], 11)(80, 50)).toBe(true);
+			expect(blockedOver([b], 11, TAKEOFF, mid)(80, 50)).toBe(false);
+			// Not from beside it, nor from the street under its slant, nor for a flat roof.
+			expect(blockedOver([b], 11, TAKEOFF, { x: 140, z: 50 })(80, 50)).toBe(true);
+			expect(blockedOver([b], 0, TAKEOFF, mid)(80, 50)).toBe(true);
+			expect(blockedOver([roof(undefined)], 11, TAKEOFF, mid)(80, 50)).toBe(true);
+			// Another slant beside it is still a wall.
+			const next: Box = { ...b, center: { ...b.center, x: 40 } };
+			expect(blockedOver([b, next], 11, TAKEOFF, mid)(20, 50)).toBe(true);
+		});
+
+		it('and a flat roof, or one with no drop, as before', () => {
+			for (const b of [roof(undefined), roof({ axis: 'x', sign: 1, drop: 0 })]) {
+				expect(blockedOver([b], 18)(100, 50)).toBe(true);
+				expect(blockedOver([b], 18.6)(100, 50)).toBe(false);
+				expect(blockedOver([b], 20)(100, 50)).toBe(false);
+			}
+		});
 	});
 
 	it('meets a wall thinner than its step, however fast it rolls (#2931)', () => {

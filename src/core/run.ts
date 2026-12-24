@@ -5374,7 +5374,8 @@ function onWheels(
 } {
 	const street = craft.position.y - wheelHeight(craft.orientation);
 	const clear = wheels.taxi ? { ...TAKEOFF, clearHeight: LANDING.clearHeight } : TAKEOFF;
-	const blocked = out ? null : noseBlocked(craft, blockedOver(ground, street, clear));
+	const wall = out ? null : blockedOver(ground, street, clear, craft.position);
+	const blocked = wall && noseBlocked(craft, wall);
 	// Landed on its gear (#1513): the taxi, or past its throttle the take-off roll.
 	const roll = !blocked
 		? null
