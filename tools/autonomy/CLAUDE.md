@@ -56,7 +56,7 @@ Red: the batch PR is closed and the next tests the first half (suspects ride
 in the batch body), down to one; a red batch of one gets a
 `<!-- batch-culprit: <sha> -->` comment and stays out of batches and merges
 until its head moves; `npm run dispatch` lists it as a follow-up (`merge batch culprit`, #2340) until a push. Red main closes the batch; a batch whose CI never starts
-(15 min) or runs past 2 h is closed and the run merges one at a time. Never
+(no `ci` or `visual` job, parts included, after 15 min) or runs past 2 h is closed and the run merges one at a time. Never
 merge a `batch/*` PR by hand.
 
 **Pipeline lane** (#1970, Keel experiment H3 on #1883). A ready PR whose every
