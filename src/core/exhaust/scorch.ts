@@ -83,6 +83,8 @@ export interface ScorchMark {
 	strength: number;
 	/** 0..1, for the shader's ragged edge. */
 	seed: number;
+	/** The box it was laid on, its place in the surfaces' `boxes`: when that leaves the world, so does the mark. */
+	box: number;
 	live: boolean;
 }
 
@@ -188,6 +190,8 @@ export interface SurfaceHit {
 	 * 2 z), or 3 for a sloped box's slanted top (#793).
 	 */
 	readonly box: Box;
+	/** That box's place in the surfaces' `boxes`. */
+	readonly index: number;
 	readonly axis: number;
 }
 
@@ -325,6 +329,7 @@ export function castSurface(
 		},
 		normal: rotateVector(b.orientation, local),
 		box: b,
+		index: hitBox,
 		axis: hitAxis
 	};
 }
@@ -553,8 +558,18 @@ export function deposit(pool: ScorchPool, s: Scorching, now: number): ScorchMark
 	m.born = now;
 	m.strength = s.strength;
 	m.seed = seedOf(++pool.next);
+	m.box = s.hit.index;
 	m.live = true;
 	return m;
+}
+
+/**
+ * Takes away every mark whose box has left the world (#2924): a car blown up,
+ * driven off or thrown takes the soot on its roof with it.
+ */
+export function dropGoneScorch(pool: ScorchPool, { gone }: ScorchSurfaces): void {
+	if (!gone) return;
+	for (const m of pool.marks) if (m.live && gone(m.box)) m.live = false;
 }
 
 /** Every jet this frame scorches what it reaches. Returns how many marks it laid or fed. */

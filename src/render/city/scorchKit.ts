@@ -9,6 +9,7 @@ import type { Box } from '../../core/collision/proxy';
 import {
 	clearScorch,
 	createScorchPool,
+	dropGoneScorch,
 	SCORCH_CAP,
 	SCORCH_CAP_LOW_POWER,
 	scorchJets,
@@ -47,6 +48,7 @@ export function createScorchKit(
 		pool,
 		view,
 		frame(jets, now) {
+			dropGoneScorch(pool, surfaces);
 			if (jets.length > 0) scorchJets(pool, surfaces, jets, now);
 			view.frame(pool, now);
 		},
