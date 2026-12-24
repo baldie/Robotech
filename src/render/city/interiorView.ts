@@ -8,9 +8,9 @@ import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import type { Interior } from '../../core/city/interior';
 import type { Building } from '../../core/city/layout';
-import { cityMaterial, hasGeometry, toMeshSteps } from './index';
+import { cityMaterial, hasGeometry, toMesh, toMeshSteps } from './index';
 import { buildInterior, LIGHT_VERTICES, WARM_STEP, type InteriorGeometry } from './interior';
-import { P } from './geometry';
+import { Geo, P } from './geometry';
 import type { LightState } from '../../core/city/ceilingLights';
 import type { CityLook } from './looks';
 import { SHOP_GLASS } from './shader';
@@ -179,6 +179,77 @@ export interface InteriorViewOptions {
 	readonly street?: boolean;
 }
 
+/** A room's panes (#650): faint from the room, the city's glass from the street when `street`. */
+function paneMaterial(scene: Scene, name: string, look: CityLook, street: boolean): ShaderMaterial {
+	const pane = new ShaderMaterial(
+		name,
+		scene,
+		{ vertexSource: PANE_VERTEX, fragmentSource: PANE_FRAGMENT },
+		{
+			attributes: ['position', 'normal', 'uv', 'color', 'face', ...(look.lights ? ['uv2'] : [])],
+			defines: look.lights ? [WARM_DEFINE] : [],
+			uniforms: [
+				'world',
+				'viewProjection',
+				'alpha',
+				'eye',
+				'glassTint',
+				'curtainTint',
+				'shopTint',
+				'haze',
+				'hazeRange'
+			],
+			needAlphaBlending: true
+		}
+	);
+	pane.setFloat('alpha', PANE_LOOK.room);
+	pane.setVector3('glassTint', new Vector3(...look.glass));
+	pane.setVector3('curtainTint', new Vector3(...look.curtain));
+	pane.setVector3('shopTint', new Vector3(...SHOP_GLASS));
+	pane.setVector3('haze', new Vector3(...look.haze));
+	pane.setVector3('hazeRange', new Vector3(...look.hazeRange));
+	pane.alphaMode = Constants.ALPHA_COMBINE;
+	// Seen from both sides only where the city's window in front is left clear.
+	pane.backFaceCulling = !street;
+	return pane;
+}
+
+/**
+ * The shaders every building's inside draws with, compiled ahead (#2955): one
+ * room and one pane, each on a mesh of one quad that never draws, made with the
+ * city so the biome card's readiness pass (render/biomeReady) compiles them
+ * behind the black. Babylon keeps a compiled program only while a material uses
+ * it, so these hold it for the city's life: the first building flown near, and
+ * each after the last was let go of, finds it compiled.
+ */
+export function warmInteriorShaders(
+	scene: Scene,
+	look: CityLook,
+	{ street = false }: { street?: boolean } = {}
+): { dispose(): void } {
+	const quad = () => {
+		const g = new Geo();
+		g.quad([0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], { color: [1, 1, 1], pattern: P.plain });
+		return g;
+	};
+	const room = toMesh(quad(), 'Inside shaders, warm: room', scene);
+	room.material = cityMaterial(scene, 'Inside shaders, warm: room', look);
+	const glass = toMesh(quad(), 'Inside shaders, warm: pane', scene);
+	glass.material = paneMaterial(scene, 'Inside shaders, warm: pane', look, street);
+	const meshes = [room, glass];
+	// Never drawn: only its shader is wanted (precompile and the scene's ready check reach it off).
+	for (const m of meshes) m.setEnabled(false);
+	noShadow(meshes, 'interior-only');
+	return {
+		dispose() {
+			for (const m of meshes) {
+				m.material?.dispose();
+				m.dispose();
+			}
+		}
+	};
+}
+
 /** One building's inside, whole, there and then: `createInteriorSteps` drained. */
 export function createInteriorView(
 	scene: Scene,
@@ -259,36 +330,7 @@ function* interiorSteps(
 		glass.setEnabled(false);
 		made.push(glass);
 		yield;
-		const pane = new ShaderMaterial(
-			`Interior ${inside.id} glass`,
-			scene,
-			{ vertexSource: PANE_VERTEX, fragmentSource: PANE_FRAGMENT },
-			{
-				attributes: ['position', 'normal', 'uv', 'color', 'face', ...(look.lights ? ['uv2'] : [])],
-				defines: look.lights ? [WARM_DEFINE] : [],
-				uniforms: [
-					'world',
-					'viewProjection',
-					'alpha',
-					'eye',
-					'glassTint',
-					'curtainTint',
-					'shopTint',
-					'haze',
-					'hazeRange'
-				],
-				needAlphaBlending: true
-			}
-		);
-		pane.setFloat('alpha', PANE_LOOK.room);
-		pane.setVector3('glassTint', new Vector3(...look.glass));
-		pane.setVector3('curtainTint', new Vector3(...look.curtain));
-		pane.setVector3('shopTint', new Vector3(...SHOP_GLASS));
-		pane.setVector3('haze', new Vector3(...look.haze));
-		pane.setVector3('hazeRange', new Vector3(...look.hazeRange));
-		pane.alphaMode = Constants.ALPHA_COMBINE;
-		// Seen from both sides only where the city's window in front is left clear.
-		pane.backFaceCulling = !options.street;
+		const pane = paneMaterial(scene, `Interior ${inside.id} glass`, look, !!options.street);
 		made.push(pane);
 		panes = pane;
 		glass.material = pane;
