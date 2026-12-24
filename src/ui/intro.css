@@ -14,8 +14,6 @@
 		repeating-linear-gradient(0deg, rgb(0 0 0 / 0.3) 0 2px, transparent 2px 4px),
 		radial-gradient(ellipse at 50% 45%, #06210f 0%, var(--ui-backdrop) 70%);
 	text-align: center;
-	/* Fades out on twos: four held steps, not an ease. */
-	transition: opacity 480ms steps(4, end);
 	cursor: default;
 }
 #intro.ready {
@@ -23,6 +21,9 @@
 }
 #intro.gone {
 	opacity: 0;
+	/* Fades out on twos: four held steps, not an ease. Only out: back after a
+	   failed join (#2876) it is whole at once, or the deck shows through it. */
+	transition: opacity 480ms steps(4, end);
 	pointer-events: none;
 }
 #intro h1 {

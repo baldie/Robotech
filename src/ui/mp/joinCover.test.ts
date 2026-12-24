@@ -307,4 +307,11 @@ describe('main.ts wires the cover (#2876)', () => {
 	it('leaves the card alone in the frame while the cover is up', () => {
 		expect(main).toMatch(/if \(cardOn && !joinCover\.up\) \{\s*const card = run\.card/);
 	});
+
+	it('brings the title back whole after a failed join: a fade in would show the deck through it', () => {
+		const css = readFileSync(resolve(__dirname, '../intro.css'), 'utf8');
+		const rule = (of: string) => css.slice(css.indexOf(`\n${of} {`)).split('}')[0]!;
+		expect(rule('#intro')).not.toMatch(/transition:/);
+		expect(rule('#intro.gone')).toMatch(/transition: opacity/);
+	});
 });
