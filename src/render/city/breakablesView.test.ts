@@ -374,3 +374,13 @@ describe('transformer pops in the breakables kit (#1055)', () => {
 		expect([...(props.refresh.mock.calls[0]![0] as Set<string>)]).toContain('jsprops/light');
 	});
 });
+
+describe('a car the player left, run over (#2879)', () => {
+	it('crunches where it stands, not where the city parked it, once', () => {
+		const props = fakeProps();
+		const { kit, street } = streetKit(props);
+		kit.step(street.state, { crushed: [{ id: 0, at: { x: 30, y: 0, z: 40 } }] }, 16);
+		expect(kit.frame({ x: 0, y: 0, z: 0 })).toEqual([{ event: 'car', distance: 50 }]);
+		expect(kit.frame({ x: 0, y: 0, z: 0 })).toEqual([]);
+	});
+});

@@ -37,7 +37,7 @@ import { carsOnHatch } from '../beacon/hatch';
 import { stompGlass } from '../body/stomp';
 import type { Box } from '../collision/proxy';
 import { VERITECH } from '../combat/damage';
-import type { CarCondition } from '../drive';
+import type { CarCondition, MovedCar } from '../drive';
 import { lightFuse } from '../drive/fuse';
 import { FOE_LOOKS } from '../foes/pods';
 import { footfallThudAt, landingThud } from '../guardian/view';
@@ -54,6 +54,9 @@ import {
 	BREAKABLES,
 	breakKindOf,
 	Breakables,
+	crossing,
+	distanceTo,
+	reachOf,
 	WHOLE_STREET,
 	type BreakCause,
 	type BreakKind,
@@ -65,6 +68,7 @@ import { massOf, slamOf, type Body } from './breakThrough';
 import { CAR_BLAST, CarDamage, pickCarBlast, WHOLE_CARS, type DamageState } from './carBlast';
 import { crushAt, pickShotCrush, type ShotCrush } from './crushPose';
 import type { Placement } from './dressing';
+import { shut } from './kits';
 import { goodsPlacements } from './evacuationGoods';
 import { pickBreakables, pickTreeFire } from './pick';
 import type { CitySim } from './simCity';
@@ -109,6 +113,8 @@ export interface StreetStep {
 	readonly pops?: readonly number[];
 	/** Cars that blew up (#479), and where. */
 	readonly blasts?: readonly { readonly id: number; readonly at: Vec3 }[];
+	/** Cars the player moved and left that were run over or stamped on (#2879), by their drive ids, where each stands. */
+	readonly crushed?: readonly { readonly id: number; readonly at: Vec3 }[];
 	/** Alarms finished off (#430): each one bleats. */
 	readonly choked?: readonly Sounding<number>[];
 	/** The speed the machine lost to what it ran over, m/s (#413): the jolt. */
@@ -145,6 +151,9 @@ const stoodAt = new WeakMap<Set<Placement>, ByProp<GoneWhy>>();
 /** `list` as a field of the step, or nothing for an empty one. */
 const said = <K extends string, T>(key: K, list: readonly T[]) =>
 	(list.length ? { [key]: list } : {}) as { readonly [k in K]?: readonly T[] };
+
+/** What dents a car by weight alone. Fire and blasts wear a left car's health down instead (core/run `movedStruck`). */
+const CRUSHES: ReadonlySet<BreakCause> = new Set(['slam', 'scrape', 'stomp', 'landing']);
 
 /** Feet come down hard: where, a metre over the soles, and how hard. */
 export interface FootHit {
@@ -194,6 +203,10 @@ export class StreetSim {
 	private at: Street;
 	/** The run's clock it stands at, ms. */
 	private now = 0;
+	/** The cars the player moved and left that still stand whole (#2879), this step only (`step`). */
+	private left: { readonly id: number; readonly at: Placement }[] = [];
+	/** Those of them crushed this step. */
+	private crushed: { id: number; at: Vec3 }[] = [];
 
 	constructor(
 		/** Every prop of the street, by id. */
@@ -300,6 +313,10 @@ export class StreetSim {
 		if (this.damage && reach)
 			for (const p of this.breaks.carsNear(at, reach))
 				this.damage.shoot(this.breaks.idOf(p), due, harm);
+		if (CRUSHES.has(cause)) {
+			const own = reachOf('car', cause, strength);
+			this.crush((car) => distanceTo(car, at) <= own);
+		}
 		return this.breaks.hit(cause, at, this.now, strength, delayMs);
 	}
 
@@ -344,7 +361,8 @@ export class StreetSim {
 
 	/**
 	 * A mover's `body` going from `from` to `to` (#413): knocks over every whole
-	 * prop it runs into and returns their masses (kg), in the order it met them.
+	 * prop it runs into, and dents every car the player left in its way (#2879).
+	 * Their masses (kg).
 	 */
 	through(from: Vec3, to: Vec3, body: Body): number[] {
 		// Walked or flown back onto a dented car whose alarm is going (#430).
@@ -354,7 +372,48 @@ export class StreetSim {
 		const masses: number[] = [];
 		for (const p of this.breaks.crossed(from, to, body))
 			if (this.breaks.knock(p, from, this.now)) masses.push(massOf(p.item, p.scale));
+		for (const car of this.crush((p) => crossing(p, from, to, body) !== null))
+			masses.push(massOf(car.item, car.scale));
 		return masses;
+	}
+
+	/**
+	 * Dents each car the player moved and left (#2879) that `under` picks: they
+	 * are the run's own records, off the street's list (`clearMoved`), and are
+	 * run over by the same rules where they stand. The cars it dented.
+	 */
+	private crush(under: (car: Placement) => boolean): Placement[] {
+		const hit = this.left.filter(({ at }) => under(at));
+		if (!hit.length) return [];
+		this.left = this.left.filter((c) => !hit.includes(c));
+		for (const { id, at } of hit) this.crushed.push({ id, at: { x: at.x, y: at.y, z: at.z } });
+		return hit.map(({ at }) => at);
+	}
+
+	/**
+	 * The cars of `run` a machine or a foe can run over where they were left
+	 * (#2879), each as the prop it is drawn as, there. Not one dented already,
+	 * one somebody is in, nor one in a Battloid's hands or in the air (#2356).
+	 */
+	private standingLeft(run: Run): { id: number; at: Placement }[] {
+		const { drivable = [] } = this.options;
+		const out: { id: number; at: Placement }[] = [];
+		for (const c of run.cars ?? []) {
+			const p = drivable[c.id];
+			if (!p || c.dead || c.drivenBy !== undefined || c.id === run.drive?.id) continue;
+			if (c.id === run.mode?.carry?.car || run.hurled?.some((h) => h.car === c.id)) continue;
+			const item = c.doorOpen ? p.item : shut(p.item);
+			out.push({ id: c.id, at: { ...p, item, x: c.x, y: c.y, z: c.z, yaw: c.heading } });
+		}
+		return out;
+	}
+
+	/** `run` with the cars crushed this step dented: they will not start again, as a parked one's (#1404). */
+	private dented(run: Run): Run {
+		if (!this.crushed.length || !run.cars) return run;
+		const ids = new Set(this.crushed.map((c) => c.id));
+		const cars = run.cars.map((c): MovedCar => (ids.has(c.id) ? { ...c, dead: true } : c));
+		return { ...run, cars };
 	}
 
 	/**
@@ -431,7 +490,7 @@ export class StreetSim {
 		this.clear(carsOnHatch(this.placements, { at: strike.from, yaw: strike.cut.yaw }));
 	}
 
-	/** The cars the player moved (#810) are the run's own records now: off the street. */
+	/** The cars the player moved (#810) are the run's own records now: off the street, and met where they stand (`standingLeft`). */
 	private clearMoved(run: Run): void {
 		const { drivable = [] } = this.options;
 		const moved = [...(run.cars ?? []), ...(run.drive ? [run.drive] : [])]
@@ -443,6 +502,10 @@ export class StreetSim {
 	/** One fixed step (`stepStreet`). */
 	step(was: Run, step: RunStep, rules: RunRules): RunStep {
 		this.stand(was.street, was.clock);
+		// Off the street before anything hits it: a car moved this step is met where it stands now.
+		this.clearMoved(step.run);
+		this.left = this.standingLeft(step.run);
+		this.crushed = [];
 		const { crush } = this.options;
 		if (crush && was.clock === 0)
 			this.hit('stomp', crushAt(crush, step.run.foot?.position ?? step.run.craft.position));
@@ -453,17 +516,22 @@ export class StreetSim {
 		);
 		this.takeFire(step, rules);
 		this.clearHatch(crossed.run);
-		this.clearMoved(crossed.run);
 		const ticked = this.tick(step.run.clock);
 		// A car's blast hits the street round it (#479): its neighbours dent, one that took fire may go.
 		for (const b of ticked.blasts ?? []) this.hit('missile', b.at, CAR_BLAST.knockStrength);
-		const event = { ...ticked, ...(crossed.lost ? { lost: crossed.lost } : {}) };
+		const run = this.dented(crossed.run);
+		this.left = [];
+		const event = {
+			...ticked,
+			...said('crushed', this.crushed),
+			...(crossed.lost ? { lost: crossed.lost } : {})
+		};
 		this.clearWorld();
 		const street = this.state;
-		const same = street === was.street && crossed.run === step.run;
+		const same = street === was.street && run === step.run;
 		return {
 			...step,
-			run: same ? step.run : { ...crossed.run, street },
+			run: same ? step.run : { ...run, street },
 			...(shots === step.gun?.shots || !step.gun || !shots ? {} : { gun: { ...step.gun, shots } }),
 			...(Object.keys(event).length ? { street: event } : {})
 		};
