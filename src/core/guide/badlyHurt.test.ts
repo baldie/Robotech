@@ -106,6 +106,26 @@ describe('a badly hurt foe already fighting your Veritech (#2940)', () => {
 				expect(out.waryShots).toBe(0);
 			});
 
+	it('keeps away once it has broken off, and puts ground between you', () => {
+		for (const role of ['tactical', 'officer'] as const) {
+			const quarry = machine(170);
+			const start = fighting(role, quarry, shipped);
+			const gone = next(hurt(start, 0.05), quarry, 3, shipped).lead;
+			const out = next(gone, quarry, 20, shipped);
+			expect(out.actions).not.toContain('hunt');
+			const gap = (l: Lead) =>
+				Math.hypot(l.position.x - quarry.position.x, l.position.z - quarry.position.z);
+			expect(gap(out.lead)).toBeGreaterThan(gap(start) + 100);
+		}
+	});
+
+	it('with ?fallback=off, fights on', () => {
+		const old = cityRoam(world, CITY_BEHAVIOUR, '?fallback=off')!;
+		const quarry = machine(170);
+		const out = next(hurt(fighting('officer', quarry, old), 0.05), quarry, 6, old);
+		expect([...out.actions]).toEqual(['hunt']);
+	});
+
 	for (const role of ['tactical', 'officer'] as const)
 		it(`${role} at half health fights on`, () => {
 			const quarry = machine(170);

@@ -10,7 +10,10 @@
  *   matter of taste;
  * - inside the engage branch, a new action replaces the held one only once the
  *   held one has run for `holdMs`, and only if it now scores at least `margin`
- *   better. A boss multiplies both by `bossCommitment`.
+ *   better. A boss multiplies both by `bossCommitment`;
+ * - an `urgent` action (breaking off, badly hurt) is no near-tie: once the held
+ *   one has run its `holdMs`, it needs only the best score, not the margin.
+ *   Leaving it again takes the margin as ever, so it does not flip back.
  */
 import { EPSILON_MS } from '../math';
 import { tick, type Facts, type Mode, type Node } from './tree';
@@ -69,6 +72,7 @@ export function createBrain<A extends string = Action>(
 /**
  * One simulation step. `sense` is called only on a decision step, so the
  * per-step cost is a subtraction. `facts` go to the tree's conditions.
+ * `urgent`: the action, if any, that replaces a held one without the margin.
  */
 export function stepBrain<A extends string = Action>(
 	brain: Brain<A>,
@@ -76,7 +80,8 @@ export function stepBrain<A extends string = Action>(
 	sense: () => Situation,
 	tree: Node<A>,
 	tuning: BrainTuning,
-	facts?: Facts
+	facts?: Facts,
+	urgent?: A
 ): Brain<A> {
 	const period = 1000 / tuning.hz;
 	const until = brain.untilTickMs - dtMs;
@@ -100,11 +105,12 @@ export function stepBrain<A extends string = Action>(
 	const scores = decision.scores;
 	const challenger = decision.action;
 	const k = situation.can.boss ? tuning.bossCommitment : 1;
+	const margin = challenger === urgent ? 0 : tuning.margin * k;
 	const switches =
 		challenger !== null &&
 		challenger !== brain.action &&
 		heldMs >= tuning.holdMs * k - EPSILON_MS &&
-		scores[challenger] >= scores[brain.action] + tuning.margin * k;
+		scores[challenger] >= scores[brain.action] + margin;
 	return {
 		...next,
 		mode: decision.mode,
