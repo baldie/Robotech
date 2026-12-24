@@ -26,6 +26,7 @@ import {
 	type SmokeSpec,
 	type SmokeSystem
 } from './system';
+import { slotFor, type Slot } from './slots';
 import { WINDOW_SMOKE, RUBBLE_FLAME, RUBBLE_SMOKE } from './ruinSmoke';
 
 /** The light stage: thin, pale wisps from the top floor's windows. */
@@ -92,13 +93,6 @@ export function stageSmokeCapacity(lowPower: boolean): number {
 		r.heavy.slots[t] * r.heavy.cap[t] +
 		r.fire.slots[t] * (r.fire.flame[t] + r.fire.smoke[t])
 	);
-}
-
-interface Slot {
-	readonly emitters: readonly Emitter[];
-	building: number;
-	since: number;
-	spots: readonly Vec3[];
 }
 
 export type StageKind = 'light' | 'heavy' | 'fire';
@@ -169,8 +163,7 @@ export function createStageSmoke({
 				return;
 			}
 			if (!slot) {
-				slot = list[0]!;
-				for (const s of list) if (s.since < slot.since) slot = s;
+				slot = slotFor(list);
 				slot.since = now;
 			}
 			slot.building = building;

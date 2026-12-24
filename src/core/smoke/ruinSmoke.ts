@@ -30,6 +30,7 @@ import {
 	type SmokeSpec,
 	type SmokeSystem
 } from './system';
+import { slotFor, type Slot } from './slots';
 
 /** Smoke pouring from the empty windows: grey, thick, leaning with the wind. */
 export const WINDOW_SMOKE: SmokeSpec = {
@@ -186,13 +187,6 @@ export function ruinCede(lowPower: boolean): number {
 	return Math.max(0, ruinSmokeCapacity(lowPower) - fxShare('buildingRuins', lowPower) / 2);
 }
 
-interface Slot {
-	readonly emitters: readonly Emitter[];
-	building: number;
-	since: number;
-	spots: readonly Vec3[];
-}
-
 export interface RuinSmoke {
 	readonly system: SmokeSystem;
 	readonly capacity: number;
@@ -295,13 +289,9 @@ export function createRuinSmoke({
 		}
 	};
 
-	/** The slot this building has, or the oldest. */
+	/** The slot this building has, or a free one, or the oldest. */
 	const take = (list: Slot[], building: number, spots: readonly Vec3[], now: number): Slot => {
-		let slot = list.find((s) => s.building === building);
-		if (!slot) {
-			slot = list[0]!;
-			for (const s of list) if (s.since < slot.since) slot = s;
-		}
+		const slot = list.find((s) => s.building === building) ?? slotFor(list);
 		slot.building = building;
 		slot.since = now;
 		slot.spots = spots;
