@@ -156,6 +156,12 @@
 			"sha": "fd299c499c4d525e694c03276187e71ab3d0d15a",
 			"result": "4 filed (#2922, #2923, #2924, #2925), 0 dropped by verifier, 2 by gate",
 			"scans": 1
+		},
+		"foe-ai": {
+			"at": "2026-12-24T10:10:39.021Z",
+			"sha": "ad773c1a23dd16b93f97eaee1d09959848daee58",
+			"result": "2 filed (#2940, #2941), 0 dropped by verifier, 1 by gate (panel edits not reloaded without ?aiedit, documented); core/mind learned mind is URL-only (?regultai=off)",
+			"scans": 1
 		}
 	}
 }
