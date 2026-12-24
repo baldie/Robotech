@@ -27,8 +27,10 @@ import type { Snapshot } from '../snapshots';
  * driver out for a passenger. 12 (#2430): a record's buttons are down or let
  * go (`transformDown`, `exitDown`, `transformUp`, `exitUp`), no more a tap or a hold.
  * 13 (#2434): a room may step one world: `enter`, `input.world` and `world`.
+ * 14 (#2992): a car nobody drives may carry `mid`, the height a thrown one
+ * rolls about, which a version 13 room or page refuses at the door.
  */
-export const MP_VERSION = 13;
+export const MP_VERSION = 14;
 
 /** A seat's id in its room: 1, 2, ... in join order, never reused while the room lives. */
 export type SeatId = number;
@@ -83,6 +85,8 @@ export interface SharedCar extends Omit<CarRide, 'seat'> {
 	readonly y: number;
 	readonly z: number;
 	readonly heading: number;
+	/** The height over its floor (m) its roll turns about (`CarTilt.mid`, #2992): a thrown car's middle. Absent: its floor. */
+	readonly mid?: number;
 }
 
 /** A car this page changed, up: `rev` is the room's count for it that the page last heard (0: never). */
