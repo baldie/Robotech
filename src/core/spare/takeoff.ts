@@ -23,6 +23,7 @@ import type { InputIntent } from '../input/intent';
 import { groundInput } from '../input/strafe';
 import { FIGHTER_SHAPE } from '../collision/fighterShape';
 import type { Box } from '../collision/proxy';
+import { reachOf } from '../collision/reach';
 import { clamp, multiply, rotateVector, type Quat } from '../math';
 
 export const TAKEOFF = {
@@ -141,6 +142,8 @@ export function runwayHeading(
  * deck, a girder. Not the hold's ceiling, far over a craft's head: the first
  * cut of this probed down from 500 m and met the ceiling slab everywhere, so
  * every point was a wall, every run was 0 m, and the heading was always +z.
+ * A box with cuts (the SDF-1's plates, #2931) stands only where they leave it:
+ * a sloped deck is no wall, though the box round it is.
  */
 export function blockedOver(
 	boxes: readonly Box[],
@@ -151,35 +154,15 @@ export function blockedOver(
 	const hi = street + t.clearHeight;
 	const near: { x0: number; x1: number; z0: number; z1: number; yaw: number; c: Box }[] = [];
 	for (const b of boxes) {
+		const r = reachOf(b);
+		if (b.center.y + r.y < lo || b.center.y - r.y > hi) continue;
 		const q = b.orientation;
-		const flat = Math.abs(q.x) < 1e-9 && Math.abs(q.z) < 1e-9;
-		let rx: number, ry: number, rz: number;
-		if (flat) {
-			const yaw = 2 * Math.atan2(q.y, q.w);
-			const c = Math.abs(Math.cos(yaw)),
-				sn = Math.abs(Math.sin(yaw));
-			rx = c * b.half.x + sn * b.half.z;
-			ry = b.half.y;
-			rz = sn * b.half.x + c * b.half.z;
-		} else {
-			const reach = (v: { x: number; y: number; z: number }) => {
-				const r = rotateVector(q, v);
-				return { x: Math.abs(r.x), y: Math.abs(r.y), z: Math.abs(r.z) };
-			};
-			const ax = reach({ x: b.half.x, y: 0, z: 0 });
-			const ay = reach({ x: 0, y: b.half.y, z: 0 });
-			const az = reach({ x: 0, y: 0, z: b.half.z });
-			rx = ax.x + ay.x + az.x;
-			ry = ax.y + ay.y + az.y;
-			rz = ax.z + ay.z + az.z;
-		}
-		if (b.center.y + ry < lo || b.center.y - ry > hi) continue;
 		near.push({
-			x0: b.center.x - rx,
-			x1: b.center.x + rx,
-			z0: b.center.z - rz,
-			z1: b.center.z + rz,
-			yaw: flat ? 2 * Math.atan2(q.y, q.w) : NaN,
+			x0: b.center.x - r.x,
+			x1: b.center.x + r.x,
+			z0: b.center.z - r.z,
+			z1: b.center.z + r.z,
+			yaw: r.yaw ? 2 * Math.atan2(q.y, q.w) : NaN,
 			c: b
 		});
 	}
@@ -192,9 +175,49 @@ export function blockedOver(
 				dz = z - n.c.center.z;
 			const lx = dx * Math.cos(n.yaw) - dz * Math.sin(n.yaw);
 			const lz = dx * Math.sin(n.yaw) + dz * Math.cos(n.yaw);
-			if (Math.abs(lx) <= n.c.half.x && Math.abs(lz) <= n.c.half.z) return true;
+			if (Math.abs(lx) > n.c.half.x || Math.abs(lz) > n.c.half.z) continue;
+			if (n.c.cuts && !cutStands(n.c, lx, lz, lo, hi)) continue;
+			return true;
 		}
 		return false;
+	};
+}
+
+/** Whether a cut box, upright, has anything between heights `lo` and `hi` over box-local (x, z). */
+function cutStands(b: Box, x: number, z: number, lo: number, hi: number): boolean {
+	let bottom = Math.max(-b.half.y, lo - b.center.y);
+	let top = Math.min(b.half.y, hi - b.center.y);
+	for (const { normal: n, offset } of b.cuts!) {
+		const rest = offset - n.x * x - n.z * z;
+		if (n.y > 1e-9) top = Math.min(top, rest / n.y);
+		else if (n.y < -1e-9) bottom = Math.max(bottom, rest / n.y);
+		else if (rest < 0) return false;
+	}
+	return bottom <= top;
+}
+
+/** How far (m) ahead of its pivot the nose reaches: a wall there stops the craft. */
+export const NOSE = 7;
+/** The nose is tested at least this often (m) along a step: the SDF-1's plates are 1 m thick. */
+const NOSE_STEP = 0.9;
+
+/**
+ * `blocked` for the nose of `craft`, tested all the way from where it is to
+ * the point asked about (#2931): at 70 m/s and more a step is longer than a
+ * hull plate is thick, and nothing but this stops a craft on its wheels.
+ */
+export function noseBlocked(
+	craft: FlightState,
+	blocked: (x: number, z: number) => boolean
+): (x: number, z: number) => boolean {
+	const psi = headingOn(craft.orientation);
+	const x0 = craft.position.x + Math.sin(psi) * NOSE,
+		z0 = craft.position.z + Math.cos(psi) * NOSE;
+	return (x, z) => {
+		const n = Math.ceil(Math.hypot(x - x0, z - z0) / NOSE_STEP);
+		for (let i = 1; i < n; i++)
+			if (blocked(x0 + ((x - x0) * i) / n, z0 + ((z - z0) * i) / n)) return true;
+		return blocked(x, z);
 	};
 }
 
@@ -347,7 +370,7 @@ export function stepRoll(
 		z = craft.position.z + fz * speed * dt;
 	const on = { ...wheels, rolling: true };
 	// The nose's reach: a wall there stops it where it is.
-	if (blocked(x + fx * 7, z + fz * 7)) {
+	if (blocked(x + fx * NOSE, z + fz * NOSE)) {
 		const at = { x: craft.position.x, z: craft.position.z, psi, speed: 0 };
 		return { craft: noseStep(craft, at, false, dtMs).craft, wheels: on, airborne: false };
 	}

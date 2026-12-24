@@ -7,6 +7,7 @@
  * city's street, a roof and the highway's deck.
  */
 import { describe, expect, it } from 'vitest';
+import { seeded } from '../breach/random';
 import { citySim } from '../city/simCity';
 import { floorBelow } from '../collision/floor';
 import type { Box } from '../collision/proxy';
@@ -18,9 +19,18 @@ import { multiply, rotateVector, type Quat } from '../math';
 import type { GuardianCode } from '../net';
 import { buildCityRules } from '../net/cityRules';
 import { buildSpaceRules, cityRulesData, spaceRulesData } from '../net/rules';
-import { createRun, stepRun, type Run, type RunInput, type RunRules, type RunStep } from '../run';
+import {
+	createRun,
+	stepRun,
+	wheelsGround,
+	type Run,
+	type RunInput,
+	type RunRules,
+	type RunStep
+} from '../run';
 import { shipLength } from '../sdf1';
-import { levelAt, TAKEOFF } from '../spare/takeoff';
+import { blockedOver, levelAt, noseBlocked, TAKEOFF } from '../spare/takeoff';
+import { LANDING } from './landing';
 
 const code: GuardianCode = { core: { stepGuardian }, view: { gunAim } };
 
@@ -140,6 +150,82 @@ describe('touchdown on every deck in space (#2266)', () => {
 	it("the Daedalus's deck (the other arm, carrier 1009)", () => {
 		// Its deck (collision/sdf1b) runs x -431..-51 at z -356..-225; its island stands aft of x -290.
 		expectTouchdown(rules, { x: shipLength(-200), z: shipLength(-290), psi: Math.PI / 2 });
+	});
+});
+
+describe("on the Daedalus's sloped bow (#2931)", () => {
+	const rules = buildSpaceRules(spaceRulesData('?intro=0'), code);
+	const go: RunInput = {
+		launch: () => false,
+		intent: () => ({ pitch: 0, yaw: 0, roll: 0, throttle: 1, boost: false })
+	};
+
+	// Down the slope is off the bow within a length or two.
+	for (const [name, psi] of [
+		['up the slope', -Math.PI / 2],
+		['along it to +z', 0],
+		['along it to -z', Math.PI]
+	] as const)
+		it(`lands ${name}, and rolls away under throttle`, () => {
+			// Over the bow's plate, then drawn back 15 m along its way in: that may start past the edge.
+			const over = approach(rules, { x: -368, z: -1507, psi }, 7);
+			const { x, y, z } = over.craft.position;
+			const craft = {
+				...over.craft,
+				position: { x: x - Math.sin(psi) * 15, y, z: z - Math.cos(psi) * 15 }
+			};
+			const start = { ...over, craft, craftBefore: craft };
+			const { run, steps } = flyFor(start, rules, 3, (s) => !!s.landing?.touchdown);
+			expect(steps.some((s) => s.landing?.touchdown)).toBe(true);
+			const at = run.craft.position;
+			// The plate it stands on does slope.
+			expect(
+				Math.abs(floorAt(rules, at.x - 5, at.z) - floorAt(rules, at.x + 5, at.z))
+			).toBeGreaterThan(0.5);
+			let next = run;
+			for (let i = 0; i < 1000 / STEP_MS && next.wheels; i++) next = stepRun(next, go, rules).run;
+			const p = next.craft.position;
+			expect(Math.hypot(p.x - at.x, p.z - at.z)).toBeGreaterThan(10);
+			expect(next.death.hits).toBe(0);
+		});
+});
+
+describe('the wheels read only the hull near them (#2931)', () => {
+	const rules = buildSpaceRules(spaceRulesData('?intro=0'), code);
+	const all = groundOf(rules);
+
+	it('a few of its thousands of plates, and roll as over all of them', () => {
+		const rnd = seeded(2931);
+		const run = createRun(rules, 'title');
+		let walls = 0;
+		for (let i = 0; i < 200; i++) {
+			// On top of some plate, at a take-off's pace on any heading.
+			const { center: c, half: h } = all[Math.floor(rnd() * all.length)]!;
+			const street = floorBelow(all, c.x, c.y + h.y + 1, c.z);
+			const psi = rnd() * 2 * Math.PI;
+			const craft = {
+				position: { x: c.x, y: street + TAKEOFF.rideHeight, z: c.z },
+				orientation: levelAt(psi),
+				speed: rnd() * TAKEOFF.rotate
+			};
+			const near = wheelsGround(run.mission, rules, rules.guardian!, craft);
+			expect(near.length).toBeLessThan(all.length / 10);
+			const roll = (craft.speed * STEP_MS) / 1000;
+			const x = c.x + Math.sin(psi) * roll,
+				z = c.z + Math.cos(psi) * roll;
+			const nose = { x: x + Math.sin(psi) * 7, z: z + Math.cos(psi) * 7 };
+			const wall = (boxes: readonly Box[]) =>
+				noseBlocked(craft, blockedOver(boxes, street))(nose.x, nose.z);
+			expect(wall(near)).toBe(wall(all));
+			if (wall(all)) walls++;
+			// Within a step down, where the taxi rides the ground (gear/landing `onGround`).
+			const floor = (boxes: readonly Box[]) => {
+				const y = floorBelow(boxes, x, street + TAKEOFF.kerb, z);
+				return y >= street - LANDING.stepDown ? y : null;
+			};
+			expect(floor(near)).toBe(floor(all));
+		}
+		expect(walls).toBeGreaterThan(20);
 	});
 });
 
