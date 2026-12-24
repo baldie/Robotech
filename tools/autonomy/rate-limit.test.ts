@@ -16,6 +16,7 @@ function world(answers: Response[]) {
 	let t = NOW;
 	const waits: number[] = [];
 	const sent: (string | undefined)[] = [];
+	const gaveUp: string[] = [];
 	const get = patientFetch(
 		async (_url, init) => {
 			sent.push(init.method);
@@ -25,9 +26,10 @@ function world(answers: Response[]) {
 			waits.push(ms);
 			t += ms;
 		},
-		() => t
+		() => t,
+		(until) => gaveUp.push(until)
 	);
-	return { get, waits, sent };
+	return { get, waits, sent, gaveUp };
 }
 
 beforeEach(() => void vi.spyOn(console, 'error').mockImplementation(() => {}));
@@ -83,5 +85,22 @@ describe('patientFetch (#2856)', () => {
 		]);
 		expect(both.map((r) => r.status)).toEqual([200, 200]);
 		expect(waits).toEqual([101_000]);
+	});
+
+	it('reports the reset it gave up on, so a sweep that did nothing can fail (#2863)', async () => {
+		const { get, gaveUp } = world([refused(600)]);
+		await get('https://api.github.com/x', {});
+		expect(gaveUp).toEqual(['2026-12-24T02:53:14.000Z']);
+	});
+
+	it('reports nothing when the wait got an answer, or for another refusal (#2863)', async () => {
+		const { get, gaveUp } = world([
+			refused(63),
+			new Response('[]'),
+			new Response('Resource not accessible', { status: 403 })
+		]);
+		await get('https://api.github.com/x', {});
+		await get('https://api.github.com/y', {});
+		expect(gaveUp).toEqual([]);
 	});
 });

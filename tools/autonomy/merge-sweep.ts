@@ -1903,7 +1903,9 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
 	const vercel =
 		vToken && vTeam && vProject ? { token: vToken, teamId: vTeam, projectId: vProject } : undefined;
 	if (!vercel) console.log('no Vercel credentials; the deploy cap counts merges, not deploys');
-	const deps = githubDeps(repo, token, vercel);
+	let refusedUntil: string | null = null;
+	const send = patientFetch(undefined, undefined, undefined, (until) => (refusedUntil = until));
+	const deps = githubDeps(repo, token, vercel, send);
 	if (process.argv.includes('--dry-run')) {
 		// Only the red-ci pass (#1536), read-only: it logs what it would file.
 		const actions = await runRedCi(redDeps(deps, token, true));
@@ -1947,5 +1949,13 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
 		await runAsDavidPass(deps);
 	} catch (e) {
 		console.log(`as-David pass failed: ${(e as Error).message}`);
+	}
+	// The passes above log a refusal and carry on, so say here that the sweep
+	// was cut short instead of ending green (#2863).
+	if (refusedUntil) {
+		console.log(
+			`::error::GitHub rate limit cut this sweep short; the quota resets at ${refusedUntil}`
+		);
+		process.exitCode = 1;
 	}
 }
