@@ -1,8 +1,8 @@
 /**
- * Zentraedi crossfire (#2742, Options > Experimental, off by default): a foe's
+ * Zentraedi crossfire (#2742, standard since #2846): a foe's
  * pulse round that stops on another foe's body hurts it, through core/run
  * `applyHit` as any weapon does. The rounds already stopped there (core/run
- * `amid`); with this on, each says whose body it was (`RoamShot.foe`).
+ * `amid`); now each says whose body it was (`RoamShot.foe`).
  *
  * Nobody turns on anybody: the hit carries no `shooter`, so the one struck
  * learns nothing from it and hunts on. Pulse rounds only: the cannon's shells
@@ -25,15 +25,15 @@ export interface CrossfireTuning {
 }
 
 /**
- * Half a gun pod round (David's #2742 A). Taste call (pacing): how it plays is
- * a guess, not yet seen by David.
+ * Half a gun pod round (David's #2742 A). Kept by David, 2026-12-23
+ * (#2846, pacing).
  */
 export const CROSSFIRE: CrossfireTuning = { damage: DAMAGE.round / 2 };
 
-/** `?crossfire=on` (#2742), Options > Experimental: `sim`, it changes who a round hurts. Off by default. */
+/** On for everyone (#2742, #2846); `?crossfire=off` is the kill switch: `sim`, it changes who a round hurts. */
 export function pickCrossfire(search: string): CrossfireTuning | null {
 	const word = new URLSearchParams(search).get('crossfire')?.trim().toLowerCase();
-	return word === 'on' ? CROSSFIRE : null;
+	return word === 'off' ? null : CROSSFIRE;
 }
 
 /**

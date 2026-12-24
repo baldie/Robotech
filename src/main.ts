@@ -158,7 +158,6 @@ import {
 	shieldFraction
 } from './core/collision/shield';
 import { chainSfx, createShieldAudio } from './ui/shieldAudio';
-import { bigOne, pickBoomSilence } from './core/audio/boomSilence';
 import { startMusic } from './ui/music';
 import { createEngineAudio } from './ui/engineAudio';
 import { closingSpeed, intruderVoice, pickRolloff, voiceAt } from './core/audio/intruder';
@@ -840,9 +839,7 @@ const rauRig = pickRauRig(search);
 const shieldTuning = {
 	...(pickShieldRegen(search) === 'old' ? oldShieldTuning : defaultShieldTuning)
 };
-// Silence before the boom (#2741, `?boomsilence=on`, Experimental): `view`, the sound alone.
-const boomSilenceOn = pickBoomSilence(search);
-const shieldSound = createShieldAudio(shieldOn, undefined, { silence: boomSilenceOn });
+const shieldSound = createShieldAudio(shieldOn);
 // The shield flashes blue, yellow, then red as it drains (#796, standard): `?shieldtint=off`
 // keeps it blue, the kill switch. The foes' shields go by the same colours.
 const shieldTintOn = pickShieldTint(search);
@@ -1792,11 +1789,6 @@ function intruderDown(at: Vec3) {
 	const d = Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z);
 	// Reduced motion quarters it where the jolt meets the view (#1435). Not in a car (#1628).
 	graze.jolt(worldJolt(run, 'down', boomShake(d, false)));
-}
-/** Silence before the boom (#2741) cut short: every sound is back, and the boom that waited sounds now. */
-function endBoomSilence() {
-	engineSound.endSilence();
-	shieldSound.endSilence();
 }
 /** `a` to `b`, `t` of the way. */
 function between(a: Vec3, b: Vec3, t: number): Vec3 {
@@ -3728,8 +3720,6 @@ function reset(again = false) {
 	// The doors' slam must not play on into the new run (#234 review).
 	engineSound.stopDoors();
 	engineSound.film.stop();
-	// After the stop, so a boom still waiting is dropped, not played (#2741).
-	endBoomSilence();
 	gunView.reset();
 	intruderGunView.reset();
 	missileView.reset();
@@ -4195,11 +4185,6 @@ engine.runRenderLoop(() => {
 			input.recentre();
 		}
 		run = step.run;
-		// Silence before the boom (#2741): begun ahead of the step's other sounds, so none
-		// slips out first; its boom stands for the kills below. Never over the boss's lock
-		// warning, and never once MIA, whose own hush it is.
-		if (boomSilenceOn && bigOne(step) && !run.death.mia && bossLockMs <= 0 && engineSound.silence())
-			shieldSound.silence();
 		if (flightLog) flightLog.tick(run.clock, allFoes(run), regultTrial?.generation ?? 'rules');
 		// The frame capture (#1993) notes the step's clock and events, to name what a hitch fell on.
 		frameCapture?.step(run.clock, step);
@@ -4398,8 +4383,6 @@ engine.runRenderLoop(() => {
 			// The boss locked on (#1395): the lock warning sounds until its salvo leaves.
 			lock: () => {
 				bossLockMs = BOSS_MOVES.lockMs;
-				// The warning must be heard (#2741).
-				endBoomSilence();
 				document.body.dataset['bossLocks'] = String(
 					Number(document.body.dataset['bossLocks'] ?? 0) + 1
 				);
@@ -4750,9 +4733,7 @@ engine.runRenderLoop(() => {
 		if (step.death?.hull && capsOf(run).body === 'machine') graze.spark(run.craft.position, 5);
 		if (step.death?.mia) {
 			if (capsOf(run).body === 'machine') boom(run.craft.position, { size: BOOM_SIZE.kill });
-			// The killing blow is heard at once, never held for a silence (#2741).
-			engineSound.killingBlow();
-			shieldSound.endSilence();
+			engineSound.film.kill();
 			graze.jolt(shieldTuning.downShake * 1.5);
 			hitStop = startHitStop(
 				hitStop,

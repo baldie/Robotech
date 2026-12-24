@@ -824,14 +824,14 @@ export interface RunRules {
 	 */
 	readonly bossMoves?: BossTuning | null;
 	/**
-	 * Zentraedi crossfire (#2742, `?crossfire=on`, Options > Experimental, off
-	 * by default; core/foes/crossfire): a foe's pulse round hurts the other foe
+	 * Zentraedi crossfire (#2742, standard, `?crossfire=off`;
+	 * core/foes/crossfire): a foe's pulse round hurts the other foe
 	 * it stops on. `sim`. Absent or null: it stops there and does nothing.
 	 */
 	readonly crossfire?: CrossfireTuning | null;
 	/**
-	 * Battle pods stop and stare at window dolls (#2582, `?dollstare=on`,
-	 * Options > Experimental, off by default; core/foes/dollStare). `sim`: it
+	 * Battle pods stop and stare at window dolls (#2582, standard,
+	 * `?dollstare=off`; core/foes/dollStare). `sim`: it
 	 * holds a pod that is not fighting. Absent or null: they walk by.
 	 */
 	readonly dollStare?: DollStareTuning | null;
@@ -1568,8 +1568,6 @@ export interface RunStep {
 		readonly fired?: true;
 		readonly launched?: readonly Vec3[];
 		readonly landed?: readonly Vec3[];
-		/** The barrage's first round is among `landed` (#2774): said here, as a predicted `run` may be ticks from its event. */
-		readonly first?: true;
 		readonly events?: readonly HitEvent[];
 	};
 	/**

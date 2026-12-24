@@ -12,7 +12,7 @@ export interface Curiosity {
 	readonly doll?: true;
 }
 
-/** Staring at a doll (#2582): each tilt lasts this long, eased in and out over `easeMs`. A taste guess (pacing). */
+/** Staring at a doll (#2582): each tilt lasts this long, eased in and out over `easeMs`. Kept by David, 2026-12-23 (#2846, pacing). */
 const SWAY = { ms: 2400, easeMs: 500 } as const;
 
 const ease = (u: number) => u * u * (3 - 2 * u);

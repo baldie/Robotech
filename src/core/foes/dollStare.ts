@@ -1,5 +1,5 @@
 /**
- * Pods stare at Minmei dolls (#2582, Options > Experimental, off by default):
+ * Pods stare at Minmei dolls (#2582, standard since #2846):
  * a tactical battle pod that is not fighting, walking by a window doll
  * (city/windowDolls) it can see, stops, turns to the window, squats and stares
  * at it, its body tilting one way and then the other (core/foes/curiosity).
@@ -18,8 +18,8 @@
  * - **Once a doll.** Each pod falls for each doll once.
  *
  * Officers, bosses and every other model are not fooled. Engine-free.
- * Taste calls (pacing): every number in DOLL_STARE is a guess, not yet seen by
- * David (Taste.md).
+ * The numbers in DOLL_STARE were kept by David, 2026-12-23 (#2846,
+ * pacing).
  */
 import type { WindowDoll } from '../city/windowDolls';
 import { dollMiddle } from '../guardian/reachTargets';
@@ -50,10 +50,10 @@ export const DOLL_STARE: DollStareTuning = {
 	square: 0.1
 };
 
-/** `?dollstare=on` (#2582), Options > Experimental: `sim`, the stare changes what a pod does. Off by default. */
+/** On for everyone (#2582, #2846); `?dollstare=off` is the kill switch: `sim`, the stare changes what a pod does. */
 export function pickDollStare(search: string): DollStareTuning | null {
 	const word = new URLSearchParams(search).get('dollstare')?.trim().toLowerCase();
-	return word === 'on' ? DOLL_STARE : null;
+	return word === 'off' ? null : DOLL_STARE;
 }
 
 /** A doll as a pod's eyes take it: which, and where its middle is. */
