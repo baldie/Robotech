@@ -77,6 +77,25 @@ async function warmDraw(scene: ReadyScene, frames: number): Promise<void> {
 const shape = (scene: ReadyScene) =>
 	`${scene.meshes.length}:${scene.materials.length}:${scene.textures.length}`;
 
+/** Wall-clock ms `firstFrames` waits for the scene to say ready before it takes what there is. */
+const FIRST_FRAMES_CAP_MS = 3000;
+
+/**
+ * The first frames of a scene just changed, under a cover (#2876): `READY_FRAMES`
+ * with all of it ready, or what there is after the cap. Always one drawn frame at
+ * the least: a hidden page draws none, and would come back to the old picture.
+ */
+export async function firstFrames(
+	scene: ReadyScene,
+	capMs: number = FIRST_FRAMES_CAP_MS
+): Promise<void> {
+	await settleWithin(
+		afterFrames(scene, READY_FRAMES, () => scene.isReady()),
+		capMs
+	);
+	await afterFrames(scene, 1);
+}
+
 export interface ReadyOptions {
 	/** The city's prop kits are part of it. */
 	city: boolean;

@@ -28,6 +28,7 @@ import {
 	type WorldInfo,
 	type WorldsRowState
 } from '../../core/net/mp/worlds';
+import { LOST_WORLD } from './enterWorld';
 
 export interface JoinedWorld {
 	readonly client: MpClient;
@@ -274,6 +275,7 @@ export function mountTitleJoin(options: TitleJoinOptions): TitleJoinHandle {
 		reloadBtn.hidden = !opts.reload;
 		joinBtn.disabled = false;
 		joining = false;
+		options.onJoining?.(false);
 		if (activeWorld) renderSwatches(activeWorld);
 	};
 
@@ -287,6 +289,7 @@ export function mountTitleJoin(options: TitleJoinOptions): TitleJoinHandle {
 	const closeDialog = () => {
 		cancelPending();
 		joining = false;
+		options.onJoining?.(false);
 		if (dialog.open) dialog.close();
 		openerBtn?.focus();
 	};
@@ -324,12 +327,21 @@ export function mountTitleJoin(options: TitleJoinOptions): TitleJoinHandle {
 		renderSwatches(world);
 
 		cancelPending();
+		// Behind this window until the server answers, then over everything (#2876).
+		options.onJoining?.(true);
+		let ws: WebSocket;
+		try {
+			ws = new WebSocket(options.serverUrl);
+		} catch {
+			// An address the browser will not open.
+			setFailure("Can't reach the server.", { retry: true, singlePlayer: true });
+			return;
+		}
 		let settled = false;
 		const wakeTimer = setTimeout(() => {
 			if (!settled) statusEl.textContent = 'The server is waking up… (about a minute)';
 		}, WAKING_NOTICE_MS);
 
-		const ws = new WebSocket(options.serverUrl);
 		const link = socketLink<RoomUp, RoomDown>(ws as SocketLike, isRoomDown);
 		pendingLink = link;
 
@@ -505,17 +517,21 @@ export function leaveWorld(client: MpClient | null, returnToTitle: () => void): 
 /** Said on the title when a joined world's city could not load (#2512). */
 const CITY_FAILED = "The city couldn't load. Reload to try again.";
 
+export { enterBehind } from './enterWorld';
+
 /**
  * A join whose city could not load (#2512): the seat is given up and the socket
  * closed, then the title comes back saying why, and the worlds are offered again.
+ * So does one whose server went first (#2876, ./enterWorld).
  */
 export function abandonJoin(
 	joined: { readonly client: { close(): void }; readonly link: { close(): void } },
 	showTitle: (message: string) => void,
-	offerWorlds: () => void
+	offerWorlds: () => void,
+	error?: unknown
 ): void {
 	joined.client.close();
 	joined.link.close();
-	showTitle(CITY_FAILED);
+	showTitle(error instanceof Error && error.message === LOST_WORLD ? LOST_WORLD : CITY_FAILED);
 	offerWorlds();
 }
