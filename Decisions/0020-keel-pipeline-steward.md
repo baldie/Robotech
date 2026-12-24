@@ -43,3 +43,15 @@ David and Tower worked through seven design questions about Keel. Keel's charter
 - **Guidance length:** core principles under about 1,200 words load every run. A playbook (`docs/direction/keel-playbook.md`) loads on demand, beside the experiment log.
 
 His card verdicts: #1890 A, #1891 A, #1892 B, #1893 A, #1894 B, #1895 C.
+
+## Addendum, 2026-12-17: usage efficiency
+
+David's ticket [#1943](https://github.com/baldie/Robotech/issues/1943) delegates usage efficiency to Keel. Keel may make and reverse changes on its own through reviewed PRs, model assignments and review policy included. Preserving quality comes first, and these are ceilings on any quality loss, never targets:
+
+| Verified reduction per comparable shipment | Maximum relative quality decrease |
+|---|---|
+| Below 50% | None |
+| 50% to under 70% | 5% |
+| 70% or more | 10% |
+
+No critical regression is acceptable. Shipping less, moving work to another account or deferring fixes does not count as a saving. Buying credits, permissions, secrets, hosting and workflow edits still take a card. How cost and quality are measured is in section 7 of the [playbook](../docs/direction/keel-playbook.md).
