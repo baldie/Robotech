@@ -35,6 +35,13 @@ const GAIT_EASE = 0.12;
  * run: a respawn, a lift's warp, a rejoin. The pilot's sprint is 8.5 m/s.
  */
 const CUT_SPEED = 20;
+/**
+ * Sender ticks a landing may take to draw (#3003): between two snapshots the
+ * stance is the newer one's (core/net/mp/interp), so a pilot is said to have
+ * landed while still drawn coming down. Two lost 20 Hz snapshots, and no more,
+ * so the stairs they run on to have their shadow.
+ */
+const LANDING_TICKS = 9;
 
 export interface RemoteGait {
 	/** The view's pose for the drawn pose `pose`: where it is, and what its legs do. */
@@ -52,8 +59,18 @@ export function createRemoteGait(): RemoteGait {
 	let travel = 0;
 	let pace = 0;
 	let breath: BreathState = BREATH_START;
+	/** The sender's tick last drawn in the air; null for none. */
+	let airTick: number | null = null;
 	return {
 		step(pose) {
+			if (pose.stance === 'air') airTick = pose.tick;
+			// Said to have landed, but still on the way to the ground they landed on.
+			const landing =
+				airTick !== null &&
+				pose.tick - airTick <= LANDING_TICKS &&
+				last !== null &&
+				pose.y !== last.y;
+			const aloft = pose.stance === 'air' || landing;
 			const facing = 2 * Math.atan2(pose.qy, pose.qw);
 			const dtMs = last ? (pose.tick - last.tick) * TICK_MS : 0;
 			// A held stall, or the same pose again: the legs hold where they are.
@@ -95,9 +112,9 @@ export function createRemoteGait(): RemoteGait {
 				travel,
 				pace,
 				...(breath.idle > 0 ? { breath: breath.phase, idle: breath.idle } : {}),
-				// The soles' height as the floor (#1737): a jump's floor does not cross the
-				// wire, so a jumping pilot's disc rises with them.
-				floor: pose.y
+				// The soles' height as the floor (#1737), for the contact shadow. In the air
+				// there is none (#3003): what is under a jump does not cross the wire.
+				floor: aloft ? null : pose.y
 			};
 		}
 	};

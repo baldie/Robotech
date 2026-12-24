@@ -3,6 +3,7 @@
 // still whatever it did. Its legs now come from the motion the snapshots
 // already carry, and its crouch and jumps from the pose's `stance`.
 import { describe, expect, it } from 'vitest';
+import { createPoseTrack } from '../../core/net/mp/interp';
 import type { Pose } from '../../core/net/mp/messages';
 import { PILOT, POSE_JUMP } from '../../core/onfoot/pilot';
 import { createRemoteGait } from './remoteGait';
@@ -153,4 +154,55 @@ describe("another player's pilot on foot walks and runs, never slides (#2348)", 
 		expect(again.gait).toBe(ran.pose.gait);
 		for (const v of Object.values(again)) if (typeof v === 'number') expect(v).not.toBeNaN();
 	});
+});
+
+// The contact shadow rose with a jumping pilot's boots (#3003): the gait gave
+// the soles' height as the floor whatever the stance.
+describe("another player's contact shadow stays off a jumping pilot's boots (#3003)", () => {
+	/** A sender's jump by its fixed ticks: up at tick 30 from `from`, down onto `to`, walking at `vz` m/s. */
+	function jump(tick: number, from: number, to: number, vz: number): Pose {
+		const t = (tick - 30) / 60;
+		const y = from + PILOT.jumpSpeed * t - (PILOT.gravity * t * t) / 2;
+		const up = t > 0 && (PILOT.jumpSpeed - PILOT.gravity * t > 0 || y > to);
+		return at(tick, 0, (vz * tick) / 60, 0, {
+			y: up ? y : t > 0 ? to : from,
+			...(up ? { stance: 'air' as const } : {})
+		});
+	}
+
+	/** Every frame drawn, at 60 Hz, of 20 Hz snapshots of `pose` through the track the page draws by. */
+	function drawn(pose: (tick: number) => Pose) {
+		const track = createPoseTrack();
+		const gait = createRemoteGait();
+		const out: { tick: number; y: number; floor: number | null | undefined }[] = [];
+		for (let tick = 0; tick <= 150; tick++) {
+			// Off the jump's own beat, so take-off and landing both fall between two snapshots.
+			if (tick % 3 === 1 || tick === 0) track.push(pose(tick));
+			const p = track.sample((tick * 1000) / 60);
+			if (!p) continue;
+			const { y, floor } = gait.step(p);
+			out.push({ tick: p.tick, y, floor });
+		}
+		return out;
+	}
+
+	it.each([
+		['in place', 0, 0, 0],
+		['running', 0, 0, PILOT.jog],
+		['up onto a ledge', 0, 0.6, PILOT.jog],
+		['down off a roof', 6, 0, PILOT.jog]
+	])(
+		'a jump %s: no floor while the boots are off it, and one again once landed',
+		(_, from, to, vz) => {
+			const frames = drawn((tick) => jump(tick, from, to, vz));
+			const aloft = frames.filter(
+				(f) => f.tick > 30 && Math.abs(f.y - from) > 0.02 && Math.abs(f.y - to) > 0.02
+			);
+			expect(aloft.length).toBeGreaterThan(15);
+			expect(aloft.filter((f) => f.floor !== null)).toEqual([]);
+			// Standing before it, and again after it, the shadow is under the feet.
+			for (const f of frames.filter((f) => f.tick < 27)) expect(f.floor).toBe(from);
+			for (const f of frames.slice(-20)) expect(f.floor).toBe(to);
+		}
+	);
 });
