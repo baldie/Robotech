@@ -50,7 +50,7 @@ import { LIFT } from '../spacy/lift';
 import { pickRaids, pickTouchdown } from '../waves/raid';
 import { pickRaidFlight } from '../waves/flight';
 import { gearRules, missionRules, wantsDoors, wantsInterior, wantsSong } from '../city/pick';
-import { citySim, type CityPlan, type CitySim } from '../city/simCity';
+import { citySim, type CitySim } from '../city/simCity';
 import { cityStreet, type StreetSim } from '../city/street';
 import { cityRuins, type RuinSim } from '../city/ruinSim';
 import { cityGlass, type GlassSim } from '../city/glassSim';
@@ -83,8 +83,6 @@ function spaceOf(data: CityRulesData): SpaceRulesData {
 
 /** What the page has built already, handed in so nothing is built twice. */
 export interface CityBuilt {
-	/** The city as laid out already (#2768), for the sim side built here when no `sim` is given. */
-	readonly plan?: CityPlan | undefined;
 	/** The city's sim side, the page's city's own (render/city/biome `sim`). */
 	readonly sim?: CitySim;
 	/** The space run's rules the city's start from. */
@@ -149,8 +147,7 @@ export function buildCityRules(
 ): RunRules {
 	const { search } = data;
 	const sim =
-		built.sim ??
-		citySim(search, data.seed, { lowPower: data.lowPower, graze: data.graze }, built.plan);
+		built.sim ?? citySim(search, data.seed, { lowPower: data.lowPower, graze: data.graze });
 	const base = built.base ?? buildSpaceRules(spaceOf(data), code);
 	// Looking round a building's inside (#217), the kit viewer (#436) and `?at=doors` (#594):
 	// the fighter waits where it spawned, and must not sink while the eye looks round.

@@ -36,8 +36,6 @@ export interface BootedOptions {
 		readonly off: GraphicsOff;
 	};
 	readonly startBiome: Biome;
-	/** Experiments (by link word) that were asked for but are not what is running. */
-	readonly notRunning?: readonly string[];
 }
 
 const list = (words: string): ReadonlySet<string> => new Set(words.trim().split(/\s+/));
@@ -108,8 +106,7 @@ export function captureOptions(booted: BootedOptions): string {
 		const { index } = experimentState(e, link, booted.experiments);
 		if (index === 0) continue;
 		const option = e.options[index]!;
-		const failed = booted.notRunning?.includes(e.param) ? ' but not running' : '';
-		parts.push(`${e.label}: ${option.label}${failed} (?${e.param}=${option.value})`);
+		parts.push(`${e.label}: ${option.label} (?${e.param}=${option.value})`);
 		named.add(e.param);
 	}
 

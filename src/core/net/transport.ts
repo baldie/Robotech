@@ -1,9 +1,9 @@
 /**
  * How the client's messages reach the server and its replies come back (#835).
  *
- * One interface, several pipes: the same-thread loopback here (slice 1, kept
- * for debugging and tests), a Web Worker's message channel next, a WebSocket
- * to the hosted server later. Only the pipe changes; the messages do not.
+ * Single player's pipe is the same-thread loopback here (Decision 0019 as
+ * amended, #2847); a shared world has its own client, over a WebSocket
+ * (core/net/mp/sharedClient), with the same `NetClient` face.
  */
 import { heardBy, type Heard } from '../players/events';
 import { SOLO, type PlayerId } from '../players/id';
@@ -85,7 +85,7 @@ export interface NetClient {
 /**
  * The client of the local server. Slice 1 waits for the step's reply inside
  * `step`, so it needs a transport that answers at once (the loopback); the
- * client that does not wait is core/net/predictClient (#2432).
+ * client that does not wait is a shared world's (core/net/mp/sharedClient, #2434).
  *
  * `me` is the page's own player: what the page answers a step with is theirs,
  * the world's or a foe's, never a teammate's (#2428).

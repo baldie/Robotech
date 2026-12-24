@@ -29,14 +29,9 @@ import {
 	createLocalServer,
 	createLoopback,
 	createNetClient,
-	createPortTransport,
-	isClientMessage,
-	isServerMessage,
 	latch,
-	PRESSES,
-	servePort,
 	type ClientMessage,
-	type Port,
+	type ServerMessage,
 	NET_VERSION,
 	replayInput,
 	sampleInput,
@@ -485,60 +480,45 @@ describe('the loopback and the direct loop (#835): same seed, same inputs, same 
 	});
 });
 
-/** Node's ports are the browser's: an EventTarget whose messages cross by structured clone. */
-const asPort = (p: unknown) => p as Port;
-
 /**
  * The scripted player through a real message channel to a server on the far
- * end, waiting for each reply as the channel delivers it. The server is handed
- * its run and rules on its own side, as the worker will build them from data.
+ * end, waiting for each reply as the channel delivers it: everything that
+ * crosses is copied, as on the hosted world's wire. The server is handed its
+ * rules on its own side, as one built from their data has them.
  */
 async function viaPort(from: RunStart, r: RunRules, beats: readonly Beat[]) {
 	const { port1, port2 } = new MessageChannel();
 	const server = createLocalServer();
 	server.receive({ kind: 'rules', rules: r });
-	server.receive({ kind: 'start', start: from });
-	const start = server.run!;
-	const stop = servePort(asPort(port2), server);
-	const transport = createPortTransport(asPort(port1));
+	port2.on('message', (message: ClientMessage) => port2.postMessage(server.receive(message)));
+	const asked = (message: ClientMessage) =>
+		new Promise<ServerMessage>((done) => {
+			port1.once('message', done);
+			port1.postMessage(message);
+		});
+	const viewAfter = async (message: ClientMessage): Promise<View> => {
+		const got = await asked(message);
+		if (got.kind !== 'view') throw new Error(`no view for the ${message.kind}`);
+		return got.view;
+	};
 	const d = device();
-	let run = start;
+	let run = await viewAfter({ kind: 'start', start: from });
 	const runs: Run[] = [];
 	for (const [t, b] of beats.entries()) {
 		d.beat(b);
-		const record = sampleInput(d.input, t, stepReads(run, r));
-		const reply = new Promise<TickMessage>((done) => {
-			const off = transport.onMessage((m) => {
-				if (m.kind !== 'tick') return;
-				off();
-				done(m);
-			});
-		});
-		transport.send({ kind: 'input', input: record });
-		const got = await reply;
+		const got = await asked({ kind: 'input', input: sampleInput(d.input, t, stepReads(run, r)) });
+		if (got.kind !== 'tick') throw new Error(`no step for tick ${t}`);
 		expect(got.tick).toBe(t);
 		run = got.step.run;
 		// An act crosses the wire, and the view after it comes back (#2431).
-		if (b.act) {
-			const after = new Promise<View>((done) => {
-				const off = transport.onMessage((m) => {
-					if (m.kind !== 'view') return;
-					off();
-					done(m.view);
-				});
-			});
-			transport.send({ kind: 'act', act: b.act });
-			run = await after;
-		}
+		if (b.act) run = await viewAfter({ kind: 'act', act: b.act });
 		runs.push(run);
 	}
-	stop();
-	transport.close();
-	port2.close();
+	port1.close();
 	return { runs, reads: d.reads };
 }
 
-describe('the server across a message channel (#835 slice 2: the worker pipe)', () => {
+describe('the server across a message channel (#835 slice 2)', () => {
 	it('the same seed, inputs and acts give the same run as the direct loop, every reply a copy', async () => {
 		const r = rules({ intro: { ...defaultIntroTuning } });
 		const start = createRun(r, 'deck');
@@ -549,89 +529,6 @@ describe('the server across a message channel (#835 slice 2: the worker pipe)', 
 		for (let t = 0; t < beats.length; t += 50) expect(b.runs[t]).toEqual(seen(a.runs[t]!));
 		expect(b.runs.at(-1)).toEqual(seen(a.runs.at(-1)!));
 		expect(b.runs.at(-1)).not.toBe(a.runs.at(-1));
-	});
-
-	it('refuses to put the same-thread message on the wire', () => {
-		const { port1, port2 } = new MessageChannel();
-		const transport = createPortTransport(asPort(port1));
-		const r = rules();
-		expect(() => transport.send({ kind: 'rules', rules: r })).toThrow(/same-thread only/);
-		transport.close();
-		port2.close();
-	});
-
-	it("the server's end drops what is not a wire message, and still steps what is", async () => {
-		const { port1, port2 } = new MessageChannel();
-		const r = rules();
-		const server = createLocalServer();
-		server.receive({ kind: 'rules', rules: r });
-		server.receive({ kind: 'start', start: TITLE });
-		const start = server.run!;
-		servePort(asPort(port2), server);
-		const replies: unknown[] = [];
-		asPort(port1).addEventListener('message', (e) => replies.push(e.data));
-		// Posted past the transport: slice 1's amend, a run copy that would replace the server's.
-		port1.postMessage({ kind: 'amend', run: { ...start, clock: 99_000 } });
-		port1.postMessage({ kind: 'input', input: { ...record, tick: 0, presses: [] } });
-		// Until the input's reply is in (#1979: a fixed 20 ms lost the race on a
-		// loaded CI runner). The port keeps order, so a reply to the amend
-		// would have come first.
-		for (const until = Date.now() + 5000; !replies.length && Date.now() < until;)
-			await new Promise<void>((done) => setTimeout(done, 5));
-		expect(replies).toHaveLength(1);
-		expect(isServerMessage(replies[0])).toBe(true);
-		expect(server.tick).toBe(1);
-		expect(server.run!.clock).toBeLessThan(99_000);
-		port1.close();
-	});
-});
-
-describe('the wire check (#835): only client messages reach the server', () => {
-	const input = (over: Partial<InputRecord>): ClientMessage => ({
-		kind: 'input',
-		input: { ...record, ...over }
-	});
-
-	it('takes a clear and an input record carrying any press', () => {
-		expect(isClientMessage({ kind: 'clear' })).toBe(true);
-		for (const p of PRESSES) expect(isClientMessage(input({ presses: [p] }))).toBe(true);
-		expect(isClientMessage(input({ presses: [...PRESSES] }))).toBe(true);
-		expect(isClientMessage(input({ stick: null }))).toBe(true);
-		expect(isClientMessage(JSON.parse(JSON.stringify(input({}))))).toBe(true);
-	});
-
-	it('takes an act of the right shape, and refuses one of the wrong', () => {
-		expect(isClientMessage({ kind: 'act', act: { kind: 'suspend' } })).toBe(true);
-		expect(isClientMessage({ kind: 'act', act: { kind: 'amend' } })).toBe(false);
-		// The Victory choice and the ESC menu's End run (#1590).
-		expect(isClientMessage({ kind: 'act', act: { kind: 'endless' } })).toBe(true);
-		expect(isClientMessage({ kind: 'act', act: { kind: 'quit' } })).toBe(true);
-		expect(isClientMessage({ kind: 'act' })).toBe(false);
-	});
-
-	it('refuses the same-thread messages, other versions, unknown presses and junk', () => {
-		const r = rules();
-		const refused: unknown[] = [
-			{ kind: 'amend', run: createRun(r, 'title') },
-			{ kind: 'rules', rules: r },
-			{ kind: 'tick', tick: 0, step: {} },
-			input({ v: (NET_VERSION + 1) as never }),
-			input({ presses: ['warp' as Press] }),
-			input({ tick: '3' as never }),
-			{ kind: 'input' },
-			{ kind: 'input', input: null },
-			null,
-			'clear',
-			42
-		];
-		for (const x of refused) expect(isClientMessage(x)).toBe(false);
-	});
-
-	it("tells a server's reply from anything else", () => {
-		expect(isServerMessage({ kind: 'tick', tick: 3, step: { run: {} } })).toBe(true);
-		expect(isServerMessage({ kind: 'view', view: {} })).toBe(true);
-		for (const x of [{ kind: 'clear' }, { kind: 'tick', tick: 3 }, { kind: 'view' }, null, 'tick'])
-			expect(isServerMessage(x)).toBe(false);
 	});
 });
 
@@ -654,7 +551,6 @@ describe('a new run is a start the server builds (#835, no-amends 2)', () => {
 		expect(structuredClone(every)).toEqual(every);
 		const wire = JSON.parse(JSON.stringify({ kind: 'start', start: every }));
 		expect(wire).toEqual({ kind: 'start', start: every });
-		expect(isClientMessage(wire)).toBe(true);
 		expect(isRunStart(every)).toBe(true);
 	});
 
@@ -671,10 +567,7 @@ describe('a new run is a start the server builds (#835, no-amends 2)', () => {
 			{ ...TITLE, stages: [{ kind: 'tram', pose: 'roof' }] },
 			null
 		];
-		for (const x of bad) {
-			expect(isRunStart(x)).toBe(false);
-			expect(isClientMessage({ kind: 'start', start: x })).toBe(false);
-		}
+		for (const x of bad) expect(isRunStart(x)).toBe(false);
 	});
 
 	it('the server builds the same run the client does, on its own side', () => {
