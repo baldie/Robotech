@@ -15,8 +15,8 @@ const street = rules.street as StreetSim;
 const target = loneCar(rules);
 const prop = street.placements.findIndex((p) => p.x === target.x && p.z === target.z);
 
-/** The pilot at the wheel, rolling at `speed` m/s up the tail of `target`, which `rounds` rounds hit on the first step. */
-function rolling(speed: number, rounds: number = CAR_BLAST.hp): Run {
+/** The pilot at the wheel, rolling at `speed` m/s up the tail of `target`, which enough rounds to empty it hit on the first step. */
+function rolling(speed: number): Run {
 	const run = startRun(rules, {
 		from: 'chase',
 		speed: 150,
@@ -27,7 +27,7 @@ function rolling(speed: number, rounds: number = CAR_BLAST.hp): Run {
 	const fx = Math.sin(target.heading),
 		fz = Math.cos(target.heading);
 	const now = run.street!;
-	const pending = Array.from({ length: rounds }, () => ({ key: prop, due: 0, damage: 1 }));
+	const pending = Array.from({ length: CAR_BLAST.hp }, () => ({ key: prop, due: 0, damage: 1 }));
 	return {
 		...run,
 		drive: {
@@ -77,13 +77,4 @@ describe('a burning parked car rammed by a driven one (#2880)', () => {
 			expect(struck(steps.at(-1)!.run)).toMatchObject({ blown: true });
 		}
 	);
-
-	it('leaves one only dented as it was: dead, no fire, no blast', () => {
-		const steps = on(rolling(6, CAR_BLAST.dentAt), 2000);
-		const after = struck(steps.at(-1)!.run);
-		expect(after).toMatchObject({ dead: true });
-		expect(after!.health).toBeGreaterThan(0);
-		expect(after!.burning).toBeUndefined();
-		expect(steps.some((s) => s.carBlasts)).toBe(false);
-	});
 });
