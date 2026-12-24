@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cityProxies } from '../city/biome';
-import { groundSlabs, KERB, LAWN, MEDIAN_TOP } from '../city/ground';
+import { AVENUE_MEDIAN_TOP, groundSlabs, KERB, LAWN, MEDIAN_TOP } from '../city/ground';
 import { groundAt, macrossCity } from '../city/levels';
 import { groundSurface } from '../city/surface';
 import { STEP_MS } from '../loop';
@@ -12,14 +12,15 @@ import { createFootWorld } from './world';
 /**
  * The pilot on foot stands on the city's raised ground (#592): the sidewalks
  * up at the kerb, the parks' lawns over them or over their terrace, and the
- * boulevard's planted median, as render/city/build draws them, never on the
+ * avenue's planted median (the boulevard's is level with the road, #2840), as render/city/build draws them, never on the
  * road plane under them, knee-deep in the grass.
  */
 const layout = macrossCity(1);
 const world = createFootWorld(layout, cityProxies(layout));
 const slabs = groundSlabs(layout);
 const parks = slabs.filter((s) => s.kind === 'park');
-const median = slabs.find((s) => s.kind === 'median')!;
+const median = slabs.find((s) => s.kind === 'median' && !s.turned)!;
+const avenue = slabs.find((s) => s.turned && s.turned.hz > 20)!.turned!;
 
 /** Stands still at (x, z), dropped from `y`, until it settles. */
 function settle(x: number, y: number, z: number): Pilot {
@@ -67,7 +68,7 @@ describe('on foot, on the raised ground (#592)', () => {
 		expect(groundSurface(layout, lawn.pilot.position)).toBe('grass');
 	});
 
-	it('runs from the road onto the median, across it and down the other side', () => {
+	it('runs across the boulevard’s median on the level (#2840)', () => {
 		const x = (median.x0 + median.x1) / 2;
 		const start = createPilot({ x, y: 0, z: median.z0 - 6 }, 0);
 		const mid = (median.z0 + median.z1) / 2;
@@ -79,6 +80,22 @@ describe('on foot, on the raised ground (#592)', () => {
 		expect(off.reached).toBe(1);
 		expect(off.pilot.position.y).toBeCloseTo(0, 3);
 		expect(off.lowest).toBeGreaterThanOrEqual(-1e-9);
+	});
+
+	it('runs from the road onto the avenue’s median, across it and down the other side', () => {
+		// Across its heading: (cos, -sin) of its yaw. A little along it from its middle, clear of a tree.
+		const at = (o: number) => ({
+			x: avenue.x + Math.cos(avenue.yaw) * o + Math.sin(avenue.yaw) * 6,
+			z: avenue.z - Math.sin(avenue.yaw) * o + Math.cos(avenue.yaw) * 6
+		});
+		const start = createPilot({ ...at(-avenue.hx - 6), y: 0 }, 0);
+		const on = walkTo(start, [at(0)], world, PILOT, { seconds: 10 });
+		expect(on.reached).toBe(1);
+		expect(on.pilot.position.y).toBeCloseTo(AVENUE_MEDIAN_TOP, 3);
+		expect(groundSurface(layout, on.pilot.position)).toBe('grass');
+		const off = walkTo(on.pilot, [at(avenue.hx + 6)], world, PILOT, { seconds: 10 });
+		expect(off.reached).toBe(1);
+		expect(off.pilot.position.y).toBeCloseTo(0, 3);
 	});
 
 	it('eases the camera up the kerb and onto the lawn rather than jolting it', () => {

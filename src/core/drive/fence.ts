@@ -38,16 +38,16 @@ export interface FenceRect {
 const FENCE_RISE = 4;
 
 /**
- * Every rectangle a car keeps off in `layout` (#810): the parks' lawns and the
- * medians' planted pieces (not the avenue's turned median, whose planter is
- * taller than the kerb step anyway), every flight of stairs to a terrace or a
+ * Every rectangle a car keeps off in `layout` (#810): the parks' lawns (not
+ * the boulevard's median, which is level with the road and driven across, #2840,
+ * nor the avenue's, whose planter is taller than the kerb step anyway), every flight of stairs to a terrace or a
  * deck, the tram stations' stairs, and every building's footprint (its walls
  * stop the car already; this keeps it out through a wide door or a lobby).
  */
 export function driveFence(layout: CityLayout): FenceRect[] {
 	const out: FenceRect[] = [];
 	for (const a of grassAreas(layout)) {
-		if (a.kind === 'roof' || a.poly) continue;
+		if (a.kind !== 'park' || a.poly) continue;
 		// A lawn lies on its ground: the fence stands from a kerb under its top.
 		const y0 = a.y - 0.6;
 		out.push({ kind: 'lawn', x0: a.x0, x1: a.x1, z0: a.z0, z1: a.z1, y0, y1: a.y + FENCE_RISE });
