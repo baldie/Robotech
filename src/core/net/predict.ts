@@ -10,7 +10,8 @@
  *   say: the prediction leaves every foe, wave and mission as it was told them.
  * - **The cars this player hurled** fly on with each step (#2857, core/run
  *   `hurledOn`), and from a truth to the page's own tick. What they do where
- *   they come down is the server's to say.
+ *   they come down is the server's to say. So do the foes they threw (#2866,
+ *   `thrownOn`), but while the server holds the world still.
  * - **The log** holds each record, act and clear the server has not spoken for,
  *   with the state predicted after it.
  * - **A truth** (`take`) speaks for the log up to one entry. Where the state
@@ -38,7 +39,16 @@ import {
 } from '../math';
 import { stepEvents, type WorldEvent } from '../players/events';
 import { createWorld, OWNER, seatOf, SOLO, type PlayerId, type World } from '../players/world';
-import { hurledOn, letGo, noPresses, stepPlayer, type Run, type RunRules } from '../run';
+import {
+	hurledOn,
+	letGo,
+	noPresses,
+	stepPlayer,
+	thrownBy,
+	thrownOn,
+	type Run,
+	type RunRules
+} from '../run';
 import { applyAct, type RunAct } from './acts';
 import { createLatch, handsOnly, latch, replayInput, type Latch } from './input';
 import type { InputRecord, Press } from './messages';
@@ -176,7 +186,7 @@ function claimed(was: Run, next: Run): boolean {
 	);
 }
 
-/** The world of `told` with the player of `mine` in it, on `mine`'s clock, and the cars they hurled flown on to it. */
+/** The world of `told` with the player of `mine` in it, on `mine`'s clock, and the cars and foes they threw flown on to it. */
 function under(told: View, mine: View, me: PlayerId, rules: RunRules): View {
 	const world = createWorld(told, me);
 	const own = createWorld(mine, me);
@@ -189,7 +199,7 @@ function under(told: View, mine: View, me: PlayerId, rules: RunRules): View {
 	if (mine.tramHolds) out['tramHolds'] = mine.tramHolds;
 	if (told.others) out['others'] = told.others;
 	const late = Math.round((mine.clock - told.clock) / STEP_MS);
-	return hurledOn(out as unknown as Run, me, late, rules) as View;
+	return thrownOn(hurledOn(out as unknown as Run, me, late, rules), me, late, rules) as View;
 }
 
 const NO_ERROR: PoseError = { metres: 0, radians: 0 };
@@ -290,10 +300,11 @@ export function createPredictor(me: PlayerId = SOLO, hands: HandsOf = handsOnly)
 		// Those in the air before the step: one it hurled itself leaves the hand on it. Their
 		// flight is no claim on the world, only the room's own ahead of its word.
 		const flying = from.run.hurled && new Set(from.run.hurled.map((h) => h.car));
-		const run =
-			flying && after.clock !== from.run.clock
-				? (hurledOn(after as Run, me, 1, rules, flying) as View)
-				: after;
+		let run = after;
+		if (after.clock !== from.run.clock) {
+			if (flying) run = hurledOn(run as Run, me, 1, rules, flying) as View;
+			run = thrownOn(run as Run, me, 1, rules, thrownBy(from.run, me)) as View;
+		}
 		return {
 			step,
 			state: { run, pending: own.pending.size ? own.pending : NOTHING },

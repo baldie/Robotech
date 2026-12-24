@@ -6201,7 +6201,10 @@ function grappledFoes(step: RunStep, rules: RunRules): RunStep {
 				? heldAt(craft.position, headingOf(craft), grip.reach, foe.position.y, walls)
 				: foe.position;
 		// One this player holds is in their hands in their own step; the rest move once a tick (#2429).
-		if (worldDone(step.run)) return held === foe.position ? foe : { ...foe, position: held };
+		// One just thrown by a later player starts on the throw's own tick, as the first's does (#2866).
+		const leaves = was.phase === 'flying' && was.ms === 0;
+		if (worldDone(step.run) && !leaves)
+			return held === foe.position ? foe : { ...foe, position: held };
 		const g = stepGrappled(was, held, STEP_MS, tuning);
 		const moved =
 			g.position === foe.position
@@ -6249,6 +6252,64 @@ function grappledFoes(step: RunStep, rules: RunRules): RunStep {
 	return run === step.run ? step : { ...step, run };
 }
 
+/** The other foes a thrown one in `slot` can fly into (#2355): up, and in no grapple. */
+function skittles(run: Run, slot: number) {
+	return allFoes(run).flatMap((f, j) =>
+		f && j !== slot && !f.grappled && !f.drop && leadAlive(f)
+			? [{ slot: j, position: f.position }]
+			: []
+	);
+}
+
+/** The foes in the air that `by` threw (#2866), by id. */
+export function thrownBy(run: Run, by: PlayerId): ReadonlySet<number> {
+	return new Set(
+		allFoes(run).flatMap((f, k) =>
+			f?.grappled?.phase === 'flying' && (f.grappled.by ?? SOLO) === by ? [idOf(f, k)] : []
+		)
+	);
+}
+
+/**
+ * `run` with the foes `by` threw flown on `steps` ticks, for that player's own
+ * page (#2866), as `hurledOn` flies their cars. One that has come down, or met
+ * another foe, lies there still `flying` until the room says what came of it:
+ * the slam and the stun are the room's. One that did not move on its last tick
+ * is held there with the whole world (MIA, the run over, a cut): it stays till
+ * the room moves it. `these` are the foes to move, by id; absent, all of `by`'s.
+ */
+export function thrownOn(
+	run: Run,
+	by: PlayerId,
+	steps: number,
+	rules: RunRules,
+	these: ReadonlySet<number> = thrownBy(run, by)
+): Run {
+	const tuning = rules.guardian?.tuning.grapple;
+	if (!tuning || steps <= 0 || !these.size) return run;
+	return mapFoes(run, (foe, k) => {
+		if (!foe || !these.has(idOf(foe, k)) || !leadAlive(foe)) return foe;
+		const others = skittles(run, k);
+		for (let i = 0; i < steps; i++) {
+			const g: Lead['grappled'] = foe.grappled;
+			if (g?.phase !== 'flying') return foe;
+			const { before: was, position: at }: Lead = foe;
+			if (was.x === at.x && was.y === at.y && was.z === at.z) return foe;
+			const s = stepGrappled(g, at, STEP_MS, tuning);
+			// Down, or stopped, it keeps the tick before's flight: the next finds it in the same place.
+			const flown = s.grappled?.phase === 'flying' ? s.grappled : null;
+			const hit = flown && bowledInto(s.position, others, tuning);
+			foe = {
+				...foe,
+				before: at,
+				position: hit ? groundAt(flown, tuning) : s.position,
+				grappled: flown && !hit ? flown : g
+			};
+		}
+		return foe;
+	});
+}
+
 /** A foe as its first blow leaves it: its shield carved out of its health (#796), if it wears one. */
 function armedFoe(foe: Lead, rules: RunRules): Lead {
 	const shields = rules.foeShields;
@@ -6294,12 +6355,7 @@ function bowling(
 		const foe = allFoes(run)[k];
 		const g = foe?.grappled;
 		if (!foe || g?.phase !== 'flying' || !leadAlive(foe)) continue;
-		const others = allFoes(run).flatMap((f, j) =>
-			f && j !== k && !f.grappled && !f.drop && leadAlive(f)
-				? [{ slot: j, position: f.position }]
-				: []
-		);
-		const hit = bowledInto(foe.position, others, tuning);
+		const hit = bowledInto(foe.position, skittles(run, k), tuning);
 		if (!hit) continue;
 		const at = groundAt(g, tuning);
 		const other = allFoes(run)[hit.slot]!;
