@@ -16,10 +16,18 @@
  *
  * Capped: past `capMs` it answers false and the card fades in anyway, so a
  * load that stalls never strands the player in the black. The card's own
- * sim-time cap (core/biomeCard) is the second guard.
+ * sim-time cap (core/biomeCard) is the second guard. A multiplayer join, where
+ * the world does not wait, hands it `progress` instead (#3010): the cap then
+ * counts only while nothing comes in, so a slow city is never flown half built.
  */
 import type { Scene } from '@babylonjs/core/scene';
-import { BACKDROP_SETTLED, CITY_PROPS_SETTLED, settleWithin, type SettledTarget } from './settle';
+import {
+	BACKDROP_SETTLED,
+	CITY_PROPS_SETTLED,
+	settleWhileMoving,
+	settleWithin,
+	type SettledTarget
+} from './settle';
 import { precompile } from './precompile';
 
 /** Frames drawn behind the black, culling back on, once everything says ready. */
@@ -103,9 +111,14 @@ export interface ReadyOptions {
 	precompile: boolean;
 	/** Run once everything is in, before the warm passes: work whose shaders should compile in them. */
 	arm?: () => Promise<void>;
-	/** Wall-clock ms before it gives up. */
+	/** Wall-clock ms before it gives up; with `progress`, ms with nothing new come in. */
 	capMs: number;
-	loads?: readonly Promise<unknown>[];
+	/** Other loads that are part of it (a join's: the other players' craft, #3010). Failed counts as in. */
+	loads?: readonly (Promise<unknown> | undefined)[];
+	/**
+	 * What has come in so far, in any form that changes when more does (#3010): the
+	 * wait then lasts for as long as this, or the scene, keeps changing.
+	 */
 	progress?: () => unknown;
 	target?: SettledTarget;
 }
@@ -113,12 +126,18 @@ export interface ReadyOptions {
 /** True once the biome is ready to be seen; false if `capMs` came first. Never rejects. */
 export function biomeReady(scene: ReadyScene, opts: ReadyOptions): Promise<boolean> {
 	const target = opts.target ?? (globalThis as SettledTarget);
-	const settled = () => !!target[BACKDROP_SETTLED] && (!opts.city || !!target[CITY_PROPS_SETTLED]);
+	let loaded = !opts.loads?.length;
+	if (!loaded) void Promise.allSettled(opts.loads!).then(() => (loaded = true));
+	const settled = () =>
+		loaded && !!target[BACKDROP_SETTLED] && (!opts.city || !!target[CITY_PROPS_SETTLED]);
 	let gaveUp = false;
+	/** The warm passes begun: each is progress too. */
+	let passes = 0;
 	const ready = (async () => {
 		await afterFrames(scene, 1, settled);
 		await opts.arm?.();
 		for (let pass = 0; pass < MAX_PASSES && !gaveUp; pass++) {
+			passes++;
 			const before = shape(scene);
 			if (opts.precompile) precompile(scene as unknown as Scene);
 			await scene.whenReadyAsync();
@@ -128,7 +147,11 @@ export function biomeReady(scene: ReadyScene, opts: ReadyOptions): Promise<boole
 		}
 		await afterFrames(scene, READY_FRAMES);
 	})();
-	return settleWithin(ready, opts.capMs).then(async (inTime) => {
+	const { progress } = opts;
+	const waited = progress
+		? settleWhileMoving(ready, opts.capMs, () => `${shape(scene)}:${passes}:${String(progress())}`)
+		: settleWithin(ready, opts.capMs);
+	return waited.then(async (inTime) => {
 		if (!inTime) {
 			gaveUp = true;
 			return false;

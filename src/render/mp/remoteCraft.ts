@@ -96,7 +96,7 @@ export interface RemoteCraft {
  * its own clones of the paints it shares with every other copy, in the cel
  * bands every Veritech wears (#2839), and let go with it.
  */
-function made(make: (colour: string) => CraftCopy, colour: string): CraftCopy {
+export function dressedCopy(make: (colour: string) => CraftCopy, colour: string): CraftCopy {
 	const copy = make(colour);
 	tagWorld(copy.meshes);
 	const tint = tintOf(colour);
@@ -193,7 +193,7 @@ export function createRemoteSeats(makers: SeatMakers): RemoteCraft {
 					left = undefined;
 				}
 				if (parked && !left && makers.craft) {
-					left = { copy: made(makers.craft, colour), colour };
+					left = { copy: dressedCopy(makers.craft, colour), colour };
 					parkedCopies.set(id, left);
 				}
 				if (parked && left) {
@@ -204,7 +204,7 @@ export function createRemoteSeats(makers: SeatMakers): RemoteCraft {
 					const make = makers[pose.body];
 					if (!make) continue;
 					held = {
-						copy: made(make, colour),
+						copy: dressedCopy(make, colour),
 						body: pose.body,
 						colour,
 						gear: createRemoteGear()

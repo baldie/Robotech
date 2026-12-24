@@ -11,12 +11,9 @@
  * model that will not load says so beside the name field. Render only reads:
  * nothing here touches the run.
  */
-import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { Scene } from '@babylonjs/core/scene';
-import '@babylonjs/loaders/glTF/2.0/index.js';
-import { CRAFTS, PLAYER_CRAFT } from '../../core/craft';
 import type { Vec3 } from '../../core/math';
 import { seatSpot, type CarTilt } from '../../core/drive/drive';
 import type { RunAct } from '../../core/net/acts';
@@ -54,15 +51,13 @@ import { broadcastLink, portLink, serveBroadcast } from '../../core/net/mp/tabPi
 import { isRoomDown } from '../../core/net/mp/wire';
 import type { Port } from '../../core/net/port';
 import type { Projected } from '../../ui/hud/targetMarker';
-import { transformVariant, variantRoot } from '../gameAssets';
 import { watchLoad, type NoticeLine } from './loadNotice';
 import { createBubbles } from './bubbles';
 import { createNameTags } from './nameTags';
 import { pickPipe } from './pipe';
-import { castingCopy, createRemoteSeats, tagLift, type CraftCopy } from './remoteCraft';
-import type { RemoteCraftModel } from './remoteCraftModel';
+import { createRemoteSeats, tagLift, type CraftCopy } from './remoteCraft';
+import { fetchRemoteCraft, remoteCraftCopy, type RemoteCraftModel } from './remoteCraftModel';
 import { createRemotePilot, type SeatOf } from './remotePilot';
-import { veritechCopy } from './veritechCopy';
 
 /** Where the player's name is kept between visits. */
 const NAME_KEY = 'robotech.mp.name';
@@ -326,7 +321,8 @@ export function startMpTabs(
 	carDrawn: (id: number) => CarTilt | null = () => null,
 	/** The scripted seats stand parked beside the player in their form (#2839, `?mpghostpark=on`, debug only). */
 	ghostPark = false,
-	_model: RemoteCraftModel | null = null
+	/** The Veritech a join has already fetched and drawn once (#3010); null fetches it here. */
+	model: RemoteCraftModel | null = null
 ): MpTabs {
 	const scripted = ghosts > 0;
 	const notice = scripted || quiet ? hud.ownerDocument.createElement('div') : mountNameField(hud);
@@ -350,23 +346,16 @@ export function startMpTabs(
 					: []
 				: ghostRemotes(ghosts, player, player.tick)
 			: seatedRemotes(client?.remotes(nowMs) ?? [], ownCar, parked);
-	const craft = CRAFTS[PLAYER_CRAFT];
 	// The relay starts at once; each body draws once its model is in.
 	const makers: { craft: (() => CraftCopy) | null; pilot: (colour: string) => CraftCopy } = {
 		craft: null,
 		pilot: (colour) => makePilot(colour)
 	};
-	void watchLoad(
-		'the Veritech',
-		LoadAssetContainerAsync(variantRoot(craft.model, transformVariant(true)) + 'scene.gltf', scene),
-		notice
-	).then((container) => {
-		if (!container) return;
-		makers.craft = (): CraftCopy => {
-			// It casts as the player's craft does (#1645): the sun's cascades and the city's pass.
-			return castingCopy(scene, veritechCopy(scene, container, craft.alignment), shade, standIn);
-		};
-	});
+	void watchLoad('the Veritech', model?.container ?? fetchRemoteCraft(scene), notice).then(
+		(container) => {
+			if (container) makers.craft = () => remoteCraftCopy(scene, container, shade, standIn);
+		}
+	);
 	// The pilot on foot (remotePilot.ts): a remote view in the seat's colour (#1737).
 	/** Where in a car its pilot sits (#2489). */
 	const seatOf: SeatOf = (car) => {

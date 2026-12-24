@@ -31,6 +31,9 @@ export interface SettledTarget {
 	[CITY_PROPS_SETTLED]?: boolean;
 }
 
+/** How often `settleWhileMoving` looks for something new. */
+const BEAT_MS = 1000;
+
 /** True if `promise` settles (either way) within `ms`, false if not. Never rejects. */
 export function settleWithin(promise: Promise<unknown>, ms: number): Promise<boolean> {
 	return new Promise((resolve) => {
@@ -43,12 +46,36 @@ export function settleWithin(promise: Promise<unknown>, ms: number): Promise<boo
 	});
 }
 
+/**
+ * `settleWithin`, but `ms` counts only while nothing new comes in (#3010): each
+ * change of what `progress` answers starts it over. So a slow load is waited out
+ * and a stalled one is still given up on. Counted in beats, not by the clock: a
+ * page frozen by its own work (a shader compiling) had no chance to hear of any.
+ */
 export function settleWhileMoving(
 	promise: Promise<unknown>,
 	ms: number,
-	_progress: () => unknown
+	progress: () => unknown
 ): Promise<boolean> {
-	return settleWithin(promise, ms);
+	return new Promise((resolve) => {
+		const beatMs = Math.min(BEAT_MS, ms);
+		let seen = progress();
+		let still = 0;
+		const beat = setInterval(() => {
+			const now = progress();
+			still = now === seen ? still + beatMs : 0;
+			seen = now;
+			if (still >= ms) end(false);
+		}, beatMs);
+		const end = (inTime: boolean) => {
+			clearInterval(beat);
+			resolve(inTime);
+		};
+		promise.then(
+			() => end(true),
+			() => end(true)
+		);
+	});
 }
 
 /**
