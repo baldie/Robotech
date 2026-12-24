@@ -559,4 +559,9 @@ describe('intruderLoads (#2395): which pages load the foe models', () => {
 		expect(intruderLoads('city', '?at=backtohull&shotgrab=12')).toBe(true);
 		expect(intruderLoads('city', '?at=reach&shotgrab=0')).toBe(false);
 	});
+
+	it('never in the Earth town (#2889): nothing hunts there', () => {
+		expect(intruderLoads('earth', '')).toBe(false);
+		expect(intruderLoads('earth', '?at=chase')).toBe(false);
+	});
 });

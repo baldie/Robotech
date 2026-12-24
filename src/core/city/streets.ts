@@ -53,7 +53,8 @@ function distanceTo(s: Street, x: number, z: number): number {
 /** The character of one of the layout's streets. */
 export function streetCharacter(layout: CityLayout, street: Street): StreetCharacter {
 	if (street.median > 0) return 'downtown';
-	const { ground } = localeOf(layout);
+	const { ground, smallTown } = localeOf(layout);
+	if (smallTown) return 'plain';
 	const middle = layout.square ?? {
 		x: (ground.x0 + ground.x1) / 2,
 		z: (ground.z0 + ground.z1) / 2

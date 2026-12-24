@@ -17,6 +17,10 @@ export function placePilot(run: Run, rules: RunRules, at: Vec3, yaw: number): Ru
 	const g = rules.guardian;
 	const foot = rules.foot;
 	if (!g || !foot) return run;
+	if (run.noMachine) {
+		const pilot = foot.code.createPilot(at, yaw);
+		return { ...run, foot: pilot, footBefore: pilot };
+	}
 	const { x, z } = run.craft.position;
 	const drop = heightAbove(g.ground, { x, y: run.craft.position.y, z });
 	if (!Number.isFinite(drop)) return run;

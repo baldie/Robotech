@@ -28,7 +28,7 @@ export type IntroPhase = 'title' | 'deck' | 'launch' | 'flight';
  * intro either: the fighter starts inside Macross City.
  */
 export function introEnabled(search: string): boolean {
-	if (pickBiome(search) === 'city') return false;
+	if (pickBiome(search) !== 'space') return false;
 	const raw = new URLSearchParams(search).get('intro')?.trim().toLowerCase();
 	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return raw !== '0' && raw !== 'off' && raw !== 'false';

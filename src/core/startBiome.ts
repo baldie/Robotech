@@ -45,6 +45,11 @@ export const START_BIOMES: readonly StartBiomeOption[] = [
 		id: 'city',
 		label: 'Macross City',
 		words: { biome: 'city', at: 'chase' }
+	},
+	{
+		id: 'earth',
+		label: 'Earth',
+		words: { biome: 'earth' }
 	}
 ];
 

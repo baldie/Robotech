@@ -231,7 +231,7 @@ export function tuningAt(t: GuardianTuning, stand: number, park = 0, crouch = 0)
  * `?guardian=off` stays as a debug kill switch.
  */
 export function pickGuardian(search: string, biome: Biome): GuardianTuning | null {
-	if (biome !== 'city') return null;
+	if (biome === 'space') return null;
 	const raw = new URLSearchParams(search).get('guardian')?.trim().toLowerCase();
 	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	if (raw === 'off' || raw === '0' || raw === 'false') return null;

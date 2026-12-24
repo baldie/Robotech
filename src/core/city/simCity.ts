@@ -25,6 +25,8 @@ import type { Path } from '../mission/path';
 import type { SpawnPose } from '../sdf1';
 import type { RaidHall } from '../waves/raid';
 import { pickOcclusion } from '../world/occlusion';
+import { localeOf } from '../world/locale';
+import { townLayout, townSpawn } from '../earth/town';
 import { cityWorld, solidBoxes, withFurniture, type CityWorld } from '../world/city';
 import { citySpawn, colliderOver, type CityCollider } from './biome';
 import { checkpointPlacements, checkpointsIn, type Checkpoint } from './checkpoints';
@@ -51,6 +53,7 @@ import {
 import { macrossCity } from './levels';
 import type { Placement } from './dressing';
 import {
+	pickBiome,
 	pickBreakables,
 	pickSignBands,
 	pickDeadEnds,
@@ -97,6 +100,8 @@ function withSwitches(layout: CityLayout, search: string): CityLayout {
 
 /** The city as laid out for `seed`, every layout switch in `search` applied. */
 export function cityLayout(search: string, seed: number): CityLayout {
+	// The Earth town (#2889) has its own plan: none of the city's steps below lays anything in it.
+	if (pickBiome(search) === 'earth') return withSwitches(townLayout(seed), search);
 	// Double-height lobbies (#633): standard; `?atrium=off` leaves every ground floor one storey.
 	// The diagonal avenue and the superblocks (#664) are the city's own.
 	// The hull's rounded corners and bulges (#672): standard; `?hulledge=off` the straight walls.
@@ -155,6 +160,9 @@ function offTheLift(stores: readonly StorePiece[], hangars: readonly SpacyHangar
 	);
 }
 
+/** What is left where nobody fled in a rush (#2889): none of #336's signs. */
+const NOBODY_FLED: Evacuation = { smokes: [], cars: [], things: [], debris: [] };
+
 export interface CitySim {
 	readonly seed: number;
 	readonly layout: CityLayout;
@@ -181,12 +189,15 @@ export interface CitySim {
 	/** `world` as the roam brain reads it (#411): streets, buildings, and every ray's occluders (#971 S2). */
 	readonly roam: RoamWorld;
 	readonly spawn: SpawnPose;
-	/** Where the arrival comes in (#215, through the wall since #594): the run may not arrive. */
-	readonly breach: CeilingBreach;
+	/**
+	 * Where the arrival comes in (#215, through the wall since #594): the run may not arrive.
+	 * It, its route and the raids' hall are the ship's: null in a place with no hold (#2889).
+	 */
+	readonly breach: CeilingBreach | null;
 	/** The intruder's route on from the breach (#226). */
-	readonly route: Path;
+	readonly route: Path | null;
 	/** Where the raids' waves come in (#834). */
-	readonly hall: RaidHall;
+	readonly hall: RaidHall | null;
 }
 
 export interface CitySimOptions {
@@ -204,9 +215,11 @@ export function citySim(
 	{ lowPower, graze, checkpoints = true }: CitySimOptions
 ): CitySim {
 	const layout = cityLayout(search, seed);
+	// Aboard the SDF-1: the evacuation, the checkpoints and the ways in are its story, no other place's (#2889).
+	const { shell } = localeOf(layout);
 	const dressing = dressCity(layout, { lowPower });
 	// What was left on the pavements (#1212): the shops' things with the rest, standard (#1252).
-	const evacuation = evacuate(layout, { lowPower }, dressing);
+	const evacuation = shell ? evacuate(layout, { lowPower }, dressing) : NOBODY_FLED;
 	// The depots' stores (#1213): standard (#1252). `sim`: the big ones are solid.
 	const stores = offTheLift(depotStores(layout), layout.spacyHangars ?? []);
 	// The world's boxes take the dressing and the jams; never the lanterns (#1056), which touch nothing.
@@ -224,13 +237,14 @@ export function citySim(
 	// The UN Spacy's checkpoints at the road exits (#1211): standard (#1252), `sim`: solid to
 	// the pilot. Laid round everything the pilot meets already.
 	// Their tunnel mouths open once the player can drive (#1246): standard (#810, #1385), `?drive=off` closes them.
-	const posts = checkpoints ? checkpointsIn(base, { lowPower, driving: pickDrive(search) }) : [];
+	const posts =
+		checkpoints && shell ? checkpointsIn(base, { lowPower, driving: pickDrive(search) }) : [];
 	const checkpointPieces = checkpointPlacements(posts);
 	const world = withFurniture(base, checkpointPieces);
 	const proxies = solidBoxes(world);
 	// City breakables (#413): a car breaks and slows the craft, so it is no wall to it.
 	const solid = pickBreakables(search) ? solidBoxes(world, { cars: false }) : proxies;
-	const breach = cityEntry(layout, pickEntry(search));
+	const breach = shell ? cityEntry(layout, pickEntry(search)) : null;
 	return {
 		seed,
 		layout,
@@ -246,10 +260,10 @@ export function citySim(
 		floor: cityFloor(layout),
 		// Enemy sight through windows (#731, `?windowsight=off`); one ray, one hit (#971 S2, `?occlusion=off`).
 		roam: roamWorld(layout, world, windowSightEnabled(search), { legacy: !pickOcclusion(search) }),
-		spawn: citySpawn(layout, search),
+		spawn: shell ? citySpawn(layout, search) : townSpawn(search),
 		breach,
-		route: leadRoute(breach, boulevardZ(layout, breach)),
-		hall: raidHall(layout)
+		route: breach && leadRoute(breach, boulevardZ(layout, breach)),
+		hall: shell ? raidHall(layout) : null
 	};
 }
 
