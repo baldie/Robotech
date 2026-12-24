@@ -21,6 +21,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import { takeBakeTurn, uploadVertices } from '../bakeTurns';
 import { shadowOnly } from '../casters';
 import { applyBounds, isKeptLive, isLegPart, placeUnder, POSE_SETTLE_FRAMES } from '../craftPose';
+import { joinIndices, ownVertices } from '../craftVertices';
 import { WORLD_GROUP } from '../groups';
 
 /** The layer no camera draws: render targets, which ignore it, still do. */
@@ -78,16 +79,14 @@ function createBucketCaster(
 	const parts: Part[] = [];
 	const unmerged: AbstractMesh[] = [];
 	let vertices = 0;
-	const indices: number[] = [];
 	const chain = new Matrix();
 	for (const mesh of selected) {
 		if (!mergeable(mesh) || !placeUnder(mesh, root, chain)) {
 			unmerged.push(mesh);
 			continue;
 		}
-		const positions = Float32Array.from(mesh.getVerticesData(VertexBuffer.PositionKind)!);
+		const positions = ownVertices(mesh, VertexBuffer.PositionKind);
 		const count = positions.length / 3;
-		for (const idx of mesh.getIndices()!) indices.push(vertices + idx);
 		parts.push({
 			mesh,
 			positions,
@@ -108,7 +107,7 @@ function createBucketCaster(
 	shadowOnly(scene).add(mesh);
 	const positions = new Float32Array(vertices * 3);
 	mesh.setVerticesData(VertexBuffer.PositionKind, positions, true, 3);
-	mesh.setIndices(indices, vertices);
+	mesh.setIndices(joinIndices(parts, vertices), vertices);
 	mesh.parent = root;
 	mesh.material = material;
 	mesh.renderingGroupId = WORLD_GROUP;

@@ -7,6 +7,7 @@ import type { AnimationGroup } from '@babylonjs/core/Animations/animationGroup';
 import '@babylonjs/loaders/glTF/2.0/index.js';
 import { GAME_MODELS, GAME_VARIANT, variantRoot } from './gameAssets';
 import { setCraftMeshes } from './casters';
+import { createCraftHold } from './craftHold';
 import { createCraftSnapshot, narrowIndices, type CraftSnapshot } from './craftSnapshot';
 import { createCraftFade } from './bodyFade';
 import { celCraft, pickCraftCel, setCraftCel } from './craftCel';
@@ -478,26 +479,30 @@ export async function createScene(
 	let snapshot: CraftSnapshot | null = null;
 	/** The snapshot before it, retired: it holds the shaders the next one draws with (#2703). */
 	let retired: CraftSnapshot | null = null;
-	// Whether the leg bucket is built: only while out of Fighter form, where legs can swing (#2311).
-	let splitLegs = false;
-	/** Its shadow cast through stand-ins and its draw by material while it holds a pose (#795, #2230). */
-	function holdPose(meshes: readonly AbstractMesh[]) {
-		lighting.standIn(meshes, aircraftHeading, splitLegs);
-		// One that never stood in compiled nothing the one before it does not hold.
-		if (snapshot?.stood) {
-			retired?.dispose();
-			retired = snapshot;
-			retired.retire();
-		} else snapshot?.dispose();
-		snapshot = createCraftSnapshot(
-			scene,
-			aircraftHeading,
-			meshes[0]! as unknown as TransformNode,
-			meshes,
-			undefined,
-			splitLegs
-		);
-	}
+	/**
+	 * Its shadow cast through stand-ins and its draw by material while it holds a
+	 * pose (#795, #2230). The legs are a bucket of their own only while out of
+	 * Fighter form, where they can swing (#2311).
+	 */
+	const hold = createCraftHold([
+		(splitLegs) => lighting.standIn(heroMeshes, aircraftHeading, splitLegs),
+		(splitLegs) => {
+			// One that never stood in compiled nothing the one before it does not hold.
+			if (snapshot?.stood) {
+				retired?.dispose();
+				retired = snapshot;
+				retired.retire();
+			} else snapshot?.dispose();
+			snapshot = createCraftSnapshot(
+				scene,
+				aircraftHeading,
+				heroMeshes[0]! as unknown as TransformNode,
+				heroMeshes,
+				undefined,
+				splitLegs
+			);
+		}
+	]);
 	function fit(
 		meshes: readonly AbstractMesh[],
 		nodes: readonly TransformNode[],
@@ -518,10 +523,9 @@ export async function createScene(
 		markCraft(meshes);
 		meshes[0]!.parent = aircraftHeading;
 		setCraftMeshes(scene, meshes, aircraftHeading);
-		// Fighter form starts whole: legs split off only once it leaves Fighter (#2311).
-		splitLegs = false;
 		if (headLook) keepHeadLive(meshes);
-		holdPose(meshes);
+		// Fighter form starts whole: legs split off only once it leaves Fighter (#2311).
+		hold.now(false);
 		// With the autopilot the fighter flies on into the hold: draw it after the city.
 		if (autopilot) mission.drawOverBreach(meshes);
 		// The landing gear's pivots (#229), turned each frame from the run's gear.
@@ -716,11 +720,9 @@ export async function createScene(
 			// Leaning in after the hand (#701): the model along the nose, the pivot where it was.
 			aircraftHeading.position.z = form?.reach?.lean ?? 0;
 			// Legs are their own bucket only once it leaves Fighter; whole again on return (#2311).
-			const wantSplit = !!transform && progress > 0;
-			if (wantSplit !== splitLegs) {
-				splitLegs = wantSplit;
-				holdPose(heroMeshes);
-			}
+			// The copies come over the frames after, not in the one it changes in (#2869).
+			hold.step();
+			hold.want(!!transform && progress > 0);
 			const posing = !!transform && (progress > 0 || posed > 0);
 			if (transform && posing) {
 				const gait = form?.gait ?? AT_REST;

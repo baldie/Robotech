@@ -36,6 +36,7 @@ import {
 	watchPose,
 	type PoseWatch
 } from './craftPose';
+import { joinIndices, ownVertices } from './craftVertices';
 
 /** The layer no camera draws: render targets, which ignore it, still do. */
 const HIDDEN_FROM_CAMERAS = 0x10000000;
@@ -168,13 +169,11 @@ export function createCraftSnapshot(
 		const first = list[0]!;
 		const kinds = first.getVerticesDataKinds();
 		const parts: Part[] = [];
-		const indices: number[] = [];
 		let vertices = 0;
 		for (const mesh of list) {
 			const data = new Map<string, Float32Array>();
-			for (const k of kinds) data.set(k, Float32Array.from(mesh.getVerticesData(k)!));
+			for (const k of kinds) data.set(k, ownVertices(mesh, k));
 			const count = data.get(VertexBuffer.PositionKind)!.length / 3;
-			for (const i of mesh.getIndices()!) indices.push(vertices + i);
 			parts.push({ mesh, data, offset: vertices, count, layerMask: mesh.layerMask });
 			vertices += count;
 		}
@@ -187,7 +186,7 @@ export function createCraftSnapshot(
 			out.set(k, buffer);
 			mesh.setVerticesData(k, buffer, true, stride);
 		}
-		mesh.setIndices(indices, vertices);
+		mesh.setIndices(joinIndices(parts, vertices), vertices);
 		mesh.material = first.material;
 		mesh.parent = root;
 		mesh.renderingGroupId = first.renderingGroupId;

@@ -24,6 +24,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import { takeBakeTurn, uploadVertices } from '../bakeTurns';
 import { shadowOnly } from '../casters';
 import { applyBounds, POSE_SETTLE_FRAMES } from '../craftPose';
+import { joinIndices, ownVertices, unitNormals } from '../craftVertices';
 
 /** The layer no camera draws: only render targets, which ignore the mask, see it. */
 const HIDDEN_FROM_CAMERAS = 0x10000000;
@@ -85,24 +86,6 @@ function same(a: Float32Array, b: Matrix): boolean {
 	return true;
 }
 
-function normalizeCopy(raw: ArrayLike<number> | null, count: number): Float32Array {
-	const out = new Float32Array(count * 3);
-	if (!raw) return out;
-	for (let i = 0; i < count; i++) {
-		const o = i * 3;
-		const x = raw[o]!,
-			y = raw[o + 1]!,
-			z = raw[o + 2]!;
-		const l = Math.hypot(x, y, z);
-		if (l > 0) {
-			out[o] = x / l;
-			out[o + 1] = y / l;
-			out[o + 2] = z / l;
-		}
-	}
-	return out;
-}
-
 export function createCasterStandIn(
 	scene: Scene,
 	root: TransformNode,
@@ -115,14 +98,12 @@ export function createCasterStandIn(
 	const culling = false;
 	const parts: Part[] = [];
 	let vertices = 0;
-	const indices: number[] = [];
 	const chain = new Matrix();
 	for (const mesh of meshes) {
 		if (!mergeable(mesh, culling) || !under(mesh, root, chain)) continue;
-		const positions = Float32Array.from(mesh.getVerticesData(VertexBuffer.PositionKind)!);
+		const positions = ownVertices(mesh, VertexBuffer.PositionKind);
 		const count = positions.length / 3;
-		const normals = normalizeCopy(mesh.getVerticesData(VertexBuffer.NormalKind), count);
-		for (const i of mesh.getIndices()!) indices.push(vertices + i);
+		const normals = unitNormals(mesh);
 		parts.push({
 			mesh,
 			positions,
@@ -142,7 +123,7 @@ export function createCasterStandIn(
 	const normals = new Float32Array(vertices * 3);
 	mesh.setVerticesData(VertexBuffer.PositionKind, positions, true, 3);
 	mesh.setVerticesData(VertexBuffer.NormalKind, normals, true, 3);
-	mesh.setIndices(indices, vertices);
+	mesh.setIndices(joinIndices(parts, vertices), vertices);
 	mesh.parent = root;
 	mesh.layerMask = HIDDEN_FROM_CAMERAS;
 	mesh.isPickable = false;
