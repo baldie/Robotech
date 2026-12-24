@@ -703,6 +703,16 @@ export async function createScene(
 				const lit = upperBurner.thrust > 0.001 || want > 0;
 				if (upperBurner.mesh.isEnabled() !== lit) upperBurner.mesh.setEnabled(lit);
 			}
+			// Where it draws this frame, before the pose: a hand out to a point in the world is solved from here.
+			fighter.position.copyFromFloats(pose.position.x, pose.position.y, pose.position.z);
+			const q = pose.orientation;
+			fighter.rotationQuaternion!.set(q.x, q.y, q.z, q.w);
+			// Turned toward the gun's aim (#397): about its own up, the muzzle with it.
+			const turn = form?.turn ?? 0;
+			if (turn !== 0) {
+				Quaternion.RotationAxisToRef(Vector3.Up(), turn, bodyTurn);
+				fighter.rotationQuaternion!.multiplyInPlace(bodyTurn);
+			}
 			// Leaning in after the hand (#701): the model along the nose, the pivot where it was.
 			aircraftHeading.position.z = form?.reach?.lean ?? 0;
 			// Legs are their own bucket only once it leaves Fighter; whole again on return (#2311).
@@ -729,15 +739,6 @@ export async function createScene(
 			if (burner) {
 				const lit = progress < 0.12 && engines;
 				if (burner.mesh.isEnabled() !== lit && exhaust.look) burner.mesh.setEnabled(lit);
-			}
-			fighter.position.copyFromFloats(pose.position.x, pose.position.y, pose.position.z);
-			const q = pose.orientation;
-			fighter.rotationQuaternion!.set(q.x, q.y, q.z, q.w);
-			// Turned toward the gun's aim (#397): about its own up, the muzzle with it.
-			const turn = form?.turn ?? 0;
-			if (turn !== 0) {
-				Quaternion.RotationAxisToRef(Vector3.Up(), turn, bodyTurn);
-				fighter.rotationQuaternion!.multiplyInPlace(bodyTurn);
 			}
 			// Its head toward the aim (#2603): once the body is where it draws this frame.
 			if (transform && posing && form?.look) transform.look(form.look, form.stand ?? 0);

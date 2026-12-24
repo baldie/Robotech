@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaultGrazeTuning, type Graze } from '../collision/graze';
 import { box, type Box } from '../collision/proxy';
+import { boxOccluders } from '../world/occlusion';
 import { foeVictim } from '../body/foes';
 import { createHealth, isDown, type Tier } from '../combat/damage';
 import { FOE_SHIELDS, shieldLeft } from '../combat/foeShield';
@@ -35,10 +36,14 @@ import {
 } from '../run';
 import type { Role } from '../waves/waves';
 import { defaultCarryTuning } from './carry';
+import { CAR_THROW, HEAD_TOP, releaseMs } from './carThrow';
 import { defaultGrappleTuning } from './grapple';
 import { defaultGuardianTuning, pickGuardian, stepGuardian } from './guardian';
 
 const t = defaultCarryTuning;
+/** Steps the lift takes, and the pitch from the trigger to the release (#2843). */
+const LIFT = Math.ceil(CAR_THROW.liftMs / STEP_MS) + 1;
+const PITCH = Math.ceil(releaseMs() / STEP_MS) + 1;
 const street: Box = box({ x: 0, y: -30, z: 0 }, { x: 5000, y: 30, z: 5000 });
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
 
@@ -123,13 +128,14 @@ function beside(ahead = 8, on = true) {
 	return { run: stood, r, p };
 }
 
-/** Lifted on step 0, then `n` steps more of `input`. */
-function lifted(n = 2, ahead = 8) {
+/** Lifted on step 0, and up over the head. */
+function lifted(ahead = 8) {
 	const b = beside(ahead);
-	const up = go(b.run, player({ use: [0] }), 2, b.r);
+	const up = go(b.run, player({ use: [0] }), LIFT, b.r);
 	expect(up.steps[0]!.carried?.kind).toBe('lift');
-	return { ...b, run: up.run, n };
+	return { ...b, run: up.run };
 }
+const carOf = (run: Run) => run.cars!.find((c) => c.id === 0)!;
 
 describe('Battloid carries a car, in the run (#2356)', () => {
 	it('a car in front: the Use reads Lift car, on by default, never with `?grapple=off` (#2476)', () => {
@@ -143,12 +149,12 @@ describe('Battloid carries a car, in the run (#2356)', () => {
 		expect(useOffer(off.run, off.r)).not.toBe('lift');
 	});
 
-	it('the press lifts it to chest height in front, and never gets the pilot out', () => {
+	it('the press lifts it over the head, and never gets the pilot out', () => {
 		const { run, r, p } = lifted();
 		expect(run.mode?.carry).toMatchObject({ car: 0 });
 		const held = run.cars!.find((c) => c.id === 0)!;
-		expect(held.y).toBeCloseTo(run.craft.position.y + t.lift, 3);
-		expect(held.z).toBeCloseTo(p.z + t.hold, 1);
+		expect(held.y).toBeGreaterThan(run.craft.position.y + HEAD_TOP);
+		expect(Math.abs(held.z - p.z)).toBeLessThan(1);
 		expect(held.health).toBe(DRIVE.classes.sedan.health);
 		expect(run.foot).toBeNull();
 		expect(useOffer(run, r)).toBe('carry');
@@ -163,9 +169,10 @@ describe('Battloid carries a car, in the run (#2356)', () => {
 		expect(laden.craft.position.z - from).toBeLessThan(
 			(walked.craft.position.z - free.run.craft.position.z) * 0.8
 		);
-		// It stays in the hands, in front.
+		// It stays in the hand, overhead.
 		const held = laden.cars!.find((c) => c.id === 0)!;
-		expect(held.z).toBeCloseTo(laden.craft.position.z + t.hold, 1);
+		expect(Math.abs(held.z - laden.craft.position.z)).toBeLessThan(1);
+		expect(held.y).toBeGreaterThan(laden.craft.position.y + HEAD_TOP);
 	});
 
 	it('the Use again sets it down in front, on the street', () => {
@@ -175,16 +182,18 @@ describe('Battloid carries a car, in the run (#2356)', () => {
 		expect(down.run.mode?.carry).toBeUndefined();
 		const c = down.run.cars!.find((x) => x.id === 0)!;
 		expect(c.y).toBeCloseTo(0, 3);
+		expect(c.z).toBeCloseTo(run.craft.position.z + t.hold, 1);
+		expect(c.tilt).toBeUndefined();
 		expect(c.health).toBe(DRIVE.classes.sedan.health);
 		expect(useOffer(down.run, r)).toBe('lift');
 	});
 
 	it('a trigger held through the lift never hurls it; the next pull does', () => {
 		const b = beside();
-		const held = go(b.run, player({ use: [0], fire: () => true }), 30, b.r);
+		const held = go(b.run, player({ use: [0], fire: () => true }), LIFT + 30, b.r);
 		expect(held.run.mode?.carry).toBeDefined();
 		expect(held.run.hurled).toBeUndefined();
-		const pulled = go(held.run, player({ fire: (s) => s >= 2 }), 4, b.r);
+		const pulled = go(held.run, player({ fire: (s) => s >= 2 }), PITCH + 3, b.r);
 		expect(pulled.steps.find((s) => s.carried)?.carried?.kind).toBe('hurl');
 		expect(pulled.run.mode?.carry).toBeUndefined();
 		expect(pulled.run.hurled).toHaveLength(1);
@@ -193,11 +202,18 @@ describe('Battloid carries a car, in the run (#2356)', () => {
 	it('hurled, it flies ahead and lands on the street a wreck: emptied, then its fuse lit', () => {
 		const { run, r } = lifted();
 		const from = run.cars![0]!;
-		const out = go(run, player({ fire: (s) => s === 0 }), Math.ceil(t.flightMs / STEP_MS) + 4, r);
+		const out = go(
+			run,
+			player({ fire: (s) => s === 0 }),
+			PITCH + Math.ceil(t.flightMs / STEP_MS) + 4,
+			r
+		);
 		expect(out.steps.filter((s) => s.slammed)).toHaveLength(1);
 		const c = out.run.cars!.find((x) => x.id === 0)!;
-		expect(c.z).toBeCloseTo(from.z + t.range, 0);
+		expect(c.z - from.z).toBeGreaterThan(t.range);
+		expect(c.z - from.z).toBeLessThan(t.range + 5);
 		expect(c.y).toBeCloseTo(0, 3);
+		expect(c.tilt).toBeUndefined();
 		expect(c).toMatchObject({ health: 0, dead: true });
 		expect(c.burning).toBeDefined();
 		expect(out.run.hurled).toBeUndefined();
@@ -214,10 +230,78 @@ describe('Battloid carries a car, in the run (#2356)', () => {
 				burning: { until: run.clock + 60_000 }
 			}))
 		};
-		const out = go(lit, player({ fire: (s) => s === 0 }), Math.ceil(t.flightMs / STEP_MS) + 4, r);
+		const out = go(
+			lit,
+			player({ fire: (s) => s === 0 }),
+			PITCH + Math.ceil(t.flightMs / STEP_MS) + 4,
+			r
+		);
 		const blew = out.steps.filter((s) => s.carBlasts?.length);
 		expect(blew).toHaveLength(1);
 		expect(out.run.cars![0]!.blown).toBe(true);
+	});
+
+	it('a pull winds up first: over the head till it leaves the hand, with no jump there (#2843)', () => {
+		const { run, r } = lifted();
+		const out = go(run, player({ fire: (s) => s === 0 }), PITCH + 10, r);
+		const left = out.steps.findIndex((s) => s.carried?.kind === 'hurl');
+		expect(left).toBeGreaterThan(PITCH - 4);
+		// Every step it moves no further than its flight's own speed takes it, and a little.
+		const most = (Math.hypot(t.range, 4 * t.arc) / t.flightMs) * STEP_MS * 1.5;
+		let was = carOf(run);
+		out.steps.forEach((s, i) => {
+			const c = carOf(s.run);
+			expect(Math.hypot(c.x - was.x, c.y - was.y, c.z - was.z)).toBeLessThan(most);
+			if (i < left) expect(c.y).toBeGreaterThan(s.run.craft.position.y + HEAD_TOP);
+			was = c;
+		});
+	});
+
+	it('a tap while it is still coming up is kept: it pitches once it is up', () => {
+		const b = beside();
+		const up = go(b.run, player({ use: [0], fire: (s) => s === 5 }), LIFT + PITCH, b.r);
+		expect(up.steps.filter((s) => s.carried?.kind === 'hurl')).toHaveLength(1);
+		expect(up.steps.slice(0, LIFT).some((s) => s.carried?.kind === 'hurl')).toBe(false);
+	});
+
+	it('the Use does not set it down once the pitch has begun', () => {
+		const { run, r } = lifted();
+		const out = go(run, player({ use: [5], fire: (s) => s === 0 }), PITCH + 2, r);
+		expect(out.steps.map((s) => s.carried?.kind).filter(Boolean)).toEqual(['hurl']);
+		expect(out.run.foot).toBeNull();
+	});
+
+	it('the release pushes the Battloid back a short way, opposite the throw, and it settles', () => {
+		const { run, r } = lifted();
+		const z0 = run.craft.position.z;
+		const out = go(run, player({ fire: (s) => s === 0 }), PITCH + 120, r);
+		const left = out.steps.findIndex((s) => s.carried?.kind === 'hurl');
+		expect(out.steps[left - 1]!.run.craft.position.z).toBeCloseTo(z0, 3);
+		expect(out.run.craft.position.z).toBeCloseTo(z0 - CAR_THROW.recoil, 2);
+		expect(out.run.craft.position.x).toBeCloseTo(run.craft.position.x, 3);
+		expect(out.run.craft.position.y).toBeCloseTo(run.craft.position.y, 3);
+		// The throw is over: nothing of it is left on the machine.
+		expect(out.run.mode!.threw).toBeUndefined();
+		expect(out.run.mode).toMatchObject({ form: 'battloid', stand: 1, grounded: true });
+	});
+
+	it('a wall close behind stops the push', () => {
+		const { run, r } = lifted();
+		const back = run.craft.position.z - r.graze.radius - 0.3;
+		const wall = box({ x: run.craft.position.x, y: 20, z: back - 5 }, { x: 40, y: 20, z: 5 });
+		const walled: RunRules = { ...r, occluders: boxOccluders([wall]) };
+		const out = go(run, player({ fire: (s) => s === 0 }), PITCH + 60, walled);
+		expect(run.craft.position.z - out.run.craft.position.z).toBeLessThan(0.31);
+	});
+
+	it('back to Guardian with it overhead, it comes down in front, never on the machine', () => {
+		const { run, r } = lifted();
+		const input = { ...player({}), transform: () => true };
+		const out = go(run, input, 2, r);
+		expect(out.steps.find((s) => s.carried)?.carried?.kind).toBe('drop');
+		const c = carOf(out.run);
+		expect(c.y).toBeCloseTo(0, 3);
+		expect(c.z - run.craft.position.z).toBeCloseTo(t.hold, 0);
 	});
 
 	/** The car lifted, a foe (a grunt by default) 30 m ahead in the way of a hurl. */
@@ -236,7 +320,7 @@ describe('Battloid carries a car, in the run (#2356)', () => {
 		};
 		return { run: { ...run, lead: foe, foeSerial: 7 } as Run, r, at };
 	}
-	const flown = Math.ceil(t.flightMs / STEP_MS) + 4;
+	const flown = PITCH + Math.ceil(t.flightMs / STEP_MS) + 4;
 
 	it('a grunt in its way is struck down, the car coming down there', () => {
 		const { run, r, at } = gruntAhead();
@@ -249,7 +333,7 @@ describe('Battloid carries a car, in the run (#2356)', () => {
 
 	it("what it strikes is the hurler's, whoever's step it lands in (#2428)", () => {
 		const { run, r } = gruntAhead();
-		const up = go({ ...run, you: 'ada' }, player({ fire: (s) => s === 0 }), 1, r).run;
+		const up = go({ ...run, you: 'ada' }, player({ fire: (s) => s === 0 }), PITCH, r).run;
 		expect(up.hurled).toHaveLength(1);
 		const out = go({ ...up, you: 'ben' }, player({}), flown, r);
 		expect(out.run.lead!.hitBy).toBe('ada');
