@@ -46,6 +46,22 @@ Read and write only with `npm run -s gh:app -- api …`. Never use plain `gh`, n
    `npx prettier --write src/core/golden.pins.ts`. Check that only the scripts
    this ticket changes moved, and commit the pins on their own.
 
+## If you touch multiplayer code: failing tests first
+
+This covers every file under `src/core/net/` or `src/server/` and any
+`multiplayer` path. Only `*.test.ts` files are exempt: a helper such as
+`*.checks.ts` counts as code. CI's TDD gate (`tools/ci/CLAUDE.md`) reads your
+commit order, so plan it before your first commit:
+
+1. Commit the new tests on their own (typed stubs allowed), each failing on an
+   assertion.
+2. Commit the code that makes them pass.
+3. Before you push, run `npm run tdd:gate -- --body-file <PR body>`. If the PR
+   adds no behaviour, `tools/ci/CLAUDE.md` says what it needs instead.
+
+If you already committed the code first, do not rebuild the history to look
+test-first. Say so on the PR and leave it for Tower.
+
 ## If the ticket is labelled `bug`
 
 - **Repro first (`agent-proposed` bugs).** Commit a test that fails on
