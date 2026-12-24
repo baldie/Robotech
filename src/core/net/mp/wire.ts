@@ -227,8 +227,10 @@ const isRide = shaped({ ...carState, seat: (x) => x === 'driver' || x === 'passe
 const carUp: Shape = { ...carState, x: num, y: num, z: num, heading: num, rev: tick };
 const listOf = (check: (x: unknown) => boolean, most: number) => (x: unknown) =>
 	Array.isArray(x) && x.length <= most && x.every(check);
-const isCarsUp = listOf(shaped(carUp), CARS_UP);
-const isCarsDown = listOf(shaped({ ...carUp, by: tick }), CARS_A_SNAP);
+/** A thrown one says the height it rolls about too (#2992). */
+const carMid: Shape = { mid: num };
+const isCarsUp = listOf(shaped(carUp, carMid), CARS_UP);
+const isCarsDown = listOf(shaped({ ...carUp, by: tick }, carMid), CARS_A_SNAP);
 export const isPose = shaped(
 	{
 		tick,

@@ -47,8 +47,8 @@ export interface CarWorld {
 export const CARS_MOST = 1024;
 /** Cars a snapshot tells one seat of at most: a joiner hears of a busy city over a few. */
 export const CARS_A_SNAP = 16;
-/** Cars a page's message carries up at most: with six records and a pose, inside the server's payload cap. */
-export const CARS_UP = 4;
+/** Cars a page's message carries up at most: with six records and a pose, inside the server's payload cap (4 KB: a fourth went past it with `mid`, #2992). */
+export const CARS_UP = 3;
 /** A car told again to everyone every this many snapshots (one a second). */
 export const CARS_AGAIN = 20;
 
@@ -144,6 +144,7 @@ function endOf(last: Pose, car: SharedCar): Pose {
 
 /** A run's moved car as the wire packs it. */
 function packCar(key: number, c: MovedCar): SharedCar {
+	const mid = mm(c.tilt?.mid ?? 0);
 	return {
 		key,
 		x: mm(c.x),
@@ -153,6 +154,7 @@ function packCar(key: number, c: MovedCar): SharedCar {
 		pitch: tenk(c.tilt?.pitch ?? 0),
 		roll: tenk(c.tilt?.roll ?? 0),
 		lift: mm(c.tilt?.lift ?? 0),
+		...(mid ? { mid } : {}),
 		health: tenk(c.health),
 		dead: c.dead,
 		blown: !!c.blown
@@ -163,7 +165,8 @@ function packCar(key: number, c: MovedCar): SharedCar {
 function movedCar(id: number, c: SharedCar, e: Seats & { readonly speed?: number }): MovedCar {
 	const by = holderOf(e);
 	const free = freeOf(e);
-	const level = !c.pitch && !c.roll && !c.lift;
+	const { pitch, roll, lift, mid } = c;
+	const level = !pitch && !roll && !lift && !mid;
 	return {
 		id,
 		x: c.x,
@@ -172,7 +175,7 @@ function movedCar(id: number, c: SharedCar, e: Seats & { readonly speed?: number
 		heading: c.heading,
 		health: c.health,
 		dead: c.dead,
-		...(level ? {} : { tilt: { pitch: c.pitch, roll: c.roll, lift: c.lift } }),
+		...(level ? {} : { tilt: { pitch, roll, lift, ...(mid ? { mid } : {}) } }),
 		...(c.blown ? { blown: true as const } : {}),
 		...(by === null ? {} : { drivenBy: by }),
 		...(by !== null && free ? { seatFree: free } : {}),
@@ -197,6 +200,7 @@ function sameCar(a: SharedCar, b: SharedCar): boolean {
 		a.pitch === b.pitch &&
 		a.roll === b.roll &&
 		a.lift === b.lift &&
+		a.mid === b.mid &&
 		a.health === b.health &&
 		a.dead === b.dead &&
 		a.blown === b.blown

@@ -634,6 +634,7 @@ describe('the cars on the wire (#2489)', () => {
 				y: long,
 				z: long,
 				heading: -3.1234,
+				mid: 0.123,
 				rev: 99_999
 			}))
 		};
