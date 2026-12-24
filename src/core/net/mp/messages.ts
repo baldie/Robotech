@@ -146,6 +146,36 @@ export interface Pose {
 	readonly stance?: PilotStance;
 	/** In a car only (#2489): which, and how it sits. The car is where the pose is. */
 	readonly car?: CarRide;
+	/** A Battloid stood up only (#3006): what its arms are doing. */
+	readonly arms?: PoseArms;
+}
+
+/**
+ * A Battloid's arms (#3006), what the pose alone cannot say: the other page
+ * poses them by the same clocks its own player's page does (core/guardian/arms).
+ */
+export interface PoseArms {
+	/** Stood idle: at ease, the gun up and the free hand by the hip (#2885). */
+	readonly idle: boolean;
+	/** Rounds fired so far: one more brings the gun out level. */
+	readonly fired: number;
+	/** The car in its left hand (#2843), by its name (`CarRide.key`). */
+	readonly carry?: {
+		readonly key: number;
+		/** Ms since it was lifted, no more than the lift takes. */
+		readonly ms: number;
+		/** Where it stood, while it is on its way up. */
+		readonly from?: {
+			readonly x: number;
+			readonly y: number;
+			readonly z: number;
+			readonly heading: number;
+		};
+		/** Ms into the pitch. */
+		readonly throwMs?: number;
+	};
+	/** Ms since it let a car go, till the arm is home. */
+	readonly threw?: number;
 }
 
 /** A pilot on foot's stance on the wire (#2348): crouched, or in the air. */
