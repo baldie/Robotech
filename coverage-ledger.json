@@ -150,6 +150,12 @@
 			"sha": "ef51776e6dece016089b4db375de7cd8064c2c14",
 			"result": "4 filed (#2879, #2880, #2881, #2882), 0 dropped by verifier, 0 by gate",
 			"scans": 1
+		},
+		"effects": {
+			"at": "2026-12-24T08:11:11.455Z",
+			"sha": "fd299c499c4d525e694c03276187e71ab3d0d15a",
+			"result": "4 filed (#2922, #2923, #2924, #2925), 0 dropped by verifier, 2 by gate",
+			"scans": 1
 		}
 	}
 }
