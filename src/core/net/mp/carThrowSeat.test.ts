@@ -172,7 +172,7 @@ describe("a pitched car on its thrower's own page (#2857)", () => {
 			expect(h.pages.map((p) => p.wrong)).toEqual([0, 0]);
 		});
 
-		it('stops at a foe in its way, as it does in the room, and never flies on through it', () => {
+		it('flies on every tick until a foe in its way stops it, where the room says', () => {
 			const at = { x: spot.x, y: spot.y + 3, z: spot.z + 40 };
 			const foe = (run: Run): Run => ({
 				...run,
@@ -191,7 +191,12 @@ describe("a pitched car on its thrower's own page (#2857)", () => {
 			const { page, cars, lands } = drawn(pipe, 0, foe);
 			expect(lands.z).toBeLessThan(at.z);
 			expect(page.run!.lead!.grappled?.phase).toBe('stunned');
-			expect(Math.min(...strides(cars))).toBeGreaterThan(-1e-6);
+			const went = strides(cars);
+			const stop = went.findIndex((d) => Math.abs(d - PACE) > 1e-3);
+			// Every tick at the flight's pace, up to the one it meets the foe on, then still.
+			expect(stop).toBeGreaterThan(20);
+			expect(went[stop]).toBeGreaterThan(-1e-6);
+			expect(Math.max(...went.slice(stop + 1).map(Math.abs))).toBeLessThan(1e-6);
 			expect(Math.max(...cars.map((c) => c.z))).toBeCloseTo(lands.z, 6);
 			expect(cars.at(-1)).toEqual(lands);
 		});
