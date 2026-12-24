@@ -71,6 +71,7 @@ export const SWEEP_SECONDS: Readonly<Record<string, number>> = {
 	'src/core/city/glassFloor.sweep.test.ts': 21,
 	'src/render/city/interiorMesh.sweep.test.ts': 21,
 	'src/core/city/holdJoin.sweep.test.ts': 20,
+	'src/core/collision/rams.sweep.test.ts': 60,
 	'src/core/cassette/shopRoofs.sweep.test.ts': 19,
 	'src/core/depot/console.sweep.test.ts': 19,
 	'src/core/city/openPrefabs.sweep.test.ts': 18,
