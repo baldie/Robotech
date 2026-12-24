@@ -346,7 +346,7 @@ describe('the shutdown', () => {
 		const writes = w.writes.length;
 		const text = (await w.run('shutdown', '--dry-run')).lines.join('\n');
 		for (const r of SCHEDULED_RUNS) expect(text).toContain(r.name);
-		expect(text).toMatch(/Cannot reach:\n[^]*Antigravity/);
+		expect(text).toMatch(/Cannot reach:\n[^]*The schedules themselves/);
 		expect(text).toContain('due now');
 		w.backlog = [5];
 		await w.run('tick', '--dry-run');
