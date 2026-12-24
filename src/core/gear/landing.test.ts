@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import { createGraze, defaultGrazeTuning } from '../collision/graze';
 import { FIGHTER_SHAPE } from '../collision/fighterShape';
+import { floorBelow } from '../collision/floor';
 import { box, type Box } from '../collision/proxy';
 import { defaultShieldTuning } from '../collision/shield';
 import { createArcadeModel } from '../flight/arcade';
@@ -37,7 +38,7 @@ import {
 	type RunStep
 } from '../run';
 import { SPARE } from '../spare/spare';
-import { headingOn, levelAt, TAKEOFF } from '../spare/takeoff';
+import { headingOn, levelAt, TAKEOFF, wheelHeight } from '../spare/takeoff';
 import { defaultGearTuning } from './gear';
 import { LANDING } from './landing';
 
@@ -385,6 +386,67 @@ describe('taxi follows the ground (#1513, #1630 review)', () => {
 		expect(down).toBeDefined();
 		expect(run.craft.position.z).toBeLessThan(EDGE);
 		expect(run.craft.position.y).toBeCloseTo(ROOF_TOP + TAKEOFF.rideHeight, 6);
+	});
+
+	describe('lands on a slanted roof, then rolls and takes off (#2960)', () => {
+		const slants: [string, Box['slope']][] = [['flat', undefined]];
+		// The city's own slants run from about 1 in 7 to 1 in 2.
+		for (const drop of [6, 18])
+			for (const axis of ['x', 'z'] as const)
+				for (const sign of [-1, 1] as const)
+					slants.push([`${drop} m to ${sign < 0 ? '-' : '+'}${axis}`, { axis, sign, drop }]);
+
+		for (const [name, slope] of slants)
+			it(name, () => {
+				const top: Box = { ...roof, ...(slope ? { slope } : {}) };
+				const rules = withGround([street, top]);
+				const under = (z: number) => floorBelow([top], 0, 100, z);
+				const craft = {
+					position: { x: 0, y: under(36) + 4, z: 36 },
+					orientation: pitched(2),
+					speed: 30
+				};
+				let run: Run = {
+					...createRun(rules, 'title'),
+					craft,
+					craftBefore: craft,
+					gear: { down: true, extension: 1 }
+				};
+				const step = (throttle: number) => (run = stepRun(run, fly({ throttle }), rules).run);
+				for (let i = 0; i < 120 && !run.wheels; i++) step(0.1);
+				expect(run.wheels, 'it never landed').toMatchObject({ taxi: true });
+				const from = run.craft.position;
+				expect(from.z).toBeLessThan(EDGE - 15);
+				expect(from.y).toBeCloseTo(under(from.z) + TAKEOFF.rideHeight, 6);
+				let last = run.craft.speed;
+				expect(last).toBeGreaterThan(20);
+				// Down the roof under full throttle, faster every step, on the slant all the way.
+				for (let i = 0; i < 300 && run.wheels; i++) {
+					step(1);
+					if (!run.wheels) break;
+					expect(run.craft.speed).toBeGreaterThan(last);
+					last = run.craft.speed;
+					const p = run.craft.position;
+					if (p.z < EDGE)
+						expect(p.y).toBeCloseTo(under(p.z) + wheelHeight(run.craft.orientation), 6);
+				}
+				// Off its far edge and into the air, unhurt.
+				expect(run.wheels ?? null).toBeNull();
+				expect(run.craft.position.z).toBeGreaterThan(EDGE - 1);
+				expect(run.death.hits).toBe(0);
+			});
+	});
+
+	it('still stops at a wall standing on a slanted roof (#2960)', () => {
+		const wall: Box = box({ x: 0, y: 20, z: 80 }, { x: 30, y: 10, z: 1 });
+		const slant: Box = { ...roof, slope: { axis: 'z', sign: -1, drop: 18 } };
+		const rules = withGround([street, slant, wall]);
+		const top = floorBelow([slant], 0, 100, 45);
+		const { run } = roll(onWheelsAt(rules, top, 45, LANDING.taxiSpeed), rules, 6);
+		expect(run.wheels).toBeTruthy();
+		expect(run.craft.speed).toBe(0);
+		expect(run.craft.position.z).toBeGreaterThan(65);
+		expect(run.craft.position.z).toBeLessThan(79 - 6);
 	});
 
 	it('taxiing off the roof edge, it drops: off its wheels, under the roof top, never rolling on in mid-air', () => {

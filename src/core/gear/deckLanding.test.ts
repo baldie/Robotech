@@ -11,7 +11,7 @@ import { seeded } from '../breach/random';
 import { citySim } from '../city/simCity';
 import { floorBelow } from '../collision/floor';
 import { nearBoxes } from '../collision/near';
-import type { Box } from '../collision/proxy';
+import { localTop, type Box } from '../collision/proxy';
 import { crosses, ramRules } from '../collision/rams.checks';
 import { stepGuardian } from '../guardian/guardian';
 import { gunAim } from '../guardian/view';
@@ -343,6 +343,46 @@ describe('touchdown on the city ground the gear measures (#1513, #2266)', () => 
 			z = (top!.z0 + top!.z1) / 2;
 		expect(floorAt(rules, x, z)).toBeGreaterThan(5);
 		expectTouchdown(rules, { x, z, psi: 0 });
+	});
+
+	it('slanted roofs, and it rolls away up, down and across them (#2960)', () => {
+		const roofs = groundOf(rules).filter((b) => {
+			const { x, z } = b.center;
+			// Room to land on, and nothing standing over its middle.
+			const top = b.center.y + (b.slope ? localTop(b, 0, 0) : 0);
+			return (
+				b.slope && b.half.x > 14 && b.half.z > 14 && Math.abs(floorAt(rules, x, z) - top) < 0.01
+			);
+		});
+		expect(roofs.length).toBeGreaterThan(5);
+		const go: RunInput = {
+			launch: () => false,
+			intent: () => ({ pitch: 0, yaw: 0, roll: 0, throttle: 1, boost: false })
+		};
+		// The steepest and the shallowest, and one between.
+		const grade = (b: Box) => b.slope!.drop / b.half[b.slope!.axis];
+		roofs.sort((a, b) => grade(a) - grade(b));
+		for (const b of [roofs[0]!, roofs[roofs.length >> 1]!, roofs[roofs.length - 1]!])
+			for (const psi of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+				const { x, z } = b.center;
+				const craft = {
+					position: { x, y: floorAt(rules, x, z) + TAKEOFF.rideHeight, z },
+					orientation: levelAt(psi),
+					speed: SPEED / 2
+				};
+				let run: Run = {
+					...createRun(rules, 'title'),
+					craft,
+					craftBefore: craft,
+					gear: { down: true, extension: 1 },
+					wheels: { rolling: true, throttle: 0, taxi: true }
+				};
+				for (let i = 0; i < 500 / STEP_MS && run.wheels; i++) run = stepRun(run, go, rules).run;
+				const p = run.craft.position;
+				const where = `roof ${x.toFixed(1)}, ${z.toFixed(1)}, heading ${psi.toFixed(2)}`;
+				expect(Math.hypot(p.x - x, p.z - z), where).toBeGreaterThan(8);
+				expect(run.death.hits, where).toBe(0);
+			}
 	});
 
 	it("the highway's deck", () => {
