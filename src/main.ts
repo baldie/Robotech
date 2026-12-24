@@ -424,8 +424,6 @@ import {
 import { mountFps } from './ui/hud/fps';
 import { driftLine, showDrift } from './ui/hud/drift';
 import { easePilot, easePose } from './core/net/ease';
-import { openNetPipe, pickNetPipe } from './core/net/netpipe';
-import type { BuiltFrom } from './core/net/worldMessage';
 import { loadPerfCapture, perfCaptureSearch, pickPerf, savePerfCapture } from './core/perf';
 import { createPadReplay } from './ui/hud/replay';
 import {
@@ -534,7 +532,6 @@ import {
 	createLocalServer,
 	createLoopback,
 	createNetClient,
-	type NetClient,
 	shotCarSide,
 	shotHull,
 	shotKills,
@@ -908,27 +905,6 @@ const aiEdit = aiEditEnabled(search);
 const regultAsked = pickGeneration(search);
 /** The editor's page, which reads the foes' minds: the server sends them to it whole (#2431, core/net/view). */
 const aiEditorOn = aiEdit || regultAsked !== 'rules';
-// Single player through the local server (#835, Decision 0019; standard, #1176): every
-// step goes as an input record through a server on this thread, as multiplayer will.
-// `?netpipe=worker` (#2432, Experimental) puts that server in a Web Worker, and the page
-// predicts its own craft (core/net/predict); one that will not load leaves the loopback.
-// Asked for ahead of the scene (#2768), so the Worker loads beside it and nothing waits on it below.
-const waitingClient = () =>
-	createNetClient(createLoopback(createLocalServer({ minds: aiEditorOn })));
-const netPipe = pickNetPipe(search, aiEditorOn);
-/** Whether the background server is the one running (#2817): a frame capture says so when it is not. */
-let inBackground = netPipe === 'worker';
-const opened = openNetPipe<NetClient>(netPipe, {
-	loopback: waitingClient,
-	worker: () =>
-		import('./ui/netWorker')
-			.then((m) => m.openWorkerClient((made) => rulesData.get(made)!))
-			.catch((error: unknown) => {
-				console.warn('The background server could not start', error);
-				inBackground = false;
-				return waitingClient();
-			})
-});
 const game = await createScene(engine, overlay?.progress, {
 	biome,
 	search,
@@ -997,8 +973,6 @@ if (pickMpGhosts(search) > 0)
  * room's in a room (#1753): every window there finds the same supplies.
  */
 const supplyStart = supplySeedStart(search);
-/** What each rules object was built from, for a server on another thread to build its own (#2432). */
-const rulesData = new WeakMap<RunRules, BuiltFrom>();
 // The frame probe for the city bench (#795, `npm run perf:city`): debug only, its own chunk.
 const perfMode = pickPerf(search);
 const perf =
@@ -1023,8 +997,7 @@ const frameCapture = perf
 						registry: EXPERIMENTS,
 						experiments: bootExperiments,
 						graphics: { search: experimentWords, lowPower: isLowPower(), off: bootGraphics },
-						startBiome: bootStartBiome,
-						notRunning: inBackground ? [] : ['netpipe']
+						startBiome: bootStartBiome
 					}),
 					scenario: () => `play, biome=${biome}`,
 					renderSize: () => ({ width: engine.getRenderWidth(), height: engine.getRenderHeight() }),
@@ -1383,7 +1356,7 @@ function cityRules(city: CityBiome, arrival: boolean): RunRules {
 		}
 	);
 	const breach = arrival ? city.sim.breach : null;
-	const made: RunRules = {
+	return {
 		// The roam brain, the raids, the supplies and the spare are built from the data too (#835 slice 5),
 		// and reach and the learned minds with their alarm list (#835 slice 7).
 		...city.rules(data, guardianCode, spaceRules, learnedKit),
@@ -1392,8 +1365,6 @@ function cityRules(city: CityBiome, arrival: boolean): RunRules {
 			return breach ? roamFor(city) : null;
 		}
 	};
-	rulesData.set(made, { world: data, plan: city.sim.plan });
-	return made;
 }
 let regultTrial = await loadGeneration(regultAsked);
 // The city intruder at large (#411): its table, the editor's edits with it on.
@@ -1478,7 +1449,6 @@ const spaceRules: RunRules = {
 		return liveIntruderAi;
 	}
 };
-rulesData.set(spaceRules, { world: spaceRulesSource });
 /** The rules the run plays by now: space's, or the city's once it is there. */
 let rules: RunRules = city ? cityRules(city, !!arrivalCity) : spaceRules;
 // Guardian for a run that arrives (#302): its code and the hero's guardian
@@ -1656,8 +1626,10 @@ const runInput: RunInput = hushInput(
 	},
 	() => mpChat?.open ?? false
 );
+// Single player through the local server (#835, Decision 0019; standard, #1176): every
+// step goes as an input record through a server on this thread, as multiplayer will.
 // A `let`: a shared world (#2434) is stepped by the server's, joined after boot.
-let netClient = opened instanceof Promise ? await opened : opened;
+let netClient = createNetClient(createLoopback(createLocalServer({ minds: aiEditorOn })));
 /** The page plays in a shared world (#2434, `mpworld`): its run is the server's. */
 let sharedWorld = false;
 /** The Use is held past a tap (#2430): the run's own word, as the step reads it. */
@@ -4817,7 +4789,7 @@ engine.runRenderLoop(() => {
 		if (document.body.dataset['card'] !== cardSaid) document.body.dataset['card'] = cardSaid;
 	}
 	const alpha = accumulator.carry / STEP_MS;
-	// What is left of the server's last correction (#2432); none on the loopback.
+	// What is left of the server's last correction (#2432); none in single player.
 	const eased = netClient.ease?.(alpha) ?? null;
 	const pose = easePose(interpolatePose(run.craftBefore, run.craft, alpha), eased);
 	// The impact frame inks the fighter; the bubble's flare would swallow it whole.

@@ -14,7 +14,7 @@ import {
 
 const entry = { about: '', issue: 1 };
 const registry = [
-	toggle({ ...entry, param: 'netpipe', label: 'Run the game in the background', on: 'worker' }),
+	toggle({ ...entry, param: 'hotwire', label: 'Hot-wire cars', on: 'on' }),
 	choice({
 		...entry,
 		param: 'regultlab',
@@ -46,8 +46,8 @@ describe('the options a capture ran with (#2817)', () => {
 	});
 
 	it('names each experiment as the menu does, its link word beside it', () => {
-		expect(line({ experiments: { netpipe: 'worker', regultlab: 'gen2' } })).toBe(
-			'Run the game in the background: On (?netpipe=worker); Regult AI: Gen 2 (?regultlab=gen2)'
+		expect(line({ experiments: { hotwire: 'on', regultlab: 'gen2' } })).toBe(
+			'Hot-wire cars: On (?hotwire=on); Regult AI: Gen 2 (?regultlab=gen2)'
 		);
 		for (const e of EXPERIMENTS) {
 			const { value } = e.options.at(-1)!;
@@ -58,19 +58,10 @@ describe('the options a capture ran with (#2817)', () => {
 	});
 
 	it('lets a word in the link override a stored pick, both ways', () => {
-		expect(line({ link: '?netpipe=worker' })).toBe(
-			'Run the game in the background: On (?netpipe=worker)'
+		expect(line({ link: '?hotwire=on' })).toBe('Hot-wire cars: On (?hotwire=on)');
+		expect(line({ link: '?hotwire=off', experiments: { hotwire: 'on' } })).toBe(
+			'in the link: hotwire=off'
 		);
-		expect(line({ link: '?netpipe=off', experiments: { netpipe: 'worker' } })).toBe(
-			'in the link: netpipe=off'
-		);
-	});
-
-	it('says when an experiment was asked for and is not what runs', () => {
-		expect(line({ experiments: { netpipe: 'worker' }, notRunning: ['netpipe'] })).toBe(
-			'Run the game in the background: On but not running (?netpipe=worker)'
-		);
-		expect(line({ notRunning: ['netpipe'] })).toBe(ALL_DEFAULT);
 	});
 
 	it('names the effects turned off, by the menu or the link, that this device would draw', () => {
@@ -109,7 +100,7 @@ describe('what must never reach a public paste (#2817)', () => {
 	];
 
 	it('leaves out the word that unlocks David’s devices, wherever the link holds it', () => {
-		const names = [DEV_PARAM, 'DEV', 'Dev', 'unknown', 'biome', 'netpipe', 'glints', 'perf'];
+		const names = [DEV_PARAM, 'DEV', 'Dev', 'unknown', 'biome', 'hotwire', 'glints', 'perf'];
 		for (const name of names) {
 			const said = line({ link: `?${name}=${PHRASE}&cityseed=5` });
 			expect(said, name).not.toContain(PHRASE);
@@ -124,7 +115,7 @@ describe('what must never reach a public paste (#2817)', () => {
 	it('leaves out any multiplayer server address', () => {
 		for (const server of SERVERS) {
 			const value = encodeURIComponent(server);
-			for (const name of ['mpserver', 'mphost', 'scores', 'biome', 'netpipe', 'unknown']) {
+			for (const name of ['mpserver', 'mphost', 'scores', 'biome', 'hotwire', 'unknown']) {
 				const said = line({ link: `?${name}=${value}` });
 				expect(said, `${name} ${server}`).not.toContain(server);
 				expect(said, `${name} ${server}`).toContain('not shown');

@@ -4,7 +4,7 @@
  * (core/players/world), in single player with one player; it runs in the
  * player's own browser; multiplayer will run the same module on Node.
  *
- * Slice 1 runs it on the page's thread (core/net/transport `createLoopback`).
+ * It runs on the page's own thread (core/net/transport `createLoopback`).
  */
 import {
 	actSeat,
@@ -20,7 +20,6 @@ import { startRun } from './start';
 import { createLatches, handsOnly, latch, replayInput } from './input';
 import type { buildCityRules } from './cityRules';
 import { buildSpaceRules, type GuardianCode } from './rules';
-import { ownHash } from './own';
 import { viewOf } from './view';
 import {
 	PRESSES,
@@ -63,8 +62,6 @@ export interface ServerOptions {
 	 * reads them. Never set by a hosted server.
 	 */
 	readonly minds?: boolean;
-	/** Send the exact hash of the player's record every this many ticks (#2432): the tests' desync check. */
-	readonly hashEvery?: number;
 }
 
 export function createLocalServer(options: ServerOptions = {}): LocalServer {
@@ -87,9 +84,7 @@ export function createLocalServer(options: ServerOptions = {}): LocalServer {
 			case 'world':
 				if (message.world.world === 'city') {
 					if (!options.city) throw new Error('local server: no city rules builder');
-					rules = options.city(message.world, options.guardian ?? null, {
-						plan: message.plan
-					});
+					rules = options.city(message.world, options.guardian ?? null);
 				} else rules = buildSpaceRules(message.world, options.guardian ?? null);
 				return null;
 			case 'start':
@@ -122,12 +117,10 @@ export function createLocalServer(options: ServerOptions = {}): LocalServer {
 				run = step.run;
 				tick++;
 				const { held } = step;
-				const hashed = !!options.hashEvery && tick % options.hashEvery === 0;
 				return {
 					kind: 'tick',
 					tick: message.input.tick,
-					step: { run: sent(), ...(held ? { held } : {}), events: out.events },
-					...(hashed ? { hash: ownHash(run) } : {})
+					step: { run: sent(), ...(held ? { held } : {}), events: out.events }
 				};
 			}
 		}

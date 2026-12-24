@@ -29,7 +29,7 @@ export const SWEEP_SECONDS: Readonly<Record<string, number>> = {
 	'src/core/city/alleys.sweep.test.ts': 91,
 	'src/core/onfoot/furniture.sweep.test.ts': 85,
 	'src/core/city/relief.ruin.sweep.test.ts': 84,
-	'src/core/net/predictClient.sweep.test.ts': 79,
+	'src/core/net/predict.sweep.test.ts': 79,
 	'src/core/city/relief.sweep.test.ts': 71,
 	'src/core/city/tunnel.sweep.test.ts': 68,
 	'src/core/city/spacyHangarFoot.sweep.test.ts': 65,

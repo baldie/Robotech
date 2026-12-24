@@ -7,12 +7,10 @@ import { createRun, stepRun, type Run, type RunInput, type RunRules } from '../r
 import {
 	buildSpaceRules,
 	createLocalServer,
-	isClientMessage,
 	isRulesData,
-	servePort,
 	spaceRulesData,
+	type ClientMessage,
 	type GuardianCode,
-	type Port,
 	NET_VERSION,
 	type Press,
 	type SpaceRulesData,
@@ -156,16 +154,14 @@ describe('space rules from data (#835 slice 3)', () => {
 	it('crosses a real message channel: the server takes `world` off the wire', async () => {
 		const channel = new MessageChannel();
 		const server = createLocalServer({ guardian: code });
-		const stop = servePort(channel.port2 as unknown as Port, server);
+		channel.port2.on('message', (message: ClientMessage) => server.receive(message));
 		const world: SpaceRulesData = spaceRulesData('?intro=0');
-		const message = { kind: 'world', world };
-		expect(isClientMessage(message)).toBe(true);
-		expect(isClientMessage({ kind: 'world', world: { world: 'space' } })).toBe(false);
-		channel.port1.postMessage(message);
+		expect(isRulesData(world)).toBe(true);
+		expect(isRulesData({ world: 'space' })).toBe(false);
+		channel.port1.postMessage({ kind: 'world', world });
 		await new Promise((done) => setTimeout(done, 20));
 		expect(server.rules?.guardian?.space).toBeTruthy();
 		expect(server.rules?.spaceGun).toBeTruthy();
-		stop();
 		channel.port1.close();
 		channel.port2.close();
 	});

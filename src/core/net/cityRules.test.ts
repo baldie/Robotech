@@ -4,12 +4,10 @@ import { describe, expect, it } from 'vitest';
 import {
 	cityRulesData,
 	createLocalServer,
-	isClientMessage,
 	isRulesData,
 	NET_VERSION,
-	servePort,
 	viewOf,
-	type Port
+	type ClientMessage
 } from '.';
 import { CITY_BEHAVIOUR } from '../ai/behaviour';
 import { BOOST_WAKE } from '../city/boostWake';
@@ -49,7 +47,6 @@ describe('city rules from data (#835 slice 4)', () => {
 			expect(structuredClone(data)).toEqual(data);
 			expect(JSON.parse(JSON.stringify(data))).toEqual(data);
 			expect(isRulesData(data)).toBe(true);
-			expect(isClientMessage({ kind: 'world', world: data })).toBe(true);
 		}
 		const data = cityRulesData(SEARCH, city);
 		expect(isRulesData({ ...data, seed: 'x' })).toBe(false);
@@ -81,11 +78,10 @@ describe('city rules from data (#835 slice 4)', () => {
 		const start = createRun(page, 'chase', 150);
 		const channel = new MessageChannel();
 		const server = createLocalServer({ guardian: code, city: buildCityRules });
-		const stop = servePort(channel.port2 as unknown as Port, server);
+		channel.port2.on('message', (message: ClientMessage) => server.receive(message));
 		channel.port1.postMessage({ kind: 'world', world: data() });
 		for (let i = 0; i < 200 && !server.rules; i++)
 			await new Promise((done) => setTimeout(done, 10));
-		stop();
 		channel.port1.close();
 		channel.port2.close();
 		expect(server.rules).not.toBeNull();
