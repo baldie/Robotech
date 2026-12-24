@@ -14,6 +14,8 @@ const STREET = `${SHOT_CITY}&at=backtohull&death=off&shotcarside=9`;
 const LIFT = [{ frame: 10, press: ['KeyF'] }];
 const HURL = [...LIFT, { frame: 70, down: ['KeyQ'] }, { frame: 74, up: ['KeyQ'] }];
 const SIDE = 'craft,45,~90,6';
+/** Over its shoulder from right behind: the spiral end on (#2886). */
+const BEHIND = 'craft,13,~0,-4,4';
 /** From behind and above, down the throw. */
 const OVER = 'craft,35,~25,-25';
 
@@ -48,6 +50,13 @@ export default {
 		steps: HURL,
 		frame: 120,
 		camera: SIDE
+	},
+	'battloid-car-spiral': {
+		about: 'The car spiralling away like a football (#2886), from behind the Battloid',
+		query: STREET,
+		steps: HURL,
+		frame: 116,
+		camera: BEHIND
 	},
 	'battloid-car-hurl': {
 		about: 'Battloid hurls the car (#2356): mid-flight, half a second after it left the hand',
