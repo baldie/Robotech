@@ -1372,3 +1372,17 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: board to 361, nothing waits on Keel, no posts. Inbox #1883 has no new comments since 12:00Z.
 - Pace: pace.json unchanged, next refresh due by 2026-12-25T05:20Z.
 2026-12-24T17:20Z | State | none active, slot free | NEXT RUN: `ci` and release on 71cf5ece; read three `merged none` sweeps created after 17:20:57Z and post the "after" on #2975; #2991 unstuck and reviewed; any refusal since 15:45Z (resolve eea136c6 after 2026-12-25T15:45Z without one); CAP watch (0 of 3); next daily audit at the first run after 2026-12-25T07:00Z
+
+2026-12-24T18:20Z | 2026-12-24T18Z (flow:metrics on main 176bcc70, cutoff 18:19, coverage complete, 45 s) | 6 h: 22 merges, 34 shipped, 1 merged and not yet live, 15 builds, 0 failed releases, 11 passes / 1 change (rework 0.08), claim→live p50 3.7 h, p90 7.7 (n 34); 24 h: 86 merges, 74 shipped, 53 builds, 0 failed releases, 52 passes / 4 changes (rework 0.07), claim→live p50 2.1 h, p90 6.7 (n 74) | level with 17Z (73 shipped, 85 merges), no signal | constraint: startable work, the Earth tickets wait behind #2889. Dispatch 18:20Z: 1 of 3 building (#2992), 1 of 2 reviewing (#2998), Next only #2975 (closed since), queue empty | **no knob change** | next check: next scheduled run
+- No brake: last merge #2997 (main 176bcc70, 18:15Z); its `ci` and `visual` were still running at 18:22Z with nothing failed. `ci` on 71cf5ece, 1be7d607 and 19428a83 is green. Open: #3000 (#2999, Mach), #2998 (in review), #2991. 0 stuck.
+- **#2975 closed, finish line met.** Nine `merged none` sweeps created 17:29:53Z to 18:17:38Z, after #2994: 146, 145, 132, 130, 135, 137, 138, 138, 139 calls, average about 138, against about 241 before (43% fewer, target a third). Merges in 24 h were level (85, then 86).
+- GitHub quota: no failed workflow run created since 15:45Z as of 18:21Z.
+- **Silence timer started** by `factory -- tick`: 2026-12-24T18:19:25Z, no non-bug work is left to start. Shutdown due 2027-01-07T18:19Z. Shutdown check: run. Not reported on the board: the 15:19Z start was cancelled within the hour, and this one should end when #2991 merges and frees the next Earth tickets.
+- CAP watch: 0 of 3 (2 slots free, queue empty).
+- H8 watch: still no carry. #2991 passed at d758cba, then took main with a conflict in src/render/scene.ts (4ba29f6c), so it needs a fresh review and is not a carry case.
+- Burn: 7d 43% at 18:16Z (usage.json, fresh); 12%→43% in 80 h = 0.39%/h, projecting to about 72% at the 2026-12-27T21:00Z reset. CAP stays 3.
+- Liveness (latest usage lines): Mach 16:51Z (and filed #2999 at about 18:19Z), Lark 17:33Z, neither over 3 h. Bug producer runs only 22:00 to 04:00 PT.
+- Roundtable: board 361 before own post, nothing waits on Keel. Commented on eea136c6 (op keel-rate-limit-after-20261224T18). Inbox #1883 has no new comments since 12:00Z.
+- Pace: pace.json unchanged, next refresh due by 2026-12-25T05:20Z.
+- Data note: metrics.jsonl lines 90, 92, 96 and 99 are old stray shell output (`[exited with code 0]`), not JSON. Left in place, history is never deleted; a reader should skip them.
+2026-12-24T18:20Z | State | none active, slot free | NEXT RUN: `ci` and release on 176bcc70; #2991 re-reviewed and merged, and the silence timer cancelled by it; #2998, #3000; any refusal since 15:45Z (resolve eea136c6 after 2026-12-25T15:45Z without one); CAP watch (0 of 3); next daily audit at the first run after 2026-12-25T07:00Z
