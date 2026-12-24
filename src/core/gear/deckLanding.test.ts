@@ -143,6 +143,43 @@ describe('touchdown on every deck in space (#2266)', () => {
 	});
 });
 
+describe("on the Daedalus's sloped bow (#2931)", () => {
+	const rules = buildSpaceRules(spaceRulesData('?intro=0'), code);
+	const go: RunInput = {
+		launch: () => false,
+		intent: () => ({ pitch: 0, yaw: 0, roll: 0, throttle: 1, boost: false })
+	};
+
+	// Down the slope is off the bow within a length or two.
+	for (const [name, psi] of [
+		['up the slope', -Math.PI / 2],
+		['along it to +z', 0],
+		['along it to -z', Math.PI]
+	] as const)
+		it(`lands ${name}, and rolls away under throttle`, () => {
+			// Over the bow's plate, then drawn back 15 m along its way in: that may start past the edge.
+			const over = approach(rules, { x: -368, z: -1507, psi }, 7);
+			const { x, y, z } = over.craft.position;
+			const craft = {
+				...over.craft,
+				position: { x: x - Math.sin(psi) * 15, y, z: z - Math.cos(psi) * 15 }
+			};
+			const start = { ...over, craft, craftBefore: craft };
+			const { run, steps } = flyFor(start, rules, 3, (s) => !!s.landing?.touchdown);
+			expect(steps.some((s) => s.landing?.touchdown)).toBe(true);
+			const at = run.craft.position;
+			// The plate it stands on does slope.
+			expect(
+				Math.abs(floorAt(rules, at.x - 5, at.z) - floorAt(rules, at.x + 5, at.z))
+			).toBeGreaterThan(0.5);
+			let next = run;
+			for (let i = 0; i < 1000 / STEP_MS && next.wheels; i++) next = stepRun(next, go, rules).run;
+			const p = next.craft.position;
+			expect(Math.hypot(p.x - at.x, p.z - at.z)).toBeGreaterThan(10);
+			expect(next.death.hits).toBe(0);
+		});
+});
+
 describe('touchdown on the city ground the gear measures (#1513, #2266)', () => {
 	const SEED = 5;
 	const search = `?cityseed=${SEED}&intro=0`;
