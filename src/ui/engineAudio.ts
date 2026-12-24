@@ -37,8 +37,6 @@ import { SPOOL_SECONDS, stepThrust } from '../core/exhaust/plume';
 import { preferPlaybackSession } from './audioSession';
 import { createFilmAudio, filmFiles, type FilmControls } from './filmAudio';
 import { createMuffleBus, type MuffleBus } from './muffleAudio';
-import { BOOM_AFTER_S, BOOM_SILENCE, pickBoomSilence } from '../core/audio/boomSilence';
-import { createSilenceGate, type SilenceGate } from './boomSilenceGate';
 import { createTunnelBus, type TunnelBus } from './tunnelAudio';
 
 /** What the music's launch press and mute button drive (src/ui/music.ts). */
@@ -110,17 +108,6 @@ export interface EngineAudio extends Sfx {
 	 * in about 150 ms, the killing blow's explosion aside; false brings them back.
 	 */
 	hush(hushed: boolean): void;
-	/**
-	 * Silence before the boom (#2741, core/audio/boomSilence): everything here
-	 * drops out at once, then the kill's boom sounds and the rest comes back
-	 * under it. Returns whether it began: not with the experiment off, with no
-	 * boom to end it, or within `restS` of the last one's boom.
-	 */
-	silence(): boolean;
-	/** Cuts a silence short: everything is back, and its boom sounds now. */
-	endSilence(): void;
-	/** The killing blow (#441), heard at once and never held for a silence (#2741): one boom, a silence's own if one waits (#2774). */
-	killingBlow(): void;
 	/**
 	 * Every frame (#719, core/audio/muffle): the pilot on foot under a roof.
 	 * True glides the outside bus behind the walls; false brings the street
@@ -303,8 +290,6 @@ const silentFilm: FilmControls = {
 	wantFootsteps() {},
 	footfall() {},
 	kill() {},
-	killAfter: () => null,
-	killNow() {},
 	breachTorn() {},
 	missileBurst() {},
 	carBlast() {},
@@ -337,9 +322,6 @@ const silent: EngineAudio = {
 	acquireTick() {},
 	bus: () => null,
 	hush() {},
-	silence: () => false,
-	endSilence() {},
-	killingBlow() {},
 	muffle() {},
 	tunnel() {}
 };
@@ -519,10 +501,6 @@ export function createEngineAudio(
 	let hushed = false;
 	/** The killing blow's own fader (#637): past the hush, under the mute. */
 	let own: GainNode | null = null;
-	/** Silence before the boom (#2741): gates after the master and after `own`, and the last boom's time. */
-	const silenceOn = pickBoomSilence(search);
-	let gates: { readonly world: SilenceGate; readonly own: SilenceGate } | null = null;
-	let boomAt = -Infinity;
 	/** Muffled indoors (#719): the experiment, the outside bus once built, and whether the pilot is indoors. */
 	const muffleOn = pickMuffle(search);
 	let walls: MuffleBus | null = null;
@@ -551,10 +529,7 @@ export function createEngineAudio(
 	function build(c: AudioContext) {
 		const master = c.createGain();
 		master.gain.value = masterLevel(muted, hushed);
-		gates = silenceOn
-			? { world: createSilenceGate(c, c.destination), own: createSilenceGate(c, c.destination) }
-			: null;
-		master.connect(gates?.world.input ?? c.destination);
+		master.connect(c.destination);
 		// Boulevard tunnel acoustics (#2225): parallel slapback + low-mid shelf before master.
 		tunnelBus = createTunnelBus(c, master);
 		tunnelBus?.set(inTunnelState, false);
@@ -602,7 +577,7 @@ export function createEngineAudio(
 		// What the pilot sets off by hand (#993, core/audio/film HEARD_NEAR) straight onto the master, never behind the walls.
 		own = c.createGain();
 		own.gain.value = muted ? 0 : 1;
-		own.connect(gates?.own.input ?? c.destination);
+		own.connect(c.destination);
 		film?.attach(c, world, ambienceIn, own, sfxOut);
 		const out = new Map<Layer, AudioNode>([
 			[JET, jet],
@@ -707,14 +682,6 @@ export function createEngineAudio(
 		set(graph.burner.gain, mix.burnerGain);
 		set(rate(JET), mix.jetRate);
 		set(rate(BURNER), mix.burnerRate);
-	}
-
-	function endSilence() {
-		if (!ctx || !gates || ctx.currentTime >= boomAt) return;
-		boomAt = ctx.currentTime;
-		gates.world.lift();
-		gates.own.lift();
-		film?.killNow();
 	}
 
 	/** Sends the intruder's voice to the graph once its loop plays, if it moved. */
@@ -887,23 +854,6 @@ export function createEngineAudio(
 					MIA_HUSH_TAU
 				);
 			}
-		},
-		silence() {
-			if (!ctx || !gates || !film) return false;
-			if (ctx.currentTime < boomAt + BOOM_SILENCE.restS) return false;
-			const at = film.killAfter(BOOM_AFTER_S);
-			if (at === null) return false;
-			boomAt = at;
-			gates.world.dip(at, BOOM_SILENCE.returnS);
-			// The boom's own fader opens as it starts, so its attack is whole.
-			gates.own.dip(at - BOOM_SILENCE.liftS, BOOM_SILENCE.liftS);
-			return true;
-		},
-		endSilence,
-		killingBlow() {
-			// In a silence the kill adds none of its own; the boom that waited is its.
-			film?.kill();
-			endSilence();
 		},
 		update(target, dtMs, lit = true) {
 			thrust = stepThrust(thrust, target, dtMs, SPOOL_SECONDS);

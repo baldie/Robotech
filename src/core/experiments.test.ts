@@ -72,6 +72,14 @@ describe('switches David has decided (#302)', () => {
 		const params = EXPERIMENTS.map((e) => e.param);
 		for (const gone of ['aiedit', 'at']) expect(params).not.toContain(gone);
 	});
+	it('drops the switches decided on 2026-12-23: crossfire, the doll stare, the silence before the boom (#2846)', () => {
+		const stale = { crossfire: 'on', dollstare: 'on', boomsilence: 'on' };
+		const stored = loadExperiments(memory(JSON.stringify(stale)));
+		expect(stored).toEqual({});
+		expect(experimentSearch('', stored)).toBe('');
+		const params = EXPERIMENTS.map((e) => e.param);
+		for (const gone of Object.keys(stale)) expect(params).not.toContain(gone);
+	});
 	it('drops the switches decided on 2026-12-09, standard or removed, harmlessly', () => {
 		const stale = {
 			battloid: 'on',

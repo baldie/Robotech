@@ -235,9 +235,9 @@ export function buildCityRules(
 		// The boss lands and walks, and once hurt fires its swarm in retreat (#1395, standard):
 		// `?bossmoves=off` the kill switch (sim).
 		bossMoves: pickBossMoves(search),
-		// The foes' rounds hurt each other (#2742): `?crossfire=on`, Options > Experimental, off by default (sim).
+		// The foes' rounds hurt each other (#2742, standard): `?crossfire=off` the kill switch (sim).
 		crossfire: pickCrossfire(search),
-		// Battle pods stop and stare at window dolls (#2582): `?dollstare=on`, Options > Experimental, off by default (sim).
+		// Battle pods stop and stare at window dolls (#2582, standard): `?dollstare=off` the kill switch (sim).
 		dollStare: pickDollStare(search),
 		// Guardian mode (#218) stands on the city's boxes. The gun pod (#220) fires
 		// down the street seat's line; in Fighter (#547) down the nose, unless `?fightergun=off`.

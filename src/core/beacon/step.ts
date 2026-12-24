@@ -266,7 +266,6 @@ export function strike(
 		...(fired ? { fired: true as const } : {}),
 		...(launched.length ? { launched } : {}),
 		...(landing.length ? { landed: landing.map((r) => r.to) } : {}),
-		...(landing.length && !s.landed ? { first: true as const } : {}),
 		...(events.length ? { events } : {})
 	};
 	return {
