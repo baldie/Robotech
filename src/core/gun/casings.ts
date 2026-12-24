@@ -189,7 +189,7 @@ export type FloorAt = (x: number, z: number, y: number) => number;
  * A casing at rest whose floor is now at `floorY`: held on it as it sinks, or
  * falling after it if it sinks faster than a casing falls.
  */
-function ride(c: Casing, dtS: number, floorY: number) {
+function ride(c: Casing, dtS: number, floorY: number, pull: number) {
 	const sunk = Math.min(0, floorY - c.floorY) / dtS;
 	c.floorY = floorY;
 	const lie = floorY + CASING.radius;
@@ -197,7 +197,7 @@ function ride(c: Casing, dtS: number, floorY: number) {
 		c.vy = 0;
 		return;
 	}
-	c.vy -= CASING.gravity * dtS;
+	c.vy -= pull * dtS;
 	c.y += c.vy * dtS;
 	if (c.y > lie) return;
 	c.y = lie;
@@ -212,16 +212,19 @@ function ride(c: Casing, dtS: number, floorY: number) {
  * falls on to the street rather than stopping in the air at roof height. One
  * at rest looks only while `floorsMove` (a building is down, #2721): it goes
  * down with the roof under it, flat and unheard, onto the wreck.
+ * `gravityScale` is the player's slider (#2848), the run's own.
  */
 export function stepCasings(
 	pool: CasingPool,
 	dtS: number,
 	strikes: CasingStrike[] = [],
 	floorAt?: FloorAt,
-	floorsMove = false
+	floorsMove = false,
+	gravityScale = 1
 ) {
 	if (dtS <= 0) return strikes;
 	const dtMs = dtS * 1000;
+	const pull = CASING.gravity * gravityScale;
 	for (const c of pool.casings) {
 		if (!c.live) continue;
 		c.ageMs += dtMs;
@@ -233,10 +236,10 @@ export function stepCasings(
 			}
 		} else if (c.ageMs >= CASING.lifeMs) c.fadingMs = 0;
 		if (c.resting) {
-			if (floorAt && floorsMove) ride(c, dtS, floorAt(c.x, c.z, c.y));
+			if (floorAt && floorsMove) ride(c, dtS, floorAt(c.x, c.z, c.y), pull);
 			continue;
 		}
-		c.vy -= CASING.gravity * dtS;
+		c.vy -= pull * dtS;
 		c.x += c.vx * dtS;
 		c.y += c.vy * dtS;
 		c.z += c.vz * dtS;

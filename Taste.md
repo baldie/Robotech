@@ -299,6 +299,8 @@ The constitution §2 says how a category is earned and lost.
   *Rule (agent inference, unconfirmed):* what comes back and what does not are drawn differently (solid against outline), never only by count.
 - **[#2312](https://github.com/baldie/Robotech/issues/2312) Boombox radar with a disc, and [#2306](https://github.com/baldie/Robotech/issues/2306) the centre square on foot only: seen and kept by David, standard, 2026-12-21 ([#2414](https://github.com/baldie/Robotech/issues/2414)).** His words in chat with Tower: "boombox radar with a disc", "center square on foot only on". The boomboxes are marked only while the disc is carried (#690's always-marked rule is gone), and the small centre square shows only on foot, never in a car or a Veritech.
   *Rule (David's verdict):* show one aiming reference and one errand at a time: the HUD guides to the next step, not every step at once.
+- **[#2848](https://github.com/baldie/Robotech/issues/2848) The gravity slider in the menu's Settings: a guess, not yet seen by David.** On every device, 0.5x to 3.0x in steps of 0.1, the multiplier lit amber beside it and a Reset to 1.0x. It applies as it moves and is kept on the device. Hovering and the hop's burn feel the same at any setting; only an unpowered fall changes.
+  *Rule (guess):* a feel you can argue about gets a slider that works while you play, with today's feel marked and one press away.
 
 ## colour-lighting
 
