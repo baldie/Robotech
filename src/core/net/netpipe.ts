@@ -14,7 +14,7 @@ export type NetPipe = 'loopback' | 'worker';
 // `sim`: `?netpipe=worker` steps the run in a Web Worker and predicts it here; the rules are the same.
 export function pickNetPipe(search: string, minds = false): NetPipe {
 	const word = new URLSearchParams(search).get('netpipe')?.trim().toLowerCase();
-	return word === 'worker' ? 'worker' : 'loopback';
+	return word === 'worker' && !minds ? 'worker' : 'loopback';
 }
 
 /** The client over `kind`: only that one is made, the loopback's at once. */
