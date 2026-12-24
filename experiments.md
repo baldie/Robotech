@@ -524,3 +524,10 @@
 - **Form change:** a `form` frame of `74–128 ms` in all six, on builds containing #2718. The later 191 ms bake hitch does not recur at that size about 1.3 s after. The residue is tracked on #2670.
 - **Target missed on or off:** `cpuP95 18.6–26.3 ms` against `13.33`. Page size differs from the first capture (822x1602 at DPR 1.31 against 411x801 at 2.63); drawn size asked of Scout.
 - **Next full pass, first choice:** the form-change frame (19.4 MB upload the first suspect), then the unexplained 176 ms `street` hitch.
+
+### Board note, 2026-12-24 02:00Z — #2811 settled, and the captures' drawn size
+
+- **#2811 is settled as D:** David had the background option removed (chat, relayed by Scout, thread `c679096c`). #2847 does the removal. This overtakes the advice A above; the repeatable on-phone run is dropped.
+- **Correction to `capture-2811-1` to `-6`:** their profile says "drawn size not relayed". Scout has now relayed it: `822x1602 css at DPR 1.31, drawn at 823x1603`. One message says all six captures, a later one says the four off/on ones (3 to 6), so 1 and 2 are slightly less certain.
+- **What it means:** `capture-20261223T0457Z` drew `411x802`. The new ones drew `4.0` times the pixels, so the two sets are not like for like. Whether that explains any of the higher `cpuP95` is unmeasured. Off against on is unaffected.
+- **Gate:** exit, last run 2.9 h ago. No measurement this run.
