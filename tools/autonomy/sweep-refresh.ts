@@ -42,6 +42,8 @@ import {
 	type CheckRun,
 	type OpenPr
 } from './merge-sweep.ts';
+import { countCalls, plainFetch, type Send } from './github-calls.ts';
+import { patientFetch } from './rate-limit.ts';
 import { checkOutBranch, mergeMain, pushBranch, Stop } from './refresh-merge.ts';
 import { liveLease, ticketView } from './status.ts';
 
@@ -351,10 +353,15 @@ export function localRefresh(cwd: string, log: (line: string) => void) {
 	};
 }
 
-export function githubRefreshDeps(repo: string, token: string, cwd: string): RefreshDeps {
-	const base = githubDeps(repo, token);
+export function githubRefreshDeps(
+	repo: string,
+	token: string,
+	cwd: string,
+	send: Send = plainFetch
+): RefreshDeps {
+	const base = githubDeps(repo, token, undefined, patientFetch(send));
 	async function api<T>(path: string): Promise<T> {
-		const res = await fetch(`https://api.github.com/repos/${repo}${path}`, {
+		const res = await send(`https://api.github.com/repos/${repo}${path}`, {
 			headers: {
 				Accept: 'application/vnd.github+json',
 				Authorization: `Bearer ${token}`,
@@ -406,8 +413,11 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
 	const token = process.env['GH_TOKEN'];
 	if (!repo || !token) throw new Error('GH_REPO and GH_TOKEN must be set');
 	const max = Number(process.env['SWEEP_REFRESH_MAX'] ?? MAX_PER_RUN);
+	// Printed however the run ends (#2975).
+	const calls = countCalls();
+	process.on('exit', () => console.log(calls.line()));
 	const done = await runRefreshPass(
-		githubRefreshDeps(repo, token, process.cwd()),
+		githubRefreshDeps(repo, token, process.cwd(), calls.send),
 		Number.isInteger(max) && max >= 0 ? max : MAX_PER_RUN
 	);
 	console.log(

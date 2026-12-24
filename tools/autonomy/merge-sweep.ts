@@ -67,6 +67,9 @@
 // issue and one note, so a builder that forgot the footer is seen within the
 // hour. Signed cloud comments are skipped: they are known, not a regression.
 //
+// Its last line says how many GitHub calls it made, by kind (#2975,
+// github-calls.ts).
+//
 // Runs on plain Node 26 (erasable TypeScript, node: and globals only), as
 // tools/release/catch-up.ts does. Needs GH_TOKEN and GH_REPO; VERCEL_TOKEN,
 // VERCEL_ORG_ID and VERCEL_PROJECT_ID to count real deploys. Tokens are only
@@ -77,6 +80,7 @@ import { BATCH_MINUTES } from '../release/batch.mjs';
 import { isQuietHour, pacificHour } from '../release/quiet-hours.mjs';
 import { countBuiltSince, vercelClient } from '../release/vercel.ts';
 import { agentMarkerIn, CLOUD_FOOTER, DAVID_ID, hasAgentFooter } from './agent-comment.ts';
+import { countCalls } from './github-calls.ts';
 import { HELD_LABEL, LABELS } from './labels.ts';
 import {
 	BATCH_CAP,
@@ -1904,11 +1908,14 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
 		vToken && vTeam && vProject ? { token: vToken, teamId: vTeam, projectId: vProject } : undefined;
 	if (!vercel) console.log('no Vercel credentials; the deploy cap counts merges, not deploys');
 	let refusedUntil: string | null = null;
-	const send = patientFetch(undefined, undefined, undefined, (until) => (refusedUntil = until));
+	// Printed however the run ends, an early exit or a throw included (#2975).
+	const calls = countCalls();
+	process.on('exit', () => console.log(calls.line()));
+	const send = patientFetch(calls.send, undefined, undefined, (until) => (refusedUntil = until));
 	const deps = githubDeps(repo, token, vercel, send);
 	if (process.argv.includes('--dry-run')) {
 		// Only the red-ci pass (#1536), read-only: it logs what it would file.
-		const actions = await runRedCi(redDeps(deps, token, true));
+		const actions = await runRedCi(redDeps(deps, token, true, calls.send));
 		console.log(`[dry-run] red ci: ${actions.length} report${actions.length === 1 ? '' : 's'}`);
 		process.exit(0);
 	}
@@ -1919,7 +1926,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
 		console.log(`review record pass failed: ${(e as Error).message}`);
 	}
 	// Main's own ci (#1678): the red-ci bugs, and the tests a red PR fails.
-	const red = redDeps(deps, token);
+	const red = redDeps(deps, token, false, calls.send);
 	let bugs: Promise<RedBug[]> | null = null;
 	const openRedBugs = () => (bugs ??= red.openRedBugs());
 	const merged = await runSweep({ ...deps, openRedBugs });
@@ -1941,7 +1948,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
 		console.log(`stuck pass failed: ${(e as Error).message}`);
 	}
 	try {
-		await runRedCi(redDeps(deps, token));
+		await runRedCi(redDeps(deps, token, false, calls.send));
 	} catch (e) {
 		console.log(`red ci pass failed: ${(e as Error).message}`);
 	}
