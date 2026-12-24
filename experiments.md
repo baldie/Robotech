@@ -37,6 +37,8 @@
 | Merges from `073e9a56` to `dd56fc0e` (2026-12-23) slow the phone low flight | 0 | closed: p95 `18.9-24.5` before, `20.0-22.5 ms` after, 3 loads each, overlapping | E20 |
 | An emulator can prove the three-year device floor (#2793) | 0 | closed by research, nothing run: it uses the PC's own chips; card #2831 offers real phones instead | E20 |
 | The craft's merged copies are rebuilt in the frame a form change starts (19.4 MB) → keep the parts' vertices and rebuild 6 frames later, one maker a frame | 2 | kept (PR #2873, #2869): cloud change frame `127-154 -> 46-55 ms` phone, longest later frame `43-45 ms` | E21 |
+| Pools with no instances yet (brass, holes, smoke, some props) are precompiled as plain meshes, so their instanced shaders compile mid-play → ask for the instanced shader | 1 | passes its rule (PR #2957, #2954): compiles after ready `6 -> 2` and `7 -> 2`, cloud time gain small | E22 |
+| A building's room and glass shaders compile on the first building approached (#2955) → compile them behind the biome card | 0 | open | E22 |
 
 ## Experiments
 
@@ -558,3 +560,25 @@
 
 - PR #2873 merged as `ef51776e` (2026-12-24T05:40:55Z); every `ci` and `visual` check green with no baseline change, the settled Guardian shots included.
 - **Still open:** the gain on David's phone, unmeasured (#2670).
+
+### E22 — Empty pools compile their plain shader at load, the instanced one mid-play
+
+- **Status:** passes its rule; kept once #2957 merges
+- **Commit:** before `ff14b654`, after branch `issue-2954` · **PR:** #2957 · **Ticket:** #2954
+- **Device / profile:** cloud-phone-emulated, Pixel 7 at DPR 0.5, no CPU throttle, GPU draws skipped, `biomecard=on`
+- **Scenario:** `harness/streetRun.ts`, 3 loads each, side by side. Walk: `PLAN=smash:90:+KeyW:+KeyQ,mis:60:KeyZ,form:60:KeyX,rest:120` with `&at=carside&death=off`. Dive: `PLAN=dive:260:+KeyS:+KeyQ,over:40` with `&shotruin=near:rumbling`.
+- **Prior attempts:** never tried for pools; E19 is the same class (craft fade)
+- **Cause:** `precompile.ts` read `hasThinInstances`, false at count 0.
+- **Rule, set in #2954 after a one-load trial and before these loads:** no pool shader compiles after ready; card wait up by 10% at most; p95 not beyond the spread; picture unchanged.
+- **Before / after:** compiles after ready, walk `6 / 6 / 6 -> 2 / 2 / 2`, dive `7 / 7 / 7 -> 2 / 2 / 2`. First-shot frame, walk `123 / 122 / 120 -> 84 / 105 / 101 ms`, dive `91 / 111 / 72 -> 78 / 77 / 75 ms` (inside the spread). p95, walk `27.8 / 29.8 / 34.0 -> 26.2 / 28.9 / 29.2`, dive `24.6 / 28.6 / 25.5 -> 24.6 / 25.6 / 25.8 ms`. Card wait, walk `17.1 / 18.0 / 17.5 -> 16.9 / 18.3 / 17.8 s`, dive `14.2 / 15.2 / 15.6 -> 14.2 / 15.3 / 15.7 s`.
+- **Wider suite:** `src/render` tests, typecheck, lint, format, build pass.
+- **Visual evidence:** `perf:same` `spare` 4,034 px against 10,352 noise, `street` 11,207 against 11,207.
+- **Left over:** two shadow shaders (brass) on the first shot; room and glass shaders on the first building approached, 22.6 of a 44 ms frame in one profile (#2955). The rest of the first-shot frame is cold code on the first simulated step (`harness/frameMap.ts`).
+- **#2670's 176 ms `street` frame:** not reproduced. Exploding cars, falling trees and poles not tried.
+- **Not measured:** any real device.
+- **Rollback:** revert #2957.
+- **Next action:** confirm the merge, then #2955; #2889 once merged.
+
+### Trend note, 2026-12-24 (second)
+
+- Reviewed through `9832811a`: draws 315, meshes 183, flat. `p95Ms` flagged at `fd299c49` and `9832811a` (about 6.1 and 6.0 s), with a normal 4.3 s at `348452a8` between them. Not re-run; the known slow runner level (E16).

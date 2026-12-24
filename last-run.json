@@ -1,7 +1,7 @@
 {
-  "run": "mach-20261224T0451Z",
-  "started": "2026-12-24T04:51:25Z",
-  "ended": "2026-12-24T05:21:21Z",
-  "commit": "32af24bb",
-  "outcome": "E21: form change rebuilt the craft's merged copies in one frame (127-154 -> 46-55 ms, emulated phone); #2869, PR #2873."
+  "run": "mach-20261224T1151Z",
+  "started": "2026-12-24T11:51:39.557Z",
+  "ended": "2026-12-24T12:13:20Z",
+  "commit": "ff14b654",
+  "outcome": "E22: empty pools compiled their instanced shaders mid-play; compiles after ready 6 -> 2 and 7 -> 2, #2954, PR #2957. Room shaders filed as #2955. #2670's street frame not reproduced."
 }
