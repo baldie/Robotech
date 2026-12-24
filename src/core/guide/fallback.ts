@@ -30,6 +30,11 @@
  * count of ms since its shield was last hit, so it needs no clock; it rolls
  * once per broken shield, on the foe's own seeded generator.
  *
+ * **Badly hurt** (#2940) is apart from the shield: with its hull nearly gone,
+ * the same two kinds, already fighting a machine, go `wary` (ai/behaviour)
+ * and keep away from it from then on, since a hull does not mend. The others
+ * fight on to the end.
+ *
  * Standard; `?fallback=off` is the kill switch (`sim`: it changes the rules).
  * Every number in FALLBACK is a guess (taste:pacing), not yet seen by David.
  */
@@ -97,6 +102,15 @@ export function fallbackEnabled(search: string): boolean {
 /** How a foe of `role` falls back: with no role (a run without waves), as the boss: never. */
 export function fallOf(table: Fallbacks, role: Role | undefined): Fall | null {
 	return table[role ?? 'boss'];
+}
+
+/**
+ * Whether a foe of `role`, badly hurt, breaks off a fight it is already in
+ * (#2940): the kinds that fall back at all (David, #1150), never the boss
+ * (#910), the armour or the siege walker.
+ */
+export function breaksOff(table: Fallbacks | null | undefined, role: Role | undefined): boolean {
+	return !!table && fallOf(table, role) !== null;
 }
 
 /** One foe's retreat, kept in its roam state. */
