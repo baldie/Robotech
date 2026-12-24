@@ -1,5 +1,5 @@
 # The release gate: when Vercel reports a finished build of main, load it in a
-# headless browser, and promote it to robotech.baldie.ai only if it boots, draws
+# headless browser, and promote it to production only if it boots, draws
 # and flies. Spec: docs/superpowers/specs/2026-12-05-autonomy-loop-design.md §4.
 #
 # Vercel posts a commit status (context "Vercel"), not a GitHub deployment, so
