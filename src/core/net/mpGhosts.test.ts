@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { EXPERIMENTS } from '../experiments';
 import { SEAT_COLOURS } from '../livery/colours';
-import { ghostRemotes } from './mp/ghosts';
-import { MAX_GHOSTS, pickMpGhosts } from './mpGhosts';
+import { ghostRemotes, parkedGhosts } from './mp/ghosts';
+import type { Pose } from './mp/messages';
+import { MAX_GHOSTS, pickGhostPark, pickMpGhosts } from './mpGhosts';
 
 describe('the scripted remote seats switch (#1808)', () => {
 	it('reads ?mpghosts=N as a count from 0 to 7', () => {
@@ -55,5 +56,43 @@ describe('the scripted remote seats (#1808)', () => {
 		const a = ghostRemotes(1, around, 0)[0]!.pose;
 		const b = ghostRemotes(1, around, 60)[0]!.pose;
 		expect([a.x, a.z]).not.toEqual([b.x, b.z]);
+	});
+});
+
+describe('the scripted seats parked beside you (#2839, ?mpghostpark=on)', () => {
+	const own: Pose = {
+		tick: 9,
+		body: 'craft',
+		form: 'battloid',
+		progress: 1,
+		stand: 0.6,
+		park: 0,
+		x: 10,
+		y: 20,
+		z: 30,
+		// A quarter turn about up: the nose along +x, the right wing toward -z.
+		qx: 0,
+		qy: Math.SQRT1_2,
+		qz: 0,
+		qw: Math.SQRT1_2
+	};
+
+	it('is off unless asked for', () => {
+		expect(pickGhostPark('?mpghosts=1')).toBe(false);
+		expect(pickGhostPark('?mpghosts=1&mpghostpark=on')).toBe(true);
+	});
+
+	it('stands each one off your wing in your form, partway through it too, facing your way', () => {
+		const seats = parkedGhosts(2, own);
+		expect(seats).toHaveLength(2);
+		const [right, left] = seats;
+		expect(right!.pose).toMatchObject({ form: 'battloid', progress: 1, stand: 0.6, y: 20 });
+		expect(right!.pose).toMatchObject({ qy: own.qy, qw: own.qw });
+		expect(right!.pose.x).toBeCloseTo(10, 5);
+		expect(right!.pose.z).toBeLessThan(30 - 10);
+		expect(left!.pose.z).toBeCloseTo(60 - right!.pose.z, 5);
+		// The seats a room would name, as the flying ones are.
+		expect(right!.colour).toBe(ghostRemotes(1, own, 0)[0]!.colour);
+		expect(parkedGhosts(0, own)).toEqual([]);
 	});
 });

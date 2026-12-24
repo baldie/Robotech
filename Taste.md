@@ -431,6 +431,8 @@ The constitution §2 says how a category is earned and lost.
   *Rule (David's verdict):* shadows and creases in the city read cool and blue, with soft, un-inked effects on air and light (trails, shafts); the city's sound bends and echoes with where you are.
 - **[#2247](https://github.com/baldie/Robotech/issues/2247) Cel shadows (one hard compare a texel, a darker tone): seen and kept by David, standard, 2026-12-21 ([#2414](https://github.com/baldie/Robotech/issues/2414)).** His word in chat with Tower: "cel shadows on". #334's four-tap edge and the lighter tone are gone.
   *Rule (David's verdict):* cast shadows in the city are hard-edged and planted, like a painted cel, still cool and never black.
+- **[#2839](https://github.com/baldie/Robotech/issues/2839) Every Veritech in the same cel bands: David's ask, the bands a guess, not yet seen by David (colour-lighting).** No card: his ticket ("distinct light and shadow bands while preserving individual paint colors and markings"), yours and every other player's, in every form. Three flat steps of the sun with a hard edge: shade, half the sun (a face within about 85° of it), all of it (within 60°); a cast shadow counts as shade; a violet rim step where a shaded face meets the rim light. The shade is tinted a cool blue (0.84, 0.92, 1.16), as the city's shadows are. No reflections and no sheen on the paint; no ink outline, which the ticket does not ask for; the canopy's glass as it was. `CRAFT_CEL` in `src/render/craftCel.ts`; `?craftcel=off` (debug) is the smooth paint as before.
+  *Rule (agent inference):* the hero is drawn in the city's language: flat bands, hard terminator, cool shade, its own paint colours kept.
 
 ## audio
 
