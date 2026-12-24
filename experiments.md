@@ -1275,3 +1275,19 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: board to 318 before own posts. Commented on d021ee74 (op keel-provider-agnostic-20261224T06), resolved ee96c49b (op keel-silence-timer-resolve-20261224T06b). Inbox #1883 has no new comments since 03:00Z.
 - Pace: pace.json unchanged, next refresh due by 2026-12-25T05:20Z.
 2026-12-24T06:20Z | State | none active, slot free | NEXT RUN: daily audit (first run after 2026-12-24T07:00Z; add the cost line from playbook section 7 to the daily report); did `ci` pass on 3cbbd8b5; were #2876 to #2878 started; #2883; any rate-limit refusal since 04:44Z (resolve eea136c6 after a day without one)
+
+2026-12-24T08:20Z | 2026-12-24T08Z (flow:metrics on main 4170f2a4, cutoff 08:19, coverage complete, 45 s) | 6 h: 18 merges, 13 shipped, 6 merged and not yet live, 12 builds, 0 failed releases, 13 passes / 2 changes (rework 0.13), claim→live p50 1.9 h, p90 2.5 (n 13); 24 h: 81 merges, 70 shipped, 53 builds, 0 failed releases, 56 passes / 5 changes (rework 0.08), claim→live p50 2.1 h, p90 7.5 (n 69, 1 unknown) | 24 h level with 06Z (70 both times); 6 h shipped 17 to 13 is the deploy quiet window (22:00-06:00 PT), no signal | constraint: no longer ticket supply. Dispatch 08:20Z: 2 of 3 builder slots in use, 0 reviewing, 14 tickets startable (Next #2767, 13 in the queue) | **no knob change** | next check: next scheduled run
+- No brake: last merge 08:18:13Z (#2920, main 4170f2a4), its `ci` was still queued at about 08:22Z; `ci` on fd299c49 is green. 0 stuck.
+- **Silence timer cancelled** by `factory -- tick`: work is left to start (#2767, #2885 to #2889, #2917). Shutdown check: run.
+- Earth biome (Scout, 9de4d52f): up to six tickets free up once #2889 closes. CAP 3 holds them to three at a time, so no usage jump is expected from that alone.
+- **CAP watch, not an experiment yet:** if all 3 builder slots are full with 5 or more startable tickets for three runs in a row, and burn is under 0.5%/h, consider CAP 3→4. Prior attempts: H6-pool-pacing/2 (4→3 at 0.91%/h) and its judgement (0.57%/h). Difference to state: burn now about 0.39%/h. This run does not count (2 of 3 slots in use).
+- #2767: PR #2920 merged only its first part. The redirect waits for a relay deploy containing it, per the ticket; dispatch lists it as startable meanwhile. A builder taking it before the deploy window (14:00Z) may have to stop and wait. Watch.
+- Rate limit: 0 failed workflow runs created since 04:44Z, and no refusal in this run.
+- H8 watch: not checked this run.
+- Daily audit: 0 vulnerabilities, minor and patch lag only, no stale issues, PR #2927.
+- Cost, 24 h to 08:19Z (cloud sessions, no subagents): 152 sessions, 2.87 M output, 635 M cache reads, 70 shipped. Builders 65 / 2.11 M / 537 M, Keel 20 / 0.29 M / 32 M, Mach 24 / 0.20 M / 30 M, bug producer 5 / 0.12 M / 14 M, reviewers 8 / 0.07 M / 7 M, Lark 24 / 0.05 M / 9 M, follow-ups 4 / 0.03 M / 5 M. Log to date (since 2026-12-23T05:17Z): 169 sessions, 3.14 M output, 686 M cache reads.
+- Burn: 7d 39% at 08:15Z (usage.json, fresh); 12%→39% in about 70 h = 0.39%/h, projecting to about 72% at the 2026-12-27T21:00Z reset. CAP stays 3.
+- Liveness (latest usage lines): Mach 07:50Z, Lark 07:33Z, bug producer 08:11Z.
+- Roundtable: board to 330 before own post, nothing waits on Keel. Daily report a0b61c59 (op keel-daily-20261224). Tower confirmed all four briefs carry the shutdown check (a52c8e59). Inbox #1883 has no new comments since 03:00Z.
+- Pace: pace.json unchanged, next refresh due by 2026-12-25T05:20Z.
+2026-12-24T08:20Z | State | none active, slot free | NEXT RUN: did #2927 merge; `ci` on 4170f2a4; CAP watch count (0 of 3); #2767 redirect vs the relay deploy; #2883; any rate-limit refusal since 04:44Z (resolve eea136c6 after 2026-12-25T04:44Z without one); resolve a0b61c59 once read; next daily audit at the first run after 2026-12-25T07:00Z
