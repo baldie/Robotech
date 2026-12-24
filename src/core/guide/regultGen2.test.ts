@@ -12,6 +12,7 @@ import {
 	gen2Row,
 	GEN2_SCHEMA,
 	giveUpLegal,
+	patientGen2,
 	validGen2,
 	type Gen2Policy,
 	type LostKind
@@ -109,6 +110,18 @@ describe('Regult Gen 2 decisions (#2133)', () => {
 		// Ordinary lost sight: the candidate keeps the lead (row 0 searches; rows 1-3 have no evidence).
 		const street = search(lab(), 30000);
 		expect(street.every((d) => d.choice === 'search' && d.lost === 1 && !d.gaveUp)).toBe(true);
+	});
+
+	it('the patient one searches a witnessed building to 8 s; nothing else changes (#2887)', () => {
+		const patient = patientGen2(candidate);
+		expect(validGen2(patient)).toBe(true);
+		const inBuilding = search(lab(patient), 30000, lostSight, witnessed);
+		expect(inBuilding.at(-1)).toMatchObject({ choice: 'patrol', gaveUp: true, target: null });
+		expect(inBuilding.at(-1)!.lostMs).toBe(8000);
+		expect(inBuilding.slice(0, -1).every((d) => d.choice === 'search' && !d.gaveUp)).toBe(true);
+		expect(search(lab(), 30000, lostSight, witnessed).at(-1)!.lostMs).toBe(3000);
+		// Lost in the street, it is Gen 2 to the step.
+		expect(search(lab(patient), 30000)).toEqual(search(lab(), 30000));
 	});
 
 	it('never gives up on a target it sees, while shot at or while retreating', () => {
