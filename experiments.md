@@ -39,7 +39,7 @@
 | The craft's merged copies are rebuilt in the frame a form change starts (19.4 MB) → keep the parts' vertices and rebuild 6 frames later, one maker a frame | 2 | kept (PR #2873, #2869): cloud change frame `127-154 -> 46-55 ms` phone, longest later frame `43-45 ms` | E21 |
 | Pools with no instances yet (brass, holes, smoke, some props) are precompiled as plain meshes, so their instanced shaders compile mid-play → ask for the instanced shader | 1 | kept (PR #2957, #2954): compiles after ready `6 -> 2` and `7 -> 2`, cloud time gain small | E22 |
 | A building's room and glass shaders compile on the first building approached (#2955) → compile them behind the biome card | 1 | kept (a builder's PR #2989, checked by Mach): compiles after ready `2 -> 0`, 3 loads | E23 |
-| `stepGuardian` (Guardian, Battloid, and the parked craft while on foot or driving) scans every city box four times a step → plan-only grid | 1 | open (PR #3000, #2999): step `5.8 -> 2.3 ms` parked, `4.7 -> 1.3 ms` walking | E23 |
+| `stepGuardian` (Guardian, Battloid, and the parked craft while on foot or driving) scans every city box four times a step → plan-only grid | 1 | kept (PR #3000, #2999): step `5.8 -> 2.3 ms` parked, `4.7 -> 1.3 ms` walking | E23 |
 
 ## Experiments
 
@@ -613,3 +613,10 @@
 ### Trend note, 2026-12-24 (third)
 
 - Reviewed through `1c6d3dda`: draws 315, meshes 183, flat. `p95Ms` flagged at `b9cbd358` (about 6.0 s), 3.2 to 4.3 s since. Not re-run; the known slow runner level (E16).
+
+### E23 update — kept, merged
+
+- PR #3000 merged as `046e0fd9` (2026-12-24T19:04:04Z); every `ci` and `visual` check green with no baseline change, independent review passed.
+- **Process note:** `cityRules.ts` is under `src/core/net/`, so the TDD gate applied. A lossless change there needs `No new behaviour:` in the body and a `Mutation:` / `Pinned:` commit then its undo; have them in the first push.
+- **Untested:** the fallback for shoves over 16.5 m in one step (review nit; right by reading).
+- **Still open:** the gain on a real device, unmeasured (#2670).
