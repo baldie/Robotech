@@ -16,7 +16,14 @@ import type { FlightState } from '../flight/model';
 import { STEP_MS } from '../loop';
 import { add, cross, dot, length, scale, sub, type Quat, type Vec3 } from '../math';
 import { SPAWN_POSITION, shipLength } from '../sdf1';
-import { defaultAutopilotTuning, engageAutopilot, inBreachCone, stepAutopilot } from './autopilot';
+import {
+	defaultAutopilotTuning,
+	engageAutopilot,
+	engageMachine,
+	inBreachCone,
+	machineComing,
+	stepAutopilot
+} from './autopilot';
 import { NEW_SDF1_LAYOUT } from './breach';
 import {
 	createMission,
@@ -110,6 +117,36 @@ describe('the autopilot keeps the fighter clear of the edges (#343)', () => {
 						}
 						expect(worst, `from ${out} m out, ${share} of the cone`).toBeLessThan(0);
 					}
+				}
+			}
+		}
+		expect(flown).toBeGreaterThan(100);
+	});
+
+	it('and a Guardian or Battloid, from anywhere it takes one (#2877)', () => {
+		// The Battloid's half height, near enough, and a metre to spare.
+		const MACHINE = 8.5;
+		let flown = 0;
+		for (const out of [600, 300, 150, 80, 40, 20, 5]) {
+			const radius = tuning.apex + out * tan;
+			for (const share of [0, 0.5, 0.95]) {
+				for (const turn of [0, 1, 2, 3, 4, 5, 6, 7]) {
+					const a = (turn * Math.PI) / 4;
+					const p = at(out, share * radius * Math.cos(a), share * radius * Math.sin(a));
+					// Its side to the opening, sidling in at a walk.
+					const start: FlightState = { position: p, orientation: lookRotation(SIDE), speed: 0 };
+					const coming = machineComing(start, scale(N, -20), SDF1_BREACH, tuning);
+					if (!coming) continue;
+					flown++;
+					let pilot = engageMachine(start, coming, SDF1_BREACH, tuning);
+					let craft = start;
+					let worst = -Infinity;
+					for (let i = 0; i < 60 * 10; i++) {
+						const folding = i < 60 * 2.6;
+						({ autopilot: pilot, craft } = stepAutopilot(pilot, craft, STEP_MS, tuning, folding));
+						worst = Math.max(worst, overlap(craft.position, MACHINE));
+					}
+					expect(worst, `from ${out} m out, ${share} of the cone`).toBeLessThan(0);
 				}
 			}
 		}

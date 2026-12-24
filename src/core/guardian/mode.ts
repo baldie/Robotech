@@ -352,6 +352,30 @@ export function grounded(mode: ModeState | null): boolean {
 }
 
 /**
+ * One step of the fold back to Fighter with nobody at the controls (#2877):
+ * the autopilot has it at the breach. Off its knee and its feet, down from
+ * Battloid's stand, then the legs fold, on `stepGuardian`'s clocks.
+ */
+export function foldStep(mode: ModeState, dtMs: number, tuning: GuardianTuning): ModeState {
+	const dt = dtMs / 1000;
+	const unparking = mode.park > 0 || (mode.crouch ?? 0) > 0;
+	const next = {
+		...mode,
+		form: 'fighter' as const,
+		vy: 0,
+		grounded: false,
+		park: Math.max(0, mode.park - dt / tuning.unparkSeconds),
+		...(mode.crouch !== undefined ? { crouch: 0 } : {}),
+		...(mode.side !== undefined ? { side: 0 } : {}),
+		...(mode.hop !== undefined ? { hop: 0 } : {})
+	};
+	if (unparking) return next;
+	if (mode.stand > 0)
+		return { ...next, stand: Math.max(0, mode.stand - dt / tuning.battloid.transformSeconds) };
+	return { ...next, progress: Math.max(0, mode.progress - dt / tuning.transformSeconds) };
+}
+
+/**
  * The machine's legs are fully down (#1400): Guardian or Battloid, the
  * transform finished. What may take a supply from its legs (run.ts scavenge):
  * a Fighter, or one partway through the transform either way, is still a
