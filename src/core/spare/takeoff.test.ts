@@ -206,6 +206,23 @@ describe('the spare faces a clear street (#792)', () => {
 		expect(noseBlocked(craft, wall)(0, 9.5)).toBe(false);
 	});
 
+	it('meets a wall its nose has swung out past (#2943)', () => {
+		const wall = (_x: number, z: number) => z > 4 && z < 5;
+		const craft = { position: { x: 0, y: 0, z: 0 }, orientation: levelAt(0), speed: 0 };
+		expect(wall(0, 7.01)).toBe(false);
+		expect(noseBlocked(craft, wall)(0, 7.01)).toBe(true);
+		// Turned along the wall, its way is clear.
+		expect(noseBlocked(craft, wall)(7.01, 0)).toBe(false);
+	});
+
+	it('rolls out from under what stands over its pivot, but not on into a wall (#2943)', () => {
+		const overhang = (_x: number, z: number) => Math.abs(z) < 2;
+		const craft = { position: { x: 0, y: 0, z: 0 }, orientation: levelAt(0), speed: 0 };
+		expect(noseBlocked(craft, overhang)(0, 7.01)).toBe(false);
+		const both = (x: number, z: number) => overhang(x, z) || (z > 4 && z < 5);
+		expect(noseBlocked(craft, both)(0, 7.01)).toBe(true);
+	});
+
 	it('rolls clear down the heading it picks, on a seeded sample of cities', () => {
 		for (const seed of [1, 7]) expect(checkSpareRunways(seed, 3)).toBeGreaterThan(0);
 	}, 60_000);
