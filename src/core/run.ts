@@ -1236,6 +1236,11 @@ export interface Run {
 	 */
 	readonly climbOut?: boolean;
 	/**
+	 * The player's gravity slider (#2848, core/gravityScale): how many times as
+	 * hard their Guardian or Battloid falls. Absent at 1, and in a shared world.
+	 */
+	readonly gravityScale?: number;
+	/**
 	 * The panes of glass broken this run (#1391, guide/glassRounds), by id
 	 * (city/glass Pane), in the order they broke: a round flies in through
 	 * them. The rounds add the panes they stopped on as they are resolved;
@@ -6950,6 +6955,7 @@ function stepBody(
 							grazeRadius: rules.graze.radius,
 							ground: guardian.ground,
 							minSpeed: rules.flight.minSpeed,
+							...(run.gravityScale ? { weight: run.gravityScale } : {}),
 							...(guardian.floor !== undefined ? { floor: guardian.floor } : {}),
 							// The intruders' bodies, where the contact table leaves them to its step (#953, `own`).
 							bodies: guardian.space
