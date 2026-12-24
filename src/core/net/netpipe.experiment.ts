@@ -7,7 +7,7 @@ export default toggle({
 	param: 'netpipe',
 	label: 'Run the game in the background',
 	about:
-		'Single player steps on its own thread and your craft answers at once. The first foes may stand still for a moment',
+		'Single player steps on its own thread and your craft answers at once. The first foes may stand still for a moment. Does not run while Regult AI is on Gen 1 or Gen 2, or the AI behaviour editor is on',
 	issue: 2432,
 	on: 'worker'
 });
