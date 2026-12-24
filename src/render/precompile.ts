@@ -25,15 +25,44 @@ function instanced(mesh: AbstractMesh): boolean {
 	return !!m.hasThinInstances || (m.instances?.length ?? 0) > 0;
 }
 
+/** The vertex buffer a `matrix` thin-instance buffer is bound as. */
+const POOL_BUFFER = 'world0';
+
+/**
+ * A pool still empty (#2954): its thin-instance buffer is set, its count 0. Babylon then
+ * calls it a plain mesh, but it only ever draws instanced: left to that, the shader it
+ * needs compiled on the first shot, hole or puff.
+ */
+function emptyPool(mesh: AbstractMesh): mesh is Mesh {
+	return !mesh.hasThinInstances && mesh.isVerticesDataPresent(POOL_BUFFER);
+}
+
+/** Starts compiling an empty pool's shader as it will draw; true if any was not ready. */
+function precompilePool(mesh: Mesh): boolean {
+	const forced = mesh.forcedInstanceCount;
+	// Nothing draws in between: the check reads the defines, and the count goes back.
+	mesh.forcedInstanceCount = 1;
+	try {
+		return !mesh.isReady(true, true);
+	} finally {
+		mesh.forcedInstanceCount = forced;
+	}
+}
+
 /** Starts compiling every mesh's shader that is not ready; returns how many were started. */
 export function precompile(scene: Scene): number {
 	let started = 0;
 	for (const mesh of scene.meshes) {
 		const material = mesh.material;
 		if (!material || !mesh.subMeshes?.length || mesh.getTotalVertices() === 0) continue;
+		if (mesh.isDisposed()) continue;
+		if (emptyPool(mesh)) {
+			if (precompilePool(mesh)) started++;
+			continue;
+		}
 		// A complete check: the material for each submesh (and the shadows it casts), which
 		// starts the compile of what is not ready.
-		if (mesh.isDisposed() || mesh.isReady(true)) continue;
+		if (mesh.isReady(true)) continue;
 		started++;
 		material
 			.forceCompilationAsync(mesh, { useInstances: instanced(mesh) })
