@@ -17,7 +17,7 @@ import {
 	type Resolution
 } from './contact';
 import { boxOccluders, occluders, type Occluders } from './occlusion';
-import { OPEN_BOUNDS } from './bounds';
+import { boxBounds, OPEN_BOUNDS } from './bounds';
 import { LAYER } from './layers';
 
 /**
@@ -29,13 +29,19 @@ import { LAYER } from './layers';
 /** Where a pair is met in each biome: clear of the SDF-1 in space, in the hold's middle in the city. */
 export const ORIGIN: { readonly [B in Biome]: Vec3 } = {
 	space: { x: 30_000, y: 0, z: 30_000 },
-	city: { x: 0, y: 0, z: 0 }
+	city: { x: 0, y: 0, z: 0 },
+	earth: { x: 0, y: 0, z: 0 }
 };
 
 /** Each biome's world with nothing in it but its bounds: what two bodies alone meet. */
 export const EMPTY: { readonly [B in Biome]: Occluders } = {
 	space: occluders({ biome: 'space', boxes: [], bounds: OPEN_BOUNDS }),
-	city: occluders({ biome: 'city', boxes: [], bounds: CITY_BOUNDS })
+	city: occluders({ biome: 'city', boxes: [], bounds: CITY_BOUNDS }),
+	earth: occluders({
+		biome: 'earth',
+		boxes: [],
+		bounds: boxBounds({ x: -600, y: 0, z: -600 }, { x: 600, y: Infinity, z: 600 })
+	})
 };
 
 /** Every pair of kinds and every biome they share, rows first. */

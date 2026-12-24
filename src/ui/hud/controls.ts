@@ -13,8 +13,10 @@ export function footHint(
 	device: InputDevice,
 	lift = false,
 	repair = false,
-	holding = false
+	holding = false,
+	machine = true
 ): string {
+	void machine;
 	if (lift) {
 		if (device === 'gamepad') return `Right stick aim at a floor · ${padOf('fire')} go`;
 		if (device === 'touch') return 'Look at a floor · tap to go';

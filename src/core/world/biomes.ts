@@ -1,5 +1,6 @@
 import type { CityLayout } from '../city/layout';
 import type { Biome } from '../city/pick';
+import { OPEN_BOUNDS } from './bounds';
 import { cityWorld } from './city';
 import { spaceWorld } from './space';
 import type { World } from './world';
@@ -11,7 +12,9 @@ import type { World } from './world';
  */
 const BUILDERS: { readonly [B in Biome]: (layout: CityLayout) => World } = {
 	space: () => spaceWorld(),
-	city: (layout) => cityWorld(layout)
+	city: (layout) => cityWorld(layout),
+	// The Earth town (#2889). STUB: nothing in it, and no ground under it, yet.
+	earth: () => ({ biome: 'earth', boxes: [], bounds: { ...OPEN_BOUNDS, floorAt: () => NaN } })
 };
 
 /** Every biome, in a fixed order. */

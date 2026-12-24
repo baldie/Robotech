@@ -367,6 +367,10 @@ describe('introEnabled', () => {
 		expect(introEnabled('?biome=City&intro=1')).toBe(false);
 		expect(introEnabled('?biome=space')).toBe(true);
 	});
+
+	it('has none in the Earth town either (#2889): the pilot starts in its street', () => {
+		expect(introEnabled('?biome=earth')).toBe(false);
+	});
 });
 
 describe('the skip-once flag (#290)', () => {

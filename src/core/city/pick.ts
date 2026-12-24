@@ -18,7 +18,7 @@ import { defaultMissionTuning, pickMissionStart } from '../mission/sequencer';
  * own small module: main.ts reads it on every boot, and the city itself
  * (layout, collision, rendering) loads only when it is reached.
  */
-export type Biome = 'space' | 'city';
+export type Biome = 'space' | 'city' | 'earth';
 
 export function pickBiome(search: string): Biome {
 	const value = new URLSearchParams(search).get('biome')?.trim().toLowerCase();

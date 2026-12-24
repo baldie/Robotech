@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { townLayout } from '../earth/town';
 import { cityLayout, withOldProps, type CityLayout } from '../city/layout';
 import { levelsOf, macrossCity, stairOf } from '../city/levels';
 import { cityProxies, postBoxes, postsByBox } from '../city/biome';
@@ -300,11 +301,13 @@ const LAYERS_OF: Record<Biome, readonly LayerName[]> = {
 		'FOOTWAY',
 		// The planters (#1012): on every city's street, placements or none.
 		'DRESSING'
-	]
+	],
+	// The town (#2889): its houses and cars, its ground and what ends it. Nothing of the ship's.
+	earth: ['BUILDING', 'GLASS', 'CAR', 'HOLD', 'DRESSING']
 };
 
 describe.each(BIOMES)('every biome: the %s world', (biome) => {
-	const world = worldOf(biome, macrossCity(7));
+	const world = worldOf(biome, biome === 'earth' ? townLayout(7) : macrossCity(7));
 	const known = LAYER_NAMES.reduce((m, n) => m | LAYER[n], 0);
 
 	it('is the biome’s, with boxes, every one tagged by known layers and finite', () => {

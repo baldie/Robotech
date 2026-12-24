@@ -58,7 +58,7 @@ export { BARRIER, cityDecks, deckBoxes, partBox, PYLON, steps } from './structur
  * ceiling are the ship's: only a place with a shell has them (core/world/locale).
  */
 export interface CityWorld extends World {
-	readonly biome: 'city';
+	readonly biome: 'city' | 'earth';
 	readonly layout: CityLayout;
 	/** How many slabs close it in, the last of its solids: the hold's six, or an open place's floor alone. */
 	readonly slabs: number;

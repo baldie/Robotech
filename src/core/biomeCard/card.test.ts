@@ -86,6 +86,10 @@ describe('the biome card (#1756)', () => {
 		expect(biomeName('city')).toEqual({ name: 'City Section 2', line: 'Inside the SDF-1' });
 	});
 
+	it('says just Earth for the town, until David names it (#2889)', () => {
+		expect(biomeName('earth')).toEqual({ name: 'Earth', line: '' });
+	});
+
 	it('no card holds nothing', () => {
 		expect(cardHolds(null)).toBe(false);
 		expect(cardCover(null)).toBe(0);

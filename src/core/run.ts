@@ -559,6 +559,8 @@ import { passageDoorBoxes } from './spacy/passage';
 export { beaconNow, planting } from './beacon/step';
 
 export interface RunRules {
+	/** The run has no Veritech (#2889, the Earth town): the pilot starts on foot at `spawn` (`Run.noMachine`). */
+	readonly noMachine?: true;
 	readonly fly: FlightModel;
 	/**
 	 * Hull collision with the breach sealed, and with it open. The notch is solid
@@ -1115,6 +1117,12 @@ export interface Run {
 	 * machine stays parked in its form (`mode`) and is still the craft.
 	 */
 	readonly foot: Pilot | null;
+	/**
+	 * No Veritech in this run (#2889, `RunRules.noMachine`): the pilot is on foot from the
+	 * first step to the last. `craft` and `mode` only hold their places: nothing stands there
+	 * to meet, hear, see on the radar or climb into. Absent: there is one.
+	 */
+	readonly noMachine?: true;
 	/** The pilot a step back, to draw them between steps. */
 	readonly footBefore: Pilot | null;
 	/** The pilot riding the tram (#932): where in the train they stand. Absent or null: not riding. */

@@ -72,6 +72,16 @@ describe('the on-foot reminder (#222)', () => {
 	});
 });
 
+describe('the on-foot hint with no Veritech (#2889)', () => {
+	it('names the use key, and never a way back in', () => {
+		const alone = (device: 'mouse' | 'gamepad' | 'touch') =>
+			footHint(device, false, false, false, false);
+		expect(alone('mouse')).toMatch(/ · F use$/);
+		expect(alone('gamepad')).toMatch(/ · B use$/);
+		expect(alone('touch')).toBe(footHint('touch'));
+	});
+});
+
 describe('the on-foot hint with something in hand (#918)', () => {
 	it('names the drop key, on keys and on a pad; touch has its button', () => {
 		expect(footHint('mouse', false, false, true)).toMatch(/ · G drop$/);
