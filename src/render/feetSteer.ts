@@ -1,6 +1,7 @@
 /**
  * The Fighter's feet steer (#2979, `?feetsteer=on`): the four tail nozzles tilt
- * with the player's stick, and the two main flames lean with them. View only:
+ * up and down with the player's stick, never sideways (#3002), and the two main
+ * flames lean with them. View only:
  * main.ts reads the step's input record, this turns the nozzles about their own
  * pivots after the clip has posed them, and the flames follow the exits. Flight
  * does not change.
@@ -12,25 +13,25 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Nozzle } from '../core/exhaust/nozzles';
 import type { InputIntent } from '../core/input/intent';
+import type { Vec3 } from '../core/math';
 import { NOZZLE_PART } from './craftPose';
 import type { CraftBurner } from './exhaust';
 
 /** How far and how fast. Taste guesses (silhouettes). */
 export const FEET_STEER = {
-	/** Radians a nozzle tilts at full stick, however many axes are pulled at once. */
+	/** Radians a nozzle tilts at full stick, both axes pulled at once included. */
 	angle: (20 * Math.PI) / 180,
 	/** Ms from level to full tilt, and back: quick enough to read as the same instant. */
 	ms: 90
 } as const;
 
-/** The stick as the feet show it, -1..1 each: nose up, nose right and right wing down are plus. */
+/** The stick as the feet show it, -1..1 each: nose up and right wing down are plus. A turn moves no foot (#3002). */
 export interface FeetSteer {
 	readonly pitch: number;
-	readonly yaw: number;
 	readonly roll: number;
 }
 
-export const FEET_LEVEL: FeetSteer = { pitch: 0, yaw: 0, roll: 0 };
+export const FEET_LEVEL: FeetSteer = { pitch: 0, roll: 0 };
 
 /** `?feetsteer=on` (#2979, Options > Experimental): `view`, off by default. */
 export function pickFeetSteer(search: string): boolean {
@@ -43,10 +44,10 @@ const unit = (x: number) => Math.min(1, Math.max(-1, x));
 /** Where the feet want to be: with the stick while `flying` (a Fighter the player has the controls of), else level. */
 export function feetWant(
 	flying: boolean,
-	intent: Pick<InputIntent, 'pitch' | 'yaw' | 'roll'> | null
+	intent: Pick<InputIntent, 'pitch' | 'roll'> | null
 ): FeetSteer {
 	if (!flying || !intent) return FEET_LEVEL;
-	return { pitch: unit(intent.pitch), yaw: unit(intent.yaw), roll: unit(intent.roll) };
+	return { pitch: unit(intent.pitch), roll: unit(intent.roll) };
 }
 
 /** A frame on toward `want`. It lands exactly on it, and is the same object once there. */
@@ -54,23 +55,17 @@ export function stepFeet(from: FeetSteer, want: FeetSteer, dtMs: number): FeetSt
 	const by = Math.max(0, dtMs) / FEET_STEER.ms;
 	const toward = (a: number, b: number) => (a < b ? Math.min(b, a + by) : Math.max(b, a - by));
 	const pitch = toward(from.pitch, want.pitch);
-	const yaw = toward(from.yaw, want.yaw);
 	const roll = toward(from.roll, want.roll);
-	return pitch === from.pitch && yaw === from.yaw && roll === from.roll
-		? from
-		: { pitch, yaw, roll };
+	return pitch === from.pitch && roll === from.roll ? from : { pitch, roll };
 }
 
 /**
- * One leg's tilt (`side` 1 right, -1 left), radians: the exhaust `up` and
- * `right` of straight aft. Each pushes the tail the way that turns the craft:
- * up to raise the nose, right to turn right, up on the wing that goes down.
+ * One leg's tilt (`side` 1 right, -1 left), radians: the exhaust up of straight
+ * aft. It pushes the tail the way that turns the craft: up to raise the nose,
+ * up on the wing that goes down.
  */
-export function footTilt(steer: FeetSteer, side: 1 | -1): { up: number; right: number } {
-	const up = steer.pitch + side * steer.roll;
-	const right = steer.yaw;
-	const k = FEET_STEER.angle / Math.max(1, Math.hypot(up, right));
-	return { up: up * k, right: right * k };
+export function footTilt(steer: FeetSteer, side: 1 | -1): number {
+	return FEET_STEER.angle * unit(steer.pitch + side * steer.roll);
 }
 
 /**
@@ -87,8 +82,8 @@ export const FEET_PIVOTS = {
 /** The space model's one mesh of all four nozzles, and where they part: x, y in the same frame. */
 export const FUSED_NOZZLES = { mesh: 'Object_69', x: 0.11, y: -0.04 } as const;
 
-/** Halfway between a leg's two pivots in the flight frame (x right, y up, z ahead), metres: its flame turns about it. */
-export const FLAME_PIVOT = { x: 1.07, y: -0.99, z: -5.82 } as const;
+/** Halfway between a leg's two pivots in the flight frame (y up, z ahead), metres: its flame turns about it, along the wing axis. */
+export const FLAME_PIVOT = { y: -0.99, z: -5.82 } as const;
 
 /**
  * The space model (`slice`) has no pivots and its nozzles are one mesh: cuts
@@ -155,27 +150,22 @@ const range = (n: number) => Array.from({ length: n }, (_, k) => k);
 
 /** The main nozzles where the tilted feet put them; every other nozzle as it was. */
 export function leanFlames(nozzles: readonly Nozzle[], steer: FeetSteer): readonly Nozzle[] {
-	if (steer.pitch === 0 && steer.yaw === 0 && steer.roll === 0) return nozzles;
+	if (steer.pitch === 0 && steer.roll === 0) return nozzles;
 	return nozzles.map((n) => {
 		if (n.group !== 'main') return n;
-		const side = n.position.x < 0 ? -1 : 1;
-		const { up, right } = footTilt(steer, side);
-		const turn = (x: number, y: number, z: number) => {
-			// Up about the wing axis, then right about the craft's own up, as the pivots below.
-			const lifted = y * Math.cos(up) - z * Math.sin(up);
-			const aft = z * Math.cos(up) + y * Math.sin(up);
-			return {
-				x: x * Math.cos(right) - aft * Math.sin(right),
-				y: lifted,
-				z: aft * Math.cos(right) + x * Math.sin(right)
-			};
-		};
-		const at = { x: side * FLAME_PIVOT.x, y: FLAME_PIVOT.y, z: FLAME_PIVOT.z };
-		const p = turn(n.position.x - at.x, n.position.y - at.y, n.position.z - at.z);
+		const up = footTilt(steer, n.position.x < 0 ? -1 : 1);
+		// About the wing axis, as the pivots below: x stays as it was.
+		const turn = ({ x, y, z }: Vec3): Vec3 => ({
+			x,
+			y: y * Math.cos(up) - z * Math.sin(up),
+			z: z * Math.cos(up) + y * Math.sin(up)
+		});
+		const at = FLAME_PIVOT;
+		const p = turn({ x: n.position.x, y: n.position.y - at.y, z: n.position.z - at.z });
 		return {
 			...n,
-			position: { x: at.x + p.x, y: at.y + p.y, z: at.z + p.z },
-			direction: turn(n.direction.x, n.direction.y, n.direction.z)
+			position: { x: p.x, y: at.y + p.y, z: at.z + p.z },
+			direction: turn(n.direction)
 		};
 	});
 }
@@ -199,7 +189,6 @@ export function createFeetView(
 		return { node, side, clip: node.rotationQuaternion.clone() };
 	});
 	const about = new Quaternion();
-	const across = new Quaternion();
 	let tilted = false;
 	// Null: a craft fetched later takes over a burner the last one may have left leaning.
 	let leaned: FeetSteer | null = null;
@@ -215,15 +204,12 @@ export function createFeetView(
 				burner?.aim(leanFlames(nozzles, steer));
 			}
 			level();
-			if (steer.pitch === 0 && steer.yaw === 0 && steer.roll === 0) return;
+			if (steer.pitch === 0 && steer.roll === 0) return;
 			for (const { node, side, clip } of feet) {
 				clip.copyFrom(node.rotationQuaternion!);
-				const { up, right } = footTilt(steer, side);
 				// The glTF's frame: aft is +z, up y, right +x.
-				Quaternion.RotationAxisToRef(Vector3.Right(), -up, about);
-				Quaternion.RotationAxisToRef(Vector3.Up(), right, across);
-				across.multiplyInPlace(about);
-				across.multiplyToRef(clip, node.rotationQuaternion!);
+				Quaternion.RotationAxisToRef(Vector3.Right(), -footTilt(steer, side), about);
+				about.multiplyToRef(clip, node.rotationQuaternion!);
 			}
 			tilted = true;
 		}

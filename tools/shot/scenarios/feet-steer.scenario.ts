@@ -26,7 +26,15 @@ export default {
 	'feet-bank': {
 		about: 'Feet steer (#2979), banking right: the right foot tilts up, the left one down',
 		query: CITY,
-		steps: [{ frame: 2, down: ['ArrowUp', 'KeyD'] }],
+		steps: [{ frame: 2, down: ['ArrowUp', 'ArrowRight'] }],
+		frame: 14,
+		camera: TAIL
+	},
+	'feet-turn': {
+		about:
+			'Feet steer (#2979), turning right and nose up: the feet tilt up only, never sideways (#3002)',
+		query: CITY,
+		steps: [{ frame: 2, down: ['ArrowUp', 'KeyD', 'KeyS'] }],
 		frame: 14,
 		camera: TAIL
 	},
