@@ -43,12 +43,19 @@ export function wireWaves(deps: WavesWireDeps) {
 	const { hud, waveHud, run, rules, input } = deps;
 	// The endless-waves economy (#1616, on for everyone, #1777 A): the
 	// Protoculture held, the countdown and the depot's store, a list in the middle (#1723).
-	const storeHud = rules().economy
-		? createStoreHud(hud, {
-				buy: (item) => input.pressBuy(item),
-				ready: () => input.pressReady()
-			})
-		: null;
+	// Made for every page and hidden without an economy: a page opened in space gets
+	// the city's rules later, by the breach or by joining a world (#3035). A click
+	// hands focus back to the game, or the pilot could not walk on.
+	const storeHud = createStoreHud(hud, {
+		buy: (item) => {
+			input.pressBuy(item);
+			deps.refocus();
+		},
+		ready: () => {
+			input.pressReady();
+			deps.refocus();
+		}
+	});
 	// The Victory choice (#1590): endless waves for a high score, or fly again;
 	// the next biome's button waits for a second biome (`NEXT_BIOME`).
 	const victoryScreen = createVictory(hud, (choice) => {
@@ -118,7 +125,7 @@ export function wireWaves(deps: WavesWireDeps) {
 					}
 				: null
 		);
-		storeHud?.update(
+		storeHud.update(
 			rr.economy && r.wallet && ended === null && down === null && won === null && !r.waves?.over
 				? storeHudView(rr.economy)
 				: null
