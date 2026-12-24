@@ -87,6 +87,15 @@ export function keepWingsLive(meshes: readonly AbstractMesh[]): void {
 	keepLive(meshes, WING_PART);
 }
 
+/**
+ * Keeps the nose gear's leg out of every merge (#2980), as the head: only while
+ * it can crouch. The rest of the craft then stays merged through the crouch, so
+ * nothing is split or baked again just before the launch.
+ */
+export function keepNoseLegLive(meshes: readonly AbstractMesh[]): void {
+	keepLive(meshes, /^Gear\.Nose$/);
+}
+
 function keepLive(meshes: readonly AbstractMesh[], part: RegExp): void {
 	for (const m of meshes) {
 		for (let n: Node | null = m; n; n = n.parent) {
@@ -95,7 +104,7 @@ function keepLive(meshes: readonly AbstractMesh[], part: RegExp): void {
 	}
 }
 
-/** Whether `mesh` always draws itself, never through a stand-in (`keepHeadLive`, `keepWingsLive`). */
+/** Whether `mesh` always draws itself, never through a stand-in (`keepHeadLive`, `keepWingsLive`, `keepNoseLegLive`). */
 export function isKeptLive(mesh: AbstractMesh): boolean {
 	return live.has(mesh);
 }

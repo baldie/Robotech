@@ -198,6 +198,14 @@ that makes a scene feel real or feel like toys, and all three of these are
   **In this game** the wings go 26 degrees further back than the model's own
   pose, and only on boost, in Fighter, in the city: both are invented for play
   (`src/render/wingSweep.ts`).
+- **The crouch before the catapult (#2980).** The F-14, a main inspiration for
+  the VF-1 (<https://en.wikipedia.org/wiki/VF-1_Valkyrie>), lowers its nose
+  strut to "kneel" for a catapult launch. Source:
+  <https://f14.manuals.heatblur.se/systems/flight_controls_gear/gear_ground_handling.html>
+  (a flight simulator's manual, read as a search extract). [unverified] No
+  source found shows a Veritech doing it. **In this game** the nose sinks 4
+  degrees and springs up as the catapult fires: invented for play
+  (`src/render/catapultCrouch.ts`).
 - **The "Itano Circus".** The show's missile swarms, many missiles on
   curling, crossing smoke trails, are animator Ichirō Itano's way of drawing
   aerial combat, which became famous through the dogfights of The Super
