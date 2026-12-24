@@ -129,7 +129,7 @@ function columnsOf(boxes: readonly Box[]): NearColumns {
 	let kept: { x0: number; x1: number; z0: number; z1: number; boxes: readonly Box[] } | null = null;
 	return (x, z, reach) => {
 		const x0 = cell(x - reach),
-			x1 = cell(x + reach),
+			x1 = cell(x - reach),
 			z0 = cell(z - reach),
 			z1 = cell(z + reach);
 		if (kept && kept.x0 === x0 && kept.x1 === x1 && kept.z0 === z0 && kept.z1 === z1)
