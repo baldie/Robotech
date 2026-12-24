@@ -128,13 +128,26 @@ describe('a car in the air under its thrower’s punch-in cut (#2870)', () => {
 		reach: { targets: (_, __, open) => (open(doll) ? [target] : []), windows: () => [doll] }
 	};
 
-	/** The room played to `ticks`; `skip` presses the trigger on that tick, which ends the cut. */
-	const play = (pipe: SimOptions, players: number, skip = -1) => {
+	interface Played {
+		/** The thrower presses the trigger on this tick, which ends the cut. */
+		readonly skip?: number;
+		/** The second seat's page goes silent and its line drops at the start; its seat is held from soon after. */
+		readonly gone?: boolean;
+		/** The second seat reaches for its own window doll on this tick. */
+		readonly cutAt?: number;
+		readonly rules?: RunRules;
+	}
+	const play = (
+		pipe: SimOptions,
+		players: number,
+		{ skip = -1, gone = false, cutAt = -1, rules: by = rules }: Played = {}
+	) => {
 		let seated = 0;
 		const h = createSharedRoom({
 			players,
-			rules,
+			rules: by,
 			pipe,
+			room: { dropCoastTicks: 10 },
 			world: {
 				start: () => {
 					const x = spot.x + seated++ * 40;
@@ -152,11 +165,18 @@ describe('a car in the air under its thrower’s punch-in cut (#2870)', () => {
 			},
 			alive: false,
 			script: (i, tick) =>
-				record(tick, {
-					presses: i === 0 && tick === REACH ? ['exit'] : [],
-					fire: i === 0 && (tick === PULL || tick === skip)
-				})
+				gone && i === 1 && tick >= 5
+					? null
+					: record(tick, {
+							presses: tick === (i === 0 ? REACH : cutAt) ? ['exit'] : [],
+							fire: i === 0 && (tick === PULL || tick === skip)
+						})
 		});
+		if (gone) {
+			h.run(40);
+			// The line drops: no goodbye, which would free the seat.
+			h.room.leave(2);
+		}
 		return { h, seen: watchCar(h, 0, REACH + CUT + FLIGHT + 60) };
 	};
 
@@ -175,7 +195,7 @@ describe('a car in the air under its thrower’s punch-in cut (#2870)', () => {
 	});
 
 	it.each(PIPES)('alone, on %s, a press that skips the cut lets it fly on at once', (_, pipe) => {
-		const { seen } = play(pipe, 1, REACH + 30);
+		const { seen } = play(pipe, 1, { skip: REACH + 30 });
 		expect(seen.held).toBeGreaterThan(20);
 		expect(seen.held).toBeLessThan(40);
 		expectCarAsRoom(seen);
@@ -185,6 +205,51 @@ describe('a car in the air under its thrower’s punch-in cut (#2870)', () => {
 		const { seen } = play(pipe, 2);
 		expect(seen.held).toBe(0);
 		expectCarAsRoom(seen);
+	});
+
+	describe('with a teammate up who does not move the world (#2939)', () => {
+		/** The same doll again across the second seat's front, 40 m along. */
+		const along = <T extends { readonly x: number }>(at: T): T => ({ ...at, x: at.x + 40 });
+		const window2 = { ...along(window), pane: 'q' };
+		const target2: ReachTarget = { ...target, id: 'v', hand: along(pane), window: window2 };
+		const doll2 = { ...along(doll), id: 'v', window: window2, eye: along(eye) };
+		const both: RunRules = {
+			...rules,
+			reach: {
+				targets: (at, _, open) => {
+					const [d, t] = at.x > spot.x + 20 ? [doll2, target2] : [doll, target];
+					return open(d) ? [t] : [];
+				},
+				windows: () => [doll, doll2]
+			}
+		};
+
+		it.each(PIPES)('on %s, their page gone and their seat held', (_, pipe) => {
+			const { h, seen } = play(pipe, 2, { gone: true });
+			expect(h.room.roster.map((p) => !!p.held)).toEqual([false, true]);
+			expect(seen.held).toBeGreaterThan(CUT - 3);
+			expectCarAsRoom(seen);
+		});
+
+		it.each(PIPES)('on %s, in a cut of their own that ends first', (_, pipe) => {
+			const { seen } = play(pipe, 2, { rules: both, cutAt: REACH - 40 });
+			// From the thrower's reach to the end of the teammate's cut.
+			expect(seen.held).toBeGreaterThan(CUT - 40 - 3);
+			expect(seen.held).toBeLessThan(CUT - 40 + 3);
+			expectCarAsRoom(seen);
+		});
+
+		it.each(PIPES)('on %s, in a cut begun with the thrower’s: put back once', (_, pipe) => {
+			const { seen } = play(pipe, 2, { rules: both, cutAt: REACH });
+			expect(seen.held).toBeGreaterThan(CUT - 3);
+			// The page flies it on till it hears of the teammate's cut, and then has it right for good.
+			const wrong = [...seen.page]
+				.filter(([clock]) => seen.room.has(clock))
+				.map(([clock, a]) => Math.abs(a.z - seen.room.get(clock)!.z) > 1e-6);
+			const last = wrong.lastIndexOf(true);
+			expect(wrong.filter(Boolean).length).toBe(last < 0 ? 0 : last - wrong.indexOf(true) + 1);
+			expect(wrong.filter(Boolean).length).toBeLessThan(20);
+		});
 	});
 });
 
@@ -203,9 +268,14 @@ describe('a car in the air when its thrower goes down (#2870)', () => {
 	/**
 	 * The thrower's page and the server of `ids`' world, a snapshot every
 	 * `every` ticks, `DELAY` ticks late. 20 ticks into the flight those in
-	 * `lost` go down.
+	 * `lost` go down. The seats of those in `still` are held.
 	 */
-	function play(ids: readonly PlayerId[], lost: readonly PlayerId[], every: number) {
+	function play(
+		ids: readonly PlayerId[],
+		lost: readonly PlayerId[],
+		every: number,
+		still: ReadonlySet<PlayerId> = new Set()
+	) {
 		const at = (i: number): Run => {
 			const craft = { ...stood.craft, position: { ...spot, x: spot.x + i * 40 } };
 			return { ...stood, craft, craftBefore: craft };
@@ -236,26 +306,30 @@ describe('a car in the air when its thrower goes down (#2870)', () => {
 				latch(latches[id]!, r);
 				inputs[id] = replayInput(latches[id]!, r);
 			}
-			world = stepWorld(world, inputs, rules).world;
+			world = stepWorld(world, inputs, rules, still).world;
 			if (world.hurled && ++airborne === 20) for (const id of lost) world = down(world, id);
-			if (t % every === 0) words.push({ tick: t, view: viewOf(world, ME, rules) });
+			if (t % every === 0) words.push({ tick: t, view: viewOf(world, ME, rules, { still }) });
 		}
 		return { along, world, z: world.cars!.find((c) => c.id === 0)!.z };
 	}
 
 	describe.each([2, 3])('a snapshot every %i ticks', (every) => {
 		it.each([
-			['a player alone', [ME]],
-			['the last of two', [ME, 'b']]
-		])('%s: put back once where the server has it, and still from then on', (_, ids) => {
-			const { along, world, z } = play(ids, ids, every);
-			expect(world.hurled).toHaveLength(1);
-			const back = along.findIndex((at, i) => i > 0 && at < along[i - 1]! - 1e-6);
-			// The word of it is a few ticks behind, no more.
-			expect(back).toBeGreaterThan(18);
-			expect(back).toBeLessThan(20 + DELAY + 6);
-			for (const at of along.slice(back)) expect(at).toBeCloseTo(z, 6);
-		});
+			['a player alone', [ME], [ME], []],
+			['the last of two', [ME, 'b'], [ME, 'b'], []],
+			['one whose only teammate’s seat is held (#2939)', [ME, 'b'], [ME], ['b']]
+		])(
+			'%s: put back once where the server has it, and still from then on',
+			(_, ids, lost, held) => {
+				const { along, world, z } = play(ids, lost, every, new Set(held));
+				expect(world.hurled).toHaveLength(1);
+				const back = along.findIndex((at, i) => i > 0 && at < along[i - 1]! - 1e-6);
+				// The word of it is a few ticks behind, no more.
+				expect(back).toBeGreaterThan(18);
+				expect(back).toBeLessThan(20 + DELAY + 6);
+				for (const at of along.slice(back)) expect(at).toBeCloseTo(z, 6);
+			}
+		);
 
 		it('guard, a thrower down with another playing on never stops the car', () => {
 			const { along, world, z } = play([ME, 'b'], [ME], every);

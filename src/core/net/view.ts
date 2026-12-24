@@ -29,6 +29,7 @@ import { placeAt } from '../place/place';
 import {
 	machineOf,
 	seatOf,
+	stillTill,
 	type Machine,
 	type MachineId,
 	type Player,
@@ -86,7 +87,11 @@ export type View = Omit<Run, Kept> & { readonly [K in Kept]?: never } & {
 export interface ViewOptions {
 	/** The foes' minds whole, for the AI editor's page (`?aiedit`). */
 	readonly minds?: boolean;
+	/** The players the last tick did not step (core/players/world `stepWorld`): they move no world. */
+	readonly still?: ReadonlySet<PlayerId>;
 }
+
+const NOBODY: ReadonlySet<PlayerId> = new Set();
 
 /** `foe` with what shows of its mind in place of its mind. */
 function foeSeen(foe: Lead): Lead {
@@ -188,10 +193,13 @@ export function viewOf(
 	world: World,
 	id: PlayerId,
 	rules: Pick<RunRules, 'places'> = {},
-	{ minds = false }: ViewOptions = {}
+	{ minds = false, still = NOBODY }: ViewOptions = {}
 ): View {
 	const seen: { -readonly [K in keyof Run]: Run[K] } = seatOf(world, id);
 	for (const k of KEPT) delete seen[k];
+	// Where everybody else is MIA too, `up` has said it already.
+	const till = seen.others?.up && stillTill(world, id, still);
+	if (till !== undefined) seen.others = { ...seen.others!, stillTill: till };
 	if (seen.missiles) seen.missiles = missilesSeen(seen.missiles);
 	if (seen.arrival) seen.arrival = arrivalSeen(seen.arrival);
 	if (!minds) {

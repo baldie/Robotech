@@ -347,6 +347,7 @@ import { pickGunFx } from './core/gun/fx';
 import { createMissileView } from './render/missiles';
 import { createWingtipTrailsView } from './render/wingtipTrails';
 import { pickWingSweep, stepWingSweep, sweepAngle, wingsBack } from './render/wingSweep';
+import { FEET_LEVEL, feetWant, pickFeetSteer, stepFeet } from './render/feetSteer';
 import { createMetalSparksView, METAL_SPARKS } from './render/metalSparks';
 import { MISSILE } from './core/missile/missile';
 import { blastPoints } from './core/missile/dumbfire';
@@ -3754,6 +3755,7 @@ function reset(again = false) {
 	missileView.reset();
 	wingtipTrails.reset();
 	if (wingSweep !== null) wingSweep = 0;
+	if (feetSteer) feetSteer = FEET_LEVEL;
 	clearTrail(leadTrail);
 	clearPuffs(smokePuffs);
 	clearPuffs(touchdownPuffs);
@@ -4017,6 +4019,8 @@ let armFired = false;
 const headLookOn = pickHeadLook(search);
 /** The wings back on boost (#2978), 0 spread .. 1 swept, as drawn; null with the toggle off. */
 let wingSweep: number | null = pickWingSweep(search) ? 0 : null;
+/** The feet as the stick has them (#2979), as drawn; null with the toggle off. */
+let feetSteer = pickFeetSteer(search) ? FEET_LEVEL : null;
 /**
  * The point under the reticle at `at` (-1..1, y down), in the world (#2603):
  * down the gun's own line from the street seat, whatever eye is drawing. A pad
@@ -6052,6 +6056,19 @@ engine.runRenderLoop(() => {
 				boost: run.boost
 			});
 			wingSweep = stepWingSweep(wingSweep, back, frozen || paused ? 0 : fxDt);
+		}
+		// The feet with the stick (#2979): only a Fighter the player has the controls of, in the air.
+		if (feetSteer) {
+			const flying =
+				ended === null &&
+				formNow === 'fighter' &&
+				!run.wheels &&
+				!run.intro &&
+				!run.autopilot &&
+				(!run.arrival || arrivalOver(run.arrival));
+			const want = feetWant(flying, netClient.record?.stick?.intent ?? null);
+			feetSteer = stepFeet(feetSteer, want, frozen || paused ? 0 : fxDt);
+			game.steerFeet(feetSteer);
 		}
 		const sweep = sweepAngle(wingSweep ?? 0);
 		wingtipTrails.frame({

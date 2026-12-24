@@ -154,6 +154,11 @@ export interface CraftBurner {
 	 * does not stall on it (#91 review). Always resolves.
 	 */
 	readonly compiled: Promise<void>;
+	/**
+	 * Moves and turns the nozzles (#2979, render/feetSteer): the same ones in the
+	 * same order. Until it is called they stay where they were made.
+	 */
+	aim(nozzles: readonly Nozzle[]): void;
 	/** Plumes projected for the shimmer mask; `into` is appended to. */
 	project(scene: Scene, into: ProjectedPlume[]): void;
 	/**
@@ -176,6 +181,16 @@ export interface Exhaust {
 	readonly burners: readonly CraftBurner[];
 }
 
+/** Every quad corner of a nozzle sits on its exit and knows its axis: the shader does the rest. */
+function placeNozzles(nozzles: readonly Nozzle[], position: Float32Array, axis: Float32Array) {
+	nozzles.forEach(({ position: p, direction: d }, n) => {
+		for (let v = n * SLOTS * 4; v < (n + 1) * SLOTS * 4; v++) {
+			position.set([p.x, p.y, p.z], v * 3);
+			axis.set([d.x, d.y, d.z], v * 3);
+		}
+	});
+}
+
 function buildMesh(name: string, scene: Scene, nozzles: readonly Nozzle[]): Mesh {
 	const quads = nozzles.length * SLOTS;
 	const position = new Float32Array(quads * 12);
@@ -183,6 +198,7 @@ function buildMesh(name: string, scene: Scene, nozzles: readonly Nozzle[]): Mesh
 	const corner = new Float32Array(quads * 8);
 	const slot = new Float32Array(quads * 12);
 	const indices = new Uint16Array(quads * 6);
+	placeNozzles(nozzles, position, axis);
 	let q = 0;
 	for (const n of nozzles) {
 		const group = GROUPS.indexOf(n.group);
@@ -191,8 +207,6 @@ function buildMesh(name: string, scene: Scene, nozzles: readonly Nozzle[]): Mesh
 			const corners = s === 0 ? [-1, 0, 1, 0, 1, 1, -1, 1] : [-1, -1, 1, -1, 1, 1, -1, 1];
 			for (let v = 0; v < 4; v++) {
 				const i = q * 4 + v;
-				position.set([n.position.x, n.position.y, n.position.z], i * 3);
-				axis.set([n.direction.x, n.direction.y, n.direction.z], i * 3);
 				corner.set([corners[v * 2]!, corners[v * 2 + 1]!], i * 2);
 				slot.set([s, group, n.radius], i * 3);
 			}
@@ -243,7 +257,9 @@ export function createExhaust(scene: Scene, look: BurnerLook | null): Exhaust {
 	return {
 		look,
 		burners,
-		craft(name, parent, nozzles, plume) {
+		craft(name, parent, made, plume) {
+			let nozzles = made;
+			let aimed: { position: Float32Array; axis: Float32Array } | null = null;
 			const mesh = buildMesh(name + ' afterburners', scene, look ? nozzles : []);
 			mesh.parent = parent;
 			mesh.setEnabled(!!look);
@@ -326,6 +342,18 @@ export function createExhaust(scene: Scene, look: BurnerLook | null): Exhaust {
 					if (next === feet) return;
 					feet = next;
 					reshape();
+				},
+				aim(next) {
+					nozzles = next;
+					if (!look) return;
+					const first = !aimed;
+					const size = next.length * SLOTS * 12;
+					aimed ??= { position: new Float32Array(size), axis: new Float32Array(size) };
+					placeNozzles(next, aimed.position, aimed.axis);
+					for (const kind of ['position', 'axis'] as const) {
+						if (first) mesh.setVerticesData(kind, aimed[kind], true, 3);
+						else mesh.updateVerticesData(kind, aimed[kind]);
+					}
 				},
 				project(s, into) {
 					if (!look || !mesh.isEnabled()) return;
