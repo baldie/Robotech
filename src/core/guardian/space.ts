@@ -12,9 +12,9 @@
  *   does in the city; let go and the climb damps out.
  * - Strafe slides sideways, as on the street.
  *
- * Into the breach (core/run): a Guardian or Battloid that comes into the
- * autopilot's cone folds back to Fighter on its own, and the autopilot takes
- * the fighter in as before.
+ * Into the breach (core/run, #2877): the autopilot takes a Guardian or Battloid
+ * that comes in through its cone, whichever way it faces, and folds it back to
+ * Fighter on the way in.
  *
  * Ships standard; `?spacetransform=off` is the kill switch (today's space:
  * Fighter only). Every number is a taste guess (pacing). Engine-free.
@@ -78,9 +78,9 @@ export function thrustTarget(
 }
 
 /**
- * Whether a machine at `at` is inside the autopilot's cone off the breach
- * (mission/autopilot inBreachCone), whichever way it faces: a Guardian or
- * Battloid there folds back to Fighter for the way in.
+ * Whether `at` is inside the autopilot's cone off the breach, whichever way the
+ * craft faces: mission/autopilot adds the nose (a Fighter, `inBreachCone`) or
+ * the way it is moving (a Guardian or Battloid, `machineComing`).
  */
 export function nearBreach(
 	at: Vec3,
