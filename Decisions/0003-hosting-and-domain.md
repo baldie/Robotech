@@ -1,6 +1,24 @@
 # 0003 — Hosting and domain
 
-**Status:** decided · **Date:** 2026-12-04 · **Decided by:** David
+**Status:** decided · **Date:** 2026-12-04 · **Decided by:** David · **Address changed:** 2026-12-24
+
+## Change: robocross.vercel.app (2026-12-24)
+
+David chose **`robocross.vercel.app`** as the game's address on
+[#2874](https://github.com/baldie/Robotech/issues/2874), to match the name the
+game ships under, **Robocross: City Adrift**
+([#2161](https://github.com/baldie/Robotech/issues/2161)). It costs nothing and
+needs no DNS. The work is
+[#2767](https://github.com/baldie/Robotech/issues/2767).
+
+- `robotech.baldie.ai` stays up, and the multiplayer server accepts both
+  addresses (`src/server/origins.ts`).
+- The old address is to redirect to the new one, keeping path and query, only
+  once the deployed relay accepts the new one. Until then both serve the game.
+- Hosting is unchanged: the same Vercel project and the same deploys.
+
+The rest of this record is the original decision. Its address is superseded;
+its hosting still holds.
 
 ## Decision
 

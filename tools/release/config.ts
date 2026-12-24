@@ -1,5 +1,5 @@
 /**
- * Whether a passing build is promoted to robotech.baldie.ai. On since
+ * Whether a passing build is promoted to robocross.vercel.app. On since
  * 2026-12-06 (#51): the bypass secret works and the gate passes.
  *
  * Safe in either order relative to David turning off Vercel's "Auto-assign

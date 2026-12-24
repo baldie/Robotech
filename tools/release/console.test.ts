@@ -16,6 +16,6 @@ describe('diagnoseUrl', () => {
 		}
 	});
 	it('says nothing about the game itself', () => {
-		expect(diagnoseUrl('https://robotech.baldie.ai/')).toBeNull();
+		expect(diagnoseUrl('https://robocross.vercel.app/')).toBeNull();
 	});
 });

@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 export const LABEL = 'release-blocked';
 const TITLES = {
 	boot: 'Release blocked: the latest main build failed its boot check',
-	promote: 'Release blocked: promotion to robotech.baldie.ai failed'
+	promote: 'Release blocked: promotion to robocross.vercel.app failed'
 } as const;
 const MAX_ERRORS_CHARS = 20_000;
 
@@ -45,7 +45,7 @@ export function blockedBody(f: Failure, promoteEnabled: boolean): string {
 	];
 	if (f.stage === 'promote') {
 		return [
-			`Boot check passed; promotion to robotech.baldie.ai failed: ${f.reason}`,
+			`Boot check passed; promotion to robocross.vercel.app failed: ${f.reason}`,
 			'',
 			'Production stays on whatever Vercel was serving before. The next passing `main` build tries the promotion again; check the Vercel project (token, Settings → Environments → Production) if it keeps failing.',
 			'',
@@ -57,7 +57,7 @@ export function blockedBody(f: Failure, promoteEnabled: boolean): string {
 	return [
 		promoteEnabled
 			? 'Production stays on the last good build until a newer `main` commit passes (once Vercel auto-assign is off: tools/autonomy/SETUP.md §4).'
-			: '**Promotion is off, so this build is already live on robotech.baldie.ai.** The gate only reports until auto-assign is handed to it (tools/autonomy/SETUP.md §4).',
+			: '**Promotion is off, so this build is already live on robocross.vercel.app.** The gate only reports until auto-assign is handed to it (tools/autonomy/SETUP.md §4).',
 		'',
 		...table,
 		'',
@@ -79,7 +79,7 @@ export async function syncBlockedIssue(
 		await gh.comment(
 			open.number,
 			promoteEnabled
-				? `Fixed: \`${outcome.sha}\` passed the boot check and is live on robotech.baldie.ai.`
+				? `Fixed: \`${outcome.sha}\` passed the boot check and is live on robocross.vercel.app.`
 				: `Fixed: \`${outcome.sha}\` passed the boot check.`
 		);
 		await gh.close(open.number);

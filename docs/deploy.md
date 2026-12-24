@@ -1,6 +1,7 @@
 # Deploying
 
-The game is served from **robotech.baldie.ai**. See
+The game is served from **robocross.vercel.app**. The old address,
+`robotech.baldie.ai`, still serves the same build. See
 `Decisions/0003-hosting-and-domain.md` for why.
 
 ## One-time setup (David)
@@ -23,9 +24,10 @@ Vercel's Git integration needs to be connected once. After that every push to
      stay allowed only so an older local Node still installs.
 3. Deploy. The first build gives a `*.vercel.app` URL — check it renders a
    rotating block on a dark ground before going further.
-4. Project → **Settings → Domains** → add `robotech.baldie.ai`.
-5. Vercel shows one DNS record to create. At whoever hosts `baldie.ai`'s DNS,
-   add it:
+4. Project → **Settings → Domains** → add `robocross.vercel.app`, which needs no
+   DNS, and the old address, `robotech.baldie.ai`.
+5. For the old address, Vercel shows one DNS record to create. At whoever hosts
+   `baldie.ai`'s DNS, add it:
    - Type **CNAME**, name **robotech**, value **cname.vercel-dns.com**
    - (If Vercel asks for an A record instead, use the address it gives rather
      than this one — it changes.)
