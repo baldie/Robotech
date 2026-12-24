@@ -1190,6 +1190,7 @@ if (overlay) {
 									netClient.close();
 									netClient = world.client;
 									sharedWorld = true;
+									sharedMod?.worldMenu(joined.client);
 									// The server gone: back to the title. The seat's token gets the craft back for a while.
 									joined.link.onClose(() => location.reload());
 								}
@@ -3927,16 +3928,21 @@ if (aiEditorOn) {
 		});
 	});
 }
-function suspend() {
+/** The stick and every press let go, on the page and in the world. */
+function letGo() {
 	input.clear();
 	netClient.clear();
 	actOn({ kind: 'suspend' });
+}
+function suspend() {
+	letGo();
 	if (document.hidden || paused) mpTabs?.client?.suspend();
 	accumulator = createAccumulator();
 	discardDelta = true;
 }
 // The settings menu (#128) pauses the run while it is open. Not on the title or
-// during the launch: the first ten seconds stay as they were.
+// during the launch: the first ten seconds stay as they were. A shared world stops
+// for nobody (#3029): there the page steps on, hands off, and `paused` stays false.
 let paused = false;
 let aiEditor: { update(): void } | null = null;
 const menu = createSettingsMenu({
@@ -4013,14 +4019,19 @@ const menu = createSettingsMenu({
 		}
 	},
 	onOpen() {
-		paused = true;
-		suspend();
+		paused = !sharedWorld;
+		if (sharedWorld) {
+			letGo();
+			netClient.away?.(true);
+		} else suspend();
 		// The pointer is the menu's (#397): a click on the canvas locks it again on foot.
 		input.releaseLook();
 	},
 	onClose() {
 		paused = false;
-		suspend();
+		netClient.away?.(false);
+		if (sharedWorld) input.clear();
+		else suspend();
 		// Resuming hands control back: tilt centres on the device as it is held now.
 		input.recentre();
 		// Flight keys listen on the canvas (flightInput.ts), and focus left in the
@@ -4223,7 +4234,7 @@ engine.runRenderLoop(() => {
 	hitStop = screen.stop;
 	const { holdFrame, frozen, simMs: dt } = screen;
 	discardDelta = false;
-	if (!paused) input.pollFrame();
+	if (!menu.up) input.pollFrame();
 	// A touch screen that is not a phone shows Battloid's button from its first touch.
 	showBattloidButton();
 	// Polled every frame so a held button never counts as a fresh press.
@@ -4238,8 +4249,8 @@ engine.runRenderLoop(() => {
 	overlay?.pollPads(pads);
 	// A pad can never be stuck in the chat field (#2239): any new press closes it.
 	mpChat?.pollPads(pads);
-	if (padRestart && !paused && canReplay(run)) reset();
-	else if (padRestart && !paused && retryDue()) reset(true);
+	if (padRestart && !menu.up && canReplay(run)) reset();
+	else if (padRestart && !menu.up && retryDue()) reset(true);
 	// MIA (#460): the killing blow plays out slowly on screen, then the frame holds;
 	// the sim runs at full rate under it (#1604), so the frame's time is the sim's.
 	accumulator = advance(accumulator, dt);

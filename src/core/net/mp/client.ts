@@ -31,7 +31,7 @@ import { PARKED_AGAIN, createParkedMemory, createParkedSender } from './parked';
 import { NO_NAME } from './names';
 import { decodeSnap } from './snap';
 import { createTypingSender } from './typing';
-import { RECORDS_MAX, isRoomDown, toWire } from './wire';
+import { RECORDS_MAX, isActiveRecord, isRoomDown, toWire } from './wire';
 import type { Link } from './sim';
 
 /** Another seat as the page draws it. */
@@ -113,7 +113,7 @@ export interface MpClient {
 	carsAct(world: CarWorld): RunAct | null;
 	/** Tells the room this page is still here (a hidden tab sends no records), and where it last was. */
 	keepAlive(): void;
-	/** Tells the room the page went hidden or menu opened: stick lets go and drop holds 120 s (#2216). */
+	/** Tells the room the page went hidden or menu opened: stick lets go, and a drop with no record since holds 120 s (#2216). */
 	suspend(): void;
 	/** The latest pose the room sent for `id`, undrawn; null for this page's own seat. */
 	latest(id: SeatId): Pose | null;
@@ -207,6 +207,8 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 	let token: string | null = options.token ?? null;
 	let idleWarning: number | null = null;
 	let kicked: 'idle' | 'closed' | null = null;
+	/** Freed by the room and playing again since (#3029): only then does this page ask for a new seat. */
+	let back = false;
 	let doorsOpen = 0;
 	let arriveDelayMs = 0;
 	let batch: WireRecord[] = [];
@@ -319,6 +321,7 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 				refused = null;
 				idleWarning = null;
 				kicked = null;
+				back = false;
 				if (m.token !== undefined) token = m.token;
 				// A new seat knows nothing parked: the next pose carries it.
 				parkedUp.reset();
@@ -388,6 +391,8 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 			case 'refused':
 				// The room let this page go (a long hidden tab): take a new seat.
 				if (m.why === 'gone') {
+					// What was on its way when the room freed the seat for idling is no wish to come back.
+					if (kicked && !back) return;
 					you = null;
 					reseat = true;
 					hello();
@@ -456,6 +461,7 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 		},
 		send(record, at, cars) {
 			idleWarning = null;
+			if (kicked) back = true;
 			batch.push(toWire(record));
 			if (at) pose = at;
 			if (cars) shared.stepped(cars);
@@ -467,6 +473,7 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 		// With the latest pose (#1607): a seat the room let go comes back where it was, not invisible until it moves.
 		keepAlive() {
 			// An `enter` a lossy pipe may have dropped is said until it is answered: the room takes it once.
+			if (kicked && !back) return;
 			if (awaiting) sayEnter();
 			else input([]);
 		},
@@ -519,8 +526,11 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 		},
 		reenter: enter,
 		hands(record) {
-			idleWarning = null;
-			if (awaiting) return;
+			// With its menu open a page steps on hands off (#3029): the room's idle clock runs on, and its warning stands.
+			if (isActiveRecord(record)) idleWarning = null;
+			// Its seat freed for that, it stays out until the stick is taken again.
+			if (kicked && record.stick) back = true;
+			if (awaiting || (kicked && !back)) return;
 			batch.push(record);
 			if (batch.length < RECORDS_A_MESSAGE) return;
 			input(batch);

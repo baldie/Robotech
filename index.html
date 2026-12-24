@@ -288,6 +288,9 @@
 			<!-- The settings menu (#128): Esc, Start or the Menu button opens it and
 		     pauses the run. src/ui/settings/menu.ts drives it. -->
 			<dialog id="settings" aria-labelledby="settings-title">
+				<!-- A shared world's idle warning (#3029, src/ui/mp/worldMenu.ts): above the
+			     part that scrolls, so it is read wherever the menu stands. -->
+				<p id="idle-line" role="status"></p>
 				<div class="settings-body">
 					<h2 id="settings-title">Paused</h2>
 					<!-- A stored crash (#1429): shown only while this device has errors

@@ -106,6 +106,23 @@ describe('the settings menu controller (#128)', () => {
 		expect(menu.open).toBe(true);
 	});
 
+	it('is still up for the rest of the frame whose press closed it (#3029)', () => {
+		// A browser fires a dialog's `close` later, not inside `close()`.
+		let closed = () => {};
+		dialog.close = () => {
+			dialog.open = false;
+			closed = () => dialog.dispatchEvent(new Event('close'));
+		};
+		menu.show('button');
+		expect(menu.up).toBe(true);
+		menu.pollPads([pad([1])]);
+		expect(menu.open).toBe(false);
+		// The same press is a replay's (main.ts): it must find the menu up.
+		expect(menu.up).toBe(true);
+		closed();
+		expect(menu.up).toBe(false);
+	});
+
 	it('hands a pad’s left and right to the slider, once a press and only while open (#2848)', () => {
 		menu.pollPads([pad([15])]);
 		menu.pollPads([pad()]);

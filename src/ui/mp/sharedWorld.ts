@@ -14,8 +14,9 @@ import { buildSpaceRules, type CityRulesData, type GuardianCode } from '../../co
 import type { RunRules } from '../../core/run';
 
 export { worldCitySearch } from '../../core/net/mp/hostedWorld';
+export { worldMenu } from './worldMenu';
 
-/** Says the page is here, and what it has, while it steps nothing: a hidden tab, the menu, a load. */
+/** Says the page is here, and what it has, while it steps nothing: a hidden tab, a load. */
 const KEEP_ALIVE_MS = 1000;
 /** From the join on: a city takes longer to build than the room waits for a page that says nothing. */
 export function stayHere(mp: MpClient): void {

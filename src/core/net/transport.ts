@@ -79,6 +79,12 @@ export interface NetClient {
 	readonly drift?: Drift;
 	/** What is left to draw of a correction, `alpha` of the way through the step (#2432). */
 	ease?(alpha: number): Ease | null;
+	/**
+	 * The page's menu is open, or shut again (#3029). Until it shuts, every step
+	 * is a let-go one whatever the devices say. Absent on a client whose world
+	 * the menu stops.
+	 */
+	away?(on: boolean): void;
 	close(): void;
 }
 

@@ -13,7 +13,7 @@ import { heardBy, type ToldEvent } from '../../players/events';
 import { playerIdOf } from '../../players/world';
 import { stepReads, type RunRules } from '../../run';
 import { createHearing } from '../hearing';
-import { sampleInput } from '../input';
+import { handsOff, sampleInput } from '../input';
 import type { InputRecord } from '../messages';
 import { createPredictor } from '../predict';
 import { createSnapReceiver, type SnapReceiver } from '../snapshots';
@@ -40,6 +40,7 @@ export interface SharedClient extends NetClient {
 	readonly ready: Promise<void>;
 	/** Times the page's player has come into the world: 0 before the first. */
 	readonly entries: number;
+	away(on: boolean): void;
 }
 
 /** What the room has said and the page's next step will take in. */
@@ -73,6 +74,8 @@ export function createSharedClient(mp: MpClient, options: SharedClientOptions): 
 	let entries = 0;
 	let tick = 0;
 	let sent: InputRecord | null = null;
+	/** The page's menu is open (#3029): it steps on, hands off. */
+	let isAway = false;
 	let isReady: () => void = () => {};
 	const ready = new Promise<void>((done) => (isReady = done));
 
@@ -157,7 +160,11 @@ export function createSharedClient(mp: MpClient, options: SharedClientOptions): 
 			const { me, predictor, hearing } = own;
 			predictor.settle();
 			// As the room will read it: through the wire and back.
-			const wire = toWire(sampleInput(input, tick, stepReads(predictor.run, by)));
+			// The devices are read with the menu open too: what was pressed in it is spent there.
+			const hands = sampleInput(input, tick, stepReads(predictor.run, by));
+			// Its seat freed for idling, nobody answers: it stands still rather than log steps for ever.
+			if (isAway && mp.kicked) return heardBy(me, { run: last!, events: [] });
+			const wire = toWire(isAway ? handsOff(tick) : hands);
 			sent = fromWire(wire);
 			const step = predictor.step(sent, by);
 			const fresh = hearing.stepped(tick, step.events as readonly ToldEvent[]);
@@ -170,6 +177,9 @@ export function createSharedClient(mp: MpClient, options: SharedClientOptions): 
 		},
 		clear() {
 			own.predictor.clear();
+		},
+		away(on) {
+			isAway = on;
 		},
 		get tick() {
 			return tick;
