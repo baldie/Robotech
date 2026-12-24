@@ -100,6 +100,7 @@ import { BOOST_THRUST, thrustTarget } from './exhaust/plume';
 import type { stepGuardian } from './guardian/guardian';
 import {
 	createMode,
+	foldStep,
 	grounded,
 	battloidForm,
 	holdForm,
@@ -122,9 +123,12 @@ import {
 } from './intro/launch';
 import { STEP_MS } from './loop';
 import {
+	carryInside,
 	coast,
 	engageAutopilot,
+	engageMachine,
 	inBreachCone,
+	machineComing,
 	stepAutopilot,
 	type Autopilot,
 	type AutopilotTuning
@@ -212,7 +216,7 @@ import type { WindowDoll } from './city/windowDolls';
 import type { Pickup, PickupKind } from './city/protoculture';
 import type { DollOpen, PickupSource } from './onfoot/protoculture';
 import { inReach } from './onfoot/pickupReach';
-import { nearBreach, type SpaceThrustTuning } from './guardian/space';
+import type { SpaceThrustTuning } from './guardian/space';
 import { floorAt, floorSpot, LEG_REACH, underFloor, type Floor } from './guardian/floor';
 import { clearLine, createAlert, noises, shotFrom, type Noise } from './guide/alert';
 import { notOwn, worldNoises } from './guide/worldNoise';
@@ -6915,18 +6919,22 @@ function stepBody(
 	const stand = input.battloid?.() ?? false;
 	if (mode && stand && !press && !hold && live && !out && !locked && guardian)
 		mode = battloidForm(mode);
-	// Into the breach in space (#905): a Guardian or Battloid in the autopilot's
-	// cone folds back to Fighter, and the autopilot takes the fighter in.
-	if (
-		mode &&
-		guardian?.space &&
-		live &&
-		mode.form !== 'fighter' &&
-		rules.autopilot &&
-		breachOpen(run.mission) &&
-		nearBreach(craft.position, run.mission.ship.breach, rules.autopilot)
-	)
-		mode = { ...mode, form: 'fighter' };
+	// Into the breach in space (#905, #2877): a Guardian or Battloid coming in
+	// through the autopilot's cone is taken there and then, whichever way it
+	// faces, and folds back to Fighter on the way in. One that crossed the portal
+	// wide of the cone is carried on inside the same way.
+	let autopilot = run.autopilot;
+	if (rules.autopilot && guardian?.space) {
+		if (!autopilot && !out && grounded(mode) && breachOpen(run.mission)) {
+			const { breach } = run.mission.ship;
+			const velocity = scale(sub(run.craft.position, run.craftBefore.position), 1000 / STEP_MS);
+			const coming = live ? machineComing(craft, velocity, breach, rules.autopilot) : null;
+			if (coming) autopilot = engageMachine(craft, coming, breach, rules.autopilot);
+			else if (!live) autopilot = carryInside(craft, velocity, breach, rules.autopilot);
+		}
+		// Its own: no press transforms it again on the way in.
+		if (autopilot && mode) mode = foldStep(run.mode ?? mode, STEP_MS, guardian.tuning);
+	}
 	// The spare on its wheels (#674): a press to Guardian
 	// stands it up off them, its soles on the street, and it is Guardian's.
 	let wheels = run.wheels ?? null;
@@ -6978,7 +6986,7 @@ function stepBody(
 	// The arm following through, and the push back (#2843): from the step after the release.
 	if (mode?.threw && live && !carried) ({ mode, craft } = threwStep(run, mode, craft, rules));
 	const wheeled = !!wheels && !!mode && !grounded(mode);
-	if (guardian && mode && live && (grounded(mode) || wheeled)) {
+	if (guardian && mode && live && !autopilot && (grounded(mode) || wheeled)) {
 		// Parked, it stands where it was left (#222); a spare rides its lift up (#451).
 		const lifted = (out ? onLift({ ...run, clock }, rules) : null) ?? onSpacyLift(run, rules);
 		const rolled =
@@ -7153,7 +7161,6 @@ function stepBody(
 			: handed2;
 	}
 	let climbing = false;
-	let autopilot = run.autopilot;
 	const pilot = rules.autopilot;
 	const breach = run.mission.ship.breach;
 	if (pilot && !autopilot && breachOpen(run.mission) && inBreachCone(craft, breach, pilot)) {
@@ -7161,7 +7168,7 @@ function stepBody(
 	}
 	if (pilot && autopilot) {
 		// Scripted, through the middle of the opening: no hull to collide with.
-		({ autopilot, craft } = stepAutopilot(autopilot, craft, STEP_MS, pilot));
+		({ autopilot, craft } = stepAutopilot(autopilot, craft, STEP_MS, pilot, grounded(mode)));
 	} else if (live) {
 		const collide = hullNow(run.mission, rules);
 		let moved = rules.fly(craft, intent, STEP_MS);

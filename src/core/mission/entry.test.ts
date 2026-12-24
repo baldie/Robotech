@@ -15,8 +15,8 @@ import { buildSpaceRules, spaceRulesData } from '../net/rules';
 import { startRun } from '../net/start';
 import { stepRun, type Run, type RunInput } from '../run';
 import { NEW_SDF1_LAYOUT } from './breach';
-import { DOORS_MS } from './doors';
-import { lookRotation } from './sequencer';
+import { DOORS_HOLD_MS, DOORS_MS } from './doors';
+import { createMission, lookRotation } from './sequencer';
 
 const { breach } = NEW_SDF1_LAYOUT;
 // The chase just over: the hole open, the intruder gone in.
@@ -27,21 +27,25 @@ const rules = buildSpaceRules(spaceRulesData('?intro=0&mission=entry'), {
 });
 
 /** `out` metres off the breach, the nose `turned` degrees off straight in. */
-function placed(form: Form, out: number, turned: number, across = 0): Run {
+function placed(form: Form, out: number, turned: number, across = 0, walking = 0): Run {
 	const start = startRun(rules, { from: 'title', speed: 0, stages: [] });
 	const a = (turned * Math.PI) / 180;
 	const craft = {
 		position: add(add(breach.center, scale(breach.normal, out)), { x: across, y: 0, z: 0 }),
 		orientation: lookRotation({ x: Math.sin(a), y: 0, z: -Math.cos(a) }),
-		speed: form === 'fighter' ? 120 : 0
+		speed: form === 'fighter' ? 120 : walking
 	};
+	// Already moving at that speed, so taking it is no change of pace.
+	const nose = rotateVector(craft.orientation, { x: 0, y: 0, z: 1 });
+	const back = scale(nose, (-craft.speed * STEP_MS) / 1000);
+	const craftBefore = { ...craft, position: add(craft.position, back) };
 	const mode = {
 		...createMode(),
 		form,
 		progress: form === 'fighter' ? 0 : 1,
 		stand: form === 'battloid' ? 1 : 0
 	};
-	return { ...start, craft, craftBefore: craft, mode };
+	return { ...start, craft, craftBefore, mode };
 }
 
 /** The stick held (`drive` forward, `strafe` sideways) until the run is over, or `seconds` pass. */
@@ -73,11 +77,15 @@ function approach(start: Run, drive: number, strafe: number, seconds = 20) {
 			jump = Math.max(jump, length(sub(moved(step.run), moved(run))) / (STEP_MS / 1000));
 		}
 		run = step.run;
-		if (run.mission.phase === 'ended' && run.mission.phaseMs > DOORS_MS) break;
+		if (run.mission.phase === 'ended' && run.mission.phaseMs > DOORS_MS + DOORS_HOLD_MS) break;
 	}
 	const depth = -dot(sub(run.craft.position, breach.center), breach.normal);
 	return { run, taken, ended, depth, turn, jump };
 }
+
+/** The most the nose may turn in one step, radians, and the velocity change in one step, m/s. */
+const MAX_TURN = 0.13;
+const MAX_JUMP = 40;
 
 const FORMS = ['fighter', 'guardian', 'battloid'] as const;
 const MACHINES = ['guardian', 'battloid'] as const;
@@ -88,6 +96,9 @@ describe('the entry cutscene in every form (#2877)', () => {
 		expect(got.ended).toBe(1);
 		// On into the ship behind the doors, a Fighter again.
 		expect(got.depth).toBeGreaterThan(20);
+		// No snap of the nose, no lurch of the craft, as it is taken or on the way.
+		expect(got.turn).toBeLessThan(MAX_TURN);
+		expect(got.jump).toBeLessThan(MAX_JUMP);
 		expect(got.run.mode).toMatchObject({ form: 'fighter', progress: 0, stand: 0 });
 	}
 
@@ -109,6 +120,45 @@ describe('the entry cutscene in every form (#2877)', () => {
 
 		it(`takes a ${form} backing in`, () => {
 			goesIn(approach(placed(form, 100, 180), -1, 0));
+		});
+	}
+
+	for (const form of MACHINES) {
+		it(`leaves a ${form} drawing away its controls and its form, nose in or out`, () => {
+			for (const [turned, drive] of [
+				[0, -1],
+				[180, 1]
+			] as const) {
+				const got = approach(placed(form, 200, turned, 0, 5 * drive), drive, 0, 5);
+				expect(got.taken).toBe(0);
+				expect(got.run.mode?.form).toBe(form);
+			}
+		});
+
+		it(`takes a ${form} holding still only if it faces the opening`, () => {
+			expect(approach(placed(form, 200, 0), 0, 0, 1).taken).toBe(1);
+			const away = approach(placed(form, 200, 180), 0, 0, 5);
+			expect(away.taken).toBe(0);
+			expect(away.run.mode?.form).toBe(form);
+		});
+
+		it(`carries a ${form} that crosses wide of the cone on inside`, () => {
+			for (const got of [
+				approach(placed(form, 20, 0, 40), 1, 0),
+				approach(placed(form, 20, 90, 40), 0, 1)
+			]) {
+				expect(got).toMatchObject({ taken: 1, ended: 1 });
+				// A Battloid's legs may still be folding here, behind the shut doors.
+				expect(got.run.mode?.form).toBe('fighter');
+				expect(got.depth).toBeGreaterThan(20);
+				expect(got.turn).toBeLessThan(MAX_TURN);
+			}
+		});
+
+		it(`leaves a ${form} alone while the breach is shut`, () => {
+			const got = approach({ ...placed(form, 200, 0), mission: createMission() }, 0, 0, 1);
+			expect(got.taken).toBe(0);
+			expect(got.run.mode?.form).toBe(form);
 		});
 	}
 });
