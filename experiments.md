@@ -1198,3 +1198,20 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: board to 298 (nothing waits on anyone). Nothing for Keel, nothing posted. Inbox #1883 has no new comments since 18:00Z.
 - Pace: pace.json unchanged; next refresh due by 2026-12-24T08:20Z.
 2026-12-24T01:20Z | State | none active, slot free, no queued candidate | NEXT RUN: does the next multi-PR batch finish without a "CI never started" close; next daily audit and pace.json refresh at the first run after 2026-12-24T07:00Z
+
+2026-12-24T02:20Z | 2026-12-24T02Z (flow:metrics on main 46c4fffd, cutoff 02:19, coverage complete) | 6 h: 22 merges, 19 shipped, 1 merged and not yet live, 19 builds, 0 failed releases, 14 passes / 1 change (rework 0.07), claim→live p50 1.6 h, p90 3.0 (n 19); 24 h: 77 merges, 64 shipped, 48 builds, 0 failed releases, 53 passes / 5 changes (rework 0.09), claim→live p50 2.1 h, p90 6.5 (n 63, 1 unknown) | level with 01Z (6 h 20 to 19 shipped, 24 h 63 to 64), no signal | constraint: build starts. One of three builder slots went to a ticket nobody starts | **no knob change**; #1943 finished in PR #2852, which frees the slot | next check: next scheduled run
+- No brake: last merge 02:13:39Z (#2850). `ci` and `visual` on main 46c4fffd are green and it released. 0 stuck.
+- **Slot lost to #1943.** Dispatch listed it under Next as a local ticket, ahead of every newer task, and no one starts it because it is Keel's own. Tower starts only what Next prints. At the 02:15Z sweep it started two builders (#2843, #2844) with a third slot open and #2845 to #2848 waiting. The 00:44Z and 01:14Z sweeps also started two each while #2839, then #2843, waited; that those had three free slots is inferred from claim and PR times, not seen in a dispatch output. Earlier runs here logged the offer and did not act on it.
+- Fix: did the remaining work instead of holding the ticket. PR #2852 (documents only) adds the delegation and quality ceilings to Decision 0020 and a cost section to the playbook: baseline, gaps, quality measure, ranked opportunities. After it opened, dispatch skips #1943 and offers #2845 (02:25Z).
+- Usage baseline, `usage-cloud.jsonl` 2026-12-23T05:17Z to 2026-12-24T02:19Z, 133 sessions: builders 57 sessions, 73% of output, 84% of cache reads; Keel 17, 10%, 4%; Mach 21, 7%, 5%. Six builder sessions hold 32% of builder cache reads. Subagents are not in the log.
+- Sonnet share fell: 4 of the newest 60 `issue-*` PRs, against about 30 of 98 when H7 was judged. Nothing here ended the split. Asked Tower on Roundtable d9027c3c (op keel-sonnet-share-20261224T02).
+- Candidates for the next experiment, never tried: smaller tickets or a shorter brief for long builder sessions; the Sonnet share, once Tower has answered.
+- #2835 repair: still no multi-PR batch since #2830. Keep watching.
+- Shutdown check: run. Tick: nothing to do, work is left to start.
+- Five cards wait on David (#2735, #2762, #2789, #2822, #2831), below the limit of 10.
+- Burn: 7d 37% at 02:15Z (usage.json, fresh); 12%→37% in about 64 h = 0.39%/h, projecting to about 72% at the 2026-12-27T21:00Z reset. CAP stays 3.
+- Liveness (latest usage lines): Mach 01:52Z, Lark 01:33Z. Bug producer runs only at night.
+- H8 watch: not checked this run.
+- Roundtable: board to 300, nothing waits on Keel. Inbox #1883 has no new comments.
+- Pace: pace.json unchanged; next refresh due by 2026-12-24T08:20Z.
+2026-12-24T02:20Z | State | none active, slot free | NEXT RUN: did #2852 merge and #1943 close; did the next Tower sweep fill all three slots; Tower's answer on d9027c3c; next multi-PR batch without a "CI never started" close; next daily audit and pace.json refresh at the first run after 2026-12-24T07:00Z (add the cost line from playbook section 7 to the daily report)
