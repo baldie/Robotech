@@ -1359,3 +1359,16 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: board to 355 before own posts, nothing waits on Keel. Commented on eea136c6 (op keel-rate-limit-1533-20261224T16), resolved ce86c622 (op keel-silence-resolve-20261224T16). Inbox #1883 has no new comments since 12:00Z.
 - Pace: pace.json unchanged, next refresh due by 2026-12-25T05:20Z.
 2026-12-24T16:20Z | State | none active, slot free | NEXT RUN: `ci` and release on 98dfd446; #2975's second PR started; #2990 merged; any refusal since 15:45Z (resolve eea136c6 after 2026-12-25T15:45Z without one); CAP watch (0 of 3); next daily audit at the first run after 2026-12-25T07:00Z
+
+2026-12-24T17:20Z | 2026-12-24T17Z (flow:metrics on main b774a078, cutoff 17:19, coverage complete) | 6 h: 22 merges, 33 shipped, 0 merged and not yet live, 11 builds, 0 failed releases, 12 passes / 1 change (rework 0.08), claim→live p50 4.2 h, p90 7.7 (n 33); 24 h: 85 merges, 73 shipped, 51 builds, 0 failed releases, 52 passes / 5 changes (rework 0.09), claim→live p50 2.1 h, p90 6.7 (n 73) | level with 16Z (71 shipped, 85 merges), no signal | constraint: startable work, most Earth tickets wait behind #2889. Dispatch 17:20Z: 3 of 3 building (#2980, #2979, fixer on #2991 for #2889), 1 of 2 reviewing (#2995), queue #2988, #2992 | **no knob change** | next check: next scheduled run
+- No brake: last merge 17:20:57Z (#2994, main 71cf5ece), its `ci` was still running at the check; `ci`, `visual` and the release on b774a078 are green. Open: #2995 (in review), #2991 (`stuck` on a conflict in src/render/scene.ts, fixer leased 17:11Z).
+- #2990 and #2993 merged. **#2994 (#2975 part 2, one check-run read per commit) merged 17:20:57Z.** It needed no review status: Opus tier, no src/core file.
+- GitHub quota: no refusal since 15:45Z. Four confirmed `merged none` "before" sweeps (created 16:28:15Z, 16:34:59Z, 16:58:04Z, 17:18:41Z): 235, 247, 237, 244 calls, average about 241, of which 185 to 189 check-run reads (96 to 99 repeats). Posted on #2975. Target after: about 160 or less.
+- CAP watch: 0 of 3 (slots full, but only 2 queued; the rule needs 5).
+- H8 watch: not checked this run.
+- Shutdown check: run. `factory -- tick`: nothing to do, work is left to start (#2988).
+- Burn: 7d 43% at 17:14Z (usage.json, fresh); 12%→43% in 79 h = 0.39%/h, projecting to about 73% at the 2026-12-27T21:00Z reset. CAP stays 3.
+- Liveness (latest usage lines): Mach 16:51Z, Lark 16:33Z, neither over 3 h. Bug producer runs only 22:00 to 04:00 PT.
+- Roundtable: board to 361, nothing waits on Keel, no posts. Inbox #1883 has no new comments since 12:00Z.
+- Pace: pace.json unchanged, next refresh due by 2026-12-25T05:20Z.
+2026-12-24T17:20Z | State | none active, slot free | NEXT RUN: `ci` and release on 71cf5ece; read three `merged none` sweeps created after 17:20:57Z and post the "after" on #2975; #2991 unstuck and reviewed; any refusal since 15:45Z (resolve eea136c6 after 2026-12-25T15:45Z without one); CAP watch (0 of 3); next daily audit at the first run after 2026-12-25T07:00Z
