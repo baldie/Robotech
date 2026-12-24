@@ -6,9 +6,9 @@ import { defaultGrappleTuning } from './grapple';
 import {
 	burdened,
 	defaultCarryTuning,
-	heldCar,
 	hurl,
 	liftCar,
+	setDownAt,
 	soaks,
 	stepHurled,
 	strikeDamage,
@@ -36,12 +36,11 @@ describe('the lift (#2356)', () => {
 		expect(liftCar(at, soles, Math.PI, cars, t)).toBe(3);
 	});
 
-	it('holds it in front of the cockpit, crosswise, short of a wall', () => {
-		const held = heldCar(at, 0, t);
-		expect(held).toMatchObject({ x: 0, y: at.y + t.lift, z: t.hold });
-		expect(held.heading).toBeCloseTo(Math.PI / 2);
-		const walled = heldCar(at, 0, t, () => 3);
-		expect(walled.z).toBeCloseTo(2);
+	it('sets it down in front, crosswise, short of a wall', () => {
+		const down = setDownAt(at, 0, 0.2, t);
+		expect(down).toMatchObject({ x: 0, y: 0.2, z: t.hold });
+		expect(down.heading).toBeCloseTo(Math.PI / 2);
+		expect(setDownAt(at, 0, 0.2, t, () => 3).z).toBeCloseTo(2);
 	});
 });
 
@@ -97,6 +96,14 @@ describe('the hurl (#2356)', () => {
 		expect(h.flight.wall).toBe(true);
 		expect(h.flight.to.z).toBeCloseTo(20 - g.wallStop);
 		expect(h.flight.face?.z).toBeCloseTo(20);
+	});
+
+	it('looks for that wall at chest height, however high it left the hand (#2843)', () => {
+		const seen: number[] = [];
+		const wall = (from: { y: number }) => (seen.push(from.y), 20);
+		const h = hurl(4, { x: 0, y: 15, z: 0 }, 0, g, t, wall, 0, 12);
+		expect(seen).toEqual([12]);
+		expect(h.flight.from.y).toBe(15);
 	});
 
 	it('strikes the first foe in its way: a grunt dies, the rest take a heavy share', () => {

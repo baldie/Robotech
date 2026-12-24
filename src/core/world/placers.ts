@@ -987,6 +987,8 @@ export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
 	// The beacon set down a step ahead on its roof (#1255), the hand's drop kept to the roof.
 	'beacon/beacon.ts#plantSpot': 'beacon/beacon.test.ts',
 	'hand/hand.ts#dropSpot': 'hand/hand.test.ts',
+	// The car in a Battloid's hand (#2843): over its head on the palm, not standing on anything.
+	'guardian/carThrow.ts#carriedCar': 'guardian/carThrow.test.ts',
 	'onfoot/tram.ts#tramSpot': 'onfoot/tram.test.ts',
 	'waves/raid.ts#pickLanding': 'waves/landing.checks.ts',
 	'waves/raid.ts#raidEntrySpot': 'waves/raid.test.ts'
