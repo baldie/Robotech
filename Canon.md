@@ -649,6 +649,195 @@ What the city shell (#216, `src/core/city/`, `?biome=city`) rests on.
 - **The March 2011 assault badly damages it** (see Timeline above). The
   game's city is shown intact and evacuated in a rush, before the damage.
 
+## The New Generation (Earth)
+
+For the Earth biome (#2734, #2746), researched for #2888 on 2026-12-24.
+
+> **Nothing from the web in this section is verified yet.** The cloud session
+> that wrote it could not open any web page (its network settings block them).
+> It only saw a search tool's excerpts and summaries. Each link is the page an
+> excerpt was credited to: **the page to open and check, not one that was
+> read.** So every web fact here is `not verified`, robotech.com's included.
+> Whoever opens a page can upgrade its line. **(official)** is robotech.com;
+> **(fan)** is a fan site, and tabletop role-playing figures count as fan.
+
+**Names.** In anything a player reads: **Invid**, **Cyclone**,
+**Protoculture**, **The New Generation**. Never Mospeada's names for them
+(Inbit, Ride Armor, HBT, Mospeada).
+
+### The Invid Scout (Iigaa)
+
+- **Size: 2.5 m high, 3.75 m wide, 3.25 m deep, 4.5 t.** As #2888 records them
+  from <https://robotech.com/roboverse/mecha/invid-scout> (official). A search
+  excerpt of the size chart also gives 2.5 m:
+  <https://robotech.com/roboverse/mecha-size-comparison/fighters> (official).
+  `not verified`
+- **Speed on the ground: 64 km/h, walking.** As #2888 records it, same Scout
+  page (official). `not verified`
+- **Flight: unclear for the plain Scout.** A fan wiki credits it with vertical
+  take-off and hover: <https://robotechreferenceguide.fandom.com/wiki/Scout>
+  (fan). No flying speed was found for it. `not verified`
+- **Do not mix it up with the Fighter Scout** (also "Attack Scout"), a separate
+  entry that shares the name Iigaa: 2.7 m with its cannons, 5 t, **two
+  top-mounted light plasma cannons**, 992 km/h flying.
+  <https://robotech.com/roboverse/mecha/invid-fighter-scout> (official).
+  `not verified`
+- **Weapons: claws, no guns.** As #2888 records it (official Scout page). A
+  profile for the game *Robotech: Invasion* gives its scout twin plasma
+  cannons, which fits the Fighter Scout better:
+  <https://www.gamespot.com/articles/robotech-invasion-invid-profiles/1100-6109289/>
+  (games press). `not verified`
+- **Shape: crab-like,** low and wider than it is tall, with pincer forearms.
+  <http://gurb3d6.blogspot.com/2016/12/canon-fodder-invid-battle-mecha.html>,
+  <http://www.geocities.ws/lasher99_2000/robotech/section6.htm> (fan).
+  `not verified`
+- **Colour: cherry red** (#2888;
+  <https://worldofjaymz.fandom.com/wiki/Scout/Armoured_Scout>, fan). Another
+  page says rust: <http://dictionary.sensagent.com/Invid%20(Robotech)/en-en/>
+  (copy of an old encyclopedia article). `not verified`
+- **Eye: a single scanner eye,** said of Invid mecha in general on that same
+  sensagent page. Its colour, and whether it glows: nothing found.
+  `not verified`
+- **Senses: protoculture sensors as well as optical and electromagnetic ones,**
+  "like other Invid mecha", from the Fighter Scout page (official).
+  `not verified`
+- **How it attacks: in groups, or "swarms",** from the Fighter Scout page
+  (official); the GameSpot profile above says the same of scouts. **How it
+  moves in the episodes** (gait, hops, how it strikes): nothing found.
+  `not verified`
+
+### The Shock Trooper (Gurab): not the Scout
+
+The bigger, armed one, for a later wave: about 4.8 m tall with its gun pods,
+11.5 t, two triple claws and **two plasma cannon pods**, 96 km/h on foot and
+480 km/h flying. <https://robotech.com/roboverse/mecha/invid-shocktrooper>
+(official; the official size chart above says 5.4 m). `not verified`
+
+### How the Invid sense protoculture
+
+- **A running engine: yes. A weapon: yes.** In "Survival" (episode 64) Rand
+  works out that the team gives itself away every time it switches on its
+  Cyclones or laser blasters, and thinks the Invid detect the energy the mecha
+  give off when activated. <https://robotech.com/roboverse/episode/survival>
+  (official). `not verified`
+- **Things that burn no protoculture: no.** In "The Fortress" (episode 72) Rand
+  and Annie approach an Invid-held fortress on skis, because skis give off no
+  protoculture to detect. The fortress's sensor is a giant brain-like organism.
+  <https://robotech.com/roboverse/episode/the-fortress> (official),
+  <https://robotech.fandom.com/wiki/The_Fortress> (fan). `not verified`
+- **A mecha that is switched off: no,** by two fan readings: the Invid see
+  protoculture only while the machine or weapon using it is on (a role-playing
+  source, probably <https://www.scribd.com/document/661632167/Robotech-Rpg>,
+  fan; the search did not say which page), and their
+  sensors track active protoculture turbines
+  (<https://www.robotech-reference-guide.org/Mecha/Gurab.html>, fan).
+  `not verified`
+- **A sealed canister: nothing found either way.** "Sealed is quiet" is this
+  game's reading, not a sourced fact. `not verified`
+- **Protoculture works as bait.** In "Birthday Blues" (episode 80) the team
+  sets a protoculture-baited trap, and Corg's patrol of shock troopers walks
+  into Lunk's explosives. The excerpts do not say what the bait was or whether
+  it was running. <https://robotech.com/roboverse/episode/birthday-blues>
+  (official). `not verified`
+- **Range.** Only a fan estimate, for a Gurab sensing a fighter the size of an
+  Alpha: good to 1 km, fair to 2 km, poor to 5.6 km (the Gurab page above,
+  fan). Nothing for a Scout or a Cyclone. `not verified`
+
+### The Cyclone (VR-052)
+
+- **As a motorcycle:** 2.4 m long, 1.2 m high, 0.5 m wide, **200 km/h**.
+  **As armour:** 2.5 m tall, 1.0 m wide, 1.7 m deep; walks about 25% faster
+  than its pilot can run, and flies at up to 60 km/h.
+  <https://robotech.com/roboverse/mecha/veritech-cyclone-vr-052> (official).
+  The excerpt's feet do not match its metres (2.4 m beside 7.1 ft), so check
+  the page before modelling to it. `not verified`
+- **Two versions, two weapons.** The **VR-052F** carries **GR-97** missile
+  launchers on both forearms; the **VR-052T** carries an **EP-40** beam pistol
+  in place of the right forearm plate. The page above names the EP-40 and the
+  forearm missiles (official); the GR-97 name and the EP-40's place are from
+  <https://robotech.fandom.com/wiki/VR-052_Battler_Veritech_Cyclone> and
+  <http://www.robotech-reference-guide.org/Veritech/Cyclone.html> (fan).
+  `not verified`
+- **Missiles: two a forearm, four in all,**
+  <http://zarco-macross.wikidot.com/wiki:veritech-armored-cyclone> (fan). A
+  role-playing rulebook gives six a launcher. `not verified`
+- **Chest missiles (GR-103): sources disagree.**
+  Fan role-playing pages fit them, twelve on one (probably
+  <https://www.kent.net/robotech/mecha/ref/battler.shtml>; the search did not
+  say which page). The Zarco page above (fan) says the VR-052 carries nothing
+  internally. `not verified`
+
+**Which form fires what.** No official page seen says. This is the best the fan
+pages give, every row `not verified`:
+
+| Weapon | As armour | As a motorcycle |
+|---|---|---|
+| GR-97 forearm missiles (F) | Yes, from the forearms | **Nothing found says they fire.** The forearm plates that hold them become the front wheel's covers |
+| EP-40 beam pistol (T) | Yes, from the right forearm | **Yes, but only through a narrow arc** (the Reference Guide's Cyclone page above, fan) |
+| GR-103 chest missiles, if fitted | Yes | Nothing found |
+
+So armour is the form that fights, and the only claim found for shooting from
+the saddle is the EP-40's narrow arc. What the episodes show was not checked.
+
+### The protoculture canister
+
+- **It is a standard item:** "standardized fuel canisters".
+  <https://robotech.com/roboverse/term/protoculture> (official); the excerpt
+  gave no size and no look. `not verified`
+- **Size: about 4 inches (10 cm) across and 6 inches (15 cm) high,** one fan's
+  estimate:
+  <https://sites.google.com/site/thetemplegrounds/Home/robotech-annex/the-nature-of-protoculture>
+  (fan; probably the reference #2746 could not find again). A role-playing
+  sourcebook compares it to a can of motor oil:
+  <https://anyflip.com/hpmfq/bdxb/basic/51-100> (fan). `not verified`
+- **How many a Cyclone takes: one.** The Reference Guide's Cyclone page (fan)
+  says one cell, about 100 hours, except the VR-055, which takes two. How long
+  a cell lasts varies widely between fan sources. `not verified`
+- **What it looks like** (colour, bands, caps, glow) and **the four-pack:**
+  nothing found. `not verified`
+
+### CVR-3 armour
+
+- **Standard issue** to Cyclone riders and Veritech pilots of the Robotech
+  Expeditionary Force.
+  <https://robotechreferenceguide.fandom.com/wiki/CVR-3_Personal_Combat_Armour>,
+  <https://www.kent.net/robotech/equipment/ref/cvr-3.shtml> (fan).
+  `not verified`
+- **The pieces:** a light helmet, a breastplate with shoulder guards, forearm
+  guards, a groin harness, light thigh armour, and heavy boots that become the
+  legs of the Cyclone's armour. Same pages (fan). `not verified`
+- **Helmet shut:** a removable face plate and a **tinted, light-sensitive
+  visor**. A variant, the CVR-3C "Scoop", has cameras in place of a visor. Same
+  pages (fan). Whether the shut visor hides the face completely: nothing found.
+  `not verified`
+
+### Lunk's truck
+
+- **His usual vehicle is a jeep,** four wheels, the **ATT-30**, kept when he
+  deserted. <https://robotech.fandom.com/wiki/ATT-30_All-Terrain_Utility_Jeep>
+  (fan). `not verified`
+- **The jeep changes during the show.** It hauls the team's supplies and repair
+  parts, later gets a heavy gun on its hood, and later still a missile launcher
+  in the back. <http://www.gearsonline.net/series/mospeada/mecha/human-mecha/jeep/>
+  (fan, on the Japanese original). `not verified`
+- **There is also a truck, and it is the best match for David's memory.** In
+  Lunk's flashback in "Paper Hero" (episode 67) the vehicle has **six wheels**,
+  a larger engine compartment and what looks like a larger missile rack.
+  <http://www.robotech-reference-guide.org/Vehicle/vehicle_notes.html> (fan).
+  That this is the one David means is a guess; he has not confirmed it.
+  `not verified`
+- **Its shape in words** goes no further than that. Cab, bed, tailgate and
+  colour: nothing found. Get a still before anyone models one. `not verified`
+
+### Invented for this game
+
+Not from the show, so never presented as canon:
+
+- **A thrown canister as a decoy.** The baited trap above is the show's;
+  cracking a cell open and throwing it is ours.
+- **The blue poles** that mark a shop, carried over from the city's depots.
+- **Lunk's truck as a shop,** and three of them in one town.
+
 ## Established for this game
 
 Invented material that is now fixed — once something ships in the game, later
