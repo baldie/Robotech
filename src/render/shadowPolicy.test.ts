@@ -94,6 +94,7 @@ describe('shadow policy (#1650)', () => {
 			'ground',
 			'sky',
 			'interior-only',
+			'unseen',
 			'perf'
 		]);
 		expect(() => noShadow([box('cheap')], 'perf')).toThrow(/cost/);
