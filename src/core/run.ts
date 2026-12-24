@@ -85,6 +85,7 @@ import {
 } from './collision/shield';
 import { stepGravity, type GravityTuning } from './flight/gravity';
 import { FLYBY, FLYBY_IDLE, stepFlyby, type Flyby, type FlybyState } from './flight/flyby';
+import { nearBoxes } from './collision/near';
 import { driftOn, ramDamage, type RamTuning } from './collision/ram';
 import type { Box, Shape } from './collision/proxy';
 import { floorBelow, type FloorIndex } from './collision/floor';
@@ -467,6 +468,8 @@ import {
 	levelAt,
 	parkedWheels,
 	blockedOver,
+	NOSE,
+	noseBlocked,
 	runwayHeading,
 	heldOnWheels,
 	hullUnderWheels,
@@ -5315,7 +5318,7 @@ function onWheels(
 } {
 	const street = craft.position.y - wheelHeight(craft.orientation);
 	const clear = wheels.taxi ? { ...TAKEOFF, clearHeight: LANDING.clearHeight } : TAKEOFF;
-	const blocked = out ? null : blockedOver(ground, street, clear);
+	const blocked = out ? null : noseBlocked(craft, blockedOver(ground, street, clear));
 	// Landed on its gear (#1513): the taxi, or past its throttle the take-off roll.
 	const roll = !blocked
 		? null
@@ -7057,7 +7060,7 @@ function stepBody(
 						parked ? PARKED : intent,
 						out,
 						guardian,
-						wheelsGround(run.mission, rules, guardian)
+						wheelsGround(run.mission, rules, guardian, craft)
 					)
 				: null;
 		if (rolled) wheels = rolled.wheels;
@@ -7301,16 +7304,25 @@ function stepBody(
  * collides with in this phase. In the city that is the city's solids, as
  * Guardian's ground; in space it is the SDF-1's hull, the Prometheus's and the
  * Daedalus's decks among it, where Guardian has no ground at all. Without the
- * gear's rules (`?gear=off`), Guardian's ground, as before.
+ * gear's rules (`?gear=off`), Guardian's ground, as before. Of a hull of
+ * plates (cut boxes, that never move), only those a step could meet (#2931),
+ * read off a grid as the flight's collision reads them (collision/graze).
  */
-function wheelsGround(
+export function wheelsGround(
 	mission: MissionState,
 	rules: RunRules,
-	guardian: NonNullable<RunRules['guardian']>
+	guardian: NonNullable<RunRules['guardian']>,
+	craft: FlightState
 ): readonly Box[] {
 	const gear = rules.gear;
 	if (!gear) return guardian.ground;
-	return breachOpen(mission) ? gear.ground.open : gear.ground.sealed;
+	const all = breachOpen(mission) ? gear.ground.open : gear.ground.sealed;
+	if (!all.some((b) => b.cuts)) return all;
+	const p = craft.position;
+	// The nose and a step's roll ahead, down past the wheels and up to a wall's top.
+	const reach = NOSE + 2 + (craft.speed * STEP_MS) / 1000;
+	const top = { ...p, y: p.y + TAKEOFF.clearHeight };
+	return nearBoxes(all)(p, top, reach, 0);
 }
 
 /**

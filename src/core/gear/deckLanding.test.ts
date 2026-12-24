@@ -7,6 +7,7 @@
  * city's street, a roof and the highway's deck.
  */
 import { describe, expect, it } from 'vitest';
+import { seeded } from '../breach/random';
 import { citySim } from '../city/simCity';
 import { floorBelow } from '../collision/floor';
 import type { Box } from '../collision/proxy';
@@ -18,9 +19,18 @@ import { multiply, rotateVector, type Quat } from '../math';
 import type { GuardianCode } from '../net';
 import { buildCityRules } from '../net/cityRules';
 import { buildSpaceRules, cityRulesData, spaceRulesData } from '../net/rules';
-import { createRun, stepRun, type Run, type RunInput, type RunRules, type RunStep } from '../run';
+import {
+	createRun,
+	stepRun,
+	wheelsGround,
+	type Run,
+	type RunInput,
+	type RunRules,
+	type RunStep
+} from '../run';
 import { shipLength } from '../sdf1';
-import { levelAt, TAKEOFF } from '../spare/takeoff';
+import { blockedOver, levelAt, noseBlocked, TAKEOFF } from '../spare/takeoff';
+import { LANDING } from './landing';
 
 const code: GuardianCode = { core: { stepGuardian }, view: { gunAim } };
 
@@ -178,6 +188,45 @@ describe("on the Daedalus's sloped bow (#2931)", () => {
 			expect(Math.hypot(p.x - at.x, p.z - at.z)).toBeGreaterThan(10);
 			expect(next.death.hits).toBe(0);
 		});
+});
+
+describe('the wheels read only the hull near them (#2931)', () => {
+	const rules = buildSpaceRules(spaceRulesData('?intro=0'), code);
+	const all = groundOf(rules);
+
+	it('a few of its thousands of plates, and roll as over all of them', () => {
+		const rnd = seeded(2931);
+		const run = createRun(rules, 'title');
+		let walls = 0;
+		for (let i = 0; i < 200; i++) {
+			// On top of some plate, at a take-off's pace on any heading.
+			const { center: c, half: h } = all[Math.floor(rnd() * all.length)]!;
+			const street = floorBelow(all, c.x, c.y + h.y + 1, c.z);
+			const psi = rnd() * 2 * Math.PI;
+			const craft = {
+				position: { x: c.x, y: street + TAKEOFF.rideHeight, z: c.z },
+				orientation: levelAt(psi),
+				speed: rnd() * TAKEOFF.rotate
+			};
+			const near = wheelsGround(run.mission, rules, rules.guardian!, craft);
+			expect(near.length).toBeLessThan(all.length / 10);
+			const roll = (craft.speed * STEP_MS) / 1000;
+			const x = c.x + Math.sin(psi) * roll,
+				z = c.z + Math.cos(psi) * roll;
+			const nose = { x: x + Math.sin(psi) * 7, z: z + Math.cos(psi) * 7 };
+			const wall = (boxes: readonly Box[]) =>
+				noseBlocked(craft, blockedOver(boxes, street))(nose.x, nose.z);
+			expect(wall(near)).toBe(wall(all));
+			if (wall(all)) walls++;
+			// Within a step down, where the taxi rides the ground (gear/landing `onGround`).
+			const floor = (boxes: readonly Box[]) => {
+				const y = floorBelow(boxes, x, street + TAKEOFF.kerb, z);
+				return y >= street - LANDING.stepDown ? y : null;
+			};
+			expect(floor(near)).toBe(floor(all));
+		}
+		expect(walls).toBeGreaterThan(20);
+	});
 });
 
 describe('touchdown on the city ground the gear measures (#1513, #2266)', () => {
