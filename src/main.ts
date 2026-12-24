@@ -6026,11 +6026,12 @@ engine.runRenderLoop(() => {
 			pose.orientation,
 			wake ? lean + (prefersReducedMotion() ? 0 : wakeShiver(wake, run.clock)) : lean
 		);
+		const formNow = run.foot ? 'foot' : (run.mode?.form ?? 'fighter');
 		// The wings back on boost (#2978); a machine with no transform's hinges keeps them spread.
 		if (wingSweep !== null) {
 			const back = wingsBack({
 				inCity: inCity && ended === null && !!run.mode && !!guardianCode,
-				form: run.foot ? 'foot' : (run.mode?.form ?? 'fighter'),
+				form: formNow,
 				onWheels: !!run.wheels,
 				boost: run.boost
 			});
@@ -6039,7 +6040,7 @@ engine.runRenderLoop(() => {
 		const sweep = sweepAngle(wingSweep ?? 0);
 		wingtipTrails.frame({
 			inCity: inCity && ended === null,
-			form: run.foot ? 'foot' : (run.mode?.form ?? 'fighter'),
+			form: formNow,
 			arriving: !!run.arrival && !arrivalOver(run.arrival),
 			speed: Math.abs(run.craft.speed),
 			roll: run.roll,
