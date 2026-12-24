@@ -152,6 +152,14 @@ export function cardHolds(card: BiomeCard | null): boolean {
 	return !!card && card.phase !== 'open';
 }
 
+/**
+ * Whether the page draws its own loading cover (#3015): the arrival is loading and no card
+ * is holding the run. A card that has ended (the start's, `open`) still sits on the run.
+ */
+export function loadingCovers(loading: boolean | undefined, card: BiomeCard | null): boolean {
+	return !!loading && !cardHolds(card);
+}
+
 /** How black the screen is, 1 to 0, in `FADE_STEPS` even steps. */
 export function cardCover(card: BiomeCard | null, tuning: CardTuning = defaultCardTuning): number {
 	if (!card || card.phase === 'open') return 0;

@@ -7,6 +7,7 @@ import {
 	FADE_STEPS,
 	pickBiomeCard,
 	startCard,
+	loadingCovers,
 	stepCard,
 	type BiomeCard,
 	type CardTuning
@@ -93,5 +94,16 @@ describe('the biome card (#1756)', () => {
 	it('no card holds nothing', () => {
 		expect(cardHolds(null)).toBe(false);
 		expect(cardCover(null)).toBe(0);
+	});
+});
+
+describe('loadingCovers (#3015)', () => {
+	it('covers while loading, unless a card is holding; an ended card does not hold', () => {
+		const open = { ...startCard('start'), phase: 'open' as const };
+		expect(loadingCovers(true, null)).toBe(true);
+		expect(loadingCovers(true, open)).toBe(true);
+		expect(loadingCovers(true, startCard('arrival'))).toBe(false);
+		expect(loadingCovers(false, open)).toBe(false);
+		expect(loadingCovers(undefined, null)).toBe(false);
 	});
 });
