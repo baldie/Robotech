@@ -29,8 +29,9 @@ import type { Snapshot } from '../snapshots';
  * 13 (#2434): a room may step one world: `enter`, `input.world` and `world`.
  * 14 (#2992): a car nobody drives may carry `mid`, the height a thrown one
  * rolls about, which a version 13 room or page refuses at the door.
+ * 15 (#3006): a Battloid's pose may carry its arms, which a version 14 one does.
  */
-export const MP_VERSION = 14;
+export const MP_VERSION = 15;
 
 /** A seat's id in its room: 1, 2, ... in join order, never reused while the room lives. */
 export type SeatId = number;
@@ -146,6 +147,36 @@ export interface Pose {
 	readonly stance?: PilotStance;
 	/** In a car only (#2489): which, and how it sits. The car is where the pose is. */
 	readonly car?: CarRide;
+	/** A Battloid stood up only (#3006): what its arms are doing. */
+	readonly arms?: PoseArms;
+}
+
+/**
+ * A Battloid's arms (#3006), what the pose alone cannot say: the other page
+ * poses them by the same clocks its own player's page does (core/guardian/arms).
+ */
+export interface PoseArms {
+	/** Stood idle: at ease, the gun up and the free hand by the hip (#2885). */
+	readonly idle: boolean;
+	/** Rounds fired so far: one more brings the gun out level. */
+	readonly fired: number;
+	/** The car in its left hand (#2843), by its name (`CarRide.key`). */
+	readonly carry?: {
+		readonly key: number;
+		/** Ms since it was lifted, no more than the lift takes. */
+		readonly ms: number;
+		/** Where it stood, while it is on its way up. */
+		readonly from?: {
+			readonly x: number;
+			readonly y: number;
+			readonly z: number;
+			readonly heading: number;
+		};
+		/** Ms into the pitch. */
+		readonly throwMs?: number;
+	};
+	/** Ms since it let a car go, till the arm is home. */
+	readonly threw?: number;
 }
 
 /** A pilot on foot's stance on the wire (#2348): crouched, or in the air. */

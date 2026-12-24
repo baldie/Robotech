@@ -7,6 +7,8 @@
  * again: continuous, and converging. Too far behind, it jumps to the present;
  * a car it follows for longer (#2675), for whoever sits in it.
  */
+import { STEP_MS } from '../../loop';
+import { blendArms } from './arms';
 import type { Pose } from './messages';
 
 export interface PoseTrack {
@@ -82,6 +84,7 @@ function blend(a: Pose, b: Pose, t: number, tick: number): Pose {
 	const qz = a.qz + (s * b.qz - a.qz) * t;
 	const qw = a.qw + (s * b.qw - a.qw) * t;
 	const n = Math.hypot(qx, qy, qz, qw) || 1;
+	const arms = blendArms(a.arms, b.arms, t, (b.tick - tick) * STEP_MS);
 	const { x, z } = a.car && b.tick - a.tick > HOLE ? steered(a, b, t) : straight(a, b, t);
 	return {
 		tick,
@@ -103,6 +106,8 @@ function blend(a: Pose, b: Pose, t: number, tick: number): Pose {
 		...(b.parked && { parked: b.parked }),
 		// A pilot's crouch or jump (#2348): the newer pose's, eased on the page that draws it.
 		...(b.stance && { stance: b.stance }),
+		// What a Battloid's arms are doing (#3006), at this moment.
+		...(arms && { arms }),
 		// The car they sit in (#2489): its lean eased, its state the newer pose's.
 		...(a.car &&
 			b.car && {

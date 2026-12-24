@@ -231,6 +231,18 @@ const listOf = (check: (x: unknown) => boolean, most: number) => (x: unknown) =>
 const carMid: Shape = { mid: num };
 const isCarsUp = listOf(shaped(carUp, carMid), CARS_UP);
 const isCarsDown = listOf(shaped({ ...carUp, by: tick }, carMid), CARS_A_SNAP);
+/** A Battloid's arms (#3006). */
+const ms = (x: unknown) => num(x) && (x as number) >= 0;
+const isArms = shaped(
+	{ idle: bool, fired: tick },
+	{
+		carry: shaped(
+			{ key: carName, ms },
+			{ from: shaped({ x: num, y: num, z: num, heading: num }), throwMs: ms }
+		),
+		threw: ms
+	}
+);
 export const isPose = shaped(
 	{
 		tick,
@@ -247,7 +259,7 @@ export const isPose = shaped(
 		qz: num,
 		qw: num
 	},
-	{ parked: isParked, stance: (x) => x === 'crouch' || x === 'air', car: isRide }
+	{ parked: isParked, stance: (x) => x === 'crouch' || x === 'air', car: isRide, arms: isArms }
 ) as (x: unknown) => x is Pose;
 const name = (x: unknown) => typeof x === 'string' && x.length <= NAME_WIRE_MAX;
 

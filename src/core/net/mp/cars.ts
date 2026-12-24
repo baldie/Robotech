@@ -74,6 +74,11 @@ function namesOf(stock: readonly ParkedCar[]): Names {
 	return names;
 }
 
+/** The name of car `id` in this city, or undefined when it parks no such car. */
+export function carName(stock: readonly ParkedCar[], id: number): number | undefined {
+	return namesOf(stock).keys[id];
+}
+
 /** The id in this city of the car named `key`, or undefined when it parks no such car. */
 export function carId(stock: readonly ParkedCar[], key: number): number | undefined {
 	return namesOf(stock).ids.get(key);

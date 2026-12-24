@@ -6,10 +6,13 @@
  * core has it (#1644).
  */
 import type { FlightState } from '../../flight/model';
+import { armsSeen } from '../../guardian/arms';
 import type { ModeState } from '../../guardian/mode';
+import type { GunState } from '../../gun/gun';
 import type { Drive, ParkedCar } from '../../drive';
 import type { Pilot } from '../../onfoot/pilot';
-import { rideOf } from './cars';
+import { packArms } from './arms';
+import { carName, rideOf } from './cars';
 import type { PilotStance, Pose } from './messages';
 
 /** The Fighter, no transform under way. */
@@ -23,6 +26,8 @@ export interface SeatSource {
 	readonly mode: ModeState | null;
 	/** The car the pilot sits in (#2489). */
 	readonly drive?: Drive | null;
+	/** The gun: its count brings a Battloid's arms out of standing at ease (#3006). */
+	readonly gun?: GunState | null;
 }
 
 /**
@@ -37,7 +42,7 @@ function stanceOf(foot: Pilot): { stance?: PilotStance } {
 export function seatPose(
 	seat: SeatSource,
 	tick: number,
-	/** The city's drivable cars (`rules.drive.cars`), to name the one driven. */
+	/** The city's drivable cars (`rules.drive.cars`), to name the one driven or held. */
 	cars: readonly ParkedCar[] = []
 ): Pose {
 	const foot = seat.foot;
@@ -66,6 +71,7 @@ export function seatPose(
 			...(car ? { car } : stanceOf(foot))
 		};
 	}
+	const arms = packArms(armsSeen(m, seat.gun?.fired ?? 0), (id) => carName(cars, id));
 	return {
 		tick,
 		body: 'craft',
@@ -76,6 +82,7 @@ export function seatPose(
 		qx: q.x,
 		qy: q.y,
 		qz: q.z,
-		qw: q.w
+		qw: q.w,
+		...(arms && { arms })
 	};
 }

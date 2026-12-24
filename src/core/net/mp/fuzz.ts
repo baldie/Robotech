@@ -20,6 +20,7 @@ import {
 	MP_VERSION,
 	type CarUp,
 	type Pose,
+	type PoseArms,
 	type RoomDown,
 	type RoomUp,
 	type RosterEntry,
@@ -77,7 +78,30 @@ function pose(random: Random): Pose {
 		...(body === 'pilot' &&
 			chance(random, 0.4) && {
 				car: { ...carState(random), seat: pick(random, ['driver', 'passenger'] as const) }
-			})
+			}),
+		...(body === 'craft' && chance(random, 0.4) && { arms: arms(random) })
+	};
+}
+
+/** A Battloid's arms (#3006): idle, a car on its way up or pitched, or one just thrown. */
+function arms(random: Random): PoseArms {
+	const said = { idle: chance(random, 0.5), fired: int(random, 500) };
+	const roll = random();
+	if (roll < 0.3) return said;
+	if (roll < 0.5) return { ...said, threw: between(random, 0, 600) };
+	const from = {
+		x: between(random, -3000, 3000),
+		y: between(random, 0, 20),
+		z: between(random, -3000, 3000),
+		heading: between(random, -Math.PI, Math.PI)
+	};
+	return {
+		...said,
+		carry: {
+			key: int(random, 1e12),
+			ms: between(random, 0, 500),
+			...(chance(random, 0.5) ? { from } : { throwMs: between(random, 0, 600) })
+		}
 	};
 }
 
@@ -232,8 +256,8 @@ function places(root: { value: unknown }): Node[] {
 /** Names no message has, among them the object prototype's own. */
 const FOREIGN_KEYS = ['zz', 'constructor', 'toString', '__proto__', 'valueOf', 'hasOwnProperty'];
 
-/** Fields a message or a pose may go without: a hello's city seed (#1753), the cars (#2489), a pose's parked craft and car, a car's roll height (#2992). */
-const OPTIONAL = ['cars', 'parked', 'car', 'mid'];
+/** Fields a message or a pose may go without: a hello's city seed (#1753), the cars (#2489), a pose's parked craft, car and arms (#3006), a car's roll height (#2992). */
+const OPTIONAL = ['cars', 'parked', 'car', 'mid', 'arms', 'carry', 'from', 'throwMs', 'threw'];
 const optional = (o: Record<string, unknown>): readonly string[] =>
 	o['kind'] === 'hello' ? ['seed'] : OPTIONAL;
 

@@ -19,7 +19,7 @@ import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import { gearPose, type GearPose, type GearState } from '../../core/gear/gear';
 import type { RemotePlayer } from '../../core/net/mp/client';
-import type { Pose, SeatBody } from '../../core/net/mp/messages';
+import type { ParkedCraft, Pose, SeatBody } from '../../core/net/mp/messages';
 import {
 	createRemoteGear,
 	parkedGear,
@@ -29,6 +29,7 @@ import {
 import { addRemoteCaster } from '../casters';
 import { celCraft } from '../craftCel';
 import { tagWorld } from '../groups';
+import { AT_EASE, createRemoteArms, type ArmPose, type RemoteArms } from './remoteArms';
 
 /** One player's copy of a body: its pivot (posed in the flight frame) and the meshes to tint. */
 export interface CraftCopy {
@@ -39,10 +40,11 @@ export interface CraftCopy {
 	/**
 	 * Scrubs the craft's transform to a form (#1644): `progress` 0 Fighter .. 1
 	 * Guardian, `stand` 0 Guardian .. 1 Battloid, `park` 0 .. 1 a stopped
-	 * Guardian's legs down into the planted stance (#2244). Absent on a copy
+	 * Guardian's legs down into the planted stance (#2244), `arms` a Battloid's
+	 * at ease or with a car (#3006; without it, as the clip has them). Absent on a copy
 	 * whose model has no transform clip: it can draw the Fighter only.
 	 */
-	form?(progress: number, stand: number, park: number): void;
+	form?(progress: number, stand: number, park: number, arms?: ArmPose): void;
 	/** Turns the craft's landing gear (#2501). Absent on a copy whose model has no gear pivots. */
 	gear?(pose: GearPose): void;
 	dispose(): void;
@@ -129,12 +131,14 @@ export function dressedCopy(make: (colour: string) => CraftCopy, colour: string)
 
 /**
  * Puts a Veritech copy at a place in its form (#1644), hidden in a form its
- * model cannot show, with its landing gear as `gear` has it (#2501; null as modelled).
+ * model cannot show, with its landing gear as `gear` has it (#2501) and its arms
+ * as `arms` has them (#3006); null for either as modelled.
  */
 function poseCraft(
 	copy: CraftCopy,
-	at: Omit<Pose, 'tick' | 'body' | 'parked'>,
-	gear: GearState | null
+	at: ParkedCraft,
+	gear: GearState | null,
+	arms: ArmPose | null
 ): void {
 	const root = copy.root;
 	root.position.set(at.x, at.y, at.z);
@@ -148,7 +152,8 @@ function poseCraft(
 	// it transforms (as render/scene.ts has it), the gear's on a Fighter at rest.
 	const atRest = at.progress <= 0 && at.stand <= 0;
 	if (turned && !atRest) copy.gear!(turned);
-	if (shape) shape(at.progress, at.stand, at.park);
+	if (shape && arms) shape(at.progress, at.stand, at.park, arms);
+	else if (shape) shape(at.progress, at.stand, at.park);
 	if (turned && atRest) copy.gear!(turned);
 	root.setEnabled(!!shape || (at.progress === 0 && at.stand === 0));
 }
@@ -160,7 +165,7 @@ function poseCraft(
 export function createRemoteSeats(makers: SeatMakers): RemoteCraft {
 	const copies = new Map<
 		number,
-		{ copy: CraftCopy; body: SeatBody; colour: string; gear: RemoteGear }
+		{ copy: CraftCopy; body: SeatBody; colour: string; gear: RemoteGear; arms: RemoteArms }
 	>();
 	/** The Veritech each seat on foot left parked (#1737). */
 	const parkedCopies = new Map<number, { copy: CraftCopy; colour: string }>();
@@ -197,7 +202,8 @@ export function createRemoteSeats(makers: SeatMakers): RemoteCraft {
 					parkedCopies.set(id, left);
 				}
 				if (parked && left) {
-					poseCraft(left.copy, parked, height && parkedGear(parked));
+					const arms = parked.stand >= 1 ? AT_EASE : null;
+					poseCraft(left.copy, parked, height && parkedGear(parked), arms);
 					for (const m of left.copy.meshes) m.visibility = alpha;
 				}
 				if (!held) {
@@ -207,13 +213,14 @@ export function createRemoteSeats(makers: SeatMakers): RemoteCraft {
 						copy: dressedCopy(make, colour),
 						body: pose.body,
 						colour,
-						gear: createRemoteGear()
+						gear: createRemoteGear(),
+						arms: createRemoteArms()
 					};
 					copies.set(id, held);
 				}
 				for (const m of held.copy.meshes) m.visibility = alpha;
 				if (held.body === 'craft')
-					poseCraft(held.copy, pose, height && held.gear.step(pose, height));
+					poseCraft(held.copy, pose, height && held.gear.step(pose, height), held.arms.step(pose));
 				else {
 					const root = held.copy.root;
 					root.position.set(pose.x, pose.y, pose.z);

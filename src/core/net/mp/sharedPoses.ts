@@ -8,7 +8,8 @@ import type { MovedCar } from '../../drive';
 import type { PlayerId } from '../../players/id';
 import type { RunRules } from '../../run';
 import type { MachineView, PlayerView, View } from '../view';
-import { packRide } from './cars';
+import { packArms } from './arms';
+import { carName, packRide } from './cars';
 import type { CarRide, ParkedCraft, Pose, SeatId } from './messages';
 
 /** `m` where it stands and in what form. */
@@ -39,7 +40,11 @@ function poseOf(view: View, id: PlayerId, tick: number, rules: RunRules): Pose |
 		return { tick, body: 'craft', ...NO_CRAFT, ...at };
 	}
 	const m = Object.values(view.machines ?? {}).find((x) => x.owner === id || x.reservedFor === id);
-	if (!p.foot) return m ? { tick, body: 'craft', ...craftOf(m) } : null;
+	if (!p.foot) {
+		if (!m) return null;
+		const arms = packArms(m.arms, (car) => carName(rules.drive?.cars ?? [], car));
+		return { tick, body: 'craft', ...craftOf(m), ...(arms && { arms }) };
+	}
 	const { position, facing, stance } = p.foot;
 	const car = rideOf(view, p.car, rules);
 	const half = facing / 2;

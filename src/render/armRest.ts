@@ -6,7 +6,9 @@
  * poses the arms, and no rule reads either. The rounds' own line and the gun's
  * cover checks are core's (core/guardian/view BATTLOID_MUZZLE).
  */
-import type { ModeState } from '../core/guardian/mode';
+import { IDLE_GAIT } from '../core/guardian/arms';
+
+export { standsIdle } from '../core/guardian/arms';
 
 /** Which way an arm's two bones run: x to its right, y up, z ahead. */
 interface ArmPose {
@@ -35,7 +37,7 @@ export const ARM_REST = {
 	/** Ms out of it to fire: about one round's gap, so the tracers leave a level barrel. */
 	fireMs: 60,
 	/** The walk (core's `gait`, 0..1) below which it counts as stood still. */
-	gait: 0.15
+	gait: IDLE_GAIT
 } as const;
 
 /** What the arms are told each frame. */
@@ -67,19 +69,3 @@ export function stepArmRest(rest: ArmRest, { idle, fired, dtMs }: ArmCue): ArmRe
 
 /** What render/transform poses the arms by: slow out of either pose and slow into the other. */
 export const easedRest = ({ amount: k }: ArmRest): number => k * k * (3 - 2 * k);
-
-/** Whether a Battloid stands idle: up on its feet, not walking, and nothing in its hands but the gun. */
-export function standsIdle(mode: ModeState): boolean {
-	return (
-		mode.form === 'battloid' &&
-		mode.stand >= 1 &&
-		mode.grounded &&
-		mode.gait < ARM_REST.gait &&
-		!mode.crouch &&
-		!mode.hop &&
-		!mode.reach &&
-		!mode.grip &&
-		!mode.carry &&
-		!mode.threw
-	);
-}

@@ -4904,6 +4904,8 @@ engine.runRenderLoop(() => {
 		if (document.body.dataset['card'] !== cardSaid) document.body.dataset['card'] = cardSaid;
 	}
 	const alpha = accumulator.carry / STEP_MS;
+	/** One moment for every look at the other players this frame: a car in a hand is drawn with it (#3006). */
+	const othersAt = performance.now();
 	// What is left of the server's last correction (#2432); none in single player.
 	const eased = netClient.ease?.(alpha) ?? null;
 	const pose = easePose(interpolatePose(run.craftBefore, run.craft, alpha), eased);
@@ -5023,7 +5025,7 @@ engine.runRenderLoop(() => {
 		driven,
 		// One another player drives, where they are drawn (#2489); whoever shares ours, in it (#2490).
 		mpTabs
-			? mpTabs.drawnCars(performance.now(), carsShown(pose, alpha), rules.drive?.cars, ownCar)
+			? mpTabs.drawnCars(othersAt, carsShown(pose, alpha), rules.drive?.cars, ownCar)
 			: carsShown(pose, alpha),
 		ownCar,
 		observerView.eye,
@@ -5158,7 +5160,7 @@ engine.runRenderLoop(() => {
 			craft: run.craft.position
 		}),
 		// The other players in multiplayer (#1592): a white ring each with their colour as the dot.
-		pilotNow ? (mpTabs?.players(performance.now(), rules.places) ?? []) : []
+		pilotNow ? (mpTabs?.players(othersAt, rules.places) ?? []) : []
 	);
 	// Guardian (#218): the street seat, and its feet's jolts.
 	thud = settle(thud, fxDt, 0.18);
@@ -6078,7 +6080,7 @@ engine.runRenderLoop(() => {
 		// Their tags fade with distance from the eye (#2241).
 		const gearSurface = mpTabs && rules.gear ? gearGround(run.mission, rules.gear) : null;
 		mpTabs?.draw(
-			performance.now(),
+			othersAt,
 			game.project,
 			{ world: rules.places, mine: run.places?.[SOLO_PILOT] },
 			drawn.eye,

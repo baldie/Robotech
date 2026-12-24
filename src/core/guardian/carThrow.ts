@@ -89,6 +89,13 @@ export interface Threw {
 	readonly heading: number;
 }
 
+/** The hold as far as the arm and the car on it go: another player's too, off the wire (#3006, core/net/mp/arms). */
+export type Hold = Pick<Carry, 'ms' | 'from' | 'throwMs'>;
+interface HoldOrThrow {
+	readonly carry?: Hold | Carry;
+	readonly threw?: Threw | Pick<Threw, 'ms'>;
+}
+
 /** Ms from the trigger to the release. */
 export const releaseMs = (): number => T.windMs + T.driveMs;
 
@@ -143,7 +150,7 @@ function pitchAt(ms: number): Pitch {
 }
 
 /** The arm under a held car, up over the head: where the palm is, and the torso. */
-export function holdArm(carry: Carry): ThrowArm {
+export function holdArm(carry: Hold | Carry): ThrowArm {
 	const { hand, twist, bend } = pitchAt(carry.throwMs ?? 0);
 	const amount = smoothstep(0, T.graspMs, carry.ms);
 	return { hand, amount, gun: amount, twist, bend };
@@ -190,7 +197,7 @@ export interface CarriedCar {
  * brings its nose round to the throw (#2886), or on its way up there from where it stood (`Carry.from`): up first, then in over the head,
  * so it never passes through the machine.
  */
-export function carriedCar(at: Vec3, heading: number, carry: Carry): CarriedCar {
+export function carriedCar(at: Vec3, heading: number, carry: Hold): CarriedCar {
 	const { hand, tip, round } = pitchAt(carry.throwMs ?? 0);
 	const p = bodyToWorld(at, heading, { ...hand, up: hand.up - T.floor });
 	const aside = (Math.PI / 2) * (1 - round);
@@ -261,10 +268,13 @@ export function recoilStep(ms: number, dtMs: number): number {
 	return gone(ms + dtMs) - gone(ms);
 }
 
+/** Ms from the release till the arm is home. */
+export const followedMs = (): number => T.followMs + T.homeMs;
+
 /** What is left of the throw a step later: null once the arm is home. */
 export function stepThrew(threw: Threw, dtMs: number): Threw | null {
 	const ms = threw.ms + dtMs;
-	return ms >= T.followMs + T.homeMs ? null : { ...threw, ms };
+	return ms >= followedMs() ? null : { ...threw, ms };
 }
 
 /** The Battloid's hold or throw as render draws it: `ago` ms before the step it was last at. */
@@ -291,7 +301,7 @@ export function shownThrow(
  * Null with neither a car in the hand nor a throw just made.
  */
 export function throwReach(
-	mode: { readonly carry?: Carry; readonly threw?: Threw },
+	mode: HoldOrThrow,
 	at: Vec3,
 	heading: number
 ): (Omit<ThrowArm, 'hand'> & { readonly target: Vec3; readonly lean: 0 }) | null {
