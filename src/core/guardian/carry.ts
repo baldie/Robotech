@@ -98,6 +98,18 @@ export interface Carry {
 	 * trigger already held when the car came up never throws it on its own.
 	 */
 	readonly armed: boolean;
+	/** Where the car stood (#2843): the lift brings it up from there. */
+	readonly from?: {
+		readonly x: number;
+		readonly y: number;
+		readonly z: number;
+		readonly heading: number;
+	};
+	/**
+	 * Ms into the pitch (#2843, ./carThrow): the trigger was pulled, and it
+	 * leaves the hand at `releaseMs`. It waits at 0 while the car is coming up.
+	 */
+	readonly throwMs?: number;
 }
 
 /** A car in the air (`run.hurled`): which, and its flight (grapple's, so its arc and wall stop). */
