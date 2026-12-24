@@ -29,6 +29,8 @@ import { inkGeometry } from './city/ink';
 import { cityLookOf } from './city/haze';
 import type { CityLook } from './city/looks';
 import { propFragment, propVertex } from './city/propShader';
+import { BONES } from '../core/foes/podGait';
+import { warmShader } from './warmShader';
 
 /**
  * The props' darkest and brightest band (city/kitView CEL_BANDS, pinned to it
@@ -207,4 +209,23 @@ export function foeCelMaterial(
 	byMap.set(map, m);
 	made.add(m);
 	return m;
+}
+
+const warmed = new WeakSet<Scene>();
+
+/**
+ * The paints the kit foes wear on their legs (render/podRig), the plain and the
+ * ace's, compiled with the city, behind its card: the first ace's model comes in
+ * mid-fight, and its blue compiled then (#3026). Once a scene, and only once its
+ * city is made: a paint takes the city's look and covered spaces as it is made.
+ */
+export function warmFoePaints(scene: Scene): void {
+	if (warmed.has(scene)) return;
+	warmed.add(scene);
+	for (const paint of ['plain', 'ace'] as const) {
+		warmShader(scene, foeCelMaterial(scene, null, undefined, paint), {
+			kinds: ['position', 'normal', 'uv', 'color', 'bary'],
+			bones: BONES.length
+		});
+	}
 }
