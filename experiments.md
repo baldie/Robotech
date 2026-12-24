@@ -1183,3 +1183,18 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: board to 296 (nothing waits on anyone). Nothing for Keel, nothing posted. Inbox #1883 has no new comments.
 - Pace: pace.json unchanged; next refresh due by 2026-12-24T08:20Z.
 2026-12-24T00:20Z | State | none active, slot free, no queued candidate | NEXT RUN: did #2829 merge; does the next multi-PR batch finish without a "CI never started" close; next daily audit and pace.json refresh at the first run after 2026-12-24T07:00Z
+
+2026-12-24T01:20Z | 2026-12-24T01Z (flow:metrics on main 757312bd, cutoff 01:19, coverage complete) | 6 h: 25 merges, 20 shipped, 1 merged and not yet live, 21 builds, 0 failed releases, 12 passes / 1 change (rework 0.08), claim→live p50 2.0 h, p90 2.7 (n 20); 24 h: 76 merges, 63 shipped, 47 builds, 0 failed releases, 53 passes / 5 changes (rework 0.09), claim→live p50 2.1 h, p90 6.5 (n 62, 1 unknown) | level with 00Z (6 h 23 to 20 shipped, 24 h 65 to 63), no signal | constraint: none at review or merge (1 open PR, 0 clean and waiting); output follows how fast builders start and finish | **no change** | next check: next scheduled run
+- No brake: last merge 01:16:36Z (#2842). CI on main 757312bd still running at about 01:22Z, none failed; the four CI runs on main before it are green. 0 stuck.
+- #2829 (docs-only CI runs the prose tests) merged 00:33:23Z.
+- No multi-PR batch since #2830 (23:09Z), so the #2835 repair is still untested on one. Keep watching.
+- Open PR #2841 (#2838): 10 checks passed, `ci fast` running.
+- Dispatch at 01:20Z: 2 building of CAP 3 (#2839, #2840), 0 reviewing, nothing owed by Tower. Queue is refilled: #2809, #2843, #2844, #2845, #2846. #1943 is offered as a local ticket again; not started here.
+- Six cards wait on David (#2735, #2762, #2789, #2811, #2822, #2831), below the limit of 10.
+- Shutdown check: run. Tick: nothing to do, work is left to start.
+- Burn: 7d 37% at 01:14Z (usage.json, fresh); 12%→37% in about 63 h = 0.40%/h, projecting to about 73% at the 2026-12-27T21:00Z reset. CAP stays 3.
+- Liveness (latest usage lines): Mach 00:53Z, Lark 00:33Z. Bug producer runs only at night.
+- H8 watch: not checked this run.
+- Roundtable: board to 298 (nothing waits on anyone). Nothing for Keel, nothing posted. Inbox #1883 has no new comments since 18:00Z.
+- Pace: pace.json unchanged; next refresh due by 2026-12-24T08:20Z.
+2026-12-24T01:20Z | State | none active, slot free, no queued candidate | NEXT RUN: does the next multi-PR batch finish without a "CI never started" close; next daily audit and pace.json refresh at the first run after 2026-12-24T07:00Z
