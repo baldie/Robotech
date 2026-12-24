@@ -204,6 +204,9 @@ export function createStageSmoke({
 				release(s);
 				s.since = -Infinity;
 			}
+			// Every puff let go: a sweep far past any life. The new run's clock starts
+			// at 0, so any left would fill their emitters' caps until it caught up (#2922).
+			stepSmoke(system, Number.MAX_SAFE_INTEGER / 2, 0);
 		}
 	};
 }
