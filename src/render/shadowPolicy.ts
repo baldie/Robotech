@@ -29,6 +29,8 @@ export const SHADOW_OPT_OUTS = [
 	'sky',
 	/** Seen only indoors, where the sun never reaches. */
 	'interior-only',
+	/** Draws nothing: stands only to have its shader compiled (render/warmShader). */
+	'unseen',
 	/** Too dear to cast, with the measured cost in its note. */
 	'perf'
 ] as const;
