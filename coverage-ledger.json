@@ -162,6 +162,12 @@
 			"sha": "ad773c1a23dd16b93f97eaee1d09959848daee58",
 			"result": "2 filed (#2940, #2941), 0 dropped by verifier, 1 by gate (panel edits not reloaded without ?aiedit, documented); core/mind learned mind is URL-only (?regultai=off)",
 			"scans": 1
+		},
+		"flight": {
+			"at": "2026-12-24T12:33:15.164Z",
+			"sha": "f398cc69fc5016f5893cbcc0096d88b747bfbc22",
+			"result": "2 filed (#2960, #2961), 1 dropped by verifier (3.9 m step up into Guardian off the wheels, documented in Taste.md #674), 1 by gate (craft snapshot lacks its parts' draw rank at the SDF-1 breach; no visible difference in shots)",
+			"scans": 1
 		}
 	}
 }
