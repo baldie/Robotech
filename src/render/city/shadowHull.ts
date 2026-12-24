@@ -8,7 +8,8 @@
 // Engine-free, so the counts and the bounds are testable in node. Cut into a
 // grid of tiles, each its own mesh, so a pass draws only the ones the light's
 // box can see.
-import { CITY, type CityLayout, type Part, type Rect } from '../../core/city/layout';
+import type { CityLayout, Part, Rect } from '../../core/city/layout';
+import { localeOf } from '../../core/world/locale';
 import { levelsOf } from '../../core/city/levels';
 import { depotsOf } from '../../core/depot/depots';
 import { depotMast, mastRing } from '../../core/depot/mast';
@@ -110,14 +111,14 @@ function topOf(p: Part): number {
 	return p.y1 - drop - INSET * 0.5;
 }
 
-const tileIndex = (x: number, z: number): number => {
+const tileIndex = (g: Rect, x: number, z: number): number => {
 	const i = Math.min(
 		HULL_TILES_X - 1,
-		Math.max(0, Math.floor(((x - CITY.x0) / (CITY.x1 - CITY.x0)) * HULL_TILES_X))
+		Math.max(0, Math.floor(((x - g.x0) / (g.x1 - g.x0)) * HULL_TILES_X))
 	);
 	const k = Math.min(
 		HULL_TILES_Z - 1,
-		Math.max(0, Math.floor(((z - CITY.z0) / (CITY.z1 - CITY.z0)) * HULL_TILES_Z))
+		Math.max(0, Math.floor(((z - g.z0) / (g.z1 - g.z0)) * HULL_TILES_Z))
 	);
 	return i * HULL_TILES_Z + k;
 };
@@ -130,7 +131,8 @@ const tileIndex = (x: number, z: number): number => {
  */
 export function shadowHulls(layout: CityLayout, masts = true): HullTile[] {
 	const tiles = Array.from({ length: HULL_TILES_X * HULL_TILES_Z }, () => new Soup());
-	const at = (x: number, z: number) => tiles[tileIndex(x, z)]!;
+	const { ground } = localeOf(layout);
+	const at = (x: number, z: number) => tiles[tileIndex(ground, x, z)]!;
 	const mid = (r: Rect) => at((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2);
 	const mastOf = new Map(
 		masts

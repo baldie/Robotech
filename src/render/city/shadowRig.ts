@@ -32,7 +32,8 @@ import '@babylonjs/core/Shaders/ShadersInclude/instancesDeclaration';
 import '@babylonjs/core/Shaders/ShadersInclude/instancesVertex';
 import '@babylonjs/core/Shaders/ShadersInclude/bonesDeclaration';
 import '@babylonjs/core/Shaders/ShadersInclude/bonesVertex';
-import { CITY, type CityLayout } from '../../core/city/layout';
+import type { CityLayout } from '../../core/city/layout';
+import { localeOf } from '../../core/world/locale';
 import { castReachOf } from '../../core/city/budget';
 import { carCaster, craftMeshes, pilotCaster, playerFocus, remoteCasters } from '../casters';
 import { carSquare } from './carSquare';
@@ -40,10 +41,8 @@ import { pilotGroup } from './pilotGroup';
 import { WORLD_GROUP } from '../groups';
 import {
 	buildingFeet,
-	CONTACT_HEIGHT,
-	CONTACT_TEXEL,
-	CONTACT_WIDTH,
 	contactField,
+	contactGrid,
 	paintFeet,
 	PROP_REACH,
 	propFeet,
@@ -157,13 +156,15 @@ export function createShadowRig(
 	const worldBudget = lowPower ? WORLD_BUDGET_LOW_POWER : WORLD_BUDGET;
 
 	// The street's contact field.
-	const data = contactField(buildingFeet(layout), []);
+	const locale = localeOf(layout);
+	const grid = contactGrid(locale.ground);
+	const data = contactField(buildingFeet(layout), [], grid);
 	// City shading, baked (#2303, standard): worked out once here.
 	bakeOpenness(data, layout);
 	const contact = new RawTexture(
 		data,
-		CONTACT_WIDTH,
-		CONTACT_HEIGHT,
+		grid.width,
+		grid.height,
 		Constants.TEXTUREFORMAT_RGBA,
 		scene,
 		false,
@@ -173,10 +174,10 @@ export function createShadowRig(
 	contact.name = 'City contact';
 	contact.wrapU = contact.wrapV = Texture.CLAMP_ADDRESSMODE;
 	const contactBox = new Vector4(
-		CITY.x0,
-		CITY.z0,
-		1 / (CONTACT_WIDTH * CONTACT_TEXEL),
-		1 / (CONTACT_HEIGHT * CONTACT_TEXEL)
+		grid.x0,
+		grid.z0,
+		1 / (grid.width * grid.texel),
+		1 / (grid.height * grid.texel)
 	);
 
 	const receivers: ShaderMaterial[] = [];
@@ -476,10 +477,11 @@ export function createShadowRig(
 	}
 	let pilotStale = true;
 
-	// The far map (#2442): every building's hull over the whole hold, for what
+	// The far map (#2442): every building's hull over the whole place, for what
 	// stands past the cascades. It never moves, so it is drawn once, and again
 	// only when a building falls.
 	const farSpec = farMapFor(
+		locale,
 		look.key,
 		lowPower,
 		engine.version >= 2,
@@ -701,7 +703,7 @@ export function createShadowRig(
 			receivers.push(material);
 		},
 		setPlacements(placements) {
-			paintFeet(data, propFeet(placements), 1, PROP_REACH);
+			paintFeet(data, propFeet(placements), 1, PROP_REACH, grid);
 			contact.update(data);
 		},
 		castReach: (kit) => (cascades.length ? castReachOf(kit, lowPower) : 0),

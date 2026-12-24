@@ -48,6 +48,7 @@ const PLACE: Locale = {
 	esplanade: 0,
 	windowDepth: 0,
 	sky: 300,
+	castTop: 20,
 	shell: false
 };
 

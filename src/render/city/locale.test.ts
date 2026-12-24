@@ -46,6 +46,7 @@ function town(ground: Rect = GROUND): CityLayout {
 		esplanade: 0,
 		windowDepth: 0,
 		sky: 300,
+		castTop: 20,
 		shell: false
 	};
 	return {
