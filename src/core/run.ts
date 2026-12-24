@@ -5867,8 +5867,10 @@ function carryStep(
 			const chest = craft.position.y + tuning.chest;
 			const h = hurl(car.id, from, heading, grapple, tuning, walls, from.y, chest);
 			const down = groundUnder(rules, { ...h.flight.to, y: chest + 1 });
-			// This step puts it at the release; it flies on from there on the next.
-			const flight = { ...h.flight, ms: -STEP_MS, to: { ...h.flight.to, y: down } };
+			// This step puts it at the release; it flies on from there on the next. The cars in the
+			// air have still to move this tick, unless another player's step has moved them (#2857).
+			const ms = worldDone(run) ? 0 : -STEP_MS;
+			const flight = { ...h.flight, ms, to: { ...h.flight.to, y: down } };
 			return {
 				run: {
 					...run,
@@ -5950,6 +5952,65 @@ function threwStep(
 	return { mode: after, craft: { ...craft, position: to(go) } };
 }
 
+/** The foe a car in the air at `at` flies into (#2356), if any. */
+function foeStruck(run: Run, at: Vec3, grapple: GrappleTuning, tuning: CarryTuning) {
+	const foes = allFoes(run).flatMap((f, k) =>
+		f && !f.grappled && !f.drop && leadAlive(f) ? [{ slot: k, position: f.position }] : []
+	);
+	return struckBy(at, foes, grapple, tuning);
+}
+
+/** Where `h`, stopped at `at` by a foe, comes down (#2356): on the street under it. */
+function downAtFoe(
+	h: Hurled,
+	at: Vec3,
+	grapple: GrappleTuning,
+	tuning: CarryTuning,
+	rules: RunRules
+): Vec3 {
+	const point = hurledDown(h, grapple, tuning);
+	return { ...point, y: groundUnder(rules, { ...point, y: Math.max(point.y, at.y) }) };
+}
+
+/**
+ * `run` with the cars `by` hurled flown on `steps` ticks, for that player's own
+ * page (#2857): in a shared world the room moves them, and its word is ticks
+ * old. Where they go is all it says. One that has come down, or met a foe,
+ * lies there still `hurled` until the room says what came of it: the wreck,
+ * the blow and the slam are the room's. `these` are the cars to move, by id;
+ * absent, all of `by`'s.
+ */
+export function hurledOn(
+	run: Run,
+	by: PlayerId,
+	steps: number,
+	rules: RunRules,
+	these?: ReadonlySet<number>
+): Run {
+	const tuning = rules.guardian?.tuning.carry;
+	const grapple = rules.guardian?.tuning.grapple;
+	if (!tuning || !grapple || steps <= 0 || !run.hurled) return run;
+	let { cars } = run;
+	const hurled = run.hurled.map((h) => {
+		if ((h.by ?? SOLO) !== by || (these && !these.has(h.car))) return h;
+		let at: Vec3 | null = null;
+		for (let i = 0; i < steps; i++) {
+			const s = stepHurled(h, STEP_MS, grapple, tuning);
+			at = s.position;
+			// Held at the step before: the next one finds it down in the same place.
+			if (!s.hurled) break;
+			if (foeStruck(run, at, grapple, tuning)) {
+				at = downAtFoe(h, at, grapple, tuning, rules);
+				break;
+			}
+			h = s.hurled;
+		}
+		if (at) cars = withCar(cars, h.car, (c) => ({ ...c, ...at }));
+		return h;
+	});
+	return { ...run, hurled, ...(cars ? { cars } : {}) };
+}
+
 /**
  * The car in the Battloid's hand and the cars in the air (#2356,
  * guardian/carry), once every body has moved: held, it stays over the
@@ -5985,17 +6046,13 @@ function carriedCars(step: RunStep, rules: RunRules): RunStep {
 		let down = s.landed;
 		let struckFoe = false;
 		if (!down) {
-			const foes = allFoes(run).flatMap((f, k) =>
-				f && !f.grappled && !f.drop && leadAlive(f) ? [{ slot: k, position: f.position }] : []
-			);
-			const hit = struckBy(at, foes, grapple, tuning);
+			const hit = foeStruck(run, at, grapple, tuning);
 			if (hit) {
 				const foe = allFoes(run)[hit.slot]!;
 				// One too big to hold (#2400: the boss, the siege walker) takes a lighter blow and stands.
 				const role = foe.role ?? 'armour';
 				const holdable = grapple.presses[role] !== undefined;
-				const point = hurledDown(h, grapple, tuning);
-				at = { ...point, y: groundUnder(rules, { ...point, y: Math.max(point.y, at.y) }) };
+				at = downAtFoe(h, at, grapple, tuning, rules);
 				down = true;
 				struckFoe = true;
 				hits.push({
