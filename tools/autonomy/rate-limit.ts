@@ -26,12 +26,14 @@ export function rateLimitWait(
  * `fetch` that waits for the reset and asks again, while the waits of all its
  * calls add up to at most `MAX_WAIT_MS`. Past that it returns the refusal.
  * A refused request was never carried out, so a write is safe to send again.
- * Calls waiting at the same moment share one wait.
+ * Calls waiting at the same moment share one wait. `gaveUp` hears the reset of
+ * each refusal it returned, for a caller whose passes catch their own errors.
  */
 export function patientFetch(
 	send: (url: string, init: RequestInit) => Promise<Response> = (url, init) => fetch(url, init),
 	wait: (ms: number) => Promise<unknown> = (ms) => new Promise((r) => setTimeout(r, ms)),
-	now: () => number = Date.now
+	now: () => number = Date.now,
+	gaveUp: (until: string) => void = () => {}
 ): (url: string, init: RequestInit) => Promise<Response> {
 	let left = MAX_WAIT_MS;
 	let resting: Promise<unknown> | null = null;
@@ -44,6 +46,7 @@ export function patientFetch(
 				const until = new Date(now() + ms).toISOString();
 				if (ms > left) {
 					console.error(`GitHub rate limit: resets at ${until}, too far off to wait`);
+					gaveUp(until);
 					return res;
 				}
 				left -= ms;
