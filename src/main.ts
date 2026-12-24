@@ -1,3 +1,4 @@
+import { pickMeterBg } from './ui/hud/meterBg';
 import { removeCdnDependencies } from './render/decoders';
 import { Engine } from '@babylonjs/core/Engines/engine';
 import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
@@ -661,6 +662,8 @@ const bossZoom = pickBossZoom(search);
 const useScheme = pickUseKey(search);
 setUseKeyScheme(useScheme);
 document.body.dataset['usekey'] = useScheme;
+// The meters panel's background (#2844); `?meterbg=translucent|invisible`, `view`.
+document.body.dataset['meterbg'] = pickMeterBg(search);
 // Input prompts (#1480, #1593 C): every press a round chip with its word on a plate, on
 // keyboard, pad and touch. `?usekey=old` keeps its own old look.
 const chips = useScheme === 'new';
