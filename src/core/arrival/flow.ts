@@ -34,6 +34,11 @@ export interface ArrivalFlowDeps<Module, City, R extends Run = Run> {
 	 */
 	strand?(run: R): R;
 	log(message: string, error: unknown): void;
+	/**
+	 * Frames the loading screen is drawn before the build starts (#3015): the build
+	 * blocks the page, so the screen must be on the glass first. Absent: none.
+	 */
+	paintFrames?: number;
 }
 
 export interface ArrivalFlowFrame<R extends Run = Run> {
@@ -43,6 +48,8 @@ export interface ArrivalFlowFrame<R extends Run = Run> {
 	readonly slow: boolean;
 	/** The run went into the city this frame: a biome entry, which raises the biome card (#2006). */
 	readonly entered: boolean;
+	/** The doors' black is down and the city is not in yet (#3015): the page shows its loading screen. */
+	readonly loading?: boolean;
 }
 
 export function createArrivalFlow<Module, City, R extends Run = Run>(
@@ -53,6 +60,8 @@ export function createArrivalFlow<Module, City, R extends Run = Run>(
 	let city: City | null = null;
 	let failed = false;
 	let arrived = false;
+	/** Frames the run has been due with nothing built, for the loading screen to be drawn (#3015). */
+	let waited = 0;
 	const giveUp = (run: R): ArrivalFlowFrame<R> => ({
 		run: (deps.strand ?? strandRun)(run),
 		slow: false,
@@ -87,7 +96,12 @@ export function createArrivalFlow<Module, City, R extends Run = Run>(
 				failed = true;
 				return giveUp(run);
 			}
-			if (!arrivalDue(run) || !module) return still;
+			if (!arrivalDue(run)) return still;
+			if (!city && !(module && waited >= (deps.paintFrames ?? 0))) {
+				waited++;
+				return { ...still, loading: true };
+			}
+			if (!module) return still;
 			if (!city) {
 				try {
 					city = deps.build(module);
@@ -96,8 +110,9 @@ export function createArrivalFlow<Module, City, R extends Run = Run>(
 					failed = true;
 					return giveUp(run);
 				}
-				return { run, slow: true, entered: false };
+				return { run, slow: true, entered: false, loading: true };
 			}
+			waited = 0;
 			arrived = true;
 			return { run: deps.enter(city, run), slow: true, entered: true };
 		},
@@ -109,6 +124,7 @@ export function createArrivalFlow<Module, City, R extends Run = Run>(
 			}
 			if (arrived && city) deps.leave(city);
 			arrived = false;
+			waited = 0;
 		}
 	};
 }

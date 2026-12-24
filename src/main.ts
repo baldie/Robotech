@@ -1612,6 +1612,8 @@ function showBattloidButton() {
 // The arrival's city (#215): its code is fetched as the craft crosses the
 // breach, built once the black is down, and entered (core/arrival/flow).
 const arrivalFlow = createArrivalFlow({
+	// The loading screen is drawn twice before the build blocks the page (#3015).
+	paintFrames: 2,
 	load: () =>
 		Promise.all([import('./render/arrival'), guardianLoad.start()]).then(([arrival, guardian]) => ({
 			arrival,
@@ -4891,7 +4893,12 @@ engine.runRenderLoop(() => {
 	// The biome card (#1756): only read here, as black as its step left it.
 	if (cardOn && !joinCover.up) {
 		const card = run.card ?? null;
-		cardView.show(cardCover(card, cardTuningOf(card)), card?.phase === 'black' ? card.phaseMs : 0);
+		// The doors are shut and the city is not in (#3015): its loading screen, before the build blocks the page.
+		if (handoff.loading && !card) cardView.name(biomeName('city'));
+		cardView.show(
+			handoff.loading && !card ? 1 : cardCover(card, cardTuningOf(card)),
+			card?.phase === 'black' ? card.phaseMs : 0
+		);
 		const cardSaid = card?.phase ?? 'armed';
 		if (document.body.dataset['card'] !== cardSaid) document.body.dataset['card'] = cardSaid;
 	}
