@@ -1,8 +1,10 @@
 # Deploying
 
 The game is served from **robocross.vercel.app**. The old address,
-`robotech.baldie.ai`, still serves the same build. See
-`Decisions/0003-hosting-and-domain.md` for why.
+`robotech.baldie.ai`, still serves the same build, whose page goes straight to
+the new address with the same path and query (`index.html`, `<script id="moved">`).
+Keep the old domain on the project: without it, old links and the saves they
+carry over stop working. See `Decisions/0003-hosting-and-domain.md` for why.
 
 ## One-time setup (David)
 

@@ -188,7 +188,8 @@ describe('the saves carried over (#2767)', () => {
 		const first = arrive(sent(SAVES)).saves;
 		expect(first[DEV_KEY]).toBe('1');
 		// "Lock this device" clears the flag; then an old invite is opened again.
-		const { [DEV_KEY]: _, ...locked } = first;
+		const locked = { ...first };
+		delete locked[DEV_KEY];
 		const again = arrive(sent(SAVES), { saves: locked });
 		expect(again.saves).toEqual(locked);
 		expect(again.bar).toBe(`${NEW}/`);

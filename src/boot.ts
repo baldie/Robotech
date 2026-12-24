@@ -15,10 +15,13 @@ installCrashCatcher(window);
 const crashTest = new URLSearchParams(location.search).get('crashtest');
 if (crashTest === 'run') void Promise.reject(new Error('Crash test (?crashtest=run)'));
 
-void startGame(
-	crashTest === 'boot'
-		? () => Promise.reject(new Error('Crash test (?crashtest=boot)'))
-		: () => import('./main'),
-	window,
-	document
-);
+// On the old address (#2767) index.html is already on its way to the new one:
+// no game starts behind it, or a slow redirect would join an invite's world twice.
+if (!document.documentElement.hasAttribute('data-moved'))
+	void startGame(
+		crashTest === 'boot'
+			? () => Promise.reject(new Error('Crash test (?crashtest=boot)'))
+			: () => import('./main'),
+		window,
+		document
+	);
