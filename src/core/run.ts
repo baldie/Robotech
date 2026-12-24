@@ -89,6 +89,7 @@ import { nearBoxes } from './collision/near';
 import { driftOn, ramDamage, type RamTuning } from './collision/ram';
 import type { Box, Shape } from './collision/proxy';
 import { floorBelow, type FloorIndex } from './collision/floor';
+import type { NearColumns } from './collision/near';
 import {
 	createGear,
 	heightAbove,
@@ -630,6 +631,8 @@ export interface RunRules {
 	readonly guardian?: {
 		readonly tuning: GuardianTuning;
 		readonly ground: readonly Box[];
+		/** `ground` on a grid (#2999, collision/near); absent: every box, each step. */
+		readonly near?: NearColumns;
 		readonly step: typeof stepGuardian;
 		/**
 		 * The street's top (#902, guardian/floor): Guardian's probe never starts
@@ -7190,6 +7193,7 @@ function stepBody(
 							graze: guardian.space ? hullNow(run.mission, rules) : rules.hull.sealed,
 							grazeRadius: rules.graze.radius,
 							ground: guardian.ground,
+							...(guardian.near ? { near: guardian.near } : {}),
 							minSpeed: rules.flight.minSpeed,
 							...(run.gravityScale ? { weight: run.gravityScale } : {}),
 							...(guardian.floor !== undefined ? { floor: guardian.floor } : {}),

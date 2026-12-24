@@ -31,6 +31,7 @@ import { simFootWorld, simHatches, simHoldSpots, simProtoculture, simTops } from
 import { depotsOf, pickRepair } from '../depot/depots';
 import { REPAIR } from '../depot/repair';
 import { storeConsoles } from '../depot/console';
+import { nearColumns } from '../collision/near';
 import { CITY_FLOOR } from '../guardian/floor';
 import { createReachFinder, type ReachFinder } from '../guardian/reachTargets';
 import { cityLearned, type LearnedCode } from '../mind/cityLearned';
@@ -243,6 +244,7 @@ export function buildCityRules(
 				? {
 						tuning: data.guardian,
 						ground: sim.solid,
+						near: nearColumns(sim.solid),
 						// The street (#902): nothing that stands ends up under it; the tunnel's road and ramps (#671).
 						floor: sim.floor,
 						step: code.core.stepGuardian,
