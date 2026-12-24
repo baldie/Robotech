@@ -144,6 +144,12 @@
 			"sha": "111cf79ae5dee73d165f8f686c70ab740fea3231",
 			"result": "5 filed (#2719, #2720, #2721, #2722, #2723), 0 dropped by verifier, 4 by gate",
 			"scans": 1
+		},
+		"driving": {
+			"at": "2026-12-24T06:13:59.588Z",
+			"sha": "ef51776e6dece016089b4db375de7cd8064c2c14",
+			"result": "4 filed (#2879, #2880, #2881, #2882), 0 dropped by verifier, 0 by gate",
+			"scans": 1
 		}
 	}
 }
