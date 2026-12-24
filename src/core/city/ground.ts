@@ -1,7 +1,8 @@
 /**
  * The city's raised ground (#483): the paving of every block (its sidewalks)
- * up at the kerb, the parks' lawns and the boulevard's planted median, as
- * render/city/build draws them over the road. The collision proxies have only
+ * up at the kerb, the parks' lawns and the diagonal avenue's planted median, as
+ * render/city/build draws them over the road; and the boulevard's grass median,
+ * which lies level with the road (#2840). The collision proxies have only
  * the road under them, so anything that must lie on the ground a player sees
  * (a bullet hole) needs these too, and the pilot on foot stands on them
  * (`footGround`, #592). Engine-free; build.ts lays its ground from this list,
@@ -17,18 +18,20 @@ import { bunkerPavingHoles, bunkerPits, minusRects } from './bunker';
 import { localeOf } from '../world/locale';
 import { near, topOver } from '../world/placement';
 import { roadSurface, type RoadSurface } from './roadMarks';
-import { MEDIAN_PIECE, medianSpans } from './median';
+import { MEDIAN_PIECE, medianSpans, onMedian } from './median';
 import { parkPlan } from './parkPlan';
 
 /** The top of a block's paving: a kerb's height over the road. */
 export const KERB = 0.25;
 /** How far a park's lawn stands over its ground. */
 export const LAWN = 0.35;
-/** The median's planter, from the road. */
-export const MEDIAN_TOP = 0.6;
+/** The boulevard's grass median, from the road: level with it, so a car drives across (#2840). */
+export const MEDIAN_TOP = 0;
+/** The diagonal avenue's median (#664), from the road: a raised planter. */
+export const AVENUE_MEDIAN_TOP = 0.6;
 /**
- * The median's hidden step for the pilot on foot (#592): the planter stands
- * MEDIAN_TOP straight up from the road, over the pilot's step-up (0.45 m), so
+ * The avenue median's hidden step for the pilot on foot (#592): the planter stands
+ * AVENUE_MEDIAN_TOP straight up from the road, over the pilot's step-up (0.45 m), so
  * its rim this wide (m) is a step this high, inside the planter, and the pilot
  * steps up onto it the way it steps up a kerb. Wider than the pilot's radius
  * (0.3 m), so its middle comes over the step before the planter's top stops it.
@@ -161,7 +164,7 @@ export function groundSlabs(layout: CityLayout): GroundSlab[] {
 						...bounds(poly),
 						kind: 'median',
 						y0: 0,
-						y1: MEDIAN_TOP,
+						y1: AVENUE_MEDIAN_TOP,
 						at: [x, z],
 						poly,
 						turned: { x, z, hx: w.median / 2, hz: (e - t) / 2, yaw: seg.yaw }
@@ -224,6 +227,18 @@ export function streetPlateOf(layout: CityLayout): Rect[] {
 	const { ground } = localeOf(layout);
 	return open.length ? minusRects([ground], open) : [ground];
 }
+
+/**
+ * The street plate as render/city/build draws it: `streetPlateOf`, but open
+ * under the boulevard's median too (#2840). Its grass lies in the road's own
+ * plane, so the road under it is not drawn and the two never fight.
+ */
+export function drawnStreetPlate(layout: CityLayout): Rect[] {
+	return minusRects(streetPlateOf(layout), groundSlabs(layout).filter(isFlat));
+}
+
+/** Whether a slab lies level with what is under it (the boulevard's median, #2840): grass, but nothing raised. */
+export const isFlat = (g: GroundSlab): boolean => g.y1 <= g.y0;
 
 /** Inside `r`, on plan? */
 const overlaps = (g: GroundSlab, r: Rect) =>
@@ -352,9 +367,11 @@ const STRIP = 2;
  * Boxes standing in for a slab (#664): itself when it is a rectangle, its own
  * turned box when it is a way's median, and when it is a cut polygon strips
  * along x, each as deep as the polygon is all across it, so none pokes out
- * over the road; the kerb is at most a strip's slant off.
+ * over the road; the kerb is at most a strip's slant off. None for a slab level
+ * with the road (`isFlat`): the road is what is met there.
  */
 export function slabBoxes(g: GroundSlab, y0 = g.y0, y1 = g.y1, shrink = 0): Box[] {
+	if (isFlat(g)) return [];
 	if (g.turned) {
 		const t = g.turned;
 		return [
@@ -421,9 +438,10 @@ const span = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: nu
 
 /**
  * What the pilot on foot stands on of the raised ground (#592): every slab as
- * a box, so the feet are on the sidewalk, the lawn and the median's grass, not
- * on the road under them. The median is two: the planter at its rim, MEDIAN_STEP
- * high, and its middle at MEDIAN_TOP, so it is stepped onto, never a wall.
+ * a box, so the feet are on the sidewalk, the lawn and the avenue median's
+ * grass, not on the road under them. The boulevard's median is level with the
+ * road (#2840) and adds none. The avenue's is two: the planter at its rim, MEDIAN_STEP
+ * high, and its middle at AVENUE_MEDIAN_TOP, so it is stepped onto, never a wall.
  * Only the pilot's: the machines' collision (core/city/biome cityProxies) is
  * unchanged.
  */
@@ -456,9 +474,18 @@ export function groundTop(layout: CityLayout, x: number, z: number): number {
 	let top = base;
 	for (const g of near(boxes, x, z)) {
 		const t = topOver(g, x, z);
-		if (t !== null && t > top && t - base <= MEDIAN_TOP + 1e-6) top = t;
+		if (t !== null && t > top && t - base <= AVENUE_MEDIAN_TOP + 1e-6) top = t;
 	}
 	return top;
+}
+
+/**
+ * Whether a car left at (x, z) would stand off the road (#971 S6): up on a
+ * kerb, a lawn or the avenue's median, or on the boulevard's grass, which is
+ * level with the road (#2840) but still no place to park.
+ */
+export function offRoad(layout: CityLayout, x: number, z: number): boolean {
+	return groundTop(layout, x, z) > groundAt(layout, x, z) + 1e-6 || onMedian(layout, x, z);
 }
 
 /** The road's own surfaces (#1046, core/city/roadMarks): its marks. They add no ground. */

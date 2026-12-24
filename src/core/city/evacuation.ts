@@ -14,7 +14,7 @@
 // the layout's shared stream is never shifted (#337, layout.ts spendRoofDraws),
 // and the same seed always gives the same city, whatever the power.
 import { inMouth } from './tunnel';
-import { footGround, groundTop } from './ground';
+import { footGround, offRoad } from './ground';
 import { topOver } from '../world/placement';
 import { seeded } from '../breach/random';
 import {
@@ -812,11 +812,9 @@ export function evacuate(
 	// Nothing stands over a tunnel's mouth (#671): the street there is a trench.
 	const clear = <T extends { readonly x: number; readonly z: number }>(list: T[]) =>
 		layout.tunnel ? list.filter((p) => !inMouth(layout.tunnel, p.x, p.z, 4)) : list;
-	// Never in the walls' pilasters, nor up on the median (#971 S6), as the parked cars.
+	// Never in the walls' pilasters, nor on the median (#971 S6), as the parked cars.
 	const kept = cars.filter(
-		(c) =>
-			!WALL_BANDS.some((b) => carOverlaps(c, b)) &&
-			(c.y !== 0 || groundTop(layout, c.x, c.z) <= groundAt(layout, c.x, c.z) + 1e-6)
+		(c) => !WALL_BANDS.some((b) => carOverlaps(c, b)) && (c.y !== 0 || !offRoad(layout, c.x, c.z))
 	);
 	// Doors left open (#1044), more often than on the streets: people got out and ran.
 	const left = leftOpen(clear(kept), seeded(layout.seed * 41 + 1044), OPEN_DOORS.jam);

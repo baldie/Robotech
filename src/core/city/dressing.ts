@@ -32,7 +32,7 @@ import {
 } from './kits';
 import { localeOf, SDF1_HOLD } from '../world/locale';
 import { overlapDepth, standingBox } from '../world/placement';
-import { groundTop } from './ground';
+import { groundTop, offRoad } from './ground';
 import {
 	SIDEWALK,
 	type CityLayout,
@@ -720,8 +720,8 @@ export function parkedCars(layout: CityLayout): Placement[] {
 			(c.y > 1 || openRoad(layout, c.x, c.z, 2.5)) &&
 			// Nor over a tunnel's mouth (#671): the street there is a trench.
 			(c.y < 0 || !inMouth(layout.tunnel, c.x, c.z, 3)) &&
-			// Nor up on the boulevard's median or a kerb (#971 S6): a car keeps to the road.
-			(c.y !== 0 || groundTop(layout, c.x, c.z) <= groundAt(layout, c.x, c.z) + 1e-6)
+			// Nor on the boulevard's median or up on a kerb (#971 S6): a car keeps to the road.
+			(c.y !== 0 || !offRoad(layout, c.x, c.z))
 	);
 	// Nor in another car (#971 S6): each street's cars are drawn on their own
 	// stream, so two could land in one place; the first stands.

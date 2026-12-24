@@ -301,3 +301,22 @@ export const AFTER_2545: Record<
 	'macrossCity(7)': { proxiesJam: '637df7ee:341259', undressed: '5aade089:317703' },
 	'macrossCity(31)': { proxiesJam: '5298786e:337740', undressed: '0f36d5ac:315746' }
 };
+
+/**
+ * The boulevard's median level with the road (#2840): its boxes leave the
+ * raised ground, and its trees stand on the road's level, so their trunks'
+ * boxes in the posts come down with them. No other list moved: no car stands
+ * on the grass. Over every table above.
+ */
+export const AFTER_2840: Record<keyof typeof PROPS_1045, Record<'ground' | 'posts', string>> = {
+	'cityLayout(7)': { ground: '6f51cd04:585793', posts: '53ca2f68:719694' },
+	'macrossCity(7)': { ground: '2c8f4bb5:583692', posts: 'bf963cc7:715343' },
+	'macrossCity(31)': { ground: '9fbc6faa:489710', posts: 'fc6abb7c:706831' }
+};
+
+/** The same (#2840), over PROPS_1045's lists with the new props. */
+export const PROPS_2840: Record<keyof typeof PROPS_1045, Record<'posts', string>> = {
+	'cityLayout(7)': { posts: 'a3f152a0:706885' },
+	'macrossCity(7)': { posts: 'f39fd949:704200' },
+	'macrossCity(31)': { posts: '228a5313:687978' }
+};

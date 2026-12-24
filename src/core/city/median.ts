@@ -1,6 +1,6 @@
 /**
- * The boulevard's planted median (#664, #671, #1715): the stretches its
- * planter covers, laid in pieces, open where a way crosses and over the
+ * The boulevard's planted median (#664, #671, #1715), level with the road
+ * (#2840): the stretches its grass covers, laid in pieces, open where a way crosses and over the
  * tunnel's mouths. core/city/ground lays its slabs from these, and the median's
  * trees stand only on them, so the two cannot drift.
  */
@@ -67,4 +67,23 @@ export function offPlanter(layout: CityLayout): (x: number, z: number) => boolea
 				!spans.some(([a, b]) => along > a + TREE_INSET && along < b - TREE_INSET)
 			);
 		});
+}
+
+const MEDIANS = new WeakMap<object, readonly { s: Street; spans: [number, number][] }[]>();
+
+/** Whether (x, z) is on the boulevard's grass median, edges included. Its spans are kept per layout. */
+export function onMedian(layout: CityLayout, x: number, z: number): boolean {
+	let medians = MEDIANS.get(layout);
+	if (!medians)
+		MEDIANS.set(
+			layout,
+			(medians = layout.streets
+				.filter((s) => s.median > 0)
+				.map((s) => ({ s, spans: medianSpans(layout, s) })))
+		);
+	return medians.some(
+		({ s, spans }) =>
+			Math.abs(z - s.at) <= s.median / 2 + 1e-6 &&
+			spans.some(([a, b]) => x >= a - 1e-6 && x <= b + 1e-6)
+	);
 }
