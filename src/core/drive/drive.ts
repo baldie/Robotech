@@ -305,10 +305,18 @@ export interface CarTilt {
 	readonly mid?: number;
 }
 
-/** How far a car's floor moves (m, world) by rolling about `mid`. Stub (#2886). */
-export function rollShift(heading: number, tilt: CarTilt): Vec3 {
-	void [heading, tilt];
-	return { x: 0, y: 0, z: 0 };
+/**
+ * How far a car's floor moves (m, world) by rolling about `mid` over it instead
+ * of about the floor itself (#2886, `CarTilt.mid`), for a car turned as
+ * render/city/kitFrame turns it: rolled, then pitched, then to its heading.
+ */
+export function rollShift(heading: number, { pitch, roll, mid = 0 }: CarTilt): Vec3 {
+	const side = mid * Math.sin(roll);
+	const up = mid * (1 - Math.cos(roll));
+	const ahead = up * Math.sin(pitch);
+	const s = Math.sin(heading);
+	const c = Math.cos(heading);
+	return { x: side * c + ahead * s, y: up * Math.cos(pitch), z: ahead * c - side * s };
 }
 
 /** Where each tyre meets the ground (#2331): shares of the car's half-width and half-length. */
