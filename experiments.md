@@ -37,7 +37,7 @@
 | Merges from `073e9a56` to `dd56fc0e` (2026-12-23) slow the phone low flight | 0 | closed: p95 `18.9-24.5` before, `20.0-22.5 ms` after, 3 loads each, overlapping | E20 |
 | An emulator can prove the three-year device floor (#2793) | 0 | closed by research, nothing run: it uses the PC's own chips; card #2831 offers real phones instead | E20 |
 | The craft's merged copies are rebuilt in the frame a form change starts (19.4 MB) → keep the parts' vertices and rebuild 6 frames later, one maker a frame | 2 | kept (PR #2873, #2869): cloud change frame `127-154 -> 46-55 ms` phone, longest later frame `43-45 ms` | E21 |
-| Pools with no instances yet (brass, holes, smoke, some props) are precompiled as plain meshes, so their instanced shaders compile mid-play → ask for the instanced shader | 1 | passes its rule (PR #2957, #2954): compiles after ready `6 -> 2` and `7 -> 2`, cloud time gain small | E22 |
+| Pools with no instances yet (brass, holes, smoke, some props) are precompiled as plain meshes, so their instanced shaders compile mid-play → ask for the instanced shader | 1 | kept (PR #2957, #2954): compiles after ready `6 -> 2` and `7 -> 2`, cloud time gain small | E22 |
 | A building's room and glass shaders compile on the first building approached (#2955) → compile them behind the biome card | 0 | open | E22 |
 
 ## Experiments
@@ -582,3 +582,8 @@
 ### Trend note, 2026-12-24 (second)
 
 - Reviewed through `9832811a`: draws 315, meshes 183, flat. `p95Ms` flagged at `fd299c49` and `9832811a` (about 6.1 and 6.0 s), with a normal 4.3 s at `348452a8` between them. Not re-run; the known slow runner level (E16).
+
+### E22 update — kept, merged
+
+- PR #2957 merged as `1ed9becc` (2026-12-24T12:35:20Z); every `ci` and `visual` check green with no baseline change.
+- **Still open:** the gain on a real device, unmeasured (#2670).
