@@ -20,7 +20,8 @@
  *   again two or three blocks on: a spell on the way somewhere, never a camp
  *   (#691);
  * - wary: badly hurt, it breaks off from a Veritech it has spotted, backing
- *   off down the streets and holding its fire;
+ *   off down the streets and holding its fire; already in the fight, only the
+ *   kinds that fall back do (#2940, guide/fallback `breaksOff`);
  * - hunt: a pilot on foot in the open, close enough, and in the mood (`whim`),
  *   and it comes after them: it stops square on first (the telegraph), then
  *   walks its fire in from wide, burst by burst, with room between bursts to
@@ -116,6 +117,7 @@ import {
 } from './footwork';
 import {
 	FALLBACK,
+	breaksOff,
 	createRetreat,
 	fallOf,
 	hiding,
@@ -672,7 +674,8 @@ export interface RoamRules {
 	readonly footwork?: Footworks | null;
 	/**
 	 * Falling back on low shields (#1150, guide/fallback), by unit type. Absent
-	 * or null (`?fallback=off`): shield gone, it fights on where it stands.
+	 * or null (`?fallback=off`): shield gone, or badly hurt mid-fight (#2940), it
+	 * fights on where it stands.
 	 */
 	readonly fallback?: Fallbacks | null;
 	/**
@@ -1945,7 +1948,10 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 				across: glassFire
 			}),
 		roamTree(rules.behaviour),
-		rules.brain
+		rules.brain,
+		undefined,
+		// Badly hurt mid-fight, a kind that falls back breaks off (#2940).
+		breaksOff(rules.fallback, lead.role) ? 'wary' : undefined
 	);
 	// A plan (#910) says what it does: makes its way, holds, or shoots its mark.
 	const toPlan = plan

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createBrain, defaultBrainTuning, stepBrain, type Brain } from './brain';
 import { selector, sequence, condition, act, utility, type Node } from './tree';
-import type { Scores, Situation } from './utility';
+import type { Action, Scores, Situation } from './utility';
 
 const STEP = 1000 / 60;
 const situation: Situation = {
@@ -35,10 +35,10 @@ const flat = (over: Partial<Scores>): Scores => ({
 	...over
 });
 
-function run(brain: Brain, tree: Node, ms: number, sense = () => situation) {
+function run(brain: Brain, tree: Node, ms: number, sense = () => situation, urgent?: Action) {
 	const actions: (string | null)[] = [];
 	for (let t = 0; t < ms; t += STEP) {
-		brain = stepBrain(brain, STEP, sense, tree, defaultBrainTuning);
+		brain = stepBrain(brain, STEP, sense, tree, defaultBrainTuning, undefined, urgent);
 		actions.push(brain.action);
 	}
 	return { brain, actions };
@@ -123,6 +123,20 @@ describe('the brain', () => {
 		expect(firstFlank).toBeGreaterThanOrEqual(defaultBrainTuning.holdMs);
 		// ... and then it does switch, once the situation has materially changed.
 		expect(seen.at(-1)).toBe('flank');
+	});
+
+	it('takes an urgent move on the best score alone, after the hold, and does not flip back (#2940)', () => {
+		let scores = flat({ attack: 0.9 });
+		const tree = treeOf(() => scores);
+		const start = run(createBrain(0), tree, STEP).brain;
+		scores = flat({ attack: 0.9, retreat: 0.95 });
+		const calm = run(start, tree, 4000);
+		expect(calm.brain.action).toBe('attack');
+		const { brain, actions } = run(start, tree, 4000, undefined, 'retreat');
+		expect(brain.action).toBe('retreat');
+		expect(actions.indexOf('retreat') * STEP).toBeGreaterThan(defaultBrainTuning.holdMs - 100);
+		scores = flat({ attack: 0.95, retreat: 0.9 });
+		expect(run(brain, tree, 4000, undefined, 'retreat').brain.action).toBe('retreat');
 	});
 
 	it('commits harder when it is a boss', () => {
