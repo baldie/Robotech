@@ -587,5 +587,54 @@ describe('taxi follows the ground (#1513, #1630 review)', () => {
 			expect(out.foot!.position.y).toBeCloseTo(ROOF_TOP, 6);
 			expect(useOffer(out, rules)).toBe('in');
 		});
+
+		describe('left on a roof, it comes down with the building (#2961)', () => {
+			const PILE = 2;
+			/** The roof's top brought to `top` in place, as a falling building's boxes are (city/ruin sinkBoxes). */
+			const sinkTo = (b: Box, top: number) => {
+				b.center = { ...b.center, y: top / 2 };
+				b.half = { ...b.half, y: top / 2 };
+			};
+			/** Got out of the Fighter stopped on a roof of its own, and that roof. */
+			function leftOnRoof() {
+				const own = box({ ...roof.center }, { ...roof.half });
+				const rules = withGround([street, own]);
+				const run = netStep(onWheelsAt(rules, ROOF_TOP, 50, 0), { exit: true }, rules).run;
+				expect(run.foot).not.toBeNull();
+				return { own, rules, run };
+			}
+
+			it('rides a sinking roof down to the rubble, and can be climbed back into', () => {
+				const left = leftOnRoof();
+				let run = left.run;
+				for (let i = 1; i <= 240; i++) {
+					const top = Math.max(PILE, ROOF_TOP - i * 0.1);
+					sinkTo(left.own, top);
+					run = netStep(run, {}, left.rules, i).run;
+					// Never through the roof under it.
+					expect(run.craft.position.y).toBeGreaterThanOrEqual(top + TAKEOFF.rideHeight - 1e-9);
+				}
+				expect(run.craft.position.y).toBeCloseTo(PILE + TAKEOFF.rideHeight, 6);
+				expect(run.wheels).toBeTruthy();
+				expect(run.craft.speed).toBe(0);
+				expect(useOffer(run, left.rules)).toBe('in');
+			});
+
+			it('falls to the rubble when the roof goes from under it at once', () => {
+				const left = leftOnRoof();
+				let run = left.run;
+				sinkTo(left.own, PILE);
+				const heights = [run.craft.position.y];
+				for (let i = 1; i <= 240; i++) {
+					run = netStep(run, {}, left.rules, i).run;
+					heights.push(run.craft.position.y);
+				}
+				expect(heights.at(-1)).toBeCloseTo(PILE + TAKEOFF.rideHeight, 6);
+				// A fall, not a jump: no step takes it more than 1 m.
+				for (let i = 1; i < heights.length; i++)
+					expect(heights[i - 1]! - heights[i]!).toBeLessThan(1);
+				expect(run.wheels).toBeTruthy();
+			});
+		});
 	});
 });
