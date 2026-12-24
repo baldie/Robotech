@@ -1228,6 +1228,8 @@ export interface Run {
 	 * speed held to the roll's gain until it gains no faster. Absent or false otherwise.
 	 */
 	readonly climbOut?: boolean;
+	/** The player's gravity slider (#2848): a stub, nothing reads it yet. */
+	readonly gravityScale?: number;
 	/**
 	 * The panes of glass broken this run (#1391, guide/glassRounds), by id
 	 * (city/glass Pane), in the order they broke: a round flies in through

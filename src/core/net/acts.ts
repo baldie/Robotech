@@ -44,6 +44,8 @@ export type RunAct =
 	 * room has them: the run's own moved cars from now on.
 	 */
 	| { readonly kind: 'cars'; readonly cars: readonly MovedCar[] }
+	/** The menu's gravity slider (#2848): a stub, not applied yet. */
+	| { readonly kind: 'gravity'; readonly scale: number }
 	// The capture and test probes (core/net/probes), never sent in play:
 	/** `?shieldprobe=1` (#796's card): `hits` full hits on the shield from ahead. */
 	| { readonly kind: 'shieldProbe'; readonly hits: number }
@@ -62,6 +64,7 @@ export const ACTS = [
 	'endless',
 	'quit',
 	'cars',
+	'gravity',
 	'shieldProbe',
 	'ramCourse',
 	'transfix',
@@ -98,6 +101,8 @@ export function applyAct(run: Run, rules: RunRules, act: RunAct): Run {
 			return quitRun(run);
 		case 'cars':
 			return sharedCars(run, rules, act.cars);
+		case 'gravity':
+			return run;
 		case 'shieldProbe':
 			return shieldProbe(run, rules, act.hits);
 		case 'ramCourse':

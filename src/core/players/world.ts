@@ -115,6 +115,7 @@ export const OWNER = {
 	wallet: 'player',
 	ready: 'player',
 	places: 'player',
+	gravityScale: 'player',
 	craft: 'machine',
 	craftBefore: 'machine',
 	mode: 'machine',
