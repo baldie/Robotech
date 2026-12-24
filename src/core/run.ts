@@ -2032,7 +2032,8 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const broken = rules.street ? rules.street.step(run, picked, rules) : picked;
 	// ...and the gun's rounds the panes and the moved cars they reached, now the trees have
 	// stopped theirs (#2581, #2723).
-	const shot = gunOnMoved(gunBroken(broken, rules), rules);
+	// ...then the blasts, the street's cars' with them (#2882).
+	const shot = blastsOnMoved(gunOnMoved(gunBroken(broken, rules), rules), rules);
 	// ...and the buildings take theirs, the street's blasts with it, and come down (#454).
 	const fallen = rules.ruins ? rules.ruins.step(run, shot, rules) : shot;
 	// ...and last the glass, from all of it (#363).
@@ -2414,9 +2415,9 @@ function flewBy(step: RunStep, rules: RunRules): RunStep {
 /**
  * The cars the player moved and left (#810, drive/fire), under this step's
  * fire as a parked car is (#479): the player's missiles at their share, the
- * dumbfire whole, the foe's rounds and shells; the gun's own rounds are booked
- * later in the step (`gunOnMoved`). Booked when fired, worn off the car when
- * they land.
+ * dumbfire whole, the foe's rounds and shells; the gun's own rounds and the
+ * street's blasts are booked later in the step (`gunOnMoved`,
+ * `blastsOnMoved`). Booked when fired, worn off the car when they land.
  */
 export function movedStruck(step: RunStep, rules: RunRules): RunStep {
 	const kit = rules.drive;
@@ -2482,6 +2483,37 @@ export function gunOnMoved(step: RunStep, rules: RunRules): RunStep {
 		.map(({ to, travelMs }) => ({ from, to, travelMs, damage: VERITECH.round }));
 	if (!rounds.length) return step;
 	const booked = aimedAtMoved(run, rules.drive, rounds, []);
+	if (!booked.length) return step;
+	return { ...step, run: { ...run, carStrikes: [...(run.carStrikes ?? []), ...booked] } };
+}
+
+/**
+ * The Destroid's rounds and the cars that blew, on the cars the player moved
+ * and left (#2882), at a parked car's reach and weight (city/street): a round
+ * lands as the dumbfire does, a blowing car as a missile burst. After the
+ * street's step, on every path the step took: the strike lands under its own
+ * cutscene too, and only now is it known which of the street's cars blew.
+ * Booked here; `movedStruck` lands them on the steps after, once the cutscene
+ * is over. A car that has blown takes no more, its own blast included.
+ */
+export function blastsOnMoved(step: RunStep, rules: RunRules): RunStep {
+	const kit = rules.drive;
+	const { run } = step;
+	if (!kit || !run.cars?.length) return step;
+	const fire = kit.code.CAR_FIRE;
+	const blast = (at: Vec3): CarBurst => ({ at, reach: fire.burstReach, damage: fire.burstDamage });
+	const bursts: CarBurst[] = [
+		...(step.beacon?.landed ?? []).map((at) => ({
+			at,
+			reach: fire.dumbReach,
+			damage: fire.dumbDamage
+		})),
+		...(step.carBlasts ?? []).map(({ at }) => blast({ x: at.x, y: at.y + 1, z: at.z })),
+		...(step.street?.blasts ?? []).map(({ at }) => blast(at))
+	];
+	if (!bursts.length) return step;
+	const blown = new Set(run.cars.filter((c) => c.blown).map((c) => c.id));
+	const booked = aimedAtMoved(run, kit, [], bursts).filter((s) => !blown.has(s.id));
 	if (!booked.length) return step;
 	return { ...step, run: { ...run, carStrikes: [...(run.carStrikes ?? []), ...booked] } };
 }
