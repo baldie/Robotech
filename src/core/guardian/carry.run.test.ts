@@ -219,6 +219,25 @@ describe('Battloid carries a car, in the run (#2356)', () => {
 		expect(out.run.hurled).toBeUndefined();
 	});
 
+	it('spirals through the air on the fixed step, its place on the flight (#2886)', () => {
+		const { run, r } = lifted();
+		const air = PITCH + Math.floor(t.flightMs / STEP_MS) - 4;
+		const flown = go(run, player({ fire: (s) => s === 0 }), air, r).steps.filter(
+			(s) => s.run.hurled?.length
+		);
+		expect(flown.length).toBeGreaterThan(50);
+		const cars = flown.map((s) => s.run.cars!.find((c) => c.id === 0)!);
+		for (let i = 1; i < cars.length; i++) {
+			const [was, now] = [cars[i - 1]!, cars[i]!];
+			expect(now.tilt!.roll - was.tilt!.roll).toBeCloseTo(
+				(2 * Math.PI * CAR_THROW.turns * STEP_MS) / t.flightMs
+			);
+			// Straight at the aim: never off to a side.
+			expect(now.x).toBeCloseTo(cars[0]!.x, 6);
+			expect(now.z).toBeGreaterThan(was.z);
+		}
+	});
+
 	it('burning already, it blows where it lands', () => {
 		const { run, r } = lifted();
 		const lit: Run = {

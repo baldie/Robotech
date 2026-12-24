@@ -16,7 +16,9 @@ import {
 	recoilStep,
 	releaseMs,
 	shownThrow,
-	throwReach
+	spiralCar,
+	throwReach,
+	WAIST
 } from './carThrow';
 
 const at = { x: 40, y: 11.37, z: -20 };
@@ -25,16 +27,19 @@ const held: Carry = { car: 1, ms: t.liftMs, armed: true, from };
 const winding = (ms: number): Carry => ({ ...held, throwMs: ms });
 const ticks = (ms: number) => Array.from({ length: Math.ceil(ms / STEP_MS) + 1 }, (_, i) => i);
 
-/** The shoulder, turned with the torso, to the hand: metres. */
+/** The shoulder, turned and bent with the torso, to the hand: metres. */
 function armLength(carry: Carry): number {
-	const { hand, twist } = holdArm(carry);
+	const { hand, twist, bend } = holdArm(carry);
 	const { right, up, ahead } = LEFT_ARM.shoulder;
 	// A turn to the right carries the left shoulder forward.
+	const turned = ahead * Math.cos(twist) - right * Math.sin(twist) - WAIST.ahead;
+	const over = up - WAIST.up;
 	const s = {
 		right: right * Math.cos(twist) + ahead * Math.sin(twist),
-		ahead: ahead * Math.cos(twist) - right * Math.sin(twist)
+		up: WAIST.up + over * Math.cos(bend) - turned * Math.sin(bend),
+		ahead: WAIST.ahead + turned * Math.cos(bend) + over * Math.sin(bend)
 	};
-	return Math.hypot(hand.right - s.right, hand.up - up, hand.ahead - s.ahead);
+	return Math.hypot(hand.right - s.right, hand.up - s.up, hand.ahead - s.ahead);
 }
 
 describe('the hold (#2843)', () => {
@@ -109,6 +114,51 @@ describe('the pitch (#2843)', () => {
 		const home = followArm(t.followMs + t.homeMs);
 		expect(home.amount).toBeCloseTo(0);
 		expect(home.twist).toBeCloseTo(0);
+	});
+
+	it('bends forward at the waist in the drive, on through the release, then straightens (#2886)', () => {
+		expect(holdArm(held).bend).toBe(0);
+		expect(holdArm(winding(t.windMs)).bend).toBeCloseTo(0);
+		const release = holdArm(winding(releaseMs())).bend;
+		expect(release).toBeGreaterThan(0.25);
+		expect(followArm(0).bend).toBeCloseTo(release);
+		expect(followArm(t.followMs).bend).toBeGreaterThan(release + 0.2);
+		expect(followArm(t.followMs + t.homeMs).bend).toBeCloseTo(0);
+	});
+
+	it('brings the car round in the windup: nose to the throw at the release (#2886)', () => {
+		expect(carriedCar(at, 0.3, winding(0)).heading).toBeCloseTo(0.3 + Math.PI / 2);
+		for (const ms of [t.windMs, releaseMs()])
+			expect(carriedCar(at, 0.3, winding(ms)).heading).toBeCloseTo(0.3);
+	});
+});
+
+describe('the spiral (#2886)', () => {
+	const FLIGHT = 1000;
+	const path = { x: 5, y: 20, z: 9 };
+	const spun = (ms: number, climb = 0.4) => spiralCar(path, 0.3, climb, ms, FLIGHT, 1.5);
+
+	it('starts as the hand lets it go, and never leaves the flight', () => {
+		const last = carriedCar(at, 0.3, winding(releaseMs()));
+		const first = spun(0);
+		expect(first.heading).toBeCloseTo(last.heading);
+		expect(first.tilt!.pitch).toBeCloseTo(last.tilt!.pitch);
+		expect(first.tilt!.roll).toBeCloseTo(last.tilt!.roll);
+		for (const i of ticks(FLIGHT)) expect(spun(i * STEP_MS)).toMatchObject(path);
+	});
+
+	it('turns evenly, one way, all the flight, and is on its wheels at its end', () => {
+		const rolls = ticks(FLIGHT - STEP_MS).map((i) => spun(i * STEP_MS).tilt!.roll);
+		const step = rolls[1]! - rolls[0]!;
+		expect(step).toBeGreaterThan(0.2);
+		for (let i = 1; i < rolls.length; i++) expect(rolls[i]! - rolls[i - 1]!).toBeCloseTo(step);
+		expect(Math.cos(spun(FLIGHT).tilt!.roll)).toBeCloseTo(1);
+	});
+
+	it('points its nose along the flight, up it and down it, never on end', () => {
+		expect(spun(300, 0.4).tilt!.pitch).toBeCloseTo(-0.4);
+		expect(spun(800, -0.4).tilt!.pitch).toBeCloseTo(0.4);
+		expect(spun(300, 1.5).tilt!.pitch).toBeCloseTo(-t.steep);
 	});
 });
 

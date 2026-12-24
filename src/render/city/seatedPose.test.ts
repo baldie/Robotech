@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bodyTilt } from '../../core/drive';
+import { bodyTilt, rollShift } from '../../core/drive';
 import { rotateVector } from '../../core/math';
 import { instanceMatrix } from './kitFrame';
 import { seatedPose } from './seatedPose';
@@ -31,5 +31,20 @@ describe('the pilot sat in a tipped car (#2461)', () => {
 				expect(v).toBeCloseTo(over[k]!, 5)
 			);
 		}
+	});
+});
+
+describe('a thrown car rolling about its middle (#2886)', () => {
+	it('keeps its middle where it is all the way round, as the car is drawn', () => {
+		const [heading, pitch, mid] = [0.7, -0.3, 0.75];
+		const middle = (roll: number) => {
+			const by = rollShift(heading, { pitch, roll, lift: 0, mid });
+			const m = new Float32Array(16);
+			instanceMatrix(m, 0, by.x, by.y, by.z, heading, 1, 1, pitch, 1, roll);
+			return [0, 1, 2].map((k) => m[4 + k]! * mid + m[12 + k]!);
+		};
+		const still = middle(0);
+		for (let roll = 0; roll < 7; roll += 0.5)
+			middle(roll).forEach((v, k) => expect(v).toBeCloseTo(still[k]!, 5));
 	});
 });
