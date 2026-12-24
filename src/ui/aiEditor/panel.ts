@@ -295,7 +295,8 @@ export function mountAiEditor(options: AiEditorOptions) {
 	function number(
 		label: string,
 		[min, max, step]: readonly [number, number, number],
-		value: number,
+		/** Read at the time of use: an edit leaves the field built, so a copy goes stale. */
+		value: () => number,
 		set: (n: number) => void
 	) {
 		const wrap = el('label', 'ai-field');
@@ -306,11 +307,11 @@ export function mountAiEditor(options: AiEditorOptions) {
 		input.max = String(max);
 		input.step = String(step);
 		input.inputMode = 'decimal';
-		input.value = String(value);
+		input.value = String(value());
 		input.addEventListener('change', () => {
 			const n = input.valueAsNumber;
 			if (Number.isFinite(n)) set(n);
-			else input.value = String(value);
+			else input.value = String(value());
 		});
 		wrap.append(input);
 		return { wrap, input };
@@ -341,11 +342,16 @@ export function mountAiEditor(options: AiEditorOptions) {
 		const box = el('div', 'ai-clause');
 		const read = () => (clause === 'main' ? table[action]! : table[action]!.or!);
 		if (clause === 'or') box.append(el('p', 'ai-or', 'or (the better of the two)'));
-		const weight = number('weight', WEIGHT_RANGE, read().weight, (n) => {
-			apply(setWeight(table, action, clause, n));
-			weight.input.value = String(read().weight);
-			onEdit();
-		});
+		const weight = number(
+			'weight',
+			WEIGHT_RANGE,
+			() => read().weight,
+			(n) => {
+				apply(setWeight(table, action, clause, n));
+				weight.input.value = String(read().weight);
+				onEdit();
+			}
+		);
 		box.append(weight.wrap);
 		const considerations = el('div');
 		box.append(considerations);
@@ -369,10 +375,15 @@ export function mountAiEditor(options: AiEditorOptions) {
 				const ends = el('div', 'ai-ends');
 				for (const key of CURVE_KEYS[c.curve.kind]) {
 					const value = (c.curve as unknown as Record<string, number>)[key]!;
-					const field = number(KEY_LABEL[key]!, inputRange(c.input), value, (n) => {
-						apply(setCurveEnd(table, action, clause, index, key, n));
-						draw();
-					});
+					const field = number(
+						KEY_LABEL[key]!,
+						inputRange(c.input),
+						() => value,
+						(n) => {
+							apply(setCurveEnd(table, action, clause, index, key, n));
+							draw();
+						}
+					);
 					ends.append(field.wrap);
 				}
 				line.append(ends);
