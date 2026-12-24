@@ -25,6 +25,7 @@ import {
 	type Sign
 } from '../../core/city/layout';
 import { levelsOf, TRACKS } from '../../core/city/levels';
+import { localeOf } from '../../core/world/locale';
 import { NO_HOLDS, tramState } from '../../core/city/trams';
 import { doorCutBox } from '../../core/city/doorCut';
 import { swapWhenReady } from '../readySwap';
@@ -471,7 +472,8 @@ export function createCity(
 	noShadow([lanes], 'ground');
 	meshes.push(lanes);
 
-	meshes.push(windowGlass(scene, layout, look));
+	// Only a place with a window wall has a pane in it (#2808).
+	if (localeOf(layout).windowDepth > 0) meshes.push(windowGlass(scene, layout, look));
 	const lettered: number[] = [];
 	const signs = signMesh(scene, geometry.signs, look, lettered, withRuins);
 	if (signs) meshes.push(signs);

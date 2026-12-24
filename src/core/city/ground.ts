@@ -13,7 +13,7 @@ import { streetPlate } from './tunnel';
 import { groundAt, levelsOf } from './levels';
 import { band, clipPoly, segments, type XZ } from './ways';
 import { hullPaving } from './hull';
-import { bunkerPavingHoles, bunkerPits } from './bunker';
+import { bunkerPavingHoles, bunkerPits, minusRects } from './bunker';
 import { localeOf } from '../world/locale';
 import { near, topOver } from '../world/placement';
 import { roadSurface, type RoadSurface } from './roadMarks';
@@ -215,10 +215,14 @@ export function spacyOpening(layout: CityLayout): Rect[] {
 /**
  * The street plate in pieces (render/city/build draws it): open over the
  * tunnel's mouths (#671), the depots' bunkers' stair wells (#1074) and the
- * U.N. Spacy hangar's shaft (#1479), so what is under each shows.
+ * U.N. Spacy hangar's shaft (#1479), so what is under each shows. It covers the
+ * place's own ground (#2808); only the SDF-1's hold has a tunnel under it.
  */
 export function streetPlateOf(layout: CityLayout): Rect[] {
-	return streetPlate(layout.tunnel ?? null, [...bunkerPits(layout), ...spacyOpening(layout)]);
+	const open = [...bunkerPits(layout), ...spacyOpening(layout)];
+	if (layout.tunnel) return streetPlate(layout.tunnel, open);
+	const { ground } = localeOf(layout);
+	return open.length ? minusRects([ground], open) : [ground];
 }
 
 /** Inside `r`, on plan? */
