@@ -48,6 +48,8 @@ export interface SettingsMenuOptions {
 	onPrefs(effective: ControlPrefs, saved: SavedPrefs): Promise<void> | void;
 	/** The touch scheme in force, for the touch column. */
 	scheme(): TouchScheme;
+	/** A finger's slide rolls while tilt steers (#2845): the Roll row names it. */
+	slideRolls?: () => boolean;
 	/** Whether to offer the tilt switch: a touch screen. */
 	touch(): boolean;
 	/** Guardian is there now (#218; in the city, #302): the controls list names the transform. */
@@ -193,7 +195,8 @@ export function createSettingsMenu(options: SettingsMenuOptions) {
 				options.repair?.(),
 				options.hand?.(),
 				options.fighterKeys ?? true,
-				options.drive?.()
+				options.drive?.(),
+				options.slideRolls?.()
 			)
 		);
 	}

@@ -337,7 +337,7 @@ import {
 import { leadAlive, tellOf, type Lead } from './core/guide/lead';
 import { pickStrafe } from './core/input/strafe';
 import { pickFighterKeys } from './core/input/fighterKeys';
-import { pickTiltAll } from './core/input/touch';
+import { pickSlideRoll, pickTiltAll } from './core/input/touch';
 import { pressFill } from './core/input/tapHold';
 import { pickRadarZoom } from './core/onfoot/suitRadar';
 import { createGunView, DAMAGE_TRACERS, GUN_LOOK, INTRUDER_GUN_LOOK } from './render/gun';
@@ -762,6 +762,8 @@ const strafe = pickStrafe(search);
 const fighterKeys = pickFighterKeys(search);
 /** Tilt steers only the fighter (#931); `?tiltall=on`, a debug kill switch, brings it back to Guardian and Battloid. */
 const tiltAll = pickTiltAll(search);
+/** Steering by tilt, a finger slid sideways rolls the fighter (#2845, Options > Experimental, `?slideroll=on`): `view`. */
+const slideRoll = pickSlideRoll(search);
 /** The street seat's tilt a step back (#546), to draw it between steps. */
 let lookBefore = 0;
 /** The car the pilot drives, a step ago (#2676): its body is drawn between the two, as `run.footBefore` is. */
@@ -774,6 +776,7 @@ const input = createFlightInput(canvas, {
 	strafe,
 	fighterKeys,
 	tiltAll,
+	slideRoll,
 	...startPrefs,
 	scheme: startPrefs.tilt ? 'tilt' : 'drag'
 });
@@ -3884,6 +3887,7 @@ const menu = createSettingsMenu({
 	scheme: () => input.touchScheme,
 	touch: () => isPhone() || input.device === 'touch',
 	tiltUnavailable: () => input.tiltUnavailable,
+	slideRolls: () => input.slideRolls,
 	guardian: () => !!rules.guardian,
 	foot: () => !!rules.foot,
 	repair: () => !!rules.repair,
@@ -6279,6 +6283,7 @@ engine.runRenderLoop(() => {
 		device: input.device,
 		scheme: input.touchScheme,
 		tiltUnavailable: input.tiltUnavailable,
+		slideRoll: input.slideRolls,
 		reticle: reticleAt,
 		worldReticle: reticleHow === 'world',
 		guardian: !!rules.guardian,

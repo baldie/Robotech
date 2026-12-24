@@ -11,7 +11,8 @@
  *   centre taken at handover steers; one finger held boosts, two fingers
  *   brake, and the throttle eases back to cruise when they lift. Waiting for
  *   its first reading it holds level; once motion is refused or the sensor is
- *   silent, it steers like drag instead.
+ *   silent, it steers like drag instead. With `?slideroll=on` (#2845) the one
+ *   finger also rolls by how far it has slid sideways.
  *
  * Tilt steers the fighter only (#931, David: "phone tilt controls only for
  * fighter mode of veritech. not battroid or guardian"). In Guardian and
@@ -29,6 +30,15 @@ export type TouchScheme = 'tilt' | 'drag';
 /** `?tiltall=on` (#931): tilt steers in every form, as before. Otherwise only in Fighter. */
 export function pickTiltAll(search: string): boolean {
 	const raw = new URLSearchParams(search).get('tiltall')?.trim().toLowerCase();
+	return raw === 'on' || raw === '1' || raw === 'true';
+}
+
+/**
+ * `?slideroll=on` (#2845, Options > Experimental): `view`. In Fighter, steering
+ * by tilt, one finger slid sideways rolls. Off, tilt never rolls.
+ */
+export function pickSlideRoll(search: string): boolean {
+	const raw = new URLSearchParams(search).get('slideroll')?.trim().toLowerCase();
 	return raw === 'on' || raw === '1' || raw === 'true';
 }
 
@@ -81,6 +91,15 @@ export interface TouchTuning {
 	cruiseReturn: number;
 	/** The drag radius as a fraction of the screen's short side. */
 	radiusFraction: number;
+	/**
+	 * Tilt's roll (#2845): a slide shorter than this, in drag radii, does
+	 * nothing. Far wider than drag's, as the finger is usually resting on boost.
+	 */
+	slideDeadzone: number;
+	/** The slide, in drag radii, for a full roll. */
+	slideFull: number;
+	/** A finger past the dead zone within this long of landing came to roll, not to boost, ms. */
+	quickSlideMs: number;
 }
 
 export const defaultTouchTuning: TouchTuning = {
@@ -90,7 +109,10 @@ export const defaultTouchTuning: TouchTuning = {
 	bankFullDeg: 25,
 	pitchFullDeg: 20,
 	cruiseReturn: 4,
-	radiusFraction: 0.15
+	radiusFraction: 0.15,
+	slideDeadzone: 0.45,
+	slideFull: 1.4,
+	quickSlideMs: 300
 };
 
 /** DeviceOrientationEvent's beta and gamma, in degrees. */
@@ -163,6 +185,21 @@ export interface Finger {
 	 * move/throttle), `right` (right half: aim/turn), `extra`.
 	 */
 	role: 'left' | 'right' | 'extra';
+	/** It slid sideways as it landed (#2845, `isQuickSlide`): until it lifts it rolls and never boosts. */
+	quick?: boolean;
+}
+
+/**
+ * Whether a finger that landed `heldMs` ago has slid sideways straight away
+ * (#2845): it came to roll, so the boost it began on landing stops.
+ */
+export function isQuickSlide(
+	dx: number,
+	heldMs: number,
+	radius: number,
+	tuning: TouchTuning
+): boolean {
+	return heldMs <= tuning.quickSlideMs && Math.abs(dx) / radius > tuning.slideDeadzone;
 }
 
 export interface TouchInput {
@@ -177,6 +214,8 @@ export interface TouchInput {
 	throttle: number;
 	/** True in Fighter, false in Guardian and Battloid (#2054). */
 	fighter?: boolean;
+	/** Steering by tilt in Fighter, one finger slid sideways rolls (#2845, `pickSlideRoll`). Default off. */
+	slideRoll?: boolean;
 }
 
 export interface TouchCommands {
@@ -214,11 +253,14 @@ export function touchCommands(input: TouchInput, tuning: TouchTuning): TouchComm
 	const { fingers, radius } = input;
 	if (input.scheme === 'tilt' && input.tilt) {
 		const brake = fingers.length >= 2;
+		// The one finger down, where its slide rolls (#2845): Fighter only, and never while braking.
+		const slider =
+			input.slideRoll && (input.fighter ?? true) && fingers.length === 1 ? fingers[0]! : null;
 		return {
 			pitch: input.tilt.pitch,
 			yaw: input.tilt.yaw,
-			roll: 0,
-			boost: fingers.length === 1,
+			roll: slider ? axis(slider.dx / radius, tuning.slideDeadzone, tuning.slideFull) : 0,
+			boost: fingers.length === 1 && !slider?.quick,
 			throttleRate: brake ? -1 : clamp((0.5 - input.throttle) * tuning.cruiseReturn, -1, 1),
 			ground: touchGround({ tilt: true, steerX: input.tilt.yaw, leverX: 0 })
 		};

@@ -30,6 +30,8 @@ export interface Readings {
 	holding?: boolean;
 	/** The fighter's keys (#908): false under `?fighterkeys=old`, when the hint names the old ones. */
 	fighterKeys?: boolean;
+	/** Steering by tilt, a finger's slide rolls (#2845): the hint says so. */
+	slideRoll?: boolean;
 	/** The Veritech's form (#687): a change brings the hint back on a phone. */
 	form?: string | undefined;
 	/**
@@ -114,7 +116,7 @@ export function createInstruments(elements: {
 			waited = waiting;
 			if (outSince !== null && clock() - outSince >= HINT_FADE_MS) outSince = null;
 			const takeoff = waiting ? 'waiting' : outSince !== null ? 'out' : '';
-			const key = `${now.device} ${now.scheme} ${!!now.tiltUnavailable} ${!!now.guardian} ${!!now.foot} ${!!now.lift} ${!!now.repair} ${!!now.holding} ${takeoff ? 'takeoff' : ''} ${now.fighterKeys ?? true}`;
+			const key = `${now.device} ${now.scheme} ${!!now.tiltUnavailable} ${!!now.guardian} ${!!now.foot} ${!!now.lift} ${!!now.repair} ${!!now.holding} ${takeoff ? 'takeoff' : ''} ${now.fighterKeys ?? true} ${!!now.slideRoll}`;
 			if (key !== hintFor) {
 				hintFor = key;
 				show(
@@ -128,7 +130,8 @@ export function createInstruments(elements: {
 									now.scheme,
 									now.tiltUnavailable,
 									now.guardian,
-									now.fighterKeys ?? true
+									now.fighterKeys ?? true,
+									now.slideRoll
 								)
 				);
 			}

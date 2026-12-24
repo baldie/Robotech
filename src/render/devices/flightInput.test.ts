@@ -406,6 +406,112 @@ describe('tilt steers only the fighter (#931)', () => {
 	});
 });
 
+// The canvas is 100 px on its short side, so the drag radius is 15 px: 5 px is a drift, 25 a full slide.
+describe('tilt: sliding the finger rolls (#2845)', () => {
+	function fly(opts: FlightInputOptions = {}) {
+		input.dispose();
+		input = createFlightInput(canvas as unknown as HTMLCanvasElement, {
+			scheme: 'tilt',
+			slideRoll: true,
+			...opts
+		});
+		orient(40, 0);
+		input.calibrate();
+		input.sampleStep(16);
+	}
+	const step = (n = 1) => {
+		let out = input.sampleStep(16);
+		for (let i = 1; i < n; i++) out = input.sampleStep(16);
+		return out;
+	};
+
+	it('held still first, it boosts, then rolls both ways while boosting, and stops in the middle or lifted', () => {
+		fly();
+		touch('pointerdown', 1, 100, 60);
+		expect(step()).toMatchObject({ roll: 0, boost: true });
+		step(40);
+		touch('pointermove', 1, 105, 90);
+		expect(step()).toMatchObject({ roll: 0, boost: true });
+		touch('pointermove', 1, 125, 60);
+		expect(step()).toMatchObject({ roll: 1, boost: true, pitch: 0, yaw: 0 });
+		touch('pointermove', 1, 75, 60);
+		expect(step()).toMatchObject({ roll: -1, boost: true });
+		touch('pointermove', 1, 100, 60);
+		expect(step()).toMatchObject({ roll: 0, boost: true });
+		touch('pointermove', 1, 125, 60);
+		touch('pointerup', 1, 125, 60);
+		expect(step()).toMatchObject({ roll: 0, boost: false });
+	});
+
+	it('slid straight away, it boosts from the landing, then only rolls until it lifts', () => {
+		fly();
+		touch('pointerdown', 1, 100, 60);
+		expect(step()).toMatchObject({ roll: 0, boost: true });
+		touch('pointermove', 1, 125, 60);
+		expect(step(60)).toMatchObject({ roll: 1, boost: false });
+		touch('pointermove', 1, 100, 60);
+		expect(step()).toMatchObject({ roll: 0, boost: false });
+		touch('pointerup', 1, 100, 60);
+		touch('pointerdown', 2, 100, 60);
+		expect(step()).toMatchObject({ roll: 0, boost: true });
+	});
+
+	it('two fingers brake without rolling, and the one left starts fresh', () => {
+		fly();
+		touch('pointerdown', 1, 60, 60);
+		step(40);
+		touch('pointerdown', 2, 160, 60);
+		touch('pointermove', 1, 90, 60);
+		touch('pointermove', 2, 190, 60);
+		expect(step()).toMatchObject({ roll: 0, boost: false });
+		touch('pointerup', 2, 190, 60);
+		expect(step()).toMatchObject({ roll: 0, boost: true });
+		touch('pointermove', 1, 65, 60);
+		expect(step().roll).toBe(-1);
+	});
+
+	it.each([false, true])(
+		'never rolls out of Fighter, nor carries a slide across (tiltAll %s)',
+		(tiltAll) => {
+			fly({ tiltAll });
+			touch('pointerdown', 1, 60, 60);
+			step(40);
+			touch('pointermove', 1, 90, 60);
+			expect(step().roll).toBe(1);
+			expect(input.slideRolls).toBe(true);
+			input.setFighter(false);
+			expect(input.slideRolls).toBe(false);
+			expect(step().roll).toBe(0);
+			touch('pointermove', 1, 60, 60);
+			expect(step().roll).toBe(0);
+			input.setFighter(true);
+			expect(step()).toMatchObject({ roll: 0, boost: true });
+		}
+	);
+
+	it('off, a slide only boosts; steering by drag, the toggle changes nothing', () => {
+		fly({ slideRoll: false });
+		touch('pointerdown', 1, 60, 60);
+		touch('pointermove', 1, 90, 60);
+		expect(step()).toMatchObject({ roll: 0, boost: true });
+		expect(input.slideRolls).toBe(false);
+		const drag = (slideRoll: boolean) => {
+			fly({ scheme: 'drag', slideRoll });
+			expect(input.slideRolls).toBe(false);
+			touch('pointerdown', 1, 60, 60);
+			touch('pointerdown', 2, 160, 60);
+			touch('pointermove', 1, 70, 52);
+			touch('pointermove', 2, 150, 66);
+			const both = step();
+			touch('pointerup', 2, 150, 66);
+			return [both, step()];
+		};
+		const off = drag(false);
+		expect(off[1]!.roll).toBeGreaterThan(0);
+		expect(drag(true)).toEqual(off);
+	});
+});
+
 it('tilt: a turned screen takes its centre once the grip settles, not mid-turn (#82 review)', () => {
 	const clock = vi.spyOn(performance, 'now').mockReturnValue(1000);
 	try {

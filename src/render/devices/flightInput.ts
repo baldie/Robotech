@@ -18,6 +18,7 @@ import { addGround, keyGround, padGround, type GroundSteer } from '../../core/in
 import {
 	defaultTouchTuning,
 	formScheme,
+	isQuickSlide,
 	tiltHandover,
 	touchCommands,
 	touchFingerRole,
@@ -147,6 +148,8 @@ export interface FlightInputOptions {
 	mouseFire?: boolean;
 	/** `?tiltall=on` (#931, core/input/touch formScheme): tilt steers Guardian and Battloid too. Default off: Fighter only. */
 	tiltAll?: boolean;
+	/** `?slideroll=on` (#2845, core/input/touch pickSlideRoll): steering by tilt, a finger's sideways slide rolls the fighter. Default off. */
+	slideRoll?: boolean;
 	/**
 	 * Where the radar is drawn (#1477, core/input/foot onRadar), null while it
 	 * is not: a finger landing on it on foot holds the suit's radar button.
@@ -174,6 +177,9 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	/** In Fighter (#908), where the keys may read the other way round; set each frame by the run. */
 	let fighterKeysForm = true;
 	const tiltAll = opts.tiltAll ?? false;
+	const slideRoll = opts.slideRoll ?? false;
+	/** The last step's fingers rolled by sliding (#2845): tilt was steering a fighter. */
+	let sliding = false;
 	/** The scheme the fingers steer by in this form (#931): tilt only in Fighter. */
 	const formTouch = () => formScheme(scheme, fighterKeysForm, tiltAll);
 	const transformKey = (code: string) =>
@@ -206,8 +212,21 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			role: 'left' | 'right' | 'extra' | 'move' | 'look' | 'radar';
 			/** When it landed (ms): a short still touch on the look half is a use press (#577). */
 			t0: number;
+			/** Step time since it landed, or since it last started fresh (#2845), ms. */
+			heldMs: number;
+			/** It slid sideways as it landed (#2845): it rolls and never boosts. */
+			quick: boolean;
 		}
 	>();
+	/** Every finger down starts over from where it is (#2845): no slide, no roll. */
+	function freshFingers() {
+		for (const f of fingers.values()) {
+			f.x0 = f.x;
+			f.y0 = f.y;
+			f.heldMs = 0;
+			f.quick = false;
+		}
+	}
 	// On foot (#222): the mouse's travel and the look thumb's, gathered between steps.
 	let foot = false;
 	let lookX = 0;
@@ -452,7 +471,16 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 				: touchFingerRole(left, taken);
 			// A touch on the radar between two steps still holds it for one (#1477).
 			if (role === 'radar') radarLatch = true;
-			fingers.set(event.pointerId, { x0: x, y0: y, x, y, role, t0: performance.now() });
+			fingers.set(event.pointerId, {
+				x0: x,
+				y0: y,
+				x,
+				y,
+				role,
+				t0: performance.now(),
+				heldMs: 0,
+				quick: false
+			});
 		},
 		options
 	);
@@ -478,7 +506,11 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			usePending = true;
 			radarLatch = true;
 		}
-		if (fingers.delete(event.pointerId)) lastTouchMs = performance.now();
+		if (fingers.delete(event.pointerId)) {
+			lastTouchMs = performance.now();
+			// The brake's other finger may have drifted: it must not lurch into a roll (#2845).
+			if (sliding) freshFingers();
+		}
 	};
 	canvas.addEventListener('pointerup', lift, options);
 	// Let go anywhere: a drag off the canvas must not leave the gun firing.
@@ -871,7 +903,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 
 	const down = (action: KeyAction) => KEYS[action].some((code) => keys.has(code));
 	const held = (action: KeyAction) => Number(down(action));
-	function touchNow(): TouchCommands {
+	function touchNow(dtMs: number): TouchCommands {
 		const box = canvas.getBoundingClientRect();
 		const radius = Math.max(1, Math.min(box.width, box.height) * touchTuning.radiusFraction);
 		// Tilt that is wanted and not yet known impossible holds level until it has
@@ -882,18 +914,29 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			inForm !== 'tilt' || !tiltReady()
 				? null
 				: tiltCentre.stick(screenAngle(), performance.now(), touchTuning);
+		// Sliding rolls (#2845) only while tilt steers a fighter. As that begins (a
+		// change of form, a late sensor), a finger's old travel is not a slide.
+		const slides = slideRoll && fighterKeysForm && tilt !== null;
+		if (slides && !sliding) freshFingers();
+		sliding = slides;
+		if (slides)
+			for (const f of fingers.values()) {
+				f.quick ||= isQuickSlide(f.x - f.x0, f.heldMs, radius, touchTuning);
+				f.heldMs += dtMs;
+			}
 		const commands = touchCommands(
 			{
 				scheme: inForm,
 				fingers: [...fingers.values()].flatMap((f) =>
 					f.role === 'move' || f.role === 'look' || f.role === 'radar'
 						? []
-						: [{ dx: f.x - f.x0, dy: f.y - f.y0, role: f.role }]
+						: [{ dx: f.x - f.x0, dy: f.y - f.y0, role: f.role, quick: f.quick }]
 				),
 				radius,
 				tilt,
 				throttle,
-				fighter: fighterKeysForm
+				fighter: fighterKeysForm,
+				slideRoll
 			},
 			touchTuning
 		);
@@ -1011,7 +1054,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		return (KEYS.exit as readonly string[]).some((code) => keys.has(code));
 	}
 	function sampleStep(dtMs: number): InputIntent {
-		const steer = pointer === 'touch' && !foot ? touchNow() : null;
+		const steer = pointer === 'touch' && !foot ? touchNow(dtMs) : null;
 		const turnRoll = keyYawRoll(held, fighterKeysForm, fighterKeys);
 		// On their legs and on foot (#920) the throttle's arrows walk, as W/S do.
 		const walk = walkArrows();
@@ -1288,6 +1331,10 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		/** The touch scheme in force: tilt only while a usable reading exists, and only in Fighter (#931). */
 		get touchScheme(): TouchScheme {
 			return formTouch() === 'tilt' && tiltReady() ? 'tilt' : 'drag';
+		},
+		/** A finger's slide rolls now (#2845): tilt steers, in Fighter, with the toggle on. */
+		get slideRolls(): boolean {
+			return slideRoll && fighterKeysForm && this.touchScheme === 'tilt';
 		},
 		/** Tilt was wanted, but motion is refused or the sensor silent: drag steers (#182). */
 		get tiltUnavailable() {
