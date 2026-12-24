@@ -16,7 +16,7 @@ import type { DeathState } from '../death/death';
 import type { Drive, MovedCar } from '../drive/drive';
 import { parkCar, withMoved } from '../drive/left';
 import { cardHolds } from '../biomeCard/card';
-import { windowCutOn } from '../guardian/windowCut';
+import { WINDOW_CUT, windowCutOn } from '../guardian/windowCut';
 import { carriedHere } from '../hand/hand';
 import type { Vec3 } from '../math';
 import { applyAct, type RunAct } from '../net/acts';
@@ -515,6 +515,29 @@ function turnsOf(world: World): PlayerId[] {
 	};
 	const ranked = Object.keys(world.players).map((id) => ({ id, rank: rank(id) }));
 	return ranked.sort((a, b) => a.rank - b.rank).map((r) => r.id);
+}
+
+/**
+ * Until when no step but `id`'s own would move the world (`Others.stillTill`,
+ * #2939), as `turnsOf` has it: a clock while another's punch-in cut is all that
+ * stops them, null while only the room can say (`still`, missing in action,
+ * under the biome card). Undefined: another moves it now, or there is nobody.
+ */
+export function stillTill(
+	world: World,
+	id: PlayerId,
+	still: ReadonlySet<PlayerId>
+): number | null | undefined {
+	let till: number | null | undefined;
+	for (const [other, p] of Object.entries(world.players)) {
+		if (other === id) continue;
+		till ??= null;
+		if (still.has(other) || p.mia || (p.card && cardHolds(p.card))) continue;
+		if (!windowCutOn(p.windowCut, world.clock)) return undefined;
+		const ends = p.windowCut.at + WINDOW_CUT.ms;
+		till = till === null ? ends : Math.min(till, ends);
+	}
+	return till;
 }
 
 /**

@@ -1306,6 +1306,11 @@ export interface Others {
 	/** One of them is not MIA (#2429): this one's death neither ends the run nor freezes it. */
 	readonly up?: true;
 	/**
+	 * No other player's step moves the world before this clock (#2939, `stillTill`):
+	 * null, not until the room says so. Absent: somebody's does. Only a view says it.
+	 */
+	readonly stillTill?: number | null;
+	/**
 	 * Another player's step has moved the world on this tick already (#2429,
 	 * `stepPlayer`): the foes, the waves, the strike, the trams' doors (`holds`,
 	 * as they are after the tick) and all that lies about. This one moves its
@@ -1329,17 +1334,20 @@ function strikeCutOn(run: Run, rules: RunRules): boolean {
 /**
  * Whether the next step from `run` leaves the world standing still (#2870),
  * by the holds of `stepped`: a page that moves its own throws on ahead of the
- * room's word asks it. With another player up, a MIA or a punch-in cut holds
- * its own player alone: `stepWorld` has somebody else's step move the world.
+ * room's word asks it. A MIA or a punch-in cut holds its own player alone where
+ * `stepWorld` has somebody else's step move the world, and everything where
+ * nobody else's does (#2939, `Others.stillTill`).
  */
 export function worldHeld(run: Run, rules: RunRules): boolean {
+	const { up, stillTill } = run.others ?? {};
+	const nobodyElse =
+		!up || (stillTill !== undefined && (stillTill === null || run.clock < stillTill));
 	return (
-		runLost(run) ||
 		!!run.waves?.quit ||
 		victorious(run.waves, rules.waves) ||
 		(!!rules.raid && raidCut(run.raid, rules)) ||
 		strikeCutOn(run, rules) ||
-		(!run.others?.up && windowCutOn(run.windowCut, run.clock))
+		(nobodyElse && (!!run.death.mia || windowCutOn(run.windowCut, run.clock)))
 	);
 }
 
