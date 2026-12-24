@@ -13,8 +13,12 @@ needs no DNS. The work is
 
 - `robotech.baldie.ai` stays up, and the multiplayer server accepts both
   addresses (`src/server/origins.ts`).
-- The old address is to redirect to the new one, keeping path and query, only
-  once the deployed relay accepts the new one. Until then both serve the game.
+- The old address redirects to the new one, keeping path and query. The page
+  does it, not Vercel, because only the page can read the saves a browser keeps
+  for the old address. It passes them on in the link's `#` part; the new address
+  checks them, takes them once, and never overwrites a save it has.
+- Cannot move: the browser's own permission grants, and a seat held in a
+  multiplayer world that was open in the tab.
 - Hosting is unchanged: the same Vercel project and the same deploys.
 
 The rest of this record is the original decision. Its address is superseded;

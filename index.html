@@ -14,6 +14,117 @@
 			property="og:description"
 			content="An unofficial, noncommercial fan game you play in the browser."
 		/>
+		<link rel="canonical" href="https://robocross.vercel.app/" />
+		<script id="moved">
+			// The game moved from robotech.baldie.ai to robocross.vercel.app (#2767).
+			// Here, ahead of the bundle: the old address reads this device's saves and
+			// goes to the same path and query on the new one, the saves in the link's #
+			// part, which no server sees. The new address checks them, keeps the ones
+			// it lacks, once, and clears them from the address bar. Every other host
+			// (localhost, previews) is left alone. Tested in src/moved.test.ts.
+			(function () {
+				var OLD = 'robotech.baldie.ai';
+				var NEW = 'robocross.vercel.app';
+				var MARK = 'robocross-saves=';
+				var DONE = 'robotech.moved';
+				// A link has a length limit: past this, the later saves below stay behind.
+				var MOST = 200000;
+				var FLAG = /^1$/;
+				var NAME = /^[^\u0000-\u001f]{1,64}$/;
+				var JSON_TEXT = {
+					test: function (text) {
+						var value = JSON.parse(text);
+						return typeof value === 'object' && value !== null;
+					}
+				};
+				// Every save that moves, and what it holds; the player's own first, David's
+				// dev tools last. The old address keeps no new ones, so this list is final.
+				var SAVES = [
+					['robotech.controls', JSON_TEXT],
+					['robotech.graphics', JSON_TEXT],
+					['robotech.mute', JSON_TEXT],
+					['robotech.gravity', /^\d(\.\d)?$/],
+					['robotech.name', NAME],
+					['robotech.mp.name', NAME],
+					['robotech.hiscore.name', NAME],
+					['robotech.hiscore.mine', JSON_TEXT],
+					['robotech.dev', FLAG],
+					['robotech.experiments', JSON_TEXT],
+					['robotech.startbiome', /^[a-z]{1,20}$/],
+					['robotech.startcity', FLAG],
+					['robotech.perf', FLAG],
+					['robotech.ai-behaviour', JSON_TEXT],
+					['robotech.ai-behaviour.city', JSON_TEXT]
+				];
+				/** The saves `read` has that hold what they should. */
+				function sound(read) {
+					var kept = {};
+					SAVES.forEach(function (save) {
+						try {
+							var value = read(save[0]);
+							if (typeof value === 'string' && save[1].test(value)) kept[save[0]] = value;
+						} catch (error) {}
+					});
+					return kept;
+				}
+				var here = window.location;
+
+				if (here.host === OLD) {
+					window.document.documentElement.setAttribute('data-moved', '');
+					var carried = '';
+					try {
+						var store = window.localStorage;
+						var room = MOST;
+						var saves = sound(function (key) {
+							var value = store.getItem(key);
+							if (value === null) return null;
+							room -= encodeURIComponent(value).length;
+							if (room >= 0) return value;
+							room += encodeURIComponent(value).length;
+							return null;
+						});
+						if (Object.keys(saves).length > 0)
+							carried = (here.hash ? '&' : '#') + MARK + encodeURIComponent(JSON.stringify(saves));
+					} catch (error) {}
+					here.replace('https://' + NEW + here.pathname + here.search + here.hash + carried);
+					return;
+				}
+				if (here.host !== NEW) return;
+
+				// Safari's share sheet sends the canonical link: keep an invite's world in it.
+				var world = new URLSearchParams(here.search).get('world');
+				if (world) {
+					var link = window.document.querySelector('link[rel="canonical"]');
+					if (link) link.href = 'https://' + NEW + '/?world=' + encodeURIComponent(world);
+				}
+
+				var at = here.hash.indexOf(MARK);
+				if (at < 1) return;
+				var sent = here.hash.slice(at + MARK.length);
+				try {
+					window.history.replaceState(
+						window.history.state,
+						'',
+						'https://' + NEW + here.pathname + here.search + here.hash.slice(0, at - 1)
+					);
+				} catch (error) {}
+				try {
+					// Only the old address may hand saves over, never a link someone made up.
+					if (window.document.referrer !== 'https://' + OLD + '/') return;
+					var mine = window.localStorage;
+					if (mine.getItem(DONE) !== null) return;
+					var given = JSON.parse(decodeURIComponent(sent));
+					var good = sound(function (key) {
+						return Object.prototype.hasOwnProperty.call(given, key) ? given[key] : null;
+					});
+					if (Object.keys(good).length === 0) return;
+					mine.setItem(DONE, '1');
+					Object.keys(good).forEach(function (key) {
+						if (mine.getItem(key) === null) mine.setItem(key, good[key]);
+					});
+				} catch (error) {}
+			})();
+		</script>
 		<link rel="icon" href="data:," />
 		<link rel="stylesheet" href="/src/style.css" />
 		<!-- JavaScript off: the noscript line replaces a "Loading…" that would never move. -->
