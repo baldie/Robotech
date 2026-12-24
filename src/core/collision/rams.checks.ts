@@ -107,7 +107,7 @@ export interface Crossing {
 	readonly after: Vec3;
 }
 
-/** The ram flown for `ticks`: the first step that carried its middle across a plate, or null. */
+/** The ram flown for `ticks`, or until it lands: the first step that carried its middle across a plate, or null. */
 export function fly(ram: Ram, ticks: number): Crossing | null {
 	const rules = ramRules();
 	const near = nearBoxes(hullProxies().sealed);
@@ -146,6 +146,8 @@ export function fly(ram: Ram, ticks: number): Crossing | null {
 	for (let tick = 0; tick < ticks; tick++) {
 		const before = run.craft.position;
 		run = stepRun(run, { launch: () => false, intent, look }, rules).run;
+		// Down on its wheels it rolls, by the wheels' own rules (core/spare/takeoff): the ram is over.
+		if (run.wheels) return null;
 		const after = run.craft.position;
 		if (crosses(near(before, after, 1), before, after) && !roundsEdge(before, after))
 			return { ram, tick, before, after };

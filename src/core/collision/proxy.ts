@@ -475,9 +475,10 @@ function pullBack(boxes: readonly Box[], middle: Vec3, ball: Vec3, radius: numbe
  * ball's radius, and every ball that ends a substep inside a box pushes the
  * whole body out with it. A ball that has swung past a thin plate is brought back
  * to the origin's side of it, and a substep that would still carry the origin
- * through a box is not taken: the body stays where it was (#2930). Only boxes the path comes within reach of are
- * looked at: a box's bounding sphere against the path, worked out every call,
- * so a box moved in place (a ruin sinking, #581) is never missed.
+ * through a box is not taken: the body stays where it was (#2930). Only boxes
+ * the path comes within reach of are looked at: a box's bounding sphere against
+ * the path, worked out every call, so a box moved in place (a ruin sinking,
+ * #581) is never missed.
  */
 export function sweepShape(
 	boxes: readonly Box[],
