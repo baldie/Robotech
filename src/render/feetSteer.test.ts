@@ -37,6 +37,8 @@ import { createTransformView, type TransformView } from './transform';
 
 const AT_REST: Gait = { left: 0, right: 0, bob: 0 };
 const NOZZLES = CRAFTS[PLAYER_CRAFT].nozzles;
+/** The whole stick as the input record has it, the turn included. */
+const stick = (pitch: number, yaw: number, roll: number) => ({ pitch, yaw, roll });
 const pull = (s: Partial<FeetSteer>): FeetSteer => ({ ...FEET_LEVEL, ...s });
 
 describe('the feet steer (#2979)', () => {
@@ -48,7 +50,8 @@ describe('the feet steer (#2979)', () => {
 
 	it('follows the stick only while the player flies the Fighter', () => {
 		const intent = { pitch: 0.5, yaw: -3, roll: 1 };
-		expect(feetWant(true, intent)).toEqual({ pitch: 0.5, yaw: -1, roll: 1 });
+		expect(feetWant(true, intent)).toEqual({ pitch: 0.5, roll: 1 });
+		expect(feetWant(true, stick(-3, 0, 0))).toEqual({ pitch: -1, roll: 0 });
 		expect(feetWant(false, intent)).toBe(FEET_LEVEL);
 		expect(feetWant(true, null)).toBe(FEET_LEVEL);
 	});
@@ -59,23 +62,34 @@ describe('the feet steer (#2979)', () => {
 		for (let ms = 0; ms < 100; ms += 16) at = stepFeet(at, want, 16);
 		expect(at).toEqual(want);
 		expect(stepFeet(at, want, 16)).toBe(at);
-		expect(stepFeet(pull({ yaw: 0.4 }), want, 0)).toEqual(pull({ yaw: 0.4 }));
+		expect(stepFeet(pull({ roll: 0.4 }), want, 0)).toEqual(pull({ roll: 0.4 }));
 		for (let ms = 0; ms < 100; ms += 16) at = stepFeet(at, FEET_LEVEL, 16);
 		expect(at).toEqual(FEET_LEVEL);
 	});
 
 	it('banks one foot up and the other down, and never tilts past the most', () => {
 		const bank = pull({ roll: 1 });
-		expect(footTilt(bank, 1).up).toBeCloseTo(FEET_STEER.angle);
-		expect(footTilt(bank, -1).up).toBeCloseTo(-FEET_STEER.angle);
-		const all = footTilt(pull({ pitch: 1, yaw: 1, roll: 1 }), 1);
-		expect(Math.hypot(all.up, all.right)).toBeCloseTo(FEET_STEER.angle);
+		expect(footTilt(bank, 1)).toBeCloseTo(FEET_STEER.angle);
+		expect(footTilt(bank, -1)).toBeCloseTo(-FEET_STEER.angle);
+		expect(footTilt(pull({ pitch: 1, roll: 1 }), 1)).toBeCloseTo(FEET_STEER.angle);
+	});
+
+	it('tilts both feet the whole way up and down, turning or not (#3002)', () => {
+		for (const yaw of [-1, 0, 1])
+			for (const pitch of [-1, 1])
+				for (const side of [1, -1] as const) {
+					const want = feetWant(true, stick(pitch, yaw, 0));
+					expect(footTilt(want, side)).toBeCloseTo(pitch * FEET_STEER.angle);
+				}
+	});
+
+	it('leaves the feet level in a turn alone (#3002)', () => {
+		expect(feetWant(true, stick(0, 1, 0))).toEqual(FEET_LEVEL);
 	});
 
 	it('leans the main flames with them and leaves the boosters alone', () => {
 		expect(leanFlames(NOZZLES, FEET_LEVEL)).toBe(NOZZLES);
 		const up = leanFlames(NOZZLES, pull({ pitch: 1 }));
-		const right = leanFlames(NOZZLES, pull({ yaw: 1 }));
 		NOZZLES.forEach((n, i) => {
 			if (n.group !== 'main') {
 				expect(up[i]).toBe(n);
@@ -83,8 +97,8 @@ describe('the feet steer (#2979)', () => {
 			}
 			expect(up[i]!.direction.y).toBeCloseTo(Math.sin(FEET_STEER.angle));
 			expect(up[i]!.position.y).toBeGreaterThan(n.position.y);
-			expect(right[i]!.direction.x).toBeCloseTo(Math.sin(FEET_STEER.angle));
-			expect(right[i]!.position.x).toBeGreaterThan(n.position.x);
+			expect(up[i]!.direction.x).toBe(n.direction.x);
+			expect(up[i]!.position.x).toBe(n.position.x);
 		});
 	});
 });
@@ -212,7 +226,7 @@ describe.each(['battloid', 'battloid-lite', 'guardian', 'guardian-lite'])(
 					.filter((p) => Math.sign(p.x) === side);
 				expect(at).toHaveLength(2);
 				const mid = Vector3.Center(at[0]!, at[1]!);
-				const want = new Vector3(side * FLAME_PIVOT.x, FLAME_PIVOT.y, FLAME_PIVOT.z);
+				const want = new Vector3(mid.x, FLAME_PIVOT.y, FLAME_PIVOT.z);
 				expect(Vector3.Distance(mid, want)).toBeLessThan(0.06);
 			}
 		});
@@ -223,14 +237,16 @@ describe.each(['battloid', 'battloid-lite', 'guardian', 'guardian-lite'])(
 			const feetView = view();
 			for (const steer of [
 				pull({ pitch: 1 }),
-				pull({ yaw: -1 }),
+				pull({ pitch: -1 }),
 				pull({ roll: 1 }),
-				pull({ pitch: -0.4, yaw: 0.7, roll: 0.3 })
+				pull({ pitch: -0.4, roll: 0.3 })
 			]) {
 				feetView.tilt(steer);
 				feet().forEach((n, i) => {
 					// Straight aft in the Fighter pose, near enough.
 					expect(rest[i]!.z).toBeLessThan(-0.99);
+					// In line with its foot, never sideways of it (#3002).
+					expect(aft(n).x).toBeCloseTo(rest[i]!.x, 5);
 					const flame = aimed.find(
 						(f) =>
 							f.group === 'main' && Math.sign(f.position.x) === Math.sign(n.getAbsolutePosition().x)
