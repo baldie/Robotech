@@ -181,9 +181,9 @@ function plate(ring: readonly Vec3[]): Box {
 /**
  * The hull as it is drawn (#2878), every plate of it a thin solid, simplified
  * to within a few metres (tools/assets/hullFit.ts); one box a part (above)
- * filled the gaps between with solid air. A craft never gets behind a plate:
- * its sweep steps by less than its own balls. tools/assets/hullFit.test.ts
- * measures it against the model.
+ * filled the gaps between with solid air. Nothing is solid behind a plate, so
+ * it is the sweep that keeps a craft from being pushed past one (#2930,
+ * collision/proxy). tools/assets/hullFit.test.ts measures it against the model.
  */
 function platesOf(): Box[] {
 	const { points, plates } = decodeHull(SDF1B_HULL);

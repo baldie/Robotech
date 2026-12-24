@@ -335,15 +335,35 @@ export function pushOut(boxes: readonly Box[], p: Vec3, radius: number): PushOut
 }
 
 /**
+ * Whether the straight way `from` → `to` goes into any box it did not begin in
+ * (#2930): what a push must never do to a body's middle. The SDF-1's hull is
+ * thin plates with nothing behind them, so past one the next push only drives
+ * it farther in. A body found inside a box may still be pushed out of it.
+ */
+function enters(boxes: readonly Box[], from: Vec3, to: Vec3): boolean {
+	const d = { x: to.x - from.x, y: to.y - from.y, z: to.z - from.z };
+	const length = Math.hypot(d.x, d.y, d.z);
+	if (length === 0) return false;
+	const way = { x: d.x / length, y: d.y / length, z: d.z / length };
+	return boxes.some((b) => {
+		const at = rayBox(b, from, way, length);
+		return at !== null && at > 0;
+	});
+}
+
+/**
  * Moves a sphere from `from` to `to`, resolving against the boxes in substeps
  * no longer than half its radius. A centre that moves at most a radius per
  * substep cannot cross the middle of any box from outside, so the push always
- * goes back the way it came: no tunnelling at any speed. Motion along the
- * surface survives each push, which is what makes the sphere slide.
+ * goes back the way it came: no tunnelling at any speed. Where several boxes'
+ * pushes would add up to carry it through one, it stays where it was (#2930).
+ * Motion along the surface survives each push, which is what makes the sphere
+ * slide.
  */
 export function sweep(boxes: readonly Box[], from: Vec3, to: Vec3, radius: number): Sweep {
 	const delta = { x: to.x - from.x, y: to.y - from.y, z: to.z - from.z };
 	const steps = Math.max(1, Math.ceil(Math.hypot(delta.x, delta.y, delta.z) / (radius / 2)));
+	const moving = delta.x !== 0 || delta.y !== 0 || delta.z !== 0;
 	let position = from;
 	const pushed = { x: 0, y: 0, z: 0 };
 	for (let i = 0; i < steps; i++) {
@@ -354,12 +374,17 @@ export function sweep(boxes: readonly Box[], from: Vec3, to: Vec3, radius: numbe
 			z: position.z + delta.z / steps
 		};
 		const hit = pushOut(boxes, next, radius);
-		position = hit ? hit.position : next;
-		if (hit) {
-			pushed.x += hit.position.x - next.x;
-			pushed.y += hit.position.y - next.y;
-			pushed.z += hit.position.z - next.z;
+		if (!hit) {
+			position = next;
+			continue;
 		}
+		const stays = enters(boxes, position, hit.position);
+		if (!stays) position = hit.position;
+		// Held in place, it still touched: at rest, by the push it was spared.
+		const to = stays && !moving ? hit.position : position;
+		pushed.x += to.x - next.x;
+		pushed.y += to.y - next.y;
+		pushed.z += to.z - next.z;
 	}
 	const length = Math.hypot(pushed.x, pushed.y, pushed.z);
 	if (length === 0) return { position: to, normal: null };
@@ -412,10 +437,45 @@ function toSegment(p: Vec3, a: Vec3, b: Vec3): number {
 }
 
 /**
+ * The push that brings a ball back out of a thin box it has swung into or past,
+ * on the side the body's `middle` is, or null when no thin box stands between
+ * them (#2930). A turn can carry a wing halfway through a plate a metre thick
+ * or beyond; out of the plate's nearest face it would then go on inward, and
+ * take the body with it. A thick box's nearest face is the one it came in by.
+ */
+function pullBack(boxes: readonly Box[], middle: Vec3, ball: Vec3, radius: number): PushOut | null {
+	const d = { x: middle.x - ball.x, y: middle.y - ball.y, z: middle.z - ball.z };
+	const length = Math.hypot(d.x, d.y, d.z);
+	if (length === 0) return null;
+	const back = { x: d.x / length, y: d.y / length, z: d.z / length };
+	let out: { readonly distance: number; readonly normal: Vec3 } | null = null;
+	for (const b of boxes) {
+		if (!b.cuts && Math.min(b.half.x, b.half.y, b.half.z) >= radius) continue;
+		if (rayBox(b, ball, back, length) === null) continue;
+		const exit = rayBoxExit(b, ball, back);
+		if (exit && exit.distance < length && exit.distance > (out?.distance ?? 0)) out = exit;
+	}
+	if (!out) return null;
+	const { normal } = out;
+	const depth = out.distance * dot3(back, normal) + radius;
+	return {
+		position: {
+			x: ball.x + normal.x * depth,
+			y: ball.y + normal.y * depth,
+			z: ball.z + normal.z * depth
+		},
+		normal,
+		depth
+	};
+}
+
+/**
  * `sweep` for a body of several balls held at `orientation` (#721): the body's
  * origin moves from `from` to `to` in substeps no longer than half its smallest
  * ball's radius, and every ball that ends a substep inside a box pushes the
- * whole body out with it. Only boxes the path comes within reach of are
+ * whole body out with it. A ball that has swung past a thin plate is brought back
+ * to the origin's side of it, and a substep that would still carry the origin
+ * through a box is not taken: the body stays where it was (#2930). Only boxes the path comes within reach of are
  * looked at: a box's bounding sphere against the path, worked out every call,
  * so a box moved in place (a ruin sinking, #581) is never missed.
  */
@@ -452,8 +512,9 @@ export function sweepShape(
 				const o = offsets[k]!;
 				const r = shape[k]!.radius;
 				const ball = { x: next.x + o.x, y: next.y + o.y, z: next.z + o.z };
-				const hit = pushOut(near, ball, r);
-				if (!hit) continue;
+				const touching = pushOut(near, ball, r);
+				if (!touching) continue;
+				const hit = pullBack(near, next, ball, r) ?? touching;
 				moved = true;
 				next = {
 					x: next.x + hit.position.x - ball.x,
@@ -468,6 +529,7 @@ export function sweepShape(
 			}
 			if (!moved) break;
 		}
+		if (next !== free && enters(near, position, next)) next = position;
 		pushed.x += next.x - free.x;
 		pushed.y += next.y - free.y;
 		pushed.z += next.z - free.z;
