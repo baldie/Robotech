@@ -53,7 +53,7 @@ import {
 import { CITY_ACTIONS, CITY_BEHAVIOUR, type CityAction } from '../ai/behaviour';
 import type { Node } from '../ai/tree';
 import { curve, scoreTable, type Behaviour, type Situation } from '../ai/utility';
-import { CITY, WINDOW_DEPTH, type CityLayout, type Rect } from '../city/layout';
+import type { CityLayout, Rect } from '../city/layout';
 import { closedEdges, edgeKey, openNode } from '../city/ways';
 import { glazingOf, holds, type Glazed } from '../city/windowSight';
 import { roomAir } from '../city/bunker';
@@ -63,6 +63,7 @@ import { decksOf, type Decks } from '../city/decks';
 import { cityDecks, deckBoxes } from '../world/structure';
 import { localTop, raycast, type Box } from '../collision/proxy';
 import { LAYER, SOLID } from '../world/layers';
+import { localeOf } from '../world/locale';
 import { view, type World, type WorldBox } from '../world/world';
 import { OPEN_BOUNDS } from '../world/bounds';
 import { occluders as occludersOf, overFloor, ray, type Occluders } from '../world/occlusion';
@@ -365,6 +366,8 @@ export interface RoamWorld {
 	readonly zw: readonly number[];
 	readonly buildings: readonly RoamBuilding[];
 	readonly seed: number;
+	/** Its place's edges (core/world/locale), short of a window wall's frame: a foe past the last street keeps inside them. */
+	readonly edges: Rect;
 	/** The buildings whose lot, grown by `GRID_PAD`, touches each `GRID` m cell: a lookup, not a sweep. */
 	readonly grid: ReadonlyMap<number, readonly number[]>;
 	/** The runs of street a superblock built over (#664, city/ways closedEdges): never walked. */
@@ -541,6 +544,7 @@ export function roamWorld(
 				else grid.set(key, [k]);
 			}
 	});
+	const { ground, windowDepth } = localeOf(layout);
 	const xs = zRunning.map((s) => s.at);
 	const zs = xRunning.map((s) => s.at);
 	return {
@@ -552,6 +556,7 @@ export function roamWorld(
 		zw: xRunning.map((s) => s.width),
 		buildings,
 		seed: layout.seed,
+		edges: { ...ground, x1: ground.x1 - windowDepth },
 		lows: lowsOf(proxies.slice(n)),
 		// The world's own decks (#1016): the same as the layout's, unless it was built otherwise.
 		decks: 'boxes' in from ? decksOf(view(world, LAYER.DECK)) : cityDecks(layout),
@@ -2270,8 +2275,8 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 		);
 	// Open paved esplanade east of the last city street (#2114): once a foe reaches
 	// the easternmost street while pursuing/investigating a target on the esplanade,
-	// let it walk across the open paving (clamped clear of the space window glass and
-	// hold walls) instead of stopping at the street grid's eastern edge.
+	// let it walk across the open paving (clamped clear of its place's edges: in the hold
+	// the space window glass and the walls) instead of stopping at the street grid's eastern edge.
 	const eastStreet = w.xs.at(-1)!;
 	const esplanadeGoal =
 		!plan && !corner && !backing && !fled && (!move || move === 'advance')
@@ -2299,8 +2304,8 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	// A plan's goal on the street it walks (#910): straight to it, off the line if need be.
 	const target = esplanadePursuit
 		? {
-				x: clamp(esplanadeGoal.x, eastStreet, CITY.x1 - WINDOW_DEPTH - 12),
-				z: clamp(esplanadeGoal.z, CITY.z0 + 16, CITY.z1 - 16)
+				x: clamp(esplanadeGoal.x, eastStreet, w.edges.x1 - 12),
+				z: clamp(esplanadeGoal.z, w.edges.z0 + 16, w.edges.z1 - 16)
 			}
 		: toViewpoint
 			? viewpoint!

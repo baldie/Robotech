@@ -42,7 +42,14 @@ import { view } from './world';
 const GROUND = { x0: 3000, x1: 3400, z0: 2000, z1: 2300 };
 const MAIN = 2150;
 /** The town's place: open ground, no walls round it, no promenade, no ceiling. */
-const PLACE: Locale = { ground: GROUND, wallBands: [], esplanade: 0, sky: 300, shell: false };
+const PLACE: Locale = {
+	ground: GROUND,
+	wallBands: [],
+	esplanade: 0,
+	windowDepth: 0,
+	sky: 300,
+	shell: false
+};
 
 /** One main street and a row of two-storey houses along each side, on nothing of the city's. */
 function town(locale?: Locale): CityLayout {
@@ -335,7 +342,13 @@ describe('the place a city stands in (#2775)', () => {
 		const clearance = HOLD_CLEARANCE.craft;
 		const seat = (y: number, eyeY = y + 6): ChaseView => {
 			const pivot = { x: 3200, y, z: MAIN };
-			return { eye: { x: 3170, y: eyeY, z: MAIN }, target: pivot, pivot, up: { x: 0, y: 1, z: 0 } };
+			return {
+				eye: { x: 3170, y: eyeY, z: MAIN },
+				target: pivot,
+				pivot,
+				up: { x: 0, y: 1, z: 0 },
+				boomOrientation: { x: 0, y: 0, z: 0, w: 1 }
+			};
 		};
 		// Low over its street, over the height of the hold's ceiling, and far past it.
 		for (const y of [30, CITY.ceiling, 3000]) {
