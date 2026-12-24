@@ -48,3 +48,9 @@ export function ghostRemotes(n: number, around: Vec3, tick: number): RemotePlaye
 	}
 	return out;
 }
+
+/** `n` scripted seats parked beside `own`, your own seat's pose, in its form (#2839). */
+export function parkedGhosts(n: number, own: Pose): RemotePlayer[] {
+	void [n, own];
+	return [];
+}
