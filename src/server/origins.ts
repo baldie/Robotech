@@ -1,11 +1,13 @@
 /**
- * The origins the server answers (#1799, spec section 4.8): the game's domain,
- * its Vercel deployments, and `localhost` on the repo's three pinned ports. An
- * unknown origin is refused by `GET /worlds` and by the socket. A host may name
- * more (`MP_ORIGINS`, src/server/main.ts): a machine on the same network.
+ * The origins the server answers (#1799, spec section 4.8): the game's address
+ * (robocross.vercel.app, #2767) and its old one, its Vercel deployments, and
+ * `localhost` on the repo's three pinned ports. An unknown origin is refused by
+ * `GET /worlds` and by the socket. A host may name more (`MP_ORIGINS`,
+ * src/server/main.ts): a machine on the same network.
  */
 
 export const ALLOWED_ORIGINS: readonly string[] = [
+	'https://robocross.vercel.app',
 	'https://robotech.baldie.ai',
 	'https://robotech-git-main-david-baldie-s-projects.vercel.app',
 	'http://localhost:5173',

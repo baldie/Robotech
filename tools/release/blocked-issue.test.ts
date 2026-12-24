@@ -112,7 +112,7 @@ describe('a failed promotion is reported as one, not as a failed boot check', ()
 	it('says the boot check passed and names the promotion error', () => {
 		const body = blockedBody(promoteFailure('aaa'), true);
 		expect(body).toContain(
-			'Boot check passed; promotion to robotech.baldie.ai failed: Vercel POST /v10/projects/prj/promote/dpl failed: 500 boom'
+			'Boot check passed; promotion to robocross.vercel.app failed: Vercel POST /v10/projects/prj/promote/dpl failed: 500 boom'
 		);
 		expect(body).not.toMatch(/failed its boot check/);
 		expect(body).not.toContain('npm run release:boot-check');
@@ -139,6 +139,6 @@ describe('a failed promotion is reported as one, not as a failed boot check', ()
 		await syncBlockedIssue(f.gh, promoteFailure('aaa'), true);
 		expect(await syncBlockedIssue(f.gh, { ok: true, sha: 'ccc' }, true)).toBe('closed');
 		expect(f.comments[0]!.body).toContain('ccc');
-		expect(f.comments[0]!.body).toContain('live on robotech.baldie.ai');
+		expect(f.comments[0]!.body).toContain('live on robocross.vercel.app');
 	});
 });

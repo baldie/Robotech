@@ -55,7 +55,7 @@ export interface AliasRequest {
 }
 
 export interface ProjectState {
-	/** The deployment robotech.baldie.ai serves now, if Vercel says. */
+	/** The deployment robocross.vercel.app serves now, if Vercel says. */
 	productionDeploymentId: string | null;
 	lastAliasRequest: AliasRequest | null;
 	/** The project's name, which a new deployment must carry. */
