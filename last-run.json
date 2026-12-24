@@ -1,1 +1,7 @@
-{"run": "mach-20261223T2251Z", "started": "2026-12-23T22:51:36Z", "ended": "2026-12-23T22:58:28Z", "commit": "dd56fc0e", "outcome": "E20: card #2831 filed (real phones instead of an emulator, #2802 held on it); no regression from 073e9a56 to dd56fc0e on the phone low flight, 3 loads each."}
+{
+  "run": "mach-20261224T0451Z",
+  "started": "2026-12-24T04:51:25Z",
+  "ended": "2026-12-24T05:21:21Z",
+  "commit": "32af24bb",
+  "outcome": "E21: form change rebuilt the craft's merged copies in one frame (127-154 -> 46-55 ms, emulated phone); #2869, PR #2873."
+}

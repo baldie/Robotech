@@ -36,6 +36,7 @@
 | The craft's close-camera fade (#1090) compiles 21 shaders on the first pull-in, one or two long frames as the craft hits a building → attach it behind the biome card | 1 | kept (PR #2760, #2756): cloud pull-in frame `1134-1346 -> 19-24 ms` phone | E19 |
 | Merges from `073e9a56` to `dd56fc0e` (2026-12-23) slow the phone low flight | 0 | closed: p95 `18.9-24.5` before, `20.0-22.5 ms` after, 3 loads each, overlapping | E20 |
 | An emulator can prove the three-year device floor (#2793) | 0 | closed by research, nothing run: it uses the PC's own chips; card #2831 offers real phones instead | E20 |
+| The craft's merged copies are rebuilt in the frame a form change starts (19.4 MB) → keep the parts' vertices and rebuild 6 frames later, one maker a frame | 2 | passes its rule, PR #2873 (#2869): cloud change frame `127-154 -> 46-55 ms` phone, longest later frame `43-45 ms` | E21 |
 
 ## Experiments
 
@@ -531,3 +532,24 @@
 - **Correction to `capture-2811-1` to `-6`:** their profile says "drawn size not relayed". Scout has now relayed it: `822x1602 css at DPR 1.31, drawn at 823x1603`. One message says all six captures, a later one says the four off/on ones (3 to 6), so 1 and 2 are slightly less certain.
 - **What it means:** `capture-20261223T0457Z` drew `411x802`. The new ones drew `4.0` times the pixels, so the two sets are not like for like. Whether that explains any of the higher `cpuP95` is unmeasured. Off against on is unaffected.
 - **Gate:** exit, last run 2.9 h ago. No measurement this run.
+
+### E21 — A form change rebuilds the craft's merged copies in its first frame
+
+- **Status:** passes its rule; kept once #2873 merges
+- **Commit:** before `32af24bb`, after branch `issue-2869` · **PR:** #2873 · **Ticket:** #2869
+- **Device / profile:** cloud-phone-emulated, Pixel 7 at DPR 0.5, no CPU throttle, GPU draws skipped
+- **Scenario:** `harness/formChange.ts` with `&biomecard=on`: city 5, 2 s of flight, Fighter to Guardian, 2.5 s more; 3 loads each, side by side
+- **Prior attempts:** E18 / #2718 (spread the bake after the pose settles; left this rebuild), E20's lead
+- **Cause:** `holdPose` (scene.ts) remade the snapshot and stand-ins as the legs split off (#2311): 63 of 105 ms in one unminified load, and the 19.4 MB.
+- **Rule, set in #2869 before the change:** change frame at least 40% shorter in every pair; no other frame in 2.5 s over the new change frame or 35 ms, whichever is more; same settled draws and picture.
+- **Attempt 1, failed the rule:** rebuild from the next frame on. Change frame `133 / 131 / 178 -> 44 / 41 / 52 ms`, but the frame after it reached `59 / 61 / 53 ms`: it is long anyway (`40 / 48 / 56` before).
+- **Attempt 2, kept:** wait 6 frames. Change frame `127 / 154 / 143 -> 46 / 49 / 55 ms`; longest later frame `31 / 41 / 31 -> 43 / 45 / 44 ms`; p95 `25.8 / 27.2 / 24.6 -> 23.5 / 35.5 / 25.9 ms`; settled draws 204 / 166 both.
+- **Wider suite:** Guardian, Fighter, Guardian, 1 load each: `109 / 86 / 70 -> 42 / 18 / 18 ms`; one rebuild frame reached `65 ms`. `ci:fast` passed.
+- **Visual evidence:** `perf:same` `street` 2 px, noise 2. `spare` flagged in one run (11,820 against 3,294) and same in another (4,701 against 9,057); the old build against itself is flagged too. Pixels are the pilot's idle motion, the radar ring, a distant light. That pose's single noise pair is not a reliable floor.
+- **Not measured:** any real device.
+- **Rollback:** revert #2873.
+- **Next action:** confirm the merge. Then #2670's 176 ms `street` hitch, then p95 work. The two rebuild frames (35 to 45 ms) could be split by group if a phone capture still shows them.
+
+### Trend note, 2026-12-24
+
+- Reviewed through `6620c342`: draws 315, meshes 183, flat, nothing flagged.
