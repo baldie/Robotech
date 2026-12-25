@@ -25,6 +25,8 @@ export interface WorldBox {
 	readonly placement?: Placement;
 	/** A car of the evacuation's jams (#336), not the layout's own. */
 	readonly jam?: boolean;
+	/** The door of one of the Earth town's garages (#2902, core/earth/garage), by its place among them. */
+	readonly garage?: number;
 }
 
 export interface World {

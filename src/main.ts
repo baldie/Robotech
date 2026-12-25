@@ -1997,7 +1997,11 @@ function chaseStages(): StartStage[] {
 		const asked = pickShotPilot(search);
 		const layout = cityHere()?.layout;
 		const spot = asked && layout ? shotPilotSpot(layout, asked) : null;
-		if (spot) return [{ kind: 'pilot', at: spot.at, yaw: spot.yaw }];
+		// `?shotgarage=on` (#2902, capture only; `sim`): the Cyclone blows as the run starts, and a garage opens.
+		const lost: StartStage[] =
+			new URLSearchParams(search).get('shotgarage') === 'on' ? [{ kind: 'garage' }] : [];
+		if (spot) return [...lost, { kind: 'pilot', at: spot.at, yaw: spot.yaw }];
+		if (lost.length) return lost;
 		// `?shotdrive=whole` (#2894, capture only; `view`): in the saddle of the Cyclone beside the start.
 		const riding = new URLSearchParams(search).get('shotdrive') === 'whole';
 		return riding ? [{ kind: 'drive', dying: false }] : [];
@@ -5270,7 +5274,7 @@ engine.runRenderLoop(() => {
 			onFoot: !!pilotNow,
 			mia: !!run.death.mia,
 			craft: run.craft.position
-		}),
+		}) ?? (radarSpare && pilotNow ? (rules.garages?.code.waitingGarage(run, rules) ?? null) : null),
 		// The other players in multiplayer (#1592): a white ring each with their colour as the dot.
 		pilotNow ? (mpTabs?.players(othersAt, rules.places) ?? []) : [],
 		// Their names on the enlarged map (#3004): on foot, never in a car.
@@ -6117,6 +6121,9 @@ engine.runRenderLoop(() => {
 		const said = String(run.supplies.length);
 		if (document.body.dataset['supplies'] !== said) document.body.dataset['supplies'] = said;
 	}
+	// The Earth town's garages (#2902), and the last to open, heard as the bay is.
+	cityHere()?.garages?.frame(run.garages, fxClock, eyeNow);
+	const garageDoor = rules.garages?.code.garageSample(run, rules, fxClock) ?? null;
 	// The spare's bay doors (#451), made the first time a bay opens.
 	const bay = run.hangar?.bay ?? null;
 	const spareKit = cityHere()?.spare ?? null;
@@ -6129,7 +6136,7 @@ engine.runRenderLoop(() => {
 	spacyView?.frame(run.spacy ?? null, eyeNow);
 	// #2228's synthesised groan, now for the spare's street bay alone: David's
 	// recording (#2419, FILM_USES.hangarLift) is the U.N. Spacy hangar lift's.
-	if (liftDeckAudioOn && bay) {
+	if (liftDeckAudioOn && (bay || garageDoor)) {
 		if (!liftDeckAsked) {
 			liftDeckAsked = true;
 			void import('./ui/liftDeckAudio')
@@ -6138,7 +6145,10 @@ engine.runRenderLoop(() => {
 				})
 				.catch((error: unknown) => console.error('Spare bay lift sound could not load', error));
 		}
-		const activeLift = pickActiveLiftDeck([spareBaySample(bay, bayRise)], eye?.eye ?? eyeNow);
+		const activeLift = pickActiveLiftDeck(
+			[spareBaySample(bay, bayRise), garageDoor],
+			eye?.eye ?? eyeNow
+		);
 		liftDeckAudio?.frame(activeLift, eye);
 	}
 	if (run.spacy) {

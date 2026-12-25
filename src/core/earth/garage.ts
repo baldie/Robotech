@@ -16,6 +16,7 @@
  */
 import type { Prop, Rect, Street } from '../city/layout';
 import { box, type Box } from '../collision/proxy';
+import { reachOf } from '../collision/reach';
 import type { Vec3 } from '../math';
 import type { WorldBox } from '../world/world';
 import type { Mound } from './land';
@@ -108,6 +109,10 @@ export const atGarage = (
 export const within = (r: Rect, x: number, z: number, by: number) =>
 	x > r.x0 - by && x < r.x1 + by && z > r.z0 - by && z < r.z1 + by;
 
+const apart = (a: Rect, b: Rect) => Math.max(a.x0 - b.x1, b.x0 - a.x1, a.z0 - b.z1, b.z0 - a.z1);
+const toRect = (r: Rect, x: number, z: number) =>
+	Math.hypot(Math.max(r.x0 - x, 0, x - r.x1), Math.max(r.z0 - z, 0, z - r.z1));
+
 /** What the garages are laid clear of. */
 export interface GarageTown {
 	readonly streets: readonly Street[];
@@ -121,15 +126,78 @@ export interface GarageTown {
 }
 
 /** The town's garages: of everywhere one could front a street, the few that stand furthest apart. */
-/** Stub. */
-export function layGarages(_town: GarageTown): Garage[] {
-	return [];
+export function layGarages(town: GarageTown): Garage[] {
+	const mounds = town.land.map(({ box: b }): Rect => {
+		const r = reachOf(b);
+		const { x, z } = b.center;
+		return { x0: x - r.x, x1: x + r.x, z0: z - r.z, z1: z + r.z };
+	});
+	const free = (g: Garage) => {
+		const plan = garagePlan(g);
+		const apron = garageApron(g);
+		const clear = (r: Rect, by: number) => apart(r, plan) >= by && apart(r, apron) >= by;
+		const off = (x: number, z: number) => Math.min(toRect(plan, x, z), toRect(apron, x, z));
+		return (
+			off(town.start.x, town.start.z) >= GARAGE.start &&
+			town.roads.every((r) => apart(r, plan) >= 0) &&
+			town.houses.every((r) => clear(r, GARAGE.houses)) &&
+			mounds.every((r) => clear(r, GARAGE.things)) &&
+			town.props.every(
+				(p) => p.y > 0 || off(p.x, p.z) >= (p.kind === 'lamp' ? GARAGE.lamps : GARAGE.things + 1)
+			)
+		);
+	};
+	const spots = town.streets.flatMap((s) => {
+		const out: Garage[] = [];
+		const reach = s.width / 2 + town.pavement + GARAGE.back + HALF.deep;
+		for (let a = s.from + HALF.wide; a <= s.to - HALF.wide; a += 2)
+			for (const side of [-1, 1]) {
+				const across = s.at + side * reach;
+				out.push(
+					s.axis === 'x'
+						? { x: a, z: across, yaw: side > 0 ? Math.PI : 0 }
+						: { x: across, z: a, yaw: (-side * Math.PI) / 2 }
+				);
+			}
+		return out.filter(free);
+	});
+	const kept: Garage[] = [];
+	while (kept.length < GARAGE.count && spots.length) {
+		const from = kept.length ? kept : [town.start];
+		const least = (g: Garage) => Math.min(...from.map((k) => Math.hypot(k.x - g.x, k.z - g.z)));
+		const far = spots.reduce((a, b) => (least(b) > least(a) ? b : a));
+		if (kept.length && least(far) < GARAGE.wide * 2) break;
+		kept.push(far);
+	}
+	return kept;
 }
 
 /** A garage's walls and roof, and its door, shut. */
-/** Stub. */
-export function garageBoxes(_g: Garage): { shell: Box[]; door: Box } {
-	return { shell: [], door: box({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }) };
+export function garageBoxes(g: Garage): { shell: Box[]; door: Box } {
+	const { wall, tall, door } = GARAGE;
+	const made = (
+		right: readonly [number, number],
+		out: readonly [number, number],
+		up: readonly [number, number]
+	): Box => {
+		const r = rectFrom(g, right, out);
+		return box(
+			{ x: (r.x0 + r.x1) / 2, y: (up[0] + up[1]) / 2, z: (r.z0 + r.z1) / 2 },
+			{ x: (r.x1 - r.x0) / 2, y: (up[1] - up[0]) / 2, z: (r.z1 - r.z0) / 2 }
+		);
+	};
+	const [w, d, half] = [HALF.wide, HALF.deep, HALF.wide - wall];
+	const front = [d - wall, d] as const;
+	return {
+		shell: [
+			made([-w, w], [-d, -d + wall], [0, tall - wall]),
+			made([-w, -w + wall], [-d + wall, d], [0, tall - wall]),
+			made([w - wall, w], [-d + wall, d], [0, tall - wall]),
+			made([-half, half], front, [door, tall - wall]),
+			made([-w, w], [-d, d], [tall - wall, tall])
+		],
+		door: made([-half, half], [d - wall * 0.75, d - wall * 0.25], [0, door])
+	};
 }
 
 /** One that has opened: which, and the run's clock (ms) as its door started up. */
@@ -177,7 +245,15 @@ export const spareSpot = (g: Garage): Vec3 & { heading: number } => ({
  * all the way up, then out of the way, under the ground. Boxes are moved in
  * place, as a fallen house's are (core/city/ruin `sinkBoxes`): runs share a world.
  */
-/** Stub. */
-export function garageDoors(_boxes: readonly WorldBox[]) {
-	return (_run: Garages | undefined, _clock: number): void => undefined;
+export function garageDoors(boxes: readonly WorldBox[]) {
+	const doors = boxes.flatMap(({ box: b, garage }) =>
+		garage === undefined ? [] : [{ box: b as { center: Vec3; half: Vec3 }, garage }]
+	);
+	return (run: Garages | undefined, clock: number, t: GarageTuning = GARAGE): void => {
+		for (const { box: b, garage } of doors) {
+			const o = run?.open.find((d) => d.garage === garage);
+			const y = o && doorUp(o, clock, t) >= 1 ? -b.half.y - 0.5 : b.half.y;
+			if (b.center.y !== y) b.center = { ...b.center, y };
+		}
+	};
 }

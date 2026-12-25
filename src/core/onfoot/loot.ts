@@ -32,7 +32,16 @@ export type RadarKind = LootKind | 'foe' | 'spare' | 'stereo';
 
 /** A radar mark's shape on the pilot's storey: told apart by shape as well as colour. */
 export type LootShape =
-	'dot' | 'diamond' | 'ring' | 'star' | 'plus' | 'wedge' | 'fighter' | 'boombox' | 'cross';
+	| 'dot'
+	| 'diamond'
+	| 'ring'
+	| 'star'
+	| 'plus'
+	| 'wedge'
+	| 'fighter'
+	| 'boombox'
+	| 'cross'
+	| 'garage';
 
 /*
  * Taste call (taste:ui, #556; a guess not yet seen by David, Taste.md): one
