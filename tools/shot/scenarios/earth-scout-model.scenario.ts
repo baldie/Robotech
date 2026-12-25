@@ -16,7 +16,23 @@ const show = (
 	...more
 });
 
+/** How the ones that hunt you carry themselves (#2909), each held at its plainest. */
+const BODY = '-175:1.35:1,6.5,40,-8';
+
 export default {
+	'scout-body-rounds': show('rounds,0.1', BODY, 'An Invid Scout on its rounds (#2909)'),
+	'scout-body-notice': show(
+		'notice',
+		BODY,
+		'An Invid Scout that has just noticed something (#2909)'
+	),
+	'scout-body-search': show('search,0.2', BODY, 'An Invid Scout searching (#2909)'),
+	'scout-body-chase': show('chase,0.2', BODY, 'An Invid Scout coming for you (#2909)'),
+	'scout-body-raise': show('raise,1', BODY, 'An Invid Scout, claw up to strike (#2909)'),
+	'scout-body-strike': show('strike,1', BODY, 'An Invid Scout, claw down (#2909)'),
+	'scout-body-flinch': show('flinch', BODY, 'An Invid Scout as it is hit (#2909)'),
+	'scout-body-hurt': show('hurt,0.1', BODY, 'An Invid Scout badly hurt (#2909)'),
+	'scout-body-down': show('down,1', BODY, 'An Invid Scout brought down (#2909)'),
 	'scout-front': show('stand', '-175:1.35:1,6,90,-4', 'The Invid Scout (#3119) from the front'),
 	'scout-side': show('stand', '-175:1.35:1,6,0,-4', 'The Invid Scout (#3119) from its side'),
 	'scout-back': show('stand', '-175:1.35:1,6,-90,-8', 'The Invid Scout (#3119) from behind'),

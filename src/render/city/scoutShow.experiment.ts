@@ -2,7 +2,7 @@ import { toggle } from '../../core/experimentEntry';
 
 // `?scoutshow=on` (render/city/scoutShow pickScoutShow): `view`.
 // The Invid Scout's model (#3119) on show at the Earth town's start, moving a
-// joint at a time. The ones that hunt you are still blocks until #2909.
+// joint at a time. The ones that hunt you wear it too (#2909).
 export const order = 248;
 
 export default toggle({
