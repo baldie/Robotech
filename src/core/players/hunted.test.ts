@@ -98,6 +98,16 @@ describe('their fire hurts whoever it reaches (#3031)', () => {
 		return m.shield.hitAt !== null || m.hull.hits > 0;
 	};
 
+	/** The tick its fire first reaches `id`, and the world before it. Its first bursts miss (guide/roam `firstMiss`). */
+	const tillHurt = (world: World, id: string) => {
+		for (let t = 0; t < 700; t++) {
+			const out = stepWorld(world, {}, rules);
+			if (worn(out.world, id)) return { ...out, before: world };
+			world = out.world;
+		}
+		return expect.fail(`${id} is never hurt by its fire`);
+	};
+
 	it.each([
 		['ben', ['ada', 'ben']],
 		['ada', ['ben', 'ada']]
@@ -106,12 +116,10 @@ describe('their fire hurts whoever it reaches (#3031)', () => {
 		const seat = (id: string) =>
 			guardianAt(foe, id === front ? spot(70, AHEAD) : spot(180, BEHIND), rules);
 		const world = worldOf(Object.fromEntries(order.map((id) => [id, seat(id)])));
-		const { steps } = wait(world, 420, rules);
-		const hurt = steps.find((s) => worn(s.world, front));
-		expect(hurt, 'hurt by its fire').toBeDefined();
+		const hurt = tillHurt(world, front);
 		const other = order.find((id) => id !== front)!;
-		expect(worn(hurt!.world, other)).toBe(false);
-		expect(hurt!.events.filter((e) => e.kind === 'shield')).toMatchObject([
+		expect(worn(hurt.world, other)).toBe(false);
+		expect(hurt.events.filter((e) => e.kind === 'shield')).toMatchObject([
 			{ who: { player: front } }
 		]);
 	});
@@ -153,15 +161,8 @@ describe('their fire hurts whoever it reaches (#3031)', () => {
 			ada: guardianAt(foe, spot(180, BEHIND), rules),
 			ben: guardianAt(foe, spot(70, AHEAD), rules)
 		});
-		// The foe has ben before its guns, and then he drops.
-		let now = world;
-		let fired = false;
-		for (let t = 0; t < 420 && !fired; t++) {
-			const out = stepWorld(now, {}, rules);
-			fired = worn(out.world, 'ben');
-			if (!fired) now = out.world;
-		}
-		expect(fired).toBe(true);
+		// It has ben before its guns, its next round on him, and then he drops.
+		const now = tillHurt(world, 'ben').before;
 		const before = strength(now, 'ben');
 		const held = wait(now, 120, rules, HELD).world;
 		expect(worn(held, 'ben')).toBe(false);
@@ -175,7 +176,7 @@ describe('their fire hurts whoever it reaches (#3031)', () => {
 			stepPlayer({ ...run, you }, hands(), rules, undefined, fire)
 		);
 		expect(mine!.parked).toMatchObject({ fired: true, hit: false });
-		expect(mine!.run.hangar!.firedAt).toBe(run.clock);
+		expect(mine!.run.hangar!.firedAt).toBe(mine!.run.clock);
 		expect(theirs!.parked).toBeUndefined();
 	});
 });

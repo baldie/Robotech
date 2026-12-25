@@ -42,8 +42,12 @@ import {
 import type { Run, RunRules } from '../run';
 import { spacyInstance } from '../spacy/lift';
 
-/** The run's fields only the server steps by: the last foe id given, and the fire on its way to a car. */
-export const KEPT = ['foeSerial', 'carStrikes'] as const satisfies readonly (keyof Run)[];
+/** The run's fields only the server steps by: the last foe id given, the fire on its way to a car, and what the foes hear of the world. */
+export const KEPT = [
+	'foeSerial',
+	'carStrikes',
+	'worldNoise'
+] as const satisfies readonly (keyof Run)[];
 type Kept = (typeof KEPT)[number];
 
 /** Another player, as they can be drawn. */
@@ -104,8 +108,8 @@ const NOBODY: ReadonlySet<PlayerId> = new Set();
 
 /** `foe` with what shows of its mind in place of its mind. */
 function foeSeen(foe: Lead): Lead {
-	const { roam, stuck, ...seen } = foe;
-	return roam || stuck ? { ...seen, tell: tellOf(foe) } : foe;
+	const { roam, stuck, hunt, ...seen } = foe;
+	return roam || stuck || hunt ? { ...seen, tell: tellOf(foe) } : foe;
 }
 
 /** `run`'s own part as its view has it: what a client's prediction is compared by (#2432, core/net/own). */

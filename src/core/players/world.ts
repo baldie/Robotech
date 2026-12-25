@@ -21,12 +21,14 @@ import { carriedHere } from '../hand/hand';
 import type { Vec3 } from '../math';
 import { applyAct, type RunAct } from '../net/acts';
 import {
+	arriving,
 	countdownLeft,
 	countedDown,
 	gripLoosed,
 	handsEmptied,
 	letGo,
 	noPresses,
+	quarryOf,
 	spendProtoculture,
 	stepPlayer,
 	stepRun,
@@ -408,11 +410,23 @@ function othersOf(
 
 /** Everybody who is not MIA, as the foes read them (#3031), `still` those nobody steps. */
 export function aroundOf(
-	_world: World,
-	_rules: Pick<RunRules, 'spare'>,
-	_still: ReadonlySet<PlayerId> = NOBODY
+	world: World,
+	rules: Pick<RunRules, 'spare'>,
+	still: ReadonlySet<PlayerId> = NOBODY
 ): readonly Around[] {
-	return [];
+	return Object.keys(world.players).flatMap((id) => {
+		const p = world.players[id]!;
+		if (p.mia) return [];
+		const safe = still.has(id) || arriving(p) || (!!p.card && cardHolds(p.card));
+		const quarry = quarryOf(seatOf(world, id), rules.spare?.tuning);
+		return [{ id, quarry, ...(safe ? { safe: true as const } : {}) }];
+	});
+}
+
+/** `run`, its step told where the others are (#3031); a player alone's as it is. */
+function amongThem(run: Run, id: PlayerId, around: () => readonly Around[]): Run {
+	if (!run.others) return run;
+	return { ...run, others: { ...run.others, around: around().filter((a) => a.id !== id) } };
 }
 
 const STILL: Vec3 = { x: 0, y: 0, z: 0 };
@@ -494,7 +508,7 @@ export function stepSeat(
 	rules: RunRules,
 	still?: ReadonlySet<PlayerId>
 ): { readonly world: World; readonly step: RunStep; readonly events: readonly WorldEvent[] } {
-	const was = seatOf(world, id, still);
+	const was = amongThem(seatOf(world, id, still), id, () => aroundOf(world, rules, still));
 	const step = stepRun(was, input, rules);
 	return {
 		world: handsAfter(world, withSeat(world, id, step.run), id, rules),
@@ -573,9 +587,10 @@ export function stillTill(
 /**
  * One tick for everybody in `world` (#2429; multiplayer spec section 4.2): the
  * world once, and each player's own part once, on their own input. The first
- * in `turnsOf` steps whole, the world with them, and is whom the foes hunt
- * (every player is, from phase 5); then each of the rest steps their own part
- * (core/run `stepPlayer`) on the world as the ones before left it. A player
+ * in `turnsOf` steps whole, the world with them; then each of the rest steps
+ * their own part (core/run `stepPlayer`) on the world as the ones before left
+ * it. The foes hunt every one of them (#3031, core/foes/targets), and what they
+ * fire in the first one's step hurts whoever it reaches. A player
  * alone steps as they always did.
  *
  * `events` is the tick's one list; a page hears its own in it (`heardBy`).
@@ -608,12 +623,15 @@ export function stepWorld(
 	steps[first] = led.step;
 	events.push(...led.events);
 	let next = led.world;
+	// What the foes fired as the first one moved them, for everybody it reaches (#3031).
+	const fire = led.step.intruderFire;
+	const around = rest.length ? aroundOf(next, rules, still) : [];
 	for (const id of rest) {
 		// The tick has gone by for the world, not yet for them: their clock and trains start it.
-		const was = at(seatOf(next, id), clock, tramHolds);
+		const was = amongThem(at(seatOf(next, id), clock, tramHolds), id, () => around);
 		const step = waiting.has(id)
-			? waited(was, stepPlayer(atRest(was), HANDS_OFF, heldRules(rules), next.tramHolds))
-			: stepPlayer(was, inputs[id] ?? HANDS_OFF, rules, next.tramHolds);
+			? waited(was, stepPlayer(atRest(was), HANDS_OFF, heldRules(rules), next.tramHolds, fire))
+			: stepPlayer(was, inputs[id] ?? HANDS_OFF, rules, next.tramHolds, fire);
 		steps[id] = step;
 		const after = withSeat(next, id, at(step.run, next.clock, next.tramHolds));
 		// What the mission did this tick is told each of them too (the doors shutting behind them).
@@ -634,7 +652,7 @@ function stepWaiting(
 	rules: RunRules,
 	still: ReadonlySet<PlayerId>
 ): ReturnType<typeof stepSeat> {
-	const was = seatOf(world, id, still);
+	const was = amongThem(seatOf(world, id, still), id, () => aroundOf(world, rules, still));
 	const step = waited(was, stepRun(atRest(was), HANDS_OFF, heldRules(rules)));
 	return {
 		world: handsAfter(world, withSeat(world, id, step.run), id, rules),

@@ -102,6 +102,7 @@ export const ALARM_REACH = 450;
 
 /** What it sees of the player: the pilot on foot (and the parked Veritech), or the machine. */
 export function actorsOf(q: Quarry): Actor[] {
+	if (q.nobody) return [];
 	if (q.afoot) {
 		const out: Actor[] = [
 			{

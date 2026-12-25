@@ -279,13 +279,17 @@ function joined(a: unknown, b: unknown): unknown {
 /** Whether `e` is a foe's own, by its body. */
 const foes = (e: WorldEvent): e is BodyEvent => !!e.who && 'foe' in e.who;
 
+/** Whether `e` is a foe's warning to somebody else (#3031): found, or locked on to. */
+const elsewhere = (e: BodyEvent, me: PlayerId): boolean =>
+	(e.kind === 'alert' || e.kind === 'lock') && e.player !== undefined && e.player !== me;
+
 /** `told` as `me`'s page answers it. */
 export function heardBy<R extends Run>(me: PlayerId, told: Told<R>): Heard<R> {
 	const out: Record<string, unknown> = {};
 	const bodies: BodyEvent[] = [];
 	for (const e of told.events) {
 		if (foes(e)) {
-			bodies.push(e);
+			if (!elsewhere(e, me)) bodies.push(e);
 			continue;
 		}
 		if (e.who && e.who.player !== me) continue;

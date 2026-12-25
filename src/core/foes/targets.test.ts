@@ -151,10 +151,10 @@ describe('the wave spreads out (#3031)', () => {
 		after(foes).filter((a) => a === id).length;
 
 	it('no more than half of it on one player while another is in sight', () => {
-		const foes = go(five, people({ ada: 60, ben: 500 }), sees);
+		const foes = go(five, people({ ada: 200, ben: 500 }), sees);
 		expect([count(foes, 'ada'), count(foes, 'ben')]).toEqual([3, 2]);
 		// ...and somebody walking in draws no more than their share, however near.
-		const three = go(foes, people({ ada: 60, ben: 500, cat: 20 }), sees, 60, 1000);
+		const three = go(foes, people({ ada: 200, ben: 500, cat: 20 }), sees, 60, 1000);
 		expect(count(three, 'cat')).toBe(3);
 	});
 

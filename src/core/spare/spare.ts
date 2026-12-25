@@ -234,13 +234,14 @@ export function placeBay(
 	rnd: () => number,
 	t: SpareTuning = SPARE,
 	/** Where the others are (#3031): it comes up under nobody. */
-	_others: readonly Vec3[] = []
+	others: readonly Vec3[] = []
 ): Vec3 | null {
 	const lost = point(wreck.x, wreck.z);
 	const within = candidates.filter((c) => gap(point(c.x, c.z), lost) <= t.far);
 	const keepFrom = [
 		{ area: lost, distance: t.near },
-		...(intruder ? [{ area: point(intruder.x, intruder.z), distance: t.clearOfIntruder }] : [])
+		...(intruder ? [{ area: point(intruder.x, intruder.z), distance: t.clearOfIntruder }] : []),
+		...others.map((p) => ({ area: point(p.x, p.z), distance: t.clearOfIntruder }))
 	];
 	const [pick] = spread(within, (c) => point(c.x, c.z), rnd, { spacing: 0, max: 1, keepFrom });
 	if (pick) return pick;

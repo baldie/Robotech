@@ -1102,6 +1102,11 @@ export interface Quarry {
 	readonly parked?: Vec3 | null;
 	/** This quarry is the parked machine itself, spotted (#451): it charges it, whatever its mood. */
 	readonly wreck?: boolean;
+	/**
+	 * There is nobody to go for (#3031): every player is arriving, missing or
+	 * gone. Its eyes find no one; its prowl drifts where one will be.
+	 */
+	readonly nobody?: true;
 }
 
 /**

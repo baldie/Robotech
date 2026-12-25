@@ -2,6 +2,7 @@
 import { intruder, pilotAt } from '../foes/footStomp.checks';
 import type { Lead } from '../guide/lead';
 import type { Vec3 } from '../math';
+import { lookRotation } from '../mission/sequencer';
 import type { Run, RunRules } from '../run';
 import { deathless } from './stepWorld.checks';
 import { createWorld, joinWorld, stepWorld, type World } from './world';
@@ -14,10 +15,12 @@ export function watcher(r: RunRules = deathless): Lead {
 	return { ...foe, roam };
 }
 
-/** A player stood in their Guardian at `at` on the street, in a fight with `foe`. */
+/** A player stood in their Guardian at `at` on the street, its nose on `foe`. */
 export function guardianAt(foe: Lead, at: Vec3, r: RunRules = deathless): Run {
 	const run = pilotAt(foe, at, r);
-	const craft = { ...run.craft, position: { ...at, y: 7.9 }, speed: 0 };
+	const position = { ...at, y: 7.9 };
+	const orientation = lookRotation({ x: foe.position.x - at.x, y: 0, z: foe.position.z - at.z });
+	const craft = { ...run.craft, position, orientation, speed: 0 };
 	return {
 		...run,
 		foot: null,

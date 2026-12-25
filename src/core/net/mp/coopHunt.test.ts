@@ -13,8 +13,8 @@ import { record } from './script.checks';
 import { createSharedRoom, type SharedOptions } from './sharedRoom.checks';
 
 const RULES = coopRules(deathless);
-/** Ada far down the street it faces, Ben close by. */
-const WHERE = [spot(230, 0), spot(60, 0)];
+/** Ada far down the street it faces, Ben close by and to one side. */
+const WHERE = [spot(230, 0), spot(60, 0.12)];
 
 function room(script: SharedOptions['script'], over: Partial<SharedOptions> = {}) {
 	let seated = 0;
@@ -48,7 +48,7 @@ describe('whom it is after, on both pages (#3031)', () => {
 		const h = room((i, t) => record(t, { fire: i === 0 && t > 90 }));
 		h.run(90);
 		expect(h.after()).toEqual(['ben', 'ben', 'ben']);
-		h.run(60);
+		h.run(100);
 		expect(h.after()).toEqual(['ada', 'ada', 'ada']);
 		// Nobody was told a thing of its mind but that.
 		for (const p of h.pages) {
@@ -59,8 +59,8 @@ describe('whom it is after, on both pages (#3031)', () => {
 	});
 
 	it('a player who drops in the fight is left alone, and nothing hurts them', () => {
-		// Ben's page goes silent; the room holds his seat.
-		const h = room((i, t) => (i === 1 && t > 90 ? null : record(t)), { alive: false });
+		// Ben's connection goes; the room holds his seat.
+		const h = room((_, t) => record(t), { lost: { 1: 95 } });
 		h.run(90);
 		expect(h.after()[0]).toBe('ben');
 		h.run(300);

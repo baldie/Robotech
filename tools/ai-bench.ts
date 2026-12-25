@@ -17,7 +17,8 @@ import { cityProxies } from '../src/core/city/biome';
 import { cityLayout } from '../src/core/city/layout';
 import { createHealth } from '../src/core/combat/damage';
 import type { Lead } from '../src/core/guide/lead';
-import { roamRules, roamWorld, startRoam, stepRoam } from '../src/core/guide/roam';
+import { chosen } from '../src/core/foes/targets';
+import { awareOf, roamRules, roamWorld, startRoam, stepRoam } from '../src/core/guide/roam';
 import { ALERT } from '../src/core/guide/alert';
 import { nudged, UNSTICK, watchStuck } from '../src/core/foes/unstick';
 import { CASSETTE, stepHeld, transfix } from '../src/core/cassette/cassette';
@@ -159,6 +160,63 @@ const charged = [
 console.log(
 	`${ENEMIES} city intruders charging a Veritech (#585): ${(charged.perStep * 1000).toFixed(1)} µs per step (${charged.shots} rounds a minute between them)`
 );
+
+// Eight players to go for (#3031, core/foes/targets): the same ten, each looking and
+// listening for up to four Veritechs spread along the boulevard, choosing, then stepping after its own.
+function hunting(players: number): { perStep: number; choosing: number; after: number } {
+	let all: readonly (Lead | null)[] = Array.from({ length: ENEMIES }, (_, i) => {
+		const at = { x: -900 + i * 180, y: 50, z: boulevard };
+		const lead: Lead = {
+			travelled: 0,
+			position: at,
+			before: at,
+			orientation: { x: 0, y: 0, z: 0, w: 1 },
+			moving: true,
+			health: createHealth('leader')
+		};
+		return startRoam(lead, hearing, i);
+	});
+	let choosing = 0;
+	const start = performance.now();
+	for (let s = 0; s < STEPS; s++) {
+		const prey = Array.from({ length: players }, (_, p) => {
+			const position = { x: -800 + p * 220 + s * 0.05, y: 9, z: boulevard + 22 };
+			const noise = [{ at: position, reach: 260 }];
+			return {
+				id: `p${p}`,
+				quarry: { position, afoot: false, forward: { x: 1, y: 0, z: 0 }, noise }
+			};
+		});
+		const t0 = performance.now();
+		all = chosen(all, {
+			prey,
+			clock: s * STEP_MS,
+			dtMs: STEP_MS,
+			sense: (foe, _, quarry, was) =>
+				awareOf({ ...foe, roam: { ...foe.roam!, alert: was } }, hearing, quarry, STEP_MS, (t) => t)
+					?.alert ?? was
+		});
+		choosing += performance.now() - t0;
+		all = all.map((foe) => {
+			const { quarry } = prey.find((p) => p.id === foe!.hunt!.after)!;
+			return stepRoam(foe!, hearing, quarry, STEP_MS).lead;
+		});
+	}
+	return {
+		perStep: (performance.now() - start) / STEPS,
+		choosing: choosing / STEPS,
+		after: new Set(all.map((f) => f!.hunt!.after)).size
+	};
+}
+hunting(8);
+for (const players of [1, 8]) {
+	const best = [hunting(players), hunting(players), hunting(players)].sort(
+		(a, b) => a.perStep - b.perStep
+	)[0]!;
+	console.log(
+		`${ENEMIES} city intruders with ${players} to go for (#3031): ${(best.perStep * 1000).toFixed(1)} µs per step, ${(best.choosing * 1000).toFixed(1)} of it choosing (${best.after} hunted at the end)`
+	);
+}
 
 // Drawn by the song (#892): ten battle pods each find their way down the
 // streets to the stereo once (core/cassette/songRun), then run it, every step.

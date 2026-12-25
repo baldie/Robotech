@@ -213,7 +213,8 @@ export function tellOf(foe: Lead): FoeTell | null {
 	return {
 		alert: alert ? { state: alert.state, ms: alert.ms } : null,
 		velocity,
-		action: brain.action
+		action: brain.action,
+		...(foe.hunt?.after ? { after: foe.hunt.after } : {})
 	};
 }
 
@@ -397,7 +398,7 @@ const TURN_TAU = 0.3;
 export function stepLead(
 	lead: Lead,
 	path: Path,
-	player: FlightState,
+	player: Pick<FlightState, 'position'>,
 	arrival: Arrival | null,
 	dtMs: number
 ): Lead {
