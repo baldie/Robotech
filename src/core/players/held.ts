@@ -16,6 +16,7 @@ import { fireOf } from '../drive/fuse';
 import { grounded } from '../guardian/mode';
 import { windowCutOn } from '../guardian/windowCut';
 import { noPresses, type Run, type RunRules } from '../run';
+import { rising } from '../spare/spare';
 
 /**
  * Whether `run`'s player can be held: their body is theirs alone to move. Not
@@ -64,29 +65,41 @@ export function atRest(run: Run): Run {
 }
 
 /**
+ * Whether the machine is the spare's to place, not the player's (#3042): the one
+ * they left was lost this step and the spare called up is another, or the spare
+ * is still on its way up a street bay.
+ */
+const spareMoved = (was: Run, now: Run): boolean =>
+	was.hangar?.spares !== now.hangar?.spares || rising(was.hangar, was.clock);
+
+/**
  * `now`, the held step from `was`, with the player's body as `was` has it, to
  * the last bit: their page has it so too. What was done to them stands, and
  * where it took their body from them (lost, their car wrecked, the floor gone
- * from under them) so does the whole step.
+ * from under them) so does the whole step. A spare stands where the step has it.
  */
 export function heldAt(was: Run, now: Run): Run {
 	if (!holdable(now) || !!was.foot !== !!now.foot || !!was.drive !== !!now.drive) return now;
-	if (grounded(was.mode) !== grounded(now.mode)) return now;
+	const moved = spareMoved(was, now);
+	if (!moved && grounded(was.mode) !== grounded(now.mode)) return now;
 	const { craft, roll, yaw, boost, mode, fall, foot, drive, presses } = was;
+	const machine = {
+		craft,
+		craftBefore: craft,
+		mode,
+		fall,
+		...('wheels' in was ? { wheels: was.wheels } : {}),
+		...('climbOut' in was ? { climbOut: was.climbOut } : {})
+	};
 	return {
 		...noPresses(now),
 		...(presses ? { presses } : {}),
-		craft,
-		craftBefore: craft,
+		...(moved ? {} : machine),
 		roll,
 		yaw,
 		boost,
-		mode,
-		fall,
 		foot,
 		footBefore: foot,
-		...('wheels' in was ? { wheels: was.wheels } : {}),
-		...('climbOut' in was ? { climbOut: was.climbOut } : {}),
 		...(drive && now.drive
 			? {
 					drive: {

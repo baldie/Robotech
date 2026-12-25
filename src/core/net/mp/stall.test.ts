@@ -268,3 +268,104 @@ describe('what a stall is worth (#3011)', () => {
 		for (let seat = 1; seat <= 8; seat++) expect(room.queued(seat)).toBeLessThan(10);
 	});
 });
+
+/** A seat whose world only counts: the late records it was given, and every tick it was not waiting. */
+function counted() {
+	const steps = { late: 0, own: 0, waited: 0 };
+	let can = true;
+	let inside = false;
+	const world: RoomWorld = {
+		playerOf: (token) => token,
+		enter: () => void (inside = true),
+		has: () => inside,
+		holds: () => can,
+		leave: () => void (inside = false),
+		letGo: () => {},
+		screen: () => {},
+		took: () => {},
+		step: (_, reads, late) => {
+			steps.late += late?.size ?? 0;
+			steps[reads.get(1) === 'held' ? 'waited' : 'own']++;
+		},
+		snap: () => null,
+		truth: () => null,
+		world: null
+	};
+	const room = createRoom({ seed: 1, world });
+	room.receive(1, { kind: 'hello', v: MP_VERSION, name: 'Rick' });
+	room.receive(1, { kind: 'enter', entry: 1, screen: PLAIN_SCREEN });
+	let made = 0;
+	/** The page makes `n` records, and they all come at once. */
+	const send = (n: number) => {
+		for (let i = 0; i < n; i += 3) {
+			room.receive(1, {
+				kind: 'input',
+				records: records(made, Math.min(3, n - i)).map(toWire),
+				pose: null,
+				world: { entry: 1, snap: null }
+			});
+			made += Math.min(3, n - i);
+		}
+	};
+	const quiet = (n: number) => {
+		for (let t = 0; t < n; t++) room.tick();
+	};
+	/** `n` ticks played as ever: three records every third tick. */
+	const play = (n: number) => {
+		for (let t = 0; t < n; t += 3) {
+			send(3);
+			quiet(3);
+		}
+	};
+	send(3);
+	quiet(5);
+	play(30);
+	return {
+		steps,
+		/** The page itself stops for `n` ticks: it makes no record, and none is late. */
+		freeze: (n: number, waits: boolean) => {
+			can = waits;
+			quiet(n);
+			can = true;
+			play(60);
+		},
+		/** The connection stalls, the page playing on: the player waits through `waits` of it, then is moved on through `coasts`. */
+		stall: (waits: number, coasts: number) => {
+			const late = steps.late;
+			quiet(waits);
+			can = false;
+			quiet(coasts);
+			can = true;
+			send(waits + coasts);
+			play(300);
+			return steps.late - late;
+		}
+	};
+}
+
+describe('late records, and what they are for (#3042)', () => {
+	it('a stretch the player was moved through is not stepped again, whatever they waited before', () => {
+		const s = counted();
+		s.freeze(300, true);
+		expect(s.steps.waited).toBeGreaterThan(290);
+		// A car in a Battloid's hands: moved on through all of it.
+		expect(s.stall(0, 60)).toBe(0);
+	});
+
+	it.each([
+		[60, 30],
+		[30, 60],
+		[200, 40]
+	])(
+		'of a stall waited through for %d ticks, then not for %d, only the first is',
+		(waits, coasts) => {
+			const s = counted();
+			s.freeze(300, true);
+			s.freeze(60, false);
+			const late = s.stall(waits, coasts);
+			expect(late).toBeLessThanOrEqual(waits);
+			// What is left of a queue once it is short again is no longer late.
+			expect(late).toBeGreaterThanOrEqual(waits - 8);
+		}
+	);
+});
