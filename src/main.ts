@@ -16,6 +16,7 @@ import {
 	type ChaseView
 } from './core/camera/chase';
 import { leanOrientation, stepLean } from './core/camera/roll';
+import { craftFades } from './core/camera/bodyFade';
 import { keepCutInHull } from './core/camera/cut';
 import {
 	cityHold,
@@ -510,6 +511,7 @@ import { inTunnel } from './core/audio/tunnel';
 import { tunnelOf } from './core/city/tunnel';
 import {
 	pickShipHits,
+	shipHitsArmed,
 	SHIP_HITS,
 	shiverAt,
 	startShipHits,
@@ -5748,7 +5750,12 @@ engine.runRenderLoop(() => {
 	// Ship hits outside (#743): in the city, the arrival over, the run on and the
 	// pilot alive; held while a building rumbles or comes down (#581).
 	const shipHitS = shipHitsFrame(
-		rules !== spaceRules && !!cityHere() && !run.arrival && ended === null && down === null,
+		shipHitsArmed({
+			inCity: rules !== spaceRules && !!cityHere(),
+			arrival: run.arrival,
+			ended: ended !== null,
+			mia: down !== null
+		}),
 		frozen || paused ? 0 : fxDt
 	);
 	const shaken = graze.frame(
@@ -6389,7 +6396,7 @@ engine.runRenderLoop(() => {
 					},
 				enginesLit,
 				// Not on the launch's deck move nor the way down into the city: their shots are composed.
-				seen === view && !run.intro && !run.arrival
+				craftFades(seen === view, run)
 			);
 		// How much of the pilot and of the machine drew (#1090), for a headless check.
 		const shown = `${(footStage?.shown ?? 1).toFixed(2)}:${game.craftShown.toFixed(2)}`;
