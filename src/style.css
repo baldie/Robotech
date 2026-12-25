@@ -1002,6 +1002,10 @@ body[data-storm='thick'] #radar {
 	align-items: center;
 	gap: 0.4rem;
 }
+/* On Earth the tank's row alone (#2897). */
+#meters .meter[hidden] {
+	display: none;
+}
 #meters .label {
 	min-width: 2.8rem;
 }

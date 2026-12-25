@@ -117,6 +117,7 @@ import { tramEvent, type TramState } from './core/city/trams';
 import { tramPoseKind } from './core/city/tramPose';
 import { TRAM, trackZ, type Track } from './core/city/levels';
 import type { BeaconShown, StrikeView } from './render/city/strikeView';
+import type { CellShown, CellView } from './render/city/cellView';
 import type { ScoutView } from './render/city/scoutView';
 import type { StormView } from './render/sky/storm';
 import { pickStorm, stormDepth, stormHides, stormWind } from './core/earth/storm';
@@ -246,7 +247,7 @@ import type { RepairAudio } from './ui/repairAudio';
 import { depotsOf } from './core/depot/depots';
 import { repairFill } from './core/depot/repair';
 import { carriedBeacon, carriedTape } from './core/depot/carry';
-import { carriedHere, shownAt } from './core/hand/hand';
+import { carriedHere, shownAt, type HeldKind } from './core/hand/hand';
 import { repairPoseKind } from './core/depot/pose';
 import { pickBreakBeacon } from './render/city/beacons';
 import type { Carrier, DepotView } from './render/city/depotView';
@@ -3377,7 +3378,7 @@ function depotFrame(eye: Vec3, live: boolean) {
  * The items of `kind` put down in the street this run (#918, core/hand): where
  * each lies. In its last 10 s before it goes home it blinks (#924): off-beats are left out.
  */
-function lyingOf(kind: 'kit' | 'tape' | 'beacon') {
+function lyingOf(kind: HeldKind) {
 	return (run.hand?.dropped ?? [])
 		.filter(
 			(d) =>
@@ -3444,6 +3445,22 @@ if (onEarth)
 	void import('./render/city/scoutView')
 		.then(({ createScoutView }) => (scoutView = createScoutView(game.scene)))
 		.catch((error: unknown) => console.error('The Scout could not be drawn', error));
+/** The Earth town's cells of Protoculture (#2897): lying about, and the one in the pilot's fist. */
+let cellView: CellView | null = null;
+if (onEarth)
+	void import('./render/city/cellView')
+		.then(({ createCellView }) => (cellView = createCellView(game.scene)))
+		.catch((error: unknown) => console.error('The cells could not be drawn', error));
+function cellFrame(eye: Vec3) {
+	if (!cellView || !run.cells) return;
+	const cells: CellShown[] = lyingOf('cell');
+	const carrier = run.drive ? null : carrierNow(run.foot, run.cells.held);
+	if (carrier) cells.push(cellView.carried(carrier));
+	cellView.frame(cells, eye);
+	// The tank, and whether a cell is in hand, for a headless check.
+	const said = `${run.tank?.level.toFixed(1)}:${run.cells.held ? 'held' : ''}`;
+	if (document.body.dataset['tank'] !== said) document.body.dataset['tank'] = said;
+}
 let strikeView: StrikeView | null = null;
 /** The cutscene's rounds (#1030): times their size, and the beads trailing each, this many ms apart. Taste guess. */
 const CUT_TRACER = { size: 3, beads: 6, everyMs: 45 } as const;
@@ -4412,6 +4429,16 @@ engine.runRenderLoop(() => {
 			if (step.cassette === undefined)
 				document.body.dataset['cassette'] = run.cassette?.phase ?? '';
 		}
+		// Protoculture on Earth (#2897): a cell taken, or poured in the tank; the tank's own no; the engine dying.
+		if (step.hand?.picked === 'cell' || step.cells?.filled) shieldSound.chime();
+		if (step.cells?.refused) {
+			// Full, a dull knock; empty, a starter that never catches.
+			if (step.cells.refused === 'full') shieldSound.dry();
+			else
+				driveAudio?.step({ in: { runs: false, bike: true } }, Math.round(run.clock / STEP_MS), 0);
+			meterHud.refuse(step.cells.refused);
+		}
+		if (step.cells?.dry) driveAudio?.sputter(Math.round(step.run.clock / STEP_MS));
 		// A supply picked up (#443): the pickup chime, and what it was for a headless check.
 		if (step.supplied?.length) {
 			shieldSound.chime();
@@ -5043,12 +5070,8 @@ engine.runRenderLoop(() => {
 		run.foot && run.footBefore
 			? easePilot(lookNow(lerpPilot(run.footBefore, run.foot, alpha)), eased)
 			: null;
-	// The repair kit, or (#918) Minmei's tape, in the right fist (#862): the arm takes it.
-	footStage?.carry(
-		carryPose &&
-			!!run.foot &&
-			(!!run.repair?.toolkit || carriedHere(run.cassette) || carriedHere(run.beacon))
-	);
+	// Whatever the pilot holds (#918), in the right fist (#862): the arm takes it.
+	footStage?.carry(carryPose && !!pilotNow && !!heldBy(run, rules));
 	// The hand blaster (#2896), in the hand that is free: held out a moment after a shot.
 	footStage?.blaster(
 		playerMode === 'foot' && rules.blaster && rules.foot
@@ -6073,6 +6096,7 @@ engine.runRenderLoop(() => {
 		cassetteFrame(seen?.eye ?? view.eye, seen, inCity && ended === null && !paused);
 		depotFrame(seen?.eye ?? view.eye, inCity && ended === null && !paused && down === null);
 		scoutView?.frame(run.scouts ?? [], alpha);
+		cellFrame(seen?.eye ?? view.eye);
 		if (run.scouts) {
 			// Where each Scout is and what it knows, for a headless check.
 			const said = run.scouts
@@ -6555,7 +6579,9 @@ engine.runRenderLoop(() => {
 					// The gun's capacity is the pilot's (#1981): the wallet's ticks on the machine's bar.
 					podTicks(run.wallet, rules.economy)
 				)
-			: null
+			: null,
+		// What the Cyclone has left (#2897), on foot too: it is what the pilot plans by.
+		(ended === null && down === null && run.tank) || null
 	);
 	if (run.meters) {
 		const { missiles: bay, gun } = run.meters;

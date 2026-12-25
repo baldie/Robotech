@@ -29,8 +29,9 @@ import { pickUseKey } from '../input/bindings';
 import * as driveCode from '../drive';
 import type { ParkedCar } from '../drive';
 import { pickStorm } from '../earth/storm';
+import { CELLS, cellSpots } from '../earth/cells';
 import { cycloneSpot } from '../earth/town';
-import { heapsOf, postsOf } from '../world/city';
+import { heapsOf, postsOf, standBoxes } from '../world/city';
 import { simFootWorld, simHatches, simHoldSpots, simProtoculture, simTops } from '../city/simFoot';
 import { depotsOf, pickRepair } from '../depot/depots';
 import { REPAIR } from '../depot/repair';
@@ -319,7 +320,13 @@ export function buildCityRules(
 				brokenPanes: sim.brokenPanes.map((p) => p.id),
 				windows: housePanes(sim),
 				scouts: scoutRules(sim, search),
-				storm: pickStorm(search)
+				storm: pickStorm(search),
+				// What the Cyclone runs on (#2897), found on foot.
+				cells: {
+					tuning: CELLS,
+					spots: cellSpots(sim.layout, standBoxes(sim.world)),
+					seed: draw
+				}
 			}
 		: rules;
 }
