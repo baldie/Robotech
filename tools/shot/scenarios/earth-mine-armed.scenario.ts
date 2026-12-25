@@ -6,16 +6,15 @@ export default {
 	'earth-mine-armed': {
 		about: 'A mine (#2901) planted in the street and armed, its light on, the pilot backing off',
 		query: `${EARTH}&scout=off&shotpilot=-184.2:0:1.9:90`,
+		frameMs: 50,
 		steps: [
-			{ frame: 20, down: ['KeyF'] },
-			{ frame: 24, up: ['KeyF'] },
-			{ frame: 30, down: ['KeyA'] },
-			{ frame: 90, up: ['KeyA'] },
-			{ frame: 110, down: ['KeyF'] },
-			{ frame: 145, up: ['KeyF'] },
-			{ frame: 190, down: ['KeyS'] }
+			{ frame: 4, down: ['KeyF'] },
+			{ frame: 6, up: ['KeyF'] },
+			{ frame: 10, down: ['KeyF'] },
+			{ frame: 20, up: ['KeyF'] },
+			{ frame: 34, down: ['KeyS'] }
 		],
-		frame: 225,
+		frame: 46,
 		hud: true
 	}
 } satisfies Record<string, Scenario>;
