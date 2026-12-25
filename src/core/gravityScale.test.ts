@@ -1,22 +1,23 @@
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { defaultGrazeTuning, type Graze } from './collision/graze';
 import { box } from './collision/proxy';
 import type { FlightState } from './flight/model';
-import { GRAVITY, gravityLabel, gravityScaleOf, loadGravity, saveGravity } from './gravityScale';
 import {
 	createMode,
 	defaultGuardianTuning,
 	stepGuardian,
 	tapForm,
+	type GuardianTuning,
 	type GuardianWorld,
 	type ModeState
 } from './guardian/guardian';
+import { defaultHopTuning } from './guardian/hop';
 import { createCasingPool, ejectCasing, stepCasings, type CasingStrike } from './gun/casings';
 import type { InputIntent } from './input/intent';
 import { STEP_MS } from './loop';
 
-/** The gravity slider (#2848): the same drop and the same round, at several settings. */
-const SETTINGS = [0.5, 1, 1.5, 2, 3];
+/** Gravity fixed at 2.0x (#3022): the falls the slider (#2848) gave at that setting, for everybody. */
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
 const world: GuardianWorld = {
 	graze: passThrough,
@@ -34,89 +35,75 @@ const from = (height: number): FlightState => ({
 });
 
 /** `mode` let go at `height`: every pivot height till it lands, or for ten seconds. */
-function drop(mode: ModeState, height: number, weight?: number, intent = still) {
+function drop(
+	mode: ModeState,
+	height: number,
+	first = still,
+	then = still,
+	tuning: GuardianTuning = defaultGuardianTuning
+) {
 	let craft = from(height);
 	const heights: number[] = [];
 	for (let t = 0; t < 600; t++) {
-		const step = stepGuardian(mode, craft, intent, STEP_MS, defaultGuardianTuning, {
-			...world,
-			...(weight === undefined ? {} : { weight })
-		});
+		const step = stepGuardian(mode, craft, t ? then : first, STEP_MS, tuning, world);
 		({ mode, craft } = step);
 		heights.push(craft.position.y);
 		if (step.landed !== null) break;
 	}
 	return heights;
 }
+const seconds = (heights: number[]) => (heights.length * STEP_MS) / 1000;
 
-/** One casing out of a port 8 m up: every height till it first strikes. */
-function brass(scale?: number) {
-	const pool = createCasingPool(4);
-	ejectCasing(pool, { x: 0, y: 8, z: 0 }, { x: 1, y: 0, z: 0 }, 0, () => 0.5);
-	const heights: number[] = [];
-	const strikes: CasingStrike[] = [];
-	while (!strikes.length && heights.length < 600) {
-		stepCasings(pool, STEP_MS / 1000, strikes, undefined, false, scale);
-		heights.push(pool.casings.find((c) => c.live)!.y);
-	}
-	return heights;
-}
-
-const falling = (ticks: number[]) => ticks.every((n, i) => i === 0 || n < ticks[i - 1]!);
-
-describe('more gravity, less time to the ground (#2848)', () => {
-	it.each([
-		['a Guardian', guardian],
-		['a Battloid', battloid]
-	])('%s dropped from the same height', (_, mode) => {
-		expect(falling(SETTINGS.map((s) => drop(mode, 60, s).length))).toBe(true);
+describe('everybody falls at 2.0x (#3022, David: "Keep gravity at 2")', () => {
+	it('a Battloid from 60 m is down in 1.13 s', () => {
+		expect(seconds(drop(battloid, 60))).toBeCloseTo(1.13, 2);
 	});
 
-	it('brass from the same shot', () => {
-		expect(falling(SETTINGS.map((s) => brass(s).length))).toBe(true);
-	});
-
-	it('at 1.0x both fall exactly as with no slider, height for height', () => {
-		expect(drop(guardian, 60, 1)).toEqual(drop(guardian, 60));
-		expect(drop(battloid, 60, 1)).toEqual(drop(battloid, 60));
-		expect(brass(1)).toEqual(brass());
-	});
-
-	it('a Guardian on its thrusters hovers the same at any setting', () => {
+	it('a Guardian from 60 m is down in 2.33 s, and on its thrusters climbs as it always did', () => {
+		expect(seconds(drop(guardian, 60))).toBeCloseTo(2.33, 2);
 		const boost = { ...still, boost: true };
-		expect(drop(guardian, 60, 3, boost)).toEqual(drop(guardian, 60, undefined, boost));
+		// Ten seconds of thrust against the city's own 9.81 m/s^2.
+		expect(drop(guardian, 60, boost, boost).at(-1)).toBeCloseTo(520.27, 1);
+	});
+
+	it('a Battloid is back on its feet 1.33 s after a hop', () => {
+		const tuning = { ...defaultGuardianTuning, hop: defaultHopTuning };
+		const stood = drop(battloid, 12).at(-1)!;
+		const hop = drop(
+			{ ...battloid, grounded: true },
+			stood,
+			{ ...still, hop: true },
+			still,
+			tuning
+		);
+		expect(seconds(hop)).toBeCloseTo(1.33, 2);
+	});
+
+	it('spent brass from a port 8 m up strikes the street in 1.08 s', () => {
+		const pool = createCasingPool(4);
+		ejectCasing(pool, { x: 0, y: 8, z: 0 }, { x: 1, y: 0, z: 0 }, 0, () => 0.5);
+		const strikes: CasingStrike[] = [];
+		let ticks = 0;
+		while (!strikes.length && ticks++ < 600) stepCasings(pool, STEP_MS / 1000, strikes);
+		expect((ticks * STEP_MS) / 1000).toBeCloseTo(1.08, 2);
 	});
 });
 
-describe('the slider’s number (#2848)', () => {
-	it('keeps to its steps and its range, and back to 1 exactly', () => {
-		expect(gravityScaleOf(0.1 * 3 + 0.7)).toBe(1);
-		expect(gravityScaleOf(1.26)).toBe(1.3);
-		expect(gravityScaleOf(99)).toBe(GRAVITY.max);
-		expect(gravityScaleOf(0)).toBe(GRAVITY.min);
-		for (const x of [NaN, Infinity, '2', null]) expect(gravityScaleOf(x)).toBe(1);
-		expect(gravityLabel(1)).toBe('1.0x');
+describe('the slider is gone (#3022)', () => {
+	const root = new URL('../../', import.meta.url);
+	const read = (path: string) => readFileSync(new URL(path, root), 'utf-8');
+
+	it('the menu has no gravity row', () => {
+		expect(/id="gravity|settings-slider/.exec(read('index.html'))?.[0]).toBeUndefined();
 	});
 
-	it('is kept on the device, and a missing, corrupt or blocked store reads as 1', () => {
-		const kept = new Map<string, string>();
-		const store = {
-			getItem: (k: string) => kept.get(k) ?? null,
-			setItem: (k: string, v: string) => void kept.set(k, v)
-		};
-		expect(loadGravity(store)).toBe(1);
-		saveGravity(store, 1.7);
-		expect(loadGravity(store)).toBe(1.7);
-		expect(loadGravity({ ...store, getItem: () => 'junk' })).toBe(1);
-		const blocked = {
-			getItem: () => {
-				throw new Error('blocked');
-			},
-			setItem: () => {
-				throw new Error('blocked');
-			}
-		};
-		expect(loadGravity(blocked)).toBe(1);
-		expect(() => saveGravity(blocked, 2)).not.toThrow();
+	it('nothing the page runs reads or writes the value a device saved', () => {
+		const code = readdirSync(new URL('src/', root), { recursive: true, encoding: 'utf-8' })
+			.map((f) => `src/${f.replaceAll('\\', '/')}`)
+			.filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'));
+		// The walk saw the game, so an empty answer means something.
+		expect(code).toContain('src/main.ts');
+		const saved = [...code, 'index.html'].filter((f) => read(f).includes('robotech.gravity'));
+		expect(saved).toEqual([]);
 	});
 });

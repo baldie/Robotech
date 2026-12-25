@@ -97,7 +97,6 @@ export interface BrassFall {
 	readonly floorAt: FloorAt;
 	/** A building is down: lying casings look for their floor again. */
 	readonly floorsMove: boolean;
-	readonly gravityScale?: number | undefined;
 	readonly eye: Vec3;
 }
 
@@ -550,7 +549,7 @@ export function startMpTabs(
 				brass ??= createOthersBrass(fall.cap);
 				brass.fire(fired, floorAt, fall.eye);
 			}
-			brass?.step(dtS, floorAt, fall.floorsMove, fall.gravityScale);
+			brass?.step(dtS, floorAt, fall.floorsMove);
 			return brass?.pools ?? [];
 		},
 		players(nowMs, world) {

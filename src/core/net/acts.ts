@@ -16,7 +16,6 @@ import { startCard, type CardEntry } from '../biomeCard/card';
 
 const CARD_ENTRIES: readonly CardEntry[] = ['start', 'arrival'];
 import type { MovedCar } from '../drive';
-import { GRAVITY, isGravityScale } from '../gravityScale';
 import type { Vec3 } from '../math';
 import { killShot, ramCourse, shieldProbe, transfixAll } from './probes';
 
@@ -45,8 +44,6 @@ export type RunAct =
 	 * room has them: the run's own moved cars from now on.
 	 */
 	| { readonly kind: 'cars'; readonly cars: readonly MovedCar[] }
-	/** The menu's gravity slider (#2848, core/gravityScale): the player's own mech falls this many times as hard. */
-	| { readonly kind: 'gravity'; readonly scale: number }
 	// The capture and test probes (core/net/probes), never sent in play:
 	/** `?shieldprobe=1` (#796's card): `hits` full hits on the shield from ahead. */
 	| { readonly kind: 'shieldProbe'; readonly hits: number }
@@ -65,7 +62,6 @@ export const ACTS = [
 	'endless',
 	'quit',
 	'cars',
-	'gravity',
 	'shieldProbe',
 	'ramCourse',
 	'transfix',
@@ -85,13 +81,6 @@ export function strandRun<R extends Run>(run: R): R {
 	return { ...run, arrives: false };
 }
 
-/** The run at `scale` times gravity (#2848). At 1 it says nothing of it: the run as it always was. */
-function weighed(run: Run, scale: number): Run {
-	const out: { -readonly [K in keyof Run]: Run[K] } = { ...run };
-	delete out.gravityScale;
-	return scale === GRAVITY.base ? out : { ...out, gravityScale: scale };
-}
-
 /** The run after `act`: the same rule wherever it runs, the client's or the server's. */
 export function applyAct(run: Run, rules: RunRules, act: RunAct): Run {
 	switch (act.kind) {
@@ -109,8 +98,6 @@ export function applyAct(run: Run, rules: RunRules, act: RunAct): Run {
 			return quitRun(run);
 		case 'cars':
 			return sharedCars(run, rules, act.cars);
-		case 'gravity':
-			return weighed(run, act.scale);
 		case 'shieldProbe':
 			return shieldProbe(run, rules, act.hits);
 		case 'ramCourse':
@@ -160,8 +147,6 @@ export function isRunAct(x: unknown): x is RunAct {
 			return CARD_ENTRIES.includes(x['entry'] as CardEntry) && typeof x['cut'] === 'boolean';
 		case 'cars':
 			return isMovedCars(x['cars']);
-		case 'gravity':
-			return isGravityScale(x['scale']);
 		case 'shown':
 		case 'suspend':
 		case 'strand':

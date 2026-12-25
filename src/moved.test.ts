@@ -4,7 +4,6 @@ import { BEHAVIOUR_KEY, CITY_BEHAVIOUR_KEY } from './core/ai/behaviourEdit';
 import { MUTE_KEY } from './core/audio/mutePrefs';
 import { DEV_KEY } from './core/devDevice';
 import { EXPERIMENTS_KEY } from './core/experiments';
-import { GRAVITY_KEY } from './core/gravityScale';
 import { PREFS_KEY } from './core/input/prefs';
 import { NAME_STORAGE_KEY } from './core/net/mp/worlds';
 import { PERF_CAPTURE_KEY } from './core/perf';
@@ -29,7 +28,6 @@ const SAVES: Record<string, string> = {
 	[PREFS_KEY]: '{"invertPitch":true,"invertWheel":false}',
 	[GRAPHICS_KEY]: '["glints"]',
 	[MUTE_KEY]: '{"music":true,"sound":false}',
-	[GRAVITY_KEY]: '1.5',
 	[NAME_STORAGE_KEY]: 'Zoë & Rick #1',
 	'robotech.mp.name': 'Roy',
 	'robotech.hiscore.name': 'ACE',
@@ -176,11 +174,18 @@ describe('the saves carried over (#2767)', () => {
 		expect(there).not.toHaveProperty('other');
 	});
 
+	it('leaves a gravity slider value behind: it is 2.0x for everybody now (#3022)', () => {
+		const saves = { 'robotech.gravity': '3', [NAME_STORAGE_KEY]: 'Rick' };
+		for (const link of [sent(saves), forged(saves)])
+			expect(arrive(link).saves).not.toHaveProperty(['robotech.gravity']);
+		expect(arrive(forged(saves)).saves[NAME_STORAGE_KEY]).toBe('Rick');
+	});
+
 	it('never overwrites a save the new address has', () => {
-		const mine = { [NAME_STORAGE_KEY]: 'Lisa', [GRAVITY_KEY]: '' };
+		const mine = { [NAME_STORAGE_KEY]: 'Lisa', [DEV_KEY]: '' };
 		const there = arrive(sent(SAVES), { saves: mine }).saves;
 		expect(there[NAME_STORAGE_KEY]).toBe('Lisa');
-		expect(there[GRAVITY_KEY]).toBe('');
+		expect(there[DEV_KEY]).toBe('');
 		expect(there[MUTE_KEY]).toBe(SAVES[MUTE_KEY]);
 	});
 
@@ -226,7 +231,6 @@ describe('the saves carried over (#2767)', () => {
 			[PREFS_KEY, '7'],
 			[PREFS_KEY, { invertPitch: true }],
 			[DEV_KEY, 'yes'],
-			[GRAVITY_KEY, '1e9'],
 			[START_BIOME_KEY, '<b>'],
 			['robotech.mp.name', 'x'.repeat(65)],
 			['robotech.mp.name', 'a\nb'],

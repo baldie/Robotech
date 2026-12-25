@@ -124,7 +124,6 @@ export const OWNER = {
 	wallet: 'player',
 	ready: 'player',
 	places: 'player',
-	gravityScale: 'player',
 	craft: 'machine',
 	craftBefore: 'machine',
 	mode: 'machine',
@@ -725,13 +724,11 @@ export function clearSeat(world: World, id: PlayerId): World {
  * What `id` told the server between steps (core/net/acts). What an act changes
  * lands where it belongs: `strand` on the player, `endless` and `quit` on the
  * waves. `suspend` lets go of this player's stick, and stills the foes only
- * when nobody else is there to be fighting them. `gravity` is refused then: one
- * rule for everybody in a world (#2848).
+ * when nobody else is there to be fighting them.
  */
 export function actSeat(world: World, id: PlayerId, act: RunAct, rules: RunRules): World {
 	const run = seatOf(world, id);
 	const alone = Object.keys(world.players).length <= 1;
-	if (act.kind === 'gravity' && !alone) return world;
 	return withSeat(
 		world,
 		id,

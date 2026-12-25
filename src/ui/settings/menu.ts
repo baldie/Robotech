@@ -23,7 +23,6 @@ import {
 	type StartPlace
 } from '../../core/startBiome';
 import { mountBuild } from './build';
-import { gravityLabel, gravityScaleOf, GRAVITY } from '../../core/gravityScale';
 import { mountHiscores, type Fetch } from './hiscores';
 import { mountCrashLine } from '../crash/menuLine';
 import { padLine } from './padLine';
@@ -87,20 +86,10 @@ export interface SettingsMenuOptions {
 	 * menu and ends the run, its score kept for the high scores (#1589).
 	 */
 	endRun?: { shown(): boolean; end(): void };
-	/** The gravity slider (#2848): applies as it moves. */
-	gravity: GravityOptions;
 	/** The shared high-score board (#1589, ui/settings/hiscores): its address, null with `?scores=off`. */
 	hiscores?: { url: string | null; fetch: Fetch };
 	/** The Dev section (#2024, #2160): Start in biome picker, on David's unlocked devices only. */
 	dev?: DevOptions;
-}
-
-export interface GravityOptions {
-	/** The multiplier in force. */
-	value(): number;
-	/** In a shared world: one gravity for everybody, so the slider only shows it. */
-	shared(): boolean;
-	set(scale: number): void;
 }
 
 export interface DevOptions {
@@ -167,7 +156,6 @@ export function createSettingsMenu(options: SettingsMenuOptions) {
 	};
 	const { overrides, defaults } = options;
 	let saved = { ...options.saved };
-	const gravity = mountGravity(dialog, options.gravity);
 	mountGraphics(dialog, options.graphics);
 	const experiments = mountExperiments(dialog, options.experiments);
 	if (options.dev) mountDev(dialog, options.dev);
@@ -202,7 +190,6 @@ export function createSettingsMenu(options: SettingsMenuOptions) {
 		toggles.tilt.hidden = !touch;
 		const tiltAbout = document.getElementById(toggles.tilt.getAttribute('aria-describedby')!);
 		if (tiltAbout) tiltAbout.hidden = !touch;
-		gravity.render();
 		experiments.render();
 		crash.render();
 		if (endRun) endRun.hidden = !options.endRun?.shown();
@@ -245,7 +232,7 @@ export function createSettingsMenu(options: SettingsMenuOptions) {
 		dialog,
 		win: window,
 		canOpen: options.canOpen,
-		focus: { ...focus, first: () => resume.focus(), nudge: gravity.nudge },
+		focus: { ...focus, first: () => resume.focus() },
 		onOpen() {
 			build.fold();
 			hiscores?.fold();
@@ -288,44 +275,6 @@ export function createSettingsMenu(options: SettingsMenuOptions) {
 			if (padsSaid.textContent !== said) padsSaid.textContent = said;
 		}
 	});
-}
-
-/**
- * The gravity slider (#2848): its multiplier beside it, and Reset back to 1.0x.
- * Every move applies at once; nothing here waits for a reload.
- */
-function mountGravity(dialog: HTMLDialogElement, options: GravityOptions) {
-	const slider = dialog.querySelector<HTMLInputElement>('#gravity')!;
-	const shown = dialog.querySelector<HTMLOutputElement>('#gravity-value')!;
-	const reset = dialog.querySelector<HTMLButtonElement>('#gravity-reset')!;
-	const about = dialog.querySelector<HTMLElement>('#gravity-about')!;
-	slider.min = String(GRAVITY.min);
-	slider.max = String(GRAVITY.max);
-	slider.step = String(GRAVITY.step);
-	function render() {
-		const scale = options.value();
-		const shared = options.shared();
-		slider.value = String(scale);
-		slider.disabled = reset.disabled = shared;
-		shown.textContent = gravityLabel(scale);
-		slider.setAttribute('aria-valuetext', gravityLabel(scale));
-		about.textContent = shared
-			? 'This world is shared: everybody in it falls at 1.0x'
-			: 'How hard your mech and its spent brass fall. 1.0x is standard';
-	}
-	const set = (scale: number) => {
-		options.set(gravityScaleOf(scale));
-		render();
-	};
-	slider.addEventListener('input', () => set(slider.valueAsNumber));
-	reset.addEventListener('click', () => set(GRAVITY.base));
-	return {
-		render,
-		nudge(to: 'left' | 'right') {
-			if (document.activeElement === slider)
-				set(options.value() + (to === 'right' ? GRAVITY.step : -GRAVITY.step));
-		}
-	};
 }
 
 /**
