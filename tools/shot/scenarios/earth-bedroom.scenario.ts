@@ -6,7 +6,6 @@ export default {
 	'earth-bedroom': {
 		about: 'A bedroom in a house of the Earth town (#2892), picked over, by daylight alone',
 		query: `${EARTH}&shotpilot=room:bedroom`,
-		frame: 30,
-		camera: 'pilot,0,~0'
+		frame: 30
 	}
 } satisfies Record<string, Scenario>;

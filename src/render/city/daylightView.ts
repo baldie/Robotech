@@ -18,7 +18,7 @@ import { LIFT, STOREY, type Interior } from '../../core/city/interior';
 /** Taste call (colour-lighting): every number a guess, not yet seen by David (Taste.md). */
 export const DAY_LOOK = {
 	/** What a surface keeps of its colour where no daylight comes, a cool dusk; and by the glass. */
-	dark: [0.23, 0.26, 0.35],
+	dark: [0.31, 0.34, 0.42],
 	lit: [1, 0.97, 0.9],
 	/** Steps from one to the other, and how soft each one's edge is (0 hard, 1 none). */
 	steps: 5,
