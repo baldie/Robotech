@@ -43,6 +43,7 @@ import type { ItemRef } from '../../core/city/kits';
 import type { Vec3 } from '../../core/math';
 import { WORLD_GROUP } from '../groups';
 import { cityLookOf } from './haze';
+import { heldMatrix } from './heldPose';
 import type { CityLook } from './looks';
 import { stanceMatrix } from './destroidStance';
 import { InstanceSet, loadKit, type KitItems } from './kitView';
@@ -217,13 +218,7 @@ export function createStrikeView(scene: Scene, look: CityLook = cityLookOf(scene
 			beaconSet.setPoser((p, out, n) => {
 				const b = shownBeacons[p.prop];
 				if (!b || (!b.spin && !b.tip)) return false;
-				Matrix.RotationYToRef(b.spin ?? 0, scratch.a);
-				Matrix.RotationXToRef(b.tip ?? 0, scratch.b);
-				scratch.a.multiplyToRef(scratch.b, scratch.c);
-				Matrix.RotationYToRef(b.yaw, scratch.a);
-				scratch.c.multiplyToRef(scratch.a, scratch.b);
-				scratch.b.setTranslationFromFloats(b.x, b.y, b.z);
-				scratch.b.copyToArray(out, n * 16);
+				heldMatrix(b, out, n);
 				return true;
 			});
 		})

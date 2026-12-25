@@ -24,6 +24,7 @@ import { armsSeen, type ArmsSeen } from '../guardian/arms';
 import type { Form } from '../guardian/mode';
 import type { GunState } from '../gun/gun';
 import { tellOf, type Lead } from '../guide/lead';
+import type { ItemKind } from '../hand/hand';
 import type { Vec3 } from '../math';
 import type { MissileState } from '../missile/missile';
 import { placeAt } from '../place/place';
@@ -54,6 +55,8 @@ export interface PlayerView {
 	} | null;
 	/** The car they are in, by its id in the world's `cars`; null for none. */
 	readonly car: { readonly id: number; readonly seat: CarSeat } | null;
+	/** The item in their right hand, on foot (#3037). Absent: an empty one. */
+	readonly held?: ItemKind;
 	readonly boost: boolean;
 	readonly mia: boolean;
 }
@@ -137,6 +140,7 @@ function playerSeen(p: Player): PlayerView | PlayerBelow {
 	const hangar = spacyInstance(p.spacy);
 	if (hangar !== null) return { hangar };
 	const { foot, drive } = p;
+	const held = p.repair?.toolkit ? 'kit' : p.carries;
 	return {
 		foot: foot && {
 			position: foot.position,
@@ -144,6 +148,7 @@ function playerSeen(p: Player): PlayerView | PlayerBelow {
 			stance: !foot.grounded ? 'air' : (foot.crouch ?? 0) > 0.5 ? 'crouch' : 'stand'
 		},
 		car: drive ? { id: drive.id, seat: drive.seat } : null,
+		...(foot && held ? { held } : {}),
 		boost: p.boost,
 		mia: p.mia !== null
 	};

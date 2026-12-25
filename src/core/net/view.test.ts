@@ -274,6 +274,7 @@ describe('two players’ views of one world (#2431)', () => {
 		expect(view(world, 'ada').players!['ben']).toEqual({
 			foot: { position: foot!.position, facing: foot!.facing, stance: 'stand' },
 			car: null,
+			held: 'kit',
 			boost: false,
 			mia: false
 		} satisfies PlayerView);

@@ -106,6 +106,8 @@ function blend(a: Pose, b: Pose, t: number, tick: number): Pose {
 		...(b.parked && { parked: b.parked }),
 		// A pilot's crouch or jump (#2348): the newer pose's, eased on the page that draws it.
 		...(b.stance && { stance: b.stance }),
+		// What they hold (#3037): the newer pose's.
+		...(b.held && { held: b.held }),
 		// What a Battloid's arms are doing (#3006), at this moment.
 		...(arms && { arms }),
 		// The car they sit in (#2489): its lean eased, its state the newer pose's.
