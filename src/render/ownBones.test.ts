@@ -26,13 +26,19 @@ import {
 } from '../core/foes/podGait';
 import { MIEN } from '../core/foes/mien';
 import { FOE_LOOKS, GAIT, type FoeModelId } from '../core/foes/pods';
+import { cityLayout } from '../core/city/layout';
+import { addFoeCaster, setPlayerFocus } from './casters';
+import { CITY_LOOK } from './city/looks';
+import { createShadowRig } from './city/shadowRig';
 import { foeCelMaterial, inkFoeMeshes } from './foeCel';
 import { rigPod, type PodRigView } from './podRig';
 
 let engine: NullEngine;
 let scene: Scene;
-/** Each mesh's bones as its last draw had them, by name. */
+/** Each mesh's bones as its last draw had them, by the material it drew in and its name. */
 let drawn: Map<string, Float32Array>;
+const PAINT = 'Foe cel';
+const SHADOW = 'City shadow pilot';
 /** The bones last handed to the GPU. */
 let handed: Float32Array | null;
 
@@ -81,7 +87,7 @@ function stood(model: FoeModelId, x: number): Stood {
 	data.applyToMesh(mesh, false);
 	mesh.parent = node;
 	mesh.onAfterRenderObservable.add(() => {
-		if (handed) drawn.set(name, handed);
+		if (handed) drawn.set(`${scene.getCachedMaterial()!.name}: ${name}`, handed);
 	});
 	inkFoeMeshes([mesh]);
 	mesh.material = foeCelMaterial(scene);
@@ -97,9 +103,9 @@ function pose(foe: Stood, crouch: number) {
 	foe.view.pose(p);
 }
 
-/** Where `foe` was drawn: its body's drop, and each ankle's height and place fore and aft. */
-function seen(foe: Stood) {
-	const bones = drawn.get(foe.name)!;
+/** Where `foe` was drawn, in `material`: its body's drop, and each ankle's height and place fore and aft. */
+function seen(foe: Stood, material = PAINT) {
+	const bones = drawn.get(`${material}: ${foe.name}`)!;
 	const world = foe.node.computeWorldMatrix(true);
 	const at = (bone: number, y: number, z: number) => {
 		const p = Vector3.TransformCoordinates(
@@ -131,7 +137,7 @@ describe('each foe is drawn on its own legs, whoever was drawn before it (#3019)
 			const all = [foe, ...others];
 			for (const f of all) pose(f, 0);
 			scene.render();
-			const rest = all.map(seen);
+			const rest = all.map((f) => seen(f));
 			const deep = MIEN.peek.crouch;
 			// Down, held and up again.
 			for (const crouch of [0.5, deep / 2, deep, deep, deep / 2, 0.5, 0]) {
@@ -156,4 +162,30 @@ describe('each foe is drawn on its own legs, whoever was drawn before it (#3019)
 				});
 			}
 		});
+
+	it('and so is its shadow: each casts on its own legs', async () => {
+		// NullEngine calls itself WebGL 1, which gets no shadow maps.
+		Object.defineProperty(engine, 'version', { get: () => 2 });
+		const rig = createShadowRig(scene, cityLayout(5), { lowPower: false, look: CITY_LOOK });
+		setPlayerFocus(scene, { x: 20, y: 0, z: 0 });
+		const foes = LEGGED.map((id, k) => stood(id, 10 * k));
+		for (const f of foes) addFoeCaster(scene, f.node.getChildMeshes());
+		await scene.whenReadyAsync();
+		for (const f of foes) pose(f, 0);
+		for (let k = 0; k < 4; k++) scene.render();
+		const rest = foes.map((f) => seen(f, SHADOW));
+		for (const down of foes) {
+			for (const f of foes) pose(f, f === down ? MIEN.peek.crouch : 0);
+			// The far cascades take turns: a few frames, and every map has the new pose.
+			for (let k = 0; k < 4; k++) scene.render();
+			foes.forEach((f, i) => {
+				const now = seen(f, SHADOW);
+				now.ankles.forEach((a, side) => {
+					const off = Math.abs(a.y - rest[i]!.ankles[side]!.y);
+					expect(off, `${f.name}'s foot, ${down.name} down`).toBeLessThan(0.05);
+				});
+			});
+		}
+		rig.dispose();
+	});
 });
