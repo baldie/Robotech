@@ -10,7 +10,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { build } from 'vite';
-import { HUM, HUMS, type HumName } from '../../src/core/audio/cycloneHum.ts';
+import { HUM, HUMS, type EngineHeard, type HumName } from '../../src/core/audio/cycloneHum.ts';
 import { launchChromium } from '../release/chromium.ts';
 
 /** [until this second, engine, speed, boost, noticed], each eased from the one before. */
@@ -33,6 +33,24 @@ const HELD: Record<string, readonly Leg[]> = {
 	top: [[12, 'on', 1, 0, 0]],
 	noticed: [[12, 'off', 0, 0, 1]]
 };
+
+/** What the page holds, restated: tools have no DOM types. */
+interface OfflineCtx {
+	readonly currentTime: number;
+	readonly destination: unknown;
+	suspend(at: number): Promise<void>;
+	resume(): Promise<void>;
+	startRendering(): Promise<{ getChannelData(channel: number): Float32Array }>;
+}
+interface HumPage {
+	readonly OfflineAudioContext: new (channels: number, frames: number, rate: number) => OfflineCtx;
+	readonly Hum: {
+		createCycloneHumAudio(
+			engine: { bus(): { ctx: OfflineCtx; out: unknown } },
+			name: HumName
+		): { frame(heard: { engine: EngineHeard; noticed: number }): void };
+	};
+}
 
 const root = resolve(import.meta.dirname, '../..');
 const out = resolve(process.argv[2] ?? 'test-results/hums');
@@ -64,11 +82,9 @@ async function render(name: HumName, legs: readonly Leg[], file: string): Promis
 		async ({ name, legs }) => {
 			const rate = 48000;
 			const seconds = legs.at(-1)![0];
+			const { Hum, OfflineAudioContext } = globalThis as unknown as HumPage;
 			const ctx = new OfflineAudioContext(1, seconds * rate, rate);
-			const { createCycloneHumAudio } = (
-				window as unknown as { Hum: typeof import('../../src/ui/cycloneHumAudio.ts') }
-			).Hum;
-			const audio = createCycloneHumAudio({ bus: () => ({ ctx, out: ctx.destination }) }, name);
+			const audio = Hum.createCycloneHumAudio({ bus: () => ({ ctx, out: ctx.destination }) }, name);
 			const frame = () => {
 				const t = ctx.currentTime;
 				const i = Math.max(
