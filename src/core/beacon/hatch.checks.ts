@@ -9,10 +9,14 @@
 import { expect, it } from 'vitest';
 import { obbOverlap } from '../city/evacuation';
 import { isCar, itemSize } from '../city/kits';
+import { endDoors, endDoorSolids } from '../city/endDoors';
+import { holdWalls } from '../city/holdDress';
+import { CITY, type CityLayout } from '../city/layout';
 import { macrossCity } from '../city/levels';
 import { BEACON } from './beacon';
 import type { Box } from '../collision/proxy';
 import { rotateVector } from '../math';
+import { cityWorld } from '../world/city';
 import { LAYER } from '../world/layers';
 import { placementCity } from '../world/placers';
 import { FOE_BODIES } from '../foes/bodies';
@@ -34,6 +38,38 @@ const SPOTS = [
 	{ x: -900, y: 20, z: 450 },
 	{ x: 600, y: 20, z: -500 }
 ];
+
+/** What the hold's edge is on plan, at street level (#3134): its walls, pilasters, hull and dressing, and its closed doors. */
+function holdEdge(city: CityLayout): Parameters<typeof obbOverlap>[0][] {
+	const solid = cityWorld(city)
+		.boxes.filter(({ box: b, layers }) => {
+			const y0 = b.center.y - b.half.y,
+				y1 = b.center.y + b.half.y;
+			// The walls, the pilasters and the hull alone stand from the street to the ceiling.
+			if (layers & (LAYER.HOLD | LAYER.STRUCTURE)) return y0 <= 0 && y1 >= CITY.ceiling;
+			return !!(layers & LAYER.HOLD_DRESS) && y0 < HATCH.overhead;
+		})
+		.map(({ box: b }) => ({
+			x: b.center.x,
+			z: b.center.z,
+			yaw: 2 * Math.atan2(b.orientation.y, b.orientation.w),
+			hw: b.half.x,
+			hd: b.half.z
+		}));
+	const walls = holdWalls();
+	const doors = endDoorSolids(walls, endDoors(city, walls))
+		.filter((e) => e.y0 < HATCH.overhead)
+		.map((e) => ({
+			x: (e.x0 + e.x1) / 2,
+			z: (e.z0 + e.z1) / 2,
+			yaw: 0,
+			hw: (e.x1 - e.x0) / 2,
+			hd: (e.z1 - e.z0) / 2
+		}));
+	expect(solid.length).toBeGreaterThan(4);
+	expect(doors.length).toBeGreaterThan(0);
+	return [...solid, ...doors];
+}
 
 export function hatchChecks(seeds: readonly number[], tunnel: readonly boolean[] = [false]) {
 	for (const seed of seeds)
@@ -63,6 +99,11 @@ export function hatchChecks(seeds: readonly number[], tunnel: readonly boolean[]
 					if (!on) bad.push(`${s.at.x},${s.at.z}: on no street`);
 				}
 				expect(bad).toEqual([]);
+			});
+			it(`city ${seed}${t ? ' (tunnel)' : ''}: no opening or door in the hold's walls, end doors or hull (#3134)`, () => {
+				const edge = holdEdge(city);
+				const bad = sites.filter((s) => edge.some((b) => underDoors(s, b)));
+				expect(bad.map((s) => spot(s.at))).toEqual([]);
 			});
 			it(`city ${seed}${t ? ' (tunnel)' : ''}: the pick is far from the beacon, outside its marks`, () => {
 				for (const at of SPOTS) {

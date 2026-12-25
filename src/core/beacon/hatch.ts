@@ -11,7 +11,9 @@
  *   turned any way, and a margin) is open street at street level: no
  *   building, no footbridge, tram beam, highway deck or gantry over it, no
  *   terrace, ramp, cut or tunnel mouth under it, not in a park, and off the
- *   hold's outermost streets. The same city, the same sites.
+ *   hold's outermost streets. Nor does the opening, or where its doors slide
+ *   to, reach the hold's walls, their closed road doors or the hull (#3134).
+ *   The same city, the same sites.
  * - **The pick** (`pickHatch`) for a beacon planted at a spot: the site
  *   nearest `at` m from it of those `min` to `max` m away on plan, well
  *   outside the beacon's `markRadius`, so the lift comes up far from the
@@ -35,11 +37,13 @@
  */
 import type { Placement } from '../city/dressing';
 import { obbDistance, obbOverlap } from '../city/evacuation';
+import { hullOverlaps } from '../city/hull';
 import { itemSize } from '../city/kits';
-import type { CityLayout, Rect } from '../city/layout';
+import { PILASTER, type CityLayout, type Rect } from '../city/layout';
 import { PLANTER } from '../city/solids';
 import { mouthRects } from '../city/tunnel';
 import type { Vec3 } from '../math';
+import { localeOf } from '../world/locale';
 
 export const HATCH = {
 	/** Clear street round the hatch's centre on plan (m): the Monster's half-diagonal (16.3 m) and a margin. */
@@ -126,9 +130,32 @@ export function hatchObstacles(layout: CityLayout): Rect[] {
 }
 
 /**
+ * Whether a hatch at (x, z) on a street along `axis` reaches the hold's edge
+ * (#3134): its footprint, `clear` m either side, or its doors slid open, half
+ * its length past either end, over the walls with their pilasters, dressing
+ * and end doors (`wallBands`), or the hull's corners and bulges with the
+ * dressing on them. Never in a place with no walls.
+ */
+function meetsHold(layout: CityLayout, axis: 'x' | 'z', x: number, z: number, t: HatchTuning) {
+	const hx = axis === 'x' ? t.long : t.clear,
+		hz = axis === 'x' ? t.clear : t.long;
+	const r: Rect = { x0: x - hx, x1: x + hx, z0: z - hz, z1: z + hz };
+	if (localeOf(layout).wallBands.some((b) => rectsMeet(b, r))) return true;
+	// The hull's plateaus are dressed as the walls are, no deeper than a pilaster.
+	const d = PILASTER.depth;
+	return (
+		!!layout.hull &&
+		hullOverlaps(layout.hull, { x0: r.x0 - d, x1: r.x1 + d, z0: r.z0 - d, z1: r.z1 + d })
+	);
+}
+
+const rectsMeet = (a: Rect, b: Rect) => a.x0 < b.x1 && a.x1 > b.x0 && a.z0 < b.z1 && a.z1 > b.z0;
+
+/**
  * Every hatch site in `layout`, its street at `ground`: along each grid
  * street but the hold's outermost, every `every` m, where `clear` m round it
- * on plan keeps off every obstacle (`hatchObstacles`).
+ * on plan keeps off every obstacle (`hatchObstacles`) and it and its doors
+ * keep off the hold's edge (`meetsHold`).
  */
 export function hatchSites(layout: CityLayout, ground = 0, t: HatchTuning = HATCH): HatchSite[] {
 	const obstacles = hatchObstacles(layout);
@@ -160,6 +187,7 @@ export function hatchSites(layout: CityLayout, ground = 0, t: HatchTuning = HATC
 			if (seen.has(key)) continue;
 			seen.add(key);
 			if (obstacles.some((r) => rectGap(r, x, z) < t.clear)) continue;
+			if (meetsHold(layout, s.axis, x, z, t)) continue;
 			// A street along x runs on +x: its yaw a quarter turn from +z.
 			out.push({ at: { x, y: ground, z }, yaw: xLine ? 0 : Math.PI / 2 });
 		}

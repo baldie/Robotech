@@ -41,9 +41,17 @@ const over = (site: HatchSite) => (p: Placement) => {
 };
 const heapOn = (site: HatchSite) =>
 	street.placements.filter(over(site)).find((p) => breakKindOf(p.item) === 'heap');
-/** A site with a crate or a carton on it, and a sample of them all. */
+/** Whether a box stands in the middle of `site`'s opening, on the street. */
+const inHole =
+	({ at: { x, z } }: HatchSite) =>
+	({ center: c }: { center: Vec3 }) =>
+		c.y < 4 && Math.abs(c.x - x) < HATCH.wide / 2 && Math.abs(c.z - z) < HATCH.wide / 2;
+/** A site with a crate or a carton on it, one with solid furniture in its opening, and a sample of them all. */
 const heapSite = sites.find(heapOn)!;
-const sample = [...sites.filter((_, i) => i % 16 === 0), heapSite];
+const furnished = sites.find((s) =>
+	sim.world.boxes.some((e) => e.layers & LAYER.DRESSING && inHole(s)(e.box))
+)!;
+const sample = [...sites.filter((_, i) => i % 16 === 0), heapSite, furnished];
 const names = (ps: readonly Placement[]) => ps.map((p) => `${p.item} ${p.x},${p.z}`);
 
 const rules = {} as RunRules;
@@ -107,12 +115,10 @@ describe('nothing stands over the open hatch (#3077)', () => {
 		let furniture = 0;
 		for (const site of sample) {
 			const { x, z } = site.at;
-			const inHole = ({ center: c }: { center: Vec3 }) =>
-				c.y < 4 && Math.abs(c.x - x) < HATCH.wide / 2 && Math.abs(c.z - z) < HATCH.wide / 2;
 			const { run } = step(struck(site));
 			street.stand(run.street, run.clock);
 			const solid = sim.world.boxes.filter(
-				(e) => e.layers & (LAYER.POST | LAYER.DRESSING) && inHole(e.box)
+				(e) => e.layers & (LAYER.POST | LAYER.DRESSING) && inHole(site)(e.box)
 			);
 			furniture += solid.filter((e) => e.layers & LAYER.DRESSING).length;
 			for (const e of solid)
