@@ -355,6 +355,7 @@ import {
 	type Scout,
 	type ScoutWorld
 } from './earth/scout';
+import type { StormCode, StormTurn } from './earth/storm';
 import { foeBodiesNear, foeBody, standOf } from './foes/bodies';
 import { boxesNear, ray, type Occluders } from './world/occlusion';
 import {
@@ -618,6 +619,11 @@ export interface RunRules {
 		readonly start: readonly Vec3[];
 		readonly house: (building: number) => FallenBox | null;
 	} | null;
+	/**
+	 * The sandstorm that ends the world (#2899, core/earth/storm): its own code, as `drive`'s
+	 * is, so only a run on Earth loads it. Absent or null: none.
+	 */
+	readonly storm?: StormCode | null;
 	/** The run has no Veritech (#2889, the Earth town): the pilot starts on foot at `spawn` (`Run.noMachine`). */
 	readonly noMachine?: true;
 	/** The pilot's hand blaster (#2896, onfoot/blaster), on Earth. Absent or null: on foot they are unarmed. */
@@ -1828,6 +1834,11 @@ export interface RunStep {
 		readonly spotted?: number;
 		readonly down?: readonly Vec3[];
 	};
+	/**
+	 * The sandstorm turned the player round this step (#2899, core/earth/storm):
+	 * where to, and by how much. They could see nothing, and are told nothing.
+	 */
+	readonly storm?: StormTurn;
 }
 
 /** A pickup taken this step (#2425): its id, its kind and where it was. */
@@ -2349,8 +2360,10 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 		rules
 	);
 	// The Earth town's Scouts (#2895), once everything that could hurt them has.
-	// ...and the mines they walk onto (#2901).
-	const stalked = moveWorld ? minesGo(scouted(fought, rules), rules) : fought;
+	// ...and the sandstorm (#2899) has turned round whoever went right into it.
+	const weathered = rules.storm ? stormed(fought, rules.storm) : fought;
+	// The Scouts walk, and set off the mines they come to (#2901).
+	const stalked = moveWorld ? minesGo(scouted(weathered, rules), rules) : weathered;
 	// Every foe reports what it did (#971 S4), before the waves move on.
 	const done = roofDollReach(
 		shop(advanceWaves(reported(body.run, stalked, rules), rules), input, rules),
@@ -5546,6 +5559,31 @@ function reckon(step: RunStep, rules: RunRules): RunStep {
 }
 
 /**
+ * The sandstorm (#2899, core/earth/storm): whoever has got to its heart, on
+ * foot or riding, is turned to face the town where they stand. They were there
+ * a step ago too, so nothing draws them swinging round.
+ */
+function stormed(step: RunStep, storm: StormCode): RunStep {
+	const { foot, drive } = step.run;
+	if (!foot || step.run.death.mia) return step;
+	const turn = drive
+		? storm.stormTurn(drive, drive.heading)
+		: storm.stormTurn(foot.position, foot.yaw);
+	if (!turn) return step;
+	const pilot = storm.turnedPilot(foot, turn);
+	return {
+		...step,
+		storm: turn,
+		run: {
+			...step.run,
+			foot: pilot,
+			footBefore: pilot,
+			...(drive ? { drive: storm.turnedDrive(drive, turn) } : {})
+		}
+	};
+}
+
+/**
  * The Invid Scouts' step (#2895, core/earth/scout): each after the
  * player's body in the world, which is handed to it. A claw that lands is a hit on the pilot,
  * by the one damage path.
@@ -5555,7 +5593,11 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	if (!rules.scouts || !run.scouts?.length || run.death.mia) return step;
 	const quarry = { position: bodyAt(run), afoot: capsOf(run).body === 'pilot' };
 	const { world } = rules.scouts;
-	const went = run.scouts.map((s) => stepScout(s, quarry, world, STEP_MS, rules.ruins?.fallen));
+	const went = run.scouts.map((s) => {
+		// The dust (#2899) hides the player from it as it hides it from them.
+		const lost = !!rules.storm?.stormHides(s.position, quarry.position);
+		return stepScout(s, lost ? null : quarry, world, STEP_MS, rules.ruins?.fallen);
+	});
 	let next: Run = { ...run, scouts: went.map((w) => w.scout) };
 	const killer = went.find((w) => w.struck);
 	if (killer)

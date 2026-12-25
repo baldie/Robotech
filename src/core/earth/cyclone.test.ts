@@ -142,7 +142,9 @@ describe('the Cyclone (#2894)', () => {
 		const clear = (x: number) => buildings.every((b) => x < b.lot.x0 - 2 || x > b.lot.x1 + 2);
 		let lane = -TOWN.mainReach + 20;
 		while (lane < TOWN.mainReach && !clear(lane)) lane++;
-		const out = after(riding(lane, 8, 0), 900, FLAT_OUT).drive!;
+		// The storm (#2899) turns it round before that: here with none.
+		const calm = earth('?biome=earth&cityseed=5&sandstorm=off');
+		const out = after(riding(lane, 8, 0, 0, calm), 1200, FLAT_OUT, calm).drive!;
 		expect(out.z).toBeGreaterThan(EARTH_TOWN.ground.z1 - 40);
 		expect(out.z).toBeLessThanOrEqual(EARTH_TOWN.ground.z1);
 	});

@@ -46,7 +46,7 @@ import { END_DOOR, endDoors, frameOf, type EndDoor } from '../../core/city/endDo
 import { holdDress, holdWalls, type HoldDress, type WallRun } from '../../core/city/holdDress';
 import { drawHoldDress, holdCeiling } from './holdDress';
 import { drawnGroundSlabs, drawnStreetPlate, isFlat } from '../../core/city/ground';
-import { localeOf } from '../../core/world/locale';
+import { builtOf, localeOf } from '../../core/world/locale';
 import {
 	shotengaiPaving,
 	streetCharacter,
@@ -227,7 +227,8 @@ export function buildCity(
 	palette = colours.map(rgb);
 	const tiles = Array.from({ length: TILES_X * TILES_Z }, () => new Geo());
 	const place = localeOf(layout);
-	const tile = (x: number, z: number) => tiles[tileOf(place.ground, x, z)]!;
+	const builtOn = builtOf(place);
+	const tile = (x: number, z: number) => tiles[tileOf(builtOn, x, z)]!;
 	const hold = new Geo();
 	const markings = new Geo();
 	// Building destruction (#454): which triangles go with which building.
@@ -237,7 +238,7 @@ export function buildCity(
 	const owners = withRuins ? ownersOf(layout) : null;
 	/** Draws `draw` into the tile at (x, z), noting its triangles as `ids`' own. */
 	const owned = (x: number, z: number, ids: readonly number[], draw: (g: Geo) => void) => {
-		const t = tileOf(place.ground, x, z);
+		const t = tileOf(builtOn, x, z);
 		const g = tiles[t]!;
 		const start = g.indices.length;
 		draw(g);

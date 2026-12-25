@@ -2,7 +2,7 @@
 // the matrix that lands a world point in it, and the cull of a box against it.
 // Engine-free, so shadowMath.test.ts checks them in node; shadowRig.ts draws
 // with them.
-import type { Locale } from '../../core/world/locale';
+import { builtOf, type Locale } from '../../core/world/locale';
 
 /** One shadow map: its size in texels and the square of metres it covers. */
 export interface Cascade {
@@ -51,11 +51,11 @@ export interface FarMap {
 
 /**
  * The far map of a device (#2442): the smallest square on the light that holds
- * the whole place, its ground to its `castTop`. It never moves, so its texels never swim
+ * all that is built in the place, its ground to its `castTop`. It never moves, so its texels never swim
  * and it is drawn again only when a building falls. Null for WebGL 1.
  */
 export function farMapFor(
-	{ ground, castTop }: Pick<Locale, 'ground' | 'castTop'>,
+	place: Pick<Locale, 'ground' | 'built' | 'castTop'>,
 	key: readonly [number, number, number],
 	lowPower: boolean,
 	webgl2: boolean,
@@ -63,7 +63,8 @@ export function farMapFor(
 ): FarMap | null {
 	if (!webgl2) return null;
 	const size = Math.min(lowPower ? 2048 : 4096, maxSize);
-	const { x0, x1, z0, z1 } = ground;
+	const { castTop } = place;
+	const { x0, x1, z0, z1 } = builtOf(place);
 	const center = [(x0 + x1) / 2, castTop / 2, (z0 + z1) / 2] as const;
 	const reach = [(x1 - x0) / 2, castTop / 2, (z1 - z0) / 2] as const;
 	// The box's reach along each axis of the light, read off a unit matrix.

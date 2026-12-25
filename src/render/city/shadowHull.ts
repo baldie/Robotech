@@ -9,7 +9,7 @@
 // grid of tiles, each its own mesh, so a pass draws only the ones the light's
 // box can see.
 import type { CityLayout, Part, Rect } from '../../core/city/layout';
-import { localeOf } from '../../core/world/locale';
+import { builtOf, localeOf } from '../../core/world/locale';
 import { facesOver } from './land';
 import { levelsOf } from '../../core/city/levels';
 import { depotsOf } from '../../core/depot/depots';
@@ -139,7 +139,7 @@ const tileIndex = (g: Rect, x: number, z: number): number => {
  */
 export function shadowHulls(layout: CityLayout, masts = true): HullTile[] {
 	const tiles = Array.from({ length: HULL_TILES_X * HULL_TILES_Z }, () => new Soup());
-	const { ground } = localeOf(layout);
+	const ground = builtOf(localeOf(layout));
 	const at = (x: number, z: number) => tiles[tileIndex(ground, x, z)]!;
 	const mid = (r: Rect) => at((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2);
 	const mastOf = new Map(

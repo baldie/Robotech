@@ -15,6 +15,8 @@
  */
 export const BACKDROP_GROUP = 0;
 export const WORLD_GROUP = 1;
+/** The painted sky's mesh, by name (sky/daySky): the sandstorm (sky/storm) closes over it. */
+export const DAY_SKY = 'day sky';
 /**
  * A lift's car riding its shaft (#634), with its doors, the box over them and
  * the buttons: drawn after the world, its depth cleared, so the floors' slabs

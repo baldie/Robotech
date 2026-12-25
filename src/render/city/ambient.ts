@@ -5,7 +5,7 @@
 // channel (contact.ts), so the city's shader reads it with no new pass.
 // Engine-free: ambient.test.ts checks it in node.
 import type { CityLayout, Rect } from '../../core/city/layout';
-import { localeOf } from '../../core/world/locale';
+import { builtOf, localeOf } from '../../core/world/locale';
 import { contactGrid, gridOver, type Grid } from './contact';
 
 /** Metres a cell of the sky bake spans: coarser than the contact field, read through it bilinearly. */
@@ -132,7 +132,7 @@ export function paintOpenness(data: Uint8Array, open: Float32Array, from: Grid, 
 
 /** The baked look in one call: the blue channel of the contact field over the layout's ground. */
 export function bakeOpenness(data: Uint8Array, layout: CityLayout): void {
-	const { ground } = localeOf(layout);
+	const ground = builtOf(localeOf(layout));
 	const cells = aoGrid(ground);
 	paintOpenness(data, opennessOf(heightsOf(layout, cells), cells), cells, contactGrid(ground));
 }

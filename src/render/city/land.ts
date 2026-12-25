@@ -18,11 +18,14 @@ import { boxFaces } from '../../core/collision/cuts';
 import type { Box } from '../../core/collision/proxy';
 import type { CityLayout } from '../../core/city/layout';
 import { greenAt, landTop, RINGS, sandAt, type Mound } from '../../core/earth/land';
+import { STORM } from '../../core/earth/storm';
 import { rotateVector, type Vec3 } from '../../core/math';
+import { DUST } from '../sky/stormAir';
 import { type FaceStyle, type Geo, IDENTITY, P, rgb, scaleRGB, type V3 } from './geometry';
 
 const f = (n: number) => n.toFixed(4);
-const vec3 = (hex: string) => `vec3(${rgb(hex).map(f).join(', ')})`;
+const vec3Of = (c: readonly number[]) => `vec3(${c.map(f).join(', ')})`;
+const vec3 = (hex: string) => vec3Of(rgb(hex));
 
 export const LAND_COLOURS = {
 	/** Long grass, and where the sun has dried it. */
@@ -85,6 +88,12 @@ export const LAND_SHADE = /* glsl */ `
 		landDust = mix(landDust, mix(soil, grass, 0.35 + 0.4 * smoothstep(0.45, 0.6, old.b)), smoothstep(0.2, 0.7, green));
 	}
 #endif
+#endif`;
+
+/** The sandstorm's foot (#2899, sky/storm): the sand runs into its dust, over all else, with no line. */
+export const STORM_FOOT = /* glsl */ `
+#ifdef LAND
+	color = mix(color, ${vec3Of(DUST.thick)}, smoothstep(${f(STORM.from + 40)}, ${f(STORM.wall - 10)}, ${OUTWARDS}));
 #endif`;
 
 /** Read outside any branch, for its derivatives: the wall's metres, along it and up. */

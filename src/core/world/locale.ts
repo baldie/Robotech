@@ -12,6 +12,12 @@ import { CITY, PILASTER, WINDOW_DEPTH, type CityLayout, type Rect } from '../cit
 export interface Locale {
 	/** The ground it covers, edge to edge: nothing is laid, opened onto or walked past it. */
 	readonly ground: Rect;
+	/**
+	 * The part of `ground` anything is built on: what is fitted to a place (its
+	 * far shadow map, its contact field, its tiles) spends nothing on open sand
+	 * past it (#2899). Absent: all of it.
+	 */
+	readonly built?: Rect;
 	/** The strips along its walls a parked car keeps out of: none where it has no walls. */
 	readonly wallBands: readonly Rect[];
 	/** How deep the open promenade at its +x end is (m), no roadside past it: 0 for none. */
@@ -63,6 +69,10 @@ export const SDF1_HOLD: Locale = {
 	castTop: CITY.ceiling,
 	shell: true
 };
+
+/** The part of `place` anything is built on. */
+export const builtOf = (place: Pick<Locale, 'ground' | 'built'>): Rect =>
+	place.built ?? place.ground;
 
 /** The place `layout` stands in. */
 export function localeOf(layout: CityLayout): Locale {
