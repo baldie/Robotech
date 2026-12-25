@@ -237,8 +237,12 @@ interface Seat {
 	begins: number | null;
 	/** Ticks since a record was read that nobody had before; one who cannot wait (`RoomWorld.holds`) is hands off past `dropCoastTicks`. */
 	dry: number;
-	/** Ticks its player waited through in the shared world (#3011): late records are stepped for them. */
-	owed: number;
+	/**
+	 * In the shared world, the ticks with no record of theirs, oldest first: true
+	 * for one its player waited through (#3011), which a late record is stepped
+	 * for; false for one they were moved on through, which it is not (#3042).
+	 */
+	missed: boolean[];
 	/** The seat's typing marker as the room last passed it on (#2240). */
 	typing: boolean;
 	/** The seat's typing rate (#2240): two edges a second, a burst of two. */
@@ -292,7 +296,7 @@ export function createRoom(options: RoomOptions = {}): Room {
 		seat.letGoAt = null;
 		seat.begins = null;
 		seat.dry = 0;
-		seat.owed = 0;
+		seat.missed = [];
 		seat.suspended = false;
 	};
 	/** Whether this tick reads `seat` for the shared world: it is in it, and its page has begun. */
@@ -319,6 +323,20 @@ export function createRoom(options: RoomOptions = {}): Room {
 		return { record, presses };
 	};
 	/**
+	 * Which of `missed` the oldest late record in `seat`'s queue is for (#3042).
+	 * A record is late only once the queue is long, and the newest late one is for
+	 * the newest tick missed: what is older than all of them was a page that made
+	 * no records, and none will come for it.
+	 */
+	const missedAt = ({ missed, queue }: Seat): number =>
+		Math.max(0, missed.length - (queue.length - QUEUE_LONG));
+	/** Whether `seat`'s player waited through the tick its oldest late record is for. */
+	const owed = (seat: Seat): boolean => seat.missed[missedAt(seat)] ?? false;
+	const miss = (seat: Seat, waited: boolean) => {
+		seat.missed.push(waited);
+		if (seat.missed.length > OWED_MOST) seat.missed.shift();
+	};
+	/**
 	 * The seats that step on a late record this tick (#3011): those furthest
 	 * behind, `LATE_A_TICK` of them. Not across a let-go stick: that comes between
 	 * two of the page's steps, so between two ticks here.
@@ -326,7 +344,7 @@ export function createRoom(options: RoomOptions = {}): Room {
 	const lateSeats = (): ReadonlySet<Seat> =>
 		new Set(
 			[...seatsById.values()]
-				.filter((s) => !s.held && s.owed > 0 && s.queue.length > QUEUE_LONG)
+				.filter((s) => !s.held && s.queue.length > QUEUE_LONG && owed(s))
 				.filter((s) => s.letGoAt === null || s.queue[1]!.tick <= s.letGoAt)
 				.sort((a, b) => b.queue.length - a.queue.length)
 				.slice(0, LATE_A_TICK)
@@ -338,6 +356,7 @@ export function createRoom(options: RoomOptions = {}): Room {
 			.map((s) => ({ to: s.conn!, message: { kind: 'roster', roster: list } }));
 	};
 	const skip = (seat: Seat) => {
+		if (seat.queue.length > QUEUE_LONG && !owed(seat)) seat.missed.splice(missedAt(seat), 1);
 		const old = seat.queue.shift();
 		if (old) for (const p of old.presses) seat.latch.add(p);
 	};
@@ -544,7 +563,7 @@ export function createRoom(options: RoomOptions = {}): Room {
 					letGoAt: null,
 					begins: null,
 					dry: 0,
-					owed: 0,
+					missed: [],
 					sayBucket: sayBucket(ticks),
 					typing: false,
 					typingBucket: typingBucket(ticks)
@@ -618,7 +637,11 @@ export function createRoom(options: RoomOptions = {}): Room {
 				}
 				take(seat, clamped);
 			}
-			while (seat.queue.length > QUEUE_MOST + seat.owed) skip(seat);
+			while (
+				seat.queue.length > QUEUE_MOST &&
+				(!owed(seat) || seat.queue.length > QUEUE_MOST + seat.missed.length)
+			)
+				skip(seat);
 			// Where everybody is, the shared world says.
 			if (world) return [];
 			const pose = message.pose;
@@ -673,14 +696,15 @@ export function createRoom(options: RoomOptions = {}): Room {
 				if (seat.held) continue;
 				if (world && !plays(seat)) continue;
 				if (world && !seat.queue.length && world.holds(seat.id)) {
-					seat.owed = Math.min(seat.owed + 1, OWED_MOST);
+					miss(seat, true);
 					hands.set(seat.id, 'held');
 					continue;
 				}
+				if (world && !seat.queue.length) miss(seat, false);
 				if (behind.has(seat)) {
-					seat.owed--;
+					seat.missed.splice(missedAt(seat), 1);
 					late.set(seat.id, read(seat, seat.queue.shift()!));
-				} else if (seat.queue.length > QUEUE_LONG && !seat.owed) skip(seat);
+				} else if (seat.queue.length > QUEUE_LONG && !owed(seat)) skip(seat);
 				const record = seat.queue.shift() ?? (seat.last && { ...seat.last, presses: [] });
 				if (!record) continue;
 				const now = read(seat, record);
