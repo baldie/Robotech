@@ -5010,7 +5010,7 @@ engine.runRenderLoop(() => {
 	);
 	// The hand blaster (#2896), in the hand that is free: held out a moment after a shot.
 	footStage?.blaster(
-		run.foot && rules.blaster && rules.foot
+		playerMode === 'foot' && rules.blaster && rules.foot
 			? {
 					side: heldBy(run, rules) ? 'L' : 'R',
 					out: rules.foot.code.blasterOut(run.blaster, rules.blaster)
@@ -6500,7 +6500,7 @@ engine.runRenderLoop(() => {
 		scheme: input.touchScheme,
 		tiltUnavailable: input.tiltUnavailable,
 		slideRoll: input.slideRolls,
-		blaster: !!run.foot && !run.drive && !!rules.blaster,
+		blaster: handArmed,
 		reticle: reticleAt,
 		worldReticle: reticleHow === 'world',
 		guardian: !!rules.guardian,
