@@ -29,6 +29,8 @@ import type { Locale } from '../world/locale';
 import { COVER, greenAt, RINGS, townLand } from './land';
 import { layGarages } from './garage';
 import { LEFT } from './leftStreets';
+import { atMesa, fromMesa, pickMesaStart, YARD_START } from './mesa';
+import { layMesa } from './mesaWorld';
 import { STORM } from './storm';
 
 /** The ground reaches this far past where the storm is drawn standing (m), so sand meets its foot. */
@@ -251,8 +253,8 @@ function propsOf(
 	return out;
 }
 
-/** The town for `seed`: the same seed, the same town. */
-export function townLayout(seed: number): CityLayout {
+/** The town for `seed`: the same seed, the same town. `yard`: with the yard beyond the mesa (#2905), for a run that starts there. */
+export function townLayout(seed: number, yard = false): CityLayout {
 	const rnd = seeded((seed ^ 0x2889ea27) >>> 0);
 	const streets = streetsOf(rnd);
 	const buildings = housesOf(rnd, streets);
@@ -263,7 +265,10 @@ export function townLayout(seed: number): CityLayout {
 	const left = propsOf(seed, rnd, streets, buildings);
 	const roads = streets.map(roadOf);
 	const houses = buildings.map((b) => b.lot);
-	const land = townLand(seed, EARTH_TOWN.ground, roads, houses, left);
+	const land = townLand(seed, EARTH_TOWN.ground, roads, houses, left).filter(
+		// No dune in the mesa, nor before its mouth (#2905).
+		({ kind, box: { center: c, half } }) => kind !== 'dune' || !atMesa(c.x, c.z, half.x)
+	);
 	return {
 		seed,
 		streets,
@@ -281,6 +286,7 @@ export function townLayout(seed: number): CityLayout {
 			pavement: SIDEWALK,
 			start: townSpawn().position
 		}),
+		mesa: layMesa(yard),
 		bridges: [],
 		signs: [],
 		// The type wants one; the locale says there is none, and nothing draws it.
@@ -324,10 +330,17 @@ const standing = (x: number, z: number, yaw: number): SpawnPose => ({
  * Where the pilot starts: the west end of the main street, looking down it.
  * `?at=` (capture and bench only) picks a pose instead: `edge` (Mach's, #2889)
  * at the east end facing out over the longest open ground, `outside` on the
- * open ground to the west, looking back at the town.
+ * open ground to the west, looking back at the town, `mouth` just inside the
+ * mesa's tunnel, looking out. `?at=yard` (#2905, `sim`) is the yard beyond the mesa.
  */
 export function townSpawn(search = ''): SpawnPose {
 	const at = new URLSearchParams(search).get('at')?.trim().toLowerCase();
+	const mesa = pickMesaStart(search);
+	if (mesa === 'yard') return standing(YARD_START.x, YARD_START.z, Math.PI / 2);
+	if (mesa === 'mouth') {
+		const { x, z } = fromMesa('town', -22, 0);
+		return standing(x, z, Math.PI / 2);
+	}
 	if (at === 'edge') return standing(TOWN.mainReach + 5, 0, Math.PI / 2);
 	if (at === 'outside') return standing(-TOWN.mainReach - 150, -120, Math.PI / 2 - 0.35);
 	return standing(-TOWN.mainReach + 4, 0, Math.PI / 2);

@@ -241,6 +241,8 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 		for (const b of shell) out.push({ box: b, layers: LAYER.STRUCTURE });
 		out.push({ box: door, layers: LAYER.STRUCTURE, garage });
 	});
+	// The mesa on the way into the Earth town, and the rocks that shut it (#2905).
+	out.push(...(layout.mesa?.built ?? []));
 	// The floor's top dug out too: what the digging cut off it goes before the slabs,
 	// its largest piece stays the floor, so the slabs stay last (core/city/biome colliderOver).
 	const [floor, ...rest] = placeSlabs(layout);
@@ -264,6 +266,7 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 		for (const b of storeBoxes(s))
 			out.push({ box: b, layers: LAYER.DRESSING, placement: s.placement });
 	for (const b of openEdges(layout)) out.push({ box: b, layers: LAYER.DRESSING });
+	out.push(...(layout.mesa?.edges ?? []));
 	for (const b of footGround(layout)) out.push({ box: b, layers: LAYER.GROUND });
 	if (tunnel) for (const b of walkways(tunnel)) out.push({ box: b, layers: LAYER.GROUND });
 	return {

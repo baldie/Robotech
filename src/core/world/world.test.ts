@@ -302,7 +302,8 @@ const LAYERS_OF: Record<Biome, readonly LayerName[]> = {
 		// The planters (#1012): on every city's street, placements or none.
 		'DRESSING'
 	],
-	// The town (#2889): its houses and cars, its garages (#2902), its ground and what ends it. Nothing of the ship's.
+	// The town (#2889): its houses and cars, its garages (#2902) and the mesa on the way in (#2905), its
+	// ground and what ends it. Nothing of the ship's.
 	earth: ['BUILDING', 'GLASS', 'STRUCTURE', 'CAR', 'HOLD', 'DRESSING']
 };
 

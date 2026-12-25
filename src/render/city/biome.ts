@@ -19,6 +19,7 @@ import {
 import { drivablePlacements } from '../../core/drive';
 import { pickDrive } from '../../core/city/pick';
 import { createGarageView, type GarageView } from './garageView';
+import { createMesaView, type MesaView } from './mesaView';
 import { createDriveView, type DriveView } from './driveView';
 import type { CityRulesData, GuardianCode } from '../../core/net/rules';
 import type { RunRules } from '../../core/run';
@@ -282,6 +283,8 @@ export interface CityBiome {
 	readonly drive: DriveView | null;
 	/** The Earth town's garages (#2902); null elsewhere. */
 	readonly garages: GarageView | null;
+	/** The mesa on the way into the Earth town (#2905); null elsewhere. */
+	readonly mesa: MesaView | null;
 	/**
 	 * Kit relief on the low-rise streets' walls (#1051, standard): heads, sills,
 	 * ledges, balconies and shopfronts; and on the towers (#1052): fins, bands,
@@ -718,6 +721,7 @@ export function loadCityBiome(
 				})
 			: null;
 	const garages = createGarageView(scene, layout.garages ?? [], look);
+	const mesa = createMesaView(scene, layout.mesa, look);
 	// The shafts from the dressed ceiling's lights (#2248): a desktop's only (lightShafts.ts says why).
 	const shafts = dress && air && !lowPower ? createLightShaftsView(scene, dress, look) : null;
 	const view: CityView = {
@@ -743,6 +747,7 @@ export function loadCityBiome(
 			// The driven car's tailpipe (#1334).
 			...(drive?.meshes ?? []),
 			...(garages?.meshes ?? []),
+			...(mesa?.meshes ?? []),
 			...(ruins?.meshes ?? []),
 			...(ruinStages?.meshes ?? []),
 			...(ruinInside?.meshes ?? []),
@@ -822,6 +827,7 @@ export function loadCityBiome(
 		acUnits,
 		drive,
 		garages,
+		mesa,
 		relief,
 		roofPlant: plantView,
 		ceilingDust,
