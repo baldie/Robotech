@@ -7896,7 +7896,7 @@ function drive(
 				bodies: rammable(run, rules, d)
 			}
 		);
-		const hit = others.length ? code.shoveCars(ran.drive, car, others, tuning) : null;
+		const hit = others.length ? code.shoveCars(ran.drive, car, others, tuning, d) : null;
 		let cars = run.cars;
 		for (const m of hit?.struck ?? []) cars = code.withMoved(cars, m);
 		const now = hit?.drive ?? ran.drive;
