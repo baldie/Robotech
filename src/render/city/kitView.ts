@@ -223,9 +223,23 @@ export function loadKit(scene: Scene, id: KitId): Promise<KitItems> {
 	if (!load) {
 		load = buildKit(scene, id);
 		perScene.set(id, load);
+		// Kept for `loadedKit`; a failed load is its callers' to handle.
+		load.then(
+			(items) => {
+				let done = loaded.get(scene);
+				if (!done) loaded.set(scene, (done = new Map()));
+				done.set(id, items);
+			},
+			() => {}
+		);
 	}
 	return load;
 }
+const loaded = new WeakMap<Scene, Map<KitId, KitItems>>();
+
+/** A kit already in for this scene, there and then (#3162); null while it loads, or if it never did. */
+export const loadedKit = (scene: Scene, id: KitId): KitItems | null =>
+	loaded.get(scene)?.get(id) ?? null;
 
 async function buildKit(scene: Scene, id: KitId): Promise<KitItems> {
 	// Textures as stored, in display values, as the prop shader reads them and
@@ -751,6 +765,23 @@ export class InstanceSet {
 		});
 		this.groups.push({ item, reach, near, meshes, fixed, buffer, tints, chars, count: 0 });
 		if (options.lazy) noShadow(meshes, options.shadow, options.shadowNote);
+	}
+
+	/**
+	 * Makes the next group `placements` need and the set has not made yet (#3162):
+	 * one kit item a call, in the order `replace` would. False once none is left:
+	 * then `replace` with the same list makes nothing. Only a `lazy` set has any.
+	 */
+	makeNext(placements: readonly Placement[]): boolean {
+		const wanted = new Set(placements.map((p) => p.item));
+		for (const [item, plans] of this.waiting) {
+			if (!wanted.has(item)) continue;
+			this.waiting.delete(item);
+			const fixed = placements.filter((p) => p.item === item);
+			for (const p of plans) this.addGroup(p, fixed);
+			return true;
+		}
+		return false;
 	}
 
 	/**
