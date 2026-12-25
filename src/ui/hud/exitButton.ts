@@ -48,7 +48,9 @@ const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	roof: 'Beacon: needs a rooftop',
 	// The U.N. Spacy hangar's lift (#1258).
 	lower: 'Hold: lower lift',
-	raise: 'Hold: raise lift'
+	raise: 'Hold: raise lift',
+	// A mine in hand (#2901).
+	mine: 'Hold: plant mine'
 };
 /** The thumb column below it, in order (index.html). */
 const COLUMN = ['transform', 'battloid', 'fire', 'hop', 'crouch'];

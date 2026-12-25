@@ -65,7 +65,10 @@ export function itemLoot(run: ItemState, homes: ItemHomes): LootPoint[] {
 	// Planted, still marked where it stands until the strike is over (#998): used in place, no beam.
 	if (bk?.phase === 'planted' && bk.planted)
 		points.push({ id: 'beacon', kind: 'beacon', ...bk.planted.at, inPlace: true });
-	for (const d of run.hand?.dropped ?? [])
+	for (const d of run.hand?.dropped ?? []) {
+		// Earth's mines (#2901) are found by eye: no beam, no mark.
+		if (d.item.kind === 'mine') continue;
 		points.push({ id: `dropped.${d.id}`, kind: ITEM_LOOT[d.item.kind], ...d.at });
+	}
 	return points;
 }

@@ -295,8 +295,10 @@ import {
 	type HandOffer,
 	type HandTuning,
 	type Item,
-	type ItemKind
+	type HeldKind
 } from './hand/hand';
+import type { FallenBox } from './worldStep';
+import { type Mines, type MineTuning } from './earth/mines';
 import { cutWatching, strikeDelayed, type CutTuning } from './beacon/cutscene';
 import type { HatchSite } from './beacon/hatch';
 import type { GlassStep } from './city/glassSim';
@@ -576,6 +578,15 @@ export { beaconNow, planting } from './beacon/step';
 export interface RunRules {
 	/** The Invid Scouts (#2895, core/earth/scout): where they live, and where each run starts them. Absent or null: none. */
 	readonly scouts?: { readonly world: ScoutWorld; readonly start: readonly Scout[] } | null;
+	/**
+	 * The Earth town's mines (#2901, earth/mines): where those a run starts with
+	 * lie, and a house's plan, for one that comes down on a mine. Absent or null: none.
+	 */
+	readonly mines?: {
+		readonly tuning: MineTuning;
+		readonly start: readonly Vec3[];
+		readonly house: (building: number) => FallenBox | null;
+	} | null;
 	/** The run has no Veritech (#2889, the Earth town): the pilot starts on foot at `spawn` (`Run.noMachine`). */
 	readonly noMachine?: true;
 	/** The pilot's hand blaster (#2896, onfoot/blaster), on Earth. Absent or null: on foot they are unarmed. */
@@ -1336,6 +1347,8 @@ export interface Run {
 	 * shopfronts, and the protoculture out on the rubble. Absent: all whole.
 	 */
 	readonly ruins?: Ruined;
+	/** The Earth town's mines (#2901, earth/mines): the one in hand and those planted. Absent without their rules. */
+	readonly mines?: Mines;
 	/** The Earth town's Invid Scouts (#2895, core/earth/scout), up or down. Absent: none. */
 	readonly scouts?: readonly Scout[];
 	/** The world's other players, as this one meets them (#2427, core/players); absent alone. */
@@ -1675,7 +1688,7 @@ export interface RunStep {
 	/** Repair this step (#446): a toolkit taken from a rack, or the hull repaired. */
 	readonly repair?: { readonly taken: boolean; readonly repaired: boolean };
 	/** The pilot's hand this step (#918): what was put down, or picked up off the ground. */
-	readonly hand?: { readonly dropped?: ItemKind; readonly picked?: ItemKind };
+	readonly hand?: { readonly dropped?: HeldKind; readonly picked?: HeldKind };
 	/**
 	 * The targeting beacon this step (#927): taken off its shelf, planted, the
 	 * Destroid's footfall and its volley leaving, the rounds that landed, and
@@ -1757,6 +1770,11 @@ export interface RunStep {
 	readonly ruins?: RuinStep;
 	/** The panes of the city's glass this step broke (#2425, core/city/glassSim); absent for none. */
 	readonly glass?: GlassStep;
+	/**
+	 * The Earth town's mines this step (#2901): one planted, and where any went
+	 * off, which the street, the buildings and the glass take as a missile's burst.
+	 */
+	readonly mines?: { readonly planted?: true; readonly blew?: readonly Vec3[] };
 	/**
 	 * What the Invid Scouts did this step (#2895): where feet came down, how many
 	 * of them just found their quarry, and where any went down. Absent: nothing.
@@ -3428,6 +3446,8 @@ export type UseOffer =
 	// it down; green in the hall, a hold rides it up.
 	| 'lower'
 	| 'raise'
+	// A mine in hand (#2901): a short hold plants it.
+	| 'mine'
 	| null;
 
 /**
@@ -3526,6 +3546,8 @@ export function racksOut(run: Run): number[] {
  */
 export function homeStands(run: Run, rules: RunRules, item: Item): boolean {
 	if (item.kind === 'kit') return true;
+	// A mine (#2901) has none: it stays where it lies.
+	if (item.kind === 'mine') return false;
 	if (item.kind === 'beacon') {
 		const shelf = rules.beacon?.site.building;
 		return shelf !== undefined && !(run.hand?.homesDown ?? []).includes(shelf);
@@ -3596,6 +3618,9 @@ export function handNow(run: Run, rules: RunRules): HandOffer {
 	const lying = nearestDropped(run.hand, pilot, h.tuning, facesSpot(run, rules));
 	return lying ? 'pick' : null;
 }
+
+/** Whether the mine in hand (#2901) can be planted now: not yet. */
+export const mineNow: (run: Run, rules: RunRules) => boolean = () => false;
 
 /**
  * What the Use key does with the tram now (#932): `board` on a platform beside

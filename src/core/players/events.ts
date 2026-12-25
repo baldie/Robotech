@@ -188,6 +188,11 @@ const TOLD: { readonly [K in Field]: Tell<K> } = {
 				]
 			: [])
 	],
+	// Planting one is the player's; its going off is the world's.
+	mines: ({ planted, blew }, run) => [
+		...(planted ? [{ whose: 'player' as const, at: bodyAt(run), said: { planted } }] : []),
+		...(blew ? [{ whose: 'world' as const, at: blew[0] ?? null, said: { blew } }] : [])
+	],
 	// Its zone is everybody's, but whether you stand in it is yours. The siren starts
 	// for everybody, in the step the beacon went down (#2429).
 	barrage: ({ siren, ...zone }, run) => [

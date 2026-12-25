@@ -117,6 +117,9 @@ describe('a chip under the finger or the mouse (#1480)', () => {
 	it('the beacon’s plant chip (#1868) is a hold timed from the press: down presses and holds, with its ring', () => {
 		const [chip] = useChips('plant', null, 'touch', false, 0.4);
 		expect(chip).toMatchObject({ word: 'Plant beacon', hold: true, fill: 0.4, role: 'pressHold' });
+		// A mine's (#2901) is the same.
+		const [mine] = useChips('mine', null, 'touch', false, 0.4);
+		expect(mine).toEqual({ ...chip, word: 'Plant mine' });
 		// Core arms the plant on the press (core/beacon/step beaconHold): the chip must send one.
 		expect(chipActions('pressHold', 'down')).toEqual(['press', 'holdOn']);
 		expect(chipActions('pressHold', 'up')).toEqual(['holdOff']);

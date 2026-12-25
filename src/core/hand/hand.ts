@@ -71,9 +71,14 @@ export type Item =
 	  }
 	| { readonly kind: 'tape' }
 	/** The targeting beacon (#927): carried to a rooftop and planted there. */
-	| { readonly kind: 'beacon' };
+	| { readonly kind: 'beacon' }
+	/** A proximity mine (#2901, core/earth/mines), on Earth, not planted. */
+	| { readonly kind: 'mine' };
 
-export type ItemKind = Item['kind'];
+/** Anything a hand may hold. */
+export type HeldKind = Item['kind'];
+/** ...and what is in the city, which every pilot of a shared world may (#3037): not Earth's mines. */
+export type ItemKind = Exclude<HeldKind, 'mine'>;
 
 /** An item lying in the world: where it settled, which way it lies. */
 export interface Dropped {
@@ -123,7 +128,7 @@ export function heldOf(
 		| undefined,
 	cassette: Parameters<typeof carriedHere>[0],
 	beacon?: Parameters<typeof carriedHere>[0]
-): Item | null {
+): Exclude<Item, { kind: 'mine' }> | null {
 	if (repair?.toolkit) return { kind: 'kit', heldMs: repair.heldMs, rack: repair.rack ?? null };
 	if (carriedHere(cassette)) return { kind: 'tape' };
 	if (carriedHere(beacon)) return { kind: 'beacon' };
@@ -315,7 +320,7 @@ export function pickUp(hand: Hand, id: number): Hand {
 }
 
 /** Every dropped item of `kind` gone (the tape, once the song can no longer be played, #531). */
-export function forget(hand: Hand, kind: ItemKind): Hand {
+export function forget(hand: Hand, kind: HeldKind): Hand {
 	return hand.dropped.some((d) => d.item.kind === kind)
 		? { ...hand, dropped: hand.dropped.filter((d) => d.item.kind !== kind) }
 		: hand;
@@ -345,7 +350,7 @@ export function itemsHome(
 	clock: number,
 	standing: HomeStanding,
 	t: HandTuning = HAND
-): { hand: Hand; home: ItemKind[] } {
+): { hand: Hand; home: HeldKind[] } {
 	const due = (d: Dropped) => clock - (d.downAt ?? 0) >= t.homeMs && standing(d.item);
 	if (!hand.dropped.some(due)) return { hand, home: [] };
 	return {

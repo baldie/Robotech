@@ -44,7 +44,9 @@ export const HOLDS = {
 	 * The targeting beacon's plant on a roof (#1868): the Use held this long
 	 * **from the press**, Battloid to Fighter's hold, tied to `press` as the lift is.
 	 */
-	beacon: PRESS_MS
+	beacon: PRESS_MS,
+	/** A mine's plant (#2901), the beacon's: held this long **from the press**. */
+	mine: PRESS_MS
 } as const;
 
 /** A held action's name: one row of `HOLDS`. */
@@ -79,10 +81,10 @@ export function holdProgress(h: Hold | null | undefined): number {
 }
 
 /**
- * The holds timed from the press (#1842, #1868): their first `press` ms are
+ * The holds timed from the press (#1842, #1868, #2901): their first `press` ms are
  * the press becoming a hold, before the input record's `held` is true.
  */
-const FROM_PRESS: readonly HoldAction[] = ['lift', 'beacon'];
+const FROM_PRESS: readonly HoldAction[] = ['lift', 'beacon', 'mine'];
 
 /**
  * A hold timed from the press, with the press's share counted (#1842): the
