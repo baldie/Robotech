@@ -17,7 +17,6 @@ import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
-import { GLTFLoaderAnimationStartMode } from '@babylonjs/loaders/glTF/glTFFileLoader';
 import '../gltf';
 import { celCraft } from '../craftCel';
 import { CYCLONE_MODEL, CYCLONE_RIDER_MODEL, modelRoot } from '../gameAssets';
@@ -50,11 +49,12 @@ export async function loadCyclone(
 	scene: Scene,
 	urls: Readonly<Record<keyof CycloneModels, string>> = CYCLONE_URLS
 ): Promise<CycloneModels> {
-	// The loader plays a file's first clip unless told not to, and the rider on
-	// foot stands as bound: no clip may have touched them.
+	// The loader plays a file's first clip unless told not to (0 is its
+	// GLTFLoaderAnimationStartMode.NONE), and the rider on foot stands as bound:
+	// no clip may have touched them.
 	const options = {
 		pluginExtension: '.glb',
-		pluginOptions: { gltf: { animationStartMode: GLTFLoaderAnimationStartMode.NONE } }
+		pluginOptions: { gltf: { animationStartMode: 0 } }
 	};
 	const [cyclone, rider] = await Promise.all([
 		LoadAssetContainerAsync(urls.cyclone, scene, options),

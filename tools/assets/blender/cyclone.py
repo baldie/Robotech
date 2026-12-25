@@ -502,19 +502,54 @@ print('cyclone: bike %d -> %d shown -> %d, %d groups' % (before, shown, sum(len(
 # ---- the rider, in the rig's own rest ----
 kept = {rig: ours for ours, rig in JOINTS}
 parent_of = {b.name: b.parent.name if b.parent else None for b in arm.data.bones}
-# A joint no skin of the file lists has no rest there, so Blender guesses one.
-# Its twist joint, which rides on it, says where it really rests.
+# Blender's importer re-poses every skinned mesh into a rest it guesses, and here
+# it guesses the left arm and leg as they ride. The file's own bind matrices have
+# the rider standing straight: read them, and undo what the importer did.
 with open(SRC, 'rb') as f:
-	gltf = json.loads(f.read(struct.unpack('<I', f.read(20)[12:16])[0]))
-listed = {gltf['nodes'][j]['name'] for s in gltf['skins'] for j in s['joints']}
+	raw = f.read()
+size = struct.unpack('<I', raw[12:16])[0]
+gltf, gbin = json.loads(raw[20:20 + size]), 28 + size
+up_node = {c: i for i, n in enumerate(gltf['nodes']) for c in n.get('children', [])}
+
+
+def floats(i, wide):
+	a = gltf['accessors'][i]
+	v = gltf['bufferViews'][a['bufferView']]
+	return np.frombuffer(raw, '<f4', a['count'] * wide, gbin + v.get('byteOffset', 0) + a.get('byteOffset', 0)).reshape(-1, wide)
+
+
+first = [dict(n) for n in gltf['nodes']]
+for c in gltf['animations'][0]['channels']:
+	path = c['target']['path']
+	if path != 'weights':
+		out = gltf['animations'][0]['samplers'][c['sampler']]['output']
+		first[c['target']['node']][path] = floats(out, 4 if path == 'rotation' else 3)[0]
+
+
+def first_world(i):
+	from mathutils import Quaternion
+	n = first[i]
+	x, y, z, w = n.get('rotation', (0, 0, 0, 1))
+	m = np.array(Matrix.LocRotScale(Vector(n.get('translation', (0, 0, 0))), Quaternion((w, x, y, z)), Vector(n.get('scale', (1, 1, 1)))), 'd')
+	return first_world(up_node[i]) @ m if i in up_node else m
+
+
+guessed, listed = dict(bind), {}
+for s in gltf['skins']:
+	for j, m in zip(s['joints'], floats(s['inverseBindMatrices'], 16)):
+		listed.setdefault(gltf['nodes'][j]['name'], (j, np.linalg.inv(m.reshape(4, 4).T.astype('d'))))
+Y_UP = np.array([[1, 0, 0, 0], [0, 0, -1, 0], [0, 1, 0, 0], [0, 0, 0, 1.]])
+# Blender turns each bone about itself: how, from the first frame, the same in both.
+true = {b: m @ np.linalg.inv(Y_UP @ first_world(j)) @ pose[b][0] for b, (j, m) in listed.items() if b in pose}
+settle = bind['CC_Base_Hip'] @ np.linalg.inv(true['CC_Base_Hip'])
+true = {b: settle @ m for b, m in true.items()}
+bind.update(true)
+# A joint no skin lists rests by one that is listed and rides on it, or by its parent.
 for _, rig in JOINTS:
-	if rig in listed:
-		continue
-	rider = next((b for b in (rig + 'Twist01', rig + 'Twist02') if b in listed), None)
-	if rider is None:
-		continue
-	bind[rig] = bind[rider] @ np.linalg.inv(pose[rider][0]) @ pose[rig][0]
-	print('cyclone: %s rests by %s' % (rig, rider))
+	if rig not in true:
+		rider = next((b for b in (rig + 'Twist01', rig + 'Twist02', rig + 'ShareBone', parent_of[rig]) if b in true))
+		bind[rig] = bind[rider] @ np.linalg.inv(pose[rider][0]) @ pose[rig][0]
+		print('cyclone: %s rests by %s' % (rig, rider))
 
 
 def joint_of(bone):
@@ -548,6 +583,16 @@ def skinned(v, w, names, mats):
 			out += w[:, k:k + 1] * at(v, mats[b])
 	return out
 
+
+for me, names in zip(suits, vgroups):
+	w = weights_of(me, names)
+	m = np.zeros((len(w), 4, 4))
+	for k, b in enumerate(names):
+		if w[:, k].any():
+			m += w[:, k, None, None] * (guessed[b] @ np.linalg.inv(true[b]))
+	v = np.c_[verts_of(me), np.ones(len(w))]
+	me.vertices.foreach_set('co', np.linalg.solve(m, v[..., None])[:, :3, 0].astype('f').ravel())
+	me.update()
 
 # Hands closed on the bars, as the first frame holds them: the fingers are not joints.
 grip = {}

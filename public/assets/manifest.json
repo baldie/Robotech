@@ -31,14 +31,14 @@
 		"id": "cyclone-rider",
 		"variant": "slice",
 		"source": "assets/source/cyclone-rider/rider.glb",
-		"sourceHash": "a5a59663a3c7638b",
+		"sourceHash": "bb759951a323594e",
 		"outputs": [
 			"license.txt",
 			"rider.glb"
 		],
-		"bytes": 443515,
-		"sourceTriangles": 10006,
-		"triangles": 10006,
+		"bytes": 442431,
+		"sourceTriangles": 10003,
+		"triangles": 10003,
 		"primitives": 1,
 		"images": 1,
 		"settings": {

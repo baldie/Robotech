@@ -171,6 +171,9 @@ describe('the Cyclone, drawn (#3068)', () => {
 		const { lo, hi } = box(alone.meshes);
 		expect(lo.y).toBeCloseTo(0, 2);
 		expect(hi.y).toBeCloseTo(1.95, 1);
+		// Square on both feet, arms out alike: Blender's importer once left one leg in the saddle.
+		expect(lo.x - alone.root.position.x).toBeCloseTo(-(hi.x - alone.root.position.x), 1);
+		expect(hi.z - lo.z).toBeLessThan(0.65);
 		alone.dispose();
 	});
 

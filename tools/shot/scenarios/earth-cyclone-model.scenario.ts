@@ -22,15 +22,13 @@ export default {
 		'The Cyclone at full lock to the right, its wheels rolled on (#3068)'
 	),
 	'cyclone-rider': show('0', "The Cyclone's rider alone (#3068)", {
-		camera: '-175:0.9:2,4,-110,-6'
+		camera: '-175:1:2,3.2,65,-4'
 	}),
-	'cyclone-model-phone': show(
-		'1',
-		'The Cyclone and its rider on a phone (#3068), as you stand at the start',
-		{
-			camera: undefined,
-			device: 'phone',
-			hud: true
-		}
-	)
+	'cyclone-model-phone': {
+		about: 'The Cyclone and its rider on a phone (#3068), as you stand at the start',
+		query: `${EARTH}&cycloneshow=on&cycloneat=1`,
+		frame: 20,
+		hud: true,
+		device: 'phone'
+	}
 } satisfies Record<string, Scenario>;
