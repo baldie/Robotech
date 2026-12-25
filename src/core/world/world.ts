@@ -27,6 +27,8 @@ export interface WorldBox {
 	readonly jam?: boolean;
 	/** The door of one of the Earth town's garages (#2902, core/earth/garage), by its place among them. */
 	readonly garage?: number;
+	/** One of the rocks that shut the way into the Earth town (#2905, core/earth/mesa). */
+	readonly rock?: true;
 }
 
 export interface World {

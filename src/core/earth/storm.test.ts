@@ -16,6 +16,7 @@ import {
 	stormRules,
 	whereabouts
 } from './storm.checks';
+import { atYard } from './mesa';
 import { STORM, stormDepth, stormHides, stormSight, stormTurn, stormWind } from './storm';
 import { EARTH_TOWN, TOWN, townLayout } from './town';
 import { stepRun, type Run } from '../run';
@@ -87,7 +88,10 @@ describe('the storm (#2899)', () => {
 		for (const a of ways(24))
 			for (const out of [STORM.turn + 0.01, STORM.turn + 1, STORM.turn + 40, 5000])
 				for (const facing of ways(9)) {
-					const turn = stormTurn(spotAt(a, out), facing)!;
+					const at = spotAt(a, out);
+					// The corner the yard has (#2905), which nobody in the storm can get to.
+					if (atYard(at.x, at.z)) continue;
+					const turn = stormTurn(at, facing)!;
 					expect(turn).not.toBeNull();
 					expect(outwards(turn.x, turn.z)).toBeLessThanOrEqual(STORM.turn + 1e-6);
 					expect(outwards(turn.x, turn.z)).toBeGreaterThan(STORM.blind);
