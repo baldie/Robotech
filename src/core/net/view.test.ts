@@ -266,7 +266,9 @@ describe('two players’ views of one world (#2431)', () => {
 					stand: m.mode?.stand ?? 0,
 					park: m.mode?.park ?? 0,
 					gear: m.gear?.extension ?? 0,
-					shield: m.shield
+					shield: m.shield,
+					// Ben's is damaged (#3038).
+					...(other === 'ben' ? { smokes: true } : {})
 				}
 			});
 		}

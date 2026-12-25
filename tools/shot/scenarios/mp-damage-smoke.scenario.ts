@@ -10,25 +10,25 @@ const GHOST = '&mpghosts=1&mpghostpark=on';
 
 export default {
 	'mp-smoke-flown': {
-		about: "Another player's damaged Battloid smoking beside yours (#3038)",
-		query: `${SHOT_CITY}&at=guardianstreet&shothull=1${GHOST}`,
+		about: "Another player's damaged Fighter smoking beside yours (#3038)",
+		query: `${SHOT_CITY}&at=chase&shothull=1${GHOST}`,
 		frameMs: 48,
-		frame: 60,
-		camera: 'craft,48,~180,4'
+		frame: 25,
+		camera: 'craft,48,~200,-12'
 	},
 	'mp-smoke-parked': {
 		about: "Another player's damaged Veritech smoking with its pilot out, beside yours (#3038)",
 		query: `${SHOT_CITY}&at=chase&repairpose=1${GHOST}`,
 		frameMs: 48,
-		frame: 60,
+		frame: 40,
 		camera: 'craft,48,~180,-10'
 	},
 	'mp-smoke-repaired': {
 		about: 'The same two once repaired: neither smokes (#3038)',
 		query: `${SHOT_CITY}&at=chase&repairpose=1${GHOST}`,
-		steps: [{ frame: 20, down: ['KeyF'] }],
-		frameMs: 48,
-		frame: 200,
+		steps: [{ frame: 8, down: ['KeyF'] }],
+		frameMs: 200,
+		frame: 55,
 		camera: 'craft,48,~180,-10'
 	}
 } satisfies Record<string, Scenario>;
