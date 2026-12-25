@@ -190,6 +190,19 @@ export function worldsRowView(state: WorldsRowState): WorldsRowView {
 	}
 }
 
+/** What the join window says when the server turns a join down, and the ways on it offers. */
+export interface RefusalNotice {
+	readonly message: string;
+	readonly retry?: boolean;
+	readonly singlePlayer?: boolean;
+	readonly reload?: boolean;
+}
+
+export function refusalNotice(why: string): RefusalNotice {
+	void why;
+	return { message: '' };
+}
+
 /** Converts a `ws://` or `wss://` server URL to its `http://` or `https://` origin. */
 export function mpHttpUrl(wsUrl: string): string {
 	return wsUrl.replace(/^wss:/i, 'https:').replace(/^ws:/i, 'http:').replace(/\/+$/, '');

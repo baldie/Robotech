@@ -15,6 +15,8 @@ import { flight } from '../core/net/mp/script.checks';
 import { OPEN_AIR } from '../core/net/predict.checks';
 import { socketLink, type SocketLike } from '../core/net/mp/socketLink';
 import { isRoomDown, isRoomUp, RECORDS_MAX, toWire } from '../core/net/mp/wire';
+import { pickMpWorld } from '../core/net/mpWorld';
+import { fetchWorlds } from '../core/net/mp/worlds';
 import { addressOf, createAddressCap, FORWARDED_HEADER } from './address';
 import { PAYLOAD_MOST, startMpServer, type MpServer, type MpServerOptions } from './host';
 import { answerHttp, type WorldsList } from './http';
@@ -607,6 +609,22 @@ describe('a shared world on the server (#2434)', () => {
 			expect(await waitFor(() => server.ticks > from + 3)).toBe(true);
 			expect(await list(server.port, '?shared=1')).toMatchObject([{ playing: 0 }]);
 		}
+	});
+
+	it('a plain link lists and joins a shared world; `?mpworld=off` still gets a relay (#3023)', async () => {
+		const server = await serve({ worldRules: () => OPEN_AIR });
+		const joined: (boolean | undefined)[] = [];
+		for (const link of ['', '?mpworld=off']) {
+			const listed = await fetchWorlds(`ws://127.0.0.1:${server.port}`, {
+				shared: pickMpWorld(link),
+				fetchImpl: (url, init) => fetch(url, { ...init, headers: { origin: GAME } })
+			});
+			const page = await dial(server.port);
+			page.send({ ...hello(), world: listed.ok ? listed.data.worlds[0]!.id : 'none' });
+			const welcome = await waitFor(kindOf(page, 'welcome'), 5000);
+			joined.push(welcome?.kind === 'welcome' ? !!welcome.shared : undefined);
+		}
+		expect(joined).toEqual([true, false]);
 	});
 
 	it('a page with no world to name joins a relay, never a shared one', async () => {
