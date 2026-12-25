@@ -29,6 +29,7 @@ import { localeOf } from '../../core/world/locale';
 import { NO_HOLDS, tramState } from '../../core/city/trams';
 import { doorCutBox } from '../../core/city/doorCut';
 import { swapWhenReady } from '../readySwap';
+import { relist } from '../lightOrder';
 import { warmShader } from '../warmShader';
 import { createSeeMask, SEE_CELL, SEE_INWARD, type SeeMask } from '../../core/city/seeMask';
 import type { ShipHit } from '../../core/city/shipHits';
@@ -509,6 +510,8 @@ export function createCity(
 		: undefined;
 
 	daylight.includedOnlyMeshes = [...lit, ...meshes];
+	// The craft among them has drawn without it (#3027).
+	relist(daylight);
 	const signMaterial = (signs?.material as ShaderMaterial | undefined) ?? null;
 	// The eye uniform follows the camera, for the ink's fade and the haze.
 	const eye = new Vector3();

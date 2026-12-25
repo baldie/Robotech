@@ -4,6 +4,7 @@ import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
+import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
 import { Vector3 } from '@babylonjs/core/Maths/math';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
@@ -75,4 +76,20 @@ it('in the city flown into from space, built dark and shown frames later', () =>
 	city.show(true);
 	expect(parts[0]!.lightSources, 'the city lights the craft too').toHaveLength(4);
 	expect(linkedByTheCopies()).toHaveLength(0);
+});
+
+it('leaves alone a shader no light changes, which only its one mesh holds', () => {
+	const puff = CreateBox('puff', {}, scene);
+	puff.material = new ShaderMaterial(
+		'puff',
+		scene,
+		{ vertexSource: 'void main() {}', fragmentSource: 'void main() {}' },
+		{ attributes: ['position'], uniforms: [] }
+	);
+	tagWorld([puff]);
+	scene.render();
+	const own = puff.subMeshes[0]!.effect;
+	expect(own, 'the puff has a shader').toBeTruthy();
+	createCity(scene, cityLayout(3), { lowPower: true, look: CITY_LOOK });
+	expect(puff.subMeshes[0]!.effect).toBe(own);
 });

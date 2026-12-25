@@ -19,6 +19,7 @@ import { debrisAt, debrisClock, looseDebris } from '../../core/arrival/debris';
 import type { Path } from '../../core/mission/path';
 import type { GrazeTuning } from '../../core/collision/graze';
 import { loadCityBiome, type CityBiome } from '../city/biome';
+import { relist } from '../lightOrder';
 import { coplanar, type OverlayKind } from '../coplanar';
 import { WORLD_GROUP } from '../groups';
 import { holeGeometry, type HoleGeometry } from './hole';
@@ -295,7 +296,11 @@ export function loadArrivalCity(
 		for (const mesh of own) mesh.setEnabled(on);
 		// The doors show as far as they are shut.
 		doors?.show(on);
-		for (const light of lights) light.setEnabled(on);
+		for (const light of lights) {
+			light.setEnabled(on);
+			// The craft may have drawn since the city was built dark (#3027).
+			if (on) relist(light);
+		}
 		if (!on) for (const plate of plates) plate.setEnabled(false);
 		if (!on) {
 			for (const r of raidHoles) r.dispose();
