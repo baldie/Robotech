@@ -69,8 +69,11 @@ describe("the pilot's rig (#421)", () => {
 		}
 	});
 
-	it('is David’s TRELLIS pilot’s too (#649): the legs and spine to the millimetre, its own arms', () => {
-		const model = shippedModel('pilot-trellis');
+	it.each([
+		['David’s TRELLIS pilot’s (#649)', 'pilot-trellis'],
+		['the CVR-3 pilot’s (#2911)', 'pilot-cvr3']
+	])('is %s too: the legs and spine to the millimetre, its own arms', (_, id) => {
+		const model = shippedModel(id);
 		const skin = model.skins[0]!.joints.map((j) => model.nodes[j]!.name);
 		expect(skin).toEqual([...PILOT_JOINTS]);
 		const arm = /^(upper_arm|lower_arm|hand|fingers_1|fingers_2|thumb)_/;

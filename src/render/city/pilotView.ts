@@ -2,7 +2,8 @@
 // (assets/source/pilot-trellis, rigged by tools/pilot/rig.ts), an original
 // generic UN Spacy-style pilot, not a canon character (Canon.md). 1.80 m to
 // the top of the helmet, human scale beside a 14 m Battloid. `?pilot=old`
-// (core/onfoot/pilotModel) draws #421's instead (assets/source/pilot).
+// (core/onfoot/pilotModel) draws #421's instead (assets/source/pilot). On Earth
+// they wear CVR-3 armour (#2911, assets/source/pilot-cvr3), on the same joints.
 //
 // Loaded once, the first time on foot is built, and drawn in the city's look:
 // the props' cel shader (propShader.ts: the city's key light in bands, its
@@ -57,7 +58,7 @@ import { rigOf } from './shadowRig';
 import { SHADOW_SAMPLERS, SHADOW_UNIFORMS } from './shadowShader';
 import { coverMaterial, coverOptions } from './cover';
 import { pilotLivery } from './pilotLivery';
-import type { Livery } from '../../core/livery/livery';
+import { CVR3_SHELL, HELMET_STRIPE, type AtlasRegion, type Livery } from '../../core/livery/livery';
 
 export interface PilotPose {
 	readonly x: number;
@@ -243,12 +244,13 @@ function pilotMaterial(
 	look: CityLook,
 	tint: readonly [number, number, number],
 	map: BaseTexture,
-	livery: Livery
+	livery: Livery,
+	helmet: AtlasRegion
 ): ShaderMaterial {
 	// On foot in the tunnel, under its roof (#1085, cover.ts).
 	const cover = coverOptions(scene);
 	// The helmet stripe in the player's colour (#1578): nothing added for red.
-	const paint = pilotLivery(livery);
+	const paint = pilotLivery(livery, helmet);
 	// The city's shadows, as the props take them (#3016), and the street lamps' light.
 	const rig = rigOf(scene);
 	const mode = rig?.mode ?? 'off';
@@ -287,7 +289,10 @@ function pilotMaterial(
 	m.setFloat('openAir', 1);
 	m.setVector3('roomTone', Vector3.One());
 	m.setArray4('lampAt', new Array<number>(PILOT_LAMPS * 4).fill(0));
-	if (paint.uniforms.length) m.setFloat('liveryShift', paint.shift);
+	if (paint.uniforms.length) {
+		m.setFloat('liveryShift', paint.shift);
+		m.setVector4('liveryRegion', new Vector4(...paint.region));
+	}
 	coverMaterial(scene, m, PROP_BANDS[1] / look.bands[2]);
 	m.setTexture('map', map);
 	m.setColor3('tint', new Color3(...tint));
@@ -342,7 +347,13 @@ function primitives(container: AssetContainer): {
 const preloads = new WeakMap<Scene, { model: PilotModel; load: Promise<AssetContainer> }>();
 
 const loadPilot = (scene: Scene, model: PilotModel) =>
-	LoadAssetContainerAsync(`${variantRoot(PILOT_MODELS[model], GAME_VARIANT)}${PILOT_FILE}`, scene);
+	LoadAssetContainerAsync(
+		`${variantRoot(PILOT_MODELS[model], GAME_VARIANT)}${PILOT_FILE}`,
+		scene,
+		// The shader reads colour in display values, as the kits' does (kitView.ts): an sRGB
+		// buffer hands it linear ones, too dark. David's pilots are as he has seen them (#2911).
+		model === 'cvr3' ? { pluginOptions: { gltf: { useSRGBBuffers: false } } } : undefined
+	);
 
 /**
  * Starts fetching the pilot with the city (140 KB; the old one 71 KB), so it
@@ -359,7 +370,9 @@ export function preloadPilot(scene: Scene, model: PilotModel = 'trellis'): void 
 }
 
 /** The fist's centre in the right hand joint's frame (m): toward the knuckles, under the palm. */
-const GRIP = { x: -0.05, y: -0.025, z: 0.01 } as const;
+const FIST = { x: -0.05, y: -0.025, z: 0.01 } as const;
+/** The CVR-3 glove's (#2911), a longer hand: in the curl of its fingers. */
+const CVR3_FIST = { x: -0.112, y: -0.042, z: 0.01 } as const;
 
 export function createPilotView(
 	scene: Scene,
@@ -370,6 +383,8 @@ export function createPilotView(
 	const root = new TransformNode('Pilot', scene);
 	root.rotationQuaternion = Quaternion.Identity();
 	root.setEnabled(false);
+	const helmet = model === 'cvr3' ? CVR3_SHELL : HELMET_STRIPE;
+	const GRIP = model === 'cvr3' ? CVR3_FIST : FIST;
 	const materials = new Map<PilotSlot | 'blaster', ShaderMaterial>();
 	const meshes: Mesh[] = [];
 	let container: AssetContainer | null = null;
@@ -453,7 +468,15 @@ export function createPilotView(
 				const [part] = pilotParts(held);
 				let material = materials.get('blaster');
 				if (!material) {
-					material = pilotMaterial(scene, 'Pilot blaster', look, part!.tint, whiteMap(), livery);
+					material = pilotMaterial(
+						scene,
+						'Pilot blaster',
+						look,
+						part!.tint,
+						whiteMap(),
+						livery,
+						helmet
+					);
 					materials.set('blaster', material);
 				}
 				blasters[side] = skinned(`Pilot blaster ${side}`, part!, material);
@@ -471,7 +494,15 @@ export function createPilotView(
 		const parent = from[0]?.parent ?? null;
 		rigged = { skeleton, parent };
 		for (const part of pilotParts(prims)) {
-			const material = pilotMaterial(scene, `Pilot ${part.slot}`, look, part.tint, texture, livery);
+			const material = pilotMaterial(
+				scene,
+				`Pilot ${part.slot}`,
+				look,
+				part.tint,
+				texture,
+				livery,
+				helmet
+			);
 			materials.set(part.slot, material);
 			skinned(`Pilot ${part.slot}`, part, material);
 		}
