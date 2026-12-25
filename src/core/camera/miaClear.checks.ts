@@ -23,7 +23,7 @@ import {
 	nearestCast,
 	type HullVolume
 } from './hull';
-import { boomReach, clearTurn, killerAngle, MIA_CLEAR } from './miaTurn';
+import { boomReach, clearTurn, CLOSE_SLACK, killerAngle, MIA_CLEAR } from './miaTurn';
 
 const c = HOLD_CLEARANCE.craft;
 
@@ -108,7 +108,7 @@ export function checkSwings(city: MiaCity, kills: number, seed: number): number 
 		done++;
 		const where = `city ${city.layout.seed} ${JSON.stringify(kill)}`;
 		const off = (v: ChaseView) => length(sub(v.eye, at));
-		const least = Math.min(MIA_CLEAR.craft.nearest, off(before)) - 1e-6;
+		const least = Math.min(MIA_CLEAR.craft.nearest, off(before) * CLOSE_SLACK) - 1e-6;
 		for (const v of drawn) {
 			expect(boxAt(near, v.eye), `${where}: in a building`).toBeNull();
 			expect(off(v), `${where}: too near the wreck`).toBeGreaterThanOrEqual(least);

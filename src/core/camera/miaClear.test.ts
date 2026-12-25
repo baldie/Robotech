@@ -30,6 +30,18 @@ describe('the MIA swing beside a building (#3090)', () => {
 		expect(drawn.filter((v) => boxAt(city.solid, v.eye))).toEqual([]);
 	});
 
+	it('still faces the killer from a seat a wall had already pulled in to 7 m', () => {
+		const kill: Kill = {
+			at: { x: -516.1110646887682, y: 6, z: -334.52522647567093 },
+			yaw: 1.728003594501177,
+			from: { x: -391.7597054930412, y: 9, z: -400.46073012198474 },
+			form: 'guardian'
+		};
+		const v = miaEyes(city, kill, [1]).drawn[0]!;
+		expect(Math.abs(killerAngle(v, kill.at, kill.from))).toBeLessThan(0.02);
+		expect(boxAt(city.solid, v.eye)).toBeNull();
+	});
+
 	it('keeps out from other spots and in every form, and mostly still faces the killer', () => {
 		expect(checkSwings(city, 45, 3)).toBeGreaterThan(30);
 	});
@@ -65,6 +77,35 @@ describe('the swing round what is solid (#3090)', () => {
 		});
 		expect(off(views[100]!)).toBeCloseTo(off(chase), 6);
 		expect(Math.abs(killerAngle(views[100]!, at, mia.from!))).toBeLessThan(1e-6);
+	});
+
+	it('turns all the way in the open from a seat a wall had already pulled in close', () => {
+		for (const boom of [3, 6.7, 9.1, 13.9])
+			for (let k = 0; k < 12; k++) {
+				const b = 0.3 + k * 0.47;
+				const eye = { x: -Math.sin(b) * boom, y: 11.3, z: -Math.cos(b) * boom };
+				const v = clearTurn({ eye, target: at, up: UP }, mia, 1, open, MIA_CLEAR.craft);
+				expect(Math.abs(killerAngle(v, at, mia.from!)), `boom ${boom}, ${b}`).toBeLessThan(1e-6);
+			}
+	});
+
+	it('on foot, back to a wall, turns to a killer at either side', () => {
+		const feet: Vec3 = { x: 0, y: 0, z: 0 };
+		const pilot = { ...createPilot(feet, 0), yaw: 0, pitch: 0 };
+		const wall: Box = {
+			center: { x: 0, y: 2, z: -4 },
+			half: { x: 20, y: 2, z: 3 },
+			orientation: { x: 0, y: 0, z: 0, w: 1 }
+		};
+		const shoulder = footCamera(pilot, null, 16, PILOT, [wall]);
+		for (const deg of [-90, -60, -30, 30, 60, 90]) {
+			const a = (deg * Math.PI) / 180;
+			const from = { x: Math.sin(a) * 50, y: 0, z: Math.cos(a) * 50 };
+			const dead: Mia = { atMs: 0, afoot: true, at: feet, from };
+			const v = clearTurn(shoulder, dead, 1, wallReach([wall]), MIA_CLEAR.foot);
+			expect(Math.abs(killerAngle(v, feet, from)), `${deg}`).toBeLessThan(1e-6);
+			expect(boxAt([wall], v.eye)).toBeNull();
+		}
 	});
 
 	it('stops short of a wall that would bring it onto the wreck', () => {

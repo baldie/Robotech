@@ -104,6 +104,9 @@ export const MIA_CLEAR = {
 	car: { nearest: 4 }
 } as const satisfies Record<string, MiaClearTuning>;
 
+/** A seat that starts nearer than `nearest` may come in to this share of its own boom on the way round. */
+export const CLOSE_SLACK = 0.7;
+
 /** The arc is checked every so many radians: 1.7 m of the chase seat's 33 m circle. */
 const ARC_STEP = Math.PI / 60;
 
@@ -135,7 +138,8 @@ export function clearTurn<V extends TurnView & { pivot?: Vec3 }>(
 	if (boom < 1e-6) return turnToKiller(view, mia, progress);
 	const roomAt = (angle: number) =>
 		Math.min(boom, reach(swing(root, angle), swing(view.eye, angle)));
-	const least = Math.min(nearest, boom);
+	// A seat a wall had already brought in close may come in a little more, not stop where it is.
+	const least = Math.min(nearest, boom * CLOSE_SLACK);
 
 	// How far round there is room, and the room at each step of the way there.
 	const steps = Math.ceil(Math.abs(full) / ARC_STEP);
