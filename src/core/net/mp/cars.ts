@@ -667,6 +667,18 @@ export function drawnCars(
 	});
 }
 
+/**
+ * The cars to draw faded (#3049), by id: everybody in one is drawn so
+ * themselves (`drawnFaded`), and this page's own pilot is not in it (`own`).
+ */
+export function fadedCars(
+	_remotes: readonly RemotePlayer[],
+	_own: OwnCar | null,
+	_stock: readonly ParkedCar[]
+): ReadonlySet<number> {
+	return new Set();
+}
+
 /** The car this page's own pilot sits in, where it is drawn this frame (#2490). */
 export interface OwnCar {
 	readonly id: number;

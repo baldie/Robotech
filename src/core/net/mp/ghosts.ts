@@ -49,6 +49,11 @@ function seats(n: number, poseOf: (i: number) => Pose): RemotePlayer[] {
 	return out;
 }
 
+/** `seats` with the first of them stalled (#3049, `?mpghoststall=on`, debug). */
+export function firstStalled(seats: readonly RemotePlayer[]): readonly RemotePlayer[] {
+	return seats;
+}
+
 /** `n` scripted seats flying round `around` at `tick`. */
 export function ghostRemotes(n: number, around: Vec3, tick: number): RemotePlayer[] {
 	return seats(n, (i) => ghostPose(i, around, tick));

@@ -276,6 +276,15 @@ describe('the deep wire check refuses every bad shape (#1556, spec section 4.4)'
 		expect(isRoomDown({ kind: 'refused', why: 'full' })).toBe(true);
 	});
 
+	it('takes a roster that says who has stalled (#3049), and nothing else in its place', () => {
+		const roster = (stalled: unknown) => ({
+			kind: 'roster',
+			roster: [{ id: 1, name: 'Rick', colour: '#d8322c', stalled }]
+		});
+		expect(isRoomDown(roster(true))).toBe(true);
+		expect(isRoomDown(roster('yes'))).toBe(false);
+	});
+
 	it('drops a bad message at the door and the room keeps ticking', () => {
 		const room = createRoom();
 		room.receive(1, { kind: 'hello', v: MP_VERSION, name: 'Rick' });

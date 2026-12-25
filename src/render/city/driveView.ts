@@ -90,7 +90,9 @@ export interface DriveView {
 		pose: { position: Vec3; facing: number } | null,
 		eye: Vec3,
 		/** The run's clock (ms): a car that dies now squashes over the next few hundred ms of it. */
-		clock?: number
+		clock?: number,
+		/** The cars, by id, drawn faded (#3049): their driver's page has stalled, or dropped. */
+		faded?: ReadonlySet<number>
 	): void;
 	/**
 	 * How `car`'s body stands at `clock` (#2568), dead or alive, as `frame` will

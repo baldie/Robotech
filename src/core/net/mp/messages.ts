@@ -328,8 +328,19 @@ export interface RosterEntry {
 	readonly colour: string;
 	/** True while the seat is held after a dropped connection (#2216): drawn faded and stopped. */
 	readonly held?: boolean;
+	/**
+	 * True while nothing has come from the seat's page for about a second in a
+	 * shared world (#3049): drawn faded as a held one is, but still in the
+	 * world, and still to be hit.
+	 */
+	readonly stalled?: boolean;
 	/** Whom they are in the room's shared world (#2434, core/players/world `playerIdOf`). */
 	readonly player?: string;
+}
+
+/** Whether a seat's body is drawn faded: its connection dropped (#2216), or its page stalled (#3049). */
+export function drawnFaded(_seat: Pick<RosterEntry, 'held' | 'stalled'>): boolean {
+	return false;
 }
 
 /** A snapshot: the latest pose of every seat that has sent one, at the room's tick. */

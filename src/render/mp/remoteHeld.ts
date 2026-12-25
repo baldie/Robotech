@@ -23,6 +23,8 @@ import { InstanceSet, loadKit } from '../city/kitView';
 export interface HeldShown extends HeldPose {
 	readonly item: ItemRef;
 	readonly scale: number;
+	/** Its holder is drawn faded (#3049): so is it. */
+	readonly faded?: boolean;
 }
 
 /** Each item's model. */
