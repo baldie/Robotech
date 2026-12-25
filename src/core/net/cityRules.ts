@@ -33,6 +33,7 @@ import { pickStorm, STORM_CODE } from '../earth/storm';
 import { CELLS, cellSpots } from '../earth/cells';
 import { atGarage, GARAGE, garageDoors } from '../earth/garage';
 import { GARAGE_CODE, type GarageRules } from '../earth/garageStep';
+import { MESA_CODE, standRocks } from '../earth/mesaStep';
 import { cycloneSpot } from '../earth/town';
 import { heapsOf, postsOf, standBoxes } from '../world/city';
 import { simFootWorld, simHatches, simHoldSpots, simProtoculture, simTops } from '../city/simFoot';
@@ -326,6 +327,12 @@ export function buildCityRules(
 				scouts: scoutRules(sim, search),
 				storm: pickStorm(search) ? STORM_CODE : null,
 				garages: garageRules(sim, search),
+				// The way in (#2905): open for a run that starts beyond it, else shut long ago.
+				mesa: {
+					code: MESA_CODE,
+					open: !!sim.layout.mesa?.yard,
+					stand: standRocks(sim.world.boxes)
+				},
 				// What the Cyclone runs on (#2897), found on foot.
 				cells: {
 					tuning: CELLS,
