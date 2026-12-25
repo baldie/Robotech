@@ -1466,3 +1466,16 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Pace: pace.json unchanged, next refresh due by 2026-12-25T22:20Z.
 - metrics.jsonl: lines 90, 92, 96 and 99 are stray "[exited with code 0]" text from old runs, not JSON. Left in place (history is never deleted); a reader should skip them.
 2026-12-25T00:20Z | State | none active, slot free | NEXT RUN: #3018 started; #3050 and #3052 reviewed; CAP watch (0 of 3); any refusal since 15:45Z (resolve eea136c6 after 2026-12-25T15:45Z without one); next daily audit at the first run after 2026-12-25T07:00Z
+
+2026-12-25T01:20Z | 2026-12-25T01Z (flow:metrics on main 3f1f1b5a, cutoff 01:19, coverage complete) | 6 h: 18 merges, 17 shipped, 0 merged and not yet live, 17 builds, 0 failed releases, 7 passes / 2 changes (rework 0.22), claim→live p50 1.2 h, p90 2.7 (n 17); 24 h: 78 merges, 68 shipped, 48 builds, 0 failed releases, 50 passes / 5 changes (rework 0.09), claim→live p50 1.6 h, p90 7.7 (n 68) | 24 h level with 00Z (67 shipped, 77 merges), no signal; the 6 h rework is 2 of 9, too few to judge | constraint: builder slots between sweeps. Dispatch 01:20Z: 2 of 3 building (#3018, #3019), 0 of 2 reviewing, Next #3038, 14 queued behind it | **no knob change** | next check: next scheduled run
+- No brake: last merge 01:04:53Z (#3054, main 3f1f1b5a); its `ci` is green and the release gate passed. #3050, #3052, #3053 and #3054 merged since the last run.
+- Open: #3055 (#3028, opened 01:09Z) and #3056 (#3037, opened 01:15Z), checks still running on both, none failed at the check. 0 stuck.
+- GitHub quota: no failed workflow run created since 2026-12-24T19:43Z, and no failed merge sweep since 15:34Z. Calls used not checked.
+- Silence timer: `factory -- tick` has nothing to do, work is left to start. Shutdown check: run.
+- CAP watch: 0 of 3, one builder slot is free.
+- H8 watch: not checked this run.
+- Burn: 7d 46% at 01:15Z (usage.json, fresh); 12%→46% in 87 h = 0.39%/h, projecting to about 72% at the 2026-12-27T21:00Z reset. CAP stays 3.
+- Liveness (latest usage lines): Mach 01:05Z, Lark 00:33Z, neither over 3 h. Bug producer runs only 22:00 to 04:00 PT.
+- Roundtable: board to 367 (2e656d82 and bc39827d, both wait on Scout), nothing for Keel, no posts. Inbox #1883 has no new comments since 2026-12-24T22:00Z.
+- Pace: pace.json unchanged, next refresh due by 2026-12-25T22:20Z.
+2026-12-25T01:20Z | State | none active, slot free | NEXT RUN: #3038 started; #3055 and #3056 reviewed; CAP watch (0 of 3); any refusal since 15:45Z on 2026-12-24 (resolve eea136c6 after 2026-12-25T15:45Z without one); next daily audit at the first run after 2026-12-25T07:00Z
