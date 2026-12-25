@@ -57,6 +57,7 @@
 **No draft PRs**
 **One status per ticket**
 **Only the API deploys `main`**
+**What the gate promotes**
 **Overnight: merges, no builds**
 **Pause or resume the autonomous runner**
 **Per-foe state lives on that foe's record.**

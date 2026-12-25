@@ -14,7 +14,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { env } from './plan.ts';
-import { vercelClient } from './vercel.ts';
+import { liveCommit, vercelClient } from './vercel.ts';
 
 /** Everything the Dockerfile copies into the relay image, plus how it is deployed. */
 export const RELAY_PATHS: readonly string[] = [
@@ -89,17 +89,6 @@ export async function planRelay(run: RelayRun, deps: RelayDeps): Promise<RelayPl
 export function relayChanged(from: string, to: string, cwd = process.cwd()): boolean {
 	const args = ['-C', cwd, 'diff', '--quiet', from, to, '--', ...RELAY_PATHS];
 	return spawnSync('git', args, { stdio: 'ignore' }).status !== 0;
-}
-
-export async function liveCommit(
-	vercel: Pick<ReturnType<typeof vercelClient>, 'getProject' | 'getDeployment'>,
-	projectId: string
-): Promise<string> {
-	const id = (await vercel.getProject(projectId)).productionDeploymentId;
-	if (!id) throw new Error('Vercel does not say which deployment is live');
-	const { sha } = await vercel.getDeployment(id);
-	if (!sha) throw new Error(`Vercel does not say which commit ${id} was built from`);
-	return sha;
 }
 
 /** Reads the label with gcloud, which the workflow has signed in. */

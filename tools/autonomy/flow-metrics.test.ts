@@ -10,6 +10,7 @@ import {
 	reader,
 	releaseJob,
 	releaseOutcome,
+	releasedSha,
 	shipments,
 	snapshot,
 	type Http,
@@ -95,6 +96,12 @@ describe('releaseOutcome', () => {
 			'already-production'
 		);
 		expect(releaseOutcome('after check: skip:superseded')).toBeNull();
+	});
+
+	it('names the commit the gate checked, which may be older than main (#3066)', () => {
+		const sha = 'a'.repeat(40);
+		expect(releasedSha(`2026-12-25T13:00:00Z ${sha}: check\nafter check: promote`)).toBe(sha);
+		expect(releasedSha('after check: promote')).toBeNull();
 	});
 
 	it('a cancelled release job (cancel-in-progress) is no release, like a skipped one (#1914)', () => {
