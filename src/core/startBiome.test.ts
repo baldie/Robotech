@@ -108,7 +108,8 @@ describe('Start in biome picker (#2160)', () => {
 	it('Earth boots the town, and a link that asks for it wins over other city words (#2889)', () => {
 		const search = startBiomeSearch('?seed=4', 'earth');
 		expect(pickBiome(search)).toBe('earth');
-		expect(wantsChase(search)).toBe(false);
+		// Riding in, hunted (#2906): the played start, as the city's word is.
+		expect(new URLSearchParams(search).get('at')).toBe('chase');
 		expect(new URLSearchParams(search).get('seed')).toBe('4');
 		expect(pickBiome('?biome=earth&interior=on')).toBe('earth');
 	});
@@ -119,6 +120,7 @@ describe('Start in biome picker (#2160)', () => {
 		expect(new URLSearchParams(search).get('at')).toBe('yard');
 		expect(startBiomeRow('?biome=earth&at=yard', 'space', 'space').label).toBe('Earth (yard)');
 		expect(startBiomeRow('?biome=earth&at=edge', 'space', 'space').label).toBe('Earth');
+		expect(startBiomeRow('?biome=earth&at=chase', 'space', 'space').label).toBe('Earth');
 	});
 
 	it('a biome= or at= word in the link wins over the stored pick', () => {

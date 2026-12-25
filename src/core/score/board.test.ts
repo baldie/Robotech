@@ -81,6 +81,14 @@ describe('the relay refuses a run the game cannot make (#1589, light anti-cheat)
 		expect(postRefusal(post({ kills: 500, worth: 500 * TIERS.grunt, wave: 2 }))).toBe('kills');
 	});
 
+	it("holds an Earth run to Earth's waves (#2906): one, then two, and no more", () => {
+		const run = (kills: number) => post({ kills, worth: kills * TIERS.grunt, wave: 2 });
+		expect(killsMost(2, 'earth')).toBe(3);
+		expect(postRefusal(run(3), 'earth')).toBeNull();
+		expect(postRefusal(run(4), 'earth')).toBe('kills');
+		expect(postRefusal(run(4))).toBeNull();
+	});
+
 	it('refuses kills faster than the game allows, worth below the weakest foe, and an absurd wave', () => {
 		expect(postRefusal(post({ ms: 1000 }))).toBe('pace');
 		expect(postRefusal(post({ ms: 0 }))).toBe('pace');

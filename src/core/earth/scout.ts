@@ -59,6 +59,10 @@ export const SCOUT = {
 	 * and a Cyclone leaves it behind.
 	 */
 	speed: { rounds: 6, search: 10, chase: 64 / 3.6 },
+	/** ...and on its rounds out on the bare sand, where there is nowhere to look (#2906). */
+	sand: 13,
+	/** Two of them keep their middles this far apart (m), giving way no faster than this (m/s). */
+	apart: { least: 3.6, give: 5 },
 	/** m/s² getting up to speed and pulling up. */
 	accel: 16,
 	brake: 30,
@@ -684,6 +688,13 @@ export function stepScout(
 		...(struck ? { struck: true as const } : {})
 	};
 }
+
+/** `scouts` kept apart (#2906). A stub: as they are. */
+export const scoutsApart = (
+	scouts: readonly Scout[],
+	_w: ScoutWorld,
+	_dtMs: number
+): readonly Scout[] => scouts;
 
 /** `mind` with its search over, whatever it had looked in forgotten. */
 function unsearched(mind: ScoutMind): ScoutMind {

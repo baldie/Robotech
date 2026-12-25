@@ -70,6 +70,8 @@ export interface MpServerOptions {
 	readonly seed?: number;
 	/** Where the high-score board is kept (#1589, src/server/scores); absent, in memory. */
 	readonly scores?: ScoreStore;
+	/** ...and Earth's, a list of its own at `/scores/earth` (#2906). */
+	readonly earthScores?: ScoreStore;
 	/** Maximum number of concurrent rooms before answering `busy` (#2214). */
 	readonly maxRooms?: number;
 	/** Milliseconds an extra empty world stays open before closing (default 60 s, #2214). */

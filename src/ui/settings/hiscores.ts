@@ -7,6 +7,7 @@
 import {
 	isBoardView,
 	scoresUrl,
+	type BoardList,
 	type BoardView,
 	type PostRefusal,
 	type ScorePost
@@ -153,7 +154,11 @@ export function rememberMine(store: MineStore | null, id: string): void {
  * `?scores=off` turns the board off (shots and the visual check, which must
  * not reach the network); `?scores=<http(s) url>` points it elsewhere.
  */
-export function pickScoresUrl(search: string, relay: string): string | null {
+export function pickScoresUrl(
+	search: string,
+	relay: string,
+	_list: BoardList = 'city'
+): string | null {
 	const raw = new URLSearchParams(search).get('scores')?.trim() ?? '';
 	if (/^(off|0|false)$/i.test(raw)) return null;
 	return /^https?:\/\/[^\s/]+/i.test(raw) ? raw : scoresUrl(relay);

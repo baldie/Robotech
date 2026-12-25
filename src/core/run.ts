@@ -363,6 +363,7 @@ import {
 	type Scout,
 	type ScoutWorld
 } from './earth/scout';
+import type { InvidWaveRules } from './earth/invidWaves';
 import type { MesaRules, MesaRun } from './earth/mesaStep';
 import { FEEL, type Pulse } from './earth/feel';
 import type { StormCode, StormTurn } from './earth/storm';
@@ -640,6 +641,8 @@ export interface RunRules {
 	 * is, so only a run on Earth loads it. Absent or null: none.
 	 */
 	readonly storm?: StormCode | null;
+	/** The Invid's waves (#2906, earth/invidWaves), beside `waves`, whose record and screens they use. Absent or null: none come. */
+	readonly invid?: InvidWaveRules | null;
 	/** The mesa on the way into the Earth town (#2905, earth/mesaStep). Absent or null: none. */
 	readonly mesa?: MesaRules | null;
 	/** The run has no Veritech (#2889, the Earth town): the pilot starts on foot at `spawn` (`Run.noMachine`). */
