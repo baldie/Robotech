@@ -12,7 +12,7 @@ import type { AssetContainer } from '@babylonjs/core/assetContainer';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { Scene } from '@babylonjs/core/scene';
-import '@babylonjs/loaders/glTF/2.0/index.js';
+import '../gltf';
 import { CRAFTS, PLAYER_CRAFT } from '../../core/craft';
 import { SEAT_COLOURS } from '../../core/net/mp/colour';
 import { transformVariant, variantRoot } from '../gameAssets';
