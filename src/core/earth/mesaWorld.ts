@@ -12,7 +12,11 @@ import { boulders, KEEP_TALL, mesaRocks, YARD_KEEPS, yardStores, type Mesa } fro
 export function mesaBoxes(yard: boolean): WorldBox[] {
 	const rock = [...mesaRocks('town'), ...(yard ? mesaRocks('yard') : [])];
 	return [
-		...rock.map((r): WorldBox => ({ box: r.box, layers: LAYER.STRUCTURE })),
+		...rock.map(({ box, plan }): WorldBox => ({
+			box,
+			layers: LAYER.STRUCTURE,
+			...(plan ? { plan } : {})
+		})),
 		...boulders().map((b): WorldBox => ({ box: b.box, layers: LAYER.STRUCTURE, rock: true }))
 	];
 }

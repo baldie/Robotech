@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Rect } from '../city/layout';
 import { LAYER } from '../world/layers';
 import { OPEN_GROUND, openGround, openGroundOf, type OpenGround, type Spot } from './openGround';
+import { fromMesa, TUNNEL } from './passage';
 import { apart, townOf } from './scout.checks';
 
 /** How near the line a→b comes to `r` on plan, by walking it. */
@@ -85,5 +86,42 @@ describe('getting about on open ground (#2895)', () => {
 		expect(openGroundOf(layout, world, (k) => k === 0).standing.length).toBe(
 			openGroundOf(layout, world).standing.length - 1
 		);
+	});
+
+	it('goes close round the mesa’s own outline, cut corners and all, and never into its tunnel (#3120)', () => {
+		const { ground } = townOf(5);
+		const whole = ground.standing.filter((s) => s.plan && s.x1 - s.x0 > 100);
+		expect(whole, 'the town’s mesa, once').toHaveLength(1);
+		const plan = whole[0]!.plan!;
+		/** How far out of the outline `p` is: its furthest past any side. */
+		const outOf = (p: Spot) =>
+			Math.max(
+				...plan.map((a, i) => {
+					const b = plan[(i + 1) % plan.length]!;
+					return ((p.x - a.x) * (b.z - a.z) - (p.z - a.z) * (b.x - a.x)) / apart(a, b);
+				})
+			);
+		// Beyond each corner, as near as its body goes, all the way round.
+		const middle = { x: (whole[0]!.x0 + whole[0]!.x1) / 2, z: (whole[0]!.z0 + whole[0]!.z1) / 2 };
+		const round = plan.map((c) => {
+			const k = 1 + 14 / apart(c, middle);
+			return { x: middle.x + (c.x - middle.x) * k, z: middle.z + (c.z - middle.z) * k };
+		});
+		round.forEach((a, i) => {
+			expect(apart(ground.free(a), a), `corner ${i} is open`).toBe(0);
+			const way = ground.way(a, round[(i + 4) % round.length]!);
+			expect(apart(way.at(-1)!, round[(i + 4) % round.length]!)).toBeLessThan(0.01);
+			way.forEach((p, k) => {
+				const from = k ? way[k - 1]! : a;
+				for (let t = 0; t <= 1; t += 0.02) {
+					const q = { x: from.x + (p.x - from.x) * t, z: from.z + (p.z - from.z) * t };
+					expect(outOf(q)).toBeGreaterThan(OPEN_GROUND.body - 0.01);
+				}
+			});
+		});
+		for (const own of TUNNEL.line.slice(1)) {
+			const p = fromMesa('town', own.x - 0.5, own.z);
+			expect(outOf(ground.free(p)), 'put out of the tunnel').toBeGreaterThan(OPEN_GROUND.body);
+		}
 	});
 });

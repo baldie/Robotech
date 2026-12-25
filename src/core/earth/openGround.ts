@@ -5,8 +5,9 @@
  *
  * What stands is read off the place's one box set (core/world), so a new kind
  * of building, ruin or trunk is in the way the moment it is in the world. Each
- * is a rect on plan grown by the body's own reach, and a shortest way bends
- * only at those rects' corners. Rects that overlap (a trunk by a wall) are one
+ * is a rect on plan (a rock with cut-off corners, its own outline: #3120) grown
+ * by the body's own reach, and a shortest way bends only at those shapes'
+ * corners. Shapes that overlap (a trunk by a wall) are one
  * lump, so nothing tries to squeeze between them. What is low is climbed over,
  * and a house that has come down is a pile to walk on.
  *
@@ -44,11 +45,12 @@ const STANDS = LAYER.BUILDING | LAYER.STRUCTURE | LAYER.CAR | LAYER.POST | LAYER
 /** Wider than this either way (m) is the place's own edge, which `edge` keeps to. */
 const EDGE_WIDE = 200;
 
-/** Something standing on the ground: its rect as built, and whose. */
+/** Something standing on the ground: its rect as built, and whose. What it goes round is its `plan`, where it has one. */
 export interface Standing extends Rect {
 	readonly top: number;
 	/** The building it is a part of; absent for anything else. */
 	readonly building?: number;
+	readonly plan?: readonly Spot[];
 }
 
 export interface OpenGround {
@@ -66,73 +68,140 @@ export interface OpenGround {
 	height(x: number, z: number): number;
 }
 
-const inside = (r: Rect, p: Spot) => p.x > r.x0 && p.x < r.x1 && p.z > r.z0 && p.z < r.z1;
 const grown = (r: Rect, by: number): Rect => ({
 	x0: r.x0 - by,
 	x1: r.x1 + by,
 	z0: r.z0 - by,
 	z1: r.z1 + by
 });
+
+/** One side of a shape: inside it where x·X + z·Z < at. (x, z) is a unit vector. */
+interface Edge {
+	readonly x: number;
+	readonly z: number;
+	readonly at: number;
+}
+/** A convex shape on plan. */
+interface Shape {
+	readonly edges: readonly Edge[];
+	readonly corners: readonly Spot[];
+	/** Off a `plan`, not a rect. */
+	readonly plan?: true;
+}
+
+const rectShape = ({ x0, x1, z0, z1 }: Rect): Shape => ({
+	edges: [
+		{ x: -1, z: 0, at: -x0 },
+		{ x: 1, z: 0, at: x1 },
+		{ x: 0, z: -1, at: -z0 },
+		{ x: 0, z: 1, at: z1 }
+	],
+	corners: [
+		{ x: x0, z: z0 },
+		{ x: x0, z: z1 },
+		{ x: x1, z: z0 },
+		{ x: x1, z: z1 }
+	]
+});
+
+/** The shape inside `plan` (convex, anticlockwise from above with z up the page), every side moved out `by`. */
+function planShape(plan: readonly Spot[], by: number): Shape {
+	const edges = plan.map((a, i): Edge => {
+		const b = plan[(i + 1) % plan.length]!;
+		const l = apart(a, b);
+		const [x, z] = [(b.z - a.z) / l, (a.x - b.x) / l];
+		return { x, z, at: x * a.x + z * a.z + by };
+	});
+	// Where each side meets the one before it.
+	const corners = edges.flatMap((e, i) => crossing(edges[(i || edges.length) - 1]!, e) ?? []);
+	return { edges, corners, plan: true };
+}
+
+/** This near a slanting side (m) is on it, not in: its corners are rounded. A rect's are exact. */
+const rim = (s: Shape) => (s.plan ? 1e-9 : 0);
+const inside = (s: Shape, p: Spot) => s.edges.every((e) => e.x * p.x + e.z * p.z < e.at - rim(s));
+/** Whether two shapes share any ground: they do unless a side of one has the whole of the other beyond it. */
+function overlap(a: Shape, b: Shape): boolean {
+	const parts = (s: Shape, o: Shape) =>
+		s.edges.some((e) => o.corners.every((c) => e.x * c.x + e.z * c.z >= e.at));
+	return !parts(a, b) && !parts(b, a);
+}
+/** `p` moved square onto the side `e`, `pad` past it. */
+function onto(e: Edge, p: Spot, pad: number): Spot {
+	if (e.z === 0) return { x: e.x * (e.at + pad), z: p.z };
+	if (e.x === 0) return { x: p.x, z: e.z * (e.at + pad) };
+	const by = e.at + pad - e.x * p.x - e.z * p.z;
+	return { x: p.x + e.x * by, z: p.z + e.z * by };
+}
 const apart = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z);
 
-/** How far along a→b (0..1) the line first enters `r`'s inside; null when it never does. Along an edge is outside. */
-function enters(r: Rect, a: Spot, b: Spot): number | null {
+/** How far along a→b (0..1) the line first enters `s`'s inside; null when it never does. Along an edge is outside. */
+function enters(s: Shape, a: Spot, b: Spot): number | null {
 	let t0 = 0;
 	let t1 = 1;
 	const dx = b.x - a.x;
 	const dz = b.z - a.z;
-	if (Math.abs(dx) < 1e-9) {
-		if (a.x <= r.x0 || a.x >= r.x1) return null;
-	} else {
-		const u = (r.x0 - a.x) / dx;
-		const v = (r.x1 - a.x) / dx;
-		t0 = Math.max(t0, Math.min(u, v));
-		t1 = Math.min(t1, Math.max(u, v));
-	}
-	if (Math.abs(dz) < 1e-9) {
-		if (a.z <= r.z0 || a.z >= r.z1) return null;
-	} else {
-		const u = (r.z0 - a.z) / dz;
-		const v = (r.z1 - a.z) / dz;
-		t0 = Math.max(t0, Math.min(u, v));
-		t1 = Math.min(t1, Math.max(u, v));
+	for (const e of s.edges) {
+		const past = e.x * a.x + e.z * a.z - e.at;
+		const going = e.x * dx + e.z * dz;
+		if (Math.abs(going) < 1e-9) {
+			if (past >= -rim(s)) return null;
+		} else if (going < 0) t0 = Math.max(t0, -past / going);
+		else t1 = Math.min(t1, -past / going);
 	}
 	return t1 - t0 > 1e-6 ? t0 : null;
 }
 
-/** `p` out of every one of `rects` it is inside, by the nearest side that is clear; itself when it is in none. */
-function pushed(rects: readonly Rect[], p: Spot, pad: number): Spot {
+/** Where two sides cross; null when they run alongside each other. */
+function crossing(a: Edge, b: Edge): Spot | null {
+	const det = a.x * b.z - a.z * b.x;
+	if (Math.abs(det) < 1e-6) return null;
+	return { x: (a.at * b.z - b.at * a.z) / det, z: (a.x * b.at - b.x * a.at) / det };
+}
+
+/** `p` out of every one of `shapes` it is inside, by the nearest side that is clear; itself when it is in none. */
+function pushed(shapes: readonly Shape[], p: Spot, pad: number): Spot {
 	let at = p;
 	for (let n = 0; n < 8; n++) {
-		const r = rects.find((o) => inside(o, at));
-		if (!r) return at;
-		const sides = [
-			{ x: r.x0 - pad, z: at.z },
-			{ x: r.x1 + pad, z: at.z },
-			{ x: at.x, z: r.z0 - pad },
-			{ x: at.x, z: r.z1 + pad }
-		].sort((a, b) => apart(a, at) - apart(b, at));
-		at = sides.find((s) => !rects.some((o) => inside(o, s))) ?? sides[0]!;
+		const held = shapes.filter((o) => inside(o, at));
+		if (!held.length) return at;
+		// In a notch where a rock's ribs meet it, the nearest clear spot is off a side of
+		// either, or where two of their sides cross. Among rects, the first one's sides do.
+		const notch = held.length > 1 && held.some((s) => s.plan);
+		const edges = notch ? held.flatMap((s) => s.edges) : held[0]!.edges;
+		const sides = edges.map((e) => onto(e, at, pad));
+		if (notch) {
+			const out = edges.map((e): Edge => ({ ...e, at: e.at + pad }));
+			out.forEach((a, i) => {
+				for (const b of out.slice(i + 1)) sides.push(crossing(a, b) ?? sides[i]!);
+			});
+		}
+		sides.sort((a, b) => apart(a, at) - apart(b, at));
+		at = sides.find((q) => !shapes.some((o) => inside(o, q))) ?? sides[0]!;
 	}
 	return at;
 }
+
+const boundsOf = (plan: readonly Spot[]): Rect => ({
+	x0: Math.min(...plan.map((p) => p.x)),
+	x1: Math.max(...plan.map((p) => p.x)),
+	z0: Math.min(...plan.map((p) => p.z)),
+	z1: Math.max(...plan.map((p) => p.z))
+});
 
 /** A corner a way may bend at, and the lump it is of. */
 interface Corner extends Spot {
 	readonly lump: number;
 }
 
-/** Which rects overlap, as one number a lump. */
-function lumpsOf(rects: readonly Rect[]): number[] {
-	const lump = rects.map((_, k) => k);
+/** Which shapes overlap, as one number a lump. */
+function lumpsOf(shapes: readonly Shape[]): number[] {
+	const lump = shapes.map((_, k) => k);
 	const root = (k: number): number => (lump[k] === k ? k : (lump[k] = root(lump[k]!)));
-	rects.forEach((a, i) => {
-		for (let j = i + 1; j < rects.length; j++) {
-			const b = rects[j]!;
-			if (a.x0 < b.x1 && a.x1 > b.x0 && a.z0 < b.z1 && a.z1 > b.z0) lump[root(j)] = root(i);
-		}
+	shapes.forEach((a, i) => {
+		for (let j = i + 1; j < shapes.length; j++) if (overlap(a, shapes[j]!)) lump[root(j)] = root(i);
 	});
-	return rects.map((_, k) => root(k));
+	return shapes.map((_, k) => root(k));
 }
 
 /**
@@ -146,9 +215,11 @@ export function openGround(
 ): OpenGround {
 	const { ground } = localeOf(layout);
 	const bounds = grown(ground, -OPEN_GROUND.edge);
+	const boundary = rectShape(bounds);
 	const standing: Standing[] = [];
 	const low: Standing[] = [];
-	for (const { box, layers, building } of boxes) {
+	const plans = new Set<WorldBox['plan']>();
+	for (const { box, layers, building, plan } of boxes) {
 		if (!(layers & STANDS)) continue;
 		if (building !== undefined && fallen.includes(building)) continue;
 		const r = reachOf(box);
@@ -156,29 +227,28 @@ export function openGround(
 		const { center: c } = box;
 		const top = c.y + r.y;
 		const it: Standing = {
-			x0: c.x - r.x,
-			x1: c.x + r.x,
-			z0: c.z - r.z,
-			z1: c.z + r.z,
+			...(plan ? boundsOf(plan) : { x0: c.x - r.x, x1: c.x + r.x, z0: c.z - r.z, z1: c.z + r.z }),
 			top,
-			...(building !== undefined ? { building } : {})
+			...(building !== undefined ? { building } : {}),
+			...(plan ? { plan } : {})
 		};
 		// Over its head: it walks under.
 		if (c.y - r.y > OPEN_GROUND.climb + 1) continue;
-		if (top - groundTop(layout, c.x, c.z) > OPEN_GROUND.climb) standing.push(it);
-		else low.push(it);
+		if (top - groundTop(layout, c.x, c.z) <= OPEN_GROUND.climb) low.push(it);
+		else if (!plan) standing.push(it);
+		else if (!plans.has(plan)) {
+			plans.add(plan);
+			standing.push(it);
+		}
 	}
-	const hard = standing.map((r) => grown(r, OPEN_GROUND.body));
-	const wide = standing.map((r) => grown(r, OPEN_GROUND.body + OPEN_GROUND.clear));
+	const shaped = (by: number) =>
+		standing.map((r) => (r.plan ? planShape(r.plan, by) : rectShape(grown(r, by))));
+	const hard = shaped(OPEN_GROUND.body);
+	const wide = shaped(OPEN_GROUND.body + OPEN_GROUND.clear);
 	const lumps = lumpsOf(wide);
-	const corners: Corner[] = wide.flatMap((r, k) =>
-		[
-			{ x: r.x0, z: r.z0 },
-			{ x: r.x0, z: r.z1 },
-			{ x: r.x1, z: r.z0 },
-			{ x: r.x1, z: r.z1 }
-		]
-			.filter((c) => inside(bounds, c) && !wide.some((o) => inside(o, c)))
+	const corners: Corner[] = wide.flatMap((s, k) =>
+		s.corners
+			.filter((c) => inside(boundary, c) && !wide.some((o) => inside(o, c)))
 			.map((c) => ({ ...c, lump: lumps[k]! }))
 	);
 	const byLump = new Map<number, number[]>();
