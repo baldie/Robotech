@@ -5,6 +5,7 @@
  * in the seat, the craft's, in its form and partway through a transform as
  * core has it (#1644).
  */
+import type { DeathState } from '../../death/death';
 import type { FlightState } from '../../flight/model';
 import { armsSeen } from '../../guardian/arms';
 import type { ModeState } from '../../guardian/mode';
@@ -33,6 +34,8 @@ export interface SeatSource {
 	readonly repair?: Parameters<typeof heldOf>[0];
 	readonly cassette?: Parameters<typeof heldOf>[1];
 	readonly beacon?: Parameters<typeof heldOf>[2];
+	/** The hull's hits (#3038): whether its Veritech smokes. */
+	readonly death?: Pick<DeathState, 'hits'>;
 }
 
 /**

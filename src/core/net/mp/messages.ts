@@ -61,6 +61,8 @@ export interface ParkedCraft {
 	readonly qy: number;
 	readonly qz: number;
 	readonly qw: number;
+	/** Its hull is damaged enough to smoke (#3038). Absent: it is not. */
+	readonly smokes?: true;
 }
 
 /**
@@ -140,6 +142,8 @@ export interface Pose {
 	 * last one still stands; the room and client fill it back in.
 	 */
 	readonly parked?: ParkedCraft;
+	/** In the seat only (#3038): its hull is damaged enough to smoke. Out of it, the parked craft says so. */
+	readonly smokes?: true;
 	/**
 	 * On foot only (#2348): what the motion cannot say. `crouch`, down more than
 	 * halfway; `air`, off the ground. Absent, on its feet. The legs' walk, run
