@@ -5,6 +5,7 @@ import type { BodyEvent } from '../body/events';
 import { createBoss } from '../foes/bossMoves';
 import { spot } from '../foes/footStomp.checks';
 import { createAlert } from '../guide/alert';
+import { command, createTactic } from '../guide/tactics';
 import { gunner, SMALL } from '../net/mp/coop.checks';
 import { startRun } from '../net/start';
 import { spareUp, stepPlayer, stepRun, type Around, type Run } from '../run';
@@ -208,6 +209,30 @@ describe('a warning is for the player it is about (#3031)', () => {
 		const locks = foeEvents(was, { ...was, boss }, 0, null, 16).filter((e) => e.kind === 'lock');
 		expect(locks).toMatchObject([{ player: 'ben' }]);
 		expect([heard('ada', locks), heard('ben', locks)]).toEqual([[], ['lock']]);
+	});
+});
+
+describe('an officer’s callout (#3031)', () => {
+	it('tells a pod after somebody else where its own quarry is, and leaves it its own', () => {
+		const at = { x: 5, y: 0, z: 6 };
+		const officer = watcher();
+		const calling = { ...createTactic(), calling: at };
+		const caller = {
+			...officer,
+			hunt: { after: 'ada', blindMs: 0, minds: {} },
+			roam: { ...officer.roam!, alert: createAlert(), tactic: calling }
+		};
+		const own = { ...createAlert(), state: 'heard' as const, at: spot(90, AHEAD) };
+		const pod = {
+			...officer,
+			id: 2,
+			role: 'tactical' as const,
+			hunt: { after: 'ben', blindMs: 0, minds: {} },
+			roam: { ...officer.roam!, alert: own }
+		};
+		const [, told] = command([caller, pod], deathless.roam!.world);
+		expect(told!.roam!.alert).toEqual(own);
+		expect(told!.hunt).toMatchObject({ after: 'ben', minds: { ada: { state: 'heard', at } } });
 	});
 });
 
