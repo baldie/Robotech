@@ -30,7 +30,7 @@ import type { LootKind, LootPoint } from '../onfoot/loot';
 import { droppedKitRacks, type Hand, type HeldKind } from './hand';
 
 /** What each item is on the radar: its kind's colour and shape (onfoot/loot LOOT_LOOK). */
-export const ITEM_LOOT: Readonly<Record<HeldKind, LootKind>> = {
+export const ITEM_LOOT: Readonly<Record<Exclude<HeldKind, 'mine'>, LootKind>> = {
 	kit: 'toolkit',
 	tape: 'cassette',
 	beacon: 'beacon',
@@ -68,12 +68,15 @@ export function itemLoot(run: ItemState, homes: ItemHomes): LootPoint[] {
 	// Planted, still marked where it stands until the strike is over (#998): used in place, no beam.
 	if (bk?.phase === 'planted' && bk.planted)
 		points.push({ id: 'beacon', kind: 'beacon', ...bk.planted.at, inPlace: true });
-	for (const d of run.hand?.dropped ?? [])
+	for (const d of run.hand?.dropped ?? []) {
+		// Earth's mines (#2901) are found by eye: no beam, no mark.
+		if (d.item.kind === 'mine') continue;
 		points.push({
 			id: `dropped.${d.id}`,
 			kind: ITEM_LOOT[d.item.kind],
 			...d.at,
 			...(d.item.kind === 'cell' ? { dark: true as const } : {})
 		});
+	}
 	return points;
 }
