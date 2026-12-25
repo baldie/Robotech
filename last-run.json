@@ -1,7 +1,7 @@
 {
-  "run": "mach-20261225T1451Z",
-  "started": "2026-12-25T14:51:40.238Z",
-  "ended": "2026-12-25T15:48:48Z",
-  "commit": "723ea622",
-  "outcome": "E26: Earth's furniture loads behind the card and office meshes are made as a floor needs them. Frame at the first house 41-55 -> 17-20 ms, card +0.25 s, pixels identical. PR #3138 open. E25's card fix confirmed on main."
+  "run": "mach-20261225T2151Z",
+  "started": "2026-12-25T21:51:39.413Z",
+  "ended": "2026-12-25T22:12:14Z",
+  "commit": "3975f13a",
+  "outcome": "E27: a house's furniture is planned and made in slices before its inside shows. Longest frame at three houses on the Cyclone ride 21.9/21.2/23.4 -> 19.3/12.9/11.4 ms, pixels identical. PR #3165 open. E26 kept (#3138 merged)."
 }

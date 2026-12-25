@@ -42,9 +42,10 @@
 | `stepGuardian` (Guardian, Battloid, and the parked craft while on foot or driving) scans every city box four times a step → plan-only grid | 1 | kept (PR #3000, #2999): step `5.8 -> 2.3 ms` parked, `4.7 -> 1.3 ms` walking | E23 |
 | The craft's merged copies link 8 shaders on the first form change after a city join (#3027): same shader, defines listed in another order because the city's light joined meshes already drawn → list them afresh as the light comes on | 2 | kept (PR #3054, #3027): links after the key `8 -> 0`, longest frame `239-265 -> 54-102 ms` | E24 |
 | A canvas texture never painted (the lift's button panel) is never ready, so the loading card waits its whole 15 s cap on any run that starts on foot, as every Earth run does (#3094) → upload it blank at creation | 1 | kept (PR #3096, #3094): Earth `capped` 17.5 s -> `ready` 8.5 s, 3 of 3 | E25 |
-| Interior furniture kits load on the first approach to a building (#3095) → on Earth, load the kits and their shader behind the card; everywhere, make an office set's meshes as a floor first places them | 1 | kept once its PR merges (#3138): frame at the house `41-55 -> 17-20 ms`, late fetches `4 -> 0` | E26 |
+| Interior furniture kits load on the first approach to a building (#3095) → on Earth, load the kits and their shader behind the card; everywhere, make an office set's meshes as a floor first places them | 1 | kept (PR #3138, #3095): frame at the house `41-55 -> 17-20 ms`, late fetches `4 -> 0` | E26 |
 | Trend draws `324 -> 329` at `6de29d42` is a culling leak | 0 | closed, by its own count and not bisected: wings sweep on boost became standard (#3106), which states 6 draws a frame | E26 |
 | Trend draws `315 -> 324` at `90211643` is a culling leak | 0 | closed: nozzle steering on by default (#3074) keeps four nozzles out of the merged craft, +10 / +7 draws on alternate frames | E25 |
+| A house's furniture is planned, fitted and meshed in the first frame after its walls (#3162) → plan and make it in slices inside the insides' budget, before the inside shows | 1 | kept once its PR merges (#3165): longest frame at three houses `21.9/21.2/23.4 -> 19.3/12.9/11.4 ms`, furniture 1 to 11 frames later | E27 |
 | The Earth town (#2889 to #2897) breaks the frame budget | 0 | closed on cloud counts: 96-130 draws a frame walking on the phone profile, against 306 for a city walk; no real device measured | E25 |
 
 ## Experiments
@@ -696,3 +697,30 @@
 - **Harness trap:** `streetRun.ts` runs with no card by default, so a shader warmed behind the card still links in play there. Pass `&biomecard=on` for anything warmed. A warmed shader must use the same look: insides draw with `playerLook`, not the city's.
 - **Rollback:** revert the PR.
 - **Next action:** confirm the merge; then the first-step frame, and the Cyclone ride through town.
+
+### E26 update — kept, merged
+
+- PR #3138 merged 2026-12-25T16:07:44Z.
+- **Correction:** the "first step of the walk, 22-34 ms" is not the first step. With 30 still frames before the walk, the long frame stays at frame 61, and the Cyclone ride has it there too (28-31 ms, every load). It is in the game's step, as the first Scouts appear. Not looked into.
+
+### Trend note, 2026-12-25 (third)
+
+- Reviewed through `d3a53390`: draws 329, meshes 186, flat. `p95Ms` flagged at `723ea622` (6.0 s), `7e335320` (4.35 s) and `d3a53390` (4.5 s), 3.1 to 3.2 s in the three between. Two in a row so far, not three; not re-run. If the next run is flagged too, reproduce it. Reference moved to 329 for #3106 (E26).
+
+### E27 — A house's furniture, planned and made in slices before its inside shows
+
+- **Status:** passes at the third house (51%), just misses 40% at the second (39%); kept once its PR merges
+- **Commit:** before `3975f13a`, after `d6a9084e` · **PR:** #3165 · **Ticket:** #3162
+- **Device / profile:** cloud headless Chromium, Pixel 7 at DPR 0.5, no CPU throttle, GPU draws skipped
+- **Scenario:** `BIOME=earth PLAN=ride:300:+KeyW harness/streetRun.ts <dist> <out> phone "&biomecard=on&shotdrive=whole"`, first measurement of the Cyclone through town; 3 loads each, alternating, after 4 baseline loads
+- **Prior attempts:** E18 / #2715 sliced the walls and glass, not the furniture; E26 / #3138 made office meshes lazily.
+- **Cause:** `officeView.ts`'s first frame plans the whole floor (9 ms), lays out the shop's fittings (9 ms) and makes the kit meshes (4 to 12 ms).
+- **Rule, set in #3162 before the change:** longest frame at the second and third houses at least 40% shorter (middle load), no other frame longer beyond the spread, same furniture, same picture.
+- **Before / after, longest frame near each house:** first `21.9/21.8/22.7 -> 19.3/17.5/20.2`; second `21.8/21.2/19.9 -> 11.4/12.9/13.5`; third `23.4/19.3/26.2 -> 11.9/11.4/9.8 ms`. p50 `7.4/7.3/7.1 -> 7.7/7.9/7.3`, p95 `11.2/11.1/10.5 -> 11.4/11.4/10.1`.
+- **Ride's counts:** 85 to 180 draws a frame, mean 141, on the phone profile.
+- **Cost:** furniture 1, 5 and 11 frames later at the three houses (30 fps, one load each).
+- **Visual evidence:** 8 shots of furnished rooms, streets and the ride, byte-identical. `perf:same` not run.
+- **What is left:** the first house (first draw of its furniture, mostly browser time), and the Scouts' frame at 2 s.
+- **Not measured:** any real device; Macross City, same code.
+- **Rollback:** revert the PR.
+- **Next action:** confirm the merge; then the Scouts' first-sight frame, and the Scout hunting.

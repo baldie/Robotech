@@ -2,13 +2,13 @@
   "note": "Cloud references are counts-first: SwiftShader ms only rank within one run. Real-device targets (david-pc, david-phone) stay open until real-play captures meet <=16.67 ms p95 interval and <=13.33 ms critical-path work.",
   "scenarios": {
     "perf route v1 / cloud-swiftshader": {
-      "commit": "90211643ae9324f4da8615e31008ad5c43dc3226",
+      "commit": "68b753345ff165f249301a94fb2e054163d1d987",
       "date": "2026-12-25",
-      "reason": "Moved from c3314df3 (313, then 315) after #3074 made nozzle steering standard (E25 trend note). Numbers from the trend job.",
-      "drawCalls": 324,
+      "reason": "Moved from 90211643 (324) after #3106 made the wing sweep on boost standard (E26), stated at 6 draws a frame. Numbers from the trend job at 68b75334, an unflagged run.",
+      "drawCalls": 329,
       "activeMeshes": 186,
-      "p50Ms": 1844.4,
-      "p95Ms": 3461.1
+      "p50Ms": 1763.1,
+      "p95Ms": 3232
     },
     "perf:city all poses / cloud-swiftshader": {
       "commit": "bfad7375fbd9b8b2cc6403ee0b3efc8fe706a44e",
