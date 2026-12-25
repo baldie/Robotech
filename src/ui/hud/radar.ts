@@ -348,34 +348,44 @@ function drawPlayers(
 		const a = Math.atan2(-m.ahead, m.right);
 		return { x: c + Math.cos(a) * (r - 17 * u), y: c + Math.sin(a) * (r - 17 * u) };
 	};
-	if (names > 0) {
-		g.globalAlpha = names;
-		for (const m of players) {
-			const { x, y } = spot(m);
-			playerName(g, p, m, x, y, 2 * c, u);
-		}
-	}
-	g.globalAlpha = 1;
-	for (const m of players) {
-		if (m.rim) {
-			const a = Math.atan2(-m.ahead, m.right);
-			// A white pip on the edge, pointing their way, and the mark just inside it.
-			const x = c + Math.cos(a) * (r - 6 * u),
-				y = c + Math.sin(a) * (r - 6 * u);
-			g.beginPath();
-			g.moveTo(x + Math.cos(a) * 5 * u, y + Math.sin(a) * 5 * u);
-			g.lineTo(x + Math.cos(a + 2.2) * 4 * u, y + Math.sin(a + 2.2) * 4 * u);
-			g.lineTo(x + Math.cos(a - 2.2) * 4 * u, y + Math.sin(a - 2.2) * 4 * u);
-			g.closePath();
-			g.lineWidth = 2.5 * u;
-			g.strokeStyle = p.ink;
-			g.stroke();
-			g.fillStyle = playerLook(m.colour).ring;
-			g.fill();
-		}
+	/** Past the scope, a white pip on the edge, pointing their way. */
+	const pip = (m: PlayerContact) => {
+		if (!m.rim) return;
+		const a = Math.atan2(-m.ahead, m.right);
+		const x = c + Math.cos(a) * (r - 6 * u),
+			y = c + Math.sin(a) * (r - 6 * u);
+		g.beginPath();
+		g.moveTo(x + Math.cos(a) * 5 * u, y + Math.sin(a) * 5 * u);
+		g.lineTo(x + Math.cos(a + 2.2) * 4 * u, y + Math.sin(a + 2.2) * 4 * u);
+		g.lineTo(x + Math.cos(a - 2.2) * 4 * u, y + Math.sin(a - 2.2) * 4 * u);
+		g.closePath();
+		g.lineWidth = 2.5 * u;
+		g.strokeStyle = p.ink;
+		g.stroke();
+		g.fillStyle = playerLook(m.colour).ring;
+		g.fill();
+	};
+	const dot = (m: PlayerContact) => {
 		const { x, y } = spot(m);
 		playerMark(g, p, x, y, u, m.colour);
+	};
+	g.globalAlpha = 1;
+	if (names <= 0) {
+		for (const m of players) {
+			pip(m);
+			dot(m);
+		}
+		return;
 	}
+	// The pips, then the names over them, then every dot.
+	for (const m of players) pip(m);
+	g.globalAlpha = names;
+	for (const m of players) {
+		const { x, y } = spot(m);
+		playerName(g, p, m, x, y, 2 * c, u);
+	}
+	g.globalAlpha = 1;
+	for (const m of players) dot(m);
 }
 
 /**

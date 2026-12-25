@@ -764,6 +764,32 @@ describe('names over the dots on the enlarged map (#3004)', () => {
 			).toBeGreaterThan(lastName);
 	});
 
+	it('draws a name over the pip on the edge, never the pip through the name', () => {
+		const { g, ops } = tracer();
+		const at = { ...MATES[0]!, right: 0, ahead: 1, rim: true };
+		const measured = new Proxy(g, {
+			get: (t, k) => (k === 'measureText' ? () => ({ width: 24 }) : Reflect.get(t, k)),
+			set: (t, k, v) => Reflect.set(t, k, v)
+		});
+		const p = {
+			phos: '#8dffa8',
+			phosDim: '#6fe08c',
+			amber: '#ffb43c',
+			frame: '#2fbf5a',
+			frameDim: '#1d6b36',
+			fill: '#04150b',
+			ink: '#000'
+		};
+		drawRadar(measured, 360, { contacts: [], players: [at], phase: 0.9, blip: false }, p, true, {
+			unit: 1,
+			names: 1
+		});
+		const name = ops.findIndex((o) => o.op === 'fillText');
+		const pip = ops.map((o) => o.op === 'fill' && o.fill === PAPER_WHITE).lastIndexOf(true);
+		expect(pip).toBeGreaterThan(-1);
+		expect(name).toBeGreaterThan(pip);
+	});
+
 	it('names the players again when only a name changed', () => {
 		const t = labelTracer();
 		const { hud, kit } = radarPage(t.g);
