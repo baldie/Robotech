@@ -51,6 +51,8 @@ export interface TitleJoinOptions {
 	readonly initialWorld?: string | null;
 	/** Lists the shared worlds (#2434) in place of the relay's (`?mpworld=off`). */
 	readonly shared?: boolean;
+	/** Of those, the ones the waves come in (`?mpcoop=on`, #3030). */
+	readonly waves?: boolean;
 }
 
 export interface TitleJoinHandle {
@@ -476,7 +478,8 @@ export function mountTitleJoin(options: TitleJoinOptions): TitleJoinHandle {
 		if (destroyed || options.introRoot.classList.contains('gone')) return;
 		const res = await fetchWorlds(options.serverUrl, {
 			now: () => performance.now(),
-			shared: !!options.shared
+			shared: !!options.shared,
+			waves: !!options.waves
 		});
 		if (destroyed || options.introRoot.classList.contains('gone')) return;
 		const state = rowStateFrom(res, cachedPingMs);

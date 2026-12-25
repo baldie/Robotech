@@ -10,6 +10,7 @@ import { createLatch, latch, replayInput } from '../input';
 import type { InputRecord } from '../messages';
 import { exact } from '../own';
 import { OPEN_AIR } from '../predict.checks';
+import type { Snapshot } from '../snapshots';
 import { startRun } from '../start';
 import type { View } from '../view';
 import { createMpClient, type MpClient } from './client';
@@ -39,6 +40,8 @@ export interface SharedOptions {
 	readonly slow?: number;
 	/** Pages that go into the world only after so many ticks of play, by page (#3037). */
 	readonly late?: Readonly<Record<number, number>>;
+	/** Hears every snapshot the room sends page `i`. */
+	readonly sent?: (page: number, snap: Snapshot) => void;
 }
 
 export interface SharedPage {
@@ -86,6 +89,7 @@ export function createSharedRoom(options: SharedOptions) {
 			send(m) {
 				if (m.kind === 'world') {
 					count.snaps++;
+					options.sent?.(i, m.snap);
 					if (m.snap.base === null) count.keyframes++;
 					said.set(`${i} ${m.snap.tick}`, exact(json(inside.truth(mp.you!))));
 				}

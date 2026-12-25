@@ -272,6 +272,11 @@ export function createRoom(options: RoomOptions = {}): Room {
 	let arrivalQueue: readonly QueuedArrival[] = [];
 	let doorsOpen = 0;
 	let pendingAlarms: ArrivalAlarm[] = [];
+	/** What a welcome says of the world (#2434): that there is one, and (#3030) that waves come in it. */
+	const sharing = {
+		...(world ? { shared: true as const } : {}),
+		...(world?.waves ? { waves: true as const } : {})
+	};
 	const roster = (): RosterEntry[] =>
 		[...seatsById.values()]
 			.sort((a, b) => a.id - b.id)
@@ -489,7 +494,7 @@ export function createRoom(options: RoomOptions = {}): Room {
 								roster: roster(),
 								seed,
 								token: seat.token,
-								...(world ? { shared: true } : {})
+								...sharing
 							}
 						}
 					];
@@ -523,7 +528,7 @@ export function createRoom(options: RoomOptions = {}): Room {
 									roster: roster(),
 									seed,
 									token: heldSeat.token,
-									...(world ? { shared: true } : {})
+									...sharing
 								}
 							},
 							...tellOthers(conn)
@@ -588,7 +593,7 @@ export function createRoom(options: RoomOptions = {}): Room {
 							roster: roster(),
 							seed,
 							token: seatToken,
-							...(world ? { shared: true } : {}),
+							...sharing,
 							...(arriveDelayMs !== undefined ? { arriveDelayMs } : {})
 						}
 					},

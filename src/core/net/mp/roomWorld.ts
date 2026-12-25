@@ -28,14 +28,14 @@ import { ownHash } from '../own';
 import { createSnapSender, type Snapshot, type SnapSender } from '../snapshots';
 import { startRun } from '../start';
 import { viewOf, type View } from '../view';
-import { WORLD_START } from './hostedWorld';
+import { WAVES_START, WORLD_START } from './hostedWorld';
 import type { Screen, SeatId } from './messages';
 import type { SeatRead } from './room';
 import { cleanScreen, fromWire, withSight } from './roomSight';
 
 export interface RoomWorldOptions {
 	readonly rules: RunRules;
-	/** How a player starts; `WORLD_START` unless a test says. */
+	/** How a player starts; `WORLD_START`, or with waves `WAVES_START`, unless a test says. */
 	readonly start?: (rules: RunRules) => Run;
 	/** The pipes can lose a snapshot (core/net/snapshots). */
 	readonly lossy?: boolean;
@@ -73,6 +73,8 @@ export interface RoomWorld {
 	snap(seat: SeatId, tick: number): { readonly snap: Snapshot; readonly hash?: string } | null;
 	/** `seat`'s view of the world now. */
 	truth(seat: SeatId): View | null;
+	/** The Intruders come in it (#3030): every page is told, and builds its rules to match. */
+	readonly waves?: boolean;
 	/** Null until somebody has entered. */
 	readonly world: World | null;
 }
@@ -83,9 +85,18 @@ interface Inside {
 	sender: SnapSender;
 }
 
+/** `world` with somebody coming into it, back or new, after everybody was lost (#3030): its run is not over. */
+function goesOn(world: World): World {
+	if (!world.waves?.over) return world;
+	const waves = { ...world.waves };
+	delete (waves as { over?: unknown }).over;
+	return { ...world, waves };
+}
+
 export function createRoomWorld(options: RoomWorldOptions): RoomWorld {
 	const { rules, hashEvery } = options;
-	const start = options.start ?? ((r: RunRules) => startRun(r, WORLD_START));
+	const start =
+		options.start ?? ((r: RunRules) => startRun(r, r.waves ? WAVES_START : WORLD_START));
 	const seats = new Map<SeatId, Inside>();
 	const latches = createLatches();
 	let world: World | null = null;
@@ -104,7 +115,7 @@ export function createRoomWorld(options: RoomWorldOptions): RoomWorld {
 			const player = playerIdOf(token);
 			if (world?.players[player]?.mia) world = leaveWorld(world, player, rules);
 			if (!world) world = createWorld(start(rules), player);
-			else if (!world.players[player]) world = joinWorld(world, player, start(rules));
+			else if (!world.players[player]) world = joinWorld(goesOn(world), player, start(rules));
 			latches.clear(player);
 			seats.set(seat, { player, screen: cleanScreen(screen), sender: sender() });
 		},
@@ -171,6 +182,7 @@ export function createRoomWorld(options: RoomWorldOptions): RoomWorld {
 			const inside = seats.get(seat);
 			return inside && world ? viewOf(world, inside.player, rules, { still }) : null;
 		},
+		waves: !!rules.waves,
 		get world() {
 			return world;
 		}

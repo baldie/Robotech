@@ -146,6 +146,21 @@ describe('title world row and quiet states (#2213)', () => {
 		]);
 	});
 
+	it('fetchWorlds asks for the worlds with waves only of the shared ones, and only when told to (#3030)', async () => {
+		const asked: string[] = [];
+		const fetchImpl = ((url: string) => {
+			asked.push(new URL(url).search);
+			return Promise.reject(new Error('offline'));
+		}) as unknown as typeof fetch;
+		for (const how of [
+			{ shared: true, waves: true },
+			{ shared: true, waves: false },
+			{ waves: true }
+		])
+			await fetchWorlds('wss://relay.invalid', { fetchImpl, ...how });
+		expect(asked).toEqual(['?shared=1&waves=1', '?shared=1', '']);
+	});
+
 	it('fetchWorlds parses worlds and measures ping when the server answers', async () => {
 		const okFetch = vi.fn().mockResolvedValue({
 			ok: true,
