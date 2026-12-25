@@ -1037,6 +1037,8 @@ export const NOT_PLACERS: Readonly<Record<string, string>> = {
 		"each prefab building's model where the layout already stood it (#1413): reads, places nothing",
 	'world/city.ts#heapsOf':
 		"the world's boxes of the breaking props to their props (#1210): reads, places nothing",
+	'world/city.ts#furnitureOf':
+		"the world's boxes of the street furniture to their props (#3077): reads, places nothing",
 	'city/street.ts#streetProps':
 		'the dressing, the jams, the goods and the checkpoints already placed, in id order',
 	'city/street.ts#carsOnFire':

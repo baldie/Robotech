@@ -3,10 +3,12 @@
 //   hatch.test.ts         a sample of seeds, in `npm run ci:fast`;
 //   hatch.sweep.test.ts   many seeds, with and without the tunnel, the exhaustive sweep.
 //
-// And the cars cleared off it (#1129, hatchCarChecks), the same way.
+// And the props cleared off it (#1129, #3077, hatchPropChecks), the same way.
 //
 // Not a test file itself: it only registers tests when one of those calls it.
 import { expect, it } from 'vitest';
+import { obbOverlap } from '../city/evacuation';
+import { isCar, itemSize } from '../city/kits';
 import { macrossCity } from '../city/levels';
 import { BEACON } from './beacon';
 import type { Box } from '../collision/proxy';
@@ -15,12 +17,12 @@ import { LAYER } from '../world/layers';
 import { placementCity } from '../world/placers';
 import { FOE_BODIES } from '../foes/bodies';
 import {
-	carsOnHatch,
 	HATCH,
 	hatchBlocked,
 	hatchObstacles,
 	hatchSites,
 	pickHatch,
+	propsOnHatch,
 	type HatchSite
 } from './hatch';
 
@@ -137,15 +139,20 @@ function planGap(b: Box, x: number, z: number): number {
 
 const spot = (p: { x: number; z: number }) => `${p.x.toFixed(3)},${p.z.toFixed(3)}`;
 
+/** Whether a box on plan reaches over `site`'s opening or its doors slid open, past `clear`. */
+const underDoors = (site: HatchSite, b: Parameters<typeof obbOverlap>[0]) =>
+	obbOverlap({ ...site.at, yaw: site.yaw, hw: HATCH.wide / 2, hd: HATCH.long }, b);
+
 /**
- * The cars on the hatch (#1129), city by city: what `carsOnHatch` takes from
- * every car the city draws (the parked ones and the evacuation's jams) is
- * exactly the cars whose collision box (core/world/city) reaches onto the
- * lift's footprint, so once they are cleared no car is left on it. For each
+ * The props on the hatch (#1129, #3077), city by city. What `propsOnHatch`
+ * takes of the cars the city draws (the parked ones and the evacuation's
+ * jams) is exactly those whose collision box (core/world/city) reaches onto
+ * the lift's footprint or under the doors; and once it has taken its props,
+ * of every kind, no part of one stands over the opening or its doors. For each
  * beacon spot's picked hatch (with `picksHaveCars`, some of them with cars on
  * it), and with `everySite`, at every site, where both kinds must turn up.
  */
-export function hatchCarChecks(
+export function hatchPropChecks(
 	seeds: readonly number[],
 	{ everySite = false, picksHaveCars = false } = {}
 ) {
@@ -156,7 +163,16 @@ export function hatchCarChecks(
 		const boxes = c.world.boxes.filter((e) => e.layers & LAYER.CAR);
 		/** Every car the world collides with on `site`'s footprint, parked and jammed apart. */
 		const onIt = (site: HatchSite) => {
-			const near = boxes.filter((e) => planGap(e.box, site.at.x, site.at.z) < HATCH.clear);
+			const near = boxes.filter(({ box: b, placement }) => {
+				// On a deck overhead, not on the street.
+				if (placement!.y > site.at.y + HATCH.overhead) return false;
+				const yaw = 2 * Math.atan2(b.orientation.y, b.orientation.w);
+				const { x, z } = b.center;
+				return (
+					planGap(b, site.at.x, site.at.z) < HATCH.clear ||
+					underDoors(site, { x, z, yaw, hw: b.half.x, hd: b.half.z })
+				);
+			});
 			return {
 				all: near.map((e) => spot(e.placement!)).sort(),
 				jams: near.filter((e) => e.jam).length
@@ -168,20 +184,29 @@ export function hatchCarChecks(
 			const bad: string[] = [];
 			for (const site of list) {
 				const want = onIt(site);
-				const taken = carsOnHatch(drawn, site);
-				const got = taken.map(spot).sort();
+				const taken = new Set(propsOnHatch(drawn, site));
+				const got = [...taken]
+					.filter((p) => isCar(p.item))
+					.map(spot)
+					.sort();
 				if (got.join(' ') !== want.all.join(' '))
 					bad.push(`${spot(site.at)}: took ${got.join(' ')}, on it ${want.all.join(' ')}`);
 				// Cleared: nothing left on it.
-				const left = drawn.filter((p) => !taken.includes(p));
-				if (carsOnHatch(left, site).length) bad.push(`${spot(site.at)}: a car left on it`);
+				for (const p of drawn) {
+					if (taken.has(p) || p.y > site.at.y + HATCH.overhead) continue;
+					const [w, , d] = itemSize(p.item);
+					const hw = (w * p.scale) / 2,
+						hd = (d * p.scale) / 2;
+					if (underDoors(site, { x: p.x, z: p.z, yaw: p.yaw, hw, hd }))
+						bad.push(`${spot(site.at)}: ${p.item} left on it`);
+				}
 				parked += want.all.length - want.jams;
 				jams += want.jams;
 			}
 			expect(bad).toEqual([]);
 			return { parked, jams };
 		};
-		it(`city ${seed}: every car on a picked hatch is taken, and none is left`, () => {
+		it(`city ${seed}: every car on a picked hatch is taken, and no prop is left`, () => {
 			const picks = SPOTS.map((at) => pickHatch(sites, at)).filter((h) => h !== null);
 			expect(picks.length).toBe(SPOTS.length);
 			const { parked, jams } = check(picks);

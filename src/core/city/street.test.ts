@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { BodyEvent } from '../body/events';
-import { carsOnHatch, type HatchSite } from '../beacon/hatch';
+import { propsOnHatch, type HatchSite } from '../beacon/hatch';
 import type { Drive, MovedCar } from '../drive';
 import { CAR_FUSE } from '../drive/fuse';
 import { rulesOf, SCRIPTS } from '../golden.checks';
@@ -208,10 +208,10 @@ describe('the street breaks in the step (#2425)', () => {
 		expect(after.run.street?.trips.map((t) => t.pole)).toContain(idOf(pole));
 	});
 
-	it('the cars on the strike’s hatch are taken off the street, silently, once', () => {
+	it('everything on the strike’s hatch is taken off the street, silently, once', () => {
 		const car = cars.find((c) => Math.abs(c.x) < 400)!;
 		const site: HatchSite = { at: { x: car.x, y: 0, z: car.z }, yaw: 0 };
-		const on = carsOnHatch(props, site);
+		const on = propsOnHatch(props, site);
 		expect(on.length).toBeGreaterThan(0);
 		const struck = {
 			...flying,
