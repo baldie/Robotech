@@ -4,11 +4,12 @@ import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Matrix, Vector3 } from '@babylonjs/core/Maths/math';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
+import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Scene } from '@babylonjs/core/scene';
 import { afterEach, describe, expect, it } from 'vitest';
 import { craftStandIns } from './casters';
-import { keepHeadLive, keepWingsLive, placeUnder, POSE_SETTLE_FRAMES } from './craftPose';
+import { keepHeadLive, letWingsSweep, placeUnder, POSE_SETTLE_FRAMES } from './craftPose';
 import { createCraftSnapshot, narrowIndices, type CraftSnapshot } from './craftSnapshot';
 
 const HIDDEN = 0x10000000;
@@ -81,22 +82,60 @@ describe('createCraftSnapshot', () => {
 		}
 	});
 
-	it('leaves sweeping wings and what hangs on them live, and stands in for the rest (#2978)', () => {
+	it('takes sweeping wings in while they hold still, and leaves them live only while they turn (#3021)', () => {
 		const { engine, scene, pivot, root, paint, a, b, lone, frame, settle } = rig();
 		dispose = () => engine.dispose();
 		const hinge = new TransformNode('Transform:Bone.Wing.L.Broid_101', scene);
 		hinge.parent = root;
 		const missile = CreateBox('Object_200', { size: 1 }, scene);
+		missile.position.x = 5;
+		const tipPaint = new StandardMaterial('tip', scene);
 		missile.material = paint;
 		missile.parent = hinge;
-		keepWingsLive([a, b, lone, missile]);
-		const snap = ready(createCraftSnapshot(scene, pivot, root, [a, b, lone, missile]));
+		// A material only the two wings have: nothing of it is left to draw while they turn.
+		const tips = [1, 2].map((k) => {
+			const tip = CreateBox(`tip ${k}`, { size: 1 }, scene);
+			tip.material = tipPaint;
+			tip.parent = hinge;
+			tip.position.x = k * 3;
+			return tip;
+		});
+		const parts = [missile, a, ...tips, b, lone];
+		letWingsSweep(parts);
+		const snap = ready(createCraftSnapshot(scene, pivot, root, parts));
+		const [craft, wingOnly] = snap.meshes as [Mesh, Mesh];
+		const all = missile.getTotalIndices() * 3;
+		expect(craft.material).toBe(paint);
 		settle(POSE_SETTLE_FRAMES + 1);
-		for (let k = 1; k < 4; k++) {
-			hinge.rotation.y = k * 0.1;
-			frame();
-			expect(snap.standing).toBe(true);
-			expect(missile.layerMask).not.toBe(HIDDEN);
+		const bodyAt = () => [...craft.getVerticesData(VertexBuffer.PositionKind)!.slice(0, 48 * 3)];
+		const atRest = bodyAt();
+		for (const end of [0.45, 0]) {
+			expect([missile, ...tips, a, b].map((m) => m.layerMask)).toEqual(Array(5).fill(HIDDEN));
+			expect(craft.subMeshes[0]!.indexCount).toBe(all);
+			expect(wingOnly.isEnabled()).toBe(true);
+			for (const k of [0.1, 0.2, end]) {
+				hinge.rotation.y = k;
+				frame();
+				// The rest of the craft stays merged; its mesh stops short of the wings.
+				expect(snap.standing).toBe(true);
+				expect([a.layerMask, b.layerMask]).toEqual([HIDDEN, HIDDEN]);
+				expect(craft.subMeshes[0]!.indexCount).toBe((all * 2) / 3);
+				expect(wingOnly.isEnabled()).toBe(false);
+				for (const m of [missile, ...tips]) expect(m.layerMask).not.toBe(HIDDEN);
+			}
+			settle(POSE_SETTLE_FRAMES + 1);
+			// Its own vertices are baked where the wing now is, the rest untouched.
+			expect(bodyAt()).toEqual(atRest);
+			const place = new Matrix();
+			placeUnder(missile, root, place);
+			const own = missile.getVerticesData(VertexBuffer.PositionKind)!;
+			const merged = craft.getVerticesData(VertexBuffer.PositionKind)!.slice(48 * 3);
+			for (let i = 0; i < own.length; i += 3) {
+				const v = Vector3.TransformCoordinates(Vector3.FromArray(own, i), place);
+				expect(merged[i]).toBeCloseTo(v.x, 5);
+				expect(merged[i + 1]).toBeCloseTo(v.y, 5);
+				expect(merged[i + 2]).toBeCloseTo(v.z, 5);
+			}
 		}
 	});
 

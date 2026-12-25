@@ -46,7 +46,7 @@ export default {
 	},
 	'feet-and-wings': {
 		about: 'Feet steer (#2979) with Wings sweep on boost (#2978): a boosted climb, both moving',
-		query: `${CITY}&wingsweep=on`,
+		query: CITY,
 		steps: [{ frame: 2, down: ['ArrowUp', 'ShiftLeft', 'KeyS'] }],
 		frame: 20,
 		camera: TAIL

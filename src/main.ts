@@ -4137,7 +4137,7 @@ let armRest = ARMS_OUT;
 let armFired = false;
 /** The Battloid's head follows the reticle (#2603; `?headlook=off`): `view`. */
 const headLookOn = pickHeadLook(search);
-/** The wings back on boost (#2978), 0 spread .. 1 swept, as drawn; null with the toggle off. */
+/** The wings back on boost (#2978), 0 spread .. 1 swept, as drawn; null with `?wingsweep=off` (`view`). */
 let wingSweep: number | null = pickWingSweep(search) ? 0 : null;
 /** The crouch before the catapult (#2980; `?crouch=off`): `view`. */
 const catapultCrouch = pickCatapultCrouch(search);

@@ -82,9 +82,42 @@ export function keepHeadLive(meshes: readonly AbstractMesh[]): void {
 /** The wings' pivots (#2978), the missiles under them with them: `Bone.Wing.L.…`, `Bone.Wing.R.…`. */
 export const WING_PART = /Bone\.Wing\.[LR]\./;
 
-/** Keeps the wings and their missiles out of every merge, as the head: only while they can sweep (#2978). */
-export function keepWingsLive(meshes: readonly AbstractMesh[]): void {
-	keepLive(meshes, WING_PART);
+const hinges = new WeakMap<AbstractMesh, TransformNode>();
+
+/**
+ * Tells the merges the wings can sweep, their missiles with them (#3021),
+ * before they are made. A sweep then never breaks up the rest of the craft: the
+ * shadow copies hold each wing as a piece of its own on its hinge, which turns
+ * whole, and the snapshot leaves the wings out only while they turn.
+ */
+export function letWingsSweep(meshes: readonly AbstractMesh[]): void {
+	for (const m of meshes) {
+		// The outermost match: the pivot the sweep turns.
+		for (let n: Node | null = m.parent; n; n = n.parent) {
+			if (WING_PART.test(n.name)) hinges.set(m, n as TransformNode);
+		}
+	}
+}
+
+/** The hinge of the wing `mesh` rides on, or null: not on a wing, or its wings never sweep (`letWingsSweep`). */
+export function wingHinge(mesh: AbstractMesh): TransformNode | null {
+	return hinges.get(mesh) ?? null;
+}
+
+/** The parts that ride on each sweeping wing, by its hinge, and the rest. */
+export function splitWings(meshes: readonly AbstractMesh[]): {
+	readonly rest: AbstractMesh[];
+	readonly wings: ReadonlyMap<TransformNode, AbstractMesh[]>;
+} {
+	const rest: AbstractMesh[] = [];
+	const wings = new Map<TransformNode, AbstractMesh[]>();
+	for (const m of meshes) {
+		const hinge = wingHinge(m);
+		if (!hinge) rest.push(m);
+		else if (wings.has(hinge)) wings.get(hinge)!.push(m);
+		else wings.set(hinge, [m]);
+	}
+	return { rest, wings };
 }
 
 /**
@@ -112,7 +145,7 @@ function keepLive(meshes: readonly AbstractMesh[], part: RegExp): void {
 	}
 }
 
-/** Whether `mesh` always draws itself, never through a stand-in (`keepHeadLive`, `keepWingsLive`, `keepNozzlesLive`, `keepNoseLegLive`). */
+/** Whether `mesh` always draws itself, never through a stand-in (`keepHeadLive`, `keepNozzlesLive`, `keepNoseLegLive`). */
 export function isKeptLive(mesh: AbstractMesh): boolean {
 	return live.has(mesh);
 }

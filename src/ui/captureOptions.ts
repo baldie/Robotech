@@ -69,7 +69,7 @@ export const LINK_SWITCHES = list(`
 	signals signband skill skybattle slantroof smoketime songnote songrun songverb spacetransform
 	spacing spare sparehangar spareradar sparethrust sparewait storepause strafe supplies tactics
 	takeoffhint tapeshow telemetry thing tiltall touch trampose tramride treefire tunnel tvs unhangar
-	unstick usekey wave waves wheel whoosh windowsight worldnoise wounded wreck
+	unstick usekey wave waves wheel whoosh windowsight wingsweep worldnoise wounded wreck
 `);
 
 /** The values a capture may show, beside plain numbers and the Experimental options' own words. */

@@ -30,8 +30,8 @@ import { WINGTIP_LOOK, wingtipWorldPositions } from './wingtipTrails';
 const AT_REST: Gait = { left: 0, right: 0, bob: 0 };
 
 describe('the wings back on boost (#2978)', () => {
-	it('is off unless asked for', () => {
-		expect(pickWingSweep('')).toBe(false);
+	it('ships standard, with ?wingsweep=off the kill switch', () => {
+		expect(pickWingSweep('')).toBe(true);
 		expect(pickWingSweep('?wingsweep=off')).toBe(false);
 		expect(pickWingSweep('?wingsweep=on')).toBe(true);
 	});
