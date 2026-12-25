@@ -123,7 +123,7 @@ export function createBreakablesKit(
 	const motion = new BreakMotion(props.placements);
 	motion.see(start.breaks.down);
 	// Gone from where it stood: a blown car leaves its rubble (#1044), a heap its pieces
-	// (#1210), a car taken off the street whole nothing (#1129).
+	// (#1210), a prop taken off the street whole nothing (#1129, #3077).
 	props.setGone((p) => street.breaks.gone[idOf(p)] !== undefined);
 	props.setCleared((p) => street.breaks.gone[idOf(p)] === 'cleared');
 	let sparks: Vec3[] = [];

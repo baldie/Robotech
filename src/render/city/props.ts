@@ -83,10 +83,10 @@ export interface CityProps {
 	 */
 	setGone(gone: ((car: Placement) => boolean) | null): void;
 	/**
-	 * Cars taken off the street whole (#1129: the Destroid's hatch): neither
-	 * the car nor any rubble of it is drawn; `refresh` the car's item.
+	 * Props taken off the street whole (#1129, #3077: the Destroid's hatch):
+	 * neither the prop nor what it leaves is drawn; `refresh` its item.
 	 */
-	setCleared(cleared: ((car: Placement) => boolean) | null): void;
+	setCleared(cleared: ((prop: Placement) => boolean) | null): void;
 	/**
 	 * What a prop leaves once it is gone: a River City car's rubble when it
 	 * blows (#1044), a crate's or the barrier's heap when it breaks (#1210);

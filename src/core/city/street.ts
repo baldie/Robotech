@@ -33,7 +33,7 @@ import {
 	QUIET
 } from '../audio/carAlarm';
 import type { AlarmState, Sounding } from '../audio/carAlarm';
-import { carsOnHatch } from '../beacon/hatch';
+import { propsOnHatch } from '../beacon/hatch';
 import { stompGlass } from '../body/stomp';
 import type { Box } from '../collision/proxy';
 import { VERITECH } from '../combat/damage';
@@ -46,7 +46,7 @@ import type { Vec3 } from '../math';
 import type { FootWorld } from '../onfoot/world';
 import { machineBody } from '../playerMode';
 import type { Run, RunRules, RunStep } from '../run';
-import { carsOf, heapsOf, postsOf } from '../world/city';
+import { carsOf, furnitureOf, postsOf } from '../world/city';
 import { breakThroughStreet } from '../worldStep';
 import { standingPosts } from './biome';
 import { isTransformerPole } from './blackout';
@@ -89,7 +89,7 @@ export interface Street {
 	readonly alarms: AlarmState<number>;
 	/** The power cuts (#1055), in order. */
 	readonly trips: readonly Trip[];
-	/** When the beacon was planted whose strike's hatch had its cars taken away (#1129); absent: none has. */
+	/** When the beacon was planted whose strike's hatch had its props taken away (#1129, #3077); absent: none has. */
 	readonly hatch?: number;
 }
 
@@ -420,12 +420,13 @@ export class StreetSim {
 	}
 
 	/**
-	 * Takes cars off the street whole, silently: the Destroid's hatch's
-	 * (#1129), and one the player moved (#810), the run's own from then on. No
-	 * blast, no alarm, no wreck counted. How many it took.
+	 * Takes props off the street, silently, whatever they are and whatever is
+	 * left of them: those on the Destroid's hatch (#1129, #3077), and a car the
+	 * player moved (#810), the run's own from then on. No fall, no blast, no
+	 * alarm, no wreck counted. How many it took.
 	 */
-	clear(cars: readonly Placement[]): number {
-		const taken = cars.filter((p) => breakKindOf(p.item) === 'car' && !this.breaks.goneBy(p));
+	clear(props: readonly Placement[]): number {
+		const taken = props.filter((p) => !this.breaks.isCleared(p));
 		if (!taken.length) return 0;
 		this.breaks.clear(taken);
 		for (const p of taken) {
@@ -485,12 +486,12 @@ export class StreetSim {
 		};
 	}
 
-	/** Cars off the hatch the Destroid comes up through (#1129), once a strike. */
+	/** Everything off the hatch the Destroid comes up through (#1129, #3077), once a strike. */
 	private clearHatch(run: Run): void {
 		const { strike, planted } = run.beacon ?? {};
 		if (!strike?.cut || !planted || planted.clock === this.hatch) return;
 		this.hatch = planted.clock;
-		this.clear(carsOnHatch(this.placements, { at: strike.from, yaw: strike.cut.yaw }));
+		this.clear(propsOnHatch(this.placements, { at: strike.from, yaw: strike.cut.yaw }));
 	}
 
 	/** The cars the player moved (#810) are the run's own records now: off the street, and met where they stand (`standingLeft`). */
@@ -625,16 +626,18 @@ export class StreetSim {
 
 	/**
 	 * `world` as the pilot meets it with the street as it stands (#412, #1044,
-	 * #1210): a post knocked down, a car blown or a crate broken leaves no box,
-	 * and a fallen tree lies where it fell (#485).
+	 * #1210): a post knocked down, a car blown, a crate broken or anything
+	 * taken off the street (#3077) leaves no box, and a fallen tree lies where
+	 * it fell (#485).
 	 */
 	standing(world: FootWorld): FootWorld {
 		return standingPosts(
 			world,
 			this.options.posts ?? new Map(),
 			(p) => {
+				if (this.breaks.goneBy(p)) return true;
 				const kind = breakKindOf(p.item);
-				return kind === 'car' || kind === 'heap' ? !!this.breaks.goneBy(p) : this.isDown(p);
+				return (kind === 'pole' || kind === 'tree') && this.isDown(p);
 			},
 			(x, z, reach) => this.breaks.lyingNear(x, z, reach, this.now)
 		);
@@ -679,7 +682,7 @@ export function cityStreet(
 		...(world.gone ? { gone: world.gone } : {}),
 		drivable,
 		alight: carsOnFire(sim.evacuation),
-		posts: new Map([...postsOf(world), ...carsOf(world), ...heapsOf(world)]),
+		posts: new Map([...postsOf(world), ...carsOf(world), ...furnitureOf(world)]),
 		crush: pickShotCrush(search)
 	});
 }

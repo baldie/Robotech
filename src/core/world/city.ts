@@ -3,7 +3,7 @@ import { CITY, PILASTER, pilasters, WINDOW_DEPTH, type CityLayout } from '../cit
 import { breakKindOf, TRUNK } from '../city/breakables';
 import { parkedCars, standingCars, type Placement } from '../city/dressing';
 import { roofCar } from '../city/roofCar';
-import { brokenOf, itemSize } from '../city/kits';
+import { itemSize } from '../city/kits';
 import { endDoors, endDoorSolids } from '../city/endDoors';
 import { holdDress, holdDressSolids, holdWalls } from '../city/holdDress';
 import { decksOf, type Decks } from '../city/decks';
@@ -258,10 +258,7 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 	// The street dressing the pilot cannot walk through (#1012, core/city/solids): the
 	// layout's planters, and the street furniture among the placements.
 	for (const b of streetPropBoxes(layout.props)) out.push({ box: b, layers: LAYER.DRESSING });
-	// A prop that breaks into a heap (#1210) keeps its own placement, so its box leaves with it (`gone`).
-	for (const p of placements)
-		for (const b of furnitureBoxes([p]))
-			out.push({ box: b, layers: LAYER.DRESSING, ...(brokenOf(p.item) ? { placement: p } : {}) });
+	out.push(...furnitureEntries(placements));
 	for (const s of stores)
 		for (const b of storeBoxes(s))
 			out.push({ box: b, layers: LAYER.DRESSING, placement: s.placement });
@@ -309,6 +306,17 @@ function mastEntries(layout: CityLayout): WorldBox[] {
 }
 
 /**
+ * The street furniture's boxes among `placements`, each with its own prop, so
+ * its box leaves with it (`gone`): a crate broken into a heap (#1210), or
+ * anything the Destroid's hatch opens under (#3077).
+ */
+function furnitureEntries(placements: readonly Placement[]): WorldBox[] {
+	return placements.flatMap((p) =>
+		furnitureBoxes([p]).map((b): WorldBox => ({ box: b, layers: LAYER.DRESSING, placement: p }))
+	);
+}
+
+/**
  * The world with more street furniture in it (#1211: the evacuation
  * checkpoints, placed round what the world already holds): each piece's boxes
  * on LAYER.DRESSING, after the street's own dressing and before the raised
@@ -316,7 +324,7 @@ function mastEntries(layout: CityLayout): WorldBox[] {
  * and take no box here.
  */
 export function withFurniture(world: CityWorld, placements: readonly Placement[]): CityWorld {
-	const add = furnitureBoxes(placements).map((b): WorldBox => ({ box: b, layers: LAYER.DRESSING }));
+	const add = furnitureEntries(placements);
 	if (!add.length) return world;
 	const at = world.boxes.findIndex((e) => e.layers === LAYER.GROUND);
 	const i = at < 0 ? world.boxes.length : at;
@@ -399,6 +407,18 @@ export function heapsOf(world: CityWorld): Map<Box, Placement> {
 	for (const e of world.boxes)
 		if (e.layers & LAYER.DRESSING && e.placement && breakKindOf(e.placement.item) === 'heap')
 			out.set(e.box, e.placement);
+	return out;
+}
+
+/**
+ * Each piece of street furniture's box to its prop (#3077), so the foot world
+ * drops one taken off the street (`World.gone`) as it drops a car: the
+ * breaking props' (`heapsOf`) and all the rest.
+ */
+export function furnitureOf(world: CityWorld): Map<Box, Placement> {
+	const out = new Map<Box, Placement>();
+	for (const e of world.boxes)
+		if (e.layers & LAYER.DRESSING && e.placement) out.set(e.box, e.placement);
 	return out;
 }
 

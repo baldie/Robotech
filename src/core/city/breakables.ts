@@ -346,8 +346,8 @@ export type ByProp<T> = Readonly<Record<number, T>>;
 
 /**
  * Why a prop has left the street (#2425), its box with it: a car blown to
- * rubble (#1044), a heap broken (#1210), a car taken away whole and silent
- * (#1129: the Destroid's hatch; #810: one the player moved).
+ * rubble (#1044), a heap broken (#1210), a prop taken away whole and silent
+ * (#1129, #3077: the Destroid's hatch; #810: a car the player moved).
  */
 export type GoneWhy = 'blown' | 'heap' | 'cleared';
 
@@ -828,7 +828,7 @@ export class Breakables {
 		let best: { placement: Placement; t: number } | null = null;
 		for (const key of cells)
 			for (const p of this.grid.get(key) ?? []) {
-				if (this.isBroken(p) || breakKindOf(p.item) !== 'tree') continue;
+				if (this.isBroken(p) || this.goneBy(p) || breakKindOf(p.item) !== 'tree') continue;
 				const [w, h, d] = itemSize(p.item);
 				const r = Math.max(TRUNK, Math.min(w, d) * 0.5 * TREE_HEALTH.girth) * p.scale;
 				// Where the line (in plan) first comes within r of the trunk's line.
@@ -1021,7 +1021,7 @@ export class Breakables {
 	}
 
 	/**
-	 * Takes cars off the street whole (#1129): nothing hits, runs into or
+	 * Takes props off the street whole (#1129, #3077): nothing hits, runs into or
 	 * finishes them off from now on, and whatever each was doing stops where it
 	 * is. Not a break: nothing is heard or counted.
 	 */
@@ -1032,11 +1032,13 @@ export class Breakables {
 			...s,
 			gone: this.withGone(ids, 'cleared'),
 			down: without(s.down, ids),
-			due: s.due.filter((id) => !ids.includes(id))
+			wounds: without(s.wounds, ids),
+			due: s.due.filter((id) => !ids.includes(id)),
+			heaps: s.heaps.filter((id) => !ids.includes(id))
 		};
 	}
 
-	/** Whether car `p` was taken off the street (`clear`) this run. */
+	/** Whether `p` was taken off the street (`clear`) this run. */
 	isCleared(p: Placement): boolean {
 		return this.goneBy(p) === 'cleared';
 	}
