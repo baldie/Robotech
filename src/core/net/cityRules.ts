@@ -31,6 +31,8 @@ import * as driveCode from '../drive';
 import type { ParkedCar } from '../drive';
 import { pickStorm, STORM_CODE } from '../earth/storm';
 import { CELLS, cellSpots } from '../earth/cells';
+import { atGarage, GARAGE, garageDoors } from '../earth/garage';
+import { GARAGE_CODE, type GarageRules } from '../earth/garageStep';
 import { cycloneSpot } from '../earth/town';
 import { heapsOf, postsOf, standBoxes } from '../world/city';
 import { simFootWorld, simHatches, simHoldSpots, simProtoculture, simTops } from '../city/simFoot';
@@ -67,10 +69,10 @@ import {
 	wantsSong
 } from '../city/pick';
 import { citySim, type CitySim } from '../city/simCity';
+import { fallenBox } from '../worldStep';
 import { cityStreet, type StreetSim } from '../city/street';
 import { cityRuins, type RuinSim } from '../city/ruinSim';
 import { Panes } from '../city/glass';
-import { fallenBox } from '../worldStep';
 import { cityGlass, type GlassSim } from '../city/glassSim';
 import { pickFoeShields } from '../combat/foeShield';
 import { pickDeath } from '../death/death';
@@ -323,10 +325,13 @@ export function buildCityRules(
 				windows: housePanes(sim),
 				scouts: scoutRules(sim, search),
 				storm: pickStorm(search) ? STORM_CODE : null,
+				garages: garageRules(sim, search),
 				// What the Cyclone runs on (#2897), found on foot.
 				cells: {
 					tuning: CELLS,
-					spots: cellSpots(sim.layout, standBoxes(sim.world)),
+					spots: cellSpots(sim.layout, standBoxes(sim.world), (x, z) =>
+						atGarage(sim.layout.garages, x, z)
+					),
 					seed: draw
 				},
 				mines: {
@@ -388,6 +393,21 @@ function scoutRules(sim: CitySim, search: string): NonNullable<RunRules['scouts'
 	if (!pickScout(search)) return null;
 	const world = scoutWorld(sim.layout, sim.world, sim.roam);
 	return { world, start: startScouts(world, sim.spawn.position) };
+}
+
+/** The town's garages (#2902), the spares the drive's rules count among their cars; null with no Cyclone to lose. */
+function garageRules(sim: CitySim, search: string): GarageRules | null {
+	const { layout, world } = sim;
+	const spares = pickDrive(search) ? cyclonesOf(sim, search).slice(1) : [];
+	if (!spares.length) return null;
+	return {
+		tuning: GARAGE,
+		code: GARAGE_CODE,
+		at: layout.garages ?? [],
+		spares,
+		house: (id) => fallenBox(layout, id),
+		stand: garageDoors(world.boxes)
+	};
 }
 
 type CityReach = NonNullable<RunRules['reach']> | null;
@@ -473,7 +493,9 @@ function footRules(
 	const tops = simTops(sim);
 	const racks = depotsOf(sim.layout);
 	const cars = driveCode.drivableCars(drivingStock(sim));
-	const bike = cycloneOf(sim, search);
+	const bikes = cyclonesOf(sim, search);
+	const [bike] = bikes;
+	const parkedCars = street?.condition ?? (() => 'gone' as const);
 	return {
 		foot: {
 			// The feel (#1008, standard since #1082): Quake III's.
@@ -514,10 +536,11 @@ function footRules(
 		// Drivable cars (#810, standard since #1385, `?drive=off`): the street's cars and the jams', by id.
 		drive: pickDrive(search)
 			? {
-					cars: bike ? [...cars, bike] : cars,
+					cars: bike ? [...cars, ...bikes] : cars,
 					...(bike ? { standing: [driveCode.standing(bike)] } : {}),
 					// With `?breakables=off` a parked car is a box nothing takes off the street.
-					condition: street?.condition ?? (() => 'gone'),
+					// A spare Cyclone (#2902) is nowhere until it is called up.
+					condition: (id) => (id > cars.length ? 'gone' : parkedCars(id)),
 					...(street ? { fuse: street.fuse } : {}),
 					// Streets and sidewalks only: off the lawns, the stairs and the buildings. The
 					// Cyclone goes anywhere outdoors (#2894), and over what is left of a fallen house.
@@ -538,11 +561,18 @@ export function drivingStock(sim: CitySim) {
 	return [...sim.dressing, ...sim.evacuation.cars];
 }
 
-/** The Earth town's Cyclone (#2894), where it stands as a run starts, its id after every street car's. Null elsewhere. */
-export function cycloneOf(sim: CitySim, search: string): ParkedCar | null {
-	if (pickBiome(search) !== 'earth') return null;
+/**
+ * The Earth town's Cyclones, their ids after every street car's: the one that
+ * stands where a run starts (#2894), then its spares (#2902), which are nowhere
+ * until a garage opens on them. None elsewhere.
+ */
+export function cyclonesOf(sim: CitySim, search: string): ParkedCar[] {
+	if (pickBiome(search) !== 'earth') return [];
 	const { heading, ...at } = cycloneSpot(sim.spawn);
-	return driveCode.cycloneAt(driveCode.drivableCars(drivingStock(sim)).length, at, heading);
+	const first = driveCode.drivableCars(drivingStock(sim)).length;
+	return Array.from({ length: 1 + GARAGE.spares }, (_, k) =>
+		driveCode.cycloneAt(first + k, at, heading)
+	);
 }
 
 const streets = new WeakMap<CitySim, Map<string, StreetSim | null>>();

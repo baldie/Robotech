@@ -451,7 +451,11 @@ export interface Drive extends MovedCar {
 /** The share of its steering a car loses at its top speed (`CarHandling.turnLoss`). */
 export const TURN_LOSS = 0.35;
 
-/** Whether a hit wears a class's health down: the Cyclone's only by a mine (#2901, drive/fire `CarBurst.cyclone`), until #2902 says what else does. */
+/**
+ * Whether driving into things, or fire on its driver, wears a class's health
+ * down: never the Cyclone's, whose rider takes what comes. Left standing it is
+ * another matter (#2902, drive/fire `aimAtCars`).
+ */
 export function takesHarm(cls: CarClass, t: DriveTuning = DRIVE): boolean {
 	return !t.classes[cls].bike;
 }

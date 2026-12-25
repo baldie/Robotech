@@ -46,9 +46,8 @@ export const MINE = {
 	reach: 9,
 	/** It kills a pilot this near it, or nearer, with nothing solid between (m). */
 	pilot: 6,
-	/** A car or the Cyclone left standing is hurt this near (m): the Cyclone by one of its three (drive/cyclone). */
+	/** A car or the Cyclone left standing is hurt this near (m): the Cyclone by one of its three, as by any blast (drive/fire). */
 	vehicle: 5,
-	cyclone: 1,
 	/** A blast this near (m) sets another off, this much later (ms): one, then the next. */
 	chain: 5,
 	chainMs: 150,

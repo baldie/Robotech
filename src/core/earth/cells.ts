@@ -115,7 +115,12 @@ function clearOf(solid: readonly Box[], at: Vec3, r: number): boolean {
  * streets: against the houses' walls, and out in the yards. On a random stream
  * of its own, so nothing else in the town moves.
  */
-export function cellSpots(layout: CityLayout, solid: readonly Box[]): CellSpot[] {
+export function cellSpots(
+	layout: CityLayout,
+	solid: readonly Box[],
+	/** Where none may lie though nothing solid stands there: in a garage or before its door (#2902). */
+	taken: (x: number, z: number) => boolean = () => false
+): CellSpot[] {
 	const rnd = seeded((layout.seed ^ 0x2897_ce) >>> 0);
 	const lots = layout.buildings.map((b) => b.lot);
 	const out: CellSpot[] = [];
@@ -128,7 +133,7 @@ export function cellSpots(layout: CityLayout, solid: readonly Box[]): CellSpot[]
 		});
 	const lay = (x: number, z: number, building: number | null): boolean => {
 		const at = { x, y: groundTop(layout, x, z), z };
-		if (!offRoad(x, z) || !clearOf(solid, at, SPOTS.clear)) return false;
+		if (!offRoad(x, z) || !clearOf(solid, at, SPOTS.clear) || taken(x, z)) return false;
 		out.push({ ...at, building });
 		return true;
 	};

@@ -72,8 +72,10 @@ describe('the Cyclone (#2894)', () => {
 			const run = begin(r);
 			const bike = bikeOf(r);
 			expect(bike, `seed ${seed}`).toMatchObject({ hw: 0.25, hd: 1.2, h: 1.2 });
-			// The one vehicle that runs: every car the town has is dead (#2893).
-			expect(r.drive!.cars.filter((c) => !c.seized)).toEqual([bike]);
+			// The one vehicle that runs: every car the town has is dead (#2893), and its spare is shut away (#2902).
+			const found = r.drive!.cars.filter((c) => !c.seized && r.drive!.condition(c.id) !== 'gone');
+			expect(found.filter((c) => c.id !== bike!.id)).toEqual([]);
+			expect(run.cars!.map((c) => c.id)).toEqual([bike!.id]);
 			const { x, y, z } = bike!;
 			const { position } = run.foot!;
 			const away = Math.hypot(x - position.x, z - position.z);

@@ -22,7 +22,10 @@ export const STAND_IN = {
 	wheel: 0.33,
 	axle: 0.87,
 	/** Standing with nobody on it, it leans this far onto its stand, to its left (radians). */
-	stand: 0.14
+	stand: 0.14,
+	/** Blown (#2902): burnt this colour, and over on its side. */
+	burnt: rgb('#2b2927'),
+	fallen: { roll: 1.36, lift: 0.14 }
 } as const;
 
 /** Its body: a frame, a tail to sit on, a fork, a cowl and the bars. */
@@ -74,6 +77,10 @@ export interface CyclonePose {
 export interface CycloneView {
 	readonly meshes: readonly Mesh[];
 	frame(pose: CyclonePose, eye: Vec3): void;
+	/** Drawn at all: a spare (#2902) is nowhere until it is called up. */
+	show(on: boolean): void;
+	/** Whether it is what is left of one that blew (#2902). */
+	wreck(burnt: boolean): void;
 	dispose(): void;
 }
 
@@ -109,8 +116,21 @@ export function createCycloneView(scene: Scene, look: CityLook): CycloneView {
 	castShadow(scene, meshes);
 	const eyeAt = new Vector3();
 	let last: Vec3 | null = null;
+	let burnt = false;
 	return {
 		meshes,
+		show(on) {
+			root.setEnabled(on);
+		},
+		wreck(on) {
+			if (on === burnt) return;
+			burnt = on;
+			const [r, g, b] = on ? STAND_IN.burnt : STAND_IN.color;
+			for (const m of meshes) {
+				const n = m.getTotalVertices();
+				m.setVerticesData('color', Array.from({ length: n }, () => [r, g, b, 1]).flat());
+			}
+		},
 		frame({ at, heading, steer, stance }, eye) {
 			const { pitch, roll, lift } = stance;
 			// As kitFrame instanceMatrix turns a car: rolled, then pitched, then to its heading.

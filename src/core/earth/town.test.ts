@@ -25,6 +25,7 @@ import { LAYER } from '../world/layers';
 import { localeOf } from '../world/locale';
 import { view } from '../world/world';
 import { checkTown } from './town.checks';
+import { garagePlan, within } from './garage';
 import { EARTH_TOWN, TOWN, townLayout, townSpawn } from './town';
 
 const SEARCH = '?biome=earth&cityseed=5';
@@ -78,7 +79,12 @@ describe('the Earth town (#2889)', () => {
 			expect(b.depot ?? b.prefab ?? b.whiteDragon, 'depot, pre-built or landmark').toBeUndefined();
 		// No wall, ceiling or dressing of a hold: one floor, and what rises from it (land.test.ts).
 		expect(world.biome).toBe('earth');
-		expect(view(world, LAYER.STRUCTURE | LAYER.HOLD_DRESS | LAYER.DECK)).toEqual([]);
+		expect(view(world, LAYER.HOLD_DRESS | LAYER.DECK)).toEqual([]);
+		// Nor anything built but its garages (#2902): four walls, a roof and a door each, on their own plans.
+		const built = view(world, LAYER.STRUCTURE);
+		expect(built).toHaveLength(6 * layout.garages!.length);
+		for (const { center: c } of built)
+			expect(layout.garages!.some((g) => within(garagePlan(g), c.x, c.z, 0))).toBe(true);
 		expect(view(world, LAYER.HOLD).filter((b) => !b.cuts)).toHaveLength(1);
 		// Nobody fled it, guards it or breaks into it.
 		expect(sim.evacuation).toEqual({ smokes: [], cars: [], things: [], debris: [] });

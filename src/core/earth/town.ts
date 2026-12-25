@@ -27,6 +27,7 @@ import { roofDressing, type RoofMemory } from '../city/roofs';
 import type { SpawnPose } from '../sdf1';
 import type { Locale } from '../world/locale';
 import { COVER, greenAt, RINGS, townLand } from './land';
+import { layGarages } from './garage';
 import { LEFT } from './leftStreets';
 import { STORM } from './storm';
 
@@ -260,19 +261,26 @@ export function townLayout(seed: number): CityLayout {
 		.flatMap((b, i) => roofDressing(seed, i, b, EARTH_TOWN.castTop, memory, PALETTE.length))
 		.filter((p) => ROOF_KINDS.has(p.kind));
 	const left = propsOf(seed, rnd, streets, buildings);
+	const roads = streets.map(roadOf);
+	const houses = buildings.map((b) => b.lot);
+	const land = townLand(seed, EARTH_TOWN.ground, roads, houses, left);
 	return {
 		seed,
 		streets,
 		buildings,
 		open: [],
 		props: [...roofs, ...left],
-		land: townLand(
-			seed,
-			EARTH_TOWN.ground,
-			streets.map(roadOf),
-			buildings.map((b) => b.lot),
-			left
-		),
+		land,
+		// Last, off all of it (#2902).
+		garages: layGarages({
+			streets,
+			roads,
+			houses,
+			props: left,
+			land,
+			pavement: SIDEWALK,
+			start: townSpawn().position
+		}),
 		bridges: [],
 		signs: [],
 		// The type wants one; the locale says there is none, and nothing draws it.
