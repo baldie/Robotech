@@ -17,7 +17,7 @@ import { Constants } from '@babylonjs/core/Engines/constants';
 import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
-import { Color3, Quaternion, Vector3 } from '@babylonjs/core/Maths/math';
+import { Color3, Quaternion, Vector3, Vector4 } from '@babylonjs/core/Maths/math';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
@@ -44,7 +44,9 @@ import { WORLD_GROUP } from '../groups';
 import type { CityLook } from './looks';
 import { pilotParts, toDisplay, type PilotPrimitive, type PilotSlot } from './pilotGeometry';
 import { PROP_BANDS } from './kitView';
-import { propFragment } from './propShader';
+import { lampUniform, PILOT_LAMPS, PILOT_LIGHT_UNIFORMS, pilotFragment } from './pilotLight';
+import { rigOf } from './shadowRig';
+import { SHADOW_SAMPLERS, SHADOW_UNIFORMS } from './shadowShader';
 import { coverMaterial, coverOptions } from './cover';
 import { pilotLivery } from './pilotLivery';
 import type { Livery } from '../../core/livery/livery';
@@ -128,7 +130,7 @@ export interface PilotView {
 }
 
 /** The props' vertex stage (propShader.ts) with the skin: Babylon's bones includes move each corner. */
-const PILOT_VERTEX = /* glsl */ `
+const pilotVertex = (full: boolean) => /* glsl */ `
 precision highp float;
 attribute vec3 position;
 attribute vec3 normal;
@@ -145,7 +147,7 @@ varying vec3 vNormal;
 varying vec2 vUV;
 varying vec4 vColor;
 varying vec3 vBary;
-varying vec2 vFade;
+varying vec2 vFade;${full ? '\nvarying float vBase;' : ''}
 void main() {
 	mat4 finalWorld = world;
 #include<bonesVertex>
@@ -156,7 +158,7 @@ void main() {
 	vColor = vec4(color.rgb * tint, color.a);
 	vBary = bary;
 	// The camera close in (#1090): the screen door dissolves the pilot, 1 whole .. 0 gone.
-	vFade = vec2(fade, 1.0);
+	vFade = vec2(fade, 1.0);${full ? '\n\t// No contact band at the feet: they have a shadow on the ground (#935).\n\tvBase = 1.0;' : ''}
 	gl_Position = viewProjection * p;
 }`;
 
@@ -229,10 +231,14 @@ function pilotMaterial(
 	const cover = coverOptions(scene);
 	// The helmet stripe in the player's colour (#1578): nothing added for red.
 	const paint = pilotLivery(livery);
+	// The city's shadows, as the props take them (#3016), and the street lamps' light.
+	const rig = rigOf(scene);
+	const mode = rig?.mode ?? 'off';
+	const full = mode === 'full';
 	const m = new ShaderMaterial(
 		name,
 		scene,
-		{ vertexSource: PILOT_VERTEX, fragmentSource: propFragment('off') },
+		{ vertexSource: pilotVertex(full), fragmentSource: pilotFragment(mode) },
 		{
 			attributes: ['position', 'normal', 'color', 'uv', 'bary'],
 			uniforms: [
@@ -246,13 +252,22 @@ function pilotMaterial(
 				'hazeRange',
 				'ink',
 				'bands',
+				...PILOT_LIGHT_UNIFORMS,
+				...(full ? SHADOW_UNIFORMS : []),
 				...cover.uniforms,
 				...paint.uniforms
 			],
-			samplers: ['map'],
+			samplers: full ? ['map', ...SHADOW_SAMPLERS] : ['map'],
 			defines: [...cover.defines, ...paint.defines]
 		}
 	);
+	if (rig && full) {
+		rig.receive(m, 'prop');
+		// Not the pilots' own fine map: the body in it is this one.
+		m.setVector4('shadowInfo2', new Vector4(1, 1, 0, 0));
+	}
+	m.setFloat('openAir', 1);
+	m.setArray4('lampAt', new Array<number>(PILOT_LAMPS * 4).fill(0));
 	if (paint.uniforms.length) m.setFloat('liveryShift', paint.shift);
 	coverMaterial(scene, m, PROP_BANDS[1] / look.bands[2]);
 	m.setTexture('map', map);
@@ -495,11 +510,23 @@ export function createPilotView(
 		setPilotCaster(scene, owned);
 	}
 
+	/** The light where the pilot stands (#3016): the sun's shadows in the open, and the lamps over them. */
+	function lightAt(pose: PilotPose) {
+		const open = rigOf(scene)?.openAir(pose.x, pose.y, pose.z) ?? 1;
+		// Sat in a car, its roof is between them and the lamp.
+		const over = lampUniform(scene, pose.seat ? null : pose);
+		for (const m of materials.values()) {
+			m.setFloat('openAir', open);
+			m.setArray4('lampAt', over);
+		}
+	}
+
 	function apply(pose: PilotPose | null) {
 		root.setEnabled(!!pose && meshes.length > 0);
 		fist = null;
 		shade(pose);
 		if (!pose || !meshes.length) return;
+		lightAt(pose);
 		root.position.set(pose.x, pose.y, pose.z);
 		const q = pose.turn;
 		if (q) root.rotationQuaternion!.set(q.x, q.y, q.z, q.w);
