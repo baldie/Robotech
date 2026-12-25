@@ -305,7 +305,9 @@ export function buildCityRules(
 				}
 			: null
 	};
-	return pickBiome(search) === 'earth' ? { ...rules, ...ON_EARTH } : rules;
+	return pickBiome(search) === 'earth'
+		? { ...rules, ...ON_EARTH, brokenPanes: sim.brokenPanes.map((p) => p.id) }
+		: rules;
 }
 
 /**

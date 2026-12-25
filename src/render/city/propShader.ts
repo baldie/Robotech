@@ -27,6 +27,7 @@
 // every pixel through the band (#353). Shrinking looked like props breathing.
 
 import { shade, SHADOW_DECL, type ShadeMode } from './shadowShader';
+import { DAYLIGHT_APPLY, DAYLIGHT_DECL } from './daylightView';
 import { COVER_AT, COVER_DECL, COVER_HAZE } from './cover';
 import { HAZARDS } from '../../core/city/hazards';
 import { CAR_WRECK } from '../../core/city/breakables';
@@ -172,7 +173,7 @@ uniform vec3 key;
 uniform vec3 haze;
 uniform vec3 hazeRange;
 uniform vec3 ink;
-uniform vec3 bands;${mode === 'full' ? SHADOW_DECL : ''}${COVER_DECL}${LIVERY_GLSL}
+uniform vec3 bands;${mode === 'full' ? SHADOW_DECL : ''}${COVER_DECL}${LIVERY_GLSL}${DAYLIGHT_DECL}
 ${INK_GLSL}
 ${GLINT_GLSL}
 // 4x4 Bayer index 0-15, without array indexing (GLSL ES 1.00).
@@ -309,7 +310,7 @@ ${COVER_AT}
 		color *= 1.0 - 0.32 * (1.0 - smoothstep(0.0, 0.5, vBase));`
 				: ''
 		}
-	}
+	}${DAYLIGHT_APPLY}
 #ifdef GLINTS
 	// Glass, and a car's paint only on the roof above its cabin (#2415, #2478: not the bonnet, boot, door edges or a car's own glass), catch them; a charred or wrecked one never.
 	float shine = 0.0;

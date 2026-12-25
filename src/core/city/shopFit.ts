@@ -42,6 +42,7 @@ import {
 	type Footprint,
 	type Wall
 } from './office';
+import { LOOTED, lootFloor } from './looted';
 import { whiteDragonFit } from './whiteDragon';
 import { inShopUnits, shopUnits, shopZones, type ShopUnit } from './shopUnits';
 
@@ -214,7 +215,7 @@ function planFit(inside: Interior, k: number): Placement[] {
 	if (!units.length) return [];
 	const walled = units.filter((x) => !x.open);
 	const lanes = units.map(laneOf);
-	const site = siteOf(inside, floor);
+	const site = siteOf(inside, floor, inside.abandoned ? LOOTED.streetClear : undefined);
 	const rnd = seeded(shopFitSeed(inside.seed, k));
 	const office = furnishOfficeFloor(inside, k);
 	const area = floorArea(floor.outline);
@@ -303,7 +304,8 @@ function planFit(inside: Interior, k: number): Placement[] {
 			return true;
 		}
 	}
-	return out;
+	// Picked over with the rest of the house (#2892).
+	return inside.abandoned ? lootFloor(inside, k, site, out, [], new Map(), office) : out;
 }
 
 /** An item's footprint at (x, z), turned `yaw` (kitView: its local x is (cos, -sin), its front (sin, cos)). */

@@ -26,6 +26,7 @@ import type { SpawnPose } from '../sdf1';
 import type { RaidHall } from '../waves/raid';
 import { pickOcclusion } from '../world/occlusion';
 import { localeOf } from '../world/locale';
+import { brokenPanes } from '../earth/brokenPanes';
 import { townLayout, townSpawn } from '../earth/town';
 import { cityWorld, solidBoxes, withFurniture, type CityWorld } from '../world/city';
 import { citySpawn, colliderOver, type CityCollider } from './biome';
@@ -50,7 +51,7 @@ import {
 	withWhiteDragonRoom,
 	type CityLayout
 } from './layout';
-import type { Pane } from './glass';
+import { Panes, type Pane } from './glass';
 import { macrossCity } from './levels';
 import type { Placement } from './dressing';
 import {
@@ -187,7 +188,7 @@ export interface CitySim {
 	readonly collider: CityCollider;
 	/** The floor a standing machine is kept on (#902), the tunnel's road and ramps with it (#671). */
 	readonly floor: Floor;
-	/** The panes already broken when a run starts (#2892): the Earth town's. Stub. */
+	/** The panes already broken when a run starts (#2892, core/earth/brokenPanes): the Earth town's. */
 	readonly brokenPanes: readonly Pane[];
 	/** `world` as the roam brain reads it (#411): streets, buildings, and every ray's occluders (#971 S2). */
 	readonly roam: RoamWorld;
@@ -247,6 +248,10 @@ export function citySim(
 	const proxies = solidBoxes(world);
 	// City breakables (#413): a car breaks and slows the craft, so it is no wall to it.
 	const solid = pickBreakables(search) ? solidBoxes(world, { cars: false }) : proxies;
+	// Enemy sight through windows (#731, `?windowsight=off`); one ray, one hit (#971 S2, `?occlusion=off`).
+	const roam = roamWorld(layout, world, windowSightEnabled(search), {
+		legacy: !pickOcclusion(search)
+	});
 	const breach = shell ? cityEntry(layout, pickEntry(search)) : null;
 	return {
 		seed,
@@ -261,10 +266,9 @@ export function citySim(
 		solid,
 		collider: colliderOver(solid, graze, world),
 		floor: cityFloor(layout),
-		// Enemy sight through windows (#731, `?windowsight=off`); one ray, one hit (#971 S2, `?occlusion=off`).
-		roam: roamWorld(layout, world, windowSightEnabled(search), { legacy: !pickOcclusion(search) }),
+		roam,
+		brokenPanes: brokenPanes(layout, roam.panes ?? new Panes(layout)),
 		spawn: shell ? citySpawn(layout, search) : townSpawn(search),
-		brokenPanes: [{ id: 'stub' } as Pane],
 		breach,
 		route: breach && leadRoute(breach, boulevardZ(layout, breach)),
 		hall: shell ? raidHall(layout) : null

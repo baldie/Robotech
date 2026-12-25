@@ -82,7 +82,10 @@ export const P = {
 	/** A shopping street's paving (#1046): small square pavers, world metres, no texture. */
 	pavers: 29,
 	/** The painted stop word, 止まれ (#1046, stopWord.ts): u metres to the reader's right, v metres toward the stop line. */
-	word: 30
+	word: 30,
+	/** A house's windows (#2892, core/city/facade): on every storey, the street's too. */
+	house: 31,
+	housewide: 32
 } as const;
 
 /** The road's grey (build.ts C.road): the zebra's gaps (P.zebra) are asphalt of this colour. */

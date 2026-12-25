@@ -12,6 +12,7 @@
 import type { Scene } from '@babylonjs/core/scene';
 import { hasFloors, type Interior } from '../../core/city/interior';
 import { fitLobbies } from '../../core/city/stream';
+import { localeOf } from '../../core/world/locale';
 import type { FootWorld } from '../../core/onfoot/world';
 import { buildInteriorSteps } from './interior';
 import { createInteriorSteps, warmInteriorShaders, type InteriorMeshes } from './interiorView';
@@ -97,7 +98,10 @@ export function createInsideViews(
 	} = {}
 ): InsideViews {
 	// Their shaders compiled with the city, behind the biome card, not on the first building flown near (#2955).
-	const warm = warmInteriorShaders(scene, look, { street });
+	const warm = warmInteriorShaders(scene, look, {
+		street,
+		abandoned: !!localeOf(world.layout).abandoned
+	});
 	const slots = new Map<number, { full?: Slot; lobby?: Slot; room?: Slot }>();
 	const whole = new Set<number>();
 	let version = 0;

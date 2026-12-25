@@ -16,6 +16,7 @@ import type { CityLook } from './looks';
 import { SHOP_GLASS } from './shader';
 import { WARM_DEFINE, WARM_THROUGH, WARM_TONE_GLSL } from './cityLights';
 import { furnishInteriorSteps } from '../../core/city/furnish';
+import { dayMapSteps, unlitDay } from './daylightView';
 import { furnishView } from './furnishView';
 import { officeView } from './officeView';
 import { guardFrame } from '../frameGuard';
@@ -225,7 +226,7 @@ function paneMaterial(scene: Scene, name: string, look: CityLook, street: boolea
 export function warmInteriorShaders(
 	scene: Scene,
 	look: CityLook,
-	{ street = false }: { street?: boolean } = {}
+	{ street = false, abandoned = false }: { street?: boolean; abandoned?: boolean } = {}
 ): { dispose(): void } {
 	const quad = () => {
 		const g = new Geo();
@@ -233,7 +234,9 @@ export function warmInteriorShaders(
 		return g;
 	};
 	const room = toMesh(quad(), 'Inside shaders, warm: room', scene);
-	room.material = cityMaterial(scene, 'Inside shaders, warm: room', look);
+	// A house with no power (#2892) draws with the daylight variant alone.
+	const day = abandoned ? unlitDay(scene) : null;
+	room.material = cityMaterial(scene, 'Inside shaders, warm: room', look, { day });
 	const glass = toMesh(quad(), 'Inside shaders, warm: pane', scene);
 	glass.material = paneMaterial(scene, 'Inside shaders, warm: pane', look, street);
 	const meshes = [room, glass];
@@ -246,6 +249,7 @@ export function warmInteriorShaders(
 				m.material?.dispose();
 				m.dispose();
 			}
+			day?.dispose();
 		}
 	};
 }
@@ -304,7 +308,10 @@ function* interiorSteps(
 			lights: look.lights,
 			leaves: options.leaves ?? true
 		});
-	const material = cityMaterial(scene, `Interior ${inside.id}`, look);
+	// An abandoned house (#2892) is seen by its daylight alone.
+	const day = yield* dayMapSteps(scene, inside);
+	if (day) made.push(day);
+	const material = cityMaterial(scene, `Interior ${inside.id}`, look, { day });
 	made.push(material);
 	yield;
 	// An inside with nothing laid out (#1384) makes no mesh: never one from empty data.
@@ -400,10 +407,10 @@ function* interiorSteps(
 		)
 	);
 	const office = offices
-		? officeView(scene, inside, look, options.wrecked, options.standing)
+		? officeView(scene, inside, look, options.wrecked, options.standing, day)
 		: null;
 	const furniture = furnish
-		? (office ?? furnishView(scene, pieces, look))
+		? (office ?? furnishView(scene, pieces, look, day))
 		: { ready: Promise.resolve(), dispose() {} };
 	for (const m of meshes) m.setEnabled(true);
 	const triangles = meshes.reduce((n, m) => n + m.getTotalIndices() / 3, 0);
@@ -420,6 +427,7 @@ function* interiorSteps(
 				m.dispose();
 			}
 			if (!solid) material.dispose();
+			day?.dispose();
 		}
 	};
 }

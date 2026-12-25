@@ -50,6 +50,7 @@ import {
 } from './shader';
 import { rigOf } from './shadowRig';
 import { coverMaterial, coverOptions } from './cover';
+import { DAYLIGHT_DEFINE, DAYLIGHT_SAMPLERS, DAYLIGHT_UNIFORMS, type DayMap } from './daylightView';
 import { SHADOW_SAMPLERS, SHADOW_UNIFORMS } from './shadowShader';
 import type { CityLook } from './looks';
 import { coplanar } from '../coplanar';
@@ -236,8 +237,16 @@ export function cityMaterial(
 		hole = false,
 		cuts = DOOR_CUTS,
 		shaded = false,
-		see = null
-	}: { hole?: boolean; cuts?: number; shaded?: boolean; see?: SeePlan | null } = {}
+		see = null,
+		day = null
+	}: {
+		hole?: boolean;
+		cuts?: number;
+		shaded?: boolean;
+		see?: SeePlan | null;
+		/** The daylight it is seen by (#2892): an abandoned house's rooms. */
+		day?: DayMap | null;
+	} = {}
 ): ShaderMaterial {
 	const rig = shaded ? rigOf(scene) : null;
 	const mode = rig?.mode ?? 'off';
@@ -257,7 +266,8 @@ export function cityMaterial(
 				...cover.uniforms,
 				...(lowSun ? ['sunTone', 'sunShade'] : []),
 				...(see ? ['seeRect'] : []),
-				...(look.lights ? ['warmth'] : [])
+				...(look.lights ? ['warmth'] : []),
+				...(day ? DAYLIGHT_UNIFORMS : [])
 			],
 			samplers: [
 				...(mode === 'off'
@@ -265,7 +275,8 @@ export function cityMaterial(
 					: mode === 'contact'
 						? ['asphalt', 'contact']
 						: ['asphalt', 'contact', ...SHADOW_SAMPLERS]),
-				...(see ? ['seeMask'] : [])
+				...(see ? ['seeMask'] : []),
+				...(day ? DAYLIGHT_SAMPLERS : [])
 			],
 			defines: [
 				...cover.defines,
@@ -278,7 +289,8 @@ export function cityMaterial(
 				...sheenDefines(look),
 				...(look.lights ? [WARM_DEFINE] : []),
 				// Rough and smooth patches on the street's asphalt and concrete (#2444).
-				...(shaded ? roughDefines(look.rough) : [])
+				...(shaded ? roughDefines(look.rough) : []),
+				...(day ? [DAYLIGHT_DEFINE] : [])
 			]
 		}
 	);
@@ -286,6 +298,7 @@ export function cityMaterial(
 		m.setTexture('seeMask', see.texture);
 		m.setVector4('seeRect', see.rect);
 	}
+	day?.bind(m);
 	rig?.receive(m, 'city');
 	if (shaded) coverMaterial(scene, m);
 	m.setTexture('asphalt', asphaltTexture(scene));

@@ -583,7 +583,9 @@ export function loadCityBiome(
 				// Every building inside (#629): a hole opens onto the rooms drawn behind it (#651).
 				see: shell.seen ?? null,
 				// Its shards land on the real floor under them: steps, ramps, kerbs (#1039).
-				floor: land
+				floor: land,
+				// The windows gone before the run (#2892).
+				gone: sim.brokenPanes
 			})
 		: null;
 	// Cars blow up under fire (#479): standard, `?carblast=off` the kill switch.

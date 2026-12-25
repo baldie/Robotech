@@ -13,6 +13,7 @@
  * yet seen by David (Taste.md).
  */
 import { seeded } from '../breach/random';
+import { localeOf } from '../world/locale';
 import type { CityLayout } from './layout';
 
 export const HOMES = {
@@ -32,6 +33,8 @@ export const homeSeed = (seed: number, id: number): number =>
 export function isHome(layout: CityLayout, id: number): boolean {
 	const b = layout.buildings[id];
 	if (!b || b.depot || b.bunker || !b.parts.length) return false;
+	// Where nobody has lived for years (#2892) every building was somebody's house.
+	if (localeOf(layout).abandoned) return true;
 	const ground = b.parts[0]!.y0;
 	const top = Math.max(...b.parts.map((p) => p.y1)) - ground;
 	if (top > HOMES.tallest) return false;

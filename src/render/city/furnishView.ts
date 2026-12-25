@@ -6,6 +6,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import type { Placement } from '../../core/city/dressing';
 import type { KitId } from '../../core/city/kits';
 import { InstanceSet, loadKit } from './kitView';
+import type { DayMap } from './daylightView';
 import type { CityLook } from './looks';
 
 /** Indoors everything in the building is drawn: it is one building, and walls hide the rest. */
@@ -14,7 +15,8 @@ const INDOOR_REACH = 400;
 export function furnishView(
 	scene: Scene,
 	placements: readonly Placement[],
-	look: CityLook
+	look: CityLook,
+	day: DayMap | null = null
 ): { readonly ready: Promise<void>; dispose(): void } {
 	let set: InstanceSet | null = null;
 	let observer: ReturnType<typeof scene.onBeforeRenderObservable.add> | null = null;
@@ -29,7 +31,8 @@ export function furnishView(
 				shadow: 'interior-only',
 				look,
 				parent: null,
-				reach: () => INDOOR_REACH
+				reach: () => INDOOR_REACH,
+				day
 			});
 			const eye = new Vector3();
 			let gathered = false;

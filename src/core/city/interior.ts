@@ -4,7 +4,7 @@ import { box, type Box } from '../collision/proxy';
 import type { Quat } from '../math';
 import { localeOf } from '../world/locale';
 import { walkSurface, type Flight as StairFlight } from '../world/flight';
-import { SHOP_BAY, windowRects } from './facade';
+import { housePiers, isHouse, SHOP_BAY, windowRects } from './facade';
 import {
 	CITY,
 	SIDEWALK,
@@ -416,6 +416,12 @@ export interface Interior {
 	 * flats, furnished by core/city/rooms. Absent on every other building.
 	 */
 	readonly home?: true;
+	/**
+	 * Left for years (#2892, core/world/locale `abandoned`): every floor laid out
+	 * as a house's rooms, picked over (core/city/looted), its power off, so no
+	 * ceiling light and no TV left on. Absent everywhere else.
+	 */
+	readonly abandoned?: true;
 }
 
 type Rnd = () => number;
@@ -705,6 +711,119 @@ function planHall(ctx: PlanContext) {
 	columnGrid(ctx, 9, (p) => Math.abs(p[0] - at) < 1.2);
 }
 
+/** How a house's rooms are cut (#2892). Pacing guesses, not yet seen by David. */
+const HOUSE = {
+	/** The narrowest room, and the width past which another wall goes in (m). */
+	least: 3.4,
+	most: 7.5,
+	/** The chance a front room stands open to the hall, no wall between. */
+	open: 0.35,
+	/** The chance the two back rooms join through a door of their own, behind the stair. */
+	through: 0.6,
+	/** An inside wall keeps this far off a street door's middle (m), and the hall's walls this far in from one (m). */
+	offDoor: 1.8,
+	entry: 1.6,
+	/** The least a wall cut back for a door keeps (m). */
+	stub: 2.2
+} as const;
+
+/**
+ * A house's floor (#2892): a hall along the stair, rooms off it front and back,
+ * each with a door of its own, and every wall between two rooms meeting the
+ * outside on a pier, never across a window. The front rooms may open onto the
+ * hall; the back is two rooms, meeting behind the stair. The side a shop's
+ * front is on (`shop`) is left whole, the hall with it.
+ */
+function planHouse(
+	ctx: PlanContext,
+	part: Part,
+	facets: readonly Facet[],
+	doors: readonly DoorPlan[],
+	shop: Facet | null
+) {
+	const { frame } = ctx;
+	const { a0, a1, b0, b1 } = bounds(ctx.room);
+	/** The piers of the wall on the `side` of the hall, along it, clear of its doors. */
+	const piers = (side: -1 | 1): number[] =>
+		facets.flatMap((f, i) => {
+			const mid = toLocal(frame, lerp(f.a, f.b, 0.5));
+			if (Math.abs(mid[0]) > 1 || Math.sign(mid[1]) !== side || !isHouse(part.facade)) return [];
+			const taken = doors
+				.filter((d) => d.facet === i)
+				.map((d) => toLocal(frame, along(f, (d.span.u0 + d.span.u1) / 2))[0]);
+			return housePiers(part.facade, len(sub(f.b, f.a)))
+				.map((m) => toLocal(frame, along(f, m))[0])
+				.filter((a) => a > a0 + HOUSE.least && a < a1 - HOUSE.least)
+				.filter((a) => taken.every((t) => Math.abs(a - t) > HOUSE.offDoor));
+		});
+	const at = shop && toLocal(frame, lerp(shop.a, shop.b, 0.5));
+	const selling = (side: -1 | 1) => !!at && (Math.abs(at[0]) > 1 || Math.sign(at[1]) === side);
+	if (!selling(-1)) houseFront(ctx, piers(-1), a0, a1, b0);
+	if (!selling(1)) houseBack(ctx, piers(1), a0, a1, b1);
+	clearWaysIn(ctx, facets, doors);
+}
+
+/** The rooms before the hall. */
+function houseFront(ctx: PlanContext, piers: number[], a0: number, a1: number, b0: number) {
+	const { rnd } = ctx;
+	const front: number[] = [];
+	let last = a0;
+	for (const a of piers.sort((p, q) => p - q)) {
+		if (a - last < HOUSE.least) continue;
+		// The next pier may do as well: some rooms are wide.
+		if (a - last < HOUSE.most / 2 + 1 && rnd() < 0.3) continue;
+		front.push(a);
+		last = a;
+	}
+	const edges = [a0, ...front, a1];
+	const open = rnd() < HOUSE.open ? Math.floor(rnd() * (edges.length - 1)) : -1;
+	for (let i = 0; i + 1 < edges.length; i++) {
+		const l = edges[i]!,
+			r = edges[i + 1]!;
+		if (i !== open) addWall(ctx, 'spine', [l, SPINE.b0], [r, SPINE.b0], [(r - l) / 2]);
+	}
+	for (const c of front) addWall(ctx, 'partition', [c, SPINE.b0], [c, b0 - 1], []);
+}
+
+/** The rooms behind the stair: a door either side of it, and one wall between. */
+function houseBack(ctx: PlanContext, piers: number[], a0: number, a1: number, b1: number) {
+	const { rnd } = ctx;
+	const left = (a0 - CORE.a) / 2,
+		right = (CORE.a + a1) / 2;
+	addWall(ctx, 'spine', [a0, SPINE.b1], [a1, SPINE.b1], [left - a0, right - a0]);
+	const behind = piers.filter((a) => Math.abs(a) < CORE.a - 1);
+	if (behind.length) {
+		const c = pick(rnd, behind);
+		const depth = b1 - CORE.b1;
+		const through = rnd() < HOUSE.through ? [depth / 2] : [];
+		addWall(ctx, 'partition', [c, CORE.b1 + 0.01], [c, b1 + 1], through);
+	}
+}
+
+/** No wall across the way in from a street door. */
+function clearWaysIn(ctx: PlanContext, facets: readonly Facet[], doors: readonly DoorPlan[]) {
+	for (const d of doors) {
+		const f = facets[d.facet]!;
+		const p = along(f, d.span.u0),
+			q = along(f, d.span.u1);
+		const xs = [p[0], q[0], p[0] - f.out[0] * HOUSE.entry, q[0] - f.out[0] * HOUSE.entry];
+		const zs = [p[1], q[1], p[1] - f.out[1] * HOUSE.entry, q[1] - f.out[1] * HOUSE.entry];
+		const way = {
+			x0: Math.min(...xs),
+			x1: Math.max(...xs),
+			z0: Math.min(...zs),
+			z1: Math.max(...zs)
+		};
+		// A stub left by the cut comes down with it: no slab stands alone in a room.
+		const whole = new Set(ctx.walls);
+		const kept = clearOf(ctx.walls, way).filter(
+			(w) => whole.has(w) || w.gaps.length || len(sub(w.b, w.a)) > HOUSE.stub
+		);
+		ctx.walls.length = 0;
+		ctx.walls.push(...kept);
+	}
+}
+
 const UPPER: readonly Plan[] = ['open', 'corridor', 'corridor', 'offices', 'offices', 'hall'];
 
 /** Rooms either side of the spine need this much depth past it. */
@@ -737,6 +856,19 @@ function doorSpanInBay(k: number): Span {
 		y1: GROUND + STREET_DOOR.height
 	};
 }
+
+/** Where a house's street door may stand (#2892): on the piers between its windows, the middle ones first. */
+function houseDoors(facade: 'house' | 'housewide', l: number, back: boolean): Span[] {
+	const half = STREET_DOOR.width / 2;
+	const from = (m: number) => Math.abs(m - l / 2) + (back === m < l / 2 ? 0.01 : 0);
+	return housePiers(facade, l)
+		.filter((m) => m - half >= 1 && m + half <= l - 1)
+		.sort((p, q) => from(p) - from(q))
+		.map((m) => ({ u0: m - half, u1: m + half, y0: GROUND, y1: GROUND + STREET_DOOR.height }));
+}
+
+/** How far in from its door a building keeps clear of the stair (m): a house's (#2892) is small. */
+const approachOf = (p: Part) => (isHouse(p.facade) ? 2.2 : 3);
 
 /** Is the inside of the doorway (3 m deep, or `deep`) clear of the core? */
 function approachClear(frame: Frame, f: Facet, span: Span, deep = 3): boolean {
@@ -823,6 +955,8 @@ function groundFloor(
 				const k = mid + (o % 2 ? -1 : 1) * Math.ceil(o / 2);
 				if (k >= 0 && k < bays) candidates.push(doorSpanInBay(k));
 			}
+		} else if (isHouse(part.facade)) {
+			candidates.push(...houseDoors(part.facade, l, rnd() < 0.5));
 		} else {
 			for (const t of [0.5, 0.3, 0.7, 0.2, 0.8]) {
 				const m = l * t;
@@ -845,7 +979,7 @@ function groundFloor(
 				y1: GROUND + STREET_DOOR.height
 			});
 		}
-		const span = candidates.find((c) => approachClear(frame, f, c));
+		const span = candidates.find((c) => approachClear(frame, f, c, approachOf(part)));
 		if (span) doors.push({ facet: i, span, shop: false });
 	}
 	// Street doors on the diagonals and round walls are left for later: every lot fronts a straight street.
@@ -1095,7 +1229,9 @@ function backDoors(
 			return back(q) - back(p) || q.l - p.l;
 		});
 	const out: DoorPlan[] = [];
-	const ts = rnd() < 0.5 ? [0.5, 0.3, 0.7, 0.2, 0.8] : [0.5, 0.7, 0.3, 0.8, 0.2];
+	const mirrored = rnd() >= 0.5;
+	const ts = mirrored ? [0.5, 0.7, 0.3, 0.8, 0.2] : [0.5, 0.3, 0.7, 0.2, 0.8];
+	const part = layout.buildings[id]!.parts[0]!;
 	for (const { f, i, l } of candidates) {
 		if (out.length >= want) break;
 		// On a shop part every wall's street storey is shopfront: the door in a bay, as the lobby's is.
@@ -1103,15 +1239,18 @@ function backDoors(
 			? Array.from({ length: Math.floor(l / SHOP_BAY) }, (_, k) => doorSpanInBay(k)).sort(
 					(p, q) => Math.abs(p.u0 + p.u1 - l) - Math.abs(q.u0 + q.u1 - l)
 				)
-			: ts.map((t) => ({
-					u0: l * t - STREET_DOOR.width / 2,
-					u1: l * t + STREET_DOOR.width / 2,
-					y0: GROUND,
-					y1: GROUND + STREET_DOOR.height
-				}));
+			: isHouse(part.facade)
+				? houseDoors(part.facade, l, mirrored)
+				: ts.map((t) => ({
+						u0: l * t - STREET_DOOR.width / 2,
+						u1: l * t + STREET_DOOR.width / 2,
+						y0: GROUND,
+						y1: GROUND + STREET_DOOR.height
+					}));
 		for (const span of spans) {
 			if (span.u0 < 1 || span.u1 > l - 1) continue;
-			if (!approachClear(frame, f, span) || !clearOfWalls(walls, f, span)) continue;
+			if (!approachClear(frame, f, span, approachOf(part))) continue;
+			if (!clearOfWalls(walls, f, span)) continue;
 			if (!outsideClear(layout, id, f, span)) continue;
 			out.push({ facet: i, span, shop: false, back: true });
 			break;
@@ -2264,6 +2403,7 @@ function* interiorOf(
 	const seed = interiorSeed(layout.seed, id);
 	const rnd = seeded(seed);
 	const streets = streetTest(layout);
+	const abandoned = !!localeOf(layout).abandoned;
 	const facetsByPart = b.parts.map((p) => facetsOf(p, streets));
 
 	// The frame: the ground part's long side; the core centred on the highest part it fits.
@@ -2381,13 +2521,21 @@ function* interiorOf(
 				const p = along(f, (d.span.u0 + d.span.u1) / 2);
 				keepClear.push({ p: toLocal(frame, p), r: 4 });
 			}
-			if (plan === 'lobby' || plan === 'shops')
+			// A house (#2892): its street storey is rooms as well.
+			if (abandoned && plan === 'lobby') {
+				const part = b.parts[slot.part]!;
+				// A shop's floor (#2892) stays one: rooms behind it only.
+				if (!part.shops) plan = 'corridor';
+				planHouse(ctx, part, facets, doors, part.shops ? facets[doors[0]?.facet ?? 0]! : null);
+			} else if (plan === 'lobby' || plan === 'shops')
 				columnGrid(ctx, plan === 'lobby' ? 8.4 : 9, (p) => walls.some((w) => near(w, frame, p)));
 		} else {
 			if (slot.part !== lastPart || run === null || rnd() < 0.45) run = pick(rnd, UPPER);
-			plan = run;
-			if ((plan === 'corridor' || plan === 'offices') && !fitsBands(room)) plan = 'open';
+			plan = abandoned ? 'corridor' : run;
+			if (!abandoned && (plan === 'corridor' || plan === 'offices') && !fitsBands(room))
+				plan = 'open';
 			if (plan === 'open') planOpen(ctx);
+			else if (abandoned) planHouse(ctx, b.parts[slot.part]!, facets, [], null);
 			else if (plan === 'corridor') planCorridor(ctx);
 			else if (plan === 'offices') planOffices(ctx);
 			else planHall(ctx);
@@ -2432,7 +2580,8 @@ function* interiorOf(
 			perimeter,
 			walls: joinWalls(walls),
 			columns,
-			lights: lightsFor(frame, room, walls, columns)
+			// The power is off for good in a house left for years (#2892): no lit panel.
+			lights: abandoned ? [] : lightsFor(frame, room, walls, columns)
 		});
 		// A slice a floor (#410); after the ground floor, its street doors.
 		if (i === 0) {
@@ -2503,9 +2652,13 @@ function* interiorOf(
 	const roof = exit ? roofExit(frame, exit, b, roofY, lift) : null;
 	// A shop floor's kind; and a lobby's under a shopfront sign (#1487): where no
 	// unit fitted along its front, the sign still names what stands behind it.
-	const fronts =
-		floors[0]?.plan === 'shops' || floors[0]?.plan === 'lobby' ? shopFronts(layout, id) : [];
-	const shop = floors[0]?.plan === 'shops' || fronts.length ? shopLabel(layout, id) : null;
+	const fronts = abandoned
+		? oldFront(b, doors, facetsByPart[0]!)
+		: floors[0]?.plan === 'shops' || floors[0]?.plan === 'lobby'
+			? shopFronts(layout, id)
+			: [];
+	const sells = floors[0]?.plan === 'shops' || fronts.length;
+	const shop = !sells ? null : abandoned ? oldShop(seed) : shopLabel(layout, id);
 	return {
 		id,
 		seed,
@@ -2517,7 +2670,8 @@ function* interiorOf(
 		...(shop !== null ? { shop } : {}),
 		...(shop !== null && fronts.length ? { fronts } : {}),
 		...(shop === WHITE_DRAGON && layout.whiteDragonRoom ? { dragon: true as const } : {}),
-		...(isHome(layout, id) ? { home: true as const } : {})
+		...(isHome(layout, id) ? { home: true as const } : {}),
+		...(abandoned ? { abandoned: true as const, tvs: false as const } : {})
 	};
 }
 
@@ -2546,6 +2700,15 @@ function shopLabel(layout: CityLayout, id: number): string {
 	const signs = layout.signs.filter((s) => !s.roof && s.building === id);
 	return (signs.find((s) => OWN_DRESSING.has(s.label)) ?? signs[0])?.label ?? '';
 }
+/** A shop in a house (#2892) with no sign over it: the floor behind its front door's wall. */
+function oldFront(b: Building, doors: readonly DoorPlan[], facets: readonly Facet[]): ShopFront[] {
+	const f = b.parts[0]!.shops && doors[0] ? facets[doors[0].facet] : undefined;
+	return f ? [{ at: lerp(f.a, f.b, 0.5), out: f.out, width: len(sub(f.b, f.a)) }] : [];
+}
+
+/** What a shop nobody has run for years sold (#2892): no sign says, its fittings do. */
+const oldShop = (seed: number): string =>
+	pick(seeded((seed ^ 0x2892) >>> 0), ['MARKET', 'PHARMACY', 'DINER', 'BOOKS', 'BAKERY']);
 /** The record store and the radio shop (#655): their desk and its tape or stereo, nothing else. */
 const OWN_DRESSING: ReadonlySet<string> = new Set(['RECORDS', 'RADIO']);
 

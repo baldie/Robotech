@@ -11,6 +11,7 @@
 // day (David, 2026-12-07) from the ceiling, one fixed key, and the bands are
 // the look, not a light rig.
 
+import { DAYLIGHT_APPLY, DAYLIGHT_DECL } from './daylightView';
 import {
 	frameExpression,
 	GLASS_END_GLSL,
@@ -242,7 +243,7 @@ const FRAME_INK = 0.12;
 const framed = (pattern: number, facade: Parameters<typeof frameExpression>[0], by: number) =>
 	`pattern > ${pattern - 0.5} && pattern < ${pattern + 0.5} ? ${frameExpression(facade, by)} : `;
 const frameOf = (by: number) =>
-	`(${framed(1, 'ribbon', by)}${framed(2, 'grid', by)}${framed(3, 'fins', by)}${framed(5, 'panel', by)}${framed(6, 'banded', by)}0.0)`;
+	`(${framed(1, 'ribbon', by)}${framed(2, 'grid', by)}${framed(3, 'fins', by)}${framed(5, 'panel', by)}${framed(6, 'banded', by)}${framed(31, 'house', by)}${framed(32, 'housewide', by)}0.0)`;
 
 /**
  * The #419 facades, after the reference stills: every pane in a thick surround a
@@ -507,7 +508,7 @@ ${SHIP_DIP}
 ${INK_GLSL}
 ${GLINT_GLSL}
 ${WARM_GLSL}
-${ROUGH_DECL}
+${ROUGH_DECL}${DAYLIGHT_DECL}
 
 void main() {
 #ifdef HOLE
@@ -565,7 +566,7 @@ ${ROUGH_READ}
 	bool lobbyGlass = wall && tallLobby && !shops && ${lobbyGate()};
 	if (lobbyGlass) {
 		${LOBBY_GLASS}
-	} else if (wall && pattern >= 1.0 && pattern <= 6.0) {
+	} else if (wall && ((pattern >= 1.0 && pattern <= 6.0) || pattern > 30.5)) {
 		if (pattern < 1.5) {
 			// Ribbon windows: a dark band along every storey.
 			glass = ${glassExpression('ribbon')};
@@ -588,6 +589,14 @@ ${ROUGH_READ}
 			albedo *= 1.0 - 0.22 * seams;
 			glass = ${glassExpression('panel')};
 			${paneBands('panel')}
+		} else if (pattern > 31.5) {
+			// A house's windows (#2892), one wide one to a room.
+			glass = ${glassExpression('housewide')};
+			${paneBands('housewide')}
+		} else if (pattern > 30.5) {
+			// A house's windows (#2892).
+			glass = ${glassExpression('house')};
+			${paneBands('house')}
 		} else {
 			// Ribbon windows over a coloured band: the stills' striped blocks.
 			glass = ${glassExpression('banded')};
@@ -722,7 +731,7 @@ ${
 		color *= lit;`
 }${mode === 'full' ? '' : LOW_SUN}
 	}
-${ROUGH_SHADE}
+${ROUGH_SHADE}${DAYLIGHT_APPLY}
 #ifdef GLINTS
 	// Glass catches the ceiling's lights in hard steps (#2249), after the bands so a lit step stays lit.
 	color = mix(color, ${GLINT_RGB}, glass * glint);

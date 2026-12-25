@@ -949,6 +949,7 @@ export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
 	'city/whiteDragon.ts#whiteDragonFit': 'city/whiteDragon.test.ts',
 	// The homes' flats (#1290): every piece in its room, snug to a wall or in its group, clear of the doors, every door reaching the stair.
 	'city/rooms.ts#planHomeFloor': 'city/rooms.test.ts',
+	'city/looted.ts#lootFloor': 'earth/houses.test.ts',
 	// The flats' finish (#1313): panels on the partitions clear of every doorway, floor tiles off
 	// the core and the wells, sills under panes (rooms.checks checkShell). Drawn only: nothing solid.
 	'city/roomShell.ts#homeShell': 'city/rooms.test.ts',

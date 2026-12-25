@@ -147,7 +147,17 @@ export interface Square {
 	readonly radius: number;
 }
 
-export type Facade = 'plain' | 'ribbon' | 'grid' | 'fins' | 'curtain' | 'panel' | 'banded';
+export type Facade =
+	| 'plain'
+	| 'ribbon'
+	| 'grid'
+	| 'fins'
+	| 'curtain'
+	| 'panel'
+	| 'banded'
+	/** A house's (#2892, the Earth town): windows on the street storey too, a pier between wide enough for a door. */
+	| 'house'
+	| 'housewide';
 /** `chamfer`: a box with its four upright corners cut off, by `chamfer` metres. */
 export type Shape = 'box' | 'cylinder' | 'wedge' | 'chamfer';
 

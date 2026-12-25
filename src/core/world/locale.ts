@@ -36,6 +36,12 @@ export interface Locale {
 	 * never a downtown or a shopping street (core/city/streets, core/city/roadMarks). Absent: no.
 	 */
 	readonly smallTown?: true;
+	/**
+	 * Nobody has lived here for years (#2892): every building a home, laid out as
+	 * a house (core/city/interior), picked over (core/city/looted) and with its
+	 * power off. Absent: no.
+	 */
+	readonly abandoned?: true;
 }
 
 /** The SDF-1's hold: every city's place unless its layout names another. */

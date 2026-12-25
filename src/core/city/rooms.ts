@@ -73,7 +73,9 @@ export const roomItem = (p: RoomPiece): ItemRef => `rooms/${p}`;
  * home's open, office and hall floors stay offices (a shop or a practice below
  * the flats): an open floor has no walls to stand a kitchen or a bed against.
  */
-export function isHomeFloor(inside: Pick<Interior, 'home'>, floor: Floor): boolean {
+export function isHomeFloor(inside: Pick<Interior, 'home' | 'abandoned'>, floor: Floor): boolean {
+	// A house left for years (#2892) is lived in from the street up, behind its shop too.
+	if (inside.abandoned) return !!inside.home;
 	return !!inside.home && floor.level > 0 && floor.plan === 'corridor';
 }
 
@@ -259,13 +261,15 @@ export function* planHomeFloorSteps(
 	// Each flat has a living room, a kitchen and bedrooms: the uses taken in turn, from a seeded start.
 	const cycle: readonly HomeUse[] = ['living', 'kitchen', 'bedroom', 'bedroom'];
 	let turn = Math.floor(rnd() * cycle.length);
+	// A house's rooms (#2892) are used by their size and storey, not in turn.
+	const house = inside.abandoned ? houseUses(rooms, floor.level, rnd) : null;
 	const out: Placement[] = [];
 	const taken: Footprint[] = [];
 	for (const room of rooms) {
 		const short = Math.min(room.a1 - room.a0, room.b1 - room.b0);
-		let use = forceUse ?? cycle[turn++ % cycle.length]!;
+		let use = forceUse ?? house?.get(room.id) ?? cycle[turn++ % cycle.length]!;
 		// A narrow room is a bedroom or a galley kitchen, never a living room.
-		if (!forceUse && use === 'living' && short < 3.2) use = 'bedroom';
+		if (!forceUse && !house && use === 'living' && short < 3.2) use = 'bedroom';
 		uses.set(room.id, use);
 		const fit = new Fitter(site, floor, room, rnd, taken, out);
 		if (use === 'kitchen') fit.kitchen();
@@ -274,6 +278,25 @@ export function* planHomeFloorSteps(
 		yield;
 	}
 	return { placements: out, uses, rooms };
+}
+
+/**
+ * What each room of a house's storey is for (#2892): downstairs a living room,
+ * the biggest or the next, and a kitchen; upstairs bedrooms, and now and then a
+ * sitting room. A seeded order, so two houses with the same walls differ.
+ */
+function houseUses(rooms: readonly Room[], level: number, rnd: Rnd): Map<string, HomeUse> {
+	const size = (r: Room) => (r.a1 - r.a0) * (r.b1 - r.b0);
+	const order = [...rooms].sort((p, q) => size(q) - size(p));
+	if (order.length > 1 && rnd() < 0.5) order.unshift(...order.splice(1, 1));
+	const first: HomeUse[] =
+		level === 0 ? ['living', 'kitchen'] : rnd() < 0.5 ? ['bedroom', 'living'] : ['bedroom'];
+	return new Map(
+		order.map((r, i) => {
+			const spare: HomeUse = level === 0 && rnd() < 0.25 ? 'living' : 'bedroom';
+			return [r.id, first[i] ?? spare];
+		})
+	);
 }
 
 /** Where a piece went: its footprint and its turn. */
