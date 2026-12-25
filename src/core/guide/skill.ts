@@ -180,6 +180,30 @@ export const SIEGE: Skill = {
 	tactics: 0.2
 };
 
+/** How well something with no guns sees, and how long it keeps after what it saw: a `Skill`'s awareness on its own. */
+export type Senses = Pick<Skill, 'spotMs' | 'sight' | 'cone' | 'ear' | 'lostMs' | 'heardMs'> & {
+	/** It notices what is this near all round it, metres (`ALERT.near`). */
+	readonly near: number;
+};
+
+/**
+ * The Invid Scout's (#2895, core/earth/scout): eyes and nothing else. It is
+ * good up close, over a wide arc, and quick to know what it saw; it is blind
+ * past the end of a short street and deaf, since on foot with no engine running
+ * eyes are all you hide from (what it feels of an engine is #2898's). It keeps
+ * after you a while once it has lost you. Taste call (pacing): guesses, not yet
+ * seen by David.
+ */
+export const INVID_SCOUT: Senses = {
+	spotMs: 450,
+	sight: { foot: 70, machine: 120 },
+	cone: 60,
+	near: 3.5,
+	ear: 0,
+	lostMs: 1800,
+	heardMs: 40000
+};
+
 /** Each unit type's skill: the profile its wave role runs. */
 export type Skills = Readonly<Record<Role, Skill>>;
 
