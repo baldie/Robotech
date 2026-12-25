@@ -25,7 +25,7 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import '@babylonjs/core/Shaders/ShadersInclude/bonesDeclaration';
 import '@babylonjs/core/Shaders/ShadersInclude/bonesVertex';
-import '@babylonjs/loaders/glTF/2.0/index.js';
+import '../gltf';
 import {
 	PILOT_JOINTS,
 	PILOT_REST,
