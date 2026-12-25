@@ -52,7 +52,8 @@ export const START_BIOMES: readonly StartBiomeOption[] = [
 	{
 		id: 'earth',
 		label: 'Earth',
-		words: { biome: 'earth' }
+		// Riding in, hunted (#2906): `?biome=earth` alone is a visit, with no waves, as the city's is.
+		words: { biome: 'earth', at: 'chase' }
 	},
 	{
 		// Beyond the mesa on the way into town (#2905).

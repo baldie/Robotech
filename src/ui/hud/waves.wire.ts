@@ -116,22 +116,26 @@ export function wireWaves(deps: WavesWireDeps) {
 					: null
 		};
 	}
-	/** A truck's list on Earth (#2903), while the pilot is stopped at its back; null anywhere else. */
+	/** On Earth: the lull's countdown (#2906), and a truck's list (#2903) while the pilot is stopped at its back; null with neither. */
 	function truckHudView(): StoreHudView | null {
 		const [r, rr] = [run(), rules()];
 		const code = rr.trucks?.code;
-		if (!code || code.truckNow(r, rr) === null) return null;
+		const left = rr.invid ? countdownLeft(r, rr) : null;
+		const selling = code && code.truckNow(r, rr) !== null ? code : null;
+		if (left === null && !selling) return null;
 		const device = deps.device();
 		return {
 			dolls: null,
-			left: null,
-			readyKey: null,
-			store: truckChips(
-				code.truckLines(r, rr),
-				(item) => code.truckRefusal(r, rr, item),
-				device,
-				input.storeCursor()
-			)
+			left,
+			readyKey: left === null ? null : readyKey(device),
+			store:
+				selling &&
+				truckChips(
+					selling.truckLines(r, rr),
+					(item) => selling.truckRefusal(r, rr, item),
+					device,
+					input.storeCursor()
+				)
 		};
 	}
 	/** Each frame (#447): the pips while the run goes on, the stamp after the boss, the store. */

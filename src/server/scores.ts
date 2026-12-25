@@ -15,6 +15,7 @@ import {
 	postRefusal,
 	tidyName,
 	type BoardEntry,
+	type BoardList,
 	type BoardView,
 	type PostRefusal,
 	type ScorePost
@@ -74,14 +75,16 @@ export function fileStore(path: string, fs: FileStoreFs = NODE_FS): ScoreStore {
 	};
 }
 
-/** Earth's board's file (#2906). A stub: the city's. */
-export const earthFile = (path: string): string => path;
+/** Earth's board's file (#2906), beside the city's. */
+export const earthFile = (path: string): string => path.replace(/(\.json)?$/, '.earth$1');
 
 export type PostResult =
 	| { readonly entry: BoardEntry; readonly rank: number | null; readonly view: BoardView }
 	| { readonly refused: PostRefusal };
 
 export interface ScoreBoard {
+	/** Whose runs it keeps. */
+	readonly list: BoardList;
 	view(): BoardView;
 	post(post: ScorePost, now: Date): PostResult;
 }
@@ -89,14 +92,18 @@ export interface ScoreBoard {
 export function createScoreBoard(options: {
 	readonly store?: ScoreStore;
 	readonly newId?: () => string;
+	/** Absent: the city's. */
+	readonly list?: BoardList;
 }): ScoreBoard {
 	const store = options.store ?? memoryStore();
 	const newId = options.newId ?? randomUUID;
+	const list = options.list ?? 'city';
 	let entries = sortedLoad(store);
 	return {
+		list,
 		view: () => boardView(entries),
 		post(post, now) {
-			const refused = postRefusal(post);
+			const refused = postRefusal(post, list);
 			if (refused) return { refused };
 			const entry: BoardEntry = {
 				id: newId(),
@@ -205,7 +212,7 @@ export function answerScores(
 	}
 	if (!isScorePost(post)) return json(400, { refused: 'shape' });
 	// A refused name costs no wait: the player fixes it and saves again.
-	const refused = postRefusal(post);
+	const refused = postRefusal(post, board.list);
 	if (refused) return json(400, { refused });
 	if (!gate.admit(ask.address, ask.now))
 		return { status: 429, headers: { ...TEXT, ...cors }, body: 'one score at a time' };

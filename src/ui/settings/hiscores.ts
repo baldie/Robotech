@@ -6,6 +6,7 @@
  */
 import {
 	isBoardView,
+	listPath,
 	scoresUrl,
 	type BoardList,
 	type BoardView,
@@ -152,16 +153,17 @@ export function rememberMine(store: MineStore | null, id: string): void {
  * Where the page finds the board (#1589): the multiplayer server's address
  * over HTTP(S) (core/net/host `mpServerUrl`, passed in as `relay`). `view`:
  * `?scores=off` turns the board off (shots and the visual check, which must
- * not reach the network); `?scores=<http(s) url>` points it elsewhere.
+ * not reach the network); `?scores=<http(s) url>` points it elsewhere. `list`:
+ * Earth's runs have a board of their own (#2906).
  */
 export function pickScoresUrl(
 	search: string,
 	relay: string,
-	_list: BoardList = 'city'
+	list: BoardList = 'city'
 ): string | null {
 	const raw = new URLSearchParams(search).get('scores')?.trim() ?? '';
 	if (/^(off|0|false)$/i.test(raw)) return null;
-	return /^https?:\/\/[^\s/]+/i.test(raw) ? raw : scoresUrl(relay);
+	return (/^https?:\/\/[^\s/]+/i.test(raw) ? raw : scoresUrl(relay)) + listPath(list);
 }
 
 /** The page's storage, or null in a private window that refuses it. */
