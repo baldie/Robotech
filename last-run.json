@@ -1,7 +1,7 @@
 {
-  "run": "mach-20261224T1751Z",
-  "started": "2026-12-24T17:51:28.978Z",
-  "ended": "2026-12-24T18:20:10Z",
-  "commit": "1be7d607",
-  "outcome": "E23: a walking or parked Guardian scanned every city box four times a step; step 5.8 -> 2.3 ms parked, 4.7 -> 1.3 ms walking on the emulated phone, #2999, PR #3000. #2955 checked on main. #2670's street frame not reproduced."
+  "run": "mach-20261224T2351Z",
+  "started": "2026-12-24T23:51:33.370Z",
+  "ended": "2026-12-25T00:40:22Z",
+  "commit": "97055426",
+  "outcome": "E24: David's two 0.8 s freezes on the first form change after a join (#3027) are 8 craft shaders linked twice, their defines in another order; 8 -> 0 links, longest frame 239-265 -> 54-102 ms in cloud Chromium. PR #3054 open. Firefox not run."
 }

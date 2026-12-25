@@ -40,6 +40,7 @@
 | Pools with no instances yet (brass, holes, smoke, some props) are precompiled as plain meshes, so their instanced shaders compile mid-play → ask for the instanced shader | 1 | kept (PR #2957, #2954): compiles after ready `6 -> 2` and `7 -> 2`, cloud time gain small | E22 |
 | A building's room and glass shaders compile on the first building approached (#2955) → compile them behind the biome card | 1 | kept (a builder's PR #2989, checked by Mach): compiles after ready `2 -> 0`, 3 loads | E23 |
 | `stepGuardian` (Guardian, Battloid, and the parked craft while on foot or driving) scans every city box four times a step → plan-only grid | 1 | kept (PR #3000, #2999): step `5.8 -> 2.3 ms` parked, `4.7 -> 1.3 ms` walking | E23 |
+| The craft's merged copies link 8 shaders on the first form change after a city join (#3027): same shader, defines listed in another order because the city's light joined meshes already drawn → list them afresh as the light comes on | 2 | fix in PR #3054 (#3027): links after the key `8 -> 0`, longest frame `239-265 -> 54-102 ms` | E24 |
 
 ## Experiments
 
@@ -620,3 +621,27 @@
 - **Process note:** `cityRules.ts` is under `src/core/net/`, so the TDD gate applied. A lossless change there needs `No new behaviour:` in the body and a `Mutation:` / `Pinned:` commit then its undo; have them in the first push.
 - **Untested:** the fallback for shoves over 16.5 m in one step (review nit; right by reading).
 - **Still open:** the gain on a real device, unmeasured (#2670).
+
+### Trend note, 2026-12-25
+
+- Reviewed through `e085820c`: draws 315, meshes 183, flat. `p95Ms` flagged at `1be7d607` (about 6.0 s) and `75ba97b1` (5.6 s), 3.0 to 4.3 s between and since. Not re-run; the known slow runner level (E16).
+
+### E24 — The first form change after a city join links the craft's shaders again
+
+- **Status:** passes its rule; kept once #3054 merges
+- **Commit:** before `97055426`, after branch `issue-3027` · **PR:** #3054 · **Ticket:** #3027 (David, Firefox, two 0.8 s freezes)
+- **Device / profile:** cloud headless Chromium, 960x540, desktop profile, real clock, GPU draws skipped
+- **Scenario:** `harness/joinRun.ts <dist> <out> relay` with `KEYS=KeyX,KeyX`: title, join a local server alone, 6 s of flight, Guardian, back; 3 loads each, side by side
+- **Prior attempts:** E18 / #2718, E21 / #2873 worked on the same moment with `biome=city`, where the light is there from boot: 0 links, so they could not see this.
+- **Cause:** Babylon keys a shader by its text, and a mesh's defines keep the order it first met them. The craft draws under 3 lights; the city's daylight adds `LIGHT3` last. The merged copies, made at the first form change, start with 4 and list it in line. 4 links in `forceCompilationAsync` 0.42 s after the key, 4 in the canopy's target 1.3 s later, as in David's profile.
+- **Rule, set after the first diagnosis and before these loads (not posted):** no PBR link after the first change in any load; no more links behind the card; card wait up 10% at most.
+- **Attempt 1, failed the rule:** reset every mesh the light names. Links after the key `8 -> 0`, but behind the card `85 -> 99`: 13 shaders no light touches, and one shadow shader, went with their only user.
+- **Attempt 2, kept:** reset only meshes whose shader counts lights. After the key `8 / 8 / 8 -> 0 / 0 / 0`; behind the card `85 / 85 / 85 -> 85 / 84 / 85`; longest frame in 3 s `239 / 239 / 265 -> 55 / 54 / 102 ms`; card wait `13.5 / 13.9 / 17.3 -> 14.3 / 14.2 / 16.6 s`.
+- **Wider suite:** 1,665 `src/render` tests, typecheck, lint, format pass. The full suite timed out locally; left to the PR's CI.
+- **Visual evidence:** `perf:same` `street` 13,183 px against 13,190 noise. An earlier run flagged `street` (29,337 against 0; the diff shows smoke, flames, windows, sky, none on the craft) and `spare` (14,185 against 7,107), the latter the same on a repeat (64,441 against 66,611).
+- **Single player's arrival from space:** same flaw and fix by a unit test only, not run in a browser.
+- **Lead, not explained:** about 20 small shaders still link in the first 4 s after the join's card says ready, with a frame of 400 to 670 ms in the first 5 s, on both builds. Whether the cover still hides it is unknown. Close to #3028.
+- **Harness trap:** the title has its own `biomeReady`; a join run must wait for the second one.
+- **Not measured:** Firefox, any real GPU, a second player in the world.
+- **Rollback:** revert #3054.
+- **Next action:** confirm the merge, then the join's first 5 s (the lead above).
