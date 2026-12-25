@@ -119,6 +119,8 @@ export const PROP_LIT_CAP = 0.88;
  * Taste call (materials): a guess.
  */
 export const GLASS_ALPHA = 0.45;
+/** ...and of one left for years (#2893), through the dust on it. A guess too. */
+export const DUSTY_GLASS = 0.72;
 
 /**
  * A burnt tree's char (#480; first the burnt-out car's, #479). Taste call
@@ -182,6 +184,21 @@ float bayer(vec2 c) {
 	vec2 hi = floor(c * 0.5);
 	return 8.0 * abs(lo.x - lo.y) + 4.0 * lo.y + 2.0 * abs(hi.x - hi.y) + hi.x;
 }
+#ifdef RUST
+// A car left for years (#2893): smooth noise in the car's own metres, 0 to 1.
+float rustHash(vec3 c) { return fract(sin(dot(c, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+float rustNoise(vec3 p) {
+	vec3 c = floor(p);
+	vec3 f = p - c;
+	f = f * f * (3.0 - 2.0 * f);
+	vec2 o = vec2(0.0, 1.0);
+	return mix(
+		mix(mix(rustHash(c), rustHash(c + o.yxx), f.x), mix(rustHash(c + o.xyx), rustHash(c + o.yyx), f.x), f.y),
+		mix(mix(rustHash(c + o.xxy), rustHash(c + o.yxy), f.x), mix(rustHash(c + o.xyy), rustHash(c + o.yyy), f.x), f.y),
+		f.z
+	);
+}
+#endif
 #if defined(CHAR) && defined(GLASS)
 float shardHash(vec2 c) {
 	return fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5453);
@@ -243,6 +260,27 @@ void main() {
 	if (vPaint.a < -0.5 && vPaint.a > -1.5 && vHazard > 0.5) {
 		albedo = vec3(${HAZARDS.amber.map((v) => v.toFixed(3)).join(', ')});
 		banded = 0.0;
+	}
+#endif
+#ifdef RUST
+	// Left for years (#2893): a tint channel below zero. Its paint is dull and eaten with rust from
+	// the sills up, its lamps dead, and dust lies on it and on its glass.
+	float leftCar = step(vHazard, -0.5);
+	if (leftCar > 0.5) {
+		vec3 spot = vLocal;
+		float eaten = 0.65 * rustNoise(spot * 3.1) + 0.35 * rustNoise(spot * 11.0);
+		float grey = dot(albedo, vec3(0.3, 0.59, 0.11));
+		albedo = mix(albedo, vec3(grey) * vec3(1.0, 0.96, 0.9), 0.6) * 0.8 + 0.08;
+#ifndef GLASS
+		float bare = 0.35 + 0.65 * smoothstep(0.5, 0.64, eaten + 0.14 * (1.0 - smoothstep(0.2, 1.1, vLocal.y)));
+		vec3 rust = mix(vec3(0.34, 0.25, 0.2), vec3(0.47, 0.34, 0.25), smoothstep(0.3, 0.75, rustNoise(spot * 19.0)));
+		albedo = mix(albedo, rust, bare * step(0.5, abs(vPaint.a)) * step(-0.5, vPaint.a));
+#endif
+		albedo = mix(albedo, vec3(0.72, 0.64, 0.5), 0.5 * smoothstep(0.35, 0.95, vLocalN.y) * smoothstep(0.25, 0.6, eaten));
+		if (banded < 0.5) {
+			albedo *= ${LAMP_OUT.toFixed(2)};
+			banded = 1.0;
+		}
 	}
 #endif
 #ifdef CHAR
@@ -323,6 +361,9 @@ ${COVER_AT}
 #ifdef CHAR
 	shine *= 1.0 - step(0.05, abs(vChar));
 #endif
+#ifdef RUST
+	shine *= 1.0 - leftCar;
+#endif
 	color = mix(color, ${GLINT_RGB}, shine * glint);
 #endif
 	float far = length(vPos - eye);
@@ -340,7 +381,12 @@ ${COVER_AT}
 #endif
 ${COVER_HAZE}
 #ifdef GLASS
-	gl_FragColor = vec4(mix(color, hz, h), ${GLASS_ALPHA.toFixed(2)});
+	float cover = ${GLASS_ALPHA.toFixed(2)};
+#ifdef RUST
+	// Years of dust on the glass.
+	cover = mix(cover, ${DUSTY_GLASS.toFixed(2)}, leftCar);
+#endif
+	gl_FragColor = vec4(mix(color, hz, h), cover);
 #else
 	gl_FragColor = vec4(mix(color, hz, h), 1.0);
 #endif

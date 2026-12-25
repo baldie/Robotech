@@ -60,6 +60,7 @@ import { parkPlan } from './parkPlan';
 import { breakKindOf } from './breakables';
 import { offDoorways } from './doorways';
 import { roofCar } from './roofCar';
+import { leftCar, leftStreets } from '../earth/leftStreets';
 
 export interface Placement {
 	readonly item: ItemRef;
@@ -106,6 +107,11 @@ export interface Placement {
 	 * roof car (core/city/roofCar) runs 25% faster. 1 if absent.
 	 */
 	readonly topScale?: number;
+	/**
+	 * Left for years (#2893, core/earth/leftStreets): a car is rusted and never
+	 * starts, a street light has no power. Absent: no.
+	 */
+	readonly left?: true;
 }
 
 /**
@@ -602,7 +608,7 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 	// The parking garage's roof car (#1857): last, so nothing above moves.
 	const roof = roofCar(layout);
 	if (roof) lifted.push(roof);
-	return lifted;
+	return localeOf(layout).abandoned ? leftStreets(layout, lifted) : lifted;
 }
 
 /**
@@ -706,7 +712,10 @@ export function parkedCars(layout: CityLayout): Placement[] {
 		const item = pick(rnd, cars[p.kind]);
 		out.push({ item, x: p.x, y: p.y, z: p.z, yaw: p.yaw, scale: 1, prop: i });
 	});
-	out.push(...stoppedCars(layout, out), ...deckCars(layout), ...tunnelCars(layout));
+	const { abandoned } = localeOf(layout);
+	// Nobody was driving out of a place left for years (#2893): only its own cars.
+	if (!abandoned) out.push(...stoppedCars(layout, out));
+	out.push(...deckCars(layout), ...tunnelCars(layout));
 	// Never across the way up (#322), nor in a tram station's stair (#932):
 	// dropped after, so the stream is not shifted.
 	const aprons = [...entryAprons(layout), ...tramStairRects(levelsOf(layout).tram, 1)];
@@ -732,7 +741,8 @@ export function parkedCars(layout: CityLayout): Placement[] {
 		boxes.push(b);
 		return true;
 	});
-	return leftOpen(standing, seeded(layout.seed * 37 + 1044), OPEN_DOORS.street);
+	const parked = leftOpen(standing, seeded(layout.seed * 37 + 1044), OPEN_DOORS.street);
+	return abandoned ? parked.map(leftCar) : parked;
 }
 
 /**

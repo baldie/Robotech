@@ -1393,6 +1393,8 @@ function lanes(layout: CityLayout, g: Geo) {
 	const white = face(C.paint, P.plain, { ink: false });
 	const yellow = face(C.yellow, P.plain, { ink: false });
 	const y = 0.01;
+	// Left for years (#2893): what is left of its paint is drawn in the road itself (oldRoad.ts).
+	if (localeOf(layout).abandoned) return;
 	for (const s of layout.streets) {
 		const gaps = streetGaps(layout, s);
 		const runs = streetRuns(s, gaps);

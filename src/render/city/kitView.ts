@@ -337,7 +337,8 @@ export function propMaterial(
 	glass = false,
 	carRoof = false,
 	warmLamp = false,
-	day: DayMap | null = null
+	day: DayMap | null = null,
+	rust = false
 ): ShaderMaterial {
 	const rig = shaded ? rigOf(scene) : null;
 	const mode = rig?.mode ?? 'off';
@@ -370,7 +371,9 @@ export function propMaterial(
 				// City lights (#2443): a street lamp's head burns warm.
 				...(warmLamp ? ['#define WARM_LAMP'] : []),
 				// An abandoned house's daylight (#2892).
-				...(day ? [DAYLIGHT_DEFINE] : [])
+				...(day ? [DAYLIGHT_DEFINE] : []),
+				// Cars left for years (#2893): only a set that has one.
+				...(rust ? ['#define RUST'] : [])
 			],
 			uniforms: [
 				'world',
@@ -640,7 +643,8 @@ export class InstanceSet {
 					isCarItem(drawn),
 					OVERLAY_OF[kitOverlay(drawn) ?? (source.rests ? 'flat' : 'none')],
 					!!options.look.lights && isStreetLamp(item),
-					options.day ?? null
+					options.day ?? null,
+					!!chars && isCarItem(drawn) && fixed.some((p) => p.left)
 				);
 				this.materials.add(material);
 				m.material = material;
@@ -806,7 +810,8 @@ export class InstanceSet {
 				nudge?.(p, g.buffer, n);
 				if (g.tints) {
 					g.tints.set(this.tinter?.(p) ?? carTint(p), n * 4);
-					g.tints[n * 4 + 3] = hazard ? hazard(p) : 0;
+					// Below zero, a car left for years (#2893): rusted, its hazards dead.
+					g.tints[n * 4 + 3] = p.left ? -1 : hazard ? hazard(p) : 0;
 				}
 				if (g.chars) g.chars[n] = charrer ? charrer(p) : 0;
 				n++;
@@ -947,11 +952,12 @@ function sharedMaterial(
 	carRoof: boolean,
 	overlay: OverlayKind | null = null,
 	warmLamp = false,
-	day: DayMap | null = null
+	day: DayMap | null = null,
+	rust = false
 ): ShaderMaterial {
 	let lookId = lookIds.get(look);
 	if (lookId === undefined) lookIds.set(look, (lookId = nextLook++));
-	const key = `${map.uniqueId}|${lookId}|${reach}|${near}|${+slotTint}|${+shaded}|${+charred}|${+glass}|${+carRoof}|${overlay ?? ''}|${+warmLamp}|${day?.id ?? ''}`;
+	const key = `${map.uniqueId}|${lookId}|${reach}|${near}|${+slotTint}|${+shaded}|${+charred}|${+glass}|${+carRoof}|${overlay ?? ''}|${+warmLamp}|${+rust}|${day?.id ?? ''}`;
 	let byKey = sharedMaterials.get(scene);
 	if (!byKey) sharedMaterials.set(scene, (byKey = new Map()));
 	let shared = byKey.get(key);
@@ -969,7 +975,8 @@ function sharedMaterial(
 			glass,
 			carRoof,
 			warmLamp,
-			day
+			day,
+			rust
 		);
 		// Floor tiles and paper-thin pieces in front of what they lie on, at any range (#1515).
 		if (overlay) coplanar(material, overlay);

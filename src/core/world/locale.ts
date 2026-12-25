@@ -37,9 +37,11 @@ export interface Locale {
 	 */
 	readonly smallTown?: true;
 	/**
-	 * Nobody has lived here for years (#2892): every building a home, laid out as
-	 * a house (core/city/interior), picked over (core/city/looted) and with its
-	 * power off. Absent: no.
+	 * Left for years. Outdoors (#2893): its cars are dead where they stopped, most
+	 * of its street things are down or gone (core/earth/leftStreets), its road is
+	 * broken and its paint worn away (render/city/oldRoad). Indoors (#2892): every
+	 * building is a home, laid out as a house (core/city/interior), picked over
+	 * (core/city/looted) and with its power off. Absent: no.
 	 */
 	readonly abandoned?: true;
 }
