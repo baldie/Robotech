@@ -13,6 +13,7 @@ import { SHOULDER } from '../onfoot/camera';
 import { placePilot } from '../onfoot/placePilot';
 import { afoot, calm, code, hands } from '../players/stepWorld.checks';
 import { stepEvents } from '../players/events';
+import { scoutAt } from './scout';
 import { stepRun, type Run, type RunInput, type RunRules, type RunStep } from '../run';
 
 const SEARCH = '?biome=earth&cityseed=5';
@@ -157,6 +158,36 @@ describe('the hand blaster in the Earth town (#2896)', () => {
 		const radar = hands({ shoot: () => true, foot: () => ({ ...still, radar: true }) });
 		expect(play(begin(), 30, () => radar).some((s) => s.blaster?.shot)).toBe(false);
 		expect(stepRun(begin(), press, rules).blaster?.shot).toBeDefined();
+	});
+
+	it('stings an Invid Scout, a little, and turns it to where the shot came from', () => {
+		// On the main street, its back to the pilot, held where it stands.
+		const world = rules.scouts!.world;
+		const facing = (off: number, up = 1.2): Run => {
+			const at = { x: -60, y: up, z: 0, out: [1, 0] as const };
+			const run = before(begin(), at, off);
+			return { ...run, scouts: [scoutAt(world, { x: -60, z: 0 }, -Math.PI / 2)] };
+		};
+		const run = facing(12);
+		const [was] = run.scouts!;
+		const step = stepRun(run, press, rules);
+		const [now] = step.run.scouts!;
+		expect(step.blaster?.shot?.lands).toBe('target');
+		expect(step.blaster?.shot?.to.x).toBeGreaterThan(-60);
+		const lost = was!.health.left - now!.health.left;
+		expect(lost).toBeGreaterThan(0);
+		// A whole charge is nowhere near enough to bring it down.
+		expect(lost * BLASTER.gun.base).toBeLessThan(was!.health.max / 2);
+		expect(now!.alert.at).toEqual(run.foot!.position);
+		// Over its back, it is not touched.
+		const over = stepRun(facing(12, 4.5), press, rules);
+		expect(over.blaster?.shot?.lands).not.toBe('target');
+		expect(over.run.scouts![0]!.health).toEqual(was!.health);
+		// Nor is one already down in the way.
+		const dead = { ...was!, health: { ...was!.health, left: 0 } };
+		expect(stepRun({ ...run, scouts: [dead] }, press, rules).blaster?.shot?.lands).not.toBe(
+			'target'
+		);
 	});
 
 	it('is Earth’s only: on foot in Macross City the press does nothing at all', () => {

@@ -77,7 +77,8 @@ export interface BlasterShot {
 	readonly from: Vec3;
 	readonly to: Vec3;
 	readonly travelMs: number;
-	readonly lands: 'world' | 'none';
+	/** `target`: a foe's body (`body`). */
+	readonly lands: 'target' | 'world' | 'none';
 	/** The intact pane it breaks. Absent: something else, or nothing. */
 	readonly pane?: string;
 }
