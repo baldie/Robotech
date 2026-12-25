@@ -16,7 +16,7 @@
  * Taste: every number here is a guess (pacing, colour-lighting), the feature
  * kept by David (Taste.md). If it nags, it should be rarer rather than gone.
  */
-import type { Arrival } from '../arrival/arrival';
+import { arrivalOver, type Arrival } from '../arrival/arrival';
 import { CITY } from './layout';
 
 export const SHIP_HITS = {
@@ -94,9 +94,13 @@ export interface ShipHitMoment {
 	readonly mia: boolean;
 }
 
-/** Whether hits may count down: in the city, the arrival over, the run on and the pilot alive. */
+/**
+ * Whether hits may count down: in the city, the arrival over, the run on and
+ * the pilot alive. A run that flew in keeps its arrival to the end, so it asks
+ * `arrivalOver`, never `!arrival` (#3089).
+ */
 export function shipHitsArmed({ inCity, arrival, ended, mia }: ShipHitMoment): boolean {
-	return inCity && !arrival && !ended && !mia;
+	return inCity && arrivalOver(arrival) && !ended && !mia;
 }
 
 /**
