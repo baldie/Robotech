@@ -295,8 +295,19 @@ import {
 	type HandOffer,
 	type HandTuning,
 	type Item,
-	type ItemKind
+	type HeldKind
 } from './hand/hand';
+import {
+	burn,
+	createTank,
+	firstCells,
+	pour,
+	stepCells,
+	tankFull,
+	type Cells,
+	type CellSpot,
+	type CellTuning
+} from './earth/cells';
 import { cutWatching, strikeDelayed, type CutTuning } from './beacon/cutscene';
 import type { HatchSite } from './beacon/hatch';
 import type { GlassStep } from './city/glassSim';
@@ -435,6 +446,7 @@ import {
 	type MeterTuning
 } from './meters/meters';
 import { type Supply, type SupplyTuning } from './meters/supplies';
+import type { Bar } from './meters/meters';
 import { SPAWN_POSITION, type SpawnPose } from './sdf1';
 import type * as OnFootCode from './onfoot';
 import type { Blaster, BlasterShot, BlasterTuning } from './onfoot/blaster';
@@ -575,6 +587,16 @@ import { passageDoorBoxes } from './spacy/passage';
 export { beaconNow, planting } from './beacon/step';
 
 export interface RunRules {
+	/**
+	 * The Earth town's Protoculture (#2897, earth/cells): where a cell may turn
+	 * up, and each run's own seed, from its place in the sequence `supplies`
+	 * draws on. Absent or null: the Cyclone never runs dry.
+	 */
+	readonly cells?: {
+		readonly tuning: CellTuning;
+		readonly spots: readonly CellSpot[];
+		readonly seed: (draw: number) => number;
+	} | null;
 	/** The Invid Scouts (#2895, core/earth/scout): where they live, and where each run starts them. Absent or null: none. */
 	readonly scouts?: { readonly world: ScoutWorld; readonly start: readonly Scout[] } | null;
 	/** The run has no Veritech (#2889, the Earth town): the pilot starts on foot at `spawn` (`Run.noMachine`). */
@@ -1276,6 +1298,10 @@ export interface Run {
 	readonly repair?: Repair | null;
 	/** What the pilot has put down this run (#918); absent or null without the hand's rules. */
 	readonly hand?: Hand | null;
+	/** What is in the Cyclone's tank (#2897, earth/cells); absent without its rules. */
+	readonly tank?: Bar;
+	/** The Earth town's cells (#2897): the one in hand, and when the next turns up; absent without their rules. */
+	readonly cells?: Cells;
 	/** The targeting beacon and its strike this run (#927); absent or null without its rules. */
 	readonly beacon?: Beacon | null;
 	/** The U.N. Spacy hangar's lift this run (#1258); absent without its rules. */
@@ -1676,7 +1702,16 @@ export interface RunStep {
 	/** Repair this step (#446): a toolkit taken from a rack, or the hull repaired. */
 	readonly repair?: { readonly taken: boolean; readonly repaired: boolean };
 	/** The pilot's hand this step (#918): what was put down, or picked up off the ground. */
-	readonly hand?: { readonly dropped?: ItemKind; readonly picked?: ItemKind };
+	readonly hand?: { readonly dropped?: HeldKind; readonly picked?: HeldKind };
+	/**
+	 * The Cyclone's tank this step (#2897, earth/cells): a cell poured in; refused
+	 * one, `full`, or a rider, `empty`; run dry under its rider. Absent: none of it.
+	 */
+	readonly cells?: {
+		readonly filled?: true;
+		readonly refused?: 'full' | 'empty';
+		readonly dry?: true;
+	};
 	/**
 	 * The targeting beacon this step (#927): taken off its shelf, planted, the
 	 * Destroid's footfall and its volley leaving, the rounds that landed, and
@@ -1895,6 +1930,7 @@ export function createRun(
 			: null;
 	// Supplies move every run (#443): laid out afresh, a retry too.
 	const supplies = rules.meters && rules.supplies ? rules.supplies.place(drawn++) : null;
+	const cellSeed = rules.cells && rules.hand ? rules.cells.seed(drawn++) : null;
 	// A capture stood as Guardian or Battloid (#701) starts with its gear away (#2345).
 	const gear = rules.gear
 		? stowedOutOfFighter(
@@ -1973,6 +2009,8 @@ export function createRun(
 		...(rules.repair ? { repair: createRepair() } : {}),
 		// An empty hand and nothing on the ground, every run (#918), a retry too.
 		...(rules.hand ? { hand: createHand() } : {}),
+		// The Cyclone's tank part full, and cells lying about the town (#2897), a retry too.
+		...(cellSeed !== null && afoot ? cellsAtStart(rules, afoot.position, cellSeed) : {}),
 		// The beacon back on its shelf every run (#927), a retry too.
 		...(rules.beacon ? { beacon: createBeacon() } : {}),
 		// The hangar's lift up and its door shut every run (#1258), a retry too.
@@ -2226,7 +2264,7 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const was = run;
 	// An item left lying too long goes home (#924, #925).
 	const moveWorld = !worldDone(run);
-	if (moveWorld) run = itemsGoHome(run, rules);
+	if (moveWorld) run = cellsTurnUp(itemsGoHome(run, rules), rules);
 	const sight = input.aim?.() ?? null;
 	const knocked = unknock(run, rules);
 	const holds = doorHolds(run, rules);
@@ -3429,6 +3467,8 @@ export type UseOffer =
 	// it down; green in the hall, a hold rides it up.
 	| 'lower'
 	| 'raise'
+	// The Cyclone's tank (#2897): the cell in hand goes in.
+	| 'fill'
 	| null;
 
 /**
@@ -3527,6 +3567,8 @@ export function racksOut(run: Run): number[] {
  */
 export function homeStands(run: Run, rules: RunRules, item: Item): boolean {
 	if (item.kind === 'kit') return true;
+	// A cell (#2897) has none: it stays where it lies.
+	if (item.kind === 'cell') return false;
 	if (item.kind === 'beacon') {
 		const shelf = rules.beacon?.site.building;
 		return shelf !== undefined && !(run.hand?.homesDown ?? []).includes(shelf);
@@ -3565,7 +3607,8 @@ function itemsGoHome(run: Run, rules: RunRules): Run {
 
 /** What the pilot holds now (#918); null with the hand empty, or without its rules. */
 export function heldBy(run: Run, rules: RunRules): Item | null {
-	return rules.hand ? heldOf(run.repair, run.cassette, run.beacon) : null;
+	if (!rules.hand) return null;
+	return run.cells?.held ? { kind: 'cell' } : heldOf(run.repair, run.cassette, run.beacon);
 }
 
 /**
@@ -3595,7 +3638,92 @@ export function handNow(run: Run, rules: RunRules): HandOffer {
 	if (!h || !run.hand || !pilot || run.death.mia) return null;
 	// Each only while faced (#1175), as the thing itself asks.
 	const lying = nearestDropped(run.hand, pilot, h.tuning, facesSpot(run, rules));
+	// Beside a full tank (#2897) a cell lying there is no use: the press gets on.
+	if (lying?.item.kind === 'cell' && run.tank && tankFull(run.tank) && besideBike(run, rules))
+		return null;
 	return lying ? 'pick' : null;
+}
+
+/** Whether the pilot on foot stands beside the Cyclone, as getting on it asks (#2897). */
+function besideBike(run: Run, rules: RunRules): boolean {
+	const kit = rules.drive;
+	const { foot: pilot } = run;
+	if (!kit || !pilot?.grounded || run.drive || run.tramRide || run.death.mia) return false;
+	const offer = kit.code.carOffer(kit.cars, run.cars, kit.condition, pilot, kit.tuning);
+	return !!offer?.runs && !!kit.tuning.classes[offer.car.cls].bike;
+}
+
+/**
+ * What a press beside the Cyclone comes to for its tank (#2897): with a cell in
+ * hand it is poured in (`fill`), or there is no room for it (`full`: the press
+ * gets on, and the cell is put down); with none, an `empty` tank takes no
+ * rider. Null: the tank has nothing to say, or the pilot is not beside it.
+ */
+export function tankNow(run: Run, rules: RunRules): 'fill' | 'full' | 'empty' | null {
+	if (!run.tank || !run.cells || !besideBike(run, rules)) return null;
+	if (run.cells.held) return tankFull(run.tank) ? 'full' : 'fill';
+	return run.tank.level > 0 ? null : 'empty';
+}
+
+/** The tank and the town's first cells, as a run starts with the pilot at `pilot` (#2897). */
+function cellsAtStart(
+	rules: RunRules,
+	pilot: Vec3,
+	seed: number
+): Pick<Run, 'tank' | 'cells' | 'hand'> {
+	const { spots, tuning } = rules.cells!;
+	// Every house stands as a run starts.
+	const town = { spots, fallen: () => false, pilot, clock: 0 };
+	return { tank: createTank(tuning), ...firstCells(createHand(), town, seed, tuning) };
+}
+
+/** The town's next cell (#2897, earth/cells), when one is due. */
+function cellsTurnUp(run: Run, rules: RunRules): Run {
+	if (!rules.cells || !run.cells || !run.hand) return run;
+	const { spots, tuning } = rules.cells;
+	const fallen = rules.ruins?.fallen ?? (() => false);
+	const town = { spots, fallen, pilot: bodyAt(run), clock: run.clock };
+	return { ...run, ...stepCells(run.cells, run.hand, town, STEP_MS, tuning) };
+}
+
+/**
+ * The Cyclone's tank after this step (#2897): `press` is what the Use did at it
+ * (`tankNow`), from where the pilot stood in the run before it; with the engine running it burns,
+ * and run dry the bike rolls on with none.
+ */
+function tankStep(
+	step: RunStep,
+	press: ReturnType<typeof tankNow>,
+	{ foot: stood }: Run,
+	rules: RunRules
+): RunStep {
+	const kit = rules.cells;
+	if (!kit || !step.run.tank || !step.run.cells) return step;
+	if (press === 'empty') return { ...step, cells: { refused: 'empty' } };
+	if (press === 'fill')
+		return {
+			...step,
+			run: {
+				...step.run,
+				tank: pour(step.run.tank, kit.tuning),
+				cells: { ...step.run.cells, held: false }
+			},
+			cells: { filled: true }
+		};
+	// Both hands are for the bars: the cell goes down behind the pilot, clear of the wheels.
+	if (press === 'full' && step.drive?.in && stood)
+		step = {
+			...dropHeld(step, { ...stood, facing: stood.facing + Math.PI }, rules),
+			cells: { refused: 'full' }
+		};
+	const { run } = step;
+	const d = run.drive;
+	const code = rules.drive?.code;
+	if (!d || !code || !run.tank || !rules.drive?.tuning.classes[d.cls].bike || !code.engineOn(d))
+		return step;
+	const tank = burn(run.tank, STEP_MS, kit.tuning);
+	if (tank.level > 0) return { ...step, run: { ...run, tank } };
+	return { ...step, run: { ...run, tank, drive: { ...d, dry: true } }, cells: { dry: true } };
 }
 
 /**
@@ -3632,6 +3760,8 @@ export function useOffer(run: Run, rules: RunRules): UseOffer {
 	// riding, Get off at a stop, nothing between.
 	const tram = tramNow(run, rules);
 	if (tram) return tram === 'aboard' ? null : tram;
+	// A cell in hand beside the Cyclone (#2897), before anything lying there.
+	if (tankNow(run, rules) === 'fill') return 'fill';
 	// Minmei's cassette (#450): beside the tape or the stereo, the one context button is its.
 	const tape = tapeNow(run, rules);
 	if (tape) return cutsceneOn(run.cassette, run.clock, rules.cassette?.tuning) ? null : tape;
@@ -3707,6 +3837,7 @@ function dropHeld(step: RunStep, pilot: Dropper, rules: RunRules): RunStep {
 	}
 	if (held.kind === 'beacon' && run.beacon)
 		next = { ...next, beacon: { ...run.beacon, phase: 'dropped' } };
+	if (held.kind === 'cell' && run.cells) next = { ...next, cells: { ...run.cells, held: false } };
 	return { ...step, run: next, hand: { dropped: held.kind } };
 }
 
@@ -3805,6 +3936,12 @@ function pickUpItem(step: RunStep, lying: Dropped, rules: RunRules): RunStep {
 			...step,
 			run: { ...run, hand, beacon: { ...run.beacon, phase: 'carried' } },
 			hand: { ...step.hand, picked: 'beacon' }
+		};
+	if (item.kind === 'cell' && run.cells)
+		return {
+			...step,
+			run: { ...run, hand, cells: { ...run.cells, held: true } },
+			hand: { ...step.hand, picked: 'cell' }
 		};
 	return step;
 }
@@ -7155,7 +7292,9 @@ function stepBody(
 	// picked up, boarded or played from the seat.
 	const inCar = !!run.drive;
 	const tramPress = used && !!tramUse && !inCar;
-	const pressed = used && !tramUse && !inCar;
+	// The Cyclone's tank (#2897): a cell in hand goes in it, before the press does anything else.
+	const atTank = used && !tramUse && !inCar ? tankNow(run, rules) : null;
+	const pressed = used && !tramUse && !inCar && atTank !== 'fill';
 	const walk = input.foot?.() ?? null;
 	// Minmei's cassette (#450): beside the tape or the stereo the press is its,
 	// not Get in; through the cutscene the pilot stands and watches.
@@ -7227,7 +7366,7 @@ function stepBody(
 	// Drivable cars (#810) on the Use (#1383): in a car it gets out; on foot a
 	// car beside the pilot is the Use's last job, after the tram, the tape, the
 	// repair, a pickup, the beacon and getting into the Veritech.
-	const drivePress =
+	const carPress =
 		used &&
 		(inCar ||
 			(pressed &&
@@ -7240,6 +7379,9 @@ function stepBody(
 				!grappling &&
 				!watching &&
 				!boardable(run, rules)));
+	// Nobody gets on the Cyclone with nothing in its tank (#2897).
+	const drivePress = carPress && atTank !== 'empty';
+	const tankPress = atTank === 'fill' || carPress ? atTank : null;
 	const firing = input.fire?.() ?? false;
 	const footIntent = watching ? null : walk;
 	if (onRoute(run.arrival)) return { run: descend(run, rules), contact: null, hit: null };
@@ -7537,9 +7679,11 @@ function stepBody(
 				? useHand(fixed, grab, pressed, dropping, riding, rules)
 				: fixed;
 		const beaconUse = signal === 'plant' ? beaconHeld.plants : pressed && signal === 'take';
-		return beaconUse && onFoot.pilot && !watching && !onFoot.event?.boarded && !barred
-			? useBeacon(handed2, signal, rules)
-			: handed2;
+		const placed =
+			beaconUse && onFoot.pilot && !watching && !onFoot.event?.boarded && !barred
+				? useBeacon(handed2, signal, rules)
+				: handed2;
+		return tankStep(placed, tankPress, run, rules);
 	}
 	let climbing = false;
 	const pilot = rules.autopilot;
@@ -7878,7 +8022,8 @@ function drive(
 		const world = code.carsWorld(foot.world, kit.cars, run.cars, d.id);
 		const bike = tuning.classes[d.cls].bike ? { bike: true as const } : {};
 		// Only once it has nearly stopped (#1344): at speed the press does nothing, and is not kept.
-		if (press && code.slowEnoughToLeave(d)) {
+		// Its tank dry (#2897), its rider is off it as soon as it has rolled to a stop.
+		if ((press || d.dry) && code.slowEnoughToLeave(d)) {
 			const out = code.leaveCar(d, car, world, foot.tuning);
 			if (out) {
 				const parked = code.parkCar(d);
@@ -7915,7 +8060,7 @@ function drive(
 				bodies: rammable(run, rules, d)
 			}
 		);
-		const hit = others.length ? code.shoveCars(ran.drive, car, others, tuning) : null;
+		const hit = others.length ? code.shoveCars(ran.drive, car, others, tuning, d) : null;
 		let cars = run.cars;
 		for (const m of hit?.struck ?? []) cars = code.withMoved(cars, m);
 		const now = hit?.drive ?? ran.drive;
@@ -8155,6 +8300,7 @@ export function driveOffer(run: Run, rules: RunRules): 'in' | 'dead' | 'out' | '
 	// The beacon's hint (`roof`) takes no press: the car may have it.
 	const other = useOffer(run, rules);
 	if (other && other !== 'roof') return null;
+	if (tankNow(run, rules) === 'empty') return null;
 	const offer = kit.code.carOffer(kit.cars, run.cars, kit.condition, pilot, kit.tuning);
 	return offer ? (offer.runs ? 'in' : 'dead') : null;
 }
@@ -8538,6 +8684,8 @@ function settleLying(step: RunStep, rules: RunRules): RunStep {
 	const still = lyingWorld(run, rules, false);
 	const t = rules.hand?.tuning;
 	const dropped = hand.dropped.map((d) => {
+		// A cell still where the town laid it (#2897) lies on the open ground.
+		if (d.item.kind === 'cell' && d.item.spot !== undefined) return d;
 		const at = settled(d.at, world, t, still);
 		return at === d.at ? d : { ...d, at };
 	});

@@ -15,6 +15,8 @@
  * - **Minmei's tape** (#450, #690): lying where it was dropped. Its shelf and
  *   the stereo are the cassette's own targets (render/city/biome cassetteKit),
  *   which already mark the tape on its shelf and drop it once it is taken.
+ * - **A cell of Protoculture** (#2897, Earth): wherever it lies, on the radar
+ *   only. It has no beam: the pilot spots it, or the radar does.
  *
  * Read only off the run's core records (#813): the repair's, the beacon's and
  * the hand's (core/hand: one item at most, `dropped` what lies in the world).
@@ -25,13 +27,14 @@ import type { Vec3 } from '../math';
 import type { Beacon } from '../beacon/beacon';
 import { emptyRacks, type Rack, type Repair } from '../depot/repair';
 import type { LootKind, LootPoint } from '../onfoot/loot';
-import { droppedKitRacks, type Hand, type ItemKind } from './hand';
+import { droppedKitRacks, type Hand, type HeldKind } from './hand';
 
 /** What each item is on the radar: its kind's colour and shape (onfoot/loot LOOT_LOOK). */
-export const ITEM_LOOT: Readonly<Record<ItemKind, LootKind>> = {
+export const ITEM_LOOT: Readonly<Record<HeldKind, LootKind>> = {
 	kit: 'toolkit',
 	tape: 'cassette',
-	beacon: 'beacon'
+	beacon: 'beacon',
+	cell: 'protoculture'
 };
 
 /** The run's records an item's mark reads (core/run Run). */
@@ -66,6 +69,11 @@ export function itemLoot(run: ItemState, homes: ItemHomes): LootPoint[] {
 	if (bk?.phase === 'planted' && bk.planted)
 		points.push({ id: 'beacon', kind: 'beacon', ...bk.planted.at, inPlace: true });
 	for (const d of run.hand?.dropped ?? [])
-		points.push({ id: `dropped.${d.id}`, kind: ITEM_LOOT[d.item.kind], ...d.at });
+		points.push({
+			id: `dropped.${d.id}`,
+			kind: ITEM_LOOT[d.item.kind],
+			...d.at,
+			...(d.item.kind === 'cell' ? { dark: true as const } : {})
+		});
 	return points;
 }

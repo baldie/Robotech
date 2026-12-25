@@ -608,6 +608,8 @@ export interface RadarHud {
 	frame(
 		kit: {
 			readonly protoculture: Protoculture | null;
+			/** No dolls here: what there is to find is the run's cells (#2897, Earth). */
+			readonly cells?: boolean;
 			radar(): Radar | null;
 		} | null,
 		pilot: {
@@ -639,7 +641,8 @@ export function createRadarHud(
 	let g: CanvasRenderingContext2D | null = null;
 	let colours: Palette | null = null;
 	let radar: Radar | null = null;
-	let owner: Protoculture | null = null;
+	/** Whose scope it is: the place's dolls, or on Earth the place itself (#2897). */
+	let owner: object | null = null;
 	let shown = '';
 	let blips = 0;
 	/** 0 small .. 1 enlarged (#1158), eased; and the most it may grow on this screen. */
@@ -763,13 +766,13 @@ export function createRadarHud(
 
 	return {
 		frame(kit, pilot, craft, dtMs, foes = [], spare = null, others = [], named = false) {
-			const protoculture = kit?.protoculture ?? null;
-			if (!kit || !protoculture) {
+			const place = kit?.protoculture ?? (kit?.cells ? kit : null);
+			if (!kit || !place) {
 				hide();
 				return;
 			}
-			if (owner !== protoculture) {
-				owner = protoculture;
+			if (owner !== place) {
+				owner = place;
 				radar = kit.radar();
 			}
 			const r = radar;
