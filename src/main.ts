@@ -630,7 +630,7 @@ import {
 	restartShown,
 	unlockFromLink
 } from './core/devDevice';
-import { pickGhostPark, pickMpGhosts } from './core/net/mpGhosts';
+import { pickGhostPark, pickGhostStall, pickMpGhosts } from './core/net/mpGhosts';
 import { pickChatDemo, pickMpChat } from './core/net/mpChat';
 import { pickMpCoop, pickMpWorld } from './core/net/mpWorld';
 import { hushInput } from './core/net/hush';
@@ -1004,7 +1004,9 @@ if (pickMpGhosts(search) > 0)
 				false,
 				feed,
 				undefined,
-				pickGhostPark(search)
+				pickGhostPark(search),
+				null,
+				pickGhostStall(search)
 			);
 		})
 		.then((mp) => (mpTabs = mp))
@@ -5351,7 +5353,9 @@ engine.runRenderLoop(() => {
 		ownCar,
 		observerView.eye,
 		// The effects' clock: the burning car plays slowly through MIA's slow blow (#1604).
-		fxClock
+		fxClock,
+		// Whose driver has stalled or dropped (#3049), as `drawnCars` above has just found.
+		mpTabs?.fadedCars
 	);
 	// ...and its idle (#810): the car's or the van's, climbing with its speed, into the red flooring
 	// it (#1393, the car record's boost); quiet paused, over or dead.

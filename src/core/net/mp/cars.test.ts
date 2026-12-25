@@ -5,7 +5,7 @@ import { applyAct, isRunAct } from '../acts';
 import { carOffer, carsWorld, drivableCars, aimAtCars, nearCars, type MovedCar } from '../../drive';
 import { createPilot } from '../../onfoot/pilot';
 import type { RunRules, Run } from '../../run';
-import { CARS_A_SNAP, CARS_MOST, carKey, createRoomCars, drawnCars } from './cars';
+import { CARS_A_SNAP, CARS_MOST, carKey, createRoomCars, drawnCars, fadedCars } from './cars';
 import { createPoseTrack } from './interp';
 import type { Pose } from './messages';
 import { createRoom } from './room';
@@ -235,5 +235,34 @@ describe('a car another player drives, in this run (#2489)', () => {
 		expect(car).toMatchObject({ id: 0, x: 18, z: 5, tilt: { pitch: 0.1, roll: 0, lift: 0 } });
 		// Not one more for a car this run has not taken off the street yet.
 		expect(drawnCars([], [remote], stock)).toEqual([]);
+	});
+});
+
+describe('the cars drawn faded (#3049)', () => {
+	const cars = drivableCars(
+		[0, 40].map((x) => ({
+			...{ item: 'rivercars/taxi', x, y: 0, z: 10 },
+			...{ yaw: 0, scale: 1, prop: -1 }
+		}))
+	);
+	const inCar = (id: number, car: number, seat: 'driver' | 'passenger', away: object = {}) => ({
+		...{ id, name: `P${id}`, colour: '#2f6fe0', ...away },
+		pose: pose(1, 0, ride(carKey(cars[car]!), { seat }))
+	});
+	const own = (id: number) => ({ id, position: { x: 0, y: 0, z: 0 }, facing: 0 });
+	const stalled = { stalled: true };
+
+	it('are those everybody in is stalled or dropped, never the one this page’s pilot is in', () => {
+		const faded = (remotes: Parameters<typeof fadedCars>[0], mine: number | null = null) => [
+			...fadedCars(remotes, mine === null ? null : own(mine), cars)
+		];
+		expect(faded([inCar(1, 1, 'driver', stalled)])).toEqual([1]);
+		expect(faded([inCar(1, 0, 'driver', { held: true })])).toEqual([0]);
+		expect(faded([inCar(1, 1, 'driver')])).toEqual([]);
+		// Somebody in it is still there.
+		expect(faded([inCar(1, 1, 'driver', stalled), inCar(2, 1, 'passenger')])).toEqual([]);
+		expect(faded([inCar(1, 1, 'driver'), inCar(2, 1, 'passenger', stalled)])).toEqual([]);
+		expect(faded([inCar(1, 1, 'driver', stalled)], 1)).toEqual([]);
+		expect(faded([inCar(1, 1, 'driver', stalled)], 0)).toEqual([1]);
 	});
 });
