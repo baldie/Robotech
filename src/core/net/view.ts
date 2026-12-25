@@ -140,6 +140,7 @@ function playerSeen(p: Player): PlayerView | PlayerBelow {
 	const hangar = spacyInstance(p.spacy);
 	if (hangar !== null) return { hangar };
 	const { foot, drive } = p;
+	const held = p.repair?.toolkit ? 'kit' : p.carries;
 	return {
 		foot: foot && {
 			position: foot.position,
@@ -147,6 +148,7 @@ function playerSeen(p: Player): PlayerView | PlayerBelow {
 			stance: !foot.grounded ? 'air' : (foot.crouch ?? 0) > 0.5 ? 'crouch' : 'stand'
 		},
 		car: drive ? { id: drive.id, seat: drive.seat } : null,
+		...(foot && held ? { held } : {}),
 		boost: p.boost,
 		mia: p.mia !== null
 	};

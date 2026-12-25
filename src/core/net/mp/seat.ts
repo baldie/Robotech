@@ -10,6 +10,7 @@ import { armsSeen } from '../../guardian/arms';
 import type { ModeState } from '../../guardian/mode';
 import type { GunState } from '../../gun/gun';
 import type { Drive, ParkedCar } from '../../drive';
+import { heldOf } from '../../hand/hand';
 import type { Pilot } from '../../onfoot/pilot';
 import { packArms } from './arms';
 import { carName, rideOf } from './cars';
@@ -28,6 +29,10 @@ export interface SeatSource {
 	readonly drive?: Drive | null;
 	/** The gun: its count brings a Battloid's arms out of standing at ease (#3006). */
 	readonly gun?: GunState | null;
+	/** What says what the hand holds (#3037, core/hand `heldOf`). */
+	readonly repair?: Parameters<typeof heldOf>[0];
+	readonly cassette?: Parameters<typeof heldOf>[1];
+	readonly beacon?: Parameters<typeof heldOf>[2];
 }
 
 /**
@@ -55,6 +60,7 @@ export function seatPose(
 		// The soles, and the body's heading as a turn about up (render/city/pilotView draws it so).
 		const { x, y, z } = foot.position;
 		const half = foot.facing / 2;
+		const held = heldOf(seat.repair, seat.cassette, seat.beacon)?.kind;
 		return {
 			tick,
 			body: 'pilot',
@@ -67,6 +73,7 @@ export function seatPose(
 			qz: 0,
 			qw: Math.cos(half),
 			parked: { ...form, x: p.x, y: p.y, z: p.z, qx: q.x, qy: q.y, qz: q.z, qw: q.w },
+			...(held && { held }),
 			// Sat in a car (#2489), the car's is the whole of it.
 			...(car ? { car } : stanceOf(foot))
 		};

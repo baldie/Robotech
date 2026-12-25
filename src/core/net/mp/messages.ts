@@ -31,8 +31,9 @@ import type { Snapshot } from '../snapshots';
  * 14 (#2992): a car nobody drives may carry `mid`, the height a thrown one
  * rolls about, which a version 13 room or page refuses at the door.
  * 15 (#3006): a Battloid's pose may carry its arms, which a version 14 one does.
+ * 16 (#3037): a pilot's pose may carry `held`, which a version 15 one refuses.
  */
-export const MP_VERSION = 15;
+export const MP_VERSION = 16;
 
 /** A seat's id in its room: 1, 2, ... in join order, never reused while the room lives. */
 export type SeatId = number;

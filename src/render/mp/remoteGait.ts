@@ -30,6 +30,8 @@ const TICK_MS = 1000 / 60;
 const AIR_EASE = 0.08;
 /** Seconds the gait eases over: core/onfoot/pilot's. */
 const GAIT_EASE = 0.12;
+/** Seconds the arm takes to have what it holds, or let it go (#3037): footStage's CARRY_EASE (#862). */
+const CARRY_EASE = 0.06;
 /**
  * Faster than this (m/s, either way) between two drawn poses is a cut, not a
  * run: a respawn, a lift's warp, a rejoin. The pilot's sprint is 8.5 m/s.
@@ -59,6 +61,8 @@ export function createRemoteGait(): RemoteGait {
 	let travel = 0;
 	let pace = 0;
 	let breath: BreathState = BREATH_START;
+	/** 0 empty-handed .. 1 with an item in the right fist (#3037). */
+	let carry = 0;
 	/** The sender's tick last drawn in the air; null for none. */
 	let airTick: number | null = null;
 	return {
@@ -73,6 +77,8 @@ export function createRemoteGait(): RemoteGait {
 			const aloft = pose.stance === 'air' || landing;
 			const facing = 2 * Math.atan2(pose.qy, pose.qw);
 			const dtMs = last ? (pose.tick - last.tick) * TICK_MS : 0;
+			// First seen holding it: it was in the hand already.
+			if (!last) carry = pose.held ? 1 : 0;
 			// A held stall, or the same pose again: the legs hold where they are.
 			if (last && dtMs > 0) {
 				const dt = dtMs / 1000;
@@ -83,6 +89,7 @@ export function createRemoteGait(): RemoteGait {
 				const grounded = pose.stance !== 'air';
 				air = approach(air, grounded ? 0 : 1, dtMs, AIR_EASE);
 				crouch = approach(crouch, pose.stance === 'crouch' ? 1 : 0, dtMs, PILOT.crouchTime / 3);
+				carry = approach(carry, pose.held ? 1 : 0, dtMs, CARRY_EASE);
 				vy = rise;
 				// As core steps the local pilot's (core/onfoot/pilot): the gait toward the
 				// pace over the jog, the stride by the ground covered at that gait's length.
@@ -111,6 +118,7 @@ export function createRemoteGait(): RemoteGait {
 				moving,
 				travel,
 				pace,
+				carry,
 				...(breath.idle > 0 ? { breath: breath.phase, idle: breath.idle } : {}),
 				// The soles' height as the floor (#1737), for the contact shadow. In the air
 				// there is none (#3003): what is under a jump does not cross the wire.

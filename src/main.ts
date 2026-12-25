@@ -241,7 +241,7 @@ import type { RepairAudio } from './ui/repairAudio';
 import { depotsOf } from './core/depot/depots';
 import { repairFill } from './core/depot/repair';
 import { carriedBeacon, carriedTape } from './core/depot/carry';
-import { shownAt } from './core/hand/hand';
+import { carriedHere, shownAt } from './core/hand/hand';
 import { repairPoseKind } from './core/depot/pose';
 import { pickBreakBeacon } from './render/city/beacons';
 import type { Carrier, DepotView } from './render/city/depotView';
@@ -3356,7 +3356,8 @@ function lyingOf(kind: 'kit' | 'tape' | 'beacon') {
 function looseTape() {
 	const c = run.cassette;
 	if (c?.phase === 'dropped') return lyingOf('tape')[0] ?? null;
-	if (c?.phase !== 'carried') return null;
+	// In another player's hand (#3037) it is drawn with them (render/mp/remoteHeld).
+	if (!carriedHere(c)) return null;
 	const carrier = carrierNow(run.foot, true);
 	return carrier ? carriedTape(carrier) : null;
 }
@@ -3437,7 +3438,9 @@ function beaconFrame(eye: Vec3, ear: Ear | null, live: boolean, alpha: number) {
 	const beacons: BeaconShown[] = [];
 	if (b.phase === 'shelf') beacons.push({ ...br.site.at, yaw: br.site.yaw });
 	for (const d of lyingOf('beacon')) beacons.push(d);
-	const carrier = b.phase === 'carried' ? carrierNow(run.foot, true) : null;
+	// In this pilot's hand, not another player's (#3037).
+	const carried = carriedHere(b);
+	const carrier = carried ? carrierNow(run.foot, true) : null;
 	if (carrier) beacons.push(carriedBeacon(carrier));
 	const planted = b.planted && (b.phase === 'planted' || b.phase === 'spent') ? b.planted : null;
 	if (planted) beacons.push({ ...planted.at, yaw: 0 });
@@ -3507,9 +3510,9 @@ function beaconFrame(eye: Vec3, ear: Ear | null, live: boolean, alpha: number) {
 			})
 			.catch((error: unknown) => console.error('The beacon sound could not load', error));
 	}
-	const sounding = live && (b.phase === 'planted' || (b.phase === 'carried' && !!run.foot));
+	const sounding = live && (b.phase === 'planted' || (carried && !!run.foot));
 	const from = b.phase === 'planted' && planted ? planted.at : (run.foot?.position ?? null);
-	beaconAudio?.frame(sounding ? from : null, b.phase === 'carried', ear);
+	beaconAudio?.frame(sounding ? from : null, carried, ear);
 	const drawn = strikeView?.stats().triangles ?? 0;
 	const said = `${b.phase}:${b.marked.length}:${s?.landed ?? 0}:${pose ? 'out' : ''}:${beaconAudio?.playing ? 'pulse' : ''}:${drawn}`;
 	if (document.body.dataset['beacon'] !== said) document.body.dataset['beacon'] = said;
@@ -3643,7 +3646,11 @@ function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean) {
 	const said = drawn ? `${drawn.drawCalls}:${drawn.triangles}` : '';
 	if (document.body.dataset['cassetteDrawn'] !== said)
 		document.body.dataset['cassetteDrawn'] = said;
-	discMark.update(discShown(c.phase, { ended: msSinceEnd(run) !== null, forced: discShow }));
+	// Another player's disc (#3037) is not in this one's hand.
+	const inHand = c.phase !== 'carried' || carriedHere(c);
+	discMark.update(
+		discShown(inHand ? c.phase : null, { ended: msSinceEnd(run) !== null, forced: discShow })
+	);
 	// David's recording (#569): fetched once the tape is picked up, never at boot.
 	if (!cassetteAudioAsked && (c.phase === 'carried' || c.phase === 'playing')) {
 		cassetteAudioAsked = true;
@@ -4985,9 +4992,7 @@ engine.runRenderLoop(() => {
 	footStage?.carry(
 		carryPose &&
 			!!run.foot &&
-			(!!run.repair?.toolkit ||
-				run.cassette?.phase === 'carried' ||
-				run.beacon?.phase === 'carried')
+			(!!run.repair?.toolkit || carriedHere(run.cassette) || carriedHere(run.beacon))
 	);
 	// The train drawn on the run's clock (#932), between steps as the pilot is,
 	// so the car a rider stands in is the car drawn; under MIA its own clock slows it (#460).

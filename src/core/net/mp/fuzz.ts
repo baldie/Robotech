@@ -74,6 +74,9 @@ function pose(random: Random): Pose {
 		qz: 0,
 		qw: Math.cos(h),
 		...(parked && { parked }),
+		// Something in the hand (#3037), now and then.
+		...(body === 'pilot' &&
+			chance(random, 0.4) && { held: pick(random, ['kit', 'tape', 'beacon'] as const) }),
 		// Sat in a car (#2489), now and then.
 		...(body === 'pilot' &&
 			chance(random, 0.4) && {
