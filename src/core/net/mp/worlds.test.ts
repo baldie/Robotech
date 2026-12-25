@@ -387,7 +387,7 @@ describe('directory fresh-world rule, ordering, lock, ping, and ?world= (#2214)'
 		expect(refusalNotice('gone').message).toBe('That world has closed. Go back to pick another.');
 		const busy = refusalNotice('busy');
 		expect(busy).toEqual({
-			message: 'The server is full. Try again in a minute.',
+			message: "The server can't open that world right now. Try again in a minute.",
 			retry: true,
 			singlePlayer: true
 		});

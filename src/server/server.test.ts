@@ -627,6 +627,18 @@ describe('a shared world on the server (#2434)', () => {
 		expect(joined).toEqual([true, false]);
 	});
 
+	it('a shared world that closes lets go of a page still on it, so none comes back to a dead one (#3023)', async () => {
+		const server = await serve({ emptyCloseMs: 80, worldRules: () => OPEN_AIR });
+		const away = await dial(server.port);
+		away.send({ ...hello(), world: 'shared-1' });
+		await waitFor(kindOf(away, 'welcome'), 5000);
+		// Its seat is given up and its socket stays, as the room does to a player away too long.
+		away.send({ kind: 'bye' });
+		await waitFor(() => away.ws.readyState === away.ws.CLOSED, 3000);
+		expect(away.ws.readyState).toBe(away.ws.CLOSED);
+		expect((await list(server.port, '?shared=1')).map((w) => w.id)).toEqual(['shared-2']);
+	});
+
 	it('a page with no world to name joins a relay, never a shared one', async () => {
 		const server = await serve();
 		expect(await list(server.port, '?shared=1')).toHaveLength(1);
