@@ -22,6 +22,7 @@ import { shopFitOf } from '../../core/city/shopFit';
 import { furnishInterior } from '../../core/city/furnish';
 import { InstanceSet, loadKit, proceduralSource } from './kitView';
 import { furnishView } from './furnishView';
+import type { DayMap } from './daylightView';
 import type { CityLook } from './looks';
 import { tvsIn } from '../../core/city/tvs';
 import { createTvView, type TvView } from './tvView';
@@ -120,7 +121,9 @@ export function officeView(
 	 * stops just under the ceiling, right where the next floor begins, and a
 	 * few degrees of turn swapped every piece on the floor for the one above's.
 	 */
-	standing?: () => number | null
+	standing?: () => number | null,
+	/** The daylight the rooms are seen by (#2892): an abandoned house's. */
+	day: DayMap | null = null
 ): OfficeView {
 	// A sealed building (#1380: a prefab or landmark tower) has no floor to furnish: nothing to draw.
 	if (!hasFloors(inside))
@@ -200,9 +203,11 @@ export function officeView(
 				reach: officeDrawReach,
 				slack: OFFICE_SLACK,
 				// Scorched in a wreck (#531): only where a building can be hurt.
-				...(wrecked ? { charrable: () => true } : {})
+				// ...and in a house with no power (#2892), whose lamps are dead bulbs.
+				...(wrecked || day ? { charrable: () => true } : {}),
+				day
 			});
-			if (wrecked) set.setCharrer((p) => p.char ?? 0);
+			if (wrecked || day) set.setCharrer((p) => p.char ?? 0);
 			// The White Dragon's paper lanterns (#1318): swung by the city's shakes, as the street's (#1056).
 			// Each swings from the ceiling over it, its cord with it, in a tall room.
 			const hung = inside.dragon ? hungOf(shopFitOf(inside, 0)) : [];
@@ -300,7 +305,7 @@ export function officeView(
 		.catch((error: unknown) => {
 			if (disposed) return;
 			console.warn('The office kit did not load: the building is furnished as before.', error);
-			fallback = furnishView(scene, furnishInterior(inside), look);
+			fallback = furnishView(scene, furnishInterior(inside), look, day);
 			return fallback.ready;
 		});
 	return {

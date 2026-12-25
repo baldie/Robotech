@@ -44,6 +44,7 @@ import { WORLD_GROUP } from '../groups';
 import type { CityLook } from './looks';
 import { pilotParts, toDisplay, type PilotPrimitive, type PilotSlot } from './pilotGeometry';
 import { PROP_BANDS } from './kitView';
+import { dayToneAt } from './daylightView';
 import { lampUniform, PILOT_LAMPS, PILOT_LIGHT_UNIFORMS, pilotFragment } from './pilotLight';
 import { rigOf } from './shadowRig';
 import { SHADOW_SAMPLERS, SHADOW_UNIFORMS } from './shadowShader';
@@ -267,6 +268,7 @@ function pilotMaterial(
 		m.setVector4('shadowInfo2', new Vector4(1, 1, 0, 0));
 	}
 	m.setFloat('openAir', 1);
+	m.setVector3('roomTone', Vector3.One());
 	m.setArray4('lampAt', new Array<number>(PILOT_LAMPS * 4).fill(0));
 	if (paint.uniforms.length) m.setFloat('liveryShift', paint.shift);
 	coverMaterial(scene, m, PROP_BANDS[1] / look.bands[2]);
@@ -515,9 +517,11 @@ export function createPilotView(
 		const open = rigOf(scene)?.openAir(pose.x, pose.y, pose.z) ?? 1;
 		// Sat in a car, its roof is between them and the lamp.
 		const over = lampUniform(scene, pose.seat ? null : pose);
+		const roomTone = new Vector3(...dayToneAt(scene, pose.x, pose.y, pose.z));
 		for (const m of materials.values()) {
 			m.setFloat('openAir', open);
 			m.setArray4('lampAt', over);
+			m.setVector3('roomTone', roomTone);
 		}
 	}
 

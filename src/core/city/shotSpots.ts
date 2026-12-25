@@ -39,7 +39,7 @@ import { storeConsoles, type StoreConsole } from '../depot/console';
 import { isHome } from './homes';
 import { createInteriors } from './interior';
 import { WHITE_DRAGON, type CityLayout } from './layout';
-import { planOfficeFloor } from './office';
+import { planOfficeFloor, siteOf } from './office';
 import { placeRect, prefabOf } from './prefabs';
 import { isHomeFloor, type HomeUse } from './rooms';
 import { shopFitOf, shopUnits } from './shopFit';
@@ -211,7 +211,24 @@ export function roomSpot(layout: CityLayout, use: HomeUse): PilotSpot | null {
 		const inside = interiors.interiorFor(id);
 		for (let k = 0; k < inside.floors.length; k++) {
 			if (!isHomeFloor(inside, inside.floors[k]!)) continue;
-			const piece = planOfficeFloor(inside, k).placements.find((p) => p.item === key.piece);
+			const site = inside.abandoned ? siteOf(inside, inside.floors[k]!) : null;
+			const room = (p: { x: number; z: number }) => site?.roomOf([p.x, p.z]);
+			// A house left for years (#2892) has small rooms and pieces lying about: one still
+			// standing, with floor to stand on before it in its own room.
+			const piece = planOfficeFloor(inside, k).placements.find(
+				(p) =>
+					p.item === key.piece &&
+					(!site ||
+						(!p.tip &&
+							site.fits({
+								c: [p.x + Math.sin(p.yaw) * key.back, p.z + Math.cos(p.yaw) * key.back],
+								u: [1, 0],
+								hw: 0.3,
+								hd: 0.3
+							}) &&
+							room(p) ===
+								room({ x: p.x + Math.sin(p.yaw) * key.back, z: p.z + Math.cos(p.yaw) * key.back })))
+			);
 			if (!piece) continue;
 			// Its front is +z turned by its yaw: out from it along that, turned to face it or the room.
 			return {

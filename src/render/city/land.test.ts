@@ -22,7 +22,8 @@ function without(source: string, name: string): string {
 }
 
 const town = townLayout(5);
-const { land: _, ...bare } = town;
+const bare = { ...town };
+delete (bare as { land?: unknown }).land;
 
 describe('the land, drawn (#2891)', () => {
 	it("is compiled only where a place has land: nothing of it in the city's shader", () => {

@@ -135,7 +135,8 @@ export function shellFloors(
 	const { along, out } = site;
 	const at = (a: number, b: number): XZ => [along[0] * a + out[0] * b, along[1] * a + out[1] * b];
 	const keepOff: Rect[] = [
-		inside.stair.core,
+		// Under a stair only: a house of one storey with a slanted roof (#2892) has none.
+		...(inside.stair.flights.length || !inside.abandoned ? [inside.stair.core] : []),
 		...(floor.floorHole ? [floor.floorHole] : []),
 		...inside.wells.filter((w) => w.lower === k || w.upper === k).map((w) => w.footprint)
 	];

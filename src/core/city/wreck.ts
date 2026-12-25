@@ -174,7 +174,8 @@ export function wreckFloor(inside: Interior, k: number, intact: readonly Placeme
 	const cost = (item: ItemRef) => drawnTriangles(item, area);
 	const range = (r: readonly [number, number]) => r[0] + (r[1] - r[0]) * rnd();
 	const scorch = (p: Placement): Placement =>
-		rnd() < WRECK.scorched ? { ...p, char: range(WRECK.char) } : p;
+		// A dead lamp (#2892) stays dead: its char says so.
+		(p.char ?? 0) < 0 ? p : rnd() < WRECK.scorched ? { ...p, char: range(WRECK.char) } : p;
 	const out: Placement[] = [];
 	const desks: Placement[] = [];
 	let paid = 0;
@@ -198,6 +199,11 @@ export function wreckFloor(inside: Interior, k: number, intact: readonly Placeme
 		// by its size, not its name: a low, wide piece (a table) is shoved askew, a small
 		// one on the floor (a chair, a lamp, a nightstand) can fall; the rest stays where
 		// it stood. Nothing is added.
+		// One already down (#2892, a looted house's) lies where it is.
+		if (p.tip) {
+			out.push(scorch(p));
+			continue;
+		}
 		if ((p.item.startsWith('rooms/') || p.item.startsWith('venue/')) && up < ON_DESK[0]) {
 			const [w, h, d] = itemSize(p.item);
 			if (h > 0.1 && h < 0.8 && w * d > 0.5) {

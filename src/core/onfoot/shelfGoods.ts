@@ -172,7 +172,8 @@ const shelved = new WeakMap<Interior, Map<number, readonly Placement[]>>();
 
 function planShelves(inside: Interior, k: number): Placement[] {
 	const floor = inside.floors[k];
-	if (!floor || floor.plan !== 'shops') return [];
+	// Nothing left on a shelf where nobody has traded for years (#2892).
+	if (!floor || floor.plan !== 'shops' || inside.abandoned) return [];
 	const [w, , d] = itemSize(SHELF_ITEM);
 	// What already stands on the floor, as circles: its own furniture.
 	const taken = [...furnishOfficeFloor(inside, k), ...shopFitOf(inside, k)].map((p) => {

@@ -45,11 +45,36 @@ const GLAZING: Record<Exclude<Facade, 'plain'>, Glazing> = {
 		across: { period: 6, a: 0, b: 0.25, gap: true },
 		up: { period: 4, a: 1.5, b: 3 },
 		upFirst: true
-	}
+	},
+	// A house's (#2892): one window to a room, or one wide one. The piers between,
+	// centred on each period's line, take a street door whole (`housePiers`).
+	house: { across: { period: 4.5, a: 1.35, b: 3.15 }, up: { period: 4, a: 1.1, b: 2.6 } },
+	housewide: { across: { period: 6, a: 1.4, b: 4.6 }, up: { period: 4, a: 1.1, b: 2.6 } }
 };
 
-/** The facades with windows, in the shader's pattern order (ribbon 1 to banded 6). */
-export const GLAZED = ['ribbon', 'grid', 'fins', 'curtain', 'panel', 'banded'] as const;
+/** The facades with windows, in the shader's pattern order (ribbon 1 to banded 6, then the houses'). */
+export const GLAZED = [
+	'ribbon',
+	'grid',
+	'fins',
+	'curtain',
+	'panel',
+	'banded',
+	'house',
+	'housewide'
+] as const;
+
+/** Is this a house's facade (#2892): glazed from its street storey up? */
+export const isHouse = (facade: Facade): facade is 'house' | 'housewide' =>
+	facade === 'house' || facade === 'housewide';
+
+/** The middles of a house's piers along a face `length` m long (#2892): where a door or an inside wall meets no window. */
+export function housePiers(facade: 'house' | 'housewide', length: number): number[] {
+	const { period } = GLAZING[facade].across;
+	const out: number[] = [];
+	for (let u = period; u < length; u += period) out.push(u);
+	return out;
+}
 
 /** The shopfronts along a shop part's street storey: wide panes, a fascia above. */
 const SHOP: Glazing = {
@@ -130,6 +155,9 @@ float glassEnd(float u, float fw, float w, float lead, float start, float width,
 
 /** The shader glazes nothing under this, or the shops' fascia line... */
 const FIRST_GLASS = 4.2;
+/** Where a facade's glass may start: a house's (#2892) on the street storey, every other's (a shop's front too) over it. */
+const firstGlass = (facade: Facade, shops: boolean) =>
+	isHouse(facade) && !shops ? 0 : FIRST_GLASS;
 /** ...nor in the last stretch under the face's top. */
 const TOP_MARGIN = 0.6;
 export const SHOP_TOP = 4.4;
@@ -244,12 +272,12 @@ export function frameExpression(facade: (typeof GLAZED)[number], by: number): st
 	return g.upFirst ? `${up} * ${across}` : `${across} * ${up}`;
 }
 /**
- * No glass on the street storey nor in the face's last stretch, nor a pane a
+ * No glass on the street storey (but a house's, #2892, patterns 31 and 32) nor in the face's last stretch, nor a pane a
  * slanted top cuts (#2246): GLSL. The shader sets `faceTop` (the face's top at
  * u 0), `slope` and the facade's `paneU`/`paneY` (paneBands) before it.
  */
 export function glassGate(): string {
-	return `step(${glsl(FIRST_GLASS)}, y) * (1.0 - step(faceTop - ${glsl(TOP_MARGIN)}, y)) * underSlant(uv.x, y, vFace.x, faceTop, slope, paneU, paneY)`;
+	return `step(pattern > 30.5 && !shops ? 0.0 : ${glsl(FIRST_GLASS)}, y) * (1.0 - step(faceTop - ${glsl(TOP_MARGIN)}, y)) * underSlant(uv.x, y, vFace.x, faceTop, slope, paneU, paneY)`;
 }
 /** Where a double-height lobby's tall panes take over from the facade's own windows (#633): GLSL. */
 export function lobbyGate(): string {
@@ -310,7 +338,7 @@ export function facadeGlass(
 	if (lobby && !shops && y < LOBBY_TOP)
 		return y < faceTop - TOP_MARGIN && across(lobbyAcross(facade)) && inBand(y, LOBBY_UP);
 	if (facade === 'plain') return false;
-	if (y < FIRST_GLASS || y >= faceTop - TOP_MARGIN) return false;
+	if (y < firstGlass(facade, shops) || y >= faceTop - TOP_MARGIN) return false;
 	const g = GLAZING[facade];
 	// A part made by hand with no facade of the city's (a test's cover block): no glass.
 	if (!g) return false;
@@ -367,7 +395,7 @@ export function windowRects(
 	if (facade !== 'plain')
 		grid(
 			GLAZING[facade],
-			Math.max(y0, tall ? LOBBY_TOP : FIRST_GLASS),
+			Math.max(y0, tall ? LOBBY_TOP : firstGlass(facade, shops)),
 			Math.min(y1, faceTop - TOP_MARGIN)
 		);
 	return out;
