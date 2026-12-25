@@ -228,6 +228,12 @@ export function clawLift(claw: Claw | null): number {
 	return Math.max(0, 1 - claw.ms / SCOUT.claw.swipeMs);
 }
 
+/** `s` with the run held (core/run `frozen`): drawn where it is, not between its last two steps. */
+export const scoutHeld = (s: Scout): Scout => ({
+	...s,
+	before: { position: s.position, heading: s.heading }
+});
+
 /** The one box round its body, where it stands: what the pilot walks into, and a weapon hits. */
 export function scoutBody(s: Scout): Box {
 	const { x, y, z } = SCOUT.size;

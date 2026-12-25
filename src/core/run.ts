@@ -324,7 +324,7 @@ import {
 } from './body/foes';
 import { hurt } from './body/hurt';
 import { callOf, fireEvent, reportBodies, type BodyEvent } from './body/report';
-import { scoutBodiesNear, stepScout, type Scout, type ScoutWorld } from './earth/scout';
+import { scoutBodiesNear, scoutHeld, stepScout, type Scout, type ScoutWorld } from './earth/scout';
 import { foeBodiesNear, foeBody, standOf } from './foes/bodies';
 import { boxesNear, ray, type Occluders } from './world/occlusion';
 import {
@@ -5148,6 +5148,7 @@ function frozen(run: Run, input: RunInput, used = false): Run {
 		...still,
 		missionBefore: run.mission,
 		lead,
+		...(run.scouts ? { scouts: run.scouts.map(scoutHeld) } : {}),
 		// The victory stamp's clock (#447) runs on under it, but not under MIA (#1570):
 		// a death in the won window cancels the win, so the run ends one way only.
 		// End run's (#1590) runs on too, for its prompt.
