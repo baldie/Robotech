@@ -536,6 +536,14 @@ body[data-usekey='old'] #drop {
 #settings .settings-about {
 	margin: var(--ui-space-1) 0 0;
 }
+/* The gamepads the browser reports, one a line (#3048); no room taken with none. */
+#settings #pad-line {
+	white-space: pre-line;
+	overflow-wrap: anywhere;
+}
+#settings #pad-line:empty {
+	margin: 0;
+}
 /* The tilt switch shows on touch screens only (#182). */
 #settings section > [hidden] {
 	display: none;

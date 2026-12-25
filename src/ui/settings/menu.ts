@@ -22,6 +22,7 @@ import { mountBuild } from './build';
 import { gravityLabel, gravityScaleOf, GRAVITY } from '../../core/gravityScale';
 import { mountHiscores, type Fetch } from './hiscores';
 import { mountCrashLine } from '../crash/menuLine';
+import { padLine } from './padLine';
 
 /**
  * The settings menu (#128), the game's first menu (#99). Esc, a pad's Start or
@@ -152,6 +153,7 @@ export function createSettingsMenu(options: SettingsMenuOptions) {
 	const resume = dialog.querySelector<HTMLButtonElement>('#resume')!;
 	const endRun = dialog.querySelector<HTMLButtonElement>('#end-run');
 	const table = dialog.querySelector<HTMLTableElement>('#controls-list')!;
+	const padsSaid = dialog.querySelector<HTMLElement>('#pad-line')!;
 	const toggles: Record<PrefKey, HTMLButtonElement> = {
 		invertPitch: dialog.querySelector<HTMLButtonElement>('#invert-pitch')!,
 		invertWheel: dialog.querySelector<HTMLButtonElement>('#invert-wheel')!,
@@ -269,7 +271,16 @@ export function createSettingsMenu(options: SettingsMenuOptions) {
 	});
 
 	render();
-	return controller;
+	const pollPads = controller.pollPads;
+	return Object.assign(controller, {
+		/** The controller's poll, and the pads' line kept up while the menu is open (#3048). */
+		pollPads(pads: readonly (Gamepad | null)[]) {
+			pollPads(pads);
+			if (!dialog.open) return;
+			const said = padLine(pads);
+			if (padsSaid.textContent !== said) padsSaid.textContent = said;
+		}
+	});
 }
 
 /**

@@ -839,8 +839,11 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		padCommands = activePad === null ? undefined : connected.get(activePad);
 		for (const index of padExitHeld) if (!connected.has(index)) padExitHeld.delete(index);
 		// On foot (#222): the left stick runs, the right one looks, A sprints.
-		const pad = foot ? pads.find((p) => p?.connected && p.mapping === 'standard') : null;
+		const pad = foot ? padInUse(pads) : null;
 		if (pad) {
+			// A pad no longer in use holds nothing: its next press is a fresh one.
+			for (const held of [padJumpHeld, padUseHeld])
+				for (const index of held) if (index !== pad.index) held.delete(index);
 			const axis = (i: number) => stick(pad.axes[i] ?? 0);
 			padMove = {
 				x: axis(PAD_AXES.yaw),
@@ -873,9 +876,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		}
 		// In the machine, Guardian and Battloid (#546): the right stick tilts the view.
 		const looker =
-			!foot && guardian
-				? pads.find((p) => p?.connected && p.mapping === 'standard' && !blocked.has(p.index))
-				: null;
+			!foot && guardian ? padInUse(pads.filter((p) => p && !blocked.has(p.index))) : null;
 		padTilt = looker ? 0 - stick(looker.axes[PAD_AXES.lookY] ?? 0) : 0;
 		padFire =
 			armed &&
@@ -886,6 +887,22 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 					!blocked.has(pad.index) &&
 					padFires(pad, armedFighter)
 			);
+	}
+
+	/**
+	 * The one pad the pilot's sticks and the view's tilt are read from (#3048):
+	 * one being touched, else the last that flew, else the first. An idle or
+	 * virtual pad the browser lists first must not stand in for the player's.
+	 */
+	function padInUse(pads: readonly (Gamepad | null)[]): Gamepad | undefined {
+		const readable = pads.filter((p) => !!p?.connected && p.mapping === 'standard') as Gamepad[];
+		return (
+			readable.find(
+				(p) => p.buttons.some((b) => b.pressed) || p.axes.some((value) => stick(value) !== 0)
+			) ??
+			readable.find((p) => p.index === activePad) ??
+			readable[0]
+		);
 	}
 
 	/** A store button's fresh press on `pad` (#1687): true once, on the press, when `on`. */
