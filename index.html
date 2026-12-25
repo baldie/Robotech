@@ -43,7 +43,6 @@
 					['robotech.controls', JSON_TEXT],
 					['robotech.graphics', JSON_TEXT],
 					['robotech.mute', JSON_TEXT],
-					['robotech.gravity', /^\d(\.\d)?$/],
 					['robotech.name', NAME],
 					['robotech.mp.name', NAME],
 					['robotech.hiscore.name', NAME],
@@ -370,26 +369,6 @@
 							<span>Tilt to steer</span><b aria-hidden="true">Off</b>
 						</button>
 						<p id="tilt-steer-about" class="settings-about" hidden>Drag a finger to steer</p>
-						<!-- Gravity (#2848, src/core/gravityScale.ts): live, no reload. -->
-						<div class="settings-slider">
-							<label for="gravity">Gravity</label>
-							<output id="gravity-value" for="gravity">1.0x</output>
-							<input
-								id="gravity"
-								type="range"
-								min="0.5"
-								max="3"
-								step="0.1"
-								value="1"
-								aria-describedby="gravity-about"
-							/>
-							<button id="gravity-reset" type="button" aria-label="Reset gravity to 1.0x">
-								Reset
-							</button>
-						</div>
-						<p id="gravity-about" class="settings-about">
-							How hard your mech and its spent brass fall. 1.0x is standard
-						</p>
 						<button id="music" type="button">Mute music</button>
 						<p class="settings-about">The soundtrack: silent for now</p>
 						<button id="sound" type="button">Mute sound</button>

@@ -90,7 +90,7 @@ export interface OthersBrass {
 	/** A casing for each round, out of its pod to the floor below; none for a gun out of range of `eye`. */
 	fire(spent: readonly SpentRounds[], floorAt: FloorAt, eye: Vec3): void;
 	/** Moves them all on, as `stepCasings` does. */
-	step(dtS: number, floorAt: FloorAt, floorsMove?: boolean, gravityScale?: number): void;
+	step(dtS: number, floorAt: FloorAt, floorsMove?: boolean): void;
 	/** The piles, to draw. */
 	readonly pools: readonly CasingPool[];
 	clear(): void;
@@ -136,8 +136,8 @@ export function createOthersBrass(cap: number): OthersBrass {
 					ejectCasing(pool, port, right, floorY, random, carry);
 			}
 		},
-		step(dtS, floorAt, floorsMove, gravityScale) {
-			for (const pool of pools) stepCasings(pool, dtS, [], floorAt, floorsMove, gravityScale);
+		step(dtS, floorAt, floorsMove) {
+			for (const pool of pools) stepCasings(pool, dtS, [], floorAt, floorsMove);
 		},
 		pools,
 		clear() {

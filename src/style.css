@@ -522,25 +522,6 @@ body[data-usekey='old'] #drop {
 	gap: var(--ui-space-4);
 	margin-top: var(--ui-space-3);
 }
-/* The gravity slider (#2848): its name, the slider, the multiplier, Reset. */
-#settings .settings-slider {
-	display: grid;
-	grid-template-columns: auto 1fr 3.5rem auto;
-	align-items: center;
-	gap: var(--ui-space-4);
-	margin-top: var(--ui-space-3);
-}
-#settings .settings-slider input {
-	grid-area: 1 / 2;
-	width: 100%;
-	min-width: 0;
-	min-height: var(--ui-target);
-	margin: 0;
-}
-#settings .settings-slider output {
-	grid-area: 1 / 3;
-	text-align: right;
-}
 #settings .settings-about {
 	margin: var(--ui-space-1) 0 0;
 }

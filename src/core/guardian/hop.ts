@@ -13,6 +13,7 @@
  * hop David picked on #2354 (B, "keep battloid hop b high"): the bigger,
  * snappier one. Pacing verdicts are in Taste.md. Engine-free.
  */
+import { GRAVITY_SCALE } from '../gravityScale';
 import type { ModeState } from './mode';
 
 export interface HopTuning {
@@ -31,11 +32,11 @@ export interface HopTuning {
 }
 
 /**
- * The high hop (#2354, standard since #2414): about 20 m, onto most mid-rise
- * roofs, at the top in about 1.07 s and down again in 2.1 s. A 30 m/s
+ * The high hop (#2354, standard since #2414): about 14.6 m, onto low
+ * roofs, at the top in about 0.69 s and down again in 1.33 s. A 30 m/s
  * push and 0.3 s of burn at 36 m/s^2, against 38 m/s^2 of the Battloid's own
- * weight in the air: quicker than the city's 9.81 lets anything rise that far.
- * Lands at about 39 m/s. Still a hop: no hover.
+ * weight while it burns and twice that after (#3022, core/gravityScale; it was
+ * 20 m and 2.1 s before). Lands at about 47 m/s. Still a hop: no hover.
  */
 export const defaultHopTuning: HopTuning = {
 	speed: 30,
@@ -84,12 +85,12 @@ export function hopPeak(t: HopTuning, city: number): number {
 	const net = t.thrust - gravity;
 	const v = t.speed + net * t.burnSeconds;
 	const burn = t.speed * t.burnSeconds + 0.5 * net * t.burnSeconds ** 2;
-	return burn + (v * v) / (2 * gravity);
+	return burn + (v * v) / (2 * gravity * GRAVITY_SCALE);
 }
 
 /** Seconds from the push to the top of a hop under `city` gravity (or the tuning's own). */
 export function hopRise(t: HopTuning, city: number): number {
 	const gravity = t.gravity ?? city;
 	const v = t.speed + (t.thrust - gravity) * t.burnSeconds;
-	return t.burnSeconds + v / gravity;
+	return t.burnSeconds + v / (gravity * GRAVITY_SCALE);
 }
