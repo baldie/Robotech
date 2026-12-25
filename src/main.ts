@@ -2175,7 +2175,12 @@ const miaScreen = createMia(hud, () => {
 	canvas.focus({ preventScroll: true });
 });
 // The shared high-score board (#1589): on the multiplayer relay (core/net/host), `?scores=off` none.
-const scoresUrl = pickScoresUrl(search, mpServerUrl(import.meta.env.PROD));
+// Earth's runs have a list of their own (#2906).
+const scoresUrl = pickScoresUrl(
+	search,
+	mpServerUrl(import.meta.env.PROD),
+	onEarth ? 'earth' : 'city'
+);
 const pageFetch = (url: string, init?: RequestInit) => fetch(url, init);
 // The high score's name entry (#1589): at a run's end, when the score makes the board's
 // top 100, once the stamp has landed. Render only reads: it opens on the run over's score.
@@ -5385,7 +5390,11 @@ engine.runRenderLoop(() => {
 		pilotNow,
 		run.autopilot || ended !== null ? null : run.craft.position,
 		paused ? 0 : dt,
-		radarFoes && pilotNow ? allFoes(run).flatMap((f) => (leadAlive(f) ? [f.position] : [])) : [],
+		// On Earth, only the last Invid of a wave that has gone on a while (#2906).
+		radarFoes && pilotNow
+			? (rules.invid?.code.strays(run, rules) ??
+					allFoes(run).flatMap((f) => (leadAlive(f) ? [f.position] : [])))
+			: [],
 		veritechOnRadar({
 			enabled: radarSpare && !run.noMachine,
 			onFoot: !!pilotNow,

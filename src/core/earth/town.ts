@@ -33,6 +33,7 @@ import { atMesa, fromMesa, pickMesaStart, YARD_START } from './mesa';
 import { layMesa } from './mesaWorld';
 import { STORM } from './storm';
 import { layTrucks } from './trucks';
+import { chaseStart } from './invidWaves';
 
 /** The ground reaches this far past where the storm is drawn standing (m), so sand meets its foot. */
 const PAST = 40;
@@ -335,7 +336,8 @@ const standing = (x: number, z: number, yaw: number): SpawnPose => ({
  * `?at=` (capture and bench only) picks a pose instead: `edge` (Mach's, #2889)
  * at the east end facing out over the longest open ground, `outside` on the
  * open ground to the west, looking back at the town, `mouth` just inside the
- * mesa's tunnel, looking out. `?at=yard` (#2905, `sim`) is the yard beyond the mesa.
+ * mesa's tunnel, looking out. `?at=chase` (#2906, `sim`) is the menu's start: riding in
+ * from just outside the ruins, hunted (./invidWaves). `?at=yard` (#2905, `sim`) is the yard beyond the mesa.
  */
 export function townSpawn(search = ''): SpawnPose {
 	const at = new URLSearchParams(search).get('at')?.trim().toLowerCase();
@@ -343,6 +345,10 @@ export function townSpawn(search = ''): SpawnPose {
 	if (mesa === 'yard') return standing(YARD_START.x, YARD_START.z, Math.PI / 2);
 	if (mesa === 'mouth') {
 		const { x, z } = fromMesa('town', -22, 0);
+		return standing(x, z, Math.PI / 2);
+	}
+	if (at === 'chase') {
+		const { x, z } = chaseStart();
 		return standing(x, z, Math.PI / 2);
 	}
 	if (at === 'edge') return standing(TOWN.mainReach + 5, 0, Math.PI / 2);
