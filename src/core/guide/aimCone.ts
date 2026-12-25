@@ -26,17 +26,17 @@ export const AIM_CONE = {
 	far: 110,
 	narrow: 8 * DEG,
 	wide: 14 * DEG,
-	/** Its misses are all their metres from this range out, m; nearer, their share of it. */
+	/** Its misses are all their metres from this range out, m; nearer, their share of it, down to `near`'s: at its feet a round can still miss. */
 	full: 60,
 	/** A round is aimed no shorter of its quarry than this share of the range... */
 	short: 0.65,
-	/** ...nor nearer its own middle than this, past its muzzles, metres (or the quarry itself, if nearer). */
+	/** ...nor nearer its own middle than this, past its muzzles, metres: with no room short, it goes as far past. */
 	clear: 7
 } as const;
 
 /** The share of its misses' metres a foe throws at a quarry `d` m off on plan. */
 export function missScale(d: number, t: typeof AIM_CONE = AIM_CONE): number {
-	return Math.min(1, d / t.full);
+	return Math.min(1, Math.max(d, t.near) / t.full);
 }
 
 /** The most a round may be aimed off a quarry `d` m off, rad on plan. */
@@ -67,7 +67,7 @@ export function inCone(
 	const lz = line.z - eye.z;
 	const wasAlong = lx * ux + lz * uz;
 	const wasSide = lz * ux - lx * uz;
-	let along = Math.max(wasAlong, d * t.short, Math.min(d, t.clear));
+	let along = wasAlong < Math.min(d, t.clear) ? 2 * d - wasAlong : Math.max(wasAlong, d * t.short);
 	const most = along * Math.tan(coneAt(d, t));
 	let side = Math.min(most, Math.max(-most, wasSide));
 	if (Math.hypot(along - d, side) < nearest - 1e-6) {

@@ -68,8 +68,8 @@ function hunt(role: Role, d: number, afoot: boolean, sway: number, seed: number,
 		turned = Math.max(turned, between(facing, from(l.position, position)));
 		for (const s of pulses) {
 			rounds++;
-			// From the gun: 5 m ahead of its middle, so a few degrees more up close.
-			wide = Math.max(wide, between(from(s.from, s.to), from(s.from, position)));
+			// Where it is aimed, from the foe's middle, as the cone is.
+			wide = Math.max(wide, between(from(l.position, s.to), from(l.position, position)));
 			if (
 				afoot
 					? fireKillsPilot([s], [], position, DEATH)
@@ -83,6 +83,7 @@ function hunt(role: Role, d: number, afoot: boolean, sway: number, seed: number,
 
 describe('a foe faces you through its shot (#3018)', () => {
 	const RANGES = [
+		{ d: 9, afoot: true },
 		{ d: 14, afoot: true },
 		{ d: 25, afoot: false },
 		{ d: 60, afoot: false },
@@ -100,7 +101,7 @@ describe('a foe faces you through its shot (#3018)', () => {
 						rounds += out.rounds;
 						misses += out.rounds - out.hits;
 						expect(out.turned).toBeLessThan(d < 40 ? 18 : 21);
-						expect(out.wide).toBeLessThan(d < 20 ? 20 : 17);
+						expect(out.wide).toBeLessThan(d < 20 ? 10 : 17);
 					}
 					expect(rounds).toBeGreaterThan(5);
 					// Still a fair fight: it misses, but for a machine too close to miss.
@@ -116,7 +117,7 @@ describe('the cone a foe aims in (#3018)', () => {
 		expect(coneAt(10)).toBeCloseTo(AIM_CONE.narrow);
 		expect(coneAt(60)).toBeGreaterThan(coneAt(30));
 		expect(coneAt(400)).toBeCloseTo(AIM_CONE.wide);
-		expect(missScale(15)).toBeCloseTo(0.25);
+		expect(missScale(30)).toBeCloseTo(0.5);
 		expect(missScale(200)).toBe(1);
 	});
 
@@ -130,6 +131,12 @@ describe('the cone a foe aims in (#3018)', () => {
 					expect(p.z).toBeGreaterThan(0);
 					expect(p.y).toBe(2);
 				}
+	});
+
+	it('with no room to land short of one at its feet, a round lands as far past', () => {
+		const p = inCone({ x: 0, y: 0, z: 1 }, { x: 0, y: 0, z: 5 }, eye);
+		expect(p.z).toBeCloseTo(9);
+		expect(missScale(2)).toBe(missScale(AIM_CONE.near));
 	});
 
 	it('leaves a line inside it alone, and keeps out of `nearest`', () => {
