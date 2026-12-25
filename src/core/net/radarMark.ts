@@ -16,6 +16,8 @@ export const PAPER_WHITE = '#f2f6f8';
 /** Another player, where their body is (the craft, or the pilot on foot). */
 export interface PlayerAt {
 	readonly id: SeatId;
+	/** As the player typed it (cleaned, ./mp/names): only ever drawn as text. */
+	readonly name: string;
 	readonly colour: string;
 	readonly x: number;
 	readonly y: number;
@@ -25,6 +27,8 @@ export interface PlayerAt {
 /** A player on the scope: heading-up, in scope radii, as a radar Contact is. */
 export interface PlayerContact {
 	readonly id: SeatId;
+	/** Shown over their mark on the enlarged map (#3004). */
+	readonly name: string;
 	/** To the right and ahead, in scope radii; a rim mark has length 1. */
 	readonly right: number;
 	readonly ahead: number;
@@ -75,6 +79,6 @@ export function playersOnRadar(
 			right /= d / range;
 			ahead /= d / range;
 		}
-		return { id: p.id, right, ahead, rim, colour: p.colour };
+		return { id: p.id, name: p.name, right, ahead, rim, colour: p.colour };
 	});
 }

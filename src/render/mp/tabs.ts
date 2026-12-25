@@ -143,7 +143,7 @@ export interface MpTabs {
 	clearSmoke(): void;
 	/**
 	 * The other players at render time `nowMs`, for the radar (#1592): where each
-	 * body is, and their colour; one below in a hangar at its lift (#1771).
+	 * body is, their name and their colour; one below in a hangar at its lift (#1771).
 	 */
 	players(nowMs: number, world: HangarSight['world']): PlayerAt[];
 	/**

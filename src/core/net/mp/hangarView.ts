@@ -85,6 +85,6 @@ export function remotesOnRadar(
 	return remotes.map((r) => {
 		const h = hangarBelow(world, r.pose);
 		const at = h ? { x: h.at.x, y: h.ground, z: h.at.z } : r.pose;
-		return { id: r.id, colour: r.colour, x: at.x, y: at.y, z: at.z };
+		return { id: r.id, name: r.name, colour: r.colour, x: at.x, y: at.y, z: at.z };
 	});
 }

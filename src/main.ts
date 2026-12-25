@@ -5188,7 +5188,9 @@ engine.runRenderLoop(() => {
 			craft: run.craft.position
 		}),
 		// The other players in multiplayer (#1592): a white ring each with their colour as the dot.
-		pilotNow ? (mpTabs?.players(othersAt, rules.places) ?? []) : []
+		pilotNow ? (mpTabs?.players(othersAt, rules.places) ?? []) : [],
+		// Their names on the enlarged map (#3004): on foot, never in a car.
+		!run.drive
 	);
 	// Guardian (#218): the street seat, and its feet's jolts.
 	thud = settle(thud, fxDt, 0.18);

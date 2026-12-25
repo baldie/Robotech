@@ -36,6 +36,9 @@
 // the same metres to a pixel, so it reads as a bigger default radar rather
 // than a zoomed one. The streets and the buildings' footprints show faintly
 // under the marks (core/onfoot/radarPlan; `?radarmap=off` takes them away).
+//
+// In multiplayer, enlarged and on foot, each other player's name is over their
+// dot (#3004), drawn on the canvas as text, so a typed name is never markup.
 import { ALWAYS_SHOWN_KINDS, radarLook, type RadarKind } from '../../core/onfoot/loot';
 import {
 	RADAR,
@@ -50,6 +53,7 @@ import { approach } from '../../core/math';
 import {
 	playerLook,
 	playersOnRadar,
+	tagLook,
 	type PlayerAt,
 	type PlayerContact
 } from '../../core/net/radarMark';
@@ -283,7 +287,47 @@ function playerMark(
 	g.fill();
 }
 
-/** The other players, over every other mark: on the scope where they are, past it held just inside the edge, solid. */
+/**
+ * The players' names on the enlarged map (#3004): the size in drawn units and
+ * its least in CSS px (a phone's panel is small), and how far over the dot's
+ * middle the text ends, clear of its ring. A `ui` guess, not yet seen by David
+ * (Taste.md).
+ */
+export const RADAR_NAME = { size: 11, least: 11, over: 8.5 } as const;
+
+/**
+ * A player's name centred over their mark at (x, y): the name tag's paper
+ * white (tagLook) with an ink outline. At the panel's edge it moves in just
+ * enough to stay whole.
+ */
+function playerName(
+	g: CanvasRenderingContext2D,
+	p: Palette,
+	m: PlayerContact,
+	x: number,
+	y: number,
+	size: number,
+	u: number
+) {
+	const tall = Math.max(RADAR_NAME.least, RADAR_NAME.size * u);
+	g.font = `600 ${tall}px system-ui, sans-serif`;
+	g.textAlign = 'center';
+	g.textBaseline = 'bottom';
+	const half = Math.min(size / 2, g.measureText(m.name).width / 2 + 2);
+	const at = Math.max(half, Math.min(size - half, x));
+	const foot = Math.max(tall, y - RADAR_NAME.over * u);
+	g.lineWidth = 3 * u;
+	g.strokeStyle = p.ink;
+	g.strokeText(m.name, at, foot);
+	g.fillStyle = tagLook(m.colour).text;
+	g.fillText(m.name, at, foot);
+}
+
+/**
+ * The other players, over every other mark: on the scope where they are, past
+ * it held just inside the edge, solid. With `names` over 0 (#3004) each has its
+ * name over it, that strong; every dot is drawn after every name, so none is hidden.
+ */
 function drawPlayers(
 	g: CanvasRenderingContext2D,
 	p: Palette,
@@ -291,8 +335,26 @@ function drawPlayers(
 	c: number,
 	r: number,
 	reach: number,
-	u: number
+	u: number,
+	names: number
 ) {
+	/** Where a player's mark is: past the scope, just inside the pip on its edge. */
+	const spot = (m: PlayerContact) => {
+		if (!m.rim)
+			return {
+				x: c + Math.max(-1, Math.min(1, m.right)) * reach,
+				y: c - Math.max(-1, Math.min(1, m.ahead)) * reach
+			};
+		const a = Math.atan2(-m.ahead, m.right);
+		return { x: c + Math.cos(a) * (r - 17 * u), y: c + Math.sin(a) * (r - 17 * u) };
+	};
+	if (names > 0) {
+		g.globalAlpha = names;
+		for (const m of players) {
+			const { x, y } = spot(m);
+			playerName(g, p, m, x, y, 2 * c, u);
+		}
+	}
 	g.globalAlpha = 1;
 	for (const m of players) {
 		if (m.rim) {
@@ -310,11 +372,8 @@ function drawPlayers(
 			g.stroke();
 			g.fillStyle = playerLook(m.colour).ring;
 			g.fill();
-			playerMark(g, p, c + Math.cos(a) * (r - 17 * u), c + Math.sin(a) * (r - 17 * u), u, m.colour);
-			continue;
 		}
-		const x = c + Math.max(-1, Math.min(1, m.right)) * reach;
-		const y = c - Math.max(-1, Math.min(1, m.ahead)) * reach;
+		const { x, y } = spot(m);
 		playerMark(g, p, x, y, u, m.colour);
 	}
 }
@@ -389,13 +448,14 @@ export function drawRadar(
 	 * Enlarged (#1236): `unit` the marks' scale (the default scope's, so they
 	 * keep their size), `rings` the range rings out to the edge (1 on the
 	 * default scope), and `plan` the streets and buildings under the marks,
-	 * faded in by `mapAlpha`.
+	 * faded in by `mapAlpha`; `names` how strong the players' names are (#3004), 0 none.
 	 */
 	wide: {
 		readonly unit?: number;
 		readonly rings?: number;
 		readonly plan?: RadarPlan | null;
 		readonly mapAlpha?: number;
+		readonly names?: number;
 	} = {}
 ) {
 	/** The part of the period the pulse ring takes to reach the edge. */
@@ -526,7 +586,7 @@ export function drawRadar(
 	}
 
 	// The other players (#1592), last: over everything, the local pilot's arrow untouched.
-	if (frame.players?.length) drawPlayers(g, p, frame.players, c, r, reach, u);
+	if (frame.players?.length) drawPlayers(g, p, frame.players, c, r, reach, u, wide.names ?? 0);
 }
 
 export interface RadarHud {
@@ -553,7 +613,9 @@ export interface RadarHud {
 		/** The spare Veritech until the pilot is in it (#676); null with `?spareradar=off`. */
 		spare?: FoeAt | null,
 		/** The other players in multiplayer (#1592): a white ring each, their colour the dot. */
-		players?: readonly PlayerAt[]
+		players?: readonly PlayerAt[],
+		/** Their names over their dots while the scope is enlarged (#3004): the pilot on foot, not in a car. */
+		names?: boolean
 	): void;
 }
 
@@ -647,7 +709,7 @@ export function createRadarHud(
 		scaleTo(radarScale(zoom, most));
 	}
 
-	function draw(frame: RadarFrame, plan: RadarPlan | null, pose: string) {
+	function draw(frame: RadarFrame, plan: RadarPlan | null, pose: string, named: boolean) {
 		if (!canvas) mount();
 		if (!canvas) return;
 		if (canvas.hidden) canvas.hidden = false;
@@ -659,7 +721,10 @@ export function createRadarHud(
 		const px = Math.round(size * dpr);
 		const phase = Math.floor(frame.phase * STEPS * 2) / (STEPS * 2);
 		// The map's fade follows the panel's growth, in tenths, so it is not redrawn every frame for it.
-		const mapAlpha = plan ? Math.round(Math.min(1, Math.max(0, zoom)) * 10) / 10 : 0;
+		const grown = Math.round(Math.min(1, Math.max(0, zoom)) * 10) / 10;
+		const mapAlpha = plan ? grown : 0;
+		// The names' too (#3004): none on the small scope.
+		const names = named ? grown : 0;
 		const key =
 			`${px}|${phase}|${mapAlpha ? `${mapAlpha}@${pose}` : ''}|` +
 			frame.contacts
@@ -671,7 +736,8 @@ export function createRadarHud(
 			'|' +
 			(frame.players ?? [])
 				.map((m) => `${m.colour},${m.right.toFixed(2)},${m.ahead.toFixed(2)},${m.rim ? 1 : 0}`)
-				.join(';');
+				.join(';') +
+			(names ? `|${names}|${JSON.stringify((frame.players ?? []).map((m) => m.name))}` : '');
 		if (key === shown) return;
 		shown = key;
 		if (canvas.width !== px) canvas.width = canvas.height = px;
@@ -680,12 +746,13 @@ export function createRadarHud(
 			unit: unitSize / 120,
 			rings: radarRangeAt(scale) / RADAR.range,
 			plan: mapAlpha > 0 ? plan : null,
-			mapAlpha
+			mapAlpha,
+			names
 		});
 	}
 
 	return {
-		frame(kit, pilot, craft, dtMs, foes = [], spare = null, others = []) {
+		frame(kit, pilot, craft, dtMs, foes = [], spare = null, others = [], named = false) {
 			const protoculture = kit?.protoculture ?? null;
 			if (!kit || !protoculture) {
 				hide();
@@ -715,7 +782,7 @@ export function createRadarHud(
 				sound = f.blip;
 				const plan = zoom > 0 ? (r.plan?.(pilot.position, pilot.yaw, range) ?? null) : null;
 				const pose = `${pilot.position.x.toFixed(1)},${pilot.position.z.toFixed(1)},${pilot.yaw.toFixed(3)},${range.toFixed(0)}`;
-				draw(f, plan, pose);
+				draw(f, plan, pose, named);
 				if (doc.body.dataset['radarRange'] !== range.toFixed(0))
 					doc.body.dataset['radarRange'] = range.toFixed(0);
 				const said = String(f.contacts.length);
