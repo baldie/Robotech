@@ -86,6 +86,7 @@ import { FOE_MUZZLES, muzzleAt, rauMuzzles } from '../foes/muzzles';
 import { rauAttitude } from '../foes/rauRig';
 import { FOE_LOOKS, foeModel, type FoeModelId, type PodTuning } from '../foes/pods';
 import { lookRotation } from '../mission/sequencer';
+import { inCone, missScale, overTop } from './aimCone';
 import type { Lead, Walker } from './lead';
 import type { Role } from '../waves/waves';
 import {
@@ -903,10 +904,15 @@ export function faces(position: Vec3, orientation: Quat, aim: Vec3, tol: number)
 	return Math.abs(Math.atan2(f.x * dz - f.z * dx, f.x * dx + f.z * dz)) <= tol;
 }
 
-/** The point the next round of a burst under way is aimed along (before a grunt's scatter). */
+/**
+ * The point the next round of a burst under way is aimed along (before a
+ * grunt's scatter). On a hunt, inside the cone about its quarry from `eye`
+ * (#3018, guide/aimCone), itself led by `aheadMs` as the line is.
+ */
 function burstPoint(
 	roam: Roam,
 	t: RoamTuning,
+	eye: Vec3,
 	quarry?: Quarry,
 	track = 0,
 	nowMs = 0,
@@ -915,7 +921,30 @@ function burstPoint(
 	if (roam.left <= 0 || !roam.aimFrom || !roam.aimTo) return null;
 	const k = 1 - (roam.left - 1) / Math.max(1, t.burstRounds - 1);
 	const line = lerp3(roam.aimFrom, roam.aimTo, k);
-	return quarry ? tracked(line, roam.aimAt, quarry, track, nowMs, aheadMs) : line;
+	if (!quarry) return line;
+	return inCone(
+		tracked(line, roam.aimAt, quarry, track, nowMs, aheadMs),
+		led(quarry.position, roam.aimAt, nowMs, aheadMs),
+		eye,
+		t.nearest
+	);
+}
+
+/** Nothing it hunts goes faster than this, m/s. */
+const LED_TOP = 400;
+
+/** Where a quarry at `q` will be in `aheadMs`, at its pace since the burst opened (`aimAt`, at `nowMs` of `actionMs`). */
+function led(q: Vec3, aimAt: Roam['aimAt'], nowMs: number, aheadMs: number): Vec3 {
+	const sinceMs = aimAt ? nowMs - aimAt.ms : 0;
+	if (!aimAt || !(sinceMs > 0)) return q;
+	// Another quarry than the burst was laid on: it did not fly there, so there is no pace to lead by.
+	if (flat(q, aimAt.at) > (LED_TOP * sinceMs) / 1000) return q;
+	const k = aheadMs / sinceMs;
+	return {
+		x: q.x + (q.x - aimAt.at.x) * k,
+		y: q.y,
+		z: q.z + (q.z - aimAt.at.z) * k
+	};
 }
 
 /**
@@ -987,8 +1016,9 @@ export interface Roam {
 	readonly aimFrom: Vec3 | null;
 	readonly aimTo: Vec3 | null;
 	/**
-	 * A tracking hunt burst (#1390, `Skill.track`): where the quarry was when
-	 * it opened, and `actionMs` then. Absent: the burst walks its line as laid.
+	 * A hunt burst: where the quarry was when it opened, and `actionMs` then.
+	 * A tracking one moves its line on from there (#1390, `Skill.track`), and
+	 * its torso leads the quarry by it (#3018). Absent: no hunt burst under way.
 	 */
 	readonly aimAt?: { readonly at: Vec3; readonly ms: number };
 	/** The building it shoots at, or -1. */
@@ -2521,6 +2551,7 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 			? burstPoint(
 					roam0,
 					t,
+					position,
 					action === 'hunt' ? prey : undefined,
 					skill.track,
 					actionMs,
@@ -3301,8 +3332,13 @@ function fire(
 			}
 		} else if (exposed && roam.actionMs >= tell) {
 			// The hunt: walk in from wide of the pilot, a little closer every burst.
-			const miss = Math.max(t.nearest, t.firstMiss - t.missStep * bursts);
+			// Up close the whole pattern shrinks with the range (#3018).
 			const q = quarry.position;
+			const range = length(sub(q, position));
+			const near = missScale(range);
+			const wide = Math.max(0, t.firstMiss - t.missStep * bursts);
+			const miss = Math.max(t.nearest, wide * near);
+			const walk = t.walk * near;
 			const away = unit({ x: q.x - muzzle.x, y: 0, z: q.z - muzzle.z });
 			const side = { x: -away.z, y: 0, z: away.x };
 			const swing = (r() - 0.5) * 2;
@@ -3318,15 +3354,21 @@ function fire(
 				y: q.y + (glass.shot ? WINDOW_AIM : 0),
 				z: q.z + off.z * miss
 			};
+			if (machine) {
+				// Too near to miss it to the side: over the top. Laid short of it, the line is still climbing there.
+				const d = flat(position, q);
+				const at = d > 1e-6 ? flat(position, inCone(end, q, position, t.nearest)) / d : 1;
+				end.y += overTop(wide, d, range) * Math.min(1, at);
+			}
 			aimTo = end;
-			aimFrom = { x: end.x - away.x * t.walk, y: end.y, z: end.z - away.z * t.walk };
+			aimFrom = { x: end.x - away.x * walk, y: end.y, z: end.z - away.z * walk };
 			target = -1;
 			left = t.burstRounds;
 			bursts++;
 			// Waiting out the telegraph or cover banks no rounds (#2104).
 			waitMs = 0;
-			// A tracking burst (#1390) keeps its place about the quarry from here.
-			if (track > 0) aimAt = { at: { x: q.x, y: q.y, z: q.z }, ms: roam.actionMs };
+			// A tracking burst (#1390) keeps its place about the quarry from here; its torso leads by it (#3018).
+			aimAt = { at: { x: q.x, y: q.y, z: q.z }, ms: roam.actionMs };
 		}
 	}
 	const laid =
@@ -3334,7 +3376,9 @@ function fire(
 			? lerp3(aimFrom, aimTo, 1 - (left - 1) / Math.max(1, t.burstRounds - 1))
 			: null;
 	// A tracking hunt burst (#1390): its next round's line moved on with the quarry.
-	const line = laid && action === 'hunt' ? tracked(laid, aimAt, quarry, track) : laid;
+	// Every hunt round stays in the cone about the quarry (#3018), as its torso does.
+	const cone = (p: Vec3) => inCone(p, quarry.position, position, t.nearest);
+	const line = laid && action === 'hunt' ? cone(tracked(laid, aimAt, quarry, track)) : laid;
 	// Still turning onto the round's line (#1241): it waits, and banks no rounds while it does.
 	const turning = !!line && faceTol != null && !faces(position, orientation, line, faceTol);
 	const gate = !firing
@@ -3357,7 +3401,7 @@ function fire(
 		cannonDue = false;
 		// A grunt's rounds scatter off their line (#909), never inside `nearest` of you.
 		const aim =
-			action === 'hunt' && spread > 0 ? scatter(line, quarry.position, spread, t, r) : line;
+			action === 'hunt' && spread > 0 ? cone(scatter(line, quarry.position, spread, t, r)) : line;
 		// Its guns take turns, round by round (#1331).
 		const gun = muzzleOf(position, orientation, guns, left);
 		// Every round stops on the first thing in its way (#971 S2): up a wall,
