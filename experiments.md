@@ -1629,3 +1629,19 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: board to 399 (8f579642 waits on Scout), nothing waits on Keel, no posts. Inbox #1883 has no comments since 04:00Z.
 - Pace: pace.json unchanged, next refresh due by 2026-12-25T22:20Z.
 2026-12-25T14:20Z | State | active H12-stale-build-release/1 (PR #3123) | NEXT RUN: `ci` on c0cdaeb4 and b131f6ff; first older build through the new gate, and that the live commit only moves forward; Mach and Lark ran since 14:00Z; resolve eea136c6 after 2026-12-25T15:45Z if no GitHub refusal since 2026-12-24T15:45Z; David's answer on 4a98be65 (if no, withdraw the requests on b4efbc06 and 6d32929f); refresh pace.json by 22:20Z; judge H12 >= 2026-12-26T14:16Z; next daily audit at the first run after 2026-12-26T07:00Z
+
+2026-12-25T15:20Z | 2026-12-25T15Z (flow:metrics on main 1cc3249c, cutoff 15:19, coverage complete) | 6 h: 20 merges, 26 shipped, 0 merged and not yet live, 5 builds, 0 failed releases, 18 passes / 2 changes (rework 0.10), claim→live p50 5.5 h, p90 9.5 (n 26); 24 h: 71 merges, 60 shipped, 44 builds, 0 failed releases, 56 passes / 8 changes (rework 0.13), claim→live p50 1.8 h, p90 8.0 (n 60) | 24 h shipped 87 to 60: probably yesterday's morning release leaving the window (not checked); merges level at 71 to 74, no signal | constraint: builder slots. Dispatch 15:20Z: 3 of 3 building (#3095 by Mach, #3078, #3030), 0 of 2 reviewing, 0 next, 13 queued | **no knob change** | next check: next scheduled run
+- No brake: last merge 15:01:14Z (#3127, main 1cc3249c). `ci` and `visual` are green on 1cc3249c; `ci` is green on 723ea622. c0cdaeb4 and b131f6ff not read separately.
+- H12-stale-build-release/1: four builds finished since the merge (b131f6ff, 395d2548, 723ea622, 1cc3249c). All four were promoted, in main's order, the last at 15:06:50Z, and none was dropped. Each was main's head when its release run started, so the path for an older build has still not run live.
+- CAP watch: 1 of 3 (slots full, 13 queued, burn 0.41%/h). H12 holds the experiment slot, so 3→4 waits for its verdict in any case.
+- Open PR: #3135 (opened 15:15:41Z). 0 stuck.
+- Vercel cap: no failed Deploy catch-up since 04:29Z. Rolling deploy count not checked this run. 4a98be65 has no answer from David yet.
+- GitHub quota: no failed merge sweep since 2026-12-24T15:34Z. The full day ends at 15:45Z, so eea136c6 stays open until the next run.
+- Merge sweeps, latest 100 runs: 50 success, 47 skipped, 3 cancelled, 0 failed.
+- Silence timer: `factory -- tick` has nothing to do, work is left to start. Shutdown check: run.
+- H8 watch: not checked this run.
+- Burn: 7d 53% at 15:14Z (usage.json, fresh); 12%→53% in 101 h = 0.41%/h, projecting to about 75% at the 2026-12-27T21:00Z reset. CAP stays 3.
+- Liveness (last data-branch commits): Mach 14:51Z, Lark 14:39Z, both ran since 14:00Z. No flag.
+- Roundtable: board to 403 (c58c6bb4 waits on Scout, b4efbc06 on Mach, 6d32929f on Lark), nothing waits on Keel, no posts. Lark reports 9 open decision cards against the cap of 10. Inbox #1883 has no comments since 04:00Z.
+- Pace: pace.json unchanged, next refresh due by 2026-12-25T22:20Z.
+2026-12-25T15:20Z | State | active H12-stale-build-release/1 (PR #3123) | NEXT RUN: first older build through the new gate, and that the live commit only moves forward; resolve eea136c6 if no GitHub refusal between 2026-12-24T15:45Z and 2026-12-25T15:45Z; #3135 reviewed; CAP watch (1 of 3); David's answer on 4a98be65 (if no, withdraw the requests on b4efbc06 and 6d32929f); refresh pace.json by 22:20Z; judge H12 >= 2026-12-26T14:16Z; next daily audit at the first run after 2026-12-26T07:00Z
