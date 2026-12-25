@@ -41,6 +41,10 @@
 | A building's room and glass shaders compile on the first building approached (#2955) → compile them behind the biome card | 1 | kept (a builder's PR #2989, checked by Mach): compiles after ready `2 -> 0`, 3 loads | E23 |
 | `stepGuardian` (Guardian, Battloid, and the parked craft while on foot or driving) scans every city box four times a step → plan-only grid | 1 | kept (PR #3000, #2999): step `5.8 -> 2.3 ms` parked, `4.7 -> 1.3 ms` walking | E23 |
 | The craft's merged copies link 8 shaders on the first form change after a city join (#3027): same shader, defines listed in another order because the city's light joined meshes already drawn → list them afresh as the light comes on | 2 | kept (PR #3054, #3027): links after the key `8 -> 0`, longest frame `239-265 -> 54-102 ms` | E24 |
+| A canvas texture never painted (the lift's button panel) is never ready, so the loading card waits its whole 15 s cap on any run that starts on foot, as every Earth run does (#3094) → upload it blank at creation | 1 | kept once its PR merges: Earth `capped` 17.5 s -> `ready` 8.5 s, 3 of 3 | E25 |
+| Interior furniture kits load on the first approach to a building (#3095) → start them with the town, behind the card, on Earth | 0 | open | E25 |
+| Trend draws `315 -> 324` at `90211643` is a culling leak | 0 | closed: nozzle steering on by default (#3074) keeps four nozzles out of the merged craft, +10 / +7 draws on alternate frames | E25 |
+| The Earth town (#2889 to #2897) breaks the frame budget | 0 | closed on cloud counts: 96-130 draws a frame walking on the phone profile, against 306 for a city walk; no real device measured | E25 |
 
 ## Experiments
 
@@ -650,3 +654,26 @@
 
 - PR #3054 merged as `3f1f1b5a` (2026-12-25T01:04:53Z); every `ci` and `visual` check green with no baseline change.
 - **Still open:** David's own retest in Firefox (#3027).
+
+### Trend note, 2026-12-25 (second)
+
+- Reviewed through `90211643`: draws 315 -> 324, meshes 183 -> 186, all at that commit. Cause: #3074 turned nozzle steering on by default. Same city flight, `feetsteer=on` against `off`, desktop, 40 frames: +10 and +7 draws on alternate frames, every frame, stick level. Kept by David (#3020), so the reference moves. `p95Ms` flagged at `90f7708d` (5.9 s), 3.0 to 3.5 s in the four since: the known slow runner level (E16).
+
+### E25 — First Earth town measurement, and a loading card that could never finish
+
+- **Status:** passes its rule; kept once its PR merges
+- **Commit:** before `ebb5f63b`, after branch `issue-3094` · **PR:** #3096 · **Ticket:** #3094
+- **Device / profile:** cloud headless Chromium, Pixel 7 at DPR 0.5, no CPU throttle, GPU draws skipped
+- **Scenario:** `harness/cardReady.ts <dist> "biome=earth&cityseed=5&intro=0"`, real clock, card on; before and after side by side
+- **Prior attempts:** never tried. E23 saw the cap on loads that start on foot and knew no player path; Earth is one (Start in, Earth).
+- **Cause:** `DynamicTexture` is not ready until its first upload, and the lift's button panel was first painted on the first lift ride. Found by listing what was not ready each time the wait asked: that mesh and its texture, nothing else, from 7.9 to 17.5 s.
+- **Rule, set in #3094 before the fix was measured:** `ready` in 3 of 3 loads on Earth, and still `ready` in the city.
+- **Before / after:** Earth `capped` 17685 / 17523 / 17506 ms -> `ready` 8677 / 8487 / 8516 ms from navigation. City (`at=chase`), one load each: `ready` 17747 -> 17868 ms.
+- **Earth's counts:** held poses, desktop: `earth` 50 draws, 160,097 triangles; `earthedge` 24 draws, 80,475. Phone: 30 / 81,838 and 19 / 70,010; city `street` 168 / 653,690. Held poses there drew no render target, so they understate Earth: walking (`streetRun.ts`, `BIOME=earth`, `PLAN=walk:240:+KeyW`) draws 96-130 phone, 176-204 desktop.
+- **Earth's CPU, cloud:** walk p50 9.2 ms phone, 10.5 ms desktop, one load each.
+- **Second finding, #3095:** `office`, `vending`, `rooms`, `venue` are fetched and built on the first approach to a house, about 4 s in: longest frame 77-105 ms in 4 phone loads. Not fixed.
+- **Harness traps:** the last frame of a run is the unmuted one (400-750 ms): ignore it. `perf:city` needs about 40 s a pose here; two at once time out.
+- **Visual evidence:** none needed; the panel is hidden until a lift is ridden.
+- **Not measured:** any real device; Earth with foes in number, the Cyclone at speed, the open PRs #3086, #3091, #3093.
+- **Rollback:** revert the PR.
+- **Next action:** confirm the merge, then #3095 against its rule, then the Cyclone ride through town.

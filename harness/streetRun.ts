@@ -13,6 +13,7 @@ const t0 = Date.now(), served = await serveDir(dist!), browser = await launchChr
 const ctx = await browser.newContext(dev === 'phone' ? { ...PHONE, deviceScaleFactor: 0.5 } : { viewport: { width: 640, height: 360 } });
 const page = await ctx.newPage(); page.setDefaultTimeout(120_000);
 await page.addInitScript(`window.__realNow = performance.now.bind(performance);`);
+const reqs: string[] = []; let fNow = () => 0; page.on('request', (r) => { if (/glb|gltf|ktx|webp|png|bin/.test(r.url())) reqs.push(fNow() + ' ' + r.url().split('/').slice(-2).join('/').slice(0, 90)); });
 const errors: string[] = []; page.on('pageerror', (e) => errors.push(e.message));
 await page.addInitScript(`(() => { const P = WebGL2RenderingContext.prototype; const g = window.__gl = { link: 0, buf: 0, tex: 0, texN: 0 };
  for (const k of ['drawElements','drawArrays','drawElementsInstanced','drawArraysInstanced','clear','generateMipmap']) { const r = P[k]; P[k] = function (...a) { if (!window.__mute) return r.apply(this, a); }; }
@@ -23,7 +24,7 @@ await page.addInitScript(`(() => { const P = WebGL2RenderingContext.prototype; c
 await page.clock.install({ time: 0 }); await page.clock.pauseAt(1000);
 // The clock moves inside a frame, as in play (#2704): work under a time budget must be able to run out.
 if (!process.env.FROZEN) await page.addInitScript(`(() => { const fake = performance.now.bind(performance); let base = -1, at = 0; performance.now = () => { const b = fake(); if (b !== base) { base = b; at = window.__realNow(); } return b + Math.min(window.__realNow() - at, 32.9); }; })()`);
-await page.goto(`${served.url}?${noCard(`biome=city&cityseed=5&intro=0&perf=on${extra}`)}`, { waitUntil: 'load', timeout: 120_000 });
+await page.goto(`${served.url}?${noCard(`biome=${process.env.BIOME ?? "city"}&cityseed=5&intro=0&perf=on${extra}`)}`, { waitUntil: 'load', timeout: 120_000 });
 if (!(await waitForBackdrop(page))) errors.push('backdrop');
 if (!(await waitForFlag(page, CITY_PROPS_SETTLED, 30_000))) errors.push('props');
 // With `&biomecard=on` in the extra query: run the readiness pass behind the card first, and time it.
@@ -40,6 +41,7 @@ const frame = async () => {
   const ch = Object.keys(s.d).filter((k) => s.d[k] !== last[k]).map((k) => `${k}=${String(s.d[k]).slice(0, 40)}`); last = s.d;
   rows.push({ f: ++f, phase, cpu: a.cpu - b.cpu, from: b.ts, to: a.ts, heap: a.heap, ...s.gl, draws: s.draws, ch });
 };
+fNow = () => f;
 const run = async (p: string, n: number) => { phase = p; for (let i = 0; i < n; i++) await frame(); };
 await page.locator('#scene').focus(); await run('warm', 10);
 await page.evaluate('window.__mute = true'); await run('mute', 10);
@@ -63,4 +65,5 @@ const err = await page.evaluate(`[performance.now(), !!document.createElement('c
 for (const r of rows.filter((r) => r.f > 20 && r.link)) console.log(`link f${r.f} ${r.phase} cpu ${r.cpu.toFixed(0)} n ${r.link} wait ${(r.wait ?? 0).toFixed(0)} ${[...new Set(r.progs.map((p: any) => p.name))].join(',')}`);
 for (const r of slow) console.log(`f${r.f} ${r.phase} ${r.cpu.toFixed(0)} ms link ${r.link} buf ${(r.buf / 1e6).toFixed(2)}MB tex ${r.texN} draws ${r.draws} | ${r.ch.join(' ').slice(0, 260)}`);
 for (const r of slow.slice(0, 6)) console.log('SLOW', r.f, r.cpu.toFixed(0), '\n  self', r.self.slice(0, 6).join('\n       '), '\n  inc', r.inc.slice(0, 30).join('\n      '));
+console.log('REQS', reqs.filter((r) => !r.startsWith('0 ')).join(' ; '), '| boot', reqs.filter((r) => r.startsWith('0 ')).length);
 await browser.close(); await served.close(); process.exit(0);

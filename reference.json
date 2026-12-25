@@ -2,13 +2,13 @@
   "note": "Cloud references are counts-first: SwiftShader ms only rank within one run. Real-device targets (david-pc, david-phone) stay open until real-play captures meet <=16.67 ms p95 interval and <=13.33 ms critical-path work.",
   "scenarios": {
     "perf route v1 / cloud-swiftshader": {
-      "commit": "c3314df39db358d9714067fac55010b128cde7e8",
-      "date": "2026-12-23",
-      "reason": "Moved from 7d9ef959 (297) after #2679 made head look standard (E18 trend note). Numbers from the trend job, on a slower runner than the last reference.",
-      "drawCalls": 313,
-      "activeMeshes": 183,
-      "p50Ms": 2280.3,
-      "p95Ms": 4309
+      "commit": "90211643ae9324f4da8615e31008ad5c43dc3226",
+      "date": "2026-12-25",
+      "reason": "Moved from c3314df3 (313, then 315) after #3074 made nozzle steering standard (E25 trend note). Numbers from the trend job.",
+      "drawCalls": 324,
+      "activeMeshes": 186,
+      "p50Ms": 1844.4,
+      "p95Ms": 3461.1
     },
     "perf:city all poses / cloud-swiftshader": {
       "commit": "bfad7375fbd9b8b2cc6403ee0b3efc8fe706a44e",
@@ -80,6 +80,29 @@
       "liveTransformWalk2560x1305VsyncAfterE6P95Ms": 19.4,
       "realPlayCapturePreE5AndE6": "capture-20261220T0626Z (b40387e, 2560x1305 DPR 1.5): p50 20.4 / p95 42.9 ms (target stays open pending post-#2210/#2231 on-device capture)"
     },
-    "david-phone": "unknown: no on-device capture yet (#1993)"
+    "david-phone": "unknown: no on-device capture yet (#1993)",
+    "perf:city earth poses / cloud-swiftshader": {
+      "commit": "ebb5f63b",
+      "date": "2026-12-25",
+      "note": "held poses draw no render target, so they understate play",
+      "drawCalls": {
+        "earth": 50,
+        "earthedge": 24
+      },
+      "triangles": {
+        "earth": 160097,
+        "earthedge": 80475
+      },
+      "phone": {
+        "drawCalls": {
+          "earth": 30,
+          "earthedge": 19
+        },
+        "triangles": {
+          "earth": 81838,
+          "earthedge": 70010
+        }
+      }
+    }
   }
 }

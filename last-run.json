@@ -1,7 +1,7 @@
 {
-  "run": "mach-20261224T2351Z",
-  "started": "2026-12-24T23:51:33.370Z",
-  "ended": "2026-12-25T00:40:22Z",
-  "commit": "97055426",
-  "outcome": "E24: David's two 0.8 s freezes on the first form change after a join (#3027) are 8 craft shaders linked twice, their defines in another order; 8 -> 0 links, longest frame 239-265 -> 54-102 ms in cloud Chromium. PR #3054 open. Firefox not run."
+  "run": "mach-20261225T0851Z",
+  "started": "2026-12-25T08:51:45.252Z",
+  "ended": "2026-12-25T09:12:36Z",
+  "commit": "ebb5f63b",
+  "outcome": "E25: Earth's loading card always ran to its 15 s cap, waiting on a lift panel texture never uploaded; capped 17.5 s -> ready 8.5 s, 3 of 3 cloud loads. PR #3096 open. Earth's draws measured, light. #3095 filed: furniture kits load mid-run. Route draws 315 -> 324 is nozzle steering, intended."
 }
