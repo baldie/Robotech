@@ -48,6 +48,7 @@ import {
 	loadKept,
 	secondsLeft,
 	STORE_ITEMS,
+	type Goods,
 	type EconomyTuning,
 	type StoreItem,
 	type Wallet
@@ -300,6 +301,8 @@ import {
 } from './hand/hand';
 import type { Garages } from './earth/garage';
 import type { GarageRules } from './earth/garageStep';
+import type { Trucks } from './earth/trucks';
+import type { TruckRules } from './earth/truckStep';
 import type { DecoyRules } from './earth/decoyStep';
 import type { FallenBox } from './worldStep';
 import { type Mines, type MineTuning } from './earth/mines';
@@ -618,6 +621,8 @@ export interface RunRules {
 	readonly decoy?: DecoyRules | null;
 	/** The Earth town's garages (#2902, earth/garageStep), one with a spare Cyclone. Absent or null: none. */
 	readonly garages?: GarageRules | null;
+	/** The Earth town's trucks (#2903, earth/truckStep), where Protoculture is spent. Absent or null: none. */
+	readonly trucks?: TruckRules | null;
 	/** The Invid Scouts (#2895, core/earth/scout): where they live, and where each run starts them. Absent or null: none. */
 	readonly scouts?: { readonly world: ScoutWorld; readonly start: readonly Scout[] } | null;
 	/**
@@ -1397,6 +1402,8 @@ export interface Run {
 	readonly ruins?: Ruined;
 	/** The Earth town's garages (#2902, earth/garage): spares left, and those open. Absent without their rules. */
 	readonly garages?: Garages;
+	/** The Earth town's trucks (#2903, earth/trucks): how far down each tailgate is. Absent without their rules. */
+	readonly trucks?: Trucks;
 	/** The way into the Earth town (#2905, earth/mesaStep), open or shut. Absent without its rules. */
 	readonly mesa?: MesaRun;
 	/** The Earth town's mines (#2901, earth/mines): the one in hand and those planted. Absent without their rules. */
@@ -1528,8 +1535,8 @@ export interface RunInput {
 	 * absent reads as never. The Use (`exit`) skips one too.
 	 */
 	skip?(): boolean;
-	/** A press to buy `item` at a depot's store (#1616), consumed; absent reads as never. */
-	buy?(item: StoreItem): boolean;
+	/** A press to buy `item` at a depot's store (#1616) or a truck (#2903), consumed; absent reads as never. */
+	buy?(item: Goods): boolean;
 	/** Ready (#1616): the countdown between waves ends now. Consumed; absent reads as never. */
 	ready?(): boolean;
 }
@@ -1814,8 +1821,8 @@ export interface RunStep {
 	 * not buy (`short` of dolls, or nothing it can take now), or Ready said.
 	 */
 	readonly store?: {
-		readonly bought?: StoreItem;
-		readonly refused?: { readonly item: StoreItem; readonly why: StoreRefusal };
+		readonly bought?: Goods;
+		readonly refused?: { readonly item: Goods; readonly why: StoreRefusal };
 		readonly ready?: true;
 	};
 	/**

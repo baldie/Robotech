@@ -12,7 +12,7 @@ import { createTiltCentre } from '../../core/input/tiltCentre';
 import { keyPitch, wheelThrottle } from '../../core/input/desktop';
 import { keyYawRoll } from '../../core/input/fighterKeys';
 import type { InputDevice, InputIntent } from '../../core/input/intent';
-import { STORE_ITEMS, type StoreItem } from '../../core/economy/economy';
+import { STORE_ITEMS, type Goods } from '../../core/economy/economy';
 import { isPhone } from './phone';
 import { addGround, keyGround, padGround, type GroundSteer } from '../../core/input/strafe';
 import {
@@ -316,11 +316,11 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		if (foot && blaster) shootPending = true;
 	};
 	// The depot's store (#1616): 1 to 4 on foot buy (core/economy STORE_ITEMS order), N is Ready.
-	const buyPending = new Set<StoreItem>();
+	const buyPending = new Set<Goods>();
 	/** The pad's cursor in the store's lines (#1822), an index into STORE_ITEMS: view state, never the run's. */
 	let storeCursor = 0;
 	let readyPending = false;
-	const buyItem = (code: string): StoreItem | null => {
+	const buyItem = (code: string): Goods | null => {
 		const i = (KEYS.buy as readonly string[]).indexOf(code);
 		return foot && i >= 0 ? (STORE_ITEMS[i] ?? null) : null;
 	};
@@ -1245,7 +1245,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			return pressed;
 		},
 		/** A buy press for `item` since the last call (#1616): 1 to 4 or the pad's d-pad on foot (#1687), or its store chip. */
-		consumeBuy(item: StoreItem): boolean {
+		consumeBuy(item: Goods): boolean {
 			return buyPending.delete(item);
 		},
 		/** A Ready press since the last call (#1616): N, the pad's Back (#1687), or the Ready chip. */
@@ -1258,8 +1258,10 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		storeCursor(): number {
 			return storeCursor;
 		},
+		/** What the store lists now (#2903): a depot's goods, or a truck's. */
+		setStock(_items: readonly Goods[]) {},
 		/** A store chip tapped or clicked (#1616). */
-		pressBuy(item: StoreItem) {
+		pressBuy(item: Goods) {
 			buyPending.add(item);
 		},
 		/** The Ready chip tapped or clicked (#1616). */

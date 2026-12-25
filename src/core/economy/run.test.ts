@@ -41,7 +41,15 @@ import {
 } from '../run';
 import { WAVES } from '../waves/waves';
 import type { Vec3 } from '../math';
-import { afterDeath, ECONOMY, NO_LEVELS, podTicks, STORE_ITEMS, type StoreItem } from './economy';
+import {
+	afterDeath,
+	ECONOMY,
+	NO_LEVELS,
+	podTicks,
+	STORE_ITEMS,
+	type Goods,
+	type StoreItem
+} from './economy';
 import type { DollOrder } from './dolls';
 
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
@@ -122,7 +130,7 @@ function between(at: Vec3, dolls: number, ms = 0, over: Partial<Run> = {}): Run 
 /** Buys `items` on the first step, Ready on the step `readyOn`. */
 function shopper(items: StoreItem[], readyOn = -1): RunInput {
 	let step = -1;
-	const asked = new Set(items);
+	const asked = new Set<Goods>(items);
 	return {
 		launch: () => false,
 		intent: () => {
@@ -413,7 +421,7 @@ describe('the economy in a run (#1616)', () => {
 			'ready'
 		] as const)
 			expect(PRESSES).toContain(p);
-		let buys = new Set<StoreItem>(['rockets']);
+		let buys = new Set<Goods>(['rockets']);
 		const source: RunInput = {
 			launch: () => false,
 			intent: () => ({ pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false }),

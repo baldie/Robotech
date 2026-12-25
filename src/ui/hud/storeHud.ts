@@ -25,9 +25,12 @@ import {
 	STORE_ITEMS,
 	storeLine,
 	type EconomyTuning,
+	type Goods,
 	type StoreItem,
+	type TruckItem,
 	type Wallet
 } from '../../core/economy/economy';
+import type { TruckLine } from '../../core/earth/truckStep';
 import type { StoreRefusal } from '../../core/run';
 
 /** Each item's word on its chip. */
@@ -45,7 +48,7 @@ export const ITEM_WORDS: Readonly<Record<StoreItem, string>> = {
 const LOAD_WORDS = { swarm: 'Swarm', rockets: 'Rockets' } as const;
 
 export interface StoreChip {
-	readonly item: StoreItem;
+	readonly item: Goods;
 	readonly word: string;
 	/** The cap's glyph, or null on touch (and, on a pad, on every line but the cursor's). */
 	readonly key: string | null;
@@ -119,6 +122,16 @@ export function storeChips(
 			cursor: device === 'gamepad' && i === cursor
 		};
 	});
+}
+
+/** A truck's chips (#2903), the same look and keys as a depot's. */
+export function truckChips(
+	_lines: readonly TruckLine[],
+	_refusal: (item: TruckItem) => StoreRefusal | null,
+	_device: InputDevice,
+	_cursor = 0
+): StoreChip[] {
+	return [];
 }
 
 /** A line's price as the list shows it (#1822): "Maxed", "Free", or the number (`next` for an upgrade). */

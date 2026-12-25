@@ -21,7 +21,9 @@ import { scoutAt, scoutUp, startScouts } from './scout';
 import { apart, dataOf, townOf } from './scout.checks';
 
 const { sim, world } = townOf(5);
-const rulesFor = (more = ''): RunRules => buildCityRules(dataOf(5, more), code, { sim });
+// With the captures' two lying at the start: a played run buys its own at a truck (#2903).
+const rulesFor = (more = ''): RunRules =>
+	buildCityRules(dataOf(5, `&shotmines=on${more}`), code, { sim });
 const rules = rulesFor();
 /** A run of the town with nobody in it but the pilot. */
 function begin(r = rules): Run {
@@ -76,7 +78,7 @@ describe('a mine in the hand (#2901)', () => {
 	it('starts as two lying a few steps from the pilot, clear of everything', () => {
 		for (const seed of [1, 2, 5, 9, 42]) {
 			const { sim } = townOf(seed);
-			const r = buildCityRules(dataOf(seed), code, { sim });
+			const r = buildCityRules(dataOf(seed, '&shotmines=on'), code, { sim });
 			const run = begin(r);
 			const lying = lyingIn(run);
 			expect(lying.map((d) => d.at)).toEqual(mineSpots(townSpawn()));

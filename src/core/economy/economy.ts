@@ -41,6 +41,13 @@ export type Upgrade = (typeof UPGRADES)[number];
 export const STORE_ITEMS = ['swarm', 'rockets', 'beacon', ...UPGRADES] as const;
 export type StoreItem = (typeof STORE_ITEMS)[number];
 
+/** What the Earth town's trucks sell (#2903, core/earth/truckStep), in the list's order. Paid out of the Cyclone's tank. */
+export const TRUCK_ITEMS = ['tank', 'mines'] as const;
+export type TruckItem = (typeof TRUCK_ITEMS)[number];
+
+/** Anything a buy press may ask for, at a depot or a truck. */
+export type Goods = StoreItem | TruckItem;
+
 /** The items bought once at a flat price: the missile loads and the beacon. */
 export type Supply = Exclude<StoreItem, Upgrade>;
 

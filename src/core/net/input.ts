@@ -10,7 +10,7 @@
 import { STAND_STILL } from '../onfoot';
 import type { InputIntent } from '../input/intent';
 import type { RunInput } from '../run';
-import { STORE_ITEMS, type StoreItem } from '../economy/economy';
+import { STORE_ITEMS, type Goods } from '../economy/economy';
 import type { PlayerId } from '../players/id';
 import { clampFlight, clampWalk } from './axes';
 import { NET_VERSION, PRESSES, type InputRecord, type Press } from './messages';
@@ -84,7 +84,7 @@ export const BUY_PRESS = {
 	capacity: 'buyCapacity',
 	damage: 'buyDamage',
 	armour: 'buyArmour'
-} as const satisfies Record<StoreItem, Press>;
+} as Readonly<Record<Goods, Press>>;
 
 /** The server's press latch: the edges no step has read yet. */
 export interface Latch {

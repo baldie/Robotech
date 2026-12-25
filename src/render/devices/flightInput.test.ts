@@ -2066,6 +2066,35 @@ describe('the store on a pad (#1687)', () => {
 		for (const item of STORE_ITEMS) expect(input.consumeBuy(item)).toBe(false);
 	});
 
+	it('buys what the store there lists: 1 and 2, and the d-pad, at a truck on Earth (#2903)', () => {
+		input.setFoot(true);
+		const p = pad(0);
+		pads = [p];
+		input.pollFrame();
+		const tap = (button: number) => {
+			press(p, button, true);
+			press(p, button, false);
+		};
+		// Further down a depot's list than a truck's goes.
+		tap(13);
+		tap(13);
+		tap(13);
+		input.setStock(['tank', 'mines']);
+		expect(input.storeCursor()).toBe(0);
+		tap(15);
+		expect(input.consumeBuy('tank')).toBe(true);
+		tap(13);
+		tap(15);
+		expect(input.consumeBuy('mines')).toBe(true);
+		tap(13);
+		expect(input.storeCursor()).toBe(0);
+		expect(input.consumeBuy('swarm')).toBe(false);
+		// The same list said again leaves the cursor where it is.
+		tap(13);
+		input.setStock(['tank', 'mines']);
+		expect(input.storeCursor()).toBe(1);
+	});
+
 	it('in the machine the d-pad buys nothing, and a press held on getting out needs a fresh one', () => {
 		const p = pad(0);
 		pads = [p];

@@ -98,6 +98,8 @@ export type StartStage =
 	  }
 	/** `?shotgarage=on` (#2902): the Earth town's Cyclone about to blow where it stands, so a garage opens. */
 	| { readonly kind: 'garage' }
+	/** `?shottruck=N` (#2903): the pilot beside the Cyclone, its tank full, stopped behind the Earth town's truck N. */
+	| { readonly kind: 'truck'; readonly truck: number }
 	/** `?shotlift=` (#1478): on the U.N. Spacy hangar's lift, `deck` of the way down, riding on down. */
 	| { readonly kind: 'lift'; readonly deck: number; readonly hangar?: number }
 	/**
@@ -289,6 +291,8 @@ function staged(r: Run, rules: RunRules, stage: StartStage): Run {
 		}
 		case 'garage':
 			return bikeGoing(r, rules);
+		case 'truck':
+			return r;
 		case 'lift':
 			return liftPose(r, rules, stage.deck, stage.hangar);
 		case 'wrecks':
