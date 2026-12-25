@@ -58,7 +58,7 @@ function world(o: { head: string; live: string | null; built?: string[] }) {
 			w.booted.push(url);
 			w.during();
 			return w.passes
-				? { ok: true, reason: '', errors: [] }
+				? { ok: true, frames: 60 }
 				: { ok: false, reason: 'black screen', errors: ['boom'] };
 		},
 		promote: async (id) => {
@@ -199,7 +199,8 @@ describe('planFromStatus, for a build main has moved past', () => {
 		expect(await plan(noCompare)).toBe('skip:ancestry-unknown');
 		expect(await plan(world({ head: 'c', live: 'a', built: [] }))).toBe('skip:ancestry-unknown');
 		const noProject: ReleaseDeps['getDeployment'] = async (id) => {
-			const { projectId: _, ...d } = await older().deps.getDeployment(id);
+			const d = await older().deps.getDeployment(id);
+			delete d.projectId;
 			return d;
 		};
 		expect(await plan(older(), { projectId: undefined, getDeployment: noProject })).toBe(

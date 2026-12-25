@@ -323,6 +323,14 @@ export function releaseOutcome(log: string): 'promoted' | 'already-production' |
 	return null;
 }
 
+/**
+ * The commit a `release` job checked, from its log. The run itself carries
+ * main's head at the time, which may be newer than what went live (#3066).
+ */
+export function releasedSha(log: string): string | null {
+	return /\b([0-9a-f]{40}): check\b/.exec(log)?.[1] ?? null;
+}
+
 // ---- GitHub side -------------------------------------------------------------
 
 export type Http = (path: string) => Promise<{ status: number; headers: Headers; text: string }>;
@@ -531,8 +539,11 @@ export async function gather(
 			if (log === null) return;
 			outcome = releaseOutcome(log);
 			cache[key] = outcome;
+			cache[`sha:${job.id}`] = releasedSha(log);
 		}
-		if (outcome) releases.push({ sha: run.head_sha, at, ok: true });
+		// Runs cached without a sha predate #3066, when only main's head shipped.
+		const sha = (cache[`sha:${job.id}`] as string | null | undefined) ?? run.head_sha;
+		if (outcome) releases.push({ sha, at, ok: true });
 	});
 	releases.sort((a, b) => a.at - b.at || a.sha.localeCompare(b.sha));
 

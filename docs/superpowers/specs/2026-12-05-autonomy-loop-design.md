@@ -279,10 +279,17 @@ the fallback is deploying from the Action with `vercel deploy --prebuilt --prod
   explicit `window.__robotechReady` flag and a minimum frame count, and fails on
   console errors outside a short allowlist. The 30-second flight is added once
   flight is on `main`.
-- **Promote only if** the deployed commit is still `main`'s head, so a slow
-  older check cannot roll production backwards.
+- **Promote only if** the deployed commit contains the commit that is live,
+  read again after the boot check, so a slow older check cannot roll production
+  backwards. *(Changed 2026-12-25, #3066: it had to be `main`'s head exactly,
+  which threw away a quarter of the finished builds. A build `main` has moved
+  past is now checked when it is on `main`, newer than the live commit, and no
+  newer build is ready. If the live commit or the ancestry cannot be read,
+  nothing is promoted.)*
 - **Fail:** production stays on the last good build. The Action keeps **one**
   open `release-blocked` issue, updated in place, not a new issue per failure.
+  A failure of a build `main` has moved past files nothing: the next build
+  answers for itself.
 - Secrets: a Vercel token scoped to this project, as a GitHub Actions secret.
   It never exists on the PC.
 
