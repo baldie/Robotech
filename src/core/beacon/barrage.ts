@@ -14,17 +14,15 @@
  *   (`inZone`, #1727) and points the way out. It is never shorter than
  *   `warnMs` (`warned` holds the volley back if need be).
  * - **Then it hurts:** its rounds and the buildings it brings down hurt any
- *   player there (`caughtIn`, `fellHarms`): the one exception to "no friendly
- *   fire" (spec section 7.4). Players' own fire still passes through teammates.
+ *   player there, on foot or in a Veritech (core/players/world `reaching`, core/worldStep
+ *   `fellHarms`): the one exception to "no friendly fire" (spec section 7.4). Players' own fire still passes through teammates.
  *
  * The window lives on the run record as the strike's own clock (`fireAt`, and
  * the rounds once they leave); everything here reads it. Engine-free, seeded
  * by the strike, plain data out: `BarrageView` crosses the wire in `RunStep`.
  * Every number is a guess (taste:pacing), not yet seen by David.
  */
-import { pilotKiller, type DeathTuning } from '../death/death';
 import type { Vec3 } from '../math';
-import type { Occluders } from '../world/occlusion';
 import { cutFlight, type CutTuning } from './cutscene';
 import { BEACON, type Beacon, type BeaconTuning, type RoofPart, type Strike } from './beacon';
 
@@ -194,43 +192,4 @@ export function barrageView(
 		...(siren ? { siren: true as const } : {}),
 		inZone: inZone(zone, pilot, roofs, w)
 	};
-}
-
-/** A player on foot in a shared world: their id and soles (null in a machine). */
-export interface PlayerAt {
-	readonly id: number;
-	readonly soles: Vec3 | null;
-}
-
-/**
- * The players on foot the barrage's rounds landing at `landed` kill (spec
- * section 7.4, #1618): every one in a round's reach, whoever planted it, as a
- * foe's shell does (core/death `pilotKiller`). The planter's roof never takes
- * a round (core/beacon `keepOff`), so they are safe up there.
- */
-export function caughtIn(
-	landed: readonly Vec3[],
-	players: readonly PlayerAt[],
-	death: DeathTuning,
-	occluders?: Occluders | null
-): number[] {
-	if (!landed.length) return [];
-	return players.flatMap((p) =>
-		p.soles && pilotKiller([], landed, p.soles, death, occluders) ? [p.id] : []
-	);
-}
-
-/** What brought a building down: a foe, the beacon's barrage, or player `id`'s own fire. */
-export type FelledBy =
-	| { readonly kind: 'foe' }
-	| { readonly kind: 'barrage' }
-	| { readonly kind: 'player'; readonly id: number };
-
-/**
- * Whether a building coming down harms player `who` under it (spec section
- * 7.4): one a foe or the barrage brings down is the world's hazard and harms
- * everyone; one a player's fire brings down harms only that player.
- */
-export function fellHarms(by: FelledBy, who: number): boolean {
-	return by.kind !== 'player' || by.id === who;
 }

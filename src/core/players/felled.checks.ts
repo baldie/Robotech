@@ -1,0 +1,109 @@
+/** What the tests of a building coming down on players share (#3033): one block of the shipped city a blow from its end, and who strikes that blow. */
+import { footprintOf, RUIN, RUIN_STAGES } from '../city/ruin';
+import type { Ruined } from '../city/ruinSim';
+import { NO_TEARS } from '../city/reliefRuin';
+import type { Vec3 } from '../math';
+import * as onFoot from '../onfoot';
+import type { Run, RunRules, RunStep } from '../run';
+import { afoot, calm, sim } from './stepWorld.checks';
+
+const { layout } = sim;
+
+/** A plain block tall enough to fall further inside than anyone lives through (onfoot/fall). */
+export const BLOCK = layout.buildings.findIndex((b) => {
+	const p = b.parts[0]!;
+	const plain = b.parts.length === 1 && p.shape === 'box' && !p.slope && !b.depot && !b.prefab;
+	return plain && p.y1 - p.y0 > 30 && p.y1 - p.y0 < 45;
+});
+const part = layout.buildings[BLOCK]!.parts[0]!;
+const plan = footprintOf(layout.buildings[BLOCK]!);
+const wall: Vec3 = { x: part.x0 + 0.5, y: part.y0 + 6, z: (part.z0 + part.z1) / 2 };
+/** In its middle, `up` metres over its floor. */
+export const inside = (up = 0.1): Vec3 => ({
+	x: (part.x0 + part.x1) / 2,
+	y: part.y0 + up,
+	z: (part.z0 + part.z1) / 2
+});
+/** On the street, well clear of it. */
+export const outside: Vec3 = { x: plan.x0 - 60, y: 0.2, z: plan.z0 };
+
+/** One blow from finished, its last leg held long enough. */
+const worn = (clock: number, hp: number): Ruined => ({
+	buildings: {
+		hurt: {
+			[BLOCK]: { hp, level: 4, hits: [], lastLegAt: clock / 1000 - RUIN_STAGES.floorS - 1 }
+		},
+		pending: []
+	},
+	tears: NO_TEARS,
+	thrown: []
+});
+
+/** A player on foot at `at`, the block `hp` from its end. */
+export function standing(at: Vec3, hp = 0.05): Run {
+	const base = afoot(calm);
+	const foot = onFoot.createPilot(at, 0);
+	return { ...base, foot, footBefore: foot, ruins: worn(base.clock, hp) };
+}
+/** One in their Veritech, clear of it. */
+export function flown(hp?: number): Run {
+	const run = standing(outside, hp);
+	const position = { ...outside, y: 120 };
+	const craft = { ...run.craft, position, speed: 0 };
+	return { ...run, foot: null, footBefore: null, craft, craftBefore: craft };
+}
+
+type Said = Partial<RunStep>;
+const at = wall;
+const shot = { from: { ...at, x: at.x - 60 }, to: at, travelMs: 0, lands: 'world' as const };
+/** A blow on its wall, as each step that strikes one says it. */
+export const BLOWS = {
+	round: { gun: { from: shot.from, shots: [shot], events: [] } },
+	missile: {
+		missiles: {
+			launched: 0,
+			salvo: false,
+			load: 'dumbfire',
+			bursts: [{ at, onTarget: false, dumb: true }],
+			events: []
+		}
+	},
+	foe: { intruderFire: { shots: [], blasts: [at] } },
+	barrage: { beacon: { landed: [at] } }
+} as unknown as Readonly<Record<'round' | 'missile' | 'foe' | 'barrage', Said>>;
+
+export interface Blow {
+	/** Whose step strikes it; null: the world's own, in whichever step moves it. */
+	readonly by: string | null;
+	readonly on: number;
+	readonly said: Said;
+}
+
+/** `calm`, its buildings struck by each of `blows` on its tick. */
+export function struck(blows: readonly Blow[]): RunRules {
+	const ruins = calm.ruins!;
+	let clock = -1;
+	let tick = 0;
+	return {
+		...calm,
+		ruins: {
+			stand: (ruined, now) => ruins.stand(ruined, now),
+			fallen: (id) => ruins.fallen(id),
+			open: (world, feet) => ruins.open(world, feet),
+			softens: (feet, who) => ruins.softens(feet, who),
+			step(was, step, r) {
+				if (was.clock > clock) {
+					clock = was.clock;
+					tick++;
+				}
+				const mover = !was.others?.worldMoved;
+				const now = blows.filter((b) => b.on === tick && (b.by ? b.by === was.you : mover));
+				return ruins.step(was, Object.assign({ ...step }, ...now.map((b) => b.said)), r);
+			}
+		}
+	};
+}
+
+/** Seconds it takes to come down once it is finished: to start, and until whoever was in it has landed. */
+export const FALLS = RUIN.rumbleS + 0.5;
+export const LANDS = RUIN.rumbleS + RUIN.sinkS + 1;

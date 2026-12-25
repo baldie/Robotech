@@ -93,8 +93,8 @@ type Tell<K extends Field> = (
 	said: NonNullable<RunStep[K]>,
 	run: Run
 ) => readonly {
-	/** Whose doing: the player whose step it was, or the world's. */
-	readonly whose: 'player' | 'world';
+	/** Whose doing: the player whose step it was, or the world's; or another player it is about. */
+	readonly whose: 'player' | 'world' | PlayerRef;
 	readonly at: Vec3 | null;
 	readonly said: NonNullable<RunStep[K]>;
 }[];
@@ -165,7 +165,11 @@ const TOLD: { readonly [K in Field]: Tell<K> } = {
 				: [])
 		];
 	},
-	repair: theirs(),
+	// One who spent a kit on a teammate's Veritech (#3033): its own player hears it whole again.
+	repair: ({ whose, ...said }, run) => [
+		{ whose: 'player', at: bodyAt(run), said },
+		...(whose === undefined ? [] : [{ whose: { player: whose }, at: bodyAt(run), said }])
+	],
 	hand: theirs(),
 	cells: theirs(),
 	// Taking and planting it is the player's; the Destroid and its strike are the world's.
@@ -248,7 +252,7 @@ export function stepEvents(
 		for (const t of (TOLD[field] as Tell<Field>)(said as never, run))
 			out.push({
 				kind,
-				who: t.whose === 'player' ? you : null,
+				who: t.whose === 'player' ? you : t.whose === 'world' ? null : t.whose,
 				at: t.at,
 				said: t.said
 			} as ToldEvent);

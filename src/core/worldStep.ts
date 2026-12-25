@@ -14,6 +14,7 @@ import { CONTACT } from './world/contact';
 import { foeModel } from './foes/pods';
 import { engaged } from './waves/waves';
 import { capsOf } from './playerMode';
+import type { PlayerId } from './players/id';
 import { placeAt } from './place/place';
 import { inSpacyPlace } from './city/spacyHangar';
 import { liftLive } from './spacy/lift';
@@ -234,17 +235,40 @@ function sealedBelow(run: Run, rules: RunRules, at: Vec3): boolean {
 }
 
 /**
- * `buildingDown` with the building's box already read from the layout. A
- * pilot down in the hangar is sealed from it (#1771): the hall and the shaft
- * lie under the street, whatever stands over them.
+ * Whether a building coming down harms player `who` under it (multiplayer spec
+ * section 7.4, #3033): one that player `by` brought down harms only them, so no
+ * friend; one a foe or the beacon's barrage did (nobody's) harms everybody.
  */
-export function buildingDownAt(run: Run, rules: RunRules, building: number, box: FallenBox): Run {
+export function fellHarms(by: PlayerId | undefined, who: PlayerId | undefined): boolean {
+	return by === undefined || by === who;
+}
+
+/**
+ * What building `building` starting down, by `by`'s hand, does to this run's
+ * pilot. One down in the hangar is sealed from it (#1771): the hall and the
+ * shaft lie under the street, whatever stands over them.
+ */
+export function fellOn(
+	run: Run,
+	rules: RunRules,
+	building: number,
+	box: FallenBox,
+	by?: PlayerId
+): Run {
 	const pilot = run.foot?.position;
-	if (pilot && rules.death && !sealedBelow(run, rules, pilot) && underRoof(box, pilot))
-		run = applyHit(
-			run,
-			{ victim: { kind: 'pilot' }, damage: 1, through: true, building },
-			rules
-		).run;
-	return buildingFell(run, rules, building);
+	if (!pilot || !rules.death || !fellHarms(by, run.you)) return run;
+	if (sealedBelow(run, rules, pilot) || !underRoof(box, pilot)) return run;
+	return applyHit(run, { victim: { kind: 'pilot' }, damage: 1, through: true, building }, rules)
+		.run;
+}
+
+/** `buildingDown` with the building's box already read from the layout, and who brought it down. */
+export function buildingDownAt(
+	run: Run,
+	rules: RunRules,
+	building: number,
+	box: FallenBox,
+	by?: PlayerId
+): Run {
+	return buildingFell(fellOn(run, rules, building, box, by), rules, building);
 }

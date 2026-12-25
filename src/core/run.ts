@@ -386,7 +386,7 @@ import { supplyAsBody } from './world/pickups';
 import { LAYER } from './world/layers';
 import type { MoverFrame } from './world/movers';
 import { faces, spot, type Footprint } from './onfoot/facing';
-import { headingOf, machineBox, machineFeet, machineSolids } from './onfoot/shape';
+import { headingOf, machineBox, machineFeet, machineSolids, type Standing } from './onfoot/shape';
 import { stepGaze, type LookAround } from './foes/lookAround';
 import { stepCuriosity } from './foes/curiosity';
 import { RAU_MOTION, stepRauPose } from './foes/rauRig';
@@ -1149,6 +1149,8 @@ export interface RunRules {
 		readonly step: (was: Run, step: RunStep, rules: RunRules) => RunStep;
 		readonly fallen: (building: number) => boolean;
 		readonly open: (world: FootSurroundings, feet: Vec3) => FootSurroundings;
+		/** Whether `who`, dropping at `at`, falls with a building a teammate brought down (#3033): it is no fatal fall. */
+		readonly softens: (at: Vec3, who: PlayerId | undefined) => boolean;
 	} | null;
 	/**
 	 * The city's glass (#363, #2425, core/city/glassSim): `step` breaks what the
@@ -1435,12 +1437,17 @@ export interface Around {
 	readonly safe?: true;
 }
 
-/** What the foes fired this step: where it goes, whoever it reaches (#3031). */
+/** What the foes fired this step: where it goes, whoever it reaches (#3031). To the players after the first, the barrage's rounds are in it (#3033). */
 export interface FoeFire {
 	readonly shots: readonly RoamShot[];
 	readonly blasts: readonly Vec3[];
 	/** The other players whose parked Veritech it was fired at. Absent: none. */
 	readonly parked?: readonly PlayerId[];
+}
+
+/** A teammate's damaged Veritech (#3033), as somebody with a kit finds it. */
+export interface HurtMachine extends Standing {
+	readonly id: PlayerId;
 }
 
 /** What a step needs of the players it is not stepping (#2427). */
@@ -1453,6 +1460,8 @@ export interface Others {
 	readonly spared?: readonly number[];
 	/** The racks (by building) whose kit is in one of their hands (#925). */
 	readonly racks: readonly number[];
+	/** Their damaged Veritechs, for one on foot with a kit in hand (#3033). Absent: none, or no kit. */
+	readonly hurt?: readonly HurtMachine[];
 	/** One of them is not MIA (#2429): this one's death neither ends the run nor freezes it. */
 	readonly up?: true;
 	/**
@@ -1774,7 +1783,12 @@ export interface RunStep {
 		readonly ended?: boolean;
 	};
 	/** Repair this step (#446): a toolkit taken from a rack, or the hull repaired. */
-	readonly repair?: { readonly taken: boolean; readonly repaired: boolean };
+	readonly repair?: {
+		readonly taken: boolean;
+		readonly repaired: boolean;
+		/** Whose Veritech was mended, when it is a teammate's (#3033). */
+		readonly whose?: PlayerId;
+	};
 	/** The pilot's hand this step (#918): what was put down, or picked up off the ground. */
 	readonly hand?: { readonly dropped?: HeldKind; readonly picked?: HeldKind };
 	/**
@@ -3580,6 +3594,8 @@ export interface Slam {
 	readonly wall?: Vec3;
 	/** Knocked down by a thrown foe flying into it (#2355), where it stood. */
 	readonly bowled?: true;
+	/** Whose throw it was, in a world of several (#3033). */
+	readonly by?: PlayerId;
 }
 
 export type UseOffer =
@@ -3638,6 +3654,33 @@ export function activeHold(run: Run, rules: RunRules): Hold | null {
 
 /** What the context button does for repair now (#446): take a toolkit, hold to repair, or nothing. */
 export function repairNow(run: Run, rules: RunRules): RepairOffer {
+	return ownRepair(run, rules) ?? (mateToMend(run, rules) === null ? null : 'repair');
+}
+
+/**
+ * The teammate whose Veritech the kit in hand would mend now (#3033; David,
+ * #1976 A): the nearest damaged one in reach and faced, whoever is in it.
+ * Null: none, or the kit is for the pilot's own, or for nothing.
+ */
+export function mateToMend(run: Run, rules: RunRules): PlayerId | null {
+	const { foot, others, repair } = run;
+	const tuning = rules.guardian?.tuning;
+	if (!others?.hurt || !foot || !repair?.toolkit || !rules.repair || !tuning) return null;
+	if (run.death.mia || ownRepair(run, rules)) return null;
+	const { position: at } = foot;
+	let best: { id: PlayerId; d: number } | null = null;
+	for (const { id, craft, mode } of others.hurt) {
+		const feet = machineFeet(craft, mode, tuning);
+		if (!repairOffer(repair, [], at, feet, 1, rules.repair.tuning)) continue;
+		if (!facesThing(run, rules, machineFootprint(craft, mode, rules))) continue;
+		const d = Math.hypot(feet.x - at.x, feet.z - at.z);
+		if (!best || d < best.d) best = { id, d };
+	}
+	return best?.id ?? null;
+}
+
+/** `repairNow` for the pilot's own Veritech, and the racks. */
+function ownRepair(run: Run, rules: RunRules): RepairOffer {
 	const r = rules.repair;
 	if (!r || !run.repair || run.death.mia) return null;
 	const offer = repairOffer(
@@ -3678,7 +3721,11 @@ export const facesSpot =
 		facesThing(run, rules, spot(at));
 
 /** The parked machine on plan (#1175): its outline (onfoot/shape machineBox), turned to its heading. */
-function machineFootprint(craft: FlightState, mode: ModeState | null, rules: RunRules): Footprint {
+function machineFootprint(
+	craft: FlightState,
+	mode: Standing['mode'] | null,
+	rules: RunRules
+): Footprint {
 	const g = rules.guardian;
 	if (!mode || !g) return spot(craft.position, 2.4);
 	const box = machineBox(craft, mode, g.tuning);
@@ -4130,6 +4177,8 @@ function pickUpItem(step: RunStep, lying: Dropped, rules: RunRules): RunStep {
 function useRepair(
 	step: RunStep,
 	fix: RepairOffer,
+	/** The teammate whose Veritech it is held by (`mateToMend`); null: the pilot's own. */
+	mate: PlayerId | null,
 	pressed: boolean,
 	holding: boolean,
 	rules: RunRules
@@ -4152,6 +4201,13 @@ function useRepair(
 	const held = holdRepair(r, fix, holding, STEP_MS);
 	if (held.repair === r) return step;
 	if (!held.done) return { ...step, run: { ...run, repair: held.repair } };
+	// A teammate's (#3033) is the world's to mend (core/players/world).
+	if (mate !== null)
+		return {
+			...step,
+			run: { ...run, repair: held.repair },
+			repair: { taken: false, repaired: true, whose: mate }
+		};
 	return {
 		...step,
 		run: { ...run, repair: held.repair, death: { ...run.death, hits: 0, hitAt: null } },
@@ -6980,7 +7036,8 @@ function grappledFoes(step: RunStep, rules: RunRules): RunStep {
 			slammed: landed.map((l) => ({
 				at: l.at,
 				...(l.wall ? { wall: l.wall } : {}),
-				...(l.bowled ? { bowled: true as const } : {})
+				...(l.bowled ? { bowled: true as const } : {}),
+				...(l.by ? { by: l.by } : {})
 			}))
 		};
 	return run === step.run ? step : { ...step, run };
@@ -7673,6 +7730,7 @@ function stepBody(
 	// damaged Veritech with one, the button is held to repair it, and a tap
 	// gets in (#920; under `?usekey=old` nothing taps, so never Get in).
 	const fix = offer ? null : repairNow(run, rules);
+	const mate = fix === 'repair' ? mateToMend(run, rules) : null;
 	const holding = input.exitHeld?.() ?? false;
 	// The hand (#918): the drop press, read every step; the context press picks
 	// up what lies at the pilot's feet, or (hand full) does nothing.
@@ -8047,7 +8105,7 @@ function stepBody(
 				: handed;
 		const fixed =
 			fix && !watching && onFoot.pilot && !barred
-				? useRepair(taped, fix, pressed, holding, rules)
+				? useRepair(taped, fix, mate, pressed, holding, rules)
 				: taped;
 		const handed2 =
 			onFoot.pilot && !watching && !onFoot.event?.boarded
@@ -8840,7 +8898,10 @@ function foot(
 			event: { exited: false, boarded: true, footfall: false }
 		};
 	// A fall of more than three storeys (#1127) is MIA, with death's rules on.
-	const fatal = !!rules.death && code.fatalFall(step.fell, kit.fall ?? null);
+	const fatal =
+		!!rules.death &&
+		code.fatalFall(step.fell, kit.fall ?? null) &&
+		!rules.ruins?.softens(at, run.you);
 	return {
 		pilot: step.pilot,
 		before: run.foot,

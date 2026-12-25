@@ -28,15 +28,25 @@ export function headingOf(craft: FlightState): number {
 }
 
 /** Whether `mode` is fully in Fighter form (no legs out, not mid-transform): the pose that rests on wheels. */
-export function wheeledFighter(mode: ModeState): boolean {
+export function wheeledFighter(mode: Pick<ModeState, 'form' | 'progress' | 'stand'>): boolean {
 	return mode.form === 'fighter' && mode.progress === 0 && mode.stand === 0;
+}
+
+/** What a machine's outline is worked out from: where it is, and its form. */
+export interface Standing {
+	readonly craft: FlightState;
+	readonly mode: Pick<ModeState, 'form' | 'progress' | 'stand' | 'park'>;
 }
 
 /**
  * Where the parked machine stands (#2359): the middle of its box on plan, at
  * its soles (machineBox), not its pivot some metres up.
  */
-export function machineFeet(craft: FlightState, mode: ModeState, tuning: GuardianTuning): Vec3 {
+export function machineFeet(
+	craft: FlightState,
+	mode: Standing['mode'],
+	tuning: GuardianTuning
+): Vec3 {
 	const box = machineBox(craft, mode, tuning);
 	return { x: box.center.x, y: box.center.y - box.half.y, z: box.center.z };
 }
@@ -47,7 +57,11 @@ export function machineFeet(craft: FlightState, mode: ModeState, tuning: Guardia
  * reach is measured from it (exit canBoard); the pilot walks round the
  * fitted parts instead (machineSolids, #523).
  */
-export function machineBox(craft: FlightState, mode: ModeState, tuning: GuardianTuning): Box {
+export function machineBox(
+	craft: FlightState,
+	mode: Standing['mode'],
+	tuning: GuardianTuning
+): Box {
 	const psi = headingOf(craft);
 	// The Fighter on its wheels (#674, #2107): the fuselage, its pivot
 	// `rideHeight` over the street. The wings stand clear over the pilot's head.
