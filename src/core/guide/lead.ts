@@ -42,6 +42,7 @@ import type { Gaze } from '../foes/lookAround';
 import type { Stuck } from '../foes/unstick';
 import type { BossMoves } from '../foes/bossMoves';
 import type { Curiosity } from '../foes/curiosity';
+import type { FootStomp } from '../foes/footStompPose';
 import type { Mien } from '../foes/mien';
 import type { ExtraLook } from '../foes/pods';
 import type { RauPose } from '../foes/rauRig';
@@ -165,6 +166,11 @@ export interface Lead {
 	 * leave. Absent or null: none (body language off).
 	 */
 	readonly mien?: Mien | null;
+	/**
+	 * Its stomp on a pilot at its feet (#3017, core/foes/footStomp): the foot
+	 * going up, coming down, and where. Absent: none under way.
+	 */
+	readonly stomp?: FootStomp;
 	/** Regult listening tilt (#2116), visual only. */
 	readonly curiosity?: Curiosity | null;
 	/**
