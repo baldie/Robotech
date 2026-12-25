@@ -5,7 +5,7 @@ import { PAD, PAD_AXES, type PadAction } from './bindings';
  * `InputIntent`. Keyboard menus mostly get these from the browser (Tab, Enter,
  * Esc); a gamepad gets them from `createPadMenu`.
  */
-export type MenuIntent = 'up' | 'down' | 'left' | 'right' | 'confirm' | 'back' | 'menu';
+export type MenuIntent = 'up' | 'down' | 'confirm' | 'back' | 'menu';
 
 /** How far the stick must lean to count as a press, and back to release. */
 const STICK_PRESS = 0.6;
@@ -30,7 +30,7 @@ export function createPadMenu() {
 			const down = new Set<MenuIntent>();
 			const any = (action: PadAction) =>
 				pads.some((pad) => PAD[action].some((i) => usable(pad) && pad.buttons[i]?.pressed));
-			for (const intent of ['confirm', 'back', 'menu', 'up', 'down', 'left', 'right'] as const) {
+			for (const intent of ['confirm', 'back', 'menu', 'up', 'down'] as const) {
 				if (any(intent)) down.add(intent);
 			}
 			for (const pad of pads) {

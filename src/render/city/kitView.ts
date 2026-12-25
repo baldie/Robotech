@@ -24,7 +24,7 @@ import type { Node } from '@babylonjs/core/node';
 import type { Scene } from '@babylonjs/core/scene';
 import '@babylonjs/core/Shaders/ShadersInclude/instancesDeclaration';
 import '@babylonjs/core/Shaders/ShadersInclude/instancesVertex';
-import '@babylonjs/loaders/glTF/2.0/index.js';
+import '../gltf';
 import {
 	carTint,
 	isCarItem,

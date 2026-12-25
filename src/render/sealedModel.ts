@@ -6,7 +6,7 @@
 import type { AssetContainer } from '@babylonjs/core/assetContainer';
 import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
 import type { Scene } from '@babylonjs/core/scene';
-import '@babylonjs/loaders/glTF/2.0';
+import './gltf';
 import { unseal } from '../core/sealed';
 
 /** The blob's url, as `npm run assets` writes it (tools/assets/sealed.ts). */

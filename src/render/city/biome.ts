@@ -10,7 +10,7 @@ import { citySim, type CitySim } from '../../core/city/simCity';
 import { spareBays, supplyPlacer } from '../../core/city/simSupplies';
 import {
 	buildCityRules,
-	cycloneOf,
+	cyclonesOf,
 	drivingStock,
 	ruinsOf,
 	standingCity,
@@ -18,6 +18,7 @@ import {
 } from '../../core/net/cityRules';
 import { drivablePlacements } from '../../core/drive';
 import { pickDrive } from '../../core/city/pick';
+import { createGarageView, type GarageView } from './garageView';
 import { createDriveView, type DriveView } from './driveView';
 import type { CityRulesData, GuardianCode } from '../../core/net/rules';
 import type { RunRules } from '../../core/run';
@@ -279,6 +280,8 @@ export interface CityBiome {
 	 * `?breakables=off` (a parked car is then a box nothing takes off the street).
 	 */
 	readonly drive: DriveView | null;
+	/** The Earth town's garages (#2902); null elsewhere. */
+	readonly garages: GarageView | null;
 	/**
 	 * Kit relief on the low-rise streets' walls (#1051, standard): heads, sills,
 	 * ledges, balconies and shopfronts; and on the towers (#1052): fins, bands,
@@ -702,18 +705,19 @@ export function loadCityBiome(
 	// Drivable cars (#810, standard since #1385; `?drive=off` the kill switch): by id, as the
 	// rules count them; each one's state is the street's.
 	const drivable = pickDrive(search) && street ? drivablePlacements(drivingStock(sim)) : [];
-	const cyclone = pickDrive(search) ? cycloneOf(sim, search) : null;
+	const cyclones = pickDrive(search) ? cyclonesOf(sim, search) : [];
 	const drive =
-		drivable.length || cyclone
+		drivable.length || cyclones.length
 			? createDriveView(scene, look, drivable, {
 					lowPower,
 					// A street car a hit crushed smokes as a dead one (#1497).
 					wrecked: (id) => ['dented', 'burning'].includes(street!.condition(id)),
 					fires: carFires,
 					tunnel: layout.tunnel ?? null,
-					cyclone
+					cyclones
 				})
 			: null;
+	const garages = createGarageView(scene, layout.garages ?? [], look);
 	// The shafts from the dressed ceiling's lights (#2248): a desktop's only (lightShafts.ts says why).
 	const shafts = dress && air && !lowPower ? createLightShaftsView(scene, dress, look) : null;
 	const view: CityView = {
@@ -738,6 +742,7 @@ export function loadCityBiome(
 			...(carFires?.meshes ?? []),
 			// The driven car's tailpipe (#1334).
 			...(drive?.meshes ?? []),
+			...(garages?.meshes ?? []),
 			...(ruins?.meshes ?? []),
 			...(ruinStages?.meshes ?? []),
 			...(ruinInside?.meshes ?? []),
@@ -816,6 +821,7 @@ export function loadCityBiome(
 		ruinInside,
 		acUnits,
 		drive,
+		garages,
 		relief,
 		roofPlant: plantView,
 		ceilingDust,

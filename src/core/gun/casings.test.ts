@@ -47,10 +47,10 @@ describe('the GU-11 brass (#2310)', () => {
 			stepCasings(pool, 1 / 60, strikes);
 			at = (i + 1) / 60;
 		}
-		// Up at CASING.up from 8 m: about 1.7 s down.
+		// Up at CASING.up from 8 m, at 2.0x gravity (#3022): about 1.1 s down.
 		const vy = CASING.up;
-		const fall =
-			(vy + Math.sqrt(vy * vy + 2 * CASING.gravity * (PORT.y - CASING.radius))) / CASING.gravity;
+		const pull = 2 * CASING.gravity;
+		const fall = (vy + Math.sqrt(vy * vy + 2 * pull * (PORT.y - CASING.radius))) / pull;
 		expect(at).toBeGreaterThan(fall - 0.05);
 		expect(at).toBeLessThan(fall + 0.05);
 	});

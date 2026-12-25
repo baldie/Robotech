@@ -4,7 +4,7 @@ import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { Color4, Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math';
 import { ImportMeshAsync, LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
 import type { AnimationGroup } from '@babylonjs/core/Animations/animationGroup';
-import '@babylonjs/loaders/glTF/2.0/index.js';
+import './gltf';
 import { GAME_MODELS, GAME_VARIANT, variantRoot } from './gameAssets';
 import { setCraftMeshes } from './casters';
 import { createCraftHold } from './craftHold';
@@ -417,13 +417,24 @@ export async function createScene(
 				if (i >= 0) progress.update(i, url, event);
 			})
 		: () => {};
+	// Settles as the craft's glTF is read, just before it asks for its bin and
+	// textures. The battle's hulls wait for it (#3101): asked for together, which
+	// went first was down to milliseconds, and the hulls first put flight nearly
+	// two seconds later on the first-play budget.
+	let craftAsked = () => {};
+	const craftAsking = new Promise<void>((resolve) => (craftAsked = resolve));
 	const loading = Promise.all(
 		roots.map(async (root, i) => {
-			const result = await ImportMeshAsync(root + 'scene.gltf', scene);
+			const result = await ImportMeshAsync(root + 'scene.gltf', scene, {
+				pluginOptions: { gltf: models[i] === craftModel ? { onParsed: () => craftAsked() } : {} }
+			});
 			progress?.done(i);
 			return result;
 		})
-	).finally(uncount);
+	).finally(() => {
+		uncount();
+		craftAsked();
+	});
 	// Fetched beside them, before the sky's bake.
 	const sealedCarrier = newSdf1
 		? loadSealedModel(scene, NEW_SDF1_ID).then((container) => {
@@ -449,7 +460,8 @@ export async function createScene(
 				lowPower,
 				// Explosion debris (#197) and laser volleys (#2236; `?explosions=off`, `?lasers=off`).
 				explosions: pickExplosions(search),
-				lasers: pickLasers(search)
+				lasers: pickLasers(search),
+				hullsAfter: craftAsking
 			});
 	// Earth behind the SDF-1 (#153; `?earth=off` for none). Its maps pop in when
 	// they arrive: the game never waits on a decorative load (settle.ts).

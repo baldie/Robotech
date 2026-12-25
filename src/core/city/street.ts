@@ -586,6 +586,7 @@ export class StreetSim {
 		}
 		for (const at of step.intruderFire?.blasts ?? []) this.hit('missile', at);
 		for (const at of step.beacon?.landed ?? []) this.hit('dumbfire', at);
+		for (const at of step.mines?.blew ?? []) this.hit('missile', at);
 		const feet = ownFeet(step, rules);
 		if (feet) this.hit(feet.cause, feet.at, feet.strength);
 	}

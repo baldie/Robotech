@@ -120,7 +120,7 @@ export function createDriveView(
 		wrecked = () => false,
 		fires = null,
 		tunnel = null,
-		cyclone = null
+		cyclones = []
 	}: {
 		lowPower?: boolean;
 		/** A street car, by id, that a hit crushed where it was parked: it smokes as a dead one (#1497). */
@@ -129,8 +129,8 @@ export function createDriveView(
 		fires?: CarFireView | null;
 		/** The road tunnel (#671), whose road the driven cars' headlights light (#2461). Null: a city without one. */
 		tunnel?: Tunnel | null;
-		/** The Earth town's Cyclone (#2894), as the rules count it: its stand-in is drawn here. Null: none. */
-		cyclone?: ParkedCar | null;
+		/** The Earth town's Cyclones (#2894), as the rules count them, its spares (#2902) after it: their stand-ins are drawn here. */
+		cyclones?: readonly ParkedCar[];
 	} = {}
 ): DriveView {
 	let kit: KitItems | null = null;
@@ -154,7 +154,7 @@ export function createDriveView(
 		haze: look.haze,
 		hazeRange: look.hazeRange
 	});
-	const bike = cyclone ? createCycloneView(scene, look) : null;
+	const bikes = cyclones.map((cyclone) => ({ cyclone, view: createCycloneView(scene, look) }));
 	const headlights = tunnel ? createHeadlights(scene, tunnel, look) : null;
 	const budget = lowPower ? OVERDRAW_BUDGET.lowPower : OVERDRAW_BUDGET.desktop;
 	/** The run's clock last frame, seconds; NaN before the first. */
@@ -304,31 +304,38 @@ export function createDriveView(
 			if (c.drivenBy !== undefined && !c.dead && c.id !== drive?.id) add(c.id, c, c.heading);
 		return out;
 	};
-	/** The Cyclone this frame (#2894): under its rider, or leant on its stand where it was left. */
+	/** Each Cyclone this frame (#2894): under its rider, leant on its stand where it was left, on its side blown (#2902), or nowhere yet. */
 	const bikeFrame = (
 		drive: Drive | null | undefined,
 		cars: readonly MovedCar[] | undefined,
 		pose: { position: Vec3; facing: number } | null,
 		eyeAt: Vec3
 	) => {
-		if (!bike || !cyclone) return;
-		if (drive?.id === cyclone.id) {
-			const heading = pose?.facing ?? drive.heading;
-			const at = pose?.position ?? drive;
-			bike.frame({ at, heading, steer: drive.steer, stance: stanceOf(drive) }, eyeAt);
-			return;
-		}
-		const left: MovedCar | ParkedCar = cars?.find((c) => c.id === cyclone.id) ?? cyclone;
-		const on = ('tilt' in left && left.tilt) || { pitch: 0, roll: 0, lift: 0 };
-		const stance = { ...on, roll: on.roll + STAND_IN.stand };
-		bike.frame({ at: left, heading: left.heading, steer: 0, stance }, eyeAt);
+		bikes.forEach(({ cyclone, view }, k) => {
+			const ridden = drive?.id === cyclone.id ? drive : null;
+			// A spare has no spot of its own to be drawn at before it is called up.
+			const left = ridden ?? cars?.find((c) => c.id === cyclone.id) ?? (k ? null : cyclone);
+			view.show(!!left);
+			if (!left) return;
+			const wreck = 'blown' in left && !!left.blown;
+			view.wreck(wreck);
+			const at = (ridden && pose?.position) || left;
+			const heading = (ridden && pose?.facing) ?? left.heading;
+			const on = ('tilt' in left && left.tilt) || { pitch: 0, roll: 0, lift: 0 };
+			const stance = wreck
+				? { ...on, roll: on.roll + STAND_IN.fallen.roll, lift: on.lift + STAND_IN.fallen.lift }
+				: ridden && !ridden.dead
+					? stanceOf(ridden)
+					: { ...on, roll: on.roll + STAND_IN.stand };
+			view.frame({ at, heading, steer: ridden?.steer ?? 0, stance }, eyeAt);
+		});
 	};
 	return {
 		meshes: [
 			smoke.mesh,
 			damageSmoke.mesh,
 			...(headlights ? [headlights.mesh] : []),
-			...(bike?.meshes ?? [])
+			...bikes.flatMap((b) => b.view.meshes)
 		],
 		frame(drive, cars, pose, at, clock = 0) {
 			now = clock;
@@ -427,7 +434,7 @@ export function createDriveView(
 			smoke.dispose();
 			damageSmoke.dispose();
 			headlights?.dispose();
-			bike?.dispose();
+			for (const b of bikes) b.view.dispose();
 			caster.dispose();
 			set?.dispose();
 			set = null;

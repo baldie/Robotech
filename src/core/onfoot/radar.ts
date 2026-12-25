@@ -66,7 +66,7 @@
  */
 import type { CityLayout } from '../city/layout';
 import type { PlayerContact } from '../net/radarMark';
-import { ALWAYS_SHOWN, type LootPoint, type RadarKind } from './loot';
+import { ALWAYS_SHOWN, type LootPoint, type LootShape, type RadarKind } from './loot';
 import type { Protoculture } from './protoculture';
 import type { RadarPlan, RadarPlanner } from './radarPlan';
 
@@ -121,6 +121,8 @@ export interface Contact {
 	readonly lit: number;
 	/** What it is (#556): its colour and shape on the scope; `foe` an enemy (#654), `spare` the spare Veritech (#676). */
 	readonly kind: RadarKind;
+	/** Drawn as this and not its kind's own shape: the garage a spare Cyclone waits in (#2902). */
+	readonly shape?: LootShape;
 	/**
 	 * Held on the edge in its direction at any distance, solid where the other
 	 * pips are dim, and steady: a kind always shown (#998, loot ALWAYS_SHOWN).
@@ -171,7 +173,7 @@ export interface Radar {
 		yaw: number,
 		dtMs: number,
 		foes?: readonly FoeAt[],
-		spare?: FoeAt | null,
+		spare?: (FoeAt & { readonly shape?: LootShape }) | null,
 		range?: number
 	): RadarFrame;
 	/**
@@ -474,7 +476,17 @@ export function createRadar(
 				since.set(id, ms);
 				// Steady (#690, #998): always lit, never blinking with the ping.
 				const lit = still ? 1 : rim ? 0 : Math.max(0, 1 - ms / RADAR.period);
-				contacts.push({ id, right, ahead, level, rim, lit, kind, held: still });
+				contacts.push({
+					id,
+					right,
+					ahead,
+					level,
+					rim,
+					lit,
+					kind,
+					held: still,
+					...(spareIt && spare?.shape ? { shape: spare.shape } : {})
+				});
 			}
 			for (const id of [...since.keys()]) if (!seen.has(id)) since.delete(id);
 			for (const key of [...heard]) if (!near.has(key)) heard.delete(key);

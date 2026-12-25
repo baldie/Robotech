@@ -195,7 +195,7 @@ export function createLiftDeckAudio(engine: Pick<EngineAudio, 'bus'>): LiftDeckA
 			}
 			const { ctx, out } = bus;
 			const d = ear ? length(sub(sample.at, ear.eye)) : 0;
-			const g = liftDeckGain(d);
+			const g = liftDeckGain(d, sample.reach);
 
 			if (cue.latch) playLatch(ctx, out, sample.at, ear, g);
 			if (cue.thud) playThud(ctx, out, sample.at, ear, g);

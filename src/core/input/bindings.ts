@@ -203,9 +203,6 @@ export const PAD = {
 	back: [1, 9],
 	up: [12],
 	down: [13],
-	/** The menu's slider (#2848), a step at a time. */
-	left: [14],
-	right: [15],
 	/**
 	 * The depot's store (#1687, #1822), on foot at a depot in the countdown:
 	 * seven lines are more than the d-pad's four directions, so up and down

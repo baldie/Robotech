@@ -100,7 +100,9 @@ describe('the Invid feel a running engine (#2898)', () => {
 		const steps = play(hidden, 75, STAND);
 		expect(steps.at(-1)!.run.death.mia).toBeNull();
 		const all = steps.map((s) => s.run.scouts![0]!);
-		const nearest = Math.min(...all.map((s) => apart(s.position, left)));
+		// While it is the Cyclone it is after: on its way to look beside a garage near by (#2902) it may brush past.
+		const after = all.filter((s) => s.mind.place === null);
+		const nearest = Math.min(...after.map((s) => apart(s.position, left)));
 		expect(nearest, 'at the Cyclone').toBeLessThan(SCOUT.stand + 0.2);
 		expect(nearest, 'not on top of it').toBeGreaterThan(1.8);
 		expect(Math.max(...all.map((s) => s.mind.looked.length)), 'places looked in').toBeGreaterThan(

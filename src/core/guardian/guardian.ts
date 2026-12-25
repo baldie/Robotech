@@ -27,6 +27,7 @@ import { reachOf } from '../collision/reach';
 import type { FlightState } from '../flight/model';
 import { heightAbove } from '../gear/gear';
 import { pushClear } from '../onfoot/pilot';
+import { GRAVITY_SCALE } from '../gravityScale';
 import type { InputIntent } from '../input/intent';
 import { groundInput } from '../input/strafe';
 import { approach, clamp, multiply, rotateVector, slerp, smoothstep, type Quat } from '../math';
@@ -86,11 +87,6 @@ export interface GuardianWorld {
 	readonly near?: NearColumns;
 	/** The flight model's floor: takeoff hands over no slower. */
 	readonly minSpeed: number;
-	/**
-	 * The gravity slider (#2848): how many times as hard it falls, off its feet
-	 * with no thruster holding it up. Absent: 1.
-	 */
-	readonly weight?: number;
 	/**
 	 * Space (#905, ./space): no gravity and no ground. The thrusters move it in
 	 * three dimensions, along the view's tilt (`look`, radians, up positive),
@@ -229,10 +225,10 @@ export function stepGuardian(
 			// The high hop (#2354, ./hop): a Battloid off its feet is heavier.
 			const air =
 				mode.form === 'battloid' && mode.progress >= 1 && !mode.grounded ? hop?.gravity : undefined;
-			// The slider (#2848) weighs on a fall. Thrusters that out-lift gravity, and the
-			// hop's burn, do as they always did, so a Guardian hovers at any setting.
+			// 2.0x gravity (#3022) weighs on a fall. Thrusters that out-lift gravity, and
+			// the hop's burn, work against the city's own.
 			const lifted = burn > 0 || (intent.boost && t.hoverThrust > t.gravity);
-			const weight = mode.grounded || lifted ? 1 : (world.weight ?? 1);
+			const weight = mode.grounded || lifted ? 1 : GRAVITY_SCALE;
 			vy -= (air ?? t.gravity) * weight * dt;
 			if (intent.boost && !mode.grounded) vy += t.hoverThrust * dt;
 		}

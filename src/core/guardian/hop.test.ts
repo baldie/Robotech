@@ -83,12 +83,11 @@ describe('the thruster hop (#705)', () => {
 		expect(pickGuardian('?hop=off', 'city')?.hop).toBeNull();
 	});
 
-	it('rises about 20 m, at the top in about 1.07 s (the high hop, #2354, standard since #2414)', () => {
+	it('rises about 14.6 m, at the top in about 0.69 s (the high hop, #2354, at 2.0x gravity, #3022)', () => {
 		expect(pickHopTuning('?hop=high')).toBe(defaultHopTuning);
 		const peak = hopPeak(defaultHopTuning, G);
-		expect(peak).toBeGreaterThan(18);
-		expect(peak).toBeLessThan(22);
-		expect(hopRise(defaultHopTuning, G)).toBeCloseTo(1.07, 1);
+		expect(peak).toBeCloseTo(14.6, 1);
+		expect(hopRise(defaultHopTuning, G)).toBeCloseTo(0.69, 2);
 		const { soles } = fly(battloid(), at(0), jump, still, 3);
 		expect(Math.max(...soles)).toBeCloseTo(peak, 0);
 		const top = soles.indexOf(Math.max(...soles));
@@ -121,8 +120,8 @@ describe('the thruster hop (#705)', () => {
 	});
 
 	it('pushes off only from its feet: a press in the air does nothing', () => {
-		// Held through the whole hop (about 2.1 s in the air), so never pressed from its feet.
-		const { hops, soles } = fly(battloid(), at(0), jump, jump, 1.8);
+		// Held through the whole hop (about 1.33 s in the air), so never pressed from its feet.
+		const { hops, soles } = fly(battloid(), at(0), jump, jump, 1.2);
 		expect(hops).toBe(1);
 		expect(Math.max(...soles)).toBeLessThan(hopPeak(defaultHopTuning, G) + 0.5);
 	});
@@ -205,13 +204,17 @@ describe('the thruster hop (#705)', () => {
 });
 
 describe('the high hop (#2354, standard since #2414)', () => {
-	it('takes it up onto a 20 m roof', () => {
-		const roof = box({ x: 50, y: 9, z: 0 }, { x: 40, y: 9, z: 20 });
-		const world = worldOf([street, roof]);
+	it('takes it up onto a 12 m roof, and at 2.0x gravity no longer onto an 18 m one (#3022)', () => {
 		const walk: InputIntent = { ...still, pitch: -1 };
-		const hopped = fly(battloid(), at(0), { ...walk, hop: true }, walk, 3, world);
-		expect(hopped.mode.grounded).toBe(true);
-		expect(hopped.soles.at(-1)).toBeCloseTo(18, 1);
+		const onto = (height: number) => {
+			const roof = box({ x: 50, y: height / 2, z: 0 }, { x: 40, y: height / 2, z: 20 });
+			const world = worldOf([street, roof]);
+			return fly(battloid(), at(0), { ...walk, hop: true }, walk, 3, world);
+		};
+		const low = onto(12);
+		expect(low.mode.grounded).toBe(true);
+		expect(low.soles.at(-1)).toBeCloseTo(12, 1);
+		expect(onto(18).soles.at(-1)).toBeCloseTo(0, 1);
 	});
 
 	it("leaves Guardian's fall alone", () => {
