@@ -51,6 +51,7 @@ import {
 } from './shader';
 import { rigOf } from './shadowRig';
 import { coverMaterial, coverOptions } from './cover';
+import { DAYLIGHT_DEFINE, DAYLIGHT_SAMPLERS, DAYLIGHT_UNIFORMS, type DayMap } from './daylightView';
 import { SHADOW_SAMPLERS, SHADOW_UNIFORMS } from './shadowShader';
 import type { CityLook } from './looks';
 import { coplanar } from '../coplanar';
@@ -244,12 +245,15 @@ export function cityMaterial(
 		cuts = DOOR_CUTS,
 		shaded = false,
 		see = null,
+		day = null,
 		old = null
 	}: {
 		hole?: boolean;
 		cuts?: number;
 		shaded?: boolean;
 		see?: SeePlan | null;
+		/** The daylight it is seen by (#2892): an abandoned house's rooms. */
+		day?: DayMap | null;
 		/** The ground of a place left for years (#2893): its streets, broken (oldRoad.ts). */
 		old?: CityLayout | null;
 	} = {}
@@ -272,6 +276,7 @@ export function cityMaterial(
 				...cover.uniforms,
 				...(lowSun ? ['sunTone', 'sunShade'] : []),
 				...(see ? ['seeRect'] : []),
+				...(day ? DAYLIGHT_UNIFORMS : []),
 				...(old ? ['oldStreets'] : []),
 				...(look.lights ? ['warmth'] : [])
 			],
@@ -282,6 +287,7 @@ export function cityMaterial(
 						? ['asphalt', 'contact']
 						: ['asphalt', 'contact', ...SHADOW_SAMPLERS]),
 				...(see ? ['seeMask'] : []),
+				...(day ? DAYLIGHT_SAMPLERS : []),
 				...(old ? ['oldRoad'] : [])
 			],
 			defines: [
@@ -296,7 +302,8 @@ export function cityMaterial(
 				...sheenDefines(look),
 				...(look.lights ? [WARM_DEFINE] : []),
 				// Rough and smooth patches on the street's asphalt and concrete (#2444).
-				...(shaded ? roughDefines(look.rough) : [])
+				...(shaded ? roughDefines(look.rough) : []),
+				...(day ? [DAYLIGHT_DEFINE] : [])
 			]
 		}
 	);
@@ -304,6 +311,7 @@ export function cityMaterial(
 		m.setTexture('seeMask', see.texture);
 		m.setVector4('seeRect', see.rect);
 	}
+	day?.bind(m);
 	if (old) {
 		m.setArray4('oldStreets', oldStreets(old));
 		// The place's own, so it goes with the material that draws it.

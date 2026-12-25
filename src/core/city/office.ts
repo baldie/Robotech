@@ -33,6 +33,7 @@ import { OFFICE_GROUPS, type GroupTemplate } from './officeGroups';
 import { HOME_USES, isHomeFloor, planHomeFloorSteps, type HomeUse } from './rooms';
 import { inShopUnits, shopZones } from './shopUnits';
 import { homeShell } from './roomShell';
+import { LOOTED, lootFloor } from './looted';
 import {
 	SKIN,
 	wellFootprints,
@@ -1048,7 +1049,7 @@ function* officeFloorPlan(inside: Interior, k: number, forceUse?: RoomUse): Offi
 	const homeUse = forceUse && (HOME_USES as readonly RoomUse[]).includes(forceUse);
 	if (homeUse || (!forceUse && isHomeFloor(inside, floor))) {
 		yield;
-		const site = siteOf(inside, floor);
+		const site = siteOf(inside, floor, inside.abandoned ? LOOTED.streetClear : undefined);
 		// A room a slice (#1619): a floor of flats was one slice of up to 190 ms.
 		const home = yield* planHomeFloorSteps(
 			inside,
@@ -1058,6 +1059,16 @@ function* officeFloorPlan(inside: Interior, k: number, forceUse?: RoomUse): Offi
 		);
 		// Its finish (#1313, core/city/roomShell): the walls clad, the rooms' floors, the sills.
 		const shell = homeShell(inside, k, site, home);
+		if (inside.abandoned)
+			// Picked over (#2892), and its walls bare plaster: no panel, no skirting.
+			return {
+				placements: [
+					...lootFloor(inside, k, site, home.placements, home.rooms, home.uses),
+					...shell.filter((p) => p.item !== 'rooms/wall' && p.item !== 'rooms/skirting')
+				],
+				stamps: [],
+				uses: home.uses
+			};
 		return { placements: [...home.placements, ...shell], stamps: [], uses: home.uses };
 	}
 	const rnd = seeded(((inside.seed * 31 + 317) ^ Math.imul(k + 1, 0x9e3779b1)) >>> 0);

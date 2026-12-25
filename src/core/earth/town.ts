@@ -68,7 +68,8 @@ const pick = <T>(rnd: Rnd, list: readonly T[]): T => list[Math.floor(rnd() * lis
 
 /** The palette's creams, greys and ochres, without its lavenders and mints. */
 const COLOURS = [2, 3, 6, 8, 9, 11] as const;
-const FACADES: readonly Facade[] = ['plain', 'panel', 'panel', 'banded', 'grid'];
+/** Windows on every storey, the street's too (#2892): a house is lit, and looked into, through them. */
+const FACADES: readonly Facade[] = ['house', 'house', 'housewide'];
 /** What a house's roof may carry: its stair's head and rails, a tank, an aerial. None of the city's plant. */
 const ROOF_KINDS: ReadonlySet<Prop['kind']> = new Set([
 	'headhouse',
@@ -127,12 +128,14 @@ function houseOn(rnd: Rnd, lot: Rect, shops: boolean): Building {
 	const storeys = roll < 0.45 ? 1 : roll < 0.85 ? 2 : 3;
 	// A slanted roof on some of the taller ones: under one, a single storey has no room for its doors.
 	const slanted = storeys > 1 && rnd() < 0.4;
+	const facade = pick(rnd, FACADES);
 	const part: Part = {
 		...lot,
 		shape: slanted ? 'wedge' : 'box',
 		y0: 0,
 		y1: storeys * TOWN.storey,
-		facade: pick(rnd, FACADES),
+		// A shop's piers are the wide windows' own (core/city/facade).
+		facade: shops ? 'housewide' : facade,
 		color: pick(rnd, COLOURS),
 		shops,
 		...(slanted && {

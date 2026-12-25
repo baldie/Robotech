@@ -51,6 +51,7 @@ import { casting, noShadow, type ShadowOptOut } from '../shadowPolicy';
 import { WORLD_GROUP } from '../groups';
 import { inkGeometry } from './ink';
 import { drawnPositions, placementMatrix } from './kitFrame';
+import { DAYLIGHT_DEFINE, DAYLIGHT_SAMPLERS, DAYLIGHT_UNIFORMS, type DayMap } from './daylightView';
 import type { CityLook } from './looks';
 import { propFragment, propVertex } from './propShader';
 import { rigOf } from './shadowRig';
@@ -336,6 +337,7 @@ export function propMaterial(
 	glass = false,
 	carRoof = false,
 	warmLamp = false,
+	day: DayMap | null = null,
 	rust = false
 ): ShaderMaterial {
 	const rig = shaded ? rigOf(scene) : null;
@@ -368,6 +370,8 @@ export function propMaterial(
 				...sheenDefines(look),
 				// City lights (#2443): a street lamp's head burns warm.
 				...(warmLamp ? ['#define WARM_LAMP'] : []),
+				// An abandoned house's daylight (#2892).
+				...(day ? [DAYLIGHT_DEFINE] : []),
 				// Cars left for years (#2893): only a set that has one.
 				...(rust ? ['#define RUST'] : [])
 			],
@@ -383,12 +387,18 @@ export function propMaterial(
 				'ink',
 				'bands',
 				...(mode === 'off' ? [] : SHADOW_UNIFORMS),
-				...cover.uniforms
+				...cover.uniforms,
+				...(day ? DAYLIGHT_UNIFORMS : [])
 			],
-			samplers: mode === 'full' ? ['map', ...SHADOW_SAMPLERS] : ['map'],
+			samplers: [
+				'map',
+				...(mode === 'full' ? SHADOW_SAMPLERS : []),
+				...(day ? DAYLIGHT_SAMPLERS : [])
+			],
 			needAlphaBlending: glass
 		}
 	);
+	day?.bind(m);
 	rig?.receive(m, 'prop');
 	// The props' bands sit above the city's: the roof's light lifted by as much.
 	coverMaterial(scene, m, PROP_BANDS[1] / look.bands[2]);
@@ -527,6 +537,8 @@ export interface InstanceSetOptions {
 	 * live on the geometry: two sets of one item would draw each other's.
 	 */
 	readonly ownGeometry?: boolean;
+	/** The daylight its items are seen by (#2892): an abandoned house's. Absent: as ever. */
+	readonly day?: DayMap | null;
 }
 
 /**
@@ -631,6 +643,7 @@ export class InstanceSet {
 					isCarItem(drawn),
 					OVERLAY_OF[kitOverlay(drawn) ?? (source.rests ? 'flat' : 'none')],
 					!!options.look.lights && isStreetLamp(item),
+					options.day ?? null,
 					!!chars && isCarItem(drawn) && fixed.some((p) => p.left)
 				);
 				this.materials.add(material);
@@ -939,11 +952,12 @@ function sharedMaterial(
 	carRoof: boolean,
 	overlay: OverlayKind | null = null,
 	warmLamp = false,
+	day: DayMap | null = null,
 	rust = false
 ): ShaderMaterial {
 	let lookId = lookIds.get(look);
 	if (lookId === undefined) lookIds.set(look, (lookId = nextLook++));
-	const key = `${map.uniqueId}|${lookId}|${reach}|${near}|${+slotTint}|${+shaded}|${+charred}|${+glass}|${+carRoof}|${overlay ?? ''}|${+warmLamp}|${+rust}`;
+	const key = `${map.uniqueId}|${lookId}|${reach}|${near}|${+slotTint}|${+shaded}|${+charred}|${+glass}|${+carRoof}|${overlay ?? ''}|${+warmLamp}|${+rust}|${day?.id ?? ''}`;
 	let byKey = sharedMaterials.get(scene);
 	if (!byKey) sharedMaterials.set(scene, (byKey = new Map()));
 	let shared = byKey.get(key);
@@ -961,6 +975,7 @@ function sharedMaterial(
 			glass,
 			carRoof,
 			warmLamp,
+			day,
 			rust
 		);
 		// Floor tiles and paper-thin pieces in front of what they lie on, at any range (#1515).

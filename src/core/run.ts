@@ -565,6 +565,8 @@ export { beaconNow, planting } from './beacon/step';
 export interface RunRules {
 	/** The run has no Veritech (#2889, the Earth town): the pilot starts on foot at `spawn` (`Run.noMachine`). */
 	readonly noMachine?: true;
+	/** The panes already broken as a run starts (#2892), by id: `Run.broken` from its first tick. Absent: none. */
+	readonly brokenPanes?: readonly string[];
 	readonly fly: FlightModel;
 	/**
 	 * Hull collision with the breach sealed, and with it open. The notch is solid
@@ -1898,6 +1900,7 @@ export function createRun(
 		foot: afoot,
 		footBefore: afoot,
 		...(afoot ? { noMachine: true as const } : {}),
+		...(rules.brokenPanes?.length ? { broken: rules.brokenPanes } : {}),
 		death: createDeath(),
 		// Every run starts at the base bars (#442), a retry too (#441); on from the chase, with what it left (#2611).
 		meters: rules.meters ? (carried ?? baseMeters(rules.meters)) : null,

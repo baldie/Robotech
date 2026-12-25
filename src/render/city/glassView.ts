@@ -55,6 +55,8 @@ export const GLASS_LOOK = {
 	/** The bright rim of broken glass round a hole, and the cracks: near white, a little blue. */
 	rim: [0.86, 0.95, 1],
 	crack: [0.93, 0.97, 1],
+	/** What both keep of that where the windows were broken long ago (#2892). */
+	dusty: 0.74,
 	/** Metres of rim. */
 	rimWidth: 0.07,
 	/** The ink round a hole. */
@@ -620,12 +622,15 @@ export function createGlassKit(
 		cede = 0,
 		panes: paneLook = 'shards',
 		see = null,
-		floor = null
+		floor = null,
+		gone = []
 	}: {
 		lowPower: boolean;
 		/** What the shards land on (#1039, core/collision floorIndex): the old street and kerb when null. */
 		floor?: FloorIndex | null;
 		cede?: number;
+		/** The panes a run finds broken already (#2892, core/earth/brokenPanes): drawn so, with no burst. */
+		gone?: readonly Pane[];
 		panes?: 'shards' | 'round';
 		/**
 		 * Every building inside (#629, #651): the city's plan of the lots whose
@@ -684,8 +689,10 @@ export function createGlassKit(
 	paneMaterial.setVector3('ink', new Vector3(look.ink, look.inkWidth, look.inkFade));
 	paneMaterial.setVector3('inside', new Vector3(...GLASS_LOOK.inside));
 	paneMaterial.setVector3('insideFloor', new Vector3(...GLASS_LOOK.insideFloor));
-	paneMaterial.setVector3('rimColor', new Vector3(...GLASS_LOOK.rim));
-	paneMaterial.setVector3('crackColor', new Vector3(...GLASS_LOOK.crack));
+	// Broken for years (#2892), a pane is dusty: it never blooms in a dark room.
+	const old = gone.length ? GLASS_LOOK.dusty : 1;
+	paneMaterial.setVector3('rimColor', new Vector3(...GLASS_LOOK.rim).scale(old));
+	paneMaterial.setVector3('crackColor', new Vector3(...GLASS_LOOK.crack).scale(old));
 	paneMaterial.setVector3('inkColor', new Vector3(...GLASS_LOOK.ink));
 	paneMaterial.setFloat('rimWidth', GLASS_LOOK.rimWidth);
 	let insideOf = NO_INSIDE;
@@ -795,6 +802,18 @@ export function createGlassKit(
 			writePane(paneCount++, b.pane);
 			debris.burst(b);
 		}
+		drawFrom(from);
+	}
+
+	/** A run's first sight of the glass: what was gone before it. */
+	function standGone() {
+		paneCount = 0;
+		for (const p of gone) if (paneCount < maxPanes) writePane(paneCount++, p);
+		drawFrom(0);
+	}
+
+	/** The panes written from `from` on, up to the GPU. */
+	function drawFrom(from: number) {
 		if (paneCount === from) return;
 		upload(
 			panes.mesh,
@@ -937,6 +956,7 @@ export function createGlassKit(
 		building: Number.parseInt(b.pane.id, 10)
 	});
 
+	standGone();
 	return {
 		meshes: [panes.mesh, shards.mesh, flakes.mesh],
 		get inside() {
@@ -1005,6 +1025,7 @@ export function createGlassKit(
 			drawn = now;
 			paneCount = 0;
 			drawFirst(panes.mesh, 0, 4, 6);
+			standGone();
 			drawFirst(shards.mesh, 0, 3, 3);
 			drawFirst(flakes.mesh, 0, 3, 3);
 		},

@@ -56,13 +56,15 @@ export function lampUniform(
 	return out;
 }
 
-export const PILOT_LIGHT_UNIFORMS: readonly string[] = ['openAir', 'lampAt'];
+export const PILOT_LIGHT_UNIFORMS: readonly string[] = ['openAir', 'lampAt', 'roomTone'];
 
 const vec3 = (c: readonly number[]) => `vec3(${c.map((v) => v.toFixed(3)).join(', ')})`;
 
 const LAMP_DECL = /* glsl */ `
 // 1 in the open, 0 indoors, where the sun's shadows are not drawn.
 uniform float openAir;
+// What the room round them leaves of their colour: all of it, but in a house with no power (#2892, daylightView).
+uniform vec3 roomTone;
 // Each lamp over the pilot: its head, and its cone's radius a metre down.
 uniform vec4 lampAt[${PILOT_LAMPS}];
 // How much of the lamps' light a face takes: the pool's three cel steps out
@@ -86,7 +88,8 @@ void main() {`;
 const LAMP_ADD = /* glsl */ `
 		color *= lit;
 		// A street lamp's light, over the sun's or the shade's: its own warm on the suit's own colour.
-		color = mix(color, min(${vec3(POOL_WARM)} * (0.35 + 0.75 * albedo), vec3(${PROP_LIT_CAP.toFixed(2)})), ${LAMP_ON_PILOT.toFixed(2)} * lampLight(vPos, n));`;
+		color = mix(color, min(${vec3(POOL_WARM)} * (0.35 + 0.75 * albedo), vec3(${PROP_LIT_CAP.toFixed(2)})), ${LAMP_ON_PILOT.toFixed(2)} * lampLight(vPos, n));
+		color *= roomTone;`;
 
 /** `source` with its one `from` replaced; throws if the prop shader no longer has it. */
 function splice(source: string, from: string, to: string): string {

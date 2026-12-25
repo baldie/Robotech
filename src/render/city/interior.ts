@@ -102,6 +102,30 @@ const C = {
 	car: rgb('#c4c8c6')
 } as const;
 
+/**
+ * What the walls of a house left for years were painted (#2892), faded: the
+ * outer walls' and the inside walls'. Taste call (materials, colour-lighting):
+ * guesses, not yet seen by David (Taste.md).
+ */
+const PAINTS = (
+	[
+		['#c9cbb4', '#b9bd9f'],
+		['#d8c9ae', '#c9b48f'],
+		['#b9c6c9', '#a3b4ba'],
+		['#d3b9ad', '#c4a294'],
+		['#cfc6b8', '#a9b59f'],
+		['#d6cfb4', '#b7a3a0'],
+		['#bcc4b9', '#cdbfa2'],
+		['#cdbfc0', '#a9a7b3']
+	] as const
+).map(([wall, part]) => ({ wall: rgb(wall), part: rgb(part) }));
+
+/** A house's paints, a storey each, from its seed: none twice in a house. */
+export function fadedPaint(seed: number): readonly (typeof PAINTS)[number][] {
+	const from = (Math.imul(seed ^ 0x2892, 0x9e3779b1) >>> 0) % PAINTS.length;
+	return [0, 3, 6].map((step) => PAINTS[(from + step) % PAINTS.length]!);
+}
+
 /** Floor finish per plan: a lobby's stone, corridors' carpet, offices' pale vinyl. */
 const FLOORS: Record<string, RGB> = {
 	lobby: rgb('#d2cdbf'),
@@ -828,9 +852,8 @@ export function* buildInteriorSteps(
 	const lights: LightRun[] = [];
 	const colours = palette.map(rgb);
 	const wanted = floors ? new Set(floors) : null;
-	const wall = face(C.wall, P.plain);
-	const part = face(C.partition, P.plain);
-	const spine = face(C.spine, P.plain);
+	// A house's rooms (#2892) are bare walls in its own faded paint, storey by storey.
+	const paint = inside.abandoned ? fadedPaint(inside.seed) : null;
 	const car = face(C.car, P.plain);
 	const ceiling = face(C.ceiling, P.plain);
 	const light = face(C.light, P.light, { ink: false });
@@ -841,6 +864,9 @@ export function* buildInteriorSteps(
 		if (wanted && !wanted.has(k)) continue;
 		// The lift's shaft in the building's own colour, a little deeper, as the old core was.
 		const core = face(scaleRGB(colours[building.parts[f.part]!.color] ?? C.wall, 0.92), P.plain);
+		const wall = face(paint?.[k % paint.length]!.wall ?? C.wall, P.plain);
+		const part = face(paint?.[k % paint.length]!.part ?? C.partition, P.plain);
+		const spine = face(paint?.[k % paint.length]!.part ?? C.spine, P.plain);
 		const floorFace = face(FLOORS[f.plan] ?? C.spine, P.roof);
 		const surface = inset(f.outline, 0.02);
 		// Less the stair hole and any open well's (#409).
