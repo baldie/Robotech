@@ -1243,6 +1243,14 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		pressReady() {
 			readyPending = true;
 		},
+		/** The pilot has the hand blaster (#2896): its buttons fire it on foot. Without, they do nothing there. */
+		setBlaster(on: boolean) {
+			void on;
+		},
+		/** The hand blaster's press since the last call (#2896): the mouse's right button, Z, the pad's RB, or Fire on touch. */
+		consumeShoot(): boolean {
+			return false;
+		},
 		/** The on-screen Drop button (#918). */
 		pressDrop() {
 			dropPending = true;

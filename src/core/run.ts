@@ -427,6 +427,8 @@ import {
 import { type Supply, type SupplyTuning } from './meters/supplies';
 import { SPAWN_POSITION, type SpawnPose } from './sdf1';
 import type * as OnFootCode from './onfoot';
+import type { Blaster, BlasterShot, BlasterTuning } from './onfoot/blaster';
+import type { PaneIndex } from './onfoot/openWindows';
 import type * as DriveCode from './drive';
 import type {
 	CarBlew,
@@ -565,6 +567,13 @@ export { beaconNow, planting } from './beacon/step';
 export interface RunRules {
 	/** The run has no Veritech (#2889, the Earth town): the pilot starts on foot at `spawn` (`Run.noMachine`). */
 	readonly noMachine?: true;
+	/** The pilot's hand blaster (#2896, onfoot/blaster), on Earth. Absent or null: on foot they are unarmed. */
+	readonly blaster?: BlasterTuning | null;
+	/**
+	 * The windows the pilot, and the blaster's round, go through once they are
+	 * broken (#2896, onfoot/openWindows). Absent or null: broken or not, a window is wall to them.
+	 */
+	readonly windows?: PaneIndex | null;
 	/** The panes already broken as a run starts (#2892), by id: `Run.broken` from its first tick. Absent: none. */
 	readonly brokenPanes?: readonly string[];
 	readonly fly: FlightModel;
@@ -1137,6 +1146,8 @@ export interface Run {
 	 * to meet, hear, see on the radar or climb into. Absent: there is one.
 	 */
 	readonly noMachine?: true;
+	/** The hand blaster's heat and shots (#2896); absent until its first press. */
+	readonly blaster?: Blaster;
 	/** The pilot a step back, to draw them between steps. */
 	readonly footBefore: Pilot | null;
 	/** The pilot riding the tram (#932): where in the train they stand. Absent or null: not riding. */
@@ -1412,6 +1423,8 @@ export interface RunInput {
 	look?(): number;
 	/** The missiles' press (#221), consumed; absent reads as never pressed. */
 	missile?(): boolean;
+	/** The hand blaster's press (#2896), on foot, consumed: one press, one shot. Absent reads as never. */
+	shoot?(): boolean;
 	/** Get out or back in (#222), consumed; absent reads as never pressed. */
 	exit?(): boolean;
 	/** The same button held (#446: hold to repair), past a tap, not consumed; absent reads as never held. */
@@ -1487,6 +1500,17 @@ export interface RunStep {
 		/** Where a shielded foe's hull took rounds this step (#796): small explosions on its body. */
 		readonly hull?: readonly Vec3[];
 		/** The overheat lock's sound this step (#799): the pod ran out, or a press met it locked. */
+		readonly cue?: 'overheat' | 'dry';
+	};
+	/**
+	 * The pilot's hand blaster this step (#2896, onfoot/blaster): the shot it
+	 * fired, for the eye, the ear, the glass and the crates; the small ping that
+	 * gives the pilot away, `reach` metres round `at`, for whoever can feel it
+	 * (#2898); and its heat's sound. Absent: none of it.
+	 */
+	readonly blaster?: {
+		readonly shot?: BlasterShot;
+		readonly ping?: { readonly at: Vec3; readonly reach: number };
 		readonly cue?: 'overheat' | 'dry';
 	};
 	/**

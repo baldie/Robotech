@@ -166,6 +166,13 @@ export interface PilotBodyInput {
 	 */
 	readonly press?: number;
 	/**
+	 * The hand blaster held out (#2896, `BLASTER_POSE`): `k` 0 .. 1 into it, the
+	 * look's `pitch` (radians, up positive) the arm points along, and which arm:
+	 * the right, or the left with the right hand full. An upper-body layer, as
+	 * the radar button's. Absent reads as none.
+	 */
+	readonly aim?: { readonly k: number; readonly pitch: number; readonly side: 'L' | 'R' };
+	/**
 	 * Sat in a car (#1333, `SEATED`): the driver's hands on the wheel, the
 	 * passenger's on the knees. The whole pose, whatever else the input says;
 	 * the hips rest at `SEATED.hips` over the model's floor, the soles on it.
