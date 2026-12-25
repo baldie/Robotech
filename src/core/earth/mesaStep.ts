@@ -12,7 +12,18 @@ import type { RunRules, RunStep } from '../run';
 import { STEP_MS } from '../loop';
 import type { Vec3 } from '../math';
 import type { WorldBox } from '../world/world';
-import { atYard, FALL_MS, inMesa, MESA_AT, passage, ROCKFALL, SUNK, tunnelAt } from './mesa';
+import {
+	atYard,
+	FALL_MS,
+	inMesa,
+	MESA_AT,
+	passage,
+	ROCKFALL,
+	SUNK,
+	TUNNEL,
+	tunnelAt,
+	type Spot
+} from './mesa';
 import { turnedDrive, turnedPilot } from './storm';
 
 /** The way in this run. */
@@ -47,11 +58,32 @@ function isOut({ x, z }: { readonly x: number; readonly z: number }): boolean {
 	return p.x > ROCKFALL.clear || Math.abs(p.z) > ROCKFALL.clear;
 }
 
-/** Moves the player, and what they ride, from one mesa's bend to the other's. */
+/** How far either way from where the one gives way to the other its bend runs (m, its own x). */
+const BEND = TUNNEL.line[2].x - TUNNEL.swap;
+
+/**
+ * What stands parked in the bend, moved with whoever walks through (#3122): to
+ * them it is one tunnel, and getting off can set them down past the line their
+ * Cyclone is short of. It is asked how far the car is from the line, not from
+ * them, so walking back always brings it back. Not a car somebody else is in.
+ */
+function withParked(cars: readonly MovedCar[], from: Spot, to: Spot): readonly MovedCar[] {
+	const side = tunnelAt(from.x, from.z);
+	const goes = (c: MovedCar) =>
+		c.drivenBy === undefined &&
+		tunnelAt(c.x, c.z) === side &&
+		Math.abs(inMesa(side!, c.x, c.z).x - TUNNEL.swap) <= BEND;
+	if (!cars.some(goes)) return cars;
+	const [dx, dz] = [to.x - from.x, to.z - from.z];
+	return cars.map((c) => (goes(c) ? { ...c, x: c.x + dx, z: c.z + dz } : c));
+}
+
+/** Moves the player, and what they ride or have left there, from one mesa's bend to the other's. */
 function passed(step: RunStep): RunStep {
-	const { foot, drive } = step.run;
+	const { foot, drive, cars } = step.run;
 	if (!foot) return step;
-	const to = passage(drive ?? foot.position);
+	const at = drive ?? foot.position;
+	const to = passage(at);
 	if (!to) return step;
 	// Exactly as they were, but there: a storm's turn, of nothing.
 	const turn = { ...to, yaw: 0 };
@@ -63,7 +95,9 @@ function passed(step: RunStep): RunStep {
 			...step.run,
 			foot: pilot,
 			footBefore: pilot,
-			...(drive ? { drive: turnedDrive(drive, turn) } : {})
+			...(drive ? { drive: turnedDrive(drive, turn) } : {}),
+			// A rider has theirs: any other there is left to whoever got off it.
+			...(!drive && cars ? { cars: withParked(cars, at, to) } : {})
 		}
 	};
 }
