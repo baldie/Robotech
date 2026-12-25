@@ -120,6 +120,8 @@ import { TRAM, trackZ, type Track } from './core/city/levels';
 import type { BeaconShown, StrikeView } from './render/city/strikeView';
 import type { CellShown, CellView } from './render/city/cellView';
 import type { ScoutView } from './render/city/scoutView';
+import type { MineShown, MineView } from './render/city/mineView';
+import { mineArmed } from './core/earth/mines';
 import type { StormView } from './render/sky/storm';
 import type { WindAudio } from './ui/windAudio';
 import type { ShopBoard } from './core/cassette/boards';
@@ -3449,6 +3451,32 @@ if (onEarth)
 	void import('./render/city/scoutView')
 		.then(({ createScoutView }) => (scoutView = createScoutView(game.scene)))
 		.catch((error: unknown) => console.error('The Scout could not be drawn', error));
+/** Who carries what Earth's pilot holds, if `held`: nobody from the saddle. */
+const inFist = (held: boolean) => (run.drive ? null : carrierNow(run.foot, held));
+/** The Earth town's mines (#2901): lying, planted, and the one in the pilot's fist. */
+let mineView: MineView | null = null;
+if (onEarth)
+	void import('./render/city/mineView')
+		.then(({ createMineView }) => (mineView = createMineView(game.scene)))
+		.catch((error: unknown) => console.error('The mines could not be drawn', error));
+function mineFrame(eye: Vec3) {
+	const m = run.mines;
+	if (!mineView || !m) return;
+	const mines: MineShown[] = [
+		...lyingOf('mine'),
+		...m.set.map((mine) => ({
+			...mine.at,
+			yaw: mine.yaw,
+			lit: mineArmed(mine, run.clock, rules.mines?.tuning)
+		}))
+	];
+	const carrier = inFist(m.held);
+	if (carrier) mines.push(mineView.carried(carrier));
+	mineView.frame(mines, eye);
+	// What is in hand and what is planted, for a headless check.
+	const said = `${m.held ? 'held' : ''}:${m.set.length}`;
+	if (document.body.dataset['mines'] !== said) document.body.dataset['mines'] = said;
+}
 /** The Earth town's cells of Protoculture (#2897): lying about, and the one in the pilot's fist. */
 let cellView: CellView | null = null;
 if (onEarth)
@@ -3458,7 +3486,7 @@ if (onEarth)
 function cellFrame(eye: Vec3) {
 	if (!cellView || !run.cells) return;
 	const cells: CellShown[] = lyingOf('cell');
-	const carrier = run.drive ? null : carrierNow(run.foot, run.cells.held);
+	const carrier = inFist(run.cells.held);
 	if (carrier) cells.push(cellView.carried(carrier));
 	cellView.frame(cells, eye);
 	// The tank, and whether a cell is in hand, for a headless check.
@@ -4143,7 +4171,7 @@ let armRest = ARMS_OUT;
 let armFired = false;
 /** The Battloid's head follows the reticle (#2603; `?headlook=off`): `view`. */
 const headLookOn = pickHeadLook(search);
-/** The wings back on boost (#2978), 0 spread .. 1 swept, as drawn; null with the toggle off. */
+/** The wings back on boost (#2978), 0 spread .. 1 swept, as drawn; null with `?wingsweep=off` (`view`). */
 let wingSweep: number | null = pickWingSweep(search) ? 0 : null;
 /** The crouch before the catapult (#2980; `?crouch=off`): `view`. */
 const catapultCrouch = pickCatapultCrouch(search);
@@ -4503,6 +4531,13 @@ engine.runRenderLoop(() => {
 			carBlasts.push(at);
 			marks.carsDown.push(at);
 		}
+		// A mine in hand (#2901), and one going off: seen, heard and scorched as a car's blast is.
+		if (step.hand?.picked === 'mine') shieldSound.chime();
+		for (const at of step.mines?.blew ?? []) {
+			cityHit()?.('missile', at);
+			carBlasts.push(at);
+			marks.carsDown.push(at);
+		}
 		// A round that struck a standing tree (#480) landed on it: core's word, `shot.tree`.
 		const treeShots = step.gun?.shots ?? [];
 		// Air conditioners (#1124): a round that strikes one stops on it, and wears it down.
@@ -4630,7 +4665,7 @@ engine.runRenderLoop(() => {
 				run.foot.position,
 				{
 					hits: (fire?.shots ?? []).filter((s) => s.lands === 'world').map((s) => s.to),
-					blasts: fire?.blasts ?? [],
+					blasts: [...(fire?.blasts ?? []), ...(step.mines?.blew ?? [])],
 					steps: [],
 					// The Destroid's feet (#927), felt blocks away.
 					giants: step.beacon?.footfall ? [step.beacon.footfall] : []
@@ -6105,6 +6140,7 @@ engine.runRenderLoop(() => {
 		cassetteFrame(seen?.eye ?? view.eye, seen, inCity && ended === null && !paused);
 		depotFrame(seen?.eye ?? view.eye, inCity && ended === null && !paused && down === null);
 		scoutView?.frame(run.scouts ?? [], alpha);
+		mineFrame(seen?.eye ?? view.eye);
 		cellFrame(seen?.eye ?? view.eye);
 		if (run.scouts) {
 			// Where each Scout is and what it knows, for a headless check.

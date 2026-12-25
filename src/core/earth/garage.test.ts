@@ -170,6 +170,31 @@ describe('losing the Cyclone while off it (#2902)', () => {
 		expect(strike).toMatchObject({ id: first!.id, damage: 1 });
 	});
 
+	it('three mines take it, two do not (#2901)', () => {
+		const far = placePilot(begin(), rules, { x: -420, y: 0, z: -300 }, 0);
+		const mined = (n: number): Run => ({
+			...far,
+			mines: {
+				held: false,
+				next: n,
+				set: Array.from({ length: n }, (_, id) => ({
+					id,
+					at: { x: first!.x + id - 1, y: 0, z: first!.z + 2 },
+					yaw: 0,
+					setAt: 0,
+					goesAt: 0
+				}))
+			}
+		});
+		const two = play(mined(2), seconds(13));
+		expect(recordOf(last(two))).toMatchObject({ health: 1, dead: false });
+		expect(events(two)).toBe(0);
+		const three = play(mined(3), seconds(13));
+		expect(events(three)).toBe(1);
+		expect(last(three).death.mia).toBeNull();
+		expect(last(three).garages!.open).toHaveLength(1);
+	});
+
 	it('opens on a spare all but dry, heard across town and marked until it is ridden', () => {
 		const run = placePilot(begin(), rules, { x: 0, y: 0, z: 0 }, 0);
 		expect(waitingGarage(run, rules)).toBeNull();

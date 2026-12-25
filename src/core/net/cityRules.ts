@@ -14,6 +14,7 @@
  */
 import { BOOST_WAKE, pickBoostWake } from '../city/boostWake';
 import { groundTop } from '../city/ground';
+import { MINE, mineSpots } from '../earth/mines';
 import { pickScout, scoutWorld, startScouts } from '../earth/scout';
 import { placeWorld } from '../place/place';
 import { BEACON, beaconEnabled, destroidPost } from '../beacon/beacon';
@@ -332,6 +333,11 @@ export function buildCityRules(
 						atGarage(sim.layout.garages, x, z)
 					),
 					seed: draw
+				},
+				mines: {
+					tuning: MINE,
+					start: mineSpots(sim.spawn),
+					house: (id: number) => fallenBox(sim.layout, id)
 				}
 			}
 		: rules;

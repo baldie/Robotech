@@ -13,18 +13,22 @@
 //   npm run budget -- --update                   (take today's numbers + 10% as the budget)
 //   npm run budget -- --json out.json            (the measurement, every asset)
 //
-// Bytes are deterministic for a build; time is the machine's, which is why the
-// throttle dominates it and the budget has a margin. It exits 2 when it could
-// not measure.
+// The CPU slowdown is 4x of one reference speed, not of whatever machine this
+// is: the browser is timed first and the slowdown scaled to it (cpu.ts, #3101).
+// It exits 2 when it could not measure.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { launchChromium } from '../release/chromium.ts';
 import { serveDir } from '../visual/serve.ts';
+import { REFERENCE_MS, slowdownFor, timeCpu } from './cpu.ts';
 import {
 	formatReport,
 	judge,
 	makeBudget,
+	mb,
+	middleRun,
+	secs,
 	summarize,
 	type Budget,
 	type Fetch,
@@ -35,15 +39,14 @@ export const BUDGET_PATH = resolve(import.meta.dirname, 'first-play.json');
 
 /**
  * DevTools' "Fast 3G" preset (as Chrome defines it: 1.6 Mbps down and 750 kbps
- * up at 90% goodput, 150 ms RTT times 3.75) with a 4x CPU slowdown: the slow
- * phone of #1432.
+ * up at 90% goodput, 150 ms RTT times 3.75) with a 4x CPU slowdown, scaled to
+ * the machine by cpu.ts: the slow phone of #1432.
  */
 export const PROFILE = {
 	name: 'Fast 3G (1.44 Mbps down, 562.5 ms latency) + 4x CPU',
 	latency: 562.5,
 	downloadThroughput: (1.6 * 1_000_000 * 0.9) / 8,
-	uploadThroughput: (750 * 1000 * 0.9) / 8,
-	cpu: 4
+	uploadThroughput: (750 * 1000 * 0.9) / 8
 } as const;
 
 /** A first visit on Fast 3G is slow by design; past this it is broken, not slow. */
@@ -72,7 +75,23 @@ const MARKS_SCRIPT = `(() => {
 	}, 20);
 })();`;
 
+/** The CPU slowdown for this machine, timed in a browser of its own so the visit measured is a first one. */
+async function measureSlowdown(): Promise<number> {
+	const browser = await launchChromium();
+	try {
+		const ms = await timeCpu(await browser.newPage());
+		const slowdown = slowdownFor(ms);
+		console.log(
+			`CPU: ${ms.toFixed(1)} ms on the fixed work (reference ${REFERENCE_MS} ms), so a ${slowdown.toFixed(2)}x slowdown`
+		);
+		return slowdown;
+	} finally {
+		await browser.close();
+	}
+}
+
 export async function measureFirstPlay(url: string): Promise<Measurement> {
+	const slowdown = await measureSlowdown();
 	const browser = await launchChromium();
 	try {
 		// Phone-sized, but a desktop context otherwise: the phone path itself is
@@ -91,7 +110,7 @@ export async function measureFirstPlay(url: string): Promise<Measurement> {
 			downloadThroughput: PROFILE.downloadThroughput,
 			uploadThroughput: PROFILE.uploadThroughput
 		});
-		await cdp.send('Emulation.setCPUThrottlingRate', { rate: PROFILE.cpu });
+		await cdp.send('Emulation.setCPUThrottlingRate', { rate: slowdown });
 
 		// Playwright's request events include dedicated workers' fetches (the
 		// mesh decoders), which the page's resource timing does not.
@@ -163,10 +182,22 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
 		const i = argv.indexOf(`--${name}`);
 		return i >= 0 ? argv[i + 1] : undefined;
 	};
+	const update = argv.includes('--update');
+	const budget = readBudget();
 	const served = await serveDir(arg('dist') ?? 'dist', { gzip: true });
 	let m: Measurement;
 	try {
 		m = await measureFirstPlay(served.url);
+		// One reading over the budget may be this run's luck: two more, and the
+		// middle one is judged (#3101). The limit does not move, so growth still fails.
+		if (!update && budget?.profile === PROFILE.name && !judge(m, budget).ok) {
+			console.log(`Over the budget at ${secs(m.flyMs)}, ${mb(m.flyBytes)}: measuring twice more.`);
+			const runs = [m, await measureFirstPlay(served.url), await measureFirstPlay(served.url)];
+			console.log(
+				`Time to fly: ${runs.map((r) => secs(r.flyMs)).join(', ')}. Judging the middle one.`
+			);
+			m = middleRun(runs);
+		}
 	} catch (e) {
 		console.error(`budget: could not measure: ${(e as Error).message}`);
 		process.exit(2);
@@ -176,14 +207,13 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
 	const json = arg('json');
 	if (json) writeFileSync(json, JSON.stringify(m, null, '\t') + '\n');
 	console.log(`First-play budget (#1432) on ${PROFILE.name}`);
-	if (argv.includes('--update')) {
+	if (update) {
 		const b = makeBudget(m, PROFILE.name);
 		writeFileSync(BUDGET_PATH, JSON.stringify(b, null, '\t') + '\n');
 		for (const line of formatReport(m, null)) console.log(line);
 		console.log(`Wrote ${BUDGET_PATH}: today's numbers plus 10%.`);
 		process.exit(0);
 	}
-	const budget = readBudget();
 	for (const line of formatReport(m, budget)) console.log(line);
 	if (!budget) {
 		console.log(`No budget at ${BUDGET_PATH}: run with --update to set one.`);

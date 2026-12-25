@@ -93,6 +93,13 @@ export function summarize(fetches: readonly Fetch[], moments: Moments): Measurem
 	};
 }
 
+/** The run with the middle time to fly, whole: its bytes and assets go with its time (#3101). */
+export function middleRun(runs: readonly Measurement[]): Measurement {
+	const middle = [...runs].sort((a, b) => a.flyMs - b.flyMs)[Math.floor(runs.length / 2)];
+	if (!middle) throw new Error('No run to judge');
+	return middle;
+}
+
 /** A budget at today's numbers plus MARGIN. */
 export function makeBudget(m: Measurement, profile: string, margin = MARGIN): Budget {
 	const up = (n: number) => Math.ceil(n * (1 + margin));

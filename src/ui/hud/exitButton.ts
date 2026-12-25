@@ -49,6 +49,8 @@ const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	// The U.N. Spacy hangar's lift (#1258).
 	lower: 'Hold: lower lift',
 	raise: 'Hold: raise lift',
+	// A mine in hand (#2901).
+	mine: 'Hold: plant mine',
 	// The Cyclone's tank (#2897).
 	fill: 'Fill tank'
 };
