@@ -9,6 +9,7 @@ import {
 	liveryShift,
 	STRIPE_CHROMA,
 	STRIPE_HUE,
+	type AtlasRegion,
 	type Livery
 } from '../../core/livery/livery';
 
@@ -19,6 +20,8 @@ export const LIVERY_GLSL = /* glsl */ `
 #ifdef LIVERY
 // How far red's hue turns, a fraction of a turn (core/livery/livery liveryShift / 360).
 uniform float liveryShift;
+// The helmet on this pilot's atlas (core AtlasRegion): u0, v0, u1, v1.
+uniform vec4 liveryRegion;
 float liveryChannel(float p, float q, float t) {
 	float k = fract(t);
 	if (k < 1.0 / 6.0) return p + (q - p) * 6.0 * k;
@@ -29,7 +32,7 @@ float liveryChannel(float p, float q, float t) {
 // The helmet stripe (core HELMET_STRIPE, onStripe) turned to the player's hue,
 // lightness and saturation kept (core recolour). Anything else as it was.
 vec3 livery(vec3 c, vec2 uv) {
-	if (uv.x < ${f(HELMET_STRIPE.u0)} || uv.x > ${f(HELMET_STRIPE.u1)} || uv.y < ${f(HELMET_STRIPE.v0)} || uv.y > ${f(HELMET_STRIPE.v1)}) return c;
+	if (uv.x < liveryRegion.x || uv.x > liveryRegion.z || uv.y < liveryRegion.y || uv.y > liveryRegion.w) return c;
 	float mx = max(c.r, max(c.g, c.b));
 	float mn = min(c.r, min(c.g, c.b));
 	float d = mx - mn;
@@ -48,13 +51,23 @@ vec3 livery(vec3 c, vec2 uv) {
 `;
 
 /** What a pilot material adds for a livery: nothing for red, so today's shader is unchanged. */
-export function pilotLivery(livery: Livery): {
+export function pilotLivery(
+	livery: Livery,
+	region: AtlasRegion = HELMET_STRIPE
+): {
 	defines: string[];
 	uniforms: string[];
 	shift: number;
+	region: readonly [number, number, number, number];
 } {
+	const at = [region.u0, region.v0, region.u1, region.v1] as const;
 	const shift = liveryShift(livery);
 	return shift === 0
-		? { defines: [], uniforms: [], shift: 0 }
-		: { defines: ['#define LIVERY'], uniforms: ['liveryShift'], shift: shift / 360 };
+		? { defines: [], uniforms: [], shift: 0, region: at }
+		: {
+				defines: ['#define LIVERY'],
+				uniforms: ['liveryShift', 'liveryRegion'],
+				shift: shift / 360,
+				region: at
+			};
 }

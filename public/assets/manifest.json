@@ -216,6 +216,35 @@
 		}
 	},
 	{
+		"id": "pilot-cvr3",
+		"variant": "slice",
+		"source": "assets/source/pilot-cvr3/pilot.glb",
+		"sourceHash": "9cec791d5969d253",
+		"outputs": [
+			"README.md",
+			"license.txt",
+			"pilot.glb"
+		],
+		"bytes": 117585,
+		"sourceTriangles": 10003,
+		"triangles": 10003,
+		"primitives": 1,
+		"images": 1,
+		"settings": {
+			"targetTriangles": null,
+			"maxTriangles": 12000,
+			"pivot": "base",
+			"maxTextureSize": 1024,
+			"keepMaps": [
+				"baseColor"
+			],
+			"join": false,
+			"bakePose": false,
+			"compress": "draco",
+			"textureCompress": "webp"
+		}
+	},
+	{
 		"id": "pilot-trellis",
 		"variant": "slice",
 		"source": "assets/source/pilot-trellis/pilot.glb",

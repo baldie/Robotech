@@ -132,7 +132,9 @@ To make the two GLBs again:
 3. With Blender 5.3, never running a file's own scripts:
    `blender --background --disable-autoexec --factory-startup --python tools/assets/blender/cyclone.py -- <anim.glb> <textures folder> <out folder>`,
    then copy `cyclone.glb` and `rider.glb` into their source folders.
-4. `npm run assets`, then `npm run assets:verify`.
+4. `npx tsx tools/pilot/cvr3.ts`, which makes the Earth pilot on foot
+   (`assets/source/pilot-cvr3/pilot.glb`, #2911) from `rider.glb`, not the download.
+5. `npm run assets`, then `npm run assets:verify`.
 
 ## The CGTrader SDF-1 (#280): sealed, never readable
 
