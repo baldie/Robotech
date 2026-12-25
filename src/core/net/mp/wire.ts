@@ -345,7 +345,12 @@ const DOWN: Record<RoomDown['kind'], (x: unknown) => boolean> = {
 			roster: isRoster,
 			seed: nullOr(int)
 		},
-		{ arriveDelayMs: (x) => num(x) && x >= 0, token, shared: (x) => x === true }
+		{
+			arriveDelayMs: (x) => num(x) && x >= 0,
+			token,
+			shared: (x) => x === true,
+			waves: (x) => x === true
+		}
 	),
 	refused: shaped({
 		kind: () => true,

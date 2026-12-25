@@ -692,23 +692,36 @@ export function plantedTrees(layout: CityLayout): Placement[] {
 }
 
 /**
+ * Every car the layout parks, the garage's roof car (#1857, core/city/roofCar)
+ * last: what the world, the foes' minds and the roam guide stand as solid.
+ * The dressing places the roof car itself, last of all (`dressCity`).
+ */
+export function standingCars(layout: CityLayout): readonly Placement[] {
+	const roof = roofCar(layout);
+	return roof ? [...parkedCars(layout), roof] : parkedCars(layout);
+}
+
+const parkedIn = new WeakMap<CityLayout, readonly Placement[]>();
+
+/**
+ * The cars parked in `layout`, the same objects to every caller (#3126): the
+ * street's props and the world's boxes both take them from here, and a car
+ * off the street takes its box with it by being the very one (`World.gone`).
+ */
+export function parkedCars(layout: CityLayout): readonly Placement[] {
+	let cars = parkedIn.get(layout);
+	if (!cars) parkedIn.set(layout, (cars = parkCars(layout)));
+	return cars;
+}
+
+/**
  * Every abandoned car, on the streets and up on the raised road decks (#322):
  * the layout's, stoppedCars' and deckCars'. Macross City was evacuated:
  * nothing drives, every car stands where it stopped (#331). On random streams
  * of their own, so the city's collision boxes (biome.ts) are the very cars
  * drawn, on any power.
  */
-/**
- * Every car the layout parks, the garage's roof car (#1857, core/city/roofCar)
- * last: what the world, the foes' minds and the roam guide stand as solid.
- * The dressing places the roof car itself, last of all (`dressCity`).
- */
-export function standingCars(layout: CityLayout): Placement[] {
-	const roof = roofCar(layout);
-	return roof ? [...parkedCars(layout), roof] : parkedCars(layout);
-}
-
-export function parkedCars(layout: CityLayout): Placement[] {
+function parkCars(layout: CityLayout): Placement[] {
 	const rnd = seeded(layout.seed * 17 + 322);
 	const cars = RIVER_CARS;
 	const out: Placement[] = [];

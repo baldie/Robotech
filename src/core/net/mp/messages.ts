@@ -366,6 +366,8 @@ export type RoomDown =
 			readonly token?: string;
 			/** The room steps one world (#2434): the page plays in it by `enter`. */
 			readonly shared?: true;
+			/** The Intruders come in that world (#3030): the page builds its rules and its city to match. */
+			readonly waves?: true;
 	  }
 	| { readonly kind: 'refused'; readonly why: Refusal }
 	/** Latency reply: echoes the client's `ping.t` (#2214). */

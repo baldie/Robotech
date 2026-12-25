@@ -878,6 +878,8 @@ Two windows, not two tabs, and one pilot at a time. The review proposed "two tab
 
 **In it:** shared foes; multi-target AI (7.5); no friendly fire (7.4); per-player MIA with the simplest return (through the doors after the wave); owned machines and reserved spares in play; pickups and held items with holders; cutscenes that hold nobody, and no wave cut scenes (#1599); no Restart pass (#1597); teammates on the radar as white rings with a colour dot, tags white with a colour dot (#1552, #1592); positional sound for others; wave budget scaled by players for the three waves.
 
+*Slice 1 done* (#3030): with `mpcoop` on, the title lists shared worlds of their own kind (`/worlds?shared=1&waves=1`), which the server steps with single player's three waves in them. Everybody comes in by the doors; no cut scenes, and the third wave's fall leaves the world running with no Victory until slice 5 (#3034) goes on from it. Between two snapshots a page moves each foe on as it was going (`core/net/mp/foeGlide`).
+
 *Left here by `stepWorld`* (#2429): until this phase the foes hunt, and their fire and the barrage's rounds hurt, only the player who steps first in a tick; a building that comes down kills only the pilot whose step it falls in (`core/city/ruinSim`, `buildingDownAt`), whoever felled it. (A foe held by a Battloid whose pilot goes MIA is let go since #2424.)
 
 *Deferred here by the #1942 audit* (CMB-2, CMB-3, PRS-3, CMB-8, OWN-7, ECO-4, ECO-5, OWN-13, OWN-15, OWN-16, ECO-6, SIM-13):
