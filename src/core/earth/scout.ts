@@ -6,8 +6,9 @@
  * By Decision 0021 it is given senses and things it cares about, and no tricks:
  *
  * - **What it senses.** Its eyes (guide/alert `stepAlert`, the city's own, with
- *   guide/skill `INVID_SCOUT`), a look a step. A blow tells it where it came from.
- * - **What it knows.** Where it last saw its quarry and which way that was
+ *   guide/skill `INVID_SCOUT`), a look a step. Protoculture at work (#2898,
+ *   ./feel): a running engine, a shot. A blow tells it where it came from.
+ * - **What it knows.** Where it last saw or felt its quarry and which way that was
  *   heading, which places it has looked in since, and how long ago it was last
  *   at each place on its rounds. Never where a quarry it cannot see is.
  * - **What it cares about,** the first of these there is: the quarry; where it
@@ -43,6 +44,7 @@ import { searchGoal, stepSearch, type Search, type Searcher } from '../guide/sea
 import { INVID_SCOUT } from '../guide/skill';
 import { clamp, type Quat, type Vec3 } from '../math';
 import type { World } from '../world/world';
+import { closeness, feltFrom, type Pulse } from './feel';
 import { onGround, openGroundOf, type OpenGround, type Spot, type Standing } from './openGround';
 
 export const SCOUT = {
@@ -59,6 +61,14 @@ export const SCOUT = {
 	/** m/s² getting up to speed and pulling up. */
 	accel: 16,
 	brake: 30,
+	/**
+	 * An engine it begins to feel (#2898) stops it where it is, turned to it, this
+	 * long, ms: time to turn right round, so all of them are seen to turn at once.
+	 * Then it comes, from its search pace at the end of the reach up to its chase
+	 * at the engine. One off for less than `lullMs` is the same engine still: on
+	 * and off again does not hold it there.
+	 */
+	startle: { ms: 800, lullMs: 5000 },
 	/** Radians a second it turns, and how slow it goes when it faces quite the wrong way, as a share. */
 	turn: 4.2,
 	about: 0.2,
@@ -149,6 +159,17 @@ export interface ScoutMind {
 	/** The spots left to walk through, and ms until it works them out again. */
 	readonly way: readonly Spot[];
 	readonly thinkMs: number;
+	/** The engine it feels, or last felt (#2898); gone once it has given up looking. */
+	readonly felt?: Felt;
+}
+
+/** What it makes of an engine it has felt. */
+export interface Felt {
+	/** Where it was the last time it felt it. */
+	readonly at: Vec3;
+	/** Ms it has been feeling it, and ms since it did: 0 while it does. */
+	readonly ms: number;
+	readonly quietMs: number;
 }
 
 /** One Scout: everything there is to it. */
@@ -421,6 +442,13 @@ function inReach(s: Scout, q: ScoutQuarry, w: ScoutWorld, slack: number): boolea
 	return !solidBetween(w, lift(a), lift(b));
 }
 
+/** `was` one step on, the engine it feels now `engine` (null: none). */
+function feltStep(was: Felt | undefined, engine: Pulse | null, dtMs: number): Felt | undefined {
+	if (!engine) return was && { ...was, quietMs: was.quietMs + dtMs };
+	const fresh = !was || was.quietMs >= SCOUT.startle.lullMs;
+	return { at: engine.at, ms: fresh ? 0 : was.ms + dtMs, quietMs: 0 };
+}
+
 /** Nobody to see: out past the end of any look. */
 const NOBODY: ScoutQuarry = { position: { x: 1e9, y: 0, z: 0 }, afoot: true };
 
@@ -438,14 +466,16 @@ const solidBetween = (w: ScoutWorld, a: Vec3, b: Vec3): boolean => {
 
 /**
  * One fixed step of `was` in `w`, after `quarry` (null: nobody). `fallen` says
- * which buildings are down: it walks over those.
+ * which buildings are down: it walks over those. `pulses` is all the
+ * protoculture at work this step, whoever's: what is in its reach, it feels.
  */
 export function stepScout(
 	was: Scout,
 	quarry: ScoutQuarry | null,
 	w: ScoutWorld,
 	dtMs: number,
-	fallen?: (building: number) => boolean
+	fallen?: (building: number) => boolean,
+	pulses: readonly Pulse[] = []
 ): ScoutStep {
 	const before = { position: was.position, heading: was.heading };
 	if (!scoutUp(was))
@@ -456,47 +486,71 @@ export function stepScout(
 	const ground = openGroundOf(w.layout, w.world, fallen);
 	const here = was.position;
 
-	// What it sees.
+	// What it feels, and what it sees.
 	const eye = { x: here.x, y: here.y + SCOUT.eye, z: here.z };
+	const pulse = feltFrom(eye, pulses);
+	const engine = pulse?.runs ? pulse : null;
 	const looked = stepAlert(
 		was.alert,
 		w.sight,
 		eye,
 		upright(was.heading),
-		quarry ? { position: quarry.position, afoot: quarry.afoot } : NOBODY,
+		{ ...(quarry ?? NOBODY), ...(pulse ? { noise: [pulse] } : {}) },
 		dtMs,
 		EYES
 	);
 	let { alert } = looked;
 	let mind: ScoutMind = { ...was.mind, ms: was.mind.ms + dtMs, thinkMs: was.mind.thinkMs - dtMs };
 	const has = alert.state === 'spotted' && alert.sees;
-	// Something is there, and it has not made out what: it stops and looks at it.
-	const glimpsed = alert.sees && !has && quarry ? quarry.position : null;
+	const lastFelt = mind.felt;
+	const felt = feltStep(lastFelt, engine, dtMs);
+	if (felt) mind = { ...mind, felt };
+	// Something is there, and it has not made out what, or an engine has just started: it stops
+	// and looks at it. One it is already coming for, it comes for.
+	const startled = !!felt && felt.ms < SCOUT.startle.ms && alert.state === 'heard';
+	const glimpsed = engine
+		? startled
+			? engine.at
+			: null
+		: alert.sees && !has && quarry
+			? quarry.position
+			: null;
 
 	// Which way its quarry goes, off two looks running.
 	if (has && was.alert.sees && was.alert.state === 'spotted' && was.alert.at && alert.at) {
 		const dx = alert.at.x - was.alert.at.x;
 		const dz = alert.at.z - was.alert.at.z;
 		mind = { ...mind, fled: Math.hypot(dx, dz) / dt > 1 ? { x: dx / dt, z: dz / dt } : null };
+	} else if (engine && lastFelt?.quietMs === 0) {
+		const dx = engine.at.x - lastFelt.at.x;
+		const dz = engine.at.z - lastFelt.at.z;
+		mind = { ...mind, fled: Math.hypot(dx, dz) / dt > 1 ? { x: dx / dt, z: dz / dt } : null };
 	}
 
+	// Where it felt an engine there is a Cyclone: it stops short of that, as of its quarry.
+	const atEngine = (p: Spot) => !!felt && apart(p, felt.at) < 0.01;
 	// What it is after now, and whether it has got there and looked.
 	const goalOf = (m: ScoutMind): { at: Spot; look: Spot | null } => {
 		if (glimpsed) return { at: here, look: glimpsed };
-		if (alert.state === 'spotted' && alert.at) return { at: alert.at, look: has ? alert.at : null };
+		if (alert.state === 'spotted' && alert.at)
+			return { at: alert.at, look: has || atEngine(alert.at) ? alert.at : null };
 		if (alert.state === 'heard') {
 			const place = m.place === null ? null : w.places.hiding[m.place]!;
 			const at = place ?? searchGoal(m.search) ?? alert.at;
-			if (at) return { at, look: place?.look ?? null };
+			if (at) return { at, look: place?.look ?? (atEngine(at) ? at : null) };
 		}
 		const round = w.places.rounds[m.next];
 		return { at: round ?? here, look: round?.look ?? null };
 	};
 	let goal = goalOf(mind);
-	const arrived = !glimpsed && apart(ground.free(goal.at), here) < SCOUT.there;
+	const arrived =
+		!glimpsed &&
+		(apart(ground.free(goal.at), here) < SCOUT.there ||
+			(atEngine(goal.at) && apart(goal.at, here) < SCOUT.stand + 0.1));
 	mind = { ...mind, dwellMs: arrived ? mind.dwellMs + dtMs : 0 };
 
-	if (alert.state === 'spotted') {
+	// Nothing to search for while it has it, or feels it running.
+	if (alert.state === 'spotted' || engine) {
 		if (mind.search) mind = unsearched(mind);
 	} else if (alert.state === 'heard') {
 		// It lost its quarry, or was shot from out of sight: either way it goes and looks,
@@ -531,7 +585,7 @@ export function stepScout(
 			// It has looked everywhere it can think of: back to its rounds.
 			alert = createAlert();
 			const next = longestLeft(w.places.rounds, mind.been, mind.ms, here);
-			mind = { ...unsearched(mind), fled: null, next, dwellMs: 0, thinkMs: 0 };
+			mind = { ...unfelt(unsearched(mind)), fled: null, next, dwellMs: 0, thinkMs: 0 };
 		}
 	} else if (arrived && mind.dwellMs >= SCOUT.dwellMs.rounds) {
 		const been = mind.been.map((t, k) => (k === mind.next ? mind.ms : t));
@@ -558,7 +612,11 @@ export function stepScout(
 	const to = way[0] ?? here;
 	const left = way.reduce((d, p, k) => d + apart(p, k ? way[k - 1]! : here), 0);
 	// It never climbs onto its quarry: close enough to reach is close enough.
-	const near = has ? apart(here, alert.at!) : Infinity;
+	const near = has
+		? apart(here, alert.at!)
+		: !glimpsed && atEngine(goal.at)
+			? apart(here, goal.at)
+			: Infinity;
 	const { fled } = mind;
 	const going = near > SCOUT.stand && left > (has ? 0.05 : SCOUT.there * 0.5);
 	const facing =
@@ -573,13 +631,21 @@ export function stepScout(
 	const committed = !!was.claw && was.claw.phase !== 'rest';
 	const turn = SCOUT.turn * (committed ? SCOUT.claw.turn : 1) * dt;
 	const heading = wrap(was.heading + clamp(off, -turn, turn));
-	const pace = alert.state === 'spotted' ? 'chase' : alert.state === 'heard' ? 'search' : 'rounds';
-	const room = has ? Math.max(0, near - SCOUT.stand) : left;
+	const { rounds, search, chase } = SCOUT.speed;
+	const pace =
+		alert.state === 'spotted'
+			? chase
+			: engine
+				? search + (chase - search) * closeness(eye, engine)
+				: alert.state === 'heard'
+					? search
+					: rounds;
+	const room = near < Infinity ? Math.max(0, near - SCOUT.stand) : left;
 	// Pulling up behind a quarry on the move, it keeps the quarry's own pace.
 	const pull =
 		has && fled ? Math.max(0, fled.x * Math.sin(heading) + fled.z * Math.cos(heading)) : 0;
 	const wish = going
-		? Math.min(SCOUT.speed[pace], pull + Math.sqrt(2 * SCOUT.brake * room)) *
+		? Math.min(pace, pull + Math.sqrt(2 * SCOUT.brake * room)) *
 			Math.max(SCOUT.about, Math.cos(wrap(toward(here, to) - heading)))
 		: 0;
 	const speed = eased(was.speed, wish, (wish > was.speed ? SCOUT.accel : SCOUT.brake) * dt);
@@ -621,6 +687,13 @@ function unsearched(mind: ScoutMind): ScoutMind {
 		place: null
 	};
 	delete out.search;
+	return out;
+}
+
+/** `mind` with the engine it felt forgotten. */
+function unfelt(mind: ScoutMind): ScoutMind {
+	const out: { -readonly [K in keyof ScoutMind]: ScoutMind[K] } = { ...mind };
+	delete out.felt;
 	return out;
 }
 

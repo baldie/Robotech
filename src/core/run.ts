@@ -333,6 +333,7 @@ import {
 	type Scout,
 	type ScoutWorld
 } from './earth/scout';
+import { FEEL, type Pulse } from './earth/feel';
 import { foeBodiesNear, foeBody, standOf } from './foes/bodies';
 import { boxesNear, ray, type Occluders } from './world/occlusion';
 import {
@@ -5341,8 +5342,24 @@ function reckon(step: RunStep, rules: RunRules): RunStep {
 }
 
 /**
+ * The protoculture at work this step (#2898, core/earth/feel), all the Invid
+ * feel: the Cyclone's engine while it runs, and the hand blaster as it fires.
+ */
+function pulsesOf({ run, blaster }: RunStep, rules: RunRules): Pulse[] {
+	const kit = rules.drive;
+	const d = run.drive;
+	const engine = !!kit && !!d && !!kit.tuning.classes[d.cls].bike && kit.code.engineOn(d);
+	return [
+		...(engine
+			? [{ at: { x: d.x, y: d.y, z: d.z }, reach: FEEL.engine, runs: true } as const]
+			: []),
+		...(blaster?.ping ? [blaster.ping] : [])
+	];
+}
+
+/**
  * The Invid Scouts' step (#2895, core/earth/scout): each after the
- * player's body in the world, which is handed to it. A claw that lands is a hit on the pilot,
+ * player's body in the world, which is handed to it, with the protoculture at work. A claw that lands is a hit on the pilot,
  * by the one damage path.
  */
 function scouted(step: RunStep, rules: RunRules): RunStep {
@@ -5350,7 +5367,9 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	if (!rules.scouts || !run.scouts?.length || run.death.mia) return step;
 	const quarry = { position: bodyAt(run), afoot: capsOf(run).body === 'pilot' };
 	const { world } = rules.scouts;
-	const went = run.scouts.map((s) => stepScout(s, quarry, world, STEP_MS, rules.ruins?.fallen));
+	const pulses = pulsesOf(step, rules);
+	const fallen = rules.ruins?.fallen;
+	const went = run.scouts.map((s) => stepScout(s, quarry, world, STEP_MS, fallen, pulses));
 	let next: Run = { ...run, scouts: went.map((w) => w.scout) };
 	const killer = went.find((w) => w.struck);
 	if (killer)
