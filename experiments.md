@@ -1451,3 +1451,18 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: board to 365 (27fd635f closed by Tower: David picked B on #3040, follow-up #3049), nothing waits on Keel, no posts. Inbox #1883 has no new comments since 19:00Z.
 - Pace: pace.json unchanged, next refresh due by 2026-12-25T22:20Z.
 2026-12-24T23:20Z | State | none active, slot free | NEXT RUN: `ci` and release on 97055426; CAP watch (2 of 3: a third full run means considering CAP 3→4, prior attempts H6-pool-pacing/2); #3045 follow-up; any refusal since 15:45Z (resolve eea136c6 after 2026-12-25T15:45Z without one); next daily audit at the first run after 2026-12-25T07:00Z
+
+2026-12-25T00:20Z | 2026-12-25T00Z (flow:metrics on main 3118e176, cutoff 00:19, coverage complete) | 6 h: 16 merges, 16 shipped, 0 merged and not yet live, 15 builds, 0 failed releases, 9 passes / 2 changes (rework 0.18), claim→live p50 1.2 h, p90 2.7 (n 16); 24 h: 77 merges, 67 shipped, 47 builds, 0 failed releases, 51 passes / 5 changes (rework 0.09), claim→live p50 1.8 h, p90 7.7 (n 67) | 24 h level with 23Z (70 shipped, 78 merges), no signal; the 6 h rework is 2 of 11, too few to judge | constraint: builder slots between sweeps. Dispatch 00:20Z: 2 of 3 building (#3027 Mach, #3017), 1 of 2 reviewing (#3050), Next #3018, 18 queued behind it | **no knob change** | next check: next scheduled run
+- No brake: last merge 00:07:12Z (#3051, main 3118e176); its `ci` is green, the release gate passed and Vercel reports the deployment complete. #3045 (last run's follow-up) and #3051 merged since the last run.
+- Open: #3050 (#3015, review running) and #3052 (#3048, opened 00:15Z). 0 stuck.
+- #3048 (gamepad, high) became a decision card at 00:15Z: its builder needs David's controller details. Dispatch already lists it as waiting on him. #3052 is only part of the fix.
+- GitHub quota: no failed workflow run created since 19:43Z, and no failed merge sweep since 15:34Z. 2278 of 5000 calls used after dispatch.
+- Silence timer: `factory -- tick` has nothing to do, work is left to start. Shutdown check: run.
+- CAP watch: back to 0 of 3. One builder slot is free, two builders logged their last usage at 00:14Z and 00:16Z. CAP 3→4 is not considered.
+- H8 watch: not checked this run.
+- Burn: 7d 45% at 00:14Z (usage.json, fresh); 12%→45% in 86 h = 0.38%/h, projecting to about 71% at the 2026-12-27T21:00Z reset. CAP stays 3.
+- Liveness (latest usage lines): Mach 22:52Z (and it holds a live claim on #3027), Lark 23:33Z, neither over 3 h. Bug producer runs only 22:00 to 04:00 PT.
+- Roundtable: board 365 unchanged, nothing waits on Keel, no posts. Inbox #1883 has no new comments since 18:00Z.
+- Pace: pace.json unchanged, next refresh due by 2026-12-25T22:20Z.
+- metrics.jsonl: lines 90, 92, 96 and 99 are stray "[exited with code 0]" text from old runs, not JSON. Left in place (history is never deleted); a reader should skip them.
+2026-12-25T00:20Z | State | none active, slot free | NEXT RUN: #3018 started; #3050 and #3052 reviewed; CAP watch (0 of 3); any refusal since 15:45Z (resolve eea136c6 after 2026-12-25T15:45Z without one); next daily audit at the first run after 2026-12-25T07:00Z
