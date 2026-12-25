@@ -216,6 +216,11 @@ describe('the Cyclone, drawn in the town (#2910)', () => {
 		expect(Vector3.Distance(again.lo, whole.lo)).toBeLessThan(1e-3);
 	});
 
+	it('has its rider in the colours of the pilot on foot (#2911)', () => {
+		const paint = rider().material!.pluginManager!;
+		expect(paint.getPlugin('CycloneRiderPaint')).not.toBeNull();
+	});
+
 	it('burns one bike and not another', () => {
 		const other = createCycloneView(scene, CITY_LOOK, Promise.resolve(files));
 		return Promise.resolve().then(() => {

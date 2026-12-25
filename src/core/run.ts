@@ -358,11 +358,13 @@ import {
 	scoutBodiesNear,
 	scoutBody,
 	scoutHeld,
+	scoutsApart,
 	scoutUp,
 	stepScout,
 	type Scout,
 	type ScoutWorld
 } from './earth/scout';
+import type { InvidWaveRules } from './earth/invidWaves';
 import type { MesaRules, MesaRun } from './earth/mesaStep';
 import { FEEL, type Pulse } from './earth/feel';
 import type { StormCode, StormTurn } from './earth/storm';
@@ -640,6 +642,8 @@ export interface RunRules {
 	 * is, so only a run on Earth loads it. Absent or null: none.
 	 */
 	readonly storm?: StormCode | null;
+	/** The Invid's waves (#2906, earth/invidWaves), beside `waves`, whose record and screens they use. Absent or null: none come. */
+	readonly invid?: InvidWaveRules | null;
 	/** The mesa on the way into the Earth town (#2905, earth/mesaStep). Absent or null: none. */
 	readonly mesa?: MesaRules | null;
 	/** The run has no Veritech (#2889, the Earth town): the pilot starts on foot at `spawn` (`Run.noMachine`). */
@@ -1992,6 +1996,7 @@ export function createRun(
 	// Supplies move every run (#443): laid out afresh, a retry too.
 	const supplies = rules.meters && rules.supplies ? rules.supplies.place(drawn++) : null;
 	const cellSeed = rules.cells && rules.hand ? rules.cells.seed(drawn++) : null;
+	const invidSeed = rules.invid ? rules.invid.seed(drawn++) : 0;
 	const celled =
 		cellSeed !== null && afoot ? cellsAtStart(rules, afoot.position, cellSeed) : undefined;
 	// A capture stood as Guardian or Battloid (#701) starts with its gear away (#2345).
@@ -2005,7 +2010,7 @@ export function createRun(
 				stood ? { form: 'guardian', progress: 1, stand: 0 } : null
 			)
 		: null;
-	return stampFoes({
+	const run: Run = stampFoes({
 		intro,
 		mission,
 		missionBefore: mission,
@@ -2093,6 +2098,8 @@ export function createRun(
 		// A third of the city's dolls out (#1822), the rest to come with the waves, a retry too.
 		...(rules.economy && rules.dolls ? { dolls: { ...startDolls(rules.dolls), taken: [] } } : {})
 	});
+	// Earth's waves begun (#2906), a retry too.
+	return rules.invid?.code.begun(run, rules, invidSeed) ?? run;
 }
 
 /**
@@ -4674,6 +4681,7 @@ export function waveTuning(rules: RunRules): WaveTuning | null {
  * none runs: the economy off, or no wave just cleared.
  */
 export function countdownLeft(run: Run, rules: RunRules): number | null {
+	if (rules.invid) return rules.invid.code.lullLeft(run, rules);
 	const economy = rules.economy;
 	const w = run.waves;
 	if (!economy || !w || w.phase !== 'quiet' || w.over || runLost(run)) return null;
@@ -4811,6 +4819,8 @@ function shop(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 	const asked = STORE_ITEMS.filter((item) => input.buy?.(item) ?? false);
 	const atTruck = TRUCK_ITEMS.filter((item) => input.buy?.(item) ?? false);
 	const ready = input.ready?.() ?? false;
+	// Earth's lull ends on Ready too (#2906).
+	if (ready && rules.invid) step = rules.invid.code.called(step, rules);
 	// Earth's trucks (#2903) sell out of the Cyclone's tank: no wallet there, nor a depot.
 	if (rules.trucks) return rules.trucks.code.trucksStep(step, atTruck, rules);
 	if (!economy || !step.run.wallet) return step;
@@ -5023,6 +5033,7 @@ function roofDollReach(step: RunStep, rules: RunRules): RunStep {
 
 function advanceWaves(step: RunStep, rules: RunRules): RunStep {
 	const { run } = step;
+	if (rules.invid && !worldDone(run)) return rules.invid.code.wavesStep(step, rules);
 	if (!run.waves || !rules.waves || !rules.arrival || runLost(run) || worldDone(run)) return step;
 	// Raids (#834): the cutscene runs on until the wave is down; the next breaks in elsewhere.
 	const raid = run.raid && rules.raid ? raidStep(run, rules) : null;
@@ -5677,12 +5688,17 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	const { world } = rules.scouts;
 	const pulses = pulsesOf(step, rules);
 	const fallen = rules.ruins?.fallen;
-	const went = run.scouts.map((s) => {
+	// Several (#2906) look in different places: each goes by what the rest are doing now.
+	const now = [...run.scouts];
+	const went = run.scouts.map((s, k) => {
 		// The dust (#2899) hides the player from its eyes as it hides it from theirs; an engine it still feels.
 		const lost = !!rules.storm?.stormHides(s.position, quarry.position);
-		return stepScout(s, lost ? null : quarry, world, STEP_MS, fallen, pulses);
+		const taken = now.flatMap((o, i) => (i !== k && scoutUp(o) ? (o.mind.place ?? []) : []));
+		const out = stepScout(s, lost ? null : quarry, world, STEP_MS, fallen, pulses, taken);
+		now[k] = out.scout;
+		return out;
 	});
-	let next: Run = { ...run, scouts: went.map((w) => w.scout) };
+	let next: Run = { ...run, scouts: scoutsApart(now, world, STEP_MS, fallen) };
 	const killer = went.find((w) => w.struck);
 	if (killer)
 		next = applyHit(

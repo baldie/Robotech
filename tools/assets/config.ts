@@ -482,6 +482,29 @@ export const MODELS: ModelConfig[] = [
 		}
 	},
 	{
+		// The pilot on Earth (#2911): the Cyclone's rider in CVR-3 armour, fitted
+		// by tools/pilot/cvr3.ts to the on-foot pilot's 23 joints. Bound with its
+		// arms half out, so its longest side is its height, kept as made.
+		id: 'pilot-cvr3',
+		source: 'assets/source/pilot-cvr3/pilot.glb',
+		realWorldLength: 1.793,
+		longestAxis: 'y',
+		variants: {
+			slice: {
+				targetTriangles: null,
+				maxTriangles: 12_000,
+				// Standing on its soles, as the source is.
+				pivot: 'base',
+				maxTextureSize: 1024,
+				keepMaps: ['baseColor'],
+				join: false,
+				bakePose: false,
+				compress: 'draco',
+				textureCompress: 'webp'
+			}
+		}
+	},
+	{
 		// The Cyclone (#3068): danyelon's, cut down from 289,644 triangles, 64
 		// materials and 21 morph sets by tools/assets/blender/cyclone.py. One
 		// skinned mesh, each rigid part on a joint of its own, so one draw a pass

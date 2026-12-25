@@ -44,6 +44,7 @@ import {
 import * as foot from '../core/onfoot';
 import type { RunRules } from '../core/run';
 import { addressOf, createAddressCap, PER_ADDRESS } from './address';
+import { listPath } from '../core/score/board';
 import { answerHttp, type WorldsList } from './http';
 import { originAllowed } from './origins';
 import {
@@ -51,6 +52,7 @@ import {
 	createPostGate,
 	createScoreBoard,
 	SCORE_BODY_MOST,
+	type ScoreBoard,
 	type ScoreStore
 } from './scores';
 
@@ -72,6 +74,8 @@ export interface MpServerOptions {
 	readonly seed?: number;
 	/** Where the high-score board is kept (#1589, src/server/scores); absent, in memory. */
 	readonly scores?: ScoreStore;
+	/** ...and Earth's, a list of its own at `/scores/earth` (#2906). */
+	readonly earthScores?: ScoreStore;
 	/** Maximum number of concurrent rooms before answering `busy` (#2214). */
 	readonly maxRooms?: number;
 	/** Milliseconds an extra empty world stays open before closing (default 60 s, #2214). */
@@ -284,11 +288,19 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 	};
 
 	const scores = createScoreBoard({ ...(options.scores && { store: options.scores }) });
+	const earthScores = createScoreBoard({
+		list: 'earth',
+		...(options.earthScores && { store: options.earthScores })
+	});
+	const boards = new Map(
+		[scores, earthScores].map((board) => [`/scores${listPath(board.list)}`, board])
+	);
 	const gate = createPostGate();
 
 	const http = createServer((req, res) => {
 		const [path = '/', query = ''] = (req.url ?? '/').split('?');
-		if (path === '/scores') return void scoresRoute(req, res);
+		const board = boards.get(path);
+		if (board) return void scoresRoute(req, res, board);
 		const asked = new URLSearchParams(query);
 		const answer = answerHttp(
 			{
@@ -302,8 +314,8 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 		res.writeHead(answer.status, answer.headers).end(answer.body);
 	});
 
-	/** `/scores` (#1589): the body read up to its cap (past it, drained and refused), then answered. */
-	function scoresRoute(req: IncomingMessage, res: ServerResponse) {
+	/** `/scores` (#1589), or Earth's: the body read up to its cap (past it, drained and refused), then answered. */
+	function scoresRoute(req: IncomingMessage, res: ServerResponse, board: ScoreBoard) {
 		const chunks: Buffer[] = [];
 		let size = 0;
 		req.on('data', (chunk: Buffer) => {
@@ -325,7 +337,7 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 					body,
 					now: Date.now()
 				},
-				scores,
+				board,
 				allowed,
 				gate
 			);

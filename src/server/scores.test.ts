@@ -15,6 +15,7 @@ import {
 	answerScores,
 	createPostGate,
 	createScoreBoard,
+	earthFile,
 	fileStore,
 	memoryStore,
 	POST_GAP_MS,
@@ -277,14 +278,15 @@ afterEach(async () => {
 function call(
 	port: number,
 	method: string,
-	body?: string
+	body?: string,
+	path = '/scores'
 ): Promise<{ status: number; body: string; cors: string | undefined }> {
 	return new Promise((done) => {
 		const req = request(
 			{
 				host: '127.0.0.1',
 				port,
-				path: '/scores',
+				path,
 				method,
 				headers: { origin: GAME, ...(body && { 'content-type': 'application/json' }) }
 			},
@@ -306,6 +308,27 @@ function call(
 }
 
 describe('/scores on the relay (#1589)', () => {
+	it("keeps Earth's runs on a list of their own, in a file of their own (#2906)", async () => {
+		const server = await startMpServer({
+			port: 0,
+			scores: memoryStore(),
+			earthScores: memoryStore()
+		});
+		servers.push(server);
+		const earth = '/scores/earth';
+		const posted = await call(server.port, 'POST', JSON.stringify(post({ name: 'Rand' })), earth);
+		expect(posted.status).toBe(201);
+		const names = async (path: string) =>
+			(JSON.parse((await call(server.port, 'GET', undefined, path)).body) as BoardView).top.map(
+				(e) => e.name
+			);
+		expect(await names(earth)).toEqual(['Rand']);
+		expect(await names('/scores')).toEqual([]);
+		expect((await call(server.port, 'GET', undefined, '/scores/mars')).status).toBe(404);
+		expect(earthFile('/data/scores.json')).toBe('/data/scores.earth.json');
+		expect(earthFile('/data/scores')).toBe('/data/scores.earth');
+	});
+
 	it('a post goes on the board, and the next GET shows it', async () => {
 		const server = await startMpServer({ port: 0, scores: memoryStore() });
 		servers.push(server);

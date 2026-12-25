@@ -59,6 +59,10 @@ export const SCOUT = {
 	 * and a Cyclone leaves it behind.
 	 */
 	speed: { rounds: 6, search: 10, chase: 64 / 3.6 },
+	/** ...and on its rounds out on the bare sand, where there is nowhere to look (#2906). */
+	sand: 13,
+	/** Two of them keep their middles this far apart (m), giving way no faster than this (m/s). */
+	apart: { least: 3.6, give: 5 },
 	/** m/s² getting up to speed and pulling up. */
 	accel: 16,
 	brake: 30,
@@ -221,6 +225,8 @@ export interface ScoutWorld {
 	/** The place as the shared eyes read it (guide/roam `roamWorld`). */
 	readonly sight: RoamWorld;
 	readonly places: ScoutPlaces;
+	/** Whether a spot is bare sand (#2906): it hurries over it on its rounds. Absent: nowhere is. */
+	readonly bare?: (p: Spot) => boolean;
 }
 
 /** What a Scout did this step. */
@@ -343,8 +349,14 @@ export function scoutPlaces(layout: CityLayout, ground: OpenGround): ScoutPlaces
 }
 
 /** The world a Scout walks in: `layout`'s, with `world`'s boxes in it. */
-export function scoutWorld(layout: CityLayout, world: World, sight: RoamWorld): ScoutWorld {
-	return { layout, world, sight, places: scoutPlaces(layout, openGroundOf(layout, world)) };
+export function scoutWorld(
+	layout: CityLayout,
+	world: World,
+	sight: RoamWorld,
+	bare?: ScoutWorld['bare']
+): ScoutWorld {
+	const places = scoutPlaces(layout, openGroundOf(layout, world));
+	return { layout, world, sight, places, ...(bare ? { bare } : {}) };
 }
 
 /** A Scout stood at `spot`, on its rounds, knowing nothing. */
@@ -413,12 +425,18 @@ function longestLeft(
  * where it lost it and which way it was heading; null when it has looked in all
  * of them. Everything it reads is its own.
  */
-function likeliest(w: ScoutWorld, from: Spot, here: Spot, mind: ScoutMind): number | null {
+function likeliest(
+	w: ScoutWorld,
+	from: Spot,
+	here: Spot,
+	mind: ScoutMind,
+	taken: readonly number[]
+): number | null {
 	let best: number | null = null;
 	let least = Infinity;
 	w.places.hiding.forEach((p, k) => {
 		const d = apart(p, from);
-		if (d > HIDING.within || mind.looked.includes(k)) return;
+		if (d > HIDING.within || mind.looked.includes(k) || taken.includes(k)) return;
 		const { fled } = mind;
 		const ahead =
 			fled && d > 1e-6
@@ -471,6 +489,7 @@ const solidBetween = (w: ScoutWorld, a: Vec3, b: Vec3): boolean => {
  * One fixed step of `was` in `w`, after `quarry` (null: nobody). `fallen` says
  * which buildings are down: it walks over those. `pulses` is all the
  * protoculture at work this step, whoever's: what is in its reach, it feels.
+ * `taken` are the places the others are looking in (#2906): it looks elsewhere.
  */
 export function stepScout(
 	was: Scout,
@@ -478,7 +497,8 @@ export function stepScout(
 	w: ScoutWorld,
 	dtMs: number,
 	fallen?: (building: number) => boolean,
-	pulses: readonly Pulse[] = []
+	pulses: readonly Pulse[] = [],
+	taken: readonly number[] = []
 ): ScoutStep {
 	const before = { position: was.position, heading: was.heading };
 	if (!scoutUp(was))
@@ -571,7 +591,7 @@ export function stepScout(
 			world: false,
 			there: arrived && mind.dwellMs >= SCOUT.dwellMs.search,
 			next: () => {
-				picked = likeliest(w, mind.search!.from, here, mind);
+				picked = likeliest(w, mind.search!.from, here, mind, taken);
 				const p = picked === null ? null : w.places.hiding[picked]!;
 				return p && { x: p.x, y: 0, z: p.z };
 			},
@@ -645,7 +665,9 @@ export function stepScout(
 				? search + (chase - search) * closeness(eye, engine)
 				: alert.state === 'heard'
 					? search
-					: rounds;
+					: w.bare?.(here)
+						? SCOUT.sand
+						: rounds;
 	const room = near < Infinity ? Math.max(0, near - SCOUT.stand) : left;
 	// Pulling up behind a quarry on the move, it keeps the quarry's own pace.
 	const pull =
@@ -683,6 +705,50 @@ export function stepScout(
 		...(looked.raised ? { raised: looked.raised } : {}),
 		...(struck ? { struck: true as const } : {})
 	};
+}
+
+/**
+ * `scouts` with those that got too close to each other a little further apart
+ * (#2906), so several after one quarry come round it and are never one body.
+ * The same list when none are.
+ */
+export function scoutsApart(
+	scouts: readonly Scout[],
+	w: ScoutWorld,
+	dtMs: number,
+	fallen?: (building: number) => boolean
+): readonly Scout[] {
+	const { least, give } = SCOUT.apart;
+	const by = scouts.map(() => ({ x: 0, z: 0 }));
+	let any = false;
+	scouts.forEach((a, i) => {
+		if (!scoutUp(a)) return;
+		for (let j = i + 1; j < scouts.length; j++) {
+			const b = scouts[j]!;
+			const d = apart(a.position, b.position);
+			if (!scoutUp(b) || d >= least) continue;
+			any = true;
+			// On one spot, each goes its own way.
+			const turn = a.id * 2.4;
+			const [x, z] =
+				d > 1e-6
+					? [(a.position.x - b.position.x) / d, (a.position.z - b.position.z) / d]
+					: [Math.sin(turn), Math.cos(turn)];
+			const half = (least - d) / 2;
+			by[i] = { x: by[i]!.x + x * half, z: by[i]!.z + z * half };
+			by[j] = { x: by[j]!.x - x * half, z: by[j]!.z - z * half };
+		}
+	});
+	if (!any) return scouts;
+	const ground = openGroundOf(w.layout, w.world, fallen);
+	return scouts.map((s, k) => {
+		const { x, z } = by[k]!;
+		const d = Math.hypot(x, z);
+		if (d < 1e-9) return s;
+		const f = Math.min(1, (give * dtMs) / 1000 / d);
+		const spot = ground.out({ x: s.position.x + x * f, z: s.position.z + z * f });
+		return { ...s, position: { ...spot, y: s.position.y } };
+	});
 }
 
 /** `mind` with its search over, whatever it had looked in forgotten. */

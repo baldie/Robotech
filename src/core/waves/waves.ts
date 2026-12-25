@@ -289,6 +289,8 @@ export interface Waves {
 	 * three waves and victory.
 	 */
 	readonly endless?: Endless;
+	/** On Earth (#2906, core/earth/invidWaves): the first wave's Invid has been on to the player. Absent: not yet, or not there. */
+	readonly met?: true;
 	/** Foes brought down this run (#1590, a score input for #1589); absent for none yet. */
 	readonly kills?: number;
 	/** Those foes' hits to kill, summed (#1589): how tough they were, a score input; absent for none. */

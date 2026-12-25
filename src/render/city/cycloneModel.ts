@@ -28,6 +28,7 @@ import { tagWorld } from '../groups';
 import { casting, castShadow } from '../shadowPolicy';
 import { CycloneBurnPlugin } from './cycloneBurn';
 import { riderHold, type JointAt } from './cycloneRider';
+import { CycloneRiderPaintPlugin } from './cycloneRiderPaint';
 
 /** The clip both files carry, and how long it runs (s). */
 export const CHANGE_CLIP = 'Change';
@@ -108,8 +109,13 @@ function repaint(paint: PBRMaterial): PBRMaterial {
 	return own;
 }
 
-/** One figure from a file: its meshes dressed, its clip held where `change` puts it. */
-function figure(scene: Scene, from: AssetContainer, root: TransformNode, ofItsOwn = false) {
+/** One figure from a file: its meshes dressed (`own`: each in a paint of its own, handed over), its clip held where `change` puts it. */
+function figure(
+	scene: Scene,
+	from: AssetContainer,
+	root: TransformNode,
+	own?: (paint: PBRMaterial) => void
+) {
 	const made = from.instantiateModelsToScene((name) => name, false, { doNotInstantiate: true });
 	for (const node of made.rootNodes) node.parent = root;
 	const nodes = root.getChildTransformNodes(false);
@@ -121,14 +127,13 @@ function figure(scene: Scene, from: AssetContainer, root: TransformNode, ofItsOw
 		mesh.buildBoundingInfo(new Vector3(...REACH.lo), new Vector3(...REACH.hi));
 	}
 	tagWorld(meshes);
-	const burns: CycloneBurnPlugin[] = [];
-	const own: PBRMaterial[] = [];
-	if (ofItsOwn) {
+	const paints: PBRMaterial[] = [];
+	if (own) {
 		for (const mesh of meshes) {
 			if (!(mesh.material instanceof PBRMaterial)) continue;
 			const paint = repaint(mesh.material);
-			own.push(paint);
-			burns.push(new CycloneBurnPlugin(paint));
+			paints.push(paint);
+			own(paint);
 			mesh.material = paint;
 		}
 		casting(meshes);
@@ -140,10 +145,9 @@ function figure(scene: Scene, from: AssetContainer, root: TransformNode, ofItsOw
 		nodes,
 		meshes,
 		clip,
-		burns,
 		dispose() {
 			made.dispose();
-			for (const paint of own) paint.dispose(false, false);
+			for (const paint of paints) paint.dispose(false, false);
 		}
 	};
 }
@@ -171,10 +175,21 @@ export function createCycloneModel(
 	{ ofItsOwn = false }: CycloneModelOptions = {}
 ): CycloneModel {
 	const root = new TransformNode('Cyclone model', scene);
-	const bike = figure(scene, from.cyclone, root, ofItsOwn);
+	const burns: CycloneBurnPlugin[] = [];
+	const bike = figure(
+		scene,
+		from.cyclone,
+		root,
+		ofItsOwn ? (paint) => burns.push(new CycloneBurnPlugin(paint)) : undefined
+	);
 	const seat = new TransformNode('Cyclone rider', scene);
 	seat.parent = root;
-	const rider = figure(scene, from.rider, seat, ofItsOwn);
+	const rider = figure(
+		scene,
+		from.rider,
+		seat,
+		ofItsOwn ? (paint) => new CycloneRiderPaintPlugin(paint) : undefined
+	);
 	const clips = [bike.clip, rider.clip].filter((c) => c !== undefined);
 	/** A joint the clip leaves alone, turned about one of its own axes from where it rests. */
 	const joint = (name: string): TransformNode | null => {
@@ -220,7 +235,7 @@ export function createCycloneModel(
 		bike: bike.meshes,
 		rider: rider.meshes,
 		seat: (on) => seat.setEnabled(on),
-		burn: (k) => bike.burns.forEach((b) => (b.burnt = k)),
+		burn: (k) => burns.forEach((b) => (b.burnt = k)),
 		joint,
 		change(k) {
 			changed = k;

@@ -1086,8 +1086,8 @@ function footKit(
 			})
 		: null;
 	const budget = lowPower ? FRAME_MS.lowPower : FRAME_MS.desktop;
-	// The pilot's model (#421), fetched with the city so it is in before anyone gets out.
-	const pilot = pickPilotModel(search);
+	// The pilot's model (#421), in CVR-3 armour on Earth (#2911), fetched with the city so it is in before anyone gets out.
+	const pilot = pickPilotModel(search, localeOf(layout).shell);
 	preloadPilot(scene, pilot);
 	// Minmei's dolls are the ship's (#2889): none on Earth, whose cells (#2897) are the run's own and reach the radar as loot.
 	const protoculture =

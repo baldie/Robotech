@@ -1,0 +1,338 @@
+// A wave on Earth (#2906), through `stepRun`: chased in, lost or beaten, a lull, then more.
+import { describe, expect, it } from 'vitest';
+import { citySim } from '../city/simCity';
+import { TIERS } from '../combat/damage';
+import { cityRulesData } from '../net';
+import { buildCityRules } from '../net/cityRules';
+import { startRun } from '../net/start';
+import * as onFoot from '../onfoot';
+import { placePilot } from '../onfoot/placePilot';
+import { code, hands } from '../players/stepWorld.checks';
+import {
+	applyHit,
+	countdownLeft,
+	quitRun,
+	stepRun,
+	type Run,
+	type RunInput,
+	type RunRules,
+	type RunStep
+} from '../run';
+import { invidCount } from './waveCounts';
+import { INVID_WAVES, strays } from './invidWaves';
+import { outwards } from './land';
+import { atMesa } from './mesa';
+import { atYard } from './passage';
+import { scoutAt, scoutsApart, scoutUp, SCOUT, type Scout } from './scout';
+import { apart, at, hunt, townOf } from './scout.checks';
+import { stormHides } from './storm';
+import { truckNow } from './truckStep';
+import { truckTail } from './trucks';
+
+const SEED = 5;
+const { sim, world } = townOf(SEED);
+const own = (words: string) => `?biome=earth&cityseed=${SEED}${words}`;
+/** Rules whose start is not the visit's: a town of their own, for its spawn. */
+function rulesFor(words: string, seed = SEED): RunRules {
+	const search = own(words).replace(`cityseed=${SEED}`, `cityseed=${seed}`);
+	const data = cityRulesData(search, { seed, lowPower: false, arrival: false });
+	return buildCityRules(data, code, {
+		sim: citySim(search, seed, { lowPower: false, graze: data.graze })
+	});
+}
+const rules = rulesFor('&at=chase');
+/** A run as the menu starts one; with its waves, or this fails. */
+function begin(r = rules, draw = 0): Run {
+	const run = startRun(r, { from: 'deck', speed: 0, stages: [], draw });
+	expect(run.waves, 'the run has waves').toMatchObject({ escorts: [], phaseMs: 0 });
+	return run;
+}
+const STILL = hands();
+const RIDE = hands({ foot: () => ({ ...onFoot.STAND_STILL, forward: 1 }) });
+
+type Seen = (step: RunStep, tick: number) => Run | void;
+/** `run` on for `seconds`, or until it is lost; `each` may stage what follows a step. */
+function play(
+	run: Run,
+	seconds: number,
+	input: RunInput = STILL,
+	each: Seen = () => {},
+	r = rules
+) {
+	for (let t = 0; t < seconds * 60 && !run.death.mia; t++) {
+		const step = stepRun(run, input, r);
+		run = each(step, t) ?? step.run;
+	}
+	return run;
+}
+/** The pilot off the Cyclone, stood far from anything that walks its rounds. */
+function hidden(run: Run, spot = { x: 0, y: 0, z: 560 }): Run {
+	expect(run.drive).toBeDefined();
+	const out = placePilot(run, rules, spot, 0);
+	expect(out.drive).toBeUndefined();
+	return out;
+}
+const up = (run: Run) => (run.scouts ?? []).filter(scoutUp);
+const kill = (run: Run, id: number): Run =>
+	applyHit(run, { victim: { kind: 'scout', id }, damage: TIERS.grunt }, rules).run;
+const killAll = (run: Run): Run => up(run).reduce((r, s) => kill(r, s.id), run);
+/** `run` with the lull called off: its next wave setting out. */
+const READY = hands({ ready: () => true });
+function nextWave(run: Run): Run {
+	const lulled = play(killAll(run), 0.1);
+	expect(lulled.waves!.phase).toBe('quiet');
+	const out = play(lulled, 0.1, READY);
+	expect(out.waves!.phase).toBe('fighting');
+	return out;
+}
+
+describe('the way in (#2906)', () => {
+	it('opens riding for the town from outside the ruins, one Invid behind with its eyes on you', () => {
+		const run = begin();
+		const d = run.drive!;
+		expect(outwards(d.x, d.z)).toBeGreaterThan(250);
+		expect(d.vx).toBeGreaterThan(20);
+		expect(up(run)).toHaveLength(1);
+		const [invid] = up(run);
+		expect(invid!.alert.state).toBe('spotted');
+		expect(d.x - invid!.position.x).toBeCloseTo(INVID_WAVES.chase.gap, 0);
+		// Ridden on, it is left behind and still coming; never lost sight of at once.
+		const on = play(run, 3, RIDE);
+		expect(on.drive!.x - on.scouts![0]!.position.x).toBeGreaterThan(INVID_WAVES.chase.gap);
+		expect(on.scouts![0]!.position.x).toBeGreaterThan(invid!.position.x + 40);
+		// Sat out, it kills.
+		expect(play(run, 25).death.mia).not.toBeNull();
+	});
+
+	it('is the played start alone: a visit has one Scout and no waves, and so has `?waves=off`', () => {
+		begin();
+		begin(rulesFor('&at=yard'));
+		for (const words of ['', '&at=street', '&at=chase&waves=off', '&at=chase&scout=off']) {
+			const run = startRun(rulesFor(words), { from: 'deck', speed: 0, stages: [] });
+			expect(run.waves, words).toBeNull();
+			expect(run.drive, words).toBeUndefined();
+			expect(run.scouts?.length ?? 0, words).toBe(words.includes('scout=off') ? 0 : 1);
+		}
+	});
+});
+
+describe('one wave after another (#2906)', () => {
+	it('lulls once the first has given up looking, and counts that one among the next', () => {
+		const cleared: (number | null)[] = [];
+		const run = play(hidden(begin()), 60, STILL, ({ waves }) => {
+			if (waves) cleared.push(waves.cleared);
+		});
+		expect(cleared).toEqual([0]);
+		expect(run.waves!.phase).toBe('quiet');
+		expect(run.waves!.kills ?? 0).toBe(0);
+		const [first] = up(run);
+		const next = play(run, 0.1, READY);
+		expect(next.waves!.index).toBe(1);
+		expect(up(next)).toHaveLength(2);
+		expect(up(next)[0]!.id).toBe(first!.id);
+		// The second wave does not end for losing them: only once both are down.
+		const later = play(next, 20);
+		expect(later.waves!.phase).toBe('fighting');
+		expect(play(killAll(later), 0.1).waves).toMatchObject({ phase: 'quiet', kills: 2 });
+	});
+
+	it('grows: one, two, a handful, then slowly, and never past what a phone can hold', () => {
+		const counts = Array.from({ length: 40 }, (_, i) => invidCount(i));
+		expect(counts.slice(0, 3)).toEqual([1, 2, 4]);
+		counts.forEach((n, i) => {
+			if (i) expect(n - counts[i - 1]!, `wave ${i + 1}`).toBeGreaterThanOrEqual(0);
+			if (i > 2) expect(n - counts[i - 1]!, `wave ${i + 1}`).toBeLessThanOrEqual(1);
+		});
+		expect(Math.max(...counts)).toBe(12);
+	});
+
+	it('walks in out of the storm, from one side, where nobody can see it start', () => {
+		let run = hidden(begin());
+		const sides = new Set<string>();
+		for (let wave = 1; wave < 9; wave++) {
+			run = nextWave(run);
+			const came = up(run);
+			expect(came).toHaveLength(invidCount(wave));
+			for (const { position: p } of came) {
+				expect(stormHides(p, run.foot!.position)).toBe(true);
+				expect(apart(p, run.foot!.position)).toBeGreaterThan(INVID_WAVES.clear - 5);
+				expect(atMesa(p.x, p.z, 4) || atYard(p.x, p.z)).toBe(false);
+				expect(apart(p, came[0]!.position)).toBeLessThan(120);
+			}
+			const { x, z } = came[0]!.position;
+			sides.add(`${Math.sign(x)}${Math.sign(z)}`);
+		}
+		expect(sides.size).toBeGreaterThan(1);
+	});
+
+	it('plays from the chase to the third wave and past it, no Invid stuck and no wave without an end', () => {
+		// Hidden till they are all in town and have had a look round, then beaten.
+		let run = hidden(begin());
+		const idle = new Map<number, number>();
+		const ended: number[] = [];
+		const met = new Set<number>();
+		run = play(run, 420, STILL, ({ run: now, waves }) => {
+			if (waves?.cleared != null) ended.push(waves.cleared);
+			for (const s of up(now)) {
+				const still = apart(s.position, s.before.position) < 1e-4 ? (idle.get(s.id) ?? 0) + 1 : 0;
+				idle.set(s.id, still);
+				expect(still, `${s.id} stands at ${JSON.stringify(s.position)}`).toBeLessThan(60 * 6);
+				if (outwards(s.position.x, s.position.z) < 200) met.add(s.id);
+			}
+			const { phase, phaseMs } = now.waves!;
+			if (phase !== 'fighting' || phaseMs < 65_000) return undefined;
+			expect(up(now).every((s) => met.has(s.id))).toBe(true);
+			return killAll(now);
+		});
+		expect(ended).toEqual([0, 1, 2]);
+		expect(run.waves).toMatchObject({ index: 3, phase: 'fighting', kills: 6 });
+		expect(run.waves!.worth).toBe(6 * TIERS.grunt);
+	}, 30_000);
+
+	it('is the same run from the same seed and presses, and another run comes from elsewhere', () => {
+		const script = (draw: number) => {
+			const first = play(begin(rules, draw), 4, RIDE);
+			return nextWave(play(hidden(first), 12));
+		};
+		const [a, b, c] = [script(0), script(0), script(3)];
+		expect(JSON.stringify(a)).toBe(JSON.stringify(b));
+		expect(up(c)[0]!.position).not.toEqual(up(a)[0]!.position);
+	});
+
+	it('ends when you do: the score is what was brought down, and the menu can end it too', () => {
+		const beaten = play(killAll(hidden(begin())), 0.1);
+		expect(beaten.waves).toMatchObject({ kills: 1, endless: {} });
+		const dead = applyHit(beaten, { victim: { kind: 'pilot' }, damage: 1 }, rules).run;
+		expect(dead.death.mia).not.toBeNull();
+		const { over } = stepRun(dead, STILL, rules);
+		expect(over).toMatchObject({ why: 'mia', kills: 1, wave: 1, endless: true });
+		expect(over!.score).toBeGreaterThan(1000);
+		expect(stepRun(quitRun(beaten), STILL, rules).over).toMatchObject({ why: 'quit', kills: 1 });
+	});
+});
+
+describe('the lull (#2906)', () => {
+	it('counts down to the next wave, or the Ready press calls it', () => {
+		const run = hidden(begin());
+		expect(countdownLeft(run, rules)).toBeNull();
+		const lull = play(killAll(run), 0.1);
+		expect(countdownLeft(lull, rules)).toBe(INVID_WAVES.quietMs / 1000);
+		const later = play(lull, INVID_WAVES.quietMs / 1000 - 1);
+		expect(countdownLeft(later, rules)).toBe(1);
+		expect(play(later, 1.1).waves).toMatchObject({ index: 1, phase: 'fighting' });
+		const said = stepRun(lull, READY, rules);
+		expect(said.store).toEqual({ ready: true });
+		expect(play(said.run, 0.1).waves!.index).toBe(1);
+		// Pressed in a fight, it does nothing.
+		expect(stepRun(run, READY, rules).store).toBeUndefined();
+	});
+
+	it('is when the trucks sell, and no other time', () => {
+		const [truck] = rules.trucks!.at;
+		const id = rules.drive!.standing![0]!.id;
+		const behind = (run: Run): Run => {
+			const cars = run.cars!.map((c) => (c.id === id ? { ...c, ...truckTail(truck!, 3) } : c));
+			return placePilot({ ...run, cars }, rules, { ...truckTail(truck!, 3, 0.9), y: 0 }, 0);
+		};
+		const run = behind(hidden(begin()));
+		expect(truckNow(play(run, 2), rules)).toBeNull();
+		expect(truckNow(play(killAll(run), 2), rules)).toBe(0);
+	});
+});
+
+describe('an end to every wave (#2906)', () => {
+	it('puts the last of an old wave on the radar, and none before', () => {
+		const run = hidden(begin());
+		const old: Run = {
+			...run,
+			waves: { ...run.waves!, index: 1, phaseMs: INVID_WAVES.strayMs },
+			scouts: [7, 8].map((id) => scoutAt(world, { x: 40 * id, z: 0 }, 0, id))
+		};
+		expect(strays(old, rules)).toEqual([]);
+		const one = kill(old, 7);
+		expect(strays(one, rules)).toEqual([one.scouts![1]!.position]);
+		expect(strays({ ...one, waves: { ...one.waves!, phaseMs: 0 } }, rules)).toEqual([]);
+	});
+
+	it('can be won with an empty tank and no mines: the hand blaster, from a roof it cannot climb', () => {
+		const run = hidden(begin());
+		// A flat roof, near its edge.
+		const house = sim.layout.buildings.find(
+			(b) => b.archetype === 'block' && !b.parapet && b.parts[0]!.y1 <= 8
+		)!;
+		const { lot, parts } = house;
+		const roof = { x: lot.x0 + 0.4, y: parts[0]!.y1, z: (lot.z0 + lot.z1) / 2 };
+		const below = { x: lot.x0 - 9, z: roof.z };
+		let now: Run = {
+			...placePilot(run, rules, roof, -Math.PI / 2),
+			tank: { ...run.tank!, level: 0 },
+			waves: { ...run.waves!, index: 1 },
+			scouts: [scoutAt(world, below, Math.PI / 2)]
+		};
+		let t = 0;
+		for (; t < 60 * 260 && now.waves!.phase === 'fighting' && !now.death.mia; t++) {
+			const { position: p, yaw, pitch } = now.foot!;
+			const s = now.scouts![0]!.position;
+			const eye = { x: p.x, y: p.y + 1.6, z: p.z };
+			const to = { x: s.x - eye.x, y: s.y + 1.2 - eye.y, z: s.z - eye.z };
+			const flat = Math.hypot(to.x, to.z);
+			const foot = {
+				...onFoot.STAND_STILL,
+				turn: Math.atan2(
+					Math.sin(Math.atan2(to.x, to.z) - yaw),
+					Math.cos(Math.atan2(to.x, to.z) - yaw)
+				),
+				tilt: Math.atan2(to.y, flat) - pitch
+			};
+			now = stepRun(now, hands({ foot: () => foot, shoot: () => t % 15 === 0 }), rules).run;
+		}
+		expect(now.death.mia).toBeNull();
+		expect(now.waves).toMatchObject({ phase: 'quiet', kills: 1 });
+	}, 30_000);
+});
+
+describe('several Scouts at once (#2906)', () => {
+	it('come round their quarry, never two in one place', () => {
+		const pack = [0, 1, 2, 3].map((k) => scoutAt(world, { x: 60 + 5 * k, z: 200 }, 0, k + 1));
+		let now: readonly Scout[] = pack.map((s) => ({ ...s, position: pack[0]!.position }));
+		for (let t = 0; t < 90; t++) now = scoutsApart(now, world, 1000 / 60);
+		const gaps = now.flatMap((a, i) => now.slice(i + 1).map((b) => apart(a.position, b.position)));
+		expect(Math.min(...gaps)).toBeGreaterThan(SCOUT.apart.least - 0.3);
+		// One alone, or the fallen, are left where they are.
+		expect(scoutsApart(pack.slice(0, 1), world, 16)).toHaveLength(1);
+	});
+
+	it('search different places for someone they all lost in one', () => {
+		const lost = { ...scoutAt(world, { x: -20, z: 0 }, Math.PI / 2) };
+		const run = placePilot(hidden(begin()), rules, { x: 0, y: 0, z: 560 }, 0);
+		const seen = at(20, 0);
+		const pair = [1, 2].map((id): Scout => ({
+			...lost,
+			id,
+			alert: { ...lost.alert, state: 'heard', at: seen }
+		}));
+		const looked = [new Set<number>(), new Set<number>()];
+		let both = 0;
+		play(
+			{ ...run, scouts: pair, waves: { ...run.waves!, index: 1 } },
+			25,
+			STILL,
+			({ run: now }) => {
+				now.scouts!.forEach((s, k) => s.mind.place !== null && looked[k]!.add(s.mind.place));
+				const [a, b] = now.scouts!.map((s) => s.mind.place);
+				if (a !== null && a === b) both++;
+			}
+		);
+		expect(both).toBe(0);
+		expect(looked[0]!.size).toBeGreaterThan(0);
+		expect(looked[1]!.size).toBeGreaterThan(0);
+	});
+
+	it('cross the bare sand quicker than they walk the town', () => {
+		const sand = scoutAt(rules.scouts!.world, { x: 0, z: 600 }, Math.PI);
+		const { scout } = hunt(sand, rules.scouts!.world, 5, null);
+		expect(scout.speed).toBeCloseTo(SCOUT.sand, 1);
+		const town = hunt(scoutAt(world, { x: -20, z: 0 }, 0), world, 6, null);
+		expect(Math.max(...town.steps.map((s) => s.scout.speed))).toBeLessThan(7);
+	});
+});
