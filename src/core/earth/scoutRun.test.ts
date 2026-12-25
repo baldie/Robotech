@@ -8,7 +8,7 @@ import { startRun } from '../net/start';
 import * as onFoot from '../onfoot';
 import { placePilot } from '../onfoot/placePilot';
 import { applyHit, stepRun, type Run, type RunInput, type RunRules, type RunStep } from '../run';
-import { scoutAt, type Scout } from './scout';
+import { SCOUT, scoutAt, type Scout } from './scout';
 import { apart, dataOf, townOf } from './scout.checks';
 
 const { sim, world } = townOf(5);
@@ -118,5 +118,21 @@ describe('a run of the Earth town with an Invid Scout in it (#2895)', () => {
 			apart(s.run.scouts![0]!.position, shooter)
 		);
 		expect(Math.min(...near)).toBeLessThan(2);
+	});
+
+	// The mesa's front corners are cut off (#3120): bare sand, which a pilot can stand on.
+	it.each([
+		{ x: -708, z: -56, from: { x: -672, z: -76 } },
+		{ x: -708, z: 47, from: { x: -672, z: 65 } }
+	])('reaches a pilot stood by the mesa’s corner at ($x, $z)', ({ x, z, from }) => {
+		const placed = placePilot(begin(), rules, { x, y: 0, z }, 0);
+		const heading = Math.atan2(x - from.x, z - from.z);
+		const run: Run = { ...placed, scouts: [scoutAt(world, from, heading)] };
+		const steps = play(run, 1800, STAND);
+		const stood = steps.at(-1)!.run.foot!.position;
+		expect(apart(stood, { x, z }), 'the pilot stood there').toBeLessThan(0.5);
+		const near = Math.min(...steps.map((s) => apart(s.run.scouts![0]!.position, stood)));
+		expect(near, 'how near it came').toBeLessThan(SCOUT.claw.reach);
+		expect(steps.at(-1)!.run.death.mia?.afoot).toBe(true);
 	});
 });
