@@ -186,6 +186,12 @@
 			"sha": "04d45e6c57552046ee879ef8255a7ecca1937efc",
 			"result": "3 filed (#3103, #3104, #3105), 0 dropped by verifier, 2 by gate",
 			"scans": 1
+		},
+		"repair": {
+			"at": "2026-12-25T12:12:23.387Z",
+			"sha": "7e816bdf1c47d0c7efdf4fcd8c2977d9cdbc9e49",
+			"result": "1 filed (#3116), 0 dropped by verifier, 0 by gate",
+			"scans": 1
 		}
 	}
 }
