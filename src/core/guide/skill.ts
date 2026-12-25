@@ -187,10 +187,11 @@ export type Senses = Pick<Skill, 'spotMs' | 'sight' | 'cone' | 'ear' | 'lostMs' 
 };
 
 /**
- * The Invid Scout's (#2895, core/earth/scout): eyes and nothing else. It is
- * good up close, over a wide arc, and quick to know what it saw; it is blind
- * past the end of a short street and deaf, since on foot with no engine running
- * eyes are all you hide from (what it feels of an engine is #2898's). It keeps
+ * The Invid Scout's (#2895, core/earth/scout): eyes, and a sense for
+ * protoculture. It is good up close, over a wide arc, and quick to know what it
+ * saw; it is blind past the end of a short street and deaf, since on foot with
+ * no engine running eyes are all you hide from. All its `ear` is ever given is
+ * the protoculture at work (#2898, earth/feel), never a bang. It keeps
  * after you a while once it has lost you. Taste call (pacing): guesses, not yet
  * seen by David.
  */
@@ -199,7 +200,7 @@ export const INVID_SCOUT: Senses = {
 	sight: { foot: 70, machine: 120 },
 	cone: 60,
 	near: 3.5,
-	ear: 0,
+	ear: 1,
 	lostMs: 1800,
 	heardMs: 40000
 };
