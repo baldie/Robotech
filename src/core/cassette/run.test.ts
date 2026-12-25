@@ -42,8 +42,9 @@ import {
 	stereoStands,
 	takeDisc
 } from './cassette';
+import { BOSS_MOVES, createBoss } from '../foes/bossMoves';
 import { PODS } from '../foes/pods';
-import { WAVES } from '../waves/waves';
+import { createWaves, WAVES } from '../waves/waves';
 import type { CassetteSites, Shop } from './sites';
 import { clearLine } from './songRun';
 
@@ -340,6 +341,51 @@ describe("Minmei's cassette in a run (#450)", () => {
 		// And the song never holds it again.
 		run = go(run, press([]), 10).run;
 		expect(run.lead!.transfix!.state).toBe('woken');
+	});
+
+	it('warns of the boss lock the song catches her in until her salvo leaves (#3105)', () => {
+		const rules: RunRules = { ...r, waves: WAVES, bossMoves: BOSS_MOVES };
+		let run = standing(sites.stereos[0]!.at, 300, {
+			cassette: takeDisc(createCassette(sites), 0)
+		});
+		const { roam, health, ...boss } = run.lead!;
+		run = {
+			...run,
+			waves: { ...createWaves(), index: 1 },
+			lead: {
+				...boss,
+				role: 'boss',
+				health: { ...health, left: health.max / 2 },
+				boss: createBoss(1),
+				roam: {
+					...roam!,
+					alert: { ...roam!.alert!, state: 'spotted', sees: true, at: run.foot!.position }
+				}
+			}
+		};
+		// Played half way through her lock: `main.ts`'s own countdown, a step a frame.
+		const input = press([Math.round(BOSS_MOVES.lockMs / 2 / STEP_MS)]);
+		const said: { kind: string; clock: number }[] = [];
+		let left = 0;
+		let reeled = false;
+		for (let i = 0; i < 600 && said.at(-1)?.kind !== 'salvo'; i++) {
+			const s = stepRun(run, input, rules);
+			run = s.run;
+			for (const e of s.events ?? []) {
+				if (e.kind === 'lock') left = BOSS_MOVES.lockMs;
+				if (e.kind === 'salvo') left = 0;
+				if (e.kind === 'lock' || e.kind === 'salvo') said.push({ kind: e.kind, clock: run.clock });
+			}
+			reeled ||= run.lead!.transfix?.state === 'reeling';
+			if (said.at(-1)?.kind === 'lock')
+				expect(left > 0, `warned ${Math.round(run.clock - said[0]!.clock)} ms into her lock`).toBe(
+					true
+				);
+			left = Math.max(0, left - STEP_MS);
+		}
+		expect(reeled).toBe(true);
+		expect(said.map((e) => e.kind)).toEqual(['lock', 'salvo']);
+		expect(said[1]!.clock - said[0]!.clock).toBeGreaterThan(CASSETTE.staggerMs);
 	});
 
 	it('wakes a held Zentraedi where it stands when it is shot, its learned mind too (#749)', async () => {
