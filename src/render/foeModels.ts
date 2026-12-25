@@ -7,7 +7,7 @@ import type { AssetContainer } from '@babylonjs/core/assetContainer';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
-import '@babylonjs/loaders/glTF/2.0/index.js';
+import './gltf';
 import { kitUrl, type KitId } from '../core/city/kits';
 import { foeCelMaterial, inkFoeMeshes } from './foeCel';
 import { mapOf } from './foeShade';
