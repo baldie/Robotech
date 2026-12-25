@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { biomeName } from './core/biomeCard/card';
+import { CONTINUE_KEY } from './core/continue/continue';
 import { DEV_KEY, isUnlocked } from './core/devDevice';
 import { EXPERIMENTS_KEY, deviceExperiments, experimentSearch } from './core/experiments';
 import { SKIP_INTRO_KEY, introEnabled } from './core/intro/launch';
@@ -185,6 +187,49 @@ describe('the first paint', () => {
 		expect(run(throws)).toBe(false);
 		expect(run(null)).toBe(false);
 	});
+
+	it('goes straight to the next level’s card, never the title, when one was continued to (#2907)', () => {
+		const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]!);
+		const paint = (search: string, session: unknown) => {
+			const attrs = new Set(['data-intro']);
+			const name = { textContent: '' };
+			const slow = { hidden: true };
+			const card = {
+				hidden: true,
+				querySelector: (sel: string) => (sel === '.biome-card-name' ? name : slow)
+			};
+			const document = {
+				body: { removeAttribute: (a: string) => attrs.delete(a) },
+				getElementById: (id: string) => (id === 'biome-card' ? card : { remove: () => {} })
+			};
+			for (const code of scripts.filter((s) => s.includes('sessionStorage')))
+				new Function('location', 'document', 'localStorage', 'sessionStorage', code)(
+					{ search },
+					document,
+					{ getItem: () => null },
+					session
+				);
+			return { title: attrs.has('data-intro'), card: !card.hidden, name: name.textContent, slow };
+		};
+		// Any mark counts, a damaged one too, as `consumeContinue` has it; whatever the link says.
+		for (const mark of ['{"kills":1,"worth":2,"ms":3}', ''])
+			for (const search of ['', '?intro=1', '?biome=city&at=chase&wave=won'])
+				expect(
+					paint(search, { getItem: (k: string) => (k === CONTINUE_KEY ? mark : null) })
+				).toEqual({
+					title: false,
+					card: true,
+					name: biomeName('earth').name,
+					slow: { hidden: false }
+				});
+		const throws = {
+			getItem: () => {
+				throw new Error('SecurityError');
+			}
+		};
+		for (const session of [{ getItem: () => null }, throws, null])
+			expect(paint('', session)).toMatchObject({ title: true, card: false });
+	});
 });
 
 /** The inline script that catches a load that dies before main.ts can say so (#115). */
@@ -209,7 +254,7 @@ interface Line {
 	hidden?: boolean;
 }
 /** Runs the fallback against a fake page and returns its error listener. */
-function armFallback(nodes: { prompt?: Line; bar?: Line; loading?: Line }) {
+function armFallback(nodes: { prompt?: Line; bar?: Line; loading?: Line; card?: Line }) {
 	let listener: ((event: FakeError) => void) | null = null;
 	let capture = false;
 	const window = {
@@ -225,7 +270,8 @@ function armFallback(nodes: { prompt?: Line; bar?: Line; loading?: Line }) {
 				: sel === '#intro .intro-progress'
 					? nodes.bar
 					: null) ?? null,
-		getElementById: (id: string) => (id === 'loading' ? (nodes.loading ?? null) : null)
+		getElementById: (id: string) =>
+			(id === 'loading' ? nodes.loading : id === 'biome-card' ? nodes.card : null) ?? null
 	};
 	new Function('window', 'document', fallbackScript())(window, document);
 	expect(listener).not.toBeNull();
@@ -266,6 +312,14 @@ describe('a load that fails before the game can say so (#115)', () => {
 			expect(prompt.textContent).toBe(LOAD_FAILED);
 			expect(bar.hidden).toBe(true);
 		}
+	});
+
+	it('takes the next level’s card off what it says (#2907)', () => {
+		const loading = { textContent: 'Loading Veritech and SDF-1…' };
+		const card = { textContent: '', hidden: false };
+		armFallback({ loading, card })(OWN_SCRIPT);
+		expect(loading.textContent).toBe(LOAD_FAILED);
+		expect(card.hidden).toBe(true);
 	});
 
 	it('leaves a message main.ts already wrote, and a ready prompt, alone', () => {

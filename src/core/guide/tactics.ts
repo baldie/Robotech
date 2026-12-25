@@ -50,7 +50,7 @@ import { edgeKey, openNode } from '../city/ways';
 import { isDown } from '../combat/damage';
 import type { Vec3 } from '../math';
 import type { Role } from '../waves/waves';
-import { clearLine, heard, onPlayer, type Alert, type Noise } from './alert';
+import { clearLine, createAlert, heard, onPlayer, type Alert, type Noise } from './alert';
 import type { Lead } from './lead';
 import { buildingsNear, shelterOf, type Quarry, type RoamWorld } from './roam';
 
@@ -553,6 +553,16 @@ export function command(
 					Math.hypot(g.position.x - foe.position.x, g.position.z - foe.position.z) > t.callout.reach
 				)
 					return;
+				// After somebody else (#3031), it is told where this one is, and makes up its own mind.
+				const caller = foe.hunt?.after;
+				if (g.hunt && caller && g.hunt.after !== caller) {
+					const knew = g.hunt.minds[caller] ?? createAlert();
+					if (knew.state === 'spotted') return;
+					const told: Alert = { ...onPlayer(knew), state: 'heard', at: call, ms: 0, unseenMs: 0 };
+					out[m] = { ...g, hunt: { ...g.hunt, minds: { ...g.hunt.minds, [caller]: told } } };
+					alerted++;
+					return;
+				}
 				const a = g.roam!.alert;
 				if (!a || a.state === 'spotted') return;
 				// The officer saw you: a lead on the player, whatever the grunt was looking into (#1150).
@@ -581,7 +591,12 @@ export function command(
 		if (tactic.swept && Math.hypot(tactic.swept.x - at.x, tactic.swept.z - at.z) < 20) return;
 		const escorts = out
 			.map((f, m) => ({ f, m }))
-			.filter(({ f, m }) => m !== k && alive(f) && f.roam!.alert?.state !== 'spotted');
+			.filter(({ f, m }) => m !== k && alive(f) && f.roam!.alert?.state !== 'spotted')
+			// One with a lead on somebody else (#3031) follows that.
+			.filter(
+				({ f }) =>
+					f!.hunt?.after === boss.hunt?.after || (f!.roam!.alert?.state ?? 'unaware') === 'unaware'
+			);
 		const lanes = sweepLanes(w, boss.position, at, escorts.length + 1, t);
 		set(k, { ...boss.roam!, tactic: { ...tactic, swept: at, order: lanes[0]! } });
 		escorts.forEach(({ f, m }, n) => {

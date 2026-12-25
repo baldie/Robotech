@@ -95,6 +95,12 @@ export interface CarCaster {
 	readonly y: number;
 	readonly z: number;
 	readonly radius: number;
+	/**
+	 * The Cyclone (#2910), whose meshes are skinned and draw for the camera too:
+	 * its pilot on foot beside it shares its map, `pose` counts up as it turns its
+	 * bars, and the cascades leave out `coarse`, which casts there for it.
+	 */
+	readonly bike?: { readonly pose: number; readonly coarse: readonly AbstractMesh[] };
 }
 
 const driven = new WeakMap<Scene, CarCaster>();

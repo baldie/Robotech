@@ -21,6 +21,9 @@
 #    stands up. Here the whole of it is lifted to stay on y = 0.
 #  - Faces no pose of the change shows are left out, then each part is
 #    decimated toward its share of the budget (by its area).
+#  - **Smooth paint.** Decimating leaves facets, and cel bands show every one. So
+#    each corner of the bike takes its normal from the maker's own surface there
+#    (#2910): the light falls on it as on the original, for no more triangles.
 # The bike's frame: y = 0 the road, the middle of its length at the origin,
 # front +z. The rider rests arms out on its soles; its clip is in the bike's
 # frame, so hung on the same node and played together they fit.
@@ -348,6 +351,68 @@ def corners(me, sheet_of, sheets, size, angle=40):
 	return verts_of(me)[vi[loops]], nrm.reshape(-1, 3)[loops], uv.reshape(-1, 2), vi[loops], own
 
 
+class Surface:
+	"""A part as the maker shaped it: its triangles, and the normal at each of their corners."""
+
+	def __init__(self, me, angle=40):
+		me.set_sharp_from_angle(angle=math.radians(angle))
+		me.calc_loop_triangles()
+		loops = np.empty(len(me.loop_triangles) * 3, 'i')
+		me.loop_triangles.foreach_get('loops', loops)
+		nrm = np.empty(len(me.loops) * 3, 'f')
+		me.corner_normals.foreach_get('vector', nrm)
+		self.normals = nrm.reshape(-1, 3)[loops].reshape(-1, 3, 3).astype('d')
+		self.points = verts_of(me)[faces_of(me)]
+		self.tree = BVHTree.FromPolygons(verts_of(me).tolist(), faces_of(me).tolist(), all_triangles=True)
+
+	def normal(self, p, facing, near=.006):
+		"""The surface's normal nearest `p`, on the side that looks the way `facing` does; None where none does."""
+		hit = self.tree.find_nearest(Vector(p))
+		if hit[0] is None:
+			return None
+		best, score = None, .5
+		for co, n, k, d in self.tree.find_nearest_range(Vector(p), hit[3] + near):
+			s = n.dot(Vector(facing)) - 20 * (d - hit[3])
+			if s > score:
+				best, score = (co, k), s
+		if best is None:
+			return None
+		a, b, c = self.points[best[1]]
+		q = np.array(best[0])
+		area = np.array([np.linalg.norm(np.cross(c - b, q - b)), np.linalg.norm(np.cross(a - c, q - c)), np.linalg.norm(np.cross(b - a, q - a))])
+		n = area @ self.normals[best[1]]
+		size = np.linalg.norm(n)
+		return n / size if size > 1e-9 else None
+
+
+def smoothed(pos, nrm, vi, surface, together=.9):
+	"""
+	Each corner's normal off `surface`. Corners of one vertex that come out
+	nearly alike share one, so the vertex is not split for nothing.
+	"""
+	faces = pos.reshape(-1, 3, 3)
+	flat = np.cross(faces[:, 1] - faces[:, 0], faces[:, 2] - faces[:, 0])
+	flat /= np.maximum(np.linalg.norm(flat, axis=1, keepdims=True), 1e-12)
+	out = nrm.astype('d').copy()
+	kinds = {}
+	for i, p in enumerate(pos):
+		n = surface.normal(p, flat[i // 3])
+		if n is not None:
+			out[i] = n
+		for kind in kinds.setdefault(vi[i], []):
+			mean = kind[0] / np.linalg.norm(kind[0])
+			if mean @ out[i] > together:
+				kind[0] += out[i]
+				kind[1].append(i)
+				break
+		else:
+			kinds[vi[i]].append([out[i].copy(), [i]])
+	for ks in kinds.values():
+		for total, who in ks:
+			out[who] = total / np.linalg.norm(total)
+	return out
+
+
 def quat(m):
 	from mathutils import Matrix
 	q = Matrix(m[:3, :3].tolist()).to_quaternion().normalized()
@@ -490,6 +555,7 @@ for n in rigid:
 			break
 	else:
 		groups.append([n])
+surfaces = [Surface(m.copy()) for m in parts]
 before = sum(len(faces_of(m)) for m in parts)
 parts = [decimated(m, max(300, int(len(faces_of(m)) * .45))) for m in parts]
 cull(parts, lambda i, p: at(verts_of(parts[i]), moved[rigid[i]][POSES[p]]), 1)
@@ -715,8 +781,9 @@ for g in groups:
 			joint_for[n] = name
 order = {j[0]: i for i, j in enumerate(joints)}
 bits, own = [], {}
-for n, me in zip(rigid, parts):
-	p, nr, uv, _, mine = corners(me, sheet_of, BIKE_SHEETS, BIKE_ATLAS)
+for n, me, surface in zip(rigid, parts, surfaces):
+	p, nr, uv, vi, mine = corners(me, sheet_of, BIKE_SHEETS, BIKE_ATLAS)
+	nr = smoothed(p, nr, vi, surface)
 	ji = np.zeros((len(p), 4))
 	ji[:, 0] = order[joint_for[n]]
 	bits.append((at(p, frame), nr @ TO_GLTF[:3, :3].T, uv, ji, np.tile([1., 0, 0, 0], (len(p), 1))))

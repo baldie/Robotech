@@ -17,6 +17,7 @@ import { beaconPose, type BeaconPoseKind } from '../beacon/pose';
 import { CUT_SHOTS, type CutShot } from '../beacon/cutscene';
 import { tramPose, type TramPoseKind } from '../city/tramPose';
 import { placeFoes, SHOT_GRAB_MAX } from '../body/placeFoes';
+import { isCarried, type Carried } from '../continue/continue';
 import { stageHoles } from '../waves/raid';
 import { placePilot } from '../onfoot/placePilot';
 import { heightAbove } from '../gear/gear';
@@ -240,6 +241,8 @@ export interface RunStart {
 	readonly draw?: number;
 	/** The ammo carried in from the run before (#2611, `handoffStart`). Absent: the base bars. */
 	readonly meters?: Meters;
+	/** The score carried on from the level before (#2907, core/continue). Absent: none. */
+	readonly carried?: Carried;
 }
 
 /**
@@ -259,6 +262,11 @@ export function handoffStart(from: Run): RunStart {
 /** The run `start` describes, under `rules`: the same build wherever it runs. */
 export function startRun(rules: RunRules, start: RunStart): Run {
 	let run = createRun(rules, start.from, start.speed, start.draw ?? 0, start.meters ?? null);
+	const { carried } = start;
+	if (carried && run.waves) {
+		const { kills, worth, ms } = carried;
+		run = { ...run, waves: { ...run.waves, kills, worth, beforeMs: ms } };
+	}
 	for (const stage of start.stages) run = staged(run, rules, stage);
 	return run;
 }
@@ -640,6 +648,7 @@ export function isRunStart(x: unknown): x is RunStart {
 		isFinite(x['speed']) &&
 		(x['draw'] === undefined || (Number.isInteger(x['draw']) && (x['draw'] as number) >= 0)) &&
 		(x['meters'] === undefined || isMeters(x['meters'])) &&
+		(x['carried'] === undefined || isCarried(x['carried'])) &&
 		Array.isArray(x['stages']) &&
 		x['stages'].every(isStage)
 	);

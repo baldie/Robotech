@@ -19,6 +19,8 @@ export interface CarSeatPose {
 	readonly astride?: number;
 	/** How the car's body stands as drawn, a wreck's too (#2461, #2568, driveView `stance`): the pilot tips with it. Absent: level. */
 	readonly tilt?: CarTilt | undefined;
+	/** The car is drawn with its rider (#2910, driveView `rides`): the pilot's own model is not. */
+	readonly hidden?: boolean;
 }
 
 /** The pilot sat in the car (#1333): the seat's spot turned as the car's body is about its middle (x, y, z). */

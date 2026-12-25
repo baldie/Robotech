@@ -97,6 +97,15 @@ describe('the parked Veritech and its spare (#451)', () => {
 		}
 	});
 
+	it('comes up under nobody else in the world (#3031)', () => {
+		for (const wreck of [bays[0]!, bays.at(-1)!]) {
+			const alone = placeBay(bays, wreck, null, seeded(41))!;
+			const at = placeBay(bays, wreck, null, seeded(41), SPARE, [alone])!;
+			expect(flat(at, alone)).toBeGreaterThanOrEqual(SPARE.clearOfIntruder);
+			expect(flat(at, wreck)).toBeGreaterThanOrEqual(SPARE.near);
+		}
+	});
+
 	it('is the seed’s pick: the same seed, the same bay', () => {
 		const wreck = bays[3]!;
 		expect(placeBay(bays, wreck, null, seeded(9))).toEqual(placeBay(bays, wreck, null, seeded(9)));

@@ -323,7 +323,7 @@ const OUT = Array.from({ length: 13 }, (_, k) => outOf(k));
 
 /**
  * Where wave `wave`'s `count` foes land, at `height`: a random street crossing
- * `near` to `far` metres on plan from the hole, `player` from the player, and
+ * `near` to `far` metres on plan from the hole, `player` from every player, and
  * clear of every depot and bay in `avoid`; the lead on the crossing and the
  * rest `spread` apart along the streets out of it. With no crossing that
  * fits, the rules loosen in turn (the far limit first), so a wave always lands.
@@ -334,7 +334,8 @@ const OUT = Array.from({ length: 13 }, (_, k) => outOf(k));
 export function pickLanding(
 	w: RoamWorld,
 	hole: Vec3,
-	player: Vec3,
+	/** The player, or everybody in the world (#3031). */
+	player: Vec3 | readonly Vec3[],
 	avoid: readonly Vec3[],
 	seed: number,
 	wave: number,
@@ -343,6 +344,8 @@ export function pickLanding(
 	t: RaidTuning = RAID,
 	landable: ((x: number, z: number) => boolean) | null = null
 ): Vec3[] {
+	const players = [player].flat() as readonly Vec3[];
+	const offAll = (p: { x: number; z: number }, d: number) => players.every((q) => flat(q, p) >= d);
 	const all = crossings(w);
 	const clearOf = (p: { x: number; z: number }) =>
 		avoid.every((a) => Math.hypot(a.x - p.x, a.z - p.z) >= t.keepOff);
@@ -364,9 +367,16 @@ export function pickLanding(
 	const tiers: ((p: { x: number; z: number }) => boolean)[] = [
 		(p) => {
 			const d = flat(hole, p);
-			return d >= t.near && d <= t.far && flat(player, p) >= t.player && clearOf(p) && room(p);
+			return d >= t.near && d <= t.far && offAll(p, t.player) && clearOf(p) && room(p);
 		},
-		(p) => flat(hole, p) >= t.near && flat(player, p) >= t.player && clearOf(p) && room(p),
+		(p) => flat(hole, p) >= t.near && offAll(p, t.player) && clearOf(p) && room(p),
+		// Too many about for that (#3031): half as far from each, before it is anywhere.
+		...(players.length > 1
+			? [
+					(p: { x: number; z: number }) =>
+						flat(hole, p) >= t.near && offAll(p, t.player / 2) && clearOf(p) && room(p)
+				]
+			: []),
 		(p) => flat(hole, p) >= t.near && clearOf(p) && room(p),
 		room,
 		() => true

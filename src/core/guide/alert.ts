@@ -387,6 +387,8 @@ export interface Seen {
 	readonly position: Vec3;
 	readonly afoot: boolean;
 	readonly noise?: readonly Noise[];
+	/** Nobody its eyes can find (#3031, guide/roam `Quarry.nobody`). */
+	readonly nobody?: true;
 }
 
 /** Whether, from `eye` facing `orientation`, it sees the player. */
@@ -413,6 +415,7 @@ export function glimpse(
 	quarry: Seen,
 	t: AlertTuning = ALERT
 ): 'open' | 'glass' | null {
+	if (quarry.nobody) return null;
 	// The pilot's chest, or the machine.
 	const target = overFloor(
 		w.occluders,

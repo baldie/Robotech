@@ -42,6 +42,7 @@ import type { Gaze } from '../foes/lookAround';
 import type { Stuck } from '../foes/unstick';
 import type { BossMoves } from '../foes/bossMoves';
 import type { Curiosity } from '../foes/curiosity';
+import type { Hunt } from '../foes/targets';
 import type { FootStomp } from '../foes/footStompPose';
 import type { Mien } from '../foes/mien';
 import type { ExtraLook } from '../foes/pods';
@@ -106,6 +107,8 @@ export interface Lead {
 	readonly drop?: Drop | null;
 	/** The last player to hurt it (#2428), whose kill it is if it falls. Absent: nobody yet. */
 	readonly hitBy?: PlayerId;
+	/** Whom it is after, and what it knows of the others (#3031, core/foes/targets). Absent: a player alone. */
+	readonly hunt?: Hunt;
 	/** Down and counted toward the run's kills (#1590, core/waves); absent: not yet. */
 	readonly tallied?: true;
 	/** Its slot's role in a wave (#447, core/waves); absent for the intruder of a run without waves. */
@@ -198,6 +201,8 @@ export interface FoeTell {
 	readonly alert: { readonly state: Awareness; readonly ms: number } | null;
 	readonly velocity: Vec3;
 	readonly action: string | null;
+	/** The player it is after (#3031). Absent: a player alone, or nobody. */
+	readonly after?: PlayerId;
 }
 
 /** What shows of `foe`'s mind, off the sim's own record or a view's; null while it has none. */
@@ -208,7 +213,8 @@ export function tellOf(foe: Lead): FoeTell | null {
 	return {
 		alert: alert ? { state: alert.state, ms: alert.ms } : null,
 		velocity,
-		action: brain.action
+		action: brain.action,
+		...(foe.hunt?.after ? { after: foe.hunt.after } : {})
 	};
 }
 
@@ -392,7 +398,7 @@ const TURN_TAU = 0.3;
 export function stepLead(
 	lead: Lead,
 	path: Path,
-	player: FlightState,
+	player: Pick<FlightState, 'position'>,
 	arrival: Arrival | null,
 	dtMs: number
 ): Lead {

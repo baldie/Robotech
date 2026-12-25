@@ -1550,7 +1550,7 @@ describe('the intruder leading the arrival in (#226)', () => {
 				throw new Error('it never fired');
 			};
 			const fired = guns(ears);
-			const made = fired.run.noise!.filter((n) => n.world?.kind === 'guns');
+			const made = fired.run.worldNoise!.filter((n) => n.world?.kind === 'guns');
 			expect(made).toHaveLength(1);
 			// Made by the lead, by its id (#1540).
 			expect(made[0]!.world!.foe).toBe(fired.run.lead!.id);
@@ -1560,6 +1560,7 @@ describe('the intruder leading the arrival in (#226)', () => {
 			// Its own guns do not send it looking: the next step, its lead is not a world sound.
 			expect(stepRun(fired.run, pilot, ears).run.lead!.roam!.alert!.world).toBeUndefined();
 			// Switched off, only the player is heard.
+			expect(guns(deaf).run.worldNoise).toBeUndefined();
 			expect(guns(deaf).run.noise!.some((n) => n.world)).toBe(false);
 		});
 

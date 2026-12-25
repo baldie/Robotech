@@ -23,15 +23,16 @@ import {
 	afoot,
 	calm,
 	deathless,
+	farFrom,
 	go,
 	hands,
 	kinds,
 	named,
 	own,
 	rules,
-	shared,
 	start,
 	two,
+	unhunted,
 	use,
 	walking,
 	type Inputs
@@ -83,9 +84,11 @@ describe('two players on one tick (#2429)', () => {
 		const ada = start(deathless, ...stages);
 		const inputs = { ada: walking, ben: hands() };
 		const alone = go(createWorld(ada, 'ada'), ticks, inputs, deathless);
-		const both = go(two(ada, afoot(deathless)), ticks, inputs, deathless);
+		// Ben is as far off as the city goes, so its foes are after Ada, as they are with her alone (#3031).
+		const both = go(two(ada, farFrom(ada, afoot(deathless))), ticks, inputs, deathless);
 		expect(both.world.clock).toBeGreaterThan(ada.clock);
-		expect(shared(both.world)).toEqual(shared(alone.world));
+		for (const f of allFoes(both.world)) expect(f?.hunt?.after ?? 'ada').toBe('ada');
+		expect(unhunted(both.world)).toEqual(unhunted(alone.world));
 		// Its rounds did land.
 		const strike = both.world.beacon?.strike;
 		if (strike) expect(strike.landed).toBeGreaterThan(0);
