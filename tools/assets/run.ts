@@ -105,15 +105,15 @@ export const SLICE_BUDGET_BYTES = 10_000_000;
  *   - `public/decoders/` - 801,717 bytes committed and deployed, of which
  *     `draco_wasm_wrapper_gltf.js` (58,569) plus `draco_decoder_gltf.wasm`
  *     (192,420) = **250,989 bytes are mandatory**, because `vermillion/slice`,
- *     `sdf1/slice`, `flagship/slice`, `nupetiet/slice`, `pilot/slice` and `pilot-trellis/slice` are
- *     `compress: 'draco'` and none can be drawn without them. On a browser without WebAssembly it is
+ *     `sdf1/slice`, `flagship/slice`, `nupetiet/slice`, `pilot/slice`, `pilot-trellis/slice`,
+ *     `cyclone/slice` and `cyclone-rider/slice` are `compress: 'draco'` and none can be drawn without them. On a browser without WebAssembly it is
  *     `draco_decoder_gltf.js` (512,600) instead. `meshopt_decoder.js` is not mandatory: only the rig variant is
  *     meshopt, and the rig is outside the slice.
- *   - `public/assets/manifest.json` - 16,731 bytes, fetched to find the models,
+ *   - `public/assets/manifest.json` - 17,831 bytes, fetched to find the models,
  *     and uncounted by the check that reads it.
  *
- * So 8,079,239 budgeted is 8,346,959 bytes (8.35 MB) actually fetched, or
- * 8,608,570 (8.61 MB) on the non-WebAssembly path. The 10,000,000 budget is
+ * So 8,966,437 budgeted is 9,235,257 bytes (9.24 MB) actually fetched, or
+ * 9,496,868 (9.50 MB) on the non-WebAssembly path. The 10,000,000 budget is
  * not breached either way - this is a scope-of-claim note, not a finding, and
  * the logic is deliberately left alone. `Decisions/0006` already commits to
  * the inverse rule ("Nothing should report deployed weight as though it were
@@ -295,7 +295,7 @@ async function processVariant(
 		console.log(`assets: ${model.id}/${variant} materials ${before} -> ${after} by vertex colour`);
 	}
 	const scaleFactor = await normaliseScale(doc, model.realWorldLength);
-	await centrePivot(doc, settings.pivot);
+	if (settings.pivot !== 'source') await centrePivot(doc, settings.pivot);
 	await compressTextures(doc, settings.textureCompress);
 	await compressGeometry(doc, settings.compress, settings.positionBits);
 	const findings = checkOutput(doc, model, settings, source, scaleFactor);

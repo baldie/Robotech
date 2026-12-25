@@ -14,10 +14,14 @@ describe('config', () => {
 
 	// Free-flying craft rotate about their middle; a base pivot would swing them
 	// about their feet. The pilot (#421, #649) is the one who stands: on its soles.
-	it('pivots every variant about its centre, but the pilots on their feet', () => {
+	// The Cyclone and its rider share the bike's own frame (#3068): moving either
+	// pivot would take the rider out of the saddle.
+	it('pivots every variant about its centre, but the pilots on their feet and the Cyclone as made', () => {
 		for (const m of MODELS) {
 			for (const v of Object.values(m.variants))
-				expect(v.pivot, m.id).toBe(m.id.startsWith('pilot') ? 'base' : 'centre');
+				expect(v.pivot, m.id).toBe(
+					m.id.startsWith('pilot') ? 'base' : m.id.startsWith('cyclone') ? 'source' : 'centre'
+				);
 		}
 	});
 

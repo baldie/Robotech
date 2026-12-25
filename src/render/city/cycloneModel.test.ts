@@ -1,0 +1,216 @@
+// The Cyclone and its rider as the game loads them (#3068): the baked files in
+// public/, through Babylon's own loader, skinned and measured in every pose.
+import { readFileSync } from 'node:fs';
+import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
+import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import { Scene } from '@babylonjs/core/scene';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { loadInBabylon } from '../../../tools/assets/babylon';
+import { isCraftCel } from '../craftCel';
+import { auditShadows } from '../shadowPolicy';
+import {
+	CHANGE_CLIP,
+	CHANGE_SECONDS,
+	createCycloneModel,
+	createRiderAlone,
+	CYCLONE_URLS,
+	loadCyclone,
+	LOCK,
+	WHEEL_RADIUS,
+	type CycloneModel,
+	type CycloneModels
+} from './cycloneModel';
+import { pickCycloneShow, pickShowPose, SHOW, showAt } from './cycloneShow';
+
+const file = (url: string) => `public${url}`;
+const data = (url: string) => `data:;base64,${readFileSync(file(url)).toString('base64')}`;
+
+/** The skinned corners' box in the scene (m). */
+function box(meshes: readonly AbstractMesh[]) {
+	const lo = new Vector3(Infinity, Infinity, Infinity);
+	const hi = new Vector3(-Infinity, -Infinity, -Infinity);
+	for (const mesh of meshes) {
+		mesh.computeWorldMatrix(true);
+		mesh.skeleton?.prepare(true);
+		const at = mesh.getPositionData(true)!;
+		for (let i = 0; i < at.length; i += 3) {
+			const p = Vector3.TransformCoordinates(Vector3.FromArray(at, i), mesh.getWorldMatrix());
+			lo.minimizeInPlace(p);
+			hi.maximizeInPlace(p);
+		}
+	}
+	return { lo, hi };
+}
+
+describe('the Cyclone, drawn (#3068)', () => {
+	const engine = new NullEngine();
+	const scene = new Scene(engine);
+	let files: CycloneModels;
+	let model: CycloneModel;
+	const node = (name: string): TransformNode => {
+		const found = model.root.getChildTransformNodes(false, (n) => n.name === name)[0] as
+			TransformNode | undefined;
+		expect(found, name).toBeDefined();
+		for (const n of model.root.getChildTransformNodes(false)) n.computeWorldMatrix(true);
+		return found!;
+	};
+	/** Which way `axis` of a joint points in the scene. */
+	const way = (name: string, axis: Vector3) =>
+		Vector3.TransformNormal(axis, node(name).computeWorldMatrix(true)).normalize();
+	const parts = () => ({
+		bike: model.meshes.filter((m) => m.name.startsWith('Cyclone')),
+		rider: model.meshes.filter((m) => m.name.startsWith('Rider'))
+	});
+
+	beforeAll(async () => {
+		// The pipeline's loader sets the decoders to the local ones: no network.
+		await loadInBabylon(file(CYCLONE_URLS.rider));
+		files = await loadCyclone(scene, {
+			cyclone: data(CYCLONE_URLS.cyclone),
+			rider: data(CYCLONE_URLS.rider)
+		});
+		model = createCycloneModel(scene, files);
+	});
+	afterAll(() => engine.dispose());
+
+	it('is two draws, a mesh, a paint and a skeleton each, in cel bands, and casts', () => {
+		expect(parts().bike).toHaveLength(1);
+		expect(parts().rider).toHaveLength(1);
+		for (const mesh of model.meshes) {
+			expect(mesh.subMeshes).toHaveLength(1);
+			expect(mesh.skeleton).not.toBeNull();
+			expect(mesh.morphTargetManager).toBeNull();
+			expect(isCraftCel(mesh.material)).toBe(true);
+		}
+		expect(auditShadows(scene)).toEqual([]);
+	});
+
+	it('carries the change, as long as the game thinks it is', () => {
+		for (const container of [files.cyclone, files.rider]) {
+			const clip = container.animationGroups.find((g) => g.name === CHANGE_CLIP)!;
+			const rate = clip.targetedAnimations[0]!.animation.framePerSecond;
+			expect((clip.to - clip.from) / rate).toBeCloseTo(CHANGE_SECONDS, 2);
+		}
+	});
+
+	it('is a 2.4 m motorcycle, then a machine on its feet, on the road all the way', () => {
+		for (const k of [0, 0.15, 0.3, 0.45, 0.6, 0.8, 1]) {
+			model.change(k);
+			const { lo, hi } = box(model.meshes);
+			// The feet and tyres stay on the road; within a few centimetres mid-change.
+			expect(lo.y, `at ${k}`).toBeGreaterThan(-0.04);
+			expect(lo.y, `at ${k}`).toBeLessThan(0.04);
+			// Nothing torn loose: every corner stays in the box it is culled by.
+			const size = model.meshes[0]!.getBoundingInfo().boundingBox;
+			expect(lo.x, `at ${k}`).toBeGreaterThan(size.minimumWorld.x);
+			expect(hi.x, `at ${k}`).toBeLessThan(size.maximumWorld.x);
+			expect(lo.z, `at ${k}`).toBeGreaterThan(size.minimumWorld.z);
+			expect(hi.z, `at ${k}`).toBeLessThan(size.maximumWorld.z);
+			expect(hi.y, `at ${k}`).toBeLessThan(size.maximumWorld.y);
+		}
+		model.change(0);
+		const bike = box(parts().bike);
+		expect(bike.hi.z - bike.lo.z).toBeCloseTo(2.4, 1);
+		model.change(1);
+		const stood = box(parts().bike);
+		expect(stood.hi.y).toBeGreaterThan(1.8);
+		expect(stood.hi.z - stood.lo.z).toBeLessThan(2);
+	});
+
+	it('changes back to the very same motorcycle', () => {
+		model.change(0);
+		const before = box(model.meshes);
+		model.change(1);
+		model.change(0.4);
+		model.change(0);
+		const after = box(model.meshes);
+		expect(Vector3.Distance(before.lo, after.lo)).toBeLessThan(1e-4);
+		expect(Vector3.Distance(before.hi, after.hi)).toBeLessThan(1e-4);
+	});
+
+	it('steers the front alone, right to the right', () => {
+		model.change(0);
+		model.steer(0);
+		const wheel = node('Wheel.Rear').getAbsolutePosition().clone();
+		expect(way('Wheel.Front', Vector3.Right()).z).toBeCloseTo(0, 2);
+		// Facing +z, the player's right is +x: the front of the wheel goes there.
+		const ahead = () => {
+			const x = way('Wheel.Front', Vector3.Right());
+			const side = Vector3.Cross(x, Vector3.Up());
+			return side.z > 0 ? side : side.scale(-1);
+		};
+		model.steer(1);
+		expect(ahead().x).toBeGreaterThan(Math.sin(LOCK) * 0.8);
+		model.steer(-1);
+		expect(ahead().x).toBeLessThan(-Math.sin(LOCK) * 0.8);
+		expect(Vector3.Distance(node('Wheel.Rear').getAbsolutePosition(), wheel)).toBeLessThan(1e-6);
+		model.steer(0);
+	});
+
+	it('rolls both wheels ahead on their axles', () => {
+		for (const name of ['Wheel.Front', 'Wheel.Rear']) {
+			model.roll(0);
+			const at = node(name).getAbsolutePosition().clone();
+			expect(at.y).toBeCloseTo(WHEEL_RADIUS, 1);
+			const up = way(name, Vector3.Up());
+			// A quarter turn ahead: what was the top of the wheel is at its front.
+			model.roll((Math.PI / 2) * WHEEL_RADIUS);
+			const turned = way(name, Vector3.Up());
+			expect(Vector3.Dot(up, turned), name).toBeCloseTo(0, 2);
+			expect(Vector3.Cross(up, turned).x, name).toBeGreaterThan(0.95);
+			expect(Vector3.Distance(node(name).getAbsolutePosition(), at)).toBeLessThan(1e-6);
+		}
+		model.roll(0);
+	});
+
+	it('stands the rider alone on their soles, untouched by the clip', () => {
+		model.change(1);
+		const alone = createRiderAlone(scene, files);
+		const { lo, hi } = box(alone.meshes);
+		expect(lo.y).toBeCloseTo(0, 2);
+		expect(hi.y).toBeCloseTo(1.95, 1);
+		alone.dispose();
+	});
+
+	it('has no face in it: nothing by a head’s name, and one painted sheet each', () => {
+		for (const url of Object.values(CYCLONE_URLS)) {
+			const glb = readFileSync(file(url));
+			const json = glb.subarray(20, 20 + glb.readUInt32LE(12)).toString('utf8');
+			expect(json).not.toMatch(/eye|teeth|tongue|brow|lash|hair|skin_head|CC_Base/i);
+			const { materials, images } = JSON.parse(json) as { materials: []; images: [] };
+			expect(materials).toHaveLength(1);
+			expect(images).toHaveLength(1);
+		}
+	});
+});
+
+describe('the show (#3068)', () => {
+	it('is off unless asked for', () => {
+		expect(pickCycloneShow('')).toBe(false);
+		expect(pickCycloneShow('?cycloneshow=on')).toBe(true);
+	});
+
+	it('goes there and back without a jump, wheels still through the change', () => {
+		const round = SHOW.ride + SHOW.stand + 2 * CHANGE_SECONDS;
+		let last = showAt(0);
+		let most = 0;
+		for (let t = 0; t <= round * 2; t += 1 / 60) {
+			const now = showAt(t);
+			expect(Math.abs(now.change - last.change)).toBeLessThan(0.02);
+			expect(Math.abs(now.steer - last.steer)).toBeLessThan(0.05);
+			if (now.change > 0) expect(now.steer).toBe(0);
+			most = Math.max(most, now.change);
+			last = now;
+		}
+		expect(most).toBe(1);
+	});
+
+	it('holds one moment for a capture', () => {
+		expect(pickShowPose('')).toBeNull();
+		expect(pickShowPose('?cycloneat=0.5')).toEqual({ change: 0.5, steer: 0, rolled: 0 });
+		expect(pickShowPose('?cycloneat=0,1,2')).toEqual({ change: 0, steer: 1, rolled: 2 });
+		expect(pickShowPose('?cycloneat=x')).toBeNull();
+	});
+});

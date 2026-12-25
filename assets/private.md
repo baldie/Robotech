@@ -114,7 +114,7 @@ then `npx tsx tools/assets/bake-one-kit.ts torrak`.
 ## The Cyclone and its rider (#3068)
 
 **CC-BY-4.0** (danyelon, Superhive; credited in `CREDITS.md`). The download is
-big (about 400 MB unpacked), so it stays here and in the backup; the slimmed-down
+big (over 500 MB unpacked), so it stays here and in the backup; the slimmed-down
 `assets/source/cyclone/cyclone.glb` and `assets/source/cyclone-rider/rider.glb`
 are committed and are what `npm run assets` bakes.
 

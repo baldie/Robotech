@@ -27,9 +27,10 @@ export interface VariantConfig {
 	maxTriangles: number | null;
 	/**
 	 * Where the model's origin sits. 'centre' for anything that flies freely;
-	 * 'base' rests it on y = 0, for a model standing on a surface.
+	 * 'base' rests it on y = 0, for a model standing on a surface; 'source'
+	 * leaves it where the source has it, for models made to share one frame.
 	 */
-	pivot: 'centre' | 'base';
+	pivot: 'centre' | 'base' | 'source';
 	maxTextureSize: number;
 	keepMaps: MapKind[];
 	/**
@@ -169,6 +170,19 @@ const VF1_BATTLOID: TransformClip = {
 	to: VF1_GUARDIAN.from + BATTLOID_MARKS.battloid - VF1_GUARDIAN.lead,
 	name: BATTLOID_CLIP
 };
+
+/** The Cyclone's two models (#3068) are baked alike: the skin and the clip are the point, so nothing is joined or posed. */
+const CYCLONE_SETTINGS = (maxTriangles: number): VariantConfig => ({
+	targetTriangles: null,
+	maxTriangles,
+	pivot: 'source',
+	maxTextureSize: 2048,
+	keepMaps: ['baseColor'],
+	join: false,
+	bakePose: false,
+	compress: 'draco',
+	textureCompress: 'webp'
+});
 
 // David's picks: hero #42 (A), Queadluun-Rau #46 (B), SDF-1 #47 (C). Decisions/0008.
 export const MODELS: ModelConfig[] = [
@@ -465,6 +479,33 @@ export const MODELS: ModelConfig[] = [
 				compress: 'draco',
 				textureCompress: 'webp'
 			}
+		}
+	},
+	{
+		// The Cyclone (#3068): danyelon's, cut down from 289,644 triangles, 64
+		// materials and 21 morph sets by tools/assets/blender/cyclone.py. One
+		// skinned mesh, each rigid part on a joint of its own, so one draw a pass
+		// in every form; its clip, `Change`, is the bike standing up as a Battloid.
+		// Its origin is the road under the bike's middle, and the rider's clip is
+		// in the same frame: neither pivot may move.
+		id: 'cyclone',
+		source: 'assets/source/cyclone/cyclone.glb',
+		realWorldLength: 2.4,
+		longestAxis: 'z',
+		variants: {
+			slice: CYCLONE_SETTINGS(32_000)
+		}
+	},
+	{
+		// Its rider, on its own skeleton (#3068): on foot by its rest pose, in the
+		// saddle and the armour by its own `Change`. No head inside the helmet.
+		id: 'cyclone-rider',
+		source: 'assets/source/cyclone-rider/rider.glb',
+		// On its soles, to the top of the helmet: the size that fits the bike.
+		realWorldLength: 1.947,
+		longestAxis: 'y',
+		variants: {
+			slice: CYCLONE_SETTINGS(12_000)
 		}
 	},
 	{
