@@ -1,0 +1,104 @@
+import { describe, expect, it } from 'vitest';
+import { CITY_BEHAVIOUR } from '../ai/behaviour';
+import { cityProxies } from '../city/biome';
+import { cityLayout } from '../city/layout';
+import { createHealth } from '../combat/damage';
+import { DEATH, fireKillsPilot, fireOnMachine } from '../death/death';
+import { STEP_MS } from '../loop';
+import { rotateVector, type Vec3 } from '../math';
+import { REGULT } from '../mind/regult';
+import { lookRotation } from '../mission/sequencer';
+import type { Role } from '../waves/waves';
+import { cityRoam } from './cityRoam';
+import type { Lead } from './lead';
+import { roamWorld, startRoam, stepRoam, type Quarry } from './roam';
+
+const layout = cityLayout(7);
+const live = cityRoam(roamWorld(layout, cityProxies(layout)), CITY_BEHAVIOUR, '')!;
+const boulevard = layout.streets.find((s) => s.median > 0)!.at;
+const DEG = Math.PI / 180;
+
+/** The angle on plan between two directions, degrees. */
+const between = (a: Vec3, b: Vec3) =>
+	Math.abs(Math.atan2(a.x * b.z - a.z * b.x, a.x * b.x + a.z * b.z)) / DEG;
+const from = (a: Vec3, b: Vec3): Vec3 => ({ x: b.x - a.x, y: b.y - a.y, z: b.z - a.z });
+
+/** A foe of `role` hunting a quarry that starts `d` m down the boulevard, over `seconds`. */
+function hunt(role: Role, d: number, afoot: boolean, sway: number, seed: number, seconds = 14) {
+	const at = { x: 200, y: role === 'boss' ? 48 : REGULT.stand, z: boulevard };
+	let l: Lead = startRoam(
+		{
+			travelled: 0,
+			position: at,
+			before: at,
+			orientation: lookRotation({ x: -1, y: 0, z: 0 }),
+			moving: false,
+			health: createHealth('heavy'),
+			role,
+			...(role === 'boss'
+				? {}
+				: { walker: { stand: REGULT.stand, grounded: true, stride: 0, hopMs: 5000 } })
+		},
+		live,
+		seed
+	);
+	let turned = 0;
+	let wide = 0;
+	let rounds = 0;
+	let hits = 0;
+	for (let k = 0; k < (seconds * 1000) / STEP_MS; k++) {
+		// Across the street and back, at up to `sway` m/s.
+		const z = boulevard + 10 * Math.sin((k * STEP_MS * sway) / 10000);
+		const position = { x: at.x - d, y: afoot ? 0 : 9, z };
+		const quarry: Quarry = {
+			position,
+			afoot,
+			forward: afoot ? null : { x: 1, y: 0, z: 0 },
+			noise: [{ at: position, reach: 300 }]
+		};
+		const step = stepRoam(l, live, quarry, STEP_MS);
+		l = step.lead;
+		const pulses = step.shots.filter((s) => s.kind === 'pulse');
+		if (l.roam!.brain.action !== 'hunt' || !pulses.length) continue;
+		const facing = rotateVector(l.orientation, { x: 0, y: 0, z: 1 });
+		turned = Math.max(turned, between(facing, from(l.position, position)));
+		for (const s of pulses) {
+			rounds++;
+			wide = Math.max(wide, between(from(l.position, s.to), from(l.position, position)));
+			if (
+				afoot
+					? fireKillsPilot([s], [], position, DEATH)
+					: fireOnMachine([s], [], position, DEATH).damage > 0
+			)
+				hits++;
+		}
+	}
+	return { turned, wide, rounds, hits };
+}
+
+describe('a foe faces you through its shot (#3018)', () => {
+	const RANGES = [
+		{ d: 14, afoot: true },
+		{ d: 25, afoot: false },
+		{ d: 60, afoot: false },
+		{ d: 110, afoot: false },
+		{ d: 170, afoot: false }
+	];
+	for (const role of ['tactical', 'officer', 'siege', 'boss'] as const)
+		for (const { d, afoot } of RANGES)
+			for (const sway of [0, 12])
+				it(`${role}, ${afoot ? 'a pilot' : 'the machine'} ${d} m off, ${sway ? 'moving' : 'still'}`, () => {
+					let rounds = 0;
+					let misses = 0;
+					for (const seed of [0, 1, 2]) {
+						const out = hunt(role, d, afoot, sway, seed);
+						rounds += out.rounds;
+						misses += out.rounds - out.hits;
+						expect(out.turned).toBeLessThan(d < 40 ? 18 : 21);
+						expect(out.wide).toBeLessThan(d < 40 ? 14 : 17);
+					}
+					expect(rounds).toBeGreaterThan(5);
+					// Still a fair fight: it misses, but for a machine too close to miss.
+					if (afoot || d >= 60) expect(misses).toBeGreaterThan(0);
+				});
+});
