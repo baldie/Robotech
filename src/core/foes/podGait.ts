@@ -557,6 +557,15 @@ export function solveLeg(
 	out[at + 2] = wrap(pitch - shank);
 }
 
+/** How far forward `leg`, straight, puts its ankle at height `y`, model space. */
+function reachAt({ hip, knee, ankle }: LegRig, y: number): number {
+	const long =
+		Math.hypot(knee.y - hip.y, knee.z - hip.z) +
+		Math.hypot(ankle.y - knee.y, ankle.z - knee.z) -
+		1e-3;
+	return hip.z + Math.sqrt(Math.max(0, long * long - (y - hip.y) ** 2));
+}
+
 /**
  * What its mien asks of its legs (#1394, core/foes/mien): a squat (metres its
  * body sinks, feet planted), side A's foot prodding out and up (0-1), and a
@@ -670,10 +679,13 @@ export function podPose(
 		const soleY = leg.soleY ?? 0;
 		const solePitch = leg.solePitch ?? 0;
 		// The street is fixed; the body moved by `lift`, so the target moves against it.
+		const y = leg.ankle.y + w * foot.dy + tap * PROD.up + up - (out.lift + soleY);
+		const z = leg.ankle.z + w * foot.dz + tap * PROD.reach + ahead;
 		solveLeg(
 			leg,
-			leg.ankle.y + w * foot.dy + tap * PROD.up + up - (out.lift + soleY),
-			leg.ankle.z + w * foot.dz + tap * PROD.reach + ahead,
+			y,
+			// It stomps as far out as its leg reaches, never short of the street (#3019).
+			ahead > 0 ? Math.min(z, reachAt(leg, y)) : z,
 			solePitch + w * foot.pitch + tap * PROD.toe,
 			out.turns,
 			side * 3
