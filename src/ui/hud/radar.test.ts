@@ -544,6 +544,7 @@ describe('teammates on the scope (#1592): a white ring with their colour as the 
 		right: rim ? 0 : 0.5,
 		ahead: rim ? 1 : 0,
 		rim,
+		name: `P${id}`,
 		colour
 	});
 	/** The arcs drawn, each with what fills and strokes followed it before the next path. */
@@ -634,9 +635,186 @@ describe('the HUD hands the teammates to the scope (#1592)', () => {
 		const hud = createRadarHud(doc, () => {});
 		const kit = { protoculture: {} as never, radar: () => fakeRadar(frame(false), false) };
 		hud.frame(kit, { position: { x: 0, y: 0, z: 0 }, yaw: 0 }, null, 16, [], null, [
-			{ id: 2, colour: SEAT_COLOURS[1]!.hex, x: 0, y: 0, z: 30 },
-			{ id: 3, colour: SEAT_COLOURS[0]!.hex, x: 900, y: 0, z: 0 }
+			{ id: 2, name: 'P2', colour: SEAT_COLOURS[1]!.hex, x: 0, y: 0, z: 30 },
+			{ id: 3, name: 'P3', colour: SEAT_COLOURS[0]!.hex, x: 900, y: 0, z: 0 }
 		]);
 		expect(data['radarPlayers']).toBe('2');
+	});
+});
+
+/** Pixels a character is wide on the canvas below. */
+const CHAR = 6;
+
+/** A 2D context that logs what it draws in order: arcs filled (the dots) and text, 6 px a character. */
+function labelTracer() {
+	type Drawn =
+		| { is: 'dot'; x: number; y: number; r: number; fill: string }
+		| { is: 'text'; text: string; x: number; y: number; align: string; alpha: number };
+	const drawn: Drawn[] = [];
+	const state = { fillStyle: '', globalAlpha: 1, textAlign: 'start' };
+	let arc: [number, number, number] | null = null;
+	const calls: Record<string, (...args: never[]) => unknown> = {
+		beginPath: () => (arc = null),
+		arc: (x: number, y: number, r: number) => (arc = [x, y, r]),
+		fill: () => {
+			if (arc) drawn.push({ is: 'dot', x: arc[0], y: arc[1], r: arc[2], fill: state.fillStyle });
+		},
+		measureText: (text: string) => ({ width: text.length * CHAR }),
+		fillText: (text: string, x: number, y: number) =>
+			drawn.push({ is: 'text', text, x, y, align: state.textAlign, alpha: state.globalAlpha }),
+		clearRect: () => (drawn.length = 0)
+	};
+	const g = new Proxy(state, {
+		get: (s, key) => (key in s ? s[key as keyof typeof s] : (calls[String(key)] ?? (() => {}))),
+		set: (s, key, v) => {
+			(s as Record<string, unknown>)[String(key)] = v;
+			return true;
+		}
+	});
+	const texts = () => drawn.flatMap((d) => (d.is === 'text' ? [d] : []));
+	const dotOf = (colour: string) =>
+		drawn.flatMap((d) => (d.is === 'dot' && d.fill === colour ? [d] : [])).at(-1);
+	return { g: g as unknown as CanvasRenderingContext2D, drawn, texts, dotOf };
+}
+
+/** A page 1600 by 1000 whose radar draws on `g`: 120 px, 360 enlarged. */
+function radarPage(g: CanvasRenderingContext2D) {
+	const el = {
+		id: '',
+		hidden: false,
+		clientWidth: 120,
+		offsetLeft: 12,
+		offsetTop: 40,
+		width: 0,
+		height: 0,
+		style: { width: '', height: '' },
+		setAttribute() {},
+		getContext: () => g
+	};
+	const doc = {
+		body: { dataset: {}, appendChild: () => {} },
+		documentElement: {},
+		defaultView: {
+			innerWidth: 1600,
+			innerHeight: 1000,
+			devicePixelRatio: 1,
+			getComputedStyle: () => null
+		},
+		createElement: () => el,
+		querySelectorAll: () => []
+	} as unknown as Document;
+	const kit = {
+		protoculture: {} as never,
+		radar: () => fakeRadar({ contacts: [], phase: 0.9, blip: false }, false)
+	};
+	return { hud: createRadarHud(doc, () => {}), kit };
+}
+
+describe('names over the dots on the enlarged map (#3004)', () => {
+	const MATES = ['Rick', 'Lisa', 'Max', 'Roy'].map((name, i) => ({
+		id: i + 1,
+		name,
+		colour: SEAT_COLOURS[i]!.hex
+	}));
+	/** Everyone walking their own circle round the pilot, out to 95 m. */
+	const walking = (step: number) =>
+		MATES.map((m, i) => ({
+			...m,
+			x: (20 + 25 * i) * Math.cos(i * 1.5 + step * 0.2),
+			y: 0,
+			z: (20 + 25 * i) * Math.sin(i * 1.5 + step * 0.2)
+		}));
+	const pilot = { position: { x: 0, y: 0, z: 0 }, yaw: 0 };
+	const button = (on: boolean) => ({ on, held: on, presses: 1, sinceMs: 0 });
+	const small = { ...pilot, radar: button(false) };
+	const held = { ...pilot, radar: button(true) };
+
+	it('draws each name centred over its own dot as several players move', () => {
+		const t = labelTracer();
+		const { hud, kit } = radarPage(t.g);
+		for (let i = 0; i < 30; i++) hud.frame(kit, held, null, 16, [], null, walking(0), true);
+		for (let step = 1; step < 40; step++) {
+			hud.frame(kit, held, null, 16, [], null, walking(step), true);
+			expect(t.texts().map((d) => d.text)).toEqual(MATES.map((m) => m.name));
+			for (const m of MATES) {
+				const label = t.texts().find((d) => d.text === m.name)!;
+				const dot = t.dotOf(m.colour)!;
+				expect(label.align).toBe('center');
+				expect(label.x, `${m.name} at step ${step}`).toBeCloseTo(dot.x);
+				// Above the ring round the dot, and close to it.
+				expect(label.y).toBeLessThan(dot.y - 6);
+				expect(label.y).toBeGreaterThan(dot.y - 14);
+				expect(label.alpha).toBe(1);
+			}
+		}
+	});
+
+	it('draws every dot after every name, so no name hides a dot', () => {
+		const t = labelTracer();
+		const { hud, kit } = radarPage(t.g);
+		// Lisa stands just past Rick: his name falls on her dot.
+		const close = MATES.slice(0, 2).map((m, i) => ({ ...m, x: 30, y: 0, z: 20 + 8 * i }));
+		for (let i = 0; i < 30; i++) hud.frame(kit, held, null, 16, [], null, close, true);
+		expect(t.texts()).toHaveLength(2);
+		const lastName = t.drawn.map((d) => d.is).lastIndexOf('text');
+		for (const m of close)
+			expect(
+				t.drawn.map((d) => (d.is === 'dot' ? d.fill : '')).lastIndexOf(m.colour),
+				m.name
+			).toBeGreaterThan(lastName);
+	});
+
+	it('names the players again when only a name changed', () => {
+		const t = labelTracer();
+		const { hud, kit } = radarPage(t.g);
+		for (let i = 0; i < 30; i++) hud.frame(kit, held, null, 16, [], null, walking(0), true);
+		const renamed = walking(0).map((m) => (m.id === 1 ? { ...m, name: 'Hunter' } : m));
+		hud.frame(kit, held, null, 16, [], null, renamed, true);
+		expect(t.texts().map((d) => d.text)).toContain('Hunter');
+	});
+
+	it('draws a name as the characters typed, never as markup', () => {
+		const t = labelTracer();
+		const { hud, kit } = radarPage(t.g);
+		const name = '<b>&amp;</b>';
+		const one = [{ ...MATES[0]!, name, x: 10, y: 0, z: 30 }];
+		for (let i = 0; i < 30; i++) hud.frame(kit, held, null, 16, [], null, one, true);
+		expect(t.texts().map((d) => d.text)).toEqual([name]);
+	});
+
+	it('keeps a long name whole on the panel over a dot held on its edge', () => {
+		const t = labelTracer();
+		const { hud, kit } = radarPage(t.g);
+		const name = 'W'.repeat(16);
+		for (const [x, z] of [
+			[900, 0],
+			[-900, 0],
+			[0, 900],
+			[0, -900]
+		] as const) {
+			const one = [{ ...MATES[0]!, name, x, y: 0, z }];
+			for (let i = 0; i < 30; i++) hud.frame(kit, held, null, 16, [], null, one, true);
+			const [label] = t.texts();
+			expect(label, `${x},${z}`).toBeDefined();
+			expect(label!.x - (16 * CHAR) / 2).toBeGreaterThanOrEqual(0);
+			expect(label!.x + (16 * CHAR) / 2).toBeLessThanOrEqual(360);
+			expect(label!.y).toBeGreaterThan(8);
+			expect(label!.y).toBeLessThan(t.dotOf(MATES[0]!.colour)!.y);
+		}
+	});
+
+	it('shows names only while enlarged, on foot: none small, none in a vehicle, none alone', () => {
+		const t = labelTracer();
+		const { hud, kit } = radarPage(t.g);
+		const run = (at: typeof held, others: ReturnType<typeof walking>, onFoot: boolean) => {
+			for (let i = 0; i < 30; i++) hud.frame(kit, at, null, 16, [], null, others, onFoot);
+			return t.texts().length;
+		};
+		expect(run(small, walking(0), true), 'small').toBe(0);
+		expect(run(held, walking(1), true), 'enlarged').toBe(4);
+		expect(run(held, walking(2), false), 'in a car, still enlarged').toBe(0);
+		expect(t.dotOf(MATES[0]!.colour), 'the dots stay').toBeDefined();
+		expect(run(held, [], true), 'alone').toBe(0);
+		expect(run(small, walking(3), true), 'small again').toBe(0);
 	});
 });
