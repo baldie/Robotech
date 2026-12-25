@@ -122,12 +122,13 @@ const COUNTED: Waves = {
 
 /**
  * The most foes the waves spawn through wave `wave` (1 the first): each
- * wave's count (core/waves `waveFoes`, up to the cap; on Earth, earth/waveCounts).
+ * wave's count (core/waves `waveFoes`, up to the cap; on Earth, earth/waveCounts,
+ * past the city's three, which a run that continued there brings along, #2907).
  * Every kill is one of them.
  */
 export function killsMost(wave: number, list: BoardList = 'city'): number {
 	const n = Math.max(0, Math.floor(wave));
-	let most = 0;
+	let most = list === 'earth' ? killsMost(WAVES.lineup.length) : 0;
 	for (let i = 0; i < n; i++)
 		most += list === 'earth' ? invidCount(i) : waveFoes(WAVES, i, COUNTED).length;
 	return most;

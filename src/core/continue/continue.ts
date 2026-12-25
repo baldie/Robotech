@@ -1,19 +1,121 @@
+/**
+ * Continue to next level (#2907; the design is #2734): from the Victory screen
+ * in Macross City to the Earth town, the score with you. A straight cut. David:
+ * "it just transitions altogether."
+ *
+ * The page goes by a reload, with a mark left for the next boot, as "Reload to
+ * apply" does. The city is the heaviest thing the game loads, and a page has
+ * one biome for life; a reload is the one way sure to let go of all of it
+ * before Earth goes up, above all on a phone. The biome card covers it: up
+ * before the reload, up again from the next page's first paint (index.html),
+ * and down as every start's is.
+ *
+ * The mark is read once. So a run that ends on Earth goes again where any new
+ * run starts: a plain reload.
+ *
+ * What comes along is the score so far (`Carried`), and nothing else: no
+ * Protoculture, until David says (#2907).
+ */
 import type { Biome } from '../city/pick';
 import type { Run } from '../run';
 
+/** The score so far (core/score), as the next level's run counts on from it. */
 export interface Carried {
+	/** Foes brought down. */
 	readonly kills: number;
+	/** Their hits to kill, summed. */
 	readonly worth: number;
+	/** How long it took on the sim clock, ms. */
 	readonly ms: number;
 }
+
+const NOTHING: Carried = { kills: 0, worth: 0, ms: 0 };
+
+/** The mark in sessionStorage. index.html's first paint reads it too. */
 export const CONTINUE_KEY = 'robotech.continue';
+
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
-/* Stubs: the tests come first (#2907). */
-export const pickContinue = (_search: string): boolean => false;
-export const nextBiome = (_at: { on: boolean; from: Biome; shared: boolean }): Biome | null => null;
-export const carriedOf = (_run: Run): Carried => ({ kills: -1, worth: -1, ms: -1 });
-export const isCarried = (_x: unknown): _x is Carried => false;
-export const markContinue = (_store: Store | null | undefined, _carried: Carried): boolean => false;
-export const consumeContinue = (_store: Store | null | undefined): Carried | null => null;
-export const continueSearch = (search: string): string => search;
+/** Options > Experimental > Earth, off by default. `?toearth=on`, `view`: it only offers a button. */
+export function pickContinue(search: string): boolean {
+	return new URLSearchParams(search).get('toearth')?.trim().toLowerCase() === 'on';
+}
+
+/**
+ * The level after this one, or null: then its button is hidden, never shown
+ * dead. `from` is the page's biome (a run that flew into the city is still on
+ * the space page). None in a shared world: co-op on Earth is not discussed yet.
+ */
+export function nextBiome({
+	on,
+	from,
+	shared
+}: {
+	readonly on: boolean;
+	readonly from: Biome;
+	readonly shared: boolean;
+}): Biome | null {
+	return on && !shared && from !== 'earth' ? 'earth' : null;
+}
+
+/** What `run` has to carry on. */
+export function carriedOf(run: Run): Carried {
+	const { kills = 0, worth = 0, beforeMs = 0 } = run.waves ?? {};
+	return { kills, worth, ms: run.clock + beforeMs };
+}
+
+const isAmount = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x) && x >= 0;
+
+/** A score of the right shape, off the wire or out of the store. */
+export function isCarried(x: unknown): x is Carried {
+	if (typeof x !== 'object' || x === null) return false;
+	const c = x as Record<string, unknown>;
+	return Number.isInteger(c['kills']) && ['kills', 'worth', 'ms'].every((k) => isAmount(c[k]));
+}
+
+/** Leaves the mark for the next boot. False, never a throw, where storage is blocked. */
+export function markContinue(store: Store | null | undefined, carried: Carried): boolean {
+	try {
+		store?.setItem(CONTINUE_KEY, JSON.stringify(carried));
+		return !!store;
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * Reads the mark and clears it: null with none. A damaged one still goes to
+ * Earth, with no score: the first paint has already put the title away for it.
+ */
+export function consumeContinue(store: Store | null | undefined): Carried | null {
+	let raw: string | null = null;
+	try {
+		raw = store?.getItem(CONTINUE_KEY) ?? null;
+		store?.removeItem(CONTINUE_KEY);
+	} catch {
+		// Blocked: no mark was left either.
+	}
+	if (raw === null) return null;
+	try {
+		const read: unknown = JSON.parse(raw);
+		return isCarried(read) ? read : NOTHING;
+	} catch {
+		return NOTHING;
+	}
+}
+
+/** Words that stage a start: the link's are for the level it named, not the next. */
+const STAGED = /^(wave|interior|shot.*)$/;
+
+/**
+ * The query the next level boots with: Earth's played start (core/startBiome's
+ * row, core/earth/invidWaves), riding in and hunted. When the opening is built
+ * (#2913) it takes that spot.
+ */
+export function continueSearch(search: string): string {
+	const params = new URLSearchParams(search);
+	for (const word of [...params.keys()]) if (STAGED.test(word)) params.delete(word);
+	params.set('biome', 'earth');
+	params.set('at', 'chase');
+	return `?${params.toString()}`;
+}

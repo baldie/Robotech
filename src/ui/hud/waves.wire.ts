@@ -68,15 +68,14 @@ export function wireWaves(deps: WavesWireDeps) {
 		}
 	});
 	// The Victory choice (#1590): endless waves for a high score, or fly again;
-	// the next biome's button waits for a second biome (`NEXT_BIOME`).
+	// or on to the next biome, where there is one (#2907).
 	const victoryScreen = createVictory(hud, (choice) => {
 		if (choice === 'endless' && canGoEndless(run().waves, rules().waves))
 			deps.act({ kind: 'endless' });
+		else if (choice === 'next' && deps.retryDue()) deps.onward();
 		else if (choice === 'again' && deps.retryDue()) deps.again();
 		deps.refocus();
 	});
-	/** The next biome after Macross City (#1590): none yet, so its button stays hidden. */
-	const NEXT_BIOME: string | null = null;
 	/** The victory screen's view (#447, #1590): the Victory choice, or End run's screen in endless. */
 	function victoryView(): VictoryView | null {
 		const w = run().waves;
@@ -94,7 +93,7 @@ export function wireWaves(deps: WavesWireDeps) {
 			stamp: 'Victory',
 			detail: '',
 			choices: deps.retryDue()
-				? victoryChoices(NEXT_BIOME).filter((c) => c.id !== 'endless' || endless)
+				? victoryChoices(deps.nextBiome()).filter((c) => c.id !== 'endless' || endless)
 				: null
 		};
 	}

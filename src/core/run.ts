@@ -1891,7 +1891,7 @@ export interface RunOver {
 	readonly worth: number;
 	/** The high score (#1589, core/score `scoreOf`): from kills, worth and `ms`. */
 	readonly score: number;
-	/** The run's sim clock when it ended, ms. */
+	/** The run's sim clock when it ended, ms, and the level's before it (#2907). */
 	readonly ms: number;
 	/** The wave it ended on, 1 the first. */
 	readonly wave: number;
@@ -1923,12 +1923,13 @@ function overNow(run: Run): RunOver | null {
 	if (!w || w.over || worldDone(run) || (!dead && !w.quit)) return null;
 	const kills = w.kills ?? 0;
 	const worth = w.worth ?? 0;
+	const ms = run.clock + (w.beforeMs ?? 0);
 	return {
 		why: dead ? 'mia' : 'quit',
 		kills,
 		worth,
-		score: scoreOf({ kills, worth, ms: run.clock }),
-		ms: run.clock,
+		score: scoreOf({ kills, worth, ms }),
+		ms,
 		wave: w.index + 1,
 		endless: !!w.endless
 	};

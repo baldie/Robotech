@@ -201,8 +201,14 @@
 				try {
 					once = sessionStorage.getItem('robotech.skipIntro') === '1';
 				} catch (error) {}
+				// Continue to next level (#2907) leaves a mark; core/continue consumes it.
+				var onward = false;
+				try {
+					onward = sessionStorage.getItem('robotech.continue') !== null;
+				} catch (error) {}
 				if (
 					!city &&
+					!onward &&
 					!(once && !query.has('intro')) &&
 					raw !== '0' &&
 					raw !== 'off' &&
@@ -281,6 +287,22 @@
 				<p class="biome-card-line"></p>
 				<p class="biome-card-slow" hidden>Loading…</p>
 			</div>
+			<script>
+				// Continue to next level (#2907): the card is up from the first paint, over the
+				// whole load, as it was when the city's page let go (core/continue). Its name is
+				// biomeName('earth')'s; index.test.ts holds them together.
+				(function () {
+					try {
+						if (sessionStorage.getItem('robotech.continue') === null) return;
+					} catch (error) {
+						return;
+					}
+					var card = document.getElementById('biome-card');
+					card.querySelector('.biome-card-name').textContent = 'Earth';
+					card.querySelector('.biome-card-slow').hidden = false;
+					card.hidden = false;
+				})();
+			</script>
 			<!-- The wave cutscene's film bars (#834, #849 C): slid in by style.css while
 		     body[data-scene='raid'], set by src/ui/hud/letterbox.ts. -->
 			<div id="letterbox" aria-hidden="true"></div>
@@ -548,6 +570,8 @@
 					var line = prompt || document.getElementById('loading');
 					if (!line || line.textContent.indexOf('Loading') !== 0) return;
 					line.textContent = 'The game could not load. Reload to retry.';
+					var card = document.getElementById('biome-card');
+					if (card) card.hidden = true;
 					var bar = prompt && document.querySelector('#intro .intro-progress');
 					if (bar) bar.hidden = true;
 				},
