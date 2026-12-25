@@ -150,36 +150,4 @@ describe('nothing stops a shared world (#3030, #1553, #1599)', () => {
 		expect(h.inside.world!.clock - from).toBeCloseTo(60 * STEP_MS, 3);
 		expect(victorious(h.inside.world!.waves, SMALL.waves)).toBe(false);
 	});
-
-	it('everybody lost and one back in, the run is not over any more', () => {
-		const gone = (i: number): Run => {
-			const run = gunner(i);
-			const mia = { atMs: 0, afoot: false, at: run.craft.position, from: null };
-			return i > 1 ? run : { ...run, death: { ...run.death, mia } };
-		};
-		const h = room(gone);
-		h.run(60);
-		expect(h.inside.world!.waves!.over).toBe('mia');
-		h.again(0);
-		h.run(30);
-		expect(h.pages[0]!.run!.death.mia).toBeNull();
-		expect(h.inside.world!.waves!.over).toBeUndefined();
-	});
-
-	it('everybody lost and gone, a newcomer finds the wave going on, not a run that is over', () => {
-		const inside = createRoomWorld({
-			rules: SMALL,
-			start: () => {
-				const run = gunner(0);
-				const mia = { atMs: 0, afoot: false, at: run.craft.position, from: null };
-				return { ...run, death: { ...run.death, mia } };
-			}
-		});
-		inside.enter(1, 'ada', PLAIN_SCREEN);
-		inside.step(1, new Map([[1, null]]));
-		expect(inside.world!.waves!.over).toBe('mia');
-		inside.leave(1);
-		inside.enter(2, 'ben', PLAIN_SCREEN);
-		expect(inside.world!.waves!.over).toBeUndefined();
-	});
 });

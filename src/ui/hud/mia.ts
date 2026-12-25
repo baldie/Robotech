@@ -30,6 +30,22 @@ export function miaPrompt(device: InputDevice): string {
 		: `Press ${keyOf('replay')} to fly again`;
 }
 
+/** What a player who is down in a world of several waits on (#3032). */
+export interface MiaWait {
+	/** The wave the world was lost at, once everybody is down; else null. */
+	readonly lostAt: number | null;
+	/** The name of whom they watch; null under the stamp. */
+	readonly watching: string | null;
+	/** There is another to watch: a press goes to them. */
+	readonly many: boolean;
+	/** The wave is cleared: they are next through the doors. */
+	readonly cleared: boolean;
+}
+
+export function miaWaitLine(_wait: MiaWait, _device: InputDevice): string {
+	return '';
+}
+
 /**
  * Whether the MIA screen covers the HUD (#1286): from the freeze to the
  * comic panel on, not during the killing blow's slow motion.
