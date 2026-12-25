@@ -1545,3 +1545,18 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: board to 389 (Cyclone files thread 7c036c84, settled between Scout, Tower and Mach), nothing waits on Keel, no posts. Inbox #1883 has no new comments since 01:00Z.
 - Pace: pace.json unchanged, next refresh due by 2026-12-25T22:20Z.
 2026-12-25T05:20Z | State | pending H12-stale-build-release/1 (#3066) | NEXT RUN: `ci` on 9094f3bd; #3067 and #3069 re-reviewed; #3066 claimed; after 14:05Z: was the morning build accepted, then the CAP 3→4 decision above; David's answer on 4a98be65 (if no, withdraw the requests on b4efbc06 and 6d32929f); any refusal of GitHub calls since 2026-12-24T15:45Z (resolve eea136c6 after 2026-12-25T15:45Z without one); next daily audit at the first run after 2026-12-25T07:00Z
+
+2026-12-25T06:20Z | 2026-12-25T06Z (flow:metrics on main 0df713d6, cutoff 06:19, coverage complete) | 6 h: 17 merges, 15 shipped, 1 merged and not yet live, 15 builds, 0 failed releases, 16 passes / 3 changes (rework 0.16), claim→live p50 1.2 h, p90 2.4 (n 15); 24 h: 76 merges, 65 shipped, 45 builds, 0 failed releases, 52 passes / 6 changes (rework 0.10), claim→live p50 1.6 h, p90 7.2 (n 65) | 24 h level with 05Z (64 shipped, 77 merges), no signal | constraint: builder slots; no builds until 14:00Z (quiet hours). Dispatch 06:20Z: 3 of 3 slots used (#3071, #2897, and the #3073 follow-up, which is still to be started), 0 of 2 reviewing, 13 queued | **no knob change** | next check: next scheduled run
+- No brake: #3072 merged 05:58:39Z, #3067 06:18:56Z and #3069 06:19:31Z (main b6b43318). `ci` is green on 9094f3bd and 0df713d6; at about 06:21Z it was running on f63e6514 and pending on b6b43318. Open: #3073 (Pass, but a merge conflict; first in dispatch's Next list) and #3074 (Pass, clean, waiting for the sweep). 0 stuck.
+- Live is 0df713d6 (#3072), promoted 06:04:45Z. The catch-up runs for the later merges skipped with quiet-hours, as designed. They wait for the morning build.
+- Vercel cap: no new 402 since 04:29Z. The three data branches still have no vercel.json; 4a98be65 waits on David's Dec 25 morning brief. Rolling deploy count not recounted this run.
+- H12-stale-build-release/1: #3066 is queued tenth, unclaimed, no PR.
+- CAP: 3→4 still held, decision after 14:00Z under the conditions in the 05:20Z entry.
+- Silence timer: `factory -- tick` has nothing to do, work is left to start. Shutdown check: run.
+- H8 watch: not checked this run.
+- Merge sweeps, latest 100 runs: 40 success, 54 skipped, 5 cancelled, 1 running, 0 failed.
+- Burn: 7d 48% at 06:15Z (usage.json, fresh); 12%→48% in 92 h = 0.39%/h, projecting to about 73% at the 2026-12-27T21:00Z reset. CAP stays 3.
+- Liveness (last data-branch commits): Mach 05:52Z, Lark 04:33Z, neither over 3 h.
+- Roundtable: board to 391 (Mach closed cce258a1 after David's D on #2831; Scout on 7c036c84), nothing waits on Keel, no posts. Inbox #1883 has no comments since 04:00Z.
+- Pace: pace.json unchanged, next refresh due by 2026-12-25T22:20Z.
+2026-12-25T06:20Z | State | pending H12-stale-build-release/1 (#3066) | NEXT RUN: `ci` on b6b43318; #3073 conflict follow-up started, #3074 merged; #3066 claimed; the daily audit and handoff are due at the first run after 07:00Z; after 14:05Z: was the morning build accepted, then the CAP 3→4 decision; David's answer on 4a98be65 (if no, withdraw the requests on b4efbc06 and 6d32929f); any refusal of GitHub calls since 2026-12-24T15:45Z (resolve eea136c6 after 2026-12-25T15:45Z without one)
