@@ -29,7 +29,16 @@ import type { Rect } from '../city/layout';
 import type { Cut } from '../collision/cuts';
 import { box, type Box } from '../collision/proxy';
 import type { WorldBox } from '../world/world';
-import { inMesa, MESA_AT, TUNNEL, YARD, YARD_MOUTH, type Side, type Spot } from './passage';
+import {
+	fromMesa,
+	inMesa,
+	MESA_AT,
+	TUNNEL,
+	YARD,
+	YARD_MOUTH,
+	type Side,
+	type Spot
+} from './passage';
 
 export * from './passage';
 
@@ -73,6 +82,8 @@ export type RockKind = 'body' | 'roof' | 'cap' | 'floor' | 'buttress';
 export interface Rock {
 	readonly kind: RockKind;
 	readonly box: Box;
+	/** What of the ground it is a part of, in the world (#3120): the whole mesa, its tunnel too, or a rib. */
+	readonly plan?: readonly Spot[];
 }
 
 interface Plane {
@@ -157,7 +168,9 @@ export function mesaRocks(side: Side): Rock[] {
 	const { tall, line, floor } = TUNNEL;
 	const [yard, , , town] = line;
 	const out: Rock[] = [];
-	const add = (kind: RockKind, b: Box) => out.push({ kind, box: b });
+	const whole = outline.map((p) => fromMesa(side, p.x, p.z));
+	const add = (kind: RockKind, b: Box) =>
+		out.push({ kind, box: b, ...(kind === 'body' ? { plan: whole } : {}) });
 	const low = [-1, tall] as const;
 	for (const s of [1, -1] as const) {
 		const wall = tunnelWall(s);
@@ -184,7 +197,14 @@ export function mesaRocks(side: Side): Rock[] {
 		if (i < line.length - 2) planes.push(past(m[i + 1]!, n[i + 1]!, 1));
 		add('floor', hull(o, planes, [-1, floor], boundsOf(ends)));
 	}
-	for (const b of BUTTRESSES[side]) add('buttress', buttress(o, b));
+	for (const b of BUTTRESSES[side]) {
+		const ring = ribRing(b);
+		out.push({
+			kind: 'buttress',
+			box: hull(o, sides(ring, 0.17), [-1, b.tall], boundsOf(ring)),
+			plan: ring.map((p) => fromMesa(side, p.x, p.z))
+		});
+	}
 	return out;
 }
 
@@ -208,14 +228,14 @@ const BUTTRESSES: Readonly<
 	]
 };
 
-function buttress(o: Spot, b: { x: number; z: number; r: number; tall: number }): Box {
+/** A rib's outline at the ground, in the mesa's own frame. */
+function ribRing(b: { x: number; z: number; r: number }): Spot[] {
 	const n = 7;
-	const ring = Array.from({ length: n }, (_, i): Spot => {
+	return Array.from({ length: n }, (_, i): Spot => {
 		// Uneven, and never square to anything; the same every time.
 		const a = ((i + 0.3 * Math.sin(b.x + 5 * i)) / n) * Math.PI * 2;
 		return { x: b.x + Math.cos(a) * b.r, z: b.z + Math.sin(a) * b.r };
 	});
-	return hull(o, sides(ring, 0.17), [-1, b.tall], boundsOf(ring));
 }
 
 // ---- The yard ----
