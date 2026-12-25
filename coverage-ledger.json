@@ -168,6 +168,12 @@
 			"sha": "f398cc69fc5016f5893cbcc0096d88b747bfbc22",
 			"result": "2 filed (#2960, #2961), 1 dropped by verifier (3.9 m step up into Guardian off the wheels, documented in Taste.md #674), 1 by gate (craft snapshot lacks its parts' draw rank at the SDF-1 breach; no visible difference in shots)",
 			"scans": 1
+		},
+		"beacon-and-strike": {
+			"at": "2026-12-25T06:22:06.417Z",
+			"sha": "0df713d60ac674942891b810ed6433408bb3c146",
+			"result": "4 filed (#3076, #3077, #3078, out-of-area #3079), 1 dropped by verifier, 0 by gate",
+			"scans": 1
 		}
 	}
 }
