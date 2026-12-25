@@ -193,16 +193,57 @@ export function shopFitOf(inside: Interior, k: number): readonly Placement[] {
 	let floors = fitted.get(inside);
 	if (!floors) fitted.set(inside, (floors = new Map()));
 	let list = floors.get(k);
-	if (!list) floors.set(k, (list = planFit(inside, k)));
+	if (!list) {
+		// Begun a slice at a time (planShopFitWithin): finished here, the same layout.
+		const plan = begun.get(inside)?.get(k) ?? planFit(inside, k);
+		let step = plan.next();
+		while (!step.done) step = plan.next();
+		floors.set(k, (list = step.value));
+		begun.get(inside)?.delete(k);
+	}
 	return list;
 }
 const fitted = new WeakMap<Interior, Map<number, readonly Placement[]>>();
+const begun = new WeakMap<Interior, Map<number, FitPlan>>();
+type FitPlan = Generator<void, Placement[], void>;
+
+/**
+ * Lays a floor's fixtures out a slice at a time (#3162), as `planOfficeWithin`
+ * plans its offices: a fixture a slice, until `deadline` (a `now()` time)
+ * passes, at least one slice a call. True once it is laid out; then
+ * `shopFitOf` costs nothing, and gives what it gives at once.
+ */
+export function planShopFitWithin(
+	inside: Interior,
+	k: number,
+	deadline: number,
+	// eslint-disable-next-line robotech/no-wall-clock -- a wall-clock work budget spread over frames, by design, as planOfficeWithin's
+	now: () => number = () => performance.now()
+): boolean {
+	let floors = fitted.get(inside);
+	if (!floors) fitted.set(inside, (floors = new Map()));
+	if (floors.has(k)) return true;
+	let plans = begun.get(inside);
+	if (!plans) begun.set(inside, (plans = new Map()));
+	let plan = plans.get(k);
+	if (!plan) plans.set(k, (plan = planFit(inside, k)));
+	do {
+		const step = plan.next();
+		if (step.done) {
+			floors.set(k, step.value);
+			plans.delete(k);
+			return true;
+		}
+	} while (now() < deadline);
+	return false;
+}
 
 /** The seeded stream of a floor's fixtures (#1218): its own, so nothing else moves. */
 export const shopFitSeed = (seed: number, k: number): number =>
 	(Math.imul(seed, 1218) + 1218 + k) >>> 0;
 
-function planFit(inside: Interior, k: number): Placement[] {
+/** A floor's fixtures, yielding between slices: after the office's pieces are read, and each fixture. */
+function* planFit(inside: Interior, k: number): FitPlan {
 	if (inside.shop === undefined) return [];
 	// The White Dragon as its restaurant (#1318): its own room, not a counter.
 	if (inside.dragon) return whiteDragonFit(inside, k);
@@ -236,6 +277,7 @@ function planFit(inside: Interior, k: number): Placement[] {
 	const out: Placement[] = [];
 	const placedFree: Footprint[] = [];
 	const placedBack: Footprint[] = [];
+	yield;
 	for (const unit of units) {
 		// The lane from the street door to the back door: kept open.
 		const lane = laneOf(unit);
@@ -265,6 +307,7 @@ function planFit(inside: Interior, k: number): Placement[] {
 					spot = place(option, unit, rnd, fits);
 					if (spot) break;
 				}
+				yield;
 				if (!spot) break;
 				const item = fixtureItem(piece.item);
 				(spot.wall ? placedBack : placedFree).push(spot.f);
