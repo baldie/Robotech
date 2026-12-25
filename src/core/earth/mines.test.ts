@@ -193,27 +193,27 @@ describe('a mine in the ground (#2901)', () => {
 	});
 
 	it('kills one that comes to a doorway after a pilot inside', () => {
-		let tried = 0;
-		for (const [house] of sim.layout.buildings.entries()) {
-			const door = streetDoorsOf(sim.layout, house).find((d) => d.street && d.y0 < 1);
-			if (!door || tried >= 4) continue;
-			tried++;
-			const [ox, oz] = door.out;
-			const mid = { x: (door.a[0] + door.b[0]) / 2, z: (door.a[1] + door.b[1]) / 2 };
-			const inDoor = at(mid.x - ox * 0.1, mid.z - oz * 0.1, door.y0);
-			const run: Run = {
-				...planted(away(), [inDoor]),
-				scouts: [scoutAt(world, { x: mid.x + ox * 9, z: mid.z + oz * 9 }, 0)]
-			};
-			// It goes to the door: it was shot from there.
-			const [s] = run.scouts!;
-			const going = { ...s!, alert: { ...s!.alert, state: 'heard' as const, at: inDoor } };
-			const steps = play({ ...run, scouts: [going] }, 5000);
-			expect(blew(steps), `house ${house}`).toHaveLength(1);
-			expect(scoutUp(steps.at(-1)!.run.scouts![0]!), `house ${house}`).toBe(false);
-		}
-		expect(tried).toBe(4);
-	});
+		const doors = sim.layout.buildings
+			.flatMap((_, house) => streetDoorsOf(sim.layout, house).map((door) => ({ house, door })))
+			.filter(({ door }) => door.street && door.y0 < 1);
+		expect(doors.length).toBeGreaterThan(12);
+		const empty = away();
+		// On the sill, and up to a step inside, as the hand puts one down.
+		const silent = doors.flatMap(({ house, door }) =>
+			[0.1, 0.6, 0.9].flatMap((deep) => {
+				const [ox, oz] = door.out;
+				const mid = { x: (door.a[0] + door.b[0]) / 2, z: (door.a[1] + door.b[1]) / 2 };
+				const inDoor = at(mid.x - ox * deep, mid.z - oz * deep, door.y0);
+				// It goes to the door: it was shot from there.
+				const s = scoutAt(world, { x: mid.x + ox * 9, z: mid.z + oz * 9 }, 0);
+				const going = { ...s, alert: { ...s.alert, state: 'heard' as const, at: inDoor } };
+				const steps = play({ ...planted(empty, [inDoor]), scouts: [going] }, 3000);
+				const killed = blew(steps).length === 1 && !scoutUp(steps.at(-1)!.run.scouts![0]!);
+				return killed ? [] : [`house ${house}, ${deep} m in`];
+			})
+		);
+		expect(silent).toEqual([]);
+	}, 20_000);
 
 	it('hurts an Invid less the further off it is, and one too far not at all', () => {
 		const run = { ...planted(away(), [at(-60, 0)]) };

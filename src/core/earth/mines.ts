@@ -34,15 +34,15 @@ export const MINE = {
 	/**
 	 * An Invid's middle this near on plan (m), and no further over or under it
 	 * than `level`, sets it off. A Scout can come no nearer a wall than 2.4, so
-	 * one in a doorway still feels the Scout at the door.
+	 * one a step inside a doorway still feels the Scout at the door.
 	 */
-	near: 3.4,
+	near: 4,
 	level: 2.5,
 	/** The blast is centred this far over it (m). */
 	up: 0.3,
 	/** To an Invid (a Scout has 6 to lose): `damage` within `full` m of its middle, falling to none at `reach`. */
 	damage: 12,
-	full: 4,
+	full: 4.5,
 	reach: 9,
 	/** It kills a pilot this near it, or nearer, with nothing solid between (m). */
 	pilot: 6,
