@@ -101,6 +101,15 @@ describe('throwing a cell (#2900)', () => {
 			const short = held(holding(spot.x, spot.z, yaw));
 			expect([heldBy(short, rules), thrownIn(short)]).toEqual([{ kind: 'cell' }, []]);
 		}
+		// Nor with some other car nearer than it.
+		const sedan = rules.drive!.cars.find((c) => c.cls !== 'cyclone')!;
+		const cars = rules.drive!.cars.map((c) =>
+			c === sedan ? { ...c, x: bike.x, z: bike.z - 4.6, heading: bike.heading } : c
+		);
+		const crowded = { ...rules, drive: { ...rules.drive!, cars } };
+		let near = holding(bike.x, bike.z - 2.4, Math.PI);
+		for (let t = 0; t < 40; t++) near = stepRun(near, t ? HOLD : use, crowded).run;
+		expect([heldBy(near, rules), thrownIn(near)]).toEqual([{ kind: 'cell' }, []]);
 		// With no room in the tank, the press gets on, as ever.
 		const full = { ...beside, tank: { ...beside.tank!, level: beside.tank!.max } };
 		const riding = held(full);
@@ -118,6 +127,10 @@ describe('throwing a cell (#2900)', () => {
 		const swapped = tapped(run);
 		expect(heldBy(swapped, rules)).toEqual({ kind: 'cell' });
 		expect(swapped.hand!.dropped.at(-1)!.id).not.toBe(lying.id);
+		// A chip's whole tap comes at once: pressed and let go in the one step.
+		const chip = after(run, STEP_MS, hands({ exit: () => true, exitTap: () => true }));
+		expect(heldBy(chip, rules)).toEqual({ kind: 'cell' });
+		expect(chip.hand!.dropped.at(-1)!.id).not.toBe(lying.id);
 		const thrown = held(run);
 		expect(thrownIn(thrown)).toHaveLength(1);
 		expect(thrown.hand!.dropped.at(-1)!.id).toBe(lying.id);

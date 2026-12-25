@@ -71,7 +71,8 @@ function holdThrow(
 	if (!was) return { run, offered, throws: false, taps: false };
 	const holding = offered && !tapped && (pressed || !!was.pressed);
 	const throws = holding && stepHold(fromPress({ action: 'throw', heldMs: 0 }), held, STEP_MS).done;
-	const taps = offered && tapped && !!was.pressed;
+	// A chip's tap is pressed and let go in the one step.
+	const taps = offered && tapped && (pressed || !!was.pressed);
 	const keep = holding && !throws;
 	if (keep === !!was.pressed) return { run, offered, throws, taps };
 	const cells: { -readonly [K in keyof Cells]: Cells[K] } = { ...was, pressed: true };

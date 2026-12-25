@@ -3756,7 +3756,10 @@ export function besideBike(run: Run, rules: RunRules, reach?: number): boolean {
 	const { foot: pilot } = run;
 	if (!kit || !pilot?.grounded || run.drive || run.tramRide || run.death.mia) return false;
 	const tuning = reach === undefined ? kit.tuning : { ...kit.tuning, reach };
-	const offer = kit.code.carOffer(kit.cars, run.cars, kit.condition, pilot, tuning);
+	// Within a reach of its own (#2900), whatever other car is nearer.
+	const isBike = (c: ParkedCar) => !!kit.tuning.classes[c.cls].bike;
+	const cars = reach === undefined ? kit.cars : kit.cars.filter(isBike);
+	const offer = kit.code.carOffer(cars, run.cars, kit.condition, pilot, tuning);
 	return !!offer?.runs && !!kit.tuning.classes[offer.car.cls].bike;
 }
 
@@ -7533,20 +7536,19 @@ function stepBody(
 	// car beside the pilot is the Use's last job, after the tram, the tape, the
 	// repair, a pickup, the beacon and getting into the Veritech.
 	const carPress =
-		used &&
-		(inCar ||
-			(pressed &&
-				!offer &&
-				!fix &&
-				!handPress &&
-				!signalling &&
-				!mining &&
-				!throwing?.offered &&
-				!reach &&
-				!reaching &&
-				!grappling &&
-				!watching &&
-				!boardable(run, rules)));
+		(used && inCar) ||
+		(!inCar &&
+			picks &&
+			!offer &&
+			!fix &&
+			!handPress &&
+			!signalling &&
+			!mining &&
+			!reach &&
+			!reaching &&
+			!grappling &&
+			!watching &&
+			!boardable(run, rules));
 	// Nobody gets on the Cyclone with nothing in its tank (#2897).
 	const drivePress = carPress && atTank !== 'empty';
 	const tankPress = atTank === 'fill' || carPress ? atTank : null;
