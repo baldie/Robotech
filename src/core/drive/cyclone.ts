@@ -22,17 +22,28 @@ export const CYCLONE_FLAT_OUT = 200 / 3.6;
 /** Its top on the plain throttle (m/s): already half again the quickest city car's. */
 const TOP = 34;
 
+/** Where its rider sits (m, in its frame): the hips over the road and ahead of its middle, and the bars from there. */
+export const CYCLONE_SADDLE = {
+	hips: 0.86,
+	ahead: -0.32,
+	bars: { up: 1.04, ahead: 0.56 }
+} as const;
+
 export const CYCLONE_HANDLING: CarHandling = {
 	bike: true,
 	top: TOP,
+	boostTop: CYCLONE_FLAT_OUT / TOP,
 	reverse: 4,
 	accel: 13,
 	brake: 30,
 	drag: 4,
+	// Round a crossroads at town speed, and a long curve flat out.
 	turn: 2.8,
+	turnLoss: 0.7,
 	grip: 12,
 	health: 3,
-	lean: { roll: 0.05, pitch: 0.03, rate: 7 },
+	// Under 0: into the turn, as a rider leans, where a car's springs throw it out.
+	lean: { roll: -0.62, pitch: 0.03, rate: 7 },
 	mass: 0.25
 };
 

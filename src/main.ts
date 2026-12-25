@@ -46,6 +46,7 @@ import {
 	stepRun,
 	useOffer,
 	driveOffer,
+	offersBike,
 	deathTuningOf,
 	dollShown,
 	gearGround,
@@ -1981,7 +1982,10 @@ function chaseStages(): StartStage[] {
 		const asked = pickShotPilot(search);
 		const layout = cityHere()?.layout;
 		const spot = asked && layout ? shotPilotSpot(layout, asked) : null;
-		return spot ? [{ kind: 'pilot', at: spot.at, yaw: spot.yaw }] : [];
+		if (spot) return [{ kind: 'pilot', at: spot.at, yaw: spot.yaw }];
+		// `?shotdrive=whole` (#2894, capture only; `view`): in the saddle of the Cyclone beside the start.
+		const riding = new URLSearchParams(search).get('shotdrive') === 'whole';
+		return riding ? [{ kind: 'drive', dying: false }] : [];
 	}
 	if (!startChase) return carSideStage();
 	const stages: StartStage[] = [];
@@ -3719,7 +3723,7 @@ function chipFrame(
 	mash: number | null
 ) {
 	const held = useHeld();
-	centreChips = useChips(offer, drive, device, held, fill, mash);
+	centreChips = useChips(offer, drive, device, held, fill, mash, !!drive && offersBike(run, rules));
 	const touch = input.device === 'touch';
 	const views = [centreChips[0], centreChips[1]];
 	[repairRadial, useHold].forEach((radial, i) => {
@@ -5504,7 +5508,10 @@ engine.runRenderLoop(() => {
 	);
 	// The car's button (#810, #1383): beside a parked car on foot, Get in; in one, Get out (nothing while too fast, #1473).
 	// Input prompts (#1480): getting in is centred with the other context actions; getting out stays here.
-	driveButton.show(chips && (drive === 'in' || drive === 'dead') ? null : drive);
+	driveButton.show(
+		chips && (drive === 'in' || drive === 'dead') ? null : drive,
+		!!drive && offersBike(run, rules)
+	);
 	input.setArmed(armed, caps.input.map === 'flight');
 	// In space (#855) the click and Q fire it; the button is for touch, once
 	// the intruder is there, as the Missiles button waits: the first screen stays as it was.

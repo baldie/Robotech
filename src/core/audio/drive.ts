@@ -104,8 +104,14 @@ export interface DriveCue {
 /** What one step's `drive` asks of the ear (core/run RunStep `drive`). */
 export interface DriveHeard {
 	/** Got in (#1333): from the passenger's seat no key is turned, so no ignition, nor its failing. */
-	readonly in?: { readonly runs: boolean; readonly seat?: 'driver' | 'passenger' };
+	readonly in?: {
+		readonly runs: boolean;
+		readonly seat?: 'driver' | 'passenger';
+		readonly bike?: true;
+	};
 	readonly out?: true;
+	/** It is a bike's (#2894): no door shuts, and its tyres do not squeal. */
+	readonly bike?: true;
 	readonly step?: DriveEvent;
 	readonly hit?: true;
 }
@@ -134,7 +140,7 @@ export function driveCues(
 	const L = DRIVE_SOUND.lufs;
 	const cues: DriveCue[] = [];
 	if (heard.in) {
-		cues.push(cue('car_door_slam', L.door));
+		if (!heard.in.bike) cues.push(cue('car_door_slam', L.door));
 		if (heard.in.seat !== 'passenger')
 			cues.push(
 				heard.in.runs
@@ -150,7 +156,7 @@ export function driveCues(
 						)
 			);
 	}
-	if (heard.out) cues.push(cue('car_door_slam', L.door));
+	if (heard.out && !heard.bike) cues.push(cue('car_door_slam', L.door));
 	const s = heard.step;
 	let squeal = false;
 	let scrape = false;
@@ -163,6 +169,7 @@ export function driveCues(
 			);
 		if (
 			!squealing &&
+			!heard.bike &&
 			((s.brake ?? 0) > DRIVE_SOUND.brakeSqueal || s.slide > DRIVE_SOUND.slideSqueal)
 		) {
 			cues.push(cue(take(['tire_squeal_1', 'tire_squeal_2'] as const, pick), L.squeal));

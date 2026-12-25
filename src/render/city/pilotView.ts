@@ -91,9 +91,14 @@ export interface PilotPose {
 	readonly seat?: 'driver' | 'passenger';
 	/** The steering wheel from the pose's floor (#2461, pilotRig wheelArms): the driver's hands go to its rim. */
 	readonly wheel?: WheelSpot;
+	/** In a saddle (#2894, pilotRig ASTRIDE): the hips this far over the pose's floor (m). Absent: in a car's seat. */
+	readonly astride?: number;
 	/** The whole turn of the body, tipped with the car it sits in (#2461). Absent: upright, by `facing`. */
 	readonly turn?: Quat;
 }
+
+/** Sat inside a car, its body round them: not a bike's saddle. */
+const inCabin = (pose: PilotPose) => !!pose.seat && pose.astride === undefined;
 
 export interface PilotViewOptions {
 	/** The pilot casts (#935): the city's sun shadow and the contact shadow. `?pilotshadow=off` is false. */
@@ -486,7 +491,7 @@ export function createPilotView(
 		// A remote pilot casts through its remote caster: hidden, its meshes draw in no
 		// pass; shown, it stands on the caster for the pilot's fine map (#2344).
 		if (remoteCaster) {
-			if (!pose || !drawn || pose.seat) {
+			if (!pose || !drawn || inCabin(pose)) {
 				lastPose = null;
 				remoteCaster.place(null);
 				return;
@@ -498,11 +503,12 @@ export function createPilotView(
 		}
 		// Sat in a car (#1333, core's run.drive.seat), the car casts and the
 		// pilot does not (#1492): back on their feet, the shadow comes back.
-		if (!pose || pose.seat) {
+		// On a bike (#2894) nothing hides them: they cast as on foot.
+		if (!pose || inCabin(pose)) {
 			lastPose = null;
 			release();
 			// In the car's cabin, inside its shadow (#1650): lifted once they stand.
-			if (pose?.seat) noShadow(meshes, 'interior-only');
+			if (pose) noShadow(meshes, 'interior-only');
 			return;
 		}
 		castsAgain(meshes);
@@ -516,7 +522,7 @@ export function createPilotView(
 	function lightAt(pose: PilotPose) {
 		const open = rigOf(scene)?.openAir(pose.x, pose.y, pose.z) ?? 1;
 		// Sat in a car, its roof is between them and the lamp.
-		const over = lampUniform(scene, pose.seat ? null : pose);
+		const over = lampUniform(scene, inCabin(pose) ? null : pose);
 		const roomTone = new Vector3(...dayToneAt(scene, pose.x, pose.y, pose.z));
 		for (const m of materials.values()) {
 			m.setFloat('openAir', open);
@@ -549,7 +555,8 @@ export function createPilotView(
 			...(pose.guard ? { guard: pose.guard } : {}),
 			...(pose.press ? { press: pose.press } : {}),
 			...(pose.seat ? { seat: pose.seat } : {}),
-			...(pose.wheel ? { wheel: pose.wheel } : {})
+			...(pose.wheel ? { wheel: pose.wheel } : {}),
+			...(pose.astride !== undefined ? { astride: pose.astride } : {})
 		});
 		for (const name of PILOT_JOINTS) {
 			const node = joints[name];
