@@ -1122,8 +1122,6 @@ const cardView = createBiomeCardView(
 );
 /** Over a multiplayer join, from the click until its world is drawn (#2876). */
 const joinCover = createJoinCover(cardView, biomeName('city'), biomeName(biome));
-/** Over Continue to next level (#2907), from the press until the page has gone. */
-const onwardCover = createJoinCover(cardView, biomeName('earth'), biomeName(biome));
 // Multiplayer phase 2, slice 1 (#2213): world row under the title launch line and
 // join window, on every title since #2258 (card #2254 A). Loaded dynamically after
 // the title is up, so the boot chunk does not grow; the row stays hidden until the
@@ -2274,22 +2272,29 @@ const waves = wireWaves({
 });
 /** Options > Experimental > Earth (#2907): the Victory screen offers the next level. */
 const continueOn = pickContinue(search) && !!sessionStore();
+/** Continue to next level was pressed (#2907): the page is on its way out. */
+let leaving = false;
 /**
  * Continue to next level (#2907, core/continue): the card up, then the reload.
  * The picture's memory is let go by hand, not left for the browser to find
  * while Earth is already loading: a phone may not have room for both.
  */
 function goOnward() {
-	if (onwardCover.up || !markContinue(sessionStore(), carriedOf(run))) return;
-	onwardCover.raise();
-	// Two frames: the card is on the glass before anything stops.
-	requestAnimationFrame(() =>
-		requestAnimationFrame(() => {
-			engine.stopRenderLoop();
-			canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
-			location.reload();
-		})
-	);
+	if (leaving || !markContinue(sessionStore(), carriedOf(run))) return;
+	leaving = true;
+	// This frame is the last: none after it takes the card down again.
+	engine.stopRenderLoop();
+	requestAnimationFrame(() => {
+		cardView.name(biomeName('earth'));
+		cardView.show(1, SLOW_MS);
+		// Two more: the card is on the glass before the picture behind it goes.
+		requestAnimationFrame(() =>
+			requestAnimationFrame(() => {
+				canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
+				location.reload();
+			})
+		);
+	});
 }
 let holeShown: boolean | null = null;
 const frame = createReadySignal(window);
@@ -2302,16 +2307,11 @@ function arrivalStart(stages: readonly StartStage[]): RunStart {
 	const pose: StartStage[] = startSong ? [{ kind: 'song' }] : startDoors ? [{ kind: 'doors' }] : [];
 	return { from: startChase ? 'chase' : 'arrival', speed: 150, stages: [...pose, ...stages] };
 }
-let run = begin(
-	startArriving
-		? arrivalStart([...spareStage(), ...chaseStages(), ...grabStage()])
-		: {
-				from: 'title',
-				speed: 0,
-				stages: [...spareStage(), ...chaseStages(), ...grabStage()],
-				...(continued ? { carried: continued } : {})
-			}
-);
+const opening: RunStart = startArriving
+	? arrivalStart([...spareStage(), ...chaseStages(), ...grabStage()])
+	: { from: 'title', speed: 0, stages: [...spareStage(), ...chaseStages(), ...grabStage()] };
+// With the score of the level before, when this one was continued to (#2907).
+let run = begin(continued ? { ...opening, carried: continued } : opening);
 // With no title the boot itself raises the card (#1756), on the run (#2426).
 if (cardOn && !intro)
 	run = netClient.act(run, { kind: 'card', entry: 'start', cut: cardCut }, rules);
@@ -5144,7 +5144,7 @@ engine.runRenderLoop(() => {
 		void awaitBiome(true);
 	}
 	// The biome card (#1756): only read here, as black as its step left it.
-	if (cardOn && !joinCover.up && !onwardCover.up) {
+	if (cardOn && !joinCover.up) {
 		const card = run.card ?? null;
 		// The doors are shut and the city is not in (#3015): its loading screen, before the build blocks the page.
 		const loadingCover = loadingCovers(handoff.loading, card);
