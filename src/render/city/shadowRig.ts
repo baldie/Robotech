@@ -206,7 +206,7 @@ export function createShadowRig(
 	const eye = new Vector3();
 	const focus = new Vector3();
 	const tone = new Vector4(...shadowTone(look.bands[1], look.sun));
-	const sunTone = new Vector3(...(look.sun?.lit ?? [1, 1, 1]));
+	const sunWarmth = new Vector3(...(look.sun?.lit ?? [1, 1, 1])).subtractFromFloats(1, 1, 1);
 
 	// Per cascade: the map, its matrix and info as the shaders read them.
 	const maps: RenderTargetTexture[] = [];
@@ -695,7 +695,7 @@ export function createShadowRig(
 		meshes,
 		receive(material, kind) {
 			material.setVector4('shadowTone', tone);
-			material.setVector3('sunTone', sunTone);
+			material.setVector3('sunWarmth', sunWarmth);
 			if (kind === 'city') {
 				material.setTexture('contact', contact);
 				material.setVector4('contactBox', contactBox);

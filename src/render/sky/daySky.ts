@@ -75,11 +75,13 @@ void main() {
 	// Long, thin clouds in a belt over the horizon.
 	vec2 p = vec2(atan(d.z, d.x) / 6.2831853 + 0.5, d.y);
 	float there = smoothstep(0.06, 0.16, d.y) * (1.0 - smoothstep(0.34, 0.62, d.y));
-	float cut = mix(1.0, 0.64, there);
-	float edge = smoothstep(cut, cut + 0.012, cloud(p));
-	// Their second tone, along the underside.
-	float under = 1.0 - smoothstep(cut, cut + 0.012, cloud(p - vec2(0.0, 0.016)));
-	c = mix(c, mix(CLOUD_LIT, CLOUD_SHADE, under), 0.85 * edge);
+	if (there > 0.0) {
+		float cut = mix(1.0, 0.64, there);
+		float edge = smoothstep(cut, cut + 0.012, cloud(p));
+		// Their second tone, along the underside.
+		float under = 1.0 - smoothstep(cut, cut + 0.012, cloud(p - vec2(0.0, 0.016)));
+		c = mix(c, mix(CLOUD_LIT, CLOUD_SHADE, under), 0.85 * edge);
+	}
 	// The sun: a flat disc and one flat ring round it.
 	c = mix(c, DISC, 0.45 * smoothstep(0.9971, 0.9973, toSun));
 	c = mix(c, DISC, smoothstep(0.9988, 0.99895, toSun));

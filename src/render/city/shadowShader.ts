@@ -30,7 +30,7 @@ export const SHADOW_UNIFORMS: readonly string[] = [
 	'shadowM3',
 	'shadowInfo3',
 	'shadowTone',
-	'sunTone',
+	'sunWarmth',
 	'contactBox',
 	'contactAo'
 ];
@@ -87,8 +87,8 @@ uniform vec4 shadowInfo1;
 uniform vec4 shadowInfo2;
 // rgb: the colour a shadow multiplies in, a: the most light a shadowed face keeps.
 uniform vec4 shadowTone;
-// The colour the sun multiplies in where it lands: white but on Earth (#2890).
-uniform vec3 sunTone;
+// What the sun's colour adds to white where it lands (#2890): 0 but on Earth, so the city's sums stay exact.
+uniform vec3 sunWarmth;
 ${UNPACK}
 // 1 where the point is lit. Cel shadows (#2247, kept by David, #2414): one
 // hard compare at the nearest texel, so the edge reads as a painted cel.
@@ -154,7 +154,8 @@ float cityShadow(vec3 pos, vec3 n) {
 export const shade = (exempt: string): string => /* glsl */ `
 	float sh = ${exempt} ? 0.0 : cityShadow(vPos, n);
 	lit = mix(lit, min(lit, shadowTone.a), sh);
-	color *= mix(sunTone, shadowTone.rgb, sh);`;
+	color *= mix(vec3(1.0), shadowTone.rgb, sh);
+	color *= 1.0 + sunWarmth * (1.0 - sh);`;
 
 /** The packed depth of the fragment's light-space z, written as its colour. */
 const WRITE = /* glsl */ `
