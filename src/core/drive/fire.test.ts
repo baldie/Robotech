@@ -6,7 +6,7 @@ import { VERITECH } from '../combat/damage';
 
 const parked = (id: number, x: number, z: number): ParkedCar => ({
 	id,
-	item: { kit: 'rivercars', name: 'car' } as unknown as ParkedCar['item'],
+	item: { kit: 'rivercars', name: 'car' } as unknown as NonNullable<ParkedCar['item']>,
 	cls: 'car',
 	x,
 	y: 0,

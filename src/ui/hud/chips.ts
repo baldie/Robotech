@@ -24,7 +24,7 @@
  * keeps the old look.
  */
 import type { InputDevice } from '../../core/input/intent';
-import type { DriveOffer } from './driveButton';
+import { driveLabel, type DriveOffer } from './driveButton';
 import type { ExitOffer } from './exitButton';
 import type { RadialView } from './repairRadial';
 import { buttonKey, TAP_TO_THROW, useGlyph, useLabel } from './usePrompt';
@@ -89,7 +89,9 @@ export function useChips(
 	device: InputDevice,
 	held: boolean,
 	fill: number,
-	mash: number | null = null
+	mash: number | null = null,
+	/** What `drive` offers is a bike (#2894). */
+	bike = false
 ): ChipView[] {
 	const key = useGlyph(device);
 	const chip = (word: string, role: ChipRole, extra: Partial<ChipView> = {}): ChipView => ({
@@ -104,7 +106,7 @@ export function useChips(
 	});
 	// The beacon off a roof takes no press: the car beside you may have the Use.
 	if ((!offer || offer === 'roof') && (drive === 'in' || drive === 'dead'))
-		return [chip('Get in', 'press')];
+		return [chip(driveLabel(drive, bike), 'press')];
 	if (!offer) return [];
 	if (offer === 'roof') return [chip('Needs a rooftop', 'none', { dim: true })];
 	// The grapple's mash (#2418): each press fills the ring round the cap, the foe drains it.

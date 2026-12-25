@@ -66,8 +66,8 @@ export const HEAVY_EXHAUST: SmokeSpec = {
 export const CAR_EXHAUST = {
 	/** Live puffs at most, both emitters together: two triangles each. */
 	puffs: { desktop: 24, lowPower: 12 },
-	/** Puffs a second at full throttle, by class. */
-	rate: { car: 7, sedan: 8, van: 15 } as Readonly<Record<CarClass, number>>,
+	/** Puffs a second at full throttle, by class. The Cyclone burns protoculture: no smoke. */
+	rate: { car: 7, sedan: 8, van: 15, cyclone: 0 } as Readonly<Record<CarClass, number>>,
 	/** Flooring it (#1393): this much more smoke at full boost, the engine in the red. */
 	boost: 0.8,
 	/** Below this much gas, nothing: a feathered pedal does not smoke. */

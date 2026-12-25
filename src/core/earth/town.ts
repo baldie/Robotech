@@ -256,6 +256,28 @@ export function townLayout(seed: number): CityLayout {
 	};
 }
 
+/** The Cyclone from where the pilot starts (m): this far ahead, and this far to their right (#2894). */
+const CYCLONE_SPOT = { ahead: 4.5, right: 1.5 } as const;
+
+/** Where the Cyclone stands as a run starts (#2894): in the pilot's view from `spawn`, facing as they do. */
+export function cycloneSpot(spawn: SpawnPose): {
+	x: number;
+	y: number;
+	z: number;
+	heading: number;
+} {
+	const { x, y, z } = spawn.position;
+	const { y: s, w: c } = spawn.orientation;
+	const heading = 2 * Math.atan2(s, c);
+	const { ahead, right } = CYCLONE_SPOT;
+	return {
+		x: x + Math.sin(heading) * ahead + Math.cos(heading) * right,
+		y,
+		z: z + Math.cos(heading) * ahead - Math.sin(heading) * right,
+		heading
+	};
+}
+
 /** The pilot's soles at (x, z), looking along `yaw` (radians, 0 = +z). */
 const standing = (x: number, z: number, yaw: number): SpawnPose => ({
 	position: { x, y: 0, z },

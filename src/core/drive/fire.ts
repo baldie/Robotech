@@ -19,7 +19,7 @@
 import { CAR_BLAST } from '../city/carBlast';
 import { rayBox } from '../collision/proxy';
 import { rotateVector, type Vec3 } from '../math';
-import { carBox, type MovedCar, type ParkedCar } from './drive';
+import { carBox, takesHarm, type MovedCar, type ParkedCar } from './drive';
 
 /** A round on its way (#810): from where, to where, how long it flies (ms), and its weight in a foe's rounds. */
 export interface CarRound {
@@ -116,6 +116,7 @@ export function aimAtCars(
 	const out: CarStrike[] = [];
 	const padded = reach.map(({ m, car }) => ({
 		m,
+		car,
 		box: carBox(
 			{ hw: car.hw + CAR_FIRE.pad, hd: car.hd + CAR_FIRE.pad, h: car.h + CAR_FIRE.pad },
 			m
@@ -128,17 +129,18 @@ export function aimAtCars(
 		const len = Math.hypot(dx, dy, dz);
 		if (!(len > 1e-6) || !(r.damage > 0)) continue;
 		const dir = { x: dx / len, y: dy / len, z: dz / len };
-		let best: { id: number; d: number } | null = null;
-		for (const { m, box } of padded) {
+		let best: { id: number; car: ParkedCar; d: number } | null = null;
+		for (const { m, car, box } of padded) {
 			const d = rayBox(box, r.from, dir, best ? best.d : len);
-			if (d !== null && (!best || d < best.d)) best = { id: m.id, d };
+			if (d !== null && (!best || d < best.d)) best = { id: m.id, car, d };
 		}
 		if (!best) continue;
 		const t = best.d / len;
 		out.push({
 			id: best.id,
 			due: clock + r.travelMs * t,
-			damage: r.damage,
+			// It rings on the Cyclone and does it no harm (#2894).
+			damage: takesHarm(best.car.cls) ? r.damage : 0,
 			point: { x: r.from.x + dx * t, y: r.from.y + dy * t, z: r.from.z + dz * t }
 		});
 	}
@@ -146,7 +148,12 @@ export function aimAtCars(
 		if (!(b.damage > 0)) continue;
 		for (const { m, car } of reach)
 			if (distanceToCar(car, m, b.at) <= b.reach)
-				out.push({ id: m.id, due: clock, damage: b.damage, point: b.at });
+				out.push({
+					id: m.id,
+					due: clock,
+					damage: takesHarm(car.cls) ? b.damage : 0,
+					point: b.at
+				});
 	}
 	return out;
 }
