@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { scoutAt, type Scout } from '../../core/earth/scout';
 import { townOf } from '../../core/earth/scout.checks';
 import type { Awareness } from '../../core/guide/alert';
-import { alertGlyph, scoutMarks, SPOTTED_SHOW_MS } from './alertMark';
+import { alertGlyph, pickScoutMarks, scoutMarks, SPOTTED_SHOW_MS } from './alertMark';
 
 describe('the ? and ! over a Zentraedi (#449)', () => {
 	it('shows ? while it searches, ! for a while once it has you, nothing unaware', () => {
@@ -27,5 +27,10 @@ describe('the ? and ! over an Invid Scout (#2895)', () => {
 		expect(glyphs(as('spotted'), as('heard', 5000), as('unaware'))).toEqual(['!', '?']);
 		expect(glyphs({ ...as('spotted'), health: { max: 6, left: 0 } })).toEqual([]);
 		expect(scoutMarks(undefined)).toEqual([]);
+	});
+
+	it('show unless turned off (#2909)', () => {
+		expect(pickScoutMarks('')).toBe(true);
+		expect(pickScoutMarks('?scoutmarks=off')).toBe(false);
 	});
 });

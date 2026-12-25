@@ -1,11 +1,17 @@
 // The Invid Scout's model on show (#3119, Experimental `?scoutshow=on`): a few
 // steps from where an Earth run starts it stands, looks about, treads on the
 // spot, reaches with a claw and settles, for as long as you watch. For looking
-// at only: nothing in the rules knows it is there, so you walk through it. How
-// a Scout really moves is #2909's.
+// at only: nothing in the rules knows it is there, so you walk through it. The
+// Scouts that hunt you move by ./scoutMoves (#2909), which a capture can hold
+// here too, in any state (`BODIES`).
 import type { AssetContainer } from '@babylonjs/core/assetContainer';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { Scene } from '@babylonjs/core/scene';
+import { createAlert } from '../../core/guide/alert';
+import { createHealth } from '../../core/combat/damage';
+import { SCOUT, type Scout } from '../../core/earth/scout';
+import { createScoutLegs } from './scoutLegs';
+import { FALL, moveScout, settledOn, type Motion } from './scoutMoves';
 import {
 	createScoutModel,
 	loadScout,
@@ -96,16 +102,75 @@ export function showing(seconds: number): { act: Act; k: number } {
 	return { act: 'stand', k: 0 };
 }
 
+/** The states of a Scout that hunts you (#2909) a capture can hold it in, for a look at its body. */
+export const BODIES = [
+	'rounds',
+	'notice',
+	'search',
+	'chase',
+	'raise',
+	'strike',
+	'flinch',
+	'hurt',
+	'down'
+] as const;
+export type BodyState = (typeof BODIES)[number];
+
+/** A Scout's record as it is in `state`, `k` of the way through it: a stride, a sweep, a blow or a fall. */
+export function scoutIn(state: BodyState, k: number): { scout: Scout; motion: Motion } {
+	const { rounds, search, chase } = SCOUT.speed;
+	const aware = state === 'rounds' || state === 'notice' ? 'unaware' : 'spotted';
+	const speed = { rounds, search, chase, hurt: rounds }[state as string] ?? 0;
+	const health = createHealth('grunt');
+	const left = { hurt: health.max / 2, flinch: health.max - 2, down: 0 }[state as string];
+	const claw = {
+		raise: { phase: 'raise', ms: k * SCOUT.claw.raiseMs },
+		strike: { phase: 'swipe', ms: k * SCOUT.claw.swipeMs }
+	} as const;
+	const position = { x: 0, y: 0, z: 0 };
+	const scout: Scout = {
+		id: 1,
+		position,
+		heading: 0,
+		before: { position, heading: 0 },
+		speed,
+		walked: k * 2 * SCOUT.stride,
+		health: { max: health.max, left: left ?? health.max },
+		alert: {
+			...createAlert(),
+			state: state === 'search' ? 'heard' : aware,
+			sees: state === 'notice'
+		},
+		claw: state === 'raise' || state === 'strike' ? claw[state] : null,
+		mind: {
+			fled: null,
+			looked: [],
+			place: null,
+			been: [],
+			next: 0,
+			dwellMs: 0,
+			ms: k * 1800,
+			way: [],
+			thinkMs: 0
+		}
+	};
+	const motion = settledOn(scout);
+	if (state === 'flinch') motion.health = health.max;
+	if (state === 'down') motion.fallen = k * FALL.dropMs;
+	return { scout, motion };
+}
+
 /**
- * `?scoutat=<act>,<k>` (capture only; `view`) holds it at one moment, and
+ * `?scoutat=<act or state>,<k>` (capture only; `view`) holds it at one moment, and
  * `?scouts=<n>` stands that many of them in rows, to measure a crowd.
  */
-export function pickScoutAt(search: string): { act: Act; k: number } | null {
+export function pickScoutAt(search: string): { act: Act | BodyState; k: number } | null {
 	const [act = '', k = '0.5'] = (new URLSearchParams(search).get('scoutat') ?? '').split(',');
-	return Object.hasOwn(ACTS, act) && Number.isFinite(Number(k))
-		? { act: act as Act, k: Number(k) }
+	return (Object.hasOwn(ACTS, act) || isBody(act)) && Number.isFinite(Number(k))
+		? { act: act as Act | BodyState, k: Number(k) }
 		: null;
 }
+const isBody = (act: string): act is BodyState => (BODIES as readonly string[]).includes(act);
 export function pickScouts(search: string): number {
 	const n = Number(new URLSearchParams(search).get('scouts') ?? 1);
 	return Number.isInteger(n) ? Math.min(24, Math.max(0, n)) : 1;
@@ -166,7 +231,10 @@ export function createScoutShow(
 			models.forEach((model, n) => {
 				// Each a little behind the last, so a crowd is not in step.
 				const { act, k } = held ?? showing(clock / 1000 - n * 1.7);
-				strike(model, poseAt(act, k));
+				if (isBody(act)) {
+					const { scout, motion } = scoutIn(act, k);
+					moveScout(model, createScoutLegs(model), scout, motion, 1);
+				} else strike(model, poseAt(act, k));
 			});
 		},
 		dispose() {
