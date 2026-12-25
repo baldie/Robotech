@@ -23,6 +23,7 @@ _(none yet)_
 | 2026-12-22 | 0 vulnerabilities | minor and patch only (@babylonjs/core and loaders 9.38.1 → 9.40.0, vite 8.4.1 → 8.4.5, playwright 1.65.2 → 1.66.1, typescript7 7.0.2 → 7.1.2, eslint, typescript-eslint, globals, prettier, tsx, rimraf, ws) | nothing (no vulnerability, no major-version lag) | none |
 | 2026-12-23 | 0 vulnerabilities | minor and patch only (same list as 2026-12-22) | nothing (no vulnerability, no major-version lag) | none |
 | 2026-12-24 | 0 vulnerabilities | minor and patch only (same packages as 2026-12-22; vite now 8.4.1 → 8.4.6) | nothing (no vulnerability, no major-version lag) | none |
+| 2026-12-25 | 0 vulnerabilities | minor and patch only (same list as 2026-12-24) | nothing (no vulnerability, no major-version lag) | none |
 
 ## Watching
 

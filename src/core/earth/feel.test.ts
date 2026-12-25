@@ -181,6 +181,22 @@ describe('the Invid feel a running engine (#2898)', () => {
 		expect(state(ridingAt(0, 420)), 'out on the sand').toBe('unaware');
 	});
 
+	it('feel it through the storm’s dust, which hides the pilot from their eyes (#2899)', () => {
+		// Out in the dust, one near enough to see the pilot in clear air, and facing them.
+		const { x, z } = { x: 0, z: 750 };
+		const scouts = [scoutAt(world, { x, z: z - 40 }, 0)];
+		expect(rules.storm!.stormHides(scouts[0]!.position, at(x, z))).toBe(true);
+		const onFootThere = { ...placePilot(begin(), rules, at(x, z), 0), scouts };
+		const unseen = play(onFootThere, 0.6, STAND).at(-1)!.run.scouts![0]!;
+		expect([unseen.alert.sees, unseen.alert.state]).toEqual([false, 'unaware']);
+		const on = stepRun(beside([]), use, rules).run;
+		const riding = { ...on, drive: { ...on.drive!, x, z }, scouts };
+		expect(stepRun(riding, STAND, rules).run.scouts![0]!.alert).toMatchObject({
+			sees: false,
+			state: 'heard'
+		});
+	});
+
 	it('feel a shot from close by and no further', () => {
 		const shot = (d: number) => {
 			const run = placePilot(begin(), rules, at(-20, 0), 0);

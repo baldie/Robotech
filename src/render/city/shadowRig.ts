@@ -33,7 +33,7 @@ import '@babylonjs/core/Shaders/ShadersInclude/instancesVertex';
 import '@babylonjs/core/Shaders/ShadersInclude/bonesDeclaration';
 import '@babylonjs/core/Shaders/ShadersInclude/bonesVertex';
 import type { CityLayout } from '../../core/city/layout';
-import { localeOf } from '../../core/world/locale';
+import { builtOf, localeOf } from '../../core/world/locale';
 import { castReachOf } from '../../core/city/budget';
 import { carCaster, craftMeshes, pilotCaster, playerFocus, remoteCasters } from '../casters';
 import { carSquare } from './carSquare';
@@ -170,7 +170,7 @@ export function createShadowRig(
 
 	// The street's contact field.
 	const locale = localeOf(layout);
-	const grid = contactGrid(locale.ground);
+	const grid = contactGrid(builtOf(locale));
 	const data = contactField(buildingFeet(layout), [], grid);
 	// City shading, baked (#2303, standard): worked out once here.
 	bakeOpenness(data, layout);
