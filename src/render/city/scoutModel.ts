@@ -56,6 +56,8 @@ export interface ScoutModel {
 	 * then z). A right joint's `y` and `z` are its left's the other way.
 	 */
 	turn(joint: ScoutJoint, x: number, y?: number, z?: number): void;
+	/** Where a joint sits on the one that carries it (m), and how it is turned there, standing. */
+	rest(joint: ScoutJoint): { readonly at: Vector3; readonly turned: Quaternion };
 	/** Moves the body, and all of it with it, from where it stands (m). */
 	shift(x: number, y: number, z: number): void;
 	/** The eye's light: 0 out .. 1 lit. Each Scout has its own. */
@@ -101,6 +103,7 @@ export function createScoutModel(scene: Scene, from: AssetContainer): ScoutModel
 	);
 	const body = joints.get('Body')!.node;
 	const stands = body.position.clone();
+	const places = new Map([...joints].map(([name, { node }]) => [name, node.position.clone()]));
 	const turned = new Quaternion();
 	const glow = (k: number) => {
 		const lit = EYE_DARK + (1 - EYE_DARK) * Math.min(1, Math.max(0, k));
@@ -117,6 +120,7 @@ export function createScoutModel(scene: Scene, from: AssetContainer): ScoutModel
 			Quaternion.RotationYawPitchRollToRef(y * side, x, z * side, turned);
 			rest.multiplyToRef(turned, node.rotationQuaternion!);
 		},
+		rest: (name) => ({ at: places.get(name)!, turned: joints.get(name)!.rest }),
 		shift: (x, y, z) => void body.position.copyFromFloats(stands.x + x, stands.y + y, stands.z + z),
 		glow,
 		dispose() {
