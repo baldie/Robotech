@@ -118,6 +118,10 @@ export function useChips(
 	if (offer === 'plant') return [chip('Plant beacon', 'pressHold', { fill, held })];
 	// A mine in hand (#2901), the same.
 	if (offer === 'mine') return [chip('Plant mine', 'pressHold', { fill, held })];
+	// A cell in hand (#2900), the same, under a tap's pick-up when something lies there.
+	const thrown = chip('Throw', 'pressHold', { fill, held });
+	if (offer === 'throw') return [thrown];
+	if (offer === 'pickThrow') return [chip('Pick up', 'tap'), thrown];
 	const split = SPLIT[offer];
 	if (split) {
 		const [tap, hold] = split;

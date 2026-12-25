@@ -31,6 +31,8 @@ import * as driveCode from '../drive';
 import type { ParkedCar } from '../drive';
 import { pickStorm, STORM_CODE } from '../earth/storm';
 import { CELLS, cellSpots } from '../earth/cells';
+import { DECOY } from '../earth/decoy';
+import { DECOY_CODE } from '../earth/decoyStep';
 import { atGarage, GARAGE, garageDoors } from '../earth/garage';
 import { GARAGE_CODE, type GarageRules } from '../earth/garageStep';
 import { MESA_CODE, standRocks } from '../earth/mesaStep';
@@ -341,6 +343,8 @@ export function buildCityRules(
 					),
 					seed: draw
 				},
+				// ...and thrown, to draw the Invid (#2900).
+				decoy: { tuning: DECOY, code: DECOY_CODE },
 				mines: {
 					tuning: MINE,
 					start: mineSpots(sim.spawn),

@@ -26,6 +26,7 @@ import { reachOf } from '../collision/reach';
 import { drop, type Hand } from '../hand/hand';
 import type { Vec3 } from '../math';
 import { fillBar, litTicks, type Bar } from '../meters/meters';
+import type { ThrownCell } from './decoy';
 
 export const CELLS = {
 	/** What the tank holds, in ticks of its bar (David's example). */
@@ -59,6 +60,10 @@ export interface CellSpot extends Vec3 {
 export interface Cells {
 	/** The pilot has one in hand. */
 	readonly held: boolean;
+	/** The Use went down to throw it (#2900), and has not been let go: its hold is running (core/hold `throw`). */
+	readonly pressed?: true;
+	/** Those thrown, calling or spent (#2900, ./decoy). Absent: none yet. */
+	readonly thrown?: readonly ThrownCell[];
 	/** Until the next turns up (ms); it waits while there are enough. */
 	readonly nextMs: number;
 	/** How many the town has laid so far: each one's place in the run's random stream. */
