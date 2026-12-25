@@ -15,11 +15,13 @@ import type { Page } from 'playwright';
 export const CPU_SLOWDOWN = 4;
 
 /**
- * What `timeCpu` reads, in ms, on a machine of the reference speed: one that
- * reads the middle of CI's own times to fly at a plain 4x. Raising it makes
- * the simulated phone slower, lowering it makes it faster: never a way to pass.
+ * What `timeCpu` reads, in ms, on a machine of the reference speed: the middle
+ * of CI's runners. A plain 4x read 68.7 to 73.8 s over 12 CI runs, about 71.2 s
+ * in the middle once the download race (#3101) is taken off; a machine reading
+ * 7.6 ms read about 72.0 s, so the middle is a little faster. Lowering this
+ * makes the simulated phone faster: never a way to pass.
  */
-export const REFERENCE_MS = 7.6;
+export const REFERENCE_MS = 7;
 
 /**
  * How far from the reference a machine may be and still stand in for it. Past
