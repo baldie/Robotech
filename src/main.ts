@@ -289,9 +289,11 @@ import {
 } from './core/body/stomp';
 import type { StepAudio } from './ui/stepAudio';
 import type { DriveAudio } from './ui/driveAudio';
+import type { CycloneHumAudio } from './ui/cycloneHumAudio';
 import type { GearAudio } from './ui/gearAudio';
 import type { ShopAudio } from './ui/shopAudio';
 import { idleVoice } from './core/audio/drive';
+import { engineHeard, noticing, pickCycloneHum, pickNoticedHum } from './core/audio/cycloneHum';
 import { LANDING_FULL, pickJumpSfx } from './core/audio/steps';
 import type { DoorAudio } from './ui/doorAudio';
 import type { BlastDoorAudio } from './ui/blastDoorAudio';
@@ -2563,6 +2565,21 @@ type CityHit = (
  */
 /** The pilot's footsteps (#416), fetched the first time the pilot gets out. */
 let stepAudio: StepAudio | null = null;
+// The Cyclone's hum (#2904): `?cyclonehum=` picks one, and none is the cars' engine. `?noticedhum=off`
+// (`view`) is the kill switch of the same hum, very low, on foot while you are being noticed.
+const humName = pickCycloneHum(search);
+const noticedHumOn = pickNoticedHum(search);
+let cycloneHum: CycloneHumAudio | null = null;
+let cycloneHumAsked = false;
+function cycloneHumWanted(): void {
+	if (cycloneHumAsked || !humName) return;
+	cycloneHumAsked = true;
+	void import('./ui/cycloneHumAudio')
+		.then(({ createCycloneHumAudio }) => {
+			cycloneHum = createCycloneHumAudio(engineSound, humName);
+		})
+		.catch((error: unknown) => console.warn('The Cyclone hum is unavailable:', error));
+}
 /** The driven car's sounds (#810, ui/driveAudio): loaded the first time the toggle's rules are on. */
 let driveAudio: DriveAudio | null = null;
 let driveAudioAsked = false;
@@ -4434,11 +4451,12 @@ engine.runRenderLoop(() => {
 		if (step.cells?.refused) {
 			// Full, a dull knock; empty, a starter that never catches.
 			if (step.cells.refused === 'full') shieldSound.dry();
+			else if (humName) cycloneHum?.fail();
 			else
 				driveAudio?.step({ in: { runs: false, bike: true } }, Math.round(run.clock / STEP_MS), 0);
 			meterHud.refuse(step.cells.refused);
 		}
-		if (step.cells?.dry) driveAudio?.sputter(Math.round(step.run.clock / STEP_MS));
+		if (step.cells?.dry && !humName) driveAudio?.sputter(Math.round(step.run.clock / STEP_MS));
 		// A supply picked up (#443): the pickup chime, and what it was for a headless check.
 		if (step.supplied?.length) {
 			shieldSound.chime();
@@ -4471,7 +4489,11 @@ engine.runRenderLoop(() => {
 		// Drivable cars (#810): the door, the key, the revs, the squeal, the scrape, the sputter.
 		if (step.drive && rules.drive) {
 			driveAudioWanted();
-			driveAudio?.step(step.drive, Math.round(step.run.clock / STEP_MS), rules.drive.tuning.crash);
+			driveAudio?.step(
+				humName ? { ...step.drive, hum: true } : step.drive,
+				Math.round(step.run.clock / STEP_MS),
+				rules.drive.tuning.crash
+			);
 			carRams(step.drive.step);
 		}
 		// The landing gear (#1513): its whine going down and up, the screech on a touchdown.
@@ -5150,7 +5172,7 @@ engine.runRenderLoop(() => {
 	// it (#1393, the car record's boost); quiet paused, over or dead.
 	if (rules.drive && run.foot) driveAudioWanted();
 	driveAudio?.frame(
-		run.drive && rules.drive && !paused && ended === null
+		run.drive && rules.drive && !paused && ended === null && !(humName && run.tank)
 			? idleVoice(
 					run.drive.cls,
 					Math.hypot(run.drive.vx, run.drive.vz),
@@ -5162,6 +5184,27 @@ engine.runRenderLoop(() => {
 				)
 			: null
 	);
+	// The Cyclone's own hum in its place, on Earth (#2904), and the same one on foot as an Invid notices you.
+	if (humName && run.tank && rules.drive) {
+		cycloneHumWanted();
+		const d = ended === null ? run.drive : null;
+		cycloneHum?.frame(
+			paused
+				? null
+				: {
+						engine: engineHeard(
+							d,
+							!!d && rules.drive.code.engineOn(d),
+							rules.drive.tuning.classes.cyclone.top
+						),
+						noticed: noticedHumOn && !d && ended === null ? noticing(run.scouts) : 0
+					}
+		);
+		// Which of the two sounds, for a headless check.
+		const now = cycloneHum?.sounding;
+		const said = now?.engine ? 'engine' : now?.noticed ? 'noticed' : '';
+		if (document.body.dataset['cycloneHum'] !== said) document.body.dataset['cycloneHum'] = said;
+	}
 	// Muffled indoors (#719): on foot under a roof (the roam brain's check), the world outside goes dull.
 	if (muffleOn) {
 		const world = pilotNow && cityNow ? roamWorldOf(cityNow) : null;
