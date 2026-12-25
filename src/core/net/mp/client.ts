@@ -20,6 +20,7 @@ import {
 	MP_VERSION,
 	type ArrivalAlarm,
 	type Pose,
+	type Refusal,
 	type RoomDown,
 	type RoomUp,
 	type RosterEntry,
@@ -99,7 +100,7 @@ export interface MpClient {
 	/** Per-tab reconnect token from the room's welcome (#2216), or null. */
 	readonly token: string | null;
 	/** Why the room refused this page, or null. */
-	readonly refused: string | null;
+	readonly refused: Refusal | null;
 	/** Seconds left from the 2:30 idle warning (#2216), or null. */
 	readonly idleWarning: number | null;
 	/** Reason the server ended this seat (e.g. 'idle', #2216), or null. */
@@ -202,7 +203,7 @@ const UNACKED_MOST = 600;
 export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOptions): MpClient {
 	let you: SeatId | null = null;
 	let roster: readonly RosterEntry[] = [];
-	let refused: string | null = null;
+	let refused: Refusal | null = null;
 	let seed: number | null = null;
 	let token: string | null = options.token ?? null;
 	let idleWarning: number | null = null;
@@ -217,6 +218,8 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 	let unacked: WireRecord[] = [];
 	/** The room let this page go: send the unacknowledged records again on the next welcome. */
 	let reseat = false;
+	/** The room has seated this page at least once. */
+	let seated = false;
 	/**
 	 * The room's shared world (#2434): the page's end of it, how many times it
 	 * has gone in, and whether the last is still to be answered.
@@ -319,6 +322,7 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 				you = m.you;
 				roster = m.roster;
 				refused = null;
+				seated = true;
 				idleWarning = null;
 				kicked = null;
 				back = false;
@@ -390,7 +394,8 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 				return;
 			case 'refused':
 				// The room let this page go (a long hidden tab): take a new seat.
-				if (m.why === 'gone') {
+				// Not so a world that closed before it ever seated this page (#3023): asking again gets the same.
+				if (m.why === 'gone' && (seated || options.world === undefined)) {
 					// What was on its way when the room freed the seat for idling is no wish to come back.
 					if (kicked && !back) return;
 					you = null;

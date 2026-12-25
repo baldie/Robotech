@@ -4,6 +4,7 @@
  * `robotech.name` storage, and colour-fallback wording.
  */
 import { SEAT_COLOURS } from './colour';
+import type { Refusal } from './messages';
 
 export const NAME_STORAGE_KEY = 'robotech.name';
 export const WORLDS_TIMEOUT_MS = 2000;
@@ -161,10 +162,10 @@ export interface WorldsRowView {
 	readonly buttons: readonly WorldButtonView[];
 }
 
-/** Formats one world button: biome, wave, players `n/8`, and ping (or lock if full). */
+/** Formats one world button: biome, wave, players `n/8`, and ping (or `full` and a lock). */
 export function formatWorldButton(world: WorldInfo, pingMs: number | null): string {
 	const base = `${world.biome} · wave ${world.wave} · ${world.playing}/${world.seats}`;
-	if (world.playing >= world.seats) return `${base} 🔒`;
+	if (world.playing >= world.seats) return `${base} · full 🔒`;
 	return pingMs === null ? base : `${base} · ${Math.round(pingMs)} ms`;
 }
 
@@ -187,6 +188,36 @@ export function worldsRowView(state: WorldsRowState): WorldsRowView {
 					full: world.playing >= world.seats
 				}))
 			};
+	}
+}
+
+/** What the join window says when the server turns a join down, and the ways on it offers. */
+export interface RefusalNotice {
+	readonly message: string;
+	readonly retry?: boolean;
+	readonly singlePlayer?: boolean;
+	readonly reload?: boolean;
+}
+
+/**
+ * The server answered, so none of these says it cannot be reached (#3023). A
+ * world is `gone` when the last player left it a minute ago (`EMPTY_CLOSE_MS`)
+ * with this window still open; the title behind it lists the next one.
+ */
+export function refusalNotice(why: Refusal): RefusalNotice {
+	switch (why) {
+		case 'full':
+			return { message: 'That world just filled.' };
+		case 'gone':
+			return { message: 'That world has closed. Go back to pick another.' };
+		case 'busy':
+			return {
+				message: "The server can't open that world right now. Try again in a minute.",
+				retry: true,
+				singlePlayer: true
+			};
+		case 'version':
+			return { message: 'A new version is out.', reload: true };
 	}
 }
 

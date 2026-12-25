@@ -14,6 +14,7 @@ import {
 	loadSavedName,
 	medianPing,
 	mpHttpUrl,
+	refusalNotice,
 	rowStateFrom,
 	WORLDS_TIMEOUT_MS,
 	pickWorldParam,
@@ -359,9 +360,38 @@ describe('directory fresh-world rule, ordering, lock, ping, and ?world= (#2214)'
 			seats: 8,
 			taken: []
 		};
-		expect(formatWorldButton(fullWorld, 42)).toBe('City · wave 4 · 8/8 🔒');
+		expect(formatWorldButton(fullWorld, 42)).toBe('City · wave 4 · 8/8 · full 🔒');
 		const row = worldsRowView({ kind: 'ready', playing: 8, worlds: [fullWorld], pingMs: 42 });
 		expect(row.buttons[0]?.full).toBe(true);
+	});
+
+	it('a full world says it is full in words, not by its lock alone (#3023)', () => {
+		const full: WorldInfo = {
+			id: 'shared-1',
+			biome: 'City',
+			wave: 1,
+			playing: 8,
+			seats: 8,
+			taken: []
+		};
+		const row = worldsRowView({ kind: 'ready', playing: 8, worlds: [full], pingMs: 42 });
+		expect(row).toMatchObject({ hidden: false, heading: 'MULTIPLAYER · 8 playing' });
+		expect(row.buttons.map((b) => [b.label, b.full])).toEqual([
+			['City · wave 1 · 8/8 · full 🔒', true]
+		]);
+	});
+
+	it('a join the server turns down says why, and never that the server is away (#3023)', () => {
+		const full = refusalNotice('full');
+		expect(full.message).toBe('That world just filled.');
+		expect(refusalNotice('gone').message).toBe('That world has closed. Go back to pick another.');
+		const busy = refusalNotice('busy');
+		expect(busy).toEqual({
+			message: "The server can't open that world right now. Try again in a minute.",
+			retry: true,
+			singlePlayer: true
+		});
+		expect(refusalNotice('version')).toEqual({ message: 'A new version is out.', reload: true });
 	});
 
 	it('computes median ping from round-trip samples', () => {

@@ -312,6 +312,21 @@ describe('the client (#1556)', () => {
 		expect(up).toEqual(['hello', 'hello']);
 	});
 
+	it('a world gone before it seated this page is refused, not asked for over and over (#3023)', () => {
+		const clock = createManualClock();
+		const pipe = createSimTransport<RoomUp, RoomDown>(clock);
+		const up: string[] = [];
+		pipe.server.onMessage((m) => {
+			up.push(m.kind);
+			// As the server answers a hello for a world it has closed; three is a loop.
+			if (up.length < 3) pipe.server.send({ kind: 'refused', why: 'gone' });
+		});
+		const client = createMpClient(pipe.client, { name: 'Rick', world: 'shared-1' });
+		for (let i = 0; i < 5; i++) clock.advance(1);
+		expect(up).toEqual(['hello']);
+		expect(client.refused).toBe('gone');
+	});
+
 	it('comes back where it was when the room let it go, without stepping again (#1607)', () => {
 		const clock = createManualClock();
 		const pipe = createSimTransport<RoomUp, RoomDown>(clock);

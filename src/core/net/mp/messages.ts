@@ -344,6 +344,9 @@ export interface ArrivalAlarm {
 	readonly at: { readonly x: number; readonly y: number; readonly z: number };
 }
 
+/** Why the server turns a page away. */
+export type Refusal = 'full' | 'version' | 'gone' | 'busy';
+
 /** Room to client. */
 export type RoomDown =
 	| {
@@ -364,7 +367,7 @@ export type RoomDown =
 			/** The room steps one world (#2434): the page plays in it by `enter`. */
 			readonly shared?: true;
 	  }
-	| { readonly kind: 'refused'; readonly why: 'full' | 'version' | 'gone' | 'busy' }
+	| { readonly kind: 'refused'; readonly why: Refusal }
 	/** Latency reply: echoes the client's `ping.t` (#2214). */
 	| { readonly kind: 'pong'; readonly t: number }
 	/** Idle warning sent at 2:30 of no input (#2216). */

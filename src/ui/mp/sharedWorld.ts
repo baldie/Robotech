@@ -1,5 +1,5 @@
 /**
- * The page into a shared world (#2434, `mpworld`): its rules from the world's
+ * The page into a shared world (#2434): its rules from the world's
  * own data on the city this page built, and the client that plays in it
  * (core/net/mp/sharedClient). Its own chunk, fetched only on joining one.
  */
