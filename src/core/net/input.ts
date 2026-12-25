@@ -48,6 +48,7 @@ export function sampleInput(source: RunInput, tick: number, reads: Reads): Input
 	press('transformUp', source.transformUp);
 	press('battloid', source.battloid);
 	press('missile', source.missile);
+	press('shoot', source.shoot);
 	const look = source.look?.() ?? 0;
 	press('launch', source.launch);
 	if (reads.skip) press('skip', source.skip);
@@ -134,6 +135,7 @@ export function replayInput(from: Latch, record: InputRecord): RunInput {
 		aim: () => held.aim,
 		look: () => held.look,
 		missile: take('missile'),
+		shoot: take('shoot'),
 		exit: take('exit'),
 		exitDown: () => held.exitDown,
 		drop: take('drop'),

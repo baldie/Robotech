@@ -39,7 +39,9 @@ export type BreakCause =
 	 * breaks what stands light on the pavement (`ramBreaks`) and never a tree,
 	 * a lamp post, a signal or another car (cars shove each other in core/drive).
 	 */
-	| 'ram';
+	| 'ram'
+	/** The pilot's hand blaster (#2896): the crate it lands on, and nothing else on the street. */
+	| 'blaster';
 
 /**
  * How a prop breaks. A heap (#1210): a crate, carton, pallet or the concrete
@@ -168,7 +170,8 @@ export const BREAKABLES = {
 			round: [0, 0],
 			missile: [6, 8],
 			dumbfire: [22, 26],
-			ram: [0, 0]
+			ram: [0, 0],
+			blaster: [0, 0]
 		},
 		pole: {
 			slam: [5, 10],
@@ -179,7 +182,8 @@ export const BREAKABLES = {
 			round: [0.9, 0.9],
 			missile: [10, 12],
 			dumbfire: [30, 36],
-			ram: [0.6, 1.2]
+			ram: [0.6, 1.2],
+			blaster: [0, 0]
 		},
 		tree: {
 			slam: [4, 8],
@@ -190,7 +194,8 @@ export const BREAKABLES = {
 			round: [0, 0],
 			missile: [8, 10],
 			dumbfire: [26, 30],
-			ram: [0, 0]
+			ram: [0, 0],
+			blaster: [0, 0]
 		},
 		// A heap (#1210): crates and cartons go as easily as a cone; a round has to land on one.
 		heap: {
@@ -202,7 +207,8 @@ export const BREAKABLES = {
 			round: [0.8, 0.8],
 			missile: [8, 10],
 			dumbfire: [26, 32],
-			ram: [0.6, 1.2]
+			ram: [0.6, 1.2],
+			blaster: [0.1, 0.1]
 		}
 	} satisfies Record<BreakKind, Record<BreakCause, readonly [number, number]>>,
 	/** The break runs outward from the hit at this speed, m/s. */
@@ -424,6 +430,20 @@ export function distanceTo(p: Standing, at: Vec3): number {
 	return Math.hypot(flat, dy);
 }
 
+/** Metres from `at` to `p`'s box as it stands, turned to its heading (0 inside). */
+function offBox(p: Standing, at: Vec3): number {
+	const [w, h, d] = itemSize(p.item);
+	const c = Math.cos(p.yaw),
+		s = Math.sin(p.yaw);
+	const dx = at.x - p.x,
+		dz = at.z - p.z;
+	return Math.hypot(
+		Math.max(Math.abs(dx * c - dz * s) - (w / 2) * p.scale, 0),
+		Math.max(p.y - at.y, at.y - (p.y + h * p.scale), 0),
+		Math.max(Math.abs(dx * s + dz * c) - (d / 2) * p.scale, 0)
+	);
+}
+
 /**
  * How far along (0..1) a mover's `body` going from `from` to `to` runs into
  * `p` (#413), or null if it misses: a car by its footprint, turned to its
@@ -589,7 +609,8 @@ export class Breakables {
 					const own = reachOf(kind, cause, strength);
 					if (own <= 0) continue;
 					if (cause === 'ram' && !ramBreaks(p.item)) continue;
-					const distance = distanceTo(p, at);
+					// A hand blaster's shot is on the crate it was aimed at, or it is on none (#2896).
+					const distance = cause === 'blaster' ? offBox(p, at) : distanceTo(p, at);
 					if (distance <= own) out.push({ placement: p, distance });
 				}
 		return out.sort(

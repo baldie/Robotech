@@ -52,6 +52,8 @@ export interface SettingsMenuOptions {
 	scheme(): TouchScheme;
 	/** A finger's slide rolls while tilt steers (#2845): the Roll row names it. */
 	slideRolls?: () => boolean;
+	/** The pilot has the hand blaster (#2896): the controls list names its press. */
+	blaster?: () => boolean;
 	/** Whether to offer the tilt switch: a touch screen. */
 	touch(): boolean;
 	/** Guardian is there now (#218; in the city, #302): the controls list names the transform. */
@@ -211,7 +213,8 @@ export function createSettingsMenu(options: SettingsMenuOptions) {
 				options.hand?.(),
 				options.fighterKeys ?? true,
 				options.drive?.(),
-				options.slideRolls?.()
+				options.slideRolls?.(),
+				options.blaster?.()
 			)
 		);
 	}

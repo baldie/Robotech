@@ -552,6 +552,9 @@ export class StreetSim {
 		// From the muzzle, not the seat's eye the gun's line starts at: what stands between stops nothing.
 		const from = gun?.muzzle ?? gun?.from;
 		const shots = from && gun?.shots.length ? this.shootTrees(from, gun.shots) : gun?.shots;
+		// The hand blaster (#2896): a crate goes, and nothing heavier.
+		const hand = step.blaster?.shot;
+		if (hand?.lands === 'world') this.hit('blaster', hand.to, 1, hand.travelMs);
 		if (run.foot) return shots;
 		if (step.contact) {
 			const { cause, strength } = slamOf(step.contact.impactSpeed);

@@ -84,6 +84,10 @@ export interface Meters {
 	readonly gunHeld?: boolean;
 }
 
+/** A gun's heat alone: the gun pod's part of the meters, and all of the pilot's hand blaster's (#2896). */
+export type GunMeter = Pick<Meters, 'gun' | 'gunIdleMs' | 'gunLocked' | 'gunHeld'>;
+export type GunMeterTuning = Pick<MeterTuning, 'gun'>;
+
 const full = (ticks: number): Bar => ({ level: ticks, max: ticks });
 
 /** The base bars: every meter full at the ticks a run starts with (a retry starts here, #441). */
@@ -113,7 +117,7 @@ export function gunBar(m: Meters, extra = 0): Bar {
 }
 
 /** `m` with the gun's charge inside its bar (#1981): a level the wallet lost goes, its charge with it. */
-export function fitGun(m: Meters, extra = 0): Meters {
+export function fitGun<M extends GunMeter>(m: M, extra = 0): M {
 	const max = m.gun.max + extra;
 	return m.gun.level > max ? { ...m, gun: { ...m.gun, level: max } } : m;
 }
@@ -230,7 +234,7 @@ export function loadBay(m: Meters, kind: Bay, ticks: number): Meters {
 }
 
 /** The gun pod has at least a round in it. */
-export function gunCharged(m: Meters, t: MeterTuning = METERS): boolean {
+export function gunCharged(m: GunMeter, t: GunMeterTuning = METERS): boolean {
 	return !m.gunLocked && m.gun.level >= 1 / t.gun.roundsPerTick - 1e-9;
 }
 
@@ -245,14 +249,14 @@ export type GunCue = 'overheat' | 'dry' | null;
  * cues 'dry' and fires nothing. `held` is tracked every step. `extra` is the
  * pilot's capacity ticks (#1981, `gunBar`).
  */
-export function stepGunLock(
-	m: Meters,
+export function stepGunLock<M extends GunMeter>(
+	m: M,
 	trigger: boolean,
 	fired: number,
 	armed: boolean,
-	t: MeterTuning = METERS,
+	t: GunMeterTuning = METERS,
 	extra = 0
-): { meters: Meters; cue: GunCue } {
+): { meters: M; cue: GunCue } {
 	const pressed = trigger && !m.gunHeld;
 	let locked = !!m.gunLocked;
 	let cue: GunCue = null;
@@ -269,7 +273,11 @@ export function stepGunLock(
 }
 
 /** `rounds` fired: the charge drains, and its refill waits again. */
-export function spendRounds(m: Meters, rounds: number, t: MeterTuning = METERS): Meters {
+export function spendRounds<M extends GunMeter>(
+	m: M,
+	rounds: number,
+	t: GunMeterTuning = METERS
+): M {
 	if (rounds <= 0) return m;
 	const level = Math.max(0, m.gun.level - rounds / t.gun.roundsPerTick);
 	return { ...m, gun: { ...m.gun, level }, gunIdleMs: 0 };
@@ -280,15 +288,15 @@ export function spendRounds(m: Meters, rounds: number, t: MeterTuning = METERS):
  * for `refillDelayMs` it refills to its bar's max, `extra` being the pilot's
  * capacity ticks (#1981, `gunBar`); a charge past that bar is cut to it.
  */
-export function stepGunCharge(
-	m: Meters,
+export function stepGunCharge<M extends GunMeter>(
+	m: M,
 	firing: boolean,
 	dtMs: number,
-	t: MeterTuning = METERS,
+	t: GunMeterTuning = METERS,
 	/** The refill's multiple (#1822): a bigger meter refills as much faster, so empty to full takes as long. */
 	refillScale = 1,
 	extra = 0
-): Meters {
+): M {
 	m = fitGun(m, extra);
 	if (firing) return m.gunIdleMs === 0 ? m : { ...m, gunIdleMs: 0 };
 	const idle = m.gunIdleMs === null ? null : m.gunIdleMs + dtMs;

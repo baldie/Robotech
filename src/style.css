@@ -111,6 +111,7 @@ button {
 	margin: 0.15rem 0 0;
 }
 #sight,
+#blaster-sight,
 #reticle {
 	position: fixed;
 	pointer-events: none;
@@ -420,6 +421,13 @@ body:not([data-foot='in']) #hop {
 }
 #crouch {
 	--thumb-slot: 2;
+}
+/* With the hand blaster (#2896) Fire takes Jump's slot, as in the machine, and the rest go up one. */
+body:not([data-foot='in']) #fire:not([hidden]) ~ #crouch {
+	--thumb-slot: 3;
+}
+body:not([data-foot='in']) #fire:not([hidden]) ~ #drive {
+	--thumb-slot: 4;
 }
 /* In Battloid (#1108): Crouch over Jump, or over Fire with Jump off (?hop=off). */
 body[data-foot='in'] #crouch {

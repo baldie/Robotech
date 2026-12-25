@@ -45,6 +45,8 @@ import { dollOrder } from '../economy/dolls';
 import { HAND, handEnabled } from '../hand/hand';
 import { pickStrafe } from '../input/strafe';
 import type { Vec3 } from '../math';
+import { BLASTER } from '../onfoot/blaster';
+import { paneIndex, type PaneIndex } from '../onfoot/openWindows';
 import type { FootWorld } from '../onfoot/world';
 import { pickKitViewer } from '../city/kitViewer';
 import { spareBays, supplyPlacer } from '../city/simSupplies';
@@ -65,6 +67,7 @@ import {
 import { citySim, type CitySim } from '../city/simCity';
 import { cityStreet, type StreetSim } from '../city/street';
 import { cityRuins, type RuinSim } from '../city/ruinSim';
+import { Panes } from '../city/glass';
 import { cityGlass, type GlassSim } from '../city/glassSim';
 import { pickFoeShields } from '../combat/foeShield';
 import { pickDeath } from '../death/death';
@@ -314,6 +317,7 @@ export function buildCityRules(
 				...rules,
 				...ON_EARTH,
 				brokenPanes: sim.brokenPanes.map((p) => p.id),
+				windows: housePanes(sim),
 				scouts: scoutRules(sim, search),
 				// What the Cyclone runs on (#2897), found on foot.
 				cells: {
@@ -350,8 +354,25 @@ const ON_EARTH = {
 	dolls: null,
 	pickups: null,
 	cassette: null,
-	beacon: null
+	beacon: null,
+	// The pilot is armed on foot here, and nowhere else (#2896).
+	blaster: BLASTER
 } satisfies Partial<RunRules>;
+
+const paned = new WeakMap<CitySim, PaneIndex>();
+
+/** Every window of `sim`'s houses (#2896): what the hand blaster breaks and the pilot climbs through. Made once. */
+function housePanes(sim: CitySim): PaneIndex {
+	let index = paned.get(sim);
+	if (!index) {
+		const panes = sim.roam.panes ?? new Panes(sim.layout);
+		paned.set(
+			sim,
+			(index = paneIndex(sim.layout.buildings.flatMap((_, id) => panes.ofBuilding(id))))
+		);
+	}
+	return index;
+}
 
 /** The Earth town's one Invid Scout (#2895), away from where the pilot starts; null with `?scout=off`. */
 function scoutRules(sim: CitySim, search: string): NonNullable<RunRules['scouts']> | null {

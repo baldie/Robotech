@@ -60,6 +60,7 @@ import { parkPlan } from './parkPlan';
 import { breakKindOf } from './breakables';
 import { offDoorways } from './doorways';
 import { roofCar } from './roofCar';
+import { leftCrates } from '../earth/crates';
 import { leftCar, leftStreets } from '../earth/leftStreets';
 
 export interface Placement {
@@ -608,7 +609,10 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 	// The parking garage's roof car (#1857): last, so nothing above moves.
 	const roof = roofCar(layout);
 	if (roof) lifted.push(roof);
-	return localeOf(layout).abandoned ? leftStreets(layout, lifted) : lifted;
+	if (!localeOf(layout).abandoned) return lifted;
+	const left = leftStreets(layout, lifted);
+	// The crates by the houses (#2896): last, so nothing above moves.
+	return [...left, ...leftCrates(layout, left)];
 }
 
 /**

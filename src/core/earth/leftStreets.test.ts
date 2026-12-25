@@ -47,7 +47,9 @@ describe('streets left for years (#2893)', () => {
 		(seed) => {
 			const all = dressed(seed);
 			for (const p of all) {
-				const known = isCar(p.item) || isLampItem(p.item) || breakKindOf(p.item) === 'tree';
+				// The crates (#2896) stand where they were left: ./crates.test.
+				const known =
+					isCar(p.item) || isLampItem(p.item) || ['tree', 'heap'].includes(breakKindOf(p.item)!);
 				// Whatever else is there has gone over, for good.
 				if (!known) expect(p.tip, p.item).toBeCloseTo(Math.PI / 2);
 			}

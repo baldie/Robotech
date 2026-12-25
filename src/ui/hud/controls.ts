@@ -15,7 +15,9 @@ export function footHint(
 	lift = false,
 	repair = false,
 	holding = false,
-	machine = true
+	machine = true,
+	/** The pilot has the hand blaster (#2896): the hint names its press; touch has its Fire button. */
+	blaster = false
 ): string {
 	const use = machine ? 'get in' : 'use';
 	if (lift) {
@@ -24,9 +26,9 @@ export function footHint(
 		return `Aim at a floor · Click or ${keyOf('fire')} to go`;
 	}
 	if (device === 'gamepad')
-		return `Left stick run · Right stick look · ${padOf('boost')} sprint · ${padOf('jump')} jump · ${repair ? `hold ${padOf('exit')} repair` : `${padOf('exit')} ${use}`}${holding ? ` · ${padOf('drop')} drop` : ''}`;
+		return `Left stick run · Right stick look · ${padOf('boost')} sprint · ${padOf('jump')} jump${blaster ? ` · ${padOf('shoot')} shoot` : ''} · ${repair ? `hold ${padOf('exit')} repair` : `${padOf('exit')} ${use}`}${holding ? ` · ${padOf('drop')} drop` : ''}`;
 	if (device === 'touch') return 'Left thumb run · right thumb look';
-	return `${keyOf('pitchForward')}${keyOf('rollLeft')}${keyOf('pitchBack')}${keyOf('rollRight')} run · Mouse look · ${keyOf('jump')} jump · ${keyOf('crouch')} crouch · ${keyOf('boost')} sprint · ${repair ? `hold ${keyOf('exit')} repair` : `${keyOf('exit')} ${use}`}${holding ? ` · ${keyOf('drop')} drop` : ''}`;
+	return `${keyOf('pitchForward')}${keyOf('rollLeft')}${keyOf('pitchBack')}${keyOf('rollRight')} run · Mouse look${blaster ? ` · Right click or ${keyOf('missile')} shoot` : ''} · ${keyOf('jump')} jump · ${keyOf('crouch')} crouch · ${keyOf('boost')} sprint · ${repair ? `hold ${keyOf('exit')} repair` : `${keyOf('exit')} ${use}`}${holding ? ` · ${keyOf('drop')} drop` : ''}`;
 }
 
 /**

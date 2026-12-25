@@ -42,6 +42,8 @@ export const KEYS = {
 	/**
 	 * The missiles (#221), a press, in the fighter: Z, under the left hand
 	 * beside X (the transform, #729); the mouse's right button does the same.
+	 * On foot on Earth, where there are none, both fire the hand blaster (#2896):
+	 * the left button, Q and the right trigger stay the suit's radar (#1158).
 	 */
 	missile: ['KeyZ'],
 	/**
@@ -187,6 +189,8 @@ export const PAD = {
 	 */
 	jump: [2],
 	crouch: [4],
+	/** The hand blaster (#2896), on foot on Earth: RB, beside the radar's trigger. In the machine it turns. */
+	shoot: [5],
 	/**
 	 * Battloid's crouch (#1108), held: the left stick pressed in. LB, the
 	 * pilot's crouch, turns a Battloid (#657), so in the machine it stays a turn.
@@ -315,7 +319,9 @@ export function controlRows(
 	/** Drivable cars (#810, standard since #1385): getting in and out (on the Use, #1383) and driving get rows. */
 	drive = false,
 	/** Steering by tilt, a finger's slide rolls (#2845, Options > Experimental): the Roll row says so. */
-	slideRoll = false
+	slideRoll = false,
+	/** The pilot has the hand blaster (#2896, on Earth): firing it gets a row. */
+	blaster = false
 ): ControlRow[] {
 	const tilt = scheme === 'tilt';
 	const fighter = fighterKeyLabels(fighterKeys, ' / ');
@@ -465,6 +471,13 @@ export function controlRows(
 					}
 				]
 			: [];
+	if (blaster)
+		onFoot.push({
+			action: 'On foot: hand blaster',
+			keys: `Right click · ${keyOf('missile')}`,
+			pad: padOf('shoot'),
+			touch: 'Fire button'
+		});
 	return [
 		{
 			// In the fighter (#908: A/D); Guardian and Battloid have their own rows (#657).

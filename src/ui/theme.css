@@ -758,6 +758,36 @@ body[data-prompts] :is(#repair-radial, #use-hold) .say {
 	background: var(--ui-phos);
 	box-shadow: 0 0 0 var(--ui-ink-width) var(--ui-ink);
 }
+/* The hand blaster's sight (#2896, ui/hud/blasterSight): its shots a ring round the middle dot, red while it is too hot. */
+#blaster-sight {
+	width: 2.4rem;
+	height: 2.4rem;
+}
+#blaster-sight svg {
+	display: block;
+	stroke-linecap: round;
+}
+#blaster-sight path {
+	fill: none;
+	stroke: var(--ui-phos);
+	stroke-width: 2.6;
+	opacity: 0.3;
+}
+#blaster-sight path.on {
+	opacity: 1;
+}
+#blaster-sight path.ink {
+	stroke: var(--ui-ink);
+	stroke-width: 5;
+	opacity: 0.55;
+}
+#blaster-sight.hot path:not(.ink) {
+	stroke: var(--ui-foe);
+	opacity: 0.6;
+}
+#blaster-sight.hot path.on {
+	opacity: 1;
+}
 /* The gun reticle: its size comes from ui/hud/reticleSize (#837). */
 #reticle {
 	width: var(--reticle-size, 2.8rem);

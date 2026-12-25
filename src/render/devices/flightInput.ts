@@ -307,6 +307,14 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			code
 		);
 	const padExitHeld = new Set<number>();
+	// The hand blaster (#2896), on foot where the pilot has one: a press each, by
+	// the mouse's right button, Z, the pad's RB or the on-screen Fire button.
+	let blaster = false;
+	let shootPending = false;
+	const padShootHeld = new Set<number>();
+	const shoot = () => {
+		if (foot && blaster) shootPending = true;
+	};
 	// The depot's store (#1616): 1 to 4 on foot buy (core/economy STORE_ITEMS order), N is Ready.
 	const buyPending = new Set<StoreItem>();
 	/** The pad's cursor in the store's lines (#1822), an index into STORE_ITEMS: view state, never the run's. */
@@ -404,6 +412,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		hopPending = false;
 		exitPending = false;
 		dropPending = false;
+		shootPending = false;
 		buttonCrouch = false;
 		buttonExitHeld = false;
 		useArmed = false;
@@ -446,7 +455,10 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			// in space too (#855), where the Fighter's gun fires down the nose.
 			if (event.pointerType === 'mouse' && event.button === 0 && triggerLive()) mouseFire = true;
 			// Its right button launches the missiles (#221).
-			if (event.pointerType === 'mouse' && event.button === 2) missilePending = true;
+			if (event.pointerType === 'mouse' && event.button === 2) {
+				missilePending = true;
+				shoot();
+			}
 			if (event.pointerType !== 'touch') return;
 			// Cancelling the touch's pointerdown also cancels its compatibility mouse events.
 			event.preventDefault();
@@ -692,7 +704,10 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 				if (foot && (KEYS.drop as readonly string[]).includes(event.code)) dropPending = true;
 				if (exitKey(event.code)) useDown();
 				if (transformKey(event.code)) pressDown('key');
-				if (missileKey(event.code)) missilePending = true;
+				if (missileKey(event.code)) {
+					missilePending = true;
+					shoot();
+				}
 				if (hopKey(event.code)) hopPending = true;
 				const item = buyItem(event.code);
 				if (item) buyPending.add(item);
@@ -842,7 +857,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		const pad = foot ? padInUse(pads) : null;
 		if (pad) {
 			// A pad no longer in use holds nothing: its next press is a fresh one.
-			for (const held of [padJumpHeld, padUseHeld])
+			for (const held of [padJumpHeld, padUseHeld, padShootHeld])
 				for (const index of held) if (index !== pad.index) held.delete(index);
 			const axis = (i: number) => stick(pad.axes[i] ?? 0);
 			padMove = {
@@ -867,12 +882,18 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 				radarLatch = true;
 				padUseHeld.add(pad.index);
 			} else if (!use) padUseHeld.delete(pad.index);
+			const shot = PAD.shoot.some((index) => pad.buttons[index]?.pressed ?? false);
+			if (shot && !padShootHeld.has(pad.index)) {
+				shoot();
+				padShootHeld.add(pad.index);
+			} else if (!shot) padShootHeld.delete(pad.index);
 		} else {
 			padMove = { x: 0, y: 0, sprint: false };
 			padLook = { x: 0, y: 0 };
 			padCrouch = false;
 			padJumpHeld.clear();
 			padUseHeld.clear();
+			padShootHeld.clear();
 		}
 		// In the machine, Guardian and Battloid (#546): the right stick tilts the view.
 		const looker =
@@ -1169,6 +1190,8 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		/** The on-screen Fire button (#220): a finger or mouse down on it, and up. */
 		pressFire(down: boolean) {
 			buttonFire = down;
+			// On foot (#2896) it is the hand blaster's: a press, one shot.
+			if (down) shoot();
 		},
 		/** The transform's button is down now (#315), by any device: the run times it (#2430). */
 		get transformDown(): boolean {
@@ -1243,6 +1266,18 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		pressReady() {
 			readyPending = true;
 		},
+		/** The pilot has the hand blaster (#2896): its buttons fire it on foot. Without, they do nothing there. */
+		setBlaster(on: boolean) {
+			if (on === blaster) return;
+			blaster = on;
+			shootPending = false;
+		},
+		/** The hand blaster's press since the last call (#2896): the mouse's right button, Z, the pad's RB, or Fire on touch. */
+		consumeShoot(): boolean {
+			const pressed = shootPending && foot;
+			shootPending = false;
+			return pressed;
+		},
 		/** The on-screen Drop button (#918). */
 		pressDrop() {
 			dropPending = true;
@@ -1279,6 +1314,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			else if (lock === 'release') releaseLock();
 			foot = on;
 			dropPending = false;
+			shootPending = false;
 			buttonCrouch = false;
 			fingers.clear();
 			// The thumbs run and look now: none of them slides to roll (#2845).

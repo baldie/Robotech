@@ -104,6 +104,7 @@ export const OWNER = {
 	foot: 'player',
 	noMachine: 'player',
 	footBefore: 'player',
+	blaster: 'player',
 	tramRide: 'player',
 	lift: 'player',
 	presses: 'player',

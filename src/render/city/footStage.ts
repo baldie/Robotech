@@ -98,6 +98,8 @@ const NEAR = FOOT_NEAR;
 const AIR_EASE = 0.08;
 /** The arm takes up the kit's weight, or lets it go, over about three of these (s, #862). */
 const CARRY_EASE = 0.06;
+/** The hand blaster (#2896) comes up over about three of these (s), and back down: a snap up, a slow lower. */
+const AIM_EASE = { up: 0.018, down: 0.09 } as const;
 
 /**
  * Milliseconds a frame the insides may take to stream in (#410): the stream's
@@ -202,6 +204,12 @@ export interface FootStage {
 	 */
 	carry(on: boolean): void;
 	/**
+	 * The hand blaster (#2896): which hand holds it, and whether it is held
+	 * `out` along the look or hangs at the side, eased from the next frame.
+	 * Null: the pilot has none.
+	 */
+	blaster(held: { readonly side: 'L' | 'R'; readonly out: boolean } | null): void;
+	/**
 	 * Downed on foot, the MIA screen up (#1102): the pilot blends into the
 	 * guard (pilotRig GUARD) and then holds dead still, no breath, from the
 	 * next frame. Off (the run again) it stands at once and breathes anew.
@@ -294,6 +302,9 @@ export function createFootStage(
 	/** The breathing idle (#1001), stepped wherever the pilot stands: street, interior, roof or car. */
 	let breath: BreathState = BREATH_START;
 	let carrying = false;
+	/** The hand blaster (#2896), and 0 at the side .. 1 held out, eased. */
+	let armed: Parameters<FootStage['blaster']>[0] = null;
+	let aimK = 0;
 	let inTram = false;
 	let inCar = false;
 	let carSeat: CarSeatPose | null = null;
@@ -477,6 +488,9 @@ export function createFootStage(
 		carry(on) {
 			carrying = on;
 		},
+		blaster(held) {
+			armed = held;
+		},
 		downed(on) {
 			isDowned = on;
 		},
@@ -515,6 +529,7 @@ export function createFootStage(
 			// Riding a car (#634), its floor is under the feet.
 			floor = floorUnder(floor, y, pilot.grounded || rideY !== null);
 			carryK = approach(carryK, carrying ? 1 : 0, dtMs, CARRY_EASE);
+			aimK = approach(aimK, armed?.out ? 1 : 0, dtMs, armed?.out ? AIM_EASE.up : AIM_EASE.down);
 			moving = easeMoving(moving, pilot.vx, pilot.vz, dtMs);
 			travel = easeTravel(travel, pilot.vx, pilot.vz, pilot.facing, dtMs);
 			pace = easePace(pace, pilot.vx, pilot.vz, dtMs);
@@ -689,6 +704,9 @@ export function createFootStage(
 									: {}),
 								...(guardT > 0 ? { guard: smoothstep(0, 1, guardT) } : {}),
 								...(press > 0 ? { press } : {}),
+								// Its hand is on the suit's cuff while the radar's button is pressed.
+								...(armed && press < 0.2 ? { blaster: armed.side } : {}),
+								...(armed && aimK > 0.01 ? { aim: aimK, aimPitch: pilot.pitch } : {}),
 								floor
 							}
 			);

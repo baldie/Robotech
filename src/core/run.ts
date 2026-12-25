@@ -335,7 +335,15 @@ import {
 } from './body/foes';
 import { hurt } from './body/hurt';
 import { callOf, fireEvent, reportBodies, type BodyEvent } from './body/report';
-import { scoutBodiesNear, scoutHeld, stepScout, type Scout, type ScoutWorld } from './earth/scout';
+import {
+	scoutBodiesNear,
+	scoutBody,
+	scoutHeld,
+	scoutUp,
+	stepScout,
+	type Scout,
+	type ScoutWorld
+} from './earth/scout';
 import { foeBodiesNear, foeBody, standOf } from './foes/bodies';
 import { boxesNear, ray, type Occluders } from './world/occlusion';
 import {
@@ -440,6 +448,8 @@ import { type Supply, type SupplyTuning } from './meters/supplies';
 import type { Bar } from './meters/meters';
 import { SPAWN_POSITION, type SpawnPose } from './sdf1';
 import type * as OnFootCode from './onfoot';
+import type { Blaster, BlasterShot, BlasterTuning } from './onfoot/blaster';
+import type { PaneIndex } from './onfoot/openWindows';
 import type * as DriveCode from './drive';
 import type {
 	CarBlew,
@@ -590,6 +600,13 @@ export interface RunRules {
 	readonly scouts?: { readonly world: ScoutWorld; readonly start: readonly Scout[] } | null;
 	/** The run has no Veritech (#2889, the Earth town): the pilot starts on foot at `spawn` (`Run.noMachine`). */
 	readonly noMachine?: true;
+	/** The pilot's hand blaster (#2896, onfoot/blaster), on Earth. Absent or null: on foot they are unarmed. */
+	readonly blaster?: BlasterTuning | null;
+	/**
+	 * The windows the pilot, and the blaster's round, go through once they are
+	 * broken (#2896, onfoot/openWindows). Absent or null: broken or not, a window is wall to them.
+	 */
+	readonly windows?: PaneIndex | null;
 	/** The panes already broken as a run starts (#2892), by id: `Run.broken` from its first tick. Absent: none. */
 	readonly brokenPanes?: readonly string[];
 	readonly fly: FlightModel;
@@ -1164,6 +1181,8 @@ export interface Run {
 	 * to meet, hear, see on the radar or climb into. Absent: there is one.
 	 */
 	readonly noMachine?: true;
+	/** The hand blaster's heat and shots (#2896); absent until its first press. */
+	readonly blaster?: Blaster;
 	/** The pilot a step back, to draw them between steps. */
 	readonly footBefore: Pilot | null;
 	/** The pilot riding the tram (#932): where in the train they stand. Absent or null: not riding. */
@@ -1445,6 +1464,8 @@ export interface RunInput {
 	look?(): number;
 	/** The missiles' press (#221), consumed; absent reads as never pressed. */
 	missile?(): boolean;
+	/** The hand blaster's press (#2896), on foot, consumed: one press, one shot. Absent reads as never. */
+	shoot?(): boolean;
 	/** Get out or back in (#222), consumed; absent reads as never pressed. */
 	exit?(): boolean;
 	/** The same button held (#446: hold to repair), past a tap, not consumed; absent reads as never held. */
@@ -1520,6 +1541,17 @@ export interface RunStep {
 		/** Where a shielded foe's hull took rounds this step (#796): small explosions on its body. */
 		readonly hull?: readonly Vec3[];
 		/** The overheat lock's sound this step (#799): the pod ran out, or a press met it locked. */
+		readonly cue?: 'overheat' | 'dry';
+	};
+	/**
+	 * The pilot's hand blaster this step (#2896, onfoot/blaster): the shot it
+	 * fired, for the eye, the ear, the glass and the crates; the small ping that
+	 * gives the pilot away, `reach` metres round `at`, for whoever can feel it
+	 * (#2898); and its heat's sound. Absent: none of it.
+	 */
+	readonly blaster?: {
+		readonly shot?: BlasterShot;
+		readonly ping?: { readonly at: Vec3; readonly reach: number };
 		readonly cue?: 'overheat' | 'dry';
 	};
 	/**
@@ -2272,7 +2304,13 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 			? unarmed(input)
 			: input;
 	const fought = scavenge(
-		backblast(reckon(launch(fire(crossed, armed, rules, sight), armed, rules), rules), rules),
+		backblast(
+			reckon(
+				launch(handShot(fire(crossed, armed, rules, sight), armed, rules), armed, rules),
+				rules
+			),
+			rules
+		),
 		rules
 	);
 	// The Earth town's Scouts (#2895), once everything that could hurt them has.
@@ -3649,13 +3687,13 @@ function cellsTurnUp(run: Run, rules: RunRules): Run {
 
 /**
  * The Cyclone's tank after this step (#2897): `press` is what the Use did at it
- * (`tankNow`), from where the pilot stood; with the engine running it burns,
+ * (`tankNow`), from where the pilot stood in the run before it; with the engine running it burns,
  * and run dry the bike rolls on with none.
  */
 function tankStep(
 	step: RunStep,
 	press: ReturnType<typeof tankNow>,
-	stood: Pilot | null,
+	{ foot: stood }: Run,
 	rules: RunRules
 ): RunStep {
 	const kit = rules.cells;
@@ -5271,6 +5309,7 @@ function frozen(run: Run, input: RunInput, used = false): Run {
 	input.fire?.();
 	input.aim?.();
 	input.missile?.();
+	input.shoot?.();
 	const exit = (input.exit?.() ?? false) || used;
 	input.foot?.();
 	input.drop?.();
@@ -6896,6 +6935,7 @@ function watchWindowCut(run: Run, input: RunInput, rules: RunRules): RunStep {
 		fire: () => press(input.fire?.()),
 		aim: () => input.aim?.() ?? null,
 		missile: () => press(input.missile?.()),
+		shoot: () => press(input.shoot?.()),
 		exit: () => press(input.exit?.()),
 		exitHeld: () => input.exitHeld?.() ?? false,
 		drop: () => press(input.drop?.()),
@@ -7624,7 +7664,7 @@ function stepBody(
 			beaconUse && onFoot.pilot && !watching && !onFoot.event?.boarded && !barred
 				? useBeacon(handed2, signal, rules)
 				: handed2;
-		return tankStep(placed, tankPress, run.foot, rules);
+		return tankStep(placed, tankPress, run, rules);
 	}
 	let climbing = false;
 	const pilot = rules.autopilot;
@@ -8359,7 +8399,8 @@ function foot(
 	const reach = 2.5 + (Math.hypot(vx, vz) * STEP_MS) / 1000;
 	const boxes = [
 		// A building sinking round them has no shell to them (#2425): they drop onto its pile.
-		...(rules.ruins?.open(world, at) ?? world).near(
+		// ...and a window it has broken is a way in (#2896).
+		...windowed(rules.ruins?.open(world, at) ?? world, run, rules).near(
 			at.x,
 			at.z,
 			reach,
@@ -8430,6 +8471,81 @@ function streetWorld(run: Run, rules: RunRules): FootSurroundings {
 	return rules.drive && run.cars?.length
 		? rules.drive.code.carsWorld(kit.world, rules.drive.cars, run.cars)
 		: kit.world;
+}
+
+/** `world` with the run's broken windows open to go through (#2896), where the rules have it so. */
+function windowed(world: FootSurroundings, run: Run, rules: RunRules): FootSurroundings {
+	if (!rules.windows || !rules.foot || !run.broken?.length) return world;
+	return rules.foot.code.openWindows(world, rules.windows, brokenSet(run.broken));
+}
+
+/**
+ * The pilot's hand blaster (#2896, onfoot/blaster), once they stand where this
+ * step leaves them. Its press is read every step, so none banks up. No hand for
+ * it: in a car, a lift or the tram, lost, or with the suit's radar button held.
+ */
+function handShot(step: RunStep, input: RunInput, rules: RunRules): RunStep {
+	const press = input.shoot?.() ?? false;
+	const { run } = step;
+	const kit = rules.foot;
+	const pilot = run.foot;
+	if (!rules.blaster || !kit || !pilot || (!press && !run.blaster)) return step;
+	const { code, tuning } = kit;
+	const ready =
+		!run.drive &&
+		!run.tramRide &&
+		!run.lift &&
+		!run.death.mia &&
+		!pilot.radar?.on &&
+		flying(run.mission) &&
+		canShootNow(run.places);
+	const { blaster, fires, cue } = code.stepBlaster(
+		run.blaster ?? code.createBlaster(rules.blaster),
+		press,
+		ready,
+		STEP_MS,
+		rules.blaster
+	);
+	const foot =
+		ready && code.blasterOut(blaster, rules.blaster)
+			? code.squareUp(pilot, tuning, STEP_MS)
+			: pilot;
+	const next = { ...run, blaster, foot };
+	if (!fires && !cue) return { ...step, run: next };
+	const scouts = (run.scouts ?? []).filter(scoutUp);
+	const shot = fires
+		? code.traceBlaster(
+				pilot,
+				tuning,
+				streetWorld(run, rules),
+				rules.windows ?? null,
+				run.broken?.length ? brokenSet(run.broken) : null,
+				scouts.map(scoutBody),
+				heldBy(run, rules) ? -1 : 1,
+				rules.blaster
+			)
+		: null;
+	// It stings (#2896), and tells whoever it struck where it came from. At this range the bolt is there at once.
+	const struck = shot?.body === undefined ? undefined : scouts[shot.body];
+	const stung = struck
+		? applyHit(
+				next,
+				{
+					victim: { kind: 'scout', id: struck.id },
+					damage: rules.blaster.damage,
+					shooter: pilot.position
+				},
+				rules
+			).run
+		: next;
+	return {
+		...step,
+		run: stung,
+		blaster: {
+			...(shot ? { shot, ping: { at: pilot.position, reach: rules.blaster.ping } } : {}),
+			...(cue ? { cue } : {})
+		}
+	};
 }
 
 /**

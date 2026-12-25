@@ -65,6 +65,7 @@ export function hushInput(source: RunInput, hushed: () => boolean): RunInput {
 		transformUp: press(source.transformUp?.bind(source)),
 		battloid: press(source.battloid?.bind(source)),
 		missile: press(source.missile?.bind(source)),
+		shoot: press(source.shoot?.bind(source)),
 		exit: press(source.exit?.bind(source)),
 		drop: press(source.drop?.bind(source)),
 		exitUp: press(source.exitUp?.bind(source)),
