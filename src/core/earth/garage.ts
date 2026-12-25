@@ -66,16 +66,20 @@ export interface Garage {
 }
 
 /** (x, z) in `g`'s own frame, `out` of its door and `right` across it, on the plan. */
-function from(g: Garage, right: number, out: number): { x: number; z: number } {
+export function spotFrom(g: Garage, right: number, out: number): { x: number; z: number } {
 	// Square to the streets: whole numbers, so no wall is a hair out of true.
 	const [s, c] = [Math.round(Math.sin(g.yaw)), Math.round(Math.cos(g.yaw))];
 	return { x: g.x + s * out + c * right, z: g.z + c * out - s * right };
 }
 
 /** A rect of `g`'s own frame on the plan: `right` and `out` from and to. */
-function rectFrom(g: Garage, right: readonly [number, number], out: readonly [number, number]) {
-	const a = from(g, right[0], out[0]);
-	const b = from(g, right[1], out[1]);
+export function rectFrom(
+	g: Garage,
+	right: readonly [number, number],
+	out: readonly [number, number]
+) {
+	const a = spotFrom(g, right[0], out[0]);
+	const b = spotFrom(g, right[1], out[1]);
 	return {
 		x0: Math.min(a.x, b.x),
 		x1: Math.max(a.x, b.x),
@@ -95,7 +99,7 @@ export const garageApron = (g: Garage): Rect =>
 	rectFrom(g, [-HALF.wide, HALF.wide], [HALF.deep, HALF.deep + GARAGE.apron]);
 
 /** Where one walks to, to stand before its door. */
-export const garageFront = (g: Garage, off = 3) => from(g, 0, HALF.deep + off);
+export const garageFront = (g: Garage, off = 3) => spotFrom(g, 0, HALF.deep + off);
 
 /** Whether (x, z) is in a garage of `garages` or before its door, by `by` m. */
 export const atGarage = (
@@ -109,9 +113,19 @@ export const atGarage = (
 export const within = (r: Rect, x: number, z: number, by: number) =>
 	x > r.x0 - by && x < r.x1 + by && z > r.z0 - by && z < r.z1 + by;
 
-const apart = (a: Rect, b: Rect) => Math.max(a.x0 - b.x1, b.x0 - a.x1, a.z0 - b.z1, b.z0 - a.z1);
-const toRect = (r: Rect, x: number, z: number) =>
+/** How far apart two rects stand on plan: negative where they overlap. */
+export const rectApart = (a: Rect, b: Rect) =>
+	Math.max(a.x0 - b.x1, b.x0 - a.x1, a.z0 - b.z1, b.z0 - a.z1);
+/** How far (x, z) is from `r`: 0 inside. */
+export const toRect = (r: Rect, x: number, z: number) =>
 	Math.hypot(Math.max(r.x0 - x, 0, x - r.x1), Math.max(r.z0 - z, 0, z - r.z1));
+
+/** What a mound covers on plan. */
+export function moundRect({ box: b }: Mound): Rect {
+	const r = reachOf(b);
+	const { x, z } = b.center;
+	return { x0: x - r.x, x1: x + r.x, z0: z - r.z, z1: z + r.z };
+}
 
 /** What the garages are laid clear of. */
 export interface GarageTown {
@@ -127,19 +141,15 @@ export interface GarageTown {
 
 /** The town's garages: of everywhere one could front a street, the few that stand furthest apart. */
 export function layGarages(town: GarageTown): Garage[] {
-	const mounds = town.land.map(({ box: b }): Rect => {
-		const r = reachOf(b);
-		const { x, z } = b.center;
-		return { x0: x - r.x, x1: x + r.x, z0: z - r.z, z1: z + r.z };
-	});
+	const mounds = town.land.map(moundRect);
 	const free = (g: Garage) => {
 		const plan = garagePlan(g);
 		const apron = garageApron(g);
-		const clear = (r: Rect, by: number) => apart(r, plan) >= by && apart(r, apron) >= by;
+		const clear = (r: Rect, by: number) => rectApart(r, plan) >= by && rectApart(r, apron) >= by;
 		const off = (x: number, z: number) => Math.min(toRect(plan, x, z), toRect(apron, x, z));
 		return (
 			off(town.start.x, town.start.z) >= GARAGE.start &&
-			town.roads.every((r) => apart(r, plan) >= 0) &&
+			town.roads.every((r) => rectApart(r, plan) >= 0) &&
 			town.houses.every((r) => clear(r, GARAGE.houses)) &&
 			mounds.every((r) => clear(r, GARAGE.things)) &&
 			town.props.every(

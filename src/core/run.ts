@@ -48,6 +48,7 @@ import {
 	loadKept,
 	secondsLeft,
 	STORE_ITEMS,
+	TRUCK_ITEMS,
 	type Goods,
 	type EconomyTuning,
 	type StoreItem,
@@ -2079,6 +2080,8 @@ export function createRun(
 			: {}),
 		// Every garage shut, the spare in one (#2902), a retry too.
 		...(rules.garages ? { garages: rules.garages.code.shutGarages(rules.garages.tuning) } : {}),
+		// ...and every truck (#2903).
+		...(rules.trucks ? { trucks: rules.trucks.code.shutTrucks(rules.trucks.at.length) } : {}),
 		// The way in open again if a run starts beyond it (#2905), a retry too.
 		...(rules.mesa ? { mesa: rules.mesa.code.mesaAtStart(rules.mesa) } : {}),
 		// The beacon back on its shelf every run (#927), a retry too.
@@ -4806,7 +4809,10 @@ export const bayOf = (m: Meters) => ({ kind: m.bay, level: m.missiles.level });
 function shop(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 	const economy = rules.economy;
 	const asked = STORE_ITEMS.filter((item) => input.buy?.(item) ?? false);
+	const atTruck = TRUCK_ITEMS.filter((item) => input.buy?.(item) ?? false);
 	const ready = input.ready?.() ?? false;
+	// Earth's trucks (#2903) sell out of the Cyclone's tank: no wallet there, nor a depot.
+	if (rules.trucks) return rules.trucks.code.trucksStep(step, atTruck, rules);
 	if (!economy || !step.run.wallet) return step;
 	let run = beaconClaim(step.run);
 	if (run.meters && run.wallet?.loaded)
@@ -5456,7 +5462,7 @@ function frozen(run: Run, input: RunInput, used = false): Run {
 	const tap = input.exitTap?.() ?? false;
 	const held = input.exitHeld?.() ?? false;
 	input.skip?.();
-	for (const item of STORE_ITEMS) input.buy?.(item);
+	for (const item of [...STORE_ITEMS, ...TRUCK_ITEMS]) input.buy?.(item);
 	input.ready?.();
 	const lead = run.lead && { ...run.lead, before: run.lead.position };
 	const still: Run = {

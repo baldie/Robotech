@@ -5,7 +5,7 @@ export const order = 1596;
 export default {
 	'earth-mine-armed': {
 		about: 'A mine (#2901) planted in the street and armed, its light on, the pilot backing off',
-		query: `${EARTH}&scout=off&shotpilot=-184.2:0:1.9:90`,
+		query: `${EARTH}&scout=off&shotmines=on&shotpilot=-184.2:0:1.9:90`,
 		frameMs: 50,
 		steps: [
 			{ frame: 4, down: ['KeyF'] },

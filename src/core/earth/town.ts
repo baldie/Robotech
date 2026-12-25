@@ -32,6 +32,7 @@ import { LEFT } from './leftStreets';
 import { atMesa, fromMesa, pickMesaStart, YARD_START } from './mesa';
 import { layMesa } from './mesaWorld';
 import { STORM } from './storm';
+import { layTrucks } from './trucks';
 
 /** The ground reaches this far past where the storm is drawn standing (m), so sand meets its foot. */
 const PAST = 40;
@@ -269,6 +270,16 @@ export function townLayout(seed: number, yard = false): CityLayout {
 		// No dune in the mesa, nor before its mouth (#2905).
 		({ kind, box: { center: c, half } }) => kind !== 'dune' || !atMesa(c.x, c.z, half.x)
 	);
+	const town = {
+		streets,
+		roads,
+		houses,
+		props: left,
+		land,
+		pavement: SIDEWALK,
+		start: townSpawn().position
+	};
+	const garages = layGarages(town);
 	return {
 		seed,
 		streets,
@@ -276,16 +287,9 @@ export function townLayout(seed: number, yard = false): CityLayout {
 		open: [],
 		props: [...roofs, ...left],
 		land,
-		// Last, off all of it (#2902).
-		garages: layGarages({
-			streets,
-			roads,
-			houses,
-			props: left,
-			land,
-			pavement: SIDEWALK,
-			start: townSpawn().position
-		}),
+		// Last, off all of it (#2902), and the trucks off those (#2903).
+		garages,
+		trucks: layTrucks({ ...town, garages }),
 		mesa: layMesa(yard),
 		bridges: [],
 		signs: [],

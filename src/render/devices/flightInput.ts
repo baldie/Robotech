@@ -317,12 +317,14 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	};
 	// The depot's store (#1616): 1 to 4 on foot buy (core/economy STORE_ITEMS order), N is Ready.
 	const buyPending = new Set<Goods>();
-	/** The pad's cursor in the store's lines (#1822), an index into STORE_ITEMS: view state, never the run's. */
+	/** What the store lists (`setStock`): a depot's goods, or a truck's on Earth (#2903). */
+	let stock: readonly Goods[] = STORE_ITEMS;
+	/** The pad's cursor in the store's lines (#1822), an index into `stock`: view state, never the run's. */
 	let storeCursor = 0;
 	let readyPending = false;
 	const buyItem = (code: string): Goods | null => {
 		const i = (KEYS.buy as readonly string[]).indexOf(code);
-		return foot && i >= 0 ? (STORE_ITEMS[i] ?? null) : null;
+		return foot && i >= 0 ? (stock[i] ?? null) : null;
 	};
 	const readyKey = (code: string) => (KEYS.ready as readonly string[]).includes(code);
 	// The pad's store buttons held (#1687), `pad:button`: each buys once a press.
@@ -767,13 +769,12 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			// The depot's store (#1687, #1822): on foot the d-pad's up and down move the
 			// cursor through its lines, right buys the one it is on, and Back is Ready
 			// anywhere, as 1 to 7 and N are; once a press.
-			const lines = STORE_ITEMS.length;
+			const lines = stock.length;
 			if (PAD.storeUp.some((b) => padStorePress(pad, b, foot)))
 				storeCursor = (storeCursor + lines - 1) % lines;
 			if (PAD.storeDown.some((b) => padStorePress(pad, b, foot)))
 				storeCursor = (storeCursor + 1) % lines;
-			if (PAD.buy.some((b) => padStorePress(pad, b, foot)))
-				buyPending.add(STORE_ITEMS[storeCursor]!);
+			if (PAD.buy.some((b) => padStorePress(pad, b, foot))) buyPending.add(stock[storeCursor]!);
 			if (PAD.ready.some((button) => padStorePress(pad, button, true))) readyPending = true;
 			const transform =
 				guardian &&
@@ -1254,12 +1255,17 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			readyPending = false;
 			return pressed;
 		},
-		/** The line the pad's cursor is on in the store (#1822), an index into STORE_ITEMS. */
+		/** The line the pad's cursor is on in the store (#1822), an index into what it lists. */
 		storeCursor(): number {
 			return storeCursor;
 		},
 		/** What the store lists now (#2903): a depot's goods, or a truck's. */
-		setStock(_items: readonly Goods[]) {},
+		setStock(items: readonly Goods[]) {
+			if (items.length === stock.length && items.every((g, i) => g === stock[i])) return;
+			stock = items;
+			storeCursor = 0;
+			buyPending.clear();
+		},
 		/** A store chip tapped or clicked (#1616). */
 		pressBuy(item: Goods) {
 			buyPending.add(item);

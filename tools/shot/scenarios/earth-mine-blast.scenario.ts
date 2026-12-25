@@ -5,7 +5,7 @@ export const order = 1597;
 export default {
 	'earth-mine-blast': {
 		about: 'A mine (#2901) planted by a house that comes down on it, going off',
-		query: `${EARTH}&scout=off&shotpilot=-184.2:0:1.9:90&shotruin=10:falling`,
+		query: `${EARTH}&scout=off&shotmines=on&shotpilot=-184.2:0:1.9:90&shotruin=10:falling`,
 		frameMs: 50,
 		steps: [
 			{ frame: 4, down: ['KeyF'] },

@@ -54,10 +54,10 @@ export function checkTrucks(seed: number): void {
 			if (j > k) expect(apart(t, o), `${at} and ${j}`).toBeGreaterThan(80);
 		expect(apart(t, start), `${at}, from the start`).toBeGreaterThan(20);
 	});
-	// One a rider meets early on, without looking for it.
-	expect(Math.min(...trucks.map((t) => apart(t, start))), `seed ${seed}, the first`).toBeLessThan(
-		110
-	);
+	// The first is met early on, down the street the pilot starts on.
+	const [main] = layout.streets;
+	expect(Math.abs(trucks[0]!.z - main!.at), `seed ${seed}, by the main street`).toBeLessThan(13);
+	expect(apart(trucks[0]!, start), `seed ${seed}, the first`).toBeLessThan(130);
 	// Whatever has come down, one can walk up to each.
 	const all = layout.buildings.map((_, id) => id);
 	for (const fallen of [[], all]) {

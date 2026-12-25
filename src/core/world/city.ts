@@ -22,6 +22,7 @@ import {
 } from '../city/bunker';
 import { LAYER, SOLID, WALK } from './layers';
 import { garageBoxes } from '../earth/garage';
+import { truckBoxes } from '../earth/trucks';
 import { spacyAir, spacyFloor, spacyHoles, spacySolids } from '../city/spacyHangar';
 import {
 	passageAir,
@@ -241,6 +242,11 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 		for (const b of shell) out.push({ box: b, layers: LAYER.STRUCTURE });
 		out.push({ box: door, layers: LAYER.STRUCTURE, garage });
 	});
+	// Its trucks (#2903), the same, and each one's pole: no building's, so nothing brings one down.
+	for (const t of layout.trucks ?? []) {
+		const { body, pole } = truckBoxes(t);
+		for (const b of [...body, pole]) out.push({ box: b, layers: LAYER.STRUCTURE });
+	}
 	// The mesa on the way into the Earth town, and the rocks that shut it (#2905).
 	out.push(...(layout.mesa?.built ?? []));
 	// The floor's top dug out too: what the digging cut off it goes before the slabs,

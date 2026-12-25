@@ -121,7 +121,11 @@ const START_SPOTS = [
 	{ ahead: 4, left: 2.3 }
 ] as const;
 
-/** Where the two mines a run starts with lie, until the trucks sell them (#2903): in the pilot's view from `spawn`. */
+/** `?shotmines=on` (#2903, capture and test only; `sim`): two lie at the start, as they did before the trucks sold them. */
+export const pickShotMines = (search: string): boolean =>
+	new URLSearchParams(search).get('shotmines') === 'on';
+
+/** Where those two lie: in the pilot's view from `spawn`. */
 export function mineSpots(spawn: SpawnPose): Vec3[] {
 	const { x, y, z } = spawn.position;
 	const { y: s, w: c } = spawn.orientation;
