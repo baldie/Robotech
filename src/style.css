@@ -1639,13 +1639,12 @@ body[data-intro='title'] main > h1.visually-hidden {
 	display: none;
 }
 
-/* The meters panel's background (#2844): black is the theme's own. Colour only,
-   so the panel's size and the meters' layout never change between modes. The
+/* The meters panel's background (#2844): the scene shows through its fill;
+   `?meterbg=black` is the theme's own solid one. Colour only, so the panel's size
+   and the meters' layout are the same in both. The
    frame is the panel's own background under an inset fill, so a see-through fill
    needs the frame drawn as a ring instead: ::after, masked to its border. */
-body[data-meterbg='translucent'] #instruments,
-body[data-meterbg='invisible'] #instruments,
-body[data-meterbg='invisible'] #instruments::before {
+body[data-meterbg='translucent'] #instruments {
 	background: transparent;
 }
 body[data-meterbg='translucent'] #instruments::before {
@@ -1683,16 +1682,13 @@ body[data-meterbg='translucent'] #instruments::after {
 	z-index: -1;
 }
 /* Without a dark panel the readouts keep their ink edge, so they read on any scene. */
-body[data-meterbg='translucent'] #instruments,
-body[data-meterbg='invisible'] #instruments {
+body[data-meterbg='translucent'] #instruments {
 	text-shadow:
 		0 0 2px #000,
 		0 0 3px #000;
 }
 /* The speed digits (an SVG) and the ticks are not text, so they take an ink edge too. */
 body[data-meterbg='translucent'] #instruments .segments svg,
-body[data-meterbg='translucent'] #meters .tick,
-body[data-meterbg='invisible'] #instruments .segments svg,
-body[data-meterbg='invisible'] #meters .tick {
+body[data-meterbg='translucent'] #meters .tick {
 	filter: drop-shadow(0 0 1.5px #000) drop-shadow(0 0 2px #000);
 }

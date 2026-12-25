@@ -2,15 +2,15 @@ import { SHOT_CITY, type Scenario } from './common.ts';
 
 export const order = 1506;
 
-const CITY = `${SHOT_CITY}&at=chase&death=off&feetsteer=on`;
-const SPACE = 'intro=0&feetsteer=on';
+const CITY = `${SHOT_CITY}&at=chase&death=off`;
+const SPACE = 'intro=0';
 /** Behind the tail and a little above, just clear of where the craft fades (render/bodyFade). */
 const TAIL = 'craft,22,~12,6';
 
-/** The Fighter's feet steer (#2979, Options > Experimental): nozzles and flames tilt with the stick. */
+/** The Fighter's feet steer (#2979, standard since #3020; `?feetsteer=off`): nozzles and flames tilt with the stick. */
 export default {
 	'feet-level': {
-		about: 'Feet steer (#2979) with the stick let go: nozzles and flames level, as today',
+		about: 'Feet steer (#2979) with the stick let go: nozzles and flames level',
 		query: CITY,
 		steps: [{ frame: 2, down: ['ArrowUp'] }],
 		frame: 14,
