@@ -180,6 +180,12 @@
 			"sha": "5d17598e7f136ef84170f3c6d8a24073c943a898",
 			"result": "3 filed (#3088, #3089, #3090), 0 dropped by verifier, 0 by gate",
 			"scans": 1
+		},
+		"boss": {
+			"at": "2026-12-25T10:14:21.630Z",
+			"sha": "04d45e6c57552046ee879ef8255a7ecca1937efc",
+			"result": "3 filed (#3103, #3104, #3105), 0 dropped by verifier, 2 by gate",
+			"scans": 1
 		}
 	}
 }
