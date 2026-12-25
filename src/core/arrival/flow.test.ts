@@ -77,6 +77,21 @@ describe('createArrivalFlow', () => {
 		expect(entered.entered).toBe(true);
 	});
 
+	it('shows the loading screen for its frames before the build blocks the page (#3015)', async () => {
+		const d = deps({ paintFrames: 2 });
+		const flow = createArrivalFlow(d);
+		// Two frames of loading screen, the fetch still out for the first.
+		expect(flow.frame(due, false).loading).toBe(true);
+		await settle();
+		const first = flow.frame(due, false);
+		expect(first.loading).toBe(true);
+		expect(first.slow).toBe(false);
+		expect(d.build).not.toHaveBeenCalled();
+		expect(flow.frame(due, false).slow).toBe(true);
+		expect(d.build).toHaveBeenCalledTimes(1);
+		expect(flow.frame(due, false).entered).toBe(true);
+	});
+
 	it('builds the city only once, and enters it again on the next arrival', async () => {
 		const d = deps();
 		const flow = createArrivalFlow(d);

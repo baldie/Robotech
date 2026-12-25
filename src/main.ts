@@ -210,6 +210,7 @@ import {
 	arrivalBlack,
 	cardCover,
 	cardOnEntry,
+	loadingCovers,
 	cardTuningOf,
 	pickBiomeCard
 } from './core/biomeCard/card';
@@ -1612,7 +1613,12 @@ function showBattloidButton() {
 }
 // The arrival's city (#215): its code is fetched as the craft crosses the
 // breach, built once the black is down, and entered (core/arrival/flow).
+/** When the page's own loading cover went up, and whether it has said the city's name (#3015); view only. */
+let loadingSince: number | null = null;
+let loadingNamed = false;
 const arrivalFlow = createArrivalFlow({
+	// The loading screen is drawn twice before the build blocks the page (#3015).
+	paintFrames: 2,
 	load: () =>
 		Promise.all([import('./render/arrival'), guardianLoad.start()]).then(([arrival, guardian]) => ({
 			arrival,
@@ -4902,7 +4908,20 @@ engine.runRenderLoop(() => {
 	// The biome card (#1756): only read here, as black as its step left it.
 	if (cardOn && !joinCover.up) {
 		const card = run.card ?? null;
-		cardView.show(cardCover(card, cardTuningOf(card)), card?.phase === 'black' ? card.phaseMs : 0);
+		// The doors are shut and the city is not in (#3015): its loading screen, before the build blocks the page.
+		const loadingCover = loadingCovers(handoff.loading, card);
+		if (loadingCover) {
+			loadingSince ??= performance.now();
+			if (!loadingNamed) cardView.name(biomeName('city'));
+			loadingNamed = true;
+		} else {
+			loadingSince = null;
+			loadingNamed = false;
+		}
+		cardView.show(
+			loadingCover ? 1 : cardCover(card, cardTuningOf(card)),
+			loadingCover ? performance.now() - loadingSince! : card?.phase === 'black' ? card.phaseMs : 0
+		);
 		const cardSaid = card?.phase ?? 'armed';
 		if (document.body.dataset['card'] !== cardSaid) document.body.dataset['card'] = cardSaid;
 	}
