@@ -1,0 +1,169 @@
+// Continue to next level (#2907): from the Victory screen to Earth, the score with you.
+import { describe, expect, it } from 'vitest';
+import { pickBiome, pickCitySeed } from '../city/pick';
+import { citySim } from '../city/simCity';
+import { TIERS } from '../combat/damage';
+import { pickOpening, wavesOnEarth } from '../earth/invidWaves';
+import { EXPERIMENTS } from '../experiments';
+import { introEnabled } from '../intro/launch';
+import { cityRulesData } from '../net';
+import { buildCityRules } from '../net/cityRules';
+import { isRunStart, startRun, type RunStart } from '../net/start';
+import { code, hands } from '../players/stepWorld.checks';
+import { quitRun, stepRun, type Run, type RunRules } from '../run';
+import { scoreOf } from '../score/score';
+import { canGoAgain } from '../waves/waves';
+import {
+	carriedOf,
+	consumeContinue,
+	CONTINUE_KEY,
+	continueSearch,
+	isCarried,
+	markContinue,
+	nextBiome,
+	pickContinue,
+	type Carried
+} from './continue';
+
+const DECK: RunStart = { from: 'deck', speed: 0, stages: [] };
+const WON: Carried = { kills: 6, worth: 6 * TIERS.grunt + 20, ms: 240_000 };
+
+function rulesFor(search: string, arrival: boolean): RunRules {
+	const data = cityRulesData(search, { seed: 5, lowPower: false, arrival });
+	return buildCityRules(data, code, {
+		sim: citySim(search, 5, { lowPower: false, graze: data.graze })
+	});
+}
+
+function store(kept: Record<string, string> = {}) {
+	return {
+		kept,
+		getItem: (k: string) => kept[k] ?? null,
+		setItem: (k: string, v: string) => void (kept[k] = v),
+		removeItem: (k: string) => void delete kept[k]
+	};
+}
+const blocked = {
+	getItem: () => {
+		throw new Error('SecurityError');
+	},
+	setItem: () => {
+		throw new Error('SecurityError');
+	},
+	removeItem: () => {
+		throw new Error('SecurityError');
+	}
+};
+
+describe('whether there is a next level (#2907)', () => {
+	it('is Earth from Macross City with the switch on; nowhere with it off, in a shared world, or from Earth', () => {
+		// The page that flew the space chase stays the space page once it is in the city.
+		for (const from of ['space', 'city'] as const) {
+			expect(nextBiome({ on: true, from, shared: false })).toBe('earth');
+			expect(nextBiome({ on: false, from, shared: false })).toBeNull();
+			expect(nextBiome({ on: true, from, shared: true })).toBeNull();
+		}
+		expect(nextBiome({ on: true, from: 'earth', shared: false })).toBeNull();
+	});
+
+	it('is one switch in Experimental, off by default', () => {
+		const entries = EXPERIMENTS.filter((e) => e.issue === 2907);
+		expect(entries.map((e) => [e.label, e.kind])).toEqual([['Earth', 'switch']]);
+		const [off, on] = entries[0]!.options;
+		expect(off!.value).toBeNull();
+		expect(pickContinue('')).toBe(false);
+		expect(pickContinue(`?${entries[0]!.param}=${on!.value}`)).toBe(true);
+	});
+});
+
+describe('the hand-off over the reload (#2907)', () => {
+	it('is read once: a later plain reload is a new run, where one starts today', () => {
+		const s = store();
+		expect(markContinue(s, WON)).toBe(true);
+		expect(consumeContinue(s)).toEqual(WON);
+		expect(s.kept).toEqual({});
+		expect(consumeContinue(s)).toBeNull();
+		// Where storage is blocked nothing throws, and it says it could not be left.
+		expect(markContinue(blocked, WON)).toBe(false);
+		expect(markContinue(null, WON)).toBe(false);
+		expect(consumeContinue(blocked)).toBeNull();
+		expect(consumeContinue(null)).toBeNull();
+	});
+
+	it('still goes to Earth on a damaged score, with none: the first paint has already cleared the title', () => {
+		for (const bad of ['', '{nope', 'null', '{"kills":-1,"worth":0,"ms":0}'])
+			expect(consumeContinue(store({ [CONTINUE_KEY]: bad })), bad).toEqual({
+				kills: 0,
+				worth: 0,
+				ms: 0
+			});
+	});
+
+	it('boots riding in, hunted, whatever start the link named, and keeps its other words', () => {
+		for (const link of [
+			'',
+			'?biome=city&at=chase&wave=won&cityseed=7',
+			'?intro=1&cityseed=7',
+			'?biome=city&interior=3&shotkills=5'
+		]) {
+			const search = continueSearch(link);
+			expect(pickBiome(search), link).toBe('earth');
+			expect(wavesOnEarth(search), link).toBe(true);
+			expect(introEnabled(search), link).toBe(false);
+			expect(pickOpening(search), link).toEqual({ index: 0, lull: false });
+			expect(search, link).not.toMatch(/wave|interior|shot/);
+			if (link.includes('cityseed')) expect(pickCitySeed(search, () => 0)).toBe(7);
+		}
+	});
+});
+
+describe('the score comes with you (#2907, #1590)', () => {
+	it('is the won run’s, as it stands on the Victory screen', () => {
+		const rules = rulesFor('?biome=city&cityseed=5&at=chase&wave=won', true);
+		let run = startRun(rules, {
+			from: 'chase',
+			speed: 150,
+			stages: [{ kind: 'tally', kills: 6 }]
+		});
+		for (let t = 0; t < 400 && !canGoAgain(run.waves, rules.waves); t++)
+			run = stepRun(run, hands(), rules).run;
+		expect(canGoAgain(run.waves, rules.waves)).toBe(true);
+		expect(carriedOf(run)).toEqual({
+			kills: run.waves!.kills,
+			worth: run.waves!.worth,
+			ms: run.clock
+		});
+		expect(run.waves!.kills).toBeGreaterThanOrEqual(6);
+	});
+
+	it('is counted on from on Earth: its kills, their worth and its time, in the run over', () => {
+		const rules = rulesFor('?biome=earth&cityseed=5&at=chase', false);
+		const fresh = startRun(rules, DECK);
+		const run = startRun(rules, { ...DECK, carried: WON });
+		// Nothing else about the start is any different.
+		expect(run).toEqual({
+			...fresh,
+			waves: { ...fresh.waves, kills: WON.kills, worth: WON.worth, beforeMs: WON.ms }
+		});
+		const end = (r: Run) => stepRun(quitRun(r), hands(), rules).over!;
+		const over = end(run);
+		const ms = end(fresh).ms + WON.ms;
+		expect(over).toMatchObject({ kills: WON.kills, worth: WON.worth, ms, wave: 1 });
+		expect(over.score).toBe(scoreOf({ kills: WON.kills, worth: WON.worth, ms }));
+	});
+
+	it('is plain data at the wire, and a wrong one is refused', () => {
+		const start = { ...DECK, carried: WON };
+		expect(isRunStart(JSON.parse(JSON.stringify(start)))).toBe(true);
+		expect(isCarried(WON)).toBe(true);
+		for (const carried of [
+			null,
+			{},
+			{ ...WON, kills: 1.5 },
+			{ ...WON, kills: -1 },
+			{ ...WON, worth: -1 },
+			{ ...WON, ms: Infinity }
+		])
+			expect(isRunStart({ ...DECK, carried }), JSON.stringify(carried)).toBe(false);
+	});
+});

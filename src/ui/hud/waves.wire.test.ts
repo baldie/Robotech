@@ -29,7 +29,10 @@ class El {
 	}
 	after() {}
 	setAttribute() {}
-	replaceChildren() {}
+	replaceChildren(...els: El[]) {
+		this.children.splice(0, this.children.length, ...els);
+	}
+	focus() {}
 	addEventListener(type: string, act: () => void) {
 		this.on.set(type, act);
 	}
@@ -40,7 +43,7 @@ class El {
 }
 
 /** The page wired in space, as a friend's plain link opens; `into` moves it to a city's run and rules. */
-function openedInSpace() {
+function openedInSpace(next: string | null = null) {
 	vi.stubGlobal('document', { createElement: () => new El(), body: new El() });
 	const hud = new El();
 	let rules: RunRules = buildSpaceRules(
@@ -51,14 +54,18 @@ function openedInSpace() {
 	const pressBuy = vi.fn();
 	const pressReady = vi.fn();
 	const refocus = vi.fn();
+	const again = vi.fn();
+	const onward = vi.fn();
 	const waves = wireWaves({
 		hud: hud as unknown as HTMLElement,
 		waveHud: { update() {} } as Parameters<typeof wireWaves>[0]['waveHud'],
 		run: () => run,
 		rules: () => rules,
 		device: () => 'mouse',
-		retryDue: () => false,
-		again() {},
+		retryDue: () => next !== null,
+		again,
+		nextBiome: () => next,
+		onward,
 		act() {},
 		refocus,
 		input: { pressBuy, pressReady, storeCursor: () => 0, setStock() {} }
@@ -68,6 +75,10 @@ function openedInSpace() {
 		pressBuy,
 		pressReady,
 		refocus,
+		again,
+		onward,
+		/** The Victory screen's buttons. */
+		choices: () => hud.all((e) => !!e.dataset['choice']),
 		show(r: Run, rr: RunRules) {
 			[run, rules] = [r, rr];
 			waves.frame({ ended: null, down: null });
@@ -174,5 +185,20 @@ describe('the lull between waves on Earth (#2906)', () => {
 		expect(fight.scouts).toHaveLength(4);
 		page.show(fight, third);
 		expect(page.clock()).toBeNull();
+	});
+});
+
+describe('Continue to next level (#2907)', () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	it('is on the Victory screen with a next biome, and goes on, never again', () => {
+		const page = openedInSpace('Earth');
+		const { rules, run } = stood('chase', '&wave=won', () => []);
+		const won = { ...run, waves: { ...run.waves!, phase: 'won' as const, phaseMs: 60_000 } };
+		page.show(won, rules);
+		expect(page.choices().map((b) => b.dataset['choice'])).toEqual(['endless', 'next', 'again']);
+		page.choices()[1]!.on.get('click')!();
+		expect(page.onward).toHaveBeenCalledTimes(1);
+		expect(page.again).not.toHaveBeenCalled();
 	});
 });

@@ -222,7 +222,7 @@ import {
 	cardTuningOf,
 	pickBiomeCard
 } from './core/biomeCard/card';
-import { createBiomeCardView } from './ui/biomeCard';
+import { createBiomeCardView, SLOW_MS } from './ui/biomeCard';
 import { createJoinCover } from './ui/mp/joinCover';
 import { doorsClosed } from './core/mission/doors';
 import { heldView, startHold, type Hold } from './core/camera/hold';
@@ -635,6 +635,14 @@ import { pickChatDemo, pickMpChat } from './core/net/mpChat';
 import { pickMpCoop, pickMpWorld } from './core/net/mpWorld';
 import { hushInput } from './core/net/hush';
 import { loadStartBiome, saveStartBiome, startBiomeSearch } from './core/startBiome';
+import {
+	carriedOf,
+	consumeContinue,
+	continueSearch,
+	markContinue,
+	nextBiome,
+	pickContinue
+} from './core/continue/continue';
 import { bootGraphicsSearch, loadGraphics, saveGraphics } from './render/graphics';
 import { seatLivery, type Livery } from './core/livery/livery';
 
@@ -664,7 +672,7 @@ const bootPerfCapture = loadPerfCapture(browserStore(), deviceUnlocked);
 // Graphics (#2445): what the player turned off, on any device, over the experiments' looks.
 const bootGraphics = loadGraphics(browserStore());
 const experimentWords = experimentSearch(location.search, bootExperiments);
-const search = withSkipIntro(
+const linkSearch = withSkipIntro(
 	perfCaptureSearch(
 		startBiomeSearch(
 			bootGraphicsSearch(location.search, experimentWords, bootGraphics),
@@ -674,6 +682,9 @@ const search = withSkipIntro(
 	),
 	consumeSkipIntroOnce(sessionStore())
 );
+/** The score brought here by Continue to next level (#2907), whose reload this boot is; null for any other. */
+const continued = consumeContinue(sessionStore());
+const search = continued ? continueSearch(linkSearch) : linkSearch;
 const resetButton = document.querySelector<HTMLButtonElement>('#reset')!;
 resetButton.hidden = !restartShown({
 	unlocked: deviceUnlocked,
@@ -1354,6 +1365,8 @@ function awaitBiome(inCity: boolean, join: JoinWait | null = null): Promise<void
 	});
 }
 if (cardOn) void awaitBiome(onGround(biome));
+// With no card to take over the one up since the first paint (#2907, index.html), it goes now.
+else if (continued) cardView.show(0, 0);
 // Protoculture (#361), standard with On foot: the
 // chime when one is picked up, and its id on the page and as an event for a
 // headless check. With Run meters on, each adds a tick to every bar (#444).
@@ -2248,10 +2261,41 @@ const waves = wireWaves({
 	device: hudDevice,
 	retryDue,
 	again: () => reset(true),
+	nextBiome: () => {
+		const to = nextBiome({ on: continueOn, from: biome, shared: sharedWorld || !!joinedCity });
+		return to && biomeName(to).name;
+	},
+	onward: goOnward,
 	act: actOn,
 	refocus: () => canvas.focus({ preventScroll: true }),
 	input
 });
+/** Options > Experimental > Earth (#2907): the Victory screen offers the next level. */
+const continueOn = pickContinue(search) && !!sessionStore();
+/** Continue to next level was pressed (#2907): the page is on its way out. */
+let leaving = false;
+/**
+ * Continue to next level (#2907, core/continue): the card up, then the reload.
+ * The picture's memory is let go by hand, not left for the browser to find
+ * while Earth is already loading: a phone may not have room for both.
+ */
+function goOnward() {
+	if (leaving || !markContinue(sessionStore(), carriedOf(run))) return;
+	leaving = true;
+	// This frame is the last: none after it takes the card down again.
+	engine.stopRenderLoop();
+	requestAnimationFrame(() => {
+		cardView.name(biomeName('earth'));
+		cardView.show(1, SLOW_MS);
+		// Two more: the card is on the glass before the picture behind it goes.
+		requestAnimationFrame(() =>
+			requestAnimationFrame(() => {
+				canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
+				location.reload();
+			})
+		);
+	});
+}
 let holeShown: boolean | null = null;
 const frame = createReadySignal(window);
 /**
@@ -2263,11 +2307,11 @@ function arrivalStart(stages: readonly StartStage[]): RunStart {
 	const pose: StartStage[] = startSong ? [{ kind: 'song' }] : startDoors ? [{ kind: 'doors' }] : [];
 	return { from: startChase ? 'chase' : 'arrival', speed: 150, stages: [...pose, ...stages] };
 }
-let run = begin(
-	startArriving
-		? arrivalStart([...spareStage(), ...chaseStages(), ...grabStage()])
-		: { from: 'title', speed: 0, stages: [...spareStage(), ...chaseStages(), ...grabStage()] }
-);
+const opening: RunStart = startArriving
+	? arrivalStart([...spareStage(), ...chaseStages(), ...grabStage()])
+	: { from: 'title', speed: 0, stages: [...spareStage(), ...chaseStages(), ...grabStage()] };
+// With the score of the level before, when this one was continued to (#2907).
+let run = begin(continued ? { ...opening, carried: continued } : opening);
 // With no title the boot itself raises the card (#1756), on the run (#2426).
 if (cardOn && !intro)
 	run = netClient.act(run, { kind: 'card', entry: 'start', cut: cardCut }, rules);
@@ -3923,6 +3967,8 @@ function replayStart(back: boolean): RunStart {
 function reset(again = false) {
 	// A shared world starts again for nobody but whoever is MIA in it (#1597, #2434).
 	if (sharedWorld && !run.death.mia) return;
+	// Continued to (#2907): the mark is spent, so the page's own link says where a new run starts.
+	if (continued) return location.reload();
 	flightLog?.select();
 	const back = again && !!rules.arrival;
 	// Only a run that arrived goes back to space: `?biome=city` stays in the city.
@@ -5114,7 +5160,12 @@ engine.runRenderLoop(() => {
 		}
 		cardView.show(
 			loadingCover ? 1 : cardCover(card, cardTuningOf(card)),
-			loadingCover ? performance.now() - loadingSince! : card?.phase === 'black' ? card.phaseMs : 0
+			loadingCover
+				? performance.now() - loadingSince!
+				: card?.phase === 'black'
+					? // Continued to (#2907), it has said "Loading…" since the first paint.
+						card.phaseMs + (continued ? SLOW_MS : 0)
+					: 0
 		);
 		const cardSaid = card?.phase ?? 'armed';
 		if (document.body.dataset['card'] !== cardSaid) document.body.dataset['card'] = cardSaid;

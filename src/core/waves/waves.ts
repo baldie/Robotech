@@ -295,6 +295,8 @@ export interface Waves {
 	readonly kills?: number;
 	/** Those foes' hits to kill, summed (#1589): how tough they were, a score input; absent for none. */
 	readonly worth?: number;
+	/** The time the score came in with from the level before (#2907, core/continue), ms, its kills and worth in those above; absent for none. */
+	readonly beforeMs?: number;
 	/** The player ended the run from the ESC menu (#1590): `over` follows on the next step. */
 	readonly quit?: true;
 	/** The run is over (#1590): how. Set on the step that says so (core/run `RunOver`). */
