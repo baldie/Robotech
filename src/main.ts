@@ -5874,7 +5874,7 @@ engine.runRenderLoop(() => {
 		device: input.device,
 		depth: !!worldReticle
 	});
-	const reticleShown = reticleHow === 'world' && reticleVisible();
+	const reticleShown = reticleHow === 'world' && !watchEye && reticleVisible();
 	if (reticleShown) placeReticle(reticleAt);
 	else worldReticle?.hide();
 	engineSound.film.gun(armed && input.firing && !run.meters?.gunLocked);
