@@ -222,6 +222,8 @@ export interface ParkedCar {
 	 * (core/city/roofCar). The boost multiplies on top. Absent reads as 1.
 	 */
 	readonly topScale?: number;
+	/** Left for years (#2893, Placement.left): whole, but its engine never starts. Absent: it may. */
+	readonly seized?: true;
 }
 
 /**
@@ -395,6 +397,11 @@ export function tiltStep(
 /** The car the pilot drives. */
 export interface Drive extends MovedCar {
 	readonly cls: CarClass;
+	/**
+	 * Its engine has not turned in years (#2893, `ParkedCar.seized`): it never
+	 * starts, though it is no wreck (`dead`) and still breaks and burns as any car.
+	 */
+	readonly seized?: true;
 	/** Ground velocity, m/s. */
 	readonly vx: number;
 	readonly vz: number;
@@ -443,9 +450,9 @@ export function boosted(
 	};
 }
 
-/** Whether the driven car's engine runs (#1333): not dead, and somebody at the wheel, another player too (#2490). */
-export function engineOn(d: Pick<Drive, 'dead' | 'seat' | 'drivenBy'>): boolean {
-	return !d.dead && (d.seat === 'driver' || d.drivenBy !== undefined);
+/** Whether the driven car's engine runs (#1333): not dead nor seized (#2893), and somebody at the wheel, another player too (#2490). */
+export function engineOn(d: Pick<Drive, 'dead' | 'seized' | 'seat' | 'drivenBy'>): boolean {
+	return !d.dead && !d.seized && (d.seat === 'driver' || d.drivenBy !== undefined);
 }
 
 /** Faster than this (m/s) in one step is no ride but a jump (a stalled link caught up): read as standing. */
@@ -523,7 +530,8 @@ export function drivableCars(placements: readonly Placement[]): ParkedCar[] {
 			hd: (d * p.scale) / 2,
 			h: h * p.scale,
 			doorOpen: p.item.endsWith('.open'),
-			...(p.topScale !== undefined ? { topScale: p.topScale } : {})
+			...(p.topScale !== undefined ? { topScale: p.topScale } : {}),
+			...(p.left ? { seized: true as const } : {})
 		});
 	}
 	return out;
@@ -714,6 +722,8 @@ export interface CarOffer {
 	readonly car: ParkedCar;
 	/** It will start (whole, or moved and alive), or not (dented, or died). */
 	readonly runs: boolean;
+	/** Whole, but seized (#2893): it takes the pilot in and never starts. */
+	readonly seized?: true;
 	/** The seat on the side the pilot stands (#1333), or the one free in another player's car (#2490). Absent reads as the driver's. */
 	readonly seat?: CarSeat;
 }
@@ -746,9 +756,11 @@ export function carOffer(
 		const was = car.health === null ? condition(car.id) : 'whole';
 		if (was === 'gone' || was === 'burning') continue;
 		bestD = d;
+		const whole = was === 'whole' && !car.dead;
 		best = {
 			car: parked,
-			runs: was === 'whole' && !car.dead,
+			runs: whole && !parked.seized,
+			...(whole && parked.seized ? { seized: true as const } : {}),
 			seat: car.seatFree ?? seatSide(car, x, z)
 		};
 	}
@@ -773,7 +785,8 @@ export function boardCar(
 		z: car.z,
 		heading: car.heading,
 		health: car.health ?? t.classes[car.cls].health,
-		dead: !offer.runs,
+		dead: !offer.runs && !offer.seized,
+		...(offer.seized ? { seized: true as const } : {}),
 		doorOpen: false,
 		// It sits as it was left (#2331).
 		...(car.tilt ? { tilt: car.tilt } : {}),
@@ -999,7 +1012,7 @@ export function stepDrive(
 		else if (vf > k.reverse * throttle)
 			vf = Math.max(k.reverse * throttle, vf + k.accel * throttle * dt);
 		else vf = toward0(vf, k.drag * dt);
-	} else vf = toward0(vf, (d.dead ? t.deadDrag : k.drag) * dt);
+	} else vf = toward0(vf, (d.dead || d.seized ? t.deadDrag : k.drag) * dt);
 	// Braking: the stick against the way it rolls. Pulling away: past PULL_AWAY from below it.
 	const brake =
 		(throttle > 0.05 && rolled < -0.5) || (throttle < -0.05 && rolled > 0.5) ? Math.abs(rolled) : 0;

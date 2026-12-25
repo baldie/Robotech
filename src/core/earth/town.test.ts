@@ -179,7 +179,8 @@ describe('a run with no Veritech (#2889)', () => {
 		}
 	});
 
-	it('gets into a car left in the street, and breaks a shopfront with it', () => {
+	// None of the town's own starts (#2893, leftStreets.test): this one is made to, for the glass.
+	it('breaks a shopfront with a car that is moving', () => {
 		const start = begin();
 		expect(start.noMachine).toBe(true);
 		const { cars, code: drive, tuning } = rules.drive!;
@@ -190,7 +191,7 @@ describe('a run with no Veritech (#2889)', () => {
 			{ x: car.x + Math.cos(car.heading) * 1.8, y: 0, z: car.z - Math.sin(car.heading) * 1.8 },
 			car.heading - Math.PI / 2
 		);
-		expect(driveOffer(beside, rules)).toBe('in');
+		expect(driveOffer(beside, rules)).toBe('dead');
 		// A run-up at a shop's front, a little off its door.
 		const shop = sim.layout.buildings.findIndex((b) => b.parts[0]!.shops);
 		const { a, b, out } = streetDoorsOf(sim.layout, shop).find((d) => !d.back)!;

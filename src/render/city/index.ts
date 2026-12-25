@@ -35,6 +35,7 @@ import { createSeeMask, SEE_CELL, SEE_INWARD, type SeeMask } from '../../core/ci
 import type { ShipHit } from '../../core/city/shipHits';
 import { WORLD_GROUP } from '../groups';
 import { ASPHALT_SIZE, asphaltTexels } from './asphalt';
+import { OLD_ROAD_SIZE, oldRoadDefine, oldRoadTexels, oldStreets } from './oldRoad';
 import { createBeacons } from './beacons';
 import type { Beacon } from './build';
 import { buildCity, SIGN_DEPTH, SIGN_INKS } from './build';
@@ -206,21 +207,27 @@ const asphaltOf = new WeakMap<Scene, RawTexture>();
 function asphaltTexture(scene: Scene): RawTexture {
 	let texture = asphaltOf.get(scene);
 	if (texture) return texture;
-	texture = new RawTexture(
-		asphaltTexels(),
-		ASPHALT_SIZE,
-		ASPHALT_SIZE,
+	texture = roadTexture(scene, 'City asphalt', asphaltTexels(), ASPHALT_SIZE);
+	asphaltOf.set(scene, texture);
+	return texture;
+}
+
+/** A road's texture from its texels: tiling, mipmapped, and sharp at a slant. */
+function roadTexture(scene: Scene, name: string, texels: Uint8Array, size: number): RawTexture {
+	const texture = new RawTexture(
+		texels,
+		size,
+		size,
 		Constants.TEXTUREFORMAT_RGBA,
 		scene,
 		true,
 		false,
 		Texture.TRILINEAR_SAMPLINGMODE
 	);
-	texture.name = 'City asphalt';
+	texture.name = name;
 	texture.wrapU = texture.wrapV = Texture.WRAP_ADDRESSMODE;
 	// Read at a slant down every street: anisotropy keeps it from blurring or crawling.
 	texture.anisotropicFilteringLevel = 8;
-	asphaltOf.set(scene, texture);
 	return texture;
 }
 
@@ -236,8 +243,16 @@ export function cityMaterial(
 		hole = false,
 		cuts = DOOR_CUTS,
 		shaded = false,
-		see = null
-	}: { hole?: boolean; cuts?: number; shaded?: boolean; see?: SeePlan | null } = {}
+		see = null,
+		old = null
+	}: {
+		hole?: boolean;
+		cuts?: number;
+		shaded?: boolean;
+		see?: SeePlan | null;
+		/** The ground of a place left for years (#2893): its streets, broken (oldRoad.ts). */
+		old?: CityLayout | null;
+	} = {}
 ): ShaderMaterial {
 	const rig = shaded ? rigOf(scene) : null;
 	const mode = rig?.mode ?? 'off';
@@ -257,6 +272,7 @@ export function cityMaterial(
 				...cover.uniforms,
 				...(lowSun ? ['sunTone', 'sunShade'] : []),
 				...(see ? ['seeRect'] : []),
+				...(old ? ['oldStreets'] : []),
 				...(look.lights ? ['warmth'] : [])
 			],
 			samplers: [
@@ -265,10 +281,12 @@ export function cityMaterial(
 					: mode === 'contact'
 						? ['asphalt', 'contact']
 						: ['asphalt', 'contact', ...SHADOW_SAMPLERS]),
-				...(see ? ['seeMask'] : [])
+				...(see ? ['seeMask'] : []),
+				...(old ? ['oldRoad'] : [])
 			],
 			defines: [
 				...cover.defines,
+				...(old ? [oldRoadDefine(old.streets.length)] : []),
 				...(lowSun ? ['#define LOW_SUN'] : []),
 				...(hole ? ['#define HOLE', `#define HOLES ${cuts}`] : []),
 				...(see ? ['#define SEE', `#define SEE_INWARD ${SEE_INWARD.toFixed(2)}`] : []),
@@ -285,6 +303,13 @@ export function cityMaterial(
 	if (see) {
 		m.setTexture('seeMask', see.texture);
 		m.setVector4('seeRect', see.rect);
+	}
+	if (old) {
+		m.setArray4('oldStreets', oldStreets(old));
+		// The place's own, so it goes with the material that draws it.
+		const road = roadTexture(scene, 'Old road', oldRoadTexels(), OLD_ROAD_SIZE);
+		m.setTexture('oldRoad', road);
+		m.onDisposeObservable.addOnce(() => road.dispose());
 	}
 	rig?.receive(m, 'city');
 	if (shaded) coverMaterial(scene, m);
@@ -470,7 +495,11 @@ export function createCity(
 	const holeData: number[] = new Array<number>(DOOR_CUTS * 4).fill(0);
 	const axesData: number[] = new Array<number>(DOOR_CUTS * 4).fill(0);
 	const hold = toMesh(geometry.hold, 'City hold', scene);
-	hold.material = material;
+	// A place left for years has its streets drawn broken (#2893): the ground's own material, and only there.
+	const plate = localeOf(layout).abandoned
+		? cityMaterial(scene, 'City ground, old road', look, { shaded: true, old: layout })
+		: material;
+	hold.material = plate;
 	// The ways in cut through its wall (#1398): only a city entered through them asks for any.
 	let holdCut: ShaderMaterial | null = null;
 	// Whether the hold should wear it: put on once compiled (#2458, render/readySwap).
@@ -482,10 +511,13 @@ export function createCity(
 	// The hold's walls and roof stand for the horizon round the city, and enclose the sun's whole square (#1650).
 	noShadow([hold], 'sky');
 	meshes.push(hold);
-	const lanes = toMesh(geometry.markings, 'City lanes', scene);
-	lanes.material = paint;
-	noShadow([lanes], 'ground');
-	meshes.push(lanes);
+	// None where every street's paint has worn away (#2893).
+	if (hasGeometry(geometry.markings)) {
+		const lanes = toMesh(geometry.markings, 'City lanes', scene);
+		lanes.material = paint;
+		noShadow([lanes], 'ground');
+		meshes.push(lanes);
+	}
 
 	// Only a place with a window wall has a pane in it (#2808).
 	if (localeOf(layout).windowDepth > 0) meshes.push(windowGlass(scene, layout, look));
@@ -549,6 +581,7 @@ export function createCity(
 		if (!camera) return;
 		eye.copyFrom(camera.globalPosition);
 		material.setVector3('eye', eye);
+		if (plate !== material) plate.setVector3('eye', eye);
 		holed.setVector3('eye', eye);
 		holdCut?.setVector3('eye', eye);
 		paint.setVector3('eye', eye);
@@ -557,6 +590,7 @@ export function createCity(
 		// Metres a pixel spans per metre of distance, for the plated walls (shader.ts).
 		const pixel = (2 * Math.tan(camera.fov / 2)) / Math.max(scene.getEngine().getRenderHeight(), 1);
 		material.setFloat('pixel', pixel);
+		if (plate !== material) plate.setFloat('pixel', pixel);
 		holed.setFloat('pixel', pixel);
 		holdCut?.setFloat('pixel', pixel);
 		if (holdCutWanted && holdCut) swapWhenReady([hold], holdCut);
@@ -586,7 +620,7 @@ export function createCity(
 			}
 			if (!cuts.length) {
 				holdCutWanted = false;
-				hold.material = material;
+				hold.material = plate;
 				return;
 			}
 			const centres = new Array<number>(BREACH_CUTS * 4).fill(0);
