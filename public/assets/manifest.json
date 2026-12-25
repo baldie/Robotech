@@ -91,6 +91,34 @@
 		}
 	},
 	{
+		"id": "invid-scout",
+		"variant": "slice",
+		"source": "assets/source/invid-scout/scout.glb",
+		"sourceHash": "294c4b8ed942def9",
+		"outputs": [
+			"license.txt",
+			"scout.glb"
+		],
+		"bytes": 60222,
+		"sourceTriangles": 9780,
+		"triangles": 9780,
+		"primitives": 2,
+		"images": 1,
+		"settings": {
+			"targetTriangles": null,
+			"maxTriangles": 10500,
+			"pivot": "source",
+			"maxTextureSize": 2048,
+			"keepMaps": [
+				"baseColor"
+			],
+			"join": false,
+			"bakePose": false,
+			"compress": "draco",
+			"textureCompress": "webp"
+		}
+	},
+	{
 		"id": "meltrandi",
 		"variant": "slice",
 		"source": "assets/source/meltrandi/scene.gltf",

@@ -79,6 +79,16 @@ foot on Earth (#2911) is a **modified version** of that rider, fitted to the
 game's own skeleton so it can walk, the blue of its helmet painted red and of
 its knees green (`tools/pilot/cvr3.ts`).
 
+### Invid Scout (#3119)
+
+`assets/source/invid-scout` — CC-BY-4.0
+
+> This work is based on "INVID - Robotech version" (https://www.thingiverse.com/thing:6605113) by jaimezegpi (https://www.thingiverse.com/jaimezegpi/designs) licensed under CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+The files here and in the game are a **modified version** of that 3D-printing
+file: put together, its two guns removed, painted, slimmed down and made to
+move.
+
 ### Zentraedi flagship (battle backdrop, the large ships)
 
 `assets/source/Nupetitet` — CC-BY-NC-SA-4.0 (http://creativecommons.org/licenses/by-nc-sa/4.0/)

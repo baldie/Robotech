@@ -1,0 +1,12 @@
+Model Information:
+* title:	INVID - Robotech version
+* source:	https://www.thingiverse.com/thing:6605113
+* author:	jaimezegpi (https://www.thingiverse.com/jaimezegpi/designs)
+
+Model License:
+* license type:	CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+This is a modified version (#3119): put together from the pieces of a 3D-printing
+file, its two guns removed, painted, slimmed down and made to move by
+tools/assets/blender/invid_scout.py.
