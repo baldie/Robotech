@@ -474,9 +474,7 @@ export function boosted(
 }
 
 /** Whether the driven car's engine runs (#1333): not dead, seized (#2893) nor dry (#2897), and somebody at the wheel, another player too (#2490). */
-export function engineOn(
-	d: Pick<Drive, 'dead' | 'seized' | 'dry' | 'seat' | 'drivenBy'>
-): boolean {
+export function engineOn(d: Pick<Drive, 'dead' | 'seized' | 'dry' | 'seat' | 'drivenBy'>): boolean {
 	return !d.dead && !d.seized && !d.dry && (d.seat === 'driver' || d.drivenBy !== undefined);
 }
 

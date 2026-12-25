@@ -5038,7 +5038,7 @@ engine.runRenderLoop(() => {
 			? easePilot(lookNow(lerpPilot(run.footBefore, run.foot, alpha)), eased)
 			: null;
 	// Whatever the pilot holds (#918), in the right fist (#862): the arm takes it.
-	footStage?.carry(carryPose && !!run.foot && !!heldBy(run, rules));
+	footStage?.carry(carryPose && !!pilotNow && !!heldBy(run, rules));
 	// The train drawn on the run's clock (#932), between steps as the pilot is,
 	// so the car a rider stands in is the car drawn; under MIA its own clock slows it (#460).
 	if (cityNow && down === null)

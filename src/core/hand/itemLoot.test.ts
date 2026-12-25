@@ -24,7 +24,12 @@ const lying = { x: 33, y: 0, z: -7 };
 describe('held items on the radar (#1247)', () => {
 	it('marks every item kind the radar marked before it was picked up', () => {
 		// The kit's rack is a toolkit, the tape's shelf a cassette, the beacon's shelf a beacon.
-		expect(ITEM_LOOT).toEqual({ kit: 'toolkit', tape: 'cassette', beacon: 'beacon' });
+		expect(ITEM_LOOT).toEqual({
+			kit: 'toolkit',
+			tape: 'cassette',
+			beacon: 'beacon',
+			cell: 'protoculture'
+		});
 	});
 
 	it('the kit: its rack, then nowhere while held, then where it was dropped', () => {
