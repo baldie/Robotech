@@ -227,6 +227,8 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 	 * has gone in, and whether the last is still to be answered.
 	 */
 	let steps = false;
+	/** The Intruders come in it (#3030). */
+	let waves = false;
 	let end: WorldEnd | null = null;
 	let entry = 0;
 	let awaiting = false;
@@ -339,6 +341,7 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 				seed = m.seed;
 				arriveDelayMs = m.arriveDelayMs ?? 0;
 				steps = !!m.shared;
+				waves = !!m.waves;
 				// A new seat in a shared world has a new craft: what was flown before it is over.
 				if (reseat && !steps) resend();
 				reseat = false;
@@ -528,7 +531,7 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 			return steps;
 		},
 		get waves() {
-			return false;
+			return waves;
 		},
 		enter(to) {
 			end = to;

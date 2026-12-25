@@ -265,8 +265,9 @@ export async function fetchWorlds(
 		controller.abort();
 	}, timeoutMs);
 	const start = now();
+	const query = !options.shared ? '' : options.waves ? '?shared=1&waves=1' : '?shared=1';
 	try {
-		const res = await fetchImpl(`${mpHttpUrl(wsUrl)}/worlds${options.shared ? '?shared=1' : ''}`, {
+		const res = await fetchImpl(`${mpHttpUrl(wsUrl)}/worlds${query}`, {
 			method: 'GET',
 			signal: controller.signal
 		});

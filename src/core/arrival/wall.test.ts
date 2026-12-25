@@ -14,7 +14,7 @@ import {
 	type Arrival
 } from './arrival';
 import { ceilingBreach } from './ceiling';
-import { DOORS, doorsWanted, stepDoors } from './doors';
+import { DOORS, doorsWanted, outside, stepDoors } from './doors';
 import { looseDebris } from './debris';
 import { cityEntry, landing, pickEntry, WALL_BREACH, wallBreach } from './wall';
 
@@ -163,6 +163,14 @@ describe('the doors (#594)', () => {
 		const waiting = foe({ drop: { delayMs: 500, to: { x: 0, y: 200, z: 0 }, speed: 0 } });
 		expect(doorsWanted(ceilingBreach(layout), null, { x: 0, y: 100, z: 0 }, [waiting])).toBe(false);
 		expect(doorsWanted(breach, null, { x: 0, y: 100, z: 0 }, [waiting])).toBe(true);
+	});
+
+	it('open for another player still behind the wall, and for nobody flying about inside it (#3030)', () => {
+		const at = (x: number) => ({ x: CITY.x0 + x, y: breach.hole.y, z: breach.hole.z });
+		const want = (...crafts: Vec3[]) =>
+			doorsWanted(breach, null, at(300), [], outside(breach, crafts));
+		expect(want(at(20), at(-80))).toBe(true);
+		expect(want(at(20))).toBe(false);
 	});
 
 	it('open and shut over their times', () => {

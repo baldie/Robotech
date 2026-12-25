@@ -4,6 +4,7 @@
  * credited once. In a small world; `coopWaves.sweep.test.ts` has the real city.
  */
 import { describe, expect, it } from 'vitest';
+import { createHealth } from '../../combat/damage';
 import { playsCutScenes } from '../../guardian/windowCut';
 import { STEP_MS } from '../../loop';
 import { allFoes, idOf } from '../../body/foes';
@@ -59,7 +60,7 @@ describe('one wave for everybody in a shared world (#3030)', () => {
 		inside.enter(1, 'ada', PLAIN_SCREEN);
 		expect(inside.waves).toBe(true);
 		expect(inside.world!.waves).toMatchObject({ index: 0, phase: 'fighting' });
-		expect(inside.world!.lead).toMatchObject({ role: 'tactical' });
+		expect(inside.world!.lead!.health).toEqual(createHealth('grunt'));
 		inside.enter(2, 'ben', PLAIN_SCREEN);
 		// They come in through the doors, as a run does alone, and the wave is the one there is.
 		for (const p of Object.values(inside.world!.players)) expect(p.arrival?.phase).toBe('descent');
