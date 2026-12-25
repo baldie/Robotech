@@ -16,7 +16,6 @@ import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
-import type { Vec3 } from '../../core/math';
 import { smoothstep } from '../../core/math';
 import { WORLD_GROUP } from '../groups';
 import { castShadow, noShadow } from '../shadowPolicy';
@@ -47,11 +46,11 @@ export const TAIL = {
 } as const;
 
 /** The light round a lamp: metres across at the least and the most, its share of the way to the eye between, and how strong at its middle. */
-export const LAMP_LIGHT = { least: 0.4, most: 2.4, share: 0.05, strength: 0.85 } as const;
-/** Those lights: one for each side's pair in front, one behind. Where, and which way it shines. */
+export const LAMP_LIGHT = { least: 0.3, most: 2.4, share: 0.05, strength: 0.85 } as const;
+/** Those lights: one for each inner lamp in front, one behind. Where, and which way it shines. */
 const LIGHTS = [
-	{ at: [0.17, 0.985, 0.67], way: 1, colour: [1, 0.86, 0.5] },
-	{ at: [-0.17, 0.985, 0.67], way: 1, colour: [1, 0.86, 0.5] },
+	{ at: [0.104, 0.975, 0.63], way: 1, colour: [1, 0.86, 0.5] },
+	{ at: [-0.104, 0.975, 0.63], way: 1, colour: [1, 0.86, 0.5] },
 	{ at: [0, 1.08, -1.08], way: -1, colour: [1, 0.16, 0.1] }
 ] as const;
 
@@ -180,7 +179,11 @@ function skinOnto(mesh: Mesh, body: AbstractMesh, parts: readonly string[]): voi
 	body.computeWorldMatrix(true);
 	mesh.bakeTransformIntoVertices(Matrix.Invert(body.getWorldMatrix()));
 	mesh.setVerticesData('matricesIndices', new Float32Array(held), false);
-	mesh.setVerticesData('matricesWeights', new Float32Array(parts.flatMap(() => [1, 0, 0, 0])), false);
+	mesh.setVerticesData(
+		'matricesWeights',
+		new Float32Array(parts.flatMap(() => [1, 0, 0, 0])),
+		false
+	);
 	mesh.numBoneInfluencers = 1;
 	mesh.parent = body.parent;
 	mesh.position.copyFrom(body.position);
@@ -198,8 +201,6 @@ export interface CycloneFittings {
 	stand(down: boolean): void;
 	/** A cell going in, `s` seconds since it was put to the tank; past the end, or NaN, nothing. */
 	fill(s: number): void;
-	/** The lamps' light turned to the eye: after the bike is placed. */
-	frame(eye: Vec3): void;
 	dispose(): void;
 }
 
@@ -227,7 +228,7 @@ export function fitCyclone(scene: Scene, model: CycloneModel): CycloneFittings {
 		);
 	const [bright, dark] = [shade(true), shade(false)];
 
-	// The light round them: discs turned to the eye each frame.
+	// The light round them: discs turned, as they are drawn, to whichever eye draws them.
 	const soft = new StandardMaterial('Cyclone lamplight', scene);
 	soft.diffuseColor = Color3.Black();
 	soft.specularColor = Color3.Black();
@@ -258,7 +259,10 @@ export function fitCyclone(scene: Scene, model: CycloneModel): CycloneFittings {
 	// The stand, and the seat under the lid: plain dark metal.
 	const metal = cityHaze(new StandardMaterial('Cyclone fittings', scene));
 	metal.specularColor = Color3.Black();
+	// Light enough to be seen on the shaded side of the machine.
+	metal.emissiveColor = new Color3(0.4, 0.4, 0.42);
 	metal.backFaceCulling = false;
+	metal.twoSidedLighting = true;
 	const legs = new Shape();
 	const steel: Rgb = [0.62, 0.63, 0.68];
 	legs.rod([-0.07, 0.3, -0.12], [-0.31, 0.055, -0.17], 0.014, steel);
@@ -313,6 +317,40 @@ export function fitCyclone(scene: Scene, model: CycloneModel): CycloneFittings {
 	const ahead = new Vector3();
 	const [toEye, side, over] = [new Vector3(), new Vector3(), new Vector3()];
 	const positions = new Float32Array(discs.positions.length);
+	const turnLights = () => {
+		const eye = scene.activeCamera?.globalPosition;
+		if (!eye) return;
+		const world = root.computeWorldMatrix(true);
+		Vector3.TransformNormalFromFloatsToRef(0, 0, 1, world, ahead);
+		let o = 0;
+		for (const { at, way } of LIGHTS) {
+			Vector3.TransformCoordinatesFromFloatsToRef(...(at as [number, number, number]), world, spot);
+			toEye.set(eye.x - spot.x, eye.y - spot.y, eye.z - spot.z);
+			const far = Math.max(toEye.length(), 1e-3);
+			toEye.scaleInPlace(1 / far);
+			// Only from the side it shines to, and full on from well round it.
+			const seen = smoothstep(0, 0.45, Vector3.Dot(toEye, ahead) * way);
+			const { least, most, share } = LAMP_LIGHT;
+			const size = (Math.min(most, Math.max(least, far * share)) / 2) * seen;
+			spot.addInPlace(toEye.scale(Math.min(0.06, far / 4)));
+			Vector3.CrossToRef(Vector3.UpReadOnly, toEye, side);
+			if (side.lengthSquared() < 1e-6) side.set(1, 0, 0);
+			side.normalize();
+			Vector3.CrossToRef(toEye, side, over);
+			positions.set([spot.x, spot.y, spot.z], o);
+			o += 3;
+			for (let r1 = 1; r1 <= RINGS; r1++)
+				for (let k = 0; k < SPOKES; k++) {
+					const t = (k / SPOKES) * 2 * Math.PI;
+					const [u, v] = [Math.cos(t) * size * (r1 / RINGS), Math.sin(t) * size * (r1 / RINGS)];
+					positions[o++] = spot.x + side.x * u + over.x * v;
+					positions[o++] = spot.y + side.y * u + over.y * v;
+					positions[o++] = spot.z + side.z * u + over.z * v;
+				}
+		}
+		halo.updateVerticesData('position', positions);
+	};
+	halo.onBeforeRenderObservable.add(turnLights);
 	return {
 		meshes,
 		lights(on) {
@@ -330,38 +368,6 @@ export function fitCyclone(scene: Scene, model: CycloneModel): CycloneFittings {
 			cell.setEnabled(filling);
 			open(now?.lid ?? 0);
 			if (now) cell.position.set(0, SEAT.y + SEAT.over * (1 - now.down), SEAT.z);
-		},
-		frame(eye) {
-			if (!lit) return;
-			const world = root.computeWorldMatrix(true);
-			Vector3.TransformNormalFromFloatsToRef(0, 0, 1, world, ahead);
-			let o = 0;
-			for (const { at, way } of LIGHTS) {
-				Vector3.TransformCoordinatesFromFloatsToRef(...(at as [number, number, number]), world, spot);
-				toEye.set(eye.x - spot.x, eye.y - spot.y, eye.z - spot.z);
-				const far = Math.max(toEye.length(), 1e-3);
-				toEye.scaleInPlace(1 / far);
-				// Only from the side it shines to, and full on from well round it.
-				const seen = smoothstep(0, 0.45, Vector3.Dot(toEye, ahead) * way);
-				const { least, most, share } = LAMP_LIGHT;
-				const size = (Math.min(most, Math.max(least, far * share)) / 2) * seen;
-				spot.addInPlace(toEye.scale(Math.min(0.06, far / 4)));
-				Vector3.CrossToRef(Vector3.UpReadOnly, toEye, side);
-				if (side.lengthSquared() < 1e-6) side.set(1, 0, 0);
-				side.normalize();
-				Vector3.CrossToRef(toEye, side, over);
-				positions.set([spot.x, spot.y, spot.z], o);
-				o += 3;
-				for (let r1 = 1; r1 <= RINGS; r1++)
-					for (let k = 0; k < SPOKES; k++) {
-						const t = (k / SPOKES) * 2 * Math.PI;
-						const [u, v] = [Math.cos(t) * size * (r1 / RINGS), Math.sin(t) * size * (r1 / RINGS)];
-						positions[o++] = spot.x + side.x * u + over.x * v;
-						positions[o++] = spot.y + side.y * u + over.y * v;
-						positions[o++] = spot.z + side.z * u + over.z * v;
-					}
-			}
-			halo.updateVerticesData('position', positions);
 		},
 		dispose() {
 			for (const m of [...meshes, warm]) m.dispose();

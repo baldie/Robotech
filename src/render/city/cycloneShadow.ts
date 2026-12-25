@@ -12,8 +12,8 @@ import type { Scene } from '@babylonjs/core/scene';
 import { shadowOnly } from '../casters';
 import { castShadow } from '../shadowPolicy';
 
-/** Corners nearer than this (m) become one: under a cascade's own texel at its finest, 7 cm. */
-export const COARSE = 0.06;
+/** Corners nearer than this (m) become one: about a cascade's own texel at its finest, 7 cm, and a phone affords two of them. */
+export const COARSE = 0.1;
 
 /** The same shape in far fewer triangles: its corners drawn together on a grid, and what that flattens left out. */
 export function coarse(

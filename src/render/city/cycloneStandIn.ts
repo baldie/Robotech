@@ -63,7 +63,6 @@ export function cycloneWheel(): Geometry {
 	return g;
 }
 
-
 export function createStandIn(scene: Scene, look: CityLook, root: TransformNode): CycloneBody {
 	const mat = material(scene, look, 'Cyclone', undefined, true);
 	const make = (name: string, g: Geometry, y = 0, z = 0): Mesh => {

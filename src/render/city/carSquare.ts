@@ -21,9 +21,15 @@ const MARGIN = 1.04;
 const apart = (car: CarCaster, pilot: PilotCaster) =>
 	Math.hypot(pilot.x - car.x, pilot.y + PILOT_MAP.middle - car.y, pilot.z - car.z);
 
+/** A Cyclone (#2910) keeps its map until its pilot is further off than this (m): it stands 5 m from where a run starts. */
+export const BIKE_REACH = 8;
+/** With a pilot walking about it, its square grows in steps this long (m): the outline holds still between them. */
+const BIKE_STEP = 2;
+
+const reach = (car: CarCaster) => (car.bike ? BIKE_REACH : PILOT_GROUP_REACH);
+
 /** Whether `pilot` stands near enough to the car to share its map. */
-export const besideCar = (car: CarCaster, pilot: PilotCaster) =>
-	apart(car, pilot) <= PILOT_GROUP_REACH;
+export const besideCar = (car: CarCaster, pilot: PilotCaster) => apart(car, pilot) <= reach(car);
 
 export function carSquare(
 	car: CarCaster,
@@ -33,10 +39,10 @@ export function carSquare(
 	let half = car.radius * MARGIN;
 	for (const { pilot } of remotes) {
 		if (!pilot?.meshes.some((m) => !m.isDisposed() && m.getTotalVertices() > 0)) continue;
-		const d = apart(car, pilot);
-		if (d > PILOT_GROUP_REACH) continue;
+		if (!besideCar(car, pilot)) continue;
 		pilots.push(pilot);
-		half = Math.max(half, d + PILOT_MAP.half);
+		half = Math.max(half, apart(car, pilot) + PILOT_MAP.half);
 	}
+	if (car.bike && pilots.length) half = Math.ceil(half / BIKE_STEP) * BIKE_STEP;
 	return { center: [car.x, car.y, car.z], half, pilots };
 }

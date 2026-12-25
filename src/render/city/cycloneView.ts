@@ -14,6 +14,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import type { CarTilt } from '../../core/drive';
 import { multiply, type Vec3 } from '../../core/math';
 import { pilotCaster, setCarCaster } from '../casters';
+import { BIKE_REACH } from './carSquare';
 import { fitCyclone } from './cycloneFittings';
 import { createCycloneModel, type CycloneModels } from './cycloneModel';
 import { coarseCaster } from './cycloneShadow';
@@ -127,7 +128,7 @@ function realBody(scene: Scene, from: CycloneModels, root: TransformNode): Cyclo
 		meshes: [...model.meshes, ...fittings.meshes, coarse],
 		fallen: WRECK.fallen,
 		rides: true,
-		frame({ at, steer, rolled, ridden, running, wreck: blown, filled }, eye) {
+		frame({ at, steer, rolled, ridden, running, wreck: blown, filled }) {
 			if (blown !== burnt) {
 				wreck(blown);
 				pose++;
@@ -146,10 +147,9 @@ function realBody(scene: Scene, from: CycloneModels, root: TransformNode): Cyclo
 			fittings.stand(!ridden && !blown);
 			fittings.lights(running && !blown);
 			if (!blown) fittings.fill(filled);
-			fittings.frame(eye);
 			// The fine shadow (#2766): ridden, or with its pilot on foot near by; the coarse one else.
 			const near = pilotCaster(scene);
-			const fine = ridden || (!!near && Math.hypot(near.x - at.x, near.z - at.z) < 6);
+			const fine = ridden || (!!near && Math.hypot(near.x - at.x, near.z - at.z) < BIKE_REACH);
 			if (fine)
 				setCarCaster(scene, {
 					meshes: casters,

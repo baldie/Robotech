@@ -1,5 +1,5 @@
 // The Cyclone burnt out (#2910): its own paint gone to soot, ash and bare rust,
-// in patches with hard edges as everything here is painted. A plugin on the
+// drifting into one another, for hard patches read as camouflage. A plugin on the
 // bike's paint and not a second one, so nothing compiles as it blows; each bike
 // has a paint of its own, so the spare does not burn with the first.
 import type { Material } from '@babylonjs/core/Materials/material';
@@ -12,11 +12,11 @@ const NAME = 'CycloneBurn';
 
 /** Linear colours (taste: materials, a guess, Taste.md): most of it soot, ash over that, rust showing through. */
 export const BURNT = {
-	soot: [0.013, 0.012, 0.011],
-	ash: [0.085, 0.078, 0.072],
-	rust: [0.115, 0.04, 0.016],
+	soot: [0.022, 0.02, 0.019],
+	ash: [0.1, 0.093, 0.086],
+	rust: [0.15, 0.055, 0.022],
 	/** Patches a metre. */
-	patch: 9,
+	patch: 13,
 	/** How much of the paint's own light and dark still shows. */
 	paint: 0.07
 } as const;
@@ -89,8 +89,8 @@ float burnNoise(vec3 p) {
 		vec3 burnAt = vPositionW * ${BURNT.patch.toFixed(1)};
 		float burnA = burnNoise(burnAt) * 0.65 + burnNoise(burnAt * 2.7) * 0.35;
 		float burnR = burnNoise(burnAt * 0.8 + 19.0) * 0.6 + burnNoise(burnAt * 3.3 + 7.0) * 0.4;
-		vec3 burnPaint = mix(${vec(BURNT.soot)}, ${vec(BURNT.ash)}, smoothstep(0.54, 0.57, burnA));
-		burnPaint = mix(burnPaint, ${vec(BURNT.rust)}, smoothstep(0.62, 0.65, burnR));
+		vec3 burnPaint = mix(${vec(BURNT.soot)}, ${vec(BURNT.ash)}, smoothstep(0.35, 0.8, burnA));
+		burnPaint = mix(burnPaint, ${vec(BURNT.rust)}, smoothstep(0.62, 0.76, burnR));
 		burnPaint += dot(surfaceAlbedo, vec3(0.3, 0.59, 0.11)) * ${BURNT.paint.toFixed(3)};
 		surfaceAlbedo = mix(surfaceAlbedo, burnPaint, cycloneBurnt);
 	}
