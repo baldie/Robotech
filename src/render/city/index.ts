@@ -241,6 +241,8 @@ export function cityMaterial(
 ): ShaderMaterial {
 	const rig = shaded ? rigOf(scene) : null;
 	const mode = rig?.mode ?? 'off';
+	// A low sun (#2890) colours what no shadow map covers: a room.
+	const lowSun = mode === 'full' ? undefined : look.sun;
 	// The street's takes the covered spaces (#1085, cover.ts); an interior's never.
 	const cover = shaded ? coverOptions(scene) : { defines: [], uniforms: [] };
 	const m = new ShaderMaterial(
@@ -253,6 +255,7 @@ export function cityMaterial(
 				...(hole ? [...uniforms, 'holes', 'holeAxes'] : uniforms),
 				...(mode === 'off' ? [] : SHADOW_UNIFORMS),
 				...cover.uniforms,
+				...(lowSun ? ['sunTone', 'sunShade'] : []),
 				...(see ? ['seeRect'] : []),
 				...(look.lights ? ['warmth'] : [])
 			],
@@ -266,6 +269,7 @@ export function cityMaterial(
 			],
 			defines: [
 				...cover.defines,
+				...(lowSun ? ['#define LOW_SUN'] : []),
 				...(hole ? ['#define HOLE', `#define HOLES ${cuts}`] : []),
 				...(see ? ['#define SEE', `#define SEE_INWARD ${SEE_INWARD.toFixed(2)}`] : []),
 				// `?glassfix=off` (#933): the facades' glass open to their far corners, as before.
@@ -285,6 +289,10 @@ export function cityMaterial(
 	rig?.receive(m, 'city');
 	if (shaded) coverMaterial(scene, m);
 	m.setTexture('asphalt', asphaltTexture(scene));
+	if (lowSun) {
+		m.setVector3('sunTone', new Vector3(...lowSun.lit));
+		m.setVector3('sunShade', new Vector3(...lowSun.shade));
+	}
 	m.setVector3('key', new Vector3(...look.key).normalize());
 	m.setVector3('haze', new Vector3(...look.haze));
 	m.setVector3('hazeRange', new Vector3(...look.hazeRange));

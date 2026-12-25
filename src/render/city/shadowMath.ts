@@ -92,9 +92,13 @@ export const PILOT_MAP = {
 	bias: 0.03
 } as const;
 
-export function pilotMapFor(lowPower: boolean): Pick<Cascade, 'size' | 'half' | 'bias'> {
+/** `lowSun` (#2890): a shadow several times the pilot's length draws each texel out as long, so four times as many. */
+export function pilotMapFor(
+	lowPower: boolean,
+	lowSun = false
+): Pick<Cascade, 'size' | 'half' | 'bias'> {
 	return {
-		size: lowPower ? PILOT_MAP.sizeLowPower : PILOT_MAP.size,
+		size: (lowPower ? PILOT_MAP.sizeLowPower : PILOT_MAP.size) * (lowSun ? 4 : 1),
 		half: PILOT_MAP.half,
 		bias: PILOT_MAP.bias
 	};

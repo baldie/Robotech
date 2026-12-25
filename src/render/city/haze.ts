@@ -17,10 +17,17 @@ const looks = new WeakMap<Scene, CityLook>();
 
 /**
  * Sets where this scene's haze starts (#2441, cityAir.ts) and its own warm
- * lights (#2443, cityLights.ts): before anything in the hold is made.
+ * lights (#2443, cityLights.ts): before anything in the hold is made. `place`
+ * is what another place's look has in place of the city's (#2890, townLight.ts),
+ * its haze included.
  */
-export function setCityAir(scene: Scene, air: CityAir, lights: CityLights | null = null): void {
-	if (air.hazeNear === null && !lights) {
+export function setCityAir(
+	scene: Scene,
+	air: CityAir,
+	lights: CityLights | null = null,
+	place: Partial<CityLook> | null = null
+): void {
+	if (air.hazeNear === null && !lights && !place) {
 		looks.delete(scene);
 		return;
 	}
@@ -28,7 +35,8 @@ export function setCityAir(scene: Scene, air: CityAir, lights: CityLights | null
 	looks.set(scene, {
 		...CITY_LOOK,
 		hazeRange: [air.hazeNear ?? near, far, most],
-		...(lights ? { lights } : {})
+		...(lights ? { lights } : {}),
+		...place
 	});
 }
 
