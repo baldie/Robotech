@@ -698,23 +698,6 @@ body[data-prompts] :is(#repair-radial, #use-hold) .say {
 #settings [role='switch']:focus-visible b {
 	color: #000;
 }
-/* The gravity slider (#2848): a switch's words, its multiplier lit as a lamp. */
-#settings .settings-slider label {
-	font-weight: var(--ui-weight);
-	text-transform: uppercase;
-	letter-spacing: var(--ui-track);
-}
-#settings .settings-slider output {
-	font-weight: var(--ui-weight);
-	color: var(--ui-amber);
-}
-#settings .settings-slider input {
-	accent-color: var(--ui-amber);
-}
-#settings .settings-slider input:disabled + button,
-#settings .settings-slider:has(input:disabled) output {
-	color: var(--ui-phos-dim);
-}
 /* An Experimental choice (#255) always names its option: lit. */
 #experiments button:not([role='switch']) b {
 	font-weight: var(--ui-weight);

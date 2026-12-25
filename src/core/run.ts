@@ -155,6 +155,7 @@ import {
 } from './mission/slipstream';
 import type { IntruderAi } from './mission/tactics';
 import { pointAt, type Path } from './mission/path';
+import { GRAVITY_SCALE } from './gravityScale';
 import { ENTRY, entryLead } from './guide/entry';
 import {
 	createLead,
@@ -1348,11 +1349,6 @@ export interface Run {
 	 * speed held to the roll's gain until it gains no faster. Absent or false otherwise.
 	 */
 	readonly climbOut?: boolean;
-	/**
-	 * The player's gravity slider (#2848, core/gravityScale): how many times as
-	 * hard their Guardian or Battloid falls. Absent at 1, and in a shared world.
-	 */
-	readonly gravityScale?: number;
 	/**
 	 * The panes of glass broken this run (#1391, guide/glassRounds), by id
 	 * (city/glass Pane), in the order they broke: a round flies in through
@@ -5851,8 +5847,7 @@ function onWheels(
 	intent: InputIntent,
 	out: boolean,
 	guardian: NonNullable<RunRules['guardian']>,
-	ground: readonly Box[],
-	weight: number
+	ground: readonly Box[]
 ): {
 	step: { mode: ModeState; craft: FlightState; footfall: false; landed: null };
 	wheels: Wheels;
@@ -5871,7 +5866,7 @@ function onWheels(
 	const swing = (out ? STEP_MS : -STEP_MS) / 1000 / guardian.tuning.canopySeconds;
 	const held = heldOnWheels(craft, STEP_MS);
 	// Left where it landed (#2961), a roof can fall from under it; space has no gravity to take it down.
-	const g = guardian.space ? 0 : guardian.tuning.gravity * weight;
+	const g = guardian.space ? 0 : guardian.tuning.gravity * GRAVITY_SCALE;
 	const left = out && wheels.taxi ? leftOn(ground, street, held, mode.vy, g) : null;
 	return {
 		step: {
@@ -7660,8 +7655,7 @@ function stepBody(
 						parked ? PARKED : intent,
 						out,
 						guardian,
-						wheelsGround(run.mission, rules, guardian, craft),
-						run.gravityScale ?? 1
+						wheelsGround(run.mission, rules, guardian, craft)
 					)
 				: null;
 		if (rolled) wheels = rolled.wheels;
@@ -7684,7 +7678,6 @@ function stepBody(
 							ground: guardian.ground,
 							...(guardian.near ? { near: guardian.near } : {}),
 							minSpeed: rules.flight.minSpeed,
-							...(run.gravityScale ? { weight: run.gravityScale } : {}),
 							...(guardian.floor !== undefined ? { floor: guardian.floor } : {}),
 							// The intruders' bodies, where the contact table leaves them to its step (#953, `own`).
 							bodies: guardian.space

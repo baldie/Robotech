@@ -34,8 +34,6 @@ export interface MenuFocus {
 	/** Focus the control the menu opens on. */
 	first(): void;
 	move(to: 'up' | 'down'): void;
-	/** A pad's d-pad left or right: a step of the slider in focus (#2848). */
-	nudge?(to: 'left' | 'right'): void;
 	/** A pad's A: press the focused control. */
 	activate(): void;
 	trapTab(event: { shiftKey: boolean; preventDefault(): void }): void;
@@ -143,7 +141,6 @@ export function createMenuController(options: MenuControllerOptions) {
 			}
 			for (const intent of intents) {
 				if (intent === 'up' || intent === 'down') focus.move(intent);
-				else if (intent === 'left' || intent === 'right') focus.nudge?.(intent);
 				else if (intent === 'confirm') focus.activate();
 				else if (intent === 'back') {
 					hide();

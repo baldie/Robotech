@@ -16,6 +16,7 @@
  * Taste calls (taste:audio for the clatter, a guess for the look): the size,
  * the kick and the cap are guesses, cheap to change here.
  */
+import { GRAVITY_SCALE } from '../gravityScale';
 import type { Vec3 } from '../math';
 
 export const CASING = {
@@ -250,19 +251,17 @@ function ride(c: Casing, dtS: number, floorY: number, pull: number) {
  * falls on to the street rather than stopping in the air at roof height. One
  * at rest looks only while `floorsMove` (a building is down, #2721): it goes
  * down with the roof under it, flat and unheard, onto the wreck.
- * `gravityScale` is the player's slider (#2848), the run's own.
  */
 export function stepCasings(
 	pool: CasingPool,
 	dtS: number,
 	strikes: CasingStrike[] = [],
 	floorAt?: FloorAt,
-	floorsMove = false,
-	gravityScale = 1
+	floorsMove = false
 ) {
 	if (dtS <= 0) return strikes;
 	const dtMs = dtS * 1000;
-	const pull = CASING.gravity * gravityScale;
+	const pull = CASING.gravity * GRAVITY_SCALE;
 	for (const c of pool.casings) {
 		if (!c.live) continue;
 		c.ageMs += dtMs;
