@@ -260,6 +260,11 @@ export type WaveTuning = Omit<typeof WAVES, 'lineup'> & {
 	readonly start?: number;
 	/** With `start` at the lineup's end, the run opens on the first endless wave (#1590, `?wave=endless`). */
 	readonly endless?: boolean;
+	/**
+	 * The waves go on past the lineup by themselves (#3034, a shared world's): endless
+	 * from the first, no Victory after the boss, and nobody's to choose or to end.
+	 */
+	readonly onward?: true;
 	/** The run opens won, the boss just down (#1590, `?wave=won`): capture of the Victory choice. */
 	readonly won?: boolean;
 	/** False (`?siege=off`, #1836): no Torrak siege walker in the waves (an officer in its place). Absent: on. */
@@ -289,6 +294,8 @@ export interface Waves {
 	 * three waves and victory.
 	 */
 	readonly endless?: Endless;
+	/** The rest of a wave too big to be in the city at once (#3034, ./crowd). Absent: all of it is in. */
+	readonly reserve?: Reserve;
 	/** On Earth (#2906, core/earth/invidWaves): the first wave's Invid has been on to the player. Absent: not yet, or not there. */
 	readonly met?: true;
 	/** Foes brought down this run (#1590, a score input for #1589); absent for none yet. */
@@ -303,9 +310,22 @@ export interface Waves {
 	readonly over?: 'mia' | 'quit';
 }
 
+/** Foes still outside, in the order they come, and how many of the wave are in at once. */
+export interface Reserve {
+	readonly slots: readonly Slot[];
+	readonly alive: number;
+}
+
 export interface Endless {
 	readonly seed: number;
 }
+
+/** Who the waves are for (#3034), and the way in of one who waited outside its wave (null: the doors). */
+export interface Party {
+	readonly players: number;
+	readonly more?: (slot: Slot, left: number) => RaidBreak | null;
+}
+const ALONE: Party = { players: 1 };
 
 /** What changed this step, for main.ts to draw and sound. */
 export interface WaveEvents {
@@ -671,7 +691,8 @@ export function stepWaves(
 	breach: CeilingBreach,
 	dtMs: number,
 	tuning: WaveTuning,
-	raid?: (index: number, count: number) => RaidBreak | null
+	raid?: (index: number, count: number) => RaidBreak | null,
+	_party: Party = ALONE
 ): { waves: Waves; lead: Lead | null; events: WaveEvents } {
 	const phaseMs = waves.phaseMs + dtMs;
 	if (waves.phase === 'won') return { waves: { ...waves, phaseMs }, lead, events: NO_EVENTS };

@@ -297,3 +297,40 @@ describe('every death of a pilot goes through the one damage path (#2428)', () =
 		expect(calls).toEqual(['run.ts']);
 	});
 });
+
+describe('the other players are heard from where they are (#3034)', () => {
+	const by = (who: string, said: Partial<RunStep>) =>
+		stepEvents(who, run, { run, contact: null, hit: null, ...said }, rules);
+	const hears = (me: string, events: readonly WorldEvent[], over: Partial<Run> = {}) =>
+		heardBy(me, { run: { ...run, ...over }, events } as Told);
+	const fired = { gun: { shots: [shot], from: v(1), muzzle: v(2), events: [] } };
+	const foot = { exited: false, boarded: false, footfall: true };
+
+	it('their guns and their feet, each at its place, by whose they are', () => {
+		const events = [
+			...by('ben', { ...fired, guardian: { footfall: true, landed: null } }),
+			...by('cal', { foot }),
+			...by('dee', { guardian: { footfall: false, landed: 9 } })
+		];
+		const at = run.craft.position;
+		expect(hears('ada', events).mates).toEqual([
+			{ kind: 'step', who: 'ben', at },
+			{ kind: 'gun', who: 'ben', at: v(2) },
+			{ kind: 'foot', who: 'cal', at },
+			{ kind: 'landed', who: 'dee', at }
+		]);
+		// Not this page's own, which it hears as ever.
+		const mine = hears('ben', events);
+		expect(mine.gun).toBeDefined();
+		expect(mine.mates!.map((m) => m.who)).toEqual(['cal', 'dee']);
+	});
+
+	it('nothing of one down in a hangar reaches the street, nor the street one down there', () => {
+		const events = by('ben', fired);
+		const players = { ben: { hangar: 0 } } as never;
+		expect(hears('ada', events).mates).toHaveLength(1);
+		expect(hears('ada', events, { players } as never).mates).toBeUndefined();
+		const below = { spacy: { inside: true, hangar: 0 } } as never;
+		expect(hears('ada', events, below).mates).toBeUndefined();
+	});
+});

@@ -32,6 +32,7 @@ import { engineMix, pickEngineLevel } from '../core/audio/engine';
 import { masterLevel, MIA_HUSH_TAU } from '../core/audio/miaHush';
 import { pickMuffle } from '../core/audio/muffle';
 import { pickFilmLevel, pickFilmSet, type FilmUseName } from '../core/audio/film';
+import type { MateEngine } from '../core/audio/mates';
 import { AIRBORNE_FADE_MS, pickIntruderLevel, type IntruderVoice } from '../core/audio/intruder';
 import { SPOOL_SECONDS, stepThrust } from '../core/exhaust/plume';
 import { preferPlaybackSession } from './audioSession';
@@ -55,6 +56,8 @@ export interface EngineAudio extends Sfx {
 	update(target: number, dtMs: number, lit?: boolean): void;
 	/** Every frame: the intruder's flight sound (core/audio/intruder intruderVoice). */
 	intruder(voice: IntruderVoice): void;
+	/** Every frame in a shared world (#3034): the other players' engines that are heard, each by its seat. */
+	mates(engines: readonly MateEngine[]): void;
 	/** The catapult fires (core/run catapultFired, #168): plays its one-shot once. */
 	catapult(): void;
 	/**
@@ -311,6 +314,7 @@ const silent: EngineAudio = {
 	setMuted() {},
 	update() {},
 	intruder() {},
+	mates() {},
 	catapult() {},
 	flyby() {},
 	doors() {},
@@ -867,6 +871,7 @@ export function createEngineAudio(
 			voice = next;
 			speak(INTRUDER_GLIDE);
 		},
+		mates() {},
 		flyby() {
 			if (whooshLevel !== null) playWhoosh(FLYBY_WHOOSH.gain, FLYBY_WHOOSH.rate);
 		},

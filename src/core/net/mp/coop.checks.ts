@@ -62,11 +62,11 @@ const WEAK: Lead = {
 };
 
 /** Seat `i`: a Battloid, 40 m along from the last, and the first wave's last foe before seat 0's. */
-export function gunner(i: number): Run {
+export function gunner(i: number, rules: RunRules = SMALL): Run {
 	const at = stood.craft.position;
 	const craft = { ...stood.craft, position: { ...at, x: at.x + i * 40 } };
 	return {
-		...createRun(SMALL, 'chase'),
+		...createRun(rules, 'chase'),
 		clock: stood.clock,
 		mode: stood.mode,
 		gun: stood.gun,

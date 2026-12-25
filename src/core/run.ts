@@ -1459,6 +1459,8 @@ export interface Others {
 	readonly onFoot: readonly Vec3[];
 	/** Which of `onFoot` (its indexes) nothing can hurt now (#3017): lost already, or stepped by nobody. Absent: none. */
 	readonly spared?: readonly number[];
+	/** How many of them play (#3034): a held seat's player does not. Only ever in a step of the world's. */
+	readonly playing?: number;
 	/** The racks (by building) whose kit is in one of their hands (#925). */
 	readonly racks: readonly number[];
 	/** The street bays a spare of theirs still waits at (#3032): no other comes up there. Absent: none. */

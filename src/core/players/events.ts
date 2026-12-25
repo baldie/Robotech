@@ -16,6 +16,7 @@
  * whose run it was.
  */
 import { alarmDue, breachTorn, formChanged, tookOff } from '../audio/film';
+import type { MateHeard } from '../audio/mates';
 import type { BodyEvent } from '../body/events';
 import type { ModeState } from '../guardian/mode';
 import type { Vec3 } from '../math';
@@ -90,6 +91,8 @@ export type Heard<R extends Run = View> = Omit<RunStep, 'run'> & {
 } & Partial<Facts> & {
 		/** Where another player's Veritech went down with them this step (#3032). */
 		readonly fallen?: readonly Vec3[];
+		/** The other players' guns and feet this step (#3034), for this page to hear from where they are. */
+		readonly mates?: readonly MateHeard[];
 	};
 
 type Tell<K extends Field> = (

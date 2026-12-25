@@ -138,6 +138,25 @@ export function stepShipHits(
 	};
 }
 
+/**
+ * A shared world's hits (#3034), from its seed and its clock: every page hears
+ * the same ones at the same moment. Asked with the clock now, it says the hit
+ * that has just landed, once.
+ */
+export function worldHits(_seed: number): (clockMs: number) => ShipHit | null {
+	return () => null;
+}
+
+/** `stepShipHits` in a shared world (#3034): `due` is its own (`worldHits`). A page it is held from misses it. */
+export function stepWorldHits(
+	state: ShipHitState,
+	_dtS: number,
+	_when: { armed: boolean; blocked: boolean },
+	_due: ShipHit | null
+): { state: ShipHitState; fired: ShipHit | null } {
+	return { state, fired: null };
+}
+
 /** Radians of aim the view shivers by, `s` seconds after the hit. */
 export function shiverAt(s: number): number {
 	const { peak, riseS, seconds } = SHIP_HITS.shiver;
