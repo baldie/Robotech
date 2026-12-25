@@ -7,12 +7,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createInteriors, sealedInterior } from '../../core/city/interior';
 import { macrossCity } from '../../core/city/levels';
 import { cityLayout } from '../../core/city/simCity';
-import { furnishOfficeFloor } from '../../core/city/office';
+import { furnishOfficeFloor, officeKits } from '../../core/city/office';
+import { TOWN, townLayout } from '../../core/earth/town';
 import { withDepots } from '../../core/depot/depots';
 import { footCamera } from '../../core/onfoot/camera';
 import { createPilot, lookFrom, PILOT } from '../../core/onfoot/pilot';
 import { CITY_LOOK } from './looks';
-import { floorAt, officeView, visiblePlacements } from './officeView';
+import { floorAt, officeView, TOWN_KITS, visiblePlacements } from './officeView';
 
 const loader = vi.hoisted(() => ({ urls: [] as string[], fail: new Set<string>() }));
 vi.mock('@babylonjs/core/Loading/sceneLoader', async (original) => ({
@@ -38,6 +39,15 @@ vi.mock('../../core/city/wreck', async (original) => {
 
 const city = macrossCity(5);
 const inside = createInteriors(city).interiorFor(361);
+
+describe("the Earth town's furniture (#3095)", () => {
+	it('comes from the kits loaded with the town, so no house loads one mid-run', () => {
+		const layout = townLayout(5);
+		const houses = createInteriors(layout, TOWN.houses);
+		const drawn = new Set(layout.buildings.flatMap((_, id) => officeKits(houses.interiorFor(id))));
+		expect([...drawn].sort()).toEqual([...TOWN_KITS].sort());
+	});
+});
 
 describe('which office floor is drawn (#317)', () => {
 	it('is the floor the eye stands on, switching halfway up the stair', () => {

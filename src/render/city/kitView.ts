@@ -542,6 +542,18 @@ export interface InstanceSetOptions {
 }
 
 /**
+ * A set filled by `replace` alone, as an office's is floor by floor (#3095): an
+ * item's meshes are made when it is first placed, not for every item of the kits
+ * as the set is. An office's kits hold hundreds, a floor uses some of them, and
+ * making them all took one long frame at every building approached. Indoor sets
+ * only: nothing it draws casts, so it must say why (`shadow`).
+ */
+export interface LazySetOptions extends InstanceSetOptions {
+	readonly lazy: true;
+	readonly shadow: ShadowOptOut;
+}
+
+/**
  * Whether `p` is drawn from `eye`: between `n2` and `r2` of it (squared
  * metres), and not hidden. If so its matrix is in slot `at` of `out`: the
  * poser's, else its placement's. Reach is taken by where the matrix stands
@@ -570,6 +582,14 @@ function gathers(
 	return true;
 }
 
+/** A group to make: `item`'s placements, drawn as `drawn` from `near` out to `reach`. */
+interface Planned {
+	readonly item: ItemRef;
+	readonly drawn: ItemRef;
+	readonly reach: number;
+	readonly near: number;
+}
+
 /**
  * Placements of kit items as thin instances: `update` uploads the ones within
  * reach of the eye. Each placement stays its own instance: a later change can
@@ -589,12 +609,16 @@ export class InstanceSet {
 	private aside: Placement | null = null;
 	/** The kit geometries this set draws shared, its claim on each freed with it (#1251). */
 	private readonly claims: Geometry[] = [];
+	/** With `lazy` (#3095): the items not yet placed, whose groups are made when `replace` first is. */
+	private readonly waiting = new Map<ItemRef, Planned[]>();
+	/** The last eye written, for a material made after it. */
+	private readonly eye = new Vector3();
 
 	constructor(
-		scene: Scene,
-		sources: KitItems,
+		private readonly scene: Scene,
+		private readonly sources: KitItems,
 		placements: readonly Placement[],
-		options: InstanceSetOptions
+		private readonly options: (InstanceSetOptions & { readonly lazy?: false }) | LazySetOptions
 	) {
 		this.slack = options.slack ?? GATHER_SLACK;
 		const byItem = new Map<ItemRef, Placement[]>();
@@ -603,7 +627,7 @@ export class InstanceSet {
 			if (list) list.push(p);
 			else byItem.set(p.item, [p]);
 		}
-		const plan: { item: ItemRef; drawn: ItemRef; reach: number; near: number }[] = [];
+		const plan: Planned[] = [];
 		for (const item of byItem.keys()) {
 			const reach = options.reach(item);
 			plan.push({ item, drawn: item, reach, near: 0 });
@@ -618,49 +642,14 @@ export class InstanceSet {
 		// stands in for it shut and open, #1044), or another set drawing the same
 		// item at once (two buildings' offices, the street's vending machines and
 		// an office's: #1251, pieces solid but not drawn).
-		for (const { item, drawn, reach, near } of plan) {
-			const source = sources.get(drawn);
-			if (!source) continue;
-			const fixed = byItem.get(item) ?? [];
-			const buffer = new Float32Array(Math.max(1, fixed.length) * 16);
-			const paint = isPaintedItem(drawn);
-			const tints = paint ? new Float32Array(Math.max(1, fixed.length) * 4) : null;
-			const chars = options.charrable?.(item) ? new Float32Array(Math.max(1, fixed.length)) : null;
-			const meshes = source.parts.map(({ mesh, map, glass }, k) => {
-				const m = shareMesh(mesh, `${options.name} ${drawn} ${k}`, options.parent ?? null);
-				if (options.ownGeometry || !this.claim(mesh.geometry)) m.makeGeometryUnique();
-				const material = sharedMaterial(
-					scene,
-					`${options.name} ${drawn} ${k}`,
-					map,
-					options.look,
-					reach,
-					near,
-					paint,
-					!!options.shaded,
-					!!chars,
-					!!glass,
-					isCarItem(drawn),
-					OVERLAY_OF[kitOverlay(drawn) ?? (source.rests ? 'flat' : 'none')],
-					!!options.look.lights && isStreetLamp(item),
-					options.day ?? null,
-					!!chars && isCarItem(drawn) && fixed.some((p) => p.left)
-				);
-				this.materials.add(material);
-				m.material = material;
-				m.renderingGroupId = WORLD_GROUP;
-				m.isPickable = false;
-				m.alwaysSelectAsActiveMesh = true;
-				m.doNotSyncBoundingInfo = true;
-				m.thinInstanceSetBuffer('matrix', buffer, 16, false);
-				if (tints) m.thinInstanceSetBuffer('tint', tints, 4, false);
-				if (chars) m.thinInstanceSetBuffer('burnt', chars, 1, false);
-				m.thinInstanceCount = 0;
-				m.setEnabled(false);
-				return m;
-			});
-			this.groups.push({ item, reach, near, meshes, fixed, buffer, tints, chars, count: 0 });
+		for (const p of plan) {
+			if (options.lazy) {
+				const list = this.waiting.get(p.item);
+				if (list) list.push(p);
+				else this.waiting.set(p.item, [p]);
+			} else this.addGroup(p, byItem.get(p.item) ?? []);
 		}
+		if (options.lazy) return;
 		const all = this.groups.flatMap((g) => g.meshes);
 		if (options.shadow === 'hull') {
 			casting(all);
@@ -717,6 +706,53 @@ export class InstanceSet {
 		}
 	}
 
+	/** Makes one group: its meshes, on their materials, with room for `fixed`. Draws nothing until `updateFixed`. */
+	private addGroup({ item, drawn, reach, near }: Planned, fixed: Placement[]): void {
+		const options = this.options;
+		const source = this.sources.get(drawn);
+		if (!source) return;
+		const buffer = new Float32Array(Math.max(1, fixed.length) * 16);
+		const paint = isPaintedItem(drawn);
+		const tints = paint ? new Float32Array(Math.max(1, fixed.length) * 4) : null;
+		const chars = options.charrable?.(item) ? new Float32Array(Math.max(1, fixed.length)) : null;
+		const meshes = source.parts.map(({ mesh, map, glass }, k) => {
+			const m = shareMesh(mesh, `${options.name} ${drawn} ${k}`, options.parent ?? null);
+			if (options.ownGeometry || !this.claim(mesh.geometry)) m.makeGeometryUnique();
+			const material = sharedMaterial(
+				this.scene,
+				`${options.name} ${drawn} ${k}`,
+				map,
+				options.look,
+				reach,
+				near,
+				paint,
+				!!options.shaded,
+				!!chars,
+				!!glass,
+				isCarItem(drawn),
+				OVERLAY_OF[kitOverlay(drawn) ?? (source.rests ? 'flat' : 'none')],
+				!!options.look.lights && isStreetLamp(item),
+				options.day ?? null,
+				!!chars && isCarItem(drawn) && fixed.some((p) => p.left)
+			);
+			this.materials.add(material);
+			if (options.lazy) material.setVector3('eye', this.eye);
+			m.material = material;
+			m.renderingGroupId = WORLD_GROUP;
+			m.isPickable = false;
+			m.alwaysSelectAsActiveMesh = true;
+			m.doNotSyncBoundingInfo = true;
+			m.thinInstanceSetBuffer('matrix', buffer, 16, false);
+			if (tints) m.thinInstanceSetBuffer('tint', tints, 4, false);
+			if (chars) m.thinInstanceSetBuffer('burnt', chars, 1, false);
+			m.thinInstanceCount = 0;
+			m.setEnabled(false);
+			return m;
+		});
+		this.groups.push({ item, reach, near, meshes, fixed, buffer, tints, chars, count: 0 });
+		if (options.lazy) noShadow(meshes, options.shadow, options.shadowNote);
+	}
+
 	/**
 	 * Swaps the placements for a new list (an interior's floors coming and
 	 * going, #317). Only items the set was built with are drawn; a buffer
@@ -728,6 +764,13 @@ export class InstanceSet {
 			const list = byItem.get(p.item);
 			if (list) list.push(p);
 			else byItem.set(p.item, [p]);
+		}
+		// In the order the set was given them, whatever order the floor lists them in.
+		for (const [item, plans] of this.waiting) {
+			const fixed = byItem.get(item);
+			if (!fixed) continue;
+			this.waiting.delete(item);
+			for (const p of plans) this.addGroup(p, fixed);
 		}
 		for (const g of this.groups) {
 			g.fixed = byItem.get(g.item) ?? [];
@@ -859,6 +902,7 @@ export class InstanceSet {
 
 	/** Every material's eye, for the ink's fade, the haze and the reach. */
 	setEye(eye: Vector3): void {
+		this.eye.copyFrom(eye);
 		for (const m of this.materials) m.setVector3('eye', eye);
 	}
 
