@@ -70,6 +70,21 @@ describe('the radar HUD (#415)', () => {
 	const pilot = { position: { x: 0, y: 0, z: 0 }, yaw: 0 };
 	const craft = { x: 0, y: 0, z: 0 };
 
+	it('shows the scope on Earth, which has cells to find and no dolls (#2897)', () => {
+		const { doc, appended } = fakeDoc();
+		const hud = createRadarHud(doc, () => {});
+		let made = 0;
+		const kit = {
+			protoculture: null,
+			cells: true,
+			radar: () => (made++, fakeRadar(frame(true), false))
+		};
+		for (let n = 0; n < 3; n++) hud.frame(kit, pilot, null, 16);
+		expect(appended).toHaveLength(1);
+		expect(appended[0]!.hidden).toBe(false);
+		expect(made).toBe(1);
+	});
+
 	it('shows nothing and makes nothing out of the city or with Protoculture off', () => {
 		const { doc, appended } = fakeDoc();
 		let asked = 0;

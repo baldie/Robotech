@@ -217,6 +217,8 @@ export interface CityBiome {
 		readonly world: FootWorld;
 		/** Protoculture pickups (#361): null with `?protoculture=off`. */
 		readonly protoculture: Protoculture | null;
+		/** The Earth town (#2897): its Protoculture is the run's cells, which the radar marks. */
+		readonly cells: boolean;
 		/** The protoculture radar (#415), with the pickups: a scope that pings a ring going out. */
 		radar(): Radar | null;
 		/** The foot stage; `livery` is the local pilot's helmet stripe (#2343): red when not given. */
@@ -1067,6 +1069,7 @@ function footKit(
 	return {
 		world,
 		protoculture,
+		cells: !localeOf(layout).shell,
 		radar: () =>
 			protoculture || !localeOf(layout).shell
 				? createRadar(
