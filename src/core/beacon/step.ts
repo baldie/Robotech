@@ -25,7 +25,7 @@ import {
 	type StrikeCut
 } from './beacon';
 import { allFoes, foeSpots, foeVictim, idOf, slotOf } from '../body/foes';
-import { bodyTarget, clear, exposure, type Occluders } from '../world/occlusion';
+import { bodyTarget, clear, exposure, inside, type Occluders } from '../world/occlusion';
 import { DAMAGE, type HitEvent } from '../combat/damage';
 import { carriedHere, forget } from '../hand/hand';
 import type { Vec3 } from '../math';
@@ -162,7 +162,7 @@ export function withStand(
 	if (!occluders) return cut;
 	const sees = (eye: Vec3, at: Vec3) =>
 		clear(occluders, at, eye, 'lock') && clear(occluders, eye, at, 'lock');
-	return { ...cut, stand: impactStand(s, beacon, sees) };
+	return { ...cut, stand: impactStand(s, beacon, sees, (at) => inside(occluders, at, 'lock')) };
 }
 
 export type BeaconRules = NonNullable<RunRules['beacon']>;

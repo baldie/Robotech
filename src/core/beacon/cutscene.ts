@@ -480,13 +480,16 @@ function impactEye(s: Strike, aim: Vec3, v: CutViewTuning, turn = 0, reach = 1, 
  * a building hides the shells landing. Then the first of the others that sees
  * the target and `enough` of the landings: swung round the target, least turn
  * first, then higher, then closer in. None does: the one that sees the most.
- * `sees` says whether nothing stands between an eye and a point. Worked out
- * once, as the volley leaves, so the eye never jumps in the shot.
+ * `sees` says whether nothing stands between an eye and a point, `buried`
+ * whether a point is inside a building, where no eye sees it: with a foe on a
+ * roof the target and some of the landings are, and no stand is tried for them
+ * (#3084). Worked out once, as the volley leaves, so the eye never jumps in the shot.
  */
 export function impactStand(
 	s: Strike,
 	beacon: Vec3,
 	sees: (eye: Vec3, at: Vec3) => boolean,
+	buried: (at: Vec3) => boolean,
 	v: CutViewTuning = CUT_VIEW
 ): Vec3 {
 	const aim = centre(s, beacon);
@@ -500,14 +503,22 @@ export function impactStand(
 				const turn = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * ((Math.PI * 2) / turns);
 				eyes.push(impactEye(s, aim, v, turn, reach, up));
 			}
+	const landings = s.rounds.map((r) => impactTarget(r.to)).filter((p) => !buried(p));
+	// Good enough: that share of them all, or every one that can be seen.
+	const goal = Math.min(Math.ceil(enough * s.rounds.length), landings.length);
 	let best = eyes[0]!;
 	let most = -1;
 	// Those that see the target; with none (it is under a roof the shells land on), any.
-	for (const any of [false, true]) {
+	for (const any of buried(target) ? [true] : [false, true]) {
 		for (const eye of eyes) {
 			if (!any && !sees(eye, target)) continue;
-			const seen = s.rounds.filter((r) => sees(eye, impactTarget(r.to))).length;
-			if (seen >= enough * s.rounds.length) return eye;
+			let seen = 0;
+			for (let i = 0; i < landings.length; i++) {
+				// Too few left to beat the best so far.
+				if (seen + landings.length - i <= most) break;
+				if (sees(eye, landings[i]!)) seen++;
+			}
+			if (seen >= goal) return eye;
 			if (seen > most) {
 				most = seen;
 				best = eye;
