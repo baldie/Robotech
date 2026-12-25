@@ -12,9 +12,10 @@ export default {
 			{ frame: 3, down: ['KeyF'] },
 			{ frame: 4, up: ['KeyF'] },
 			{ frame: 5, down: ['KeyW', 'ShiftLeft'] },
-			{ frame: 22, up: ['KeyW'], down: ['KeyA'] }
+			{ frame: 22, up: ['KeyW'], down: ['KeyA'] },
+			{ frame: 144, up: ['KeyA', 'ShiftLeft'] }
 		],
-		frame: 172,
+		frame: 150,
 		hud: true
 	}
 } satisfies Record<string, Scenario>;
