@@ -34,7 +34,8 @@ const world = roamWorld(layout, cityWorld(layout));
 const rules = { ...roamRules(world), learned: null };
 
 const I = 3;
-const J = 3;
+// Open sky: the elevated highway runs over the crossing at J 3, where she never lands (#3104).
+const J = 4;
 const start = { x: world.xs[I]!, y: ROAM.height.hunt, z: world.zs[J]! };
 
 function boss(health: Health = createHealth('leader')): Lead {
