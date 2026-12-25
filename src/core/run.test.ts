@@ -900,8 +900,10 @@ describe('Guardian mode in the run (#218)', () => {
 		expect(out.run.craft.position.y).toBeCloseTo(defaultGuardianTuning.parkFootHeight, 3);
 		expect(out.run.mode?.park).toBe(1);
 		expect(out.thuds).toHaveLength(1);
-		// Planted at half throttle with the stick centred: it stands still (#296).
-		expect(out.footfalls).toBe(0);
+		// Down with way still on it, it brakes in a step at most (#3022); then, planted at
+		// half throttle with the stick centred, it stands still (#296).
+		expect(out.footfalls).toBeLessThanOrEqual(1);
+		expect(fly(out.run, pilot(), 60 * 4, r).footfalls).toBe(0);
 		expect(Math.abs(out.run.craft.speed)).toBeLessThan(1);
 		// The gear is away while the legs are down.
 		expect(out.run.gear?.extension).toBe(0);
