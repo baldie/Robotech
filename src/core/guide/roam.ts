@@ -86,7 +86,7 @@ import { FOE_MUZZLES, muzzleAt, rauMuzzles } from '../foes/muzzles';
 import { rauAttitude } from '../foes/rauRig';
 import { FOE_LOOKS, foeModel, type FoeModelId, type PodTuning } from '../foes/pods';
 import { lookRotation } from '../mission/sequencer';
-import { inCone, missScale, overTop } from './aimCone';
+import { aimedOver, inCone, missScale, overTop } from './aimCone';
 import type { Lead, Walker } from './lead';
 import type { Role } from '../waves/waves';
 import {
@@ -3354,14 +3354,14 @@ function fire(
 				y: q.y + (glass.shot ? WINDOW_AIM : 0),
 				z: q.z + off.z * miss
 			};
-			if (machine) {
-				// Too near to miss it to the side: over the top. Laid short of it, the line is still climbing there.
-				const d = flat(position, q);
-				const at = d > 1e-6 ? flat(position, inCone(end, q, position, t.nearest)) / d : 1;
-				end.y += overTop(wide, d, range) * Math.min(1, at);
-			}
+			const start = { x: end.x - away.x * walk, y: end.y, z: end.z - away.z * walk };
+			// Too near to miss it to the side: over the top, across the line of fire (#3062).
+			const by = machine ? overTop(wide, flat(position, q), range) : 0;
+			if (by > 0)
+				for (const p of [start, end])
+					p.y = aimedOver(muzzle, q, flat(muzzle, inCone(p, q, position, t.nearest)), by);
 			aimTo = end;
-			aimFrom = { x: end.x - away.x * walk, y: end.y, z: end.z - away.z * walk };
+			aimFrom = start;
 			target = -1;
 			left = t.burstRounds;
 			bursts++;
