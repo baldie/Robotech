@@ -124,6 +124,23 @@ describe('a foe faces you through its shot (#3018)', () => {
 			expect(out.rounds - out.hits).toBeGreaterThan(out.rounds * 0.2);
 			expect(out.turned).toBeLessThan(18);
 		});
+
+	// Up or down a line steeper than about 45 degrees, up close (#3062). The boss hunts from 80 m up.
+	const STEEP = [
+		{ role: 'boss', d: 25, high: 50 },
+		{ role: 'tactical', d: 15, high: 30 },
+		{ role: 'officer', d: 15, high: 30 }
+	] as const;
+	for (const { role, d, high } of STEEP)
+		for (const sway of [0, 12])
+			it(`${role} opens wide of a machine ${d} m off at y = ${high}, ${sway ? 'moving' : 'still'} (#3062)`, () => {
+				for (const seed of [0, 1, 2]) {
+					const out = hunt(role, d, false, sway, seed, 14, high);
+					expect(out.rounds).toBeGreaterThan(5);
+					expect(out.rounds - out.hits).toBeGreaterThan(out.rounds * 0.1);
+					expect(out.turned).toBeLessThan(18);
+				}
+			});
 });
 
 describe('the cone a foe aims in (#3018)', () => {
