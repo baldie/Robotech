@@ -50,6 +50,7 @@ import {
 	withWhiteDragonRoom,
 	type CityLayout
 } from './layout';
+import type { Pane } from './glass';
 import { macrossCity } from './levels';
 import type { Placement } from './dressing';
 import {
@@ -186,6 +187,8 @@ export interface CitySim {
 	readonly collider: CityCollider;
 	/** The floor a standing machine is kept on (#902), the tunnel's road and ramps with it (#671). */
 	readonly floor: Floor;
+	/** The panes already broken when a run starts (#2892): the Earth town's. Stub. */
+	readonly brokenPanes: readonly Pane[];
 	/** `world` as the roam brain reads it (#411): streets, buildings, and every ray's occluders (#971 S2). */
 	readonly roam: RoamWorld;
 	readonly spawn: SpawnPose;
@@ -261,6 +264,7 @@ export function citySim(
 		// Enemy sight through windows (#731, `?windowsight=off`); one ray, one hit (#971 S2, `?occlusion=off`).
 		roam: roamWorld(layout, world, windowSightEnabled(search), { legacy: !pickOcclusion(search) }),
 		spawn: shell ? citySpawn(layout, search) : townSpawn(search),
+		brokenPanes: [{ id: 'stub' } as Pane],
 		breach,
 		route: breach && leadRoute(breach, boulevardZ(layout, breach)),
 		hall: shell ? raidHall(layout) : null
