@@ -6,7 +6,7 @@
  */
 import { STEP_MS } from '../loop';
 import { fromPress, stepHold, type Hold } from '../hold/hold';
-import { cutFlight, cutOver, strikePose, withCut } from './cutscene';
+import { cutFlight, cutOver, impactStand, strikePose, withCut } from './cutscene';
 import { barrageView, pilotAt, warned } from './barrage';
 import {
 	beaconOffer,
@@ -21,12 +21,14 @@ import {
 	strikeTargets,
 	type Beacon,
 	type BeaconOffer,
-	type Strike
+	type Strike,
+	type StrikeCut
 } from './beacon';
 import { allFoes, foeSpots, foeVictim, idOf, slotOf } from '../body/foes';
-import { exposure, bodyTarget, type Occluders } from '../world/occlusion';
+import { bodyTarget, clear, exposure, type Occluders } from '../world/occlusion';
 import { DAMAGE, type HitEvent } from '../combat/damage';
 import { carriedHere, forget } from '../hand/hand';
+import type { Vec3 } from '../math';
 import { SOLO } from '../players/id';
 import {
 	type Run,
@@ -146,6 +148,23 @@ export function planting(run: Run, rules: RunRules): boolean {
 	return !!p && !!t && run.clock - p.clock < t.plantCrouchMs;
 }
 
+/**
+ * `cut` with its impact shot's camera placed for the volley just fired
+ * (#3076), clear of what stands in the city. Looked along both ways, as a ray
+ * passes the box it starts in: an eye inside a building sees nothing.
+ */
+export function withStand(
+	s: Strike,
+	cut: StrikeCut,
+	beacon: Vec3,
+	occluders: Occluders | null
+): StrikeCut {
+	if (!occluders) return cut;
+	const sees = (eye: Vec3, at: Vec3) =>
+		clear(occluders, at, eye, 'lock') && clear(occluders, eye, at, 'lock');
+	return { ...cut, stand: impactStand(s, beacon, sees) };
+}
+
 export type BeaconRules = NonNullable<RunRules['beacon']>;
 
 /**
@@ -256,7 +275,10 @@ export function strike(
 		landed,
 		backAt,
 		...(aim ? { aim } : {}),
-		...(held ? { held } : {})
+		...(held ? { held } : {}),
+		...(fired && !skip && s.cut
+			? { cut: withStand({ ...s, rounds }, s.cut, beaconAt, occluders) }
+			: {})
 	};
 	const over = skip || (s.cut ? cutOver(next, clock, ct, t) : strikeOver(next, clock, t));
 	if (over) marked = [];

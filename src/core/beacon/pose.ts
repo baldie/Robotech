@@ -21,7 +21,8 @@
 import { heightAbove } from '../gear/gear';
 import { lookRotation } from '../mission/sequencer';
 import { PARKED } from '../depot/pose';
-import type { Run, RunRules } from '../run';
+import { occludersOf, type Run, type RunRules } from '../run';
+import { withStand } from './step';
 import { allFoes, foeSpots, idOf, slotOf } from '../body/foes';
 import { FOE_LOOKS, foeModel } from '../foes/pods';
 import { createHealth } from '../combat/damage';
@@ -350,6 +351,8 @@ function cutPose(
 		const rounds = volley(s.post, at, targets, s.fireAt, seed, s.post.y, cutFlight(t, ct));
 		const aim = roundsAim(rounds) ?? s.aim;
 		s = { ...s, rounds, ...(aim ? { aim } : {}), ...(rounds.length ? {} : { held: true }) };
+		// The impact shot's camera clear of the buildings (#3076), as core/run places it.
+		if (rounds.length && s.cut) s = { ...s, cut: withStand(s, s.cut, at, occludersOf(rules)) };
 	}
 	const k = cutTimes(s, ct, t);
 	const starts: Record<CutShot, number> = {

@@ -357,6 +357,12 @@ export const CUT_VIEW = {
 	cross: { off: 0.7, offMin: 280, offMax: 520, up: 170, look: 60, pad: 60 },
 	/** Shot 5: back from the impact toward the hatch, and over it. */
 	impact: { back: 125, side: 40, up: 48 },
+	/**
+	 * Shot 5's other stands, tried when a building hides the landings (#3076,
+	 * `impactStand`): this many turns round the target, at these heights (m) and
+	 * shares of its distance. One is good enough with this share of the landings in sight.
+	 */
+	stand: { enough: 0.7, turns: 24, ups: [48, 80, 115], reaches: [1, 0.6] },
 	/** Shot 6: down the street on the beacon's side, over its guns. */
 	down: { ahead: 78, up: 24, look: 17 }
 } as const;
@@ -441,14 +447,7 @@ export function cutView(
 		}
 		case 'impact': {
 			const aim = centre(s, beacon);
-			const span = Math.hypot(aim.x - h.x, aim.z - h.z) || 1;
-			const dx = (aim.x - h.x) / span,
-				dz = (aim.z - h.z) / span;
-			const { back, side, up } = v.impact;
-			return {
-				eye: { x: aim.x - dx * back - dz * side, y: aim.y + up, z: aim.z - dz * back + dx * side },
-				target: add(aim, 0, 4, 0)
-			};
+			return { eye: cut.stand ?? impactEye(s, aim, v), target: impactTarget(aim) };
 		}
 		case 'down': {
 			const a = v.down.ahead * toward;
@@ -458,6 +457,65 @@ export function cutView(
 			};
 		}
 	}
+}
+
+/** What shot 5 looks at: a little over the street where the rounds come down. */
+const impactTarget = (aim: Vec3): Vec3 => add(aim, 0, 4, 0);
+
+/** Shot 5's stand by `CUT_VIEW` alone, swung `turn` (radians) round `aim`, at `reach` of its distance, `up` m over it. */
+function impactEye(s: Strike, aim: Vec3, v: CutViewTuning, turn = 0, reach = 1, up?: number): Vec3 {
+	const span = Math.hypot(aim.x - s.post.x, aim.z - s.post.z) || 1;
+	const dx = (aim.x - s.post.x) / span,
+		dz = (aim.z - s.post.z) / span;
+	const { back, side } = v.impact;
+	const x = (-dx * back - dz * side) * reach,
+		z = (-dz * back + dx * side) * reach;
+	const c = Math.cos(turn),
+		n = Math.sin(turn);
+	return { x: aim.x + x * c + z * n, y: aim.y + (up ?? v.impact.up), z: aim.z + z * c - x * n };
+}
+
+/**
+ * Shot 5's stand for a fired volley (#3076): the one `CUT_VIEW` gives, unless
+ * a building hides the shells landing. Then the first of the others that sees
+ * the target and `enough` of the landings: swung round the target, least turn
+ * first, then higher, then closer in. None does: the one that sees the most.
+ * `sees` says whether nothing stands between an eye and a point. Worked out
+ * once, as the volley leaves, so the eye never jumps in the shot.
+ */
+export function impactStand(
+	s: Strike,
+	beacon: Vec3,
+	sees: (eye: Vec3, at: Vec3) => boolean,
+	v: CutViewTuning = CUT_VIEW
+): Vec3 {
+	const aim = centre(s, beacon);
+	const target = impactTarget(aim);
+	const { enough, turns, ups, reaches } = v.stand;
+	const eyes: Vec3[] = [];
+	for (const reach of reaches)
+		for (const up of ups)
+			for (let k = 0; k < turns; k++) {
+				// 0, then a step either way, then two...
+				const turn = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * ((Math.PI * 2) / turns);
+				eyes.push(impactEye(s, aim, v, turn, reach, up));
+			}
+	let best = eyes[0]!;
+	let most = -1;
+	// Those that see the target; with none (it is under a roof the shells land on), any.
+	for (const any of [false, true]) {
+		for (const eye of eyes) {
+			if (!any && !sees(eye, target)) continue;
+			const seen = s.rounds.filter((r) => sees(eye, impactTarget(r.to))).length;
+			if (seen >= enough * s.rounds.length) return eye;
+			if (seen > most) {
+				most = seen;
+				best = eye;
+			}
+		}
+		if (most > 0) break;
+	}
+	return best;
 }
 
 /** Where the rounds come down: the middle of where they land, or (none yet) its aim, else the beacon. */

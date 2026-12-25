@@ -212,6 +212,12 @@ export interface StrikeCut {
 	 * before it turns to face what it fires at (#1282).
 	 */
 	readonly turn: number;
+	/**
+	 * Where the impact shot's camera stands (#3076, core/beacon/cutscene
+	 * `impactStand`): worked out as the volley leaves, clear of the buildings.
+	 * Absent: no volley yet, or a world with nothing to stand in the way.
+	 */
+	readonly stand?: Vec3;
 }
 
 export interface Beacon {
