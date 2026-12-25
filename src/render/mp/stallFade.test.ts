@@ -4,6 +4,7 @@
  */
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
+import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
@@ -48,14 +49,25 @@ const STATES = [
 ] as const;
 
 function seats() {
+	// As the glTF loader gives it: a paint said to be opaque, on which a mesh's `visibility` draws nothing less.
+	const paint = new PBRMaterial('armour', scene);
+	paint.transparencyMode = PBRMaterial.PBRMATERIAL_OPAQUE;
 	const craft = (): CraftCopy => {
 		const root = new TransformNode('craft', scene);
 		const hull = CreateBox('hull', { size: 1 }, scene);
 		hull.parent = root;
+		hull.material = paint;
 		return { root, meshes: [hull], form: () => {}, dispose: () => root.dispose() };
 	};
 	const view = createRemoteSeats({ craft, pilot: (c) => createRemotePilot(scene, c) });
-	const hulls = () => scene.meshes.filter((m) => m.name === 'hull').map((m) => m.visibility);
+	/** How much of each craft draws: its own paint's screen door (render/bodyFadePlugin). */
+	const hulls = () =>
+		scene.meshes
+			.filter((m) => m.name === 'hull')
+			.map((m) => {
+				const door = m.material!.pluginManager?.getPlugin('BodyFade');
+				return (door as { fade?: number } | null | undefined)?.fade ?? 1;
+			});
 	const draw = (pose: Partial<Pose>, away: Partial<RemotePlayer> = {}) =>
 		view.update([{ id: 2, name: 'P2', colour: '#2f6fe0', ...away, pose: { ...AT, ...pose } }]);
 	return { hulls, draw };
