@@ -10,7 +10,7 @@
 import { STAND_STILL } from '../onfoot';
 import type { InputIntent } from '../input/intent';
 import type { RunInput } from '../run';
-import { STORE_ITEMS, type StoreItem } from '../economy/economy';
+import { STORE_ITEMS, TRUCK_ITEMS, type Goods } from '../economy/economy';
 import type { PlayerId } from '../players/id';
 import { clampFlight, clampWalk } from './axes';
 import { NET_VERSION, PRESSES, type InputRecord, type Press } from './messages';
@@ -53,7 +53,8 @@ export function sampleInput(source: RunInput, tick: number, reads: Reads): Input
 	press('launch', source.launch);
 	if (reads.skip) press('skip', source.skip);
 	// The store's presses (#1616), as `stepRun` reads them after the waves step.
-	for (const item of STORE_ITEMS) if (source.buy?.(item)) pressed.add(BUY_PRESS[item]);
+	for (const item of [...STORE_ITEMS, ...TRUCK_ITEMS])
+		if (source.buy?.(item)) pressed.add(BUY_PRESS[item]);
 	press('ready', source.ready);
 	return {
 		v: NET_VERSION,
@@ -83,8 +84,11 @@ export const BUY_PRESS = {
 	rate: 'buyRate',
 	capacity: 'buyCapacity',
 	damage: 'buyDamage',
-	armour: 'buyArmour'
-} as const satisfies Record<StoreItem, Press>;
+	armour: 'buyArmour',
+	// The Earth town's trucks' (#2903).
+	tank: 'buyTank',
+	mines: 'buyMines'
+} as const satisfies Record<Goods, Press>;
 
 /** The server's press latch: the edges no step has read yet. */
 export interface Latch {

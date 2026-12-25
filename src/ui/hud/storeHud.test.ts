@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createWallet, STORE_ITEMS, type Wallet } from '../../core/economy/economy';
-import { priceText, readyKey, storeChips, storeKey } from './storeHud';
+import { priceText, readyKey, storeChips, storeKey, truckChips } from './storeHud';
 
 describe('the store’s glyphs (#1616, #1687)', () => {
 	it('1 to 7 and N on the keyboard; the cursor’s right and Back on a pad; none on touch', () => {
@@ -48,5 +48,32 @@ describe('the store’s glyphs (#1616, #1687)', () => {
 			STORE_ITEMS.map((_, i) => i === 4)
 		);
 		expect(storeChips(w, null, () => null, 'mouse', 4).some((c) => c.cursor)).toBe(false);
+	});
+});
+
+describe('a truck’s list on Earth (#2903)', () => {
+	const lines = [
+		{ item: 'tank', level: { now: 1, of: 2 }, price: 9 },
+		{ item: 'mines', level: null, price: 3 }
+	] as const;
+
+	it('has a depot’s look and keys, its own goods, and dims what the tank cannot pay for', () => {
+		const chips = truckChips(lines, (i) => (i === 'tank' ? 'short' : null), 'mouse');
+		expect(chips.map((c) => [c.item, c.key, c.level, priceText(c), c.dim])).toEqual([
+			['tank', '1', '1/2', 'next 9', true],
+			['mines', '2', null, '3', false]
+		]);
+		expect(chips[0]!.word).not.toBe(chips[1]!.word);
+	});
+
+	it('is Maxed once the biggest tank is bought, ringed by a pad’s cursor, and bare on touch', () => {
+		const maxed = [{ item: 'tank', level: { now: 2, of: 2 }, price: null }, lines[1]] as const;
+		const pad = truckChips(maxed, () => null, 'gamepad', 1);
+		expect(pad.map(priceText)).toEqual(['Maxed', '3']);
+		expect(pad.map((c) => [c.key, c.cursor])).toEqual([
+			[null, false],
+			['▶', true]
+		]);
+		expect(truckChips(lines, () => null, 'touch').map((c) => c.key)).toEqual([null, null]);
 	});
 });

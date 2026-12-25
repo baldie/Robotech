@@ -8,11 +8,16 @@
  */
 import { countdownLeft, storeNow, storeRefusal, type Run, type RunRules } from '../../core/run';
 import type { RunAct } from '../../core/net/acts';
-import type { EconomyTuning, StoreItem } from '../../core/economy/economy';
+import {
+	STORE_ITEMS,
+	TRUCK_ITEMS,
+	type EconomyTuning,
+	type Goods
+} from '../../core/economy/economy';
 import type { InputDevice } from '../../core/input/intent';
 import { canGoEndless, msSinceVictory } from '../../core/waves/waves';
 import { createVictory, victoryChoices, type createWaveHud, type VictoryView } from './waveHud';
-import { createStoreHud, readyKey, storeChips, type StoreHudView } from './storeHud';
+import { createStoreHud, readyKey, storeChips, truckChips, type StoreHudView } from './storeHud';
 
 export interface WavesWireDeps {
 	readonly hud: HTMLElement;
@@ -26,7 +31,9 @@ export interface WavesWireDeps {
 	readonly act: (act: RunAct) => void;
 	readonly refocus: () => void;
 	readonly input: {
-		pressBuy(item: StoreItem): void;
+		pressBuy(item: Goods): void;
+		/** What the store lists (#2903): the keys and the pad's cursor follow it. */
+		setStock(items: readonly Goods[]): void;
 		pressReady(): void;
 		/** The line the pad's cursor is on in the store (#1822). */
 		storeCursor(): number;
@@ -109,6 +116,24 @@ export function wireWaves(deps: WavesWireDeps) {
 					: null
 		};
 	}
+	/** A truck's list on Earth (#2903), while the pilot is stopped at its back; null anywhere else. */
+	function truckHudView(): StoreHudView | null {
+		const [r, rr] = [run(), rules()];
+		const code = rr.trucks?.code;
+		if (!code || code.truckNow(r, rr) === null) return null;
+		const device = deps.device();
+		return {
+			dolls: null,
+			left: null,
+			readyKey: null,
+			store: truckChips(
+				code.truckLines(r, rr),
+				(item) => code.truckRefusal(r, rr, item),
+				device,
+				input.storeCursor()
+			)
+		};
+	}
 	/** Each frame (#447): the pips while the run goes on, the stamp after the boss, the store. */
 	function frame({ ended, down }: WavesFrame) {
 		const r = run();
@@ -125,10 +150,10 @@ export function wireWaves(deps: WavesWireDeps) {
 					}
 				: null
 		);
+		input.setStock(rr.trucks ? TRUCK_ITEMS : STORE_ITEMS);
+		const live = ended === null && down === null && won === null && !r.waves?.over;
 		storeHud.update(
-			rr.economy && r.wallet && ended === null && down === null && won === null && !r.waves?.over
-				? storeHudView(rr.economy)
-				: null
+			!live ? null : rr.economy && r.wallet ? storeHudView(rr.economy) : truckHudView()
 		);
 	}
 	return { victoryScreen, frame };

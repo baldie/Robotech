@@ -990,6 +990,11 @@ body[data-storm='thick'] #radar {
 #meters .label {
 	min-width: 2.8rem;
 }
+/* The tank's name is longer than theirs, and a bigger tank (#2903) longer still:
+   on a phone its ticks take a second line before they run into its name. */
+#meters .meter[data-meter='tank'] .label {
+	flex: none;
+}
 #meters .ticks {
 	display: flex;
 	flex-wrap: wrap;

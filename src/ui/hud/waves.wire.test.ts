@@ -55,7 +55,7 @@ function openedInSpace() {
 		again() {},
 		act() {},
 		refocus,
-		input: { pressBuy, pressReady, storeCursor: () => 0 }
+		input: { pressBuy, pressReady, storeCursor: () => 0, setStock() {} }
 	});
 	return {
 		spaceEconomy: rules.economy ?? null,

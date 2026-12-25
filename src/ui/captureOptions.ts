@@ -64,7 +64,7 @@ export const LINK_SWITCHES = list(`
 	reticle reticledepth roads roam rolloff ruinfloor ruinstages scorch scores search seat seatdist
 	shared shelves shield shieldprobe shieldregen shieldsfx shieldtint shimmer shiphits shopboards
 	shopmark shotcam shotcarside shotcrush shotdrive shotfoes shotgarage shotgrab shotholes shothull shotkills
-	shotlift shotmastmarks shotpilot shotruin shotsparks shotstore shotwrecks shudder shutters siege
+	shotlift shotmastmarks shotmines shotpilot shotruin shotsparks shotstore shottruck shotwrecks shudder shutters siege
 	signals signband skill skybattle slantroof smoketime songnote songrun songverb spacetransform
 	spacing spare sparehangar spareradar sparethrust sparewait storepause strafe supplies tactics
 	takeoffhint tapeshow telemetry thing tiltall touch trampose tramride treefire tunnel tvs unhangar

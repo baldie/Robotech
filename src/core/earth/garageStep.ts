@@ -38,7 +38,8 @@ export interface GarageRules {
 	readonly stand: (garages: Garages | undefined, clock: number) => void;
 }
 
-const isBike = (rules: RunRules, id: number): boolean => {
+/** Whether drivable car `id` is a Cyclone. */
+export const isBike = (rules: RunRules, id: number): boolean => {
 	const car = rules.drive?.cars[id];
 	return !!car && !!rules.drive!.tuning.classes[car.cls].bike;
 };

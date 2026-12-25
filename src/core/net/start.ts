@@ -98,6 +98,8 @@ export type StartStage =
 	  }
 	/** `?shotgarage=on` (#2902): the Earth town's Cyclone about to blow where it stands, so a garage opens. */
 	| { readonly kind: 'garage' }
+	/** `?shottruck=N` (#2903): the pilot beside the Cyclone, its tank full, stopped behind the Earth town's truck N. */
+	| { readonly kind: 'truck'; readonly truck: number }
 	/** `?shotlift=` (#1478): on the U.N. Spacy hangar's lift, `deck` of the way down, riding on down. */
 	| { readonly kind: 'lift'; readonly deck: number; readonly hangar?: number }
 	/**
@@ -289,6 +291,8 @@ function staged(r: Run, rules: RunRules, stage: StartStage): Run {
 		}
 		case 'garage':
 			return bikeGoing(r, rules);
+		case 'truck':
+			return atTruckBack(r, rules, stage.truck);
 		case 'lift':
 			return liftPose(r, rules, stage.deck, stage.hangar);
 		case 'wrecks':
@@ -302,6 +306,21 @@ function staged(r: Run, rules: RunRules, stage: StartStage): Run {
 		case 'carside':
 			return carSide(r, rules, stage.ahead);
 	}
+}
+
+/** The Cyclone stopped at the back of truck `k` (#2903), its tank full, and the pilot beside it, facing it. */
+function atTruckBack(r: Run, rules: RunRules, k: number): Run {
+	const kit = rules.trucks;
+	const t = kit?.at[k];
+	const id = rules.drive?.standing?.[0]?.id;
+	if (!kit || !t || !r.cars || !r.tank) return r;
+	const heading = t.yaw + Math.PI;
+	const cars = r.cars.map((c) =>
+		c.id === id ? { ...c, ...kit.code.truckTail(t, 3), heading } : c
+	);
+	const parked = { ...r, cars, tank: { ...r.tank, level: r.tank.max } };
+	const beside = { ...kit.code.truckTail(t, 3, 0.9), y: 0 };
+	return placePilot(parked, rules, beside, t.yaw - Math.PI / 2);
 }
 
 /** The Cyclone burnt down where a run leaves it standing (#2902): its first step blows it. */
@@ -544,6 +563,8 @@ function isStage(x: unknown): x is StartStage {
 		case 'spare':
 		case 'garage':
 			return true;
+		case 'truck':
+			return isFinite(x['truck']);
 		case 'spareDeck':
 			return typeof x['aboard'] === 'boolean';
 		case 'repair': {

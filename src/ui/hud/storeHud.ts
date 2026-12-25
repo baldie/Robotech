@@ -23,11 +23,15 @@ import {
 	clockText,
 	ECONOMY,
 	STORE_ITEMS,
+	TRUCK_ITEMS,
 	storeLine,
 	type EconomyTuning,
+	type Goods,
 	type StoreItem,
+	type TruckItem,
 	type Wallet
 } from '../../core/economy/economy';
+import type { TruckLine } from '../../core/earth/truckStep';
 import type { StoreRefusal } from '../../core/run';
 
 /** Each item's word on its chip. */
@@ -45,7 +49,7 @@ export const ITEM_WORDS: Readonly<Record<StoreItem, string>> = {
 const LOAD_WORDS = { swarm: 'Swarm', rockets: 'Rockets' } as const;
 
 export interface StoreChip {
-	readonly item: StoreItem;
+	readonly item: Goods;
 	readonly word: string;
 	/** The cap's glyph, or null on touch (and, on a pad, on every line but the cursor's). */
 	readonly key: string | null;
@@ -64,7 +68,8 @@ export interface StoreChip {
 }
 
 export interface StoreHudView {
-	readonly dolls: number;
+	/** The wallet's; null on Earth (#2903), where the Cyclone's tank is the purse and its bar the count. */
+	readonly dolls: number | null;
 	/** Whole seconds to the next wave, or null with no countdown on. */
 	readonly left: number | null;
 	/** The Ready chip's glyph, or null on touch. */
@@ -121,6 +126,35 @@ export function storeChips(
 	});
 }
 
+/** A truck's words on its chips (#2903). */
+const TRUCK_WORDS: Readonly<Record<TruckItem, string>> = {
+	tank: 'Bigger tank',
+	mines: 'Two mines'
+};
+
+/** A truck's chips on Earth (#2903), the same look and keys as a depot's. */
+export function truckChips(
+	lines: readonly TruckLine[],
+	refusal: (item: TruckItem) => StoreRefusal | null,
+	device: InputDevice,
+	cursor = 0
+): StoreChip[] {
+	return lines.map(({ item, level, price }, i) => {
+		const why = refusal(item);
+		return {
+			item,
+			word: TRUCK_WORDS[item],
+			key: storeKey(i, device, cursor),
+			price,
+			level: level && `${level.now}/${level.of}`,
+			note: null,
+			dim: why !== null,
+			why,
+			cursor: device === 'gamepad' && i === cursor
+		};
+	});
+}
+
 /** A line's price as the list shows it (#1822): "Maxed", "Free", or the number (`next` for an upgrade). */
 export function priceText(chip: Pick<StoreChip, 'price' | 'level'>): string {
 	if (chip.price === null) return 'Maxed';
@@ -142,7 +176,7 @@ const WHY: Record<StoreRefusal, string> = {
 
 export function createStoreHud(
 	parent: HTMLElement,
-	presses: { buy(item: StoreItem): void; ready(): void }
+	presses: { buy(item: Goods): void; ready(): void }
 ) {
 	const root = document.createElement('div');
 	root.id = 'economy';
@@ -167,15 +201,14 @@ export function createStoreHud(
 	const store = document.createElement('div');
 	store.className = 'store';
 	store.setAttribute('role', 'group');
-	store.setAttribute('aria-label', 'Depot store');
 	const title = document.createElement('p');
 	title.className = 'title';
-	title.textContent = 'U.N. Spacy depot';
+	const place = document.createElement('span');
 	// The count again, shown only on an upright screen, where the wallet's own line hides (style.css).
 	const held = document.createElement('span');
 	held.className = 'held';
-	title.append(held);
-	const chips = STORE_ITEMS.map((item) => {
+	title.append(place, held);
+	const chips = [...STORE_ITEMS, ...TRUCK_ITEMS].map((item) => {
 		const chip = chipButton();
 		const level = document.createElement('span');
 		level.className = 'level';
@@ -188,7 +221,7 @@ export function createStoreHud(
 		chip.button.append(price);
 		chip.button.dataset['item'] = item;
 		chip.button.addEventListener('click', () => presses.buy(item));
-		return { ...chip, price, level, note };
+		return { ...chip, item, price, level, note };
 	});
 	store.append(title, ...chips.map((c) => c.button));
 	root.append(wallet, countdown, store);
@@ -202,15 +235,20 @@ export function createStoreHud(
 			said = next;
 			root.hidden = !view;
 			if (!view) return;
+			wallet.hidden = held.hidden = view.dolls === null;
 			walletCount.textContent = String(view.dolls);
+			place.textContent = view.dolls === null ? 'Supplies' : 'U.N. Spacy depot';
+			store.setAttribute('aria-label', view.dolls === null ? 'Truck' : 'Depot store');
 			countdown.hidden = view.left === null;
 			if (view.left !== null) clock.textContent = countdownText(view.left);
 			setKey(ready.cap, view.readyKey);
 			store.hidden = !view.store;
 			root.dataset['store'] = view.store ? 'open' : 'shut';
 			held.textContent = ` · ${view.dolls} Protoculture`;
-			view.store?.forEach((c, i) => {
-				const chip = chips[i]!;
+			for (const chip of chips) {
+				const c = view.store?.find((line) => line.item === chip.item);
+				chip.button.hidden = !c;
+				if (!c) continue;
 				setKey(chip.cap, c.key);
 				chip.word.textContent = c.word;
 				chip.level.hidden = c.level === null;
@@ -230,9 +268,9 @@ export function createStoreHud(
 				const note = c.note ? `. ${c.note}` : '';
 				chip.button.title =
 					c.why && c.why !== 'maxed' ? `${WHY[c.why]}${note}` : `${said}: ${cost}${note}`;
-			});
+			}
 			document.body.dataset['economy'] =
-				`${view.dolls}:${view.left ?? '-'}:${view.store ? 'store' : '-'}`;
+				`${view.dolls ?? '-'}:${view.left ?? '-'}:${view.store ? 'store' : '-'}`;
 		}
 	};
 }

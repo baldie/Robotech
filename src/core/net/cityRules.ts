@@ -14,7 +14,7 @@
  */
 import { BOOST_WAKE, pickBoostWake } from '../city/boostWake';
 import { groundTop } from '../city/ground';
-import { MINE, mineSpots } from '../earth/mines';
+import { MINE, mineSpots, pickShotMines } from '../earth/mines';
 import { pickScout, scoutWorld, startScouts } from '../earth/scout';
 import { placeWorld } from '../place/place';
 import { BEACON, beaconEnabled, destroidPost } from '../beacon/beacon';
@@ -35,6 +35,8 @@ import { DECOY } from '../earth/decoy';
 import { DECOY_CODE } from '../earth/decoyStep';
 import { atGarage, GARAGE, garageDoors } from '../earth/garage';
 import { GARAGE_CODE, type GarageRules } from '../earth/garageStep';
+import { atTruck, TRUCK } from '../earth/trucks';
+import { TRUCK_CODE } from '../earth/truckStep';
 import { MESA_CODE, standRocks } from '../earth/mesaStep';
 import { cycloneSpot } from '../earth/town';
 import { heapsOf, postsOf, standBoxes } from '../world/city';
@@ -329,6 +331,10 @@ export function buildCityRules(
 				scouts: scoutRules(sim, search),
 				storm: pickStorm(search) ? STORM_CODE : null,
 				garages: garageRules(sim, search),
+				// Where what is in its tank is spent (#2903): none with no Cyclone to pull up on.
+				trucks: pickDrive(search)
+					? { tuning: TRUCK, code: TRUCK_CODE, at: sim.layout.trucks ?? [] }
+					: null,
 				// The way in (#2905): open for a run that starts beyond it, else shut long ago.
 				mesa: {
 					code: MESA_CODE,
@@ -338,8 +344,10 @@ export function buildCityRules(
 				// What the Cyclone runs on (#2897), found on foot.
 				cells: {
 					tuning: CELLS,
-					spots: cellSpots(sim.layout, standBoxes(sim.world), (x, z) =>
-						atGarage(sim.layout.garages, x, z)
+					spots: cellSpots(
+						sim.layout,
+						standBoxes(sim.world),
+						(x, z) => atGarage(sim.layout.garages, x, z) || atTruck(sim.layout.trucks, x, z)
 					),
 					seed: draw
 				},
@@ -347,7 +355,8 @@ export function buildCityRules(
 				decoy: { tuning: DECOY, code: DECOY_CODE },
 				mines: {
 					tuning: MINE,
-					start: mineSpots(sim.spawn),
+					// Bought at the trucks (#2903): only a capture's lie at the start.
+					start: pickShotMines(search) ? mineSpots(sim.spawn) : [],
 					house: (id: number) => fallenBox(sim.layout, id)
 				}
 			}

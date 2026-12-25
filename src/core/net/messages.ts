@@ -51,7 +51,10 @@ export const PRESSES = [
 	'buyArmour',
 	'ready',
 	// The pilot's hand blaster (#2896), on foot on Earth: one press, one shot.
-	'shoot'
+	'shoot',
+	// The Earth town's trucks (#2903), in TRUCK_ITEMS order.
+	'buyTank',
+	'buyMines'
 ] as const;
 export type Press = (typeof PRESSES)[number];
 

@@ -2003,6 +2003,9 @@ function chaseStages(): StartStage[] {
 		// `?shotgarage=on` (#2902, capture only; `sim`): the Cyclone blows as the run starts, and a garage opens.
 		const lost: StartStage[] =
 			new URLSearchParams(search).get('shotgarage') === 'on' ? [{ kind: 'garage' }] : [];
+		// `?shottruck=N` (#2903, capture only; `sim`): stopped behind truck N with a full tank.
+		const truck = new URLSearchParams(search).get('shottruck');
+		if (truck !== null) lost.push({ kind: 'truck', truck: Number(truck) || 0 });
 		if (spot) return [...lost, { kind: 'pilot', at: spot.at, yaw: spot.yaw }];
 		if (lost.length) return lost;
 		// `?shotdrive=whole` (#2894, capture only; `view`): in the saddle of the Cyclone beside the start.
@@ -4554,7 +4557,7 @@ engine.runRenderLoop(() => {
 		if (step.run.gear) gearAudioWanted();
 		if (step.landing) gearAudio?.step(step.landing, Math.round(step.run.clock / STEP_MS));
 		// The shop (#2178): distinct cues for a completed purchase and insufficient Protoculture.
-		if (rules.economy && step.run.wallet) shopAudioWanted();
+		if ((rules.economy && step.run.wallet) || rules.trucks) shopAudioWanted();
 		if (step.store) shopAudio?.step(step.store);
 		// A car the player moved and left, under fire (#810, core/drive/fire): each hit's
 		// spark and clang where it struck, as a parked car's (#890). Dying, it dents (driveView).
@@ -6234,6 +6237,9 @@ engine.runRenderLoop(() => {
 	// The Cyclone's model on show there (#3068, Experimental).
 	cityHere()?.cycloneShow?.frame(fxClock);
 	const garageDoor = rules.garages?.code.garageSample(run, rules, fxClock) ?? null;
+	// ...and its trucks (#2903), their tailgates heard the same way, near by.
+	cityHere()?.trucks?.frame(run.trucks, eyeNow);
+	const truckGate = rules.trucks?.code.truckSample(run, rules) ?? null;
 	// The mesa on the way into the Earth town (#2905), and its rocks.
 	cityHere()?.mesa?.frame(run.mesa, fxClock, eyeNow);
 	// The spare's bay doors (#451), made the first time a bay opens.
@@ -6249,7 +6255,7 @@ engine.runRenderLoop(() => {
 	// #2228's synthesised groan, now for the spare's street bay alone: David's
 	// recording (#2419, FILM_USES.hangarLift) is the U.N. Spacy hangar lift's.
 	// With neither, once more: a new run begun while one moves stops its groan.
-	if (liftDeckAudioOn && (bay || garageDoor || liftDeckAudio)) {
+	if (liftDeckAudioOn && (bay || garageDoor || truckGate || liftDeckAudio)) {
 		if (!liftDeckAsked) {
 			liftDeckAsked = true;
 			void import('./ui/liftDeckAudio')
@@ -6259,7 +6265,7 @@ engine.runRenderLoop(() => {
 				.catch((error: unknown) => console.error('Spare bay lift sound could not load', error));
 		}
 		const activeLift = pickActiveLiftDeck(
-			[spareBaySample(bay, bayRise), garageDoor],
+			[spareBaySample(bay, bayRise), garageDoor, truckGate],
 			eye?.eye ?? eyeNow
 		);
 		liftDeckAudio?.frame(activeLift, eye);

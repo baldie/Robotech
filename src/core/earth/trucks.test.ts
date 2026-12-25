@@ -1,0 +1,321 @@
+// The Earth town's trucks (#2903), played as the game plays them: the pilot's
+// hands through `stepRun`, and every buy a press.
+import { describe, expect, it } from 'vitest';
+import { STORE_ITEMS, TRUCK_ITEMS, type Goods } from '../economy/economy';
+import { createLatch, latch, replayInput, sampleInput } from '../net/input';
+import { buildCityRules } from '../net/cityRules';
+import { startRun } from '../net/start';
+import * as onFoot from '../onfoot';
+import { placePilot } from '../onfoot/placePilot';
+import { calm, code, hands, use } from '../players/stepWorld.checks';
+import { heldBy, stepRun, type Run, type RunInput, type RunRules, type RunStep } from '../run';
+import { WAVES } from '../waves/waves';
+import { reachOf } from '../collision/reach';
+import { MINE } from './mines';
+import { apart, dataOf, townOf } from './scout.checks';
+import { checkTrucks } from './trucks.checks';
+import { truckLines, truckNow, truckRefusal } from './truckStep';
+import { TRUCK, truckBoxes, truckTail } from './trucks';
+
+const { sim } = townOf(5);
+const rulesFor = (more = ''): RunRules =>
+	buildCityRules(dataOf(5, `&scout=off${more}`), code, { sim });
+const rules = rulesFor();
+const trucks = sim.layout.trucks ?? [];
+const STILL = hands();
+const RIDE = hands({ foot: () => ({ ...onFoot.STAND_STILL, forward: 1 }) });
+const BRAKE = hands({ foot: () => ({ ...onFoot.STAND_STILL, forward: -1 }) });
+const buying = (...items: Goods[]): RunInput => {
+	const asked = new Set<Goods>(items);
+	return hands({ buy: (item) => asked.delete(item) });
+};
+
+function play(run: Run, ticks: number, input: RunInput = STILL, r = rules): RunStep[] {
+	const steps: RunStep[] = [];
+	for (let t = 0; t < ticks; t++) steps.push(stepRun(steps.at(-1)?.run ?? run, input, r));
+	return steps;
+}
+const last = (steps: readonly RunStep[]) => steps.at(-1)!.run;
+const OPENS = Math.ceil((TRUCK.gateMs / 1000) * 60) + 2;
+
+/** The pilot beside the Cyclone, its tank full, stopped behind truck `k`: shut yet. */
+function behind(k = 0, r = rules): Run {
+	expect(trucks, 'the town has trucks').toHaveLength(TRUCK.count);
+	const run = startRun(r, { from: 'deck', speed: 0, stages: [{ kind: 'truck', truck: k }] });
+	expect(run.trucks).toEqual({ gates: trucks.map(() => 0) });
+	return run;
+}
+/** ...and its tailgate down. */
+const open = (k = 0, r = rules) => last(play(behind(k, r), OPENS, STILL, r));
+/** ...in the saddle. */
+const mounted = (run: Run, r = rules): Run => {
+	const on = last(play(run, 1, use, r));
+	expect(on.drive?.cls).toBe('cyclone');
+	return on;
+};
+const tank = (run: Run, level: number, max = run.tank!.max): Run => ({
+	...run,
+	tank: { level, max }
+});
+const mines = (run: Run) => run.hand!.dropped.filter((d) => d.item.kind === 'mine');
+
+describe('where the trucks stand (#2903)', () => {
+	it('is spread round the town, clear of every house and in reach, whatever has come down', () => {
+		for (const seed of [1, 5, 42]) checkTrucks(seed);
+	});
+});
+
+describe('riding up to one (#2903)', () => {
+	it('lowers its tailgate for the Cyclone stopped at its back, sells, and shuts behind it', () => {
+		const at = trucks[0];
+		let run = mounted(behind());
+		const back = truckTail(at!, 7.5);
+		run = {
+			...run,
+			trucks: { gates: trucks.map(() => 0) },
+			drive: { ...run.drive!, ...back, heading: at!.yaw + Math.PI, vx: 0, vz: 0 }
+		};
+		expect(last(play(run, 60)).trucks!.gates[0]).toBe(0);
+		// Up to it as a rider would, then the brake.
+		for (let t = 0; t < 300 && apart(run.drive!, truckTail(at!, 0)) > 4.4; t++)
+			run = last(play(run, 1, RIDE));
+		for (let t = 0; t < 120 && Math.hypot(run.drive!.vx, run.drive!.vz) > 0.3; t++)
+			run = last(play(run, 1, BRAKE));
+		const steps = play(run, OPENS);
+		run = last(steps);
+		expect(run.drive, 'still in the saddle').toBeTruthy();
+		expect(run.trucks!.gates).toEqual([1, 0, 0]);
+		// It comes down over a moment, and sells only once it is down.
+		const falling = steps.find((s) => s.run.trucks!.gates[0]! > 0 && s.run.trucks!.gates[0]! < 1)!;
+		expect(truckNow(falling.run, rules)).toBeNull();
+		expect(truckNow(run, rules)).toBe(0);
+		const bought = play(run, 1, buying('tank'))[0]!;
+		expect(bought.store).toEqual({ bought: 'tank' });
+		// Off again, and it shuts.
+		const gone = { ...run, drive: { ...run.drive!, ...truckTail(at!, 20) } };
+		expect(last(play(gone, OPENS)).trucks!.gates[0]).toBe(0);
+	});
+
+	it('does not open for one riding past its back, nor for a pilot with no Cyclone there', () => {
+		const run = mounted(behind());
+		const past = { ...run, trucks: { gates: [0, 0, 0] }, drive: { ...run.drive!, vx: 9, vz: 9 } };
+		expect(last(play(past, 1)).trucks!.gates[0]).toBe(0);
+		const parked = behind();
+		const far = {
+			...parked,
+			cars: parked.cars!.map((c) => ({ ...c, ...truckTail(trucks[0]!, 14) }))
+		};
+		const steps = play(far, OPENS);
+		expect(last(steps).trucks!.gates[0]).toBe(0);
+		expect(truckNow(last(steps), rules)).toBeNull();
+		const asked = play(last(steps), 1, buying('mines'))[0]!;
+		expect(asked.store).toEqual({ refused: { item: 'mines', why: 'closed' } });
+		expect(asked.run.tank).toEqual(last(steps).tank);
+	});
+
+	it('shuts once the pilot walks off and leaves the Cyclone there, and one burnt out opens none', () => {
+		const run = open();
+		expect(truckNow(run, rules)).toBe(0);
+		const off = truckTail(trucks[0]!, 12);
+		const away = placePilot(run, rules, { ...off, y: 0 }, 0);
+		expect(last(play(away, OPENS)).trucks!.gates[0]).toBe(0);
+		const dead = { ...run, cars: run.cars!.map((c) => ({ ...c, health: 0, dead: true })) };
+		expect(truckNow(last(play(dead, 1)), rules)).toBeNull();
+	});
+});
+
+describe('spending out of the tank (#2903)', () => {
+	it('takes the price of a bigger tank out of this one, twice, and then has none bigger', () => {
+		let run = open();
+		const [small, middle, big] = TRUCK.sizes;
+		const [first, second] = TRUCK.prices.tank;
+		expect(truckLines(run, rules)[0]).toEqual({
+			item: 'tank',
+			level: { now: 0, of: 2 },
+			price: first
+		});
+		run = last(play(run, 1, buying('tank')));
+		expect(run.tank).toEqual({ level: small - first, max: middle });
+		// It holds more now, and a cell still fills what a cell fills.
+		run = last(play(tank(run, middle), 1, buying('tank')));
+		expect(run.tank).toEqual({ level: middle - second, max: big });
+		const full = tank(run, big);
+		expect(truckRefusal(full, rules, 'tank')).toBe('maxed');
+		const none = play(full, 1, buying('tank'))[0]!;
+		expect(none.store).toEqual({ refused: { item: 'tank', why: 'maxed' } });
+		expect(none.run.tank).toEqual(full.tank);
+	});
+
+	it('never takes the last of it: one short of the price and a little over sells nothing', () => {
+		const run = open();
+		const price = TRUCK.prices.tank[0];
+		const short = play(tank(run, price + TRUCK.left - 0.01), 1, buying('tank'))[0]!;
+		expect(short.store).toEqual({ refused: { item: 'tank', why: 'short' } });
+		expect(short.run.tank!.max).toBe(TRUCK.sizes[0]);
+		const just = play(tank(run, price + TRUCK.left), 1, buying('tank'))[0]!;
+		expect(just.store).toEqual({ bought: 'tank' });
+		expect(just.run.tank!.level).toBeCloseTo(TRUCK.left);
+		expect(just.run.tank!.level).toBeGreaterThan(0);
+	});
+
+	it('rides on for longer with a bigger tank full', () => {
+		const run = mounted(tank(open(), TRUCK.sizes[2], TRUCK.sizes[2]));
+		const burnt = last(play(run, 60));
+		const small = mounted(tank(open(), TRUCK.sizes[0]));
+		const used = (a: Run, b: Run) => a.tank!.level - b.tank!.level;
+		expect(used(run, burnt)).toBeGreaterThan(0);
+		expect(used(run, burnt)).toBeCloseTo(used(small, last(play(small, 60))), 6);
+	});
+
+	it('sets a pair of mines down by the tail, to be picked up, and no more than there is room for', () => {
+		const run = open();
+		expect(mines(run)).toEqual([]);
+		const step = play(run, 1, buying('mines'))[0]!;
+		expect(step.store).toEqual({ bought: 'mines' });
+		expect(step.run.tank!.level).toBe(run.tank!.max - TRUCK.prices.mines);
+		const lying = mines(step.run);
+		expect(lying).toHaveLength(TRUCK.pair);
+		for (const { at } of lying) {
+			expect(apart(at, truckTail(trucks[0]!, 0))).toBeLessThan(4);
+			// Beside the wheels, never under them.
+			expect(apart(at, run.cars![0]!)).toBeGreaterThan(1.2);
+		}
+		expect(apart(lying[0]!.at, lying[1]!.at)).toBeGreaterThan(MINE.across);
+		const [mine] = lying;
+		const beside = placePilot(step.run, rules, { ...mine!.at, z: mine!.at.z - 0.5 }, 0);
+		expect(heldBy(last(play(beside, 1, use)), rules)).toEqual({ kind: 'mine' });
+		// Bought again and again: each pair has its own place, until there is none.
+		let more = step.run;
+		let sold = 1;
+		for (; sold < 20; sold++) {
+			const next = play(tank(more, 10), 1, buying('mines'))[0]!;
+			if (next.store?.refused) {
+				expect(next.store.refused).toEqual({ item: 'mines', why: 'full' });
+				expect(next.run.tank!.level).toBe(10);
+				break;
+			}
+			more = next.run;
+		}
+		expect(sold).toBeLessThan(20);
+		const spots = mines(more).map((d) => `${d.at.x.toFixed(2)}:${d.at.z.toFixed(2)}`);
+		expect(new Set(spots).size).toBe(sold * TRUCK.pair);
+	});
+
+	it('is where mines come from now: none lie about as a run starts', () => {
+		expect(behind().mines).toEqual({ held: false, set: [], next: 0 });
+		const run = startRun(rules, { from: 'deck', speed: 0, stages: [] });
+		expect(mines(run)).toEqual([]);
+	});
+
+	it('is shut while a wave is on, and open in the quiet after it', () => {
+		const run = open();
+		const waving: RunRules = { ...rules, waves: WAVES };
+		const during = (phase: 'fighting' | 'quiet'): Run => ({
+			...run,
+			waves: { index: 0, phase, phaseMs: 0, escorts: [] }
+		});
+		expect(truckNow(during('quiet'), waving)).toBe(0);
+		expect(truckNow(during('fighting'), waving)).toBeNull();
+		expect(truckRefusal(during('fighting'), waving, 'mines')).toBe('closed');
+	});
+
+	it('is gone with the run: a retry has the first tank back, and every truck shut', () => {
+		const spent = last(play(open(), 1, buying('tank')));
+		expect(spent.tank!.max).toBe(TRUCK.sizes[1]);
+		const again = startRun(rules, { from: 'deck', speed: 0, stages: [] });
+		expect(again.tank!.max).toBe(TRUCK.sizes[0]);
+		expect(again.trucks!.gates).toEqual([0, 0, 0]);
+		expect(JSON.parse(JSON.stringify(spent.trucks))).toEqual(spent.trucks);
+	});
+});
+
+describe('what a truck is not (#2903)', () => {
+	const boxesOf = () => JSON.stringify(trucks.map((t) => truckBoxes(t)));
+	const stood = () =>
+		trucks.flatMap((t) => {
+			const { body, pole } = truckBoxes(t);
+			return [...body, pole!].map((b) =>
+				sim.world.boxes.some((w) => JSON.stringify(w.box) === JSON.stringify(b))
+			);
+		});
+
+	it('is destroyed by nothing: mines at its wheels, or every house near it coming down', () => {
+		const run = open();
+		const was = boxesOf();
+		expect(stood().every(Boolean)).toBe(true);
+		const tail = truckTail(trucks[0]!, 0.6);
+		const mined: Run = {
+			...placePilot(run, rules, { ...truckTail(trucks[0]!, 30), y: 0 }, 0),
+			mines: {
+				held: false,
+				next: 6,
+				set: Array.from({ length: 6 }, (_, id) => ({
+					id,
+					at: { ...tail, y: 0 },
+					yaw: 0,
+					setAt: 0,
+					goesAt: 0
+				}))
+			}
+		};
+		const blew = play(mined, 60);
+		expect(blew.flatMap((s) => s.mines?.blew ?? [])).toHaveLength(6);
+		expect(boxesOf()).toBe(was);
+		expect(stood().every(Boolean)).toBe(true);
+		// The nearest house to it, brought down.
+		const near = sim.layout.buildings
+			.map(({ lot }, id) => ({
+				id,
+				d: apart({ x: (lot.x0 + lot.x1) / 2, z: (lot.z0 + lot.z1) / 2 }, trucks[0]!)
+			}))
+			.reduce((a, b) => (b.d < a.d ? b : a));
+		const falls = rulesFor(`&shotruin=${near.id}:falling`);
+		const steps = play(behind(0, falls), 12 * 60, STILL, falls);
+		expect(steps.some((s) => s.ruins?.events?.some((e) => e.kind === 'fall'))).toBe(true);
+		const after = last(steps);
+		expect(after.death.mia).toBeNull();
+		expect(stood().every(Boolean)).toBe(true);
+		expect(truckNow(after, falls), 'still in business').toBe(0);
+	}, 30_000);
+
+	it('is no hiding place: open, nobody walks or jumps into it', () => {
+		const run = open();
+		const t = trucks[0]!;
+		// Off the Cyclone's line, so it is the truck that stops them.
+		const from = placePilot(run, rules, { ...truckTail(t, 2, 0.9), y: 0 }, t.yaw + Math.PI);
+		const jumps = hands({
+			foot: () => ({ ...onFoot.STAND_STILL, forward: 1, sprint: true, jump: true })
+		});
+		for (const { run: r } of play(from, 180, jumps)) {
+			const p = r.foot!.position;
+			for (const b of truckBoxes(t).body) {
+				const h = reachOf(b);
+				const inside =
+					Math.abs(p.x - b.center.x) < h.x &&
+					Math.abs(p.z - b.center.z) < h.z &&
+					p.y < b.center.y + h.y - 0.05;
+				expect(inside).toBe(false);
+			}
+		}
+	});
+
+	it('is Earth’s only: Macross City has none, on a run or in its streets', () => {
+		expect(rules.trucks?.at).toHaveLength(TRUCK.count);
+		expect(calm.trucks ?? null).toBeNull();
+		expect('trucks' in startRun(calm, { from: 'deck', speed: 0, stages: [] })).toBe(false);
+	});
+});
+
+describe('a buy at a truck, as a press (#2903)', () => {
+	it('crosses the wire like a depot’s, once', () => {
+		const source = buying('tank', 'mines');
+		const record = sampleInput(source, 0, { stick: false, skip: false });
+		expect(record.presses).toEqual(['buyTank', 'buyMines']);
+		const l = createLatch();
+		latch(l, record);
+		const replay = replayInput(l, record);
+		expect(STORE_ITEMS.filter((i) => replay.buy!(i))).toEqual([]);
+		expect(TRUCK_ITEMS.filter((i) => replay.buy!(i))).toEqual(['tank', 'mines']);
+		expect(TRUCK_ITEMS.filter((i) => replay.buy!(i))).toEqual([]);
+	});
+});
