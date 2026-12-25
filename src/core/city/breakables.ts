@@ -1240,13 +1240,15 @@ export function writeBroken(
 		lift = tree
 			? Math.min(w, d) * 0.5 * BREAKABLES.tree.lift * crush * p.scale * Math.sin(theta)
 			: Math.min(w, d) * 0.3 * p.scale * Math.sin(theta);
+		const lean = (p.roll ?? 0) * (1 - clamp01(theta / s.angle));
 		// Axis up x direction: leans the top toward the direction.
 		const axis: V3 = [s.dirZ, 0, -s.dirX];
 		// Yaw first (the item's own facing), then the crush along the fall, then the fall about its foot.
 		const c = Math.cos(p.yaw),
 			sn = Math.sin(p.yaw);
 		for (let i = 0; i < 3; i++) {
-			const v = e[i]!;
+			// Leaning already (#2893): it comes off its lean as it falls.
+			const v = lean ? turn(e[i]!, [0, 0, 1], lean) : e[i]!;
 			// Babylon's yaw, as instanceMatrix: x goes to (cos, 0, -sin), z to (sin, 0, cos).
 			const yawed: V3 = [v[0] * c + v[2] * sn, v[1], -v[0] * sn + v[2] * c];
 			const along = (yawed[0] * s.dirX + yawed[2] * s.dirZ) * (crush - 1);

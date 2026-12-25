@@ -476,6 +476,8 @@ export function postsByBox(placements: readonly Placement[]): Map<Box, Placement
 	for (const p of placements) {
 		const kind = breakKindOf(p.item);
 		if (kind !== 'pole' && kind !== 'tree') continue;
+		// Down for years (#2893): it lies there, a step high, and stands in nobody's way.
+		if (p.left && (p.still || p.tip)) continue;
 		const [w, h, d] = itemSize(p.item);
 		const r = kind === 'tree' ? TRUNK * p.scale : Math.min(w, d) * 0.5 * p.scale;
 		const tall = kind === 'tree' ? TRUNK_HEIGHT * p.scale : h * p.scale;

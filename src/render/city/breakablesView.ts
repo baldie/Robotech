@@ -174,6 +174,8 @@ export function createBreakablesKit(
 	// crushed car's wreck (#1335, core wreckOf: charcoal, wheels gone, glass broken), in one channel.
 	props.setCharrer((p) => {
 		if (signalItems.size && isSignal(p.item)) return SIGNAL_CHAR[aspectOf(p)];
+		// No power for years (#2893).
+		if (p.left && isStreetLamp(p.item)) return -1;
 		if (blackout.any && isStreetLamp(p.item) && !blackout.light(p, now)) return -1;
 		const s = stateOf(p);
 		if (s?.kind === 'car') return wreckOf(s, now);

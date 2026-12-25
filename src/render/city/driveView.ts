@@ -168,7 +168,9 @@ export function createDriveView(
 		// On the ground under its wheels (#2331), on its springs (#1342) or, dead, its belly.
 		const { pitch, roll, lift } = q.stance;
 		const y = q.y + (p.rise ?? 0) + lift;
-		instanceMatrix(out, i, q.x, y, q.z, q.heading, p.scale, p.stretch, pitch, 1, roll);
+		// ...and an old car's list (#2893), as it was parked.
+		const list = roll + (p.roll ?? 0);
+		instanceMatrix(out, i, q.x, y, q.z, q.heading, p.scale, p.stretch, pitch, 1, list);
 		return true;
 	};
 	/** The ids the set was built with. */

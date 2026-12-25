@@ -217,8 +217,11 @@ export class StreetSim {
 		this.breaks = new Breakables(placements, { lowPower, treeFire });
 		this.damage = blast ? new CarDamage<number>() : null;
 		this.alarms = alarms
-			? new CarAlarms<number>(lowPower, (id) =>
-					hasCarAlarm(seed, id, options.alarmShare ?? CAR_ALARM_SHARE)
+			? new CarAlarms<number>(
+					lowPower,
+					// Its battery went years ago (#2893).
+					(id) =>
+						!placements[id]?.left && hasCarAlarm(seed, id, options.alarmShare ?? CAR_ALARM_SHARE)
 				)
 			: null;
 		this.gone = options.gone ?? new Set();

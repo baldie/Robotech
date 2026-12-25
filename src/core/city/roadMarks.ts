@@ -196,6 +196,11 @@ export function roadSurface(layout: CityLayout, paving: readonly GroundSlab[]): 
 	const got = surfaces.get(layout);
 	if (got) return got;
 	const marks: RoadMark[] = [];
+	// Left for years (#2893): no crossing, stop line or lid; what paint is left is the shader's (render/city/oldRoad).
+	if (localeOf(layout).abandoned) {
+		surfaces.set(layout, { marks });
+		return { marks };
+	}
 	// Its own stream (#1046), so nothing else the city places moves.
 	const rnd = seeded(layout.seed * 53 + 1046);
 	const along = layout.streets.filter((s) => s.axis === 'x').sort((a, b) => a.at - b.at);

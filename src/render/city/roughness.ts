@@ -89,6 +89,10 @@ export const ROUGH_SHADE = /* glsl */ `
 	else if ((pattern > 24.5 && pattern < 25.5) || (pattern > 27.5 && pattern < 30.5)) stony = 1.0;
 	else if (wall && pattern > 0.5 && pattern < 6.5) stony = 1.0 - glass;
 	else if (pattern < 0.5 && !noInk) stony = smoothstep(${f(ROUGH_FACE[0])}, ${f(ROUGH_FACE[1])}, min(vFace.x, vFace.y));
+#ifdef OLD_ROAD
+	// Sand blown over an old road is matt (#2893, oldRoad.ts).
+	stony *= 1.0 - oldSand;
+#endif
 	if (stony > 0.0 && !emissive && cov < 0.5 && mod(floor(flags / 4.0 + 0.01), 2.0) < 0.5) {
 		vec3 toEye = normalize(eye - vPos);
 		float graze = 1.0 - clamp(dot(n, toEye), 0.0, 1.0);
