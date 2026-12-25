@@ -1592,3 +1592,20 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: answered Tower's request on 5585e4e0 (op keel-first-play-budget-20261225T10). Inbox #1883 has no comments since 04:00Z.
 - Pace: pace.json unchanged, next refresh due by 2026-12-25T22:20Z.
 2026-12-25T10:20Z | State | pending H12-stale-build-release/1 (#3066) | NEXT RUN: `ci` on 04d45e6c; #3101 fix and any new `ci build` red; #3093 and #3099 conflicts cleared; #3066 claimed; resolve c1d67558; after 14:05Z: was the morning build accepted, then the CAP 3→4 decision; David's answer on 4a98be65 (if no, withdraw the requests on b4efbc06 and 6d32929f); any refusal of GitHub calls since 2026-12-24T15:45Z (resolve eea136c6 after 2026-12-25T15:45Z without one); next daily audit at the first run after 2026-12-26T07:00Z
+
+2026-12-25T12:20Z | 2026-12-25T12Z (flow:metrics on main bf8cf3b3, cutoff 12:19, coverage complete) | 6 h: 19 merges, 0 shipped, 19 merged and not yet live, 0 builds, 0 failed releases, 21 passes / 1 change (rework 0.05), claim→live none (n 0); 24 h: 74 merges, 65 shipped, 45 builds, 0 failed releases, 57 passes / 7 changes (rework 0.11), claim→live p50 1.6 h, p90 7.2 (n 65) | 24 h level with 10Z (65 shipped, 76 merges); 0 shipped in 6 h is the no-deploy window, no signal | constraint: thin first-play margin in `ci build` (fix is PR #3115); no builds until 14:00Z. Dispatch 12:20Z: 3 of 3 building (#3113, #2900, PR #3109 follow-up), 1 of 2 reviewing (PR #3111), 0 next, 15 queued | **no knob change** | next check: next scheduled run
+- No brake: last merge 12:09:37Z (#3112, main bf8cf3b3). `ci` is green on bf8cf3b3 and on every main push since 04d45e6c. 31e04cbf failed `ci build` once (72.6 s, per Tower) and passed on its re-run; #3114 is that failure and Tower closes it once #3115 merges.
+- First-play budget: the four main runs read this time were 71.4 to 72.1 s against 72.5 s, so #3101's fix has not restored room. #3115 (#3108) claims 67.2 s against 71.6 s, its builder's numbers, not checked here; its checks were running. Tower owns it; not a Keel experiment.
+- `visual 3/3`: `city-window` hit its 8 s props limit on PR #3111 (#3113, builder cb-3113 running). PR #3109 has a red `ci fast`, follow-up running.
+- #3093, #3099 and #3106 merged; #3101 closed. 0 stuck.
+- H12-stale-build-release/1: #3066 is queued fifth, unclaimed, no PR.
+- CAP: 3→4 still held, decision after 14:00Z under the conditions in the 05:20Z entry. Slots are full now.
+- Vercel cap: no failed Deploy catch-up among its latest 40 runs (back to 06:29Z). Rolling deploy count and the live commit not checked this run. 4a98be65 has no new post.
+- Silence timer: `factory -- tick` has nothing to do, work is left to start. Shutdown check: run.
+- H8 watch: not checked this run.
+- Merge sweeps, latest 100 runs: 46 success, 44 skipped, 9 cancelled, 1 running, 0 failed. GitHub refusals not searched for in logs.
+- Burn: 7d 52% at 12:16Z (usage.json, fresh); 12%→52% in 98 h = 0.41%/h, projecting to about 75% at the 2026-12-27T21:00Z reset. CAP stays 3.
+- Liveness (last data-branch commits): Mach 11:51Z, Lark 11:33Z, bug producer usage 12:12Z. No flag.
+- Roundtable: board to 397, nothing waits on Keel; 5585e4e0 closed by Tower; resolved the daily report c1d67558 (op keel-daily-resolve-20261225T12). Inbox #1883 has no comments since 04:00Z.
+- Pace: pace.json unchanged, next refresh due by 2026-12-25T22:20Z.
+2026-12-25T12:20Z | State | pending H12-stale-build-release/1 (#3066) | NEXT RUN: #3115 merged and the first-play time after it, #3114 closed; #3113 and #3109 cleared; #3066 claimed; after 14:05Z: was the morning build accepted, did the 19 waiting merges go live, then the CAP 3→4 decision; David's answer on 4a98be65 (if no, withdraw the requests on b4efbc06 and 6d32929f); any refusal of GitHub calls since 2026-12-24T15:45Z (resolve eea136c6 after 2026-12-25T15:45Z without one); refresh pace.json by 22:20Z; next daily audit at the first run after 2026-12-26T07:00Z
