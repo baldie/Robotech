@@ -36,7 +36,7 @@ import type { CityLayout } from '../../core/city/layout';
 import { builtOf, localeOf } from '../../core/world/locale';
 import { castReachOf } from '../../core/city/budget';
 import { carCaster, craftMeshes, pilotCaster, playerFocus, remoteCasters } from '../casters';
-import { carSquare } from './carSquare';
+import { besideCar, carSquare } from './carSquare';
 import { pilotGroup } from './pilotGroup';
 import { WORLD_GROUP } from '../groups';
 import { bindOwnBones } from '../ownBones';
@@ -580,17 +580,23 @@ export function createShadowRig(
 		pilotDrawn.length = 0;
 		pilotMapped = new Set();
 		if (!pilotFixed || !pilotMap || !carMap) return false;
-		const car = pilotCaster(scene) ? null : carCaster(scene);
+		const onFoot = pilotCaster(scene);
+		const its = carCaster(scene);
+		// A Cyclone (#2910) keeps its map with its pilot on foot beside it.
+		const car = !onFoot || (its?.bike && besideCar(its, onFoot)) ? its : null;
 		if (car) {
 			for (const mesh of car.meshes) {
-				castFine(mesh, hullMaterial);
+				if (car.bike && !mesh.isEnabled()) continue;
+				castFine(mesh, mesh.skeleton ? skinCaster : hullMaterial);
 				mesh.material ??= hullMaterial;
 				pilotList.push(mesh);
-				pilotDrawn.push({ mesh, world: mesh.getWorldMatrix().m });
+				const world = car.bike ? mesh.computeWorldMatrix() : mesh.getWorldMatrix();
+				pilotDrawn.push({ mesh, world: world.m });
 			}
-			const square = carSquare(car, remoteCasters(scene));
-			pilotPose = 0;
-			const mapped = new Set<AbstractMesh>();
+			const others = [...remoteCasters(scene)];
+			const square = carSquare(car, onFoot ? [{ pilot: onFoot }, ...others] : others);
+			pilotPose = car.bike?.pose ?? 0;
+			const mapped = new Set<AbstractMesh>(car.bike?.coarse);
 			for (const p of square.pilots) {
 				drawPilot(p.meshes);
 				for (const m of p.meshes) mapped.add(m);

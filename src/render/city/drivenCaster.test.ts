@@ -157,6 +157,13 @@ describe('the driven car’s own shadow map (#2766)', () => {
 		expect(near.half).toBeGreaterThan(4);
 		stand(30);
 		expect(carSquare(car, [remote]).pilots).toHaveLength(0);
+		// A Cyclone (#2910) keeps its pilot in from where a run stands them, 5 m off, and its square holds still as they walk.
+		const bike = { ...car, radius: 1.55, bike: { pose: 0, coarse: [] } };
+		stand(5);
+		const { pilots, half } = carSquare(bike, [remote]);
+		expect(pilots).toHaveLength(1);
+		stand(5.2);
+		expect(carSquare(bike, [remote]).half).toBe(half);
 		rig.dispose();
 		scene.dispose();
 	});

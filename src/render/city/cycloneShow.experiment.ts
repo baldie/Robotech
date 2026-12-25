@@ -1,8 +1,8 @@
 import { toggle } from '../../core/experimentEntry';
 
 // `?cycloneshow=on` (render/city/cycloneShow pickCycloneShow): `view`.
-// The Cyclone's model (#3068) on show at the Earth town's start, before it takes
-// the stand-in's place (#2910).
+// The Cyclone's model (#3068) on show at the Earth town's start, going through
+// its change, which the one you ride (#2910) does not do yet.
 export const order = 242;
 
 export default toggle({

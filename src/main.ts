@@ -4522,6 +4522,8 @@ engine.runRenderLoop(() => {
 		}
 		// Protoculture on Earth (#2897): a cell taken, or poured in the tank; the tank's own no; the engine dying.
 		if (step.hand?.picked === 'cell' || step.cells?.filled) shieldSound.chime();
+		// ...seen going in, under the lid (#2910).
+		if (step.cells?.filled) cityHere()?.drive?.filled();
 		if (step.cells?.refused) {
 			// Full, a dull knock; empty, a starter that never catches.
 			if (step.cells.refused === 'full') shieldSound.dry();
@@ -5215,7 +5217,9 @@ engine.runRenderLoop(() => {
 					seat: driven.seat,
 					...rules.drive.code.seatSpot(driveCar, driven.seat),
 					// Tipped with the car's body as drawn (#2461, #2568): up a ramp, round a turn, down in a wreck.
-					tilt: cityNow?.drive?.stance(driven, fxClock)
+					tilt: cityNow?.drive?.stance(driven, fxClock),
+					// A Cyclone is drawn with its rider on it (#2910).
+					hidden: cityNow?.drive?.rides(driven.id) ?? false
 				}
 			: null
 	);
