@@ -10,6 +10,9 @@
 //
 // Nothing here decides when: the caller says how far through the change, how far
 // the bars are turned and how far the wheels have rolled.
+//
+// Its rider holds the bars wherever they are turned (cycloneRider.ts), and may
+// get off (`seat`). What the town hangs on it, lamps and all, is cycloneView's.
 import type { AnimationGroup } from '@babylonjs/core/Animations/animationGroup';
 import type { AssetContainer } from '@babylonjs/core/assetContainer';
 import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
@@ -19,9 +22,12 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import '../gltf';
 import { celCraft } from '../craftCel';
+import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { CYCLONE_MODEL, CYCLONE_RIDER_MODEL, modelRoot } from '../gameAssets';
 import { tagWorld } from '../groups';
-import { castShadow } from '../shadowPolicy';
+import { casting, castShadow } from '../shadowPolicy';
+import { CycloneBurnPlugin } from './cycloneBurn';
+import { riderHold, type JointAt } from './cycloneRider';
 
 /** The clip both files carry, and how long it runs (s). */
 export const CHANGE_CLIP = 'Change';
@@ -66,6 +72,15 @@ export async function loadCyclone(
 export interface CycloneModel {
 	readonly root: TransformNode;
 	readonly meshes: readonly AbstractMesh[];
+	/** The machine's own mesh, and its rider's. */
+	readonly bike: readonly AbstractMesh[];
+	readonly rider: readonly AbstractMesh[];
+	/** Whether its rider is on it. They are, to begin with. */
+	seat(on: boolean): void;
+	/** 0 its own paint .. 1 burnt out: only of a model made `ofItsOwn`. */
+	burn(k: number): void;
+	/** One of the machine's joints by its name in the file; null (and said so) where it has none. */
+	joint(name: string): TransformNode | null;
 	/** How far through the change: 0 the motorcycle .. 1 the Battloid. */
 	change(k: number): void;
 	/** The bars: -1 left .. 1 right, the front wheel with them. */
@@ -75,8 +90,26 @@ export interface CycloneModel {
 	dispose(): void;
 }
 
+export interface CycloneModelOptions {
+	/**
+	 * One of the town's (#2910), not the show's: a paint of its own, that burns
+	 * without the others', and a shadow its view sees to (cycloneShadow.ts).
+	 */
+	readonly ofItsOwn?: boolean;
+}
+
+/** `paint` over again, on the very same sheet: a clone of Babylon's own would load it twice. */
+function repaint(paint: PBRMaterial): PBRMaterial {
+	const sheet = paint.albedoTexture;
+	paint.albedoTexture = null;
+	const own = paint.clone(`${paint.name}, its own`);
+	paint.albedoTexture = sheet;
+	own.albedoTexture = sheet;
+	return own;
+}
+
 /** One figure from a file: its meshes dressed, its clip held where `change` puts it. */
-function figure(scene: Scene, from: AssetContainer, root: TransformNode) {
+function figure(scene: Scene, from: AssetContainer, root: TransformNode, ofItsOwn = false) {
 	const made = from.instantiateModelsToScene((name) => name, false, { doNotInstantiate: true });
 	for (const node of made.rootNodes) node.parent = root;
 	const nodes = root.getChildTransformNodes(false);
@@ -88,11 +121,31 @@ function figure(scene: Scene, from: AssetContainer, root: TransformNode) {
 		mesh.buildBoundingInfo(new Vector3(...REACH.lo), new Vector3(...REACH.hi));
 	}
 	tagWorld(meshes);
+	const burns: CycloneBurnPlugin[] = [];
+	const own: PBRMaterial[] = [];
+	if (ofItsOwn) {
+		for (const mesh of meshes) {
+			if (!(mesh.material instanceof PBRMaterial)) continue;
+			const paint = repaint(mesh.material);
+			own.push(paint);
+			burns.push(new CycloneBurnPlugin(paint));
+			mesh.material = paint;
+		}
+		casting(meshes);
+	} else castShadow(scene, meshes);
 	celCraft(meshes);
-	castShadow(scene, meshes);
 	const clip: AnimationGroup | undefined = made.animationGroups.find((g) => g.name === CHANGE_CLIP);
 	if (!clip) console.warn(`Cyclone: no '${CHANGE_CLIP}' clip in ${meshes[0]?.name ?? 'the model'}`);
-	return { made, nodes, meshes, clip };
+	return {
+		nodes,
+		meshes,
+		clip,
+		burns,
+		dispose() {
+			made.dispose();
+			for (const paint of own) paint.dispose(false, false);
+		}
+	};
 }
 
 /** Scrubs `clip` to `k` of its length without letting it play. */
@@ -105,20 +158,33 @@ function scrub(clip: AnimationGroup, k: number): void {
 	clip.goToFrame(at);
 }
 
-export function createCycloneModel(scene: Scene, from: CycloneModels): CycloneModel {
+/** Where a node stands in its parent, as plain records. */
+function jointAt(node: TransformNode): JointAt {
+	const { x, y, z } = node.position;
+	const q = node.rotationQuaternion ?? Quaternion.Identity();
+	return { at: { x, y, z }, turn: { x: q.x, y: q.y, z: q.z, w: q.w } };
+}
+
+export function createCycloneModel(
+	scene: Scene,
+	from: CycloneModels,
+	{ ofItsOwn = false }: CycloneModelOptions = {}
+): CycloneModel {
 	const root = new TransformNode('Cyclone model', scene);
-	const bike = figure(scene, from.cyclone, root);
+	const bike = figure(scene, from.cyclone, root, ofItsOwn);
 	const seat = new TransformNode('Cyclone rider', scene);
 	seat.parent = root;
-	const rider = figure(scene, from.rider, seat);
+	const rider = figure(scene, from.rider, seat, ofItsOwn);
 	const clips = [bike.clip, rider.clip].filter((c) => c !== undefined);
 	/** A joint the clip leaves alone, turned about one of its own axes from where it rests. */
+	const joint = (name: string): TransformNode | null => {
+		const node = bike.nodes.find((n) => n.name === name) ?? null;
+		if (!node) console.warn(`Cyclone: the model has no joint ${name}`);
+		return node;
+	};
 	const free = (name: string, axis: Vector3) => {
-		const node = bike.nodes.find((n) => n.name === name);
-		if (!node) {
-			console.warn(`Cyclone: the model has no joint ${name}`);
-			return () => {};
-		}
+		const node = joint(name);
+		if (!node) return () => {};
 		const rest = node.rotationQuaternion?.clone() ?? Quaternion.Identity();
 		const turn = new Quaternion();
 		node.rotationQuaternion = rest.clone();
@@ -129,18 +195,48 @@ export function createCycloneModel(scene: Scene, from: CycloneModels): CycloneMo
 	};
 	const bars = free('Steer', Vector3.Up());
 	const wheels = [free('Wheel.Front', Vector3.Right()), free('Wheel.Rear', Vector3.Right())];
-	const change = (k: number) => clips.forEach((clip) => scrub(clip, k));
-	change(0);
+	let changed = 0;
+	let turned = 0;
+	clips.forEach((clip) => scrub(clip, 0));
+	// The rider's hold on the bars, from where the clip's first frame seats them.
+	const steer = bike.nodes.find((n) => n.name === 'Steer');
+	const hold =
+		steer &&
+		riderHold({
+			rest: new Map(rider.nodes.map((n) => [n.name, jointAt(n)])),
+			bars: jointAt(steer)
+		});
+	if (!hold) console.warn('Cyclone: the rider has no hold on the bars');
+	const limbs = new Map(rider.nodes.map((n) => [n.name, n]));
+	const grip = () => {
+		if (!hold || changed > 0) return;
+		for (const [name, q] of hold.at(-turned * LOCK, turned))
+			limbs.get(name)?.rotationQuaternion?.set(q.x, q.y, q.z, q.w);
+	};
+	grip();
 	return {
 		root,
 		meshes: [...bike.meshes, ...rider.meshes],
-		change,
+		bike: bike.meshes,
+		rider: rider.meshes,
+		seat: (on) => seat.setEnabled(on),
+		burn: (k) => bike.burns.forEach((b) => (b.burnt = k)),
+		joint,
+		change(k) {
+			changed = k;
+			clips.forEach((clip) => scrub(clip, k));
+			grip();
+		},
 		// The file's left is +x: a turn to the right is a negative one about up.
-		steer: (k) => bars(-k * LOCK),
+		steer(k) {
+			bars(-k * LOCK);
+			turned = k;
+			grip();
+		},
 		roll: (metres) => wheels.forEach((spin) => spin((metres / WHEEL_RADIUS) % (Math.PI * 2))),
 		dispose() {
-			bike.made.dispose();
-			rider.made.dispose();
+			bike.dispose();
+			rider.dispose();
 			root.dispose();
 		}
 	};
@@ -152,12 +248,12 @@ export function createRiderAlone(
 	from: CycloneModels
 ): { readonly root: TransformNode; readonly meshes: readonly AbstractMesh[]; dispose(): void } {
 	const root = new TransformNode('Cyclone rider alone', scene);
-	const { made, meshes } = figure(scene, from.rider, root);
+	const { dispose, meshes } = figure(scene, from.rider, root);
 	return {
 		root,
 		meshes,
 		dispose() {
-			made.dispose();
+			dispose();
 			root.dispose();
 		}
 	};

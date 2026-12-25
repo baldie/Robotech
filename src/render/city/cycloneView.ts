@@ -1,69 +1,38 @@
-// The Cyclone's stand-in (#2894): plain blocks made in code at the bike's true
-// size (core/drive/cyclone CYCLONE_SIZE), in one flat colour, with two wheels
-// that turn. Plain on purpose: the real model is #2910's and David is finding
-// it, so nothing here is dressed up. Drawn where core says it is, ridden or
-// standing (driveView.ts); render only reads.
-import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math';
-import { Mesh } from '@babylonjs/core/Meshes/mesh';
-import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
+// The Cyclone in the Earth town (#2894, #2910): danyelon's model, drawn where
+// core says the bike is, ridden or standing (driveView.ts). Its wheels turn as
+// far as it goes, its front turns with the bars, its rider is on it only while
+// somebody rides, and its lamps burn only while its engine runs: a parked one is
+// dark from down the street. Blown, it is burnt out on its side, its screen and
+// a launcher gone.
+//
+// Where the model cannot load, #2894's stand-in is drawn in its place. Render
+// only reads.
+import { Quaternion } from '@babylonjs/core/Maths/math';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
-import { CYCLONE_SADDLE, type CarTilt } from '../../core/drive';
+import type { CarTilt } from '../../core/drive';
 import { multiply, type Vec3 } from '../../core/math';
-import { WORLD_GROUP } from '../groups';
-import { castShadow } from '../shadowPolicy';
-import { rgb } from './geometry';
+import { pilotCaster, setCarCaster } from '../casters';
+import { fitCyclone } from './cycloneFittings';
+import { createCycloneModel, type CycloneModels } from './cycloneModel';
+import { coarseCaster } from './cycloneShadow';
+import { createStandIn } from './cycloneStandIn';
 import type { CityLook } from './looks';
-import { geometry, material, type Geometry } from './supplyView';
 
-/** The stand-in's one colour, and its wheels (m): their radius, and how far each stands from the middle. */
-export const STAND_IN = {
-	color: rgb('#8c949c'),
-	wheel: 0.33,
-	axle: 0.87,
-	/** Standing with nobody on it, it leans this far onto its stand, to its left (radians). */
-	stand: 0.14,
-	/** Blown (#2902): burnt this colour, and over on its side. */
-	burnt: rgb('#2b2927'),
-	fallen: { roll: 1.36, lift: 0.14 }
+/** Standing with nobody on it, it leans this far onto its stand, to its left (radians). */
+export const PARKED_LEAN = 0.14;
+
+/**
+ * Burnt out (#2902, #2910), a guess (Taste.md): over on its left side, its bars
+ * hard round, and these parts gone or knocked askew (radians about the bike's x).
+ */
+export const WRECK = {
+	fallen: { roll: 1.2, lift: 0.1 },
+	steer: 0.9,
+	gone: ['Part.Parabrisas002', 'Part.Gengon008', 'Part.HombLuces005'],
+	bent: { 'Part.tapa008': 0.7, 'Part.RLuzfrontal005': 0.35, 'Part.Turbina002': -0.12 }
 } as const;
-
-/** Its body: a frame, a tail to sit on, a fork, a cowl and the bars. */
-export function cycloneBody(): Geometry {
-	const g = geometry();
-	const c = STAND_IN.color;
-	const bars = { y: CYCLONE_SADDLE.bars.up, z: CYCLONE_SADDLE.ahead + CYCLONE_SADDLE.bars.ahead };
-	g.box([0, 0.56, -0.02], [0.13, 0.2, 0.5], c);
-	g.box([0, 0.72, -0.55], [0.12, 0.05, 0.45], c);
-	g.box([0, 0.66, 0.8], [0.1, 0.26, 0.05], c);
-	g.box([0, 0.99, 0.58], [0.15, 0.21, 0.09], c);
-	g.box([0, 0.86, 0.44], [0.05, 0.05, 0.3], c);
-	g.box([0, bars.y, bars.z], [0.25, 0.02, 0.025], c);
-	return g;
-}
-
-/** A wheel's sides, and half its width (m). */
-const SIDES = 14;
-const HALF = 0.07;
-
-/** One wheel round its own axle, a bar across each face so that its turning shows. */
-export function cycloneWheel(): Geometry {
-	const g = geometry();
-	const { color, wheel } = STAND_IN;
-	type P = readonly [number, number, number];
-	const rim = (i: number, x: number): P => {
-		const a = (i / SIDES) * Math.PI * 2;
-		return [x, Math.sin(a) * wheel, Math.cos(a) * wheel];
-	};
-	for (let i = 0; i < SIDES; i++) {
-		g.quad(rim(i, -HALF), rim(i, HALF), rim(i + 1, HALF), rim(i + 1, -HALF), color);
-		// Fans, facing out: only the rim is an outline.
-		g.tri([HALF, 0, 0], rim(i + 1, HALF), rim(i, HALF), color, [true, false, false]);
-		g.tri([-HALF, 0, 0], rim(i, -HALF), rim(i + 1, -HALF), color, [true, false, false]);
-	}
-	g.box([0, 0, 0], [0.085, wheel * 0.8, 0.04], color);
-	return g;
-}
 
 /** Where the Cyclone is this frame, and how it stands. */
 export interface CyclonePose {
@@ -72,67 +41,186 @@ export interface CyclonePose {
 	/** The front wheel's turn: -1 left .. 1 right. */
 	readonly steer: number;
 	readonly stance: CarTilt;
+	/** Somebody rides it. Absent: parked. */
+	readonly ridden?: boolean;
+	/** Its engine runs (core/drive engineOn). */
+	readonly running?: boolean;
+	/** What is left of one that blew (#2902). */
+	readonly wreck?: boolean;
+}
+
+/** What a body is told each frame. */
+export interface BodyPose {
+	readonly at: Vec3;
+	readonly steer: number;
+	/** How far the wheels have rolled (m). */
+	readonly rolled: number;
+	readonly ridden: boolean;
+	readonly running: boolean;
+	readonly wreck: boolean;
+	/** Seconds since a cell was put to its tank; NaN for none. */
+	readonly filled: number;
+}
+
+/** What stands on the view's root: the model, or its stand-in. */
+export interface CycloneBody {
+	readonly meshes: readonly AbstractMesh[];
+	/** How it lies, burnt out. */
+	readonly fallen: { readonly roll: number; readonly lift: number };
+	/** It has a rider of its own to draw. */
+	readonly rides: boolean;
+	frame(pose: BodyPose, eye: Vec3): void;
+	dispose(): void;
 }
 
 export interface CycloneView {
-	readonly meshes: readonly Mesh[];
-	frame(pose: CyclonePose, eye: Vec3): void;
+	/** Every mesh of it there is now. */
+	readonly meshes: () => readonly AbstractMesh[];
+	/** `clock`: the run's (ms), for a cell going in. */
+	frame(pose: CyclonePose, eye: Vec3, clock: number): void;
 	/** Drawn at all: a spare (#2902) is nowhere until it is called up. */
 	show(on: boolean): void;
-	/** Whether it is what is left of one that blew (#2902). */
-	wreck(burnt: boolean): void;
+	/** A cell put in its tank (#2897) at `clock` (ms). */
+	fill(clock: number): void;
+	/** Whether it draws its own rider, so no one else should. */
+	readonly rides: boolean;
 	dispose(): void;
 }
 
 /** Further than this (m) in a frame is no ride but a jump (a new run): the wheels do not turn for it. */
 const JUMP = 5;
-/** The front wheel's turn at full lock (radians). */
-const LOCK = 0.35;
+/** The ball round it and its rider (m): its middle over the road, and its reach. */
+const BALL = { up: 0.8, radius: 1.55 } as const;
 
-export function createCycloneView(scene: Scene, look: CityLook): CycloneView {
-	const mat = material(scene, look, 'Cyclone', undefined, true);
+/** The real Cyclone on `root`, which stands at the origin. */
+function realBody(scene: Scene, from: CycloneModels, root: TransformNode): CycloneBody {
+	const model = createCycloneModel(scene, from, { ofItsOwn: true });
+	const fittings = fitCyclone(scene, model);
+	model.root.parent = root;
+	const coarse = coarseCaster(scene, root, model.bike);
+	model.seat(false);
+	/** Its parts' own size and turn, to put a wreck right again. */
+	const parts = [...WRECK.gone, ...Object.keys(WRECK.bent)].flatMap((name) => {
+		const node = model.joint(name);
+		if (!node) return [];
+		const turn = node.rotationQuaternion?.clone() ?? node.rotation.toQuaternion();
+		return [{ name, node, size: node.scaling.clone(), turn }];
+	});
+	const casters = [...model.meshes, ...fittings.meshes.filter((m) => m.name === 'Cyclone stand')];
+	let burnt = false;
+	let turned = 0;
+	let seated = false;
+	let pose = 0;
+	let mine = false;
+	const wreck = (on: boolean) => {
+		burnt = on;
+		model.burn(on ? 1 : 0);
+		for (const { name, node, size, turn } of parts) {
+			const bent = (WRECK.bent as Record<string, number>)[name];
+			if (bent === undefined) node.scaling.copyFrom(on ? size.scale(0) : size);
+			else if (!on) node.rotationQuaternion = turn.clone();
+			else
+				node.rotationQuaternion = Quaternion.RotationYawPitchRoll(0, bent, bent / 2).multiply(turn);
+		}
+	};
+	return {
+		meshes: [...model.meshes, ...fittings.meshes, coarse],
+		fallen: WRECK.fallen,
+		rides: true,
+		frame({ at, steer, rolled, ridden, running, wreck: blown, filled }, eye) {
+			if (blown !== burnt) {
+				wreck(blown);
+				pose++;
+			}
+			const on = ridden && !blown;
+			if (on !== seated) {
+				model.seat((seated = on));
+				pose++;
+			}
+			const bars = blown ? WRECK.steer : steer;
+			if (Math.abs(bars - turned) > 1e-4) {
+				model.steer((turned = bars));
+				pose++;
+			}
+			model.roll(rolled);
+			fittings.stand(!ridden && !blown);
+			fittings.lights(running && !blown);
+			if (!blown) fittings.fill(filled);
+			fittings.frame(eye);
+			// The fine shadow (#2766): ridden, or with its pilot on foot near by; the coarse one else.
+			const near = pilotCaster(scene);
+			const fine = ridden || (!!near && Math.hypot(near.x - at.x, near.z - at.z) < 6);
+			if (fine)
+				setCarCaster(scene, {
+					meshes: casters,
+					x: at.x,
+					y: at.y + BALL.up,
+					z: at.z,
+					radius: BALL.radius,
+					bike: { pose, coarse: [coarse] }
+				});
+			else if (mine) setCarCaster(scene, null);
+			mine = fine;
+		},
+		dispose() {
+			if (mine) setCarCaster(scene, null);
+			fittings.dispose();
+			coarse.dispose();
+			model.dispose();
+		}
+	};
+}
+
+/** `models`: the baked files on their way, one load for every bike; null, or a load that fails, draws the stand-in. */
+export function createCycloneView(
+	scene: Scene,
+	look: CityLook,
+	models: Promise<CycloneModels> | null = null
+): CycloneView {
 	const root = new TransformNode('Cyclone', scene);
 	root.rotationQuaternion = new Quaternion();
-	const make = (name: string, g: Geometry, y = 0, z = 0): Mesh => {
-		const mesh = new Mesh(name, scene);
-		const data = new VertexData();
-		data.positions = g.positions;
-		data.normals = g.normals;
-		data.colors = g.colors;
-		data.indices = Array.from({ length: g.positions.length / 3 }, (_, i) => i);
-		data.applyToMesh(mesh, false);
-		mesh.setVerticesData('bary', g.bary, false, 3);
-		mesh.material = mat;
-		mesh.renderingGroupId = WORLD_GROUP;
-		mesh.isPickable = false;
-		mesh.parent = root;
-		mesh.position.set(0, y, z);
-		return mesh;
-	};
-	const { wheel, axle } = STAND_IN;
-	const front = make('Cyclone front wheel', cycloneWheel(), wheel, axle);
-	const rear = make('Cyclone rear wheel', cycloneWheel(), wheel, -axle);
-	const meshes = [make('Cyclone body', cycloneBody()), front, rear];
-	castShadow(scene, meshes);
-	const eyeAt = new Vector3();
+	let body: CycloneBody | null = models ? null : createStandIn(scene, look, root);
+	let disposed = false;
+	void models?.then(
+		(from) => {
+			if (disposed) return;
+			// Fitted at the origin, whatever frame it comes in on.
+			const [at, turn] = [root.position.clone(), root.rotationQuaternion!.clone()];
+			root.position.setAll(0);
+			root.rotationQuaternion!.copyFromFloats(0, 0, 0, 1);
+			root.computeWorldMatrix(true);
+			body = realBody(scene, from, root);
+			root.position.copyFrom(at);
+			root.rotationQuaternion!.copyFrom(turn);
+		},
+		(error: unknown) => {
+			console.error('The Cyclone could not load: its stand-in is drawn', error);
+			if (!disposed) body = createStandIn(scene, look, root);
+		}
+	);
 	let last: Vec3 | null = null;
-	let burnt = false;
+	let rolled = 0;
+	let filledAt = Number.NaN;
 	return {
-		meshes,
+		meshes: () => body?.meshes ?? [],
+		get rides() {
+			return body?.rides ?? false;
+		},
 		show(on) {
 			root.setEnabled(on);
 		},
-		wreck(on) {
-			if (on === burnt) return;
-			burnt = on;
-			const [r, g, b] = on ? STAND_IN.burnt : STAND_IN.color;
-			for (const m of meshes) {
-				const n = m.getTotalVertices();
-				m.setVerticesData('color', Array.from({ length: n }, () => [r, g, b, 1]).flat());
-			}
+		fill(clock) {
+			filledAt = clock;
 		},
-		frame({ at, heading, steer, stance }, eye) {
-			const { pitch, roll, lift } = stance;
+		frame(
+			{ at, heading, steer, stance, ridden = false, running = false, wreck = false },
+			eye,
+			clock
+		) {
+			// Burnt out, it lies over on the ground it stood on.
+			const down = wreck ? (body?.fallen ?? WRECK.fallen) : { roll: 0, lift: 0 };
+			const pitch = stance.pitch;
+			const roll = stance.roll + down.roll;
 			// As kitFrame instanceMatrix turns a car: rolled, then pitched, then to its heading.
 			const q = multiply(
 				{ x: 0, y: Math.sin(heading / 2), z: 0, w: Math.cos(heading / 2) },
@@ -141,24 +229,21 @@ export function createCycloneView(scene: Scene, look: CityLook): CycloneView {
 					{ x: 0, y: 0, z: Math.sin(roll / 2), w: Math.cos(roll / 2) }
 				)
 			);
-			root.position.set(at.x, at.y + lift, at.z);
+			root.position.set(at.x, at.y + stance.lift + down.lift, at.z);
 			root.rotationQuaternion!.set(q.x, q.y, q.z, q.w);
+			root.computeWorldMatrix(true);
 			const run = last
 				? (at.x - last.x) * Math.sin(heading) + (at.z - last.z) * Math.cos(heading)
 				: 0;
 			last = { x: at.x, y: at.y, z: at.z };
-			if (Math.abs(run) < JUMP) {
-				rear.rotation.x = (rear.rotation.x + run / wheel) % (Math.PI * 2);
-				front.rotation.x = rear.rotation.x;
-			}
-			front.rotation.y = steer * LOCK;
-			eyeAt.set(eye.x, eye.y, eye.z);
-			mat.setVector3('eye', eyeAt);
+			if (Math.abs(run) < JUMP) rolled += run;
+			const filled = (clock - filledAt) / 1000;
+			body?.frame({ at, steer, rolled, ridden, running, wreck, filled }, eye);
 		},
 		dispose() {
-			for (const m of meshes) m.dispose();
+			disposed = true;
+			body?.dispose();
 			root.dispose();
-			mat.dispose();
 		}
 	};
 }

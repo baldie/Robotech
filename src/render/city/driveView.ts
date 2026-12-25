@@ -75,7 +75,8 @@ import { createHeadlights, type LitCar } from './headlights';
 import { instanceMatrix, InstanceSet, loadKit, type KitItems } from './kitView';
 import type { CityLook } from './looks';
 import { createDrivenCaster } from './drivenCaster';
-import { createCycloneView, STAND_IN } from './cycloneView';
+import { loadCyclone } from './cycloneModel';
+import { createCycloneView, PARKED_LEAN } from './cycloneView';
 
 export interface DriveView {
 	/** The tailpipe's smoke, the damaged cars' and the headlights' light, for the city's list: each hidden while there is none. */
@@ -104,6 +105,12 @@ export interface DriveView {
 	 * burn-out, in the fire that burnt on it.
 	 */
 	blew(id: number, at: Vec3): void;
+	/** A cell went in the tank of the Cyclone nearest `at` (#2897, #2910). */
+	filled(at: Vec3): void;
+	/** Whether car `id` is drawn with a rider of its own (#2910, a Cyclone's), so the pilot is not drawn in it. */
+	rides(id: number): boolean;
+	/** Settles once the Cyclones' model is in, or has failed to be (#2910); null without any. */
+	readonly ready: Promise<unknown> | null;
 	dispose(): void;
 }
 
@@ -129,7 +136,7 @@ export function createDriveView(
 		fires?: CarFireView | null;
 		/** The road tunnel (#671), whose road the driven cars' headlights light (#2461). Null: a city without one. */
 		tunnel?: Tunnel | null;
-		/** The Earth town's Cyclones (#2894), as the rules count them, its spares (#2902) after it: their stand-ins are drawn here. */
+		/** The Earth town's Cyclones (#2894), as the rules count them, its spares (#2902) after it: drawn here. */
 		cyclones?: readonly ParkedCar[];
 	} = {}
 ): DriveView {
@@ -154,7 +161,13 @@ export function createDriveView(
 		haze: look.haze,
 		hazeRange: look.hazeRange
 	});
-	const bikes = cyclones.map((cyclone) => ({ cyclone, view: createCycloneView(scene, look) }));
+	const cycloneFiles = cyclones.length ? loadCyclone(scene) : null;
+	const bikes = cyclones.map((cyclone) => ({
+		cyclone,
+		view: createCycloneView(scene, look, cycloneFiles),
+		/** Where it was last drawn; null while it is nowhere. */
+		at: null as Vec3 | null
+	}));
 	const headlights = tunnel ? createHeadlights(scene, tunnel, look) : null;
 	const budget = lowPower ? OVERDRAW_BUDGET.lowPower : OVERDRAW_BUDGET.desktop;
 	/** The run's clock last frame, seconds; NaN before the first. */
@@ -311,32 +324,45 @@ export function createDriveView(
 		pose: { position: Vec3; facing: number } | null,
 		eyeAt: Vec3
 	) => {
-		bikes.forEach(({ cyclone, view }, k) => {
+		bikes.forEach((bike, k) => {
+			const { cyclone, view } = bike;
 			const ridden = drive?.id === cyclone.id ? drive : null;
 			// A spare has no spot of its own to be drawn at before it is called up.
 			const left = ridden ?? cars?.find((c) => c.id === cyclone.id) ?? (k ? null : cyclone);
 			view.show(!!left);
+			bike.at = left;
 			if (!left) return;
 			const wreck = 'blown' in left && !!left.blown;
-			view.wreck(wreck);
 			const at = (ridden && pose?.position) || left;
 			const heading = (ridden && pose?.facing) ?? left.heading;
 			const on = ('tilt' in left && left.tilt) || { pitch: 0, roll: 0, lift: 0 };
 			const stance = wreck
-				? { ...on, roll: on.roll + STAND_IN.fallen.roll, lift: on.lift + STAND_IN.fallen.lift }
+				? on
 				: ridden && !ridden.dead
 					? stanceOf(ridden)
-					: { ...on, roll: on.roll + STAND_IN.stand };
-			view.frame({ at, heading, steer: ridden?.steer ?? 0, stance }, eyeAt);
+					: { ...on, roll: on.roll + PARKED_LEAN };
+			const running = !!ridden && engineOn(ridden);
+			view.frame(
+				{ at, heading, steer: ridden?.steer ?? 0, stance, ridden: !!ridden, running, wreck },
+				eyeAt,
+				now
+			);
 		});
 	};
 	return {
 		meshes: [
 			smoke.mesh,
 			damageSmoke.mesh,
-			...(headlights ? [headlights.mesh] : []),
-			...bikes.flatMap((b) => b.view.meshes)
+			...(headlights ? [headlights.mesh] : [])
 		],
+		ready: cycloneFiles?.catch(() => null) ?? null,
+		rides: (id) => !!bikes.find((b) => b.cyclone.id === id)?.view.rides,
+		filled(by) {
+			const away = ({ at }: (typeof bikes)[number]) =>
+				at ? Math.hypot(at.x - by.x, at.z - by.z) : Infinity;
+			const near = [...bikes].sort((a, b) => away(a) - away(b))[0];
+			if (near?.at) near.view.fill(now);
+		},
 		frame(drive, cars, pose, at, clock = 0) {
 			now = clock;
 			smokeFrame(drive, cars, pose, at, clock);
@@ -435,6 +461,13 @@ export function createDriveView(
 			damageSmoke.dispose();
 			headlights?.dispose();
 			for (const b of bikes) b.view.dispose();
+			void cycloneFiles?.then(
+				(files) => {
+					files.cyclone.dispose();
+					files.rider.dispose();
+				},
+				() => {}
+			);
 			caster.dispose();
 			set?.dispose();
 			set = null;

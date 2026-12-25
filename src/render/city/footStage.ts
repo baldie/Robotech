@@ -681,7 +681,9 @@ export function createFootStage(
 				swing >= 0.5 ? null : pilotBounds(pilot.position, heightAt(pilot.crouch ?? 0, tuning));
 			pilotView.show(
 				carSeat
-					? seatedPose(x, y, z, pilot.facing, carSeat)
+					? carSeat.hidden
+						? null
+						: seatedPose(x, y, z, pilot.facing, carSeat)
 					: swing >= 0.5 || inCar
 						? null
 						: {

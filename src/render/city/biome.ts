@@ -731,6 +731,8 @@ export function loadCityBiome(
 					cyclones
 				})
 			: null;
+	// The Cyclone's model (#2910), behind the biome card.
+	if (drive?.ready) props.holdSettle?.(drive.ready);
 	const garages = createGarageView(scene, layout.garages ?? [], look);
 	const trucks = createTruckView(scene, layout.trucks ?? [], look);
 	const start = sim.spawn.position;
