@@ -1,9 +1,16 @@
 // The Destroid cutscene's impact shot sees its shells land (#3076): the
 // issue's own case, a foe on a roof, and a sample of a city's roofs
 // (stand.sweep.test.ts has many cities).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { checkStands, shotFrom, standCity } from './stand.checks';
 import type { RoofPart } from './beacon';
+import { clear } from '../world/occlusion';
+
+// The real thing, its lines of sight counted (#3084).
+vi.mock(import('../world/occlusion'), async (original) => {
+	const real = await original();
+	return { ...real, clear: vi.fn(real.clear) };
+});
 
 describe('the impact shot is clear of the buildings (#3076)', () => {
 	const city = standCity(1);
@@ -26,7 +33,14 @@ describe('the impact shot is clear of the buildings (#3076)', () => {
 			.sort((a, b) => Math.hypot(a.x - at.x, a.z - at.z) - Math.hypot(b.x - at.x, b.z - at.z))
 			.slice(0, 5);
 		expect(roofs).toHaveLength(5);
-		for (const foe of roofs) expect(shotFrom(city, 48, foe)!.seen).toBeGreaterThan(0);
+		const lines: number[] = [];
+		for (const foe of roofs) {
+			vi.mocked(clear).mockClear();
+			expect(shotFrom(city, 48, foe)!.seen).toBeGreaterThan(0);
+			// Not every stand tried for a target, and landings, inside the building (#3084): 144 of them.
+			lines.push(vi.mocked(clear).mock.calls.length);
+		}
+		expect(Math.max(...lines), `lines of sight: ${lines.join(', ')}`).toBeLessThan(144);
 	});
 
 	it('a sample of city 2', () => checkStands(2, 12, 3));
