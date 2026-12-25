@@ -8,6 +8,7 @@ import { DEATH } from '../death/death';
 import { createArcadeModel } from '../flight/arcade';
 import { defaultTuning } from '../flight/model';
 import { defaultGuardianTuning, stepGuardian } from '../guardian/guardian';
+import type { ModeState } from '../guardian/mode';
 import { boulevardZ, leadRoute } from '../guide/route';
 import { lookRotation, defaultMissionTuning } from '../mission/sequencer';
 import * as onFootCode from '../onfoot';
@@ -17,6 +18,7 @@ import { createRun, repairNow, stepRun, type Run, type RunInput, type RunRules }
 import type { Vec3 } from '../math';
 import { REPAIR, repairOffer, type Rack } from './repair';
 import { HOLDS } from '../hold/hold';
+import { parkedWheels, wheelHeight } from '../spare/takeoff';
 import { repairPose, repairPoseKind, wantsRepairPose } from './pose';
 
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
@@ -204,15 +206,35 @@ describe('repair never through a floor (#2359)', () => {
 describe('repair, wherever David can reach it (#754)', () => {
 	const parked = standing(racks[0]!.at);
 
-	it('reaches from every spot the pilot could get back in from', () => {
-		// The machine's box, and every point a step inside the boarding reach round it.
-		const mode = parked.mode!;
-		const craft = parked.craft;
-		const g = r.guardian!.tuning;
+	/** The machine parked at the same spot in each form the pilot can leave it in, soles or tyres on the street. */
+	const g = r.guardian!.tuning;
+	const inForm = (over: Partial<ModeState>, y: number, wheels: Run['wheels'] = null): Run => {
+		const craft = { ...parked.craft, position: { ...parked.craft.position, y } };
+		return { ...parked, craft, craftBefore: craft, mode: { ...parked.mode!, ...over }, wheels };
+	};
+	const forms: readonly [string, Run][] = [
+		['Guardian', parked],
+		['Battloid', inForm({ form: 'battloid', stand: 1 }, g.battloid.footHeight)],
+		[
+			'Fighter on its wheels',
+			inForm(
+				{ form: 'fighter', progress: 0, stand: 0, grounded: false },
+				wheelHeight(parked.craft.orientation),
+				parkedWheels()
+			)
+		]
+	];
+
+	it.each(forms)('%s: reaches from every spot the pilot could get back in from', (_, run) => {
+		// Every point within the boarding reach round the machine's box (#3116: the Fighter's is the longest).
+		const mode = run.mode!;
+		const { craft } = run;
 		const feet = machineFeet(craft, mode, g);
+		expect(feet.y).toBeCloseTo(0);
+		const missed: string[] = [];
 		let tried = 0;
 		for (let a = 0; a < 360; a += 5) {
-			for (let d = 0; d < 30; d += 0.25) {
+			for (let d = 0; d < 30; d += 0.1) {
 				const rad = (a * Math.PI) / 180;
 				const at = {
 					x: craft.position.x + Math.cos(rad) * d,
@@ -222,14 +244,39 @@ describe('repair, wherever David can reach it (#754)', () => {
 				const pilot = onFootCode.createPilot(at, 0);
 				if (!onFootCode.canBoard(pilot, craft, mode, g)) continue;
 				tried++;
-				expect(
-					repairOffer({ toolkit: true, heldMs: 0 }, racks, at, feet, 1),
-					`${a} deg, ${d} m`
-				).toBe('repair');
+				if (repairOffer({ toolkit: true, heldMs: 0 }, racks, at, feet, 1) !== 'repair')
+					missed.push(`${a} deg, ${d.toFixed(1)} m`);
 			}
 		}
+		expect(missed).toEqual([]);
 		expect(tried).toBeGreaterThan(100);
 	});
+
+	it.each([
+		['nose', 1],
+		['tail', -1]
+	])(
+		"Use held as soon as Get in shows off the wheeled Fighter's %s mends it, never boards (#3116)",
+		(_, end) => {
+			const fighter = forms[2]![1];
+			// Its nose is along +x: 2.2 m off the end of the fuselage, facing it.
+			const at = { ...fighter.craft.position, x: end * 9.3, y: 0 };
+			const run: Run = {
+				...fighter,
+				foot: onFootCode.createPilot(at, (-end * Math.PI) / 2),
+				repair: { toolkit: true, heldMs: 0 }
+			};
+			expect(onFootCode.canBoard(run.foot!, run.craft, run.mode!, g)).toBe(true);
+			const { run: after, seen } = go(
+				run,
+				input([0], () => true),
+				steps
+			);
+			expect(seen).toEqual({ taken: 0, repaired: 1, boarded: 0 });
+			expect(after.death.hits).toBe(0);
+			expect(after.foot).not.toBeNull();
+		}
+	);
 
 	it('`?repairpose=rack` (#920, capture only) stands the pilot at the first rack, no kit yet', () => {
 		expect(repairPoseKind('?at=chase&repairpose=rack')).toBe('rack');
