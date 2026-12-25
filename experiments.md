@@ -41,8 +41,9 @@
 | A building's room and glass shaders compile on the first building approached (#2955) → compile them behind the biome card | 1 | kept (a builder's PR #2989, checked by Mach): compiles after ready `2 -> 0`, 3 loads | E23 |
 | `stepGuardian` (Guardian, Battloid, and the parked craft while on foot or driving) scans every city box four times a step → plan-only grid | 1 | kept (PR #3000, #2999): step `5.8 -> 2.3 ms` parked, `4.7 -> 1.3 ms` walking | E23 |
 | The craft's merged copies link 8 shaders on the first form change after a city join (#3027): same shader, defines listed in another order because the city's light joined meshes already drawn → list them afresh as the light comes on | 2 | kept (PR #3054, #3027): links after the key `8 -> 0`, longest frame `239-265 -> 54-102 ms` | E24 |
-| A canvas texture never painted (the lift's button panel) is never ready, so the loading card waits its whole 15 s cap on any run that starts on foot, as every Earth run does (#3094) → upload it blank at creation | 1 | kept once its PR merges: Earth `capped` 17.5 s -> `ready` 8.5 s, 3 of 3 | E25 |
-| Interior furniture kits load on the first approach to a building (#3095) → start them with the town, behind the card, on Earth | 0 | open | E25 |
+| A canvas texture never painted (the lift's button panel) is never ready, so the loading card waits its whole 15 s cap on any run that starts on foot, as every Earth run does (#3094) → upload it blank at creation | 1 | kept (PR #3096, #3094): Earth `capped` 17.5 s -> `ready` 8.5 s, 3 of 3 | E25 |
+| Interior furniture kits load on the first approach to a building (#3095) → on Earth, load the kits and their shader behind the card; everywhere, make an office set's meshes as a floor first places them | 1 | kept once its PR merges (#3138): frame at the house `41-55 -> 17-20 ms`, late fetches `4 -> 0` | E26 |
+| Trend draws `324 -> 329` at `6de29d42` is a culling leak | 0 | closed, by its own count and not bisected: wings sweep on boost became standard (#3106), which states 6 draws a frame | E26 |
 | Trend draws `315 -> 324` at `90211643` is a culling leak | 0 | closed: nozzle steering on by default (#3074) keeps four nozzles out of the merged craft, +10 / +7 draws on alternate frames | E25 |
 | The Earth town (#2889 to #2897) breaks the frame budget | 0 | closed on cloud counts: 96-130 draws a frame walking on the phone profile, against 306 for a city walk; no real device measured | E25 |
 
@@ -677,3 +678,21 @@
 - **Not measured:** any real device; Earth with foes in number, the Cyclone at speed, the open PRs #3086, #3091, #3093.
 - **Rollback:** revert the PR.
 - **Next action:** confirm the merge, then #3095 against its rule, then the Cyclone ride through town.
+
+### E26 — Earth's furniture behind the card, and office meshes made as a floor needs them
+
+- **Status:** passes at the frame it targets, short of its rule on the whole walk; kept once its PR merges
+- **Commit:** before `723ea622`, after branch `issue-3095` · **PR:** #3138 · **Ticket:** #3095
+- **Device / profile:** cloud headless Chromium, Pixel 7 at DPR 0.5, no CPU throttle, GPU draws skipped
+- **Scenario:** `BIOME=earth PLAN=walk:240:+KeyW harness/streetRun.ts <dist> <out> phone "&biomecard=on"`, 4 loads each, alternating; `harness/cardReady.ts` for the card
+- **Prior attempts:** never tried for kits. #675 sliced their loading; #2955 (E23) warmed the rooms' shaders.
+- **E25 confirmed on main:** Earth's card says `ready` in every load of this run, 5.6-6.3 s at first and 4.9-5.1 s later, where it was capped at 17.5 s. #3108 (fewer glTF extensions) is in this build too.
+- **Rule, set in #3095 before any fix:** no kit requested after the card lifts in 3 of 3 loads; longest frame of the walk down by at least half; card at most 1 s longer.
+- **Steps:** kits alone left a 47 ms frame: `InstanceSet` made meshes for every item of the building's kits, 26 ms. Made on first placing instead: 22-30 ms. The furniture's shader warmed behind the card: 17-20 ms.
+- **Before / after:** house frame 41-55 -> 17-20 ms; longest of the whole walk 52/44/55/41 -> 22/34/28/25 ms (median 48 -> 26.5, -45%, not the half asked); late kit requests 4 -> 0; shaders linked in the walk 1 -> 0; card 4860/4950/4882/5145 -> 5135/5250/5239/5218 ms. City card 10553 -> 10661 ms, one load each.
+- **What is left:** the first step of the walk, 22-34 ms, on both builds. Not looked into.
+- **Visual evidence:** 8 shots, 0 pixels different, floor 0 (listed in the PR).
+- **Not measured:** any real device; the gain in Macross City, whose offices use the same path.
+- **Harness trap:** `streetRun.ts` runs with no card by default, so a shader warmed behind the card still links in play there. Pass `&biomecard=on` for anything warmed. A warmed shader must use the same look: insides draw with `playerLook`, not the city's.
+- **Rollback:** revert the PR.
+- **Next action:** confirm the merge; then the first-step frame, and the Cyclone ride through town.
