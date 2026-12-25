@@ -15,6 +15,8 @@
  * - **Too near to miss to the side, it misses over the top** (`overTop`): the
  *   cone is narrower there than the machine, so its opening bursts pass just
  *   over it and come down. Its guns take the height; its torso does not turn.
+ *   "Over" is measured across the line of fire (`aimedOver`, #3062), so it
+ *   clears the machine as well when the foe fires steeply down or up at it.
  *
  * It limits how far off a foe's aim may be, and picks no tactic (Decision
  * 0021). Engine-free, nothing random. Taste call (pacing): every number is a
@@ -36,8 +38,10 @@ export const AIM_CONE = {
 	short: 0.65,
 	/** ...nor nearer its own middle than this, past its muzzles, metres: with no room short, it goes as far past. */
 	clear: 7,
-	/** The highest over a machine it throws a miss the cone leaves no room for, metres: clear of it (core/death `craftRadius`). */
-	over: 10
+	/** The most it clears a machine by, across the line of fire, with a miss the cone leaves no room for, metres: clear of it (core/death `craftRadius`). */
+	over: 10,
+	/** The steepest it fires, up or down, to pass one, rad: with no room over it, it passes under. */
+	steep: 80 * DEG
 } as const;
 
 /** The share of its misses' metres a foe throws at a quarry `d` m off along its line of fire: one high over it is not close. */
@@ -53,7 +57,7 @@ export function coneAt(d: number, t: typeof AIM_CONE = AIM_CONE): number {
 
 /**
  * How far over a machine `d` m off on plan, `range` along the line of fire, a
- * burst laid to miss by `miss` m is aimed, metres: 0 where the cone has room
+ * burst laid to miss by `miss` m passes, metres across that line: 0 where the cone has room
  * for the miss to the side.
  */
 export function overTop(
@@ -63,6 +67,28 @@ export function overTop(
 	t: typeof AIM_CONE = AIM_CONE
 ): number {
 	return range * Math.tan(coneAt(d, t)) < t.over ? Math.min(t.over, miss) : 0;
+}
+
+/**
+ * The height to aim at `along` m off on plan from `gun`, for the round to pass
+ * `by` m over `quarry` across the line of fire, however steep (#3062): the line
+ * to the quarry, tilted up. Under it where that clears it by more, the line up
+ * being held to `steep`.
+ */
+export function aimedOver(
+	gun: Vec3,
+	quarry: Vec3,
+	along: number,
+	by: number,
+	t: typeof AIM_CONE = AIM_CONE
+): number {
+	const d = Math.hypot(quarry.x - gun.x, quarry.z - gun.z);
+	const up = quarry.y - gun.y;
+	const rise = Math.atan2(up, d);
+	const tilt = Math.asin(Math.min(1, by / Math.max(1e-6, Math.hypot(d, up))));
+	const over = Math.min(rise + tilt, t.steep);
+	const under = Math.max(rise - tilt, -t.steep);
+	return gun.y + along * Math.tan(over - rise >= rise - under ? over : under);
 }
 
 /**
