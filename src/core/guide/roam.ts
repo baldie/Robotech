@@ -86,7 +86,7 @@ import { FOE_MUZZLES, muzzleAt, rauMuzzles } from '../foes/muzzles';
 import { rauAttitude } from '../foes/rauRig';
 import { FOE_LOOKS, foeModel, type FoeModelId, type PodTuning } from '../foes/pods';
 import { lookRotation } from '../mission/sequencer';
-import { inCone, missScale } from './aimCone';
+import { inCone, missScale, overTop } from './aimCone';
 import type { Lead, Walker } from './lead';
 import type { Role } from '../waves/waves';
 import {
@@ -3334,8 +3334,10 @@ function fire(
 			// The hunt: walk in from wide of the pilot, a little closer every burst.
 			// Up close the whole pattern shrinks with the range (#3018).
 			const q = quarry.position;
-			const near = missScale(flat(position, q));
-			const miss = Math.max(t.nearest, (t.firstMiss - t.missStep * bursts) * near);
+			const range = length(sub(q, position));
+			const near = missScale(range);
+			const wide = Math.max(0, t.firstMiss - t.missStep * bursts);
+			const miss = Math.max(t.nearest, wide * near);
 			const walk = t.walk * near;
 			const away = unit({ x: q.x - muzzle.x, y: 0, z: q.z - muzzle.z });
 			const side = { x: -away.z, y: 0, z: away.x };
@@ -3352,6 +3354,12 @@ function fire(
 				y: q.y + (glass.shot ? WINDOW_AIM : 0),
 				z: q.z + off.z * miss
 			};
+			if (machine) {
+				// Too near to miss it to the side: over the top. Laid short of it, the line is still climbing there.
+				const d = flat(position, q);
+				const at = d > 1e-6 ? flat(position, inCone(end, q, position, t.nearest)) / d : 1;
+				end.y += overTop(wide, d, range) * Math.min(1, at);
+			}
 			aimTo = end;
 			aimFrom = { x: end.x - away.x * walk, y: end.y, z: end.z - away.z * walk };
 			target = -1;
