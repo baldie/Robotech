@@ -29,9 +29,18 @@ import type { Vec3 } from '../math';
 import { topAt } from '../mind/world';
 import type { FootSurroundings } from '../onfoot/exit';
 import type { FootWorld } from '../onfoot/world';
+import type { PlayerId } from '../players/id';
 import type { Run, RunRules, RunStep } from '../run';
 import type { CityWorld } from '../world/city';
-import { buildingDownAt, fallenBox, ON_ROOF, withinPlan, type FallenBox } from '../worldStep';
+import {
+	buildingDownAt,
+	fallenBox,
+	fellHarms,
+	fellOn,
+	ON_ROOF,
+	withinPlan,
+	type FallenBox
+} from '../worldStep';
 import { standingPosts } from './biome';
 import { slamOf } from './breakThrough';
 import { CAR_BLAST } from './carBlast';
@@ -93,6 +102,15 @@ export interface RuinStep {
 export interface RuinSimOptions extends RuinOptions {
 	/** `?shotruin=` (#1315, capture only; `sim`): a building brought to a ruin stage on the run's first step. */
 	readonly shot?: ShotRuin | null;
+}
+
+/** How a hit on the city lands, each part as `Ruins.hit` has it. */
+interface Blow {
+	readonly strength?: number;
+	readonly delayMs?: number;
+	readonly weight?: number;
+	readonly spare?: number;
+	readonly by?: PlayerId | null;
 }
 
 /** Where a building's boxes stand now: how far down, and as they were. */
@@ -239,8 +257,14 @@ export class RuinSim {
 		const torn = this.tears.step(this.now);
 		let run = step.run;
 		for (const { kind, building } of events)
-			if (kind === 'fall') run = buildingDownAt(run, rules, building, this.shapeOf(building).box);
-			else if (kind === 'settle') this.scatter(building, run, rules);
+			if (kind === 'fall') {
+				const by = this.ruins.felledBy(building);
+				run = buildingDownAt(run, rules, building, this.shapeOf(building).box, by);
+			} else if (kind === 'settle') this.scatter(building, run, rules);
+		// Down in another player's step of this tick (#3033): it is over this one's head too.
+		if (run.others)
+			for (const id of this.ruins.fellIn(was.clock / 1000, this.now))
+				run = fellOn(run, rules, id, this.shapeOf(id).box, this.ruins.felledBy(id));
 		this.place();
 		run = this.beaconDown(run);
 		const ruined = this.state;
@@ -273,8 +297,12 @@ export class RuinSim {
 	}
 
 	/** A hit on the city at the step's start: on the buildings it reaches, and any shopfront. */
-	private hit(cause: RuinCause, at: Vec3, strength = 1, delayMs = 0, weight = 1, spare = -1) {
-		this.ruins.hit(cause, at, this.now, strength, delayMs / 1000, weight, spare);
+	private hit(
+		cause: RuinCause,
+		at: Vec3,
+		{ strength = 1, delayMs = 0, weight = 1, spare = -1, by }: Blow = {}
+	) {
+		this.ruins.hit(cause, at, this.now, strength, delayMs / 1000, weight, spare, by);
 		this.tears.hit(cause, at, this.now + delayMs / 1000);
 	}
 
@@ -282,33 +310,43 @@ export class RuinSim {
 	 * Everything of the step that harms a building. The player's own rounds and
 	 * missiles at their share of full damage (#638), the dumbfire whole. Foes'
 	 * feet, a landing, the burner and a scrape harm none.
+	 *
+	 * In a world of several each says whose it is (#3033, `Ruins.hit`), so what
+	 * a player brings down is told from what a foe or the barrage does.
 	 */
 	private takeHits(step: RunStep, rules: RunRules): void {
 		const { run } = step;
+		const by = run.you;
+		const mine = by === undefined ? {} : { by };
+		const foes = by === undefined ? {} : { by: null };
+		const blew = { strength: CAR_BLAST.knockStrength };
 		for (const { at } of step.carBlasts ?? [])
-			this.hit('missile', { x: at.x, y: at.y + 1, z: at.z }, CAR_BLAST.knockStrength);
+			this.hit('missile', { x: at.x, y: at.y + 1, z: at.z }, blew);
 		if (!run.foot) {
 			if (step.contact) {
 				const { cause, strength } = slamOf(step.contact.impactSpeed);
-				if (cause === 'slam') this.hit(cause, step.contact.point, strength);
+				if (cause === 'slam') this.hit(cause, step.contact.point, { strength, ...mine });
 			}
 			const wallHit = rules.guardian?.tuning.grapple?.wallHit ?? 1;
-			for (const s of step.slammed ?? []) if (s.wall) this.hit('slam', s.wall, wallHit);
+			for (const s of step.slammed ?? [])
+				if (s.wall)
+					this.hit('slam', s.wall, { strength: wallHit, ...mine, ...(s.by ? { by: s.by } : {}) });
 			for (const shot of step.gun?.shots ?? [])
-				if (shot.lands === 'world') this.hit('round', shot.to, 1, shot.travelMs, VERITECH.round);
+				if (shot.lands === 'world')
+					this.hit('round', shot.to, { delayMs: shot.travelMs, weight: VERITECH.round, ...mine });
 			for (const burst of step.missiles?.bursts ?? [])
-				if (burst.dumb) this.hit('dumbfire', burst.at);
-				else if (!burst.onTarget) this.hit('missile', burst.at, 1, 0, VERITECH.missile);
+				if (burst.dumb) this.hit('dumbfire', burst.at, mine);
+				else if (!burst.onTarget)
+					this.hit('missile', burst.at, { weight: VERITECH.missile, ...mine });
 		}
 		for (const shot of step.intruderFire?.shots ?? [])
-			if (shot.kind === 'pulse') this.hit('round', shot.to, 1, shot.travelMs);
-		for (const at of step.intruderFire?.blasts ?? []) this.hit('missile', at);
+			if (shot.kind === 'pulse') this.hit('round', shot.to, { delayMs: shot.travelMs, ...foes });
+		for (const at of step.intruderFire?.blasts ?? []) this.hit('missile', at, foes);
 		// The roof the beacon stands on never takes it (#927): the player's roof is safe.
 		const roof = run.beacon?.planted?.building ?? -1;
-		for (const at of step.beacon?.landed ?? []) this.hit('dumbfire', at, 1, 0, 1, roof);
+		for (const at of step.beacon?.landed ?? []) this.hit('dumbfire', at, { spare: roof, ...foes });
 		for (const at of step.mines?.blew ?? []) this.hit('missile', at);
-		for (const { at } of step.street?.blasts ?? [])
-			this.hit('missile', at, CAR_BLAST.knockStrength);
+		for (const { at } of step.street?.blasts ?? []) this.hit('missile', at, blew);
 	}
 
 	/** `?shotruin=`: the rounds a gun would land on its wall, enough for the stage. */
@@ -355,6 +393,18 @@ export class RuinSim {
 		return {
 			near: (x, z, reach, y0, y1) => world.near(x, z, reach, y0, y1).filter((b) => !gone.has(b))
 		};
+	}
+
+	/**
+	 * Whether a pilot dropping at `at` falls with a building a teammate brought
+	 * down round them (#3033): it harms them no more by the fall than on their head.
+	 */
+	softens(at: Vec3, who: PlayerId | undefined): boolean {
+		return this.ruins.fellIn(this.now - RUIN.sinkS - 1, this.now).some((id) => {
+			if (fellHarms(this.ruins.felledBy(id), who)) return false;
+			const { x0, x1, z0, z1 } = this.shapeOf(id).box;
+			return at.x >= x0 && at.x <= x1 && at.z >= z0 && at.z <= z1;
+		});
 	}
 
 	/** Whether feet at `at` are inside sinking building `id`: under a roof of it where that is now. */

@@ -90,6 +90,7 @@ export function struck(blows: readonly Blow[]): RunRules {
 			stand: (ruined, now) => ruins.stand(ruined, now),
 			fallen: (id) => ruins.fallen(id),
 			open: (world, feet) => ruins.open(world, feet),
+			softens: (feet, who) => ruins.softens(feet, who),
 			step(was, step, r) {
 				if (was.clock > clock) {
 					clock = was.clock;

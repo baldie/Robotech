@@ -1,14 +1,11 @@
 // The Destroid barrage's warning (#1618): the zone, the warning window, the
 // pilot in the zone, and who its rounds and fallen buildings hurt in a shared world.
 import { describe, expect, it } from 'vitest';
-import { DEATH } from '../death/death';
 import {
 	BARRAGE,
 	barrageView,
 	barrageWarn,
 	barrageZone,
-	caughtIn,
-	fellHarms,
 	firstLandAt,
 	inZone,
 	pilotAt,
@@ -183,30 +180,5 @@ describe("the step's view (#1618): plain data for the wire", () => {
 		expect(JSON.parse(JSON.stringify(next))).toEqual(next);
 		expect(structuredClone(next)).toEqual(next);
 		expect(barrageView(carried, carried, 0, onRoof, roofs)).toBeNull();
-	});
-});
-
-describe('who the barrage hurts in a shared world (#1618, spec section 7.4)', () => {
-	it('its rounds kill every player on foot in reach, teammates too; one in a machine or far off lives', () => {
-		const landed = [{ x: 150, y: 0, z: 20 }];
-		const killed = caughtIn(
-			landed,
-			[
-				{ id: 1, soles: onRoof },
-				{ id: 2, soles: { x: 153, y: 0, z: 22 } },
-				{ id: 3, soles: { x: 260, y: 0, z: 20 } },
-				{ id: 4, soles: null }
-			],
-			DEATH
-		);
-		expect(killed).toEqual([2]);
-	});
-
-	it('a building the barrage or a foe fells harms everyone; one a player fells, only that player', () => {
-		expect(fellHarms({ kind: 'barrage' }, 1)).toBe(true);
-		expect(fellHarms({ kind: 'barrage' }, 2)).toBe(true);
-		expect(fellHarms({ kind: 'foe' }, 2)).toBe(true);
-		expect(fellHarms({ kind: 'player', id: 1 }, 1)).toBe(true);
-		expect(fellHarms({ kind: 'player', id: 1 }, 2)).toBe(false);
 	});
 });

@@ -33,6 +33,8 @@ import {
 	stepPlayer,
 	stepRun,
 	type Around,
+	type FoeFire,
+	type HurtMachine,
 	type RamState,
 	type Others,
 	type Run,
@@ -40,6 +42,7 @@ import {
 	type RunRules,
 	type RunStep
 } from '../run';
+import { machineBelow, spacyInstance } from '../spacy/lift';
 import { untouched, type Hangar } from '../spare/spare';
 import { fingerprint } from '../world/fingerprint';
 import { comeBack, dueBack, waitsBelow } from './comeBack';
@@ -392,6 +395,10 @@ function othersOf(
 	const onFoot: Vec3[] = [];
 	const spared: number[] = [];
 	const racks: number[] = [];
+	const hurt: HurtMachine[] = [];
+	const me = world.players[id]!;
+	// Asked of the others' only by one with a kit in hand, on foot and up on the street.
+	const mends = !!me.repair?.toolkit && !!me.foot && spacyInstance(me.spacy) === null;
 	let any = false;
 	let up = false;
 	for (const [other, p] of Object.entries(world.players)) {
@@ -403,9 +410,25 @@ function othersOf(
 			onFoot.push(p.foot.position);
 		}
 		if (p.repair?.toolkit && p.repair.rack != null) racks.push(p.repair.rack);
+		const m =
+			mends && (!p.mia || p.foot) && !machineBelow(p.spacy) ? machineOf(world, other) : null;
+		if (m?.mode && m.hull.hits > 0) {
+			const { form, progress, stand, park } = m.mode;
+			hurt.push({
+				id: other,
+				craft: m.craft,
+				mode: { form, progress, stand, park }
+			});
+		}
 	}
 	if (!any) return undefined;
-	return { onFoot, racks, ...(spared.length ? { spared } : {}), ...(up ? { up } : {}) };
+	return {
+		onFoot,
+		racks,
+		...(hurt.length ? { hurt } : {}),
+		...(spared.length ? { spared } : {}),
+		...(up ? { up } : {})
+	};
 }
 
 /** Everybody who is not MIA, as the foes read them (#3031), `still` those nobody steps. */
@@ -511,7 +534,7 @@ export function stepSeat(
 	const was = amongThem(seatOf(world, id, still), id, () => aroundOf(world, rules, still));
 	const step = stepRun(was, input, rules);
 	return {
-		world: handsAfter(world, withSeat(world, id, step.run), id, rules),
+		world: othersAfter(world, withSeat(world, id, step.run), id, step, rules),
 		step,
 		events: stepEvents(id, was, step, rules)
 	};
@@ -530,6 +553,24 @@ function handsAfter(before: World, after: World, id: PlayerId, rules: RunRules):
 	if (holder === undefined) return after;
 	return withSeat(after, holder, spendProtoculture(seatOf(after, holder), rules));
 }
+
+/** `world` with the teammate's Veritech `step` spent a kit on whole again (#3033). */
+function mended(world: World, { repair }: RunStep): World {
+	const whose = repair?.whose;
+	if (whose === undefined || !world.players[whose]) return world;
+	const m = machineOf(world, whose);
+	const whole = { ...m, hull: { hits: 0, hitAt: null } };
+	return { ...world, machines: { ...world.machines, [m.id]: whole } };
+}
+
+/** What `id`'s `step` did to the others, on top of `after`, the world with that step in it. */
+const othersAfter = (
+	before: World,
+	after: World,
+	id: PlayerId,
+	step: RunStep,
+	rules: RunRules
+): World => mended(handsAfter(before, after, id, rules), step);
 
 /** One tick of a world: the world after it, each player's own step, and everything that happened, as one list. */
 export interface WorldStep {
@@ -623,8 +664,8 @@ export function stepWorld(
 	steps[first] = led.step;
 	events.push(...led.events);
 	let next = led.world;
-	// What the foes fired as the first one moved them, for everybody it reaches (#3031).
-	const fire = led.step.intruderFire;
+	// What the foes fired as the first one moved them, and the barrage's rounds, for everybody they reach (#3031, #3033).
+	const fire = reaching(led.step);
 	const around = rest.length ? aroundOf(next, rules, still) : [];
 	for (const id of rest) {
 		// The tick has gone by for the world, not yet for them: their clock and trains start it.
@@ -637,9 +678,22 @@ export function stepWorld(
 		// What the mission did this tick is told each of them too (the doors shutting behind them).
 		const others = { ...was.others!, worldMoved: { holds: next.tramHolds } };
 		events.push(...stepEvents(id, { ...was, mission, others }, step, rules));
-		next = handsAfter(next, after, id, rules);
+		next = othersAfter(next, after, id, step, rules);
 	}
 	return { world: broughtBack(allReady(next, rules, still), rules, still), steps, events };
+}
+
+/**
+ * What the step that moved the world lands on whoever it reaches: the foes'
+ * fire (#3031), and the Destroid's rounds (#3033), which burst as a foe's
+ * shells do on a pilot and on a Veritech (core/run `reckon`, the one place
+ * either is hurt).
+ */
+function reaching({ intruderFire, beacon }: RunStep): FoeFire | undefined {
+	const landed = beacon?.landed;
+	if (!landed?.length) return intruderFire;
+	const { shots, blasts, ...rest } = intruderFire ?? { shots: [], blasts: [] };
+	return { ...rest, shots, blasts: [...blasts, ...landed] };
 }
 
 /** `step` of a player who waits, their body as it `was`. */
@@ -655,7 +709,7 @@ function stepWaiting(
 	const was = amongThem(seatOf(world, id, still), id, () => aroundOf(world, rules, still));
 	const step = waited(was, stepRun(atRest(was), HANDS_OFF, heldRules(rules)));
 	return {
-		world: handsAfter(world, withSeat(world, id, step.run), id, rules),
+		world: othersAfter(world, withSeat(world, id, step.run), id, step, rules),
 		step,
 		events: stepEvents(id, was, step, rules)
 	};
@@ -678,7 +732,7 @@ export function stepLate(
 	const others = { ...(was.others ?? { onFoot: [], racks: [] }), worldMoved: { holds: tramHolds } };
 	const after = withSeat(world, id, at(step.run, clock, tramHolds));
 	return {
-		world: handsAfter(world, after, id, rules),
+		world: othersAfter(world, after, id, step, rules),
 		events: stepEvents(id, { ...was, others }, step, rules)
 	};
 }

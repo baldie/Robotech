@@ -35,6 +35,7 @@ import { box, type Box, type BoxSlope } from '../collision/proxy';
 import type { Vec3 } from '../math';
 import type { Building, CityLayout, Rect } from './layout';
 import type { FootWorld } from '../onfoot/world';
+import type { PlayerId } from '../players/id';
 import { fittingBoxes, GONE_Y } from './fittings';
 import type { CollapseClock } from './collapseShake';
 
@@ -687,6 +688,8 @@ export interface Pending {
 	readonly damage: number;
 	/** Where it landed: for the ceiling lights (#626), which go out nearest it first. */
 	readonly where: Vec3;
+	/** Whose it is (`Ruins.hit`). */
+	readonly by?: PlayerId | null;
 }
 
 /** Where a building's hits landed, the first this many kept (#626). */
@@ -716,6 +719,8 @@ export interface Hurt {
 	readonly draws?: number;
 	/** Where its hits landed, the first HITS_KEPT, oldest first (#626). */
 	readonly hits: readonly Vec3[];
+	/** In a world of several (#3033), the player whose blow was its last, up to the one that finished it. Absent: nobody's. */
+	readonly by?: PlayerId;
 }
 
 /**
@@ -835,7 +840,9 @@ export class Ruins {
 	 * missiles land at core/combat/damage VERITECH's share (#638), anything
 	 * else at 1. `spare`, a building it never harms (#927: the roof the
 	 * targeting beacon stands on). A depot it never harms either (#1955),
-	 * unless `depotFall`. Returns the buildings it will harm.
+	 * unless `depotFall`. `by`, in a world of several (#3033): the player whose
+	 * it is, or null for a foe's or the barrage's; absent, nobody can say (a car
+	 * that blew), and whoever hit it last still did. Returns the buildings it will harm.
 	 */
 	hit(
 		cause: RuinCause,
@@ -844,7 +851,8 @@ export class Ruins {
 		strength = 1,
 		delayS = 0,
 		weight = 1,
-		spare = -1
+		spare = -1,
+		by?: PlayerId | null
 	): number[] {
 		const [full, none] = RUIN.reach[cause];
 		const k = cause === 'slam' ? Math.min(1, Math.max(0, strength)) : 1;
@@ -863,7 +871,8 @@ export class Ruins {
 				at: now + delayS,
 				building: id,
 				damage,
-				where: { x: at.x, y: at.y, z: at.z }
+				where: { x: at.x, y: at.y, z: at.z },
+				...(by === undefined ? {} : { by })
 			});
 		}
 		if (sent.length) this.state = { ...this.state, pending: [...this.state.pending, ...sent] };
@@ -877,7 +886,7 @@ export class Ruins {
 		if (pending.some((p) => p.at <= now)) {
 			this.state = { ...this.state, pending: pending.filter((p) => p.at > now) };
 			for (const p of pending) {
-				if (p.at > now || !this.harm(p.building, p.damage, now)) continue;
+				if (p.at > now || !this.harm(p.building, p.damage, now, p.by)) continue;
 				this.woundedBy(p.building, p.where);
 				const { hits } = this.of(p.building);
 				if (hits.length < HITS_KEPT) this.set(p.building, { hits: [...hits, p.where] });
@@ -913,12 +922,13 @@ export class Ruins {
 	}
 
 	/** Harms it: false if it was already coming down. */
-	private harm(id: number, damage: number, now: number): boolean {
+	private harm(id: number, damage: number, now: number, by?: PlayerId | null): boolean {
 		const was = this.of(id);
 		if (was.rumbleAt !== undefined) return false;
 		const max = this.max[id]!;
 		const hp = Math.max(0, was.hp - damage);
 		this.set(id, { hp });
+		if (was.hp > 0 && by !== undefined) this.blame(id, by);
 		// Its damage stages (#1632), each once and in order, however big the hit.
 		for (let level = was.level; level < DAMAGE_STAGES.length; level++) {
 			const stage = DAMAGE_STAGES[level]!;
@@ -935,6 +945,15 @@ export class Ruins {
 			}
 		}
 		return true;
+	}
+
+	/** Its last blow was `by`'s, or nobody's (null). */
+	private blame(id: number, by: PlayerId | null): void {
+		if (by !== null) return this.set(id, { by });
+		if (this.of(id).by === undefined) return;
+		const rest = { ...this.of(id) };
+		delete (rest as { by?: PlayerId }).by;
+		this.state = { ...this.state, hurt: { ...this.state.hurt, [id]: rest } };
 	}
 
 	/** Badly hurt by the hit at `where`, if that is what it did: said once. */
@@ -1018,6 +1037,19 @@ export class Ruins {
 
 	fallen(id: number): boolean {
 		return this.state.hurt[id]?.fallAt !== undefined;
+	}
+
+	/** The player who brought it down, or is about to (#3033); undefined for nobody. */
+	felledBy(id: number): PlayerId | undefined {
+		return this.state.hurt[id]?.by;
+	}
+
+	/** The buildings that started down after `from` and by `to`, to a rounding of either. */
+	fellIn(from: number, to: number): number[] {
+		return this.fallenIds().filter((id) => {
+			const at = this.of(id).fallAt!;
+			return at > from - 1e-6 && at <= to + 1e-6;
+		});
 	}
 
 	/** Seconds into its rumble (0 to RUMBLE_S), or null when not rumbling. */
