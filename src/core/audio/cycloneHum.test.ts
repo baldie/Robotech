@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { engineOn } from '../drive';
 import type { Scout } from '../earth/scout';
 import {
 	ENGINE_OFF,
@@ -90,7 +91,8 @@ describe("the Cyclone's hum (#2904)", () => {
 			speed: 0.5,
 			boost: 0.5
 		});
-		expect(engineHeard({ ...d, cls: 'cyclone' }, false, 10).engine).toBe('dying');
+		const dry = { ...d, cls: 'cyclone', dead: false, dry: true, seat: 'driver' } as const;
+		expect(engineHeard(dry, engineOn(dry), 10).engine).toBe('dying');
 		expect(engineHeard({ ...d, cls: 'car' }, true, 10)).toBe(ENGINE_OFF);
 		expect(engineHeard(null, true, 10)).toBe(ENGINE_OFF);
 	});

@@ -106,9 +106,9 @@ export const HUM = {
 	/**
 	 * Where every hum lands at the ear, LUFS, standing still and at the top, so
 	 * none is picked for being louder: 7 LU over a car's idle. ...and the most of
-	 * the hum that says you are being noticed, on foot.
+	 * the hum that says you are being noticed, on foot: just over the desert's wind.
 	 */
-	lufs: { still: -20, top: -17, noticed: -36 },
+	lufs: { still: -20, top: -17, noticed: -32 },
 	/** Flooring it, on top of the top: this much more note and pulse. */
 	boost: 0.3,
 	/** Nearly stopped, the note and the pulse are this share of themselves. */

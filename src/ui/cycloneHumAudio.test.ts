@@ -103,7 +103,7 @@ describe.each(Object.keys(HUMS) as HumName[])('the %s hum played (#2904)', (name
 		run(3, { engine: ENGINE_OFF, noticed: 1 });
 		expect(audio.sounding).toEqual({ engine: false, noticed: true });
 		expect(fake.loud()).toBeGreaterThan(0);
-		expect(fake.loud()).toBeLessThan(idle / 5);
+		expect(fake.loud()).toBeLessThan(idle / 3);
 		run(3, { engine: ENGINE_OFF, noticed: 0 });
 		expect(audio.sounding.noticed).toBe(false);
 	});
