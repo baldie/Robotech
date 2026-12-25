@@ -142,6 +142,8 @@ export interface MpTabs {
 		height: HeightOver | null,
 		smoke?: SmokeClock
 	): void;
+	/** The other players as the last `draw` had them (#3034): whose engines are heard. */
+	readonly drawn: readonly RemotePlayer[];
 	/** A new run on this page: its clock may start again, so nobody's smoke is left hanging (#3038). */
 	clearSmoke(): void;
 	/**
@@ -456,6 +458,7 @@ export function startMpTabs(
 	/** The others' guns (#3007): what they fired as of the last draw, and the brass on the street. */
 	const rounds = createRoundsHeard();
 	let spent: readonly SpentRounds[] = [];
+	let drawn: readonly RemotePlayer[] = [];
 	let brass: OthersBrass | null = null;
 	/** The newest chat line given a bubble: older ones are not said again. */
 	let bubbled = -1;
@@ -502,6 +505,9 @@ export function startMpTabs(
 		get fadedCars() {
 			return faded;
 		},
+		get drawn() {
+			return drawn;
+		},
 		clearSmoke: () => smokes.clear(),
 		draw(nowMs, project, sight, eye, height, smoke) {
 			if (!client && !scripted) return;
@@ -515,6 +521,7 @@ export function startMpTabs(
 			// Down in a hangar (#1771): nobody below is drawn, and from below nobody at all.
 			const all = host?.link.open === false ? [] : remotesAt(nowMs);
 			const remotes = seenRemotes(sight, all);
+			drawn = remotes;
 			view.update(remotes, height);
 			inHands.frame(
 				heldShown(remotes, (id) => view.grip(id)),

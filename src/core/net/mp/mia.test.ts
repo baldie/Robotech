@@ -115,7 +115,7 @@ describe('one player goes down (#3032)', () => {
 		h.run(20);
 		expect(h.mia(1)).not.toBeNull();
 		h.run(300);
-		expect(h.inside.world!.waves).toMatchObject({ index: 2, phase: 'won' });
+		expect(h.inside.world!.waves).toMatchObject({ index: 2, phase: 'quiet' });
 		expect(h.mia(1)).toBeNull();
 		expect(h.pages[1]!.run!.death.mia).toBeNull();
 	});

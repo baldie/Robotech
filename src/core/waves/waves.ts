@@ -43,6 +43,7 @@ import type { ExtraLook } from '../foes/pods';
 import { ROAM } from '../guide/roam';
 import { clamp, decay, slerp, sub, type Quat, type Vec3 } from '../math';
 import { lookRotation } from '../mission/sequencer';
+import { aliveMost, crowded } from './crowd';
 import { fallSpeed, foeFlight, stepFlight, turnToward } from './flight';
 
 export type Role = 'tactical' | 'officer' | 'armour' | 'boss' | 'siege';
@@ -323,6 +324,8 @@ export interface Endless {
 /** Who the waves are for (#3034), and the way in of one who waited outside its wave (null: the doors). */
 export interface Party {
 	readonly players: number;
+	/** The wave is still coming in: nobody follows it yet, or its foes would stand waiting for them. */
+	readonly busy?: boolean;
 	readonly more?: (slot: Slot, left: number) => RaidBreak | null;
 }
 const ALONE: Party = { players: 1 };
@@ -355,9 +358,10 @@ export function createWaves(tuning?: WaveTuning, seed = 0): Waves {
 			endless: { seed: seed >>> 0 }
 		};
 	}
+	const onward = tuning?.onward ? { endless: { seed: seed >>> 0 } } : {};
 	const start = Math.min(tuning?.start ?? 0, (tuning?.lineup.length ?? 1) - 1);
-	if (start > 0) return { index: start - 1, phase: 'rumble', phaseMs: 0, escorts: [] };
-	return { index: 0, phase: 'fighting', phaseMs: 0, escorts: [] };
+	if (start > 0) return { index: start - 1, phase: 'rumble', phaseMs: 0, escorts: [], ...onward };
+	return { index: 0, phase: 'fighting', phaseMs: 0, escorts: [], ...onward };
 }
 
 /** The first wave's lead's tier: the intruder you follow in is its first slot. */
@@ -683,7 +687,9 @@ function stepLanding(
  * The waves after a step, once every foe has moved and every shot landed:
  * the lead handed on if it fell, a cleared wave noticed, the quiet and the
  * rumble counted down, and the next wave dropped in at the breach. Returns
- * the new lead too, since a breach or a hand-on replaces it.
+ * the new lead too, since a breach or a hand-on replaces it. With more than one
+ * in the `party` a wave is bigger (#3034, ./crowd), and what of it is not in at
+ * once comes in by `Waves.reserve`, one for each foe down.
  */
 export function stepWaves(
 	waves: Waves,
@@ -692,7 +698,7 @@ export function stepWaves(
 	dtMs: number,
 	tuning: WaveTuning,
 	raid?: (index: number, count: number) => RaidBreak | null,
-	_party: Party = ALONE
+	party: Party = ALONE
 ): { waves: Waves; lead: Lead | null; events: WaveEvents } {
 	const phaseMs = waves.phaseMs + dtMs;
 	if (waves.phase === 'won') return { waves: { ...waves, phaseMs }, lead, events: NO_EVENTS };
@@ -721,6 +727,10 @@ export function stepWaves(
 		}
 		const counted = kills === (waves.kills ?? 0) ? waves : { ...waves, kills, worth };
 		const tidy = escorts.length === waves.escorts.length ? counted : { ...counted, escorts };
+		if (tidy.reserve) {
+			const more = called(tidy, lead, breach, tuning, party);
+			return { waves: { ...more, phaseMs }, lead, events: NO_EVENTS };
+		}
 		if (standing(lead) || escorts.length) {
 			return { waves: { ...tidy, phaseMs }, lead, events: NO_EVENTS };
 		}
@@ -743,7 +753,11 @@ export function stepWaves(
 	// The rumble: then the ceiling breaks and the next wave falls through.
 	if (phaseMs < tuning.rumbleMs) return { waves: { ...waves, phaseMs }, lead, events: NO_EVENTS };
 	const index = waves.index + 1;
-	const slots = waveFoes(tuning, index, waves);
+	const wave = waveFoes(tuning, index, waves);
+	const all = crowded(wave, party.players);
+	const alive = aliveMost(wave, party.players);
+	const slots = all.slice(0, alive);
+	const reserve = all.length > alive ? { slots: all.slice(alive), alive } : null;
 	// A raid (#834): a new hole blasted elsewhere, the first through once the blast has cleared.
 	const blast = raid?.(index, slots.length) ?? null;
 	const way = blast?.breach ?? breach;
@@ -753,9 +767,42 @@ export function stepWaves(
 		dropFoe(slot, k, way, doors + k * tuning.staggerMs, tuning, blast?.entry)
 	);
 	return {
-		waves: { ...waves, index, phase: 'fighting', phaseMs: 0, escorts: foes.slice(1) },
+		waves: {
+			...waves,
+			index,
+			phase: 'fighting',
+			phaseMs: 0,
+			escorts: foes.slice(1),
+			...(reserve ? { reserve } : {})
+		},
 		lead: foes[0] ?? null,
 		events: { ...NO_EVENTS, breach: index }
+	};
+}
+
+/** `waves` with as many of its reserve on their way in as there is room for (#3034), and no reserve once all are. */
+function called(
+	{ reserve, ...waves }: Waves,
+	lead: Lead | null,
+	breach: CeilingBreach,
+	tuning: WaveTuning,
+	party: Party
+): Waves {
+	const { slots, alive } = reserve!;
+	const room = alive - waves.escorts.length - (standing(lead) ? 1 : 0);
+	const coming = slots.slice(0, Math.max(0, room));
+	if (party.busy || !coming.length) return { ...waves, reserve: reserve! };
+	const foes = coming.map((slot, k) => {
+		const way = party.more?.(slot, slots.length - k) ?? null;
+		const wait = way ? way.delayMs : throughWall(breach) ? DOORS.openMs : 0;
+		const by = way?.breach ?? breach;
+		return dropFoe(slot, 0, by, wait + k * tuning.staggerMs, tuning, way?.entry);
+	});
+	const rest = slots.slice(coming.length);
+	return {
+		...waves,
+		escorts: [...waves.escorts, ...foes],
+		...(rest.length ? { reserve: { slots: rest, alive } } : {})
 	};
 }
 

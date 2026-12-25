@@ -93,7 +93,8 @@ describe('one wave for everybody in a shared world (#3030)', () => {
 			});
 		}
 		expect(breaches).toEqual([[1], [1]]);
-		expect(foes(h.truth(0))).toHaveLength(3);
+		// Three for one player, and an officer's pod more for two (#3034).
+		expect(foes(h.truth(0))).toHaveLength(4);
 		expect(foes(h.truth(1))).toEqual(foes(h.truth(0)));
 		expect(foes(h.pages[0]!.run)!.map((f) => f.id)).toEqual(foes(h.truth(0))!.map((f) => f.id));
 		expect(h.pages.map((p) => p.wrong)).toEqual([0, 0]);

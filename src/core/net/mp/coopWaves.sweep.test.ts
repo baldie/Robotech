@@ -35,19 +35,21 @@ function played(rules: RunRules, players: number) {
 	let fought = 0;
 	for (let t = 0; t < 6000 && said.length < 6; t++) {
 		const was = world.waves!;
-		if (was.phase === 'fighting' && ++fought === FIGHT) {
+		if (was.phase === 'fighting' && ++fought >= FIGHT) {
 			const down = <F extends NonNullable<World['lead']>>(f: F): F => ({
 				...f,
 				health: { ...f.health, left: 0 }
 			});
-			said.push(
-				allFoes(world as never).map((f) => ({
-					role: f!.role,
-					tier: f!.health.max,
-					hole: f!.drop?.hole,
-					delayMs: f!.drop?.delayMs
-				}))
-			);
+			// ...and any that waited outside (#3034), as they come.
+			if (fought === FIGHT)
+				said.push(
+					allFoes(world as never).map((f) => ({
+						role: f!.role,
+						tier: f!.health.max,
+						hole: f!.drop?.hole,
+						delayMs: f!.drop?.delayMs
+					}))
+				);
 			world = {
 				...world,
 				lead: down(world.lead!),
@@ -68,14 +70,25 @@ function played(rules: RunRules, players: number) {
 }
 
 describe('the waves of a shared world in the real city (#3030)', () => {
-	it('are single player’s: the same foes through the same holes, with the same waits', () => {
+	it('are single player’s for one, the same foes through the same holes with the same waits, and more of them for two', () => {
 		const alone = buildCityRules(worldData(SEED, true), code);
 		const coop = hostedRules(SEED, code, true);
 		const own = played(alone, 1);
 		expect(own).toHaveLength(6);
 		expect(own.at(-1)).toBe('won');
-		expect(played(coop, 1)).toEqual(own);
-		expect(played(coop, 2)).toEqual(own);
+		// ...and then the fourth wave, where single player's are won (#3034).
+		const one = played(coop, 1);
+		expect(one.slice(0, 5)).toEqual(own.slice(0, 5));
+		expect(one[5]).toMatchObject({ wave: 3 });
+		const two = played(coop, 2);
+		const sizes = (said: unknown[]) => [0, 2, 4].map((k) => (said[k] as unknown[]).length);
+		expect([sizes(own), sizes(two)]).toEqual([
+			[1, 3, 3],
+			[1, 4, 6]
+		]);
+		// The third is 7 for two, one of them waiting outside: it comes, and the fourth follows.
+		expect(two[5]).toMatchObject({ wave: 3 });
+		expect(two[1]).toEqual(own[1]);
 	});
 
 	it('two pages come in by the doors and are told of one wave, to the last field', () => {

@@ -5,7 +5,6 @@
  */
 import { supplySeedStart } from '../../city/supplies';
 import type { RunRules } from '../../run';
-import type { WaveTuning } from '../../waves/waves';
 import { buildCityRules } from '../cityRules';
 import { cityRulesData, type CityRulesData, type GuardianCode } from '../rules';
 import type { RunStart } from '../start';
@@ -54,9 +53,8 @@ export function worldCitySearch(search: string, seed: number, waves = false): st
 
 /**
  * The rules of a shared world, on both sides, from its city's: with waves in
- * them (#3030) it plays no cut scenes (#1599), and the third wave's fall does
- * not freeze it, for there is no Victory screen to leave by until the waves go
- * on from there (#3034).
+ * them (#3030) it plays no cut scenes (#1599), and past the third wave's boss
+ * they go on by themselves, with no Victory and nobody asked (#3034, #1976 A).
  */
 export function coopRules(rules: RunRules): RunRules {
 	const { waves, beacon } = rules;
@@ -67,8 +65,7 @@ export function coopRules(rules: RunRules): RunRules {
 		// Its strike asks nobody whether cut scenes play (core/run `strikeCutOn`): the
 		// Destroid walks out to fire instead (#927), and holds nobody.
 		...(beacon ? { beacon: { ...beacon, cut: null } } : {}),
-		// WAVES types its times as their own numbers.
-		waves: { ...waves, victoryMs: Infinity } as WaveTuning
+		waves: { ...waves, onward: true }
 	};
 }
 

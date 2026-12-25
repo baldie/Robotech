@@ -104,14 +104,13 @@ describe('raids in a run (#834)', () => {
 		expect(first).toHaveLength(10);
 		// Every one of them its own spot to come down at.
 		expect(new Set(first.map((f) => `${f.drop!.to.x},${f.drop!.to.z}`)).size).toBe(10);
-		run = until(run, r, (now) => !now.raid!.scene);
 		const waiting = run.waves!.reserve!.slots.length;
 		expect(waiting).toBeGreaterThan(0);
-		run = {
-			...run,
-			waves: { ...run.waves!, escorts: run.waves!.escorts.map((e, k) => (k ? e : down(e))) }
-		};
-		run = stepRun(run, pilot, r).run;
+		const [fallen, ...standing] = run.waves!.escorts;
+		run = { ...run, waves: { ...run.waves!, escorts: [down(fallen!), ...standing] } };
+		// While the wave is still coming in, nobody follows it: its foes stand till the last is down.
+		for (; run.raid!.scene; run = stepRun(run, pilot, r).run)
+			expect(run.waves!.reserve!.slots).toHaveLength(waiting);
 		const next = foes(run).find((f) => f.drop);
 		expect(next!.drop).toMatchObject({ hole: 0 });
 		expect(run.raid!.holes).toHaveLength(1);

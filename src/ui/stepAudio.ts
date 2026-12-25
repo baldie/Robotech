@@ -35,14 +35,17 @@ export const STEP_URLS: Readonly<Record<StepClip, { ogg: string; aac: string }>>
 	pilot_jump: { ogg: pilotJumpOgg, aac: pilotJumpAac }
 };
 
+/** This page's own pilot. */
+const HERE = { gain: 1, pan: 0 };
+
 /** Seconds each slice fades out over at its end, so a cut never clicks. */
 const TAIL_S = 0.03;
 
 export interface StepAudio {
 	/** Fetches the files once the bus exists: call while the pilot is out, before the first step. */
 	warm(): void;
-	/** A foot came down on `surface`; `landed` (m/s down) for a landing. */
-	step(surface: StepSurface, landed?: number): void;
+	/** A foot came down on `surface`; `landed` (m/s down) for a landing; `from`, another player's (#3034), as far off and to the side it is. */
+	step(surface: StepSurface, landed?: number, from?: { gain: number; pan: number }): void;
 	/** The pilot pushed off the ground (#757, David's pilot_jump). */
 	jump(): void;
 }
@@ -76,7 +79,7 @@ export function createStepAudio(
 				.catch((error: unknown) => console.warn(`Footstep ${clip} unavailable:`, error));
 	}
 
-	function voice(bus: { ctx: AudioContext; out: AudioNode }, play: StepPlay) {
+	function voice(bus: { ctx: AudioContext; out: AudioNode }, play: StepPlay, from = HERE) {
 		const buffer = buffers.get(play.clip);
 		if (!buffer) return;
 		const { ctx, out } = bus;
@@ -86,14 +89,21 @@ export function createStepAudio(
 		source.playbackRate.value = play.rate;
 		const gain = ctx.createGain();
 		const ring = play.duration / play.rate;
-		gain.gain.setValueAtTime(play.gain, t);
-		gain.gain.setValueAtTime(play.gain, t + Math.max(0, ring - TAIL_S));
+		gain.gain.setValueAtTime(play.gain * from.gain, t);
+		gain.gain.setValueAtTime(play.gain * from.gain, t + Math.max(0, ring - TAIL_S));
 		gain.gain.linearRampToValueAtTime(0, t + ring);
 		source.connect(gain);
-		gain.connect(out);
+		const pan =
+			from.pan && typeof ctx.createStereoPanner === 'function' && ctx.createStereoPanner();
+		if (pan) {
+			pan.pan.value = from.pan;
+			gain.connect(pan);
+			pan.connect(out);
+		} else gain.connect(out);
 		source.onended = () => {
 			source.disconnect();
 			gain.disconnect();
+			if (pan) pan.disconnect();
 		};
 		source.start(t, play.offset, play.duration);
 	}
@@ -103,13 +113,13 @@ export function createStepAudio(
 			const bus = engine.bus();
 			if (bus) load(bus.ctx);
 		},
-		step(surface, landed) {
+		step(surface, landed, from) {
 			const bus = engine.bus();
 			if (!bus) return;
 			load(bus.ctx);
 			const next = stepSound(state, surface, random, landed);
 			state = next.state;
-			voice(bus, next.play);
+			voice(bus, next.play, from);
 		},
 		jump() {
 			const bus = engine.bus();

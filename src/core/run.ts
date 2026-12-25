@@ -574,10 +574,14 @@ import {
 	stepDrop,
 	stepWaves,
 	victorious,
+	type RaidBreak,
+	type RaidEntry,
+	type Slot,
 	type WaveEvents,
 	type Waves,
 	type WaveTuning
 } from './waves/waves';
+import { crowded } from './waves/crowd';
 import { add, clamp, decay, dot, length, rotateVector, scale, sub, type Vec3 } from './math';
 import { SOLO, type PlayerId } from './players/id';
 import {
@@ -5167,7 +5171,8 @@ function advanceWaves(step: RunStep, rules: RunRules): RunStep {
 		rules.arrival,
 		countdownPaused(run, rules) ? 0 : STEP_MS,
 		waveTuning(rules)!,
-		raid?.next
+		raid?.next,
+		{ players: playersIn(run), ...(raid ? { more: raid.more, busy: raidWatching(before) } : {}) }
 	);
 	const after = raid?.blasted() ?? before;
 	// A wave cleared brings new dolls (#1822), for each player, to buildings still standing.
@@ -5191,21 +5196,30 @@ function advanceWaves(step: RunStep, rules: RunRules): RunStep {
 	};
 }
 
+/** How many play in the world (#3034): what a wave's size goes by as it breaks in. */
+const playersIn = (run: Run): number => 1 + (run.others?.playing ?? 0);
+
 /** Where everybody else in the world is (#3031), the arriving and the held too. */
 const othersAt = (run: Run): Vec3[] => (run.others?.around ?? []).map((a) => a.quarry.position);
 
 /**
  * A raid's step (#834, core/waves/raid): the cutscene on a step, and the
  * break-in for stepWaves should the rumble end now: a new hole, and where
- * the wave lands. `blasted` is the raid after it, the hole kept.
+ * the wave lands; `more`, the way in of one of its reserve. `blasted` is the
+ * raid after a break-in, the hole kept.
  */
 function raidStep(run: Run, rules: RunRules) {
 	const t = rules.raid!.tuning ?? RAID;
 	const foes = allFoes(run);
 	const raid = stepRaid(run.raid!, foes, STEP_MS, t);
 	let blasted: Raid | null = null;
-	const next = (index: number, count: number) => {
-		const hole = pickHole(rules.raid!.hall, rules.arrival!, raid.holes, raid.seed, index, t);
+	/** Where `slots` land out of `hole` and how they fly there, drawn by `draw`. */
+	const wayIn = (
+		{ hole }: CeilingBreach,
+		index: number,
+		draw: number,
+		slots: readonly Slot[]
+	): RaidEntry => {
 		const player = [bodyAt(run), ...othersAt(run)];
 		const avoid = [...(rules.repair?.racks.map((r) => r.at) ?? []), ...(rules.spare?.bays ?? [])];
 		const settle = rules.waves!.settle;
@@ -5216,18 +5230,17 @@ function raidStep(run: Run, rules: RunRules) {
 		const to = rules.roam
 			? pickLanding(
 					rules.roam.world,
-					hole.hole,
+					hole,
 					player,
 					avoid,
 					raid.seed,
-					index,
-					count,
+					draw,
+					slots.length,
 					settle,
 					t,
 					occ ? (x, z) => street(x, z) !== null : null
 				)
 			: [];
-		const slots = waveFoes(rules.waves!, index, run.waves!);
 		// Each stands its body's centre over the street as its model does.
 		const land = occ
 			? to.map((p, k) => {
@@ -5236,21 +5249,31 @@ function raidStep(run: Run, rules: RunRules) {
 					return ground === null ? null : ground + standOf(model);
 				})
 			: undefined;
-		blasted = raidBlast(raid, hole, to[0] ?? hole.hole, t);
 		return {
-			breach: hole,
-			entry: {
-				hole: raid.holes.length,
-				to,
-				pace: t.pace,
-				...(land ? { land } : {}),
-				// Smooth flight in (#1471), each foe's own from the raid's seed; `?raidflight=rigid` the straight legs.
-				...(rules.raid!.flight === 'rigid' ? {} : { flight: flightSeed(raid.seed, index) })
-			},
-			delayMs: t.blastMs
+			hole: index,
+			to,
+			pace: t.pace,
+			...(land ? { land } : {}),
+			// Smooth flight in (#1471), each foe's own from the raid's seed; `?raidflight=rigid` the straight legs.
+			...(rules.raid!.flight === 'rigid' ? {} : { flight: flightSeed(raid.seed, draw) })
 		};
 	};
-	return { raid, next, blasted: () => blasted };
+	const next = (index: number, count: number): RaidBreak => {
+		const hole = pickHole(rules.raid!.hall, rules.arrival!, raid.holes, raid.seed, index, t);
+		const wave = waveFoes(rules.waves!, index, run.waves!);
+		const slots = crowded(wave, playersIn(run)).slice(0, count);
+		const entry = wayIn(hole, raid.holes.length, index, slots);
+		blasted = raidBlast(raid, hole, entry.to[0] ?? hole.hole, t);
+		return { breach: hole, entry, delayMs: t.blastMs };
+	};
+	/** One who waited outside (#3034): in by the wave's own hole, to a spot clear of everybody as they stand now. */
+	const more = (slot: Slot, left: number): RaidBreak | null => {
+		const breach = raid.holes.at(-1);
+		if (!breach) return null;
+		const entry = wayIn(breach, raid.holes.length - 1, run.waves!.index + 1000 * left, [slot]);
+		return { breach, entry, delayMs: t.blastMs };
+	};
+	return { raid, next, more, blasted: () => blasted };
 }
 
 /**

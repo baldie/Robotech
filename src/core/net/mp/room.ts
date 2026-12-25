@@ -832,7 +832,7 @@ export function createRoom(options: RoomOptions = {}): Room {
 			return doorsOpen;
 		},
 		get wave() {
-			return 1;
+			return world?.wave ?? 1;
 		},
 		get lost() {
 			return !!world?.lost;

@@ -259,6 +259,13 @@ interface HeldTotals {
 const GLIDE = 0.03;
 /** A thrust change smaller than this is inaudible: a settled engine sets no params. */
 const SETTLED = 1e-4;
+/** Another player's engine follows them over about this long (time constant, s): their poses come 20 times a second. */
+const MATE_GLIDE = 0.08;
+interface MateLoop {
+	readonly source: AudioBufferSourceNode;
+	readonly gain: GainNode;
+	readonly pan: StereoPannerNode | null;
+}
 /** The intruder's gain and pan settle over AIRBORNE_FADE_MS (#1865): take-off, landing and a hidden intruder fade, they do not cut. */
 const INTRUDER_GLIDE = AIRBORNE_FADE_MS / 3000;
 /** Smooth easing for flyby Doppler pitch shift (#2227): snappy on close passes, never spikes on camera cuts. */
@@ -440,7 +447,12 @@ export function createEngineAudio(
 		catapult: GainNode;
 		ambience: GainNode;
 		whoosh: GainNode;
+		/** Where the world outside plays. */
+		world: AudioNode;
 	} | null = null;
+	/** The jet loop, decoded, and the other players' engines playing it (#3034), by seat. */
+	let jetLoop: AudioBuffer | null = null;
+	const mates = new Map<number, MateLoop>();
 	/** The whoosh's decoded buffer, once it is; how many have played, and the last one's gain (#228). */
 	let rush: AudioBuffer | null = null;
 	let whooshes = 0;
@@ -527,7 +539,7 @@ export function createEngineAudio(
 		source.loopEnd = at.end;
 		source.connect(out);
 		source.start(0, at.start);
-		return source.playbackRate;
+		return source;
 	}
 
 	function build(c: AudioContext) {
@@ -575,7 +587,7 @@ export function createEngineAudio(
 		const whoosh = c.createGain();
 		whoosh.gain.value = whooshLevel ?? 0;
 		whoosh.connect(world);
-		graph = { master, jet, burner, intruder, pan, catapult, ambience, whoosh };
+		graph = { master, jet, burner, intruder, pan, catapult, ambience, whoosh, world };
 		// The film clips (#310): on the master (through the outside bus, #719), the battle's distant fire through the ambience's low-pass.
 		// The killing blow (#637) plays on past the MIA hush: on a fader of its own, under the mute.
 		// What the pilot sets off by hand (#993, core/audio/film HEARD_NEAR) straight onto the master, never behind the walls.
@@ -621,7 +633,8 @@ export function createEngineAudio(
 					return;
 				}
 				const layer = sound as Layer;
-				rates.set(layer, loop(c, buffer, layer.at, out.get(layer)!));
+				rates.set(layer, loop(c, buffer, layer.at, out.get(layer)!).playbackRate);
+				if (layer === JET) jetLoop = buffer;
 				// Found, not switched on: the battle fades up as the launch begins.
 				if (layer === AMBIENCE) {
 					ambience.gain.setTargetAtTime(
@@ -686,6 +699,45 @@ export function createEngineAudio(
 		set(graph.burner.gain, mix.burnerGain);
 		set(rate(JET), mix.jetRate);
 		set(rate(BURNER), mix.burnerRate);
+	}
+
+	/** Each of `engines` on a loop of its own (#3034); one no longer among them fades and ends. */
+	function matesTo(engines: readonly MateEngine[]) {
+		if (!ctx || !graph || !jetLoop || level === null) return;
+		const t = ctx.currentTime;
+		for (const [id, m] of mates) {
+			if (engines.some((e) => e.id === id)) continue;
+			m.gain.gain.setTargetAtTime(0, t, MATE_GLIDE);
+			m.source.stop(t + 5 * MATE_GLIDE);
+			mates.delete(id);
+		}
+		for (const { id, gain, pan, rate } of engines) {
+			let m = mates.get(id);
+			if (!m) {
+				m = mateLoop(ctx, jetLoop, graph.world);
+				mates.set(id, m);
+			}
+			m.gain.gain.setTargetAtTime(gain * level, t, MATE_GLIDE);
+			m.pan?.pan.setTargetAtTime(pan, t, MATE_GLIDE);
+			m.source.playbackRate.setTargetAtTime(rate, t, MATE_GLIDE);
+		}
+	}
+
+	function mateLoop(c: AudioContext, buffer: AudioBuffer, world: AudioNode): MateLoop {
+		const gain = c.createGain();
+		gain.gain.value = 0;
+		const pan = typeof c.createStereoPanner === 'function' ? c.createStereoPanner() : null;
+		if (pan) {
+			gain.connect(pan);
+			pan.connect(world);
+		} else gain.connect(world);
+		const source = loop(c, buffer, JET.at, gain);
+		source.onended = () => {
+			source.disconnect();
+			gain.disconnect();
+			pan?.disconnect();
+		};
+		return { source, gain, pan };
 	}
 
 	/** Sends the intruder's voice to the graph once its loop plays, if it moved. */
@@ -871,7 +923,7 @@ export function createEngineAudio(
 			voice = next;
 			speak(INTRUDER_GLIDE);
 		},
-		mates() {},
+		mates: (engines) => matesTo(engines),
 		flyby() {
 			if (whooshLevel !== null) playWhoosh(FLYBY_WHOOSH.gain, FLYBY_WHOOSH.rate);
 		},
