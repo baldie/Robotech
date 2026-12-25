@@ -1368,6 +1368,36 @@ describe('on foot (#222)', () => {
 		expect(input.sampleStep(16).crouch).toBeUndefined();
 	});
 
+	it('on foot, reads the pad in use, not an idle one the browser lists first (#3048)', () => {
+		guardianInput();
+		input.setFoot(true);
+		const idle = pad(0);
+		const poll = (used: ReturnType<typeof pad>) => {
+			pads = [idle, used];
+			input.pollFrame();
+			return input.sampleFoot(16);
+		};
+		poll(pad(1));
+		expect(poll(pad(1, 0, -1)).forward).toBeGreaterThan(0.5);
+		const jump = () => {
+			const used = pad(1);
+			used.buttons[2] = { pressed: true, value: 1 };
+			return poll(used).jump;
+		};
+		// Each press jumps once, with the pad let go in between.
+		expect([jump(), jump(), poll(pad(1)).jump, jump()]).toEqual([true, false, false, true]);
+	});
+
+	it('in Guardian, the right stick of the pad in use tilts the view past an idle one (#3048)', () => {
+		guardianInput();
+		const used = pad(1);
+		pads = [pad(0), used];
+		input.pollFrame();
+		used.axes[3] = -1;
+		input.pollFrame();
+		expect(input.lookTilt).toBeGreaterThan(0);
+	});
+
 	it('splits a touch screen: the left thumb runs, the right thumb looks', () => {
 		guardianInput();
 		input.setFoot(true);
