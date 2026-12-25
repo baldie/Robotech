@@ -242,12 +242,21 @@ export const OLD_ROAD_SHADE = /* glsl */ `
 		tar = mix(tar, vec3(0.78, 0.68, 0.4), dash);
 		tar *= 1.0 - 0.62 * old.r;
 		// Sand: deep in the gutters, tongues of it out across the road, thinning to nothing over the ground beyond.
-		vec3 dust = vec3(0.76, 0.7, 0.58) * (1.0 + 0.16 * (grain - 0.5) + 0.2 * (old.b - 0.5));
+#ifdef LAND
+		// In its own land's colours (#2891, land.ts): earth in the green, sand further out.
+		vec3 dust = landDust;
+#else
+		vec3 dust = vec3(0.76, 0.7, 0.58);
+#endif
+		dust *= (1.0 + 0.16 * (grain - 0.5) + 0.2 * (old.b - 0.5));
 		float reach = 0.25 + 2.6 * smoothstep(0.42, 0.72, old.b);
 		oldSand = 1.0 - smoothstep(reach - 0.7, reach + 0.15, inside);
 		oldSand = max(oldSand, 0.4 * smoothstep(0.5, 0.66, old.b + 0.6 * (broad - 0.5)));
 		float road = smoothstep(-0.25, 0.1, edge);
 		oldSand = mix(smoothstep(-5.5, -0.8, inside + (old.b - 0.5) * 7.0), oldSand, road);
 		albedo = mix(mix(albedo, tar, road), dust, oldSand);
+#ifdef LAND
+		oldSand = max(oldSand, landMatt * (1.0 - road));
+#endif
 	}
 #endif`;

@@ -5,6 +5,7 @@ import type { Levels } from './levels';
 import type { Tunnel } from './tunnel';
 import type { SpacyHangar } from './spacyHangar';
 import type { PlaceDef } from '../place/kinds';
+import type { Mound } from '../earth/land';
 import type { Locale } from '../world/locale';
 import { roofDressing, type RoofMemory } from './roofs';
 import { withTallLobbies } from './tallLobby';
@@ -633,6 +634,11 @@ export interface CityLayout {
 	 * to. Absent in the SDF-1's city, whose place is its hold (`localeOf`).
 	 */
 	readonly locale?: Locale;
+	/**
+	 * What rises from an open place's flat ground (#2891, core/earth/land): dunes
+	 * and old rubble. Absent in the SDF-1's city.
+	 */
+	readonly land?: readonly Mound[];
 }
 
 /**

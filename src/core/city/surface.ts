@@ -5,6 +5,7 @@ import { wallTopAt } from './stairFrame';
 import type { PlaceDef } from '../place/kinds';
 import { grassAreas, overGrass } from './grass';
 import { groundTop } from './ground';
+import { landSurface, landTop } from '../earth/land';
 import type { Surface } from '../audio/city';
 
 /** A point this near (m) a building's surface is on it. */
@@ -156,6 +157,9 @@ export function groundSurface(layout: CityLayout, at: Vec3): 'grass' | 'concrete
 		if (a.kind === 'median' ? at.y <= a.y + ON_GRASS : Math.abs(at.y - a.y) <= ON_GRASS)
 			return 'grass';
 	}
+	// Open land (#2891), at its own height: a roof over it is a roof.
+	if (layout.land && at.y <= landTop(layout, at.x, at.z) + ON_GRASS)
+		return landSurface(layout, at.x, at.z);
 	return 'concrete';
 }
 
