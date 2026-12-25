@@ -63,6 +63,17 @@ glTF. Not drawn in the game yet (#282).
 
 > This work is based on "Meltrand Queadluun-Rau Power Armor" (https://sketchfab.com/3d-models/meltrand-queadluun-rau-power-armor-36d551e360524dfa948a681c338673cf) by buritai (https://sketchfab.com/elvio.fernandez) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
 
+### Cyclone VR-052 and its rider (#3068)
+
+`assets/source/cyclone`, `assets/source/cyclone-rider` — CC-BY-4.0
+
+> This work is based on "Robotech Veritech Cyclone VR-052 Battler - Real Time 3D Model" (https://superhivemarket.com/products/robotech-veritech-cyclone-vr-052-battler--real-time-3d-model) by danyelon licensed under CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+The files here and in the game are a **modified version**, converted and slimmed
+down: fewer triangles, one texture atlas, one skeleton each and no morphs,
+scaled to the bike's true length, the rider's head left out and the visor
+painted dark.
+
 ### Zentraedi flagship (battle backdrop, the large ships)
 
 `assets/source/Nupetitet` — CC-BY-NC-SA-4.0 (http://creativecommons.org/licenses/by-nc-sa/4.0/)

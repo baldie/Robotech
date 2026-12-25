@@ -6231,6 +6231,8 @@ engine.runRenderLoop(() => {
 	}
 	// The Earth town's garages (#2902), and the last to open, heard as the bay is.
 	cityHere()?.garages?.frame(run.garages, fxClock, eyeNow);
+	// The Cyclone's model on show there (#3068, Experimental).
+	cityHere()?.cycloneShow?.frame(fxClock);
 	const garageDoor = rules.garages?.code.garageSample(run, rules, fxClock) ?? null;
 	// The mesa on the way into the Earth town (#2905), and its rocks.
 	cityHere()?.mesa?.frame(run.mesa, fxClock, eyeNow);

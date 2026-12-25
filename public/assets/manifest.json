@@ -1,5 +1,61 @@
 [
 	{
+		"id": "cyclone",
+		"variant": "slice",
+		"source": "assets/source/cyclone/cyclone.glb",
+		"sourceHash": "a113b8c6553ef8c5",
+		"outputs": [
+			"cyclone.glb",
+			"license.txt"
+		],
+		"bytes": 443683,
+		"sourceTriangles": 29959,
+		"triangles": 29959,
+		"primitives": 1,
+		"images": 1,
+		"settings": {
+			"targetTriangles": null,
+			"maxTriangles": 32000,
+			"pivot": "source",
+			"maxTextureSize": 2048,
+			"keepMaps": [
+				"baseColor"
+			],
+			"join": false,
+			"bakePose": false,
+			"compress": "draco",
+			"textureCompress": "webp"
+		}
+	},
+	{
+		"id": "cyclone-rider",
+		"variant": "slice",
+		"source": "assets/source/cyclone-rider/rider.glb",
+		"sourceHash": "bb759951a323594e",
+		"outputs": [
+			"license.txt",
+			"rider.glb"
+		],
+		"bytes": 442431,
+		"sourceTriangles": 10003,
+		"triangles": 10003,
+		"primitives": 1,
+		"images": 1,
+		"settings": {
+			"targetTriangles": null,
+			"maxTriangles": 12000,
+			"pivot": "source",
+			"maxTextureSize": 2048,
+			"keepMaps": [
+				"baseColor"
+			],
+			"join": false,
+			"bakePose": false,
+			"compress": "draco",
+			"textureCompress": "webp"
+		}
+	},
+	{
 		"id": "flagship",
 		"variant": "slice",
 		"source": "assets/source/flagship/scene.gltf",
